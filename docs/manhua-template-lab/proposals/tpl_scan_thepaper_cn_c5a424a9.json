@@ -1,0 +1,49 @@
+{
+  "id": "tpl_scan_thepaper_cn_c5a424a9",
+  "nameZh": "澎湃·AI漫剧相关",
+  "laneZh": "爽文逆袭",
+  "summaryZh": "扫描草案：请人工补全节拍格与钩子后再批准进库。",
+  "hook3sZh": "待补：前 3 秒可见冲突（问题/异常/压迫动作）。",
+  "beatGrid": [
+    {
+      "atSec": 0,
+      "conflictZh": "开场压迫",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 60,
+      "conflictZh": "中段反转",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 120,
+      "conflictZh": "高潮对抗",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 165,
+      "conflictZh": "片尾钩子",
+      "visualZh": "待补未揭答案画面"
+    }
+  ],
+  "subtitleTrack": [],
+  "scenePoolHints": [],
+  "castShape": {
+    "leadDesireZh": "待补",
+    "pressureZh": "待补"
+  },
+  "densityHints": {
+    "minBodyChars": 280,
+    "minDialogueLines": 8,
+    "minLocationHits": 2
+  },
+  "sourceRefs": [
+    {
+      "url": "https://www.thepaper.cn/newsDetail_forward_33588420",
+      "fetchedAt": "2026-11-23",
+      "noteZh": "正文摘录：今天，DataEye研究院正式发布2026年上半年AI剧和漫剧市场，抖音端原生百强榜与红果百强榜！"
+    }
+  ],
+  "status": "proposed",
+  "updatedAt": "2026-11-23T19:38:47.888Z"
+}

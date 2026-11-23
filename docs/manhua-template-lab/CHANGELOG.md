@@ -10,3 +10,6 @@
 | 2026-07-21 | cloud-learn | manhua_template_learn | Platform 一点云端学节奏；失败回退本机；批准写 GCS approved |
 | 2026-07-21 | learn-vision | manhuaTemplateFrameScan | 读帧自动化：Fly + GPT-5.6 Terra（high）填提案，仍待人审 |
 | 2026-07-21 | learn-pipeline | manhua:template-learn | B+2：榜单/url 下片+语音预扫+自适应抽帧（5s/10s/高潮3s） |
+| 2026-11-23 | scan-proposed | tpl_scan_thepaper_cn_c5a424a9 | fetch-ok stub |
+| 2026-11-23 | scan-proposed | tpl_scan_tmtpost_com_3f25c337 | fetch-ok stub |
+| 2026-11-23 | scan-proposed | tpl_scan_oeeee_com_41e8184a | fetch-fail stub |

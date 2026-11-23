@@ -1,0 +1,49 @@
+{
+  "id": "tpl_scan_oeeee_com_41e8184a",
+  "nameZh": "南都·AI漫剧相关",
+  "laneZh": "爽文逆袭",
+  "summaryZh": "抓取失败草案：请据原文人工填写后批准进库。",
+  "hook3sZh": "待补：前 3 秒可见冲突（问题/异常/压迫动作）。",
+  "beatGrid": [
+    {
+      "atSec": 0,
+      "conflictZh": "开场压迫",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 60,
+      "conflictZh": "中段反转",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 120,
+      "conflictZh": "高潮对抗",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 165,
+      "conflictZh": "片尾钩子",
+      "visualZh": "待补未揭答案画面"
+    }
+  ],
+  "subtitleTrack": [],
+  "scenePoolHints": [],
+  "castShape": {
+    "leadDesireZh": "待补",
+    "pressureZh": "待补"
+  },
+  "densityHints": {
+    "minBodyChars": 280,
+    "minDialogueLines": 8,
+    "minLocationHits": 2
+  },
+  "sourceRefs": [
+    {
+      "url": "https://www.oeeee.com/html/202604/29/1702585.html",
+      "fetchedAt": "2026-11-23",
+      "noteZh": "抓取失败，仅登记 URL"
+    }
+  ],
+  "status": "proposed",
+  "updatedAt": "2026-11-23T19:38:51.842Z"
+}

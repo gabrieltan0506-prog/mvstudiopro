@@ -1,0 +1,49 @@
+{
+  "id": "tpl_scan_tmtpost_com_3f25c337",
+  "nameZh": "钛媒体·AI漫剧相关",
+  "laneZh": "爽文逆袭",
+  "summaryZh": "扫描草案：请人工补全节拍格与钩子后再批准进库。",
+  "hook3sZh": "待补：前 3 秒可见冲突（问题/异常/压迫动作）。",
+  "beatGrid": [
+    {
+      "atSec": 0,
+      "conflictZh": "开场压迫",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 60,
+      "conflictZh": "中段反转",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 120,
+      "conflictZh": "高潮对抗",
+      "visualZh": "待补可见动作"
+    },
+    {
+      "atSec": 165,
+      "conflictZh": "片尾钩子",
+      "visualZh": "待补未揭答案画面"
+    }
+  ],
+  "subtitleTrack": [],
+  "scenePoolHints": [],
+  "castShape": {
+    "leadDesireZh": "待补",
+    "pressureZh": "待补"
+  },
+  "densityHints": {
+    "minBodyChars": 280,
+    "minDialogueLines": 8,
+    "minLocationHits": 2
+  },
+  "sourceRefs": [
+    {
+      "url": "https://www.tmtpost.com/7890548.html",
+      "fetchedAt": "2026-11-23",
+      "noteZh": "正文摘录：在2026年的内容江湖里，AI漫剧已然从微短剧体系里的“新鲜尝试”，正式升级为一条拥有独立用户心智、产值惊人的黄金赛道。"
+    }
+  ],
+  "status": "proposed",
+  "updatedAt": "2026-11-23T19:38:49.899Z"
+}
