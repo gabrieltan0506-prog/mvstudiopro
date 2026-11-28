@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { defaultGuaikeiSettings, guaikeiSettingsSchema, guaikeiPlatforms, type GuaikeiSettings, type GuaikeiRequest } from "../../../shared/guaikei";
 import { withGrowthStoreMutationLock } from "../growthStoreMutationLock";
 import { guaikeiService, type GuaikeiService } from "./service";
+import { readGuaikeiBalance, readGuaikeiLedger, type GuaikeiLedger } from "./balance";
 
 type Platform = GuaikeiRequest["platform"];
 type Run = { id: string; owner: number; platform: Platform; reason: string; at: string;
@@ -17,6 +18,11 @@ export function shanghaiSlot(now: number) {
   const local = new Date(now + 8 * 3600_000).toISOString();
   return { date: local.slice(0, 10), hour: Number(local.slice(11, 13)), hourKey: local.slice(0, 13) };
 }
+
+/** 自动核对被拒任务预占的间隔。 */
+export const GUAIKEI_RELEASE_CHECK_INTERVAL_MS = 6 * 3600_000;
+/** 自动采集的余额检查缓存时长。 */
+export const GUAIKEI_BALANCE_CHECK_TTL_MS = 10 * 60_000;
 
 /** 普通频次与突增补采共用一个决策函数；没有消费目标，也没有补烧预算。 */
 export function dueGuaikeiRun(state: State, platform: Platform, now: number): { slot: string; reason: string } | null {
@@ -43,11 +49,45 @@ export function dueGuaikeiRun(state: State, platform: Platform, now: number): { 
 
 export class GuaikeiAutomation {
   private root: string;
-  private service: Pick<GuaikeiService, "quote" | "submit" | "pending" | "poll">;
+  private service: Pick<GuaikeiService, "quote" | "submit" | "pending" | "poll"> & Partial<Pick<GuaikeiService, "releaseUnchargedRejections">>;
+  private ledger: (sinceMs: number) => Promise<GuaikeiLedger>;
+  private autoRelease: boolean;
+  private releaseCheckedAt: number | null = null;
   private running = false;
-  constructor(deps: { root?: string; service?: GuaikeiAutomation["service"] } = {}) {
+  private balance: () => Promise<{ lowBalance: boolean | null }>;
+  private balanceChecked: { at: number; low: boolean } | null = null;
+  constructor(deps: { root?: string; service?: GuaikeiAutomation["service"]; balance?: GuaikeiAutomation["balance"]; ledger?: GuaikeiAutomation["ledger"]; autoRelease?: boolean } = {}) {
     this.root = deps.root || path.join(process.env.GROWTH_STORE_DIR || path.join(process.cwd(), ".cache/growth"), "paid-research/guaikei");
     this.service = deps.service || guaikeiService;
+    this.balance = deps.balance || (() => readGuaikeiBalance());
+    this.ledger = deps.ledger || (sinceMs => readGuaikeiLedger(sinceMs));
+    // 只有线上调度实例自动核对释放；测试与其他用途的实例默认不动台账。
+    this.autoRelease = deps.autoRelease === true;
+  }
+  /**
+   * 自动核对并释放「提交时被供应商拒绝」的任务的预占（站长 2026-11-29：不靠人工触发）。
+   * 进程启动后的第一轮立即核对一次，之后每 6 小时一次；没有这类任务时只是一次本地读台账，不访问供应商。
+   */
+  private async releaseRejected(owner: number, now: number) {
+    if (!this.autoRelease || !this.service.releaseUnchargedRejections) return;
+    if (this.releaseCheckedAt !== null && now >= this.releaseCheckedAt && now - this.releaseCheckedAt < GUAIKEI_RELEASE_CHECK_INTERVAL_MS) return;
+    this.releaseCheckedAt = now;
+    try {
+      const result = await this.service.releaseUnchargedRejections(owner, this.ledger);
+      if (result.candidates) console.log(`[guaikei] 被拒任务预占核对：候选 ${result.candidates}，释放 ${result.released}（${result.releasedCents} 分），保留 ${result.kept}；${result.ledgerComplete ? "按资金记录核对" : "资金记录未读全，按提交回执核对"}`);
+    } catch { console.warn("[guaikei] 被拒任务预占核对失败，下一轮再试"); }
+  }
+  /**
+   * 供应商余额是否低于低余额线（站长 2026-11-29）：余额见底时每小时照发，供应商逐个拒绝，
+   * 一天堆出 50 个失败任务和 71.60 元未释放的预占。有到点的自动轮次时才查，结果缓存 10 分钟（充值后 10 分钟内自动恢复）；
+   * 余额查不到时不拦截（不因为查询故障停掉采集）。
+   */
+  private async lowBalance(now: number) {
+    if (this.balanceChecked && now - this.balanceChecked.at < GUAIKEI_BALANCE_CHECK_TTL_MS && now >= this.balanceChecked.at) return this.balanceChecked.low;
+    let low = false;
+    try { low = (await this.balance()).lowBalance === true; } catch { low = false; }
+    this.balanceChecked = { at: now, low };
+    return low;
   }
   private async read(): Promise<State> {
     try {
@@ -125,6 +165,14 @@ export class GuaikeiAutomation {
         catch { console.warn("[guaikei] 原任务查询失败，保留任务并继续查询其余结果"); }
       }
       if (!initial.owner) return;
+      await this.releaseRejected(initial.owner, now);
+      // 有到点的自动轮次、而供应商余额低于低余额线：本轮不新增任何付费请求，也不占用时间窗口，充值后自动接着跑。
+      const hasWork = initial.settings.enabled && (initial.runs.some(r => r.status === "claimed")
+        || guaikeiPlatforms.some(platform => dueGuaikeiRun(initial, platform, now)));
+      if (hasWork && await this.lowBalance(now)) {
+        console.warn("[guaikei] 供应商余额低于低余额线，自动采集暂停；充值后自动恢复");
+        return;
+      }
       const due = await this.locked(async () => {
         const state = await this.read();
         if (!state.settings.enabled) return [] as Run[];
@@ -153,7 +201,7 @@ export class GuaikeiAutomation {
     } finally { this.running = false; }
   }
 }
-export const guaikeiAutomation = new GuaikeiAutomation();
+export const guaikeiAutomation = new GuaikeiAutomation({ autoRelease: true });
 let timer: ReturnType<typeof setInterval> | undefined;
 export function startGuaikeiAutomation() {
   if (timer || process.env.FLY_PROCESS_GROUP !== "app") return;

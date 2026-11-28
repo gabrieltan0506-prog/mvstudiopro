@@ -136,3 +136,91 @@ it("旧小红书台账按原始publish_time恢复，缺原始回执不以旧time
  await fs.writeFile(path.join(root,`${job.id}.raw.json`),JSON.stringify({data:[{id:"old",title:"旧文",timestamp:Date.now(),publish_time:"2025-03-16 01:14:19"}]}));
  expect((await service.get(1,job.id)).items).toEqual([]);
 });
+
+describe("释放提交时被拒任务的预占（2026-11-29：50 个被拒任务占着 71.60 元预占）", () => {
+  const rejectedAt = "2026-11-27T02:00:00.000Z";
+  const seed = async (service: GuaikeiService) => {
+    // 供应商在提交时拒绝（错误码 77）：任务失败，预占按规矩保留。
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(rejectedAt));
+    const a = await service.submit(1, { platform: "tiktok", operation: "search", query: "AI", limit: 20 }, "r-a", 20);
+    const b = await service.submit(1, { platform: "wechat", operation: "search", query: "AI", limit: 20 }, "r-b", 300);
+    return { a, b };
+  };
+  it("资金记录确认无扣费：实际费用记 0，预占不再占预算；任务记录保留", async () => {
+    const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+    const { a, b } = await seed(service);
+    expect(a.status).toBe("failed"); expect(a.message).toBe("供应商错误码77；费用未核实，预占保留");
+    const before = await service.quote({ platform: "tiktok", operation: "search", query: "新词", limit: 20 });
+    expect(before.dailyReservedCents).toBe(320);
+    const result = await service.releaseUnchargedRejections(1, async () => ({ rows: [], complete: true }));
+    expect(result).toEqual({ candidates: 2, released: 2, releasedCents: 320, kept: 0, ledgerComplete: true, releasedByLedger: 2, releasedByReceipt: 0 });
+    const after = await service.quote({ platform: "tiktok", operation: "search", query: "新词", limit: 20 });
+    expect(after.dailyReservedCents).toBe(0); expect(after.monthlyReservedCents).toBe(0);
+    const saved = await service.get(1, a.id);
+    expect(saved).toMatchObject({ status: "failed", actualCents: 0, reservedCents: 20, message: "供应商错误码77；已核对供应商资金记录无扣费，预占已释放" });
+    expect((await service.get(1, b.id)).actualCents).toBe(0);
+    // 再跑一次不重复处理。
+    expect((await service.releaseUnchargedRejections(1, async () => ({ rows: [], complete: true }))).candidates).toBe(0);
+  });
+  it("资金记录读不全或读不出：改看提交时落盘的供应商原始回执，回执明确是拒绝的照样释放", async () => {
+    const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+    const { a } = await seed(service);
+    const since: number[] = [];
+    const result = await service.releaseUnchargedRejections(1, async sinceMs => { since.push(sinceMs); return { rows: [], complete: false }; });
+    expect(since[0]).toBe(Date.parse(rejectedAt) - 24 * 3600_000); // 向前多读 24 小时
+    expect(result).toEqual({ candidates: 2, released: 2, releasedCents: 320, kept: 0, ledgerComplete: false, releasedByLedger: 0, releasedByReceipt: 2 });
+    expect((await service.get(1, a.id)).message).toBe("供应商错误码77；提交回执确认供应商未受理（资金记录未能读全），预占已释放");
+    expect((await service.quote({ platform: "tiktok", operation: "search", query: "新词", limit: 20 })).dailyReservedCents).toBe(0);
+  });
+  it("资金记录接口报错：同样改用回执核对；回执缺失或不是拒绝的任务不动；已读到的扣款仍然算数", async () => {
+    const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+    const { a, b } = await seed(service);
+    const names = await fs.readdir(root);
+    // a 的回执丢失；b 的回执完好。
+    for (const name of names.filter(n => n.startsWith(`${a.id}.`) && n.endsWith(".submit.raw.json"))) await fs.rm(path.join(root, name));
+    const thrown = await service.releaseUnchargedRejections(1, async () => { throw new Error("供应商余额查询失败"); });
+    expect(thrown).toMatchObject({ candidates: 2, released: 1, releasedCents: 300, kept: 1, ledgerComplete: false, releasedByReceipt: 1 });
+    expect((await service.get(1, a.id)).actualCents).toBeNull();
+    expect((await service.get(1, b.id)).actualCents).toBe(0);
+    // 回执被改成「已受理」（错误码 0）：不是拒绝，不释放。
+    const service2 = new GuaikeiService({ root: await fs.mkdtemp(path.join(root, "second-")), request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+    const c = await service2.submit(1, { platform: "tiktok", operation: "search", query: "AI", limit: 20 }, "r-d", 20);
+    const root2 = (service2 as unknown as { root: string }).root;
+    for (const name of (await fs.readdir(root2)).filter(n => n.startsWith(`${c.id}.`) && n.endsWith(".submit.raw.json")))
+      await fs.writeFile(path.join(root2, name), JSON.stringify({ errcode: 0 }));
+    expect(await service2.releaseUnchargedRejections(1, async () => ({ rows: [], complete: false }))).toMatchObject({ candidates: 1, released: 0, kept: 1 });
+    // 资金记录没读全，但已读到的部分里有对得上的扣款：保留。
+    const service3 = new GuaikeiService({ root: await fs.mkdtemp(path.join(root, "third-")), request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+    await service3.submit(1, { platform: "tiktok", operation: "search", query: "AI", limit: 20 }, "r-e", 20);
+    const partial = await service3.releaseUnchargedRejections(1, async () => ({ complete: false, rows: [{ platform: "tiktok", cents: 10, atMs: Date.parse(rejectedAt) + 3600_000 }] }));
+    expect(partial).toMatchObject({ candidates: 1, released: 0, kept: 1 });
+  });
+  it("任务前后 12 小时内有同平台或平台不明的扣款：可能已扣费，保留预占；别的平台的扣款不影响", async () => {
+    const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+    const { a, b } = await seed(service);
+    const at = Date.parse(rejectedAt);
+    const result = await service.releaseUnchargedRejections(1, async () => ({ complete: true, rows: [
+      { platform: "tiktok", cents: 10, atMs: at + 3 * 3600_000 },      // 同平台、窗口内 → 保留 tiktok
+      { platform: "douyin", cents: 10, atMs: at + 3600_000 },           // 别的平台 → 不影响 wechat
+      { platform: "wechat", cents: 15, atMs: at + 13 * 3600_000 },      // 同平台但在窗口外 → 不影响
+      { platform: "tiktok", cents: 0, atMs: at },                        // 0 元记录不算扣款
+    ] }));
+    expect(result).toMatchObject({ candidates: 2, released: 1, releasedCents: 300, kept: 1 });
+    expect((await service.get(1, a.id)).actualCents).toBeNull();
+    expect((await service.get(1, b.id)).actualCents).toBe(0);
+    const unknown = await service.releaseUnchargedRejections(1, async () => ({ complete: true, rows: [{ platform: "wechat_articles", cents: 5, atMs: at }] }));
+    expect(unknown).toMatchObject({ candidates: 1, released: 0, kept: 1 }); // 平台不明的扣款按最保守处理
+  });
+  it("只处理提交时被拒的任务：已受理、查询失败、别人的任务都不动", async () => {
+    const request = vi.fn(async (_input: unknown, method: string) => ({ errcode: method === "POST" ? 0 : 20 }));
+    const service = new GuaikeiService({ root, request: request as never, ready: () => true });
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(rejectedAt));
+    const accepted = await service.submit(1, { platform: "tiktok", operation: "search", query: "AI", limit: 20 }, "r-c", 20);
+    vi.setSystemTime(new Date(Date.parse(rejectedAt) + 60_000));
+    const polled = await service.poll(1, accepted.id); // 已受理后查询失败：费用可能已发生
+    expect(polled.status).toBe("failed");
+    expect((await service.releaseUnchargedRejections(1, async () => ({ rows: [], complete: true }))).candidates).toBe(0);
+    expect((await service.releaseUnchargedRejections(2, async () => ({ rows: [], complete: true }))).candidates).toBe(0);
+    expect((await service.get(1, accepted.id)).actualCents).toBeNull();
+  });
+});

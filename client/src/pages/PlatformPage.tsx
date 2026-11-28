@@ -146,6 +146,7 @@ import {
   readPlatformVisualReportPendingJob,
   resolvePlatformVisualReportPendingJob,
   shouldRestoreLatestVisualReport,
+  shouldShowLatestVisualReportFailure,
   writePlatformVisualReportPendingJob,
   type PlatformVisualReportPendingJobV1,
 } from "@/lib/platformVisualReportPersist";
@@ -6690,6 +6691,8 @@ export default function PlatformPage() {
       writePlatformVisualReportPendingJob(null);
       visualReportOwnerRef.current = pending.userId;
       setVisualReportData(mapped);
+      // 本次已成功：清掉期间可能被写回的旧失败提示，成功的报表上方不再挂上一次的报错。
+      setVisualReportError(null);
       setTrendInsightTab("overview");
       setHasAnalyzed(true);
       if (announceSuccess) toast.success("平台趋势 PNG 报表已生成");
@@ -6741,8 +6744,14 @@ export default function PlatformPage() {
       return;
     }
     if (latest.status === "failed") {
+      // 进行中的新任务不能被缓存里的上一条失败任务清掉待续记录或盖上旧提示（见 shouldShowLatestVisualReportFailure）。
+      if (trendStandaloneBusy) return;
       writePlatformVisualReportPendingJob(null);
-      if (!visualReportData) {
+      if (shouldShowLatestVisualReportFailure({
+        hasCurrentReport: Boolean(visualReportData),
+        hasCurrentError: Boolean(visualReportError),
+        busy: trendStandaloneBusy,
+      })) {
         setVisualReportError(sanitizePlatformUserMessage(
           String(latest.error || ""),
           "最近一次趋势报表生成失败，积分已进入退回流程",

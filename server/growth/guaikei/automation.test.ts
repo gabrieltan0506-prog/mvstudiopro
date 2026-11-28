@@ -76,3 +76,66 @@ it("离线还原包禁止自动或手动提交和轮询，保留原台账", asyn
   expect(request).not.toHaveBeenCalled();expect(pending).not.toHaveBeenCalled();
   expect(await fs.readFile(path.join(root,"index.json"),"utf8")).toBe(index);
 });
+
+it("供应商余额低于低余额线时自动采集暂停、不占时间窗口；充值后自动恢复（2026-11-29 余额见底仍每小时照发）", async () => {
+  const request = vi.fn(async () => ({ errcode: 0 }));
+  const service = new GuaikeiService({ root, request, ready: () => true });
+  const balance = vi.fn(async () => ({ lowBalance: true as boolean | null }));
+  const automation = new GuaikeiAutomation({ root, service, balance });
+  const settings = (await automation.settings()).settings;
+  settings.enabled = true;
+  for (const platform of Object.keys(settings.platforms) as (keyof typeof settings.platforms)[]) settings.platforms[platform].enabled = false;
+  Object.assign(settings.platforms.tiktok, { enabled: true, mode: "hourly" });
+  await automation.save(7, settings);
+  const now = Date.parse("2026-11-28T16:00:30Z");
+  await automation.tick(now);
+  await automation.tick(now + 60_000);
+  expect(request).not.toHaveBeenCalled();
+  expect(balance).toHaveBeenCalledTimes(1); // 10 分钟内只查一次余额
+  expect((await automation.settings()).runs).toHaveLength(0); // 没有占用时间窗口，也没有留下失败任务
+  // 充值后：缓存过期重新查到余额充足，同一小时的窗口照常发出。
+  balance.mockResolvedValue({ lowBalance: false });
+  await automation.tick(now + 11 * 60_000);
+  expect(request).toHaveBeenCalled();
+  expect((await automation.settings()).runs[0]).toMatchObject({ platform: "tiktok", status: "submitted" });
+});
+it("余额查不到时不拦截自动采集", async () => {
+  const request = vi.fn(async () => ({ errcode: 0 }));
+  const service = new GuaikeiService({ root, request, ready: () => true });
+  const automation = new GuaikeiAutomation({ root, service, balance: async () => { throw new Error("查询故障"); } });
+  const settings = (await automation.settings()).settings;
+  settings.enabled = true;
+  for (const platform of Object.keys(settings.platforms) as (keyof typeof settings.platforms)[]) settings.platforms[platform].enabled = false;
+  Object.assign(settings.platforms.tiktok, { enabled: true, mode: "hourly" });
+  await automation.save(7, settings);
+  await automation.tick(Date.parse("2026-11-28T16:00:30Z"));
+  expect(request).toHaveBeenCalled();
+});
+
+it("线上调度实例自动核对并释放被拒任务的预占：启动后第一轮就做，之后 6 小时内不重复访问供应商；余额不足暂停时也照做", async () => {
+  const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+  const rejected = await service.submit(7, { platform: "wechat", operation: "search", query: "AI", limit: 20 }, "auto-r", 300);
+  expect(rejected.status).toBe("failed");
+  const ledger = vi.fn(async () => ({ rows: [], complete: true }));
+  const automation = new GuaikeiAutomation({ root, service, ledger, autoRelease: true, balance: async () => ({ lowBalance: true }) });
+  const settings = (await automation.settings()).settings;
+  settings.enabled = true;
+  await automation.save(7, settings);
+  const now = Date.now();
+  await automation.tick(now);
+  expect(ledger).toHaveBeenCalledTimes(1);
+  expect((await service.get(7, rejected.id)).actualCents).toBe(0);
+  await automation.tick(now + 60_000);
+  await automation.tick(now + 5 * 3600_000);
+  expect(ledger).toHaveBeenCalledTimes(1); // 已无候选，且在 6 小时间隔内
+});
+it("非线上实例（默认）不自动动台账", async () => {
+  const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+  const rejected = await service.submit(7, { platform: "wechat", operation: "search", query: "AI", limit: 20 }, "auto-r2", 300);
+  const ledger = vi.fn(async () => ({ rows: [], complete: true }));
+  const automation = new GuaikeiAutomation({ root, service, ledger });
+  const settings = (await automation.settings()).settings; settings.enabled = true; await automation.save(7, settings);
+  await automation.tick();
+  expect(ledger).not.toHaveBeenCalled();
+  expect((await service.get(7, rejected.id)).actualCents).toBeNull();
+});
