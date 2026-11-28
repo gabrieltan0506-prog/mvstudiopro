@@ -127,8 +127,170 @@ type FallbackResponse = {
   gatewayTrace?: Array<{ gateway: string; model: string; outcome: string; detail?: string }>;
 };
 
+const PLATFORM_ALIASES: Record<string, string> = {
+  douyin: "douyin", "抖音": "douyin", dy: "douyin",
+  kuaishou: "kuaishou", "快手": "kuaishou", ks: "kuaishou",
+  tiktok: "tiktok", tk: "tiktok",
+  xiaohongshu: "xiaohongshu", "小红书": "xiaohongshu", "小紅書": "xiaohongshu", xhs: "xiaohongshu", rednote: "xiaohongshu", red: "xiaohongshu",
+  bilibili: "bilibili", "b站": "bilibili", "哔哩哔哩": "bilibili", "嗶哩嗶哩": "bilibili", bili: "bilibili",
+  weixin_channels: "weixin_channels", "视频号": "weixin_channels", "視頻號": "weixin_channels", "微信视频号": "weixin_channels",
+  wechat_channels: "weixin_channels", weixin: "weixin_channels", channels: "weixin_channels",
+};
+const WORD_SPLIT = /[、，,；;/／|\r\n]+/;
+const GROUP_PRIMARY_KEYS = ["primary", "name", "title", "keyword", "level1"];
+const GROUP_SECONDARY_KEYS = ["secondary", "words", "children", "keywords", "longTail", "level2"];
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object" && !Array.isArray(value);
+
+function canonicalPlatformId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return PLATFORM_ALIASES[value.trim().toLowerCase()] ?? null;
+}
+
+function pickText(item: unknown, keys: string[]): string {
+  if (typeof item === "string") return item.trim();
+  if (!isRecord(item)) return "";
+  for (const k of keys) {
+    const v = item[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+  }
+  return "";
+}
+
+function uniqueTexts(values: string[]): string[] {
+  return values.filter((v, i) => v && values.indexOf(v) === i);
+}
+
+function normalizeWordList(value: unknown): string[] {
+  if (typeof value === "string") return uniqueTexts(value.split(WORD_SPLIT).map((w) => w.trim()));
+  if (!Array.isArray(value)) return [];
+  return uniqueTexts(value.map((item) => pickText(item, ["text", "name", "title", "keyword"])));
+}
+
+/** 单个分级关键词组归一为 {primary, secondary:string[]}；无主词或无二级词返回 null */
+function normalizeKeywordGroup(group: unknown): Record<string, unknown> | null {
+  if (typeof group === "string") {
+    const idx = group.search(/[：:]/);
+    if (idx < 0) return null;
+    const primary = group.slice(0, idx).trim();
+    const secondary = normalizeWordList(group.slice(idx + 1));
+    return primary && secondary.length ? { primary, secondary } : null;
+  }
+  if (!isRecord(group)) return null;
+  const primary = pickText(group, GROUP_PRIMARY_KEYS);
+  let secondary: string[] = [];
+  for (const k of GROUP_SECONDARY_KEYS) {
+    secondary = normalizeWordList(group[k]);
+    if (secondary.length) break;
+  }
+  return primary && secondary.length ? { ...group, primary, secondary } : null;
+}
+
+/** 返回归一后的组；若无需改动则 changed=false（不可数组时原样不动） */
+function normalizeKeywordGroups(value: unknown): { groups: Record<string, unknown>[]; changed: boolean } | null {
+  if (!Array.isArray(value)) return null;
+  const groups = value.map(normalizeKeywordGroup).filter((g): g is Record<string, unknown> => g !== null);
+  return { groups, changed: JSON.stringify(groups) !== JSON.stringify(value) };
+}
+
+function normalizeHotTopics(value: unknown): { topics: unknown[]; changed: boolean } | null {
+  if (!Array.isArray(value)) return null;
+  const seen: string[] = [];
+  const topics: unknown[] = [];
+  for (const item of value) {
+    const text = pickText(item, ["title", "text", "name", "topic", "content", "desc", "label", "value"]);
+    if (text) {
+      if (!seen.includes(text)) { seen.push(text); topics.push(text); }
+      continue;
+    }
+    // 取不到文字的对象原样保留，交给下游既有取值逻辑；修补不能把原本可用的条目丢掉。
+    if (isRecord(item)) topics.push(item);
+  }
+  return { topics, changed: JSON.stringify(topics) !== JSON.stringify(value) };
+}
+
+const countValidGroups = (value: unknown) => (Array.isArray(value) ? value : []).filter((row) =>
+  isRecord(row) && typeof row.primary === "string" && row.primary.trim()
+  && Array.isArray(row.secondary) && row.secondary.some((w: unknown) => typeof w === "string" && w.trim())).length;
+
+/**
+ * 合同校验前的确定性修补：只搬运/复制模型自己写出的字符串，不新造文本，不放宽合同。
+ * 原地修改 obj，返回应用过的修补代码。
+ */
+export function repairVisualReportPlatformBlocks(obj: Record<string, unknown>, platforms: string[]): string[] {
+  const codes: string[] = [];
+  const mark = (code: string) => { if (!codes.includes(code)) codes.push(code); };
+  // a. 对象映射 → 数组
+  if (isRecord(obj.platformDetails)) {
+    const map = obj.platformDetails;
+    obj.platformDetails = Object.keys(map).filter((k) => isRecord(map[k]))
+      .map((k) => ({ ...(map[k] as Record<string, unknown>), platform: k }));
+    mark("details_map");
+  }
+  const details: unknown[] = Array.isArray(obj.platformDetails) ? obj.platformDetails : [];
+  // b. 平台别名 → 规范ID
+  for (const row of details) {
+    if (!isRecord(row)) continue;
+    const canonical = canonicalPlatformId(row.platform);
+    if (canonical && canonical !== row.platform) { row.platform = canonical; mark("platform_alias"); }
+  }
+  if (platforms.length === 1 && !details.some((row) => isRecord(row) && row.platform === platforms[0])) {
+    const unknownRows = details.filter((row) => isRecord(row) && !canonicalPlatformId(row.platform));
+    if (unknownRows.length === 1) { (unknownRows[0] as Record<string, unknown>).platform = platforms[0]; mark("platform_assigned"); }
+  }
+  // c/d. 关键词组与热点话题形态
+  for (const row of details) {
+    if (!isRecord(row)) continue;
+    const groups = normalizeKeywordGroups(row.blueOceanWords);
+    if (groups?.changed) { row.blueOceanWords = groups.groups; mark("keyword_groups"); }
+    const topics = normalizeHotTopics(row.hotTopics);
+    if (topics?.changed) { row.hotTopics = topics.topics; mark("hot_topics"); }
+  }
+  const globalGroups = normalizeKeywordGroups(obj.globalBlueOceanWords);
+  if (globalGroups?.changed) { obj.globalBlueOceanWords = globalGroups.groups; mark("global_keyword_groups"); }
+  // e. 单平台报表：缺口用本报表自己的全局内容补齐（多平台不做，交给合同判定）
+  if (platforms.length === 1) {
+    const validGlobal = (globalGroups?.groups ?? []).filter((g) => countValidGroups([g]) === 1);
+    let row = details.find((r) => isRecord(r) && r.platform === platforms[0]) as Record<string, unknown> | undefined;
+    // 可用热点：非空字符串，或下游能取值的对象（原样保留）
+    const topicsOf = (r: Record<string, unknown> | undefined) => (Array.isArray(r?.hotTopics) ? r!.hotTopics as unknown[] : [])
+      .filter((t) => (typeof t === "string" && Boolean(t.trim())) || isRecord(t));
+    const needsFill = !row || topicsOf(row).length < 2 || countValidGroups(row.blueOceanWords) < 2;
+    if (needsFill && validGlobal.length) {
+      if (!row) {
+        row = { platform: platforms[0], hotTopics: [], blueOceanWords: [], trafficBoosters: [], cashRewards: [] };
+        details.push(row);
+        obj.platformDetails = details;
+        mark("platform_row_created");
+      }
+      if (countValidGroups(row.blueOceanWords) < 2) {
+        row.blueOceanWords = validGlobal.map((g) => ({ ...g, secondary: [...(g.secondary as string[])] }));
+        mark("keywords_from_global");
+      }
+      const topics = topicsOf(row);
+      if (topics.length < 2) {
+        const next: unknown[] = [...topics];
+        for (const g of validGlobal) {
+          if (next.length >= 8) break;
+          const p = String(g.primary).trim();
+          if (!next.includes(p)) next.push(p);
+        }
+        for (const g of validGlobal) {
+          for (const w of g.secondary as string[]) {
+            if (next.length >= 2) break;
+            if (!next.includes(w)) next.push(w);
+          }
+        }
+        row.hotTopics = next;
+        mark("topics_from_global");
+      }
+    }
+  }
+  return codes;
+}
+
 /** 报表 JSON 解析与空壳校验(GLM 主攻与 DeepSeek 兜底共用同一把尺) */
-export function parseVisualReportJson(rawText: string, contract?: { platforms: string[]; allowNoGrowth?: boolean; concreteSources?: ConcreteSource[] }): { parsed: Record<string, unknown>; rawBody: string } {
+export function parseVisualReportJson(rawText: string, contract?: { platforms: string[]; allowNoGrowth?: boolean; concreteSources?: ConcreteSource[] }): { parsed: Record<string, unknown>; rawBody: string; repairs: string[] } {
   const text = String(rawText || "").trim();
   if (!text) throw new Error("上游返回空内容");
   if (/^An error\b/i.test(text) || text.startsWith("<!DOCTYPE") || text.startsWith("<html")) {
@@ -165,7 +327,7 @@ export function parseVisualReportJson(rawText: string, contract?: { platforms: s
       insightSummary: data.insights!.map((row,i) => ({ role: ["判断","热点","结构","建议"][i], title: row.title, description: row.detail })),
       trackGrowth: [], globalBlueOceanWords: data.themes,
       platformDetails: [{ platform: contract.platforms[0], hotTopics: data.themes.map(t=>t.primary), blueOceanWords: data.themes, trafficBoosters: [], cashRewards: [] }],
-    }, rawBody: text };
+    }, rawBody: text, repairs: [] };
   }
   // 复审五轮 P1-2:三主键必须同时实质非空,只带标题或空数组的空壳一律拒绝并继续降级
   if (typeof obj.reportTitle !== "string" || !obj.reportTitle.trim()) {
@@ -177,7 +339,10 @@ export function parseVisualReportJson(rawText: string, contract?: { platforms: s
   if (!contract?.allowNoGrowth && (!Array.isArray(obj.trackGrowth) || obj.trackGrowth.length === 0)) {
     throw new Error("报表空壳:trackGrowth 为空");
   }
+  let repairs: string[] = [];
   if (contract) {
+    repairs = repairVisualReportPlatformBlocks(obj, contract.platforms);
+    if (repairs.length) console.warn("[generateVisualReport] 报表结构已确定性修补: " + repairs.join(","));
     const groupsValid = (value: unknown, min: number) => Array.isArray(value) && value.length >= min
       && value.every(row => typeof row?.primary === "string" && row.primary.trim()
         && Array.isArray(row.secondary) && row.secondary.some((word: unknown) => typeof word === "string" && word.trim()));
@@ -190,7 +355,7 @@ export function parseVisualReportJson(rawText: string, contract?: { platforms: s
     }
     if (!groupsValid(obj.globalBlueOceanWords, 4)) throw new Error("报表内容不完整:全局分级关键词缺失");
   }
-  return { parsed: obj, rawBody: text };
+  return { parsed: obj, rawBody: text, repairs };
 }
 
 export async function runVisualReportLlmAttempts(params: {

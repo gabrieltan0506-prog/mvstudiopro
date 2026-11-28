@@ -5411,7 +5411,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
             visualReportUser = prompts.user;
           }
 
-          // 固定用户选择的DeepSeek1017；单次失败进入既有退款，不跨模型兜底。
+          // 固定用户选择的DeepSeek1017：同一模型最多三次尝试，解析前先确定性修补；全部失败进入既有退款，不跨模型兜底。
           visualReportStage = "llm";
           const reportContract = { platforms: input.platforms, allowNoGrowth: useConcreteReport || industryGrowthHintMap.size === 0, ...(useConcreteReport ? { concreteSources } : {}) };
           llmResult = await runVisualReportDeepSeek({ evidenceIdentity: { userId: ctx.user.id, requestId: input.billingRequestId }, reportContract, systemPrompt, userPrompt: visualReportUser,
