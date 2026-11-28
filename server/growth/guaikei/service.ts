@@ -2,7 +2,7 @@ import { assertGuaikeiLiveStore } from "./offlineRestore";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { guaikeiRequestSchema, guaikeiNewRequestSchema, type GuaikeiJob, type GuaikeiRequest, recentGuaikeiItems, type GuaikeiWindow } from "@shared/guaikei";
+import { guaikeiRequestSchema, guaikeiNewRequestSchema, guaikeiPlatforms, type GuaikeiJob, type GuaikeiRequest, recentGuaikeiItems, type GuaikeiWindow } from "@shared/guaikei";
 import { withGrowthStoreMutationLock } from "../growthStoreMutationLock";
 import { normalizeProviderData, requestContract } from "./provider";
 
@@ -13,6 +13,10 @@ type Dependencies = {
   request?: (input: GuaikeiRequest, method: "POST" | "GET") => Promise<Payload>;
   ready?: () => boolean;
 };
+/** 提交时被供应商拒绝的任务留下的台账文案（见 submit）。 */
+const GUAIKEI_SUBMIT_REJECTED_MESSAGE = /^供应商错误码\d+；费用未核实，预占保留$/;
+/** 核对扣款的时间窗：资金记录的时间可能带时区差，任务前后 12 小时内的扣款都算「可能是它」。 */
+export const GUAIKEI_CHARGE_MATCH_WINDOW_MS = 12 * 3600_000;
 const active = (job: GuaikeiJob) => ["submitting", "pending", "unknown"].includes(job.status);
 const fingerprint = (input: GuaikeiRequest) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
 const day = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 10);
@@ -113,6 +117,41 @@ export class GuaikeiService {
     return { ...this.quoteInput(input), input, configured: this.ready(), dailyReservedCents: spent(today), monthlyReservedCents: spent(currentMonth),
       dailyLimitCents: configuredInt("GUAIKEI_DAILY_BUDGET_CENTS", 0), monthlyLimitCents: configuredInt("GUAIKEI_MONTHLY_BUDGET_CENTS", 0),
       note: "已核平台按请求上限与批量向上取整预占；微信批量未知时按每条一批保守预占。失败也保留，实际费用须核供应商资金记录。" };
+  }
+  /**
+   * 释放「供应商在提交时就拒绝」的任务的预算预占（站长 2026-11-29）。
+   * 这类任务从未被供应商受理，但台账按规矩保留了预占（费用未核实）；余额见底时每小时照发，
+   * 50 个被拒任务占着 71.60 元预占，把日/月采集预算占满。释放前必须对照供应商资金记录：
+   * - 资金记录没有覆盖到任务时间之前（核对不了）→ 一个都不释放；
+   * - 任务前后 12 小时内有同平台（或平台不明）的扣款 → 可能已扣费，保留预占；
+   * - 其余确认无扣费 → 实际费用记 0，预占随之不再占预算。原始回执与任务记录保留，不删除。
+   */
+  async releaseUnchargedRejections(owner: number, loadLedger: (sinceMs: number) => Promise<{ rows: { platform: string; cents: number; atMs: number }[]; complete: boolean }>) {
+    await assertGuaikeiLiveStore(this.root);
+    const rejected = (j: GuaikeiJob) => j.owner === owner && j.status === "failed" && j.actualCents === null && GUAIKEI_SUBMIT_REJECTED_MESSAGE.test(j.message);
+    const candidates = (await this.read()).jobs.filter(rejected);
+    const empty = { candidates: candidates.length, released: 0, releasedCents: 0, kept: candidates.length, ledgerComplete: true };
+    if (!candidates.length) return empty;
+    const earliest = Math.min(...candidates.map(j => Date.parse(j.createdAt)));
+    const ledger = await loadLedger(earliest - 2 * GUAIKEI_CHARGE_MATCH_WINDOW_MS);
+    if (!ledger.complete) return { ...empty, ledgerComplete: false };
+    const charges = ledger.rows.filter(row => row.cents > 0);
+    const ids = new Set(candidates.map(j => j.id));
+    return this.locked(async () => {
+      const index = await this.read(); let released = 0, releasedCents = 0, kept = 0;
+      for (const job of index.jobs) {
+        if (!ids.has(job.id) || !rejected(job)) continue;
+        const at = Date.parse(job.createdAt);
+        const charged = charges.some(row => Math.abs(row.atMs - at) <= GUAIKEI_CHARGE_MATCH_WINDOW_MS
+          && (row.platform === job.input.platform || !(guaikeiPlatforms as readonly string[]).includes(row.platform)));
+        if (charged) { kept++; continue; }
+        job.message = `${job.message.split("；")[0]}；已核对供应商资金记录无扣费，预占已释放`;
+        job.actualCents = 0; job.updatedAt = new Date().toISOString();
+        released++; releasedCents += job.reservedCents;
+      }
+      if (released) await this.write("index.json", index);
+      return { candidates: candidates.length, released, releasedCents, kept, ledgerComplete: true };
+    });
   }
   async list(owner: number) { return (await this.read()).jobs.filter(j => j.owner === owner).map(j => ({ ...j, items: [] })).slice(-50).reverse(); }
   /** 调度恢复不能套用UI最近50条截断；最久未查询优先，避免未知任务饿死后续结果。 */

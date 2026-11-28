@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { defaultGuaikeiSettings, guaikeiSettingsSchema, guaikeiPlatforms, type GuaikeiSettings, type GuaikeiRequest } from "../../../shared/guaikei";
 import { withGrowthStoreMutationLock } from "../growthStoreMutationLock";
 import { guaikeiService, type GuaikeiService } from "./service";
+import { readGuaikeiBalance } from "./balance";
 
 type Platform = GuaikeiRequest["platform"];
 type Run = { id: string; owner: number; platform: Platform; reason: string; at: string;
@@ -17,6 +18,9 @@ export function shanghaiSlot(now: number) {
   const local = new Date(now + 8 * 3600_000).toISOString();
   return { date: local.slice(0, 10), hour: Number(local.slice(11, 13)), hourKey: local.slice(0, 13) };
 }
+
+/** 自动采集的余额检查缓存时长。 */
+export const GUAIKEI_BALANCE_CHECK_TTL_MS = 10 * 60_000;
 
 /** 普通频次与突增补采共用一个决策函数；没有消费目标，也没有补烧预算。 */
 export function dueGuaikeiRun(state: State, platform: Platform, now: number): { slot: string; reason: string } | null {
@@ -45,9 +49,24 @@ export class GuaikeiAutomation {
   private root: string;
   private service: Pick<GuaikeiService, "quote" | "submit" | "pending" | "poll">;
   private running = false;
-  constructor(deps: { root?: string; service?: GuaikeiAutomation["service"] } = {}) {
+  private balance: () => Promise<{ lowBalance: boolean | null }>;
+  private balanceChecked: { at: number; low: boolean } | null = null;
+  constructor(deps: { root?: string; service?: GuaikeiAutomation["service"]; balance?: GuaikeiAutomation["balance"] } = {}) {
     this.root = deps.root || path.join(process.env.GROWTH_STORE_DIR || path.join(process.cwd(), ".cache/growth"), "paid-research/guaikei");
     this.service = deps.service || guaikeiService;
+    this.balance = deps.balance || (() => readGuaikeiBalance());
+  }
+  /**
+   * 供应商余额是否低于低余额线（站长 2026-11-29）：余额见底时每小时照发，供应商逐个拒绝，
+   * 一天堆出 50 个失败任务和 71.60 元未释放的预占。有到点的自动轮次时才查，结果缓存 10 分钟（充值后 10 分钟内自动恢复）；
+   * 余额查不到时不拦截（不因为查询故障停掉采集）。
+   */
+  private async lowBalance(now: number) {
+    if (this.balanceChecked && now - this.balanceChecked.at < GUAIKEI_BALANCE_CHECK_TTL_MS && now >= this.balanceChecked.at) return this.balanceChecked.low;
+    let low = false;
+    try { low = (await this.balance()).lowBalance === true; } catch { low = false; }
+    this.balanceChecked = { at: now, low };
+    return low;
   }
   private async read(): Promise<State> {
     try {
@@ -125,6 +144,13 @@ export class GuaikeiAutomation {
         catch { console.warn("[guaikei] 原任务查询失败，保留任务并继续查询其余结果"); }
       }
       if (!initial.owner) return;
+      // 有到点的自动轮次、而供应商余额低于低余额线：本轮不新增任何付费请求，也不占用时间窗口，充值后自动接着跑。
+      const hasWork = initial.settings.enabled && (initial.runs.some(r => r.status === "claimed")
+        || guaikeiPlatforms.some(platform => dueGuaikeiRun(initial, platform, now)));
+      if (hasWork && await this.lowBalance(now)) {
+        console.warn("[guaikei] 供应商余额低于低余额线，自动采集暂停；充值后自动恢复");
+        return;
+      }
       const due = await this.locked(async () => {
         const state = await this.read();
         if (!state.settings.enabled) return [] as Run[];
