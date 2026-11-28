@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildBilibiliConcreteSources, buildNativeConcreteSources } from "./nativeConcreteTrendSources";
+import { buildBilibiliConcreteSources } from "./nativeConcreteTrendSources";
 const start=Date.parse("2026-10-21T00:00:00+08:00"),end=Date.parse("2026-11-05T00:00:00+08:00");
 const row={id:"BV-real",title:"真实标题",author:"真实UP主",publishedAt:"2026-11-01T00:00:00+08:00",views:10000,likes:300};
 it("真实B站原库保留作者ID时间与缺失指标，不捏造互动率",()=>{
