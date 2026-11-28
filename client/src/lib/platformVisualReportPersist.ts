@@ -263,3 +263,16 @@ export function clearPlatformVisualReportPersist(
     /* ignore */
   }
 }
+
+/**
+ * 是否把「最近一次任务失败」的原因显示到本区（站长 2026-11-29：B站报表已成功，页面却仍挂着上一次小红书失败的提示）。
+ * 起因：重跑时先清空旧报表与旧提示，恢复逻辑随即拿缓存里的上一条失败任务把提示又写回去；新任务成功后没人清它。
+ * 只有本区既没有报表、没有提示、也没有进行中的任务时（即刚打开页面），才显示上一条失败原因。
+ */
+export function shouldShowLatestVisualReportFailure(input: {
+  hasCurrentReport: boolean;
+  hasCurrentError: boolean;
+  busy: boolean;
+}): boolean {
+  return !input.hasCurrentReport && !input.hasCurrentError && !input.busy;
+}

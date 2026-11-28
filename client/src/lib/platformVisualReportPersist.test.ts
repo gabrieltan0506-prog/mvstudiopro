@@ -5,6 +5,7 @@ import {
   readPlatformVisualReportPersist,
   resolvePlatformVisualReportPendingJob,
   shouldRestoreLatestVisualReport,
+  shouldShowLatestVisualReportFailure,
   slimPlatformDashboardForPersist,
   writePlatformVisualReportPersist,
   writePlatformVisualReportPendingJob,
@@ -172,5 +173,20 @@ describe("platformVisualReportPersist", () => {
       hasPendingJob: false,
       hasCurrentError: false,
     })).toBe(false);
+  });
+});
+
+describe("上一条失败任务的提示什么时候显示（2026-11-29：B站报表成功后仍挂着小红书的失败提示）", () => {
+  it("刚打开页面：没有报表、没有提示、没有进行中的任务 → 显示上一条失败原因", () => {
+    expect(shouldShowLatestVisualReportFailure({ hasCurrentReport: false, hasCurrentError: false, busy: false })).toBe(true);
+  });
+  it("重跑进行中（旧报表与旧提示刚被清空）→ 不把缓存里的上一条失败写回来", () => {
+    expect(shouldShowLatestVisualReportFailure({ hasCurrentReport: false, hasCurrentError: false, busy: true })).toBe(false);
+  });
+  it("本次已成功拿到报表 → 不显示上一条失败", () => {
+    expect(shouldShowLatestVisualReportFailure({ hasCurrentReport: true, hasCurrentError: false, busy: false })).toBe(false);
+  });
+  it("本次已有自己的失败提示（如入队失败）→ 不被上一条失败的文案覆盖", () => {
+    expect(shouldShowLatestVisualReportFailure({ hasCurrentReport: false, hasCurrentError: true, busy: false })).toBe(false);
   });
 });
