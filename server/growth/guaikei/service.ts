@@ -121,37 +121,61 @@ export class GuaikeiService {
   /**
    * 释放「供应商在提交时就拒绝」的任务的预算预占（站长 2026-11-29）。
    * 这类任务从未被供应商受理，但台账按规矩保留了预占（费用未核实）；余额见底时每小时照发，
-   * 50 个被拒任务占着 71.60 元预占，把日/月采集预算占满。释放前必须对照供应商资金记录：
-   * - 资金记录没有覆盖到任务时间之前（核对不了）→ 一个都不释放；
-   * - 任务前后 12 小时内有同平台（或平台不明）的扣款 → 可能已扣费，保留预占；
-   * - 其余确认无扣费 → 实际费用记 0，预占随之不再占预算。原始回执与任务记录保留，不删除。
+   * 50 个被拒任务占着 71.60 元预占，把日/月采集预算占满。释放前逐个核对有没有被扣款，两种证据：
+   * 1. 供应商资金记录读全了：任务前后 12 小时内没有同平台（或平台不明）的扣款 → 释放。
+   * 2. 资金记录读不全或读不出（站长：「核对不了就想办法核对，依然释放」）：改看提交时落盘的供应商原始回执，
+   *    回执明确是拒绝（错误码 ≥10，供应商没有受理这次请求）→ 释放；已读到的资金记录里若有对得上的扣款仍然保留。
+   * 找不到回执、回执不是拒绝、或有对得上的扣款的任务不动。释放 = 实际费用记 0；任务记录与原始回执保留，不删除。
    */
   async releaseUnchargedRejections(owner: number, loadLedger: (sinceMs: number) => Promise<{ rows: { platform: string; cents: number; atMs: number }[]; complete: boolean }>) {
     await assertGuaikeiLiveStore(this.root);
     const rejected = (j: GuaikeiJob) => j.owner === owner && j.status === "failed" && j.actualCents === null && GUAIKEI_SUBMIT_REJECTED_MESSAGE.test(j.message);
     const candidates = (await this.read()).jobs.filter(rejected);
-    const empty = { candidates: candidates.length, released: 0, releasedCents: 0, kept: candidates.length, ledgerComplete: true };
-    if (!candidates.length) return empty;
+    const none = { candidates: candidates.length, released: 0, releasedCents: 0, kept: candidates.length, ledgerComplete: true, releasedByLedger: 0, releasedByReceipt: 0 };
+    if (!candidates.length) return none;
     const earliest = Math.min(...candidates.map(j => Date.parse(j.createdAt)));
-    const ledger = await loadLedger(earliest - 2 * GUAIKEI_CHARGE_MATCH_WINDOW_MS);
-    if (!ledger.complete) return { ...empty, ledgerComplete: false };
+    let ledger: Awaited<ReturnType<typeof loadLedger>> = { rows: [], complete: false };
+    try { ledger = await loadLedger(earliest - 2 * GUAIKEI_CHARGE_MATCH_WINDOW_MS); }
+    catch { console.warn("[guaikei] 供应商资金记录读取失败，改用提交回执核对被拒任务"); }
     const charges = ledger.rows.filter(row => row.cents > 0);
+    const receipts = ledger.complete ? null : await this.submitRejections(candidates.map(j => j.id));
     const ids = new Set(candidates.map(j => j.id));
     return this.locked(async () => {
-      const index = await this.read(); let released = 0, releasedCents = 0, kept = 0;
+      const index = await this.read(); let released = 0, releasedCents = 0, kept = 0, releasedByLedger = 0, releasedByReceipt = 0;
       for (const job of index.jobs) {
         if (!ids.has(job.id) || !rejected(job)) continue;
         const at = Date.parse(job.createdAt);
         const charged = charges.some(row => Math.abs(row.atMs - at) <= GUAIKEI_CHARGE_MATCH_WINDOW_MS
           && (row.platform === job.input.platform || !(guaikeiPlatforms as readonly string[]).includes(row.platform)));
-        if (charged) { kept++; continue; }
-        job.message = `${job.message.split("；")[0]}；已核对供应商资金记录无扣费，预占已释放`;
+        if (charged || (receipts && !receipts.has(job.id))) { kept++; continue; }
+        const code = job.message.split("；")[0];
+        job.message = receipts
+          ? `${code}；提交回执确认供应商未受理（资金记录未能读全），预占已释放`
+          : `${code}；已核对供应商资金记录无扣费，预占已释放`;
+        if (receipts) releasedByReceipt++; else releasedByLedger++;
         job.actualCents = 0; job.updatedAt = new Date().toISOString();
         released++; releasedCents += job.reservedCents;
       }
       if (released) await this.write("index.json", index);
-      return { candidates: candidates.length, released, releasedCents, kept, ledgerComplete: true };
+      return { candidates: candidates.length, released, releasedCents, kept, ledgerComplete: ledger.complete, releasedByLedger, releasedByReceipt };
     });
+  }
+  /** 提交时落盘的供应商原始回执：只有回执明确是拒绝（错误码 ≥10）的任务才返回；读不到、读坏、或有任何一份回执不是拒绝的都不返回。 */
+  private async submitRejections(jobIds: string[]) {
+    const names = await fs.readdir(this.root).catch(() => [] as string[]);
+    const found = new Map<string, number>();
+    for (const id of jobIds) {
+      let code: number | null = null, valid = true;
+      for (const name of names) {
+        if (!name.startsWith(`${id}.`) || !name.endsWith(".submit.raw.json")) continue;
+        try {
+          const errcode = JSON.parse(await fs.readFile(path.join(this.root, name), "utf8"))?.errcode;
+          if (Number.isSafeInteger(errcode) && errcode >= 10) code = errcode; else valid = false;
+        } catch { valid = false; }
+      }
+      if (valid && code !== null) found.set(id, code);
+    }
+    return found;
   }
   async list(owner: number) { return (await this.read()).jobs.filter(j => j.owner === owner).map(j => ({ ...j, items: [] })).slice(-50).reverse(); }
   /** 调度恢复不能套用UI最近50条截断；最久未查询优先，避免未知任务饿死后续结果。 */

@@ -111,3 +111,31 @@ it("余额查不到时不拦截自动采集", async () => {
   await automation.tick(Date.parse("2026-11-28T16:00:30Z"));
   expect(request).toHaveBeenCalled();
 });
+
+it("线上调度实例自动核对并释放被拒任务的预占：启动后第一轮就做，之后 6 小时内不重复访问供应商；余额不足暂停时也照做", async () => {
+  const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+  const rejected = await service.submit(7, { platform: "wechat", operation: "search", query: "AI", limit: 20 }, "auto-r", 300);
+  expect(rejected.status).toBe("failed");
+  const ledger = vi.fn(async () => ({ rows: [], complete: true }));
+  const automation = new GuaikeiAutomation({ root, service, ledger, autoRelease: true, balance: async () => ({ lowBalance: true }) });
+  const settings = (await automation.settings()).settings;
+  settings.enabled = true;
+  await automation.save(7, settings);
+  const now = Date.now();
+  await automation.tick(now);
+  expect(ledger).toHaveBeenCalledTimes(1);
+  expect((await service.get(7, rejected.id)).actualCents).toBe(0);
+  await automation.tick(now + 60_000);
+  await automation.tick(now + 5 * 3600_000);
+  expect(ledger).toHaveBeenCalledTimes(1); // 已无候选，且在 6 小时间隔内
+});
+it("非线上实例（默认）不自动动台账", async () => {
+  const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 77 })), ready: () => true });
+  const rejected = await service.submit(7, { platform: "wechat", operation: "search", query: "AI", limit: 20 }, "auto-r2", 300);
+  const ledger = vi.fn(async () => ({ rows: [], complete: true }));
+  const automation = new GuaikeiAutomation({ root, service, ledger });
+  const settings = (await automation.settings()).settings; settings.enabled = true; await automation.save(7, settings);
+  await automation.tick();
+  expect(ledger).not.toHaveBeenCalled();
+  expect((await service.get(7, rejected.id)).actualCents).toBeNull();
+});
