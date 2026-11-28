@@ -33,3 +33,13 @@ export function mergeConcreteSources(native: ConcreteSource[], external: Concret
   }
   return Array.from(merged.values()).sort((a,b) => (b.likes ?? b.views ?? 0)-(a.likes ?? a.views ?? 0) || (b.views ?? 0)-(a.views ?? 0)).slice(0, limit);
 }
+
+/** 案例报告至少要 2 篇可核对作品（有作者、有发布时间、落在所选窗口内）。 */
+export const CONCRETE_TREND_REPORT_MIN_SOURCES = 2;
+/**
+ * 是否出案例报告。不足时调用方改出一般趋势报告，而不是整单失败（站长 2026-11-29）：
+ * 小红书等来源的卡片常缺逐条发布时间，按案例报告的口径一篇都留不下，但一般趋势报告仍有可用证据。
+ */
+export function shouldUseConcreteTrendReport(concreteSourceCount: number) {
+  return Number.isFinite(concreteSourceCount) && concreteSourceCount >= CONCRETE_TREND_REPORT_MIN_SOURCES;
+}

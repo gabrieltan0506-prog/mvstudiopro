@@ -140,10 +140,19 @@ it("B站原库真实案例进入模型输入并由assembler回填作者与话题
  expect(m.llm.mock.calls[0][0].reportContract.concreteSources).toHaveLength(2);
 
 });
-it("B站缺真实作者或发布时间时不生成空壳案例，不发起模型扣费",async()=>{
+// 站长 2026-11-29：可核对作品不足时不再整单失败（小红书近 7 天报告因此每次失败），改出一般趋势报告；缺字段的作品仍不会被包装成案例。
+it("缺真实作者或发布时间时不出案例报告，改出一般趋势报告",async()=>{
  m.store.mockResolvedValue({collections:{bilibili:{items:[{id:"BV-one",title:"旧作品",author:"作者",observedAt:"2026-11-03T08:00:00Z"}]}}});
- await expect(caller().mvAnalysis.generateVisualReport({...input,platforms:["bilibili"],externalEvidenceRefs:[]})).rejects.toThrow("不足");
- expect(m.deduct).not.toHaveBeenCalled();expect(m.llm).not.toHaveBeenCalled();
+ m.llm.mockImplementation(async()=>({engine:"openrouter_deepseek",modelName:"deepseek/deepseek-v4.1-flash-1017",attempt:1,parsed:{insightSummary:[],trackGrowth:[],platformDetails:[]}}));
+ const result:any=await caller().mvAnalysis.generateVisualReport({...input,platforms:["bilibili"],externalEvidenceRefs:[]});
+ expect(m.llm).toHaveBeenCalledTimes(1);
+ expect(m.llm.mock.calls[0][0].reportContract.concreteSources).toBeUndefined();
+ expect(JSON.stringify(result)).not.toContain('"concreteReport":{');
+});
+it("窗口内完全没有样本时仍然失败，不发起模型、不出空报告",async()=>{
+ m.store.mockResolvedValue({collections:{bilibili:{items:[]}}});
+ await expect(caller().mvAnalysis.generateVisualReport({...input,platforms:["bilibili"],externalEvidenceRefs:[]})).rejects.toThrow("没有可用的平台样本");
+ expect(m.llm).not.toHaveBeenCalled();
 });
 
 it("普通用户入队前冻结公共作品，私有任务不读取；空视频号公共池不扣费",async()=>{

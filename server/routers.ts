@@ -5224,15 +5224,20 @@ export const appRouter = router({
         })));
         // 原库与外部作品合并内容证据；增长统计仍只使用下方原始store。
         // 新的单平台外部资料报告使用可核对的博主作品版；旧报告与跨平台参考仍兼容。
-        const { buildNativeConcreteSources, mergeConcreteSources } = await import("./services/nativeConcreteTrendSources");
+        const { buildNativeConcreteSources, mergeConcreteSources, shouldUseConcreteTrendReport } = await import("./services/nativeConcreteTrendSources");
         const concretePlatform = input.platforms.length === 1 && ["bilibili", "weixin_channels", "tiktok", "xiaohongshu", "douyin", "kuaishou"].includes(input.platforms[0]);
         const concreteSources = concretePlatform ? mergeConcreteSources(
           buildNativeConcreteSources(input.platforms[0] === "weixin_channels" ? "wechat" : input.platforms[0] as any,
             (store.collections as any)?.[input.platforms[0]]?.items || [], shBounds.currentStart, Math.min(shBounds.currentEndExclusive, anchorMs + 1)),
           (externalSnapshot?.items || []).filter(item => item.reportPlatform === input.platforms[0]),
         ) : [];
-        if (concretePlatform && concreteSources.length < 2) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "当前时间范围可用作品不足，暂不能生成案例报告，请稍后再试。" });
-        const useConcreteReport = concreteSources.length >= 2;
+        // 站长 2026-11-29：可核对作品不足时不再整单失败，改回一般趋势报告。
+        // 起因：案例报告要求每篇作品同时有作者与发布时间；小红书采集到的卡片多数没有逐条发布时间，
+        // 库里上百万条也凑不出 2 篇，近 7 天报告每次都失败（Fly 日志：读库 8 秒正常、随即抛「可用作品不足」）。
+        // 一般趋势报告对无逐条时间的小红书池另有有界取样（filterVisualReportEvidenceItems），且下方仍有「窗口内无样本即失败」的门禁，不会用空证据出报告。
+        const useConcreteReport = shouldUseConcreteTrendReport(concreteSources.length);
+        if (concretePlatform && !useConcreteReport)
+          console.warn(`[generateVisualReport] 可核对作品不足（${concreteSources.length} 篇），改用一般趋势报告 platform=${input.platforms[0]} windowDays=${wd}`);
         const platformEvidence = input.platforms.map((platform) => {
           const col = (store.collections as any)?.[platform];
           const items: any[] = col?.items || [];
