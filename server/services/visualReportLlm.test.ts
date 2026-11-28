@@ -283,3 +283,86 @@ it("正式Flash X链失败后不调用旗舰末档，也不重复整链",async()
  const error=await runVisualReportLlmAttempts({systemPrompt:"s",userPrompt:"u",maxTokens:8192,primaryModelName:"z-ai/glm-5.3-flashx",flashOnly:true,primaryInvoke:primary,deepSeekInvoke:bannedFallback as any}).catch(e=>e);
  expect(error).toBeInstanceOf(VisualReportAttemptsError);expect(error.attempts).toHaveLength(1);expect(primary).toHaveBeenCalledTimes(1);expect(bannedFallback).not.toHaveBeenCalled();
 });
+
+describe("repairVisualReportPlatformBlocks(合同前确定性修补)", () => {
+  const g = (n: number, tag = "主词") => Array.from({ length: n }, (_, i) => ({ primary: `${tag}${i + 1}`, secondary: [`${tag}${i + 1}子词`] }));
+  const baseReport = (extra: Record<string, unknown> = {}) => ({
+    reportTitle: "周报", insightSummary: [{ role: "判断", title: "t", description: "d" }], trackGrowth: [{ name: "赛道", growth: "+1%" }],
+    globalBlueOceanWords: g(4, "全局"), ...extra,
+  });
+  const xhs = { platforms: ["xiaohongshu"] };
+  const row = (platform: unknown, extra: Record<string, unknown> = {}) => ({ platform, hotTopics: ["话题一", "话题二"], blueOceanWords: g(2), ...extra });
+
+  it("平台别名归一为规范ID", () => {
+    const report = baseReport({ platformDetails: [row(" 小红书 "), row("DY"), row("B站")] });
+    const r = parseVisualReportJson(JSON.stringify(report), { platforms: ["xiaohongshu", "douyin", "bilibili"] });
+    expect((r.parsed.platformDetails as any[]).map((x) => x.platform)).toEqual(["xiaohongshu", "douyin", "bilibili"]);
+    expect(r.repairs).toContain("platform_alias");
+  });
+
+  it("单平台且唯一一行平台缺失时指派为请求平台", () => {
+    const r = parseVisualReportJson(JSON.stringify(baseReport({ platformDetails: [row(undefined)] })), xhs);
+    expect((r.parsed.platformDetails as any[])[0].platform).toBe("xiaohongshu");
+    expect(r.repairs).toContain("platform_assigned");
+  });
+
+  it("对象映射 platformDetails 转数组，平台取键名", () => {
+    const report = baseReport({ platformDetails: { xhs: { hotTopics: ["话题一", "话题二"], blueOceanWords: g(2) } } });
+    const r = parseVisualReportJson(JSON.stringify(report), xhs);
+    expect(r.parsed.platformDetails).toEqual([{ platform: "xiaohongshu", hotTopics: ["话题一", "话题二"], blueOceanWords: g(2) }]);
+    expect(r.repairs).toEqual(expect.arrayContaining(["details_map", "platform_alias"]));
+  });
+
+  it("secondary 为单个字符串时按分隔符拆分、去空去重", () => {
+    const report = baseReport({ platformDetails: [row("xiaohongshu", { blueOceanWords: [{ primary: "穿搭", secondary: "通勤、通勤，约会;  /小个子" }, { name: "护肤", words: [{ text: "早C晚A" }, "敏感肌"] }] })] });
+    const r = parseVisualReportJson(JSON.stringify(report), xhs);
+    const words = (r.parsed.platformDetails as any[])[0].blueOceanWords;
+    expect(words[0]).toEqual({ primary: "穿搭", secondary: ["通勤", "约会", "小个子"] });
+    expect(words[1]).toMatchObject({ primary: "护肤", secondary: ["早C晚A", "敏感肌"] });
+    expect(r.repairs).toContain("keyword_groups");
+  });
+
+  it("整组为字符串「主词：a、b」时解析为标准形状", () => {
+    const report = baseReport({ globalBlueOceanWords: ["露营：装备、营地", "咖啡: 手冲, 豆子", "健身：减脂", "读书：书单", "无冒号的废组"], platformDetails: [row("xiaohongshu")] });
+    const r = parseVisualReportJson(JSON.stringify(report), xhs);
+    expect(r.parsed.globalBlueOceanWords).toEqual([
+      { primary: "露营", secondary: ["装备", "营地"] }, { primary: "咖啡", secondary: ["手冲", "豆子"] },
+      { primary: "健身", secondary: ["减脂"] }, { primary: "读书", secondary: ["书单"] },
+    ]);
+    expect(r.repairs).toContain("global_keyword_groups");
+  });
+
+  it("单平台缺详情行：由本报表全局内容派生并通过合同", () => {
+    const r = parseVisualReportJson(JSON.stringify(baseReport({ platformDetails: [] })), xhs);
+    expect(r.parsed.platformDetails).toEqual([{
+      platform: "xiaohongshu", hotTopics: ["全局1", "全局2", "全局3", "全局4"], blueOceanWords: g(4, "全局"), trafficBoosters: [], cashRewards: [],
+    }]);
+    expect(r.repairs).toEqual(expect.arrayContaining(["platform_row_created", "keywords_from_global", "topics_from_global"]));
+  });
+
+  it("单平台热点只有1条：用全局主词补齐，保留原有字段", () => {
+    const report = baseReport({ platformDetails: [row("xiaohongshu", { hotTopics: [{ title: "原话题" }], trafficBoosters: ["原加热"] })] });
+    const r = parseVisualReportJson(JSON.stringify(report), xhs);
+    const d = (r.parsed.platformDetails as any[])[0];
+    expect(d.hotTopics).toEqual(["原话题", "全局1", "全局2", "全局3", "全局4"]);
+    expect(d.blueOceanWords).toEqual(g(2));
+    expect(d.trafficBoosters).toEqual(["原加热"]);
+  });
+
+  it("多平台缺一行：不跨平台补齐，仍按原文案拒收", () => {
+    const report = baseReport({ platformDetails: [row("xiaohongshu")] });
+    expect(() => parseVisualReportJson(JSON.stringify(report), { platforms: ["xiaohongshu", "douyin"] })).toThrow("报表内容不完整:douyin详情或分级关键词缺失");
+  });
+
+  it("全局有效组不足4组仍拒收", () => {
+    const report = baseReport({ globalBlueOceanWords: [...g(3, "全局"), { primary: "空组", secondary: [] }], platformDetails: [row("xiaohongshu")] });
+    expect(() => parseVisualReportJson(JSON.stringify(report), xhs)).toThrow("报表内容不完整:全局分级关键词缺失");
+  });
+
+  it("已合法报表原样返回且无修补记录", () => {
+    const report = baseReport({ platformDetails: [row("xiaohongshu", { trafficBoosters: [], cashRewards: [] }), row("douyin")] });
+    const r = parseVisualReportJson(JSON.stringify(report), { platforms: ["xiaohongshu", "douyin"] });
+    expect(r.parsed).toEqual(report);
+    expect(r.repairs).toEqual([]);
+  });
+});
