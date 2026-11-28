@@ -28,7 +28,7 @@ const isRetryable = (error: unknown) => Boolean((error as { visualReportRetryabl
 
 /**
  * 趋势图固定1017同一模型、同一路由，最多三次尝试；解析时先做确定性修补，再按原合同校验。
- * 只对网络/429/5xx/未完整结束/JSON 损坏/合同空壳重试；缺配置、取消、其他4xx、型号不符、留证失败不重试。
+ * 只对网络/429/5xx/输出截断或未完整结束/JSON 损坏/合同空壳重试；缺配置、取消、其他4xx、内容安全拒绝、型号不符、留证失败不重试。
  * 不跨模型兜底；每次尝试的请求、原始响应与解析结果分别永久留证。最终失败交回原任务退款。
  */
 export async function runVisualReportDeepSeek(params: {
@@ -105,7 +105,11 @@ export async function runVisualReportDeepSeek(params: {
     let body: any;
     try { body = JSON.parse(responseText); } catch (error) { throw retryable(error); }
     const choice = body?.choices?.[0];
-    if (choice?.finish_reason !== "stop") throw retryable(new Error(choice?.finish_reason === "length" ? "趋势分析输出被截断" : "趋势分析未完整结束"));
+    if (choice?.finish_reason !== "stop") {
+      const unfinished = new Error(choice?.finish_reason === "length" ? "趋势分析输出被截断" : "趋势分析未完整结束");
+      // 内容安全拒绝重打也不会通过：不重试，直接交回原任务退款。
+      throw choice?.finish_reason === "content_filter" ? unfinished : retryable(unfinished);
+    }
     if (body.model !== VISUAL_REPORT_MODEL) throw new Error("趋势分析模型版本与请求不一致");
     let parsedResult: ReturnType<typeof parseVisualReportJson>;
     try {

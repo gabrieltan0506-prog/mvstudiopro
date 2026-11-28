@@ -365,4 +365,18 @@ describe("repairVisualReportPlatformBlocks(合同前确定性修补)", () => {
     expect(r.parsed).toEqual(report);
     expect(r.repairs).toEqual([]);
   });
+  it("热点为取不到文字的对象时原样保留，多平台报表不因修补而被拒", () => {
+    const odd = [{ heat: 9 }, { heat: 7 }];
+    const report = baseReport({ platformDetails: [row("xiaohongshu", { hotTopics: odd }), row("douyin")] });
+    const r = parseVisualReportJson(JSON.stringify(report), { platforms: ["xiaohongshu", "douyin"] });
+    expect((r.parsed.platformDetails as Array<{ hotTopics: unknown[] }>)[0].hotTopics).toEqual(odd);
+    expect(r.repairs).toEqual([]);
+  });
+
+  it("热点对象带标题时转成文字并去重", () => {
+    const report = baseReport({ platformDetails: [row("xiaohongshu", { hotTopics: [{ title: "入冬热食" }, { content: "懒人菜" }, "入冬热食"] })] });
+    const r = parseVisualReportJson(JSON.stringify(report), xhs);
+    expect((r.parsed.platformDetails as Array<{ hotTopics: unknown[] }>)[0].hotTopics).toEqual(["入冬热食", "懒人菜"]);
+    expect(r.repairs).toContain("hot_topics");
+  });
 });

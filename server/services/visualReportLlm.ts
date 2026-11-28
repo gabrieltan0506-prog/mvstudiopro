@@ -193,9 +193,19 @@ function normalizeKeywordGroups(value: unknown): { groups: Record<string, unknow
   return { groups, changed: JSON.stringify(groups) !== JSON.stringify(value) };
 }
 
-function normalizeHotTopics(value: unknown): { topics: string[]; changed: boolean } | null {
+function normalizeHotTopics(value: unknown): { topics: unknown[]; changed: boolean } | null {
   if (!Array.isArray(value)) return null;
-  const topics = uniqueTexts(value.map((item) => pickText(item, ["title", "text", "name", "topic"])));
+  const seen: string[] = [];
+  const topics: unknown[] = [];
+  for (const item of value) {
+    const text = pickText(item, ["title", "text", "name", "topic", "content", "desc", "label", "value"]);
+    if (text) {
+      if (!seen.includes(text)) { seen.push(text); topics.push(text); }
+      continue;
+    }
+    // 取不到文字的对象原样保留，交给下游既有取值逻辑；修补不能把原本可用的条目丢掉。
+    if (isRecord(item)) topics.push(item);
+  }
   return { topics, changed: JSON.stringify(topics) !== JSON.stringify(value) };
 }
 
@@ -242,8 +252,9 @@ export function repairVisualReportPlatformBlocks(obj: Record<string, unknown>, p
   if (platforms.length === 1) {
     const validGlobal = (globalGroups?.groups ?? []).filter((g) => countValidGroups([g]) === 1);
     let row = details.find((r) => isRecord(r) && r.platform === platforms[0]) as Record<string, unknown> | undefined;
+    // 可用热点：非空字符串，或下游能取值的对象（原样保留）
     const topicsOf = (r: Record<string, unknown> | undefined) => (Array.isArray(r?.hotTopics) ? r!.hotTopics as unknown[] : [])
-      .filter((t): t is string => typeof t === "string" && Boolean(t.trim()));
+      .filter((t) => (typeof t === "string" && Boolean(t.trim())) || isRecord(t));
     const needsFill = !row || topicsOf(row).length < 2 || countValidGroups(row.blueOceanWords) < 2;
     if (needsFill && validGlobal.length) {
       if (!row) {
@@ -258,7 +269,7 @@ export function repairVisualReportPlatformBlocks(obj: Record<string, unknown>, p
       }
       const topics = topicsOf(row);
       if (topics.length < 2) {
-        const next = [...topics];
+        const next: unknown[] = [...topics];
         for (const g of validGlobal) {
           if (next.length >= 8) break;
           const p = String(g.primary).trim();

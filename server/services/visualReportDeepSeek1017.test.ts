@@ -14,11 +14,16 @@ describe("趋势图固定DeepSeek1017同模型请求",()=>{
   expect(fetchMock).toHaveBeenCalledTimes(1);expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({model:VISUAL_REPORT_MODEL,reasoning:{effort:"high"},temperature:0.8,max_tokens:32768});
   expect(r).toMatchObject({engine:"openrouter_deepseek",gateway:"openrouter",upstreamModel:VISUAL_REPORT_MODEL,gatewayAttemptsPerformed:1});
  });
- it.each(["length","content_filter"])("%s即使附合法JSON也拒绝，同模型最多三次且逐次留证",async(reason)=>{
+ it("length即使附合法JSON也拒绝，同模型最多三次且逐次留证",async()=>{const reason="length";
   vi.stubEnv("OPENROUTER_API_KEY","test-key");const f=vi.fn().mockImplementation(async()=>new Response(JSON.stringify({model:VISUAL_REPORT_MODEL,choices:[{finish_reason:reason,message:{content:JSON.stringify(result)}}]})));vi.stubGlobal("fetch",f);
   await expect(runVisualReportDeepSeek({...params,sleepMs:async()=>{}})).rejects.toThrow(/截断|未完整/);expect(f).toHaveBeenCalledTimes(3);
   expect(f.mock.calls.every(c=>JSON.parse(c[1].body).model===VISUAL_REPORT_MODEL)).toBe(true);
   expect(upload.mock.calls.map(c=>c[0].objectName.split("/").slice(-2).join("/")).map(n=>n.replace(/^[0-9a-f-]{36}\//,""))).toEqual(["request.json","response.raw.json","attempt-2/request.json","attempt-2/response.raw.json","attempt-3/request.json","attempt-3/response.raw.json"]);
+ });
+ it("content_filter即使附合法JSON也拒绝，且不重试",async()=>{
+  vi.stubEnv("OPENROUTER_API_KEY","test-key");const f=vi.fn().mockImplementation(async()=>new Response(JSON.stringify({model:VISUAL_REPORT_MODEL,choices:[{finish_reason:"content_filter",message:{content:JSON.stringify(result)}}]})));vi.stubGlobal("fetch",f);
+  await expect(runVisualReportDeepSeek({...params,sleepMs:async()=>{}})).rejects.toThrow(/未完整/);expect(f).toHaveBeenCalledTimes(1);
+  expect(upload.mock.calls.map(c=>c[0].objectName.split("/").pop())).toEqual(["request.json","response.raw.json"]);
  });
  it("缺配置/预先取消不外呼，失败遥测不虚增",async()=>{
   vi.stubEnv("OPENROUTER_API_KEY","");const f=vi.fn();vi.stubGlobal("fetch",f);
