@@ -32,13 +32,13 @@ export function GuaikeiAutomationSettings() {
     {settings.error && <p role="alert">配置读取失败，未开启自动采集。</p>}
     {value && <fieldset disabled={save.isPending} className="mt-3 space-y-3">
       <label className="flex gap-2"><input type="checkbox" checked={value.enabled} onChange={e => update(next => { next.enabled = e.target.checked; })} />开启自动付费采集（从供应商余额扣费）</label>
-      <p>按保存的各平台关键词独立轮转；关闭后不再新建轮次，已提交任务继续查询收尾。未设置每日金额上限。</p>
+      <p>按保存的各平台关键词独立轮转；关闭后不再新建轮次，已提交任务继续查询收尾。未设置每日金额上限。管理员每生成一份趋势报告，也会为该平台（已开启时）按同样的关键词与条数补采一轮，计入同一预算。</p>
       {guaikeiPlatforms.map(platform => { const cfg=value.platforms[platform]; return <div key={platform} className="rounded border border-white/10 p-2">
         <label className="flex gap-2 font-semibold"><input type="checkbox" checked={cfg.enabled} onChange={e => update(next=>{next.platforms[platform].enabled=e.target.checked;})} />{guaikeiLabels[platform]}</label>
         <label className="mt-2 block">关键词（每行一个，可跨平台重复）<textarea aria-label={`${guaikeiLabels[platform]}自动关键词`} className="mt-1 w-full rounded bg-slate-900 p-2" rows={3} value={cfg.keywords.join("\n")} onChange={e=>update(next=>{next.platforms[platform].keywords=e.target.value.split("\n");})} /></label>
         <div className="mt-2 flex flex-wrap gap-3">
           <label>频次 <select className="bg-slate-900" value={cfg.mode} onChange={e=>update(next=>{next.platforms[platform].mode=e.target.value as typeof cfg.mode;})}><option value="manual">仅手动</option><option value="hourly">每小时</option><option value="windows">每天指定时段</option></select></label>
-          {cfg.mode==="windows" && <label>北京时间中心小时（逗号分隔，前后各一小时）<input className="w-24 bg-slate-900" value={hoursText[platform] ?? cfg.hours.join(",")} onChange={e=>setHoursText(previous=>({...previous,[platform]:e.target.value}))}/></label>}
+          {cfg.mode==="windows" && <label>北京时间中心小时（逗号分隔，前后各一小时；如 9,13,20,23，23 即 22:00–24:00）<input className="w-32 bg-slate-900" value={hoursText[platform] ?? cfg.hours.join(",")} onChange={e=>setHoursText(previous=>({...previous,[platform]:e.target.value}))}/></label>}
           <label>每次条数 <input className="w-16 bg-slate-900" type="number" min={1} max={100} value={cfg.limit} onChange={e=>update(next=>{next.platforms[platform].limit=Number(e.target.value);})}/></label>
           <label>每轮关键词数 <input className="w-16 bg-slate-900" type="number" min={1} max={6} value={cfg.rounds} onChange={e=>update(next=>{next.platforms[platform].rounds=Number(e.target.value);})}/></label>
         </div>

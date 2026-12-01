@@ -113,3 +113,13 @@
 - 归档档是共享账本：备份快照、覆盖率清单、旧快照回收都按「index ∪ 归档档」认任务；文件名正则在 service.ts、growth-backup-coverage.mjs、growth-reclaim-stale-snapshots.mjs 三处各有一份（后两个经标准输入执行，不能 import），改名必须同改。
 - 轮次失败的真正原因存 `failureReason`（`reason` 是排程原因）；调试面板「外部采集（视频号 / TikTok）」块与异常栏可见。公共作品池只看 16 天内的轮次，按 owner 批量读台账。
 - 验收口径：合并部署后看下一个整点轮次是否「已提交」、面板活动台账笔数是否下降并出现已归档笔数。
+
+## 2026-12-01 · 外部采集四窗口 + 管理员报告补采（分支 feat/guaikei-report-collect-1201，本地提交，未合并、未线上验收）
+
+- 抖音、小红书默认时段 `GUAIKEI_WINDOW_HOURS=[9,13,20,23]`（北京时间，各前后一小时；23 窗 = 22:00–23:59，槽位按当日日期，不跨到次日）；其他平台默认 hours 仍 `[18,22]`，TikTok / 视频号每小时。已存配置读时迁移：仅抖音 / 小红书恰为 `[18,22]` 才换，迁移标记 `windows-4x-20261201` 记在 automation.json `migrations`，做过不再做。
+- 管理员入队趋势报告（`mvAnalysis.enqueueVisualReport`）时，每个支持平台（抖音 / 小红书 / 快手 / TikTok / 视频号→wechat；B 站无）领一轮报告采集：轮次 id `report:<趋势任务id>:<平台>`，原因「趋势报告生成时采集」，走原 quote / submit；总开关关 / 平台关 / 仅手动 / 未配置记 `skipped` 轮次（不花钱、调试面板显示「未发起」、不进异常栏）。普通用户不发起。
+- 等待：`GUAIKEI_REPORT_COLLECT_WAIT_MS`（缺省 180000，上限 15 分钟），截止以轮次领取时刻计、落盘。等待不放在单个 HTTP 请求里：入队接口回 `status:"collecting"`（未冻结、未扣费、未建单），前台用同一 billingRequestId 每 5 秒再调，单次调用只做本地台账读写（www 反代约 120 秒 502、Fly idle_timeout 900 秒，单次远低于两者）。就绪后才冻结快照→扣费→建单；工作机只读快照，不读采集目录。
+- 超时 / 被拒（预算、台账容量、低余额、供应商拒收、未配置）/ 未开启 / 无可用新作品 / 台账读坏：报告照常用已有资料，快照 `collection.note` 给用户一句白话（报告页上方），原因写回轮次 `reportOutcome`。扣费金额与时机不变。
+- 前台本机键 `mvstudiopro.platform.visualReportCollect.v1`（30 分钟有效）：刷新续等同一轮；服务端明确拒绝后标 `stopped`，不自动续跑，但同参数再点沿用同一请求号，不再付费补采。
+- 公共作品池认领规则：任务的 requestId 出自任一自动轮次（含报告轮次）即公开；手动任务被复用仍不公开。报告轮次停在 claimed 不再让同平台定时轮次让路；同一进程内调度与报告请求不并发执行同一轮。
+- 隔离探针 `/home/claude/mvsp/probe2/`（`node build.mjs` 重建；只读正式目录、副本 + 假供应商）；本地夹具 15/15 通过，线上未跑。

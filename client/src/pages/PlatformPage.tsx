@@ -143,8 +143,13 @@ import {
 } from "@/lib/visualReportMapper";
 import {
   clearPlatformVisualReportPersist,
+  enqueueVisualReportUntilQueued,
+  readPlatformVisualReportCollectRequest,
   readPlatformVisualReportPendingJob,
   resolvePlatformVisualReportPendingJob,
+  sameVisualReportCollectRequest,
+  writePlatformVisualReportCollectRequest,
+  type PlatformVisualReportCollectRequestV1,
   shouldRestoreLatestVisualReport,
   shouldShowLatestVisualReportFailure,
   writePlatformVisualReportPendingJob,
@@ -2665,6 +2670,9 @@ export default function PlatformPage() {
   const visualReportOwnerRef = useRef<string | null>(null);
   /** 整段趋势独立分析（快照+看板+PNG）统一忙碌旗，避免只靠 isFetching 卡死「趋势分析中」 */
   const [trendStandaloneBusy, setTrendStandaloneBusy] = useState(false);
+  /** 管理员报告生成前补充外部内容的剩余等待（毫秒）；null = 不在等待。 */
+  const [visualReportCollectRemainingMs, setVisualReportCollectRemainingMs] = useState<number | null>(null);
+  const visualReportCollectResumeRef = useRef(false);
 
   /** 清掉旧版直接塞完整报表的 localStorage；新版本以服务端成功 job 为唯一持久真源。 */
   useEffect(() => {
@@ -10940,7 +10948,7 @@ export default function PlatformPage() {
     const reportWindowDays = toVisualReportWindowDays(selectedWindowDays);
     if (
       !window.confirm(
-        `生成${selectedPlatformLabels || "所选平台"}近 ${selectedWindowDays} 天趋势报告，可下载 PNG。\n\n扣除 ${cost} 积分；刷新后可继续查看。是否开始？`,
+        `生成${selectedPlatformLabels || "所选平台"}近 ${selectedWindowDays} 天趋势报告，可下载 PNG。\n\n扣除 ${cost} 积分；刷新后可继续查看。${user?.role === "admin" ? "\n\n生成前会先为该平台补充一轮最新外部内容，最多等待数分钟；补充期间不扣费，未补充完也会照常出报告。" : ""}是否开始？`,
       )
     ) {
       return;
@@ -10954,26 +10962,63 @@ export default function PlatformPage() {
     setTrendStandaloneBusy(true);
     setIsVisualReportLoading(true);
 
+    const userId = String(user?.id || "");
+    const params = { windowDays: reportWindowDays, theme: visualReportTheme, platforms: visualPlatforms as string[] };
+    // 上一次同参数的报告还在等外部内容补充（刷新过页面或网络中断）：沿用原请求号接着等，不再发起一次付费补充。
+    const savedCollect = readPlatformVisualReportCollectRequest(userId);
+    const billingRequestId = sameVisualReportCollectRequest(savedCollect, params)
+      ? savedCollect!.billingRequestId
+      : crypto.randomUUID();
+    await runVisualReportRequest({
+      v: 1,
+      userId,
+      billingRequestId,
+      windowDays: reportWindowDays,
+      theme: visualReportTheme,
+      platforms: visualPlatforms,
+      createdAt: savedCollect?.billingRequestId === billingRequestId ? savedCollect.createdAt : Date.now(),
+      stopped: false,
+    });
+  };
+
+  /**
+   * 入队一份趋势报告。管理员报告会先补充一轮外部内容（服务端有界等待，期间回 collecting、不扣费），
+   * 这里用同一请求号反复调用直到入队，再按原流程轮询任务。
+   */
+  const runVisualReportRequest = async (request: PlatformVisualReportCollectRequestV1) => {
     try {
-      const billingRequestId = crypto.randomUUID();
-      const queued = await enqueueVisualReportMutation.mutateAsync({
-        windowDays: reportWindowDays,
-        theme: visualReportTheme,
-        platforms: visualPlatforms,
-        billingRequestId,
-      });
+      const queued = await enqueueVisualReportUntilQueued(
+        () => enqueueVisualReportMutation.mutateAsync({
+          windowDays: request.windowDays,
+          theme: request.theme,
+          platforms: request.platforms as Parameters<typeof enqueueVisualReportMutation.mutateAsync>[0]["platforms"],
+          billingRequestId: request.billingRequestId,
+        }),
+        {
+          onCollecting: (result) => {
+            writePlatformVisualReportCollectRequest(request);
+            setVisualReportCollectRemainingMs(Math.max(0, Number(result.waitRemainingMs) || 0));
+          },
+        },
+      );
+      writePlatformVisualReportCollectRequest(null);
+      setVisualReportCollectRemainingMs(null);
       const pending: PlatformVisualReportPendingJobV1 = {
         v: 1,
         jobId: queued.jobId,
-        userId: String(user?.id || ""),
-        windowDays: reportWindowDays,
-        theme: visualReportTheme,
+        userId: request.userId,
+        windowDays: request.windowDays,
+        theme: request.theme,
         createdAt: Date.now(),
       };
       writePlatformVisualReportPendingJob(pending);
       toast.success("正在生成趋势报告，刷新后可继续查看");
       await monitorVisualReportJob(pending, true);
     } catch (e) {
+      // 服务端明确拒绝（如内容不足、未扣费）：保留请求号但停止自动续跑——再点一次同参数报告沿用同一轮补充，不再付费补充；
+      // 网络中断原样保留，再点一次或刷新会接着等同一轮。
+      if ((e as { data?: { code?: unknown } } | null)?.data?.code) writePlatformVisualReportCollectRequest({ ...request, stopped: true });
+      setVisualReportCollectRemainingMs(null);
       const msg = e instanceof Error ? e.message : String(e);
       const message = sanitizePlatformUserMessage(msg, "趋势报告入队失败，请稍后重试");
       setVisualReportError(message);
@@ -10982,6 +11027,21 @@ export default function PlatformPage() {
       setIsVisualReportLoading(false);
     }
   };
+
+  // 刷新页面时，若有尚未入队、仍在等外部内容补充的报告请求，接着等同一轮（不重新扣费、不重新补充）。
+  useEffect(() => {
+    const userId = String(user?.id || "").trim();
+    if (!userId || visualReportCollectResumeRef.current || trendStandaloneBusy) return;
+    const saved = readPlatformVisualReportCollectRequest(userId);
+    if (!saved || saved.stopped) return;
+    visualReportCollectResumeRef.current = true;
+    setVisualReportError(null);
+    setTrendStandaloneBusy(true);
+    setIsVisualReportLoading(true);
+    setVisualReportCollectRemainingMs(0);
+    void runVisualReportRequest(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const handleDownloadVisualReport = async () => {
     if (!visualReportRef.current || !visualReportData) return;
@@ -12492,7 +12552,9 @@ export default function PlatformPage() {
               <div className="mt-4 rounded-2xl border border-[#49e6ff]/20 bg-[rgba(73,230,255,0.06)] p-4">
                 <div className="flex items-center gap-2 text-sm text-[#8cefff]">
                   <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                  {`正在生成近 ${selectedWindowDays} 天趋势报告，刷新后可继续查看…`}
+                  {visualReportCollectRemainingMs !== null
+                    ? `正在为本次报告补充最新外部内容（最多再等约 ${Math.max(1, Math.ceil(visualReportCollectRemainingMs / 60_000))} 分钟），完成后自动开始生成；补充期间不扣费，刷新后可继续等待…`
+                    : `正在生成近 ${selectedWindowDays} 天趋势报告，刷新后可继续查看…`}
                 </div>
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/[0.08]">
                   <div
@@ -12555,6 +12617,11 @@ export default function PlatformPage() {
                     下载 PNG 图文报表
                   </button>
                 </div>
+                {visualReportData.collectionNote ? (
+                  <div className="mt-3 whitespace-pre-line rounded-xl border border-amber-300/25 bg-amber-300/[0.08] px-4 py-3 text-xs leading-relaxed text-amber-100">
+                    {visualReportData.collectionNote}
+                  </div>
+                ) : null}
                 <div className="mt-3 overflow-x-auto rounded-2xl border border-white/10">
                   <VisualReportTemplate data={visualReportData} ref={visualReportRef} />
                 </div>

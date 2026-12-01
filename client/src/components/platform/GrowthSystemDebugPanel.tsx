@@ -498,13 +498,17 @@ export function GrowthSystemDebugPanel({
                       <div key={run.id} className="grid gap-1 md:grid-cols-2">
                         <div>
                           {formatShanghaiDateTime(run.at)} {run.platformLabel}
+                          {run.trigger ? <span className="text-white/45"> · {run.trigger}</span> : null}
                         </div>
                         <div className={run.status === "failed" ? "font-semibold text-red-200" : ""}>
-                          {run.status === "failed" ? "失败" : run.status === "submitted" ? "已提交" : "进行中"} · 任务 {run.jobs} 笔
+                          {run.status === "failed" ? "失败" : run.status === "skipped" ? "未发起" : run.status === "submitted" ? "已提交" : "进行中"} · 任务 {run.jobs} 笔
                         </div>
                         {run.status === "failed" ? (
                           <div className="md:col-span-2 text-red-200">原因：{run.reason || "原因未记录"}</div>
+                        ) : run.status === "skipped" ? (
+                          <div className="md:col-span-2 text-white/55">原因：{run.reason || "原因未记录"}</div>
                         ) : null}
+                        {run.note ? <div className="md:col-span-2 text-white/55">报告：{run.note}</div> : null}
                       </div>
                     ))
                   ) : (

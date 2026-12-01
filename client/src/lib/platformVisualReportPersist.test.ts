@@ -190,3 +190,73 @@ describe("上一条失败任务的提示什么时候显示（2026-11-29：B站�
     expect(shouldShowLatestVisualReportFailure({ hasCurrentReport: false, hasCurrentError: true, busy: false })).toBe(false);
   });
 });
+
+// 2026-12-01：管理员报告生成前补充外部内容的等待，前台用同一请求号反复调用直到入队。
+import {
+  enqueueVisualReportUntilQueued,
+  readPlatformVisualReportCollectRequest,
+  sameVisualReportCollectRequest,
+  writePlatformVisualReportCollectRequest,
+  type PlatformVisualReportCollectRequestV1,
+} from "./platformVisualReportPersist";
+
+function collectStorage() {
+  const map = new Map<string, string>();
+  return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v), removeItem: (k: string) => void map.delete(k), map };
+}
+const collectRequest = (over: Partial<PlatformVisualReportCollectRequestV1> = {}): PlatformVisualReportCollectRequestV1 => ({
+  v: 1, userId: "7", billingRequestId: "req-123456789012", windowDays: "7", theme: "dark", platforms: ["xiaohongshu"], createdAt: 1_000, ...over,
+});
+
+describe("报告前补充外部内容：本机请求号", () => {
+  it("同用户、30 分钟内可读回；过期或换用户读不到", () => {
+    const storage = collectStorage();
+    writePlatformVisualReportCollectRequest(collectRequest(), storage);
+    expect(readPlatformVisualReportCollectRequest("7", storage, 2_000)?.billingRequestId).toBe("req-123456789012");
+    expect(readPlatformVisualReportCollectRequest("8", storage, 2_000)).toBeNull();
+    expect(readPlatformVisualReportCollectRequest("7", storage, 1_000 + 31 * 60_000)).toBeNull();
+    writePlatformVisualReportCollectRequest(null, storage);
+    expect(storage.map.size).toBe(0);
+  });
+  it("服务端拒绝后标记 stopped：仍可读回（同参数重试沿用请求号、不再付费补充），stopped 非布尔视为损坏", () => {
+    const storage = collectStorage();
+    writePlatformVisualReportCollectRequest(collectRequest({ stopped: true }), storage);
+    const saved = readPlatformVisualReportCollectRequest("7", storage, 2_000);
+    expect(saved).toMatchObject({ billingRequestId: "req-123456789012", stopped: true });
+    expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(true);
+    storage.setItem("mvstudiopro.platform.visualReportCollect.v1", JSON.stringify({ ...collectRequest(), stopped: "yes" }));
+    expect(readPlatformVisualReportCollectRequest("7", storage, 2_000)).toBeNull();
+  });
+  it("只有平台、天数、主题都相同才沿用原请求号", () => {
+    const saved = collectRequest();
+    expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(true);
+    expect(sameVisualReportCollectRequest(saved, { windowDays: "15", theme: "dark", platforms: ["xiaohongshu"] })).toBe(false);
+    expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["douyin"] })).toBe(false);
+    expect(sameVisualReportCollectRequest(null, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(false);
+  });
+});
+
+describe("enqueueVisualReportUntilQueued", () => {
+  it("采集中就隔几秒用同一调用再试，直到入队", async () => {
+    const results = [{ status: "collecting", jobId: "j", waitRemainingMs: 170_000 }, { status: "collecting", jobId: "j", waitRemainingMs: 160_000 }, { status: "queued", jobId: "j" }];
+    const call = async () => results.shift()!;
+    const seen: number[] = []; const sleeps: number[] = [];
+    const out = await enqueueVisualReportUntilQueued(call, { onCollecting: r => seen.push(r.waitRemainingMs!), sleep: async ms => void sleeps.push(ms), intervalMs: 5_000 });
+    expect(out.status).toBe("queued"); expect(seen).toEqual([170_000, 160_000]); expect(sleeps).toEqual([5_000, 5_000]);
+  });
+  it("网络失败重试，连续 3 次才放弃；服务端明确错误立即抛出", async () => {
+    let n = 0;
+    const flaky = async () => { n++; if (n < 3) throw new Error("Failed to fetch"); return { status: "queued" }; };
+    await expect(enqueueVisualReportUntilQueued(flaky, { sleep: async () => {} })).resolves.toEqual({ status: "queued" });
+    const down = async () => { throw new Error("Failed to fetch"); };
+    await expect(enqueueVisualReportUntilQueued(down, { sleep: async () => {} })).rejects.toThrow("Failed to fetch");
+    let calls = 0;
+    const refused = async () => { calls++; throw Object.assign(new Error("内容不足；未扣费"), { data: { code: "INTERNAL_SERVER_ERROR" } }); };
+    await expect(enqueueVisualReportUntilQueued(refused, { sleep: async () => {} })).rejects.toThrow("未扣费"); expect(calls).toBe(1);
+  });
+  it("前台兜底：超过上限仍在采集中就报错（尚未扣费）", async () => {
+    let t = 0;
+    await expect(enqueueVisualReportUntilQueued(async () => ({ status: "collecting" }), { sleep: async ms => { t += ms; }, now: () => t, maxWaitMs: 20_000, intervalMs: 5_000 }))
+      .rejects.toThrow("尚未扣费");
+  });
+});

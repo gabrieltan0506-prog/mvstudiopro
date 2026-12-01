@@ -4,6 +4,8 @@ import type { TrackGrowthEvidence } from "@shared/visualReportEvidence";
 
 export type VisualReportData = {
   reportTitle: string;
+  /** 管理员报告：生成前的外部内容补充没等到 / 被拒时的白话说明（报告区上方显示）；正常为空。 */
+  collectionNote?: string | null;
   concreteReport?: ConcreteTrendData;
   dateRange: string;
   theme: "dark" | "light";

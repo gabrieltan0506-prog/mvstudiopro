@@ -217,6 +217,9 @@ export function mapGenerateVisualReportResult(
       ? restoredDateRange
       : `${restoredDateRange}（按任务创建日期恢复）`),
     theme: opts.theme,
+    collectionNote: typeof report.externalCollectionNote === "string" && report.externalCollectionNote.trim()
+      ? report.externalCollectionNote.trim()
+      : null,
     concreteReport: report.concreteReport as VisualReportData["concreteReport"],
     insightSummary: Array.isArray(report.insightSummary)
       ? (report.insightSummary as VisualReportData["insightSummary"])

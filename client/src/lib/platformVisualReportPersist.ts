@@ -276,3 +276,121 @@ export function shouldShowLatestVisualReportFailure(input: {
 }): boolean {
   return !input.hasCurrentReport && !input.hasCurrentError && !input.busy;
 }
+
+/**
+ * 管理员生成报告时，服务端先为报告补充一轮外部内容并有界等待（2026-12-01）。等待期间入队接口回「collecting」，
+ * 前台用同一个 billingRequestId 反复调用直到入队；这个请求号存在本机，刷新或再点一次都接着等同一轮，不会再发起一次付费补充。
+ */
+export const PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY = "mvstudiopro.platform.visualReportCollect.v1";
+/** 服务端最多等 15 分钟；本机记录多留一点余量，过期就当作新请求。 */
+const PLATFORM_VISUAL_REPORT_COLLECT_MAX_AGE_MS = 30 * 60_000;
+
+export type PlatformVisualReportCollectRequestV1 = {
+  v: 1;
+  userId: string;
+  billingRequestId: string;
+  windowDays: PlatformVisualReportPendingJobV1["windowDays"];
+  theme: PlatformVisualReportPendingJobV1["theme"];
+  platforms: string[];
+  createdAt: number;
+  /**
+   * 服务端明确拒绝（如内容不足、积分不足，均未扣费、未建单）后置 true：刷新页面不再自动续跑（续跑可能直接扣费），
+   * 但站长再点一次同参数报告时仍沿用这个请求号——同一轮补充早已发起，重试不会再付费补充一次。
+   */
+  stopped?: boolean;
+};
+
+export function readPlatformVisualReportCollectRequest(
+  expectedUserId: string,
+  storage: Pick<Storage, "getItem" | "removeItem"> = localStorage,
+  nowMs = Date.now(),
+): PlatformVisualReportCollectRequestV1 | null {
+  try {
+    const raw = storage.getItem(PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PlatformVisualReportCollectRequestV1>;
+    const valid =
+      parsed?.v === 1 &&
+      typeof parsed.billingRequestId === "string" &&
+      parsed.billingRequestId.length >= 12 &&
+      String(parsed.userId || "") === expectedUserId &&
+      ["3", "7", "15", "30"].includes(String(parsed.windowDays || "")) &&
+      (parsed.theme === "dark" || parsed.theme === "light") &&
+      Array.isArray(parsed.platforms) && parsed.platforms.every((p) => typeof p === "string") &&
+      Number.isFinite(parsed.createdAt) &&
+      (parsed.stopped === undefined || typeof parsed.stopped === "boolean") &&
+      nowMs - Number(parsed.createdAt) <= PLATFORM_VISUAL_REPORT_COLLECT_MAX_AGE_MS;
+    if (!valid) {
+      if (String(parsed?.userId || "") === expectedUserId) storage.removeItem(PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY);
+      return null;
+    }
+    return parsed as PlatformVisualReportCollectRequestV1;
+  } catch {
+    try { storage.removeItem(PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY); } catch { /* ignore */ }
+    return null;
+  }
+}
+
+export function writePlatformVisualReportCollectRequest(
+  request: PlatformVisualReportCollectRequestV1 | null,
+  storage: Pick<Storage, "setItem" | "removeItem"> = localStorage,
+): void {
+  try {
+    if (request) storage.setItem(PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY, JSON.stringify(request));
+    else storage.removeItem(PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY);
+  } catch {
+    /* 本机存储不可用时，当前页面仍继续等待。 */
+  }
+}
+
+/** 同一用户、同样的平台 / 天数 / 主题才沿用未完成的请求号；参数变了就是新报告。 */
+export function sameVisualReportCollectRequest(
+  saved: PlatformVisualReportCollectRequestV1 | null,
+  params: { windowDays: string; theme: string; platforms: string[] },
+): boolean {
+  return Boolean(
+    saved &&
+    saved.windowDays === params.windowDays &&
+    saved.theme === params.theme &&
+    saved.platforms.join(",") === params.platforms.join(","),
+  );
+}
+
+/**
+ * 反复调用入队接口直到不再是「collecting」。网络偶发失败用同一请求号重试（服务端幂等），连续 3 次失败才放弃；
+ * 服务端最多等 15 分钟，前台给 20 分钟兜底，防止无限轮询。
+ */
+export async function enqueueVisualReportUntilQueued<T extends { status: string; waitRemainingMs?: number }>(
+  call: () => Promise<T>,
+  opts: {
+    onCollecting?: (result: T) => void;
+    sleep?: (ms: number) => Promise<void>;
+    intervalMs?: number;
+    maxWaitMs?: number;
+    now?: () => number;
+  } = {},
+): Promise<T> {
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = opts.now ?? Date.now;
+  const intervalMs = opts.intervalMs ?? 5_000;
+  const deadline = now() + (opts.maxWaitMs ?? 20 * 60_000);
+  let failures = 0;
+  for (;;) {
+    let result: T;
+    try {
+      result = await call();
+      failures = 0;
+    } catch (error) {
+      // 服务端明确回了错误（带错误码）就直接报给用户；只有网络类失败才用同一请求号重试。
+      if ((error as { data?: { code?: unknown } } | null)?.data?.code) throw error;
+      failures += 1;
+      if (failures >= 3 || now() >= deadline) throw error;
+      await sleep(intervalMs);
+      continue;
+    }
+    if (result.status !== "collecting") return result;
+    opts.onCollecting?.(result);
+    if (now() >= deadline) throw new Error("补充外部内容等待过久，请稍后重试；尚未扣费");
+    await sleep(intervalMs);
+  }
+}

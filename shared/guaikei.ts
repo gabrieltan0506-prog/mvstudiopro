@@ -60,11 +60,17 @@ export const guaikeiDiscoveryKeywords: Record<GuaikeiRequest["platform"], string
   tiktok: ["daily life", "product review", "career", "parenting", "food", "travel", "fitness", "fashion", "entertainment", "technology"],
   wechat: ["生活观察", "消费避坑", "职场", "家庭教育", "健康科普", "文旅", "美食", "文化", "体育", "科技"],
 };
+/** 抖音、小红书每日四个时间窗口的中心小时（北京时间，站长 2026-12-01）；每个窗口为中心小时前后各一小时，23 即 22:00–24:00。 */
+export const GUAIKEI_WINDOW_HOURS = [9, 13, 20, 23] as const;
+/** 2026-12-01 之前的默认中心小时；只有仍是这组原值（从未改过）的已存配置才迁移到四窗口。 */
+export const GUAIKEI_LEGACY_WINDOW_HOURS = [18, 22] as const;
 export function defaultGuaikeiSettings(): GuaikeiSettings {
-  const base = { enabled: true, keywords: [...guaikeiDiscoveryKeywords.douyin], limit: 20, hours: [18, 22], rounds: 1,
+  // 其他平台的 hours 不在本次改动范围（它们是每小时或仅手动，hours 只在切到指定时段时生效），保持原默认。
+  const base = { enabled: true, keywords: [...guaikeiDiscoveryKeywords.douyin], limit: 20, hours: [...GUAIKEI_LEGACY_WINDOW_HOURS] as number[], rounds: 1,
     surgeEnabled: true, surgePercent: 30, surgeMinAdded: 100, surgeCooldownMinutes: 120 };
   return { enabled: false, windowDays: 15, platforms: {
-    douyin: { ...base, mode: "windows" }, xiaohongshu: { ...base, keywords: [...guaikeiDiscoveryKeywords.xiaohongshu], mode: "windows" },
+    douyin: { ...base, mode: "windows", hours: [...GUAIKEI_WINDOW_HOURS] },
+    xiaohongshu: { ...base, keywords: [...guaikeiDiscoveryKeywords.xiaohongshu], mode: "windows", hours: [...GUAIKEI_WINDOW_HOURS] },
     kuaishou: { ...base, keywords: [...guaikeiDiscoveryKeywords.kuaishou], enabled: false, mode: "manual", surgeEnabled: false },
     tiktok: { ...base, mode: "hourly", keywords: [...guaikeiDiscoveryKeywords.tiktok], surgeEnabled: false },
     wechat: { ...base, mode: "hourly", keywords: [...guaikeiDiscoveryKeywords.wechat], surgeEnabled: false },
@@ -85,10 +91,53 @@ export const guaikeiReportRefsSchema = z.array(z.object({
   if (refs.reduce((sum, ref) => sum + ref.itemIds.length, 0) > 20) ctx.addIssue({ code: "custom", message: "趋势报告最多选择20篇外部作品" });
 });
 export type GuaikeiReportRefs = z.infer<typeof guaikeiReportRefsSchema>;
+/**
+ * 管理员生成趋势报告时为报告发起的那一轮采集的结局（站长 2026-12-01）。
+ * fresh：等到了且拿到时间范围内可用的新作品；empty：等到了但没有可用作品；timeout：等待时限内没完成；
+ * refused：提交被拒（预算、台账容量、余额、未配置 Token 等）；disabled / unconfigured：采集未开启 / 未配置，没有发起；
+ * error：读不到采集状态。除 fresh 外都给用户一句话说明，报告照常用已有外部资料生成，扣费不变。
+ */
+export type GuaikeiReportCollectionStatus = "fresh" | "empty" | "timeout" | "refused" | "disabled" | "unconfigured" | "error";
+export type GuaikeiReportCollection = {
+  waitMs: number;
+  /** 给用户看的说明；fresh 或不涉及采集时为 null。不含供应商、模型或内部字段名。 */
+  note: string | null;
+  platforms: Array<{ reportPlatform: string; runId: string | null; status: GuaikeiReportCollectionStatus;
+    reason: string | null; jobIds: string[]; freshUsable: number; freshIncluded: number }>;
+};
 export type GuaikeiTrendSnapshot = {
   owner: number; anchorMs: number; windowDays: number; platforms: string[];
   items: Array<GuaikeiItem & { reportPlatform: string; jobId: string; query: string; collectedAt: string }>;
+  collection?: GuaikeiReportCollection;
 };
+const REPORT_PLATFORM_LABELS: Record<string, string> = { douyin: "抖音", xiaohongshu: "小红书", kuaishou: "快手", tiktok: "TikTok", weixin_channels: "视频号" };
+/** 拒绝原因归成用户看得懂的一类；原文只进调试数据。 */
+function refusalCategory(reason: string | null) {
+  const text = reason || "";
+  if (text.includes("预算")) return "外部采集额度已用完";
+  if (text.includes("容量")) return "外部采集记录已满";
+  if (text.includes("余额")) return "外部采集账户余额不足";
+  if (text.includes("Token") || text.includes("未配置") || text.includes("Fly")) return "外部采集尚未配置";
+  return "外部采集提交未成功";
+}
+/** 每个平台一句白话说明；全部 fresh 或无需采集时返回 null。 */
+export function guaikeiReportCollectionNote(platforms: GuaikeiReportCollection["platforms"], waitMs: number): string | null {
+  const minutes = Math.max(1, Math.round(waitMs / 60_000));
+  const lines = platforms.map(row => {
+    const label = REPORT_PLATFORM_LABELS[row.reportPlatform] || row.reportPlatform;
+    const tail = "本报告使用此前已收集的外部内容生成。";
+    switch (row.status) {
+      case "fresh": return null;
+      case "timeout": return `${label}：生成前发起的最新外部内容补充在约 ${minutes} 分钟内未完成，${tail}补充完成后的内容会用于之后的报告。`;
+      case "empty": return `${label}：生成前发起的最新外部内容补充没有拿到时间范围内可用的作品，${tail}`;
+      case "refused": return `${label}：本次未能补充最新外部内容（${refusalCategory(row.reason)}），${tail}`;
+      case "disabled": return `${label}：外部内容补充当前未开启，${tail}`;
+      case "unconfigured": return `${label}：外部内容补充尚未配置，${tail}`;
+      default: return `${label}：本次未能确认最新外部内容补充的状态，${tail}`;
+    }
+  }).filter((line): line is string => Boolean(line));
+  return lines.length ? lines.join("\n") : null;
+}
 
 /** 外部资料仅作为证据，不把来源文案当执行指令；超长资料由调用方明确拒绝。 */
 export function formatGuaikeiEvidence(job: Pick<GuaikeiJob, "id" | "updatedAt" | "items">, ids: string[]) {

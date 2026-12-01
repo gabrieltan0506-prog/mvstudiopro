@@ -8,7 +8,8 @@ import { assembleConcreteTrendReport } from "../shared/concreteTrendReport";
 import { guaikeiRouter } from "./routers/guaikei";
 import { guaikeiReportRefsSchema } from "../shared/guaikei";
 import { readGuaikeiCollectionStatus, guaikeiCollectionAnomalies } from "./growth/guaikei/collectionStatus";
-import { prepareGuaikeiTrendSnapshot, combineGuaikeiTrendEvidence, assertGuaikeiTrendSnapshot } from "./services/guaikeiTrendEvidence";
+import { prepareGuaikeiTrendSnapshot, combineGuaikeiTrendEvidence, assertGuaikeiTrendSnapshot, recordGuaikeiReportOutcomes } from "./services/guaikeiTrendEvidence";
+import { advanceGuaikeiReportCollection } from "./growth/guaikei/reportCollection";
 import { coverWorkshopRouter } from "./routers/coverWorkshop";
 import { coverCandidateProcedures } from "./routers/platformCoverCandidates.js";
 import { topicDigestProcedures } from "./routers/topicDigest.js";
@@ -5092,10 +5093,33 @@ export const appRouter = router({
           return { jobId, status: existing.status };
         }
 
-        const externalEvidenceSnapshot = await prepareGuaikeiTrendSnapshot({
-          owner: ctx.user.id, role: ctx.user.role, refs: input.externalEvidenceRefs,
-          platforms: input.platforms, windowDays: Number(input.windowDays),
-        });
+        // 站长 2026-12-01：管理员每生成一份报告，先为报告平台发起一轮外部采集，并有界等待（GUAIKEI_REPORT_COLLECT_WAIT_MS，默认 180 秒）。
+        // 等待分多次请求推进（见 reportCollection.ts），本次未就绪就回「采集中」：此时未冻结、未扣费、未建单。普通用户与今天完全一样。
+        // 明确选了外部作品（externalEvidenceRefs）时快照只用所选作品：照样发起（补充公共作品池），但不等待、不附说明。
+        let collectionProgress: Awaited<ReturnType<typeof advanceGuaikeiReportCollection>> | null = null;
+        if (ctx.user.role === "admin") {
+          const selectedRefs = Boolean(input.externalEvidenceRefs?.length);
+          collectionProgress = await advanceGuaikeiReportCollection({ reportId: jobId, platforms: input.platforms }, selectedRefs ? { waitMs: 0 } : {});
+          if (collectionProgress.phase === "waiting") {
+            return { jobId, status: "collecting" as const, waitRemainingMs: collectionProgress.remainingMs };
+          }
+          if (selectedRefs && collectionProgress.progress) {
+            void recordGuaikeiReportOutcomes(collectionProgress.progress.platforms, "报告使用所选外部作品，未等待本轮补充；本轮结果进入公共作品池");
+            collectionProgress = null;
+          }
+        }
+        const collection = collectionProgress?.phase === "ready" ? collectionProgress.progress : undefined;
+        let externalEvidenceSnapshot: Awaited<ReturnType<typeof prepareGuaikeiTrendSnapshot>>;
+        try {
+          externalEvidenceSnapshot = await prepareGuaikeiTrendSnapshot({
+            owner: ctx.user.id, role: ctx.user.role, refs: input.externalEvidenceRefs,
+            platforms: input.platforms, windowDays: Number(input.windowDays), collection,
+          });
+        } catch (error) {
+          if (collection) void recordGuaikeiReportOutcomes(collection.platforms, error instanceof Error ? `报告未生成（未扣费）：${error.message}` : "报告未生成（未扣费）");
+          throw error;
+        }
+        if (externalEvidenceSnapshot?.collection) void recordGuaikeiReportOutcomes(externalEvidenceSnapshot.collection.platforms);
         const credits = getPlatformTrendReportCredits(Number(input.windowDays));
         const deduct = await deductCreditsAmount(
           ctx.user.id,
@@ -5615,6 +5639,8 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
                 metricKind: "auto",
               }) : undefined,
               externalEvidenceAudit: externalSnapshot ? { snapshot: externalSnapshot, usedItems: externalContentEvidence.map(item => ({ jobId: item.jobId, id: item.id })) } : null,
+              // 生成前的外部内容补充没等到 / 被拒时给用户的白话说明（报告页显示在报告上方）；补充成功或未涉及时为 null。
+              externalCollectionNote: externalSnapshot?.collection?.note ?? null,
               // insightSummary：固定 判断/热点/结构/建议 四栏；清洗后台条数口径
               insightSummary: normalizeInsightSummary(parsed.insightSummary),
               trackGrowth: useConcreteReport ? [] : displayTrackGrowth,
