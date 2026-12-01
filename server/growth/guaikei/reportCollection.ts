@@ -1,5 +1,5 @@
 import { guaikeiPlatforms, type GuaikeiJob, type GuaikeiRequest, type GuaikeiReportCollectionStatus } from "../../../shared/guaikei";
-import { guaikeiAutomation, guaikeiFailureReason, type GuaikeiAutomation } from "./automation";
+import { guaikeiAutomation, guaikeiFailureReason, guaikeiReportCollectWaitMs, reportRunStart, type GuaikeiAutomation } from "./automation";
 import { guaikeiService } from "./service";
 
 /**
@@ -12,15 +12,8 @@ import { guaikeiService } from "./service";
  * 截止时间以轮次领取时刻为准落盘在调度台账里，进程重启、页面刷新都不会把等待延长或缩短。
  */
 
-export const GUAIKEI_REPORT_COLLECT_WAIT_DEFAULT_MS = 180_000;
-/** 上限 15 分钟：再长前台轮询就不合理了。 */
-const GUAIKEI_REPORT_COLLECT_WAIT_MAX_MS = 15 * 60_000;
-export function guaikeiReportCollectWaitMs(env: Record<string, string | undefined> = process.env) {
-  const raw = env.GUAIKEI_REPORT_COLLECT_WAIT_MS;
-  const value = raw === undefined || raw.trim() === "" ? GUAIKEI_REPORT_COLLECT_WAIT_DEFAULT_MS : Number(raw);
-  if (!Number.isFinite(value) || value < 0) return GUAIKEI_REPORT_COLLECT_WAIT_DEFAULT_MS;
-  return Math.min(Math.floor(value), GUAIKEI_REPORT_COLLECT_WAIT_MAX_MS);
-}
+// 等待时长与上限定义在 automation.ts（领取时的同平台去重也要用同一个值），这里转出给原调用方。
+export { guaikeiReportCollectWaitMs, GUAIKEI_REPORT_COLLECT_WAIT_DEFAULT_MS, GUAIKEI_REPORT_COLLECT_WAIT_MAX_MS } from "./automation";
 
 type Platform = GuaikeiRequest["platform"];
 /** 报告平台 → 采集平台：视频号报告叫 weixin_channels，采集侧叫 wechat；B 站等没有外部采集。 */
@@ -63,24 +56,27 @@ export async function advanceGuaikeiReportCollection(
     const platform = guaikeiCollectionPlatform(reportPlatform);
     if (!platform) continue; // 不支持外部采集的平台（如 B 站）：与今天一样，不采集、不加说明
     try {
-      const { run } = await automation.claimReportRun(args.reportId, platform, now);
-      if (run.status === "skipped") { rows.push({ reportPlatform, runId: run.id, status: run.refusal ?? "disabled", reason: run.failureReason ?? "原因未记录", jobIds: [] }); continue; }
-      if (run.status === "claimed") void automation.startReportRun(run.id, now).catch(error => console.warn(`[guaikei] 报告采集提交异常 ${run.id}：${guaikeiFailureReason(error)}`));
-      if (run.status === "failed") { rows.push({ reportPlatform, runId: run.id, status: "refused", reason: run.failureReason ?? "原因未记录", jobIds: [...run.jobIds] }); continue; }
-      const jobs = run.jobIds.length ? await loadJobs(run.owner, run.jobIds) : [];
-      const settled = run.status === "submitted" && jobs.length === run.jobIds.length && jobs.every(settledJob);
+      // run 是本报告自己的记录（结局写回它，调试面板逐份可见）；round 是实际等待的那一轮（同平台共用时是先发起的那一轮）。
+      const { run, round } = await automation.claimReportRun(args.reportId, platform, now);
+      if (round.status === "skipped") { rows.push({ reportPlatform, runId: run.id, status: round.refusal ?? "disabled", reason: round.failureReason ?? "原因未记录", jobIds: [] }); continue; }
+      if (round.status === "claimed") void automation.startReportRun(round.id, now).catch(error => console.warn(`[guaikei] 报告采集提交异常 ${round.id}：${guaikeiFailureReason(error)}`));
+      if (round.status === "failed") { rows.push({ reportPlatform, runId: run.id, status: "refused", reason: round.failureReason ?? "原因未记录", jobIds: [...round.jobIds] }); continue; }
+      const jobs = round.jobIds.length ? await loadJobs(round.owner, round.jobIds) : [];
+      const settled = round.status === "submitted" && jobs.length === round.jobIds.length && jobs.every(settledJob);
       // 供应商在提交或查询时拒绝（任务 failed，如供应商侧余额不足、参数被拒）：全部任务都失败就按「被拒」说明，不说成「已等到、无新作品」。
       if (settled && jobs.length && jobs.every(job => job.status === "failed")) {
-        rows.push({ reportPlatform, runId: run.id, status: "refused", reason: jobs.map(job => job.message || "供应商拒绝").join("；"), jobIds: [...run.jobIds] });
+        rows.push({ reportPlatform, runId: run.id, status: "refused", reason: jobs.map(job => job.message || "供应商拒绝").join("；"), jobIds: [...round.jobIds] });
         continue;
       }
-      if (settled) { rows.push({ reportPlatform, runId: run.id, status: "settled", reason: null, jobIds: [...run.jobIds] }); continue; }
-      const left = Date.parse(run.at) + waitMs - now;
+      if (settled) { rows.push({ reportPlatform, runId: run.id, status: "settled", reason: null, jobIds: [...round.jobIds] }); continue; }
+      // 截止时间 = 起算时刻 + 等待时长。起算取本报告与所等那一轮中更早的一个（共用时不晚于那一轮的截止时间）；
+      // 领取时刻落在未来（时钟回拨）按现在算，所以剩余时间永远不超过等待时长（审查可选-1）。
+      const left = Math.min(reportRunStart(run, now), reportRunStart(round, now)) + waitMs - now;
       if (left <= 0) {
-        rows.push({ reportPlatform, runId: run.id, status: "timeout", reason: `等待 ${Math.round(waitMs / 1000)} 秒仍未完成（轮次${run.status === "claimed" ? "尚未提交完" : "已提交、结果未回"}）`, jobIds: [...run.jobIds] });
+        rows.push({ reportPlatform, runId: run.id, status: "timeout", reason: `等待 ${Math.round(waitMs / 1000)} 秒仍未完成（轮次${round.status === "claimed" ? "尚未提交完" : "已提交、结果未回"}${round.id !== run.id ? `；共用轮次 ${round.id}` : ""}）`, jobIds: [...round.jobIds] });
         continue;
       }
-      if (run.status === "submitted") void automation.pollReportRun(run.id).catch(() => {});
+      if (round.status === "submitted") void automation.pollReportRun(round.id).catch(() => {});
       remainingMs = Math.max(remainingMs, left);
     } catch (error) {
       rows.push({ reportPlatform, runId: null, status: "error", reason: guaikeiFailureReason(error), jobIds: [] });

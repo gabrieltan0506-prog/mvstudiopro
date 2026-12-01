@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({ get: vi.fn(), publicJobs: vi.fn(), create: vi.fn(), existing: vi.fn(), deduct: vi.fn(), refund: vi.fn(), refundDeduct: vi.fn(), ledger: vi.fn(), llm: vi.fn(), store: vi.fn(),
   claim: vi.fn(), start: vi.fn(), pollRun: vi.fn(), record: vi.fn(), getMany: vi.fn() }));
-vi.mock("./growth/guaikei/automation",()=>({guaikeiAutomation:{publicJobs:m.publicJobs, claimReportRun:m.claim, startReportRun:m.start, pollReportRun:m.pollRun, reportRun:vi.fn(), recordReportOutcome:m.record},
+// 领取的真实返回是 { run, round, created }（round = 实际等待的那一轮，同平台共用时是先发起的那一轮）；用例只给 run 时 round 就是它自己。
+vi.mock("./growth/guaikei/automation", async original => ({ ...await original<Record<string, unknown>>(),
+  guaikeiAutomation:{publicJobs:m.publicJobs, claimReportRun:async (...args:any[]) => { const r:any = await m.claim(...args); return r?.run && !r.round ? { ...r, round: r.run } : r; },
+    startReportRun:m.start, pollReportRun:m.pollRun, reportRun:vi.fn(), recordReportOutcome:m.record},
   guaikeiFailureReason:(e:any)=>String(e?.message ?? e)}));
 vi.mock("./growth/guaikei/service", () => ({ guaikeiService: { get: m.get, getMany: m.getMany } }));
 vi.mock("./credits", async original => ({ ...await original<Record<string, unknown>>(), deductCreditsAmount: m.deduct, refundCreditsForDeductAmount: m.refundDeduct }));
@@ -26,7 +29,8 @@ beforeEach(() => {
   vi.clearAllMocks(); vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-04T13:00:00Z"));
   m.publicJobs.mockResolvedValue([]);
   // 默认：采集未开启（与今天行为一致）；报告采集相关用例各自覆盖。
-  m.claim.mockResolvedValue({ refused: "disabled", reason: "自动付费采集总开关未开启" });
+  m.claim.mockResolvedValue({ run: { id: "report:default:xiaohongshu", owner: 7, platform: "xiaohongshu", reason: "趋势报告生成时采集", at: new Date().toISOString(), requests: [], jobIds: [],
+    status: "skipped", reportId: "default", failureReason: "自动付费采集总开关未开启，本次未发起", refusal: "disabled" }, created: true });
   m.start.mockResolvedValue(undefined); m.pollRun.mockResolvedValue(undefined); m.record.mockResolvedValue(undefined); m.getMany.mockResolvedValue([]);
   m.existing.mockResolvedValue(null); m.create.mockResolvedValue(undefined);
   m.deduct.mockImplementation(async (_user, cost) => ({ cost, source: "personal", alreadyCharged: false }));
@@ -234,7 +238,9 @@ describe("管理员生成趋势报告时采集", () => {
   expect(r.status).toBe("queued");
   const snap = m.create.mock.calls[0][0].input.externalEvidenceSnapshot;
   expect(snap.items.map((i: any) => i.id)).toEqual(["old-1"]);
-  expect(snap.collection.platforms[0]).toMatchObject({ status: "timeout", reason: expect.stringContaining("等待 180 秒仍未完成") });
+  // 快照随任务回到浏览器：只留白话分类；原文写回轮次（管理员在调试面板看）。
+  expect(snap.collection.platforms[0]).toMatchObject({ status: "timeout", reason: "等待时限内未完成" });
+  await vi.waitFor(() => expect(m.record).toHaveBeenCalledWith("report:x:xiaohongshu", expect.stringContaining("等待 180 秒仍未完成")));
   expect(snap.collection.note).toContain("约 3 分钟内未完成");
   expect(m.deduct).toHaveBeenCalledWith(7, 80, "platformTrend", expect.any(String), expect.any(Object));
   const result: any = await caller({ prepaidPlatformTrendJobId: "t", platformTrendExternalEvidence: JSON.parse(JSON.stringify(snap)) }).mvAnalysis.generateVisualReport(reportInput);
@@ -286,7 +292,7 @@ describe("管理员生成趋势报告时采集", () => {
   m.publicJobs.mockResolvedValue([oldJob]);
   const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
   expect(r.status).toBe("queued");
-  expect(m.create.mock.calls[0][0].input.externalEvidenceSnapshot.collection.platforms[0]).toMatchObject({ status: "error", reason: expect.stringContaining("调度台账损坏") });
+  expect(m.create.mock.calls[0][0].input.externalEvidenceSnapshot.collection.platforms[0]).toMatchObject({ status: "error", reason: "未能确认补充状态" });
   expect(m.deduct).toHaveBeenCalledTimes(1);
  });
  it("明确选了外部作品：照样为报告发起一轮（站长「每份报告都发起」），但不等待、快照只用所选作品、不附说明", async () => {
@@ -305,7 +311,9 @@ describe("管理员生成趋势报告时采集", () => {
   const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
   expect(r.status).toBe("queued");
   const snap = m.create.mock.calls[0][0].input.externalEvidenceSnapshot;
-  expect(snap.collection.platforms[0]).toMatchObject({ status: "refused", reason: expect.stringContaining("错误码77") });
+  expect(snap.collection.platforms[0]).toMatchObject({ status: "refused", reason: "外部采集提交未成功" });
+  expect(JSON.stringify(snap)).not.toMatch(/错误码|供应商/);
+  await vi.waitFor(() => expect(m.record).toHaveBeenCalledWith("report:x:xiaohongshu", expect.stringContaining("错误码77")));
   expect(snap.collection.note).toContain("外部采集提交未成功");
   expect(snap.collection.note).not.toMatch(/供应商|错误码/);
   expect(m.deduct).toHaveBeenCalledTimes(1);

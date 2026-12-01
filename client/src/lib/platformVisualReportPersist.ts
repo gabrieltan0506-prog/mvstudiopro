@@ -343,17 +343,76 @@ export function writePlatformVisualReportCollectRequest(
   }
 }
 
-/** 同一用户、同样的平台 / 天数 / 主题才沿用未完成的请求号；参数变了就是新报告。 */
+/**
+ * 同一用户、同样的平台 / 天数才沿用未完成的请求号；平台或天数变了就是新报告。
+ * 浅色 / 深色主题只影响出图样式，不影响采集与内容，换主题不算新报告（审查应修-2），沿用时用最新主题。
+ */
 export function sameVisualReportCollectRequest(
   saved: PlatformVisualReportCollectRequestV1 | null,
-  params: { windowDays: string; theme: string; platforms: string[] },
+  params: { windowDays: string; theme?: string; platforms: string[] },
 ): boolean {
   return Boolean(
     saved &&
     saved.windowDays === params.windowDays &&
-    saved.theme === params.theme &&
     saved.platforms.join(",") === params.platforms.join(","),
   );
+}
+
+/**
+ * 点「生成」时决定本次用哪个请求号（2026-12-01 审查应修-1 / 应修-3）。
+ * 管理员：同参数的未完成记录在就沿用它的请求号；并且在第一次调用之前就把记录写进本机——
+ * 第一次调用期间刷新、关页或连续断网，再点或刷新都还是同一个号，不会再付费补充一轮。
+ * 普通用户：与这项功能上线前完全一样，每次点击都用新请求号、不写本机记录（普通用户不触发采集）。
+ */
+export function beginVisualReportCollectRequest(args: {
+  userId: string;
+  isAdmin: boolean;
+  params: { windowDays: PlatformVisualReportCollectRequestV1["windowDays"]; theme: PlatformVisualReportCollectRequestV1["theme"]; platforms: string[] };
+  newId: () => string;
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  nowMs?: number;
+}): PlatformVisualReportCollectRequestV1 {
+  const storage = args.storage ?? localStorage;
+  const nowMs = args.nowMs ?? Date.now();
+  const saved = args.isAdmin ? readPlatformVisualReportCollectRequest(args.userId, storage, nowMs) : null;
+  const reuse = sameVisualReportCollectRequest(saved, args.params);
+  const request: PlatformVisualReportCollectRequestV1 = {
+    v: 1,
+    userId: args.userId,
+    billingRequestId: reuse ? saved!.billingRequestId : args.newId(),
+    windowDays: args.params.windowDays,
+    theme: args.params.theme,
+    platforms: [...args.params.platforms],
+    createdAt: reuse ? saved!.createdAt : nowMs,
+    stopped: false,
+  };
+  if (args.isAdmin) writePlatformVisualReportCollectRequest(request, storage);
+  return request;
+}
+
+/**
+ * 入队出错后本机记录怎么处理（审查应修-3）。
+ * 只有本次请求确实进过「采集中」，或者是管理员，才保留请求号：服务端明确拒绝（带错误码）就标「停止」——刷新不自动续跑、
+ * 再点同参数沿用同一号；网络类失败原样保留，刷新或再点接着等同一轮。
+ * 普通用户没进过「采集中」：清掉记录，下一次点击用新请求号。否则建单失败退回积分后，同号重试会命中旧扣费记录而免费出报告。
+ */
+export function settleVisualReportCollectRequestAfterError(args: {
+  request: PlatformVisualReportCollectRequestV1;
+  isAdmin: boolean;
+  sawCollecting: boolean;
+  error: unknown;
+  storage?: Pick<Storage, "setItem" | "removeItem">;
+}): "stopped" | "kept" | "cleared" {
+  const storage = args.storage ?? localStorage;
+  if (!args.isAdmin && !args.sawCollecting) {
+    writePlatformVisualReportCollectRequest(null, storage);
+    return "cleared";
+  }
+  if ((args.error as { data?: { code?: unknown } } | null)?.data?.code) {
+    writePlatformVisualReportCollectRequest({ ...args.request, stopped: true }, storage);
+    return "stopped";
+  }
+  return "kept";
 }
 
 /**
@@ -364,6 +423,8 @@ export async function enqueueVisualReportUntilQueued<T extends { status: string;
   call: () => Promise<T>,
   opts: {
     onCollecting?: (result: T) => void;
+    /** 网络类失败最多重试几次（同一请求号）；默认 2 次（共 3 次）。普通用户传 0，与功能上线前一样只调一次。 */
+    networkRetries?: number;
     sleep?: (ms: number) => Promise<void>;
     intervalMs?: number;
     maxWaitMs?: number;
@@ -384,7 +445,7 @@ export async function enqueueVisualReportUntilQueued<T extends { status: string;
       // 服务端明确回了错误（带错误码）就直接报给用户；只有网络类失败才用同一请求号重试。
       if ((error as { data?: { code?: unknown } } | null)?.data?.code) throw error;
       failures += 1;
-      if (failures >= 3 || now() >= deadline) throw error;
+      if (failures > (opts.networkRetries ?? 2) || now() >= deadline) throw error;
       await sleep(intervalMs);
       continue;
     }

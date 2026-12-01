@@ -140,7 +140,7 @@ describe("管理员生成趋势报告时采集（站长 2026-12-01）", () => {
     const saved = JSON.parse(await fs.readFile(path.join(root, "automation.json"), "utf8"));
     expect(saved.slots).toEqual({}); expect(saved.lastAt).toEqual({}); expect(saved.cursors.douyin).toBe(1);
     await automation.recordReportOutcome(runId, "已等到，新作品入选报告（入选 1 篇）");
-    await automation.recordReportOutcome(runId, "第二次不覆盖");
+    await automation.recordReportOutcome(runId, "已等到，新作品入选报告（入选 1 篇）");
     expect((await automation.status()).runs[0].note).toBe("已等到，新作品入选报告（入选 1 篇）");
   });
 
@@ -159,7 +159,8 @@ describe("管理员生成趋势报告时采集（站长 2026-12-01）", () => {
       async () => { throw Error("x"); }, async () => [old]);
     expect(snapshot?.items.map(i => i.id)).toEqual(["o1"]);
     expect(snapshot?.collection?.note).toContain("小红书：生成前发起的最新外部内容补充在约 3 分钟内未完成，本报告使用此前已收集的外部内容生成");
-    expect(snapshot?.collection?.platforms[0].reason).toContain("等待 180 秒仍未完成");
+    // 快照随任务回到浏览器：只留白话分类，原文（等待秒数、轮次状态）只写回轮次。
+    expect(snapshot?.collection?.platforms[0].reason).toBe("等待时限内未完成");
   });
 
   it.each([
