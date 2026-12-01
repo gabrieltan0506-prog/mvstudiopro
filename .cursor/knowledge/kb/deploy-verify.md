@@ -5,6 +5,10 @@
 - Fly：**单机双核** performance-2x，/data 独占卷。禁 `fly scale count 2`（卷分裂）；禁密集 `fly ssh console`（压垮健康检查）。`fly.toml [env]` 会被同名 secret 静默接管。
 - DB = Neon Postgres（拍板保留，勿再提迁移）。后端部署与正式前台是两条验证通道，须分别核对；Vercel Preview 或评论检查成功不等于后端编译、正式前台或用户全链通过。
 
+## 构建堆内存（2026-12-01）
+- Docker 构建阶段的 `pnpm build`（= `tsc`）在 main 05b2717 实测 Memory used 4,216,505K（7,075 个文件、81.3 万行）。原上限 `--max-old-space-size=4096` 在 #1821 合并后堆内存用尽，Fly Deploy 46646570730 在「Build image once into runner Docker」失败，正式机未换版。
+- 构建上限改为 6144；仓库为公开仓库，`ubuntu-latest` 构建机内存 16 GB。代码量继续增长时先看 `tsc --extendedDiagnostics` 的 Memory used。
+
 ## 合并与部署前检查
 
 2026-09-12 用户最新明确授权审查 PR #1451/#1452，发现问题直接修正并合并；包含为合并修正所需的原分支提交推送。此授权仅限两张现有 PR，不包含新增付费生成、恢复扣退验收或额外删除。每次合并紧邻执行以下检查；上一张的自动部署结束后才合并下一张。
