@@ -2,14 +2,16 @@ import { assertGuaikeiLiveStore } from "./offlineRestore";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { defaultGuaikeiSettings, guaikeiSettingsSchema, guaikeiPlatforms, type GuaikeiSettings, type GuaikeiRequest } from "../../../shared/guaikei";
+import { defaultGuaikeiSettings, guaikeiSettingsSchema, guaikeiPlatforms, type GuaikeiSettings, type GuaikeiRequest, type GuaikeiJob } from "../../../shared/guaikei";
 import { withGrowthStoreMutationLock } from "../growthStoreMutationLock";
 import { guaikeiService, type GuaikeiService } from "./service";
 import { readGuaikeiBalance, readGuaikeiLedger, type GuaikeiLedger } from "./balance";
 
 type Platform = GuaikeiRequest["platform"];
 type Run = { id: string; owner: number; platform: Platform; reason: string; at: string;
-  requests: GuaikeiRequest[]; jobIds: string[]; status: "claimed" | "submitted" | "failed"; error?: string };
+  requests: GuaikeiRequest[]; jobIds: string[]; status: "claimed" | "submitted" | "failed"; error?: string;
+  /** 真正的失败原因（2026-12-01：台账写满后只剩「采集未能继续」，站长看不到原因）。`reason` 已是排程原因，故另起字段。 */
+  failureReason?: string };
 type State = { version: 1; owner: number; settings: GuaikeiSettings; slots: Record<string, string>;
   cursors: Partial<Record<Platform, number>>; lastAt: Partial<Record<Platform, string>>;
   native: Partial<Record<Platform, { at: string; added: number; previous: number }>>; runs: Run[] };
@@ -23,6 +25,18 @@ export function shanghaiSlot(now: number) {
 export const GUAIKEI_RELEASE_CHECK_INTERVAL_MS = 6 * 3600_000;
 /** 自动采集的余额检查缓存时长。 */
 export const GUAIKEI_BALANCE_CHECK_TTL_MS = 10 * 60_000;
+
+/** 公共池只看这么多天内的轮次：报告最长 15 天，更早的任务不可能含时间窗内的作品，且可能已被归档出活动台账。 */
+export const GUAIKEI_PUBLIC_RUN_HORIZON_DAYS = 16;
+
+/** 把异常整理成可落盘、可上面板的一行原因：隐去供应商令牌，压成一行，截到 300 字。 */
+export function guaikeiFailureReason(error: unknown) {
+  let text = error instanceof Error ? error.message : String(error ?? "");
+  const token = process.env.GUAIKEI_API_TOKEN;
+  if (token) text = text.split(token).join("[已隐藏]");
+  text = text.replace(/\s+/g, " ").trim();
+  return (Array.from(text).slice(0, 300).join("")) || "原因未记录";
+}
 
 /** 普通频次与突增补采共用一个决策函数；没有消费目标，也没有补烧预算。 */
 export function dueGuaikeiRun(state: State, platform: Platform, now: number): { slot: string; reason: string } | null {
@@ -97,7 +111,8 @@ export class GuaikeiAutomation {
       state.settings = guaikeiSettingsSchema.parse(state.settings);
       for (const run of state.runs) {
         if (!run.id || !guaikeiPlatforms.includes(run.platform) || !Array.isArray(run.requests) || !Array.isArray(run.jobIds)
-          || !["claimed", "submitted", "failed"].includes(run.status)) throw Error("调度任务损坏，已停止新增采集");
+          || !["claimed", "submitted", "failed"].includes(run.status)
+          || (run.failureReason !== undefined && typeof run.failureReason !== "string")) throw Error("调度任务损坏，已停止新增采集");
       }
       return state;
     } catch (e) {
@@ -115,12 +130,25 @@ export class GuaikeiAutomation {
   private locked<T>(fn: () => Promise<T>) { return withGrowthStoreMutationLock("guaikei-automation", fn); }
   async settings() { const state = await this.read(); return { settings: state.settings, owner: state.owner, runs: state.runs.slice(-20).reverse() }; }
   /** 仅自动轮次的自有任务进入公共池，手动任务及缓存复用任务不公开。 */
-  async publicJobs(getJob = (owner: number, id: string) => guaikeiService.get(owner, id)) {
+  async status() {
     const state = await this.read();
-    const jobs = [];
-    for (const run of [...state.runs].reverse()) {
+    return { enabled: state.settings.enabled, owner: state.owner > 0,
+      runs: state.runs.slice(-6).reverse().map(run => ({ id: run.id, platform: run.platform, at: run.at, status: run.status, jobs: run.jobIds.length,
+        reason: run.status === "failed" ? run.failureReason ?? null : null })) };
+  }
+  /** 仅自动轮次的自有任务进入公共池，手动任务及缓存复用任务不公开。每个 owner 只批量读一次台账（逐笔读会把台账反复整份解析）。 */
+  async publicJobs(loadJobs: (owner: number, ids: string[]) => Promise<GuaikeiJob[]> = (owner, ids) => guaikeiService.getMany(owner, ids), now = Date.now()) {
+    const state = await this.read();
+    const runs = [...state.runs].reverse().filter(run => now - Date.parse(run.at) <= GUAIKEI_PUBLIC_RUN_HORIZON_DAYS * 86400_000);
+    const ids = new Map<number, Set<string>>();
+    for (const run of runs) for (const id of run.jobIds) (ids.get(run.owner) ?? ids.set(run.owner, new Set()).get(run.owner)!).add(id);
+    const loaded = new Map<number, Map<string, GuaikeiJob>>();
+    for (const [owner, set] of Array.from(ids)) loaded.set(owner, new Map((await loadJobs(owner, Array.from(set))).map(job => [job.id, job])));
+    const jobs: GuaikeiJob[] = [];
+    for (const run of runs) {
       for (const id of run.jobIds) {
-        const job = await getJob(run.owner, id);
+        const job = loaded.get(run.owner)?.get(id);
+        if (!job) continue; // 已归档或不存在：略过，不让整个公共池失败
         const ownedRequest = run.requests.some((_, i) => job.requestId === createHash("sha256").update(`${run.id}:${i}`).digest("hex"));
         if (job.owner === run.owner && ownedRequest && job.status === "completed" && job.input.operation === "search") jobs.push(job);
       }
@@ -194,8 +222,10 @@ export class GuaikeiAutomation {
       });
       for (const run of due) {
         try { await this.execute(run); }
-        catch {
-          await this.locked(async () => { const state = await this.read(), saved = state.runs.find(r => r.id === run.id); if (saved) { saved.status = "failed"; saved.error = "采集未能继续；保留原任务，不自动重投"; } await this.write(state); });
+        catch (error) {
+          const reason = guaikeiFailureReason(error);
+          console.warn(`[guaikei] 自动采集轮次失败 ${run.id}：${reason}`);
+          await this.locked(async () => { const state = await this.read(), saved = state.runs.find(r => r.id === run.id); if (saved) { saved.status = "failed"; saved.error = "采集未能继续；保留原任务，不自动重投"; saved.failureReason = reason; } await this.write(state); });
         }
       }
     } finally { this.running = false; }

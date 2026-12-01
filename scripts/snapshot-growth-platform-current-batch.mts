@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { readGrowthGzipJson } from "../server/growth/growthJsonStream";
-import { inventoryGrowthCoverage, REQUIRED_CORE_FILES, OPTIONAL_CORE_FILES, REQUIRED_CURRENT_PLATFORMS, EXCLUDED_PLATFORMS } from "./growth-backup-coverage.mjs";
+import { inventoryGrowthCoverage, REQUIRED_CORE_FILES, OPTIONAL_CORE_FILES, REQUIRED_CURRENT_PLATFORMS, EXCLUDED_PLATFORMS, PAID_LEDGER_ARCHIVE_FILE } from "./growth-backup-coverage.mjs";
 
 import { withGrowthStoreMutationLock } from "../server/growth/growthStoreMutationLock";
 import { assertSnapshotSpaceForStore } from "./growth-snapshot-space-gate.mjs";
@@ -131,17 +131,35 @@ async function main() {
     const automation = JSON.parse(await fs.readFile(path.join(guaikeiRoot, "automation.json"), "utf8"));
     if (guaikeiIndex.version !== 1 || !Array.isArray(guaikeiIndex.jobs)
         || automation.version !== 1 || !Array.isArray(automation.runs)) throw new Error("growth_tiktok_ledger_schema_invalid");
+    // 结案 20 天后的任务按上海月份搬进 ledger-archive.<YYYY-MM>.json（原子重写、永不删除）；
+    // 任务全集 = index ∪ 各归档档，否则已归档任务的回执和归档档本身都会被备份漏掉。
+    const archiveNames = (await fs.readdir(guaikeiRoot)).filter(name => PAID_LEDGER_ARCHIVE_FILE.test(name)).sort();
+    const archives: Array<{ name: string; jobs: typeof guaikeiIndex.jobs }> = [];
+    for (const name of archiveNames) {
+      if (!(await fs.lstat(path.join(guaikeiRoot, name))).isFile()) throw new Error("growth_tiktok_ledger_schema_invalid");
+      const archive = JSON.parse(await fs.readFile(path.join(guaikeiRoot, name), "utf8"));
+      if (!archive || archive.version !== 1 || !Array.isArray(archive.jobs) || `ledger-archive.${archive.month}.json` !== name)
+        throw new Error("growth_tiktok_ledger_schema_invalid");
+      archives.push({ name, jobs: archive.jobs });
+    }
     const allowedPaidPlatforms = new Set(["douyin", "xiaohongshu", "wechat", "tiktok"]);
     const allIds = new Set<string>();
     const selectedJobs: Array<{id:string; input:{platform:string}; status:string; items:unknown[]}> = [];
-    for (const job of guaikeiIndex.jobs) {
-      if (!job || typeof job.id !== "string" || !/^[a-f0-9-]{36}$/i.test(job.id) || allIds.has(job.id)
-          || typeof job.input?.platform !== "string" || !Array.isArray(job.items)) throw new Error("growth_tiktok_job_invalid");
-      allIds.add(job.id);
-      if (allowedPaidPlatforms.has(job.input.platform)) selectedJobs.push(job);
+    // 每个文件内部 id 重复算损坏；跨文件重复是归档中断的窗口，只计一次、以 index 为准（index 先读）。
+    for (const jobs of [guaikeiIndex.jobs, ...archives.map(archive => archive.jobs)]) {
+      const fileIds = new Set<string>();
+      for (const job of jobs) {
+        if (!job || typeof job.id !== "string" || !/^[a-f0-9-]{36}$/i.test(job.id) || fileIds.has(job.id)
+            || typeof job.input?.platform !== "string" || !Array.isArray(job.items)) throw new Error("growth_tiktok_job_invalid");
+        fileIds.add(job.id);
+        if (allIds.has(job.id)) continue;
+        allIds.add(job.id);
+        if (allowedPaidPlatforms.has(job.input.platform)) selectedJobs.push(job);
+      }
     }
+    const sharedLedgers = ["index.json", "automation.json", ...archiveNames];
     const selectedIds = new Set(selectedJobs.map(job => job.id));
-    const selectedPaidFile = (name: string) => name === "index.json" || name === "automation.json"
+    const selectedPaidFile = (name: string) => name === "index.json" || name === "automation.json" || PAID_LEDGER_ARCHIVE_FILE.test(name)
       || (/^[a-f0-9-]{36}\..+\.json$/i.test(name) && selectedIds.has(name.slice(0,36)));
     const selectedBefore = (await fs.readdir(guaikeiRoot)).filter(selectedPaidFile).sort();
     for (const job of selectedJobs) {
@@ -188,9 +206,9 @@ async function main() {
     const paidResearch = {
       automaticResumeAllowed: false, restoreMode: "offline-audit-only",
       source: guaikeiRelative, platforms: [...allowedPaidPlatforms],
-      sharedLedgers: ["index.json", "automation.json"], sharedLedgersMayContainExcludedPlatformMetadata: true,
+      sharedLedgers, sharedLedgersMayContainExcludedPlatformMetadata: true,
       jobIds: selectedJobs.map(job => job.id), tiktokJobIds: selectedJobs.filter(job => job.input.platform === "tiktok").map(job => job.id),
-      receiptFiles: selectedBefore.filter(name => !["index.json", "automation.json"].includes(name)),
+      receiptFiles: selectedBefore.filter(name => !sharedLedgers.includes(name)),
       tiktokItems: selectedJobs.filter(job => job.input.platform === "tiktok").reduce((n,job) => n + job.items.length, 0),
     };
     const files: Array<{ platform: string; sourcePath: string; snapshotPath: string; inode: number; bytes: number; mtimeMs: number }> = [];

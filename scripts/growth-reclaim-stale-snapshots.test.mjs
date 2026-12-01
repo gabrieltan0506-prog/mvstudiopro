@@ -251,3 +251,38 @@ test("archive-offload: over-age all-hardlinked batch removed; sole-copy bucket f
   assert.deepEqual(f.hashes(), before);
   assert(!result.retained.some(r => r.batch === ".rotation-cursor.json"));
 });
+
+// 2026-12-01：按月归档档 ledger-archive.<YYYY-MM>.json 与 index.json 一样会被原子重写；
+// 它链接数为 1 不能卡住回收（否则旧快照永不回收、磁盘再次写满），但已归档任务的唯一回执仍须保留。
+test("rewritten ledger archive with link count 1 does not block removal; sole-copy receipt of an archived job still does", t => {
+  const f = fixture(t), dir = f.currentBatch("500-1"), ledgers = path.join(dir, "directories/paid-research/guaikei");
+  const archivedId = "33333333-3333-4333-8333-333333333333";
+  const sourceArchive = path.join(f.root, "paid-research/guaikei/ledger-archive.2026-10.json");
+  const sourceReceipt = path.join(f.root, `paid-research/guaikei/${archivedId}.raw.json`);
+  fs.writeFileSync(sourceArchive, JSON.stringify({ version: 1, month: "2026-10", jobs: [{ id: archivedId }] }));
+  fs.writeFileSync(sourceReceipt, '{"archived":"receipt"}');
+  for (const file of [sourceArchive, sourceReceipt]) fs.linkSync(file, path.join(ledgers, path.basename(file)));
+  for (const name of ["index.json", "automation.json"]) fs.writeFileSync(path.join(ledgers, name), "{}");
+  // 归档档被原子重写：快照里那份成了链接数 1。
+  fs.writeFileSync(`${sourceArchive}.next`, JSON.stringify({ version: 1, month: "2026-10", jobs: [{ id: archivedId }, { id: "x" }] }));
+  fs.renameSync(`${sourceArchive}.next`, sourceArchive);
+  const archiveBytes = fs.readFileSync(sourceArchive), receiptBytes = fs.readFileSync(sourceReceipt);
+  let result = parse(runStdin(f));
+  assert.deepEqual(result.removed.map(r => r.batch), ["500-1"]); assert(!exists(dir));
+  assert.deepEqual(fs.readFileSync(sourceArchive), archiveBytes); assert.deepEqual(fs.readFileSync(sourceReceipt), receiptBytes);
+
+  // 已归档任务的回执只剩快照里这一份：整批保留。
+  const kept = f.currentBatch("501-1"), keptLedgers = path.join(kept, "directories/paid-research/guaikei");
+  fs.writeFileSync(path.join(keptLedgers, "ledger-archive.2026-10.json"), "{}");
+  fs.writeFileSync(path.join(keptLedgers, `${archivedId}.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.normalized.json`), '{"only":"copy"}');
+  result = parse(runStdin(f));
+  assert.equal(reasonOf(result, "501-1"), "sole-copy-receipt");
+  assert.equal(result.retained.find(r => r.batch === "501-1").soleCopies, 1);
+  assert(exists(path.join(keptLedgers, `${archivedId}.aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.normalized.json`)));
+});
+test("only the exact ledger-archive name is treated as a rewritable shared ledger", t => {
+  const f = fixture(t), dir = f.currentBatch("502-1"), ledgers = path.join(dir, "directories/paid-research/guaikei");
+  fs.writeFileSync(path.join(ledgers, "ledger-archive.2026-10.json.bak"), "{}");
+  const result = parse(runStdin(f));
+  assert.equal(reasonOf(result, "502-1"), "sole-copy-receipt"); assert(exists(dir));
+});

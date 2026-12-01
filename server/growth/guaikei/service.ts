@@ -6,7 +6,8 @@ import { guaikeiRequestSchema, guaikeiNewRequestSchema, guaikeiPlatforms, type G
 import { withGrowthStoreMutationLock } from "../growthStoreMutationLock";
 import { normalizeProviderData, requestContract } from "./provider";
 
-type Index = { version: 1; jobs: GuaikeiJob[] };
+type Index = { version: 1; jobs: GuaikeiJob[]; archived?: Record<string, { jobs: number; cents: number }>; archivedAt?: string };
+type Archive = { version: 1; month: string; jobs: GuaikeiJob[] };
 type Payload = { errcode: number; data?: unknown };
 type Dependencies = {
   root?: string;
@@ -17,9 +18,23 @@ type Dependencies = {
 const GUAIKEI_SUBMIT_REJECTED_MESSAGE = /^供应商错误码\d+；费用未核实，预占保留$/;
 /** 核对扣款的时间窗：资金记录的时间可能带时区差，任务前后 12 小时内的扣款都算「可能是它」。 */
 export const GUAIKEI_CHARGE_MATCH_WINDOW_MS = 12 * 3600_000;
+export const GUAIKEI_LEDGER_CAPACITY = 10_000;        // 活动台账硬上限（站长 2026-12-01）
+export const GUAIKEI_LEDGER_RETENTION_DAYS = 20;      // 已结案任务留在活动台账的天数（报告最长看 15 天）
+export const GUAIKEI_LEDGER_ARCHIVE_BATCH = 50;       // 攒够这么多笔才归档一次，避免每次提交都重写归档档
+export const GUAIKEI_LEDGER_ARCHIVE_FILE = /^ledger-archive\.\d{4}-\d{2}\.json$/;
+const archiveFile = (month: string) => `ledger-archive.${month}.json`;
+const isCents = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+/** 台账与归档档共用的单笔校验：任一字段不对都不能拿来算预算。 */
+const validJob = (job: GuaikeiJob) => Boolean(job) && typeof job.id === "string" && /^[a-f0-9-]{36}$/i.test(job.id)
+  && Number.isSafeInteger(job.owner) && job.owner > 0
+  && typeof job.createdAt === "string" && Number.isFinite(Date.parse(job.createdAt))
+  && isCents(job.reservedCents) && (job.actualCents === null || isCents(job.actualCents))
+  && ["submitting", "pending", "unknown", "failed", "completed", "empty"].includes(job.status)
+  && guaikeiRequestSchema.safeParse(job.input).success && Array.isArray(job.items);
 const active = (job: GuaikeiJob) => ["submitting", "pending", "unknown"].includes(job.status);
 const fingerprint = (input: GuaikeiRequest) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
 const day = (iso: string) => new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+const month = (iso: string) => day(iso).slice(0, 7);
 const configuredInt = (name: string, fallback: number) => {
   const n = Number(process.env[name] ?? fallback);
   if (!Number.isSafeInteger(n) || n < 0) throw new Error(`${name}配置无效`);
@@ -68,17 +83,19 @@ export class GuaikeiService {
     try {
       const data = JSON.parse(await fs.readFile(path.join(this.root, "index.json"), "utf8"));
       if (data.version !== 1 || !Array.isArray(data.jobs)) throw new Error("采集台账格式无效，禁止继续扣费");
+      // 已归档的月度合计参与月预算；读坏就宁可停也不少算。
+      const archived = data.archived;
+      if (archived !== undefined && (!archived || typeof archived !== "object" || Array.isArray(archived)
+        || Object.entries(archived).some(([key, value]) => !/^\d{4}-\d{2}$/.test(key) || !value || typeof value !== "object"
+          || !isCents((value as { jobs?: unknown }).jobs) || !isCents((value as { cents?: unknown }).cents)))) {
+        throw new Error("采集台账格式无效，禁止继续扣费");
+      }
+      if (data.archivedAt !== undefined && (typeof data.archivedAt !== "string" || !Number.isFinite(Date.parse(data.archivedAt)))) {
+        throw new Error("采集台账格式无效，禁止继续扣费");
+      }
       const ids = new Set<string>();
-      const cents = (value: unknown) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
       for (const job of data.jobs) {
-        if (!job || typeof job.id !== "string" || !/^[a-f0-9-]{36}$/i.test(job.id) || ids.has(job.id)
-          || !Number.isSafeInteger(job.owner) || job.owner <= 0
-          || typeof job.createdAt !== "string" || !Number.isFinite(Date.parse(job.createdAt))
-          || !cents(job.reservedCents) || !(job.actualCents === null || cents(job.actualCents))
-          || !["submitting", "pending", "unknown", "failed", "completed", "empty"].includes(job.status)
-          || !guaikeiRequestSchema.safeParse(job.input).success || !Array.isArray(job.items)) {
-          throw new Error("采集台账记录损坏，禁止继续扣费；请保留原文件核查");
-        }
+        if (!validJob(job) || ids.has(job.id)) throw new Error("采集台账记录损坏，禁止继续扣费；请保留原文件核查");
         ids.add(job.id);
       }
       return data;
@@ -86,6 +103,52 @@ export class GuaikeiService {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, jobs: [] };
       throw error;
     }
+  }
+  /** 归档档不存在 = 空；存在但任何一处不对都拒绝，不能在坏档上重写覆盖原件。 */
+  private async readArchive(name: string): Promise<Archive> {
+    const expected = name.match(/^ledger-archive\.(\d{4}-\d{2})\.json$/)?.[1];
+    let text: string;
+    try { text = await fs.readFile(path.join(this.root, name), "utf8"); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" && expected) return { version: 1, month: expected, jobs: [] };
+      throw error;
+    }
+    const corrupt = () => new Error("采集归档档损坏，禁止继续扣费；请保留原文件核查");
+    let data: Archive;
+    try { data = JSON.parse(text); } catch { throw corrupt(); }
+    if (!data || data.version !== 1 || data.month !== expected || !Array.isArray(data.jobs)) throw corrupt();
+    const ids = new Set<string>();
+    for (const job of data.jobs) { if (!validJob(job) || ids.has(job.id)) throw corrupt(); ids.add(job.id); }
+    return data;
+  }
+  /**
+   * 已结案且超过保留天数的任务连同内容搬进按月归档档（站长 2026-12-01：保留不删）。
+   * 先写完所有归档档、最后才写 index.json：中途崩溃时任务只会两边都有，下次按 id 去重重做，不会丢。
+   * 本次从活动台账移除的任务都计入 archived（即使上次中断时已进归档档——那时还没被计入）。
+   */
+  private async archiveSettled(index: Index) {
+    const cutoff = Date.now() - GUAIKEI_LEDGER_RETENTION_DAYS * 86400_000;
+    const settled = index.jobs.filter(j => !active(j) && Date.parse(j.createdAt) < cutoff);
+    if (!(settled.length >= GUAIKEI_LEDGER_ARCHIVE_BATCH || (index.jobs.length >= GUAIKEI_LEDGER_CAPACITY && settled.length))) return;
+    const groups = new Map<string, GuaikeiJob[]>();
+    for (const job of settled) groups.set(month(job.createdAt), [...(groups.get(month(job.createdAt)) || []), job]);
+    for (const [key, jobs] of Array.from(groups)) {
+      const archive = await this.readArchive(archiveFile(key));
+      const moving = new Map(jobs.map(j => [j.id, j]));
+      const merged = archive.jobs.map(j => moving.get(j.id) || j);
+      const existing = new Set(archive.jobs.map(j => j.id));
+      merged.push(...jobs.filter(j => !existing.has(j.id)));
+      await this.write(archiveFile(key), { version: 1, month: key, jobs: merged });
+    }
+    const moved = new Set(settled.map(j => j.id));
+    index.jobs = index.jobs.filter(j => !moved.has(j.id));
+    index.archived = { ...(index.archived || {}) };
+    for (const [key, jobs] of Array.from(groups)) {
+      const prior = index.archived[key] || { jobs: 0, cents: 0 };
+      index.archived[key] = { jobs: prior.jobs + jobs.length, cents: prior.cents + jobs.reduce((n, j) => n + (j.actualCents ?? j.reservedCents), 0) };
+    }
+    index.archivedAt = new Date().toISOString();
+    await this.write("index.json", index);
   }
   private async write(file: string, data: unknown) {
     await fs.mkdir(this.root, { recursive: true });
@@ -114,7 +177,9 @@ export class GuaikeiService {
     const index = await this.read(); const today = day(new Date().toISOString());
     const currentMonth = today.slice(0, 7);
     const spent = (prefix: string) => index.jobs.filter(j => day(j.createdAt).startsWith(prefix)).reduce((n, j) => n + (j.actualCents ?? j.reservedCents), 0);
-    return { ...this.quoteInput(input), input, configured: this.ready(), dailyReservedCents: spent(today), monthlyReservedCents: spent(currentMonth),
+    // 归档只搬位置不减费用：当月已归档的合计照样占月预算。
+    const monthly = spent(currentMonth) + (index.archived?.[currentMonth]?.cents ?? 0);
+    return { ...this.quoteInput(input), input, configured: this.ready(), dailyReservedCents: spent(today), monthlyReservedCents: monthly,
       dailyLimitCents: configuredInt("GUAIKEI_DAILY_BUDGET_CENTS", 0), monthlyLimitCents: configuredInt("GUAIKEI_MONTHLY_BUDGET_CENTS", 0),
       note: "已核平台按请求上限与批量向上取整预占；微信批量未知时按每条一批保守预占。失败也保留，实际费用须核供应商资金记录。" };
   }
@@ -185,8 +250,30 @@ export class GuaikeiService {
     ).map(({ id, owner }) => ({ id, owner }));
   }
   async get(owner: number, id: string, windowDays: GuaikeiWindow = 15) {
-    const job = (await this.read()).jobs.find(j => j.owner === owner && j.id === id);
+    const job = (await this.read()).jobs.find(j => j.owner === owner && j.id === id) || await this.findArchived(owner, id);
     if (!job) throw new Error("任务不存在或无权访问");
+    return this.view(job, windowDays);
+  }
+  /** 批量读：只读一次活动台账；找不到的（含已归档的）略过，供自动采集按轮汇总。 */
+  async getMany(owner: number, ids: string[], windowDays: GuaikeiWindow = 15): Promise<Awaited<ReturnType<GuaikeiService["get"]>>[]> {
+    const wanted = new Set(ids);
+    const jobs = (await this.read()).jobs.filter(j => j.owner === owner && wanted.has(j.id));
+    return Promise.all(jobs.map(job => this.view(job, windowDays)));
+  }
+  async ledgerStatus() {
+    const index = await this.read();
+    return { activeJobs: index.jobs.length, archivedJobs: Object.values(index.archived || {}).reduce((n, v) => n + v.jobs, 0),
+      capacity: GUAIKEI_LEDGER_CAPACITY, retentionDays: GUAIKEI_LEDGER_RETENTION_DAYS, archivedAt: index.archivedAt ?? null };
+  }
+  private async findArchived(owner: number, id: string) {
+    const names = (await fs.readdir(this.root).catch(() => [] as string[])).filter(n => GUAIKEI_LEDGER_ARCHIVE_FILE.test(n)).sort().reverse();
+    for (const name of names) {
+      const job = (await this.readArchive(name)).jobs.find(j => j.id === id && j.owner === owner);
+      if (job) return job;
+    }
+    return undefined;
+  }
+  private async view(job: GuaikeiJob, windowDays: GuaikeiWindow) {
     let sourceItems = job.items;
     if (job.input.platform === "xiaohongshu" && job.normalizationVersion !== 2 && job.status === "completed") {
       // 旧版timestamp可能是更新时刻；必须回到原始发布时间，缺回执不冒充近期。
@@ -211,11 +298,12 @@ export class GuaikeiService {
       }
       const cached = [...index.jobs].reverse().find(j => j.owner === owner && j.fingerprint === hash && (active(j) || (!refresh && ["completed", "empty"].includes(j.status) && Date.now() - Date.parse(j.createdAt) < 86400_000)));
       if (cached) return cached;
+      await this.archiveSettled(index);
       const q = await this.quote(input);
       if (q.blockedReason) throw new Error(q.blockedReason);
       if (q.reservedCents !== confirmedReservedCents) throw new Error("请重新查看并确认本次费用预占");
       if ((q.dailyLimitCents > 0 && q.dailyReservedCents + q.reservedCents > q.dailyLimitCents) || (q.monthlyLimitCents > 0 && q.monthlyReservedCents + q.reservedCents > q.monthlyLimitCents)) throw new Error("达到采集预算，禁止新增请求");
-      if (index.jobs.length >= 1000) throw new Error("采集台账已达容量上限，请先审查归档方案");
+      if (index.jobs.length >= GUAIKEI_LEDGER_CAPACITY) throw new Error(`采集台账已达容量上限（${index.jobs.length}/${GUAIKEI_LEDGER_CAPACITY} 笔，均为进行中或 ${GUAIKEI_LEDGER_RETENTION_DAYS} 天内的任务），暂停新增采集`);
       const now = new Date().toISOString();
       const job: GuaikeiJob = { id: randomUUID(), owner, requestId, fingerprint: hash, input, status: "submitting", createdAt: now, updatedAt: now,
         message: "已登记并预占预算；提交结果不明时只查询原任务", reservedCents: q.reservedCents, estimatedCents: q.estimatedCents, actualCents: null,

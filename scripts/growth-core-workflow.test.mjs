@@ -196,3 +196,30 @@ test("actual backup YAML snapshots same-generation core and four authorized plat
   assert.equal(calls.filter(args => args.some(arg => arg.includes("--stream cat --"))).length, 9); // manifest + seven core files + coverage
   console.log(JSON.stringify({ actualWorkflowStep: "Fetch growth store files from Fly", tiktokItems:manifest.paidResearch.tiktokItems, dataPlatforms:manifest.dataPlatforms, platforms: manifest.files.length, coreFiles: manifest.coreFiles.length, directoryFiles:manifest.directoryFiles.length, excludedPlatforms:manifest.excludedPlatforms, partFiles: manifest.files.reduce((n, f) => n + f.parts.length, 0), bundleParts: finalized.bundle.parts.length, snapshotEpochPreserved: true, sourceStillPresent: true, fullStoreComplete: false }));
 });
+
+// 2026-12-01：结案 20 天后的任务搬进 ledger-archive.<YYYY-MM>.json；真实 YAML 步骤必须把归档档和已归档任务的回执
+// 一并经目录清单校验、打进还原包，且不落成 uncovered。
+test("actual backup YAML carries the monthly ledger archive and archived-job receipts into the restore bundle", { timeout: 60_000 }, t => {
+  const fixture = prepare();
+  t.after(() => fs.rmSync(fixture.root, { recursive: true, force: true }));
+  const paid = path.join(fixture.source, "paid-research/guaikei"), archivedId = "33333333-3333-4333-8333-333333333333";
+  const archiveRaw = JSON.stringify({ version: 1, month: "2026-10", jobs: [{ id: archivedId, input: { platform: "tiktok" }, status: "completed", items: [{ id: "tiktok-archived" }] }] });
+  fs.writeFileSync(path.join(paid, "ledger-archive.2026-10.json"), archiveRaw);
+  fs.writeFileSync(path.join(paid, `${archivedId}.raw.json`), JSON.stringify({ errcode: 0, data: [{ id: "tiktok-archived" }] }));
+  const result = spawnSync("/bin/bash", ["-e", "-o", "pipefail", fixture.scriptFile], { cwd: repo, env: fixture.env, encoding: "utf8", timeout: 45_000, maxBuffer: 8 * 1024 * 1024 });
+  assert.equal(result.status, 0, `${result.error || ""}\n${result.stderr}\n${result.stdout}`);
+  const manifest = JSON.parse(fs.readFileSync(path.join(fixture.output, "platform-current-snapshot-manifest.json")));
+  assert.deepEqual(manifest.paidResearch.sharedLedgers, ["index.json", "automation.json", "ledger-archive.2026-10.json"]);
+  assert(manifest.paidResearch.tiktokJobIds.includes(archivedId));
+  assert.equal(manifest.paidResearch.tiktokItems, 2);
+  assert(manifest.paidResearch.receiptFiles.includes(`${archivedId}.raw.json`));
+  assert.equal(manifest.directoryFiles.length, 15);
+  const restored = path.join(fixture.root, "restored-archive"); fs.mkdirSync(restored);
+  execFileSync("tar", ["-xzf", path.join(fixture.output, "growth-restore-bundle.tar.gz"), "-C", restored]);
+  assert.equal(fs.readFileSync(path.join(restored, "paid-research/guaikei/ledger-archive.2026-10.json"), "utf8"), archiveRaw);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(restored, `paid-research/guaikei/${archivedId}.raw.json`))).data[0].id, "tiktok-archived");
+  const coverage = JSON.parse(fs.readFileSync(path.join(fixture.output, "source-coverage.json")));
+  assert(!coverage.uncovered.some(row => row.path.startsWith("paid-research/guaikei/")));
+  assert.deepEqual(coverage.errors, []);
+  assert.equal(fs.readFileSync(path.join(paid, "ledger-archive.2026-10.json"), "utf8"), archiveRaw);
+});
