@@ -184,17 +184,17 @@ it("公共池忽略 16 天前的轮次，每个 owner 只批量加载一次，�
   expect(load.mock.calls.map(c => c[0]).sort()).toEqual([7, 8]);
   expect(load.mock.calls.flatMap(c => c[1])).not.toContain("a0");
 });
-it("status() 返回最近 6 轮、新的在前，只有失败轮次带原因；旧记录没有原因字段也可读", async () => {
+it("status() 返回最近 10 轮（报告轮次与「未发起」记录不挤掉定时轮次）、新的在前，只有失败轮次带原因；旧记录没有原因字段也可读", async () => {
   const { defaultGuaikeiSettings } = await import("../../../shared/guaikei");
   const settings = defaultGuaikeiSettings(); settings.enabled = true;
-  const runs = Array.from({ length: 8 }, (_, i) => ({ id: `run${i}`, owner: 7, platform: i % 2 ? "tiktok" : "wechat", reason: "定时",
+  const runs = Array.from({ length: 12 }, (_, i) => ({ id: `run${i}`, owner: 7, platform: i % 2 ? "tiktok" : "wechat", reason: "定时",
     at: new Date(Date.parse("2026-11-30T00:00:00Z") + i * 3600_000).toISOString(), requests: [], jobIds: Array(i).fill("x"),
-    status: i === 7 ? "failed" : i === 6 ? "failed" : "submitted", ...(i === 7 ? { error: "采集未能继续；保留原任务，不自动重投", failureReason: "台账满" } : {}) }));
+    status: i === 11 ? "failed" : i === 10 ? "failed" : "submitted", ...(i === 11 ? { error: "采集未能继续；保留原任务，不自动重投", failureReason: "台账满" } : {}) }));
   await fs.writeFile(path.join(root, "automation.json"), JSON.stringify({ version: 1, owner: 7, settings, slots: {}, cursors: {}, lastAt: {}, native: {}, runs }));
   const status = await new GuaikeiAutomation({ root }).status();
   expect(status.enabled).toBe(true); expect(status.owner).toBe(true);
-  expect(status.runs.map(r => r.id)).toEqual(["run7", "run6", "run5", "run4", "run3", "run2"]);
-  expect(status.runs[0]).toEqual({ id: "run7", platform: "tiktok", at: runs[7].at, status: "failed", jobs: 7, reason: "台账满", trigger: "定时", note: null });
+  expect(status.runs.map(r => r.id)).toEqual(["run11", "run10", "run9", "run8", "run7", "run6", "run5", "run4", "run3", "run2"]);
+  expect(status.runs[0]).toEqual({ id: "run11", platform: "tiktok", at: runs[11].at, status: "failed", jobs: 11, reason: "台账满", trigger: "定时", note: null });
   expect(status.runs[1].reason).toBeNull(); expect(status.runs[2].reason).toBeNull();
   expect((await new GuaikeiAutomation({ root: path.join(root, "empty") }).status())).toEqual({ enabled: false, owner: false, runs: [] });
 });
