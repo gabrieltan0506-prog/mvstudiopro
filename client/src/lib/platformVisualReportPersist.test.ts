@@ -227,9 +227,10 @@ describe("报告前补充外部内容：本机请求号", () => {
     storage.setItem("mvstudiopro.platform.visualReportCollect.v1", JSON.stringify({ ...collectRequest(), stopped: "yes" }));
     expect(readPlatformVisualReportCollectRequest("7", storage, 2_000)).toBeNull();
   });
-  it("只有平台、天数、主题都相同才沿用原请求号", () => {
+  it("平台、天数相同就沿用原请求号；只换浅色 / 深色主题不算新报告（审查应修-2）", () => {
     const saved = collectRequest();
     expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(true);
+    expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "light", platforms: ["xiaohongshu"] })).toBe(true);
     expect(sameVisualReportCollectRequest(saved, { windowDays: "15", theme: "dark", platforms: ["xiaohongshu"] })).toBe(false);
     expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["douyin"] })).toBe(false);
     expect(sameVisualReportCollectRequest(null, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(false);
@@ -258,5 +259,80 @@ describe("enqueueVisualReportUntilQueued", () => {
     let t = 0;
     await expect(enqueueVisualReportUntilQueued(async () => ({ status: "collecting" }), { sleep: async ms => { t += ms; }, now: () => t, maxWaitMs: 20_000, intervalMs: 5_000 }))
       .rejects.toThrow("尚未扣费");
+  });
+});
+
+// 2026-12-01 审查修复：请求号何时写进本机、出错后怎么处理（真实函数 + 内存存储，调用链与页面相同）。
+import { beginVisualReportCollectRequest, settleVisualReportCollectRequestAfterError } from "./platformVisualReportPersist";
+
+describe("审查修复：管理员在第一次调用前保存请求号；普通用户与上线前一致", () => {
+  const params = { windowDays: "7" as const, theme: "dark" as const, platforms: ["xiaohongshu"] };
+  let seq = 0;
+  const newId = () => `uuid-${String(++seq).padStart(12, "0")}`;
+  const networkError = () => new Error("Failed to fetch");
+  const codedError = () => Object.assign(new Error("趋势报告入队失败"), { data: { code: "INTERNAL_SERVER_ERROR" } });
+
+  it("应修-1：第一次响应回来之前刷新（本机记录已在），再点或刷新恢复都用同一个请求号", async () => {
+    const storage = collectStorage();
+    const first = beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params, newId, storage, nowMs: 1_000 });
+    // 第一次调用还没回来（挂起），页面就刷新了：本机已经有记录、未停止，刷新恢复会接着用它
+    const pending = enqueueVisualReportUntilQueued(() => new Promise<{ status: string }>(() => {}), { sleep: async () => {} });
+    void pending;
+    const afterRefresh = readPlatformVisualReportCollectRequest("7", storage, 2_000);
+    expect(afterRefresh).toMatchObject({ billingRequestId: first.billingRequestId, stopped: false });
+    const again = beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params, newId, storage, nowMs: 3_000 });
+    expect(again.billingRequestId).toBe(first.billingRequestId);
+    expect(again.createdAt).toBe(1_000); // 30 分钟有效期从第一次算，不因再点延长
+  });
+  it("应修-1：第一次调用连续断网放弃后，记录原样保留（未停止），再点同参数仍是同一个请求号", async () => {
+    const storage = collectStorage();
+    const request = beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params, newId, storage, nowMs: 1_000 });
+    const seenIds: string[] = [];
+    const call = async () => { seenIds.push(request.billingRequestId); throw networkError(); };
+    const error = await enqueueVisualReportUntilQueued(call, { sleep: async () => {}, networkRetries: 2 }).catch(e => e);
+    expect(seenIds).toHaveLength(3);
+    expect(settleVisualReportCollectRequestAfterError({ request, isAdmin: true, sawCollecting: false, error, storage })).toBe("kept");
+    expect(readPlatformVisualReportCollectRequest("7", storage, 2_000)).toMatchObject({ billingRequestId: request.billingRequestId, stopped: false });
+    expect(beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params, newId, storage, nowMs: 5_000 }).billingRequestId).toBe(request.billingRequestId);
+  });
+  it("应修-2：只换主题再点，沿用同一个请求号，记录改成新主题", () => {
+    const storage = collectStorage();
+    const dark = beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params, newId, storage, nowMs: 1_000 });
+    const light = beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params: { ...params, theme: "light" }, newId, storage, nowMs: 2_000 });
+    expect(light.billingRequestId).toBe(dark.billingRequestId);
+    expect(readPlatformVisualReportCollectRequest("7", storage, 3_000)?.theme).toBe("light");
+    // 换平台或天数才是新报告
+    expect(beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params: { ...params, windowDays: "15" }, newId, storage, nowMs: 4_000 }).billingRequestId).not.toBe(dark.billingRequestId);
+  });
+  it("应修-3：普通用户建单失败（服务端已退分、带错误码）后，下一次点击是新请求号；不写本机、只调一次", async () => {
+    const storage = collectStorage();
+    const first = beginVisualReportCollectRequest({ userId: "99", isAdmin: false, params, newId, storage, nowMs: 1_000 });
+    expect(storage.map.size).toBe(0);
+    let calls = 0;
+    const error = await enqueueVisualReportUntilQueued(async () => { calls++; throw codedError(); }, { sleep: async () => {}, networkRetries: 0 }).catch(e => e);
+    expect(calls).toBe(1);
+    expect(settleVisualReportCollectRequestAfterError({ request: first, isAdmin: false, sawCollecting: false, error, storage })).toBe("cleared");
+    expect(storage.map.size).toBe(0);
+    const second = beginVisualReportCollectRequest({ userId: "99", isAdmin: false, params, newId, storage, nowMs: 2_000 });
+    expect(second.billingRequestId).not.toBe(first.billingRequestId);
+  });
+  it("应修-3：普通用户网络失败也不重试、不留号（与上线前一致：每次点击一个新号）", async () => {
+    const storage = collectStorage();
+    const request = beginVisualReportCollectRequest({ userId: "99", isAdmin: false, params, newId, storage, nowMs: 1_000 });
+    let calls = 0;
+    const error = await enqueueVisualReportUntilQueued(async () => { calls++; throw networkError(); }, { sleep: async () => {}, networkRetries: 0 }).catch(e => e);
+    expect(calls).toBe(1);
+    expect(settleVisualReportCollectRequestAfterError({ request, isAdmin: false, sawCollecting: false, error, storage })).toBe("cleared");
+    // 即使本机残留了一条同参数记录，普通用户也不沿用
+    writePlatformVisualReportCollectRequest({ ...request, stopped: true }, storage);
+    expect(beginVisualReportCollectRequest({ userId: "99", isAdmin: false, params, newId, storage, nowMs: 2_000 }).billingRequestId).not.toBe(request.billingRequestId);
+  });
+  it("管理员或进过「采集中」：服务端明确拒绝 → 保留并停止自动续跑；网络失败 → 原样保留", () => {
+    const storage = collectStorage();
+    const request = beginVisualReportCollectRequest({ userId: "7", isAdmin: true, params, newId, storage, nowMs: 1_000 });
+    expect(settleVisualReportCollectRequestAfterError({ request, isAdmin: true, sawCollecting: true, error: codedError(), storage })).toBe("stopped");
+    expect(readPlatformVisualReportCollectRequest("7", storage, 2_000)).toMatchObject({ billingRequestId: request.billingRequestId, stopped: true });
+    expect(settleVisualReportCollectRequestAfterError({ request, isAdmin: false, sawCollecting: true, error: codedError(), storage })).toBe("stopped");
+    expect(settleVisualReportCollectRequestAfterError({ request, isAdmin: true, sawCollecting: false, error: networkError(), storage })).toBe("kept");
   });
 });

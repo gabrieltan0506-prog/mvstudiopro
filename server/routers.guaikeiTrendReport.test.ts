@@ -319,3 +319,20 @@ describe("管理员生成趋势报告时采集", () => {
   expect(m.deduct).toHaveBeenCalledTimes(1);
  });
 });
+
+// 2026-12-01 审查应修-3：普通用户建单失败退分后，前台下一次点击用新请求号（见 platformVisualReportPersist.test.ts），服务端照常按新扣费键扣费。
+it("普通用户：建单失败已退分 → 用新请求号重试，按新扣费键正常扣费、建单，不会命中旧扣费记录", async () => {
+  const user = { id: 99, role: "user" };
+  m.publicJobs.mockResolvedValue([externalJob]);
+  m.create.mockRejectedValueOnce(new Error("模拟写入失败"));
+  const first = { ...input, externalEvidenceRefs: [], billingRequestId: "user-request-first-0001" };
+  await expect(caller({ user }).mvAnalysis.enqueueVisualReport(first)).rejects.toThrow("模拟写入失败");
+  expect(m.refund).toHaveBeenCalledTimes(1);
+  const second = { ...first, billingRequestId: "user-request-second-002" };
+  const r = await caller({ user }).mvAnalysis.enqueueVisualReport(second);
+  expect(r.status).toBe("queued");
+  expect(m.claim).not.toHaveBeenCalled();
+  expect(m.deduct.mock.calls.map(c => c[4].chargeKey)).toEqual(["platform-trend-job:99:user-request-first-0001", "platform-trend-job:99:user-request-second-002"]);
+  expect(m.deduct.mock.calls[1][1]).toBe(m.deduct.mock.calls[0][1]);
+  expect(m.create).toHaveBeenCalledTimes(2);
+});
