@@ -162,3 +162,13 @@ describe("趋势报告日期恢复", () => {
     expect(mapped?.dateRange).toBe("日期区间未记录");
   });
 });
+
+describe("报告前外部内容补充说明（2026-12-01）", () => {
+  it("有说明就带出，没有就是 null", () => {
+    const base = { reportTitle: "t", insightSummary: [], platformDetails: [{ platform: "xiaohongshu", hotTopics: ["x"] }] };
+    expect(mapGenerateVisualReportResult({ report: { ...base, externalCollectionNote: "小红书：外部内容补充当前未开启，本报告使用此前已收集的外部内容生成。" } }, { windowDays: "7", theme: "dark" })?.collectionNote)
+      .toBe("小红书：外部内容补充当前未开启，本报告使用此前已收集的外部内容生成。");
+    expect(mapGenerateVisualReportResult({ report: { ...base, externalCollectionNote: null } }, { windowDays: "7", theme: "dark" })?.collectionNote).toBeNull();
+    expect(mapGenerateVisualReportResult({ report: base }, { windowDays: "7", theme: "dark" })?.collectionNote).toBeNull();
+  });
+});

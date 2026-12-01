@@ -194,7 +194,7 @@ it("status() 返回最近 6 轮、新的在前，只有失败轮次带原因；�
   const status = await new GuaikeiAutomation({ root }).status();
   expect(status.enabled).toBe(true); expect(status.owner).toBe(true);
   expect(status.runs.map(r => r.id)).toEqual(["run7", "run6", "run5", "run4", "run3", "run2"]);
-  expect(status.runs[0]).toEqual({ id: "run7", platform: "tiktok", at: runs[7].at, status: "failed", jobs: 7, reason: "台账满" });
+  expect(status.runs[0]).toEqual({ id: "run7", platform: "tiktok", at: runs[7].at, status: "failed", jobs: 7, reason: "台账满", trigger: "定时", note: null });
   expect(status.runs[1].reason).toBeNull(); expect(status.runs[2].reason).toBeNull();
   expect((await new GuaikeiAutomation({ root: path.join(root, "empty") }).status())).toEqual({ enabled: false, owner: false, runs: [] });
 });

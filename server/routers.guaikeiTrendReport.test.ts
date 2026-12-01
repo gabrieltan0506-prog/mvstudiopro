@@ -1,7 +1,9 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const m = vi.hoisted(() => ({ get: vi.fn(), publicJobs: vi.fn(), create: vi.fn(), existing: vi.fn(), deduct: vi.fn(), refund: vi.fn(), refundDeduct: vi.fn(), ledger: vi.fn(), llm: vi.fn(), store: vi.fn() }));
-vi.mock("./growth/guaikei/automation",()=>({guaikeiAutomation:{publicJobs:m.publicJobs}}));
-vi.mock("./growth/guaikei/service", () => ({ guaikeiService: { get: m.get } }));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+const m = vi.hoisted(() => ({ get: vi.fn(), publicJobs: vi.fn(), create: vi.fn(), existing: vi.fn(), deduct: vi.fn(), refund: vi.fn(), refundDeduct: vi.fn(), ledger: vi.fn(), llm: vi.fn(), store: vi.fn(),
+  claim: vi.fn(), start: vi.fn(), pollRun: vi.fn(), record: vi.fn(), getMany: vi.fn() }));
+vi.mock("./growth/guaikei/automation",()=>({guaikeiAutomation:{publicJobs:m.publicJobs, claimReportRun:m.claim, startReportRun:m.start, pollReportRun:m.pollRun, reportRun:vi.fn(), recordReportOutcome:m.record},
+  guaikeiFailureReason:(e:any)=>String(e?.message ?? e)}));
+vi.mock("./growth/guaikei/service", () => ({ guaikeiService: { get: m.get, getMany: m.getMany } }));
 vi.mock("./credits", async original => ({ ...await original<Record<string, unknown>>(), deductCreditsAmount: m.deduct, refundCreditsForDeductAmount: m.refundDeduct }));
 vi.mock("./jobs/repository", async original => ({ ...await original<Record<string, unknown>>(), createJob: m.create, getJobById: m.existing }));
 vi.mock("./services/paidJobLedger", async original => ({ ...await original<Record<string, unknown>>(), registerActiveJob: m.ledger, refundCreditsOnFailure: m.refund }));
@@ -23,6 +25,9 @@ const caller = (extra = {}) => appRouter.createCaller({ user: { id: 7, role: "ad
 beforeEach(() => {
   vi.clearAllMocks(); vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-04T13:00:00Z"));
   m.publicJobs.mockResolvedValue([]);
+  // 默认：采集未开启（与今天行为一致）；报告采集相关用例各自覆盖。
+  m.claim.mockResolvedValue({ refused: "disabled", reason: "自动付费采集总开关未开启" });
+  m.start.mockResolvedValue(undefined); m.pollRun.mockResolvedValue(undefined); m.record.mockResolvedValue(undefined); m.getMany.mockResolvedValue([]);
   m.existing.mockResolvedValue(null); m.create.mockResolvedValue(undefined);
   m.deduct.mockImplementation(async (_user, cost) => ({ cost, source: "personal", alreadyCharged: false }));
   m.refundDeduct.mockResolvedValue({ refunded: true });
@@ -164,4 +169,145 @@ it("普通用户入队前冻结公共作品，私有任务不读取；空视频�
  m.deduct.mockClear();m.create.mockClear();m.publicJobs.mockResolvedValue([]);
  await expect(caller({user:{id:99,role:"user"}}).mvAnalysis.enqueueVisualReport({...input,platforms:["weixin_channels"],externalEvidenceRefs:[]})).rejects.toThrow("未扣费");
  expect(m.deduct).not.toHaveBeenCalled();expect(m.create).not.toHaveBeenCalled();
+});
+
+// ── 站长 2026-12-01：管理员生成报告时为报告采集一轮，并有界等待 ──────────────────────────────
+describe("管理员生成趋势报告时采集", () => {
+ const freshJobId = "22222222-2222-4222-8222-222222222222";
+ const reportInput = { ...input, externalEvidenceRefs: [] as typeof input.externalEvidenceRefs };
+ const runFor = (status: "claimed" | "submitted" | "failed" | "skipped", extra: Record<string, unknown> = {}) => ({ id: "report:x:xiaohongshu", owner: 7, platform: "xiaohongshu", reason: "趋势报告生成时采集",
+   at: new Date().toISOString(), requests: [], jobIds: status === "claimed" ? [] : [freshJobId], status, reportId: "x", ...extra });
+ const freshJob = { ...externalJob, id: freshJobId, items: [{ ...externalJob.items[0], id: "fresh-1", title: "报告前新采作品" }] };
+ const oldJob = { ...externalJob, id: "33333333-3333-4333-8333-333333333333", items: [{ ...externalJob.items[0], id: "old-1", title: "已有资料", likes: 999999 }] };
+
+ it("管理员第一次请求：发起采集并回「采集中」，不冻结、不扣费、不建单；每个支持的平台恰好领取一轮", async () => {
+  m.claim.mockResolvedValue({ run: runFor("claimed"), created: true });
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r).toMatchObject({ status: "collecting", jobId: expect.stringMatching(/^trend_7_/) });
+  expect((r as any).waitRemainingMs).toBeGreaterThan(0);
+  expect(m.claim).toHaveBeenCalledTimes(1); expect(m.claim).toHaveBeenCalledWith(r.jobId, "xiaohongshu", expect.any(Number));
+  expect(m.start).toHaveBeenCalledTimes(1);
+  expect(m.publicJobs).not.toHaveBeenCalled(); expect(m.deduct).not.toHaveBeenCalled(); expect(m.create).not.toHaveBeenCalled();
+ });
+ it("视频号报告映射到采集侧 wechat；B 站不采集、行为同今天", async () => {
+  m.claim.mockResolvedValue({ run: runFor("claimed"), created: true });
+  await caller().mvAnalysis.enqueueVisualReport({ ...reportInput, platforms: ["weixin_channels"] });
+  expect(m.claim.mock.calls[0][1]).toBe("wechat");
+  m.claim.mockClear(); m.store.mockResolvedValue({ collections: {} });
+  await caller().mvAnalysis.enqueueVisualReport({ ...reportInput, platforms: ["bilibili"], billingRequestId: "bilibili-request-1" });
+  expect(m.claim).not.toHaveBeenCalled(); expect(m.deduct).toHaveBeenCalledTimes(1);
+  expect(m.create.mock.calls[0][0].input.externalEvidenceSnapshot.collection).toBeUndefined();
+ });
+ it("非管理员从不发起采集，照今天冻结、扣费、建单", async () => {
+  m.publicJobs.mockResolvedValue([oldJob]);
+  const r = await caller({ user: { id: 99, role: "user" } }).mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("queued"); expect(m.claim).not.toHaveBeenCalled(); expect(m.start).not.toHaveBeenCalled();
+  expect(m.deduct).toHaveBeenCalledTimes(1); expect(m.create.mock.calls[0][0].input.externalEvidenceSnapshot.collection).toBeUndefined();
+ });
+ it("等到了：新作品进冻结快照并排在前面，扣费一次、金额不变；结局写回轮次", async () => {
+  m.claim.mockResolvedValue({ run: runFor("submitted"), created: false });
+  m.getMany.mockResolvedValue([{ id: freshJobId, status: "completed" }]);
+  m.publicJobs.mockResolvedValue([oldJob, freshJob]);
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("queued");
+  const snap = m.create.mock.calls[0][0].input.externalEvidenceSnapshot;
+  expect(snap.items.map((i: any) => i.id)).toEqual(["fresh-1", "old-1"]);
+  expect(snap.collection).toMatchObject({ note: null, platforms: [{ reportPlatform: "xiaohongshu", status: "fresh", freshIncluded: 1 }] });
+  expect(m.deduct).toHaveBeenCalledTimes(1); expect(m.deduct).toHaveBeenCalledWith(7, 80, "platformTrend", expect.any(String), expect.any(Object));
+  await vi.waitFor(() => expect(m.record).toHaveBeenCalledWith("report:x:xiaohongshu", expect.stringContaining("已等到")));
+  // 工作机生成：报告里没有补充说明
+  const result: any = await caller({ prepaidPlatformTrendJobId: "t", platformTrendExternalEvidence: JSON.parse(JSON.stringify(snap)) }).mvAnalysis.generateVisualReport(reportInput);
+  expect(result.report.externalCollectionNote).toBeNull();
+ });
+ it("等待中：任务未结案且未到时限 → 仍回「采集中」，并直接查询原任务", async () => {
+  m.claim.mockResolvedValue({ run: runFor("submitted"), created: false });
+  m.getMany.mockResolvedValue([{ id: freshJobId, status: "pending" }]);
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("collecting"); expect(m.pollRun).toHaveBeenCalledWith("report:x:xiaohongshu"); expect(m.deduct).not.toHaveBeenCalled();
+ });
+ it("超时：用已有资料出报告，报告里有白话说明，扣费与不采集时完全相同", async () => {
+  vi.stubEnv("GUAIKEI_REPORT_COLLECT_WAIT_MS", "180000");
+  m.claim.mockResolvedValue({ run: runFor("submitted", { at: new Date(Date.now() - 181_000).toISOString() }), created: false });
+  m.getMany.mockResolvedValue([{ id: freshJobId, status: "pending" }]);
+  m.publicJobs.mockResolvedValue([oldJob]);
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("queued");
+  const snap = m.create.mock.calls[0][0].input.externalEvidenceSnapshot;
+  expect(snap.items.map((i: any) => i.id)).toEqual(["old-1"]);
+  expect(snap.collection.platforms[0]).toMatchObject({ status: "timeout", reason: expect.stringContaining("等待 180 秒仍未完成") });
+  expect(snap.collection.note).toContain("约 3 分钟内未完成");
+  expect(m.deduct).toHaveBeenCalledWith(7, 80, "platformTrend", expect.any(String), expect.any(Object));
+  const result: any = await caller({ prepaidPlatformTrendJobId: "t", platformTrendExternalEvidence: JSON.parse(JSON.stringify(snap)) }).mvAnalysis.generateVisualReport(reportInput);
+  expect(result.report.externalCollectionNote).toBe(snap.collection.note);
+  expect(result.report.externalCollectionNote).not.toMatch(/GUAIKEI|供应商|Token|GLM|DeepSeek/i);
+  vi.unstubAllEnvs();
+ });
+ it.each([
+  ["预算", { run: runFor("failed", { failureReason: "达到采集预算，禁止新增请求" }), created: false }, "外部采集额度已用完"],
+  ["台账容量", { run: runFor("failed", { failureReason: "采集台账已达容量上限（10000/10000 笔）" }), created: false }, "外部采集记录已满"],
+  ["余额", { run: runFor("failed", { failureReason: "供应商余额低于低余额线，本轮未提交" }), created: false }, "外部采集账户余额不足"],
+  ["未配置", { run: runFor("failed", { failureReason: "Fly尚未配置GUAIKEI_API_TOKEN" }), created: false }, "外部采集尚未配置"],
+  ["总开关关闭", { run: runFor("skipped", { jobIds: [], failureReason: "自动付费采集总开关未开启，本次未发起", refusal: "disabled" }), created: true }, "外部内容补充当前未开启"],
+  ["平台仅手动", { run: runFor("skipped", { jobIds: [], failureReason: "该平台设为仅手动采集，本次未发起", refusal: "disabled" }), created: true }, "外部内容补充当前未开启"],
+  ["未配置所属管理员", { run: runFor("skipped", { owner: 0, jobIds: [], failureReason: "外部采集尚未保存配置（没有所属管理员账号），本次未发起", refusal: "unconfigured" }), created: true }, "外部内容补充尚未配置"],
+ ] as const)("被拒（%s）：报告照常入队、说明与原因入快照、扣费不变", async (_name, claim, phrase) => {
+  m.claim.mockResolvedValue(claim);
+  m.publicJobs.mockResolvedValue([oldJob]);
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("queued");
+  const snap = m.create.mock.calls[0][0].input.externalEvidenceSnapshot;
+  expect(snap.items.map((i: any) => i.id)).toEqual(["old-1"]);
+  expect(snap.collection.note).toContain(phrase);
+  expect(snap.collection.platforms[0].reason).toBeTruthy();
+  expect(m.deduct).toHaveBeenCalledTimes(1); expect(m.deduct).toHaveBeenCalledWith(7, 80, "platformTrend", expect.any(String), expect.any(Object));
+  expect(m.ledger).toHaveBeenCalledWith(expect.objectContaining({ creditsBilled: 80 }));
+ });
+ it("重复提交同一报告：已建单直接复用，不再领取采集、不再扣费", async () => {
+  m.existing.mockResolvedValue({ id: "saved", userId: "7", status: "running" });
+  await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(m.claim).not.toHaveBeenCalled(); expect(m.deduct).not.toHaveBeenCalled();
+ });
+ it("同一请求号的多次「采集中」调用都落在同一报告 id 上（领取幂等由调度台账保证）", async () => {
+  m.claim.mockResolvedValueOnce({ run: runFor("claimed"), created: true }).mockResolvedValue({ run: runFor("claimed"), created: false });
+  const a = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  const b = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(a.jobId).toBe(b.jobId); expect(m.claim.mock.calls.map(c => c[0])).toEqual([a.jobId, a.jobId]);
+  expect(m.deduct).not.toHaveBeenCalled();
+ });
+ it("视频号：补充没等到且已有资料不足两篇 → 原规则不变，不扣费、不建单，错误里说明原因", async () => {
+  m.claim.mockResolvedValue({ run: runFor("failed", { failureReason: "达到采集预算，禁止新增请求" }), created: false });
+  m.publicJobs.mockResolvedValue([]);
+  await expect(caller().mvAnalysis.enqueueVisualReport({ ...reportInput, platforms: ["weixin_channels"] })).rejects.toThrow(/未扣费（视频号：本次未能补充最新外部内容（外部采集额度已用完）/);
+  expect(m.deduct).not.toHaveBeenCalled(); expect(m.create).not.toHaveBeenCalled();
+ });
+ it("调度台账读坏也不影响报告：按已有资料出报告并说明", async () => {
+  m.claim.mockRejectedValue(new Error("调度台账损坏，已停止新增采集"));
+  m.publicJobs.mockResolvedValue([oldJob]);
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("queued");
+  expect(m.create.mock.calls[0][0].input.externalEvidenceSnapshot.collection.platforms[0]).toMatchObject({ status: "error", reason: expect.stringContaining("调度台账损坏") });
+  expect(m.deduct).toHaveBeenCalledTimes(1);
+ });
+ it("明确选了外部作品：照样为报告发起一轮（站长「每份报告都发起」），但不等待、快照只用所选作品、不附说明", async () => {
+  m.claim.mockResolvedValue({ run: runFor("claimed"), created: true });
+  const r = await caller().mvAnalysis.enqueueVisualReport(input);
+  expect(r.status).toBe("queued");
+  expect(m.claim).toHaveBeenCalledTimes(1); expect(m.start).toHaveBeenCalledTimes(1);
+  expect(m.deduct).toHaveBeenCalledTimes(1);
+  expect(m.create.mock.calls[0][0].input.externalEvidenceSnapshot.collection).toBeUndefined();
+  await vi.waitFor(() => expect(m.record).toHaveBeenCalledWith("report:x:xiaohongshu", expect.stringContaining("所选外部作品")));
+ });
+ it("供应商在提交时拒绝（任务 failed）：按「被拒」说明，不说成「已等到」", async () => {
+  m.claim.mockResolvedValue({ run: runFor("submitted"), created: false });
+  m.getMany.mockResolvedValue([{ id: freshJobId, status: "failed", message: "供应商错误码77；费用未核实，预占保留" }]);
+  m.publicJobs.mockResolvedValue([oldJob]);
+  const r = await caller().mvAnalysis.enqueueVisualReport(reportInput);
+  expect(r.status).toBe("queued");
+  const snap = m.create.mock.calls[0][0].input.externalEvidenceSnapshot;
+  expect(snap.collection.platforms[0]).toMatchObject({ status: "refused", reason: expect.stringContaining("错误码77") });
+  expect(snap.collection.note).toContain("外部采集提交未成功");
+  expect(snap.collection.note).not.toMatch(/供应商|错误码/);
+  expect(m.deduct).toHaveBeenCalledTimes(1);
+ });
 });

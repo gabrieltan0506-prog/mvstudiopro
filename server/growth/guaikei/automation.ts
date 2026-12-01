@@ -2,19 +2,48 @@ import { assertGuaikeiLiveStore } from "./offlineRestore";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { defaultGuaikeiSettings, guaikeiSettingsSchema, guaikeiPlatforms, type GuaikeiSettings, type GuaikeiRequest, type GuaikeiJob } from "../../../shared/guaikei";
+import { defaultGuaikeiSettings, guaikeiSettingsSchema, guaikeiPlatforms, GUAIKEI_LEGACY_WINDOW_HOURS, GUAIKEI_WINDOW_HOURS, type GuaikeiSettings, type GuaikeiRequest, type GuaikeiJob } from "../../../shared/guaikei";
 import { withGrowthStoreMutationLock } from "../growthStoreMutationLock";
 import { guaikeiService, type GuaikeiService } from "./service";
 import { readGuaikeiBalance, readGuaikeiLedger, type GuaikeiLedger } from "./balance";
 
 type Platform = GuaikeiRequest["platform"];
 type Run = { id: string; owner: number; platform: Platform; reason: string; at: string;
-  requests: GuaikeiRequest[]; jobIds: string[]; status: "claimed" | "submitted" | "failed"; error?: string;
+  requests: GuaikeiRequest[]; jobIds: string[];
+  /** skipped：报告采集因总开关关闭 / 平台未开启 / 仅手动 / 未配置而未发起（不花钱，仅留记录；不算失败，不进异常栏）。 */
+  status: "claimed" | "submitted" | "failed" | "skipped"; error?: string;
   /** 真正的失败原因（2026-12-01：台账写满后只剩「采集未能继续」，站长看不到原因）。`reason` 已是排程原因，故另起字段。 */
-  failureReason?: string };
+  failureReason?: string;
+  /** 趋势报告生成时采集（2026-12-01）：所属报告任务 id；只有这类轮次有。 */
+  reportId?: string;
+  /** 报告冻结外部资料时这一轮的结局（等到了 / 等待超时 / 被拒等），供调试面板核对。 */
+  reportOutcome?: string;
+  /** skipped 轮次的类别：disabled（总开关 / 平台未开启 / 仅手动）或 unconfigured（没有所属管理员）。 */
+  refusal?: "disabled" | "unconfigured" };
+export type GuaikeiAutomationRun = Run;
 type State = { version: 1; owner: number; settings: GuaikeiSettings; slots: Record<string, string>;
   cursors: Partial<Record<Platform, number>>; lastAt: Partial<Record<Platform, string>>;
-  native: Partial<Record<Platform, { at: string; added: number; previous: number }>>; runs: Run[] };
+  native: Partial<Record<Platform, { at: string; added: number; previous: number }>>; runs: Run[];
+  /** 已做过的配置迁移；做过一次就不再做，站长之后手动改回旧值也不会被再次覆盖。 */
+  migrations?: string[] };
+
+/** 2026-12-01：抖音、小红书由每天两窗（18、22 点）改为四窗（9、13、20、23 点）。 */
+export const GUAIKEI_WINDOWS_4X_MIGRATION = "windows-4x-20261201";
+const sameHours = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((h, i) => h === b[i]);
+/**
+ * 读配置时迁移：只把仍是旧默认 [18, 22]（从未改过）的抖音、小红书改成 [9, 13, 20, 23]，其他已存值一律不动。
+ * 做过即记入 migrations，重复读取结果相同（幂等）；迁移结果随下一次任何写入落盘。
+ */
+export function migrateGuaikeiState(state: State): State {
+  const done = Array.isArray(state.migrations) ? state.migrations : [];
+  if (done.includes(GUAIKEI_WINDOWS_4X_MIGRATION)) return state;
+  for (const platform of ["douyin", "xiaohongshu"] as const) {
+    const cfg = state.settings.platforms[platform];
+    if (sameHours(cfg.hours, GUAIKEI_LEGACY_WINDOW_HOURS)) cfg.hours = [...GUAIKEI_WINDOW_HOURS];
+  }
+  state.migrations = [...done, GUAIKEI_WINDOWS_4X_MIGRATION];
+  return state;
+}
 
 export function shanghaiSlot(now: number) {
   const local = new Date(now + 8 * 3600_000).toISOString();
@@ -111,13 +140,17 @@ export class GuaikeiAutomation {
       state.settings = guaikeiSettingsSchema.parse(state.settings);
       for (const run of state.runs) {
         if (!run.id || !guaikeiPlatforms.includes(run.platform) || !Array.isArray(run.requests) || !Array.isArray(run.jobIds)
-          || !["claimed", "submitted", "failed"].includes(run.status)
-          || (run.failureReason !== undefined && typeof run.failureReason !== "string")) throw Error("调度任务损坏，已停止新增采集");
+          || !["claimed", "submitted", "failed", "skipped"].includes(run.status)
+          || (run.refusal !== undefined && !["disabled", "unconfigured"].includes(run.refusal))
+          || (run.failureReason !== undefined && typeof run.failureReason !== "string")
+          || (run.reportId !== undefined && typeof run.reportId !== "string")
+          || (run.reportOutcome !== undefined && typeof run.reportOutcome !== "string")) throw Error("调度任务损坏，已停止新增采集");
       }
-      return state;
+      if (state.migrations !== undefined && (!Array.isArray(state.migrations) || state.migrations.some((m: unknown) => typeof m !== "string"))) throw Error("调度台账损坏，已停止新增采集");
+      return migrateGuaikeiState(state);
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-      return { version: 1, owner: 0, settings: defaultGuaikeiSettings(), slots: {}, cursors: {}, lastAt: {}, native: {}, runs: [] };
+      return { version: 1, owner: 0, settings: defaultGuaikeiSettings(), slots: {}, cursors: {}, lastAt: {}, native: {}, runs: [], migrations: [GUAIKEI_WINDOWS_4X_MIGRATION] };
     }
   }
   private async write(state: State) {
@@ -134,7 +167,7 @@ export class GuaikeiAutomation {
     const state = await this.read();
     return { enabled: state.settings.enabled, owner: state.owner > 0,
       runs: state.runs.slice(-6).reverse().map(run => ({ id: run.id, platform: run.platform, at: run.at, status: run.status, jobs: run.jobIds.length,
-        reason: run.status === "failed" ? run.failureReason ?? null : null })) };
+        reason: run.status === "failed" || run.status === "skipped" ? run.failureReason ?? null : null, trigger: run.reason, note: run.reportOutcome ?? null })) };
   }
   /** 仅自动轮次的自有任务进入公共池，手动任务及缓存复用任务不公开。每个 owner 只批量读一次台账（逐笔读会把台账反复整份解析）。 */
   async publicJobs(loadJobs: (owner: number, ids: string[]) => Promise<GuaikeiJob[]> = (owner, ids) => guaikeiService.getMany(owner, ids), now = Date.now()) {
@@ -144,13 +177,16 @@ export class GuaikeiAutomation {
     for (const run of runs) for (const id of run.jobIds) (ids.get(run.owner) ?? ids.set(run.owner, new Set()).get(run.owner)!).add(id);
     const loaded = new Map<number, Map<string, GuaikeiJob>>();
     for (const [owner, set] of Array.from(ids)) loaded.set(owner, new Map((await loadJobs(owner, Array.from(set))).map(job => [job.id, job])));
-    const jobs: GuaikeiJob[] = [];
+    // 自动轮次（含报告采集轮次）发出的全部请求 id。提交时若遇到同输入、仍在进行中的任务会直接复用（不重复付费），
+    // 那笔任务的请求 id 属于先发起的那一轮；只要它出自某个自动轮次就公开。手动任务的请求 id 不在其中，仍不公开。
+    const automationRequestIds = new Set<string>();
+    for (const run of state.runs) run.requests.forEach((_, i) => automationRequestIds.add(createHash("sha256").update(`${run.id}:${i}`).digest("hex")));
+    const jobs: GuaikeiJob[] = [], added = new Set<string>();
     for (const run of runs) {
       for (const id of run.jobIds) {
         const job = loaded.get(run.owner)?.get(id);
-        if (!job) continue; // 已归档或不存在：略过，不让整个公共池失败
-        const ownedRequest = run.requests.some((_, i) => job.requestId === createHash("sha256").update(`${run.id}:${i}`).digest("hex"));
-        if (job.owner === run.owner && ownedRequest && job.status === "completed" && job.input.operation === "search") jobs.push(job);
+        if (!job || added.has(job.id)) continue; // 已归档或不存在：略过，不让整个公共池失败；两轮共用同一任务只算一次
+        if (job.owner === run.owner && automationRequestIds.has(job.requestId) && job.status === "completed" && job.input.operation === "search") { jobs.push(job); added.add(job.id); }
       }
     }
     return jobs;
@@ -206,7 +242,8 @@ export class GuaikeiAutomation {
         if (!state.settings.enabled) return [] as Run[];
         const pending = state.runs.filter(r => r.status === "claimed");
         for (const platform of guaikeiPlatforms) {
-          if (pending.some(r => r.platform === platform)) continue;
+          // 只有未提交完的「定时」轮次让同平台让路；报告采集轮次不占时间窗口，不能让当天的定时轮次被顶掉。
+          if (pending.some(r => r.platform === platform && !r.reportId)) continue;
           const decision = dueGuaikeiRun(state, platform, now);
           if (!decision) continue;
           const cfg = state.settings.platforms[platform], cursor = state.cursors[platform] || 0;
@@ -220,17 +257,113 @@ export class GuaikeiAutomation {
         state.slots = Object.fromEntries(Object.entries(state.slots).filter(([, at]) => now - Date.parse(at) < 7 * 86400_000));
         await this.write(state); return pending;
       });
-      for (const run of due) {
-        try { await this.execute(run); }
-        catch (error) {
-          const reason = guaikeiFailureReason(error);
-          console.warn(`[guaikei] 自动采集轮次失败 ${run.id}：${reason}`);
-          await this.locked(async () => { const state = await this.read(), saved = state.runs.find(r => r.id === run.id); if (saved) { saved.status = "failed"; saved.error = "采集未能继续；保留原任务，不自动重投"; saved.failureReason = reason; } await this.write(state); });
-        }
-      }
+      for (const run of due) await this.executeRecorded(run);
     } finally { this.running = false; }
   }
+  /**
+   * 执行一轮；失败时把真正原因记进轮次（令牌隐藏），不抛出。
+   * 60 秒调度与报告请求可能同时想执行同一个报告轮次：同一进程内同一轮只跑一份，另一路直接跳过
+   * （即便跨进程重叠，供应商请求 id 由轮次 id 派生，提交也只会落在同一笔任务上）。
+   */
+  private executing = new Set<string>();
+  private async executeRecorded(run: Run) {
+    if (this.executing.has(run.id)) return;
+    this.executing.add(run.id);
+    try {
+      const fresh = (await this.read()).runs.find(r => r.id === run.id);
+      if (!fresh || fresh.status !== "claimed") return; // 另一路已执行完或已记失败
+      await this.execute(fresh);
+    }
+    catch (error) { await this.fail(run.id, guaikeiFailureReason(error)); }
+    finally { this.executing.delete(run.id); }
+  }
+  private async fail(runId: string, reason: string) {
+    console.warn(`[guaikei] 自动采集轮次失败 ${runId}：${reason}`);
+    await this.locked(async () => { const state = await this.read(), saved = state.runs.find(r => r.id === runId); if (saved) { saved.status = "failed"; saved.error = "采集未能继续；保留原任务，不自动重投"; saved.failureReason = reason; } await this.write(state); });
+  }
+
+  // ── 趋势报告生成时采集（站长 2026-12-01）────────────────────────────────
+  // 管理员每生成一份平台趋势报告，就为报告平台发起一轮采集：关键词、条数、轮转与自动轮次相同，
+  // 走同一个 quote / submit（日 / 月预算、台账容量、Token 检查都在里面），记成一条自动轮次，进台账、调试面板与公共作品池。
+  // 轮次 id 由报告任务 id 派生，供应商请求 id 再由轮次 id 派生：同一报告重试或重复提交都落在同一轮、同一请求上，不会二次付费。
+  // 不占时间窗口、不改 lastAt：报告采集不顶掉当天的定时轮次。
+
+  private reportPolls = new Set<string>();
+
+  /**
+   * 领取（或找回）报告的采集轮次。总开关关闭、平台未开启、仅手动或尚未配置时不发起、不花钱，
+   * 但同样以同一轮次 id 留一条 skipped 记录（原因可在调试面板与台账核对），重复请求找回同一条。
+   */
+  async claimReportRun(reportId: string, platform: Platform, now = Date.now()): Promise<{ run: Run; created: boolean }> {
+    await assertGuaikeiLiveStore(this.root);
+    const id = guaikeiReportRunId(reportId, platform);
+    return this.locked(async () => {
+      const state = await this.read();
+      const existing = state.runs.find(run => run.id === id);
+      if (existing) return { run: existing, created: false };
+      const cfg = state.settings.platforms[platform];
+      const skip: { refusal: "disabled" | "unconfigured"; reason: string } | null =
+        !state.owner ? { refusal: "unconfigured", reason: "外部采集尚未保存配置（没有所属管理员账号），本次未发起" }
+        : !state.settings.enabled ? { refusal: "disabled", reason: "自动付费采集总开关未开启，本次未发起" }
+        : !cfg.enabled ? { refusal: "disabled", reason: "该平台外部采集未开启，本次未发起" }
+        : cfg.mode === "manual" ? { refusal: "disabled", reason: "该平台设为仅手动采集，本次未发起" }
+        : null;
+      const base = { id, owner: state.owner, platform, reason: GUAIKEI_REPORT_RUN_REASON, at: new Date(now).toISOString(), jobIds: [] as string[], reportId };
+      if (skip) {
+        const run: Run = { ...base, requests: [], status: "skipped", failureReason: skip.reason, refusal: skip.refusal };
+        state.runs.push(run);
+        await this.write(state);
+        return { run, created: true };
+      }
+      const cursor = state.cursors[platform] || 0;
+      const requests = Array.from({ length: cfg.rounds }, (_, i) => ({ platform, operation: "search" as const,
+        query: cfg.keywords[(cursor + i) % cfg.keywords.length], limit: cfg.limit, searchOrder: "hot" as const }));
+      const run: Run = { ...base, requests, status: "claimed" };
+      state.cursors[platform] = cursor + cfg.rounds;
+      state.runs.push(run);
+      await this.write(state);
+      return { run, created: true };
+    });
+  }
+  /**
+   * 提交报告轮次（后台执行，HTTP 请求不等它）：先看供应商余额，低于低余额线就记失败、不提交；否则与自动轮次同一执行路径。
+   * 同一进程内同一轮只跑一份；进程重启后由下一次报告请求或 60 秒调度接着跑（请求 id 不变，不会重复提交）。
+   */
+  async startReportRun(runId: string, now = Date.now()) {
+    if (this.executing.has(runId)) return;
+    this.executing.add(runId);
+    try {
+      const run = (await this.read()).runs.find(r => r.id === runId);
+      if (!run || run.status !== "claimed") return;
+      if (!run.jobIds.length && await this.lowBalance(now)) { await this.fail(run.id, "供应商余额低于低余额线，本轮未提交"); return; }
+      await this.execute(run);
+    } catch (error) { await this.fail(runId, guaikeiFailureReason(error)); }
+    finally { this.executing.delete(runId); }
+  }
+  /** 直接查询报告轮次的原任务（不等 60 秒调度）；单个查询失败不影响其余，同一轮同时只查一份。 */
+  async pollReportRun(runId: string) {
+    if (this.reportPolls.has(runId)) return;
+    this.reportPolls.add(runId);
+    try {
+      const run = (await this.read()).runs.find(r => r.id === runId);
+      if (!run) return;
+      await Promise.all(run.jobIds.map(id => this.service.poll(run.owner, id).catch(() => console.warn(`[guaikei] 报告采集任务查询失败 ${id}，下次再查`))));
+    } finally { this.reportPolls.delete(runId); }
+  }
+  async reportRun(runId: string) { return (await this.read()).runs.find(r => r.id === runId) ?? null; }
+  /** 报告冻结外部资料后，把这一轮的结局写回轮次（只写第一次，重复请求不改）。 */
+  async recordReportOutcome(runId: string, outcome: string) {
+    await this.locked(async () => {
+      const state = await this.read(), run = state.runs.find(r => r.id === runId);
+      if (!run || run.reportOutcome) return;
+      run.reportOutcome = Array.from(outcome.replace(/\s+/g, " ").trim()).slice(0, 300).join("");
+      await this.write(state);
+    });
+  }
 }
+/** 报告采集轮次的排程原因（调试面板、台账核对用）。 */
+export const GUAIKEI_REPORT_RUN_REASON = "趋势报告生成时采集";
+export const guaikeiReportRunId = (reportId: string, platform: Platform) => `report:${reportId}:${platform}`;
 export const guaikeiAutomation = new GuaikeiAutomation({ autoRelease: true });
 let timer: ReturnType<typeof setInterval> | undefined;
 export function startGuaikeiAutomation() {
