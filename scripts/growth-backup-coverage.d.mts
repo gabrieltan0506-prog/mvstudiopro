@@ -2,6 +2,7 @@ export const REQUIRED_CORE_FILES: string[];
 export const OPTIONAL_CORE_FILES: string[];
 export const EXCLUDED_PLATFORMS: string[];
 export const REQUIRED_CURRENT_PLATFORMS: string[];
+export const PAID_LEDGER_ARCHIVE_FILE: RegExp;
 export type GrowthCoverageEntry = {
   path: string; type: string; category: string; bytes: number | null;
   mtimeMs?: number; target?: string; anomaly?: string;

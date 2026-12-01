@@ -9,6 +9,8 @@ export const REQUIRED_CORE_FILES = ["current.json", "runtime-meta.json", "archiv
 export const OPTIONAL_CORE_FILES = ["backups/growth-debug-summary.json", "weixin-channels-miner.json", "platform-current-manifest.json"];
 export const EXCLUDED_PLATFORMS = ["kuaishou", "toutiao"];
 export const REQUIRED_CURRENT_PLATFORMS = ["douyin", "xiaohongshu", "bilibili", "weixin_channels"];
+// 与 server/growth/guaikei/service.ts 的 GUAIKEI_LEDGER_ARCHIVE_FILE 同源；本脚本经标准输入执行，只能复写不能 import。
+export const PAID_LEDGER_ARCHIVE_FILE = /^ledger-archive\.\d{4}-\d{2}\.json$/;
 
 function category(relative, type) {
   if (path.basename(relative).startsWith("._")) return "excluded-filesystem-metadata";
@@ -33,6 +35,18 @@ export async function inventoryGrowthCoverage(rootArg) {
     if (index.version !== 1 || !Array.isArray(index.jobs)) throw new Error("invalid_ledger");
     for (const job of index.jobs) if (typeof job.id === "string" && typeof job.input?.platform === "string") paidJobs.set(job.id,job.input.platform);
   } catch (error) { errors.push({path:"paid-research/guaikei/index.json",error:error.code || error.message}); }
+  // 结案 20 天后的任务会搬进按月归档档；映射必须连归档档一起建，否则它们的回执会落成 uncovered。
+  let archiveNames = [];
+  try { archiveNames = (await fs.readdir(path.join(root,"paid-research/guaikei"))).filter(name => PAID_LEDGER_ARCHIVE_FILE.test(name)).sort(); }
+  catch (error) { if (error.code !== "ENOENT") errors.push({path:"paid-research/guaikei",error:error.code || error.message}); }
+  for (const name of archiveNames) {
+    const relative = `paid-research/guaikei/${name}`;
+    try {
+      const archive = JSON.parse(await fs.readFile(path.join(root,relative),"utf8"));
+      if (archive.version !== 1 || !Array.isArray(archive.jobs)) throw new Error("invalid_ledger_archive");
+      for (const job of archive.jobs) if (typeof job.id === "string" && typeof job.input?.platform === "string" && !paidJobs.has(job.id)) paidJobs.set(job.id,job.input.platform);
+    } catch (error) { errors.push({path:relative,error:error.code || error.message}); }
+  }
   const startedAt = new Date().toISOString();
   async function walk(relative = "") {
     const absolute = path.join(root, relative);
@@ -54,7 +68,7 @@ export async function inventoryGrowthCoverage(rootArg) {
       }
       const type = st.isFile() ? "file" : st.isSymbolicLink() ? "symlink" : "special";
       const row = { path: child, type, category: category(child, type), bytes: st.size, mtimeMs: st.mtimeMs };
-      if (child === "paid-research/guaikei/index.json" || child === "paid-research/guaikei/automation.json") row.category = "required-shared-paid-ledger";
+      if (child === "paid-research/guaikei/index.json" || child === "paid-research/guaikei/automation.json" || (path.dirname(child) === "paid-research/guaikei" && PAID_LEDGER_ARCHIVE_FILE.test(path.basename(child)))) row.category = "required-shared-paid-ledger";
       else if (child.startsWith("paid-research/guaikei/")) {
         const platform = paidJobs.get(path.basename(child).slice(0,36));
         if (["douyin","xiaohongshu","wechat","tiktok"].includes(platform) && child.endsWith(".json")) row.category = "required-paid-platform-receipt";

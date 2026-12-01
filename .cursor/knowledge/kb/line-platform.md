@@ -105,3 +105,11 @@
 - 页面 `/creator-growth-camp/premium-remix?format=video`：`client/src/pages/MVAnalysis.tsx` 的 `buildVideoStoryboard` 四段（开场钩子/痛点放大/动作与方法/结果与行动）此前只算不渲染；现由 `client/src/components/remix/RemixStoryboardStock.tsx` 渲染在复刻分镜稿下方，每段一个「找素材」按钮开 `StockFootageDrawer`（purpose=`remix`、usage=insert、kind=video、portrait、目标时长=时间段长度）。
 - 新增 purpose `remix`（`shared/stockFootage.ts`，允许表 `STOCK_FOOTAGE_ALLOWED_USAGES.remix=["insert"]`，标签「短视频复刻的实拍补充画面」用于服务端关键词提示；规则兜底词在 `shared/stockFootageKeywords.ts`）。
 - 采用记录只在本机：键 `mvs.remix.stockPicks.v1`，内部按用户 id 分桶（`client/src/lib/remixStockPicks.ts`），不存签名地址；缩略图/预览地址每次由 `stockFootage.listAdoptions({purpose:"remix"})` 重签。范围只到「找素材 → 存进我的空间 → 用户自己剪」，不接成片/导出。
+
+## 2026-12-01 · 外部采集台账归档（PR 待合并，未线上验收）
+
+- 病因：`server/growth/guaikei/service.ts` 活动台账原有 1,000 笔硬上限，11-28 02:39 写满后视频号、TikTok 每轮都在记账前失败；充值不能恢复，原报错被调度吞掉。
+- 现行规则（站长 2026-12-01）：硬上限 10,000 笔；已结案且超过 20 天的任务攒够 50 笔（或台账到上限）时，在提交的台账锁内搬进同目录 `ledger-archive.<上海月份>.json`，永不删除；`index.json` 的 `archived` 记各月已搬出的笔数与费用，月预算 = 活动台账当月 + 当月已归档。
+- 归档档是共享账本：备份快照、覆盖率清单、旧快照回收都按「index ∪ 归档档」认任务；文件名正则在 service.ts、growth-backup-coverage.mjs、growth-reclaim-stale-snapshots.mjs 三处各有一份（后两个经标准输入执行，不能 import），改名必须同改。
+- 轮次失败的真正原因存 `failureReason`（`reason` 是排程原因）；调试面板「外部采集（视频号 / TikTok）」块与异常栏可见。公共作品池只看 16 天内的轮次，按 owner 批量读台账。
+- 验收口径：合并部署后看下一个整点轮次是否「已提交」、面板活动台账笔数是否下降并出现已归档笔数。

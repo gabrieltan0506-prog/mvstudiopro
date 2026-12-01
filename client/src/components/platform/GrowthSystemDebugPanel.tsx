@@ -476,6 +476,47 @@ export function GrowthSystemDebugPanel({
             </div>
           ) : null}
 
+          {data.paidCollection !== undefined ? (
+            <div className="mt-4 space-y-2 rounded-2xl border border-cyan-200/15 bg-black/15 p-4 text-xs text-white/72">
+              <div className="font-semibold text-cyan-100">外部采集（视频号 / TikTok）</div>
+              {data.paidCollection ? (
+                <>
+                  <div className="rounded-xl border border-cyan-200/15 bg-cyan-400/5 p-3 leading-6">
+                    <div>
+                      台账：活动 {data.paidCollection.ledger.activeJobs.toLocaleString("en-US")} /{" "}
+                      {data.paidCollection.ledger.capacity.toLocaleString("en-US")} 笔 · 已归档{" "}
+                      {data.paidCollection.ledger.archivedJobs.toLocaleString("en-US")} 笔 · 结案{" "}
+                      {data.paidCollection.ledger.retentionDays} 天后归档
+                    </div>
+                    <div>自动采集：{data.paidCollection.enabled ? "已开启" : "未开启"}</div>
+                    {data.paidCollection.ledger.archivedAt ? (
+                      <div>最近归档：{formatShanghaiDateTime(data.paidCollection.ledger.archivedAt)}</div>
+                    ) : null}
+                  </div>
+                  {data.paidCollection.runs.length ? (
+                    data.paidCollection.runs.map((run) => (
+                      <div key={run.id} className="grid gap-1 md:grid-cols-2">
+                        <div>
+                          {formatShanghaiDateTime(run.at)} {run.platformLabel}
+                        </div>
+                        <div className={run.status === "failed" ? "font-semibold text-red-200" : ""}>
+                          {run.status === "failed" ? "失败" : run.status === "submitted" ? "已提交" : "进行中"} · 任务 {run.jobs} 笔
+                        </div>
+                        {run.status === "failed" ? (
+                          <div className="md:col-span-2 text-red-200">原因：{run.reason || "原因未记录"}</div>
+                        ) : null}
+                      </div>
+                    ))
+                  ) : (
+                    <div className="text-white/45">尚无自动采集轮次</div>
+                  )}
+                </>
+              ) : (
+                <div className="text-white/45">状态暂不可读</div>
+              )}
+            </div>
+          ) : null}
+
           {(
             [
               { key: "live", title: "近期回填进度", data: data.backfillLive },

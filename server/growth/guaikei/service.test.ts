@@ -224,3 +224,136 @@ describe("释放提交时被拒任务的预占（2026-11-29：50 个被拒任务
     expect((await service.get(1, accepted.id)).actualCents).toBeNull();
   });
 });
+
+describe("台账容量与按月归档（站长 2026-12-01：上限 10,000 笔，结案 20 天后归档）", () => {
+  const now = "2026-11-30T12:00:00.000Z"; // 上海 11-30 20:00，月底
+  const daysAgo = (n: number) => new Date(Date.parse(now) - n * 86400_000).toISOString();
+  let seq = 0;
+  const job = (createdAt: string, extra: Record<string, unknown> = {}) => {
+    const id = `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
+    return { id, owner: 1, requestId: `seed-${seq}`, fingerprint: `fp-${seq}`, input: { ...input, query: `词${seq}` }, status: "completed", createdAt, updatedAt: createdAt,
+      message: "结果已保存", reservedCents: 20, estimatedCents: 20, actualCents: null, items: [{ id: `item-${seq}`, title: "作品", publishedAt: createdAt }],
+      rawCount: 1, duplicateCount: 0, rejectedCount: 0, ...extra };
+  };
+  const seedIndex = async (jobs: unknown[], extra: Record<string, unknown> = {}) => {
+    const text = JSON.stringify({ version: 1, jobs, ...extra });
+    await fs.writeFile(path.join(root, "index.json"), text); return text;
+  };
+  const readJson = async (name: string) => JSON.parse(await fs.readFile(path.join(root, name), "utf8"));
+  beforeEach(() => { seq = 0; vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(now)); });
+
+  it("台账 1,000 笔：早于 20 天的结案任务进月归档档，新提交成功且只 POST 一次，回执不动", async () => {
+    const octOld = Array.from({ length: 300 }, (_, i) => job(daysAgo(40 + (i % 5)), { actualCents: i % 2 ? 10 : null }));  // 10 月中下旬（上海）
+    const novOld = Array.from({ length: 300 }, () => job(daysAgo(25)));
+    const recent = Array.from({ length: 390 }, () => job(daysAgo(3)));
+    const running = Array.from({ length: 10 }, () => job(daysAgo(30), { status: "pending", items: [] }));
+    await seedIndex([...octOld, ...novOld, ...recent, ...running]);
+    const receipt = path.join(root, `${octOld[0].id}.abc.raw.json`), submitReceipt = path.join(root, `${novOld[0].id}.abc.submit.raw.json`);
+    await fs.writeFile(receipt, '{"errcode":0,"data":[]}'); await fs.writeFile(submitReceipt, '{"errcode":0}');
+    const before = await Promise.all([receipt, submitReceipt].map(f => fs.stat(f)));
+    const request = vi.fn(async () => ({ errcode: 0 }));
+    const service = new GuaikeiService({ root, request, ready: () => true });
+    const created = await service.submit(1, input, "after-full", 20);
+    expect(created.status).toBe("pending"); expect(request).toHaveBeenCalledTimes(1);
+    const index = await readJson("index.json");
+    expect(index.jobs).toHaveLength(401);
+    expect(new Set(index.jobs.map((j: { id: string }) => j.id))).toEqual(new Set([...recent, ...running, created].map(j => j.id)));
+    const oct = await readJson("ledger-archive.2026-10.json"), nov = await readJson("ledger-archive.2026-11.json");
+    expect(oct).toMatchObject({ version: 1, month: "2026-10" }); expect(oct.jobs).toEqual(octOld);
+    expect(nov.jobs).toEqual(novOld);
+    expect(index.archived).toEqual({ "2026-10": { jobs: 300, cents: 150 * 10 + 150 * 20 }, "2026-11": { jobs: 300, cents: 6000 } });
+    expect(index.archivedAt).toBe(now);
+    expect(await service.ledgerStatus()).toEqual({ activeJobs: 401, archivedJobs: 600, capacity: 10_000, retentionDays: 20, archivedAt: now });
+    const archivedJob = await service.get(1, octOld[0].id);
+    expect(archivedJob).toMatchObject({ id: octOld[0].id, status: "completed", excludedByWindow: 1 });
+    await expect(service.get(2, octOld[0].id)).rejects.toThrow("任务不存在或无权访问");
+    const after = await Promise.all([receipt, submitReceipt].map(f => fs.stat(f)));
+    expect(after.map(s => [s.ino, s.mtimeMs])).toEqual(before.map(s => [s.ino, s.mtimeMs]));
+    expect(await fs.readFile(receipt, "utf8")).toBe('{"errcode":0,"data":[]}');
+  });
+
+  it("可归档不足 50 笔：不产生归档档、index 不记 archived", async () => {
+    await seedIndex(Array.from({ length: 49 }, () => job(daysAgo(30))));
+    const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 0 })), ready: () => true });
+    await service.submit(1, input, "few", 20);
+    expect((await fs.readdir(root)).filter(n => n.startsWith("ledger-archive."))).toEqual([]);
+    const index = await readJson("index.json");
+    expect(index.jobs).toHaveLength(50); expect(index.archived).toBeUndefined();
+  });
+
+  it("当月较早任务归档后月预算口径不变，超预算仍被拦下", async () => {
+    await seedIndex(Array.from({ length: 60 }, (_, i) => job(daysAgo(21 + (i % 8)), { actualCents: 10 })));
+    vi.stubEnv("GUAIKEI_MONTHLY_BUDGET_CENTS", "610");
+    const request = vi.fn(async () => ({ errcode: 0 }));
+    const service = new GuaikeiService({ root, request, ready: () => true });
+    expect((await service.quote(input)).monthlyReservedCents).toBe(600);
+    await expect(service.submit(1, input, "over", 20)).rejects.toThrow("预算");
+    expect(request).not.toHaveBeenCalled();
+    const index = await readJson("index.json");
+    expect(index.jobs).toHaveLength(0); expect(index.archived).toEqual({ "2026-11": { jobs: 60, cents: 600 } });
+    expect((await service.quote(input)).monthlyReservedCents).toBe(600);
+    await expect(service.submit(1, input, "over-again", 20)).rejects.toThrow("预算");
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("10,000 笔均为进行中或 20 天内：拒绝新增、不 POST、index.json 字节不变", async () => {
+    const text = await seedIndex(Array.from({ length: 10_000 }, (_, i) => job(daysAgo(i % 2 ? 2 : 40), i % 2 ? {} : { status: "unknown", items: [] })));
+    const request = vi.fn(async () => ({ errcode: 0 }));
+    const service = new GuaikeiService({ root, request, ready: () => true });
+    await expect(service.submit(1, input, "full", 20)).rejects.toThrow("采集台账已达容量上限（10000/10000 笔，均为进行中或 20 天内的任务），暂停新增采集");
+    expect(request).not.toHaveBeenCalled();
+    expect(await fs.readFile(path.join(root, "index.json"), "utf8")).toBe(text);
+    expect((await fs.readdir(root)).filter(n => n.startsWith("ledger-archive."))).toEqual([]);
+  }, 30_000);
+
+  it("上次归档中断（归档档已有几笔、台账未移除）：重做后无重复、每笔只计一次", async () => {
+    const earlier = job(daysAgo(29)); // 早先已正常归档并计入
+    const old = Array.from({ length: 60 }, () => job(daysAgo(22)));
+    await fs.writeFile(path.join(root, "ledger-archive.2026-11.json"), JSON.stringify({ version: 1, month: "2026-11",
+      jobs: [earlier, { ...old[0], message: "中断前的旧版本" }, old[1], old[2]] }));
+    await seedIndex(old, { archived: { "2026-11": { jobs: 1, cents: 20 } }, archivedAt: daysAgo(9) });
+    const service = new GuaikeiService({ root, request: vi.fn(async () => ({ errcode: 0 })), ready: () => true });
+    await service.submit(1, input, "resume", 20);
+    const archive = await readJson("ledger-archive.2026-11.json");
+    expect(archive.jobs.map((j: { id: string }) => j.id)).toEqual([earlier.id, ...old.map(j => j.id)]);
+    expect(archive.jobs[1].message).toBe("结果已保存");
+    expect((await readJson("index.json")).archived).toEqual({ "2026-11": { jobs: 61, cents: 61 * 20 } });
+  });
+
+  it("归档档损坏：提交被拒、不 POST、index.json 不变", async () => {
+    const text = await seedIndex(Array.from({ length: 60 }, () => job(daysAgo(22))));
+    const request = vi.fn(async () => ({ errcode: 0 }));
+    const service = new GuaikeiService({ root, request, ready: () => true });
+    for (const broken of ["broken", JSON.stringify({ version: 1, month: "2026-10", jobs: [] }), JSON.stringify({ version: 1, month: "2026-11", jobs: [{ id: "x" }] })]) {
+      await fs.writeFile(path.join(root, "ledger-archive.2026-11.json"), broken);
+      await expect(service.submit(1, input, "corrupt", 20)).rejects.toThrow("采集归档档损坏，禁止继续扣费");
+      expect(await fs.readFile(path.join(root, "ledger-archive.2026-11.json"), "utf8")).toBe(broken);
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(await fs.readFile(path.join(root, "index.json"), "utf8")).toBe(text);
+  });
+
+  it("archived / archivedAt 不合规时拒绝报价与提交", async () => {
+    const service = new GuaikeiService({ root, request: vi.fn(), ready: () => true });
+    for (const extra of [{ archived: [] }, { archived: { "2026-1": { jobs: 1, cents: 1 } } }, { archived: { "2026-11": { jobs: -1, cents: 1 } } },
+      { archived: { "2026-11": { jobs: 1, cents: 1.5 } } }, { archivedAt: "broken" }]) {
+      await seedIndex([], extra);
+      await expect(service.quote(input)).rejects.toThrow("采集台账格式无效，禁止继续扣费");
+    }
+  });
+
+  it("getMany 一次读回多笔：未知 id、别人的任务、已归档的都略过", async () => {
+    const mine = [job(daysAgo(1)), job(daysAgo(2))], other = job(daysAgo(1), { owner: 2 });
+    await seedIndex([...mine, other]);
+    const service = new GuaikeiService({ root, ready: () => true });
+    const got = await service.getMany(1, [mine[0].id, mine[1].id, other.id, "00000000-0000-4000-8000-999999999999"]);
+    expect(got.map(j => j.id).sort()).toEqual(mine.map(j => j.id).sort());
+    expect(got[0]).toEqual(await service.get(1, got[0].id));
+  });
+
+  it("归档档文件名正则与备份覆盖脚本一致", async () => {
+    const { GUAIKEI_LEDGER_ARCHIVE_FILE } = await import("./service");
+    const coverage = await import("../../../scripts/growth-backup-coverage.mjs");
+    expect(coverage.PAID_LEDGER_ARCHIVE_FILE?.source).toBe(GUAIKEI_LEDGER_ARCHIVE_FILE.source);
+  });
+});

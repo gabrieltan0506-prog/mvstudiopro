@@ -101,9 +101,10 @@ const kinds = [
       if (now - st.mtimeMs < this.minAgeMs) return { keep: "too-new" };
       if (!ownerExited(owner.pid, st.mtimeMs)) return { keep: "owner-alive" };
       // 付费原始/解析回执写入后不再改写；链接数为 1 表示来源已不在，快照是唯一一份。
-      // 两份共享账本会被原子重写，链接数为 1 属正常，不算唯一回执。
+      // 两份共享账本与按月归档档 ledger-archive.<YYYY-MM>.json 都会被原子重写，链接数为 1 属正常，不算唯一回执；
+      // 已归档任务的回执本身照样受保护。正则与 PAID_LEDGER_ARCHIVE_FILE 同源（本脚本经 stdin 执行，不能 import）。
       const sole = soleCopies(directory,
-        relative => relative.startsWith("directories/paid-research/") && !/\/(?:index|automation)\.json$/.test(relative));
+        relative => relative.startsWith("directories/paid-research/") && !/\/(?:index|automation|ledger-archive\.\d{4}-\d{2})\.json$/.test(relative));
       if (sole) return { keep: "sole-copy-receipt", soleCopies: sole };
       return { keep: null };
     },

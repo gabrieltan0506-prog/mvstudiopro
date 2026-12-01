@@ -7,6 +7,7 @@ import { knowledgePublicationContextSchema } from "../shared/knowledgePublicatio
 import { assembleConcreteTrendReport } from "../shared/concreteTrendReport";
 import { guaikeiRouter } from "./routers/guaikei";
 import { guaikeiReportRefsSchema } from "../shared/guaikei";
+import { readGuaikeiCollectionStatus, guaikeiCollectionAnomalies } from "./growth/guaikei/collectionStatus";
 import { prepareGuaikeiTrendSnapshot, combineGuaikeiTrendEvidence, assertGuaikeiTrendSnapshot } from "./services/guaikeiTrendEvidence";
 import { coverWorkshopRouter } from "./routers/coverWorkshop";
 import { coverCandidateProcedures } from "./routers/platformCoverCandidates.js";
@@ -11076,6 +11077,9 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
               .join("；"),
           });
         }
+        // 外部采集台账/轮次只给监管看；普通用户轮询不读台账（读坏也只回 null，不拖垮本接口）。
+        const paidCollection = resolvePlatformSupervisorOpsAllowed(ctx.user, ctx.supervisorSession) ? await readGuaikeiCollectionStatus() : null;
+        anomalies.push(...guaikeiCollectionAnomalies(paidCollection));
         const criticalAnomalies = anomalies.filter((item) => item.level === "critical");
         const warningAnomalies = anomalies.filter((item) => item.level === "warning");
         const currentSupportActivities = activeGrowthPlatformValues
@@ -11145,6 +11149,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
             checkedAt: new Date().toISOString(),
           },
           anomalies,
+          paidCollection,
           douyinCredentialHealth,
           currentSupportActivities,
           storage,

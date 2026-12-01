@@ -6,7 +6,7 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { inventoryGrowthCoverage, REQUIRED_CORE_FILES, REQUIRED_CURRENT_PLATFORMS } from "./growth-backup-coverage.mjs";
+import { inventoryGrowthCoverage, REQUIRED_CORE_FILES, REQUIRED_CURRENT_PLATFORMS, PAID_LEDGER_ARCHIVE_FILE } from "./growth-backup-coverage.mjs";
 
 const hash = raw => createHash("sha256").update(raw).digest("hex");
 function fixture() {
@@ -225,4 +225,82 @@ test("missing actual paid-research source is an explicit TikTok coverage gap", a
   assert.equal(coverage.status,"required-data-unavailable");
   const {result,output}=snapshot(root); assert.notEqual(result.status,0);
   assert(!fs.existsSync(path.join(output,"snapshot-manifest.json")));
+});
+
+// 2026-12-01：结案 20 天后的任务搬进按月归档档；归档档和已归档任务的回执都必须进备份。
+const ARCHIVED_ID = "33333333-3333-4333-8333-333333333333";
+function addArchive(root, archive = { version:1, month:"2026-10", jobs:[{id:ARCHIVED_ID,input:{platform:"tiktok"},status:"completed",items:[{id:"tiktok-old-1"},{id:"tiktok-old-2"}]}] }, name = "ledger-archive.2026-10.json") {
+  const paid = path.join(root,"paid-research/guaikei");
+  fs.writeFileSync(path.join(paid,name),JSON.stringify(archive));
+  fs.writeFileSync(path.join(paid,`${ARCHIVED_ID}.raw.json`),JSON.stringify({errcode:0,data:[]}));
+  fs.writeFileSync(path.join(paid,`${ARCHIVED_ID}.bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.normalized.json`),JSON.stringify({items:[]}));
+  return paid;
+}
+test("PAID_LEDGER_ARCHIVE_FILE 只认按月归档档文件名", () => {
+  assert.equal(PAID_LEDGER_ARCHIVE_FILE.source, "^ledger-archive\\.\\d{4}-\\d{2}\\.json$");
+  assert(PAID_LEDGER_ARCHIVE_FILE.test("ledger-archive.2026-10.json"));
+  for (const name of ["ledger-archive.2026-10.json.tmp","ledger-archive.2026-1.json","index.json"]) assert(!PAID_LEDGER_ARCHIVE_FILE.test(name));
+});
+test("归档档是共享账本，已归档任务的回执仍是必备回执而不是 uncovered", async t => {
+  const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  addArchive(root);
+  const report=await inventoryGrowthCoverage(root);
+  assert.deepEqual(report.errors,[]); assert.deepEqual(report.uncovered,[]);
+  const category=p=>report.entries.find(x=>x.path===`paid-research/guaikei/${p}`).category;
+  assert.equal(category("ledger-archive.2026-10.json"),"required-shared-paid-ledger");
+  assert.equal(category(`${ARCHIVED_ID}.raw.json`),"required-paid-platform-receipt");
+  assert.equal(category(`${ARCHIVED_ID}.bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.normalized.json`),"required-paid-platform-receipt");
+});
+test("归档档读坏和 index 读坏一样记进 errors，快照拒绝发布", async t => {
+  const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  addArchive(root,{version:1,month:"2026-10",jobs:{}});
+  const report=await inventoryGrowthCoverage(root);
+  assert(report.errors.some(e=>e.path==="paid-research/guaikei/ledger-archive.2026-10.json"));
+  assert.equal(report.status,"required-data-unavailable");
+});
+test("快照任务全集含归档档：归档档与已归档回执进清单，index 与归档档重叠只计一次", t => {
+  const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const paid=addArchive(root);
+  // 归档中断窗口：同一任务同时在 index 和归档档里。
+  const index=JSON.parse(fs.readFileSync(path.join(paid,"index.json")));
+  index.jobs.push({id:ARCHIVED_ID,input:{platform:"tiktok"},status:"completed",items:[{id:"tiktok-old-1"},{id:"tiktok-old-2"}]});
+  fs.writeFileSync(path.join(paid,"index.json"),JSON.stringify(index));
+  const {result,output}=snapshot(root); assert.equal(result.status,0,result.stderr);
+  const manifest=JSON.parse(fs.readFileSync(path.join(output,"snapshot-manifest.json")));
+  assert.deepEqual(manifest.paidResearch.sharedLedgers,["index.json","automation.json","ledger-archive.2026-10.json"]);
+  assert.deepEqual(manifest.paidResearch.tiktokJobIds.sort(),["11111111-1111-4111-8111-111111111111",ARCHIVED_ID]);
+  assert.equal(manifest.paidResearch.tiktokItems,3);
+  assert.equal(manifest.paidResearch.receiptFiles.length,4);
+  assert(!manifest.paidResearch.receiptFiles.some(name=>name.startsWith("ledger-archive.")));
+  for (const name of ["ledger-archive.2026-10.json",`${ARCHIVED_ID}.raw.json`])
+    assert(manifest.directoryFiles.some(f=>f.relativePath===`paid-research/guaikei/${name}`));
+  const report=JSON.parse(fs.readFileSync(path.join(output,"coverage.json")));
+  assert.deepEqual(report.uncovered,[]);
+});
+for (const [label, archive, name] of [
+  ["版本不对", {version:2,month:"2026-10",jobs:[]}, "ledger-archive.2026-10.json"],
+  ["jobs 不是数组", {version:1,month:"2026-10",jobs:null}, "ledger-archive.2026-10.json"],
+  ["月份与文件名不一致", {version:1,month:"2026-09",jobs:[]}, "ledger-archive.2026-10.json"],
+]) {
+  test(`快照拒绝归档档${label}`, t => {
+    const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+    addArchive(root,archive,name);
+    const {result,output}=snapshot(root); assert.notEqual(result.status,0); assert.match(result.stderr,/growth_tiktok_ledger_schema_invalid/);
+    assert(!fs.existsSync(path.join(output,"snapshot-manifest.json")));
+  });
+}
+test("快照拒绝非普通文件的归档档、归档档内重复 id 与已归档完成任务缺原始回执", t => {
+  for (const kind of ["symlink","duplicate","missing-raw"]) {
+    const root=fixture();
+    try {
+      const paid=addArchive(root);
+      const job={id:ARCHIVED_ID,input:{platform:"tiktok"},status:"completed",items:[]};
+      if (kind==="symlink") { fs.renameSync(path.join(paid,"ledger-archive.2026-10.json"),path.join(root,"elsewhere.json")); fs.symlinkSync(path.join(root,"elsewhere.json"),path.join(paid,"ledger-archive.2026-10.json")); }
+      if (kind==="duplicate") fs.writeFileSync(path.join(paid,"ledger-archive.2026-10.json"),JSON.stringify({version:1,month:"2026-10",jobs:[job,job]}));
+      if (kind==="missing-raw") fs.unlinkSync(path.join(paid,`${ARCHIVED_ID}.raw.json`));
+      const {result,output}=snapshot(root); assert.notEqual(result.status,0,kind);
+      assert.match(result.stderr,{symlink:/ledger_schema_invalid/,duplicate:/growth_tiktok_job_invalid/,"missing-raw":/completed_receipt_missing/}[kind]);
+      assert(!fs.existsSync(path.join(output,"snapshot-manifest.json")));
+    } finally { fs.rmSync(root,{recursive:true,force:true}); }
+  }
 });

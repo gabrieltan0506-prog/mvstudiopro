@@ -8,6 +8,7 @@
 - 普通备份写不可变 generation；归档同名冲突写内容版本，最后切指针。上传前完整解析与校验，上传后核对 GitHub 已上传状态、大小、SHA-256，不再次下载整包。`remoteRestoreVerified:false` 必须保留，不把 metadata 核对当成还原证明。
 - 恢复器验证所有分片、拼接后的摘要、tar 路径与类型、JSON/items 和完整成员清单；已有缓存也重验。损坏缓存移旁保留，失败不会被当成空数据。
 - 普通还原包的 `paid-research/guaikei/.growth-offline-restore` 标记使 Guaikei 提交、轮询及自动调度拒绝运行。原始账本、配置、回执不改写；无标记的现有正式采集行为不变。不要直接把还原包覆盖到活动数据目录，也不要删除标记后启动采集。写回活动数据须另行执行知识库中的冻结、快照、同锁和验收流程。
+- 外部采集台账归档档（2026-12-01 起）：已结案超过 20 天的任务连同内容按 `createdAt` 的上海月份搬进同目录的 `paid-research/guaikei/ledger-archive.<YYYY-MM>.json`（`{version:1, month, jobs}`，与 `index.json` 一样原子重写、永不删除；回执文件不动）。备份把它当成第三类共享账本：快照任务全集 = `index.json` ∪ 各归档档（同一任务同时在两边是归档中断窗口，只计一次、以 index 为准），归档档列入 `paidResearch.sharedLedgers` 并随目录一起硬链接、校验、打进还原包；已归档任务的回执照常进 `receiptFiles`，已完成任务缺原始回执同样拒绝发布。覆盖率清单把归档档归为 `required-shared-paid-ledger`、已归档任务回执归为 `required-paid-platform-receipt`；归档档读坏、版本或月份不符即拒绝快照。回收脚本把归档档与 `index.json`、`automation.json` 同样视为会被重写的账本（链接数为 1 不阻止回收），但已归档任务的回执若只剩快照一份仍整批保留。文件名规则在 `scripts/growth-backup-coverage.mjs` 的 `PAID_LEDGER_ARCHIVE_FILE` 与 `service.ts` 的 `GUAIKEI_LEDGER_ARCHIVE_FILE` 两处同源维护（回收脚本经 stdin 执行，内联同一正则）。
 
 ## 上线前置条件（本 PR 不配置或部署）
 
