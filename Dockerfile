@@ -131,7 +131,8 @@ ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # 构建阶段必须显式给TypeScript足够堆空间；下方运行时ENV不会追溯影响此RUN。
-RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm build \
+# 2026-12-01：tsc 实测约 4.1 GB（7,075 个文件），4096 上限在 #1821 合并后堆内存用尽，上限改为 6144（构建机 16 GB）。
+RUN NODE_OPTIONS=--max-old-space-size=6144 pnpm build \
  && pnpm exec vite build \
  && rm -rf server/_core/public \
  && mkdir -p server/_core/public \

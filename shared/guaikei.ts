@@ -120,15 +120,32 @@ function refusalCategory(reason: string | null) {
   if (text.includes("Token") || text.includes("未配置") || text.includes("Fly")) return "外部采集尚未配置";
   return "外部采集提交未成功";
 }
+/**
+ * 随报告存进任务、会回到浏览器的原因：只留白话分类（审查可选-6）。
+ * 原文（可能含凭证变量名、托管平台名、供应商错误码）只写回服务端的采集轮次，管理员经调试状态接口查看。
+ */
+export function guaikeiReportPublicReason(status: GuaikeiReportCollectionStatus, reason: string | null): string | null {
+  switch (status) {
+    case "fresh": return null;
+    case "empty": return "已结案，但没有时间范围内可用的作品";
+    case "timeout": return "等待时限内未完成";
+    case "refused": return refusalCategory(reason);
+    case "disabled": return "外部内容补充当前未开启";
+    case "unconfigured": return "外部内容补充尚未配置";
+    default: return "未能确认补充状态";
+  }
+}
 /** 每个平台一句白话说明；全部 fresh 或无需采集时返回 null。 */
 export function guaikeiReportCollectionNote(platforms: GuaikeiReportCollection["platforms"], waitMs: number): string | null {
   const minutes = Math.max(1, Math.round(waitMs / 60_000));
+  // 等待时长设为 0（不等）时不能写「约 1 分钟」（审查可选-2）。
+  const timeoutLine = waitMs <= 0 ? "生成前发起的最新外部内容补充按当前设置不等待，生成时尚未完成" : `生成前发起的最新外部内容补充在约 ${minutes} 分钟内未完成`;
   const lines = platforms.map(row => {
     const label = REPORT_PLATFORM_LABELS[row.reportPlatform] || row.reportPlatform;
     const tail = "本报告使用此前已收集的外部内容生成。";
     switch (row.status) {
       case "fresh": return null;
-      case "timeout": return `${label}：生成前发起的最新外部内容补充在约 ${minutes} 分钟内未完成，${tail}补充完成后的内容会用于之后的报告。`;
+      case "timeout": return `${label}：${timeoutLine}，${tail}补充完成后的内容会用于之后的报告。`;
       case "empty": return `${label}：生成前发起的最新外部内容补充没有拿到时间范围内可用的作品，${tail}`;
       case "refused": return `${label}：本次未能补充最新外部内容（${refusalCategory(row.reason)}），${tail}`;
       case "disabled": return `${label}：外部内容补充当前未开启，${tail}`;

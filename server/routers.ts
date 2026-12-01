@@ -8,7 +8,7 @@ import { assembleConcreteTrendReport } from "../shared/concreteTrendReport";
 import { guaikeiRouter } from "./routers/guaikei";
 import { guaikeiReportRefsSchema } from "../shared/guaikei";
 import { readGuaikeiCollectionStatus, guaikeiCollectionAnomalies } from "./growth/guaikei/collectionStatus";
-import { prepareGuaikeiTrendSnapshot, combineGuaikeiTrendEvidence, assertGuaikeiTrendSnapshot, recordGuaikeiReportOutcomes } from "./services/guaikeiTrendEvidence";
+import { prepareGuaikeiTrendSnapshot, combineGuaikeiTrendEvidence, assertGuaikeiTrendSnapshot, recordGuaikeiReportOutcomes, guaikeiReportOutcomeRows } from "./services/guaikeiTrendEvidence";
 import { advanceGuaikeiReportCollection } from "./growth/guaikei/reportCollection";
 import { coverWorkshopRouter } from "./routers/coverWorkshop";
 import { coverCandidateProcedures } from "./routers/platformCoverCandidates.js";
@@ -5119,7 +5119,8 @@ export const appRouter = router({
           if (collection) void recordGuaikeiReportOutcomes(collection.platforms, error instanceof Error ? `报告未生成（未扣费）：${error.message}` : "报告未生成（未扣费）");
           throw error;
         }
-        if (externalEvidenceSnapshot?.collection) void recordGuaikeiReportOutcomes(externalEvidenceSnapshot.collection.platforms);
+        // 快照里的原因只有白话分类（会回到浏览器）；写回轮次的是原文，管理员在调试面板看。
+        if (externalEvidenceSnapshot?.collection && collection) void recordGuaikeiReportOutcomes(guaikeiReportOutcomeRows(externalEvidenceSnapshot.collection, collection));
         const credits = getPlatformTrendReportCredits(Number(input.windowDays));
         const deduct = await deductCreditsAmount(
           ctx.user.id,

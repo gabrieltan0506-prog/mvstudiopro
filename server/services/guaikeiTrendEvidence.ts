@@ -1,5 +1,5 @@
 import type { GuaikeiJob, GuaikeiReportCollection, GuaikeiReportRefs, GuaikeiTrendSnapshot } from "../../shared/guaikei";
-import { guaikeiReportCollectionNote, guaikeiReportRefsSchema } from "../../shared/guaikei";
+import { guaikeiReportCollectionNote, guaikeiReportPublicReason, guaikeiReportRefsSchema } from "../../shared/guaikei";
 import type { GuaikeiReportCollectionProgress } from "../growth/guaikei/reportCollection";
 import { getShanghaiVisualReportWindows } from "../growth/time";
 import { guaikeiAutomation } from "../growth/guaikei/automation";
@@ -71,8 +71,16 @@ export async function prepareGuaikeiTrendSnapshot(args: {
   return snapshot;
 }
 
-/** 等待结局 + 实际入选的新作品 → 每平台最终状态与给用户的说明。 */
+/**
+ * 等待结局 + 实际入选的新作品 → 每平台最终状态与给用户的说明。
+ * 说明按原文归类生成；存进快照的 reason 只留白话分类（快照随任务回到浏览器），原文由 guaikeiReportOutcomeRows 写回轮次。
+ */
 function settleCollection(progress: GuaikeiReportCollectionProgress, freshUsable: GuaikeiTrendSnapshot["items"], included: GuaikeiTrendSnapshot["items"]): GuaikeiReportCollection {
+  const raw = settleCollectionRaw(progress, freshUsable, included);
+  return { ...raw, platforms: raw.platforms.map(row => ({ ...row, reason: guaikeiReportPublicReason(row.status, row.reason) })) };
+}
+/** 每平台的原始结局（含内部原因原文），只在服务端使用。 */
+function settleCollectionRaw(progress: GuaikeiReportCollectionProgress, freshUsable: GuaikeiTrendSnapshot["items"], included: GuaikeiTrendSnapshot["items"]): GuaikeiReportCollection {
   const platforms = progress.platforms.map(row => {
     const jobs = new Set(row.jobIds);
     const usable = freshUsable.filter(item => jobs.has(item.jobId) && item.reportPlatform === row.reportPlatform).length;
@@ -82,6 +90,17 @@ function settleCollection(progress: GuaikeiReportCollectionProgress, freshUsable
     return { reportPlatform: row.reportPlatform, runId: row.runId, status, reason, jobIds: row.jobIds, freshUsable: usable, freshIncluded: inSnapshot };
   });
   return { waitMs: progress.waitMs, note: guaikeiReportCollectionNote(platforms, progress.waitMs), platforms };
+}
+
+/**
+ * 写回轮次用的行：状态与入选篇数取快照里的最终结果，原因取等待进展里的原文（快照里只有白话分类）。
+ */
+export function guaikeiReportOutcomeRows(snapshot: GuaikeiReportCollection, progress: GuaikeiReportCollectionProgress) {
+  return snapshot.platforms.map(row => {
+    const source = progress.platforms.find(p => p.reportPlatform === row.reportPlatform && p.runId === row.runId);
+    const reason = row.status === "empty" ? "本轮已结案，但没有时间范围内可用的作品（缺作者、标题或发布时间，或均为旧作品）" : source?.reason ?? row.reason;
+    return { runId: row.runId, status: row.status, reason, freshIncluded: row.freshIncluded };
+  });
 }
 
 /** 把报告冻结时每轮的结局写回采集轮次（调试面板可见）；失败只记日志，绝不影响报告。 */

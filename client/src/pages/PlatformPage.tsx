@@ -143,11 +143,12 @@ import {
 } from "@/lib/visualReportMapper";
 import {
   clearPlatformVisualReportPersist,
+  beginVisualReportCollectRequest,
   enqueueVisualReportUntilQueued,
   readPlatformVisualReportCollectRequest,
   readPlatformVisualReportPendingJob,
   resolvePlatformVisualReportPendingJob,
-  sameVisualReportCollectRequest,
+  settleVisualReportCollectRequestAfterError,
   writePlatformVisualReportCollectRequest,
   type PlatformVisualReportCollectRequestV1,
   shouldRestoreLatestVisualReport,
@@ -10962,23 +10963,15 @@ export default function PlatformPage() {
     setTrendStandaloneBusy(true);
     setIsVisualReportLoading(true);
 
-    const userId = String(user?.id || "");
-    const params = { windowDays: reportWindowDays, theme: visualReportTheme, platforms: visualPlatforms as string[] };
-    // 上一次同参数的报告还在等外部内容补充（刷新过页面或网络中断）：沿用原请求号接着等，不再发起一次付费补充。
-    const savedCollect = readPlatformVisualReportCollectRequest(userId);
-    const billingRequestId = sameVisualReportCollectRequest(savedCollect, params)
-      ? savedCollect!.billingRequestId
-      : crypto.randomUUID();
-    await runVisualReportRequest({
-      v: 1,
-      userId,
-      billingRequestId,
-      windowDays: reportWindowDays,
-      theme: visualReportTheme,
-      platforms: visualPlatforms,
-      createdAt: savedCollect?.billingRequestId === billingRequestId ? savedCollect.createdAt : Date.now(),
-      stopped: false,
+    // 管理员：上一次同参数的报告还在等外部内容补充（刷新过页面或网络中断）就沿用原请求号，并在第一次调用前写进本机；
+    // 普通用户：每次新请求号、不写本机（见 beginVisualReportCollectRequest）。
+    const request = beginVisualReportCollectRequest({
+      userId: String(user?.id || ""),
+      isAdmin: user?.role === "admin",
+      params: { windowDays: reportWindowDays, theme: visualReportTheme, platforms: visualPlatforms as string[] },
+      newId: () => crypto.randomUUID(),
     });
+    await runVisualReportRequest(request);
   };
 
   /**
@@ -10986,6 +10979,8 @@ export default function PlatformPage() {
    * 这里用同一请求号反复调用直到入队，再按原流程轮询任务。
    */
   const runVisualReportRequest = async (request: PlatformVisualReportCollectRequestV1) => {
+    const isAdmin = user?.role === "admin";
+    let sawCollecting = false;
     try {
       const queued = await enqueueVisualReportUntilQueued(
         () => enqueueVisualReportMutation.mutateAsync({
@@ -10996,9 +10991,12 @@ export default function PlatformPage() {
         }),
         {
           onCollecting: (result) => {
-            writePlatformVisualReportCollectRequest(request);
+            // 管理员在第一次调用前已写好本机记录；这里只为（理论上不会出现的）非管理员补写，并更新剩余时间。
+            if (!sawCollecting && !isAdmin) writePlatformVisualReportCollectRequest(request);
+            sawCollecting = true;
             setVisualReportCollectRemainingMs(Math.max(0, Number(result.waitRemainingMs) || 0));
           },
+          networkRetries: isAdmin ? 2 : 0,
         },
       );
       writePlatformVisualReportCollectRequest(null);
@@ -11015,9 +11013,8 @@ export default function PlatformPage() {
       toast.success("正在生成趋势报告，刷新后可继续查看");
       await monitorVisualReportJob(pending, true);
     } catch (e) {
-      // 服务端明确拒绝（如内容不足、未扣费）：保留请求号但停止自动续跑——再点一次同参数报告沿用同一轮补充，不再付费补充；
-      // 网络中断原样保留，再点一次或刷新会接着等同一轮。
-      if ((e as { data?: { code?: unknown } } | null)?.data?.code) writePlatformVisualReportCollectRequest({ ...request, stopped: true });
+      // 管理员或进过「采集中」：服务端明确拒绝就保留请求号并停止自动续跑，网络中断原样保留；普通用户清掉，下次用新请求号。
+      settleVisualReportCollectRequestAfterError({ request, isAdmin, sawCollecting, error: e });
       setVisualReportCollectRemainingMs(null);
       const msg = e instanceof Error ? e.message : String(e);
       const message = sanitizePlatformUserMessage(msg, "趋势报告入队失败，请稍后重试");

@@ -149,10 +149,15 @@ describe("(2) 管理员报告为每个支持平台发起一轮采集", () => {
     expect(Object.keys(raw.slots)).toEqual([]);
     expect(dueGuaikeiRun(raw, "douyin", Date.UTC(2026, 11, 2, 1, 0))).not.toBeNull(); // 北京 09:00
   });
-  it("两份不同的管理员报告（不同报告 id）各发起一轮", async () => {
+  it("两份不同的管理员报告（不同报告 id）：等待时长内同平台共用一轮（审查应修-2）；超过等待时长再生成才另起一轮", async () => {
     await configure();
-    await advance("R5a", ["douyin"]); await settled("R5a", 1);
-    await advance("R5b", ["douyin"]); await settled("R5b", 1);
+    const t0 = Date.now();
+    await advanceGuaikeiReportCollection({ reportId: "R5a", platforms: ["douyin"] }, { automation, loadJobs: (o, ids) => service.getMany(o, ids), waitMs: 60_000, now: t0 });
+    await settled("R5a", 1);
+    // 第三份报告在默认等待时长（180 秒）之后：另起一轮、关键词照常轮转
+    await automation.claimReportRun("R5b", "douyin", t0 + 181_000);
+    await automation.startReportRun(guaikeiReportRunId("R5b", "douyin"), t0 + 181_000);
+    await settled("R5b", 1);
     expect(posts).toHaveLength(2);
     expect(posts[0].query).not.toBe(posts[1].query); // 关键词轮转，不会被 24 小时缓存吞掉
   });
@@ -327,14 +332,14 @@ describe("(3) 有界等待；超时 / 失败 / 被拒时报告照常出并带说
     // 供应商在提交时就拒绝 = 被拒，应按 refused 归类；现实现记成 empty「没有拿到时间范围内可用的作品」（见 findings F3）
     expect(snap!.collection!.platforms[0].status).toBe("refused");
   });
-  it("采集说明写回轮次只写第一次；写回失败不抛错", async () => {
+  it("采集说明写回轮次以最近一次为准（同号重试成功后改成成功结局）；写回失败不抛错", async () => {
     await configure();
     await advance("O1", ["douyin"]); await settled("O1", 1);
     const runId = guaikeiReportRunId("O1", "douyin");
     const record = (id: string, text: string) => automation.recordReportOutcome(id, text);
     await recordGuaikeiReportOutcomes([{ runId, status: "timeout", reason: "等待超时" }], undefined, record);
     await recordGuaikeiReportOutcomes([{ runId, status: "fresh", reason: null, freshIncluded: 3 }], undefined, record);
-    expect((await automation.reportRun(runId))!.reportOutcome).toMatch(/^等待超时/);
+    expect((await automation.reportRun(runId))!.reportOutcome).toMatch(/^已等到，新作品入选报告（入选 3 篇）/);
     await expect(recordGuaikeiReportOutcomes([{ runId, status: "fresh", reason: null }], undefined, async () => { throw new Error("坏"); })).resolves.toBeUndefined();
   });
 });
