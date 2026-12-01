@@ -166,7 +166,7 @@ export class GuaikeiAutomation {
   async status() {
     const state = await this.read();
     return { enabled: state.settings.enabled, owner: state.owner > 0,
-      runs: state.runs.slice(-6).reverse().map(run => ({ id: run.id, platform: run.platform, at: run.at, status: run.status, jobs: run.jobIds.length,
+      runs: state.runs.slice(-10).reverse().map(run => ({ id: run.id, platform: run.platform, at: run.at, status: run.status, jobs: run.jobIds.length,
         reason: run.status === "failed" || run.status === "skipped" ? run.failureReason ?? null : null, trigger: run.reason, note: run.reportOutcome ?? null })) };
   }
   /** 仅自动轮次的自有任务进入公共池，手动任务及缓存复用任务不公开。每个 owner 只批量读一次台账（逐笔读会把台账反复整份解析）。 */

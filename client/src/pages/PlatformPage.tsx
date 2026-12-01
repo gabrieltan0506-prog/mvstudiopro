@@ -10977,6 +10977,7 @@ export default function PlatformPage() {
       theme: visualReportTheme,
       platforms: visualPlatforms,
       createdAt: savedCollect?.billingRequestId === billingRequestId ? savedCollect.createdAt : Date.now(),
+      stopped: false,
     });
   };
 
@@ -11014,8 +11015,9 @@ export default function PlatformPage() {
       toast.success("正在生成趋势报告，刷新后可继续查看");
       await monitorVisualReportJob(pending, true);
     } catch (e) {
-      // 服务端明确拒绝（如内容不足、未扣费）才丢掉本机请求号；网络中断保留，再点一次或刷新会接着等同一轮。
-      if ((e as { data?: { code?: unknown } } | null)?.data?.code) writePlatformVisualReportCollectRequest(null);
+      // 服务端明确拒绝（如内容不足、未扣费）：保留请求号但停止自动续跑——再点一次同参数报告沿用同一轮补充，不再付费补充；
+      // 网络中断原样保留，再点一次或刷新会接着等同一轮。
+      if ((e as { data?: { code?: unknown } } | null)?.data?.code) writePlatformVisualReportCollectRequest({ ...request, stopped: true });
       setVisualReportCollectRemainingMs(null);
       const msg = e instanceof Error ? e.message : String(e);
       const message = sanitizePlatformUserMessage(msg, "趋势报告入队失败，请稍后重试");
@@ -11031,7 +11033,7 @@ export default function PlatformPage() {
     const userId = String(user?.id || "").trim();
     if (!userId || visualReportCollectResumeRef.current || trendStandaloneBusy) return;
     const saved = readPlatformVisualReportCollectRequest(userId);
-    if (!saved) return;
+    if (!saved || saved.stopped) return;
     visualReportCollectResumeRef.current = true;
     setVisualReportError(null);
     setTrendStandaloneBusy(true);

@@ -218,6 +218,15 @@ describe("报告前补充外部内容：本机请求号", () => {
     writePlatformVisualReportCollectRequest(null, storage);
     expect(storage.map.size).toBe(0);
   });
+  it("服务端拒绝后标记 stopped：仍可读回（同参数重试沿用请求号、不再付费补充），stopped 非布尔视为损坏", () => {
+    const storage = collectStorage();
+    writePlatformVisualReportCollectRequest(collectRequest({ stopped: true }), storage);
+    const saved = readPlatformVisualReportCollectRequest("7", storage, 2_000);
+    expect(saved).toMatchObject({ billingRequestId: "req-123456789012", stopped: true });
+    expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(true);
+    storage.setItem("mvstudiopro.platform.visualReportCollect.v1", JSON.stringify({ ...collectRequest(), stopped: "yes" }));
+    expect(readPlatformVisualReportCollectRequest("7", storage, 2_000)).toBeNull();
+  });
   it("只有平台、天数、主题都相同才沿用原请求号", () => {
     const saved = collectRequest();
     expect(sameVisualReportCollectRequest(saved, { windowDays: "7", theme: "dark", platforms: ["xiaohongshu"] })).toBe(true);

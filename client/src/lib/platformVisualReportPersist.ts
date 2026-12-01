@@ -293,6 +293,11 @@ export type PlatformVisualReportCollectRequestV1 = {
   theme: PlatformVisualReportPendingJobV1["theme"];
   platforms: string[];
   createdAt: number;
+  /**
+   * 服务端明确拒绝（如内容不足、积分不足，均未扣费、未建单）后置 true：刷新页面不再自动续跑（续跑可能直接扣费），
+   * 但站长再点一次同参数报告时仍沿用这个请求号——同一轮补充早已发起，重试不会再付费补充一次。
+   */
+  stopped?: boolean;
 };
 
 export function readPlatformVisualReportCollectRequest(
@@ -313,6 +318,7 @@ export function readPlatformVisualReportCollectRequest(
       (parsed.theme === "dark" || parsed.theme === "light") &&
       Array.isArray(parsed.platforms) && parsed.platforms.every((p) => typeof p === "string") &&
       Number.isFinite(parsed.createdAt) &&
+      (parsed.stopped === undefined || typeof parsed.stopped === "boolean") &&
       nowMs - Number(parsed.createdAt) <= PLATFORM_VISUAL_REPORT_COLLECT_MAX_AGE_MS;
     if (!valid) {
       if (String(parsed?.userId || "") === expectedUserId) storage.removeItem(PLATFORM_VISUAL_REPORT_COLLECT_LS_KEY);
