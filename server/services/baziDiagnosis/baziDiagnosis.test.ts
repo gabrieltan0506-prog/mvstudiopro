@@ -54,7 +54,7 @@ const HITS: BaziRuleHit[] = [
   hit({ ruleId: "REL-SOFT", topic: "relationship", year: 2028, sensitivity: "soften", conclusionZh: "感情易生口角" }),
   hit({ ruleId: "REL-ADMIN", topic: "relationship", year: 2028, sensitivity: "adminOnly", conclusionZh: ADMIN_SECRET, ruleZh: ADMIN_SECRET }),
   hit({ ruleId: "WEA-NATAL", topic: "wealth", year: null, scope: "natal", conclusionZh: "财来财去" }),
-  hit({ ruleId: "FND-1", topic: "foundation", year: null, scope: "natal", conclusionZh: "身旺" }),
+  hit({ ruleId: "FND-1", topic: "foundation", year: null, scope: "natal", conclusionZh: "家里有印有比，承载得住" }),
   hit({ ruleId: "OTH-ADMIN", topic: "other", year: null, scope: "natal", sensitivity: "adminOnly", conclusionZh: ADMIN_SECRET_OTHER, ruleZh: ADMIN_SECRET_OTHER }),
 ];
 
@@ -94,7 +94,7 @@ function goodOutput(input: AnyPayload): unknown {
     const p = input.chart.pillars;
     const row = { nameZh: "旺点", basisZh: `${p[1].ganzhi} 月柱`, textZh: "说明", hitIds: [] };
     return {
-      cover: { titleZh: "一树镇双山", subtitleZh: "壬水坐库", taglineZh: "身旺·财库", couplet: { upperZh: "春风吹绿树", lowerZh: "秋月照青山", horizontalZh: "厚积薄发" } },
+      cover: { titleZh: "一树镇双山", subtitleZh: "壬水坐库", taglineZh: "财在家里·库待冲开", couplet: { upperZh: "春风吹绿树", lowerZh: "秋月照青山", horizontalZh: "厚积薄发" } },
       palette: { element: "金", accentElement: "水", reasonZh: "金少", hitIds: [] },
       imagery: { leadZh: "引子", cards: [0, 1, 2].map((i) => ({ nameZh: `象${i}`, basisZh: p[i].ganzhi, textZh: "说明", hitIds: [] })), keyLineZh: "总纲" },
       strongPoints: [row], noblePoints: [], workings: { rows: [row], summaryZh: "总结" },
@@ -393,9 +393,9 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     expect(rel.months![0]).toMatchObject({ year: 2027, ganzhi: "甲寅", rangeZh: "2/5–3/5", level: "steady" });
     expect(rel.months!.some((m) => m.ganzhi === "模型乱写" || m.rangeZh === "1/1–1/2")).toBe(false);
     expect(rel.windows).toEqual([
-      { labelZh: "必守的口", whenZh: "2027 年 4/5–5/5", textZh: "这个月少出门远行。" },
+      { labelZh: "要守的口", whenZh: "2027 年 4/5–5/5", textZh: "这个月少出门远行。" },
       { labelZh: "可收的口", whenZh: "2027 年 6/5–7/5", textZh: "这个月可以谈合作。" },
-      { labelZh: "必守的口", whenZh: "2028 年 4/5–5/5", textZh: "这个月少出门远行。" },
+      { labelZh: "要守的口", whenZh: "2028 年 4/5–5/5", textZh: "这个月少出门远行。" },
     ]);
     const req = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/request.json`)!.toString());
     expect(req).toMatchObject({ includeMonthly: true, monthlyYears: [2027, 2028, 2029], listPrice: 980 });
@@ -505,6 +505,12 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     await expect(startBaziDiagnosis(USER, baseInput(), deps)).rejects.toMatchObject({ code: "PAYMENT_REQUIRED", message: "积分不足：本次需要 260 积分，请充值后再试" });
     expect(calls).toHaveLength(0);
     expect(refund).not.toHaveBeenCalled();
+  });
+
+  it("成文不得出现通行（子平）一路的说法；盲派自己的说法照常通过", () => {
+    expect(styleViolations("这个命身弱，取印为用神").length).toBeGreaterThan(0);
+    expect(styleViolations("格局是伤官格，五行缺水").length).toBeGreaterThan(0);
+    expect(styleViolations("财在家里，官在家外，库要等戌年冲开")).toEqual([]);
   });
 
   it("扣费落账后进程中断（状态没来得及更新）→ 清扫结单时照样原路退", async () => {
@@ -728,7 +734,7 @@ describe("成文校验", () => {
   it("窗口卡：最需防与最强交替、重点月优先、最多 3 张；全平稳不出", () => {
     const row = (year: number, i: number, level: string, highlight = false) => ({ year, ganzhi: "甲寅", rangeZh: `${i}/1–${i + 1}/1`, level, textZh: `${year}-${i}`, ...(highlight ? { highlight } : {}) }) as never;
     const w = pickWindowsFromMonths([row(2027, 1, "caution"), row(2027, 2, "strong"), row(2027, 3, "caution", true), row(2028, 4, "strong", true), row(2028, 5, "caution")]);
-    expect(w.map((x) => [x.labelZh, x.textZh])).toEqual([["必守的口", "2027-3"], ["可收的口", "2028-4"], ["必守的口", "2027-1"]]);
+    expect(w.map((x) => [x.labelZh, x.textZh])).toEqual([["要守的口", "2027-3"], ["可收的口", "2028-4"], ["要守的口", "2027-1"]]);
     expect(pickWindowsFromMonths([row(2027, 1, "steady")])).toEqual([]);
   });
   it("引用了别的年份的依据 id、或出现技术名词 → 判写坏", () => {

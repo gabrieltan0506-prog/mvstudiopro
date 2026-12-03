@@ -2,8 +2,9 @@
  * 原局结构表（函数生成，不经模型）与「干支关系索引」（校验成文用）。
  *
  * 2026-12-05 补：报告须把原局的自合、暗合、刑冲等关系列出来。
- * 这里把引擎已算出的 chart.natal 全部关系按类列成表：天干合 / 冲克；地支六合、三合半合、三会半会、拱；暗合；自合；
+ * 这里把引擎已算出的 chart.natal 关系按类列成表：先列暗合、自合，再列天干五合、相冲；地支六合、三合半合、三会半会、拱；
  * 刑、冲、穿、破；禄刃；墓库及开闭；空亡；伏吟反吟。每条写哪几柱哪几字、在家里还是家外、是否隔位、是否生效；
+ * 不列天干相克，有相生的字居中通过去的天干相冲也不列；隔两位（年与时）原局不作用的关系不列（不是标不生效，是不进表）。
  * 没有的类别 rows 为空（前端与 PDF 写「无」），不省略类别。
  *
  * 关系索引：原局 + 大运 + 流年 +（加购逐月时）流月的全部关系，按「关系类 + 字」登记；
@@ -14,6 +15,7 @@ import {
   type BaziChart,
   type BranchRelation,
   type FuyinFanyin,
+  type LuckSegmentInfo,
   type HiddenCombine,
   type LuRenHit,
   type RelationSet,
@@ -220,7 +222,7 @@ function luRenRow(h: LuRenHit): BaziStructureRow {
 
 const TOMB_STATE_ZH: Record<string, string> = { closed: "闭", opened: "开", stirred: "动", idle: "静（未开未闭）", clashCandidate: "冲墓待定" };
 const CAUSE_ZH: Record<string, string> = {
-  sixClash: "冲", punishment: "刑", selfPunishment: "自刑", sixCombine: "合", tripleCombine: "三合", halfCombine: "半合",
+  sixClash: "冲", punishment: "刑", selfPunishment: "自刑", sixCombine: "六合", tripleCombine: "三合", halfCombine: "半合",
   archCombine: "拱", stemClash: "天干冲", entrantClash: "入库者相冲", emerged: "出字",
 };
 const EFFECT_ZH: Record<string, string> = { open: "开", close: "闭", stir: "动", none: "不改状态", candidate: "待定" };
@@ -278,13 +280,41 @@ function echoRow(f: FuyinFanyin): BaziStructureRow {
 
 const NATAL_ONLY = <T extends { members: { position: string }[] }>(list: readonly T[]) => list.filter((r) => r.members.every((m) => isNatal(String(m.position))));
 
+const STEM_EL: Record<string, string> = { 甲: "木", 乙: "木", 丙: "火", 丁: "火", 戊: "土", 己: "土", 庚: "金", 辛: "金", 壬: "水", 癸: "水" };
+const GEN_NEXT: Record<string, string> = { 木: "火", 火: "土", 土: "金", 金: "水", 水: "木" };
+
+/**
+ * 天干相冲（相克）有相生的字居中通过去：两干在原局之间（按年月日时的柱序，不含两端）有一干，
+ * 其五行正是克者所生、又生被克者（如壬克丙，中间有甲乙木：壬生木、木生丙），则一路相生，不论冲克。
+ */
+export function stemFlowThrough(chart: Pick<BaziChart, "pillars">, r: Pick<StemRelation, "members">): boolean {
+  const ms = r.members.filter((m) => isNatal(String(m.position)));
+  if (ms.length !== 2) return false;
+  const a = NATAL_ORDER[String(ms[0]!.position)]!;
+  const b = NATAL_ORDER[String(ms[1]!.position)]!;
+  const lo = Math.min(a, b);
+  const hi = Math.max(a, b);
+  const ea = STEM_EL[ms[0]!.char]!;
+  const eb = STEM_EL[ms[1]!.char]!;
+  const names = ["year", "month", "day", "hour"] as const;
+  for (let i = lo + 1; i < hi; i++) {
+    const x = STEM_EL[chart.pillars[names[i]].stem]!;
+    // 哪一方克哪一方都看：甲克戊（木土）之间有丙丁火即通过去
+    if ((GEN_NEXT[ea] === x && GEN_NEXT[x] === eb) || (GEN_NEXT[eb] === x && GEN_NEXT[x] === ea)) return true;
+  }
+  return false;
+}
+
 /** 原局结构表：全部类别都列出（没有的 rows 为空） */
 export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const n = chart.natal;
   const stems = NATAL_ONLY(n.relations.stems);
   const branches = NATAL_ONLY(n.relations.branches);
-  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0).map((r) => relationRow(r, "branch"));
-  const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0).map((r) => relationRow(r, "stem"));
+  // 表里只列在原局起作用的关系：隔两位、原局不作用的（如年支与时支的半合）不列，免得把没有力量的合当成内容。
+  const acting = (r: { effective?: boolean }) => r.effective !== false;
+  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "branch"));
+  const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r) && !(r.type === "stemClash" && stemFlowThrough(chart, r))).map((r) => relationRow(r, "stem"));
+  const notGap2 = (positions: readonly string[]) => natalDistanceZh(positions) !== "隔两位";
   const tombRows = (n.tombStates ?? []).filter((t) => isNatal(String(t.position))).map(tombRow);
   const fallbackTombs = !tombRows.length
     ? (n.tombs ?? []).filter((t) => isNatal(String(t.position))).map((t): BaziStructureRow => ({
@@ -296,14 +326,17 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const g = (key: string, familyZh: string, titleZh: string, rows: BaziStructureRow[], emptyNoteZh?: string): BaziStructureGroup => ({ key, familyZh, titleZh, rows, ...(emptyNoteZh && !rows.length ? { emptyNoteZh } : {}) });
   return {
     groups: [
+      // 先列一般看不出来的（暗合、自合），再列明面上的合。天干相克不单列：
+      // 天干之间常有相生的字居中通过去（如水生木、木生火），逐对罗列相克会把没有的事写成有；相冲（四冲）照列，
+      // 但两干之间有相生的字通过去时（如壬、丙之间有甲乙）不论冲。隔两位（年与时）原局不作用的关系一律不列。
+      g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).filter((h) => notGap2(h.members.map((m) => String(m.position)))).map(hiddenCombineRow)),
+      g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map(selfCombineRow)),
       g("stemCombine", "天干", "天干五合", st("stemCombine")),
-      g("stemClash", "天干", "天干相冲 / 相克", st("stemClash", "stemControl")),
+      g("stemClash", "天干", "天干相冲", st("stemClash")),
       g("sixCombine", "地支合", "六合", br("sixCombine")),
       g("tripleCombine", "地支合", "三合 / 半合", br("tripleCombine", "halfCombine")),
       g("directional", "地支合", "三会 / 半会", br("directionalCombine", "halfDirectional")),
       g("arch", "地支合", "拱", br("archCombine")),
-      g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).map(hiddenCombineRow)),
-      g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map(selfCombineRow)),
       g("punishment", "刑冲穿破", "刑", br("triplePunishment", "punishment", "selfPunishment")),
       g("clash", "刑冲穿破", "冲", br("sixClash")),
       g("harm", "刑冲穿破", "穿（害）", br("harm")),
@@ -311,7 +344,7 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       g("luRen", "禄刃", "禄刃", (n.luRen ?? []).filter((h) => isNatal(String(h.stemPosition)) && isNatal(String(h.branchPosition))).map(luRenRow)),
       g("tomb", "墓库", "墓库及开闭", tombRows.length ? tombRows : fallbackTombs, "原局没有辰戌丑未"),
       g("void", "空亡", "空亡", v.rows, v.emptyNoteZh),
-      g("echo", "伏吟反吟", "伏吟 / 反吟", NATAL_ONLY([...(n.fuyin ?? []), ...(n.fanyin ?? [])]).map(echoRow)),
+      g("echo", "伏吟反吟", "伏吟 / 反吟", NATAL_ONLY((n.fuyin ?? []).concat((n.fanyin ?? []).filter((f) => notGap2(f.members.map((m) => String(m.position)))))).map(echoRow)),
     ],
   };
 }
@@ -401,23 +434,42 @@ export function buildRelationIndex(chart: BaziChart, years: readonly YearContext
  * 给成文 payload 用（只列涉及原局以外字的关系；原局内部的见结构表）。
  * 运岁之间不作用、大运自合、大运不当令那一半的关系一律不列（见 isHiddenFromWriter）。
  */
-export function externalRelationLinesZh(src: { relations?: RelationSet; hiddenCombines?: readonly HiddenCombine[] }): string[] {
+export function externalRelationLinesZh(src: { relations?: RelationSet; hiddenCombines?: readonly HiddenCombine[]; luckSegments?: readonly LuckSegmentInfo[] }): string[] {
   const out: string[] = [];
   const ext = (ms: readonly { position: string }[]) => ms.some((m) => !isNatal(String(m.position)));
+  const when = (ms: readonly { position: string; char: string }[], kind: "stem" | "branch") => luckWhenZh(ms, kind, src.luckSegments);
   for (const r of src.relations?.stems ?? []) {
-    if (!ext(r.members) || isHiddenFromWriter(r)) continue;
+    // 天干相克不下发（常有相生的字通过去，写出来就成了没有的事）；相冲照列
+    if (!ext(r.members) || isHiddenFromWriter(r) || r.type === "stemControl") continue;
     const st = statusOf(r);
-    out.push(`${stemRelationLabelZh(r)}：${membersZh(r.members, "stem")}${st === "生效" ? "" : `（${st}）`}`);
+    out.push(`${stemRelationLabelZh(r)}：${membersZh(r.members, "stem")}${st === "生效" ? "" : `（${st}）`}${when(r.members, "stem")}`);
   }
   for (const r of src.relations?.branches ?? []) {
     if (!ext(r.members) || isHiddenFromWriter(r)) continue;
     const st = statusOf(r);
-    out.push(`${branchRelationLabelZh(r)}：${membersZh(r.members, "branch")}${st === "生效" ? "" : `（${st}）`}`);
+    out.push(`${branchRelationLabelZh(r)}：${membersZh(r.members, "branch")}${st === "生效" ? "" : `（${st}）`}${when(r.members, "branch")}`);
   }
   for (const h of src.hiddenCombines ?? []) {
     if (!ext(h.members) || isHiddenFromWriter(h)) continue;
     const st = statusOf(h);
-    out.push(`${hiddenCombineLabelZh(h)}：${membersZh(h.members, "branch")}${st === "生效" ? "" : `（${st}）`}`);
+    out.push(`${hiddenCombineLabelZh(h)}：${membersZh(h.members, "branch")}${st === "生效" ? "" : `（${st}）`}${when(h.members, "branch")}`);
   }
   return out;
+}
+
+/**
+ * 含大运字的关系在交运 / 干转支所在年只在那一段当令（引擎 1.8.1：luckSegments）：标出适用的起止，如「（大运支戌当令：2027-06-10 起）」。
+ * 本年只有一段时不标。
+ */
+function luckWhenZh(ms: readonly { position: string; char: string }[], kind: "stem" | "branch", segs: readonly LuckSegmentInfo[] | undefined): string {
+  if (!segs || segs.length < 2) return "";
+  const m = ms.find((x) => x.position === "luck");
+  if (!m) return "";
+  const seg = segs.find((g) => g.luck && (kind === "stem" ? g.luck.stem : g.luck.branch) === m.char && (g.half === kind || g.half === "whole"));
+  if (!seg) return "";
+  const day = (t: string | null) => (t ? t.slice(0, 10) : null);
+  const range = seg.from && seg.to
+    ? (segs[0] === seg ? `至 ${day(seg.to)}` : segs[segs.length - 1] === seg ? `${day(seg.from)} 起` : `${day(seg.from)} 至 ${day(seg.to)}`)
+    : "本年内一段（先后不定）";
+  return `（大运${kind === "stem" ? "干" : "支"}${m.char}当令：${range}）`;
 }

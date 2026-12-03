@@ -251,7 +251,13 @@ export function acceptTimingPointTexts(
     else if (m.monthRangeZh !== undefined && m.monthRangeZh !== d.monthRangeZh) why = "改写了月份起止";
     else if (m.datesZh !== undefined && (m.datesZh.length !== d.datesZh.length || m.datesZh.some((x, k) => x !== d.datesZh[k]))) why = "改写了日期";
     else why = timingTextMismatch(d, m.eventZh) ?? timingTextMismatch(d, m.reasonZh);
+    // 「较 / 比较」只剔含它的那一句，不整条拒收；剔完为空才退回草稿
+    const ev = dropComparativeSentences(m.eventZh);
+    const rs = dropComparativeSentences(m.reasonZh);
+    if (!why && (!ev || !rs)) why = "用了不该有的说法「较」，剔掉后没剩内容";
     if (!why) {
+      m.eventZh = ev;
+      m.reasonZh = rs;
       const bad = m.eventZh.match(BAZI_TIMING_DISALLOWED_RE) ?? m.reasonZh.match(BAZI_TIMING_DISALLOWED_RE);
       if (bad) why = `用了不该有的说法「${bad[0]}」`;
     }
@@ -270,6 +276,20 @@ export function acceptTimingPointTexts(
     return { ...draft, eventZh: m.eventZh, reasonZh: m.reasonZh };
   });
   return { points, rejected };
+}
+
+/** 剔掉含「较」（含「比较」）的句子（按 。；！？与换行切句）；其余句子原样保留。 */
+export function dropComparativeSentences(text: string): string {
+  if (text.indexOf("较") < 0) return text;
+  const parts: string[] = [];
+  let cur = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charAt(i);
+    cur += ch;
+    if ("。；！？!?\n".indexOf(ch) >= 0) { parts.push(cur); cur = ""; }
+  }
+  if (cur) parts.push(cur);
+  return parts.filter((x) => x.indexOf("较") < 0).join("").trim();
 }
 
 /** 开篇输出校验：引用 id 只能来自输入；背景里的 soften 命中必须被引用；全无依据时必须如实写。 */
@@ -349,7 +369,7 @@ export function pickWindowsFromMonths(months: readonly BaziMonthRow[], max = 3):
   const take = rank("strong");
   const out: NonNullable<BaziTopicSection["windows"]> = [];
   for (let i = 0; out.length < max && (i < guard.length || i < take.length); i += 1) {
-    if (guard[i] && out.length < max) out.push({ labelZh: "必守的口", whenZh: `${guard[i]!.year} 年 ${guard[i]!.rangeZh}`, textZh: guard[i]!.textZh });
+    if (guard[i] && out.length < max) out.push({ labelZh: "要守的口", whenZh: `${guard[i]!.year} 年 ${guard[i]!.rangeZh}`, textZh: guard[i]!.textZh });
     if (take[i] && out.length < max) out.push({ labelZh: "可收的口", whenZh: `${take[i]!.year} 年 ${take[i]!.rangeZh}`, textZh: take[i]!.textZh });
   }
   return out;

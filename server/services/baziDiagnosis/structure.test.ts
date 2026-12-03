@@ -19,10 +19,10 @@ import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh } from "
 import { cleanRelationText, relationMentions, stripUnknownRelationSentences, unknownRelationMentions } from "./validate";
 
 const groupOf = (s: ReturnType<typeof buildNatalStructure>, key: string) => s.groups.find((g) => g.key === key)!;
-const ALL_KEYS = ["stemCombine", "stemClash", "sixCombine", "tripleCombine", "directional", "arch", "hiddenCombine", "selfCombine", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
+const ALL_KEYS = ["hiddenCombine", "selfCombine", "stemCombine", "stemClash", "sixCombine", "tripleCombine", "directional", "arch", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
 
 /*
- * 两张虚构盘（自编四柱，合五虎遁、五鼠遁；不取自任何真人或课程命例）：
+ * 两张虚构盘（自编四柱，合五虎遁、五鼠遁；不取自任何真人或教学命例）：
  *   chartA 戊午 癸亥 庚寅 己卯（男）：戊癸合、己克癸；亥寅合、午寅半合、亥卯半合、寅卯半会；午亥暗合；卯午破；
  *          戊见午、癸见亥、己见午（禄 / 羊刃）；日空午未（年支午落空）；无辰戌丑未、无自合、无刑冲穿。
  *   chartB 丙戌 辛丑 壬午 丁未（男）：丙辛合、壬丁合、丙壬冲、丁克辛；戌丑未三刑、丑未冲、丑午穿、戌午半合、午未合、午未半会；
@@ -64,11 +64,11 @@ describe("原局结构表", () => {
     expect(groupOf(s, "stemCombine").rows).toEqual([
       expect.objectContaining({ labelZh: "戊癸合（火）", membersZh: "年干戊 · 月干癸", sideZh: "家外", distanceZh: "相邻", statusZh: "生效" }),
     ]);
-    expect(groupOf(s, "stemClash").rows.map((r) => r.labelZh)).toContain("己克癸");
-    // 卯午相见即破（隔两位也论）
-    expect(groupOf(s, "destruction").rows).toEqual([
-      expect.objectContaining({ labelZh: "午卯破", membersZh: "年支午 · 时支卯", sideZh: "家外—家里", distanceZh: "隔两位" }),
-    ]);
+    // 天干相克不单列（常有相生的字居中通过去），相冲才列
+    expect(groupOf(s, "stemClash").rows).toEqual([]);
+    // 午卯在年支、时支，隔两位原局不作用：不进结构表（类别照列，写「无」）
+    expect(groupOf(s, "destruction").rows).toEqual([]);
+    expect(natalStructureLinesZh(s)).toContain("破：无");
     expect(groupOf(s, "void").rows).toEqual([
       expect.objectContaining({ labelZh: "日空（甲申旬）午未", membersZh: "年支午落空", sideZh: "家外" }),
     ]);
@@ -101,7 +101,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合（水）", "家外"], ["壬丁合（木）", "家里"]]);
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
     expect(stemClash).toContain("丙壬冲");
-    expect(stemClash).toContain("丁克辛");
+    expect(stemClash).not.toContain("丁克辛");
     expect(groupOf(s, "luRen").rows.map((r) => r.labelZh)).toEqual(["丙见午 · 禄", "丙见午 · 羊刃", "丁见午 · 禄"]);
     // 墓库：家外戌（火）、丑（金），家里未（木）；原局刑冲即开
     const tomb = groupOf(s, "tomb").rows;
@@ -286,5 +286,34 @@ describe("干支关系须有出处（validate）", () => {
     expect(unknownRelationMentions("午未合", withYear)).toEqual([]);
     expect(unknownRelationMentions("午未合", index)).toEqual(["午未合"]);
     expect(unknownRelationMentions("丁癸冲", index)).toEqual(["丁癸冲"]);
+  });
+});
+
+describe("原局结构表：盲派口径（1.8.1）", () => {
+  // 虚构盘：壬子 甲辰 丙午 乙未——年干壬与日干丙之间有月干甲（壬生甲、甲生丙），一路相生，不论壬丙冲
+  const flow = chartOf(["壬子", "甲辰", "丙午", "乙未"]);
+  // 虚构盘：丙子 庚寅 壬午 丙午——年干丙与日干壬之间是庚金，通不过去；日干壬与时干丙相邻；两条冲都列
+  const noFlow = chartOf(["丙子", "庚寅", "壬午", "丙午"]);
+  it("先列暗合、自合；天干有相生的字居中通过去时不论冲", () => {
+    const s = buildNatalStructure(flow);
+    expect(s.groups.slice(0, 2).map((g) => g.key)).toEqual(["hiddenCombine", "selfCombine"]);
+    expect(groupOf(s, "stemClash").rows).toEqual([]);
+    expect(groupOf(buildNatalStructure(noFlow), "stemClash").rows.map((r) => r.labelZh)).toEqual(["丙壬冲", "壬丙冲"]);
+    for (const g of s.groups) for (const r of g.rows) expect(r.labelZh).not.toMatch(/克/);
+  });
+  it("隔两位的暗合、反吟不列；类别全列，没有的写「无」", () => {
+    // 虚构盘：甲子 丁卯 丙辰 癸巳——年支子与时支巳暗合，隔两位，不列
+    const s = buildNatalStructure(chartOf(["甲子", "丁卯", "丙辰", "癸巳"]));
+    expect(groupOf(s, "hiddenCombine").rows).toEqual([]);
+    const lines = natalStructureLinesZh(s);
+    expect(lines).toContain("暗合：无");
+    expect(s.groups).toHaveLength(ALL_KEYS.length);
+  });
+  it("库的引动照实写六合 / 半合 / 三合 / 拱 / 刑 / 冲", () => {
+    // 虚构盘：丙戌 辛丑 壬午 丁未（午未六合挨着时支未库）
+    const s = buildNatalStructure(chartOf(["丙戌", "辛丑", "壬午", "丁未"]));
+    const notes = groupOf(s, "tomb").rows.map((r) => r.noteZh ?? "").join("|");
+    expect(notes).toMatch(/六合/);
+    expect(notes).not.toMatch(/[^六三半暗]合→/);
   });
 });

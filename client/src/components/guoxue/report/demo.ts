@@ -50,14 +50,14 @@ export const DEMO_FRAME: BaziReportFrame = {
     metaLines: [
       { labelZh: "命造", textZh: "男命　癸亥 · 乙卯 · 庚辰 · 丁亥　　演示用虚构命造" },
       { labelZh: "现运", textZh: "戊午（二〇二四 — 二〇三三）" },
-      { labelZh: "范围", textZh: "流年二〇二七 — 二〇三一 · 逐月至二〇二八年十二月" },
+      { labelZh: "范围", textZh: "流年二〇二七 — 二〇三一 · 逐月 · 至二〇二八年十二月" },
     ],
   },
   palette: {
     element: "水",
     accentElement: "金",
     templateId: "water-default",
-    reasonZh: "火多金受炼，这盘最缺的是让金器生光的水，再借一点金气护身。底色取玄青黛蓝，月白作衬，暖金只作点缀。",
+    reasonZh: "火多金受炼，这盘靠让金器生光的水来承载，再借一点金气护身。底色取玄青黛蓝，月白作衬，暖金只作点缀。",
   },
   imagery: {
     leadZh: "断事先看局。这一盘的画面可以记成五样：一座炉、一块金、一泓水、一片林、一方土。",
@@ -194,7 +194,7 @@ const WEALTH: BaziTopicSection = {
   ],
   windows: [
     { labelZh: "可收的口", whenZh: "4/5–5/4　丙辰", textZh: "湿土护金，是这一年最能落袋的月，该结的账都放这里。" },
-    { labelZh: "必守的口", whenZh: "6/6–7/6　戊午", textZh: "火最旺，不投资、不担保、不做大决定。" },
+    { labelZh: "要守的口", whenZh: "6/6–7/6　戊午", textZh: "火最旺，不投资、不担保、不做大决定。" },
     { labelZh: "最旺的口", whenZh: "8/8–9/7　庚申", textZh: "比肩帮身，合作与回款最顺，可以放手谈。" },
   ],
   warnings: [

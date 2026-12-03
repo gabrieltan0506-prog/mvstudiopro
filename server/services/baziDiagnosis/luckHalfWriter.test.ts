@@ -95,11 +95,11 @@ describe("逐月三栏按本月分运", () => {
 });
 
 describe("原局结构表与繁体", () => {
-  it("隔两位不起作用的关系：距离写「隔两位」，状态不再重复", () => {
+  it("隔两位、原局不起作用的关系不进原局结构表", () => {
     const s = buildNatalStructure(chartOf(["甲子", "丁卯", "丙辰", "甲午"]));
-    const row = s.groups.find((g) => g.key === "clash")!.rows.find((r) => r.labelZh.startsWith("子午冲"))!;
-    expect(row.distanceZh).toBe("隔两位");
-    expect(row.statusZh).toBe("原局不作用（待岁运引动）");
+    const clash = s.groups.find((g) => g.key === "clash")!.rows.map((r) => r.labelZh);
+    expect(clash.some((l) => l.startsWith("子午冲"))).toBe(false);
+    for (const g of s.groups) for (const r of g.rows) expect(r.statusZh).not.toContain("原局不作用");
   });
   it("「醜」「幹」出现一个就拦，其余繁体字两个才拦", () => {
     expect(() => assertCleanText("x", "今年醜月要留意")).toThrow(/繁体/);

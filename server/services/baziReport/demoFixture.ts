@@ -62,10 +62,10 @@ export function demoBaziView(overrides: Partial<BaziDiagnosisView> = {}): BaziDi
         metaLines: [
           { labelZh: "命造", textZh: "演示命例　丙子 · 辛卯 · 庚辰 · 乙酉" },
           { labelZh: "现运", textZh: "甲午（演示）" },
-          { labelZh: "范围", textZh: "流年二〇二八 — 二〇三〇 · 逐月二〇二八至二〇二九" },
+          { labelZh: "范围", textZh: "流年二〇二八 — 二〇三〇 · 逐月 · 二〇二八至二〇二九" },
         ],
       },
-      palette: { element: "水", accentElement: "金", templateId: "water-default", reasonZh: "做功最缺的是水：庚金要水来洗、财要水来生。底色取黛蓝、月白，金银作点缀；火是压力，点到为止。" },
+      palette: { element: "水", accentElement: "金", templateId: "water-default", reasonZh: "这张盘靠水承载财官：庚金要水来洗、财要水来生。底色取黛蓝、月白，金银作点缀；火是压力，点到为止。" },
       imagery: {
         leadZh: "先看局。这一盘的画面很安静，记住四样东西就够了：一座院子、一口井、一棵老树、一盏灯。",
         cards: [
@@ -145,7 +145,7 @@ export function demoBaziView(overrides: Partial<BaziDiagnosisView> = {}): BaziDi
         ],
         windows: [
           { labelZh: "可收的口", whenZh: "2028 · 4/4–5/5", textZh: "辰月开库，该结的账在这时结。" },
-          { labelZh: "必守的口", whenZh: "2028 · 8/7–9/7", textZh: "申月比劫当令，不借不贷。" },
+          { labelZh: "要守的口", whenZh: "2028 · 8/7–9/7", textZh: "申月比劫当令，不借不贷。" },
         ],
         warnings: [
           { topic: "wealth", areaZh: "合伙与借贷", periodZh: "2030 年下半年", textZh: "庚戌年比劫夺财，熟人开口借钱的概率高。", preventionZh: "金额设上限，写借条，不做担保。" },

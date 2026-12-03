@@ -38,7 +38,7 @@ E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法�
 F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
 ${BAZI_STYLE_GUIDE_ZH}
-表格的 textZh 一两句就够，像老师指着盘面跟人说话；术语（如「食神」「库」）出现时顺手用一句白话说明它在生活里指什么。`;
+表格的 textZh 一两句就够，像懂行的人指着盘面跟人说话；术语（如「食神」「库」）出现时顺手用一句白话说明它在生活里指什么。`;
 
 /** 报告框架指令（系统提示）。框架对任何人都不含站长专属内容。 */
 export function buildFrameInstructions(): string {
@@ -47,7 +47,7 @@ ${FRAME_RULES}
 
 【各字段写法】
 1. cover：titleZh 主题名，一句取象，四到六个汉字（如「一树镇双山」），取自盘面最突出的象；subtitleZh 副题（如「壬水坐库」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联：upperZh 上联、lowerZh 下联字数相同（各 5–11 字），horizontalZh 横批四字，内容扣这一盘的象与本时段走势，不写吉凶断语。
-2. palette：按这一盘「做功最缺的五行」取 element（木 / 火 / 土 / 金 / 水 之一）；可给 accentElement 辅色五行；reasonZh 一句话说明为什么取这个五行（依据 chart.elementCounts 与命中结论，不编）。
+2. palette：按这张盘靠什么承载财官（承载财官的那一方五行）取 element（木 / 火 / 土 / 金 / 水 之一）；可给 accentElement 辅色五行；reasonZh 一句话说明为什么取这个五行（依据 chart.elementCounts 与命中结论，不编）。
 3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；

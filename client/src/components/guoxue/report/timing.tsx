@@ -13,7 +13,7 @@ export interface TimingPointsProps {
 
 /**
  * 时间点竖向时间线：左侧年份与干支时间点、其下公历月份与具体日期；中间时间轴节点
- * （最可能 = 主色实心，也有可能 = 空心）；右侧「事」加粗、「因」常规。同年多点只标一次年份。
+ * （排在前面的 = 主色实心，其余 = 空心）；右侧「事」加粗、「因」常规。同年多点只标一次年份。
  */
 export function TimingPoints({ points, captionZh = "可能事件应期", captionNoteZh }: TimingPointsProps) {
   if (!points.length) return null;
