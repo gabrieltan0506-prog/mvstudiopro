@@ -10,6 +10,10 @@
     "server/services/courseLectureReadRunner.test.ts",
     "shared/courseLectureRead.ts",
     "shared/courseLectureRead.test.ts",
+    "shared/courseLectureCharts.test.ts",
+    "shared/courseLectureCharts.ts",
+    "server/services/courseLectureChartsRunner.test.ts",
+    "server/services/courseLectureChartsRunner.ts",
     "server/**/*.d.ts",
     "shared/**/*.d.ts",
     "client/**/*.d.ts"
