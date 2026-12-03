@@ -2,7 +2,7 @@
  * 「命理细断」封面象意图：把这一盘的取象（imagery.cards）画成一幅竖幅的安静山水小景。
  *
  * 出图走产品统一入口 proxyImageService.generateGptImage2FromRawEnglishPrompt（官方 → EvoLink 按 0910 拍板序回落，
- * WaveSpeed 因不支持指定档位被入口自行排除）；档位按站长规矩固定：2.6 Sunburst、high（常量取自 shared/openaiImageVariant
+ * WaveSpeed 因不支持指定档位被入口自行排除）；档位按站长 2026-12-03 指定：2.5 Sunburst、中画质（见下方 BAZI_COVER_IMAGE_* 常量；原注：shared/openaiImageVariant
  * 的手册授权档，不另写模型名）。该入口只出图落库、不碰积分——本图成本由本次诊断的积分覆盖，不另扣用户积分。
  *
  * 存档（默认桶，与诊断链路同一用户前缀；只增不删）：
@@ -16,7 +16,11 @@
  */
 import { createHash } from "node:crypto";
 import type { BaziElementZh, BaziImageryCard, BaziReportFrame } from "../../../shared/baziDiagnosis";
-import { HANDBOOK_IMAGE_QUALITY, HANDBOOK_IMAGE_VARIANT } from "../../../shared/openaiImageVariant";
+import type { OpenAiImageVariant } from "../../../shared/openaiImageVariant";
+
+/** 封面象意图的出图档位（站长 2026-12-03 指定）：2.5 Sunburst、中画质。 */
+export const BAZI_COVER_IMAGE_VARIANT: OpenAiImageVariant = "sunburst";
+export const BAZI_COVER_IMAGE_QUALITY = "medium" as const;
 import type { generateGptImage2FromRawEnglishPrompt } from "../proxyImageService";
 import { BAZI_DIAGNOSIS_ROOT, BAZI_JOB_ID_RE } from "../baziDiagnosis/constants";
 
@@ -389,10 +393,10 @@ async function runCover(d: BaziCoverImageDeps, input: { jobId: string; userId: n
     flowLog,
     captureError,
     onImageText: "forbid",
-    imageModelVersion: "2.6",
-    openaiImageVariant: HANDBOOK_IMAGE_VARIANT,
+    // 站长 2026-12-03 指定：封面象意图用 2.5 Sunburst、中画质（不传 imageModelVersion 即 2.5）。
+    openaiImageVariant: BAZI_COVER_IMAGE_VARIANT,
     requireImageVariant: true,
-    qualityOverride: HANDBOOK_IMAGE_QUALITY,
+    qualityOverride: BAZI_COVER_IMAGE_QUALITY,
     openaiSize: BAZI_COVER_OPENAI_SIZE,
     evolinkResolution: BAZI_COVER_EVOLINK_RESOLUTION,
     // 批量 lane：主路径轮询到底、不竞速不弃单（弃单 = 上游照扣再买一张）

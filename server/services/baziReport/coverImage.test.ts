@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { HANDBOOK_IMAGE_QUALITY, HANDBOOK_IMAGE_VARIANT } from "../../../shared/openaiImageVariant";
 import {
   BAZI_COVER_OPENAI_SIZE,
   buildBaziCoverImagePrompt,
@@ -116,10 +115,9 @@ describe("generateBaziCoverImage", () => {
     expect(r?.imageUrl).toBe(`https://signed.example.test/bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/cover.png?sig=1`);
     const opts = (deps.generate as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     expect(opts).toMatchObject({
-      imageModelVersion: "2.6",
-      openaiImageVariant: HANDBOOK_IMAGE_VARIANT,
+      openaiImageVariant: "sunburst",
       requireImageVariant: true,
-      qualityOverride: HANDBOOK_IMAGE_QUALITY,
+      qualityOverride: "medium",
       openaiSize: BAZI_COVER_OPENAI_SIZE,
       onImageText: "forbid",
       imageLane: "asset",
