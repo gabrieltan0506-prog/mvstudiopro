@@ -2,7 +2,7 @@
  * 八字规则表的形状（规则代码化的落点）。
  *
  * 规则 = 机器可判定的条件（Cond，落在 shared/bazi 的计算结果上）+ 结论。函数先命中规则，命中结果再交给成文环节。
- * 本目录只放「形状、谓词、匹配器」，不放任何课程规则正文；规则数据由服务端在运行时载入，不进前端包。
+ * 本目录只放「形状、谓词、匹配器」，不放任何规则正文；规则数据由服务端在运行时载入，不进前端包。
  */
 import type { BaziChart, MonthContext, TimingOptions, YearContext } from "../bazi";
 import type { BaziTopic } from "../baziDiagnosis";
@@ -10,14 +10,14 @@ import type { BaziTopic } from "../baziDiagnosis";
 /** 规则主题：六个勾选项 + 底层主题（底层规则为断事规则提供中间结论） */
 export type BaziRuleTopic = BaziTopic | "foundation" | "timing" | "education" | "other";
 
-/** 体系：主体系（44 课）优先，补充体系可被主体系覆盖 */
+/** 体系：主体系优先，补充体系可被主体系覆盖 */
 export type BaziRuleLineage = "main" | "supplementary";
 
 /**
  * 敏感分级：
  * - none：正常输出
  * - soften：必须警示（哪方面、大约何时、怎么防），措辞婉转但不省略不淡化
- * - adminOnly：化解仪式、具体治疗建议、罪名定性——完整保留，只有站长本人可见
+ * - adminOnly：化解仪式、具体治疗建议、罪名定性——完整保留，只有管理员可见
  */
 export type BaziRuleSensitivity = "none" | "soften" | "adminOnly";
 
@@ -26,7 +26,7 @@ export type BaziRuleScope = "natal" | "luck" | "annual" | "month";
 
 /**
  * 规则治理状态（缺省按 verified）：
- * - verified：课程视频明确讲过并确认；
+ * - verified：主体系明确讲过并确认；
  * - schoolSpecific：流派特有口径（可用，但与通行说法不同，成文时须注明）；
  * - caseOnly：只在一个命例里出现过，未上升为通则；
  * - disputed：有争议 / 与其他规则冲突、待裁定。
@@ -140,8 +140,12 @@ export interface BaziHitMonth {
   monthNo: number;
   /** 月建干支，如「甲辰」 */
   ganzhi: string;
-  /** 公历起止，如「4/5–5/4」 */
+  /** 公历起止，如「4/5–5/4」（只有月 / 日；带年的见 startIso / endIso） */
   rangeZh: string;
+  /** 起：交本月之节的北京日期 YYYY-MM-DD（1.5.1 起；子月、丑月可能已在下一公历年） */
+  startIso?: string;
+  /** 止：下一节前一天的北京日期 YYYY-MM-DD（含，1.5.1 起） */
+  endIso?: string;
 }
 
 export interface BaziRuleHit {
@@ -154,7 +158,7 @@ export interface BaziRuleHit {
   year: number | null;
   conclusionZh: string;
   ruleZh: string;
-  /** 命中依据（哪几个字、哪种关系），给成文环节与站长调试看 */
+  /** 命中依据（哪几个字、哪种关系），给成文环节与调试看 */
   evidenceZh: string[];
   /**
    * 逐年 / 逐月命中的分级：timing = 应期（anchor 成立且当前大运对 anchor 目标有到位或关系）；
@@ -167,8 +171,13 @@ export interface BaziRuleHit {
   month?: BaziHitMonth;
   /** 解析出的触发字（原局目标字 + trigger.chars），如「日干丁」「酉」 */
   triggerChars?: string[];
-  /** 分级的说明（anchor / 阶段门 / 反证），给站长调试看 */
+  /** 分级的说明（anchor / 阶段门 / 反证），给调试看；原局命中降级时为降级原因 */
   gradeNoteZh?: string[];
+  /**
+   * 反证（counter）判不了而降级（1.5.1 起）：逐年 / 逐月命中此时 grade 必为 clue；
+   * 原局命中照样列出，但只作线索——不作阶段门的 anchor，挂在它上面的逐年 / 逐月命中一律记线索。
+   */
+  downgraded?: boolean;
 }
 
 /**
@@ -196,16 +205,28 @@ export interface BaziTimingCandidate {
   luckGanzhi?: string;
   monthNo?: number;
   monthGanzhi?: string;
-  /** 月的公历起止，如「4/5–5/4」 */
+  /** 月的公历起止，如「4/5–5/4」（只有月 / 日；带年的见 monthGregorian） */
   monthRangeZh?: string;
+  /**
+   * 月的公历起止（北京日期，带年；1.5.1 起）。子月、丑月常跨到下一公历年：startYear / endYear 可能与 year 不同。
+   * endIso 为下一节前一天（含），与 datesZh 的归属一致；rangeZh 如「2025/12/7–2026/1/4」。
+   */
+  monthGregorian?: { startIso: string; endIso: string; startYear: number; endYear: number; rangeZh: string };
   /** 触发日的干支表述，如「甲辰月庚日」（多组以「、」分隔） */
   dayWhenZh?: string;
   /** 触发日的公历日期（月/日） */
   datesZh?: string[];
-  /** most = 同一主题同一年（月）有 ≥2 类结构层互证；possible = 其余 */
+  /** 触发日的公历日期 YYYY-MM-DD（带年，与 datesZh 一一对应；1.5.1 起） */
+  datesIso?: string[];
+  /** most = 同一主题同一年（月）有 ≥2 类独立结构层互证（且在每主题年 / 月上限内）；possible = 其余 */
   likelihood: "most" | "possible";
   /** 互证用到的结构层（含义见 BaziTimingLayer） */
   layers: BaziTimingLayer[];
+  /**
+   * 独立结构层数（1.5.1 起）：layers 中除去与阶段门前提重复的 natal 层（原局结构响应只来自本候选自己的 anchor.ruleId 时不计）。
+   * likelihood 按它定。
+   */
+  independentLayerCount?: number;
   /** 依据：规则命中依据 + 月 / 日触发 + 各结构层的证据 */
   evidenceZh: string[];
   eventZh?: string;
@@ -219,21 +240,23 @@ export interface BaziMatchResult {
   unevaluable: { ruleId: string; reasonZh: string }[];
   /** 应期候选（由 grade = timing 的命中下钻而来；见 collectTimingCandidates） */
   timingCandidates?: BaziTimingCandidate[];
-  /** 被反证撤销的命中（给站长调试看） */
+  /** 被反证撤销的命中（给调试看） */
   countered?: { ruleId: string; year: number | null; monthNo?: number; evidenceZh: string[] }[];
 }
 
 /** 互证的主题星与宫位（缺省见 matcher 的 DEFAULT_TOPIC_STARS / DEFAULT_TOPIC_PALACES） */
 export interface BaziTimingCandidateOptions {
-  /** 每个主题最多几个「最可能」年份（缺省 3；超出的按证据层数降为 possible） */
+  /** 每个主题最多几个「最可能」年份（缺省 3；超出的按独立层数、不同规则数降为 possible） */
   maxMostYearsPerTopic?: number;
+  /** 每个主题最多几个「最可能」月份（缺省 3，跨年合计；超出的按本月自身层数、独立层数、不同规则数降为 possible；1.5.1 起） */
+  maxMostMonthsPerTopic?: number;
   /** 主题 → 相关十神（星）；按性别给 */
   topicStars?: Partial<Record<BaziRuleTopic, { male: BaziTopicStarSpec[]; female: BaziTopicStarSpec[] }>>;
   /** 主题 → 宫位（原局柱位，看其地支） */
   topicPalaces?: Partial<Record<BaziRuleTopic, Array<"year" | "month" | "day" | "hour">>>;
   /** 1.5.0 新增的两类互证（缺省都开）：tomb = 库动；luckShift = 交运当年 / 次年 */
   signalLayers?: { tomb?: boolean; luckShift?: boolean };
-  /** 库动的力量口径：downgrade（缺省，站长 2026-12-04 确认：不占优只降权）；strict：开库方力量明显弱的不计 */
+  /** 库动的力量口径：downgrade（缺省，负责人确认：不占优只降权）；strict：开库方力量明显弱的不计 */
   tombOpenForce?: "downgrade" | "strict";
 }
 
@@ -245,7 +268,7 @@ export interface BaziMatchOptions {
   monthYears?: number[];
   /** 参与匹配的治理状态（缺省 verified、schoolSpecific；规则未写 status 按 verified） */
   includeStatuses?: BaziRuleStatus[];
-  /** 计算层应期选项（传给 luckHalfOf / detectArrivals / daxianOf 等） */
+  /** 计算层应期选项（传给 luckHalfOf / detectArrivals / daxianOf 等）；yearBoundary 只支持 lichun，给别的值直接报错 */
   timing?: TimingOptions;
   /** 是否产出应期候选（缺省 true）；可给候选选项 */
   candidates?: boolean | BaziTimingCandidateOptions;

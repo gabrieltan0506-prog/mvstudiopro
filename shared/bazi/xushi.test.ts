@@ -2,9 +2,9 @@
  * 天干虚实测试。
  *
  * 期望值来源（诚实标注）：
- * [V] 课程视频定论：生我的字不算根、墓库藏干是实根、寅申巳亥中气是气根（第 3 课）。
+ * [V] 主体系定论：生我的字不算根、墓库藏干是实根、寅申巳亥中气是气根（主体系）。
  * [R] 根基表沿用 extras 现有默认（rootMode = course）。
- * [T] 外部做法 / 待视频确认的选项：rootScope、sittingSupportReal、填实与实根被冲。
+ * [T] 外部做法 / 待确认的选项：rootScope、sittingSupportReal、填实与实根被冲。
  * 夹具为自编四柱。
  */
 import { describe, expect, it } from "vitest";

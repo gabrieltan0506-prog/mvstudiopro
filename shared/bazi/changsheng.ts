@@ -2,8 +2,8 @@
  * 十二长生（1.2.0 起）。
  *
  * 只给事实（某干在某支处于哪一阶段），不带吉凶，不调用模型。
- * 取法来源：课程视频第 1–3 课未给十二长生取法（第 1 课只把「帝旺」当比喻用，第 2 课未讲）；
- * 此处按外部通行的十二长生表实现，分歧处做成选项，全部「待视频确认」。
+ * 取法来源：主体系未给十二长生取法（只把「帝旺」当比喻用）；
+ * 此处按外部通行的十二长生表实现，分歧处做成选项，全部「待确认」。
  */
 import { BRANCHES, STEM_ELEMENT, stemYinYang, type Branch, type Element, type Stem } from "./constants";
 import type { Position, PositionedPillar } from "./relations";
@@ -15,14 +15,14 @@ export const CHANGSHENG_STAGES = [
 export type ChangshengStage = (typeof CHANGSHENG_STAGES)[number];
 
 /**
- * 阴干取法（待视频确认）：
+ * 阴干取法（待确认）：
  * - separate（默认，通行）：阳干顺行、阴干逆行，阴干长生在 午（乙）、酉（丁己）、子（辛）、卯（癸）；
  * - same：阴阳同生同死，阴干与同五行阳干同表。
  */
 export type ChangshengYinMode = "separate" | "same";
 
 /**
- * 土的长生（待视频确认）：
+ * 土的长生（待确认）：
  * - fire（默认，通行「火土同宫」）：戊同丙长生在寅，己同丁长生在酉；
  * - water（「水土同宫」）：戊同壬长生在申，己同癸长生在卯。
  */
@@ -71,7 +71,7 @@ export function changshengBranchOf(stem: Stem, stage: ChangshengStage, opts: Cha
 /** 十二长生汇总 */
 export interface ChangshengInfo {
   options: Required<ChangshengOptions>;
-  /** 课程视频未给取法，恒为 true（待视频确认） */
+  /** 主体系未给取法，恒为 true（待确认） */
   disputed: true;
   dayMaster: Stem;
   /** 星运：日主在各柱地支的阶段 */

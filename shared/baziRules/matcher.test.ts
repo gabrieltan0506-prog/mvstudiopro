@@ -1,5 +1,5 @@
 /**
- * 匹配器与规则表校验测试。规则全部为自编示例（与课程无关），夹具见 predicates.test.ts 的说明。
+ * 匹配器与规则表校验测试。规则全部为自编示例（虚构），夹具见 predicates.test.ts 的说明。
  */
 import { describe, expect, it } from "vitest";
 import { buildBaziChart, getYearsContext } from "../bazi";
@@ -50,29 +50,29 @@ describe("unless", () => {
     expect(res.hits.map((h) => h.ruleId)).toEqual([r2.id]);
   });
   it("when 成立而 unless 无法判定 → unevaluable", () => {
-    const r = rule({ when: { pred: "gender", args: { is: "female" } }, unless: { pred: "tomb", args: { ofTenGods: ["财"] } } });
+    const r = rule({ when: { pred: "gender", args: { is: "female" } }, unless: { pred: "changsheng", args: { subject: "starLuck", stages: ["长生"] } } });
     const res = matchBaziRules(table([r]), B, [], ALL);
     expect(res.hits).toEqual([]);
-    expect(res.unevaluable[0].reasonZh).toMatch(/例外条件无法判定.*土之墓库/);
+    expect(res.unevaluable[0].reasonZh).toMatch(/例外条件无法判定.*十二长生/);
   });
 });
 
 describe("三值逻辑", () => {
   it("any 中有一支确定成立，另一支无法判定 → 命中", () => {
-    const r = rule({ when: { any: [{ pred: "tomb", args: { ofTenGods: ["财"] } }, { pred: "gender", args: { is: "female" } }] } });
+    const r = rule({ when: { any: [{ pred: "changsheng", args: { subject: "starLuck", stages: ["长生"] } }, { pred: "gender", args: { is: "female" } }] } });
     expect(matchBaziRules(table([r]), B, [], ALL).hits).toHaveLength(1);
   });
   it("all 中有一支确定不成立，另一支无法判定 → 不成立，也不进 unevaluable", () => {
-    const r = rule({ when: { all: [{ pred: "tomb", args: { ofTenGods: ["财"] } }, { pred: "gender", args: { is: "male" } }] } });
+    const r = rule({ when: { all: [{ pred: "changsheng", args: { subject: "starLuck", stages: ["长生"] } }, { pred: "gender", args: { is: "male" } }] } });
     const res = matchBaziRules(table([r]), B, [], ALL);
     expect(res.hits).toEqual([]);
     expect(res.unevaluable).toEqual([]);
   });
   it("not 包住无法判定的条件仍无法判定（不会被翻成成立）", () => {
-    const r = rule({ when: { not: { pred: "tomb", args: { ofTenGods: ["财"] } } } });
+    const r = rule({ when: { not: { pred: "changsheng", args: { subject: "starLuck", stages: ["长生"] } } } });
     const res = matchBaziRules(table([r]), B, [], ALL);
     expect(res.hits).toEqual([]);
-    expect(res.unevaluable[0].reasonZh).toContain("土之墓库");
+    expect(res.unevaluable[0].reasonZh).toContain("十二长生");
   });
 });
 
@@ -106,11 +106,12 @@ describe("逐年判定", () => {
     expect(matchBaziRules(table([r]), A, years, ALL).hits.map((h) => h.year)).toEqual([2036, 2037, 2038]);
   });
   it("逐年中无法判定的年份记进 unevaluable，其余年份照常", () => {
-    const r = rule({ scope: "annual", when: { any: [{ pred: "tomb", args: { positions: ["annual"], ofTenGods: ["财"] } }, { pred: "char", args: { chars: ["辰"], positions: ["annual"] } }] } });
+    const r = rule({ scope: "annual", when: { any: [{ pred: "changsheng", args: { subject: "starLuck", stages: ["长生"], positions: ["annual"] } }, { pred: "char", args: { chars: ["辰"], positions: ["annual"] } }] } });
     const ys = [yearOf(B, 2036, "癸巳", "丙辰"), yearOf(B, 2037, "癸巳", "甲戌")];
     const res = matchBaziRules(table([r]), B, ys, ALL);
     expect(res.hits.map((h) => h.year)).toEqual([2036]);
     expect(res.unevaluable[0].reasonZh).toMatch(/^2037 年/);
+    expect(res.unevaluable[0].reasonZh).not.toContain("2036 年");
   });
   it("natal 规则不看 years", () => {
     const r = rule({ when: { pred: "gender", args: { is: "male" } } });
@@ -232,7 +233,7 @@ describe("应期：阶段门 / 逐月 / 反证 / 治理状态 / 应期候选", (
     expect(res.timingCandidates).toHaveLength(1);
     const c = res.timingCandidates![0];
     expect(c).toMatchObject({ ruleId: timed.id, topic: "relationship", year: 2041, yearGanzhi: "辛酉", monthNo: 8, monthGanzhi: "丁酉", dayWhenZh: "丁酉月酉日", likelihood: "most", luckGanzhi: "丁酉", eventZh: "示例应事", sensitivity: "soften" });
-    // 1.5.0：男命感情星加官杀（第 3 课）→ 流年辛（正官）星透、解除 / 填实年干庚（七杀）为岁运引动
+    // 1.5.0：男命感情星加官杀（主体系）→ 流年辛（正官）星透、解除 / 填实年干庚（七杀）为岁运引动
     expect(c.layers).toEqual(["star", "palace", "stir", "natal"]);
     expect(c.datesZh!.length).toBeGreaterThan(1);
   });
@@ -302,7 +303,7 @@ describe("应期：选择器 role 与 trigger.tenGods", () => {
   });
 });
 
-describe("1.5.0：主题星宫按视频改表；库动、岁运互动两类互证", () => {
+describe("1.5.0：主题星宫按主体系改表；库动、岁运互动两类互证", () => {
   // 自编盘：男，甲日；年庚午 月戊子 日甲辰 时丙寅；大运 甲午（2026 起）、丁酉（2036 起）
   const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "甲午", startYear: 2026 }, { ganzhi: "丁酉", startYear: 2036 }], birthYear: 1990 });
   const zh = (cs: Array<{ position: string; kind: string; char: string }>) => cs.map((c) => `${c.position}${c.kind === "stem" ? "干" : "支"}${c.char}`);
@@ -311,7 +312,7 @@ describe("1.5.0：主题星宫按视频改表；库动、岁运互动两类互�
     expect(zh(topicStarCharsOf(M, "health"))).toEqual(["day干甲", "hour支寅"]);
     expect(zh(topicStarCharsOf(M, "relationship"))).toEqual(["year干庚", "month干戊", "day支辰"]);
     expect(TOPIC_STAR_BASIS.children!.stars).toMatchObject({ source: "external-B", pendingVideo: true });
-    expect(TOPIC_STAR_BASIS.elders!.stars).toMatchObject({ source: "video", refs: expect.arrayContaining(["v44-L11-r001"]) });
+    expect(TOPIC_STAR_BASIS.elders!.stars).toMatchObject({ source: "video", refs: ["V11"] });
   });
   const years = getYearsContext(M, { fromYear: 2036, toYear: 2045 });
   const timedBy = (ch: string) => rule({

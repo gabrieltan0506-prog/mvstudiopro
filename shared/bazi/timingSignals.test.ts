@@ -1,5 +1,5 @@
 /**
- * 应期信号与开库三条判定（1.5.0）。夹具全部为自编四柱（非课程命例）：
+ * 应期信号与开库三条判定（1.5.0）。夹具全部为自编四柱（虚构）：
  * F（男）丁卯 甲辰 丙午 乙未，日主丙；原局无水 → 月支辰为墓；未有木出来 → 时支未为库。
  */
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ const P = (position: string, gz: string): PositionedPillar => ({ position, stem:
 const F = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "乙未")];
 
 describe("力量区间（三值比较）", () => {
-  it("卯 50 对 酉 48 + 申 1 → 判不了（第 3 课校准点）；悬殊则分得出", () => {
+  it("卯 50 对 酉 48 + 申 1 → 判不了（主体系校准点）；悬殊则分得出", () => {
     expect(compareForce({ lo: 50, hi: 50 }, { lo: 49, hi: 49 })).toBe("undetermined");
     expect(compareForce({ lo: 50, hi: 50 }, { lo: 1, hi: 1 })).toBe("A");
     expect(compareForce({ lo: 0, hi: 2 }, { lo: 48, hi: 48 })).toBe("B");

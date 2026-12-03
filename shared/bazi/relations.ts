@@ -35,29 +35,29 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
 
 /**
  * 关系口径（1.2.0 起；1.4.0 起默认 mangpai）：
- * - mangpai（默认，1.4.0 起按课程视频核对）：
- *   · 三刑只论丑未戌（第 5 课）：三字俱全（原局任意位置，不需相邻）列「三刑」（命占三刑），不论距离；
+ * - mangpai（默认，1.4.0 起按主体系核对）：
+ *   · 三刑只论丑未戌（主体系）：三字俱全（原局任意位置，不需相邻）列「三刑」（命占三刑），不论距离；
  *     只见两字：丑未按冲（不另列刑），未戌、丑戌按刑；
- *   · 寅巳申拆开各论（第 5 课）：寅巳按穿、巳申按合、寅申按冲；不列寅巳申三刑；
- *   · 子卯只论破不论刑；没有自刑（第 5 课）；
- *   · 相破只有子卯、卯午两组，且有条件，见 {@link BranchRelation.conditionStatus}（第 5 课）；
- *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（第 4 课）；
- *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（第 4 课 / 第 9 课两说；站长 2026-12-04 确认按第 4 课，anyPosition 保留为选项）。
+ *   · 寅巳申拆开各论（主体系）：寅巳按穿、巳申按合、寅申按冲；不列寅巳申三刑；
+ *   · 子卯只论破不论刑；没有自刑（主体系）；
+ *   · 相破只有子卯、卯午两组，且有条件，见 {@link BranchRelation.conditionStatus}（主体系）；
+ *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（主体系）；
+ *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（主体系有两种说法；负责人确认取相邻或都在旺点，anyPosition 保留为选项）。
  * - common：引擎原有的通行口径（六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑、六害无条件），
  *   1.3.0 及以前的默认，显式传入仍可用。
  * 暗合组数另见 extras 的 hiddenCombineMode，不在此处。
  */
 export type RelationProfile = "common" | "mangpai";
 
-/** 关系口径默认值（1.4.0 起 mangpai，依据课程视频第 4、5 课） */
+/** 关系口径默认值（1.4.0 起 mangpai，依据主体系） */
 export const DEFAULT_RELATION_PROFILE: RelationProfile = "mangpai";
 
 /**
  * 三合两字「拱」（申辰拱子、寅戌拱午、巳丑拱酉、亥未拱卯）的位置条件（1.4.0 起）：
- * - adjacentOrWang（默认，站长 2026-12-04 确认）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱（第 4 课）。
+ * - adjacentOrWang（默认，负责人确认）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱（主体系）。
  *   原局字与岁运字之间（跨层）的拱在此档标「条件待判」。
- * - anyPosition：不受宫位限制（第 9 课：年支也能参与拱、岁运与原局也能拱），原局隔两柱也算起作用。
- * 两课说法冲突，站长尚未裁定，默认取保守档。只作用于 mangpai 口径。
+ * - anyPosition：不受宫位限制（主体系：年支也能参与拱、岁运与原局也能拱），原局隔两柱也算起作用。
+ * 两处说法冲突，负责人尚未确认，默认取保守档。只作用于 mangpai 口径。
  */
 export type ArchMode = "adjacentOrWang" | "anyPosition";
 export const DEFAULT_ARCH_MODE: ArchMode = "adjacentOrWang";
@@ -112,7 +112,7 @@ export interface StemRelation {
   /** 作用距离（1.2.0 起） */
   distance?: RelationDistance;
   /**
-   * 是否在原局起作用（1.2.0 起）：原局内隔两柱为 false（课程视频第 1 课 43:09、第 2 课 38:40：
+   * 是否在原局起作用（1.2.0 起）：原局内隔两柱为 false（按主体系取法：
    * 隔两柱原局不作用，要大运流年来才作用）；其余为 true。只是标注，关系照常列出。
    */
   effective?: boolean;
@@ -144,7 +144,7 @@ export interface BranchRelation {
   conditionStatus?: RelationConditionStatus;
   /** 条件说明（成立 / 待判 / 不成立的理由） */
   conditionNote?: string;
-  /** 取法依据（课程视频第几课） */
+  /** 取法依据（中性说明，不写出处） */
   basis?: string;
 }
 
@@ -200,19 +200,19 @@ export const BRANCH_HARMS: ReadonlyArray<readonly [Branch, Branch]> = [
 export const BRANCH_DESTRUCTIONS: ReadonlyArray<readonly [Branch, Branch]> = [
   ["子", "酉"], ["卯", "午"], ["辰", "丑"], ["未", "戌"], ["寅", "亥"], ["巳", "申"],
 ];
-/** mangpai 口径的相破（不分方向）：只有子卯、卯午两组（课程视频第 5 课明说只有两组） */
+/** mangpai 口径的相破（不分方向）：只有子卯、卯午两组（主体系明说只有两组） */
 export const BRANCH_DESTRUCTIONS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
   ["子", "卯"], ["卯", "午"],
 ];
-/** mangpai 口径下两字即刑的组：丑戌、未戌（丑未按冲，课程视频第 5 课） */
+/** mangpai 口径下两字即刑的组：丑戌、未戌（丑未按冲，主体系） */
 export const BRANCH_PAIR_PUNISHMENTS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
   ["丑", "戌"], ["戌", "未"],
 ];
-/** mangpai 口径见面就穿的两组（课程视频第 4 课：无条件相穿） */
+/** mangpai 口径见面就穿的两组（主体系：无条件相穿） */
 export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]> = [["子", "未"], ["丑", "午"]];
 /**
- * mangpai 口径有条件相穿（课程视频第 4 课）：[可穿者, 被穿者, 条件说明]。
- * 方向按视频：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
+ * mangpai 口径有条件相穿（主体系）：[可穿者, 被穿者, 条件说明]。
+ * 方向按主体系：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
  */
 export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, string]> = [
   ["寅", "巳", "须寅为湿木才穿，巳不穿寅"],
@@ -220,17 +220,17 @@ export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, s
   ["申", "亥", "须申极旺、亥弱才穿，亥不穿申，基本不穿"],
   ["酉", "戌", "燥则戌克酉、戌旁有水则戌生酉、金水旺才酉穿戌"],
 ];
-/** 拱：三合两端拱中神 [字1, 字2, 拱出之中神, 五行]（课程视频第 4、5 课） */
+/** 拱：三合两端拱中神 [字1, 字2, 拱出之中神, 五行]（主体系） */
 export const BRANCH_ARCHES: ReadonlyArray<readonly [Branch, Branch, Branch, Element]> = [
   ["申", "辰", "子", "水"], ["亥", "未", "卯", "木"], ["寅", "戌", "午", "火"], ["巳", "丑", "酉", "金"],
 ];
-/** 旺点：月支、时支（课程视频第 4 课） */
+/** 旺点：月支、时支（主体系） */
 const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 
-const BASIS_L5_PUNISH = "课程视频第5课：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
-const BASIS_L5_PO = "课程视频第5课：相破只有子卯、卯午两组，平时论相生，太寒、太多才成破";
-const BASIS_L4_HARM = "课程视频第4课：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
-const BASIS_ARCH = "课程视频第4课：拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；第9课：拱不受宫位限制。站长 2026-12-04 确认按第4课（默认 adjacentOrWang），anyPosition 保留为选项";
+const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
+const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组，平时论相生，太寒、太多才成破";
+const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
+const BASIS_ARCH = "拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；另一说拱不受宫位限制。负责人确认取前者（默认 adjacentOrWang），anyPosition 保留为选项";
 
 /** mangpai 相破的条件判定（pillars 中位置为 month 的柱视为原局月令） */
 function destructionCondition(pillars: readonly PositionedPillar[], A: Branch, B: Branch): { status: RelationConditionStatus; note: string } {
@@ -297,7 +297,7 @@ export function relationDistance(members: readonly RelationMember[]): RelationDi
   return GAP_NAME[gap];
 }
 
-/** 某距离在原局是否起作用：隔两柱不作用（课程视频第 1、2 课定论），其余起作用 */
+/** 某距离在原局是否起作用：隔两柱不作用（主体系定论），其余起作用 */
 export function isDistanceEffective(d: RelationDistance): boolean {
   return d !== "gap2";
 }
@@ -398,7 +398,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
       // 相刑（两两）
       if (mangpai) {
         for (const [x, y] of BRANCH_PAIR_PUNISHMENTS_MANGPAI) {
-          const base = { type: "punishment" as const, name: "相刑", aliases: ["刑"], subtype: "恃势之刑", members, basis: BASIS_L5_PUNISH };
+          const base = { type: "punishment" as const, name: "相刑", aliases: ["刑"], subtype: "恃势之刑", members, basis: BASIS_PUNISH };
           if (A === x && B === y) out.push({ ...base, from: a.position, to: b.position });
           else if (B === x && A === y) out.push({ ...base, from: b.position, to: a.position });
         }
@@ -427,7 +427,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
         if (BRANCH_HARMS_UNCONDITIONAL.some(([x, y]) => samePair(A, B, x, y))) {
           out.push({
             type: "harm", name: "六害", aliases: ["相害", "相穿", "穿"], members,
-            conditionStatus: "holds", conditionNote: "见面就穿", basis: BASIS_L4_HARM,
+            conditionStatus: "holds", conditionNote: "见面就穿", basis: BASIS_HARM,
           });
         }
         for (const [x, y, note] of BRANCH_HARMS_CONDITIONAL) {
@@ -436,7 +436,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
           out.push({
             type: "harm", name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"], members,
             from: xFirst ? a.position : b.position, to: xFirst ? b.position : a.position,
-            conditionStatus: "pending", conditionNote: `条件待判：${note}`, basis: BASIS_L4_HARM,
+            conditionStatus: "pending", conditionNote: `条件待判：${note}`, basis: BASIS_HARM,
           });
         }
       } else {
@@ -449,7 +449,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
         for (const [x, y] of BRANCH_DESTRUCTIONS_MANGPAI) {
           if (!samePair(A, B, x, y)) continue;
           const c = destructionCondition(pillars, A, B);
-          out.push({ type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_L5_PO });
+          out.push({ type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_PO });
         }
       } else {
         for (const [x, y] of BRANCH_DESTRUCTIONS) {
@@ -475,10 +475,10 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
         }
         for (const [x, y, z, sub] of BRANCH_TRIPLE_PUNISHMENTS) {
           if (!isSet(x, y, z)) continue;
-          if (mangpai && sub !== "恃势之刑") continue; // 盲派无寅巳申三刑（第 5 课）
+          if (mangpai && sub !== "恃势之刑") continue; // 盲派无寅巳申三刑（主体系）
           const r: BranchRelation = { type: "triplePunishment", name: "三刑", aliases: mangpai ? ["三刑全", "命占三刑"] : ["三刑全"], subtype: sub, members: orderBy(tri, [x, y, z]).map(mem) };
           if (mangpai) {
-            r.basis = BASIS_L5_PUNISH;
+            r.basis = BASIS_PUNISH;
             forceEffective.add(r);
           }
           out.push(r);
@@ -541,7 +541,7 @@ export function archMiddleOf(a: Branch, b: Branch): Branch | null {
 }
 
 /**
- * 出处之库（五行归库，课程视频第 5 课）：水（壬癸亥子）出自辰、木（甲乙寅卯）出自未、
+ * 出处之库（五行归库，主体系）：水（壬癸亥子）出自辰、木（甲乙寅卯）出自未、
  * 火（丙丁巳午）出自戌、金（庚辛申酉）出自丑。即寅归未、申归丑、亥归辰、巳归戌——按五行，不是三合库。
  * 土字（戊己辰戌丑未）没有出处库，返回 null。
  */
@@ -605,7 +605,7 @@ export type YinRenMode = "forward" | "backward" | "none";
 
 /**
  * 阴干羊刃默认取法：backward。
- * 依据课程视频第 9 课（10:00–11:10、13:00）：羊刃表 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥；
+ * 依据主体系：羊刃表 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥；
  * 阴干也论刃（力度较小），丙丁之刃为午巳而非未；火土共禄共刃。显式传 forward / none 仍可用。
  */
 export const DEFAULT_YIN_REN_MODE: YinRenMode = "backward";
@@ -628,7 +628,7 @@ export interface LuRenHit {
   /** 命中地支所在位置 */
   branchPosition: Position;
   branch: Branch;
-  /** 宫位名：仅日干之禄落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄；课程视频第 9 课） */
+  /** 宫位名：仅日干之禄落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄；主体系） */
   luPalace?: LuPalaceName;
 }
 

@@ -2,8 +2,8 @@
  * 关系的作用距离（distance / effective）与关系口径（relationProfile）测试。
  *
  * 期望值来源（诚实标注）：
- * [V] 课程视频定论：原局隔两柱不作用（第 1 课 43:09、第 2 课 38:40）。
- * [V4] / [V5] / [V9] 课程视频第 4 / 5 / 9 课（1.4.0 起 mangpai 为默认口径，内容按视频核对）。
+ * [V] 主体系定论：原局隔两柱不作用。
+ * [V4] / [V5] / [V9] 主体系（1.4.0 起 mangpai 为默认口径，内容按主体系核对）。
  * [C] common 口径（通行命书表）仍可显式选用。
  * 夹具为自编四柱。
  */
@@ -94,7 +94,7 @@ describe("关系口径 relationProfile", () => {
       const m = B2(a, b).filter((r) => r.type === "punishment");
       expect(m.map((r) => `${r.from}>${r.to}`)).toEqual(c);
       expect(m).toHaveLength(1);
-      expect(m[0].basis).toContain("第5课");
+      expect(m[0].basis).toContain("主体系");
     }
   });
   it("[V5] 三刑只论丑未戌：寅巳申三字齐全不列三刑；丑戌未齐全列三刑（命占三刑），年时隔两柱也起作用", () => {
@@ -126,7 +126,7 @@ describe("相破有条件 [V5]", () => {
       const r = po(B2(a, b));
       expect(r).toHaveLength(1);
       expect([r[0].conditionStatus, r[0].effective]).toEqual(["pending", true]);
-      expect(r[0].basis).toContain("第5课");
+      expect(r[0].basis).toContain("主体系");
     }
   });
   it("生在卯月：子卯基本不破 → notMet、不起作用（关系仍列出）", () => {
@@ -168,13 +168,13 @@ describe("六穿 [V4]", () => {
   });
 });
 
-describe("拱 [V4][V9]（默认：相邻或都在旺点，站长 2026-12-04 确认）", () => {
+describe("拱 [V4][V9]（默认：相邻或都在旺点，负责人确认）", () => {
   const arch = (rs: BranchRelation[]) => rs.filter((r) => r.type === "archCombine");
   it("相邻 申辰拱子：holds；年申 日辰（隔一柱、非旺点）：notMet", () => {
     expect(arch(detectBranchRelations(natal("庚申", "甲辰", "丁卯", "丁卯")))[0].conditionStatus).toBe("holds");
     const r = arch(detectBranchRelations(natal("庚申", "丁卯", "甲辰", "丁卯")))[0];
     expect([r.conditionStatus, r.effective]).toEqual(["notMet", false]);
-    expect(r.basis).toContain("站长 2026-12-04 确认按第4课");
+    expect(r.basis).toContain("负责人确认取前者");
   });
   it("月申 时辰都在旺点：holds", () => {
     expect(arch(detectBranchRelations(natal("丁卯", "庚申", "丁卯", "甲辰")))[0].conditionStatus).toBe("holds");

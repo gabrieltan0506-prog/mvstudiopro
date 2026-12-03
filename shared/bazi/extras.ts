@@ -3,12 +3,12 @@
  *
  * 与 relations.ts 一样只做确定性的结构识别，不含任何断语，不调用模型。
  *
- * 表的来源（主体系课件）：
- * - 暗合四组、自合九柱：课件「暗合自合破」页（第 5 课「三刑自合与墓库」等多份课件同页）。
- * - 天干根基表：课件「天干根基」页（按五行列地支）。
- * - 伏吟、反吟：课件未给定义，按通行说法实现，分歧处做成选项（见各函数注释）。
- * - 透干：课件未给定义，按通行说法（藏干之同一干透出天干）实现，可切换为同五行。
- * 课件未写之处一律以选项暴露，默认值依据写在类型注释中。
+ * 表的来源（主体系资料）：
+ * - 暗合四组、自合九柱：主体系资料。
+ * - 天干根基表：主体系资料「天干根基」页（按五行列地支）。
+ * - 伏吟、反吟：主体系资料未给定义，按通行说法实现，分歧处做成选项（见各函数注释）。
+ * - 透干：主体系资料未给定义，按通行说法（藏干之同一干透出天干）实现，可切换为同五行。
+ * 主体系资料未写之处一律以选项暴露，默认值依据写在类型注释中。
  */
 import {
   BRANCHES, HIDDEN_STEMS, STEM_ELEMENT, controls, hiddenStemRole,
@@ -24,16 +24,16 @@ import {
 
 /** 暗合取法 */
 export type HiddenCombineMode =
-  /** 只认课件所列四组：午亥、子巳、寅丑、卯申（默认） */
+  /** 只认主体系资料所列四组：午亥、子巳、寅丑、卯申（默认） */
   | "course"
-  /** 通行推法：凡两支藏干之间有天干五合者皆列（课件四组为其子集） */
+  /** 通行推法：凡两支藏干之间有天干五合者皆列（主体系资料四组为其子集） */
   | "hiddenStems";
 
 /** 自合取法 */
 export type SelfCombineMode =
-  /** 只认课件所列九柱：甲午 丙戌 丁亥 戊子 己亥 辛巳 壬午 壬戌 癸巳（默认） */
+  /** 只认主体系资料所列九柱：甲午 丙戌 丁亥 戊子 己亥 辛巳 壬午 壬戌 癸巳（默认） */
   | "course"
-  /** 按藏干推：天干与本柱地支任一藏干五合即算（比课件多 乙巳、戊辰、庚辰 三柱） */
+  /** 按藏干推：天干与本柱地支任一藏干五合即算（比主体系资料多 乙巳、戊辰、庚辰 三柱） */
   | "hiddenStems";
 
 /** 反吟“整柱”时天干的判定 */
@@ -45,9 +45,9 @@ export type FanyinStemMode =
 
 /** 天干根基取法 */
 export type RootMode =
-  /** 课件「天干根基」表（默认）：木 寅卯辰未；火 巳午未戌；土 未戌辰丑巳午；金 申酉丑戌；水 亥子辰丑 */
+  /** 主体系资料「天干根基」表（默认）：木 寅卯辰未；火 巳午未戌；土 未戌辰丑巳午；金 申酉丑戌；水 亥子辰丑 */
   | "course"
-  /** 通行按藏干推：地支任一藏干与天干同五行即为根（比课件多 寅之火土、申之水土、亥之木、巳之金） */
+  /** 通行按藏干推：地支任一藏干与天干同五行即为根（比主体系资料多 寅之火土、申之水土、亥之木、巳之金） */
   | "hiddenStems";
 
 /** 透干取法 */
@@ -98,9 +98,7 @@ function hiddenWithRole(b: Branch): Array<{ stem: Stem; role: HiddenStemRole }> 
 // ---------------- 暗合 ----------------
 
 /**
- * 课件暗合四组（「暗合自合破」页）：午亥、子巳、寅丑、卯申。
- * 注：第 5 课录屏中老师只框了 午亥、寅丑、卯申，子巳在框外，并在旁手写「午未」，含义未说明；
- * 此处按页面印刷文字取四组。
+ * 主体系资料暗合四组：午亥、子巳、寅丑、卯申（按资料文字取四组）。
  */
 export const HIDDEN_COMBINES_COURSE: ReadonlyArray<readonly [Branch, Branch]> = [
   ["午", "亥"], ["子", "巳"], ["寅", "丑"], ["卯", "申"],
@@ -124,7 +122,7 @@ export interface HiddenCombine {
   members: RelationMember[];
   /** 两支藏干之间所有的五合对 */
   stemPairs: HiddenStemCombinePair[];
-  /** 是否为课件所列四组之一 */
+  /** 是否为主体系资料所列四组之一 */
   inCourseTable: boolean;
 }
 
@@ -140,7 +138,7 @@ export function hiddenStemCombinesBetween(x: Branch, y: Branch): HiddenStemCombi
   return out;
 }
 
-/** 是否课件所列暗合 */
+/** 是否主体系资料所列暗合 */
 export function isCourseHiddenCombine(x: Branch, y: Branch): boolean {
   return HIDDEN_COMBINES_COURSE.some(([p, q]) => samePair(x, y, p, q));
 }
@@ -171,7 +169,7 @@ export function detectHiddenCombines(
 
 // ---------------- 自合 ----------------
 
-/** 课件自合九柱（「暗合自合破」页） */
+/** 主体系资料自合九柱 */
 export const SELF_COMBINES_COURSE: readonly string[] = [
   "甲午", "丙戌", "丁亥", "戊子", "己亥", "辛巳", "壬午", "壬戌", "癸巳",
 ];
@@ -189,7 +187,7 @@ export interface SelfCombine {
   role: HiddenStemRole;
   /** 五合所化五行（合化与否由上层判断） */
   element: Element;
-  /** 是否为课件所列九柱之一 */
+  /** 是否为主体系资料所列九柱之一 */
   inCourseTable: boolean;
 }
 
@@ -259,7 +257,7 @@ function echo(
 
 /**
  * 伏吟：两柱干支完全相同为整柱伏吟；只天干相同为天干伏吟；只地支相同为地支伏吟。
- * 课件未给伏吟定义；此取法与补充体系（「干或支有相同两字即伏吟」）及通行
+ * 主体系资料未给伏吟定义；此取法与补充体系（「干或支有相同两字即伏吟」）及通行
  * 「岁运与命柱干支相同」一致。整柱伏吟不再重复列出单干 / 单支。
  * 原局内部与 大运 / 流年 之间同样适用（见 {@link detectExtrasWithExternal}）。
  */
@@ -284,7 +282,7 @@ export function detectFuyin(pillars: readonly PositionedPillar[]): FuyinFanyin[]
  * - 整柱反吟：地支六冲，且天干满足 stemMode（默认 control = 天克地冲；clash = 天冲地冲）；
  * - 天干反吟：天干四冲（甲庚 乙辛 丙壬 丁癸）而不成整柱；
  * - 地支反吟：地支六冲而不成整柱。
- * 课件（44 课）未给反吟定义，以上为通行说法；单干相克（非四冲）不单列为反吟。
+ * 主体系资料未给反吟定义，以上为通行说法；单干相克（非四冲）不单列为反吟。
  * 地支反吟与 relations 中的六冲重合，此处另列只为标明“反吟”及其范围。
  */
 export function detectFanyin(
@@ -313,10 +311,10 @@ export function detectFanyin(
 // ---------------- 天干根基（通根） ----------------
 
 /**
- * 课件「天干根基」表（按五行，阴阳同用）：
+ * 主体系资料「天干根基」表（按五行，阴阳同用）：
  * 甲乙木：寅卯辰未；丙丁火：巳午未戌；戊己土：未戌辰丑巳午；庚辛金：申酉丑戌；壬癸水：亥子辰丑。
- * 课件说明其依据为：地支本气同五行，或墓库（辰戌丑未）中藏有同五行之干；戊己另取巳午。
- * 注意：课件表不含 寅中丙戊、申中壬戊、亥中甲、巳中庚 这类长生 / 余气之根。
+ * 主体系资料说明其依据为：地支本气同五行，或墓库（辰戌丑未）中藏有同五行之干；戊己另取巳午。
+ * 注意：主体系资料表不含 寅中丙戊、申中壬戊、亥中甲、巳中庚 这类长生 / 余气之根。
  */
 export const ROOT_TABLE_COURSE: Record<Element, readonly Branch[]> = {
   木: ["寅", "卯", "辰", "未"],
@@ -343,7 +341,7 @@ export interface RootInfo {
   isLu: boolean;
   /** 是否为该干之羊刃（阴干按 yinRenMode） */
   isRen: boolean;
-  /** 是否为库中所藏之根：支为辰戌丑未且根来自非本气藏干（课件“墓库里的藏干”） */
+  /** 是否为库中所藏之根：支为辰戌丑未且根来自非本气藏干（主体系资料“墓库里的藏干”） */
   isStorage: boolean;
   /** 该支是否为此天干五行之墓库（按 earthTomb 定土墓） */
   isTombOfElement: boolean;
@@ -364,7 +362,7 @@ export function rootOf(stem: Stem, branch: Branch, opts: RootOptions = {}): Root
   const el = STEM_ELEMENT[stem];
   if (mode === "course" && !ROOT_TABLE_COURSE[el].includes(branch)) return null;
   const h = hiddenWithRole(branch).find((x) => STEM_ELEMENT[x.stem] === el);
-  if (!h) return null; // 课件表中每一项都有同五行藏干，此分支只对 hiddenStems 以外的意外情况兜底
+  if (!h) return null; // 主体系资料表中每一项都有同五行藏干，此分支只对 hiddenStems 以外的意外情况兜底
   const isLu = LU[stem] === branch;
   const isRen = yangRenOf(stem, opts.yinRenMode ?? DEFAULT_YIN_REN_MODE) === branch;
   const isStorage = ["辰", "戌", "丑", "未"].includes(branch) && h.role !== "本气";

@@ -4,20 +4,20 @@
  * 只做确定性计算，不含断语。不给单一强弱分，只给区间 [lo, hi] 和「判不了」。
  *
  * 取法与来源：
- * - 地支本位权重 月 50、时 48、年 1、日 1；天干本身不计分（video：第 1 课）。
- * - 库的力量由出自它的字定义（video：第 5 课）：库与其本五行（水辰、木未、火戌、金丑）的地支结成一党。
+ * - 地支本位权重 月 50、时 48、年 1、日 1；天干本身不计分（video：主体系）。
+ * - 库的力量由出自它的字定义（video：主体系）：库与其本五行（水辰、木未、火戌、金丑）的地支结成一党。
  * - 区间法：同党、作用距离内的字进下界；隔两柱的同党字与相邻生它的地支只进上界（被生不能全转）；
- *   岁运字本身不计分（视频没给岁运字的分值），只按它在原局能带出的字计。
- *   以上做法为外部来源，待视频确认（external-B）。
- * - 比较倍数 k 默认 1.5（engineering；宁可多判不了）。校准：卯 50 对 酉 48 + 申 1 → 判不了（video：第 3 课）。
+ *   岁运字本身不计分（主体系没给岁运字的分值），只按它在原局能带出的字计。
+ *   以上做法为外部来源，待确认（external-B）。
+ * - 比较倍数 k 默认 1.5（engineering；宁可多判不了）。校准：卯 50 对 酉 48 + 申 1 → 判不了（video：主体系）。
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
 import { isDistanceEffective, isNatalPosition, pillarDistance, type Position, type PositionedPillar } from "./relations";
 
-/** 来源性质：video = 课程视频；external-B = 外部来源（待视频确认）；engineering = 工程常数 */
+/** 来源性质：video = 主体系；external-B = 外部来源（待确认）；engineering = 工程常数 */
 export type BaziBasisSource = "video" | "external-B" | "engineering";
 
-/** 来源标注（refs：video 写课号；external-B 不写来源名） */
+/** 来源标注（refs：video 写中性代码；external-B 不写来源名） */
 export interface BaziBasis {
   source: BaziBasisSource;
   refs: string[];
@@ -25,10 +25,10 @@ export interface BaziBasis {
   noteZh: string;
 }
 
-/** 地支本位权重（video：第 1 课） */
+/** 地支本位权重（video：主体系） */
 export const BRANCH_POSITION_WEIGHT: Readonly<Record<"year" | "month" | "day" | "hour", number>> = { year: 1, month: 50, day: 1, hour: 48 };
 
-/** 力量比较倍数缺省值（engineering，待站长拍板） */
+/** 力量比较倍数缺省值（engineering，待负责人确认） */
 export const DEFAULT_FORCE_RATIO = 1.5;
 
 /** 力量区间 */
@@ -43,12 +43,12 @@ export interface ForceInterval {
 export type ForceCompare = "A" | "B" | "undetermined";
 
 export const STRENGTH_BASIS: Record<"weights" | "interval" | "ratio", BaziBasis> = {
-  weights: { source: "video", refs: ["L01", "v44-L01-r017", "L05"], pendingVideo: false, noteZh: "地支本位 月50 时48 年1 日1，天干不计分；库的力量由出自它的字定义" },
-  interval: { source: "external-B", refs: [], pendingVideo: true, noteZh: "区间比较、岁运字不计分只记带出的字：外部来源，待视频确认" },
-  ratio: { source: "engineering", refs: [], pendingVideo: false, noteZh: "强方下界须达弱方上界的 k 倍（默认 1.5）；工程常数，待站长拍板" },
+  weights: { source: "video", refs: ["V01", "V05"], pendingVideo: false, noteZh: "地支本位 月50 时48 年1 日1，天干不计分；库的力量由出自它的字定义" },
+  interval: { source: "external-B", refs: [], pendingVideo: true, noteZh: "区间比较、岁运字不计分只记带出的字：外部来源，待确认" },
+  ratio: { source: "engineering", refs: [], pendingVideo: false, noteZh: "强方下界须达弱方上界的 k 倍（默认 1.5）；工程常数，待负责人确认" },
 };
 
-/** 某位置地支的本位权重；岁运位置为 0（视频没给岁运字分值） */
+/** 某位置地支的本位权重；岁运位置为 0（主体系没给岁运字分值） */
 export function branchWeight(position: Position): number {
   return isNatalPosition(position) ? BRANCH_POSITION_WEIGHT[position as "year"] ?? 0 : 0;
 }
@@ -62,7 +62,7 @@ export function compareForce(a: Pick<ForceInterval, "lo" | "hi">, b: Pick<ForceI
   return "undetermined";
 }
 
-/** 库的本五行（出处五行，第 5 课） */
+/** 库的本五行（出处五行，主体系） */
 export const TOMB_MAIN_ELEMENT: Readonly<Partial<Record<Branch, Element>>> = { 辰: "水", 未: "木", 戌: "火", 丑: "金" };
 
 /**

@@ -1,6 +1,6 @@
 /**
  * 八字规则：谓词登记表 + 匹配器 + 规则表形状。
- * 本目录不含任何课程规则正文；规则数据由服务端运行时载入。
+ * 本目录不含任何规则正文；规则数据由服务端运行时载入。
  */
 export * from "./types";
 export {
@@ -11,7 +11,7 @@ export {
   type BaziRelType, type TenGodGroup, type TenGodSel,
 } from "./predicates";
 export {
-  matchBaziRules, validateBaziRuleTable, validateBaziCond, describeCond, collectTimingCandidates,
+  matchBaziRules, validateBaziRuleTable, validateBaziCond, describeCond, collectTimingCandidates, baziRuleTableWarnings, prepareBaziRuleTable,
   DEFAULT_INCLUDED_STATUSES, DEFAULT_TOPIC_STARS, DEFAULT_TOPIC_PALACES, TOPIC_STAR_BASIS, natalCharIsTopicStar, topicStarCharsOf,
   type CollectTimingOptions,
 } from "./matcher";

@@ -1,5 +1,5 @@
 /**
- * 谓词测试。夹具为自编四柱（非课程命例）：
+ * 谓词测试。夹具为自编四柱（虚构）：
  *
  * A（男）甲子 丙寅 戊午 癸亥，日主戊（阳土）。
  *   十神：甲七杀 丙偏印 癸正财；子本气正财、寅本气七杀（藏甲丙戊）、午本气正印（藏丁己）、亥本气偏财（藏壬甲）。
@@ -57,9 +57,11 @@ describe("pillar", () => {
     expect(ok("pillar", ctxA, { branchTenGods: ["财"], min: 2 })).toBe(true); // 子、亥
     expect(ok("pillar", ctxA, { branchTenGods: ["财"], max: 0 })).toBe(false);
   });
-  it("墓库归属：土之库未定 → 无法判定", () => {
+  it("墓库归属：土之库按盘上 earthTomb（缺省辰，与引擎一致）", () => {
     expect(ok("pillar", ctxB, { branchTombOf: ["官杀"] })).toBe(true); // 丑金库，乙之官杀为金
-    expect(() => run("pillar", ctxB, { branchTombOf: ["财"] })).toThrow(BaziUndeterminedError);
+    expect(ok("pillar", ctxB, { branchTombOf: ["财"] })).toBe(false); // 乙之财为土，土归辰，盘中无辰
+    const bXu: BaziFactContext = { chart: { ...B, input: { ...B.input, earthTomb: "戌" } } };
+    expect(ok("pillar", bXu, { branchTombOf: ["财"], min: 2 })).toBe(true); // 土归戌：年、时两戌
   });
 });
 
@@ -103,7 +105,7 @@ describe("relation", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { positions: ["day"] }, b: { tenGods: ["财"] } })).toBe(true);
     expect(ok("relation", ctxA, { types: ["sixClash"], pairs: [["卯", "酉"]] })).toBe(false);
     expect(ok("relation", ctxA, { types: ["destruction", "punishment"], pairs: [["卯", "午"], ["子", "卯"]] })).toBe(false);
-    // 1.4.0 起默认 mangpai 口径：相破只有子卯、卯午（课程视频第 5 课），寅亥不论破
+    // 1.4.0 起默认 mangpai 口径：相破只有子卯、卯午（主体系），寅亥不论破
     expect(ok("relation", ctxA, { types: ["destruction"], pairs: [["寅", "亥"]] })).toBe(false);
   });
   it("有条件关系：条件待判的相破判不了；卯月子卯不破；子未见面就穿", () => {
@@ -187,7 +189,8 @@ describe("墓库", () => {
     expect(ok("tomb", ctxB, { positions: ["day"], ofTenGods: ["比劫"] })).toBe(true); // 未木库
     expect(ok("tomb", ctxB, { ofTenGods: ["食伤"], stemTenGods: ["伤官"], min: 2 })).toBe(true); // 丙戌 ×2，火库
     expect(ok("tomb", ctxA, { ofElements: ["水"] })).toBe(false);
-    expect(() => run("tomb", ctxB, { ofTenGods: ["财"] })).toThrow(BaziUndeterminedError);
+    expect(ok("tomb", ctxB, { ofTenGods: ["财"] })).toBe(false); // 土归辰（引擎缺省），盘中无辰
+    expect(ok("tomb", { chart: { ...B, input: { ...B.input, earthTomb: "戌" } } }, { ofElements: ["土"], min: 2 })).toBe(true);
   });
   it("天干入墓", () => {
     expect(ok("tombEntrant", ctxB, { tomb: { branches: ["戌"] }, entrant: { tenGods: ["伤官"] }, min: 2 })).toBe(true);

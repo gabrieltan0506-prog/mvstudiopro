@@ -21,7 +21,7 @@ export interface TestChartOptions {
   luck?: Array<{ ganzhi: string; startYear: number }>;
   /** 出生公历年（大限要用；缺省无） */
   birthYear?: number;
-  /** 阴干羊刃取法（缺省 backward：课程视频第 9 课，将为引擎默认） */
+  /** 阴干羊刃取法（缺省 backward：主体系，将为引擎默认） */
   yinRenMode?: "forward" | "backward" | "none";
 }
 

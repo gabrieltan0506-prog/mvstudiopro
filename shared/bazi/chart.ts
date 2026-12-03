@@ -61,18 +61,18 @@ export interface BaziInput {
   splitZiHour?: boolean;
   /** 大运步数（默认 12 步 = 120 年） */
   luckSteps?: number;
-  /** 阴干羊刃取法（默认 backward：乙寅丁巳己巳辛申癸亥，依据课程视频第 9 课；可显式传 forward / none） */
+  /** 阴干羊刃取法（默认 backward：乙寅丁巳己巳辛申癸亥，依据主体系；可显式传 forward / none） */
   yinRenMode?: YinRenMode;
   /** 土之墓库（默认 辰，土随水） */
   earthTomb?: EarthTombBranch;
   /**
    * 暗合 / 自合 / 反吟 / 根基 / 透干 的取法（各项默认见 extras.ts：
-   * 暗合、自合、根基 默认按课件表；反吟默认天克地冲；透干默认同一干透出）。
+   * 暗合、自合、根基 默认按主体系资料表；反吟默认天克地冲；透干默认同一干透出）。
    */
   extras?: ExtrasOptions;
   /**
    * 应期所需结构计算的取法（1.2.0 起）：关系口径、墓库状态机、虚实、十二长生、空亡起旬。
-   * 各项默认见 pending.ts / tombState.ts / xushi.ts / changsheng.ts；关系口径 1.4.0 起默认 mangpai（课程视频第 4、5 课）。
+   * 各项默认见 pending.ts / tombState.ts / xushi.ts / changsheng.ts；关系口径 1.4.0 起默认 mangpai（主体系）。
    */
   structure?: StructureOptions;
 }
@@ -131,9 +131,9 @@ export interface BaziChart {
     tombs: TombInfo[];
     luRen: LuRenHit[];
     void: VoidInfo[];
-    /** 暗合（地支藏干相合；默认只列课件四组） */
+    /** 暗合（地支藏干相合；默认只列主体系资料四组） */
     hiddenCombines: HiddenCombine[];
-    /** 自合（一柱之内天干合本支藏干；默认只认课件九柱） */
+    /** 自合（一柱之内天干合本支藏干；默认只认主体系资料九柱） */
     selfCombines: SelfCombine[];
     /** 原局内部伏吟（整柱 / 天干 / 地支） */
     fuyin: FuyinFanyin[];
@@ -149,7 +149,7 @@ export interface BaziChart {
     virtualStems: VirtualStemInfo[];
     /** 原局「待」状态：被合、相冲、入墓、空亡、虚透、临绝（1.2.0 起） */
     pending: PendingState[];
-    /** 十二长生：星运与自坐（1.2.0 起，取法待视频确认） */
+    /** 十二长生：星运与自坐（1.2.0 起，取法待确认） */
     changsheng: ChangshengInfo;
   };
 }
@@ -170,7 +170,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.5.0";
+export const ENGINE_VERSION = "bazi-engine/1.5.1";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {

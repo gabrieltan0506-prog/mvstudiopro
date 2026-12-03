@@ -1,7 +1,7 @@
 /**
  * 应期时间层 timing.ts 测试。
  *
- * 夹具全部为自编出生时间排出的盘（不用课程命例）：
+ * 夹具全部为自编出生时间排出的盘（不用外部命例）：
  * - c：1990-05-15 10:30 男（庚午 辛巳 庚辰 辛巳；大运 壬午 1997-08-26 18:30 交运，顺排，每十年一步）。
  * 期望值来源（诚实标注）：
  * [R] 独立参照：__fixtures__/lunarJavascriptReference.ts（lunar-javascript 生成）的节气时刻与日柱；
@@ -194,7 +194,7 @@ describe("岁运到位 [S]", () => {
     const r = a.filter((x) => x.kind === "rootLand");
     expect(r.map((x) => x.target.position)).toEqual(["year", "month", "day", "hour"]);
     expect(r.every((x) => x.grade === "hard")).toBe(true);
-    // 课件根基表下 寅 不是金根；按藏干推（hiddenStems）也不是
+    // 主体系资料根基表下 寅 不是金根；按藏干推（hiddenStems）也不是
     expect(detectArrivals(c, { position: "luck", stem: "甲", branch: "寅" }).filter((x) => x.kind === "rootLand")).toEqual([]);
   });
   it("半禄：默认不输出；开启后为 soft（丁见未）", () => {

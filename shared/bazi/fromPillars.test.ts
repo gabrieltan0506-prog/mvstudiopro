@@ -1,6 +1,6 @@
 /**
  * buildBaziChartFromPillars 测试。
- * 夹具全部为自编出生时间经 buildBaziChart 排出的四柱（[S] 自行推导），不使用课程命例。
+ * 夹具全部为自编出生时间经 buildBaziChart 排出的四柱（[S] 自行推导），不使用外部命例。
  */
 import { describe, expect, it } from "vitest";
 import { buildBaziChart, getYearsContext, type BaziInput } from "./chart";

@@ -3,9 +3,9 @@
  *
  * 只做确定性计算，不含断语，不调用模型。纯函数：同样输入必得同样输出。
  *
- * 取法依据（站长 2026-12-03）：只按课程视频，不按课件。
- * - 视频已讲到并确认的，直接采用，basis 标 "video"；
- * - 视频未讲到的，按外部公开实现的通行做法做成可切换选项，注释写「待视频确认」，basis 标 "external"；
+ * 取法依据（负责人确认）：只按主体系讲授的取法，不按书面资料表。
+ * - 主体系已讲到并确认的，直接采用，basis 标 "video"；
+ * - 主体系未讲到的，按外部公开实现的通行做法做成可切换选项，注释写「待确认」，basis 标 "external"；
  *   默认值取「不下结论 / 最保守」的一档（宁可判不了也不硬判）。
  * - 凡会直接影响「断哪一年 / 哪一月」的选项，结果里都带 basis 字段说明用的是哪一档，便于以后回填。
  *
@@ -35,7 +35,7 @@ import type { PillarDetail } from "./types";
 /** 时间层计算接受的盘：完整排盘或四柱盘 */
 export type TimingChart = BaziChart | BaziChartFromPillars;
 
-/** 取法来源：video = 课程视频已确认；external = 外部通行做法（待视频确认） */
+/** 取法来源：video = 主体系已确认；external = 外部通行做法（待确认） */
 export type TimingBasisSource = "video" | "external";
 
 /** 流日在关系 / 到位检测中的位置标签 */
@@ -44,7 +44,7 @@ export const DAY_FLOW_POSITION = "dayFlow" as const;
 // ---------------- 选项 ----------------
 
 /**
- * 大运分运方式（待视频确认）：
+ * 大运分运方式（待确认）：
  * - whole（默认，最保守）：一步大运十年干支统看，不按前后五年切分；
  * - halves：外部通行做法，前五年看运干、后五年看运支（以交运时刻起算），遇统看条件则统看。
  * 两种方式下结果都给出「按位置的前后半段」（positionalHalf），供规则层自行取用。
@@ -52,21 +52,21 @@ export const DAY_FLOW_POSITION = "dayFlow" as const;
 export type LuckSplitMode = "halves" | "whole";
 
 /**
- * 禄的取法（课程视频第 9 课；站长裁定「禄按老师说的取」）：
+ * 禄的取法（按主体系取法，负责人确认）：
  * - course（默认）：禄 = 通行十干禄（甲寅 乙卯 丙巳 丁午 戊巳 己午 庚申 辛酉 壬亥 癸子，戊随丙、己随丁）；
  *   仅当原局四支里没有该干的禄支时，以其羊刃支（按盘上 yinRenMode）作半禄（kind 仍为 lu，grade = soft，luExtension = true）。
  *   原局有禄时刃不算禄。火土共禄共刃（丙戊禄巳刃午，丁己禄午刃巳）由通行禄表与羊刃表自然得出。
- *   这解释了别课「丁见巳称禄」「乙见寅称禄」「巳是己土的禄」。半禄须看盘，见 luBranchesInChart。
+ *   这解释了他处「丁见巳称禄」「乙见寅称禄」「巳是己土的禄」。半禄须看盘，见 luBranchesInChart。
  * - standard：只取通行表，刃永不算禄。
  */
 export type LuMode = "standard" | "course";
 
 /**
- * 流年交接点（待视频确认）：
+ * 流年交接点（待确认）：
  * - lichun（默认）：立春精确时刻（与年柱约定一致，外部通行做法）；
  * - dongzhi：冬至精确时刻（干支年 Y 自 Y−1 年冬至起）；
  * - gregorian：公历 1 月 1 日 0 时（出生地钟表时）。
- * 视频只说「年末已进下一年之气」，未给交接点；各档不一致的时段在结果里以 contested 标出，不硬判。
+ * 主体系只说「年末已进下一年之气」，未给交接点；各档不一致的时段在结果里以 contested 标出，不硬判。
  * 流月一律以「节」为界（与 months.ts 相同），不受此项影响。
  */
 export type YearBoundaryMode = "lichun" | "dongzhi" | "gregorian";
@@ -78,7 +78,7 @@ export interface DaxianSegment {
   toAge: number | null;
 }
 
-/** 内置大限表名（均待视频确认） */
+/** 内置大限表名（均待确认） */
 export type DaxianTableName = "eighteen" | "fifteen";
 
 /** 全部选项 */
@@ -86,11 +86,11 @@ export interface TimingOptions {
   luckSplitMode?: LuckSplitMode;
   luMode?: LuMode;
   /**
-   * 根的取法（rootOf 的 rootMode）。默认 chart：沿用盘上 input.extras.rootMode（引擎默认根基表，站长指定保留）。
-   * 视频已讲的分级（墓库藏干为实根、寅申巳亥中气 / 余气为气根）体现在 grade 上。
+   * 根的取法（rootOf 的 rootMode）。默认 chart：沿用盘上 input.extras.rootMode（引擎默认根基表，负责人指定保留）。
+   * 主体系已讲的分级（墓库藏干为实根、寅申巳亥中气 / 余气为气根）体现在 grade 上。
    */
   rootMode?: RootMode | "chart";
-  /** 是否输出半禄（丁见未、癸见丑；待视频确认）。默认 false（最保守）；输出时一律 grade = soft */
+  /** 是否输出半禄（丁见未、癸见丑；待确认）。默认 false（最保守）；输出时一律 grade = soft */
   includeHalfLu?: boolean;
   yearBoundary?: YearBoundaryMode;
   /** 大限表：内置名或自定义表。默认 eighteen；结果同时给出另一内置表的落点以便对照 */
@@ -99,7 +99,7 @@ export interface TimingOptions {
   formationRequireNatal?: boolean;
 }
 
-/** 选项默认值（凡 external 者均待视频确认） */
+/** 选项默认值（凡 external 者均待确认） */
 export const DEFAULT_TIMING_OPTIONS: Required<TimingOptions> = {
   luckSplitMode: "whole",
   luMode: "course",
@@ -117,18 +117,18 @@ export function normalizeTimingOptions(o: TimingOptions = {}): Required<TimingOp
 
 /** 各选项的来源性质（写进结果的 basis，便于回填） */
 export const TIMING_OPTION_BASIS: Record<keyof TimingOptions, { source: TimingBasisSource; noteZh: string }> = {
-  luckSplitMode: { source: "external", noteZh: "大运维持统看、不分前后五年（站长 2026-12-04 确认；考题台对比有明显差距再改）；前五年运干、后五年运支为外部做法，保留为选项" },
-  luMode: { source: "video", noteZh: "禄按课程视频第 9 课取（站长裁定按老师说的取）：禄用通行十干禄表（戊随丙在巳、己随丁在午）；原局四支没有该干之禄时，以其羊刃（按盘上阴刃取法，默认 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥）作半个禄，记 soft；原局有禄时刃不算禄；火土共禄共刃。standard 档只取通行表" },
-  rootMode: { source: "video", noteZh: "根沿用引擎 extras 现有默认根基表（站长指定保留）；墓库藏干为实根、寅申巳亥中气为气根（记 soft）：视频已讲" },
-  includeHalfLu: { source: "external", noteZh: "半禄（丁未、癸丑）为外部说法，待视频确认；默认不输出" },
-  yearBoundary: { source: "external", noteZh: "立春为界为外部通行做法；视频只说年末已进下一年之气，交接点待视频确认" },
-  daxianTable: { source: "external", noteZh: "四柱大限年龄段为外部说法，待视频确认" },
-  formationRequireNatal: { source: "external", noteZh: "跨层成局记 formation、不标化：外部通行做法，待视频确认" },
+  luckSplitMode: { source: "external", noteZh: "大运维持统看、不分前后五年（负责人确认；考题台对比有明显差距再改）；前五年运干、后五年运支为外部做法，保留为选项" },
+  luMode: { source: "video", noteZh: "禄按主体系取（负责人确认）：禄用通行十干禄表（戊随丙在巳、己随丁在午）；原局四支没有该干之禄时，以其羊刃（按盘上阴刃取法，默认 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥）作半个禄，记 soft；原局有禄时刃不算禄；火土共禄共刃。standard 档只取通行表" },
+  rootMode: { source: "video", noteZh: "根沿用引擎 extras 现有默认根基表（负责人指定保留）；墓库藏干为实根、寅申巳亥中气为气根（记 soft）：主体系已讲" },
+  includeHalfLu: { source: "external", noteZh: "半禄（丁未、癸丑）为外部说法，待确认；默认不输出" },
+  yearBoundary: { source: "external", noteZh: "立春为界为外部通行做法；主体系只说年末已进下一年之气，交接点待确认" },
+  daxianTable: { source: "external", noteZh: "四柱大限年龄段为外部说法，待确认" },
+  formationRequireNatal: { source: "external", noteZh: "跨层成局记 formation、不标化：外部通行做法，待确认" },
 };
 
 // ---------------- 表 ----------------
 
-/** 半禄（外部说法，待视频确认）：丁见未、癸见丑。另说 己见未、戊见戌 等不采 */
+/** 半禄（外部说法，待确认）：丁见未、癸见丑。另说 己见未、戊见戌 等不采 */
 export const HALF_LU: Readonly<Partial<Record<Stem, Branch>>> = { 丁: "未", 癸: "丑" };
 
 /**
@@ -140,10 +140,10 @@ export const YUANSHEN: Readonly<Partial<Record<Branch, Stem>>> = {
 
 /** 四库 */
 const STORAGE: readonly Branch[] = ["辰", "戌", "丑", "未"];
-/** 四隅神（寅申巳亥）：中气 / 余气为气根（视频：虚气，可不作根） */
+/** 四隅神（寅申巳亥）：中气 / 余气为气根（主体系：虚气，可不作根） */
 const CORNER: readonly Branch[] = ["寅", "申", "巳", "亥"];
 
-/** 内置大限表（虚岁，均待视频确认） */
+/** 内置大限表（虚岁，均待确认） */
 export const DAXIAN_TABLES: Record<DaxianTableName, readonly DaxianSegment[]> = {
   /** 年 1–18、月 18–35、日 35–55、时 55 以后（分界岁两段相接，落在分界岁时归后一段并标 overlap） */
   eighteen: [
@@ -375,7 +375,7 @@ export interface AnnualAt {
 }
 
 /**
- * 某时刻（UTC 毫秒）所在的流年（干支年）。默认以立春为界（待视频确认）。
+ * 某时刻（UTC 毫秒）所在的流年（干支年）。默认以立春为界（待确认）。
  * timezoneOffsetMinutes 只用于 gregorian 档（公历元旦按哪个时区算），默认 480。
  */
 export function annualPillarAt(
@@ -623,8 +623,8 @@ function earlyTriggersOf(
  *
  * - 前后半段以交运时刻起算（交运后 60 个月起为运支）；无交运时刻（四柱盘）按公历年近似：
  *   交运年起 5 个公历年为运干，其后为运支（basis.time = gregorianYear，uncertain = true）。
- * - 统看三条件（待视频确认）：流年干与运干五合；流年支与运支六冲；运干与运支同五行（干支一气）。
- * - luckSplitMode 默认 whole（最保守，待视频确认）：effective 恒为 whole，但 positionalHalf 与统看条件照常给出。
+ * - 统看三条件（待确认）：流年干与运干五合；流年支与运支六冲；运干与运支同五行（干支一气）。
+ * - luckSplitMode 默认 whole（最保守，待确认）：effective 恒为 whole，但 positionalHalf 与统看条件照常给出。
  */
 export function luckHalfOf(chart: TimingChart, at: TimingPoint, options: TimingOptions = {}): LuckHalfResult {
   const o = normalizeTimingOptions(options);
@@ -706,7 +706,7 @@ export interface AnnualSpan {
 }
 
 /**
- * 按流年交接点（默认立春，待视频确认）列出每个干支年的起止、年内是否交运及交运时刻、交运前后各属哪步大运与哪一半。
+ * 按流年交接点（默认立春，待确认）列出每个干支年的起止、年内是否交运及交运时刻、交运前后各属哪步大运与哪一半。
  * 不改变 getYearsContext 的行为（后者仍按公历年整体标注）。
  */
 export function getAnnualSpans(chart: TimingChart, query: YearQuery, options: TimingOptions = {}): AnnualSpan[] {
@@ -783,12 +783,12 @@ export interface Arrival {
 }
 
 const ARRIVAL_BASIS: Record<ArrivalKind, { source: TimingBasisSource; noteZh: string }> = {
-  sameChar: { source: "video", noteZh: "同字出现即到位（视频有此用法）" },
-  lu: { source: "video", noteZh: "岁运地支见原局天干之禄（视频有此用法）；禄用通行表，原局无禄时以刃作半禄（第 9 课，记 soft）" },
-  yuanshen: { source: "external", noteZh: "原身（地支本气之干）到位：外部通行做法，待视频确认；辰戌丑未无原身" },
-  halfLu: { source: "external", noteZh: "半禄：外部说法，待视频确认；一律 soft" },
-  hiddenReveal: { source: "external", noteZh: "岁运天干为原局地支藏干（透出）：外部通行做法，待视频确认；寅申巳亥中余气为气、记 soft（视频）" },
-  rootLand: { source: "video", noteZh: "岁运地支为原局天干之根（落地）（视频有此用法）；气根记 soft" },
+  sameChar: { source: "video", noteZh: "同字出现即到位（主体系有此用法）" },
+  lu: { source: "video", noteZh: "岁运地支见原局天干之禄（主体系有此用法）；禄用通行表，原局无禄时以刃作半禄（主体系，记 soft）" },
+  yuanshen: { source: "external", noteZh: "原身（地支本气之干）到位：外部通行做法，待确认；辰戌丑未无原身" },
+  halfLu: { source: "external", noteZh: "半禄：外部说法，待确认；一律 soft" },
+  hiddenReveal: { source: "external", noteZh: "岁运天干为原局地支藏干（透出）：外部通行做法，待确认；寅申巳亥中余气为气、记 soft（主体系）" },
+  rootLand: { source: "video", noteZh: "岁运地支为原局天干之根（落地）（主体系有此用法）；气根记 soft" },
 };
 
 function natalTargets(chart: TimingChart): Arrival["target"][] {
@@ -912,7 +912,7 @@ function lookupDaxian(table: readonly DaxianSegment[], age: number): { seg: Daxi
 }
 
 /**
- * 四柱大限：某虚岁（或某公历年）落在哪一柱的年龄段。年龄段表可配置（待视频确认）。
+ * 四柱大限：某虚岁（或某公历年）落在哪一柱的年龄段。年龄段表可配置（待确认）。
  * 以 { year } 查询而出生年未知（四柱盘未选定出生年）时返回 null。
  */
 export function daxianOf(chart: TimingChart, q: { age: number } | { year: number }, options: TimingOptions = {}): DaxianResult | null {
@@ -1161,7 +1161,7 @@ function beijingDate(utcMs: number): { year: number; month: number; day: number 
  * 某流月（干支年 ganzhiYear 的第 monthNo 月，1 = 寅月，以「节」为界，同 months.ts）内每一天的日柱。
  * - 日期按北京时间公历日；日柱用引擎的 dayGanzhiIndex（按公历日，不考虑 23 点子时换日）；
  * - 月界当天（交节时刻所在的北京日期）归入后一个月：即本月首日为交本月之节的那一天（boundaryDay = true），
- *   交下月之节的那一天不在本月内。月界日内交节之前的时辰严格说仍属上月（外部通行做法，待视频确认）。
+ *   交下月之节的那一天不在本月内。月界日内交节之前的时辰严格说仍属上月（外部通行做法，待确认）。
  */
 export function getDaysOfMonth(chart: TimingChart, ganzhiYear: number, monthNo: number): DayFlow[] {
   const m = monthSpanOf(ganzhiYear, monthNo);
@@ -1251,7 +1251,7 @@ export function findTriggerDays(
   const monthGz = m.stem + m.branch;
   const days = getDaysOfMonth(chart, ganzhiYear, monthNo);
   const out: TriggerDayGroup[] = [];
-  const basis = { source: "external" as TimingBasisSource, noteZh: "流日触发（同字 / 禄 / 原身 / 冲 / 合）为外部通行做法，待视频确认；月界日归后月" };
+  const basis = { source: "external" as TimingBasisSource, noteZh: "流日触发（同字 / 禄 / 原身 / 冲 / 合）为外部通行做法，待确认；月界日归后月" };
   for (let ti = 0; ti < targets.length; ti++) {
     const t = targets[ti];
     const groups: TriggerDayGroup[] = [];

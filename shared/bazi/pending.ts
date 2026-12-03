@@ -9,10 +9,10 @@
  * - entombed：入墓之字（按 tombState 的入墓取法；所在库在原局已开的不列）；
  * - void：落空亡的原局地支（默认只以日柱起旬）；
  * - virtual：虚透之干（按 xushi）；
- * - jue：天干自坐「绝」（依赖十二长生，课程视频未讲，disputed = true）。
- * 原局关系一律按作用距离过滤：隔两柱不作用（课程视频第 1 课 43:09、第 2 课 38:40、96:33「戊癸太远合不到」）。
+ * - jue：天干自坐「绝」（依赖十二长生，主体系未讲，disputed = true）。
+ * 原局关系一律按作用距离过滤：隔两柱不作用（主体系「戊癸太远合不到」）。
  *
- * 岁运解除（detectPendingRelease）——外部通行做法（待视频确认）：
+ * 岁运解除（detectPendingRelease）——外部通行做法（待确认）：
  * 待冲逢冲、待合逢合、墓逢冲刑、空逢填实或冲、虚逢填实（得禄 / 得实根）、绝逢生（生或扶）。
  * 流年、流月自身不论空亡：它们的地支等于空亡支时算「填实」，不算它本身落空。
  */
@@ -141,6 +141,20 @@ const key = (r: CharRef) => `${r.position}.${r.kind}`;
 
 /** 原局的「待」状态 */
 export function detectPendingStates(chart: PendingChartLike, override?: StructureOptions): PendingState[] {
+  // 同一盘、缺省取法时结果不变（纯函数），按盘对象缓存；返回副本，调用方改数组不影响缓存
+  if (override === undefined && chart && typeof chart === "object") {
+    const hit = PENDING_CACHE.get(chart);
+    if (hit) return hit.slice();
+    const v = computePendingStates(chart);
+    PENDING_CACHE.set(chart, v);
+    return v.slice();
+  }
+  return computePendingStates(chart, override);
+}
+
+const PENDING_CACHE = new WeakMap<object, PendingState[]>();
+
+function computePendingStates(chart: PendingChartLike, override?: StructureOptions): PendingState[] {
   const o = structureOptionsOf(chart, override);
   const natal = natalPillarsOf(chart);
   const out: PendingState[] = [];

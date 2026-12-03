@@ -2,8 +2,8 @@
  * 原局「待」状态与岁运解除、以及 1.2.0 接入 chart / months / fromPillars 的测试。
  *
  * 期望值来源（诚实标注）：
- * [V] 课程视频定论：隔两柱原局不作用（含「戊癸太远合不到」）。
- * [T] 外部通行做法（待视频确认）：待冲逢冲、待合逢合、墓逢冲刑、空逢填实或冲、虚逢填实、绝逢生。
+ * [V] 主体系定论：隔两柱原局不作用（含「戊癸太远合不到」）。
+ * [T] 外部通行做法（待确认）：待冲逢冲、待合逢合、墓逢冲刑、空逢填实或冲、虚逢填实、绝逢生。
  * [S] 自行推导：接入后的字段与直接调用检测函数一致。
  * 夹具为自编四柱。
  */
@@ -88,7 +88,7 @@ describe("原局「待」状态", () => {
     expect(rel.map((r) => r.relation)).toEqual(["fill"]);
   });
 
-  it("入墓只发生在墓上（1.4.0，课程视频第 5 课）：亥、子已出来 → 辰为库已开，不列 entombed", () => {
+  it("入墓只发生在墓上（1.4.0，主体系）：亥、子已出来 → 辰为库已开，不列 entombed", () => {
     const c2 = chartLike(["甲辰", "乙亥", "丙子", "丁酉"]);
     expect(detectPendingStates(c2).filter((p) => p.kind === "entombed")).toHaveLength(0);
   });
@@ -110,7 +110,7 @@ describe("接入 chart / months / fromPillars [S]", () => {
   const input = { year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" as const };
   const c = buildBaziChart(input);
   it("natal 新字段与直接计算一致；input.structure 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.5.0");
+    expect(c.engineVersion).toBe("bazi-engine/1.5.1");
     expect(c.input.structure!.relationProfile).toBe("mangpai");
     expect(c.input.structure!.archMode).toBe("adjacentOrWang");
     expect(c.input.structure!.tomb.entryRule).toBe("whitelist");

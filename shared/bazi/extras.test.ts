@@ -2,10 +2,10 @@
  * 暗合、自合、伏吟 / 反吟、天干根基、透干 测试。
  *
  * 期望值来源（诚实标注）：
- * [C] 课件表：「暗合自合破」页（暗合四组、自合九柱）、「天干根基」页（按五行的根基表）。
- *     课件中出现过的练习盘只取其四柱干支作输入，期望值按课件表手算（课件本身没有书面答案）。
+ * [C] 主体系资料表：「暗合自合破」页（暗合四组、自合九柱）、「天干根基」页（按五行的根基表）。
+ *     主体系资料中出现过的练习盘只取其四柱干支作输入，期望值按主体系资料表手算（主体系资料本身没有书面答案）。
  * [S] 自行推导：由 constants.HIDDEN_STEMS 与天干五合独立重算，与实现的查表互相印证。
- * [T] 课件未写、按通行说法的部分（伏吟、反吟、透干、按藏干推的根），按选项分别覆盖。
+ * [T] 主体系资料未写、按通行说法的部分（伏吟、反吟、透干、按藏干推的根），按选项分别覆盖。
  */
 import { describe, expect, it } from "vitest";
 import { BRANCHES, HIDDEN_STEMS, STEMS, STEM_ELEMENT, ganzhiFromIndex, type Branch, type Stem } from "./constants";
@@ -26,7 +26,7 @@ const pos = (r: { members: Array<{ position: string }> }) => r.members.map((m) =
 const COMBINE_DIFF5 = (a: Stem, b: Stem) => Math.abs(STEMS.indexOf(a) - STEMS.indexOf(b)) === 5;
 
 describe("暗合", () => {
-  it("课件四组 [C]：午亥 子巳 寅丑 卯申，各组的藏干五合 [S]", () => {
+  it("主体系资料四组 [C]：午亥 子巳 寅丑 卯申，各组的藏干五合 [S]", () => {
     expect(HIDDEN_COMBINES_COURSE.map(([a, b]) => a + b)).toEqual(["午亥", "子巳", "寅丑", "卯申"]);
     const fmt = (x: Branch, y: Branch) => hiddenStemCombinesBetween(x, y).map((p) => `${p.a.stem}${p.b.stem}${p.element}`);
     expect(fmt("午", "亥")).toEqual(["丁壬木", "己甲土"]);
@@ -43,7 +43,7 @@ describe("暗合", () => {
     }
   });
 
-  it("默认（course）只列课件四组，顺序无关", () => {
+  it("默认（course）只列主体系资料四组，顺序无关", () => {
     for (const [a, b] of HIDDEN_COMBINES_COURSE) {
       for (const [x, y] of [[a, b], [b, a]] as const) {
         const r = detectHiddenCombines([P("a", "甲" + x), P("b", "甲" + y)].map((p) => ({ ...p, stem: "甲" as Stem })));
@@ -52,11 +52,11 @@ describe("暗合", () => {
         expect(r[0].members.map((m) => m.char)).toEqual([x, y]);
       }
     }
-    // 子戌 藏干 癸戊 相合，但不在课件表
+    // 子戌 藏干 癸戊 相合，但不在主体系资料表
     expect(detectHiddenCombines([P("a", "甲子"), P("b", "甲戌")])).toEqual([]);
   });
 
-  it("hiddenStems 模式：凡藏干相合皆列，课件四组 inCourseTable = true，其余 false [S]", () => {
+  it("hiddenStems 模式：凡藏干相合皆列，主体系资料四组 inCourseTable = true，其余 false [S]", () => {
     let listed = 0, other = 0;
     for (let i = 0; i < 12; i++) for (let j = i; j < 12; j++) {
       const r = detectHiddenCombines([
@@ -75,24 +75,24 @@ describe("暗合", () => {
     expect(detectHiddenCombines([P("a", "甲辰"), P("b", "丙辰")], "hiddenStems")).toHaveLength(1);
   });
 
-  it("课件「暗合聯系」盘 己亥 丁卯 辛卯 丙申：卯申暗合两处（月-时、日-时）[C]", () => {
+  it("主体系资料「暗合聯系」盘 己亥 丁卯 辛卯 丙申：卯申暗合两处（月-时、日-时）[C]", () => {
     const r = detectHiddenCombines(natal("己亥", "丁卯", "辛卯", "丙申"));
     expect(r.map(pos)).toEqual(["month-hour", "day-hour"]);
     expect(r.every((x) => x.members.map((m) => m.char).join("") === "卯申")).toBe(true);
   });
 
-  it("课件练习盘 丙子 庚子 癸巳 丁巳：子巳暗合四处 [C]", () => {
+  it("主体系资料练习盘 丙子 庚子 癸巳 丁巳：子巳暗合四处 [C]", () => {
     const r = detectHiddenCombines(natal("丙子", "庚子", "癸巳", "丁巳"));
     expect(r.map(pos)).toEqual(["year-day", "year-hour", "month-day", "month-hour"]);
   });
 
-  it("课件练习盘 癸酉 乙卯 戊申 壬戌（问卯申合）：月-日 卯申暗合 [C]", () => {
+  it("主体系资料练习盘 癸酉 乙卯 戊申 壬戌（问卯申合）：月-日 卯申暗合 [C]", () => {
     expect(detectHiddenCombines(natal("癸酉", "乙卯", "戊申", "壬戌")).map(pos)).toEqual(["month-day"]);
   });
 });
 
 describe("自合", () => {
-  it("课件九柱 [C]，每柱都能由藏干推出 [S]", () => {
+  it("主体系资料九柱 [C]，每柱都能由藏干推出 [S]", () => {
     expect(SELF_COMBINES_COURSE).toEqual(["甲午", "丙戌", "丁亥", "戊子", "己亥", "辛巳", "壬午", "壬戌", "癸巳"]);
     const fmt = (gz: string) => {
       const r = selfCombineOf(gz[0] as Stem, gz[1] as Branch)!;
@@ -104,7 +104,7 @@ describe("自合", () => {
     ]);
   });
 
-  it("六十甲子穷举：按藏干推共 12 柱 = 课件九柱 + 乙巳 戊辰 庚辰 [S]", () => {
+  it("六十甲子穷举：按藏干推共 12 柱 = 主体系资料九柱 + 乙巳 戊辰 庚辰 [S]", () => {
     const derived: string[] = [];
     for (let i = 0; i < 60; i++) {
       const { stem, branch } = ganzhiFromIndex(i);
@@ -126,12 +126,12 @@ describe("自合", () => {
     ]);
   });
 
-  it("课件练习「己亥自合如何理解？」盘 辛未 己亥 己亥 己巳：月、日两柱自合 [C]", () => {
+  it("主体系资料练习「己亥自合如何理解？」盘 辛未 己亥 己亥 己巳：月、日两柱自合 [C]", () => {
     const r = detectSelfCombines(natal("辛未", "己亥", "己亥", "己巳"));
     expect(r.map((s) => [s.position, s.ganzhi, s.hiddenStem])).toEqual([["month", "己亥", "甲"], ["day", "己亥", "甲"]]);
   });
 
-  it("课件练习盘 癸酉 壬戌 壬午 癸卯：壬戌（月）、壬午（日）自合 [C]", () => {
+  it("主体系资料练习盘 癸酉 壬戌 壬午 癸卯：壬戌（月）、壬午（日）自合 [C]", () => {
     expect(detectSelfCombines(natal("癸酉", "壬戌", "壬午", "癸卯")).map((s) => s.position)).toEqual(["month", "day"]);
   });
 });
@@ -165,7 +165,7 @@ describe("反吟", () => {
     expect(pair("甲子", "戊子")).toEqual([]); // 单干相克（非四冲）不单列
   });
 
-  it("课件练习盘 辛未 己亥 己亥 己巳（巳亥否相冲）：月-时、日-时 地支反吟 [C][T]", () => {
+  it("主体系资料练习盘 辛未 己亥 己亥 己巳（巳亥否相冲）：月-时、日-时 地支反吟 [C][T]", () => {
     const r = detectFanyin(natal("辛未", "己亥", "己亥", "己巳"));
     expect(r.map((x) => [pos(x), x.scope])).toEqual([["month-hour", "branch"], ["day-hour", "branch"]]);
   });
@@ -188,7 +188,7 @@ describe("反吟", () => {
 });
 
 describe("天干根基", () => {
-  it("课件根基表 [C]：五行 → 地支", () => {
+  it("主体系资料根基表 [C]：五行 → 地支", () => {
     expect(ROOT_TABLE_COURSE).toEqual({
       木: ["寅", "卯", "辰", "未"], 火: ["巳", "午", "未", "戌"], 土: ["未", "戌", "辰", "丑", "巳", "午"],
       金: ["申", "酉", "丑", "戌"], 水: ["亥", "子", "辰", "丑"],
@@ -199,7 +199,7 @@ describe("天干根基", () => {
     }
   });
 
-  it("课件表每一项都有同五行藏干；按藏干推比课件多出 亥(木) 寅(火) 寅申(土) 巳(金) 申(水) [S]", () => {
+  it("主体系资料表每一项都有同五行藏干；按藏干推比主体系资料多出 亥(木) 寅(火) 寅申(土) 巳(金) 申(水) [S]", () => {
     const extra: Record<string, string[]> = {};
     for (const s of ["甲", "丙", "戊", "庚", "壬"] as Stem[]) {
       const el = STEM_ELEMENT[s];
@@ -234,7 +234,7 @@ describe("天干根基", () => {
     expect(k("丙", "寅", { rootMode: "hiddenStems" })).toEqual(["中气"]);
   });
 
-  it("课件练习盘 壬申 甲辰 癸亥 乙卯：申不为壬癸之根（课件表），按藏干推则为根 [C]", () => {
+  it("主体系资料练习盘 壬申 甲辰 癸亥 乙卯：申不为壬癸之根（主体系资料表），按藏干推则为根 [C]", () => {
     const ps = natal("壬申", "甲辰", "癸亥", "乙卯");
     const show = (rs: ReturnType<typeof detectRoots>) =>
       Object.fromEntries(rs.map((r) => [r.position + r.stem, r.roots.map((x) => x.branchPosition)]));
@@ -249,7 +249,7 @@ describe("天干根基", () => {
     expect(yr.roots.find((r) => r.branchPosition === "month")!.samePillar).toBe(false);
   });
 
-  it("课件练习盘 甲子 丙寅 丁丑 甲辰：丙丁在课件表下无根 [C]", () => {
+  it("主体系资料练习盘 甲子 丙寅 丁丑 甲辰：丙丁在主体系资料表下无根 [C]", () => {
     const rs = detectRoots(natal("甲子", "丙寅", "丁丑", "甲辰"));
     expect(rs.map((r) => [r.stem, r.hasRoot])).toEqual([["甲", true], ["丙", false], ["丁", false], ["甲", true]]);
     expect(detectRoots(natal("甲子", "丙寅", "丁丑", "甲辰"), { rootMode: "hiddenStems" })[1].roots.map((r) => r.branchPosition)).toEqual(["month"]);
@@ -257,7 +257,7 @@ describe("天干根基", () => {
 });
 
 describe("透干", () => {
-  it("课件练习盘 辛未 辛丑 乙酉 戊寅：寅中戊透于时干（本柱），丑中辛透年月 [T]", () => {
+  it("主体系资料练习盘 辛未 辛丑 乙酉 戊寅：寅中戊透于时干（本柱），丑中辛透年月 [T]", () => {
     const r = detectRevealed(natal("辛未", "辛丑", "乙酉", "戊寅"));
     const f = (bp: string) => r.filter((x) => x.branchPosition === bp).map((x) => `${x.hiddenStem}${x.role}→${x.stemPosition}`);
     expect(f("hour")).toEqual(["戊余气→hour"]);
@@ -278,7 +278,7 @@ describe("汇总与接入", () => {
   const c = buildBaziChart({ year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" });
 
   it("引擎版本 1.5.0（1.1.0 起有 input.extras）；input.extras 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.5.0");
+    expect(c.engineVersion).toBe("bazi-engine/1.5.1");
     expect(c.input.extras).toEqual(DEFAULT_EXTRAS_OPTIONS);
   });
 
@@ -296,7 +296,7 @@ describe("汇总与接入", () => {
     expect(c.natal.roots).toHaveLength(4);
   });
 
-  it("选项透传：hiddenStems 模式的根不少于课件模式", () => {
+  it("选项透传：hiddenStems 模式的根不少于主体系资料模式", () => {
     const c2 = buildBaziChart({ year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male", extras: { rootMode: "hiddenStems" } });
     expect(c2.input.extras.rootMode).toBe("hiddenStems");
     const n = (x: BaziChart) => x.natal.roots.reduce((s, r) => s + r.roots.length, 0);

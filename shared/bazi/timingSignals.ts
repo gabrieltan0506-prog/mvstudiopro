@@ -4,12 +4,12 @@
  * 只做确定性结构识别，不含断语，不打分（权重由时间点合成层定，标 engineering）。规则层谓词与应期候选的互证类别都从这里取。
  *
  * 来源性质（每个信号、每条判定的 basis 都写明）：
- * - 墓 / 库、开库对照表（辰←戌；戌←辰未丑；未←丑戌；丑←未戌）、字出来即开、闭库只闭墓：video（第 5 课）。
- * - 冲刑即开（站长 2026-12-03 裁定）；开库看力量——刑冲照开，力量比不出来或不占优时只降权、不否决（站长 2026-12-04 确认）。
- * - 体库开用库为做功、用库开体库为破（video：第 5 课）。出处——同五行归库、按出处之库所在柱定家里家外（video：第 5 课）。
- * - 冲、两两刑（丑戌、未戌；丑未按冲）的定义：video（第 5 课）。
+ * - 墓 / 库、开库对照表（辰←戌；戌←辰未丑；未←丑戌；丑←未戌）、字出来即开、闭库只闭墓：video（主体系）。
+ * - 冲刑即开（负责人确认）；开库看力量——刑冲照开，力量比不出来或不占优时只降权、不否决（负责人确认）。
+ * - 体库开用库为做功、用库开体库为破（video：主体系）。出处——同五行归库、按出处之库所在柱定家里家外（video：主体系）。
+ * - 冲、两两刑（丑戌、未戌；丑未按冲）的定义：video（主体系）。
  * - 把以上关系当作「应期信号」用、按时间层逐层比较、反吟取天干相冲且地支六冲、交运当年与次年为信号：
- *   外部来源，待视频确认（external-B）。
+ *   外部来源，待确认（external-B）。
  * - 大运整十年到位不再单独当应期信号，只作阶段门条件（本模块不产出大运到位信号）。
  * - 交运时刻维持现有精确折算（luck.ts / getAnnualSpans）；无交运时刻的盘按公历年近似，起运年可能差一年时判不了。
  */
@@ -44,14 +44,14 @@ const posZh = (p: Position) => POS_ZH[p] ?? String(p);
 
 // ---------------- 来源 ----------------
 
-const CONFIRMED_1204 = "站长 2026-12-04 确认";
+const CONFIRMED_OWNER = "负责人确认";
 
 export const TOMB_OPENING_BASIS: Record<"open" | "force" | "direction" | "origin" | "robWealth", BaziBasis> = {
-  open: { source: "video", refs: ["L05"], pendingVideo: false, noteZh: "墓 / 库之分与开库对照表、字出来即开、闭库只闭墓（第 5 课）；冲刑即开（站长 2026-12-03 裁定）" },
-  force: { source: "video", refs: ["L05", "v44-L05-r099", "v44-L05-r104"], pendingVideo: false, noteZh: `须力量大的库开力量小的库（第 5 课）；刑冲照开，力量比不出来或不占优时只降权、不否决（${CONFIRMED_1204}）。区间比较法为外部来源，待视频确认；倍数 k 为工程常数` },
-  direction: { source: "video", refs: ["L05"], pendingVideo: false, noteZh: "体库（印、比劫、食伤库）开用库（财官库）为做功；用库开体库为破财 / 攻身（第 5 课）" },
-  origin: { source: "video", refs: ["L05"], pendingVideo: false, noteZh: "出处：同五行归库（水辰、木未、火戌、金丑），按出处之库所在柱定家里（日时）家外（年月）（第 5 课）" },
-  robWealth: { source: "external-B", refs: ["L05"], pendingVideo: true, noteZh: "开库之字藏劫财、且劫财按出处归家外：外部来源，待视频确认；出处之库只在岁运时按家外论为工程取法，待站长裁定" },
+  open: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "墓 / 库之分与开库对照表、字出来即开、闭库只闭墓（主体系）；冲刑即开（负责人确认）" },
+  force: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: `须力量大的库开力量小的库（主体系）；刑冲照开，力量比不出来或不占优时只降权、不否决（${CONFIRMED_OWNER}）。区间比较法为外部来源，待确认；倍数 k 为工程常数` },
+  direction: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "体库（印、比劫、食伤库）开用库（财官库）为做功；用库开体库为破财 / 攻身（主体系）" },
+  origin: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "出处：同五行归库（水辰、木未、火戌、金丑），按出处之库所在柱定家里（日时）家外（年月）（主体系）" },
+  robWealth: { source: "external-B", refs: ["V05"], pendingVideo: true, noteZh: "开库之字藏劫财、且劫财按出处归家外：外部来源，待确认；出处之库只在岁运时按家外论为工程取法，待负责人确认" },
 };
 
 /** 信号 id */
@@ -60,12 +60,12 @@ export type TimingSignalId = "tombOpen" | "clashDay" | "clashMonth" | "pairPunis
 export type TimingSignalCategory = "tomb" | "palace" | "luckShift";
 
 export const TIMING_SIGNAL_BASIS: Record<TimingSignalId, BaziBasis> = {
-  tombOpen: { source: "external-B", refs: ["L05"], pendingVideo: true, noteZh: "岁运冲刑开原局墓库（墓→库、闭→开、库被再开）作应期信号：开库口径为视频第 5 课与站长裁定；当作应期信号、按时间层比较为外部来源，待视频确认" },
-  clashDay: { source: "external-B", refs: ["L01", "L04"], pendingVideo: true, noteZh: "流年（流月）支冲日支（夫妻宫，第 1、4 课）作应期信号：外部来源，待视频确认" },
-  clashMonth: { source: "external-B", refs: [], pendingVideo: true, noteZh: "流年（流月）支冲月支作应期信号：外部来源，待视频确认" },
-  pairPunish: { source: "external-B", refs: ["L05"], pendingVideo: true, noteZh: "盲派两两刑只论丑戌、未戌，丑未按冲（第 5 课）；作应期信号为外部来源，待视频确认" },
-  fanyin: { source: "external-B", refs: [], pendingVideo: true, noteZh: "反吟取天干相冲且地支六冲（天克地冲），只以地支相冲者不算：外部来源，待视频确认" },
-  luckTransition: { source: "external-B", refs: [], pendingVideo: true, noteZh: "交运当年与次年作应期信号：外部来源，待视频确认（视频第 9、11 课明说没讲交运时间）；交运时刻维持现有精确折算，无交运时刻按公历年近似" },
+  tombOpen: { source: "external-B", refs: ["V05"], pendingVideo: true, noteZh: "岁运冲刑开原局墓库（墓→库、闭→开、库被再开）作应期信号：开库口径为主体系与负责人确认；当作应期信号、按时间层比较为外部来源，待确认" },
+  clashDay: { source: "external-B", refs: ["V01", "V04"], pendingVideo: true, noteZh: "流年（流月）支冲日支（夫妻宫，主体系）作应期信号：外部来源，待确认" },
+  clashMonth: { source: "external-B", refs: [], pendingVideo: true, noteZh: "流年（流月）支冲月支作应期信号：外部来源，待确认" },
+  pairPunish: { source: "external-B", refs: ["V05"], pendingVideo: true, noteZh: "盲派两两刑只论丑戌、未戌，丑未按冲（主体系）；作应期信号为外部来源，待确认" },
+  fanyin: { source: "external-B", refs: [], pendingVideo: true, noteZh: "反吟取天干相冲且地支六冲（天克地冲），只以地支相冲者不算：外部来源，待确认" },
+  luckTransition: { source: "external-B", refs: [], pendingVideo: true, noteZh: "交运当年与次年作应期信号：外部来源，待确认（主体系明说没讲交运时间）；交运时刻维持现有精确折算，无交运时刻按公历年近似" },
 };
 
 // ---------------- 开库 ----------------
@@ -79,7 +79,7 @@ export type TombBodyUse = "体库" | "用库";
 export interface TombOpeningOptions {
   /** 力量比较倍数（缺省 1.5，engineering） */
   forceRatio?: number;
-  /** downgrade（缺省，站长 2026-12-04 确认）：力量不占优只降权；strict：开库方力量明显弱时不计为开 */
+  /** downgrade（缺省，负责人确认）：力量不占优只降权；strict：开库方力量明显弱时不计为开 */
   openRequiresForce?: "downgrade" | "strict";
 }
 

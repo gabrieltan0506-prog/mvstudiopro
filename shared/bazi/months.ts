@@ -20,9 +20,9 @@ import {
 } from "./relations";
 import { getSolarTermsOfYear, type SolarTermInstant } from "./solarTerms";
 import type { PillarDetail } from "./types";
-import { detectLayerStructure, relationOptionsOf, structureOptionsOf, type PendingRelease } from "./pending";
-import type { TombLayerSnapshot } from "./tombState";
-import type { FillVirtualEvent } from "./xushi";
+import { detectPendingRelease, relationOptionsOf, structureOptionsOf, type PendingRelease } from "./pending";
+import { detectTombStates, type TombLayerSnapshot } from "./tombState";
+import { detectFillVirtual, type FillVirtualEvent } from "./xushi";
 
 /** 流月在关系检测中的位置标签 */
 export const MONTH_FLOW_POSITION = "monthFlow" as const;
@@ -101,6 +101,28 @@ export interface MonthContext {
   fillVirtual: FillVirtualEvent[];
   /** 流月之字对原局「待」状态的解除（只列流月本身引起的，1.2.0 起） */
   pendingRelease: PendingRelease[];
+}
+
+/**
+ * 惰性字段：第一次读取时才计算并就地换成普通值（可枚举、可写）。结构识别字段（关系、墓库、暗合、待 / 解除等）较重，
+ * 应期下钻只需流月干支与少数字段，按需计算可省下大半时间；读取结果与立即计算完全相同（纯函数）。
+ */
+function defineLazy<T extends object>(obj: T, key: string, compute: () => unknown): void {
+  const settle = (v: unknown) => Object.defineProperty(obj, key, { value: v, enumerable: true, writable: true, configurable: true });
+  Object.defineProperty(obj, key, {
+    enumerable: true, configurable: true,
+    get() { const v = compute(); settle(v); return v; },
+    set(v: unknown) { settle(v); },
+  });
+}
+
+function memo<T>(f: () => T): () => T {
+  let done = false;
+  let v: T;
+  return () => {
+    if (!done) { v = f(); done = true; }
+    return v;
+  };
 }
 
 /** 节在 getSolarTermsOfYear 结果中的下标：寅月立春(2) … 子月大雪(22)；丑月为次年小寒(0) */
@@ -190,9 +212,10 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
     context.push({ position: "annual", stem: annual.stem, branch: annual.branch });
     const flow: PositionedPillar = { position: MONTH_FLOW_POSITION, stem: monthFlow.stem, branch: monthFlow.branch };
     const all = [...context, flow];
-    const ex = detectExtrasWithExternal(context, [flow], extrasOpts);
+    const ex = memo(() => detectExtrasWithExternal(context, [flow], extrasOpts));
+    const structure = memo(() => structureOptionsOf(chart));
 
-    out.push({
+    const ctx = {
       ganzhiYear: year,
       monthNo: k + 1,
       monthFlow,
@@ -206,13 +229,17 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
       isTransitionMonth,
       luckBasis: precise ? "transitionTime" : "gregorianYear",
       beforeFirstLuck: !luck && !after,
-      relations: detectRelationsWithExternal(context, [flow], relOpts),
-      tombs: detectTombs(all, extrasOpts.earthTomb),
-      luRen: detectLuRen(all, extrasOpts.yinRenMode),
-      void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
-      ...ex,
-      ...detectLayerStructure(chart, [...context.slice(natal.length), flow], [flow]),
-    });
+    } as MonthContext;
+    defineLazy(ctx, "relations", () => detectRelationsWithExternal(context, [flow], relOpts));
+    defineLazy(ctx, "tombs", () => detectTombs(all, extrasOpts.earthTomb));
+    defineLazy(ctx, "luRen", () => detectLuRen(all, extrasOpts.yinRenMode));
+    defineLazy(ctx, "void", () => detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }));
+    for (const k of ["hiddenCombines", "selfCombines", "fuyin", "fanyin", "roots", "revealed"] as const) defineLazy(ctx, k, () => ex()[k]);
+    // 与 detectLayerStructure(chart, [大运, 流年, 流月], [流月]) 同口径，三项分开按需算
+    defineLazy(ctx, "tombStates", () => detectTombStates(all, { ...structure().tomb, dayMaster: chart.dayMaster.stem }));
+    defineLazy(ctx, "fillVirtual", () => detectFillVirtual(natal, [flow], structure().xushi));
+    defineLazy(ctx, "pendingRelease", () => detectPendingRelease(chart, [flow]));
+    out.push(ctx);
   }
   return out;
 }

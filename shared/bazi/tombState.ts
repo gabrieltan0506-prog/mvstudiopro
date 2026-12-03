@@ -1,28 +1,28 @@
 /**
- * 墓库状态机（1.2.0 起；1.4.0 起按课程视频第 5 课改为墓 / 库二分）：每个辰戌丑未在「原局 / 加大运 / 加流年 / 加流月」各层的
+ * 墓库状态机（1.2.0 起；1.4.0 起按主体系改为墓 / 库二分）：每个辰戌丑未在「原局 / 加大运 / 加流年 / 加流月」各层的
  * 墓库之分、状态、造成状态的字与关系、出来的字、库里收了谁、所藏十神。
  *
  * 只做确定性结构识别，不含断语，不调用模型。与 relations.detectTombs 并存（后者不变）。
  *
  * 取法依据：
- * - 四库与出处（第 5 课）：按五行归库——水出辰、木出未、火出戌、金出丑（寅归未、申归丑、亥归辰），不是三合库。
- * - 墓与库（第 5 课）：该五行的字一个都没有出来、也没有刑冲 → 墓（kind = mu）；
+ * - 四库与出处（主体系）：按五行归库——水出辰、木出未、火出戌、金出丑（寅归未、申归丑、亥归辰），不是三合库。
+ * - 墓与库（主体系）：该五行的字一个都没有出来、也没有刑冲 → 墓（kind = mu）；
  *   有「出来的字」（同一快照内任一位置的同五行之干或支，拱出的也算）或被刑冲 → 库（kind = ku）。
- * - 开库（第 5 课 + 站长 2026-12-03 裁定「开库就是刑跟冲」）：字从库中出来，或刑冲 → opened。
- *   刑冲对照：辰←戌；戌←辰、未、丑；未←丑、戌；丑←未、戌。视频另说须力量大的库开力量小的库，
+ * - 开库（按主体系取法，负责人确认：开库即刑冲）：字从库中出来，或刑冲 → opened。
+ *   刑冲对照：辰←戌；戌←辰、未、丑；未←丑、戌；丑←未、戌。主体系另说须力量大的库开力量小的库，
  *   刑冲照判 opened，cause 上标 strengthPending；力量比较在 timingSignals.detectTombOpenings（1.5.0 起）：
- *   力量比不出来或不占优时只降权、不否决（站长 2026-12-04 确认）。
- *   「合来开库」视频没讲，不实现。没有自刑（第 5 课），辰辰不再论。
- * - 闭库（第 5 课 + 站长裁定「合基本上大多是闭库」）：六合（午未、子丑、辰酉、卯戌）只闭「墓」；
+ *   力量比不出来或不占优时只降权、不否决（负责人确认）。
+ *   「合来开库」主体系没讲，不实现。没有自刑（主体系），辰辰不再论。
+ * - 闭库（按主体系取法，负责人确认：六合一般作闭库）：六合（午未、子丑、辰酉、卯戌）只闭「墓」；
  *   已是库或有冲就闭不了（cause 记 none）。轻重：午未、子丑 heavy，辰酉 light，卯戌基本不论闭库（视为化火，记 none）。
- * - 合不能解冲（第 3 课 71:46）：冲与六合同时出现时按 opened。
- * - 作用距离（第 1 课 43:09、第 2 课 38:40）：刑冲、六合在原局隔两柱不作用；「出来的字」不论距离（第 5 课：原局任一位置）。
- * - 1.3.0 的「冲墓待定」（clashCandidate：冲到库里所收之字）与站长裁定「冲就是开」冲突，1.4.0 起不再产生；
+ * - 合不能解冲（主体系）：冲与六合同时出现时按 opened。
+ * - 作用距离（主体系）：刑冲、六合在原局隔两柱不作用；「出来的字」不论距离（主体系：原局任一位置）。
+ * - 1.3.0 的「冲墓待定」（clashCandidate：冲到库里所收之字）与「冲即开库」的取法冲突，1.4.0 起不再产生；
  *   被冲之字本身同五行，按「字出来」已是库、已开。
- * 以下仍为外部通行做法，「待视频确认」，默认取保守档：
- * - 三合 / 半合 / 拱、天干冲 = 引动（stirred），不判开（视频第 5 课只列地支刑冲开库）；
+ * 以下仍为外部通行做法，「待确认」，默认取保守档：
+ * - 三合 / 半合 / 拱、天干冲 = 引动（stirred），不判开（主体系只列地支刑冲开库）；
  * - 谁入墓（entrants）：默认白名单（亥→辰、寅→未、巳→戌、申→丑），子午卯酉默认不入，
- *   「多而墓之」、丑未入辰默认关；天干入墓沿用现有实现（同五行之干见其库）。视频没讲「旺论入库、衰论入墓」。
+ *   「多而墓之」、丑未入辰默认关；天干入墓沿用现有实现（同五行之干见其库）。主体系没讲「旺论入库、衰论入墓」。
  */
 import {
   HIDDEN_STEMS, BRANCH_ELEMENT, STEM_ELEMENT, hiddenStemRole, tenGod,
@@ -44,7 +44,7 @@ export function layerOfPosition(p: Position): TimeLayer {
   return "natal";
 }
 
-/** 入墓取法（待视频确认） */
+/** 入墓取法（待确认） */
 export type TombEntryRule =
   /** 白名单（默认）：亥→辰、寅→未、巳→戌、申→丑；子午卯酉见 manyThreshold */
   | "whitelist"
@@ -54,25 +54,25 @@ export type TombEntryRule =
 export interface TombStateOptions {
   /** 土之墓库（同 BaziInput.earthTomb，默认 辰） */
   earthTomb?: EarthTombBranch;
-  /** 入墓取法（默认 whitelist，待视频确认） */
+  /** 入墓取法（默认 whitelist，待确认） */
   entryRule?: TombEntryRule;
-  /** 「多而墓之」：子午卯酉所属五行的字（天干 + 地支本气）达到此数即入墓；null = 不论（默认，待视频确认） */
+  /** 「多而墓之」：子午卯酉所属五行的字（天干 + 地支本气）达到此数即入墓；null = 不论（默认，待确认） */
   manyThreshold?: number | null;
-  /** 丑、未入辰（默认 false，待视频确认） */
+  /** 丑、未入辰（默认 false，待确认） */
   chouWeiIntoChen?: boolean;
-  /** 天干入墓：同五行之干见其库（默认 true，沿用现有实现，待视频确认） */
+  /** 天干入墓：同五行之干见其库（默认 true，沿用现有实现，待确认） */
   stemEntry?: boolean;
-  /** 「合不闭」的例外（站长 2026-12-03：合基本上大多是闭库）。默认空；已是库、卯戌 两种不闭已内置（第 5 课） */
+  /** 「合不闭」的例外（负责人确认：六合一般作闭库）。默认空；已是库、卯戌 两种不闭已内置（主体系） */
   sixCombineNotClosing?: ReadonlyArray<readonly [Branch, Branch]>;
-  /** 天干冲（库所在柱之干，或入此库之干被冲）算开（默认 false = 只算引动，待视频确认） */
+  /** 天干冲（库所在柱之干，或入此库之干被冲）算开（默认 false = 只算引动，待确认） */
   stemClashOpens?: boolean;
-  /** @deprecated 1.4.0 起不再生效：视频第 5 课没有自刑，辰辰不论。保留字段只为兼容旧盘的 input.structure */
+  /** @deprecated 1.4.0 起不再生效：主体系没有自刑，辰辰不论。保留字段只为兼容旧盘的 input.structure */
   selfPunishment?: "stir" | "open";
-  /** @deprecated 1.4.0 起不再生效：「冲墓待定」已按站长裁定取消。保留字段只为兼容旧盘的 input.structure */
+  /** @deprecated 1.4.0 起不再生效：「冲墓待定」已按负责人确认取消。保留字段只为兼容旧盘的 input.structure */
   entrantClash?: boolean;
-  /** 拱出之字算「出来」时，拱的位置条件（默认 adjacentOrWang，见 relations.ArchMode；站长 2026-12-04 确认按第 4 课） */
+  /** 拱出之字算「出来」时，拱的位置条件（默认 adjacentOrWang，见 relations.ArchMode；负责人确认按主体系） */
   archMode?: ArchMode;
-  /** 原局按作用距离过滤（默认 true，课程视频定论）：隔两柱、斜向在原局不作用 */
+  /** 原局按作用距离过滤（默认 true，主体系定论）：隔两柱、斜向在原局不作用 */
   respectDistance?: boolean;
   /** 日主（求所藏十神）；缺省取位置为 day 的柱之天干 */
   dayMaster?: Stem;
@@ -99,14 +99,14 @@ export function normalizeTombStateOptions(o: TombStateOptions = {}): NormalizedT
 }
 
 /**
- * 墓库状态。clashCandidate（冲墓待定）1.4.0 起不再产生（站长裁定冲就是开），只为兼容旧盘与规则表保留在类型里。
+ * 墓库状态。clashCandidate（冲墓待定）1.4.0 起不再产生（负责人确认冲即开库），只为兼容旧盘与规则表保留在类型里。
  */
 export type TombStatus = "closed" | "opened" | "stirred" | "idle" | "clashCandidate";
 
-/** 墓 / 库之分（第 5 课）：mu = 墓（该五行无字出来、无刑冲，当土看）；ku = 库 */
+/** 墓 / 库之分（主体系）：mu = 墓（该五行无字出来、无刑冲，当土看）；ku = 库 */
 export type TombKind = "mu" | "ku";
 
-/** 六合闭库的轻重（第 5 课）：午未、子丑 heavy；辰酉 light；卯戌 negligible（基本不论） */
+/** 六合闭库的轻重（主体系）：午未、子丑 heavy；辰酉 light；卯戌 negligible（基本不论） */
 export type CloseWeight = "heavy" | "light" | "negligible";
 
 /** 造成状态的一条关系 */
@@ -131,7 +131,7 @@ export interface TombCause {
   note?: string;
 }
 
-/** 出来的字（第 5 课：原局任一位置的同五行之干或支，拱出的也算） */
+/** 出来的字（主体系：原局任一位置的同五行之干或支，拱出的也算） */
 export interface TombEmerged {
   /** 拱出时为拱的两字中较前的位置 */
   position: Position;
@@ -166,7 +166,7 @@ export interface TombState {
   layer: TimeLayer;
   /** 为何五行之库（土按 earthTomb） */
   tombOf: Element[];
-  /** 墓 / 库（1.4.0 起，第 5 课） */
+  /** 墓 / 库（1.4.0 起，主体系） */
   kind: TombKind;
   /** 墓库之分的补充说明（如：只有条件待判的拱出字） */
   kindNote?: string;
@@ -196,11 +196,11 @@ const OPEN_CLASH: ReadonlyArray<readonly [Branch, Branch]> = [["辰", "戌"], ["
 const OPEN_PUNISH: ReadonlyArray<readonly [Branch, Branch]> = [["丑", "戌"], ["戌", "未"]];
 /** 闭库：六合 */
 const CLOSE_COMBINE: Partial<Record<Branch, Branch>> = { 辰: "酉", 戌: "卯", 丑: "子", 未: "午" };
-/** 闭库轻重（第 5 课） */
+/** 闭库轻重（主体系） */
 const CLOSE_WEIGHT: Partial<Record<Branch, CloseWeight>> = { 未: "heavy", 丑: "heavy", 辰: "light", 戌: "negligible" };
-/** 库的本五行（出处五行，第 5 课） */
+/** 库的本五行（出处五行，主体系） */
 const MAIN_ELEMENT: Partial<Record<Branch, Element>> = { 辰: "水", 未: "木", 戌: "火", 丑: "金" };
-const STRENGTH_NOTE = "须力量大的库开力量小的库（第5课）；刑冲照开，力量不占优或判不了只降权不否决（站长 2026-12-04 确认），比较见 detectTombOpenings";
+const STRENGTH_NOTE = "须力量大的库开力量小的库（主体系）；刑冲照开，力量不占优或判不了只降权不否决（负责人确认），比较见 detectTombOpenings";
 /** 白名单：四隅神入五行库 */
 const WHITELIST: Partial<Record<Branch, Branch>> = { 亥: "辰", 寅: "未", 巳: "戌", 申: "丑" };
 /** 中神对应之库（多而墓之） */
@@ -227,7 +227,7 @@ const STATUS_RANK: TombStatus[] = ["idle", "stirred", "closed", "clashCandidate"
 const EFFECT_STATUS: Record<TombCause["effect"], TombStatus | null> = { open: "opened", candidate: "clashCandidate", close: "closed", stir: "stirred", none: null };
 
 /**
- * 某地支对某库是否构成开库关系（冲 / 刑，第 5 课对照表）；否则 null。
+ * 某地支对某库是否构成开库关系（冲 / 刑，主体系对照表）；否则 null。
  * 供 pending 判断「墓逢冲刑」用。1.4.0 起不论自刑，返回值不再有 selfPunishment（类型保留兼容）。
  */
 export function tombOpenRelation(tomb: Branch, b: Branch, _opts: TombStateOptions = {}): "sixClash" | "punishment" | "selfPunishment" | null {
@@ -265,7 +265,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       causes.push({ effect, relation, by, distance, effective: eff(distance), layer: laterLayer(...layerPositions), ...extra });
     };
 
-    // 出来的字：同一快照内任一位置的同五行之干、支（不论距离，第 5 课）
+    // 出来的字：同一快照内任一位置的同五行之干、支（不论距离，主体系）
     for (const q of pillars) {
       if (STEM_ELEMENT[q.stem] === main) {
         emerged.push({ position: q.position, kind: "stem", char: q.stem, conditional: false, layer: laterLayer(q.position, t.position) });
@@ -289,11 +289,11 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       if (e.conditional) {
         pushCause("none", "emerged", by, distance, [t.position, ...by.map((m) => m.position)], { effective: true, note: `拱出${e.char}的条件待判，不计入墓库之分` });
       } else {
-        pushCause("open", "emerged", by, distance, [t.position, ...by.map((m) => m.position)], { effective: true, note: `${e.char}从${T}库出来（第5课：字出来即开库）` });
+        pushCause("open", "emerged", by, distance, [t.position, ...by.map((m) => m.position)], { effective: true, note: `${e.char}从${T}库出来（主体系：字出来即开库）` });
       }
     }
 
-    // 刑冲开库（第 5 课对照表）
+    // 刑冲开库（主体系对照表）
     for (const q of others) {
       const B = q.branch;
       const by = [{ position: q.position, char: B }];
@@ -318,8 +318,8 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
         const exempt = o.sixCombineNotClosing.some(([x, y]) => samePair(T, B, x, y));
         const closeWeight = CLOSE_WEIGHT[T]!;
         if (exempt) pushCause("stir", "sixCombine", by, d, lp, { closeWeight, note: "选项 sixCombineNotClosing：此合不闭" });
-        else if (closeWeight === "negligible") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "卯戌基本不论闭库（视为化火，第5课）" });
-        else if (kind === "ku") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "已是库（有字出来或被刑冲），闭不了，只取减少之象（第5课）" });
+        else if (closeWeight === "negligible") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "卯戌基本不论闭库（视为化火，主体系）" });
+        else if (kind === "ku") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "已是库（有字出来或被刑冲），闭不了，只取减少之象（主体系）" });
         else pushCause("close", "sixCombine", by, d, lp, { closeWeight });
       }
       for (const [s, w, m] of BRANCH_TRIPLE_COMBINES) {
@@ -365,7 +365,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       }
     }
 
-    // 天干冲：库所在柱之干，或入此库之干（有效者）——引动，视频未讲天干冲开库
+    // 天干冲：库所在柱之干，或入此库之干（有效者）——引动，主体系未讲天干冲开库
     const stemTargets: PositionedPillar[] = [];
     for (const q of pillars) {
       const isOwn = q.position === t.position;
