@@ -1,5 +1,19 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
+
+/** B3a 集成测试用：让合并「静默丢一条」（日志不记并入），验证跨步骤对账真能拦下。 */
+const mergeHook = vi.hoisted(() => ({ dropOneBoard: false }));
+vi.mock("../../shared/courseLectureRead", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../shared/courseLectureRead")>();
+  return {
+    ...actual,
+    mergeCourseLectureFrameBatches: (batches: Parameters<typeof actual.mergeCourseLectureFrameBatches>[0]) => {
+      const merged = actual.mergeCourseLectureFrameBatches(batches);
+      if (mergeHook.dropOneBoard) merged.value.boards = merged.value.boards.slice(1);
+      return merged;
+    },
+  };
+});
 import {
   readCourseLectureSegment,
   runCourseLectureRead,
@@ -413,8 +427,8 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
     const { record } = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps);
     expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-4-hydrogen"]);
     expect(names(h)).toEqual(expect.arrayContaining(["save:frames-b1of3-safety-blocked", "save:frames-b1of3-escalated-safety-blocked", "save:frames-unread", "save:parsed"]));
-    expect(record).toMatchObject({ readMode: "frames-audio", degraded: "frames_unread", counts: { transcript: 2, boards: 0, charts: 0 }, framesAudio: { frames: { status: "unread" } } });
-    expect(record.failuresZh.some((f) => f.startsWith("画面未读：第 1/3 批静帧仍被安全拦截"))).toBe(true);
+    expect(record).toMatchObject({ readMode: "frames-audio", degraded: "frames_unread", counts: { transcript: 2, boards: 0, charts: 0 }, framesAudio: { frames: { status: "unread", unread: { fromBatch: 0, toBatch: 2, fromSec: 0, toSec: 18, frameCount: 10 } } } });
+    expect(record.failuresZh.some((f) => f.startsWith("画面未读：第 1–3 批（0–18 秒）静帧仍被安全拦截") && f.endsWith("boards / charts 为空"))).toBe(true);
   });
 
   it("safetyEscalationModel 置空：被拦即按拦截处理，不发升级请求", async () => {
@@ -491,5 +505,158 @@ describe("SAFETY 读法：续跑与进度", () => {
     withListing(h);
     const outcome = await runCourseLectureRead(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", segments: ["bazi44-L01-s000"] }), { runId: "s3", deps: h.deps });
     expect(outcome.totals).toMatchObject({ done: 1, failed: 0, degraded: 1, readModes: { "frames-audio": 1 } });
+  });
+});
+
+/* ────────────────── 审查补测（8409ec5 之后） ────────────────── */
+
+const sseRaw = (chunk: unknown) => `data: ${JSON.stringify(chunk)}\r\n\r\n`;
+const evidence = (h: Harness, suffix: string) => Array.from(h.store.entries()).filter(([k]) => k.endsWith(suffix)).map(([, v]) => JSON.parse(v));
+
+describe("审查补测：触发条件", () => {
+  it("promptFeedback.blockReason=SAFETY（无候选）也触发抽帧读法", async () => {
+    const h = harness(router({ "video@gemini-3.8-flash": () => ({ body: sseRaw({ promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 100, totalTokenCount: 100 } }) }) }));
+    const { record } = await readCourseLectureSegment(task(), settings(), h.deps);
+    expect(record.readMode).toBe("frames-audio");
+    expect(record.safety?.video).toContain("被拦截（SAFETY）");
+  });
+
+  it("小写 safety 触发；SAFETY 夹带 PROHIBITED_CONTENT 不触发且 terminal", async () => {
+    const lower = harness(router({ "video@gemini-3.8-flash": () => ({ body: sse("{}", { finishReason: "safety" }) }) }));
+    expect((await readCourseLectureSegment(task(), settings(), lower.deps)).record.readMode).toBe("frames-audio");
+    const mixed = harness(() => ({ body: sseRaw({ candidates: [{ content: { parts: [{ text: "" }] }, finishReason: "SAFETY" }], promptFeedback: { blockReason: "PROHIBITED_CONTENT" } }) }));
+    await expect(readCourseLectureSegment(task(), settings(), mixed.deps)).rejects.toMatchObject({ terminal: true });
+    expect(mixed.media.extracted).toBe(0);
+  });
+
+  it("PROHIBITED_CONTENT：terminal，不抽帧", async () => {
+    const h = harness(() => ({ body: sse("{}", { finishReason: "PROHIBITED_CONTENT" }) }));
+    const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
+    expect(error).toMatchObject({ terminal: true });
+    expect(error.reasonZh).toContain("不换通道绕审核");
+    expect(h.media.extracted).toBe(0);
+  });
+
+  it("不同 keyPrefix（换了 fps / 模型）的拦截证据不生效：照常先整段直读", async () => {
+    const otherFps = courseLectureSegmentKeyPrefix({ course: "bazi44", stem: "bazi44-L01-s000", generation: "1700000000000001", model: "gemini-3.8-flash", fps: 2 });
+    const otherModel = courseLectureSegmentKeyPrefix({ course: "bazi44", stem: "bazi44-L01-s000", generation: "1700000000000001", model: "gemini-3.5-flash", fps: 3 });
+    const h = harness(router(), {
+      seed: {
+        [`${otherFps}/attempts/20261203T000000-aaaa1111/004-video-safety-blocked.json`]: { reasonZh: "被拦截（SAFETY）" },
+        [`${otherModel}/attempts/20261203T000000-bbbb2222/003-vertex-shot1-rejected.json`]: { reasonZh: "被拦截（SAFETY）" },
+      },
+    });
+    const fromStore = Array.from(h.store.keys());
+    h.deps.listObjectNames = async (prefix) => (prefix === P ? [`${P}bazi44-L01-s000.mp4`] : fromStore.filter((k) => k.startsWith(prefix)));
+    const outcome = await runCourseLectureRead(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run" }), { runId: "k1", deps: h.deps });
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash"]);
+    expect(outcome.totals.readModes).toEqual({ video: 1, "frames-audio": 0 });
+  });
+});
+
+describe("审查补测：证据与降级", () => {
+  it("第 2 批才被拦：第 1 批条目保留、其 decoded 证据在；frames-unread 记 batchesReadBeforeBlock=1 与未读区间；parsed 写每批原始条数", async () => {
+    let framesCalls = 0;
+    const base = router();
+    const h = harness((url, raw) => {
+      const body = JSON.parse(raw);
+      if (kindOf(body) === "video") return blocked();
+      if (kindOf(body) === "frames") { framesCalls += 1; if (framesCalls >= 2) return blocked(); }
+      return base(url, raw);
+    });
+    const { record } = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-4-hydrogen"]);
+    expect(record).toMatchObject({ degraded: "frames_unread", counts: { transcript: 2, boards: 1, charts: 1 } });
+    expect((record.result as any).boards).toEqual([{ atSec: 0, endSec: 6, kind: "幻灯片", text: "伤灾  应期", note: "" }]);
+    expect(record.framesAudio!.frames).toMatchObject({ status: "partial", unread: { fromBatch: 1, toBatch: 2, fromSec: 8, toSec: 18, frameCount: 6 } });
+    expect(record.framesAudio!.frames.batches.map((b) => b.decodedCounts)).toEqual([{ boards: 1, charts: 1 }]);
+    expect(record.failuresZh.some((f) => /^画面未读：第 2–3 批（8–18 秒）.*已读第 1–1 批的板书与命盘保留$/.test(f))).toBe(true);
+    expect(evidence(h, "-frames-b1of3-vertex-shot1-decoded.json")).toHaveLength(1);
+    const unread = evidence(h, "-frames-unread.json")[0];
+    expect(unread).toMatchObject({ batchesReadBeforeBlock: 1, unreadBatches: { from: 2, to: 3, total: 3, fromSec: 8, toSec: 18 }, readBatchDecodedCounts: [{ batch: 1, boards: 1, charts: 1 }] });
+    // 升级记录累计不被覆盖
+    expect(record.framesAudio!.frames.safetyZh).toHaveLength(2);
+  });
+
+  it("备用步骤写坏后同通道修复一次：两份 raw 都保留", async () => {
+    let audioCalls = 0;
+    const base = router();
+    const h = harness((url, raw) => {
+      const body = JSON.parse(raw);
+      if (kindOf(body) === "video") return blocked();
+      if (kindOf(body) === "audio" && (audioCalls += 1) === 1) return { body: sse("{坏") };
+      return base(url, raw);
+    });
+    const { record } = await readCourseLectureSegment(task(), settings(), h.deps);
+    expect(record.readMode).toBe("frames-audio");
+    expect(names(h)).toEqual(expect.arrayContaining(["save:audio-vertex-shot1-raw", "save:audio-vertex-shot1-rejected", "save:audio-vertex-shot2-repair-raw", "save:audio-vertex-shot2-repair-decoded"]));
+    // 写坏那一发的流原文（正文被拆在两个 SSE 片里）与修复那一发的流原文各自独立保留
+    expect(evidence(h, "-audio-vertex-shot1-raw.json")[0].rawStream).toContain('"text":"坏"');
+    expect(evidence(h, "-audio-vertex-shot2-repair-raw.json")[0].rawStream).toContain("伤灾应期");
+  });
+
+  it("音轨两次被拦：audio 与 audio-escalated 的 raw / rejected / safety-blocked 证据都在", async () => {
+    const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": blocked, "audio@gemini-4-hydrogen": blocked }));
+    await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toMatchObject({ terminal: true });
+    for (const step of ["audio", "audio-escalated"]) {
+      expect(names(h)).toEqual(expect.arrayContaining([`save:${step}-vertex-shot1-raw`, `save:${step}-vertex-shot1-rejected`, `save:${step}-safety-blocked`]));
+    }
+    expect(evidence(h, "-audio-escalated-safety-blocked.json")[0]).toMatchObject({ model: "gemini-4-hydrogen", reasonZh: "被拦截（SAFETY）" });
+  });
+
+  it("抽帧 / 导出音轨失败：留 frames-audio-media-failed，reasonZh 带整段被拦前因，总用量含被拦那次直读", async () => {
+    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    h.deps.framesMedia!.extractAudio = async () => { throw new Error("ffmpeg 退出码 1：媒体数据体损坏或不可解码"); };
+    const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
+    expect(error).toMatchObject({ name: "CourseLectureSegmentFailed", terminal: false });
+    expect(error.reasonZh).toBe("整段直读（gemini-3.8-flash）被拦截（SAFETY）；抽帧 / 导出音轨失败：ffmpeg 退出码 1：媒体数据体损坏或不可解码");
+    expect(error.totalUsage.inputTokens).toBe(60000);
+    expect(names(h).at(-1)).toBe("save:frames-audio-media-failed");
+    expect(h.media.uploads).toHaveLength(0);
+  });
+
+  it("上传失败：留 frames-audio-upload-failed，已传的临时媒体照清", async () => {
+    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    const uploads: string[] = [];
+    h.deps.framesMedia!.uploadTemp = async (name) => { if (uploads.length === 3) throw new Error("gcs_upload_failed:503"); uploads.push(name); };
+    const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
+    expect(error.reasonZh).toBe("整段直读（gemini-3.8-flash）被拦截（SAFETY）；临时媒体上传失败：gcs_upload_failed:503");
+    expect(evidence(h, "-frames-audio-upload-failed.json")[0]).toMatchObject({ uploadedCount: 3, frameCount: 10 });
+    expect(h.media.deleted.slice().sort()).toEqual(uploads.slice().sort());
+  });
+
+  it("分片时长超过 maxSegmentSec：立即报错留证据，不抽帧", async () => {
+    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    h.deps.framesMedia!.probeDurationSec = async () => 400;
+    const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
+    expect(error.reasonZh).toContain("分片时长 400 秒无效或超过本段上限 maxSegmentSec=330 秒，不抽帧");
+    expect(h.media.extracted).toBe(0);
+    expect(evidence(h, "-frames-audio-media-failed.json")[0]).toMatchObject({ durationSec: 400 });
+  });
+
+  it("签名 URL 不进证据、failuresZh、日志（ffmpeg 错误原文含 V4 签名时的第二道脱敏）", async () => {
+    const signed = "https://storage.googleapis.com/test-bucket/course-materials/bazi44/bazi44-L01-s000.mp4?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=svc%40p.iam.gserviceaccount.com%2F20261203&X-Goog-Signature=deadbeefcafe";
+    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    h.deps.framesMedia!.extractFrames = async () => { throw new Error(`Command failed: ffmpeg -i ${signed} -vf fps=0.5\n[in#0] Error opening input file ${signed}. X-Goog-Signature=deadbeefcafe`); };
+    const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
+    const leaks = /https?:\/\/|X-Goog-Credential|X-Goog-Signature|deadbeefcafe/;
+    expect(error.reasonZh).toContain("<signed-url>");
+    expect(error.reasonZh).not.toMatch(leaks);
+    expect(error.failuresZh.join("\n")).not.toMatch(leaks);
+    expect(Array.from(h.store.values()).join("\n")).not.toMatch(leaks);
+    expect(h.logs.join("\n")).not.toMatch(leaks);
+  });
+
+  it("跨步骤对账真能拦下：合并静默丢一条 → frames-audio-count-mismatch 证据 + 失败，不写 parsed", async () => {
+    mergeHook.dropOneBoard = true;
+    try {
+      const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+      const error = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps).catch((e) => e);
+      expect(error.reasonZh).toContain("条数对账不一致：boards 应为 1 条（原始 decoded 推算），合成后 0 条");
+      expect(evidence(h, "-frames-audio-count-mismatch.json")[0]).toMatchObject({ audioDecoded: 2, batchDecoded: [{ batch: 1, boards: 1, charts: 1 }, { batch: 2, boards: 1, charts: 1 }, { batch: 3, boards: 1, charts: 1 }] });
+      expect(Array.from(h.store.keys()).some((k) => k.endsWith("parsed.json"))).toBe(false);
+    } finally {
+      mergeHook.dropOneBoard = false;
+    }
   });
 });

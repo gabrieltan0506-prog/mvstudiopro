@@ -25,6 +25,8 @@ import {
   validateCourseLectureFramesResult,
   validateCourseLectureTranscriptResult,
   courseLectureFramesTempPrefix,
+  reconcileCourseLectureFramesAudioCounts,
+  COURSE_LECTURE_FRAMES_MAX_IMAGE_BYTES,
 } from "./courseLectureRead";
 import { createHash } from "node:crypto";
 
@@ -227,6 +229,18 @@ describe("SAFETY 后的抽帧 + 音轨读法：纯逻辑", () => {
     for (const r of ["PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "STOP", "OTHER"]) expect(isCourseLectureSafetyBlock(r, r === "OTHER" ? "OTHER" : undefined)).toBe(false);
   });
 
+  it("大小写不敏感；混合原因（SAFETY 夹带其它拦截）不算；STOP / UNSPECIFIED 不计入", () => {
+    expect(isCourseLectureSafetyBlock("safety", undefined)).toBe(true);
+    expect(isCourseLectureSafetyBlock(" Safety ", "safety")).toBe(true);
+    expect(isCourseLectureSafetyBlock("STOP", "SAFETY")).toBe(true);
+    expect(isCourseLectureSafetyBlock("FINISH_REASON_UNSPECIFIED", "SAFETY")).toBe(true);
+    expect(isCourseLectureSafetyBlock("SAFETY", "PROHIBITED_CONTENT")).toBe(false);
+    expect(isCourseLectureSafetyBlock("PROHIBITED_CONTENT", "SAFETY")).toBe(false);
+    expect(isCourseLectureSafetyBlock("SAFETY", "BLOCKLIST")).toBe(false);
+    expect(isCourseLectureSafetyBlock(undefined, undefined)).toBe(false);
+    expect(isCourseLectureSafetyBlock("", "")).toBe(false);
+  });
+
   it("提示词：转写只要逐字稿；读帧说明静帧、时间标注、分批", () => {
     const t = buildCourseLectureTranscriptPrompt({ course: "bazi44", lessonLabel: "L01", segment: 2, maxSegmentSec: 330 });
     expect(t).toContain("只有 transcript 一项");
@@ -275,8 +289,144 @@ describe("SAFETY 后的抽帧 + 音轨读法：纯逻辑", () => {
     expect(validateCourseLectureFramesResult({ boards: [board(2, 4, "x")], charts: [chart(3, "丙寅")] }, { minSec: 0, maxSec: 10 }).charts).toHaveLength(1);
   });
 
+  it("分批报错：无帧、单帧超单批字节、token 上限连一张都装不下", () => {
+    expect(() => planCourseLectureFrameBatches({ frames: [], maxFrames: 10, maxBytes: 1e9, maxInputTokens: 900_000, promptTokens: 0 })).toThrow(/没有抽到任何帧/);
+    expect(() => planCourseLectureFrameBatches({ frames: [{ atSec: 0, bytes: 100 }, { atSec: 2, bytes: 3000 }], maxFrames: 10, maxBytes: 2000, maxInputTokens: 900_000, promptTokens: 0 })).toThrow(/第 1 帧 3000 字节，超过单批 2000 字节上限/);
+    expect(() => planCourseLectureFrameBatches({ frames: [{ atSec: 0, bytes: 100 }], maxFrames: 10, maxBytes: 1e9, maxInputTokens: 2000, promptTokens: 1500 })).toThrow(/连一张静帧都装不下/);
+  });
+
+  it("校验拒收：转写 endSec<startSec、缺 transcript；读帧 endSec<atSec、charts 越界", () => {
+    const row = (s0: number, e: number) => ({ startSec: s0, endSec: e, speaker: "老师", text: "x", unclear: false });
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [row(9, 5)] }, { maxSegmentSec: 330 })).toThrow(/结束秒 5 早于起始秒 9/);
+    expect(() => validateCourseLectureTranscriptResult({}, { maxSegmentSec: 330 })).toThrow(/transcript/);
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [{ startSec: 0, endSec: 1, speaker: "老师", text: "", unclear: false }] }, { maxSegmentSec: 330 })).toThrow(/结构不合规/);
+    expect(() => validateCourseLectureFramesResult({ boards: [board(6, 4, "x")], charts: [] }, { minSec: 0, maxSec: 10 })).toThrow(/boards\[0\] 结束秒 4 早于起始秒 6/);
+    expect(() => validateCourseLectureFramesResult({ boards: [], charts: [chart(12, "丙寅")] }, { minSec: 0, maxSec: 10 })).toThrow(/charts\[0\] 秒数不在本批静帧区间/);
+    expect(() => validateCourseLectureFramesResult({ boards: [], charts: [chart(-1, "丙寅")] }, { minSec: 0, maxSec: 10 })).toThrow(/结构不合规/);
+    expect(() => validateCourseLectureFramesResult({ boards: [] }, { minSec: 0, maxSec: 10 })).toThrow(/charts/);
+  });
+
+  it("去重边界：四柱全空不去重；乾坤不同不合并；note 去重拼接；输入不被改写", () => {
+    const empty = { ...chart(2, ""), pillars: { year: "", month: "", day: "", hour: "" } };
+    const kun = { ...chart(6, "丙寅"), gender: "坤造" as const };
+    const batches = [
+      { boards: [board(0, 2, "甲", "板书", "续写")], charts: [empty, chart(4, "丙寅")] },
+      { boards: [board(4, 6, "甲", "板书", "续写"), board(6, 8, "甲", "板书", "擦后重写")], charts: [{ ...empty, atSec: 8 }, kun] },
+    ];
+    const snapshot = JSON.stringify(batches);
+    const { value, log } = mergeCourseLectureFrameBatches(batches);
+    expect(JSON.stringify(batches)).toBe(snapshot);
+    expect(value.boards).toEqual([{ atSec: 0, endSec: 8, kind: "板书", text: "甲", note: "续写；擦后重写" }]);
+    expect(value.charts.map((c) => [c.atSec, c.gender, c.pillars.day, c.note])).toEqual([[2, "乾造", "", ""], [4, "乾造", "丙寅", ""], [6, "坤造", "丙寅", ""], [8, "乾造", "", ""]]);
+    expect(log).toMatchObject({ boardsIn: 3, boardsOut: 1, chartsIn: 4, chartsOut: 4 });
+    // 再合一次不会继续改写已合并的输出来源
+    value.boards[0]!.note = "改";
+    expect(JSON.stringify(batches)).toBe(snapshot);
+  });
+
+  it("跨步骤条数对账：与原始 decoded 推算不符就报不一致（B3a）", () => {
+    const composed = { transcript: 2, boards: 1, charts: 1, rules: 0, cases: 0, unclearSpans: 0 };
+    const merges = [{ kind: "boards" as const, batch: 1, item: 0, into: 0 }, { kind: "charts" as const, batch: 1, item: 0, into: 0 }];
+    expect(reconcileCourseLectureFramesAudioCounts({ composed, audioDecoded: 2, batchDecoded: [{ boards: 1, charts: 1 }, { boards: 1, charts: 1 }], mergeLog: { merges } })).toEqual([]);
+    expect(reconcileCourseLectureFramesAudioCounts({ composed, audioDecoded: 3, batchDecoded: [{ boards: 1, charts: 1 }, { boards: 1, charts: 1 }], mergeLog: { merges } }))
+      .toEqual(["transcript 应为 3 条（原始 decoded 推算），合成后 2 条"]);
+    // 合并静默丢了一条（日志没记并入）
+    expect(reconcileCourseLectureFramesAudioCounts({ composed, audioDecoded: 2, batchDecoded: [{ boards: 1, charts: 1 }, { boards: 1, charts: 1 }], mergeLog: { merges: merges.slice(1) } }))
+      .toEqual(["boards 应为 2 条（原始 decoded 推算），合成后 1 条"]);
+    expect(reconcileCourseLectureFramesAudioCounts({ composed: { ...composed, rules: 1 }, audioDecoded: 2, batchDecoded: [{ boards: 1, charts: 1 }], mergeLog: { merges: [] } }))
+      .toEqual(["rules 应为 0 条（原始 decoded 推算），合成后 1 条"]);
+  });
+
   it("临时媒体前缀与证据根目录分开", () => {
     expect(courseLectureFramesTempPrefix({ course: "bazi44", stem: "bazi44-L01-s000", generation: "17", attemptId: "20261203T000000-abcd1234" }))
       .toBe("course-lecture-read-tmp/bazi44/bazi44-L01-s000/g17/20261203T000000-abcd1234");
+  });
+});
+
+/* ────────────────── 审查补测二（缺口清单） ────────────────── */
+
+describe("审查补测二：校验 / 分批 / 合并 / 对账边界", () => {
+  const board = (atSec: number, endSec: number, text: string, kind = "幻灯片", note = "") => ({ atSec, endSec, kind, text, note });
+  const chart = (atSec: number, day: string, extra: Record<string, unknown> = {}) => ({
+    atSec, label: "例一", gender: "乾造", pillars: { year: "庚午", month: "戊子", day, hour: "甲午" }, dayun: [], liunian: [], source: "板书", note: "", ...extra,
+  });
+  const row = (s0: number, e: number, extra: Record<string, unknown> = {}) => ({ startSec: s0, endSec: e, speaker: "老师", text: "x", unclear: false, ...extra });
+
+  it("转写：说话人非法、unclear 非布尔整份拒收；空逐字稿与额外字段原样通过；恰好等于上限通过", () => {
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [row(0, 1, { speaker: "主持人" })] }, { maxSegmentSec: 330 })).toThrow(/transcript\.0\.speaker/);
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [row(0, 1, { unclear: "否" })] }, { maxSegmentSec: 330 })).toThrow(/结构不合规/);
+    expect(() => validateCourseLectureTranscriptResult({ transcript: "逐字稿" }, { maxSegmentSec: 330 })).toThrow(/结构不合规/);
+    expect(() => validateCourseLectureTranscriptResult(null, { maxSegmentSec: 330 })).toThrow(/结构不合规/);
+    expect(validateCourseLectureTranscriptResult({ transcript: [] }, { maxSegmentSec: 330 }).transcript).toEqual([]);
+    const out = validateCourseLectureTranscriptResult({ transcript: [row(0, 330, { confidence: 0.9 })] }, { maxSegmentSec: 330 });
+    expect(out.transcript).toEqual([row(0, 330, { confidence: 0.9 })]);
+    // 同起始秒不算倒序
+    expect(validateCourseLectureTranscriptResult({ transcript: [row(5, 6), row(5, 7)] }, { maxSegmentSec: 330 }).transcript).toHaveLength(2);
+    // 多处问题一次写全（交修复提示用）
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [row(9, 5), row(0, 400)] }, { maxSegmentSec: 330 })).toThrow(/内容不合规（3 处）/);
+  });
+
+  it("读帧：区间两端含边界；越出一点点即拒；kind 非法、干支非法、大运干支为空整份拒收", () => {
+    const ok = validateCourseLectureFramesResult({ boards: [board(8, 14, "x")], charts: [chart(8, "丙寅"), chart(14, "丙寅")] }, { minSec: 8, maxSec: 14 });
+    expect(ok.boards).toHaveLength(1);
+    expect(ok.charts).toHaveLength(2);
+    expect(() => validateCourseLectureFramesResult({ boards: [board(7.9, 10, "x")], charts: [] }, { minSec: 8, maxSec: 14 })).toThrow(/boards\[0\] 秒数不在本批静帧区间 8–14 内/);
+    expect(() => validateCourseLectureFramesResult({ boards: [board(8, 14.1, "x")], charts: [] }, { minSec: 8, maxSec: 14 })).toThrow(/区间/);
+    expect(() => validateCourseLectureFramesResult({ boards: [board(8, 9, "x", "黑板")], charts: [] }, { minSec: 8, maxSec: 14 })).toThrow(/boards\.0\.kind/);
+    expect(() => validateCourseLectureFramesResult({ boards: [], charts: [chart(8, "甲甲")] }, { minSec: 8, maxSec: 14 })).toThrow(/charts\.0\.pillars\.day/);
+    expect(() => validateCourseLectureFramesResult({ boards: [], charts: [chart(8, "丙寅", { dayun: [{ ganzhi: "", startAge: 3 }] })] }, { minSec: 8, maxSec: 14 })).toThrow(/干支不能为空/);
+    expect(() => validateCourseLectureFramesResult({ boards: [board(8, 9, "")], charts: [] }, { minSec: 8, maxSec: 14 })).toThrow(/结构不合规/);
+  });
+
+  it("分批：单张恰好 7MB 允许、多 1 字节报错；三个上限混合时每帧恰好出现一次且保持时间顺序", () => {
+    expect(planCourseLectureFrameBatches({ frames: [{ atSec: 0, bytes: COURSE_LECTURE_FRAMES_MAX_IMAGE_BYTES }], maxFrames: 10, maxBytes: 1e9, maxInputTokens: 900_000, promptTokens: 0 })).toHaveLength(1);
+    expect(() => planCourseLectureFrameBatches({ frames: [{ atSec: 0, bytes: COURSE_LECTURE_FRAMES_MAX_IMAGE_BYTES + 1 }], maxFrames: 10, maxBytes: 1e9, maxInputTokens: 900_000, promptTokens: 0 })).toThrow(/超过单张/);
+    const sizes = [900, 100, 1500, 400, 400, 1200, 50, 50, 50, 1900, 10, 700, 800];
+    const frames = sizes.map((bytes, i) => ({ atSec: i * 2, bytes }));
+    const batches = planCourseLectureFrameBatches({ frames, maxFrames: 4, maxBytes: 2000, maxInputTokens: 1120 * 3 + 500, promptTokens: 500 });
+    const flat = batches.reduce((all: number[], b) => all.concat(b.frameIndices), []);
+    expect(flat).toEqual(Array.from({ length: sizes.length }, (_, i) => i));
+    batches.forEach((b, i) => {
+      expect(b.index).toBe(i);
+      expect(b.total).toBe(batches.length);
+      expect(b.frameIndices.length).toBeLessThanOrEqual(3);
+      expect(b.frameIndices.reduce((n, k) => n + sizes[k]!, 0)).toBeLessThanOrEqual(2000);
+      expect(b.firstSec).toBe(frames[b.frameIndices[0]!]!.atSec);
+      expect(b.lastSec).toBe(frames[b.frameIndices[b.frameIndices.length - 1]!]!.atSec);
+    });
+  });
+
+  it("合并：空输入得空结果与零日志；同盘命盘取更长的大运 / 流年；只有一批时原样保留", () => {
+    expect(mergeCourseLectureFrameBatches([])).toEqual({ value: { boards: [], charts: [] }, log: { boardsIn: 0, boardsOut: 0, chartsIn: 0, chartsOut: 0, merges: [] } });
+    const { value, log } = mergeCourseLectureFrameBatches([
+      { boards: [], charts: [chart(2, "丙寅", { dayun: [{ ganzhi: "己丑", startAge: 3 }], liunian: [{ ganzhi: "甲子", year: 1984 }, { ganzhi: "乙丑", year: 1985 }] }) as any] },
+      { boards: [], charts: [chart(10, "丙寅", { dayun: [{ ganzhi: "己丑", startAge: 3 }, { ganzhi: "庚寅", startAge: 13 }], liunian: [{ ganzhi: "甲子", year: 1984 }] }) as any] },
+    ]);
+    expect(value.charts).toHaveLength(1);
+    expect(value.charts[0]!.dayun.map((d) => d.ganzhi)).toEqual(["己丑", "庚寅"]);
+    expect(value.charts[0]!.liunian.map((d) => d.ganzhi)).toEqual(["甲子", "乙丑"]);
+    expect(value.charts[0]!.note).toBe("另见 10 秒");
+    expect(log).toMatchObject({ chartsIn: 2, chartsOut: 1 });
+    const single = { boards: [board(0, 2, "甲"), board(2, 4, "乙")], charts: [chart(0, "丙寅")] } as any;
+    expect(mergeCourseLectureFrameBatches([single]).value).toEqual(single);
+  });
+
+  it("跨步骤对账：partial（只合并已读批次）时按已读批次推算；无合并日志按 0 并入；多处不符全部列出", () => {
+    const counts = (t: number, b: number, c: number) => ({ transcript: t, boards: b, charts: c, rules: 0, cases: 0, unclearSpans: 0 });
+    expect(reconcileCourseLectureFramesAudioCounts({ composed: counts(2, 3, 1), audioDecoded: 2, batchDecoded: [{ boards: 3, charts: 1 }] })).toEqual([]);
+    expect(reconcileCourseLectureFramesAudioCounts({ composed: counts(0, 0, 0), audioDecoded: 0, batchDecoded: [] })).toEqual([]);
+    expect(reconcileCourseLectureFramesAudioCounts({ composed: counts(1, 0, 0), audioDecoded: 2, batchDecoded: [{ boards: 1, charts: 1 }] })).toEqual([
+      "transcript 应为 2 条（原始 decoded 推算），合成后 1 条",
+      "boards 应为 1 条（原始 decoded 推算），合成后 0 条",
+      "charts 应为 1 条（原始 decoded 推算），合成后 0 条",
+    ]);
+  });
+
+  it("临时前缀：generation 非数字、attemptId 含路径字符、课程名非法都报错", () => {
+    const base = { course: "bazi44", stem: "bazi44-L01-s000", generation: "17", attemptId: "a-1" };
+    expect(() => courseLectureFramesTempPrefix({ ...base, generation: "17x" })).toThrow(/generation/);
+    expect(() => courseLectureFramesTempPrefix({ ...base, attemptId: "../evidence" })).toThrow(/attemptId/);
+    expect(() => courseLectureFramesTempPrefix({ ...base, attemptId: "" })).toThrow(/attemptId/);
+    expect(() => courseLectureFramesTempPrefix({ ...base, course: "../x" })).toThrow();
   });
 });

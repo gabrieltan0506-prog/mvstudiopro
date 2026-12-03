@@ -25,7 +25,8 @@
  *   模型缺省：env COURSE_LECTURE_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash。
  *
  * SAFETY 拦截后的抽帧读法（站长 2026-12-03 裁定，只在整段直读被 SAFETY 拦截时触发）：
- *   ffprobe 取时长；ffmpeg 抽帧（framesFallbackFps，缺省 0.5 = 每 2 秒 1 帧，JPEG q:v 3）与导出音轨（16kHz 单声道 mp3，同 growth/analyzeVideo）；
+ *   ffprobe 取时长；ffmpeg 抽帧（framesFallbackFps，缺省 0.5 = 每 2 秒 1 帧，fps 滤镜 round=up，JPEG q:v 3）与导出音轨（16kHz 单声道 mp3，同 growth/analyzeVideo）；
+ *   预计帧数超过 framesFallbackMaxFramesPerRequest 不抽（内存护栏）；ffmpeg 失败只外抛脱敏后的退出码与 stderr 尾部（不含签名 URL）；
  *   ffmpeg 直接读分片的 V4 签名 https（不整片下载进内存）；帧与音轨传 gs://<桶>/course-lecture-read-tmp/... 临时前缀，以 gs:// 交 Vertex，读完即删；
  *   本机抽帧临时目录 os.tmpdir()/course-lecture-frames-<runId>-*，每段用完即删，收尾再兜底清一次。
  *   可选：safetyEscalationModel（缺省 gemini-4-hydrogen，空串不升级）、framesFallbackFps、framesFallbackMaxFramesPerRequest（缺省 3000）、
@@ -41,6 +42,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Agent, fetch as undiciFetch } from "undici";
 import { assertWorkerProbeLease } from "../../server/services/workerProbeLease";
+import { classifyRemoteFfmpegFailure } from "../../server/services/manhuaRemoteMediaSampler";
 import {
   deleteGcsObject,
   downloadGcsObject,
@@ -56,6 +58,7 @@ import { isManhuaDramaVertexAudioAvailable } from "../../server/gemini-audio";
 import { GEMINI_CARBON_TEXT_TIMEOUT_MS } from "../../server/services/geminiCarbonCall";
 import {
   COURSE_LECTURE_VERTEX_LOCATION_DEFAULT,
+  redactCourseLectureUrls,
   runCourseLectureRead,
   type CourseLectureCallDeps,
   type CourseLectureFetch,
@@ -169,25 +172,49 @@ const call: CourseLectureCallDeps = {
 const execFileAsync = promisify(execFile);
 const FFMPEG_TIMEOUT_MS = 600_000;
 const framesTempRoot = await mkdtemp(join(tempRoot, `course-lecture-frames-${runId}-`));
+/** 远程输入的稳健参数（ffmpeg 5.x / 6.x 均支持）：断线重连、单次读写 60 秒超时。 */
+const REMOTE_INPUT_ARGS = ["-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "10", "-rw_timeout", "60000000"];
+/**
+ * 跑 ffmpeg / ffprobe。失败时 execFile 的 message 是「Command failed: 完整命令行」，含 V4 签名 https（X-Goog-Credential / X-Goog-Signature），
+ * stderr 也会再打一遍：一律不外抛原文，只抛「命令名 + 退出码 + 分类 + 已脱敏的 stderr 尾部」（同 manhuaRemoteMediaSampler.runRemoteFfmpeg 做法）。
+ * runner 写证据 / failuresZh / 日志前还会再脱敏一遍（第二道保险）。
+ */
 const runMedia = async (command: "ffmpeg" | "ffprobe", args: string[], signal?: AbortSignal) => {
-  const { stdout } = await execFileAsync(command, args, { maxBuffer: 16 * 1024 * 1024, timeout: FFMPEG_TIMEOUT_MS, signal });
-  return String(stdout);
+  try {
+    const { stdout } = await execFileAsync(command, args, { maxBuffer: 16 * 1024 * 1024, timeout: FFMPEG_TIMEOUT_MS, signal });
+    return String(stdout);
+  } catch (error) {
+    const e = (error ?? {}) as { name?: unknown; code?: unknown; signal?: unknown; stderr?: unknown; killed?: unknown };
+    const stderr = String(e.stderr ?? "");
+    const tail = redactCourseLectureUrls(stderr).trim().split("\n").slice(-3).join(" | ").slice(-300);
+    const exit = signal?.aborted || e.name === "AbortError" ? "已中止"
+      : typeof e.code === "number" ? `退出码 ${e.code}`
+      : e.killed || e.signal ? `被终止（${String(e.signal || "timeout")}，时限 ${FFMPEG_TIMEOUT_MS / 1000} 秒）`
+      : `启动失败（${redactCourseLectureUrls(String(e.code ?? ""))}）`;
+    throw new Error(`${command} ${exit}：${classifyRemoteFfmpegFailure(stderr, "媒体处理失败")}${tail ? `；stderr 尾部：${tail}` : ""}`);
+  }
 };
 const withMediaDir = async <T,>(fn: (dir: string) => Promise<T>): Promise<T> => {
   const dir = await mkdtemp(join(framesTempRoot, "seg-"));
   try { return await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
 };
+const probeDuration = async (gsUri: string, signal?: AbortSignal) => {
+  const out = await runMedia("ffprobe", ["-v", "error", "-rw_timeout", "60000000", "-show_entries", "format=duration", "-of", "json", signGsUriV4ReadUrl(gsUri, 3600)], signal);
+  const duration = Number((JSON.parse(out) as { format?: { duration?: unknown } }).format?.duration);
+  if (!Number.isFinite(duration) || duration <= 0) throw Error(`ffprobe 时长无效：${duration}`);
+  return duration;
+};
 const framesMedia: CourseLectureFramesMediaDeps = {
-  probeDurationSec: async (gsUri, signal) => {
-    const out = await runMedia("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "json", signGsUriV4ReadUrl(gsUri, 3600)], signal);
-    const duration = Number((JSON.parse(out) as { format?: { duration?: unknown } }).format?.duration);
-    if (!Number.isFinite(duration) || duration <= 0) throw Error(`ffprobe 时长无效：${duration}`);
-    return duration;
-  },
+  probeDurationSec: probeDuration,
   extractFrames: ({ gsUri, fps, signal }) => withMediaDir(async (dir) => {
-    // fps 滤镜：第 k 张（0 起）输出帧时间点 = k / fps（本段内绝对秒）。
-    await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", signGsUriV4ReadUrl(gsUri, 3600),
-      "-map", "0:v:0", "-vf", `fps=${fps}`, "-q:v", "3", join(dir, "f%05d.jpg")], signal);
+    // 内存护栏：整段帧会一次读进内存；预计帧数超过单批图片数上限（framesFallbackMaxFramesPerRequest）就不抽，直接报错（runner 留证据）。
+    const expected = Math.ceil((await probeDuration(gsUri, signal)) * fps);
+    if (expected > config.framesFallbackMaxFramesPerRequest) {
+      throw Error(`预计 ${expected} 帧超过 framesFallbackMaxFramesPerRequest=${config.framesFallbackMaxFramesPerRequest}，不抽帧（请调低 framesFallbackFps）`);
+    }
+    // fps 滤镜 round=up：第 k 张（0 起）取的正是 k / fps 秒处的画面（缺省 round=near 会取 (k+0.5)/fps 附近，本机 showinfo + 灰阶序号实测偏约 1 秒）。
+    await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", ...REMOTE_INPUT_ARGS, "-i", signGsUriV4ReadUrl(gsUri, 3600),
+      "-map", "0:v:0", "-vf", `fps=${fps}:round=up`, "-q:v", "3", join(dir, "f%05d.jpg")], signal);
     const files = (await readdir(dir)).filter((name) => /^f\d{5}\.jpg$/.test(name)).sort();
     const frames: Array<{ atSec: number; buffer: Buffer }> = [];
     for (let k = 0; k < files.length; k += 1) frames.push({ atSec: Math.round((k / fps) * 10) / 10, buffer: await readFile(join(dir, files[k]!)) });
@@ -195,7 +222,7 @@ const framesMedia: CourseLectureFramesMediaDeps = {
   }),
   extractAudio: ({ gsUri, signal }) => withMediaDir(async (dir) => {
     const out = join(dir, "audio.mp3");
-    await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", signGsUriV4ReadUrl(gsUri, 3600),
+    await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", ...REMOTE_INPUT_ARGS, "-i", signGsUriV4ReadUrl(gsUri, 3600),
       "-vn", "-acodec", "libmp3lame", "-ar", "16000", "-ac", "1", out], signal);
     return readFile(out);
   }),
@@ -205,11 +232,14 @@ const framesMedia: CourseLectureFramesMediaDeps = {
     if (!saved.created) throw Error(`临时媒体已存在：${objectName}`);
   },
   deleteTemp: async (objectNames) => {
+    // 逐个删、逐个收错，最后汇总报错（不因第一个失败就停）。只删临时媒体根目录下的非 JSON 对象；证据 JSON 永远走不到这里。
+    const errors: string[] = [];
     for (const objectName of objectNames) {
-      // 只删临时媒体根目录下的对象；证据 JSON 不在此根目录，永远走不到这里。
-      if (!objectName.startsWith(`${COURSE_LECTURE_FRAMES_TEMP_ROOT}/`) || objectName.endsWith(".json")) throw Error(`拒绝删除非临时媒体：${objectName}`);
-      await deleteGcsObject({ bucket, objectName });
+      if (!objectName.startsWith(`${COURSE_LECTURE_FRAMES_TEMP_ROOT}/`) || objectName.endsWith(".json")) { errors.push(`拒绝删除非临时媒体：${objectName}`); continue; }
+      try { await deleteGcsObject({ bucket, objectName }); }
+      catch (error) { errors.push(`${objectName}：${redactCourseLectureUrls(String((error as Error)?.message || error)).slice(0, 160)}`); }
     }
+    if (errors.length) throw Error(`临时媒体 ${errors.length}/${objectNames.length} 个未删掉：${errors.slice(0, 5).join("；")}${errors.length > 5 ? "；…" : ""}`);
   },
 };
 const deps: CourseLectureRunnerDeps = {
