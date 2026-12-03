@@ -1,6 +1,5 @@
 {
-  "id": "clr-stop-1203c",
-  "action": "stop",
-  "machine": "7812595b294778",
-  "config": { "targetId": "clr-run-1203a" }
+  "id": "clr-run-1203a",
+  "action": "status",
+  "machine": "7812595b294778"
 }
