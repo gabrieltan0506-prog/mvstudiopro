@@ -3,7 +3,7 @@ import { describeValidationErrorZh } from "../../shared/creativeProposalRepair";
 /**
  * MV/歌曲/学习顾问的方案校验失败：带具体中文原因，一路透传到用户可见的 ADVISOR_OPERATION_FAILED 文案，
  * 不再被泛化成「本次问答未完成」。只含阶段与校验原因，不含提示词、素材或模型正文。
- * `compose` / `refine`：三跳 fallback（GLM@EvoLink → GLM@OpenRouter → DeepSeek）全部用尽，reasonZh 含每跳原因。
+ * `compose` / `refine`：三跳 fallback（GLM@OpenRouter → GLM@EvoLink → DeepSeek@OpenRouter）全部用尽，reasonZh 含每跳原因。
  */
 export type CreativeProposalStage = "glm-draft" | "repair-1-glm-draft" | "astra" | "repair-1-astra" | "compose" | "refine" | "beats" | "fill";
 

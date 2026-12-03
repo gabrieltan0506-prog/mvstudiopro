@@ -7,7 +7,8 @@ import type { GeminiCarbonDeps } from "./geminiCarbonCall";
 
 /**
  * 创作顾问（MV 分镜 / 新歌 / 学习）每一次 LLM 调用的三跳 fallback（用户规矩 2026-11-09 · LLM调用三层fallback）：
- * GLM 5.3 FlashX@EvoLink → GLM 5.3 FlashX@OpenRouter（传输层锁 Z.AI）→ DeepSeek V4.1 Flash 1017@OpenRouter（与 stockFootage/keywords.ts 同通道）。
+ * GLM 5.3 FlashX@OpenRouter（传输层锁 Z.AI）→ GLM 5.3 FlashX@EvoLink（备援）→ DeepSeek V4.1 Flash 1017@OpenRouter（与 stockFootage/keywords.ts 同通道）。
+ * 站长裁定（2026-12-03）：文字模型回退链一律 OpenRouter 优先、EvoLink 备援。
  * 通道挂 / 超时 / 429 与「输出校验不过（写坏）」都算失败；每跳先带原因重写一次再切下一跳。
  * 每跳的 request / raw / decoded / repaired / rejected 分别永久落盘，由调用方前缀 `compose-hop-<n>-<model>-` 等命名。
  */
@@ -34,8 +35,8 @@ export async function musicMvDeepComposeHops(env: Record<string, string | undefi
 }
 
 export const CREATIVE_LLM_HOPS: readonly CreativeLlmHop[] = [
-  { modelName: "glm-5.3-flashx", gateway: "evolink_flash_only", label: "GLM 5.3 FlashX · EvoLink" },
   { modelName: "z-ai/glm-5.3-flashx", gateway: "auto", label: "GLM 5.3 FlashX · OpenRouter" },
+  { modelName: "glm-5.3-flashx", gateway: "evolink_flash_only", label: "GLM 5.3 FlashX · EvoLink" },
   { modelName: "deepseek/deepseek-v4.1-flash-1017", gateway: "auto", label: "DeepSeek V4.1 Flash 1017 · OpenRouter" },
 ];
 

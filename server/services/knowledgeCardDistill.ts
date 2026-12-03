@@ -1058,9 +1058,10 @@ async function invokeDistillViaGateway(params: {
 }
 
 /**
- * 各档通道顺序（0911 用户拍板：同模型先换供应商，换不动才降档）：
- * - 精细档：EvoLink(DeepSeek) → OpenRouter(DeepSeek) → 新加坡(Qwen) → OpenRouter(Qwen)
- * - 轻量档：新加坡(Qwen) → OpenRouter(Qwen) → EvoLink(Qwen)
+ * 各档通道顺序（0911 用户拍板：同模型先换供应商，换不动才降档；同模型 OpenRouter 优先、EvoLink 备援）：
+ * - 选 DeepSeek：OpenRouter(DeepSeek) → EvoLink(DeepSeek) → OpenRouter(GLM) → EvoLink(GLM)
+ * - 选 GLM：OpenRouter(GLM) → EvoLink(GLM) → OpenRouter(DeepSeek) → EvoLink(DeepSeek)
+ * 并行双工位时 EvoLink 工位以 knowledgeCardChainForPrimary(…, "evolink") 首发（分流，不是回退序）。
  */
 export function distillGatewayChain(modelName: KnowledgeCardDistillModelId): KnowledgeCardGatewayStep[] {
   const configured = {

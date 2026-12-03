@@ -260,7 +260,7 @@ function aggregationDeps(options: {
 
 const EVOLINK_ENDPOINT = "https://api.evolink.ai/v1/chat/completions";
 
-describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 主档→OpenRouter 兜底）", () => {
+describe("原生精读系列结构化 · GLM-5.3 两档（2026-12-03 站长裁定：OpenRouter 主档→EvoLink 备援）", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -269,10 +269,12 @@ describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 
   it("共用网关发出 GLM 锁定请求体，并携回 input/output/reasoning/cost", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "sk-or-test");
     vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "qwen-must-not-be-used");
-    vi.stubEnv("EVOLINK_API_KEY", "evolink-glm-is-primary");
+    vi.stubEnv("EVOLINK_API_KEY", "evolink-glm-is-backup");
     const calls: Array<{ url: string; init: RequestInit }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string | URL, init: RequestInit) => {
       calls.push({ url: String(url), init });
+      // OpenRouter 主档先失败，才能断言 EvoLink 备援档的请求体形态
+      if (String(url) === OPENROUTER_ENDPOINT) return new Response("test upstream failure", { status: 503 });
       return new Response(JSON.stringify({
         choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ ok: true }) } }],
         usage: {
@@ -284,7 +286,7 @@ describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 
       }), { status: 200, headers: { "content-type": "application/json" } });
     }));
 
-    expect(MANHUA_NATIVE_SERIES_AGGREGATION_MODEL).toBe("glm-5.3-flashx→z-ai/glm-5.3-flashx");
+    expect(MANHUA_NATIVE_SERIES_AGGREGATION_MODEL).toBe("z-ai/glm-5.3-flashx→glm-5.3-flashx");
     expect(MANHUA_NATIVE_SERIES_AGGREGATION_ROUTE).toBe("openrouter_text");
     await expect(invokeNativeSeriesAggregationModel(JSON.stringify({ episodes: [] })))
       .resolves.toEqual({
@@ -300,10 +302,11 @@ describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 
         providerRequestId: undefined,
         finishReason: "stop",
       });
-    // 主档已改 EvoLink GLM-5.3 直连（0829 用户拍板）
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe(EVOLINK_ENDPOINT);
-    const body = JSON.parse(String(calls[0]?.init.body));
+    // 2026-12-03 站长裁定：OpenRouter 主档，EvoLink GLM 直连为备援
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.url).toBe(OPENROUTER_ENDPOINT);
+    expect(calls[1]?.url).toBe(EVOLINK_ENDPOINT);
+    const body = JSON.parse(String(calls[1]?.init.body));
     expect(body).toMatchObject({
       model: "glm-5.3-flashx",
       response_format: { type: "json_object" },
@@ -318,7 +321,7 @@ describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 
     expect(body).not.toHaveProperty("top_p");
   });
 
-  it("主档失败后的OpenRouter仍使用high，其他请求参数不变", async () => {
+  it("OpenRouter 主档仍使用high与钉死 provider；失败后 EvoLink 备援同样 high", async () => {
     vi.stubEnv("EVOLINK_API_KEY", "test-key");
     vi.stubEnv("OPENROUTER_API_KEY", "test-key");
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
@@ -327,15 +330,15 @@ describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 
       if (calls.length === 1) return new Response("test upstream failure", { status: 503 });
       return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: '{"ok":true}' } }] }), { status: 200 });
     }));
-    await expect(invokeNativeSeriesAggregationModel("{}")).resolves.toMatchObject({ gateway: "openrouter", raw: { ok: true } });
+    await expect(invokeNativeSeriesAggregationModel("{}")).resolves.toMatchObject({ gateway: "evolink_glm", raw: { ok: true } });
     expect(calls).toHaveLength(2);
-    expect(calls[0]!.body.reasoning_effort).toBe("high");
-    expect(calls[1]).toMatchObject({ url: OPENROUTER_ENDPOINT, body: {
+    expect(calls[0]).toMatchObject({ url: OPENROUTER_ENDPOINT, body: {
       model: "z-ai/glm-5.3-flashx", reasoning: { effort: "high" }, max_tokens: 131_072,
       temperature: 0.8, stream: true, response_format: { type: "json_object" },
       provider: { order: ["z-ai/fp8"], allow_fallbacks: false, require_parameters: true },
     } });
-    expect(calls[1]!.body).not.toHaveProperty("reasoning_effort");
+    expect(calls[0]!.body).not.toHaveProperty("reasoning_effort");
+    expect(calls[1]).toMatchObject({ url: EVOLINK_ENDPOINT, body: { model: "glm-5.3-flashx", reasoning_effort: "high" } });
   });
 
   it("OpenRouter 失败时不静默调用新加坡 Qwen 或 EvoLink", async () => {
@@ -347,11 +350,11 @@ describe("原生精读系列结构化 · GLM-5.3 两档（0829 改线：EvoLink 
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(invokeNativeSeriesAggregationModel("{}"))
-      .rejects.toThrow(/GLM-5\.3 两档\(EvoLink→OpenRouter\)全部失败/);
+      .rejects.toThrow(/GLM-5\.3 两档\(OpenRouter→EvoLink\)全部失败/);
     // 两档 GLM 都试过就停：绝不静默滑到 Qwen（新加坡套餐档 / EvoLink Qwen 档）
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(EVOLINK_ENDPOINT);
-    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(OPENROUTER_ENDPOINT);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(OPENROUTER_ENDPOINT);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe(EVOLINK_ENDPOINT);
   });
 
   it("严格要求 finish_reason=stop，截断、缺失结束原因与坏 JSON 均保留真实 usage", async () => {

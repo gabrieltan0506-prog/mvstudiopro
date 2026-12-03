@@ -90,8 +90,8 @@ const composeText = (mocks: ReturnType<typeof fixture>["mocks"], value: unknown,
   };
   for (let i = 0; i < times; i += 1) mocks.compose.mockImplementationOnce(impl as any);
 };
-const HOP1 = "compose-hop-1-glm-5.3-flashx";
-const HOP2 = "compose-hop-2-z-ai_glm-5.3-flashx";
+const HOP1 = "compose-hop-1-z-ai_glm-5.3-flashx";
+const HOP2 = "compose-hop-2-glm-5.3-flashx";
 const HOP3 = "compose-hop-3-deepseek_deepseek-v4.1-flash-1017";
 function fixture() {
   const records = new Map<string, unknown>();
@@ -183,13 +183,13 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
       `${HOP1}-decoded.json`,
       "compose-hop-used.json",
       "glm-draft-validated.json",
-      "refine-hop-1-glm-5.3-flashx-raw.json",
-      "refine-hop-1-glm-5.3-flashx-decoded.json",
+      "refine-hop-1-z-ai_glm-5.3-flashx-raw.json",
+      "refine-hop-1-z-ai_glm-5.3-flashx-decoded.json",
       "refine-hop-used.json",
       "accepted.json",
     ]);
     const used = records.get(`canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/compose-hop-used.json`) as any;
-    expect([used.hop, used.model, used.gateway, used.attempt, used.failuresZh]).toEqual([1, "glm-5.3-flashx", "evolink_flash_only", 1, []]);
+    expect([used.hop, used.model, used.gateway, used.attempt, used.failuresZh]).toEqual([1, "z-ai/glm-5.3-flashx", "auto", 1, []]);
     expect((records.get(`canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/accepted.json`) as any).hopsUsed.refine.hop).toBe(1);
     expect(mocks.refine).toHaveBeenCalledTimes(1);
     expect((mocks.refine.mock.calls[0] as unknown as [any])[0].requirements).toContain("【硬约束");
@@ -288,7 +288,7 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(mocks.generate).toHaveBeenCalledTimes(1);
     expect(mocks.compose).toHaveBeenCalledTimes(2);
     const [instructions, input, , hop] = mocks.compose.mock.calls[1] as unknown as [string, any, unknown, CreativeLlmHop];
-    expect(hop.modelName).toBe("glm-5.3-flashx");
+    expect(hop.modelName).toBe("z-ai/glm-5.3-flashx");
     expect(instructions).toContain("上一版方案未通过服务端校验：方案数量不足：至少 4 项");
     expect(instructions).toContain("非 footage 镜头不得出现 sourceClip");
     expect(input.repair).toEqual({ attempt: 2, reasonZh: "方案数量不足：至少 4 项" });
@@ -301,7 +301,7 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect([used.hop, used.attempt, used.rewritten]).toEqual([1, 2, true]);
     expect(names).toContain("accepted.json");
   });
-  it("三跳链①：第一跳写坏两次 → 切第二跳（GLM@OpenRouter）成功，记录 hop-used 与每跳原因", async () => {
+  it("三跳链①：第一跳写坏两次 → 切第二跳（GLM@EvoLink）成功，记录 hop-used 与每跳原因", async () => {
     const { d, mocks, records } = fixture();
     const bad = JSON.parse(JSON.stringify(proposal()));
     bad.concepts[3].id = bad.concepts[0].id;
@@ -309,13 +309,13 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     const accepted = parseMusicMvAdvisorProposal(parseAskJson(await askMusicMvAdvisor(7, target, "设计MV", d), true).answer, target);
     expect(accepted.concepts).toHaveLength(4);
     expect(mocks.compose).toHaveBeenCalledTimes(3);
-    expect((mocks.compose.mock.calls as unknown as [string, unknown, unknown, CreativeLlmHop][]).map(c => c[3].modelName)).toEqual(["glm-5.3-flashx", "glm-5.3-flashx", "z-ai/glm-5.3-flashx"]);
+    expect((mocks.compose.mock.calls as unknown as [string, unknown, unknown, CreativeLlmHop][]).map(c => c[3].modelName)).toEqual(["z-ai/glm-5.3-flashx", "z-ai/glm-5.3-flashx", "glm-5.3-flashx"]);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
     const used = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/compose-hop-used.json") as any;
-    expect([used.hop, used.model, used.gateway, used.attempt]).toEqual([2, "z-ai/glm-5.3-flashx", "auto", 1]);
+    expect([used.hop, used.model, used.gateway, used.attempt]).toEqual([2, "glm-5.3-flashx", "evolink_flash_only", 1]);
     expect(used.failuresZh).toEqual([
-      "第1跳 GLM 5.3 FlashX · EvoLink：MV方案来源或编号不一致",
-      "第1跳 GLM 5.3 FlashX · EvoLink（重写）：MV方案来源或编号不一致",
+      "第1跳 GLM 5.3 FlashX · OpenRouter：MV方案来源或编号不一致",
+      "第1跳 GLM 5.3 FlashX · OpenRouter（重写）：MV方案来源或编号不一致",
     ]);
     const names = Array.from(records.keys()).map(k => k.split("/").at(-1));
     expect(names).toContain(`${HOP1}-rejected.json`);
@@ -324,8 +324,8 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
   });
   it("三跳链②：前两跳通道异常（超时/429）→ 不重写直接切第三跳 DeepSeek 成功", async () => {
     const { d, mocks, records } = fixture();
-    mocks.compose.mockImplementationOnce(async () => { throw new CreativeHopTransportError("GLM 5.3 FlashX · EvoLink 通道失败（超时）：timeout", undefined); });
-    mocks.compose.mockImplementationOnce(async () => { throw new CreativeHopTransportError("GLM 5.3 FlashX · OpenRouter 通道失败（HTTP 429）：rate limited", 429); });
+    mocks.compose.mockImplementationOnce(async () => { throw new CreativeHopTransportError("GLM 5.3 FlashX · OpenRouter 通道失败（超时）：timeout", undefined); });
+    mocks.compose.mockImplementationOnce(async () => { throw new CreativeHopTransportError("GLM 5.3 FlashX · EvoLink 通道失败（HTTP 429）：rate limited", 429); });
     const accepted = parseMusicMvAdvisorProposal(parseAskJson(await askMusicMvAdvisor(7, target, "设计MV", d), true).answer, target);
     expect(accepted.concepts).toHaveLength(4);
     expect(mocks.compose).toHaveBeenCalledTimes(3);
@@ -333,8 +333,8 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     const used = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/compose-hop-used.json") as any;
     expect([used.hop, used.model, used.gateway]).toEqual([3, "deepseek/deepseek-v4.1-flash-1017", "auto"]);
     expect(used.failuresZh).toEqual([
-      "第1跳 GLM 5.3 FlashX · EvoLink：GLM 5.3 FlashX · EvoLink 通道失败（超时）：timeout",
-      "第2跳 GLM 5.3 FlashX · OpenRouter：GLM 5.3 FlashX · OpenRouter 通道失败（HTTP 429）：rate limited",
+      "第1跳 GLM 5.3 FlashX · OpenRouter：GLM 5.3 FlashX · OpenRouter 通道失败（超时）：timeout",
+      "第2跳 GLM 5.3 FlashX · EvoLink：GLM 5.3 FlashX · EvoLink 通道失败（HTTP 429）：rate limited",
     ]);
     expect(Array.from(records.keys()).map(k => k.split("/").at(-1))).toContain(`${HOP3}-decoded.json`);
   });
@@ -347,8 +347,8 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(error).toBeInstanceOf(CreativeProposalError);
     expect(error.stage).toBe("compose");
     expect(error.hopFailuresZh).toHaveLength(6);
-    expect(error.message).toContain("创作方案三条通道均未通过校验：第1跳 GLM 5.3 FlashX · EvoLink：MV方案来源或编号不一致");
-    expect(error.message).toContain("第2跳 GLM 5.3 FlashX · OpenRouter（重写）：MV方案来源或编号不一致");
+    expect(error.message).toContain("创作方案三条通道均未通过校验：第1跳 GLM 5.3 FlashX · OpenRouter：MV方案来源或编号不一致");
+    expect(error.message).toContain("第2跳 GLM 5.3 FlashX · EvoLink（重写）：MV方案来源或编号不一致");
     expect(error.message).toContain("第3跳 DeepSeek V4.1 Flash 1017 · OpenRouter（重写）：MV方案来源或编号不一致");
     expect(creativeProposalFailureMessage(error)).toBe(error.message);
     expect(mocks.compose).toHaveBeenCalledTimes(6);
@@ -399,7 +399,7 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     const accepted = parseMusicMvAdvisorProposal(parseAskJson(await askMusicMvAdvisor(7, target, "设计MV", d), true).answer, target);
     expect(accepted.sections).toHaveLength(1);
     expect(accepted.uncertaintiesZh).toEqual(["一条"]);
-    expect(accepted.review?.model).toBe("glm-5.3-flashx");
+    expect(accepted.review?.model).toBe("z-ai/glm-5.3-flashx");
     expect(mocks.refine).toHaveBeenCalledTimes(1);
     const second = fixture();
     second.mocks.refine.mockImplementationOnce(async (input: any, _m: string, _s: unknown, hop: CreativeLlmHop) => ({ text: JSON.stringify(envelope({ ...input.candidate, sections: [{ ...input.candidate.sections[0], startSec: 0, endSec: 6 }, { ...input.candidate.sections[0], startSec: 6, endSec: 12 }] })), model: hop.modelName, inputSha256: "sha" }));
@@ -408,9 +408,9 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(second.mocks.refine).toHaveBeenCalledTimes(1);
     expect(second.mocks.compose).toHaveBeenCalledTimes(1);
     const names = Array.from(second.records.keys()).map(k => k.split("/").at(-1));
-    expect(names).toContain("refine-hop-1-glm-5.3-flashx-sections-restored.json");
-    expect(names).not.toContain("refine-hop-1-glm-5.3-flashx-rejected.json");
-    const restored = second.records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-glm-5.3-flashx-sections-restored.json") as any;
+    expect(names).toContain("refine-hop-1-z-ai_glm-5.3-flashx-sections-restored.json");
+    expect(names).not.toContain("refine-hop-1-z-ai_glm-5.3-flashx-rejected.json");
+    const restored = second.records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-z-ai_glm-5.3-flashx-sections-restored.json") as any;
     expect(restored.after).toEqual(proposal().sections);
     expect(restored.fixes.length).toBeGreaterThan(0);
     // refine 的硬约束照抄 candidate.sections 而非 sourceEvidence.sections，并带回包骨架
@@ -419,9 +419,9 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(refineReq).not.toContain("照抄所给 sourceEvidence.sections");
     expect(refineReq).toContain("【回包骨架");
     const third = fixture();
-    third.mocks.refine.mockImplementationOnce(async () => { throw new CreativeHopTransportError("GLM 5.3 FlashX · EvoLink 通道失败（HTTP 503）：down", 503); });
+    third.mocks.refine.mockImplementationOnce(async () => { throw new CreativeHopTransportError("GLM 5.3 FlashX · OpenRouter 通道失败（HTTP 503）：down", 503); });
     const out = parseMusicMvAdvisorProposal(parseAskJson(await askMusicMvAdvisor(7, target, "设计MV", third.d), true).answer, target);
-    expect(out.review?.model).toBe("z-ai/glm-5.3-flashx");
+    expect(out.review?.model).toBe("glm-5.3-flashx");
     expect((third.records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-used.json") as any).hop).toBe(2);
   });
   it("1109 探针四类 refine 写坏：review-only 根对象 / 漏 limitationsZh / 坏证据路径 / visualZh 改回证据原文 → 同一跳一次通过，落 envelope-repaired", async () => {
@@ -441,10 +441,10 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(accepted.review?.limitationsZh).toEqual(["本次为创作结果审阅，依据已保存的音画分析；尚未人工验收"]);
     expect(accepted.review?.findings[0].evidencePaths).toEqual(["/candidate/sections/0/emotion/visualZh", "/candidate"]);
     expect(accepted.review?.revisionsZh).toEqual(["补了画面建议"]);
-    const repaired = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-glm-5.3-flashx-envelope-repaired.json") as any;
+    const repaired = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-z-ai_glm-5.3-flashx-envelope-repaired.json") as any;
     expect(repaired.fixes.envelope.map((f: any) => f.code)).toEqual(["changes_string"]);
     expect(repaired.fixes.review.map((f: any) => f.code)).toEqual(["limitations_missing", "evidence_path_normalized", "evidence_path_normalized"]);
-    expect(records.has("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-glm-5.3-flashx-sections-restored.json")).toBe(true);
+    expect(records.has("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-z-ai_glm-5.3-flashx-sections-restored.json")).toBe(true);
     // review-only 根对象（第 1 跳重写的原样写坏）：以初稿为 proposal 包起来，审阅照常入账
     const second = fixture();
     second.mocks.refine.mockImplementationOnce(async (_input: any, _m: string, _s: unknown, hop: CreativeLlmHop) => ({
@@ -455,7 +455,7 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(second.mocks.refine).toHaveBeenCalledTimes(1);
     expect(kept.review?.verdict).toBe("approved");
     expect(kept.review?.revisionsZh?.[0]).toContain("原稿保留");
-    const shell = second.records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-glm-5.3-flashx-envelope-repaired.json") as any;
+    const shell = second.records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/refine-hop-1-z-ai_glm-5.3-flashx-envelope-repaired.json") as any;
     expect(shell.fixes.envelope.map((f: any) => f.code)).toEqual(["review_only_root", "changes_missing"]);
   });
   it("线上第四次重跑：镜头 15.5s 超限 → 确定性等分，不重 compose，落 glm-draft-shots-split", async () => {
@@ -557,7 +557,7 @@ describe("1111 MV 整片编排引擎：标准（缺省不变）/ 深度（Carbon
     (d as any).deepComposeHops = deepComposeHops;
     const answer = await answerOf(askMusicMvAdvisor(7, target, "设计MV", d));
     expect(deepComposeHops).not.toHaveBeenCalled();
-    expect(hopsOf(mocks)).toEqual(["evolink_flash_only:glm-5.3-flashx"]);
+    expect(hopsOf(mocks)).toEqual(["auto:z-ai/glm-5.3-flashx"]);
     expect(answer.composeLine).toEqual({ requested: "standard", compose: "standard" });
     expect(parseMusicMvAdvisorProposal(answer, target).composeLine?.compose).toBe("standard");
     expect((records.get(ACCEPTED) as any).composeEngine).toBe("standard");
@@ -571,7 +571,7 @@ describe("1111 MV 整片编排引擎：标准（缺省不变）/ 深度（Carbon
     expect(answer.composeLine).toEqual({ requested: "deep", compose: "deep" });
     const used = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/compose-hop-used.json") as any;
     expect([used.hop, used.gateway]).toEqual([1, "gemini_carbon"]);
-    expect((mocks.refine.mock.calls as unknown as [unknown, string, unknown, CreativeLlmHop][])[0]![3].gateway).toBe("evolink_flash_only");
+    expect((mocks.refine.mock.calls as unknown as [unknown, string, unknown, CreativeLlmHop][])[0]![3].gateway).toBe("auto");
     expect(Array.from(records.keys()).map((k) => k.split("/").at(-1))).toContain("compose-hop-1-gemini-4-carbon@evolink-decoded.json");
   });
 
@@ -580,10 +580,10 @@ describe("1111 MV 整片编排引擎：标准（缺省不变）/ 深度（Carbon
     (d as any).deepComposeHops = vi.fn(async () => carbonHops);
     for (let i = 0; i < 3; i += 1) mocks.compose.mockImplementationOnce(async () => { throw new CreativeHopTransportError("gemini-4-carbon 通道失败（请求超时）"); });
     const answer = await answerOf(askMusicMvAdvisor(7, target, "设计MV", d, "mv", { composeEngine: "deep" }));
-    expect(hopsOf(mocks)).toEqual(["gemini_carbon:evolink", "gemini_carbon:gemini_api", "gemini_carbon:vertex", "evolink_flash_only:glm-5.3-flashx"]);
+    expect(hopsOf(mocks)).toEqual(["gemini_carbon:evolink", "gemini_carbon:gemini_api", "gemini_carbon:vertex", "auto:z-ai/glm-5.3-flashx"]);
     expect(answer.composeLine).toEqual({ requested: "deep", compose: "standard" });
     const used = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/compose-hop-used.json") as any;
-    expect([used.hop, used.gateway]).toEqual([4, "evolink_flash_only"]);
+    expect([used.hop, used.gateway]).toEqual([4, "auto"]);
     expect(used.failuresZh).toHaveLength(3);
     // 前台文案只出中性叫法：标注里没有模型名 / 通道名
     expect(JSON.stringify(answer.composeLine)).not.toMatch(/gemini|carbon|evolink|vertex|glm/i);

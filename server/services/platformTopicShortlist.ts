@@ -569,7 +569,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
 }
 
 /**
- * 扩写可选引擎：GLM FlashX 主用并以 DeepSeek 兜底；qwen3.8-max 直走 Evolink；
+ * 扩写可选引擎：GLM FlashX 主用并以 DeepSeek 兜底；qwen3.8-max 套餐后 OpenRouter 优先、Evolink 备援；
  * deepseek-v4 经济档（2026-08-15 用户拍板）走 OpenRouter，两抖后兜底轻快档。
  * 真源在 shared/platformTopicShortlist（前端/路由/worker 共用归一化，防各自回落下架模型）。
  */
@@ -1059,8 +1059,8 @@ conveyGoal（须兑现）：${pick.conveyGoal}
 
     // 双通道编排（2026-08-12 用户拍板：哪家便宜哪家先，另一家兜底）——
     // GLM FlashX 走共用流式入口，失败按既有四跳落 DeepSeek；
-    // Qwen 3.8 Max Evolink（$1.765/$5.295）比 OpenRouter（$2/$6）便宜 ~12%，
-    // 主走 Evolink、兜底 OpenRouter（qwen/qwen3.8-max）。
+    // Qwen 3.8 Max：套餐之后按站长 2026-12-03 裁定「文字模型回退链一律 OpenRouter 优先、EvoLink 备援」，
+    // 先 OpenRouter（qwen/qwen3.8-max），再 EvoLink 同款两次（原两跳 EvoLink 保留）。
     const engine: PlatformTopicExpandEngine = xhsMode ? "glm-5.3-flashx" : normalizePlatformTopicExpandEngine(params.engine);
     const attempts: Array<{ gateway: string; run: () => Promise<string> }> =
       engine === "deepseek-v4"
@@ -1075,9 +1075,9 @@ conveyGoal（须兑现）：${pick.conveyGoal}
           ? [
               // 套餐额度优先（零新增支出），未配则自然跳过走原有按量链
               ...(planReady ? [named("bailian_plan", invokeExpandPlan("qwen3.8-max"))] : []),
+              named("openrouter", invokeExpandOpenRouter("qwen/qwen3.8-max")),
               named("evolink", invokeExpandEvolink("qwen3.8-max")),
               named("evolink#2", invokeExpandEvolink("qwen3.8-max")),
-              named("openrouter", invokeExpandOpenRouter("qwen/qwen3.8-max")),
             ]
           : [
               ...(xhsMode ? XHS_TEXT_HOPS : MANHUA_ADVISOR_HOPS).map(hop => named(hop.label, async () => extractFirstChoicePlainText(await invokeLLM({ provider: "openai", modelName: hop.modelName, openAiGateway: hop.gateway, reasoningEffort: manhuaAdvisorReasoningEffort(hop.modelName), max_tokens: 32_000, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, { role: "user", content: xhsMode ? expandUser() : user }] })).trim())),

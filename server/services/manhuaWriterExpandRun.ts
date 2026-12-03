@@ -45,7 +45,8 @@ type ExpandTarget = {
 };
 
 /**
- * 优秀/顶级档主走 Evolink，卓越档主走 OpenRouter，掉线各换备道（同价）。
+ * 优秀档（Qwen）主走 OpenRouter、EvoLink 备援（站长 2026-12-03 裁定：文字模型回退链一律 OpenRouter 优先）；
+ * 卓越档走共用 GLM/DeepSeek 四跳；顶级档仍主走 Evolink，掉线换 OpenRouter。
  *
  * 顶级档不能走 OpenRouter 优先：我们的 OpenRouter 账号对整个 OpenAI 系是账号级
  * 403 TOS 封禁（2026-08-05 确认，加 `provider` 参数也绕不过），主走会先浪费一次
@@ -71,7 +72,7 @@ function expandTargets(tier: PlatformEngineTierId): ExpandTarget[] {
         headers: getOpenRouterChatHeaders(),
       }
     : null;
-  const ordered = tier === "superb" ? [openrouter, evolink] : [evolink, openrouter];
+  const ordered = tier === "top" ? [evolink, openrouter] : [openrouter, evolink];
   return ordered.filter((t): t is ExpandTarget => Boolean(t));
 }
 

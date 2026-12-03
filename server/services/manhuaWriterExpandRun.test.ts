@@ -62,10 +62,25 @@ describe("manhuaWriterExpandRun", () => {
     fetchMock.mockResolvedValueOnce(chatResponse("完整测试剧本"));
     const { runManhuaWriterExpand } = await import("./manhuaWriterExpandRun.js");
     await runManhuaWriterExpand({ prompt: "候选剧本", tier: "excellent", episodeCount: 1 });
+    // 站长 2026-12-03 裁定：OpenRouter 优先、EvoLink 备援
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://openrouter.example/v1/chat/completions");
     const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
-    expect(body.model).toBe("qwen3.8-max");
+    expect(body.model).toBe("qwen/qwen3.8-max");
     expect(body.reasoning_effort).toBe("medium");
     expect(body).not.toHaveProperty("thinking_budget");
+  });
+
+  it("优秀档 Qwen：OpenRouter 失败后 EvoLink 同款备援（max_completion_tokens 只在 EvoLink 跳）", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: false, status: 503, text: async () => "down" })
+      .mockResolvedValueOnce(chatResponse("备援剧本"));
+    const { runManhuaWriterExpand } = await import("./manhuaWriterExpandRun.js");
+    const text = await runManhuaWriterExpand({ prompt: "候选剧本", tier: "excellent", episodeCount: 1 });
+    expect(text).toBe("备援剧本");
+    const bodies = fetchMock.mock.calls.map((call) => JSON.parse(String(call[1]?.body)));
+    expect(bodies.map((b) => b.model)).toEqual(["qwen/qwen3.8-max", "qwen3.8-max"]);
+    expect(bodies[0]).toHaveProperty("max_tokens");
+    expect(bodies[1]).toHaveProperty("max_completion_tokens");
   });
 
   it("fails outright when every channel is truncated", async () => {
