@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  COURSE_LECTURE_CHART_READ_RESPONSE_SCHEMA,
+  COURSE_LECTURE_CHART_SCREEN_RESPONSE_SCHEMA,
   CHART_UNCLEAR,
   checkCourseLectureChart,
   courseLectureChartItemKeyPrefix,
@@ -293,6 +295,37 @@ describe("配置与证据路径", () => {
 
   it("证据路径含命例、分片、时间窗、来源版本、模型、fps、帧格式、提示词版本", () => {
     expect(courseLectureChartItemKeyPrefix({ course: "bazi44", task: { caseId: "demo-c1", stem: "bazi44-L09-s005", startSec: 12, endSec: 300.25 }, generation: "17", model: "gemini-3.8-flash", fps: 1, frameFormat: "png" }))
-      .toBe("course-lecture-read/bazi44/chart-reread/demo-c1/bazi44-L09-s005-12-300_3/g17/gemini-3.8-flash-fps1-png-c1");
+      .toBe("course-lecture-read/bazi44/chart-reread/demo-c1/bazi44-L09-s005-12-300_3/g17/gemini-3.8-flash-fps1-png-c2");
+  });
+});
+
+describe("Vertex responseSchema 保守口径（细读曾因 Schema 过于复杂一律 HTTP 400）", () => {
+  const enums = (node: unknown, out: unknown[][] = []): unknown[][] => {
+    if (Array.isArray(node)) node.forEach((n) => enums(n, out));
+    else if (node && typeof node === "object") {
+      const rec = node as Record<string, unknown>;
+      if (Array.isArray(rec.enum)) out.push(rec.enum);
+      Object.keys(rec).forEach((k) => { if (k !== "enum") enums(rec[k], out); });
+    }
+    return out;
+  };
+  it("细读与预筛 Schema：枚举值总数很少、没有空字符串枚举；只用文档列出的关键字", () => {
+    for (const schema of [COURSE_LECTURE_CHART_READ_RESPONSE_SCHEMA, COURSE_LECTURE_CHART_SCREEN_RESPONSE_SCHEMA]) {
+      const all = enums(schema);
+      expect(all.reduce((n, e) => n + e.length, 0)).toBeLessThanOrEqual(4);
+      expect(all.every((e) => e.every((v) => typeof v === "string" && v !== ""))).toBe(true);
+      const keys = new Set<string>();
+      const walk = (node: unknown) => {
+        if (Array.isArray(node)) { node.forEach(walk); return; }
+        if (!node || typeof node !== "object") return;
+        const rec = node as Record<string, unknown>;
+        Object.keys(rec).forEach((k) => keys.add(k));
+        if (rec.properties) Object.keys(rec.properties as object).forEach((k) => walk((rec.properties as Record<string, unknown>)[k]));
+        if (rec.items) walk(rec.items);
+      };
+      walk(schema);
+      expect(Array.from(keys).sort()).toEqual(expect.arrayContaining(["type"]));
+      expect(Array.from(keys).filter((k) => !["type", "description", "properties", "required", "propertyOrdering", "items", "enum", "nullable"].includes(k))).toEqual([]);
+    }
   });
 });
