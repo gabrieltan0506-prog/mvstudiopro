@@ -1,8 +1,29 @@
 {
-  "id": "bazi-cover-1203a",
+  "id": "bazi-cover-1204a",
   "action": "start",
   "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
-  "config": { "jobId": "bz_05fd8da4d2f14d0db63bcd164d1cf4ce", "userId": 999999999 },
-  "collect": ["cover.png", "cover-prompt.txt"]
+  "config": {
+    "userId": 999999999,
+    "items": [
+      { "name": "a", "jobId": "bz_1204a0000000000000000000000000a1", "element": "水", "accentElement": "火", "keyLineZh": "大水边一座开着门的库房，里面有火光",
+        "cards": [
+          { "nameZh": "一条大江", "textZh": "夜色里的大水，安静而宽" },
+          { "nameZh": "一座库房", "textZh": "临水而立，门窗开着，暖光透出来" },
+          { "nameZh": "三团火", "textZh": "由远到近连成一脉的暖光" },
+          { "nameZh": "两座青山", "textZh": "一左一右" },
+          { "nameZh": "一棵大树", "textZh": "立在两山之间" },
+          { "nameZh": "一眼泉", "textZh": "水的源头，在岩石间" }
+        ] },
+      { "name": "b", "jobId": "bz_1204a0000000000000000000000000b1", "element": "火", "accentElement": "金", "keyLineZh": "水边一盏灯，安静地亮着",
+        "cards": [
+          { "nameZh": "一盏灯", "textZh": "小而稳的一点暖光" },
+          { "nameZh": "一方玉台", "textZh": "灯就放在台上，台临着水" },
+          { "nameZh": "一座小屋", "textZh": "灯在屋前，屋里也亮着" },
+          { "nameZh": "一条江", "textZh": "远处来的水，在暗处与近岸相连" },
+          { "nameZh": "一棵树", "textZh": "屋旁一棵，不大" }
+        ] }
+    ]
+  },
+  "collect": ["cover-a.png", "cover-b.png", "cover-a-prompt.txt", "cover-b-prompt.txt"]
 }
