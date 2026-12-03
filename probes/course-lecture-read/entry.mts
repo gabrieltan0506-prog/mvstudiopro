@@ -214,7 +214,7 @@ const framesMedia: CourseLectureFramesMediaDeps = {
     }
     // fps 滤镜 round=up：第 k 张（0 起）取的正是 k / fps 秒处的画面（缺省 round=near 会取 (k+0.5)/fps 附近，本机 showinfo + 灰阶序号实测偏约 1 秒）。
     await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", ...REMOTE_INPUT_ARGS, "-i", signGsUriV4ReadUrl(gsUri, 3600),
-      "-map", "0:v:0", "-vf", `fps=${fps}:round=up`, "-q:v", "3", join(dir, "f%05d.jpg")], signal);
+      "-map", "0:v:0", "-vf", `setpts=PTS-STARTPTS,fps=${fps}:round=up`, "-q:v", "3", join(dir, "f%05d.jpg")], signal);
     const files = (await readdir(dir)).filter((name) => /^f\d{5}\.jpg$/.test(name)).sort();
     const frames: Array<{ atSec: number; buffer: Buffer }> = [];
     for (let k = 0; k < files.length; k += 1) frames.push({ atSec: Math.round((k / fps) * 10) / 10, buffer: await readFile(join(dir, files[k]!)) });
