@@ -523,6 +523,44 @@ export function publishBackupGeneration(
   return receipt;
 }
 
+// 发布整体重试（1203）：只在 Fly 转发报「暂时性」失败时重来，且每次都从头对账——
+// 先重新列出远端附件，已存在的不可变附件必须字节数与 SHA-256 完全一致才跳过（否则 asset_conflict 直接失败、
+// 不再重试），缺的才上传；不删除任何附件；唯一可变的指针仍在全部附件核验后才提交，并照旧拒绝回退。
+// 可重试的失败类：flyctl 未连上机器（远端命令未执行），或远端网关自己报 GitHub 5xx/429/网络/超时后已退出。
+// 连上之后被超时杀掉、会话无故中断（远端可能仍在写）与一切业务/校验错误都不重试。
+const PUBLISH_RETRY_KINDS = new Set([
+  "fly_preconnect_network",
+  "fly_api_5xx",
+  "github_transient",
+]);
+const sleepSync = ms =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+export function publishBackupGenerationWithRetry(
+  root,
+  batchId,
+  {
+    attempts = 3,
+    backoffMs = 60000,
+    sleep = sleepSync,
+    log = line => process.stderr.write(`${line}\n`),
+    publish = publishBackupGeneration,
+    ...options
+  } = {}
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return publish(root, batchId, options);
+    } catch (error) {
+      if (attempt >= attempts || !PUBLISH_RETRY_KINDS.has(error?.flyFailureKind))
+        throw error;
+      log(
+        `growth_backup_publish_retry:${attempt}/${attempts}:${error.flyFailureKind}:${error.flyOperation || "unknown"}`
+      );
+      sleep(backoffMs * attempt);
+    }
+  }
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
@@ -530,7 +568,7 @@ if (
   try {
     console.log(
       JSON.stringify(
-        publishBackupGeneration(
+        publishBackupGenerationWithRetry(
           process.argv[2],
           process.argv[3] ||
             `${process.env.GITHUB_RUN_ID}-${process.env.GITHUB_RUN_ATTEMPT}`
