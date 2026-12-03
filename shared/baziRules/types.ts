@@ -274,10 +274,13 @@ export interface BaziTimingCandidateOptions {
   topicStars?: Partial<Record<BaziRuleTopic, { male: BaziTopicStarSpec[]; female: BaziTopicStarSpec[] }>>;
   /** 主题 → 宫位（原局柱位，看其地支） */
   topicPalaces?: Partial<Record<BaziRuleTopic, Array<"year" | "month" | "day" | "hour">>>;
-  /** 1.5.0 新增的两类互证（缺省都开）：tomb = 库动；luckShift = 交运当年 / 次年 */
+  /** 1.5.0 新增的两类互证（缺省都开）：tomb = 库动；luckShift = 交运前后（1.8.0 起含交运前一年） */
   signalLayers?: { tomb?: boolean; luckShift?: boolean };
-  /** 库动的力量口径：downgrade（缺省，负责人确认：不占优只降权）；strict：开库方力量明显弱的不计 */
-  tombOpenForce?: "downgrade" | "strict";
+  /**
+   * 库动的力量口径：byPosition（1.8.0 起缺省，站长 2026-12-04 定案：家里的库刑冲即开不看力量，外面的库力量不够不开、比不出来降权，
+   * 原局已成三合全局的库岁运冲刑开不了）；downgrade（1.5.0–1.7.0 缺省：不占优只降权）；strict：开库方力量明显弱的不计
+   */
+  tombOpenForce?: "byPosition" | "downgrade" | "strict";
 }
 
 /** 一步大运当令的一半（见 BaziRuleHit.luckHalf） */

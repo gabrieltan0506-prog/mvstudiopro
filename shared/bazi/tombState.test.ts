@@ -87,10 +87,11 @@ describe("墓与库、出来的字 [V5]", () => {
     expect(em(t)).toEqual(["month:arch:子"]);
     expect([t.kind, t.state]).toEqual(["ku", "opened"]);
   });
-  it("保守档下年申 日辰不拱 → 仍是墓；anyPosition 档 → 拱出、为库", () => {
+  it("年申 日辰：缺省 anyTwo（三合任意两字即成拱，站长 2026-12-04 定案）拱出子 → 为库；adjacentOrWang 档不拱 → 仍是墓", () => {
     const n = natal("戊申", "丁卯", "甲辰", "丁卯");
-    expect(at(tombStatesOf(n), "day").kind).toBe("mu");
+    expect(at(tombStatesOf(n), "day").kind).toBe("ku");
     expect(at(tombStatesOf(n, { archMode: "anyPosition" }), "day").kind).toBe("ku");
+    expect(at(tombStatesOf(n, { archMode: "adjacentOrWang" }), "day").kind).toBe("mu");
   });
   it("条件待判的拱（寅戌拱午）不计入墓库之分，给 kindNote", () => {
     const t = at(tombStatesOf(natal("戊寅", "甲戌", "庚申", "庚申")), "month");

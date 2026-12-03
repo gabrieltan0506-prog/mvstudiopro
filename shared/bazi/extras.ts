@@ -17,8 +17,8 @@ import {
 import {
   DEFAULT_YIN_REN_MODE,
   BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, yangRenOf, DEFAULT_LU_MODE, isLuOf, type LuMode,
-  isDistanceEffective, maoXuCombineEffect, pillarDistance,
-  type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
+  isDistanceEffective, maoXuCombineEffect, pillarDistance, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, isLuckFlowPair,
+  type IneffectiveReason, type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
 } from "./relations";
 
 // ---------------- 选项 ----------------
@@ -125,6 +125,10 @@ export interface HiddenCombine {
   stemPairs: HiddenStemCombinePair[];
   /** 是否为主体系资料所列四组之一 */
   inCourseTable: boolean;
+  /** 1.8.0 起：大运与流年（流月）之间的暗合为 false（运岁不互相作用，站长 2026-12-04 定案）；缺省按作用距离 */
+  effective?: boolean;
+  ineffectiveReason?: IneffectiveReason;
+  ineffectiveNote?: string;
 }
 
 /** 两支藏干之间的全部五合对（顺序：a 来自第一支，b 来自第二支） */
@@ -190,6 +194,10 @@ export interface SelfCombine {
   element: Element;
   /** 是否为主体系资料所列九柱之一 */
   inCourseTable: boolean;
+  /** 1.8.0 起：大运柱自身的自合为 false（大运自合不看，流年、流月照看；站长 2026-12-04 定案）；缺省视为 true */
+  effective?: boolean;
+  ineffectiveReason?: IneffectiveReason;
+  ineffectiveNote?: string;
 }
 
 /** 某干支按藏干推是否自合；不合返回 null */
@@ -239,6 +247,10 @@ export interface FuyinFanyin {
   pillars: [string, string];
   /** 反吟整柱时天干的关系：相冲（四冲）或仅相克 */
   stemRelation?: "clash" | "control";
+  /** 1.8.0 起：大运与流年（流月）之间的反吟为 false（运岁不互相作用，站长 2026-12-04 定案）；伏吟不受影响。缺省视为 true */
+  effective?: boolean;
+  ineffectiveReason?: IneffectiveReason;
+  ineffectiveNote?: string;
 }
 
 const SCOPE_NAME = { pillar: "整柱", stem: "天干", branch: "地支" } as const;
@@ -492,8 +504,8 @@ export interface BaziExtras {
   revealed: Revealed[];
 }
 
-/** 汇总所需选项（含 禄刃 / 土墓 设置，用于根的类型标注） */
-export type ExtrasDetectOptions = ExtrasOptions & { yinRenMode?: YinRenMode; earthTomb?: EarthTombBranch };
+/** 汇总所需选项（含 禄刃 / 土墓 设置，用于根的类型标注；luckAnnualInteraction 见 relations.DEFAULT_LUCK_ANNUAL_INTERACTION） */
+export type ExtrasDetectOptions = ExtrasOptions & { yinRenMode?: YinRenMode; earthTomb?: EarthTombBranch; luckAnnualInteraction?: boolean };
 
 /** 对一组柱检测全部补充结构 */
 export function detectExtras(pillars: readonly PositionedPillar[], opts: ExtrasDetectOptions = {}): BaziExtras {
@@ -513,6 +525,8 @@ export function detectExtras(pillars: readonly PositionedPillar[], opts: ExtrasD
  * - 暗合、伏吟、反吟：只保留至少含一个外来位置的（与 detectRelationsWithExternal 一致；大运与流年之间也算）；
  * - 自合：只列外来柱本身（原局自合见 natal）；
  * - 根基、透干：在 原局 ∪ 外来 上全量计算（与 YearContext 的 禄刃、墓库 一致）。
+ * 运岁不互相作用（1.8.0 起缺省，站长 2026-12-04 定案；opts.luckAnnualInteraction = true 为旧行为）：
+ * 大运与流年（流月）之间的暗合、反吟，以及大运柱自身的自合，照列但标 effective = false；流年、流月自合照看，伏吟不受影响。
  */
 export function detectExtrasWithExternal(
   natal: readonly PositionedPillar[],
@@ -520,13 +534,23 @@ export function detectExtrasWithExternal(
   opts: ExtrasDetectOptions = {},
 ): BaziExtras {
   const ext = new Set(external.map((p) => p.position));
-  const all = detectExtras([...natal, ...external], opts);
+  const all = detectExtras(natal.concat(external), opts);
   const keep = (r: { members: RelationMember[] }) => r.members.some((m) => ext.has(m.position));
+  const luckAnnual = opts.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION;
+  const mark = <T extends { effective?: boolean; ineffectiveReason?: IneffectiveReason; ineffectiveNote?: string }>(r: T, reason: IneffectiveReason, note: string): T => {
+    r.effective = false;
+    r.ineffectiveReason = reason;
+    r.ineffectiveNote = note;
+    return r;
+  };
+  const pairMark = <T extends { members: RelationMember[]; effective?: boolean; ineffectiveReason?: IneffectiveReason; ineffectiveNote?: string }>(r: T): T =>
+    !luckAnnual && isLuckFlowPair(r.members) ? mark(r, "luckAnnual", LUCK_ANNUAL_NOTE) : r;
   return {
-    hiddenCombines: all.hiddenCombines.filter(keep),
-    selfCombines: all.selfCombines.filter((s) => ext.has(s.position)),
+    hiddenCombines: all.hiddenCombines.filter(keep).map(pairMark),
+    selfCombines: all.selfCombines.filter((s) => ext.has(s.position))
+      .map((s) => (!luckAnnual && s.position === "luck" ? mark(s, "luckSelfCombine", "大运干支自身的自合不看（站长 2026-12-04 定案）") : s)),
     fuyin: all.fuyin.filter(keep),
-    fanyin: all.fanyin.filter(keep),
+    fanyin: all.fanyin.filter(keep).map(pairMark),
     roots: all.roots,
     revealed: all.revealed,
   };

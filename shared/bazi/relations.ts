@@ -43,7 +43,9 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *   · 子卯只论破不论刑；没有自刑（主体系）；
  *   · 相破只有子卯、卯午两组（主体系）：子卯有条件，见 {@link BranchRelation.conditionStatus}；卯午 1.7.0 起相见即破；
  *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（主体系）；
- *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（主体系有两种说法；负责人确认取相邻或都在旺点，anyPosition 保留为选项）。
+ *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（1.8.0 起缺省 anyTwo：三合局中任意两字即成拱，含运岁来的字；
+ *     站长 2026-12-04 定案。旧的「相邻或都在旺点」保留为 adjacentOrWang 选项）。
+ *   · 大运与流年（流月）之间干支不互相作用（1.8.0 起，站长 2026-12-04 定案），见 {@link RelationOptions.luckAnnualInteraction}。
  *   · 卯戌六合不论化、不改两字五行，只给出 {@link BranchRelation.combineEffect}（1.6.0 起，主体系，负责人确认）。
  *   · 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：带合化五行的合标 {@link BranchRelation.actsAsElement}，
  *     力量计入该五行一方；十神不改、原字不换。
@@ -58,21 +60,59 @@ export type RelationProfile = "common" | "mangpai";
 export const DEFAULT_RELATION_PROFILE: RelationProfile = "mangpai";
 
 /**
- * 三合两字「拱」（申辰拱子、寅戌拱午、巳丑拱酉、亥未拱卯）的位置条件（1.4.0 起）：
- * - adjacentOrWang（默认，负责人确认）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱（主体系）。
+ * 三合两字「拱」（申辰拱子、寅戌拱午、巳丑拱酉、亥未拱卯）的位置条件（1.4.0 起；1.8.0 起缺省 anyTwo）：
+ * - anyTwo（缺省，1.8.0 起，站长 2026-12-04 定案）：三合局中任意两字（生、墓两端）即成拱，不要求相邻、不要求同在月支时支，
+ *   原局隔两柱也起作用；含运岁来的字——原局 + 流年、原局 + 大运、大运 + 流年（流月同）都算。
+ *   大运 + 流年这一对是「大运与流年干支不互相作用」的唯一例外（见 {@link RelationOptions.luckAnnualInteraction}）。
+ *   拱出之字参与做功与合化力量的规则沿用现有实现；寅戌拱火、巳丑拱酉的旺衰条件（待判）不变。
+ * - adjacentOrWang（1.4.0–1.7.0 缺省，保留可选）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱。
  *   原局字与岁运字之间（跨层）的拱在此档标「条件待判」。
- * - anyPosition：不受宫位限制（主体系：年支也能参与拱、岁运与原局也能拱），原局隔两柱也算起作用。
- * 两处说法冲突，负责人尚未确认，默认取保守档。只作用于 mangpai 口径。
+ * - anyPosition：旧名，与 anyTwo 同义（保留兼容旧盘的 input.structure）。
+ * 只作用于 mangpai 口径。
  */
-export type ArchMode = "adjacentOrWang" | "anyPosition";
-export const DEFAULT_ARCH_MODE: ArchMode = "adjacentOrWang";
+export type ArchMode = "anyTwo" | "adjacentOrWang" | "anyPosition";
+export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
+
+/**
+ * 大运与流年（流月）之间干支是否互相作用（1.8.0 起缺省 false，站长 2026-12-04 定案）。
+ *
+ * false（缺省）= 不作用：
+ * - 只由「大运一字 + 流年（或流月）一字」构成的两两关系——天干五合 / 相冲 / 相克，地支六合 / 半合 / 半会 / 六冲 / 刑 / 穿 / 破——
+ *   照常算出、照常列出，但标 effective = false、ineffectiveReason = "luckAnnual" 并注明原因；不作为关系生效，也不计应期信号分；
+ *   规则层即使 includeIneffective 也不认。
+ * - 例外：拱（archCombine）——按「拱放宽」（{@link ArchMode} anyTwo），大运 + 流年两字照样成拱。
+ * - 成局照算：三合 / 三会全局（含「原局两字 + 运或岁一字」，以及「大运一字 + 流年一字 + 原局一字」这类要运岁配合的）照常成立；
+ *   不算的只是运岁两字之间的两两冲刑合穿破。三刑（丑戌未三字俱全）同理照算。
+ * - 大运干支自身的自合不看（extras.detectExtrasWithExternal 标 effective = false），流年、流月的自合照看。
+ * - 大运与流年（流月）之间的暗合、反吟同样标不作用；伏吟（运岁同字，岁运并临）不在此列，照常列出。
+ * - 大运、流年各自与原局的作用不变；流年与流月之间不受影响。
+ * true = 旧行为（1.7.0 及以前）：运岁之间照常作用。
+ */
+export const DEFAULT_LUCK_ANNUAL_INTERACTION = false;
+
+/** 运岁之间不作用的原因标记 */
+export type IneffectiveReason = "luckAnnual" | "luckSelfCombine";
+
+/** 是否为「大运一字 + 流年 / 流月一字」的两两成员（运岁之间） */
+export function isLuckFlowPair(members: readonly RelationMember[]): boolean {
+  if (members.length !== 2) return false;
+  const a = members[0].position;
+  const b = members[1].position;
+  const flow = (p: Position) => p === "annual" || p === "monthFlow";
+  return (a === "luck" && flow(b)) || (b === "luck" && flow(a));
+}
+
+/** 运岁之间不作用的说明 */
+export const LUCK_ANNUAL_NOTE = "大运与流年（流月）之间干支不互相作用，此关系列出但不生效（站长 2026-12-04 定案）";
 
 /** 关系检测选项 */
 export interface RelationOptions {
   /** 关系口径（默认 mangpai，见 {@link RelationProfile}） */
   profile?: RelationProfile;
-  /** 拱的位置条件（默认 adjacentOrWang，见 {@link ArchMode}） */
+  /** 拱的位置条件（默认 anyTwo，见 {@link ArchMode}） */
   archMode?: ArchMode;
+  /** 大运与流年（流月）之间干支是否互相作用（默认 false = 不作用，见 {@link DEFAULT_LUCK_ANNUAL_INTERACTION}） */
+  luckAnnualInteraction?: boolean;
 }
 
 /**
@@ -119,8 +159,13 @@ export interface StemRelation {
   /**
    * 是否在原局起作用（1.2.0 起）：原局内隔两柱为 false（按主体系取法：
    * 隔两柱原局不作用，要大运流年来才作用）；其余为 true。只是标注，关系照常列出。
+   * 1.8.0 起：大运与流年（流月）之间的两两关系为 false（见 ineffectiveReason）。
    */
   effective?: boolean;
+  /** 不生效的特别原因（1.8.0 起）：luckAnnual = 大运与流年（流月）之间不互相作用 */
+  ineffectiveReason?: IneffectiveReason;
+  /** 不生效原因的说明 */
+  ineffectiveNote?: string;
 }
 
 /** 地支关系 */
@@ -142,9 +187,14 @@ export interface BranchRelation {
   distance?: RelationDistance;
   /**
    * 是否起作用（1.2.0 起，见 StemRelation.effective）。1.4.0 起另有两处例外：
-   * conditionStatus = notMet 时为 false；mangpai 三刑全、anyPosition 档的拱不受隔两柱限制。
+   * conditionStatus = notMet 时为 false；mangpai 三刑全、anyTwo / anyPosition 档的拱不受隔两柱限制。
+   * 1.8.0 起：大运与流年（流月）之间的两两关系（拱除外）为 false，见 ineffectiveReason。
    */
   effective?: boolean;
+  /** 不生效的特别原因（1.8.0 起）：luckAnnual = 大运与流年（流月）之间不互相作用 */
+  ineffectiveReason?: IneffectiveReason;
+  /** 不生效原因的说明 */
+  ineffectiveNote?: string;
   /** 有条件关系的判定（1.4.0 起，mangpai 口径的 相破 / 六穿 / 拱；其余关系不给） */
   conditionStatus?: RelationConditionStatus;
   /** 条件说明（成立 / 待判 / 不成立的理由） */
@@ -284,7 +334,7 @@ const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
 const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组；子卯平时论相生，太寒、太多才成破；卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
 const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
-const BASIS_ARCH = "拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；另一说拱不受宫位限制。负责人确认取前者（默认 adjacentOrWang），anyPosition 保留为选项";
+const BASIS_ARCH = "三合局中任意两字即成拱，不要求相邻或同在月支时支，含运岁来的字（站长 2026-12-04 定案，缺省 anyTwo）；旧口径「两字相邻或都在旺点、亥未见面就拱」保留为 adjacentOrWang 选项";
 
 /** 冬令（局寒的月令）：亥子丑 */
 const WINTER_MONTHS: readonly Branch[] = ["亥", "子", "丑"];
@@ -341,7 +391,7 @@ function archCondition(
     const bothWang = WANG_POSITIONS.includes(a.position) && WANG_POSITIONS.includes(b.position);
     if (!adjacent && !bothWang) return { status: "notMet", note: "两字既不相邻、也不都在旺点（月支、时支），保守档不拱", anyPos: false };
   }
-  const anyPos = mode === "anyPosition" || isHaiWei;
+  const anyPos = mode !== "adjacentOrWang" || isHaiWei;
   if (mid === "午") return { status: "pending", note: "寅戌拱火须原局火较旺、不湿不寒，否则只取象，待判", anyPos };
   if (mid === "酉") {
     const chouPos = a.branch === "丑" ? a.position : b.position;
@@ -349,7 +399,7 @@ function archCondition(
     if (chouPos === "month" && siPos !== "month" && monthBranch === "丑") return { status: "holds", note: "丑在月令、巳不在令，巳丑拱酉成立", anyPos };
     return { status: "pending", note: "巳丑拱酉须丑旺巳弱（最好丑在月令、巳不在令），力量待判", anyPos };
   }
-  return { status: "holds", note: isHaiWei ? "亥未见面就拱" : "位置条件满足", anyPos };
+  return { status: "holds", note: mode !== "adjacentOrWang" ? "三合任意两字即成拱" : isHaiWei ? "亥未见面就拱" : "位置条件满足", anyPos };
 }
 
 /** 原局柱序（年 0、月 1、日 2、时 3） */
@@ -396,7 +446,7 @@ function samePair<T>(a: T, b: T, x: T, y: T): boolean {
 // ---------------- 检测 ----------------
 
 /** 天干两两关系 */
-export function detectStemRelations(pillars: readonly PositionedPillar[], _opts: RelationOptions = {}): StemRelation[] {
+export function detectStemRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): StemRelation[] {
   const out: StemRelation[] = [];
   for (let i = 0; i < pillars.length; i++) {
     for (let j = i + 1; j < pillars.length; j++) {
@@ -426,16 +476,31 @@ export function detectStemRelations(pillars: readonly PositionedPillar[], _opts:
       }
     }
   }
-  return out.map(withDistance);
+  const luckAnnual = opts.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION;
+  return out.map((r) => {
+    withDistance(r);
+    if (!luckAnnual) markLuckFlow(r);
+    return r;
+  });
+}
+
+/** 运岁之间（大运一字 + 流年 / 流月一字）的两两关系标不生效（拱除外，见 DEFAULT_LUCK_ANNUAL_INTERACTION） */
+function markLuckFlow(r: { type: string; members: RelationMember[]; effective?: boolean; ineffectiveReason?: IneffectiveReason; ineffectiveNote?: string }): boolean {
+  if (r.type === "archCombine" || !isLuckFlowPair(r.members)) return false;
+  r.effective = false;
+  r.ineffectiveReason = "luckAnnual";
+  r.ineffectiveNote = LUCK_ANNUAL_NOTE;
+  return true;
 }
 
 /** 地支关系（两两 + 三元组）；opts.profile 见 {@link RelationProfile}（默认 mangpai），opts.archMode 见 {@link ArchMode} */
 export function detectBranchRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): BranchRelation[] {
   const mangpai = (opts.profile ?? DEFAULT_RELATION_PROFILE) === "mangpai";
   const archMode = opts.archMode ?? DEFAULT_ARCH_MODE;
+  const luckAnnual = opts.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION;
   const monthBranch = pillars.find((p) => p.position === "month")?.branch;
   const out: BranchRelation[] = [];
-  /** 距离之外另行决定 effective 的关系（mangpai 三刑全、anyPosition 档的拱） */
+  /** 距离之外另行决定 effective 的关系（mangpai 三刑全、anyTwo / anyPosition 档的拱） */
   const forceEffective = new Set<BranchRelation>();
   const n = pillars.length;
   const mem = (p: PositionedPillar): RelationMember => ({ position: p.position, char: p.branch });
@@ -582,6 +647,8 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
     withDistance(r);
     if (forceEffective.has(r)) r.effective = true;
     if (r.conditionStatus === "notMet") r.effective = false;
+    // 运岁之间不互相作用（站长 2026-12-04 定案）：两两关系标不生效、不按合化论；拱与成局（三合 / 三会 / 三刑）不受影响
+    if (!luckAnnual && markLuckFlow(r)) return r;
     if (r.element && COMBINE_TYPES.indexOf(r.type) >= 0 && r.combineEffect !== "woodControlsEarth" && r.conditionStatus !== "notMet") {
       r.actsAsElement = r.element;
     }
@@ -790,6 +857,62 @@ export function detectLuRen(
       }
       if (ren && b.branch === ren) out.push({ type: "yangRen", name: "羊刃", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch });
     }
+  }
+  return out;
+}
+
+// ---------------- 暗桃花（原局藏干合流年天干） ----------------
+
+/**
+ * 暗桃花（1.8.0 起新立一类关系，站长 2026-12-04 定案）：原局地支的本气藏干与流年（或流月）天干五合，
+ * 如原局巳藏丙、见流年辛（丙辛合）。只取两种地支：日主之禄所在的地支、夫妻宫（日支）。
+ * 只是结构识别，供感情类规则当作关系 / 谓词条件使用（规则层谓词 hiddenStemCombine）；不直接出应期信号。
+ */
+export interface HiddenStemCombine {
+  type: "hiddenStemCombine";
+  name: "暗桃花";
+  /** [原局地支（char 为地支）, 流年 / 流月（char 为天干）] */
+  members: [RelationMember, RelationMember];
+  /** 哪一支（原局位置与字） */
+  branchPosition: Position;
+  branch: Branch;
+  /** 合的是哪个藏干（本气） */
+  hiddenStem: Stem;
+  /** 来合的流年 / 流月天干 */
+  flowPosition: Position;
+  flowStem: Stem;
+  /** 五合所化五行（合化与否由上层判断） */
+  element: Element;
+  /** 该支是否日主之禄 */
+  isLu: boolean;
+  /** 该支是否夫妻宫（日支） */
+  isSpousePalace: boolean;
+  /** 家里（日支、时支）还是外面（年支、月支） */
+  side: "inside" | "outside";
+}
+
+/**
+ * 暗桃花检测：natal 为原局四柱；flow 为流年（或流月）柱；luBranches 为日主之禄支（按盘的禄取法，如 timing.luBranchesInChart）。
+ * 只看原局四支的本气藏干；该支须是禄支或日支（夫妻宫）。
+ */
+export function detectHiddenStemCombines(
+  natal: readonly PositionedPillar[], flow: PositionedPillar, luBranches: readonly Branch[],
+): HiddenStemCombine[] {
+  const out: HiddenStemCombine[] = [];
+  for (const p of natal) {
+    if (!isNatalPosition(p.position)) continue;
+    const isLu = luBranches.indexOf(p.branch) >= 0;
+    const isSpousePalace = p.position === "day";
+    if (!isLu && !isSpousePalace) continue;
+    const main = HIDDEN_STEMS[p.branch][0];
+    const hit = STEM_COMBINES.find(([x, y]) => samePair(main, flow.stem, x, y));
+    if (!hit) continue;
+    out.push({
+      type: "hiddenStemCombine", name: "暗桃花",
+      members: [{ position: p.position, char: p.branch }, { position: flow.position, char: flow.stem }],
+      branchPosition: p.position, branch: p.branch, hiddenStem: main, flowPosition: flow.position, flowStem: flow.stem, element: hit[2],
+      isLu, isSpousePalace, side: p.position === "day" || p.position === "hour" ? "inside" : "outside",
+    });
   }
   return out;
 }

@@ -11,7 +11,10 @@
  * 来源性质：
  * - 权重与门槛：工程常数（engineering），初值按 2026-12-03 考题台各信号 lift 的排序设，再用考题台调参半定，待复核；不是师门原法。
  * - 把冲刑开库、冲日支 / 月支、两两刑、反吟、交运年当作应期信号，几层互证才出点：外部来源、待确认（pendingVideo）。
- * - 开库看力量：刑冲照开，力量不占优或比不出来只降权、不否决（负责人定案）。
+ * - 开库分位置（引擎 1.8.0 起缺省，站长 2026-12-04 定案）：家里（日、时支）的库刑冲即开不看力量；外面（年、月支）的库力量不够不开，
+ *   比不出来降权；原局已成三合全局的库岁运冲刑开不了。
+ * - 交运前后（引擎 1.8.0 起含交运前一年，下一步运将到；权重与交运当年、次年相同，站长 2026-12-04 定案）。
+ * - 大运与流年（流月）之间干支不互相作用（引擎 1.8.0 起，站长 2026-12-04 定案）：本模块的信号都是岁运对原局，不计运岁之间的冲刑合。
  * - 大运分前后五年（负责人确认，1.6.0 起）：阶段门只看当令的那一半（前五年运干、后五年运支，干转支之年两半都看）；喜忌不做通用判定（负责人定案）。
  */
 import {
@@ -47,7 +50,7 @@ export type TopicSignalLayer = "tomb" | "palace" | "star" | "luckShift";
 export const TIMING_SIGNAL_WEIGHTS = {
   /** 冲刑开原局墓库，力量判定开库方占优 */
   tombOpen: 3,
-  /** 冲刑开库但力量不占优或比不出来（只降权、不否决）；字出来使墓变库不论力量，按 tombOpen 计 */
+  /** 冲刑开外面的库但力量比不出来（降权开）；家里的库不看力量、字出来使墓变库不论力量，按 tombOpen 计 */
   tombOpenDowngraded: 2,
   clashDay: 2,
   clashMonth: 2,
@@ -230,7 +233,7 @@ export function createSignalSet(chart: TimingChart, opts: { timing?: TimingOptio
     let r = rawCache.get(k);
     if (!r) {
       try {
-        r = timingSignalsOf(chart, month === undefined ? { year } : { year, month }, { timing, openRequiresForce: "downgrade" }).signals;
+        r = timingSignalsOf(chart, month === undefined ? { year } : { year, month }, { timing }).signals;
       } catch {
         r = [];
       }

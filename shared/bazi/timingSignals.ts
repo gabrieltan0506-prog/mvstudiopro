@@ -1,11 +1,15 @@
 /**
- * 应期信号（1.5.0 起）：岁运冲刑开原局墓库（含开库三条判定）、流年冲日支 / 月支、盲派两两刑、反吟、交运当年与次年。
+ * 应期信号（1.5.0 起）：岁运冲刑开原局墓库（含开库三条判定）、流年冲日支 / 月支、盲派两两刑、反吟、交运前后（1.8.0 起含交运前一年）。
  *
  * 只做确定性结构识别，不含断语，不打分（权重由时间点合成层定，标 engineering）。规则层谓词与应期候选的互证类别都从这里取。
  *
  * 来源性质（每个信号、每条判定的 basis 都写明）：
  * - 墓 / 库、开库对照表（辰←戌；戌←辰未丑；未←丑戌；丑←未戌）、字出来即开、闭库只闭墓：video（主体系）。
- * - 冲刑即开（负责人确认）；开库看力量——刑冲照开，力量比不出来或不占优时只降权、不否决（负责人确认）。
+ * - 冲刑即开（负责人确认）；开库分位置（1.8.0 起缺省 byPosition，站长 2026-12-04 定案）：家里（日、时支）的库刑冲即开不看力量；
+ *   外面（年、月支）的库冲刑一方力量不够就不开，来开的本身是库时标「反被对方开」，力量比不出来的降权开；
+ *   原局已成该库五行的三合全局时岁运冲刑开不了。旧口径 downgrade（不占优只降权）、strict 保留可选。
+ * - 大运与流年（流月）之间干支不互相作用（1.8.0 起，站长 2026-12-04 定案）：本模块的信号都是岁运对原局，运岁之间的冲刑合不出信号；
+ *   墓库快照里运岁之间的作用标不生效（见 tombState）。
  * - 体库开用库为做功、用库开体库为破（video：主体系）。出处——同五行归库、按出处之库所在柱定家里家外（video：主体系）。
  * - 冲、两两刑（丑戌、未戌；丑未按冲）的定义：video（主体系）。
  * - 把以上关系当作「应期信号」用、按时间层逐层比较、反吟取天干相冲且地支六冲、交运当年与次年为信号：
@@ -23,7 +27,8 @@ import { natalPillarsOf, structureOptionsOf } from "./pending";
 import { yearGanzhiIndex } from "./pillars";
 import {
   detectTombStates, layerOfPosition,
-  type TimeLayer, type TombKind, type TombLayerSnapshot, type TombStateOptions, type TombStatus,
+  DEFAULT_TOMB_OPEN_FORCE, tombSideOf,
+  type TimeLayer, type TombKind, type TombLayerSnapshot, type TombOpenForceMode, type TombStateOptions, type TombStatus,
 } from "./tombState";
 import {
   DEFAULT_FORCE_RATIO, TOMB_MAIN_ELEMENT, compareForce, tombPartyForce,
@@ -44,11 +49,10 @@ const posZh = (p: Position) => POS_ZH[p] ?? String(p);
 
 // ---------------- 来源 ----------------
 
-const CONFIRMED_OWNER = "负责人确认";
 
 export const TOMB_OPENING_BASIS: Record<"open" | "force" | "direction" | "origin" | "robWealth", BaziBasis> = {
   open: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "墓 / 库之分与开库对照表、字出来即开、闭库只闭墓（主体系）；冲刑即开（负责人确认）" },
-  force: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: `须力量大的库开力量小的库（主体系）；刑冲照开，力量比不出来或不占优时只降权、不否决（${CONFIRMED_OWNER}）。区间比较法为外部来源，待确认；倍数 k 为工程常数` },
+  force: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "须力量大的库开力量小的库（主体系）；家里的库刑冲即开不看力量，外面的库力量不够不开（反被对方开）、比不出来降权开，原局已成三合全局的库岁运冲刑开不了（站长 2026-12-04 定案）。区间比较法为外部来源，待确认；倍数 k 为工程常数" },
   direction: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "体库（印、比劫、食伤库）开用库（财官库）为做功；用库开体库为破财 / 攻身（主体系）" },
   origin: { source: "video", refs: ["V05"], pendingVideo: false, noteZh: "出处：同五行归库（水辰、木未、火戌、金丑），按出处之库所在柱定家里（日时）家外（年月）（主体系）" },
   robWealth: { source: "external-B", refs: ["V05"], pendingVideo: true, noteZh: "开库之字藏劫财、且劫财按出处归家外：外部来源，待确认；出处之库只在岁运时按家外论为工程取法，待负责人确认" },
@@ -65,7 +69,7 @@ export const TIMING_SIGNAL_BASIS: Record<TimingSignalId, BaziBasis> = {
   clashMonth: { source: "external-B", refs: [], pendingVideo: true, noteZh: "流年（流月）支冲月支作应期信号：外部来源，待确认" },
   pairPunish: { source: "external-B", refs: ["V05"], pendingVideo: true, noteZh: "盲派两两刑只论丑戌、未戌，丑未按冲（主体系）；作应期信号为外部来源，待确认" },
   fanyin: { source: "external-B", refs: [], pendingVideo: true, noteZh: "反吟取天干相冲且地支六冲（天克地冲），只以地支相冲者不算：外部来源，待确认" },
-  luckTransition: { source: "external-B", refs: [], pendingVideo: true, noteZh: "交运当年与次年作应期信号：外部来源，待确认（主体系明说没讲交运时间）；交运时刻维持现有精确折算，无交运时刻按公历年近似" },
+  luckTransition: { source: "external-B", refs: [], pendingVideo: true, noteZh: "交运前一年（下一步运将到，站长 2026-12-04 定案）、交运当年与次年作应期信号：外部来源，待确认（主体系明说没讲交运时间）；交运时刻维持现有精确折算，无交运时刻按公历年近似" },
 };
 
 // ---------------- 开库 ----------------
@@ -79,8 +83,11 @@ export type TombBodyUse = "体库" | "用库";
 export interface TombOpeningOptions {
   /** 力量比较倍数（缺省 1.5，engineering） */
   forceRatio?: number;
-  /** downgrade（缺省，负责人确认）：力量不占优只降权；strict：开库方力量明显弱时不计为开 */
-  openRequiresForce?: "downgrade" | "strict";
+  /**
+   * byPosition（1.8.0 起缺省，站长 2026-12-04 定案）：家里的库不看力量；外面的库力量不够不开（counted = false、reverseOpened），
+   * 比不出来降权；原局已成三合全局的库岁运冲刑开不了。downgrade（1.5.0–1.7.0 缺省）：力量不占优只降权；strict：开库方力量明显弱时不计为开
+   */
+  openRequiresForce?: TombOpenForceMode;
 }
 
 /** 一次岁运开原局墓库 */
@@ -119,10 +126,18 @@ export interface TombOpening {
     /** 藏劫财且在家外 */
     outside: boolean | null;
   };
-  /** 是否降权（力量不占优或判不了） */
+  /** 是否降权：byPosition 下只有外面的库力量比不出来时降权；downgrade / strict 下力量不占优或判不了即降权 */
   downgraded: boolean;
-  /** 是否计为开（downgrade 模式恒为 true；strict 模式下 force = fail 为 false） */
+  /**
+   * 是否计为开：byPosition 下被拦（blocked）为 false；downgrade 恒为 true；strict 下 force = fail 为 false
+   */
   counted: boolean;
+  /** 库在家里（日、时支）还是外面（年、月支）（1.8.0 起） */
+  side: "inside" | "outside";
+  /** byPosition 下没开的原因（1.8.0 起）：forceFail = 外面的库力量不够；tripleLocked = 原局已成该库五行的三合全局 */
+  blocked?: "forceFail" | "tripleLocked";
+  /** 力量不够没开、且来开的本身是库：反被对方开（1.8.0 起） */
+  reverseOpened?: boolean;
   evidenceZh: string;
 }
 
@@ -160,7 +175,8 @@ export function detectTombOpenings(
   if (!dm) return [];
   const snaps = snapshots ?? detectTombStates(pillars, { ...opts, dayMaster: dm });
   const k = opts.forceRatio ?? DEFAULT_FORCE_RATIO;
-  const strict = opts.openRequiresForce === "strict";
+  const mode: TombOpenForceMode = opts.openRequiresForce ?? DEFAULT_TOMB_OPEN_FORCE;
+  const strict = mode === "strict";
   const LAYERS: TimeLayer[] = ["natal", "luck", "annual", "monthFlow"];
   const out: TombOpening[] = [];
   for (let i = 1; i < snaps.length; i++) {
@@ -174,7 +190,9 @@ export function detectTombOpenings(
       const contents = t.hiddenStems.map((h) => ({ stem: h.stem, tenGod: tenGod(dm, h.stem) }));
       const tombPillar = upto.find((p) => p.position === t.position)!;
       for (const c of t.causes) {
-        if (!c.effective || c.effect !== "open" || c.layer !== layer) continue;
+        // byPosition 下被拦下的岁运刑冲（effect = none、blocked）也列出，counted = false，供「反被对方开」等审计
+        const blocked = c.effect === "none" && c.blocked !== undefined && (c.relation === "sixClash" || c.relation === "punishment");
+        if (!c.effective || (c.effect !== "open" && !blocked) || c.layer !== layer) continue;
         const m = c.by.find((x) => layerOfPosition(x.position) === layer);
         if (!m) continue;
         let via: TombOpenVia;
@@ -190,8 +208,8 @@ export function detectTombOpenings(
         let direction: TombOpening["direction"] = null;
         if (via !== "emerge") {
           const openerTomb: PositionedPillar = { position: opener.position, stem: opener.stem, branch: opener.branch };
-          const fo = tombPartyForce(openerTomb, upto, [t.position]);
-          const fd = tombPartyForce(tombPillar, upto, [opener.position]);
+          const fo = tombPartyForce(openerTomb, upto, [t.position], { archMode: opts.archMode });
+          const fd = tombPartyForce(tombPillar, upto, [opener.position], { archMode: opts.archMode });
           const r = compareForce(fo, fd, k);
           force = { result: r === "A" ? "pass" : r === "B" ? "fail" : "undetermined", opener: fo, opened: fd, k };
           const eo = TOMB_MAIN_ELEMENT[opener.branch];
@@ -203,19 +221,38 @@ export function detectTombOpenings(
           }
         }
         const robWealth = robWealthOf(dm, { kind: byKind, char: m.char }, upto);
-        const downgraded = force !== null && force.result !== "pass";
-        const counted = !(strict && force?.result === "fail");
+        const side = tombSideOf(t.position) ?? "outside";
+        let downgraded: boolean;
+        let counted: boolean;
+        if (mode === "byPosition") {
+          // 家里的库刑冲即开不看力量；外面的库力量不够不开（已在墓库快照里拦下），比不出来降权开
+          downgraded = force !== null && side === "outside" && force.result === "undetermined";
+          counted = !blocked;
+        } else {
+          downgraded = force !== null && force.result !== "pass";
+          counted = !(strict && force?.result === "fail");
+        }
         const viaZh = via === "clash" ? "冲" : via === "punish" ? "刑" : "出来";
         const trZh = transition === "muToKu" ? "墓→库" : transition === "closedToOpen" ? "闭→开" : "库再开";
-        const forceZh = force ? `；力量${force.result === "pass" ? "开库方占优" : force.result === "fail" ? "被开方占优（降权）" : "判不了（降权）"}[${force.opener.lo}–${force.opener.hi} 对 ${force.opened.lo}–${force.opened.hi}]` : "";
+        const forceTag = (r: "pass" | "fail" | "undetermined") => {
+          if (mode === "byPosition" && side === "inside") return r === "pass" ? "开库方占优" : r === "fail" ? "被开方占优（家里的库不看力量，照开）" : "判不了（家里的库不看力量，照开）";
+          if (mode === "byPosition") return r === "pass" ? "开库方占优" : r === "fail" ? "被开方占优（外面的库，开不了）" : "判不了（降权）";
+          return r === "pass" ? "开库方占优" : r === "fail" ? "被开方占优（降权）" : "判不了（降权）";
+        };
+        const forceZh = force ? `；力量${forceTag(force.result)}[${force.opener.lo}–${force.opener.hi} 对 ${force.opened.lo}–${force.opened.hi}]` : "";
         const dirZh = direction?.polarity ? `；${direction.opener}开${direction.opened}（${direction.polarity}）` : "";
         const robZh = robWealth.stems.length ? `；开库之字藏劫财${robWealth.stems.join("")}（${robWealth.side ?? "归属判不了"}）` : "";
+        const reverseOpened = blocked ? !!c.reverseOpened : undefined;
+        const evidenceZh = blocked
+          ? `${posZh(m.position)}${m.char}${viaZh}${posZh(t.position)}支${t.branch}库，${c.blocked === "tripleLocked" ? "原局已成三合全局，开不了" : `力量不够，开不了${reverseOpened ? `（反被${posZh(t.position)}支${t.branch}开）` : ""}`}${forceZh}`
+          : `${posZh(m.position)}${m.char}${viaZh}开${posZh(t.position)}支${t.branch}库（${trZh}）${forceZh}${dirZh}${robZh}`;
         out.push({
           layer,
           tomb: { position: t.position as NatalPos, branch: t.branch, before: { kind: prev.kind, state: prev.state }, after: { kind: t.kind, state: t.state } },
           by: { position: m.position, char: m.char, kind: byKind },
-          via, transition, contents, force, direction, robWealth, downgraded, counted,
-          evidenceZh: `${posZh(m.position)}${m.char}${viaZh}开${posZh(t.position)}支${t.branch}库（${trZh}）${forceZh}${dirZh}${robZh}`,
+          via, transition, contents, force, direction, robWealth, downgraded, counted, side,
+          ...(blocked ? { blocked: c.blocked, reverseOpened } : {}),
+          evidenceZh,
         });
       }
     }
@@ -223,7 +260,7 @@ export function detectTombOpenings(
   return out;
 }
 
-// ---------------- 交运当年与次年 ----------------
+// ---------------- 交运前后（前一年、当年、次年） ----------------
 
 /** 某干支年内是否交运：true / false / undetermined（起运年可能差一年而结论随之变） */
 export interface LuckTransitionCheck {
@@ -264,11 +301,27 @@ export function luckTransitionInYear(chart: TimingChart, year: number, opts: Luc
   return { year, state: false, basis: "gregorianYear", step: null, ganzhi: null };
 }
 
-/** 交运当年（current）或交运次年（next = 上一干支年交运）；任一成立即成立，都不成立而有判不了的为判不了 */
+/** 交运窗口里的一年：prev = 交运前一年（下一干支年交运，下一步运将到）；current = 交运当年；next = 交运次年（上一干支年交运） */
+export type LuckTransitionWhich = "prev" | "current" | "next";
+
+/** 交运窗口缺省（1.8.0 起含交运前一年，站长 2026-12-04 定案；权重与交运当年、次年相同） */
+export const DEFAULT_LUCK_TRANSITION_YEARS: ReadonlyArray<LuckTransitionWhich> = ["prev", "current", "next"];
+
+/** 交运信号的说法（各处共用） */
+export function luckTransitionZh(c: { which: LuckTransitionWhich; year: number; ganzhi: string | null; basis: LuckTransitionCheck["basis"] }): string {
+  const approx = c.basis === "precise" ? "" : "，按公历年近似";
+  if (c.which === "prev") return `交运前一年，下一步运将到（${c.year} 年交入${c.ganzhi ?? ""}运${approx}）`;
+  return `${c.which === "current" ? "交运当年" : "交运次年"}（${c.year} 年交入${c.ganzhi ?? ""}运${approx}）`;
+}
+
+/**
+ * 交运前后：交运前一年（prev = 下一干支年交运）、交运当年（current）、交运次年（next = 上一干支年交运）；
+ * 任一成立即成立，都不成立而有判不了的为判不了。缺省三年都看（1.8.0 起，站长 2026-12-04 定案）。
+ */
 export function luckTransitionWindow(
-  chart: TimingChart, year: number, which: ReadonlyArray<"current" | "next"> = ["current", "next"], opts: LuckTransitionOptions = {},
-): { state: true | false | "undetermined"; checks: Array<LuckTransitionCheck & { which: "current" | "next" }> } {
-  const checks = which.map((w) => ({ which: w, ...luckTransitionInYear(chart, w === "current" ? year : year - 1, opts) }));
+  chart: TimingChart, year: number, which: ReadonlyArray<LuckTransitionWhich> = DEFAULT_LUCK_TRANSITION_YEARS, opts: LuckTransitionOptions = {},
+): { state: true | false | "undetermined"; checks: Array<LuckTransitionCheck & { which: LuckTransitionWhich }> } {
+  const checks = which.map((w) => ({ which: w, ...luckTransitionInYear(chart, w === "current" ? year : w === "next" ? year - 1 : year + 1, opts) }));
   const state = checks.some((c) => c.state === true) ? true : checks.some((c) => c.state === "undetermined") ? "undetermined" : false;
   return { state, checks };
 }
@@ -302,8 +355,8 @@ export interface TimingSignal {
 export interface TimingSignalOptions extends TombOpeningOptions {
   /** 反吟的天干条件（缺省 clash = 天干相冲；control = 天干相克即可） */
   fanyinStemMode?: FanyinStemMode;
-  /** 交运信号看哪几年（缺省 current + next） */
-  transitionYears?: ReadonlyArray<"current" | "next">;
+  /** 交运信号看哪几年（1.8.0 起缺省 prev + current + next） */
+  transitionYears?: ReadonlyArray<LuckTransitionWhich>;
   includeFirstStart?: boolean;
   timing?: TimingOptions;
 }
@@ -395,12 +448,12 @@ export function timingSignalsOf(
   const signals = detectTimingSignals({ natal, luck: luckPillarOfYear(chart, q.year), annual, monthFlow, dayMaster: dm, tomb: s.tomb }, opts);
   const undetermined: string[] = [];
   if (q.month === undefined) {
-    const w = luckTransitionWindow(chart, q.year, opts.transitionYears ?? ["current", "next"], { includeFirstStart: opts.includeFirstStart, timing: opts.timing });
+    const w = luckTransitionWindow(chart, q.year, opts.transitionYears ?? DEFAULT_LUCK_TRANSITION_YEARS, { includeFirstStart: opts.includeFirstStart, timing: opts.timing });
     if (w.state === true) {
       const c = w.checks.find((x) => x.state === true)!;
       signals.push({
         id: "luckTransition", category: "luckShift", flowLayer: "annual", targets: [],
-        evidenceZh: `${c.which === "current" ? "交运当年" : "交运次年"}（${c.year} 年交入${c.ganzhi ?? ""}运${c.basis === "gregorianYear" ? "，按公历年近似" : ""}）`,
+        evidenceZh: luckTransitionZh(c),
         basis: TIMING_SIGNAL_BASIS.luckTransition, approximate: c.basis !== "precise",
       });
     } else if (w.state === "undetermined") undetermined.push("交运年判不了：起运年可能差一年");

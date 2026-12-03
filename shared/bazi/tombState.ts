@@ -10,8 +10,15 @@
  *   有「出来的字」（同一快照内任一位置的同五行之干或支，拱出的也算）或被刑冲 → 库（kind = ku）。
  * - 开库（按主体系取法，负责人确认：开库即刑冲）：字从库中出来，或刑冲 → opened。
  *   刑冲对照：辰←戌；戌←辰、未、丑；未←丑、戌；丑←未、戌。主体系另说须力量大的库开力量小的库，
- *   刑冲照判 opened，cause 上标 strengthPending；力量比较在 timingSignals.detectTombOpenings（1.5.0 起）：
- *   力量比不出来或不占优时只降权、不否决（负责人确认）。
+ *   刑冲照判 opened，cause 上标 strengthPending；力量比较在 timingSignals.detectTombOpenings（1.5.0 起）。
+ * - 开库分位置（1.8.0 起缺省 openRequiresForce = byPosition，站长 2026-12-04 定案），只管岁运（大运 / 流年 / 流月）来的刑冲：
+ *   · 家里（日支、时支）的墓库：刑冲即开，不看力量；
+ *   · 外面（年支、月支）的墓库：冲刑一方力量不够（strength.compareForce 判被开方占优）就不开（cause.effect = none，
+ *     blocked = forceFail），来开的若本身是库，标 reverseOpened（反被对方开）；力量比不出来的照开、降权（见 detectTombOpenings）；
+ *   · 原局已成该库五行的三合全局（如原局申子辰俱全时的辰）：岁运来冲刑也开不了（blocked = tripleLocked，家里外面都一样）。
+ *   原局内部的刑冲不受此影响（照旧刑冲即开）。旧口径 downgrade（不占优只降权）、strict（明显弱不计开）保留可选，此两档不在这里拦。
+ * - 大运与流年（流月）之间不互相作用（1.8.0 起，站长 2026-12-04 定案；relations.DEFAULT_LUCK_ANNUAL_INTERACTION）：
+ *   大运的库被流年 / 流月冲刑合、流年的库被大运冲刑合等，cause 照列但 effective = false；拱、三合引动、字出来不受影响。
  *   「合来开库」主体系没讲，不实现。没有自刑（主体系），辰辰不再论。
  * - 闭库（按主体系取法，负责人确认：六合一般作闭库）：六合（午未、子丑、辰酉、卯戌）只闭「墓」；
  *   已是库或有冲就闭不了（cause 记 none）。轻重：午未、子丑 heavy，辰酉 light，卯戌基本不论闭库（记 none；卯戌合不论化，卯弱时只给戌中之火添力，见 relations.combineEffect）。
@@ -29,10 +36,11 @@ import {
   type Branch, type Element, type HiddenStemRole, type Stem, type TenGod,
 } from "./constants";
 import {
-  BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, STEM_CLASHES, archMiddleOf, detectBranchRelations, isDistanceEffective, pillarDistance,
-  relationDistance, tombBranchOf,
+  BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, STEM_CLASHES, archMiddleOf, detectBranchRelations,
+  isDistanceEffective, isLuckFlowPair, isNatalPosition, pillarDistance, relationDistance, tombBranchOf,
   type ArchMode, type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type RelationMember,
 } from "./relations";
+import { DEFAULT_FORCE_RATIO, compareForce, tombPartyForce } from "./strength";
 
 /** 时间层 */
 export type TimeLayer = "natal" | "luck" | "annual" | "monthFlow";
@@ -70,12 +78,35 @@ export interface TombStateOptions {
   selfPunishment?: "stir" | "open";
   /** @deprecated 1.4.0 起不再生效：「冲墓待定」已按负责人确认取消。保留字段只为兼容旧盘的 input.structure */
   entrantClash?: boolean;
-  /** 拱出之字算「出来」时，拱的位置条件（默认 adjacentOrWang，见 relations.ArchMode；负责人确认按主体系） */
+  /** 拱出之字算「出来」时，拱的位置条件（1.8.0 起默认 anyTwo，见 relations.ArchMode；站长 2026-12-04 定案） */
   archMode?: ArchMode;
+  /**
+   * 岁运刑冲开原局墓库要不要看力量（1.8.0 起默认 byPosition，站长 2026-12-04 定案）：
+   * - byPosition：家里（日、时支）刑冲即开不看力量；外面（年、月支）力量不够不开、标反被对方开，比不出来降权开；
+   *   原局已成该库五行三合全局时岁运冲刑开不了；
+   * - downgrade（1.5.0–1.7.0 默认）：刑冲照开，力量不占优或比不出来只降权；
+   * - strict：开库方力量明显弱时不计为开（只在 detectTombOpenings 里拦）。
+   */
+  openRequiresForce?: TombOpenForceMode;
+  /** 力量比较倍数（缺省 1.5，engineering） */
+  forceRatio?: number;
+  /** 大运与流年（流月）之间是否互相作用（默认 false，见 relations.DEFAULT_LUCK_ANNUAL_INTERACTION） */
+  luckAnnualInteraction?: boolean;
   /** 原局按作用距离过滤（默认 true，主体系定论）：隔两柱、斜向在原局不作用 */
   respectDistance?: boolean;
   /** 日主（求所藏十神）；缺省取位置为 day 的柱之天干 */
   dayMaster?: Stem;
+}
+
+/** 开库看不看力量的口径（见 {@link TombStateOptions.openRequiresForce}） */
+export type TombOpenForceMode = "byPosition" | "downgrade" | "strict";
+export const DEFAULT_TOMB_OPEN_FORCE: TombOpenForceMode = "byPosition";
+
+/** 墓库在家里（日支、时支）还是外面（年支、月支）；岁运库为 null */
+export function tombSideOf(p: Position): "inside" | "outside" | null {
+  if (p === "day" || p === "hour") return "inside";
+  if (p === "year" || p === "month") return "outside";
+  return null;
 }
 
 export const DEFAULT_TOMB_STATE_OPTIONS: Required<Omit<TombStateOptions, "dayMaster">> = {
@@ -90,12 +121,21 @@ export const DEFAULT_TOMB_STATE_OPTIONS: Required<Omit<TombStateOptions, "dayMas
   entrantClash: true,
   archMode: DEFAULT_ARCH_MODE,
   respectDistance: true,
+  openRequiresForce: DEFAULT_TOMB_OPEN_FORCE,
+  forceRatio: DEFAULT_FORCE_RATIO,
+  luckAnnualInteraction: DEFAULT_LUCK_ANNUAL_INTERACTION,
 };
 
 export type NormalizedTombStateOptions = Required<Omit<TombStateOptions, "dayMaster">> & { dayMaster?: Stem };
 
 export function normalizeTombStateOptions(o: TombStateOptions = {}): NormalizedTombStateOptions {
-  return { ...DEFAULT_TOMB_STATE_OPTIONS, ...o };
+  const out = { ...DEFAULT_TOMB_STATE_OPTIONS, ...o };
+  // 显式传 undefined 的项按缺省补齐（调用方常把可选项原样展开进来）
+  const keys = Object.keys(DEFAULT_TOMB_STATE_OPTIONS) as Array<keyof typeof DEFAULT_TOMB_STATE_OPTIONS>;
+  for (let i = 0; i < keys.length; i++) {
+    if ((out as Record<string, unknown>)[keys[i]] === undefined) (out as Record<string, unknown>)[keys[i]] = DEFAULT_TOMB_STATE_OPTIONS[keys[i]];
+  }
+  return out;
 }
 
 /**
@@ -129,6 +169,17 @@ export interface TombCause {
   strengthPending?: boolean;
   /** 说明（为何不改变状态、待判什么） */
   note?: string;
+  /**
+   * 岁运刑冲开原局墓库被拦下的原因（1.8.0 起，openRequiresForce = byPosition；此时 effect = none）：
+   * forceFail = 外面的库、冲刑一方力量不够；tripleLocked = 原局已成该库五行的三合全局
+   */
+  blocked?: "forceFail" | "tripleLocked";
+  /** 力量不够没开，且来开的本身是库：反被对方开（1.8.0 起） */
+  reverseOpened?: boolean;
+  /** 岁运刑冲外面的库时的力量比较（1.8.0 起，byPosition 才给；pass = 开库方占优，fail = 被开方占优） */
+  forceResult?: "pass" | "fail" | "undetermined";
+  /** 不生效的特别原因：luckAnnual = 大运与流年（流月）之间不互相作用（1.8.0 起） */
+  ineffectiveReason?: "luckAnnual";
 }
 
 /** 出来的字（主体系：原局任一位置的同五行之干或支，拱出的也算） */
@@ -200,7 +251,7 @@ const CLOSE_COMBINE: Partial<Record<Branch, Branch>> = { 辰: "酉", 戌: "卯",
 const CLOSE_WEIGHT: Partial<Record<Branch, CloseWeight>> = { 未: "heavy", 丑: "heavy", 辰: "light", 戌: "negligible" };
 /** 库的本五行（出处五行，主体系） */
 const MAIN_ELEMENT: Partial<Record<Branch, Element>> = { 辰: "水", 未: "木", 戌: "火", 丑: "金" };
-const STRENGTH_NOTE = "须力量大的库开力量小的库（主体系）；刑冲照开，力量不占优或判不了只降权不否决（负责人确认），比较见 detectTombOpenings";
+const STRENGTH_NOTE = "须力量大的库开力量小的库（主体系）；岁运刑冲：家里的库即开不看力量，外面的库力量不够不开、比不出来降权（站长 2026-12-04 定案），比较见 detectTombOpenings";
 /** 白名单：四隅神入五行库 */
 const WHITELIST: Partial<Record<Branch, Branch>> = { 亥: "辰", 寅: "未", 巳: "戌", 申: "丑" };
 /** 中神对应之库（多而墓之） */
@@ -260,9 +311,19 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
 
     const pushCause = (
       effect: TombCause["effect"], relation: TombCause["relation"], by: RelationMember[], distance: RelationDistance, layerPositions: Position[],
-      extra: Partial<Pick<TombCause, "closeWeight" | "strengthPending" | "note" | "effective">> = {},
+      extra: Partial<Pick<TombCause, "closeWeight" | "strengthPending" | "note" | "effective" | "blocked" | "reverseOpened" | "forceResult">> = {},
     ) => {
-      causes.push({ effect, relation, by, distance, effective: eff(distance), layer: laterLayer(...layerPositions), ...extra });
+      const c: TombCause = { effect, relation, by, distance, effective: eff(distance), layer: laterLayer(...layerPositions), ...extra };
+      // 运岁之间不互相作用：只由大运一字与流年（流月）一字构成的冲刑合、天干冲等，照列但不生效（拱、三合、字出来不在此列）
+      if (!o.luckAnnualInteraction && relation !== "archCombine" && relation !== "tripleCombine" && relation !== "emerged") {
+        const ms: RelationMember[] = relation === "stemClash" ? by : [tm].concat(by);
+        if (isLuckFlowPair(ms)) {
+          c.effective = false;
+          c.ineffectiveReason = "luckAnnual";
+          c.note = c.note ? `${c.note}；${LUCK_ANNUAL_NOTE}` : LUCK_ANNUAL_NOTE;
+        }
+      }
+      causes.push(c);
     };
 
     // 出来的字：同一快照内任一位置的同五行之干、支（不论距离，主体系）
@@ -293,18 +354,43 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       }
     }
 
-    // 刑冲开库（主体系对照表）
+    // 刑冲开库（主体系对照表）；岁运来刑冲原局库按位置定开不开（byPosition，站长 2026-12-04 定案）
+    const side = tombSideOf(t.position);
+    const locked = o.openRequiresForce === "byPosition" && side !== null && tripleLockedIn(pillars, t, main, o.respectDistance);
     for (const q of others) {
       const B = q.branch;
       const by = [{ position: q.position, char: B }];
       const d = pillarDistance(t.position, q.position);
       const lp = [t.position, q.position];
-      if (OPEN_CLASH.some(([x, y]) => samePair(T, B, x, y))) pushCause("open", "sixClash", by, d, lp, { strengthPending: true, note: STRENGTH_NOTE });
-      else if (OPEN_PUNISH.some(([x, y]) => samePair(T, B, x, y))) pushCause("open", "punishment", by, d, lp, { strengthPending: true, note: STRENGTH_NOTE });
+      const relation = OPEN_CLASH.some(([x, y]) => samePair(T, B, x, y)) ? "sixClash" as const
+        : OPEN_PUNISH.some(([x, y]) => samePair(T, B, x, y)) ? "punishment" as const : null;
+      if (!relation) continue;
+      const fromFlow = side !== null && !isNatalPosition(q.position);
+      if (fromFlow && locked) {
+        pushCause("none", relation, by, d, lp, { blocked: "tripleLocked", note: `原局已成${main}的三合全局，岁运来${relation === "sixClash" ? "冲" : "刑"}也开不了（站长 2026-12-04 定案）` });
+        continue;
+      }
+      if (fromFlow && side === "outside" && o.openRequiresForce === "byPosition") {
+        const fo = tombPartyForce(q, pillars, [t.position], { archMode: o.archMode });
+        const fd = tombPartyForce(t, pillars, [q.position], { archMode: o.archMode });
+        const r = compareForce(fo, fd, o.forceRatio);
+        const forceResult = r === "A" ? "pass" as const : r === "B" ? "fail" as const : "undetermined" as const;
+        if (forceResult === "fail") {
+          const reverseOpened = MAIN_ELEMENT[B] !== undefined;
+          pushCause("none", relation, by, d, lp, {
+            blocked: "forceFail", reverseOpened, forceResult,
+            note: `外面（年、月支）的库，来${relation === "sixClash" ? "冲" : "刑"}的一方力量不够，开不了${reverseOpened ? `，反被对方开（${B}本身是库）` : ""}（站长 2026-12-04 定案）`,
+          });
+          continue;
+        }
+        pushCause("open", relation, by, d, lp, { strengthPending: true, forceResult, note: STRENGTH_NOTE });
+        continue;
+      }
+      pushCause("open", relation, by, d, lp, { strengthPending: true, note: STRENGTH_NOTE });
     }
 
     const firmEmerged = emerged.some((e) => !e.conditional);
-    const clashed = causes.some((c) => (c.relation === "sixClash" || c.relation === "punishment") && c.effective);
+    const clashed = causes.some((c) => (c.relation === "sixClash" || c.relation === "punishment") && c.effective && c.effect === "open");
     const kind: TombKind = firmEmerged || clashed ? "ku" : "mu";
     const kindNote = kind === "mu" && emerged.some((e) => e.conditional) ? "只有条件待判的拱出字；若拱成立则为库" : undefined;
 
@@ -400,6 +486,27 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     });
   }
   return out;
+}
+
+/**
+ * 原局是否已成该库五行的三合全局（库本身是三合的墓位：申子辰之辰、亥卯未之未、寅午戌之戌、巳酉丑之丑），
+ * 只看原局四柱；respectDistance 时三字须链式相连在作用距离内。
+ */
+function tripleLockedIn(pillars: readonly PositionedPillar[], t: PositionedPillar, main: Element, respectDistance: boolean): boolean {
+  if (!isNatalPosition(t.position)) return false;
+  const natal = pillars.filter((p) => isNatalPosition(p.position) && p.position !== t.position);
+  for (const [s, w, m, el] of BRANCH_TRIPLE_COMBINES) {
+    if (m !== t.branch || el !== main) continue;
+    for (const a of natal) {
+      if (a.branch !== s) continue;
+      for (const b of natal) {
+        if (b.branch !== w) continue;
+        const mem: RelationMember[] = [{ position: a.position, char: s }, { position: b.position, char: w }, { position: t.position, char: m }];
+        if (!respectDistance || isDistanceEffective(relationDistance(mem))) return true;
+      }
+    }
+  }
+  return false;
 }
 
 /**
