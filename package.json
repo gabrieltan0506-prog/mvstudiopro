@@ -124,6 +124,7 @@
     "jspdf": "^4.2.1",
     "jszip": "^3.10.1",
     "lucide-react": "^0.453.0",
+    "lunar-typescript": "^1.8.7",
     "marked": "^18.0.2",
     "multer": "^2.1.1",
     "mysql2": "^3.15.0",
