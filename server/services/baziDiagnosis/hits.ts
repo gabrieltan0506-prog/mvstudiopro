@@ -35,6 +35,54 @@ export function sectionTopicOf(hitTopic: BaziRuleTopic, topics: readonly BaziTop
   return (topics as readonly string[]).includes(hitTopic) ? (hitTopic as BaziTopic) : null;
 }
 
+// ─── 依据文字里的内部代码 → 中文 ────────────────────────────
+// 谓词 / 匹配层的 evidenceZh 夹带英文内部代码（层名、关系名、墓库状态、到位类型、反证条件的 JSON），
+// 进提示词前在这里统一换成中文；换不掉的英文片段整段去掉，不让模型照抄。
+
+/** 关系、到位、墓库状态、待解除状态等内部代码的中文说法 */
+const EVIDENCE_CODE_ZH: Record<string, string> = {
+  sixClash: "六冲", sixCombine: "六合", stemCombine: "天干五合", stemClash: "天干相冲", stemControl: "天干相克",
+  triplePunishment: "三刑", punishment: "相刑", selfPunishment: "自刑", harm: "相穿", destruction: "相破",
+  tripleCombine: "三合", halfCombine: "半合", archCombine: "拱合", entrantClash: "入库的字被冲", emerged: "从库中出",
+  hiddenCombine: "暗合", hiddenStemCombine: "暗合", selfCombine: "自合",
+  fill: "填实", lu: "禄", realRoot: "实根", generate: "相生", support: "帮扶", rootClashCandidate: "实根被冲",
+  sameChar: "同字到位", yuanshen: "原身到位", halfLu: "半禄", hiddenReveal: "藏干透出", rootLand: "根落地",
+  virtual: "虚透", combined: "被合住", clashed: "被冲", void: "落空亡",
+  closed: "闭", opened: "开", stirred: "引动", idle: "无事", clashCandidate: "冲墓待定",
+  hard: "力量足", soft: "力量弱",
+};
+/** 层名：「（natal层）」→「（原局）」 */
+const EVIDENCE_LAYER_ZH: Record<string, string> = { natal: "原局", luck: "大运", annual: "流年", monthFlow: "流月", previous: "上一层" };
+/** 待解除的状态（「A → B」里 A 是这类时读作「原先 A，遇 B 解开」） */
+const PENDING_CODES = ["combined", "clashed", "virtual", "void"];
+
+/**
+ * 依据文字里的英文内部代码换成中文：
+ *   「（annual层）」→「（流年）」；「由日午emerged」→「由日午从库中出」；
+ *   「库：idle → opened」→「库：由无事变为开」；「（combined → sixClash）」→「（原先被合住，遇六冲解开）」；
+ *   「不存在：tenGodActs({…})」→「反证条件没有出现」；「超出…上限，降为 possible」这类排序记账整条去掉（返回空串）。
+ * 换不掉的英文片段（含括号里的）去掉，空括号一并去掉。
+ */
+export function zhEvidenceText(text: string): string {
+  let s = String(text || "");
+  if (!/[A-Za-z]/.test(s)) return s.trim();
+  if (/上限.*降为|降为\s*(?:possible|most)/.test(s)) return "";
+  s = s.replace(/不存在[：:].*$/, "反证条件没有出现");
+  s = s.replace(/[（(]\s*(natal|luck|annual|monthFlow)\s*层\s*[）)]/g, (_m, l: string) => `（${EVIDENCE_LAYER_ZH[l]}）`);
+  s = s.replace(/(natal|luck|annual|monthFlow)\s*层/g, (_m, l: string) => EVIDENCE_LAYER_ZH[l]);
+  s = s.replace(/\b([A-Za-z]+)\s*→\s*([A-Za-z]+)\b/g, (m, a: string, b: string) => {
+    const za = EVIDENCE_CODE_ZH[a], zb = EVIDENCE_CODE_ZH[b];
+    if (!za || !zb) return m;
+    return PENDING_CODES.indexOf(a) >= 0 ? `原先${za}，遇${zb}解开` : `由${za}变为${zb}`;
+  });
+  s = s.replace(/[A-Za-z]+/g, (w) => EVIDENCE_CODE_ZH[w] ?? w);
+  // 剩下的英文：括号里的整段去掉，其余去掉单词
+  s = s.replace(/[（(][^（）()]*[A-Za-z][^（）()]*[）)]/g, "");
+  s = s.replace(/[A-Za-z_]+(?:\s*=\s*[A-Za-z_]+)?/g, "");
+  s = s.replace(/[（(]\s*[）)]/g, "").replace(/\s{2,}/g, " ").replace(/[，、；：\s]+$/, "");
+  return s.trim();
+}
+
 export type AudienceFilterResult = {
   /** 进提示词的命中（非站长本人时已无 adminOnly） */
   hits: BaziRuleHit[];
@@ -45,6 +93,7 @@ export type AudienceFilterResult = {
 /**
  * 站长专属剔除：sensitivity=adminOnly 的命中只在「管理员本人 + includeAdminOnly」时保留；
  * 其他任何人（含 supervisor）在进入提示词之前就剔除。同时按命中 id 去重。
+ * 依据文字（evidenceZh）在这里换掉英文内部代码（zhEvidenceText），下游提示词、逐月表、应期点都用换好的。
  */
 export function filterHitsForAudience(hits: readonly BaziRuleHit[], includeAdminOnly: boolean): AudienceFilterResult {
   const seen = new Set<string>();
@@ -58,7 +107,8 @@ export function filterHitsForAudience(hits: readonly BaziRuleHit[], includeAdmin
     const id = baziHitId(h);
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push(h);
+    const ev = h.evidenceZh.map(zhEvidenceText).filter((e) => e);
+    out.push(ev.length === h.evidenceZh.length && ev.every((e, i) => e === h.evidenceZh[i]) ? h : { ...h, evidenceZh: ev });
   }
   return { hits: out, removedAdminOnly: removed };
 }

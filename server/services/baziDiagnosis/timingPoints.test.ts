@@ -107,7 +107,7 @@ describe("规则层 → 适配类型", () => {
     const got = timingCandidatesFromMatch(undefined, hits, { topics: ["wealth", "children"], includeAdminOnly: false });
     expect(got.map((c) => [c.id, c.topic])).toEqual([["T", "wealth"], ["X", "wealth"], ["EDU", "children"]]);
     expect(got[1]!.targets).toEqual([]);
-    expect(got[0]!.years).toEqual([{ year: 2028, likelihood: "possible", monthNo: 3, monthGanzhi: "丙辰", monthRangeZh: "4/4–5/4", evidenceZh: ["财星透出"] }]);
+    expect(got[0]!.years).toEqual([{ year: 2028, likelihood: "possible", sourceIds: ["T@2028"], monthNo: 3, monthGanzhi: "丙辰", monthRangeZh: "4/4–5/4", evidenceZh: ["财星透出"] }]);
   });
 });
 
@@ -421,10 +421,10 @@ describe("措辞：可能事件应期，不出保证性 / 分级说法", () => {
 
 describe("起算月 notBefore：只出下单所在流月及之后的点", () => {
   it("timingMonthAt 以节为界：立冬后大雪前属亥月；立春前属上一干支年丑月", () => {
-    expect(timingMonthAt(Date.parse("2026-12-03T04:00:00Z"))).toEqual({ year: 2026, monthNo: 10 });
-    expect(timingMonthAt(Date.parse("2026-12-20T04:00:00Z"))).toEqual({ year: 2026, monthNo: 11 });
-    expect(timingMonthAt(Date.parse("2027-01-10T04:00:00Z"))).toEqual({ year: 2026, monthNo: 12 });
-    expect(timingMonthAt(Date.parse("2027-02-10T04:00:00Z"))).toEqual({ year: 2027, monthNo: 1 });
+    expect(timingMonthAt(Date.parse("2026-12-03T04:00:00Z"))).toEqual({ year: 2026, monthNo: 10, date: { year: 2026, month: 12, day: 3 }, atMs: Date.parse("2026-12-03T04:00:00Z") });
+    expect(timingMonthAt(Date.parse("2026-12-20T04:00:00Z"))).toEqual({ year: 2026, monthNo: 11, date: { year: 2026, month: 12, day: 20 }, atMs: Date.parse("2026-12-20T04:00:00Z") });
+    expect(timingMonthAt(Date.parse("2027-01-10T04:00:00Z"))).toEqual({ year: 2026, monthNo: 12, date: { year: 2027, month: 1, day: 10 }, atMs: Date.parse("2027-01-10T04:00:00Z") });
+    expect(timingMonthAt(Date.parse("2027-02-10T04:00:00Z"))).toEqual({ year: 2027, monthNo: 1, date: { year: 2027, month: 2, day: 10 }, atMs: Date.parse("2027-02-10T04:00:00Z") });
   });
 
   it("isBeforeTimingMonth：本月与起算年的年级点不算过去", () => {

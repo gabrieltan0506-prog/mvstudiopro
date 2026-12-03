@@ -51,14 +51,15 @@ import {
   type TriggerDayGroup,
 } from "../../../shared/bazi";
 import type { BaziTimingPoint, BaziTopic } from "../../../shared/baziDiagnosis";
-import { DEFAULT_TOPIC_PALACES, DEFAULT_TOPIC_STARS } from "../../../shared/baziRules/matcher";
+import { DEFAULT_TOPIC_PALACES, DEFAULT_TOPIC_STARS, baziAgeInYear } from "../../../shared/baziRules/matcher";
 import { selMatches } from "../../../shared/baziRules/predicates";
+import type { BaziChart } from "../../../shared/bazi";
 import type { BaziRuleHit, BaziRuleSensitivity, BaziRuleTopic, BaziTimingCandidate } from "../../../shared/baziRules/types";
 import { BAZI_TIMING_DISALLOWED_RE } from "./constants";
-import { baziHitId, sectionTopicOf } from "./hits";
+import { baziHitId, sectionTopicOf, zhEvidenceText } from "./hits";
 import {
   createSignalSet, fallbackRulesOf, signalEventZh,
-  type SignalScore, type StageGate, type TimingSignalTuning, type TopicSignal, type TopicSignalId,
+  type SignalEventKind, type SignalScore, type StageGate, type TimingSignalTuning, type TopicSignal, type TopicSignalId,
 } from "./timingSignalSet";
 
 // ─── 输入适配类型（与规则层的对接点） ─────────────────────
@@ -83,6 +84,8 @@ export interface TimingCandidateYearInput {
   dayWhenZh?: string;
   datesZh?: string[];
   evidenceZh?: string[];
+  /** 本年（规则 × 本年）的命中 id；点上的 sourceIds 只取这个，不混入别的年份 */
+  sourceIds?: string[];
 }
 
 /** composeTimingPoints 的输入：一条应期候选（同一规则跨年合并） */
@@ -99,6 +102,11 @@ export interface TimingCandidateInput {
   targets: TimingTarget[];
   /** 应什么事（规则的 eventZh，缺省取结论） */
   eventPoints: string[];
+  /**
+   * 大运层（scope = luck）规则的候选：结论是一步运的阶段性说法，只出年级（阶段）点，不落到某月某日；
+   * 同一条规则跨年只出一个点。
+   */
+  stage?: boolean;
 }
 
 /** 一个合成好的时间点：BaziTimingPoint + 结构化要点（进成文提示词）+ 内部字段（进存档） */
@@ -121,12 +129,16 @@ export interface TimingPointDraft extends BaziTimingPoint {
   gate?: { state: true | false | "undetermined"; evidenceZh: string[] };
   /** 公历日期（ISO，带年份；年末子月、丑月落在下一个公历年） */
   gregorian?: { monthStart: string | null; monthEnd: string | null; dates: string[] };
+  /** 被同点里的否定规则否掉、或截断掉的事件原文（只进存档，不进提示词） */
+  droppedEventPoints?: string[];
 }
 
 export type ComposedTimingPoints = Partial<Record<BaziTopic, TimingPointDraft[]>>;
 
 /** 每项最多几个时间点 */
 export const BAZI_TIMING_POINTS_MAX = 3;
+/** 每个时间点最多几条事件要点（截断时保证留一条限制 / 要留意类，见 composeEventTexts） */
+export const BAZI_TIMING_EVENTS_MAX = 3;
 
 // ─── 规则层 → 适配类型 ────────────────────────────────────
 
@@ -417,8 +429,12 @@ export function timingCandidatesFromMatch(
       if (!admitted(rc.sensitivity) || (rc.sensitivity === "adminOnly" && !related.length)) { diag.dropped.adminOnly += 1; continue; }
       diag.funnel.filtered += 1;
       const c = get(rc.ruleId, topic, rc.sensitivity);
+      const yearIds: string[] = [];
       for (let k = 0; k < related.length; k++) {
+        // 大运层规则：命中全是 scope = luck 才算阶段候选
+        c.stage = related[k].scope === "luck" && c.stage !== false;
         pushUniq(c.sourceIds, baziHitId(related[k]));
+        pushUniq(yearIds, baziHitId(related[k]));
         c.targets = c.targets.concat(targetsOf(related[k].triggerChars));
         let cl = conclusions.get(c);
         if (!cl) { cl = []; conclusions.set(c, cl); }
@@ -429,13 +445,14 @@ export function timingCandidatesFromMatch(
       const ys = c.years!;
       if (!ys.some((y) => y.year === rc.year && y.monthNo === rc.monthNo)) {
         ys.push({
+          sourceIds: yearIds,
           year: rc.year, likelihood: rc.likelihood, layers: rc.layers.slice(),
           ...(rc.monthNo ? { monthNo: rc.monthNo } : {}),
           ...(rc.monthGanzhi ? { monthGanzhi: rc.monthGanzhi } : {}),
           ...(rc.monthRangeZh ? { monthRangeZh: rc.monthRangeZh } : {}),
           ...(rc.dayWhenZh ? { dayWhenZh: rc.dayWhenZh } : {}),
           ...(rc.datesZh?.length ? { datesZh: rc.datesZh.slice() } : {}),
-          evidenceZh: rc.evidenceZh.slice(),
+          evidenceZh: rc.evidenceZh.map(zhEvidenceText).filter((e) => e),
         });
       }
     }
@@ -451,14 +468,15 @@ export function timingCandidatesFromMatch(
       diag.funnel.filtered += 1;
       const targets = targetsOf(h.triggerChars);
       const c = get(h.ruleId, topic, h.sensitivity);
+      c.stage = h.scope === "luck" && c.stage !== false;
       pushUniq(c.sourceIds, baziHitId(h));
       pushUniq(c.eventPoints, h.conclusionZh);
       c.targets = uniqTargets(c.targets.concat(targets));
       if (!c.years!.some((y) => y.year === h.year && y.monthNo === h.month?.monthNo)) {
         c.years!.push({
-          year: h.year, likelihood: "possible",
+          year: h.year, likelihood: "possible", sourceIds: [baziHitId(h)],
           ...(h.month ? { monthNo: h.month.monthNo, monthGanzhi: h.month.ganzhi, monthRangeZh: h.month.rangeZh } : {}),
-          evidenceZh: h.evidenceZh.slice(),
+          evidenceZh: h.evidenceZh.map(zhEvidenceText).filter((e) => e),
         });
       }
     }
@@ -466,6 +484,7 @@ export function timingCandidatesFromMatch(
   const out = order.map((k) => byKey.get(k)!);
   for (let i = 0; i < out.length; i++) {
     if (!out[i].eventPoints.length) out[i].eventPoints = (conclusions.get(out[i]) ?? []).slice(0, 3);
+    if (!out[i].stage) delete out[i].stage;
   }
   return out;
 }
@@ -621,9 +640,12 @@ type RawPoint = {
   /** 规则层已认定 most */
   ruleMost: boolean;
   sensitivity: BaziRuleSensitivity;
-  eventPoints: string[];
+  /** 事件（带分类与排名，最后统一取舍成句，见 composeEventTexts） */
+  events: EventItem[];
   reasonPoints: string[];
   sourceIds: string[];
+  /** 大运层阶段点（只到年；同年已有到月的点也照出） */
+  stage: boolean;
 };
 
 const SENS_RANK: Record<BaziRuleSensitivity, number> = { none: 0, soften: 1, adminOnly: 2 };
@@ -694,22 +716,81 @@ function signalArchive(s: TopicSignal): TimingPointSignal {
 }
 
 /** 同类信号是否在流月再现（流月冲同一宫、流月开同一库、流月天干冲合同一主题星） */
-/** 干支年 + 干支年内流月序（1 = 寅月，以节为界，同 monthSpanOf） */
-export type TimingMonthRef = { year: number; monthNo: number };
+/**
+ * 起算点：干支年 + 干支年内流月序（1 = 寅月，以节为界，同 monthSpanOf）；
+ * date = 下单当天的北京日期、atMs = 下单时刻（timingMonthAt 给出；手写的只到月时不做日级过滤）。
+ */
+export type TimingMonthRef = { year: number; monthNo: number; date?: YMD; atMs?: number };
 
 /**
- * 某一时刻（UTC 毫秒）所在的流月：干支年 + 月序。流月以节的精确时刻为界，与时区无关
+ * 某一时刻（UTC 毫秒）所在的流月：干支年 + 月序，另带北京日期。流月以节的精确时刻为界，与时区无关
  *（「按北京时间下单时刻」与按 UTC 毫秒是同一时刻）。立春前的一二月属上一干支年的子 / 丑月。
  */
 export function timingMonthAt(utcMs: number): TimingMonthRef {
-  const y = new Date(utcMs + 8 * 3600_000).getUTCFullYear();
+  const bj = new Date(utcMs + 8 * 3600_000);
+  const y = bj.getUTCFullYear();
+  const date: YMD = { year: y, month: bj.getUTCMonth() + 1, day: bj.getUTCDate() };
   for (let gy = y; gy >= y - 1; gy--) {
     for (let m = 1; m <= 12; m++) {
       const sp = monthSpanOf(gy, m);
-      if (utcMs >= sp.start && utcMs < sp.end) return { year: gy, monthNo: m };
+      if (utcMs >= sp.start && utcMs < sp.end) return { year: gy, monthNo: m, date, atMs: utcMs };
     }
   }
   throw new Error("时刻无效");
+}
+
+/**
+ * 起算年的年级点：下单时这一干支年离立春剩下不足这么多天就不出（剩下的时间撑不起「这一年」的说法）；
+ * 够的话照出，起止写成「下单日–立春前一天」，原因里注明只算到立春前。
+ */
+export const TIMING_START_YEAR_MIN_DAYS = 90;
+
+/**
+ * 引擎兜底（source = signal）的年龄把关（周岁近似 = 干支年 − 出生公历年，同 baziAgeInYear；只给四柱、算不出年龄时不把关）：
+ *   感情：min 岁前不出；婚姻类说法（含「婚」）marriageMin 岁前改说「感情上可能有变动」；max 岁以后只说伴侣身体与相处；
+ *   事业：min 岁前不出；max 岁以后改说手上事务 / 名声；
+ *   子女：birthMin–birthMax 岁之外不说喜事（生育），只说「子女方面的事」；
+ *   长辈：命主 selfMax 岁以后不出；健康不限年龄。
+ * 规则层的点由规则表的 ageRange 在匹配层把关，不走这里。
+ */
+export const TIMING_FALLBACK_AGE = {
+  relationship: { min: 18, marriageMin: 20, max: 70 },
+  career: { min: 18, max: 65 },
+  children: { birthMin: 20, birthMax: 50 },
+  elders: { selfMax: 74 },
+} as const;
+
+const FALLBACK_LATE_RELATIONSHIP_ZH = "留意伴侣的身体，两人多照应、少置气";
+const FALLBACK_YOUNG_RELATIONSHIP_ZH = "感情上可能有变动";
+const FALLBACK_LATE_CAREER_ZH = "手上的事务或名声上可能有变动";
+const FALLBACK_CHILDREN_ZH = "子女方面的事可能有动静";
+
+/** 兜底事件文字按年龄改写；返回 null = 这个年龄不出这一项 */
+export function fallbackEventForAge(topic: BaziTopic, kind: SignalEventKind, textZh: string, age: number | null): string | null {
+  if (age === null) return textZh;
+  switch (topic) {
+    case "relationship": {
+      const a = TIMING_FALLBACK_AGE.relationship;
+      if (age < a.min) return null;
+      if (age > a.max) return FALLBACK_LATE_RELATIONSHIP_ZH;
+      if (age < a.marriageMin && /婚/.test(textZh)) return FALLBACK_YOUNG_RELATIONSHIP_ZH;
+      return textZh;
+    }
+    case "career": {
+      const a = TIMING_FALLBACK_AGE.career;
+      if (age < a.min) return null;
+      return age > a.max ? FALLBACK_LATE_CAREER_ZH : textZh;
+    }
+    case "children": {
+      const a = TIMING_FALLBACK_AGE.children;
+      if (age >= a.birthMin && age <= a.birthMax) return textZh;
+      return kind === "tombLoss" || kind === "stemClash" ? textZh : FALLBACK_CHILDREN_ZH;
+    }
+    case "elders":
+      return age > TIMING_FALLBACK_AGE.elders.selfMax ? null : textZh;
+    default:
+      return textZh;
+  }
 }
 
 /** year / monthNo（0 = 只到年）是否已早于 notBefore；起算月本月不算过去，起算年的年级点不算过去 */
@@ -734,8 +815,11 @@ function recurringSignals(yearSignals: readonly TopicSignal[], monthSignals: rea
  * @param args.includeAdminOnly 管理员本人 + 勾选站长专属
  * @param args.fallbackWhenNoCandidates 某项在跨度内没有规则层候选（或候选一个点都出不来）时用信号兜底（缺省 true）
  * @param args.tuning    权重 / 门槛覆盖（只供考题台调参；线上不传，用 TIMING_SIGNAL_WEIGHTS / TIMING_FALLBACK_RULES）
- * @param args.notBefore 起算流月（通常 = timingMonthAt(下单时刻)）：早于它的年、同年早于它的月一律不出点（本月仍出；
- *                       起算年的年级点仍出）。缺省不过滤（考题台等旧调用行为不变）
+ * @param args.notBefore 起算点（通常 = timingMonthAt(下单时刻)）：早于它的年、同年早于它的月一律不出点。带 date 时再按日：
+ *                       日期一律不早于下单当天（北京日期；当天可以留）；引擎在起算月里挑不出当天及以后的引动日就不选这个月（顺延到别的月），
+ *                       规则层指定的起算月日子全过了就只到月、不出日期；起算月的起止从下单日算；
+ *                       起算年的年级点剩下不足 TIMING_START_YEAR_MIN_DAYS 天不出，够的话起止写「下单日–立春前一天」。
+ *                       缺省不过滤（考题台等旧调用行为不变）
  * @returns 每个勾选项最多 maxPerTopic（缺省 3）个点，按时间先后；没有依据的项为空数组
  */
 export function composeTimingPoints(args: {
@@ -759,6 +843,15 @@ export function composeTimingPoints(args: {
   const max = Math.max(0, Math.floor(args.maxPerTopic ?? BAZI_TIMING_POINTS_MAX));
   const nb = args.notBefore ?? null;
   const past = (y: number, m: number) => isBeforeTimingMonth(nb, y, m);
+  const nbIso = nb?.date ? isoOf(nb.date) : null;
+  /** 日期不早于下单当天 */
+  const dateOk = (d: YMD) => !nbIso || isoOf(d) >= nbIso;
+  const isStartMonth = (y: number, m: number) => !!nbIso && !!nb && y === nb.year && m === nb.monthNo;
+  /** 起算年的年级点：剩下的天数够不够（不够 = 不出） */
+  const startYearRemainOk = (y: number): boolean => {
+    if (!nb || nb.atMs === undefined || y !== nb.year) return true;
+    return (monthSpanOf(y, 12).end - nb.atMs) / 86_400_000 >= TIMING_START_YEAR_MIN_DAYS;
+  };
   const span = args.years.slice();
   const clues = args.clues ?? [];
   const set = createSignalSet(chart, { timing: opts, tuning: args.tuning });
@@ -828,7 +921,10 @@ export function composeTimingPoints(args: {
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
       const q = t.position && isNatalTarget(chart, t) ? { position: t.position, kind: t.kind } : { chars: [t.char] };
-      const groups = findTriggerDays(chart, y, m, q, opts).filter((g) => g.datesZh.length > 0);
+      // 已过的日子（早于下单当天）不算
+      const groups = findTriggerDays(chart, y, m, q, opts)
+        .map((g) => (nbIso ? { ...g, dates: g.dates.filter(dateOk) } : g))
+        .filter((g) => g.datesZh.length > 0 && g.dates.length > 0);
       for (let k = 0; k < groups.length; k++) {
         const rank = groups[k].kind === prefer ? -1 : DAY_KIND_ORDER.indexOf(groups[k].kind);
         if (!best || rank < best.rank) best = { g: groups[k], t, rank };
@@ -841,6 +937,8 @@ export function composeTimingPoints(args: {
 
   const raw: RawPoint[] = [];
   const ruleCandCount: Partial<Record<BaziTopic, number>> = {};
+  /** 同项同年的否定事件（「不因此破财」这类，多来自大运层规则）：同年别的点里断言同一件事时一并带上，按否定取舍 */
+  const negationsOf = new Map<string, EventItem[]>();
   for (let ci = 0; ci < args.candidates.length; ci++) {
     const cand = args.candidates[ci];
     if (args.topics.indexOf(cand.topic) < 0) continue;
@@ -848,6 +946,7 @@ export function composeTimingPoints(args: {
     if (cand.sensitivity === "adminOnly" && !args.includeAdminOnly) { diag.dropped.adminOnly += 1; continue; }
     const events = cand.eventPoints.map(softenTimingText).filter((s) => s);
     if (!events.length) { diag.dropped.noEvent += 1; continue; }
+    const stage = cand.stage === true;
     const plan: Array<{ year: number; rule: TimingCandidateYearInput | null }> = [];
     if (cand.years) {
       for (let i = 0; i < cand.years.length; i++) {
@@ -858,6 +957,17 @@ export function composeTimingPoints(args: {
     } else {
       span.forEach((year) => { if (!past(year, 0)) plan.push({ year, rule: null }); });
     }
+    // 否定事件按年登记：规则层认定的年份不论这一年出不出点都登记（例如大运层的「不因此破财」只出一个阶段点，或起算年剩下的时间不够不出年级点）
+    const registerNegations = (year: number, items: readonly EventItem[]) => {
+      items.forEach((e) => {
+        if (!EVENT_NEGATION_RE.test(e.text)) return;
+        const k = `${cand.topic}|${year}`;
+        const list = negationsOf.get(k) ?? [];
+        if (!list.some((x) => x.text === e.text)) list.push(e);
+        negationsOf.set(k, list);
+      });
+    };
+    plan.forEach((pl) => { if (pl.rule) registerNegations(pl.year, makeEventItems(events, [pl.rule.likelihood === "most" ? 1 : 0, (pl.rule.layers ?? []).length, 0, 0], ci * 100)); });
     // 同一候选同一年只出一个点（规则层同年多月时取最强的月）
     const bestOfYear = new Map<number, RawPoint>();
     let made = 0;
@@ -869,10 +979,16 @@ export function composeTimingPoints(args: {
       const ruleLayers = (rule?.layers ?? []).slice();
       const ruleEvidence = (rule?.evidenceZh ?? []).slice(0, 2);
       const yearReasons = sortedSignals(ys).slice(0, 2).map((s) => s.reasonZh);
+      const score = sc.score + ruleLayers.length * W.ruleLayer;
+      // 本点只带本年的命中 id
+      const sourceIds = rule?.sourceIds ? rule.sourceIds.slice() : cand.sourceIds.filter((id) => id.endsWith(`@${year}`));
+      // 事件排名：规则层认定 most → 互证层数 → 锚点层级（到月 2 > 到年 1 > 大运阶段 0）→ 分值
+      const anchor = stage ? 0 : rule?.monthNo ? 2 : 1;
       const base = {
-        topic: cand.topic, source: "rule" as const, year, yearGz: yi.yearGz, sensitivity: cand.sensitivity, eventPoints: events.slice(0, 3), sourceIds: cand.sourceIds.slice(),
+        topic: cand.topic, source: "rule" as const, year, yearGz: yi.yearGz, sensitivity: cand.sensitivity, stage,
+        events: makeEventItems(events, [rule?.likelihood === "most" ? 1 : 0, ruleLayers.length, anchor, score], ci * 100), sourceIds,
         signalScore: sc.score, ruleLayers, signals: ys.slice(), scoreParts: sc.parts, gate: set.gateOf(cand.topic, year), ruleMost: rule?.likelihood === "most",
-        score: sc.score + ruleLayers.length * W.ruleLayer,
+        score,
       };
       /** 引擎推不出月时：规则层给了月就用规则层的月，没给就只到年（规则层已认定该年为应期才有） */
       const fallbackPoint = (lead: string[]): RawPoint | null => {
@@ -883,22 +999,29 @@ export function composeTimingPoints(args: {
         ruleEvidence.forEach((r) => pushUniq(reasons, r));
         if (!reasons.length) return null;
         // 规则层给的月已过去：该点作废（不退成年级点，以免把已过的月说成整年）
-        if (rule.monthNo && past(year, rule.monthNo)) { diag.dropped.past += 1; return null; }
-        if (rule.monthNo) {
+        if (rule.monthNo && !stage && past(year, rule.monthNo)) { diag.dropped.past += 1; return null; }
+        if (rule.monthNo && !stage) {
           const mi = monthInfo(year, rule.monthNo);
           const dayWhen = String(rule.dayWhenZh || "").split("、")[0].trim();
-          const dates = (rule.datesZh ?? []).map((l) => mi.byLabel.get(l)).filter((d): d is YMD => !!d);
+          // 起算月里已过的日子剔掉；全过了就只到月
+          const dates = (rule.datesZh ?? []).map((l) => mi.byLabel.get(l)).filter((d): d is YMD => !!d).filter(dateOk);
           return {
             ...base, monthNo: rule.monthNo, monthGz: mi.gz, monthFirst: mi.first, monthLast: mi.last,
             day: dayWhen && dayWhen.indexOf(`${mi.gz}月`) === 0 && dates.length ? { whenZh: dayWhen, dates, kindRank: 9 } : null,
             reasonPoints: reasons,
           };
         }
+        if (!startYearRemainOk(year)) { diag.dropped.past += 1; return null; }
         return { ...base, monthNo: 0, monthGz: "", monthFirst: null, monthLast: null, day: null, reasonPoints: reasons };
       };
       let point: RawPoint | null = null;
 
-      if (!cand.targets.length) {
+      if (stage) {
+        // 大运层：只出年级（阶段）点；规则层没认定年份时须流年引动触发字
+        const trig = cand.targets.length ? annualTrigger(year, cand.targets) : { score: 0, reasons: [] as string[] };
+        if (!rule && trig.score <= 0) continue;
+        point = rule ? fallbackPoint(trig.reasons.slice(0, 1)) : null;
+      } else if (!cand.targets.length) {
         point = fallbackPoint([]);
       } else {
         const trig = annualTrigger(year, cand.targets);
@@ -907,6 +1030,8 @@ export function composeTimingPoints(args: {
         let bestM: { m: number; sig: Signal; total: number; recur: TopicSignal[] } | null = null;
         for (let m = 1; m <= 12; m++) {
           if (past(year, m)) continue;
+          // 起算月：挑不出当天及以后的引动日就不选（顺延到别的月）
+          if (isStartMonth(year, m) && !pickDay(year, m, cand.targets)) continue;
           const mi = monthInfo(year, m);
           const sig: Signal = { score: 0, reasons: [] };
           for (let ti = 0; ti < cand.targets.length; ti++) {
@@ -940,13 +1065,21 @@ export function composeTimingPoints(args: {
           };
         }
       }
-      if (!point) { if (rule && !(rule.monthNo && past(year, rule.monthNo))) diag.dropped.noEvidence += 1; continue; }
+      if (!point) {
+        const wasPast = rule && ((rule.monthNo && !stage && past(year, rule.monthNo)) || ((!rule.monthNo || stage) && !startYearRemainOk(year)));
+        if (rule && !wasPast) diag.dropped.noEvidence += 1;
+        continue;
+      }
       made += 1;
+      registerNegations(year, point.events);
       const prev = bestOfYear.get(year);
       if (!prev || point.score > prev.score) bestOfYear.set(year, point);
     }
-    diag.dropped.sameCandidateYear += made - bestOfYear.size;
-    Array.from(bestOfYear.values()).forEach((p) => raw.push(p));
+    let kept = Array.from(bestOfYear.values());
+    // 大运层：同一条规则跨年只出一个阶段点（分值最高，同分取早）
+    if (stage && kept.length > 1) kept = [kept.slice().sort((a, b) => b.score - a.score || a.year - b.year)[0]];
+    diag.dropped.sameCandidateYear += made - kept.length;
+    kept.forEach((p) => raw.push(p));
   }
   diag.funnel.yearPoints += raw.length;
 
@@ -986,21 +1119,35 @@ export function composeTimingPoints(args: {
       if (count < FB.minLayers) { row.blockedZh = block(FB.distinctBy === "signal" ? "只有一类信号、无规则层线索" : "只有一层信号、无规则层线索"); continue; }
       const ev = signalEventZh(topic, ys);
       if (!ev) { row.blockedZh = block("没有可用的事件文字"); continue; }
-      row.admitted = true;
-      sd.fallback.admitted += 1;
+      // 年龄把关（TIMING_FALLBACK_AGE）：不合年龄的不出，或改成合年龄的说法
+      const evText = fallbackEventForAge(topic, ev.kind, ev.textZh, baziAgeInYear(chart as unknown as BaziChart, year));
+      if (!evText) { row.blockedZh = block("命主这个年龄不出这一项"); continue; }
       // 取月：流月再现同类信号的月；取日：该信号的目标字按 findTriggerDays
+      const dayOf = (m: number, recur: readonly TopicSignal[]) => {
+        const lead = sortedSignals(recur)[0];
+        if (!lead?.target) return null;
+        const t: TimingTarget = { char: lead.target.char, kind: lead.target.kind, position: lead.target.position };
+        const prefer = lead.id === "stemTopic" ? (lead.stemRelation === "combine" ? "combine" : "clash") : "clash";
+        return pickDay(year, m, [t], prefer);
+      };
       let bestM: { m: number; recur: TopicSignal[]; w: number } | null = null;
       for (let m = 1; m <= 12; m++) {
         if (past(year, m)) continue;
         const recur = recurringSignals(ys, set.forTopic(topic, year, m));
         const w = set.score(recur).score;
+        // 起算月：挑不出当天及以后的引动日就不选
+        if (w > 0 && isStartMonth(year, m) && !dayOf(m, recur)) continue;
         if (w > 0 && (!bestM || w > bestM.w)) bestM = { m, recur, w };
       }
+      if (!bestM && !startYearRemainOk(year)) { row.blockedZh = block("起算年剩下的时间不够"); diag.dropped.past += 1; continue; }
+      row.admitted = true;
+      sd.fallback.admitted += 1;
       const yiy = yearInfo(year);
       const reasons: string[] = [];
       sortedSignals(ys).slice(0, 3).forEach((s) => pushUniq(reasons, s.reasonZh));
       const base = {
-        topic, source: "signal" as const, year, yearGz: yiy.yearGz, sensitivity: "none" as BaziRuleSensitivity, eventPoints: [ev.textZh],
+        topic, source: "signal" as const, year, yearGz: yiy.yearGz, sensitivity: "none" as BaziRuleSensitivity, stage: false,
+        events: makeEventItems([evText], [0, 0, 1, row.score], 0),
         sourceIds: clueHits.map((c) => c.hitId), signalScore: sc.score, ruleLayers: clue ? ["clue"] : [], scoreParts: sc.parts,
         gate: set.gateOf(topic, year), ruleMost: false, score: row.score,
       };
@@ -1012,14 +1159,10 @@ export function composeTimingPoints(args: {
       const lead = sortedSignals(bestM.recur)[0];
       pushUniq(reasons, lead.reasonZh);
       let day: RawPoint["day"] = null;
-      if (lead.target) {
-        const t: TimingTarget = { char: lead.target.char, kind: lead.target.kind, position: lead.target.position };
-        const prefer = lead.id === "stemTopic" ? (lead.stemRelation === "combine" ? "combine" : "clash") : "clash";
-        const d = pickDay(year, bestM.m, [t], prefer);
-        if (d) {
-          day = { whenZh: d.g.whenZh, dates: d.g.dates.slice(), kindRank: d.rank };
-          pushUniq(reasons, dayReasonZh(d.g, d.t));
-        }
+      const d = dayOf(bestM.m, bestM.recur);
+      if (d) {
+        day = { whenZh: d.g.whenZh, dates: d.g.dates.slice(), kindRank: d.rank };
+        pushUniq(reasons, dayReasonZh(d.g, d.t));
       }
       raw.push({ ...base, monthNo: bestM.m, monthGz: mi.gz, monthFirst: mi.first, monthLast: mi.last, day, signals: ys.concat(bestM.recur), reasonPoints: reasons });
     }
@@ -1040,7 +1183,7 @@ export function composeTimingPoints(args: {
       const key = `${p.year}-${p.monthNo}`;
       const m = merged.get(key);
       if (!m) {
-        merged.set(key, { ...p, eventPoints: p.eventPoints.slice(), reasonPoints: p.reasonPoints.slice(), sourceIds: p.sourceIds.slice(), ruleLayers: p.ruleLayers.slice(), signals: p.signals.slice() });
+        merged.set(key, { ...p, events: p.events.slice(), reasonPoints: p.reasonPoints.slice(), sourceIds: p.sourceIds.slice(), ruleLayers: p.ruleLayers.slice(), signals: p.signals.slice() });
         keys.push(key);
         continue;
       }
@@ -1050,7 +1193,8 @@ export function composeTimingPoints(args: {
       m.score = m.signalScore + m.ruleLayers.length * W.ruleLayer;
       m.ruleMost = m.ruleMost || p.ruleMost;
       m.day = strongerDay;
-      p.eventPoints.forEach((e) => pushUniq(m.eventPoints, e));
+      p.events.forEach((e) => m.events.push(e));
+      m.stage = m.stage || p.stage;
       p.reasonPoints.forEach((r) => pushUniq(m.reasonPoints, r));
       p.sourceIds.forEach((s) => pushUniq(m.sourceIds, s));
       if (SENS_RANK[p.sensitivity] > SENS_RANK[m.sensitivity]) m.sensitivity = p.sensitivity;
@@ -1059,7 +1203,7 @@ export function composeTimingPoints(args: {
     // 只到年的点排在到月的点之后（同年已有到月的点时不再单出年级点）
     const all = keys.map((k) => merged.get(k)!);
     const monthYears = all.filter((p) => p.monthNo > 0).map((p) => p.year);
-    const usable = all.filter((p) => p.monthNo > 0 || monthYears.indexOf(p.year) < 0);
+    const usable = all.filter((p) => p.monthNo > 0 || p.stage || monthYears.indexOf(p.year) < 0);
     diag.dropped.mergedAway += all.length - usable.length;
     diag.funnel.merged -= all.length - usable.length;
     const gateRank = (p: RawPoint) => (p.gate.state === true ? 0 : p.gate.state === "undetermined" ? 1 : 2);
@@ -1069,9 +1213,28 @@ export function composeTimingPoints(args: {
     diag.dropped.truncated += sorted.length - ranked.length;
     diag.funnel.output += ranked.length;
     const drafts: TimingPointDraft[] = ranked.map((p, i) => {
-      const reasonPoints = p.reasonPoints.map(softenTimingText).filter(Boolean).slice(0, 6);
-      const eventPoints = p.eventPoints.map(softenTimingText).filter(Boolean).slice(0, 3);
-      const g = gregorianDatesZh(p.year, p.monthNo > 0 ? p.monthFirst : null, p.monthNo > 0 ? p.monthLast : null, p.day ? p.day.dates : []);
+      // 兜底点只有一条函数文案，不走取舍
+      const ev = p.source === "signal"
+        ? { eventPoints: p.events.map((e) => e.text), eventZh: "", causes: [] as string[], dropped: [] as string[] }
+        : composeEventTexts(topic, p.events.concat((negationsOf.get(`${topic}|${p.year}`) ?? []).filter((n) => {
+          const x = EVENT_NEGATION_RE.exec(n.text)?.[1] ?? "";
+          return !p.events.some((e) => e.text === n.text) && p.events.some((e) => !!x && e.text.indexOf(x) >= 0);
+        })), BAZI_TIMING_EVENTS_MAX);
+      const reasonsRaw = ev.causes.concat(p.reasonPoints);
+      // 起算月 / 起算年：起止从下单日算；起算年的年级点注明只算到立春前
+      let first = p.monthNo > 0 ? p.monthFirst : null;
+      let last = p.monthNo > 0 ? p.monthLast : null;
+      if (p.monthNo > 0 && isStartMonth(p.year, p.monthNo) && first && !dateOk(first)) first = nb!.date!;
+      if (p.monthNo === 0 && nb?.date && nb.atMs !== undefined && p.year === nb.year) {
+        first = nb.date;
+        last = monthInfo(p.year, 12).last;
+        reasonsRaw.unshift("这一年从下单时算起，只剩到立春前的这段时间");
+      }
+      const reasonPoints: string[] = [];
+      reasonsRaw.map((r) => softenTimingText(flattenNestedParens(zhEvidenceText(r)))).forEach((r) => pushUniq(reasonPoints, r));
+      reasonPoints.splice(6);
+      const eventPoints = ev.eventPoints.map(softenTimingText).filter(Boolean);
+      const g = gregorianDatesZh(p.year, first, last, p.day ? p.day.dates : []);
       // 「most」只作内部排序与时间轴实心点：排第一，且规则层已认定，或（≥ 2 层互证且大运阶段门通过）
       const layerCount = set.score(p.signals.filter((s) => s.flow === "annual")).layers.length + (p.ruleLayers.length ? 1 : 0);
       const most = i === 0 && (p.ruleMost || (layerCount >= 2 && p.gate.state === true));
@@ -1083,7 +1246,7 @@ export function composeTimingPoints(args: {
         whenZh: p.monthNo > 0 ? `${p.yearGz}年${p.day ? p.day.whenZh : `${p.monthGz}月`}` : `${p.yearGz}年`,
         monthRangeZh: g.monthRangeZh,
         datesZh: g.datesZh,
-        eventZh: p.source === "signal" ? sentenceZh(eventPoints) : eventDraftZh(eventPoints),
+        eventZh: softenTimingText(p.source === "signal" ? sentenceZh(eventPoints) : ev.eventZh || eventDraftZh(eventPoints)),
         reasonZh: sentenceZh(reasonPoints),
         likelihood: most ? "most" : "possible",
         score: p.score,
@@ -1096,6 +1259,7 @@ export function composeTimingPoints(args: {
         scoreParts: { signal: p.signalScore, ruleLayers: p.ruleLayers.slice(), ruleLayerWeight: W.ruleLayer, layers: p.scoreParts.slice() },
         gate: { state: p.gate.state, evidenceZh: p.gate.evidenceZh.slice(0, 3) },
         gregorian: g.gregorian,
+        ...(ev.dropped.length ? { droppedEventPoints: ev.dropped } : {}),
       };
     });
     drafts.sort((a, b) => a.year - b.year || a.monthNo - b.monthNo);
@@ -1121,6 +1285,175 @@ export function softenTimingText(text: string): string {
   // 兜底：映射没覆盖到的词直接去掉
   s = s.replace(new RegExp(BAZI_TIMING_DISALLOWED_RE.source, "g"), "");
   return s.trim();
+}
+
+// ─── 同一时间点里多条规则的取舍与成句 ───────────────────────
+//
+// 同主题多条规则落到同一时间点时（M2）：
+//   1. 每条事件先拆「起因：结果」（冒号前 ≤ 16 字的起因进原因要点），再按结果分三类：
+//      limit（限制 / 否定：卡住、结不了、谈不成、不宜、不因此…）、caution（要留意：破财、病灾、分离、官司…）、positive（应期、有进展）；
+//   2. 否定句「不因此 X」「不至于因此 X」否掉同点里断言 X 的事件（如「不因此破财」否掉「破财」）：被否的不进事件，只进存档；
+//   3. 排序按确定程度（规则层认定 most）→ 互证层数 → 锚点层级（到月 > 到年 > 大运阶段）→ 点的分值，不按插入顺序；
+//      截断到 3 条时，有 limit 就至少留一条 limit，有 caution 也至少留一条 caution（凶的委婉说，但不省略）；
+//   4. 成句：正面在前，限制用「不过…」带着说，要留意的用「也要留意…」；感情一项不知道命主单身还是已有伴侣，
+//      分「单身的，…；已有伴侣的，…」两边说，婚恋正面与谈婚论嫁的限制归单身一边，伴侣身体 / 分离 / 外遇归已有伴侣一边。
+
+export type EventClass = "limit" | "caution" | "positive";
+export type EventItem = { text: string; cause: string; cls: EventClass; rank: number[]; order: number };
+
+const EVENT_LIMIT_RE = /卡住|结不了|成不了|谈不成|不成|难成|受阻|阻滞|不宜|不因此|不至于|难以|拖住|落空|压制/;
+const EVENT_CAUTION_RE = /破财|耗损|损耗|耗财|受困|官司|是非|口舌|纠纷|争执|摩擦|病|灾|伤|分离|分手|分开|离婚|离异|聚散|外遇|小人|受骗|被骗|损失|意外|手术|留意|小心|防/;
+const EVENT_NEGATION_RE = /不(?:会|至于)?因此([^，。；、（）\s]{1,6})/;
+/** 已有伴侣一边的事 */
+const EVENT_PARTNER_RE = /另一半|伴侣|配偶|夫妻(?!星)|对方|分离|分手|分开|离婚|离异|外遇|第三者|暗桃花|守好分寸|聚散/;
+
+/** 「起因：结果」拆开（起因短于 16 字才算） */
+function splitEventCause(text: string): { cause: string; body: string } {
+  const m = /^([^：:。；，]{1,16})[：:]\s*(.+)$/.exec(text);
+  return m ? { cause: m[1].trim(), body: m[2].trim() } : { cause: "", body: text };
+}
+
+function classifyEvent(body: string): EventClass {
+  if (EVENT_LIMIT_RE.test(body)) return "limit";
+  if (EVENT_CAUTION_RE.test(body)) return "caution";
+  return "positive";
+}
+
+function makeEventItems(texts: readonly string[], rank: number[], startOrder: number): EventItem[] {
+  const out: EventItem[] = [];
+  for (let i = 0; i < texts.length; i++) {
+    const t = softenTimingText(texts[i]);
+    if (!t) continue;
+    const { cause, body } = splitEventCause(t);
+    out.push({ text: body, cause, cls: classifyEvent(body), rank, order: startOrder + i });
+  }
+  return out;
+}
+
+function rankCmp(a: EventItem, b: EventItem): number {
+  for (let i = 0; i < Math.max(a.rank.length, b.rank.length); i++) {
+    const d = (b.rank[i] ?? 0) - (a.rank[i] ?? 0);
+    if (d) return d;
+  }
+  return a.order - b.order;
+}
+
+const stripTail = (s: string) => String(s || "").trim().replace(/[。；;，,\s]+$/, "");
+const stripLead = (s: string, re: RegExp) => s.replace(re, "").trim();
+
+/**
+ * 取舍并成句（规则见上）。返回进提示词的要点（≤ max 条）、事件草稿、要进原因的起因、被丢掉的事件原文（存档）。
+ */
+export function composeEventTexts(topic: BaziTopic, items: readonly EventItem[], max: number): { eventPoints: string[]; eventZh: string; causes: string[]; dropped: string[] } {
+  // 感情：一条里先说桃花、再说「已有伴侣的…」的，拆成两条分归两边
+  const expanded: EventItem[] = [];
+  items.forEach((e) => {
+    const parts = topic === "relationship" ? e.text.split(/[；;，,]\s*(?=已有伴侣的|已婚的)/).map((x) => x.trim()).filter(Boolean) : [e.text];
+    parts.forEach((t, i) => expanded.push(i === 0 && parts.length === 1 ? e : { ...e, text: t, cls: classifyEvent(t), cause: i === 0 ? e.cause : "" }));
+  });
+  // 去重：同文取排名高的；一条的文字整个包含在另一条里的，留长的那条（占两者里靠前的位置）
+  const dropped: string[] = [];
+  const uniq: EventItem[] = [];
+  expanded.sort(rankCmp).forEach((e) => {
+    const body = stripTail(e.text);
+    const neg = (x: EventItem) => EVENT_NEGATION_RE.test(x.text);
+    // 否定句不参与包含去重（「不因此破财」包含「破财」，那是否定，交给下一步）
+    if (uniq.some((u) => u.text === e.text || (!neg(u) && !neg(e) && stripTail(u.text).indexOf(body) >= 0))) return;
+    const k = neg(e) ? -1 : uniq.findIndex((u) => !neg(u) && body.indexOf(stripTail(u.text)) >= 0);
+    if (k >= 0) uniq[k] = { ...e, rank: uniq[k].rank, order: uniq[k].order, cls: e.cls };
+    else uniq.push(e);
+  });
+  // 否定句否掉同点里断言同一件事的事件
+  const negated = new Map<EventItem, string>();
+  for (let i = 0; i < uniq.length; i++) {
+    const m = EVENT_NEGATION_RE.exec(uniq[i].text);
+    if (m) negated.set(uniq[i], m[1]);
+  }
+  let alive = uniq.filter((e) => {
+    if (negated.has(e)) return true;
+    const hit = Array.from(negated.values()).some((x) => e.text.indexOf(x) >= 0);
+    if (hit) dropped.push(e.cause ? `${e.cause}：${e.text}` : e.text);
+    return !hit;
+  });
+  // 截断：按排名取前 max，保证留一条限制类（没有限制类就留一条要留意的）
+  const kept = alive.slice(0, Math.max(1, max));
+  const ensure = (cls: EventClass) => {
+    if (kept.some((e) => e.cls === cls)) return true;
+    const e = alive.find((x) => x.cls === cls);
+    if (!e) return false;
+    // 换掉排名最低的正面条目（没有正面的就换最后一条）
+    let k = -1;
+    for (let i = kept.length - 1; i >= 0; i--) if (kept[i].cls === "positive") { k = i; break; }
+    if (k < 0) k = kept.length - 1;
+    if (kept.length < Math.max(1, max)) kept.push(e); else kept[k] = e;
+    return true;
+  };
+  ensure("limit");
+  ensure("caution");
+  alive.forEach((e) => { if (kept.indexOf(e) < 0) dropped.push(e.cause ? `${e.cause}：${e.text}` : e.text); });
+  alive = kept.slice().sort(rankCmp);
+  const causes: string[] = [];
+  alive.forEach((e) => pushUniq(causes, e.cause));
+  const render = (e: EventItem): string => {
+    const t = stripTail(e.text);
+    const x = negated.get(e);
+    if (x === undefined) return t;
+    const soft = t.replace(/不(?:会|至于)?因此/, "不至于因此");
+    return dropped.some((d) => d.indexOf(x) >= 0) ? `虽有${x}的苗头，${soft}` : soft;
+  };
+  const pos = alive.filter((e) => e.cls === "positive").map(render);
+  // 否定句自带转折（「虽有…，不至于…」），不再加「不过」
+  const negLim = alive.filter((e) => e.cls === "limit" && negated.has(e)).map(render);
+  const lim = alive.filter((e) => e.cls === "limit" && !negated.has(e)).map(render);
+  const cau = alive.filter((e) => e.cls === "caution").map(render);
+
+  if (topic === "relationship") {
+    const isPartner = (e: EventItem) => EVENT_PARTNER_RE.test(e.text);
+    const single = alive.filter((e) => !isPartner(e) && e.cls !== "caution");
+    const partner = alive.filter((e) => isPartner(e) || e.cls === "caution");
+    const sPos = single.filter((e) => e.cls === "positive").map(render).map((t) => stripLead(t, /^单身的[人]?[，、,]?/));
+    const sLim = single.filter((e) => e.cls === "limit").map(render).map((t) => stripLead(t, /^单身的[人]?[，、,]?/));
+    let singleZh = sPos.join("，");
+    if (sLim.length) singleZh = singleZh ? `${singleZh}，不过${sLim.join("，")}` : sLim.join("，");
+    if (!singleZh) singleZh = "感情上的事容易有起伏，别急着下定论";
+    let partnerZh = partner.map(render).map((t) => stripLead(t, /^已有伴侣的[人]?[，、,]?|^已婚的[人]?[，、,]?/)).join("，");
+    if (!partnerZh) partnerZh = "感情会被牵动，多沟通、多体谅";
+    return {
+      eventPoints: [`单身的：${singleZh}`, `已有伴侣的：${partnerZh}`],
+      eventZh: `留意这段时间，可能碰上感情上的动静：单身的，${singleZh}；已有伴侣的，${partnerZh}。`,
+      causes, dropped,
+    };
+  }
+
+  const cauBody = cau.map((t) => stripLead(t, /^(?:要)?(?:留意|小心|提防)/));
+  const points: string[] = pos.slice();
+  lim.forEach((t) => points.push(pos.length ? `不过${t}` : t));
+  negLim.forEach((t) => points.push(t));
+  const lead = pos.length + lim.length + negLim.length > 0;
+  cauBody.forEach((t, i) => points.push(lead ? `也要留意${t}` : cau[i]));
+  // 正面在前；限制用「不过」紧跟正面（逗号）；否定句、要留意的另起（分号）
+  let body = pos.join("；");
+  if (lim.length) body = body ? `${body}，不过${lim.join("，")}` : lim.join("；");
+  if (negLim.length) body = body ? `${body}；${negLim.join("；")}` : negLim.join("；");
+  if (cau.length) body = body ? `${body}${pos.length && !lim.length && !negLim.length ? "，" : "；"}也要留意${cauBody.join("，")}` : cau.join("；");
+  const eventZh = body ? `留意这段时间，可能碰上：${body}。` : "";
+  return { eventPoints: points, eventZh, causes, dropped };
+}
+
+/** 括号套括号拍平：里层括号改成逗号，「前后（交运前一年，下一步运将到（2028 年交入戊子运））」→「前后（交运前一年，下一步运将到，2028 年交入戊子运）」 */
+export function flattenNestedParens(text: string): string {
+  let depth = 0;
+  let out = "";
+  for (const ch of String(text || "")) {
+    if (ch === "（" || ch === "(") {
+      depth += 1;
+      out += depth === 1 ? "（" : "，";
+    } else if (ch === "）" || ch === ")") {
+      if (depth === 1) out += "）";
+      depth = Math.max(0, depth - 1);
+    } else out += ch;
+  }
+  return out.replace(/，，+/g, "，").replace(/（，/g, "（");
 }
 
 /** 事件草稿：保守口径「留意这段时间，可能碰上：…」 */
