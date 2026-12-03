@@ -1,0 +1,221 @@
+/**
+ * 谓词测试。夹具为自编四柱（非课程命例）：
+ *
+ * A（男）甲子 丙寅 戊午 癸亥，日主戊（阳土）。
+ *   十神：甲七杀 丙偏印 癸正财；子本气正财、寅本气七杀（藏甲丙戊）、午本气正印（藏丁己）、亥本气偏财（藏壬甲）。
+ *   关系：戊癸合；甲克戊；癸克丙；子午冲；寅亥合 / 寅亥破；寅午半合；子亥半会；午亥暗合。
+ *   羊刃午在日支；禄巳不在原局；日柱戊午旬空子丑 → 年支子落空。
+ * B（女）丙戌 辛丑 乙未 丙戌，日主乙（阴木）。
+ *   丙伤官 辛七杀；戌本气正财、丑本气偏财、未本气偏财。丙辛合；乙辛冲；戌丑未三刑；丑未冲；戌未破；年时整柱伏吟。
+ *   墓库：戌（火库）×2、丑（金库）、未（木库）；两丙入戌库。
+ */
+import { describe, expect, it } from "vitest";
+import { BAZI_PREDICATES, BaziUndeterminedError } from "./predicates";
+import { chartOf, yearOf } from "./testChart";
+import type { BaziFactContext } from "./types";
+
+const A = chartOf(["甲子", "丙寅", "戊午", "癸亥"], "male");
+const B = chartOf(["丙戌", "辛丑", "乙未", "丙戌"], "female");
+const ctxA: BaziFactContext = { chart: A };
+const ctxB: BaziFactContext = { chart: B };
+// A 的某一年：大运甲戌、流年丁巳
+const yA = yearOf(A, 2037, "甲戌", "丁巳");
+const ctxAY: BaziFactContext = { chart: A, year: yA };
+
+function run(name: keyof typeof BAZI_PREDICATES, ctx: BaziFactContext, args: unknown) {
+  const d = BAZI_PREDICATES[name] as { schema: { parse: (x: unknown) => unknown }; evaluate: (c: BaziFactContext, a: unknown) => { ok: boolean; evidenceZh: string[] } };
+  return d.evaluate(ctx, d.schema.parse(args));
+}
+const ok = (name: keyof typeof BAZI_PREDICATES, ctx: BaziFactContext, args: unknown) => run(name, ctx, args).ok;
+
+describe("gender / dayMaster", () => {
+  it("性别", () => {
+    expect(ok("gender", ctxA, { is: "male" })).toBe(true);
+    expect(ok("gender", ctxB, { is: "male" })).toBe(false);
+  });
+  it("日主干、五行、阴阳", () => {
+    expect(ok("dayMaster", ctxA, { stems: ["戊"] })).toBe(true);
+    expect(ok("dayMaster", ctxA, { elements: ["土"], yinYang: "阳" })).toBe(true);
+    expect(ok("dayMaster", ctxB, { yinYang: "阳" })).toBe(false);
+    expect(() => BAZI_PREDICATES.dayMaster.schema.parse({})).toThrow();
+  });
+});
+
+describe("pillar", () => {
+  it("干支 / 位置", () => {
+    expect(ok("pillar", ctxA, { positions: ["day"], ganzhi: ["戊午"] })).toBe(true);
+    expect(ok("pillar", ctxA, { positions: ["year"], ganzhi: ["戊午"] })).toBe(false);
+  });
+  it("头戴：天干十神 + 地支本气十神", () => {
+    // 年柱 甲子：干七杀、支正财 → 财带杀帽
+    expect(ok("pillar", ctxA, { stemTenGods: ["官杀"], branchTenGods: ["财"] })).toBe(true);
+    expect(ok("pillar", ctxA, { stemTenGods: ["印"], branchTenGods: ["财"] })).toBe(false);
+  });
+  it("藏干、羊刃、计数", () => {
+    expect(ok("pillar", ctxA, { positions: ["month"], branchHiddenAll: ["官杀", "印", "比劫"] })).toBe(true);
+    expect(ok("pillar", ctxA, { positions: ["day"], branchRole: "yangRen" })).toBe(true);
+    expect(ok("pillar", ctxA, { branchTenGods: ["财"], min: 2 })).toBe(true); // 子、亥
+    expect(ok("pillar", ctxA, { branchTenGods: ["财"], max: 0 })).toBe(false);
+  });
+  it("墓库归属：土之库未定 → 无法判定", () => {
+    expect(ok("pillar", ctxB, { branchTombOf: ["官杀"] })).toBe(true); // 丑金库，乙之官杀为金
+    expect(() => run("pillar", ctxB, { branchTombOf: ["财"] })).toThrow(BaziUndeterminedError);
+  });
+});
+
+describe("tenGod / char / element", () => {
+  it("有 / 无 / 次数 / 层", () => {
+    expect(ok("tenGod", ctxA, { tenGods: ["七杀"], positions: ["year"], layers: ["stem"] })).toBe(true);
+    expect(ok("tenGod", ctxA, { tenGods: ["食伤"], max: 0 })).toBe(true);
+    expect(ok("tenGod", ctxA, { tenGods: ["比劫"], max: 0 })).toBe(true); // 天干与本气
+    expect(ok("tenGod", ctxA, { tenGods: ["比劫"], layers: ["stem", "hidden"], max: 0 })).toBe(false); // 寅藏戊、午藏己
+    expect(ok("tenGod", ctxA, { tenGods: ["财"], min: 3 })).toBe(true); // 癸干、子、亥
+    expect(ok("tenGod", ctxA, { tenGods: ["日主"], positions: ["day"] })).toBe(true);
+    expect(ok("tenGod", ctxA, { tenGods: ["比肩"], positions: ["day"], layers: ["stem"] })).toBe(false); // 日干不是比肩
+  });
+  it("字", () => {
+    expect(ok("char", ctxA, { chars: ["午"] })).toBe(true);
+    expect(ok("char", ctxA, { chars: ["丁"] })).toBe(false);
+    expect(ok("char", ctxA, { chars: ["丁"], layers: ["hidden"] })).toBe(true);
+  });
+  it("五行", () => {
+    expect(ok("element", ctxA, { elements: ["金"], max: 0 })).toBe(true);
+    expect(ok("element", ctxA, { elements: ["水"], min: 3 })).toBe(true);
+  });
+  it("大运 / 流年位置只在逐年上下文中有", () => {
+    expect(ok("tenGod", ctxA, { tenGods: ["正印"], positions: ["annual"], layers: ["stem"] })).toBe(false);
+    expect(ok("tenGod", ctxAY, { tenGods: ["正印"], positions: ["annual"], layers: ["stem"] })).toBe(true);
+    expect(ok("tenGod", ctxAY, { tenGods: ["比肩"], positions: ["luck"], layers: ["branch"] })).toBe(true); // 戌本气戊
+  });
+});
+
+describe("relation", () => {
+  it("天干五合 + 十神", () => {
+    const r = run("relation", ctxA, { types: ["stemCombine"], a: { tenGods: ["日主"] }, b: { tenGods: ["财"] } });
+    expect(r.ok).toBe(true);
+    expect(r.evidenceZh[0]).toContain("天干五合");
+  });
+  it("有向：天干相克", () => {
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["七杀"] }, b: { tenGods: ["日主"] } })).toBe(true);
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["日主"] }, b: { tenGods: ["七杀"] } })).toBe(false);
+  });
+  it("六冲、字对、宫位", () => {
+    expect(ok("relation", ctxA, { types: ["sixClash"], a: { positions: ["day"] }, b: { tenGods: ["财"] } })).toBe(true);
+    expect(ok("relation", ctxA, { types: ["sixClash"], pairs: [["卯", "酉"]] })).toBe(false);
+    expect(ok("relation", ctxA, { types: ["destruction", "punishment"], pairs: [["卯", "午"], ["子", "卯"]] })).toBe(false);
+    expect(ok("relation", ctxA, { types: ["destruction"], pairs: [["寅", "亥"]] })).toBe(true);
+  });
+  it("羊刃 / 禄 角色", () => {
+    expect(ok("relation", ctxA, { types: ["sixClash"], a: { role: "yangRen" } })).toBe(true); // 午被子冲
+    expect(ok("relation", ctxA, { types: ["sixClash"], a: { role: "dayLu" } })).toBe(false);
+    expect(() => run("relation", ctxB, { types: ["sixClash"], a: { role: "yangRen" } })).toThrow(BaziUndeterminedError);
+  });
+  it("三合 / 三刑 / 半合 / 元素", () => {
+    expect(ok("relation", ctxA, { types: ["halfCombine"], elements: ["火"] })).toBe(true);
+    expect(ok("relation", ctxB, { types: ["triplePunishment"], subtypes: ["恃势之刑"], min: 2 })).toBe(true);
+    expect(ok("relation", ctxB, { types: ["triplePunishment"], a: { positions: ["hour"] } })).toBe(true);
+  });
+  it("墓库成员：官杀库被冲", () => {
+    expect(ok("relation", ctxB, { types: ["sixClash"], a: { tombOf: ["官杀"] } })).toBe(true); // 丑未冲
+  });
+  it("同柱约束", () => {
+    expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["丙"] } }, b: { chars: ["亥"] } })).toBe(true);
+    expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["甲"] } } })).toBe(false);
+  });
+  it("伏吟 / 反吟", () => {
+    expect(ok("relation", ctxB, { types: ["fuyin"], echoScopes: ["pillar"], a: { positions: ["year"] }, b: { positions: ["hour"] } })).toBe(true);
+    expect(ok("relation", ctxB, { types: ["fuyin"], a: { tenGods: ["伤官"] } })).toBe(true);
+    expect(ok("relation", ctxA, { types: ["fuyin"] })).toBe(false);
+    expect(ok("relation", ctxAY, { types: ["fuyin"], echoScopes: ["stem"], a: { positions: ["luck"] }, b: { positions: ["year"] } })).toBe(true); // 甲甲
+    expect(ok("relation", ctxA, { types: ["fanyin"], a: { positions: ["year"] }, b: { positions: ["day"] } })).toBe(true); // 甲子 戊午 天克地冲
+  });
+  it("外来：只看涉及大运 / 流年的关系", () => {
+    expect(ok("relation", ctxAY, { types: ["sixClash"], external: "annual", pairs: [["巳", "亥"]] })).toBe(true);
+    expect(ok("relation", ctxAY, { types: ["sixClash"], external: "luck" })).toBe(false);
+    expect(ok("relation", ctxAY, { types: ["sixClash"], external: "none", pairs: [["子", "午"]] })).toBe(true);
+    expect(ok("relation", ctxAY, { types: ["sixClash"], external: "any", pairs: [["子", "午"]] })).toBe(false);
+    expect(ok("relation", ctxAY, { types: ["tripleCombine"], external: "any", elements: ["火"] })).toBe(true); // 寅午 + 大运戌
+  });
+  it("directed 只用于克 / 刑", () => {
+    expect(() => BAZI_PREDICATES.relation.schema.parse({ types: ["sixClash"], directed: true })).toThrow();
+  });
+});
+
+describe("暗合 / 自合 / 两柱关系", () => {
+  it("暗合：午亥（丁壬），相合藏干十神", () => {
+    expect(ok("hiddenCombine", ctxA, { a: { positions: ["day"] }, b: { positions: ["hour"] } })).toBe(true);
+    expect(ok("hiddenCombine", ctxA, { a: { tenGods: ["正印"] }, b: { tenGods: ["偏财"] } })).toBe(true);
+    expect(ok("hiddenCombine", ctxA, { a: { tenGods: ["正官"] } })).toBe(false);
+    expect(ok("hiddenCombine", ctxAY, { external: "annual", a: { chars: ["巳"] }, b: { chars: ["子"] } })).toBe(true);
+  });
+  it("自合", () => {
+    const C = chartOf(["壬午", "丁未", "戊子", "甲寅"], "male");
+    expect(ok("selfCombine", { chart: C }, { positions: ["day"], ganzhi: ["戊子"] })).toBe(true);
+    expect(ok("selfCombine", { chart: C }, { stemTenGods: ["偏财"], hiddenTenGods: ["正印"] })).toBe(true); // 壬午：壬合丁
+    expect(ok("selfCombine", ctxA, {})).toBe(false);
+  });
+  it("两柱天地关系：天克地冲", () => {
+    expect(ok("pillarPair", ctxA, { stemTypes: ["stemControl"], branchTypes: ["sixClash"], a: { positions: ["year"] } })).toBe(true);
+    expect(ok("pillarPair", ctxA, { stemTypes: ["stemCombine"], branchTypes: ["harm"] })).toBe(false);
+    expect(ok("pillarPair", ctxAY, { stemTypes: ["stemClash"], branchTypes: ["sixClash"], a: { positions: ["annual"] }, b: { positions: ["hour"] } })).toBe(true); // 丁巳 癸亥
+  });
+});
+
+describe("tenGodActs", () => {
+  it("天干之间 / 同柱 / 相邻", () => {
+    expect(ok("tenGodActs", ctxA, { from: ["财"], to: ["印"], act: "克", via: ["stems"] })).toBe(true); // 癸克丙
+    expect(ok("tenGodActs", ctxA, { from: ["七杀"], to: ["印"], act: "生", via: ["pillar"] })).toBe(true); // 寅生丙（同柱）
+    expect(ok("tenGodActs", ctxA, { from: ["财"], to: ["印"], act: "克", via: ["pillar"] })).toBe(false);
+    expect(ok("tenGodActs", ctxA, { from: ["财"], to: ["印"], act: "克", via: ["adjacent"] })).toBe(true); // 亥（时支）克午（日支）
+  });
+});
+
+describe("墓库", () => {
+  it("墓库位置与归属", () => {
+    expect(ok("tomb", ctxB, { positions: ["day"], ofTenGods: ["比劫"] })).toBe(true); // 未木库
+    expect(ok("tomb", ctxB, { ofTenGods: ["食伤"], stemTenGods: ["伤官"], min: 2 })).toBe(true); // 丙戌 ×2，火库
+    expect(ok("tomb", ctxA, { ofElements: ["水"] })).toBe(false);
+    expect(() => run("tomb", ctxB, { ofTenGods: ["财"] })).toThrow(BaziUndeterminedError);
+  });
+  it("天干入墓", () => {
+    expect(ok("tombEntrant", ctxB, { tomb: { branches: ["戌"] }, entrant: { tenGods: ["伤官"] }, min: 2 })).toBe(true);
+    expect(ok("tombEntrant", ctxB, { tomb: { positions: ["day"] }, entrant: { tenGods: ["日主"] } })).toBe(true); // 乙入未
+    expect(ok("tombEntrant", ctxB, { tomb: { positions: ["month"] }, entrant: { tenGods: ["七杀"] } })).toBe(true); // 辛入丑
+    expect(ok("tombEntrant", ctxB, { tomb: { positions: ["month"] }, entrant: { tenGods: ["伤官"] } })).toBe(false);
+  });
+});
+
+describe("禄 / 羊刃 / 空亡", () => {
+  it("禄", () => {
+    expect(ok("lu", ctxA, {})).toBe(false);
+    expect(ok("lu", ctxAY, { positions: ["annual"] })).toBe(true); // 戊禄巳
+  });
+  it("羊刃：阳干判，阴干无法判定", () => {
+    expect(ok("yangRen", ctxA, { positions: ["day"] })).toBe(true);
+    expect(() => run("yangRen", ctxB, {})).toThrow(BaziUndeterminedError);
+  });
+  it("空亡", () => {
+    expect(ok("void", ctxA, { basis: "day", positions: ["year"], tenGods: ["正财"] })).toBe(true);
+    expect(ok("void", ctxA, { basis: "day", positions: ["hour"] })).toBe(false);
+  });
+});
+
+describe("根基 / 透干 / 大运阶段", () => {
+  it("天干根基", () => {
+    expect(ok("root", ctxA, { stem: { chars: ["癸"] }, branchPositions: ["year"] })).toBe(true);
+    expect(ok("root", ctxA, { stem: { tenGods: ["七杀"] }, samePillar: true })).toBe(false); // 甲坐子无根
+    expect(ok("root", ctxA, { stem: { tenGods: ["七杀"] }, mode: "rootless", samePillar: true })).toBe(true);
+    expect(ok("root", ctxA, { stem: { tenGods: ["七杀"] }, mode: "rootless" })).toBe(false); // 根在寅
+  });
+  it("透干", () => {
+    expect(ok("revealed", ctxA, { branchPositions: ["month"], tenGods: ["七杀"] })).toBe(true); // 寅藏甲透年干
+    expect(ok("revealed", ctxA, { branchChars: ["午"], max: 0 })).toBe(true);
+    expect(ok("revealed", ctxA, { samePillar: true, tenGods: ["偏印"] })).toBe(true); // 丙寅
+  });
+  it("交运年 / 起运", () => {
+    expect(ok("luckPhase", { chart: A, year: yearOf(A, 2030, "乙丑", "庚戌", { transition: true }) }, { transitionYear: true })).toBe(true);
+    expect(ok("luckPhase", ctxAY, { transitionYear: true })).toBe(false);
+    expect(ok("luckPhase", { chart: A, year: yearOf(A, 2001, null, "辛巳") }, { started: false })).toBe(true);
+    expect(() => run("luckPhase", ctxA, { started: true })).toThrow(BaziUndeterminedError);
+  });
+});
