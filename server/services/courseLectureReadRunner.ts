@@ -373,7 +373,7 @@ export function redactCourseLectureUrls(text: string): string {
   return String(text ?? "").replace(/https?:\/\/\S+/gi, "<signed-url>").replace(/X-Goog-(?:Credential|Signature)=[^\s&"']+/gi, "<signed-url>");
 }
 
-function sha256Hex(text: string | Buffer): string {
+export function sha256Hex(text: string | Buffer): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
@@ -405,7 +405,7 @@ function routeConfigured(route: CourseLectureRoute, deps: CourseLectureCallDeps)
 }
 
 /** 共用 generationConfig：JSON + 原生 Schema + 思考摘要随流返回（既是心跳也是证据）。 */
-function generationConfig(input: { temperature: number; thinkingLevel: string; schema: Record<string, unknown>; audioTimestamp: boolean }) {
+export function generationConfig(input: { temperature: number; thinkingLevel: string; schema: Record<string, unknown>; audioTimestamp: boolean }) {
   return {
     temperature: input.temperature,
     maxOutputTokens: COURSE_LECTURE_READ_MAX_OUTPUT_TOKENS,
@@ -419,7 +419,7 @@ function generationConfig(input: { temperature: number; thinkingLevel: string; s
 
 /* ── 通用单步：按 routes 逐通道发，重试 / 修复 / 证据口径同原视频直读 ── */
 
-type ShotContext = {
+export type ShotContext = {
   task: CourseLectureSegmentTask;
   settings: CourseLectureReadSettings;
   deps: Pick<CourseLectureRunnerDeps, "saveEvidence" | "call" | "log" | "bucket">;
@@ -431,7 +431,7 @@ type ShotContext = {
   usage: { value: GeminiCarbonUsage };
 };
 
-type ShotSpec<T> = {
+export type ShotSpec<T> = {
   /** 证据名与日志里的步骤标识：video / audio / audio-escalated / frames-b1of2 / frames-b1of2-escalated。 */
   step: string;
   model: string;
@@ -445,13 +445,13 @@ type ShotSpec<T> = {
   validate(decoded: unknown): { value: T; counts: Record<string, number> };
 };
 
-type ShotOk<T> = {
+export type ShotOk<T> = {
   kind: "ok"; route: CourseLectureRoute; model: string; value: T; counts: Record<string, number>; rawRef: CourseLectureEvidenceRef;
   usage: GeminiCarbonUsage; modalityTokens: Record<string, number>; finishReason?: string; promptSha256: string;
   /** 解码后、校验前的原始条数（跨步骤对账用；不由校验结果推出）。 */
   decodedCounts: CourseLectureItemCounts;
 };
-type ShotResult<T> = ShotOk<T> | { kind: "safety"; route: CourseLectureRoute; reasonZh: string } | { kind: "failed"; reasonZh: string };
+export type ShotResult<T> = ShotOk<T> | { kind: "safety"; route: CourseLectureRoute; reasonZh: string } | { kind: "failed"; reasonZh: string };
 
 /**
  * 读一步：按 routes 顺序逐通道。
@@ -462,7 +462,7 @@ type ShotResult<T> = ShotOk<T> | { kind: "safety"; route: CourseLectureRoute; re
  * - 其它拦截（PROHIBITED_CONTENT / BLOCKLIST / RECITATION / SPII）：终止本段（同原口径）。
  * 证据顺序：request → raw（流原文，解析之前）→ decoded → rejected；全部通道失败写 <step>-exhausted。
  */
-async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<T>): Promise<ShotResult<T>> {
+export async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<T>): Promise<ShotResult<T>> {
   const { call } = ctx.deps;
   const { settings, signal } = ctx;
   const createPlan = planGeminiCarbonCreate({ inputTokens: spec.inputTokens, successFirstDataMs: [], recentCreateFailed: [] });
@@ -627,7 +627,7 @@ async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<T>): Pr
 }
 
 /** 抽帧读法里的一步：先用配置的原模型；仍被 SAFETY 拦截且配置了升级模型时，换升级模型再试一次（站长 2026-12-03 裁定）。 */
-async function runWithSafetyEscalation<T>(
+export async function runWithSafetyEscalation<T>(
   ctx: ShotContext,
   step: string,
   makeSpec: (model: string, stepTag: string) => ShotSpec<T>,

@@ -12,6 +12,12 @@
  *   进度 course-lecture-read/<course>/runs/<runId>/progress.json（运行中覆盖更新，可不看日志直接读）；
  * - 收尾只清本探针自建的临时目录（os.tmpdir()/course-lecture-read-<runId>-*）；其中残留的流原文先移入探针目录 evidence-spool/（永久保留）再清。
  *
+ * 命盘细读（mode = "charts"，站长 2026-12-03：读片矛盾的命盘抽帧对照时间轴细读）：
+ *   { "course": "bazi44", "mode": "charts", "tasks": [{ "stem": "bazi44-L09-s005", "startSec": 12, "endSec": 300, "caseId": "demo-c1" }] }
+ *   每项：时间窗内每秒 1 帧（fps）抽原分辨率 PNG（frameFormat，可选 jpeg = q:v 2）+ 160×90 灰度缩略图 → 本机帧差去重 → 代表帧预筛（思考 LOW）
+ *   → 每段同盘画面取 3 帧（samplesPerRun）逐帧细读（思考 HIGH）→ 命例多帧表决 + 干支校验 → verified / partial / unresolved。
+ *   任务清单只许分片名、秒数、命例 id（仓库公开）；可选 spokenGanzhi（讲解提到的干支关键词）。其余可选项见 shared/courseLectureCharts.ts。
+ *
  * 用法（launch.mjs 调用）：node lease.mjs node entry.mjs <config.json> <prepare|run>
  *   prepare：只列举、核对来源版本与已有结果，写 plan.json 与进度，不调用模型；live.json stage=prepared。
  *   run：按 config.mode 执行 trial 或 run；结束 stage=diagnosed（有失败段时 summary.failed>0），异常 stage=failed。
@@ -66,7 +72,9 @@ import {
   type CourseLectureRunnerDeps,
   type CourseLectureStreamSpool,
 } from "../../server/services/courseLectureReadRunner";
-import { COURSE_LECTURE_FRAMES_TEMP_ROOT, courseLectureReadConfigSchema } from "../../shared/courseLectureRead";
+import { COURSE_LECTURE_FRAMES_MAX_IMAGES_PER_REQUEST, COURSE_LECTURE_FRAMES_TEMP_ROOT, courseLectureReadConfigSchema } from "../../shared/courseLectureRead";
+import { courseLectureChartsConfigSchema } from "../../shared/courseLectureCharts";
+import { buildCourseLectureChartFfmpegArgs, runCourseLectureCharts, type CourseLectureChartsMediaDeps } from "../../server/services/courseLectureChartsRunner";
 
 if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
 await assertWorkerProbeLease();
@@ -75,8 +83,11 @@ const [configPath, launchMode = "run"] = process.argv.slice(2);
 if (!configPath) throw Error("缺少配置文件路径");
 if (launchMode !== "prepare" && launchMode !== "run") throw Error("启动模式只允许 prepare 或 run");
 const probeDir = dirname(resolve(configPath));
-const config = courseLectureReadConfigSchema.parse(JSON.parse(await readFile(configPath, "utf8")));
-const runId = config.runId ?? `${config.mode}-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
+const rawConfig = JSON.parse(await readFile(configPath, "utf8")) as { mode?: unknown };
+// mode = "charts"：命盘细读（任务清单只含分片名、秒数、命例 id）；其余走课程直读原配置。
+const chartsConfig = rawConfig?.mode === "charts" ? courseLectureChartsConfigSchema.parse(rawConfig) : null;
+const config = chartsConfig ? null : courseLectureReadConfigSchema.parse(rawConfig);
+const runId = (chartsConfig ?? config)!.runId ?? `${(chartsConfig ?? config)!.mode}-${new Date().toISOString().slice(0, 10)}-${randomUUID().slice(0, 8)}`;
 const sha = (buffer: Buffer) => createHash("sha256").update(buffer).digest("hex");
 const log = (line: string) => console.log(line);
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
@@ -209,8 +220,9 @@ const framesMedia: CourseLectureFramesMediaDeps = {
   extractFrames: ({ gsUri, fps, signal }) => withMediaDir(async (dir) => {
     // 内存护栏：整段帧会一次读进内存；预计帧数超过单批图片数上限（framesFallbackMaxFramesPerRequest）就不抽，直接报错（runner 留证据）。
     const expected = Math.ceil((await probeDuration(gsUri, signal)) * fps);
-    if (expected > config.framesFallbackMaxFramesPerRequest) {
-      throw Error(`预计 ${expected} 帧超过 framesFallbackMaxFramesPerRequest=${config.framesFallbackMaxFramesPerRequest}，不抽帧（请调低 framesFallbackFps）`);
+    const maxFrames = config?.framesFallbackMaxFramesPerRequest ?? COURSE_LECTURE_FRAMES_MAX_IMAGES_PER_REQUEST;
+    if (expected > maxFrames) {
+      throw Error(`预计 ${expected} 帧超过 framesFallbackMaxFramesPerRequest=${maxFrames}，不抽帧（请调低 framesFallbackFps）`);
     }
     // fps 滤镜 round=up：第 k 张（0 起）取的正是 k / fps 秒处的画面（缺省 round=near 会取 (k+0.5)/fps 附近，本机 showinfo + 灰阶序号实测偏约 1 秒）。
     await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-threads", "1", ...REMOTE_INPUT_ARGS, "-i", signGsUriV4ReadUrl(gsUri, 3600),
@@ -242,6 +254,33 @@ const framesMedia: CourseLectureFramesMediaDeps = {
     if (errors.length) throw Error(`临时媒体 ${errors.length}/${objectNames.length} 个未删掉：${errors.slice(0, 5).join("；")}${errors.length > 5 ? "；…" : ""}`);
   },
 };
+// ── 命盘细读的媒体依赖：时间窗抽原分辨率帧（缺省 PNG 无损）+ 灰度缩略图；原图留本机临时目录按需读，dispose 即删 ──
+const chartsMedia: CourseLectureChartsMediaDeps = {
+  probeDurationSec: probeDuration,
+  extractWindowFrames: async ({ gsUri, startSec, windowSec, fps, format, thumbWidth, thumbHeight, signal }) => {
+    const dir = await mkdtemp(join(framesTempRoot, "win-"));
+    const dispose = () => rm(dir, { recursive: true, force: true });
+    try {
+      await runMedia("ffmpeg", buildCourseLectureChartFfmpegArgs({
+        inputUrl: signGsUriV4ReadUrl(gsUri, 3600), startSec, windowSec, fps, format, outDir: dir, thumbWidth, thumbHeight, remoteInputArgs: REMOTE_INPUT_ARGS,
+      }), signal);
+      const pattern = format === "png" ? /^f\d{5}\.png$/ : /^f\d{5}\.jpg$/;
+      const files = (await readdir(dir)).filter((name) => pattern.test(name)).sort();
+      const frames: Awaited<ReturnType<CourseLectureChartsMediaDeps["extractWindowFrames"]>>["frames"] = [];
+      for (const name of files) {
+        const file = join(dir, name);
+        const buffer = await readFile(file);
+        frames.push({ bytes: buffer.length, sha256: sha(buffer), read: () => readFile(file) });
+      }
+      return { frames, thumbs: await readFile(join(dir, "thumbs.gray")), dispose };
+    } catch (error) {
+      await dispose().catch(() => {});
+      throw error;
+    }
+  },
+  uploadTemp: framesMedia.uploadTemp,
+  deleteTemp: framesMedia.deleteTemp,
+};
 const deps: CourseLectureRunnerDeps = {
   env: process.env as Record<string, string | undefined>,
   bucket,
@@ -264,8 +303,13 @@ const deps: CourseLectureRunnerDeps = {
 
 let exitCode = 0;
 try {
-  const outcome = await runCourseLectureRead(config, { runId, deps, signal: controller.signal, prepareOnly: launchMode === "prepare" });
-  const summary = { runId, model: outcome.model, progressObject: `gs://${bucket}/${outcome.progressObject}`, ...outcome.totals, failedSegments: outcome.failures.map((f) => `${f.stem}@fps${f.fps}`) };
+  const outcome = chartsConfig
+    ? await runCourseLectureCharts(chartsConfig, { runId, deps: { ...deps, chartsMedia }, signal: controller.signal, prepareOnly: launchMode === "prepare" })
+    : await runCourseLectureRead(config!, { runId, deps, signal: controller.signal, prepareOnly: launchMode === "prepare" });
+  const summary = {
+    runId, model: outcome.model, progressObject: `gs://${bucket}/${outcome.progressObject}`, ...outcome.totals, failedSegments: outcome.failures.map((f) => `${f.stem}@fps${f.fps}`),
+    ...("verdicts" in outcome ? { verdicts: outcome.verdicts } : {}),
+  };
   log(`[courseLectureRead] 结束 ${JSON.stringify(summary)}`);
   await live(launchMode === "prepare" ? "prepared" : controller.signal.aborted ? "failed" : "diagnosed", summary);
   if (outcome.totals.failed || controller.signal.aborted) exitCode = 2;

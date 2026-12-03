@@ -4,6 +4,8 @@
  *
  * config：{ "course": "bazi44", "lessons": "L01-L05" }（可选）或 { "course": "bazi44", "segments": ["bazi44-L01-s001"] }（可选）；
  *         都不给则导出该课程全部已读分片。"includeProgress": true 时附带各次运行的 progress.json。
+ *         命盘细读结果：{ "course": "bazi44", "chartsRunId": "<runId>" } 只导出该次运行的命例结论与汇总（runs/<runId>/charts/*.json、charts-summary.json）；
+ *         再加 "includeChartItems": true 附带 chart-reread/ 下全部 item.json（逐帧读数）。
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -18,7 +20,7 @@ await assertWorkerProbeLease();
 const [configPath, launchMode = "run"] = process.argv.slice(2);
 if (!configPath) throw Error("缺少配置文件路径");
 const probeDir = dirname(resolve(configPath));
-const config = JSON.parse(await readFile(configPath, "utf8")) as { course?: string; lessons?: string; segments?: string[]; includeProgress?: boolean };
+const config = JSON.parse(await readFile(configPath, "utf8")) as { course?: string; lessons?: string; segments?: string[]; includeProgress?: boolean; chartsRunId?: string; includeChartItems?: boolean };
 const course = String(config.course || "");
 if (!/^[a-z0-9][a-z0-9-]{1,39}$/.test(course)) throw Error("课程标识无效");
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
@@ -36,16 +38,29 @@ try {
   await live("running", {});
   const bucket = getGcsBucketName();
   const root = `course-lecture-read/${course}/segments/`;
-  const names = (await listGcsObjectNamesByPrefix({ prefix: root, allPages: true })).filter((n) => n.endsWith("/parsed.json")).sort();
-  const picked = names.filter((name) => {
-    const stem = name.slice(root.length).split("/")[0] || "";
-    if (wanted && !wanted.has(stem.toLowerCase())) return false;
-    if (range) {
-      const lesson = Number(/-L(\d{1,3})-s\d+$/i.exec(stem)?.[1] ?? NaN);
-      if (!(lesson >= range[0] && lesson <= range[1])) return false;
+  let names: string[];
+  let picked: string[];
+  if (config.chartsRunId !== undefined) {
+    if (!/^[a-zA-Z0-9._-]{1,80}$/.test(config.chartsRunId)) throw Error("chartsRunId 无效");
+    const runRoot = `course-lecture-read/${course}/runs/${config.chartsRunId}/`;
+    names = (await listGcsObjectNamesByPrefix({ prefix: runRoot, allPages: true }))
+      .filter((n) => n.startsWith(`${runRoot}charts/`) || n === `${runRoot}charts-summary.json` || n === `${runRoot}progress.json`).sort();
+    if (config.includeChartItems) {
+      names = names.concat((await listGcsObjectNamesByPrefix({ prefix: `course-lecture-read/${course}/chart-reread/`, allPages: true })).filter((n) => n.endsWith("/item.json")).sort());
     }
-    return true;
-  });
+    picked = names;
+  } else {
+    names = (await listGcsObjectNamesByPrefix({ prefix: root, allPages: true })).filter((n) => n.endsWith("/parsed.json")).sort();
+    picked = names.filter((name) => {
+      const stem = name.slice(root.length).split("/")[0] || "";
+      if (wanted && !wanted.has(stem.toLowerCase())) return false;
+      if (range) {
+        const lesson = Number(/-L(\d{1,3})-s\d+$/i.exec(stem)?.[1] ?? NaN);
+        if (!(lesson >= range[0] && lesson <= range[1])) return false;
+      }
+      return true;
+    });
+  }
   if (launchMode === "prepare") { await live("prepared", { available: names.length, picked: picked.length }); process.exit(0); }
   const lines: string[] = [];
   let failed = 0;
