@@ -304,7 +304,7 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const saved = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/timing.json`)!.toString());
     expect(saved.candidates[0].id).toBe("WT");
     // 匹配器第 5 个参数：跨度内逐月判流月规则；开库力量只降权
-    expect(matchOpts).toEqual([{ monthYears: [2027, 2028, 2029], timing: { luckSplitMode: "halves", luckWholeViewConditions: false, luckEarlyTriggers: false }, candidates: { tombOpenForce: "downgrade" } }]);
+    expect(matchOpts).toEqual([{ monthYears: [2027, 2028, 2029], timing: { luckSplitMode: "halves", luckWholeViewConditions: false, luckEarlyTriggers: false }, candidates: {} }]);
     // 成文输入：各年带「这步运的前五年 / 后五年」的说法（分运）
     expect(main.input.yearHits.every((y: AnyPayload) => y.luckGanzhi === null || /^这步运/.test(y.luckHalfZh))).toBe(true);
     expect(main.input.chart.years.every((y: AnyPayload) => y.luckGanzhi === null || typeof y.luckHalfZh === "string")).toBe(true);

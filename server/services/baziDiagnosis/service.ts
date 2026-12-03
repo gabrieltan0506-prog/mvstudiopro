@@ -203,10 +203,10 @@ export const BAZI_TIMING_OPTIONS: TimingOptions = { luckSplitMode: "halves", luc
  * timing 与候选选项走缺省。现在：
  * - monthYears = 本单跨度内的全部干支年（流月规则逐月判定；与是否加购「逐月」无关，逐月成文另由 baziMonthlyYears 决定）；
  * - timing = BAZI_TIMING_OPTIONS（与合成层同一份）；
- * - candidates：开库力量判定显式取 downgrade（站长定案：刑冲照开，力量不占优或比不出来只降权），其余候选选项取缺省。
+ * - candidates：取引擎缺省（站长 2026-12-04 定案：家里的库刑冲即开；外面的库力量不够不开，比不出来降权开）。
  */
 export function baziMatchOptions(spanYears: readonly number[]): BaziMatchOptions {
-  return { monthYears: spanYears.slice(), timing: BAZI_TIMING_OPTIONS, candidates: { tombOpenForce: "downgrade" } };
+  return { monthYears: spanYears.slice(), timing: BAZI_TIMING_OPTIONS, candidates: {} };
 }
 
 /** shared/baziRules/index.ts（另一人实现中）：运行时才载入，单测注入假实现不触发。 */
