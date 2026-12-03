@@ -14,6 +14,8 @@ import {
   TIMING_START_YEAR_MIN_DAYS,
   composeTimingPoints,
   emptyTimingDiagnostics,
+  fallbackEventForAge,
+  softenDeathZh,
   timingCandidatesFromMatch,
   timingMonthAt,
   type TimingCandidateInput,
@@ -309,5 +311,28 @@ describe("依据文字与存档", () => {
     expect(out[0]!.monthNo).toBe(0);
     expect(out[0]!.datesZh).toEqual([]);
     expect(out[0]!.whenZh).toMatch(/^..年$/);
+  });
+});
+
+// ─── 对照取法总则：「到了就应」不写、死亡类只写到身体安全 ─────────
+
+describe("措辞：星到 / 财到不等于应事；死亡类只写到「身体或安全上要格外留意」", () => {
+  it("兜底文案：库开、天干合到不说「有一笔钱进来」「有成果」「有喜事」「有新的进展」", () => {
+    for (const t of ["relationship", "wealth", "career", "children"] as const) {
+      for (const k of ["tombGain", "stemCombine"] as const) {
+        const z = fallbackEventForAge(t, k, "原文案", 35)!;
+        expect(z).not.toMatch(/一笔钱进来|有成果|喜事|新的进展/);
+      }
+    }
+    expect(fallbackEventForAge("wealth", "tombGain", "可能有一笔钱进来", 35)).toMatch(/动静/);
+    expect(fallbackEventForAge("children", "stemCombine", "子女方面可能有喜事", 30)).toBe("子女方面的事可能有动静");
+  });
+
+  it("规则事件里的死亡类说法改成「身体或安全上要格外留意」；「死账」这类不动", () => {
+    expect(softenDeathZh("家中长辈病重、去世")).toBe("家中长辈病重，身体或安全上要格外留意");
+    expect(softenDeathZh("钱借出去成了死账")).toBe("钱借出去成了死账");
+    const [p] = composeTimingPoints({ chart: A.chart, years: A.spanYears, topics: ["elders"], candidates: [ruleCand("D1", "elders", "长辈病重或过世")], includeAdminOnly: false, fallbackWhenNoCandidates: false }).elders!;
+    expect(p!.eventZh).toMatch(/身体或安全上要格外留意/);
+    expect(p!.eventZh).not.toMatch(/过世|去世/);
   });
 });

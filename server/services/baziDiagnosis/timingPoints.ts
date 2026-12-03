@@ -765,8 +765,20 @@ const FALLBACK_YOUNG_RELATIONSHIP_ZH = "感情上可能有变动";
 const FALLBACK_LATE_CAREER_ZH = "手上的事务或名声上可能有变动";
 const FALLBACK_CHILDREN_ZH = "子女方面的事可能有动静";
 
-/** 兜底事件文字按年龄改写；返回 null = 这个年龄不出这一项 */
-export function fallbackEventForAge(topic: BaziTopic, kind: SignalEventKind, textZh: string, age: number | null): string | null {
+/**
+ * 兜底文案里「到了就应」的说法改成中性：兜底只看到信号（库开、星到、宫动），看不到来的字在原局里实际起什么作用，
+ * 所以不说「有一笔钱进来」「有成果」「有喜事」「有新的进展」，只说这方面可能有动静（财到不等于赚钱、星到不等于结婚生子）。
+ */
+const FALLBACK_NEUTRAL_ZH: Partial<Record<BaziTopic, Partial<Record<SignalEventKind, string>>>> = {
+  relationship: { tombGain: "感情上可能有动静" },
+  wealth: { tombGain: "钱财上可能有动静，进出都要看紧" },
+  career: { tombGain: "工作上可能有动静" },
+  children: { tombGain: FALLBACK_CHILDREN_ZH, stemCombine: FALLBACK_CHILDREN_ZH },
+};
+
+/** 兜底事件文字：先换掉「到了就应」的说法，再按年龄改写；返回 null = 这个年龄不出这一项 */
+export function fallbackEventForAge(topic: BaziTopic, kind: SignalEventKind, textZh0: string, age: number | null): string | null {
+  const textZh = FALLBACK_NEUTRAL_ZH[topic]?.[kind] ?? textZh0;
   if (age === null) return textZh;
   switch (topic) {
     case "relationship": {
@@ -1319,10 +1331,18 @@ function classifyEvent(body: string): EventClass {
   return "positive";
 }
 
+/** 死亡类说法只写到「身体或安全上要格外留意」（「死账」「制不死」这类不是死亡，不在内） */
+const EVENT_DEATH_RE = /[、，,或]?\s*(?:去世|过世|离世|身亡|丧命|亡故|病故|夭折|寿终|有丧|丧事)/g;
+export function softenDeathZh(text: string): string {
+  if (!new RegExp(EVENT_DEATH_RE.source).test(text)) return text;
+  const s = text.replace(EVENT_DEATH_RE, "，身体或安全上要格外留意").replace(/^，/, "").replace(/(，身体或安全上要格外留意)+/g, "，身体或安全上要格外留意");
+  return s;
+}
+
 function makeEventItems(texts: readonly string[], rank: number[], startOrder: number): EventItem[] {
   const out: EventItem[] = [];
   for (let i = 0; i < texts.length; i++) {
-    const t = softenTimingText(texts[i]);
+    const t = softenDeathZh(softenTimingText(texts[i]));
     if (!t) continue;
     const { cause, body } = splitEventCause(t);
     out.push({ text: body, cause, cls: classifyEvent(body), rank, order: startOrder + i });
