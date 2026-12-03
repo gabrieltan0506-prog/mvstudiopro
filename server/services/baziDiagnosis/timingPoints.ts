@@ -228,7 +228,8 @@ export function inferEventTopic(chart: TimingChart, year: number, monthNo: numbe
       const sec = sectionOfRuleTopic(starKeys[k]);
       const st = DEFAULT_TOPIC_STARS[starKeys[k] as keyof typeof DEFAULT_TOPIC_STARS];
       if (!sec || !st) continue;
-      const sels = gender === "female" ? st.female : st.male;
+      // 只取不带位置限定的星（带位置限定的指原局那几柱上的字，不认流年天干星透）；「禄」不是十神，不参与
+      const sels = (gender === "female" ? st.female : st.male).filter((x): x is Exclude<typeof x, { star: unknown }> => typeof x === "string").filter((x) => (x as string) !== "禄") as unknown as readonly string[];
       if (selMatches(sels, god) || arrivals.some((a) => selMatches(sels, a.target.tenGod))) add(starTopics, sec);
     }
     for (let k = 0; k < palaceKeys.length; k++) {

@@ -1612,7 +1612,7 @@ const timingSignal = def({
     const flowIds = a.ids.filter((x) => x !== "luckTransition");
     if (flowIds.length) {
       for (const sg of flowSignalsAt(ctx, layer, a.fanyinStemMode)) {
-        if (flowIds.indexOf(sg.id) < 0) continue;
+        if ((flowIds as string[]).indexOf(sg.id) < 0) continue;
         if (a.excludeDowngraded && sg.downgraded) continue;
         if (a.targetPositions && !sg.targets.some((t) => a.targetPositions!.includes(t.position))) continue;
         if (a.targetTenGods) {

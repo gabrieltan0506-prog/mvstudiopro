@@ -185,7 +185,7 @@ export function detectTombOpenings(
         if (via === "emerge" && prev.kind !== "mu") continue;
         const transition: TombOpenTransition = prev.kind === "mu" ? (prev.state === "closed" ? "closedToOpen" : "muToKu") : "reopen";
         const opener = upto.find((p) => p.position === m.position)!;
-        const byKind: "stem" | "branch" = via === "emerge" && opener.stem === m.char && opener.branch !== m.char ? "stem" : "branch";
+        const byKind: "stem" | "branch" = via === "emerge" && (opener.stem as string) === (m.char as string) && (opener.branch as string) !== (m.char as string) ? "stem" : "branch";
         let force: TombOpening["force"] = null;
         let direction: TombOpening["direction"] = null;
         if (via !== "emerge") {

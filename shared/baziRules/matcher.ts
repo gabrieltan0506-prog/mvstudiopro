@@ -329,9 +329,10 @@ function evalCond(c: CompiledCond, ctx: BaziFactContext): EvalOut {
       unknownReasons: v === "unknown" ? rs.reduce<string[]>((acc, r) => acc.concat(r.unknownReasons), []) : [],
     };
   }
-  const r = evalCond(c.x, ctx);
+  const nc = c as Extract<CompiledCond, { kind: "not" }>;
+  const r = evalCond(nc.x, ctx);
   const v: Tri = r.v === "unknown" ? "unknown" : !r.v;
-  return { v, evidence: v === true ? [`不存在：${describeCond((c.x).raw)}`] : [], unknownReasons: r.unknownReasons };
+  return { v, evidence: v === true ? [`不存在：${describeCond(nc.x.raw)}`] : [], unknownReasons: r.unknownReasons };
 }
 
 /** 条件的简短文字（给 not 的依据与调试用） */
@@ -1020,7 +1021,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       const g = pillar.stemTenGod;
       if (g !== "日主" && freeStarMatches(st, g)) starEv.push(`${label}天干${pillar.stem}为${g}（星透）`);
       for (const a of detectArrivals(chart, { position: pos, stem: pillar.stem, branch: pillar.branch }, opts.timing)) {
-        if (a.grade === "hard" && natalCharIsTopicStar(chart, st, a.target, opts.timing)) starEv.push(`${label}对${charZh(a.target)}（${a.target.tenGod}）到位（${a.kind}）`);
+        if (a.grade === "hard" && natalCharIsTopicStar(chart, st, a.target as Pick<BaziNatalChar, "position" | "kind" | "char" | "tenGod">, opts.timing)) starEv.push(`${label}对${charZh(a.target)}（${a.target.tenGod}）到位（${a.kind}）`);
       }
     }
     if (starEv.length) { layers.push("star"); ev.push(...uniq(starEv)); }
