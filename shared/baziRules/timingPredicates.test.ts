@@ -80,9 +80,13 @@ describe("arrive / luckHalf", () => {
     expect(ok("arrive", ctx, { by: ["monthFlow"], target: { positions: ["day"], kind: "stem" }, kinds: ["lu"], hardOnly: true })).toBe(true);
     expect(ok("tenGod", ctx, { tenGods: ["正印"], positions: ["monthFlow"], layers: ["stem"] })).toBe(true);
   });
-  it("分运：缺省统看；按位置前五年运干、后五年运支；无交运时刻的切换年判不了", () => {
+  it("分运：缺省前五年运干、后五年运支（主体系）；whole 为选项；无交运时刻的切换年判不了", () => {
     const at = (y: number) => ({ chart: A, year: yearOf(A, y, "丁卯", "甲寅") });
-    expect(ok("luckHalf", at(2033), { half: ["whole"] })).toBe(true);
+    expect(ok("luckHalf", at(2033), { half: ["whole"] })).toBe(false);
+    expect(ok("luckHalf", at(2033), { half: ["stem"] })).toBe(true);
+    expect(ok("luckHalf", at(2037), { half: ["branch"] })).toBe(true);
+    expect(() => run("luckHalf", at(2035), { half: ["stem"] })).toThrow(BaziUndeterminedError);
+    expect(ok("luckHalf", { ...at(2033), timing: { luckSplitMode: "whole" } }, { half: ["whole"] })).toBe(true);
     expect(ok("luckHalf", at(2033), { half: ["stem"], basis: "positional" })).toBe(true);
     expect(ok("luckHalf", at(2037), { half: ["branch"], basis: "positional" })).toBe(true);
     expect(() => run("luckHalf", at(2035), { half: ["stem"], basis: "positional" })).toThrow(BaziUndeterminedError);
@@ -179,5 +183,22 @@ describe("1.5.0：timingSignal / tombOpening", () => {
     const U = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });
     (U.luck.steps[0] as unknown as { startYearUncertain: boolean }).startYearUncertain = true;
     expect(() => run("timingSignal", { chart: U, year: yearOf(U, 2031, "乙巳", "辛亥") }, { ids: ["luckTransition"] })).toThrow(BaziUndeterminedError);
+  });
+});
+
+describe("relation.combineEffects：卯戌合（1.6.0，主体系，负责人确认）", () => {
+  it("卯弱 → fireBoost；卯旺 → woodControlsEarth；比不出来 → 判不了", () => {
+    const weak = { chart: chartOf(["癸卯", "壬戌", "丙辰", "甲午"], "male") };
+    expect(ok("relation", weak, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(true);
+    expect(ok("relation", weak, { types: ["sixCombine"], combineEffects: ["woodControlsEarth"] })).toBe(false);
+    const strong = { chart: chartOf(["甲子", "丁卯", "丙戌", "庚寅"], "male") };
+    expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
+    expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["woodControlsEarth"] })).toBe(true);
+    const even = { chart: chartOf(["甲子", "丁卯", "丙辰", "戊戌"], "male") };
+    expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toThrow(BaziUndeterminedError);
+    // 不给 combineEffects 时卯戌合照常算六合（合照列，不论化）
+    expect(ok("relation", even, { types: ["sixCombine"] })).toBe(true);
+    // 别的六合没有 combineEffect，给了 combineEffects 就不认
+    expect(ok("relation", { chart: chartOf(["甲子", "乙丑", "丙辰", "戊戌"], "male") }, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
   });
 });

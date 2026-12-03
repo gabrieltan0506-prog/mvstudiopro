@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getDaysOfMonth } from "../../../shared/bazi";
+import { getDaysOfMonth, getTimingContext } from "../../../shared/bazi";
 import type { BaziDiagnosisInput, BaziTopic } from "../../../shared/baziDiagnosis";
 import { BAZI_TIMING_DISALLOWED_RE } from "./constants";
 import { prepareBaziChart } from "./input";
@@ -243,5 +243,31 @@ describe("年末子月、丑月：公历日期带对年份", () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe("阶段门只看当令的那一半（1.6.0，分运）", () => {
+  it("前五年不认运支的冲合、后五年不认运干的冲合与到位；证据注明这步运的前五年 / 后五年", () => {
+    for (const P of [A, B, C]) {
+      const set = createSignalSet(P.chart);
+      for (let i = 0; i < LONG.length; i++) {
+        const y = LONG[i];
+        const ctx = getTimingContext(P.chart, { year: y });
+        const prim = ctx.lucks.find((l) => l.isPrimary);
+        if (!prim) continue;
+        for (let t = 0; t < SIX.length; t++) {
+          const g = set.gateOf(SIX[t], y);
+          const ev = g.evidenceZh.join("|");
+          if (prim.activeParts.length === 1 && prim.activeParts[0] === "stem") {
+            expect(ev).not.toContain(`的「${prim.luck.branch}」`);
+            if (g.state === true) expect(ev).toContain("这步运的前五年");
+          }
+          if (prim.activeParts.length === 1 && prim.activeParts[0] === "branch") {
+            expect(ev).not.toContain(`的「${prim.luck.stem}」`);
+            if (g.state === true) expect(ev).toContain("这步运的后五年");
+          }
+        }
+      }
+    }
   });
 });

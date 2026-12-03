@@ -256,6 +256,24 @@ describe("天干根基", () => {
   });
 });
 
+describe("火根在戌：卯戌合添火标记（1.6.0，主体系，负责人确认）", () => {
+  it("卯弱：日干丙根于月戌，标 combineBoost fireBoost；非火干不标；卯旺不标；比不出来标 pending", () => {
+    const rs = detectRoots(natal("癸卯", "壬戌", "丙辰", "甲午"));
+    const bing = rs.find((r) => r.position === "day")!;
+    expect(bing.roots.find((r) => r.branchPosition === "month")!.combineBoost).toEqual([{ relation: "卯戌合", by: "year", effect: "fireBoost" }]);
+    expect(bing.roots.find((r) => r.branchPosition === "hour")!.combineBoost).toBeUndefined();
+    expect(rs.find((r) => r.position === "year")!.roots.every((r) => r.combineBoost === undefined)).toBe(true); // 癸
+    const strong = detectRoots(natal("甲子", "丁卯", "丙戌", "庚寅")).find((r) => r.position === "day")!;
+    expect(strong.roots.find((r) => r.branchPosition === "day")!.combineBoost).toBeUndefined();
+    const even = detectRoots(natal("甲子", "丁卯", "丙辰", "戊戌")).find((r) => r.position === "month")!;
+    expect(even.roots.find((r) => r.branchPosition === "hour")!.combineBoost).toEqual([{ relation: "卯戌合", by: "month", effect: "pending" }]);
+  });
+  it("原局卯戌隔两柱（不作用）不标", () => {
+    const r = detectRoots(natal("癸卯", "丙子", "丙子", "甲戌")).find((x) => x.position === "day")!;
+    expect(r.roots.find((x) => x.branchPosition === "hour")!.combineBoost).toBeUndefined();
+  });
+});
+
 describe("透干", () => {
   it("主体系资料练习盘 辛未 辛丑 乙酉 戊寅：寅中戊透于时干（本柱），丑中辛透年月 [T]", () => {
     const r = detectRevealed(natal("辛未", "辛丑", "乙酉", "戊寅"));
@@ -278,7 +296,7 @@ describe("汇总与接入", () => {
   const c = buildBaziChart({ year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" });
 
   it("引擎版本 1.5.0（1.1.0 起有 input.extras）；input.extras 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.5.1");
+    expect(c.engineVersion).toBe("bazi-engine/1.6.0");
     expect(c.input.extras).toEqual(DEFAULT_EXTRAS_OPTIONS);
   });
 

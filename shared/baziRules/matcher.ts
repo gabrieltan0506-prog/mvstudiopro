@@ -24,11 +24,13 @@
  *   且当年（当月）所行大运对 anchor 目标字（anchor.target，缺省 trigger.target）有 hard 到位、或与之构成明确关系 → timing；否则 clue。
  *   明确关系（保守取法）：天干五合、天干相冲；地支六合、六冲、刑（含三刑，不含自刑——同字已按到位计）、害（穿）。
  *   天干相克、半合 / 拱合 / 三合 / 三会、破不算；条件待判（pending）的关系按判不了计，不算引动。线索不出年份断语。
+ *   大运只看当令的那一半（1.6.0 起，引擎 luckPartsInEffect）：分运时前五年只看运干（到位与天干关系）、后五年只看运支（到位与地支关系），
+ *   干转支的那一年两半各管一段、两半都看（无交运时刻时切换点不定，同样两半都看）；统看档两半都看。
  */
 import {
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectExtrasWithExternal,
   detectRelationsWithExternal, detectTimingSignals, findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext,
-  luckTransitionWindow, natalPillarsOf, normalizeExtrasOptions, relationOptionsOf, structureOptionsOf,
+  luckPartsInEffect, luckTransitionWindow, natalPillarsOf, normalizeExtrasOptions, relationOptionsOf, structureOptionsOf,
   type BaziBasis, type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TenGod, type TimingOptions,
   type TimingSignal, type TriggerDayGroup, type YearContext,
 } from "../bazi";
@@ -37,7 +39,7 @@ import {
   dayLuInfo, natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
 } from "./predicates";
 import type {
-  BaziCharSelector, BaziCond, BaziFactContext, BaziHitMonth, BaziMatchOptions, BaziMatchResult, BaziRule, BaziRuleHit, BaziRuleStatus,
+  BaziCharSelector, BaziCond, BaziFactContext, BaziHitMonth, BaziLuckHalf, BaziMatchOptions, BaziMatchResult, BaziRule, BaziRuleHit, BaziRuleStatus,
   BaziRuleTable, BaziRuleTopic, BaziTimingCandidate, BaziTimingCandidateOptions, BaziTimingLayer, BaziTopicStarSpec, MatchBaziRules,
 } from "./types";
 import { BAZI_TOPICS } from "../baziDiagnosis";
@@ -384,24 +386,65 @@ function trySelect(chart: BaziChart, sel: BaziCharSelector | undefined, timing: 
 const GATE_STEM_RELATIONS = ["stemCombine", "stemClash"];
 const GATE_BRANCH_RELATIONS = ["sixCombine", "sixClash", "punishment", "triplePunishment", "harm"];
 
-/** 大运柱对一组原局字的到位与明确关系；pending 关系另列（按判不了计，不算引动） */
+/** 当令部分 → 命中上的 luckHalf */
+function luckHalfTag(p: { parts: Array<"stem" | "branch">; mode: "halves" | "whole" | "wholeView" }): BaziLuckHalf | undefined {
+  if (!p.parts.length) return undefined;
+  if (p.mode !== "halves") return "whole";
+  return p.parts.length === 2 ? "switch" : p.parts[0];
+}
+
+type CtxLuckParts = { parts: Array<"stem" | "branch">; mode: "halves" | "whole" | "wholeView"; uncertain: boolean };
+const luckPartsCache = new WeakMap<object, Map<string, CtxLuckParts>>();
+
+/** 当年（当月）上下文所行大运当令的部分；未起运为 null（按盘与选项缓存） */
+function luckPartsOfCtx(ctx: BaziFactContext): CtxLuckParts | null {
+  const lc = ctx.month ?? ctx.year;
+  const luck = lc ? currentLuck(lc) : null;
+  if (!lc || !luck) return null;
+  const at = ctx.month ? { ganzhiYear: ctx.month.ganzhiYear, monthNo: ctx.month.monthNo } : { ganzhiYear: ctx.year!.year };
+  const key = `${at.ganzhiYear}|${"monthNo" in at ? at.monthNo : 0}|${luck.step}|${JSON.stringify(ctx.timing ?? {})}`;
+  let m = luckPartsCache.get(ctx.chart);
+  if (!m) {
+    m = new Map<string, CtxLuckParts>();
+    luckPartsCache.set(ctx.chart, m);
+  }
+  const hit = m.get(key);
+  if (hit) return hit;
+  const r = luckPartsInEffect(ctx.chart, at, luck.step, ctx.timing);
+  const v: CtxLuckParts = { parts: r.parts, mode: r.mode, uncertain: r.uncertain };
+  m.set(key, v);
+  return v;
+}
+
+const PART_ZH = { stem: "前五年，运干当令", branch: "后五年，运支当令" } as const;
+
+/**
+ * 大运柱对一组原局字的到位与明确关系；pending 关系另列（按判不了计，不算引动）。
+ * 只看当令部分（parts）：分运时前五年只看运干、后五年只看运支，干转支的那一年两半都看（1.6.0 起）。
+ */
 function luckTouches(
   chart: BaziChart, luck: { stem: Stem; branch: Branch; ganzhi: string }, targets: BaziNatalChar[], timing: TimingOptions | undefined,
+  parts: ReadonlyArray<"stem" | "branch"> = ["stem", "branch"],
 ): { touches: string[]; pending: string[] } {
   const layer: PositionedPillar = { position: "luck", stem: luck.stem, branch: luck.branch };
   const isT = (pos: string, kind: "stem" | "branch") => targets.some((t) => t.position === pos && t.kind === kind);
+  const stemOn = parts.indexOf("stem") >= 0;
+  const branchOn = parts.indexOf("branch") >= 0;
   const out: string[] = [];
   const pending: string[] = [];
   for (const a of detectArrivals(chart, layer, timing)) {
+    if (parts.indexOf(a.by.kind) < 0) continue;
     if (a.grade === "hard" && isT(a.target.position, a.target.kind)) out.push(`大运${luck.ganzhi}${a.by.kind === "stem" ? "干" : "支"}${a.by.char}对${charZh(a.target)}到位（${a.kind}）`);
   }
   const rels = detectRelationsWithExternal(natalPillarsOf(chart), [layer], relationOptionsOf(structureOptionsOf(chart)));
   for (const r of rels.stems) {
+    if (!stemOn) break;
     if (GATE_STEM_RELATIONS.indexOf(r.type) < 0) continue;
     const other = r.members.find((m) => m.position !== "luck");
     if (other && r.members.some((m) => m.position === "luck") && isT(other.position, "stem")) out.push(`大运干${luck.stem}与${charZh({ position: other.position, kind: "stem", char: other.char })}${r.name}`);
   }
   for (const r of rels.branches) {
+    if (!branchOn) break;
     if (GATE_BRANCH_RELATIONS.indexOf(r.type) < 0) continue;
     if (!r.members.some((m) => m.position === "luck") || r.conditionStatus === "notMet") continue;
     const others = r.members.filter((m) => m.position !== "luck" && isT(m.position, "branch"));
@@ -457,16 +500,22 @@ function gradeOf(rule: BaziRule, ctx: BaziFactContext, natal: NatalAnchorState, 
   const lc = ctx.month ?? ctx.year;
   const luck = lc ? currentLuck(lc) : null;
   if (!luck) return { grade: "clue", notes: ["未起运（无大运）"], triggerChars };
-  const key = `${luck.ganzhi}|${targets.map((t) => `${t.position}.${t.kind}`).join(",")}|${ctx.timing?.luMode ?? ""}|${ctx.timing?.includeHalfLu ? 1 : 0}`;
+  const lp = luckPartsOfCtx(ctx);
+  const parts = lp ? lp.parts : (["stem", "branch"] as Array<"stem" | "branch">);
+  const key = `${luck.ganzhi}|${parts.join("+")}|${targets.map((t) => `${t.position}.${t.kind}`).join(",")}|${ctx.timing?.luMode ?? ""}|${ctx.timing?.includeHalfLu ? 1 : 0}`;
   let got = cache.get(key);
   if (!got) {
-    got = luckTouches(chart, luck, targets, ctx.timing);
+    got = luckTouches(chart, luck, targets, ctx.timing, parts);
     cache.set(key, got);
   }
   const tz = targets.map(charZh).join("、");
+  const halfZh = lp && lp.mode === "halves"
+    ? parts.length === 1 ? `（${PART_ZH[parts[0]]}）` : `（干转支之年，两半各管一段${lp.uncertain ? "，切换点不定" : ""}）`
+    : "";
   if (!got.touches.length) {
-    return { grade: "clue", notes: [`大运${luck.ganzhi}对 anchor 目标字（${tz}）无到位、无明确关系`].concat(got.pending), triggerChars };
+    return { grade: "clue", notes: [`大运${luck.ganzhi}${halfZh}对 anchor 目标字（${tz}）无到位、无明确关系`].concat(got.pending), triggerChars };
   }
+  if (halfZh) notes.push(`大运${luck.ganzhi}${halfZh}`);
   notes.push(...got.touches);
   if (a.ruleId) notes.push("anchor 原局规则已命中");
   return { grade: "timing", notes, triggerChars };
@@ -598,7 +647,12 @@ export const matchBaziRules: MatchBaziRules = (table, chart, years, topics, opts
       hit.grade = downgrade ? "clue" : g.grade;
       hit.gradeNoteZh = downgrade ? g.notes.concat([downgrade]) : g.notes;
       if (downgrade) hit.downgraded = true;
-      if (luck) hit.luckGanzhi = luck.ganzhi;
+      if (luck) {
+        hit.luckGanzhi = luck.ganzhi;
+        const lp = luckPartsOfCtx(ctx);
+        const tag = lp ? luckHalfTag(lp) : undefined;
+        if (tag) hit.luckHalf = tag;
+      }
       if (g.triggerChars?.length) hit.triggerChars = g.triggerChars;
       hits.push(hit);
     };
@@ -820,7 +874,8 @@ function pairIn<T>(a: T, b: T, list: ReadonlyArray<readonly [T, T, ...unknown[]]
  * 4. 上限：每个主题「最可能」的年份最多 maxMostYearsPerTopic（缺省 3）个，按 最大独立层数、不同规则数、年份先后 取前几个；
  *    「最可能」的月份最多 maxMostMonthsPerTopic（缺省 3）个，按 本月自身的层数、独立层数、不同规则数、时间先后 取前几个；
  *    其余降为 possible（与输入顺序无关）。
- * 结果按 年、月、likelihood（most 在前）、规则 id 排序；同一规则同一步大运的重复年带 luckGanzhi 供下游合并。
+ * 结果按 年、月、likelihood（most 在前）、规则 id 排序；同一规则同一步大运的重复年带 luckGanzhi 供下游合并，
+ * 并带 luckHalf（这步运的前五年 / 后五年 / 干转支之年 / 统看；1.6.0 起），下游按同一半合并。
  */
 export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchResult, chart: BaziChart, opts: CollectTimingOptions = {}): BaziTimingCandidate[] {
   assertTimingOptions(opts.timing);
@@ -1121,6 +1176,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       layers, independentLayerCount, evidenceZh: uniq(evidenceZh), sensitivity: d.rule.sensitivity,
     };
     if (d.hit.luckGanzhi) c.luckGanzhi = d.hit.luckGanzhi;
+    if (d.hit.luckHalf) c.luckHalf = d.hit.luckHalf;
     if (d.month) {
       c.monthNo = d.month.monthNo;
       c.monthGanzhi = d.month.monthFlow.ganzhi;

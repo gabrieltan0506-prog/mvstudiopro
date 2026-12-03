@@ -17,6 +17,7 @@ import {
 import {
   DEFAULT_YIN_REN_MODE,
   BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, LU, yangRenOf,
+  isDistanceEffective, maoXuCombineEffect, pillarDistance,
   type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
 } from "./relations";
 
@@ -387,16 +388,51 @@ export interface StemRoots {
   element: Element;
   hasRoot: boolean;
   /** 根落在哪些位置的地支（含本柱坐下） */
-  roots: Array<RootInfo & { branchPosition: Position; samePillar: boolean }>;
+  roots: Array<RootInfo & { branchPosition: Position; samePillar: boolean; combineBoost?: RootCombineBoost[] }>;
+}
+
+/**
+ * 火根在戌上的卯戌合加成标记（1.6.0 起，主体系，负责人确认）：戌与起作用距离内的卯六合、且卯弱（relations.combineEffect = fireBoost）时，
+ * 戌中之火得添力；卯的强弱比不出来记 pending（按判不了处理，不当作已添力）。卯旺（按木克土论）不标。
+ * 只是标记：不改根的类型、不改两字五行、不改力量分值。
+ */
+export interface RootCombineBoost {
+  relation: "卯戌合";
+  /** 卯所在位置 */
+  by: Position;
+  effect: "fireBoost" | "pending";
+}
+
+/** 戌上各卯戌合的添火标记（按戌所在位置） */
+function maoXuBoostsOf(pillars: readonly PositionedPillar[]): Map<Position, RootCombineBoost[]> {
+  const out = new Map<Position, RootCombineBoost[]>();
+  for (let i = 0; i < pillars.length; i++) {
+    const xu = pillars[i];
+    if (xu.branch !== "戌") continue;
+    for (let j = 0; j < pillars.length; j++) {
+      const mao = pillars[j];
+      if (j === i || mao.branch !== "卯") continue;
+      if (!isDistanceEffective(pillarDistance(mao.position, xu.position))) continue;
+      const e = maoXuCombineEffect(mao, xu, pillars).effect;
+      if (e === "woodControlsEarth") continue;
+      const list = out.get(xu.position) ?? [];
+      list.push({ relation: "卯戌合", by: mao.position, effect: e });
+      out.set(xu.position, list);
+    }
+  }
+  return out;
 }
 
 /** 对盘中每个天干，列出其根落在哪些位置 */
 export function detectRoots(pillars: readonly PositionedPillar[], opts: RootOptions = {}): StemRoots[] {
+  const boosts = maoXuBoostsOf(pillars);
   return pillars.map((s) => {
     const roots: StemRoots["roots"] = [];
     for (const b of pillars) {
       const r = rootOf(s.stem, b.branch, opts);
-      if (r) roots.push({ ...r, branchPosition: b.position, samePillar: b.position === s.position });
+      if (!r) continue;
+      const boost = STEM_ELEMENT[s.stem] === "火" ? boosts.get(b.position) : undefined;
+      roots.push({ ...r, branchPosition: b.position, samePillar: b.position === s.position, ...(boost ? { combineBoost: boost.slice() } : {}) });
     }
     return { position: s.position, stem: s.stem, element: STEM_ELEMENT[s.stem], hasRoot: roots.length > 0, roots };
   });

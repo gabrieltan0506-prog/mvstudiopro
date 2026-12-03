@@ -317,6 +317,8 @@ interface AnyRel {
   effective?: boolean;
   /** 有条件关系（引擎 1.4.0 起：相破 / 有条件相穿 / 拱）的判定；pending 按「判不了」计 */
   conditionStatus?: "holds" | "pending" | "notMet";
+  /** 卯戌六合的作用（引擎 1.6.0 起） */
+  combineEffect?: "fireBoost" | "woodControlsEarth" | "pending";
 }
 
 function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externalEnum> | undefined): AnyRel[] {
@@ -338,7 +340,7 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
       const members = r.members.map((m) => [{ position: posOf(m), layer: "branch" as const, char: m.char }]);
       let dir: [number, number] | undefined;
       if (r.type === "punishment" && r.from !== undefined) dir = r.from === r.members[0].position ? [0, 1] : [1, 0];
-      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r), conditionStatus: r.conditionStatus });
+      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r), conditionStatus: r.conditionStatus, combineEffect: r.combineEffect });
     }
     if (s.fuyin === undefined || s.fanyin === undefined) continue;
     for (const r of [...s.fuyin, ...s.fanyin]) {
@@ -552,13 +554,15 @@ const relationSchema = z.strictObject({
   distances: z.array(distanceEnum).min(1).optional(),
   /** 也认原局内不起作用的关系（隔两柱）；缺省 false */
   includeIneffective: z.boolean().optional(),
+  /** 只认带这些作用的六合（现只有卯戌合：fireBoost = 卯弱、给戌中之火添力；woodControlsEarth = 卯旺、按木克土论）；作用待判的按判不了 */
+  combineEffects: z.array(z.enum(["fireBoost", "woodControlsEarth"])).min(1).optional(),
   min: count.optional(),
 }).refine((a) => !a.directed || a.types.every((t) => t === "stemControl" || t === "punishment"), "directed 只适用于 stemControl / punishment");
 
 const relation = def({
   name: "relation",
   descriptionZh: "干支关系（五合 / 冲 / 克、六合 / 三合 / 半合 / 拱合 / 三会 / 半会、六冲、刑 / 三刑 / 自刑、害（穿）、破、伏吟、反吟）涉及哪些位置 / 十神 / 字",
-  argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual|monthFlow；distances?: 作用距离[]；includeIneffective?（缺省 false：原局隔两柱的关系不认，跨层不受限）；min?=1",
+  argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual|monthFlow；distances?: 作用距离[]；includeIneffective?（缺省 false：原局隔两柱的关系不认，跨层不受限）；combineEffects?: (fireBoost | woodControlsEarth)[]（卯戌合：卯弱给戌中之火添力 / 卯旺按木克土论；卯强弱比不出来按判不了）；min?=1",
   schema: relationSchema,
   evaluate: (ctx, a) => {
     if (a.types.some((t) => t === "fuyin" || t === "fanyin")) needsEchoData(ctx);
@@ -567,6 +571,7 @@ const relation = def({
       && (!a.subtypes || (r.subtype !== undefined && a.subtypes.includes(r.subtype)))
       && (!a.elements || (r.element !== undefined && a.elements.includes(r.element)))
       && (!a.echoScopes || (r.scope !== undefined && a.echoScopes.includes(r.scope)))
+      && (!a.combineEffects || r.combineEffect !== undefined)
       && distanceOk(r, a));
     let known = 0;
     const matched: string[] = [];
@@ -592,10 +597,14 @@ const relation = def({
       }
       if (best === true && r.conditionStatus === "notMet") continue;
       if (best === true && r.conditionStatus === "pending") best = "unknown"; // 条件待判的关系不当作已成立
+      if (best === true && a.combineEffects) {
+        if (r.combineEffect === "pending") best = "unknown"; // 卯的强弱比不出来：判不了
+        else if (!a.combineEffects.includes(r.combineEffect as "fireBoost" | "woodControlsEarth")) continue;
+      }
       if (best === true) { known++; ev.push(relZh(ctx, r)); for (const m of r.members) for (const f of m) matched.push(f.char); }
       else if (best === "unknown") unknown++;
     }
-    const ok = decideCount(known, unknown, a.min, undefined, "关系成员涉及的羊刃 / 墓库归属未定，或关系条件待判");
+    const ok = decideCount(known, unknown, a.min, undefined, "关系成员涉及的羊刃 / 墓库归属未定，或关系条件待判（含卯戌合卯的强弱比不出来）");
     if (ok && (a.a?.role === "dayLu" || a.b?.role === "dayLu")) ev.push(...halfLuNote(ctx, matched));
     return { ok, evidenceZh: ev.length ? ev : [`未见所要求的关系（${a.types.join("/")}）`] };
   },
@@ -1247,13 +1256,19 @@ const arrive = def({
 
 const luckHalf = def({
   name: "luckHalf",
-  descriptionZh: "大运分运：当年（当月）当令的是运干、运支还是统看（引擎 luckHalfOf；默认取法为统看，待确认）",
+  descriptionZh: "大运分运：当年（当月）当令的是运干、运支还是统看（引擎 luckHalfOf；默认分运：天干管前五年、地支管后五年，主体系，负责人确认）",
   argsZh: "half: (stem | branch | whole)[]；basis?: effective（缺省，当令）| positional（按位置的前后五年，不看统看条件）",
   schema: z.strictObject({ half: z.array(z.enum(["stem", "branch", "whole"])).min(1), basis: z.enum(["effective", "positional"]).optional() }),
   evaluate: (ctx, a) => {
     const at = ctx.month ? { ganzhiYear: ctx.month.ganzhiYear, monthNo: ctx.month.monthNo } : ctx.year ? { ganzhiYear: ctx.year.year } : null;
     if (!at) throw new BaziUndeterminedError("luckHalf 需要流年 / 流月上下文");
     const r = luckHalfOf(ctx.chart, at, ctx.timing);
+    // 当令一半所属的运须与规则层当年 / 当月所行大运（交运年取新运）同一步，否则判不了
+    const lc = ctx.month ?? ctx.year;
+    const cur = lc ? currentLuck(lc) : null;
+    if (r.luck && cur && cur.step !== r.luck.step && (a.basis ?? "effective") === "effective" && r.effective !== "whole") {
+      throw new BaziUndeterminedError(`交运之年：当年覆盖较长的是大运${r.luck.ganzhi}，规则层所行大运为${cur.ganzhi}，当令一半判不了`);
+    }
     if (r.status !== "ok" || !r.luck) return { ok: false, evidenceZh: [r.status === "beforeFirstLuck" ? "尚未起运" : "无大运"] };
     const v = (a.basis ?? "effective") === "positional" ? r.positionalHalf : r.effective;
     const zh = v === "stem" ? "运干当令" : v === "branch" ? "运支当令" : "统看";

@@ -15,7 +15,7 @@ import { DEFAULT_YIN_REN_MODE, detectLuRen, yangRenOf } from "./relations";
 import { CHARTS, TERMS } from "./__fixtures__/lunarJavascriptReference";
 import {
   DAY_FLOW_POSITION, DEFAULT_TIMING_OPTIONS, annualPillarAt, daxianOf, detectArrivals, detectFormationsAcrossLayers,
-  findTriggerDays, ganzhiYearSpan, getAnnualSpans, getDaysOfMonth, getTimingContext, luBranchesInChart, luBranchesOf, luckHalfOf,
+  findTriggerDays, ganzhiYearSpan, getAnnualSpans, getDaysOfMonth, getTimingContext, luBranchesInChart, luBranchesOf, luckHalfOf, luckPartsInEffect,
   type Arrival,
 } from "./timing";
 
@@ -94,14 +94,44 @@ describe("交运年与前后五年 [S]", () => {
     expect([after.positionalHalf, after.effective]).toEqual(["branch", "branch"]);
     expect(after.halfRange).toEqual({ from: expect.objectContaining({ beijingTime: "2012-08-26 18:30:00" }), to: expect.objectContaining({ beijingTime: "2017-08-26 18:30:00" }) });
   });
-  it("默认 whole（最保守）：effective 恒为 whole，但仍给出 positionalHalf 与 basis", () => {
-    expect(DEFAULT_TIMING_OPTIONS.luckSplitMode).toBe("whole");
+  it("默认分运（主体系，负责人确认）：天干管前五年、地支管后五年；统看条件、提前引动默认不用", () => {
+    expect(DEFAULT_TIMING_OPTIONS.luckSplitMode).toBe("halves");
+    expect(DEFAULT_TIMING_OPTIONS.luckWholeViewConditions).toBe(false);
+    expect(DEFAULT_TIMING_OPTIONS.luckEarlyTriggers).toBe(false);
     const r = luckHalfOf(c, { local: { year: 2012, month: 9, day: 1 } });
+    expect(r.effective).toBe("branch");
+    expect(r.activeParts).toEqual(["branch"]);
+    expect(r.wholeView).toMatchObject({ applies: false, byMode: false, conditionsApplied: false });
+    expect(r.basis).toMatchObject({ time: "transitionTime", split: "halves", splitSource: "video" });
+    expect(r.earlyTriggers).toEqual([]);
+  });
+  it("whole 保留为选项：effective 恒为 whole，但仍给出 positionalHalf", () => {
+    const r = luckHalfOf(c, { local: { year: 2012, month: 9, day: 1 } }, { luckSplitMode: "whole" });
     expect(r.effective).toBe("whole");
     expect(r.positionalHalf).toBe("branch");
+    expect(r.activeParts).toEqual(["stem", "branch"]);
     expect(r.wholeView.byMode).toBe(true);
-    expect(r.basis).toMatchObject({ time: "transitionTime", split: "whole", splitSource: "external" });
-    expect(r.earlyTriggers).toEqual([]);
+    expect(r.basis).toMatchObject({ split: "whole", splitSource: "video" });
+  });
+  it("干转支之年（按精确交运时刻）：两半各管一段，activeParts 两半都列；月级按月定", () => {
+    // 癸未运 2007-08-26 交运，2012-08-26 起运支：2012 干支年内含切换点
+    const y = luckHalfOf(c, { ganzhiYear: 2012 });
+    expect(y.halfSwitchInSpan).toBe(true);
+    expect(y.activeParts).toEqual(["stem", "branch"]);
+    expect(y.effective).toBe("stem"); // 覆盖较长的一半（立春到 8-26 长于 8-26 到次年立春）
+    expect(luckPartsInEffect(c, { ganzhiYear: 2012 })).toMatchObject({ parts: ["stem", "branch"], mode: "halves", halfSwitchInSpan: true, uncertain: false });
+    expect(luckPartsInEffect(c, { ganzhiYear: 2012, monthNo: 3 }).parts).toEqual(["stem"]); // 辰月
+    expect(luckPartsInEffect(c, { ganzhiYear: 2012, monthNo: 8 }).parts).toEqual(["branch"]); // 酉月（9 月起）
+    expect(luckPartsInEffect(c, { ganzhiYear: 2011 }).parts).toEqual(["stem"]);
+    expect(luckPartsInEffect(c, { ganzhiYear: 2013 }).parts).toEqual(["branch"]);
+    expect(luckPartsInEffect(c, { ganzhiYear: 2013 }, null, { luckSplitMode: "whole" })).toMatchObject({ parts: ["stem", "branch"], mode: "whole" });
+  });
+  it("交运之年：指定哪步运就看哪步运在本年的那一半", () => {
+    // 2007：壬午运后五年（立春到 8-26）、癸未运前五年（8-26 起）
+    expect(luckPartsInEffect(c, { ganzhiYear: 2007 }, 1).parts).toEqual(["branch"]);
+    expect(luckPartsInEffect(c, { ganzhiYear: 2007 }, 2).parts).toEqual(["stem"]);
+    const t = getTimingContext(c, { year: 2007 });
+    expect(t.lucks.map((l) => [l.luck.ganzhi, l.activeParts])).toEqual([["壬午", ["branch"]], ["癸未", ["stem"]]]);
   });
   it("童限：首步交运前", () => {
     const r = luckHalfOf(c, { ganzhiYear: 1992 });
@@ -110,8 +140,15 @@ describe("交运年与前后五年 [S]", () => {
   });
 });
 
-describe("统看三条件 [S]", () => {
-  const h = { luckSplitMode: "halves" as const };
+describe("统看三条件（外部做法，选项开启时） [S]", () => {
+  const h = { luckSplitMode: "halves" as const, luckWholeViewConditions: true, luckEarlyTriggers: true };
+  it("默认不开：条件照列，当令不变", () => {
+    const r = luckHalfOf(c, { ganzhiYear: 2008 });
+    expect(r.wholeView.conditions.find((x) => x.key === "annualStemCombinesLuckStem")?.hit).toBe(true);
+    expect(r.effective).toBe("stem");
+    expect(luckPartsInEffect(c, { ganzhiYear: 2008 }).parts).toEqual(["stem"]);
+    expect(luckPartsInEffect(c, { ganzhiYear: 2008 }, null, h)).toMatchObject({ parts: ["stem", "branch"], mode: "wholeView" });
+  });
   it("流年干与运干五合（2008 戊子 × 癸未）", () => {
     const r = luckHalfOf(c, { ganzhiYear: 2008 }, h);
     expect(r.luck?.ganzhi).toBe("癸未");
@@ -147,6 +184,8 @@ describe("统看三条件 [S]", () => {
     const r3 = luckHalfOf(c, { ganzhiYear: 2016, monthNo: 11 }, h);
     expect(r3.positionalHalf).toBe("branch");
     expect(r3.earlyTriggers).toEqual([{ luckPart: "stem", luckChar: "癸", by: { position: "monthFlow", char: "子" }, kind: "lu" }]);
+    // 默认不标提前引动
+    expect(luckHalfOf(c, { ganzhiYear: 2016, monthNo: 11 }).earlyTriggers).toEqual([]);
   });
 });
 
@@ -430,6 +469,12 @@ describe("四柱盘降级 [S]", () => {
     const r = luckHalfOf(given, { ganzhiYear: 2012 }, { luckSplitMode: "halves" });
     expect(r).toMatchObject({ status: "ok", positionalHalf: "branch", halfRange: { fromYear: 2012, toYear: 2016 }, uncertain: true });
     expect(r.basis.time).toBe("gregorianYear");
+    // 交运后第 5 年（切换之年）：只知同年、不知先后 → 两半都列，标不确定；与交运年先旧运后新运同一处理
+    expect(getAnnualSpans(given, { year: 2012 })[0].segments.map((s) => [s.luck?.ganzhi, s.positionalHalf])).toEqual([["癸未", "stem"], ["癸未", "branch"]]);
+    expect(r.halfSwitchInSpan).toBe(true);
+    expect(luckPartsInEffect(given, { ganzhiYear: 2012 })).toMatchObject({ parts: ["stem", "branch"], halfSwitchInSpan: true, uncertain: true });
+    expect(luckPartsInEffect(given, { ganzhiYear: 2011 }).parts).toEqual(["stem"]);
+    expect(luckPartsInEffect(given, { ganzhiYear: 2013 }).parts).toEqual(["branch"]);
   });
   it("汇总入口可用：大限为 null，到位与成局照常", () => {
     const t = getTimingContext(given, { year: 2012, month: 3 });
@@ -455,6 +500,18 @@ describe("汇总入口 getTimingContext [S]", () => {
     expect(m.options).toEqual(DEFAULT_TIMING_OPTIONS);
     expect(getTimingContext(c, { year: 2024, month: 3 })).toEqual(m);
     expect(JSON.parse(JSON.stringify(m))).toEqual(m);
+  });
+  it("分运：大运到位只含当令部分所致的，非当令的另列；运支不当令时不参与跨层成局", () => {
+    const t = getTimingContext(c, { year: 2010 }); // 癸未运前五年
+    const l = t.lucks[0];
+    expect(l.activeParts).toEqual(["stem"]);
+    expect(l.arrivals.every((a) => a.by.kind === "stem")).toBe(true);
+    expect(l.inactiveArrivals.every((a) => a.by.kind === "branch")).toBe(true);
+    expect(l.formations.every((f) => f.supplied.every((x) => x.by.indexOf("luck") < 0))).toBe(true);
+    const w = getTimingContext(c, { year: 2010 }, { luckSplitMode: "whole" }).lucks[0];
+    expect(w.activeParts).toEqual(["stem", "branch"]);
+    expect(w.inactiveArrivals).toEqual([]);
+    expect(w.arrivals.length).toBe(l.arrivals.length + l.inactiveArrivals.length);
   });
   it("参数校验", () => {
     expect(() => getTimingContext(c, { year: 2024, month: 13 })).toThrow();

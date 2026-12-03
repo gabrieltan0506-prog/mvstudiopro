@@ -167,6 +167,11 @@ export interface BaziRuleHit {
   grade?: "timing" | "clue";
   /** 当年（当月）所行大运干支（逐年 / 逐月命中；供下游合并同一步大运的重复年） */
   luckGanzhi?: string;
+  /**
+   * 当年（当月）这步运当令的是哪一半（1.6.0 起，与 luckGanzhi 同时给出）：stem = 前五年（运干）、branch = 后五年（运支）、
+   * switch = 干转支的那一年（两半各管一段）、whole = 十年统看（luckSplitMode = whole 或统看条件）。
+   */
+  luckHalf?: BaziLuckHalf;
   /** 流月命中（scope month） */
   month?: BaziHitMonth;
   /** 解析出的触发字（原局目标字 + trigger.chars），如「日干丁」「酉」 */
@@ -203,6 +208,8 @@ export interface BaziTimingCandidate {
   yearGanzhi: string;
   /** 当年所行大运干支（未起运为空） */
   luckGanzhi?: string;
+  /** 这步运当令的一半（见 BaziRuleHit.luckHalf；1.6.0 起） */
+  luckHalf?: BaziLuckHalf;
   monthNo?: number;
   monthGanzhi?: string;
   /** 月的公历起止，如「4/5–5/4」（只有月 / 日；带年的见 monthGregorian） */
@@ -259,6 +266,9 @@ export interface BaziTimingCandidateOptions {
   /** 库动的力量口径：downgrade（缺省，负责人确认：不占优只降权）；strict：开库方力量明显弱的不计 */
   tombOpenForce?: "downgrade" | "strict";
 }
+
+/** 一步大运当令的一半（见 BaziRuleHit.luckHalf） */
+export type BaziLuckHalf = "stem" | "branch" | "switch" | "whole";
 
 /** 匹配器选项（全部可选；不给时行为与旧版一致，只多出 grade / luckGanzhi 与应期候选） */
 export interface BaziMatchOptions {

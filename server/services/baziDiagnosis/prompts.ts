@@ -11,7 +11,7 @@ import type { BaziRuleHit } from "../../../shared/baziRules/types";
 import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH, BAZI_TIMING_POINTS_TITLE_ZH } from "./constants";
 import type { BaziMonthFact } from "./months";
 import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
-import { activeLuckOf } from "./input";
+import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import type { TimingPointDraft } from "./timingPoints";
 
 export type HitBrief = {
@@ -22,6 +22,8 @@ export type HitBrief = {
   periodZh: string;
   /** 大运合并条：所在大运 */
   luckGanzhi?: string;
+  /** 大运合并条：这步运的前五年 / 后五年（分运，1.6.0 起） */
+  luckHalfZh?: string;
   sensitivity: "none" | "soften";
   conclusionZh: string;
   ruleZh: string;
@@ -34,6 +36,7 @@ const brief = (v: BaziHitView): HitBrief => ({
   years: v.years,
   periodZh: v.years === null ? "原局" : yearsRangeZh(v.years),
   ...(v.luckGanzhi ? { luckGanzhi: v.luckGanzhi } : {}),
+  ...(v.luckHalfZh ? { luckHalfZh: v.luckHalfZh } : {}),
   sensitivity: v.sensitivity === "soften" ? "soften" : "none",
   conclusionZh: v.conclusionZh,
   ruleZh: v.ruleZh,
@@ -75,6 +78,7 @@ export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includ
     `overviewZh：本项在整个时段的总论（150–500 字，可分两三段，每段两到四句），只综合 natalHits、luckHits 与 yearHits 里的结论，先说结论再说原因。若 natalHits、luckHits 与所有年份的 hits 都为空，overviewZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。`,
     `years：逐年各一条，年份恰好是 spanYears 里的每一年，按年份升序，不多不少。每条 textZh 60–300 字，写这一年这一项怎么样：
    - 依据该年 yearHits[].hits（流年）、yearHits[].luckHitIds 指向的 luckHits（大运层结论，一条覆盖其 periodZh 所列的几年，不要逐年重复同样的话，可以写成「这几年大运……，今年……」）与 natalHits（原局结论每一年都有效）；
+   - 一步大运分前后五年：提到大运时，按 luckHits[].luckHalfZh 与 yearHits[].luckHalfZh 说清是「这步运的前五年」还是「这步运的后五年」（可以写成「这步运的前五年……」），没有这个字段就只说「这步大运」；不要自己推算是哪一半；
    - 该年 hits、luckHitIds、natalHits 都为空时，textZh 必须写「${BAZI_NO_SIGNAL_SENTENCE}」；
    - 年份条目的 hitIds 只能引用 natalHits、该年的 luckHitIds 或该年自己的 hits，不得引用别的年份的 id；
    - 各年开头别用同一个句式。`,
@@ -120,7 +124,7 @@ export function buildIntroInstructions(): string {
 ${COMMON_RULES}
 
 【开篇写法】
-1. introZh：300–800 字，分三四段，每段两到四句。第一段用大白话介绍这张盘（四柱、日主、这几年走的大运，取自输入 chart），术语出现时顺手解释一句；接着依据 backgroundHits（整体格局）与 topicDigest（各项要点）说这段时间总的走向，先说结论再说原因；最后一句自然带到下面的分项，不要客套。
+1. introZh：300–800 字，分三四段，每段两到四句。第一段用大白话介绍这张盘（四柱、日主、这几年走的大运，取自输入 chart；chart.years[].luckHalfZh 说明各年是这步运的前五年还是后五年，提到时照它说，不要自己推算），术语出现时顺手解释一句；接着依据 backgroundHits（整体格局）与 topicDigest（各项要点）说这段时间总的走向，先说结论再说原因；最后一句自然带到下面的分项，不要客套。
 2. 只能概括输入里出现的结论；topicDigest 某项为空，就写该项这段时间未见明显信号，不得替它编结论。
 3. 输入 mustCiteHitIds 里的每个 id 都必须出现在 hitIds 中，并在 introZh 里讲清：哪方面、大约什么时候、怎么防；口气平和，但不省略、不淡化。
 4. 若 backgroundHits 与 topicDigest 全部为空，introZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。
@@ -131,8 +135,14 @@ ${COMMON_RULES}
 
 const GENDER_ZH = { male: "男命", female: "女命" } as const;
 
-function yearsBrief(years: YearContext[]) {
-  return years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null, beforeFirstLuck: y.beforeFirstLuck }));
+/** 各年这步运当令一半的说法（luckPeriods 缺省时不给） */
+export function luckHalfZhOf(luckPeriods: ReadonlyMap<number, LuckPeriodBrief> | undefined, year: number): { luckHalfZh?: string } {
+  const p = luckPeriods?.get(year);
+  return p ? { luckHalfZh: p.halfZh } : {};
+}
+
+function yearsBrief(years: YearContext[], luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>) {
+  return years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null, ...luckHalfZhOf(luckPeriods, y.year), beforeFirstLuck: y.beforeFirstLuck }));
 }
 
 export type TopicPayload = ReturnType<typeof buildTopicPayload>;
@@ -172,6 +182,8 @@ export function buildTopicPayload(args: {
   includeAdminOnly: boolean;
   /** 本项应期点（composeTimingPoints 的结果）；空则输入里没有 timingPoints */
   timingPoints?: readonly TimingPointDraft[];
+  /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
+  luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
 }) {
   const spanYears = args.years.map((y) => y.year);
   // 站长专属的点只在管理员本人 + includeAdminOnly 时进输入（合成时已过滤，这里再兜一道）
@@ -185,6 +197,7 @@ export function buildTopicPayload(args: {
     year: y.year,
     ganzhi: y.annual.ganzhi,
     luckGanzhi: activeLuckOf(y)?.ganzhi ?? null,
+    ...luckHalfZhOf(args.luckPeriods, y.year),
     hits: visible.filter((h) => h.luckGanzhi === undefined && h.years !== null && h.years.includes(y.year)).map(brief),
     luckHitIds: luckHits.filter((h) => h.years!.includes(y.year)).map((h) => h.id),
   }));
@@ -195,7 +208,7 @@ export function buildTopicPayload(args: {
     gender: GENDER_ZH[args.gender],
     spanLabelZh: BAZI_SPAN_LABEL_ZH[args.span],
     spanYears,
-    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years) },
+    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods) },
     natalHits,
     luckHits,
     yearHits,
@@ -215,6 +228,8 @@ export function buildIntroPayload(args: {
   years: YearContext[];
   background: readonly BaziRuleHit[];
   byTopic: Map<BaziTopic, BaziRuleHit[]>;
+  /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
+  luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
 }) {
   const visible = (hs: readonly BaziRuleHit[]) => hitViewsFor(hs, args.years).filter((h) => h.sensitivity !== "adminOnly");
   const backgroundHits = visible(args.background).map(brief);
@@ -223,7 +238,7 @@ export function buildIntroPayload(args: {
     gender: GENDER_ZH[args.gender],
     spanLabelZh: BAZI_SPAN_LABEL_ZH[args.span],
     spanYears: args.years.map((y) => y.year),
-    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years) },
+    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods) },
     backgroundHits,
     topicDigest: Array.from(args.byTopic.entries()).map(([topic, hs]) => ({
       topicLabelZh: BAZI_TOPIC_LABEL_ZH[topic],
@@ -299,6 +314,8 @@ export function buildMonthPayload(args: {
   hits: readonly BaziRuleHit[];
   facts: readonly BaziMonthFact[];
   section: { years: { year: number; textZh: string }[]; yearScores?: { year: number; level: string; tagZh?: string }[] };
+  /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
+  luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
 }) {
   const y = args.year.year;
   const views = hitViewsFor(args.hits, args.years).filter((h) => h.sensitivity !== "adminOnly" && (h.years === null || h.years.includes(y)));
@@ -312,6 +329,7 @@ export function buildMonthPayload(args: {
     year: y,
     ganzhi: args.year.annual.ganzhi,
     luckGanzhi: activeLuckOf(args.year)?.ganzhi ?? null,
+    ...luckHalfZhOf(args.luckPeriods, y),
     yearNote: args.section.years.find((n) => n.year === y)?.textZh ?? "",
     yearScore: score ? { level: score.level, tagZh: score.tagZh ?? "" } : null,
     hits,

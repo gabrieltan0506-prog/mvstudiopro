@@ -70,19 +70,30 @@ export const TOMB_MAIN_ELEMENT: Readonly<Partial<Record<Branch, Element>>> = { �
  * + 与党内原局字相邻、生其本五行的原局地支（只进上界；不含 exclude 指定的位置，如对方之库）。
  */
 export function tombPartyForce(tomb: PositionedPillar, pillars: readonly PositionedPillar[], exclude: readonly Position[] = []): ForceInterval {
-  const el = TOMB_MAIN_ELEMENT[tomb.branch];
+  return branchPartyForce(tomb, TOMB_MAIN_ELEMENT[tomb.branch] ?? null, pillars, exclude);
+}
+
+/**
+ * 一个地支的力量区间（与 tombPartyForce 同一算法，1.6.0 起抽出）：该支本身（原局按本位权重，岁运为 0）
+ * + 原局里五行为 element 的地支（作用距离内进下界，隔两柱只进上界）+ 与党内原局字相邻、生 element 的原局地支（只进上界）。
+ * element 为 null 时只计本身。不含 exclude 指定的位置。
+ */
+export function branchPartyForce(
+  anchor: PositionedPillar, element: Element | null, pillars: readonly PositionedPillar[], exclude: readonly Position[] = [],
+): ForceInterval {
+  const el = element;
   const members: ForceInterval["members"] = [];
-  const self = branchWeight(tomb.position);
-  members.push({ position: tomb.position, char: tomb.branch, weight: self, bound: "lo" });
+  const self = branchWeight(anchor.position);
+  members.push({ position: anchor.position, char: anchor.branch, weight: self, bound: "lo" });
   let lo = self;
   let hi = self;
   if (!el) return { lo, hi, members };
-  const natal = pillars.filter((p) => isNatalPosition(p.position) && p.position !== tomb.position && exclude.indexOf(p.position) < 0);
-  const party: Position[] = [tomb.position];
+  const natal = pillars.filter((p) => isNatalPosition(p.position) && p.position !== anchor.position && exclude.indexOf(p.position) < 0);
+  const party: Position[] = [anchor.position];
   for (const p of natal) {
     if (BRANCH_ELEMENT[p.branch] !== el) continue;
     const w = branchWeight(p.position);
-    const near = !isNatalPosition(tomb.position) || isDistanceEffective(pillarDistance(tomb.position, p.position));
+    const near = !isNatalPosition(anchor.position) || isDistanceEffective(pillarDistance(anchor.position, p.position));
     members.push({ position: p.position, char: p.branch, weight: w, bound: near ? "lo" : "hi" });
     if (near) lo += w;
     hi += w;

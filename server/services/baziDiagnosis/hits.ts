@@ -97,6 +97,13 @@ export type BaziHitView = {
   years: number[] | null;
   /** 大运合并条：所在大运干支 */
   luckGanzhi?: string;
+  /**
+   * 大运合并条覆盖的是这步运的哪一半（1.6.0 起，由各年命中的 luckHalf 汇总）：
+   * stem = 只在前五年、branch = 只在后五年、both = 前后两半都有（含干转支之年、统看）。
+   */
+  luckHalf?: "stem" | "branch" | "both";
+  /** 对应的口语说法：「这步运的前五年」「这步运的后五年」「这步运」 */
+  luckHalfZh?: string;
   conclusionZh: string;
   ruleZh: string;
   evidenceZh: string[];
@@ -132,7 +139,25 @@ export function toHitViews(hits: readonly BaziRuleHit[], luckGanzhiOfYear: (year
     }
     out.push({ ...base, id: baziHitId(h), years: h.year === null ? null : [h.year], evidenceZh: [...h.evidenceZh] });
   }
-  for (const v of Array.from(merged.values())) v.years!.sort((a, b) => a - b);
+  // 大运合并条覆盖这步运的哪一半（各年命中都带 luckHalf 才给）
+  const halvesById = new Map<string, string[]>();
+  for (const h of hits) {
+    if (h.scope !== "luck" || h.year === null) continue;
+    const id = `${h.ruleId}@luck:${luckGanzhiOfYear(h.year) ?? "未起运"}`;
+    const list = halvesById.get(id) ?? [];
+    list.push(h.luckHalf ?? "");
+    halvesById.set(id, list);
+  }
+  const views = Array.from(merged.values());
+  for (let i = 0; i < views.length; i++) {
+    const v = views[i];
+    v.years!.sort((a, b) => a - b);
+    const hs = halvesById.get(v.id) ?? [];
+    if (!hs.length || hs.indexOf("") >= 0) continue;
+    const half = hs.every((x) => x === "stem") ? "stem" : hs.every((x) => x === "branch") ? "branch" : "both";
+    v.luckHalf = half;
+    v.luckHalfZh = half === "stem" ? "这步运的前五年" : half === "branch" ? "这步运的后五年" : "这步运";
+  }
   return out;
 }
 

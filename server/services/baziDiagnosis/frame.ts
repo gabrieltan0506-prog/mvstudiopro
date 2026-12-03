@@ -21,15 +21,15 @@ import {
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
 import { BAZI_INSIDE_PILLARS, BAZI_LEVEL_LABEL_ZH, BAZI_OUTSIDE_PILLARS, BAZI_STYLE_GUIDE_ZH, baziDefaultTemplateId } from "./constants";
 import { yearsRangeZh } from "./hits";
-import { hitViewsFor } from "./prompts";
-import { activeLuckOf } from "./input";
+import { hitViewsFor, luckHalfZhOf } from "./prompts";
+import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import { assertCleanText } from "./validate";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
 
 const FRAME_RULES = `【硬规矩】
-A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运）与命中结论（backgroundHits、topicDigest）成文；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。
+A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运）与命中结论（backgroundHits、topicDigest）成文；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
@@ -99,6 +99,8 @@ export function buildFramePayload(args: {
   years: YearContext[];
   background: readonly BaziRuleHit[];
   byTopic: ReadonlyMap<BaziTopic, BaziRuleHit[]>;
+  /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
+  luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
 }) {
   const visible = (hs: readonly BaziRuleHit[]) => hitViewsFor(hs, args.years).filter((h) => h.sensitivity !== "adminOnly");
   const brief = (h: ReturnType<typeof hitViewsFor>[number]) => ({ id: h.id, periodZh: h.years === null ? "原局" : yearsRangeZh(h.years), conclusionZh: h.conclusionZh, evidenceZh: h.evidenceZh });
@@ -115,7 +117,7 @@ export function buildFramePayload(args: {
       natal: args.chart.natal,
       elementCounts: elementCounts(args.chart),
       luckGanzhi: args.summary.luckGanzhi,
-      years: args.years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null })),
+      years: args.years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null, ...luckHalfZhOf(args.luckPeriods, y.year) })),
     },
     insideOutside: { inside: side(BAZI_INSIDE_PILLARS), outside: side(BAZI_OUTSIDE_PILLARS) },
     backgroundHits: visible(args.background).map(brief),

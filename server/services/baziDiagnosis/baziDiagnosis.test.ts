@@ -6,7 +6,7 @@ import type { BaziMatchResult, BaziRuleHit, BaziRuleTable } from "../../../share
 import type { CreativeLlmHop } from "../creativeLlmHops";
 import { BAZI_SCHOOL_OPTIONS } from "./constants";
 import { filterHitsForAudience, toHitViews } from "./hits";
-import { beijingYearAt, resolveSpanYears, toBaziEngineInput } from "./input";
+import { beijingYearAt, luckHalfZh, luckPeriodsOf, resolveSpanYears, toBaziEngineInput } from "./input";
 import type { BaziMonthFact } from "./months";
 import { buildTopicPayload, hitViewsFor } from "./prompts";
 import { loadBaziRuleTable, resetBaziRuleTableCacheForTest, sanitizeBaziRuleTable } from "./ruleTable";
@@ -304,7 +304,10 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const saved = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/timing.json`)!.toString());
     expect(saved.candidates[0].id).toBe("WT");
     // 匹配器第 5 个参数：跨度内逐月判流月规则；开库力量只降权
-    expect(matchOpts).toEqual([{ monthYears: [2027, 2028, 2029], timing: {}, candidates: { tombOpenForce: "downgrade" } }]);
+    expect(matchOpts).toEqual([{ monthYears: [2027, 2028, 2029], timing: { luckSplitMode: "halves", luckWholeViewConditions: false, luckEarlyTriggers: false }, candidates: { tombOpenForce: "downgrade" } }]);
+    // 成文输入：各年带「这步运的前五年 / 后五年」的说法（分运）
+    expect(main.input.yearHits.every((y: AnyPayload) => y.luckGanzhi === null || /^这步运/.test(y.luckHalfZh))).toBe(true);
+    expect(main.input.chart.years.every((y: AnyPayload) => y.luckGanzhi === null || typeof y.luckHalfZh === "string")).toBe(true);
     // 存档：每项的信号诊断（兜底是否触发、各年信号与得分、被挡原因）与点的来源
     expect(saved.diagnostics.sections.wealth.fallback.triggered).toBe(false);
     expect(saved.diagnostics.sections.wealth.rulePoints).toBeGreaterThan(0);
@@ -722,6 +725,31 @@ describe("大运层命中合并", () => {
     const v = toHitViews(hs, luck);
     expect(v.map((x) => [x.id, x.years])).toEqual([["LK-1@luck:己酉", [2026, 2027, 2028]], ["LK-1@luck:庚戌", [2029]]]);
     expect(v[0]!.evidenceZh).toEqual(["2026", "2027", "2028"]);
+  });
+  it("分运（1.6.0）：合并条按各年 luckHalf 注明是这步运的前五年 / 后五年；跨两半写「这步运」；缺字段不注", () => {
+    const luck = () => "己酉";
+    const mk = (y: number, half?: "stem" | "branch" | "switch" | "whole") => hit({ ruleId: "LK-2", scope: "luck", year: y, ...(half ? { luckHalf: half } : {}) });
+    const early = toHitViews([mk(2026, "stem"), mk(2027, "stem")], luck)[0]!;
+    expect([early.luckHalf, early.luckHalfZh]).toEqual(["stem", "这步运的前五年"]);
+    const late = toHitViews([mk(2032, "branch")], luck)[0]!;
+    expect([late.luckHalf, late.luckHalfZh]).toEqual(["branch", "这步运的后五年"]);
+    const both = toHitViews([mk(2030, "stem"), mk(2031, "switch"), mk(2032, "branch")], luck)[0]!;
+    expect([both.luckHalf, both.luckHalfZh]).toEqual(["both", "这步运"]);
+    expect(toHitViews([mk(2026)], luck)[0]!.luckHalfZh).toBeUndefined();
+  });
+  it("各年这步运的前五年 / 后五年（按精确交运时刻）：先前五年、干转支之年、再后五年，文案口语、无保证性措辞", () => {
+    const chart = buildBaziChart(toBaziEngineInput(baseInput()));
+    const step = chart.luck.steps[2]!;
+    const years = getYearsContext(chart, { fromYear: step.startYear + 1, toYear: step.startYear + 9 });
+    const m = luckPeriodsOf(chart, years, {});
+    const halves = years.map((y) => m.get(y.year)!.half);
+    expect(halves.slice(0, 4)).toEqual(["stem", "stem", "stem", "stem"]);
+    expect(halves[4]).toBe("switch"); // 交运后第 5 年：干转支
+    expect(halves.slice(5)).toEqual(["branch", "branch", "branch", "branch"]);
+    expect(m.get(step.startYear + 1)!.halfZh).toBe(`这步运的前五年（主要看天干${step.stem}）`);
+    expect(m.get(step.startYear + 7)!.halfZh).toBe(`这步运的后五年（主要看地支${step.branch}）`);
+    expect(luckPeriodsOf(chart, years, { luckSplitMode: "whole" }).get(step.startYear + 1)!.halfZh).toBe("这步运（十年合看）");
+    for (const h of ["stem", "branch", "switch", "whole"] as const) expect(luckHalfZh(h, step)).not.toMatch(/一定|必然|肯定|注定|精确|准确/);
   });
   it("勾选项输入：合并条进 luckHits，覆盖的年份在 luckHitIds 里引用；soften 合并条须进 warnings", () => {
     const chart = buildBaziChart(toBaziEngineInput(baseInput()));

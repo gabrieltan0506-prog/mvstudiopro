@@ -14,7 +14,7 @@
  *   力量比不出来或不占优时只降权、不否决（负责人确认）。
  *   「合来开库」主体系没讲，不实现。没有自刑（主体系），辰辰不再论。
  * - 闭库（按主体系取法，负责人确认：六合一般作闭库）：六合（午未、子丑、辰酉、卯戌）只闭「墓」；
- *   已是库或有冲就闭不了（cause 记 none）。轻重：午未、子丑 heavy，辰酉 light，卯戌基本不论闭库（视为化火，记 none）。
+ *   已是库或有冲就闭不了（cause 记 none）。轻重：午未、子丑 heavy，辰酉 light，卯戌基本不论闭库（记 none；卯戌合不论化，卯弱时只给戌中之火添力，见 relations.combineEffect）。
  * - 合不能解冲（主体系）：冲与六合同时出现时按 opened。
  * - 作用距离（主体系）：刑冲、六合在原局隔两柱不作用；「出来的字」不论距离（主体系：原局任一位置）。
  * - 1.3.0 的「冲墓待定」（clashCandidate：冲到库里所收之字）与「冲即开库」的取法冲突，1.4.0 起不再产生；
@@ -318,7 +318,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
         const exempt = o.sixCombineNotClosing.some(([x, y]) => samePair(T, B, x, y));
         const closeWeight = CLOSE_WEIGHT[T]!;
         if (exempt) pushCause("stir", "sixCombine", by, d, lp, { closeWeight, note: "选项 sixCombineNotClosing：此合不闭" });
-        else if (closeWeight === "negligible") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "卯戌基本不论闭库（视为化火，主体系）" });
+        else if (closeWeight === "negligible") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "卯戌基本不论闭库（不论化；卯弱时给戌中之火添力，主体系）" });
         else if (kind === "ku") pushCause("none", "sixCombine", by, d, lp, { closeWeight, note: "已是库（有字出来或被刑冲），闭不了，只取减少之象（主体系）" });
         else pushCause("close", "sixCombine", by, d, lp, { closeWeight });
       }

@@ -44,10 +44,11 @@ export const DAY_FLOW_POSITION = "dayFlow" as const;
 // ---------------- 选项 ----------------
 
 /**
- * 大运分运方式（待确认）：
- * - whole（默认，最保守）：一步大运十年干支统看，不按前后五年切分；
- * - halves：外部通行做法，前五年看运干、后五年看运支（以交运时刻起算），遇统看条件则统看。
+ * 大运分运方式（按主体系取法，负责人确认）：
+ * - halves（默认）：一步大运天干管前五年、地支管后五年（以交运时刻起算，交运后 60 个月起为运支）；
+ * - whole：一步大运十年干支统看，不按前后五年切分（保留为选项）。
  * 两种方式下结果都给出「按位置的前后半段」（positionalHalf），供规则层自行取用。
+ * 统看三条件与「非当令一半提前引动」为外部做法，见 luckWholeViewConditions / luckEarlyTriggers（默认都关）。
  */
 export type LuckSplitMode = "halves" | "whole";
 
@@ -84,6 +85,16 @@ export type DaxianTableName = "eighteen" | "fifteen";
 /** 全部选项 */
 export interface TimingOptions {
   luckSplitMode?: LuckSplitMode;
+  /**
+   * halves 档下，遇统看三条件（流年干与运干五合、流年支与运支六冲、运干运支同五行）即改为统看（外部做法，主体系没讲）。
+   * 默认 false：条件照常列出（wholeView.conditions），但不改变当令。
+   */
+  luckWholeViewConditions?: boolean;
+  /**
+   * halves 档下，非当令一半被流年 / 流月同字、禄、原身、冲、合时标记「提前引动」（外部做法，主体系没讲）。
+   * 默认 false：earlyTriggers 恒为空。只是标记，开了也不改变当令。
+   */
+  luckEarlyTriggers?: boolean;
   luMode?: LuMode;
   /**
    * 根的取法（rootOf 的 rootMode）。默认 chart：沿用盘上 input.extras.rootMode（引擎默认根基表，负责人指定保留）。
@@ -101,7 +112,9 @@ export interface TimingOptions {
 
 /** 选项默认值（凡 external 者均待确认） */
 export const DEFAULT_TIMING_OPTIONS: Required<TimingOptions> = {
-  luckSplitMode: "whole",
+  luckSplitMode: "halves",
+  luckWholeViewConditions: false,
+  luckEarlyTriggers: false,
   luMode: "course",
   rootMode: "chart",
   includeHalfLu: false,
@@ -117,7 +130,9 @@ export function normalizeTimingOptions(o: TimingOptions = {}): Required<TimingOp
 
 /** 各选项的来源性质（写进结果的 basis，便于回填） */
 export const TIMING_OPTION_BASIS: Record<keyof TimingOptions, { source: TimingBasisSource; noteZh: string }> = {
-  luckSplitMode: { source: "external", noteZh: "大运维持统看、不分前后五年（负责人确认；考题台对比有明显差距再改）；前五年运干、后五年运支为外部做法，保留为选项" },
+  luckSplitMode: { source: "video", noteZh: "大运分前后五年（按主体系取法，负责人确认）：一步大运天干管前五年、地支管后五年，以交运时刻起算；十年统看保留为选项" },
+  luckWholeViewConditions: { source: "external", noteZh: "分运时遇流年干合运干、流年支冲运支、运干支同五行即统看：外部做法，主体系没讲，待确认；默认不用（条件照列）" },
+  luckEarlyTriggers: { source: "external", noteZh: "非当令一半遇流年 / 流月同字、禄、原身、冲、合即提前起作用：外部做法，主体系没讲，待确认；默认不标" },
   luMode: { source: "video", noteZh: "禄按主体系取（负责人确认）：禄用通行十干禄表（戊随丙在巳、己随丁在午）；原局四支没有该干之禄时，以其羊刃（按盘上阴刃取法，默认 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥）作半个禄，记 soft；原局有禄时刃不算禄；火土共禄共刃。standard 档只取通行表" },
   rootMode: { source: "video", noteZh: "根沿用引擎 extras 现有默认根基表（负责人指定保留）；墓库藏干为实根、寅申巳亥中气为气根（记 soft）：主体系已讲" },
   includeHalfLu: { source: "external", noteZh: "半禄（丁未、癸丑）为外部说法，待确认；默认不输出" },
@@ -452,12 +467,23 @@ export interface LuckHalfResult {
   /** 区间内覆盖时间最长的大运（按公历年近似时：交运年取新运，与 getYearsContext 一致） */
   luck: LuckBrief | null;
   positionalHalf: "stem" | "branch" | null;
-  /** 当令：stem / branch / whole（统看）；未起运或无大运为 null */
+  /**
+   * 当令：stem / branch / whole（统看）；未起运或无大运为 null。
+   * 区间跨前后半段切换点时（切换之年）取覆盖时间较长的一半（无交运时刻时取后一半，此时规则层按判不了处理）。
+   */
   effective: "stem" | "branch" | "whole" | null;
+  /**
+   * 区间内本运当令的部分：统看为两半；分运时为本运在区间内覆盖到的半段——切换之年两半各管一段，故两半都列（1.6.0 起）。
+   * 「大运对原局字到位 / 引动」只看这里列出的部分。
+   */
+  activeParts: Array<"stem" | "branch">;
+  /** 区间内含本运前后半段的切换点（干转支那一年 / 那一月）（1.6.0 起） */
+  halfSwitchInSpan: boolean;
   /** 当令一半的起止（有交运时刻时） / 公历年（近似时） */
   halfRange: { from: TimeMark; to: TimeMark } | { fromYear: number; toYear: number } | null;
-  wholeView: { applies: boolean; byMode: boolean; conditions: WholeViewCondition[] };
-  /** 非当令一半被流年 / 流月提前引动（只标记，不改变 effective）；effective = whole 时为空 */
+  /** conditionsApplied：统看三条件是否生效（luckWholeViewConditions，默认 false 时条件只列出、不改当令） */
+  wholeView: { applies: boolean; byMode: boolean; conditionsApplied: boolean; conditions: WholeViewCondition[] };
+  /** 非当令一半被流年 / 流月提前引动（只标记，不改变 effective）；effective = whole 或 luckEarlyTriggers 关闭（默认）时为空 */
   earlyTriggers: EarlyTrigger[];
   /** 区间内的分段（交运、前后半段切换处断开） */
   segments: LuckSegment[];
@@ -563,7 +589,7 @@ function segmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan): Luck
     }
     return out;
   }
-  // 按公历年近似：交运年先旧运后新运，具体时刻未知
+  // 按公历年近似：交运年先旧运后新运；交运后第 5 年（前后半段切换年）先运干后运支；具体时刻都未知
   const g = sp.approxYear;
   const transition = steps.find((s) => s.startYear === g) ?? null;
   let active: StepInfo | null = null;
@@ -574,10 +600,40 @@ function segmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan): Luck
     if (prev) out.push({ from: null, to: null, luck: brief(prev), positionalHalf: approxHalf(prev, g), beforeFirstLuck: false });
     else out.push({ from: null, to: null, luck: null, positionalHalf: null, beforeFirstLuck: steps[0].step === 1 });
     out.push({ from: null, to: null, luck: brief(transition), positionalHalf: "stem", beforeFirstLuck: false });
+  } else if (prev && g === prev.startYear + 5 && g <= prev.endYear) {
+    out.push({ from: null, to: null, luck: brief(prev), positionalHalf: "stem", beforeFirstLuck: false });
+    out.push({ from: null, to: null, luck: brief(prev), positionalHalf: "branch", beforeFirstLuck: false });
   } else {
     out.push({ from: null, to: null, luck: brief(prev), positionalHalf: prev ? approxHalf(prev, g) : null, beforeFirstLuck: !prev && steps[0].step === 1 });
   }
   return out;
+}
+
+/** 某步大运在区间各分段里覆盖到的半段（按 stem、branch 顺序；该运不在区间内为空） */
+function halvesOfStep(segs: readonly LuckSegment[], step: number): Array<"stem" | "branch"> {
+  const has = (h: "stem" | "branch") => segs.some((x) => x.luck?.step === step && x.positionalHalf === h);
+  const out: Array<"stem" | "branch"> = [];
+  if (has("stem")) out.push("stem");
+  if (has("branch")) out.push("branch");
+  return out;
+}
+
+/** 统看三条件（外部做法；是否生效看 luckWholeViewConditions） */
+function wholeViewConditionsOf(annual: { stem: Stem; branch: Branch }, luck: { stem: Stem; branch: Branch }): WholeViewCondition[] {
+  return [
+    {
+      key: "annualStemCombinesLuckStem", hit: !!stemsCombine(annual.stem, luck.stem),
+      detailZh: `流年干${annual.stem}与运干${luck.stem}${stemsCombine(annual.stem, luck.stem) ? "五合" : "不合"}`,
+    },
+    {
+      key: "annualBranchClashesLuckBranch", hit: branchesClash(annual.branch, luck.branch),
+      detailZh: `流年支${annual.branch}与运支${luck.branch}${branchesClash(annual.branch, luck.branch) ? "六冲" : "不冲"}`,
+    },
+    {
+      key: "luckSameElement", hit: STEM_ELEMENT[luck.stem] === BRANCH_ELEMENT[luck.branch],
+      detailZh: `运干${luck.stem}（${STEM_ELEMENT[luck.stem]}）与运支${luck.branch}（本气${BRANCH_ELEMENT[luck.branch]}）${STEM_ELEMENT[luck.stem] === BRANCH_ELEMENT[luck.branch] ? "同五行" : "不同五行"}`,
+    },
+  ];
 }
 
 function primarySegment(segs: LuckSegment[], precise: boolean): LuckSegment {
@@ -621,10 +677,11 @@ function earlyTriggersOf(
 /**
  * 大运分运：某时刻 / 某干支年 / 某流月当令的是运干还是运支、是否统看、非当令一半是否被提前引动。
  *
- * - 前后半段以交运时刻起算（交运后 60 个月起为运支）；无交运时刻（四柱盘）按公历年近似：
- *   交运年起 5 个公历年为运干，其后为运支（basis.time = gregorianYear，uncertain = true）。
- * - 统看三条件（待确认）：流年干与运干五合；流年支与运支六冲；运干与运支同五行（干支一气）。
- * - luckSplitMode 默认 whole（最保守，待确认）：effective 恒为 whole，但 positionalHalf 与统看条件照常给出。
+ * - 前后半段以交运时刻起算（交运后 60 个月起为运支，第 5 年与第 6 年之交同理按精确时刻）；无交运时刻（四柱盘）按公历年近似：
+ *   交运年起 5 个公历年为运干，其后为运支；交运后第 5 年（切换之年）两半各管一段、切换点不定（basis.time = gregorianYear，uncertain = true）。
+ * - luckSplitMode 默认 halves（主体系，负责人确认）；whole 时 effective 恒为 whole，但 positionalHalf 与统看条件照常给出。
+ * - 统看三条件（外部做法，待确认）：流年干与运干五合；流年支与运支六冲；运干与运支同五行。默认只列出，不改当令（luckWholeViewConditions）。
+ * - 非当令一半提前引动（外部做法，待确认）：默认不标（luckEarlyTriggers）。
  */
 export function luckHalfOf(chart: TimingChart, at: TimingPoint, options: TimingOptions = {}): LuckHalfResult {
   const o = normalizeTimingOptions(options);
@@ -640,29 +697,16 @@ export function luckHalfOf(chart: TimingChart, at: TimingPoint, options: TimingO
     noteZh: TIMING_OPTION_BASIS.luckSplitMode.noteZh,
   };
   const luck = prim.luck;
-  const empty = { applies: false, byMode: o.luckSplitMode === "whole", conditions: [] as WholeViewCondition[] };
+  const empty = { applies: false, byMode: o.luckSplitMode === "whole", conditionsApplied: o.luckWholeViewConditions, conditions: [] as WholeViewCondition[] };
   if (!luck) {
     return {
       status: steps.length ? "beforeFirstLuck" : "noLuck", span: { from: mark(sp.t0), to: mark(sp.t1) },
-      luck: null, positionalHalf: null, effective: null, halfRange: null, wholeView: empty, earlyTriggers: [],
+      luck: null, positionalHalf: null, effective: null, halfRange: null, activeParts: [], halfSwitchInSpan: false, wholeView: empty, earlyTriggers: [],
       segments, annual, basis, uncertain: timeBasis !== "transitionTime",
     };
   }
-  const conditions: WholeViewCondition[] = [
-    {
-      key: "annualStemCombinesLuckStem", hit: !!stemsCombine(annual.stem, luck.stem),
-      detailZh: `流年干${annual.stem}与运干${luck.stem}${stemsCombine(annual.stem, luck.stem) ? "五合" : "不合"}`,
-    },
-    {
-      key: "annualBranchClashesLuckBranch", hit: branchesClash(annual.branch, luck.branch),
-      detailZh: `流年支${annual.branch}与运支${luck.branch}${branchesClash(annual.branch, luck.branch) ? "六冲" : "不冲"}`,
-    },
-    {
-      key: "luckSameElement", hit: STEM_ELEMENT[luck.stem] === BRANCH_ELEMENT[luck.branch],
-      detailZh: `运干${luck.stem}（${STEM_ELEMENT[luck.stem]}）与运支${luck.branch}（本气${BRANCH_ELEMENT[luck.branch]}）${STEM_ELEMENT[luck.stem] === BRANCH_ELEMENT[luck.branch] ? "同五行" : "不同五行"}`,
-    },
-  ];
-  const byCond = conditions.some((c) => c.hit);
+  const conditions = wholeViewConditionsOf(annual, luck);
+  const byCond = o.luckWholeViewConditions && conditions.some((c) => c.hit);
   const byMode = o.luckSplitMode === "whole";
   const half = prim.positionalHalf!;
   const effective = byMode || byCond ? "whole" : half;
@@ -675,12 +719,78 @@ export function luckHalfOf(chart: TimingChart, at: TimingPoint, options: TimingO
   }
   const layers: Array<{ position: string; stem: Stem; branch: Branch }> = [{ position: "annual", stem: annual.stem, branch: annual.branch }];
   if (sp.monthFlow) layers.push({ position: MONTH_FLOW_POSITION, ...sp.monthFlow });
+  const halves = halvesOfStep(segments, luck.step);
   return {
     status: "ok", span: { from: mark(sp.t0), to: mark(sp.t1) }, luck, positionalHalf: half, effective, halfRange,
-    wholeView: { applies: effective === "whole", byMode, conditions },
-    earlyTriggers: effective === "whole" ? [] : earlyTriggersOf(chart, luck, half === "stem" ? "branch" : "stem", layers, o.luMode),
+    activeParts: effective === "whole" ? ["stem", "branch"] : halves,
+    halfSwitchInSpan: halves.length === 2,
+    wholeView: { applies: effective === "whole", byMode, conditionsApplied: o.luckWholeViewConditions, conditions },
+    earlyTriggers: effective === "whole" || !o.luckEarlyTriggers ? [] : earlyTriggersOf(chart, luck, half === "stem" ? "branch" : "stem", layers, o.luMode),
     segments, annual, basis, uncertain: !precise || luck.startYearUncertain,
   };
+}
+
+/** 指定（或主）大运在某时段当令的部分 */
+export interface LuckPartsInEffect {
+  status: "ok" | "beforeFirstLuck" | "noLuck";
+  luck: LuckBrief | null;
+  /** 当令的部分（stem = 运干、branch = 运支）；未起运 / 无大运为空 */
+  parts: Array<"stem" | "branch">;
+  /**
+   * halves：分运，parts 为本运在区间内覆盖到的半段（切换之年两半各管一段）；
+   * whole：十年统看；wholeView：分运但统看条件成立（luckWholeViewConditions 开启时）。
+   */
+  mode: "halves" | "whole" | "wholeView";
+  /** 区间内含本运干转支的切换点 */
+  halfSwitchInSpan: boolean;
+  /** 无交运时刻按公历年近似、或起运年可能差一年；切换之年的切换点此时不定 */
+  uncertain: boolean;
+  basis: { source: TimingBasisSource; noteZh: string };
+}
+
+/**
+ * 某时段内某步大运（luckStep；缺省取覆盖最长的主运）当令的部分。规则层阶段门、合成层阶段门用它决定「大运对原局字到位 / 引动」
+ * 只看运干还是运支：
+ * - 分运（默认）：前五年只看运干，后五年只看运支；区间跨切换点（切换之年）两半各管一段，两半都看，并标 halfSwitchInSpan；
+ *   无交运时刻时切换之年同样两半都看，另标 uncertain（只知同年、不知先后）；
+ * - 统看（whole 档，或 luckWholeViewConditions 开启且条件成立）：两半都看；
+ * - 指定的运不在区间内时按该运在区间起点的位置半段取（uncertain）。
+ */
+export function luckPartsInEffect(chart: TimingChart, at: TimingPoint, luckStep?: number | null, options: TimingOptions = {}): LuckPartsInEffect {
+  const o = normalizeTimingOptions(options);
+  const sp = resolvePoint(chart, at, o.yearBoundary);
+  const { steps, precise } = stepInfos(chart);
+  const segments = segmentsOf(steps, precise, sp);
+  const basis = TIMING_OPTION_BASIS.luckSplitMode;
+  let s: StepInfo | null = null;
+  if (luckStep === undefined || luckStep === null) {
+    const prim = primarySegment(segments, precise);
+    s = prim.luck ? steps.find((x) => x.step === prim.luck!.step) ?? null : null;
+  } else {
+    s = steps.find((x) => x.step === luckStep) ?? null;
+  }
+  if (!s) {
+    return { status: steps.length ? "beforeFirstLuck" : "noLuck", luck: null, parts: [], mode: o.luckSplitMode, halfSwitchInSpan: false, uncertain: !precise, basis };
+  }
+  const luck = brief(s)!;
+  let halves = halvesOfStep(segments, s.step);
+  let outside = false;
+  if (!halves.length) {
+    outside = true;
+    halves = [precise ? positionalHalfAt(s, sp.t0) : sp.approxYear < s.startYear ? "stem" : approxHalf(s, sp.approxYear)];
+  }
+  const uncertain = !precise || s.startYearUncertain || outside;
+  if (o.luckSplitMode === "whole") {
+    return { status: "ok", luck, parts: ["stem", "branch"], mode: "whole", halfSwitchInSpan: halves.length === 2, uncertain, basis };
+  }
+  if (o.luckWholeViewConditions) {
+    const idx = yearGanzhiIndex(sp.ganzhiYear);
+    const conds = wholeViewConditionsOf({ stem: STEMS[idx % 10], branch: BRANCHES[idx % 12] }, s);
+    if (conds.some((c) => c.hit)) {
+      return { status: "ok", luck, parts: ["stem", "branch"], mode: "wholeView", halfSwitchInSpan: halves.length === 2, uncertain, basis: TIMING_OPTION_BASIS.luckWholeViewConditions };
+    }
+  }
+  return { status: "ok", luck, parts: halves, mode: "halves", halfSwitchInSpan: halves.length === 2, uncertain, basis };
 }
 
 // ---------------- 流年起止与交运 ----------------
@@ -1037,8 +1147,13 @@ export interface TimingLuckLayer {
   luck: LuckBrief;
   /** 是否为本时段的主运（覆盖最长；近似时交运年取新运） */
   isPrimary: boolean;
+  /** 本运在本时段当令的部分（见 luckPartsInEffect；1.6.0 起） */
+  activeParts: Array<"stem" | "branch">;
+  /** 本运对原局的到位：只含当令部分（by.kind 在 activeParts 内）所致的（1.6.0 起） */
   arrivals: Arrival[];
-  /** 原局 + 本运 + 流年（+ 流月）的跨层成局 */
+  /** 非当令部分所致的到位：只列出供审计，不算到位（1.6.0 起） */
+  inactiveArrivals: Arrival[];
+  /** 原局 + 本运 + 流年（+ 流月）的跨层成局；运支不当令时本运不参与（1.6.0 起） */
   formations: LayerFormation[];
 }
 
@@ -1097,6 +1212,7 @@ export function getTimingContext(chart: TimingChart, query: TimingQuery, options
   }
 
   const ref = luckHalfOfMonth ?? luckHalf;
+  const refAt: TimingPoint = query.month !== undefined ? { ganzhiYear: query.year, monthNo: query.month } : { ganzhiYear: query.year };
   const seen: number[] = [];
   const lucks: TimingLuckLayer[] = [];
   const outer = ref.segments;
@@ -1105,11 +1221,14 @@ export function getTimingContext(chart: TimingChart, query: TimingQuery, options
     if (!l || seen.indexOf(l.step) >= 0) continue;
     seen.push(l.step);
     const luckLayer: PositionedPillar = { position: "luck", stem: l.stem, branch: l.branch };
-    const fl: PositionedPillar[] = [luckLayer, annualLayer];
+    const activeParts = luckPartsInEffect(chart, refAt, l.step, o).parts;
+    const fl: PositionedPillar[] = activeParts.indexOf("branch") >= 0 ? [luckLayer, annualLayer] : [annualLayer];
     if (monthLayer) fl.push(monthLayer);
+    const all = detectArrivals(chart, luckLayer, o);
     lucks.push({
-      luck: l, isPrimary: ref.luck?.step === l.step,
-      arrivals: detectArrivals(chart, luckLayer, o),
+      luck: l, isPrimary: ref.luck?.step === l.step, activeParts,
+      arrivals: all.filter((a) => activeParts.indexOf(a.by.kind) >= 0),
+      inactiveArrivals: all.filter((a) => activeParts.indexOf(a.by.kind) < 0),
       formations: detectFormationsAcrossLayers(chart, fl, o),
     });
   }

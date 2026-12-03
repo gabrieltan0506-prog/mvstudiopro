@@ -11,15 +11,14 @@
  * 来源性质：
  * - 权重与门槛：工程常数（engineering），初值按 2026-12-03 考题台各信号 lift 的排序设，再用考题台调参半定，待复核；不是师门原法。
  * - 把冲刑开库、冲日支 / 月支、两两刑、反吟、交运年当作应期信号，几层互证才出点：外部来源、待确认（pendingVideo）。
- * - 开库看力量：刑冲照开，力量不占优或比不出来只降权、不否决（站长定案）。
- * - 大运统看，不分前后五年；喜忌不做通用判定（站长定案）。
+ * - 开库看力量：刑冲照开，力量不占优或比不出来只降权、不否决（负责人定案）。
+ * - 大运分前后五年（负责人确认，1.6.0 起）：阶段门只看当令的那一半（前五年运干、后五年运支，干转支之年两半都看）；喜忌不做通用判定（负责人定案）。
  */
 import {
   BRANCH_CLASHES,
   BRANCH_SIX_COMBINES,
   STEM_CLASHES,
   STEM_COMBINES,
-  detectArrivals,
   getTimingContext,
   monthSpanOf,
   timingSignalsOf,
@@ -177,8 +176,14 @@ export interface SignalScore {
   parts: Array<{ layer: TopicSignalLayer; id: TopicSignalId; weight: number }>;
 }
 
-/** 阶段门：当年大运是否承接该项（到位 / 冲合刑害主题星宫）；未起运或无大运为判不了 */
+/** 阶段门：当年大运当令的那一半是否承接该项（到位 / 冲合主题星宫）；未起运或无大运为判不了 */
 export type StageGate = { state: true | false | "undetermined"; evidenceZh: string[] };
+
+/** 当令部分的口语说法（这步运的前五年 / 后五年） */
+export function luckPartsZh(parts: ReadonlyArray<"stem" | "branch">): string {
+  if (parts.length === 1) return parts[0] === "stem" ? "前五年" : "后五年";
+  return "";
+}
 
 // ─── 工具 ────────────────────────────────────────────────
 
@@ -358,7 +363,10 @@ export function createSignalSet(chart: TimingChart, opts: { timing?: TimingOptio
     return { score: parts.reduce((a, p) => a + p.weight, 0), layers: parts.map((p) => p.layer), parts };
   };
 
-  /** 阶段门（只作 likelihood 与存档，不计分）：当年大运对本项主题星 hard 到位，或运支冲 / 合 / 刑 / 害主题宫位或主题星地支，或运干冲合主题星天干 */
+  /**
+   * 阶段门（只作 likelihood 与存档，不计分）：当年大运当令的那一半对本项主题星 hard 到位，或运支冲 / 合主题宫位或主题星地支，或运干冲合主题星天干。
+   * 分运（默认）：前五年只看运干、后五年只看运支，干转支之年两半都看（getTimingContext 的 activeParts）。
+   */
   const gateOf = (topic: BaziTopic, year: number): StageGate => {
     const k = `${topic}|${year}`;
     const hit = gateCache.get(k);
@@ -373,20 +381,26 @@ export function createSignalSet(chart: TimingChart, opts: { timing?: TimingOptio
         const ev: string[] = [];
         const ls = primary.luck.stem;
         const lb = primary.luck.branch;
-        const arr = detectArrivals(chart, { position: "luck", stem: ls, branch: lb }, timing);
+        const parts = primary.activeParts;
+        const stemOn = parts.indexOf("stem") >= 0;
+        const branchOn = parts.indexOf("branch") >= 0;
+        const halfZh = luckPartsZh(parts);
+        const luckZh = `大运${primary.luck.ganzhi}${halfZh ? `（这步运的${halfZh}）` : ""}`;
+        // arrivals 已只含当令部分所致的到位
+        const arr = primary.arrivals;
         for (let i = 0; i < arr.length; i++) {
           const a = arr[i];
-          if (a.grade === "hard" && starAt(ti, a.target.position, a.target.kind)) ev.push(`大运${primary.luck.ganzhi}对${POS_ZH[a.target.position]}${a.target.kind === "stem" ? "干" : "支"}「${a.target.char}」到位`);
+          if (a.grade === "hard" && starAt(ti, a.target.position, a.target.kind)) ev.push(`${luckZh}对${POS_ZH[a.target.position]}${a.target.kind === "stem" ? "干" : "支"}「${a.target.char}」到位`);
         }
         const branchTargets: Array<{ pos: string; char: string }> = [];
         ti.palaces.forEach((p) => { const pl = (chart.pillars as Record<string, { branch: string }>)[p]; if (pl) branchTargets.push({ pos: p, char: pl.branch }); });
         ti.stars.forEach((c) => { if (c.kind === "branch") branchTargets.push({ pos: c.position, char: c.char }); });
-        for (let i = 0; i < branchTargets.length; i++) {
+        for (let i = 0; i < branchTargets.length && branchOn; i++) {
           const b = branchTargets[i];
-          if (pairHas(BRANCH_CLASHES, lb, b.char) || pairHas(BRANCH_SIX_COMBINES, lb, b.char)) ev.push(`大运${primary.luck.ganzhi}的「${lb}」与${POS_ZH[b.pos]}支「${b.char}」冲合`);
+          if (pairHas(BRANCH_CLASHES, lb, b.char) || pairHas(BRANCH_SIX_COMBINES, lb, b.char)) ev.push(`${luckZh}的「${lb}」与${POS_ZH[b.pos]}支「${b.char}」冲合`);
         }
         ti.stars.forEach((c) => {
-          if (c.kind === "stem" && (pairHas(STEM_CLASHES, ls, c.char) || pairHas(STEM_COMBINES, ls, c.char))) ev.push(`大运${primary.luck.ganzhi}的「${ls}」与${POS_ZH[c.position]}干「${c.char}」冲合`);
+          if (stemOn && c.kind === "stem" && (pairHas(STEM_CLASHES, ls, c.char) || pairHas(STEM_COMBINES, ls, c.char))) ev.push(`${luckZh}的「${ls}」与${POS_ZH[c.position]}干「${c.char}」冲合`);
         });
         g = { state: ev.length > 0, evidenceZh: Array.from(new Set(ev)) };
       }

@@ -744,7 +744,8 @@ export function composeTimingPoints(args: {
     const primary = ctx.lucks.find((l) => l.isPrimary) ?? null;
     info = {
       yearGz: annual.ganzhi,
-      luckLayer: primary ? { position: "luck", stem: primary.luck.stem, branch: primary.luck.branch } : null,
+      // 分运：运支不当令（前五年）时大运不参与流月的跨层成局（与 getTimingContext 的 formations 同口径）
+      luckLayer: primary && primary.activeParts.indexOf("branch") >= 0 ? { position: "luck", stem: primary.luck.stem, branch: primary.luck.branch } : null,
       annualLayer: { position: "annual", stem: annual.stem, branch: annual.branch },
       annualArrivals: ctx.arrivals.annual,
       yearFormations: primary ? primary.formations : (ctx.formationsWithoutLuck ?? []),

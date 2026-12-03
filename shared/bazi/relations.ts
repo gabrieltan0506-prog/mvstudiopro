@@ -13,6 +13,7 @@ import {
   BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, stemYinYang,
   type Branch, type Element, type Stem,
 } from "./constants";
+import { DEFAULT_FORCE_RATIO, branchPartyForce, compareForce, tombPartyForce } from "./strength";
 
 /** 关系检测中的位置标签：原局四柱，或 大运、流年（及测试中可用任意字符串） */
 export type Position = "year" | "month" | "day" | "hour" | "luck" | "annual" | (string & {});
@@ -43,6 +44,7 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *   · 相破只有子卯、卯午两组，且有条件，见 {@link BranchRelation.conditionStatus}（主体系）；
  *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（主体系）；
  *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（主体系有两种说法；负责人确认取相邻或都在旺点，anyPosition 保留为选项）。
+ *   · 卯戌六合不论化、不改两字五行，只给出 {@link BranchRelation.combineEffect}（1.6.0 起，主体系，负责人确认）。
  * - common：引擎原有的通行口径（六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑、六害无条件），
  *   1.3.0 及以前的默认，显式传入仍可用。
  * 暗合组数另见 extras 的 hiddenCombineMode，不在此处。
@@ -146,6 +148,39 @@ export interface BranchRelation {
   conditionNote?: string;
   /** 取法依据（中性说明，不写出处） */
   basis?: string;
+  /**
+   * 六合的作用（1.6.0 起，只在 mangpai 口径的卯戌六合上给出；按主体系取法，负责人确认）。合照列、不论化，两字五行不变：
+   * - fireBoost：卯弱——戌是火炉、卯是柴，卯戌合给戌中之火添力（与寅戌拱出午火同效）；
+   * - woodControlsEarth：卯旺——按木克土论，不添火；
+   * - pending：卯的强弱比不出来，按判不了处理。
+   * 卯的强弱：引擎力量区间（strength.ts）比较卯（连同原局木支）与戌（库的力量由火定义），见 combineForce。
+   */
+  combineEffect?: CombineEffect;
+  /** combineEffect 所据的力量比较：卯一方、戌一方的区间与倍数 k（A = 卯强，B = 戌强） */
+  combineForce?: { mao: { lo: number; hi: number }; xu: { lo: number; hi: number }; k: number; result: "A" | "B" | "undetermined" };
+}
+
+/** 卯戌六合的作用（见 {@link BranchRelation.combineEffect}） */
+export type CombineEffect = "fireBoost" | "woodControlsEarth" | "pending";
+
+const BASIS_MAO_XU = "卯戌合不论化：卯弱时给戌中之火添力（戌为火炉、卯为柴，与寅戌拱出午火同效），卯旺时按木克土论；卯戌合基本不论闭库（按主体系取法，负责人确认）";
+
+/**
+ * 卯戌六合的作用（主体系，负责人确认）：比较卯一方（卯 + 原局木支，不含戌）与戌一方（库的力量，不含卯）的力量区间。
+ * 卯一方明显强 → woodControlsEarth；戌一方明显强（卯弱）→ fireBoost；比不出来 → pending。
+ */
+export function maoXuCombineEffect(
+  mao: PositionedPillar, xu: PositionedPillar, pillars: readonly PositionedPillar[], k: number = DEFAULT_FORCE_RATIO,
+): { effect: CombineEffect; force: NonNullable<BranchRelation["combineForce"]>; noteZh: string } {
+  const fm = branchPartyForce(mao, "木", pillars, [xu.position]);
+  const fx = tombPartyForce(xu, pillars, [mao.position]);
+  const r = compareForce(fm, fx, k);
+  const effect: CombineEffect = r === "A" ? "woodControlsEarth" : r === "B" ? "fireBoost" : "pending";
+  const range = `卯一方 ${fm.lo}–${fm.hi} 对 戌一方 ${fx.lo}–${fx.hi}`;
+  const noteZh = effect === "fireBoost" ? `卯弱（${range}），卯戌合给戌中之火添力`
+    : effect === "woodControlsEarth" ? `卯旺（${range}），按木克土论，不添火`
+      : `卯的强弱比不出来（${range}），添火与否判不了`;
+  return { effect, force: { mao: { lo: fm.lo, hi: fm.hi }, xu: { lo: fx.lo, hi: fx.hi }, k, result: r }, noteZh };
 }
 
 /** 全部关系 */
@@ -369,7 +404,16 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
       const members = [mem(a), mem(b)];
 
       for (const [x, y, el] of BRANCH_SIX_COMBINES) {
-        if (samePair(A, B, x, y)) out.push({ type: "sixCombine", name: "六合", aliases: ["地支六合"], members, element: el });
+        if (!samePair(A, B, x, y)) continue;
+        const r: BranchRelation = { type: "sixCombine", name: "六合", aliases: ["地支六合"], members, element: el };
+        if (mangpai && samePair(A, B, "卯", "戌")) {
+          const e = maoXuCombineEffect(A === "卯" ? a : b, A === "卯" ? b : a, pillars);
+          r.combineEffect = e.effect;
+          r.combineForce = e.force;
+          r.conditionNote = e.noteZh;
+          r.basis = BASIS_MAO_XU;
+        }
+        out.push(r);
       }
       for (const [s, w, m, el] of BRANCH_TRIPLE_COMBINES) {
         if (samePair(A, B, s, w)) out.push({ type: "halfCombine", name: "半合", aliases: ["生旺半合"], subtype: "生旺半合", members, element: el });

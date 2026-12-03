@@ -197,6 +197,19 @@ describe("拱 [V4][V9]（默认：相邻或都在旺点，负责人确认）", (
     const far = arch(detectBranchRelations(natal("庚申", "丁卯", "丁卯", "甲辰"), { archMode: "anyPosition" }))[0];
     expect([far.distance, far.conditionStatus, far.effective]).toEqual(["gap2", "holds", true]);
   });
+  it("寅戌拱午（定案：相邻或都在旺点）：年寅 日戌隔一柱 notMet；月寅 时戌都在旺点、位置满足仍待火势；跨层待判", () => {
+    const far = arch(detectBranchRelations(natal("丙寅", "丁卯", "甲戌", "丁卯")))[0];
+    expect([far.conditionStatus, far.effective]).toEqual(["notMet", false]);
+    const wang = arch(detectBranchRelations(natal("丁卯", "丙寅", "丁卯", "甲戌")))[0];
+    expect([wang.conditionStatus, wang.effective, wang.conditionNote]).toEqual(["pending", true, "拱出午：寅戌拱火须原局火较旺、不湿不寒，否则只取象，待判"]);
+    const adj = arch(detectBranchRelations(natal("丁卯", "丁卯", "丙寅", "甲戌")))[0];
+    expect(adj.conditionStatus).toBe("pending");
+    const ext = arch(detectRelationsWithExternal(natal("丙寅", "丁卯", "丁卯", "丁卯"), [P("annual", "甲戌")]).branches);
+    expect(ext[0].conditionStatus).toBe("pending");
+    // 拱只列关系，不改两字五行，也不生出新字
+    expect(adj.element).toBe("火");
+    expect(adj.members.map((m) => m.char)).toEqual(["寅", "戌"]);
+  });
   it("archMiddleOf", () => {
     expect([archMiddleOf("辰", "申"), archMiddleOf("未", "亥"), archMiddleOf("寅", "戌"), archMiddleOf("巳", "丑"), archMiddleOf("子", "辰")])
       .toEqual(["子", "卯", "午", "酉", null]);
@@ -211,5 +224,37 @@ describe("五行归库（出处）[V5]", () => {
     expect(m(["丙", "丁", "巳", "午"])).toEqual(["戌", "戌", "戌", "戌"]);
     expect(m(["庚", "辛", "申", "酉"])).toEqual(["丑", "丑", "丑", "丑"]);
     expect(m(["戊", "己", "辰", "丑"])).toEqual([null, null, null, null]);
+  });
+});
+
+describe("卯戌合（1.6.0，主体系，负责人确认）：不论化，卯弱给戌中之火添力、卯旺按木克土论", () => {
+  const sixMaoXu = (rs: BranchRelation[]) => rs.filter((r) => r.type === "sixCombine" && r.members.some((m) => m.char === "卯") && r.members.some((m) => m.char === "戌"));
+  it("卯弱（年卯 1 对 月戌 50 + 时午 48）：fireBoost；合照列，element 仍为表值、成员字不变", () => {
+    const r = sixMaoXu(detectBranchRelations(natal("癸卯", "壬戌", "丙辰", "甲午")))[0];
+    expect(r.combineEffect).toBe("fireBoost");
+    expect(r.combineForce).toMatchObject({ mao: { lo: 1, hi: 1 }, xu: { lo: 98, hi: 98 }, result: "B" });
+    expect(r.members.map((m) => m.char)).toEqual(["卯", "戌"]);
+    expect(r.conditionStatus).toBeUndefined();
+    expect(r.basis).toContain("不论化");
+  });
+  it("卯旺（月卯 50 + 时寅 48 对 日戌 1）：woodControlsEarth", () => {
+    const r = sixMaoXu(detectBranchRelations(natal("甲子", "丁卯", "丙戌", "庚寅")))[0];
+    expect(r.combineEffect).toBe("woodControlsEarth");
+    expect(r.combineForce?.result).toBe("A");
+  });
+  it("卯戌力量相当（月卯 50 对 时戌 48）：比不出来记 pending", () => {
+    const r = sixMaoXu(detectBranchRelations(natal("甲子", "丁卯", "丙辰", "戊戌")))[0];
+    expect(r.combineEffect).toBe("pending");
+  });
+  it("岁运卯合原局月戌：岁运字不计分 → 卯弱 fireBoost；岁运之间（两边都是 0）→ pending", () => {
+    const n = natal("甲子", "壬戌", "丙辰", "戊子");
+    const r = sixMaoXu(detectRelationsWithExternal(n, [P("annual", "辛卯")]).branches)[0];
+    expect(r.combineEffect).toBe("fireBoost");
+    const both = sixMaoXu(detectRelationsWithExternal(natal("甲子", "丙子", "丙辰", "戊子"), [P("luck", "辛卯"), P("annual", "甲戌")]).branches)[0];
+    expect(both.combineEffect).toBe("pending");
+  });
+  it("common 口径不给 combineEffect", () => {
+    const r = sixMaoXu(detectBranchRelations(natal("癸卯", "壬戌", "丙辰", "甲午"), { profile: "common" }))[0];
+    expect(r.combineEffect).toBeUndefined();
   });
 });

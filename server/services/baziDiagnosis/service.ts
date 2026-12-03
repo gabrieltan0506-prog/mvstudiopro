@@ -55,7 +55,7 @@ import {
 import { acceptCrossOutput, acceptFrameOutput, buildCrossInstructions, buildCrossPayload, buildFrameInstructions, buildFramePayload } from "./frame";
 import { engineMonthsProvider, type BaziMonthFact, type BaziMonthsProvider } from "./months";
 import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchTopicsFor, shouldIncludeAdminOnly } from "./hits";
-import { BaziSpanError, buildChartSummary, prepareBaziChart, type BaziPrepared } from "./input";
+import { BaziSpanError, buildChartSummary, luckPeriodsOf, prepareBaziChart, type BaziPrepared } from "./input";
 import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildMonthInstructions, buildMonthPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
 import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable, type LoadedBaziRuleTable } from "./ruleTable";
 import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, timingCluesFromHits, type ComposedTimingPoints } from "./timingPoints";
@@ -193,9 +193,10 @@ async function gsUri(objectName: string) {
 }
 
 /**
- * 计算层应期选项：匹配器与时间点合成用同一份（现为引擎缺省，显式写出以免两边漂移）。
+ * 计算层应期选项：匹配器、时间点合成与成文的分运说法用同一份。
+ * 现为引擎缺省（1.6.0 起大运分前后五年：天干管前五年、地支管后五年；统看条件、提前引动不用），显式写出以免各处漂移。
  */
-export const BAZI_TIMING_OPTIONS: TimingOptions = {};
+export const BAZI_TIMING_OPTIONS: TimingOptions = { luckSplitMode: "halves", luckWholeViewConditions: false, luckEarlyTriggers: false };
 
 /**
  * 匹配器第 5 个参数。此前 service 不传：months / monthYears 缺省为空 → scope = "month" 的流月规则一条都不判；
@@ -566,6 +567,8 @@ async function runBaziJob(
     };
     // 进度：开篇 + 框架 + 每项主调用 +（加购）每项 × 每年逐月 +（两项以上）合看 +（站长附录）
     const monthYears = prepared.years.filter((y) => monthly.monthlyYears.includes(y.year));
+    // 各年这步运的前五年 / 后五年（与匹配器、合成层同一份 timing），给成文说清分运
+    const luckPeriods = luckPeriodsOf(prepared.chart, prepared.years, BAZI_TIMING_OPTIONS);
     const adminOtherPayload = state.includeAdminOnly ? buildAdminOtherPayload({ years: prepared.years, background: grouped.background }) : null;
     const total = 2 + state.topics.length * (1 + monthYears.length) + (state.topics.length >= 2 ? 1 : 0) + (adminOtherPayload?.adminHits.length ? 1 : 0);
     state.calls = { done: 0, total };
@@ -584,14 +587,14 @@ async function runBaziJob(
     };
 
     const introTask = async () => {
-      const payload = buildIntroPayload({ gender: input.gender, span: state.span, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic });
+      const payload = buildIntroPayload({ gender: input.gender, span: state.span, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods });
       const value = await call("intro", buildIntroInstructions(), payload, (raw) => acceptIntroOutput(raw, payload));
       await c.d.createIfAbsent(`${prefix}/sections/intro.json`, json({ introZh: value }), "application/json");
       job.introZh = value;
       await done("intro");
     };
     const frameTask = async () => {
-      const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic });
+      const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods });
       const value = await call("frame", buildFrameInstructions(), payload,
         (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics }));
       await c.d.createIfAbsent(`${prefix}/sections/frame.json`, json(value), "application/json");
@@ -601,14 +604,14 @@ async function runBaziJob(
     };
     const topicTask = async (topic: BaziTopic) => {
       const topicHits = grouped.byTopic.get(topic) ?? [];
-      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [] });
+      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [], luckPeriods });
       let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly, timingPoints: !!payload.timingPoints?.length }), payload,
         (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly }));
       if (monthYears.length) {
         // 逐月：按年各一次调用（输入含该项已写好的当年结论）；section 等该项全部月份完成后才推
         const rows = await Promise.all(monthYears.map(async (y) => {
           const facts = monthly.monthFacts.get(y.year) ?? [];
-          const mp = buildMonthPayload({ topic, gender: input.gender, year: y, years: prepared.years, hits: topicHits, facts, section });
+          const mp = buildMonthPayload({ topic, gender: input.gender, year: y, years: prepared.years, hits: topicHits, facts, section, luckPeriods });
           const months = await call(`${topic}/months-${y.year}`, buildMonthInstructions(), mp, (raw) => acceptMonthOutput(raw, mp, facts));
           await c.d.createIfAbsent(`${prefix}/sections/${topic}-months-${y.year}.json`, json(months), "application/json");
           return months;

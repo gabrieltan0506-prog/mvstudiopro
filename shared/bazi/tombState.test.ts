@@ -53,6 +53,13 @@ describe("开闭 [Z][V][V5]", () => {
     const mao = at(tombStatesOf(natal("辛卯", "庚戌", "庚申", "辛酉")), "month");
     expect([mao.kind, mao.state]).toEqual(["mu", "idle"]);
     expect(mao.causes.find((c) => c.relation === "sixCombine")!).toMatchObject({ effect: "none", closeWeight: "negligible" });
+    // 1.6.0：卯弱（添火）、卯旺（木克土）两种情形都不论闭库
+    const weak = at(tombStatesOf(natal("癸卯", "壬戌", "丙辰", "甲午")), "month");
+    expect(weak.state).not.toBe("closed");
+    expect(weak.causes.find((c) => c.relation === "sixCombine")!).toMatchObject({ effect: "none", closeWeight: "negligible" });
+    const strong = at(tombStatesOf(natal("甲子", "丁卯", "丙戌", "庚寅")), "day");
+    expect(strong.state).not.toBe("closed");
+    expect(strong.causes.find((c) => c.relation === "sixCombine")!).toMatchObject({ effect: "none", closeWeight: "negligible" });
   });
   it("已是库（有字出来）闭不了：月酉 日辰 年壬 → opened，六合记 none", () => {
     const t = at(tombStatesOf(natal("壬寅", "辛酉", "戊辰", "丁卯")), "day");

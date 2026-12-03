@@ -304,8 +304,9 @@ describe("应期：选择器 role 与 trigger.tenGods", () => {
 });
 
 describe("1.5.0：主题星宫按主体系改表；库动、岁运互动两类互证", () => {
-  // 自编盘：男，甲日；年庚午 月戊子 日甲辰 时丙寅；大运 甲午（2026 起）、丁酉（2036 起）
-  const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "甲午", startYear: 2026 }, { ganzhi: "丁酉", startYear: 2036 }], birthYear: 1990 });
+  // 自编盘：男，甲日；年庚午 月戊子 日甲辰 时丙寅；大运 甲午（2026 起）、癸酉（2036 起）
+  // 1.6.0 起大运分前后五年：癸酉运前五年看运干癸（辰中藏癸，透出到位），后五年看运支酉（酉合辰）
+  const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "甲午", startYear: 2026 }, { ganzhi: "癸酉", startYear: 2036 }], birthYear: 1990 });
   const zh = (cs: Array<{ position: string; kind: string; char: string }>) => cs.map((c) => `${c.position}${c.kind === "stem" ? "干" : "支"}${c.char}`);
   it("父母只取年、月柱上的财、印；健康取日主、禄与日时的比劫、印；感情男命也取官杀", () => {
     expect(zh(topicStarCharsOf(M, "elders"))).toEqual(["month干戊", "month支子"]);
@@ -332,5 +333,33 @@ describe("1.5.0：主题星宫按主体系改表；库动、岁运互动两类�
     expect(c36.layers).toContain("luckShift");
     const off = matchBaziRules(table([xu, chen]), M, years, TOP, { candidates: { signalLayers: { tomb: false, luckShift: false } } });
     expect(off.timingCandidates!.flatMap((c) => c.layers).some((l) => l === "tomb" || l === "luckShift")).toBe(false);
+  });
+});
+
+describe("1.6.0：大运分前后五年，阶段门只看当令的那一半", () => {
+  // 自编盘：男，甲日；年庚午 月戊子 日甲辰 时丙寅；大运 甲子（2030 起，无交运时刻 → 按公历年近似）
+  // 运干甲对日干甲同字到位；运支子对日干甲既非禄也非根 → 只有前五年（及干转支之年）过阶段门
+  const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "甲子", startYear: 2030 }], birthYear: 1990 });
+  const years = getYearsContext(M, { fromYear: 2030, toYear: 2039 });
+  const r = rule({
+    topic: "career", lineage: "main", scope: "annual",
+    // 每年都成立的流年条件（流年天干总属五类十神之一）
+    when: { pred: "tenGod", args: { tenGods: ["比劫", "食伤", "财", "官杀", "印"], positions: ["annual"], layers: ["stem"] } },
+    anchor: { target: { positions: ["day"], kind: "stem" } },
+  });
+  it("前五年 timing、后五年 clue；干转支之年（2035，切换点不定）两半都看；命中带 luckHalf", () => {
+    const res = matchBaziRules(table([r]), M, years, ["career"]);
+    const by = (y: number) => res.hits.find((h) => h.year === y)!;
+    expect([2030, 2031, 2034].map((y) => [by(y).grade, by(y).luckHalf])).toEqual([["timing", "stem"], ["timing", "stem"], ["timing", "stem"]]);
+    expect([by(2035).grade, by(2035).luckHalf]).toEqual(["timing", "switch"]);
+    expect(by(2035).gradeNoteZh!.join("|")).toContain("干转支之年");
+    expect([2036, 2039].map((y) => [by(y).grade, by(y).luckHalf])).toEqual([["clue", "branch"], ["clue", "branch"]]);
+    expect(by(2037).gradeNoteZh!.join("|")).toContain("后五年，运支当令");
+    const c = res.timingCandidates!.find((x) => x.year === 2031)!;
+    expect([c.luckGanzhi, c.luckHalf]).toEqual(["甲子", "stem"]);
+  });
+  it("whole 选项（十年统看）：十年都过阶段门，luckHalf = whole", () => {
+    const res = matchBaziRules(table([r]), M, years, ["career"], { timing: { luckSplitMode: "whole" } });
+    expect(res.hits.every((h) => h.grade === "timing" && h.luckHalf === "whole")).toBe(true);
   });
 });

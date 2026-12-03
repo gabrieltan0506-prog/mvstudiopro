@@ -1,7 +1,7 @@
 /**
  * 输入 → 排盘入参、时段 → 年份、盘面 → 摘要。纯函数，不碰存储与模型。
  */
-import { buildBaziChart, getYearsContext, type BaziChart, type BaziInput, type YearContext } from "../../../shared/bazi";
+import { buildBaziChart, getYearsContext, luckPartsInEffect, type BaziChart, type BaziInput, type TimingOptions, type YearContext } from "../../../shared/bazi";
 import type { BaziChartSummary, BaziDiagnosisInput, BaziSpan } from "../../../shared/baziDiagnosis";
 import { BAZI_SCHOOL_OPTIONS } from "./constants";
 
@@ -82,6 +82,49 @@ export function prepareBaziChart(input: BaziDiagnosisInput, nowMs: number): Bazi
 /** 某年实际所行大运（交运年取新运）。 */
 export function activeLuckOf(y: YearContext) {
   return y.luckAfterTransition ?? y.luck;
+}
+
+/** 某年这步运当令的一半：stem = 前五年、branch = 后五年、switch = 干转支之年（两半各管一段）、whole = 十年统看 */
+export type LuckHalfKind = "stem" | "branch" | "switch" | "whole";
+
+/** 某年所行大运及其当令一半（给成文：说清是这步运的前五年还是后五年） */
+export type LuckPeriodBrief = {
+  luckGanzhi: string;
+  half: LuckHalfKind;
+  /** 口语说法，如「这步运的前五年（主要看天干癸）」 */
+  halfZh: string;
+  /** 无交运时刻按公历年近似（切换之年只知同年、不知先后） */
+  uncertain: boolean;
+};
+
+/** 当令一半的口语说法（不带保证性措辞） */
+export function luckHalfZh(half: LuckHalfKind, luck: { stem: string; branch: string }): string {
+  if (half === "stem") return `这步运的前五年（主要看天干${luck.stem}）`;
+  if (half === "branch") return `这步运的后五年（主要看地支${luck.branch}）`;
+  if (half === "switch") return `这步运由前五年转入后五年的一年（天干${luck.stem}转到地支${luck.branch}）`;
+  return "这步运（十年合看）";
+}
+
+/**
+ * 各年所行大运（交运年取新运）及其当令一半（引擎 luckPartsInEffect；分运按主体系：天干管前五年、地支管后五年）。
+ * 未起运的年不列。timing 须与匹配器、合成层同一份（BAZI_TIMING_OPTIONS）。
+ */
+export function luckPeriodsOf(chart: BaziChart, years: readonly YearContext[], timing: TimingOptions): Map<number, LuckPeriodBrief> {
+  const out = new Map<number, LuckPeriodBrief>();
+  for (let i = 0; i < years.length; i++) {
+    const y = years[i];
+    const l = activeLuckOf(y);
+    if (!l) continue;
+    try {
+      const r = luckPartsInEffect(chart, { ganzhiYear: y.year }, l.step, timing);
+      if (!r.parts.length) continue;
+      const half: LuckHalfKind = r.mode !== "halves" ? "whole" : r.parts.length === 2 ? "switch" : r.parts[0];
+      out.set(y.year, { luckGanzhi: l.ganzhi, half, halfZh: luckHalfZh(half, l), uncertain: r.uncertain });
+    } catch {
+      // 年份超出历表等：不给分运信息
+    }
+  }
+  return out;
 }
 
 /** 盘面摘要（结果页顶部；不含规则正文）。 */
