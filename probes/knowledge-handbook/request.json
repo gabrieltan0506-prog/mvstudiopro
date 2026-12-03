@@ -1,7 +1,8 @@
 {
-  "id": "clr-run-1204e",
+  "id": "clr-export-1204c",
   "action": "start",
-  "script": "probes/course-lecture-read/entry.mts",
+  "script": "probes/course-lecture-read/export.mts",
   "machine": "7812595b294778",
-  "config": { "course": "bazi44", "mode": "run", "lessons": "L36-L44", "fps": 3, "routes": ["vertex"], "concurrency": 30 }
+  "config": { "course": "bazi44", "lessons": "L36-L44", "includeProgress": true },
+  "collect": ["lecture-export.jsonl.gz"]
 }
