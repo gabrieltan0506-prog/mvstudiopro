@@ -3,11 +3,12 @@
  * 代码兜底三件事：年份集合必须与时段一致；soften 命中必须被 warnings 引用；无命中依据的年份 / 方面必须如实写「未见明显信号」。
  */
 import { z } from "zod";
-import type { BaziMonthRow, BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
+import { BRANCHES, STEMS } from "../../../shared/bazi";
+import type { BaziMonthRow, BaziTimingPoint, BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
 import type { BaziLevel, BaziSpan } from "../../../shared/baziDiagnosis";
 import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
 import type { BaziMonthFact } from "./months";
-import type { IntroPayload, MonthPayload, TopicPayload } from "./prompts";
+import type { IntroPayload, MonthPayload, TimingPointBrief, TopicPayload } from "./prompts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const hitIds = z.array(z.string().trim().min(1).max(200)).max(200).default([]);
@@ -23,6 +24,8 @@ export const baziTopicOutputSchema = z.object({
   years: z.array(z.object({ year: z.number().int(), textZh: text(1200), hitIds })).min(1).max(12),
   warnings: z.array(z.object({ areaZh: text(60), periodZh: text(60), textZh: text(1200), preventionZh: text(800), hitIds })).max(40).default([]),
   adminNotes: z.array(z.object({ textZh: text(3000), hitIds })).max(60).optional(),
+  /** 应期点的口语改写；逐条另验（acceptTimingPointTexts），不合格的条目回退到服务端草稿，不判整段写坏 */
+  timingPoints: z.array(z.unknown()).max(30).optional(),
 });
 export const baziIntroOutputSchema = z.object({ introZh: text(4000), hitIds });
 
@@ -153,6 +156,7 @@ export function acceptTopicOutput(
     adminOnlyZh = notes.map((n) => n.textZh);
   }
 
+  const timing = payload.timingPoints?.length ? acceptTimingPointTexts(payload.timingPoints, out.timingPoints).points : [];
   const ganzhiOf = new Map(payload.yearHits.map((y) => [y.year, y.ganzhi]));
   return {
     topic,
@@ -162,8 +166,94 @@ export function acceptTopicOutput(
     yearScores: [...out.yearScores].sort((a, b) => a.year - b.year).map((y) => ({ year: y.year, ganzhi: ganzhiOf.get(y.year) ?? "", score: y.score, level: y.level, ...(y.tagZh ? { tagZh: y.tagZh } : {}) })),
     ...(windows.length ? { windows: windows.map((w) => ({ labelZh: w.labelZh, whenZh: w.whenZh, textZh: w.textZh })) } : {}),
     warnings: out.warnings.map((w) => ({ topic, areaZh: w.areaZh, periodZh: w.periodZh, textZh: w.textZh, preventionZh: w.preventionZh })),
+    ...(timing.length ? { timingPoints: timing } : {}),
     ...(adminOnlyZh && adminOnlyZh.length ? { adminOnlyZh } : {}),
   };
+}
+
+// ─── 应期点（时间由服务端定，模型只润色） ─────────────────
+
+const timingPointTextSchema = z.object({
+  id: z.string().trim().min(1).max(120),
+  year: z.number().int(),
+  whenZh: z.string().trim().min(1).max(40),
+  monthRangeZh: z.string().trim().max(40).optional(),
+  datesZh: z.array(z.string().trim().max(10)).max(40).optional(),
+  eventZh: z.string().trim().min(1).max(200),
+  reasonZh: z.string().trim().min(1).max(300),
+});
+const GZ_MONTH_RE = new RegExp(`[${STEMS.join("")}][${BRANCHES.join("")}]月`, "g");
+const GZ_DAY_RE = new RegExp(`[${STEMS.join("")}${BRANCHES.join("")}]日`, "g");
+const SLASH_DATE_RE = /\d{1,2}\/\d{1,2}/g;
+const CN_DATE_RE = /(\d{1,2})月(\d{1,2})[日号]/g;
+const YEAR_RE = /(?:19|20|21)\d{2}/g;
+
+/** 改写文字里出现的时间（年份、干支月、干支日、公历日期）是否都落在该点已定的时间之内；返回不符的原因 */
+function timingTextMismatch(p: TimingPointBrief, textZh: string): string | null {
+  const years = textZh.match(YEAR_RE) ?? [];
+  if (years.some((y) => Number(y) !== p.year)) return "改写了年份";
+  const months = textZh.match(GZ_MONTH_RE) ?? [];
+  if (months.some((m) => p.whenZh.indexOf(m) < 0)) return "改写了干支月";
+  // 「自己日子」之类的日常说法不算干支日
+  const days = textZh.replace(/自己/g, "").match(GZ_DAY_RE) ?? [];
+  if (days.some((d) => p.whenZh.indexOf(d) < 0)) return "改写了干支日";
+  const ends = p.monthRangeZh.split("–").map((x) => x.trim());
+  const known = p.datesZh.concat(ends);
+  const slash = textZh.match(SLASH_DATE_RE) ?? [];
+  if (slash.some((d) => known.indexOf(d) < 0)) return "新增了日期";
+  const cn: string[] = [];
+  const re = new RegExp(CN_DATE_RE.source, "g");
+  for (let m = re.exec(textZh); m; m = re.exec(textZh)) cn.push(`${Number(m[1])}/${Number(m[2])}`);
+  if (cn.some((d) => known.indexOf(d) < 0)) return "新增了日期";
+  return null;
+}
+
+/**
+ * 应期点：模型的改写必须是服务端候选的子集——id 只能取输入里的、年与 whenZh 原样、给了日期就必须与原日期一致；
+ * 文字里提到的年份、干支月日、公历日期不得越出该点已定的时间；还要过文风、简体与零技术泄漏。
+ * 任一不符就丢弃这一条改写、回退到服务端草稿（不判整段写坏）；模型新增的条目一律丢弃。
+ * 返回按输入顺序的 BaziTimingPoint，以及被丢弃的改写与原因（给调试用）。
+ */
+export function acceptTimingPointTexts(
+  drafts: readonly TimingPointBrief[],
+  raw: readonly unknown[] | undefined,
+): { points: BaziTimingPoint[]; rejected: Array<{ id: string; reasonZh: string }> } {
+  const rejected: Array<{ id: string; reasonZh: string }> = [];
+  const byId = new Map<string, z.infer<typeof timingPointTextSchema>>();
+  const list = raw ?? [];
+  for (let i = 0; i < list.length; i++) {
+    const r = timingPointTextSchema.safeParse(list[i]);
+    const id = r.success ? r.data.id : String((list[i] as { id?: unknown } | null)?.id ?? `#${i}`);
+    if (!r.success) { rejected.push({ id, reasonZh: "结构不合要求" }); continue; }
+    if (!drafts.some((d) => d.id === id)) { rejected.push({ id, reasonZh: "新增了不存在的时间点" }); continue; }
+    if (byId.has(id)) { rejected.push({ id, reasonZh: "重复" }); continue; }
+    byId.set(id, r.data);
+  }
+  const points = drafts.map((d): BaziTimingPoint => {
+    const draft: BaziTimingPoint = { year: d.year, whenZh: d.whenZh, monthRangeZh: d.monthRangeZh, datesZh: d.datesZh.slice(), eventZh: d.eventZh, reasonZh: d.reasonZh, likelihood: d.likelihood };
+    const m = byId.get(d.id);
+    if (!m) return draft;
+    let why: string | null = null;
+    if (m.year !== d.year) why = "改写了年份";
+    else if (m.whenZh !== d.whenZh) why = "改写了干支月日";
+    else if (m.monthRangeZh !== undefined && m.monthRangeZh !== d.monthRangeZh) why = "改写了月份起止";
+    else if (m.datesZh !== undefined && (m.datesZh.length !== d.datesZh.length || m.datesZh.some((x, k) => x !== d.datesZh[k]))) why = "改写了日期";
+    else why = timingTextMismatch(d, m.eventZh) ?? timingTextMismatch(d, m.reasonZh);
+    if (!why) {
+      try {
+        assertCleanText("时间点", m.eventZh);
+        assertCleanText("时间点", m.reasonZh);
+      } catch (error) {
+        why = error instanceof Error ? error.message : "文字不合要求";
+      }
+    }
+    if (why) {
+      rejected.push({ id: d.id, reasonZh: why });
+      return draft;
+    }
+    return { ...draft, eventZh: m.eventZh, reasonZh: m.reasonZh };
+  });
+  return { points, rejected };
 }
 
 /** 开篇输出校验：引用 id 只能来自输入；背景里的 soften 命中必须被引用；全无依据时必须如实写。 */

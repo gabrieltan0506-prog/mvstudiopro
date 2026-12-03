@@ -219,7 +219,8 @@ describe("天干根基", () => {
     expect(k("甲", "辰")).toEqual(["中气", "墓库"]);
     expect(k("甲", "未")).toEqual(["余气", "墓库"]);
     expect(rootOf("甲", "未")!.isTombOfElement).toBe(true);
-    expect(k("乙", "辰")).toEqual(["中气", "刃", "墓库"]); // 阴干刃默认 forward：乙辰
+    expect(k("乙", "辰")).toEqual(["中气", "墓库"]); // 阴干刃默认 backward：乙刃在寅，不在辰
+    expect(k("乙", "辰", { yinRenMode: "forward" })).toEqual(["中气", "刃", "墓库"]);
     expect(k("乙", "辰", { yinRenMode: "none" })).toEqual(["中气", "墓库"]);
     expect(k("戊", "辰")).toEqual(["本气"]);
     expect(rootOf("戊", "辰")!.isTombOfElement).toBe(true);
@@ -276,8 +277,8 @@ describe("透干", () => {
 describe("汇总与接入", () => {
   const c = buildBaziChart({ year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" });
 
-  it("引擎版本 1.1.0；input.extras 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.1.0");
+  it("引擎版本 1.3.0（1.1.0 起有 input.extras）；input.extras 为规范化默认值", () => {
+    expect(c.engineVersion).toBe("bazi-engine/1.3.0");
     expect(c.input.extras).toEqual(DEFAULT_EXTRAS_OPTIONS);
   });
 
@@ -289,7 +290,8 @@ describe("汇总与接入", () => {
       fanyin: c.natal.fanyin, roots: c.natal.roots, revealed: c.natal.revealed,
     }).toEqual(ex);
     expect(Object.keys(c.natal).sort()).toEqual(
-      ["fanyin", "fuyin", "hiddenCombines", "luRen", "relations", "revealed", "roots", "selfCombines", "tombs", "void"],
+      // 1.2.0 起追加 changsheng、pending、tombStates、virtualStems
+      ["changsheng", "fanyin", "fuyin", "hiddenCombines", "luRen", "pending", "relations", "revealed", "roots", "selfCombines", "tombStates", "tombs", "virtualStems", "void"],
     );
     expect(c.natal.roots).toHaveLength(4);
   });

@@ -3,7 +3,7 @@
  * 不注册路由、不从 index.ts 导出；需要时由页面自行按需引入。
  */
 import { useState } from "react";
-import { BAZI_TOPIC_LABEL_ZH, type BaziTopicSection } from "@shared/baziDiagnosis";
+import { BAZI_CUSTOM_SERVICE, BAZI_TOPIC_LABEL_ZH, type BaziTopicSection } from "@shared/baziDiagnosis";
 import { BaziReportTheme } from "./BaziReportTheme";
 import { ReportPage, SectionHeader } from "./ReportPage";
 import { ReportCover } from "./ReportCover";
@@ -11,6 +11,7 @@ import { AdminOnlyBlock, Callout, Highlight, ImageryCards, InsideOutside, KeyLin
 import { CrossMatrix, MonthStrip, MonthTable, YearScoreBars } from "./charts";
 import { BAZI_PALETTE_ORDER, BAZI_PALETTES } from "./palettes";
 import { toRoman, yearZh } from "./layout";
+import { ContactCard, TimingPoints } from "./timing";
 import { DEMO_CHART, DEMO_FRAME, DEMO_SECTIONS } from "./demo";
 
 export interface ReportDemoProps {
@@ -128,8 +129,7 @@ export default function ReportDemo({ initialTemplateId, showSwitcher = true, pag
         <Verdict text={career.verdictZh} />
         <p className="bz-p">{career.overviewZh}</p>
         <YearScoreBars scores={career.yearScores!} captionZh="事业强度" />
-        <YearNotes section={career} />
-        <WindowCards windows={career.windows!} />
+        <TimingPoints points={career.timingPoints!} captionNoteZh="2027 — 2031" />
         {career.warnings.map((w, i) => (
           <WarningBlock key={i} warning={w} />
         ))}
@@ -178,6 +178,9 @@ export default function ReportDemo({ initialTemplateId, showSwitcher = true, pag
           日柱、时柱是<strong>家里</strong>，年柱、月柱是<strong>家外</strong>。做功，就是两边之间的一来一往。
         </p>
         <InsideOutside data={frame.insideOutside!} />
+      </div>
+      <div style={{ marginTop: "auto", paddingTop: 24 }}>
+        <ContactCard service={BAZI_CUSTOM_SERVICE} />
       </div>
     </ReportPage>,
   ];

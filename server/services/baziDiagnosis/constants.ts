@@ -9,8 +9,8 @@ import type { EarthTombBranch, YinRenMode } from "../../../shared/bazi";
  * 先用引擎默认值（与 shared/bazi/chart.ts 缺省一致），集中在这一处，定了只改这里。
  */
 export const BAZI_SCHOOL_OPTIONS: { yinRenMode: YinRenMode; earthTomb: EarthTombBranch } = {
-  // 待 44 课定
-  yinRenMode: "forward",
+  // 第 9 课视频已定：阴干有刃，乙寅、丁巳、己巳、辛申、癸亥
+  yinRenMode: "backward",
   // 待 44 课定
   earthTomb: "辰",
 };

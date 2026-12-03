@@ -4,7 +4,7 @@
  * 规则 = 机器可判定的条件（Cond，落在 shared/bazi 的计算结果上）+ 结论。函数先命中规则，命中结果再交给成文环节。
  * 本目录只放「形状、谓词、匹配器」，不放任何课程规则正文；规则数据由服务端在运行时载入，不进前端包。
  */
-import type { BaziChart, YearContext } from "../bazi";
+import type { BaziChart, MonthContext, TimingOptions, YearContext } from "../bazi";
 import type { BaziTopic } from "../baziDiagnosis";
 
 /** 规则主题：六个勾选项 + 底层主题（底层规则为断事规则提供中间结论） */
@@ -21,8 +21,59 @@ export type BaziRuleLineage = "main" | "supplementary";
  */
 export type BaziRuleSensitivity = "none" | "soften" | "adminOnly";
 
-/** 规则生效层：原局 / 大运 / 流年。luck、annual 规则逐年判定。 */
-export type BaziRuleScope = "natal" | "luck" | "annual";
+/** 规则生效层：原局 / 大运 / 流年 / 流月。luck、annual 规则逐年判定；month 规则对调用方给出的年份逐月判定。 */
+export type BaziRuleScope = "natal" | "luck" | "annual" | "month";
+
+/**
+ * 规则治理状态（缺省按 verified）：
+ * - verified：课程视频明确讲过并确认；
+ * - schoolSpecific：流派特有口径（可用，但与通行说法不同，成文时须注明）；
+ * - caseOnly：只在一个命例里出现过，未上升为通则；
+ * - disputed：有争议 / 与其他规则冲突、待裁定。
+ * caseOnly 与 disputed 默认不参与匹配（考题台可用 includeStatuses 放开对比）。
+ */
+export type BaziRuleStatus = "verified" | "schoolSpecific" | "caseOnly" | "disputed";
+
+/**
+ * 原局字选择器：选出原局中的若干字（天干或地支）。各项同时满足；全部缺省 = 原局全部八字。
+ * - positions：原局柱位；kind：只取天干 / 只取地支；chars：干支字；
+ * - tenGods：十神（组）名，天干按天干十神（日干为「日主」），地支按本气十神；
+ * - role：yinYangLone = 实际阴阳下独阴 / 独阳命局中的那个孤字（见 yinYang 谓词；非独阴独阳则选不出）；
+ *   dayLu = 原局地支中的日主之禄（原局无禄时含作半个禄的刃）。
+ */
+export interface BaziCharSelector {
+  positions?: Array<"year" | "month" | "day" | "hour">;
+  kind?: "stem" | "branch";
+  chars?: string[];
+  tenGods?: string[];
+  role?: "yinYangLone" | "dayLu";
+}
+
+/** 逐年 / 逐月规则依附的原局主题：原局规则 id、或原局目标字（两者都给时两者都须成立） */
+export interface BaziRuleAnchor {
+  /** 依附的原局（scope natal）规则 id：该规则在本盘命中，anchor 才成立 */
+  ruleId?: string;
+  /** 原局目标字：选得出至少一个字，anchor 才成立；也是阶段门里「大运对它有到位或关系」的对象 */
+  target?: BaziCharSelector;
+}
+
+/**
+ * 应期下钻（到月、到日）的触发声明。
+ * - target：原局里被触发的字（缺省取 anchor.target）；chars：直接给触发字（流月干或支为其一即触发）；
+ * - via：流月对 target 的哪种作用算触发（缺省 arrive + release；给了 chars / tenGods 而没给 via 时只认 chars / tenGods）：
+ *   arrive = 到位（同字 / 禄 / 原身等，见 detectArrivals）；release = 解除原局「待」状态；
+ *   combine = 五合 / 六合；clash = 天干冲 / 六冲；generate = 流月干或支五行生它（只到月，不下钻到日）；
+ * - arrivalKinds：arrive 认哪些到位类型（缺省 sameChar、lu、yuanshen）；hardOnly：只认 hard 到位（缺省 true）；
+ * - tenGods：流月天干或地支本气的十神为其一即触发（如「比劫到」），下钻到日时取日干十神为其一的日子。
+ */
+export interface BaziRuleTrigger {
+  target?: BaziCharSelector;
+  chars?: string[];
+  tenGods?: string[];
+  via?: Array<"arrive" | "release" | "combine" | "clash" | "generate">;
+  arrivalKinds?: string[];
+  hardOnly?: boolean;
+}
 
 /** 条件：谓词调用或布尔组合。谓词名与参数见 predicates.ts 的登记表。 */
 export type BaziCond =
@@ -51,6 +102,18 @@ export interface BaziRule {
   overrides?: string[];
   /** 追溯：来源规则 id */
   sourceIds: string[];
+  /** 逐年 / 逐月规则依附的原局规则或原局目标字（阶段门用；natal 规则不用） */
+  anchor?: BaziRuleAnchor;
+  /** 治理状态（缺省 verified） */
+  status?: BaziRuleStatus;
+  /** 反证：命中后再判，成立则撤销该命中（无法判定则命中降为线索） */
+  counter?: BaziCond;
+  /** 这条规则应的是什么事（给成文环节；应期候选带上） */
+  eventZh?: string;
+  /** 应事所属的勾选主题（topic 为 timing 等底层主题时，供应期候选归类与互证用） */
+  eventTopic?: BaziTopic;
+  /** 应期由哪个字的到位 / 冲合解除触发（下钻到月、日用） */
+  trigger?: BaziRuleTrigger;
 }
 
 export interface BaziRuleTable {
@@ -60,11 +123,25 @@ export interface BaziRuleTable {
   rules: BaziRule[];
 }
 
-/** 谓词判定时可见的事实：原局 + （逐年判定时）当年上下文 */
+/** 谓词判定时可见的事实：原局 + （逐年判定时）当年上下文 + （逐月判定时）当月上下文 */
 export interface BaziFactContext {
   chart: BaziChart;
-  /** scope 为 luck / annual 的规则逐年判定时提供 */
+  /** scope 为 luck / annual / month 的规则判定时提供（month 规则为所在年） */
   year?: YearContext;
+  /** scope 为 month 的规则逐月判定时提供；此时「大运」取当月所行大运 */
+  month?: MonthContext;
+  /** 计算层应期选项（大运分运、禄表、大限表等；缺省按引擎默认） */
+  timing?: TimingOptions;
+}
+
+/** 命中的流月 */
+export interface BaziHitMonth {
+  /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
+  monthNo: number;
+  /** 月建干支，如「甲辰」 */
+  ganzhi: string;
+  /** 公历起止，如「4/5–5/4」 */
+  rangeZh: string;
 }
 
 export interface BaziRuleHit {
@@ -79,6 +156,51 @@ export interface BaziRuleHit {
   ruleZh: string;
   /** 命中依据（哪几个字、哪种关系），给成文环节与站长调试看 */
   evidenceZh: string[];
+  /**
+   * 逐年 / 逐月命中的分级：timing = 应期（anchor 成立且当前大运对 anchor 目标有到位或关系）；
+   * clue = 线索（不带 anchor、anchor 不成立、或大运未引动）——线索不出年份断语。natal 命中无此字段。
+   */
+  grade?: "timing" | "clue";
+  /** 当年（当月）所行大运干支（逐年 / 逐月命中；供下游合并同一步大运的重复年） */
+  luckGanzhi?: string;
+  /** 流月命中（scope month） */
+  month?: BaziHitMonth;
+  /** 解析出的触发字（原局目标字 + trigger.chars），如「日干丁」「酉」 */
+  triggerChars?: string[];
+  /** 分级的说明（anchor / 阶段门 / 反证），给站长调试看 */
+  gradeNoteZh?: string[];
+}
+
+/** 互证用的结构层：星动 / 宫动 / 岁运引动 / 原局结构响应 */
+export type BaziTimingLayer = "star" | "palace" | "stir" | "natal";
+
+/** 应期候选：一条应期命中落到的年（及月、日） */
+export interface BaziTimingCandidate {
+  ruleId: string;
+  /** 应事主题（规则的 eventTopic，缺省为规则 topic） */
+  topic: BaziRuleTopic;
+  /** 干支年（与 YearContext.year 同号） */
+  year: number;
+  /** 当年流年干支 */
+  yearGanzhi: string;
+  /** 当年所行大运干支（未起运为空） */
+  luckGanzhi?: string;
+  monthNo?: number;
+  monthGanzhi?: string;
+  /** 月的公历起止，如「4/5–5/4」 */
+  monthRangeZh?: string;
+  /** 触发日的干支表述，如「甲辰月庚日」（多组以「、」分隔） */
+  dayWhenZh?: string;
+  /** 触发日的公历日期（月/日） */
+  datesZh?: string[];
+  /** most = 同一主题同一年（月）有 ≥2 类结构层互证；possible = 其余 */
+  likelihood: "most" | "possible";
+  /** 互证用到的结构层（含义见 BaziTimingLayer） */
+  layers: BaziTimingLayer[];
+  /** 依据：规则命中依据 + 月 / 日触发 + 各结构层的证据 */
+  evidenceZh: string[];
+  eventZh?: string;
+  sensitivity: BaziRuleSensitivity;
 }
 
 export interface BaziMatchResult {
@@ -86,7 +208,37 @@ export interface BaziMatchResult {
   hits: BaziRuleHit[];
   /** 条件里用到了未登记谓词的规则（不算命中，也不静默丢弃） */
   unevaluable: { ruleId: string; reasonZh: string }[];
+  /** 应期候选（由 grade = timing 的命中下钻而来；见 collectTimingCandidates） */
+  timingCandidates?: BaziTimingCandidate[];
+  /** 被反证撤销的命中（给站长调试看） */
+  countered?: { ruleId: string; year: number | null; monthNo?: number; evidenceZh: string[] }[];
 }
 
-/** 匹配器签名（实现见 matcher.ts）：主体系命中时，被它 overrides 的补充规则命中要剔除。 */
-export type MatchBaziRules = (table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[]) => BaziMatchResult;
+/** 互证的主题星与宫位（缺省见 matcher 的 DEFAULT_TOPIC_STARS / DEFAULT_TOPIC_PALACES） */
+export interface BaziTimingCandidateOptions {
+  /** 每个主题最多几个「最可能」年份（缺省 3；超出的按证据层数降为 possible） */
+  maxMostYearsPerTopic?: number;
+  /** 主题 → 相关十神（星）；按性别给 */
+  topicStars?: Partial<Record<BaziRuleTopic, { male: string[]; female: string[] }>>;
+  /** 主题 → 宫位（原局柱位，看其地支） */
+  topicPalaces?: Partial<Record<BaziRuleTopic, Array<"year" | "month" | "day" | "hour">>>;
+}
+
+/** 匹配器选项（全部可选；不给时行为与旧版一致，只多出 grade / luckGanzhi 与应期候选） */
+export interface BaziMatchOptions {
+  /** 逐月判定用的流月上下文（getMonthsContext 的结果，可多年）；给了就不看 monthYears */
+  months?: MonthContext[];
+  /** 要逐月判定的干支年（如 baziMonthlyYears 的结果）；匹配器自己调 getMonthsContext。不给则不判月 */
+  monthYears?: number[];
+  /** 参与匹配的治理状态（缺省 verified、schoolSpecific；规则未写 status 按 verified） */
+  includeStatuses?: BaziRuleStatus[];
+  /** 计算层应期选项（传给 luckHalfOf / detectArrivals / daxianOf 等） */
+  timing?: TimingOptions;
+  /** 是否产出应期候选（缺省 true）；可给候选选项 */
+  candidates?: boolean | BaziTimingCandidateOptions;
+}
+
+/** 匹配器签名（实现见 matcher.ts）：主体系命中时，被它 overrides 的补充规则命中要剔除。第 5 个参数可选。 */
+export type MatchBaziRules = (
+  table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[], opts?: BaziMatchOptions,
+) => BaziMatchResult;

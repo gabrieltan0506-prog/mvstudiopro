@@ -1,26 +1,62 @@
 /**
- * 规则匹配器（实现 types.ts 的 MatchBaziRules）与规则表校验。
+ * 规则匹配器（实现 types.ts 的 MatchBaziRules）、规则表校验，以及应期候选的下钻（collectTimingCandidates）。
  *
- * - natal 规则判一次；luck / annual 规则对传入的每一年各判一次。
+ * - natal 规则判一次；luck / annual 规则对传入的每一年各判一次；month 规则对选项给出的每个流月各判一次（不给不判月）。
  * - 条件按三值逻辑（成立 / 不成立 / 无法判定）求值：谓词抛 BaziUndeterminedError 为「无法判定」，
  *   all / any / not 按 Kleene 规则传播；when 无法判定、或 when 成立而 unless 无法判定，规则进 unevaluable。
- * - unless 成立则规则不成立。
+ * - unless 成立则规则不成立；counter（反证）在命中后再判：成立则撤销该命中（进 countered），无法判定则命中降为线索。
  * - 用到未登记谓词或参数不合法的规则进 unevaluable（带原因），不算命中也不静默丢弃。
+ * - 治理状态：status 为 caseOnly / disputed 的规则默认不参与（includeStatuses 可放开，供考题台对比）。
  * - 主体系规则命中时剔除它 overrides 的补充规则命中：主体系 natal 命中剔除目标的全部命中；
- *   主体系逐年命中只剔除目标在同一年的命中。
+ *   主体系逐年命中只剔除目标在同一年的命中；逐月命中只剔除同一年同一月的命中。
  * - 按 topics 过滤；foundation 规则总是参与。规则限定性别而与命主不符的，直接跳过（不算 unevaluable）。
+ *   被 anchor 引用的原局规则即使主题不在 topics 内也会判（只用于阶段门，不进 hits）。
+ *
+ * 阶段门（逐年 / 逐月命中的分级 grade）：
+ * - 不带 anchor 的逐年 / 逐月规则一律记 clue（没有原局主题可依附）；
+ * - 带 anchor 的：anchor 成立（anchor.ruleId 的原局规则已命中；anchor.target 在原局选得出字；两者都给则都须成立），
+ *   且当年（当月）所行大运对 anchor 目标字（anchor.target，缺省 trigger.target）有 hard 到位、或与之构成干支关系
+ *   （天干合冲克、地支合冲刑害破等，跨层不受距离限制）→ timing；否则 clue。线索不出年份断语。
  */
-import type { BaziChart, YearContext } from "../bazi";
-import { BAZI_PREDICATES, BaziUndeterminedError, argsReferenceYear, type BaziPredicateDef } from "./predicates";
+import {
+  BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectRelationsWithExternal,
+  findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext,
+  type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TimingOptions, type TriggerDayGroup,
+  type YearContext,
+} from "../bazi";
+import {
+  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck,
+  natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
+} from "./predicates";
 import type {
-  BaziCond, BaziFactContext, BaziMatchResult, BaziRule, BaziRuleHit, BaziRuleTable, BaziRuleTopic, MatchBaziRules,
+  BaziCharSelector, BaziCond, BaziFactContext, BaziMatchOptions, BaziMatchResult, BaziRule, BaziRuleHit, BaziRuleStatus, BaziRuleTable,
+  BaziRuleTopic, BaziTimingCandidate, BaziTimingCandidateOptions, BaziTimingLayer, MatchBaziRules,
 } from "./types";
 import { BAZI_TOPICS } from "../baziDiagnosis";
+import { z } from "zod";
 
 const RULE_TOPICS: readonly BaziRuleTopic[] = [...BAZI_TOPICS, "foundation", "timing", "education", "other"];
 const LINEAGES = ["main", "supplementary"] as const;
 const SENSITIVITIES = ["none", "soften", "adminOnly"] as const;
-const SCOPES = ["natal", "luck", "annual"] as const;
+const SCOPES = ["natal", "luck", "annual", "month"] as const;
+const STATUSES: readonly BaziRuleStatus[] = ["verified", "schoolSpecific", "caseOnly", "disputed"];
+/** 缺省参与匹配的治理状态 */
+export const DEFAULT_INCLUDED_STATUSES: readonly BaziRuleStatus[] = ["verified", "schoolSpecific"];
+
+const TRIGGER_VIA = ["arrive", "release", "combine", "clash", "generate"] as const;
+const ARRIVAL_KINDS = ["sameChar", "lu", "yuanshen", "halfLu", "hiddenReveal", "rootLand"] as const;
+const GANZHI_CHARS = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥";
+
+const triggerSchema = z.strictObject({
+  target: charSelectorSchema.optional(),
+  chars: z.array(z.string().refine((c) => c.length === 1 && GANZHI_CHARS.indexOf(c) >= 0, "触发字须为单个天干或地支")).min(1).optional(),
+  via: z.array(z.enum(TRIGGER_VIA)).min(1).optional(),
+  tenGods: z.array(z.string().min(1)).min(1).optional(),
+  arrivalKinds: z.array(z.enum(ARRIVAL_KINDS)).min(1).optional(),
+  hardOnly: z.boolean().optional(),
+});
+const anchorSchema = z.strictObject({ ruleId: z.string().min(1).optional(), target: charSelectorSchema.optional() })
+  .refine((a) => a.ruleId !== undefined || a.target !== undefined, "anchor 至少给 ruleId / target 之一");
 
 // ---------------- 条件的静态校验 ----------------
 
@@ -50,11 +86,11 @@ export function validateBaziCond(cond: unknown, path = "when"): string[] {
   return [`${path}：未知的条件形状（应为 pred / all / any / not）`];
 }
 
-function condReferencesYear(c: BaziCond): boolean {
-  if ("pred" in c) return argsReferenceYear(c.pred, c.args ?? {});
-  if ("all" in c) return c.all.some(condReferencesYear);
-  if ("any" in c) return c.any.some(condReferencesYear);
-  return condReferencesYear(c.not);
+function condReferences(c: BaziCond, f: (pred: string, args: unknown) => boolean): boolean {
+  if ("pred" in c) return f(c.pred, c.args ?? {});
+  if ("all" in c) return c.all.some((x) => condReferences(x, f));
+  if ("any" in c) return c.any.some((x) => condReferences(x, f));
+  return condReferences(c.not, f);
 }
 
 /** 单条规则的问题清单（不含跨规则检查） */
@@ -70,14 +106,34 @@ function ruleIssues(rule: BaziRule): string[] {
   if (typeof r.conclusionZh !== "string" || !r.conclusionZh.trim()) out.push("conclusionZh 为空");
   if (typeof r.ruleZh !== "string" || !r.ruleZh.trim()) out.push("ruleZh 为空");
   if (!Array.isArray(r.sourceIds) || r.sourceIds.length === 0) out.push("sourceIds 为空（无法追溯）");
+  if (r.status !== undefined && !STATUSES.includes(r.status as BaziRuleStatus)) out.push(`status 无效：${String(r.status)}`);
+  if (r.eventZh !== undefined && (typeof r.eventZh !== "string" || !r.eventZh.trim())) out.push("eventZh 须为非空字符串");
+  if (r.eventTopic !== undefined && !(BAZI_TOPICS as readonly string[]).includes(r.eventTopic as string)) out.push(`eventTopic 无效：${String(r.eventTopic)}`);
   const whenIssues = validateBaziCond(r.when, "when");
   out.push(...whenIssues);
   const unlessIssues = r.unless === undefined ? [] : validateBaziCond(r.unless, "unless");
   out.push(...unlessIssues);
+  const counterIssues = r.counter === undefined ? [] : validateBaziCond(r.counter, "counter");
+  out.push(...counterIssues);
+  if (r.anchor !== undefined) {
+    const a = anchorSchema.safeParse(r.anchor);
+    if (!a.success) out.push(...a.error.issues.map((i) => `anchor 不合法 ${i.path.join(".") || "(anchor)"}：${i.message}`));
+    if (r.scope === "natal") out.push("natal 规则不用 anchor（anchor 只给逐年 / 逐月规则）");
+  }
+  if (r.trigger !== undefined) {
+    const t = triggerSchema.safeParse(r.trigger);
+    if (!t.success) out.push(...t.error.issues.map((i) => `trigger 不合法 ${i.path.join(".") || "(trigger)"}：${i.message}`));
+    if (r.scope === "natal") out.push("natal 规则不用 trigger");
+  }
   if (whenIssues.length === 0 && SCOPES.includes(r.scope as "natal")) {
-    const usesYear = condReferencesYear(rule.when) || (rule.unless !== undefined && unlessIssues.length === 0 && condReferencesYear(rule.unless));
-    if (rule.scope === "natal" && usesYear) out.push("scope 为 natal，但条件引用了大运 / 流年（原局判定时取不到）");
-    if (rule.scope !== "natal" && !condReferencesYear(rule.when)) out.push(`scope 为 ${rule.scope}，但 when 未涉及大运 / 流年（会逐年重复命中）`);
+    const usesYear = condReferences(rule.when, argsReferenceYear)
+      || (rule.unless !== undefined && unlessIssues.length === 0 && condReferences(rule.unless, argsReferenceYear));
+    if (rule.scope === "natal" && usesYear) out.push("scope 为 natal，但条件引用了大运 / 流年 / 流月（原局判定时取不到）");
+    if (rule.scope !== "natal" && !condReferences(rule.when, argsReferenceYear)) out.push(`scope 为 ${rule.scope}，但 when 未涉及大运 / 流年（会逐年重复命中）`);
+    if (rule.scope === "month" && !condReferences(rule.when, argsReferenceMonth)) out.push("scope 为 month，但 when 未涉及流月（会逐月重复命中）");
+    if (rule.scope !== "month" && condReferences(rule.when, (p, a) => argsReferenceMonth(p, a, true))) {
+      out.push(`scope 为 ${rule.scope}，但 when 引用了流月（只有 month 规则取得到）`);
+    }
   }
   if (r.overrides !== undefined && !Array.isArray(r.overrides)) out.push("overrides 必须是数组");
   return out;
@@ -87,7 +143,7 @@ function ruleIssues(rule: BaziRule): string[] {
 export function validateBaziRuleTable(table: BaziRuleTable): { ruleId: string; issuesZh: string[] }[] {
   const rules = Array.isArray(table?.rules) ? table.rules : [];
   const byId = new Map<string, BaziRule[]>();
-  for (const r of rules) byId.set(r?.id, [...(byId.get(r?.id) ?? []), r]);
+  for (const r of rules) byId.set(r?.id, (byId.get(r?.id) ?? []).concat([r]));
   const out: { ruleId: string; issuesZh: string[] }[] = [];
   if (!Array.isArray(table?.rules)) out.push({ ruleId: "(table)", issuesZh: ["rules 必须是数组"] });
   if (typeof table?.version !== "string" || !table.version) out.push({ ruleId: "(table)", issuesZh: ["version 缺失"] });
@@ -102,6 +158,12 @@ export function validateBaziRuleTable(table: BaziRuleTable): { ruleId: string; i
       if (t === rule.id) issues.push("overrides 指向自己");
     }
     if (rule?.overrides?.length && rule.lineage !== "main") issues.push("只有主体系规则可以 overrides");
+    const aid = rule?.anchor?.ruleId;
+    if (typeof aid === "string") {
+      const target = byId.get(aid)?.[0];
+      if (!target) issues.push(`anchor.ruleId 指向不存在的规则 ${aid}`);
+      else if (target.scope !== "natal") issues.push(`anchor.ruleId 须指向原局（natal）规则（${aid} 为 ${target.scope}）`);
+    }
     if (issues.length) out.push({ ruleId: id, issuesZh: issues });
   });
   return out;
@@ -152,58 +214,587 @@ export function describeCond(c: BaziCond): string {
   return `非[${describeCond(c.not)}]`;
 }
 
+function uniq(xs: string[]): string[] {
+  return xs.filter((x, i) => xs.indexOf(x) === i);
+}
+
 /** 某条规则在某个上下文中的判定结果 */
 function judge(rule: BaziRule, ctx: BaziFactContext): { hit: boolean; evidence: string[]; unknown?: string } {
   const w = evalCond(rule.when, ctx);
   if (w.v === false) return { hit: false, evidence: [] };
-  if (w.v === "unknown") return { hit: false, evidence: [], unknown: `条件无法判定：${Array.from(new Set(w.unknownReasons)).join("；")}` };
+  if (w.v === "unknown") return { hit: false, evidence: [], unknown: `条件无法判定：${uniq(w.unknownReasons).join("；")}` };
   if (rule.unless) {
     const u = evalCond(rule.unless, ctx);
     if (u.v === true) return { hit: false, evidence: [] };
-    if (u.v === "unknown") return { hit: false, evidence: [], unknown: `例外条件无法判定：${Array.from(new Set(u.unknownReasons)).join("；")}` };
+    if (u.v === "unknown") return { hit: false, evidence: [], unknown: `例外条件无法判定：${uniq(u.unknownReasons).join("；")}` };
   }
   return { hit: true, evidence: w.evidence };
 }
 
-export const matchBaziRules: MatchBaziRules = (table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[]): BaziMatchResult => {
+// ---------------- 阶段门 ----------------
+
+const POS_ZH: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年", monthFlow: "流月" };
+
+function natalPositioned(chart: BaziChart): PositionedPillar[] {
+  return NATAL_POSITIONS.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
+}
+
+function charZh(c: { position: string; kind: "stem" | "branch"; char: string }): string {
+  return `${POS_ZH[c.position] ?? c.position}${c.kind === "stem" ? "干" : "支"}${c.char}`;
+}
+
+/** 选原局字；判不了返回 null 与原因 */
+function trySelect(chart: BaziChart, sel: BaziCharSelector | undefined): { chars: BaziNatalChar[] | null; whyZh?: string } {
+  try {
+    return { chars: selectNatalChars(chart, sel) };
+  } catch (e) {
+    if (e instanceof BaziUndeterminedError) return { chars: null, whyZh: e.reasonZh };
+    throw e;
+  }
+}
+
+/** 大运柱对一组原局字的到位与关系（同一步大运缓存） */
+function luckTouches(chart: BaziChart, luck: { stem: Stem; branch: Branch; ganzhi: string }, targets: BaziNatalChar[], timing: TimingOptions | undefined): string[] {
+  const layer: PositionedPillar = { position: "luck", stem: luck.stem, branch: luck.branch };
+  const isT = (pos: string, kind: "stem" | "branch") => targets.some((t) => t.position === pos && t.kind === kind);
+  const out: string[] = [];
+  for (const a of detectArrivals(chart, layer, timing)) {
+    if (a.grade === "hard" && isT(a.target.position, a.target.kind)) out.push(`大运${luck.ganzhi}${a.by.kind === "stem" ? "干" : "支"}${a.by.char}对${charZh(a.target)}到位（${a.kind}）`);
+  }
+  const rels = detectRelationsWithExternal(natalPositioned(chart), [layer], { profile: chart.input?.structure?.relationProfile ?? "common" });
+  for (const r of rels.stems) {
+    const other = r.members.find((m) => m.position !== "luck");
+    if (other && r.members.some((m) => m.position === "luck") && isT(other.position, "stem")) out.push(`大运干${luck.stem}与${charZh({ position: other.position, kind: "stem", char: other.char })}${r.name}`);
+  }
+  for (const r of rels.branches) {
+    if (!r.members.some((m) => m.position === "luck")) continue;
+    const others = r.members.filter((m) => m.position !== "luck" && isT(m.position, "branch"));
+    if (others.length) out.push(`大运支${luck.branch}与${others.map((m) => charZh({ position: m.position, kind: "branch", char: m.char })).join("、")}${r.name}`);
+  }
+  return uniq(out);
+}
+
+interface GradeOut {
+  grade: "timing" | "clue";
+  notes: string[];
+  triggerChars?: string[];
+}
+
+function triggerTargetSel(rule: BaziRule): BaziCharSelector | undefined {
+  return rule.trigger?.target ?? rule.anchor?.target;
+}
+
+function gradeOf(rule: BaziRule, ctx: BaziFactContext, natalHitIds: Set<string>, cache: Map<string, string[]>): GradeOut {
+  const chart = ctx.chart;
+  const notes: string[] = [];
+  let triggerChars: string[] | undefined;
+  const tsel = triggerTargetSel(rule);
+  if (tsel || rule.trigger?.chars) {
+    const sel = tsel ? trySelect(chart, tsel).chars ?? [] : [];
+    triggerChars = sel.map((c) => charZh(c)).concat(rule.trigger?.chars ?? []);
+  }
+  if (!rule.anchor) return { grade: "clue", notes: ["无 anchor（不依附原局主题）"], triggerChars };
+  const a = rule.anchor;
+  if (a.ruleId !== undefined && !natalHitIds.has(a.ruleId)) return { grade: "clue", notes: [`anchor 原局规则 ${a.ruleId} 未命中`], triggerChars };
+  const gateSel = a.target ?? rule.trigger?.target;
+  let targets: BaziNatalChar[] | null = null;
+  if (gateSel) {
+    const s = trySelect(chart, gateSel);
+    if (s.chars === null) return { grade: "clue", notes: [`anchor 目标字判不了：${s.whyZh}`], triggerChars };
+    targets = s.chars;
+    if (a.target && !targets.length) return { grade: "clue", notes: ["anchor 目标字在原局不存在"], triggerChars };
+  }
+  if (!targets || !targets.length) return { grade: "clue", notes: ["anchor 无目标字，阶段门无从判"], triggerChars };
+  const lc = ctx.month ?? ctx.year;
+  const luck = lc ? currentLuck(lc) : null;
+  if (!luck) return { grade: "clue", notes: ["未起运（无大运）"], triggerChars };
+  const key = `${luck.ganzhi}|${targets.map((t) => `${t.position}.${t.kind}`).join(",")}`;
+  let touches = cache.get(key);
+  if (!touches) {
+    touches = luckTouches(chart, luck, targets, ctx.timing);
+    cache.set(key, touches);
+  }
+  if (!touches.length) return { grade: "clue", notes: [`大运${luck.ganzhi}对 anchor 目标字（${targets.map(charZh).join("、")}）无到位、无关系`], triggerChars };
+  notes.push(...touches);
+  if (a.ruleId) notes.push(`anchor 原局规则 ${a.ruleId} 已命中`);
+  return { grade: "timing", notes, triggerChars };
+}
+
+// ---------------- 匹配 ----------------
+
+export const matchBaziRules: MatchBaziRules = (table, chart, years, topics, opts: BaziMatchOptions = {}): BaziMatchResult => {
   const hits: BaziRuleHit[] = [];
   const unevaluable: BaziMatchResult["unevaluable"] = [];
+  const countered: NonNullable<BaziMatchResult["countered"]> = [];
   const wanted = new Set(topics);
-  for (const rule of table.rules) {
-    if (rule.topic !== "foundation" && !wanted.has(rule.topic)) continue;
+  const statuses = opts.includeStatuses ?? DEFAULT_INCLUDED_STATUSES;
+  const anchorIds = new Set<string>();
+  for (const r of table.rules) if (r?.anchor?.ruleId) anchorIds.add(r.anchor.ruleId);
+  const natalHitIds = new Set<string>();
+  const gateCache = new Map<string, string[]>();
+
+  const months: MonthContext[] = opts.months ?? (opts.monthYears ?? []).reduce<MonthContext[]>((acc, y) => acc.concat(getMonthsContext(chart, y)), []);
+  const yearByNum = new Map<number, YearContext>();
+  for (const y of years) yearByNum.set(y.year, y);
+  const yearFor = (n: number): YearContext | undefined => {
+    if (!yearByNum.has(n)) {
+      try {
+        yearByNum.set(n, getYearsContext(chart, { year: n })[0]);
+      } catch {
+        return undefined;
+      }
+    }
+    return yearByNum.get(n);
+  };
+
+  const active = (rule: BaziRule) => statuses.includes(rule.status ?? "verified");
+  const relevant = (rule: BaziRule) => rule.topic === "foundation" || wanted.has(rule.topic);
+  // 原局规则先判（阶段门要用 anchor 规则的命中）；被 anchor 引用的原局规则即使不在 topics 内也判
+  const ordered = table.rules.filter((r) => r?.scope === "natal").concat(table.rules.filter((r) => r?.scope !== "natal"));
+  for (const rule of ordered) {
+    const isAnchor = anchorIds.has(rule?.id);
+    if (!relevant(rule) && !(isAnchor && rule.scope === "natal")) continue;
+    if (!active(rule)) continue;
+    const emit = relevant(rule);
     const issues = ruleIssues(rule);
     if (issues.length) {
-      unevaluable.push({ ruleId: rule.id, reasonZh: issues.join("；") });
+      if (emit) unevaluable.push({ ruleId: rule.id, reasonZh: issues.join("；") });
       continue;
     }
     if (rule.gender && rule.gender !== chart.input.gender) continue;
-    const mk = (year: number | null, evidence: string[]): BaziRuleHit => ({
+    const unknowns = new Set<string>();
+    const base = (year: number | null, evidence: string[]): BaziRuleHit => ({
       ruleId: rule.id, topic: rule.topic, lineage: rule.lineage, sensitivity: rule.sensitivity, scope: rule.scope,
       year, conclusionZh: rule.conclusionZh, ruleZh: rule.ruleZh, evidenceZh: evidence,
     });
-    const unknowns = new Set<string>();
+    const settle = (ctx: BaziFactContext, hit: BaziRuleHit) => {
+      let downgrade: string | null = null;
+      if (rule.counter) {
+        const c = evalCond(rule.counter, ctx);
+        if (c.v === true) {
+          countered.push({ ruleId: rule.id, year: hit.year, ...(hit.month ? { monthNo: hit.month.monthNo } : {}), evidenceZh: c.evidence });
+          return;
+        }
+        if (c.v === "unknown") downgrade = `反证条件无法判定：${uniq(c.unknownReasons).join("；")}`;
+      }
+      if (rule.scope === "natal") {
+        natalHitIds.add(rule.id);
+        if (emit) hits.push(hit);
+        return;
+      }
+      const g = gradeOf(rule, ctx, natalHitIds, gateCache);
+      const lc = ctx.month ?? ctx.year;
+      const luck = lc ? currentLuck(lc) : null;
+      hit.grade = downgrade ? "clue" : g.grade;
+      hit.gradeNoteZh = downgrade ? g.notes.concat([downgrade]) : g.notes;
+      if (luck) hit.luckGanzhi = luck.ganzhi;
+      if (g.triggerChars?.length) hit.triggerChars = g.triggerChars;
+      hits.push(hit);
+    };
     if (rule.scope === "natal") {
-      const j = judge(rule, { chart });
-      if (j.hit) hits.push(mk(null, j.evidence));
+      const ctx: BaziFactContext = { chart, timing: opts.timing };
+      const j = judge(rule, ctx);
+      if (j.hit) settle(ctx, base(null, j.evidence));
       if (j.unknown) unknowns.add(j.unknown);
+    } else if (rule.scope === "month") {
+      for (const m of months) {
+        const ctx: BaziFactContext = { chart, year: yearFor(m.ganzhiYear), month: m, timing: opts.timing };
+        const j = judge(rule, ctx);
+        if (j.hit) {
+          const h = base(m.ganzhiYear, j.evidence);
+          h.month = { monthNo: m.monthNo, ganzhi: m.monthFlow.ganzhi, rangeZh: m.rangeLabel };
+          settle(ctx, h);
+        }
+        if (j.unknown) unknowns.add(`${m.ganzhiYear} 年第 ${m.monthNo} 月（${m.monthFlow.ganzhi}）${j.unknown}`);
+      }
     } else {
       for (const y of years) {
-        const j = judge(rule, { chart, year: y });
-        if (j.hit) hits.push(mk(y.year, j.evidence));
+        const ctx: BaziFactContext = { chart, year: y, timing: opts.timing };
+        const j = judge(rule, ctx);
+        if (j.hit) settle(ctx, base(y.year, j.evidence));
         if (j.unknown) unknowns.add(`${y.year} 年${j.unknown}`);
       }
     }
-    if (unknowns.size) unevaluable.push({ ruleId: rule.id, reasonZh: Array.from(unknowns).join("；") });
+    if (unknowns.size && emit) unevaluable.push({ ruleId: rule.id, reasonZh: Array.from(unknowns).join("；") });
   }
   // 主体系覆盖补充体系
-  const byId = new Map(table.rules.map((r) => [r.id, r]));
+  const byId = new Map(table.rules.map((r) => [r.id, r] as const));
   const drop = new Set<BaziRuleHit>();
   for (const h of hits) {
     if (h.lineage !== "main") continue;
     for (const t of byId.get(h.ruleId)?.overrides ?? []) {
       if (byId.get(t)?.lineage !== "supplementary") continue;
-      for (const x of hits) if (x.ruleId === t && (h.year === null || x.year === h.year)) drop.add(x);
+      for (const x of hits) {
+        if (x.ruleId !== t) continue;
+        if (h.year === null || (x.year === h.year && (!h.month || x.month?.monthNo === h.month.monthNo))) drop.add(x);
+      }
     }
   }
-  return { tableVersion: table.version, hits: hits.filter((h) => !drop.has(h)), unevaluable };
+  const result: BaziMatchResult = { tableVersion: table.version, hits: hits.filter((h) => !drop.has(h)), unevaluable };
+  if (countered.length) result.countered = countered;
+  if (opts.candidates !== false) {
+    const co = typeof opts.candidates === "object" ? opts.candidates : {};
+    result.timingCandidates = collectTimingCandidates(table, result, chart, { ...co, years: Array.from(yearByNum.values()), months, timing: opts.timing });
+  }
+  return result;
 };
+
+// ---------------- 应期候选 ----------------
+
+/**
+ * 互证用的主题星（相对日主的十神；外部通行六亲星，待视频确认——课程视频已讲的：财星不论男女都代表感情（第 3 课））。
+ * health 取日主本身与比劫（身体），career 取官杀与印（第 3 课：印代表工作、单位）。
+ */
+export const DEFAULT_TOPIC_STARS: Partial<Record<BaziRuleTopic, { male: string[]; female: string[] }>> = {
+  relationship: { male: ["财"], female: ["官杀", "财"] },
+  wealth: { male: ["财"], female: ["财"] },
+  career: { male: ["官杀", "印"], female: ["官杀", "印"] },
+  health: { male: ["日主", "比劫"], female: ["日主", "比劫"] },
+  elders: { male: ["印", "偏财"], female: ["印", "偏财"] },
+  children: { male: ["官杀"], female: ["食伤"] },
+  education: { male: ["印"], female: ["印"] },
+};
+
+/** 互证用的主题宫位（日支为夫妻宫：课程视频第 1 课；其余为外部通行，待视频确认） */
+export const DEFAULT_TOPIC_PALACES: Partial<Record<BaziRuleTopic, Array<"year" | "month" | "day" | "hour">>> = {
+  relationship: ["day"],
+  children: ["hour"],
+  elders: ["year", "month"],
+  career: ["month"],
+  education: ["month"],
+  health: ["day"],
+};
+
+const PALACE_RELATIONS = ["sixClash", "sixCombine", "punishment", "triplePunishment", "harm"];
+const DAY_KIND_ORDER = ["sameChar", "lu", "yuanshen", "clash", "combine"];
+
+/** collectTimingCandidates 的选项 */
+export interface CollectTimingOptions extends BaziTimingCandidateOptions {
+  /** 已算好的流年上下文（缺省按需调 getYearsContext） */
+  years?: YearContext[];
+  /** 已算好的流月上下文（缺省按需调 getMonthsContext） */
+  months?: MonthContext[];
+  timing?: TimingOptions;
+}
+
+function pairIn<T>(a: T, b: T, list: ReadonlyArray<readonly [T, T, ...unknown[]]>): boolean {
+  return list.some((x) => (x[0] === a && x[1] === b) || (x[0] === b && x[1] === a));
+}
+
+/**
+ * 应期候选：对每个 grade = timing 的逐年 / 逐月命中下钻到月、日，并按结构层互证定 likelihood。纯函数。
+ *
+ * 1. 取月：逐年命中若规则声明了 trigger（目标字缺省取 anchor.target），取该年流月中对目标字有触发（到位 / 解除 / 合 / 冲 / 生，
+ *    或流月干支为 trigger.chars 之一）的月；没有触发月则只出到年的候选。逐月命中直接取所在月。
+ * 2. 取日：对每个取出的月，用 findTriggerDays 找触发日（到位类取 同字 / 禄 / 原身，合取合，冲取冲，解除取冲与合；
+ *    「生」只到月），每个目标字只取最直接的一类，拼出 dayWhenZh（如「甲辰月庚日」）与 datesZh。
+ * 3. 互证（同一主题同一年；到月的再加上该月）：四类结构层——
+ *    星动 = 流年（流月）天干的十神属主题星，或流年（流月）对属主题星的原局字 hard 到位；
+ *    宫动 = 流年（流月）地支与主题宫位（原局地支）冲 / 合 / 刑 / 害；
+ *    岁运引动 = 流年（流月）解除相关原局字的「待」、填实相关虚透之干、或使相关墓库较上一层改变状态；
+ *    原局结构响应 = 规则的 anchor.ruleId 原局规则命中。
+ *    「相关原局字」= anchor / trigger 目标字 + 属主题星的原局字。≥ 2 类 → most，否则 possible。
+ * 4. 每个主题「最可能」的年份最多 maxMostYearsPerTopic（缺省 3）个：按层数、候选数、年份先后取前几个，其余降为 possible。
+ * 结果按 年、月、likelihood（most 在前）、规则 id 排序；同一规则同一步大运的重复年带 luckGanzhi 供下游合并。
+ */
+export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchResult, chart: BaziChart, opts: CollectTimingOptions = {}): BaziTimingCandidate[] {
+  const rules = new Map(table.rules.map((r) => [r.id, r] as const));
+  const gender = chart.input.gender;
+  const stars = { ...DEFAULT_TOPIC_STARS, ...(opts.topicStars ?? {}) };
+  const palaces = { ...DEFAULT_TOPIC_PALACES, ...(opts.topicPalaces ?? {}) };
+  const natalHit = new Set(result.hits.filter((h) => h.year === null).map((h) => h.ruleId));
+  const allNatal = natalCharsOf(chart);
+  const dm = chart.dayMaster.stem;
+
+  const yearMap = new Map<number, YearContext>();
+  for (const y of opts.years ?? []) yearMap.set(y.year, y);
+  const yearCtx = (n: number): YearContext | null => {
+    if (!yearMap.has(n)) {
+      try {
+        yearMap.set(n, getYearsContext(chart, { year: n })[0]);
+      } catch {
+        return null;
+      }
+    }
+    return yearMap.get(n) ?? null;
+  };
+  const monthMap = new Map<number, MonthContext[]>();
+  for (const m of opts.months ?? []) monthMap.set(m.ganzhiYear, (monthMap.get(m.ganzhiYear) ?? []).concat([m]));
+  const monthsOfYear = (n: number): MonthContext[] => {
+    const have = monthMap.get(n);
+    if (have && have.length === 12) return have;
+    try {
+      const ms = getMonthsContext(chart, n);
+      monthMap.set(n, ms);
+      return ms;
+    } catch {
+      return have ?? [];
+    }
+  };
+
+  const starsOf = (topic: BaziRuleTopic): string[] => {
+    const s = stars[topic];
+    return s ? (gender === "female" ? s.female : s.male) : [];
+  };
+  const select = (sel: BaziCharSelector | undefined): BaziNatalChar[] => (sel ? trySelect(chart, sel).chars ?? [] : []);
+  const sameChar = (a: { position: string; kind: string }, b: { position: string; kind: string }) => a.position === b.position && a.kind === b.kind;
+
+  interface Draft {
+    hit: BaziRuleHit;
+    rule: BaziRule;
+    topic: BaziRuleTopic;
+    month: MonthContext | null;
+    monthEvidence: string[];
+    dayWhenZh?: string;
+    datesZh?: string[];
+    natalLayer: boolean;
+    relevant: BaziNatalChar[];
+  }
+  const drafts: Draft[] = [];
+
+  // 1–2：取月、取日
+  for (const hit of result.hits) {
+    if (hit.grade !== "timing" || hit.year === null) continue;
+    const rule = rules.get(hit.ruleId);
+    if (!rule) continue;
+    const topic: BaziRuleTopic = rule.eventTopic ?? rule.topic;
+    const trig = rule.trigger;
+    const tsel = triggerTargetSel(rule);
+    const targets = select(tsel);
+    const starChars = allNatal.filter((c) => selMatches(starsOf(topic), c.tenGod));
+    const relevant = targets.concat(select(rule.anchor?.target)).concat(starChars).filter((c, i, xs) => xs.findIndex((x) => sameChar(x, c)) === i);
+    const natalLayer = !!rule.anchor?.ruleId && natalHit.has(rule.anchor.ruleId);
+    const mk = (month: MonthContext | null, monthEvidence: string[]): Draft => ({ hit, rule, topic, month, monthEvidence, natalLayer, relevant });
+    const drill = (d: Draft) => {
+      if (!d.month || !trig) return d;
+      const days = triggerDays(chart, d.month, trig, targets, opts.timing);
+      if (days.groups.length) {
+        d.dayWhenZh = uniq(days.groups.map((g) => g.whenZh)).join("、");
+        d.datesZh = days.dates;
+      }
+      return d;
+    };
+    if (hit.month) {
+      const m = monthsOfYear(hit.year).find((x) => x.monthNo === hit.month!.monthNo) ?? null;
+      drafts.push(drill(mk(m, [])));
+      continue;
+    }
+    if (!trig) {
+      drafts.push(mk(null, []));
+      continue;
+    }
+    const picked: Draft[] = [];
+    for (const m of monthsOfYear(hit.year)) {
+      const ev = monthTrigger(chart, m, trig, targets, opts.timing);
+      if (ev.length) picked.push(drill(mk(m, ev)));
+    }
+    if (picked.length) for (const d of picked) drafts.push(d);
+    else drafts.push(mk(null, ["本年流月未见触发字到位或解除"]));
+  }
+
+  // 3：结构层
+  const layerCache = new Map<string, { layers: BaziTimingLayer[]; ev: string[] }>();
+  const relevantByGroup = new Map<string, BaziNatalChar[]>();
+  for (const d of drafts) {
+    const k = `${d.topic}|${d.hit.year}`;
+    const cur = relevantByGroup.get(k) ?? [];
+    relevantByGroup.set(k, cur.concat(d.relevant.filter((c) => !cur.some((x) => sameChar(x, c)))));
+  }
+  const structLayers = (topic: BaziRuleTopic, year: number, month: MonthContext | null): { layers: BaziTimingLayer[]; ev: string[] } => {
+    const key = `${topic}|${year}|${month ? month.monthNo : 0}`;
+    const hitCache = layerCache.get(key);
+    if (hitCache) return hitCache;
+    const rel = relevantByGroup.get(`${topic}|${year}`) ?? [];
+    const isRel = (r: { position: string; kind: string }) => rel.some((c) => sameChar(c, r));
+    const st = starsOf(topic);
+    const layers: BaziTimingLayer[] = [];
+    const ev: string[] = [];
+    const y = yearCtx(year);
+    const pos = month ? "monthFlow" : "annual";
+    const pillar = month ? month.monthFlow : y ? y.annual : annualPillar(year, dm);
+    const lc: { relations: YearContext["relations"]; pendingRelease: YearContext["pendingRelease"]; fillVirtual: YearContext["fillVirtual"]; tombStates: YearContext["tombStates"] } | null = month ?? y;
+    const label = month ? `流月${pillar.ganzhi}` : `流年${pillar.ganzhi}`;
+    // 星动
+    const starEv: string[] = [];
+    if (st.length) {
+      const g = pillar.stemTenGod;
+      if (g !== "日主" && selMatches(st, g)) starEv.push(`${label}天干${pillar.stem}为${g}（星透）`);
+      for (const a of detectArrivals(chart, { position: pos, stem: pillar.stem, branch: pillar.branch }, opts.timing)) {
+        if (a.grade === "hard" && selMatches(st, a.target.tenGod)) starEv.push(`${label}对${charZh(a.target)}（${a.target.tenGod}）到位（${a.kind}）`);
+      }
+    }
+    if (starEv.length) { layers.push("star"); ev.push(...uniq(starEv)); }
+    // 宫动
+    const pal = palaces[topic] ?? [];
+    const palEv: string[] = [];
+    if (lc && pal.length) {
+      for (const r of lc.relations.branches) {
+        if (!PALACE_RELATIONS.includes(r.type) || !r.members.some((m) => m.position === pos)) continue;
+        const hitPal = r.members.filter((m) => (pal as string[]).includes(m.position));
+        if (hitPal.length) palEv.push(`${label}支${pillar.branch}与${hitPal.map((m) => charZh({ position: m.position, kind: "branch", char: m.char })).join("、")}（宫）${r.name}`);
+      }
+    }
+    if (palEv.length) { layers.push("palace"); ev.push(...uniq(palEv)); }
+    // 岁运引动
+    const stirEv: string[] = [];
+    if (lc) {
+      for (const r of lc.pendingRelease) if (r.by.position === pos && isRel(r.target)) stirEv.push(`${label}解除${charZh(r.target)}（${r.kind} → ${r.relation}）`);
+      for (const f of lc.fillVirtual) if (f.type === "fill" && f.by.position === pos && isRel({ position: f.stemPosition, kind: "stem" })) stirEv.push(`${label}填实${POS_ZH[f.stemPosition] ?? f.stemPosition}干${f.stem}`);
+      const snaps = lc.tombStates;
+      const li = snaps.findIndex((s) => s.layer === pos);
+      if (li > 0) {
+        for (const t of snaps[li].tombs) {
+          const prev = snaps[li - 1].tombs.find((x) => x.position === t.position && x.branch === t.branch);
+          if ((prev?.state ?? "idle") === t.state) continue;
+          const holds = t.hiddenStems.some((h) => h.tenGod && selMatches(st, h.tenGod))
+            || t.entrants.some((e) => e.effective && isRel(e))
+            || isRel({ position: String(t.position), kind: "branch" });
+          if (holds) stirEv.push(`${POS_ZH[String(t.position)] ?? t.position}支${t.branch}库：${prev?.state ?? "idle"} → ${t.state}`);
+        }
+      }
+    }
+    if (stirEv.length) { layers.push("stir"); ev.push(...uniq(stirEv)); }
+    const out = { layers, ev };
+    layerCache.set(key, out);
+    return out;
+  };
+
+  const groupNatal = new Map<string, boolean>();
+  for (const d of drafts) {
+    const k = `${d.topic}|${d.hit.year}`;
+    groupNatal.set(k, (groupNatal.get(k) ?? false) || d.natalLayer);
+  }
+  const ORDER: BaziTimingLayer[] = ["star", "palace", "stir", "natal"];
+  const cands: BaziTimingCandidate[] = drafts.map((d) => {
+    const year = d.hit.year!;
+    const y = yearCtx(year);
+    const ys = structLayers(d.topic, year, null);
+    const ms = d.month ? structLayers(d.topic, year, d.month) : { layers: [] as BaziTimingLayer[], ev: [] as string[] };
+    const set = ys.layers.concat(ms.layers);
+    if (groupNatal.get(`${d.topic}|${year}`)) set.push("natal");
+    const layers = ORDER.filter((l) => set.includes(l));
+    const evidenceZh = d.hit.evidenceZh.concat(d.monthEvidence, ys.ev, ms.ev, d.natalLayer ? [`原局规则 ${d.rule.anchor!.ruleId} 命中`] : []);
+    const c: BaziTimingCandidate = {
+      ruleId: d.rule.id, topic: d.topic, year,
+      yearGanzhi: (y ? y.annual : annualPillar(year, dm)).ganzhi,
+      likelihood: layers.length >= 2 ? "most" : "possible",
+      layers, evidenceZh: uniq(evidenceZh), sensitivity: d.rule.sensitivity,
+    };
+    if (d.hit.luckGanzhi) c.luckGanzhi = d.hit.luckGanzhi;
+    if (d.month) {
+      c.monthNo = d.month.monthNo;
+      c.monthGanzhi = d.month.monthFlow.ganzhi;
+      c.monthRangeZh = d.month.rangeLabel;
+    }
+    if (d.dayWhenZh) c.dayWhenZh = d.dayWhenZh;
+    if (d.datesZh) c.datesZh = d.datesZh;
+    if (d.rule.eventZh) c.eventZh = d.rule.eventZh;
+    return c;
+  });
+
+  // 4：每主题最可能年份上限
+  const cap = opts.maxMostYearsPerTopic ?? 3;
+  const byTopic = new Map<string, Map<number, BaziTimingCandidate[]>>();
+  for (const c of cands) {
+    if (c.likelihood !== "most") continue;
+    const t = byTopic.get(c.topic) ?? new Map<number, BaziTimingCandidate[]>();
+    t.set(c.year, (t.get(c.year) ?? []).concat([c]));
+    byTopic.set(c.topic, t);
+  }
+  byTopic.forEach((ys) => {
+    const ranked = Array.from(ys.keys()).sort((a, b) => {
+      const la = Math.max(...ys.get(a)!.map((c) => c.layers.length));
+      const lb = Math.max(...ys.get(b)!.map((c) => c.layers.length));
+      return lb - la || ys.get(b)!.length - ys.get(a)!.length || a - b;
+    });
+    ranked.slice(cap).forEach((yr) => {
+      for (const c of ys.get(yr)!) {
+        c.likelihood = "possible";
+        c.evidenceZh.push(`超出每主题「最可能」年份上限（${cap}），降为 possible`);
+      }
+    });
+  });
+  const rank = (c: BaziTimingCandidate) => (c.likelihood === "most" ? 0 : 1);
+  return cands.sort((a, b) => a.year - b.year || (a.monthNo ?? 0) - (b.monthNo ?? 0) || rank(a) - rank(b) || (a.ruleId < b.ruleId ? -1 : a.ruleId > b.ruleId ? 1 : 0));
+}
+
+/** 流月对触发目标的作用（非空 = 本月触发） */
+/** trigger.via 缺省：给了 chars / tenGods 时只认它们（不另加到位 / 解除），否则 arrive + release */
+function viaOf(trig: NonNullable<BaziRule["trigger"]>): string[] {
+  return trig.via ?? (trig.chars || trig.tenGods ? [] : ["arrive", "release"]);
+}
+
+function monthTrigger(chart: BaziChart, m: MonthContext, trig: NonNullable<BaziRule["trigger"]>, targets: BaziNatalChar[], timing: TimingOptions | undefined): string[] {
+  const via = viaOf(trig);
+  const f = m.monthFlow;
+  const label = `流月${f.ganzhi}`;
+  const isT = (r: { position: string; kind: string }) => targets.some((t) => t.position === r.position && t.kind === r.kind);
+  const out: string[] = [];
+  if (via.includes("arrive")) {
+    const kinds = trig.arrivalKinds ?? ["sameChar", "lu", "yuanshen"];
+    for (const a of detectArrivals(chart, { position: "monthFlow", stem: f.stem, branch: f.branch }, timing)) {
+      if (kinds.includes(a.kind) && (trig.hardOnly === false || a.grade === "hard") && isT(a.target)) out.push(`${label}对${charZh(a.target)}到位（${a.kind}）`);
+    }
+  }
+  if (via.includes("release")) {
+    for (const r of m.pendingRelease) if (r.by.position === "monthFlow" && isT(r.target)) out.push(`${label}解除${charZh(r.target)}的${r.kind}（${r.relation}）`);
+  }
+  for (const t of targets) {
+    if (via.includes("combine")) {
+      if (t.kind === "stem" && pairIn(t.char as Stem, f.stem, STEM_COMBINES)) out.push(`${label}干${f.stem}合${charZh(t)}`);
+      if (t.kind === "branch" && pairIn(t.char as Branch, f.branch, BRANCH_SIX_COMBINES)) out.push(`${label}支${f.branch}合${charZh(t)}`);
+    }
+    if (via.includes("clash")) {
+      if (t.kind === "stem" && pairIn(t.char as Stem, f.stem, STEM_CLASHES)) out.push(`${label}干${f.stem}冲${charZh(t)}`);
+      if (t.kind === "branch" && pairIn(t.char as Branch, f.branch, BRANCH_CLASHES)) out.push(`${label}支${f.branch}冲${charZh(t)}`);
+    }
+    if (via.includes("generate")) {
+      if (generates(f.stemElement, t.element)) out.push(`${label}干${f.stem}（${f.stemElement}）生${charZh(t)}`);
+      if (generates(f.branchElement, t.element)) out.push(`${label}支${f.branch}（${f.branchElement}）生${charZh(t)}`);
+    }
+  }
+  for (const c of trig.chars ?? []) if (c === f.stem || c === f.branch) out.push(`${label}见触发字${c}`);
+  if (trig.tenGods) {
+    const bg = f.hiddenStems[0].tenGod;
+    if (f.stemTenGod !== "日主" && selMatches(trig.tenGods, f.stemTenGod)) out.push(`${label}天干${f.stem}为${f.stemTenGod}`);
+    if (selMatches(trig.tenGods, bg)) out.push(`${label}地支${f.branch}本气为${bg}`);
+  }
+  return uniq(out);
+}
+
+/** 某月的触发日：每个目标字只取最直接的一类（同字 > 禄 > 原身 > 冲 > 合） */
+function triggerDays(chart: BaziChart, m: MonthContext, trig: NonNullable<BaziRule["trigger"]>, targets: BaziNatalChar[], timing: TimingOptions | undefined): { groups: TriggerDayGroup[]; dates: string[] } {
+  const via = viaOf(trig);
+  const kinds: string[] = [];
+  if (via.includes("arrive")) kinds.push("sameChar", "lu", "yuanshen");
+  if (via.includes("clash") || via.includes("release")) kinds.push("clash");
+  if (via.includes("combine") || via.includes("release")) kinds.push("combine");
+  const groups: TriggerDayGroup[] = [];
+  const pickBest = (gs: TriggerDayGroup[]) => {
+    const ok = gs.filter((g) => kinds.includes(g.kind));
+    if (!ok.length) return;
+    const best = Math.min(...ok.map((g) => DAY_KIND_ORDER.indexOf(g.kind)));
+    for (const g of ok) if (DAY_KIND_ORDER.indexOf(g.kind) === best) groups.push(g);
+  };
+  if (kinds.length) for (const t of targets) pickBest(findTriggerDays(chart, m.ganzhiYear, m.monthNo, { position: t.position, kind: t.kind }, timing));
+  if (trig.chars?.length) {
+    for (const g of findTriggerDays(chart, m.ganzhiYear, m.monthNo, { chars: trig.chars }, timing)) if (g.kind === "sameChar") groups.push(g);
+  }
+  if (trig.tenGods) {
+    const gz = m.monthFlow.ganzhi;
+    for (const d of getDaysOfMonth(chart, m.ganzhiYear, m.monthNo)) {
+      if (!selMatches(trig.tenGods, d.stemTenGod)) continue;
+      let g = groups.find((x) => x.by.char === d.stem && x.kind === "sameChar" && x.target.position === null);
+      if (!g) {
+        g = { target: { char: d.stem, kind: "stem", position: null }, kind: "sameChar", by: { kind: "stem", char: d.stem }, whenZh: `${gz}月${d.stem}日`, datesZh: [], dates: [], boundaryDatesZh: [], basis: { source: "external", noteZh: "日干十神触发（规则层）" } };
+        groups.push(g);
+      }
+      g.datesZh.push(d.label);
+      g.dates.push(d.date);
+    }
+  }
+  const all: Array<{ y: number; m: number; d: number; zh: string }> = [];
+  for (const g of groups) g.dates.forEach((d, i) => { if (!all.some((x) => x.zh === g.datesZh[i])) all.push({ y: d.year, m: d.month, d: d.day, zh: g.datesZh[i] }); });
+  all.sort((a, b) => a.y - b.y || a.m - b.m || a.d - b.d);
+  return { groups, dates: all.map((x) => x.zh) };
+}

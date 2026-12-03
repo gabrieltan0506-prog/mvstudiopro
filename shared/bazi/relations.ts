@@ -24,6 +24,32 @@ export interface PositionedPillar {
   branch: Branch;
 }
 
+/**
+ * 作用距离（1.2.0 起）：
+ * - samePillar：同柱干支；adjacent：相邻柱；gap1：隔一柱；gap2：隔两柱（年与时）；
+ * - crossLayer：成员中有原局以外的位置（大运、流年、流月等）。
+ * 原局以 年 月 日 时 的柱序计算。三元组关系按成员排序后相邻两成员间的最大间隔计（链式相连），
+ * 例如 年 月 时 三合 = 月与时隔一柱 → gap1。
+ */
+export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "crossLayer";
+
+/**
+ * 关系口径（1.2.0 起）：
+ * - common（默认）：引擎原有的通行口径——六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑。
+ * - mangpai：外部公开实现中的「盲派口径」（待视频确认，非课程定论）：
+ *   破只有 子卯、卯午；子卯算破不算刑；不计自刑；三刑不全时 寅巳按穿、寅申按冲、巳申按合、丑未按冲
+ *   （即这几对不再另列相刑），丑戌、未戌 两两仍按刑；三字齐全才列三刑。
+ *   注：课程视频第 3 课只举过子卯、卯午两组相破（原话是「比如说」，未说只有这两组）。
+ * 暗合组数另见 extras 的 hiddenCombineMode，不在此处。
+ */
+export type RelationProfile = "common" | "mangpai";
+
+/** 关系检测选项 */
+export interface RelationOptions {
+  /** 关系口径（默认 common，结果与 1.1.0 完全一致，只多出 distance / effective 两个字段） */
+  profile?: RelationProfile;
+}
+
 /** 关系成员 */
 export interface RelationMember {
   position: Position;
@@ -55,6 +81,13 @@ export interface StemRelation {
   samePolarity?: boolean;
   /** 相克同时也是天干四冲之一 */
   isAlsoClash?: boolean;
+  /** 作用距离（1.2.0 起） */
+  distance?: RelationDistance;
+  /**
+   * 是否在原局起作用（1.2.0 起）：原局内隔两柱为 false（课程视频第 1 课 43:09、第 2 课 38:40：
+   * 隔两柱原局不作用，要大运流年来才作用）；其余为 true。只是标注，关系照常列出。
+   */
+  effective?: boolean;
 }
 
 /** 地支关系 */
@@ -72,6 +105,10 @@ export interface BranchRelation {
   to?: Position;
   /** 细分名，如 无恩之刑 / 恃势之刑 / 无礼之刑、生旺半合 / 旺墓半合 */
   subtype?: string;
+  /** 作用距离（1.2.0 起，见 {@link RelationDistance}） */
+  distance?: RelationDistance;
+  /** 是否在原局起作用（1.2.0 起，见 StemRelation.effective） */
+  effective?: boolean;
 }
 
 /** 全部关系 */
@@ -126,6 +163,51 @@ export const BRANCH_HARMS: ReadonlyArray<readonly [Branch, Branch]> = [
 export const BRANCH_DESTRUCTIONS: ReadonlyArray<readonly [Branch, Branch]> = [
   ["子", "酉"], ["卯", "午"], ["辰", "丑"], ["未", "戌"], ["寅", "亥"], ["巳", "申"],
 ];
+/** mangpai 口径的相破（不分方向）：子卯、卯午（待视频确认） */
+export const BRANCH_DESTRUCTIONS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
+  ["子", "卯"], ["卯", "午"],
+];
+/** mangpai 口径下两字即刑的组（其余三刑成员两两不另列刑）：丑戌、未戌（待视频确认） */
+export const BRANCH_PAIR_PUNISHMENTS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
+  ["丑", "戌"], ["戌", "未"],
+];
+
+/** 原局柱序（年 0、月 1、日 2、时 3） */
+const NATAL_ORDER: Record<string, number> = { year: 0, month: 1, day: 2, hour: 3 };
+
+/** 是否原局四柱的位置 */
+export function isNatalPosition(p: Position): boolean {
+  return Object.prototype.hasOwnProperty.call(NATAL_ORDER, p);
+}
+
+const GAP_NAME: RelationDistance[] = ["samePillar", "adjacent", "gap1", "gap2"];
+
+/** 两个位置之间的作用距离 */
+export function pillarDistance(a: Position, b: Position): RelationDistance {
+  if (!isNatalPosition(a) || !isNatalPosition(b)) return "crossLayer";
+  return GAP_NAME[Math.abs(NATAL_ORDER[a] - NATAL_ORDER[b])];
+}
+
+/** 一组成员的作用距离（三元组按链式相连的最大间隔） */
+export function relationDistance(members: readonly RelationMember[]): RelationDistance {
+  if (members.some((m) => !isNatalPosition(m.position))) return "crossLayer";
+  const idx = members.map((m) => NATAL_ORDER[m.position]).sort((x, y) => x - y);
+  let gap = 0;
+  for (let i = 1; i < idx.length; i++) gap = Math.max(gap, idx[i] - idx[i - 1]);
+  return GAP_NAME[gap];
+}
+
+/** 某距离在原局是否起作用：隔两柱不作用（课程视频第 1、2 课定论），其余起作用 */
+export function isDistanceEffective(d: RelationDistance): boolean {
+  return d !== "gap2";
+}
+
+function withDistance<T extends { members: RelationMember[]; distance?: RelationDistance; effective?: boolean }>(r: T): T {
+  const distance = relationDistance(r.members);
+  r.distance = distance;
+  r.effective = isDistanceEffective(distance);
+  return r;
+}
 
 function samePair<T>(a: T, b: T, x: T, y: T): boolean {
   return (a === x && b === y) || (a === y && b === x);
@@ -134,7 +216,7 @@ function samePair<T>(a: T, b: T, x: T, y: T): boolean {
 // ---------------- 检测 ----------------
 
 /** 天干两两关系 */
-export function detectStemRelations(pillars: readonly PositionedPillar[]): StemRelation[] {
+export function detectStemRelations(pillars: readonly PositionedPillar[], _opts: RelationOptions = {}): StemRelation[] {
   const out: StemRelation[] = [];
   for (let i = 0; i < pillars.length; i++) {
     for (let j = i + 1; j < pillars.length; j++) {
@@ -164,11 +246,12 @@ export function detectStemRelations(pillars: readonly PositionedPillar[]): StemR
       }
     }
   }
-  return out;
+  return out.map(withDistance);
 }
 
-/** 地支关系（两两 + 三元组） */
-export function detectBranchRelations(pillars: readonly PositionedPillar[]): BranchRelation[] {
+/** 地支关系（两两 + 三元组）；opts.profile 见 {@link RelationProfile} */
+export function detectBranchRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): BranchRelation[] {
+  const mangpai = opts.profile === "mangpai";
   const out: BranchRelation[] = [];
   const n = pillars.length;
   const mem = (p: PositionedPillar): RelationMember => ({ position: p.position, char: p.branch });
@@ -199,6 +282,14 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[]): Bra
       }
       // 相刑（两两）
       for (const [p, q, r, sub] of BRANCH_TRIPLE_PUNISHMENTS) {
+        if (mangpai) {
+          if (sub !== "恃势之刑") continue;
+          for (const [x, y] of BRANCH_PAIR_PUNISHMENTS_MANGPAI) {
+            if (A === x && B === y) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: a.position, to: b.position });
+            else if (B === x && A === y) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: b.position, to: a.position });
+          }
+          continue;
+        }
         const cyc: Array<[Branch, Branch]> = [[p, q], [q, r], [r, p]];
         for (const [from, to] of cyc) {
           if (A === from && B === to) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: a.position, to: b.position });
@@ -207,7 +298,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[]): Bra
       }
       {
         const [z, m] = BRANCH_ZI_MAO_PUNISHMENT;
-        if (samePair(A, B, z, m)) {
+        if (!mangpai && samePair(A, B, z, m)) {
           const zFirst = A === z;
           out.push({
             type: "punishment", name: "相刑", aliases: ["子卯刑", "刑"], subtype: "无礼之刑", members,
@@ -215,13 +306,13 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[]): Bra
           });
         }
       }
-      if (A === B && BRANCH_SELF_PUNISHMENT.includes(A)) {
+      if (!mangpai && A === B && BRANCH_SELF_PUNISHMENT.includes(A)) {
         out.push({ type: "selfPunishment", name: "自刑", aliases: ["刑"], members });
       }
       for (const [x, y] of BRANCH_HARMS) {
         if (samePair(A, B, x, y)) out.push({ type: "harm", name: "六害", aliases: ["相害", "相穿", "穿"], members });
       }
-      for (const [x, y] of BRANCH_DESTRUCTIONS) {
+      for (const [x, y] of mangpai ? BRANCH_DESTRUCTIONS_MANGPAI : BRANCH_DESTRUCTIONS) {
         if (samePair(A, B, x, y)) out.push({ type: "destruction", name: "相破", aliases: ["破"], members });
       }
     }
@@ -247,7 +338,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[]): Bra
       }
     }
   }
-  return out;
+  return out.map(withDistance);
 }
 
 function orderBy(tri: PositionedPillar[], order: Branch[]): PositionedPillar[] {
@@ -255,8 +346,8 @@ function orderBy(tri: PositionedPillar[], order: Branch[]): PositionedPillar[] {
 }
 
 /** 检测全部天干、地支关系 */
-export function detectRelations(pillars: readonly PositionedPillar[]): RelationSet {
-  return { stems: detectStemRelations(pillars), branches: detectBranchRelations(pillars) };
+export function detectRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): RelationSet {
+  return { stems: detectStemRelations(pillars, opts), branches: detectBranchRelations(pillars, opts) };
 }
 
 /**
@@ -266,9 +357,10 @@ export function detectRelations(pillars: readonly PositionedPillar[]): RelationS
 export function detectRelationsWithExternal(
   natal: readonly PositionedPillar[],
   external: readonly PositionedPillar[],
+  opts: RelationOptions = {},
 ): RelationSet {
   const ext = new Set(external.map((p) => p.position));
-  const all = detectRelations([...natal, ...external]);
+  const all = detectRelations([...natal, ...external], opts);
   const keep = (r: { members: RelationMember[] }) => r.members.some((m) => ext.has(m.position));
   return { stems: all.stems.filter(keep), branches: all.branches.filter(keep) };
 }
@@ -334,15 +426,22 @@ export const LU: Record<Stem, Branch> = {
 
 /**
  * 阴干羊刃取法：
- * - forward（默认）：禄前一位，乙辰、丁未、己未、辛戌、癸丑；
- * - backward：按阴干逆行帝旺，乙寅、丁巳、己巳、辛申、癸亥；
+ * - backward（默认）：按阴干逆行帝旺，乙寅、丁巳、己巳、辛申、癸亥；
+ * - forward：禄前一位，乙辰、丁未、己未、辛戌、癸丑；
  * - none：阴干无刃。
  * 阳干一律禄前一位：甲卯、丙午、戊午、庚酉、壬子。
  */
 export type YinRenMode = "forward" | "backward" | "none";
 
+/**
+ * 阴干羊刃默认取法：backward。
+ * 依据课程视频第 9 课（10:00–11:10、13:00）：羊刃表 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥；
+ * 阴干也论刃（力度较小），丙丁之刃为午巳而非未；火土共禄共刃。显式传 forward / none 仍可用。
+ */
+export const DEFAULT_YIN_REN_MODE: YinRenMode = "backward";
+
 /** 某天干的羊刃地支；阴干且 mode=none 时为 null */
-export function yangRenOf(stem: Stem, mode: YinRenMode = "forward"): Branch | null {
+export function yangRenOf(stem: Stem, mode: YinRenMode = DEFAULT_YIN_REN_MODE): Branch | null {
   const lu = BRANCHES.indexOf(LU[stem]);
   if (stemYinYang(stem) === "阳" || mode === "forward") return BRANCHES[(lu + 1) % 12];
   if (mode === "backward") return BRANCHES[(lu + 11) % 12];
@@ -359,16 +458,29 @@ export interface LuRenHit {
   /** 命中地支所在位置 */
   branchPosition: Position;
   branch: Branch;
+  /** 宫位名：仅日干之禄落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄；课程视频第 9 课） */
+  luPalace?: LuPalaceName;
 }
 
-/** 对每个天干，找出其禄、羊刃落在哪些地支位置 */
-export function detectLuRen(pillars: readonly PositionedPillar[], mode: YinRenMode = "forward"): LuRenHit[] {
+/** 禄的宫位名 */
+export type LuPalaceName = "岁禄" | "建禄" | "专禄" | "归禄";
+
+/** 日干之禄落原局各支的宫位名：年支岁禄、月支建禄、日支专禄、时支归禄（日落归时） */
+export const LU_PALACE_NAME: Readonly<Record<"year" | "month" | "day" | "hour", LuPalaceName>> = {
+  year: "岁禄", month: "建禄", day: "专禄", hour: "归禄",
+};
+
+/** 对每个天干，找出其禄、羊刃落在哪些地支位置；日干之禄落原局四支时附宫位名 luPalace */
+export function detectLuRen(pillars: readonly PositionedPillar[], mode: YinRenMode = DEFAULT_YIN_REN_MODE): LuRenHit[] {
   const out: LuRenHit[] = [];
   for (const s of pillars) {
     const lu = LU[s.stem];
     const ren = yangRenOf(s.stem, mode);
     for (const b of pillars) {
-      if (b.branch === lu) out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch });
+      if (b.branch === lu) {
+        const palace = s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
+        out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}) });
+      }
       if (ren && b.branch === ren) out.push({ type: "yangRen", name: "羊刃", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch });
     }
   }

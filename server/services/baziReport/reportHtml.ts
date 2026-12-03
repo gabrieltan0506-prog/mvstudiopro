@@ -14,6 +14,7 @@
  * 前台零技术泄漏：模板里不出现任何模型名、供应商名；所有文本一律转义。
  */
 import {
+  BAZI_CUSTOM_SERVICE,
   BAZI_TOPIC_LABEL_ZH,
   type BaziChartSummary,
   type BaziDiagnosisView,
@@ -21,21 +22,28 @@ import {
   type BaziMonthRow,
   type BaziReportFrame,
   type BaziReportTableRow,
+  type BaziTimingPoint,
   type BaziTopic,
   type BaziTopicSection,
   type BaziYearScore,
 } from "../../../shared/baziDiagnosis";
 // 配色与版式小工具直接取组件库的纯 .ts（不含 React / CSS），与结果页同一真源
 import { BAZI_LEVEL_LABEL_ZH, paletteCssVars, resolveBaziPalette, type BaziPaletteTokens } from "../../../client/src/components/guoxue/report/palettes";
+import { GUOXUE_DISCLAIMER } from "../../../client/src/components/guoxue/guoxueForm";
 import { groupMonthsByYear, levelsPresent, monthStripLayout, scoreToWidthPct, toRoman, yearZh } from "../../../client/src/components/guoxue/report/layout";
 
 /** 模板版本：改版式时 +1，已缓存的 PDF 随之失效重出 */
-export const BAZI_REPORT_TEMPLATE_VERSION = 1;
+export const BAZI_REPORT_TEMPLATE_VERSION = 2;
 
 export type BaziReportHtmlOptions = {
   /** 封面象意图的可访问地址（https 或 data:image）；无则封面不放图 */
   coverImageUrl?: string | null;
+  /** 「订制化解析与化解」卡上的微信二维码（服务端读站内静态文件内嵌的 data URI）；无则只显示邮箱 */
+  wechatQrDataUri?: string | null;
 };
+
+/** 时间线每个时间点最多列出的公历日期数，其余写「等」 */
+export const BAZI_TIMING_MAX_DATES = 6;
 
 // ─── 小工具 ───────────────────────────────────────────
 
@@ -261,6 +269,36 @@ function pointsSection(frame: BaziReportFrame): Section | null {
   return { kind: "points", label: "喜用 · 旺点 · 贵点", titleZh: "喜用 · 旺点 · 贵点", en: "WHAT THIS CHART RUNS ON", blocks };
 }
 
+/** 日期列表：最多 BAZI_TIMING_MAX_DATES 个，其余写「等」 */
+export function timingDatesZh(dates: readonly string[] | undefined): string {
+  const list = (dates || []).map((d) => String(d || "").trim()).filter(Boolean);
+  if (!list.length) return "";
+  const shown = list.slice(0, BAZI_TIMING_MAX_DATES).join("、");
+  return list.length > BAZI_TIMING_MAX_DATES ? `${shown} 等` : shown;
+}
+
+function timingItem(p: BaziTimingPoint): string {
+  const dates = timingDatesZh(p.datesZh);
+  const sub = [p.monthRangeZh, dates].map((x) => String(x || "").trim()).filter(Boolean).join("　");
+  return `<div class="bz-tl-item${p.likelihood === "most" ? " bz-tl-most" : " bz-tl-possible"}" data-bz-likelihood="${e(p.likelihood)}"><div class="bz-tl-when"><b>${e(p.year)} · ${e(p.whenZh)}</b>${
+    sub ? `<span class="bz-tl-dates">${e(sub)}</span>` : ""
+  }</div><div class="bz-tl-node"><i></i></div><div class="bz-tl-what"><div class="bz-tl-event"><span class="bz-tl-k">事</span>${e(p.eventZh)}</div><div class="bz-tl-reason"><span class="bz-tl-k">因</span>${e(p.reasonZh)}</div></div></div>`;
+}
+
+/**
+ * 「最可能的时间点」竖向时间线：每个时间点一块（不跨页拆开）；标题与图例和第一个点同块，避免标题孤悬页尾。
+ * 字段缺省或为空不出。
+ */
+function timingBlocks(points: BaziTimingPoint[] | undefined): string[] {
+  const list = (points || []).filter((p) => p && String(p.whenZh || "").trim());
+  if (!list.length) return [];
+  const sorted = list.slice().sort((a, b) => a.year - b.year);
+  const head = `<div class="bz-caption bz-sans"><b>${e(spaced("最可能的时间点"))}</b><span class="bz-tl-legend"><span><i class="bz-tl-dot bz-tl-dot-most"></i>最可能</span><span><i class="bz-tl-dot bz-tl-dot-possible"></i>也有可能</span></span></div>`;
+  return sorted.map(
+    (p, i) => `<div class="bz-block bz-tl${i === 0 ? " bz-tl-first" : ""}${i === sorted.length - 1 ? " bz-tl-last" : ""}" data-bz-kind="timing-point">${i === 0 ? head : ""}${timingItem(p)}</div>`,
+  );
+}
+
 function topicSections(section: BaziTopicSection, t: BaziPaletteTokens): Section[] {
   const label = BAZI_TOPIC_LABEL_ZH[section.topic] ?? section.topic;
   const years = section.years?.map((y) => y.year) ?? [];
@@ -271,6 +309,7 @@ function topicSections(section: BaziTopicSection, t: BaziPaletteTokens): Section
   for (const y of section.years || []) {
     blocks.push(`<p class="bz-p bz-year"><b>${e(yearZh(y.year))} · ${e(y.ganzhi)}</b>　${e(y.textZh)}</p>`);
   }
+  blocks.push(...timingBlocks(section.timingPoints));
   if (section.windows?.length) blocks.push(cards(section.windows.map((w) => card(w.labelZh, w.whenZh, w.textZh))));
   blocks.push(...warningsBlock(section));
   if (section.adminOnlyZh?.length) {
@@ -346,7 +385,28 @@ function insideOutsideSection(frame: BaziReportFrame): Section | null {
   return { kind: "inside-outside", label: "家里家外 · 做功路径", titleZh: "家里 · 家外", en: "INSIDE / OUTSIDE", blocks };
 }
 
-/** 本报告的节序（封面之后）：总述 → 先看这个局 → 喜用旺点贵点 → 各勾选项（含逐月页）→ 多线合看 → 做功 → 家里家外 */
+function adminOtherSection(view: BaziDiagnosisView): Section | null {
+  const list = (view.adminOnlyOtherZh || []).map((x) => String(x || "").trim()).filter(Boolean);
+  if (!list.length) return null;
+  return {
+    kind: "admin-other",
+    label: "站长专属 · 其他",
+    titleZh: "站长专属 · 其他",
+    en: "ADMIN ONLY",
+    blocks: list.map((x) => `<div class="bz-block bz-admin"><p class="bz-note-text">${e(x)}</p></div>`),
+  };
+}
+
+/** 报告最后：「订制化解析与化解」联系卡 + 免责声明（同一块，不拆开、始终在全文最末） */
+function closingBlock(qrDataUri: string | null): string {
+  const svc = BAZI_CUSTOM_SERVICE;
+  const qr = qrDataUri && svc.wechatQrUrl
+    ? `<div class="bz-contact-qr"><img class="bz-qr-img" src="${e(qrDataUri)}" alt="" data-pdf-original="1"><span class="bz-sans">微信扫码</span></div>`
+    : "";
+  return `<div class="bz-block bz-closing" data-bz-kind="closing"><div class="bz-contact"><div class="bz-contact-body"><div class="bz-card-title">${e(svc.titleZh)}</div><div class="bz-card-text">${e(svc.textZh)}</div><div class="bz-contact-mail"><span class="bz-sans">邮箱</span>${e(svc.email)}</div></div>${qr}</div><p class="bz-disclaimer bz-sans">${e(GUOXUE_DISCLAIMER)}</p></div>`;
+}
+
+/** 本报告的节序（封面之后）：总述 → 先看这个局 → 喜用旺点贵点 → 各勾选项（含逐月页）→ 多线合看 → 做功 → 家里家外 → 站长专属 · 其他 */
 export function buildBaziReportSections(view: BaziDiagnosisView): Section[] {
   const frame = view.frame;
   const t = resolveBaziPalette(frame?.palette);
@@ -356,6 +416,7 @@ export function buildBaziReportSections(view: BaziDiagnosisView): Section[] {
   const sections = [...(view.sections || [])].sort((a, b) => (order.get(a.topic) ?? 99) - (order.get(b.topic) ?? 99));
   const topicParts: Section[] = sections.flatMap((s) => topicSections(s, t));
   const tail: (Section | null)[] = frame ? [crossSection(frame, t), workingsSection(frame), insideOutsideSection(frame)] : [];
+  tail.push(adminOtherSection(view));
   const all = [...list, ...topicParts, ...tail].filter((s): s is Section => !!s);
   // 节号：逐月页沿用所属勾选项的节号
   let n = 0;
@@ -474,6 +535,38 @@ html, body { margin:0; padding:0; background:#fff; -webkit-print-color-adjust:ex
 .bz-io-flow:last-child { border-bottom:none; }
 .bz-io-flow b { display:block; color:var(--bz-primary); }
 .bz-io-flow span { display:block; font-size:7pt; color:var(--bz-muted); }
+
+.bz-tl { margin:0; }
+.bz-tl-first { margin-top:3mm; }
+.bz-tl-last { margin-bottom:5mm; }
+.bz-tl .bz-caption { margin-bottom:2mm; color:var(--bz-muted); font-size:8pt; display:flex; align-items:center; }
+.bz-tl-legend { display:inline-flex; gap:4mm; margin-left:auto; font-size:7pt; }
+.bz-tl-dot { display:inline-block; width:2.6mm; height:2.6mm; border-radius:50%; margin-right:1.2mm; vertical-align:-0.3mm; box-sizing:border-box; border:0.45mm solid var(--bz-primary); }
+.bz-tl-dot-most { background:var(--bz-primary); }
+.bz-tl-dot-possible { background:var(--bz-card); }
+.bz-tl-item { display:grid; grid-template-columns:42mm 6mm 1fr; column-gap:2mm; break-inside:avoid; }
+.bz-tl-when { padding:1.6mm 0 3mm; text-align:right; }
+.bz-tl-when b { display:block; color:var(--bz-primary); font-weight:600; font-size:10pt; line-height:1.5; }
+.bz-tl-dates { display:block; font-size:7.3pt; line-height:1.6; color:var(--bz-muted); }
+.bz-tl-node { position:relative; }
+.bz-tl-node::before { content:""; position:absolute; left:50%; top:0; bottom:0; width:0.35mm; margin-left:-0.175mm; background:var(--bz-rule); }
+.bz-tl-first .bz-tl-node::before { top:2.8mm; }
+.bz-tl-last .bz-tl-node::before { bottom:auto; height:2.8mm; }
+.bz-tl-node i { position:absolute; left:50%; top:2.6mm; width:3.2mm; height:3.2mm; margin-left:-1.6mm; border-radius:50%; box-sizing:border-box; border:0.5mm solid var(--bz-primary); background:var(--bz-card); }
+.bz-tl-most .bz-tl-node i { background:var(--bz-primary); }
+.bz-tl-what { padding:1.6mm 0 3mm; font-size:9pt; line-height:1.75; }
+.bz-tl-event { font-weight:600; color:var(--bz-text); }
+.bz-tl-reason { color:var(--bz-muted); }
+.bz-tl-k { display:inline-block; font-size:7.5pt; color:var(--bz-accent-ink); margin-right:2mm; font-weight:400; }
+
+.bz-closing { margin-top:6mm; break-inside:avoid; }
+.bz-contact { display:flex; gap:6mm; align-items:center; background:var(--bz-card); border-top:0.6mm solid var(--bz-accent); padding:4.5mm 5mm; }
+.bz-contact-body { flex:1 1 auto; min-width:0; }
+.bz-contact-mail { margin-top:2mm; font-size:10pt; color:var(--bz-primary); }
+.bz-contact-mail span { font-size:7.5pt; color:var(--bz-muted); margin-right:3mm; letter-spacing:0.1em; }
+.bz-contact-qr { flex:0 0 28mm; text-align:center; font-size:7pt; color:var(--bz-muted); }
+#bz-report .bz-contact-qr img.bz-qr-img { display:block !important; width:28mm !important; height:28mm !important; max-width:none !important; max-height:none !important; object-fit:contain !important; margin:0 auto 1mm; }
+.bz-disclaimer { margin:4mm 0 0; font-size:7.5pt; line-height:1.7; color:var(--bz-muted); text-align:center; }
 
 .bz-cover { position:absolute; inset:0; display:flex; flex-direction:column; }
 .bz-page.bz-cover-page .bz-body { top:26mm; bottom:22mm; }
@@ -626,10 +719,13 @@ export function renderBaziReportHtml(view: BaziDiagnosisView, options: BaziRepor
   const imageUrl = safeImageUrl(options.coverImageUrl ?? view.frame?.cover?.imageUrl);
   const sections = buildBaziReportSections(view);
   const title = baziReportTitle(view);
+  const qr = safeImageUrl(options.wechatQrDataUri);
   const sectionHtml = sections
     .map(
-      (s) =>
-        `<section class="bz-section" data-bz-kind="${e(s.kind)}" data-bz-label="${e(s.label)}" data-bz-title="${e(s.titleZh.replace(/　/g, ""))}">${head(s)}${s.blocks.filter(Boolean).join("")}</section>`,
+      (s, i) =>
+        `<section class="bz-section" data-bz-kind="${e(s.kind)}" data-bz-label="${e(s.label)}" data-bz-title="${e(s.titleZh.replace(/　/g, ""))}">${head(s)}${s.blocks.filter(Boolean).join("")}${
+          i === sections.length - 1 ? closingBlock(qr && qr.startsWith("data:") ? qr : null) : ""
+        }</section>`,
     )
     .join("\n");
   const shell = `<template id="bz-page-shell"><div class="bz-page"><div class="bz-stripe"></div><div class="bz-frame"></div><div class="bz-wm">${WATERMARK_SVG}</div><div class="bz-body"></div><footer class="bz-foot bz-sans"><span class="bz-foot-label"></span><span class="bz-foot-num"></span></footer></div></template>`;

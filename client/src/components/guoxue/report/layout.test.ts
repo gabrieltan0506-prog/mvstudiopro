@@ -13,6 +13,7 @@ import {
   toRoman,
   yearZh,
 } from "./layout";
+import * as layoutMod from "./layout";
 
 const row = (year: number, ganzhi: string, rangeZh = "", level: BaziMonthRow["level"] = "steady"): BaziMonthRow => ({ year, ganzhi, rangeZh, level, textZh: "" });
 
@@ -86,5 +87,20 @@ describe("卡片分行与图例", () => {
   });
   it("levelsPresent 按固定顺序、去重", () => {
     expect(levelsPresent(["caution", "strong", "caution"])).toEqual(["strong", "caution"]);
+  });
+});
+
+describe("时间点", () => {
+  it("日期最多 6 个，其余写「等」", () => {
+    const { formatTimingDates } = layoutMod;
+    expect(formatTimingDates([])).toBe("");
+    expect(formatTimingDates(["4/9", " 4/19 ", "", "4/29"])).toBe("4/9 · 4/19 · 4/29");
+    expect(formatTimingDates(["1", "2", "3", "4", "5", "6"])).toBe("1 · 2 · 3 · 4 · 5 · 6");
+    expect(formatTimingDates(["1", "2", "3", "4", "5", "6", "7", "8"])).toBe("1 · 2 · 3 · 4 · 5 · 6 等");
+  });
+  it("同年连续只标一次年份", () => {
+    const { timingYearMarks } = layoutMod;
+    const marks = timingYearMarks([{ year: 2027 }, { year: 2027 }, { year: 2028 }, { year: 2027 }]);
+    expect(marks.map((m) => m.showYear)).toEqual([true, false, true, true]);
   });
 });

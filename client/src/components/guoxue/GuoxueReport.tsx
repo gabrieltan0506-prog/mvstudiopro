@@ -20,6 +20,7 @@ import {
   ReportPage,
   ReportTable,
   SectionHeader,
+  TimingPoints,
   WarningBlock,
   WindowCards,
   YearScoreBars,
@@ -79,7 +80,19 @@ function Pending({ labelZh }: { labelZh: string }) {
   );
 }
 
-function TopicMain({ section, showWindows }: { section: BaziTopicSection; showWindows: boolean }) {
+/** 勾选项的后半：应期时间线 → 窗口卡（无逐月时）→ 警示 → 站长专属 */
+function TopicTail({ section, showWindows }: { section: BaziTopicSection; showWindows: boolean }) {
+  return (
+    <>
+      {section.timingPoints && section.timingPoints.length > 0 && <TimingPoints points={section.timingPoints} />}
+      {showWindows && section.windows && section.windows.length > 0 && <WindowCards windows={section.windows} />}
+      {section.warnings.map((w, i) => <WarningBlock key={`${w.areaZh}-${i}`} warning={w} />)}
+      {section.adminOnlyZh && section.adminOnlyZh.length > 0 && <AdminOnlyBlock items={section.adminOnlyZh} />}
+    </>
+  );
+}
+
+function TopicMain({ section, showWindows, showTail }: { section: BaziTopicSection; showWindows: boolean; showTail: boolean }) {
   return (
     <div className="bz-stack">
       {section.verdictZh && (
@@ -100,9 +113,7 @@ function TopicMain({ section, showWindows }: { section: BaziTopicSection; showWi
           ))}
         </div>
       )}
-      {showWindows && section.windows && section.windows.length > 0 && <WindowCards windows={section.windows} />}
-      {section.warnings.map((w, i) => <WarningBlock key={`${w.areaZh}-${i}`} warning={w} />)}
-      {section.adminOnlyZh && section.adminOnlyZh.length > 0 && <AdminOnlyBlock items={section.adminOnlyZh} />}
+      {showTail && <TopicTail section={section} showWindows={showWindows} />}
     </div>
   );
 }
@@ -154,7 +165,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
             <SectionHeader index={page.index} titleZh={label} noteZh={yearsNote} />
             <div data-guoxue-section={page.topic} data-state={page.section ? "done" : page.draft ? "writing" : "pending"}>
               {page.section ? (
-                <TopicMain section={page.section} showWindows={page.showWindows} />
+                <TopicMain section={page.section} showWindows={page.showWindows} showTail={page.showTail} />
               ) : page.draft ? (
                 <p className="bz-p" style={{ whiteSpace: "pre-wrap" }}>{page.draft}</p>
               ) : data.streaming ? (
@@ -162,6 +173,20 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
               ) : (
                 <p className="bz-p" style={{ color: "var(--bz-muted)" }}>这一部分没有生成。</p>
               )}
+            </div>
+          </>
+        ),
+      };
+    }
+    case "topicTiming": {
+      const label = BAZI_TOPIC_LABEL_ZH[page.topic];
+      return {
+        footerZh: `${label} · 最可能的时间点`,
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh={`${label} · 最可能的时间点`} noteZh={yearsNote} />
+            <div className="bz-stack" data-guoxue-timing={page.topic}>
+              <TopicTail section={page.section} showWindows={page.showWindows} />
             </div>
           </>
         ),

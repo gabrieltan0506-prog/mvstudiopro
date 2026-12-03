@@ -14,11 +14,15 @@ import { detectExtrasWithExternal, normalizeExtrasOptions, type FuyinFanyin, typ
 import { annualPillar, makePillarDetail, type LuckPillar } from "./luck";
 import { fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex } from "./pillars";
 import {
+  DEFAULT_YIN_REN_MODE,
   detectLuRen, detectRelationsWithExternal, detectTombs, detectVoid,
   type LuRenHit, type PositionedPillar, type RelationSet, type TombInfo, type VoidInfo,
 } from "./relations";
 import { getSolarTermsOfYear, type SolarTermInstant } from "./solarTerms";
 import type { PillarDetail } from "./types";
+import { detectLayerStructure, type PendingRelease } from "./pending";
+import type { TombLayerSnapshot } from "./tombState";
+import type { FillVirtualEvent } from "./xushi";
 
 /** 流月在关系检测中的位置标签 */
 export const MONTH_FLOW_POSITION = "monthFlow" as const;
@@ -91,6 +95,12 @@ export interface MonthContext {
   roots: StemRoots[];
   /** 原局 + 大运 + 流年 + 流月 的透干 */
   revealed: Revealed[];
+  /** 分层墓库快照：原局 → 加大运（有大运时）→ 加流年 → 加流月（1.2.0 起） */
+  tombStates: TombLayerSnapshot[];
+  /** 流月之支对原局虚实的作用（只列流月本身引起的；大运、流年引起的见 YearContext，1.2.0 起） */
+  fillVirtual: FillVirtualEvent[];
+  /** 流月之字对原局「待」状态的解除（只列流月本身引起的，1.2.0 起） */
+  pendingRelease: PendingRelease[];
 }
 
 /** 节在 getSolarTermsOfYear 结果中的下标：寅月立春(2) … 子月大雪(22)；丑月为次年小寒(0) */
@@ -130,10 +140,11 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
   // 1.0.0 盘与四柱盘可能没有 input.extras，按默认取法补齐
   const extrasOpts = {
     ...normalizeExtrasOptions(chart.input?.extras),
-    yinRenMode: chart.input?.yinRenMode ?? "forward",
+    yinRenMode: chart.input?.yinRenMode ?? DEFAULT_YIN_REN_MODE,
     earthTomb: chart.input?.earthTomb ?? "辰",
   };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
+  const relOpts = { profile: chart.input?.structure?.relationProfile ?? "common" };
   const steps = (chart.luck?.steps ?? []) as StepLike[];
   const starts = steps.map((s) => stepStartUtcMs(chart, s));
   const precise = steps.length > 0 && starts.every((x) => x !== null);
@@ -195,11 +206,12 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
       isTransitionMonth,
       luckBasis: precise ? "transitionTime" : "gregorianYear",
       beforeFirstLuck: !luck && !after,
-      relations: detectRelationsWithExternal(context, [flow]),
+      relations: detectRelationsWithExternal(context, [flow], relOpts),
       tombs: detectTombs(all, extrasOpts.earthTomb),
       luRen: detectLuRen(all, extrasOpts.yinRenMode),
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
       ...ex,
+      ...detectLayerStructure(chart, [...context.slice(natal.length), flow], [flow]),
     });
   }
   return out;

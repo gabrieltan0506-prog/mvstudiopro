@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveBaziPalette } from "../../../client/src/components/guoxue/report/palettes";
 import { demoBaziView } from "./demoFixture";
-import { buildBaziReportSections, escapeHtml, renderBaziReportHtml, yearZh } from "./reportHtml";
+import { buildBaziReportSections, escapeHtml, renderBaziReportHtml, timingDatesZh, yearZh } from "./reportHtml";
 
 /** 用户可见文本里不得出现的技术词（模型名、供应商名、引擎代号） */
 const BANNED = /GPT|OpenAI|EvoLink|Gemini|Claude|Anthropic|Vertex|Sunburst|Flare|DeepSeek|GLM|Qwen|Kimi|OpenRouter|WaveSpeed|Fly\.io|Vercel|模型|大模型/i;
@@ -51,6 +51,7 @@ describe("renderBaziReportHtml 关键结构", () => {
       "cross",
       "workings",
       "inside-outside",
+      "admin-other",
     ]);
     expect(kinds.find((k) => k[0] === "months-wealth-2028")![1]).toBe("财运 · 二〇二八逐月");
     expect(kinds.find((k) => k[0] === "cross")![1]).toBe("三线合看 · 结语");
@@ -98,6 +99,98 @@ describe("renderBaziReportHtml 关键结构", () => {
   });
 });
 
+describe("最可能的时间点（时间线）", () => {
+  const view = demoBaziView();
+  const html = renderBaziReportHtml(view);
+  const wealth = html.slice(html.indexOf('data-bz-kind="topic-wealth"'), html.indexOf("</section>", html.indexOf('data-bz-kind="topic-wealth"')));
+
+  it("在年度强度条与逐年之后、窗口卡之前；每个时间点一块（不跨页拆开），标题与第一个点同块", () => {
+    const bars = wealth.indexOf('data-bz-kind="year-bars"');
+    const lastYear = wealth.lastIndexOf("bz-year");
+    const firstTl = wealth.indexOf('data-bz-kind="timing-point"');
+    const windows = wealth.indexOf("可 收 的 口");
+    expect(bars).toBeGreaterThan(-1);
+    expect(firstTl).toBeGreaterThan(lastYear);
+    expect(firstTl).toBeGreaterThan(bars);
+    expect(windows).toBeGreaterThan(firstTl);
+    expect(wealth.match(/data-bz-kind="timing-point"/g)!.length).toBe(4);
+    expect(wealth.match(/最 可 能 的 时 间 点/g)!.length).toBe(1);
+    // 时间点块不带拆分标记（整块换页）
+    expect(wealth).not.toMatch(/data-bz-kind="timing-point"[^>]*data-bz-split/);
+  });
+
+  it("左：年份与干支、公历月份范围与日期（最多 6 个，其余写「等」）；右：事、因；实心 / 空心节点与图例", () => {
+    expect(wealth).toContain("<b>2028 · 丙辰月庚日</b>");
+    expect(wealth).toContain("4/4–5/4　4/9、4/19、4/29");
+    expect(wealth).toContain("5/8、5/14、5/20、5/26、6/1、6/3 等");
+    expect(wealth).toContain('<span class="bz-tl-k">事</span>收回一笔旧账');
+    expect(wealth).toContain('<span class="bz-tl-k">因</span>辰月开库');
+    expect(wealth.match(/bz-tl-item bz-tl-most/g)!.length).toBe(2);
+    expect(wealth.match(/bz-tl-item bz-tl-possible/g)!.length).toBe(2);
+    expect(wealth).toContain("bz-tl-dot-most");
+    expect(wealth).toContain("bz-tl-dot-possible");
+    expect(timingDatesZh(["1/1"])).toBe("1/1");
+    expect(timingDatesZh([])).toBe("");
+  });
+
+  it("字段缺省或为空不出这一块", () => {
+    const career = html.slice(html.indexOf('data-bz-kind="topic-career"'), html.indexOf("</section>", html.indexOf('data-bz-kind="topic-career"')));
+    expect(career).not.toContain("timing-point");
+    const v = demoBaziView();
+    v.sections![0]!.timingPoints = [];
+    expect(renderBaziReportHtml(v)).not.toContain('data-bz-kind="timing-point"');
+  });
+});
+
+describe("订制化解析与化解联系卡", () => {
+  const QR = "data:image/png;base64,iVBORw0KGgo=";
+
+  it("在全文最后一节末尾、免责声明之上；二维码内嵌、约 28mm、下注「微信扫码」", () => {
+    const html = renderBaziReportHtml(demoBaziView(), { wechatQrDataUri: QR });
+    const lastSection = html.lastIndexOf("<section ");
+    const closing = html.indexOf('data-bz-kind="closing"');
+    expect(html.match(/data-bz-kind="closing"/g)!.length).toBe(1);
+    expect(closing).toBeGreaterThan(lastSection);
+    expect(html.indexOf("订制化解析与化解", closing)).toBeGreaterThan(closing);
+    expect(html).toContain("benjamintan0506@163.com");
+    expect(html).toContain(`src="${QR}"`);
+    expect(html).toContain("微信扫码");
+    expect(html).toContain("width:28mm !important; height:28mm !important");
+    const disclaimer = html.indexOf('bz-disclaimer bz-sans">');
+    expect(disclaimer).toBeGreaterThan(html.indexOf("微信扫码"));
+    expect(html.slice(disclaimer)).toContain("内容为传统文化参考");
+  });
+
+  it("没有二维码 / 非内嵌地址：只显示邮箱", () => {
+    for (const q of [undefined, null, "/guoxue/wechat-qr.png", "https://x.example/qr.png"]) {
+      const html = renderBaziReportHtml(demoBaziView(), { wechatQrDataUri: q });
+      expect(html).toContain("benjamintan0506@163.com");
+      expect(html).not.toContain("微信扫码");
+    }
+  });
+
+  it("站长专属 · 其他：有字段就单独一页，排在最后（联系卡仍在全文末尾）", () => {
+    const html = renderBaziReportHtml(demoBaziView());
+    const admin = html.indexOf('data-bz-kind="admin-other"');
+    expect(admin).toBeGreaterThan(html.indexOf('data-bz-kind="inside-outside"'));
+    expect(html.indexOf('data-bz-kind="closing"')).toBeGreaterThan(admin);
+    expect(renderBaziReportHtml(demoBaziView({ adminOnlyOtherZh: undefined }))).not.toContain('data-bz-kind="admin-other"');
+  });
+});
+
+describe("字体与文字", () => {
+  it("全文宋体：样式里没有写死黑体", () => {
+    const style = renderBaziReportHtml(demoBaziView()).match(/<style>([\s\S]*?)<\/style>/)![1]!;
+    expect(style).toContain("--bz-sans:var(--bz-serif);");
+    expect(style).not.toMatch(/Sans|sans-serif|YaHei|PingFang|Hei\b/);
+  });
+
+  it("模板自带的文字全是简体", () => {
+    const html = renderBaziReportHtml(demoBaziView(), { wechatQrDataUri: "data:image/png;base64,iVBORw0KGgo=" });
+    expect(html).not.toMatch(/[續頁專屬時間點訂製與聯繫掃碼說內僅參構醫療資體設]/);
+  });
+});
+
 describe("节序与节号", () => {
   it("逐月页沿用所属勾选项的节号；无 frame 也能出（只有总述与勾选项）", () => {
     const secs = buildBaziReportSections(demoBaziView());
@@ -105,7 +198,7 @@ describe("节序与节号", () => {
     const months = secs.filter((s) => s.kind.startsWith("months-wealth"));
     expect(months.every((m) => m.num === wealth.num)).toBe(true);
     const bare = buildBaziReportSections(demoBaziView({ frame: undefined }));
-    expect(bare.map((s) => s.kind)).toEqual(["intro", "topic-wealth", "months-wealth-2028", "months-wealth-2029", "topic-career", "topic-health"]);
+    expect(bare.map((s) => s.kind)).toEqual(["intro", "topic-wealth", "months-wealth-2028", "months-wealth-2029", "topic-career", "topic-health", "admin-other"]);
   });
 
   it("年份写法", () => {

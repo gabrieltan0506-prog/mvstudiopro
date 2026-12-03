@@ -1,12 +1,12 @@
 /**
  * 「订制化解析与化解」联系卡：站长联系方式，不是站内功能、不扣积分。
- * variant="site"：输入页表单下方（站点深色风格，次要位置）；variant="report"：报告最后一页页内（用报告 Callout，打印保留）。
+ * variant="site"：输入页表单下方（站点深色风格，次要位置）；variant="report"：报告最后一页页内（组件库 ContactCard，打印保留）。
  * 二维码为 null 时只显示邮箱。
  */
 import { Copy, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { BAZI_CUSTOM_SERVICE } from "@shared/baziDiagnosis";
-import { Callout } from "./report";
+import { ContactCard } from "./report";
 
 async function copyEmail(email: string) {
   try {
@@ -21,30 +21,10 @@ export function GuoxueCustomService({ variant }: { variant: "site" | "report" })
   const { titleZh, textZh, email, wechatQrUrl } = BAZI_CUSTOM_SERVICE;
 
   if (variant === "report") {
+    // 报告末页：组件库的联系卡（含复制与二维码），打印 / 导出保留
     return (
       <div data-guoxue-custom-service="report">
-        <Callout titleZh={titleZh}>
-          <p className="bz-p">{textZh}</p>
-          <p className="bz-p" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
-            <span>邮箱</span>
-            <a href={`mailto:${email}`} style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3, wordBreak: "break-all" }}>{email}</a>
-            <button
-              type="button"
-              data-guoxue-print-hide
-              className="print:hidden"
-              onClick={() => void copyEmail(email)}
-              style={{ font: "inherit", fontSize: 12, color: "inherit", background: "transparent", border: "1px solid currentColor", borderRadius: 999, padding: "1px 10px", opacity: 0.7, cursor: "pointer" }}
-            >
-              复制
-            </button>
-          </p>
-          {wechatQrUrl && (
-            <figure style={{ margin: "8px 0 0" }}>
-              <img src={wechatQrUrl} alt="微信二维码" width={120} height={120} style={{ width: 120, height: 120, objectFit: "contain" }} />
-              <figcaption style={{ fontSize: 11, opacity: 0.7 }}>微信扫码联系</figcaption>
-            </figure>
-          )}
-        </Callout>
+        <ContactCard service={BAZI_CUSTOM_SERVICE} />
       </div>
     );
   }
@@ -67,7 +47,8 @@ export function GuoxueCustomService({ variant }: { variant: "site" | "report" })
       </div>
       {wechatQrUrl && (
         <figure className="mt-3 shrink-0 text-center sm:mt-0">
-          <img src={wechatQrUrl} alt="微信二维码" className="h-28 w-28 rounded-lg bg-white object-contain p-1" />
+          {/* 二维码原图 662×662 方图：固定正方形框 + object-contain，不变形；112px 足够手机扫码，桌面放大到 128px */}
+          <img src={wechatQrUrl} alt="微信二维码" width={662} height={662} loading="lazy" className="mx-auto aspect-square h-28 w-28 rounded-lg bg-white object-contain p-1 sm:h-32 sm:w-32" />
           <figcaption className="mt-1 text-[11px] text-white/45">微信扫码联系</figcaption>
         </figure>
       )}

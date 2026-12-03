@@ -9,6 +9,7 @@ import {
   PILLAR_LABEL, computeFourPillars, computeTimeBasis, fieldsToMs, type PillarName, type TimeBasis,
 } from "./pillars";
 import {
+  DEFAULT_YIN_REN_MODE,
   detectLuRen, detectRelations, detectRelationsWithExternal, detectTombs, detectVoid,
   type EarthTombBranch, type LuRenHit, type PositionedPillar, type RelationSet, type TombInfo,
   type VoidInfo, type YinRenMode,
@@ -18,6 +19,13 @@ import {
   detectExtras, detectExtrasWithExternal, normalizeExtrasOptions,
   type ExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots,
 } from "./extras";
+import {
+  detectLayerStructure, detectNatalStructure, normalizeStructureOptions,
+  type NormalizedStructureOptions, type PendingRelease, type PendingState, type StructureOptions,
+} from "./pending";
+import type { TombLayerSnapshot, TombState } from "./tombState";
+import type { FillVirtualEvent, VirtualStemInfo } from "./xushi";
+import type { ChangshengInfo } from "./changsheng";
 
 /** 排盘输入 */
 export interface BaziInput {
@@ -53,7 +61,7 @@ export interface BaziInput {
   splitZiHour?: boolean;
   /** 大运步数（默认 12 步 = 120 年） */
   luckSteps?: number;
-  /** 阴干羊刃取法（默认 forward：乙辰丁未己未辛戌癸丑） */
+  /** 阴干羊刃取法（默认 backward：乙寅丁巳己巳辛申癸亥，依据课程视频第 9 课；可显式传 forward / none） */
   yinRenMode?: YinRenMode;
   /** 土之墓库（默认 辰，土随水） */
   earthTomb?: EarthTombBranch;
@@ -62,6 +70,11 @@ export interface BaziInput {
    * 暗合、自合、根基 默认按课件表；反吟默认天克地冲；透干默认同一干透出）。
    */
   extras?: ExtrasOptions;
+  /**
+   * 应期所需结构计算的取法（1.2.0 起）：关系口径、墓库状态机、虚实、十二长生、空亡起旬。
+   * 各项默认见 pending.ts / tombState.ts / xushi.ts / changsheng.ts；关系口径默认 common（与 1.1.0 相同）。
+   */
+  structure?: StructureOptions;
 }
 
 /** 四柱详情（按柱名索引，不依赖数组顺序；UI 自行决定 年月日时 / 时日月年 排列） */
@@ -78,6 +91,8 @@ export interface BaziChart {
     gregorian: { year: number; month: number; day: number; hour: number; minute: number };
     /** 补充结构取法（规范化后，1.1.0 起） */
     extras: Required<ExtrasOptions>;
+    /** 应期结构取法（规范化后，1.2.0 起；更早的盘没有，读取时按默认补齐） */
+    structure?: NormalizedStructureOptions;
   };
   /** 采用的排盘约定（供前端展示/审计） */
   conventions: {
@@ -128,6 +143,14 @@ export interface BaziChart {
     roots: StemRoots[];
     /** 透干：地支藏干在哪些天干透出 */
     revealed: Revealed[];
+    /** 墓库状态（原局一层；1.2.0 起） */
+    tombStates: TombState[];
+    /** 每个天干的虚实（1.2.0 起） */
+    virtualStems: VirtualStemInfo[];
+    /** 原局「待」状态：被合、相冲、入墓、空亡、虚透、临绝（1.2.0 起） */
+    pending: PendingState[];
+    /** 十二长生：星运与自坐（1.2.0 起，取法待视频确认） */
+    changsheng: ChangshengInfo;
   };
 }
 
@@ -147,7 +170,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.1.0";
+export const ENGINE_VERSION = "bazi-engine/1.3.0";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -184,9 +207,11 @@ export function buildBaziChart(input: BaziInput): BaziChart {
   const splitZiHour = input.splitZiHour ?? true;
   const luckSteps = input.luckSteps ?? 12;
   checkInt("大运步数", luckSteps, 1, 20);
-  const yinRenMode = input.yinRenMode ?? "forward";
+  const yinRenMode = input.yinRenMode ?? DEFAULT_YIN_REN_MODE;
   const earthTomb = input.earthTomb ?? "辰";
   const extrasOptions = normalizeExtrasOptions(input.extras);
+  const structure = normalizeStructureOptions(input.structure, { earthTomb, yinRenMode, rootMode: extrasOptions.rootMode });
+  const relOpts = { profile: structure.relationProfile };
   const trueSolar = input.trueSolarTime ?? input.longitude !== undefined;
   if (trueSolar && input.longitude === undefined) throw new Error("启用真太阳时需要提供出生地经度");
 
@@ -262,6 +287,7 @@ export function buildBaziChart(input: BaziInput): BaziChart {
       lunarInput: calendar === "lunar" ? { year: input.year, month: input.month, day: input.day, isLeapMonth: input.isLeapMonth ?? false } : null,
       gregorian: { ...g, hour: input.hour, minute: input.minute },
       extras: extrasOptions,
+      structure,
     },
     conventions: {
       yearBoundary: "年柱以立春精确时刻为界",
@@ -288,15 +314,16 @@ export function buildBaziChart(input: BaziInput): BaziChart {
       ...luck,
       steps: luck.steps.map((s) => ({
         ...s,
-        relationsWithNatal: detectRelationsWithExternal(natalPositioned, [{ position: "luck", stem: s.stem, branch: s.branch }]),
+        relationsWithNatal: detectRelationsWithExternal(natalPositioned, [{ position: "luck", stem: s.stem, branch: s.branch }], relOpts),
       })),
     },
     natal: {
-      relations: detectRelations(natalPositioned),
+      relations: detectRelations(natalPositioned, relOpts),
       tombs: detectTombs(natalPositioned, earthTomb),
       luRen: detectLuRen(natalPositioned, yinRenMode),
       void: detectVoid(natalPositioned, { day: pillars.day.index, year: pillars.year.index }),
       ...detectExtras(natalPositioned, { ...extrasOptions, yinRenMode, earthTomb }),
+      ...detectNatalStructure({ pillarNames: NAMES, pillars, dayMaster: { stem: dm, element: STEM_ELEMENT[dm], yinYang: stemYinYang(dm) }, input: { earthTomb, yinRenMode, extras: extrasOptions, structure } }),
     },
   };
 }
@@ -329,6 +356,12 @@ export interface YearContext {
   roots: StemRoots[];
   /** 原局 + 大运 + 流年 的透干（含外来柱） */
   revealed: Revealed[];
+  /** 分层墓库快照：原局 → 加大运（有大运时）→ 加流年（1.2.0 起） */
+  tombStates: TombLayerSnapshot[];
+  /** 大运、流年之支对原局虚实的作用：填实 / 唯一实根被冲（1.2.0 起） */
+  fillVirtual: FillVirtualEvent[];
+  /** 大运、流年之字对原局「待」状态的解除（1.2.0 起） */
+  pendingRelease: PendingRelease[];
 }
 
 /** 查询范围：单年、年份区间、或某一步大运（10 年） */
@@ -366,6 +399,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
     yinRenMode: chart.input.yinRenMode, earthTomb: chart.input.earthTomb,
   };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
+  const relOpts = { profile: chart.input.structure?.relationProfile ?? "common" };
   const out: YearContext[] = [];
   for (let y = from; y <= to; y++) {
     const steps = chart.luck.steps;
@@ -389,11 +423,12 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
       luck: strip(luck),
       luckAfterTransition: strip(transition),
       beforeFirstLuck: !luck && !transition,
-      relations: detectRelationsWithExternal(natal, external),
+      relations: detectRelationsWithExternal(natal, external, relOpts),
       tombs: detectTombs(all, chart.input.earthTomb),
       luRen: detectLuRen(all, chart.input.yinRenMode),
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
       ...detectExtrasWithExternal(natal, external, extrasOpts),
+      ...detectLayerStructure(chart, external, external),
     });
   }
   return out;

@@ -3,7 +3,7 @@ import { BAZI_CITIES, BAZI_CITY_PROVINCES, baziCityLabel, findBaziCity } from "@
 import type { BaziTopicSection } from "@shared/baziDiagnosis";
 import { EMPTY_BAZI_LIVE, beginBaziConnection, reduceBaziEvent } from "./baziLiveState";
 import { parseBaziSseFrame } from "./baziStream";
-import { planGuoxueReport } from "./guoxueReportPlan";
+import { planGuoxueReport, shouldSplitTopicTiming } from "./guoxueReportPlan";
 import {
   buildGuoxueInput,
   clampDay,
@@ -301,5 +301,54 @@ describe("逐月加购", () => {
     expect(main?.kind === "topic" && main.showWindows).toBe(true);
     const empty = planGuoxueReport({ span: "year3", topics: ["career"], sections: { career: { ...section, months: [] } }, streaming: false });
     expect(empty.some((p) => p.kind === "months")).toBe(false);
+  });
+});
+
+describe("应期点", () => {
+  const tp = (i: number) => ({ year: 2027, whenZh: "甲辰月", monthRangeZh: "4/5–5/4", datesZh: [], eventZh: `事${i}`, reasonZh: "因", likelihood: "most" as const });
+  const warn = { topic: "career" as const, areaZh: "a", periodZh: "p", textZh: "t", preventionZh: "f" };
+  const base = (over: Partial<BaziTopicSection>): BaziTopicSection => ({ topic: "career", overviewZh: "", years: [], warnings: [], ...over });
+
+  it("section 事件原样透传 timingPoints", () => {
+    const sec = base({ timingPoints: [tp(1), tp(2)] });
+    const s = reduceBaziEvent(EMPTY_BAZI_LIVE, { event: "section", data: sec });
+    expect(s.sections.career?.timingPoints).toEqual([tp(1), tp(2)]);
+  });
+
+  it("内容少：时间线留在主页", () => {
+    const sec = base({ timingPoints: [tp(1)], years: [{ year: 2027, ganzhi: "丁未", textZh: "" }], warnings: [warn] });
+    expect(shouldSplitTopicTiming(sec)).toBe(false);
+    const plan = planGuoxueReport({ span: "year1", topics: ["career"], sections: { career: sec }, streaming: false });
+    expect(plan.map((p) => p.kind)).toEqual(["topic"]);
+    expect(plan[0].kind === "topic" && plan[0].showTail).toBe(true);
+  });
+
+  it("内容多：时间线、警示、窗口卡移到「最可能的时间点」页，页码连续", () => {
+    const years = Array.from({ length: 3 }, (_, i) => ({ year: 2027 + i, ganzhi: "甲子", textZh: "" }));
+    const sec = base({ years, timingPoints: [tp(1), tp(2), tp(3), tp(4)], warnings: [warn], windows: [{ labelZh: "w", whenZh: "", textZh: "" }] });
+    expect(shouldSplitTopicTiming(sec)).toBe(true);
+    const plan = planGuoxueReport({ span: "year3", topics: ["career", "wealth"], sections: { career: sec, wealth: base({ topic: "wealth" }) }, streaming: false });
+    expect(plan.map((p) => p.kind)).toEqual(["topic", "topicTiming", "topic"]);
+    const main = plan[0];
+    const timing = plan[1];
+    expect(main.kind === "topic" && main.showTail).toBe(false);
+    expect(main.kind === "topic" && main.showWindows).toBe(false);
+    expect(timing.kind === "topicTiming" && timing.showWindows).toBe(true);
+    expect(main.kind === "topic" && timing.kind === "topicTiming" && main.index === timing.index).toBe(true);
+    expect(new Set(plan.map((p) => p.key)).size).toBe(plan.length);
+  });
+
+  it("拆页且有逐月：窗口卡仍在最后一张逐月页", () => {
+    const months = [2027, 2028].map((y) => ({ year: y, ganzhi: "甲子", rangeZh: "", level: "steady" as const, textZh: "" }));
+    const sec = base({ timingPoints: [tp(1), tp(2), tp(3), tp(4), tp(5)], warnings: [warn, warn], months, windows: [{ labelZh: "w", whenZh: "", textZh: "" }] });
+    const plan = planGuoxueReport({ span: "year3", topics: ["career"], sections: { career: sec }, streaming: false });
+    expect(plan.map((p) => p.kind)).toEqual(["topic", "topicTiming", "months", "months"]);
+    expect(plan[1].kind === "topicTiming" && plan[1].showWindows).toBe(false);
+    expect(plan[3].kind === "months" && plan[3].windows?.length).toBe(1);
+  });
+
+  it("没有应期点：不拆页", () => {
+    expect(shouldSplitTopicTiming(base({ timingPoints: [] , warnings: [warn, warn, warn, warn, warn] }))).toBe(false);
+    expect(shouldSplitTopicTiming(undefined)).toBe(false);
   });
 });

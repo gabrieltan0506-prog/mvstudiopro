@@ -107,8 +107,11 @@ describe("relation", () => {
   });
   it("羊刃 / 禄 角色", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { role: "yangRen" } })).toBe(true); // 午被子冲
-    expect(ok("relation", ctxA, { types: ["sixClash"], a: { role: "dayLu" } })).toBe(false);
-    expect(() => run("relation", ctxB, { types: ["sixClash"], a: { role: "yangRen" } })).toThrow(BaziUndeterminedError);
+    // 戊禄巳不在原局 → 刃午作半个禄：午被子冲算日禄被冲（软命中，证据标半禄）
+    const r = run("relation", ctxA, { types: ["sixClash"], a: { role: "dayLu" } });
+    expect(r.ok).toBe(true);
+    expect(r.evidenceZh.join("|")).toContain("半禄");
+    expect(ok("relation", ctxB, { types: ["sixClash"], a: { role: "yangRen" } })).toBe(false); // 乙刃寅（backward），原局无寅
   });
   it("三合 / 三刑 / 半合 / 元素", () => {
     expect(ok("relation", ctxA, { types: ["halfCombine"], elements: ["火"] })).toBe(true);
@@ -186,13 +189,34 @@ describe("墓库", () => {
 });
 
 describe("禄 / 羊刃 / 空亡", () => {
-  it("禄", () => {
-    expect(ok("lu", ctxA, {})).toBe(false);
+  it("禄：通行十干禄；原局无禄时刃作半个禄（软命中）", () => {
+    const r = run("lu", ctxA, {}); // 戊禄巳不在原局，日支午为刃 → 半禄
+    expect(r.ok).toBe(true);
+    expect(r.evidenceZh.join("|")).toContain("半禄");
     expect(ok("lu", ctxAY, { positions: ["annual"] })).toBe(true); // 戊禄巳
+    expect(run("lu", ctxAY, { positions: ["annual"] }).evidenceZh.join("|")).not.toContain("半禄");
+    // 丁日：原局有午（禄）→ 巳（刃）不算禄
+    const D = chartOf(["甲午", "丙寅", "丁卯", "庚子"], "male");
+    expect(ok("lu", { chart: D }, { positions: ["day", "hour"] })).toBe(false);
+    expect(ok("lu", { chart: D, year: yearOf(D, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(false);
+    // 丁日：原局无午 → 巳（刃，backward）作半禄
+    const E = chartOf(["甲子", "丙寅", "丁卯", "庚子"], "male");
+    expect(ok("lu", { chart: E, year: yearOf(E, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(true);
+    // 乙日：禄卯；原局无卯 → 寅作半禄；原局有卯则寅不算
+    const F = chartOf(["甲子", "丙寅", "乙亥", "丙子"], "female");
+    expect(ok("lu", { chart: F }, { positions: ["month"] })).toBe(true);
+    const G = chartOf(["己卯", "丙寅", "乙亥", "丙子"], "female");
+    expect(ok("lu", { chart: G }, { positions: ["month"] })).toBe(false);
+    expect(ok("lu", { chart: G }, { positions: ["year"] })).toBe(true);
+    // 乙见亥不算禄
+    expect(ok("lu", { chart: F }, { positions: ["day"] })).toBe(false);
   });
-  it("羊刃：阳干判，阴干无法判定", () => {
+  it("羊刃：按盘上 yinRenMode", () => {
     expect(ok("yangRen", ctxA, { positions: ["day"] })).toBe(true);
-    expect(() => run("yangRen", ctxB, {})).toThrow(BaziUndeterminedError);
+    expect(ok("yangRen", ctxB, {})).toBe(false); // 乙刃寅（backward）
+    expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙戌"], "female", { yinRenMode: "forward" }) }, {})).toBe(false); // forward 乙刃辰，原局无辰
+    expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙辰"], "female", { yinRenMode: "forward" }) }, {})).toBe(true);
+    expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙寅"], "female", { yinRenMode: "none" }) }, {})).toBe(false);
   });
   it("空亡", () => {
     expect(ok("void", ctxA, { basis: "day", positions: ["year"], tenGods: ["正财"] })).toBe(true);

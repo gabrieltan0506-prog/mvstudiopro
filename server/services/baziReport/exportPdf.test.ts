@@ -36,6 +36,7 @@ function fakeDeps(jobs: Map<string, BaziDiagnosisView>, overrides: Partial<BaziR
     coverRecord: async () => null,
     signCover: async () => null,
     exists: async (name) => objects.has(name),
+    readStaticAsset: async () => null,
     htmlToPdf: vi.fn(async (html: string) => {
       htmls.push(html);
       return PDF;
@@ -114,11 +115,58 @@ describe("站长专属剔除", () => {
   it("管理员本人但单里本来没有：不凭空出现", async () => {
     const plain = demoBaziView();
     plain.sections = plain.sections!.map(({ adminOnlyZh: _x, ...s }) => s);
+    delete plain.adminOnlyOtherZh;
     const jobs = new Map([[`1/${DEMO_BAZI_JOB_ID}`, plain]]);
     const { deps, htmls, objects } = fakeDeps(jobs);
     await exportBaziReportPdf(ADMIN, { jobId: DEMO_BAZI_JOB_ID }, deps);
     expect(htmls[0]).not.toContain("站长专属");
     expect(Array.from(objects.keys())[0]).toContain("/export/user-");
+  });
+});
+
+describe("站长专属 · 其他", () => {
+  it("普通用户剔除 adminOnlyOtherZh；管理员本人保留并单独出一页", async () => {
+    const jobs = new Map([[`7/${DEMO_BAZI_JOB_ID}`, demoBaziView()], [`1/${DEMO_BAZI_JOB_ID}`, demoBaziView()]]);
+    const { deps, htmls } = fakeDeps(jobs);
+    await exportBaziReportPdf(OWNER, { jobId: DEMO_BAZI_JOB_ID }, deps);
+    expect(htmls[0]).not.toContain("站长专属其他演示");
+    expect(htmls[0]).not.toContain('data-bz-kind="admin-other"');
+    await exportBaziReportPdf(ADMIN, { jobId: DEMO_BAZI_JOB_ID }, deps);
+    expect(htmls[1]).toContain('data-bz-kind="admin-other"');
+    expect(htmls[1]).toContain("站长专属其他演示");
+  });
+
+  it("管理员本人：只有 adminOnlyOtherZh 时也按管理员版另存", () => {
+    const v = demoBaziView();
+    v.sections = v.sections!.map(({ adminOnlyZh: _x, ...s }) => s);
+    expect(viewForAudience(v, ADMIN).admin).toBe(true);
+    expect(viewForAudience(v, OWNER).view.adminOnlyOtherZh).toBeUndefined();
+  });
+});
+
+describe("联系卡二维码", () => {
+  const QR = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 1)]);
+
+  it("读站内静态文件内嵌为 data URI", async () => {
+    const jobs = new Map([[`7/${DEMO_BAZI_JOB_ID}`, demoBaziView()]]);
+    const readStaticAsset = vi.fn(async () => QR);
+    const { deps, htmls } = fakeDeps(jobs, { readStaticAsset });
+    await exportBaziReportPdf(OWNER, { jobId: DEMO_BAZI_JOB_ID }, deps);
+    expect(readStaticAsset).toHaveBeenCalledWith("/guoxue/wechat-qr.png");
+    expect(htmls[0]).toContain(`src="data:image/png;base64,${QR.toString("base64")}"`);
+    expect(htmls[0]).toContain("微信扫码");
+    expect(htmls[0]).not.toContain('src="/guoxue/wechat-qr.png"');
+  });
+
+  it("读不到或读出错：只显示邮箱，照常导出", async () => {
+    for (const readStaticAsset of [async () => null, async () => { throw new Error("EACCES"); }, async () => Buffer.from("not an image")]) {
+      resetBaziReportExportRuntimeForTest();
+      const jobs = new Map([[`7/${DEMO_BAZI_JOB_ID}`, demoBaziView()]]);
+      const { deps, htmls } = fakeDeps(jobs, { readStaticAsset });
+      await expect(exportBaziReportPdf(OWNER, { jobId: DEMO_BAZI_JOB_ID }, deps)).resolves.toBeTruthy();
+      expect(htmls[0]).toContain("benjamintan0506@163.com");
+      expect(htmls[0]).not.toContain("微信扫码");
+    }
   });
 });
 

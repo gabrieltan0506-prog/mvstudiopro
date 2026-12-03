@@ -137,6 +137,12 @@ export function demoBaziView(overrides: Partial<BaziDiagnosisView> = {}): BaziDi
           { year: 2030, ganzhi: "庚戌", textZh: "比劫夺财，合伙与借贷都要谨慎。" },
         ],
         months: [...months(2028, MONTH_GANZHI_2028), ...months(2029, MONTH_GANZHI_2029)],
+        timingPoints: [
+          { year: 2028, whenZh: "丙辰月庚日", monthRangeZh: "4/4–5/4", datesZh: ["4/9", "4/19", "4/29"], eventZh: "收回一笔旧账或拿到一笔稳定进项", reasonZh: "辰月开库，庚日日主到位，财库被冲开。", likelihood: "most" },
+          { year: 2028, whenZh: "壬戌月", monthRangeZh: "10/8–11/6", datesZh: [], eventZh: "合作结算，可收一笔", reasonZh: "戌冲辰库，库门再开一次。", likelihood: "possible" },
+          { year: 2029, whenZh: "己巳月酉日", monthRangeZh: "5/5–6/4", datesZh: ["5/8", "5/14", "5/20", "5/26", "6/1", "6/3", "6/4", "6/4"], eventZh: "开新客源，口碑带来生意", reasonZh: "巳酉半合，伤官生财引动。", likelihood: "most" },
+          { year: 2030, whenZh: "甲申月寅日", monthRangeZh: "8/7–9/6", datesZh: ["8/12", "8/24"], eventZh: "熟人开口借钱或合伙邀约", reasonZh: "申月比劫当令，寅日冲动财星。", likelihood: "possible" },
+        ],
         windows: [
           { labelZh: "可收的口", whenZh: "2028 · 4/4–5/5", textZh: "辰月开库，该结的账在这时结。" },
           { labelZh: "必守的口", whenZh: "2028 · 8/7–9/7", textZh: "申月比劫当令，不借不贷。" },
@@ -176,6 +182,7 @@ export function demoBaziView(overrides: Partial<BaziDiagnosisView> = {}): BaziDi
         ],
       },
     ],
+    adminOnlyOtherZh: ["站长专属其他演示：不属于任何勾选项的内容，只在管理员本人导出时出现。"],
     ...overrides,
   };
 }

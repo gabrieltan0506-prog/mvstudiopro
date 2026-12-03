@@ -772,6 +772,234 @@
   white-space: pre-line;
 }
 
+/* ───────────── 时间点（竖向时间线） ───────────── */
+
+.bz-tl {
+  margin: 0;
+}
+.bz-tl__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bz-tl__item {
+  display: grid;
+  grid-template-columns: 176px 26px minmax(0, 1fr);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.bz-tl__item--year:not(:first-child) .bz-tl__when,
+.bz-tl__item--year:not(:first-child) .bz-tl__what {
+  margin-top: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--bz-rule);
+}
+.bz-tl__when {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 10px 14px 0;
+  text-align: right;
+}
+.bz-tl__year {
+  color: var(--bz-primary);
+  font-family: var(--bz-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+}
+.bz-tl__gz {
+  color: var(--bz-primary);
+  font-family: var(--bz-serif);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0.1em;
+}
+.bz-tl__range,
+.bz-tl__dates {
+  color: var(--bz-muted);
+  font-size: 10.5px;
+  line-height: 1.7;
+  letter-spacing: 0.04em;
+}
+.bz-tl__dates {
+  color: var(--bz-text);
+}
+.bz-tl__rail {
+  position: relative;
+}
+.bz-tl__rail::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--bz-rule);
+}
+.bz-tl__item:first-child .bz-tl__rail::before {
+  top: 12px;
+}
+.bz-tl__item:last-child .bz-tl__rail::before {
+  bottom: auto;
+  height: 14px;
+}
+.bz-tl__node {
+  display: block;
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--bz-primary);
+  border-radius: 50%;
+  background: var(--bz-card);
+}
+.bz-tl__rail .bz-tl__node {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  margin-left: -6.5px;
+  box-shadow: 0 0 0 3px var(--bz-page-from);
+}
+.bz-tl__item--year:not(:first-child) .bz-tl__rail .bz-tl__node {
+  top: 31px;
+}
+.bz-tl__node--most {
+  background: var(--bz-primary);
+}
+.bz-tl__node--sm {
+  width: 10px;
+  height: 10px;
+  border-width: 1.5px;
+}
+.bz-tl__what {
+  padding: 4px 0 14px 10px;
+  min-width: 0;
+}
+.bz-tl__event,
+.bz-tl__reason {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.85;
+}
+.bz-tl__event {
+  font-weight: 700;
+}
+.bz-tl__reason {
+  color: var(--bz-muted);
+  font-size: 12px;
+}
+.bz-tl__tag {
+  padding-top: 2px;
+  color: var(--bz-accent-ink);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+}
+.bz-tl__legend {
+  margin-top: 4px;
+}
+.bz-tl__legend .bz-tl__node {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.bz-tl__date {
+  white-space: nowrap;
+}
+
+/* ───────────── 订制化解析联系卡 ───────────── */
+
+.bz-contact {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding: 18px 20px;
+  background: var(--bz-callout);
+  border-top: 1px solid var(--bz-accent);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.bz-contact__main {
+  flex: 1;
+  min-width: 0;
+}
+.bz-contact__title {
+  margin: 0 0 6px;
+  color: var(--bz-primary);
+  font-family: var(--bz-serif);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+}
+.bz-contact__text {
+  margin: 0 0 10px;
+  color: var(--bz-muted);
+  font-size: 12px;
+  line-height: 1.85;
+}
+.bz-contact__mail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+.bz-contact__label {
+  color: var(--bz-accent-ink);
+  font-size: 10px;
+  letter-spacing: 0.4em;
+}
+.bz-contact__email {
+  color: var(--bz-text);
+  text-decoration: underline;
+  text-decoration-color: var(--bz-accent);
+  text-underline-offset: 4px;
+  word-break: break-all;
+  user-select: all;
+  -webkit-user-select: all;
+}
+.bz-contact__copy {
+  padding: 1px 12px;
+  border: 1px solid var(--bz-rule);
+  border-radius: 999px;
+  background: var(--bz-card);
+  color: var(--bz-muted);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+.bz-contact__copy:focus-visible {
+  outline: 2px solid var(--bz-primary);
+  outline-offset: 2px;
+}
+.bz-contact__qr {
+  flex: none;
+  margin: 0;
+  text-align: center;
+}
+.bz-contact__qr img {
+  display: block;
+  box-sizing: border-box;
+  width: 28mm;
+  height: 28mm;
+  padding: 6px;
+  background: #ffffff; /* 二维码必须白底才扫得出，这里是唯一写死的颜色 */
+  box-shadow: 0 0 0 1px var(--bz-rule);
+  object-fit: contain;
+}
+.bz-contact__qr figcaption {
+  margin-top: 6px;
+  color: var(--bz-muted);
+  font-size: 10px;
+  letter-spacing: 0.3em;
+}
+
 /* ───────────── 窄屏：取消 A4 固定比例，改流式；保留色带与边框 ───────────── */
 
 @media (max-width: 640px) {
@@ -877,6 +1105,42 @@
     display: block;
     margin: 4px 0 0;
   }
+  /* 时间线窄屏单列：轴在左，时间与事因上下排 */
+  .bz-tl__item {
+    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-areas: "rail when" "rail what";
+  }
+  .bz-tl__rail {
+    grid-area: rail;
+  }
+  .bz-tl__when {
+    grid-area: when;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+    padding: 4px 0 2px 8px;
+    text-align: left;
+  }
+  .bz-tl__what {
+    grid-area: what;
+    padding: 0 0 14px 8px;
+  }
+  .bz-tl__item--year:not(:first-child) .bz-tl__what {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .bz-tl__dates {
+    flex-basis: 100%;
+  }
+  .bz-contact {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .bz-contact__qr {
+    align-self: center;
+  }
 }
 
 /* ───────────── 打印 / 导出：每个 ReportPage 一页 ───────────── */
@@ -919,5 +1183,8 @@
   }
   .bz-scroll {
     overflow: visible;
+  }
+  .bz-contact__copy {
+    display: none;
   }
 }

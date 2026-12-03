@@ -12,6 +12,7 @@ import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH } 
 import type { BaziMonthFact } from "./months";
 import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
 import { activeLuckOf } from "./input";
+import type { TimingPointDraft } from "./timingPoints";
 
 export type HitBrief = {
   id: string;
@@ -65,9 +66,10 @@ ${BAZI_STYLE_GUIDE_ZH}`;
  * 勾选项成文指令（系统提示）。
  * includeAdminOnly：追加站长专属一段与 adminNotes 字段；includeMonthly：逐月加购（逐月另按年单独调用，本调用不写逐月，也不写窗口卡）。
  */
-export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includeMonthly: boolean }): string {
+export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includeMonthly: boolean; timingPoints?: boolean }): string {
   const admin = opts.includeAdminOnly;
   const monthly = opts.includeMonthly;
+  const timing = opts.timingPoints === true;
   const items: string[] = [
     `verdictZh：「先说结论」一句（20–80 字），直接说本项在这段时间最要紧的一点；整个时段都没有依据时写「${BAZI_NO_SIGNAL_SENTENCE}」。`,
     `overviewZh：本项在整个时段的总论（150–500 字，可分两三段，每段两到四句），只综合 natalHits、luckHits 与 yearHits 里的结论，先说结论再说原因。若 natalHits、luckHits 与所有年份的 hits 都为空，overviewZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。`,
@@ -85,9 +87,10 @@ export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includ
    - textZh：直说可能出什么事，口气平和，但不省略、不淡化、不改轻；
    - preventionZh：怎么防，写具体能做的事（作息、定期体检、签合同多看一遍、不替人作保、出门留神、多跟家里人商量），不写化解仪式；
    - 每条 warning 的 hitIds 不能为空。不在 mustWarnHitIds 里的，若确实需要留神，也可以写成 warning。`,
+    ...(timing ? [BAZI_TIMING_POINTS_ITEM_ZH(admin)] : []),
     ...(admin ? [`adminNotes（站长专属）：输入 adminHits 是只给站长本人看的内容（化解、具体治疗建议、定性等）。逐条完整写进 adminNotes，每条 {"textZh": string, "hitIds": [string]}；adminHits 的每一个 id 都必须被某条 adminNotes 引用；不省略、不改原意（本条不受 E 的限制）。adminHits 的内容只许出现在 adminNotes 里，不得写进其他字段。`] : []),
   ];
-  const shape = `{"verdictZh":string,"overviewZh":string,"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],${monthly ? "" : `"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],`}"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
+  const shape = `{"verdictZh":string,"overviewZh":string,"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],${monthly ? "" : `"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],`}"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${timing ? `,"timingPoints":[{"id":string,"year":number,"whenZh":string,"eventZh":string,"reasonZh":string}]` : ""}${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
   return `你要为一份八字诊断报告写其中一项（输入 topicLabelZh）在指定时段里的内容。
 ${COMMON_RULES}
 
@@ -97,6 +100,18 @@ ${items.map((t, i) => `${i + 1}. ${t}`).join("\n")}
 【输出 JSON 形状】
 ${shape}`;
 }
+
+/**
+ * 应期点的成文要求：时间（年、干支月日、公历日期）已由服务端按岁运推定，模型只把草稿润成口语。
+ * 校验见 validate.ts acceptTimingPointTexts：年、月、日被改写或新增即丢弃改写、回退到草稿。
+ */
+const BAZI_TIMING_POINTS_ITEM_ZH = (admin: boolean) => `timingPoints：输入 timingPoints 是这一项最可能应事的时间点，年份、干支月日（whenZh）、公历日期（monthRangeZh、datesZh）都已经推定好，你只负责把每一条的 eventZh、reasonZh 草稿改写成口语：
+   - 每条输出 {"id","year","whenZh","eventZh","reasonZh"}；id、year、whenZh 原样照抄，不得改动；不得增加或删除条目；
+   - eventZh（一两句，≤80 字）：依据该条 eventPoints 说这个时候最可能碰到什么事，不加 eventPoints 以外的事；
+   - reasonZh（一两句，≤120 字）：依据该条 reasonPoints 用白话说为什么是这个时候（哪一层的哪个字引动了盘里哪个字、成了什么），术语顺手解释一句；
+   - 两个字段里都不要另写年份、月份、日期或别的干支月日，时间以 whenZh 和日期栏为准；
+   - sensitivity 为 soften 的条目，eventZh 要说清是哪方面的事、提醒怎么防，口气婉转，但不省略、不淡化；${admin ? "\n   - sensitivity 为 adminOnly 的条目只给站长本人看，完整写出，不受 E 的限制；" : ""}
+   - 依据不够写出新意时，照草稿意思写顺即可，不要编。`;
 
 /** 开篇总述指令（系统提示）。开篇不含站长专属内容（任何人都不含）。 */
 export function buildIntroInstructions(): string {
@@ -121,6 +136,27 @@ function yearsBrief(years: YearContext[]) {
 
 export type TopicPayload = ReturnType<typeof buildTopicPayload>;
 
+/** 应期点进成文输入的样子：时间字段照抄，eventZh / reasonZh 是草稿，要点给模型依据 */
+export type TimingPointBrief = {
+  id: string;
+  year: number;
+  whenZh: string;
+  monthRangeZh: string;
+  datesZh: string[];
+  likelihood: "most" | "possible";
+  sensitivity: "none" | "soften" | "adminOnly";
+  eventPoints: string[];
+  reasonPoints: string[];
+  eventZh: string;
+  reasonZh: string;
+};
+export function timingPointBrief(p: TimingPointDraft): TimingPointBrief {
+  return {
+    id: p.id, year: p.year, whenZh: p.whenZh, monthRangeZh: p.monthRangeZh, datesZh: p.datesZh.slice(), likelihood: p.likelihood,
+    sensitivity: p.sensitivity, eventPoints: p.eventPoints.slice(), reasonPoints: p.reasonPoints.slice(), eventZh: p.eventZh, reasonZh: p.reasonZh,
+  };
+}
+
 /**
  * 勾选项成文输入。hits 必须已过受众过滤（filterHitsForAudience）；
  * includeAdminOnly=false 时这里再兜一道：adminOnly 命中一律不进输入。
@@ -133,8 +169,12 @@ export function buildTopicPayload(args: {
   years: YearContext[];
   hits: readonly BaziRuleHit[];
   includeAdminOnly: boolean;
+  /** 本项应期点（composeTimingPoints 的结果）；空则输入里没有 timingPoints */
+  timingPoints?: readonly TimingPointDraft[];
 }) {
   const spanYears = args.years.map((y) => y.year);
+  // 站长专属的点只在管理员本人 + includeAdminOnly 时进输入（合成时已过滤，这里再兜一道）
+  const timingPoints = (args.timingPoints ?? []).filter((p) => p.sensitivity !== "adminOnly" || args.includeAdminOnly);
   const views = hitViewsFor(args.hits, args.years);
   const visible = views.filter((h) => h.sensitivity !== "adminOnly");
   const admin = args.includeAdminOnly ? views.filter((h) => h.sensitivity === "adminOnly") : [];
@@ -159,6 +199,7 @@ export function buildTopicPayload(args: {
     luckHits,
     yearHits,
     mustWarnHitIds: [...natalHits, ...luckHits, ...yearHits.flatMap((y) => y.hits)].filter((h) => h.sensitivity === "soften").map((h) => h.id),
+    ...(timingPoints.length ? { timingPoints: timingPoints.map(timingPointBrief) } : {}),
     ...(admin.length ? { adminHits: admin.filter((h) => h.years === null || h.years.some((y) => spanYears.includes(y))).map(adminBrief) } : {}),
   };
 }

@@ -19,15 +19,23 @@
  */
 import { z } from "zod";
 import {
-  BRANCHES, BRANCH_ELEMENT, LU, STEMS, STEM_ELEMENT, controls, generates, tenGod as tenGodOf, tombBranchOf, yangRenOf,
-  type BaziChart, type Branch, type Element, type PillarDetail, type RelationMember, type Stem, type TenGod, type YearContext,
+  BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
+  detectArrivals, detectFillVirtual, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
+  DEFAULT_YIN_REN_MODE, generates, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
+  tombBranchOf, tombStatesOf, yangRenOf,
+  type BaziChart, type Branch, type Element, type FillVirtualEvent, type PendingRelease, type PendingState, type PillarDetail,
+  type PositionedPillar, type RelationDistance, type RelationMember, type Stem, type TenGod, type TombLayerSnapshot,
+  type TombState, type YearContext,
 } from "../bazi";
-import type { BaziFactContext } from "./types";
+import type { BaziCharSelector, BaziFactContext } from "./types";
 
 // ---------------- 基础类型与参数 schema ----------------
 
 export const NATAL_POSITIONS = ["year", "month", "day", "hour"] as const;
-export const ALL_POSITIONS = ["year", "month", "day", "hour", "luck", "annual"] as const;
+export const ALL_POSITIONS = ["year", "month", "day", "hour", "luck", "annual", "monthFlow"] as const;
+/** 外来（岁运）位置：大运、流年、流月 */
+export const EXTERNAL_POSITIONS = ["luck", "annual", "monthFlow"] as const;
+export type BaziExtPos = (typeof EXTERNAL_POSITIONS)[number];
 export type BaziPos = (typeof ALL_POSITIONS)[number];
 const NATAL: readonly BaziPos[] = NATAL_POSITIONS;
 export type BaziLayer = "stem" | "branch" | "hidden";
@@ -44,9 +52,10 @@ export const TEN_GOD_GROUPS = {
 export type TenGodGroup = keyof typeof TEN_GOD_GROUPS;
 export type TenGodSel = TenGod | TenGodGroup | "日主";
 
-const POS_ZH: Record<BaziPos, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年" };
+const POS_ZH: Record<BaziPos, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年", monthFlow: "流月" };
 
 const posEnum = z.enum(ALL_POSITIONS);
+const extPosEnum = z.enum(EXTERNAL_POSITIONS);
 const natalPosEnum = z.enum(NATAL_POSITIONS);
 const layerEnum = z.enum(["stem", "branch", "hidden"]);
 const stemEnum = z.enum(STEMS);
@@ -100,7 +109,8 @@ const memberSpec = z.strictObject({
 });
 type MemberSpec = z.infer<typeof memberSpec>;
 
-const externalEnum = z.enum(["none", "any", "luck", "annual"]);
+const externalEnum = z.enum(["none", "any", "luck", "annual", "monthFlow"]);
+const distanceEnum = z.enum(["samePillar", "adjacent", "gap1", "gap2", "crossLayer"]);
 
 // ---------------- 判定结果、无法判定 ----------------
 
@@ -122,14 +132,37 @@ const and = (...xs: Tri[]): Tri => (xs.includes(false) ? false : xs.includes("un
 
 // ---------------- 盘面访问 ----------------
 
-/** 当年所行大运（交运年取新运，与引擎的关系检测一致） */
-export function currentLuck(y: YearContext) {
+/** 当年（当月）所行大运（交运年 / 交运月取新运，与引擎的关系检测一致） */
+export function currentLuck(y: Pick<YearContext, "luck" | "luckAfterTransition">) {
   return y.luckAfterTransition ?? y.luck;
 }
 
+/** 逐月判定时取当月上下文，否则取当年上下文（两者的 roots / revealed / void / tombs 等字段同口径） */
+function layerCtx(ctx: BaziFactContext) {
+  return ctx.month ?? ctx.year;
+}
+
+/** 日主之禄支（含半禄） */
+/**
+ * 禄（课程视频第 9 课；站长 2026-12-04 更正）：禄 = 通行十干禄表；仅当原局没有该干的禄支时，
+ * 其羊刃（按盘上 yinRenMode）作「半个禄」（extension = true，软命中）。取自引擎 luBranchesInChart，luMode 按计算层选项。
+ */
+export function dayLuInfo(ctx: Pick<BaziFactContext, "chart" | "timing">): Array<{ branch: Branch; extension: boolean }> {
+  return luBranchesInChart(ctx.chart, ctx.chart.dayMaster.stem, ctx.timing?.luMode);
+}
+function dayLuBranches(ctx: Pick<BaziFactContext, "chart" | "timing">): Branch[] {
+  return dayLuInfo(ctx).map((x) => x.branch);
+}
+/** 命中里用到半禄时的标注（软命中） */
+function halfLuNote(ctx: Pick<BaziFactContext, "chart" | "timing">, branches: readonly string[]): string[] {
+  const ext = dayLuInfo(ctx).filter((x) => x.extension && branches.includes(x.branch));
+  return ext.length ? [`软命中（半禄）：原局无日禄${LU[ctx.chart.dayMaster.stem]}，以刃${ext.map((x) => x.branch).join("")}作半个禄`] : [];
+}
+
 function pillarAt(ctx: BaziFactContext, pos: BaziPos): PillarDetail | null {
-  if (pos === "luck") return ctx.year ? currentLuck(ctx.year) : null;
-  if (pos === "annual") return ctx.year ? ctx.year.annual : null;
+  if (pos === "luck") return ctx.month ? currentLuck(ctx.month) : ctx.year ? currentLuck(ctx.year) : null;
+  if (pos === "annual") return ctx.month ? ctx.month.annual : ctx.year ? ctx.year.annual : null;
+  if (pos === "monthFlow") return ctx.month ? ctx.month.monthFlow : null;
   return ctx.chart.pillars[pos];
 }
 
@@ -217,10 +250,9 @@ function tombOfSels(ctx: BaziFactContext, branch: Branch, sel: readonly string[]
   return rs.includes(true) ? true : rs.includes("unknown") ? "unknown" : false;
 }
 
-function yangRenBranch(ctx: BaziFactContext): Branch {
-  const dm = ctx.chart.dayMaster.stem;
-  if (ctx.chart.dayMaster.yinYang === "阴") throw new BaziUndeterminedError(`阴干（${dm}）羊刃取法未定（oq-09）`);
-  return yangRenOf(dm, "forward")!;
+/** 日主之羊刃：一律按盘上 yinRenMode（引擎默认将为 backward：乙寅 丁巳 己巳 辛申 癸亥，课程视频第 9 课）；阴干且 none 为 null（无刃） */
+function yangRenBranch(ctx: BaziFactContext): Branch | null {
+  return yangRenOf(ctx.chart.dayMaster.stem, ctx.chart.input?.yinRenMode ?? DEFAULT_YIN_REN_MODE);
 }
 
 function pillarMatches(ctx: BaziFactContext, pos: BaziPos, c: PillarConstraint | undefined): boolean {
@@ -251,11 +283,8 @@ function facetMatches(ctx: BaziFactContext, f: Facet, s: MemberSpec): Tri {
   if (needBranch && f.layer !== "branch") return false;
   if (s.hiddenTenGods && !d.hiddenStems.some((h) => selMatches(s.hiddenTenGods, h.tenGod))) return false;
   const parts: Tri[] = [];
-  if (s.role === "dayLu") parts.push(d.branch === LU[ctx.chart.dayMaster.stem]);
-  if (s.role === "yangRen") {
-    if (ctx.chart.dayMaster.yinYang === "阴") parts.push("unknown");
-    else parts.push(d.branch === yangRenBranch(ctx));
-  }
+  if (s.role === "dayLu") parts.push(dayLuBranches(ctx).includes(d.branch));
+  if (s.role === "yangRen") parts.push(d.branch === yangRenBranch(ctx));
   if (s.tombOf) parts.push(tombOfSels(ctx, d.branch, s.tombOf));
   return and(...parts);
 }
@@ -279,13 +308,17 @@ interface AnyRel {
   /** 有向关系：from / to 成员下标 */
   dir?: [number, number];
   scope?: "pillar" | "stem" | "branch";
+  /** 作用距离与原局是否起作用（伏吟 / 反吟不计距离） */
+  distance?: RelationDistance;
+  effective?: boolean;
 }
 
 function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externalEnum> | undefined): AnyRel[] {
   const { chart, year } = ctx;
   const sets: Array<{ rels: BaziChart["natal"]["relations"]; fuyin: BaziChart["natal"]["fuyin"]; fanyin: BaziChart["natal"]["fanyin"] }> = [];
   if (external === undefined || external === "none") sets.push({ rels: chart.natal.relations, fuyin: chart.natal.fuyin, fanyin: chart.natal.fanyin });
-  if (year && external !== "none") sets.push({ rels: year.relations, fuyin: year.fuyin, fanyin: year.fanyin });
+  if (year && external !== "none" && external !== "monthFlow") sets.push({ rels: year.relations, fuyin: year.fuyin, fanyin: year.fanyin });
+  if (ctx.month && external !== "none") sets.push({ rels: ctx.month.relations, fuyin: ctx.month.fuyin, fanyin: ctx.month.fanyin });
   const out: AnyRel[] = [];
   const posOf = (m: RelationMember) => m.position as BaziPos;
   for (const s of sets) {
@@ -293,13 +326,13 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
       const members = r.members.map((m) => [{ position: posOf(m), layer: "stem" as const, char: m.char }]);
       let dir: [number, number] | undefined;
       if (r.type === "stemControl") dir = r.controller === r.members[0].position ? [0, 1] : [1, 0];
-      out.push({ type: r.type, name: r.name, element: r.element, members, dir });
+      out.push({ type: r.type, name: r.name, element: r.element, members, dir, ...distanceOf(r) });
     }
     for (const r of s.rels.branches) {
       const members = r.members.map((m) => [{ position: posOf(m), layer: "branch" as const, char: m.char }]);
       let dir: [number, number] | undefined;
       if (r.type === "punishment" && r.from !== undefined) dir = r.from === r.members[0].position ? [0, 1] : [1, 0];
-      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir });
+      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r) });
     }
     if (s.fuyin === undefined || s.fanyin === undefined) continue;
     for (const r of [...s.fuyin, ...s.fanyin]) {
@@ -315,10 +348,23 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
     }
   }
   // 只要涉及指定外来位置的
-  if (external === "luck" || external === "annual") {
+  if (external === "luck" || external === "annual" || external === "monthFlow") {
     return out.filter((r) => r.members.some((m) => m[0]?.position === external));
   }
   return out;
+}
+
+/** 关系的作用距离（旧版引擎盘没有 distance 字段时按成员位置补算） */
+function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance; effective?: boolean }): { distance: RelationDistance; effective: boolean } {
+  const distance = r.distance ?? relationDistance(r.members);
+  return { distance, effective: r.effective ?? isDistanceEffective(distance) };
+}
+
+/** 作用距离过滤：缺省只认原局内起作用的关系（隔两柱在原局不作用，课程视频第 1、2 课定论；跨层不受限） */
+function distanceOk(r: { distance?: RelationDistance; effective?: boolean }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
+  if (r.distance === undefined) return true; // 伏吟 / 反吟
+  if (!a.includeIneffective && r.effective === false) return false;
+  return !a.distances || a.distances.includes(r.distance);
 }
 
 function relZh(ctx: BaziFactContext, r: AnyRel): string {
@@ -400,8 +446,8 @@ function pillarSpecMatch(ctx: BaziFactContext, p: BaziPos, a: z.infer<typeof pil
   if (a.branchHiddenAny && !d.hiddenStems.some((h) => selMatches(a.branchHiddenAny, h.tenGod))) return false;
   if (a.branchHiddenAll && !a.branchHiddenAll.every((s) => d.hiddenStems.some((h) => selMatches([s], h.tenGod)))) return false;
   const parts: Tri[] = [];
-  if (a.branchRole === "dayLu") parts.push(d.branch === LU[ctx.chart.dayMaster.stem]);
-  if (a.branchRole === "yangRen") parts.push(ctx.chart.dayMaster.yinYang === "阴" ? "unknown" : d.branch === yangRenBranch(ctx));
+  if (a.branchRole === "dayLu") parts.push(dayLuBranches(ctx).includes(d.branch));
+  if (a.branchRole === "yangRen") parts.push(d.branch === yangRenBranch(ctx));
   if (a.branchTombOf) parts.push(tombOfSels(ctx, d.branch, a.branchTombOf));
   return and(...parts);
 }
@@ -428,14 +474,16 @@ const pillar = def({
   schema: pillarSchema,
   evaluate: (ctx, a) => {
     let known = 0;
+    const matched: string[] = [];
     let unknown = 0;
     const ev: string[] = [];
     for (const p of availablePositions(ctx, a.positions)) {
       const m = pillarSpecMatch(ctx, p, a);
-      if (m === true) { known++; ev.push(pillarZh(ctx, p)); }
+      if (m === true) { known++; ev.push(pillarZh(ctx, p)); matched.push(pillarAt(ctx, p)!.branch); }
       else if (m === "unknown") unknown++;
     }
     const ok = decideCount(known, unknown, a.min, a.max, "柱条件中的墓库 / 羊刃归属未定");
+    if (ok && a.branchRole === "dayLu") ev.push(...halfLuNote(ctx, matched));
     return { ok, evidenceZh: ev.length ? ev : [countZh("满足条件的柱", known, a.min, a.max)] };
   },
 });
@@ -492,15 +540,19 @@ const relationSchema = z.strictObject({
   elements: z.array(elementEnum).min(1).optional(),
   /** 伏吟 / 反吟的范围 */
   echoScopes: z.array(z.enum(["pillar", "stem", "branch"])).min(1).optional(),
-  /** none=只看原局内部；any=只看涉及大运或流年的；luck / annual=只看涉及该位置的；缺省=全部 */
+  /** none=只看原局内部；any=只看涉及大运 / 流年 / 流月的；luck / annual / monthFlow=只看涉及该位置的；缺省=全部 */
   external: externalEnum.optional(),
+  /** 只认这些作用距离（samePillar / adjacent / gap1 / gap2 / crossLayer） */
+  distances: z.array(distanceEnum).min(1).optional(),
+  /** 也认原局内不起作用的关系（隔两柱）；缺省 false */
+  includeIneffective: z.boolean().optional(),
   min: count.optional(),
 }).refine((a) => !a.directed || a.types.every((t) => t === "stemControl" || t === "punishment"), "directed 只适用于 stemControl / punishment");
 
 const relation = def({
   name: "relation",
   descriptionZh: "干支关系（五合 / 冲 / 克、六合 / 三合 / 半合 / 拱合 / 三会 / 半会、六冲、刑 / 三刑 / 自刑、害（穿）、破、伏吟、反吟）涉及哪些位置 / 十神 / 字",
-  argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual；min?=1",
+  argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual|monthFlow；distances?: 作用距离[]；includeIneffective?（缺省 false：原局隔两柱的关系不认，跨层不受限）；min?=1",
   schema: relationSchema,
   evaluate: (ctx, a) => {
     if (a.types.some((t) => t === "fuyin" || t === "fanyin")) needsEchoData(ctx);
@@ -508,8 +560,10 @@ const relation = def({
       a.types.includes(r.type)
       && (!a.subtypes || (r.subtype !== undefined && a.subtypes.includes(r.subtype)))
       && (!a.elements || (r.element !== undefined && a.elements.includes(r.element)))
-      && (!a.echoScopes || (r.scope !== undefined && a.echoScopes.includes(r.scope))));
+      && (!a.echoScopes || (r.scope !== undefined && a.echoScopes.includes(r.scope)))
+      && distanceOk(r, a));
     let known = 0;
+    const matched: string[] = [];
     let unknown = 0;
     const ev: string[] = [];
     for (const r of rels) {
@@ -530,10 +584,11 @@ const relation = def({
           else if (m === "unknown") best = "unknown";
         }
       }
-      if (best === true) { known++; ev.push(relZh(ctx, r)); }
+      if (best === true) { known++; ev.push(relZh(ctx, r)); for (const m of r.members) for (const f of m) matched.push(f.char); }
       else if (best === "unknown") unknown++;
     }
     const ok = decideCount(known, unknown, a.min, undefined, "关系成员涉及的羊刃 / 墓库归属未定");
+    if (ok && (a.a?.role === "dayLu" || a.b?.role === "dayLu")) ev.push(...halfLuNote(ctx, matched));
     return { ok, evidenceZh: ev.length ? ev : [`未见所要求的关系（${a.types.join("/")}）`] };
   },
 });
@@ -549,27 +604,33 @@ const hcSide = z.strictObject({
 const hiddenCombine = def({
   name: "hiddenCombine",
   descriptionZh: "暗合（两支藏干相合；取法按引擎设置，默认课件四组）涉及哪些位置 / 字 / 相合藏干的十神",
-  argsZh: "a? / b?: {positions, chars, tenGods（相合藏干的十神）, role: dayLu|yangRen}；external?；min?=1",
-  schema: z.strictObject({ a: hcSide.optional(), b: hcSide.optional(), external: externalEnum.optional(), min: count.optional() }),
+  argsZh: "a? / b?: {positions, chars, tenGods（相合藏干的十神）, role: dayLu|yangRen}；external?；distances?；includeIneffective?（缺省 false：原局隔两柱不认）；min?=1",
+  schema: z.strictObject({
+    a: hcSide.optional(), b: hcSide.optional(), external: externalEnum.optional(),
+    distances: z.array(distanceEnum).min(1).optional(), includeIneffective: z.boolean().optional(), min: count.optional(),
+  }),
   evaluate: (ctx, a) => {
     const { chart, year } = ctx;
     if (chart.natal.hiddenCombines === undefined || (year && year.hiddenCombines === undefined)) throw new BaziUndeterminedError("盘面缺暗合字段（引擎版本过旧）");
     let list = [
       ...(a.external === undefined || a.external === "none" ? chart.natal.hiddenCombines : []),
-      ...(year && a.external !== "none" ? year.hiddenCombines : []),
+      ...(year && a.external !== "none" && a.external !== "monthFlow" ? year.hiddenCombines : []),
+      ...(ctx.month && a.external !== "none" ? ctx.month.hiddenCombines : []),
     ];
-    if (a.external === "luck" || a.external === "annual") list = list.filter((h) => h.members.some((m) => m.position === a.external));
+    if (a.external === "luck" || a.external === "annual" || a.external === "monthFlow") list = list.filter((h) => h.members.some((m) => m.position === a.external));
+    list = list.filter((h) => distanceOk(distanceOf(h), a));
     const dm = chart.dayMaster.stem;
     const side = (m: RelationMember, stem: Stem, s: z.infer<typeof hcSide> | undefined): Tri => {
       if (!s) return true;
       if (s.positions && !s.positions.includes(m.position as BaziPos)) return false;
       if (s.chars && !s.chars.includes(m.char as Branch)) return false;
       if (s.tenGods && !selMatches(s.tenGods, tenGodOf(dm, stem))) return false;
-      if (s.role === "dayLu") return m.char === LU[dm];
-      if (s.role === "yangRen") return chart.dayMaster.yinYang === "阴" ? "unknown" : m.char === yangRenBranch(ctx);
+      if (s.role === "dayLu") return dayLuBranches(ctx).includes(m.char as Branch);
+      if (s.role === "yangRen") return m.char === yangRenBranch(ctx);
       return true;
     };
     let known = 0;
+    const matched: string[] = [];
     let unknown = 0;
     const ev: string[] = [];
     for (const h of list) {
@@ -583,10 +644,12 @@ const hiddenCombine = def({
       if (best === true) {
         known++;
         const [m0, m1] = h.members;
+        matched.push(m0.char, m1.char);
         ev.push(`${POS_ZH[m0.position as BaziPos]}支${m0.char}、${POS_ZH[m1.position as BaziPos]}支${m1.char}：暗合（${h.stemPairs.map((p) => `${p.a.stem}${p.b.stem}`).join("、")}）`);
       } else if (best === "unknown") unknown++;
     }
     const ok = decideCount(known, unknown, a.min, undefined, "暗合成员的羊刃归属未定");
+    if (ok && (a.a?.role === "dayLu" || a.b?.role === "dayLu")) ev.push(...halfLuNote(ctx, matched));
     return { ok, evidenceZh: ev.length ? ev : ["未见所要求的暗合"] };
   },
 });
@@ -605,7 +668,7 @@ const selfCombine = def({
   evaluate: (ctx, a) => {
     const { chart, year } = ctx;
     if (chart.natal.selfCombines === undefined || (year && year.selfCombines === undefined)) throw new BaziUndeterminedError("盘面缺自合字段（引擎版本过旧）");
-    const list = [...chart.natal.selfCombines, ...(year ? year.selfCombines : [])];
+    const list = [...chart.natal.selfCombines, ...(year ? year.selfCombines : []), ...(ctx.month?.selfCombines ?? [])];
     const wanted = a.positions ?? NATAL;
     const hits = list.filter((s) => {
       const p = s.position as BaziPos;
@@ -637,15 +700,17 @@ const pillarSide = z.strictObject({
 const pillarPair = def({
   name: "pillarPair",
   descriptionZh: "两柱之间天干、地支同时有指定关系（如天地合、天合地穿〔反局〕、天克地冲）",
-  argsZh: "a? / b?: 柱约束 {positions, ganzhi, stems, branches, stemTenGods, branchTenGods}；stemTypes?: 天干关系[]；branchTypes?: 地支关系[]（至少给一侧）",
+  argsZh: "a? / b?: 柱约束 {positions, ganzhi, stems, branches, stemTenGods, branchTenGods}；stemTypes?: 天干关系[]；branchTypes?: 地支关系[]（至少给一侧）；includeIneffective?（缺省 false：原局隔两柱不认）",
   schema: z.strictObject({
     a: pillarSide.optional(),
     b: pillarSide.optional(),
     stemTypes: z.array(z.enum(STEM_RELATION_TYPES)).min(1).optional(),
     branchTypes: z.array(z.enum(BRANCH_RELATION_TYPES)).min(1).optional(),
+    /** 也认原局内不起作用（隔两柱）的关系；缺省 false */
+    includeIneffective: z.boolean().optional(),
   }).refine((a) => a.stemTypes || a.branchTypes, "stemTypes / branchTypes 至少给一项"),
   evaluate: (ctx, a) => {
-    const rels = collectRelations(ctx, undefined);
+    const rels = collectRelations(ctx, undefined).filter((r) => distanceOk(r, a));
     const has = (types: readonly string[] | undefined, p: BaziPos, q: BaziPos, layer: "stem" | "branch") => !types || rels.some((r) =>
       types.includes(r.type) && r.members.length === 2 && r.members.every((m) => m[0].layer === layer)
       && ((r.members[0][0].position === p && r.members[1][0].position === q) || (r.members[0][0].position === q && r.members[1][0].position === p)));
@@ -674,19 +739,21 @@ const pillarPair = def({
 
 const tenGodActs = def({
   name: "tenGodActs",
-  descriptionZh: "十神之间的生 / 克（按五行），并限定几何位置：天干之间、同柱上下、相邻（同柱或邻柱同层）",
-  argsZh: "from: 十神[]；to: 十神[]；act: 生 | 克；via: (stems | pillar | adjacent)[]；fromPositions? / toPositions?（缺省原局）",
+  descriptionZh: "十神之间的生 / 克（按五行），并限定几何位置：天干之间、同柱上下、相邻（同柱或邻柱同层）、隔一柱同层",
+  argsZh: "from: 十神[]；to: 十神[]；act: 生 | 克；via: (stems | pillar | adjacent | gap1)[]（gap1 = 原局隔一柱同层，课程视频：可作用但减力）；fromPositions? / toPositions?（缺省原局）；fromLayers? / toLayers?: (stem | branch)[]（缺省两层）",
   schema: z.strictObject({
     from: sels,
     to: sels,
     act: z.enum(["生", "克"]),
-    via: z.array(z.enum(["stems", "pillar", "adjacent"])).min(1),
+    via: z.array(z.enum(["stems", "pillar", "adjacent", "gap1"])).min(1),
     fromPositions: positions.optional(),
     toPositions: positions.optional(),
+    fromLayers: z.array(z.enum(["stem", "branch"])).min(1).optional(),
+    toLayers: z.array(z.enum(["stem", "branch"])).min(1).optional(),
   }),
   evaluate: (ctx, a) => {
-    const fs = occurrences(ctx, a.fromPositions, ["stem", "branch"]).filter((o) => selMatches(a.from, o.tenGod));
-    const ts = occurrences(ctx, a.toPositions, ["stem", "branch"]).filter((o) => selMatches(a.to, o.tenGod));
+    const fs = occurrences(ctx, a.fromPositions, a.fromLayers ?? ["stem", "branch"]).filter((o) => selMatches(a.from, o.tenGod));
+    const ts = occurrences(ctx, a.toPositions, a.toLayers ?? ["stem", "branch"]).filter((o) => selMatches(a.to, o.tenGod));
     const idx = (p: BaziPos) => (NATAL_POSITIONS as readonly string[]).indexOf(p);
     const ev: string[] = [];
     for (const f of fs) for (const t of ts) {
@@ -696,7 +763,8 @@ const tenGodActs = def({
       const geo =
         (a.via.includes("stems") && f.layer === "stem" && t.layer === "stem")
         || ((a.via.includes("pillar") || a.via.includes("adjacent")) && f.position === t.position)
-        || (a.via.includes("adjacent") && f.layer === t.layer && idx(f.position) >= 0 && idx(t.position) >= 0 && Math.abs(idx(f.position) - idx(t.position)) === 1);
+        || (a.via.includes("adjacent") && f.layer === t.layer && idx(f.position) >= 0 && idx(t.position) >= 0 && Math.abs(idx(f.position) - idx(t.position)) === 1)
+        || (a.via.includes("gap1") && f.layer === t.layer && idx(f.position) >= 0 && idx(t.position) >= 0 && Math.abs(idx(f.position) - idx(t.position)) === 2);
       if (geo) ev.push(`${occZh(f)} ${a.act} ${occZh(t)}`);
     }
     return { ok: ev.length > 0, evidenceZh: ev.length ? ev : [`未见${a.from.join("/")}${a.act}${a.to.join("/")}（${a.via.join("/")}）`] };
@@ -750,7 +818,8 @@ const tombEntrant = def({
     min: count.optional(),
   }),
   evaluate: (ctx, a) => {
-    const tombs = ctx.year ? ctx.year.tombs : ctx.chart.natal.tombs;
+    const lc = layerCtx(ctx);
+    const tombs = lc ? lc.tombs : ctx.chart.natal.tombs;
     const tombPos = a.tomb.positions ?? NATAL;
     const entPos = a.entrant.positions ?? NATAL;
     let anyUnknown = false;
@@ -790,24 +859,31 @@ const tombEntrant = def({
 
 const lu = def({
   name: "lu",
-  descriptionZh: "日主之禄（十干禄：甲寅 乙卯 丙戊巳 丁己午 庚申 辛酉 壬亥 癸子）落在指定位置的地支",
+  descriptionZh: "日主之禄落在指定位置的地支。禄 = 通行十干禄（甲寅 乙卯 丙戊巳 丁己午 庚申 辛酉 壬亥 癸子）；原局无禄支时以刃作半个禄（软命中，证据里标「半禄」；课程视频第 9 课）",
   argsZh: "positions?（缺省原局）；min?=1、max?",
   schema: z.strictObject({ positions: positions.optional(), min: count.optional(), max: count.optional() }),
   evaluate: (ctx, a) => {
-    const b = LU[ctx.chart.dayMaster.stem];
-    const hits = availablePositions(ctx, a.positions).filter((p) => pillarAt(ctx, p)!.branch === b);
+    const bs = dayLuBranches(ctx);
+    const hits = availablePositions(ctx, a.positions).filter((p) => bs.includes(pillarAt(ctx, p)!.branch));
     const ok = countCheck(hits.length, a.min, a.max);
-    return { ok, evidenceZh: hits.length ? hits.map((p) => `${POS_ZH[p]}支${b}为日禄`) : [countZh(`日禄${b}`, 0, a.min, a.max)] };
+    const hb = hits.map((p) => pillarAt(ctx, p)!.branch);
+    return {
+      ok,
+      evidenceZh: hits.length
+        ? hits.map((p) => `${POS_ZH[p]}支${pillarAt(ctx, p)!.branch}为日禄`).concat(halfLuNote(ctx, hb))
+        : [countZh(`日禄${bs.join("/")}`, 0, a.min, a.max)],
+    };
   },
 });
 
 const yangRen = def({
   name: "yangRen",
-  descriptionZh: "日主之羊刃落在指定位置的地支（只判阳干：甲卯 丙戊午 庚酉 壬子；阴干取法未定 oq-09，无法判定）",
+  descriptionZh: "日主之羊刃落在指定位置的地支（按盘上 yinRenMode：阳干甲卯 丙戊午 庚酉 壬子；阴干 backward 为乙寅 丁巳 己巳 辛申 癸亥；none 为阴干无刃）",
   argsZh: "positions?（缺省原局）；min?=1、max?",
   schema: z.strictObject({ positions: positions.optional(), min: count.optional(), max: count.optional() }),
   evaluate: (ctx, a) => {
     const b = yangRenBranch(ctx);
+    if (!b) return { ok: countCheck(0, a.min, a.max), evidenceZh: ["阴干无刃（yinRenMode = none）"] };
     const hits = availablePositions(ctx, a.positions).filter((p) => pillarAt(ctx, p)!.branch === b);
     const ok = countCheck(hits.length, a.min, a.max);
     return { ok, evidenceZh: hits.length ? hits.map((p) => `${POS_ZH[p]}支${b}为日主羊刃`) : [countZh(`羊刃${b}`, 0, a.min, a.max)] };
@@ -826,7 +902,8 @@ const voidPred = def({
     min: count.optional(),
   }),
   evaluate: (ctx, a) => {
-    const v = (ctx.year ? ctx.year.void : ctx.chart.natal.void).find((x) => x.basis === a.basis)!;
+    const lc = layerCtx(ctx);
+    const v = (lc ? lc.void : ctx.chart.natal.void).find((x) => x.basis === a.basis)!;
     const wanted = a.positions ?? NATAL;
     const hits = v.hits.filter((h) => {
       const p = h.position as BaziPos;
@@ -846,15 +923,17 @@ const voidPred = def({
 const root = def({
   name: "root",
   descriptionZh: "天干根基（通根，取法按引擎设置，默认课件根基表）：指定天干有根 / 无根，可限定根所在位置",
-  argsZh: "stem: {positions?, chars?, tenGods?}；mode?: rooted（缺省）| rootless；branchPositions?（只认这些位置的根）；samePillar?: true=只认坐下 / false=不认坐下",
+  argsZh: "stem: {positions?, chars?, tenGods?}；mode?: rooted（缺省）| rootless；branchPositions?（只认这些位置的根）；branches?（只认这些地支上的根）；samePillar?: true=只认坐下 / false=不认坐下",
   schema: z.strictObject({
     stem: z.strictObject({ positions: positions.optional(), chars: z.array(stemEnum).min(1).optional(), tenGods: sels.optional() }),
     mode: z.enum(["rooted", "rootless"]).optional(),
     branchPositions: positions.optional(),
+    branches: z.array(branchEnum).min(1).optional(),
     samePillar: z.boolean().optional(),
   }),
   evaluate: (ctx, a) => {
-    const roots = ctx.year ? ctx.year.roots : ctx.chart.natal.roots;
+    const lc = layerCtx(ctx);
+    const roots = lc ? lc.roots : ctx.chart.natal.roots;
     if (roots === undefined) throw new BaziUndeterminedError("盘面缺天干根基字段（引擎版本过旧）");
     const sp = a.stem.positions ?? NATAL;
     const bp = a.branchPositions ?? NATAL;
@@ -865,6 +944,7 @@ const root = def({
       if (a.stem.chars && !a.stem.chars.includes(s.stem)) continue;
       if (a.stem.tenGods && !selMatches(a.stem.tenGods, stemGod(ctx, p))) continue;
       const rs = s.roots.filter((r) => bp.includes(r.branchPosition as BaziPos) && pillarAt(ctx, r.branchPosition as BaziPos)
+        && (!a.branches || a.branches.includes(r.branch))
         && (a.samePillar === undefined || r.samePillar === a.samePillar));
       const label = `${POS_ZH[p]}干${s.stem}（${stemGod(ctx, p)}）`;
       if ((a.mode ?? "rooted") === "rooted" && rs.length > 0) ev.push(`${label}根在${rs.map((r) => `${POS_ZH[r.branchPosition as BaziPos]}支${r.branch}`).join("、")}`);
@@ -888,7 +968,8 @@ const revealed = def({
     max: count.optional(),
   }),
   evaluate: (ctx, a) => {
-    const list = ctx.year ? ctx.year.revealed : ctx.chart.natal.revealed;
+    const lc = layerCtx(ctx);
+    const list = lc ? lc.revealed : ctx.chart.natal.revealed;
     if (list === undefined) throw new BaziUndeterminedError("盘面缺透干字段（引擎版本过旧）");
     const bp = a.branchPositions ?? NATAL;
     const sp = a.stemPositions ?? NATAL;
@@ -916,9 +997,558 @@ const luckPhase = def({
     const y = ctx.year;
     if (!y) throw new BaziUndeterminedError("luckPhase 需要流年上下文");
     const isT = y.luckAfterTransition !== null;
-    const started = !y.beforeFirstLuck;
+    const started = ctx.month ? !ctx.month.beforeFirstLuck : !y.beforeFirstLuck;
     const ok = (a.transitionYear === undefined || a.transitionYear === isT) && (a.started === undefined || a.started === started);
     return { ok, evidenceZh: [`${y.year} 年${isT ? "为交运年" : "非交运年"}，${started ? "已起运" : "未起运"}`] };
+  },
+});
+
+// ---------------- 应期：原局字选择器 ----------------
+
+/** 原局的一个字 */
+export interface BaziNatalChar {
+  position: (typeof NATAL_POSITIONS)[number];
+  kind: "stem" | "branch";
+  char: Stem | Branch;
+  /** 天干按天干十神（日干为「日主」），地支按本气十神 */
+  tenGod: TenGod | "日主";
+  element: Element;
+}
+
+/** 原局八字 */
+export function natalCharsOf(chart: BaziChart): BaziNatalChar[] {
+  const out: BaziNatalChar[] = [];
+  for (const p of NATAL_POSITIONS) {
+    const d = chart.pillars[p];
+    out.push({ position: p, kind: "stem", char: d.stem, tenGod: p === "day" ? "日主" : tenGodOf(chart.dayMaster.stem, d.stem), element: d.stemElement });
+    out.push({ position: p, kind: "branch", char: d.branch, tenGod: tenGodOf(chart.dayMaster.stem, HIDDEN_STEMS[d.branch][0]), element: d.branchElement });
+  }
+  return out;
+}
+
+/** 原局字选择器的参数校验（与 types.ts 的 BaziCharSelector 同形） */
+export const charSelectorSchema = z.strictObject({
+  positions: z.array(natalPosEnum).min(1).optional(),
+  kind: z.enum(["stem", "branch"]).optional(),
+  chars: z.array(charEnum).min(1).optional(),
+  tenGods: sels.optional(),
+  role: z.enum(["yinYangLone", "dayLu"]).optional(),
+});
+
+/** 原局某位置某层的字是否被选择器选中（不看 role） */
+function charRefMatches(chart: BaziChart, ref: { position: string; kind: "stem" | "branch"; char: string }, sel: BaziCharSelector | undefined): boolean {
+  if (!sel) return true;
+  if (!(NATAL_POSITIONS as readonly string[]).includes(ref.position)) return false;
+  if (sel.positions && !sel.positions.includes(ref.position as "year")) return false;
+  if (sel.kind && sel.kind !== ref.kind) return false;
+  if (sel.chars && !sel.chars.includes(ref.char)) return false;
+  if (sel.tenGods) {
+    const g = ref.kind === "stem"
+      ? (ref.position === "day" ? "日主" : tenGodOf(chart.dayMaster.stem, ref.char as Stem))
+      : tenGodOf(chart.dayMaster.stem, HIDDEN_STEMS[ref.char as Branch][0]);
+    if (!selMatches(sel.tenGods, g)) return false;
+  }
+  return true;
+}
+
+/**
+ * 按选择器选出原局的字。role = yinYangLone 时只选独阴 / 独阳命局的孤字；
+ * 实际阴阳判不了（戊己坐辰丑而地支全是火土、孤字在月令等）时抛 BaziUndeterminedError。
+ */
+export function selectNatalChars(chart: BaziChart, sel: BaziCharSelector | undefined): BaziNatalChar[] {
+  let list = natalCharsOf(chart).filter((c) => charRefMatches(chart, c, sel));
+  if (sel?.role === "dayLu") {
+    const lus = dayLuBranches({ chart });
+    list = list.filter((c) => c.kind === "branch" && lus.includes(c.char as Branch));
+  }
+  if (sel?.role === "yinYangLone") {
+    const yy = analyzeYinYang(chart);
+    if (yy.state === "unknown") throw new BaziUndeterminedError(`实际阴阳无法判定：${yy.notesZh.join("；")}`);
+    const lone = yy.state === "lone" ? yy.lone : null;
+    list = lone ? list.filter((c) => c.position === lone.position && c.kind === lone.kind) : [];
+  }
+  return list;
+}
+
+function natalCharZh(c: { position: string; kind: "stem" | "branch"; char: string }, god?: string): string {
+  return `${POS_ZH[c.position as BaziPos] ?? c.position}${c.kind === "stem" ? "干" : "支"}${c.char}${god ? `（${god}）` : ""}`;
+}
+
+function externalLayers(ctx: BaziFactContext, by: readonly BaziExtPos[]): PositionedPillar[] {
+  const out: PositionedPillar[] = [];
+  for (const p of by) {
+    const d = pillarAt(ctx, p);
+    if (d) out.push({ position: p, stem: d.stem, branch: d.branch });
+  }
+  return out;
+}
+
+function natalPillars(chart: BaziChart): PositionedPillar[] {
+  return NATAL_POSITIONS.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
+}
+
+// ---------------- 实际阴阳（课程视频第 1、2 课） ----------------
+
+/** 实际阴阳分析的结果 */
+export interface YinYangAnalysis {
+  /** 不计日主的七个字及其实际阴阳（null = 判不了） */
+  chars: Array<{ position: (typeof NATAL_POSITIONS)[number]; kind: "stem" | "branch"; char: string; element: Element; side: "阴" | "阳" | null }>;
+  yang: number;
+  yin: number;
+  /**
+   * lone = 独阴 / 独阳（少数一方只剩一字）；pure = 全阴 / 全阳；other = 其余；
+   * unknown = 判不了（有字阴阳不定且影响结论，或第 2 课的月令例外无法判定）
+   */
+  state: "lone" | "pure" | "other" | "unknown";
+  /** lone：孤字所在的一方；pure：全盘所在的一方 */
+  side: "阴" | "阳" | null;
+  lone: { position: (typeof NATAL_POSITIONS)[number]; kind: "stem" | "branch"; char: string; element: Element } | null;
+  notesZh: string[];
+}
+
+const YANG_BRANCH: readonly Branch[] = ["寅", "卯", "巳", "午", "未", "戌"];
+const FIRE_EARTH_STRICT: readonly Branch[] = ["巳", "午", "未", "戌"];
+const FIRE_EARTH_WIDE: readonly Branch[] = ["巳", "午", "未", "戌", "辰", "丑"];
+
+/**
+ * 实际阴阳（断事用，课程视频第 1 课 r025–r028、第 2 课 r006–r007）：
+ * - 木火为阳，金水为阴；地支 辰丑为阴、未戌为阳；
+ * - 戊己看坐支：坐水金为阴、坐火木为阳、坐土按该土支（辰丑阴、未戌阳）；地支全是火土（巳午未戌）时戊己为阳；
+ *   地支全是火土但含辰丑、而戊己恰坐辰丑——视频的「整体极偏阳」无阈值，判不了；
+ * - 抛开日主，其余七字按字数分两方：一方只剩一字 = 独阴 / 独阳；一方无字 = 全阴 / 全阳；
+ * - 第 2 课：生于辰月、戌月一般不论独阴独阳（月令兼含阴阳）；戌月满盘是火、一点金气都没有才算——「满盘是火」无量化，戌月无金时判不了；
+ * - 第 2 课：月令单独占 50%，孤字落在月令时（如未月余皆水）属相对平衡——只讲了未月一例，孤字在月令一律判不了。
+ */
+export function analyzeYinYang(chart: BaziChart): YinYangAnalysis {
+  const branches = NATAL_POSITIONS.map((p) => chart.pillars[p].branch);
+  const strict = branches.every((b) => FIRE_EARTH_STRICT.includes(b));
+  const wide = branches.every((b) => FIRE_EARTH_WIDE.includes(b));
+  const notesZh: string[] = [];
+  const branchSide = (b: Branch): "阴" | "阳" => (YANG_BRANCH.includes(b) ? "阳" : "阴");
+  const chars: YinYangAnalysis["chars"] = [];
+  for (const p of NATAL_POSITIONS) {
+    const d = chart.pillars[p];
+    if (p !== "day") {
+      let side: "阴" | "阳" | null;
+      if (d.stemElement === "木" || d.stemElement === "火") side = "阳";
+      else if (d.stemElement === "金" || d.stemElement === "水") side = "阴";
+      else if (strict) side = "阳";
+      else if (wide && (d.branch === "辰" || d.branch === "丑")) {
+        side = null;
+        notesZh.push(`${POS_ZH[p]}干${d.stem}坐${d.branch}，而地支全是火土：是否按「整体极偏阳」论阳未量化`);
+      } else side = branchSide(d.branch);
+      chars.push({ position: p, kind: "stem", char: d.stem, element: d.stemElement, side });
+    }
+    chars.push({ position: p, kind: "branch", char: d.branch, element: d.branchElement, side: branchSide(d.branch) });
+  }
+  const yang = chars.filter((c) => c.side === "阳").length;
+  const yin = chars.filter((c) => c.side === "阴").length;
+  const unk = chars.length - yang - yin;
+  const classify = (ya: number, yi: number): "lone" | "pure" | "other" => (ya === 0 || yi === 0 ? "pure" : ya === 1 || yi === 1 ? "lone" : "other");
+  const states = new Set<string>();
+  for (let k = 0; k <= unk; k++) states.add(classify(yang + k, yin + unk - k));
+  const base: YinYangAnalysis = { chars, yang, yin, state: "other", side: null, lone: null, notesZh };
+  if (states.size > 1) return { ...base, state: "unknown" };
+  let state = classify(yang, yin) as YinYangAnalysis["state"];
+  if (unk > 0 && state !== "other") return { ...base, state: "unknown" };
+  const monthBranch = chart.pillars.month.branch;
+  if (state !== "other" && (monthBranch === "辰" || monthBranch === "戌")) {
+    const hasMetal = NATAL_POSITIONS.some((p) => chart.pillars[p].stemElement === "金" || chart.pillars[p].hiddenStems.some((h) => h.element === "金"));
+    if (monthBranch === "戌" && !hasMetal) {
+      notesZh.push("戌月无金气：「满盘全是火」才算独阳（第 2 课），未量化");
+      return { ...base, state: "unknown" };
+    }
+    notesZh.push(`生于${monthBranch}月，月令兼含阴阳，不论独阴独阳 / 全阴全阳（第 2 课）`);
+    return { ...base, state: "other" };
+  }
+  let side: "阴" | "阳" | null = null;
+  let lone: YinYangAnalysis["lone"] = null;
+  if (state === "pure") side = yang === 0 ? "阴" : "阳";
+  if (state === "lone") {
+    side = yang === 1 ? "阳" : "阴";
+    const c = chars.find((x) => x.side === side)!;
+    lone = { position: c.position, kind: c.kind, char: c.char, element: c.element };
+    if (c.position === "month" && c.kind === "branch") {
+      notesZh.push(`孤字${c.char}在月令（月令占 50%，第 2 课：未月余皆水属相对平衡，其余情形未讲）`);
+      state = "unknown";
+      return { ...base, state, side, lone };
+    }
+  }
+  return { ...base, state, side, lone };
+}
+
+const yinYang = def({
+  name: "yinYang",
+  descriptionZh: "实际阴阳（木火阳、金水阴、辰丑阴、未戌阳、戊己看坐支；不计日主的七字按字数）：独阴 / 独阳（孤字）或全阴 / 全阳；可限定孤字位置、孤字被岁运所生 / 所克",
+  argsZh: "state: lone | pure；side?: 阴 | 阳（lone 为孤字一方，pure 为全盘一方）；loneAt?: 原局位置[]；loneGeneratedBy? / loneControlledBy?: (luck | annual | monthFlow)[]（这些岁运柱的干或支五行生 / 克孤字）；byLayers?: (stem | branch)[]（缺省两层）",
+  schema: z.strictObject({
+    state: z.enum(["lone", "pure"]),
+    side: z.enum(["阴", "阳"]).optional(),
+    loneAt: z.array(natalPosEnum).min(1).optional(),
+    loneGeneratedBy: z.array(extPosEnum).min(1).optional(),
+    loneControlledBy: z.array(extPosEnum).min(1).optional(),
+    byLayers: z.array(z.enum(["stem", "branch"])).min(1).optional(),
+  }).refine((a) => a.state === "lone" || (!a.loneAt && !a.loneGeneratedBy && !a.loneControlledBy), "loneAt / loneGeneratedBy / loneControlledBy 只用于 state = lone"),
+  evaluate: (ctx, a) => {
+    const yy = analyzeYinYang(ctx.chart);
+    if (yy.state === "unknown") throw new BaziUndeterminedError(`实际阴阳无法判定：${yy.notesZh.join("；") || "有字阴阳未定"}`);
+    const head = `不计日主七字：阳 ${yy.yang}、阴 ${yy.yin}${yy.notesZh.length ? `（${yy.notesZh.join("；")}）` : ""}`;
+    if (yy.state !== a.state || (a.side && yy.side !== a.side)) return { ok: false, evidenceZh: [head] };
+    const ev = [head];
+    if (yy.state === "pure") return { ok: true, evidenceZh: [...ev, `全${yy.side}`] };
+    const lone = yy.lone!;
+    ev.push(`独${yy.side}：孤字${natalCharZh(lone)}（${lone.element}）`);
+    if (a.loneAt && !a.loneAt.includes(lone.position)) return { ok: false, evidenceZh: ev };
+    const layers = a.byLayers ?? ["stem", "branch"];
+    const acting = (by: readonly BaziExtPos[] | undefined, rel: (x: Element, y: Element) => boolean, verb: string): boolean => {
+      if (!by) return true;
+      let hit = false;
+      for (const p of by) {
+        const d = pillarAt(ctx, p);
+        if (!d) continue;
+        if (layers.includes("stem") && rel(d.stemElement, lone.element)) { hit = true; ev.push(`${POS_ZH[p]}干${d.stem}（${d.stemElement}）${verb}孤字`); }
+        if (layers.includes("branch") && rel(d.branchElement, lone.element)) { hit = true; ev.push(`${POS_ZH[p]}支${d.branch}（${d.branchElement}）${verb}孤字`); }
+      }
+      return hit;
+    };
+    const ok = acting(a.loneGeneratedBy, generates, "生") && acting(a.loneControlledBy, controls, "克");
+    return { ok, evidenceZh: ev };
+  },
+});
+
+// ---------------- 应期：到位 / 分运 / 待 / 解除 / 虚实 / 墓库 / 大限 / 成局 / 长生 ----------------
+
+const ARRIVAL_KINDS = ["sameChar", "lu", "yuanshen", "halfLu", "hiddenReveal", "rootLand"] as const;
+const ARRIVAL_ZH: Record<(typeof ARRIVAL_KINDS)[number], string> = {
+  sameChar: "同字到位", lu: "禄到", yuanshen: "原身到位", halfLu: "半禄", hiddenReveal: "藏干透出", rootLand: "根落地",
+};
+
+const arrive = def({
+  name: "arrive",
+  descriptionZh: "岁运 / 流月到位：大运、流年、流月的干支对原局某字构成 同字 / 禄 / 原身 / 半禄 / 藏干透出 / 根落地（引擎 detectArrivals）",
+  argsZh: "by: (luck | annual | monthFlow)[]（必给）；target?: 原局字选择器 {positions, kind, chars, tenGods, role}；kinds?: 到位类型[]（缺省全部；半禄须引擎选项 includeHalfLu）；hardOnly?（缺省 false）；min?=1",
+  schema: z.strictObject({
+    by: z.array(extPosEnum).min(1),
+    target: charSelectorSchema.optional(),
+    kinds: z.array(z.enum(ARRIVAL_KINDS)).min(1).optional(),
+    hardOnly: z.boolean().optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const layers = externalLayers(ctx, a.by);
+    if (!layers.length) return { ok: false, evidenceZh: [`无${a.by.map((p) => POS_ZH[p]).join("/")}`] };
+    const targets = selectNatalChars(ctx.chart, a.target);
+    const hits = detectArrivals(ctx.chart, layers, ctx.timing).filter((x) =>
+      (!a.kinds || a.kinds.includes(x.kind)) && (!a.hardOnly || x.grade === "hard")
+      && targets.some((t) => t.position === x.target.position && t.kind === x.target.kind));
+    const ev = hits.map((x) => `${POS_ZH[x.by.position as BaziPos]}${x.by.kind === "stem" ? "干" : "支"}${x.by.char} → ${natalCharZh(x.target, x.target.tenGod)}：${ARRIVAL_ZH[x.kind]}（${x.grade}）`);
+    const ok = countCheck(hits.length, a.min, undefined);
+    return { ok, evidenceZh: ev.length ? ev : ["未见所要求的到位"] };
+  },
+});
+
+const luckHalf = def({
+  name: "luckHalf",
+  descriptionZh: "大运分运：当年（当月）当令的是运干、运支还是统看（引擎 luckHalfOf；默认取法为统看，待视频确认）",
+  argsZh: "half: (stem | branch | whole)[]；basis?: effective（缺省，当令）| positional（按位置的前后五年，不看统看条件）",
+  schema: z.strictObject({ half: z.array(z.enum(["stem", "branch", "whole"])).min(1), basis: z.enum(["effective", "positional"]).optional() }),
+  evaluate: (ctx, a) => {
+    const at = ctx.month ? { ganzhiYear: ctx.month.ganzhiYear, monthNo: ctx.month.monthNo } : ctx.year ? { ganzhiYear: ctx.year.year } : null;
+    if (!at) throw new BaziUndeterminedError("luckHalf 需要流年 / 流月上下文");
+    const r = luckHalfOf(ctx.chart, at, ctx.timing);
+    if (r.status !== "ok" || !r.luck) return { ok: false, evidenceZh: [r.status === "beforeFirstLuck" ? "尚未起运" : "无大运"] };
+    const v = (a.basis ?? "effective") === "positional" ? r.positionalHalf : r.effective;
+    const zh = v === "stem" ? "运干当令" : v === "branch" ? "运支当令" : "统看";
+    // 无交运时刻时按公历年近似：交运后第 5 年（前后半段切换年）判不了
+    if (v !== "whole" && r.basis.time !== "transitionTime" && at.ganzhiYear - r.luck.startYear === 5) {
+      throw new BaziUndeterminedError(`无交运时刻，${at.ganzhiYear} 年为大运${r.luck.ganzhi}前后半段切换之年，当令一半判不了`);
+    }
+    return { ok: v !== null && a.half.includes(v), evidenceZh: [`大运${r.luck.ganzhi}：${zh}（${r.basis.noteZh}）`] };
+  },
+});
+
+const PENDING_KINDS = ["combined", "clashed", "entombed", "void", "virtual", "jue"] as const;
+const PENDING_ZH: Record<(typeof PENDING_KINDS)[number], string> = { combined: "被合住", clashed: "相冲", entombed: "入墓", void: "空亡", virtual: "虚透", jue: "临绝" };
+
+function pendingList(chart: BaziChart): PendingState[] {
+  return chart.natal.pending ?? detectPendingStates(chart);
+}
+
+const pending = def({
+  name: "pending",
+  descriptionZh: "原局「待」状态：被合住（待冲）、相冲（待合）、入墓（待冲开）、空亡（待填实）、虚透（待填实）、临绝（待生，十二长生取法有争议）",
+  argsZh: "kinds: (combined | clashed | entombed | void | virtual | jue)[]；target? / partner?: 原局字选择器；allowDisputed?（jue 须显式允许，否则判不了）；min?=1",
+  schema: z.strictObject({
+    kinds: z.array(z.enum(PENDING_KINDS)).min(1),
+    target: charSelectorSchema.optional(),
+    partner: charSelectorSchema.optional(),
+    allowDisputed: z.boolean().optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const chart = ctx.chart;
+    const tset = a.target?.role ? selectNatalChars(chart, a.target) : null;
+    const pset = a.partner?.role ? selectNatalChars(chart, a.partner) : null;
+    const inSel = (r: { position: string; kind: "stem" | "branch"; char: string }, sel: BaziCharSelector | undefined, set: BaziNatalChar[] | null) =>
+      set ? set.some((c) => c.position === r.position && c.kind === r.kind) : charRefMatches(chart, r, sel);
+    let known = 0;
+    let unknown = 0;
+    const ev: string[] = [];
+    for (const p of pendingList(chart)) {
+      if (!a.kinds.includes(p.kind)) continue;
+      if (!inSel(p.target, a.target, tset)) continue;
+      if (a.partner && (!p.partner || !inSel(p.partner, a.partner, pset))) continue;
+      if (p.disputed && !a.allowDisputed) { unknown++; continue; }
+      known++;
+      ev.push(`${natalCharZh(p.target)}${PENDING_ZH[p.kind]}${p.partner ? `（${natalCharZh(p.partner)}）` : ""}`);
+    }
+    const ok = decideCount(known, unknown, a.min, undefined, "临绝依赖十二长生，课程视频未讲（disputed）");
+    return { ok, evidenceZh: ev.length ? ev : ["未见所要求的「待」状态"] };
+  },
+});
+
+const RELEASE_RELATIONS = ["stemClash", "sixClash", "stemCombine", "sixCombine", "punishment", "selfPunishment", "fill", "lu", "realRoot", "generate", "support"] as const;
+
+/** 某些岁运柱对原局「待」的解除（优先取上下文里已算好的） */
+function releasesOf(ctx: BaziFactContext, by: readonly BaziExtPos[]): PendingRelease[] {
+  const out: PendingRelease[] = [];
+  for (const p of by) {
+    let pre: PendingRelease[] | undefined;
+    if (p === "monthFlow") pre = ctx.month?.pendingRelease;
+    else if (!ctx.month) pre = ctx.year?.pendingRelease;
+    if (pre) { for (const r of pre) if (r.by.position === p) out.push(r); continue; }
+    const layer = externalLayers(ctx, [p]);
+    if (layer.length) for (const r of detectPendingRelease(ctx.chart, layer)) out.push(r);
+  }
+  return out;
+}
+
+const pendingRelease = def({
+  name: "pendingRelease",
+  descriptionZh: "岁运 / 流月解除原局「待」状态：待冲逢冲、待合逢合、墓逢冲刑、空逢填实或冲、虚逢填实、绝逢生（外部通行做法，待视频确认）",
+  argsZh: "by: (luck | annual | monthFlow)[]；kinds?: 待状态[]；relations?: 解除方式[]；target?: 原局字选择器（处于「待」的字）；hits?: target | partner；allowDisputed?；min?=1",
+  schema: z.strictObject({
+    by: z.array(extPosEnum).min(1),
+    kinds: z.array(z.enum(PENDING_KINDS)).min(1).optional(),
+    relations: z.array(z.enum(RELEASE_RELATIONS)).min(1).optional(),
+    target: charSelectorSchema.optional(),
+    hits: z.enum(["target", "partner"]).optional(),
+    allowDisputed: z.boolean().optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const tset = a.target?.role ? selectNatalChars(ctx.chart, a.target) : null;
+    let known = 0;
+    let unknown = 0;
+    const ev: string[] = [];
+    for (const r of releasesOf(ctx, a.by)) {
+      if (a.kinds && !a.kinds.includes(r.kind)) continue;
+      if (a.relations && !a.relations.includes(r.relation)) continue;
+      if (a.hits && r.hits !== a.hits) continue;
+      if (a.target && !(tset ? tset.some((c) => c.position === r.target.position && c.kind === r.target.kind) : charRefMatches(ctx.chart, r.target, a.target))) continue;
+      if (r.disputed && !a.allowDisputed) { unknown++; continue; }
+      known++;
+      ev.push(`${POS_ZH[r.by.position as BaziPos]}${r.by.kind === "stem" ? "干" : "支"}${r.by.char} 解除 ${natalCharZh(r.target)}${PENDING_ZH[r.kind]}（${r.relation}${r.hits ? `，作用于${r.hits === "target" ? "本字" : "对方"}` : ""}）`);
+    }
+    const ok = decideCount(known, unknown, a.min, undefined, "临绝逢生依赖十二长生，课程视频未讲（disputed）");
+    return { ok, evidenceZh: ev.length ? ev : ["未见所要求的解除"] };
+  },
+});
+
+function fillsOf(ctx: BaziFactContext, by: readonly BaziExtPos[]): FillVirtualEvent[] {
+  const out: FillVirtualEvent[] = [];
+  for (const p of by) {
+    let pre: FillVirtualEvent[] | undefined;
+    if (p === "monthFlow") pre = ctx.month?.fillVirtual;
+    else if (!ctx.month) pre = ctx.year?.fillVirtual;
+    if (pre) { for (const f of pre) if (f.by.position === p) out.push(f); continue; }
+    const layer = externalLayers(ctx, [p]);
+    if (layer.length) for (const f of detectFillVirtual(natalPillarsOf(ctx.chart), layer, structureOptionsOf(ctx.chart).xushi)) out.push(f);
+  }
+  return out;
+}
+
+const fillVirtual = def({
+  name: "fillVirtual",
+  descriptionZh: "岁运 / 流月对原局虚实的作用：虚透之干得禄或得实根（填实）；实干唯一实根被冲（实转虚候选）",
+  argsZh: "by: (luck | annual | monthFlow)[]；types?: (fill | rootClashCandidate)[]（缺省 fill）；stem?: {positions?, chars?, tenGods?}（原局天干）；via?: (lu | realRoot | sixClash)[]；min?=1",
+  schema: z.strictObject({
+    by: z.array(extPosEnum).min(1),
+    types: z.array(z.enum(["fill", "rootClashCandidate"])).min(1).optional(),
+    stem: z.strictObject({ positions: z.array(natalPosEnum).min(1).optional(), chars: z.array(stemEnum).min(1).optional(), tenGods: sels.optional() }).optional(),
+    via: z.array(z.enum(["lu", "realRoot", "sixClash"])).min(1).optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const types = a.types ?? ["fill"];
+    const hits = fillsOf(ctx, a.by).filter((f) => types.includes(f.type) && (!a.via || a.via.includes(f.via))
+      && charRefMatches(ctx.chart, { position: f.stemPosition, kind: "stem", char: f.stem }, a.stem ? { ...a.stem, kind: "stem" } : { kind: "stem" }));
+    const ev = hits.map((f) => `${POS_ZH[f.by.position as BaziPos]}支${f.by.char} ${f.type === "fill" ? "填实" : "冲其唯一实根"} ${POS_ZH[f.stemPosition as BaziPos]}干${f.stem}（${f.via}）`);
+    return { ok: countCheck(hits.length, a.min, undefined), evidenceZh: ev.length ? ev : ["未见所要求的填实 / 实根被冲"] };
+  },
+});
+
+const virtual = def({
+  name: "virtual",
+  descriptionZh: "原局天干虚实：实（有实根：禄、同五行本气、墓库藏干、根基表）/ 虚透（无实根；寅申巳亥中气为气根不计实）",
+  argsZh: "status: virtual | real；stem?: {positions?, chars?, tenGods?}；qiRootOnly?（只有气根）；min?=1、max?",
+  schema: z.strictObject({
+    status: z.enum(["virtual", "real"]),
+    stem: z.strictObject({ positions: z.array(natalPosEnum).min(1).optional(), chars: z.array(stemEnum).min(1).optional(), tenGods: sels.optional() }).optional(),
+    qiRootOnly: z.boolean().optional(),
+    min: count.optional(),
+    max: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const list = ctx.chart.natal.virtualStems ?? detectVirtualStems(natalPillarsOf(ctx.chart), structureOptionsOf(ctx.chart).xushi);
+    const hits = list.filter((v) => v.status === a.status && (a.qiRootOnly === undefined || v.qiRootOnly === a.qiRootOnly)
+      && charRefMatches(ctx.chart, { position: v.position, kind: "stem", char: v.stem }, a.stem ? { ...a.stem, kind: "stem" } : { kind: "stem" }));
+    const ev = hits.map((v) => `${POS_ZH[v.position as BaziPos]}干${v.stem}：${v.basis}`);
+    const ok = countCheck(hits.length, a.min, a.max);
+    return { ok, evidenceZh: ev.length ? ev : [countZh(a.status === "virtual" ? "虚透之干" : "实干", 0, a.min, a.max)] };
+  },
+});
+
+const TOMB_STATUSES = ["closed", "opened", "stirred", "idle", "clashCandidate"] as const;
+const TOMB_STATUS_ZH: Record<(typeof TOMB_STATUSES)[number], string> = { closed: "闭", opened: "开", stirred: "引动", idle: "无事", clashCandidate: "冲墓待定" };
+const TIME_LAYERS = ["natal", "luck", "annual", "monthFlow"] as const;
+
+function tombSnapshots(ctx: BaziFactContext): TombLayerSnapshot[] {
+  const lc = layerCtx(ctx);
+  if (lc?.tombStates) return lc.tombStates;
+  const chart = ctx.chart;
+  const natal = chart.natal.tombStates ?? tombStatesOf(natalPillarsOf(chart), { ...structureOptionsOf(chart).tomb, dayMaster: chart.dayMaster.stem });
+  return [{ layer: "natal", tombs: natal }];
+}
+
+const tombState = def({
+  name: "tombState",
+  descriptionZh: "墓库状态机：某库在某一时间层（原局 / 加大运 / 加流年 / 加流月）的状态（闭 / 开 / 引动 / 无事 / 冲墓待定）、所藏十神、收了谁、由谁造成、是否较原局变化（开库 = 冲刑，闭库 = 六合，站长裁定）",
+  argsZh: "states: 状态[]；layer?: natal | luck | annual | monthFlow（缺省当前上下文最深一层）；tomb?: {positions?, branches?: 辰戌丑未[], hiddenTenGods?: 十神[]（库中所藏之干的十神含其一）}；entrant?: {positions?, kind?, chars?, tenGods?}（收了谁，只认起作用的入墓）；causedBy?: 位置[]（造成该状态的关系有这些位置参与）；changedFrom?: natal | previous（状态较原局 / 上一层不同）；min?=1",
+  schema: z.strictObject({
+    states: z.array(z.enum(TOMB_STATUSES)).min(1),
+    layer: z.enum(TIME_LAYERS).optional(),
+    tomb: z.strictObject({
+      positions: positions.optional(),
+      branches: z.array(z.enum(["辰", "戌", "丑", "未"])).min(1).optional(),
+      hiddenTenGods: sels.optional(),
+    }).optional(),
+    entrant: z.strictObject({ positions: positions.optional(), kind: z.enum(["stem", "branch"]).optional(), chars: z.array(charEnum).min(1).optional(), tenGods: sels.optional() }).optional(),
+    causedBy: positions.optional(),
+    changedFrom: z.enum(["natal", "previous"]).optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const snaps = tombSnapshots(ctx);
+    const li = a.layer ? snaps.findIndex((s) => s.layer === a.layer) : snaps.length - 1;
+    if (li < 0) return { ok: false, evidenceZh: [`无${a.layer}层`] };
+    const snap = snaps[li];
+    const dm = ctx.chart.dayMaster.stem;
+    const cmp = a.changedFrom === "natal" ? snaps[0] : a.changedFrom === "previous" ? snaps[Math.max(0, li - 1)] : null;
+    const godOf = (pos: string, kind: "stem" | "branch", ch: string): TenGod | "日主" =>
+      kind === "stem" ? (pos === "day" ? "日主" : tenGodOf(dm, ch as Stem)) : tenGodOf(dm, HIDDEN_STEMS[ch as Branch][0]);
+    const ev: string[] = [];
+    let n = 0;
+    for (const t of snap.tombs) {
+      if (!a.states.includes(t.state)) continue;
+      if (a.tomb?.positions && !a.tomb.positions.includes(t.position as BaziPos)) continue;
+      if (a.tomb?.branches && !a.tomb.branches.includes(t.branch as "辰")) continue;
+      if (a.tomb?.hiddenTenGods && !t.hiddenStems.some((h) => h.tenGod && selMatches(a.tomb!.hiddenTenGods, h.tenGod))) continue;
+      const ents = t.entrants.filter((e) => e.effective
+        && (!a.entrant?.positions || a.entrant.positions.includes(e.position as BaziPos))
+        && (!a.entrant?.kind || a.entrant.kind === e.kind)
+        && (!a.entrant?.chars || a.entrant.chars.includes(e.char as Stem))
+        && (!a.entrant?.tenGods || selMatches(a.entrant.tenGods, godOf(e.position, e.kind, e.char))));
+      if (a.entrant && !ents.length) continue;
+      const wantEffect = t.state === "opened" ? "open" : t.state === "closed" ? "close" : t.state === "stirred" ? "stir" : t.state === "clashCandidate" ? "candidate" : null;
+      const causes = t.causes.filter((c) => c.effective && c.effect === wantEffect);
+      if (a.causedBy && !causes.some((c) => c.by.some((m) => a.causedBy!.includes(m.position as BaziPos)))) continue;
+      if (cmp) {
+        const prev: TombState | undefined = cmp.tombs.find((x) => x.position === t.position && x.branch === t.branch);
+        if ((prev?.state ?? "idle") === t.state) continue;
+      }
+      n++;
+      const posZh = (q: string) => POS_ZH[q as BaziPos] ?? q;
+      const causeZh = causes.map((c) => c.by.map((m) => posZh(m.position) + m.char).join("") + c.relation).join("、");
+      const entZh = ents.map((e) => posZh(e.position) + e.char).join("、");
+      const hidZh = t.hiddenStems.map((h) => h.stem + (h.tenGod ? `（${h.tenGod}）` : "")).join("");
+      ev.push(`${posZh(t.position)}支${t.branch}库（${snap.layer}层）：${TOMB_STATUS_ZH[t.state]}`
+        + (causeZh ? `，由${causeZh}` : "") + (entZh ? `；收${entZh}` : "") + `；藏${hidZh}`);
+    }
+    return { ok: countCheck(n, a.min, undefined), evidenceZh: ev.length ? ev : ["未见所要求的墓库状态"] };
+  },
+});
+
+const daxian = def({
+  name: "daxian",
+  descriptionZh: "四柱大限：当年虚岁落在哪一柱的年龄段（年龄段表可配置，外部说法待视频确认）",
+  argsZh: "pillars: 原局位置[]；requireTablesAgree?（缺省 true：两张内置表落点不一致、或落在分界岁而两段归属不同时判不了）",
+  schema: z.strictObject({ pillars: z.array(natalPosEnum).min(1), requireTablesAgree: z.boolean().optional() }),
+  evaluate: (ctx, a) => {
+    const year = ctx.month?.ganzhiYear ?? ctx.year?.year;
+    if (year === undefined) throw new BaziUndeterminedError("daxian 需要流年上下文");
+    let r: ReturnType<typeof daxianOf>;
+    try {
+      r = daxianOf(ctx.chart, { year }, ctx.timing);
+    } catch {
+      return { ok: false, evidenceZh: [`${year} 年早于出生年`] };
+    }
+    if (!r) throw new BaziUndeterminedError("出生年未知，大限判不了");
+    const inSet = (p: string | null) => p !== null && (a.pillars as readonly string[]).includes(p);
+    const ok = inSet(r.pillar);
+    if (r.overlapWith && inSet(r.overlapWith) !== ok) throw new BaziUndeterminedError(`虚岁 ${r.ageNominal} 落在大限分界岁（${r.pillar} / ${r.overlapWith}）`);
+    if ((a.requireTablesAgree ?? true) && r.alternatives.some((x) => inSet(x.pillar) !== ok)) {
+      throw new BaziUndeterminedError(`虚岁 ${r.ageNominal}：各大限表落点不一致（${r.basis.noteZh}）`);
+    }
+    return { ok, evidenceZh: [`虚岁 ${r.ageNominal} 行${POS_ZH[r.pillar]}柱大限（${r.table} 表）`] };
+  },
+});
+
+const formationAcrossLayers = def({
+  name: "formationAcrossLayers",
+  descriptionZh: "跨时间层成局：原局 + 大运 + 流年（+ 流月）补齐三合 / 三会 / 三刑（只记成局，不判化）",
+  argsZh: "types?: (tripleCombine | directionalCombine | triplePunishment)[]；elements?；includesChars?: 地支[]；completedAt?: (luck | annual | monthFlow)[]（到哪一层才凑齐）；min?=1",
+  schema: z.strictObject({
+    types: z.array(z.enum(["tripleCombine", "directionalCombine", "triplePunishment"])).min(1).optional(),
+    elements: z.array(elementEnum).min(1).optional(),
+    includesChars: z.array(branchEnum).min(1).optional(),
+    completedAt: z.array(extPosEnum).min(1).optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const layers = externalLayers(ctx, EXTERNAL_POSITIONS);
+    if (!layers.length) return { ok: false, evidenceZh: ["无岁运层"] };
+    const hits = detectFormationsAcrossLayers(ctx.chart, layers, ctx.timing).filter((f) =>
+      (!a.types || a.types.includes(f.type)) && (!a.elements || (f.element !== undefined && a.elements.includes(f.element)))
+      && (!a.includesChars || a.includesChars.some((c) => f.chars.includes(c)))
+      && (!a.completedAt || a.completedAt.includes(f.completedAt as BaziExtPos)));
+    const ev = hits.map((f) => `${f.chars.join("")}${f.name}${f.element ? `（${f.element}）` : ""}：原局有${f.natalChars.join("") || "—"}，${f.supplied.map((s) => `${s.char}由${s.by.map((b) => POS_ZH[b as BaziPos] ?? b).join("/")}补`).join("、")}，至${POS_ZH[f.completedAt as BaziPos] ?? f.completedAt}凑齐`);
+    return { ok: countCheck(hits.length, a.min, undefined), evidenceZh: ev.length ? ev : ["未见跨层成局"] };
+  },
+});
+
+const changsheng = def({
+  name: "changsheng",
+  descriptionZh: "十二长生（disputed：课程视频未给取法）：日主在各支（星运）或各柱天干在本支（自坐）的阶段。默认判不了，规则须显式 allowDisputed",
+  argsZh: "subject: starLuck | selfSeat；stages: 长生阶段[]；positions?（缺省原局）；allowDisputed?（缺省 false = 判不了）；min?=1",
+  schema: z.strictObject({
+    subject: z.enum(["starLuck", "selfSeat"]),
+    stages: z.array(z.enum(CHANGSHENG_STAGES)).min(1),
+    positions: positions.optional(),
+    allowDisputed: z.boolean().optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    if (!a.allowDisputed) throw new BaziUndeterminedError("十二长生取法课程视频未讲（disputed），规则未显式允许");
+    const opts = structureOptionsOf(ctx.chart).changsheng;
+    const ev: string[] = [];
+    for (const p of availablePositions(ctx, a.positions)) {
+      const d = pillarAt(ctx, p)!;
+      const stem = a.subject === "starLuck" ? ctx.chart.dayMaster.stem : d.stem;
+      const st = changshengStage(stem, d.branch, opts);
+      if (a.stages.includes(st)) ev.push(`${stem}在${POS_ZH[p]}支${d.branch}为${st}`);
+    }
+    return { ok: countCheck(ev.length, a.min, undefined), evidenceZh: ev.length ? ev : ["未见所要求的长生阶段"] };
   },
 });
 
@@ -927,18 +1557,37 @@ export const BAZI_PREDICATES = {
   gender, dayMaster, pillar, tenGod, char, element,
   relation, hiddenCombine, selfCombine, pillarPair, tenGodActs,
   tomb, tombEntrant, lu, yangRen, void: voidPred, root, revealed, luckPhase,
+  yinYang, arrive, luckHalf, pending, pendingRelease, fillVirtual, virtual, tombState, daxian, formationAcrossLayers, changsheng,
 } as const satisfies Record<string, BaziPredicateDef<z.ZodType>>;
+
+/** 本身就逐年 / 逐月（不靠参数里的位置）的谓词 */
+const TIME_BOUND_PREDICATES = ["luckPhase", "luckHalf", "daxian", "formationAcrossLayers"];
 
 export type BaziPredicateName = keyof typeof BAZI_PREDICATES;
 
 /** 参数里是否引用了大运 / 流年（用于检查 natal 规则误用、逐年规则未涉及岁运） */
 export function argsReferenceYear(pred: string, args: unknown): boolean {
-  if (pred === "luckPhase") return true;
+  if (TIME_BOUND_PREDICATES.includes(pred)) return true;
   const walk = (v: unknown, key: string): boolean => {
     if (Array.isArray(v)) return v.some((x) => walk(x, key));
     if (v && typeof v === "object") return Object.entries(v).some(([k, x]) => walk(x, k));
-    if (key === "external") return v === "any" || v === "luck" || v === "annual";
-    return v === "luck" || v === "annual";
+    if (key === "external") return v === "any" || v === "luck" || v === "annual" || v === "monthFlow";
+    return v === "luck" || v === "annual" || v === "monthFlow";
   };
+  return walk(args, "");
+}
+
+/**
+ * 参数里是否引用了流月。宽口径（缺省）：external any 也算（逐月判定时 any 含流月的关系），用于检查 month 规则是否逐月重复；
+ * 严口径（strict）：只认明写 monthFlow，用于检查非 month 规则误用流月。formationAcrossLayers 在逐月时自带流月层，宽口径下算引用。
+ */
+export function argsReferenceMonth(pred: string, args: unknown, strict = false): boolean {
+  const walk = (v: unknown, key: string): boolean => {
+    if (Array.isArray(v)) return v.some((x) => walk(x, key));
+    if (v && typeof v === "object") return Object.entries(v).some(([k, x]) => walk(x, k));
+    if (key === "external") return (!strict && v === "any") || v === "monthFlow";
+    return v === "monthFlow";
+  };
+  if (pred === "formationAcrossLayers" && !strict) return true;
   return walk(args, "");
 }

@@ -4,9 +4,13 @@
  */
 export * from "./types";
 export {
-  BAZI_PREDICATES, BaziUndeterminedError, TEN_GODS, TEN_GOD_GROUPS, NATAL_POSITIONS, ALL_POSITIONS,
+  BAZI_PREDICATES, BaziUndeterminedError, TEN_GODS, TEN_GOD_GROUPS, NATAL_POSITIONS, ALL_POSITIONS, EXTERNAL_POSITIONS,
   STEM_RELATION_TYPES, BRANCH_RELATION_TYPES, ECHO_RELATION_TYPES,
-  type BaziPredicateDef, type BaziPredicateName, type BaziPredicateResult, type BaziPos, type BaziLayer,
+  analyzeYinYang, charSelectorSchema, dayLuInfo, natalCharsOf, selectNatalChars,
+  type BaziExtPos, type BaziNatalChar, type YinYangAnalysis, type BaziPredicateDef, type BaziPredicateName, type BaziPredicateResult, type BaziPos, type BaziLayer,
   type BaziRelType, type TenGodGroup, type TenGodSel,
 } from "./predicates";
-export { matchBaziRules, validateBaziRuleTable, validateBaziCond, describeCond } from "./matcher";
+export {
+  matchBaziRules, validateBaziRuleTable, validateBaziCond, describeCond, collectTimingCandidates,
+  DEFAULT_INCLUDED_STATUSES, DEFAULT_TOPIC_STARS, DEFAULT_TOPIC_PALACES, type CollectTimingOptions,
+} from "./matcher";

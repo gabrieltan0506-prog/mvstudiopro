@@ -57,6 +57,7 @@ import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchT
 import { BaziSpanError, buildChartSummary, prepareBaziChart, type BaziPrepared } from "./input";
 import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildMonthInstructions, buildMonthPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
 import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable, type LoadedBaziRuleTable } from "./ruleTable";
+import { composeTimingPoints, timingCandidatesFromMatch, type ComposedTimingPoints } from "./timingPoints";
 import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 
@@ -516,6 +517,16 @@ async function runBaziJob(
       unevaluableCount: matched.unevaluable.length, unevaluableIds: matched.unevaluable.map((u) => u.ruleId), unevaluable: matched.unevaluable,
       droppedRuleCount: table.dropped.length, droppedRules: table.dropped,
     }), "application/json");
+    // 应期点：函数按岁运推到年、月、日（模型只润色文字）；合成失败不拖垮整单，只是本单没有时间点
+    let timingByTopic: ComposedTimingPoints = {};
+    try {
+      const candidates = timingCandidatesFromMatch(matched.timingCandidates, audience.hits, { topics: state.topics, includeAdminOnly: state.includeAdminOnly });
+      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, includeAdminOnly: state.includeAdminOnly });
+      await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic }), "application/json");
+    } catch (error) {
+      timingByTopic = {};
+      c.d.log(`[baziDiagnosis] timing_points_failed job=${state.jobId} ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
+    }
     if (matched.unevaluable.length) c.d.log(`[baziDiagnosis] unevaluable job=${state.jobId} count=${matched.unevaluable.length} ids=${matched.unevaluable.map((u) => u.ruleId).slice(0, 30).join(",")}`);
 
     await stage("writing");
@@ -564,8 +575,8 @@ async function runBaziJob(
     };
     const topicTask = async (topic: BaziTopic) => {
       const topicHits = grouped.byTopic.get(topic) ?? [];
-      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly });
-      let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly }), payload,
+      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [] });
+      let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly, timingPoints: !!payload.timingPoints?.length }), payload,
         (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly }));
       if (monthYears.length) {
         // 逐月：按年各一次调用（输入含该项已写好的当年结论）；section 等该项全部月份完成后才推

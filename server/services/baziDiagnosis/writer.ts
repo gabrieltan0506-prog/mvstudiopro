@@ -18,8 +18,26 @@ export type BaziInvokeHop = (
 
 export type BaziWriterDeps = { hops: readonly CreativeLlmHop[]; invoke: BaziInvokeHop };
 
+/**
+ * 成文的回退链（站长 2026-12-04：OpenRouter 优先，EvoLink 备援）：
+ * GLM@OpenRouter → GLM@EvoLink → DeepSeek v4.1 Flash 1017@OpenRouter。各跳的定义取自 creativeLlmHops，这里只定顺序。
+ * 某一通道暂时不可用（如未充值）时，可用环境变量 BAZI_WRITER_SKIP_GATEWAYS 临时跳过，逗号分隔，
+ * 取值为 gateway 名（例：evolink_flash_only）。至少保留一跳；恢复后去掉变量即可，不用改代码。
+ */
+export function baziWriterHops(env: Record<string, string | undefined> = process.env as Record<string, string | undefined>): readonly CreativeLlmHop[] {
+  const byGateway = (gateway: string) => CREATIVE_LLM_HOPS.filter((hop) => (gateway === "evolink" ? hop.gateway === "evolink_flash_only" : hop.gateway !== "evolink_flash_only"));
+  const openRouter = byGateway("openrouter");
+  const evolink = byGateway("evolink");
+  // OpenRouter 的第一跳（GLM）在前，EvoLink 备援其后，再接 OpenRouter 的其余跳（DeepSeek）。
+  const ordered = openRouter.slice(0, 1).concat(evolink, openRouter.slice(1));
+  const skip = String(env.BAZI_WRITER_SKIP_GATEWAYS || "").split(",").map((v) => v.trim()).filter(Boolean);
+  if (!skip.length) return ordered;
+  const kept = ordered.filter((hop) => skip.indexOf(hop.gateway) < 0);
+  return kept.length ? kept : ordered;
+}
+
 export const realBaziWriterDeps: BaziWriterDeps = {
-  hops: CREATIVE_LLM_HOPS,
+  hops: baziWriterHops(),
   invoke: (hop, instructions, input, save) => invokeCreativeHop(hop, instructions, input, save, { timeoutMs: BAZI_MODEL_TIMEOUT_MS }),
 };
 

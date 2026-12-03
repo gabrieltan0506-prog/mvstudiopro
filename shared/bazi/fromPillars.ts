@@ -17,12 +17,14 @@
 import { BRANCHES, STEMS, STEM_ELEMENT, ganzhiIndex, stemYinYang, type Branch, type Stem } from "./constants";
 import { ENGINE_VERSION, buildBaziChart, getYearsContext, type BaziChart, type NamedPillars, type YearContext, type YearQuery } from "./chart";
 import { detectExtras, normalizeExtrasOptions, type ExtrasOptions } from "./extras";
+import { detectNatalStructure, normalizeStructureOptions, type StructureOptions } from "./pending";
 import { makePillarDetail, type Gender, type LuckPillar, type LuckStartOffset } from "./luck";
 import {
   PILLAR_LABEL, computeFourPillars, computeTimeBasis, dayGanzhiIndex, fieldsToMs, hourPillarFromDayStem,
   monthPillarFromYearStem, yearGanzhiIndex, type PillarName,
 } from "./pillars";
 import {
+  DEFAULT_YIN_REN_MODE,
   detectLuRen, detectRelations, detectRelationsWithExternal, detectTombs, detectVoid,
   type EarthTombBranch, type PositionedPillar, type RelationSet, type YinRenMode,
 } from "./relations";
@@ -55,6 +57,8 @@ export interface BaziPillarsInput {
   earthTomb?: EarthTombBranch;
   /** 暗合 / 自合 / 反吟 / 根基 / 透干 的取法（同 BaziInput.extras） */
   extras?: ExtrasOptions;
+  /** 应期结构取法（同 BaziInput.structure，1.2.0 起） */
+  structure?: StructureOptions;
 }
 
 /** 四柱不合法的错误码 */
@@ -298,9 +302,11 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
   if (input.gender !== "male" && input.gender !== "female") throw new BaziPillarsError("gender-invalid", null, "性别必填：male 或 female");
   if (input.birthYear !== undefined && !Number.isInteger(input.birthYear)) throw new BaziPillarsError("luck-invalid", null, `出生年提示无效：${input.birthYear}`);
   const v = validateFourPillars(input.pillars);
-  const yinRenMode = input.yinRenMode ?? "forward";
+  const yinRenMode = input.yinRenMode ?? DEFAULT_YIN_REN_MODE;
   const earthTomb = input.earthTomb ?? "辰";
   const extrasOptions = normalizeExtrasOptions(input.extras);
+  const structure = normalizeStructureOptions(input.structure, { earthTomb, yinRenMode, rootMode: extrasOptions.rootMode });
+  const relOpts = { profile: structure.relationProfile };
   const luckStepsN = input.luckSteps ?? 12;
   const range = input.searchRange ?? { fromYear: 1900, toYear: 2100 };
   const dm = v.pillars.day.stem;
@@ -312,7 +318,7 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
   const natalPositioned: PositionedPillar[] = NAMES.map((n) => ({ position: n, stem: pillars[n].stem, branch: pillars[n].branch }));
   const withNatal = <T extends { stem: Stem; branch: Branch }>(s: T) => ({
     ...s,
-    relationsWithNatal: detectRelationsWithExternal(natalPositioned, [{ position: "luck", stem: s.stem, branch: s.branch }]),
+    relationsWithNatal: detectRelationsWithExternal(natalPositioned, [{ position: "luck", stem: s.stem, branch: s.branch }], relOpts),
   });
 
   const yang = stemYinYang(v.pillars.year.stem) === "阳";
@@ -339,7 +345,7 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
   if (chosen) {
     const build = (local: string) => {
       const t = parseLocal(local);
-      const c = buildBaziChart({ ...t, gender: input.gender, luckSteps: luckStepsN, yinRenMode, earthTomb, extras: extrasOptions });
+      const c = buildBaziChart({ ...t, gender: input.gender, luckSteps: luckStepsN, yinRenMode, earthTomb, extras: extrasOptions, structure: input.structure });
       for (const n of NAMES) {
         if (c.pillars[n].index !== v.pillars[n].index) throw new Error(`内部错误：反推时刻 ${local} 复排得 ${c.pillars[n].ganzhi}，与输入不符`);
       }
@@ -436,7 +442,7 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
     engineVersion: ENGINE_VERSION,
     input: {
       gender: input.gender, splitZiHour: null, luckSteps: luck.steps.length || luckStepsN, yinRenMode, earthTomb,
-      calendar: "pillars", lunarInput: null, gregorian: null, extras: extrasOptions,
+      calendar: "pillars", lunarInput: null, gregorian: null, extras: extrasOptions, structure,
       pillarsText: { ...input.pillars }, birthYearHint: hint,
     },
     conventions: {
@@ -457,11 +463,12 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
     jie: null,
     luck,
     natal: {
-      relations: detectRelations(natalPositioned),
+      relations: detectRelations(natalPositioned, relOpts),
       tombs: detectTombs(natalPositioned, earthTomb),
       luRen: detectLuRen(natalPositioned, yinRenMode),
       void: detectVoid(natalPositioned, { day: pillars.day.index, year: pillars.year.index }),
       ...detectExtras(natalPositioned, { ...extrasOptions, yinRenMode, earthTomb }),
+      ...detectNatalStructure({ pillarNames: NAMES, pillars, dayMaster: { stem: dm, element: STEM_ELEMENT[dm], yinYang: stemYinYang(dm) }, input: { earthTomb, yinRenMode, extras: extrasOptions, structure } }),
     },
     birthInference,
   };

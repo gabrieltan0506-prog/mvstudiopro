@@ -15,6 +15,7 @@ import {
   type Branch, type Element, type HiddenStemRole, type Stem,
 } from "./constants";
 import {
+  DEFAULT_YIN_REN_MODE,
   BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, LU, yangRenOf,
   type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
 } from "./relations";
@@ -365,7 +366,7 @@ export function rootOf(stem: Stem, branch: Branch, opts: RootOptions = {}): Root
   const h = hiddenWithRole(branch).find((x) => STEM_ELEMENT[x.stem] === el);
   if (!h) return null; // 课件表中每一项都有同五行藏干，此分支只对 hiddenStems 以外的意外情况兜底
   const isLu = LU[stem] === branch;
-  const isRen = yangRenOf(stem, opts.yinRenMode ?? "forward") === branch;
+  const isRen = yangRenOf(stem, opts.yinRenMode ?? DEFAULT_YIN_REN_MODE) === branch;
   const isStorage = ["辰", "戌", "丑", "未"].includes(branch) && h.role !== "本气";
   const isTombOfElement = tombBranchOf(el, opts.earthTomb ?? "辰") === branch;
   const kinds: RootKind[] = [h.role];

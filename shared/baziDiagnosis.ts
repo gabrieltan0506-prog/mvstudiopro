@@ -51,13 +51,14 @@ export function baziDiagnosisCredits(span: BaziSpan, topicCount: number, include
 
 /**
  * 订制化解析与化解（站长 2026-12-03 拍板）：报告末尾与结果页给出站长的联系方式，不是站内功能、不扣积分。
- * 微信二维码图片待站长提供；为 null 时只显示邮箱。
+ * 微信二维码为 null 时只显示邮箱。
  */
 export const BAZI_CUSTOM_SERVICE = {
   titleZh: "订制化解析与化解",
   textZh: "想针对自己的情况做更细的解析，或了解化解的办法，可以直接联系：",
   email: "benjamintan0506@163.com",
-  wechatQrUrl: null as string | null,
+  /** 站长提供的微信二维码（站内静态资源；PDF 导出时由服务端读文件内嵌） */
+  wechatQrUrl: "/guoxue/wechat-qr.png" as string | null,
 } as const;
 
 /** 出生地（选填）。填了才用真太阳时；真太阳时只影响日柱与时柱。 */
@@ -98,6 +99,27 @@ export const baziDiagnosisInputSchema = z.object({
 });
 export type BaziDiagnosisInput = z.infer<typeof baziDiagnosisInputSchema>;
 
+/**
+ * 应期点（站长 2026-12-03 拍板）：不把话说死，写「最可能发生的时间点」，用干支说到月、日（如「甲辰月庚日」「乙巳月巳日」），
+ * 并列出原因与对应的事。时间点由函数按岁运到位、引动推出，原因与事件由成文环节依据命中结果写。
+ */
+export interface BaziTimingPoint {
+  /** 所在公历年（干支年） */
+  year: number;
+  /** 干支表述，如「甲辰月庚日」「乙巳月巳日」；只到月时如「甲辰月」 */
+  whenZh: string;
+  /** 月的公历起止，如「4/5–5/4」 */
+  monthRangeZh: string;
+  /** 对应的公历日期（月/日），如 ["4/9", "4/19", "4/29"]；只到月时为空 */
+  datesZh: string[];
+  /** 最可能发生什么事 */
+  eventZh: string;
+  /** 为什么是这个时间点（哪个字到位、冲开或合住了什么） */
+  reasonZh: string;
+  /** most = 最可能；possible = 也有可能 */
+  likelihood: "most" | "possible";
+}
+
 /** 警示：必须讲清哪方面、大约哪个时段、怎么防；措辞婉转但不省略、不淡化。 */
 export interface BaziWarning {
   topic: BaziTopic;
@@ -131,6 +153,8 @@ export interface BaziTopicSection {
   yearScores?: BaziYearScore[];
   /** 逐月（见 baziMonthlyYears：哪几年出逐月） */
   months?: BaziMonthRow[];
+  /** 应期点：本节最可能应事的时间点（按时间先后） */
+  timingPoints?: BaziTimingPoint[];
   /** 本节的重点窗口卡，如「可收的口」「必守的口」 */
   windows?: { labelZh: string; whenZh: string; textZh: string }[];
   warnings: BaziWarning[];

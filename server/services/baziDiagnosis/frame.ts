@@ -63,7 +63,7 @@ export function buildCrossInstructions(): string {
 ${FRAME_RULES}
 
 【写法】
-1. 只依据输入 topics 里各项的 verdictZh、yearScores（level 档位、tagZh 标签）与 warnings 摘要成文，不得新增断语。
+1. 只依据输入 topics 里各项的 verdictZh、yearScores（level 档位、tagZh 标签）、warnings 摘要与 timingPoints（最可能的时间点，可能没有）成文，不得新增断语；提到具体月日时只能照 timingPoints 的 whenZh 写，不得自己推月日。
 2. highlights：一到三张重点卡（如「最好的财年」「最动的一年」「真正的起点」），labelZh 卡名（≤8 字），titleZh 落到具体年份（如「2027 丁未」），textZh 一两句说清为什么（≤120 字，必须与输入的档位一致）。没有足够依据就少写。
 3. closingZh：结语（60–200 字，两三句），说这几条线放在一起看该怎么安排，直接给做法，不要客套、不要祝福语。
 
@@ -248,6 +248,8 @@ export function buildCrossPayload(spanYears: readonly number[], sections: readon
       verdictZh: s.verdictZh ?? "",
       yearScores: (s.yearScores ?? []).map((y) => ({ year: y.year, ganzhi: y.ganzhi, score: y.score, level: y.level, tagZh: y.tagZh ?? "" })),
       warnings: s.warnings.map((w) => ({ areaZh: w.areaZh, periodZh: w.periodZh })),
+      // 应期点（时间由服务端定）：重点卡提到月日时只能照这里写
+      ...(s.timingPoints?.length ? { timingPoints: s.timingPoints.map((p) => ({ year: p.year, whenZh: p.whenZh, likelihood: p.likelihood, eventZh: p.eventZh })) } : {}),
     })),
   };
 }

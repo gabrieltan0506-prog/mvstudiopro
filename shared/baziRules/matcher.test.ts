@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildBaziChart, getYearsContext } from "../bazi";
-import { BAZI_PREDICATES, matchBaziRules, validateBaziRuleTable } from "./index";
+import { BAZI_PREDICATES, matchBaziRules, selectNatalChars, validateBaziRuleTable } from "./index";
 import { chartOf, yearOf } from "./testChart";
 import type { BaziRule, BaziRuleTable } from "./types";
 
@@ -50,20 +50,20 @@ describe("unless", () => {
     expect(res.hits.map((h) => h.ruleId)).toEqual([r2.id]);
   });
   it("when 成立而 unless 无法判定 → unevaluable", () => {
-    const r = rule({ when: { pred: "gender", args: { is: "female" } }, unless: { pred: "yangRen", args: {} } });
+    const r = rule({ when: { pred: "gender", args: { is: "female" } }, unless: { pred: "tomb", args: { ofTenGods: ["财"] } } });
     const res = matchBaziRules(table([r]), B, [], ALL);
     expect(res.hits).toEqual([]);
-    expect(res.unevaluable[0].reasonZh).toMatch(/例外条件无法判定.*oq-09/);
+    expect(res.unevaluable[0].reasonZh).toMatch(/例外条件无法判定.*土之墓库/);
   });
 });
 
 describe("三值逻辑", () => {
   it("any 中有一支确定成立，另一支无法判定 → 命中", () => {
-    const r = rule({ when: { any: [{ pred: "yangRen", args: {} }, { pred: "gender", args: { is: "female" } }] } });
+    const r = rule({ when: { any: [{ pred: "tomb", args: { ofTenGods: ["财"] } }, { pred: "gender", args: { is: "female" } }] } });
     expect(matchBaziRules(table([r]), B, [], ALL).hits).toHaveLength(1);
   });
   it("all 中有一支确定不成立，另一支无法判定 → 不成立，也不进 unevaluable", () => {
-    const r = rule({ when: { all: [{ pred: "yangRen", args: {} }, { pred: "gender", args: { is: "male" } }] } });
+    const r = rule({ when: { all: [{ pred: "tomb", args: { ofTenGods: ["财"] } }, { pred: "gender", args: { is: "male" } }] } });
     const res = matchBaziRules(table([r]), B, [], ALL);
     expect(res.hits).toEqual([]);
     expect(res.unevaluable).toEqual([]);
@@ -98,15 +98,16 @@ describe("逐年判定", () => {
   it("annual 规则逐年判，命中带年份", () => {
     const r = rule({ scope: "annual", when: { pred: "lu", args: { positions: ["annual"] } } });
     const res = matchBaziRules(table([r]), A, years, ALL);
-    expect(res.hits.map((h) => h.year)).toEqual([2037]);
+    expect(res.hits.map((h) => h.year)).toEqual([2037, 2038]); // 巳为禄；午为刃，原局无巳 → 半禄
+    expect(res.hits.map((h) => h.grade)).toEqual(["clue", "clue"]); // 不带 anchor → 线索
   });
   it("luck 规则逐年判（同一步大运每年各一条）", () => {
     const r = rule({ scope: "luck", when: { pred: "tenGod", args: { tenGods: ["七杀"], positions: ["luck"], layers: ["stem"] } } });
     expect(matchBaziRules(table([r]), A, years, ALL).hits.map((h) => h.year)).toEqual([2036, 2037, 2038]);
   });
   it("逐年中无法判定的年份记进 unevaluable，其余年份照常", () => {
-    const r = rule({ scope: "annual", when: { any: [{ pred: "relation", args: { types: ["sixClash"], external: "annual", a: { role: "yangRen" } } }, { pred: "char", args: { chars: ["辰"], positions: ["annual"] } }] } });
-    const ys = [yearOf(B, 2036, "癸巳", "丙辰"), yearOf(B, 2037, "癸巳", "癸未")];
+    const r = rule({ scope: "annual", when: { any: [{ pred: "tomb", args: { positions: ["annual"], ofTenGods: ["财"] } }, { pred: "char", args: { chars: ["辰"], positions: ["annual"] } }] } });
+    const ys = [yearOf(B, 2036, "癸巳", "丙辰"), yearOf(B, 2037, "癸巳", "甲戌")];
     const res = matchBaziRules(table([r]), B, ys, ALL);
     expect(res.hits.map((h) => h.year)).toEqual([2036]);
     expect(res.unevaluable[0].reasonZh).toMatch(/^2037 年/);
@@ -196,5 +197,106 @@ describe("真实排盘", () => {
     const r2 = rule({ scope: "annual", when: { pred: "tenGod", args: { tenGods: ["日主", ...["比劫", "食伤", "财", "官杀", "印"]], positions: ["annual"], layers: ["stem"] } } });
     const res = matchBaziRules(table([r1, r2]), chart, years, ALL);
     expect(res.hits.map((h) => h.year)).toEqual([null, 2027, 2028, 2029]);
+  });
+});
+
+describe("应期：阶段门 / 逐月 / 反证 / 治理状态 / 应期候选", () => {
+  // 自编盘：男，甲日，日支辰（偏财）；大运 甲午（2026 起）、丁酉（2036 起）
+  const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "甲午", startYear: 2026 }, { ganzhi: "丁酉", startYear: 2036 }], birthYear: 1990 });
+  const years = getYearsContext(M, { fromYear: 2029, toYear: 2041 });
+  const natal = rule({ topic: "relationship", lineage: "main", when: { pred: "tenGod", args: { tenGods: ["财"], positions: ["day"], layers: ["branch"] } } });
+  const combineWife = { pred: "relation", args: { types: ["sixCombine"], external: "annual", a: { tenGods: ["财"], positions: ["year", "month", "day", "hour"] }, b: { positions: ["annual"] } } };
+  const timed = rule({
+    topic: "timing", eventTopic: "relationship", lineage: "main", sensitivity: "soften", scope: "annual", when: combineWife,
+    anchor: { ruleId: natal.id, target: { tenGods: ["财"], kind: "branch" } }, trigger: { via: ["combine"] }, eventZh: "示例应事",
+  });
+  const TOP = ["relationship", "timing"] as const;
+
+  it("阶段门：大运对 anchor 目标无到位无关系 → clue；有 → timing", () => {
+    const res = matchBaziRules(table([natal, timed]), M, years, TOP);
+    const ys = res.hits.filter((h) => h.ruleId === timed.id);
+    expect(ys.map((h) => [h.year, h.grade, h.luckGanzhi])).toEqual([[2029, "clue", "甲午"], [2041, "timing", "丁酉"]]);
+    expect(ys[1].gradeNoteZh!.join("|")).toContain("六合");
+    expect(ys[1].triggerChars).toEqual(["日支辰"]);
+  });
+  it("anchor 原局规则未命中 → 一律 clue；不带 anchor → clue", () => {
+    const n2 = rule({ topic: "relationship", lineage: "main", when: { pred: "tenGod", args: { tenGods: ["财"], positions: ["hour"], layers: ["branch"] } } });
+    const t2 = { ...timed, id: "t-anchor-miss", anchor: { ruleId: n2.id } };
+    const t3 = { ...timed, id: "t-no-anchor", anchor: undefined };
+    const res = matchBaziRules(table([n2, t2, t3]), M, years, TOP);
+    expect(res.hits.filter((h) => h.year !== null).every((h) => h.grade === "clue")).toBe(true);
+    expect(res.timingCandidates).toEqual([]);
+  });
+  it("应期候选：下钻到月、日；宫动 + 原局结构响应 → most", () => {
+    const res = matchBaziRules(table([natal, timed]), M, years, TOP);
+    expect(res.timingCandidates).toHaveLength(1);
+    const c = res.timingCandidates![0];
+    expect(c).toMatchObject({ ruleId: timed.id, topic: "relationship", year: 2041, yearGanzhi: "辛酉", monthNo: 8, monthGanzhi: "丁酉", dayWhenZh: "丁酉月酉日", likelihood: "most", luckGanzhi: "丁酉", eventZh: "示例应事", sensitivity: "soften" });
+    expect(c.layers).toEqual(["palace", "natal"]);
+    expect(c.datesZh!.length).toBeGreaterThan(1);
+  });
+  it("只有一类结构层 → possible；candidates:false 不产出", () => {
+    const t4 = { ...timed, id: "t-target-only", anchor: { target: { tenGods: ["财"], kind: "branch" as const } } };
+    const res = matchBaziRules(table([t4]), M, years, TOP, { candidates: { topicPalaces: { relationship: [] } } });
+    expect(res.timingCandidates!.map((c) => [c.year, c.likelihood, c.layers.join()])).toEqual([[2041, "possible", ""]]);
+    expect(matchBaziRules(table([t4]), M, years, TOP, { candidates: false }).timingCandidates).toBeUndefined();
+  });
+  it("反证：成立则撤销命中，进 countered", () => {
+    const t5 = { ...timed, id: "t-counter", counter: { pred: "char", args: { chars: ["辛"], positions: ["annual"] } } };
+    const res = matchBaziRules(table([natal, t5]), M, years, TOP);
+    expect(res.hits.filter((h) => h.ruleId === "t-counter").map((h) => h.year)).toEqual([2029]);
+    expect(res.countered).toEqual([{ ruleId: "t-counter", year: 2041, evidenceZh: expect.any(Array) }]);
+  });
+  it("治理状态：caseOnly / disputed 缺省不参与，可放开", () => {
+    const t6 = { ...timed, id: "t-case", status: "caseOnly" as const };
+    expect(matchBaziRules(table([natal, t6]), M, years, TOP).hits.filter((h) => h.ruleId === "t-case")).toEqual([]);
+    expect(matchBaziRules(table([natal, t6]), M, years, TOP, { includeStatuses: ["verified", "caseOnly"] }).hits.filter((h) => h.ruleId === "t-case")).toHaveLength(2);
+  });
+  it("逐月规则：只判调用方给的年份，命中带流月；anchor 规则不在 topics 内也照样判", () => {
+    const tm = rule({
+      topic: "timing", eventTopic: "relationship", lineage: "main", scope: "month",
+      when: { pred: "relation", args: { types: ["sixCombine"], external: "monthFlow", a: { tenGods: ["财"], positions: ["year", "month", "day", "hour"] }, b: { positions: ["monthFlow"] } } },
+      anchor: { ruleId: natal.id, target: { tenGods: ["财"], kind: "branch" } }, trigger: { via: ["combine"] },
+    });
+    expect(matchBaziRules(table([natal, tm]), M, years, ["timing"]).hits).toEqual([]);
+    const res = matchBaziRules(table([natal, tm]), M, years, ["timing"], { monthYears: [2033, 2041] });
+    expect(res.hits.map((h) => [h.year, h.month!.ganzhi, h.grade])).toEqual([[2033, "辛酉", "clue"], [2041, "丁酉", "timing"]]);
+    expect(res.timingCandidates!.map((c) => [c.year, c.monthNo, c.dayWhenZh])).toEqual([[2041, 8, "丁酉月酉日"]]);
+  });
+  it("校验：anchor / trigger / month scope / eventTopic", () => {
+    const bad1 = rule({ scope: "annual", when: combineWife, anchor: { ruleId: "nope" } });
+    const bad2 = rule({ scope: "annual", when: combineWife, anchor: { ruleId: timed.id } });
+    const bad3 = rule({ scope: "month", when: combineWife });
+    const bad4 = rule({ when: { pred: "gender", args: { is: "male" } }, anchor: { target: {} }, trigger: { via: ["nope" as never] } });
+    const bad5 = rule({ scope: "annual", when: combineWife, eventTopic: "timing" as never, status: "x" as never });
+    const issues = validateBaziRuleTable(table([natal, timed, bad1, bad2, bad3, bad4, bad5]));
+    const txt = (id: string) => issues.filter((i) => i.ruleId === id).map((i) => i.issuesZh.join("|")).join("");
+    expect(txt(timed.id)).toBe("");
+    expect(txt(bad1.id)).toContain("anchor.ruleId 指向不存在的规则");
+    expect(txt(bad2.id)).toContain("须指向原局");
+    expect(txt(bad3.id)).toContain("未涉及流月");
+    expect(txt(bad4.id)).toMatch(/natal 规则不用 anchor.*trigger 不合法/);
+    expect(txt(bad5.id)).toMatch(/status 无效.*eventTopic 无效/);
+  });
+});
+
+describe("应期：选择器 role 与 trigger.tenGods", () => {
+  it("role dayLu 选原局禄支（无禄时取作半禄的刃）", () => {
+    expect(selectNatalChars(chartOf(["甲午", "丙寅", "丁卯", "庚午"]), { role: "dayLu" }).map((c) => c.position)).toEqual(["year", "hour"]);
+    expect(selectNatalChars(chartOf(["甲子", "丙寅", "丁巳", "庚子"]), { role: "dayLu" }).map((c) => c.position)).toEqual(["day"]); // 无午 → 巳（刃）作半禄
+  });
+  it("trigger.tenGods：取流月干或支本气为该十神的月，下钻到日干为该十神的日子", () => {
+    const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "丁酉", startYear: 2036 }] });
+    const years = getYearsContext(M, { fromYear: 2041, toYear: 2041 });
+    const r = rule({
+      topic: "timing", eventTopic: "wealth", lineage: "main", scope: "annual",
+      when: { pred: "tenGod", args: { tenGods: ["官杀"], positions: ["annual"], layers: ["stem"] } },
+      anchor: { target: { positions: ["day"], kind: "branch" } }, trigger: { tenGods: ["比劫"] },
+    });
+    const res = matchBaziRules(table([r]), M, years, ["timing"]);
+    expect(res.hits[0].grade).toBe("timing"); // 大运酉合日支辰
+    const cs = res.timingCandidates!;
+    expect(cs.length).toBeGreaterThan(0);
+    for (const c of cs) expect(c.dayWhenZh).toMatch(/月[甲乙]日/);
   });
 });

@@ -31,3 +31,8 @@ export {
   ENGINE_VERSION, buildBaziChart, getYearsContext,
   type BaziChart, type BaziInput, type ChinaDstInfo, type NamedPillars, type YearContext, type YearQuery,
 } from "./chart";
+export * from "./timing";
+export * from "./changsheng";
+export * from "./xushi";
+export * from "./tombState";
+export * from "./pending";

@@ -146,3 +146,18 @@ export function levelsPresent(levels: readonly BaziLevel[]): BaziLevel[] {
   const set = new Set(levels);
   return order.filter((l) => set.has(l));
 }
+
+/**
+ * 时间点的具体日期：最多列 max 个，用「 · 」连；多出来的以「等」收尾。空数组返回空串。
+ */
+export function formatTimingDates(dates: readonly string[], max = 6): string {
+  const clean = dates.map((d) => d.trim()).filter((d) => d.length > 0);
+  if (!clean.length) return "";
+  const shown = clean.slice(0, Math.max(1, max)).join(" · ");
+  return clean.length > max ? `${shown} 等` : shown;
+}
+
+/** 时间线排布：保持原顺序；同一年连续出现时只在第一条标年份 */
+export function timingYearMarks<T extends { year: number }>(points: readonly T[]): { point: T; showYear: boolean }[] {
+  return points.map((point, i) => ({ point, showYear: i === 0 || points[i - 1]!.year !== point.year }));
+}

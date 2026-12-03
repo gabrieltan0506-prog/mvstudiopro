@@ -1,0 +1,149 @@
+/**
+ * 应期谓词测试。夹具全部为自编四柱（非课程命例），见 predicates.test.ts 的 A：
+ * A（男）甲子 丙寅 戊午 癸亥，日主戊；戊癸合（日时）、子午冲（年日）、寅亥合（月时）、年支子落空；子亥半会在年时（隔两柱）。
+ */
+import { describe, expect, it } from "vitest";
+import { BAZI_PREDICATES, BaziUndeterminedError, analyzeYinYang, selectNatalChars } from "./predicates";
+import { chartOf, monthsOf, yearOf } from "./testChart";
+import type { BaziFactContext } from "./types";
+
+function run(name: keyof typeof BAZI_PREDICATES, ctx: BaziFactContext, args: unknown) {
+  const d = BAZI_PREDICATES[name] as { schema: { parse: (x: unknown) => unknown }; evaluate: (c: BaziFactContext, a: unknown) => { ok: boolean; evidenceZh: string[] } };
+  return d.evaluate(ctx, d.schema.parse(args));
+}
+const ok = (name: keyof typeof BAZI_PREDICATES, ctx: BaziFactContext, args: unknown) => run(name, ctx, args).ok;
+
+const A = chartOf(["甲子", "丙寅", "戊午", "癸亥"], "male", { luck: [{ ganzhi: "丁卯", startYear: 2030 }, { ganzhi: "戊辰", startYear: 2040 }], birthYear: 2000 });
+const ctxA: BaziFactContext = { chart: A };
+const yA = yearOf(A, 2037, "甲戌", "丁巳");
+const ctxAY: BaziFactContext = { chart: A, year: yA };
+
+describe("作用距离（原局隔两柱不作用）", () => {
+  it("relation 缺省不认隔两柱，includeIneffective 放开，distances 过滤", () => {
+    expect(ok("relation", ctxA, { types: ["halfDirectional"] })).toBe(false); // 子（年）亥（时）
+    expect(ok("relation", ctxA, { types: ["halfDirectional"], includeIneffective: true })).toBe(true);
+    expect(ok("relation", ctxA, { types: ["stemCombine"], distances: ["adjacent"] })).toBe(true); // 戊癸 日时
+    expect(ok("relation", ctxA, { types: ["stemCombine"], distances: ["gap1"] })).toBe(false);
+    expect(ok("relation", ctxAY, { types: ["sixClash"], distances: ["crossLayer"] })).toBe(true); // 流年巳冲时支亥
+  });
+  it("暗合同样按距离", () => {
+    const C = chartOf(["甲午", "丙寅", "戊辰", "癸亥"], "male");
+    expect(ok("hiddenCombine", { chart: C }, {})).toBe(false); // 午（年）亥（时）
+    expect(ok("hiddenCombine", { chart: C }, { includeIneffective: true })).toBe(true);
+  });
+  it("tenGodActs：隔一柱、指定上下层", () => {
+    expect(ok("tenGodActs", ctxA, { from: ["七杀"], to: ["日主"], act: "克", via: ["gap1"] })).toBe(true); // 甲（年）克戊（日）
+    expect(ok("tenGodActs", ctxA, { from: ["七杀"], to: ["日主"], act: "克", via: ["adjacent"] })).toBe(false);
+    const y = { chart: A, year: yearOf(A, 2030, "丁卯", "庚寅") };
+    const all = ["比劫", "食伤", "财", "官杀", "印"];
+    expect(ok("tenGodActs", y, { from: all, to: all, act: "克", via: ["pillar"], fromPositions: ["annual"], toPositions: ["annual"], fromLayers: ["stem"], toLayers: ["branch"] })).toBe(true);
+    expect(ok("tenGodActs", y, { from: all, to: all, act: "克", via: ["pillar"], fromPositions: ["annual"], toPositions: ["annual"], fromLayers: ["branch"], toLayers: ["stem"] })).toBe(false);
+  });
+  it("root：只认某些地支上的根", () => {
+    expect(ok("root", ctxA, { stem: { chars: ["癸"] }, branches: ["子"] })).toBe(true);
+    expect(ok("root", ctxA, { stem: { chars: ["癸"] }, branches: ["辰"] })).toBe(false);
+  });
+});
+
+describe("yinYang（实际阴阳）", () => {
+  const L = chartOf(["庚申", "戊子", "壬子", "丙子"], "male"); // 七字中只有时干丙为阳
+  it("独阳：孤字、位置、被岁运所生 / 所克", () => {
+    expect(ok("yinYang", { chart: L }, { state: "lone", side: "阳", loneAt: ["hour"] })).toBe(true);
+    expect(ok("yinYang", { chart: L }, { state: "lone", loneAt: ["year", "month"] })).toBe(false);
+    expect(ok("yinYang", { chart: L }, { state: "pure" })).toBe(false);
+    expect(ok("yinYang", { chart: L, year: yearOf(L, 2034, null, "甲寅") }, { state: "lone", loneGeneratedBy: ["annual"] })).toBe(true);
+    expect(ok("yinYang", { chart: L, year: yearOf(L, 2040, null, "庚申") }, { state: "lone", loneGeneratedBy: ["annual"] })).toBe(false);
+    expect(ok("yinYang", { chart: L, year: yearOf(L, 2032, null, "壬子") }, { state: "lone", loneControlledBy: ["annual"] })).toBe(true);
+    expect(selectNatalChars(L, { role: "yinYangLone" }).map((c) => `${c.position}${c.char}`)).toEqual(["hour丙"]);
+  });
+  it("全阴", () => {
+    expect(ok("yinYang", { chart: chartOf(["壬子", "癸亥", "丙子", "辛亥"]) }, { state: "pure", side: "阴" })).toBe(true);
+  });
+  it("辰戌月不论独阴独阳；孤字在月令、戊己坐辰而地支全火土 → 判不了", () => {
+    expect(ok("yinYang", { chart: chartOf(["壬子", "壬辰", "丙子", "丁亥"]) }, { state: "lone" })).toBe(false);
+    expect(() => run("yinYang", { chart: chartOf(["壬子", "癸未", "壬子", "辛亥"]) }, { state: "lone" })).toThrow(BaziUndeterminedError);
+    expect(analyzeYinYang(chartOf(["戊辰", "丁巳", "丙午", "甲午"])).state).toBe("unknown");
+    expect(() => run("yinYang", { chart: chartOf(["戊辰", "丁巳", "丙午", "甲午"]) }, { state: "lone" })).toThrow(BaziUndeterminedError);
+  });
+});
+
+describe("arrive / luckHalf", () => {
+  it("流年禄到日主、大运同字到位", () => {
+    expect(ok("arrive", ctxAY, { by: ["annual"], target: { positions: ["day"], kind: "stem" }, kinds: ["lu"] })).toBe(true); // 巳为戊禄
+    expect(ok("arrive", ctxAY, { by: ["luck"], target: { tenGods: ["七杀"], kind: "stem" }, kinds: ["sameChar"] })).toBe(true); // 大运甲
+    expect(ok("arrive", ctxAY, { by: ["luck"], target: { positions: ["day"], kind: "stem" }, kinds: ["lu"] })).toBe(false);
+    expect(ok("arrive", ctxA, { by: ["annual"] })).toBe(false); // 无流年上下文
+  });
+  it("流月到位", () => {
+    const m = monthsOf(A, 2033).find((x) => x.monthFlow.ganzhi === "丁巳")!;
+    const ctx: BaziFactContext = { chart: A, year: yearOf(A, 2033, "丁卯", "癸丑"), month: m };
+    expect(ok("arrive", ctx, { by: ["monthFlow"], target: { positions: ["day"], kind: "stem" }, kinds: ["lu"], hardOnly: true })).toBe(true);
+    expect(ok("tenGod", ctx, { tenGods: ["正印"], positions: ["monthFlow"], layers: ["stem"] })).toBe(true);
+  });
+  it("分运：缺省统看；按位置前五年运干、后五年运支；无交运时刻的切换年判不了", () => {
+    const at = (y: number) => ({ chart: A, year: yearOf(A, y, "丁卯", "甲寅") });
+    expect(ok("luckHalf", at(2033), { half: ["whole"] })).toBe(true);
+    expect(ok("luckHalf", at(2033), { half: ["stem"], basis: "positional" })).toBe(true);
+    expect(ok("luckHalf", at(2037), { half: ["branch"], basis: "positional" })).toBe(true);
+    expect(() => run("luckHalf", at(2035), { half: ["stem"], basis: "positional" })).toThrow(BaziUndeterminedError);
+    expect(ok("luckHalf", { chart: A, year: yearOf(A, 2020, null, "庚子") }, { half: ["whole", "stem", "branch"] })).toBe(false); // 未起运
+  });
+});
+
+describe("pending / pendingRelease", () => {
+  it("原局「待」", () => {
+    expect(ok("pending", ctxA, { kinds: ["combined"], target: { positions: ["day"], kind: "stem" }, partner: { positions: ["hour"] } })).toBe(true);
+    expect(ok("pending", ctxA, { kinds: ["clashed"], target: { chars: ["子"] } })).toBe(true);
+    expect(ok("pending", ctxA, { kinds: ["void"], target: { positions: ["year"] } })).toBe(true);
+    expect(ok("pending", ctxA, { kinds: ["entombed"] })).toBe(false);
+  });
+  it("临绝依赖十二长生：须显式允许", () => {
+    const J = chartOf(["甲申", "丙寅", "戊午", "癸亥"], "male");
+    expect(() => run("pending", { chart: J }, { kinds: ["jue"] })).toThrow(BaziUndeterminedError);
+    expect(ok("pending", { chart: J }, { kinds: ["jue"], allowDisputed: true })).toBe(true);
+  });
+  it("流年解除：丁冲癸，解戊癸之合", () => {
+    expect(ok("pendingRelease", ctxAY, { by: ["annual"], kinds: ["combined"], relations: ["stemClash"], target: { positions: ["day"] } })).toBe(true);
+    expect(ok("pendingRelease", ctxAY, { by: ["luck"], kinds: ["combined"] })).toBe(false);
+  });
+});
+
+describe("虚实 / 填实", () => {
+  const V = chartOf(["庚寅", "戊寅", "甲午", "丙寅"], "male");
+  it("虚透与填实", () => {
+    expect(ok("virtual", { chart: V }, { status: "virtual", stem: { chars: ["庚"] } })).toBe(true);
+    expect(ok("virtual", ctxA, { status: "virtual" })).toBe(false);
+    expect(ok("fillVirtual", { chart: V, year: yearOf(V, 2030, null, "庚申") }, { by: ["annual"], via: ["lu"] })).toBe(true);
+    expect(ok("fillVirtual", { chart: V, year: yearOf(V, 2031, null, "辛卯") }, { by: ["annual"] })).toBe(false);
+  });
+});
+
+describe("tombState", () => {
+  const X = chartOf(["甲子", "丙寅", "戊辰", "癸亥"], "male");
+  it("流年戌冲开日支辰库：由流年造成、较原局变化、收亥（财）、藏正官", () => {
+    const ctx = { chart: X, year: yearOf(X, 2030, null, "甲戌") };
+    expect(ok("tombState", ctx, { states: ["opened"], causedBy: ["annual"], changedFrom: "natal", entrant: { tenGods: ["财"] }, tomb: { hiddenTenGods: ["正官"] } })).toBe(true);
+    expect(ok("tombState", ctx, { states: ["opened"], layer: "natal" })).toBe(false);
+    expect(ok("tombState", { chart: X }, { states: ["stirred"], tomb: { positions: ["day"] } })).toBe(true);
+    expect(ok("tombState", ctx, { states: ["opened"], causedBy: ["luck"] })).toBe(false);
+  });
+});
+
+describe("daxian / formationAcrossLayers / changsheng", () => {
+  it("大限：表落点一致才判；分界岁、各表不一致判不了；出生年未知判不了", () => {
+    expect(ok("daxian", { chart: A, year: yearOf(A, 2037, null, "丁巳") }, { pillars: ["day"] })).toBe(true); // 虚岁 38
+    expect(ok("daxian", { chart: A, year: yearOf(A, 2020, null, "庚子") }, { pillars: ["month"] })).toBe(true); // 虚岁 21
+    expect(() => run("daxian", { chart: A, year: yearOf(A, 2017, null, "丁酉") }, { pillars: ["year"] })).toThrow(BaziUndeterminedError); // 18 分界
+    expect(() => run("daxian", { chart: A, year: yearOf(A, 2015, null, "乙未") }, { pillars: ["year"] })).toThrow(BaziUndeterminedError); // 16：两表不一致
+    expect(ok("daxian", { chart: A, year: yearOf(A, 2015, null, "乙未") }, { pillars: ["year"], requireTablesAgree: false })).toBe(true);
+    expect(() => run("daxian", { chart: chartOf(["甲子", "丙寅", "戊午", "癸亥"]), year: yA }, { pillars: ["day"] })).toThrow(BaziUndeterminedError);
+  });
+  it("跨层成局：寅午 + 大运戌", () => {
+    expect(ok("formationAcrossLayers", ctxAY, { types: ["tripleCombine"], elements: ["火"], completedAt: ["luck"] })).toBe(true);
+    expect(ok("formationAcrossLayers", ctxAY, { types: ["tripleCombine"], completedAt: ["annual"] })).toBe(false);
+  });
+  it("十二长生：默认判不了，显式允许才判", () => {
+    expect(() => run("changsheng", ctxA, { subject: "starLuck", stages: ["帝旺"] })).toThrow(BaziUndeterminedError);
+    expect(ok("changsheng", ctxA, { subject: "starLuck", positions: ["day"], stages: ["帝旺"], allowDisputed: true })).toBe(true);
+  });
+});

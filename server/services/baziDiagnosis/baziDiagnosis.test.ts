@@ -277,6 +277,33 @@ describe("规则表载入", () => {
 // ─── 全链路 ───────────────────────────────────────────
 
 describe("开单 → 成文 → 存档 → 查询", () => {
+  it("应期点：规则层候选 → 服务端合成年月日 → 进成文输入 → 结果带 timingPoints（模型没写则用草稿）；存档 timing.json", async () => {
+    const chart = buildBaziChart(toBaziEngineInput(baseInput()));
+    const dayBranch = chart.pillars.day.branch;
+    const timingHits: BaziRuleHit[] = [2027, 2028, 2029].map((year) => hit({ ruleId: "WT", topic: "wealth", year, grade: "timing", triggerChars: [`日支${dayBranch}`], conclusionZh: "进一笔钱" }));
+    const { deps, store, calls } = makeDeps({
+      match: async (_t, _c, _y, topics): Promise<BaziMatchResult> => ({
+        tableVersion: TABLE.version, hits: [...HITS.filter((h) => topics.includes(h.topic)), ...timingHits], unevaluable: [],
+        timingCandidates: [2027, 2028, 2029].map((year) => ({ ruleId: "WT", topic: "wealth", year, yearGanzhi: "", likelihood: year === 2028 ? "most" : "possible", layers: ["stir"], evidenceZh: [], eventZh: "进一笔钱", sensitivity: "none" })),
+      }),
+    });
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput(), deps);
+    await promise;
+    const view = await getBaziDiagnosis(USER, { jobId }, deps);
+    const wealth = view.sections!.find((s) => s.topic === "wealth")!;
+    const rel = view.sections!.find((s) => s.topic === "relationship")!;
+    expect(wealth.timingPoints!.length).toBeGreaterThan(0);
+    expect(wealth.timingPoints!.length).toBeLessThanOrEqual(3);
+    expect(wealth.timingPoints!.filter((p) => p.likelihood === "most")).toHaveLength(1);
+    expect("timingPoints" in rel).toBe(false);
+    const main = calls.find((c) => c.input.topic === "wealth")!;
+    expect(main.instructions).toMatch(/timingPoints/);
+    expect(main.input.timingPoints.map((p: AnyPayload) => p.whenZh)).toEqual(wealth.timingPoints!.map((p) => p.whenZh));
+    expect(calls.find((c) => c.input.topic === "relationship")!.instructions).not.toMatch(/timingPoints/);
+    const saved = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/timing.json`)!.toString());
+    expect(saved.candidates[0].id).toBe("WT");
+  });
+
   it("成功：按契约扣费、chargeKey、版本存档、月建用引擎值回填、证据永久存", async () => {
     const { deps, store, charge, calls } = makeDeps();
     const { jobId, promise } = await startBaziDiagnosis(USER, baseInput(), deps);
