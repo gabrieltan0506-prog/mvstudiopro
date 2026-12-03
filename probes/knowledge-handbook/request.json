@@ -1,7 +1,8 @@
 {
-  "id": "export-url2-1110a",
+  "id": "bazi-cover-1203a",
   "action": "start",
-  "script": "scripts/probe-knowledge-handbook-export.mts",
+  "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
-  "config": { "owner": 1, "documentId": "503e8872-d5fa-4b7b-96f3-f5860421e167" }
+  "config": { "jobId": "bz_05fd8da4d2f14d0db63bcd164d1cf4ce", "userId": 999999999 },
+  "collect": ["cover.png", "cover-prompt.txt"]
 }
