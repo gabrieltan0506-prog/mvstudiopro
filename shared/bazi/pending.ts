@@ -21,7 +21,7 @@ import type { BaziChart } from "./chart";
 import { changshengStage, detectChangsheng, normalizeChangshengOptions, type ChangshengInfo, type ChangshengOptions } from "./changsheng";
 import { normalizeExtrasOptions } from "./extras";
 import {
-  DEFAULT_ARCH_MODE, DEFAULT_RELATION_PROFILE, DEFAULT_YIN_REN_MODE,
+  DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, DEFAULT_RELATION_PROFILE, DEFAULT_YIN_REN_MODE,
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, detectRelations, xunKongOf,
   type ArchMode, type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type RelationOptions, type RelationProfile, type YinRenMode,
 } from "./relations";
@@ -40,9 +40,11 @@ import {
 export interface StructureOptions {
   /** 关系口径（1.4.0 起默认 mangpai，见 relations.RelationProfile） */
   relationProfile?: RelationProfile;
-  /** 三合两字「拱」的位置条件（1.4.0 起，默认 adjacentOrWang，见 relations.ArchMode；同时用于墓库「拱出」） */
+  /** 三合两字「拱」的位置条件（1.4.0 起；1.8.0 起默认 anyTwo，见 relations.ArchMode；同时用于墓库「拱出」与合化力量） */
   archMode?: ArchMode;
-  /** 墓库状态机（earthTomb 取自 BaziInput.earthTomb，dayMaster 取自盘，archMode 取自上一项） */
+  /** 大运与流年（流月）之间干支是否互相作用（1.8.0 起默认 false = 不作用，站长 2026-12-04 定案；见 relations.DEFAULT_LUCK_ANNUAL_INTERACTION） */
+  luckAnnualInteraction?: boolean;
+  /** 墓库状态机（earthTomb 取自 BaziInput.earthTomb，dayMaster 取自盘，archMode、luckAnnualInteraction 取自上两项） */
   tomb?: Omit<TombStateOptions, "earthTomb" | "dayMaster">;
   /** 虚实（rootMode 取自 extras.rootMode，yinRenMode / earthTomb 取自 BaziInput） */
   xushi?: Pick<XushiOptions, "rootScope" | "sittingSupportReal">;
@@ -57,6 +59,8 @@ export interface NormalizedStructureOptions {
   relationProfile: RelationProfile;
   /** 1.4.0 起；更早的盘没有，读取时按默认补齐 */
   archMode?: ArchMode;
+  /** 1.8.0 起；更早的盘没有，读取时按默认（false）补齐 */
+  luckAnnualInteraction?: boolean;
   tomb: NormalizedTombStateOptions;
   xushi: Required<XushiOptions>;
   changsheng: Required<ChangshengOptions>;
@@ -70,10 +74,12 @@ export function normalizeStructureOptions(
 ): NormalizedStructureOptions {
   const earthTomb = ctx.earthTomb ?? "辰";
   const archMode = o.archMode ?? o.tomb?.archMode ?? DEFAULT_ARCH_MODE;
-  const tomb = normalizeTombStateOptions({ ...(o.tomb ?? {}), earthTomb, archMode });
+  const luckAnnualInteraction = o.luckAnnualInteraction ?? o.tomb?.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION;
+  const tomb = normalizeTombStateOptions({ ...(o.tomb ?? {}), earthTomb, archMode, luckAnnualInteraction });
   return {
     relationProfile: o.relationProfile ?? DEFAULT_RELATION_PROFILE,
     archMode,
+    luckAnnualInteraction,
     tomb: { ...tomb, sixCombineNotClosing: tomb.sixCombineNotClosing.map(([a, b]) => [a, b] as const) },
     xushi: normalizeXushiOptions({ ...(o.xushi ?? {}), rootMode: ctx.rootMode ?? "course", yinRenMode: ctx.yinRenMode ?? DEFAULT_YIN_REN_MODE, earthTomb }),
     changsheng: normalizeChangshengOptions(o.changsheng),
@@ -92,13 +98,13 @@ export function structureOptionsOf(chart: PendingChartLike, override?: Structure
   const ctx = { earthTomb: input.earthTomb ?? "辰", yinRenMode: input.yinRenMode ?? DEFAULT_YIN_REN_MODE, rootMode: normalizeExtrasOptions(input.extras).rootMode };
   if (override) return normalizeStructureOptions(override, ctx);
   const s = input.structure;
-  if (s) return normalizeStructureOptions({ relationProfile: s.relationProfile, archMode: s.archMode, tomb: s.tomb, xushi: s.xushi, changsheng: s.changsheng, voidBasis: s.voidBasis }, ctx);
+  if (s) return normalizeStructureOptions({ relationProfile: s.relationProfile, archMode: s.archMode, luckAnnualInteraction: s.luckAnnualInteraction, tomb: s.tomb, xushi: s.xushi, changsheng: s.changsheng, voidBasis: s.voidBasis }, ctx);
   return normalizeStructureOptions({}, ctx);
 }
 
 /** 关系检测选项（口径 + 拱的位置条件） */
-export function relationOptionsOf(o: Pick<NormalizedStructureOptions, "relationProfile" | "archMode">): RelationOptions {
-  return { profile: o.relationProfile, archMode: o.archMode ?? DEFAULT_ARCH_MODE };
+export function relationOptionsOf(o: Pick<NormalizedStructureOptions, "relationProfile" | "archMode" | "luckAnnualInteraction">): RelationOptions {
+  return { profile: o.relationProfile, archMode: o.archMode ?? DEFAULT_ARCH_MODE, luckAnnualInteraction: o.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION };
 }
 
 /** 盘的原局四柱（带位置） */

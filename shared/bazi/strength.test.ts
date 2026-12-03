@@ -54,9 +54,13 @@ describe("合化按化出的五行看：力量", () => {
     expect(via(tombPartyForce(n[3], n))).toEqual([]);
   });
 
-  it("拱的位置条件：两字不相邻、不都在旺点则不化（保守档）", () => {
+  it("拱的位置条件：缺省 anyTwo 两字不相邻也化（站长 2026-12-04 定案）；adjacentOrWang 档不相邻、不都在旺点则不化", () => {
     const n = natal("庚申", "甲午", "戊辰", "丙寅"); // 年申、日辰 隔一柱
-    expect(via(tombPartyForce(n[2], n))).toEqual([]);
+    expect(via(tombPartyForce(n[2], n))).toEqual(["year申"]);
+    expect(via(tombPartyForce(n[2], n, [], { archMode: "adjacentOrWang" }))).toEqual([]);
+    const far = natal("庚申", "甲午", "丙寅", "戊辰"); // 年申、时辰 隔两柱：anyTwo 也算
+    expect(via(tombPartyForce(far[3], far))).toEqual(["year申"]);
+    expect(via(tombPartyForce(far[3], far, [], { archMode: "adjacentOrWang" }))).toEqual([]);
   });
 });
 
@@ -72,10 +76,12 @@ describe("合化按化出的五行看：关系标注", () => {
     expect(rel(tri, "archCombine", "申辰")!.actsAsElement).toBe("水");
   });
 
-  it("拱位置条件不成立（notMet）不标", () => {
-    const rs = detectBranchRelations(natal("庚申", "甲午", "戊辰", "丙寅"));
+  it("拱位置条件不成立（notMet，adjacentOrWang 档）不标；缺省 anyTwo 成立即标", () => {
+    const rs = detectBranchRelations(natal("庚申", "甲午", "戊辰", "丙寅"), { archMode: "adjacentOrWang" });
     const r = rel(rs, "archCombine", "申辰")!;
     expect(r.conditionStatus).toBe("notMet");
     expect(r.actsAsElement).toBeUndefined();
+    const n = rel(detectBranchRelations(natal("庚申", "甲午", "戊辰", "丙寅")), "archCombine", "申辰")!;
+    expect([n.conditionStatus, n.actsAsElement]).toEqual(["holds", "水"]);
   });
 });

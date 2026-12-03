@@ -20,12 +20,12 @@
 import { z } from "zod";
 import {
   BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
-  detectArrivals, detectFillVirtual, detectFromTomb, detectTimingSignals, detectTombOpenings, luckTransitionWindow, type TimingSignal, type TimingSignalId, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
+  detectArrivals, detectFillVirtual, detectFromTomb, detectHiddenStemCombines, detectTimingSignals, detectTombOpenings, luckTransitionWindow, luckTransitionZh, type TimingSignal, type TimingSignalId, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
   DEFAULT_YIN_REN_MODE, generates, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
   tombBranchOf, tombStatesOf, yangRenOf,
   type BaziChart, type Branch, type EarthTombBranch, type Element, type FillVirtualEvent, type FromTombHit, type PendingRelease, type PendingState, type PillarDetail,
   type PositionedPillar, type RelationDistance, type RelationMember, type Stem, type TenGod, type TombLayerSnapshot,
-  type TimingOptions, type TombState, type YearContext,
+  type TimingOptions, type TombOpenForceMode, type TombState, type YearContext,
 } from "../bazi";
 import type { BaziCharSelector, BaziFactContext } from "./types";
 
@@ -315,6 +315,8 @@ interface AnyRel {
   /** 作用距离与原局是否起作用（伏吟 / 反吟不计距离） */
   distance?: RelationDistance;
   effective?: boolean;
+  /** 不生效的特别原因（引擎 1.8.0 起：luckAnnual = 大运与流年（流月）之间不互相作用，includeIneffective 也不认） */
+  ineffectiveReason?: string;
   /** 有条件关系（引擎 1.4.0 起：相破 / 有条件相穿 / 拱）的判定；pending 按「判不了」计 */
   conditionStatus?: "holds" | "pending" | "notMet";
   /** 卯戌六合的作用（引擎 1.6.0 起） */
@@ -348,7 +350,9 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
         ...(r.actsAsElement ? { actsAsElement: r.actsAsElement } : {}), ...(r.severity ? { severity: r.severity } : {}) });
     }
     if (s.fuyin === undefined || s.fanyin === undefined) continue;
-    for (const r of [...s.fuyin, ...s.fanyin]) {
+    for (const r of s.fuyin.concat(s.fanyin)) {
+      // 运岁之间的反吟不作用（引擎 1.8.0 起，站长 2026-12-04 定案）
+      if (r.effective === false) continue;
       const members = r.members.map((m) => {
         const p = posOf(m);
         const d = pillarAt(ctx, p);
@@ -368,14 +372,18 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
 }
 
 /** 关系的作用距离（旧版引擎盘没有 distance 字段时按成员位置补算） */
-function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance; effective?: boolean }): { distance: RelationDistance; effective: boolean } {
+function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string }): { distance: RelationDistance; effective: boolean; ineffectiveReason?: string } {
   const distance = r.distance ?? relationDistance(r.members);
-  return { distance, effective: r.effective ?? isDistanceEffective(distance) };
+  return { distance, effective: r.effective ?? isDistanceEffective(distance), ...(r.ineffectiveReason ? { ineffectiveReason: r.ineffectiveReason } : {}) };
 }
 
-/** 作用距离过滤：缺省只认原局内起作用的关系（隔两柱在原局不作用，主体系定论；跨层不受限） */
-function distanceOk(r: { distance?: RelationDistance; effective?: boolean }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
+/**
+ * 作用距离过滤：缺省只认原局内起作用的关系（隔两柱在原局不作用，主体系定论；跨层不受限）。
+ * 大运与流年（流月）之间不互相作用的关系（ineffectiveReason = luckAnnual，引擎 1.8.0 起，站长 2026-12-04 定案）一律不认，includeIneffective 也不放行。
+ */
+function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
   if (r.distance === undefined) return true; // 伏吟 / 反吟
+  if (r.ineffectiveReason === "luckAnnual") return false;
   if (!a.includeIneffective && r.effective === false) return false;
   return !a.distances || a.distances.includes(r.distance);
 }
@@ -700,6 +708,7 @@ const selfCombine = def({
     const list = [...chart.natal.selfCombines, ...(year ? year.selfCombines : []), ...(ctx.month?.selfCombines ?? [])];
     const wanted = a.positions ?? NATAL;
     const hits = list.filter((s) => {
+      if (s.effective === false) return false; // 大运自合不看（引擎 1.8.0 起，站长 2026-12-04 定案）
       const p = s.position as BaziPos;
       if (!wanted.includes(p) || !pillarAt(ctx, p)) return false;
       if (a.ganzhi && !a.ganzhi.includes(s.ganzhi)) return false;
@@ -1646,7 +1655,7 @@ const SIGNAL_IDS = ["tombOpen", "clashDay", "clashMonth", "pairPunish", "fanyin"
 const SIGNAL_FLOW = ["annual", "monthFlow"] as const;
 
 /** 某岁运层的信号（不含交运）：annual 层用当年（逐月时取当月所属年）的流年；monthFlow 层须有流月上下文 */
-function flowSignalsAt(ctx: BaziFactContext, layer: "annual" | "monthFlow", fanyinStemMode?: "clash" | "control", openRequiresForce?: "downgrade" | "strict"): TimingSignal[] {
+function flowSignalsAt(ctx: BaziFactContext, layer: "annual" | "monthFlow", fanyinStemMode?: "clash" | "control", openRequiresForce?: TombOpenForceMode): TimingSignal[] {
   const lc = ctx.month ?? ctx.year;
   if (!lc) throw new BaziUndeterminedError("应期信号需要流年上下文");
   if (layer === "monthFlow" && !ctx.month) throw new BaziUndeterminedError("流月信号需要流月上下文");
@@ -1663,7 +1672,7 @@ function flowSignalsAt(ctx: BaziFactContext, layer: "annual" | "monthFlow", fany
 
 const timingSignal = def({
   name: "timingSignal",
-  descriptionZh: "应期信号（外部来源，待确认）：流年 / 流月冲刑开原局墓库（tombOpen）、冲日支（clashDay）、冲月支（clashMonth）、盲派两两刑（pairPunish，丑戌 未戌）、反吟（fanyin，天冲地冲）、交运当年或次年（luckTransition）。大运整十年到位不算信号（只作阶段门）",
+  descriptionZh: "应期信号（外部来源，待确认）：流年 / 流月冲刑开原局墓库（tombOpen）、冲日支（clashDay）、冲月支（clashMonth）、盲派两两刑（pairPunish，丑戌 未戌）、反吟（fanyin，天冲地冲）、交运前后（luckTransition：交运前一年〔下一步运将到〕、当年、次年）。大运整十年到位不算信号（只作阶段门）",
   argsZh: "ids: 信号[]；layer?: annual | monthFlow（缺省：逐月判定为 monthFlow，否则 annual；交运只看年）；targetPositions?: 原局位置[]（被作用的柱）；targetTenGods?: 十神[]（被作用之支本气十神 / 被开之库所藏）；excludeDowngraded?（缺省 false：开库力量不占优也算）；fanyinStemMode?: clash | control（缺省 clash）；min?=1",
   schema: z.strictObject({
     ids: z.array(z.enum(SIGNAL_IDS)).min(1),
@@ -1703,7 +1712,7 @@ const timingSignal = def({
       if (w.state === true) {
         const c = w.checks.find((x) => x.state === true)!;
         n++;
-        ev.push(`${c.which === "current" ? "交运当年" : "交运次年"}（${c.year} 年交入${c.ganzhi ?? ""}运${c.basis === "precise" ? "" : "，按公历年近似"}）`);
+        ev.push(luckTransitionZh(c));
       } else if (w.state === "undetermined") unknown++;
     }
     const ok = decideCount(n, unknown, a.min, undefined, "交运年判不了：起运年可能差一年");
@@ -1713,8 +1722,8 @@ const timingSignal = def({
 
 const tombOpening = def({
   name: "tombOpening",
-  descriptionZh: "岁运开原局墓库（开库 = 冲刑、字出来，主体系与负责人确认）及开库三条判定：力量（区间比较，判不了记判不了；不占优只降权，负责人确认）、方向（体库开用库为做功、用库开体库为破，主体系）、开库之字是否藏劫财且劫财按出处归家外",
-  argsZh: "layer?: luck | annual | monthFlow（缺省：逐月为 monthFlow，否则 annual）；via?: (clash | punish | emerge)[]；transitions?: (muToKu | closedToOpen | reopen)[]；tomb?: {positions?, branches?, hiddenTenGods?}；force?: (pass | fail | undetermined)[]（只对冲刑；emerge 无力量比较、给了 force 即不选）；polarity?: (做功 | 破 | none)[]；robWealthOutside?: boolean（开库之字藏劫财且在家外；归属判不了时为判不了）；strict?（缺省 false：力量明显弱也算开）；min?=1",
+  descriptionZh: "岁运开原局墓库（开库 = 冲刑、字出来，主体系与负责人确认）及开库三条判定：力量（区间比较；家里的库不看力量，外面的库力量不够不开、比不出来降权，原局已成三合全局的库岁运冲刑开不了，站长 2026-12-04 定案）、方向（体库开用库为做功、用库开体库为破，主体系）、开库之字是否藏劫财且劫财按出处归家外",
+  argsZh: "layer?: luck | annual | monthFlow（缺省：逐月为 monthFlow，否则 annual）；via?: (clash | punish | emerge)[]；transitions?: (muToKu | closedToOpen | reopen)[]；tomb?: {positions?, branches?, hiddenTenGods?}；force?: (pass | fail | undetermined)[]（只对冲刑；emerge 无力量比较、给了 force 即不选）；polarity?: (做功 | 破 | none)[]；robWealthOutside?: boolean（开库之字藏劫财且在家外；归属判不了时为判不了）；strict?（缺省 false：按位置定开不开；true = 旧 strict 口径）；min?=1",
   schema: z.strictObject({
     layer: z.enum(["luck", "annual", "monthFlow"]).optional(),
     via: z.array(z.enum(["clash", "punish", "emerge"])).min(1).optional(),
@@ -1732,7 +1741,7 @@ const tombOpening = def({
   }),
   evaluate: (ctx, a) => {
     const layer = a.layer ?? (ctx.month ? "monthFlow" : "annual");
-    const sigs = flowSignalsAt(ctx, layer === "monthFlow" ? "monthFlow" : "annual", undefined, a.strict ? "strict" : "downgrade");
+    const sigs = flowSignalsAt(ctx, layer === "monthFlow" ? "monthFlow" : "annual", undefined, a.strict ? "strict" : undefined);
     // luck 层：在 annual 的快照里同样算了大运层的开库，但信号只给本层；luck 层另行取
     let openings = sigs.filter((x) => x.tombOpening).map((x) => x.tombOpening!);
     if (layer === "luck") {
@@ -1740,7 +1749,8 @@ const tombOpening = def({
       const luck = lc ? currentLuck(lc) : null;
       if (!luck) return { ok: false, evidenceZh: ["无大运"] };
       const all = natalPillarsOf(ctx.chart).concat([{ position: "luck", stem: luck.stem, branch: luck.branch }]);
-      openings = detectTombOpenings(all, { ...structureOptionsOf(ctx.chart).tomb, dayMaster: ctx.chart.dayMaster.stem, openRequiresForce: a.strict ? "strict" : "downgrade" })
+      const tombOpts = structureOptionsOf(ctx.chart).tomb;
+      openings = detectTombOpenings(all, { ...tombOpts, dayMaster: ctx.chart.dayMaster.stem, openRequiresForce: a.strict ? "strict" : tombOpts.openRequiresForce })
         .filter((o) => o.layer === "luck" && o.counted);
     }
     const ev: string[] = [];
@@ -1766,17 +1776,59 @@ const tombOpening = def({
   },
 });
 
+const hiddenStemCombine = def({
+  name: "hiddenStemCombine",
+  descriptionZh: "暗桃花（站长 2026-12-04 定案，只供感情类规则）：原局地支的本气藏干与流年天干五合（如藏丙见流年辛），只取日主之禄所在地支或夫妻宫（日支）；不直接出应期信号",
+  argsZh: "via?: (lu | spousePalace)[]（缺省两种都认：该支是禄或是夫妻宫）；sides?: (inside | outside)[]（家里 = 日、时支，外面 = 年、月支）；positions?: 原局位置[]；hiddenTenGods?: 十神[]（相合藏干的十神）；flowTenGods?: 十神[]（流年天干的十神）；layer?: annual | monthFlow（缺省 annual：看流年天干；monthFlow 须逐月）；min?=1",
+  schema: z.strictObject({
+    via: z.array(z.enum(["lu", "spousePalace"])).min(1).optional(),
+    sides: z.array(z.enum(["inside", "outside"])).min(1).optional(),
+    positions: z.array(natalPosEnum).min(1).optional(),
+    hiddenTenGods: sels.optional(),
+    flowTenGods: sels.optional(),
+    layer: z.enum(["annual", "monthFlow"]).optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const lc = ctx.month ?? ctx.year;
+    if (!lc) throw new BaziUndeterminedError("暗桃花需要流年上下文");
+    const layer = a.layer ?? "annual";
+    if (layer === "monthFlow" && !ctx.month) throw new BaziUndeterminedError("流月的暗桃花需要流月上下文");
+    const fp = layer === "monthFlow" ? ctx.month!.monthFlow : lc.annual;
+    const dm = ctx.chart.dayMaster.stem;
+    const hits = detectHiddenStemCombines(natalPillarsOf(ctx.chart), { position: layer, stem: fp.stem, branch: fp.branch }, dayLuBranches(ctx)).filter((h) => {
+      const via = a.via ?? ["lu", "spousePalace"];
+      if (!((via.includes("lu") && h.isLu) || (via.includes("spousePalace") && h.isSpousePalace))) return false;
+      if (a.sides && !a.sides.includes(h.side)) return false;
+      if (a.positions && !a.positions.includes(h.branchPosition as (typeof NATAL_POSITIONS)[number])) return false;
+      if (a.hiddenTenGods && !selMatches(a.hiddenTenGods, tenGodOf(dm, h.hiddenStem))) return false;
+      if (a.flowTenGods && !selMatches(a.flowTenGods, tenGodOf(dm, h.flowStem))) return false;
+      return true;
+    });
+    const label = layer === "monthFlow" ? "流月" : "流年";
+    return {
+      ok: countCheck(hits.length, a.min, undefined),
+      evidenceZh: hits.length
+        ? hits.map((h) => `${POS_ZH[h.branchPosition as BaziPos]}支${h.branch}藏${h.hiddenStem}（${tenGodOf(dm, h.hiddenStem)}）合${label}干${h.flowStem}：暗桃花（${[h.isLu ? "禄" : "", h.isSpousePalace ? "夫妻宫" : ""].filter(Boolean).join("、")}；${h.side === "inside" ? "家里" : "外面"}）`)
+        : ["未见暗桃花（禄或夫妻宫的本气藏干合流年天干）"],
+    };
+  },
+});
+
 /** 谓词登记表 */
 export const BAZI_PREDICATES = {
   gender, dayMaster, pillar, tenGod, char, element,
   relation, hiddenCombine, selfCombine, pillarPair, tenGodActs,
   tomb, tombEntrant, lu, yangRen, void: voidPred, root, revealed, luckPhase,
   yinYang, arrive, luckHalf, pending, pendingRelease, fromTomb, fillVirtual, virtual, tombState, daxian, formationAcrossLayers, changsheng,
-  timingSignal, tombOpening,
+  timingSignal, tombOpening, hiddenStemCombine,
 } as const satisfies Record<string, BaziPredicateDef<z.ZodType>>;
 
 /** 本身就逐年 / 逐月（不靠参数里的位置）的谓词 */
-const TIME_BOUND_PREDICATES = ["luckPhase", "luckHalf", "daxian", "formationAcrossLayers", "timingSignal", "tombOpening"];
+const TIME_BOUND_PREDICATES = ["luckPhase", "luckHalf", "daxian", "formationAcrossLayers", "timingSignal", "tombOpening", "hiddenStemCombine"];
+
+/** 只供感情类规则（topic 或 eventTopic 为 relationship）使用的谓词（站长 2026-12-04 定案：暗桃花） */
+export const RELATIONSHIP_ONLY_PREDICATES: readonly string[] = ["hiddenStemCombine"];
 
 export type BaziPredicateName = keyof typeof BAZI_PREDICATES;
 

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  compareForce, detectTimingSignals, detectTombOpenings, luckTransitionInYear, luckTransitionWindow, tombPartyForce, timingSignalsOf,
+  compareForce, detectTimingSignals, detectTombOpenings, luckTransitionInYear, luckTransitionWindow, luckTransitionZh, tombPartyForce, timingSignalsOf,
   type PositionedPillar,
 } from "./index";
 import { chartOf } from "../baziRules/testChart";
@@ -92,14 +92,27 @@ describe("流年信号", () => {
   });
 });
 
-describe("交运当年与次年", () => {
+describe("交运前后（交运前一年、当年、次年）", () => {
   const C = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }, { ganzhi: "丙午", startYear: 2040 }], birthYear: 2020 });
-  it("无交运时刻：按公历年近似；当年、次年成立，再后一年不成立", () => {
+  it("无交运时刻：按公历年近似；前一年、当年、次年成立，再前、再后一年不成立", () => {
     expect(luckTransitionInYear(C, 2040)).toMatchObject({ state: true, basis: "gregorianYear", step: 2, ganzhi: "丙午" });
     expect(luckTransitionWindow(C, 2040).state).toBe(true);
-    expect(luckTransitionWindow(C, 2041).checks.map((c) => [c.which, c.state])).toEqual([["current", false], ["next", true]]);
+    expect(luckTransitionWindow(C, 2041).checks.map((c) => [c.which, c.state])).toEqual([["prev", false], ["current", false], ["next", true]]);
     expect(luckTransitionWindow(C, 2042).state).toBe(false);
     expect(luckTransitionInYear(C, 2030, { includeFirstStart: false }).state).toBe(false);
+  });
+  it("交运前一年也算（站长 2026-12-04 定案）：2039 年下一步运将到；只看当年 / 次年的旧窗口不算；2038 不算", () => {
+    const w = luckTransitionWindow(C, 2039);
+    expect(w.state).toBe(true);
+    expect(w.checks.find((c) => c.state === true)).toMatchObject({ which: "prev", year: 2040, ganzhi: "丙午" });
+    expect(luckTransitionWindow(C, 2039, ["current", "next"]).state).toBe(false);
+    expect(luckTransitionWindow(C, 2038).state).toBe(false);
+    const sg = timingSignalsOf(C, { year: 2039 }).signals.find((x) => x.id === "luckTransition")!;
+    expect(sg).toMatchObject({ category: "luckShift", approximate: true });
+    expect(sg.evidenceZh).toContain("下一步运将到");
+    expect(sg.evidenceZh).toContain("交运前一年");
+    expect(timingSignalsOf(C, { year: 2039 }, { transitionYears: ["current", "next"] }).signals.some((x) => x.id === "luckTransition")).toBe(false);
+    expect(luckTransitionZh({ which: "current", year: 2040, ganzhi: "丙午", basis: "precise" })).toBe("交运当年（2040 年交入丙午运）");
   });
   it("起运年可能差一年 → 判不了", () => {
     const U = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });

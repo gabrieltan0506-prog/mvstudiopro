@@ -16,8 +16,8 @@
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
 import {
-  BRANCH_DIRECTIONAL, BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, isDistanceEffective, isNatalPosition, pillarDistance,
-  type Position, type PositionedPillar,
+  BRANCH_DIRECTIONAL, BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance,
+  type ArchMode, type Position, type PositionedPillar,
 } from "./relations";
 
 /** 力量计算选项 */
@@ -27,6 +27,11 @@ export interface PartyForceOptions {
    * 卯戌合自身作用（relations.maoXuCombineEffect）的比较用 false，保持 1.6.0 的判法。
    */
   combineTransform?: boolean;
+  /**
+   * 合化计入本方时拱的位置条件（1.8.0 起，与 relations.ArchMode 同义；缺省 anyTwo：三合任意两字即成拱、原局隔两柱也算，
+   * 站长 2026-12-04 定案）。adjacentOrWang = 1.7.0 的判法（相邻或都在旺点、亥未见面就拱）。
+   */
+  archMode?: ArchMode;
 }
 
 /** 来源性质：video = 主体系；external-B = 外部来源（待确认）；engineering = 工程常数 */
@@ -114,20 +119,24 @@ export function combinePairs(): readonly CombinePair[] {
 const WANG: readonly Position[] = ["month", "hour"];
 
 /**
- * 原局两支 p、q 是否合化为 element 且起作用（只看原局）：作用距离内（隔两柱不作用）；拱须相邻或都在旺点、亥未见面就拱
- * （与 relations 默认 archMode = adjacentOrWang 一致）；卯戌合卯旺（按木克土论）不算化火。
+ * 原局两支 p、q 是否合化为 element 且起作用（只看原局）：作用距离内（隔两柱不作用）；拱按 archMode——
+ * anyTwo（缺省，1.8.0 起）任意两字即成拱、隔两柱也算；adjacentOrWang 须相邻或都在旺点、亥未见面就拱
+ * （与 relations 的 archMode 一致）；卯戌合卯旺（按木克土论）不算化火。
  */
-function combinePairActs(p: PositionedPillar, q: PositionedPillar, element: Element, pillars: readonly PositionedPillar[], k: number): boolean {
+function combinePairActs(
+  p: PositionedPillar, q: PositionedPillar, element: Element, pillars: readonly PositionedPillar[], k: number, archMode: ArchMode = DEFAULT_ARCH_MODE,
+): boolean {
   const pairs = combinePairs().filter(([x, y, el]) => el === element && ((p.branch === x && q.branch === y) || (p.branch === y && q.branch === x)));
   if (!pairs.length) return false;
   const d = pillarDistance(p.position, q.position);
-  if (!isDistanceEffective(d)) return false;
+  const anyTwo = archMode !== "adjacentOrWang";
   for (let i = 0; i < pairs.length; i++) {
     const kind = pairs[i][3];
     if (kind === "archCombine") {
       const haiWei = (p.branch === "亥" || q.branch === "亥") && (p.branch === "未" || q.branch === "未");
-      if (!haiWei && d !== "adjacent" && !(WANG.indexOf(p.position) >= 0 && WANG.indexOf(q.position) >= 0)) continue;
-    }
+      if (!anyTwo && !isDistanceEffective(d)) continue;
+      if (!anyTwo && !haiWei && d !== "adjacent" && !(WANG.indexOf(p.position) >= 0 && WANG.indexOf(q.position) >= 0)) continue;
+    } else if (!isDistanceEffective(d)) continue;
     if (kind === "sixCombine" && (p.branch === "卯" || q.branch === "卯") && (p.branch === "戌" || q.branch === "戌")) {
       const mao = p.branch === "卯" ? p : q;
       const xu = p.branch === "卯" ? q : p;
@@ -173,7 +182,7 @@ export function branchPartyForce(
     const added: Position[] = [];
     for (const p of natal) {
       if (party.indexOf(p.position) >= 0 || BRANCH_ELEMENT[p.branch] === el) continue;
-      if (!partyPillars.some((q) => combinePairActs(p, q, el, pillars, DEFAULT_FORCE_RATIO))) continue;
+      if (!partyPillars.some((q) => combinePairActs(p, q, el, pillars, DEFAULT_FORCE_RATIO, opts.archMode))) continue;
       const w = branchWeight(p.position);
       const near = !isNatalPosition(anchor.position) || isDistanceEffective(pillarDistance(anchor.position, p.position));
       members.push({ position: p.position, char: p.branch, weight: w, bound: near ? "lo" : "hi", via: "combine" });

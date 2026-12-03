@@ -181,7 +181,9 @@ describe("1.5.0：timingSignal / tombOpening", () => {
     // 去掉未（时支换丁酉）：戌一方只剩日支午 → 明显弱，strict 下不计为开
     const G = chartOf(["丁卯", "甲辰", "丙午", "丁酉"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });
     const g2030 = { chart: G, year: yearOf(G, 2030, "乙巳", "庚戌", { transition: true }) };
-    expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, force: ["fail"] })).toBe(true);
+    // 站长 2026-12-04 定案：月支辰是外面的库，流年戌一方力量不够 → 开不了（反被对方开），缺省不计为开
+    expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, force: ["fail"] })).toBe(false);
+    expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] } })).toBe(false);
     expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(false);
     expect(ok("tombOpening", y2030, { robWealthOutside: true, via: ["clash"] })).toBe(true);
     expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(true);

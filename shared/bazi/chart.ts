@@ -171,7 +171,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.7.0";
+export const ENGINE_VERSION = "bazi-engine/1.8.0";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -400,6 +400,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
   const extrasOpts = {
     ...normalizeExtrasOptions(chart.input.extras),
     yinRenMode: chart.input.yinRenMode, earthTomb: chart.input.earthTomb,
+    luckAnnualInteraction: structureOptionsOf(chart).luckAnnualInteraction,
   };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
   const relOpts = relationOptionsOf(structureOptionsOf(chart));

@@ -66,29 +66,33 @@ describe("信号归栏", () => {
   });
 });
 
-describe("开库力量：只降权、不否决", () => {
-  it("力量不占优或判不了的开库照样出信号，按 tombOpenDowngraded 计分；占优的按 tombOpen", () => {
-    const seen = { pass: false, down: false };
+describe("开库力量：分位置（站长 2026-12-04 定案）", () => {
+  it("家里的库不看力量、不降权；外面的库力量不够不出信号，比不出来按 tombOpenDowngraded 计分；占优的按 tombOpen", () => {
+    const seen = { any: false, inside: false };
     for (const p of [A, B]) {
       const set = createSignalSet(p.chart);
       for (const y of Array.from({ length: 120 }, (_, i) => 1960 + i)) {
         for (const t of SIX) {
           for (const s of set.forTopic(t, y)) {
             if (s.id !== "tombOpen") continue;
+            seen.any = true;
+            const inside = s.tomb!.position === "day" || s.tomb!.position === "hour";
+            if (s.tomb!.force !== null && inside) seen.inside = true;
             if (s.downgraded) {
-              seen.down = true;
+              expect(inside).toBe(false);
               expect(s.weight).toBe(TIMING_SIGNAL_WEIGHTS.tombOpenDowngraded);
-              expect(s.tomb!.force === "fail" || s.tomb!.force === "undetermined").toBe(true);
+              expect(s.tomb!.force).toBe("undetermined");
             } else {
-              if (s.tomb!.force === "pass") seen.pass = true;
               expect(s.weight).toBe(TIMING_SIGNAL_WEIGHTS.tombOpen);
+              if (!inside && s.tomb!.force !== null) expect(s.tomb!.force).toBe("pass");
             }
+            // 外面的库力量不够的（fail）不出信号
+            if (!inside) expect(s.tomb!.force).not.toBe("fail");
           }
         }
       }
     }
-    expect(seen.down).toBe(true);
-    expect(seen.pass || seen.down).toBe(true);
+    expect(seen.any).toBe(true);
   });
 });
 

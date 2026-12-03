@@ -167,6 +167,7 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
     ...normalizeExtrasOptions(chart.input?.extras),
     yinRenMode: chart.input?.yinRenMode ?? DEFAULT_YIN_REN_MODE,
     earthTomb: chart.input?.earthTomb ?? "辰",
+    luckAnnualInteraction: structureOptionsOf(chart).luckAnnualInteraction,
   };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
   const relOpts = relationOptionsOf(structureOptionsOf(chart));

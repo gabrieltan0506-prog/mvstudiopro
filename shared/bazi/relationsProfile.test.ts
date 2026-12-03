@@ -193,13 +193,15 @@ describe("六穿 [V4]", () => {
   });
 });
 
-describe("拱 [V4][V9]（默认：相邻或都在旺点，负责人确认）", () => {
+describe("拱 [V4][V9]（1.8.0 起缺省 anyTwo：三合任意两字即成拱，站长 2026-12-04 定案；adjacentOrWang 保留可选）", () => {
   const arch = (rs: BranchRelation[]) => rs.filter((r) => r.type === "archCombine");
-  it("相邻 申辰拱子：holds；年申 日辰（隔一柱、非旺点）：notMet", () => {
+  it("相邻 申辰拱子：holds；年申 日辰（隔一柱、非旺点）：缺省 anyTwo 也 holds（站长 2026-12-04 定案），adjacentOrWang 档 notMet", () => {
     expect(arch(detectBranchRelations(natal("庚申", "甲辰", "丁卯", "丁卯")))[0].conditionStatus).toBe("holds");
     const r = arch(detectBranchRelations(natal("庚申", "丁卯", "甲辰", "丁卯")))[0];
-    expect([r.conditionStatus, r.effective]).toEqual(["notMet", false]);
-    expect(r.basis).toContain("负责人确认取前者");
+    expect([r.conditionStatus, r.effective]).toEqual(["holds", true]);
+    expect(r.basis).toContain("任意两字即成拱");
+    const old = arch(detectBranchRelations(natal("庚申", "丁卯", "甲辰", "丁卯"), { archMode: "adjacentOrWang" }))[0];
+    expect([old.conditionStatus, old.effective]).toEqual(["notMet", false]);
   });
   it("月申 时辰都在旺点：holds", () => {
     expect(arch(detectBranchRelations(natal("丁卯", "庚申", "丁卯", "甲辰")))[0].conditionStatus).toBe("holds");
@@ -213,18 +215,21 @@ describe("拱 [V4][V9]（默认：相邻或都在旺点，负责人确认）", (
     expect(arch(detectBranchRelations(natal("丁巳", "乙丑", "丁卯", "丁卯")))[0].conditionStatus).toBe("holds");
     expect(arch(detectBranchRelations(natal("乙丑", "丁巳", "丁卯", "丁卯")))[0].conditionStatus).toBe("pending");
   });
-  it("保守档：原局与岁运之间的拱待判；anyPosition 档：不受宫位限制", () => {
+  it("adjacentOrWang 档：原局与岁运之间的拱待判；缺省 anyTwo / 旧名 anyPosition：不受宫位限制", () => {
     const n = natal("庚申", "丁卯", "丁卯", "丁卯");
-    const ext = arch(detectRelationsWithExternal(n, [P("annual", "甲辰")]).branches);
+    const ext = arch(detectRelationsWithExternal(n, [P("annual", "甲辰")], { archMode: "adjacentOrWang" }).branches);
     expect(ext[0].conditionStatus).toBe("pending");
+    expect(arch(detectRelationsWithExternal(n, [P("annual", "甲辰")]).branches)[0].conditionStatus).toBe("holds");
     const any = arch(detectRelationsWithExternal(n, [P("annual", "甲辰")], { archMode: "anyPosition" }).branches);
     expect(any[0].conditionStatus).toBe("holds");
     const far = arch(detectBranchRelations(natal("庚申", "丁卯", "丁卯", "甲辰"), { archMode: "anyPosition" }))[0];
     expect([far.distance, far.conditionStatus, far.effective]).toEqual(["gap2", "holds", true]);
   });
-  it("寅戌拱午（定案：相邻或都在旺点）：年寅 日戌隔一柱 notMet；月寅 时戌都在旺点、位置满足仍待火势；跨层待判", () => {
+  it("寅戌拱午：位置不限（缺省 anyTwo），年寅 日戌隔一柱也只待火势；adjacentOrWang 档 notMet；月寅 时戌都在旺点仍待火势；跨层待判", () => {
     const far = arch(detectBranchRelations(natal("丙寅", "丁卯", "甲戌", "丁卯")))[0];
-    expect([far.conditionStatus, far.effective]).toEqual(["notMet", false]);
+    expect([far.conditionStatus, far.effective]).toEqual(["pending", true]);
+    const farOld = arch(detectBranchRelations(natal("丙寅", "丁卯", "甲戌", "丁卯"), { archMode: "adjacentOrWang" }))[0];
+    expect([farOld.conditionStatus, farOld.effective]).toEqual(["notMet", false]);
     const wang = arch(detectBranchRelations(natal("丁卯", "丙寅", "丁卯", "甲戌")))[0];
     expect([wang.conditionStatus, wang.effective, wang.conditionNote]).toEqual(["pending", true, "拱出午：寅戌拱火须原局火较旺、不湿不寒，否则只取象，待判"]);
     const adj = arch(detectBranchRelations(natal("丁卯", "丁卯", "丙寅", "甲戌")))[0];

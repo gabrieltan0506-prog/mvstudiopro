@@ -30,12 +30,12 @@
 import {
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectExtrasWithExternal,
   detectRelationsWithExternal, detectTimingSignals, findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext,
-  luckPartsInEffect, luckTransitionWindow, natalPillarsOf, normalizeExtrasOptions, relationOptionsOf, structureOptionsOf,
+  luckPartsInEffect, luckTransitionWindow, luckTransitionZh, DEFAULT_LUCK_TRANSITION_YEARS, natalPillarsOf, normalizeExtrasOptions, relationOptionsOf, structureOptionsOf,
   type BaziBasis, type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TenGod, type TimingOptions,
   type TimingSignal, type TriggerDayGroup, type YearContext,
 } from "../bazi";
 import {
-  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck,
+  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, RELATIONSHIP_ONLY_PREDICATES, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck,
   dayLuInfo, natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
 } from "./predicates";
 import type {
@@ -201,6 +201,12 @@ function ruleIssues(rule: BaziRule): string[] {
     }
   }
   if (r.overrides !== undefined && !Array.isArray(r.overrides)) out.push("overrides 必须是数组");
+  // 暗桃花只供感情类规则（站长 2026-12-04 定案）
+  if (whenIssues.length === 0 && r.topic !== "relationship" && r.eventTopic !== "relationship") {
+    const cs = [rule.when, rule.unless, rule.counter].filter((c): c is BaziCond => !!c);
+    const used = RELATIONSHIP_ONLY_PREDICATES.filter((n) => cs.some((c) => { try { return condReferences(c, (p) => p === n); } catch { return false; } }));
+    if (used.length) out.push(`${used.join("、")}（暗桃花）只供感情类规则（topic 或 eventTopic 为 relationship）`);
+  }
   return out;
 }
 
@@ -589,6 +595,7 @@ function yearCtxForMonth(chart: BaziChart, y: YearContext | undefined, m: MonthC
   external.push({ position: "annual", stem: y.annual.stem, branch: y.annual.branch });
   const ex = detectExtrasWithExternal(natal, external, {
     ...normalizeExtrasOptions(chart.input?.extras), yinRenMode: chart.input.yinRenMode, earthTomb: chart.input?.earthTomb ?? "辰",
+    luckAnnualInteraction: structureOptionsOf(chart).luckAnnualInteraction,
   });
   return {
     ...y,
@@ -1078,7 +1085,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       annual: { position: "annual", stem: ann.stem, branch: ann.branch },
       monthFlow: month ? { position: "monthFlow", stem: month.monthFlow.stem, branch: month.monthFlow.branch } : null,
       dayMaster: dm, tomb: tombOpts,
-    }, { openRequiresForce: opts.tombOpenForce ?? "downgrade" });
+    }, { openRequiresForce: opts.tombOpenForce });
     signalCache.set(key, out);
     return out;
   };
@@ -1139,13 +1146,13 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       }
     }
     if (tombEv.length) { layers.push("tomb"); ev.push(...uniq(tombEv)); }
-    // 岁运互动：交运当年或次年（只看年）
+    // 岁运互动：交运前后——交运前一年（下一步运将到，1.8.0 起）、交运当年、交运次年（只看年）
     if (useLuckShift && !month) {
-      const w = luckTransitionWindow(chart, year, ["current", "next"], { timing: opts.timing });
+      const w = luckTransitionWindow(chart, year, DEFAULT_LUCK_TRANSITION_YEARS, { timing: opts.timing });
       if (w.state === true) {
         const c = w.checks.find((x) => x.state === true)!;
         layers.push("luckShift");
-        ev.push(`${c.which === "current" ? "交运当年" : "交运次年"}（${c.year} 年交入${c.ganzhi ?? ""}运${c.basis === "precise" ? "" : "，按公历年近似"}）`);
+        ev.push(luckTransitionZh(c));
       }
     }
     // 岁运引动
