@@ -75,8 +75,8 @@ export default function ReportDemo({ initialTemplateId, showSwitcher = true, pag
       </div>
     </ReportPage>,
 
-    <ReportPage key="points" pageNo={3} footerZh="喜用 · 旺点 · 贵点">
-      <SectionHeader index={nextIdx()} titleZh="喜用 · 旺点 · 贵点" noteZh="What this chart runs on" />
+    <ReportPage key="points" pageNo={3} footerZh="旺点 · 贵点">
+      <SectionHeader index={nextIdx()} titleZh="旺点 · 贵点" noteZh="What this chart runs on" />
       <div className="bz-stack">
         <p className="bz-p">不取强弱，只看做功缺什么：金被火炼，最缺让它生光的水。</p>
         <PaletteCard palette={{ ...frame.palette, templateId }} />

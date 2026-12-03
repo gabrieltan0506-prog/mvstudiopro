@@ -180,7 +180,7 @@ export interface BaziReportPalette {
   accentElement?: BaziElementZh;
   /** 模板号，如 "metal-water-lotus"；前端不认识时退回该五行的缺省模板 */
   templateId: string;
-  /** 一句话说明为什么取这个色系（给「喜用色」卡片用） */
+  /** 一句话说明为什么取这个色系（给「配色取向」卡片用） */
   reasonZh: string;
 }
 

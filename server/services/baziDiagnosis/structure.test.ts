@@ -19,7 +19,7 @@ import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh } from "
 import { cleanRelationText, relationMentions, stripUnknownRelationSentences, unknownRelationMentions } from "./validate";
 
 const groupOf = (s: ReturnType<typeof buildNatalStructure>, key: string) => s.groups.find((g) => g.key === key)!;
-const ALL_KEYS = ["stemCombine", "stemClash", "sixCombine", "tripleCombine", "directional", "arch", "hiddenCombine", "selfCombine", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
+const ALL_KEYS = ["hiddenCombine", "selfCombine", "stemCombine", "stemClash", "sixCombine", "tripleCombine", "directional", "arch", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
 
 /*
  * 两张虚构盘（自编四柱，合五虎遁、五鼠遁；不取自任何真人或课程命例）：
@@ -64,7 +64,8 @@ describe("原局结构表", () => {
     expect(groupOf(s, "stemCombine").rows).toEqual([
       expect.objectContaining({ labelZh: "戊癸合（火）", membersZh: "年干戊 · 月干癸", sideZh: "家外", distanceZh: "相邻", statusZh: "生效" }),
     ]);
-    expect(groupOf(s, "stemClash").rows.map((r) => r.labelZh)).toContain("己克癸");
+    // 天干相克不单列（常有相生的字居中通过去），相冲才列
+    expect(groupOf(s, "stemClash").rows).toEqual([]);
     // 卯午相见即破（隔两位也论）
     expect(groupOf(s, "destruction").rows).toEqual([
       expect.objectContaining({ labelZh: "午卯破", membersZh: "年支午 · 时支卯", sideZh: "家外—家里", distanceZh: "隔两位" }),
@@ -101,7 +102,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合（水）", "家外"], ["壬丁合（木）", "家里"]]);
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
     expect(stemClash).toContain("丙壬冲");
-    expect(stemClash).toContain("丁克辛");
+    expect(stemClash).not.toContain("丁克辛");
     expect(groupOf(s, "luRen").rows.map((r) => r.labelZh)).toEqual(["丙见午 · 禄", "丙见午 · 羊刃", "丁见午 · 禄"]);
     // 墓库：家外戌（火）、丑（金），家里未（木）；原局刑冲即开
     const tomb = groupOf(s, "tomb").rows;

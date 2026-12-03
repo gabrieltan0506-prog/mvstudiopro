@@ -52,16 +52,16 @@ export function ImageryCards({ cards, maxPerRow = 3 }: ImageryCardsProps) {
   );
 }
 
-// ───────────── 喜用色卡（带色票） ─────────────
+// ───────────── 配色取向卡（带色票） ─────────────
 
 export interface PaletteCardProps {
   palette: BaziReportPalette;
-  /** 卡片小字，默认「喜用色」 */
+  /** 卡片小字，默认「配色取向」 */
   labelZh?: string;
 }
 
-/** 「喜用色」卡：五行 + 理由 + 本报告配色的色票（色票只示意，不写色值） */
-export function PaletteCard({ palette, labelZh = "喜用色" }: PaletteCardProps) {
+/** 「配色取向」卡：五行 + 理由 + 本报告配色的色票（色票只示意，不写色值） */
+export function PaletteCard({ palette, labelZh = "配色取向" }: PaletteCardProps) {
   const tokens = useBaziPaletteTokens() ?? resolveBaziPalette(palette);
   const title = `${palette.element}${palette.accentElement ? ` · ${palette.accentElement}` : ""}为主`;
   const swatches: [string, string][] = [

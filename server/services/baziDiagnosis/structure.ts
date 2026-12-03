@@ -283,8 +283,10 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const n = chart.natal;
   const stems = NATAL_ONLY(n.relations.stems);
   const branches = NATAL_ONLY(n.relations.branches);
-  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0).map((r) => relationRow(r, "branch"));
-  const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0).map((r) => relationRow(r, "stem"));
+  // 表里只列在原局起作用的关系：隔两位、原局不作用的（如年支与时支的半合）不列，免得把没有力量的合当成内容。
+  const acting = (r: { effective?: boolean }) => r.effective !== false;
+  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "branch"));
+  const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "stem"));
   const tombRows = (n.tombStates ?? []).filter((t) => isNatal(String(t.position))).map(tombRow);
   const fallbackTombs = !tombRows.length
     ? (n.tombs ?? []).filter((t) => isNatal(String(t.position))).map((t): BaziStructureRow => ({
@@ -296,14 +298,16 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const g = (key: string, familyZh: string, titleZh: string, rows: BaziStructureRow[], emptyNoteZh?: string): BaziStructureGroup => ({ key, familyZh, titleZh, rows, ...(emptyNoteZh && !rows.length ? { emptyNoteZh } : {}) });
   return {
     groups: [
+      // 先列一般看不出来的（暗合、自合），再列明面上的合。天干相克不单列：
+      // 天干之间常有相生的字居中通过去（如水生木、木生火），逐对罗列相克会把没有的事写成有；相冲（四冲）照列。
+      g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).map(hiddenCombineRow)),
+      g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map(selfCombineRow)),
       g("stemCombine", "天干", "天干五合", st("stemCombine")),
-      g("stemClash", "天干", "天干相冲 / 相克", st("stemClash", "stemControl")),
+      g("stemClash", "天干", "天干相冲", st("stemClash")),
       g("sixCombine", "地支合", "六合", br("sixCombine")),
       g("tripleCombine", "地支合", "三合 / 半合", br("tripleCombine", "halfCombine")),
       g("directional", "地支合", "三会 / 半会", br("directionalCombine", "halfDirectional")),
       g("arch", "地支合", "拱", br("archCombine")),
-      g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).map(hiddenCombineRow)),
-      g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map(selfCombineRow)),
       g("punishment", "刑冲穿破", "刑", br("triplePunishment", "punishment", "selfPunishment")),
       g("clash", "刑冲穿破", "冲", br("sixClash")),
       g("harm", "刑冲穿破", "穿（害）", br("harm")),

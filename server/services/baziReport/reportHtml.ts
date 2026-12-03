@@ -265,13 +265,13 @@ function pointsSection(frame: BaziReportFrame): Section | null {
   const pal = frame.palette;
   if (pal?.reasonZh) {
     const title = `${pal.element}${pal.accentElement && pal.accentElement !== pal.element ? pal.accentElement : ""}为主`;
-    blocks.push(cards([card("喜用色", title, pal.reasonZh, "bz-card-palette")], 1));
+    blocks.push(cards([card("配色取向", title, pal.reasonZh, "bz-card-palette")], 1));
   }
   if (frame.strongPoints?.length) blocks.push(threeColTable(["五行", "落在哪里", "说明"], frame.strongPoints, { label: "旺点", sub: "全局成势之物" }));
   if (frame.noblePoints?.length) blocks.push(threeColTable(["贵点", "组合", "说明"], frame.noblePoints, { label: "贵点", sub: "层次由此而定" }));
   if (frame.pointsSummaryZh) blocks.push(`<p class="bz-p" data-bz-split="none"><b>层次由何而定：</b>${e(frame.pointsSummaryZh)}</p>`);
   if (!blocks.length) return null;
-  return { kind: "points", label: "喜用 · 旺点 · 贵点", titleZh: "喜用 · 旺点 · 贵点", en: "WHAT THIS CHART RUNS ON", blocks };
+  return { kind: "points", label: "旺点 · 贵点", titleZh: "旺点 · 贵点", en: "WHAT THIS CHART RUNS ON", blocks };
 }
 
 /** 日期列表：最多 BAZI_TIMING_MAX_DATES 个，其余写「等」 */
@@ -450,7 +450,7 @@ function closingBlock(qrDataUri: string | null): string {
   return `<div class="bz-block bz-closing" data-bz-kind="closing"><div class="bz-contact"><div class="bz-contact-body"><div class="bz-card-title">${e(svc.titleZh)}</div><div class="bz-card-text">${e(svc.textZh)}</div><div class="bz-contact-mail"><span class="bz-sans">邮箱</span>${e(svc.email)}</div></div>${qr}</div><p class="bz-disclaimer bz-sans">${e(GUOXUE_DISCLAIMER)}</p></div>`;
 }
 
-/** 本报告的节序（封面之后）：总述 → 先看这个局 → 喜用旺点贵点 → 各勾选项（含逐月页）→ 多线合看 → 做功 → 家里家外 → 站长专属 · 其他 */
+/** 本报告的节序（封面之后）：总述 → 先看这个局 → 旺点贵点 → 各勾选项（含逐月页）→ 多线合看 → 做功 → 家里家外 → 站长专属 · 其他 */
 export function buildBaziReportSections(view: BaziDiagnosisView): Section[] {
   const frame = view.frame;
   const t = resolveBaziPalette(frame?.palette);

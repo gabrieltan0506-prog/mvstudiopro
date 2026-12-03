@@ -174,10 +174,10 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
       };
     case "points":
       return {
-        footerZh: "喜用 · 旺点 · 贵点",
+        footerZh: "旺点 · 贵点",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="喜用 · 旺点 · 贵点" />
+            <SectionHeader index={page.index} titleZh="旺点 · 贵点" />
             <div className="bz-stack">
               <PaletteCard palette={frame!.palette} />
               {frame!.strongPoints.length > 0 && <ReportTable captionZh="旺点" captionNoteZh="全局成势之物" columnsZh={["五行", "落在哪里", "说明"]} rows={frame!.strongPoints} />}
