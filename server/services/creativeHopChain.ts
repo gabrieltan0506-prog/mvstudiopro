@@ -1,5 +1,5 @@
 /**
- * 创作顾问三跳 fallback 链（GLM@EvoLink → GLM@OpenRouter → DeepSeek 1017@OpenRouter），自 musicMvAdvisor 抽出复用（1109 逐窗节拍阶段同链）。
+ * 创作顾问三跳 fallback 链（GLM@OpenRouter → GLM@EvoLink → DeepSeek 1017@OpenRouter），自 musicMvAdvisor 抽出复用（1109 逐窗节拍阶段同链）。
  * 每跳 调用 → JSON 解析 → accept（修复 + 校验）；解析或校验失败先带具体原因重写一次，仍失败切下一跳；通道异常直接切下一跳；
  * 三跳全败抛 CreativeProposalError（含每跳原因）。证据：`<stage>-hop-<n>-<model>[-rewrite]-*` 与 `<stage>-hop-used`。
  */

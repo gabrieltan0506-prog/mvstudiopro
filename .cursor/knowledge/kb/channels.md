@@ -95,8 +95,9 @@
 
 ## LLM 双引擎（扩写/提炼类）
 - 稳定档 Kimi K3：OpenRouter `moonshotai/kimi-k3`（$3/$15 per M）reasoningEffort high、max_tokens 32k；EvoLink 备胎 reasoning 只认 "max"。
-- 轻快档 Qwen 3.8 Max：EvoLink 主（$1.765/$5.295）enable_thinking + reasoning_effort xhigh + max_completion_tokens 65536；OpenRouter `qwen/qwen3.8-max`（$2/$6）备胎。
-- 编排：attempts 数组（主×2 + 备胎×1），全空回 → failedPicks 退款。
+- 轻快档 Qwen 3.8 Max：（套餐有配置时套餐首跳）OpenRouter `qwen/qwen3.8-max`（$2/$6）主 → EvoLink（$1.765/$5.295，enable_thinking + reasoning_effort xhigh + max_completion_tokens 65536）备援；编剧室扩写/人物润色「优秀档」同序（OpenRouter → EvoLink）。顶级档 GPT-5.6 Sol 仍 EvoLink 主（OpenRouter 对 OpenAI 系账号级 403）。
+- 编排：attempts 数组（Qwen：OpenRouter×1 → EvoLink×2），全空回 → failedPicks 退款。
+- **文字模型回退链总规（站长 2026-12-03 裁定）**：一律 OpenRouter 优先、EvoLink 备援；同模型 OpenRouter 跳在前、EvoLink 跳紧随。现行：创作顾问三跳 `CREATIVE_LLM_HOPS` = GLM 5.3 FlashX@OpenRouter → @EvoLink → DeepSeek V4.1 Flash 1017@OpenRouter；`MANHUA_ADVISOR_HOPS` / 小红书 / 素材关键词 / 知识卡基础序本来即 OR 先。双工位并行分流（整形奇数批、知识卡 EvoLink 工位、图文手册审校/命题按批交替）是负载分流、不是回退序，未随本裁定改动。
 - 「开到最大」类指令 = 枚举**每一个**可调参数逐一拉满（漏掉 reasoning 档位吃过 P0）。
 
 ### Qwen 3.8 Max 原生视频精读：新加坡套餐直读 GCS（2026-08-25 实测）
@@ -122,7 +123,7 @@
 
 ### GLM-5.3 系列结构聚合（2026-08-25 实测）
 - **职责边界**：分集视觉仍由新加坡套餐 `qwen3.8-max` 读取视频，双音轨仍由 Gemini 3.6 Flash 分析；同剧全部分集卡落为本地 JSON 快照后，最后的跨集故事骨架、五维多标签、变化规则与通用视听结构改走 OpenRouter `z-ai/glm-5.3`。不得回落北京 Qwen 3.8 Max，也不得把 GCS 媒体 URL 交给 GLM。
-- **共享网关归属**：GLM 调用契约统一由 `server/services/bailianChat.ts` 管理；默认链为 OpenRouter GLM → 新加坡 Token Plan Qwen → EvoLink Qwen。原生系列聚合必须显式使用 `openrouter_only`，因此仍锁定 GLM，不接受 Qwen 兜底冒充系列聚合成功；历史百炼枚举只为旧账本反序列化保留。
+- **共享网关归属**：GLM 调用契约统一由 `server/services/bailianChat.ts` 管理；默认链（2026-12-03 起）为 OpenRouter GLM → EvoLink GLM → 新加坡 Token Plan Qwen（EvoLink/百炼 Qwen 已撤档）；整形缺省链 `STRUCTURING_CHAIN_GATEWAYS` 同为 OpenRouter → EvoLink → 新加坡套餐。原生系列聚合使用 `glm_only`（旧名 `openrouter_only`），两档 OpenRouter → EvoLink，仍锁定 GLM，不接受 Qwen 兜底冒充系列聚合成功；历史百炼枚举只为旧账本反序列化保留。
 - **固定参数**：`reasoning={effort:"max"}`、`response_format={type:"json_object"}`、`max_tokens=131072`、`provider={require_parameters:true}`；不发送 `temperature/top_p`。OpenRouter 公共模型目录确认上下文 1,048,576、最大输出 131,072。
 - **真实单枪回执**：Fly 只读取 OpenRouter secret 并发出 1 次请求；HTTP 200，provider=`Z.AI`，`finish_reason=stop`，JSON 解析成功；input 105、reasoning 203、output 218 tokens，耗时 7.299 秒，OpenRouter 回执成本 `$0.0011062`。没有调用北京 Qwen；本次只证明路由与参数可用，不等于完整系列聚合链已线上验收。
 

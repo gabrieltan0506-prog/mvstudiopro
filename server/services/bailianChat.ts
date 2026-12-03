@@ -1,6 +1,7 @@
 /**
  * GLM-5.3 主力 + Qwen3.8-Max 兜底的三档聊天通道(2026-08-25 用户拍板改线)。
- * 顺序:OpenRouter GLM-5.3 → 百炼 Qwen3.8-Max 兜底 → EvoLink Qwen3.8-Max 兜底。
+ * 现行通用链(2026-12-03 站长裁定 OpenRouter 优先、EvoLink 备援):OpenRouter GLM → EvoLink GLM → 新加坡套餐 Qwen3.8-Max。
+ * (0825 原序:OpenRouter GLM-5.3 → 百炼 Qwen3.8-Max 兜底 → EvoLink Qwen3.8-Max 兜底,已过期。)
  *
  * 🔴 百炼已整体退出本链(0829 用户令「现在不用百炼了」):枚举成员、BAILIAN_GLM_MODEL、
  *    bailianBase/isBailianChatConfigured 全部删除,不再保留任何百炼死代码。
@@ -29,7 +30,7 @@ import {
 
 /** 现行四档；百炼档 0829 已整体删除（用户令：现在不用百炼了）。 */
 export type GlmGatewayName =
-  /** GLM-5.3 主档（0829 晚用户拍板改线：EvoLink 优先，OpenRouter 兜底）。 */
+  /** GLM-5.3 备援档（2026-12-03 站长裁定：OpenRouter 优先，EvoLink 备援；0829 曾为主档）。 */
   | "evolink_glm"
   | "openrouter"
   | "plan_sg_qwen"
@@ -119,7 +120,9 @@ export const OPENROUTER_QWEN_MODEL = "qwen/qwen3.8-max";
  *   ·「把qwen都拿掉，就算fallback也用glm5.3。不用qwen 3.8」→ 撤 `plan_bj_qwen` / `openrouter_qwen`
  *   ·「plan sg qwen 可以留著」→ 末档保留新加坡套餐（已付费，不用即归零）
  *
- * 🔒 **EvoLink 仍在 OpenRouter 之前（0829 拍板原序）**。
+ * 🔁 **2026-12-03 站长明确裁定「文字模型回退链一律 OpenRouter 优先，EvoLink 备援」**：本缺省链序改为
+ *    OpenRouter → EvoLink → 新加坡套餐（两档均保留，未放弃 EvoLink）。以下为 0920 当时不改序的背景：
+ * （历史）EvoLink 曾在 OpenRouter 之前（0829 拍板原序）。
  *    用户 0920 只说过「現在open router打折，趁機用上」「open router鎖定供應商是z.ai」
  *    「因為出了GLM5.3 flash X，但是evolink沒有這個模型，所以我就用GLM5.3 flash就可以了」——
  *    **没有任何一句要放弃或降级 EvoLink**（第三句反而以 EvoLink 在用为前提）。
@@ -129,7 +132,7 @@ export const OPENROUTER_QWEN_MODEL = "qwen/qwen3.8-max";
  * ⚠️ 撤档只从**发起顺序**里拿掉，识别位见 STRUCTURING_LEGACY_RECOGNIZED_GATEWAYS。
  */
 export const STRUCTURING_CHAIN_GATEWAYS: readonly GlmGatewayName[] = [
-  "evolink_glm", "openrouter", "plan_sg_qwen",
+  "openrouter", "evolink_glm", "plan_sg_qwen",
 ];
 /** 0905 用户令：整形开关选 Qwen 时的链序——北京/新加坡套餐首发（并发批次轮流分流），两档败回 GLM，末档 OpenRouter Qwen。 */
 /** 整形链首发两档的轮数与轮间隔（0905 用户令：两档都败隔 20 秒再试，共重试两轮）。 */
@@ -447,22 +450,21 @@ export async function invokeGlmJsonChatWithGatewayFallback(params: GlmParams): P
   let accumulatedUsage = emptyGlmGatewayUsage();
   const configuredGateways: Array<{ name: GlmGatewayName; model: string; ready: boolean; url: string; key: string; structuringOnly?: boolean }> = [
     {
-      // 通用链主档仍是 EvoLink(0829 拍板,0920 未改动本链顺序);模型 id 已换 GLM-5.3 Flash。
-      // ⚠️ 0920「open router 打折趁机用上」只改**整形链**首发(见 nativeDeepReadStructuringGatewayOrder),
-      // 不动这条通用链——用户没交代通用链改序,不自行外推。
-      name: "evolink_glm",
-      model: params.glmVariant === "flashx" ? EVOLINK_GLM_FLASHX_MODEL : EVOLINK_GLM_MODEL,
-      ready: Boolean(String(process.env.EVOLINK_API_KEY || "").trim()),
-      url: "https://api.evolink.ai/v1/chat/completions",
-      key: String(process.env.EVOLINK_API_KEY || "").trim(),
-    },
-    {
-      // 兜底一(同模型):EvoLink 不通才走 OpenRouter,仍是 GLM-5.3 Flash,产出口径不变,provider 钉 Z.AI 自营
+      // 通用链主档(站长 2026-12-03 裁定 OpenRouter 优先):GLM-5.3 Flash,provider 钉 Z.AI 自营
       name: "openrouter",
       model: params.glmVariant === "flashx" ? OPENROUTER_GLM_FLASHX_MODEL : OPENROUTER_GLM_MODEL,
       ready: Boolean(String(process.env.OPENROUTER_API_KEY || "").trim()),
       url: "https://openrouter.ai/api/v1/chat/completions",
       key: String(process.env.OPENROUTER_API_KEY || "").trim(),
+    },
+    {
+      // 兜底一(同模型):OpenRouter 不通才走 EvoLink,仍是 GLM-5.3 Flash,产出口径不变。
+      // 站长 2026-12-03 明确裁定「文字模型回退链一律 OpenRouter 优先，EvoLink 备援」，本链据此改序（0829 原序为 EvoLink 首发）。
+      name: "evolink_glm",
+      model: params.glmVariant === "flashx" ? EVOLINK_GLM_FLASHX_MODEL : EVOLINK_GLM_MODEL,
+      ready: Boolean(String(process.env.EVOLINK_API_KEY || "").trim()),
+      url: "https://api.evolink.ai/v1/chat/completions",
+      key: String(process.env.EVOLINK_API_KEY || "").trim(),
     },
     {
       // 兜底二(换模型):GLM 两档都不可用才换 Qwen;新加坡 Token Plan 套餐额度(已付费,不用即归零)

@@ -2,7 +2,7 @@
  * 模板学习 · 拉片式派生（站长专用）：复刻提示词按段懒生成、视觉基因一次汇总、可播放片段按需裁切。
  *
  * - 只读已入库学习卡 JSON，不重看视频、不碰精读契约 / 段缓存 / 学习卡身份；派生产物单独存放、不写回学习卡。
- * - 文字模型走仓库既有三跳 CREATIVE_LLM_HOPS（GLM 5.3 FlashX@EvoLink → @OpenRouter → DeepSeek V4.1 Flash）：
+ * - 文字模型走仓库既有三跳 CREATIVE_LLM_HOPS（GLM 5.3 FlashX@OpenRouter → @EvoLink → DeepSeek V4.1 Flash@OpenRouter）：
  *   通道失败直接切跳；写坏（非 JSON / 校验不过）先带原因重写一次，再坏切跳。
  * - 每一发的 request / raw / error / parsed / rejected 分对象永久落 GCS（条件创建、独立 runId，失败与重试都不删）。
  * - 片段：用精读时的 GCS 源分片（prepared-media 恢复索引）按段起止秒裁切，找不到分片就不出片段。

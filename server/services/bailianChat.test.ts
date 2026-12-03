@@ -69,14 +69,14 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     vi.restoreAllMocks();
   });
 
-  it("🔀0829改线：EvoLink GLM 是主档，成功即短路,只发一次外呼", async () => {
-    const calls = stubFetchSeq([() => ({ ok: true, status: 200, body: okBody(GOOD) })]);
+  it("🔀1203站长裁定：OpenRouter GLM 是主档（EvoLink 备援），成功即短路,只发一次外呼", async () => {
+    const calls = stubFetchSeq([() => ({ ok: true, status: 200, body: okBody(GOOD, "z-ai/glm-5.3-flash") })]);
     const r = await invokeGlmJsonChatWithGatewayFallback({ system: "s", user: "u" });
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toContain("api.evolink.ai");
-    expect(r.gateway).toBe("evolink_glm");
-    expect(r.model).toBe("glm-5.3-flash");
-    expect(r.gatewayTrace).toEqual([{ gateway: "evolink_glm", model: "glm-5.3-flash", outcome: "ok" }]);
+    expect(calls[0].url).toContain("openrouter.ai");
+    expect(r.gateway).toBe("openrouter");
+    expect(r.model).toBe("z-ai/glm-5.3-flash");
+    expect(r.gatewayTrace).toEqual([{ gateway: "openrouter", model: "z-ai/glm-5.3-flash", outcome: "ok" }]);
     // 链级默认温度必须显式发出（不发＝落到供应商默认 1.0）
     expect(JSON.parse(String(calls[0].init.body)).temperature).toBe(0.8);
   });
@@ -122,8 +122,8 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     expect(events).toEqual([gatewayOrder[0]]);
   });
 
-  it("glm_only 失败时关闭式停止：EvoLink→OpenRouter 两档都试，绝不回退 Qwen", async () => {
-    const calls = stubFetchSeq([() => ({ ok: false, status: 503, body: "openrouter down" })]);
+  it("glm_only 失败时关闭式停止：OpenRouter→EvoLink 两档都试，绝不回退 Qwen", async () => {
+    const calls = stubFetchSeq([() => ({ ok: false, status: 503, body: "upstream down" })]);
     const err = await invokeGlmJsonChatWithGatewayFallback({
       system: "s",
       user: "u",
@@ -132,23 +132,23 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     }).catch((error) => error);
 
     expect(err).toBeInstanceOf(GlmGatewayError);
-    expect(err.message).toContain("GLM-5.3 两档(EvoLink→OpenRouter)全部失败");
+    expect(err.message).toContain("GLM-5.3 两档(OpenRouter→EvoLink)全部失败");
     expect(err.gatewayTrace).toEqual([
-      expect.objectContaining({
-        gateway: "evolink_glm",
-        model: "glm-5.3-flash",
-        outcome: "http_error",
-        providerError: expect.objectContaining({ httpStatus: 503 }),
-      }),
       expect.objectContaining({
         gateway: "openrouter",
         model: "z-ai/glm-5.3-flash",
         outcome: "http_error",
         providerError: expect.objectContaining({ httpStatus: 503 }),
       }),
+      expect.objectContaining({
+        gateway: "evolink_glm",
+        model: "glm-5.3-flash",
+        outcome: "http_error",
+        providerError: expect.objectContaining({ httpStatus: 503 }),
+      }),
     ]);
-    expect(calls[0].url).toContain("api.evolink.ai");
-    expect(calls[1].url).toContain("openrouter.ai");
+    expect(calls[0].url).toContain("openrouter.ai");
+    expect(calls[1].url).toContain("api.evolink.ai");
     expect(calls).toHaveLength(2);
     // 关键回归：两档都是 GLM-5.3，一次都不许滑到 Qwen 兜底
     expect(calls.some((call) => /token-plan/.test(call.url))).toBe(false);
@@ -166,6 +166,8 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
       system: "s",
       user: "u",
       gatewayPolicy: "glm_only",
+      // 1203 起 EvoLink 是备援档；显式首选它，单发断言其请求体形态
+      preferredGlmGateway: "evolink_glm",
       reasoningEffort: "max",
       requireParameters: true,
       timeoutMs: 12 * 60_000,
@@ -183,16 +185,16 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     expect(evoBody.provider).toBeUndefined();   // provider 是 OpenRouter 专属键
   });
 
-  it("🔒OpenRouter 兜底档必须钉死原生 z-ai/fp8 且禁回落（0829 账单实证：抽到中转商=烧四倍思考）", async () => {
+  it("🔒OpenRouter 主档必须钉死原生 z-ai/fp8 且禁回落（0829 账单实证：抽到中转商=烧四倍思考）", async () => {
     const calls = stubFetchSeq([
-      () => ({ ok: false, status: 500, body: "evolink down" }),
       () => ({ ok: true, status: 200, body: meteredBody() }),
     ]);
     const r = await invokeGlmJsonChatWithGatewayFallback({
       system: "s", user: "u", gatewayPolicy: "glm_only", requireParameters: true,
     });
     expect(r.gateway).toBe("openrouter");
-    const orBody = JSON.parse(String(calls[1].init.body));
+    expect(calls).toHaveLength(1);
+    const orBody = JSON.parse(String(calls[0].init.body));
     expect(orBody).toMatchObject({
       model: "z-ai/glm-5.3-flash",
       reasoning: { effort: "high" },
@@ -222,7 +224,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     });
 
     expect(result.provider).toBe("Z.AI");
-    expect(result.gateway).toBe("evolink_glm");
+    expect(result.gateway).toBe("openrouter");
     expect(result.usage).toEqual({
       prompt_tokens: 105,
       completion_tokens: 218,
@@ -245,7 +247,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     const sgBody = JSON.parse(String(calls[2].init?.body));
     expect(sgBody.enable_thinking).toBe(true);
     expect(sgBody.model).toBe("qwen3.8-max");
-    expect(r.gatewayTrace.map((t: any) => t.gateway)).toEqual(["evolink_glm", "openrouter", "plan_sg_qwen"]);
+    expect(r.gatewayTrace.map((t: any) => t.gateway)).toEqual(["openrouter", "evolink_glm", "plan_sg_qwen"]);
   });
 
   it("qwen_only 从新加坡 Token Plan 开始，绝不访问 GLM 网关", async () => {
@@ -278,8 +280,8 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     });
     expect(calls).toHaveLength(3);
     expect(r.gateway).toBe("plan_sg_qwen");
-    expect(r.gatewayTrace[0]).toMatchObject({ gateway: "evolink_glm", outcome: "content_invalid" });
-    expect(r.gatewayTrace[1]).toMatchObject({ gateway: "openrouter", outcome: "content_invalid" });
+    expect(r.gatewayTrace[0]).toMatchObject({ gateway: "openrouter", outcome: "content_invalid" });
+    expect(r.gatewayTrace[1]).toMatchObject({ gateway: "evolink_glm", outcome: "content_invalid" });
   });
 
   it("glm_only 的业务 JSON 验真失败仍在 GlmGatewayError 保留真实 usage", async () => {
@@ -289,7 +291,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
         status: 200,
         body: meteredBody({ inputTokens: 410, outputTokens: 72, reasoningTokens: 61, costUsd: 0.08 }),
       }),
-      () => ({ ok: false, status: 500, body: "openrouter down" }),
+      () => ({ ok: false, status: 500, body: "evolink down" }),
     ]);
 
     const err = await invokeGlmJsonChatWithGatewayFallback({
@@ -303,8 +305,8 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
 
     expect(err).toBeInstanceOf(GlmGatewayError);
     expect(err.gatewayTrace).toEqual([
-      expect.objectContaining({ gateway: "evolink_glm", outcome: "content_invalid", detail: "业务 JSON 非法" }),
-      expect.objectContaining({ gateway: "openrouter", outcome: "http_error" }),
+      expect.objectContaining({ gateway: "openrouter", outcome: "content_invalid", detail: "业务 JSON 非法" }),
+      expect.objectContaining({ gateway: "evolink_glm", outcome: "http_error" }),
     ]);
     expect(err.usage).toEqual({
       inputTokens: 410,
@@ -331,8 +333,8 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     expect(err).toBeInstanceOf(GlmGatewayError);
     // 两档 GLM 都会被试到，两档都因非 stop 被拒；用量按两次累计。
     expect(err.gatewayTrace).toEqual([
-      expect.objectContaining({ gateway: "evolink_glm", outcome: "incomplete" }),
       expect.objectContaining({ gateway: "openrouter", outcome: "incomplete" }),
+      expect.objectContaining({ gateway: "evolink_glm", outcome: "incomplete" }),
     ]);
     expect(err.usage).toEqual({
       inputTokens: envelope.usage.prompt_tokens * 2,
@@ -350,7 +352,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     ]);
     const r = await invokeGlmJsonChatWithGatewayFallback({ system: "s", user: "u" });
     expect(calls).toHaveLength(3);
-    expect(r.gatewayTrace[0]).toMatchObject({ gateway: "evolink_glm", outcome: "empty_content" });
+    expect(r.gatewayTrace[0]).toMatchObject({ gateway: "openrouter", outcome: "empty_content" });
   });
 
   it("🔒 deadlineAtMs 逐档真扣减：第二档拿到的墙钟必须小于第一档（0830 空改事故回归）", async () => {
@@ -366,7 +368,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     }) as typeof AbortSignal.timeout);
 
     stubFetchSeq([
-      () => { clock += 300_000; return { ok: false, status: 500, body: "evolink slow" }; },
+      () => { clock += 300_000; return { ok: false, status: 500, body: "openrouter slow" }; },
       () => ({ ok: true, status: 200, body: meteredBody() }),
     ]);
 
@@ -376,7 +378,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
       deadlineAtMs: realNow + 600_000,
     });
 
-    expect(r.gateway).toBe("openrouter");
+    expect(r.gateway).toBe("evolink_glm");
     expect(timeouts).toHaveLength(2);
     expect(timeouts[0]).toBe(600_000);
     // 第一档吃掉 300 秒，第二档只应拿到剩下的 300 秒
@@ -389,7 +391,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     let clock = realNow;
     vi.spyOn(Date, "now").mockImplementation(() => clock);
     const calls = stubFetchSeq([
-      () => { clock += 590_000; return { ok: false, status: 500, body: "evolink ate the budget" }; },
+      () => { clock += 590_000; return { ok: false, status: 500, body: "openrouter ate the budget" }; },
       () => ({ ok: true, status: 200, body: meteredBody() }),
     ]);
 
@@ -522,7 +524,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     const onRawResponse = vi.fn(async (evidence: GlmRawResponseEvidence) => {
       events.push("persist:start");
       expect(evidence).toEqual({
-        gateway: "evolink_glm", model: "glm-5.3-flash", httpStatus: 200,
+        gateway: "openrouter", model: "z-ai/glm-5.3-flash", httpStatus: 200,
         providerRequestId: "provider-test-1", contentType: "application/json; charset=utf-8",
         bodyText: body, bodyComplete: true, receivedBytes: Buffer.byteLength(body),
       });
@@ -587,14 +589,14 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     const second = meteredBody();
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response(first, { status: 503, headers: { "content-type": "application/json" } }))
-      .mockResolvedValueOnce(new Response(second, { headers: { "content-type": "application/json", "x-openrouter-request-id": "or-test-2" } }));
+      .mockResolvedValueOnce(new Response(second, { headers: { "content-type": "application/json", "x-request-id": "evo-test-2" } }));
     vi.stubGlobal("fetch", fetchMock);
     const onRawResponse = vi.fn(async (_evidence: GlmRawResponseEvidence) => {});
     const result = await invokeGlmJsonChatWithGatewayFallback({ system: "s", user: "u", gatewayPolicy: "glm_only", onRawResponse });
-    expect(result.gateway).toBe("openrouter");
+    expect(result.gateway).toBe("evolink_glm");
     expect(onRawResponse.mock.calls.map(([row]) => [row.gateway, row.model, row.httpStatus, row.bodyText, row.bodyComplete]))
-      .toEqual([["evolink_glm", "glm-5.3-flash", 503, first, true], ["openrouter", "z-ai/glm-5.3-flash", 200, second, true]]);
-    expect(onRawResponse.mock.calls[1]![0].providerRequestId).toBe("or-test-2");
+      .toEqual([["openrouter", "z-ai/glm-5.3-flash", 503, first, true], ["evolink_glm", "glm-5.3-flash", 200, second, true]]);
+    expect(onRawResponse.mock.calls[1]![0].providerRequestId).toBe("evo-test-2");
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -622,7 +624,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     expect(error).toBeInstanceOf(GlmGatewayError);
     expect(error.code).toBe("glm_raw_response_persistence_failed");
     expect(error.currentAttemptUsageUnavailable).toBe(true);
-    expect(error.gatewayTrace).toEqual([expect.objectContaining({ gateway: "evolink_glm", outcome: "evidence_persistence_failed" })]);
+    expect(error.gatewayTrace).toEqual([expect.objectContaining({ gateway: "openrouter", outcome: "evidence_persistence_failed" })]);
     expect(JSON.stringify(error.gatewayTrace) + error.message).not.toContain("test-secret-key");
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(validateContent).not.toHaveBeenCalled();
@@ -647,7 +649,8 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
       system: "s", user: "u", gatewayPolicy: "glm_only", onRawResponse, validateContent,
     }).catch((failure) => failure);
     expect(error).toBeInstanceOf(GlmGatewayError);
-    expect(error.gatewayTrace[0]).toMatchObject({ outcome: "network_error", detail: interrupted.message });
+    // OpenRouter 主档未配置（跳过），实际外呼落在 EvoLink 备援档
+    expect(error.gatewayTrace.find((row: { gateway: string }) => row.gateway === "evolink_glm")).toMatchObject({ outcome: "network_error", detail: interrupted.message });
     expect(onRawResponse).toHaveBeenCalledWith(expect.objectContaining({
       bodyText: prefix, bodyComplete: false, receivedBytes: Buffer.byteLength(prefix),
     }));
@@ -668,7 +671,7 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
       system: "s", user: "u", gatewayPolicy: "glm_only", maxResponseBytes: 1_024, onRawResponse,
     }).catch((failure) => failure);
     expect(error).toBeInstanceOf(GlmGatewayError);
-    expect(error.gatewayTrace[0].detail).toContain("超过处理上限");
+    expect(error.gatewayTrace.find((row: { gateway: string }) => row.gateway === "evolink_glm").detail).toContain("超过处理上限");
     expect(onRawResponse).toHaveBeenCalledWith(expect.objectContaining({ bodyText: bytes.toString(), receivedBytes: 1_500, bodyComplete: false }));
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -707,17 +710,17 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     expect(calls).toHaveLength(2);
   });
 
-  it("全链失败:轨迹=[evolink_glm,openrouter,plan_sg_qwen];🔴 evolink_qwen 0920 已撤档，整条链零百炼按量调用", async () => {
+  it("全链失败:轨迹=[openrouter,evolink_glm,plan_sg_qwen];🔴 evolink_qwen 0920 已撤档，整条链零百炼按量调用", async () => {
     const calls = stubFetchSeq([() => ({ ok: false, status: 502, body: "bad" })]);
     const err = await invokeGlmJsonChatWithGatewayFallback({ system: "s", user: "u", maxTokens: 12_345 }).catch((e) => e);
     expect(err).toBeInstanceOf(GlmGatewayError);
     // 0920 用户令：OpenRouter 转主档（「open router 打折，趁机用上」）；
     // evolink_qwen 撤档（「把qwen都拿掉…不用qwen 3.8」），只留 plan_sg_qwen。
     // 0920：evolink_qwen 撤档（「把qwen都拿掉…不用qwen 3.8」），只留 plan_sg_qwen；
-    // 通用链顺序未改（OpenRouter 主档只在**整形链**生效）。
+    // 2026-12-03 站长裁定：通用链同样 OpenRouter 优先、EvoLink 备援。
     expect(err.gatewayTrace.map((t: any) => t.gateway)).toEqual([
-      "evolink_glm",
       "openrouter",
+      "evolink_glm",
       "plan_sg_qwen",
     ]);
     // 🔴 撤档的三档一次都不许被发出去（这条防的是「撤档只改了注释没改数组」）。
@@ -727,12 +730,12 @@ describe("invokeGlmJsonChatWithGatewayFallback(GLM-5.3 链 · 0825 去百炼后)
     expect(err.gatewayTrace.every((t: any) => t.outcome === "http_error")).toBe(true);
     const body0 = JSON.parse(String(calls[0].init?.body));
     expect(body0.max_tokens).toBe(12_345);
-    expect(body0.model).toBe("glm-5.3-flash");
+    expect(body0.model).toBe("z-ai/glm-5.3-flash");
     // 0825 二次拍板:百炼按量域名(WAN_OFFICIAL_BASE)一次都不许被打到
     for (const c of calls) {
       expect(c.url).not.toContain("ws.example.cn");
       const model = JSON.parse(String(c.init?.body || "{}")).model;
-      // Qwen 兜底两档才是 qwen 模型；EvoLink GLM 主档同样在 evolink 域上，但跑的是 glm-5.3
+      // Qwen 兜底两档才是 qwen 模型；EvoLink GLM 备援档同样在 evolink 域上，但跑的是 glm-5.3
       if (/token-plan/.test(c.url)) expect(model).toBe("qwen3.8-max");
       if (/api\.evolink\.ai/.test(c.url)) expect(["glm-5.3-flash", "qwen3.8-max"]).toContain(model);
     }
@@ -844,9 +847,9 @@ describe("0907 · 单档期限有心跳只延长一次 15 分钟", () => {
 it("1005整形FlashX显式选择双网关；默认Flash调用方不变", async () => {
  vi.stubEnv("EVOLINK_API_KEY", "test-evo");vi.stubEnv("OPENROUTER_API_KEY", "test-or");
  try {
-  const calls=stubFetchSeq([()=>({ok:false,status:503,body:"busy"}),()=>({ok:true,status:200,body:okBody(GOOD,"z-ai/glm-5.3-flashx")})]);
+  const calls=stubFetchSeq([()=>({ok:false,status:503,body:"busy"}),()=>({ok:true,status:200,body:okBody(GOOD,"glm-5.3-flashx")})]);
   const result=await invokeGlmJsonChatWithGatewayFallback({system:"s",user:"u",glmVariant:"flashx",gatewayPolicy:"glm_only",reasoningEffort:"high"});
-  expect(calls.map(c=>JSON.parse(c.init.body).model)).toEqual(["glm-5.3-flashx","z-ai/glm-5.3-flashx"]);
-  expect(JSON.parse(calls[0].init.body).reasoning_effort).toBe("high");expect(result.model).toBe("z-ai/glm-5.3-flashx");
+  expect(calls.map(c=>JSON.parse(c.init.body).model)).toEqual(["z-ai/glm-5.3-flashx","glm-5.3-flashx"]);
+  expect(JSON.parse(calls[0].init.body).reasoning).toEqual({effort:"high"});expect(JSON.parse(calls[1].init.body).reasoning_effort).toBe("high");expect(result.model).toBe("glm-5.3-flashx");
  } finally {vi.unstubAllEnvs();vi.unstubAllGlobals();}
 });
