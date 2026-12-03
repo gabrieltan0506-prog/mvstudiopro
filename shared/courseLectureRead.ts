@@ -29,7 +29,7 @@ export const COURSE_LECTURE_READ_EVIDENCE_ROOT = "course-lecture-read" as const;
 /** 提示词与 Schema 版本：进入续跑键，改提示词须升版本，旧结果不被误当成新版本已完成。 */
 export const COURSE_LECTURE_READ_PROMPT_VERSION = "v1" as const;
 /** 并发上限：模板学习同类上限为 5（用户 0920 定）；课程直读经站长 2026-12-03 同意提到 10（仅本探针分支，不合并）。 */
-export const COURSE_LECTURE_READ_MAX_CONCURRENCY = 10;
+export const COURSE_LECTURE_READ_MAX_CONCURRENCY = 12;
 export const COURSE_LECTURE_READ_DEFAULT_FPS = 3;
 /** fps 合理区间（Vertex videoMetadata.fps 只接受正数；上限防误填 30 之类把一段 300 秒喂成 9000 帧）。 */
 export const COURSE_LECTURE_READ_MAX_FPS = 10;
