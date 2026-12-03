@@ -702,11 +702,15 @@ export function summarizeCourseLectureProgress(rows: readonly CourseLectureProgr
 /* ────────────────── 安全拦截后的「抽帧 + 音轨」读法：判定、校验、分批、合并去重 ────────────────── */
 
 /**
- * 只认 SAFETY（finishReason 或 promptFeedback.blockReason 恰为 SAFETY）。
- * PROHIBITED_CONTENT / BLOCKLIST / SPII / RECITATION / OTHER 等其它拦截不触发抽帧读法，照旧终止本段。
+ * 只认纯 SAFETY：finishReason 与 promptFeedback.blockReason 里出现的拦截原因（大小写不敏感）全部是 SAFETY 才算。
+ * 夹带 PROHIBITED_CONTENT / BLOCKLIST / SPII / RECITATION / OTHER 等任何其它原因（含混合）都不算，照旧终止本段。
+ * STOP、*_UNSPECIFIED 等非拦截值不计入。
  */
 export function isCourseLectureSafetyBlock(finishReason: unknown, blockReason: unknown): boolean {
-  return String(finishReason ?? "").toUpperCase() === "SAFETY" || String(blockReason ?? "").toUpperCase() === "SAFETY";
+  const reasons = [finishReason, blockReason]
+    .map((v) => String(v ?? "").trim().toUpperCase())
+    .filter((v) => v && v !== "STOP" && !/_UNSPECIFIED$/.test(v));
+  return reasons.length > 0 && reasons.every((v) => v === "SAFETY");
 }
 
 /** 临时媒体前缀（读完清理；与证据根目录分开）：course-lecture-read-tmp/<course>/<stem>/g<generation>/<attemptId> */
@@ -868,4 +872,30 @@ export function mergeCourseLectureFrameBatches(batches: ReadonlyArray<CourseLect
     throw new Error(`合并条数对账不一致：boards ${log.boardsIn}→${log.boardsOut}（并入 ${mergedBoards}），charts ${log.chartsIn}→${log.chartsOut}（并入 ${mergedCharts}）`);
   }
   return { value: { boards, charts }, log };
+}
+
+/**
+ * 抽帧读法的跨步骤条数对账（仓库铁律：原始与消费条数不一致为阻断项）。
+ * 合成 parsed 的条数必须等于：transcript = 音轨 decoded 条数；boards / charts = 已读各批 decoded 条数之和 − 合并日志里并入的条数；
+ * rules / cases / unclearSpans = 0。返回不一致项（空数组 = 对得上）。
+ */
+export function reconcileCourseLectureFramesAudioCounts(input: {
+  composed: CourseLectureItemCounts;
+  audioDecoded: number;
+  batchDecoded: ReadonlyArray<{ boards: number; charts: number }>;
+  mergeLog?: Pick<CourseLectureFramesMergeLog, "merges">;
+}): string[] {
+  const merged = (kind: "boards" | "charts") => (input.mergeLog?.merges ?? []).filter((m) => m.kind === kind).length;
+  const sum = (kind: "boards" | "charts") => input.batchDecoded.reduce((total, b) => total + b[kind], 0);
+  const expected: CourseLectureItemCounts = {
+    transcript: input.audioDecoded,
+    boards: sum("boards") - merged("boards"),
+    charts: sum("charts") - merged("charts"),
+    rules: 0, cases: 0, unclearSpans: 0,
+  };
+  const problems: string[] = [];
+  for (const key of COUNT_KEYS) {
+    if (expected[key] !== input.composed[key]) problems.push(`${key} 应为 ${expected[key]} 条（原始 decoded 推算），合成后 ${input.composed[key]} 条`);
+  }
+  return problems;
 }
