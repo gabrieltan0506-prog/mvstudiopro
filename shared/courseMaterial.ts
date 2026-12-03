@@ -5,7 +5,7 @@ export const COURSE_MATERIAL_MAX_BYTES = 300 * 1024 * 1024;
 export const COURSE_MATERIAL_PREFIX = "course-materials";
 export const COURSE_MATERIAL_CONTENT_TYPES = ["video/mp4", "application/pdf", "image/png", "image/jpeg"] as const;
 
-/** 课程标识：小写字母、数字、连字符，例如 bazi44。 */
+/** 课程标识：小写字母、数字、连字符，例如 course01。 */
 export const courseMaterialCourseSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{1,39}$/, "课程标识只能用小写字母、数字和连字符");
 
 /** 文件名只留字母、数字、点、下划线、连字符；对象名由它决定，同名即同一对象（重传覆盖、可续传）。 */

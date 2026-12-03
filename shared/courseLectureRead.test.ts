@@ -30,7 +30,7 @@ import {
 } from "./courseLectureRead";
 import { createHash } from "node:crypto";
 
-const P = "course-materials/bazi44/";
+const P = "course-materials/course01/";
 
 function sampleLectureResult() {
   return {
@@ -61,36 +61,36 @@ function sampleLectureResult() {
 
 describe("分片命名解析与排序", () => {
   it("解析课次与段序，大小写不敏感", () => {
-    expect(parseCourseLectureSegmentName("bazi44", `${P}bazi44-L01-s000.mp4`)).toMatchObject({ lesson: 1, segment: 0, lessonLabel: "L01", stem: "bazi44-L01-s000" });
-    expect(parseCourseLectureSegmentName("bazi44", `${P}BAZI44-l12-S007.MP4`)).toMatchObject({ lesson: 12, segment: 7, lessonLabel: "L12" });
+    expect(parseCourseLectureSegmentName("course01", `${P}course01-L01-s000.mp4`)).toMatchObject({ lesson: 1, segment: 0, lessonLabel: "L01", stem: "course01-L01-s000" });
+    expect(parseCourseLectureSegmentName("course01", `${P}COURSE01-l12-S007.MP4`)).toMatchObject({ lesson: 12, segment: 7, lessonLabel: "L12" });
   });
   it("非分片对象返回 null（别的课程、子目录、非 mp4、L0）", () => {
-    for (const name of [`${P}notes.pdf`, `${P}bazi45-L01-s000.mp4`, `${P}sub/bazi44-L01-s000.mp4`, `${P}bazi44-L01-s000.mov`, `${P}bazi44-L00-s000.mp4`, "other/bazi44-L01-s000.mp4"]) {
-      expect(parseCourseLectureSegmentName("bazi44", name)).toBeNull();
+    for (const name of [`${P}notes.pdf`, `${P}bazi45-L01-s000.mp4`, `${P}sub/course01-L01-s000.mp4`, `${P}course01-L01-s000.mov`, `${P}course01-L00-s000.mp4`, "other/course01-L01-s000.mp4"]) {
+      expect(parseCourseLectureSegmentName("course01", name)).toBeNull();
     }
   });
   it("按课次、段序数值排序（L2 在 L10 前，s002 在 s010 前），非分片全部列出", () => {
-    const { segments, ignored } = planCourseLectureSegments("bazi44", [
-      `${P}bazi44-L10-s000.mp4`, `${P}bazi44-L02-s010.mp4`, `${P}bazi44-L02-s002.mp4`, `${P}readme.txt`, `${P}bazi44-L01-s001.mp4`, `${P}bazi44-L01-s000.mp4`,
+    const { segments, ignored } = planCourseLectureSegments("course01", [
+      `${P}course01-L10-s000.mp4`, `${P}course01-L02-s010.mp4`, `${P}course01-L02-s002.mp4`, `${P}readme.txt`, `${P}course01-L01-s001.mp4`, `${P}course01-L01-s000.mp4`,
     ]);
-    expect(segments.map((s) => s.stem)).toEqual(["bazi44-L01-s000", "bazi44-L01-s001", "bazi44-L02-s002", "bazi44-L02-s010", "bazi44-L10-s000"]);
+    expect(segments.map((s) => s.stem)).toEqual(["course01-L01-s000", "course01-L01-s001", "course01-L02-s002", "course01-L02-s010", "course01-L10-s000"]);
     expect(ignored).toEqual([`${P}readme.txt`]);
   });
   it("同课次同段序重复直接报错", () => {
-    expect(() => planCourseLectureSegments("bazi44", [`${P}bazi44-L1-s0.mp4`, `${P}bazi44-L01-s000.mp4`])).toThrow(/分片重复/);
+    expect(() => planCourseLectureSegments("course01", [`${P}course01-L1-s0.mp4`, `${P}course01-L01-s000.mp4`])).toThrow(/分片重复/);
   });
   it("列出缺段", () => {
-    const { segments } = planCourseLectureSegments("bazi44", [`${P}bazi44-L01-s000.mp4`, `${P}bazi44-L01-s002.mp4`, `${P}bazi44-L03-s001.mp4`]);
+    const { segments } = planCourseLectureSegments("course01", [`${P}course01-L01-s000.mp4`, `${P}course01-L01-s002.mp4`, `${P}course01-L03-s001.mp4`]);
     expect(findCourseLectureSegmentGaps(segments)).toEqual(["L01-s001", "L03-s000"]);
   });
   it("课次范围解析与筛选；指定不存在的分片报错", () => {
     expect(parseCourseLectureLessonRange("L01-L44")).toEqual({ from: 1, to: 44 });
     expect(parseCourseLectureLessonRange("7")).toEqual({ from: 7, to: 7 });
     expect(() => parseCourseLectureLessonRange("L44-L01")).toThrow();
-    const { segments } = planCourseLectureSegments("bazi44", [`${P}bazi44-L01-s000.mp4`, `${P}bazi44-L02-s000.mp4`, `${P}bazi44-L03-s000.mp4`]);
+    const { segments } = planCourseLectureSegments("course01", [`${P}course01-L01-s000.mp4`, `${P}course01-L02-s000.mp4`, `${P}course01-L03-s000.mp4`]);
     expect(selectCourseLectureSegments(segments, { lessons: { from: 2, to: 3 } }).map((s) => s.lesson)).toEqual([2, 3]);
-    expect(selectCourseLectureSegments(segments, { stems: ["bazi44-L03-s000.mp4"] }).map((s) => s.lesson)).toEqual([3]);
-    expect(() => selectCourseLectureSegments(segments, { lessons: { from: 1, to: 1 }, stems: ["bazi44-L03-s000"] })).toThrow(/不在范围内或不存在/);
+    expect(selectCourseLectureSegments(segments, { stems: ["course01-L03-s000.mp4"] }).map((s) => s.lesson)).toEqual([3]);
+    expect(() => selectCourseLectureSegments(segments, { lessons: { from: 1, to: 1 }, stems: ["course01-L03-s000"] })).toThrow(/不在范围内或不存在/);
   });
 });
 
@@ -126,14 +126,14 @@ describe("回包 Schema 校验", () => {
 
 describe("续跑分拣与证据路径", () => {
   it("已有 parsed.json 的跳过，其余保持顺序待读", () => {
-    const key = (stem: string, fps = 3) => courseLectureSegmentKeyPrefix({ course: "bazi44", stem, generation: "1700000000000000", model: "gemini-3.8-flash", fps });
-    const items = ["bazi44-L01-s000", "bazi44-L01-s001", "bazi44-L01-s002"].map((stem) => ({ stem, keyPrefix: key(stem) }));
-    const { toRead, skipped } = partitionCourseLectureForResume(items, new Set([courseLectureParsedObjectName(key("bazi44-L01-s001"))]));
-    expect(toRead.map((i) => i.stem)).toEqual(["bazi44-L01-s000", "bazi44-L01-s002"]);
-    expect(skipped.map((i) => i.stem)).toEqual(["bazi44-L01-s001"]);
+    const key = (stem: string, fps = 3) => courseLectureSegmentKeyPrefix({ course: "course01", stem, generation: "1700000000000000", model: "gemini-3.8-flash", fps });
+    const items = ["course01-L01-s000", "course01-L01-s001", "course01-L01-s002"].map((stem) => ({ stem, keyPrefix: key(stem) }));
+    const { toRead, skipped } = partitionCourseLectureForResume(items, new Set([courseLectureParsedObjectName(key("course01-L01-s001"))]));
+    expect(toRead.map((i) => i.stem)).toEqual(["course01-L01-s000", "course01-L01-s002"]);
+    expect(skipped.map((i) => i.stem)).toEqual(["course01-L01-s001"]);
   });
   it("换来源版本 / 模型 / fps 落到不同目录，不会误判已完成", () => {
-    const base = { course: "bazi44", stem: "bazi44-L01-s000", generation: "1", model: "gemini-3.8-flash", fps: 3 };
+    const base = { course: "course01", stem: "course01-L01-s000", generation: "1", model: "gemini-3.8-flash", fps: 3 };
     const keys = new Set([
       courseLectureSegmentKeyPrefix(base),
       courseLectureSegmentKeyPrefix({ ...base, generation: "2" }),
@@ -141,7 +141,7 @@ describe("续跑分拣与证据路径", () => {
       courseLectureSegmentKeyPrefix({ ...base, fps: 2.5 }),
     ]);
     expect(keys.size).toBe(4);
-    expect(courseLectureSegmentKeyPrefix(base)).toBe("course-lecture-read/bazi44/segments/bazi44-L01-s000/g1/gemini-3.8-flash-fps3-v1");
+    expect(courseLectureSegmentKeyPrefix(base)).toBe("course-lecture-read/course01/segments/course01-L01-s000/g1/gemini-3.8-flash-fps3-v1");
     expect(() => courseLectureSegmentKeyPrefix({ ...base, model: "gpt-x" })).toThrow();
   });
 });
@@ -169,15 +169,15 @@ describe("并发上限", () => {
     expect((await measure(2, 7)).peak).toBe(2);
   });
   it("配置里并发超过上限直接拒收；缺省只走 Vertex，SAFETY 后抽帧读法缺省每 2 秒 1 帧、升级模型 gemini-4-hydrogen", () => {
-    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", concurrency: COURSE_LECTURE_READ_MAX_CONCURRENCY + 1 })).toThrow();
-    expect(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run" })).toMatchObject({
+    expect(() => courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", concurrency: COURSE_LECTURE_READ_MAX_CONCURRENCY + 1 })).toThrow();
+    expect(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run" })).toMatchObject({
       concurrency: COURSE_LECTURE_READ_MAX_CONCURRENCY, fps: 3, routes: ["vertex"], thinkingLevel: "HIGH",
       safetyEscalationModel: "gemini-4-hydrogen", framesFallbackFps: 0.5, framesFallbackMaxFramesPerRequest: 3000,
     });
-    expect(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", safetyEscalationModel: "" }).safetyEscalationModel).toBe("");
-    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", safetyEscalationModel: "gpt-5" })).toThrow(/safetyEscalationModel/);
-    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "trial" })).toThrow(/segment/);
-    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "trial", segment: "x", fps: 3, compareFps: 3 })).toThrow(/A\/B/);
+    expect(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", safetyEscalationModel: "" }).safetyEscalationModel).toBe("");
+    expect(() => courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", safetyEscalationModel: "gpt-5" })).toThrow(/safetyEscalationModel/);
+    expect(() => courseLectureReadConfigSchema.parse({ course: "course01", mode: "trial" })).toThrow(/segment/);
+    expect(() => courseLectureReadConfigSchema.parse({ course: "course01", mode: "trial", segment: "x", fps: 3, compareFps: 3 })).toThrow(/A\/B/);
   });
 });
 
@@ -219,7 +219,7 @@ describe("SAFETY 后的抽帧 + 音轨读法：纯逻辑", () => {
 
   it("直读提示词与 Schema 未因抽帧改版而改变（v1 续跑键不变）", () => {
     const sha = (v: string) => createHash("sha256").update(v).digest("hex");
-    expect(sha(buildCourseLectureReadPrompt({ course: "bazi44", lessonLabel: "L01", segment: 0, maxSegmentSec: 330 }))).toBe("dcff626bc5885e9ce3402147123aca4a2382c162cd4fb7c35464686a3545e374");
+    expect(sha(buildCourseLectureReadPrompt({ course: "course01", lessonLabel: "L01", segment: 0, maxSegmentSec: 330 }))).toBe("b7d8c5b7b1d2190ca726ced7ca73c2669f923f6db850b015af81ff4b8727fdd1");
     expect(sha(JSON.stringify(COURSE_LECTURE_RESPONSE_SCHEMA))).toBe("6fd184e742cf53cd9d9d310327c6a96b29bed1f361cae63284fc44b1096bf7ae");
   });
 
@@ -242,10 +242,10 @@ describe("SAFETY 后的抽帧 + 音轨读法：纯逻辑", () => {
   });
 
   it("提示词：转写只要逐字稿；读帧说明静帧、时间标注、分批", () => {
-    const t = buildCourseLectureTranscriptPrompt({ course: "bazi44", lessonLabel: "L01", segment: 2, maxSegmentSec: 330 });
+    const t = buildCourseLectureTranscriptPrompt({ course: "course01", lessonLabel: "L01", segment: 2, maxSegmentSec: 330 });
     expect(t).toContain("只有 transcript 一项");
     expect(t).not.toContain("【rules");
-    const f = buildCourseLectureFramesPrompt({ course: "bazi44", lessonLabel: "L01", segment: 2, maxSegmentSec: 330, frameCount: 4, fps: 0.5, firstSec: 8, lastSec: 14, batch: { index: 1, total: 3 } });
+    const f = buildCourseLectureFramesPrompt({ course: "course01", lessonLabel: "L01", segment: 2, maxSegmentSec: 330, frameCount: 4, fps: 0.5, firstSec: 8, lastSec: 14, batch: { index: 1, total: 3 } });
     expect(f).toContain("每 2 秒 1 帧");
     expect(f).toContain("分 3 批给你，这是第 2 批");
     expect(f).toContain("只有 boards、charts 两项");
@@ -338,8 +338,8 @@ describe("SAFETY 后的抽帧 + 音轨读法：纯逻辑", () => {
   });
 
   it("临时媒体前缀与证据根目录分开", () => {
-    expect(courseLectureFramesTempPrefix({ course: "bazi44", stem: "bazi44-L01-s000", generation: "17", attemptId: "20261203T000000-abcd1234" }))
-      .toBe("course-lecture-read-tmp/bazi44/bazi44-L01-s000/g17/20261203T000000-abcd1234");
+    expect(courseLectureFramesTempPrefix({ course: "course01", stem: "course01-L01-s000", generation: "17", attemptId: "20261203T000000-abcd1234" }))
+      .toBe("course-lecture-read-tmp/course01/course01-L01-s000/g17/20261203T000000-abcd1234");
   });
 });
 
@@ -423,7 +423,7 @@ describe("审查补测二：校验 / 分批 / 合并 / 对账边界", () => {
   });
 
   it("临时前缀：generation 非数字、attemptId 含路径字符、课程名非法都报错", () => {
-    const base = { course: "bazi44", stem: "bazi44-L01-s000", generation: "17", attemptId: "a-1" };
+    const base = { course: "course01", stem: "course01-L01-s000", generation: "17", attemptId: "a-1" };
     expect(() => courseLectureFramesTempPrefix({ ...base, generation: "17x" })).toThrow(/generation/);
     expect(() => courseLectureFramesTempPrefix({ ...base, attemptId: "../evidence" })).toThrow(/attemptId/);
     expect(() => courseLectureFramesTempPrefix({ ...base, attemptId: "" })).toThrow(/attemptId/);

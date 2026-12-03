@@ -1,7 +1,7 @@
 /**
  * 隔离探针：课程讲座视频分段「音画直读」（盲派八字课程整理用）。
  *
- * 读 gs://<默认桶>/course-materials/<course>/ 下已上传的分片（如 bazi44-L01-s000.mp4），每段一次 Gemini 调用：
+ * 读 gs://<默认桶>/course-materials/<course>/ 下已上传的分片（如 course01-L01-s000.mp4），每段一次 Gemini 调用：
  * Vertex fileData gs:// + videoMetadata.fps（缺省 3）+ 音轨 + 思考 HIGH，流式；失败按 Vertex → EvoLink（EvoLink 忽略 fps，标降级）。
  * 编排与调用层：server/services/courseLectureReadRunner.ts；提示词 / Schema / 校验：shared/courseLectureRead.ts。
  *
@@ -17,9 +17,9 @@
  *   run：按 config.mode 执行 trial 或 run；结束 stage=diagnosed（有失败段时 summary.failed>0），异常 stage=failed。
  *
  * config（request.json 的 .config）：
- *   试读一段并做 fps A/B：{ "course": "bazi44", "mode": "trial", "segment": "bazi44-L01-s000", "fps": 3, "compareFps": 2 }
- *   整读课次范围：        { "course": "bazi44", "mode": "run", "lessons": "L01-L44", "fps": 3, "concurrency": 5 }
- *   换模型重读难段：      { "course": "bazi44", "mode": "run", "segments": ["bazi44-L07-s003"], "model": "gemini-…" }
+ *   试读一段并做 fps A/B：{ "course": "course01", "mode": "trial", "segment": "course01-L01-s000", "fps": 3, "compareFps": 2 }
+ *   整读课次范围：        { "course": "course01", "mode": "run", "lessons": "L01-L44", "fps": 3, "concurrency": 5 }
+ *   换模型重读难段：      { "course": "course01", "mode": "run", "segments": ["course01-L07-s003"], "model": "gemini-…" }
  *                         或 "modelDomain": "manhuaDeepReadEscalation"（借用已配置领域的模型）
  *   可选：runId、routes（缺省 ["vertex"]；EvoLink 未充值，站长 1203 定不作必经第二跳）、thinkingLevel（缺省 HIGH）、temperature、maxSegmentSec（缺省 330）、backoffMs、heartbeatMs。
  *   模型缺省：env COURSE_LECTURE_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash。

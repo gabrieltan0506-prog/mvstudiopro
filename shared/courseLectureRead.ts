@@ -5,7 +5,7 @@
  * 不含任何网络 / 文件读写；调用层与编排在 server/services/courseLectureReadRunner.ts。
  *
  * 约定（用户 1203 口径）：
- * - 分片位于 gs://<默认桶>/course-materials/<course>/，文件名形如 `bazi44-L01-s000.mp4`（课次、段序；每段约 ≤300 秒，按流拷贝切，时长略有出入）。
+ * - 分片位于 gs://<默认桶>/course-materials/<course>/，文件名形如 `course01-L01-s000.mp4`（课次、段序；每段约 ≤300 秒，按流拷贝切，时长略有出入）。
  * - 每段一次 Gemini 调用，fileData gs:// + videoMetadata.fps（缺省 3），带音轨，思考 HIGH；并发上限 5。
  * - 校验不过滤任何条目：整份通过或整份拒收，不做固定条数截断。
  */
@@ -82,7 +82,7 @@ export type CourseLectureSegment = {
   segment: number;
   /** 规范课次标签 L01 / L120。 */
   lessonLabel: string;
-  /** 文件名去扩展名，如 bazi44-L01-s000；也是证据目录名。 */
+  /** 文件名去扩展名，如 course01-L01-s000；也是证据目录名。 */
   stem: string;
   fileName: string;
   objectName: string;
