@@ -88,12 +88,15 @@ describe("原局「待」状态", () => {
     expect(rel.map((r) => r.relation)).toEqual(["fill"]);
   });
 
-  it("入墓：亥入辰（库被子半合引动）；大运戌冲辰 → 解除", () => {
-    // 年甲辰 月乙亥 日丙子 时丁酉：辰酉隔两柱不闭；子辰半合（隔一）→ stirred
+  it("入墓只发生在墓上（1.4.0，课程视频第 5 课）：亥、子已出来 → 辰为库已开，不列 entombed", () => {
     const c2 = chartLike(["甲辰", "乙亥", "丙子", "丁酉"]);
-    const ent = detectPendingStates(c2).filter((p) => p.kind === "entombed");
-    expect(ent.map((p) => `${p.target.position}${p.target.char}@${p.partner!.position}${p.partner!.char}:${p.tombState}`)).toEqual(["month亥@year辰:stirred"]);
-    const rel = detectPendingRelease(c2, [P("luck", "戊戌")]).filter((r) => r.kind === "entombed");
+    expect(detectPendingStates(c2).filter((p) => p.kind === "entombed")).toHaveLength(0);
+  });
+  it("入墓：辰为墓（原局无水）时同柱戊入辰；大运戌冲辰 → 解除", () => {
+    const c4 = chartLike(["丁卯", "丙午", "戊辰", "丁巳"]);
+    const ent = detectPendingStates(c4).filter((p) => p.kind === "entombed");
+    expect(ent.map((p) => `${p.target.position}${p.target.char}@${p.partner!.position}${p.partner!.char}:${p.tombState}`)).toEqual(["day戊@day辰:idle"]);
+    const rel = detectPendingRelease(c4, [P("luck", "戊戌")]).filter((r) => r.kind === "entombed");
     expect(rel.map((r) => `${r.by.position}${r.by.char}:${r.relation}`)).toEqual(["luck戌:sixClash"]);
   });
   it("所入之库在原局已开：不列 entombed", () => {
@@ -107,8 +110,9 @@ describe("接入 chart / months / fromPillars [S]", () => {
   const input = { year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" as const };
   const c = buildBaziChart(input);
   it("natal 新字段与直接计算一致；input.structure 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.3.0");
-    expect(c.input.structure!.relationProfile).toBe("common");
+    expect(c.engineVersion).toBe("bazi-engine/1.4.0");
+    expect(c.input.structure!.relationProfile).toBe("mangpai");
+    expect(c.input.structure!.archMode).toBe("adjacentOrWang");
     expect(c.input.structure!.tomb.entryRule).toBe("whitelist");
     expect(c.natal.pending).toEqual(detectPendingStates(c));
     expect(c.natal.changsheng.starLuck).toHaveLength(4);

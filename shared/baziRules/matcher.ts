@@ -20,7 +20,7 @@
  */
 import {
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectRelationsWithExternal,
-  findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext,
+  findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext, relationOptionsOf, structureOptionsOf,
   type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TimingOptions, type TriggerDayGroup,
   type YearContext,
 } from "../bazi";
@@ -261,15 +261,15 @@ function luckTouches(chart: BaziChart, luck: { stem: Stem; branch: Branch; ganzh
   for (const a of detectArrivals(chart, layer, timing)) {
     if (a.grade === "hard" && isT(a.target.position, a.target.kind)) out.push(`大运${luck.ganzhi}${a.by.kind === "stem" ? "干" : "支"}${a.by.char}对${charZh(a.target)}到位（${a.kind}）`);
   }
-  const rels = detectRelationsWithExternal(natalPositioned(chart), [layer], { profile: chart.input?.structure?.relationProfile ?? "common" });
+  const rels = detectRelationsWithExternal(natalPositioned(chart), [layer], relationOptionsOf(structureOptionsOf(chart)));
   for (const r of rels.stems) {
     const other = r.members.find((m) => m.position !== "luck");
     if (other && r.members.some((m) => m.position === "luck") && isT(other.position, "stem")) out.push(`大运干${luck.stem}与${charZh({ position: other.position, kind: "stem", char: other.char })}${r.name}`);
   }
   for (const r of rels.branches) {
-    if (!r.members.some((m) => m.position === "luck")) continue;
+    if (!r.members.some((m) => m.position === "luck") || r.conditionStatus === "notMet") continue;
     const others = r.members.filter((m) => m.position !== "luck" && isT(m.position, "branch"));
-    if (others.length) out.push(`大运支${luck.branch}与${others.map((m) => charZh({ position: m.position, kind: "branch", char: m.char })).join("、")}${r.name}`);
+    if (others.length) out.push(`大运支${luck.branch}与${others.map((m) => charZh({ position: m.position, kind: "branch", char: m.char })).join("、")}${r.name}${r.conditionStatus === "pending" ? "（条件待判）" : ""}`);
   }
   return uniq(out);
 }

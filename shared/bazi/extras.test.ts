@@ -277,8 +277,8 @@ describe("透干", () => {
 describe("汇总与接入", () => {
   const c = buildBaziChart({ year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" });
 
-  it("引擎版本 1.3.0（1.1.0 起有 input.extras）；input.extras 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.3.0");
+  it("引擎版本 1.4.0（1.1.0 起有 input.extras）；input.extras 为规范化默认值", () => {
+    expect(c.engineVersion).toBe("bazi-engine/1.4.0");
     expect(c.input.extras).toEqual(DEFAULT_EXTRAS_OPTIONS);
   });
 

@@ -119,12 +119,18 @@ describe("虚实 / 填实", () => {
 });
 
 describe("tombState", () => {
+  // 1.4.0：字出来即开库（课程视频第 5 课）——原局有子、癸、亥，日支辰在原局已开
   const X = chartOf(["甲子", "丙寅", "戊辰", "癸亥"], "male");
-  it("流年戌冲开日支辰库：由流年造成、较原局变化、收亥（财）、藏正官", () => {
-    const ctx = { chart: X, year: yearOf(X, 2030, null, "甲戌") };
-    expect(ok("tombState", ctx, { states: ["opened"], causedBy: ["annual"], changedFrom: "natal", entrant: { tenGods: ["财"] }, tomb: { hiddenTenGods: ["正官"] } })).toBe(true);
+  // 原局无水：日支辰为墓
+  const M = chartOf(["甲午", "丙寅", "戊辰", "戊午"], "male");
+  it("原局有水字出来：辰库原局已开", () => {
+    expect(ok("tombState", { chart: X }, { states: ["opened"], layer: "natal", tomb: { positions: ["day"] } })).toBe(true);
+  });
+  it("流年戌冲开日支辰墓：由流年造成、较原局变化、藏正官", () => {
+    const ctx = { chart: M, year: yearOf(M, 2030, null, "甲戌") };
+    expect(ok("tombState", ctx, { states: ["opened"], causedBy: ["annual"], changedFrom: "natal", tomb: { positions: ["day"], hiddenTenGods: ["正官"] } })).toBe(true);
     expect(ok("tombState", ctx, { states: ["opened"], layer: "natal" })).toBe(false);
-    expect(ok("tombState", { chart: X }, { states: ["stirred"], tomb: { positions: ["day"] } })).toBe(true);
+    expect(ok("tombState", { chart: M }, { states: ["idle"], tomb: { positions: ["day"] } })).toBe(true);
     expect(ok("tombState", ctx, { states: ["opened"], causedBy: ["luck"] })).toBe(false);
   });
 });

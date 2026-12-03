@@ -34,21 +34,49 @@ export interface PositionedPillar {
 export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "crossLayer";
 
 /**
- * 关系口径（1.2.0 起）：
- * - common（默认）：引擎原有的通行口径——六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑。
- * - mangpai：外部公开实现中的「盲派口径」（待视频确认，非课程定论）：
- *   破只有 子卯、卯午；子卯算破不算刑；不计自刑；三刑不全时 寅巳按穿、寅申按冲、巳申按合、丑未按冲
- *   （即这几对不再另列相刑），丑戌、未戌 两两仍按刑；三字齐全才列三刑。
- *   注：课程视频第 3 课只举过子卯、卯午两组相破（原话是「比如说」，未说只有这两组）。
+ * 关系口径（1.2.0 起；1.4.0 起默认 mangpai）：
+ * - mangpai（默认，1.4.0 起按课程视频核对）：
+ *   · 三刑只论丑未戌（第 5 课）：三字俱全（原局任意位置，不需相邻）列「三刑」（命占三刑），不论距离；
+ *     只见两字：丑未按冲（不另列刑），未戌、丑戌按刑；
+ *   · 寅巳申拆开各论（第 5 课）：寅巳按穿、巳申按合、寅申按冲；不列寅巳申三刑；
+ *   · 子卯只论破不论刑；没有自刑（第 5 课）；
+ *   · 相破只有子卯、卯午两组，且有条件，见 {@link BranchRelation.conditionStatus}（第 5 课）；
+ *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（第 4 课）；
+ *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（第 4 课 / 第 9 课两说，待站长裁定）。
+ * - common：引擎原有的通行口径（六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑、六害无条件），
+ *   1.3.0 及以前的默认，显式传入仍可用。
  * 暗合组数另见 extras 的 hiddenCombineMode，不在此处。
  */
 export type RelationProfile = "common" | "mangpai";
 
+/** 关系口径默认值（1.4.0 起 mangpai，依据课程视频第 4、5 课） */
+export const DEFAULT_RELATION_PROFILE: RelationProfile = "mangpai";
+
+/**
+ * 三合两字「拱」（申辰拱子、寅戌拱午、巳丑拱酉、亥未拱卯）的位置条件（1.4.0 起）：
+ * - adjacentOrWang（默认，保守）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱（第 4 课）。
+ *   原局字与岁运字之间（跨层）的拱在此档标「条件待判」。
+ * - anyPosition：不受宫位限制（第 9 课：年支也能参与拱、岁运与原局也能拱），原局隔两柱也算起作用。
+ * 两课说法冲突，站长尚未裁定，默认取保守档。只作用于 mangpai 口径。
+ */
+export type ArchMode = "adjacentOrWang" | "anyPosition";
+export const DEFAULT_ARCH_MODE: ArchMode = "adjacentOrWang";
+
 /** 关系检测选项 */
 export interface RelationOptions {
-  /** 关系口径（默认 common，结果与 1.1.0 完全一致，只多出 distance / effective 两个字段） */
+  /** 关系口径（默认 mangpai，见 {@link RelationProfile}） */
   profile?: RelationProfile;
+  /** 拱的位置条件（默认 adjacentOrWang，见 {@link ArchMode}） */
+  archMode?: ArchMode;
 }
+
+/**
+ * 有条件关系的判定结果（1.4.0 起，只在 mangpai 口径的 相破 / 六穿 / 拱 上给出）：
+ * - holds：成立（见面即成，或可算的条件已满足）；
+ * - pending：条件待判（条件涉及力量、寒暖等引擎现有能力算不了的因素），不当作已成立；
+ * - notMet：按可算的条件判不成立（此时 effective = false，关系仍列出供审计）。
+ */
+export type RelationConditionStatus = "holds" | "pending" | "notMet";
 
 /** 关系成员 */
 export interface RelationMember {
@@ -107,8 +135,17 @@ export interface BranchRelation {
   subtype?: string;
   /** 作用距离（1.2.0 起，见 {@link RelationDistance}） */
   distance?: RelationDistance;
-  /** 是否在原局起作用（1.2.0 起，见 StemRelation.effective） */
+  /**
+   * 是否起作用（1.2.0 起，见 StemRelation.effective）。1.4.0 起另有两处例外：
+   * conditionStatus = notMet 时为 false；mangpai 三刑全、anyPosition 档的拱不受隔两柱限制。
+   */
   effective?: boolean;
+  /** 有条件关系的判定（1.4.0 起，mangpai 口径的 相破 / 六穿 / 拱；其余关系不给） */
+  conditionStatus?: RelationConditionStatus;
+  /** 条件说明（成立 / 待判 / 不成立的理由） */
+  conditionNote?: string;
+  /** 取法依据（课程视频第几课） */
+  basis?: string;
 }
 
 /** 全部关系 */
@@ -163,14 +200,77 @@ export const BRANCH_HARMS: ReadonlyArray<readonly [Branch, Branch]> = [
 export const BRANCH_DESTRUCTIONS: ReadonlyArray<readonly [Branch, Branch]> = [
   ["子", "酉"], ["卯", "午"], ["辰", "丑"], ["未", "戌"], ["寅", "亥"], ["巳", "申"],
 ];
-/** mangpai 口径的相破（不分方向）：子卯、卯午（待视频确认） */
+/** mangpai 口径的相破（不分方向）：只有子卯、卯午两组（课程视频第 5 课明说只有两组） */
 export const BRANCH_DESTRUCTIONS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
   ["子", "卯"], ["卯", "午"],
 ];
-/** mangpai 口径下两字即刑的组（其余三刑成员两两不另列刑）：丑戌、未戌（待视频确认） */
+/** mangpai 口径下两字即刑的组：丑戌、未戌（丑未按冲，课程视频第 5 课） */
 export const BRANCH_PAIR_PUNISHMENTS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
   ["丑", "戌"], ["戌", "未"],
 ];
+/** mangpai 口径见面就穿的两组（课程视频第 4 课：无条件相穿） */
+export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]> = [["子", "未"], ["丑", "午"]];
+/**
+ * mangpai 口径有条件相穿（课程视频第 4 课）：[可穿者, 被穿者, 条件说明]。
+ * 方向按视频：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
+ */
+export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, string]> = [
+  ["寅", "巳", "须寅为湿木才穿，巳不穿寅"],
+  ["卯", "辰", "须卯极旺、辰极弱才穿，基本不穿"],
+  ["申", "亥", "须申极旺、亥弱才穿，亥不穿申，基本不穿"],
+  ["酉", "戌", "燥则戌克酉、戌旁有水则戌生酉、金水旺才酉穿戌"],
+];
+/** 拱：三合两端拱中神 [字1, 字2, 拱出之中神, 五行]（课程视频第 4、5 课） */
+export const BRANCH_ARCHES: ReadonlyArray<readonly [Branch, Branch, Branch, Element]> = [
+  ["申", "辰", "子", "水"], ["亥", "未", "卯", "木"], ["寅", "戌", "午", "火"], ["巳", "丑", "酉", "金"],
+];
+/** 旺点：月支、时支（课程视频第 4 课） */
+const WANG_POSITIONS: readonly string[] = ["month", "hour"];
+
+const BASIS_L5_PUNISH = "课程视频第5课：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
+const BASIS_L5_PO = "课程视频第5课：相破只有子卯、卯午两组，平时论相生，太寒、太多才成破";
+const BASIS_L4_HARM = "课程视频第4课：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
+const BASIS_ARCH = "课程视频第4课：拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；第9课：拱不受宫位限制。两说待站长裁定";
+
+/** mangpai 相破的条件判定（pillars 中位置为 month 的柱视为原局月令） */
+function destructionCondition(pillars: readonly PositionedPillar[], A: Branch, B: Branch): { status: RelationConditionStatus; note: string } {
+  const monthBranch = pillars.find((p) => p.position === "month")?.branch;
+  if (samePair(A, B, "子", "卯")) {
+    if (monthBranch === "卯") return { status: "notMet", note: "生在卯月，子卯基本不破（论子生卯）" };
+    return { status: "pending", note: "子卯平时论子生卯；水太多、太寒才成破，寒暖多寡待判" };
+  }
+  const hasXu = pillars.some((p) => isNatalPosition(p.position) && p.branch === "戌");
+  return {
+    status: "pending",
+    note: hasXu
+      ? "卯午平时论卯生午；太寒或太多才成破；原局有戌，午从戌出，若被库定义得很旺则不破，力量待判"
+      : "卯午平时论卯生午；太寒或太多才成破，寒暖多寡待判",
+  };
+}
+
+/** 拱的条件判定 */
+function archCondition(
+  a: PositionedPillar, b: PositionedPillar, mid: Branch, mode: ArchMode, monthBranch: Branch | undefined,
+): { status: RelationConditionStatus; note: string; anyPos: boolean } {
+  const pair = [a.branch, b.branch];
+  const isHaiWei = pair.includes("亥") && pair.includes("未");
+  const natalPair = isNatalPosition(a.position) && isNatalPosition(b.position);
+  if (mode === "adjacentOrWang" && !isHaiWei) {
+    if (!natalPair) return { status: "pending", note: "原局字与岁运字之间的拱，保守档下位置条件待判", anyPos: false };
+    const adjacent = pillarDistance(a.position, b.position) === "adjacent";
+    const bothWang = WANG_POSITIONS.includes(a.position) && WANG_POSITIONS.includes(b.position);
+    if (!adjacent && !bothWang) return { status: "notMet", note: "两字既不相邻、也不都在旺点（月支、时支），保守档不拱", anyPos: false };
+  }
+  const anyPos = mode === "anyPosition" || isHaiWei;
+  if (mid === "午") return { status: "pending", note: "寅戌拱火须原局火较旺、不湿不寒，否则只取象，待判", anyPos };
+  if (mid === "酉") {
+    const chouPos = a.branch === "丑" ? a.position : b.position;
+    const siPos = a.branch === "巳" ? a.position : b.position;
+    if (chouPos === "month" && siPos !== "month" && monthBranch === "丑") return { status: "holds", note: "丑在月令、巳不在令，巳丑拱酉成立", anyPos };
+    return { status: "pending", note: "巳丑拱酉须丑旺巳弱（最好丑在月令、巳不在令），力量待判", anyPos };
+  }
+  return { status: "holds", note: isHaiWei ? "亥未见面就拱" : "位置条件满足", anyPos };
+}
 
 /** 原局柱序（年 0、月 1、日 2、时 3） */
 const NATAL_ORDER: Record<string, number> = { year: 0, month: 1, day: 2, hour: 3 };
@@ -249,10 +349,14 @@ export function detectStemRelations(pillars: readonly PositionedPillar[], _opts:
   return out.map(withDistance);
 }
 
-/** 地支关系（两两 + 三元组）；opts.profile 见 {@link RelationProfile} */
+/** 地支关系（两两 + 三元组）；opts.profile 见 {@link RelationProfile}（默认 mangpai），opts.archMode 见 {@link ArchMode} */
 export function detectBranchRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): BranchRelation[] {
-  const mangpai = opts.profile === "mangpai";
+  const mangpai = (opts.profile ?? DEFAULT_RELATION_PROFILE) === "mangpai";
+  const archMode = opts.archMode ?? DEFAULT_ARCH_MODE;
+  const monthBranch = pillars.find((p) => p.position === "month")?.branch;
   const out: BranchRelation[] = [];
+  /** 距离之外另行决定 effective 的关系（mangpai 三刑全、anyPosition 档的拱） */
+  const forceEffective = new Set<BranchRelation>();
   const n = pillars.length;
   const mem = (p: PositionedPillar): RelationMember => ({ position: p.position, char: p.branch });
 
@@ -270,7 +374,18 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
       for (const [s, w, m, el] of BRANCH_TRIPLE_COMBINES) {
         if (samePair(A, B, s, w)) out.push({ type: "halfCombine", name: "半合", aliases: ["生旺半合"], subtype: "生旺半合", members, element: el });
         if (samePair(A, B, w, m)) out.push({ type: "halfCombine", name: "半合", aliases: ["旺墓半合"], subtype: "旺墓半合", members, element: el });
-        if (samePair(A, B, s, m)) out.push({ type: "archCombine", name: "拱合", aliases: ["生墓拱合", "半合（缺旺神）"], subtype: "生墓拱合", members, element: el });
+        if (samePair(A, B, s, m)) {
+          const r: BranchRelation = { type: "archCombine", name: "拱合", aliases: ["生墓拱合", "半合（缺旺神）", "拱"], subtype: "生墓拱合", members, element: el };
+          if (mangpai) {
+            const mid = BRANCH_ARCHES.find(([x, y]) => samePair(A, B, x, y))![2];
+            const c = archCondition(a, b, mid, archMode, monthBranch);
+            r.conditionStatus = c.status;
+            r.conditionNote = `拱出${mid}：${c.note}`;
+            r.basis = BASIS_ARCH;
+            if (c.anyPos && c.status !== "notMet") forceEffective.add(r);
+          }
+          out.push(r);
+        }
       }
       for (const [p, q, r, el] of BRANCH_DIRECTIONAL) {
         if (samePair(A, B, p, q) || samePair(A, B, q, r) || samePair(A, B, p, r)) {
@@ -281,39 +396,65 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
         if (samePair(A, B, x, y)) out.push({ type: "sixClash", name: "六冲", aliases: ["相冲"], members });
       }
       // 相刑（两两）
-      for (const [p, q, r, sub] of BRANCH_TRIPLE_PUNISHMENTS) {
-        if (mangpai) {
-          if (sub !== "恃势之刑") continue;
-          for (const [x, y] of BRANCH_PAIR_PUNISHMENTS_MANGPAI) {
-            if (A === x && B === y) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: a.position, to: b.position });
-            else if (B === x && A === y) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: b.position, to: a.position });
+      if (mangpai) {
+        for (const [x, y] of BRANCH_PAIR_PUNISHMENTS_MANGPAI) {
+          const base = { type: "punishment" as const, name: "相刑", aliases: ["刑"], subtype: "恃势之刑", members, basis: BASIS_L5_PUNISH };
+          if (A === x && B === y) out.push({ ...base, from: a.position, to: b.position });
+          else if (B === x && A === y) out.push({ ...base, from: b.position, to: a.position });
+        }
+      } else {
+        for (const [p, q, r, sub] of BRANCH_TRIPLE_PUNISHMENTS) {
+          const cyc: Array<[Branch, Branch]> = [[p, q], [q, r], [r, p]];
+          for (const [from, to] of cyc) {
+            if (A === from && B === to) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: a.position, to: b.position });
+            else if (B === from && A === to) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: b.position, to: a.position });
           }
-          continue;
         }
-        const cyc: Array<[Branch, Branch]> = [[p, q], [q, r], [r, p]];
-        for (const [from, to] of cyc) {
-          if (A === from && B === to) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: a.position, to: b.position });
-          else if (B === from && A === to) out.push({ type: "punishment", name: "相刑", aliases: ["刑"], subtype: sub, members, from: b.position, to: a.position });
-        }
-      }
-      {
         const [z, m] = BRANCH_ZI_MAO_PUNISHMENT;
-        if (!mangpai && samePair(A, B, z, m)) {
+        if (samePair(A, B, z, m)) {
           const zFirst = A === z;
           out.push({
             type: "punishment", name: "相刑", aliases: ["子卯刑", "刑"], subtype: "无礼之刑", members,
             from: zFirst ? a.position : b.position, to: zFirst ? b.position : a.position,
           });
         }
+        if (A === B && BRANCH_SELF_PUNISHMENT.includes(A)) {
+          out.push({ type: "selfPunishment", name: "自刑", aliases: ["刑"], members });
+        }
       }
-      if (!mangpai && A === B && BRANCH_SELF_PUNISHMENT.includes(A)) {
-        out.push({ type: "selfPunishment", name: "自刑", aliases: ["刑"], members });
+      // 穿（害）
+      if (mangpai) {
+        if (BRANCH_HARMS_UNCONDITIONAL.some(([x, y]) => samePair(A, B, x, y))) {
+          out.push({
+            type: "harm", name: "六害", aliases: ["相害", "相穿", "穿"], members,
+            conditionStatus: "holds", conditionNote: "见面就穿", basis: BASIS_L4_HARM,
+          });
+        }
+        for (const [x, y, note] of BRANCH_HARMS_CONDITIONAL) {
+          if (!samePair(A, B, x, y)) continue;
+          const xFirst = A === x;
+          out.push({
+            type: "harm", name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"], members,
+            from: xFirst ? a.position : b.position, to: xFirst ? b.position : a.position,
+            conditionStatus: "pending", conditionNote: `条件待判：${note}`, basis: BASIS_L4_HARM,
+          });
+        }
+      } else {
+        for (const [x, y] of BRANCH_HARMS) {
+          if (samePair(A, B, x, y)) out.push({ type: "harm", name: "六害", aliases: ["相害", "相穿", "穿"], members });
+        }
       }
-      for (const [x, y] of BRANCH_HARMS) {
-        if (samePair(A, B, x, y)) out.push({ type: "harm", name: "六害", aliases: ["相害", "相穿", "穿"], members });
-      }
-      for (const [x, y] of mangpai ? BRANCH_DESTRUCTIONS_MANGPAI : BRANCH_DESTRUCTIONS) {
-        if (samePair(A, B, x, y)) out.push({ type: "destruction", name: "相破", aliases: ["破"], members });
+      // 破
+      if (mangpai) {
+        for (const [x, y] of BRANCH_DESTRUCTIONS_MANGPAI) {
+          if (!samePair(A, B, x, y)) continue;
+          const c = destructionCondition(pillars, A, B);
+          out.push({ type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_L5_PO });
+        }
+      } else {
+        for (const [x, y] of BRANCH_DESTRUCTIONS) {
+          if (samePair(A, B, x, y)) out.push({ type: "destruction", name: "相破", aliases: ["破"], members });
+        }
       }
     }
   }
@@ -333,12 +474,24 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
           if (isSet(x, y, z)) out.push({ type: "directionalCombine", name: "三会", aliases: ["三会方", "会方"], members: orderBy(tri, [x, y, z]).map(mem), element: el });
         }
         for (const [x, y, z, sub] of BRANCH_TRIPLE_PUNISHMENTS) {
-          if (isSet(x, y, z)) out.push({ type: "triplePunishment", name: "三刑", aliases: ["三刑全"], subtype: sub, members: orderBy(tri, [x, y, z]).map(mem) });
+          if (!isSet(x, y, z)) continue;
+          if (mangpai && sub !== "恃势之刑") continue; // 盲派无寅巳申三刑（第 5 课）
+          const r: BranchRelation = { type: "triplePunishment", name: "三刑", aliases: mangpai ? ["三刑全", "命占三刑"] : ["三刑全"], subtype: sub, members: orderBy(tri, [x, y, z]).map(mem) };
+          if (mangpai) {
+            r.basis = BASIS_L5_PUNISH;
+            forceEffective.add(r);
+          }
+          out.push(r);
         }
       }
     }
   }
-  return out.map(withDistance);
+  return out.map((r) => {
+    withDistance(r);
+    if (forceEffective.has(r)) r.effective = true;
+    if (r.conditionStatus === "notMet") r.effective = false;
+    return r;
+  });
 }
 
 function orderBy(tri: PositionedPillar[], order: Branch[]): PositionedPillar[] {
@@ -360,7 +513,7 @@ export function detectRelationsWithExternal(
   opts: RelationOptions = {},
 ): RelationSet {
   const ext = new Set(external.map((p) => p.position));
-  const all = detectRelations([...natal, ...external], opts);
+  const all = detectRelations(natal.concat(external), opts);
   const keep = (r: { members: RelationMember[] }) => r.members.some((m) => ext.has(m.position));
   return { stems: all.stems.filter(keep), branches: all.branches.filter(keep) };
 }
@@ -379,6 +532,23 @@ export function tombBranchOf(element: Element, earthTomb: EarthTombBranch = "辰
     case "木": return "未";
     case "土": return earthTomb;
   }
+}
+
+/** 拱出的中神（两字为 申辰 / 亥未 / 寅戌 / 巳丑 之一时），否则 null */
+export function archMiddleOf(a: Branch, b: Branch): Branch | null {
+  const hit = BRANCH_ARCHES.find(([x, y]) => samePair(a, b, x, y));
+  return hit ? hit[2] : null;
+}
+
+/**
+ * 出处之库（五行归库，课程视频第 5 课）：水（壬癸亥子）出自辰、木（甲乙寅卯）出自未、
+ * 火（丙丁巳午）出自戌、金（庚辛申酉）出自丑。即寅归未、申归丑、亥归辰、巳归戌——按五行，不是三合库。
+ * 土字（戊己辰戌丑未）没有出处库，返回 null。
+ */
+export function originTombOf(char: Stem | Branch): Branch | null {
+  const el: Element | undefined = (STEM_ELEMENT as Record<string, Element>)[char] ?? (BRANCH_ELEMENT as Record<string, Element>)[char];
+  if (!el || el === "土") return null;
+  return tombBranchOf(el);
 }
 
 /** 墓库信息 */

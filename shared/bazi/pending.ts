@@ -21,9 +21,9 @@ import type { BaziChart } from "./chart";
 import { changshengStage, detectChangsheng, normalizeChangshengOptions, type ChangshengInfo, type ChangshengOptions } from "./changsheng";
 import { normalizeExtrasOptions } from "./extras";
 import {
-  DEFAULT_YIN_REN_MODE,
+  DEFAULT_ARCH_MODE, DEFAULT_RELATION_PROFILE, DEFAULT_YIN_REN_MODE,
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, detectRelations, xunKongOf,
-  type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type RelationProfile, type YinRenMode,
+  type ArchMode, type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type RelationOptions, type RelationProfile, type YinRenMode,
 } from "./relations";
 import {
   detectTombStates, normalizeTombStateOptions, tombOpenRelation, tombStatesOf,
@@ -38,9 +38,11 @@ import {
 
 /** 应期所需结构计算的选项（BaziInput.structure） */
 export interface StructureOptions {
-  /** 关系口径（默认 common，见 relations.RelationProfile） */
+  /** 关系口径（1.4.0 起默认 mangpai，见 relations.RelationProfile） */
   relationProfile?: RelationProfile;
-  /** 墓库状态机（earthTomb 取自 BaziInput.earthTomb，dayMaster 取自盘） */
+  /** 三合两字「拱」的位置条件（1.4.0 起，默认 adjacentOrWang，见 relations.ArchMode；同时用于墓库「拱出」） */
+  archMode?: ArchMode;
+  /** 墓库状态机（earthTomb 取自 BaziInput.earthTomb，dayMaster 取自盘，archMode 取自上一项） */
   tomb?: Omit<TombStateOptions, "earthTomb" | "dayMaster">;
   /** 虚实（rootMode 取自 extras.rootMode，yinRenMode / earthTomb 取自 BaziInput） */
   xushi?: Pick<XushiOptions, "rootScope" | "sittingSupportReal">;
@@ -53,6 +55,8 @@ export interface StructureOptions {
 /** 规范化后的结构选项 */
 export interface NormalizedStructureOptions {
   relationProfile: RelationProfile;
+  /** 1.4.0 起；更早的盘没有，读取时按默认补齐 */
+  archMode?: ArchMode;
   tomb: NormalizedTombStateOptions;
   xushi: Required<XushiOptions>;
   changsheng: Required<ChangshengOptions>;
@@ -65,9 +69,11 @@ export function normalizeStructureOptions(
   ctx: { earthTomb?: EarthTombBranch; yinRenMode?: YinRenMode; rootMode?: XushiOptions["rootMode"] } = {},
 ): NormalizedStructureOptions {
   const earthTomb = ctx.earthTomb ?? "辰";
-  const tomb = normalizeTombStateOptions({ ...(o.tomb ?? {}), earthTomb });
+  const archMode = o.archMode ?? o.tomb?.archMode ?? DEFAULT_ARCH_MODE;
+  const tomb = normalizeTombStateOptions({ ...(o.tomb ?? {}), earthTomb, archMode });
   return {
-    relationProfile: o.relationProfile ?? "common",
+    relationProfile: o.relationProfile ?? DEFAULT_RELATION_PROFILE,
+    archMode,
     tomb: { ...tomb, sixCombineNotClosing: tomb.sixCombineNotClosing.map(([a, b]) => [a, b] as const) },
     xushi: normalizeXushiOptions({ ...(o.xushi ?? {}), rootMode: ctx.rootMode ?? "course", yinRenMode: ctx.yinRenMode ?? DEFAULT_YIN_REN_MODE, earthTomb }),
     changsheng: normalizeChangshengOptions(o.changsheng),
@@ -86,8 +92,13 @@ export function structureOptionsOf(chart: PendingChartLike, override?: Structure
   const ctx = { earthTomb: input.earthTomb ?? "辰", yinRenMode: input.yinRenMode ?? DEFAULT_YIN_REN_MODE, rootMode: normalizeExtrasOptions(input.extras).rootMode };
   if (override) return normalizeStructureOptions(override, ctx);
   const s = input.structure;
-  if (s) return normalizeStructureOptions({ relationProfile: s.relationProfile, tomb: s.tomb, xushi: s.xushi, changsheng: s.changsheng, voidBasis: s.voidBasis }, ctx);
+  if (s) return normalizeStructureOptions({ relationProfile: s.relationProfile, archMode: s.archMode, tomb: s.tomb, xushi: s.xushi, changsheng: s.changsheng, voidBasis: s.voidBasis }, ctx);
   return normalizeStructureOptions({}, ctx);
+}
+
+/** 关系检测选项（口径 + 拱的位置条件） */
+export function relationOptionsOf(o: Pick<NormalizedStructureOptions, "relationProfile" | "archMode">): RelationOptions {
+  return { profile: o.relationProfile, archMode: o.archMode ?? DEFAULT_ARCH_MODE };
 }
 
 /** 盘的原局四柱（带位置） */
@@ -133,7 +144,7 @@ export function detectPendingStates(chart: PendingChartLike, override?: Structur
   const o = structureOptionsOf(chart, override);
   const natal = natalPillarsOf(chart);
   const out: PendingState[] = [];
-  const rel = detectRelations(natal, { profile: o.relationProfile });
+  const rel = detectRelations(natal, relationOptionsOf(o));
 
   for (const r of rel.stems) {
     if (r.effective === false) continue;
@@ -330,7 +341,7 @@ export function detectLayerStructure(
   const o = structureOptionsOf(chart);
   const natal = natalPillarsOf(chart);
   return {
-    tombStates: detectTombStates([...natal, ...external], { ...o.tomb, dayMaster: chart.dayMaster.stem }),
+    tombStates: detectTombStates(natal.concat(external), { ...o.tomb, dayMaster: chart.dayMaster.stem }),
     fillVirtual: detectFillVirtual(natal, current, o.xushi),
     pendingRelease: detectPendingRelease(chart, current),
   };

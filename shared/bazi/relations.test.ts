@@ -8,6 +8,8 @@
  *   这些公式是通行表格的已知规律，表格本身见《三命通会》《渊海子平》等通行命书（未逐页核对原书）。
  * - 刑、自刑、墓库、禄、羊刃、空亡、藏干、纳音：按通行命书表格手写期望（[T]，非程序推导）。
  * - 各派分歧处（午未合化、阴干羊刃、土墓）以选项暴露，测试覆盖每个选项。
+ * - 本文件的地支穷举测的是 common 口径（通行命书表），显式传 profile: "common"；
+ *   1.4.0 起默认的 mangpai 口径见 relationsProfile.test.ts。
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -23,9 +25,10 @@ import {
 
 const P = (position: string, gz: string): PositionedPillar => ({ position, stem: gz[0] as Stem, branch: gz[1] as Branch });
 /** 只含地支的两柱（天干随意取同一个以免干扰） */
+const COMMON = { profile: "common" } as const;
 const B2 = (a: Branch, b: Branch) => detectBranchRelations([
   { position: "a", stem: "甲", branch: a }, { position: "b", stem: "甲", branch: b },
-]);
+], COMMON);
 const S2 = (a: Stem, b: Stem) => detectStemRelations([
   { position: "a", stem: a, branch: "子" }, { position: "b", stem: b, branch: "子" },
 ]);
@@ -133,7 +136,7 @@ describe("三元组：三合、三会、三刑（220 个三元组穷举）[S]", 
   const fang = (i: number) => Math.floor(((i - 2 + 12) % 12) / 3);
   for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) {
     const tri = [BRANCHES[i], BRANCHES[j], BRANCHES[k]];
-    const rs = detectBranchRelations(tri.map((b, n) => ({ position: `p${n}`, stem: "甲" as Stem, branch: b })));
+    const rs = detectBranchRelations(tri.map((b, n) => ({ position: `p${n}`, stem: "甲" as Stem, branch: b })), COMMON);
     const san = i % 4 === j % 4 && j % 4 === k % 4;
     const hui = fang(i) === fang(j) && fang(j) === fang(k);
     const s = tri.join("");
@@ -154,7 +157,7 @@ describe("三元组：三合、三会、三刑（220 个三元组穷举）[S]", 
   it("三合局 4 个、三会 4 个、三刑 2 个，五行正确", () => {
     const all: Record<string, string> = {};
     for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) {
-      const rs = detectBranchRelations([i, j, k].map((x, n) => ({ position: `p${n}`, stem: "甲" as Stem, branch: BRANCHES[x] })));
+      const rs = detectBranchRelations([i, j, k].map((x, n) => ({ position: `p${n}`, stem: "甲" as Stem, branch: BRANCHES[x] })), COMMON);
       for (const r of rs) if (["tripleCombine", "directionalCombine", "triplePunishment"].includes(r.type)) {
         all[r.members.map((m) => m.char).join("")] = `${r.name}${r.element ?? r.subtype}`;
       }

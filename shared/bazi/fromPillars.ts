@@ -17,7 +17,7 @@
 import { BRANCHES, STEMS, STEM_ELEMENT, ganzhiIndex, stemYinYang, type Branch, type Stem } from "./constants";
 import { ENGINE_VERSION, buildBaziChart, getYearsContext, type BaziChart, type NamedPillars, type YearContext, type YearQuery } from "./chart";
 import { detectExtras, normalizeExtrasOptions, type ExtrasOptions } from "./extras";
-import { detectNatalStructure, normalizeStructureOptions, type StructureOptions } from "./pending";
+import { detectNatalStructure, normalizeStructureOptions, relationOptionsOf, type StructureOptions } from "./pending";
 import { makePillarDetail, type Gender, type LuckPillar, type LuckStartOffset } from "./luck";
 import {
   PILLAR_LABEL, computeFourPillars, computeTimeBasis, dayGanzhiIndex, fieldsToMs, hourPillarFromDayStem,
@@ -306,7 +306,7 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
   const earthTomb = input.earthTomb ?? "辰";
   const extrasOptions = normalizeExtrasOptions(input.extras);
   const structure = normalizeStructureOptions(input.structure, { earthTomb, yinRenMode, rootMode: extrasOptions.rootMode });
-  const relOpts = { profile: structure.relationProfile };
+  const relOpts = relationOptionsOf(structure);
   const luckStepsN = input.luckSteps ?? 12;
   const range = input.searchRange ?? { fromYear: 1900, toYear: 2100 };
   const dm = v.pillars.day.stem;

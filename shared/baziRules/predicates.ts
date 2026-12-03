@@ -311,6 +311,8 @@ interface AnyRel {
   /** 作用距离与原局是否起作用（伏吟 / 反吟不计距离） */
   distance?: RelationDistance;
   effective?: boolean;
+  /** 有条件关系（引擎 1.4.0 起：相破 / 有条件相穿 / 拱）的判定；pending 按「判不了」计 */
+  conditionStatus?: "holds" | "pending" | "notMet";
 }
 
 function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externalEnum> | undefined): AnyRel[] {
@@ -332,7 +334,7 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
       const members = r.members.map((m) => [{ position: posOf(m), layer: "branch" as const, char: m.char }]);
       let dir: [number, number] | undefined;
       if (r.type === "punishment" && r.from !== undefined) dir = r.from === r.members[0].position ? [0, 1] : [1, 0];
-      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r) });
+      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r), conditionStatus: r.conditionStatus });
     }
     if (s.fuyin === undefined || s.fanyin === undefined) continue;
     for (const r of [...s.fuyin, ...s.fanyin]) {
@@ -584,10 +586,12 @@ const relation = def({
           else if (m === "unknown") best = "unknown";
         }
       }
+      if (best === true && r.conditionStatus === "notMet") continue;
+      if (best === true && r.conditionStatus === "pending") best = "unknown"; // 条件待判的关系不当作已成立
       if (best === true) { known++; ev.push(relZh(ctx, r)); for (const m of r.members) for (const f of m) matched.push(f.char); }
       else if (best === "unknown") unknown++;
     }
-    const ok = decideCount(known, unknown, a.min, undefined, "关系成员涉及的羊刃 / 墓库归属未定");
+    const ok = decideCount(known, unknown, a.min, undefined, "关系成员涉及的羊刃 / 墓库归属未定，或关系条件待判");
     if (ok && (a.a?.role === "dayLu" || a.b?.role === "dayLu")) ev.push(...halfLuNote(ctx, matched));
     return { ok, evidenceZh: ev.length ? ev : [`未见所要求的关系（${a.types.join("/")}）`] };
   },

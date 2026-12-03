@@ -20,7 +20,7 @@ import {
   type ExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots,
 } from "./extras";
 import {
-  detectLayerStructure, detectNatalStructure, normalizeStructureOptions,
+  detectLayerStructure, detectNatalStructure, normalizeStructureOptions, relationOptionsOf, structureOptionsOf,
   type NormalizedStructureOptions, type PendingRelease, type PendingState, type StructureOptions,
 } from "./pending";
 import type { TombLayerSnapshot, TombState } from "./tombState";
@@ -72,7 +72,7 @@ export interface BaziInput {
   extras?: ExtrasOptions;
   /**
    * 应期所需结构计算的取法（1.2.0 起）：关系口径、墓库状态机、虚实、十二长生、空亡起旬。
-   * 各项默认见 pending.ts / tombState.ts / xushi.ts / changsheng.ts；关系口径默认 common（与 1.1.0 相同）。
+   * 各项默认见 pending.ts / tombState.ts / xushi.ts / changsheng.ts；关系口径 1.4.0 起默认 mangpai（课程视频第 4、5 课）。
    */
   structure?: StructureOptions;
 }
@@ -170,7 +170,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.3.0";
+export const ENGINE_VERSION = "bazi-engine/1.4.0";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -211,7 +211,7 @@ export function buildBaziChart(input: BaziInput): BaziChart {
   const earthTomb = input.earthTomb ?? "辰";
   const extrasOptions = normalizeExtrasOptions(input.extras);
   const structure = normalizeStructureOptions(input.structure, { earthTomb, yinRenMode, rootMode: extrasOptions.rootMode });
-  const relOpts = { profile: structure.relationProfile };
+  const relOpts = relationOptionsOf(structure);
   const trueSolar = input.trueSolarTime ?? input.longitude !== undefined;
   if (trueSolar && input.longitude === undefined) throw new Error("启用真太阳时需要提供出生地经度");
 
@@ -399,7 +399,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
     yinRenMode: chart.input.yinRenMode, earthTomb: chart.input.earthTomb,
   };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
-  const relOpts = { profile: chart.input.structure?.relationProfile ?? "common" };
+  const relOpts = relationOptionsOf(structureOptionsOf(chart));
   const out: YearContext[] = [];
   for (let y = from; y <= to; y++) {
     const steps = chart.luck.steps;

@@ -2,9 +2,10 @@
  * 墓库状态机测试。
  *
  * 期望值来源（诚实标注）：
- * [Z] 站长 2026-12-03 裁定：开库就是刑和冲；合基本上大多是闭库。
+ * [Z] 站长 2026-12-03 裁定：开库就是刑和冲；合基本上大多是闭库（冲就是开，不再有「冲墓待定」）。
  * [V] 课程视频定论：四库所属五行；合不能解冲；原局隔两柱、斜向不作用。
- * [T] 外部通行做法（待视频确认）：引动、入墓白名单、多而墓之、丑未入辰、冲到库中之字（clashCandidate）。
+ * [V5] 课程视频第 5 课：墓 / 库之分、字出来即开库、六合只闭墓及轻重、刑冲对照表、没有自刑。
+ * [T] 外部通行做法（待视频确认）：引动、入墓白名单、多而墓之、丑未入辰。
  * 夹具为自编四柱。
  */
 import { describe, expect, it } from "vitest";
@@ -16,64 +17,108 @@ const P = (position: string, gz: string): PositionedPillar => ({ position, stem:
 const natal = (...gz: string[]) => ["year", "month", "day", "hour"].map((n, i) => P(n, gz[i]));
 const at = (ts: TombState[], pos: string) => ts.find((t) => t.position === pos)!;
 
-describe("开闭 [Z][V]", () => {
-  it("相邻 辰戌冲：两库皆 opened", () => {
-    const ts = tombStatesOf(natal("甲辰", "甲戌", "丁卯", "丁卯"));
+describe("开闭 [Z][V][V5]", () => {
+  it("相邻 辰戌冲：两库皆 opened；刑冲开库标力量待判", () => {
+    const ts = tombStatesOf(natal("甲辰", "甲戌", "庚申", "庚申"));
     expect(at(ts, "year").state).toBe("opened");
-    expect(at(ts, "month").causes.find((c) => c.effective)!.relation).toBe("sixClash");
+    const c = at(ts, "month").causes.find((x) => x.relation === "sixClash")!;
+    expect([c.effective, c.strengthPending]).toEqual([true, true]);
   });
-  it("丑戌、未戌 刑开；丑未 冲开", () => {
-    expect(at(tombStatesOf(natal("乙丑", "丙戌", "丁卯", "丁卯")), "year").causes[0].relation).toBe("punishment");
-    expect(at(tombStatesOf(natal("乙丑", "丙戌", "丁卯", "丁卯")), "year").state).toBe("opened");
-    expect(at(tombStatesOf(natal("乙未", "丙戌", "丁卯", "丁卯")), "month").state).toBe("opened");
-    expect(at(tombStatesOf(natal("乙丑", "丁未", "丁卯", "丁卯")), "year").state).toBe("opened");
+  it("丑戌、未戌 刑开；丑未 冲开；对照表外（辰丑）不开", () => {
+    expect(at(tombStatesOf(natal("乙丑", "壬戌", "己卯", "己卯")), "year").causes.filter((c) => c.effect === "open").map((c) => c.relation)).toEqual(["punishment"]);
+    expect(at(tombStatesOf(natal("己丑", "戊戌", "己巳", "己巳")), "year").state).toBe("opened");
+    expect(at(tombStatesOf(natal("己未", "戊戌", "己巳", "己巳")), "month").state).toBe("opened");
+    expect(at(tombStatesOf(natal("己丑", "丁未", "己巳", "己巳")), "year").state).toBe("opened");
     expect(tombOpenRelation("辰", "丑")).toBeNull();
     expect(tombOpenRelation("辰", "戌")).toBe("sixClash");
+    expect(tombOpenRelation("辰", "辰", { selfPunishment: "open" })).toBeNull();
   });
-  it("隔两柱（年辰 时戌）原局不作用：idle，冲列出但 effective = false", () => {
+  it("隔两柱（年辰 时戌）原局不作用：仍是墓、idle，冲列出但 effective = false", () => {
     const t = at(tombStatesOf(natal("丙辰", "丁卯", "丁卯", "戊戌")), "year");
-    expect(t.state).toBe("idle");
+    expect([t.kind, t.state]).toEqual(["mu", "idle"]);
     expect(t.causes.map((c) => `${c.relation}:${c.distance}:${c.effective}`)).toEqual(["sixClash:gap2:false"]);
   });
-  it("六合闭库：月酉 日辰 → closed；sixCombineNotClosing 例外位 → 只算引动", () => {
-    const n = natal("丁卯", "辛酉", "壬辰", "丁卯");
-    expect(at(tombStatesOf(n), "day").state).toBe("closed");
+  it("六合只闭墓：月酉 日辰（无水）→ closed（辰酉轻）；sixCombineNotClosing 例外位 → 只算引动", () => {
+    const n = natal("丁卯", "辛酉", "戊辰", "丁卯");
+    const t = at(tombStatesOf(n), "day");
+    expect([t.kind, t.state]).toEqual(["mu", "closed"]);
+    expect(t.causes.find((c) => c.relation === "sixCombine")!.closeWeight).toBe("light");
     expect(at(tombStatesOf(n, { sixCombineNotClosing: [["辰", "酉"]] }), "day").state).toBe("stirred");
   });
+  it("闭的轻重：午未、子丑 heavy；卯戌基本不论（不闭）", () => {
+    const wu = at(tombStatesOf(natal("戊午", "己未", "戊辰", "己巳")), "month");
+    expect([wu.state, wu.causes.find((c) => c.relation === "sixCombine")!.closeWeight]).toEqual(["closed", "heavy"]);
+    const zi = at(tombStatesOf(natal("戊子", "己丑", "戊辰", "己卯")), "month");
+    expect([zi.state, zi.causes.find((c) => c.relation === "sixCombine")!.closeWeight]).toEqual(["closed", "heavy"]);
+    const mao = at(tombStatesOf(natal("辛卯", "庚戌", "庚申", "辛酉")), "month");
+    expect([mao.kind, mao.state]).toEqual(["mu", "idle"]);
+    expect(mao.causes.find((c) => c.relation === "sixCombine")!).toMatchObject({ effect: "none", closeWeight: "negligible" });
+  });
+  it("已是库（有字出来）闭不了：月酉 日辰 年壬 → opened，六合记 none", () => {
+    const t = at(tombStatesOf(natal("壬寅", "辛酉", "戊辰", "丁卯")), "day");
+    expect([t.kind, t.state]).toEqual(["ku", "opened"]);
+    expect(t.causes.find((c) => c.relation === "sixCombine")!.effect).toBe("none");
+  });
   it("合不能解冲：已被合闭的辰，流年戌来冲 → opened", () => {
-    const layers = detectTombStates([...natal("丁卯", "辛酉", "壬辰", "丁卯"), P("annual", "甲戌")]);
+    const layers = detectTombStates([...natal("丁卯", "辛酉", "戊辰", "丁卯"), P("annual", "甲戌")]);
     expect(layers.map((l) => `${l.layer}:${at(l.tombs, "day").state}`)).toEqual(["natal:closed", "annual:opened"]);
     const open = at(layers[1].tombs, "day").causes.find((c) => c.effect === "open")!;
-    expect([open.layer, open.distance, open.by[0].position]).toEqual(["annual", "crossLayer", "annual"]);
+    expect([open.relation, open.layer, open.distance, open.by[0].position]).toEqual(["sixClash", "annual", "crossLayer", "annual"]);
   });
 });
 
-describe("引动与待定 [T]", () => {
-  it("半合 子辰、拱 申辰：stirred", () => {
-    expect(at(tombStatesOf(natal("丁卯", "丙子", "甲辰", "丁卯")), "day").state).toBe("stirred");
-    expect(at(tombStatesOf(natal("丁卯", "庚申", "甲辰", "丁卯")), "day").causes.map((c) => c.relation)).toContain("archCombine");
+describe("墓与库、出来的字 [V5]", () => {
+  const em = (t: TombState) => t.emerged.map((e) => `${e.position}:${e.kind}:${e.char}${e.conditional ? "?" : ""}`);
+  it("原局无该五行之字、无刑冲 → 墓；天干透出、地支见同五行（不论距离）→ 库且开", () => {
+    expect(at(tombStatesOf(natal("丁卯", "丁卯", "甲辰", "丁卯")), "day").kind).toBe("mu");
+    const t = at(tombStatesOf(natal("癸卯", "丁卯", "甲辰", "丁亥")), "day");
+    expect([t.kind, t.state]).toEqual(["ku", "opened"]);
+    expect(em(t)).toEqual(["year:stem:癸", "hour:branch:亥"]);
   });
-  it("三合全 申子辰：列 tripleCombine，仍是 stirred", () => {
-    const t = at(tombStatesOf(natal("庚申", "丙子", "甲辰", "丁卯")), "day");
-    expect(t.state).toBe("stirred");
-    expect(t.causes.filter((c) => c.relation === "tripleCombine")).toHaveLength(1);
+  it("拱出的字也算出来：月申 日辰 相邻拱子 → 辰为库", () => {
+    const t = at(tombStatesOf(natal("丁卯", "戊申", "甲辰", "丁卯")), "day");
+    expect(em(t)).toEqual(["month:arch:子"]);
+    expect([t.kind, t.state]).toEqual(["ku", "opened"]);
   });
-  it("天干冲：库所在柱壬被丙冲 → stirred；stemClashOpens → opened", () => {
-    const n = natal("丁卯", "丙寅", "壬辰", "丁卯");
+  it("保守档下年申 日辰不拱 → 仍是墓；anyPosition 档 → 拱出、为库", () => {
+    const n = natal("戊申", "丁卯", "甲辰", "丁卯");
+    expect(at(tombStatesOf(n), "day").kind).toBe("mu");
+    expect(at(tombStatesOf(n, { archMode: "anyPosition" }), "day").kind).toBe("ku");
+  });
+  it("条件待判的拱（寅戌拱午）不计入墓库之分，给 kindNote", () => {
+    const t = at(tombStatesOf(natal("戊寅", "甲戌", "庚申", "庚申")), "month");
+    expect(em(t)).toEqual(["year:arch:午?"]);
+    expect(t.kind).toBe("mu");
+    expect(t.kindNote).toContain("待判");
+  });
+  it("被刑冲也是库（金库丑被未冲）", () => {
+    const t = at(tombStatesOf(natal("己丑", "己未", "丙午", "丁巳")), "year");
+    expect([t.kind, t.state]).toEqual(["ku", "opened"]);
+  });
+});
+
+describe("引动 [T]、取消的旧状态 [Z][V5]", () => {
+  it("半合 子辰：子是出来的字 → opened（同时列半合引动）", () => {
+    const t = at(tombStatesOf(natal("丁卯", "丙子", "甲辰", "丁卯")), "day");
+    expect(t.state).toBe("opened");
+    expect(t.causes.map((c) => c.relation)).toContain("halfCombine");
+  });
+  it("天干冲：墓所在柱之干被冲 → stirred；stemClashOpens → opened", () => {
+    const n = natal("辛酉", "庚申", "甲戌", "癸酉");
     expect(at(tombStatesOf(n), "day").state).toBe("stirred");
     expect(at(tombStatesOf(n, { stemClashOpens: true }), "day").state).toBe("opened");
   });
-  it("辰辰自刑：默认引动；selfPunishment = open 时开", () => {
+  it("没有自刑：辰辰不再引动（selfPunishment 选项不再生效）", () => {
     const n = natal("甲辰", "丙辰", "丁卯", "丁卯");
-    expect(at(tombStatesOf(n), "year").state).toBe("stirred");
-    expect(at(tombStatesOf(n, { selfPunishment: "open" }), "year").state).toBe("opened");
+    expect(at(tombStatesOf(n), "year").state).toBe("idle");
+    expect(at(tombStatesOf(n, { selfPunishment: "open" }), "year").state).toBe("idle");
   });
-  it("冲到库中所收之字：亥入辰，巳冲亥 → clashCandidate；entrantClash = false → idle", () => {
+  it("不再有「冲墓待定」：亥入辰、巳冲亥 → 亥已出来，opened，无 entrantClash", () => {
     const n = natal("丁巳", "乙亥", "甲辰", "丁卯");
     const t = at(tombStatesOf(n), "day");
-    expect(t.state).toBe("clashCandidate");
-    expect(t.causes.find((c) => c.relation === "entrantClash")!.by.map((m) => m.char)).toEqual(["亥", "巳"]);
-    expect(at(tombStatesOf(n, { entrantClash: false }), "day").state).toBe("idle");
+    expect(t.state).toBe("opened");
+    expect(t.causes.some((c) => c.relation === "entrantClash")).toBe(false);
+    expect(at(tombStatesOf(n, { entrantClash: false }), "day").state).toBe("opened");
   });
   it("无事：idle", () => {
     expect(at(tombStatesOf(natal("丁卯", "丁卯", "甲辰", "丁卯")), "day").state).toBe("idle");

@@ -20,7 +20,7 @@ import {
 } from "./relations";
 import { getSolarTermsOfYear, type SolarTermInstant } from "./solarTerms";
 import type { PillarDetail } from "./types";
-import { detectLayerStructure, type PendingRelease } from "./pending";
+import { detectLayerStructure, relationOptionsOf, structureOptionsOf, type PendingRelease } from "./pending";
 import type { TombLayerSnapshot } from "./tombState";
 import type { FillVirtualEvent } from "./xushi";
 
@@ -144,7 +144,7 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
     earthTomb: chart.input?.earthTomb ?? "辰",
   };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
-  const relOpts = { profile: chart.input?.structure?.relationProfile ?? "common" };
+  const relOpts = relationOptionsOf(structureOptionsOf(chart));
   const steps = (chart.luck?.steps ?? []) as StepLike[];
   const starts = steps.map((s) => stepStartUtcMs(chart, s));
   const precise = steps.length > 0 && starts.every((x) => x !== null);

@@ -103,7 +103,16 @@ describe("relation", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { positions: ["day"] }, b: { tenGods: ["财"] } })).toBe(true);
     expect(ok("relation", ctxA, { types: ["sixClash"], pairs: [["卯", "酉"]] })).toBe(false);
     expect(ok("relation", ctxA, { types: ["destruction", "punishment"], pairs: [["卯", "午"], ["子", "卯"]] })).toBe(false);
-    expect(ok("relation", ctxA, { types: ["destruction"], pairs: [["寅", "亥"]] })).toBe(true);
+    // 1.4.0 起默认 mangpai 口径：相破只有子卯、卯午（课程视频第 5 课），寅亥不论破
+    expect(ok("relation", ctxA, { types: ["destruction"], pairs: [["寅", "亥"]] })).toBe(false);
+  });
+  it("有条件关系：条件待判的相破判不了；卯月子卯不破；子未见面就穿", () => {
+    const pend = { chart: chartOf(["甲子", "丙寅", "丁卯", "丙午"], "male") };
+    expect(() => run("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]] })).toThrow(BaziUndeterminedError);
+    const maoMonth = { chart: chartOf(["甲子", "丁卯", "庚子", "丙子"], "male") };
+    expect(ok("relation", maoMonth, { types: ["destruction"] })).toBe(false);
+    const ziWei = { chart: chartOf(["甲子", "辛未", "庚子", "丙子"], "male") };
+    expect(ok("relation", ziWei, { types: ["harm"], pairs: [["子", "未"]] })).toBe(true);
   });
   it("羊刃 / 禄 角色", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { role: "yangRen" } })).toBe(true); // 午被子冲
