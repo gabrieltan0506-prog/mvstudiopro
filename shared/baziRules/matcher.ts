@@ -35,7 +35,7 @@ import {
   type TimingSignal, type TriggerDayGroup, type YearContext,
 } from "../bazi";
 import {
-  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, RELATIONSHIP_ONLY_PREDICATES, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck,
+  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, RELATIONSHIP_ONLY_PREDICATES, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck, luckLayersAt,
   dayLuInfo, natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
 } from "./predicates";
 import type {
@@ -586,12 +586,12 @@ function monthGregorianOf(m: MonthContext): NonNullable<BaziTimingCandidate["mon
  */
 function yearCtxForMonth(chart: BaziChart, y: YearContext | undefined, m: MonthContext): YearContext | undefined {
   if (!y) return y;
-  const ml = currentLuck(m);
-  const yl = currentLuck(y);
-  if ((ml ? ml.ganzhi : null) === (yl ? yl.ganzhi : null)) return y;
+  // 1.8.1 起按当月实际当令的大运柱（luckLayers，只带当令那一半）比较；不同（交运 / 干转支所在年）就按当月重算
+  const sig = (ls: readonly PositionedPillar[]) => ls.map((l) => `${l.stem}${l.branch}:${l.only ?? "whole"}`).sort().join("|");
+  const mLayers = luckLayersAt({ month: m });
+  if (sig(mLayers) === sig(luckLayersAt({ year: y }))) return y;
   const natal = natalPillarsOf(chart);
-  const external: PositionedPillar[] = [];
-  if (ml) external.push({ position: "luck", stem: ml.stem, branch: ml.branch });
+  const external: PositionedPillar[] = mLayers.slice();
   external.push({ position: "annual", stem: y.annual.stem, branch: y.annual.branch });
   const ex = detectExtrasWithExternal(natal, external, {
     ...normalizeExtrasOptions(chart.input?.extras), yinRenMode: chart.input.yinRenMode, earthTomb: chart.input?.earthTomb ?? "辰",
@@ -600,6 +600,7 @@ function yearCtxForMonth(chart: BaziChart, y: YearContext | undefined, m: MonthC
   return {
     ...y,
     relations: detectRelationsWithExternal(natal, external, relationOptionsOf(structureOptionsOf(chart))),
+    luckLayers: mLayers,
     hiddenCombines: ex.hiddenCombines, selfCombines: ex.selfCombines, fuyin: ex.fuyin, fanyin: ex.fanyin,
   };
 }
@@ -1077,11 +1078,10 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     const hitS = signalCache.get(key);
     if (hitS) return hitS;
     const y = yearCtx(year);
-    const luckP = month ? currentLuck(month) : y ? currentLuck(y) : null;
     const ann = month ? month.annual : y ? y.annual : annualPillar(year, dm);
     const out = detectTimingSignals({
       natal: natalPillars,
-      luck: luckP ? { position: "luck", stem: luckP.stem, branch: luckP.branch } : null,
+      luck: luckLayersAt({ month: month ?? undefined, year: y ?? undefined }), // 只放当令的一半（1.8.1 起）
       annual: { position: "annual", stem: ann.stem, branch: ann.branch },
       monthFlow: month ? { position: "monthFlow", stem: month.monthFlow.stem, branch: month.monthFlow.branch } : null,
       dayMaster: dm, tomb: tombOpts,

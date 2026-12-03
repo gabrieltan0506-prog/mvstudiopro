@@ -2,7 +2,7 @@
  * 八字排盘总入口：buildBaziChart(input)。
  */
 import { detectFromTomb, type FromTombHit } from "./fromTomb";
-import { STEM_ELEMENT, stemYinYang, type Element, type Stem, type YinYang } from "./constants";
+import { STEM_ELEMENT, stemYinYang, type Branch, type Element, type Stem, type YinYang } from "./constants";
 import { annualPillar, computeLuck, makePillarDetail, type Gender, type LuckInfo, type LuckPillar } from "./luck";
 import { resolveChinaDst, type ChinaDstPeriod } from "./chinaDst";
 import { gregorianToLunar, lunarToGregorian, type LunarDateInfo } from "./lunar";
@@ -27,7 +27,8 @@ import {
 import type { TombLayerSnapshot, TombState } from "./tombState";
 import type { FillVirtualEvent, VirtualStemInfo } from "./xushi";
 import type { ChangshengInfo } from "./changsheng";
-import { luckPartsOrBoth, type TimingOptions } from "./timing";
+import { luckLayersOf, luckPartsOrBoth, luckSegmentInfos, type LuckSegmentInfo, type TimingOptions } from "./timing";
+export type { LuckSegmentInfo } from "./timing";
 
 /** 排盘输入 */
 export interface BaziInput {
@@ -173,6 +174,7 @@ export interface ChinaDstInfo {
 }
 
 export const ENGINE_VERSION = "bazi-engine/1.8.1";
+
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -342,12 +344,17 @@ export interface YearContext {
   beforeFirstLuck: boolean;
   /**
    * 原局 + 大运 + 流年 中，涉及大运或流年的关系。
-   * 1.8.1 起按分运：前五年（运干当令）含运支的关系（含运支参与凑成的三合 / 三会 / 拱）、后五年含运干的关系，
-   * 照列但标 effective = false、ineffectiveReason = "luckHalf"（见 luckParts）。
+   * 1.8.1 起按分运（取法总则第 11 条）：只用当令那一半的大运柱检测（见 luckLayers）——前五年不看运支、后五年不看运干，
+   * 不当令那一半参与的关系、凑成的局、所在库的开闭都不出现；交运之年 / 干转支之年两段的大运柱都参与，
+   * 各自只在自己那一段当令，具体月份见 luckSegments。本字段及下列各字段同此口径。
    */
   relations: RelationSet;
-  /** 关系检测所用大运当令的部分（1.8.1 起）：null = 两半都看（干转支之年、统看、未起运） */
+  /** 关系检测所用（当年 1 月 1 日起所行 / 交运后）大运当令的部分（1.8.1 起）：null = 两半都看（干转支之年、统看、未起运） */
   luckParts: Array<"stem" | "branch"> | null;
+  /** 本干支年（立春起）内的大运分段：交运、干转支处断开，每段哪一半当令、覆盖哪几个流月（1.8.1 起） */
+  luckSegments: LuckSegmentInfo[];
+  /** 实际参与检测的大运柱（带 only = 当令的一半；1.8.1 起） */
+  luckLayers: PositionedPillar[];
   /** 原局 + 大运 + 流年 的墓库、禄刃、空亡（含外来柱） */
   tombs: TombInfo[];
   luRen: LuRenHit[];
@@ -423,12 +430,18 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       return rest;
     };
     const annual = annualPillar(y, dm);
-    const current = transition ?? luck; // 关系检测按交运后的大运（交运年取新运）
-    const external: PositionedPillar[] = [];
-    if (current) external.push({ position: "luck", stem: current.stem, branch: current.branch });
+    const current = transition ?? luck;
+    // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本干支年内每段只放当令那一半的大运柱（luckLayersOf）
+    let lk: ReturnType<typeof luckLayersOf> | null = null;
+    try {
+      lk = luckLayersOf(chart, { ganzhiYear: y }, timingOptions);
+    } catch {
+      lk = null; // 超出历表范围：退回整柱
+    }
+    const luckLayers: PositionedPillar[] = lk ? lk.layers : current ? [{ position: "luck", stem: current.stem, branch: current.branch }] : [];
+    const external: PositionedPillar[] = luckLayers.slice();
     external.push({ position: "annual", stem: annual.stem, branch: annual.branch });
     const all = [...natal, ...external];
-    // 分运（天干管前五年、地支管后五年）：与 getTimingContext / 匹配器同一口径（luckPartsInEffect），干转支之年两半都看
     const luckParts = current ? luckPartsOrBoth(chart, { ganzhiYear: y }, current.step, timingOptions) : null;
     out.push({
       year: y,
@@ -436,13 +449,15 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       luck: strip(luck),
       luckAfterTransition: strip(transition),
       beforeFirstLuck: !luck && !transition,
-      relations: detectRelationsWithExternal(natal, external, { ...relOpts, luckParts }),
+      relations: detectRelationsWithExternal(natal, external, relOpts),
       luckParts,
+      luckSegments: lk ? luckSegmentInfos(lk.segments, y) : [],
+      luckLayers,
       tombs: detectTombs(all, chart.input.earthTomb),
       luRen: detectLuRen(all, chart.input.yinRenMode),
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
-      ...detectExtrasWithExternal(natal, external, { ...extrasOpts, luckParts }),
-      ...detectLayerStructure(chart, external, external, luckParts),
+      ...detectExtrasWithExternal(natal, external, extrasOpts),
+      ...detectLayerStructure(chart, external, external),
       fromTomb: detectFromTomb(natal, external),
     });
   }

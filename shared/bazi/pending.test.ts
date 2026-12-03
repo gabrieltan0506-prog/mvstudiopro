@@ -135,10 +135,9 @@ describe("接入 chart / months / fromPillars [S]", () => {
       expect(y.tombStates.map((l) => l.layer)).toEqual(y.luck || y.luckAfterTransition ? ["natal", "luck", "annual"] : ["natal", "annual"]);
       for (const r of y.pendingRelease) expect(["luck", "annual"]).toContain(r.by.position);
       for (const f of y.fillVirtual) expect(["luck", "annual"]).toContain(f.by.position);
-      const external = y.tombStates.length === 3
-        ? [P("luck", (y.luckAfterTransition ?? y.luck)!.ganzhi), P("annual", y.annual.ganzhi)]
-        : [P("annual", y.annual.ganzhi)];
-      expect({ tombStates: y.tombStates, fillVirtual: y.fillVirtual, pendingRelease: y.pendingRelease }).toEqual(detectLayerStructure(c, external, external, y.luckParts));
+      // 1.8.1 起：大运层只放当令那一半（luckLayers，交运 / 干转支之年两段各一根）
+      const external = y.luckLayers.concat([P("annual", y.annual.ganzhi)]);
+      expect({ tombStates: y.tombStates, fillVirtual: y.fillVirtual, pendingRelease: y.pendingRelease }).toEqual(detectLayerStructure(c, external, external));
     }
   });
   it("MonthContext：四层快照；解除只由流月引起", () => {

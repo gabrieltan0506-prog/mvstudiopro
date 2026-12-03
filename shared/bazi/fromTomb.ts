@@ -13,7 +13,7 @@
  * - 地支的阴阳按本气之干（子癸、午丁为阴，亥壬、巳丙为阳），与「卯同乙、寅同甲」一致。
  */
 import { HIDDEN_STEMS, STEM_ELEMENT, stemYinYang, type Branch, type Element, type Stem, type YinYang } from "./constants";
-import { isNatalPosition, type Position, type PositionedPillar } from "./relations";
+import { branchActive, isNatalPosition, stemActive, type Position, type PositionedPillar } from "./relations";
 
 /** 从库中出的判定：certain = 必出；related = 有关系（降一档） */
 export type FromTombLevel = "certain" | "related";
@@ -60,7 +60,9 @@ export function detectFromTomb(natal: readonly PositionedPillar[], external: rea
     for (let j = 0; j < external.length; j++) {
       const e = external[j];
       if (isNatalPosition(e.position)) continue;
-      const items: Array<{ kind: "stem" | "branch"; char: string }> = [{ kind: "stem", char: e.stem }, { kind: "branch", char: e.branch }];
+      const items: Array<{ kind: "stem" | "branch"; char: string }> = [];
+      if (stemActive(e)) items.push({ kind: "stem", char: e.stem });
+      if (branchActive(e)) items.push({ kind: "branch", char: e.branch });
       for (let k = 0; k < items.length; k++) {
         const it = items[k];
         const key = charKey(it.kind, it.char);

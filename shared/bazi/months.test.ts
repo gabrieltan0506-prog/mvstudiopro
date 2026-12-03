@@ -97,7 +97,7 @@ describe("结构 [S]", () => {
     const m = getMonthsContext(c, 2024)[3];
     const ctx = [
       ...c.pillarNames.map((n) => ({ position: n, stem: c.pillars[n].stem, branch: c.pillars[n].branch })),
-      ...(m.luckAfterTransition ?? m.luck ? [{ position: "luck", stem: (m.luckAfterTransition ?? m.luck)!.stem, branch: (m.luckAfterTransition ?? m.luck)!.branch }] : []),
+      ...m.luckLayers, // 1.8.1 起：只带当令那一半的大运柱
       { position: "annual", stem: m.annual.stem, branch: m.annual.branch },
     ];
     const ex = detectExtrasWithExternal(ctx, [{ position: MONTH_FLOW_POSITION, stem: m.monthFlow.stem, branch: m.monthFlow.branch }]);

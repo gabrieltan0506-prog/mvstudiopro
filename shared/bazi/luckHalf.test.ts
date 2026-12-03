@@ -20,26 +20,30 @@ const LUCK = [{ ganzhi: "癸酉", startYear: 2052 }, { ganzhi: "甲戌", startYe
 const C = chartOf(["丙寅", "丙午", "甲辰", "己巳"], "male", { luck: LUCK });
 
 describe("流年上下文按分运（getYearsContext）", () => {
-  it("前五年：运支的冲合、运支凑成的三合与拱都标 luckHalf 不生效；运干与原局照常", () => {
+  it("前五年：运支不参与任何检测——冲合、凑成的三合与拱、禄根、从库出都不出现；运干与原局照常", () => {
     const y = getYearsContext(C, { year: 2063 })[0];
     expect(y.luckParts).toEqual(["stem"]);
-    for (const s of ["sixClash:day辰luck戌", "halfCombine:month午luck戌", "archCombine:year寅luck戌", "tripleCombine:year寅month午luck戌"]) {
-      expect(find(y.relations.branches, s), s).toMatchObject({ effective: false, ineffectiveReason: "luckHalf" });
+    expect(y.luckLayers).toEqual([{ position: "luck", stem: "甲", branch: "戌", only: "stem" }]);
+    for (const s of ["sixClash:day辰luck戌", "halfCombine:month午luck戌", "archCombine:year寅luck戌", "tripleCombine:year寅month午luck戌", "punishment:luck戌annual未"]) {
+      expect(find(y.relations.branches, s), s).toBeUndefined();
     }
     expect(find(y.relations.stems, "stemCombine:hour己luck甲")!.effective).not.toBe(false);
-    // 运岁之间的仍按运岁不作用标
-    expect(find(y.relations.branches, "punishment:luck戌annual未")).toMatchObject({ effective: false, ineffectiveReason: "luckAnnual" });
+    // 全部字段里都找不到运支戌
+    expect(JSON.stringify({ ...y, luck: null, luckAfterTransition: null, luckLayers: null, luckSegments: null })).not.toMatch(/"luck","char":"戌"|"branchPosition":"luck"|"position":"luck","kind":"branch"/);
   });
-  it("后五年：运干的关系标 luckHalf 不生效，运支的关系与成局生效", () => {
+  it("后五年：运干不参与，运支的关系与成局生效", () => {
     const y = getYearsContext(C, { year: 2069 })[0];
     expect(y.luckParts).toEqual(["branch"]);
-    expect(find(y.relations.stems, "stemCombine:hour己luck甲")).toMatchObject({ effective: false, ineffectiveReason: "luckHalf" });
+    expect(find(y.relations.stems, "stemCombine:hour己luck甲")).toBeUndefined();
+    expect(y.roots.some((r) => r.position === "luck")).toBe(false);
     expect(find(y.relations.branches, "tripleCombine:year寅month午luck戌")!.effective).toBe(true);
     expect(find(y.relations.branches, "sixClash:day辰luck戌")!.effective).toBe(true);
   });
-  it("干转支之年两半都看（luckParts = null）", () => {
+  it("干转支之年两半都列，各管一段（luckSegments 标出各段）", () => {
     const y = getYearsContext(C, { year: 2067 })[0];
     expect(y.luckParts).toBeNull();
+    expect(y.luckLayers.map((l) => l.only)).toEqual(["stem", "branch"]);
+    expect(y.luckSegments.map((g) => g.half)).toEqual(["stem", "branch"]);
     expect(find(y.relations.branches, "sixClash:day辰luck戌")!.effective).toBe(true);
     expect(find(y.relations.stems, "stemCombine:hour己luck甲")!.effective).not.toBe(false);
   });
@@ -47,7 +51,7 @@ describe("流年上下文按分运（getYearsContext）", () => {
     const dayAt = (year: number, layer: string) => getYearsContext(C, { year })[0].tombStates.find((l) => l.layer === layer)!.tombs.find((t) => t.position === "day")!;
     const early = dayAt(2064, "luck");
     expect([early.kind, early.state]).toEqual(["mu", "idle"]);
-    expect(early.causes.find((c) => c.relation === "sixClash")).toMatchObject({ effective: false, ineffectiveReason: "luckHalf" });
+    expect(early.causes.find((c) => c.relation === "sixClash")).toBeUndefined();
     const late = dayAt(2069, "luck");
     expect([late.kind, late.state]).toEqual(["ku", "opened"]);
   });
@@ -66,10 +70,10 @@ describe("流月上下文按本月分运（getMonthsContext，交运时刻定前
     const yin = ms[0];
     expect(yin.monthFlow.ganzhi).toBe("壬寅");
     expect(yin.luckParts).toEqual(["stem"]);
-    expect(find(yin.relations.branches, "archCombine:luck戌monthFlow寅")).toMatchObject({ effective: false, ineffectiveReason: "luckHalf" });
-    expect(find(yin.relations.branches, "tripleCombine:monthFlow寅month午luck戌")).toMatchObject({ effective: false, ineffectiveReason: "luckHalf" });
-    const luckTomb = yin.tombStates[yin.tombStates.length - 1].tombs.find((t) => t.position === "luck")!;
-    for (const c of luckTomb.causes) expect(c.effective).toBe(false);
+    expect(yin.luckLayers.map((l) => l.only)).toEqual(["stem"]);
+    expect(find(yin.relations.branches, "archCombine:luck戌monthFlow寅")).toBeUndefined();
+    expect(find(yin.relations.branches, "tripleCombine:monthFlow寅month午luck戌")).toBeUndefined();
+    expect(yin.tombStates[yin.tombStates.length - 1].tombs.find((t) => t.position === "luck")).toBeUndefined();
   });
   it("交运当月（午月）两半都看；之后的月份只看运支", () => {
     expect(ms[4].luckParts).toBeNull();
@@ -120,5 +124,22 @@ describe("暗桃花入口只认流年 / 流月天干", () => {
     expect(detectHiddenStemCombines(n, P("luck", "戊午"), ["巳", "午"])).toEqual([]);
     expect(detectHiddenStemCombines(n, P("hour", "戊午"), ["巳", "午"])).toEqual([]);
     expect(detectHiddenStemCombines(n, P("monthFlow", "戊午"), ["巳", "午"]).map((h) => [h.branchPosition, h.hiddenStem])).toEqual([["day", "癸"]]);
+  });
+});
+
+describe("逐年全字段扫描：不当令的那一半一处都不出现", () => {
+  it("2052–2081 每年：只有运干当令的年份找不到运支，只有运支当令的年份找不到运干", () => {
+    for (const y of getYearsContext(C, { fromYear: 2052, toYear: 2081 })) {
+      const body = JSON.stringify({ ...y, luck: null, luckAfterTransition: null, luckLayers: null, luckSegments: null });
+      const halves = y.luckLayers.map((l) => l.only);
+      if (halves.length && halves.every((h) => h === "stem")) {
+        for (const l of y.luckLayers) expect(body, `${y.year}`).not.toContain(`"position":"luck","char":"${l.branch}"`);
+        expect(body).not.toMatch(/"branchPosition":"luck"|"position":"luck","kind":"branch"/);
+      }
+      if (halves.length && halves.every((h) => h === "branch")) {
+        for (const l of y.luckLayers) expect(body, `${y.year}`).not.toContain(`"position":"luck","char":"${l.stem}"`);
+        expect(body).not.toMatch(/"stemPosition":"luck"|"position":"luck","kind":"stem"/);
+      }
+    }
   });
 });

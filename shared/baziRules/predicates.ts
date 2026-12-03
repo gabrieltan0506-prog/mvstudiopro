@@ -137,6 +137,30 @@ export function currentLuck(y: Pick<YearContext, "luck" | "luckAfterTransition">
   return y.luckAfterTransition ?? y.luck;
 }
 
+/**
+ * 当年（当月）实际参与检测的大运柱（引擎 1.8.1 起 luckLayers：只带当令那一半，交运 / 干转支所在时段两段各一根）；
+ * 旧上下文没有该字段时退回整柱。
+ */
+export function luckLayersAt(ctx: Pick<BaziFactContext, "month" | "year">): PositionedPillar[] {
+  const lc = ctx.month ?? ctx.year;
+  if (!lc) return [];
+  const ls = (lc as { luckLayers?: PositionedPillar[] }).luckLayers;
+  if (ls) return ls.slice();
+  const l = currentLuck(lc);
+  return l ? [{ position: "luck", stem: l.stem, branch: l.branch }] : [];
+}
+
+/**
+ * 某位置的天干 / 地支在当年（当月）是否生效：原局、流年、流月恒生效；大运按分运只认当令的那一半
+ * （pillarAt 给出的那步运，其运干 / 运支在 luckLayers 里当令才算；1.8.1 起，取法总则第 11 条）。
+ */
+function partOn(ctx: BaziFactContext, pos: BaziPos, kind: "stem" | "branch"): boolean {
+  if (pos !== "luck") return true;
+  const d = pillarAt(ctx, pos);
+  if (!d) return false;
+  return luckLayersAt(ctx).some((l) => l.stem === d.stem && l.branch === d.branch && l.only !== (kind === "stem" ? "branch" : "stem"));
+}
+
 /** 逐月判定时取当月上下文，否则取当年上下文（两者的 roots / revealed / void / tombs 等字段同口径） */
 function layerCtx(ctx: BaziFactContext) {
   return ctx.month ?? ctx.year;
@@ -209,9 +233,11 @@ function occurrences(ctx: BaziFactContext, pos: readonly BaziPos[] | undefined, 
   const out: Occ[] = [];
   for (const p of availablePositions(ctx, pos)) {
     const d = pillarAt(ctx, p)!;
-    if (layers.has("stem")) out.push({ position: p, layer: "stem", char: d.stem, tenGod: stemGod(ctx, p), element: d.stemElement });
-    if (layers.has("branch")) out.push({ position: p, layer: "branch", char: d.branch, tenGod: d.hiddenStems[0].tenGod, element: d.branchElement });
-    if (layers.has("hidden")) for (const h of d.hiddenStems) out.push({ position: p, layer: "hidden", char: h.stem, tenGod: h.tenGod, element: h.element });
+    const sOn = partOn(ctx, p, "stem");
+    const bOn = partOn(ctx, p, "branch");
+    if (layers.has("stem") && sOn) out.push({ position: p, layer: "stem", char: d.stem, tenGod: stemGod(ctx, p), element: d.stemElement });
+    if (layers.has("branch") && bOn) out.push({ position: p, layer: "branch", char: d.branch, tenGod: d.hiddenStems[0].tenGod, element: d.branchElement });
+    if (layers.has("hidden") && bOn) for (const h of d.hiddenStems) out.push({ position: p, layer: "hidden", char: h.stem, tenGod: h.tenGod, element: h.element });
   }
   return out;
 }
@@ -264,10 +290,13 @@ function pillarMatches(ctx: BaziFactContext, pos: BaziPos, c: PillarConstraint |
   const d = pillarAt(ctx, pos);
   if (!d) return false;
   if (c.ganzhi && !c.ganzhi.includes(d.ganzhi)) return false;
-  if (c.stems && !c.stems.includes(d.stem)) return false;
-  if (c.branches && !c.branches.includes(d.branch)) return false;
-  if (c.stemTenGods && !selMatches(c.stemTenGods, stemGod(ctx, pos))) return false;
-  if (c.branchTenGods && !selMatches(c.branchTenGods, d.hiddenStems[0].tenGod)) return false;
+  // 大运分前后五年：按运干 / 运支设的条件只在那一半当令时成立（整柱干支 ganzhi 指这步运本身，不受此限）
+  const sOn = partOn(ctx, pos, "stem");
+  const bOn = partOn(ctx, pos, "branch");
+  if (c.stems && !(sOn && c.stems.includes(d.stem))) return false;
+  if (c.branches && !(bOn && c.branches.includes(d.branch))) return false;
+  if (c.stemTenGods && !(sOn && selMatches(c.stemTenGods, stemGod(ctx, pos)))) return false;
+  if (c.branchTenGods && !(bOn && selMatches(c.branchTenGods, d.hiddenStems[0].tenGod))) return false;
   return true;
 }
 
@@ -466,6 +495,8 @@ const pillarSchema = z.strictObject({
 function pillarSpecMatch(ctx: BaziFactContext, p: BaziPos, a: z.infer<typeof pillarSchema>): Tri {
   const d = pillarAt(ctx, p)!;
   if (!pillarMatches(ctx, p, a)) return false;
+  const needBranch = a.branchHiddenAny || a.branchHiddenAll || a.branchRole || a.branchTombOf;
+  if (needBranch && !partOn(ctx, p, "branch")) return false;
   if (a.branchHiddenAny && !d.hiddenStems.some((h) => selMatches(a.branchHiddenAny, h.tenGod))) return false;
   if (a.branchHiddenAll && !a.branchHiddenAll.every((s) => d.hiddenStems.some((h) => selMatches([s], h.tenGod)))) return false;
   const parts: Tri[] = [];
@@ -829,7 +860,7 @@ const tomb = def({
     const ev: string[] = [];
     for (const p of availablePositions(ctx, a.positions)) {
       const d = pillarAt(ctx, p)!;
-      if (!["辰", "戌", "丑", "未"].includes(d.branch)) continue;
+      if (!partOn(ctx, p, "branch") || !["辰", "戌", "丑", "未"].includes(d.branch)) continue;
       if (a.branches && !a.branches.includes(d.branch as "辰")) continue;
       if (a.stemTenGods && !selMatches(a.stemTenGods, stemGod(ctx, p))) continue;
       const parts: Tri[] = [];
@@ -893,7 +924,7 @@ const lu = def({
   schema: z.strictObject({ positions: positions.optional(), min: count.optional(), max: count.optional() }),
   evaluate: (ctx, a) => {
     const bs = dayLuBranches(ctx);
-    const hits = availablePositions(ctx, a.positions).filter((p) => bs.includes(pillarAt(ctx, p)!.branch));
+    const hits = availablePositions(ctx, a.positions).filter((p) => partOn(ctx, p, "branch") && bs.includes(pillarAt(ctx, p)!.branch));
     const ok = countCheck(hits.length, a.min, a.max);
     const hb = hits.map((p) => pillarAt(ctx, p)!.branch);
     return {
@@ -913,7 +944,7 @@ const yangRen = def({
   evaluate: (ctx, a) => {
     const b = yangRenBranch(ctx);
     if (!b) return { ok: countCheck(0, a.min, a.max), evidenceZh: ["阴干无刃（yinRenMode = none）"] };
-    const hits = availablePositions(ctx, a.positions).filter((p) => pillarAt(ctx, p)!.branch === b);
+    const hits = availablePositions(ctx, a.positions).filter((p) => partOn(ctx, p, "branch") && pillarAt(ctx, p)!.branch === b);
     const ok = countCheck(hits.length, a.min, a.max);
     return { ok, evidenceZh: hits.length ? hits.map((p) => `${POS_ZH[p]}支${b}为日主羊刃`) : [countZh(`羊刃${b}`, 0, a.min, a.max)] };
   },
@@ -1106,6 +1137,10 @@ function natalCharZh(c: { position: string; kind: "stem" | "branch"; char: strin
 function externalLayers(ctx: BaziFactContext, by: readonly BaziExtPos[]): PositionedPillar[] {
   const out: PositionedPillar[] = [];
   for (const p of by) {
+    if (p === "luck") {
+      out.push(...luckLayersAt(ctx)); // 只放当令的一半（1.8.1 起）
+      continue;
+    }
     const d = pillarAt(ctx, p);
     if (d) out.push({ position: p, stem: d.stem, branch: d.branch });
   }
@@ -1235,8 +1270,8 @@ const yinYang = def({
       for (const p of by) {
         const d = pillarAt(ctx, p);
         if (!d) continue;
-        if (layers.includes("stem") && rel(d.stemElement, lone.element)) { hit = true; ev.push(`${POS_ZH[p]}干${d.stem}（${d.stemElement}）${verb}孤字`); }
-        if (layers.includes("branch") && rel(d.branchElement, lone.element)) { hit = true; ev.push(`${POS_ZH[p]}支${d.branch}（${d.branchElement}）${verb}孤字`); }
+        if (layers.includes("stem") && partOn(ctx, p, "stem") && rel(d.stemElement, lone.element)) { hit = true; ev.push(`${POS_ZH[p]}干${d.stem}（${d.stemElement}）${verb}孤字`); }
+        if (layers.includes("branch") && partOn(ctx, p, "branch") && rel(d.branchElement, lone.element)) { hit = true; ev.push(`${POS_ZH[p]}支${d.branch}（${d.branchElement}）${verb}孤字`); }
       }
       return hit;
     };
@@ -1660,10 +1695,9 @@ function flowSignalsAt(ctx: BaziFactContext, layer: "annual" | "monthFlow", fany
   const lc = ctx.month ?? ctx.year;
   if (!lc) throw new BaziUndeterminedError("应期信号需要流年上下文");
   if (layer === "monthFlow" && !ctx.month) throw new BaziUndeterminedError("流月信号需要流月上下文");
-  const luck = currentLuck(lc);
   return detectTimingSignals({
     natal: natalPillarsOf(ctx.chart),
-    luck: luck ? { position: "luck", stem: luck.stem, branch: luck.branch } : null,
+    luck: luckLayersAt(ctx),
     annual: { position: "annual", stem: lc.annual.stem, branch: lc.annual.branch },
     monthFlow: layer === "monthFlow" ? { position: "monthFlow", stem: ctx.month!.monthFlow.stem, branch: ctx.month!.monthFlow.branch } : null,
     dayMaster: ctx.chart.dayMaster.stem,
@@ -1747,9 +1781,9 @@ const tombOpening = def({
     let openings = sigs.filter((x) => x.tombOpening).map((x) => x.tombOpening!);
     if (layer === "luck") {
       const lc = ctx.month ?? ctx.year;
-      const luck = lc ? currentLuck(lc) : null;
-      if (!luck) return { ok: false, evidenceZh: ["无大运"] };
-      const all = natalPillarsOf(ctx.chart).concat([{ position: "luck", stem: luck.stem, branch: luck.branch }]);
+      const layers = luckLayersAt(ctx);
+      if (!lc || !layers.length) return { ok: false, evidenceZh: ["无大运"] };
+      const all = natalPillarsOf(ctx.chart).concat(layers);
       const tombOpts = structureOptionsOf(ctx.chart).tomb;
       openings = detectTombOpenings(all, { ...tombOpts, dayMaster: ctx.chart.dayMaster.stem, openRequiresForce: a.strict ? "strict" : tombOpts.openRequiresForce })
         .filter((o) => o.layer === "luck" && o.counted);

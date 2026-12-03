@@ -801,6 +801,95 @@ export function luckPartsOrBoth(chart: TimingChart, at: TimingPoint, luckStep: n
   }
 }
 
+/** 区间内一段大运归属及其当令部分（1.8.1 起，关系检测用） */
+export interface LuckSpanSegment {
+  luck: LuckBrief | null;
+  /** 当令的部分：分运为前五年 [stem] 或后五年 [branch]；统看为两半；未起运为空 */
+  parts: Array<"stem" | "branch">;
+  /** 起止；无交运时刻按公历年近似时为 null */
+  from: TimeMark | null;
+  to: TimeMark | null;
+  /** 按公历年近似（切换点不定） */
+  approximate: boolean;
+}
+
+/**
+ * 某时段（干支年或流月）内实际起作用的大运柱（1.8.1 起；取法总则第 11 条：天干管前五年、地支管后五年）。
+ * 时段内每一段（交运、干转支处断开）各给一根大运柱，只带当令那一半（PositionedPillar.only）；
+ * 交运之年 = 旧运后五年的运支 + 新运前五年的运干，干转支之年 = 运干 + 运支，各自只在自己那一段当令。
+ * 两根柱一干一支，彼此不成任何关系；与原局 / 流年 / 流月的关系照常检测，等于「两段各看各的、合并列出」。
+ * 统看（luckSplitMode = whole，或统看条件开启且成立）时给整柱。
+ */
+export function luckLayersOf(chart: TimingChart, at: TimingPoint, options: TimingOptions = {}): { segments: LuckSpanSegment[]; layers: PositionedPillar[] } {
+  const o = normalizeTimingOptions(options);
+  const sp = resolvePoint(chart, at, o.yearBoundary);
+  const { steps, precise } = stepInfos(chart);
+  const segs = segmentsOf(steps, precise, sp);
+  const segments: LuckSpanSegment[] = [];
+  const layers: PositionedPillar[] = [];
+  const seen: string[] = [];
+  for (let i = 0; i < segs.length; i++) {
+    const g = segs[i];
+    let parts: Array<"stem" | "branch"> = [];
+    if (g.luck) {
+      let whole = o.luckSplitMode === "whole";
+      if (!whole && o.luckWholeViewConditions) {
+        const idx = yearGanzhiIndex(sp.ganzhiYear);
+        whole = wholeViewConditionsOf({ stem: STEMS[idx % 10], branch: BRANCHES[idx % 12] }, g.luck).some((c) => c.hit);
+      }
+      parts = whole || !g.positionalHalf ? ["stem", "branch"] : [g.positionalHalf];
+    }
+    segments.push({ luck: g.luck, parts, from: g.from, to: g.to, approximate: !precise || (g.luck?.startYearUncertain ?? false) });
+    if (!g.luck) continue;
+    const only = parts.length === 1 ? parts[0] : undefined;
+    const key = `${g.luck.step}|${only ?? "whole"}`;
+    if (seen.indexOf(key) >= 0) continue;
+    seen.push(key);
+    layers.push(only ? { position: "luck", stem: g.luck.stem, branch: g.luck.branch, only } : { position: "luck", stem: g.luck.stem, branch: g.luck.branch });
+  }
+  return { segments, layers };
+}
+
+/** 流年 / 流月里一段大运归属（1.8.1 起）：哪步运、哪一半当令、起止、覆盖哪几个流月 */
+export interface LuckSegmentInfo {
+  /** 大运干支与步数；未起运为 null */
+  luck: { step: number; ganzhi: string; stem: Stem; branch: Branch } | null;
+  /** 当令的一半：stem = 前五年（运干）、branch = 后五年（运支）；统看为 whole；未起运为 null */
+  half: "stem" | "branch" | "whole" | null;
+  /** 起止（北京时间）；无交运时刻按公历年近似时为 null */
+  from: string | null;
+  to: string | null;
+  /** 本段覆盖的流月序号（1 = 寅月 … 12 = 丑月；跨切换点的那个月两段都列）；近似时为全部 12 个月 */
+  monthNos: number[];
+  approximate: boolean;
+}
+
+/** 由 timing 的分段生成对外的分段信息；ganzhiYear 给出时按流月标覆盖月份 */
+export function luckSegmentInfos(segments: readonly LuckSpanSegment[], ganzhiYear: number | null): LuckSegmentInfo[] {
+  const spans: Array<{ n: number; start: number; end: number }> = [];
+  if (ganzhiYear !== null) {
+    for (let n = 1; n <= 12; n++) {
+      try {
+        const m = monthSpanOf(ganzhiYear, n);
+        spans.push({ n, start: m.start, end: m.end });
+      } catch {
+        // 超出历表范围：不标月份
+      }
+    }
+  }
+  return segments.map((g) => {
+    const half = !g.luck ? null : g.parts.length === 1 ? g.parts[0] : "whole";
+    let monthNos: number[] = [];
+    if (g.from && g.to && g.from.utcMs !== g.to.utcMs) {
+      for (let i = 0; i < spans.length; i++) if (spans[i].start < g.to.utcMs && spans[i].end > g.from.utcMs) monthNos.push(spans[i].n);
+    } else if (ganzhiYear !== null) monthNos = spans.map((x) => x.n);
+    return {
+      luck: g.luck ? { step: g.luck.step, ganzhi: g.luck.ganzhi, stem: g.luck.stem, branch: g.luck.branch } : null,
+      half, from: g.from ? g.from.beijingTime : null, to: g.to ? g.to.beijingTime : null, monthNos, approximate: g.approximate,
+    };
+  });
+}
+
 // ---------------- 流年起止与交运 ----------------
 
 /** 一个干支年的起止与大运归属 */

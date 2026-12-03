@@ -23,6 +23,24 @@ export interface PositionedPillar {
   position: Position;
   stem: Stem;
   branch: Branch;
+  /**
+   * 只此一半当令（1.8.1 起，大运分前后五年）：stem = 只有天干生效（前五年的大运），branch = 只有地支生效（后五年的大运）。
+   * 缺省 = 干支都生效。不当令的那一半不参与任何关系、成局、墓库开闭、禄刃、根、透干等检测（取法总则第 11 条）。
+   */
+  only?: PillarHalf;
+}
+
+/** 柱的一半：天干或地支 */
+export type PillarHalf = "stem" | "branch";
+
+/** 该柱天干是否生效（大运后五年的运干不生效） */
+export function stemActive(p: Pick<PositionedPillar, "only">): boolean {
+  return p.only !== "branch";
+}
+
+/** 该柱地支是否生效（大运前五年的运支不生效） */
+export function branchActive(p: Pick<PositionedPillar, "only">): boolean {
+  return p.only !== "stem";
 }
 
 /**
@@ -378,7 +396,8 @@ const WINTER_MONTHS: readonly Branch[] = ["亥", "子", "丑"];
  * - 太多：参与检测的各柱（原局 + 岁运）里卯或午出现两个及以上；
  * - 太寒：原局月令在亥子丑，且原局火字（丙丁巳午）合计不超过一个。
  */
-export function maoWuDestructionSeverity(pillars: readonly PositionedPillar[]): { severity: DestructionSeverity; note: string } {
+export function maoWuDestructionSeverity(all: readonly PositionedPillar[]): { severity: DestructionSeverity; note: string } {
+  const pillars = all.filter(branchActive);
   const count = (b: Branch) => pillars.filter((p) => p.branch === b).length;
   const reasons: string[] = [];
   const many = [count("卯") >= 2 ? `卯有${count("卯")}个` : "", count("午") >= 2 ? `午有${count("午")}个` : ""].filter(Boolean);
@@ -479,7 +498,8 @@ function samePair<T>(a: T, b: T, x: T, y: T): boolean {
 // ---------------- 检测 ----------------
 
 /** 天干两两关系 */
-export function detectStemRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): StemRelation[] {
+export function detectStemRelations(all: readonly PositionedPillar[], opts: RelationOptions = {}): StemRelation[] {
+  const pillars = all.filter(stemActive);
   const out: StemRelation[] = [];
   for (let i = 0; i < pillars.length; i++) {
     for (let j = i + 1; j < pillars.length; j++) {
@@ -528,7 +548,8 @@ function markLuckFlow(r: { type: string; members: RelationMember[]; effective?: 
 }
 
 /** 地支关系（两两 + 三元组）；opts.profile 见 {@link RelationProfile}（默认 mangpai），opts.archMode 见 {@link ArchMode} */
-export function detectBranchRelations(pillars: readonly PositionedPillar[], opts: RelationOptions = {}): BranchRelation[] {
+export function detectBranchRelations(all: readonly PositionedPillar[], opts: RelationOptions = {}): BranchRelation[] {
+  const pillars = all.filter(branchActive);
   const mangpai = (opts.profile ?? DEFAULT_RELATION_PROFILE) === "mangpai";
   const archMode = opts.archMode ?? DEFAULT_ARCH_MODE;
   const luckAnnual = opts.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION;
@@ -772,13 +793,13 @@ export interface TombInfo {
 export function detectTombs(pillars: readonly PositionedPillar[], earthTomb: EarthTombBranch = "辰"): TombInfo[] {
   const out: TombInfo[] = [];
   for (const p of pillars) {
-    if (!["辰", "戌", "丑", "未"].includes(p.branch)) continue;
+    if (!branchActive(p) || !["辰", "戌", "丑", "未"].includes(p.branch)) continue;
     const tombOf = (["木", "火", "土", "金", "水"] as Element[]).filter((e) => tombBranchOf(e, earthTomb) === p.branch);
     const entrants: TombInfo["entrants"] = [];
     for (const q of pillars) {
       const se = STEM_ELEMENT[q.stem];
-      if (tombOf.includes(se)) entrants.push({ position: q.position, kind: "stem", char: q.stem, element: se });
-      if (q.position === p.position) continue;
+      if (stemActive(q) && tombOf.includes(se)) entrants.push({ position: q.position, kind: "stem", char: q.stem, element: se });
+      if (q.position === p.position || !branchActive(q)) continue;
       const be = BRANCH_ELEMENT[q.branch];
       if (tombOf.includes(be)) entrants.push({ position: q.position, kind: "branch", char: q.branch, element: be });
     }
@@ -883,9 +904,11 @@ export function detectLuRen(
 ): LuRenHit[] {
   const out: LuRenHit[] = [];
   for (const s of pillars) {
+    if (!stemActive(s)) continue;
     const lus = luBranchesOfStem(s.stem, luMode);
     const ren = yangRenOf(s.stem, mode);
     for (const b of pillars) {
+      if (!branchActive(b)) continue;
       if (lus.indexOf(b.branch) >= 0) {
         const palace = s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
         out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}) });
@@ -935,7 +958,7 @@ export function detectHiddenStemCombines(
   natal: readonly PositionedPillar[], flow: PositionedPillar, luBranches: readonly Branch[],
 ): HiddenStemCombine[] {
   const out: HiddenStemCombine[] = [];
-  if (flow.position === "luck" || isNatalPosition(flow.position)) return out;
+  if (flow.position === "luck" || isNatalPosition(flow.position) || !stemActive(flow)) return out;
   for (const p of natal) {
     if (!isNatalPosition(p.position)) continue;
     const isLu = luBranches.indexOf(p.branch) >= 0;
@@ -987,7 +1010,7 @@ export function detectVoid(
   return (["day", "year"] as const).map((basis) => {
     const { xunHead, voidBranches } = xunKongOf(basisIndex[basis]);
     const hits = pillars
-      .filter((p) => voidBranches.includes(p.branch))
+      .filter((p) => branchActive(p) && voidBranches.includes(p.branch))
       .map((p) => ({ position: p.position, branch: p.branch }));
     return { basis, xunHead, voidBranches, hits };
   });

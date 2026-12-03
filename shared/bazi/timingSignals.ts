@@ -34,7 +34,7 @@ import {
   DEFAULT_FORCE_RATIO, TOMB_MAIN_ELEMENT, compareForce, tombPartyForce,
   type BaziBasis, type ForceInterval,
 } from "./strength";
-import { getAnnualSpans, luckPartsOrBoth, monthSpanOf, type TimingChart, type TimingOptions } from "./timing";
+import { getAnnualSpans, luckLayersOf, monthSpanOf, type TimingChart, type TimingOptions } from "./timing";
 
 type NatalPos = "year" | "month" | "day" | "hour";
 /** 岁运层 */
@@ -364,7 +364,8 @@ export interface TimingSignalOptions extends TombOpeningOptions {
 /** 由柱直接算信号的输入（不含交运；交运要看盘上的大运） */
 export interface TimingSignalPillars {
   natal: readonly PositionedPillar[];
-  luck?: PositionedPillar | null;
+  /** 大运柱；1.8.1 起可给多根（交运 / 干转支所在时段两段各一根），各带 only = 当令的一半（见 timing.luckLayersOf） */
+  luck?: PositionedPillar | readonly PositionedPillar[] | null;
   annual: PositionedPillar;
   monthFlow?: PositionedPillar | null;
   dayMaster: Stem;
@@ -379,7 +380,11 @@ export function detectTimingSignals(input: TimingSignalPillars, opts: TimingSign
   const flowLayer: "annual" | "monthFlow" = input.monthFlow ? "monthFlow" : "annual";
   const flow = input.monthFlow ?? input.annual;
   const all: PositionedPillar[] = input.natal.slice();
-  if (input.luck) all.push({ position: "luck", stem: input.luck.stem, branch: input.luck.branch });
+  const lucks: readonly PositionedPillar[] = !input.luck ? [] : "position" in input.luck ? [input.luck as PositionedPillar] : (input.luck as readonly PositionedPillar[]);
+  for (let i = 0; i < lucks.length; i++) {
+    const l = lucks[i];
+    all.push(l.only ? { position: "luck", stem: l.stem, branch: l.branch, only: l.only } : { position: "luck", stem: l.stem, branch: l.branch });
+  }
   all.push({ position: "annual", stem: input.annual.stem, branch: input.annual.branch });
   if (input.monthFlow) all.push({ position: "monthFlow", stem: input.monthFlow.stem, branch: input.monthFlow.branch });
   const out: TimingSignal[] = [];
@@ -445,11 +450,15 @@ export function timingSignalsOf(
     monthFlow = { position: "monthFlow", stem: m.stem, branch: m.branch };
   }
   const s = structureOptionsOf(chart);
-  const lk = luckPillarOfYear(chart, q.year);
-  // 墓库分层按分运：大运层只放当令的一半（天干管前五年、地支管后五年；1.8.1 起）
-  const luckParts = lk ? luckPartsOrBoth(chart, q.month !== undefined ? { ganzhiYear: q.year, monthNo: q.month } : { ganzhiYear: q.year }, lk.step, opts.timing) : null;
-  const luck = lk ? { position: lk.position, stem: lk.stem, branch: lk.branch } : null;
-  const signals = detectTimingSignals({ natal, luck, annual, monthFlow, dayMaster: dm, tomb: { ...s.tomb, luckParts } }, opts);
+  // 墓库分层按分运：大运层只放当令的一半（天干管前五年、地支管后五年；1.8.1 起）；交运 / 干转支所在时段两段各放一根
+  let luck: PositionedPillar[] | PositionedPillar | null;
+  try {
+    luck = luckLayersOf(chart, q.month !== undefined ? { ganzhiYear: q.year, monthNo: q.month } : { ganzhiYear: q.year }, opts.timing).layers;
+  } catch {
+    const lk = luckPillarOfYear(chart, q.year);
+    luck = lk ? { position: lk.position, stem: lk.stem, branch: lk.branch } : null;
+  }
+  const signals = detectTimingSignals({ natal, luck, annual, monthFlow, dayMaster: dm, tomb: s.tomb }, opts);
   const undetermined: string[] = [];
   if (q.month === undefined) {
     const w = luckTransitionWindow(chart, q.year, opts.transitionYears ?? DEFAULT_LUCK_TRANSITION_YEARS, { includeFirstStart: opts.includeFirstStart, timing: opts.timing });

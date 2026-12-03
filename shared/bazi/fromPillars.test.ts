@@ -128,7 +128,11 @@ describe("流年上下文与 getYearsContext 一致", () => {
     expect(b.map((x) => [x.year, x.luck?.ganzhi ?? null, x.luckAfterTransition?.ganzhi ?? null, x.beforeFirstLuck]))
       .toEqual(a.map((x) => [x.year, x.luck?.ganzhi ?? null, x.luckAfterTransition?.ganzhi ?? null, x.beforeFirstLuck]));
     // 除大运对象本身（四柱盘交运时刻为 null）外，逐年全部字段相同（含后续新增的结构字段）
-    const strip = (x: object) => ({ ...x, luck: null, luckAfterTransition: null });
+    // 1.8.1 起：luckSegments 的起止在四柱盘上按公历年近似（null），另行比较当令的一半
+    const strip = (x: object) => ({ ...x, luck: null, luckAfterTransition: null, luckSegments: null });
+    for (let i = 0; i < a.length; i++) {
+      expect(b[i].luckSegments.map((g) => [g.luck?.ganzhi ?? null, g.half])).toEqual(a[i].luckSegments.map((g) => [g.luck?.ganzhi ?? null, g.half]));
+    }
     for (let i = 0; i < a.length; i++) expect(strip(b[i])).toEqual(strip(a[i]));
   });
 

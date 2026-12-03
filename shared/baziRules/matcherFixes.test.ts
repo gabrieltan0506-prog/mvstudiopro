@@ -215,17 +215,26 @@ describe("逐月：流年层关系与 pillarAt(luck) 同一步大运", () => {
     expect((chou.luckAfterTransition ?? chou.luck)!.ganzhi).toBe("丁酉");
     const y2035 = getYearsContext(M, { fromYear: 2035, toYear: 2035 })[0];
     expect((y2035.luckAfterTransition ?? y2035.luck)!.ganzhi).toBe("甲午");
+    // 1.8.1 起分运：丁酉运刚交，前五年只看运干丁（丁克年干庚）；运支酉（辰酉合）不当令，不得命中
     const tm = rule({
       topic: "timing", scope: "month",
       when: { all: [
         { pred: "char", args: { chars: ["丑"], positions: ["monthFlow"] } },
-        { pred: "char", args: { chars: ["酉"], positions: ["luck"] } },
-        { pred: "relation", args: { types: ["sixCombine"], external: "luck", a: { positions: ["luck"] }, b: { positions: ["day"] } } },
+        { pred: "char", args: { chars: ["丁"], positions: ["luck"] } },
+        { pred: "relation", args: { types: ["stemControl"], external: "luck", a: { positions: ["luck"] }, b: { positions: ["year"] } } },
       ] },
     });
     const res = matchBaziRules(table([tm]), M, [y2035], ["timing"], { monthYears: [2035] });
     expect(res.hits.map((h) => [h.year, h.month!.monthNo, h.luckGanzhi])).toEqual([[2035, 12, "丁酉"]]);
     expect(res.unevaluable).toEqual([]);
+    const branchRule = rule({
+      topic: "timing", scope: "month",
+      when: { all: [
+        { pred: "char", args: { chars: ["丑"], positions: ["monthFlow"] } },
+        { pred: "relation", args: { types: ["sixCombine"], external: "luck", a: { positions: ["luck"] }, b: { positions: ["day"] } } },
+      ] },
+    });
+    expect(matchBaziRules(table([branchRule]), M, [y2035], ["timing"], { monthYears: [2035] }).hits).toEqual([]);
   });
 });
 

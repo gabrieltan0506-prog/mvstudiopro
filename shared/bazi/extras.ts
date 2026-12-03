@@ -15,7 +15,7 @@ import {
   type Branch, type Element, type HiddenStemRole, type Stem,
 } from "./constants";
 import {
-  DEFAULT_YIN_REN_MODE,
+  DEFAULT_YIN_REN_MODE, branchActive, stemActive,
   BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, yangRenOf, DEFAULT_LU_MODE, isLuOf, type LuMode,
   isDistanceEffective, maoXuCombineEffect, pillarDistance, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, isLuckFlowPair, markLuckHalf,
   type IneffectiveReason, type LuckPart, type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
@@ -150,9 +150,10 @@ export function isCourseHiddenCombine(x: Branch, y: Branch): boolean {
 
 /** 暗合检测（两两位置逐一检测；同一字重复出现会分别成对列出） */
 export function detectHiddenCombines(
-  pillars: readonly PositionedPillar[],
+  all: readonly PositionedPillar[],
   mode: HiddenCombineMode = "course",
 ): HiddenCombine[] {
+  const pillars = all.filter(branchActive);
   const out: HiddenCombine[] = [];
   for (let i = 0; i < pillars.length; i++) {
     for (let j = i + 1; j < pillars.length; j++) {
@@ -216,6 +217,7 @@ export function detectSelfCombines(
 ): SelfCombine[] {
   const out: SelfCombine[] = [];
   for (const p of pillars) {
+    if (p.only) continue; // 自合要干支同时生效；只当令一半的大运柱不论
     const ganzhi = p.stem + p.branch;
     const listed = SELF_COMBINES_COURSE.includes(ganzhi);
     if (mode === "course" && !listed) continue;
@@ -280,8 +282,8 @@ export function detectFuyin(pillars: readonly PositionedPillar[]): FuyinFanyin[]
     for (let j = i + 1; j < pillars.length; j++) {
       const a = pillars[i];
       const b = pillars[j];
-      const s = a.stem === b.stem;
-      const br = a.branch === b.branch;
+      const s = stemActive(a) && stemActive(b) && a.stem === b.stem;
+      const br = branchActive(a) && branchActive(b) && a.branch === b.branch;
       if (s && br) out.push(echo("fuyin", "pillar", a, b));
       else if (s) out.push(echo("fuyin", "stem", a, b));
       else if (br) out.push(echo("fuyin", "branch", a, b));
@@ -307,11 +309,13 @@ export function detectFanyin(
     for (let j = i + 1; j < pillars.length; j++) {
       const a = pillars[i];
       const b = pillars[j];
-      const branchClash = BRANCH_CLASHES.some(([x, y]) => samePair(a.branch, b.branch, x, y));
-      const stemClash = STEM_CLASHES.some(([x, y]) => samePair(a.stem, b.stem, x, y));
+      const bOk = branchActive(a) && branchActive(b);
+      const sOk = stemActive(a) && stemActive(b);
+      const branchClash = bOk && BRANCH_CLASHES.some(([x, y]) => samePair(a.branch, b.branch, x, y));
+      const stemClash = sOk && STEM_CLASHES.some(([x, y]) => samePair(a.stem, b.stem, x, y));
       const ea = STEM_ELEMENT[a.stem];
       const eb = STEM_ELEMENT[b.stem];
-      const stemControl = controls(ea, eb) || controls(eb, ea);
+      const stemControl = sOk && (controls(ea, eb) || controls(eb, ea));
       const stemOk = stemMode === "clash" ? stemClash : stemControl;
       if (branchClash && stemOk) out.push(echo("fanyin", "pillar", a, b, stemClash ? "clash" : "control"));
       else if (stemClash) out.push(echo("fanyin", "stem", a, b));
@@ -419,7 +423,8 @@ export interface RootCombineBoost {
 }
 
 /** 戌上各卯戌合的添火标记（按戌所在位置） */
-function maoXuBoostsOf(pillars: readonly PositionedPillar[]): Map<Position, RootCombineBoost[]> {
+function maoXuBoostsOf(all: readonly PositionedPillar[]): Map<Position, RootCombineBoost[]> {
+  const pillars = all.filter(branchActive);
   const out = new Map<Position, RootCombineBoost[]>();
   for (let i = 0; i < pillars.length; i++) {
     const xu = pillars[i];
@@ -441,9 +446,10 @@ function maoXuBoostsOf(pillars: readonly PositionedPillar[]): Map<Position, Root
 /** 对盘中每个天干，列出其根落在哪些位置 */
 export function detectRoots(pillars: readonly PositionedPillar[], opts: RootOptions = {}): StemRoots[] {
   const boosts = maoXuBoostsOf(pillars);
-  return pillars.map((s) => {
+  return pillars.filter(stemActive).map((s) => {
     const roots: StemRoots["roots"] = [];
     for (const b of pillars) {
+      if (!branchActive(b)) continue;
       const r = rootOf(s.stem, b.branch, opts);
       if (!r) continue;
       const boost = STEM_ELEMENT[s.stem] === "火" ? boosts.get(b.position) : undefined;
@@ -479,9 +485,10 @@ export function isRevealed(hidden: Stem, stem: Stem, mode: RevealMode = "sameSte
 export function detectRevealed(pillars: readonly PositionedPillar[], mode: RevealMode = "sameStem"): Revealed[] {
   const out: Revealed[] = [];
   for (const b of pillars) {
+    if (!branchActive(b)) continue;
     for (const h of hiddenWithRole(b.branch)) {
       for (const s of pillars) {
-        if (!isRevealed(h.stem, s.stem, mode)) continue;
+        if (!stemActive(s) || !isRevealed(h.stem, s.stem, mode)) continue;
         out.push({
           branchPosition: b.position, branch: b.branch, hiddenStem: h.stem, role: h.role,
           stemPosition: s.position, stem: s.stem, sameStem: h.stem === s.stem, samePillar: b.position === s.position,

@@ -36,7 +36,7 @@ import {
   type Branch, type Element, type HiddenStemRole, type Stem, type TenGod,
 } from "./constants";
 import {
-  BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, STEM_CLASHES, archMiddleOf, detectBranchRelations,
+  BRANCH_TRIPLE_COMBINES, branchActive, stemActive, DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, STEM_CLASHES, archMiddleOf, detectBranchRelations,
   isDistanceEffective, isInactiveLuckMember, isLuckFlowPair, isNatalPosition, LUCK_HALF_NOTE, pillarDistance, relationDistance, tombBranchOf,
   type ArchMode, type EarthTombBranch, type LuckPart, type Position, type PositionedPillar, type RelationDistance, type RelationMember,
 } from "./relations";
@@ -305,7 +305,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     .filter((r) => r.type === "archCombine" && r.conditionStatus !== "notMet");
 
   for (const t of pillars) {
-    if (!TOMBS.includes(t.branch)) continue;
+    if (!branchActive(t) || !TOMBS.includes(t.branch)) continue;
     const T = t.branch;
     const main = MAIN_ELEMENT[T]!;
     const tombOf = (["木", "火", "土", "金", "水"] as Element[]).filter((e) => tombBranchOf(e, o.earthTomb) === T);
@@ -315,7 +315,8 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     const tm: RelationMember = { position: t.position, char: T };
     const emergedInactive = (e: TombEmerged) => isInactiveLuckMember(tm, o.luckParts)
       || (e.via ?? [{ position: e.position, char: e.char }]).some((m) => isInactiveLuckMember(m, o.luckParts));
-    const others = pillars.filter((q) => q.position !== t.position);
+    // 只当令一半的大运柱（前后五年，PositionedPillar.only）：不当令的运支不参与刑冲合、成局
+    const others = pillars.filter((q) => q.position !== t.position && branchActive(q));
 
     const pushCause = (
       effect: TombCause["effect"], relation: TombCause["relation"], by: RelationMember[], distance: RelationDistance, layerPositions: Position[],
@@ -342,10 +343,10 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
 
     // 出来的字：同一快照内任一位置的同五行之干、支（不论距离，主体系）
     for (const q of pillars) {
-      if (STEM_ELEMENT[q.stem] === main) {
+      if (stemActive(q) && STEM_ELEMENT[q.stem] === main) {
         emerged.push({ position: q.position, kind: "stem", char: q.stem, conditional: false, layer: laterLayer(q.position, t.position) });
       }
-      if (q.position !== t.position && BRANCH_ELEMENT[q.branch] === main) {
+      if (q.position !== t.position && branchActive(q) && BRANCH_ELEMENT[q.branch] === main) {
         emerged.push({ position: q.position, kind: "branch", char: q.branch, conditional: false, layer: laterLayer(q.position, t.position) });
       }
     }
@@ -439,9 +440,9 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     }
 
     // 入墓
-    const count = (el: Element) => pillars.reduce((n, p) => n + (STEM_ELEMENT[p.stem] === el ? 1 : 0) + (BRANCH_ELEMENT[p.branch] === el ? 1 : 0), 0);
+    const count = (el: Element) => pillars.reduce((n, p) => n + (stemActive(p) && STEM_ELEMENT[p.stem] === el ? 1 : 0) + (branchActive(p) && BRANCH_ELEMENT[p.branch] === el ? 1 : 0), 0);
     for (const q of pillars) {
-      if (o.stemEntry && tombOf.includes(STEM_ELEMENT[q.stem])) {
+      if (o.stemEntry && stemActive(q) && tombOf.includes(STEM_ELEMENT[q.stem])) {
         const { distance, diagonal } = stemBranchDistance(q.position, t.position);
         entrants.push({
           position: q.position, kind: "stem", char: q.stem, element: STEM_ELEMENT[q.stem], basis: "stem", distance,
@@ -450,7 +451,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
           layer: laterLayer(q.position, t.position),
         });
       }
-      if (q.position === t.position) continue;
+      if (q.position === t.position || !branchActive(q)) continue;
       const B = q.branch;
       let basis: TombEntrant["basis"] | null = null;
       if (o.entryRule === "fiveElement") {
@@ -471,13 +472,14 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     // 天干冲：库所在柱之干，或入此库之干（有效者）——引动，主体系未讲天干冲开库
     const stemTargets: PositionedPillar[] = [];
     for (const q of pillars) {
-      const isOwn = q.position === t.position;
+      if (!stemActive(q)) continue;
+      const isOwn = q === t;
       const isEntrant = entrants.some((e) => e.kind === "stem" && e.position === q.position && e.effective);
       if (isOwn || isEntrant) stemTargets.push(q);
     }
     for (const a of stemTargets) {
       for (const q of pillars) {
-        if (q.position === a.position) continue;
+        if (q.position === a.position || !stemActive(q)) continue;
         if (!STEM_CLASHES.some(([x, y]) => samePair(a.stem, q.stem, x, y))) continue;
         pushCause(o.stemClashOpens ? "open" : "stir", "stemClash",
           [{ position: a.position, char: a.stem }, { position: q.position, char: q.stem }],
@@ -493,12 +495,12 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     }
 
     const hidden = HIDDEN_STEMS[T];
-    const present = (b: Branch) => pillars.some((p) => p.branch === b);
+    const present = (b: Branch) => pillars.some((p) => branchActive(p) && p.branch === b);
     out.push({
       position: t.position, branch: T, layer: layerOfPosition(t.position), tombOf, kind, ...(kindNote ? { kindNote } : {}), emerged,
       state, causes, entrants,
       hiddenStems: hidden.map((s, i) => ({ stem: s, role: hiddenStemRole(i), element: STEM_ELEMENT[s], tenGod: dm ? tenGod(dm, s) : null })),
-      revealed: pillars.filter((p) => hidden.includes(p.stem)).map((p) => ({ stem: p.stem, position: p.position })),
+      revealed: pillars.filter((p) => stemActive(p) && hidden.includes(p.stem)).map((p) => ({ stem: p.stem, position: p.position })),
       triplePunishment: (T === "丑" || T === "戌" || T === "未") && present("丑") && present("戌") && present("未"),
     });
   }

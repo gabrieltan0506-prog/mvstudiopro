@@ -349,7 +349,8 @@ describe("汇总与接入", () => {
         expect(r.members.some((m) => m.position === "luck" || m.position === "annual")).toBe(true);
       }
       for (const s of y.selfCombines) expect(["luck", "annual"]).toContain(s.position);
-      expect(y.roots.length).toBe(y.luck || y.luckAfterTransition ? 6 : 5);
+      // 1.8.1 起只有当令的运干参与（后五年的运干不论根）
+      expect(y.roots.length).toBe(5 + y.luckLayers.filter((l) => l.only !== "branch").length);
     }
   });
 

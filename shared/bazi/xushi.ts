@@ -15,7 +15,7 @@ import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, typ
 import { ROOT_TABLE_COURSE, rootOf, type RootMode } from "./extras";
 import {
   DEFAULT_YIN_REN_MODE,
-  BRANCH_CLASHES, isLuOf, isDistanceEffective, pillarDistance,
+  BRANCH_CLASHES, branchActive, isLuOf, isDistanceEffective, pillarDistance,
   type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type YinRenMode,
 } from "./relations";
 
@@ -179,6 +179,7 @@ export function detectFillVirtual(
   const infos = detectVirtualStems(natal, o);
   for (const v of infos) {
     for (const e of layer) {
+      if (!branchActive(e)) continue; // 不当令的运支（大运前五年）不填实、不冲根
       const by = { position: e.position, char: e.branch };
       if (v.status === "virtual") {
         if (isLuOf(v.stem, e.branch)) {

@@ -23,7 +23,7 @@ import { getSolarTermsOfYear, type SolarTermInstant } from "./solarTerms";
 import type { PillarDetail } from "./types";
 import { detectPendingRelease, relationOptionsOf, structureOptionsOf, type PendingRelease } from "./pending";
 import { detectTombStates, type TombLayerSnapshot } from "./tombState";
-import { luckPartsOrBoth, type TimingOptions } from "./timing";
+import { luckLayersOf, luckPartsOrBoth, luckSegmentInfos, type LuckSegmentInfo, type TimingOptions } from "./timing";
 import { detectFillVirtual, type FillVirtualEvent } from "./xushi";
 
 /** 流月在关系检测中的位置标签 */
@@ -80,12 +80,16 @@ export interface MonthContext {
   /** 是否尚未起运（童限） */
   beforeFirstLuck: boolean;
   /**
-   * 原局 + 大运 + 流年 + 流月 中涉及流月的关系。1.8.1 起按本月分运：运干当令时含运支的（含运支凑成的三合 / 三会 / 拱）、
-   * 运支当令时含运干的，照列但标 effective = false、ineffectiveReason = "luckHalf"（见 luckParts）。
+   * 原局 + 大运 + 流年 + 流月 中涉及流月的关系。1.8.1 起按本月分运：只用当令那一半的大运柱（见 luckLayers），
+   * 不当令那一半参与的关系、凑成的局、所在库的开闭都不出现。流月与大运之间的两两关系照列但不生效（luckAnnual）。
    */
   relations: RelationSet;
   /** 本月关系检测所用大运当令的部分（1.8.1 起，按交运时刻分前后；null = 两半都看） */
   luckParts: Array<"stem" | "branch"> | null;
+  /** 本月内的大运分段（交运、干转支处断开；1.8.1 起） */
+  luckSegments: LuckSegmentInfo[];
+  /** 实际参与检测的大运柱（带 only = 当令的一半；1.8.1 起）。流月与大运之间不作用（取法总则第 12 条），这些柱只作墓库分层与成局之用 */
+  luckLayers: PositionedPillar[];
   /** 原局 + 大运 + 流年 + 流月 的墓库、禄刃、空亡（含外来柱，与 YearContext 同口径） */
   tombs: TombInfo[];
   luRen: LuRenHit[];
@@ -217,14 +221,22 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
     }
     const current = after ?? luck; // 关系检测按交运后的大运（与 getYearsContext 一致）
 
-    const context: PositionedPillar[] = [...natal];
-    if (current) context.push({ position: "luck", stem: current.stem, branch: current.branch });
+    // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本月内每段只放当令那一半的大运柱；
+    // 交运月 / 干转支之月两段的大运柱都参与（各管一段，见 luckSegments）
+    let lk: ReturnType<typeof luckLayersOf> | null = null;
+    try {
+      lk = luckLayersOf(chart, { ganzhiYear: year, monthNo: k + 1 }, timingOptions);
+    } catch {
+      lk = null;
+    }
+    const luckLayers: PositionedPillar[] = lk ? lk.layers : current ? [{ position: "luck", stem: current.stem, branch: current.branch }] : [];
+    const context: PositionedPillar[] = natal.concat(luckLayers);
     context.push({ position: "annual", stem: annual.stem, branch: annual.branch });
     const flow: PositionedPillar = { position: MONTH_FLOW_POSITION, stem: monthFlow.stem, branch: monthFlow.branch };
     const all = [...context, flow];
     // 分运（天干管前五年、地支管后五年）：按本月与 getTimingContext / 匹配器同一口径（luckPartsInEffect）
     const parts = memo(() => (current ? luckPartsOrBoth(chart, { ganzhiYear: year, monthNo: k + 1 }, current.step, timingOptions) : null));
-    const ex = memo(() => detectExtrasWithExternal(context, [flow], { ...extrasOpts, luckParts: parts() }));
+    const ex = memo(() => detectExtrasWithExternal(context, [flow], extrasOpts));
     const structure = memo(() => structureOptionsOf(chart));
 
     const ctx = {
@@ -241,15 +253,17 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
       isTransitionMonth,
       luckBasis: precise ? "transitionTime" : "gregorianYear",
       beforeFirstLuck: !luck && !after,
+      luckSegments: lk ? luckSegmentInfos(lk.segments, null).map((x) => ({ ...x, monthNos: [k + 1] })) : [],
+      luckLayers,
     } as MonthContext;
     defineLazy(ctx, "luckParts", () => parts());
-    defineLazy(ctx, "relations", () => detectRelationsWithExternal(context, [flow], { ...relOpts, luckParts: parts() }));
+    defineLazy(ctx, "relations", () => detectRelationsWithExternal(context, [flow], relOpts));
     defineLazy(ctx, "tombs", () => detectTombs(all, extrasOpts.earthTomb));
     defineLazy(ctx, "luRen", () => detectLuRen(all, extrasOpts.yinRenMode));
     defineLazy(ctx, "void", () => detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }));
     for (const k of ["hiddenCombines", "selfCombines", "fuyin", "fanyin", "roots", "revealed"] as const) defineLazy(ctx, k, () => ex()[k]);
     // 与 detectLayerStructure(chart, [大运, 流年, 流月], [流月]) 同口径，三项分开按需算
-    defineLazy(ctx, "tombStates", () => detectTombStates(all, { ...structure().tomb, dayMaster: chart.dayMaster.stem, luckParts: parts() }));
+    defineLazy(ctx, "tombStates", () => detectTombStates(all, { ...structure().tomb, dayMaster: chart.dayMaster.stem }));
     defineLazy(ctx, "fillVirtual", () => detectFillVirtual(natal, [flow], structure().xushi));
     defineLazy(ctx, "pendingRelease", () => detectPendingRelease(chart, [flow]));
     defineLazy(ctx, "fromTomb", () => detectFromTomb(natal, [flow]));

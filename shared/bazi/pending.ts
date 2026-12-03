@@ -21,7 +21,7 @@ import type { BaziChart } from "./chart";
 import { changshengStage, detectChangsheng, normalizeChangshengOptions, type ChangshengInfo, type ChangshengOptions } from "./changsheng";
 import { normalizeExtrasOptions } from "./extras";
 import {
-  DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, DEFAULT_RELATION_PROFILE, DEFAULT_YIN_REN_MODE,
+  DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, DEFAULT_RELATION_PROFILE, DEFAULT_YIN_REN_MODE, branchActive, stemActive,
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, detectRelations, xunKongOf,
   type ArchMode, type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type RelationOptions, type RelationProfile, type YinRenMode,
 } from "./relations";
@@ -264,6 +264,8 @@ export function detectPendingRelease(chart: PendingChartLike, layer: readonly Po
   for (const e of layer) {
     const eS = ref(e.position, "stem", e.stem);
     const eB = ref(e.position, "branch", e.branch);
+    const sOn = stemActive(e);
+    const bOn = branchActive(e);
     for (const p of pend) {
       const base = { pendingId: p.id, kind: p.kind, target: p.target, disputed: p.disputed };
       const sides: Array<[CharRef, "target" | "partner"]> = [[p.target, "target"]];
@@ -271,38 +273,38 @@ export function detectPendingRelease(chart: PendingChartLike, layer: readonly Po
       switch (p.kind) {
         case "combined":
           for (const [s, hits] of sides) {
-            if (s.kind === "stem" && pairIn(charOf(s) as Stem, e.stem, STEM_CLASHES)) out.push({ ...base, by: eS, relation: "stemClash", hits });
-            if (s.kind === "branch" && pairIn(charOf(s) as Branch, e.branch, BRANCH_CLASHES)) out.push({ ...base, by: eB, relation: "sixClash", hits });
+            if (s.kind === "stem" && pairIn(charOf(s) as Stem, e.stem, STEM_CLASHES) && sOn) out.push({ ...base, by: eS, relation: "stemClash", hits });
+            if (s.kind === "branch" && pairIn(charOf(s) as Branch, e.branch, BRANCH_CLASHES) && bOn) out.push({ ...base, by: eB, relation: "sixClash", hits });
           }
           break;
         case "clashed":
           for (const [s, hits] of sides) {
-            if (s.kind === "stem" && pairIn(charOf(s) as Stem, e.stem, STEM_COMBINES)) out.push({ ...base, by: eS, relation: "stemCombine", hits });
-            if (s.kind === "branch" && pairIn(charOf(s) as Branch, e.branch, BRANCH_SIX_COMBINES)) out.push({ ...base, by: eB, relation: "sixCombine", hits });
+            if (s.kind === "stem" && pairIn(charOf(s) as Stem, e.stem, STEM_COMBINES) && sOn) out.push({ ...base, by: eS, relation: "stemCombine", hits });
+            if (s.kind === "branch" && pairIn(charOf(s) as Branch, e.branch, BRANCH_SIX_COMBINES) && bOn) out.push({ ...base, by: eB, relation: "sixCombine", hits });
           }
           break;
         case "entombed": {
           const r = tombOpenRelation(p.partner!.char as Branch, e.branch, o.tomb);
-          if (r) out.push({ ...base, by: eB, relation: r });
+          if (r && bOn) out.push({ ...base, by: eB, relation: r });
           break;
         }
         case "void":
-          if (e.branch === p.target.char) out.push({ ...base, by: eB, relation: "fill" });
-          else if (pairIn(p.target.char as Branch, e.branch, BRANCH_CLASHES)) out.push({ ...base, by: eB, relation: "sixClash" });
+          if (e.branch === p.target.char && bOn) out.push({ ...base, by: eB, relation: "fill" });
+          else if (pairIn(p.target.char as Branch, e.branch, BRANCH_CLASHES) && bOn) out.push({ ...base, by: eB, relation: "sixClash" });
           break;
         case "virtual":
           for (const f of detectFillVirtual(natal, [e], o.xushi)) {
             if (f.type !== "fill" || f.stemPosition !== p.target.position) continue;
-            out.push({ ...base, by: eB, relation: f.via === "lu" ? "lu" : "realRoot" });
+            if (bOn) out.push({ ...base, by: eB, relation: f.via === "lu" ? "lu" : "realRoot" });
           }
           break;
         case "jue": {
           const el: Element = STEM_ELEMENT[p.target.char as Stem];
           const judge = (x: Element): "generate" | "support" | null => (generates(x, el) ? "generate" : x === el ? "support" : null);
           const rs = judge(STEM_ELEMENT[e.stem]);
-          if (rs) out.push({ ...base, by: eS, relation: rs });
+          if (rs && sOn) out.push({ ...base, by: eS, relation: rs });
           const rb = judge(BRANCH_ELEMENT[e.branch]);
-          if (rb) out.push({ ...base, by: eB, relation: rb });
+          if (rb && bOn) out.push({ ...base, by: eB, relation: rb });
           break;
         }
       }

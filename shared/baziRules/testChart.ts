@@ -81,6 +81,8 @@ export function yearOf(chart: BaziChart, year: number, luckGz: string | null, an
     luck: opts.transition ? null : luck,
     luckAfterTransition: opts.transition ? luck : null,
     luckParts: null,
+    luckSegments: [],
+    luckLayers: luck ? [{ position: "luck", stem: luck.stem, branch: luck.branch }] : [],
     beforeFirstLuck: !luck,
     relations: detectRelationsWithExternal(natal, external),
     tombs: detectTombs(all, "辰"),
