@@ -1,0 +1,191 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HANDBOOK_IMAGE_QUALITY, HANDBOOK_IMAGE_VARIANT } from "../../../shared/openaiImageVariant";
+import {
+  BAZI_COVER_OPENAI_SIZE,
+  buildBaziCoverImagePrompt,
+  composeImageryRelations,
+  generateBaziCoverImage,
+  imageryCardToScene,
+  parseImageryCount,
+  resetBaziCoverRuntimeForTest,
+  signBaziCoverImageUrl,
+  type BaziCoverImageDeps,
+} from "./coverImage";
+import { DEMO_BAZI_JOB_ID, demoBaziView } from "./demoFixture";
+
+const frame = demoBaziView().frame!;
+const PNG = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]),
+  Buffer.from("IHDR"),
+  Buffer.from([0, 0, 4, 0, 0, 0, 6, 0]),
+  Buffer.alloc(64),
+]);
+
+function memoryDeps(overrides: Partial<BaziCoverImageDeps> = {}) {
+  const store = new Map<string, Buffer>();
+  const logs: string[] = [];
+  const deps: BaziCoverImageDeps = {
+    generate: vi.fn(async () => "https://storage.example.test/generated/bazi-diagnosis-cover/x.png?X-Goog-Signature=secret"),
+    download: vi.fn(async () => PNG),
+    read: async (name) => store.get(name) ?? null,
+    put: async (name, buf) => {
+      store.set(name, buf);
+    },
+    createIfAbsent: async (name, buf) => {
+      if (store.has(name)) return { created: false };
+      store.set(name, buf);
+      return { created: true };
+    },
+    sign: async (name) => `https://signed.example.test/${name}?sig=1`,
+    sleep: async () => {},
+    now: () => Date.parse("2026-12-03T10:00:00Z"),
+    log: (line) => logs.push(line),
+    ...overrides,
+  };
+  return { deps, store, logs };
+}
+
+beforeEach(() => resetBaziCoverRuntimeForTest());
+
+describe("象名 → 景物映射", () => {
+  it("数量词与映射", () => {
+    expect(parseImageryCount("两座山")).toBe(2);
+    expect(parseImageryCount("一棵树")).toBe(1);
+    expect(parseImageryCount("库房")).toBe(1);
+    expect(imageryCardToScene({ nameZh: "两座山" })).toMatchObject({ key: "mountain", count: 2 });
+    expect(imageryCardToScene({ nameZh: "两座山" }).sceneEn).toContain("two soft rounded mountains");
+    expect(imageryCardToScene({ nameZh: "一间库房" }).key).toBe("storehouse");
+    expect(imageryCardToScene({ nameZh: "一间屋" }).key).toBe("house");
+    expect(imageryCardToScene({ nameZh: "一把刀" }).key).toBe("metalware");
+    expect(imageryCardToScene({ nameZh: "一团火" }).key).toBe("fire");
+    expect(imageryCardToScene({ nameZh: "玉台" }).key).toBe("jade");
+    expect(imageryCardToScene({ nameZh: "一座桥" }).key).toBe("bridge");
+    expect(imageryCardToScene({ nameZh: "一盏灯" }).key).toBe("lamp");
+    expect(imageryCardToScene({ nameZh: "一片田" }).key).toBe("field");
+  });
+
+  it("没有映射的象名原样写进描述", () => {
+    const s = imageryCardToScene({ nameZh: "一面镜子" });
+    expect(s.key).toBeUndefined();
+    expect(s.sceneEn).toContain("「一面镜子」");
+  });
+
+  it("构图关系：树在两山之间、屋在树下", () => {
+    const rel = composeImageryRelations(new Set(["mountain", "tree", "house", "stream"])).join("; ");
+    expect(rel).toContain("between the mountains");
+    expect(rel).toContain("cottage sits beneath the tree");
+    expect(rel).toContain("stream lies in the foreground");
+  });
+});
+
+describe("buildBaziCoverImagePrompt", () => {
+  it("竖幅、写意水彩、留白、色调随五行、景物齐全、禁字禁章禁人脸", () => {
+    const prompt = buildBaziCoverImagePrompt(frame);
+    expect(prompt).toContain("vertical 2:3");
+    expect(prompt).toMatch(/watercolor/);
+    expect(prompt).toMatch(/gongbi/);
+    expect(prompt).toMatch(/negative space/);
+    // 演示盘主色水（黛蓝）、辅色金（月白藕粉）
+    expect(prompt).toContain("indigo");
+    expect(prompt).toContain("moon-white");
+    // 每张取象卡都进描述（象名保留中文）
+    for (const c of frame.imagery.cards) expect(prompt).toContain(`「${c.nameZh}」`);
+    expect(prompt).toContain("old tree");
+    expect(prompt).toContain("lantern");
+    expect(prompt).toMatch(/no text of any kind/);
+    expect(prompt).toMatch(/no seals or red stamps/);
+    expect(prompt).toMatch(/no human faces/);
+  });
+
+  it("纯函数：同输入同输出；没有卡片也给出可用描述", () => {
+    expect(buildBaziCoverImagePrompt(frame)).toBe(buildBaziCoverImagePrompt(frame));
+    const empty = buildBaziCoverImagePrompt({ ...frame, imagery: { leadZh: "", cards: [], keyLineZh: "" } });
+    expect(empty).toContain("two soft mountains");
+  });
+
+  it("木局取青绿、火局取朱砂暖光", () => {
+    expect(buildBaziCoverImagePrompt({ ...frame, palette: { ...frame.palette, element: "木", accentElement: undefined } })).toContain("jade greens");
+    expect(buildBaziCoverImagePrompt({ ...frame, palette: { ...frame.palette, element: "火", accentElement: undefined } })).toContain("cinnabar");
+  });
+});
+
+describe("generateBaziCoverImage", () => {
+  it("走统一入口、固定授权档与高质量、竖幅尺寸；镜像到用户前缀；请求与回执存证", async () => {
+    const { deps, store } = memoryDeps();
+    const r = await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps);
+    expect(r?.imageUrl).toBe(`https://signed.example.test/bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/cover.png?sig=1`);
+    const opts = (deps.generate as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(opts).toMatchObject({
+      imageModelVersion: "2.6",
+      openaiImageVariant: HANDBOOK_IMAGE_VARIANT,
+      requireImageVariant: true,
+      qualityOverride: HANDBOOK_IMAGE_QUALITY,
+      openaiSize: BAZI_COVER_OPENAI_SIZE,
+      onImageText: "forbid",
+      imageLane: "asset",
+    });
+    expect(store.get(`bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/cover.png`)).toEqual(PNG);
+    const record = JSON.parse(store.get(`bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/cover.json`)!.toString());
+    expect(record).toMatchObject({ objectName: `bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/cover.png`, mimeType: "image/png", width: 1024, height: 1536 });
+    const request = JSON.parse(store.get(`bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/evidence/cover/attempt-1/request.json`)!.toString());
+    expect(request.options.englishPrompt).toContain("vertical 2:3");
+    const receipt = JSON.parse(store.get(`bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/evidence/cover/attempt-1/receipt.json`)!.toString());
+    expect(receipt.ok).toBe(true);
+    // 签名参数不落盘
+    expect(JSON.stringify(receipt)).not.toContain("secret");
+  });
+
+  it("同一 jobId 已有图：直接返回，不重复出图；同机并发只出一次", async () => {
+    const { deps } = memoryDeps();
+    const [a, b] = await Promise.all([
+      generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps),
+      generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps),
+    ]);
+    expect(a).toEqual(b);
+    const again = await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps);
+    expect(again?.imageUrl).toBe(a?.imageUrl);
+    expect(deps.generate).toHaveBeenCalledTimes(1);
+    expect(await signBaziCoverImageUrl(7, DEMO_BAZI_JOB_ID, deps)).toBe(a?.imageUrl);
+  });
+
+  it("出图失败返回 null、不抛；明确失败后下次可再试一次，之后不再试", async () => {
+    const { deps, logs } = memoryDeps({ generate: vi.fn(async () => null) });
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(deps.generate).toHaveBeenCalledTimes(2);
+    expect(logs.some((l) => l.includes("attempts_exhausted"))).toBe(true);
+  });
+
+  it("入口抛异常（含结果不明）返回 null；结果不明不再重买", async () => {
+    const unknown = Object.assign(new Error("maybe created"), { kind: "unknown" });
+    const { deps } = memoryDeps({ generate: vi.fn(async () => { throw unknown; }) });
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(deps.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("已出图但落库失败：重试下载，仍失败记为结果不明、不重买", async () => {
+    const download = vi.fn(async () => { throw new Error("net"); });
+    const { deps } = memoryDeps({ download });
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(download).toHaveBeenCalledTimes(3);
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(deps.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("别处已占号且仍在跑：不重复出图", async () => {
+    const { deps, store } = memoryDeps();
+    store.set(`bazi-diagnosis/7/${DEMO_BAZI_JOB_ID}/evidence/cover/attempt-1/request.json`, Buffer.from(JSON.stringify({ attempt: 1, at: "2026-12-03T09:55:00Z" })));
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    expect(deps.generate).not.toHaveBeenCalled();
+  });
+
+  it("非图片字节不收；非法 jobId 直接 null", async () => {
+    const { deps } = memoryDeps({ download: vi.fn(async () => Buffer.from("<html>error</html>")) });
+    expect(await generateBaziCoverImage({ jobId: DEMO_BAZI_JOB_ID, userId: 7, frame }, deps)).toBeNull();
+    const { deps: d2 } = memoryDeps();
+    expect(await generateBaziCoverImage({ jobId: "../evil", userId: 7, frame }, d2)).toBeNull();
+    expect(d2.generate).not.toHaveBeenCalled();
+  });
+});

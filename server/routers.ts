@@ -36,6 +36,7 @@ import { createKnowledgeCardPageJob, createKnowledgeCardDistillJob, reserveKnowl
 import { novelExcerptSchema } from "../shared/manhuaNovelSource.js";
 import { canvasMusicMvRouter } from "./routers/canvasMusicMv";
 import { videoBreakdownRouter } from "./routers/videoBreakdown";
+import { baziRouter } from "./routers/bazi";
 import { canvasMusicMvAssembleRouter } from "./routers/canvasMusicMvAssemble";
 import { buildManhuaDirectionCanonFromSelection } from "../shared/manhuaDirectionCanonLibrary.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -3046,6 +3047,7 @@ export const appRouter = router({
   canvasMusicMv: canvasMusicMvRouter,
   /** 1111 拉片（视频创作拆解），契约 shared/videoBreakdown.ts。 */
   videoBreakdown: videoBreakdownRouter,
+  bazi: baziRouter,
   coverWorkshop: coverWorkshopRouter,
   canvasMusicMvAssemble: canvasMusicMvAssembleRouter,
   // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
