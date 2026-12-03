@@ -23,7 +23,7 @@
  * 校验（validate.ts acceptTimingPointTexts）保证年、月、日不被模型改写或新增，不符即回退到这里的草稿。
  * 站长专属（adminOnly）候选只在管理员本人 + includeAdminOnly 时参与合成。
  *
- * 规则与课程内容不在本文件：这里只用引擎的确定性计算（到位、冲合、成局、流日）。
+ * 规则数据不在本文件：这里只用引擎的确定性计算（到位、冲合、成局、流日）。
  */
 import {
   BRANCHES,

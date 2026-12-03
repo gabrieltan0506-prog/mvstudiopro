@@ -1,5 +1,5 @@
 /**
- * 规则表载入：规则数据是课程内容，不在仓库里，运行时从默认桶对象读（对象名 env BAZI_RULE_TABLE_OBJECT，
+ * 规则表载入：规则数据不在仓库里，运行时从默认桶对象读（对象名 env BAZI_RULE_TABLE_OBJECT，
  * 缺省 bazi-rules/current/rules.json）。载入后跑 validateBaziRuleTable；进程内缓存并带版本（规则表 version + 对象 generation）。
  *
  * 口径：

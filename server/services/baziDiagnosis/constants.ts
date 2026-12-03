@@ -5,17 +5,17 @@
 import type { EarthTombBranch, YinRenMode } from "../../../shared/bazi";
 
 /**
- * 排盘流派选项（待 44 课定）：阴干羊刃取法、土的墓库。
+ * 排盘流派选项（土的墓库待定）：阴干羊刃取法、土的墓库。
  * 先用引擎默认值（与 shared/bazi/chart.ts 缺省一致），集中在这一处，定了只改这里。
  */
 export const BAZI_SCHOOL_OPTIONS: { yinRenMode: YinRenMode; earthTomb: EarthTombBranch } = {
-  // 第 9 课视频已定：阴干有刃，乙寅、丁巳、己巳、辛申、癸亥
+  // 主体系定案：阴干有刃，乙寅、丁巳、己巳、辛申、癸亥
   yinRenMode: "backward",
-  // 待 44 课定
+  // 待定
   earthTomb: "辰",
 };
 
-/** 规则表对象名（默认桶）；可由 env BAZI_RULE_TABLE_OBJECT 覆盖。规则是课程内容，公开仓不放。 */
+/** 规则表对象名（默认桶）；可由 env BAZI_RULE_TABLE_OBJECT 覆盖。规则数据不在仓库。 */
 export const BAZI_RULE_TABLE_OBJECT_DEFAULT = "bazi-rules/current/rules.json";
 export function baziRuleTableObjectName(env: Record<string, string | undefined> = process.env): string {
   return String(env.BAZI_RULE_TABLE_OBJECT || "").trim() || BAZI_RULE_TABLE_OBJECT_DEFAULT;
@@ -63,8 +63,7 @@ export const BAZI_LEVEL_SCORE_RANGE = {
 export const BAZI_LEVEL_LABEL_ZH = { strong: "强", steady: "平", weak: "弱", caution: "需防" } as const;
 
 /**
- * 家里 · 家外：日柱、时柱为家里，年柱、月柱为家外（站长样稿如此写）。
- * 待 44 课视频确认。
+ * 家里 · 家外：日柱、时柱为家里，年柱、月柱为家外（主体系定案）。
  */
 export const BAZI_INSIDE_PILLARS = ["day", "hour"] as const;
 export const BAZI_OUTSIDE_PILLARS = ["year", "month"] as const;

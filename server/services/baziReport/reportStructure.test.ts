@@ -9,14 +9,15 @@ import { buildNatalStructure } from "../baziDiagnosis/structure";
 import { demoBaziView } from "./demoFixture";
 import { buildBaziReportSections, renderBaziReportHtml } from "./reportHtml";
 
-const structure = buildNatalStructure(chartOf(["壬子", "乙巳", "丁酉", "戊申"]));
+// 虚构盘（自编四柱）：午亥暗合、无自合、无辰戌丑未
+const structure = buildNatalStructure(chartOf(["戊午", "癸亥", "庚寅", "己卯"]));
 const grid: BaziMonthGrid = {
   columns: ["wealth", "relationship"],
   years: [{
     year: 2027, ganzhi: "丁未", headlineZh: "这一年钱路有动静。",
     rows: [
-      { year: 2027, monthIndex: 1, ganzhi: "壬寅", rangeZh: "2/4–3/6", cells: { wealth: { triggersZh: ["寅申冲（流月支寅—时支申） · 财星申"], textZh: "钱上有进出。" }, relationship: { triggersZh: [], textZh: "平" } }, hiddenNotesZh: ["原局巳申合（水），本月流月寅冲时支申，合被冲动"] },
-      { year: 2027, monthIndex: 2, ganzhi: "癸卯", rangeZh: "3/6–4/5", cells: { wealth: { triggersZh: [], textZh: "平" }, relationship: { triggersZh: ["卯酉冲（流月支卯—日支酉） · 妻星酉、夫妻宫"], textZh: "" } } },
+      { year: 2027, monthIndex: 7, ganzhi: "戊申", rangeZh: "8/8–9/8", cells: { wealth: { triggersZh: ["申寅冲（流月支申—日支寅） · 财星寅"], textZh: "钱上有进出。" }, relationship: { triggersZh: [], textZh: "平" } }, hiddenNotesZh: ["原局亥寅合（木），本月流月申冲日支寅，合被冲动"] },
+      { year: 2027, monthIndex: 8, ganzhi: "己酉", rangeZh: "9/8–10/8", cells: { wealth: { triggersZh: [], textZh: "平" }, relationship: { triggersZh: ["酉卯冲（流月支酉—时支卯） · 妻星卯"], textZh: "" } } },
     ],
   }],
 };
@@ -29,7 +30,7 @@ function view() {
     frame: {
       ...base.frame!,
       pointsSummaryZh: "层次看财印两头。",
-      workings: { rows: [], actions: [{ actionZh: "合", comboZh: "丁壬合", doZh: "日主去合官", gainZh: "得位子" }], details: [{ nameZh: "合官", comboZh: "丁壬合", gainLossZh: "得位子，费心力", flawZh: "无明显病处" }], summaryZh: "靠合官做事。" },
+      workings: { rows: [], actions: [{ actionZh: "合", comboZh: "亥寅合", doZh: "食神合财", gainZh: "得财" }], details: [{ nameZh: "合财", comboZh: "亥寅合", gainLossZh: "得财，费心力", flawZh: "无明显病处" }], summaryZh: "靠合财做事。" },
       monthGrid: grid,
     },
   };
@@ -51,7 +52,7 @@ describe("PDF：原局结构、逐月三栏、做功", () => {
 
   it("结构表：没有的类别写「无」；暗合写藏干", () => {
     const sec = html.slice(html.indexOf('data-bz-kind="structure"'), html.indexOf("</section>", html.indexOf('data-bz-kind="structure"')));
-    expect(sec).toContain("子巳暗合（癸戊）");
+    expect(sec).toContain("午亥暗合（丁壬、己甲）");
     expect(sec).toContain("<td class=\"bz-td-strong\">自合</td><td>无</td>");
     expect(sec).toContain("原局没有辰戌丑未");
   });
@@ -59,7 +60,7 @@ describe("PDF：原局结构、逐月三栏、做功", () => {
   it("逐月三栏：年总纲、引动、意思、「平」、暗合提示", () => {
     const sec = html.slice(html.indexOf('data-bz-kind="grid-2027"'), html.indexOf("</section>", html.indexOf('data-bz-kind="grid-2027"')));
     expect(sec).toContain("年总纲：</b>这一年钱路有动静。");
-    expect(sec).toContain("寅申冲（流月支寅—时支申） · 财星申\n→ 钱上有进出。");
+    expect(sec).toContain("申寅冲（流月支申—日支寅） · 财星寅\n→ 钱上有进出。");
     expect(sec).toContain("<td>平</td>");
     expect(sec).toContain("合被冲动");
     expect(sec).toContain("<th>财</th><th>情</th>");
@@ -67,7 +68,7 @@ describe("PDF：原局结构、逐月三栏、做功", () => {
 
   it("做功：动作一览与逐条细看；层次由何而定", () => {
     expect(html).toContain("动 作 一 览");
-    expect(html).toContain("<td>日主去合官</td>");
+    expect(html).toContain("<td>食神合财</td>");
     expect(html).toContain("<td>无明显病处</td>");
     expect(html).toContain("层次由何而定：</b>层次看财印两头。");
   });

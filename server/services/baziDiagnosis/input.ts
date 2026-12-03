@@ -12,7 +12,7 @@ import { buildNatalStructure } from "./structure";
  * - 中国大陆出生且未给时区偏移 → autoChinaDst=true（1986–1991 夏令时自动换算）；
  * - 填了出生地才传经度（引擎据此启用真太阳时）；出生地带时区偏移时原样传；
  * - splitZiHour=true（区分早晚子时）；
- * - 流派选项取 BAZI_SCHOOL_OPTIONS（待 44 课定）。
+ * - 流派选项取 BAZI_SCHOOL_OPTIONS。
  */
 export function toBaziEngineInput(input: Pick<BaziDiagnosisInput, "gender" | "birth" | "bornInMainlandChina" | "birthplace">): BaziInput {
   const tz = input.birthplace?.timezoneOffsetMinutes;
