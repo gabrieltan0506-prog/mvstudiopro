@@ -99,7 +99,7 @@ describe("renderBaziReportHtml 关键结构", () => {
   });
 });
 
-describe("最可能的时间点（时间线）", () => {
+describe("可能事件应期（时间线）", () => {
   const view = demoBaziView();
   const html = renderBaziReportHtml(view);
   const wealth = html.slice(html.indexOf('data-bz-kind="topic-wealth"'), html.indexOf("</section>", html.indexOf('data-bz-kind="topic-wealth"')));
@@ -114,7 +114,7 @@ describe("最可能的时间点（时间线）", () => {
     expect(firstTl).toBeGreaterThan(bars);
     expect(windows).toBeGreaterThan(firstTl);
     expect(wealth.match(/data-bz-kind="timing-point"/g)!.length).toBe(4);
-    expect(wealth.match(/最 可 能 的 时 间 点/g)!.length).toBe(1);
+    expect(wealth.match(/可 能 事 件 应 期/g)!.length).toBe(1);
     // 时间点块不带拆分标记（整块换页）
     expect(wealth).not.toMatch(/data-bz-kind="timing-point"[^>]*data-bz-split/);
   });
@@ -127,8 +127,9 @@ describe("最可能的时间点（时间线）", () => {
     expect(wealth).toContain('<span class="bz-tl-k">因</span>辰月开库');
     expect(wealth.match(/bz-tl-item bz-tl-most/g)!.length).toBe(2);
     expect(wealth.match(/bz-tl-item bz-tl-possible/g)!.length).toBe(2);
-    expect(wealth).toContain("bz-tl-dot-most");
-    expect(wealth).toContain("bz-tl-dot-possible");
+    // 站长定名「可能事件应期」：不再出「最可能 / 也有可能」图例与文案
+    expect(wealth).not.toContain("最可能");
+    expect(wealth).not.toContain("也有可能");
     expect(timingDatesZh(["1/1"])).toBe("1/1");
     expect(timingDatesZh([])).toBe("");
   });

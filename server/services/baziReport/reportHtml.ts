@@ -286,14 +286,14 @@ function timingItem(p: BaziTimingPoint): string {
 }
 
 /**
- * 「最可能的时间点」竖向时间线：每个时间点一块（不跨页拆开）；标题与图例和第一个点同块，避免标题孤悬页尾。
+ * 「可能事件应期」竖向时间线：每个时间点一块（不跨页拆开）；标题与图例和第一个点同块，避免标题孤悬页尾。
  * 字段缺省或为空不出。
  */
 function timingBlocks(points: BaziTimingPoint[] | undefined): string[] {
   const list = (points || []).filter((p) => p && String(p.whenZh || "").trim());
   if (!list.length) return [];
   const sorted = list.slice().sort((a, b) => a.year - b.year);
-  const head = `<div class="bz-caption bz-sans"><b>${e(spaced("最可能的时间点"))}</b><span class="bz-tl-legend"><span><i class="bz-tl-dot bz-tl-dot-most"></i>最可能</span><span><i class="bz-tl-dot bz-tl-dot-possible"></i>也有可能</span></span></div>`;
+  const head = `<div class="bz-caption bz-sans"><b>${e(spaced("可能事件应期"))}</b></div>`;
   return sorted.map(
     (p, i) => `<div class="bz-block bz-tl${i === 0 ? " bz-tl-first" : ""}${i === sorted.length - 1 ? " bz-tl-last" : ""}" data-bz-kind="timing-point">${i === 0 ? head : ""}${timingItem(p)}</div>`,
   );

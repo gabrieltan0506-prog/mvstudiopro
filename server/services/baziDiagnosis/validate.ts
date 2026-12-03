@@ -6,9 +6,10 @@ import { z } from "zod";
 import { BRANCHES, STEMS } from "../../../shared/bazi";
 import type { BaziMonthRow, BaziTimingPoint, BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
 import type { BaziLevel, BaziSpan } from "../../../shared/baziDiagnosis";
-import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
+import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TIMING_DISALLOWED_RE, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
 import type { BaziMonthFact } from "./months";
 import type { IntroPayload, MonthPayload, TimingPointBrief, TopicPayload } from "./prompts";
+import { softenTimingText } from "./timingPoints";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const hitIds = z.array(z.string().trim().min(1).max(200)).max(200).default([]);
@@ -210,7 +211,8 @@ function timingTextMismatch(p: TimingPointBrief, textZh: string): string | null 
 
 /**
  * 应期点：模型的改写必须是服务端候选的子集——id 只能取输入里的、年与 whenZh 原样、给了日期就必须与原日期一致；
- * 文字里提到的年份、干支月日、公历日期不得越出该点已定的时间；还要过文风、简体与零技术泄漏。
+ * 文字里提到的年份、干支月日、公历日期不得越出该点已定的时间；不得出现保证性或分级说法（BAZI_TIMING_DISALLOWED_RE：
+ * 一定 / 必然 / 精确 / 较 / 最可能 等）；还要过文风、简体与零技术泄漏。
  * 任一不符就丢弃这一条改写、回退到服务端草稿（不判整段写坏）；模型新增的条目一律丢弃。
  * 返回按输入顺序的 BaziTimingPoint，以及被丢弃的改写与原因（给调试用）。
  */
@@ -230,7 +232,8 @@ export function acceptTimingPointTexts(
     byId.set(id, r.data);
   }
   const points = drafts.map((d): BaziTimingPoint => {
-    const draft: BaziTimingPoint = { year: d.year, whenZh: d.whenZh, monthRangeZh: d.monthRangeZh, datesZh: d.datesZh.slice(), eventZh: d.eventZh, reasonZh: d.reasonZh, likelihood: d.likelihood };
+    // 函数原文兜底再过一道口径（正常已由 composeTimingPoints 换过）
+    const draft: BaziTimingPoint = { year: d.year, whenZh: d.whenZh, monthRangeZh: d.monthRangeZh, datesZh: d.datesZh.slice(), eventZh: softenTimingText(d.eventZh), reasonZh: softenTimingText(d.reasonZh), likelihood: d.likelihood };
     const m = byId.get(d.id);
     if (!m) return draft;
     let why: string | null = null;
@@ -239,6 +242,10 @@ export function acceptTimingPointTexts(
     else if (m.monthRangeZh !== undefined && m.monthRangeZh !== d.monthRangeZh) why = "改写了月份起止";
     else if (m.datesZh !== undefined && (m.datesZh.length !== d.datesZh.length || m.datesZh.some((x, k) => x !== d.datesZh[k]))) why = "改写了日期";
     else why = timingTextMismatch(d, m.eventZh) ?? timingTextMismatch(d, m.reasonZh);
+    if (!why) {
+      const bad = m.eventZh.match(BAZI_TIMING_DISALLOWED_RE) ?? m.reasonZh.match(BAZI_TIMING_DISALLOWED_RE);
+      if (bad) why = `用了不该有的说法「${bad[0]}」`;
+    }
     if (!why) {
       try {
         assertCleanText("时间点", m.eventZh);

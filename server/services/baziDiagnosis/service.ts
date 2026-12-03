@@ -57,7 +57,7 @@ import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchT
 import { BaziSpanError, buildChartSummary, prepareBaziChart, type BaziPrepared } from "./input";
 import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildMonthInstructions, buildMonthPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
 import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable, type LoadedBaziRuleTable } from "./ruleTable";
-import { composeTimingPoints, timingCandidatesFromMatch, type ComposedTimingPoints } from "./timingPoints";
+import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, type ComposedTimingPoints } from "./timingPoints";
 import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 
@@ -520,9 +520,16 @@ async function runBaziJob(
     // 应期点：函数按岁运推到年、月、日（模型只润色文字）；合成失败不拖垮整单，只是本单没有时间点
     let timingByTopic: ComposedTimingPoints = {};
     try {
-      const candidates = timingCandidatesFromMatch(matched.timingCandidates, audience.hits, { topics: state.topics, includeAdminOnly: state.includeAdminOnly });
-      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, includeAdminOnly: state.includeAdminOnly });
-      await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic }), "application/json");
+      // 规则主题为 timing 等底层主题的按 eventTopic 归栏；缺 eventTopic 的按星动 / 宫动推唯一事项；漏斗与丢失原因进 diagnostics
+      const eventTopicByRule = new Map<string, BaziTopic>();
+      table.table.rules.forEach((r) => { if (r.eventTopic) eventTopicByRule.set(r.id, r.eventTopic); });
+      const diagnostics = emptyTimingDiagnostics();
+      const candidates = timingCandidatesFromMatch(matched.timingCandidates, audience.hits, {
+        topics: state.topics, includeAdminOnly: state.includeAdminOnly, eventTopicOf: (id) => eventTopicByRule.get(id), chart: prepared.chart, diagnostics,
+      });
+      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, includeAdminOnly: state.includeAdminOnly, diagnostics });
+      await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic, diagnostics }), "application/json");
+      if (diagnostics.routing.unroutable) c.d.log(`[baziDiagnosis] timing_unroutable job=${state.jobId} count=${diagnostics.routing.unroutable}`);
     } catch (error) {
       timingByTopic = {};
       c.d.log(`[baziDiagnosis] timing_points_failed job=${state.jobId} ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);

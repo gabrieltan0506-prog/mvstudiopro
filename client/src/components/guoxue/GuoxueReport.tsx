@@ -181,10 +181,10 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
     case "topicTiming": {
       const label = BAZI_TOPIC_LABEL_ZH[page.topic];
       return {
-        footerZh: `${label} · 最可能的时间点`,
+        footerZh: `${label} · 可能事件应期`,
         body: (
           <>
-            <SectionHeader index={page.index} titleZh={`${label} · 最可能的时间点`} noteZh={yearsNote} />
+            <SectionHeader index={page.index} titleZh={`${label} · 可能事件应期`} noteZh={yearsNote} />
             <div className="bz-stack" data-guoxue-timing={page.topic}>
               <TopicTail section={page.section} showWindows={page.showWindows} />
             </div>

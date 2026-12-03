@@ -232,7 +232,7 @@ const CAREER: BaziTopicSection = {
       whenZh: "甲辰月庚日",
       monthRangeZh: "4/5–5/4",
       datesZh: ["4/10", "4/20", "4/30"],
-      eventZh: "名分落定：报批、谈话或任命最可能在这几天有结果。",
+      eventZh: "名分落定：报批、谈话或任命可能在这几天有结果。",
       reasonZh: "辰土护身、庚日比肩到位，官来有身可担。",
       likelihood: "most",
     },

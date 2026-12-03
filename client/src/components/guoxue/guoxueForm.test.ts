@@ -323,7 +323,7 @@ describe("应期点", () => {
     expect(plan[0].kind === "topic" && plan[0].showTail).toBe(true);
   });
 
-  it("内容多：时间线、警示、窗口卡移到「最可能的时间点」页，页码连续", () => {
+  it("内容多：时间线、警示、窗口卡移到「可能事件应期」页，页码连续", () => {
     const years = Array.from({ length: 3 }, (_, i) => ({ year: 2027 + i, ganzhi: "甲子", textZh: "" }));
     const sec = base({ years, timingPoints: [tp(1), tp(2), tp(3), tp(4)], warnings: [warn], windows: [{ labelZh: "w", whenZh: "", textZh: "" }] });
     expect(shouldSplitTopicTiming(sec)).toBe(true);

@@ -2,11 +2,11 @@ import { Fragment, useState } from "react";
 import type { BaziTimingPoint } from "@shared/baziDiagnosis";
 import { formatTimingDates, timingYearMarks } from "./layout";
 
-const LIKELIHOOD_ZH: Record<BaziTimingPoint["likelihood"], string> = { most: "最可能", possible: "也有可能" };
+const LIKELIHOOD_ZH: Record<BaziTimingPoint["likelihood"], string> = { most: "可能事件应期", possible: "可能事件应期" };
 
 export interface TimingPointsProps {
   points: BaziTimingPoint[];
-  /** 小标题，默认「最可能的时间点」 */
+  /** 小标题，默认「可能事件应期」 */
   captionZh?: string;
   captionNoteZh?: string;
 }
@@ -15,10 +15,8 @@ export interface TimingPointsProps {
  * 时间点竖向时间线：左侧年份与干支时间点、其下公历月份与具体日期；中间时间轴节点
  * （最可能 = 主色实心，也有可能 = 空心）；右侧「事」加粗、「因」常规。同年多点只标一次年份。
  */
-export function TimingPoints({ points, captionZh = "最可能的时间点", captionNoteZh }: TimingPointsProps) {
+export function TimingPoints({ points, captionZh = "可能事件应期", captionNoteZh }: TimingPointsProps) {
   if (!points.length) return null;
-  const hasMost = points.some((p) => p.likelihood === "most");
-  const hasPossible = points.some((p) => p.likelihood === "possible");
   return (
     <figure className="bz-tl">
       <figcaption className="bz-caption">
@@ -71,22 +69,6 @@ export function TimingPoints({ points, captionZh = "最可能的时间点", capt
           );
         })}
       </ol>
-      {(hasMost || hasPossible) && (
-        <ul className="bz-legend bz-tl__legend" aria-hidden="true">
-          {hasMost && (
-            <li>
-              <i className="bz-tl__node bz-tl__node--most bz-tl__node--sm" />
-              最可能
-            </li>
-          )}
-          {hasPossible && (
-            <li>
-              <i className="bz-tl__node bz-tl__node--sm" />
-              也有可能
-            </li>
-          )}
-        </ul>
-      )}
     </figure>
   );
 }

@@ -42,6 +42,15 @@ export const BAZI_NO_SIGNAL_PHRASE = "未见明显信号";
 export const BAZI_NO_SIGNAL_SENTENCE = "此项本时段未见明显信号";
 
 /**
+ * 应期点（可能事件应期）给用户看的文字里不应出现的词（站长 2026-12-03 裁定）：
+ * 考题台显示应期没有显著好过随机，不得暗示精确或保证；也不出「较 / 最可能 / 比较」这类分级说法。
+ * 函数原文按 softenTimingText 换掉；模型改写里出现即丢弃改写、回退函数原文（validate.ts acceptTimingPointTexts）。
+ */
+export const BAZI_TIMING_DISALLOWED_RE = /一定|必然|必定|注定|肯定|铁定|必将|必会|必有|必主|必遭|必见|精确|精准|准确|绝对|百分之百|毫无疑问|最可能|较/;
+/** 应期点段落的标题（前端与 PDF 用同一说法；likelihood 只作排序，不转成分级文案） */
+export const BAZI_TIMING_POINTS_TITLE_ZH = "可能事件应期";
+
+/**
  * 强弱档与年度分值的对应区间（0–100 的本报告年份之间相对值）。模型给的 score 必须落在其 level 的区间内。
  * 【待站长确认】区间是本实现自定的默认，契约未规定。
  */

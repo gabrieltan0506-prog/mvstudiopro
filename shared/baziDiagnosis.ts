@@ -100,7 +100,7 @@ export const baziDiagnosisInputSchema = z.object({
 export type BaziDiagnosisInput = z.infer<typeof baziDiagnosisInputSchema>;
 
 /**
- * 应期点（站长 2026-12-03 拍板）：不把话说死，写「最可能发生的时间点」，用干支说到月、日（如「甲辰月庚日」「乙巳月巳日」），
+ * 应期点（站长 2026-12-03 拍板）：不把话说死；站长 2026-12-04 定名「可能事件应期」，文案不出现「最可能」「较可能」，用干支说到月、日（如「甲辰月庚日」「乙巳月巳日」），
  * 并列出原因与对应的事。时间点由函数按岁运到位、引动推出，原因与事件由成文环节依据命中结果写。
  */
 export interface BaziTimingPoint {
@@ -112,11 +112,11 @@ export interface BaziTimingPoint {
   monthRangeZh: string;
   /** 对应的公历日期（月/日），如 ["4/9", "4/19", "4/29"]；只到月时为空 */
   datesZh: string[];
-  /** 最可能发生什么事 */
+  /** 可能发生什么事 */
   eventZh: string;
   /** 为什么是这个时间点（哪个字到位、冲开或合住了什么） */
   reasonZh: string;
-  /** most = 最可能；possible = 也有可能 */
+  /** 只用于排序，不转成文案 */
   likelihood: "most" | "possible";
 }
 
@@ -153,7 +153,7 @@ export interface BaziTopicSection {
   yearScores?: BaziYearScore[];
   /** 逐月（见 baziMonthlyYears：哪几年出逐月） */
   months?: BaziMonthRow[];
-  /** 应期点：本节最可能应事的时间点（按时间先后） */
+  /** 应期点：本节可能事件应期（按时间先后） */
   timingPoints?: BaziTimingPoint[];
   /** 本节的重点窗口卡，如「可收的口」「必守的口」 */
   windows?: { labelZh: string; whenZh: string; textZh: string }[];

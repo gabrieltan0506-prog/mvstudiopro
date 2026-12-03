@@ -8,7 +8,7 @@
 import type { YearContext } from "../../../shared/bazi";
 import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziSpan, type BaziTopic } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
-import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH } from "./constants";
+import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH, BAZI_TIMING_POINTS_TITLE_ZH } from "./constants";
 import type { BaziMonthFact } from "./months";
 import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
 import { activeLuckOf } from "./input";
@@ -105,11 +105,12 @@ ${shape}`;
  * 应期点的成文要求：时间（年、干支月日、公历日期）已由服务端按岁运推定，模型只把草稿润成口语。
  * 校验见 validate.ts acceptTimingPointTexts：年、月、日被改写或新增即丢弃改写、回退到草稿。
  */
-const BAZI_TIMING_POINTS_ITEM_ZH = (admin: boolean) => `timingPoints：输入 timingPoints 是这一项最可能应事的时间点，年份、干支月日（whenZh）、公历日期（monthRangeZh、datesZh）都已经推定好，你只负责把每一条的 eventZh、reasonZh 草稿改写成口语：
+const BAZI_TIMING_POINTS_ITEM_ZH = (admin: boolean) => `timingPoints：输入 timingPoints 是这一项的「${BAZI_TIMING_POINTS_TITLE_ZH}」，只是可能有动静的时段，不是定数。年份、干支月日（whenZh）、公历日期（monthRangeZh、datesZh）都已经推定好，你只负责把每一条的 eventZh、reasonZh 草稿改写成短句口语：
    - 每条输出 {"id","year","whenZh","eventZh","reasonZh"}；id、year、whenZh 原样照抄，不得改动；不得增加或删除条目；
-   - eventZh（一两句，≤80 字）：依据该条 eventPoints 说这个时候最可能碰到什么事，不加 eventPoints 以外的事；
-   - reasonZh（一两句，≤120 字）：依据该条 reasonPoints 用白话说为什么是这个时候（哪一层的哪个字引动了盘里哪个字、成了什么），术语顺手解释一句；
+   - eventZh（一句，≤60 字）：依据该条 eventPoints，用「可能在这段时间前后……」「留意这段时间……」这类说法讲可能碰上什么事，不加 eventPoints 以外的事；
+   - reasonZh（一两句，≤100 字）：依据该条 reasonPoints 用白话说为什么是这个时候（哪一层的哪个字引动了盘里哪个字、成了什么），术语顺手解释一句；
    - 两个字段里都不要另写年份、月份、日期或别的干支月日，时间以 whenZh 和日期栏为准；
+   - 不分高低档：likelihood 只是内部排序，不要写成任何分级说法；不得出现「较」「最可能」「比较」，也不得出现「一定」「必然」「肯定」「注定」「精确」「准确」这类保证性的词，出现了整条作废、改用草稿；
    - sensitivity 为 soften 的条目，eventZh 要说清是哪方面的事、提醒怎么防，口气婉转，但不省略、不淡化；${admin ? "\n   - sensitivity 为 adminOnly 的条目只给站长本人看，完整写出，不受 E 的限制；" : ""}
    - 依据不够写出新意时，照草稿意思写顺即可，不要编。`;
 

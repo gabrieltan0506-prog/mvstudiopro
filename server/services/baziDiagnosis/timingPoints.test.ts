@@ -7,9 +7,13 @@ import { prepareBaziChart } from "./input";
 import { buildTopicInstructions, buildTopicPayload, timingPointBrief } from "./prompts";
 import { buildCrossPayload } from "./frame";
 import { buildChartSummary } from "./input";
+import { BAZI_TIMING_DISALLOWED_RE, BAZI_TIMING_POINTS_TITLE_ZH } from "./constants";
 import {
   BAZI_TIMING_POINTS_MAX,
   composeTimingPoints,
+  emptyTimingDiagnostics,
+  inferEventTopic,
+  softenTimingText,
   parseTriggerChar,
   timingCandidatesFromMatch,
   toBaziTimingPoint,
@@ -90,7 +94,7 @@ describe("规则层 → 适配类型", () => {
     expect(admin.map((c) => c.id)).toEqual(["W1", "ADM"]);
   });
 
-  it("规则层还没有 timingCandidates：只取 grade = timing 且带触发字的命中；线索与无分级命中不出", () => {
+  it("规则层还没有 timingCandidates：只取 grade = timing 的命中（无触发字的也留，合成时只到年）；线索与无分级命中不出", () => {
     const hits = [
       hit({ ruleId: "T", year: 2028, triggerChars: ["日支寅"], month: { monthNo: 3, ganzhi: "丙辰", rangeZh: "4/4–5/4" } }),
       hit({ ruleId: "C", year: 2028, grade: "clue", triggerChars: ["日支寅"] }),
@@ -99,7 +103,8 @@ describe("规则层 → 适配类型", () => {
       hit({ ruleId: "EDU", topic: "education", year: 2028, triggerChars: ["时支辰"] }),
     ];
     const got = timingCandidatesFromMatch(undefined, hits, { topics: ["wealth", "children"], includeAdminOnly: false });
-    expect(got.map((c) => [c.id, c.topic])).toEqual([["T", "wealth"], ["EDU", "children"]]);
+    expect(got.map((c) => [c.id, c.topic])).toEqual([["T", "wealth"], ["X", "wealth"], ["EDU", "children"]]);
+    expect(got[1]!.targets).toEqual([]);
     expect(got[0]!.years).toEqual([{ year: 2028, likelihood: "possible", monthNo: 3, monthGanzhi: "丙辰", monthRangeZh: "4/4–5/4", evidenceZh: ["财星透出"] }]);
   });
 });
@@ -256,5 +261,154 @@ describe("成文接线与校验", () => {
   it("多线合看输入带各项时间点（重点卡提月日只能照抄）", () => {
     const cp = buildCrossPayload(A.spanYears, [{ topic: "wealth", overviewZh: "", years: [], warnings: [], timingPoints: drafts.map(toBaziTimingPoint) }]);
     expect(cp.topics[0]!.timingPoints!.map((t) => t.whenZh)).toEqual(drafts.map((d) => d.whenZh));
+  });
+});
+
+// ─── 归栏（timing 主题按 eventTopic / 结构互证）、漏斗、口径 ─────────────
+// 全部为虚构八字（甲盘、乙盘）与虚构规则 id（TM*、FX*）。
+
+describe("归栏：规则主题为 timing 的应期命中", () => {
+  it("规则层候选 topic 仍是 timing 时，按规则 eventTopic 归到勾选项；该项没勾则不出", () => {
+    const hits = [hit({ ruleId: "TM1", topic: "timing", year: 2027, triggerChars: ["日支寅"] })];
+    const tcs = [cand({ ruleId: "TM1", topic: "timing", year: 2027, eventZh: "合伙的钱起争执" })];
+    const evOf = (id: string) => (id === "TM1" ? ("wealth" as const) : undefined);
+    const d = emptyTimingDiagnostics();
+    const got = timingCandidatesFromMatch(tcs, hits, { topics: ["wealth"], includeAdminOnly: false, eventTopicOf: evOf, diagnostics: d });
+    expect(got.map((c) => [c.id, c.topic])).toEqual([["TM1", "wealth"]]);
+    expect(d.routing).toMatchObject({ byEventTopic: 1, unroutable: 0 });
+    const d2 = emptyTimingDiagnostics();
+    expect(timingCandidatesFromMatch(tcs, hits, { topics: ["career"], includeAdminOnly: false, eventTopicOf: evOf, diagnostics: d2 })).toEqual([]);
+    expect(d2.routing.notSelected).toBe(1);
+    // 合成后真的落在财运栏
+    const pts = compose(A, ["wealth"], got).wealth!;
+    expect(pts.length).toBeGreaterThan(0);
+    expect(pts.every((p) => p.topic === "wealth")).toBe(true);
+  });
+
+  it("旧路径（无 timingCandidates）：timing 主题的逐年应期命中同样按 eventTopic 归栏", () => {
+    const hits = [hit({ ruleId: "TM2", topic: "timing", year: 2028, triggerChars: ["日支寅"] })];
+    const got = timingCandidatesFromMatch(undefined, hits, { topics: ["health"], includeAdminOnly: false, eventTopicOf: () => "health" });
+    expect(got.map((c) => [c.id, c.topic])).toEqual([["TM2", "health"]]);
+  });
+
+  it("eventTopic 缺失：按星动 / 宫动推出唯一事项才归栏，推不出就不出点并记进诊断", () => {
+    // 在甲盘跨度外找一个推得出唯一的年、一个推不出的年（结果由引擎确定，测试只核对接线一致）
+    const years = Array.from({ length: 30 }, (_, i) => 2027 + i);
+    const inferred = years.map((y) => ({ y, r: inferEventTopic(A.chart, y, undefined) }));
+    const uniq = inferred.find((x) => x.r.topic !== null)!;
+    const amb = inferred.find((x) => x.r.topic === null)!;
+    expect(uniq).toBeDefined();
+    expect(amb).toBeDefined();
+    // 推不出唯一时，星动 / 宫动要么没指到，要么指到不止一项
+    const pointed = Array.from(new Set(amb.r.starTopics.concat(amb.r.palaceTopics)));
+    expect(pointed.length === 0 || pointed.length > 1).toBe(true);
+
+    const all: BaziTopic[] = ["relationship", "wealth", "career", "health", "elders", "children"];
+    const hits = [hit({ ruleId: "FX1", topic: "timing", year: uniq.y, triggerChars: ["日支寅"] }), hit({ ruleId: "FX2", topic: "timing", year: amb.y, triggerChars: ["日支寅"] })];
+    const tcs = [cand({ ruleId: "FX1", topic: "timing", year: uniq.y }), cand({ ruleId: "FX2", topic: "timing", year: amb.y })];
+    const d = emptyTimingDiagnostics();
+    const got = timingCandidatesFromMatch(tcs, hits, { topics: all, includeAdminOnly: false, chart: A.chart, diagnostics: d });
+    expect(got.map((c) => [c.id, c.topic])).toEqual([["FX1", uniq.r.topic]]);
+    expect(d.routing).toMatchObject({ byInference: 1, unroutable: 1 });
+    expect(d.unroutableSamples).toEqual([{ ruleId: "FX2", ruleTopic: "timing", year: amb.y, starTopics: amb.r.starTopics, palaceTopics: amb.r.palaceTopics }]);
+    // 没给排盘（无从互证）一律归不了，不硬凑
+    const d2 = emptyTimingDiagnostics();
+    expect(timingCandidatesFromMatch(tcs, hits, { topics: all, includeAdminOnly: false, diagnostics: d2 })).toEqual([]);
+    expect(d2.routing.unroutable).toBe(2);
+  });
+});
+
+describe("漏斗计数", () => {
+  it("候选总数 → 归栏后 → 过滤后 → 合并后 → 输出，各步丢失与条数对得上", () => {
+    const years = A.spanYears;
+    const hits = [
+      ...years.map((y) => hit({ ruleId: "W1", year: y, triggerChars: ["日支寅", "财星"] })),
+      ...years.map((y) => hit({ ruleId: "W2", year: y, triggerChars: ["时支辰"] })),
+      hit({ ruleId: "ADM", year: years[0]!, sensitivity: "adminOnly", triggerChars: ["日干丙"] }),
+    ];
+    const tcs = [
+      ...years.map((y) => cand({ ruleId: "W1", year: y, eventZh: "进一笔钱" })),
+      cand({ ruleId: "W1", year: years[0]!, monthNo: 5, eventZh: "进一笔钱" }), // 同候选同年另一月
+      ...years.map((y) => cand({ ruleId: "W2", year: y, eventZh: "合伙的钱起争执" })),
+      cand({ ruleId: "ADM", year: years[0]!, sensitivity: "adminOnly" }),
+      cand({ ruleId: "CAR", topic: "career", year: years[0]! }), // 本单没勾
+      cand({ ruleId: "TMX", topic: "timing", year: years[0]! }), // 无 eventTopic、无排盘 → 归不了
+      cand({ ruleId: "W1", year: 2099, eventZh: "进一笔钱" }), // 跨度外
+    ];
+    const d = emptyTimingDiagnostics();
+    const cs = timingCandidatesFromMatch(tcs, hits, { topics: ["wealth"], includeAdminOnly: false, diagnostics: d });
+    const out = composeTimingPoints({ chart: A.chart, years: A.spanYears, topics: ["wealth"], candidates: cs, includeAdminOnly: false, maxPerTopic: 1, diagnostics: d });
+    const f = d.funnel;
+    expect(f.candidates).toBe(tcs.length);
+    expect(f.routed).toBe(f.candidates - d.routing.notSelected - d.routing.unroutable);
+    expect(d.routing).toMatchObject({ notSelected: 1, unroutable: 1 });
+    expect(f.filtered).toBe(f.routed - d.dropped.adminOnly);
+    expect(d.dropped.adminOnly).toBe(1);
+    expect(d.dropped.outOfSpan).toBe(1);
+    expect(d.dropped.triggerUnparsed).toBeGreaterThan(0); // 「财星」不是干支字
+    expect(f.merged).toBe(f.yearPoints - d.dropped.mergedAway);
+    expect(f.output).toBe(out.wealth!.length);
+    expect(f.output).toBe(1);
+    expect(d.dropped.truncated).toBe(f.merged - f.output);
+  });
+});
+
+describe("措辞：可能事件应期，不出保证性 / 分级说法", () => {
+  const guarantee = /一定|必然|必定|注定|肯定|精确|准确|绝对|较|最可能|比较/;
+
+  it("softenTimingText：规则原文里的保证性 / 分级词换掉", () => {
+    for (const t of ["必有破财", "一定进钱", "必然出事，较大", "最可能在此时应", "精确到日", "比较容易起争执", "注定有变动"]) {
+      const s = softenTimingText(t);
+      expect(s).not.toMatch(guarantee);
+      expect(s).not.toBe("");
+    }
+  });
+
+  it("函数原文：事件草稿用保守口径，事件 / 原因 / 要点都不含保证性或分级词", () => {
+    const W: TimingCandidateInput = { id: "WG", topic: "wealth", sensitivity: "none", sourceIds: [], years: null, targets: [{ char: "寅", kind: "branch", position: "day" }, { char: "辰", kind: "branch", position: "hour" }], eventPoints: ["必有一笔进账，一定较大"] };
+    const pts = compose(A, ["wealth"], [W]).wealth!;
+    expect(pts.length).toBeGreaterThan(0);
+    for (const p of pts) {
+      expect(p.eventZh.startsWith("留意这段时间，可能")).toBe(true);
+      for (const t of [p.eventZh, p.reasonZh, ...p.eventPoints, ...p.reasonPoints]) {
+        expect(t).not.toMatch(guarantee);
+        expect(t).not.toMatch(BAZI_TIMING_DISALLOWED_RE);
+      }
+      expect(() => assertCleanText("草稿", p.eventZh)).not.toThrow();
+    }
+  });
+
+  it("无触发字、规则层只认定到年：只出年级点（不编月日），排在到月的点之后", () => {
+    const yl: TimingCandidateInput = { id: "YL", topic: "wealth", sensitivity: "none", sourceIds: [], years: [{ year: 2028, likelihood: "possible", evidenceZh: ["流年比劫见财"] }], targets: [], eventPoints: ["破财"] };
+    const [p] = compose(A, ["wealth"], [yl]).wealth!;
+    expect(p!.monthNo).toBe(0);
+    expect(p!.whenZh).toBe(`${A.years.find((y) => y.year === 2028)!.annual.ganzhi}年`);
+    expect(p!.datesZh).toEqual([]);
+    expect(p!.monthRangeZh).toBe("");
+  });
+
+  it("提示词：标题为「可能事件应期」，要求「可能在…前后 / 留意这段时间」口径，不让分级", () => {
+    const on = buildTopicInstructions({ includeAdminOnly: false, includeMonthly: false, timingPoints: true });
+    expect(BAZI_TIMING_POINTS_TITLE_ZH).toBe("可能事件应期");
+    expect(on).toContain("可能事件应期");
+    expect(on).toMatch(/可能在这段时间前后/);
+    expect(on).toMatch(/留意这段时间/);
+    expect(on).not.toMatch(/最可能应事|最可能碰到/);
+  });
+
+  it("校验：模型改写里出现「一定 / 必然 / 精确 / 较 / 最可能」→ 丢弃改写，回退函数原文", () => {
+    const W: TimingCandidateInput = { id: "WV", topic: "wealth", sensitivity: "none", sourceIds: [], years: null, targets: [{ char: "寅", kind: "branch", position: "day" }], eventPoints: ["进一笔钱"] };
+    const drafts = compose(A, ["wealth"], [W]).wealth!;
+    const briefs = drafts.map(timingPointBrief);
+    const d = briefs[0]!;
+    const good = { id: d.id, year: d.year, whenZh: d.whenZh, eventZh: "可能在这段时间前后进一笔钱，记得留着。", reasonZh: "流月碰到日支，钱的事容易冒出来。" };
+    expect(acceptTimingPointTexts(briefs, [good]).points[0]!.eventZh).toBe(good.eventZh);
+    for (const w of ["一定", "必然", "精确", "较", "最可能", "肯定", "注定", "比较"]) {
+      const r = acceptTimingPointTexts(briefs, [{ ...good, eventZh: `这段时间${w}会进钱。` }]);
+      expect(r.points[0]).toEqual(toBaziTimingPoint(drafts[0]!));
+      expect(r.rejected[0]!.reasonZh).toMatch(/不该有的说法/);
+    }
+    const r2 = acceptTimingPointTexts(briefs, [{ ...good, reasonZh: "这个月精确应事。" }]);
+    expect(r2.points[0]).toEqual(toBaziTimingPoint(drafts[0]!));
   });
 });
