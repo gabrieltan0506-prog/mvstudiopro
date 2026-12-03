@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "incremental": false,
+    "target": "ES2022"
+  },
+  "include": [
+    "probes/course-lecture-read/entry.mts",
+    "server/services/courseLectureReadRunner.ts",
+    "server/services/courseLectureReadRunner.test.ts",
+    "shared/courseLectureRead.ts",
+    "shared/courseLectureRead.test.ts",
+    "server/**/*.d.ts",
+    "shared/**/*.d.ts",
+    "client/**/*.d.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}
