@@ -160,7 +160,7 @@ describe("单段读取：证据先于解析", () => {
     expect(record.usage).toEqual({ inputTokens: 60000, outputTokens: 800, thoughtsTokens: 1200, totalTokens: 62000 });
     expect(record.modalityTokens).toEqual({ VIDEO: 50000, AUDIO: 9000, TEXT: 1000 });
     // raw 证据存的是上游流原文（解析前），含思考摘要片段
-    const rawName = [...h.store.keys()].find((k) => k.endsWith("-raw.json"))!;
+    const rawName = Array.from(h.store.keys()).find((k) => k.endsWith("-raw.json"))!;
     expect(JSON.parse(h.store.get(rawName)!).rawStream).toBe(okBody());
     expect(record.rawEvidence.objectName).toBe(rawName);
     expect(h.spools.committed).toBe(1);
@@ -210,13 +210,13 @@ describe("单段读取：重试与换通道", () => {
     const { record } = await readCourseLectureSegment(task(), settings(), h.deps);
     expect(h.sleeps).toEqual([2000, 5000, 10000]);
     expect(h.events.filter((e) => e.startsWith("fetch"))).toEqual(["fetch:vertex", "fetch:vertex", "fetch:vertex", "fetch:vertex", "fetch:evolink"]);
-    const errorEvidence = [...h.store.entries()].find(([k]) => k.endsWith("vertex-shot1-error.json"))!;
+    const errorEvidence = Array.from(h.store.entries()).find(([k]) => k.endsWith("vertex-shot1-error.json"))!;
     expect(JSON.parse(errorEvidence[1]).partialRawStream.length).toBeGreaterThan(0);
     expect(h.requests[4]!.url).toBe("https://evolink.test/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse");
     expect(h.requests[4]!.body.contents[0].parts[0].fileData.fileUri).toMatch(/^https:\/\/signed\.test\//);
     expect(record).toMatchObject({ route: "evolink", fpsHonored: false, degraded: "evolink_ignores_fps" });
     // 请求证据只记 gs://，不记签名 URL
-    const evolinkRequest = [...h.store.entries()].find(([k]) => k.endsWith("evolink-shot1-request.json"))!;
+    const evolinkRequest = Array.from(h.store.entries()).find(([k]) => k.endsWith("evolink-shot1-request.json"))!;
     expect(evolinkRequest[1]).not.toContain("signed.test");
   });
 
@@ -230,7 +230,7 @@ describe("单段读取：重试与换通道", () => {
     const h = harness([{ status: 400, body: '{"error":{"message":"bad"}}' }, { status: 400, body: '{"error":{"message":"bad"}}' }]);
     await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toThrow(/全部通道失败/);
     expect(names(h).at(-1)).toBe("save:exhausted");
-    expect([...h.store.keys()].some((k) => k.endsWith("parsed.json"))).toBe(false);
+    expect(Array.from(h.store.keys()).some((k) => k.endsWith("parsed.json"))).toBe(false);
   });
 });
 
