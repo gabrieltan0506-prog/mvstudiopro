@@ -24,6 +24,8 @@ export {
   type Gender, type LuckInfo, type LuckPillar, type LuckStartOffset,
 } from "./luck";
 export * from "./chinaDst";
+export * from "./extras";
+export { MONTH_FLOW_POSITION, getMonthsContext, type MonthBoundary, type MonthContext } from "./months";
 export { gregorianToLunar, lunarToGregorian, type LunarDateInfo } from "./lunar";
 export {
   ENGINE_VERSION, buildBaziChart, getYearsContext,

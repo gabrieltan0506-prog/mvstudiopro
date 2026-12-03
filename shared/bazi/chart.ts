@@ -14,6 +14,10 @@ import {
   type VoidInfo, type YinRenMode,
 } from "./relations";
 import type { PillarDetail } from "./types";
+import {
+  detectExtras, detectExtrasWithExternal, normalizeExtrasOptions,
+  type ExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots,
+} from "./extras";
 
 /** 排盘输入 */
 export interface BaziInput {
@@ -53,6 +57,11 @@ export interface BaziInput {
   yinRenMode?: YinRenMode;
   /** 土之墓库（默认 辰，土随水） */
   earthTomb?: EarthTombBranch;
+  /**
+   * 暗合 / 自合 / 反吟 / 根基 / 透干 的取法（各项默认见 extras.ts：
+   * 暗合、自合、根基 默认按课件表；反吟默认天克地冲；透干默认同一干透出）。
+   */
+  extras?: ExtrasOptions;
 }
 
 /** 四柱详情（按柱名索引，不依赖数组顺序；UI 自行决定 年月日时 / 时日月年 排列） */
@@ -67,6 +76,8 @@ export interface BaziChart {
     calendar: "gregorian" | "lunar";
     lunarInput: { year: number; month: number; day: number; isLeapMonth: boolean } | null;
     gregorian: { year: number; month: number; day: number; hour: number; minute: number };
+    /** 补充结构取法（规范化后，1.1.0 起） */
+    extras: Required<ExtrasOptions>;
   };
   /** 采用的排盘约定（供前端展示/审计） */
   conventions: {
@@ -105,6 +116,18 @@ export interface BaziChart {
     tombs: TombInfo[];
     luRen: LuRenHit[];
     void: VoidInfo[];
+    /** 暗合（地支藏干相合；默认只列课件四组） */
+    hiddenCombines: HiddenCombine[];
+    /** 自合（一柱之内天干合本支藏干；默认只认课件九柱） */
+    selfCombines: SelfCombine[];
+    /** 原局内部伏吟（整柱 / 天干 / 地支） */
+    fuyin: FuyinFanyin[];
+    /** 原局内部反吟（整柱 / 天干 / 地支） */
+    fanyin: FuyinFanyin[];
+    /** 每个天干的根落在哪一柱 */
+    roots: StemRoots[];
+    /** 透干：地支藏干在哪些天干透出 */
+    revealed: Revealed[];
   };
 }
 
@@ -124,7 +147,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.0.0";
+export const ENGINE_VERSION = "bazi-engine/1.1.0";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -163,6 +186,7 @@ export function buildBaziChart(input: BaziInput): BaziChart {
   checkInt("大运步数", luckSteps, 1, 20);
   const yinRenMode = input.yinRenMode ?? "forward";
   const earthTomb = input.earthTomb ?? "辰";
+  const extrasOptions = normalizeExtrasOptions(input.extras);
   const trueSolar = input.trueSolarTime ?? input.longitude !== undefined;
   if (trueSolar && input.longitude === undefined) throw new Error("启用真太阳时需要提供出生地经度");
 
@@ -237,6 +261,7 @@ export function buildBaziChart(input: BaziInput): BaziChart {
       gender: input.gender, splitZiHour, luckSteps, yinRenMode, earthTomb, calendar,
       lunarInput: calendar === "lunar" ? { year: input.year, month: input.month, day: input.day, isLeapMonth: input.isLeapMonth ?? false } : null,
       gregorian: { ...g, hour: input.hour, minute: input.minute },
+      extras: extrasOptions,
     },
     conventions: {
       yearBoundary: "年柱以立春精确时刻为界",
@@ -271,6 +296,7 @@ export function buildBaziChart(input: BaziInput): BaziChart {
       tombs: detectTombs(natalPositioned, earthTomb),
       luRen: detectLuRen(natalPositioned, yinRenMode),
       void: detectVoid(natalPositioned, { day: pillars.day.index, year: pillars.year.index }),
+      ...detectExtras(natalPositioned, { ...extrasOptions, yinRenMode, earthTomb }),
     },
   };
 }
@@ -291,6 +317,18 @@ export interface YearContext {
   tombs: TombInfo[];
   luRen: LuRenHit[];
   void: VoidInfo[];
+  /** 涉及大运或流年的暗合（含大运与流年之间） */
+  hiddenCombines: HiddenCombine[];
+  /** 大运、流年柱本身的自合 */
+  selfCombines: SelfCombine[];
+  /** 大运 / 流年 与原局（及大运与流年之间）的伏吟 */
+  fuyin: FuyinFanyin[];
+  /** 大运 / 流年 与原局（及大运与流年之间）的反吟 */
+  fanyin: FuyinFanyin[];
+  /** 原局 + 大运 + 流年 每个天干的根（含外来柱） */
+  roots: StemRoots[];
+  /** 原局 + 大运 + 流年 的透干（含外来柱） */
+  revealed: Revealed[];
 }
 
 /** 查询范围：单年、年份区间、或某一步大运（10 年） */
@@ -322,6 +360,11 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
   if (to - from > 200) throw new Error("年份范围过大（最多 200 年）");
 
   const dm = chart.dayMaster.stem;
+  // 1.0.0 生成的盘没有 input.extras，按默认取法补齐
+  const extrasOpts = {
+    ...normalizeExtrasOptions(chart.input.extras),
+    yinRenMode: chart.input.yinRenMode, earthTomb: chart.input.earthTomb,
+  };
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
   const out: YearContext[] = [];
   for (let y = from; y <= to; y++) {
@@ -350,6 +393,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
       tombs: detectTombs(all, chart.input.earthTomb),
       luRen: detectLuRen(all, chart.input.yinRenMode),
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
+      ...detectExtrasWithExternal(natal, external, extrasOpts),
     });
   }
   return out;

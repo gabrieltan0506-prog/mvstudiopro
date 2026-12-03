@@ -1,0 +1,206 @@
+/**
+ * 流月：getMonthsContext(chart, year)。
+ *
+ * 一个干支年的 12 个月：寅月（立春起）到次年丑月（小寒起、至次年立春止），以「节」的精确时刻交接。
+ * 只做确定性计算与结构识别，不含断语。
+ *
+ * 只读取盘的 pillarNames、pillars、dayMaster、luck.steps（step / startYear / 干支等）、
+ * input.yinRenMode、input.earthTomb、input.extras，以及可选的 luck.steps[].startLocal 与
+ * timeBasis.timezoneOffsetMinutes；因此由四柱建的盘（fromPillars.ts，无 input.extras、无时间基准）也能用。
+ */
+import { BRANCHES, STEMS, type Stem } from "./constants";
+import type { BaziChart } from "./chart";
+import { detectExtrasWithExternal, normalizeExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots } from "./extras";
+import { annualPillar, makePillarDetail, type LuckPillar } from "./luck";
+import { fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex } from "./pillars";
+import {
+  detectLuRen, detectRelationsWithExternal, detectTombs, detectVoid,
+  type LuRenHit, type PositionedPillar, type RelationSet, type TombInfo, type VoidInfo,
+} from "./relations";
+import { getSolarTermsOfYear, type SolarTermInstant } from "./solarTerms";
+import type { PillarDetail } from "./types";
+
+/** 流月在关系检测中的位置标签 */
+export const MONTH_FLOW_POSITION = "monthFlow" as const;
+
+/** 月界（某一「节」的时刻） */
+export interface MonthBoundary {
+  /** 节名，如 立春 */
+  name: string;
+  /** UTC ISO（精确到秒） */
+  utcIso: string;
+  /** 北京时间 YYYY-MM-DD HH:mm:ss */
+  beijingTime: string;
+  /** 北京时间的公历年、月、日（供界面显示 “4/5”） */
+  beijingYear: number;
+  beijingMonth: number;
+  beijingDay: number;
+}
+
+/** 流月上下文 */
+export interface MonthContext {
+  /** 所属干支年（立春为界）；丑月虽已到次年公历 1 月，仍属此年 */
+  ganzhiYear: number;
+  /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
+  monthNo: number;
+  /** 月建（流月）干支详情：十神相对日主 */
+  monthFlow: PillarDetail;
+  /** 起：本月之节（含此刻） */
+  start: MonthBoundary;
+  /** 止：下月之节（不含此刻） */
+  end: MonthBoundary;
+  /** 界面显示用：起止北京日期，如 “2/4–3/5” */
+  rangeLabel: string;
+  /** 本月起始时刻（北京时间）所在的公历年 */
+  gregorianYear: number;
+  /** 流年（= 干支年的年柱；丑月仍为本干支年） */
+  annual: PillarDetail & { year: number };
+  /** 本月起始时所行大运；尚未起运为 null */
+  luck: LuckPillar | null;
+  /** 本月内交运时：交运后的新大运；否则 null（luckBasis = gregorianYear 时见该字段说明） */
+  luckAfterTransition: LuckPillar | null;
+  /**
+   * 是否交运月：
+   * - luckBasis = transitionTime：交运时刻落在本月 [start, end) 内为 true；
+   * - luckBasis = gregorianYear：只知交运在本月所属公历年，无法定到月，交运年各月为 null、其余为 false。
+   */
+  isTransitionMonth: boolean | null;
+  /**
+   * 大运归属口径：
+   * - transitionTime：盘上有交运时刻（luck.steps[].startLocal），按时刻定到月；
+   * - gregorianYear：无交运时刻（如四柱盘），与 getYearsContext 相同，按本月所属公历年（gregorianYear）归属。
+   */
+  luckBasis: "transitionTime" | "gregorianYear";
+  /** 是否尚未起运（童限） */
+  beforeFirstLuck: boolean;
+  /** 原局 + 大运 + 流年 + 流月 中涉及流月的关系 */
+  relations: RelationSet;
+  /** 原局 + 大运 + 流年 + 流月 的墓库、禄刃、空亡（含外来柱，与 YearContext 同口径） */
+  tombs: TombInfo[];
+  luRen: LuRenHit[];
+  void: VoidInfo[];
+  /** 涉及流月的暗合 */
+  hiddenCombines: HiddenCombine[];
+  /** 流月柱本身的自合 */
+  selfCombines: SelfCombine[];
+  /** 流月对 原局 / 大运 / 流年 的伏吟 */
+  fuyin: FuyinFanyin[];
+  /** 流月对 原局 / 大运 / 流年 的反吟 */
+  fanyin: FuyinFanyin[];
+  /** 原局 + 大运 + 流年 + 流月 每个天干的根 */
+  roots: StemRoots[];
+  /** 原局 + 大运 + 流年 + 流月 的透干 */
+  revealed: Revealed[];
+}
+
+/** 节在 getSolarTermsOfYear 结果中的下标：寅月立春(2) … 子月大雪(22)；丑月为次年小寒(0) */
+const JIE_INDEX = [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] as const;
+
+function boundary(t: SolarTermInstant): MonthBoundary {
+  const [y, m, d] = t.beijingTime.slice(0, 10).split("-").map(Number);
+  return { name: t.name, utcIso: t.utcIso, beijingTime: t.beijingTime, beijingYear: y, beijingMonth: m, beijingDay: d };
+}
+
+type StepLike = LuckPillar & { relationsWithNatal?: RelationSet };
+
+function strip(s: StepLike | null | undefined): LuckPillar | null {
+  if (!s) return null;
+  const { relationsWithNatal: _r, ...rest } = s;
+  return rest;
+}
+
+/** 交运时刻（UTC 毫秒）；盘上没有 startLocal 时为 null。startLocal 为出生地钟表时，按出生时区偏移换算（无则按 UTC+8） */
+function stepStartUtcMs(chart: BaziChart, s: StepLike): number | null {
+  const t = (s as { startLocal?: string | null }).startLocal;
+  if (typeof t !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/.exec(t);
+  if (!m) return null;
+  const tz = (chart.timeBasis as { timezoneOffsetMinutes?: number } | null | undefined)?.timezoneOffsetMinutes ?? 480;
+  return fieldsToMs(+m[1], +m[2], +m[3], +m[4], +m[5]) - tz * 60_000;
+}
+
+/**
+ * 流月：返回干支年 year 的 12 个月（寅月起，至次年丑月止）。
+ * year 为干支年（= 立春所在公历年），范围 1900–2099。
+ * 纯函数：同样输入必得同样输出。
+ */
+export function getMonthsContext(chart: BaziChart, year: number): MonthContext[] {
+  if (!Number.isInteger(year) || year < 1900 || year > 2099) throw new Error(`年份无效：${year}（应为 1900–2099 的整数）`);
+  const dm: Stem = chart.dayMaster.stem;
+  // 1.0.0 盘与四柱盘可能没有 input.extras，按默认取法补齐
+  const extrasOpts = {
+    ...normalizeExtrasOptions(chart.input?.extras),
+    yinRenMode: chart.input?.yinRenMode ?? "forward",
+    earthTomb: chart.input?.earthTomb ?? "辰",
+  };
+  const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
+  const steps = (chart.luck?.steps ?? []) as StepLike[];
+  const starts = steps.map((s) => stepStartUtcMs(chart, s));
+  const precise = steps.length > 0 && starts.every((x) => x !== null);
+
+  const thisYear = getSolarTermsOfYear(year);
+  const nextYear = getSolarTermsOfYear(year + 1);
+  const jie: SolarTermInstant[] = [...JIE_INDEX.map((i) => thisYear[i]), nextYear[0], nextYear[2]];
+
+  const yearStem = STEMS[yearGanzhiIndex(year) % 10];
+  const annual = annualPillar(year, dm);
+  const out: MonthContext[] = [];
+  for (let k = 0; k < 12; k++) {
+    const branch = BRANCHES[(k + 2) % 12];
+    const raw = monthPillarFromYearStem(yearStem, branch);
+    const monthFlow = makePillarDetail(raw.index, dm);
+    const start = boundary(jie[k]);
+    const end = boundary(jie[k + 1]);
+    const gregorianYear = start.beijingYear;
+
+    let luck: StepLike | null = null;
+    let after: StepLike | null = null;
+    let isTransitionMonth: boolean | null;
+    if (precise) {
+      const t0 = jie[k].utcMs;
+      const t1 = jie[k + 1].utcMs;
+      const idx = starts.reduce<number>((acc, s, i) => (s! <= t0 ? i : acc), -1);
+      luck = idx >= 0 ? steps[idx] : null;
+      const ti = starts.findIndex((s) => s! > t0 && s! < t1);
+      after = ti >= 0 ? steps[ti] : null;
+      isTransitionMonth = ti >= 0;
+    } else {
+      // 与 getYearsContext 相同：以交运所在公历年为界
+      const transition = steps.find((s) => s.startYear === gregorianYear) ?? null;
+      const active = [...steps].reverse().find((s) => s.startYear < gregorianYear) ?? null;
+      luck = transition ? (steps.find((s) => s.step === transition.step - 1) ?? null) : active;
+      after = transition;
+      isTransitionMonth = transition ? null : false;
+    }
+    const current = after ?? luck; // 关系检测按交运后的大运（与 getYearsContext 一致）
+
+    const context: PositionedPillar[] = [...natal];
+    if (current) context.push({ position: "luck", stem: current.stem, branch: current.branch });
+    context.push({ position: "annual", stem: annual.stem, branch: annual.branch });
+    const flow: PositionedPillar = { position: MONTH_FLOW_POSITION, stem: monthFlow.stem, branch: monthFlow.branch };
+    const all = [...context, flow];
+    const ex = detectExtrasWithExternal(context, [flow], extrasOpts);
+
+    out.push({
+      ganzhiYear: year,
+      monthNo: k + 1,
+      monthFlow,
+      start,
+      end,
+      rangeLabel: `${start.beijingMonth}/${start.beijingDay}–${end.beijingMonth}/${end.beijingDay}`,
+      gregorianYear,
+      annual,
+      luck: strip(luck),
+      luckAfterTransition: strip(after),
+      isTransitionMonth,
+      luckBasis: precise ? "transitionTime" : "gregorianYear",
+      beforeFirstLuck: !luck && !after,
+      relations: detectRelationsWithExternal(context, [flow]),
+      tombs: detectTombs(all, extrasOpts.earthTomb),
+      luRen: detectLuRen(all, extrasOpts.yinRenMode),
+      void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
+      ...ex,
+    });
+  }
+  return out;
+}
