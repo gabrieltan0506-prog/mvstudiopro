@@ -131,7 +131,7 @@ export function findCourseLectureSegmentGaps(segments: readonly CourseLectureSeg
   const byLesson = new Map<number, number[]>();
   for (const s of segments) byLesson.set(s.lesson, [...(byLesson.get(s.lesson) ?? []), s.segment]);
   const gaps: string[] = [];
-  for (const [lesson, list] of [...byLesson.entries()].sort((a, b) => a[0] - b[0])) {
+  for (const [lesson, list] of Array.from(byLesson.entries()).sort((a, b) => a[0] - b[0])) {
     const max = Math.max(...list);
     const have = new Set(list);
     for (let i = 0; i <= max; i += 1) if (!have.has(i)) gaps.push(`${courseLectureLessonLabel(lesson)}-s${String(i).padStart(3, "0")}`);
@@ -167,7 +167,7 @@ export function selectCourseLectureSegments(
   if (filter.lessons) picked = picked.filter((s) => s.lesson >= filter.lessons!.from && s.lesson <= filter.lessons!.to);
   if (filter.stems?.length) {
     const wanted = new Set(filter.stems.map(normalizeCourseLectureStem));
-    const missing = [...wanted].filter((stem) => !picked.some((s) => s.stem.toLowerCase() === stem));
+    const missing = Array.from(wanted).filter((stem) => !picked.some((s) => s.stem.toLowerCase() === stem));
     if (missing.length) throw new Error(`指定的分片不在范围内或不存在：${missing.join("、")}`);
     picked = picked.filter((s) => wanted.has(s.stem.toLowerCase()));
   }

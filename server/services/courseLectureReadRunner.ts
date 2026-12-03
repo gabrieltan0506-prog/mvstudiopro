@@ -619,7 +619,7 @@ export async function runCourseLectureRead(
   const usageTotal = { value: { ...EMPTY_GEMINI_USAGE } as GeminiCarbonUsage };
   let progressChain: Promise<void> = Promise.resolve();
   const snapshot = (stage: string) => {
-    const summary = summarizeCourseLectureProgress([...rows.values()]);
+    const summary = summarizeCourseLectureProgress(Array.from(rows.values()));
     return {
       schema: "course-lecture-read/progress@v1", runId, course: config.course, mode: options.prepareOnly ? "prepare" : config.mode, stage,
       model: settings.model, modelSource: settings.modelSource, fps: config.fps, compareFps: config.compareFps ?? null, routes: settings.routes,
@@ -628,7 +628,7 @@ export async function runCourseLectureRead(
       listed: plan.listed, ignoredObjects: plan.ignored, gaps: plan.gaps,
       totals: summary.totals, lessons: summary.lessons, failures: summary.failures, degraded: summary.degraded,
       usage: usageTotal.value,
-      segments: [...rows.values()],
+      segments: Array.from(rows.values()),
     };
   };
   const pushProgress = (stage: string) => {
@@ -648,7 +648,7 @@ export async function runCourseLectureRead(
     deps.log(`[evidence] gs://${deps.bucket}/${planRef.objectName} bytes=${planRef.bytes} sha256=${planRef.sha256}`);
     await pushProgress("prepared");
     await progressChain;
-    const summary = summarizeCourseLectureProgress([...rows.values()]);
+    const summary = summarizeCourseLectureProgress(Array.from(rows.values()));
     return { runId, model: settings.model, modelSource: settings.modelSource, progressObject, totals: summary.totals, failures: summary.failures };
   }
   await pushProgress("running");
@@ -677,7 +677,7 @@ export async function runCourseLectureRead(
     }
     await pushProgress("running");
   });
-  const summary = summarizeCourseLectureProgress([...rows.values()]);
+  const summary = summarizeCourseLectureProgress(Array.from(rows.values()));
   const finalStage = signal?.aborted ? "stopped" : summary.totals.failed ? "finished_with_failures" : "finished";
   await pushProgress(finalStage);
   await progressChain;
