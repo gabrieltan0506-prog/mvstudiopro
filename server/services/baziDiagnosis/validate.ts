@@ -10,6 +10,7 @@ import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_
 import type { BaziMonthFact } from "./months";
 import type { IntroPayload, MonthPayload, TimingPointBrief, TopicPayload } from "./prompts";
 import { softenTimingText } from "./timingPoints";
+import type { RelationFamily, RelationIndex } from "./structure";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const hitIds = z.array(z.string().trim().min(1).max(200)).max(200).default([]);
@@ -72,11 +73,19 @@ export function acceptTopicOutput(
   raw: unknown,
   payload: TopicPayload,
   topic: BaziTopic,
-  ctx: { span: BaziSpan; includeMonthly: boolean },
+  ctx: { span: BaziSpan; includeMonthly: boolean; relationIndex?: RelationIndex },
 ): BaziTopicSection {
   const parsed = baziTopicOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(formatZod(parsed.error));
-  const out = parsed.data;
+  const ri = ctx.relationIndex;
+  // 干支关系须有出处：无出处的句子剔除（剔完为空判写坏）
+  const out = {
+    ...parsed.data,
+    overviewZh: cleanRelationText("overviewZh", parsed.data.overviewZh, ri),
+    years: parsed.data.years.map((y) => ({ ...y, textZh: cleanRelationText(`${y.year} 年 textZh`, y.textZh, ri) })),
+    warnings: parsed.data.warnings.map((w, i) => ({ ...w, textZh: cleanRelationText(`第 ${i + 1} 条 warning`, w.textZh, ri) })),
+  };
+  assertKnownRelations("verdictZh", out.verdictZh, ri);
   const spanYears = payload.spanYears;
 
   // 年份集合必须与时段一致（逐年各一条、不多不少、不重复）
@@ -264,10 +273,10 @@ export function acceptTimingPointTexts(
 }
 
 /** 开篇输出校验：引用 id 只能来自输入；背景里的 soften 命中必须被引用；全无依据时必须如实写。 */
-export function acceptIntroOutput(raw: unknown, payload: IntroPayload): string {
+export function acceptIntroOutput(raw: unknown, payload: IntroPayload, relationIndex?: RelationIndex): string {
   const parsed = baziIntroOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(formatZod(parsed.error));
-  const out = parsed.data;
+  const out = { ...parsed.data, introZh: cleanRelationText("introZh", parsed.data.introZh, relationIndex) };
   const known = new Set([...payload.backgroundHits.map((h) => h.id), ...payload.topicDigest.flatMap((t) => t.points.map((p) => p.id))]);
   const bad = out.hitIds.filter((id) => !known.has(id));
   if (bad.length) throw new Error(`introZh 引用了不存在的依据 id：${bad.slice(0, 5).join("、")}`);
@@ -304,7 +313,7 @@ export const baziMonthOutputSchema = z.object({
  * 一年 12 个月的校验 → BaziMonthRow[]：monthIndex 1–12 各一条、不缺不重；依据 id 只能取该项当年可用的；
  * 月建干支与起止一律用引擎事实回填（不采信模型）；文风与简体兜底。
  */
-export function acceptMonthOutput(raw: unknown, payload: MonthPayload, facts: readonly BaziMonthFact[]): BaziMonthRow[] {
+export function acceptMonthOutput(raw: unknown, payload: MonthPayload, facts: readonly BaziMonthFact[], relationIndex?: RelationIndex): BaziMonthRow[] {
   const parsed = baziMonthOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(formatZod(parsed.error));
   if (facts.length !== 12) throw new Error(`内部：${payload.year} 年逐月事实不全`);
@@ -316,6 +325,7 @@ export function acceptMonthOutput(raw: unknown, payload: MonthPayload, facts: re
     const bad = m.hitIds.filter((id) => !allowed.has(id));
     if (bad.length) throw new Error(`第 ${m.monthIndex} 月引用了不属于该年的依据 id：${bad.slice(0, 5).join("、")}`);
     assertCleanText(`第 ${m.monthIndex} 月`, m.textZh);
+    m.textZh = cleanRelationText(`第 ${m.monthIndex} 月`, m.textZh, relationIndex);
   }
   return parsed.data.months
     .slice()
@@ -343,4 +353,99 @@ export function pickWindowsFromMonths(months: readonly BaziMonthRow[], max = 3):
     if (take[i] && out.length < max) out.push({ labelZh: "可收的口", whenZh: `${take[i]!.year} 年 ${take[i]!.rangeZh}`, textZh: take[i]!.textZh });
   }
   return out;
+}
+
+// ─── 干支关系须有出处（2026-12-05：模型只能依据盘面事实写，不得自造关系） ─────────────
+
+const STEM_CLASS = "甲乙丙丁戊己庚辛壬癸";
+const BRANCH_CLASS = "子丑寅卯辰巳午未申酉戌亥";
+const KIND_SRC = "(?:相)?(暗合|三合|半合|六合|五合|三会|半会|三刑|自刑|合|冲|克|刑|穿|害|破|拱|会)";
+/** 「巳申合」「卯酉相冲」「申子辰三合」「子巳暗合」 */
+const MENTION_RUN_RE = new RegExp(`([${STEM_CLASS}]{2,3}|[${BRANCH_CLASS}]{2,3})${KIND_SRC}`, "g");
+/** 「卯冲酉」「丁合壬」 */
+const MENTION_XY_RE = new RegExp(`([${STEM_CLASS}])(冲|克|合|刑|穿|害|破)([${STEM_CLASS}])|([${BRANCH_CLASS}])(冲|克|合|刑|穿|害|破)([${BRANCH_CLASS}])`, "g");
+/** 「壬午自合」 */
+const MENTION_SELF_RE = new RegExp(`([${STEM_CLASS}][${BRANCH_CLASS}])自合`, "g");
+
+function normFamily(kind: string): RelationFamily {
+  if (kind === "三刑" || kind === "自刑") return "刑";
+  if (kind === "害") return "穿";
+  return kind as RelationFamily;
+}
+
+export type RelationMention = { textZh: string; family: RelationFamily | "自合"; chars: string[] };
+
+/** 正文里提到的干支关系（只认同为天干或同为地支的两到三个字 + 关系字） */
+export function relationMentions(text: string): RelationMention[] {
+  const out: RelationMention[] = [];
+  const run = new RegExp(MENTION_RUN_RE.source, "g");
+  for (let m = run.exec(text); m; m = run.exec(text)) out.push({ textZh: m[0], family: normFamily(m[2]!), chars: Array.from(m[1]!) });
+  const xy = new RegExp(MENTION_XY_RE.source, "g");
+  for (let m = xy.exec(text); m; m = xy.exec(text)) {
+    const a = m[1] ?? m[4]!;
+    const k = m[2] ?? m[5]!;
+    const b = m[3] ?? m[6]!;
+    out.push({ textZh: m[0], family: normFamily(k), chars: [a, b] });
+  }
+  const self = new RegExp(MENTION_SELF_RE.source, "g");
+  for (let m = self.exec(text); m; m = self.exec(text)) out.push({ textZh: m[0], family: "自合", chars: [m[1]!] });
+  return out;
+}
+
+/** 某个说法能否在关系索引里找到：同一关系类、且所提的字都在那条关系的成员里（两字可指三合 / 三会之半） */
+export function relationMentionKnown(m: RelationMention, index: RelationIndex): boolean {
+  if (m.family === "自合") return index.selfCombines.indexOf(m.chars[0]!) >= 0;
+  if (m.chars.length < 2) return true;
+  return index.entries.some((e) => {
+    if (e.families.indexOf(m.family as RelationFamily) < 0) return false;
+    const pool = e.chars.slice();
+    for (const c of m.chars) {
+      const i = pool.indexOf(c);
+      if (i < 0) return false;
+      pool.splice(i, 1);
+    }
+    return true;
+  });
+}
+
+/** 正文里找不到出处的干支关系说法（去重） */
+export function unknownRelationMentions(text: string, index: RelationIndex): string[] {
+  const bad = relationMentions(text).filter((m) => !relationMentionKnown(m, index)).map((m) => m.textZh);
+  return Array.from(new Set(bad));
+}
+
+/**
+ * 剔除提到「找不到出处的干支关系」的句子（按 。；！？与换行切句）。返回剔除后的文字与被剔除的句子。
+ * 最小可行版：只认「两三个同类字 + 关系字」与「X 关系字 Y」两种写法；「卯冲妻宫」这类只提一个字的不判。
+ */
+export function stripUnknownRelationSentences(text: string, index: RelationIndex): { textZh: string; removed: string[] } {
+  if (!unknownRelationMentions(text, index).length) return { textZh: text, removed: [] };
+  const parts = text.split(/(?<=[。；！？\n])/);
+  const removed: string[] = [];
+  const kept = parts.filter((p) => {
+    if (unknownRelationMentions(p, index).length) {
+      removed.push(p.trim());
+      return false;
+    }
+    return true;
+  });
+  return { textZh: kept.join("").trim(), removed };
+}
+
+/**
+ * 成文字段过关系校验：剔除无出处的句子；剔完为空则判写坏（带原因重写）。
+ * index 缺省时原样返回（旧调用方不受影响）。
+ */
+export function cleanRelationText(label: string, text: string, index: RelationIndex | undefined): string {
+  if (!index) return text;
+  const r = stripUnknownRelationSentences(text, index);
+  if (!r.textZh) throw new Error(`${label} 提到了盘面上没有的干支关系（${unknownRelationMentions(text, index).slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
+  return r.textZh;
+}
+
+/** 依据栏（basisZh / comboZh）里出现无出处的关系：判写坏 */
+export function assertKnownRelations(label: string, text: string, index: RelationIndex | undefined) {
+  if (!index) return;
+  const bad = unknownRelationMentions(text, index);
+  if (bad.length) throw new Error(`${label} 写了盘面上没有的干支关系（${bad.slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
 }

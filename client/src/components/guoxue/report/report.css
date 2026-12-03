@@ -354,6 +354,14 @@
   font-size: 11.5px;
   line-height: 1.65;
 }
+/* 原局结构表、逐月三栏：列多、字密 */
+.bz-table--dense {
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+.bz-table--dense tr[data-empty="1"] td {
+  color: var(--bz-muted);
+}
 .bz-table th,
 .bz-table td {
   padding: 6px 10px;

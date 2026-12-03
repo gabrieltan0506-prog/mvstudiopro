@@ -12,6 +12,7 @@ import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH, B
 import type { BaziMonthFact } from "./months";
 import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
+import { externalRelationLinesZh, natalStructureLinesZh } from "./structure";
 import type { TimingPointDraft } from "./timingPoints";
 
 export type HitBrief = {
@@ -62,6 +63,7 @@ C. 每条输出都要在 hitIds 里填所依据的 id（只能取自输入里出
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「条目」「系统」「数据」这类字眼。
 E. 不写具体治疗方案、药名、化解仪式、法事、符咒，不做任何违法犯罪定性；健康方面只写到「留意哪方面、及时去医院查一查」这一层。
 F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
+G. 提到干支关系（合、冲、刑、穿、破、暗合、自合、拱、会、克）时，只能写输入 chart.natalStructure（原局结构表）与各年 relationsZh（岁运引动）里列出的，写法照它（如「巳申合」「卯酉冲」「子巳暗合」）；表里没有的关系不得自己推出来写，标「原局不作用」「条件待判」的不要当成已经起作用。写到这些关系时顺手点明在家里（日、时）还是家外（年、月）。
 
 ${BAZI_STYLE_GUIDE_ZH}`;
 
@@ -135,6 +137,11 @@ ${COMMON_RULES}
 
 const GENDER_ZH = { male: "男命", female: "女命" } as const;
 
+/** 原局结构表进成文输入（紧凑行；旧摘要没有就不给） */
+function structureOf(summary: BaziChartSummary): { natalStructure?: string[] } {
+  return summary.natalStructure ? { natalStructure: natalStructureLinesZh(summary.natalStructure) } : {};
+}
+
 /** 各年这步运当令一半的说法（luckPeriods 缺省时不给） */
 export function luckHalfZhOf(luckPeriods: ReadonlyMap<number, LuckPeriodBrief> | undefined, year: number): { luckHalfZh?: string } {
   const p = luckPeriods?.get(year);
@@ -200,6 +207,7 @@ export function buildTopicPayload(args: {
     ...luckHalfZhOf(args.luckPeriods, y.year),
     hits: visible.filter((h) => h.luckGanzhi === undefined && h.years !== null && h.years.includes(y.year)).map(brief),
     luckHitIds: luckHits.filter((h) => h.years!.includes(y.year)).map((h) => h.id),
+    relationsZh: externalRelationLinesZh(y),
   }));
   return {
     task: `撰写「${BAZI_TOPIC_LABEL_ZH[args.topic]}」一项的诊断段落，只输出 JSON`,
@@ -208,7 +216,7 @@ export function buildTopicPayload(args: {
     gender: GENDER_ZH[args.gender],
     spanLabelZh: BAZI_SPAN_LABEL_ZH[args.span],
     spanYears,
-    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods) },
+    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods), ...structureOf(args.summary) },
     natalHits,
     luckHits,
     yearHits,
@@ -238,7 +246,7 @@ export function buildIntroPayload(args: {
     gender: GENDER_ZH[args.gender],
     spanLabelZh: BAZI_SPAN_LABEL_ZH[args.span],
     spanYears: args.years.map((y) => y.year),
-    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods) },
+    chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods), ...structureOf(args.summary) },
     backgroundHits,
     topicDigest: Array.from(args.byTopic.entries()).map(([topic, hs]) => ({
       topicLabelZh: BAZI_TOPIC_LABEL_ZH[topic],
