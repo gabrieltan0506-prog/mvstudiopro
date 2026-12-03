@@ -14,7 +14,9 @@ import {
   ImageryCards,
   InsideOutside,
   MonthStrip,
+  MonthGridTable,
   MonthTable,
+  NatalStructureTable,
   PaletteCard,
   ReportCover,
   ReportPage,
@@ -23,6 +25,7 @@ import {
   TimingPoints,
   WarningBlock,
   WindowCards,
+  WorkingsTables,
   YearScoreBars,
   yearZh,
 } from "./report";
@@ -142,6 +145,33 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
           </>
         ),
       };
+    case "structure":
+      return {
+        footerZh: "原局结构",
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh="原局结构" noteZh="合 · 冲 · 刑 · 穿 · 破 · 暗合 · 自合 · 禄刃 · 墓库 · 空亡" />
+            <div className="bz-stack">
+              {chart && (
+                <p className="bz-p">
+                  {chart.pillars.year}　{chart.pillars.month}　{chart.pillars.day}　{chart.pillars.hour}　· 日主{chart.dayMaster}。日柱、时柱为家里，年柱、月柱为家外。
+                </p>
+              )}
+              <NatalStructureTable structure={chart!.natalStructure!} />
+            </div>
+          </>
+        ),
+      };
+    case "monthGrid":
+      return {
+        footerZh: `${yearZh(page.year.year)} · 逐月三栏`,
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh={`${yearZh(page.year.year)} · 逐月三栏`} noteZh={`${page.year.ganzhi}年 · 财 / 情 / 事业`} />
+            <MonthGridTable year={page.year} columns={frame!.monthGrid!.columns} />
+          </>
+        ),
+      };
     case "points":
       return {
         footerZh: "喜用 · 旺点 · 贵点",
@@ -152,6 +182,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
               <PaletteCard palette={frame!.palette} />
               {frame!.strongPoints.length > 0 && <ReportTable captionZh="旺点" captionNoteZh="全局成势之物" columnsZh={["五行", "落在哪里", "说明"]} rows={frame!.strongPoints} />}
               {frame!.noblePoints.length > 0 && <ReportTable captionZh="贵点" captionNoteZh="层次由此而定" columnsZh={["贵点", "组合", "说明"]} rows={frame!.noblePoints} />}
+              {frame!.pointsSummaryZh && <p className="bz-p"><strong>层次由何而定：</strong>{frame!.pointsSummaryZh}</p>}
             </div>
           </>
         ),
@@ -220,11 +251,12 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
       };
     case "workings":
       return {
-        footerZh: "做功 · 财官 · 印",
+        footerZh: "做功 · 得财官的方式",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="做功 · 财官 · 印" />
+            <SectionHeader index={page.index} titleZh="做功 · 得财官的方式" />
             <div className="bz-stack">
+              <WorkingsTables actions={frame!.workings!.actions} details={frame!.workings!.details} />
               <ReportTable columnsZh={["项目", "组合", "说明"]} rows={frame!.workings!.rows} />
               <p className="bz-p"><strong>一句话总结这一盘的做功：</strong><Highlight>{frame!.workings!.summaryZh}</Highlight></p>
             </div>

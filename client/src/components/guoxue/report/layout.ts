@@ -161,3 +161,45 @@ export function formatTimingDates(dates: readonly string[], max = 6): string {
 export function timingYearMarks<T extends { year: number }>(points: readonly T[]): { point: T; showYear: boolean }[] {
   return points.map((point, i) => ({ point, showYear: i === 0 || points[i - 1]!.year !== point.year }));
 }
+
+/** 原局结构表的一行（展平后；结果页与 PDF 共用） */
+export interface StructureTableRow {
+  /** 类别，如「地支合 · 六合」 */
+  groupZh: string;
+  /** 本类第一行（展示时类别只写一次） */
+  groupStart: boolean;
+  /** 本类行数（合并单元格用） */
+  groupSize: number;
+  labelZh: string;
+  membersZh: string;
+  sideZh: string;
+  /** 「相邻 · 生效」这样的合写 */
+  stateZh: string;
+  noteZh: string;
+}
+
+/**
+ * 原局结构 → 表格行：每类至少一行，没有的类别写「无」（带补充说明），不省略类别。
+ * 隔位与生效合成一栏：「相邻 · 生效」；「—」的部分不写。
+ */
+export function flattenStructure(groups: readonly { familyZh: string; titleZh: string; rows: readonly { labelZh: string; membersZh: string; sideZh: string; distanceZh: string; statusZh: string; noteZh?: string }[]; emptyNoteZh?: string }[]): StructureTableRow[] {
+  const out: StructureTableRow[] = [];
+  for (const g of groups) {
+    const groupZh = g.familyZh === g.titleZh ? g.titleZh : `${g.familyZh} · ${g.titleZh}`;
+    if (!g.rows.length) {
+      out.push({ groupZh, groupStart: true, groupSize: 1, labelZh: "无", membersZh: g.emptyNoteZh ?? "", sideZh: "", stateZh: "", noteZh: "" });
+      continue;
+    }
+    g.rows.forEach((r, i) => {
+      const state = [r.distanceZh, r.statusZh].filter((x) => x && x !== "—").join(" · ");
+      out.push({ groupZh, groupStart: i === 0, groupSize: g.rows.length, labelZh: r.labelZh, membersZh: r.membersZh, sideZh: r.sideZh === "—" ? "" : r.sideZh, stateZh: state, noteZh: r.noteZh ?? "" });
+    });
+  }
+  return out;
+}
+
+/** 逐月三栏的一格要显示的内容：引动关系逐条，接一句意思；没有引动写「平」 */
+export function monthGridCellLines(cell: { triggersZh: readonly string[]; textZh: string } | undefined): { triggers: string[]; textZh: string; flat: boolean } {
+  if (!cell || !cell.triggersZh.length) return { triggers: [], textZh: "平", flat: true };
+  return { triggers: cell.triggersZh.slice(), textZh: cell.textZh, flat: false };
+}

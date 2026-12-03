@@ -1,6 +1,6 @@
 /**
  * 报告分页规划（纯函数，单测覆盖）：决定有哪些页、什么顺序、页码与节号。
- * 顺序：封面 → 先看这个局 → 喜用·旺点·贵点 → 每个勾选项（主页 [+ 时间点页] + 每个逐月年份一页）→ 多线合看 → 做功 → 家里家外 → 站长专属·其他。
+ * 顺序：封面 → 先看这个局 → 原局结构 → 喜用·旺点·贵点 → 每个勾选项（主页 [+ 时间点页] + 每个逐月年份一页）→ 逐月三栏（每年一页）→ 多线合看 → 做功 → 家里家外 → 站长专属·其他。
  *
  * 勾选项拆页规则：有应期点且内容偏多（逐年条数 + 应期点数 + 2 × 警示数 > GUOXUE_TOPIC_SPLIT_UNITS）时，
  * 主页只放结论、总论、年度强度条、逐年；应期时间线连同警示、窗口卡（无逐月时）、站长专属移到下一页
@@ -8,6 +8,7 @@
  */
 import type {
   BaziChartSummary,
+  BaziMonthGridYear,
   BaziMonthRow,
   BaziReportFrame,
   BaziSpan,
@@ -43,6 +44,7 @@ export function shouldSplitTopicTiming(section: BaziTopicSection | undefined): b
 export type GuoxuePagePlan =
   | { kind: "cover"; key: string }
   | { kind: "imagery"; key: string; index: number }
+  | { kind: "structure"; key: string; index: number }
   | { kind: "points"; key: string; index: number }
   | {
       kind: "topic";
@@ -57,6 +59,7 @@ export type GuoxuePagePlan =
     }
   | { kind: "topicTiming"; key: string; index: number; topic: BaziTopic; section: BaziTopicSection; showWindows: boolean }
   | { kind: "months"; key: string; index: number; topic: BaziTopic; year: number; months: BaziMonthRow[]; windows?: BaziTopicSection["windows"] }
+  | { kind: "monthGrid"; key: string; index: number; year: BaziMonthGridYear }
   | { kind: "cross"; key: string; index: number }
   | { kind: "workings"; key: string; index: number }
   | { kind: "insideOutside"; key: string; index: number }
@@ -82,6 +85,8 @@ export function planGuoxueReport(data: GuoxueReportData): GuoxuePagePlan[] {
 
   if (frame) pages.push({ kind: "cover", key: "cover" });
   if (frame || data.introZh) pages.push({ kind: "imagery", key: "imagery", index: ++index });
+  // 原局结构（函数生成，随盘面一起到）：盘面之后、分项之前
+  if (data.chart?.natalStructure) pages.push({ kind: "structure", key: "structure", index: ++index });
   if (frame) pages.push({ kind: "points", key: "points", index: ++index });
 
   for (const topic of data.topics) {
@@ -118,6 +123,10 @@ export function planGuoxueReport(data: GuoxueReportData): GuoxuePagePlan[] {
     });
   }
 
+  if (frame?.monthGrid?.years.length) {
+    const gridIndex = ++index;
+    for (const y of frame.monthGrid.years) pages.push({ kind: "monthGrid", key: `grid-${y.year}`, index: gridIndex, year: y });
+  }
   if (frame?.cross) pages.push({ kind: "cross", key: "cross", index: ++index });
   if (frame?.workings) pages.push({ kind: "workings", key: "workings", index: ++index });
   if (frame?.insideOutside) pages.push({ kind: "insideOutside", key: "inside-outside", index: ++index });

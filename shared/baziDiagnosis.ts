@@ -266,6 +266,118 @@ export interface BaziInsideOutside {
   summaryZh: string;
 }
 
+/** 做功动作一览的一行：合 / 化 / 生 / 坐 / 冲 … → 我做什么 → 得什么 */
+export interface BaziWorkingAction {
+  /** 动作，如「合」「化」「生」「坐」 */
+  actionZh: string;
+  /** 组合，如「丁壬合」「日坐酉财」（须落在原局结构表里的关系或字上） */
+  comboZh: string;
+  /** 我做什么 */
+  doZh: string;
+  /** 得什么 */
+  gainZh: string;
+}
+
+/** 做功逐条细看：组合、得失、病处 */
+export interface BaziWorkingDetail {
+  nameZh: string;
+  comboZh: string;
+  /** 得失 */
+  gainLossZh: string;
+  /** 病处（没有就写「无明显病处」） */
+  flawZh: string;
+}
+
+/** 做功 · 得财官的方式 */
+export interface BaziWorkings {
+  /** 旧版三列表（项目 / 组合 / 说明）；新版以 actions + details 为主，可为空数组 */
+  rows: BaziReportTableRow[];
+  /** 动作一览 */
+  actions?: BaziWorkingAction[];
+  /** 逐条细看 */
+  details?: BaziWorkingDetail[];
+  summaryZh: string;
+}
+
+// ───────────── 原局结构（函数生成，不经模型；2026-12-05 站长指出报告漏列自合、暗合、刑冲后追加） ─────────────
+
+/** 原局结构表的一行：一条关系 */
+export interface BaziStructureRow {
+  /** 关系，如「巳酉半合（金）」「子巳暗合（癸戊）」「丁见巳 · 羊刃」 */
+  labelZh: string;
+  /** 哪几柱哪几字，如「月支巳 · 日支酉」 */
+  membersZh: string;
+  /** 家里 / 家外 / 家外—家里 */
+  sideZh: string;
+  /** 同柱 / 相邻 / 隔一位 / 隔两位 */
+  distanceZh: string;
+  /** 生效 / 隔两位，原局不作用 / 条件待判 / 条件不成立 / —（不适用） */
+  statusZh: string;
+  /** 补充说明（库中所藏、开闭缘由、条件说明等） */
+  noteZh?: string;
+}
+
+/** 原局结构的一类（没有的类别 rows 为空，前端与 PDF 写「无」，不省略类别） */
+export interface BaziStructureGroup {
+  key: string;
+  /** 大类，如「天干」「地支合」「刑冲穿破」 */
+  familyZh: string;
+  /** 小类，如「天干五合」「三合 / 半合」 */
+  titleZh: string;
+  rows: BaziStructureRow[];
+  /** rows 为空时的补充（如空亡：「日空辰巳，原局不见」）；缺省只写「无」 */
+  emptyNoteZh?: string;
+}
+
+/** 原局结构表 */
+export interface BaziNatalStructure {
+  groups: BaziStructureGroup[];
+}
+
+// ───────────── 逐月三栏「财 / 情 / 事业」（加购逐月才有） ─────────────
+
+export const BAZI_GRID_COLUMNS = ["wealth", "relationship", "career"] as const;
+export type BaziGridColumn = (typeof BAZI_GRID_COLUMNS)[number];
+export const BAZI_GRID_COLUMN_LABEL_ZH: Record<BaziGridColumn, string> = { wealth: "财", relationship: "情", career: "事业" };
+/** 一格没有任何引动时的写法 */
+export const BAZI_GRID_FLAT_ZH = "平";
+
+/** 一格：先列函数算出的引动关系，再一句意思 */
+export interface BaziMonthGridCell {
+  /** 引动关系（函数生成，如「卯酉冲（流月卯—日支酉）· 夫妻宫」）；空 = 平 */
+  triggersZh: string[];
+  /** 一句意思；没有引动时为「平」；成文失败时为空串（只显示引动关系） */
+  textZh: string;
+}
+
+export interface BaziMonthGridRow {
+  year: number;
+  /** 1 = 寅月 … 12 = 丑月 */
+  monthIndex: number;
+  /** 月建干支（引擎值） */
+  ganzhi: string;
+  /** 起止（引擎值） */
+  rangeZh: string;
+  cells: Partial<Record<BaziGridColumn, BaziMonthGridCell>>;
+  /** 暗合提示：原局暗合 / 合被本月冲、穿、刑动（函数生成） */
+  hiddenNotesZh?: string[];
+}
+
+export interface BaziMonthGridYear {
+  year: number;
+  /** 流年干支 */
+  ganzhi: string;
+  /** 年总纲一句（成文失败时为空串） */
+  headlineZh: string;
+  rows: BaziMonthGridRow[];
+}
+
+/** 逐月三栏表：栏目取本单勾选的 财运 / 感情 / 事业（至少一项才有） */
+export interface BaziMonthGrid {
+  columns: BaziGridColumn[];
+  years: BaziMonthGridYear[];
+}
+
 /** 报告的结构化正文（非勾选项部分） */
 export interface BaziReportFrame {
   cover: BaziReportCover;
@@ -276,11 +388,15 @@ export interface BaziReportFrame {
   strongPoints: BaziReportTableRow[];
   /** 贵点 */
   noblePoints: BaziReportTableRow[];
-  /** 做功 · 财官 · 印 */
-  workings?: { rows: BaziReportTableRow[]; summaryZh: string };
+  /** 旺点贵点之后一句：层次由何而定 */
+  pointsSummaryZh?: string;
+  /** 做功 · 得财官的方式 */
+  workings?: BaziWorkings;
   insideOutside?: BaziInsideOutside;
   /** 多线合看：勾选两项以上才有 */
   cross?: BaziCrossMatrix;
+  /** 逐月三栏「财 / 情 / 事业」：加购逐月且勾了其中至少一项才有 */
+  monthGrid?: BaziMonthGrid;
 }
 
 /** 盘面摘要（给结果页顶部展示；不含规则正文） */
@@ -294,6 +410,8 @@ export interface BaziChartSummary {
   years: number[];
   /** 时段内所行大运干支 */
   luckGanzhi: string[];
+  /** 原局结构表（函数生成；旧单没有这个字段） */
+  natalStructure?: BaziNatalStructure;
 }
 
 export type BaziDiagnosisStatus = "queued" | "running" | "done" | "failed";

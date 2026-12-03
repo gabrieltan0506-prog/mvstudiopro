@@ -37,6 +37,8 @@ import {
   type BaziDiagnosisStatus,
   type BaziDiagnosisStreamEvent,
   type BaziDiagnosisView,
+  type BaziMonthGrid,
+  type BaziMonthGridYear,
   type BaziSpan,
   type BaziTopic,
   type BaziTopicSection,
@@ -61,6 +63,8 @@ import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable
 import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, timingCluesFromHits, timingMonthAt, type ComposedTimingPoints } from "./timingPoints";
 import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
+import { buildRelationIndex } from "./structure";
+import { acceptMonthGridOutput, buildMonthGridInstructions, buildMonthGridPayload, buildMonthGridYear, monthGridColumnsFor, monthRelationIndex } from "./monthGrid";
 
 // ─── 键与路径 ─────────────────────────────────────────
 
@@ -573,7 +577,12 @@ async function runBaziJob(
     // 各年这步运的前五年 / 后五年（与匹配器、合成层同一份 timing），给成文说清分运
     const luckPeriods = luckPeriodsOf(prepared.chart, prepared.years, BAZI_TIMING_OPTIONS);
     const adminOtherPayload = state.includeAdminOnly ? buildAdminOtherPayload({ years: prepared.years, background: grouped.background }) : null;
-    const total = 2 + state.topics.length * (1 + monthYears.length) + (state.topics.length >= 2 ? 1 : 0) + (adminOtherPayload?.adminHits.length ? 1 : 0);
+    // 干支关系索引（原局 + 大运 + 流年 + 已取的流月）：成文提到的关系必须在这里找得到
+    const relationIndex = buildRelationIndex(prepared.chart, prepared.years, Array.from(monthly.monthFacts.values()).reduce<BaziMonthFact[]>((a, b) => a.concat(b), []));
+    // 逐月三栏（财 / 情 / 事业）：加购逐月且勾了其中至少一项才出，每年一次成文
+    const gridColumns = monthYears.length ? monthGridColumnsFor(state.topics) : [];
+    const gridYears = gridColumns.length ? monthYears : [];
+    const total = 2 + state.topics.length * (1 + monthYears.length) + gridYears.length + (state.topics.length >= 2 ? 1 : 0) + (adminOtherPayload?.adminHits.length ? 1 : 0);
     state.calls = { done: 0, total };
     await writeState(c, state);
     rearmTimeout(total);
@@ -591,7 +600,7 @@ async function runBaziJob(
 
     const introTask = async () => {
       const payload = buildIntroPayload({ gender: input.gender, span: state.span, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods });
-      const value = await call("intro", buildIntroInstructions(), payload, (raw) => acceptIntroOutput(raw, payload));
+      const value = await call("intro", buildIntroInstructions(), payload, (raw) => acceptIntroOutput(raw, payload, relationIndex));
       await c.d.createIfAbsent(`${prefix}/sections/intro.json`, json({ introZh: value }), "application/json");
       job.introZh = value;
       await done("intro");
@@ -599,7 +608,7 @@ async function runBaziJob(
     const frameTask = async () => {
       const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods });
       const value = await call("frame", buildFrameInstructions(), payload,
-        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics }));
+        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics, relationIndex }));
       await c.d.createIfAbsent(`${prefix}/sections/frame.json`, json(value), "application/json");
       job.frame = value;
       startCoverImage(c, state, value);
@@ -609,13 +618,13 @@ async function runBaziJob(
       const topicHits = grouped.byTopic.get(topic) ?? [];
       const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [], luckPeriods });
       let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly, timingPoints: !!payload.timingPoints?.length }), payload,
-        (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly }));
+        (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly, relationIndex }));
       if (monthYears.length) {
         // 逐月：按年各一次调用（输入含该项已写好的当年结论）；section 等该项全部月份完成后才推
         const rows = await Promise.all(monthYears.map(async (y) => {
           const facts = monthly.monthFacts.get(y.year) ?? [];
           const mp = buildMonthPayload({ topic, gender: input.gender, year: y, years: prepared.years, hits: topicHits, facts, section, luckPeriods });
-          const months = await call(`${topic}/months-${y.year}`, buildMonthInstructions(), mp, (raw) => acceptMonthOutput(raw, mp, facts));
+          const months = await call(`${topic}/months-${y.year}`, buildMonthInstructions(), mp, (raw) => acceptMonthOutput(raw, mp, facts, relationIndex));
           await c.d.createIfAbsent(`${prefix}/sections/${topic}-months-${y.year}.json`, json(months), "application/json");
           return months;
         }));
@@ -630,8 +639,35 @@ async function runBaziJob(
     await Promise.all([introTask(), frameTask(), ...state.topics.map(topicTask)]);
     const sections = state.topics.map((t) => job.sections.get(t)!);
 
-    // 多线合看：勾选两项以上才出；格子取各节 yearScores，模型只写重点卡与结语（需各节完成后才能写，故单独一次调用）
     let frame: BaziReportFrame = job.frame!;
+
+    // 逐月三栏：引动关系由函数分栏（引擎值），模型每年写一次意思句与年总纲；成文失败只留引动关系，不拖垮整单
+    if (gridYears.length) {
+      const gridHits = gridColumns.reduce<typeof audience.hits>((a, c) => a.concat(grouped.byTopic.get(c) ?? []), []);
+      const gridRows = await Promise.all(gridYears.map(async (y): Promise<BaziMonthGridYear> => {
+        const facts = monthly.monthFacts.get(y.year) ?? [];
+        const base = buildMonthGridYear({ chart: prepared.chart, year: y, facts, columns: gridColumns, hits: gridHits });
+        const gp = buildMonthGridPayload({ gender: input.gender, year: y, years: prepared.years, grid: base, columns: gridColumns, hits: gridHits, sections, natalStructure: summary.natalStructure, luckPeriods });
+        let value = base;
+        try {
+          value = await call(`grid-${y.year}`, buildMonthGridInstructions(), gp,
+            (raw) => acceptMonthGridOutput(raw, base, (mi) => monthRelationIndex(prepared.chart, y, facts.find((f) => f.monthIndex === mi) ?? facts[0]!)));
+        } catch (error) {
+          if (controller.signal.aborted) throw error;
+          c.d.log(`[baziDiagnosis] grid_write_failed job=${state.jobId} year=${y.year} ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
+          if (state.status === "running" && state.calls) state.calls = { done: state.calls.done + 1, total: state.calls.total };
+        }
+        await c.d.createIfAbsent(`${prefix}/sections/grid-${y.year}.json`, json(value), "application/json");
+        return value;
+      }));
+      const monthGrid: BaziMonthGrid = { columns: gridColumns, years: gridRows };
+      await c.d.createIfAbsent(`${prefix}/sections/grid.json`, json(monthGrid), "application/json");
+      frame = { ...frame, monthGrid };
+      job.frame = { ...(job.frame ?? frame), monthGrid };
+      await done("grid");
+    }
+
+    // 多线合看：勾选两项以上才出；格子取各节 yearScores，模型只写重点卡与结语（需各节完成后才能写，故单独一次调用）
     if (state.topics.length >= 2) {
       await stage("crossing");
       const payload = buildCrossPayload(prepared.spanYears, sections);
@@ -798,6 +834,10 @@ async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise
     if (frame && state.written.includes("cross")) {
       const cross = await readJson<BaziReportFrame["cross"]>(c.d, `${prefix}/sections/cross.json`);
       if (cross) frame = { ...frame, cross };
+    }
+    if (frame && state.written.includes("grid")) {
+      const monthGrid = await readJson<BaziMonthGrid>(c.d, `${prefix}/sections/grid.json`);
+      if (monthGrid) frame = { ...frame, monthGrid };
     }
     const parts = await Promise.all(state.topics.filter((t) => state.written.includes(t)).map((t) => readJson<BaziTopicSection>(c.d, `${prefix}/sections/${t}.json`)));
     sections = parts.filter((s): s is BaziTopicSection => !!s);

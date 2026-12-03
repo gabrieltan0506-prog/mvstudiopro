@@ -6,7 +6,8 @@ import type { BaziMatchResult, BaziRuleHit, BaziRuleTable } from "../../../share
 import type { CreativeLlmHop } from "../creativeLlmHops";
 import { BAZI_SCHOOL_OPTIONS } from "./constants";
 import { filterHitsForAudience, toHitViews } from "./hits";
-import { beijingYearAt, luckHalfZh, luckPeriodsOf, resolveSpanYears, toBaziEngineInput } from "./input";
+import { beijingYearAt, buildChartSummary, luckHalfZh, luckPeriodsOf, resolveSpanYears, toBaziEngineInput } from "./input";
+import { buildRelationIndex } from "./structure";
 import type { BaziMonthFact } from "./months";
 import { buildTopicPayload, hitViewsFor } from "./prompts";
 import { loadBaziRuleTable, resetBaziRuleTableCacheForTest, sanitizeBaziRuleTable } from "./ruleTable";
@@ -22,7 +23,7 @@ import {
 } from "./service";
 import { acceptMonthOutput, acceptTopicOutput, assertCleanText, pickWindowsFromMonths, styleViolations, traditionalChars } from "./validate";
 import { buildIntroInstructions, buildMonthInstructions, buildMonthPayload, buildTopicInstructions } from "./prompts";
-import { buildCrossInstructions, buildFrameInstructions } from "./frame";
+import { acceptFrameOutput, buildCrossInstructions, buildFrameInstructions, buildFramePayload } from "./frame";
 import { BAZI_STYLE_BANNED } from "./constants";
 import { runWithConcurrency, writeWithFallback } from "./writer";
 
@@ -77,6 +78,12 @@ function goodOutput(input: AnyPayload): unknown {
       level: any && i === 2 ? "caution" : any && i === 4 ? "strong" : "steady",
       textZh: any && i === 2 ? "这个月少出门远行。" : any && i === 4 ? "这个月可以谈合作。" : "平稳，未见明显信号。",
       ...(any && (i === 2 || i === 4) ? { highlight: true } : {}), hitIds: [],
+    })) };
+  }
+  if (task.includes("逐月三栏")) {
+    return { headlineZh: "这一年钱和感情都有动静。", months: (input.months as AnyPayload[]).map((m) => ({
+      monthIndex: m.monthIndex,
+      cells: Object.fromEntries(Object.entries(m.cells as Record<string, string[]>).filter(([, t]) => t.length).map(([k]) => [k, "这个月有动静，留意一下。"])),
     })) };
   }
   if (task.includes("站长专属附录")) return { notes: input.adminHits.map((h: AnyPayload) => ({ textZh: h.conclusionZh, hitIds: [h.id] })) };
@@ -392,7 +399,15 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const req = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/request.json`)!.toString());
     expect(req).toMatchObject({ includeMonthly: true, monthlyYears: [2027, 2028, 2029], listPrice: 980 });
     const st = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/state.json`)!.toString());
-    expect(st.calls).toEqual({ done: 2 + 2 * 4 + 1, total: 2 + 2 * 4 + 1 });
+    // 逐月三栏：勾了感情、财运 → 两栏，每年一次成文
+    expect(st.calls).toEqual({ done: 2 + 2 * 4 + 3 + 1, total: 2 + 2 * 4 + 3 + 1 });
+    const v = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(v.frame!.monthGrid!.columns).toEqual(["wealth", "relationship"]);
+    expect(v.frame!.monthGrid!.years.map((y) => y.year)).toEqual([2027, 2028, 2029]);
+    expect(v.frame!.monthGrid!.years[0]!.headlineZh).toBe("这一年钱和感情都有动静。");
+    // 夹具的逐月事实没有关系 → 每格都是「平」；干支起止用引擎值
+    expect(v.frame!.monthGrid!.years[0]!.rows[0]).toMatchObject({ ganzhi: "甲寅", rangeZh: "2/5–3/5", cells: { wealth: { triggersZh: [], textZh: "平" } } });
+    expect(v.chart!.natalStructure!.groups.length).toBeGreaterThan(10);
     expect(store.has(`bazi-diagnosis/42/${jobId}/evidence/relationship/months-2028/compose-hop-used.json`)).toBe(true);
   });
 
@@ -412,9 +427,20 @@ describe("开单 → 成文 → 存档 → 查询", () => {
       expect(s.months).toHaveLength(120);
       expect(Array.from(new Set(s.months!.map((m) => m.year)))).toEqual(v.chart!.years);
     }
-    expect(calls).toHaveLength(2 + 2 * 11 + 1);
+    expect(calls).toHaveLength(2 + 2 * 11 + 10 + 1);
     expect(calls.filter((c) => String(c.input.task).includes("逐月提示"))).toHaveLength(20);
     expect(peak).toBe(3);
+  });
+
+  it("逐月三栏成文三跳全败 → 不拖垮整单，只留函数算出的引动", async () => {
+    const { deps, refund } = makeDeps({ invokeImpl: (c) => (String(c.input.task).includes("逐月三栏") ? "坏" : JSON.stringify(goodOutput(c.input))) });
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ includeMonthly: true }), deps);
+    await promise;
+    const v = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(v.status).toBe("done");
+    expect(refund).not.toHaveBeenCalled();
+    expect(v.frame!.monthGrid!.years).toHaveLength(3);
+    expect(v.frame!.monthGrid!.years[0]!.headlineZh).toBe("");
   });
 
   it("任一逐月调用三跳全败 → 整单失败、全额退一次", async () => {
@@ -436,7 +462,7 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     await promise;
     const progress = events.filter((e) => e.event === "stage" && typeof (e.data as { total?: number }).total === "number").map((e) => e.data as { done: number; total: number });
     expect(progress.length).toBeGreaterThan(1);
-    expect(progress.every((p) => p.total === 11 && p.done <= p.total)).toBe(true);
+    expect(progress.every((p) => p.total === 14 && p.done <= p.total)).toBe(true);
     expect(events.at(-1)!.event).toBe("done");
   });
 
@@ -597,6 +623,31 @@ describe("成文校验", () => {
   it("合格输出通过", () => {
     expect(payload.mustWarnHitIds).toEqual(["REL-SOFT@2028"]);
     expect(acceptTopicOutput(good(), payload, "relationship", ctx).warnings).toHaveLength(1);
+  });
+  it("干支关系须有出处：盘面没有的关系那一句剔除，剔空判写坏（子卯只论破不论刑）", () => {
+    const relationIndex = buildRelationIndex(chart, years);
+    const o = good(); o.overviewZh = "总论。子卯刑，家里不安。"; o.years[0].textZh = "该年说明。子卯相刑。";
+    const v = acceptTopicOutput(o, payload, "relationship", { ...ctx, relationIndex });
+    expect(v.overviewZh).toBe("总论。");
+    expect(v.years[0]!.textZh).toBe("该年说明。");
+    const bad = good(); bad.overviewZh = "子卯刑。";
+    expect(() => acceptTopicOutput(bad, payload, "relationship", { ...ctx, relationIndex })).toThrow(/盘面上没有的干支关系/);
+    // 不给索引（旧调用方）不受影响
+    expect(acceptTopicOutput(bad, payload, "relationship", ctx).overviewZh).toBe("子卯刑。");
+  });
+  it("报告框架：依据栏写了盘面没有的关系 → 判写坏；结构表进 payload", () => {
+    const summary = buildChartSummary(chart, years);
+    const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["relationship"], chart, summary, years, background: [], byTopic: new Map() });
+    expect(fp.chart.natalStructure.some((l) => l.startsWith("自合："))).toBe(true);
+    const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
+    const ok = goodOutput(fp as AnyPayload) as AnyPayload;
+    expect(acceptFrameOutput(ok, fp, fctx).cover.titleZh).toBe("一树镇双山");
+    const bad = goodOutput(fp as AnyPayload) as AnyPayload;
+    bad.noblePoints = [{ nameZh: "贵点", basisZh: `${chart.pillars.day.ganzhi} 子卯刑`, textZh: "说明", hitIds: [] }];
+    expect(() => acceptFrameOutput(bad, fp, fctx)).toThrow(/noblePoints\[0\]\.basisZh 写了盘面上没有的干支关系/);
+    const act = goodOutput(fp as AnyPayload) as AnyPayload;
+    act.workings = { actions: [{ actionZh: "坐", comboZh: `日坐${chart.pillars.day.branch}`, doZh: "守住", gainZh: "得财" }], details: [], summaryZh: "总结" };
+    expect(acceptFrameOutput(act, fp, fctx).workings!.actions).toHaveLength(1);
   });
   it("soften 命中没进 warnings → 判写坏", () => {
     const o = good(); o.warnings = [];

@@ -53,4 +53,5 @@ export {
   type BaziPaletteTokens,
 } from "./palettes";
 export { ContactCard, TimingPoints, type ContactCardProps, type ContactService, type TimingPointsProps } from "./timing";
-export { formatTimingDates, toRoman, yearZh } from "./layout";
+export { flattenStructure, formatTimingDates, monthGridCellLines, toRoman, yearZh } from "./layout";
+export { MonthGridTable, NatalStructureTable, WorkingsTables, type MonthGridTableProps, type NatalStructureTableProps, type WorkingsTablesProps } from "./structure";

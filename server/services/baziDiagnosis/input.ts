@@ -4,6 +4,7 @@
 import { buildBaziChart, getYearsContext, luckPartsInEffect, type BaziChart, type BaziInput, type TimingOptions, type YearContext } from "../../../shared/bazi";
 import type { BaziChartSummary, BaziDiagnosisInput, BaziSpan } from "../../../shared/baziDiagnosis";
 import { BAZI_SCHOOL_OPTIONS } from "./constants";
+import { buildNatalStructure } from "./structure";
 
 /**
  * 契约输入 → 引擎 BaziInput：
@@ -148,5 +149,6 @@ export function buildChartSummary(chart: BaziChart, years: YearContext[]): BaziC
     conventionsZh,
     years: years.map((y) => y.year),
     luckGanzhi,
+    natalStructure: buildNatalStructure(chart),
   };
 }

@@ -33,8 +33,40 @@ export function monthFactFromContext(m: MonthContext): BaziMonthFact {
       selfCombines: m.selfCombines,
       fuyin: m.fuyin,
       fanyin: m.fanyin,
+      tombMoves: tombMovesOf(m),
     },
   };
+}
+
+/** 本月流月之字对各库的开 / 闭 / 动（只列流月这一层引起、且按距离起作用的；给逐月三栏与成文当事实） */
+export type BaziTombMove = {
+  position: string;
+  branch: string;
+  effect: "open" | "close" | "stir";
+  /** 引起的关系（sixClash / punishment / sixCombine …） */
+  relation: string;
+  by: { position: string; char: string }[];
+  /** 库中所藏之干及十神 */
+  hiddenStems: { stem: string; tenGod: string | null }[];
+};
+
+export function tombMovesOf(m: Pick<MonthContext, "tombStates">): BaziTombMove[] {
+  const layers = m.tombStates ?? [];
+  const last = layers.length ? layers[layers.length - 1]! : null;
+  if (!last) return [];
+  const out: BaziTombMove[] = [];
+  for (const t of last.tombs) {
+    for (const c of t.causes) {
+      if (c.layer !== "monthFlow" || !c.effective) continue;
+      if (c.effect !== "open" && c.effect !== "close" && c.effect !== "stir") continue;
+      out.push({
+        position: String(t.position), branch: t.branch, effect: c.effect, relation: c.relation,
+        by: c.by.map((b) => ({ position: String(b.position), char: b.char })),
+        hiddenStems: t.hiddenStems.map((h) => ({ stem: h.stem, tenGod: h.tenGod })),
+      });
+    }
+  }
+  return out;
 }
 
 /** 真实提供者：须恰好 12 个月、monthNo 1–12 各一。 */
