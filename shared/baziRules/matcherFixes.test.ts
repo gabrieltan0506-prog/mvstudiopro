@@ -296,3 +296,53 @@ describe("墓库：按引擎的墓 / 库二分过滤", () => {
     expect(res.hits.map((h) => h.ruleId)).toEqual([ku.id, sp.id]);
   });
 });
+
+describe("规则级年龄把关 ageRange（周岁近似 = 年份 − 出生年）", () => {
+  // M 出生年 1990：2029 年 39 岁，2041 年 51 岁
+  it("流年层命中按当年年龄过滤；不给 ageRange 行为不变", () => {
+    const nat = natalWife();
+    const plain = timedOn(nat.id);
+    const young = timedOn(nat.id, { ageRange: { max: 45 } });
+    const old = timedOn(nat.id, { ageRange: { min: 45 } });
+    const edge = timedOn(nat.id, { ageRange: { min: 39, max: 39 } });
+    const res = matchBaziRules(table([nat, plain, young, old, edge]), M, YEARS, ["relationship", "timing"]);
+    const yearsOf = (id: string) => res.hits.filter((h) => h.ruleId === id).map((h) => h.year);
+    expect(yearsOf(plain.id)).toEqual([2029, 2041]);
+    expect(yearsOf(young.id)).toEqual([2029]);
+    expect(yearsOf(old.id)).toEqual([2041]);
+    expect(yearsOf(edge.id)).toEqual([2029]);
+    // 被年龄挡掉的年也不进应期候选
+    // 被年龄挡掉的年也不进应期候选（本盘 2029 只到线索级，2041 才出候选）
+    const cy = (id: string) => res.timingCandidates!.filter((c) => c.ruleId === id).map((c) => c.year);
+    expect(cy(plain.id)).toEqual([2041]);
+    expect(cy(old.id)).toEqual([2041]);
+    expect(cy(young.id)).toEqual([]);
+  });
+  it("原局层不过滤；流月层按该月所属干支年的年龄过滤", () => {
+    const nat = natalWife({ ageRange: { max: 1 } });
+    const res = matchBaziRules(table([nat]), M, YEARS, ["relationship"]);
+    expect(res.hits.some((h) => h.ruleId === nat.id && h.year === null)).toBe(true);
+    const mk = (ageRange?: BaziRule["ageRange"]) => rule({ topic: "timing", scope: "month", ...(ageRange ? { ageRange } : {}), when: { pred: "char", args: { chars: ["丑"], positions: ["monthFlow"] } } });
+    const a = mk(), b = mk({ max: 45 }), c = mk({ min: 45 });
+    const rm = matchBaziRules(table([a, b, c]), M, YEARS, ["timing"], { monthYears: [2029, 2041] });
+    const ys = (id: string) => rm.hits.filter((h) => h.ruleId === id).map((h) => h.year);
+    expect(ys(a.id)).toEqual([2029, 2041]);
+    expect(ys(b.id)).toEqual([2029]);
+    expect(ys(c.id)).toEqual([2041]);
+  });
+  it("validateBaziRuleTable 校验 ageRange；没有该字段的旧表无新增问题", () => {
+    const ok = timedOn(undefined, { ageRange: { min: 18, max: 60 } });
+    const bad = [
+      timedOn(undefined, { ageRange: {} }),
+      timedOn(undefined, { ageRange: { min: 60, max: 18 } }),
+      timedOn(undefined, { ageRange: { min: -1 } }),
+      timedOn(undefined, { ageRange: { max: 1.5 } }),
+      timedOn(undefined, { ageRange: { min: 1, upto: 3 } as unknown as BaziRule["ageRange"] }),
+      timedOn(undefined, { ageRange: "18-60" as unknown as BaziRule["ageRange"] }),
+    ];
+    const issues = validateBaziRuleTable(table([ok, ...bad]));
+    expect(issues.find((x) => x.ruleId === ok.id)).toBeUndefined();
+    for (const b of bad) expect(issues.find((x) => x.ruleId === b.id)?.issuesZh.join()).toContain("ageRange");
+    expect(validateBaziRuleTable(table([timedOn(undefined)]))).toEqual([]);
+  });
+});

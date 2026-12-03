@@ -111,6 +111,37 @@ function condReferences(c: BaziCond, f: (pred: string, args: unknown) => boolean
   return condReferences(c.not, f);
 }
 
+function ageRangeIssues(v: unknown): string[] {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return ["ageRange 须为对象 { min?, max? }"];
+  const o = v as Record<string, unknown>;
+  const out: string[] = [];
+  const keys = Object.keys(o);
+  for (let i = 0; i < keys.length; i++) if (keys[i] !== "min" && keys[i] !== "max") out.push(`ageRange 含未知字段：${keys[i]}`);
+  const ok = (x: unknown) => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 150;
+  if (o.min === undefined && o.max === undefined) out.push("ageRange 至少要有 min 或 max");
+  if (o.min !== undefined && !ok(o.min)) out.push(`ageRange.min 须为 0–150 的整数：${String(o.min)}`);
+  if (o.max !== undefined && !ok(o.max)) out.push(`ageRange.max 须为 0–150 的整数：${String(o.max)}`);
+  if (ok(o.min) && ok(o.max) && (o.min as number) > (o.max as number)) out.push(`ageRange.min（${String(o.min)}）大于 max（${String(o.max)}）`);
+  return out;
+}
+
+/** 命主在干支年 year 的年龄（周岁近似 = year − 出生公历年；见 BaziRule.ageRange）；盘上没有出生公历年（如只给四柱）时为 null */
+export function baziAgeInYear(chart: BaziChart, year: number): number | null {
+  const by = chart.input?.gregorian?.year;
+  return typeof by === "number" && Number.isFinite(by) ? year - by : null;
+}
+
+/** 规则的 ageRange 是否放行该年（原局规则、无 ageRange 一律放行） */
+export function ruleAgeAllows(rule: BaziRule, chart: BaziChart, year: number | null): boolean {
+  const r = rule.ageRange;
+  if (!r || rule.scope === "natal" || year === null) return true;
+  const age = baziAgeInYear(chart, year);
+  if (age === null) return true;
+  if (typeof r.min === "number" && age < r.min) return false;
+  if (typeof r.max === "number" && age > r.max) return false;
+  return true;
+}
+
 /** 单条规则的问题清单（不含跨规则检查） */
 function ruleIssues(rule: BaziRule): string[] {
   const out: string[] = [];
@@ -121,6 +152,7 @@ function ruleIssues(rule: BaziRule): string[] {
   if (!SENSITIVITIES.includes(r.sensitivity as "none")) out.push(`sensitivity 无效：${String(r.sensitivity)}`);
   if (!SCOPES.includes(r.scope as "natal")) out.push(`scope 无效：${String(r.scope)}`);
   if (r.gender !== undefined && r.gender !== "male" && r.gender !== "female") out.push(`gender 无效：${String(r.gender)}`);
+  if (r.ageRange !== undefined) out.push(...ageRangeIssues(r.ageRange));
   if (typeof r.conclusionZh !== "string" || !r.conclusionZh.trim()) out.push("conclusionZh 为空");
   if (typeof r.ruleZh !== "string" || !r.ruleZh.trim()) out.push("ruleZh 为空");
   if (!Array.isArray(r.sourceIds) || r.sourceIds.length === 0) out.push("sourceIds 为空（无法追溯）");
@@ -670,6 +702,7 @@ export const matchBaziRules: MatchBaziRules = (table, chart, years, topics, opts
       run("", { chart, timing: opts.timing }, (ev) => base(null, ev));
     } else if (rule.scope === "month") {
       for (const m of months) {
+        if (!ruleAgeAllows(rule, chart, m.ganzhiYear)) continue;
         const ctx: BaziFactContext = { chart, year: yearForMonth(m), month: m, timing: opts.timing };
         run(`${m.ganzhiYear} 年第 ${m.monthNo} 月（${m.monthFlow.ganzhi}）`, ctx, (ev) => {
           const h = base(m.ganzhiYear, ev);
@@ -680,7 +713,7 @@ export const matchBaziRules: MatchBaziRules = (table, chart, years, topics, opts
         });
       }
     } else {
-      for (const y of years) run(`${y.year} 年`, { chart, year: y, timing: opts.timing }, (ev) => base(y.year, ev));
+      for (const y of years) if (ruleAgeAllows(rule, chart, y.year)) run(`${y.year} 年`, { chart, year: y, timing: opts.timing }, (ev) => base(y.year, ev));
     }
     if (unknowns.length && emit) unevaluable.push({ ruleId: rule.id, reasonZh: unknowns.join("；") });
   };

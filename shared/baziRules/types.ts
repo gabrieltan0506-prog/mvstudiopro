@@ -82,6 +82,12 @@ export type BaziCond =
   | { any: BaziCond[] }
   | { not: BaziCond };
 
+/** 规则适用年龄区间（周岁近似，见 BaziRule.ageRange） */
+export interface BaziRuleAgeRange {
+  min?: number;
+  max?: number;
+}
+
 export interface BaziRule {
   /** 永久 id（冻结后不变） */
   id: string;
@@ -91,6 +97,13 @@ export interface BaziRule {
   scope: BaziRuleScope;
   /** 仅对某一性别生效；缺省不限 */
   gender?: "male" | "female";
+  /**
+   * 仅在命主当年年龄落在此区间（含两端）时生效；缺省不限。
+   * 年龄取法：周岁近似 = 该命中所在干支年 − 出生公历年（chart.input.gregorian.year），即命主在该年内满的岁数，不看生日前后。
+   * 只过滤流年 / 流月 / 大运层（scope ≠ natal）的逐年、逐月命中；原局（natal）规则不受此字段影响。
+   * min、max 至少给一个，须为非负整数且 min ≤ max。
+   */
+  ageRange?: BaziRuleAgeRange;
   when: BaziCond;
   /** 例外：命中则本规则不成立 */
   unless?: BaziCond;

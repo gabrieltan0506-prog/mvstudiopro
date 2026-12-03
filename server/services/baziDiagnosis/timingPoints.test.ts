@@ -13,7 +13,9 @@ import {
   composeTimingPoints,
   emptyTimingDiagnostics,
   inferEventTopic,
+  isBeforeTimingMonth,
   softenTimingText,
+  timingMonthAt,
   parseTriggerChar,
   timingCandidatesFromMatch,
   toBaziTimingPoint,
@@ -414,5 +416,70 @@ describe("措辞：可能事件应期，不出保证性 / 分级说法", () => {
     }
     const r2 = acceptTimingPointTexts(briefs, [{ ...good, reasonZh: "这个月精确应事。" }]);
     expect(r2.points[0]).toEqual(toBaziTimingPoint(drafts[0]!));
+  });
+});
+
+describe("起算月 notBefore：只出下单所在流月及之后的点", () => {
+  it("timingMonthAt 以节为界：立冬后大雪前属亥月；立春前属上一干支年丑月", () => {
+    expect(timingMonthAt(Date.parse("2026-12-03T04:00:00Z"))).toEqual({ year: 2026, monthNo: 10 });
+    expect(timingMonthAt(Date.parse("2026-12-20T04:00:00Z"))).toEqual({ year: 2026, monthNo: 11 });
+    expect(timingMonthAt(Date.parse("2027-01-10T04:00:00Z"))).toEqual({ year: 2026, monthNo: 12 });
+    expect(timingMonthAt(Date.parse("2027-02-10T04:00:00Z"))).toEqual({ year: 2027, monthNo: 1 });
+  });
+
+  it("isBeforeTimingMonth：本月与起算年的年级点不算过去", () => {
+    const nb = { year: 2026, monthNo: 7 };
+    expect(isBeforeTimingMonth(nb, 2025, 12)).toBe(true);
+    expect(isBeforeTimingMonth(nb, 2025, 0)).toBe(true);
+    expect(isBeforeTimingMonth(nb, 2026, 6)).toBe(true);
+    expect(isBeforeTimingMonth(nb, 2026, 7)).toBe(false);
+    expect(isBeforeTimingMonth(nb, 2026, 0)).toBe(false);
+    expect(isBeforeTimingMonth(nb, 2027, 1)).toBe(false);
+    expect(isBeforeTimingMonth(undefined, 1900, 1)).toBe(false);
+  });
+
+  const L = prepareBaziChart({ requestId: "11111111-2222-4333-8444-555555555555", gender: "female", birth: { year: 1993, month: 9, day: 27, hour: 21, minute: 40 }, bornInMainlandChina: true, span: "luck10", topics: ["wealth"], startYear: 2026 }, NOW);
+  const free: TimingCandidateInput = { id: "F", topic: "wealth", sensitivity: "none", sourceIds: [], years: null, targets: [{ char: "亥", kind: "branch", position: "day" }, { char: "辛", kind: "stem", position: "day" }], eventPoints: ["进一笔钱"] };
+
+  it("缺省不传 notBefore 行为不变；传了则整步大运里早于起算月的点全不出", () => {
+    expect(L.spanYears[0]!).toBeLessThan(2026);
+    const base = composeTimingPoints({ chart: L.chart, years: L.spanYears, topics: ["wealth"], candidates: [free], includeAdminOnly: false, maxPerTopic: 99 });
+    const ancient = composeTimingPoints({ chart: L.chart, years: L.spanYears, topics: ["wealth"], candidates: [free], includeAdminOnly: false, maxPerTopic: 99, notBefore: { year: 1900, monthNo: 1 } });
+    expect(ancient).toEqual(base);
+    expect(base.wealth!.some((p) => p.year < 2026 || (p.year === 2026 && p.monthNo > 0 && p.monthNo < 10))).toBe(true);
+    const nb = timingMonthAt(NOW);
+    const d = emptyTimingDiagnostics();
+    const out = composeTimingPoints({ chart: L.chart, years: L.spanYears, topics: ["wealth"], candidates: [free], includeAdminOnly: false, maxPerTopic: 99, notBefore: nb, diagnostics: d });
+    expect(out.wealth!.length).toBeGreaterThan(0);
+    for (const p of out.wealth!) expect(isBeforeTimingMonth(nb, p.year, p.monthNo)).toBe(false);
+  });
+
+  it("规则层认定的过去年、起算年里已过的规则月都丢掉并计入 dropped.past", () => {
+    const c: TimingCandidateInput = {
+      id: "R", topic: "wealth", sensitivity: "none", sourceIds: [], targets: [], eventPoints: ["进一笔钱"],
+      years: [
+        { year: 2024, monthNo: 6, evidenceZh: ["岁运引动"] },
+        { year: 2026, monthNo: 6, evidenceZh: ["岁运引动"] },
+        { year: 2026, monthNo: 11, evidenceZh: ["岁运引动"] },
+      ],
+    };
+    const d = emptyTimingDiagnostics();
+    const out = composeTimingPoints({ chart: L.chart, years: L.spanYears, topics: ["wealth"], candidates: [c], includeAdminOnly: false, notBefore: { year: 2026, monthNo: 10 }, diagnostics: d, fallbackWhenNoCandidates: false });
+    expect(out.wealth!.map((p) => [p.year, p.monthNo])).toEqual([[2026, 11]]);
+    expect(d.dropped.past).toBe(2);
+    expect(d.dropped.noEvidence).toBe(0);
+  });
+
+  it("引擎兜底同样受 notBefore 约束", () => {
+    const topics = ["health", "children"] as const;
+    const base = composeTimingPoints({ chart: L.chart, years: L.spanYears, topics, candidates: [], includeAdminOnly: false, maxPerTopic: 99 });
+    const before = topics.flatMap((t) => base[t] ?? []);
+    expect(before.some((p) => p.year < 2020)).toBe(true);
+    const nb = { year: 2020, monthNo: 1 };
+    const out = composeTimingPoints({ chart: L.chart, years: L.spanYears, topics, candidates: [], includeAdminOnly: false, maxPerTopic: 99, notBefore: nb });
+    const all = topics.flatMap((t) => out[t] ?? []);
+    expect(all.length).toBeGreaterThan(0);
+    expect(all.length).toBeLessThan(before.length);
+    for (const p of all) expect(isBeforeTimingMonth(nb, p.year, p.monthNo)).toBe(false);
   });
 });

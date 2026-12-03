@@ -58,7 +58,7 @@ import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchT
 import { BaziSpanError, buildChartSummary, luckPeriodsOf, prepareBaziChart, type BaziPrepared } from "./input";
 import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildMonthInstructions, buildMonthPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
 import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable, type LoadedBaziRuleTable } from "./ruleTable";
-import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, timingCluesFromHits, type ComposedTimingPoints } from "./timingPoints";
+import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, timingCluesFromHits, timingMonthAt, type ComposedTimingPoints } from "./timingPoints";
 import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 
@@ -547,7 +547,10 @@ async function runBaziJob(
       });
       // 规则层线索级命中：引擎兜底时可顶一层互证
       const clues = timingCluesFromHits(audience.hits, { topics: state.topics, includeAdminOnly: state.includeAdminOnly, eventTopicOf: (id) => eventTopicByRule.get(id) });
-      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, clues, includeAdminOnly: state.includeAdminOnly, timing: BAZI_TIMING_OPTIONS, diagnostics });
+      // 应期点只取下单时刻所在流月及之后（下单时刻 = state.createdAt，重启续跑也按原下单时刻，不随续跑漂移）
+      const orderedMs = Date.parse(state.createdAt);
+      const notBefore = Number.isFinite(orderedMs) ? timingMonthAt(orderedMs) : timingMonthAt(c.d.now());
+      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, clues, includeAdminOnly: state.includeAdminOnly, timing: BAZI_TIMING_OPTIONS, diagnostics, notBefore });
       await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic, diagnostics }), "application/json");
       if (diagnostics.routing.unroutable) c.d.log(`[baziDiagnosis] timing_unroutable job=${state.jobId} count=${diagnostics.routing.unroutable}`);
     } catch (error) {

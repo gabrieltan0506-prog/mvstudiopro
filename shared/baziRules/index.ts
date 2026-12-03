@@ -12,6 +12,6 @@ export {
 } from "./predicates";
 export {
   matchBaziRules, validateBaziRuleTable, validateBaziCond, describeCond, collectTimingCandidates, baziRuleTableWarnings, prepareBaziRuleTable,
-  DEFAULT_INCLUDED_STATUSES, DEFAULT_TOPIC_STARS, DEFAULT_TOPIC_PALACES, TOPIC_STAR_BASIS, natalCharIsTopicStar, topicStarCharsOf,
+  DEFAULT_INCLUDED_STATUSES, DEFAULT_TOPIC_STARS, DEFAULT_TOPIC_PALACES, TOPIC_STAR_BASIS, natalCharIsTopicStar, topicStarCharsOf, baziAgeInYear, ruleAgeAllows,
   type CollectTimingOptions,
 } from "./matcher";

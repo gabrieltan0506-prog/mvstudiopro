@@ -289,6 +289,8 @@ export type TimingDiagnostics = {
     triggerUnparsed: number;
     /** 候选年不在本单跨度 */
     outOfSpan: number;
+    /** 早于起算月（notBefore）的年 / 月：已过去，不出点 */
+    past: number;
     /** 没有事件文字 */
     noEvent: number;
     /** 没有触发字、规则层也没给月 → 只出年级点；此项记的是连证据都没有而丢掉的 */
@@ -309,7 +311,7 @@ export function emptyTimingDiagnostics(): TimingDiagnostics {
   return {
     funnel: { candidates: 0, routed: 0, filtered: 0, yearPoints: 0, merged: 0, output: 0, signalPoints: 0 },
     routing: { direct: 0, byEventTopic: 0, byInference: 0, notSelected: 0, unroutable: 0 },
-    dropped: { adminOnly: 0, triggerUnparsed: 0, outOfSpan: 0, noEvent: 0, noEvidence: 0, sameCandidateYear: 0, mergedAway: 0, truncated: 0 },
+    dropped: { adminOnly: 0, triggerUnparsed: 0, outOfSpan: 0, past: 0, noEvent: 0, noEvidence: 0, sameCandidateYear: 0, mergedAway: 0, truncated: 0 },
     unroutableSamples: [],
     sections: {},
   };
@@ -692,6 +694,31 @@ function signalArchive(s: TopicSignal): TimingPointSignal {
 }
 
 /** 同类信号是否在流月再现（流月冲同一宫、流月开同一库、流月天干冲合同一主题星） */
+/** 干支年 + 干支年内流月序（1 = 寅月，以节为界，同 monthSpanOf） */
+export type TimingMonthRef = { year: number; monthNo: number };
+
+/**
+ * 某一时刻（UTC 毫秒）所在的流月：干支年 + 月序。流月以节的精确时刻为界，与时区无关
+ *（「按北京时间下单时刻」与按 UTC 毫秒是同一时刻）。立春前的一二月属上一干支年的子 / 丑月。
+ */
+export function timingMonthAt(utcMs: number): TimingMonthRef {
+  const y = new Date(utcMs + 8 * 3600_000).getUTCFullYear();
+  for (let gy = y; gy >= y - 1; gy--) {
+    for (let m = 1; m <= 12; m++) {
+      const sp = monthSpanOf(gy, m);
+      if (utcMs >= sp.start && utcMs < sp.end) return { year: gy, monthNo: m };
+    }
+  }
+  throw new Error("时刻无效");
+}
+
+/** year / monthNo（0 = 只到年）是否已早于 notBefore；起算月本月不算过去，起算年的年级点不算过去 */
+export function isBeforeTimingMonth(notBefore: TimingMonthRef | null | undefined, year: number, monthNo: number): boolean {
+  if (!notBefore) return false;
+  if (year !== notBefore.year) return year < notBefore.year;
+  return monthNo > 0 && monthNo < notBefore.monthNo;
+}
+
 function recurringSignals(yearSignals: readonly TopicSignal[], monthSignals: readonly TopicSignal[]): TopicSignal[] {
   const keys = yearSignals.filter((s) => !s.global).map((s) => s.key);
   return monthSignals.filter((s) => !s.global && keys.indexOf(s.key) >= 0);
@@ -707,6 +734,8 @@ function recurringSignals(yearSignals: readonly TopicSignal[], monthSignals: rea
  * @param args.includeAdminOnly 管理员本人 + 勾选站长专属
  * @param args.fallbackWhenNoCandidates 某项在跨度内没有规则层候选（或候选一个点都出不来）时用信号兜底（缺省 true）
  * @param args.tuning    权重 / 门槛覆盖（只供考题台调参；线上不传，用 TIMING_SIGNAL_WEIGHTS / TIMING_FALLBACK_RULES）
+ * @param args.notBefore 起算流月（通常 = timingMonthAt(下单时刻)）：早于它的年、同年早于它的月一律不出点（本月仍出；
+ *                       起算年的年级点仍出）。缺省不过滤（考题台等旧调用行为不变）
  * @returns 每个勾选项最多 maxPerTopic（缺省 3）个点，按时间先后；没有依据的项为空数组
  */
 export function composeTimingPoints(args: {
@@ -720,6 +749,7 @@ export function composeTimingPoints(args: {
   maxPerTopic?: number;
   fallbackWhenNoCandidates?: boolean;
   tuning?: TimingSignalTuning;
+  notBefore?: TimingMonthRef | null;
   /** 诊断（就地累加漏斗后半段与丢失原因） */
   diagnostics?: TimingDiagnostics;
 }): ComposedTimingPoints {
@@ -727,6 +757,8 @@ export function composeTimingPoints(args: {
   const diag = args.diagnostics ?? emptyTimingDiagnostics();
   const opts = args.timing ?? {};
   const max = Math.max(0, Math.floor(args.maxPerTopic ?? BAZI_TIMING_POINTS_MAX));
+  const nb = args.notBefore ?? null;
+  const past = (y: number, m: number) => isBeforeTimingMonth(nb, y, m);
   const span = args.years.slice();
   const clues = args.clues ?? [];
   const set = createSignalSet(chart, { timing: opts, tuning: args.tuning });
@@ -819,11 +851,12 @@ export function composeTimingPoints(args: {
     const plan: Array<{ year: number; rule: TimingCandidateYearInput | null }> = [];
     if (cand.years) {
       for (let i = 0; i < cand.years.length; i++) {
-        if (span.indexOf(cand.years[i].year) >= 0) plan.push({ year: cand.years[i].year, rule: cand.years[i] });
-        else diag.dropped.outOfSpan += 1;
+        if (span.indexOf(cand.years[i].year) < 0) diag.dropped.outOfSpan += 1;
+        else if (past(cand.years[i].year, 0)) diag.dropped.past += 1;
+        else plan.push({ year: cand.years[i].year, rule: cand.years[i] });
       }
     } else {
-      span.forEach((year) => plan.push({ year, rule: null }));
+      span.forEach((year) => { if (!past(year, 0)) plan.push({ year, rule: null }); });
     }
     // 同一候选同一年只出一个点（规则层同年多月时取最强的月）
     const bestOfYear = new Map<number, RawPoint>();
@@ -849,6 +882,8 @@ export function composeTimingPoints(args: {
         lead.forEach((r) => pushUniq(reasons, r));
         ruleEvidence.forEach((r) => pushUniq(reasons, r));
         if (!reasons.length) return null;
+        // 规则层给的月已过去：该点作废（不退成年级点，以免把已过的月说成整年）
+        if (rule.monthNo && past(year, rule.monthNo)) { diag.dropped.past += 1; return null; }
         if (rule.monthNo) {
           const mi = monthInfo(year, rule.monthNo);
           const dayWhen = String(rule.dayWhenZh || "").split("、")[0].trim();
@@ -871,6 +906,7 @@ export function composeTimingPoints(args: {
         if (!rule && trig.score <= 0) continue;
         let bestM: { m: number; sig: Signal; total: number; recur: TopicSignal[] } | null = null;
         for (let m = 1; m <= 12; m++) {
+          if (past(year, m)) continue;
           const mi = monthInfo(year, m);
           const sig: Signal = { score: 0, reasons: [] };
           for (let ti = 0; ti < cand.targets.length; ti++) {
@@ -904,7 +940,7 @@ export function composeTimingPoints(args: {
           };
         }
       }
-      if (!point) { if (rule) diag.dropped.noEvidence += 1; continue; }
+      if (!point) { if (rule && !(rule.monthNo && past(year, rule.monthNo))) diag.dropped.noEvidence += 1; continue; }
       made += 1;
       const prev = bestOfYear.get(year);
       if (!prev || point.score > prev.score) bestOfYear.set(year, point);
@@ -930,6 +966,7 @@ export function composeTimingPoints(args: {
     const block = (why: string) => { sd.fallback.blocked[why] = (sd.fallback.blocked[why] ?? 0) + 1; return why; };
     for (let yi0 = 0; yi0 < span.length; yi0++) {
       const year = span[yi0];
+      if (past(year, 0)) continue;
       // 早于出生等引擎推不了的年份跳过（不拖垮整项）
       try {
         yearInfo(year);
@@ -954,6 +991,7 @@ export function composeTimingPoints(args: {
       // 取月：流月再现同类信号的月；取日：该信号的目标字按 findTriggerDays
       let bestM: { m: number; recur: TopicSignal[]; w: number } | null = null;
       for (let m = 1; m <= 12; m++) {
+        if (past(year, m)) continue;
         const recur = recurringSignals(ys, set.forTopic(topic, year, m));
         const w = set.score(recur).score;
         if (w > 0 && (!bestM || w > bestM.w)) bestM = { m, recur, w };
