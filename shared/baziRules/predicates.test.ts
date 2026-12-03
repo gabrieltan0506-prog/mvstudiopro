@@ -108,9 +108,17 @@ describe("relation", () => {
     // 1.4.0 起默认 mangpai 口径：相破只有子卯、卯午（主体系），寅亥不论破
     expect(ok("relation", ctxA, { types: ["destruction"], pairs: [["寅", "亥"]] })).toBe(false);
   });
-  it("有条件关系：条件待判的相破判不了；卯月子卯不破；子未见面就穿", () => {
+  it("有条件关系：卯午相见即破（站长 2026-12-04 定案）、轻重可筛；子卯条件待判的判不了；卯月子卯不破；子未见面就穿", () => {
     const pend = { chart: chartOf(["甲子", "丙寅", "丁卯", "丙午"], "male") };
-    expect(() => run("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]] })).toThrow(BaziUndeterminedError);
+    expect(ok("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]] })).toBe(true);
+    expect(ok("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]], severities: ["normal"] })).toBe(true);
+    expect(ok("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]], severities: ["heavy"] })).toBe(false);
+    const many = { chart: chartOf(["甲午", "丙午", "丁卯", "庚子"], "male") };
+    const rh = run("relation", many, { types: ["destruction"], pairs: [["卯", "午"]], severities: ["heavy"] });
+    expect(rh.ok).toBe(true);
+    expect(rh.evidenceZh.join("|")).toContain("破得重");
+    const ziMao = { chart: chartOf(["甲子", "丙寅", "丁卯", "丙午"], "male") };
+    expect(() => run("relation", ziMao, { types: ["destruction"], pairs: [["子", "卯"]], includeIneffective: true })).toThrow(BaziUndeterminedError);
     const maoMonth = { chart: chartOf(["甲子", "丁卯", "庚子", "丙子"], "male") };
     expect(ok("relation", maoMonth, { types: ["destruction"] })).toBe(false);
     const ziWei = { chart: chartOf(["甲子", "辛未", "庚子", "丙子"], "male") };
@@ -118,10 +126,14 @@ describe("relation", () => {
   });
   it("羊刃 / 禄 角色", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { role: "yangRen" } })).toBe(true); // 午被子冲
-    // 戊禄巳不在原局 → 刃午作半个禄：午被子冲算日禄被冲（软命中，证据标半禄）
+    // 1.7.0 起禄 = 同五行地支（站长 2026-12-04 定案）：戊见午即禄，午被子冲算日禄被冲，不标半禄
     const r = run("relation", ctxA, { types: ["sixClash"], a: { role: "dayLu" } });
     expect(r.ok).toBe(true);
-    expect(r.evidenceZh.join("|")).toContain("半禄");
+    expect(r.evidenceZh.join("|")).not.toContain("半禄");
+    // course 档（可选）：戊禄巳不在原局 → 刃午作半个禄（软命中，证据标半禄）
+    const rc = run("relation", { ...ctxA, timing: { luMode: "course" } }, { types: ["sixClash"], a: { role: "dayLu" } });
+    expect(rc.ok).toBe(true);
+    expect(rc.evidenceZh.join("|")).toContain("半禄");
     expect(ok("relation", ctxB, { types: ["sixClash"], a: { role: "yangRen" } })).toBe(false); // 乙刃寅（backward），原局无寅
   });
   it("三合 / 三刑 / 半合 / 元素", () => {
@@ -201,27 +213,47 @@ describe("墓库", () => {
 });
 
 describe("禄 / 羊刃 / 空亡", () => {
-  it("禄：通行十干禄；原局无禄时刃作半个禄（软命中）", () => {
-    const r = run("lu", ctxA, {}); // 戊禄巳不在原局，日支午为刃 → 半禄
+  it("禄：与日主同五行的地支都是禄，羊刃在内、火土同宫（默认，站长 2026-12-04 定案）", () => {
+    const r = run("lu", ctxA, {}); // 戊见午即禄
     expect(r.ok).toBe(true);
-    expect(r.evidenceZh.join("|")).toContain("半禄");
-    expect(ok("lu", ctxAY, { positions: ["annual"] })).toBe(true); // 戊禄巳
-    expect(run("lu", ctxAY, { positions: ["annual"] }).evidenceZh.join("|")).not.toContain("半禄");
-    // 丁日：原局有午（禄）→ 巳（刃）不算禄
+    expect(r.evidenceZh.join("|")).not.toContain("半禄");
+    expect(ok("lu", ctxAY, { positions: ["annual"] })).toBe(true); // 戊见巳
+    // 丁日：原局有午，流年巳也是禄
     const D = chartOf(["甲午", "丙寅", "丁卯", "庚子"], "male");
     expect(ok("lu", { chart: D }, { positions: ["day", "hour"] })).toBe(false);
-    expect(ok("lu", { chart: D, year: yearOf(D, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(false);
-    // 丁日：原局无午 → 巳（刃，backward）作半禄
-    const E = chartOf(["甲子", "丙寅", "丁卯", "庚子"], "male");
-    expect(ok("lu", { chart: E, year: yearOf(E, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(true);
-    // 乙日：禄卯；原局无卯 → 寅作半禄；原局有卯则寅不算
+    expect(ok("lu", { chart: D, year: yearOf(D, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(true);
+    // 乙日：寅卯都是禄，原局有没有卯都一样
     const F = chartOf(["甲子", "丙寅", "乙亥", "丙子"], "female");
     expect(ok("lu", { chart: F }, { positions: ["month"] })).toBe(true);
     const G = chartOf(["己卯", "丙寅", "乙亥", "丙子"], "female");
-    expect(ok("lu", { chart: G }, { positions: ["month"] })).toBe(false);
+    expect(ok("lu", { chart: G }, { positions: ["month"] })).toBe(true);
     expect(ok("lu", { chart: G }, { positions: ["year"] })).toBe(true);
-    // 乙见亥不算禄
+    // 乙见亥不称禄
     expect(ok("lu", { chart: F }, { positions: ["day"] })).toBe(false);
+    // 癸见亥为禄
+    const K = chartOf(["甲子", "丙寅", "癸亥", "丙辰"], "male");
+    expect(ok("lu", { chart: K }, { positions: ["day"] })).toBe(true);
+  });
+  it("禄（course 档，可选）：通行十干禄；原局无禄时刃作半个禄（软命中）", () => {
+    const course = { luMode: "course" as const };
+    const r = run("lu", { ...ctxA, timing: course }, {}); // 戊禄巳不在原局，日支午为刃 → 半禄
+    expect(r.ok).toBe(true);
+    expect(r.evidenceZh.join("|")).toContain("半禄");
+    expect(ok("lu", { ...ctxAY, timing: course }, { positions: ["annual"] })).toBe(true); // 戊禄巳
+    expect(run("lu", { ...ctxAY, timing: course }, { positions: ["annual"] }).evidenceZh.join("|")).not.toContain("半禄");
+    // 丁日：原局有午（禄）→ 巳（刃）不算禄
+    const D = chartOf(["甲午", "丙寅", "丁卯", "庚子"], "male");
+    expect(ok("lu", { chart: D, timing: course }, { positions: ["day", "hour"] })).toBe(false);
+    expect(ok("lu", { chart: D, timing: course, year: yearOf(D, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(false);
+    // 丁日：原局无午 → 巳（刃，backward）作半禄
+    const E = chartOf(["甲子", "丙寅", "丁卯", "庚子"], "male");
+    expect(ok("lu", { chart: E, timing: course, year: yearOf(E, 2037, null, "丁巳") }, { positions: ["annual"] })).toBe(true);
+    // 乙日：禄卯；原局无卯 → 寅作半禄；原局有卯则寅不算
+    const F = chartOf(["甲子", "丙寅", "乙亥", "丙子"], "female");
+    expect(ok("lu", { chart: F, timing: course }, { positions: ["month"] })).toBe(true);
+    const G = chartOf(["己卯", "丙寅", "乙亥", "丙子"], "female");
+    expect(ok("lu", { chart: G, timing: course }, { positions: ["month"] })).toBe(false);
+    expect(ok("lu", { chart: G, timing: course }, { positions: ["year"] })).toBe(true);
   });
   it("羊刃：按盘上 yinRenMode", () => {
     expect(ok("yangRen", ctxA, { positions: ["day"] })).toBe(true);
@@ -253,5 +285,40 @@ describe("根基 / 透干 / 大运阶段", () => {
     expect(ok("luckPhase", ctxAY, { transitionYear: true })).toBe(false);
     expect(ok("luckPhase", { chart: A, year: yearOf(A, 2001, null, "辛巳") }, { started: false })).toBe(true);
     expect(() => run("luckPhase", ctxA, { started: true })).toThrow(BaziUndeterminedError);
+  });
+});
+
+describe("1.7.0 站长 2026-12-04 定案：合化按化出的五行看 / 从库中出", () => {
+  it("relation.actsAsElements：只认合化后按该五行看的合；卯戌合卯旺不算", () => {
+    const weak = { chart: chartOf(["乙卯", "丙戌", "庚子", "丙子"], "male") };
+    expect(ok("relation", weak, { types: ["sixCombine"], actsAsElements: ["火"] })).toBe(true);
+    const rr = run("relation", weak, { types: ["sixCombine"], actsAsElements: ["火"] });
+    expect(rr.evidenceZh.join("|")).toContain("合化按火看");
+    expect(ok("relation", weak, { types: ["sixCombine"], actsAsElements: ["土"] })).toBe(false);
+    const strong = { chart: chartOf(["乙亥", "丁卯", "庚戌", "丙子"], "male") };
+    expect(ok("relation", strong, { types: ["sixCombine"], pairs: [["卯", "戌"]] })).toBe(true);
+    expect(ok("relation", strong, { types: ["sixCombine"], pairs: [["卯", "戌"]], actsAsElements: ["火"] })).toBe(false);
+    const ziChou = { chart: chartOf(["甲子", "乙丑", "丙寅", "丁卯"], "male") };
+    expect(ok("relation", ziChou, { types: ["sixCombine"], actsAsElements: ["土"] })).toBe(true);
+  });
+
+  it("fromTomb：未藏乙 —— 流年乙卯必出、甲寅有关系；原局有甲时甲寅按必出；未给 levels 两档都认", () => {
+    const N = chartOf(["庚子", "戊子", "己未", "壬申"], "male");
+    const yi = { chart: N, year: yearOf(N, 2035, null, "乙卯") };
+    expect(ok("fromTomb", yi, { by: ["annual"], levels: ["certain"], min: 2 })).toBe(true);
+    const jia = { chart: N, year: yearOf(N, 2034, null, "甲寅") };
+    expect(ok("fromTomb", jia, { by: ["annual"], levels: ["certain"] })).toBe(false);
+    expect(ok("fromTomb", jia, { by: ["annual"], levels: ["related"], min: 2 })).toBe(true);
+    expect(ok("fromTomb", jia, { by: ["annual"] })).toBe(true);
+    expect(ok("fromTomb", jia, { by: ["annual"], tomb: { branches: ["辰"] } })).toBe(false);
+    expect(ok("fromTomb", jia, { by: ["annual"], kinds: ["stem"], tomb: { positions: ["day"] } })).toBe(true);
+    expect(ok("fromTomb", jia, { by: ["luck"] })).toBe(false);
+    const M = chartOf(["甲子", "戊子", "己未", "壬申"], "male");
+    expect(ok("fromTomb", { chart: M, year: yearOf(M, 2034, null, "甲寅") }, { by: ["annual"], levels: ["certain"], min: 2 })).toBe(true);
+    // 旧上下文没有 fromTomb 字段时现算，结果相同
+    const y = yearOf(N, 2034, null, "甲寅") as unknown as Record<string, unknown>;
+    delete y.fromTomb;
+    expect(ok("fromTomb", { chart: N, year: y as never }, { by: ["annual"], levels: ["related"], min: 2 })).toBe(true);
+    expect(() => BAZI_PREDICATES.fromTomb.schema.parse({ levels: ["certain"] })).toThrow();
   });
 });

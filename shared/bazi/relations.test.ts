@@ -233,10 +233,13 @@ describe("禄、羊刃 [T]", () => {
     expect(STEMS.map((s) => yangRenOf(s, "backward") ?? "-").join("")).toBe("卯寅午巳午巳酉申子亥");
     expect(STEMS.map((s) => yangRenOf(s, "none") ?? "-").join("")).toBe("卯-午-午-酉-子-");
   });
-  it("检测：甲日见寅为禄、见卯为刃", () => {
+  it("检测：甲日见寅为禄；见卯也是禄（同五行，站长 2026-12-04 定案），并另记羊刃", () => {
     const hits = detectLuRen([P("year", "丙寅"), P("month", "辛卯"), P("day", "甲子"), P("hour", "丁巳")]);
     const fromDay = hits.filter((h) => h.stemPosition === "day").map((h) => `${h.name}@${h.branchPosition}`);
-    expect(fromDay.sort()).toEqual(["禄@year", "羊刃@month"].sort());
+    expect(fromDay.sort()).toEqual(["禄@year", "禄@month", "羊刃@month"].sort());
+    // course 档：只记通行禄，卯只是刃
+    const course = detectLuRen([P("year", "丙寅"), P("month", "辛卯"), P("day", "甲子"), P("hour", "丁巳")], "backward", "course");
+    expect(course.filter((h) => h.stemPosition === "day").map((h) => `${h.name}@${h.branchPosition}`).sort()).toEqual(["禄@year", "羊刃@month"].sort());
     // 丙禄在巳（时支）
     expect(hits.some((h) => h.stem === "丙" && h.name === "禄" && h.branchPosition === "hour")).toBe(true);
   });

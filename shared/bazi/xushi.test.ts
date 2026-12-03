@@ -19,12 +19,16 @@ const status = (ps: PositionedPillar[], o = {}) => detectVirtualStems(ps, o).map
 describe("根的分类", () => {
   it("禄 / 本气 / 墓库藏干 / 根基表 [V][R]", () => {
     expect(classifyRoot("甲", "寅")?.rootClass).toBe("lu");
-    expect(classifyRoot("甲", "卯")?.rootClass).toBe("benqi");
+    // 1.7.0 起禄 = 同五行地支（羊刃在内、火土同宫；站长 2026-12-04 定案）：甲见卯、己见巳、戊见午都是禄
+    expect(classifyRoot("甲", "卯")?.rootClass).toBe("lu");
+    expect(classifyRoot("乙", "寅")?.rootClass).toBe("lu");
     expect(classifyRoot("甲", "辰")?.rootClass).toBe("storage");
     expect(classifyRoot("丙", "戌")?.rootClass).toBe("storage");
-    expect(classifyRoot("己", "巳")?.rootClass).toBe("table");
-    expect(classifyRoot("戊", "午")?.rootClass).toBe("table");
+    expect(classifyRoot("己", "巳")?.rootClass).toBe("lu");
+    expect(classifyRoot("戊", "午")?.rootClass).toBe("lu");
     expect(classifyRoot("戊", "巳")?.rootClass).toBe("lu");
+    expect(classifyRoot("戊", "未")?.rootClass).toBe("benqi");
+    expect(classifyRoot("己", "丑")).toBeNull(); // 1.7.0 起丑不做戊己的根
   });
   it("生我的字不算根：甲见子、丙见寅（默认根基表）无根 [V]", () => {
     expect(classifyRoot("甲", "子")).toBeNull();
@@ -70,9 +74,11 @@ describe("虚实", () => {
 
 describe("岁运填实与实根被冲 [T]", () => {
   const n = natal("甲子", "丙子", "壬子", "庚子");
-  it("大运卯：甲得实根（本气）；流年寅：甲得禄；虚透之丙见寅不算（寅不是火根）", () => {
+  it("大运卯、流年寅：甲都得禄（1.7.0 起同五行都算禄）；大运辰：甲得实根（墓库藏干）；虚透之丙见寅不算（寅不是火根）", () => {
     const ev = detectFillVirtual(n, [P("luck", "乙卯"), P("annual", "戊寅")]);
-    expect(ev.map((e) => `${e.stem}<${e.by.position}${e.by.char}:${e.via}`)).toEqual(["甲<luck卯:realRoot", "甲<annual寅:lu"]);
+    expect(ev.map((e) => `${e.stem}<${e.by.position}${e.by.char}:${e.via}`)).toEqual(["甲<luck卯:lu", "甲<annual寅:lu"]);
+    const ev2 = detectFillVirtual(n, [P("luck", "壬辰")]);
+    expect(ev2.filter((e) => e.stem === "甲").map((e) => `${e.via}/${e.rootClass}`)).toEqual(["realRoot/storage"]);
   });
   it("实干之唯一实根被冲：甲寅 见 申 → rootClashCandidate；多根之壬不列", () => {
     const ev = detectFillVirtual(natal("甲寅", "丙子", "壬子", "庚子"), [P("annual", "戊申")]);

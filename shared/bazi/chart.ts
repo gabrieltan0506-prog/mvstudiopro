@@ -1,6 +1,7 @@
 /**
  * 八字排盘总入口：buildBaziChart(input)。
  */
+import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { STEM_ELEMENT, stemYinYang, type Element, type Stem, type YinYang } from "./constants";
 import { annualPillar, computeLuck, makePillarDetail, type Gender, type LuckInfo, type LuckPillar } from "./luck";
 import { resolveChinaDst, type ChinaDstPeriod } from "./chinaDst";
@@ -170,7 +171,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.6.0";
+export const ENGINE_VERSION = "bazi-engine/1.7.0";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -362,6 +363,8 @@ export interface YearContext {
   fillVirtual: FillVirtualEvent[];
   /** 大运、流年之字对原局「待」状态的解除（1.2.0 起） */
   pendingRelease: PendingRelease[];
+  /** 大运、流年之字对原局各库的「从库中出」判定（1.7.0 起，必出 / 有关系；站长 2026-12-04 定案） */
+  fromTomb: FromTombHit[];
 }
 
 /** 查询范围：单年、年份区间、或某一步大运（10 年） */
@@ -429,6 +432,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
       ...detectExtrasWithExternal(natal, external, extrasOpts),
       ...detectLayerStructure(chart, external, external),
+      fromTomb: detectFromTomb(natal, external),
     });
   }
   return out;

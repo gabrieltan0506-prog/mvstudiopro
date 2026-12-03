@@ -20,10 +20,10 @@
 import { z } from "zod";
 import {
   BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
-  detectArrivals, detectFillVirtual, detectTimingSignals, detectTombOpenings, luckTransitionWindow, type TimingSignal, type TimingSignalId, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
+  detectArrivals, detectFillVirtual, detectFromTomb, detectTimingSignals, detectTombOpenings, luckTransitionWindow, type TimingSignal, type TimingSignalId, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
   DEFAULT_YIN_REN_MODE, generates, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
   tombBranchOf, tombStatesOf, yangRenOf,
-  type BaziChart, type Branch, type EarthTombBranch, type Element, type FillVirtualEvent, type PendingRelease, type PendingState, type PillarDetail,
+  type BaziChart, type Branch, type EarthTombBranch, type Element, type FillVirtualEvent, type FromTombHit, type PendingRelease, type PendingState, type PillarDetail,
   type PositionedPillar, type RelationDistance, type RelationMember, type Stem, type TenGod, type TombLayerSnapshot,
   type TimingOptions, type TombState, type YearContext,
 } from "../bazi";
@@ -142,10 +142,10 @@ function layerCtx(ctx: BaziFactContext) {
   return ctx.month ?? ctx.year;
 }
 
-/** 日主之禄支（含半禄） */
 /**
- * 禄（主体系；负责人确认）：禄 = 通行十干禄表；仅当原局没有该干的禄支时，
- * 其羊刃（按盘上 yinRenMode）作「半个禄」（extension = true，软命中）。取自引擎 luBranchesInChart，luMode 按计算层选项。
+ * 日主之禄支：取自引擎 luBranchesInChart，luMode 按计算层选项。
+ * 默认 sameElement（站长 2026-12-04 定案）：与日主同五行的两个地支都是禄（羊刃在内、火土同宫），不分半禄；
+ * course 档：通行禄，原局无禄时以刃作「半个禄」（extension = true，软命中）。
  */
 export function dayLuInfo(ctx: Pick<BaziFactContext, "chart" | "timing">): Array<{ branch: Branch; extension: boolean }> {
   return luBranchesInChart(ctx.chart, ctx.chart.dayMaster.stem, ctx.timing?.luMode);
@@ -319,6 +319,10 @@ interface AnyRel {
   conditionStatus?: "holds" | "pending" | "notMet";
   /** 卯戌六合的作用（引擎 1.6.0 起） */
   combineEffect?: "fireBoost" | "woodControlsEarth" | "pending";
+  /** 合化按化出的五行看（引擎 1.7.0 起） */
+  actsAsElement?: Element;
+  /** 卯午破的轻重（引擎 1.7.0 起） */
+  severity?: "heavy" | "normal";
 }
 
 function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externalEnum> | undefined): AnyRel[] {
@@ -340,7 +344,8 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
       const members = r.members.map((m) => [{ position: posOf(m), layer: "branch" as const, char: m.char }]);
       let dir: [number, number] | undefined;
       if (r.type === "punishment" && r.from !== undefined) dir = r.from === r.members[0].position ? [0, 1] : [1, 0];
-      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r), conditionStatus: r.conditionStatus, combineEffect: r.combineEffect });
+      out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r), conditionStatus: r.conditionStatus, combineEffect: r.combineEffect,
+        ...(r.actsAsElement ? { actsAsElement: r.actsAsElement } : {}), ...(r.severity ? { severity: r.severity } : {}) });
     }
     if (s.fuyin === undefined || s.fanyin === undefined) continue;
     for (const r of [...s.fuyin, ...s.fanyin]) {
@@ -381,7 +386,8 @@ function relZh(ctx: BaziFactContext, r: AnyRel): string {
     const g = f.layer === "stem" ? stemGod(ctx, f.position) : d.hiddenStems[0].tenGod;
     return `${POS_ZH[f.position]}${f.layer === "stem" ? "干" : "支"}${f.char}（${g}）`;
   }).join("")).join("、");
-  return `${m}：${r.name}${r.subtype ? `（${r.subtype}）` : ""}`;
+  const tags = [r.subtype, r.actsAsElement ? `合化按${r.actsAsElement}看` : "", r.severity === "heavy" ? "破得重" : ""].filter(Boolean);
+  return `${m}：${r.name}${tags.length ? `（${tags.join("；")}）` : ""}`;
 }
 
 function needsEchoData(ctx: BaziFactContext) {
@@ -556,13 +562,17 @@ const relationSchema = z.strictObject({
   includeIneffective: z.boolean().optional(),
   /** 只认带这些作用的六合（现只有卯戌合：fireBoost = 卯弱、给戌中之火添力；woodControlsEarth = 卯旺、按木克土论）；作用待判的按判不了 */
   combineEffects: z.array(z.enum(["fireBoost", "woodControlsEarth"])).min(1).optional(),
+  /** 只认合化后按这些五行看的合（引擎 actsAsElement，1.7.0 起；站长 2026-12-04 定案：合化按化出的五行看） */
+  actsAsElements: z.array(elementEnum).min(1).optional(),
+  /** 只认这些轻重的相破（现只有卯午破给出：heavy = 太寒 / 太多破得重，normal = 一般；1.7.0 起） */
+  severities: z.array(z.enum(["heavy", "normal"])).min(1).optional(),
   min: count.optional(),
 }).refine((a) => !a.directed || a.types.every((t) => t === "stemControl" || t === "punishment"), "directed 只适用于 stemControl / punishment");
 
 const relation = def({
   name: "relation",
   descriptionZh: "干支关系（五合 / 冲 / 克、六合 / 三合 / 半合 / 拱合 / 三会 / 半会、六冲、刑 / 三刑 / 自刑、害（穿）、破、伏吟、反吟）涉及哪些位置 / 十神 / 字",
-  argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual|monthFlow；distances?: 作用距离[]；includeIneffective?（缺省 false：原局隔两柱的关系不认，跨层不受限）；combineEffects?: (fireBoost | woodControlsEarth)[]（卯戌合：卯弱给戌中之火添力 / 卯旺按木克土论；卯强弱比不出来按判不了）；min?=1",
+  argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual|monthFlow；distances?: 作用距离[]；includeIneffective?（缺省 false：原局隔两柱的关系不认，跨层不受限）；combineEffects?: (fireBoost | woodControlsEarth)[]（卯戌合：卯弱给戌中之火添力 / 卯旺按木克土论；卯强弱比不出来按判不了）；actsAsElements?: 五行[]（合化后按该五行看的合；卯戌合卯旺、拱位置不成立的不算）；severities?: (heavy | normal)[]（卯午破轻重：太寒 / 太多为 heavy）；min?=1",
   schema: relationSchema,
   evaluate: (ctx, a) => {
     if (a.types.some((t) => t === "fuyin" || t === "fanyin")) needsEchoData(ctx);
@@ -572,6 +582,8 @@ const relation = def({
       && (!a.elements || (r.element !== undefined && a.elements.includes(r.element)))
       && (!a.echoScopes || (r.scope !== undefined && a.echoScopes.includes(r.scope)))
       && (!a.combineEffects || r.combineEffect !== undefined)
+      && (!a.actsAsElements || (r.actsAsElement !== undefined && a.actsAsElements.includes(r.actsAsElement)))
+      && (!a.severities || (r.severity !== undefined && a.severities.includes(r.severity)))
       && distanceOk(r, a));
     let known = 0;
     const matched: string[] = [];
@@ -866,7 +878,7 @@ const tombEntrant = def({
 
 const lu = def({
   name: "lu",
-  descriptionZh: "日主之禄落在指定位置的地支。禄 = 通行十干禄（甲寅 乙卯 丙戊巳 丁己午 庚申 辛酉 壬亥 癸子）；原局无禄支时以刃作半个禄（软命中，证据里标「半禄」；主体系）",
+  descriptionZh: "日主之禄落在指定位置的地支。禄 = 与日主同五行的地支，羊刃也算在内，火土同宫（甲乙寅卯、丙丁戊己巳午、庚辛申酉、壬癸亥子；站长定案）；计算层 luMode = course 时为通行十干禄、原局无禄支时以刃作半个禄（软命中，证据里标「半禄」）",
   argsZh: "positions?（缺省原局）；min?=1、max?",
   schema: z.strictObject({ positions: positions.optional(), min: count.optional(), max: count.optional() }),
   evaluate: (ctx, a) => {
@@ -1368,6 +1380,50 @@ const pendingRelease = def({
   },
 });
 
+/** 某些岁运柱对原局各库的「从库中出」判定（优先取上下文里已算好的；旧上下文没有该字段时现算） */
+function fromTombOf(ctx: BaziFactContext, by: readonly BaziExtPos[]): FromTombHit[] {
+  const out: FromTombHit[] = [];
+  for (const p of by) {
+    let pre: FromTombHit[] | undefined;
+    if (p === "monthFlow") pre = ctx.month?.fromTomb;
+    else if (!ctx.month) pre = ctx.year?.fromTomb;
+    if (pre) { for (const h of pre) if (h.by.position === p) out.push(h); continue; }
+    const layer = externalLayers(ctx, [p]);
+    if (layer.length) for (const h of detectFromTomb(natalPillarsOf(ctx.chart), layer)) out.push(h);
+  }
+  return out;
+}
+
+const fromTomb = def({
+  name: "fromTomb",
+  descriptionZh: "从库中出（站长定案）：岁运 / 流月来的字与原局墓库所藏出处之干（辰癸、未乙、戌丁、丑辛）同五行——阴阳一致为必出（certain）；阴阳不同为有关系（related，降一档），原局已有与来字同五行同阴阳之字时按必出",
+  argsZh: "by: (luck | annual | monthFlow)[]；levels?: (certain | related)[]（缺省两档都认）；tomb?: {positions?, branches?}（原局库）；kinds?: (stem | branch)[]（来字是干还是支）；min?=1",
+  schema: z.strictObject({
+    by: z.array(extPosEnum).min(1),
+    levels: z.array(z.enum(["certain", "related"])).min(1).optional(),
+    tomb: z.strictObject({
+      positions: z.array(natalPosEnum).min(1).optional(),
+      branches: z.array(z.enum(["辰", "戌", "丑", "未"])).min(1).optional(),
+    }).optional(),
+    kinds: z.array(z.enum(["stem", "branch"])).min(1).optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const ev: string[] = [];
+    let n = 0;
+    for (const h of fromTombOf(ctx, a.by)) {
+      if (a.levels && !a.levels.includes(h.level)) continue;
+      if (a.kinds && !a.kinds.includes(h.by.kind)) continue;
+      if (a.tomb?.positions && !a.tomb.positions.includes(h.tomb.position as "year")) continue;
+      if (a.tomb?.branches && !a.tomb.branches.includes(h.tomb.branch as "辰")) continue;
+      n++;
+      ev.push(`${POS_ZH[h.by.position as BaziPos]}${h.by.kind === "stem" ? "干" : "支"}${h.by.char} 对${POS_ZH[h.tomb.position as BaziPos]}支${h.tomb.branch}库：${h.level === "certain" ? "必出" : "有关系"}（${h.noteZh}）`);
+    }
+    const ok = countCheck(n, a.min, undefined);
+    return { ok, evidenceZh: ev.length ? ev : ["未见所要求的从库中出"] };
+  },
+});
+
 function fillsOf(ctx: BaziFactContext, by: readonly BaziExtPos[]): FillVirtualEvent[] {
   const out: FillVirtualEvent[] = [];
   for (const p of by) {
@@ -1715,7 +1771,7 @@ export const BAZI_PREDICATES = {
   gender, dayMaster, pillar, tenGod, char, element,
   relation, hiddenCombine, selfCombine, pillarPair, tenGodActs,
   tomb, tombEntrant, lu, yangRen, void: voidPred, root, revealed, luckPhase,
-  yinYang, arrive, luckHalf, pending, pendingRelease, fillVirtual, virtual, tombState, daxian, formationAcrossLayers, changsheng,
+  yinYang, arrive, luckHalf, pending, pendingRelease, fromTomb, fillVirtual, virtual, tombState, daxian, formationAcrossLayers, changsheng,
   timingSignal, tombOpening,
 } as const satisfies Record<string, BaziPredicateDef<z.ZodType>>;
 

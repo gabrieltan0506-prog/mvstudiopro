@@ -10,9 +10,24 @@
  *   岁运字本身不计分（主体系没给岁运字的分值），只按它在原局能带出的字计。
  *   以上做法为外部来源，待确认（external-B）。
  * - 比较倍数 k 默认 1.5（engineering；宁可多判不了）。校准：卯 50 对 酉 48 + 申 1 → 判不了（video：主体系）。
+ * - 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：算某五行一方时，与党内字合化为该五行的原局地支
+ *   （六合、三合之半合 / 拱、三会之两字，五行取 relations 关系表）一并计入该方；卯戌合卯旺（按木克土论）时卯不计入火方。
+ *   十神不改、原字不换，只计力量。见 {@link branchPartyForce} 的 combineTransform。
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
-import { isDistanceEffective, isNatalPosition, pillarDistance, type Position, type PositionedPillar } from "./relations";
+import {
+  BRANCH_DIRECTIONAL, BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, isDistanceEffective, isNatalPosition, pillarDistance,
+  type Position, type PositionedPillar,
+} from "./relations";
+
+/** 力量计算选项 */
+export interface PartyForceOptions {
+  /**
+   * 是否把合化为本方五行的字计入本方（1.7.0 起默认 true，站长 2026-12-04 定案：合化按化出的五行看）。
+   * 卯戌合自身作用（relations.maoXuCombineEffect）的比较用 false，保持 1.6.0 的判法。
+   */
+  combineTransform?: boolean;
+}
 
 /** 来源性质：video = 主体系；external-B = 外部来源（待确认）；engineering = 工程常数 */
 export type BaziBasisSource = "video" | "external-B" | "engineering";
@@ -36,7 +51,7 @@ export interface ForceInterval {
   lo: number;
   hi: number;
   /** 计入下界 / 只计入上界的字（展示用） */
-  members: Array<{ position: Position; char: string; weight: number; bound: "lo" | "hi" }>;
+  members: Array<{ position: Position; char: string; weight: number; bound: "lo" | "hi"; via?: "combine" }>;
 }
 
 /** 比较结果：A 强、B 强、判不了 */
@@ -69,8 +84,60 @@ export const TOMB_MAIN_ELEMENT: Readonly<Partial<Record<Branch, Element>>> = { �
  * 一个库的力量区间：库本身（原局按本位权重，岁运为 0）+ 原局里其本五行的地支（作用距离内进下界，隔两柱只进上界）
  * + 与党内原局字相邻、生其本五行的原局地支（只进上界；不含 exclude 指定的位置，如对方之库）。
  */
-export function tombPartyForce(tomb: PositionedPillar, pillars: readonly PositionedPillar[], exclude: readonly Position[] = []): ForceInterval {
-  return branchPartyForce(tomb, TOMB_MAIN_ELEMENT[tomb.branch] ?? null, pillars, exclude);
+export function tombPartyForce(
+  tomb: PositionedPillar, pillars: readonly PositionedPillar[], exclude: readonly Position[] = [], opts: PartyForceOptions = {},
+): ForceInterval {
+  return branchPartyForce(tomb, TOMB_MAIN_ELEMENT[tomb.branch] ?? null, pillars, exclude, opts);
+}
+
+/** 合类关系的两字（由 relations 关系表展开；按需构建，避免与 relations 的循环引用在模块初始化时取值） */
+type CombinePair = readonly [Branch, Branch, Element, "sixCombine" | "halfCombine" | "archCombine" | "halfDirectional"];
+let COMBINE_PAIRS: CombinePair[] | null = null;
+
+/**
+ * 地支合化的两字（站长 2026-12-04 定案：合化按化出的五行看）：六合、三合之半合（生旺 / 旺墓）与拱（生墓）、三会之两字，
+ * 均取 relations 关系表里的合化五行（element）。三合、三会全局由其中两两成对覆盖。
+ */
+export function combinePairs(): readonly CombinePair[] {
+  if (COMBINE_PAIRS) return COMBINE_PAIRS;
+  const out: CombinePair[] = [];
+  for (const [a, b, el] of BRANCH_SIX_COMBINES) out.push([a, b, el, "sixCombine"]);
+  for (const [s, w, m, el] of BRANCH_TRIPLE_COMBINES) {
+    out.push([s, w, el, "halfCombine"], [w, m, el, "halfCombine"], [s, m, el, "archCombine"]);
+  }
+  for (const [p, q, r, el] of BRANCH_DIRECTIONAL) out.push([p, q, el, "halfDirectional"], [q, r, el, "halfDirectional"], [p, r, el, "halfDirectional"]);
+  COMBINE_PAIRS = out;
+  return out;
+}
+
+/** 旺点（月支、时支），与 relations 的拱位置条件一致 */
+const WANG: readonly Position[] = ["month", "hour"];
+
+/**
+ * 原局两支 p、q 是否合化为 element 且起作用（只看原局）：作用距离内（隔两柱不作用）；拱须相邻或都在旺点、亥未见面就拱
+ * （与 relations 默认 archMode = adjacentOrWang 一致）；卯戌合卯旺（按木克土论）不算化火。
+ */
+function combinePairActs(p: PositionedPillar, q: PositionedPillar, element: Element, pillars: readonly PositionedPillar[], k: number): boolean {
+  const pairs = combinePairs().filter(([x, y, el]) => el === element && ((p.branch === x && q.branch === y) || (p.branch === y && q.branch === x)));
+  if (!pairs.length) return false;
+  const d = pillarDistance(p.position, q.position);
+  if (!isDistanceEffective(d)) return false;
+  for (let i = 0; i < pairs.length; i++) {
+    const kind = pairs[i][3];
+    if (kind === "archCombine") {
+      const haiWei = (p.branch === "亥" || q.branch === "亥") && (p.branch === "未" || q.branch === "未");
+      if (!haiWei && d !== "adjacent" && !(WANG.indexOf(p.position) >= 0 && WANG.indexOf(q.position) >= 0)) continue;
+    }
+    if (kind === "sixCombine" && (p.branch === "卯" || q.branch === "卯") && (p.branch === "戌" || q.branch === "戌")) {
+      const mao = p.branch === "卯" ? p : q;
+      const xu = p.branch === "卯" ? q : p;
+      const fm = branchPartyForce(mao, "木", pillars, [xu.position], { combineTransform: false });
+      const fx = branchPartyForce(xu, "火", pillars, [mao.position], { combineTransform: false });
+      if (compareForce(fm, fx, k) === "A") continue; // 卯旺：按木克土论，不当火
+    }
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -80,6 +147,7 @@ export function tombPartyForce(tomb: PositionedPillar, pillars: readonly Positio
  */
 export function branchPartyForce(
   anchor: PositionedPillar, element: Element | null, pillars: readonly PositionedPillar[], exclude: readonly Position[] = [],
+  opts: PartyForceOptions = {},
 ): ForceInterval {
   const el = element;
   const members: ForceInterval["members"] = [];
@@ -98,6 +166,22 @@ export function branchPartyForce(
     if (near) lo += w;
     hi += w;
     party.push(p.position);
+  }
+  // 合化按化出的五行看（站长 2026-12-04 定案）：与党内字（含 anchor）合化为本方五行的原局他五行地支计入本方
+  if (opts.combineTransform !== false) {
+    const partyPillars = pillars.filter((q) => party.indexOf(q.position) >= 0 && isNatalPosition(q.position));
+    const added: Position[] = [];
+    for (const p of natal) {
+      if (party.indexOf(p.position) >= 0 || BRANCH_ELEMENT[p.branch] === el) continue;
+      if (!partyPillars.some((q) => combinePairActs(p, q, el, pillars, DEFAULT_FORCE_RATIO))) continue;
+      const w = branchWeight(p.position);
+      const near = !isNatalPosition(anchor.position) || isDistanceEffective(pillarDistance(anchor.position, p.position));
+      members.push({ position: p.position, char: p.branch, weight: w, bound: near ? "lo" : "hi", via: "combine" });
+      if (near) lo += w;
+      hi += w;
+      added.push(p.position);
+    }
+    for (let i = 0; i < added.length; i++) party.push(added[i]);
   }
   for (const p of natal) {
     if (party.indexOf(p.position) >= 0) continue;

@@ -3,7 +3,7 @@
  * 只供单元测试使用；所有结构字段都由 shared/bazi 的检测函数算出，不手填。
  */
 import {
-  detectExtras, detectExtrasWithExternal, detectLayerStructure, detectLuRen, detectNatalStructure, detectRelations,
+  detectExtras, detectExtrasWithExternal, detectFromTomb, detectLayerStructure, detectLuRen, detectNatalStructure, detectRelations,
   detectRelationsWithExternal, detectTombs, detectVoid, ganzhiIndex, getMonthsContext, makePillarDetail, normalizeExtrasOptions,
   type BaziChart, type Branch, type LuckPillar, type MonthContext, type PositionedPillar, type Stem, type YearContext,
 } from "../bazi";
@@ -87,6 +87,7 @@ export function yearOf(chart: BaziChart, year: number, luckGz: string | null, an
     void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
     ...detectExtrasWithExternal(natal, external, { yinRenMode: chart.input.yinRenMode, earthTomb: "辰" }),
     ...detectLayerStructure(chart, external, external),
+    fromTomb: detectFromTomb(natal, external),
   };
 }
 

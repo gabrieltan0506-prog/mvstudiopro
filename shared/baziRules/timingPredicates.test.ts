@@ -173,9 +173,16 @@ describe("1.5.0：timingSignal / tombOpening", () => {
     expect(() => run("timingSignal", y2030, { ids: ["clashDay"], layer: "monthFlow" })).toThrow(BaziUndeterminedError);
   });
   it("tombOpening：墓→库、力量、方向、劫财归属", () => {
-    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, transitions: ["muToKu"], polarity: ["做功"], force: ["fail"] })).toBe(true);
+    // 站长 2026-12-04 定案：合化按化出的五行看——午未半会化火，时支未计入流年戌一方 → 1+48 对 辰 50，比不出来
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, transitions: ["muToKu"], polarity: ["做功"], force: ["undetermined"] })).toBe(true);
     expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, force: ["pass"] })).toBe(false);
-    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(false);
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, force: ["fail"] })).toBe(false);
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(true);
+    // 去掉未（时支换丁酉）：戌一方只剩日支午 → 明显弱，strict 下不计为开
+    const G = chartOf(["丁卯", "甲辰", "丙午", "丁酉"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });
+    const g2030 = { chart: G, year: yearOf(G, 2030, "乙巳", "庚戌", { transition: true }) };
+    expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, force: ["fail"] })).toBe(true);
+    expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(false);
     expect(ok("tombOpening", y2030, { robWealthOutside: true, via: ["clash"] })).toBe(true);
     expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(true);
   });

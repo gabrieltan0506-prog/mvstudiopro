@@ -23,7 +23,12 @@ describe("力量区间（三值比较）", () => {
     const f = tombPartyForce(P("month", "甲辰"), F);
     expect([f.lo, f.hi]).toEqual([50, 50]);
     const g = tombPartyForce(P("annual", "庚戌"), F.concat([P("annual", "庚戌")]));
-    expect([g.lo, g.hi]).toEqual([1, 1]); // 只有日支午（火）
+    // 站长 2026-12-04 定案：合化按化出的五行看——日支午（火）1 + 时支未（与午半会化火）48
+    expect([g.lo, g.hi]).toEqual([49, 49]);
+    expect(g.members.filter((m) => m.via === "combine").map((m) => `${m.position}${m.char}`)).toEqual(["hour未"]);
+    // 关掉 combineTransform 即 1.6.0 的算法：只有日支午
+    const g0 = tombPartyForce(P("annual", "庚戌"), F.concat([P("annual", "庚戌")]), [], { combineTransform: false });
+    expect([g0.lo, g0.hi]).toEqual([1, 1]);
   });
 });
 
@@ -35,7 +40,7 @@ describe("岁运开原局墓库与三条判定", () => {
     expect(o).toMatchObject({ layer: "annual", via: "clash", transition: "muToKu", downgraded: true, counted: true });
     expect(o.tomb.before.kind).toBe("mu");
     expect(o.tomb.after.kind).toBe("ku");
-    expect(o.force!.result).toBe("fail");
+    expect(o.force!.result).toBe("undetermined"); // 1.7.0 起合化按化出的五行看：未与午半会化火、计入戌一方，49 对 50
     expect(o.direction).toEqual({ opener: "体库", opened: "用库", polarity: "做功" });
     expect(o.robWealth).toEqual({ stems: ["丁"], side: "家外", sideBasis: "originFlow", outside: true });
   });
@@ -45,8 +50,13 @@ describe("岁运开原局墓库与三条判定", () => {
     expect(o.direction!.polarity).toBeNull();
   });
   it("strict：力量明显弱的不计为开", () => {
-    const s = detectTombOpenings(all, { openRequiresForce: "strict" });
+    // 时支换丁酉（无未与午半会）：戌一方只剩日支午 1 对 辰 50
+    const F2 = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "丁酉"), P("annual", "庚戌")];
+    const s = detectTombOpenings(F2, { openRequiresForce: "strict" });
+    expect(s.find((x) => x.tomb.branch === "辰")!.force!.result).toBe("fail");
     expect(s.find((x) => x.tomb.branch === "辰")!.counted).toBe(false);
+    // 原夹具：比不出来，strict 下仍计
+    expect(detectTombOpenings(all, { openRequiresForce: "strict" }).find((x) => x.tomb.branch === "辰")!.counted).toBe(true);
   });
   it("运岁之字出来使墓变库（墓→库，不论力量）；已是库再见同五行字不算开", () => {
     const e = detectTombOpenings(F.concat([P("annual", "壬子")])).filter((x) => x.via === "emerge");

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { buildBaziChart } from "./chart";
 import { buildBaziChartFromPillars } from "./fromPillars";
 import { fieldsToMs } from "./pillars";
-import { DEFAULT_YIN_REN_MODE, detectLuRen, yangRenOf } from "./relations";
+import { DEFAULT_YIN_REN_MODE, detectLuRen, isLuOf, luBranchesOfStem, yangRenOf } from "./relations";
 import { CHARTS, TERMS } from "./__fixtures__/lunarJavascriptReference";
 import {
   DAY_FLOW_POSITION, DEFAULT_TIMING_OPTIONS, annualPillarAt, daxianOf, detectArrivals, detectFormationsAcrossLayers,
@@ -203,15 +203,19 @@ describe("岁运到位 [S]", () => {
     expect(a.filter((x) => x.kind === "lu").every((x) => x.grade === "hard" && x.by.char === "申")).toBe(true);
     const b = detectArrivals(c, { position: "luck", stem: "乙", branch: "酉" }, { luMode: "standard" });
     expect(b.filter((x) => x.kind === "lu").map((x) => x.target.position)).toEqual(["month", "hour"]);
-    // 默认（course）：此盘四支 午巳辰巳 无申无酉，辛以刃（申，backward）作半禄：申为庚之禄（hard）、辛之半禄（soft）
-    expect(DEFAULT_TIMING_OPTIONS.luMode).toBe("course");
-    const d = detectArrivals(c, { position: "luck", stem: "甲", branch: "申" });
+    // 默认 sameElement（站长 2026-12-04 定案）：申酉同为金，庚辛见申都是禄（hard，不分半禄）
+    expect(DEFAULT_TIMING_OPTIONS.luMode).toBe("sameElement");
+    const s0 = detectArrivals(c, { position: "luck", stem: "甲", branch: "申" }).filter((x) => x.kind === "lu");
+    expect(s0.map((x) => `${x.target.char}${x.grade}${x.luExtension ? "+" : ""}`)).toEqual(["庚hard", "辛hard", "庚hard", "辛hard"]);
+    // course 档（可选）：此盘四支 午巳辰巳 无申无酉，辛以刃（申，backward）作半禄：申为庚之禄（hard）、辛之半禄（soft）
+    const d = detectArrivals(c, { position: "luck", stem: "甲", branch: "申" }, { luMode: "course" });
     const dl = d.filter((x) => x.kind === "lu");
     expect(dl.map((x) => x.target.position)).toEqual(["year", "month", "day", "hour"]);
     expect(dl.map((x) => `${x.target.char}${x.grade}${x.luExtension ? "+" : ""}`)).toEqual(["庚hard", "辛soft+", "庚hard", "辛soft+"]);
     // 不带盘的版本只给通行禄，course 下也不含半禄
     expect(luBranchesOf("丁")).toEqual([{ branch: "午", extension: false }]);
     expect(luBranchesOf("丁", "course")).toEqual([{ branch: "午", extension: false }]);
+    expect(luBranchesOf("丁", "sameElement").map((x) => x.branch)).toEqual(["午", "巳"]);
   });
   it("原身：丙到巳、丁到午", () => {
     const a = detectArrivals(c, { position: "annual", stem: "丙", branch: "寅" });
@@ -270,8 +274,8 @@ describe("禄：原局无禄以刃作半禄（luMode = course）[S]", () => {
   });
 
   it("丁日原局无午、见巳 → 半禄（soft、luExtension）；同盘丙见巳为正禄（火土共禄）", () => {
-    expect(luBranchesInChart(dingNoWu, "丁")).toEqual([{ branch: "午", extension: false }, { branch: "巳", extension: true }]);
-    const a = detectArrivals(dingNoWu, { position: "annual", stem: "癸", branch: "巳" });
+    expect(luBranchesInChart(dingNoWu, "丁", "course")).toEqual([{ branch: "午", extension: false }, { branch: "巳", extension: true }]);
+    const a = detectArrivals(dingNoWu, { position: "annual", stem: "癸", branch: "巳" }, { luMode: "course" });
     expect(luOf(a, "day").map((x) => [x.grade, x.luExtension])).toEqual([["soft", true]]);
     expect(luOf(a, "month").map((x) => [x.target.char, x.grade, x.luExtension])).toEqual([["丙", "hard", undefined]]);
     // 已记半禄的同一对不再记 rootLand
@@ -279,20 +283,20 @@ describe("禄：原局无禄以刃作半禄（luMode = course）[S]", () => {
   });
 
   it("丁日原局有午、见巳 → 不算禄", () => {
-    expect(luBranchesInChart(dingWithWu, "丁")).toEqual([{ branch: "午", extension: false }]);
-    const a = detectArrivals(dingWithWu, { position: "annual", stem: "癸", branch: "巳" });
+    expect(luBranchesInChart(dingWithWu, "丁", "course")).toEqual([{ branch: "午", extension: false }]);
+    const a = detectArrivals(dingWithWu, { position: "annual", stem: "癸", branch: "巳" }, { luMode: "course" });
     expect(luOf(a, "day")).toEqual([]);
   });
 
   it("乙日原局无卯、见寅 → 半禄", () => {
-    expect(luBranchesInChart(yiNoMao, "乙").map((x) => `${x.branch}${x.extension ? "+" : ""}`)).toEqual(["卯", "寅+"]);
-    const a = detectArrivals(yiNoMao, { position: "luck", stem: "庚", branch: "寅" });
+    expect(luBranchesInChart(yiNoMao, "乙", "course").map((x) => `${x.branch}${x.extension ? "+" : ""}`)).toEqual(["卯", "寅+"]);
+    const a = detectArrivals(yiNoMao, { position: "luck", stem: "庚", branch: "寅" }, { luMode: "course" });
     expect(luOf(a, "day").map((x) => [x.target.char, x.grade, x.luExtension])).toEqual([["乙", "soft", true]]);
   });
 
   it("己日原局无午、见巳 → 半禄；同盘戊见巳为正禄", () => {
-    expect(luBranchesInChart(jiNoWu, "己").map((x) => `${x.branch}${x.extension ? "+" : ""}`)).toEqual(["午", "巳+"]);
-    const a = detectArrivals(jiNoWu, { position: "annual", stem: "癸", branch: "巳" });
+    expect(luBranchesInChart(jiNoWu, "己", "course").map((x) => `${x.branch}${x.extension ? "+" : ""}`)).toEqual(["午", "巳+"]);
+    const a = detectArrivals(jiNoWu, { position: "annual", stem: "癸", branch: "巳" }, { luMode: "course" });
     expect(luOf(a, "day").map((x) => [x.target.char, x.grade, x.luExtension])).toEqual([["己", "soft", true]]);
     expect(luOf(a, "month").map((x) => [x.target.char, x.grade, x.luExtension])).toEqual([["戊", "hard", undefined]]);
   });
@@ -309,13 +313,13 @@ describe("禄：原局无禄以刃作半禄（luMode = course）[S]", () => {
 
   it("半禄的刃按盘上 yinRenMode：forward 盘丁以未作半禄，none 盘阴干无半禄", () => {
     const base = { pillarNames: dingNoWu.pillarNames, pillars: dingNoWu.pillars };
-    expect(luBranchesInChart({ ...base, input: { yinRenMode: "forward" } }, "丁").map((x) => x.branch)).toEqual(["午", "未"]);
-    expect(luBranchesInChart({ ...base, input: { yinRenMode: "none" } }, "丁").map((x) => x.branch)).toEqual(["午"]);
-    expect(luBranchesInChart({ ...base, input: { yinRenMode: "none" } }, "丙").map((x) => x.branch)).toEqual(["巳", "午"]); // 阳干之刃不受 yinRenMode 影响
+    expect(luBranchesInChart({ ...base, input: { yinRenMode: "forward" } }, "丁", "course").map((x) => x.branch)).toEqual(["午", "未"]);
+    expect(luBranchesInChart({ ...base, input: { yinRenMode: "none" } }, "丁", "course").map((x) => x.branch)).toEqual(["午"]);
+    expect(luBranchesInChart({ ...base, input: { yinRenMode: "none" } }, "丙", "course").map((x) => x.branch)).toEqual(["巳", "午"]); // 阳干之刃不受 yinRenMode 影响
   });
 
   it("流日：丁日原局无午，巳日记为半禄日（luExtension）", () => {
-    const g = findTriggerDays(dingNoWu, 2024, 4, { position: "day", kind: "stem" });
+    const g = findTriggerDays(dingNoWu, 2024, 4, { position: "day", kind: "stem" }, { luMode: "course" });
     const lu = g.filter((x) => x.kind === "lu");
     expect(lu.map((x) => [x.by.char, x.luExtension ?? false]).sort()).toEqual([["午", false], ["巳", true]].sort());
     const gs = findTriggerDays(dingNoWu, 2024, 4, { position: "day", kind: "stem" }, { luMode: "standard" });
@@ -330,6 +334,53 @@ describe("禄：原局无禄以刃作半禄（luMode = course）[S]", () => {
     // 非日干之禄、外来柱不标
     const ext = detectLuRen([P("year", "庚申"), P("day", "庚子"), P("annual", "甲申")]);
     expect(ext.filter((h) => h.stemPosition !== "day" || h.branchPosition === "annual").every((h) => h.luPalace === undefined)).toBe(true);
+  });
+});
+
+describe("禄：同五行地支都算禄（默认 sameElement，站长 2026-12-04 定案）[S]", () => {
+  // 虚构四柱，仅作取法检验
+  const dingNoWu = buildBaziChartFromPillars({ pillars: { year: "甲子", month: "丙寅", day: "丁卯", hour: "庚子" }, gender: "male" });
+  const dingWithWu = buildBaziChartFromPillars({ pillars: { year: "甲午", month: "丙寅", day: "丁卯", hour: "庚子" }, gender: "male" });
+
+  it("定案例：癸见亥、己见巳、辛见申、甲见卯、戊见午为禄；乙见亥不称禄", () => {
+    expect(isLuOf("癸", "亥")).toBe(true);
+    expect(isLuOf("己", "巳")).toBe(true);
+    expect(isLuOf("辛", "申")).toBe(true);
+    expect(isLuOf("甲", "卯")).toBe(true);
+    expect(isLuOf("戊", "午")).toBe(true);
+    expect(isLuOf("乙", "亥")).toBe(false);
+    // 通行禄仍在、排在前面；火土同宫
+    expect(luBranchesOfStem("戊")).toEqual(["巳", "午"]);
+    expect(luBranchesOfStem("己")).toEqual(["午", "巳"]);
+    expect(luBranchesOfStem("壬")).toEqual(["亥", "子"]);
+    // 旧档保留可选
+    expect(isLuOf("甲", "卯", "course")).toBe(false);
+    expect(isLuOf("甲", "卯", "standard")).toBe(false);
+  });
+
+  it("带盘：不看原局有无通行禄，两支都算禄、都不是半禄", () => {
+    expect(luBranchesInChart(dingNoWu, "丁")).toEqual([{ branch: "午", extension: false }, { branch: "巳", extension: false }]);
+    expect(luBranchesInChart(dingWithWu, "丁")).toEqual([{ branch: "午", extension: false }, { branch: "巳", extension: false }]);
+    const a = detectArrivals(dingWithWu, { position: "annual", stem: "癸", branch: "巳" });
+    const day = a.filter((x) => x.kind === "lu" && x.target.position === "day" && x.target.kind === "stem");
+    expect(day.map((x) => [x.grade, x.luExtension])).toEqual([["hard", undefined]]);
+    expect(a.some((x) => x.luExtension)).toBe(false);
+  });
+
+  it("流日：丁日巳日、午日都记为禄日，都不带 luExtension", () => {
+    const g = findTriggerDays(dingNoWu, 2024, 4, { position: "day", kind: "stem" });
+    const lu = g.filter((x) => x.kind === "lu");
+    expect(Array.from(new Set(lu.map((x) => x.by.char))).sort()).toEqual(["午", "巳"].sort());
+    expect(lu.some((x) => x.luExtension)).toBe(false);
+  });
+
+  it("禄刃检测：甲见寅卯都记禄；卯另记羊刃（羊刃标注保留）", () => {
+    const P = (position: string, gz: string) => ({ position, stem: gz[0], branch: gz[1] }) as Parameters<typeof detectLuRen>[0][number];
+    const hits = detectLuRen([P("year", "丙寅"), P("day", "甲子"), P("hour", "丁卯")]);
+    const jia = hits.filter((h) => h.stemPosition === "day").map((h) => `${h.name}@${h.branchPosition}`);
+    expect(jia).toEqual(["禄@year", "禄@hour", "羊刃@hour"]);
+    // course 档只记通行禄
+    expect(detectLuRen([P("day", "甲子"), P("hour", "丁卯")], "backward", "course").filter((h) => h.stemPosition === "day").map((h) => h.name)).toEqual(["羊刃"]);
   });
 });
 

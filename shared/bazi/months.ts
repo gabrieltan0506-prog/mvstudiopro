@@ -8,6 +8,7 @@
  * input.yinRenMode、input.earthTomb、input.extras，以及可选的 luck.steps[].startLocal 与
  * timeBasis.timezoneOffsetMinutes；因此由四柱建的盘（fromPillars.ts，无 input.extras、无时间基准）也能用。
  */
+import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { BRANCHES, STEMS, type Stem } from "./constants";
 import type { BaziChart } from "./chart";
 import { detectExtrasWithExternal, normalizeExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots } from "./extras";
@@ -101,6 +102,8 @@ export interface MonthContext {
   fillVirtual: FillVirtualEvent[];
   /** 流月之字对原局「待」状态的解除（只列流月本身引起的，1.2.0 起） */
   pendingRelease: PendingRelease[];
+  /** 流月之字对原局各库的「从库中出」判定（只列流月本身；大运、流年见 YearContext；1.7.0 起） */
+  fromTomb: FromTombHit[];
 }
 
 /**
@@ -239,6 +242,7 @@ export function getMonthsContext(chart: BaziChart, year: number): MonthContext[]
     defineLazy(ctx, "tombStates", () => detectTombStates(all, { ...structure().tomb, dayMaster: chart.dayMaster.stem }));
     defineLazy(ctx, "fillVirtual", () => detectFillVirtual(natal, [flow], structure().xushi));
     defineLazy(ctx, "pendingRelease", () => detectPendingRelease(chart, [flow]));
+    defineLazy(ctx, "fromTomb", () => detectFromTomb(natal, [flow]));
     out.push(ctx);
   }
   return out;

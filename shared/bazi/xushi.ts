@@ -15,7 +15,7 @@ import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, typ
 import { ROOT_TABLE_COURSE, rootOf, type RootMode } from "./extras";
 import {
   DEFAULT_YIN_REN_MODE,
-  BRANCH_CLASHES, LU, isDistanceEffective, pillarDistance,
+  BRANCH_CLASHES, isLuOf, isDistanceEffective, pillarDistance,
   type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type YinRenMode,
 } from "./relations";
 
@@ -181,7 +181,7 @@ export function detectFillVirtual(
     for (const e of layer) {
       const by = { position: e.position, char: e.branch };
       if (v.status === "virtual") {
-        if (LU[v.stem] === e.branch) {
+        if (isLuOf(v.stem, e.branch)) {
           out.push({ type: "fill", stemPosition: v.position, stem: v.stem, by, via: "lu", rootClass: "lu" });
           continue;
         }

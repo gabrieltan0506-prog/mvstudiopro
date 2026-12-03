@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { Branch, Stem } from "./constants";
 import {
   DEFAULT_RELATION_PROFILE, archMiddleOf, detectBranchRelations, detectRelations, detectRelationsWithExternal, originTombOf,
-  pillarDistance, relationDistance,
+  maoWuDestructionSeverity, pillarDistance, relationDistance,
   type BranchRelation, type PositionedPillar,
 } from "./relations";
 
@@ -121,12 +121,18 @@ describe("关系口径 relationProfile", () => {
 
 describe("相破有条件 [V5]", () => {
   const po = (rs: BranchRelation[]) => rs.filter((r) => r.type === "destruction");
-  it("只有子卯、卯午两组，默认标条件待判（不硬判成立）", () => {
-    for (const [a, b] of [["子", "卯"], ["卯", "子"], ["卯", "午"], ["午", "卯"]] as Array<[Branch, Branch]>) {
+  it("只有子卯、卯午两组：子卯条件待判；卯午相见即破（站长 2026-12-04 定案）", () => {
+    for (const [a, b] of [["子", "卯"], ["卯", "子"]] as Array<[Branch, Branch]>) {
       const r = po(B2(a, b));
       expect(r).toHaveLength(1);
-      expect([r[0].conditionStatus, r[0].effective]).toEqual(["pending", true]);
+      expect([r[0].conditionStatus, r[0].effective, r[0].severity]).toEqual(["pending", true, undefined]);
       expect(r[0].basis).toContain("主体系");
+    }
+    for (const [a, b] of [["卯", "午"], ["午", "卯"]] as Array<[Branch, Branch]>) {
+      const r = po(B2(a, b));
+      expect(r).toHaveLength(1);
+      expect([r[0].conditionStatus, r[0].effective, r[0].severity]).toEqual(["holds", true, "normal"]);
+      expect(r[0].basis).toContain("相见即破");
     }
   });
   it("生在卯月：子卯基本不破 → notMet、不起作用（关系仍列出）", () => {
@@ -138,11 +144,30 @@ describe("相破有条件 [V5]", () => {
     const r = po(detectBranchRelations(natal("甲辰", "丙寅", "丁卯", "庚子")));
     expect(r.map((x) => x.conditionStatus)).toEqual(["pending"]);
   });
-  it("卯午：原局有戌时说明「午从戌出、库定义得旺则不破」，仍待判", () => {
+  it("卯午：原局有戌也相见即破；不寒不多为 normal", () => {
     const r = po(detectBranchRelations(natal("甲戌", "丁卯", "庚午", "丙子")));
     const kw = r.find((x) => x.members.map((m) => m.char).join("") === "卯午")!;
-    expect(kw.conditionStatus).toBe("pending");
-    expect(kw.conditionNote).toContain("从戌出");
+    expect([kw.conditionStatus, kw.severity]).toEqual(["holds", "normal"]);
+  });
+  it("卯午破的轻重：某方太多（两个卯或两个午）为 heavy", () => {
+    const r = po(detectBranchRelations(natal("丁卯", "丙午", "甲午", "丙寅")));
+    expect(r.length).toBe(2);
+    expect(r.every((x) => x.conditionStatus === "holds" && x.severity === "heavy")).toBe(true);
+    expect(r[0].conditionNote).toContain("太多");
+    // 岁运带来的第二个午也算多
+    const n = natal("甲辰", "丙寅", "丁卯", "庚戌");
+    const ex = detectRelationsWithExternal(n, [{ position: "annual", stem: "甲", branch: "午" }, { position: "luck", stem: "丙", branch: "午" }]).branches;
+    const ext = po(ex).filter((x) => x.members.some((m) => m.char === "午"));
+    expect(ext.length).toBe(2);
+    expect(ext.every((x) => x.severity === "heavy")).toBe(true);
+  });
+  it("卯午破的轻重：局寒（月令亥子丑、原局火字不超过一个）为 heavy；冬令但火多为 normal", () => {
+    const cold = po(detectBranchRelations(natal("壬子", "壬子", "乙卯", "庚午"))).find((x) => x.members.some((m) => m.char === "午"))!;
+    expect([cold.conditionStatus, cold.severity]).toEqual(["holds", "heavy"]);
+    expect(cold.conditionNote).toContain("局寒");
+    const warm = po(detectBranchRelations(natal("丙子", "丙子", "乙卯", "庚午"))).find((x) => x.members.some((m) => m.char === "午"))!;
+    expect(warm.severity).toBe("normal");
+    expect(maoWuDestructionSeverity(natal("壬子", "壬子", "乙卯", "庚午")).severity).toBe("heavy");
   });
 });
 

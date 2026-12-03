@@ -41,10 +41,13 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *     只见两字：丑未按冲（不另列刑），未戌、丑戌按刑；
  *   · 寅巳申拆开各论（主体系）：寅巳按穿、巳申按合、寅申按冲；不列寅巳申三刑；
  *   · 子卯只论破不论刑；没有自刑（主体系）；
- *   · 相破只有子卯、卯午两组，且有条件，见 {@link BranchRelation.conditionStatus}（主体系）；
+ *   · 相破只有子卯、卯午两组（主体系）：子卯有条件，见 {@link BranchRelation.conditionStatus}；卯午 1.7.0 起相见即破；
  *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（主体系）；
  *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（主体系有两种说法；负责人确认取相邻或都在旺点，anyPosition 保留为选项）。
  *   · 卯戌六合不论化、不改两字五行，只给出 {@link BranchRelation.combineEffect}（1.6.0 起，主体系，负责人确认）。
+ *   · 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：带合化五行的合标 {@link BranchRelation.actsAsElement}，
+ *     力量计入该五行一方；十神不改、原字不换。
+ *   · 卯午相见即破（1.7.0 起，站长 2026-12-04 定案），太寒、太多时破得重，见 {@link BranchRelation.severity}。
  * - common：引擎原有的通行口径（六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑、六害无条件），
  *   1.3.0 及以前的默认，显式传入仍可用。
  * 暗合组数另见 extras 的 hiddenCombineMode，不在此处。
@@ -156,9 +159,24 @@ export interface BranchRelation {
    * 卯的强弱：引擎力量区间（strength.ts）比较卯（连同原局木支）与戌（库的力量由火定义），见 combineForce。
    */
   combineEffect?: CombineEffect;
+  /**
+   * 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：带合化五行（element）的合——六合、三合 / 半合 / 拱、三会 / 半会——
+   * 合后当作该五行算力量（strength.branchPartyForce 把它计入该五行一方），值为该五行。
+   * 卯戌合 combineEffect = woodControlsEarth（卯旺，按木克土论）时不给；拱的位置条件不成立（notMet）时不给。
+   * 十神不改、原字不换；「合为闭库、开库靠刑冲」不变。
+   */
+  actsAsElement?: Element;
+  /**
+   * 卯午破的轻重（1.7.0 起，只在 mangpai 口径的卯午相破上给出；站长 2026-12-04 定案）：卯午相见即破（conditionStatus = holds），
+   * 太寒或某方太多时 heavy（破得重），否则 normal。判定见 {@link maoWuDestructionSeverity}。
+   */
+  severity?: DestructionSeverity;
   /** combineEffect 所据的力量比较：卯一方、戌一方的区间与倍数 k（A = 卯强，B = 戌强） */
   combineForce?: { mao: { lo: number; hi: number }; xu: { lo: number; hi: number }; k: number; result: "A" | "B" | "undetermined" };
 }
+
+/** 卯午破的轻重（见 {@link BranchRelation.severity}） */
+export type DestructionSeverity = "heavy" | "normal";
 
 /** 卯戌六合的作用（见 {@link BranchRelation.combineEffect}） */
 export type CombineEffect = "fireBoost" | "woodControlsEarth" | "pending";
@@ -172,8 +190,9 @@ const BASIS_MAO_XU = "卯戌合不论化：卯弱时给戌中之火添力（戌�
 export function maoXuCombineEffect(
   mao: PositionedPillar, xu: PositionedPillar, pillars: readonly PositionedPillar[], k: number = DEFAULT_FORCE_RATIO,
 ): { effect: CombineEffect; force: NonNullable<BranchRelation["combineForce"]>; noteZh: string } {
-  const fm = branchPartyForce(mao, "木", pillars, [xu.position]);
-  const fx = tombPartyForce(xu, pillars, [mao.position]);
+  // 卯戌合自身作用按 1.6.0 判法比较（不把合化的字再计入本方，免得循环）
+  const fm = branchPartyForce(mao, "木", pillars, [xu.position], { combineTransform: false });
+  const fx = tombPartyForce(xu, pillars, [mao.position], { combineTransform: false });
   const r = compareForce(fm, fx, k);
   const effect: CombineEffect = r === "A" ? "woodControlsEarth" : r === "B" ? "fireBoost" : "pending";
   const range = `卯一方 ${fm.lo}–${fm.hi} 对 戌一方 ${fx.lo}–${fx.hi}`;
@@ -263,24 +282,50 @@ export const BRANCH_ARCHES: ReadonlyArray<readonly [Branch, Branch, Branch, Elem
 const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 
 const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
-const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组，平时论相生，太寒、太多才成破";
+const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组；子卯平时论相生，太寒、太多才成破；卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
 const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
 const BASIS_ARCH = "拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；另一说拱不受宫位限制。负责人确认取前者（默认 adjacentOrWang），anyPosition 保留为选项";
 
+/** 冬令（局寒的月令）：亥子丑 */
+const WINTER_MONTHS: readonly Branch[] = ["亥", "子", "丑"];
+
+/**
+ * 卯午破的轻重（1.7.0 起，站长 2026-12-04 定案：卯午相见即破；太寒或某方太多时破得重）。
+ * 寒 / 多沿用原有「太寒、太多才成破」的两项，引擎按以下可算口径判（工程口径，待站长确认）：
+ * - 太多：参与检测的各柱（原局 + 岁运）里卯或午出现两个及以上；
+ * - 太寒：原局月令在亥子丑，且原局火字（丙丁巳午）合计不超过一个。
+ */
+export function maoWuDestructionSeverity(pillars: readonly PositionedPillar[]): { severity: DestructionSeverity; note: string } {
+  const count = (b: Branch) => pillars.filter((p) => p.branch === b).length;
+  const reasons: string[] = [];
+  const many = [count("卯") >= 2 ? `卯有${count("卯")}个` : "", count("午") >= 2 ? `午有${count("午")}个` : ""].filter(Boolean);
+  if (many.length) reasons.push(`太多（${many.join("、")}）`);
+  const natal = pillars.filter((p) => isNatalPosition(p.position));
+  const month = natal.find((p) => p.position === "month")?.branch;
+  if (month && WINTER_MONTHS.indexOf(month) >= 0) {
+    let fire = 0;
+    for (const p of natal) {
+      if (p.stem === "丙" || p.stem === "丁") fire++;
+      if (p.branch === "巳" || p.branch === "午") fire++;
+    }
+    if (fire <= 1) reasons.push(`局寒（生在${month}月，原局火字仅${fire}个）`);
+  }
+  return reasons.length
+    ? { severity: "heavy", note: `卯午相见即破；${reasons.join("、")}，破得重` }
+    : { severity: "normal", note: "卯午相见即破；不太寒、两方不多，按一般论" };
+}
+
 /** mangpai 相破的条件判定（pillars 中位置为 month 的柱视为原局月令） */
-function destructionCondition(pillars: readonly PositionedPillar[], A: Branch, B: Branch): { status: RelationConditionStatus; note: string } {
+function destructionCondition(
+  pillars: readonly PositionedPillar[], A: Branch, B: Branch,
+): { status: RelationConditionStatus; note: string; severity?: DestructionSeverity } {
   const monthBranch = pillars.find((p) => p.position === "month")?.branch;
   if (samePair(A, B, "子", "卯")) {
     if (monthBranch === "卯") return { status: "notMet", note: "生在卯月，子卯基本不破（论子生卯）" };
     return { status: "pending", note: "子卯平时论子生卯；水太多、太寒才成破，寒暖多寡待判" };
   }
-  const hasXu = pillars.some((p) => isNatalPosition(p.position) && p.branch === "戌");
-  return {
-    status: "pending",
-    note: hasXu
-      ? "卯午平时论卯生午；太寒或太多才成破；原局有戌，午从戌出，若被库定义得很旺则不破，力量待判"
-      : "卯午平时论卯生午；太寒或太多才成破，寒暖多寡待判",
-  };
+  const sv = maoWuDestructionSeverity(pillars);
+  return { status: "holds", note: sv.note, severity: sv.severity };
 }
 
 /** 拱的条件判定 */
@@ -493,7 +538,10 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
         for (const [x, y] of BRANCH_DESTRUCTIONS_MANGPAI) {
           if (!samePair(A, B, x, y)) continue;
           const c = destructionCondition(pillars, A, B);
-          out.push({ type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_PO });
+          out.push({
+            type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_PO,
+            ...(c.severity ? { severity: c.severity } : {}),
+          });
         }
       } else {
         for (const [x, y] of BRANCH_DESTRUCTIONS) {
@@ -534,9 +582,15 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
     withDistance(r);
     if (forceEffective.has(r)) r.effective = true;
     if (r.conditionStatus === "notMet") r.effective = false;
+    if (r.element && COMBINE_TYPES.indexOf(r.type) >= 0 && r.combineEffect !== "woodControlsEarth" && r.conditionStatus !== "notMet") {
+      r.actsAsElement = r.element;
+    }
     return r;
   });
 }
+
+/** 合化按化出的五行看的合类关系（站长 2026-12-04 定案） */
+const COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "tripleCombine", "halfCombine", "archCombine", "directionalCombine", "halfDirectional"];
 
 function orderBy(tri: PositionedPillar[], order: Branch[]): PositionedPillar[] {
   return order.map((b) => tri.find((p) => p.branch === b)!);
@@ -633,10 +687,44 @@ export function detectTombs(pillars: readonly PositionedPillar[], earthTomb: Ear
 
 // ---------------- 禄、羊刃 ----------------
 
-/** 十干禄 */
+/** 十干禄（通行表；luMode = standard / course 所用） */
 export const LU: Record<Stem, Branch> = {
   甲: "寅", 乙: "卯", 丙: "巳", 丁: "午", 戊: "巳", 己: "午", 庚: "申", 辛: "酉", 壬: "亥", 癸: "子",
 };
+
+/**
+ * 禄的取法（1.7.0 起默认 sameElement，站长 2026-12-04 定案）：
+ * - sameElement（默认）：禄 = 与该天干同五行的地支，羊刃也算在内；火土同宫（戊己按火的地支取）。
+ *   即 甲乙见寅卯、丙丁戊己见巳午、庚辛见申酉、壬癸见亥子都称禄（如 癸见亥、己见巳、辛见申、甲见卯、戊见午）；
+ *   乙见亥不称禄（亥不是木）。两个地支都是禄，不再分「半禄」降权；羊刃另照 yangRenOf 标注，供「羊刃」规则使用。
+ * - course（1.6.0 默认，保留可选）：通行十干禄；原局四支没有该干之禄时，以其羊刃作半禄（soft）。
+ * - standard：只取通行十干禄，刃永不算禄。
+ */
+export type LuMode = "sameElement" | "standard" | "course";
+
+/** 禄取法默认值（1.7.0 起 sameElement，站长 2026-12-04 定案） */
+export const DEFAULT_LU_MODE: LuMode = "sameElement";
+
+/** 各五行的同五行地支（土随火：火土同宫） */
+export const SAME_ELEMENT_LU_BRANCHES: Readonly<Record<Element, readonly [Branch, Branch]>> = {
+  木: ["寅", "卯"], 火: ["巳", "午"], 土: ["巳", "午"], 金: ["申", "酉"], 水: ["亥", "子"],
+};
+
+/**
+ * 某干的禄支（不看盘）：sameElement 为同五行两支（通行禄在前），standard / course 只返回通行禄
+ * （course 的半禄取决于原局四支，见 timing.luBranchesInChart）。
+ */
+export function luBranchesOfStem(stem: Stem, mode: LuMode = DEFAULT_LU_MODE): Branch[] {
+  if (mode !== "sameElement") return [LU[stem]];
+  const pair = SAME_ELEMENT_LU_BRANCHES[STEM_ELEMENT[stem]];
+  const lu = LU[stem];
+  return [lu, pair[0] === lu ? pair[1] : pair[0]];
+}
+
+/** 某地支是否为某干之禄（不看盘；course 的半禄不在此列） */
+export function isLuOf(stem: Stem, branch: Branch, mode: LuMode = DEFAULT_LU_MODE): boolean {
+  return luBranchesOfStem(stem, mode).indexOf(branch) >= 0;
+}
 
 /**
  * 阴干羊刃取法：
@@ -684,14 +772,19 @@ export const LU_PALACE_NAME: Readonly<Record<"year" | "month" | "day" | "hour", 
   year: "岁禄", month: "建禄", day: "专禄", hour: "归禄",
 };
 
-/** 对每个天干，找出其禄、羊刃落在哪些地支位置；日干之禄落原局四支时附宫位名 luPalace */
-export function detectLuRen(pillars: readonly PositionedPillar[], mode: YinRenMode = DEFAULT_YIN_REN_MODE): LuRenHit[] {
+/**
+ * 对每个天干，找出其禄、羊刃落在哪些地支位置；日干之禄落原局四支时附宫位名 luPalace。
+ * 禄按 luMode（默认 sameElement：同五行两支都记禄）；羊刃照旧另记一条 yangRen（同一地支可同时为禄与刃）。
+ */
+export function detectLuRen(
+  pillars: readonly PositionedPillar[], mode: YinRenMode = DEFAULT_YIN_REN_MODE, luMode: LuMode = DEFAULT_LU_MODE,
+): LuRenHit[] {
   const out: LuRenHit[] = [];
   for (const s of pillars) {
-    const lu = LU[s.stem];
+    const lus = luBranchesOfStem(s.stem, luMode);
     const ren = yangRenOf(s.stem, mode);
     for (const b of pillars) {
-      if (b.branch === lu) {
+      if (lus.indexOf(b.branch) >= 0) {
         const palace = s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
         out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}) });
       }

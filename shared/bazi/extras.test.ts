@@ -190,7 +190,8 @@ describe("反吟", () => {
 describe("天干根基", () => {
   it("主体系资料根基表 [C]：五行 → 地支", () => {
     expect(ROOT_TABLE_COURSE).toEqual({
-      木: ["寅", "卯", "辰", "未"], 火: ["巳", "午", "未", "戌"], 土: ["未", "戌", "辰", "丑", "巳", "午"],
+      // 1.7.0 起丑不做戊己的根（站长 2026-12-04 定案）
+      木: ["寅", "卯", "辰", "未"], 火: ["巳", "午", "未", "戌"], 土: ["未", "戌", "辰", "巳", "午"],
       金: ["申", "酉", "丑", "戌"], 水: ["亥", "子", "辰", "丑"],
     });
     for (const s of STEMS) {
@@ -199,7 +200,7 @@ describe("天干根基", () => {
     }
   });
 
-  it("主体系资料表每一项都有同五行藏干；按藏干推比主体系资料多出 亥(木) 寅(火) 寅申(土) 巳(金) 申(水) [S]", () => {
+  it("主体系资料表每一项都有同五行藏干；按藏干推比主体系资料多出 亥(木) 寅(火) 寅申丑(土) 巳(金) 申(水) [S]", () => {
     const extra: Record<string, string[]> = {};
     for (const s of ["甲", "丙", "戊", "庚", "壬"] as Stem[]) {
       const el = STEM_ELEMENT[s];
@@ -208,13 +209,27 @@ describe("天干根基", () => {
       for (const b of ROOT_TABLE_COURSE[el]) expect(derived).toContain(b);
       extra[el] = derived.filter((b) => !ROOT_TABLE_COURSE[el].includes(b));
     }
-    expect(extra).toEqual({ 木: ["亥"], 火: ["寅"], 土: ["寅", "申"], 金: ["巳"], 水: ["申"] });
+    expect(extra).toEqual({ 木: ["亥"], 火: ["寅"], 土: ["丑", "寅", "申"], 金: ["巳"], 水: ["申"] });
+  });
+
+  it("丑不做戊己的根（站长 2026-12-04 定案）；其他干在丑上的根不变", () => {
+    expect(rootOf("戊", "丑")).toBeNull();
+    expect(rootOf("己", "丑")).toBeNull();
+    expect(rootOf("辛", "丑")?.kinds).toEqual(["余气", "墓库"]);
+    expect(rootOf("癸", "丑")?.kinds).toEqual(["中气", "墓库"]);
+    // 未戌辰巳午仍是戊己之根
+    for (const b of ["未", "戌", "辰", "巳", "午"] as Branch[]) expect(rootOf("己", b)).not.toBeNull();
+    // hiddenStems 模式按藏干推，丑中己土仍算根（只有 course 根基表去掉丑）
+    expect(rootOf("己", "丑", { rootMode: "hiddenStems" })?.role).toBe("本气");
   });
 
   it("根的类型：本气 / 中气 / 余气 / 禄 / 刃 / 墓库 [C][T]", () => {
     const k = (s: Stem, b: Branch, o = {}) => rootOf(s, b, o)?.kinds;
     expect(k("甲", "寅")).toEqual(["本气", "禄"]);
-    expect(k("甲", "卯")).toEqual(["本气", "刃"]);
+    // 1.7.0 起禄 = 同五行地支，羊刃也算禄（站长 2026-12-04 定案）；course 档只认通行禄
+    expect(k("甲", "卯")).toEqual(["本气", "禄", "刃"]);
+    expect(k("甲", "卯", { luMode: "course" })).toEqual(["本气", "刃"]);
+    expect(k("己", "巳")).toEqual(["中气", "禄", "刃"]); // 火土同宫：己见巳为禄，也是刃
     expect(rootOf("甲", "卯")!.sameStem).toBe(false);
     expect(k("甲", "辰")).toEqual(["中气", "墓库"]);
     expect(k("甲", "未")).toEqual(["余气", "墓库"]);
@@ -296,7 +311,7 @@ describe("汇总与接入", () => {
   const c = buildBaziChart({ year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" });
 
   it("引擎版本 1.5.0（1.1.0 起有 input.extras）；input.extras 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.6.0");
+    expect(c.engineVersion).toBe("bazi-engine/1.7.0");
     expect(c.input.extras).toEqual(DEFAULT_EXTRAS_OPTIONS);
   });
 

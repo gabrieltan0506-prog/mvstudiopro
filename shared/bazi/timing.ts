@@ -26,7 +26,7 @@ import { MONTH_FLOW_POSITION } from "./months";
 import { dayGanzhiIndex, fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex, type PillarName } from "./pillars";
 import {
   BRANCH_CLASHES, BRANCH_DIRECTIONAL, BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, BRANCH_TRIPLE_PUNISHMENTS,
-  DEFAULT_YIN_REN_MODE, LU, STEM_CLASHES, STEM_COMBINES, yangRenOf,
+  DEFAULT_LU_MODE, DEFAULT_YIN_REN_MODE, LU, STEM_CLASHES, STEM_COMBINES, luBranchesOfStem, yangRenOf, type LuMode,
   type PositionedPillar, type YinRenMode,
 } from "./relations";
 import { formatLocal, getSolarTermsOfYear } from "./solarTerms";
@@ -53,14 +53,10 @@ export const DAY_FLOW_POSITION = "dayFlow" as const;
 export type LuckSplitMode = "halves" | "whole";
 
 /**
- * 禄的取法（按主体系取法，负责人确认）：
- * - course（默认）：禄 = 通行十干禄（甲寅 乙卯 丙巳 丁午 戊巳 己午 庚申 辛酉 壬亥 癸子，戊随丙、己随丁）；
- *   仅当原局四支里没有该干的禄支时，以其羊刃支（按盘上 yinRenMode）作半禄（kind 仍为 lu，grade = soft，luExtension = true）。
- *   原局有禄时刃不算禄。火土共禄共刃（丙戊禄巳刃午，丁己禄午刃巳）由通行禄表与羊刃表自然得出。
- *   这解释了他处「丁见巳称禄」「乙见寅称禄」「巳是己土的禄」。半禄须看盘，见 luBranchesInChart。
- * - standard：只取通行表，刃永不算禄。
+ * 禄的取法见 relations.LuMode（1.7.0 起默认 sameElement：同五行两支都算禄，羊刃也在内，火土同宫；站长 2026-12-04 定案）。
+ * course（原局无禄才以刃作半禄）与 standard（只取通行表）保留可选。
  */
-export type LuMode = "standard" | "course";
+// LuMode 由 relations 导出（index 经 export * 一并导出）
 
 /**
  * 流年交接点（待确认）：
@@ -115,7 +111,7 @@ export const DEFAULT_TIMING_OPTIONS: Required<TimingOptions> = {
   luckSplitMode: "halves",
   luckWholeViewConditions: false,
   luckEarlyTriggers: false,
-  luMode: "course",
+  luMode: DEFAULT_LU_MODE,
   rootMode: "chart",
   includeHalfLu: false,
   yearBoundary: "lichun",
@@ -133,7 +129,7 @@ export const TIMING_OPTION_BASIS: Record<keyof TimingOptions, { source: TimingBa
   luckSplitMode: { source: "video", noteZh: "大运分前后五年（按主体系取法，负责人确认）：一步大运天干管前五年、地支管后五年，以交运时刻起算；十年统看保留为选项" },
   luckWholeViewConditions: { source: "external", noteZh: "分运时遇流年干合运干、流年支冲运支、运干支同五行即统看：外部做法，主体系没讲，待确认；默认不用（条件照列）" },
   luckEarlyTriggers: { source: "external", noteZh: "非当令一半遇流年 / 流月同字、禄、原身、冲、合即提前起作用：外部做法，主体系没讲，待确认；默认不标" },
-  luMode: { source: "video", noteZh: "禄按主体系取（负责人确认）：禄用通行十干禄表（戊随丙在巳、己随丁在午）；原局四支没有该干之禄时，以其羊刃（按盘上阴刃取法，默认 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥）作半个禄，记 soft；原局有禄时刃不算禄；火土共禄共刃。standard 档只取通行表" },
+  luMode: { source: "video", noteZh: "禄 = 与该干同五行的地支，羊刃也算在内；火土同宫（戊己按火的地支取，如戊见午、己见巳）；两支都算禄、不分半禄（站长 2026-12-04 定案）。course 档（原局无禄才以刃作半禄）与 standard 档（只取通行表）保留可选" },
   rootMode: { source: "video", noteZh: "根沿用引擎 extras 现有默认根基表（负责人指定保留）；墓库藏干为实根、寅申巳亥中气为气根（记 soft）：主体系已讲" },
   includeHalfLu: { source: "external", noteZh: "半禄（丁未、癸丑）为外部说法，待确认；默认不输出" },
   yearBoundary: { source: "external", noteZh: "立春为界为外部通行做法；主体系只说年末已进下一年之气，交接点待确认" },
@@ -204,12 +200,11 @@ function branchesSixCombine(a: Branch, b: Branch): Element | null {
 }
 
 /**
- * 某干的禄支（不看盘）：standard 与 course 都只返回通行禄（extension 恒为 false）。
+ * 某干的禄支（不看盘）：sameElement 返回同五行两支；standard 与 course 只返回通行禄。extension 恒为 false。
  * course 下的半禄（原局无禄时以刃作禄）取决于原局四支，只有带盘的 luBranchesInChart 才含。
  */
 export function luBranchesOf(stem: Stem, mode: LuMode = "standard"): Array<{ branch: Branch; extension: boolean }> {
-  void mode;
-  return [{ branch: LU[stem], extension: false }];
+  return luBranchesOfStem(stem, mode).map((branch) => ({ branch, extension: false }));
 }
 
 /** luBranchesInChart 需要的盘字段（完整排盘、四柱盘、规则层测试盘均满足） */
@@ -221,19 +216,19 @@ export interface LuChartLike {
 
 /**
  * 带盘的禄支（供规则层与本文件各处用）：
- * - 一律含通行禄（extension = false）；
- * - mode = course（缺省取 DEFAULT_TIMING_OPTIONS.luMode）且原局四支里没有该干的禄支时，
+ * - mode = sameElement（缺省，1.7.0 起）：同五行两支都算禄（extension = false），不看原局；
+ * - mode = course：通行禄（extension = false）；原局四支里没有该干的禄支时，
  *   追加其羊刃支（按盘上 input.yinRenMode，缺省 DEFAULT_YIN_REN_MODE）作半禄（extension = true）；
  *   阴干且 yinRenMode = none 时无刃，也就无半禄；
- * - mode = standard 时刃永不算禄。
+ * - mode = standard：只取通行禄，刃永不算禄。
  * stem 可以是原局天干，也可以是岁运天干（看的都是原局四支有没有它的禄）。
  */
 export function luBranchesInChart(
   chart: LuChartLike, stem: Stem, mode: LuMode = DEFAULT_TIMING_OPTIONS.luMode,
 ): Array<{ branch: Branch; extension: boolean }> {
+  if (mode !== "course") return luBranchesOf(stem, mode);
   const lu = LU[stem];
   const out = [{ branch: lu, extension: false }];
-  if (mode !== "course") return out;
   const names = chart.pillarNames;
   for (let i = 0; i < names.length; i++) if (chart.pillars[names[i]]?.branch === lu) return out;
   const ren = yangRenOf(stem, chart.input?.yinRenMode ?? DEFAULT_YIN_REN_MODE);
@@ -894,7 +889,7 @@ export interface Arrival {
 
 const ARRIVAL_BASIS: Record<ArrivalKind, { source: TimingBasisSource; noteZh: string }> = {
   sameChar: { source: "video", noteZh: "同字出现即到位（主体系有此用法）" },
-  lu: { source: "video", noteZh: "岁运地支见原局天干之禄（主体系有此用法）；禄用通行表，原局无禄时以刃作半禄（主体系，记 soft）" },
+  lu: { source: "video", noteZh: "岁运地支见原局天干之禄（主体系有此用法）；禄 = 同五行地支（羊刃在内、火土同宫，站长 2026-12-04 定案）；course 档原局无禄时以刃作半禄（记 soft）" },
   yuanshen: { source: "external", noteZh: "原身（地支本气之干）到位：外部通行做法，待确认；辰戌丑未无原身" },
   halfLu: { source: "external", noteZh: "半禄：外部说法，待确认；一律 soft" },
   hiddenReveal: { source: "external", noteZh: "岁运天干为原局地支藏干（透出）：外部通行做法，待确认；寅申巳亥中余气为气、记 soft（主体系）" },
@@ -931,7 +926,7 @@ function hiddenGrade(branch: Branch, role: HiddenStemRole): "hard" | "soft" {
  *
  * - 一个岁运字不因五行相同而代表所有同五行的字：同字须同一字，原身须为该支本气之干；
  * - 辰戌丑未没有原身；其本气戊己出现算 hiddenReveal（透出），不算原身；
- * - 禄：luMode = course（默认）通行禄 + 原局无禄时以刃作半禄（soft、luExtension）；standard 只取通行表；
+ * - 禄：luMode = sameElement（默认，1.7.0 起）同五行两支都算禄；course 通行禄 + 原局无禄时以刃作半禄（soft、luExtension）；standard 只取通行表；
  * - hiddenReveal 只取「岁运天干 = 原局地支藏干」方向；「岁运地支 = 原局天干之禄 / 根」方向分别记为 lu / rootLand
  *   （已记 lu 的同一对不再记 rootLand）；
  * - 根按 rootOf（rootMode 默认沿用盘上 extras 的根基表）；寅申巳亥中气 / 余气之根为气根，grade = soft。

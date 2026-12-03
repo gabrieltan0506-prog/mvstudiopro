@@ -43,6 +43,8 @@ describe("原局「待」状态", () => {
       "clashed:year子",
       "void:hour寅",
       "virtual:year甲",
+      // 1.7.0 起丑不做戊己的根（站长 2026-12-04 定案）：己坐丑不再得根，rootScope = sitting 时虚透
+      "virtual:month己",
       "virtual:hour庚",
       "jue:hour庚",
     ]);
@@ -80,6 +82,7 @@ describe("原局「待」状态", () => {
       "combined:month丑<未:sixClash/target",
       "clashed:year子<未:sixCombine/partner",
       "virtual:year甲<未:realRoot",
+      "virtual:month己<未:realRoot", // 1.7.0 起己坐丑虚透，流年未为其实根
       "jue:hour庚<未:generate",
     ]);
   });
@@ -110,7 +113,7 @@ describe("接入 chart / months / fromPillars [S]", () => {
   const input = { year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" as const };
   const c = buildBaziChart(input);
   it("natal 新字段与直接计算一致；input.structure 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.6.0");
+    expect(c.engineVersion).toBe("bazi-engine/1.7.0");
     expect(c.input.structure!.relationProfile).toBe("mangpai");
     expect(c.input.structure!.archMode).toBe("adjacentOrWang");
     expect(c.input.structure!.tomb.entryRule).toBe("whitelist");

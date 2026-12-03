@@ -16,7 +16,7 @@ import {
 } from "./constants";
 import {
   DEFAULT_YIN_REN_MODE,
-  BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, LU, yangRenOf,
+  BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, yangRenOf, DEFAULT_LU_MODE, isLuOf, type LuMode,
   isDistanceEffective, maoXuCombineEffect, pillarDistance,
   type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
 } from "./relations";
@@ -46,7 +46,7 @@ export type FanyinStemMode =
 
 /** 天干根基取法 */
 export type RootMode =
-  /** 主体系资料「天干根基」表（默认）：木 寅卯辰未；火 巳午未戌；土 未戌辰丑巳午；金 申酉丑戌；水 亥子辰丑 */
+  /** 主体系资料「天干根基」表（默认）：木 寅卯辰未；火 巳午未戌；土 未戌辰巳午（1.7.0 起丑不做戊己的根）；金 申酉丑戌；水 亥子辰丑 */
   | "course"
   /** 通行按藏干推：地支任一藏干与天干同五行即为根（比主体系资料多 寅之火土、申之水土、亥之木、巳之金） */
   | "hiddenStems";
@@ -313,14 +313,15 @@ export function detectFanyin(
 
 /**
  * 主体系资料「天干根基」表（按五行，阴阳同用）：
- * 甲乙木：寅卯辰未；丙丁火：巳午未戌；戊己土：未戌辰丑巳午；庚辛金：申酉丑戌；壬癸水：亥子辰丑。
+ * 甲乙木：寅卯辰未；丙丁火：巳午未戌；戊己土：未戌辰丑巳午（1.7.0 起去掉丑，见下）；庚辛金：申酉丑戌；壬癸水：亥子辰丑。
  * 主体系资料说明其依据为：地支本气同五行，或墓库（辰戌丑未）中藏有同五行之干；戊己另取巳午。
  * 注意：主体系资料表不含 寅中丙戊、申中壬戊、亥中甲、巳中庚 这类长生 / 余气之根。
+ * 1.7.0 起丑不做戊己的根（站长 2026-12-04 定案）：戊己土 = 未戌辰巳午；其余不变。
  */
 export const ROOT_TABLE_COURSE: Record<Element, readonly Branch[]> = {
   木: ["寅", "卯", "辰", "未"],
   火: ["巳", "午", "未", "戌"],
-  土: ["未", "戌", "辰", "丑", "巳", "午"],
+  土: ["未", "戌", "辰", "巳", "午"],
   金: ["申", "酉", "丑", "戌"],
   水: ["亥", "子", "辰", "丑"],
 };
@@ -338,7 +339,7 @@ export interface RootInfo {
   role: HiddenStemRole;
   /** 藏干与天干是否同一干 */
   sameStem: boolean;
-  /** 是否为该干之禄 */
+  /** 是否为该干之禄（按 RootOptions.luMode，默认 sameElement：同五行两支都算禄） */
   isLu: boolean;
   /** 是否为该干之羊刃（阴干按 yinRenMode） */
   isRen: boolean;
@@ -353,6 +354,8 @@ export interface RootInfo {
 /** 根基判定所需选项 */
 export interface RootOptions {
   rootMode?: RootMode;
+  /** 禄的取法（1.7.0 起默认 sameElement，见 relations.LuMode）；只影响 isLu / kinds 里的「禄」 */
+  luMode?: LuMode;
   yinRenMode?: YinRenMode;
   earthTomb?: EarthTombBranch;
 }
@@ -364,7 +367,7 @@ export function rootOf(stem: Stem, branch: Branch, opts: RootOptions = {}): Root
   if (mode === "course" && !ROOT_TABLE_COURSE[el].includes(branch)) return null;
   const h = hiddenWithRole(branch).find((x) => STEM_ELEMENT[x.stem] === el);
   if (!h) return null; // 主体系资料表中每一项都有同五行藏干，此分支只对 hiddenStems 以外的意外情况兜底
-  const isLu = LU[stem] === branch;
+  const isLu = isLuOf(stem, branch, opts.luMode ?? DEFAULT_LU_MODE);
   const isRen = yangRenOf(stem, opts.yinRenMode ?? DEFAULT_YIN_REN_MODE) === branch;
   const isStorage = ["辰", "戌", "丑", "未"].includes(branch) && h.role !== "本气";
   const isTombOfElement = tombBranchOf(el, opts.earthTomb ?? "辰") === branch;
