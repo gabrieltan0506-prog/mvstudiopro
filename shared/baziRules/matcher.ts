@@ -616,13 +616,13 @@ export const matchBaziRules: MatchBaziRules = (table, chart, years, topics, opts
   const natal: NatalAnchorState = { hitIds: new Set<string>(), downgraded: new Map<string, string>() };
   const gateCache = new Map<string, { touches: string[]; pending: string[] }>();
 
-  const months: MonthContext[] = opts.months ?? (opts.monthYears ?? []).reduce<MonthContext[]>((acc, y) => acc.concat(getMonthsContext(chart, y)), []);
+  const months: MonthContext[] = opts.months ?? (opts.monthYears ?? []).reduce<MonthContext[]>((acc, y) => acc.concat(getMonthsContext(chart, y, opts.timing)), []);
   const yearByNum = new Map<number, YearContext>();
   for (const y of years) yearByNum.set(y.year, y);
   const yearFor = (n: number): YearContext | undefined => {
     if (!yearByNum.has(n)) {
       try {
-        yearByNum.set(n, getYearsContext(chart, { year: n })[0]);
+        yearByNum.set(n, getYearsContext(chart, { year: n }, opts.timing)[0]);
       } catch {
         return undefined;
       }
@@ -939,7 +939,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
   const yearCtx = (n: number): YearContext | null => {
     if (!yearMap.has(n)) {
       try {
-        yearMap.set(n, getYearsContext(chart, { year: n })[0]);
+        yearMap.set(n, getYearsContext(chart, { year: n }, opts.timing)[0]);
       } catch {
         return null;
       }
@@ -952,7 +952,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     const have = monthMap.get(n);
     if (have && have.length === 12) return have;
     try {
-      const ms = getMonthsContext(chart, n);
+      const ms = getMonthsContext(chart, n, opts.timing);
       monthMap.set(n, ms);
       return ms;
     } catch {

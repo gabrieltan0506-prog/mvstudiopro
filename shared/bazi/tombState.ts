@@ -37,8 +37,8 @@ import {
 } from "./constants";
 import {
   BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, STEM_CLASHES, archMiddleOf, detectBranchRelations,
-  isDistanceEffective, isLuckFlowPair, isNatalPosition, pillarDistance, relationDistance, tombBranchOf,
-  type ArchMode, type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type RelationMember,
+  isDistanceEffective, isInactiveLuckMember, isLuckFlowPair, isNatalPosition, LUCK_HALF_NOTE, pillarDistance, relationDistance, tombBranchOf,
+  type ArchMode, type EarthTombBranch, type LuckPart, type Position, type PositionedPillar, type RelationDistance, type RelationMember,
 } from "./relations";
 import { DEFAULT_FORCE_RATIO, compareForce, tombPartyForce } from "./strength";
 
@@ -94,6 +94,12 @@ export interface TombStateOptions {
   luckAnnualInteraction?: boolean;
   /** 原局按作用距离过滤（默认 true，主体系定论）：隔两柱、斜向在原局不作用 */
   respectDistance?: boolean;
+  /**
+   * 大运当令的部分（1.8.1 起；timing.luckPartsInEffect 的 parts）。给了就按分运看：不当令那一半（运干或运支）参与的
+   * 开 / 闭 / 动、字出来、入墓一律不生效（ineffectiveReason = luckHalf），大运支本身是库而运支不当令时，这个库的开闭也不算。
+   * 缺省（null）两半都看。
+   */
+  luckParts?: readonly LuckPart[] | null;
   /** 日主（求所藏十神）；缺省取位置为 day 的柱之天干 */
   dayMaster?: Stem;
 }
@@ -109,7 +115,7 @@ export function tombSideOf(p: Position): "inside" | "outside" | null {
   return null;
 }
 
-export const DEFAULT_TOMB_STATE_OPTIONS: Required<Omit<TombStateOptions, "dayMaster">> = {
+export const DEFAULT_TOMB_STATE_OPTIONS: Required<Omit<TombStateOptions, "dayMaster" | "luckParts">> = {
   earthTomb: "辰",
   entryRule: "whitelist",
   manyThreshold: null,
@@ -126,7 +132,7 @@ export const DEFAULT_TOMB_STATE_OPTIONS: Required<Omit<TombStateOptions, "dayMas
   luckAnnualInteraction: DEFAULT_LUCK_ANNUAL_INTERACTION,
 };
 
-export type NormalizedTombStateOptions = Required<Omit<TombStateOptions, "dayMaster">> & { dayMaster?: Stem };
+export type NormalizedTombStateOptions = Required<Omit<TombStateOptions, "dayMaster" | "luckParts">> & { dayMaster?: Stem; luckParts?: readonly LuckPart[] | null };
 
 export function normalizeTombStateOptions(o: TombStateOptions = {}): NormalizedTombStateOptions {
   const out = { ...DEFAULT_TOMB_STATE_OPTIONS, ...o };
@@ -179,7 +185,7 @@ export interface TombCause {
   /** 岁运刑冲外面的库时的力量比较（1.8.0 起，byPosition 才给；pass = 开库方占优，fail = 被开方占优） */
   forceResult?: "pass" | "fail" | "undetermined";
   /** 不生效的特别原因：luckAnnual = 大运与流年（流月）之间不互相作用（1.8.0 起） */
-  ineffectiveReason?: "luckAnnual";
+  ineffectiveReason?: "luckAnnual" | "luckHalf";
 }
 
 /** 出来的字（主体系：原局任一位置的同五行之干或支，拱出的也算） */
@@ -307,6 +313,8 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
     const entrants: TombEntrant[] = [];
     const emerged: TombEmerged[] = [];
     const tm: RelationMember = { position: t.position, char: T };
+    const emergedInactive = (e: TombEmerged) => isInactiveLuckMember(tm, o.luckParts)
+      || (e.via ?? [{ position: e.position, char: e.char }]).some((m) => isInactiveLuckMember(m, o.luckParts));
     const others = pillars.filter((q) => q.position !== t.position);
 
     const pushCause = (
@@ -322,6 +330,12 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
           c.ineffectiveReason = "luckAnnual";
           c.note = c.note ? `${c.note}；${LUCK_ANNUAL_NOTE}` : LUCK_ANNUAL_NOTE;
         }
+      }
+      // 大运分前后五年：不当令那一半参与的（含库本身在运支上）不生效
+      if (!c.ineffectiveReason && o.luckParts && [tm].concat(by).some((m) => isInactiveLuckMember(m, o.luckParts))) {
+        c.effective = false;
+        c.ineffectiveReason = "luckHalf";
+        c.note = c.note ? `${c.note}；${LUCK_HALF_NOTE}` : LUCK_HALF_NOTE;
       }
       causes.push(c);
     };
@@ -389,7 +403,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       pushCause("open", relation, by, d, lp, { strengthPending: true, note: STRENGTH_NOTE });
     }
 
-    const firmEmerged = emerged.some((e) => !e.conditional);
+    const firmEmerged = emerged.some((e) => !e.conditional && !emergedInactive(e));
     const clashed = causes.some((c) => (c.relation === "sixClash" || c.relation === "punishment") && c.effective && c.effect === "open");
     const kind: TombKind = firmEmerged || clashed ? "ku" : "mu";
     const kindNote = kind === "mu" && emerged.some((e) => e.conditional) ? "只有条件待判的拱出字；若拱成立则为库" : undefined;
@@ -431,7 +445,9 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
         const { distance, diagonal } = stemBranchDistance(q.position, t.position);
         entrants.push({
           position: q.position, kind: "stem", char: q.stem, element: STEM_ELEMENT[q.stem], basis: "stem", distance,
-          effective: !o.respectDistance || !diagonal, layer: laterLayer(q.position, t.position),
+          effective: (!o.respectDistance || !diagonal) && !isInactiveLuckMember({ position: q.position, char: q.stem }, o.luckParts)
+            && !isInactiveLuckMember(tm, o.luckParts),
+          layer: laterLayer(q.position, t.position),
         });
       }
       if (q.position === t.position) continue;
@@ -446,7 +462,8 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
         const distance = pillarDistance(q.position, t.position);
         entrants.push({
           position: q.position, kind: "branch", char: B, element: BRANCH_ELEMENT[B], basis, distance,
-          effective: eff(distance), layer: laterLayer(q.position, t.position),
+          effective: eff(distance) && !isInactiveLuckMember({ position: q.position, char: B }, o.luckParts) && !isInactiveLuckMember(tm, o.luckParts),
+          layer: laterLayer(q.position, t.position),
         });
       }
     }

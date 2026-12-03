@@ -49,6 +49,7 @@ describe("hiddenStemCombine（暗桃花）", () => {
     const r = run("hiddenStemCombine", y, {});
     expect(r.ok).toBe(true);
     expect(r.evidenceZh[0]).toContain("暗桃花");
+    expect(r.evidenceZh[0]).toContain("日支午本气藏干丁");
     expect(ok("hiddenStemCombine", y, { via: ["spousePalace"], sides: ["inside"] })).toBe(true);
     expect(ok("hiddenStemCombine", y, { sides: ["outside"] })).toBe(false);
   });

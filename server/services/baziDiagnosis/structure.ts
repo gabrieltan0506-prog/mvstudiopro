@@ -73,10 +73,26 @@ function sortMembers<T extends { position: string }>(members: readonly T[]): T[]
   return members.slice().sort((a, b) => rank(a.position) - rank(b.position));
 }
 
-function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string }): string {
+/**
+ * 运岁之间不互相作用（luckAnnual）、大运自合不看（luckSelfCombine）、大运不当令的那一半（luckHalf：天干管前五年、地支管后五年）——
+ * 这三类不生效的关系不下发给成文模型、不进出处索引（引擎内部照列，供审计）。
+ */
+const HIDDEN_FROM_WRITER = ["luckAnnual", "luckSelfCombine", "luckHalf"];
+export function isHiddenFromWriter(r: { ineffectiveReason?: string }): boolean {
+  return !!r.ineffectiveReason && HIDDEN_FROM_WRITER.indexOf(r.ineffectiveReason) >= 0;
+}
+
+function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string }): string {
   if (r.conditionStatus === "notMet") return "条件不成立";
   if (r.conditionStatus === "pending") return "条件待判";
-  if (r.effective === false) return "隔两位，原局不作用（待岁运引动）";
+  if (r.effective === false) {
+    if (r.ineffectiveReason === "luckAnnual") return "运岁之间不作用";
+    if (r.ineffectiveReason === "luckSelfCombine") return "大运自合不看";
+    if (r.ineffectiveReason === "luckHalf") return "大运这一半此时不当令，不作用";
+    // 距离一栏已写「隔两位」，这里不再重复
+    if (r.distance === "gap2" || r.distance === undefined) return "原局不作用（待岁运引动）";
+    return "不作用";
+  }
   return "生效";
 }
 
@@ -348,10 +364,11 @@ export function addRelationsToIndex(
   index: RelationIndex,
   src: { relations?: RelationSet; hiddenCombines?: readonly HiddenCombine[]; selfCombines?: readonly SelfCombine[] },
 ): RelationIndex {
-  for (const r of src.relations?.stems ?? []) index.entries.push({ families: stemFamilies(r), chars: r.members.map((m) => m.char) });
-  for (const r of src.relations?.branches ?? []) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
-  for (const h of src.hiddenCombines ?? []) index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
-  for (const s of src.selfCombines ?? []) if (index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
+  // 运岁之间、大运自合、大运不当令一半的关系不算出处（模型据此写断语也不放行）
+  for (const r of src.relations?.stems ?? []) if (!isHiddenFromWriter(r)) index.entries.push({ families: stemFamilies(r), chars: r.members.map((m) => m.char) });
+  for (const r of src.relations?.branches ?? []) if (!isHiddenFromWriter(r)) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
+  for (const h of src.hiddenCombines ?? []) if (!isHiddenFromWriter(h)) index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
+  for (const s of src.selfCombines ?? []) if (!isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
   return index;
 }
 
@@ -367,11 +384,13 @@ export function monthRelationsOf(f: Pick<BaziMonthFact, "relations">): { relatio
   };
 }
 
-/** 全单的关系索引：原局 + 各步大运对原局 + 各流年 +（有逐月事实时）各流月 */
+/**
+ * 全单的关系索引：原局 + 各流年（含当年当令那一半大运对原局）+（有逐月事实时）各流月。
+ * 不收各步大运整柱对原局的关系（chart.luck.steps[].relationsWithNatal）：那里不分前后五年，前五年也会把运支关系当出处。
+ */
 export function buildRelationIndex(chart: BaziChart, years: readonly YearContext[], monthFacts: readonly BaziMonthFact[] = []): RelationIndex {
   const index = emptyRelationIndex();
   addRelationsToIndex(index, chart.natal);
-  for (const s of chart.luck.steps) addRelationsToIndex(index, { relations: s.relationsWithNatal });
   for (const y of years) addRelationsToIndex(index, y);
   for (const f of monthFacts) addRelationsToIndex(index, monthRelationsOf(f));
   return index;
@@ -380,23 +399,25 @@ export function buildRelationIndex(chart: BaziChart, years: readonly YearContext
 /**
  * 岁运（或流月）引动的关系 → 紧凑说法，如「巳申合（水）：月支巳 · 流年支申」。
  * 给成文 payload 用（只列涉及原局以外字的关系；原局内部的见结构表）。
+ * 运岁之间不作用、大运自合、大运不当令那一半的关系一律不列（见 isHiddenFromWriter）。
  */
 export function externalRelationLinesZh(src: { relations?: RelationSet; hiddenCombines?: readonly HiddenCombine[] }): string[] {
   const out: string[] = [];
   const ext = (ms: readonly { position: string }[]) => ms.some((m) => !isNatal(String(m.position)));
   for (const r of src.relations?.stems ?? []) {
-    if (!ext(r.members)) continue;
+    if (!ext(r.members) || isHiddenFromWriter(r)) continue;
     const st = statusOf(r);
     out.push(`${stemRelationLabelZh(r)}：${membersZh(r.members, "stem")}${st === "生效" ? "" : `（${st}）`}`);
   }
   for (const r of src.relations?.branches ?? []) {
-    if (!ext(r.members)) continue;
+    if (!ext(r.members) || isHiddenFromWriter(r)) continue;
     const st = statusOf(r);
     out.push(`${branchRelationLabelZh(r)}：${membersZh(r.members, "branch")}${st === "生效" ? "" : `（${st}）`}`);
   }
   for (const h of src.hiddenCombines ?? []) {
-    if (!ext(h.members)) continue;
-    out.push(`${hiddenCombineLabelZh(h)}：${membersZh(h.members, "branch")}`);
+    if (!ext(h.members) || isHiddenFromWriter(h)) continue;
+    const st = statusOf(h);
+    out.push(`${hiddenCombineLabelZh(h)}：${membersZh(h.members, "branch")}${st === "生效" ? "" : `（${st}）`}`);
   }
   return out;
 }

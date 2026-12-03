@@ -122,7 +122,8 @@ function relationTrigger(r: StemRelation | BranchRelation, kind: "stem" | "branc
   return { labelZh: `${label}（${sep(members)}${pending}）`, members };
 }
 
-const TOMB_REL_ZH: Record<string, string> = { sixClash: "冲", punishment: "刑", selfPunishment: "自刑", sixCombine: "合", tripleCombine: "合", halfCombine: "合", archCombine: "拱" };
+/** 库的引动如实写关系：六合（闭库）、半合 / 三合 / 拱（只是引动），不把半合、三合笼统写成「合」 */
+const TOMB_REL_ZH: Record<string, string> = { sixClash: "冲", punishment: "刑", selfPunishment: "自刑", sixCombine: "六合", tripleCombine: "三合", halfCombine: "半合", archCombine: "拱" };
 /** 逐月只列地支冲刑合引起的库开闭动（出字、天干冲、入库者相冲太细，不进表） */
 const TOMB_REL_KEEP = Object.keys(TOMB_REL_ZH);
 const isStemChar = (c: string) => "甲乙丙丁戊己庚辛壬癸".indexOf(c) >= 0;
@@ -253,8 +254,8 @@ export function hiddenCombineNotesOf(chart: BaziChart, fact: BaziMonthFact): str
   const rel = monthRelationsOf(fact);
   const out: string[] = [];
   const breakers: Array<{ r: StemRelation | BranchRelation; kind: "stem" | "branch"; verb: string }> = [];
-  for (const r of rel.relations?.branches ?? []) if (BREAK_VERB[r.type] && r.conditionStatus !== "notMet") breakers.push({ r, kind: "branch", verb: BREAK_VERB[r.type]! });
-  for (const r of rel.relations?.stems ?? []) if (r.type === "stemClash" || (r.type === "stemControl" && r.isAlsoClash)) breakers.push({ r, kind: "stem", verb: "冲" });
+  for (const r of rel.relations?.branches ?? []) if (BREAK_VERB[r.type] && r.conditionStatus !== "notMet" && r.effective !== false) breakers.push({ r, kind: "branch", verb: BREAK_VERB[r.type]! });
+  for (const r of rel.relations?.stems ?? []) if ((r.type === "stemClash" || (r.type === "stemControl" && r.isAlsoClash)) && r.effective !== false) breakers.push({ r, kind: "stem", verb: "冲" });
   for (const b of breakers) {
     const flow = b.r.members.find((m) => String(m.position) === "monthFlow");
     if (!flow) continue;
@@ -387,9 +388,12 @@ export const baziMonthGridOutputSchema = z.object({
   })).length(12),
 });
 
-function assertNotAbsolute(label: string, text: string) {
-  const bad = text.match(BAZI_TIMING_DISALLOWED_RE);
-  if (bad) throw new Error(`${label} 用了不该有的说法「${bad[0]}」，只说「可能」「留意」`);
+/**
+ * 不说死：含「一定」「较」「最可能」这类词的句子剔掉，只处理这一格（或年总纲）本身，不连坐整年；剔空返回空串。
+ */
+export function dropAbsoluteSentences(text: string): string {
+  const parts = text.match(/[^。！？；!?;]+[。！？；!?;]?/g) ?? [];
+  return parts.filter((p) => !BAZI_TIMING_DISALLOWED_RE.test(p)).join("").trim();
 }
 
 /**
@@ -407,10 +411,10 @@ export function acceptMonthGridOutput(
   const missing = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((i) => idx.indexOf(i) < 0);
   if (missing.length) throw new Error(`months 必须 monthIndex 1–12 各一条；缺 ${missing.join("、")}`);
   assertCleanText("headlineZh", parsed.data.headlineZh);
-  assertNotAbsolute("headlineZh", parsed.data.headlineZh);
   const yearIndex = emptyRelationIndex();
   for (const r of grid.rows) { const i = indexOfMonth(r.monthIndex); yearIndex.entries.push(...i.entries); yearIndex.selfCombines.push(...i.selfCombines); }
-  const headline = (() => { try { return cleanRelationText("headlineZh", parsed.data.headlineZh, yearIndex); } catch { return ""; } })();
+  const headlineRaw = dropAbsoluteSentences(parsed.data.headlineZh);
+  const headline = (() => { try { return headlineRaw ? cleanRelationText("headlineZh", headlineRaw, yearIndex) : ""; } catch { return ""; } })();
   const rows = grid.rows.map((r) => {
     const m = parsed.data.months.find((x) => x.monthIndex === r.monthIndex)!;
     const cells: Partial<Record<BaziGridColumn, BaziMonthGridCell>> = {};
@@ -420,9 +424,9 @@ export function acceptMonthGridOutput(
       if (!t || t === BAZI_GRID_FLAT_ZH) throw new Error(`第 ${r.monthIndex} 月「${BAZI_GRID_COLUMN_LABEL_ZH[c]}」有引动，必须写一句意思`);
       const label = `第 ${r.monthIndex} 月「${BAZI_GRID_COLUMN_LABEL_ZH[c]}」`;
       assertCleanText(label, t);
-      assertNotAbsolute(label, t);
+      const plain = dropAbsoluteSentences(t);
       let text = "";
-      try { text = cleanRelationText(label, t, indexOfMonth(r.monthIndex)); } catch { text = ""; }
+      try { text = plain ? cleanRelationText(label, plain, indexOfMonth(r.monthIndex)) : ""; } catch { text = ""; }
       cells[c] = { triggersZh: cell.triggersZh.slice(), textZh: text };
     }
     return { ...r, cells };

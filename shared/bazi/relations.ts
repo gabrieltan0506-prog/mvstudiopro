@@ -91,7 +91,35 @@ export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
 export const DEFAULT_LUCK_ANNUAL_INTERACTION = false;
 
 /** 运岁之间不作用的原因标记 */
-export type IneffectiveReason = "luckAnnual" | "luckSelfCombine";
+export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf";
+
+/** 大运的一半：stem = 运干、branch = 运支 */
+export type LuckPart = "stem" | "branch";
+
+/**
+ * 某成员是否为大运不当令的那一半（1.8.1 起）：分运时前五年只看运干、后五年只看运支（天干管前五年、地支管后五年）。
+ * parts 为当令的部分（timing.luckPartsInEffect 的 parts）；不给 parts 视为两半都看。
+ */
+export function isInactiveLuckMember(m: { position: Position | string; char: string }, parts?: readonly LuckPart[] | null): boolean {
+  if (!parts || m.position !== "luck") return false;
+  const kind: LuckPart = (STEMS as readonly string[]).indexOf(m.char) >= 0 ? "stem" : "branch";
+  return parts.indexOf(kind) < 0;
+}
+
+/** 大运不当令一半不作用的说明 */
+export const LUCK_HALF_NOTE = "大运分前后五年：天干管前五年、地支管后五年，此时这一半不当令，此关系列出但不生效";
+
+/** 含大运不当令一半的关系标不生效（ineffectiveReason = luckHalf）；已因别的特别原因不生效的不改 */
+export function markLuckHalf<T extends { members: RelationMember[]; effective?: boolean; ineffectiveReason?: IneffectiveReason; ineffectiveNote?: string }>(
+  r: T, parts?: readonly LuckPart[] | null,
+): boolean {
+  if (!parts || r.ineffectiveReason) return false;
+  if (!r.members.some((m) => isInactiveLuckMember(m, parts))) return false;
+  r.effective = false;
+  r.ineffectiveReason = "luckHalf";
+  r.ineffectiveNote = LUCK_HALF_NOTE;
+  return true;
+}
 
 /** 是否为「大运一字 + 流年 / 流月一字」的两两成员（运岁之间） */
 export function isLuckFlowPair(members: readonly RelationMember[]): boolean {
@@ -113,6 +141,11 @@ export interface RelationOptions {
   archMode?: ArchMode;
   /** 大运与流年（流月）之间干支是否互相作用（默认 false = 不作用，见 {@link DEFAULT_LUCK_ANNUAL_INTERACTION}） */
   luckAnnualInteraction?: boolean;
+  /**
+   * 大运当令的部分（1.8.1 起；timing.luckPartsInEffect 的 parts）。给了就把含不当令一半（运干或运支）的关系
+   * 标 effective = false、ineffectiveReason = "luckHalf"（含运支参与凑成的三合 / 三会 / 三刑 / 拱）。缺省两半都看。
+   */
+  luckParts?: readonly LuckPart[] | null;
 }
 
 /**
@@ -480,6 +513,7 @@ export function detectStemRelations(pillars: readonly PositionedPillar[], opts: 
   return out.map((r) => {
     withDistance(r);
     if (!luckAnnual) markLuckFlow(r);
+    markLuckHalf(r, opts.luckParts);
     return r;
   });
 }
@@ -649,6 +683,7 @@ export function detectBranchRelations(pillars: readonly PositionedPillar[], opts
     if (r.conditionStatus === "notMet") r.effective = false;
     // 运岁之间不互相作用（站长 2026-12-04 定案）：两两关系标不生效、不按合化论；拱与成局（三合 / 三会 / 三刑）不受影响
     if (!luckAnnual && markLuckFlow(r)) return r;
+    if (markLuckHalf(r, opts.luckParts)) return r;
     if (r.element && COMBINE_TYPES.indexOf(r.type) >= 0 && r.combineEffect !== "woodControlsEarth" && r.conditionStatus !== "notMet") {
       r.actsAsElement = r.element;
     }
@@ -894,11 +929,13 @@ export interface HiddenStemCombine {
 /**
  * 暗桃花检测：natal 为原局四柱；flow 为流年（或流月）柱；luBranches 为日主之禄支（按盘的禄取法，如 timing.luBranchesInChart）。
  * 只看原局四支的本气藏干；该支须是禄支或日支（夫妻宫）。
+ * 只看流年（或流月）天干：flow 为大运柱（position = luck）或原局柱时一律不出（1.8.1 起挡在入口）。
  */
 export function detectHiddenStemCombines(
   natal: readonly PositionedPillar[], flow: PositionedPillar, luBranches: readonly Branch[],
 ): HiddenStemCombine[] {
   const out: HiddenStemCombine[] = [];
+  if (flow.position === "luck" || isNatalPosition(flow.position)) return out;
   for (const p of natal) {
     if (!isNatalPosition(p.position)) continue;
     const isLu = luBranches.indexOf(p.branch) >= 0;

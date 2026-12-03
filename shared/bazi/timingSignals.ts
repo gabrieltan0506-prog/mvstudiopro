@@ -34,7 +34,7 @@ import {
   DEFAULT_FORCE_RATIO, TOMB_MAIN_ELEMENT, compareForce, tombPartyForce,
   type BaziBasis, type ForceInterval,
 } from "./strength";
-import { getAnnualSpans, monthSpanOf, type TimingChart, type TimingOptions } from "./timing";
+import { getAnnualSpans, luckPartsOrBoth, monthSpanOf, type TimingChart, type TimingOptions } from "./timing";
 
 type NatalPos = "year" | "month" | "day" | "hour";
 /** 岁运层 */
@@ -420,12 +420,12 @@ export function detectTimingSignals(input: TimingSignalPillars, opts: TimingSign
 }
 
 /** 当年（当月）所行大运（与 getYearsContext 同口径：交运所在公历年取新运） */
-function luckPillarOfYear(chart: TimingChart, year: number): PositionedPillar | null {
+function luckPillarOfYear(chart: TimingChart, year: number): (PositionedPillar & { step: number }) | null {
   const steps = (chart.luck?.steps ?? []) as unknown as Array<{ step: number; stem: Stem; branch: Branch; startYear: number }>;
   const transition = steps.find((s) => s.startYear === year);
   const active = steps.slice().reverse().find((s) => s.startYear < year);
   const cur = transition ?? active;
-  return cur ? { position: "luck", stem: cur.stem, branch: cur.branch } : null;
+  return cur ? { position: "luck", stem: cur.stem, branch: cur.branch, step: cur.step } : null;
 }
 
 /**
@@ -445,7 +445,11 @@ export function timingSignalsOf(
     monthFlow = { position: "monthFlow", stem: m.stem, branch: m.branch };
   }
   const s = structureOptionsOf(chart);
-  const signals = detectTimingSignals({ natal, luck: luckPillarOfYear(chart, q.year), annual, monthFlow, dayMaster: dm, tomb: s.tomb }, opts);
+  const lk = luckPillarOfYear(chart, q.year);
+  // 墓库分层按分运：大运层只放当令的一半（天干管前五年、地支管后五年；1.8.1 起）
+  const luckParts = lk ? luckPartsOrBoth(chart, q.month !== undefined ? { ganzhiYear: q.year, monthNo: q.month } : { ganzhiYear: q.year }, lk.step, opts.timing) : null;
+  const luck = lk ? { position: lk.position, stem: lk.stem, branch: lk.branch } : null;
+  const signals = detectTimingSignals({ natal, luck, annual, monthFlow, dayMaster: dm, tomb: { ...s.tomb, luckParts } }, opts);
   const undetermined: string[] = [];
   if (q.month === undefined) {
     const w = luckTransitionWindow(chart, q.year, opts.transitionYears ?? DEFAULT_LUCK_TRANSITION_YEARS, { includeFirstStart: opts.includeFirstStart, timing: opts.timing });

@@ -357,11 +357,13 @@ export function detectLayerStructure(
   chart: PendingChartLike,
   external: readonly PositionedPillar[],
   current: readonly PositionedPillar[],
+  /** 大运当令的部分（1.8.1 起；墓库快照按分运，见 TombStateOptions.luckParts）；缺省两半都看 */
+  luckParts?: ReadonlyArray<"stem" | "branch"> | null,
 ): LayerStructure {
   const o = structureOptionsOf(chart);
   const natal = natalPillarsOf(chart);
   return {
-    tombStates: detectTombStates(natal.concat(external), { ...o.tomb, dayMaster: chart.dayMaster.stem }),
+    tombStates: detectTombStates(natal.concat(external), { ...o.tomb, dayMaster: chart.dayMaster.stem, luckParts: luckParts ?? null }),
     fillVirtual: detectFillVirtual(natal, current, o.xushi),
     pendingRelease: detectPendingRelease(chart, current),
   };

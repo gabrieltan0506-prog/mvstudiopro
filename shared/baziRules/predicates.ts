@@ -379,11 +379,12 @@ function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance;
 
 /**
  * 作用距离过滤：缺省只认原局内起作用的关系（隔两柱在原局不作用，主体系定论；跨层不受限）。
- * 大运与流年（流月）之间不互相作用的关系（ineffectiveReason = luckAnnual，引擎 1.8.0 起，站长 2026-12-04 定案）一律不认，includeIneffective 也不放行。
+ * 大运与流年（流月）之间不互相作用的关系（ineffectiveReason = luckAnnual，引擎 1.8.0 起）一律不认，includeIneffective 也不放行；
+ * 大运不当令那一半参与的关系（ineffectiveReason = luckHalf，引擎 1.8.1 起：天干管前五年、地支管后五年）同样不认。
  */
 function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
   if (r.distance === undefined) return true; // 伏吟 / 反吟
-  if (r.ineffectiveReason === "luckAnnual") return false;
+  if (r.ineffectiveReason === "luckAnnual" || r.ineffectiveReason === "luckHalf") return false;
   if (!a.includeIneffective && r.effective === false) return false;
   return !a.distances || a.distances.includes(r.distance);
 }
@@ -1809,7 +1810,7 @@ const hiddenStemCombine = def({
     return {
       ok: countCheck(hits.length, a.min, undefined),
       evidenceZh: hits.length
-        ? hits.map((h) => `${POS_ZH[h.branchPosition as BaziPos]}支${h.branch}藏${h.hiddenStem}（${tenGodOf(dm, h.hiddenStem)}）合${label}干${h.flowStem}：暗桃花（${[h.isLu ? "禄" : "", h.isSpousePalace ? "夫妻宫" : ""].filter(Boolean).join("、")}；${h.side === "inside" ? "家里" : "外面"}）`)
+        ? hits.map((h) => `${POS_ZH[h.branchPosition as BaziPos]}支${h.branch}本气藏干${h.hiddenStem}（${tenGodOf(dm, h.hiddenStem)}）合${label}干${h.flowStem}：暗桃花（${[h.isLu ? "禄" : "", h.isSpousePalace ? "夫妻宫" : ""].filter(Boolean).join("、")}；${h.side === "inside" ? "家里" : "外面"}）`)
         : ["未见暗桃花（禄或夫妻宫的本气藏干合流年天干）"],
     };
   },

@@ -27,6 +27,7 @@ import {
 import type { TombLayerSnapshot, TombState } from "./tombState";
 import type { FillVirtualEvent, VirtualStemInfo } from "./xushi";
 import type { ChangshengInfo } from "./changsheng";
+import { luckPartsOrBoth, type TimingOptions } from "./timing";
 
 /** 排盘输入 */
 export interface BaziInput {
@@ -171,7 +172,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.8.0";
+export const ENGINE_VERSION = "bazi-engine/1.8.1";
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
 function checkInt(name: string, v: number, lo: number, hi: number): void {
@@ -339,8 +340,14 @@ export interface YearContext {
   luckAfterTransition: LuckPillar | null;
   /** 是否尚未起运（童限） */
   beforeFirstLuck: boolean;
-  /** 原局 + 大运 + 流年 中，涉及大运或流年的关系 */
+  /**
+   * 原局 + 大运 + 流年 中，涉及大运或流年的关系。
+   * 1.8.1 起按分运：前五年（运干当令）含运支的关系（含运支参与凑成的三合 / 三会 / 拱）、后五年含运干的关系，
+   * 照列但标 effective = false、ineffectiveReason = "luckHalf"（见 luckParts）。
+   */
   relations: RelationSet;
+  /** 关系检测所用大运当令的部分（1.8.1 起）：null = 两半都看（干转支之年、统看、未起运） */
+  luckParts: Array<"stem" | "branch"> | null;
   /** 原局 + 大运 + 流年 的墓库、禄刃、空亡（含外来柱） */
   tombs: TombInfo[];
   luRen: LuRenHit[];
@@ -378,7 +385,7 @@ export type YearQuery =
  * 大运归属：以交运所在公历年为界；交运当年 luck 为旧运（或 null），luckAfterTransition 为新运。
  * 流年干支按公历年整体标注（严格说流年在立春交接）。
  */
-export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext[] {
+export function getYearsContext(chart: BaziChart, query: YearQuery, timingOptions: TimingOptions = {}): YearContext[] {
   let from: number;
   let to: number;
   if ("year" in query) {
@@ -421,18 +428,21 @@ export function getYearsContext(chart: BaziChart, query: YearQuery): YearContext
     if (current) external.push({ position: "luck", stem: current.stem, branch: current.branch });
     external.push({ position: "annual", stem: annual.stem, branch: annual.branch });
     const all = [...natal, ...external];
+    // 分运（天干管前五年、地支管后五年）：与 getTimingContext / 匹配器同一口径（luckPartsInEffect），干转支之年两半都看
+    const luckParts = current ? luckPartsOrBoth(chart, { ganzhiYear: y }, current.step, timingOptions) : null;
     out.push({
       year: y,
       annual,
       luck: strip(luck),
       luckAfterTransition: strip(transition),
       beforeFirstLuck: !luck && !transition,
-      relations: detectRelationsWithExternal(natal, external, relOpts),
+      relations: detectRelationsWithExternal(natal, external, { ...relOpts, luckParts }),
+      luckParts,
       tombs: detectTombs(all, chart.input.earthTomb),
       luRen: detectLuRen(all, chart.input.yinRenMode),
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
-      ...detectExtrasWithExternal(natal, external, extrasOpts),
-      ...detectLayerStructure(chart, external, external),
+      ...detectExtrasWithExternal(natal, external, { ...extrasOpts, luckParts }),
+      ...detectLayerStructure(chart, external, external, luckParts),
       fromTomb: detectFromTomb(natal, external),
     });
   }

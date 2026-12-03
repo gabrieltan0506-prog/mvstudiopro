@@ -232,8 +232,13 @@ describe("逐月三栏：成文校验", () => {
     for (const r of v.rows) for (const c of Object.values(r.cells)) if (!c!.triggersZh.length) expect(c!.textZh).toBe("平");
   });
 
-  it("说死的词判写坏；有引动的格不写判写坏", () => {
-    expect(() => acceptMonthGridOutput(out(() => "这个月必定进财。"), grid, idx)).toThrow(/必定/);
+  it("说死的词只剔那一句（剔空该格只留引动），不连坐整年；有引动的格不写判写坏", () => {
+    const v = acceptMonthGridOutput(out((mi) => (mi === 2 ? "这个月必定进财。留意开销。" : mi === 7 ? "这个月进财较多。" : "这个月钱上有进出，留意一下。"), "今年进财较多。钱路有动静。"), grid, idx);
+    expect(v.headlineZh).toBe("钱路有动静。");
+    expect(v.rows[1]!.cells.wealth!.textZh).toBe("留意开销。");
+    expect(v.rows[6]!.cells.wealth!.textZh).toBe("");
+    expect(v.rows[6]!.cells.wealth!.triggersZh.length).toBeGreaterThan(0);
+    expect(v.rows[2]!.cells.wealth!.textZh).toBe("这个月钱上有进出，留意一下。");
     expect(() => acceptMonthGridOutput(out(() => undefined), grid, idx)).toThrow(/必须写一句意思/);
   });
 

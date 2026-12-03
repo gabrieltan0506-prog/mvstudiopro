@@ -407,7 +407,7 @@ export async function startBaziDiagnosis(
   const monthFacts = new Map<number, BaziMonthFact[]>();
   try {
     for (const y of monthlyYears) {
-      const list = await c.d.months(prepared.chart, y);
+      const list = await c.d.months(prepared.chart, y, BAZI_TIMING_OPTIONS);
       if (list.length !== 12) throw new Error(`months_${y}_${list.length}`);
       monthFacts.set(y, list);
     }

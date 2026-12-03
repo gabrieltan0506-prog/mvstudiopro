@@ -6,7 +6,7 @@ import { z } from "zod";
 import { BRANCHES, STEMS } from "../../../shared/bazi";
 import type { BaziMonthRow, BaziTimingPoint, BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
 import type { BaziLevel, BaziSpan } from "../../../shared/baziDiagnosis";
-import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TIMING_DISALLOWED_RE, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
+import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TIMING_DISALLOWED_RE, BAZI_TRADITIONAL_ALWAYS, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
 import type { BaziMonthFact } from "./months";
 import type { IntroPayload, MonthPayload, TimingPointBrief, TopicPayload } from "./prompts";
 import { softenTimingText } from "./timingPoints";
@@ -48,7 +48,7 @@ export function traditionalChars(value: string): { count: number; chars: string[
 export function assertCleanText(label: string, value: string) {
   if (LEAK_RE.test(value)) throw new Error(`${label} 出现了技术名词或内部字段名，请改为报告口吻`);
   const trad = traditionalChars(value);
-  if (trad.count >= BAZI_TRADITIONAL_THRESHOLD) throw new Error(`${label} 出现繁体字（${trad.chars.slice(0, 8).join("、")}），全文须用简体中文`);
+  if (trad.count >= BAZI_TRADITIONAL_THRESHOLD || trad.chars.some((ch) => BAZI_TRADITIONAL_ALWAYS.indexOf(ch) >= 0)) throw new Error(`${label} 出现繁体字（${trad.chars.slice(0, 8).join("、")}），全文须用简体中文`);
   const bad = styleViolations(value);
   if (bad.length) throw new Error(`${label} 文风不合要求（${bad.join("；")}），请改成口语、平实的说法`);
 }

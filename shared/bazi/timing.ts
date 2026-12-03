@@ -788,6 +788,19 @@ export function luckPartsInEffect(chart: TimingChart, at: TimingPoint, luckStep?
   return { status: "ok", luck, parts: halves, mode: "halves", halfSwitchInSpan: halves.length === 2, uncertain, basis };
 }
 
+/**
+ * 关系检测用的大运当令部分（1.8.1 起）：同 luckPartsInEffect(...).parts；两半都看、未起运或判不了（如超出历表）时为 null（= 不分运过滤）。
+ * getYearsContext、getMonthsContext、timingSignalsOf 用它把不当令那一半的关系、成局、开闭库标成不生效。
+ */
+export function luckPartsOrBoth(chart: TimingChart, at: TimingPoint, luckStep: number, options: TimingOptions = {}): Array<"stem" | "branch"> | null {
+  try {
+    const r = luckPartsInEffect(chart, at, luckStep, options);
+    return r.status === "ok" && r.parts.length === 1 ? r.parts.slice() : null;
+  } catch {
+    return null;
+  }
+}
+
 // ---------------- 流年起止与交运 ----------------
 
 /** 一个干支年的起止与大运归属 */

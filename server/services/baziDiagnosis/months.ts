@@ -2,7 +2,8 @@
  * 逐月事实：月建干支与节气起止由排盘引擎 getMonthsContext(chart, year) 提供（shared/bazi/months.ts）。
  * 干支与起止一律用引擎值回填，不采信模型；关系作为事实喂给成文调用。
  */
-import { getMonthsContext, type BaziChart, type MonthContext } from "../../../shared/bazi";
+import { getMonthsContext, type BaziChart, type MonthContext, type TimingOptions } from "../../../shared/bazi";
+import { isHiddenFromWriter } from "./structure";
 
 export type BaziMonthFact = {
   /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
@@ -15,9 +16,14 @@ export type BaziMonthFact = {
   relations: unknown;
 };
 
-export type BaziMonthsProvider = (chart: BaziChart, year: number) => BaziMonthFact[] | Promise<BaziMonthFact[]>;
+export type BaziMonthsProvider = (chart: BaziChart, year: number, timing?: TimingOptions) => BaziMonthFact[] | Promise<BaziMonthFact[]>;
 
+/**
+ * 引擎流月上下文 → 逐月事实。运岁之间不作用、大运自合、大运当月不当令那一半（天干管前五年、地支管后五年）的关系
+ * 引擎照列但标不生效；这里一律剔掉，不下发给成文模型。
+ */
 export function monthFactFromContext(m: MonthContext): BaziMonthFact {
+  const keep = <T extends { ineffectiveReason?: string }>(xs: readonly T[] | undefined): T[] => (xs ?? []).filter((x) => !isHiddenFromWriter(x));
   return {
     monthIndex: m.monthNo,
     ganzhi: m.monthFlow.ganzhi,
@@ -25,14 +31,14 @@ export function monthFactFromContext(m: MonthContext): BaziMonthFact {
     relations: {
       monthTenGod: m.monthFlow.stemTenGod,
       isTransitionMonth: m.isTransitionMonth,
-      relations: m.relations,
+      relations: { stems: keep(m.relations.stems), branches: keep(m.relations.branches) },
       tombs: m.tombs,
       luRen: m.luRen,
       void: m.void,
-      hiddenCombines: m.hiddenCombines,
-      selfCombines: m.selfCombines,
-      fuyin: m.fuyin,
-      fanyin: m.fanyin,
+      hiddenCombines: keep(m.hiddenCombines),
+      selfCombines: keep(m.selfCombines),
+      fuyin: keep(m.fuyin),
+      fanyin: keep(m.fanyin),
       tombMoves: tombMovesOf(m),
     },
   };
@@ -70,8 +76,8 @@ export function tombMovesOf(m: Pick<MonthContext, "tombStates">): BaziTombMove[]
 }
 
 /** 真实提供者：须恰好 12 个月、monthNo 1–12 各一。 */
-export const engineMonthsProvider: BaziMonthsProvider = (chart, year) => {
-  const list = getMonthsContext(chart, year).map(monthFactFromContext);
+export const engineMonthsProvider: BaziMonthsProvider = (chart, year, timing) => {
+  const list = getMonthsContext(chart, year, timing).map(monthFactFromContext);
   const idx = new Set(list.map((m) => m.monthIndex));
   if (list.length !== 12 || idx.size !== 12) throw new Error(`逐月事实不全：${year} 年 ${list.length} 条`);
   return list;

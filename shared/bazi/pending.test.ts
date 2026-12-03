@@ -113,7 +113,7 @@ describe("接入 chart / months / fromPillars [S]", () => {
   const input = { year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" as const };
   const c = buildBaziChart(input);
   it("natal 新字段与直接计算一致；input.structure 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.8.0");
+    expect(c.engineVersion).toBe("bazi-engine/1.8.1");
     expect(c.input.structure!.relationProfile).toBe("mangpai");
     expect(c.input.structure!.archMode).toBe("anyTwo");
     expect(c.input.structure!.luckAnnualInteraction).toBe(false);
@@ -130,7 +130,7 @@ describe("接入 chart / months / fromPillars [S]", () => {
     const all = [...m.natal.relations.branches, ...getYearsContext(m, { fromYear: 2020, toYear: 2030 }).flatMap((y) => y.relations.branches)];
     expect(all.some((r) => r.type === "selfPunishment")).toBe(false);
   });
-  it("YearContext：墓库分层 natal → luck → annual；解除只由大运、流年字引起", () => {
+  it("YearContext：墓库分层 natal → luck → annual（大运层按当令一半）；解除只由大运、流年字引起", () => {
     for (const y of getYearsContext(c, { fromYear: 2020, toYear: 2035 })) {
       expect(y.tombStates.map((l) => l.layer)).toEqual(y.luck || y.luckAfterTransition ? ["natal", "luck", "annual"] : ["natal", "annual"]);
       for (const r of y.pendingRelease) expect(["luck", "annual"]).toContain(r.by.position);
@@ -138,7 +138,7 @@ describe("接入 chart / months / fromPillars [S]", () => {
       const external = y.tombStates.length === 3
         ? [P("luck", (y.luckAfterTransition ?? y.luck)!.ganzhi), P("annual", y.annual.ganzhi)]
         : [P("annual", y.annual.ganzhi)];
-      expect({ tombStates: y.tombStates, fillVirtual: y.fillVirtual, pendingRelease: y.pendingRelease }).toEqual(detectLayerStructure(c, external, external));
+      expect({ tombStates: y.tombStates, fillVirtual: y.fillVirtual, pendingRelease: y.pendingRelease }).toEqual(detectLayerStructure(c, external, external, y.luckParts));
     }
   });
   it("MonthContext：四层快照；解除只由流月引起", () => {

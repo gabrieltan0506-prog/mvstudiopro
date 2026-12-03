@@ -105,8 +105,10 @@ export const BAZI_STYLE_BANNED: BaziStyleRule[] = [
  * 单个文字字段里出现的繁体字达到阈值即判写坏。站长要增删，只改这里。
  */
 export const BAZI_TRADITIONAL_CHARS =
-  "這個們來時會與為對後發點學運財錢貴遷傷災歲應業實無過還當變從開關見說話體醫藥長壽親婦離戀職權買賣產屬係間門問題頭讓請經濟險氣陽陰殺剋劃處樣書寫歷衝夢歸斷勢謀順動夠難嗎麼腦辦專顧養務聽議論隨錯謹";
+  "這個們來時會與為對後發點學運財錢貴遷傷災歲應業實無過還當變從開關見說話體醫藥長壽親婦離戀職權買賣產屬係間門問題頭讓請經濟險氣陽陰殺剋劃處樣書寫歷衝夢歸斷勢謀順動夠難嗎麼腦辦專顧養務聽議論隨錯謹醜幹";
 export const BAZI_TRADITIONAL_THRESHOLD = 2;
+/** 出现一个就拦的繁体字：干支里的「丑」「干」被错转成「醜」「幹」是已知事故 */
+export const BAZI_TRADITIONAL_ALWAYS = "醜幹";
 
 /** 写进全部成文提示词的文风要求（示例为自编中性句，只示语感，不作范文）。 */
 export const BAZI_STYLE_GUIDE_ZH = `【文风】

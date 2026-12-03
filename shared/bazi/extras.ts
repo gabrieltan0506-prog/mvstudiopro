@@ -17,8 +17,8 @@ import {
 import {
   DEFAULT_YIN_REN_MODE,
   BRANCH_CLASHES, STEM_CLASHES, STEM_COMBINES, tombBranchOf, yangRenOf, DEFAULT_LU_MODE, isLuOf, type LuMode,
-  isDistanceEffective, maoXuCombineEffect, pillarDistance, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, isLuckFlowPair,
-  type IneffectiveReason, type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
+  isDistanceEffective, maoXuCombineEffect, pillarDistance, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, isLuckFlowPair, markLuckHalf,
+  type IneffectiveReason, type LuckPart, type EarthTombBranch, type Position, type PositionedPillar, type RelationMember, type YinRenMode,
 } from "./relations";
 
 // ---------------- 选项 ----------------
@@ -505,7 +505,11 @@ export interface BaziExtras {
 }
 
 /** 汇总所需选项（含 禄刃 / 土墓 设置，用于根的类型标注；luckAnnualInteraction 见 relations.DEFAULT_LUCK_ANNUAL_INTERACTION） */
-export type ExtrasDetectOptions = ExtrasOptions & { yinRenMode?: YinRenMode; earthTomb?: EarthTombBranch; luckAnnualInteraction?: boolean };
+export type ExtrasDetectOptions = ExtrasOptions & {
+  yinRenMode?: YinRenMode; earthTomb?: EarthTombBranch; luckAnnualInteraction?: boolean;
+  /** 大运当令的部分（1.8.1 起，见 relations.RelationOptions.luckParts）：含运支而运支不当令的暗合标 luckHalf 不生效 */
+  luckParts?: readonly LuckPart[] | null;
+};
 
 /** 对一组柱检测全部补充结构 */
 export function detectExtras(pillars: readonly PositionedPillar[], opts: ExtrasDetectOptions = {}): BaziExtras {
@@ -546,7 +550,7 @@ export function detectExtrasWithExternal(
   const pairMark = <T extends { members: RelationMember[]; effective?: boolean; ineffectiveReason?: IneffectiveReason; ineffectiveNote?: string }>(r: T): T =>
     !luckAnnual && isLuckFlowPair(r.members) ? mark(r, "luckAnnual", LUCK_ANNUAL_NOTE) : r;
   return {
-    hiddenCombines: all.hiddenCombines.filter(keep).map(pairMark),
+    hiddenCombines: all.hiddenCombines.filter(keep).map(pairMark).map((h) => (markLuckHalf(h, opts.luckParts), h)),
     selfCombines: all.selfCombines.filter((s) => ext.has(s.position))
       .map((s) => (!luckAnnual && s.position === "luck" ? mark(s, "luckSelfCombine", "大运干支自身的自合不看（站长 2026-12-04 定案）") : s)),
     fuyin: all.fuyin.filter(keep),

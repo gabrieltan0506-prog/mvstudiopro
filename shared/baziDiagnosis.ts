@@ -311,7 +311,7 @@ export interface BaziStructureRow {
   sideZh: string;
   /** 同柱 / 相邻 / 隔一位 / 隔两位 */
   distanceZh: string;
-  /** 生效 / 隔两位，原局不作用 / 条件待判 / 条件不成立 / —（不适用） */
+  /** 生效 / 原局不作用（待岁运引动） / 条件待判 / 条件不成立 / —（不适用） */
   statusZh: string;
   /** 补充说明（库中所藏、开闭缘由、条件说明等） */
   noteZh?: string;
