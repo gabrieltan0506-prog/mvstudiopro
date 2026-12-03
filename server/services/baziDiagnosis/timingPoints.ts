@@ -54,7 +54,7 @@ import type { BaziTimingPoint, BaziTopic } from "../../../shared/baziDiagnosis";
 import { DEFAULT_TOPIC_PALACES, DEFAULT_TOPIC_STARS, baziAgeInYear } from "../../../shared/baziRules/matcher";
 import { selMatches } from "../../../shared/baziRules/predicates";
 import type { BaziChart } from "../../../shared/bazi";
-import type { BaziRuleHit, BaziRuleSensitivity, BaziRuleTopic, BaziTimingCandidate } from "../../../shared/baziRules/types";
+import type { BaziLuckHalf, BaziRuleHit, BaziRuleSensitivity, BaziRuleTopic, BaziTimingCandidate } from "../../../shared/baziRules/types";
 import { BAZI_TIMING_DISALLOWED_RE } from "./constants";
 import { baziHitId, sectionTopicOf, zhEvidenceText } from "./hits";
 import {
@@ -86,6 +86,9 @@ export interface TimingCandidateYearInput {
   evidenceZh?: string[];
   /** 本年（规则 × 本年）的命中 id；点上的 sourceIds 只取这个，不混入别的年份 */
   sourceIds?: string[];
+  /** 当年所行大运与当令的一半：理由文字剔掉不当令那一半的运字、运岁之间的关系（filterLuckEvidence） */
+  luckGanzhi?: string;
+  luckHalf?: BaziLuckHalf;
 }
 
 /** composeTimingPoints 的输入：一条应期候选（同一规则跨年合并） */
@@ -453,6 +456,8 @@ export function timingCandidatesFromMatch(
           ...(rc.dayWhenZh ? { dayWhenZh: rc.dayWhenZh } : {}),
           ...(rc.datesZh?.length ? { datesZh: rc.datesZh.slice() } : {}),
           evidenceZh: rc.evidenceZh.map(zhEvidenceText).filter((e) => e),
+          ...(rc.luckGanzhi ? { luckGanzhi: rc.luckGanzhi } : {}),
+          ...(rc.luckHalf ? { luckHalf: rc.luckHalf } : {}),
         });
       }
     }
@@ -477,6 +482,8 @@ export function timingCandidatesFromMatch(
           year: h.year, likelihood: "possible", sourceIds: [baziHitId(h)],
           ...(h.month ? { monthNo: h.month.monthNo, monthGanzhi: h.month.ganzhi, monthRangeZh: h.month.rangeZh } : {}),
           evidenceZh: h.evidenceZh.map(zhEvidenceText).filter((e) => e),
+          ...(h.luckGanzhi ? { luckGanzhi: h.luckGanzhi } : {}),
+          ...(h.luckHalf ? { luckHalf: h.luckHalf } : {}),
         });
       }
     }
@@ -760,17 +767,39 @@ export const TIMING_FALLBACK_AGE = {
   elders: { selfMax: 74 },
 } as const;
 
-const FALLBACK_LATE_RELATIONSHIP_ZH = "留意伴侣的身体，两人多照应、少置气";
-const FALLBACK_YOUNG_RELATIONSHIP_ZH = "感情上可能有变动";
-const FALLBACK_LATE_CAREER_ZH = "手上的事务或名声上可能有变动";
+const FALLBACK_LATE_RELATIONSHIP_ZH = "已有伴侣的，留意伴侣的身体，两人多照应、少置气";
 const FALLBACK_CHILDREN_ZH = "子女方面的事可能有动静";
+
+/**
+ * 感情兜底一律分两句「单身的…；已有伴侣的…」（不知道命主单身还是已有伴侣）。
+ * adult = 20 岁起；young = 18–19 岁（不提婚姻）。
+ */
+const FALLBACK_RELATIONSHIP_ZH: Record<"adult" | "young", Record<SignalEventKind, string>> = {
+  adult: {
+    palace: "单身的，感情上可能有人出现或有变化；已有伴侣的，婚姻或相处上可能有变动",
+    star: "单身的，可能有人或事牵动感情；已有伴侣的，相处上可能有人或事牵动",
+    stemCombine: "单身的，可能有新的来往；已有伴侣的，留意外来的人和事牵动感情",
+    stemClash: "单身的，感情上留意摩擦；已有伴侣的，相处上留意摩擦",
+    tombGain: "单身的，感情上可能有动静；已有伴侣的，相处上可能有动静",
+    tombLoss: "单身的，感情上留意聚散；已有伴侣的，留意聚少离多",
+    shift: "单身的，感情状况可能有转折；已有伴侣的，婚姻状况可能有转折",
+  },
+  young: {
+    palace: "单身的，感情上可能有人出现或有变化；已有伴侣的，相处上可能有变动",
+    star: "单身的，可能有人或事牵动感情；已有伴侣的，相处上可能有人或事牵动",
+    stemCombine: "单身的，可能有新的来往；已有伴侣的，留意外来的人和事牵动感情",
+    stemClash: "单身的，感情上留意摩擦；已有伴侣的，相处上留意摩擦",
+    tombGain: "单身的，感情上可能有动静；已有伴侣的，相处上可能有动静",
+    tombLoss: "单身的，感情上留意聚散；已有伴侣的，留意聚少离多",
+    shift: "单身的，感情状况可能有转折；已有伴侣的，相处上可能有转折",
+  },
+};
 
 /**
  * 兜底文案里「到了就应」的说法改成中性：兜底只看到信号（库开、星到、宫动），看不到来的字在原局里实际起什么作用，
  * 所以不说「有一笔钱进来」「有成果」「有喜事」「有新的进展」，只说这方面可能有动静（财到不等于赚钱、星到不等于结婚生子）。
  */
 const FALLBACK_NEUTRAL_ZH: Partial<Record<BaziTopic, Partial<Record<SignalEventKind, string>>>> = {
-  relationship: { tombGain: "感情上可能有动静" },
   wealth: { tombGain: "钱财上可能有动静，进出都要看紧" },
   career: { tombGain: "工作上可能有动静" },
   children: { tombGain: FALLBACK_CHILDREN_ZH, stemCombine: FALLBACK_CHILDREN_ZH },
@@ -779,24 +808,21 @@ const FALLBACK_NEUTRAL_ZH: Partial<Record<BaziTopic, Partial<Record<SignalEventK
 /** 兜底事件文字：先换掉「到了就应」的说法，再按年龄改写；返回 null = 这个年龄不出这一项 */
 export function fallbackEventForAge(topic: BaziTopic, kind: SignalEventKind, textZh0: string, age: number | null): string | null {
   const textZh = FALLBACK_NEUTRAL_ZH[topic]?.[kind] ?? textZh0;
-  if (age === null) return textZh;
+  if (age === null) return topic === "relationship" ? FALLBACK_RELATIONSHIP_ZH.adult[kind] : textZh;
   switch (topic) {
     case "relationship": {
       const a = TIMING_FALLBACK_AGE.relationship;
       if (age < a.min) return null;
       if (age > a.max) return FALLBACK_LATE_RELATIONSHIP_ZH;
-      if (age < a.marriageMin && /婚/.test(textZh)) return FALLBACK_YOUNG_RELATIONSHIP_ZH;
-      return textZh;
+      return FALLBACK_RELATIONSHIP_ZH[age < a.marriageMin ? "young" : "adult"][kind];
     }
     case "career": {
       const a = TIMING_FALLBACK_AGE.career;
-      if (age < a.min) return null;
-      return age > a.max ? FALLBACK_LATE_CAREER_ZH : textZh;
+      return age < a.min || age > a.max ? null : textZh;
     }
     case "children": {
       const a = TIMING_FALLBACK_AGE.children;
-      if (age >= a.birthMin && age <= a.birthMax) return textZh;
-      return kind === "tombLoss" || kind === "stemClash" ? textZh : FALLBACK_CHILDREN_ZH;
+      return age < a.birthMin || age > a.birthMax ? null : textZh;
     }
     case "elders":
       return age > TIMING_FALLBACK_AGE.elders.selfMax ? null : textZh;
@@ -989,7 +1015,8 @@ export function composeTimingPoints(args: {
       const ys = set.forTopic(cand.topic, year);
       const sc = set.score(ys);
       const ruleLayers = (rule?.layers ?? []).slice();
-      const ruleEvidence = (rule?.evidenceZh ?? []).slice(0, 2);
+      // 理由只留当令那一半的运字，不引运岁之间的关系
+      const ruleEvidence = filterLuckEvidence(rule?.evidenceZh ?? [], rule?.luckGanzhi, rule?.luckHalf).slice(0, 2);
       const yearReasons = sortedSignals(ys).slice(0, 2).map((s) => s.reasonZh);
       const score = sc.score + ruleLayers.length * W.ruleLayer;
       // 本点只带本年的命中 id
@@ -1292,11 +1319,35 @@ const SOFTEN_MAP: Array<[RegExp, string]> = [
   [/可能可能/g, "可能"], [/容易容易/g, "容易"],
 ];
 export function softenTimingText(text: string): string {
-  let s = String(text || "").trim();
+  // 否定说法先换成不含禁词的同义说法并保护起来，免得「不一定」被换成「不可能」、「未必有」被换成「未容易有」（结论反）
+  let s = String(text || "").trim()
+    .replace(/不一定|不肯定|未必|不见得/g, "\u0001")
+    .replace(/不必|何必/g, "\u0002");
   for (let i = 0; i < SOFTEN_MAP.length; i++) s = s.replace(SOFTEN_MAP[i][0], SOFTEN_MAP[i][1]);
-  // 兜底：映射没覆盖到的词直接去掉
-  s = s.replace(new RegExp(BAZI_TIMING_DISALLOWED_RE.source, "g"), "");
-  return s.trim();
+  // 兜底：映射没覆盖到的词直接去掉；单独的「必」换成「容易」（「必须」换成「须」）
+  s = s.replace(new RegExp(BAZI_TIMING_DISALLOWED_RE.source, "g"), "").replace(/必须/g, "须").replace(/必/g, "容易").replace(/容易容易/g, "容易");
+  return s.replace(/\u0001/g, "不见得").replace(/\u0002/g, "不用").trim();
+}
+
+/**
+ * 依据文字里与大运有关的句子按分运过滤：不当令那一半的运字（前五年的运支、后五年的运干）不进理由；
+ * 运岁之间的关系（大运与流年 / 流月互相冲合刑穿、又没有原局字参与的）不进理由。干转支之年、十年统看不按半过滤。
+ */
+const LUCK_WORD_RE = /大运|运干|运支/;
+const FLOW_WORD_RE = /流年|流月|太岁/;
+const RELATION_WORD_RE = /冲|合|刑|穿|害|破|会|克/;
+const NATAL_REF_RE = /[年月日时][干支柱]|日主|原局|三合|三会|三刑|拱/;
+export function filterLuckEvidence(lines: readonly string[], luckGanzhi?: string, luckHalf?: BaziLuckHalf): string[] {
+  const gz = String(luckGanzhi || "");
+  const inactive = gz.length === 2 && luckHalf === "stem" ? gz.charAt(1) : gz.length === 2 && luckHalf === "branch" ? gz.charAt(0) : "";
+  const inactiveRe = inactive ? new RegExp(`(?:大运|运干|运支|运)[的]?[「“]?${inactive}|${inactive}[」”]?运`) : null;
+  return lines.filter((line) => {
+    const t = String(line || "");
+    if (!LUCK_WORD_RE.test(t)) return true;
+    if (FLOW_WORD_RE.test(t) && RELATION_WORD_RE.test(t) && !NATAL_REF_RE.test(t)) return false;
+    if (inactiveRe && inactiveRe.test(gz ? t.split(gz).join("") : t)) return false;
+    return true;
+  });
 }
 
 // ─── 同一时间点里多条规则的取舍与成句 ───────────────────────
@@ -1332,7 +1383,7 @@ function classifyEvent(body: string): EventClass {
 }
 
 /** 死亡类说法只写到「身体或安全上要格外留意」（「死账」「制不死」这类不是死亡，不在内） */
-const EVENT_DEATH_RE = /[、，,或]?\s*(?:去世|过世|离世|身亡|丧命|亡故|病故|夭折|寿终|有丧|丧事)/g;
+const EVENT_DEATH_RE = /[、，,或]?\s*有?(?:去世|过世|离世|身亡|丧命|亡故|病故|夭折|寿终|有丧|丧事|丧偶|丧夫|丧妻|丧父|丧母|丧亲|死亡|身故|殒命|性命之忧|有不测)(?:之忧|之灾|之险|之兆)?/g;
 export function softenDeathZh(text: string): string {
   if (!new RegExp(EVENT_DEATH_RE.source).test(text)) return text;
   const s = text.replace(EVENT_DEATH_RE, "，身体或安全上要格外留意").replace(/^，/, "").replace(/(，身体或安全上要格外留意)+/g, "，身体或安全上要格外留意");
@@ -1342,7 +1393,7 @@ export function softenDeathZh(text: string): string {
 function makeEventItems(texts: readonly string[], rank: number[], startOrder: number): EventItem[] {
   const out: EventItem[] = [];
   for (let i = 0; i < texts.length; i++) {
-    const t = softenDeathZh(softenTimingText(texts[i]));
+    const t = softenDeathZh(softenTimingText(zhEvidenceText(texts[i])));
     if (!t) continue;
     const { cause, body } = splitEventCause(t);
     out.push({ text: body, cause, cls: classifyEvent(body), rank, order: startOrder + i });
@@ -1401,11 +1452,13 @@ export function composeEventTexts(topic: BaziTopic, items: readonly EventItem[],
     if (kept.some((e) => e.cls === cls)) return true;
     const e = alive.find((x) => x.cls === cls);
     if (!e) return false;
-    // 换掉排名最低的正面条目（没有正面的就换最后一条）
+    if (kept.length < Math.max(1, max)) { kept.push(e); return true; }
+    // 换掉排名最低的正面条目；没有正面的换最后一条非限制类——限制类一条都不换掉
     let k = -1;
     for (let i = kept.length - 1; i >= 0; i--) if (kept[i].cls === "positive") { k = i; break; }
-    if (k < 0) k = kept.length - 1;
-    if (kept.length < Math.max(1, max)) kept.push(e); else kept[k] = e;
+    if (k < 0) for (let i = kept.length - 1; i >= 0; i--) if (kept[i].cls !== "limit") { k = i; break; }
+    if (k < 0) return false;
+    kept[k] = e;
     return true;
   };
   ensure("limit");

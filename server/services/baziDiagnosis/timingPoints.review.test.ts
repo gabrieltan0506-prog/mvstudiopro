@@ -15,7 +15,10 @@ import {
   composeTimingPoints,
   emptyTimingDiagnostics,
   fallbackEventForAge,
+  composeEventTexts,
+  filterLuckEvidence,
   softenDeathZh,
+  softenTimingText,
   timingCandidatesFromMatch,
   timingMonthAt,
   type TimingCandidateInput,
@@ -218,22 +221,52 @@ describe("引擎兜底的应期点看年龄", () => {
     expect(young.filter((p) => p.t === "relationship")).toEqual([]);
   });
 
-  it("事业：18 岁前不出；65 岁以后改说事务 / 名声", () => {
-    for (const { t, age, x } of pts) {
+  it("事业：只在 18–65 岁出", () => {
+    for (const { t, age } of pts) {
       if (t !== "career") continue;
       expect(age).toBeGreaterThanOrEqual(18);
-      if (age > 65) expect(x.eventZh).toMatch(/事务|名声/);
+      expect(age).toBeLessThanOrEqual(65);
     }
-    expect(old.some((p) => p.t === "career")).toBe(true);
+    expect(old.some((p) => p.t === "career")).toBe(false);
   });
 
-  it("子女：20–50 岁之外不说喜事，只说子女方面的事；长辈：命主 75 岁以上不出；健康不限年龄", () => {
-    for (const { t, age, x } of pts) {
-      if (t === "children" && (age < 20 || age > 50)) expect(x.eventZh).not.toMatch(/喜事/);
+  it("子女：只在 20–50 岁出；长辈：命主 75 岁起不出；健康不限年龄", () => {
+    for (const { t, age } of pts) {
+      if (t === "children") { expect(age).toBeGreaterThanOrEqual(20); expect(age).toBeLessThanOrEqual(50); }
       if (t === "elders") expect(age).toBeLessThan(75);
     }
-    expect(oldF.some((p) => p.t === "children")).toBe(true);
+    expect(oldF.some((p) => p.t === "children")).toBe(false);
     expect(old.some((p) => p.t === "health" && p.age > 75)).toBe(true);
+  });
+
+  it("年龄边界逐个核对（年龄 = 干支年 − 出生公历年）", () => {
+    const at = (t: BaziTopic, age: number) => fallbackEventForAge(t, "palace", "原文案", age);
+    expect(at("relationship", 17)).toBeNull();
+    expect(at("relationship", 18)).not.toMatch(/婚/);
+    expect(at("relationship", 19)).not.toMatch(/婚/);
+    expect(at("relationship", 20)).toMatch(/婚/);
+    expect(at("relationship", 71)).toMatch(/^已有伴侣的，留意伴侣的身体/);
+    expect(at("career", 17)).toBeNull();
+    expect(at("career", 18)).toBe("原文案");
+    expect(at("career", 65)).toBe("原文案");
+    expect(at("career", 66)).toBeNull();
+    expect(at("children", 19)).toBeNull();
+    expect(at("children", 20)).toBe("原文案");
+    expect(at("children", 50)).toBe("原文案");
+    expect(at("children", 51)).toBeNull();
+    expect(at("elders", 74)).toBe("原文案");
+    expect(at("elders", 75)).toBeNull();
+    expect(at("health", 90)).toBe("原文案");
+  });
+
+  it("感情兜底分「单身的…；已有伴侣的…」两句（70 岁前）", () => {
+    for (const k of ["palace", "star", "stemCombine", "stemClash", "tombGain", "tombLoss", "shift"] as const) {
+      for (const age of [18, 35, null]) expect(fallbackEventForAge("relationship", k, "原文案", age)).toMatch(/^单身的，[^；]+；已有伴侣的，[^；]+$/);
+    }
+    const p = prep({ year: 1990, month: 5, day: 15, hour: 10, minute: 30 }, "male", "luck10", 2027);
+    const out = composeTimingPoints({ chart: p.chart, years: p.spanYears, topics: ["relationship"], candidates: [], includeAdminOnly: false, maxPerTopic: 99 });
+    expect(out.relationship!.length).toBeGreaterThan(0);
+    for (const x of out.relationship!) expect(x.eventZh).toMatch(/单身的，.+；已有伴侣的，/);
   });
 });
 
@@ -334,5 +367,47 @@ describe("措辞：星到 / 财到不等于应事；死亡类只写到「身体�
     const [p] = composeTimingPoints({ chart: A.chart, years: A.spanYears, topics: ["elders"], candidates: [ruleCand("D1", "elders", "长辈病重或过世")], includeAdminOnly: false, fallbackWhenNoCandidates: false }).elders!;
     expect(p!.eventZh).toMatch(/身体或安全上要格外留意/);
     expect(p!.eventZh).not.toMatch(/过世|去世/);
+  });
+});
+
+// ─── 二审补漏 ────────────────────────────────────────────
+
+describe("二审：否定条件、禁词、死亡类、英文代码、分运", () => {
+  it("否定说法不被换反：「不一定」「未必」不变成「不可能」「未容易」；单独的「必」也不出", () => {
+    expect(softenTimingText("不一定能成")).toBe("不见得能成");
+    expect(softenTimingText("未必有财")).toBe("不见得有财");
+    expect(softenTimingText("不必担心")).toBe("不用担心");
+    expect(softenTimingText("必离")).toBe("容易离");
+    for (const t of ["不一定能成", "未必有财", "必离", "必须小心", "一定结婚"]) expect(softenTimingText(t)).not.toMatch(NO_GUARANTEE);
+  });
+
+  it("死亡类：丧偶、死亡之忧也只写到身体安全", () => {
+    expect(softenDeathZh("丧偶")).toBe("身体或安全上要格外留意");
+    expect(softenDeathZh("有死亡之忧")).toBe("身体或安全上要格外留意");
+    expect(softenDeathZh("父亲身故")).toBe("父亲，身体或安全上要格外留意");
+  });
+
+  it("截断只剩一条时，限制类不被「要留意」挤掉", () => {
+    const mk = (text: string, cls: "limit" | "caution" | "positive", r: number) => ({ text, cause: "", cls, rank: [r], order: r });
+    const r = composeEventTexts("wealth", [mk("进财", "positive", 9), mk("破财", "caution", 8), mk("谈不成", "limit", 1)], 1);
+    expect(r.eventPoints).toEqual(["谈不成"]);
+  });
+
+  it("规则事件文字里的英文代码换掉", () => {
+    const c: TimingCandidateInput = { id: "E", topic: "wealth", sensitivity: "none", sourceIds: [], targets: [], eventPoints: ["tombOpen 之后进账"], years: [{ year: 2028, likelihood: "possible", evidenceZh: ["流年财星透出"] }] };
+    const [p] = composeTimingPoints({ chart: A.chart, years: A.spanYears, topics: ["wealth"], candidates: [c], includeAdminOnly: false, fallbackWhenNoCandidates: false }).wealth!;
+    for (const t of [p!.eventZh, p!.reasonZh, ...p!.eventPoints, ...p!.reasonPoints]) expect(t).not.toMatch(ASCII);
+  });
+
+  it("理由不引不当令那一半的运字，也不引运岁之间的关系", () => {
+    const lines = ["大运庚戌：前五年运干当令", "运支戌冲月支辰", "大运戌与流年辰相冲", "大运庚合流年乙", "大运庚生日干壬", "流年财星透出"];
+    expect(filterLuckEvidence(lines, "庚戌", "stem")).toEqual(["大运庚戌：前五年运干当令", "大运庚生日干壬", "流年财星透出"]);
+    expect(filterLuckEvidence(lines, "庚戌", "branch")).toEqual(["大运庚戌：前五年运干当令", "运支戌冲月支辰", "流年财星透出"]);
+    const y: TimingCandidateYearInput = { year: 2028, likelihood: "possible", evidenceZh: ["运支戌冲月支辰", "大运戌与流年辰相冲"], luckGanzhi: "庚戌", luckHalf: "stem" };
+    const c: TimingCandidateInput = { id: "LH", topic: "wealth", sensitivity: "none", sourceIds: [], targets: [], eventPoints: ["进一笔钱"], years: [y] };
+    const out = composeTimingPoints({ chart: A.chart, years: A.spanYears, topics: ["wealth"], candidates: [c], includeAdminOnly: false, fallbackWhenNoCandidates: false });
+    for (const p of out.wealth ?? []) expect(p.reasonZh).not.toMatch(/戌冲月支|大运戌与流年/);
+    const viaMatch = timingCandidatesFromMatch([tc({ year: 2028, luckGanzhi: "庚戌", luckHalf: "stem" })], [hit({ year: 2028 })], { topics: ["wealth"], includeAdminOnly: false });
+    expect(viaMatch[0]!.years![0]).toMatchObject({ luckGanzhi: "庚戌", luckHalf: "stem" });
   });
 });
