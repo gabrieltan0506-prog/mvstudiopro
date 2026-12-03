@@ -11,6 +11,7 @@ import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { GUOXUE_TAB_LABEL_ZH, type BaziDiagnosisView } from "@shared/baziDiagnosis";
 import { GuoxueInputForm } from "@/components/guoxue/GuoxueInputForm";
+import { GuoxueCustomService } from "@/components/guoxue/GuoxueCustomService";
 import { GuoxueReport, type GuoxueReportData } from "@/components/guoxue/GuoxueReport";
 import { useBaziDiagnosisJob } from "@/components/guoxue/useBaziDiagnosisJob";
 import { completedTopics } from "@/components/guoxue/baziLiveState";
@@ -19,11 +20,12 @@ import {
   GUOXUE_DISCLAIMER,
   buildGuoxueInput,
   friendlyGuoxueError,
-  guoxueProgressPercent,
+  guoxueLiveProgress,
   initialGuoxueForm,
   isInsufficientCredits,
   localGuoxueCredits,
   readGuoxueJobId,
+  resolveMonthlyPrice,
   type GuoxueFormState,
 } from "@/components/guoxue/guoxueForm";
 
@@ -74,7 +76,7 @@ function ResultView({ jobId, onRestart }: { jobId: string; onRestart: () => void
   for (const s of final?.sections ?? []) done.add(s.topic);
   const completed = topics.filter((t) => done.has(t)).length;
   const finished = final?.status === "done";
-  const percent = finished ? 100 : guoxueProgressPercent(completed, topics.length);
+  const percent = finished ? 100 : guoxueLiveProgress(live.stageProgress, completed, topics.length);
 
   const report: GuoxueReportData | null = useMemo(() => {
     if (!base) return null;
@@ -178,9 +180,10 @@ export default function GuoxuePage() {
   const capability = trpc.bazi.capability.useQuery(undefined, { enabled: !!user, staleTime: 5 * 60_000, retry: false });
   const canIncludeAdminOnly = capability.data?.canIncludeAdminOnly === true;
   const quote = trpc.bazi.quote.useQuery(
-    { span: form.span, topics: form.topics },
+    { span: form.span, topics: form.topics, includeMonthly: form.includeMonthly },
     { enabled: !!user && form.topics.length > 0, staleTime: 60_000, retry: false },
   );
+  const monthlyPrice = resolveMonthlyPrice(form.span, quote.isFetching ? undefined : quote.data?.monthlyAddonCredits);
   const start = trpc.bazi.start.useMutation();
 
   const setJobId = useCallback((next: string | null) => {
@@ -195,7 +198,7 @@ export default function GuoxuePage() {
   }, []);
 
   const validation = buildGuoxueInput(form, { currentYear, canIncludeAdminOnly });
-  const local = localGuoxueCredits(form.span, form.topics.length);
+  const local = localGuoxueCredits(form.span, form.topics.length, form.includeMonthly);
   const credits = {
     credits: quote.data && !quote.isFetching ? quote.data.credits : local,
     privileged: quote.data?.privileged === true,
@@ -250,6 +253,7 @@ export default function GuoxuePage() {
           setForm={setForm}
           currentYear={currentYear}
           canIncludeAdminOnly={canIncludeAdminOnly}
+          monthlyPrice={monthlyPrice}
           credits={credits}
           problemsZh={validation.ok ? [] : validation.problemsZh}
           submitting={start.isPending}
@@ -257,6 +261,7 @@ export default function GuoxuePage() {
           showRecharge={showRecharge}
           onSubmit={() => void submit()}
         />
+        <GuoxueCustomService variant="site" />
       </div>
     );
   }

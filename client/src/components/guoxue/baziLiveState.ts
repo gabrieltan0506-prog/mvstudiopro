@@ -18,6 +18,8 @@ export interface BaziLiveState {
   /** cover_image 先于 frame 到达时暂存 */
   pendingCoverImage?: string;
   stageZh?: string;
+  /** stage 事件带的进度（已完成 / 总共） */
+  stageProgress?: { done: number; total: number };
   introDraft: string;
   drafts: Partial<Record<BaziTopic, string>>;
   sections: Partial<Record<BaziTopic, BaziTopicSection>>;
@@ -43,7 +45,11 @@ export function reduceBaziEvent(state: BaziLiveState, ev: BaziDiagnosisStreamEve
     case "chart":
       return { ...state, chart: ev.data };
     case "stage":
-      return { ...state, stageZh: ev.data.labelZh };
+    {
+      const { done, total } = ev.data;
+      const progress = typeof done === "number" && typeof total === "number" && total > 0 ? { done, total } : state.stageProgress;
+      return { ...state, stageZh: ev.data.labelZh, stageProgress: progress };
+    }
     case "frame":
       return { ...state, frame: withCover(ev.data, state.pendingCoverImage), pendingCoverImage: undefined };
     case "cover_image":

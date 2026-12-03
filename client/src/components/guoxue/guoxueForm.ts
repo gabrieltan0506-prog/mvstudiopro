@@ -3,7 +3,10 @@
  * 不引用排盘引擎与规则数据（盘面由服务端返回）。
  */
 import {
+  BAZI_MONTHLY_CREDITS_PER_MONTH,
+  BAZI_SPAN_MONTHS,
   BAZI_TOPICS,
+  baziMonthlyAddonCredits,
   baziDiagnosisCredits,
   type BaziBirthplace,
   type BaziDiagnosisInput,
@@ -92,6 +95,8 @@ export interface GuoxueFormState {
   span: BaziSpan;
   topics: BaziTopic[];
   startYear: string;
+  /** 加购逐月细断 */
+  includeMonthly: boolean;
   includeAdminOnly: boolean;
 }
 
@@ -108,6 +113,7 @@ export function initialGuoxueForm(currentYear: number): GuoxueFormState {
     span: "year1",
     topics: [],
     startYear: String(currentYear),
+    includeMonthly: false,
     includeAdminOnly: false,
   };
 }
@@ -146,7 +152,10 @@ export type GuoxueValidation =
  * 表单 → 契约输入（不含 requestId）。
  * includeAdminOnly 只在 canIncludeAdminOnly 为 true 时才带上。
  */
-export function buildGuoxueInput(form: GuoxueFormState, opts: { currentYear: number; canIncludeAdminOnly: boolean }): GuoxueValidation {
+export function buildGuoxueInput(
+  form: GuoxueFormState,
+  opts: { currentYear: number; canIncludeAdminOnly: boolean },
+): GuoxueValidation {
   const problems: string[] = [];
   if (!form.gender) problems.push("请选择性别");
   if (form.year == null || form.month == null || form.day == null) problems.push("请选择出生年月日");
@@ -174,13 +183,41 @@ export function buildGuoxueInput(form: GuoxueFormState, opts: { currentYear: num
   };
   if (place.birthplace) input.birthplace = place.birthplace;
   if (name) input.name = name;
+  if (form.includeMonthly) input.includeMonthly = true;
   if (opts.canIncludeAdminOnly && form.includeAdminOnly) input.includeAdminOnly = true;
   return { ok: true, input };
 }
 
+/** 逐月加购价：以服务端报价返回的 monthlyAddonCredits 为准，报价未到时按契约按时段计。 */
+export function resolveMonthlyPrice(span: BaziSpan, quoted?: number | null): number {
+  return typeof quoted === "number" && Number.isFinite(quoted) ? quoted : baziMonthlyAddonCredits(span);
+}
+
 /** 本地计价（勾选为 0 时返回 null）；以服务端报价为准。 */
-export function localGuoxueCredits(span: BaziSpan, topicCount: number): number | null {
-  return topicCount < 1 ? null : baziDiagnosisCredits(span, topicCount);
+export function localGuoxueCredits(span: BaziSpan, topicCount: number, includeMonthly = false): number | null {
+  return topicCount < 1 ? null : baziDiagnosisCredits(span, topicCount, includeMonthly);
+}
+
+/** 逐月加购的一句说明 */
+export const GUOXUE_MONTHLY_NOTE_ZH: Record<BaziSpan, string> = {
+  year1: "出这一年的 12 个月",
+  year3: "出三年共 36 个月",
+  luck10: "出十年共 120 个月",
+};
+
+/** 「+240 积分（12 个月 × 20）」 */
+export function monthlyPriceNoteZh(span: BaziSpan, price: number): string {
+  return `+${price} 积分（${BAZI_SPAN_MONTHS[span]} 个月 × ${BAZI_MONTHLY_CREDITS_PER_MONTH}）`;
+}
+
+/**
+ * 进度百分比：stage 事件带了 done / total 时按它推进；否则按已完成节数。
+ */
+export function guoxueLiveProgress(stage: { done?: number; total?: number } | undefined, completedSections: number, totalSections: number): number {
+  if (stage && typeof stage.done === "number" && typeof stage.total === "number" && stage.total > 0 && stage.done >= 0) {
+    return guoxueProgressPercent(stage.done, stage.total);
+  }
+  return guoxueProgressPercent(completedSections, totalSections);
 }
 
 const TECH_LEAK = /gpt|claude|gemini|terra|\bsol\b|nano|banana|veo|omni|openai|google|anthropic|evolink|vertex|\bfly\b|vercel|deepseek|qwen|doubao|kimi|trpc|zod|undefined|null/i;

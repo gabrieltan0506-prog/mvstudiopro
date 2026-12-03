@@ -31,12 +31,34 @@ export const BAZI_SPAN_LABEL_ZH: Record<BaziSpan, string> = {
 export const BAZI_SPAN_CREDITS: Record<BaziSpan, number> = { year1: 100, year3: 240, luck10: 450 };
 export const BAZI_TOPIC_ADDON_CREDITS = 10;
 
-/** 计价：时段价 + 每勾选一项 10。至少勾一项。 */
-export function baziDiagnosisCredits(span: BaziSpan, topicCount: number): number {
+/**
+ * 逐月细断是加购项（站长 2026-12-03 拍板）：每个月 20 积分，按时段整段加购——
+ * 一年档 12 个月（240）、三年档 36 个月（720）、一个大运档 120 个月（2400）。
+ */
+export const BAZI_MONTHLY_CREDITS_PER_MONTH = 20;
+export const BAZI_SPAN_MONTHS: Record<BaziSpan, number> = { year1: 12, year3: 36, luck10: 120 };
+export function baziMonthlyAddonCredits(span: BaziSpan): number {
+  if (!(span in BAZI_SPAN_MONTHS)) throw new Error("时段无效，无法计价");
+  return BAZI_SPAN_MONTHS[span] * BAZI_MONTHLY_CREDITS_PER_MONTH;
+}
+
+/** 计价：时段价 + 每勾选一项 10（+ 逐月加购：每月 20）。至少勾一项。 */
+export function baziDiagnosisCredits(span: BaziSpan, topicCount: number, includeMonthly = false): number {
   if (!(span in BAZI_SPAN_CREDITS)) throw new Error("时段无效，无法计价");
   if (!Number.isInteger(topicCount) || topicCount < 1 || topicCount > BAZI_TOPICS.length) throw new Error("勾选项数量无效，无法计价");
-  return BAZI_SPAN_CREDITS[span] + topicCount * BAZI_TOPIC_ADDON_CREDITS;
+  return BAZI_SPAN_CREDITS[span] + topicCount * BAZI_TOPIC_ADDON_CREDITS + (includeMonthly ? baziMonthlyAddonCredits(span) : 0);
 }
+
+/**
+ * 订制化解析与化解（站长 2026-12-03 拍板）：报告末尾与结果页给出站长的联系方式，不是站内功能、不扣积分。
+ * 微信二维码图片待站长提供；为 null 时只显示邮箱。
+ */
+export const BAZI_CUSTOM_SERVICE = {
+  titleZh: "订制化解析与化解",
+  textZh: "想针对自己的情况做更细的解析，或了解化解的办法，可以直接联系：",
+  email: "benjamintan0506@163.com",
+  wechatQrUrl: null as string | null,
+} as const;
 
 /** 出生地（选填）。填了才用真太阳时；真太阳时只影响日柱与时柱。 */
 export const baziBirthplaceSchema = z.object({
@@ -69,6 +91,8 @@ export const baziDiagnosisInputSchema = z.object({
   topics: z.array(z.enum(BAZI_TOPICS)).min(1).max(BAZI_TOPICS.length).refine((v) => new Set(v).size === v.length, "勾选项重复"),
   /** 起算公历年；缺省为下单当时的北京年份。luck10 取该年所在的那一步大运。 */
   startYear: z.number().int().min(1900).max(2200).optional(),
+  /** 加购逐月细断（每月 20 积分，按时段整段加购）；不加购则报告只以年论，没有逐月色带与逐月表 */
+  includeMonthly: z.boolean().optional(),
   /** 仅管理员本人有效：输出站长专属内容。普通用户传了也被服务端忽略。 */
   includeAdminOnly: z.boolean().optional(),
 });
@@ -274,7 +298,7 @@ export interface BaziDiagnosisView {
 /** 流式事件（SSE event 名 → data 形状） */
 export type BaziDiagnosisStreamEvent =
   | { event: "chart"; data: BaziChartSummary }
-  | { event: "stage"; data: { labelZh: string } }
+  | { event: "stage"; data: { labelZh: string; /** 已完成 / 总共的成文调用数，用于进度条 */ done?: number; total?: number } }
   | { event: "frame"; data: BaziReportFrame }
   | { event: "cover_image"; data: { imageUrl: string } }
   | { event: "delta"; data: { topic: BaziTopic | "intro"; text: string } }
@@ -283,12 +307,10 @@ export type BaziDiagnosisStreamEvent =
   | { event: "error"; data: { messageZh: string; refunded: boolean } };
 
 /**
- * 哪几年出逐月：year1 → 那一年；year3 → 三年；luck10 → 前两年（其余年份只以年论）。
- * 【待站长确认】逐月范围与是否另计价尚未拍板，先按此默认；改动只需改这一个函数。
+ * 哪几年出逐月（站长 2026-12-03 拍板）：没有加购逐月 → 不出；加购后时段内每一年都出（一年 12、三年 36、一个大运 120 个月）。
  */
-export function baziMonthlyYears(span: BaziSpan, years: readonly number[]): number[] {
-  if (span === "luck10") return years.slice(0, 2);
-  return [...years];
+export function baziMonthlyYears(_span: BaziSpan, years: readonly number[], includeMonthly = false): number[] {
+  return includeMonthly ? [...years] : [];
 }
 
 /** 首页导航与页面路由 */

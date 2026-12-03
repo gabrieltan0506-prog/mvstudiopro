@@ -16,6 +16,10 @@ import {
   isLateZiHour,
   needsChinaDstHint,
   resolvePlace,
+  resolveMonthlyPrice,
+  localGuoxueCredits,
+  monthlyPriceNoteZh,
+  guoxueLiveProgress,
   type GuoxueFormState,
 } from "./guoxueForm";
 
@@ -237,5 +241,65 @@ describe("报告分页与实际事件序列", () => {
     expect(planGuoxueReport({ ...base, adminOnlyOtherZh: [] }).some((p) => p.kind === "adminOther")).toBe(false);
     const withOther = planGuoxueReport({ ...base, adminOnlyOtherZh: ["一句"] });
     expect(withOther[withOther.length - 1].kind).toBe("adminOther");
+  });
+});
+
+describe("逐月加购", () => {
+  it("按时段取价，报价优先", () => {
+    expect(resolveMonthlyPrice("year1")).toBe(240);
+    expect(resolveMonthlyPrice("year3")).toBe(720);
+    expect(resolveMonthlyPrice("luck10")).toBe(2400);
+    expect(resolveMonthlyPrice("year1", 200)).toBe(200);
+    expect(resolveMonthlyPrice("year3", null)).toBe(720);
+    expect(monthlyPriceNoteZh("year1", 240)).toBe("+240 积分（12 个月 × 20）");
+    expect(monthlyPriceNoteZh("luck10", 2400)).toBe("+2400 积分（120 个月 × 20）");
+  });
+  it("合计含逐月", () => {
+    expect(localGuoxueCredits("year1", 1, true)).toBe(100 + 10 + 240);
+    expect(localGuoxueCredits("year3", 2, true)).toBe(240 + 20 + 720);
+    expect(localGuoxueCredits("luck10", 6, true)).toBe(450 + 60 + 2400);
+    expect(localGuoxueCredits("luck10", 3, false)).toBe(450 + 30);
+  });
+  it("勾了才带 includeMonthly", () => {
+    const on = buildGuoxueInput(filled({ includeMonthly: true }), { currentYear: 2026, canIncludeAdminOnly: false });
+    expect(on.ok && on.input.includeMonthly).toBe(true);
+    const off = buildGuoxueInput(filled({ includeMonthly: false }), { currentYear: 2026, canIncludeAdminOnly: false });
+    expect(off.ok && off.input.includeMonthly).toBeUndefined();
+  });
+  it("进度：stage 带 done/total 时按它，否则按节数", () => {
+    let s = reduceBaziEvent(EMPTY_BAZI_LIVE, { event: "stage", data: { labelZh: "撰写中", done: 3, total: 12 } });
+    expect(guoxueLiveProgress(s.stageProgress, 0, 2)).toBe(25);
+    s = reduceBaziEvent(s, { event: "stage", data: { labelZh: "下一步" } });
+    expect(s.stageProgress).toEqual({ done: 3, total: 12 });
+    expect(guoxueLiveProgress(undefined, 1, 2)).toBe(50);
+    expect(guoxueLiveProgress({ done: 1, total: 0 }, 1, 4)).toBe(25);
+  });
+  it("大运档加购逐月：每个勾选项 × 十个逐月年份，页码连续", () => {
+    const years = Array.from({ length: 10 }, (_, i) => 2026 + i);
+    const mk = (topic: "wealth" | "career" | "health"): BaziTopicSection => ({
+      topic, overviewZh: "", years: [], warnings: [],
+      months: years.flatMap((y) => Array.from({ length: 12 }, (_, m) => ({ year: y, ganzhi: "甲子", rangeZh: `${m + 1}`, level: "steady" as const, textZh: "" }))),
+      windows: [{ labelZh: "w", whenZh: "", textZh: "" }],
+    });
+    const topics = ["wealth", "career", "health"] as const;
+    const plan = planGuoxueReport({ span: "luck10", topics: [...topics], sections: { wealth: mk("wealth"), career: mk("career"), health: mk("health") }, streaming: false });
+    expect(plan.length).toBe(topics.length * 11);
+    for (const t of topics) {
+      const pages = plan.filter((p) => p.kind === "months" && p.topic === t);
+      expect(pages.map((p) => p.kind === "months" && p.year)).toEqual(years);
+      expect(pages.every((p) => p.kind === "months" && p.months.length === 12)).toBe(true);
+      expect(pages.filter((p) => p.kind === "months" && p.windows).length).toBe(1);
+    }
+    // 页码 = 下标 + 1，键唯一
+    expect(new Set(plan.map((p) => p.key)).size).toBe(plan.length);
+  });
+  it("没有逐月数据：不出逐月页，窗口卡留在主页", () => {
+    const section: BaziTopicSection = { topic: "career", overviewZh: "", years: [], warnings: [], windows: [{ labelZh: "w", whenZh: "", textZh: "" }] };
+    const plan = planGuoxueReport({ span: "year3", topics: ["career"], sections: { career: section }, streaming: false });
+    expect(plan.some((p) => p.kind === "months")).toBe(false);
+    const main = plan.find((p) => p.kind === "topic");
+    expect(main?.kind === "topic" && main.showWindows).toBe(true);
+    const empty = planGuoxueReport({ span: "year3", topics: ["career"], sections: { career: { ...section, months: [] } }, streaming: false });
+    expect(empty.some((p) => p.kind === "months")).toBe(false);
   });
 });

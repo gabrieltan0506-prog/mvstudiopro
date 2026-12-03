@@ -3,11 +3,11 @@
  * 代码兜底三件事：年份集合必须与时段一致；soften 命中必须被 warnings 引用；无命中依据的年份 / 方面必须如实写「未见明显信号」。
  */
 import { z } from "zod";
-import type { BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
-import { baziMonthlyYears, type BaziLevel, type BaziSpan } from "../../../shared/baziDiagnosis";
-import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE } from "./constants";
+import type { BaziMonthRow, BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
+import type { BaziLevel, BaziSpan } from "../../../shared/baziDiagnosis";
+import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
 import type { BaziMonthFact } from "./months";
-import type { IntroPayload, TopicPayload } from "./prompts";
+import type { IntroPayload, MonthPayload, TopicPayload } from "./prompts";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const hitIds = z.array(z.string().trim().min(1).max(200)).max(200).default([]);
@@ -17,7 +17,8 @@ export const baziTopicOutputSchema = z.object({
   verdictZh: text(160),
   overviewZh: text(3000),
   yearScores: z.array(z.object({ year: z.number().int(), score: z.number().int().min(0).max(100), level, tagZh: z.string().trim().max(6).optional() })).min(1).max(12),
-  months: z.array(z.object({ year: z.number().int(), monthIndex: z.number().int().min(1).max(12), level, textZh: text(400), highlight: z.boolean().optional(), hitIds })).max(36).default([]),
+  /** 主调用不再产出逐月（逐月按年单独调用）；写了即判写坏 */
+  months: z.array(z.unknown()).max(0, "主调用不写 months（逐月另行单独撰写）").optional(),
   windows: z.array(z.object({ labelZh: text(16), whenZh: text(40), textZh: text(600), hitIds })).max(6).default([]),
   years: z.array(z.object({ year: z.number().int(), textZh: text(1200), hitIds })).min(1).max(12),
   warnings: z.array(z.object({ areaZh: text(60), periodZh: text(60), textZh: text(1200), preventionZh: text(800), hitIds })).max(40).default([]),
@@ -27,9 +28,26 @@ export const baziIntroOutputSchema = z.object({ introZh: text(4000), hitIds });
 
 /** 前台零技术泄漏：成文里不得出现模型名、供应商名或内部字段名。 */
 export const LEAK_RE = /gemini|glm|deepseek|openrouter|evolink|vertex|openai|anthropic|gpt|claude|qwen|kimi|大模型|人工智能|hitIds?|ruleId|sensitivity|conclusionZh|evidenceZh/i;
-function assertNoLeak(label: string, value: string) {
-  if (LEAK_RE.test(value)) throw new Error(`${label} 出现了技术名词或内部字段名，请改为报告口吻`);
+/** 文风禁用表命中项（无命中返回空数组） */
+export function styleViolations(value: string): string[] {
+  const paragraphs = value.split(/\n+/).map((p) => p.trim()).filter(Boolean);
+  return BAZI_STYLE_BANNED.filter((r) => paragraphs.some((p) => r.test(p))).map((r) => r.labelZh);
 }
+const TRADITIONAL = new Set(BAZI_TRADITIONAL_CHARS);
+/** 字段里出现的繁体特征字（去重前计数用 count，展示用 chars） */
+export function traditionalChars(value: string): { count: number; chars: string[] } {
+  const found = Array.from(value).filter((ch) => TRADITIONAL.has(ch));
+  return { count: found.length, chars: Array.from(new Set(found)) };
+}
+/** 用户可见文字统一兜底：零技术泄漏 + 简体中文 + 文风禁用表。 */
+export function assertCleanText(label: string, value: string) {
+  if (LEAK_RE.test(value)) throw new Error(`${label} 出现了技术名词或内部字段名，请改为报告口吻`);
+  const trad = traditionalChars(value);
+  if (trad.count >= BAZI_TRADITIONAL_THRESHOLD) throw new Error(`${label} 出现繁体字（${trad.chars.slice(0, 8).join("、")}），全文须用简体中文`);
+  const bad = styleViolations(value);
+  if (bad.length) throw new Error(`${label} 文风不合要求（${bad.join("；")}），请改成口语、平实的说法`);
+}
+const assertNoLeak = assertCleanText;
 
 function formatZod(error: z.ZodError): string {
   return `结构不合要求：${error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "(根)"} ${i.message}`).join("；")}`;
@@ -50,7 +68,7 @@ export function acceptTopicOutput(
   raw: unknown,
   payload: TopicPayload,
   topic: BaziTopic,
-  ctx: { span: BaziSpan; monthFacts: ReadonlyMap<number, readonly BaziMonthFact[]> },
+  ctx: { span: BaziSpan; includeMonthly: boolean },
 ): BaziTopicSection {
   const parsed = baziTopicOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(formatZod(parsed.error));
@@ -104,24 +122,9 @@ export function acceptTopicOutput(
     if (y.tagZh) assertNoLeak(`yearScores ${y.year}`, y.tagZh);
   }
 
-  // 逐月：年份集合 = baziMonthlyYears；每年 monthIndex 1–12 各一条；干支与起止用引擎值回填
-  const monthlyYears = baziMonthlyYears(ctx.span, spanYears);
-  const byYear = new Map<number, number[]>();
-  for (const m of out.months) {
-    if (!monthlyYears.includes(m.year)) throw new Error(`months 只能写 ${monthlyYears.join("、")} 年，不能写 ${m.year} 年`);
-    byYear.set(m.year, [...(byYear.get(m.year) ?? []), m.monthIndex]);
-    const bad = m.hitIds.filter((id) => !natalIds.has(id) && !(yearIds.get(m.year)?.has(id)));
-    if (bad.length) throw new Error(`months ${m.year} 年第 ${m.monthIndex} 月引用了不属于该年的依据 id：${bad.slice(0, 5).join("、")}`);
-    assertNoLeak(`months ${m.year}-${m.monthIndex}`, m.textZh);
-  }
-  for (const y of monthlyYears) {
-    const list = byYear.get(y) ?? [];
-    const uniq = new Set(list);
-    if (list.length !== 12 || uniq.size !== 12) throw new Error(`months ${y} 年必须恰好 12 条、monthIndex 1–12 各一条（现有 ${list.length} 条、不同月份 ${uniq.size} 个）`);
-    if ((ctx.monthFacts.get(y) ?? []).length !== 12) throw new Error(`内部：${y} 年逐月事实不全`);
-  }
-
-  for (const [i, w] of Array.from(out.windows.entries())) {
+  // 加购逐月时 windows 由逐月结果用代码挑，主调用写的丢弃（提示词里也不要求）
+  const windows = ctx.includeMonthly ? [] : out.windows;
+  for (const [i, w] of Array.from(windows.entries())) {
     if (!w.hitIds.length) throw new Error(`第 ${i + 1} 张窗口卡没有依据 id（窗口卡必须有依据）`);
     const bad = w.hitIds.filter((id) => !visibleIds.has(id));
     if (bad.length) throw new Error(`第 ${i + 1} 张窗口卡引用了不存在的依据 id：${bad.slice(0, 5).join("、")}`);
@@ -151,20 +154,13 @@ export function acceptTopicOutput(
   }
 
   const ganzhiOf = new Map(payload.yearHits.map((y) => [y.year, y.ganzhi]));
-  const factOf = (year: number, idx: number) => ctx.monthFacts.get(year)!.find((f) => f.monthIndex === idx)!;
   return {
     topic,
     verdictZh: out.verdictZh,
     overviewZh: out.overviewZh,
     years: [...out.years].sort((a, b) => a.year - b.year).map((y) => ({ year: y.year, ganzhi: ganzhiOf.get(y.year) ?? "", textZh: y.textZh })),
     yearScores: [...out.yearScores].sort((a, b) => a.year - b.year).map((y) => ({ year: y.year, ganzhi: ganzhiOf.get(y.year) ?? "", score: y.score, level: y.level, ...(y.tagZh ? { tagZh: y.tagZh } : {}) })),
-    ...(out.months.length ? {
-      months: [...out.months].sort((a, b) => a.year - b.year || a.monthIndex - b.monthIndex).map((m) => {
-        const f = factOf(m.year, m.monthIndex);
-        return { year: m.year, ganzhi: f.ganzhi, rangeZh: f.rangeZh, level: m.level, textZh: m.textZh, ...(m.highlight ? { highlight: true } : {}) };
-      }),
-    } : {}),
-    ...(out.windows.length ? { windows: out.windows.map((w) => ({ labelZh: w.labelZh, whenZh: w.whenZh, textZh: w.textZh })) } : {}),
+    ...(windows.length ? { windows: windows.map((w) => ({ labelZh: w.labelZh, whenZh: w.whenZh, textZh: w.textZh })) } : {}),
     warnings: out.warnings.map((w) => ({ topic, areaZh: w.areaZh, periodZh: w.periodZh, textZh: w.textZh, preventionZh: w.preventionZh })),
     ...(adminOnlyZh && adminOnlyZh.length ? { adminOnlyZh } : {}),
   };
@@ -199,4 +195,55 @@ export function acceptAdminOtherOutput(raw: unknown, payload: { adminHits: { id:
   if (lost.length) throw new Error(`adminHits 未完整写进 notes：${lost.join("、")}`);
   for (const n of parsed.data.notes) assertNoLeak("notes", n.textZh);
   return parsed.data.notes.map((n) => n.textZh);
+}
+
+// ─── 逐月（按 勾选项 × 年份 单独调用） ───────────────────
+
+export const baziMonthOutputSchema = z.object({
+  months: z.array(z.object({ monthIndex: z.number().int().min(1).max(12), level, textZh: text(400), highlight: z.boolean().optional(), hitIds })).length(12),
+});
+
+/**
+ * 一年 12 个月的校验 → BaziMonthRow[]：monthIndex 1–12 各一条、不缺不重；依据 id 只能取该项当年可用的；
+ * 月建干支与起止一律用引擎事实回填（不采信模型）；文风与简体兜底。
+ */
+export function acceptMonthOutput(raw: unknown, payload: MonthPayload, facts: readonly BaziMonthFact[]): BaziMonthRow[] {
+  const parsed = baziMonthOutputSchema.safeParse(raw);
+  if (!parsed.success) throw new Error(formatZod(parsed.error));
+  if (facts.length !== 12) throw new Error(`内部：${payload.year} 年逐月事实不全`);
+  const idx = parsed.data.months.map((m) => m.monthIndex);
+  const missing = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((i) => !idx.includes(i));
+  if (missing.length) throw new Error(`months 必须 monthIndex 1–12 各一条；缺 ${missing.join("、")}（有月份重复或缺失）`);
+  const allowed = new Set(payload.allowedHitIds);
+  for (const m of parsed.data.months) {
+    const bad = m.hitIds.filter((id) => !allowed.has(id));
+    if (bad.length) throw new Error(`第 ${m.monthIndex} 月引用了不属于该年的依据 id：${bad.slice(0, 5).join("、")}`);
+    assertCleanText(`第 ${m.monthIndex} 月`, m.textZh);
+  }
+  return parsed.data.months
+    .slice()
+    .sort((a, b) => a.monthIndex - b.monthIndex)
+    .map((m) => {
+      const f = facts.find((x) => x.monthIndex === m.monthIndex)!;
+      return { year: payload.year, ganzhi: f.ganzhi, rangeZh: f.rangeZh, level: m.level, textZh: m.textZh, ...(m.highlight ? { highlight: true } : {}) };
+    });
+}
+
+/**
+ * 加购逐月时的重点窗口卡：从该项全部月份里用代码挑（不再交给模型另写，保证与逐月表一致）。
+ * 最需防（caution，重点月优先）与最强（strong，重点月优先）交替各取，最多 3 张；都没有就不出窗口卡。
+ */
+export function pickWindowsFromMonths(months: readonly BaziMonthRow[], max = 3): NonNullable<BaziTopicSection["windows"]> {
+  const rank = (lv: BaziLevel) => months
+    .filter((m) => m.level === lv)
+    .slice()
+    .sort((a, b) => Number(!!b.highlight) - Number(!!a.highlight) || a.year - b.year || 0);
+  const guard = rank("caution");
+  const take = rank("strong");
+  const out: NonNullable<BaziTopicSection["windows"]> = [];
+  for (let i = 0; out.length < max && (i < guard.length || i < take.length); i += 1) {
+    if (guard[i] && out.length < max) out.push({ labelZh: "必守的口", whenZh: `${guard[i]!.year} 年 ${guard[i]!.rangeZh}`, textZh: guard[i]!.textZh });
+    if (take[i] && out.length < max) out.push({ labelZh: "可收的口", whenZh: `${take[i]!.year} 年 ${take[i]!.rangeZh}`, textZh: take[i]!.textZh });
+  }
+  return out;
 }

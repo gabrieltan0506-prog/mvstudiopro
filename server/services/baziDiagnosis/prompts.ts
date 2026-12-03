@@ -8,7 +8,7 @@
 import type { YearContext } from "../../../shared/bazi";
 import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziSpan, type BaziTopic } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
-import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE } from "./constants";
+import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH } from "./constants";
 import type { BaziMonthFact } from "./months";
 import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
 import { activeLuckOf } from "./input";
@@ -52,51 +52,61 @@ export function hitViewsFor(hits: readonly BaziRuleHit[], years: readonly YearCo
 const LEVEL_RANGE_TEXT = (Object.entries(BAZI_LEVEL_SCORE_RANGE) as Array<[string, readonly [number, number]]>).map(([k, [lo, hi]]) => `${k} 为 ${lo}–${hi}`).join("，");
 
 const COMMON_RULES = `【共同硬规矩】
-A. 你是「盲派八字诊断报告」的撰稿人，不是断命的人。断语已经由服务端按命理规则判定好，放在输入的命中条目里（conclusionZh 结论、ruleZh 依据原文、evidenceZh 盘面依据）。你只能依据这些命中条目成文；不得引入命中条目之外的任何断语、推断、吉凶判断、民俗说法，不得自行推算命盘，不得根据干支自己发挥。
-B. 没有命中依据的年份或方面，必须如实写「${BAZI_NO_SIGNAL_SENTENCE}」（可以在其后补一句平实的话，如「保持平常节奏即可」，但不得编任何断语）。
-C. 每条输出都要在 hitIds 里填写所依据的命中 id（只能取自输入里出现过的 id）；没有依据就写空数组。不得编造 id。
-D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「条目」「系统」「数据」这类字眼，直接用报告口吻写结论（如「这一年在感情上容易……」）。
-E. 语气平和、婉转、具体；不要恐吓，也不要空泛的「仅供参考」「顺其自然」一笔带过。
-F. 不写具体治疗方案、药名、化解仪式、法事、符咒，不做任何违法犯罪定性；健康方面只写到「留意哪方面、及时就医检查」这一层。
-G. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。`;
+A. 你是「盲派八字诊断报告」的撰稿人，不是断命的人。断语已经由服务端按命理规则判定好，放在输入的命中条目里（conclusionZh 结论、ruleZh 依据原文、evidenceZh 盘面依据）。你只能依据这些条目成文；不得引入条目之外的任何断语、推断、吉凶判断、民俗说法，不得自行推算命盘，不得根据干支自己发挥。
+B. 没有依据的年份或方面，必须如实写「${BAZI_NO_SIGNAL_SENTENCE}」（后面可以补一句平常话，如「照平常过就好」，但不得编任何断语）。
+C. 每条输出都要在 hitIds 里填所依据的 id（只能取自输入里出现过的 id）；没有依据就写空数组。不得编造 id。
+D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「条目」「系统」「数据」这类字眼。
+E. 不写具体治疗方案、药名、化解仪式、法事、符咒，不做任何违法犯罪定性；健康方面只写到「留意哪方面、及时去医院查一查」这一层。
+F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
-/** 勾选项成文指令（系统提示）。adminOnly=true 时追加站长专属一段与 adminNotes 字段。 */
-export function buildTopicInstructions(opts: { includeAdminOnly: boolean }): string {
+${BAZI_STYLE_GUIDE_ZH}`;
+
+/**
+ * 勾选项成文指令（系统提示）。
+ * includeAdminOnly：追加站长专属一段与 adminNotes 字段；includeMonthly：逐月加购（逐月另按年单独调用，本调用不写逐月，也不写窗口卡）。
+ */
+export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includeMonthly: boolean }): string {
   const admin = opts.includeAdminOnly;
-  return `你要为一份八字诊断报告撰写其中一项（输入 topicLabelZh）在指定时段内的段落。
+  const monthly = opts.includeMonthly;
+  const items: string[] = [
+    `verdictZh：「先说结论」一句（20–80 字），直接说本项在这段时间最要紧的一点；整个时段都没有依据时写「${BAZI_NO_SIGNAL_SENTENCE}」。`,
+    `overviewZh：本项在整个时段的总论（150–500 字，可分两三段，每段两到四句），只综合 natalHits、luckHits 与 yearHits 里的结论，先说结论再说原因。若 natalHits、luckHits 与所有年份的 hits 都为空，overviewZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。`,
+    `years：逐年各一条，年份恰好是 spanYears 里的每一年，按年份升序，不多不少。每条 textZh 60–300 字，写这一年这一项怎么样：
+   - 依据该年 yearHits[].hits（流年）、yearHits[].luckHitIds 指向的 luckHits（大运层结论，一条覆盖其 periodZh 所列的几年，不要逐年重复同样的话，可以写成「这几年大运……，今年……」）与 natalHits（原局结论每一年都有效）；
+   - 该年 hits、luckHitIds、natalHits 都为空时，textZh 必须写「${BAZI_NO_SIGNAL_SENTENCE}」；
+   - 年份条目的 hitIds 只能引用 natalHits、该年的 luckHitIds 或该年自己的 hits，不得引用别的年份的 id；
+   - 各年开头别用同一个句式。`,
+    `yearScores：年度强度条，年份同样恰好是 spanYears 每年一条。score 是 0–100 的整数，只表示这几年之间相对的强弱（不是绝对分）；level 与 score 必须对应：${LEVEL_RANGE_TEXT}。分值、档位要和你在 years 里写的话对得上（说顺的年份不能给弱档，提醒要防的年份不能给强档）；某年 hits、luckHitIds、natalHits 都为空时 level 必须是 steady。tagZh 两三个字（如「最顺」「有变」「守住」）。`,
+    // 加购逐月时，窗口卡由逐月结果用代码挑，这里不要求
+    ...(monthly ? [] : [`windows：重点窗口卡 0–4 张，如「可收的口」「必守的口」：labelZh 卡名（≤8 字），whenZh 大约何时（只能取依据所在的年份），textZh 一两句说明；hitIds 不能为空。`]),
+    `warnings：提醒。输入 mustWarnHitIds 里的每一个 id，都必须出现在某一条 warning 的 hitIds 里，一个都不能少；相关的几条可以并成一条。每条 warning：
+   - areaZh：哪方面（如「感情」「合伙的钱」「肠胃」）；
+   - periodZh：大约什么时候，只能取所依据条目的 periodZh（如「2027 年」「2028–2029 年」）；原局的写「这段时间里」；
+   - textZh：直说可能出什么事，口气平和，但不省略、不淡化、不改轻；
+   - preventionZh：怎么防，写具体能做的事（作息、定期体检、签合同多看一遍、不替人作保、出门留神、多跟家里人商量），不写化解仪式；
+   - 每条 warning 的 hitIds 不能为空。不在 mustWarnHitIds 里的，若确实需要留神，也可以写成 warning。`,
+    ...(admin ? [`adminNotes（站长专属）：输入 adminHits 是只给站长本人看的内容（化解、具体治疗建议、定性等）。逐条完整写进 adminNotes，每条 {"textZh": string, "hitIds": [string]}；adminHits 的每一个 id 都必须被某条 adminNotes 引用；不省略、不改原意（本条不受 E 的限制）。adminHits 的内容只许出现在 adminNotes 里，不得写进其他字段。`] : []),
+  ];
+  const shape = `{"verdictZh":string,"overviewZh":string,"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],${monthly ? "" : `"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],`}"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
+  return `你要为一份八字诊断报告写其中一项（输入 topicLabelZh）在指定时段里的内容。
 ${COMMON_RULES}
 
 【本项写法】
-1. verdictZh：「先说结论」一句（20–80 字），概括本项在本时段最要紧的一点；本项整个时段没有任何依据时写「${BAZI_NO_SIGNAL_SENTENCE}」。
-2. overviewZh：本项在整个时段的总论（150–500 字），只综合 natalHits、luckHits 与 yearHits 里的结论。若 natalHits、luckHits 与所有年份的 hits 都为空，overviewZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。
-3. years：逐年各一条，年份恰好是 spanYears 里的每一年，按年份升序，不多不少。每条 textZh 60–300 字，写该年这一项的看法：
-   - 依据该年 yearHits[].hits（流年）、yearHits[].luckHitIds 指向的 luckHits（大运层结论，一条覆盖其 periodZh 所列的几年，不要逐年重复同样的话，可写成「这几年大运……，今年……」）与 natalHits（原局结论对每一年都有效）；
-   - 该年 hits 为空、luckHitIds 为空、且 natalHits 也为空时，textZh 必须写「${BAZI_NO_SIGNAL_SENTENCE}」；
-   - 年份条目的 hitIds 只能引用 natalHits、该年的 luckHitIds 或该年自己的 hits，不得引用别的年份的 id。
-4. yearScores：年度强度条，年份同样恰好是 spanYears 每年一条。score 是 0–100 的整数，只表示本报告这几年之间的相对强弱（不是绝对分）；level 与 score 必须对应：${LEVEL_RANGE_TEXT}。分值与档位必须与你在 years 里写的文字一致（文字说顺的年份不能给弱档，文字提醒要防的年份不能给强档）；某年 hits、luckHitIds 与 natalHits 都为空时 level 必须是 steady。tagZh 两三个字（如「最好」「主变」「守成」）。
-5. months：逐月，只写 monthlyYears 里的年份，每年恰好 12 条，monthIndex 1–12 各一条（与 yearHits[].months 的 monthIndex 对应，1 为寅月）。每条依据该月 months[].relations（月建与原局、大运、流年的关系）和该年的 hits 写 textZh（20–120 字），给 level（strong / steady / weak / caution）；值得特别留意或特别好用的月份 highlight 为 true。不要写干支与日期（服务端按历法回填）。没有相关关系与依据的月份如实写「平稳，未见明显信号」，level 为 steady。
-6. windows：重点窗口卡 0–4 张，如「可收的口」「必守的口」：labelZh 卡名（≤8 字），whenZh 大约何时（只能取依据所在年份或月份），textZh 说明；hitIds 不能为空。
-7. warnings：提醒。输入 mustWarnHitIds 里的每一个 id，都必须出现在某一条 warning 的 hitIds 中，一个都不能少；可以几条相关的合并成一条 warning。每条 warning：
-   - areaZh：哪方面（如「感情」「合作钱财」「肠胃」）；
-   - periodZh：大约哪个时段，只能取所依据命中的 periodZh（如「2027 年」「2028–2029 年」）；原局命中写「本时段内」；
-   - textZh：提醒正文，措辞婉转，但要把可能出现的情况说清楚，不省略、不淡化、不改轻；
-   - preventionZh：怎么防，写具体可执行的日常防范（如作息、定期体检、合同与担保审慎、出行留意、多与家人沟通），不写化解仪式。
-   - 每条 warning 的 hitIds 不能为空。不是 mustWarnHitIds 的命中，若内容属于需要留意的事，也可以写成 warning。${admin ? `
-8. adminNotes（站长专属）：输入 adminHits 是只给站长本人看的内容（化解、具体治疗建议、定性等）。逐条完整写进 adminNotes，每条 {"textZh": string, "hitIds": [string]}；adminHits 的每一个 id 都必须被某条 adminNotes 引用；不省略、不改写原意（本条不受 F 的限制）。adminHits 的内容只许出现在 adminNotes 里，不得写进其他字段。` : ""}
+${items.map((t, i) => `${i + 1}. ${t}`).join("\n")}
 
 【输出 JSON 形状】
-{"verdictZh":string,"overviewZh":string,"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],"months":[{"year":number,"monthIndex":number,"level":"strong"|"steady"|"weak"|"caution","textZh":string,"highlight":boolean,"hitIds":[string]}],"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
+${shape}`;
 }
 
 /** 开篇总述指令（系统提示）。开篇不含站长专属内容（任何人都不含）。 */
 export function buildIntroInstructions(): string {
-  return `你要为一份八字诊断报告撰写开篇总述。
+  return `你要为一份八字诊断报告写开篇总述。
 ${COMMON_RULES}
 
 【开篇写法】
-1. introZh：300–800 字。先用平实的话介绍盘面（四柱、日主、本时段所行大运，取自输入 chart），再依据 backgroundHits（整体格局类结论）与 topicDigest（各项要点）概括本时段的总体走势，最后一句引导读者往下看分项。
-2. 只能概括输入里出现的结论；topicDigest 某项为空，就写该项本时段未见明显信号，不得替它编结论。
-3. 输入 mustCiteHitIds 里的每个 id 都必须出现在 hitIds 中，并在 introZh 里讲清：哪方面、大约哪个时段、怎么防；措辞婉转，但不省略、不淡化。
+1. introZh：300–800 字，分三四段，每段两到四句。第一段用大白话介绍这张盘（四柱、日主、这几年走的大运，取自输入 chart），术语出现时顺手解释一句；接着依据 backgroundHits（整体格局）与 topicDigest（各项要点）说这段时间总的走向，先说结论再说原因；最后一句自然带到下面的分项，不要客套。
+2. 只能概括输入里出现的结论；topicDigest 某项为空，就写该项这段时间未见明显信号，不得替它编结论。
+3. 输入 mustCiteHitIds 里的每个 id 都必须出现在 hitIds 中，并在 introZh 里讲清：哪方面、大约什么时候、怎么防；口气平和，但不省略、不淡化。
 4. 若 backgroundHits 与 topicDigest 全部为空，introZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。
 
 【输出 JSON 形状】
@@ -123,9 +133,6 @@ export function buildTopicPayload(args: {
   years: YearContext[];
   hits: readonly BaziRuleHit[];
   includeAdminOnly: boolean;
-  /** 出逐月的年份（baziMonthlyYears）及其引擎逐月事实 */
-  monthlyYears: readonly number[];
-  monthFacts: ReadonlyMap<number, readonly BaziMonthFact[]>;
 }) {
   const spanYears = args.years.map((y) => y.year);
   const views = hitViewsFor(args.hits, args.years);
@@ -139,7 +146,6 @@ export function buildTopicPayload(args: {
     luckGanzhi: activeLuckOf(y)?.ganzhi ?? null,
     hits: visible.filter((h) => h.luckGanzhi === undefined && h.years !== null && h.years.includes(y.year)).map(brief),
     luckHitIds: luckHits.filter((h) => h.years!.includes(y.year)).map((h) => h.id),
-    ...(args.monthlyYears.includes(y.year) ? { months: (args.monthFacts.get(y.year) ?? []).map((m) => ({ monthIndex: m.monthIndex, ganzhi: m.ganzhi, rangeZh: m.rangeZh, relations: m.relations })) } : {}),
   }));
   return {
     task: `撰写「${BAZI_TOPIC_LABEL_ZH[args.topic]}」一项的诊断段落，只输出 JSON`,
@@ -148,7 +154,6 @@ export function buildTopicPayload(args: {
     gender: GENDER_ZH[args.gender],
     spanLabelZh: BAZI_SPAN_LABEL_ZH[args.span],
     spanYears,
-    monthlyYears: [...args.monthlyYears],
     chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years) },
     natalHits,
     luckHits,
@@ -203,6 +208,8 @@ B. 逐条完整写进 notes，每条 {"textZh": string, "hitIds": [string]}；ad
 C. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
 D. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
+${BAZI_STYLE_GUIDE_ZH}
+
 【输出 JSON 形状】
 {"notes":[{"textZh":string,"hitIds":[string]}]}`;
 }
@@ -216,5 +223,57 @@ export function buildAdminOtherPayload(args: { years: YearContext[]; background:
     adminHits: hitViewsFor(args.background.filter((h) => h.sensitivity === "adminOnly"), args.years)
       .filter((h) => h.years === null || h.years.some((y) => spanYears.includes(y)))
       .map(adminBrief),
+  };
+}
+
+/** 逐月成文指令（按 勾选项 × 年份 各一次；仅加购逐月时调用）。 */
+export function buildMonthInstructions(): string {
+  return `你要为一份八字诊断报告写其中一项（输入 topicLabelZh）在某一年（输入 year）的逐月提示，一年 12 个月。
+${COMMON_RULES}
+
+【逐月写法】
+1. months：恰好 12 条，monthIndex 1–12 各一条（1 为寅月，与输入 months[].monthIndex 对应）。不要写干支和日期（服务端按历法回填）。
+2. 每条依据该月 months[].relations（这个月和原局、大运、流年的关系）和本项当年的结论（hits、yearNote）写 textZh（20–120 字，一两句），给 level（strong / steady / weak / caution）。各月口气要和 yearNote、yearScore 对得上：这一年整体说顺，就不要满篇 caution；这一年提醒要防，要防的那几个月就要点出来。
+3. 特别要留神或特别好用的月份 highlight 为 true（一年一般不超过三四个）。
+4. 没有相关关系、也没有依据的月份如实写「平稳，未见明显信号」，level 为 steady。
+5. hitIds 只能取输入 allowedHitIds 里的 id；没有依据写空数组。
+6. 各月开头不要用同一个句式。
+
+【输出 JSON 形状】
+{"months":[{"monthIndex":number,"level":"strong"|"steady"|"weak"|"caution","textZh":string,"highlight":boolean,"hitIds":[string]}]}`;
+}
+
+export type MonthPayload = ReturnType<typeof buildMonthPayload>;
+
+/**
+ * 逐月输入：该年 12 个月的引擎事实 + 本项当年可用的依据（原局 + 覆盖该年的大运合并条 + 当年流年）+ 主调用已写好的当年结论。
+ * hits 必须已过受众过滤；adminOnly 一律不进逐月（站长专属只走主调用的 adminNotes）。
+ */
+export function buildMonthPayload(args: {
+  topic: BaziTopic;
+  gender: "male" | "female";
+  year: YearContext;
+  years: YearContext[];
+  hits: readonly BaziRuleHit[];
+  facts: readonly BaziMonthFact[];
+  section: { years: { year: number; textZh: string }[]; yearScores?: { year: number; level: string; tagZh?: string }[] };
+}) {
+  const y = args.year.year;
+  const views = hitViewsFor(args.hits, args.years).filter((h) => h.sensitivity !== "adminOnly" && (h.years === null || h.years.includes(y)));
+  const hits = views.map(brief);
+  const score = args.section.yearScores?.find((s) => s.year === y);
+  return {
+    task: `撰写「${BAZI_TOPIC_LABEL_ZH[args.topic]}」${y} 年的逐月提示，只输出 JSON`,
+    topic: args.topic,
+    topicLabelZh: BAZI_TOPIC_LABEL_ZH[args.topic],
+    gender: GENDER_ZH[args.gender],
+    year: y,
+    ganzhi: args.year.annual.ganzhi,
+    luckGanzhi: activeLuckOf(args.year)?.ganzhi ?? null,
+    yearNote: args.section.years.find((n) => n.year === y)?.textZh ?? "",
+    yearScore: score ? { level: score.level, tagZh: score.tagZh ?? "" } : null,
+    hits,
+    allowedHitIds: hits.map((h) => h.id),
+    months: args.facts.map((m) => ({ monthIndex: m.monthIndex, ganzhi: m.ganzhi, rangeZh: m.rangeZh, relations: m.relations })),
   };
 }

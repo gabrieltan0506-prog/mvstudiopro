@@ -69,3 +69,29 @@ export async function runWithConcurrency<T>(limit: number, tasks: Array<() => Pr
   if (hasFailed) throw failed;
   return results;
 }
+
+/**
+ * 全单共用的并发限流器：同一时刻最多 limit 个调用在跑，其余排队；signal 中止后排队的不再启动（直接拒绝）。
+ * 逐月调用要等该项主调用写完才能入队，因此不能用一次性任务表，改用限流器按需提交。
+ */
+export function createLimiter(limit: number, signal?: AbortSignal) {
+  let active = 0;
+  const queue: Array<() => void> = [];
+  const next = () => {
+    if (active >= limit) return;
+    const run = queue.shift();
+    if (run) run();
+  };
+  signal?.addEventListener("abort", () => { while (queue.length) queue.shift()!(); }, { once: true });
+  return function run<T>(fn: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const start = () => {
+        if (signal?.aborted) { reject(signal.reason ?? new Error("aborted")); return; }
+        active += 1;
+        fn().then(resolve, reject).finally(() => { active -= 1; next(); });
+      };
+      queue.push(start);
+      next();
+    });
+  };
+}

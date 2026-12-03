@@ -19,11 +19,11 @@ import {
   type BaziTopicSection,
 } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
-import { BAZI_INSIDE_PILLARS, BAZI_LEVEL_LABEL_ZH, BAZI_OUTSIDE_PILLARS, baziDefaultTemplateId } from "./constants";
+import { BAZI_INSIDE_PILLARS, BAZI_LEVEL_LABEL_ZH, BAZI_OUTSIDE_PILLARS, BAZI_STYLE_GUIDE_ZH, baziDefaultTemplateId } from "./constants";
 import { yearsRangeZh } from "./hits";
 import { hitViewsFor } from "./prompts";
 import { activeLuckOf } from "./input";
-import { LEAK_RE } from "./validate";
+import { assertCleanText } from "./validate";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
@@ -32,9 +32,12 @@ const FRAME_RULES = `【硬规矩】
 A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运）与命中结论（backgroundHits、topicDigest）成文；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
-D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。语气平和、婉转、具体。
+D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
 E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法犯罪定性。
-F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。`;
+F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
+
+${BAZI_STYLE_GUIDE_ZH}
+表格的 textZh 一两句就够，像老师指着盘面跟人说话；术语（如「食神」「库」）出现时顺手用一句白话说明它在生活里指什么。`;
 
 /** 报告框架指令（系统提示）。框架对任何人都不含站长专属内容。 */
 export function buildFrameInstructions(): string {
@@ -44,10 +47,10 @@ ${FRAME_RULES}
 【各字段写法】
 1. cover：titleZh 主题名，一句取象，四到六个汉字（如「一树镇双山」），取自盘面最突出的象；subtitleZh 副题（如「壬水坐库」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联：upperZh 上联、lowerZh 下联字数相同（各 5–11 字），horizontalZh 横批四字，内容扣这一盘的象与本时段走势，不写吉凶断语。
 2. palette：按这一盘「做功最缺的五行」取 element（木 / 火 / 土 / 金 / 水 之一）；可给 accentElement 辅色五行；reasonZh 一句话说明为什么取这个五行（依据 chart.elementCounts 与命中结论，不编）。
-3. imagery「先看这个局」：leadZh 一两句引子；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 说明；keyLineZh 一句总纲。
+3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。
 4. strongPoints 旺点表、noblePoints 贵点表：每行 nameZh / basisZh / textZh / hitIds。
-5. workings「做功 · 财官 · 印」：rows 每行写一条做功路径，summaryZh 一句总结。
-6. insideOutside「家里 · 家外」：以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间的往来（如「家里取家里 · 壬戌自合」），summaryZh 一句总结。
+5. workings「做功 · 财官 · 印」：rows 每行写一条做功的线（这张盘靠什么出力、钱和位子从哪来），summaryZh 一句话收住。
+6. insideOutside「家里 · 家外」：以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间的往来（如「家里取家里 · 壬戌自合」），summaryZh 一句话收住。
 
 【输出 JSON 形状】
 {"cover":{"titleZh":string,"subtitleZh":string,"taglineZh":string,"couplet":{"upperZh":string,"lowerZh":string,"horizontalZh":string}},"palette":{"element":"木"|"火"|"土"|"金"|"水","accentElement"?:"木"|"火"|"土"|"金"|"水","reasonZh":string,"hitIds":[string]},"imagery":{"leadZh":string,"cards":[{"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}],"keyLineZh":string},"strongPoints":[ROW],"noblePoints":[ROW],"workings":{"rows":[ROW],"summaryZh":string},"insideOutside":{"insideZh":{"basisZh":string,"textZh":string},"outsideZh":{"basisZh":string,"textZh":string},"flows":[ROW],"summaryZh":string}}
@@ -61,8 +64,8 @@ ${FRAME_RULES}
 
 【写法】
 1. 只依据输入 topics 里各项的 verdictZh、yearScores（level 档位、tagZh 标签）与 warnings 摘要成文，不得新增断语。
-2. highlights：一到三张重点卡（如「最好的财年」「最动的一年」「真正的起点」），labelZh 卡名（≤8 字），titleZh 落到具体年份（如「2027 丁未」），textZh 说明为什么（≤120 字，必须与输入的档位一致）。没有足够依据就少写。
-3. closingZh：结语（60–200 字）。
+2. highlights：一到三张重点卡（如「最好的财年」「最动的一年」「真正的起点」），labelZh 卡名（≤8 字），titleZh 落到具体年份（如「2027 丁未」），textZh 一两句说清为什么（≤120 字，必须与输入的档位一致）。没有足够依据就少写。
+3. closingZh：结语（60–200 字，两三句），说这几条线放在一起看该怎么安排，直接给做法，不要客套、不要祝福语。
 
 【输出 JSON 形状】
 {"highlights":[{"labelZh":string,"titleZh":string,"textZh":string}],"closingZh":string}`;
@@ -196,7 +199,7 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
   const outsideGz = BAZI_OUTSIDE_PILLARS.map((p) => ctx.chart.pillars[p].ganzhi);
   if (!insideGz.some((g) => o.insideOutside.insideZh.basisZh.includes(g))) throw new Error(`insideOutside.insideZh.basisZh 必须写到家里两柱的干支（${insideGz.join("、")}）`);
   if (!outsideGz.some((g) => o.insideOutside.outsideZh.basisZh.includes(g))) throw new Error(`insideOutside.outsideZh.basisZh 必须写到家外两柱的干支（${outsideGz.join("、")}）`);
-  for (const s of deepStrings(o)) if (LEAK_RE.test(s)) throw new Error("报告框架出现了技术名词或内部字段名，请改为报告口吻");
+  for (const s of deepStrings(o)) assertCleanText("报告框架", s);
 
   const tableRow = (r: { nameZh: string; basisZh: string; textZh: string }): BaziReportTableRow => ({ nameZh: r.nameZh, basisZh: r.basisZh, textZh: r.textZh });
   const p = ctx.chart.pillars;
@@ -253,7 +256,7 @@ export function buildCrossPayload(spanYears: readonly number[], sections: readon
 export function acceptCrossOutput(raw: unknown, spanYears: readonly number[], sections: readonly BaziTopicSection[]): BaziCrossMatrix {
   const parsed = baziCrossOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(zodReason(parsed.error));
-  for (const s of deepStrings(parsed.data)) if (LEAK_RE.test(s)) throw new Error("多线合看出现了技术名词或内部字段名，请改为报告口吻");
+  for (const s of deepStrings(parsed.data)) assertCleanText("多线合看", s);
   return {
     years: [...spanYears],
     rows: sections.map((s) => ({

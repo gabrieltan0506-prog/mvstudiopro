@@ -26,6 +26,7 @@ import {
   yearZh,
 } from "./report";
 import { GUOXUE_DISCLAIMER, formatYearsZh } from "./guoxueForm";
+import { GuoxueCustomService } from "./GuoxueCustomService";
 import { planGuoxueReport, type GuoxuePagePlan, type GuoxueReportData } from "./guoxueReportPlan";
 
 export type { GuoxueReportData } from "./guoxueReportPlan";
@@ -246,9 +247,12 @@ export function GuoxueReport({ data }: { data: GuoxueReportData }) {
                 <ReportPage key={page.key} pageNo={i + 1} footerZh={footerZh}>
                   {body}
                   {last && (
-                    <p data-guoxue-report-disclaimer className="bz-p" style={{ marginTop: "auto", paddingTop: 24, fontSize: 12, color: "var(--bz-muted)" }}>
-                      {GUOXUE_DISCLAIMER}
-                    </p>
+                    <div style={{ marginTop: "auto", paddingTop: 24, display: "flex", flexDirection: "column", gap: 14 }}>
+                      <GuoxueCustomService variant="report" />
+                      <p data-guoxue-report-disclaimer className="bz-p" style={{ fontSize: 12, color: "var(--bz-muted)" }}>
+                        {GUOXUE_DISCLAIMER}
+                      </p>
+                    </div>
                   )}
                 </ReportPage>
               );

@@ -28,10 +28,10 @@ function toTrpcError(error: unknown, scope: string): TRPCError {
 }
 
 export const baziRouter = router({
-  /** 报价：credits 为标价（契约函数）；privileged=管理员 / supervisor，前台据此显示「本次不扣积分」。 */
+  /** 报价：credits 为标价（契约函数，含逐月加购）；privileged=管理员 / supervisor，前台据此显示「本次不扣积分」；monthlyAddonCredits=null 表示逐月加购未开放。 */
   quote: protectedProcedure
     .input(baziQuoteInputSchema)
-    .query(({ ctx, input }): { credits: number; privileged: boolean } => {
+    .query(({ ctx, input }): { credits: number; privileged: boolean; monthlyAddonCredits: number | null } => {
       try {
         return quoteBaziDiagnosis(ctx.user, input);
       } catch (error) {

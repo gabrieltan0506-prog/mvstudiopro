@@ -20,6 +20,8 @@ import { BirthplacePicker } from "./BirthplacePicker";
 import {
   GUOXUE_DST_HINT,
   GUOXUE_LATE_ZI_HINT,
+  GUOXUE_MONTHLY_NOTE_ZH,
+  monthlyPriceNoteZh,
   birthYearOptions,
   clampDay,
   daysInMonth,
@@ -46,6 +48,8 @@ export function GuoxueInputForm(props: {
   setForm: Dispatch<SetStateAction<GuoxueFormState>>;
   currentYear: number;
   canIncludeAdminOnly: boolean;
+  /** 当前时段的逐月加购价 */
+  monthlyPrice: number;
   credits: GuoxueCreditsDisplay;
   problemsZh: string[];
   submitting: boolean;
@@ -161,6 +165,19 @@ export function GuoxueInputForm(props: {
             </button>
           ))}
         </div>
+
+        <label
+          htmlFor="guoxue-monthly"
+          data-guoxue-monthly-addon
+          className={`flex cursor-pointer items-start gap-3 rounded-xl border px-4 py-3 text-sm transition ${form.includeMonthly ? "border-violet-400/60 bg-violet-500/10 text-white" : "border-white/15 text-white/75 hover:border-white/35"}`}
+        >
+          <Checkbox id="guoxue-monthly" className="mt-0.5" checked={form.includeMonthly} onCheckedChange={(v) => patch({ includeMonthly: v === true })} />
+          <span className="flex-1">
+            <span className="font-semibold">逐月细断</span>
+            <span className="mt-0.5 block text-xs text-white/50">{GUOXUE_MONTHLY_NOTE_ZH[form.span]}</span>
+          </span>
+          <span className="shrink-0 text-right text-xs text-white/45">{monthlyPriceNoteZh(form.span, props.monthlyPrice)}</span>
+        </label>
 
         <label className="block space-y-2">
           <span className="text-sm text-white/75">起算年份</span>

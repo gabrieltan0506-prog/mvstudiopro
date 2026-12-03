@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { buildBaziChart, getYearsContext } from "../../../shared/bazi";
 import type { BaziDiagnosisInput, BaziDiagnosisStreamEvent, BaziReportFrame } from "../../../shared/baziDiagnosis";
 import type { BaziMatchResult, BaziRuleHit, BaziRuleTable } from "../../../shared/baziRules/types";
@@ -19,7 +20,10 @@ import {
   streamBaziDiagnosis,
   type BaziDiagnosisDeps,
 } from "./service";
-import { acceptTopicOutput } from "./validate";
+import { acceptMonthOutput, acceptTopicOutput, assertCleanText, pickWindowsFromMonths, styleViolations, traditionalChars } from "./validate";
+import { buildIntroInstructions, buildMonthInstructions, buildMonthPayload, buildTopicInstructions } from "./prompts";
+import { buildCrossInstructions, buildFrameInstructions } from "./frame";
+import { BAZI_STYLE_BANNED } from "./constants";
 import { runWithConcurrency, writeWithFallback } from "./writer";
 
 // ─── 夹具 ─────────────────────────────────────────────
@@ -66,6 +70,15 @@ type AnyPayload = Record<string, any>;
 /** 按输入生成合格输出（只用输入里给的 id 与事实）。 */
 function goodOutput(input: AnyPayload): unknown {
   const task = String(input.task);
+  if (task.includes("逐月提示")) {
+    const any = (input.hits as AnyPayload[]).length > 0;
+    return { months: Array.from({ length: 12 }, (_, i) => ({
+      monthIndex: i + 1, ganzhi: "模型乱写", rangeZh: "1/1–1/2",
+      level: any && i === 2 ? "caution" : any && i === 4 ? "strong" : "steady",
+      textZh: any && i === 2 ? "这个月少出门远行。" : any && i === 4 ? "这个月可以谈合作。" : "平稳，未见明显信号。",
+      ...(any && (i === 2 || i === 4) ? { highlight: true } : {}), hitIds: [],
+    })) };
+  }
   if (task.includes("站长专属附录")) return { notes: input.adminHits.map((h: AnyPayload) => ({ textZh: h.conclusionZh, hitIds: [h.id] })) };
   if (task.includes("开篇")) return { introZh: "开篇总述。", hitIds: input.mustCiteHitIds };
   if (task.includes("多线合看")) return { highlights: [{ labelZh: "最好的一年", titleZh: `${input.spanYears[0]}`, textZh: "说明" }], closingZh: "结语" };
@@ -92,7 +105,6 @@ function goodOutput(input: AnyPayload): unknown {
     overviewZh: any ? "总论。" : "此项本时段未见明显信号",
     years: input.yearHits.map((y: AnyPayload) => ({ year: y.year, textZh: has(y) ? "该年说明" : "此项本时段未见明显信号", hitIds: [...natal, ...y.luckHitIds, ...y.hits.map((h: AnyPayload) => h.id)] })),
     yearScores: input.yearHits.map((y: AnyPayload) => (has(y) ? { year: y.year, score: 80, level: "strong", tagZh: "最好" } : { year: y.year, score: 60, level: "steady", tagZh: "平" })),
-    months: input.yearHits.filter((y: AnyPayload) => input.monthlyYears.includes(y.year)).flatMap((y: AnyPayload) => Array.from({ length: 12 }, (_, i) => ({ year: y.year, monthIndex: i + 1, level: "steady", textZh: "平稳", hitIds: [], ganzhi: "模型乱写", rangeZh: "1/1–1/2" }))),
     windows: [],
     warnings: input.mustWarnHitIds.length ? [{ areaZh: "感情", periodZh: "2028 年", textZh: "留意", preventionZh: "多沟通", hitIds: input.mustWarnHitIds }] : [],
     ...(input.adminHits ? { adminNotes: input.adminHits.map((h: AnyPayload) => ({ textZh: h.conclusionZh, hitIds: [h.id] })) } : {}),
@@ -150,13 +162,18 @@ beforeEach(() => {
   resetBaziRuleTableCacheForTest();
 });
 
+
 // ─── 计价与时段映射 ───────────────────────────────────
 
 describe("计价与时段映射", () => {
   it("报价只来自契约函数；特权标记", () => {
-    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["relationship", "wealth"] })).toEqual({ credits: 120, privileged: false });
-    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"] })).toEqual({ credits: 250, privileged: false });
-    expect(quoteBaziDiagnosis(SUPERVISOR, { span: "luck10", topics: ["relationship", "wealth", "career", "health", "elders", "children"] })).toEqual({ credits: 510, privileged: true });
+    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["relationship", "wealth"] })).toEqual({ credits: 120, privileged: false, monthlyAddonCredits: 240 });
+    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"] })).toEqual({ credits: 250, privileged: false, monthlyAddonCredits: 720 });
+    expect(quoteBaziDiagnosis(SUPERVISOR, { span: "luck10", topics: ["relationship", "wealth", "career", "health", "elders", "children"] })).toEqual({ credits: 510, privileged: true, monthlyAddonCredits: 2400 });
+    // 逐月加购：每月 20，三档 12 / 36 / 120 个月 → 240 / 720 / 2400
+    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["health"], includeMonthly: true })).toEqual({ credits: 110 + 240, privileged: false, monthlyAddonCredits: 240 });
+    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"], includeMonthly: true })).toEqual({ credits: 250 + 720, privileged: false, monthlyAddonCredits: 720 });
+    expect(quoteBaziDiagnosis(USER, { span: "luck10", topics: ["health"], includeMonthly: true })).toEqual({ credits: 460 + 2400, privileged: false, monthlyAddonCredits: 2400 });
     expect(baziDiagnosisCapability(ADMIN)).toEqual({ canIncludeAdminOnly: true });
     expect(baziDiagnosisCapability(SUPERVISOR)).toEqual({ canIncludeAdminOnly: false });
   });
@@ -250,9 +267,9 @@ describe("规则表载入", () => {
     expect(Array.from(store.keys())).toEqual([]);
   });
 
-  it("逐月事实取不到 → 同样不扣费", async () => {
+  it("逐月事实取不到（已加购）→ 同样不扣费", async () => {
     const { deps, charge } = makeDeps({ months: () => { throw new Error("no months"); } });
-    await expect(startBaziDiagnosis(USER, baseInput(), deps)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    await expect(startBaziDiagnosis(USER, baseInput({ includeMonthly: true }), deps)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
     expect(charge).not.toHaveBeenCalled();
   });
 });
@@ -280,10 +297,9 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const rel = view.sections![0]!;
     expect(rel.years.map((y) => y.year)).toEqual([2027, 2028, 2029]);
     expect(rel.yearScores!.map((y) => [y.year, y.level, y.score])).toEqual([[2027, "strong", 80], [2028, "strong", 80], [2029, "steady", 60]]);
-    // year3 → 三年都出逐月，每年 12 个月；干支与起止来自引擎事实，不采信模型写的
-    expect(rel.months).toHaveLength(36);
-    expect(rel.months![0]).toMatchObject({ year: 2027, ganzhi: "甲寅", rangeZh: "2/5–3/5", level: "steady" });
-    expect(rel.months!.some((m) => m.ganzhi === "模型乱写")).toBe(false);
+    // 未加购逐月：不取逐月事实、提示词与输入里没有逐月、结果没有 months
+    expect(rel.months).toBeUndefined();
+    expect(calls.every((c) => !c.instructions.includes("逐月") && !("monthlyYears" in c.input))).toBe(true);
     expect(rel.warnings).toEqual([{ topic: "relationship", areaZh: "感情", periodZh: "2028 年", textZh: "留意", preventionZh: "多沟通" }]);
     expect("adminOnlyZh" in rel).toBe(false);
     // 报告框架：代码回填眉题 / 三行 / 模板号；多线合看格子取各节档位
@@ -305,6 +321,87 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     expect(match).toMatchObject({ unevaluableCount: 1, unevaluableIds: ["U-1"], droppedRuleCount: 1 });
     expect(match.droppedRules[0].ruleId).toBe("BAD-1");
     expect("adminOnlyOtherZh" in view).toBe(false);
+  });
+
+  it("逐月加购（三年档）：按契约加价；按（项 × 年）各一次逐月调用；引擎值回填干支起止；窗口卡由代码从月份里挑；存档记 includeMonthly", async () => {
+    const monthsCalls: number[] = [];
+    const { deps, store, charge, calls } = makeDeps({ months: (_c, y) => { monthsCalls.push(y); return monthFacts(y); } });
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ includeMonthly: true }), deps);
+    await promise;
+    expect(charge.mock.calls[0]![1]).toBe(260 + 720);
+    expect(monthsCalls).toEqual([2027, 2028, 2029]);
+    const monthCalls = calls.filter((c) => String(c.input.task).includes("逐月提示"));
+    expect(monthCalls.map((c) => `${c.input.topic}-${c.input.year}`).sort()).toEqual(["relationship-2027", "relationship-2028", "relationship-2029", "wealth-2027", "wealth-2028", "wealth-2029"]);
+    // 主调用不再要求逐月与窗口卡；逐月调用拿到该项已写好的当年结论
+    const relMain = calls.find((c) => c.input.topic === "relationship" && !String(c.input.task).includes("逐月"))!;
+    expect(relMain.instructions).not.toMatch(/"months"|"windows"/);
+    expect(monthCalls.find((c) => c.input.topic === "relationship" && c.input.year === 2027)!.input.yearNote).toBe("该年说明");
+    const rel = (await getBaziDiagnosis(USER, { jobId }, deps)).sections![0]!;
+    expect(rel.months).toHaveLength(36);
+    expect(rel.months![0]).toMatchObject({ year: 2027, ganzhi: "甲寅", rangeZh: "2/5–3/5", level: "steady" });
+    expect(rel.months!.some((m) => m.ganzhi === "模型乱写" || m.rangeZh === "1/1–1/2")).toBe(false);
+    expect(rel.windows).toEqual([
+      { labelZh: "必守的口", whenZh: "2027 年 4/5–5/5", textZh: "这个月少出门远行。" },
+      { labelZh: "可收的口", whenZh: "2027 年 6/5–7/5", textZh: "这个月可以谈合作。" },
+      { labelZh: "必守的口", whenZh: "2028 年 4/5–5/5", textZh: "这个月少出门远行。" },
+    ]);
+    const req = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/request.json`)!.toString());
+    expect(req).toMatchObject({ includeMonthly: true, monthlyYears: [2027, 2028, 2029], listPrice: 980 });
+    const st = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/state.json`)!.toString());
+    expect(st.calls).toEqual({ done: 2 + 2 * 4 + 1, total: 2 + 2 * 4 + 1 });
+    expect(store.has(`bazi-diagnosis/42/${jobId}/evidence/relationship/months-2028/compose-hop-used.json`)).toBe(true);
+  });
+
+  it("逐月加购（大运档）：十年都出、每项 120 行；调用数 = 2 + 项数 ×（1 + 10）+ 合看；全单并发不超过 3", async () => {
+    let active = 0;
+    let peak = 0;
+    const { deps, calls, charge } = makeDeps();
+    const inner = deps.writer.invoke;
+    deps.writer = { ...deps.writer, invoke: async (...a) => { active += 1; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 2)); try { return await inner(...a); } finally { active -= 1; } } };
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ span: "luck10", includeMonthly: true }), deps);
+    await promise;
+    const v = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(v.status).toBe("done");
+    expect(charge.mock.calls[0]![1]).toBe(450 + 20 + 2400);
+    expect(v.chart!.years).toHaveLength(10);
+    for (const s of v.sections!) {
+      expect(s.months).toHaveLength(120);
+      expect(Array.from(new Set(s.months!.map((m) => m.year)))).toEqual(v.chart!.years);
+    }
+    expect(calls).toHaveLength(2 + 2 * 11 + 1);
+    expect(calls.filter((c) => String(c.input.task).includes("逐月提示"))).toHaveLength(20);
+    expect(peak).toBe(3);
+  });
+
+  it("任一逐月调用三跳全败 → 整单失败、全额退一次", async () => {
+    const { deps, refund } = makeDeps({ invokeImpl: (c) => (String(c.input.task).includes("逐月提示") && c.input.year === 2028 ? "坏" : JSON.stringify(goodOutput(c.input))) });
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ includeMonthly: true }), deps);
+    await promise;
+    const v = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(v).toMatchObject({ status: "failed", refunded: true, chargedCredits: 980 });
+    expect(refund).toHaveBeenCalledTimes(1);
+  });
+
+  it("流式 stage 事件带进度数字（已完成 / 总调用数）", async () => {
+    const { deps } = makeDeps();
+    const inner = deps.writer.invoke;
+    deps.writer = { ...deps.writer, invoke: async (...a) => { await new Promise((r) => setTimeout(r, 5)); return inner(...a); } };
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ includeMonthly: true }), deps);
+    const events: BaziDiagnosisStreamEvent[] = [];
+    await streamBaziDiagnosis(USER, jobId, (e) => events.push(e), { signal: new AbortController().signal, pollMs: 20, coverWaitMs: 10 }, deps);
+    await promise;
+    const progress = events.filter((e) => e.event === "stage" && typeof (e.data as { total?: number }).total === "number").map((e) => e.data as { done: number; total: number });
+    expect(progress.length).toBeGreaterThan(1);
+    expect(progress.every((p) => p.total === 11 && p.done <= p.total)).toBe(true);
+    expect(events.at(-1)!.event).toBe("done");
+  });
+
+  it("未加购不取逐月事实", async () => {
+    const months = vi.fn(monthFacts);
+    const { deps } = makeDeps({ months: (_c, y) => months(y) });
+    const { promise } = await startBaziDiagnosis(USER, baseInput(), deps);
+    await promise;
+    expect(months).not.toHaveBeenCalled();
   });
 
   it("幂等：同 requestId 再开返回同一 jobId，不重复扣、不重复调模型", async () => {
@@ -449,9 +546,8 @@ describe("成文校验", () => {
     topic: "relationship", gender: "male", span: "year3",
     summary: { pillars: { year: "", month: "", day: "", hour: "" }, dayMaster: "", conventionsZh: [], years: [2027, 2028, 2029], luckGanzhi: [] },
     years, hits: filterHitsForAudience(HITS.filter((h) => h.topic === "relationship"), false).hits, includeAdminOnly: false,
-    monthlyYears: [2027, 2028, 2029], monthFacts: facts,
   });
-  const ctx = { span: "year3" as const, monthFacts: facts };
+  const ctx = { span: "year3" as const, includeMonthly: false };
   const good = () => goodOutput(payload as AnyPayload) as AnyPayload;
 
   it("合格输出通过", () => {
@@ -478,13 +574,36 @@ describe("成文校验", () => {
     const o2 = good(); o2.yearScores[2] = { year: 2029, score: 90, level: "strong" };
     expect(() => acceptTopicOutput(o2, payload, "relationship", ctx)).toThrow(/只能是 steady/);
   });
-  it("逐月缺月 / 重复 / 多年 → 判写坏", () => {
-    const o = good(); o.months = o.months.slice(1);
-    expect(() => acceptTopicOutput(o, payload, "relationship", ctx)).toThrow(/2027 年必须恰好 12 条/);
-    const o2 = good(); o2.months[1].monthIndex = 1;
-    expect(() => acceptTopicOutput(o2, payload, "relationship", ctx)).toThrow(/12 条/);
-    const luckCtx = { span: "luck10" as const, monthFacts: facts };
-    expect(() => acceptTopicOutput(good(), payload, "relationship", luckCtx)).toThrow(/只能写 2027、2028 年/);
+  it("主调用写了 months → 判写坏；加购时主调用写的 windows 丢弃", () => {
+    const o = good(); o.months = [{ year: 2027, monthIndex: 1 }];
+    expect(() => acceptTopicOutput(o, payload, "relationship", ctx)).toThrow(/months/);
+    const o2 = good(); o2.windows = [{ labelZh: "可收的口", whenZh: "2027 年", textZh: "可以谈合作。", hitIds: ["REL-1@2027"] }];
+    expect(acceptTopicOutput(o2, payload, "relationship", ctx).windows).toHaveLength(1);
+    expect(acceptTopicOutput(o2, payload, "relationship", { span: "year3", includeMonthly: true }).windows).toBeUndefined();
+  });
+  it("逐月：12 个月不缺不重、依据只取当年、引擎值回填、文风兜底", () => {
+    const mp = buildMonthPayload({ topic: "relationship", gender: "male", year: years[0]!, years, hits: HITS.filter((h) => h.topic === "relationship" && h.sensitivity !== "adminOnly"), facts: facts.get(2027)!, section: { years: [{ year: 2027, textZh: "说明" }] } });
+    expect(mp.allowedHitIds).toEqual(["REL-1@2027"]);
+    const ok = goodOutput(mp as AnyPayload) as AnyPayload;
+    const rows = acceptMonthOutput(ok, mp, facts.get(2027)!);
+    expect(rows).toHaveLength(12);
+    expect(rows[11]).toMatchObject({ year: 2027, ganzhi: "乙丑", rangeZh: "13/5–14/5" });
+    const miss = goodOutput(mp as AnyPayload) as AnyPayload; miss.months = miss.months.slice(1);
+    expect(() => acceptMonthOutput(miss, mp, facts.get(2027)!)).toThrow();
+    const dup = goodOutput(mp as AnyPayload) as AnyPayload; dup.months[1].monthIndex = 1;
+    expect(() => acceptMonthOutput(dup, mp, facts.get(2027)!)).toThrow(/缺 2/);
+    const other = goodOutput(mp as AnyPayload) as AnyPayload; other.months[0].hitIds = ["REL-SOFT@2028"];
+    expect(() => acceptMonthOutput(other, mp, facts.get(2027)!)).toThrow(/不属于该年/);
+    const style = goodOutput(mp as AnyPayload) as AnyPayload; style.months[0].textZh = "综上所述，这个月平稳。";
+    expect(() => acceptMonthOutput(style, mp, facts.get(2027)!)).toThrow(/文风/);
+    const lv = goodOutput(mp as AnyPayload) as AnyPayload; lv.months[0].level = "great";
+    expect(() => acceptMonthOutput(lv, mp, facts.get(2027)!)).toThrow(/结构/);
+  });
+  it("窗口卡：最需防与最强交替、重点月优先、最多 3 张；全平稳不出", () => {
+    const row = (year: number, i: number, level: string, highlight = false) => ({ year, ganzhi: "甲寅", rangeZh: `${i}/1–${i + 1}/1`, level, textZh: `${year}-${i}`, ...(highlight ? { highlight } : {}) }) as never;
+    const w = pickWindowsFromMonths([row(2027, 1, "caution"), row(2027, 2, "strong"), row(2027, 3, "caution", true), row(2028, 4, "strong", true), row(2028, 5, "caution")]);
+    expect(w.map((x) => [x.labelZh, x.textZh])).toEqual([["必守的口", "2027-3"], ["可收的口", "2028-4"], ["必守的口", "2027-1"]]);
+    expect(pickWindowsFromMonths([row(2027, 1, "steady")])).toEqual([]);
   });
   it("引用了别的年份的依据 id、或出现技术名词 → 判写坏", () => {
     const o = good(); o.years[0].hitIds = ["REL-SOFT@2028"];
@@ -572,7 +691,7 @@ describe("大运层命中合并", () => {
     const payload = buildTopicPayload({
       topic: "wealth", gender: "male", span: "year3",
       summary: { pillars: { year: "", month: "", day: "", hour: "" }, dayMaster: "", conventionsZh: [], years: [2027, 2028, 2029], luckGanzhi: [] },
-      years, hits: hs, includeAdminOnly: false, monthlyYears: [2027, 2028, 2029], monthFacts: facts,
+      years, hits: hs, includeAdminOnly: false,
     });
     expect(payload.luckHits.length).toBe(views.length);
     expect(payload.luckHits.length).toBeLessThan(3);
@@ -580,8 +699,77 @@ describe("大运层命中合并", () => {
     expect(payload.yearHits.every((y) => y.hits.length === 0 && y.luckHitIds.length === 1)).toBe(true);
     expect(payload.mustWarnHitIds).toEqual(payload.luckHits.map((h) => h.id));
     const out = goodOutput(payload as AnyPayload) as AnyPayload;
-    expect(acceptTopicOutput(out, payload, "wealth", { span: "year3", monthFacts: facts }).warnings).toHaveLength(1);
+    expect(acceptTopicOutput(out, payload, "wealth", { span: "year3", includeMonthly: false }).warnings).toHaveLength(1);
     out.warnings = [];
-    expect(() => acceptTopicOutput(out, payload, "wealth", { span: "year3", monthFacts: facts })).toThrow(/LK-2@luck/);
+    expect(() => acceptTopicOutput(out, payload, "wealth", { span: "year3", includeMonthly: false })).toThrow(/LK-2@luck/);
+  });
+});
+
+describe("文风与简体兜底", () => {
+  it("禁用表逐条命中即判写坏", () => {
+    const samples: Record<string, string> = {
+      "首先": "首先，这一年钱进得慢。", "其次": "其次要看位子。", "最后": "钱进得慢。最后，位子会动。",
+      "综上所述": "综上所述，今年以守为主。", "总的来说": "总的来说还算顺。", "值得注意的是": "值得注意的是下半年。",
+      "不仅而且更": "不仅钱进得多，而且位子稳，更有贵人帮。", "不是而是连用": "不是钱少，而是花得多；不是没机会，而是没抓住。",
+      "让我们": "让我们一起看看。", "希望这份报告": "希望这份报告对你有用。", "请记住": "请记住，合同多看一遍。",
+      "套词": "这一年在事业层面有变化。", "路径": "做功的路径很清楚。", "破折号": "钱——进得慢——花得快。",
+      "形容词堆叠": "这一年充满机遇与挑战。", "感叹号": "这一年很顺！", "反问开头": "今年能发财吗？要看下半年。", "表情": "今年顺 😊",
+    };
+    for (const [name, text] of Object.entries(samples)) expect(styleViolations(text), name).not.toEqual([]);
+    expect(BAZI_STYLE_BANNED.length).toBeGreaterThanOrEqual(12);
+  });
+  it("正常口语文本通过；单个「最后」「不是……而是」不误伤", () => {
+    const ok = [
+      "这两年钱进得慢，位子倒是要动一动。秋天以后再谈搬家，合同多看一遍再签。",
+      "最后一个月别借钱给人。",
+      "这事不是坏事，而是换个地方出力。",
+      "此项本时段未见明显信号，照平常过就好。",
+    ];
+    for (const t of ok) expect(() => assertCleanText("t", t)).not.toThrow();
+  });
+  it("繁体字达到阈值判写坏；一个字不误伤；干支十神同形字不算", () => {
+    expect(() => assertCleanText("t", "這一年財運不錯")).toThrow(/繁体字（這、財、運、錯）/);
+    expect(traditionalChars("甲子乙丑丙寅 食神 比肩 正官 偏印").count).toBe(0);
+    expect(() => assertCleanText("t", "这一年財来得慢")).not.toThrow();
+  });
+  it("成文里出现套话 → 带原因同跳重写", async () => {
+    let n = 0;
+    const seen: string[] = [];
+    const r = await writeWithFallback({
+      hops: HOPS,
+      invoke: async (hop, ins) => { seen.push(ins); n += 1; return { text: JSON.stringify({ introZh: n === 1 ? "综上所述，这几年以守为主。" : "这几年以守为主，钱慢慢来。", hitIds: [] }), model: hop.modelName }; },
+    }, async () => {}, "指令", {}, (raw) => { const t = (raw as { introZh: string }).introZh; assertCleanText("introZh", t); return t; });
+    expect(r.used).toMatchObject({ hop: 1, rewritten: true });
+    expect(seen[1]).toContain("文风不合要求");
+  });
+  it("全部提示词写明简体中文与文风；不含站长示意原句；未加购不出现逐月", () => {
+    const all = [
+      buildTopicInstructions({ includeAdminOnly: false, includeMonthly: false }),
+      buildTopicInstructions({ includeAdminOnly: true, includeMonthly: true }),
+      buildIntroInstructions(), buildFrameInstructions(), buildCrossInstructions(),
+    ];
+    for (const p of all) {
+      expect(p).toContain("全文使用简体中文");
+      expect(p).toContain("【文风】");
+      expect(p).not.toMatch(/不主进财|一分不押/);
+      expect(traditionalChars(p).count).toBe(0);
+    }
+    expect(all[0]).not.toMatch(/逐月|"months"/);
+    expect(all[1]).not.toMatch(/"months"|"windows"/);
+    expect(buildMonthInstructions()).toContain("全文使用简体中文");
+  });
+  it("代码拼的固定文案（封面眉题、三行、阶段与失败文案）都是简体", async () => {
+    const { deps } = makeDeps();
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput(), deps);
+    await promise;
+    const v = await getBaziDiagnosis(USER, { jobId }, deps);
+    const fixed = [v.frame!.cover.kickerZh, ...v.frame!.cover.metaLines.flatMap((m) => [m.labelZh, m.textZh])].join("");
+    expect(traditionalChars(fixed).count).toBe(0);
+    const events: BaziDiagnosisStreamEvent[] = [];
+    const failed = makeDeps({ invokeImpl: () => "x" });
+    const f = await startBaziDiagnosis(USER, baseInput({ requestId: "21111111-2222-4333-8444-555555555555" }), failed.deps);
+    await f.promise;
+    await streamBaziDiagnosis(USER, f.jobId, (e) => events.push(e), { signal: new AbortController().signal }, failed.deps);
+    expect(traditionalChars(JSON.stringify(events)).count).toBe(0);
   });
 });

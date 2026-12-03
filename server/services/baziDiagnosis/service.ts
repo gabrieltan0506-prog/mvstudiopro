@@ -29,6 +29,7 @@ import {
   BAZI_TOPICS,
   BAZI_TOPIC_LABEL_ZH,
   baziDiagnosisCredits,
+  baziMonthlyAddonCredits,
   baziMonthlyYears,
   type BaziChartSummary,
   type BaziReportFrame,
@@ -54,10 +55,10 @@ import { acceptCrossOutput, acceptFrameOutput, buildCrossInstructions, buildCros
 import { engineMonthsProvider, type BaziMonthFact, type BaziMonthsProvider } from "./months";
 import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchTopicsFor, shouldIncludeAdminOnly } from "./hits";
 import { BaziSpanError, buildChartSummary, prepareBaziChart, type BaziPrepared } from "./input";
-import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
+import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildMonthInstructions, buildMonthPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
 import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable, type LoadedBaziRuleTable } from "./ruleTable";
-import { acceptAdminOtherOutput, acceptIntroOutput, acceptTopicOutput } from "./validate";
-import { realBaziWriterDeps, runWithConcurrency, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
+import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
+import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 
 // ─── 键与路径 ─────────────────────────────────────────
 
@@ -120,8 +121,12 @@ export type BaziJobState = {
   privileged: boolean;
   /** 本单是否含站长专属内容（仅管理员本人 + includeAdminOnly） */
   includeAdminOnly: boolean;
+  /** 逐月细断加购 */
+  includeMonthly: boolean;
   refund: "none" | "pending" | "done";
   failureCode?: BaziFailureCode;
+  /** 成文调用进度（进度条用）：已完成 / 总数；匹配完成后才有总数 */
+  calls?: { done: number; total: number };
   /** 已完成的成文单元（intro / frame / 勾选项 / cross） */
   written: string[];
   ruleTable: { version: string; objectName: string; generation: string; droppedRuleCount?: number };
@@ -314,6 +319,7 @@ async function settleRefund(c: Ctx, state: BaziJobState) {
 
 export const baziQuoteInputSchema = z.object({
   span: z.enum(BAZI_SPANS),
+  includeMonthly: z.boolean().optional(),
   topics: z.array(z.enum(BAZI_TOPICS)).min(1).max(BAZI_TOPICS.length).refine((v) => new Set(v).size === v.length, "勾选项重复"),
 });
 export const baziGetInputSchema = z.object({ jobId: z.string().regex(BAZI_JOB_ID_RE) });
@@ -328,8 +334,16 @@ export class BaziDiagnosisError extends Error {
 
 export type BaziDiagnosisUser = { id: number; role?: string | null };
 
-export function quoteBaziDiagnosis(user: BaziDiagnosisUser, input: z.infer<typeof baziQuoteInputSchema>): { credits: number; privileged: boolean } {
-  return { credits: baziDiagnosisCredits(input.span, input.topics.length), privileged: isPrivilegedUser(user) };
+/** 报价：credits 为标价（契约函数，含逐月加购）；monthlyAddonCredits 为本时段逐月加购价（契约 baziMonthlyAddonCredits）。 */
+export function quoteBaziDiagnosis(
+  user: BaziDiagnosisUser,
+  input: z.infer<typeof baziQuoteInputSchema>,
+): { credits: number; privileged: boolean; monthlyAddonCredits: number } {
+  return {
+    credits: baziDiagnosisCredits(input.span, input.topics.length, input.includeMonthly === true),
+    privileged: isPrivilegedUser(user),
+    monthlyAddonCredits: baziMonthlyAddonCredits(input.span),
+  };
 }
 
 export function baziDiagnosisCapability(user: BaziDiagnosisUser): { canIncludeAdminOnly: boolean } {
@@ -353,6 +367,8 @@ export async function startBaziDiagnosis(
   const prefix = baziJobPrefix(user.id, jobId);
   if (live.has(jobId) || (await c.d.read(`${prefix}/request.json`))) return { jobId };
 
+  const includeMonthly = input.includeMonthly === true;
+
   const nowMs = c.d.now();
   let prepared: BaziPrepared;
   try {
@@ -364,7 +380,7 @@ export async function startBaziDiagnosis(
   }
 
   // 逐月事实（引擎）：取不到同样在扣费之前拦下
-  const monthlyYears = baziMonthlyYears(input.span, prepared.spanYears);
+  const monthlyYears = baziMonthlyYears(input.span, prepared.spanYears, includeMonthly);
   const monthFacts = new Map<number, BaziMonthFact[]>();
   try {
     for (const y of monthlyYears) {
@@ -386,7 +402,7 @@ export async function startBaziDiagnosis(
   }
 
   const privileged = isPrivilegedUser(user);
-  const listPrice = baziDiagnosisCredits(input.span, input.topics.length);
+  const listPrice = baziDiagnosisCredits(input.span, input.topics.length, includeMonthly);
   const price = privileged ? 0 : listPrice;
   if (price > 0 && (await c.d.balance(user.id)).totalAvailable < price) {
     throw new BaziDiagnosisError("PAYMENT_REQUIRED", `积分不足：本次需要 ${price} 积分，请充值后再试`);
@@ -394,14 +410,14 @@ export async function startBaziDiagnosis(
   const includeAdminOnly = shouldIncludeAdminOnly(user, input.includeAdminOnly);
   const now = iso(nowMs);
   const claim = await c.d.createIfAbsent(`${prefix}/request.json`, json({
-    jobId, userId: user.id, requestId: input.requestId, input, includeAdminOnlyEffective: includeAdminOnly, privileged, listPrice, price,
+    jobId, userId: user.id, requestId: input.requestId, input, includeAdminOnlyEffective: includeAdminOnly, includeMonthly, monthlyYears, privileged, listPrice, price,
     startYear: prepared.startYear, spanYears: prepared.spanYears, ruleTableVersion: table.version, engineVersion: ENGINE_VERSION, createdAt: now,
   }), "application/json");
   if (!claim.created) return { jobId };
 
   const state: BaziJobState = {
     jobId, userId: user.id, requestId: input.requestId, status: "queued", stage: "queued", span: input.span, topics: [...input.topics],
-    createdAt: now, updatedAt: now, heartbeatAt: now, instanceId: INSTANCE_ID, listPrice, charged: 0, privileged, includeAdminOnly,
+    createdAt: now, updatedAt: now, heartbeatAt: now, instanceId: INSTANCE_ID, listPrice, charged: 0, privileged, includeAdminOnly, includeMonthly,
     refund: "none", written: [], ruleTable: { version: table.version, objectName: table.objectName, generation: table.generation, droppedRuleCount: table.dropped.length }, engineVersion: ENGINE_VERSION,
   };
   const controller = new AbortController();
@@ -451,8 +467,14 @@ async function runBaziJob(
 ): Promise<void> {
   const { state, controller } = job;
   const prefix = baziJobPrefix(state.userId, state.jobId);
-  const timer = setTimeout(() => controller.abort(new Error("job_timeout")), BAZI_JOB_TIMEOUT_MS);
+  let timer = setTimeout(() => controller.abort(new Error("job_timeout")), BAZI_JOB_TIMEOUT_MS);
   timer.unref?.();
+  /** 总时限按调用数放宽：大运档加购逐月一单可达六七十次调用 */
+  const rearmTimeout = (totalCalls: number) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(new Error("job_timeout")), baziJobTimeoutMs(totalCalls));
+    timer.unref?.();
+  };
   const heartbeat = setInterval(() => {
     state.heartbeatAt = iso(c.d.now());
     void writeState(c, state).catch(() => {});
@@ -505,40 +527,64 @@ async function runBaziJob(
       state.written = [...state.written, unit];
       await writeState(c, state);
     };
-    const tasks: Array<() => Promise<void>> = [
-      async () => {
-        const payload = buildIntroPayload({ gender: input.gender, span: state.span, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic });
-        const r = await writeWithFallback(c.d.writer, saveFor("intro"), buildIntroInstructions(), payload, (raw) => acceptIntroOutput(raw, payload));
-        usedBy.intro = r.used;
-        await c.d.createIfAbsent(`${prefix}/sections/intro.json`, json({ introZh: r.value }), "application/json");
-        job.introZh = r.value;
-        await done("intro");
-      },
-      async () => {
-        const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic });
-        const r = await writeWithFallback(c.d.writer, saveFor("frame"), buildFrameInstructions(), payload,
-          (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics }));
-        usedBy.frame = r.used;
-        await c.d.createIfAbsent(`${prefix}/sections/frame.json`, json(r.value), "application/json");
-        job.frame = r.value;
-        startCoverImage(c, state, r.value);
-        await done("frame");
-      },
-      ...state.topics.map((topic) => async () => {
-        const payload = buildTopicPayload({
-          topic, gender: input.gender, span: state.span, summary, years: prepared.years,
-          hits: grouped.byTopic.get(topic) ?? [], includeAdminOnly: state.includeAdminOnly,
-          monthlyYears: monthly.monthlyYears, monthFacts: monthly.monthFacts,
-        });
-        const r = await writeWithFallback(c.d.writer, saveFor(topic), buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length }), payload,
-          (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, monthFacts: monthly.monthFacts }));
-        usedBy[topic] = r.used;
-        await c.d.createIfAbsent(`${prefix}/sections/${topic}.json`, json(r.value), "application/json");
-        job.sections.set(topic, r.value);
-        await done(topic);
-      }),
-    ];
-    await runWithConcurrency(BAZI_WRITE_CONCURRENCY, tasks, controller.signal);
+    // 进度：开篇 + 框架 + 每项主调用 +（加购）每项 × 每年逐月 +（两项以上）合看 +（站长附录）
+    const monthYears = prepared.years.filter((y) => monthly.monthlyYears.includes(y.year));
+    const adminOtherPayload = state.includeAdminOnly ? buildAdminOtherPayload({ years: prepared.years, background: grouped.background }) : null;
+    const total = 2 + state.topics.length * (1 + monthYears.length) + (state.topics.length >= 2 ? 1 : 0) + (adminOtherPayload?.adminHits.length ? 1 : 0);
+    state.calls = { done: 0, total };
+    await writeState(c, state);
+    rearmTimeout(total);
+    // 全单共用一个限流器（并发上限 BAZI_WRITE_CONCURRENCY），逐月调用在该项主调用写完后再入队
+    const limit = createLimiter(BAZI_WRITE_CONCURRENCY, controller.signal);
+    const call = async <T>(unit: string, instructions: string, payload: unknown, accept: (raw: unknown) => T): Promise<T> => {
+      const r = await limit(() => writeWithFallback(c.d.writer, saveFor(unit), instructions, payload, accept));
+      usedBy[unit] = r.used;
+      if (state.status === "running" && state.calls) {
+        state.calls = { done: state.calls.done + 1, total: state.calls.total };
+        await writeState(c, state);
+      }
+      return r.value;
+    };
+
+    const introTask = async () => {
+      const payload = buildIntroPayload({ gender: input.gender, span: state.span, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic });
+      const value = await call("intro", buildIntroInstructions(), payload, (raw) => acceptIntroOutput(raw, payload));
+      await c.d.createIfAbsent(`${prefix}/sections/intro.json`, json({ introZh: value }), "application/json");
+      job.introZh = value;
+      await done("intro");
+    };
+    const frameTask = async () => {
+      const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic });
+      const value = await call("frame", buildFrameInstructions(), payload,
+        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics }));
+      await c.d.createIfAbsent(`${prefix}/sections/frame.json`, json(value), "application/json");
+      job.frame = value;
+      startCoverImage(c, state, value);
+      await done("frame");
+    };
+    const topicTask = async (topic: BaziTopic) => {
+      const topicHits = grouped.byTopic.get(topic) ?? [];
+      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly });
+      let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly }), payload,
+        (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly }));
+      if (monthYears.length) {
+        // 逐月：按年各一次调用（输入含该项已写好的当年结论）；section 等该项全部月份完成后才推
+        const rows = await Promise.all(monthYears.map(async (y) => {
+          const facts = monthly.monthFacts.get(y.year) ?? [];
+          const mp = buildMonthPayload({ topic, gender: input.gender, year: y, years: prepared.years, hits: topicHits, facts, section });
+          const months = await call(`${topic}/months-${y.year}`, buildMonthInstructions(), mp, (raw) => acceptMonthOutput(raw, mp, facts));
+          await c.d.createIfAbsent(`${prefix}/sections/${topic}-months-${y.year}.json`, json(months), "application/json");
+          return months;
+        }));
+        const months = rows.flat();
+        const windows = pickWindowsFromMonths(months);
+        section = { ...section, months, ...(windows.length ? { windows } : {}) };
+      }
+      await c.d.createIfAbsent(`${prefix}/sections/${topic}.json`, json(section), "application/json");
+      job.sections.set(topic, section);
+      await done(topic);
+    };
+    await Promise.all([introTask(), frameTask(), ...state.topics.map(topicTask)]);
     const sections = state.topics.map((t) => job.sections.get(t)!);
 
     // 多线合看：勾选两项以上才出；格子取各节 yearScores，模型只写重点卡与结语（需各节完成后才能写，故单独一次调用）
@@ -546,24 +592,22 @@ async function runBaziJob(
     if (state.topics.length >= 2) {
       await stage("crossing");
       const payload = buildCrossPayload(prepared.spanYears, sections);
-      const r = await writeWithFallback(c.d.writer, saveFor("cross"), buildCrossInstructions(), payload, (raw) => acceptCrossOutput(raw, prepared.spanYears, sections));
-      usedBy.cross = r.used;
-      await c.d.createIfAbsent(`${prefix}/sections/cross.json`, json(r.value), "application/json");
-      frame = { ...frame, cross: r.value };
-      job.frame = { ...(job.frame ?? frame), cross: r.value };
+      const cross = await call("cross", buildCrossInstructions(), payload, (raw) => acceptCrossOutput(raw, prepared.spanYears, sections));
+      await c.d.createIfAbsent(`${prefix}/sections/cross.json`, json(cross), "application/json");
+      frame = { ...frame, cross };
+      job.frame = { ...(job.frame ?? frame), cross };
       await done("cross");
     }
 
     // 站长专属 · 不属于任何勾选项：仅管理员本人 + includeAdminOnly 且确有此类命中时单独一次调用
     let adminOnlyOtherZh: string[] | undefined;
-    if (state.includeAdminOnly) {
-      const payload = buildAdminOtherPayload({ years: prepared.years, background: grouped.background });
-      if (payload.adminHits.length) {
+    if (adminOtherPayload?.adminHits.length) {
+      const payload = adminOtherPayload;
+      {
         await stage("appendix");
-        const r = await writeWithFallback(c.d.writer, saveFor("admin-other"), buildAdminOtherInstructions(), payload, (raw) => acceptAdminOtherOutput(raw, payload));
-        usedBy["admin-other"] = r.used;
-        await c.d.createIfAbsent(`${prefix}/sections/admin-other.json`, json({ adminOnlyOtherZh: r.value }), "application/json");
-        adminOnlyOtherZh = r.value;
+        const notes = await call("admin-other", buildAdminOtherInstructions(), payload, (raw) => acceptAdminOtherOutput(raw, payload));
+        await c.d.createIfAbsent(`${prefix}/sections/admin-other.json`, json({ adminOnlyOtherZh: notes }), "application/json");
+        adminOnlyOtherZh = notes;
         await done("admin-other");
       }
     }
@@ -630,6 +674,11 @@ async function withCoverImage(c: Ctx, prefix: string, frame: BaziReportFrame | u
   return { ...frame, cover: { ...frame.cover, imageUrl: fresh || img.imageUrl } };
 }
 
+/** 单任务总时限：基础时限与「10 分钟 + 每轮（并发上限个调用）3 分钟」取大。 */
+export function baziJobTimeoutMs(totalCalls: number): number {
+  return Math.max(BAZI_JOB_TIMEOUT_MS, 10 * 60_000 + Math.ceil(totalCalls / BAZI_WRITE_CONCURRENCY) * 3 * 60_000);
+}
+
 function errorText(state: BaziJobState): string {
   const base = FAILURE_TEXT[state.failureCode ?? "internal"];
   if (state.charged > 0 && state.refund === "done") return `${base}（积分已全额退回）`;
@@ -666,21 +715,21 @@ function sectionForViewer(section: BaziTopicSection, user: BaziDiagnosisUser, st
   return adminOnlyZh?.length && state.includeAdminOnly && isAdminSelf(user) ? { ...rest, adminOnlyZh } : rest;
 }
 
-type Snapshot = { state: BaziJobState; view: BaziDiagnosisView; stageLabelZh: string };
+type Snapshot = { state: BaziJobState; view: BaziDiagnosisView; stageLabelZh: string; progress?: { done: number; total: number } };
 
 async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise<Snapshot> {
   const state = await loadState(c, user.id, jobId);
   if (!state) throw new BaziDiagnosisError("NOT_FOUND", "找不到这次诊断");
   const prefix = baziJobPrefix(user.id, jobId);
   const base: BaziDiagnosisView = { jobId: state.jobId, status: state.status, span: state.span, topics: state.topics, chargedCredits: state.charged };
-  const progress = state.stage === "writing" ? `（已完成 ${state.written.length}/${state.topics.length + 2}）` : "";
-  const stageLabelZh = `${STAGE_LABEL_ZH[state.stage] ?? STAGE_LABEL_ZH.queued}${progress}`;
+  const stageLabelZh = STAGE_LABEL_ZH[state.stage] ?? STAGE_LABEL_ZH.queued;
+  const progress = state.calls ? { done: state.calls.done, total: state.calls.total } : undefined;
 
   if (state.status === "done") {
     const stored = await readJson<BaziStoredResult>(c.d, `${prefix}/result.json`);
-    if (!stored) return { state, stageLabelZh, view: { ...base, status: "failed", errorZh: FAILURE_TEXT.internal } };
+    if (!stored) return { state, stageLabelZh, progress, view: { ...base, status: "failed", errorZh: FAILURE_TEXT.internal } };
     return {
-      state, stageLabelZh,
+      state, stageLabelZh, progress,
       view: {
         ...base, chart: stored.chart, introZh: stored.introZh,
         ...(stored.frame ? { frame: await withCoverImage(c, prefix, stored.frame) } : {}),
@@ -691,7 +740,7 @@ async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise
     };
   }
   if (state.status === "failed") {
-    return { state, stageLabelZh, view: { ...base, errorZh: errorText(state), refunded: state.charged > 0 && state.refund === "done" } };
+    return { state, stageLabelZh, progress, view: { ...base, errorZh: errorText(state), refunded: state.charged > 0 && state.refund === "done" } };
   }
   // 进行中：返回已完成的部分（本机有就读内存，否则读存档，跨机也能续）
   const mem = live.get(jobId);
@@ -711,7 +760,7 @@ async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise
     sections = parts.filter((s): s is BaziTopicSection => !!s);
   }
   return {
-    state, stageLabelZh,
+    state, stageLabelZh, progress,
     view: {
       ...base,
       ...(chart ? { chart } : {}),
@@ -740,7 +789,7 @@ export async function streamBaziDiagnosis(
   deps: Partial<BaziDiagnosisDeps> = {},
 ): Promise<void> {
   const c = ctxOf(deps);
-  const until = c.d.now() + (opts.maxMs ?? 30 * 60_000);
+  const until = c.d.now() + (opts.maxMs ?? 3 * 3600_000);
   let sentChart = false;
   let sentIntro = false;
   let sentFrame = false;
@@ -751,9 +800,10 @@ export async function streamBaziDiagnosis(
     const snap = await snapshot(c, user, jobId);
     const v = snap.view;
     if (v.chart && !sentChart) { emit({ event: "chart", data: v.chart }); sentChart = true; }
-    if ((v.status === "queued" || v.status === "running") && snap.stageLabelZh !== lastStage) {
-      emit({ event: "stage", data: { labelZh: snap.stageLabelZh } });
-      lastStage = snap.stageLabelZh;
+    const stageKey = `${snap.stageLabelZh}|${snap.progress?.done ?? ""}/${snap.progress?.total ?? ""}`;
+    if ((v.status === "queued" || v.status === "running") && stageKey !== lastStage) {
+      emit({ event: "stage", data: { labelZh: snap.stageLabelZh, ...(snap.progress ? { done: snap.progress.done, total: snap.progress.total } : {}) } });
+      lastStage = stageKey;
     }
     if (v.frame && !sentFrame) { emit({ event: "frame", data: v.frame }); sentFrame = true; }
     if (v.frame?.cover.imageUrl && !sentCover) { emit({ event: "cover_image", data: { imageUrl: v.frame.cover.imageUrl } }); sentCover = true; }
