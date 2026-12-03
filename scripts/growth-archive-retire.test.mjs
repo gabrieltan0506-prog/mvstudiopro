@@ -345,3 +345,56 @@ for(const [label,damage,field] of [
   assert(row.keptFiles>=1);assert(fs.existsSync(f.douyin));
  }
 });
+
+// 2026-10 早期旧格式清单（无 inventory）的B站标记桶：剩余来源只在私有冷备归档真实内容证明标记清单后才删。
+import {verifyCleanupEvidenceWithArchives} from './growth-archive-cleanup.mjs';
+function legacyManifestBucket(t,{markerEdit}={}){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'growth-retire-legacy-manifest-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const store=path.join(root,'store'),evidence=path.join(root,'receipts'),tmp=path.join(root,'tmp'),source=path.join(root,'source');
+ const dir='2026-10-06-00',releaseTag='growth-archive-2026-10-06';fs.mkdirSync(tmp);
+ for(const d of [dir,'2026-10-07-00','2026-10-08-00'])fs.mkdirSync(path.join(store,'archive',d),{recursive:true});
+ fs.mkdirSync(path.join(source,dir),{recursive:true});
+ const inventory=['bilibili-feed.json.gz','douyin-a.json.gz','xiaohongshu-b.json.gz'].map((name,i)=>{
+  const b=gzipSync(JSON.stringify({items:Array.from({length:i},(_,n)=>({n}))}));fs.writeFileSync(path.join(source,dir,name),b);
+  if(i)fs.writeFileSync(path.join(store,'archive',dir,name),b);return {path:name,bytes:b.length,sha256:sha(b),items:i};});
+ const bundle=path.join(root,'bundle.tar.gz');execFileSync('tar',['-czf',bundle,'-C',source,dir],{env:{...process.env,COPYFILE_DISABLE:'1'}});
+ const b=fs.readFileSync(bundle),assetName=`archive-${dir}.tar.gz`,remote=new Map([[assetName,b]]);
+ const manifest={schemaVersion:1,dir,sourceFingerprint:sha('legacy'),archive:{assetName,bytes:b.length,sha256:sha(b)},parts:[{index:0,assetName,bytes:b.length,sha256:sha(b)}]};
+ const raw=Buffer.from(JSON.stringify(manifest,null,2));remote.set(`archive-${dir}.manifest.json`,raw);
+ const recorded=structuredClone(inventory);markerEdit?.(recorded);
+ fs.mkdirSync(path.join(store,'.growth-archive-retired'));
+ const markerFile=path.join(store,'.growth-archive-retired',dir+'.json');
+ fs.writeFileSync(markerFile,JSON.stringify({schemaVersion:1,dir,platform:'bilibili',receiptSha256:'b'.repeat(64),
+  restore:{dir,releaseTag,manifestSha256:sha(raw),archiveSha256:sha(b),manifestBase64:raw.toString('base64'),manifest,inventory:recorded}}));
+ const gh=args=>{if(args[0]==='repo')return JSON.stringify({nameWithOwner:'gabrieltan0506-prog/mvstudiopro-growth-data',isPrivate:true});
+  if(args.at(-1).endsWith('releases?per_page=100'))return JSON.stringify([[{tag_name:releaseTag,id:445553164}]]);
+  return JSON.stringify([[...remote].map(([name,v])=>({name,state:'uploaded',size:v.length,digest:`sha256:${sha(v)}`}))]);};
+ const fetchAsset=async(tag,name)=>{assert.equal(tag,releaseTag);return remote.has(name)?new Response(remote.get(name)):new Response(null,{status:404});};
+ const run=verifyEvidence=>retireLegacyMarkedArchives({schemaVersion:1,mode:'legacy-retired-markers',batchId:'91-1'},
+  {root:store,receiptsRoot:evidence,repository:'gabrieltan0506-prog/mvstudiopro-growth-data',
+   verifyEvidence:verifyEvidence||(receipt=>verifyCleanupEvidenceWithArchives(receipt,gh,{fetchAsset,temporaryRoot:tmp}))});
+ const file=name=>path.join(store,'archive',dir,name);
+ return {dir,store,tmp,gh,markerFile,run,file};
+}
+test('旧格式清单B站标记桶：归档实证一致即逐文件退役并升级标记',async t=>{
+ const f=legacyManifestBucket(t);
+ const result=await f.run();
+ assert.equal(result.completed,true,JSON.stringify(result));
+ assert.deepEqual(result.buckets.map(({evidenceDirectory,removedLogicalBytes,...row})=>row),[{dir:f.dir,state:'retired',retirementCompleted:true,removedFiles:2,keptFiles:0,keptBytes:0}]);
+ assert(!fs.existsSync(f.file('douyin-a.json.gz')));assert(!fs.existsSync(f.file('xiaohongshu-b.json.gz')));
+ const marker=JSON.parse(fs.readFileSync(f.markerFile,'utf8'));assert.equal(marker.platform,'verified-archives');assert.equal(marker.state,'completed');
+ assert.deepEqual(fs.readdirSync(f.tmp),[]);
+});
+test('旧格式清单B站标记桶：无归档实证或标记清单与归档不符时一个都不删',async t=>{
+ const a=legacyManifestBucket(t);
+ const r1=await a.run(receipt=>verifyCleanupEvidence(receipt,a.gh));
+ assert.equal(r1.completed,false);assert.equal(r1.buckets[0].state,'failed');assert.match(r1.buckets[0].error,/cleanup_legacy_archive_proof_required/);
+ assert(fs.existsSync(a.file('douyin-a.json.gz')));assert(fs.existsSync(a.file('xiaohongshu-b.json.gz')));
+ assert.equal(JSON.parse(fs.readFileSync(a.markerFile,'utf8')).platform,'bilibili');
+ // 标记清单多记了一个归档里没有的文件：整份清单不可信，同桶一致文件也不删。
+ const b=legacyManifestBucket(t,{markerEdit:r=>r.push({path:'douyin-ghost.json.gz',bytes:9,sha256:'c'.repeat(64),items:0})});
+ const r2=await b.run();
+ assert.equal(r2.completed,false);assert.match(r2.buckets[0].error,/cleanup_legacy_archive_inventory_mismatch/);
+ assert(fs.existsSync(b.file('douyin-a.json.gz')));assert(fs.existsSync(b.file('xiaohongshu-b.json.gz')));
+ assert.equal(JSON.parse(fs.readFileSync(b.markerFile,'utf8')).platform,'bilibili');assert.deepEqual(fs.readdirSync(b.tmp),[]);
+});

@@ -1,9 +1,15 @@
 // Build a deletion proposal only after an isolated restore of the exact published
 // revision. This does not delete source data or authorize deletion.
 import fs from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { restoreGrowthArchive, parseGrowthArchiveManifest } from '../shared/growthArchiveRestore.mjs';
 import { createGrowthPrivateAssetFetch } from '../shared/growthPrivateAssetFetch.mjs';
 import { privateGrowthBackupTarget, runBackupGh } from './growth-backup-target.mjs';
@@ -58,13 +64,103 @@ export async function cleanupMetadataTransport(repository, tags, {env=process.en
     return inventories.get(endpoint);
   };
 }
-export async function verifyCleanupEvidenceOnFly(receipt, dependencies) {
+export async function verifyCleanupEvidenceOnFly(receipt, dependencies={}) {
   const gh=await cleanupMetadataTransport(receipt.repository,(receipt.backup?.assets || []).map(a=>a.releaseTag),dependencies);
-  return verifyCleanupEvidence(receipt,gh);
+  const env=dependencies.env || process.env;
+  const fetchAsset=dependencies.fetchAsset || (()=>{
+    const privateFetch=createGrowthPrivateAssetFetch({repository:receipt.repository,token:env.GROWTH_BACKUP_GITHUB_TOKEN,
+      ...(dependencies.fetchImpl ? {fetchImpl:dependencies.fetchImpl} : {})});
+    return (tag,name)=>privateFetch(`https://github.com/${receipt.repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(name)}`,
+      {signal:AbortSignal.any([...(dependencies.signal ? [dependencies.signal] : []),AbortSignal.timeout(180_000)])});
+  })();
+  return verifyCleanupEvidenceWithArchives(receipt,gh,{fetchAsset,temporaryRoot:dependencies.temporaryRoot,signal:dependencies.signal});
 }
 
-// Read API metadata only: no asset bytes, redirects or credentials in reports.
-export function verifyCleanupEvidence(receipt, rawGh = runBackupGh) {
+// 旧格式清单（2026-10 早期发布，只有 schemaVersion/dir/sourceFingerprint/archive/parts，没有 inventory）。
+// 新发布器（growth-archive-publish.mjs）总是写 inventory；缺 inventory 的清单只有在「键集合恰为旧格式」
+// 且回执来自旧B站标记（legacy-marker-restore）时才走归档实证，其余一律按缺清单拒绝。
+const LEGACY_MANIFEST_KEYS='archive,dir,parts,schemaVersion,sourceFingerprint';
+const LEGACY_EVIDENCE_SOURCE='legacy-marker-restore';
+const validator=fileURLToPath(new URL('./validate-growth-archive.py',import.meta.url));
+const execFileAsync=promisify(execFile);
+// 归档实证只能由本模块真实下载并逐片核验后产生；外部构造的对象不被接受。
+const archiveAttestations=new WeakSet();
+const isLegacyManifestValue=value=>!!value && typeof value==='object' && !Array.isArray(value)
+  && Object.keys(value).sort().join(',')===LEGACY_MANIFEST_KEYS;
+function legacyRestoreManifest(receipt, proof) {
+  const raw=Buffer.from(proof?.manifestBase64 || '','base64');
+  let value;try{value=JSON.parse(raw.toString('utf8'));}catch{return null;}
+  if(Object.hasOwn(value || {},'inventory'))return null;
+  if(receipt?.evidenceSource!==LEGACY_EVIDENCE_SOURCE || !isLegacyManifestValue(value))throw Error('cleanup_manifest_inventory_required');
+  return {raw,value};
+}
+const inventoryKey=rows=>JSON.stringify(rows.map(row=>[row.path,row.bytes,row.sha256]).sort((a,b)=>a[0].localeCompare(b[0],'en')));
+function sameArchiveInventory(recorded, archive) {
+  if(!Array.isArray(recorded) || recorded.length!==archive.length)return false;
+  const byPath=new Map(archive.map(row=>[row.path,row]));
+  if(byPath.size!==archive.length || new Set(recorded.map(row=>row?.path)).size!==recorded.length)return false;
+  for(const row of recorded) {
+    const actual=byPath.get(row?.path);
+    if(!actual || row.bytes!==actual.bytes || row.sha256!==actual.sha256)return false;
+    // items 由内容决定、已被 sha256 约束；标记里若记录了 items 也必须一致。
+    if(row.items!==undefined && row.items!==actual.items)return false;
+  }
+  return inventoryKey(recorded)===inventoryKey(archive);
+}
+
+/** 旧格式清单：从私有冷备仓库下载归档分片，逐片核对清单 bytes/sha256，再用发布同款校验器读出真实条目。 */
+export async function proveLegacyArchiveInventories(receipt, {fetchAsset,temporaryRoot=os.tmpdir(),signal}={}) {
+  const attested=new Map();
+  for (const proof of receipt?.backup?.restores || []) {
+    const legacy=legacyRestoreManifest(receipt,proof);
+    if(!legacy)continue;
+    if(typeof fetchAsset!=='function')throw Error('cleanup_legacy_archive_fetch_required');
+    if(!dirPattern.test(proof.dir) || !tagPattern.test(proof.releaseTag) || attested.has(proof.dir)
+        || sha(legacy.raw)!==proof.manifestSha256)throw Error('cleanup_restore_invalid');
+    const manifest=parseGrowthArchiveManifest(legacy.value,proof.dir);
+    if(manifest.archive.sha256!==proof.archiveSha256)throw Error('cleanup_restore_manifest_mismatch');
+    signal?.throwIfAborted();
+    const scratch=await fs.mkdtemp(path.join(temporaryRoot,'cleanup-legacy-archive-'));
+    try {
+      const whole=createHash('sha256'),files=[];
+      for (const part of manifest.parts) {
+        signal?.throwIfAborted();
+        const response=await fetchAsset(proof.releaseTag,part.assetName);
+        if(!response?.ok || !response.body)throw Error(`cleanup_legacy_archive_part_missing:${part.assetName}`);
+        const file=path.join(scratch,`part-${part.index}`),digest=createHash('sha256');let bytes=0;
+        await pipeline(Readable.fromWeb(response.body),new Transform({transform(chunk,_enc,done){
+          bytes+=chunk.length;
+          if(bytes>part.bytes)return done(Error(`cleanup_legacy_archive_part_mismatch:${part.assetName}`));
+          digest.update(chunk);whole.update(chunk);done(null,chunk);
+        }}),createWriteStream(file,{flags:'wx',mode:0o600}));
+        if(bytes!==part.bytes || digest.digest('hex')!==part.sha256)throw Error(`cleanup_legacy_archive_part_mismatch:${part.assetName}`);
+        files.push(file);
+      }
+      if(whole.digest('hex')!==manifest.archive.sha256)throw Error(`cleanup_legacy_archive_mismatch:${proof.dir}`);
+      let verified;
+      try {
+        const {stdout}=await execFileAsync('python3',[validator,proof.dir,...files],{maxBuffer:32*1024*1024,signal});
+        verified=JSON.parse(stdout);
+      } catch(error) { if(signal?.aborted)throw error; throw Error(`cleanup_legacy_archive_invalid:${proof.dir}`); }
+      if(verified?.dir!==proof.dir || !Array.isArray(verified.inventory) || !verified.inventory.length)
+        throw Error(`cleanup_legacy_archive_invalid:${proof.dir}`);
+      const attestation=Object.freeze({dir:proof.dir,releaseTag:proof.releaseTag,manifestSha256:proof.manifestSha256,
+        archiveSha256:manifest.archive.sha256,inventory:Object.freeze(verified.inventory.map(row=>Object.freeze({...row})))});
+      archiveAttestations.add(attestation);
+      attested.set(proof.dir,attestation);
+    } finally { await fs.rm(scratch,{recursive:true,force:true}); }
+  }
+  return attested;
+}
+export async function verifyCleanupEvidenceWithArchives(receipt, rawGh, options={}) {
+  // 先核远端元数据（资产缺失/被改直接报原错误），再为旧格式清单下载实证，最后完整复核。
+  verifyRemoteBackupAssets(receipt, rawGh);
+  const archiveInventories=await proveLegacyArchiveInventories(receipt,options);
+  return verifyCleanupEvidence(receipt,rawGh,{archiveInventories});
+}
+
+// 远端冷备资产元数据仍与回执一致（仅读 API 元数据）。
+function verifyRemoteBackupAssets(receipt, rawGh) {
   if (receipt?.schemaVersion !== 1 || receipt.evidenceKind !== 'remote-restore'
       || !Array.isArray(receipt.files) || !receipt.files.length
       || !Array.isArray(receipt.backup?.assets) || !receipt.backup.assets.length
@@ -91,17 +187,37 @@ export function verifyCleanupEvidence(receipt, rawGh = runBackupGh) {
     if (rows.length !== 1 || rows[0].state !== 'uploaded' || rows[0].size !== asset.bytes
         || rows[0].digest !== `sha256:${asset.sha256}`) throw Error(`cleanup_remote_asset_changed:${asset.name}`);
   }
+  return { member };
+}
+
+// Read API metadata only: no asset bytes, redirects or credentials in reports.
+// Legacy manifests without inventory additionally need an archive attestation from proveLegacyArchiveInventories.
+export function verifyCleanupEvidence(receipt, rawGh = runBackupGh, {archiveInventories}={}) {
+  const { member } = verifyRemoteBackupAssets(receipt, rawGh);
   const restored = [], dirs = new Set();
   for (const proof of receipt.backup.restores) {
     if (!dirPattern.test(proof.dir) || dirs.has(proof.dir) || !hash(proof.manifestSha256)
         || !hash(proof.archiveSha256) || !Array.isArray(proof.inventory)) throw Error('cleanup_restore_invalid');
     dirs.add(proof.dir);
-    const manifest = parseGrowthArchiveManifest(proof.manifest, proof.dir);
     // Exact bytes of the fetched manifest are retained as base64, not reserialized.
     const raw = Buffer.from(proof.manifestBase64 || '', 'base64');
-    if (sha(raw) !== proof.manifestSha256 || JSON.stringify(JSON.parse(raw)) !== JSON.stringify(proof.manifest)
-        || manifest.archive.sha256 !== proof.archiveSha256
-        || canonical(proof.inventory) !== canonical(manifest.inventory || [])) throw Error('cleanup_restore_manifest_mismatch');
+    const legacy = legacyRestoreManifest(receipt, proof);
+    // 旧标记可能未存 restore.manifest；此时以已绑定 sha256 的原字节为准（远端资产摘要下方再核）。
+    const recorded = legacy && proof.manifest === undefined ? legacy.value : proof.manifest;
+    const manifest = parseGrowthArchiveManifest(recorded, proof.dir);
+    if (sha(raw) !== proof.manifestSha256 || JSON.stringify(JSON.parse(raw)) !== JSON.stringify(recorded)
+        || manifest.archive.sha256 !== proof.archiveSha256) throw Error('cleanup_restore_manifest_mismatch');
+    if (!legacy) {
+      if (!manifest.inventory || canonical(proof.inventory) !== canonical(manifest.inventory))
+        throw Error('cleanup_restore_manifest_mismatch');
+    } else {
+      // 清单无 inventory：标记记录的逐文件清单必须与（字节已按清单核对的）归档真实内容完全一致。
+      const attestation = archiveInventories?.get?.(proof.dir);
+      if (!attestation || !archiveAttestations.has(attestation) || attestation.releaseTag !== proof.releaseTag
+          || attestation.manifestSha256 !== proof.manifestSha256 || attestation.archiveSha256 !== proof.archiveSha256)
+        throw Error('cleanup_legacy_archive_proof_required');
+      if (!sameArchiveInventory(proof.inventory, attestation.inventory)) throw Error('cleanup_legacy_archive_inventory_mismatch');
+    }
     const expectedAssets = [{ name:`archive-${proof.dir}.manifest.json`, bytes:raw.length, sha256:proof.manifestSha256 },
       ...manifest.parts.map(p => ({name:p.assetName,bytes:p.bytes,sha256:p.sha256}))];
     for (const asset of expectedAssets) {

@@ -4,7 +4,7 @@ name: Growth Backup
 # 改频率必须两条一起改，只改本文件会再次出现「约每小时传一次」的观感（事故 #994）。
 on:
   schedule:
-    # 每 3 小时（UTC :00）。必须与 growth-archive-offload 的 30 */3 同频，错开 30 分钟。
+    # 每 6 小时（UTC 04:17/10:17/16:17/22:17）。必须与 growth-archive-offload 的 47 4,10,16,22 同频，错开 30 分钟。
     - cron: "17 4,10,16,22 * * *"  # 每 6 小时（1118 站长定，原为 1113 的每 12 小时；仓库是公开的，Actions 不计分钟）；避开 UTC 19–20 点采集繁忙段；非整点：GitHub 整点 cron 常被丢班
   workflow_dispatch:
 
