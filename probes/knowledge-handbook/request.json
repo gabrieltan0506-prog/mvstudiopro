@@ -1,6 +1,7 @@
 {
-  "id": "clr-stop-1204a",
-  "action": "stop",
+  "id": "clr-run-1204d",
+  "action": "start",
+  "script": "probes/course-lecture-read/entry.mts",
   "machine": "7812595b294778",
-  "config": { "targetId": "clr-run-1204c" }
+  "config": { "course": "bazi44", "mode": "run", "lessons": "L22-L44", "fps": 3, "routes": ["vertex"], "concurrency": 15 }
 }
