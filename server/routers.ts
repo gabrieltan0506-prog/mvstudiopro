@@ -6,6 +6,7 @@ import { knowledgePublicationPublicError, knowledgePublicationFailureMessage } f
 import { knowledgePublicationContextSchema } from "../shared/knowledgePublication";
 import { assembleConcreteTrendReport } from "../shared/concreteTrendReport";
 import { guaikeiRouter } from "./routers/guaikei";
+import { courseMaterialRouter } from "./routers/courseMaterial";
 import { guaikeiReportRefsSchema } from "../shared/guaikei";
 import { readGuaikeiCollectionStatus, guaikeiCollectionAnomalies } from "./growth/guaikei/collectionStatus";
 import { prepareGuaikeiTrendSnapshot, combineGuaikeiTrendEvidence, assertGuaikeiTrendSnapshot, recordGuaikeiReportOutcomes, guaikeiReportOutcomeRows } from "./services/guaikeiTrendEvidence";
@@ -3037,6 +3038,7 @@ function sanitizePdfHtmlOrThrow(html: string): string {
 
 export const appRouter = router({
   guaikei: guaikeiRouter,
+  courseMaterial: courseMaterialRouter,
   codeMotion: codeMotionRouter,
   codeMotionProduction: codeMotionProductionRouter,
   fileConversion: fileConversionRouter,
