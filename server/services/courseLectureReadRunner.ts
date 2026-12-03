@@ -24,11 +24,27 @@ import { estimateGeminiCarbonTokens, planGeminiCarbonCreate } from "./geminiCarb
 import { readGeminiUsage, addGeminiUsage, EMPTY_GEMINI_USAGE, type GeminiCarbonUsage } from "../../shared/geminiCarbon";
 import { GEMINI_TWO_HOP_RATE_LIMIT_BACKOFF_MS, GEMINI_TRANSCRIPTION_TEMPERATURE } from "../gemini-audio";
 import {
+  COURSE_LECTURE_FRAMES_RESPONSE_SCHEMA,
+  COURSE_LECTURE_FRAMES_TEMP_ROOT,
+  COURSE_LECTURE_FRAMES_TOKENS_PER_IMAGE,
   COURSE_LECTURE_READ_MAX_OUTPUT_TOKENS,
   COURSE_LECTURE_READ_PROMPT_VERSION,
   COURSE_LECTURE_RESPONSE_SCHEMA,
+  COURSE_LECTURE_TRANSCRIPT_RESPONSE_SCHEMA,
+  buildCourseLectureFramesPrompt,
   buildCourseLectureReadPrompt,
   buildCourseLectureRepairPrompt,
+  buildCourseLectureTranscriptPrompt,
+  courseLectureFramesTempPrefix,
+  isCourseLectureSafetyBlock,
+  mergeCourseLectureFrameBatches,
+  planCourseLectureFrameBatches,
+  validateCourseLectureFramesResult,
+  validateCourseLectureTranscriptResult,
+  type CourseLectureFramesMergeLog,
+  type CourseLectureFramesResult,
+  type CourseLectureReadMode,
+  type CourseLectureTranscriptResult,
   courseLectureParsedObjectName,
   courseLectureRunPrefix,
   courseLectureSegmentKeyPrefix,
@@ -48,7 +64,13 @@ import {
   type CourseLectureReadConfig,
   type CourseLectureRoute,
   type CourseLectureSegment,
+  COURSE_LECTURE_FRAMES_DEFAULT_MAX_BYTES_PER_REQUEST,
+  COURSE_LECTURE_FRAMES_DEFAULT_MAX_INPUT_TOKENS,
+  COURSE_LECTURE_FRAMES_FALLBACK_DEFAULT_FPS,
+  COURSE_LECTURE_FRAMES_MAX_IMAGES_PER_REQUEST,
+  COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT,
 } from "../../shared/courseLectureRead";
+import { isGeminiModelId, isGeminiProTierModel } from "../../shared/geminiModelConfig";
 
 /* ────────────────── 常量 ────────────────── */
 
@@ -110,6 +132,8 @@ export type CourseLectureRunnerDeps = {
   /** 本机 live.json（工作流跟踪读取）。 */
   writeLive?(stage: string, summary: Record<string, unknown>): Promise<void>;
   call: CourseLectureCallDeps;
+  /** 抽帧读法的媒体依赖（只在 SAFETY 拦截后使用）；缺省 = 不可用，被拦的片直接记失败。 */
+  framesMedia?: CourseLectureFramesMediaDeps;
   log(line: string): void;
 };
 
@@ -127,27 +151,8 @@ export function buildCourseLectureRequestBody(input: {
         { text: input.prompt },
       ],
     }],
-    generationConfig: {
-      temperature: input.temperature,
-      maxOutputTokens: COURSE_LECTURE_READ_MAX_OUTPUT_TOKENS,
-      candidateCount: 1,
-      audioTimestamp: true,
-      responseMimeType: "application/json",
-      responseSchema: COURSE_LECTURE_RESPONSE_SCHEMA,
-      // includeThoughts：思考摘要随流返回，既是心跳也是证据（同 Carbon 层）。
-      thinkingConfig: { thinkingLevel: input.thinkingLevel, includeThoughts: true },
-    },
+    generationConfig: generationConfig({ temperature: input.temperature, thinkingLevel: input.thinkingLevel, schema: COURSE_LECTURE_RESPONSE_SCHEMA, audioTimestamp: true }),
   };
-}
-
-/** 证据里的请求摘要：媒体只记 gs://，不记签名 URL。 */
-function requestEvidence(body: Record<string, unknown>, gsUri: string) {
-  const clone = JSON.parse(JSON.stringify(body)) as { contents: Array<{ parts: Array<Record<string, unknown>> }> };
-  for (const part of clone.contents[0]!.parts) {
-    const fileData = part.fileData as { fileUri?: string } | undefined;
-    if (fileData) fileData.fileUri = gsUri;
-  }
-  return clone;
 }
 
 export function estimateCourseLectureInputTokens(prompt: string, fps: number, maxSegmentSec: number): number {
@@ -242,6 +247,13 @@ export type CourseLectureSegmentTask = {
   source: { generation: string; byteLength?: number; crc32c?: string; etag?: string; digest: string };
 };
 
+export type CourseLectureFramesSettings = {
+  fps: number;
+  maxFrames: number;
+  maxBytes: number;
+  maxInputTokens: number;
+};
+
 export type CourseLectureReadSettings = {
   model: string;
   modelSource: string;
@@ -252,6 +264,56 @@ export type CourseLectureReadSettings = {
   backoffMs: readonly number[];
   heartbeatMs: number;
   ceilingMs: number;
+  /** 抽帧读法里某一步仍被 SAFETY 拦截时换用的模型；null = 不升级（未配置或与主模型相同）。 */
+  safetyEscalationModel: string | null;
+  frames: CourseLectureFramesSettings;
+};
+
+/**
+ * 抽帧读法的媒体依赖（真实实现在探针入口：ffprobe / ffmpeg 读该片签名 https，帧与音轨传 GCS 临时前缀）。
+ * 只处理临时媒体；JSON 证据从不经过这里。
+ */
+export type CourseLectureFramesMediaDeps = {
+  probeDurationSec(gsUri: string, signal?: AbortSignal): Promise<number>;
+  /** 按 fps 抽整段静帧（JPEG），按时间顺序返回；atSec = 序号 / fps（本段内绝对秒）。 */
+  extractFrames(input: { gsUri: string; fps: number; signal?: AbortSignal }): Promise<Array<{ atSec: number; buffer: Buffer }>>;
+  /** 导出整段音轨：16kHz 单声道 mp3（仓库听音现行取舍，同 growth/analyzeVideo）。 */
+  extractAudio(input: { gsUri: string; signal?: AbortSignal }): Promise<Buffer>;
+  /** 只增上传临时媒体（同名已存在须抛错）。 */
+  uploadTemp(objectName: string, buffer: Buffer, contentType: string, signal?: AbortSignal): Promise<void>;
+  /** 清理本次上传的临时媒体（调用方保证只传临时根目录下的对象名）。 */
+  deleteTemp(objectNames: readonly string[]): Promise<void>;
+};
+
+type SafetyLadder = { video?: string };
+
+export type CourseLectureFramesAudioStepRecord = {
+  step: string;
+  model: string;
+  escalated: boolean;
+  route: CourseLectureRoute;
+  usage: GeminiCarbonUsage;
+  modalityTokens: Record<string, number>;
+  finishReason?: string;
+  rawEvidence: CourseLectureEvidenceRef;
+  counts: Record<string, number>;
+};
+
+export type CourseLectureFramesAudioRecord = {
+  durationSec: number;
+  framesFps: number;
+  frameCount: number;
+  tempPrefix: string;
+  mediaManifest: CourseLectureEvidenceRef;
+  audio: CourseLectureFramesAudioStepRecord & { safetyZh: string[] };
+  frames: {
+    status: "read" | "unread";
+    reasonZh?: string;
+    batches: Array<CourseLectureFramesAudioStepRecord & { index: number; total: number; firstSec: number; lastSec: number; frameCount: number }>;
+    safetyZh: string[];
+    merged?: CourseLectureEvidenceRef;
+    mergeLog?: CourseLectureFramesMergeLog;
+  };
 };
 
 export type CourseLectureParsedRecord = {
@@ -261,6 +323,8 @@ export type CourseLectureParsedRecord = {
   lessonLabel: string;
   segment: number;
   source: { gsUri: string } & CourseLectureSegmentTask["source"];
+  /** 读法：video = 整段视频直读；frames-audio = 整段被 SAFETY 拦截后改为音轨转写 + 静帧读画面文字。 */
+  readMode: CourseLectureReadMode;
   model: string;
   modelSource: string;
   route: CourseLectureRoute;
@@ -272,7 +336,7 @@ export type CourseLectureParsedRecord = {
   thinkingLevel: string;
   temperature: number;
   usage: GeminiCarbonUsage;
-  /** 本段全部发（含失败、重试、修复）的用量合计。 */
+  /** 本段全部发（含失败、重试、修复、被拦、升级）的用量合计。 */
   totalUsage: GeminiCarbonUsage;
   modalityTokens: Record<string, number>;
   finishReason?: string;
@@ -281,6 +345,9 @@ export type CourseLectureParsedRecord = {
   rawEvidence: CourseLectureEvidenceRef;
   counts: CourseLectureItemCounts;
   failuresZh: string[];
+  /** 触发抽帧读法的拦截记录（只在 frames-audio 时有）。 */
+  safety?: SafetyLadder;
+  framesAudio?: CourseLectureFramesAudioRecord;
   result: unknown;
 };
 
@@ -291,7 +358,7 @@ export class CourseLectureSegmentFailed extends Error {
   }
 }
 
-function sha256Hex(text: string): string {
+function sha256Hex(text: string | Buffer): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
@@ -306,6 +373,12 @@ function readModalityTokens(payload: unknown): Record<string, number> {
   return out;
 }
 
+function addModalityTokens(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...a };
+  for (const key of Object.keys(b)) out[key] = (out[key] ?? 0) + b[key]!;
+  return out;
+}
+
 function isRateLimited(status: number, payload: unknown): boolean {
   if (status === 429) return true;
   const error = (payload as { error?: { status?: unknown; code?: unknown } } | null)?.error;
@@ -316,47 +389,76 @@ function routeConfigured(route: CourseLectureRoute, deps: CourseLectureCallDeps)
   return route === "vertex" ? deps.vertexConfigured() : Boolean(deps.evolinkApiKey());
 }
 
+/** 共用 generationConfig：JSON + 原生 Schema + 思考摘要随流返回（既是心跳也是证据）。 */
+function generationConfig(input: { temperature: number; thinkingLevel: string; schema: Record<string, unknown>; audioTimestamp: boolean }) {
+  return {
+    temperature: input.temperature,
+    maxOutputTokens: COURSE_LECTURE_READ_MAX_OUTPUT_TOKENS,
+    candidateCount: 1,
+    ...(input.audioTimestamp ? { audioTimestamp: true } : {}),
+    responseMimeType: "application/json",
+    responseSchema: input.schema,
+    thinkingConfig: { thinkingLevel: input.thinkingLevel, includeThoughts: true },
+  };
+}
+
+/* ── 通用单步：按 routes 逐通道发，重试 / 修复 / 证据口径同原视频直读 ── */
+
+type ShotContext = {
+  task: CourseLectureSegmentTask;
+  settings: CourseLectureReadSettings;
+  deps: Pick<CourseLectureRunnerDeps, "saveEvidence" | "call" | "log" | "bucket">;
+  signal?: AbortSignal;
+  attemptId: string;
+  save(name: string, value: unknown): Promise<CourseLectureEvidenceRef>;
+  /** 本段全部步骤的通道失败记录（带步骤前缀）。 */
+  failures: string[];
+  usage: { value: GeminiCarbonUsage };
+};
+
+type ShotSpec<T> = {
+  /** 证据名与日志里的步骤标识：video / audio / audio-escalated / frames-b1of2 / frames-b1of2-escalated。 */
+  step: string;
+  model: string;
+  basePrompt: string;
+  inputTokens: number;
+  /** 由媒体 gs:// → 本通道可读地址的映射构造请求体（证据用 gs:// 恒等映射另构一份，不记签名 URL）。 */
+  body(uriFor: (gsUri: string) => string, prompt: string): Record<string, unknown>;
+  requestMeta(route: CourseLectureRoute): Record<string, unknown>;
+  /** 回执带模态明细时必须有 AUDIO token（有音轨的步骤）。 */
+  requireAudio: boolean;
+  validate(decoded: unknown): { value: T; counts: Record<string, number> };
+};
+
+type ShotOk<T> = {
+  kind: "ok"; route: CourseLectureRoute; model: string; value: T; counts: Record<string, number>; rawRef: CourseLectureEvidenceRef;
+  usage: GeminiCarbonUsage; modalityTokens: Record<string, number>; finishReason?: string; promptSha256: string;
+};
+type ShotResult<T> = ShotOk<T> | { kind: "safety"; route: CourseLectureRoute; reasonZh: string } | { kind: "failed"; reasonZh: string };
+
 /**
- * 读一个分片：按 routes 顺序逐通道。
+ * 读一步：按 routes 顺序逐通道。
  * - 限流（429 / RESOURCE_EXHAUSTED）、5xx、创建失败、心跳中断、中途断流：同通道按 backoffMs 退避重试（缺省 3 次），用尽换下一通道。
  * - 其余 4xx、上游错误包、MAX_TOKENS、空回、没有读到音轨：直接换下一通道。
  * - 写坏（JSON 解析 / 校验不过）：同通道带拒因修复重写一次，仍不过换下一通道。
- * - 安全拦截：终止本段（不换通道绕审核）。
- * 证据顺序：request → raw（流原文，解析之前）→ decoded → rejected / parsed.json。
+ * - SAFETY 拦截：记 rejected 与 safety-blocked 证据后返回 kind=safety（不换通道绕审核，由调用方按站长裁定处理）。
+ * - 其它拦截（PROHIBITED_CONTENT / BLOCKLIST / RECITATION / SPII）：终止本段（同原口径）。
+ * 证据顺序：request → raw（流原文，解析之前）→ decoded → rejected；全部通道失败写 <step>-exhausted。
  */
-export async function readCourseLectureSegment(
-  task: CourseLectureSegmentTask,
-  settings: CourseLectureReadSettings,
-  deps: Pick<CourseLectureRunnerDeps, "saveEvidence" | "call" | "log" | "bucket">,
-  signal?: AbortSignal,
-): Promise<{ record: CourseLectureParsedRecord; parsedRef: CourseLectureEvidenceRef }> {
-  const call = deps.call;
-  const attemptId = `${new Date(call.now()).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "")}-${randomUUID().slice(0, 8)}`;
-  const attemptPrefix = `${task.keyPrefix}/attempts/${attemptId}`;
-  let seq = 0;
-  const save = async (name: string, value: unknown) => {
-    seq += 1;
-    const ref = await deps.saveEvidence(`${attemptPrefix}/${String(seq).padStart(3, "0")}-${name}.json`, value);
-    deps.log(`[evidence] gs://${deps.bucket}/${ref.objectName} bytes=${ref.bytes} sha256=${ref.sha256}`);
-    return ref;
-  };
-  const basePrompt = buildCourseLectureReadPrompt({
-    course: task.segment.course, lessonLabel: task.segment.lessonLabel, segment: task.segment.segment, maxSegmentSec: settings.maxSegmentSec,
-  });
-  const promptSha256 = sha256Hex(basePrompt);
-  const createPlan = planGeminiCarbonCreate({
-    inputTokens: estimateCourseLectureInputTokens(basePrompt, task.fps, settings.maxSegmentSec), successFirstDataMs: [], recentCreateFailed: [],
-  });
-  const failures: string[] = [];
-  let totalUsage: GeminiCarbonUsage = { ...EMPTY_GEMINI_USAGE };
-  const started = call.now();
-  const label = `${task.segment.stem}@fps${task.fps}`;
+async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<T>): Promise<ShotResult<T>> {
+  const { call } = ctx.deps;
+  const { settings, signal } = ctx;
+  const createPlan = planGeminiCarbonCreate({ inputTokens: spec.inputTokens, successFirstDataMs: [], recentCreateFailed: [] });
+  const stepFailures: string[] = [];
+  const fail = (text: string) => { stepFailures.push(text); ctx.failures.push(`${spec.step}·${text}`); };
+  const label = `${ctx.task.segment.stem}@fps${ctx.task.fps} ${spec.step}`;
+  const promptSha256 = sha256Hex(spec.basePrompt);
 
   for (let routeIndex = 0; routeIndex < settings.routes.length; routeIndex += 1) {
     const route = settings.routes[routeIndex]!;
     if (!routeConfigured(route, call)) {
-      failures.push(`${route}（未配置，跳过）`);
-      await save(`${route}-skipped`, { route, reasonZh: "未配置" });
+      fail(`${route}（未配置，跳过）`);
+      await ctx.save(`${spec.step}-${route}-skipped`, { step: spec.step, route, reasonZh: "未配置" });
       continue;
     }
     let transientRetries = 0;
@@ -364,30 +466,31 @@ export async function readCourseLectureSegment(
     let repairUsed = false;
     for (let shot = 1; ; shot += 1) {
       signal?.throwIfAborted();
-      const prompt = repairReason ? buildCourseLectureRepairPrompt(basePrompt, repairReason) : basePrompt;
-      const fileUri = route === "vertex" ? task.gsUri : call.signGsUri(task.gsUri, 3600);
-      const body = buildCourseLectureRequestBody({ fileUri, fps: task.fps, prompt, temperature: settings.temperature, thinkingLevel: settings.thinkingLevel });
-      const tag = `${route}-shot${shot}${repairReason ? "-repair" : ""}`;
-      await save(`${tag}-request`, {
-        route, model: settings.model, modelSource: settings.modelSource, fps: task.fps, fpsHonored: route === "vertex",
+      const prompt = repairReason ? buildCourseLectureRepairPrompt(spec.basePrompt, repairReason) : spec.basePrompt;
+      const uriFor = route === "vertex" ? (gsUri: string) => gsUri : (gsUri: string) => call.signGsUri(gsUri, 3600);
+      const body = spec.body(uriFor, prompt);
+      const tag = `${spec.step}-${route}-shot${shot}${repairReason ? "-repair" : ""}`;
+      await ctx.save(`${tag}-request`, {
+        step: spec.step, route, model: spec.model, modelSource: spec.model === settings.model ? settings.modelSource : "config.safetyEscalationModel",
+        ...spec.requestMeta(route),
         promptVersion: COURSE_LECTURE_READ_PROMPT_VERSION, promptSha256: sha256Hex(prompt), repairOf: repairReason ?? null,
-        source: { gsUri: task.gsUri, ...task.source }, body: requestEvidence(body, task.gsUri),
+        source: { gsUri: ctx.task.gsUri, ...ctx.task.source }, body: spec.body((gsUri) => gsUri, prompt),
         limits: { createMs: createPlan.createTimeoutMs, createBasis: createPlan.basis, heartbeatMs: settings.heartbeatMs, ceilingMs: settings.ceilingMs },
       });
       const target = route === "vertex"
         ? {
           url: `${call.vertexLocation === "global" ? "https://aiplatform.googleapis.com" : `https://${call.vertexLocation}-aiplatform.googleapis.com`}`
             + `/v1/projects/${encodeURIComponent(call.vertexProjectId())}/locations/${encodeURIComponent(call.vertexLocation)}`
-            + `/publishers/google/models/${encodeURIComponent(settings.model)}:streamGenerateContent?alt=sse`,
+            + `/publishers/google/models/${encodeURIComponent(spec.model)}:streamGenerateContent?alt=sse`,
           headers: await call.vertexAuthHeaders(),
           body,
         }
         : {
-          url: `${call.evolinkBaseUrl}/v1beta/models/${encodeURIComponent(settings.model)}:streamGenerateContent?alt=sse`,
+          url: `${call.evolinkBaseUrl}/v1beta/models/${encodeURIComponent(spec.model)}:streamGenerateContent?alt=sse`,
           headers: { Authorization: `Bearer ${call.evolinkApiKey()}` },
           body,
         };
-      const spool = call.openSpool?.(`${task.segment.stem}-fps${task.fps}-${attemptId}-${tag}`);
+      const spool = call.openSpool?.(`${ctx.task.segment.stem}-fps${ctx.task.fps}-${ctx.attemptId}-${tag}`);
       const shotStarted = call.now();
       let outcome: Awaited<ReturnType<typeof streamOnce>>;
       try {
@@ -403,43 +506,43 @@ export async function readCourseLectureSegment(
           : `${broken?.gotData ? "中途断流" : "创建失败"}：${broken?.causeMessage ?? String((error as Error)?.message || error).slice(0, 160)}`;
         // 已收到的部分流也是付费产出：先落证据（含 partial 原文），落不下就移入永久 spool。
         try {
-          await save(`${tag}-error`, { route, model: settings.model, reasonZh: reason, elapsedMs: call.now() - shotStarted, partialRawStream: partial, partialBytes: Buffer.byteLength(partial) });
+          await ctx.save(`${tag}-error`, { step: spec.step, route, model: spec.model, reasonZh: reason, elapsedMs: call.now() - shotStarted, partialRawStream: partial, partialBytes: Buffer.byteLength(partial) });
           await spool?.commit();
         } catch (saveError) {
           await spool?.preserve(`错误证据写入失败：${String((saveError as Error)?.message || saveError).slice(0, 160)}`);
-          throw new CourseLectureSegmentFailed(`证据写入失败，已停止本段（流原文已移入永久 spool）`, [...failures, `${route}（${reason}）`], totalUsage, true);
+          throw new CourseLectureSegmentFailed(`证据写入失败，已停止本段（流原文已移入永久 spool）`, [...ctx.failures, `${spec.step}·${route}（${reason}）`], ctx.usage.value, true);
         }
-        if (signal?.aborted) throw new CourseLectureSegmentFailed("已中止", [...failures, `${route}（已中止）`], totalUsage, true);
-        if (stall?.phase === "cap" || stall?.phase === "ceiling") { failures.push(`${route}（${reason}）`); break; }
+        if (signal?.aborted) throw new CourseLectureSegmentFailed("已中止", [...ctx.failures, `${spec.step}·${route}（已中止）`], ctx.usage.value, true);
+        if (stall?.phase === "cap" || stall?.phase === "ceiling") { fail(`${route}（${reason}）`); break; }
         if (transientRetries < settings.backoffMs.length) {
           const wait = settings.backoffMs[transientRetries]!;
           transientRetries += 1;
-          deps.log(`[courseLectureRead] ${label} ${route} ${reason}，${wait}ms 后同通道重试（${transientRetries}/${settings.backoffMs.length}）`);
+          ctx.deps.log(`[courseLectureRead] ${label} ${route} ${reason}，${wait}ms 后同通道重试（${transientRetries}/${settings.backoffMs.length}）`);
           await call.sleep(wait, signal);
           continue;
         }
-        failures.push(`${route}（${reason}，同通道已重试 ${settings.backoffMs.length} 次）`);
+        fail(`${route}（${reason}，同通道已重试 ${settings.backoffMs.length} 次）`);
         break;
       }
       // ── 证据：流原文先落 GCS，之后才解析 ──
       let rawRef: CourseLectureEvidenceRef;
       try {
-        rawRef = await save(`${tag}-raw`, {
-          route, model: settings.model, fps: task.fps, status: outcome.status, elapsedMs: call.now() - shotStarted,
+        rawRef = await ctx.save(`${tag}-raw`, {
+          step: spec.step, route, model: spec.model, status: outcome.status, elapsedMs: call.now() - shotStarted,
           firstDataMs: outcome.firstDataMs, streamSegments: outcome.segments, rawBytes: Buffer.byteLength(outcome.rawText), rawStream: outcome.rawText,
         });
         await spool?.commit();
       } catch (saveError) {
         await spool?.preserve(`raw 证据写入失败：${String((saveError as Error)?.message || saveError).slice(0, 160)}`);
-        throw new CourseLectureSegmentFailed("raw 证据写入失败，未解析（流原文已移入永久 spool）", failures, totalUsage, true);
+        throw new CourseLectureSegmentFailed("raw 证据写入失败，未解析（流原文已移入永久 spool）", ctx.failures, ctx.usage.value, true);
       }
       const payload = mergeGeminiCarbonStream(outcome.rawText);
       const usage = readGeminiUsage(payload);
-      totalUsage = addGeminiUsage(totalUsage, usage);
+      ctx.usage.value = addGeminiUsage(ctx.usage.value, usage);
       const modalityTokens = readModalityTokens(payload);
       const finishReason = String((payload as { candidates?: Array<{ finishReason?: unknown }> } | null)?.candidates?.[0]?.finishReason ?? "") || undefined;
       const reject = async (reasonZh: string, extra: Record<string, unknown> = {}) => {
-        await save(`${tag}-rejected`, { route, model: settings.model, reasonZh, status: outcome.status, finishReason, usage, modalityTokens, ...extra });
+        await ctx.save(`${tag}-rejected`, { step: spec.step, route, model: spec.model, reasonZh, status: outcome.status, finishReason, usage, modalityTokens, ...extra });
       };
       if (isRateLimited(outcome.status, payload) || (outcome.status >= 500 && outcome.status <= 599)) {
         const reasonZh = isRateLimited(outcome.status, payload) ? `限流（HTTP ${outcome.status}）` : `HTTP ${outcome.status}`;
@@ -447,32 +550,38 @@ export async function readCourseLectureSegment(
         if (transientRetries < settings.backoffMs.length) {
           const wait = Math.max(settings.backoffMs[transientRetries]!, outcome.retryAfterMs ?? 0);
           transientRetries += 1;
-          deps.log(`[courseLectureRead] ${label} ${route} ${reasonZh}，${wait}ms 后同通道重试（${transientRetries}/${settings.backoffMs.length}）`);
+          ctx.deps.log(`[courseLectureRead] ${label} ${route} ${reasonZh}，${wait}ms 后同通道重试（${transientRetries}/${settings.backoffMs.length}）`);
           await call.sleep(wait, signal);
           continue;
         }
-        failures.push(`${route}（${reasonZh}，同通道已重试 ${settings.backoffMs.length} 次）`);
+        fail(`${route}（${reasonZh}，同通道已重试 ${settings.backoffMs.length} 次）`);
         break;
       }
-      if (outcome.status < 200 || outcome.status >= 300) { await reject(`HTTP ${outcome.status}`); failures.push(`${route}（HTTP ${outcome.status}）`); break; }
-      if (payload === null) { await reject("回包不是 JSON / SSE"); failures.push(`${route}（回包不是 JSON）`); break; }
+      if (outcome.status < 200 || outcome.status >= 300) { await reject(`HTTP ${outcome.status}`); fail(`${route}（HTTP ${outcome.status}）`); break; }
+      if (payload === null) { await reject("回包不是 JSON / SSE"); fail(`${route}（回包不是 JSON）`); break; }
       const providerError = (payload as { error?: { message?: unknown } }).error;
       if (providerError && !(payload as { candidates?: unknown[] }).candidates?.length) {
         const reasonZh = `上游错误包：${String(providerError.message || "").slice(0, 160)}`;
-        await reject(reasonZh); failures.push(`${route}（${reasonZh}）`); break;
+        await reject(reasonZh); fail(`${route}（${reasonZh}）`); break;
       }
       const blockReason = (payload as { promptFeedback?: { blockReason?: unknown } }).promptFeedback?.blockReason;
       if ((finishReason && /SAFETY|PROHIBITED|BLOCKLIST|RECITATION|SPII/.test(finishReason)) || blockReason) {
         const reasonZh = `被拦截（${String(finishReason || blockReason)}）`;
         await reject(reasonZh);
-        throw new CourseLectureSegmentFailed(`${reasonZh}，不换通道绕审核`, [...failures, `${route}（${reasonZh}）`], totalUsage, true);
+        if (isCourseLectureSafetyBlock(finishReason, blockReason)) {
+          ctx.failures.push(`${spec.step}·${route}（${reasonZh}）`);
+          await ctx.save(`${spec.step}-safety-blocked`, { step: spec.step, route, model: spec.model, promptVersion: COURSE_LECTURE_READ_PROMPT_VERSION, reasonZh, finishReason: finishReason ?? null, blockReason: blockReason ?? null });
+          ctx.deps.log(`[courseLectureRead] ${label} ${route} 被 SAFETY 拦截（model=${spec.model}）`);
+          return { kind: "safety", route, reasonZh };
+        }
+        throw new CourseLectureSegmentFailed(`${reasonZh}，不换通道绕审核`, [...ctx.failures, `${spec.step}·${route}（${reasonZh}）`], ctx.usage.value, true);
       }
       const text = readGeminiCarbonText(payload);
-      if (finishReason === "MAX_TOKENS") { const r = text ? "输出达上限被截断（MAX_TOKENS）" : "思考用完输出上限、正文为空（MAX_TOKENS）"; await reject(r); failures.push(`${route}（${r}）`); break; }
-      if (!text) { await reject("空回"); failures.push(`${route}（空回）`); break; }
+      if (finishReason === "MAX_TOKENS") { const r = text ? "输出达上限被截断（MAX_TOKENS）" : "思考用完输出上限、正文为空（MAX_TOKENS）"; await reject(r); fail(`${route}（${r}）`); break; }
+      if (!text) { await reject("空回"); fail(`${route}（空回）`); break; }
       // 硬门禁（kb/channels.md）：有音轨时 AUDIO token 必须 > 0；回执带了模态明细却没有音频 = 没听到声音，判废。
-      if (Object.keys(modalityTokens).length && !(modalityTokens.AUDIO > 0)) {
-        await reject("回执显示没有读到音轨（AUDIO token = 0）"); failures.push(`${route}（没有读到音轨）`); break;
+      if (spec.requireAudio && Object.keys(modalityTokens).length && !(modalityTokens.AUDIO > 0)) {
+        await reject("回执显示没有读到音轨（AUDIO token = 0）"); fail(`${route}（没有读到音轨）`); break;
       }
       let decoded: unknown;
       try {
@@ -481,43 +590,373 @@ export async function readCourseLectureSegment(
         const reasonZh = `JSON 解析失败：${String((error as Error)?.message || error).slice(0, 200)}`;
         await reject(reasonZh, { textBytes: Buffer.byteLength(text), textHead: text.slice(0, 400), textTail: text.slice(-400) });
         if (!repairUsed) { repairUsed = true; repairReason = reasonZh; continue; }
-        failures.push(`${route}·修复（${reasonZh}）`); break;
+        fail(`${route}·修复（${reasonZh}）`); break;
       }
-      await save(`${tag}-decoded`, { route, model: settings.model, finishReason, usage, modalityTokens, decoded });
-      let validated: ReturnType<typeof validateCourseLectureSegmentResult>;
+      await ctx.save(`${tag}-decoded`, { step: spec.step, route, model: spec.model, finishReason, usage, modalityTokens, decoded });
+      let validated: { value: T; counts: Record<string, number> };
       try {
-        validated = validateCourseLectureSegmentResult(decoded, { maxSegmentSec: settings.maxSegmentSec });
+        validated = spec.validate(decoded);
       } catch (error) {
         const reasonZh = String((error as Error)?.message || error).slice(0, 1200);
         await reject(reasonZh);
-        if (!repairUsed) { repairUsed = true; repairReason = reasonZh; deps.log(`[courseLectureRead] ${label} ${route} 写坏，同通道带拒因修复一次`); continue; }
-        failures.push(`${route}·修复（写坏）`); break;
+        if (!repairUsed) { repairUsed = true; repairReason = reasonZh; ctx.deps.log(`[courseLectureRead] ${label} ${route} 写坏，同通道带拒因修复一次`); continue; }
+        fail(`${route}·修复（写坏）`); break;
       }
-      const degraded = route === "vertex" ? undefined : "evolink_ignores_fps";
+      return { kind: "ok", route, model: spec.model, value: validated.value, counts: validated.counts, rawRef, usage, modalityTokens, finishReason, promptSha256 };
+    }
+  }
+  await ctx.save(`${spec.step}-exhausted`, { step: spec.step, model: spec.model, failuresZh: stepFailures, totalUsage: ctx.usage.value });
+  return { kind: "failed", reasonZh: `全部通道失败：${stepFailures.join("；")}` };
+}
+
+/** 抽帧读法里的一步：先用配置的原模型；仍被 SAFETY 拦截且配置了升级模型时，换升级模型再试一次（站长 2026-12-03 裁定）。 */
+async function runWithSafetyEscalation<T>(
+  ctx: ShotContext,
+  step: string,
+  makeSpec: (model: string, stepTag: string) => ShotSpec<T>,
+): Promise<(ShotOk<T> & { escalated: boolean; safetyZh: string[] }) | { kind: "safety"; safetyZh: string[] } | { kind: "failed"; reasonZh: string; safetyZh: string[] }> {
+  const first = await runCourseLectureShots(ctx, makeSpec(ctx.settings.model, step));
+  if (first.kind === "ok") return { ...first, escalated: false, safetyZh: [] };
+  if (first.kind === "failed") return { ...first, safetyZh: [] };
+  const safetyZh = [`${step}（${ctx.settings.model}）${first.reasonZh}`];
+  const escalation = ctx.settings.safetyEscalationModel;
+  if (!escalation) return { kind: "safety", safetyZh: [...safetyZh, "未配置升级模型（safetyEscalationModel 为空或与主模型相同），不再重试"] };
+  ctx.deps.log(`[courseLectureRead] ${ctx.task.segment.stem}@fps${ctx.task.fps} ${step} 换升级模型 ${escalation} 重试`);
+  const second = await runCourseLectureShots(ctx, makeSpec(escalation, `${step}-escalated`));
+  if (second.kind === "ok") return { ...second, escalated: true, safetyZh };
+  if (second.kind === "failed") return { ...second, safetyZh };
+  return { kind: "safety", safetyZh: [...safetyZh, `${step}-escalated（${escalation}）${second.reasonZh}`] };
+}
+
+/* ── 单段入口 ── */
+
+export type CourseLectureReadOptions = {
+  /**
+   * 续跑时发现本段此前整段直读已被 SAFETY 拦截（同一 keyPrefix 下的证据）：跳过整段直读，直接走抽帧读法。
+   * 点名重读（config.segments / trial）不传，从整段直读重新开始。
+   */
+  priorVideoSafety?: { evidence: string; reasonZh: string };
+};
+
+/**
+ * 读一个分片：
+ * 1. 整段视频直读（配置的模型，按 routes 通道顺序；非 SAFETY 的失败处理同原口径，不触发下述读法）。
+ * 2. 只在 SAFETY 拦截时改为「抽帧 + 音轨」：ffmpeg 抽帧（缺省每 2 秒 1 帧）与导出 16kHz 单声道 mp3 → 传 GCS 临时前缀 →
+ *    音轨交原模型逐字转写（只要 transcript）；静帧按单批上限分批交原模型读画面文字（只要 boards / charts），按时间合并去重。
+ *    任一步仍被 SAFETY 拦截 → 该步换 safetyEscalationModel 再试一次；音轨还被拦 = 该片失败；只有静帧被拦 = 保留逐字稿、
+ *    boards / charts 置空、failuresZh 注明「画面未读」、标 degraded=frames_unread。
+ *    合成 parsed：rules / cases / unclearSpans 为空数组（之后由蒸馏环节从逐字稿提），segmentSummaryZh 为空字符串，readMode=frames-audio。
+ * 每一步每一发 request / raw / decoded / rejected 分开只增存证，证据名带步骤前缀（video- / audio- / frames-bKofN-，升级模型加 -escalated）。
+ */
+export async function readCourseLectureSegment(
+  task: CourseLectureSegmentTask,
+  settings: CourseLectureReadSettings,
+  deps: Pick<CourseLectureRunnerDeps, "saveEvidence" | "call" | "log" | "bucket" | "framesMedia">,
+  signal?: AbortSignal,
+  options: CourseLectureReadOptions = {},
+): Promise<{ record: CourseLectureParsedRecord; parsedRef: CourseLectureEvidenceRef }> {
+  const call = deps.call;
+  const attemptId = `${new Date(call.now()).toISOString().replace(/[-:]/g, "").replace(/\..*$/, "")}-${randomUUID().slice(0, 8)}`;
+  const attemptPrefix = `${task.keyPrefix}/attempts/${attemptId}`;
+  let seq = 0;
+  const save = async (name: string, value: unknown) => {
+    seq += 1;
+    const ref = await deps.saveEvidence(`${attemptPrefix}/${String(seq).padStart(3, "0")}-${name}.json`, value);
+    deps.log(`[evidence] gs://${deps.bucket}/${ref.objectName} bytes=${ref.bytes} sha256=${ref.sha256}`);
+    return ref;
+  };
+  const ctx: ShotContext = { task, settings, deps, signal, attemptId, save, failures: [], usage: { value: { ...EMPTY_GEMINI_USAGE } } };
+  const started = call.now();
+  const segmentInfo = { course: task.segment.course, lessonLabel: task.segment.lessonLabel, segment: task.segment.segment, maxSegmentSec: settings.maxSegmentSec };
+
+  let videoSafety: string;
+  if (options.priorVideoSafety) {
+    videoSafety = `此前整段直读已被安全拦截（${options.priorVideoSafety.reasonZh}，证据 ${options.priorVideoSafety.evidence}），本次跳过整段直读`;
+    await save("video-skipped-prior-safety", { step: "video", model: settings.model, priorEvidence: options.priorVideoSafety.evidence, reasonZh: options.priorVideoSafety.reasonZh });
+    ctx.failures.push(`video·${videoSafety}`);
+    deps.log(`[courseLectureRead] ${task.segment.stem}@fps${task.fps} 此前整段直读被 SAFETY 拦截，直接走抽帧读法`);
+  } else {
+    const basePrompt = buildCourseLectureReadPrompt(segmentInfo);
+    const video = await runCourseLectureShots(ctx, {
+      step: "video",
+      model: settings.model,
+      basePrompt,
+      inputTokens: estimateCourseLectureInputTokens(basePrompt, task.fps, settings.maxSegmentSec),
+      body: (uriFor, prompt) => buildCourseLectureRequestBody({ fileUri: uriFor(task.gsUri), fps: task.fps, prompt, temperature: settings.temperature, thinkingLevel: settings.thinkingLevel }),
+      requestMeta: (route) => ({ fps: task.fps, fpsHonored: route === "vertex" }),
+      requireAudio: true,
+      validate: (decoded) => validateCourseLectureSegmentResult(decoded, { maxSegmentSec: settings.maxSegmentSec }),
+    });
+    if (video.kind === "failed") throw new CourseLectureSegmentFailed(video.reasonZh, ctx.failures, ctx.usage.value);
+    if (video.kind === "ok") {
+      const degraded = video.route === "vertex" ? undefined : "evolink_ignores_fps";
       const record: CourseLectureParsedRecord = {
         schema: "course-lecture-read/parsed@v1",
         course: task.segment.course, stem: task.segment.stem, lessonLabel: task.segment.lessonLabel, segment: task.segment.segment,
         source: { gsUri: task.gsUri, ...task.source },
-        model: settings.model, modelSource: settings.modelSource, route, fps: task.fps, fpsHonored: route === "vertex",
+        readMode: "video",
+        model: settings.model, modelSource: settings.modelSource, route: video.route, fps: task.fps, fpsHonored: video.route === "vertex",
         ...(degraded ? { degraded } : {}),
-        promptVersion: COURSE_LECTURE_READ_PROMPT_VERSION, promptSha256, thinkingLevel: settings.thinkingLevel, temperature: settings.temperature,
-        usage, totalUsage, modalityTokens, finishReason, elapsedMs: call.now() - started, attemptId, rawEvidence: rawRef,
-        counts: validated.counts, failuresZh: failures, result: validated.value,
+        promptVersion: COURSE_LECTURE_READ_PROMPT_VERSION, promptSha256: video.promptSha256, thinkingLevel: settings.thinkingLevel, temperature: settings.temperature,
+        usage: video.usage, totalUsage: ctx.usage.value, modalityTokens: video.modalityTokens, finishReason: video.finishReason,
+        elapsedMs: call.now() - started, attemptId, rawEvidence: video.rawRef,
+        counts: video.counts as CourseLectureItemCounts, failuresZh: ctx.failures, result: video.value,
       };
-      const parsedName = courseLectureParsedObjectName(task.keyPrefix);
-      const parsedRef = await deps.saveEvidence(parsedName, record);
-      deps.log(`[evidence] gs://${deps.bucket}/${parsedRef.objectName} bytes=${parsedRef.bytes} sha256=${parsedRef.sha256}`);
-      return { record, parsedRef };
+      return saveParsed(task, record, deps);
+    }
+    videoSafety = `整段直读（${settings.model}）${video.reasonZh}`;
+  }
+  return readCourseLectureFramesAudio(ctx, videoSafety, started);
+}
+
+async function saveParsed(
+  task: CourseLectureSegmentTask,
+  record: CourseLectureParsedRecord,
+  deps: Pick<CourseLectureRunnerDeps, "saveEvidence" | "log" | "bucket">,
+): Promise<{ record: CourseLectureParsedRecord; parsedRef: CourseLectureEvidenceRef }> {
+  const parsedRef = await deps.saveEvidence(courseLectureParsedObjectName(task.keyPrefix), record);
+  deps.log(`[evidence] gs://${deps.bucket}/${parsedRef.objectName} bytes=${parsedRef.bytes} sha256=${parsedRef.sha256}`);
+  return { record, parsedRef };
+}
+
+const pad = (n: number, width: number) => String(n).padStart(width, "0");
+
+async function readCourseLectureFramesAudio(
+  ctx: ShotContext & { deps: ShotContext["deps"] & Pick<CourseLectureRunnerDeps, "framesMedia"> },
+  videoSafety: string,
+  started: number,
+): Promise<{ record: CourseLectureParsedRecord; parsedRef: CourseLectureEvidenceRef }> {
+  const { task, settings, deps, signal } = ctx;
+  const label = `${task.segment.stem}@fps${task.fps}`;
+  const media = deps.framesMedia;
+  if (!media) {
+    await ctx.save("frames-audio-unavailable", { reasonZh: "未接入抽帧依赖", videoSafety });
+    throw new CourseLectureSegmentFailed(`${videoSafety}；本环境未接入抽帧依赖，无法改用抽帧读法`, ctx.failures, ctx.usage.value, true);
+  }
+  const segmentInfo = { course: task.segment.course, lessonLabel: task.segment.lessonLabel, segment: task.segment.segment, maxSegmentSec: settings.maxSegmentSec };
+  const tempPrefix = courseLectureFramesTempPrefix({ course: task.segment.course, stem: task.segment.stem, generation: task.source.generation, attemptId: ctx.attemptId });
+  const uploaded: string[] = [];
+  const gs = (objectName: string) => `gs://${deps.bucket}/${objectName}`;
+  const upload = async (objectName: string, buffer: Buffer, contentType: string) => {
+    await media.uploadTemp(objectName, buffer, contentType, signal);
+    uploaded.push(objectName);
+  };
+  deps.log(`[courseLectureRead] ${label} 改用抽帧读法（${settings.frames.fps} 帧/秒 + 16kHz 单声道音轨）`);
+  try {
+    // ── 媒体：抽帧 + 音轨 → GCS 临时前缀（清单入证据，含每个对象的字节与 SHA-256）──
+    let durationSec: number;
+    let frames: Array<{ atSec: number; buffer: Buffer }>;
+    let audio: Buffer;
+    try {
+      durationSec = await media.probeDurationSec(task.gsUri, signal);
+      frames = await media.extractFrames({ gsUri: task.gsUri, fps: settings.frames.fps, signal });
+      audio = await media.extractAudio({ gsUri: task.gsUri, signal });
+      if (!audio.length) throw new Error("音轨为空");
+    } catch (error) {
+      if (signal?.aborted) throw new CourseLectureSegmentFailed("已中止", ctx.failures, ctx.usage.value, true);
+      const reasonZh = `抽帧 / 导出音轨失败：${String((error as Error)?.message || error).slice(0, 300)}`;
+      await ctx.save("frames-audio-media-failed", { reasonZh, videoSafety });
+      throw new CourseLectureSegmentFailed(`${videoSafety}；${reasonZh}`, [...ctx.failures, reasonZh], ctx.usage.value);
+    }
+    const framesPromptProbe = buildCourseLectureFramesPrompt({ ...segmentInfo, frameCount: frames.length, fps: settings.frames.fps, firstSec: 0, lastSec: durationSec, batch: { index: 0, total: 2 } });
+    const batches = planCourseLectureFrameBatches({
+      frames: frames.map((f) => ({ atSec: f.atSec, bytes: f.buffer.length })),
+      maxFrames: settings.frames.maxFrames, maxBytes: settings.frames.maxBytes, maxInputTokens: settings.frames.maxInputTokens,
+      // 每帧另有一行时间标注（约 12 token）；提示词按最长一版估。
+      promptTokens: estimateGeminiCarbonTokens(framesPromptProbe) + frames.length * 12,
+    });
+    const frameRows: Array<{ index: number; atSec: number; objectName: string; bytes: number; sha256: string }> = [];
+    for (let i = 0; i < frames.length; i += 1) {
+      signal?.throwIfAborted();
+      const objectName = `${tempPrefix}/frames/f${pad(i, 5)}.jpg`;
+      await upload(objectName, frames[i]!.buffer, "image/jpeg");
+      frameRows.push({ index: i, atSec: frames[i]!.atSec, objectName, bytes: frames[i]!.buffer.length, sha256: sha256Hex(frames[i]!.buffer) });
+    }
+    const audioObject = `${tempPrefix}/audio.mp3`;
+    await upload(audioObject, audio, "audio/mpeg");
+    const manifest = await ctx.save("frames-audio-media", {
+      videoSafety, durationSec, framesFps: settings.frames.fps, tempPrefix, tempMediaCleanup: "读完即清（临时媒体；本清单与全部 JSON 证据永久保留）",
+      frames: frameRows,
+      audio: { objectName: audioObject, bytes: audio.length, sha256: sha256Hex(audio), codec: "mp3", sampleRate: 16000, channels: 1 },
+      batches: batches.map((b) => ({ index: b.index, total: b.total, firstSec: b.firstSec, lastSec: b.lastSec, frameCount: b.frameIndices.length })),
+      limits: settings.frames,
+    });
+    deps.log(`[courseLectureRead] ${label} 抽帧 ${frames.length} 张，分 ${batches.length} 批；音轨 ${audio.length} 字节`);
+
+    // ── 第一步：音轨逐字转写 ──
+    const transcriptPrompt = buildCourseLectureTranscriptPrompt(segmentInfo);
+    const audioStep = await runWithSafetyEscalation(ctx, "audio", (model, stepTag): ShotSpec<CourseLectureTranscriptResult> => ({
+      step: stepTag, model, basePrompt: transcriptPrompt,
+      inputTokens: estimateGeminiCarbonTokens(transcriptPrompt) + Math.ceil(durationSec * AUDIO_TOKENS_PER_SEC),
+      body: (uriFor, prompt) => ({
+        contents: [{ role: "user", parts: [{ fileData: { fileUri: uriFor(gs(audioObject)), mimeType: "audio/mpeg" } }, { text: prompt }] }],
+        generationConfig: generationConfig({ temperature: settings.temperature, thinkingLevel: settings.thinkingLevel, schema: COURSE_LECTURE_TRANSCRIPT_RESPONSE_SCHEMA, audioTimestamp: true }),
+      }),
+      requestMeta: () => ({ media: "audio/mpeg 16kHz mono", audioGsUri: gs(audioObject), durationSec }),
+      requireAudio: true,
+      validate: (decoded) => {
+        const value = validateCourseLectureTranscriptResult(decoded, { maxSegmentSec: settings.maxSegmentSec });
+        return { value, counts: { transcript: value.transcript.length } };
+      },
+    }));
+    if (audioStep.kind === "failed") throw new CourseLectureSegmentFailed(`${videoSafety}；音轨转写${audioStep.reasonZh}`, ctx.failures, ctx.usage.value);
+    if (audioStep.kind === "safety") {
+      await ctx.save("frames-audio-failed", { videoSafety, audioSafety: audioStep.safetyZh });
+      throw new CourseLectureSegmentFailed(`${videoSafety}；音轨转写仍被安全拦截：${audioStep.safetyZh.join("；")}；该片记失败`, ctx.failures, ctx.usage.value, true);
+    }
+    deps.log(`[courseLectureRead] ${label} 音轨转写完成 逐字稿=${audioStep.counts.transcript}${audioStep.escalated ? "（升级模型）" : ""}`);
+
+    // ── 第二步：静帧读画面文字（分批；某批仍被拦 → 画面未读，不再发后续批）──
+    const batchRecords: CourseLectureFramesAudioRecord["frames"]["batches"] = [];
+    const batchValues: CourseLectureFramesResult[] = [];
+    let framesUnread: string | undefined;
+    let framesSafety: string[] = [];
+    let modalityTotal = { ...audioStep.modalityTokens };
+    let usageTotal = audioStep.usage;
+    const tolerance = 1 / settings.frames.fps;
+    for (const batch of batches) {
+      const stepName = `frames-b${batch.index + 1}of${batch.total}`;
+      const prompt = buildCourseLectureFramesPrompt({
+        ...segmentInfo, frameCount: batch.frameIndices.length, fps: settings.frames.fps, firstSec: batch.firstSec, lastSec: batch.lastSec,
+        batch: { index: batch.index, total: batch.total },
+      });
+      const result = await runWithSafetyEscalation(ctx, stepName, (model, stepTag): ShotSpec<CourseLectureFramesResult> => ({
+        step: stepTag, model, basePrompt: prompt,
+        inputTokens: estimateGeminiCarbonTokens(prompt) + batch.frameIndices.length * (COURSE_LECTURE_FRAMES_TOKENS_PER_IMAGE + 12),
+        body: (uriFor, text) => ({
+          contents: [{
+            role: "user",
+            parts: [
+              // 定稿口径：媒体在前、提示词在后；每张静帧前一行标注本段内绝对秒。只引用 gs://（或签名 https），不内联 base64。
+              ...batch.frameIndices.flatMap((i) => [
+                { text: `[静帧 ${frameRows[i]!.atSec} 秒]` },
+                { fileData: { fileUri: uriFor(gs(frameRows[i]!.objectName)), mimeType: "image/jpeg" } },
+              ]),
+              { text },
+            ],
+          }],
+          generationConfig: generationConfig({ temperature: settings.temperature, thinkingLevel: settings.thinkingLevel, schema: COURSE_LECTURE_FRAMES_RESPONSE_SCHEMA, audioTimestamp: false }),
+        }),
+        requestMeta: () => ({ media: "image/jpeg 静帧", framesFps: settings.frames.fps, batch: { index: batch.index, total: batch.total, firstSec: batch.firstSec, lastSec: batch.lastSec, frameCount: batch.frameIndices.length } }),
+        requireAudio: false,
+        validate: (decoded) => {
+          const value = validateCourseLectureFramesResult(decoded, { minSec: Math.max(0, batch.firstSec - tolerance), maxSec: Math.min(settings.maxSegmentSec, batch.lastSec + tolerance) });
+          return { value, counts: { boards: value.boards.length, charts: value.charts.length } };
+        },
+      }));
+      if (result.kind === "failed") throw new CourseLectureSegmentFailed(`${videoSafety}；读画面第 ${batch.index + 1}/${batch.total} 批${result.reasonZh}`, ctx.failures, ctx.usage.value);
+      if (result.kind === "safety") {
+        framesSafety = result.safetyZh;
+        framesUnread = `画面未读：第 ${batch.index + 1}/${batch.total} 批静帧仍被安全拦截（${result.safetyZh.join("；")}），boards / charts 置空`;
+        break;
+      }
+      framesSafety = framesSafety.concat(result.safetyZh);
+      batchValues.push(result.value);
+      usageTotal = addGeminiUsage(usageTotal, result.usage);
+      modalityTotal = addModalityTokens(modalityTotal, result.modalityTokens);
+      batchRecords.push({
+        step: stepName, model: result.model, escalated: result.escalated, route: result.route, usage: result.usage, modalityTokens: result.modalityTokens,
+        finishReason: result.finishReason, rawEvidence: result.rawRef, counts: result.counts,
+        index: batch.index, total: batch.total, firstSec: batch.firstSec, lastSec: batch.lastSec, frameCount: batch.frameIndices.length,
+      });
+    }
+    let boardsCharts: CourseLectureFramesResult = { boards: [], charts: [] };
+    let mergeLog: CourseLectureFramesMergeLog | undefined;
+    let mergedRef: CourseLectureEvidenceRef | undefined;
+    if (framesUnread) {
+      ctx.failures.push(framesUnread);
+      await ctx.save("frames-unread", { reasonZh: framesUnread, safetyZh: framesSafety, batchesReadBeforeBlock: batchRecords.length, note: "已读批次的结果保留在各自 decoded 证据里，本片 boards / charts 置空" });
+      deps.log(`[courseLectureRead] ${label} 画面未读（静帧被拦），保留逐字稿`);
+    } else {
+      const merged = mergeCourseLectureFrameBatches(batchValues);
+      boardsCharts = merged.value;
+      mergeLog = merged.log;
+      mergedRef = await ctx.save("frames-merged", { log: merged.log, value: merged.value });
+      deps.log(`[courseLectureRead] ${label} 读画面完成 板书 ${merged.log.boardsIn}→${merged.log.boardsOut} 命盘 ${merged.log.chartsIn}→${merged.log.chartsOut}`);
+    }
+
+    // ── 合成本段 parsed ──
+    const composed = {
+      segmentSummaryZh: "",
+      transcript: audioStep.value.transcript,
+      boards: boardsCharts.boards,
+      charts: boardsCharts.charts,
+      rules: [], cases: [], unclearSpans: [],
+    };
+    let validated: ReturnType<typeof validateCourseLectureSegmentResult>;
+    try {
+      validated = validateCourseLectureSegmentResult(composed, { maxSegmentSec: settings.maxSegmentSec });
+    } catch (error) {
+      const reasonZh = `合成结果校验不过：${String((error as Error)?.message || error).slice(0, 600)}`;
+      await ctx.save("frames-audio-composed-rejected", { reasonZh, composed });
+      throw new CourseLectureSegmentFailed(`${videoSafety}；${reasonZh}`, [...ctx.failures, reasonZh], ctx.usage.value);
+    }
+    const anyEscalated = audioStep.escalated || batchRecords.some((b) => b.escalated);
+    const record: CourseLectureParsedRecord = {
+      schema: "course-lecture-read/parsed@v1",
+      course: task.segment.course, stem: task.segment.stem, lessonLabel: task.segment.lessonLabel, segment: task.segment.segment,
+      source: { gsUri: task.gsUri, ...task.source },
+      readMode: "frames-audio",
+      model: settings.model,
+      modelSource: anyEscalated ? `${settings.modelSource}+safetyEscalation:${settings.safetyEscalationModel}` : settings.modelSource,
+      route: audioStep.route, fps: task.fps, fpsHonored: false,
+      ...(framesUnread ? { degraded: "frames_unread" } : {}),
+      promptVersion: COURSE_LECTURE_READ_PROMPT_VERSION, promptSha256: audioStep.promptSha256, thinkingLevel: settings.thinkingLevel, temperature: settings.temperature,
+      usage: usageTotal, totalUsage: ctx.usage.value, modalityTokens: modalityTotal, finishReason: audioStep.finishReason,
+      elapsedMs: deps.call.now() - started, attemptId: ctx.attemptId, rawEvidence: audioStep.rawRef,
+      counts: validated.counts, failuresZh: ctx.failures,
+      safety: { video: videoSafety },
+      framesAudio: {
+        durationSec, framesFps: settings.frames.fps, frameCount: frames.length, tempPrefix, mediaManifest: manifest,
+        audio: {
+          step: "audio", model: audioStep.model, escalated: audioStep.escalated, route: audioStep.route, usage: audioStep.usage, modalityTokens: audioStep.modalityTokens,
+          finishReason: audioStep.finishReason, rawEvidence: audioStep.rawRef, counts: audioStep.counts, safetyZh: audioStep.safetyZh,
+        },
+        frames: {
+          status: framesUnread ? "unread" : "read", ...(framesUnread ? { reasonZh: framesUnread } : {}),
+          batches: batchRecords, safetyZh: framesSafety,
+          ...(mergedRef ? { merged: mergedRef } : {}), ...(mergeLog ? { mergeLog } : {}),
+        },
+      },
+      result: validated.value,
+    };
+    return await saveParsed(task, record, deps);
+  } finally {
+    // 只清本次上传的临时媒体（必须在临时根目录下）；JSON 证据从不在此列。清理失败只记日志。
+    const deletable = uploaded.filter((name) => name.startsWith(`${COURSE_LECTURE_FRAMES_TEMP_ROOT}/`));
+    if (deletable.length) {
+      try { await media.deleteTemp(deletable); deps.log(`[courseLectureRead] ${label} 已清理临时媒体 ${deletable.length} 个`); }
+      catch (error) { deps.log(`[courseLectureRead] ${label} 临时媒体清理失败（不影响结果，前缀 ${tempPrefix}）：${String((error as Error)?.message || error).slice(0, 160)}`); }
     }
   }
-  await save("exhausted", { failuresZh: failures, totalUsage, elapsedMs: call.now() - started });
-  throw new CourseLectureSegmentFailed(`全部通道失败：${failures.join("；")}`, failures, totalUsage);
+}
+
+/**
+ * 续跑：查本段（同一 keyPrefix = 同模型 / fps / 提示词版本）此前是否整段直读被 SAFETY 拦截过。
+ * 认两种证据：新版 `NNN-video-safety-blocked.json`；改版前的 `NNN-vertex|evolink-shotN-rejected.json` 且 reasonZh 为「被拦截（SAFETY）」。
+ */
+export async function findCourseLectureVideoSafetyPrior(
+  keyPrefix: string,
+  deps: Pick<CourseLectureRunnerDeps, "listObjectNames" | "readJson">,
+): Promise<{ evidence: string; reasonZh: string } | undefined> {
+  const names = (await deps.listObjectNames(`${keyPrefix}/attempts/`)).slice().sort();
+  const marker = names.find((name) => /\/\d{3}-video-safety-blocked\.json$/.test(name));
+  if (marker) {
+    const value = (await deps.readJson(marker)) as { reasonZh?: unknown } | null;
+    return { evidence: marker, reasonZh: String(value?.reasonZh || "被拦截（SAFETY）") };
+  }
+  for (const name of names) {
+    if (!/\/\d{3}-(?:vertex|evolink)-shot\d+(?:-repair)?-rejected\.json$/.test(name)) continue;
+    const value = (await deps.readJson(name)) as { reasonZh?: unknown } | null;
+    if (String(value?.reasonZh ?? "") === "被拦截（SAFETY）") return { evidence: name, reasonZh: "被拦截（SAFETY）" };
+  }
+  return undefined;
 }
 
 /* ────────────────── 编排：列举 → 筛选 → 续跑分拣 → 并发读 → 进度 ────────────────── */
 
 export type CourseLectureTrialRow = {
-  stem: string; fps: number; status: "read" | "skipped(已有结果)" | "failed"; route?: string; degraded?: string; model?: string;
+  stem: string; fps: number; status: "read" | "skipped(已有结果)" | "failed"; readMode?: string; route?: string; degraded?: string; model?: string;
   inputTokens?: number; outputTokens?: number; thoughtsTokens?: number; totalTokens?: number; modalityTokens?: Record<string, number>;
   elapsedMs?: number; counts?: CourseLectureItemCounts; parsedObject?: string; reasonZh?: string;
 };
@@ -534,6 +973,9 @@ export type CourseLectureRunOutcome = {
 
 export function resolveCourseLectureSettings(config: CourseLectureReadConfig, env: Record<string, string | undefined>, warn?: (m: string) => void): CourseLectureReadSettings {
   const { model, source } = resolveCourseLectureReadModel({ model: config.model, modelDomain: config.modelDomain }, env, warn);
+  const escalation = String(config.safetyEscalationModel ?? COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT).trim();
+  if (escalation && !isGeminiModelId(escalation)) throw new Error(`safetyEscalationModel 不是合法的 Gemini 模型标识：${escalation}`);
+  if (escalation && isGeminiProTierModel(escalation)) warn?.(`[courseLectureRead] 升级模型 ${escalation} 属 Pro 级：Pro 级需用户事先批准`);
   return {
     model, modelSource: source, routes: config.routes, thinkingLevel: config.thinkingLevel,
     temperature: config.temperature ?? GEMINI_TRANSCRIPTION_TEMPERATURE,
@@ -541,6 +983,13 @@ export function resolveCourseLectureSettings(config: CourseLectureReadConfig, en
     backoffMs: config.backoffMs ?? GEMINI_TWO_HOP_RATE_LIMIT_BACKOFF_MS,
     heartbeatMs: config.heartbeatMs ?? GEMINI_CARBON_HEARTBEAT_TIMEOUT_MS,
     ceilingMs: GEMINI_CARBON_TEXT_TIMEOUT_MS,
+    safetyEscalationModel: escalation && escalation !== model ? escalation : null,
+    frames: {
+      fps: config.framesFallbackFps ?? COURSE_LECTURE_FRAMES_FALLBACK_DEFAULT_FPS,
+      maxFrames: config.framesFallbackMaxFramesPerRequest ?? COURSE_LECTURE_FRAMES_MAX_IMAGES_PER_REQUEST,
+      maxBytes: config.framesFallbackMaxBytesPerRequest ?? COURSE_LECTURE_FRAMES_DEFAULT_MAX_BYTES_PER_REQUEST,
+      maxInputTokens: config.framesFallbackMaxInputTokens ?? COURSE_LECTURE_FRAMES_DEFAULT_MAX_INPUT_TOKENS,
+    },
   };
 }
 
@@ -608,7 +1057,7 @@ export async function runCourseLectureRead(
   const settings = resolveCourseLectureSettings(config, deps.env, (m) => deps.log(m));
   const runPrefix = courseLectureRunPrefix(config.course, runId);
   const progressObject = `${runPrefix}/progress.json`;
-  deps.log(`[courseLectureRead] run=${runId} mode=${options.prepareOnly ? "prepare" : config.mode} model=${settings.model}(${settings.modelSource}) fps=${config.fps}${config.compareFps !== undefined ? `/${config.compareFps}` : ""} 并发=${config.concurrency} 通道=${settings.routes.join("→")} 思考=${settings.thinkingLevel} 温度=${settings.temperature}`);
+  deps.log(`[courseLectureRead] run=${runId} mode=${options.prepareOnly ? "prepare" : config.mode} model=${settings.model}(${settings.modelSource}) fps=${config.fps}${config.compareFps !== undefined ? `/${config.compareFps}` : ""} 并发=${config.concurrency} 通道=${settings.routes.join("→")} 思考=${settings.thinkingLevel} 温度=${settings.temperature} SAFETY 后抽帧=${settings.frames.fps}帧/秒 升级模型=${settings.safetyEscalationModel ?? "无"}`);
   await deps.writeLive?.("planning", { runId });
   const plan = await planCourseLectureTasks(config, settings, deps);
   const rows = new Map<CourseLectureSegmentTask, CourseLectureProgressRow>();
@@ -654,19 +1103,23 @@ export async function runCourseLectureRead(
   await pushProgress("running");
   const parsedByTask = new Map<CourseLectureSegmentTask, { record: CourseLectureParsedRecord; objectName: string }>();
   const failedReason = new Map<CourseLectureSegmentTask, string>();
+  const named = new Set<string>(config.mode === "trial" ? [normalizeCourseLectureStem(config.segment!)] : (config.segments ?? []).map(normalizeCourseLectureStem));
   await runCourseLectureWithConcurrency(plan.toRead, config.concurrency, async (task) => {
     if (signal?.aborted) return;
     const row = rows.get(task)!;
     row.status = "running";
     void pushProgress("running");
     try {
-      const { record, parsedRef } = await readCourseLectureSegment(task, settings, deps, signal);
+      // 续跑：此前整段直读被 SAFETY 拦截过的片直接走抽帧读法；点名重读（segments / trial）从整段直读重新开始。
+      const prior = named.has(task.segment.stem.toLowerCase()) ? undefined : await findCourseLectureVideoSafetyPrior(task.keyPrefix, deps);
+      const { record, parsedRef } = await readCourseLectureSegment(task, settings, deps, signal, prior ? { priorVideoSafety: prior } : {});
       usageTotal.value = addGeminiUsage(usageTotal.value, record.totalUsage);
       parsedByTask.set(task, { record, objectName: parsedRef.objectName });
       row.status = "done";
       row.route = record.route;
+      row.readMode = record.readMode;
       if (record.degraded) row.degraded = record.degraded;
-      deps.log(`[courseLectureRead] 完成 ${task.segment.stem}@fps${task.fps} ${record.route} in=${record.usage.inputTokens} out=${record.usage.outputTokens} thoughts=${record.usage.thoughtsTokens} 条数=${JSON.stringify(record.counts)}`);
+      deps.log(`[courseLectureRead] 完成 ${task.segment.stem}@fps${task.fps} ${record.readMode} ${record.route} in=${record.usage.inputTokens} out=${record.usage.outputTokens} thoughts=${record.usage.thoughtsTokens} 条数=${JSON.stringify(record.counts)}`);
     } catch (error) {
       const reasonZh = error instanceof CourseLectureSegmentFailed ? error.reasonZh : String((error as Error)?.message || error).slice(0, 300);
       if (error instanceof CourseLectureSegmentFailed) usageTotal.value = addGeminiUsage(usageTotal.value, error.totalUsage);
@@ -694,7 +1147,7 @@ export async function runCourseLectureRead(
         status = "skipped(已有结果)";
       }
       trial.push(record ? {
-        stem: task.segment.stem, fps: task.fps, status, route: record.route, degraded: record.degraded, model: record.model,
+        stem: task.segment.stem, fps: task.fps, status, readMode: record.readMode ?? "video", route: record.route, degraded: record.degraded, model: record.model,
         inputTokens: record.usage.inputTokens, outputTokens: record.usage.outputTokens, thoughtsTokens: record.usage.thoughtsTokens, totalTokens: record.usage.totalTokens,
         modalityTokens: record.modalityTokens, elapsedMs: record.elapsedMs, counts: record.counts, parsedObject: `gs://${deps.bucket}/${parsedObject}`,
       } : { stem: task.segment.stem, fps: task.fps, status, reasonZh: failedReason.get(task) ?? "未完成" });
@@ -708,9 +1161,9 @@ export async function runCourseLectureRead(
 
 /** trial A/B 并排表（只含计数与用量，不含正文）。 */
 export function formatCourseLectureTrialTable(rows: readonly CourseLectureTrialRow[]): string[] {
-  const header = ["fps", "状态", "通道", "输入", "其中视频", "其中音频", "其中文字", "输出", "思考", "合计", "耗时s", "逐字稿", "板书", "命盘", "规则", "实例", "存疑"];
+  const header = ["fps", "状态", "读法", "通道", "输入", "其中视频", "其中音频", "其中文字", "输出", "思考", "合计", "耗时s", "逐字稿", "板书", "命盘", "规则", "实例", "存疑"];
   const lines = rows.map((r) => [
-    String(r.fps), r.status, `${r.route ?? "-"}${r.degraded ? "(降级)" : ""}`,
+    String(r.fps), r.status, r.readMode ?? "-", `${r.route ?? "-"}${r.degraded ? "(降级)" : ""}`,
     String(r.inputTokens ?? "-"), String(r.modalityTokens?.VIDEO ?? "-"), String(r.modalityTokens?.AUDIO ?? "-"), String(r.modalityTokens?.TEXT ?? "-"),
     String(r.outputTokens ?? "-"), String(r.thoughtsTokens ?? "-"), String(r.totalTokens ?? "-"),
     r.elapsedMs !== undefined ? (r.elapsedMs / 1000).toFixed(1) : "-",

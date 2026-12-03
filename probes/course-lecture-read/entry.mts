@@ -21,8 +21,15 @@
  *   整读课次范围：        { "course": "bazi44", "mode": "run", "lessons": "L01-L44", "fps": 3, "concurrency": 5 }
  *   换模型重读难段：      { "course": "bazi44", "mode": "run", "segments": ["bazi44-L07-s003"], "model": "gemini-…" }
  *                         或 "modelDomain": "manhuaDeepReadEscalation"（借用已配置领域的模型）
- *   可选：runId、routes（缺省 ["vertex","evolink"]）、thinkingLevel（缺省 HIGH）、temperature、maxSegmentSec（缺省 330）、backoffMs、heartbeatMs。
+ *   可选：runId、routes（缺省 ["vertex"]；EvoLink 未充值，站长 1203 定不作必经第二跳）、thinkingLevel（缺省 HIGH）、temperature、maxSegmentSec（缺省 330）、backoffMs、heartbeatMs。
  *   模型缺省：env COURSE_LECTURE_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash。
+ *
+ * SAFETY 拦截后的抽帧读法（站长 2026-12-03 裁定，只在整段直读被 SAFETY 拦截时触发）：
+ *   ffprobe 取时长；ffmpeg 抽帧（framesFallbackFps，缺省 0.5 = 每 2 秒 1 帧，JPEG q:v 3）与导出音轨（16kHz 单声道 mp3，同 growth/analyzeVideo）；
+ *   ffmpeg 直接读分片的 V4 签名 https（不整片下载进内存）；帧与音轨传 gs://<桶>/course-lecture-read-tmp/... 临时前缀，以 gs:// 交 Vertex，读完即删；
+ *   本机抽帧临时目录 os.tmpdir()/course-lecture-frames-<runId>-*，每段用完即删，收尾再兜底清一次。
+ *   可选：safetyEscalationModel（缺省 gemini-4-hydrogen，空串不升级）、framesFallbackFps、framesFallbackMaxFramesPerRequest（缺省 3000）、
+ *   framesFallbackMaxBytesPerRequest（缺省 100MB）、framesFallbackMaxInputTokens（缺省 900000）。
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { copyFile, mkdtemp, readdir, rm, unlink, writeFile } from "node:fs/promises";
@@ -30,9 +37,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { readFile } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { Agent, fetch as undiciFetch } from "undici";
 import { assertWorkerProbeLease } from "../../server/services/workerProbeLease";
 import {
+  deleteGcsObject,
   downloadGcsObject,
   getGcsBucketName,
   listGcsObjectNamesByPrefix,
@@ -49,10 +59,11 @@ import {
   runCourseLectureRead,
   type CourseLectureCallDeps,
   type CourseLectureFetch,
+  type CourseLectureFramesMediaDeps,
   type CourseLectureRunnerDeps,
   type CourseLectureStreamSpool,
 } from "../../server/services/courseLectureReadRunner";
-import { courseLectureReadConfigSchema } from "../../shared/courseLectureRead";
+import { COURSE_LECTURE_FRAMES_TEMP_ROOT, courseLectureReadConfigSchema } from "../../shared/courseLectureRead";
 
 if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
 await assertWorkerProbeLease();
@@ -154,6 +165,53 @@ const call: CourseLectureCallDeps = {
   now: () => Date.now(),
   openSpool,
 };
+// ── 抽帧读法的媒体依赖（ffmpeg / ffprobe 读签名 https；本机临时目录每段用完即删）──
+const execFileAsync = promisify(execFile);
+const FFMPEG_TIMEOUT_MS = 600_000;
+const framesTempRoot = await mkdtemp(join(tempRoot, `course-lecture-frames-${runId}-`));
+const runMedia = async (command: "ffmpeg" | "ffprobe", args: string[], signal?: AbortSignal) => {
+  const { stdout } = await execFileAsync(command, args, { maxBuffer: 16 * 1024 * 1024, timeout: FFMPEG_TIMEOUT_MS, signal });
+  return String(stdout);
+};
+const withMediaDir = async <T,>(fn: (dir: string) => Promise<T>): Promise<T> => {
+  const dir = await mkdtemp(join(framesTempRoot, "seg-"));
+  try { return await fn(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+};
+const framesMedia: CourseLectureFramesMediaDeps = {
+  probeDurationSec: async (gsUri, signal) => {
+    const out = await runMedia("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "json", signGsUriV4ReadUrl(gsUri, 3600)], signal);
+    const duration = Number((JSON.parse(out) as { format?: { duration?: unknown } }).format?.duration);
+    if (!Number.isFinite(duration) || duration <= 0) throw Error(`ffprobe 时长无效：${duration}`);
+    return duration;
+  },
+  extractFrames: ({ gsUri, fps, signal }) => withMediaDir(async (dir) => {
+    // fps 滤镜：第 k 张（0 起）输出帧时间点 = k / fps（本段内绝对秒）。
+    await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", signGsUriV4ReadUrl(gsUri, 3600),
+      "-map", "0:v:0", "-vf", `fps=${fps}`, "-q:v", "3", join(dir, "f%05d.jpg")], signal);
+    const files = (await readdir(dir)).filter((name) => /^f\d{5}\.jpg$/.test(name)).sort();
+    const frames: Array<{ atSec: number; buffer: Buffer }> = [];
+    for (let k = 0; k < files.length; k += 1) frames.push({ atSec: Math.round((k / fps) * 10) / 10, buffer: await readFile(join(dir, files[k]!)) });
+    return frames;
+  }),
+  extractAudio: ({ gsUri, signal }) => withMediaDir(async (dir) => {
+    const out = join(dir, "audio.mp3");
+    await runMedia("ffmpeg", ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i", signGsUriV4ReadUrl(gsUri, 3600),
+      "-vn", "-acodec", "libmp3lame", "-ar", "16000", "-ac", "1", out], signal);
+    return readFile(out);
+  }),
+  uploadTemp: async (objectName, buffer, contentType, signal) => {
+    if (!objectName.startsWith(`${COURSE_LECTURE_FRAMES_TEMP_ROOT}/`)) throw Error(`临时媒体只能写入 ${COURSE_LECTURE_FRAMES_TEMP_ROOT}/：${objectName}`);
+    const saved = await uploadBufferToGcsIfAbsent({ bucket, objectName, buffer, contentType, signal });
+    if (!saved.created) throw Error(`临时媒体已存在：${objectName}`);
+  },
+  deleteTemp: async (objectNames) => {
+    for (const objectName of objectNames) {
+      // 只删临时媒体根目录下的对象；证据 JSON 不在此根目录，永远走不到这里。
+      if (!objectName.startsWith(`${COURSE_LECTURE_FRAMES_TEMP_ROOT}/`) || objectName.endsWith(".json")) throw Error(`拒绝删除非临时媒体：${objectName}`);
+      await deleteGcsObject({ bucket, objectName });
+    }
+  },
+};
 const deps: CourseLectureRunnerDeps = {
   env: process.env as Record<string, string | undefined>,
   bucket,
@@ -170,6 +228,7 @@ const deps: CourseLectureRunnerDeps = {
   },
   writeLive: (stage, summary) => live(stage, summary),
   call,
+  framesMedia,
   log,
 };
 
@@ -187,6 +246,8 @@ try {
   await live("failed", { error: message }).catch(() => {});
 } finally {
   await cleanupTemp().catch((error) => log(`[courseLectureRead] 临时目录清理失败：${String(error)}`));
+  // 抽帧本机临时目录：只含 ffmpeg 产出的帧与音轨（临时媒体，无模型 JSON），按本探针前缀核对后整目录删除。
+  if (framesTempRoot.startsWith(`${tempRoot}${sep}course-lecture-frames-`)) await rm(framesTempRoot, { recursive: true, force: true }).catch(() => {});
   await dispatcher.close().catch(() => {});
 }
 process.exitCode = exitCode;

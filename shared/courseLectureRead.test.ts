@@ -16,7 +16,17 @@ import {
   selectCourseLectureSegments,
   summarizeCourseLectureProgress,
   validateCourseLectureSegmentResult,
+  buildCourseLectureReadPrompt,
+  buildCourseLectureFramesPrompt,
+  buildCourseLectureTranscriptPrompt,
+  isCourseLectureSafetyBlock,
+  mergeCourseLectureFrameBatches,
+  planCourseLectureFrameBatches,
+  validateCourseLectureFramesResult,
+  validateCourseLectureTranscriptResult,
+  courseLectureFramesTempPrefix,
 } from "./courseLectureRead";
+import { createHash } from "node:crypto";
 
 const P = "course-materials/bazi44/";
 
@@ -156,9 +166,14 @@ describe("并发上限", () => {
   it("调低生效", async () => {
     expect((await measure(2, 7)).peak).toBe(2);
   });
-  it("配置里并发超过 5 直接拒收", () => {
-    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", concurrency: 6 })).toThrow();
-    expect(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run" })).toMatchObject({ concurrency: 5, fps: 3, routes: ["vertex", "evolink"], thinkingLevel: "HIGH" });
+  it("配置里并发超过上限直接拒收；缺省只走 Vertex，SAFETY 后抽帧读法缺省每 2 秒 1 帧、升级模型 gemini-4-hydrogen", () => {
+    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", concurrency: COURSE_LECTURE_READ_MAX_CONCURRENCY + 1 })).toThrow();
+    expect(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run" })).toMatchObject({
+      concurrency: COURSE_LECTURE_READ_MAX_CONCURRENCY, fps: 3, routes: ["vertex"], thinkingLevel: "HIGH",
+      safetyEscalationModel: "gemini-4-hydrogen", framesFallbackFps: 0.5, framesFallbackMaxFramesPerRequest: 3000,
+    });
+    expect(courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", safetyEscalationModel: "" }).safetyEscalationModel).toBe("");
+    expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "run", safetyEscalationModel: "gpt-5" })).toThrow(/safetyEscalationModel/);
     expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "trial" })).toThrow(/segment/);
     expect(() => courseLectureReadConfigSchema.parse({ course: "bazi44", mode: "trial", segment: "x", fps: 3, compareFps: 3 })).toThrow(/A\/B/);
   });
@@ -181,14 +196,87 @@ describe("模型解析（不写死）", () => {
 describe("进度汇总", () => {
   it("总数与逐课次计数，失败清单全量", () => {
     const s = summarizeCourseLectureProgress([
-      { stem: "a", lessonLabel: "L01", fps: 3, status: "done" },
+      { stem: "a", lessonLabel: "L01", fps: 3, status: "done", readMode: "video" },
       { stem: "b", lessonLabel: "L01", fps: 3, status: "failed", reasonZh: "x" },
       { stem: "c", lessonLabel: "L02", fps: 3, status: "skipped" },
-      { stem: "d", lessonLabel: "L02", fps: 3, status: "done", route: "evolink", degraded: "evolink_ignores_fps" },
+      { stem: "d", lessonLabel: "L02", fps: 3, status: "done", route: "vertex", readMode: "frames-audio", degraded: "frames_unread" },
       { stem: "e", lessonLabel: "L02", fps: 3, status: "pending" },
     ]);
-    expect(s.totals).toEqual({ total: 5, pending: 1, running: 0, done: 2, skipped: 1, failed: 1, degraded: 1 });
-    expect(s.lessons.L02).toEqual({ total: 3, pending: 1, running: 0, done: 1, skipped: 1, failed: 0, degraded: 1 });
+    expect(s.totals).toEqual({ total: 5, pending: 1, running: 0, done: 2, skipped: 1, failed: 1, degraded: 1, readModes: { video: 1, "frames-audio": 1 } });
+    expect(s.lessons.L02).toEqual({ total: 3, pending: 1, running: 0, done: 1, skipped: 1, failed: 0, degraded: 1, readModes: { video: 0, "frames-audio": 1 } });
     expect(s.failures).toEqual([{ stem: "b", fps: 3, reasonZh: "x" }]);
+  });
+});
+
+describe("SAFETY 后的抽帧 + 音轨读法：纯逻辑", () => {
+  const board = (atSec: number, endSec: number, text: string, kind: "板书" | "幻灯片" = "幻灯片", note = "") => ({ atSec, endSec, kind, text, note });
+  const chart = (atSec: number, day: string, extra: Partial<{ dayun: Array<{ ganzhi: string; startAge: number | null }>; note: string }> = {}) => ({
+    atSec, label: "例一", gender: "乾造" as const, pillars: { year: "庚午", month: "戊子", day, hour: "甲午" },
+    dayun: extra.dayun ?? [], liunian: [], source: "板书" as const, note: extra.note ?? "",
+  });
+
+  it("直读提示词与 Schema 未因抽帧改版而改变（v1 续跑键不变）", () => {
+    const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+    expect(sha(buildCourseLectureReadPrompt({ course: "bazi44", lessonLabel: "L01", segment: 0, maxSegmentSec: 330 }))).toBe("dcff626bc5885e9ce3402147123aca4a2382c162cd4fb7c35464686a3545e374");
+    expect(sha(JSON.stringify(COURSE_LECTURE_RESPONSE_SCHEMA))).toBe("6fd184e742cf53cd9d9d310327c6a96b29bed1f361cae63284fc44b1096bf7ae");
+  });
+
+  it("只认 SAFETY；其它拦截不算", () => {
+    expect(isCourseLectureSafetyBlock("SAFETY", undefined)).toBe(true);
+    expect(isCourseLectureSafetyBlock(undefined, "SAFETY")).toBe(true);
+    for (const r of ["PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION", "SPII", "STOP", "OTHER"]) expect(isCourseLectureSafetyBlock(r, r === "OTHER" ? "OTHER" : undefined)).toBe(false);
+  });
+
+  it("提示词：转写只要逐字稿；读帧说明静帧、时间标注、分批", () => {
+    const t = buildCourseLectureTranscriptPrompt({ course: "bazi44", lessonLabel: "L01", segment: 2, maxSegmentSec: 330 });
+    expect(t).toContain("只有 transcript 一项");
+    expect(t).not.toContain("【rules");
+    const f = buildCourseLectureFramesPrompt({ course: "bazi44", lessonLabel: "L01", segment: 2, maxSegmentSec: 330, frameCount: 4, fps: 0.5, firstSec: 8, lastSec: 14, batch: { index: 1, total: 3 } });
+    expect(f).toContain("每 2 秒 1 帧");
+    expect(f).toContain("分 3 批给你，这是第 2 批");
+    expect(f).toContain("只有 boards、charts 两项");
+  });
+
+  it("分批：按张数 / 字节 / token 三个上限贪心装批，不丢帧；单张超 7MB 报错", () => {
+    const frames = Array.from({ length: 10 }, (_, i) => ({ atSec: i * 2, bytes: 1000 }));
+    const byCount = planCourseLectureFrameBatches({ frames, maxFrames: 4, maxBytes: 1e9, maxInputTokens: 900_000, promptTokens: 2000 });
+    expect(byCount.map((b) => b.frameIndices)).toEqual([[0, 1, 2, 3], [4, 5, 6, 7], [8, 9]]);
+    expect(byCount.map((b) => [b.index, b.total, b.firstSec, b.lastSec])).toEqual([[0, 3, 0, 6], [1, 3, 8, 14], [2, 3, 16, 18]]);
+    expect(planCourseLectureFrameBatches({ frames, maxFrames: 3000, maxBytes: 2500, maxInputTokens: 900_000, promptTokens: 0 }).map((b) => b.frameIndices.length)).toEqual([2, 2, 2, 2, 2]);
+    // token：(5000 − 1000) / 1120 = 3 张一批
+    expect(planCourseLectureFrameBatches({ frames, maxFrames: 3000, maxBytes: 1e9, maxInputTokens: 5000, promptTokens: 1000 }).map((b) => b.frameIndices.length)).toEqual([3, 3, 3, 1]);
+    expect(planCourseLectureFrameBatches({ frames, maxFrames: 3000, maxBytes: 1e9, maxInputTokens: 900_000, promptTokens: 0 })).toHaveLength(1);
+    expect(() => planCourseLectureFrameBatches({ frames: [{ atSec: 0, bytes: 8 * 1024 * 1024 }], maxFrames: 10, maxBytes: 1e9, maxInputTokens: 900_000, promptTokens: 0 })).toThrow(/7340032/);
+  });
+
+  it("合并去重：同页幻灯片跨批连续出现只留一条并记起止；翻页或隔开的各自保留；同盘命盘只留首条", () => {
+    const { value, log } = mergeCourseLectureFrameBatches([
+      { boards: [board(0, 6, "第一页  甲乙"), board(6, 6, "第二页")], charts: [chart(2, "丙寅")] },
+      { boards: [board(8, 12, "第二页", "幻灯片", "续")], charts: [chart(10, "丙寅", { dayun: [{ ganzhi: "己丑", startAge: 3 }] }), chart(12, "丁卯")] },
+      { boards: [board(14, 16, "第一页 甲乙"), board(14, 14, "第一页 甲乙", "板书")], charts: [] },
+    ]);
+    expect(value.boards.map((b) => [b.text, b.kind, b.atSec, b.endSec, b.note])).toEqual([
+      ["第一页  甲乙", "幻灯片", 0, 6, ""],
+      ["第二页", "幻灯片", 6, 12, "续"],
+      ["第一页 甲乙", "幻灯片", 14, 16, ""],
+      ["第一页 甲乙", "板书", 14, 14, ""],
+    ]);
+    expect(value.charts.map((c) => [c.pillars.day, c.atSec, c.note, c.dayun.length])).toEqual([["丙寅", 2, "另见 10 秒", 1], ["丁卯", 12, "", 0]]);
+    expect(log).toMatchObject({ boardsIn: 5, boardsOut: 4, chartsIn: 3, chartsOut: 2 });
+    expect(log.merges).toEqual([{ kind: "boards", batch: 1, item: 0, into: 1 }, { kind: "charts", batch: 1, item: 0, into: 0 }]);
+  });
+
+  it("校验：转写时间倒序 / 越界拒收；读帧秒数须在本批区间内", () => {
+    const row = (s: number, e: number) => ({ startSec: s, endSec: e, speaker: "老师", text: "x", unclear: false });
+    expect(validateCourseLectureTranscriptResult({ transcript: [row(0, 5), row(5, 9)] }, { maxSegmentSec: 330 }).transcript).toHaveLength(2);
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [row(5, 9), row(0, 5)] }, { maxSegmentSec: 330 })).toThrow(/时间顺序/);
+    expect(() => validateCourseLectureTranscriptResult({ transcript: [row(0, 400)] }, { maxSegmentSec: 330 })).toThrow(/上限/);
+    expect(() => validateCourseLectureFramesResult({ boards: [board(20, 22, "x")], charts: [] }, { minSec: 0, maxSec: 10 })).toThrow(/区间/);
+    expect(validateCourseLectureFramesResult({ boards: [board(2, 4, "x")], charts: [chart(3, "丙寅")] }, { minSec: 0, maxSec: 10 }).charts).toHaveLength(1);
+  });
+
+  it("临时媒体前缀与证据根目录分开", () => {
+    expect(courseLectureFramesTempPrefix({ course: "bazi44", stem: "bazi44-L01-s000", generation: "17", attemptId: "20261203T000000-abcd1234" }))
+      .toBe("course-lecture-read-tmp/bazi44/bazi44-L01-s000/g17/20261203T000000-abcd1234");
   });
 });
