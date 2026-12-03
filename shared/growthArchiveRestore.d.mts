@@ -13,3 +13,4 @@ export function restoreGrowthArchive(options: {
   cacheRoot: string;
   fetchAsset: (name: string, legacyOnly: boolean, releaseTag?: string) => Promise<Response | null>;
 }): Promise<string | null>;
+export function verifyGrowthArchiveDirectory(root: string, inventory: GrowthArchiveInventoryFile[]): Promise<void>;

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
+import zlib,{gzipSync} from 'node:zlib';
+import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {deleteVerifiedArchive} from './growth-archive-delete-verified.mjs';
 import {buildCleanupReceipt,verifyCleanupEvidence} from './growth-archive-cleanup.mjs';
@@ -106,7 +107,8 @@ test('Fly 清理元数据读取不需要 gh，不下载备份内容或转发凭�
 
 // 旧版清单（无 inventory 字段，单件整包，日期 tag）：明细须由冷备整包本身推得并与标记档逐条核对，不得跳过。
 // 夹具全部自造：极小 tar 与合成 JSON，不含任何真实数据。
-import {verifyCleanupEvidenceWithArchives,isLegacyArchiveManifest,deriveLegacyArchiveInventory} from './growth-archive-cleanup.mjs';
+import {verifyCleanupEvidenceWithArchives,isLegacyArchiveManifest,deriveLegacyArchiveInventory,proveLegacyArchiveRestorable,
+ sameLegacyInventory,LEGACY_ARCHIVE_LIMITS,LEGACY_ARCHIVE_TIMEOUTS} from './growth-archive-cleanup.mjs';
 import {retireLegacyMarkedArchives} from './growth-archive-retire.mjs';
 function legacyFixture(t,{members=['bilibili-feed.json.gz','douyin-a.json.gz','xiaohongshu-b.json.gz']}={}){
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'growth-cleanup-legacy-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -167,7 +169,7 @@ test('旧版清单桶：下载整包核摘要、枚举成员推得明细后通�
  assert.deepEqual(derived.inventory,f.markerRestore().inventory);assert.equal(derived.archiveSha256,sha(f.archive));
 });
 
-test('旧版清单桶：整包摘要不符报 cleanup_legacy_archive_sha256_mismatch，不留临时文件',async t=>{
+test('旧版清单桶：整包摘要不符报 cleanup_legacy_archive_sha256_mismatch、字节数不符报 size_mismatch，不留临时文件',async t=>{
  const f=legacyFixture(t),{receipt}=await buildCleanupReceipt(f.options);
  // 元数据仍是原整包，但实际下载到的字节被替换（同长度、末字节翻转）。
  const original=f.archive,bad=Buffer.from(original);bad[bad.length-1]^=1;
@@ -175,7 +177,9 @@ test('旧版清单桶：整包摘要不符报 cleanup_legacy_archive_sha256_mism
  const fetchBad=async(tag,asset)=>new Response(asset===f.archiveName?bad:f.remote.get(asset));
  await assert.rejects(verifyCleanupEvidenceWithArchives(receipt,f.gh,{fetchAsset:fetchBad,workRoot:f.work}),/cleanup_legacy_archive_sha256_mismatch/);
  const longer=Buffer.concat([original,Buffer.from('x')]);
- await assert.rejects(verifyCleanupEvidenceWithArchives(receipt,f.gh,{fetchAsset:async()=>new Response(longer),workRoot:f.work}),/cleanup_legacy_archive_sha256_mismatch/);
+ // 下载超过清单声明的大小：在写满之前即停，报字节数错误（不是摘要错误）；短了同样报字节数错误。
+ await assert.rejects(verifyCleanupEvidenceWithArchives(receipt,f.gh,{fetchAsset:async()=>new Response(longer),workRoot:f.work}),/cleanup_legacy_archive_size_mismatch/);
+ await assert.rejects(verifyCleanupEvidenceWithArchives(receipt,f.gh,{fetchAsset:async()=>new Response(original.subarray(1)),workRoot:f.work}),/cleanup_legacy_archive_size_mismatch/);
  await assert.rejects(verifyCleanupEvidenceWithArchives(receipt,f.gh,{fetchAsset:async()=>new Response(null,{status:404}),workRoot:f.work}),/cleanup_legacy_archive_download_failed:404/);
  assert.deepEqual(fs.readdirSync(f.work),[]);
  // 直接注入一份与清单整包摘要不符的推得明细，同步核对同样拒绝。
@@ -276,5 +280,115 @@ test('旧标记档（旧版清单）桶：经整包核对后逐文件退役剩�
  assert(!f.files.slice(1).some(row=>fs.existsSync(path.join(store,'archive',f.dir,row.path))));
  const upgraded=JSON.parse(fs.readFileSync(path.join(store,'.growth-archive-retired',`${f.dir}.json`),'utf8'));
  assert.equal(upgraded.platform,'verified-archives');assert.deepEqual(upgraded.restore,marker.restore);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+});
+
+// ── 加固：验证器与还原器（GNU tar）解读不一致、解压炸弹、超时、键序 ──
+// 夹具为自造 tar 头与合成 JSON；不访问网络、不含真实数据。
+const craftTar=`
+import gzip, io, json, sys, tarfile
+kind, D, out = sys.argv[1], sys.argv[2], sys.argv[3]
+def payload(n): return gzip.compress(json.dumps({"items": list(range(n))}).encode(), mtime=0)
+def pad(b): return b + b"\\0" * ((512 - len(b) % 512) % 512)
+def rec(k, v):
+    body = " %s=%s\\n" % (k, v); n = len(body)
+    while True:
+        s = "%d%s" % (n, body)
+        if len(s) == n: return s.encode()
+        n = len(s)
+def ti(name, size, kind=tarfile.REGTYPE):
+    t = tarfile.TarInfo(name); t.size = size; t.mtime = 0; t.type = kind; return t
+o = io.BytesIO(); d = payload(2)
+if kind == "longname-pax":
+    # GNU L 长名记录之后紧跟同一成员的 pax path：Python tarfile 取 L 名，GNU tar 取 pax 名。
+    ln = (D + "/douyin-fromL.json.gz").encode() + b"\\0"
+    o.write(ti("././@LongLink", len(ln), tarfile.GNUTYPE_LONGNAME).tobuf(tarfile.GNU_FORMAT)); o.write(pad(ln))
+    px = rec("path", D + "/douyin-fromPax.json.gz")
+    o.write(ti("PaxHeader", len(px), tarfile.XHDTYPE).tobuf(tarfile.USTAR_FORMAT)); o.write(pad(px))
+    o.write(ti(D + "/douyin-fromName.json.gz", len(d)).tobuf(tarfile.USTAR_FORMAT)); o.write(pad(d))
+elif kind == "regular-slash":
+    # 普通文件（类型 0）原始名以 / 结尾：旧验证器去斜杠当文件列出，GNU tar 不产生该文件。
+    o.write(ti(D + "/douyin-a.json.gz/", len(d)).tobuf(tarfile.GNU_FORMAT)); o.write(pad(d))
+elif kind == "bomb":
+    big = gzip.compress(b'{"items":[' + b" " * 300000 + b"]}", mtime=0)
+    o.write(ti(D + "/douyin-bomb.json.gz", len(big)).tobuf(tarfile.GNU_FORMAT)); o.write(pad(big))
+o.write(b"\\0" * 1024)
+open(out, "wb").write(gzip.compress(o.getvalue(), mtime=0))
+`;
+function craftedLegacy(t,kind){
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'growth-cleanup-crafted-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ const dir='2026-10-01-07',releaseTag='growth-archive-2026-10-01',work=path.join(root,'work'),bundle=path.join(root,'bundle.tar.gz');
+ fs.mkdirSync(work);execFileSync('python3',['-I','-c',craftTar,kind,dir,bundle]);
+ const archive=fs.readFileSync(bundle),archiveName=`archive-${dir}.tar.gz`;
+ const manifest={schemaVersion:1,dir,sourceFingerprint:sha('crafted'),archive:{assetName:archiveName,bytes:archive.length,sha256:sha(archive)},
+  parts:[{assetName:archiveName,bytes:archive.length,sha256:sha(archive),index:0}]};
+ return {dir,releaseTag,manifest,archive,work,bundle,root,fetchAsset:async()=>new Response(archive)};
+}
+const derive=(f,extra={})=>deriveLegacyArchiveInventory({dir:f.dir,releaseTag:f.releaseTag,manifest:f.manifest,fetchAsset:f.fetchAsset,workRoot:f.work,...extra});
+
+test('加固：GNU 长名 + pax path 同一成员——验证器与 GNU tar 解读不同，真实解包核对失败（不再假通过）',async t=>{
+ const f=craftedLegacy(t,'longname-pax');
+ // 验证器本身仍按 L 名列出，正是旧版的假通过来源；现在必须由真实解包拒绝。
+ const listed=JSON.parse(execFileSync('python3',[fileURLToPath(new URL('./validate-growth-archive.py',import.meta.url)),f.dir,f.bundle],{encoding:'utf8'}));
+ assert.deepEqual(listed.inventory.map(r=>r.path),['douyin-fromL.json.gz']);
+ await assert.rejects(derive(f),/cleanup_legacy_archive_restore_mismatch/);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+});
+
+test('加固：普通文件名以 / 结尾——验证器拒绝；即便验证器漏判，真实解包核对同样失败',async t=>{
+ const f=craftedLegacy(t,'regular-slash');
+ await assert.rejects(derive(f),/cleanup_legacy_archive_members_invalid/);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+ // 直接用旧验证器会给出的明细做解包核对：GNU tar 不产生该文件 → restore_mismatch。
+ const tarBytes=zlib.gunzipSync(f.archive),body=tarBytes.subarray(512,512+Number.parseInt(tarBytes.subarray(124,136).toString().replace(/\0.*$/,'').trim(),8));
+ assert(body.length>0);
+ const staleInventory=[{path:'douyin-a.json.gz',bytes:body.length,sha256:sha(body),items:2}];
+ await assert.rejects(proveLegacyArchiveRestorable({file:f.bundle,dir:f.dir,inventory:staleInventory,workDir:f.work}),/cleanup_legacy_archive_restore_mismatch/);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+});
+
+test('加固：解压后超过上限的成员在上限处失败并报 too_large，临时目录清空',async t=>{
+ const f=craftedLegacy(t,'bomb');
+ await assert.rejects(derive(f,{limits:{...LEGACY_ARCHIVE_LIMITS,jsonBytes:64*1024}}),/cleanup_legacy_archive_too_large:json/);
+ await assert.rejects(derive(f,{limits:{...LEGACY_ARCHIVE_LIMITS,memberBytes:256}}),/cleanup_legacy_archive_too_large:member/);
+ await assert.rejects(derive(f,{limits:{...LEGACY_ARCHIVE_LIMITS,streamBytes:1024}}),/cleanup_legacy_archive_too_large:stream/);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+ // 默认上限下同一夹具（解压约 300 KB）正常通过，说明上限不误伤小包。
+ assert.equal((await derive(f)).inventory.length,1);
+ // 解包一步也受单文件字节上限约束（内核 RLIMIT_FSIZE）：超限即失败而非写满磁盘。
+ const g=legacyFixture(t),bundle=path.join(g.root,'bundle.tar.gz');
+ await assert.rejects(proveLegacyArchiveRestorable({file:bundle,dir:g.dir,inventory:g.files,workDir:g.work,limits:{...LEGACY_ARCHIVE_LIMITS,memberBytes:8}}),
+  /cleanup_legacy_archive_too_large:extract/);
+ await proveLegacyArchiveRestorable({file:bundle,dir:g.dir,inventory:g.files,workDir:g.work});
+ assert.deepEqual(fs.readdirSync(g.work),[]);
+});
+
+test('加固：验证器与解包各有超时，超时报独立错误码且不留临时文件',async t=>{
+ const f=legacyFixture(t);
+ await assert.rejects(derive(f,{timeouts:{...LEGACY_ARCHIVE_TIMEOUTS,validateMs:1}}),/cleanup_legacy_archive_validate_timeout/);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+ await assert.rejects(derive(f,{timeouts:{...LEGACY_ARCHIVE_TIMEOUTS,extractMs:1}}),/cleanup_legacy_archive_extract_timeout/);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+ // 调用方取消仍按取消处理，不被误报为超时。
+ const controller=new AbortController();controller.abort(Error('cancelled-by-caller'));
+ await assert.rejects(derive(f,{signal:controller.signal}),/cancelled-by-caller/);
+ assert.equal((await derive(f)).inventory.length,3);
+ assert.deepEqual(fs.readdirSync(f.work),[]);
+});
+
+test('加固：标记档明细键序不同仍通过；多键、少键、类型不对照旧失败',async t=>{
+ const f=legacyFixture(t),{receipt}=await buildCleanupReceipt(f.options),opts={fetchAsset:f.fetchAsset,workRoot:f.work};
+ const reorder=row=>({items:row.items,sha256:row.sha256,bytes:row.bytes,path:row.path});
+ const reordered=editReceipt(receipt,r=>{r.backup.restores[0].inventory=r.backup.restores[0].inventory.map(reorder).reverse();});
+ assert.equal((await verifyCleanupEvidenceWithArchives(reordered,f.gh,opts)).verified,true);
+ for(const change of [row=>{row.extra=1;},row=>{delete row.items;},row=>{row.bytes=String(row.bytes);},row=>{row.items=String(row.items);},
+   row=>{row.sha256=row.sha256.toUpperCase();},row=>{row.items=null;}])
+  await assert.rejects(verifyCleanupEvidenceWithArchives(editReceipt(reordered,r=>change(r.backup.restores[0].inventory[0])),f.gh,opts),/cleanup_legacy_member_mismatch/);
+ // 逐字段比较函数本身：重复路径、空表与非数组都不算一致。
+ const rows=f.markerRestore().inventory;
+ assert.equal(sameLegacyInventory(rows.map(reorder),rows),true);
+ assert.equal(sameLegacyInventory([rows[0],rows[0],rows[2]],[rows[0],rows[0],rows[2]]),false);
+ assert.equal(sameLegacyInventory({},rows),false);
+ assert.equal(sameLegacyInventory(rows,rows.slice(1)),false);
  assert.deepEqual(fs.readdirSync(f.work),[]);
 });
