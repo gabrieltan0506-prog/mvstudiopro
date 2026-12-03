@@ -1,0 +1,203 @@
+/**
+ * 天干虚实（1.2.0 起）：每个天干是实还是虚透；岁运对虚透之干的填实、对唯一实根的冲（候选）。
+ *
+ * 只做确定性结构识别，不含断语，不调用模型。
+ *
+ * 根的取法沿用 extras.rootOf（默认 rootMode = course，即引擎现有「天干根基」表，负责人指定、保留为默认），
+ * 再按主体系的定论给每个根分类：
+ * - 生我的字不算根——根基表本来只收同五行，自然满足；
+ * - 墓库藏干是实根（「有辰做根」）；
+ * - 寅申巳亥的中气（寅中丙、巳中庚、申中壬、亥中甲）是气根，特别虚，可不作根
+ *   ——只有 rootMode = hiddenStems 时才会出现，单列为 qi，不计实。
+ * 实 = 至少有一个实根（禄、同五行本气、墓库藏干、根基表所列其余之根）；否则虚透。
+ */
+import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, type Stem } from "./constants";
+import { ROOT_TABLE_COURSE, rootOf, type RootMode } from "./extras";
+import {
+  DEFAULT_YIN_REN_MODE,
+  BRANCH_CLASHES, branchActive, isLuOf, isDistanceEffective, pillarDistance,
+  type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type YinRenMode,
+} from "./relations";
+
+/**
+ * 根的范围（待确认：主体系只说「乙用寅木的根」，未说明根的位置限制）：
+ * - all（默认，最不轻易判虚）：盘中任一地支；
+ * - reachable：按作用距离，原局隔两柱的地支不算（「隔两柱原局不作用」）；
+ * - sitting：只看本柱坐支（外部做法「天干坐支有根」的字面读法）。
+ */
+export type RootScope = "all" | "reachable" | "sitting";
+
+export interface XushiOptions {
+  rootScope?: RootScope;
+  /** 根基取法（默认 course，同 extras） */
+  rootMode?: RootMode;
+  /**
+   * 同柱地支生它（坐印）是否也算实（外部做法，待确认）。默认 false：
+   * 主体系「生我的字不算根」，此处不把坐印当作实。
+   */
+  sittingSupportReal?: boolean;
+  yinRenMode?: YinRenMode;
+  earthTomb?: EarthTombBranch;
+}
+
+export const DEFAULT_XUSHI_OPTIONS: Required<XushiOptions> = {
+  rootScope: "all", rootMode: "course", sittingSupportReal: false, yinRenMode: DEFAULT_YIN_REN_MODE, earthTomb: "辰",
+};
+
+export function normalizeXushiOptions(o: XushiOptions = {}): Required<XushiOptions> {
+  return { ...DEFAULT_XUSHI_OPTIONS, ...o };
+}
+
+/**
+ * 根的分类：
+ * - lu：禄；benqi：同五行本气；storage：墓库（辰戌丑未）所藏同五行之干；
+ * - table：根基表所列的其余之根（戊己见午巳之类）——计实；
+ * - qi：寅申巳亥中的非本气、且不在根基表里的根（气根）——不计实。
+ */
+export type RootClass = "lu" | "benqi" | "storage" | "table" | "qi";
+
+const SI_YU: readonly Branch[] = ["寅", "申", "巳", "亥"];
+
+/** 某天干在某地支的根及其分类；无根为 null */
+export function classifyRoot(stem: Stem, branch: Branch, opts: XushiOptions = {}): { rootClass: RootClass; real: boolean; hiddenStem: Stem } | null {
+  const o = normalizeXushiOptions(opts);
+  const r = rootOf(stem, branch, { rootMode: o.rootMode, yinRenMode: o.yinRenMode, earthTomb: o.earthTomb });
+  if (!r) return null;
+  let rootClass: RootClass;
+  if (r.isLu) rootClass = "lu";
+  else if (r.role === "本气") rootClass = "benqi";
+  else if (r.isStorage) rootClass = "storage";
+  else if (SI_YU.includes(branch) && !ROOT_TABLE_COURSE[STEM_ELEMENT[stem]].includes(branch)) rootClass = "qi";
+  else rootClass = "table";
+  return { rootClass, real: rootClass !== "qi", hiddenStem: r.hiddenStem };
+}
+
+/** 一个根的落点 */
+export interface XushiRoot {
+  branchPosition: Position;
+  branch: Branch;
+  hiddenStem: Stem;
+  rootClass: RootClass;
+  /** 是否计实（qi 为 false） */
+  real: boolean;
+  distance: RelationDistance;
+  /** 是否落在 rootScope 范围内（范围外的根列出但不计） */
+  inScope: boolean;
+}
+
+/** 一个天干的虚实 */
+export interface VirtualStemInfo {
+  position: Position;
+  stem: Stem;
+  element: Element;
+  /** real = 实；virtual = 虚透 */
+  status: "real" | "virtual";
+  roots: XushiRoot[];
+  /** 范围内实根个数 */
+  realRootCount: number;
+  /** 范围内只有气根（有根而不实） */
+  qiRootOnly: boolean;
+  /** 本柱地支本气生它（坐印） */
+  sittingSupport: boolean;
+  /** 依据（中文，供展示/审计） */
+  basis: string;
+}
+
+function inScope(stemPos: Position, branchPos: Position, scope: RootScope): boolean {
+  if (scope === "sitting") return stemPos === branchPos;
+  if (scope === "reachable") return isDistanceEffective(pillarDistance(stemPos, branchPos));
+  return true;
+}
+
+const CLASS_NAME: Record<RootClass, string> = { lu: "禄", benqi: "本气", storage: "墓库藏干", table: "根基表", qi: "气根" };
+
+/** 每个天干的虚实 */
+export function detectVirtualStems(pillars: readonly PositionedPillar[], opts: XushiOptions = {}): VirtualStemInfo[] {
+  const o = normalizeXushiOptions(opts);
+  return pillars.map((s) => {
+    const roots: XushiRoot[] = [];
+    for (const b of pillars) {
+      const c = classifyRoot(s.stem, b.branch, o);
+      if (!c) continue;
+      roots.push({
+        branchPosition: b.position, branch: b.branch, hiddenStem: c.hiddenStem, rootClass: c.rootClass, real: c.real,
+        distance: b.position === s.position ? "samePillar" : pillarDistance(s.position, b.position),
+        inScope: inScope(s.position, b.position, o.rootScope),
+      });
+    }
+    const scoped = roots.filter((r) => r.inScope);
+    const realRoots = scoped.filter((r) => r.real);
+    const sittingSupport = generates(BRANCH_ELEMENT[s.branch], STEM_ELEMENT[s.stem]);
+    const real = realRoots.length > 0 || (o.sittingSupportReal && sittingSupport);
+    const qiRootOnly = realRoots.length === 0 && scoped.length > 0;
+    let basis: string;
+    if (realRoots.length) basis = `实：${realRoots.map((r) => `${r.branchPosition}${r.branch}（${CLASS_NAME[r.rootClass]}）`).join("、")}`;
+    else if (real) basis = "实：坐支生之（sittingSupportReal）";
+    else if (qiRootOnly) basis = `虚透：只有气根 ${scoped.map((r) => `${r.branchPosition}${r.branch}`).join("、")}`;
+    else basis = roots.length ? "虚透：根都在范围外" : "虚透：盘中无根";
+    return {
+      position: s.position, stem: s.stem, element: STEM_ELEMENT[s.stem],
+      status: real ? "real" : "virtual",
+      roots, realRootCount: realRoots.length, qiRootOnly, sittingSupport, basis,
+    };
+  });
+}
+
+/** 岁运对虚实的作用 */
+export interface FillVirtualEvent {
+  /**
+   * fill：虚透之干在岁运得禄或得实根（填实）；
+   * rootClashCandidate：实干的唯一实根被岁运地支六冲（实转虚候选，只标不判）。
+   */
+  type: "fill" | "rootClashCandidate";
+  stemPosition: Position;
+  stem: Stem;
+  /** 起作用的岁运字（地支） */
+  by: { position: Position; char: Branch };
+  via: "lu" | "realRoot" | "sixClash";
+  /** via = realRoot 时根的分类 */
+  rootClass?: RootClass;
+  /** rootClashCandidate：被冲的那个唯一实根 */
+  clashedRoot?: { branchPosition: Position; branch: Branch };
+}
+
+function isClash(a: Branch, b: Branch): boolean {
+  return BRANCH_CLASHES.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+}
+
+/**
+ * 原局天干（natal）在某一层岁运（layer：大运 / 流年 / 流月柱）下的填实与实根被冲。
+ * 只看原局天干；layer 中每个柱分别判断，结果带上该柱位置。
+ */
+export function detectFillVirtual(
+  natal: readonly PositionedPillar[],
+  layer: readonly PositionedPillar[],
+  opts: XushiOptions = {},
+): FillVirtualEvent[] {
+  const o = normalizeXushiOptions(opts);
+  const out: FillVirtualEvent[] = [];
+  const infos = detectVirtualStems(natal, o);
+  for (const v of infos) {
+    for (const e of layer) {
+      if (!branchActive(e)) continue; // 不当令的运支（大运前五年）不填实、不冲根
+      const by = { position: e.position, char: e.branch };
+      if (v.status === "virtual") {
+        if (isLuOf(v.stem, e.branch)) {
+          out.push({ type: "fill", stemPosition: v.position, stem: v.stem, by, via: "lu", rootClass: "lu" });
+          continue;
+        }
+        const c = classifyRoot(v.stem, e.branch, o);
+        if (c && c.real) out.push({ type: "fill", stemPosition: v.position, stem: v.stem, by, via: "realRoot", rootClass: c.rootClass });
+      } else if (v.realRootCount === 1) {
+        const only = v.roots.find((r) => r.inScope && r.real)!;
+        if (isClash(only.branch, e.branch)) {
+          out.push({
+            type: "rootClashCandidate", stemPosition: v.position, stem: v.stem, by, via: "sixClash",
+            clashedRoot: { branchPosition: only.branchPosition, branch: only.branch },
+          });
+        }
+      }
+    }
+  }
+  return out;
+}

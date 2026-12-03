@@ -110,11 +110,11 @@ describe("原创歌曲与参考听音分开", () => {
     );
     expect(Array.from(records.keys()).map(k => k.split("/").at(-1))).toEqual([
       "request.json",
-      "compose-hop-1-glm-5.3-flashx-raw.json",
-      "compose-hop-1-glm-5.3-flashx-decoded.json",
+      "compose-hop-1-z-ai_glm-5.3-flashx-raw.json",
+      "compose-hop-1-z-ai_glm-5.3-flashx-decoded.json",
       "compose-hop-used.json",
       "glm-draft-validated.json",
-      "refine-hop-1-glm-5.3-flashx-decoded.json",
+      "refine-hop-1-z-ai_glm-5.3-flashx-decoded.json",
       "refine-hop-used.json",
       "accepted.json",
     ]);
@@ -148,10 +148,10 @@ describe("原创歌曲与参考听音分开", () => {
       "缺少写词方法或MV方向"
     );
     const names = Array.from(records.keys()).map(k => k.split("/").at(-1));
-    expect(names).toContain("compose-hop-1-glm-5.3-flashx-raw.json");
+    expect(names).toContain("compose-hop-1-z-ai_glm-5.3-flashx-raw.json");
     expect(names).toContain("compose-hop-3-deepseek_deepseek-v4.1-flash-1017-rewrite-rejected.json");
     expect(mocks.compose).toHaveBeenCalledTimes(6);
-    expect(names).toContain("compose-hop-1-glm-5.3-flashx-decoded.json");
+    expect(names).toContain("compose-hop-1-z-ai_glm-5.3-flashx-decoded.json");
     expect(names).not.toContain("accepted.json");
   });
   it("主题创作拒绝虚构听音时间线", () =>

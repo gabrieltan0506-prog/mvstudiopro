@@ -569,7 +569,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
 }
 
 /**
- * 扩写可选引擎：GLM FlashX 主用并以 DeepSeek 兜底；qwen3.8-max 直走 Evolink；
+ * 扩写可选引擎：GLM FlashX 主用并以 DeepSeek 兜底；qwen3.8-max 套餐后 Evolink 首发、OpenRouter 兜底（暂不改序，见下方说明）；
  * deepseek-v4 经济档（2026-08-15 用户拍板）走 OpenRouter，两抖后兜底轻快档。
  * 真源在 shared/platformTopicShortlist（前端/路由/worker 共用归一化，防各自回落下架模型）。
  */
@@ -1059,8 +1059,9 @@ conveyGoal（须兑现）：${pick.conveyGoal}
 
     // 双通道编排（2026-08-12 用户拍板：哪家便宜哪家先，另一家兜底）——
     // GLM FlashX 走共用流式入口，失败按既有四跳落 DeepSeek；
-    // Qwen 3.8 Max Evolink（$1.765/$5.295）比 OpenRouter（$2/$6）便宜 ~12%，
-    // 主走 Evolink、兜底 OpenRouter（qwen/qwen3.8-max）。
+    // Qwen 3.8 Max：这一处暂时保持 EvoLink 首发、OpenRouter 兜底——OpenRouter 这一跳目前不带推理档位
+    //（共用入口只给 GLM / DeepSeek / GPT 系转换推理参数），放到第一跳会让付费扩写悄悄降质。
+    // 待 OpenRouter 跳补上推理参数与输出上限并有请求体断言后，再按「OpenRouter 优先、EvoLink 备援」改序。
     const engine: PlatformTopicExpandEngine = xhsMode ? "glm-5.3-flashx" : normalizePlatformTopicExpandEngine(params.engine);
     const attempts: Array<{ gateway: string; run: () => Promise<string> }> =
       engine === "deepseek-v4"

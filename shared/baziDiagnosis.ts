@@ -1,0 +1,460 @@
+/**
+ * 「国学传统 · 盲派八字诊断」产品契约（前后端共用）。
+ *
+ * 只放输入校验、计价与结果形状；排盘在 shared/bazi，规则表形状在 shared/baziRules/types.ts。
+ * 规则正文不进前端包：本文件不得引用任何规则数据。
+ *
+ * 价格为站长 2026-12-03 拍板，不得自行改动：一年 100 / 三年 240 / 一个大运加流年 450；每勾选一项加 10。
+ */
+import { z } from "zod";
+
+/** 六个勾选项（顺序即界面顺序） */
+export const BAZI_TOPICS = ["relationship", "wealth", "career", "health", "elders", "children"] as const;
+export type BaziTopic = (typeof BAZI_TOPICS)[number];
+export const BAZI_TOPIC_LABEL_ZH: Record<BaziTopic, string> = {
+  relationship: "感情",
+  wealth: "财运",
+  career: "事业",
+  health: "健康",
+  elders: "长辈缘分",
+  children: "子女学业",
+};
+
+/** 三档时段 */
+export const BAZI_SPANS = ["year1", "year3", "luck10"] as const;
+export type BaziSpan = (typeof BAZI_SPANS)[number];
+export const BAZI_SPAN_LABEL_ZH: Record<BaziSpan, string> = {
+  year1: "一年",
+  year3: "三年",
+  luck10: "一个大运加流年",
+};
+export const BAZI_SPAN_CREDITS: Record<BaziSpan, number> = { year1: 100, year3: 240, luck10: 450 };
+export const BAZI_TOPIC_ADDON_CREDITS = 10;
+
+/**
+ * 逐月细断是加购项（站长 2026-12-03 拍板）：每个月 20 积分，按时段整段加购——
+ * 一年档 12 个月（240）、三年档 36 个月（720）、一个大运档 120 个月（2400）。
+ */
+export const BAZI_MONTHLY_CREDITS_PER_MONTH = 20;
+export const BAZI_SPAN_MONTHS: Record<BaziSpan, number> = { year1: 12, year3: 36, luck10: 120 };
+export function baziMonthlyAddonCredits(span: BaziSpan): number {
+  if (!(span in BAZI_SPAN_MONTHS)) throw new Error("时段无效，无法计价");
+  return BAZI_SPAN_MONTHS[span] * BAZI_MONTHLY_CREDITS_PER_MONTH;
+}
+
+/** 计价：时段价 + 每勾选一项 10（+ 逐月加购：每月 20）。至少勾一项。 */
+export function baziDiagnosisCredits(span: BaziSpan, topicCount: number, includeMonthly = false): number {
+  if (!(span in BAZI_SPAN_CREDITS)) throw new Error("时段无效，无法计价");
+  if (!Number.isInteger(topicCount) || topicCount < 1 || topicCount > BAZI_TOPICS.length) throw new Error("勾选项数量无效，无法计价");
+  return BAZI_SPAN_CREDITS[span] + topicCount * BAZI_TOPIC_ADDON_CREDITS + (includeMonthly ? baziMonthlyAddonCredits(span) : 0);
+}
+
+/**
+ * 订制化解析与化解（站长 2026-12-03 拍板）：报告末尾与结果页给出站长的联系方式，不是站内功能、不扣积分。
+ * 微信二维码为 null 时只显示邮箱。
+ */
+export const BAZI_CUSTOM_SERVICE = {
+  titleZh: "订制化解析与化解",
+  textZh: "想针对自己的情况做更细的解析，或了解化解的办法，可以直接联系：",
+  email: "benjamintan0506@163.com",
+  /** 站长提供的微信二维码（站内静态资源；PDF 导出时由服务端读文件内嵌） */
+  wechatQrUrl: "/guoxue/wechat-qr.png" as string | null,
+} as const;
+
+/** 出生地（选填）。填了才用真太阳时；真太阳时只影响日柱与时柱。 */
+export const baziBirthplaceSchema = z.object({
+  /** 展示名，如「广东 广州」 */
+  label: z.string().trim().min(1).max(40),
+  /** 经度：东经为正 */
+  longitude: z.number().min(-180).max(180),
+  /** 非中国大陆出生地才填：出生当时的时区偏移（分钟，已含当地夏令时） */
+  timezoneOffsetMinutes: z.number().int().min(-720).max(840).optional(),
+});
+export type BaziBirthplace = z.infer<typeof baziBirthplaceSchema>;
+
+export const baziDiagnosisInputSchema = z.object({
+  /** 幂等键：同一 requestId 只扣一次、只生成一次 */
+  requestId: z.string().uuid(),
+  gender: z.enum(["male", "female"]),
+  /** 公历出生时间（出生地钟表时间） */
+  birth: z.object({
+    year: z.number().int().min(1900).max(2100),
+    month: z.number().int().min(1).max(12),
+    day: z.number().int().min(1).max(31),
+    hour: z.number().int().min(0).max(23),
+    minute: z.number().int().min(0).max(59),
+  }),
+  /** 出生在中国大陆（默认是）：1986–1991 夏令时自动换算只对大陆出生生效 */
+  bornInMainlandChina: z.boolean().default(true),
+  birthplace: baziBirthplaceSchema.optional(),
+  name: z.string().trim().max(20).optional(),
+  span: z.enum(BAZI_SPANS),
+  topics: z.array(z.enum(BAZI_TOPICS)).min(1).max(BAZI_TOPICS.length).refine((v) => new Set(v).size === v.length, "勾选项重复"),
+  /** 起算公历年；缺省为下单当时的北京年份。luck10 取该年所在的那一步大运。 */
+  startYear: z.number().int().min(1900).max(2200).optional(),
+  /** 加购逐月细断（每月 20 积分，按时段整段加购）；不加购则报告只以年论，没有逐月色带与逐月表 */
+  includeMonthly: z.boolean().optional(),
+  /** 仅管理员本人有效：输出站长专属内容。普通用户传了也被服务端忽略。 */
+  includeAdminOnly: z.boolean().optional(),
+});
+export type BaziDiagnosisInput = z.infer<typeof baziDiagnosisInputSchema>;
+
+/**
+ * 应期点（站长 2026-12-03 拍板）：不把话说死；站长 2026-12-04 定名「可能事件应期」，文案不出现「最可能」「较可能」，用干支说到月、日（如「甲辰月庚日」「乙巳月巳日」），
+ * 并列出原因与对应的事。时间点由函数按岁运到位、引动推出，原因与事件由成文环节依据命中结果写。
+ */
+export interface BaziTimingPoint {
+  /** 所在公历年（干支年） */
+  year: number;
+  /** 干支表述，如「甲辰月庚日」「乙巳月巳日」；只到月时如「甲辰月」 */
+  whenZh: string;
+  /** 月的公历起止，如「4/5–5/4」 */
+  monthRangeZh: string;
+  /** 对应的公历日期（月/日），如 ["4/9", "4/19", "4/29"]；只到月时为空 */
+  datesZh: string[];
+  /** 可能发生什么事 */
+  eventZh: string;
+  /** 为什么是这个时间点（哪个字到位、冲开或合住了什么） */
+  reasonZh: string;
+  /** 只用于排序，不转成文案 */
+  likelihood: "most" | "possible";
+}
+
+/** 警示：必须讲清哪方面、大约哪个时段、怎么防；措辞婉转但不省略、不淡化。 */
+export interface BaziWarning {
+  topic: BaziTopic;
+  /** 哪方面 */
+  areaZh: string;
+  /** 大约哪个时段，如「2027 年下半年」「2028–2029 年」 */
+  periodZh: string;
+  /** 提醒正文（婉转） */
+  textZh: string;
+  /** 怎么防 */
+  preventionZh: string;
+}
+
+/** 某一勾选项在某一年的看法 */
+export interface BaziYearNote {
+  year: number;
+  /** 流年干支 */
+  ganzhi: string;
+  textZh: string;
+}
+
+export interface BaziTopicSection {
+  topic: BaziTopic;
+  /** 总论 */
+  overviewZh: string;
+  /** 逐年（year1 一条，year3 三条，luck10 十条） */
+  years: BaziYearNote[];
+  /** 「先说结论」一句（节首加重显示） */
+  verdictZh?: string;
+  /** 年度强度条（与 years 一一对应） */
+  yearScores?: BaziYearScore[];
+  /** 逐月（见 baziMonthlyYears：哪几年出逐月） */
+  months?: BaziMonthRow[];
+  /** 应期点：本节可能事件应期（按时间先后） */
+  timingPoints?: BaziTimingPoint[];
+  /** 本节的重点窗口卡，如「可收的口」「要守的口」（不用「必」字） */
+  windows?: { labelZh: string; whenZh: string; textZh: string }[];
+  warnings: BaziWarning[];
+  /** 站长专属内容；非管理员的结果里永远没有这个字段 */
+  adminOnlyZh?: string[];
+}
+
+// ───────────────────────── 报告版式（2026-12-03 站长给了两份样稿后追加） ─────────────────────────
+// 结果不是一段长文，而是一份「命理细断」报告：封面（题名、对联、象意图）→ 先看这个局 → 旺点贵点 →
+// 各勾选项（年度强度条、逐月色带与逐月表）→ 多线合看 → 做功、家里家外。配色随命格取。
+
+/** 五行（配色与取象都按它分） */
+export type BaziElementZh = "木" | "火" | "土" | "金" | "水";
+
+/**
+ * 配色（承载色）：按这张盘靠哪一行承载财官（做功要靠它成事的五行）取色系；盲派不取喜用神。模板在前端 client/src/components/guoxue/report/palettes.ts。
+ * 服务端只给五行与模板号，不给色值；模板号缺省由五行决定，同一五行可有多套（如金水→藕粉紫 / 银灰蓝）。
+ */
+export interface BaziReportPalette {
+  /** 主色系所依的五行 */
+  element: BaziElementZh;
+  /** 辅色所依的五行（可无） */
+  accentElement?: BaziElementZh;
+  /** 模板号，如 "metal-water-lotus"；前端不认识时退回该五行的缺省模板 */
+  templateId: string;
+  /** 一句话说明为什么取这个色系（给「承载色」卡片用） */
+  reasonZh: string;
+}
+
+/** 封面 */
+export interface BaziReportCover {
+  /** 眉题，如「命理细断 · 己酉大运」 */
+  kickerZh: string;
+  /** 主题名：一句取象，四到六字，如「一树镇双山」 */
+  titleZh: string;
+  /** 副题，如「壬水坐库」 */
+  subtitleZh: string;
+  /** 提要：两三个短语，用「·」分隔 */
+  taglineZh: string;
+  /** 对联 */
+  couplet: { upperZh: string; lowerZh: string; horizontalZh: string };
+  /** 命造一行、现运一行、范围一行 */
+  metaLines: { labelZh: string; textZh: string }[];
+  /** 象意图：按这一盘的取象生成的一张竖幅画；生成失败时为空，封面照常出，不因此判失败 */
+  imageUrl?: string;
+}
+
+/** 取象卡片：「一间库房、一片火、一棵树、一把刀」这类 */
+export interface BaziImageryCard {
+  /** 象名，如「一棵树」 */
+  nameZh: string;
+  /** 对应的字与十神，如「月柱甲寅 · 食神」 */
+  basisZh: string;
+  /** 说明 */
+  textZh: string;
+}
+
+/** 三列说明表的一行（旺点、贵点、做功各表通用） */
+export interface BaziReportTableRow {
+  nameZh: string;
+  basisZh: string;
+  textZh: string;
+}
+
+/** 强弱档（年度条、逐月色带共用；颜色由配色模板给） */
+export type BaziLevel = "strong" | "steady" | "weak" | "caution";
+
+/** 年度强度条的一年 */
+export interface BaziYearScore {
+  year: number;
+  ganzhi: string;
+  /** 0–100 的年度相对值（只在本报告的年份之间比较，不是绝对分） */
+  score: number;
+  level: BaziLevel;
+  /** 条尾的两三个字，如「最好」「主变」 */
+  tagZh?: string;
+}
+
+/** 逐月的一行 */
+export interface BaziMonthRow {
+  year: number;
+  /** 月建干支，如「甲辰」 */
+  ganzhi: string;
+  /** 起止（节气交接），如「4/5–5/5」 */
+  rangeZh: string;
+  level: BaziLevel;
+  /** 这一行的提示 */
+  textZh: string;
+  /** 重点月（表格行加底色） */
+  highlight?: boolean;
+}
+
+/** 多线合看：行 = 勾选项，列 = 年份 */
+export interface BaziCrossMatrix {
+  years: number[];
+  rows: { topic: BaziTopic; cells: { year: number; level: BaziLevel; tagZh: string }[] }[];
+  /** 三张重点卡，如「最好的财年」「最动的一年」「真正的起点」 */
+  highlights: { labelZh: string; titleZh: string; textZh: string }[];
+  /** 结语 */
+  closingZh: string;
+}
+
+/** 家里 · 家外（做功路径） */
+export interface BaziInsideOutside {
+  insideZh: { basisZh: string; textZh: string };
+  outsideZh: { basisZh: string; textZh: string };
+  /** 两边之间的往来，如「家里取家里 · 壬戌自合」 */
+  flows: BaziReportTableRow[];
+  summaryZh: string;
+}
+
+/** 做功动作一览的一行：合 / 化 / 生 / 坐 / 冲 … → 我做什么 → 得什么 */
+export interface BaziWorkingAction {
+  /** 动作，如「合」「化」「生」「坐」 */
+  actionZh: string;
+  /** 组合，如「丁壬合」「日坐酉财」（须落在原局结构表里的关系或字上） */
+  comboZh: string;
+  /** 我做什么 */
+  doZh: string;
+  /** 得什么 */
+  gainZh: string;
+}
+
+/** 做功逐条细看：组合、得失、病处 */
+export interface BaziWorkingDetail {
+  nameZh: string;
+  comboZh: string;
+  /** 得失 */
+  gainLossZh: string;
+  /** 病处（没有就写「无明显病处」） */
+  flawZh: string;
+}
+
+/** 做功 · 得财官的方式 */
+export interface BaziWorkings {
+  /** 旧版三列表（项目 / 组合 / 说明）；新版以 actions + details 为主，可为空数组 */
+  rows: BaziReportTableRow[];
+  /** 动作一览 */
+  actions?: BaziWorkingAction[];
+  /** 逐条细看 */
+  details?: BaziWorkingDetail[];
+  summaryZh: string;
+}
+
+// ───────────── 原局结构（函数生成，不经模型；2026-12-05 站长指出报告漏列自合、暗合、刑冲后追加） ─────────────
+
+/** 原局结构表的一行：一条关系 */
+export interface BaziStructureRow {
+  /** 关系，如「巳酉半合（金）」「子巳暗合（癸戊）」「丁见巳 · 羊刃」 */
+  labelZh: string;
+  /** 哪几柱哪几字，如「月支巳 · 日支酉」 */
+  membersZh: string;
+  /** 家里 / 家外 / 家外—家里 */
+  sideZh: string;
+  /** 同柱 / 相邻 / 隔一位 / 隔两位 */
+  distanceZh: string;
+  /** 生效 / 原局不作用（待岁运引动） / 条件待判 / 条件不成立 / —（不适用） */
+  statusZh: string;
+  /** 补充说明（库中所藏、开闭缘由、条件说明等） */
+  noteZh?: string;
+}
+
+/** 原局结构的一类（没有的类别 rows 为空，前端与 PDF 写「无」，不省略类别） */
+export interface BaziStructureGroup {
+  key: string;
+  /** 大类，如「天干」「地支合」「刑冲穿破」 */
+  familyZh: string;
+  /** 小类，如「天干五合」「三合 / 半合」 */
+  titleZh: string;
+  rows: BaziStructureRow[];
+  /** rows 为空时的补充（如空亡：「日空辰巳，原局不见」）；缺省只写「无」 */
+  emptyNoteZh?: string;
+}
+
+/** 原局结构表 */
+export interface BaziNatalStructure {
+  groups: BaziStructureGroup[];
+}
+
+// ───────────── 逐月三栏「财 / 情 / 事业」（加购逐月才有） ─────────────
+
+export const BAZI_GRID_COLUMNS = ["wealth", "relationship", "career"] as const;
+export type BaziGridColumn = (typeof BAZI_GRID_COLUMNS)[number];
+export const BAZI_GRID_COLUMN_LABEL_ZH: Record<BaziGridColumn, string> = { wealth: "财", relationship: "情", career: "事业" };
+/** 一格没有任何引动时的写法 */
+export const BAZI_GRID_FLAT_ZH = "平";
+
+/** 一格：先列函数算出的引动关系，再一句意思 */
+export interface BaziMonthGridCell {
+  /** 引动关系（函数生成，如「卯酉冲（流月卯—日支酉）· 夫妻宫」）；空 = 平 */
+  triggersZh: string[];
+  /** 一句意思；没有引动时为「平」；成文失败时为空串（只显示引动关系） */
+  textZh: string;
+}
+
+export interface BaziMonthGridRow {
+  year: number;
+  /** 1 = 寅月 … 12 = 丑月 */
+  monthIndex: number;
+  /** 月建干支（引擎值） */
+  ganzhi: string;
+  /** 起止（引擎值） */
+  rangeZh: string;
+  cells: Partial<Record<BaziGridColumn, BaziMonthGridCell>>;
+  /** 暗合提示：原局暗合 / 合被本月冲、穿、刑动（函数生成） */
+  hiddenNotesZh?: string[];
+}
+
+export interface BaziMonthGridYear {
+  year: number;
+  /** 流年干支 */
+  ganzhi: string;
+  /** 年总纲一句（成文失败时为空串） */
+  headlineZh: string;
+  rows: BaziMonthGridRow[];
+}
+
+/** 逐月三栏表：栏目取本单勾选的 财运 / 感情 / 事业（至少一项才有） */
+export interface BaziMonthGrid {
+  columns: BaziGridColumn[];
+  years: BaziMonthGridYear[];
+}
+
+/** 报告的结构化正文（非勾选项部分） */
+export interface BaziReportFrame {
+  cover: BaziReportCover;
+  palette: BaziReportPalette;
+  /** 先看这个局 */
+  imagery: { leadZh: string; cards: BaziImageryCard[]; keyLineZh: string };
+  /** 旺点 */
+  strongPoints: BaziReportTableRow[];
+  /** 贵点 */
+  noblePoints: BaziReportTableRow[];
+  /** 旺点贵点之后一句：层次由何而定 */
+  pointsSummaryZh?: string;
+  /** 做功 · 得财官的方式 */
+  workings?: BaziWorkings;
+  insideOutside?: BaziInsideOutside;
+  /** 多线合看：勾选两项以上才有 */
+  cross?: BaziCrossMatrix;
+  /** 逐月三栏「财 / 情 / 事业」：加购逐月且勾了其中至少一项才有 */
+  monthGrid?: BaziMonthGrid;
+}
+
+/** 盘面摘要（给结果页顶部展示；不含规则正文） */
+export interface BaziChartSummary {
+  /** 年月日时 四柱干支 */
+  pillars: { year: string; month: string; day: string; hour: string };
+  dayMaster: string;
+  /** 采用的排盘约定说明（早晚子时、真太阳时、夏令时） */
+  conventionsZh: string[];
+  /** 本次时段覆盖的年份 */
+  years: number[];
+  /** 时段内所行大运干支 */
+  luckGanzhi: string[];
+  /** 原局结构表（函数生成；旧单没有这个字段） */
+  natalStructure?: BaziNatalStructure;
+}
+
+export type BaziDiagnosisStatus = "queued" | "running" | "done" | "failed";
+
+export interface BaziDiagnosisView {
+  jobId: string;
+  status: BaziDiagnosisStatus;
+  span: BaziSpan;
+  topics: BaziTopic[];
+  /** 实际扣的积分（管理员 / supervisor 为 0） */
+  chargedCredits: number;
+  chart?: BaziChartSummary;
+  /** 开篇总述 */
+  introZh?: string;
+  /** 报告框架：封面、配色、取象、旺点贵点、做功、合看 */
+  frame?: BaziReportFrame;
+  sections?: BaziTopicSection[];
+  /** 站长专属 · 不属于任何勾选项的内容；非管理员本人的结果里永远没有这个字段 */
+  adminOnlyOtherZh?: string[];
+  /** 失败时给用户的业务句（不含模型名与供应商名） */
+  errorZh?: string;
+  /** 失败是否已全额退回 */
+  refunded?: boolean;
+}
+
+/** 流式事件（SSE event 名 → data 形状） */
+export type BaziDiagnosisStreamEvent =
+  | { event: "chart"; data: BaziChartSummary }
+  | { event: "stage"; data: { labelZh: string; /** 已完成 / 总共的成文调用数，用于进度条 */ done?: number; total?: number } }
+  | { event: "frame"; data: BaziReportFrame }
+  | { event: "cover_image"; data: { imageUrl: string } }
+  | { event: "delta"; data: { topic: BaziTopic | "intro"; text: string } }
+  | { event: "section"; data: BaziTopicSection }
+  | { event: "done"; data: BaziDiagnosisView }
+  | { event: "error"; data: { messageZh: string; refunded: boolean } };
+
+/**
+ * 哪几年出逐月（站长 2026-12-03 拍板）：没有加购逐月 → 不出；加购后时段内每一年都出（一年 12、三年 36、一个大运 120 个月）。
+ */
+export function baziMonthlyYears(_span: BaziSpan, years: readonly number[], includeMonthly = false): number[] {
+  return includeMonthly ? [...years] : [];
+}
+
+/** 首页导航与页面路由 */
+export const GUOXUE_ROUTE = "/guoxue";
+export const GUOXUE_TAB_LABEL_ZH = "国学传统";

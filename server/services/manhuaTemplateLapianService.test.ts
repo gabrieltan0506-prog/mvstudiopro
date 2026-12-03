@@ -93,8 +93,8 @@ describe("段复刻提示词 · 懒生成 + 三跳", () => {
     expect((calls[0]!.input as { shots: unknown[] }).shots).toHaveLength(seg.shotIndexes.length);
     expect(calls[0]!.input).toEqual(buildManhuaTemplateLapianSegmentEvidence(card, seg));
     const all = names(store);
-    expect(all.some(n => n.endsWith("hop1-glm-5.3-flashx-try1-raw.json"))).toBe(true);
-    expect(all.some(n => n.endsWith("hop1-glm-5.3-flashx-try1-parsed.json"))).toBe(true);
+    expect(all.some(n => n.endsWith("hop1-z-ai_glm-5.3-flashx-try1-raw.json"))).toBe(true);
+    expect(all.some(n => n.endsWith("hop1-z-ai_glm-5.3-flashx-try1-parsed.json"))).toBe(true);
     expect(all.some(n => n.endsWith("/segments/seg003/result.json"))).toBe(true);
     const again = await getManhuaTemplateLapianSegmentPrompt({ templateId: card.id, segmentIndex: 3, generate: true }, deps);
     expect(again.status).toBe("cached");

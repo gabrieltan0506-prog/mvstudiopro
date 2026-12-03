@@ -76,7 +76,7 @@ export default function CourseMaterialUpload() {
   const utils = trpc.useUtils();
   const createUpload = trpc.courseMaterial.createUpload.useMutation();
 
-  const [course, setCourse] = useState("bazi44");
+  const [course, setCourse] = useState("");
   const [courseError, setCourseError] = useState("");
   const [preparing, setPreparing] = useState(false);
   const [prepareError, setPrepareError] = useState("");
@@ -340,7 +340,7 @@ export default function CourseMaterialUpload() {
               value={course}
               disabled={hasItems || preparing}
               onChange={event => { setCourse(event.target.value); setCourseError(""); }}
-              placeholder="例如 bazi44"
+              placeholder="例如 course01"
             />
             {hasItems && <p className="mt-1 text-xs text-gray-500">列表中已有文件，清空后才能更换课程。</p>}
             {courseError && <p className="mt-1 text-sm text-red-400">{courseError}</p>}

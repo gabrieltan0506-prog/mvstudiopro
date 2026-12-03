@@ -88,6 +88,7 @@ const NovelAdaptation = lazy(() => import("./pages/NovelAdaptation"));
 const NovelProjects = lazy(() => import("./pages/NovelProjects"));
 const MusicMvProjects = lazy(() => import("./pages/MusicMvProjects"));
 const VideoBreakdown = lazy(() => import("./pages/VideoBreakdown"));
+const Guoxue = lazy(() => import("./pages/Guoxue"));
 const CourseMaterialUpload = lazy(() => import("./pages/CourseMaterialUpload"));
 
 function PageLoader() {
@@ -147,6 +148,7 @@ function Router() {
         <Route path="/novel-projects" component={NovelProjects} />
         <Route path="/mv-projects" component={MusicMvProjects} />
         <Route path="/lapian" component={VideoBreakdown} />
+        <Route path="/guoxue" component={Guoxue} />
         <Route path={"/supervisor"} component={SupervisorAccess} />
         <Route path={"/my-works"} component={MyWorks} />
         <Route path={"/my-works/:id"} component={AnalysisView} />

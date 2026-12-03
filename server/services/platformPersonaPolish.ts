@@ -195,8 +195,8 @@ type PolishFetchTarget = {
 /**
  * 各档的主备通道。
  *
- * 优秀档主走 Evolink 的 Qwen（比 OpenRouter 同款便宜约 12%，成本几乎全在输出），
- * 掉线时换 OpenRouter；卓越档经共用GLM/DeepSeek流式链。
+ * 优秀档 Qwen 主走 OpenRouter、掉线换 EvoLink 同款（站长 2026-12-03 裁定：文字模型回退链一律 OpenRouter 优先，
+ * 不再按 EvoLink 便宜约 12% 排主备）；卓越档经共用GLM/DeepSeek流式链。
  */
 function polishTargets(tier: PlatformPersonaPolishTierId): PolishFetchTarget[] {
   const evolinkKey = getEvolinkApiKey();
@@ -218,7 +218,7 @@ function polishTargets(tier: PlatformPersonaPolishTierId): PolishFetchTarget[] {
         headers: getOpenRouterChatHeaders(),
       }
     : null;
-  const ordered = tier === "superb" ? [openrouter, evolink] : [evolink, openrouter];
+  const ordered: Array<PolishFetchTarget | null> = [openrouter, evolink];
   return ordered.filter((t): t is PolishFetchTarget => Boolean(t));
 }
 

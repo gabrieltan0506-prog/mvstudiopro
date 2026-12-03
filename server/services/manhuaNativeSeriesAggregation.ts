@@ -39,11 +39,11 @@ import {
 import { nativeProviderReceiptFromError } from "./manhuaNativeProviderReceipt.js";
 
 /**
- * 系列聚合的**链路标签**（0829 改线后主档是 EvoLink glm-5.3，兜底才是 OpenRouter）。
- * 与整形链同口径：两档都是 GLM-5.3，不换模型。
+ * 系列聚合的**链路标签**（2026-12-03 站长裁定：OpenRouter 优先，EvoLink 备援；0829 曾为 EvoLink 首发）。
+ * 两档都是 GLM-5.3 FlashX，不换模型。
  */
 export const MANHUA_NATIVE_SERIES_AGGREGATION_MODEL =
-  `${EVOLINK_GLM_FLASHX_MODEL}→${OPENROUTER_GLM_FLASHX_MODEL}`;
+  `${OPENROUTER_GLM_FLASHX_MODEL}→${EVOLINK_GLM_FLASHX_MODEL}`;
 export const MANHUA_NATIVE_SERIES_AGGREGATION_ROUTE = "openrouter_text" as const;
 export const MANHUA_NATIVE_SERIES_AGGREGATION_SCHEMA_VERSION = "native-series-v2" as const;
 
@@ -56,7 +56,7 @@ const AGGREGATION_RESPONSE_MAX_BYTES = 4 * 1024 * 1024;
  * 🔒 整条链的**总**墙钟预算（0830 审查 P1-1 修正）。
  *
  * 改线前 gatewayPolicy 是 openrouter_only（只有一档），12 分钟＝最坏耗时，
- * 20 分钟租约安全。0829 改成 glm_only 后变成 EvoLink→OpenRouter 两档，
+ * 20 分钟租约安全。0829 改成 glm_only 后变成两档（现序 OpenRouter→EvoLink），
  * 若按「每档 12 分钟」算，最坏 24 分钟 > 20 分钟租约 —— 第二档即使成功交卷，
  * assertOwnedForCommit 也必然抛「租约已失效」，**这笔已付费的聚合结果被整个丢弃**。
  * 今晚 EvoLink 撞 Cloudflare 524 已证明「第一档失败」不是假设。

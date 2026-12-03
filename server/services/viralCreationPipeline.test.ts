@@ -83,6 +83,19 @@ describe("爆款创作真实服务入口（模型和数据读取隔离）", () =
   const bp = result.contentBlueprints[0]; expect(bp.viralCreation).toBe(true); expect(bp.targetPlatform).toBe("douyin"); expect(bp.id).toBe(pick.id);
   expect(JSON.stringify(bp.executionDetails)).toContain("封面场景"); expect(bp.commentHooks).toEqual([fictionalViralBlueprint().xhsPackage.conversion.action]);
  });
+ it("Qwen 3.8 Max 扩写：EvoLink 同款两次先发，失败才落 OpenRouter（OpenRouter 跳补上推理参数前不改序）", async () => {
+  vi.stubEnv("EVOLINK_API_KEY", "test-evo"); vi.stubEnv("WAN_PLAN_API_KEY", ""); vi.stubEnv("WAN_PLAN_BASE", "");
+  const fetchMock = vi.fn(async () => new Response("down", { status: 503 }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+   mock.llm.mockRejectedValue(new Error("渠道不可用"));
+   await expandPlatformTopicPicks({ userId: 1, context: "职场沟通", engine: "qwen3.8-max", enabledSkillIds: [], picks: [{ ...pick, skillsUsed: [] }] }).catch(() => undefined);
+   expect(mock.llm.mock.calls[0][0].modelName).toBe("qwen/qwen3.8-max");
+   expect(fetchMock).toHaveBeenCalledTimes(2);
+   expect((fetchMock.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)).model)).toEqual(["qwen3.8-max", "qwen3.8-max"]);
+   expect(fetchMock.mock.invocationCallOrder[1]!).toBeLessThan(mock.llm.mock.invocationCallOrder[0]!);
+  } finally { vi.unstubAllEnvs(); vi.unstubAllGlobals(); }
+ });
  it("新图文扩写拒绝八页而不截页，并把4–6页要求反馈备用通道", async () => {
   const bp = fictionalViralBlueprint();
   bp.graphicNotePages = Array.from({length:8}, (_, i) => ({...bp.graphicNotePages[i % 4], pageIndex: i + 1}));

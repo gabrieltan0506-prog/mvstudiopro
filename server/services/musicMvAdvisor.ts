@@ -246,7 +246,7 @@ export async function askMusicMvAdvisor(
   const composeEngine:MusicMvComposeEngine=purpose==="mv"&&opts.composeEngine==="deep"?"deep":"standard";
   const composeHops:readonly CreativeLlmHop[]=composeEngine==="deep"?[...(await deps.deepComposeHops()),...deps.hops]:deps.hops;
   /**
-   * 三跳 fallback（GLM@EvoLink → GLM@OpenRouter → DeepSeek 1017@OpenRouter）：每跳 调用 → JSON 解析 → 形状/分段/镜长修复 → 校验；
+   * 三跳 fallback（GLM@OpenRouter → GLM@EvoLink → DeepSeek 1017@OpenRouter）：每跳 调用 → JSON 解析 → 形状/分段/镜长修复 → 校验；
    * 解析或校验失败先带具体原因重写一次，仍失败切下一跳；通道异常直接切下一跳；三跳全败抛 CreativeProposalError（含每跳原因）。
    * 证据：`<stage>-hop-<n>-<model>[-rewrite]-{request,raw,error,decoded,repaired,rejected}` 与 `<stage>-hop-used`。
    */
