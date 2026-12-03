@@ -75,6 +75,7 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
+  z-index: 0;
 }
 .bz-page__wm svg {
   position: absolute;
@@ -87,6 +88,7 @@
 
 .bz-page__body {
   position: relative;
+  z-index: 1;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -253,7 +255,7 @@
   margin: 0;
 }
 
-/* ───────────── 卡片（取象卡 / 窗口卡 / 喜用色） ───────────── */
+/* ───────────── 卡片（取象卡 / 窗口卡 / 承载色） ───────────── */
 
 .bz-cards {
   display: flex;
@@ -436,7 +438,8 @@
 
 .bz-hl {
   padding: 0 1px;
-  background: linear-gradient(180deg, transparent 56%, var(--bz-highlight) 56%, var(--bz-highlight) 94%, transparent 94%);
+  /* 底纹只铺在字脚，不压字的中线 */
+  background: linear-gradient(180deg, transparent 76%, var(--bz-highlight) 76%, var(--bz-highlight) 96%, transparent 96%);
   color: inherit;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

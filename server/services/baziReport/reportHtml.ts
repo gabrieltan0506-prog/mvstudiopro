@@ -265,13 +265,13 @@ function pointsSection(frame: BaziReportFrame): Section | null {
   const pal = frame.palette;
   if (pal?.reasonZh) {
     const title = `${pal.element}${pal.accentElement && pal.accentElement !== pal.element ? pal.accentElement : ""}为主`;
-    blocks.push(cards([card("喜用色", title, pal.reasonZh, "bz-card-palette")], 1));
+    blocks.push(cards([card("承载色", title, pal.reasonZh, "bz-card-palette")], 1));
   }
   if (frame.strongPoints?.length) blocks.push(threeColTable(["五行", "落在哪里", "说明"], frame.strongPoints, { label: "旺点", sub: "全局成势之物" }));
   if (frame.noblePoints?.length) blocks.push(threeColTable(["贵点", "组合", "说明"], frame.noblePoints, { label: "贵点", sub: "层次由此而定" }));
   if (frame.pointsSummaryZh) blocks.push(`<p class="bz-p" data-bz-split="none"><b>层次由何而定：</b>${e(frame.pointsSummaryZh)}</p>`);
   if (!blocks.length) return null;
-  return { kind: "points", label: "喜用 · 旺点 · 贵点", titleZh: "喜用 · 旺点 · 贵点", en: "WHAT THIS CHART RUNS ON", blocks };
+  return { kind: "points", label: "承载 · 旺点 · 贵点", titleZh: "承载 · 旺点 · 贵点", en: "WHAT THIS CHART RUNS ON", blocks };
 }
 
 /** 日期列表：最多 BAZI_TIMING_MAX_DATES 个，其余写「等」 */
@@ -328,7 +328,7 @@ function topicSections(section: BaziTopicSection, t: BaziPaletteTokens): Section
   for (const { year, rows } of groupMonthsByYear(section.months || [])) {
     out.push({
       kind: `months-${section.topic}-${year}`,
-      label: `${label} · ${yearZh(year)}逐月`,
+      label: `${label} · ${yearZh(year)} · 逐月`,
       titleZh: `${yearZh(year)} · 逐月`,
       en: `${BAZI_TOPIC_LABEL_EN[section.topic] ?? ""} · MONTH BY MONTH`,
       blocks: [monthStrip(rows, t), monthTable(rows)],
@@ -450,7 +450,7 @@ function closingBlock(qrDataUri: string | null): string {
   return `<div class="bz-block bz-closing" data-bz-kind="closing"><div class="bz-contact"><div class="bz-contact-body"><div class="bz-card-title">${e(svc.titleZh)}</div><div class="bz-card-text">${e(svc.textZh)}</div><div class="bz-contact-mail"><span class="bz-sans">邮箱</span>${e(svc.email)}</div></div>${qr}</div><p class="bz-disclaimer bz-sans">${e(GUOXUE_DISCLAIMER)}</p></div>`;
 }
 
-/** 本报告的节序（封面之后）：总述 → 先看这个局 → 喜用旺点贵点 → 各勾选项（含逐月页）→ 多线合看 → 做功 → 家里家外 → 站长专属 · 其他 */
+/** 本报告的节序（封面之后）：总述 → 先看这个局 → 承载旺点贵点 → 各勾选项（含逐月页）→ 多线合看 → 做功 → 家里家外 → 站长专属 · 其他 */
 export function buildBaziReportSections(view: BaziDiagnosisView): Section[] {
   const frame = view.frame;
   const t = resolveBaziPalette(frame?.palette);
@@ -506,9 +506,9 @@ html, body { margin:0; padding:0; background:#fff; -webkit-print-color-adjust:ex
 .bz-page:last-child { break-after:auto; page-break-after:auto; }
 .bz-stripe { position:absolute; left:0; top:0; bottom:0; width:5mm; background:linear-gradient(180deg,var(--bz-band-from),var(--bz-band-to)); }
 .bz-frame { position:absolute; left:7.5mm; right:7.5mm; top:7mm; bottom:7mm; border:0.25mm solid var(--bz-rule); pointer-events:none; }
-.bz-wm { position:absolute; left:50%; top:46%; width:118mm; height:118mm; transform:translate(-50%,-50%); color:var(--bz-primary); opacity:0.05; pointer-events:none; }
+.bz-wm { position:absolute; left:50%; top:46%; width:118mm; height:118mm; transform:translate(-50%,-50%); color:var(--bz-primary); opacity:0.05; pointer-events:none; z-index:0; }
 .bz-wm svg { width:100%; height:100%; display:block; }
-.bz-body { position:absolute; left:18mm; right:18mm; top:20mm; bottom:22mm; overflow:hidden; }
+.bz-body { position:absolute; left:18mm; right:18mm; top:20mm; bottom:22mm; overflow:hidden; z-index:1; }
 .bz-foot { position:absolute; left:18mm; right:18mm; bottom:11mm; display:flex; justify-content:space-between; font-size:7.5pt; letter-spacing:0.18em; color:var(--bz-muted); }
 
 .bz-head { display:flex; align-items:baseline; gap:5mm; border-bottom:0.25mm solid var(--bz-rule); padding-bottom:4mm; margin-bottom:6mm; }
@@ -520,7 +520,7 @@ html, body { margin:0; padding:0; background:#fff; -webkit-print-color-adjust:ex
 .bz-p { margin:0 0 3.2mm; text-align:justify; }
 .bz-year b { color:var(--bz-primary); font-weight:600; }
 .bz-verdict { font-size:11pt; }
-.bz-hl { background:linear-gradient(transparent 58%, var(--bz-highlight) 58%); font-weight:600; }
+.bz-hl { background:linear-gradient(transparent 76%, var(--bz-highlight) 76%, var(--bz-highlight) 96%, transparent 96%); font-weight:600; -webkit-box-decoration-break:clone; box-decoration-break:clone; }
 
 .bz-cards { display:grid; gap:3.5mm; margin:2mm 0 5mm; }
 .bz-card { background:var(--bz-card); border-top:0.6mm solid var(--bz-secondary); padding:3.5mm 4mm 4mm; }

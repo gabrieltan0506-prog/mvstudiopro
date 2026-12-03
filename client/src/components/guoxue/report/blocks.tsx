@@ -52,16 +52,16 @@ export function ImageryCards({ cards, maxPerRow = 3 }: ImageryCardsProps) {
   );
 }
 
-// ───────────── 喜用色卡（带色票） ─────────────
+// ───────────── 承载色卡（带色票） ─────────────
 
 export interface PaletteCardProps {
   palette: BaziReportPalette;
-  /** 卡片小字，默认「喜用色」 */
+  /** 卡片小字，默认「承载色」 */
   labelZh?: string;
 }
 
-/** 「喜用色」卡：五行 + 理由 + 本报告配色的色票（色票只示意，不写色值） */
-export function PaletteCard({ palette, labelZh = "喜用色" }: PaletteCardProps) {
+/** 「承载色」卡：这张盘靠哪一行承载财官（盲派不取喜用神）+ 理由 + 本报告配色的色票（色票只示意，不写色值） */
+export function PaletteCard({ palette, labelZh = "承载色" }: PaletteCardProps) {
   const tokens = useBaziPaletteTokens() ?? resolveBaziPalette(palette);
   const title = `${palette.element}${palette.accentElement ? ` · ${palette.accentElement}` : ""}为主`;
   const swatches: [string, string][] = [
@@ -213,7 +213,7 @@ export interface WindowCardsProps {
   windows: { labelZh: string; whenZh: string; textZh: string }[];
 }
 
-/** 窗口卡三连：「可收的口 / 必守的口 / 可缓的口」 */
+/** 窗口卡三连：「可收的口 / 要守的口 / 可缓的口」 */
 export function WindowCards({ windows }: WindowCardsProps) {
   if (!windows.length) return null;
   return (

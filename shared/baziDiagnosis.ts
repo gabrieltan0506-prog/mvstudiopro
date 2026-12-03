@@ -155,7 +155,7 @@ export interface BaziTopicSection {
   months?: BaziMonthRow[];
   /** 应期点：本节可能事件应期（按时间先后） */
   timingPoints?: BaziTimingPoint[];
-  /** 本节的重点窗口卡，如「可收的口」「必守的口」 */
+  /** 本节的重点窗口卡，如「可收的口」「要守的口」（不用「必」字） */
   windows?: { labelZh: string; whenZh: string; textZh: string }[];
   warnings: BaziWarning[];
   /** 站长专属内容；非管理员的结果里永远没有这个字段 */
@@ -170,7 +170,7 @@ export interface BaziTopicSection {
 export type BaziElementZh = "木" | "火" | "土" | "金" | "水";
 
 /**
- * 配色：按这一盘「做功最缺的五行」取色系，模板在前端 client/src/components/guoxue/report/palettes.ts。
+ * 配色（承载色）：按这张盘靠哪一行承载财官（做功要靠它成事的五行）取色系；盲派不取喜用神。模板在前端 client/src/components/guoxue/report/palettes.ts。
  * 服务端只给五行与模板号，不给色值；模板号缺省由五行决定，同一五行可有多套（如金水→藕粉紫 / 银灰蓝）。
  */
 export interface BaziReportPalette {
@@ -180,7 +180,7 @@ export interface BaziReportPalette {
   accentElement?: BaziElementZh;
   /** 模板号，如 "metal-water-lotus"；前端不认识时退回该五行的缺省模板 */
   templateId: string;
-  /** 一句话说明为什么取这个色系（给「喜用色」卡片用） */
+  /** 一句话说明为什么取这个色系（给「承载色」卡片用） */
   reasonZh: string;
 }
 

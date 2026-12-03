@@ -53,7 +53,7 @@ describe("renderBaziReportHtml 关键结构", () => {
       "inside-outside",
       "admin-other",
     ]);
-    expect(kinds.find((k) => k[0] === "months-wealth-2028")![1]).toBe("财运 · 二〇二八逐月");
+    expect(kinds.find((k) => k[0] === "months-wealth-2028")![1]).toBe("财运 · 二〇二八 · 逐月");
     expect(kinds.find((k) => k[0] === "cross")![1]).toBe("三线合看 · 结语");
     // 每节换页（脚本未跑时的兜底）、页框带页脚节名与页码槽
     expect(html).toContain(".bz-source > section { break-before:page;");
@@ -61,6 +61,15 @@ describe("renderBaziReportHtml 关键结构", () => {
     // 表格可按行拆、长段可按句拆
     expect(html).toContain('data-bz-split="rows"');
     expect(html).toContain('data-bz-split="text"');
+  });
+
+  it("承载 · 旺点 · 贵点：不出「喜用」；划重点底纹只铺字脚；水印在正文之下", () => {
+    expect(html).toContain("承载 · 旺点 · 贵点");
+    expect(html).toMatch(/承\s*载\s*色/);
+    expect(html).not.toContain("喜用");
+    expect(html).toContain(".bz-hl { background:linear-gradient(transparent 76%,");
+    expect(html).toMatch(/\.bz-wm \{[^}]*z-index:0;/);
+    expect(html).toMatch(/\.bz-body \{[^}]*z-index:1;/);
   });
 
   it("勾选项节：先说结论、年度强度条、逐月色带与逐月表、提醒", () => {

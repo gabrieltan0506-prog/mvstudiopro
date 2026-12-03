@@ -174,10 +174,10 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
       };
     case "points":
       return {
-        footerZh: "喜用 · 旺点 · 贵点",
+        footerZh: "承载 · 旺点 · 贵点",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="喜用 · 旺点 · 贵点" />
+            <SectionHeader index={page.index} titleZh="承载 · 旺点 · 贵点" />
             <div className="bz-stack">
               <PaletteCard palette={frame!.palette} />
               {frame!.strongPoints.length > 0 && <ReportTable captionZh="旺点" captionNoteZh="全局成势之物" columnsZh={["五行", "落在哪里", "说明"]} rows={frame!.strongPoints} />}
@@ -226,7 +226,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
     case "months": {
       const label = BAZI_TOPIC_LABEL_ZH[page.topic];
       return {
-        footerZh: `${label} · ${yearZh(page.year)}逐月`,
+        footerZh: `${label} · ${yearZh(page.year)} · 逐月`,
         body: (
           <>
             <SectionHeader index={page.index} titleZh={`${yearZh(page.year)} · 逐月`} noteZh={label} />
