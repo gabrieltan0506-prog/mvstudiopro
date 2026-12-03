@@ -1,8 +1,6 @@
 {
-  "id": "clr-export-1204b",
-  "action": "start",
-  "script": "probes/course-lecture-read/export.mts",
+  "id": "clr-stop-1204a",
+  "action": "stop",
   "machine": "7812595b294778",
-  "config": { "course": "bazi44", "lessons": "L22-L44", "includeProgress": true },
-  "collect": ["lecture-export.jsonl.gz"]
+  "config": { "targetId": "clr-run-1204c" }
 }
