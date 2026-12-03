@@ -9,6 +9,7 @@ import { gzipSync } from "node:zlib";
 import {
   prepareBackupGeneration,
   publishBackupGeneration,
+  publishBackupGenerationWithRetry,
   validateBackupContents,
 } from "./growth-backup-generation.mjs";
 import {
@@ -614,4 +615,138 @@ test("generation publisher refuses public and unconfirmed repository before any 
     assert.equal(calls.length, 1);
     assert.equal(calls[0][0], "repo");
   }
+});
+
+// 1203：Fly 转发的暂时性失败（如 GitHub 503、fetch failed、Fly API 500 错误页）按整次发布对账重试。
+const transient = (kind, operation = "upload") =>
+  Object.assign(Error(`backup_fly_command_failed:${kind}:${operation}:synthetic`), {
+    flyFailureKind: kind,
+    flyOperation: operation,
+  });
+test("transient upload failure after the asset landed: retry reconciles by digest, never re-uploads it, then commits the pointer", () => {
+  const root = fixture(),
+    r = remote(),
+    logs = [],
+    slept = [];
+  let failed = false;
+  const gh = args => {
+    const result = r.gh(args);
+    // 远端已收下附件，但回执因 GitHub 503 丢失（写操作结果不明）。
+    if (!failed && args[1] === "upload" && args[3].endsWith("#archive-index.json.gz")) {
+      failed = true;
+      throw transient("github_transient");
+    }
+    return result;
+  };
+  const receipt = publishBackupGenerationWithRetry(root, "123-1", {
+    gh,
+    backoffMs: 7,
+    sleep: ms => slept.push(ms),
+    log: line => logs.push(line),
+  });
+  assert.equal(receipt.batchId, "123-1");
+  assert.deepEqual(slept, [7]);
+  assert.deepEqual(logs, ["growth_backup_publish_retry:1/3:github_transient:upload"]);
+  assert.equal(
+    r.calls.filter(a => a[1] === "upload" && a[3].endsWith("#archive-index.json.gz")).length,
+    1
+  );
+  assert(r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
+});
+test("transient failure before the asset landed (Fly API 500 page before connect): retry uploads the missing asset exactly once", () => {
+  const root = fixture(),
+    r = remote();
+  let failed = false;
+  const gh = args => {
+    if (!failed && args[1] === "upload" && args[3].endsWith("#runtime-meta.json.gz")) {
+      failed = true;
+      throw transient("fly_api_5xx");
+    }
+    return r.gh(args);
+  };
+  publishBackupGenerationWithRetry(root, "123-1", { gh, backoffMs: 0, sleep: () => {}, log: () => {} });
+  assert.equal(
+    r.calls.filter(a => a[1] === "upload" && a[3].endsWith("#runtime-meta.json.gz")).length,
+    1
+  );
+  assert(r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
+});
+test("non-transient and ambiguous failures are not retried; a half-written different asset still fails closed", () => {
+  for (const kind of ["killed_after_connect", "remote_failed", "fly_preconnect_other", undefined]) {
+    const root = fixture(),
+      r = remote();
+    let calls = 0;
+    assert.throws(
+      () =>
+        publishBackupGenerationWithRetry(root, "123-1", {
+          gh: args => {
+            if (args[1] === "upload") {
+              calls++;
+              throw kind ? transient(kind) : Error("plain failure");
+            }
+            return r.gh(args);
+          },
+          sleep: () => assert.fail("must not sleep/retry"),
+          log: () => {},
+        }),
+      kind ? new RegExp(kind) : /plain failure/
+    );
+    assert.equal(calls, 1);
+    assert(!r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
+  }
+  // 暂时性失败后远端留下内容不同的同名附件：对账发现不一致 → asset_conflict，不再重试、不提交指针。
+  const root = fixture(),
+    r = remote();
+  let failed = false,
+    publishes = 0;
+  assert.throws(
+    () =>
+      publishBackupGenerationWithRetry(root, "123-1", {
+        gh: args => {
+          if (!failed && args[1] === "upload" && args[3].endsWith("#archive-index.json.gz")) {
+            failed = true;
+            r.add("growth-backup-123-1", "archive-index.json.gz", "partial");
+            throw transient("github_transient");
+          }
+          return r.gh(args);
+        },
+        publish: (...a) => {
+          publishes++;
+          return publishBackupGeneration(...a);
+        },
+        sleep: () => {},
+        log: () => {},
+      }),
+    /asset_conflict:archive-index\.json\.gz/
+  );
+  assert.equal(publishes, 2);
+  assert(!r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
+  assert(!fs.existsSync(path.join(root, "GENERATION_UPLOADED.json")));
+});
+test("transient failures are bounded: after the last attempt the real error surfaces and nothing is committed", () => {
+  const root = fixture(),
+    r = remote(),
+    slept = [];
+  let publishes = 0;
+  assert.throws(
+    () =>
+      publishBackupGenerationWithRetry(root, "123-1", {
+        gh: args => {
+          if (args[1] === "upload") throw transient("github_transient");
+          return r.gh(args);
+        },
+        publish: (...a) => {
+          publishes++;
+          return publishBackupGeneration(...a);
+        },
+        backoffMs: 5,
+        sleep: ms => slept.push(ms),
+        log: () => {},
+      }),
+    /backup_fly_command_failed:github_transient/
+  );
+  assert.equal(publishes, 3);
+  assert.deepEqual(slept, [5, 10]);
+  assert(!r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
+  assert(!fs.existsSync(path.join(root, "GENERATION_UPLOADED.json")));
 });
