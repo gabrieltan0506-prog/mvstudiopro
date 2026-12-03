@@ -25,6 +25,7 @@ export default defineConfig({
       "server/**/*.test.ts",
       "server/**/*.spec.ts",
       "client/src/lib/**/*.test.ts",
+      "client/src/components/guoxue/**/*.test.ts",
       "shared/**/*.test.ts",
     ],
   },

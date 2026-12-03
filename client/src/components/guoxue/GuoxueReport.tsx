@@ -1,0 +1,268 @@
+/**
+ * 结果视图：把 BaziDiagnosisView（或流式中途的拼装结果）排成一份「命理细断」报告。
+ * 版式组件来自 ./report，分页规划在 ./guoxueReportPlan；本文件只管把每一页的内容放进去。
+ * 打印 / 导出时只留报告本体（见 GUOXUE_PRINT_CSS）。
+ */
+import type { ReactNode } from "react";
+import { Loader2 } from "lucide-react";
+import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziTopicSection } from "@shared/baziDiagnosis";
+import {
+  AdminOnlyBlock,
+  BaziReportTheme,
+  CrossMatrix,
+  Highlight,
+  ImageryCards,
+  InsideOutside,
+  MonthStrip,
+  MonthTable,
+  PaletteCard,
+  ReportCover,
+  ReportPage,
+  ReportTable,
+  SectionHeader,
+  WarningBlock,
+  WindowCards,
+  YearScoreBars,
+  yearZh,
+} from "./report";
+import { GUOXUE_DISCLAIMER, formatYearsZh } from "./guoxueForm";
+import { planGuoxueReport, type GuoxuePagePlan, type GuoxueReportData } from "./guoxueReportPlan";
+
+export type { GuoxueReportData } from "./guoxueReportPlan";
+
+/** 打印 / 导出：隐藏站点外框与深色底，只留报告页 */
+export const GUOXUE_PRINT_CSS = `@media print {
+  html, body { background: #fff !important; }
+  body * { visibility: hidden !important; }
+  [data-guoxue-report], [data-guoxue-report] * { visibility: visible !important; }
+  [data-guoxue-report] { position: absolute !important; left: 0; top: 0; width: 210mm; margin: 0 !important; }
+  [data-guoxue-print-hide] { display: none !important; }
+}`;
+
+/** 盘面（frame 未到时先画这个；站点深色风格，不进打印） */
+export function GuoxueChartPanel({ chart }: { chart: BaziChartSummary }) {
+  const pillars: Array<[string, string]> = [
+    ["年柱", chart.pillars.year],
+    ["月柱", chart.pillars.month],
+    ["日柱", chart.pillars.day],
+    ["时柱", chart.pillars.hour],
+  ];
+  return (
+    <section data-guoxue-chart data-guoxue-print-hide className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:p-6">
+      <div className="grid grid-cols-4 gap-2 sm:gap-3">
+        {pillars.map(([label, gz]) => (
+          <div key={label} className={`flex min-w-0 flex-col items-center rounded-xl border px-1 py-3 ${label === "日柱" ? "border-amber-300/50 bg-amber-400/10" : "border-white/10"}`}>
+            <span className="text-[11px] text-white/50">{label}</span>
+            <span className="mt-1 flex flex-col items-center text-2xl font-bold leading-tight text-white sm:text-3xl">
+              {Array.from(gz).map((ch, i) => <span key={i}>{ch}</span>)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <dl className="mt-4 grid gap-x-6 gap-y-1.5 text-sm text-white/75 sm:grid-cols-2">
+        <div className="flex gap-2"><dt className="shrink-0 text-white/45">日主</dt><dd>{chart.dayMaster}</dd></div>
+        {chart.years.length > 0 && <div className="flex gap-2"><dt className="shrink-0 text-white/45">覆盖年份</dt><dd>{formatYearsZh(chart.years)}</dd></div>}
+        {chart.luckGanzhi.length > 0 && <div className="flex gap-2"><dt className="shrink-0 text-white/45">所行大运</dt><dd className="break-words">{chart.luckGanzhi.join("、")}</dd></div>}
+      </dl>
+      {chart.conventionsZh.length > 0 && <p className="mt-3 text-xs leading-relaxed text-white/55">排盘约定：{chart.conventionsZh.join("；")}</p>}
+    </section>
+  );
+}
+
+function Pending({ labelZh }: { labelZh: string }) {
+  return (
+    <p className="bz-p" style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--bz-muted)" }}>
+      <Loader2 className="h-4 w-4 animate-spin" />
+      {labelZh}
+    </p>
+  );
+}
+
+function TopicMain({ section, showWindows }: { section: BaziTopicSection; showWindows: boolean }) {
+  return (
+    <div className="bz-stack">
+      {section.verdictZh && (
+        <p className="bz-p" data-guoxue-verdict>
+          先说结论：<Highlight>{section.verdictZh}</Highlight>
+        </p>
+      )}
+      <p className="bz-p" style={{ whiteSpace: "pre-line" }}>{section.overviewZh}</p>
+      {section.yearScores && section.yearScores.length > 0 && <YearScoreBars scores={section.yearScores} />}
+      {section.years.length > 0 && (
+        <div className="bz-stack" style={{ gap: 6 }}>
+          {section.years.map((y) => (
+            <p key={y.year} className="bz-p">
+              <strong>{yearZh(y.year)} · {y.ganzhi}</strong>
+              {"　"}
+              {y.textZh}
+            </p>
+          ))}
+        </div>
+      )}
+      {showWindows && section.windows && section.windows.length > 0 && <WindowCards windows={section.windows} />}
+      {section.warnings.map((w, i) => <WarningBlock key={`${w.areaZh}-${i}`} warning={w} />)}
+      {section.adminOnlyZh && section.adminOnlyZh.length > 0 && <AdminOnlyBlock items={section.adminOnlyZh} />}
+    </div>
+  );
+}
+
+function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: string): { footerZh: string; body: ReactNode } {
+  const { frame, chart } = data;
+  switch (page.kind) {
+    case "cover":
+      return { footerZh: frame!.cover.titleZh, body: <ReportCover cover={frame!.cover} chart={chart} /> };
+    case "imagery":
+      return {
+        footerZh: "先看这个局",
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh="先看这个局" />
+            <div className="bz-stack">
+              {data.introZh && <p className="bz-p" style={{ whiteSpace: "pre-line" }}>{data.introZh}</p>}
+              {frame && (
+                <>
+                  <p className="bz-p">{frame.imagery.leadZh}</p>
+                  <ImageryCards cards={frame.imagery.cards} />
+                  <p className="bz-p"><Highlight>{frame.imagery.keyLineZh}</Highlight></p>
+                </>
+              )}
+            </div>
+          </>
+        ),
+      };
+    case "points":
+      return {
+        footerZh: "喜用 · 旺点 · 贵点",
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh="喜用 · 旺点 · 贵点" />
+            <div className="bz-stack">
+              <PaletteCard palette={frame!.palette} />
+              {frame!.strongPoints.length > 0 && <ReportTable captionZh="旺点" captionNoteZh="全局成势之物" columnsZh={["五行", "落在哪里", "说明"]} rows={frame!.strongPoints} />}
+              {frame!.noblePoints.length > 0 && <ReportTable captionZh="贵点" captionNoteZh="层次由此而定" columnsZh={["贵点", "组合", "说明"]} rows={frame!.noblePoints} />}
+            </div>
+          </>
+        ),
+      };
+    case "topic": {
+      const label = BAZI_TOPIC_LABEL_ZH[page.topic];
+      return {
+        footerZh: label,
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh={label} noteZh={yearsNote} />
+            <div data-guoxue-section={page.topic} data-state={page.section ? "done" : page.draft ? "writing" : "pending"}>
+              {page.section ? (
+                <TopicMain section={page.section} showWindows={page.showWindows} />
+              ) : page.draft ? (
+                <p className="bz-p" style={{ whiteSpace: "pre-wrap" }}>{page.draft}</p>
+              ) : data.streaming ? (
+                <Pending labelZh={`「${label}」正在推演，写完整节一起出来`} />
+              ) : (
+                <p className="bz-p" style={{ color: "var(--bz-muted)" }}>这一部分没有生成。</p>
+              )}
+            </div>
+          </>
+        ),
+      };
+    }
+    case "months": {
+      const label = BAZI_TOPIC_LABEL_ZH[page.topic];
+      return {
+        footerZh: `${label} · ${yearZh(page.year)}逐月`,
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh={`${yearZh(page.year)} · 逐月`} noteZh={label} />
+            <div className="bz-stack" data-guoxue-months={`${page.topic}-${page.year}`}>
+              <MonthStrip months={page.months} />
+              <MonthTable months={page.months} />
+              {page.windows && page.windows.length > 0 && <WindowCards windows={page.windows} />}
+            </div>
+          </>
+        ),
+      };
+    }
+    case "cross":
+      return {
+        footerZh: "多线合看",
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh="多线合看" noteZh={yearsNote} />
+            <CrossMatrix cross={frame!.cross!} />
+          </>
+        ),
+      };
+    case "workings":
+      return {
+        footerZh: "做功 · 财官 · 印",
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh="做功 · 财官 · 印" />
+            <div className="bz-stack">
+              <ReportTable columnsZh={["项目", "组合", "说明"]} rows={frame!.workings!.rows} />
+              <p className="bz-p"><strong>一句话总结这一盘的做功：</strong><Highlight>{frame!.workings!.summaryZh}</Highlight></p>
+            </div>
+          </>
+        ),
+      };
+    case "insideOutside":
+      return {
+        footerZh: "家里 · 家外",
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh="家里 · 家外" />
+            <InsideOutside data={frame!.insideOutside!} />
+          </>
+        ),
+      };
+    case "adminOther":
+      return {
+        footerZh: "站长专属 · 其他",
+        body: (
+          <>
+            <SectionHeader titleZh="站长专属 · 其他" />
+            <AdminOnlyBlock items={page.items} />
+          </>
+        ),
+      };
+  }
+}
+
+export function GuoxueReport({ data }: { data: GuoxueReportData }) {
+  const yearsNote = data.chart ? formatYearsZh(data.chart.years) : "";
+  const plan = planGuoxueReport(data);
+
+  return (
+    <>
+      <style>{GUOXUE_PRINT_CSS}</style>
+      {!data.frame && data.chart && <GuoxueChartPanel chart={data.chart} />}
+      {plan.length > 0 && (
+        <BaziReportTheme palette={data.frame?.palette}>
+          <div data-guoxue-report className="space-y-6">
+            {plan.map((page, i) => {
+              const { footerZh, body } = pageContent(page, data, yearsNote);
+              const last = i === plan.length - 1;
+              return (
+                <ReportPage key={page.key} pageNo={i + 1} footerZh={footerZh}>
+                  {body}
+                  {last && (
+                    <p data-guoxue-report-disclaimer className="bz-p" style={{ marginTop: "auto", paddingTop: 24, fontSize: 12, color: "var(--bz-muted)" }}>
+                      {GUOXUE_DISCLAIMER}
+                    </p>
+                  )}
+                </ReportPage>
+              );
+            })}
+          </div>
+        </BaziReportTheme>
+      )}
+      <footer data-guoxue-report-footer data-guoxue-print-hide className="space-y-1 px-1 text-xs leading-relaxed text-white/55 print:hidden">
+        {data.chart && data.chart.conventionsZh.length > 0 && <p>排盘约定：{data.chart.conventionsZh.join("；")}</p>}
+        <p>
+          本次范围：{BAZI_SPAN_LABEL_ZH[data.span]}
+          {yearsNote ? `（${yearsNote}）` : ""} · {data.topics.map((t) => BAZI_TOPIC_LABEL_ZH[t]).join("、")}
+        </p>
+      </footer>
+    </>
+  );
+}
