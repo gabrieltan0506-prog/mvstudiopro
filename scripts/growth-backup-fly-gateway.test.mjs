@@ -72,3 +72,44 @@ test('1110 Fly 接口连前断线可重试：重开文件fd、最多3次；连�
   let k=0;assert.throws(()=>runBackupViaFly(args,{env:envX,backoffMs:5,sleep:()=>{},execute:()=>{k++;throw pre();}}),/backup_fly_command_failed:.*get app/s);assert.equal(k,3);
  }finally{fs.rmSync(dir,{recursive:true});}
 });
+test('1203 失败分类：Fly API 500 错误页（连前）可重试且日志不转储 HTML；连上后的 GitHub 暂时性错误只重试只读操作',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'fly-client-classify-'));
+ try{
+  const file=path.join(dir,'archive.tar.gz');fs.writeFileSync(file,'x');
+  const upload=['release','upload','growth-archive-test',file,'--repo',repository],read=['api',`repos/${repository}/releases?per_page=100`];
+  const envX={GROWTH_BACKUP_REPOSITORY:repository,FLY_MACHINE_ID:'abc123',FLY_API_TOKEN:'test-fly'};
+  const html='Error: create ssh certificate: <!DOCTYPE html>\n<html>\n<head>\n  <title>We\'re sorry, but something went wrong (500)</title>\n  <style>\n  .rails-default-error-page { border-left-color: #999; }\n  </style>\n</head>\n<body>\n  <!-- This file lives in public/500.html -->\n  <div class="dialog"><h1>We\'re sorry, but something went wrong.</h1></div>\n</body>\n</html>\n';
+  const flyApi500=()=>Object.assign(new Error('flyctl'),{status:1,stdout:'',stderr:html});
+  const github503=()=>Object.assign(new Error('flyctl'),{status:1,stdout:'',stderr:'Connecting to fdaa:50::2...\nbackup_gateway_http_503\nError: ssh shell: Process exited with status 1\n'});
+  const fetchFailed=()=>Object.assign(new Error('flyctl'),{status:1,stdout:'',stderr:'Connecting to fdaa:50::2...\nfetch failed\n'});
+  const killed=()=>Object.assign(new Error('flyctl'),{status:null,signal:'SIGTERM',stdout:'',stderr:'Connecting to fdaa:50::2...\n'});
+  const notTransient=()=>Object.assign(new Error('flyctl'),{status:1,stdout:'',stderr:'Connecting to fdaa:50::2...\nbackup_gateway_immutable_conflict\n'});
+  const run=(args,failures)=>{let n=0;const errors=[];const lines=[];const write=process.stderr.write;
+   process.stderr.write=(chunk,...rest)=>{lines.push(String(chunk));return true;};
+   try{return {result:runBackupViaFly(args,{env:envX,backoffMs:1,sleep:()=>{},execute:()=>{const f=failures[n++];if(f)throw f();return '{}';}}),n,lines};}
+   catch(error){errors.push(error);return {error,n,lines};}finally{process.stderr.write=write;}};
+  // 2026-12-03 run 47107307416：Fly API 500 页出现在连上之前 → 远端未执行，重试；重试日志不含 HTML。
+  let r=run(upload,[flyApi500]);assert.equal(r.result,'{}');assert.equal(r.n,2);
+  assert.match(r.lines.join(''),/backup_fly_retry:1\/3:upload:fly_api_5xx:.*\[fly_api_html_error_page:500\]/);assert(!/<html|border-left|DOCTYPE/i.test(r.lines.join('')));
+  // 三次都失败：报错只有分类与短摘要，不整页转储 HTML。
+  r=run(upload,[flyApi500,flyApi500,flyApi500]);assert.equal(r.n,3);
+  assert.match(r.error.message,/^backup_fly_command_failed:fly_api_5xx:upload:Error: create ssh certificate: \[fly_api_html_error_page:500\]$/);
+  assert.equal(r.error.flyFailureKind,'fly_api_5xx');assert(!/<|border|style/.test(r.error.message));
+  // 2026-11-25 / 11-29：连上后网关报 GitHub 503 / fetch failed —— 只读操作重试，写操作不在此重试（交给发布端对账）。
+  for(const failure of [github503,fetchFailed]) {
+   r=run(read,[failure]);assert.equal(r.result,'{}');assert.equal(r.n,2);
+   r=run(upload,[failure]);assert.equal(r.n,1);assert.equal(r.error.flyFailureKind,'github_transient');assert.equal(r.error.flyOperation,'upload');
+  }
+  // 连上之后被超时杀掉（远端可能仍在写）、网关业务错误：任何操作都不重试。
+  for(const failure of [killed,notTransient]) for(const args of [read,upload]) {r=run(args,[failure]);assert.equal(r.n,1);assert(r.error);}
+  assert.equal(run(read,[killed]).error.flyFailureKind,'killed_after_connect');
+  assert.equal(run(read,[notTransient]).error.flyFailureKind,'remote_failed');
+  // 连前但非暂时性（如凭证错误）不重试。
+  r=run(upload,[()=>Object.assign(new Error('flyctl'),{status:1,stdout:'',stderr:'Error: You must be authenticated to view this.\n'})]);assert.equal(r.n,1);assert.equal(r.error.flyFailureKind,'fly_preconnect_other');
+ }finally{fs.rmSync(dir,{recursive:true});}
+});
+test('1203 网关拒绝覆盖已存在的不可变附件（重试安全的前提）：同名即 immutable_conflict，零写入',async()=>{
+ const raw=Buffer.from('synthetic'),g=fixture({existing:[{id:8,name:'archive.tar.gz',state:'uploaded',size:raw.length,digest:`sha256:${hash(raw)}`}]});
+ await assert.rejects(executeBackupRequest({repository,operation:'upload',tag:'growth-archive-test',name:'archive.tar.gz',bytes:raw.length,sha256:hash(raw)},{env,...g,input:Readable.from([raw])}),/immutable_conflict/);
+ assert(g.calls.every(c=>!c.init.method),'不发 DELETE/POST');
+});

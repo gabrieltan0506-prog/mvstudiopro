@@ -4,7 +4,7 @@ name: Growth Archive Offload
 # 改频率必须两条一起改（#994 只改冷备留下本文件每小时，用户仍看到约每小时上传）。
 on:
   schedule:
-    # 每 3 小时（UTC :30）。必须与 growth-backup 的 0 */3 同频，错开 30 分钟，减少串行排队。
+    # 每 6 小时（UTC 4/10/16/22 点 :47）。必须与 growth-backup 的 17 4,10,16,22 同频，错开 30 分钟，减少串行排队。
     - cron: "47 4,10,16,22 * * *"  # 随 Growth Backup 改为每 6 小时（1118），仍错开 30 分钟、避开整点/半点
   workflow_dispatch:
     inputs:

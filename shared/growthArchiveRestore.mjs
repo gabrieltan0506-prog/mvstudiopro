@@ -58,9 +58,14 @@ async function hashFile(file) {
   return { bytes, sha256: hash.digest("hex") };
 }
 async function matches(file, expected) {
+  // 字节数不符就不必读完整个文件求摘要（结果不变，只避免读超大或稀疏文件）。
+  const st = await fs.lstat(file).catch(() => null);
+  if (!st?.isFile() || st.size !== expected.bytes) return false;
   const actual = await hashFile(file).catch(() => null);
   return actual?.bytes === expected.bytes && actual.sha256 === expected.sha256;
 }
+/** 还原器解包后逐文件核对用的同一函数：目录树须与明细逐条一致（路径、字节、SHA-256），不多不少，只允许普通文件与目录。 */
+export async function verifyGrowthArchiveDirectory(root, inventory) { return verifyDirectory(root, inventory); }
 async function verifyDirectory(root, inventory) {
   const wanted = new Map(inventory.map(row => [row.path, row]));
   const seen = new Set();
