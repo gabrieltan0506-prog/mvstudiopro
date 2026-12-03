@@ -30,7 +30,7 @@ import { isGeminiModelId } from "./geminiModelConfig";
 /* ────────────────── 常量 ────────────────── */
 
 /** 命盘细读提示词与 Schema 版本：进入续跑键（改提示词须升版本）。 */
-export const COURSE_LECTURE_CHARTS_PROMPT_VERSION = "c1" as const;
+export const COURSE_LECTURE_CHARTS_PROMPT_VERSION = "c2" as const;
 /** 缺省每秒 1 帧（站长 1203 指示「较密的间隔」）。 */
 export const COURSE_LECTURE_CHARTS_DEFAULT_FPS = 1;
 /**
@@ -68,8 +68,6 @@ export const COURSE_LECTURE_CHARTS_MIN_AGREEING_FRAMES = 2;
 
 export const HEAVENLY_STEMS = "甲乙丙丁戊己庚辛壬癸";
 export const EARTHLY_BRANCHES = "子丑寅卯辰巳午未申酉戌亥";
-const STEM_LIST = HEAVENLY_STEMS.split("");
-const BRANCH_LIST = EARTHLY_BRANCHES.split("");
 export const CHART_UNCLEAR = "unclear" as const;
 export const CHART_GENDERS = ["乾造", "坤造", "未标明", CHART_UNCLEAR] as const;
 export type ChartGender = (typeof CHART_GENDERS)[number];
@@ -447,11 +445,14 @@ export function buildCourseLectureChartReadPrompt(input: { course: string; lesso
   ].join("\n");
 }
 
-const STEM_ENUM = [...STEM_LIST, CHART_UNCLEAR, ""];
-const BRANCH_ENUM = [...BRANCH_LIST, CHART_UNCLEAR, ""];
+/**
+ * 单字字段不用 enum（c1 曾给每个干支字段挂 12–14 个值的 enum、含空字符串，合计约 160 个枚举值，
+ * 在 Vertex 上细读请求一律 HTTP 400；官方文档：枚举值多会使 Schema 过于复杂而返回 400）。
+ * 允许值写进 description，由服务端 zod 校验严格把关（不合即整份拒、带拒因修复一次）。
+ */
 const GZ_SCHEMA = (what: string) => ({
-  stem: S(`${what}天干：一个字、unclear 或空字符串`, { enum: STEM_ENUM }),
-  branch: S(`${what}地支：一个字、unclear 或空字符串`, { enum: BRANCH_ENUM }),
+  stem: S(`${what}天干：${HEAVENLY_STEMS} 之一的一个字；看不清写 unclear；画面没有写空字符串`),
+  branch: S(`${what}地支：${EARTHLY_BRANCHES} 之一的一个字；看不清写 unclear；画面没有写空字符串`),
 });
 
 export const COURSE_LECTURE_CHART_READ_RESPONSE_SCHEMA = OBJ({
@@ -803,6 +804,8 @@ export type CourseLectureChartVerdict = "verified" | "partial" | "unresolved";
 export type CourseLectureChartCaseResult = {
   caseId: string;
   verdict: CourseLectureChartVerdict;
+  /** 预筛判定时间窗内（已读成的各项）全部画面都没有命盘、因而没发细读：不是「读成」，结论为 unresolved。 */
+  noChartInWindow: boolean;
   reasonsZh: string[];
   /** 本命例全部读数条数 = 主盘 + 其他盘 + 无法归簇（四柱一个字都没认出）。 */
   counts: { readings: number; primary: number; others: number; unassigned: number; framesRead: number };
@@ -818,7 +821,7 @@ export type CourseLectureChartCaseResult = {
  * 结论：verified = 主盘来自 ≥ 2 帧、四柱 8 字全部 agreed、乾坤画面有写时也 agreed、全部校验无 fail；
  *       partial = 至少一个字 agreed / majority 但不满足 verified；unresolved = 没有任何字确定（含没有读数、只有单帧读数）。
  */
-export function decideCourseLectureChartCase(caseId: string, observations: ReadonlyArray<CourseLectureChartObservation>, options: { spokenGanzhi?: readonly string[]; framesRead: number }): CourseLectureChartCaseResult {
+export function decideCourseLectureChartCase(caseId: string, observations: ReadonlyArray<CourseLectureChartObservation>, options: { spokenGanzhi?: readonly string[]; framesRead: number; noChartInWindow?: boolean }): CourseLectureChartCaseResult {
   const sorted = observations.slice().sort((a, b) => a.stem.localeCompare(b.stem) || a.atSec - b.atSec || a.chartIndex - b.chartIndex);
   const clusters: Array<{ members: CourseLectureChartObservation[]; firstOrder: number }> = [];
   const unassigned: Array<{ frame: string; chartIndex: number }> = [];
@@ -855,7 +858,11 @@ export function decideCourseLectureChartCase(caseId: string, observations: Reado
   }
   const reasonsZh: string[] = [];
   let verdict: CourseLectureChartVerdict = "unresolved";
-  if (!primary) reasonsZh.push(observations.length ? "读数里四柱一个字都没认出" : "细读帧里没有读到命盘");
+  const noChartInWindow = Boolean(options.noChartInWindow) && observations.length === 0;
+  if (!primary) {
+    reasonsZh.push(observations.length ? "读数里四柱一个字都没认出"
+      : noChartInWindow ? "时间窗内未见命盘：预筛判定全部画面都没有四柱命盘，未发细读（不是读成；请核对时间窗是否对准）" : "细读帧里没有读到命盘");
+  }
   else {
     const pillarVotes = POSITION_KEYS.map((k) => ({ key: k, vote: primary.positions[k.key]! }));
     const settled = pillarVotes.filter((p) => p.vote.status === "agreed" || p.vote.status === "majority");
@@ -872,5 +879,5 @@ export function decideCourseLectureChartCase(caseId: string, observations: Reado
     if (others.length) reasonsZh.push(`另有 ${others.length} 张不同的盘（同屏或切换），单列不参与结论`);
   }
   if (unassigned.length) reasonsZh.push(`${unassigned.length} 条读数四柱全部未识别，未归簇`);
-  return { caseId, verdict, reasonsZh, counts, primary, others, unassigned };
+  return { caseId, verdict, noChartInWindow, reasonsZh, counts, primary, others, unassigned };
 }

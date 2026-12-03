@@ -49,15 +49,18 @@ function response(body: string): CourseLectureFetchResponse {
 }
 
 /** 窗口内 8 帧：0–1 无盘封面、2–5 命盘 A、6–7 命盘 B（缩略图用不同灰度表示画面）。 */
-const SCENE = ["cover", "cover", "A", "A", "A", "A", "B", "B"] as const;
+const DEFAULT_SCENE: ReadonlyArray<string> = ["cover", "cover", "A", "A", "A", "A", "B", "B"];
 const FILL: Record<string, number> = { cover: 10, A: 120, B: 220 };
 
 type Opts = {
+  scene?: ReadonlyArray<string>;
+  read400?: boolean;
   screenBad?: boolean;
   safetyFrame?: number;
   existing?: Map<string, string>;
 };
 function harness(opts: Opts = {}) {
+  const SCENE = opts.scene ?? DEFAULT_SCENE;
   const store = opts.existing ?? new Map<string, string>();
   const requests: Array<{ url: string; body: any }> = [];
   const events: string[] = [];
@@ -81,6 +84,13 @@ function harness(opts: Opts = {}) {
           return row;
         });
         return response(sse(JSON.stringify({ frames: opts.screenBad ? frames.slice(1) : frames })));
+      }
+      if (opts.read400) {
+        const err = { error: { code: 400, message: "Request contains an invalid argument. ref https://storage.test/x?X-Goog-Signature=SECRET", status: "INVALID_ARGUMENT" } };
+        const text = JSON.stringify(err);
+        const bytes = new TextEncoder().encode(text);
+        let sent = false;
+        return { status: 400, headers: { get: () => null }, text: async () => text, body: { getReader: () => ({ read: async () => { if (sent) return { done: true }; sent = true; return { done: false, value: bytes }; } }) } };
       }
       const frame = frameOf(parts[0]!.fileData.fileUri);
       const model = /models\/([^:]+):/.exec(url)![1];
@@ -163,7 +173,7 @@ describe("命盘细读：单项全流程", () => {
     expect(h.requests).toHaveLength(6);
     // item.json：条数对账字段
     const itemName = Array.from(h.store.keys()).find((k) => k.endsWith("/item.json"))!;
-    expect(itemName).toContain("course-lecture-read/bazi44/chart-reread/demo-c1/bazi44-L09-s005-12-20/g1700000000000009/gemini-3.8-flash-fps1-png-c1/");
+    expect(itemName).toContain("course-lecture-read/bazi44/chart-reread/demo-c1/bazi44-L09-s005-12-20/g1700000000000009/gemini-3.8-flash-fps1-png-c2/");
     const item = JSON.parse(h.store.get(itemName)!) as CourseLectureChartItemRecord;
     expect(item.counts).toEqual({ framesExtracted: 8, thumbs: 8, groups: 3, screenedGroups: 3, unscreenedGroups: 0, chartGroups: 2, runs: 2, detailPlanned: 5, detailRead: 5, detailSafety: 0, chartsRead: 5 });
     expect(item.reads.map((r) => r.atSec)).toEqual([14, 16, 17, 18, 19]);
@@ -212,6 +222,34 @@ describe("命盘细读：单项全流程", () => {
     expect(again.uploads).toHaveLength(0);
     expect(outcome.verdicts.verified).toBe(1);
     expect(again.store.has("course-lecture-read/bazi44/runs/t4b/charts/demo-c1.json")).toBe(true);
+  });
+
+  it("细读 HTTP 400：失败原因与日志带脱敏后的上游正文；rejected 证据记 bodyExcerpt；该项不写 item.json", async () => {
+    const h = harness({ read400: true });
+    const outcome = await runCourseLectureCharts(config(), { runId: "t7", deps: h.deps });
+    expect(outcome.totals).toMatchObject({ failed: 1, done: 0 });
+    expect(outcome.failures[0]!.reasonZh).toContain("vertex（HTTP 400：INVALID_ARGUMENT Request contains an invalid argument. ref <signed-url>）");
+    expect(outcome.failures[0]!.reasonZh).not.toContain("SECRET");
+    expect(h.logs.some((l) => l.includes("HTTP 400：INVALID_ARGUMENT Request contains an invalid argument"))).toBe(true);
+    expect(h.logs.join("\n")).not.toContain("SECRET");
+    const rejected = Array.from(h.store.entries()).find(([k]) => /read-f00002-vertex-shot1-rejected\.json$/.test(k))!;
+    expect(JSON.parse(rejected[1]).bodyExcerpt).toBe("INVALID_ARGUMENT Request contains an invalid argument. ref <signed-url>");
+    // raw 证据仍是上游原文（只增存证，不改写）
+    const raw = Array.from(h.store.entries()).find(([k]) => /read-f00002-vertex-shot1-raw\.json$/.test(k))!;
+    expect(JSON.parse(raw[1]).status).toBe(400);
+    expect(Array.from(h.store.keys()).some((k) => k.endsWith("/item.json"))).toBe(false);
+    expect(h.events).toContain("charts-read-failed");
+  });
+
+  it("预筛判定全部画面无命盘：不发细读、该项 done，命例标「时间窗内未见命盘」（unresolved，不当读成）", async () => {
+    const h = harness({ scene: ["cover", "cover", "cover", "cover", "cover", "cover", "cover", "cover"] });
+    const outcome = await runCourseLectureCharts(config(), { runId: "t8", deps: h.deps });
+    expect(outcome.totals).toMatchObject({ done: 1, failed: 0 });
+    expect(h.requests).toHaveLength(1);
+    expect(outcome.cases).toEqual([expect.objectContaining({ caseId: "demo-c1", verdict: "unresolved", noChartInWindow: true })]);
+    const verdict = JSON.parse(h.store.get("course-lecture-read/bazi44/runs/t8/charts/demo-c1.json")!);
+    expect(verdict.reasonsZh[0]).toContain("时间窗内未见命盘");
+    expect(verdict.items[0].noChartInWindow).toBe(true);
   });
 
   it("prepare：只核对分片与已有结果，写 plan.json，不抽帧不调模型", async () => {

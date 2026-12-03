@@ -438,6 +438,11 @@ export async function readCourseLectureChartItem(
 
 /* ────────────────── 命例汇总 ────────────────── */
 
+/** 预筛把全部画面都判为无命盘（且没有被拦未筛的组）→ 未发细读就完成的项。 */
+export function isNoChartItem(record: CourseLectureChartItemRecord): boolean {
+  return record.counts.chartGroups === 0 && record.counts.unscreenedGroups === 0 && record.counts.detailPlanned === 0;
+}
+
 /** item 记录 → 命例观测（只取读成的帧；每帧每张盘一条）。 */
 export function courseLectureChartObservations(records: ReadonlyArray<CourseLectureChartItemRecord>): { observations: CourseLectureChartObservation[]; framesRead: number } {
   const observations: CourseLectureChartObservation[] = [];
@@ -464,7 +469,7 @@ export type CourseLectureChartsOutcome = {
   totals: ReturnType<typeof summarizeCourseLectureProgress>["totals"];
   failures: ReturnType<typeof summarizeCourseLectureProgress>["failures"];
   verdicts: Record<CourseLectureChartVerdict, number>;
-  cases: Array<{ caseId: string; verdict: CourseLectureChartVerdict; incompleteItems: number; object: string }>;
+  cases: Array<{ caseId: string; verdict: CourseLectureChartVerdict; noChartInWindow: boolean; incompleteItems: number; object: string }>;
 };
 
 export async function planCourseLectureChartItems(
@@ -572,6 +577,7 @@ export async function runCourseLectureCharts(
       usageTotal = addGeminiUsage(usageTotal, record.usage);
       row.status = "done";
       if (record.counts.detailSafety || record.counts.unscreenedGroups) row.degraded = `safety:${record.counts.detailSafety}帧/${record.counts.unscreenedGroups}组`;
+      else if (isNoChartItem(record)) row.degraded = "no_chart_in_window";
       deps.log(`[courseLectureCharts] 完成 ${row.stem} 帧 ${record.counts.framesExtracted} 组 ${record.counts.groups} 有盘组 ${record.counts.chartGroups} 细读 ${record.counts.detailRead}/${record.counts.detailPlanned} 命盘读数 ${record.counts.chartsRead} in=${record.usage.inputTokens} out=${record.usage.outputTokens} thoughts=${record.usage.thoughtsTokens}`);
     } catch (error) {
       const reasonZh = error instanceof CourseLectureSegmentFailed ? error.reasonZh : redactCourseLectureUrls(String((error as Error)?.message || error)).slice(0, 300);
@@ -599,7 +605,8 @@ export async function runCourseLectureCharts(
       const { observations, framesRead } = courseLectureChartObservations(done);
       const expectedReadings = done.reduce((n, r) => n + r.counts.chartsRead, 0);
       if (observations.length !== expectedReadings) throw new Error(`命例 ${caseId} 读数对账不一致：观测 ${observations.length} 条、各项命盘读数合计 ${expectedReadings} 条`);
-      const result = decideCourseLectureChartCase(caseId, observations, { spokenGanzhi: spoken.length ? spoken : undefined, framesRead });
+      const noChartInWindow = done.length > 0 && done.every(isNoChartItem);
+      const result = decideCourseLectureChartCase(caseId, observations, { spokenGanzhi: spoken.length ? spoken : undefined, framesRead, noChartInWindow });
       const incomplete = caseItems.length - done.length;
       if (incomplete) result.reasonsZh.push(`${incomplete}/${caseItems.length} 项未读成（见进度失败清单），结论只基于已读项`);
       const ref = await deps.saveEvidence(`${runPrefix}/charts/${caseId}.json`, {
@@ -607,13 +614,14 @@ export async function runCourseLectureCharts(
         items: caseItems.map((i) => ({
           stem: i.segment.stem, startSec: i.task.startSec, endSec: i.task.endSec, status: records.has(i) ? (skipped.has(i) ? "skipped(已有结果)" : "read") : "failed",
           itemObject: courseLectureChartItemObjectName(i.keyPrefix), counts: records.get(i)?.counts ?? null,
+          noChartInWindow: records.has(i) ? isNoChartItem(records.get(i)!) : null,
         })),
         spokenGanzhiProvided: spoken.length, incompleteItems: incomplete, ...result,
       });
       deps.log(`[evidence] gs://${deps.bucket}/${ref.objectName} bytes=${ref.bytes} sha256=${ref.sha256}`);
-      deps.log(`[courseLectureCharts] 命例 ${caseId}：${result.verdict}（读数 ${result.counts.readings}，主盘 ${result.counts.primary}，读成帧 ${result.counts.framesRead}${incomplete ? `，未读成项 ${incomplete}` : ""}）`);
+      deps.log(`[courseLectureCharts] 命例 ${caseId}：${result.verdict}${result.noChartInWindow ? "（时间窗内未见命盘）" : ""}（读数 ${result.counts.readings}，主盘 ${result.counts.primary}，读成帧 ${result.counts.framesRead}${incomplete ? `，未读成项 ${incomplete}` : ""}）`);
       verdicts[result.verdict] += 1;
-      cases.push({ caseId, verdict: result.verdict, incompleteItems: incomplete, object: ref.objectName });
+      cases.push({ caseId, verdict: result.verdict, noChartInWindow: result.noChartInWindow, incompleteItems: incomplete, object: ref.objectName });
       caseResults.push(result);
     }
     if (cases.length !== caseIds.length) throw new Error(`命例结论条数对账不一致：命例 ${caseIds.length}、结论 ${cases.length}`);

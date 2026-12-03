@@ -373,6 +373,13 @@ export function redactCourseLectureUrls(text: string): string {
   return String(text ?? "").replace(/https?:\/\/\S+/gi, "<signed-url>").replace(/X-Goog-(?:Credential|Signature)=[^\s&"']+/gi, "<signed-url>");
 }
 
+/** 上游非 2xx 回包的诊断摘录：error.message（含 status）优先，否则原文；先脱敏签名地址，压空白，截前 300 字。 */
+export function courseLectureHttpErrorExcerpt(payload: unknown, rawText: string): string {
+  const error = (payload as { error?: { message?: unknown; status?: unknown } } | null)?.error;
+  const text = error && (error.message || error.status) ? `${error.status ? `${String(error.status)} ` : ""}${String(error.message ?? "")}` : String(rawText ?? "");
+  return redactCourseLectureUrls(text).replace(/\s+/g, " ").trim().slice(0, 300);
+}
+
 export function sha256Hex(text: string | Buffer): string {
   return createHash("sha256").update(text).digest("hex");
 }
@@ -574,7 +581,15 @@ export async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<
         fail(`${route}（${reasonZh}，同通道已重试 ${settings.backoffMs.length} 次）`);
         break;
       }
-      if (outcome.status < 200 || outcome.status >= 300) { await reject(`HTTP ${outcome.status}`); fail(`${route}（HTTP ${outcome.status}）`); break; }
+      if (outcome.status < 200 || outcome.status >= 300) {
+        // 非 2xx：把上游错误正文（优先 error.message，否则原文）脱敏后截前 300 字写进拒因与失败原因，便于诊断（原文仍在 raw 证据里）。
+        const excerpt = courseLectureHttpErrorExcerpt(payload, outcome.rawText);
+        const reasonZh = `HTTP ${outcome.status}${excerpt ? `：${excerpt}` : ""}`;
+        await reject(reasonZh, { bodyExcerpt: excerpt });
+        ctx.deps.log(`[courseLectureRead] ${label} ${route} ${reasonZh}`);
+        fail(`${route}（${reasonZh}）`);
+        break;
+      }
       if (payload === null) { await reject("回包不是 JSON / SSE"); fail(`${route}（回包不是 JSON）`); break; }
       const providerError = (payload as { error?: { message?: unknown } }).error;
       if (providerError && !(payload as { candidates?: unknown[] }).candidates?.length) {

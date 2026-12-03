@@ -253,7 +253,7 @@ describe("单段读取：重试与换通道", () => {
 
   it("缺省只走 Vertex：失败不再多等 / 多记一次 EvoLink", async () => {
     const h = harness([{ status: 400, body: '{"error":{"message":"bad"}}' }]);
-    await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toThrow(/全部通道失败：vertex（HTTP 400）$/);
+    await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toThrow(/全部通道失败：vertex（HTTP 400：bad）$/);
     expect(h.events.filter((e) => e.startsWith("fetch"))).toEqual(["fetch:vertex"]);
   });
 
@@ -455,7 +455,7 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   it("读法里的步骤遇到非 SAFETY 失败：照原口径记失败，不升级", async () => {
     const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": () => ({ status: 400, body: '{"error":{"message":"bad"}}' }) }));
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
-    expect(error.reasonZh).toMatch(/音轨转写全部通道失败：vertex（HTTP 400）/);
+    expect(error.reasonZh).toMatch(/音轨转写全部通道失败：vertex（HTTP 400：bad）/);
     expect(error.terminal).toBe(false);
     expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash"]);
   });
