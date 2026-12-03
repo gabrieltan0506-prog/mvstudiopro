@@ -153,3 +153,31 @@ describe("daxian / formationAcrossLayers / changsheng", () => {
     expect(ok("changsheng", ctxA, { subject: "starLuck", positions: ["day"], stages: ["帝旺"], allowDisputed: true })).toBe(true);
   });
 });
+
+describe("1.5.0：timingSignal / tombOpening", () => {
+  // 自编盘 F（男）丁卯 甲辰 丙午 乙未，日主丙；原局无水 → 月支辰为墓
+  const F = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }, { ganzhi: "丙午", startYear: 2040 }], birthYear: 2020 });
+  const y2030 = { chart: F, year: yearOf(F, 2030, "乙巳", "庚戌", { transition: true }) };
+  it("timingSignal：冲月支、两两刑、反吟、交运当年；按被作用柱与十神过滤", () => {
+    expect(ok("timingSignal", y2030, { ids: ["clashMonth"] })).toBe(true);
+    expect(ok("timingSignal", y2030, { ids: ["clashDay"] })).toBe(false);
+    expect(ok("timingSignal", y2030, { ids: ["pairPunish"], targetPositions: ["hour"] })).toBe(true);
+    expect(ok("timingSignal", y2030, { ids: ["fanyin"], targetPositions: ["month"] })).toBe(true);
+    expect(ok("timingSignal", y2030, { ids: ["luckTransition"] })).toBe(true);
+    expect(ok("timingSignal", y2030, { ids: ["tombOpen"], targetTenGods: ["官杀"] })).toBe(true); // 辰藏癸（正官）
+    expect(ok("timingSignal", y2030, { ids: ["tombOpen"], targetTenGods: ["官杀"], excludeDowngraded: true })).toBe(false);
+    expect(() => run("timingSignal", y2030, { ids: ["clashDay"], layer: "monthFlow" })).toThrow(BaziUndeterminedError);
+  });
+  it("tombOpening：墓→库、力量、方向、劫财归属", () => {
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, transitions: ["muToKu"], polarity: ["做功"], force: ["fail"] })).toBe(true);
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, force: ["pass"] })).toBe(false);
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(false);
+    expect(ok("tombOpening", y2030, { robWealthOutside: true, via: ["clash"] })).toBe(true);
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(true);
+  });
+  it("交运判不了 → 抛判不了", () => {
+    const U = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });
+    (U.luck.steps[0] as unknown as { startYearUncertain: boolean }).startYearUncertain = true;
+    expect(() => run("timingSignal", { chart: U, year: yearOf(U, 2031, "乙巳", "辛亥") }, { ids: ["luckTransition"] })).toThrow(BaziUndeterminedError);
+  });
+});

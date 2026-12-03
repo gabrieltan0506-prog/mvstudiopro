@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildBaziChart, getYearsContext } from "../bazi";
-import { BAZI_PREDICATES, matchBaziRules, selectNatalChars, validateBaziRuleTable } from "./index";
+import { BAZI_PREDICATES, TOPIC_STAR_BASIS, matchBaziRules, selectNatalChars, topicStarCharsOf, validateBaziRuleTable } from "./index";
 import { chartOf, yearOf } from "./testChart";
 import type { BaziRule, BaziRuleTable } from "./types";
 
@@ -232,12 +232,13 @@ describe("应期：阶段门 / 逐月 / 反证 / 治理状态 / 应期候选", (
     expect(res.timingCandidates).toHaveLength(1);
     const c = res.timingCandidates![0];
     expect(c).toMatchObject({ ruleId: timed.id, topic: "relationship", year: 2041, yearGanzhi: "辛酉", monthNo: 8, monthGanzhi: "丁酉", dayWhenZh: "丁酉月酉日", likelihood: "most", luckGanzhi: "丁酉", eventZh: "示例应事", sensitivity: "soften" });
-    expect(c.layers).toEqual(["palace", "natal"]);
+    // 1.5.0：男命感情星加官杀（第 3 课）→ 流年辛（正官）星透、解除 / 填实年干庚（七杀）为岁运引动
+    expect(c.layers).toEqual(["star", "palace", "stir", "natal"]);
     expect(c.datesZh!.length).toBeGreaterThan(1);
   });
   it("只有一类结构层 → possible；candidates:false 不产出", () => {
     const t4 = { ...timed, id: "t-target-only", anchor: { target: { tenGods: ["财"], kind: "branch" as const } } };
-    const res = matchBaziRules(table([t4]), M, years, TOP, { candidates: { topicPalaces: { relationship: [] } } });
+    const res = matchBaziRules(table([t4]), M, years, TOP, { candidates: { topicPalaces: { relationship: [] }, topicStars: { relationship: { male: ["财"], female: ["财"] } } } });
     expect(res.timingCandidates!.map((c) => [c.year, c.likelihood, c.layers.join()])).toEqual([[2041, "possible", ""]]);
     expect(matchBaziRules(table([t4]), M, years, TOP, { candidates: false }).timingCandidates).toBeUndefined();
   });
@@ -298,5 +299,37 @@ describe("应期：选择器 role 与 trigger.tenGods", () => {
     const cs = res.timingCandidates!;
     expect(cs.length).toBeGreaterThan(0);
     for (const c of cs) expect(c.dayWhenZh).toMatch(/月[甲乙]日/);
+  });
+});
+
+describe("1.5.0：主题星宫按视频改表；库动、岁运互动两类互证", () => {
+  // 自编盘：男，甲日；年庚午 月戊子 日甲辰 时丙寅；大运 甲午（2026 起）、丁酉（2036 起）
+  const M = chartOf(["庚午", "戊子", "甲辰", "丙寅"], "male", { luck: [{ ganzhi: "甲午", startYear: 2026 }, { ganzhi: "丁酉", startYear: 2036 }], birthYear: 1990 });
+  const zh = (cs: Array<{ position: string; kind: string; char: string }>) => cs.map((c) => `${c.position}${c.kind === "stem" ? "干" : "支"}${c.char}`);
+  it("父母只取年、月柱上的财、印；健康取日主、禄与日时的比劫、印；感情男命也取官杀", () => {
+    expect(zh(topicStarCharsOf(M, "elders"))).toEqual(["month干戊", "month支子"]);
+    expect(zh(topicStarCharsOf(M, "health"))).toEqual(["day干甲", "hour支寅"]);
+    expect(zh(topicStarCharsOf(M, "relationship"))).toEqual(["year干庚", "month干戊", "day支辰"]);
+    expect(TOPIC_STAR_BASIS.children!.stars).toMatchObject({ source: "external-B", pendingVideo: true });
+    expect(TOPIC_STAR_BASIS.elders!.stars).toMatchObject({ source: "video", refs: expect.arrayContaining(["v44-L11-r001"]) });
+  });
+  const years = getYearsContext(M, { fromYear: 2036, toYear: 2045 });
+  const timedBy = (ch: string) => rule({
+    topic: "timing", eventTopic: "relationship", lineage: "main", scope: "annual",
+    when: { pred: "char", args: { chars: [ch], positions: ["annual"] } },
+    anchor: { target: { tenGods: ["财"], kind: "branch" } },
+  });
+  const TOP = ["relationship", "timing"] as const;
+  it("流年戌冲开日支辰库（藏财）→ 库动；交运当年 → 岁运互动；可关", () => {
+    const xu = timedBy("戌");
+    const chen = timedBy("辰");
+    const res = matchBaziRules(table([xu, chen]), M, years, TOP);
+    const c42 = res.timingCandidates!.find((c) => c.year === 2042)!;
+    expect(c42.layers).toEqual(expect.arrayContaining(["palace", "tomb"]));
+    expect(c42.evidenceZh.join("|")).toContain("流年戌冲开日支辰库");
+    const c36 = res.timingCandidates!.find((c) => c.year === 2036)!;
+    expect(c36.layers).toContain("luckShift");
+    const off = matchBaziRules(table([xu, chen]), M, years, TOP, { candidates: { signalLayers: { tomb: false, luckShift: false } } });
+    expect(off.timingCandidates!.flatMap((c) => c.layers).some((l) => l === "tomb" || l === "luckShift")).toBe(false);
   });
 });

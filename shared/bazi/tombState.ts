@@ -10,7 +10,8 @@
  *   有「出来的字」（同一快照内任一位置的同五行之干或支，拱出的也算）或被刑冲 → 库（kind = ku）。
  * - 开库（第 5 课 + 站长 2026-12-03 裁定「开库就是刑跟冲」）：字从库中出来，或刑冲 → opened。
  *   刑冲对照：辰←戌；戌←辰、未、丑；未←丑、戌；丑←未、戌。视频另说须力量大的库开力量小的库，
- *   引擎没有力量比较，刑冲照判 opened，cause 上标 strengthPending 待判。
+ *   刑冲照判 opened，cause 上标 strengthPending；力量比较在 timingSignals.detectTombOpenings（1.5.0 起）：
+ *   力量比不出来或不占优时只降权、不否决（站长 2026-12-04 确认）。
  *   「合来开库」视频没讲，不实现。没有自刑（第 5 课），辰辰不再论。
  * - 闭库（第 5 课 + 站长裁定「合基本上大多是闭库」）：六合（午未、子丑、辰酉、卯戌）只闭「墓」；
  *   已是库或有冲就闭不了（cause 记 none）。轻重：午未、子丑 heavy，辰酉 light，卯戌基本不论闭库（视为化火，记 none）。
@@ -69,7 +70,7 @@ export interface TombStateOptions {
   selfPunishment?: "stir" | "open";
   /** @deprecated 1.4.0 起不再生效：「冲墓待定」已按站长裁定取消。保留字段只为兼容旧盘的 input.structure */
   entrantClash?: boolean;
-  /** 拱出之字算「出来」时，拱的位置条件（默认 adjacentOrWang，见 relations.ArchMode，待站长裁定） */
+  /** 拱出之字算「出来」时，拱的位置条件（默认 adjacentOrWang，见 relations.ArchMode；站长 2026-12-04 确认按第 4 课） */
   archMode?: ArchMode;
   /** 原局按作用距离过滤（默认 true，课程视频定论）：隔两柱、斜向在原局不作用 */
   respectDistance?: boolean;
@@ -199,7 +200,7 @@ const CLOSE_COMBINE: Partial<Record<Branch, Branch>> = { 辰: "酉", 戌: "卯",
 const CLOSE_WEIGHT: Partial<Record<Branch, CloseWeight>> = { 未: "heavy", 丑: "heavy", 辰: "light", 戌: "negligible" };
 /** 库的本五行（出处五行，第 5 课） */
 const MAIN_ELEMENT: Partial<Record<Branch, Element>> = { 辰: "水", 未: "木", 戌: "火", 丑: "金" };
-const STRENGTH_NOTE = "须力量大的库开力量小的库（第5课），力量比较待判";
+const STRENGTH_NOTE = "须力量大的库开力量小的库（第5课）；刑冲照开，力量不占优或判不了只降权不否决（站长 2026-12-04 确认），比较见 detectTombOpenings";
 /** 白名单：四隅神入五行库 */
 const WHITELIST: Partial<Record<Branch, Branch>> = { 亥: "辰", 寅: "未", 巳: "戌", 申: "丑" };
 /** 中神对应之库（多而墓之） */

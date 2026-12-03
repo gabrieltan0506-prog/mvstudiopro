@@ -42,7 +42,7 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *   · 子卯只论破不论刑；没有自刑（第 5 课）；
  *   · 相破只有子卯、卯午两组，且有条件，见 {@link BranchRelation.conditionStatus}（第 5 课）；
  *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（第 4 课）；
- *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（第 4 课 / 第 9 课两说，待站长裁定）。
+ *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（第 4 课 / 第 9 课两说；站长 2026-12-04 确认按第 4 课，anyPosition 保留为选项）。
  * - common：引擎原有的通行口径（六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑、六害无条件），
  *   1.3.0 及以前的默认，显式传入仍可用。
  * 暗合组数另见 extras 的 hiddenCombineMode，不在此处。
@@ -54,7 +54,7 @@ export const DEFAULT_RELATION_PROFILE: RelationProfile = "mangpai";
 
 /**
  * 三合两字「拱」（申辰拱子、寅戌拱午、巳丑拱酉、亥未拱卯）的位置条件（1.4.0 起）：
- * - adjacentOrWang（默认，保守）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱（第 4 课）。
+ * - adjacentOrWang（默认，站长 2026-12-04 确认）：两字须相邻，或都在旺点（月支、时支）；亥未见面就拱（第 4 课）。
  *   原局字与岁运字之间（跨层）的拱在此档标「条件待判」。
  * - anyPosition：不受宫位限制（第 9 课：年支也能参与拱、岁运与原局也能拱），原局隔两柱也算起作用。
  * 两课说法冲突，站长尚未裁定，默认取保守档。只作用于 mangpai 口径。
@@ -230,7 +230,7 @@ const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 const BASIS_L5_PUNISH = "课程视频第5课：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
 const BASIS_L5_PO = "课程视频第5课：相破只有子卯、卯午两组，平时论相生，太寒、太多才成破";
 const BASIS_L4_HARM = "课程视频第4课：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
-const BASIS_ARCH = "课程视频第4课：拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；第9课：拱不受宫位限制。两说待站长裁定";
+const BASIS_ARCH = "课程视频第4课：拱须两字相邻或都在旺点（月支、时支），亥未见面就拱；第9课：拱不受宫位限制。站长 2026-12-04 确认按第4课（默认 adjacentOrWang），anyPosition 保留为选项";
 
 /** mangpai 相破的条件判定（pillars 中位置为 month 的柱视为原局月令） */
 function destructionCondition(pillars: readonly PositionedPillar[], A: Branch, B: Branch): { status: RelationConditionStatus; note: string } {

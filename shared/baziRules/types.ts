@@ -171,8 +171,17 @@ export interface BaziRuleHit {
   gradeNoteZh?: string[];
 }
 
-/** 互证用的结构层：星动 / 宫动 / 岁运引动 / 原局结构响应 */
-export type BaziTimingLayer = "star" | "palace" | "stir" | "natal";
+/**
+ * 互证用的结构层：星动 / 宫动 / 岁运引动 / 原局结构响应；
+ * 1.5.0 起加 库动（tomb：流年 / 流月冲刑开原局墓库）、岁运互动（luckShift：交运当年或次年）。
+ */
+export type BaziTimingLayer = "star" | "palace" | "tomb" | "luckShift" | "stir" | "natal";
+
+/**
+ * 主题星的一项：十神（组）名 / 「日主」/ 「禄」（日主之禄支，含作半禄的刃），
+ * 或带位置限定的 { star, positions }（只认原局那几柱上的字）。
+ */
+export type BaziTopicStarSpec = string | { star: string; positions?: Array<"year" | "month" | "day" | "hour"> };
 
 /** 应期候选：一条应期命中落到的年（及月、日） */
 export interface BaziTimingCandidate {
@@ -219,9 +228,13 @@ export interface BaziTimingCandidateOptions {
   /** 每个主题最多几个「最可能」年份（缺省 3；超出的按证据层数降为 possible） */
   maxMostYearsPerTopic?: number;
   /** 主题 → 相关十神（星）；按性别给 */
-  topicStars?: Partial<Record<BaziRuleTopic, { male: string[]; female: string[] }>>;
+  topicStars?: Partial<Record<BaziRuleTopic, { male: BaziTopicStarSpec[]; female: BaziTopicStarSpec[] }>>;
   /** 主题 → 宫位（原局柱位，看其地支） */
   topicPalaces?: Partial<Record<BaziRuleTopic, Array<"year" | "month" | "day" | "hour">>>;
+  /** 1.5.0 新增的两类互证（缺省都开）：tomb = 库动；luckShift = 交运当年 / 次年 */
+  signalLayers?: { tomb?: boolean; luckShift?: boolean };
+  /** 库动的力量口径：downgrade（缺省，站长 2026-12-04 确认：不占优只降权）；strict：开库方力量明显弱的不计 */
+  tombOpenForce?: "downgrade" | "strict";
 }
 
 /** 匹配器选项（全部可选；不给时行为与旧版一致，只多出 grade / luckGanzhi 与应期候选） */

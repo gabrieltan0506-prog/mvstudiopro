@@ -20,17 +20,18 @@
  */
 import {
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectRelationsWithExternal,
-  findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext, relationOptionsOf, structureOptionsOf,
-  type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TimingOptions, type TriggerDayGroup,
-  type YearContext,
+  detectTimingSignals, findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext, luckTransitionWindow,
+  natalPillarsOf, relationOptionsOf, structureOptionsOf,
+  type BaziBasis, type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TenGod, type TimingOptions,
+  type TimingSignal, type TriggerDayGroup, type YearContext,
 } from "../bazi";
 import {
   BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck,
-  natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
+  dayLuInfo, natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
 } from "./predicates";
 import type {
   BaziCharSelector, BaziCond, BaziFactContext, BaziMatchOptions, BaziMatchResult, BaziRule, BaziRuleHit, BaziRuleStatus, BaziRuleTable,
-  BaziRuleTopic, BaziTimingCandidate, BaziTimingCandidateOptions, BaziTimingLayer, MatchBaziRules,
+  BaziRuleTopic, BaziTimingCandidate, BaziTimingCandidateOptions, BaziTimingLayer, BaziTopicStarSpec, MatchBaziRules,
 } from "./types";
 import { BAZI_TOPICS } from "../baziDiagnosis";
 import { z } from "zod";
@@ -442,28 +443,109 @@ export const matchBaziRules: MatchBaziRules = (table, chart, years, topics, opts
 // ---------------- 应期候选 ----------------
 
 /**
- * 互证用的主题星（相对日主的十神；外部通行六亲星，待视频确认——课程视频已讲的：财星不论男女都代表感情（第 3 课））。
- * health 取日主本身与比劫（身体），career 取官杀与印（第 3 课：印代表工作、单位）。
+ * 互证用的主题星（1.5.0 起按课程视频改表）。每项可为十神（组）名 / 「日主」/ 「禄」，或带位置限定的 { star, positions }：
+ * 只认原局该几柱上的字（如父母只取年、月柱上的财、印）。「禄」= 原局地支中的日主之禄（含作半禄的刃，见 luBranchesInChart）。
+ * 流年（流月）天干十神「星透」只认不带位置限定的星（带位置限定的星指原局那几柱上的字，岁运之字不算）。
+ * 来源见 {@link TOPIC_STAR_BASIS}。
  */
-export const DEFAULT_TOPIC_STARS: Partial<Record<BaziRuleTopic, { male: string[]; female: string[] }>> = {
-  relationship: { male: ["财"], female: ["官杀", "财"] },
+export const DEFAULT_TOPIC_STARS: Partial<Record<BaziRuleTopic, { male: BaziTopicStarSpec[]; female: BaziTopicStarSpec[] }>> = {
+  relationship: { male: ["财", "官杀"], female: ["财", "官杀"] },
   wealth: { male: ["财"], female: ["财"] },
   career: { male: ["官杀", "印"], female: ["官杀", "印"] },
-  health: { male: ["日主", "比劫"], female: ["日主", "比劫"] },
-  elders: { male: ["印", "偏财"], female: ["印", "偏财"] },
+  health: {
+    male: ["日主", "禄", { star: "比劫", positions: ["day", "hour"] }, { star: "印", positions: ["day", "hour"] }],
+    female: ["日主", "禄", { star: "比劫", positions: ["day", "hour"] }, { star: "印", positions: ["day", "hour"] }],
+  },
+  elders: {
+    male: [{ star: "财", positions: ["year", "month"] }, { star: "印", positions: ["year", "month"] }],
+    female: [{ star: "财", positions: ["year", "month"] }, { star: "印", positions: ["year", "month"] }],
+  },
   children: { male: ["官杀"], female: ["食伤"] },
   education: { male: ["印"], female: ["印"] },
 };
 
-/** 互证用的主题宫位（日支为夫妻宫：课程视频第 1 课；其余为外部通行，待视频确认） */
+/** 互证用的主题宫位（原局柱位，看其地支）；来源见 {@link TOPIC_STAR_BASIS} */
 export const DEFAULT_TOPIC_PALACES: Partial<Record<BaziRuleTopic, Array<"year" | "month" | "day" | "hour">>> = {
   relationship: ["day"],
   children: ["hour"],
   elders: ["year", "month"],
   career: ["month"],
   education: ["month"],
-  health: ["day"],
+  health: ["day", "hour"],
 };
+
+const EXT_PENDING = "外部来源，待视频确认";
+/** 主题星宫各项的来源性质（video 写课号 / 规则 id；external-B 不写来源名） */
+export const TOPIC_STAR_BASIS: Partial<Record<BaziRuleTopic, { stars: BaziBasis; palaces: BaziBasis }>> = {
+  relationship: {
+    stars: { source: "video", refs: ["L03", "v44-L03-r023", "v44-L03-r026"], pendingVideo: false, noteZh: "财星不论男女都代表感情；官杀既代表工作也代表感情（第 3 课）" },
+    palaces: { source: "video", refs: ["L01", "L04"], pendingVideo: false, noteZh: "夫妻宫为日支（第 1、4 课）" },
+  },
+  wealth: {
+    stars: { source: "video", refs: ["L01", "L05"], pendingVideo: false, noteZh: "财为用、做功得财（第 1、5 课）" },
+    palaces: { source: "video", refs: [], pendingVideo: false, noteZh: "财不设宫位" },
+  },
+  career: {
+    stars: { source: "video", refs: ["L03", "v44-L03-r097", "v44-L03-r026", "v44-L05-r042", "v44-L11-r070"], pendingVideo: false, noteZh: "印代表工作、单位；官杀代表工作（第 3、5、11 课）" },
+    palaces: { source: "external-B", refs: [], pendingVideo: true, noteZh: `事业宫取月柱：${EXT_PENDING}` },
+  },
+  elders: {
+    stars: { source: "video", refs: ["L11", "v44-L11-r001"], pendingVideo: false, noteZh: "年柱、月柱上的财代表父亲、印代表母亲（第 11 课），不分男女" },
+    palaces: { source: "video", refs: ["L11"], pendingVideo: false, noteZh: "年月是父母的地方（第 11 课）" },
+  },
+  health: {
+    stars: { source: "video", refs: ["L04", "v44-L04-r062", "L02"], pendingVideo: false, noteZh: "禄代表自身、身体、寿元（第 4 课）；家里（日时）的体代表自己的身体（第 2 课）" },
+    palaces: { source: "video", refs: ["L02"], pendingVideo: false, noteZh: "家里（日、时）（第 2 课）" },
+  },
+  children: {
+    stars: { source: "external-B", refs: [], pendingVideo: true, noteZh: `男命官杀、女命食伤为子女：${EXT_PENDING}（视频只讲了子女排序）` },
+    palaces: { source: "external-B", refs: [], pendingVideo: true, noteZh: `子女宫取时柱：${EXT_PENDING}` },
+  },
+  education: {
+    stars: { source: "external-B", refs: [], pendingVideo: true, noteZh: `学业看印：${EXT_PENDING}` },
+    palaces: { source: "external-B", refs: [], pendingVideo: true, noteZh: `学业取月柱：${EXT_PENDING}` },
+  },
+};
+
+function specOf(x: BaziTopicStarSpec): { star: string; positions?: readonly string[] } {
+  return typeof x === "string" ? { star: x } : x;
+}
+
+/** 原局某字是否属主题星（按位置限定；「禄」看日主之禄支） */
+export function natalCharIsTopicStar(chart: BaziChart, specs: readonly BaziTopicStarSpec[], c: Pick<BaziNatalChar, "position" | "kind" | "char" | "tenGod">, timing?: TimingOptions): boolean {
+  return specs.some((x) => {
+    const sp = specOf(x);
+    if (sp.positions && sp.positions.indexOf(c.position) < 0) return false;
+    if (sp.star === "禄") return c.kind === "branch" && dayLuInfo({ chart, timing }).some((l) => l.branch === c.char);
+    return selMatches([sp.star], c.tenGod);
+  });
+}
+
+/** 某主题在本盘的主题星（原局字）；缺省用 DEFAULT_TOPIC_STARS 与盘上性别 */
+export function topicStarCharsOf(
+  chart: BaziChart, topic: BaziRuleTopic,
+  opts: { topicStars?: BaziTimingCandidateOptions["topicStars"]; timing?: TimingOptions } = {},
+): BaziNatalChar[] {
+  const s = { ...DEFAULT_TOPIC_STARS, ...(opts.topicStars ?? {}) }[topic];
+  if (!s) return [];
+  const specs = chart.input.gender === "female" ? s.female : s.male;
+  return natalCharsOf(chart).filter((c) => natalCharIsTopicStar(chart, specs, c, opts.timing));
+}
+
+/** 十神（相对日主）是否属不带位置限定的主题星（用于流年 / 流月天干「星透」与库中所藏） */
+function freeStarMatches(specs: readonly BaziTopicStarSpec[], god: TenGod | "日主"): boolean {
+  return specs.some((x) => typeof x === "string" && x !== "禄" && selMatches([x], god));
+}
+
+/** 库中所藏十神是否属主题星：带位置限定的星须库在那几柱 */
+function tombHoldsStar(specs: readonly BaziTopicStarSpec[], tombPos: string, god: TenGod): boolean {
+  return specs.some((x) => {
+    const sp = specOf(x);
+    if (sp.star === "禄" || sp.star === "日主") return false;
+    if (sp.positions && sp.positions.indexOf(tombPos) < 0) return false;
+    return selMatches([sp.star], god);
+  });
+}
 
 const PALACE_RELATIONS = ["sixClash", "sixCombine", "punishment", "triplePunishment", "harm"];
 const DAY_KIND_ORDER = ["sameChar", "lu", "yuanshen", "clash", "combine"];
@@ -493,6 +575,10 @@ function pairIn<T>(a: T, b: T, list: ReadonlyArray<readonly [T, T, ...unknown[]]
  *    宫动 = 流年（流月）地支与主题宫位（原局地支）冲 / 合 / 刑 / 害；
  *    岁运引动 = 流年（流月）解除相关原局字的「待」、填实相关虚透之干、或使相关墓库较上一层改变状态；
  *    原局结构响应 = 规则的 anchor.ruleId 原局规则命中。
+ *    1.5.0 起另加两类（signalLayers 可关）：
+ *    库动（tomb）= 流年（流月）冲刑开原局墓库（墓→库、闭→开、库被再开；或运岁之字出来使墓变库），且库中所藏属主题星
+ *      或库字为相关原局字；这类变化不再重复记进岁运引动。力量不占优 / 判不了只降权（证据里注明），strict 模式下力量明显弱的不计；
+ *    岁运互动（luckShift）= 交运当年或次年（起运年可能差一年而结论随之变时不计）。
  *    「相关原局字」= anchor / trigger 目标字 + 属主题星的原局字。≥ 2 类 → most，否则 possible。
  * 4. 每个主题「最可能」的年份最多 maxMostYearsPerTopic（缺省 3）个：按层数、候选数、年份先后取前几个，其余降为 possible。
  * 结果按 年、月、likelihood（most 在前）、规则 id 排序；同一规则同一步大运的重复年带 luckGanzhi 供下游合并。
@@ -532,7 +618,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     }
   };
 
-  const starsOf = (topic: BaziRuleTopic): string[] => {
+  const starsOf = (topic: BaziRuleTopic): BaziTopicStarSpec[] => {
     const s = stars[topic];
     return s ? (gender === "female" ? s.female : s.male) : [];
   };
@@ -561,7 +647,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     const trig = rule.trigger;
     const tsel = triggerTargetSel(rule);
     const targets = select(tsel);
-    const starChars = allNatal.filter((c) => selMatches(starsOf(topic), c.tenGod));
+    const starChars = allNatal.filter((c) => natalCharIsTopicStar(chart, starsOf(topic), c, opts.timing));
     const relevant = targets.concat(select(rule.anchor?.target)).concat(starChars).filter((c, i, xs) => xs.findIndex((x) => sameChar(x, c)) === i);
     const natalLayer = !!rule.anchor?.ruleId && natalHit.has(rule.anchor.ruleId);
     const mk = (month: MonthContext | null, monthEvidence: string[]): Draft => ({ hit, rule, topic, month, monthEvidence, natalLayer, relevant });
@@ -593,6 +679,28 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
   }
 
   // 3：结构层
+  const useTomb = opts.signalLayers?.tomb !== false;
+  const useLuckShift = opts.signalLayers?.luckShift !== false;
+  const natalPillars = natalPillarsOf(chart);
+  const tombOpts = structureOptionsOf(chart).tomb;
+  const signalCache = new Map<string, TimingSignal[]>();
+  const flowSignals = (year: number, month: MonthContext | null): TimingSignal[] => {
+    const key = `${year}|${month ? month.monthNo : 0}`;
+    const hitS = signalCache.get(key);
+    if (hitS) return hitS;
+    const y = yearCtx(year);
+    const luckP = month ? currentLuck(month) : y ? currentLuck(y) : null;
+    const ann = month ? month.annual : y ? y.annual : annualPillar(year, dm);
+    const out = detectTimingSignals({
+      natal: natalPillars,
+      luck: luckP ? { position: "luck", stem: luckP.stem, branch: luckP.branch } : null,
+      annual: { position: "annual", stem: ann.stem, branch: ann.branch },
+      monthFlow: month ? { position: "monthFlow", stem: month.monthFlow.stem, branch: month.monthFlow.branch } : null,
+      dayMaster: dm, tomb: tombOpts,
+    }, { openRequiresForce: opts.tombOpenForce ?? "downgrade" });
+    signalCache.set(key, out);
+    return out;
+  };
   const layerCache = new Map<string, { layers: BaziTimingLayer[]; ev: string[] }>();
   const relevantByGroup = new Map<string, BaziNatalChar[]>();
   for (const d of drafts) {
@@ -618,9 +726,9 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     const starEv: string[] = [];
     if (st.length) {
       const g = pillar.stemTenGod;
-      if (g !== "日主" && selMatches(st, g)) starEv.push(`${label}天干${pillar.stem}为${g}（星透）`);
+      if (g !== "日主" && freeStarMatches(st, g)) starEv.push(`${label}天干${pillar.stem}为${g}（星透）`);
       for (const a of detectArrivals(chart, { position: pos, stem: pillar.stem, branch: pillar.branch }, opts.timing)) {
-        if (a.grade === "hard" && selMatches(st, a.target.tenGod)) starEv.push(`${label}对${charZh(a.target)}（${a.target.tenGod}）到位（${a.kind}）`);
+        if (a.grade === "hard" && natalCharIsTopicStar(chart, st, a.target, opts.timing)) starEv.push(`${label}对${charZh(a.target)}（${a.target.tenGod}）到位（${a.kind}）`);
       }
     }
     if (starEv.length) { layers.push("star"); ev.push(...uniq(starEv)); }
@@ -635,6 +743,29 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       }
     }
     if (palEv.length) { layers.push("palace"); ev.push(...uniq(palEv)); }
+    // 库动（1.5.0）：本层冲刑开原局墓库（或墓因运岁之字出来变库），库中所藏属主题星或库字为相关原局字
+    const tombEv: string[] = [];
+    const openedHere = new Set<string>();
+    if (useTomb && lc) {
+      for (const sg of flowSignals(year, month)) {
+        const o = sg.tombOpening;
+        if (sg.id !== "tombOpen" || !o) continue;
+        const holds = o.contents.some((h) => tombHoldsStar(st, o.tomb.position, h.tenGod)) || isRel({ position: o.tomb.position, kind: "branch" });
+        if (!holds) continue;
+        openedHere.add(`${o.tomb.position}|${o.tomb.branch}`);
+        tombEv.push(sg.evidenceZh + (o.downgraded ? "（力量不占优或判不了，降权）" : ""));
+      }
+    }
+    if (tombEv.length) { layers.push("tomb"); ev.push(...uniq(tombEv)); }
+    // 岁运互动（1.5.0）：交运当年或次年（只看年）
+    if (useLuckShift && !month) {
+      const w = luckTransitionWindow(chart, year, ["current", "next"], { timing: opts.timing });
+      if (w.state === true) {
+        const c = w.checks.find((x) => x.state === true)!;
+        layers.push("luckShift");
+        ev.push(`${c.which === "current" ? "交运当年" : "交运次年"}（${c.year} 年交入${c.ganzhi ?? ""}运${c.basis === "precise" ? "" : "，按公历年近似"}）`);
+      }
+    }
     // 岁运引动
     const stirEv: string[] = [];
     if (lc) {
@@ -646,7 +777,8 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
         for (const t of snaps[li].tombs) {
           const prev = snaps[li - 1].tombs.find((x) => x.position === t.position && x.branch === t.branch);
           if ((prev?.state ?? "idle") === t.state) continue;
-          const holds = t.hiddenStems.some((h) => h.tenGod && selMatches(st, h.tenGod))
+          if (openedHere.has(`${String(t.position)}|${t.branch}`)) continue;
+          const holds = t.hiddenStems.some((h) => h.tenGod && tombHoldsStar(st, String(t.position), h.tenGod))
             || t.entrants.some((e) => e.effective && isRel(e))
             || isRel({ position: String(t.position), kind: "branch" });
           if (holds) stirEv.push(`${POS_ZH[String(t.position)] ?? t.position}支${t.branch}库：${prev?.state ?? "idle"} → ${t.state}`);
@@ -664,7 +796,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     const k = `${d.topic}|${d.hit.year}`;
     groupNatal.set(k, (groupNatal.get(k) ?? false) || d.natalLayer);
   }
-  const ORDER: BaziTimingLayer[] = ["star", "palace", "stir", "natal"];
+  const ORDER: BaziTimingLayer[] = ["star", "palace", "tomb", "luckShift", "stir", "natal"];
   const cands: BaziTimingCandidate[] = drafts.map((d) => {
     const year = d.hit.year!;
     const y = yearCtx(year);

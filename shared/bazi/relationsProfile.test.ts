@@ -168,13 +168,13 @@ describe("六穿 [V4]", () => {
   });
 });
 
-describe("拱 [V4][V9]（默认保守档：相邻或都在旺点）", () => {
+describe("拱 [V4][V9]（默认：相邻或都在旺点，站长 2026-12-04 确认）", () => {
   const arch = (rs: BranchRelation[]) => rs.filter((r) => r.type === "archCombine");
   it("相邻 申辰拱子：holds；年申 日辰（隔一柱、非旺点）：notMet", () => {
     expect(arch(detectBranchRelations(natal("庚申", "甲辰", "丁卯", "丁卯")))[0].conditionStatus).toBe("holds");
     const r = arch(detectBranchRelations(natal("庚申", "丁卯", "甲辰", "丁卯")))[0];
     expect([r.conditionStatus, r.effective]).toEqual(["notMet", false]);
-    expect(r.basis).toContain("待站长裁定");
+    expect(r.basis).toContain("站长 2026-12-04 确认按第4课");
   });
   it("月申 时辰都在旺点：holds", () => {
     expect(arch(detectBranchRelations(natal("丁卯", "庚申", "丁卯", "甲辰")))[0].conditionStatus).toBe("holds");

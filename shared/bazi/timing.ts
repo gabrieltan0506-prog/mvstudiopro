@@ -117,7 +117,7 @@ export function normalizeTimingOptions(o: TimingOptions = {}): Required<TimingOp
 
 /** 各选项的来源性质（写进结果的 basis，便于回填） */
 export const TIMING_OPTION_BASIS: Record<keyof TimingOptions, { source: TimingBasisSource; noteZh: string }> = {
-  luckSplitMode: { source: "external", noteZh: "大运前五年运干、后五年运支为外部通行做法，待视频确认；默认统看" },
+  luckSplitMode: { source: "external", noteZh: "大运维持统看、不分前后五年（站长 2026-12-04 确认；考题台对比有明显差距再改）；前五年运干、后五年运支为外部做法，保留为选项" },
   luMode: { source: "video", noteZh: "禄按课程视频第 9 课取（站长裁定按老师说的取）：禄用通行十干禄表（戊随丙在巳、己随丁在午）；原局四支没有该干之禄时，以其羊刃（按盘上阴刃取法，默认 甲卯 乙寅 丙午 丁巳 戊午 己巳 庚酉 辛申 壬子 癸亥）作半个禄，记 soft；原局有禄时刃不算禄；火土共禄共刃。standard 档只取通行表" },
   rootMode: { source: "video", noteZh: "根沿用引擎 extras 现有默认根基表（站长指定保留）；墓库藏干为实根、寅申巳亥中气为气根（记 soft）：视频已讲" },
   includeHalfLu: { source: "external", noteZh: "半禄（丁未、癸丑）为外部说法，待视频确认；默认不输出" },
