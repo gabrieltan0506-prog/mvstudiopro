@@ -41,7 +41,8 @@ import {
   type BaziTopic,
   type BaziTopicSection,
 } from "../../../shared/baziDiagnosis";
-import type { BaziMatchResult, BaziRuleTable, BaziRuleTopic } from "../../../shared/baziRules/types";
+import type { BaziMatchOptions, BaziMatchResult, BaziRuleTable, BaziRuleTopic } from "../../../shared/baziRules/types";
+import type { TimingOptions } from "../../../shared/bazi";
 import {
   BAZI_DIAGNOSIS_ROOT,
   BAZI_HEARTBEAT_MS,
@@ -57,7 +58,7 @@ import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchT
 import { BaziSpanError, buildChartSummary, prepareBaziChart, type BaziPrepared } from "./input";
 import { buildAdminOtherInstructions, buildAdminOtherPayload, buildIntroInstructions, buildIntroPayload, buildMonthInstructions, buildMonthPayload, buildTopicInstructions, buildTopicPayload } from "./prompts";
 import { BaziRuleTableUnavailableError, loadBaziRuleTable, sanitizeBaziRuleTable, type LoadedBaziRuleTable } from "./ruleTable";
-import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, type ComposedTimingPoints } from "./timingPoints";
+import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch, timingCluesFromHits, type ComposedTimingPoints } from "./timingPoints";
 import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 
@@ -162,7 +163,7 @@ export type BaziDiagnosisDeps = {
   read: (objectName: string) => Promise<Buffer | null>;
   list: (prefix: string) => Promise<string[]>;
   ruleTable: () => Promise<LoadedBaziRuleTable>;
-  match: (table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[]) => BaziMatchResult | Promise<BaziMatchResult>;
+  match: (table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[], opts?: BaziMatchOptions) => BaziMatchResult | Promise<BaziMatchResult>;
   writer: BaziWriterDeps;
   /** 逐月事实（引擎 getMonthsContext） */
   months: BaziMonthsProvider;
@@ -191,10 +192,26 @@ async function gsUri(objectName: string) {
   return `gs://${(await gcs()).getGcsBucketName()}/${objectName}`;
 }
 
+/**
+ * 计算层应期选项：匹配器与时间点合成用同一份（现为引擎缺省，显式写出以免两边漂移）。
+ */
+export const BAZI_TIMING_OPTIONS: TimingOptions = {};
+
+/**
+ * 匹配器第 5 个参数。此前 service 不传：months / monthYears 缺省为空 → scope = "month" 的流月规则一条都不判；
+ * timing 与候选选项走缺省。现在：
+ * - monthYears = 本单跨度内的全部干支年（流月规则逐月判定；与是否加购「逐月」无关，逐月成文另由 baziMonthlyYears 决定）；
+ * - timing = BAZI_TIMING_OPTIONS（与合成层同一份）；
+ * - candidates：开库力量判定显式取 downgrade（站长定案：刑冲照开，力量不占优或比不出来只降权），其余候选选项取缺省。
+ */
+export function baziMatchOptions(spanYears: readonly number[]): BaziMatchOptions {
+  return { monthYears: spanYears.slice(), timing: BAZI_TIMING_OPTIONS, candidates: { tombOpenForce: "downgrade" } };
+}
+
 /** shared/baziRules/index.ts（另一人实现中）：运行时才载入，单测注入假实现不触发。 */
 async function baziRulesModule() {
   return (await import("../../../shared/baziRules")) as unknown as {
-    matchBaziRules: (table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[]) => BaziMatchResult;
+    matchBaziRules: (table: BaziRuleTable, chart: BaziChart, years: YearContext[], topics: readonly BaziRuleTopic[], opts?: BaziMatchOptions) => BaziMatchResult;
     validateBaziRuleTable: (raw: unknown) => unknown;
   };
 }
@@ -227,7 +244,7 @@ const realDeps: BaziDiagnosisDeps = {
     now: () => Date.now(),
     log: (line) => console.log(line),
   }),
-  match: async (table, chart, years, topics) => (await baziRulesModule()).matchBaziRules(table, chart, years, topics),
+  match: async (table, chart, years, topics, opts) => (await baziRulesModule()).matchBaziRules(table, chart, years, topics, opts),
   writer: realBaziWriterDeps,
   months: engineMonthsProvider,
   coverImage: async (args) => {
@@ -506,7 +523,7 @@ async function runBaziJob(
     notify(state.jobId);
 
     await stage("matching");
-    const matched = await c.d.match(table.table, prepared.chart, prepared.years, matchTopicsFor(state.topics));
+    const matched = await c.d.match(table.table, prepared.chart, prepared.years, matchTopicsFor(state.topics), baziMatchOptions(prepared.spanYears));
     // 站长专属剔除在进提示词之前；存档里也只留过滤后的命中（被剔除的只记条数）。
     const audience = filterHitsForAudience(matched.hits, state.includeAdminOnly);
     const grouped = groupHits(audience.hits, state.topics);
@@ -527,7 +544,9 @@ async function runBaziJob(
       const candidates = timingCandidatesFromMatch(matched.timingCandidates, audience.hits, {
         topics: state.topics, includeAdminOnly: state.includeAdminOnly, eventTopicOf: (id) => eventTopicByRule.get(id), chart: prepared.chart, diagnostics,
       });
-      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, includeAdminOnly: state.includeAdminOnly, diagnostics });
+      // 规则层线索级命中：引擎兜底时可顶一层互证
+      const clues = timingCluesFromHits(audience.hits, { topics: state.topics, includeAdminOnly: state.includeAdminOnly, eventTopicOf: (id) => eventTopicByRule.get(id) });
+      timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, clues, includeAdminOnly: state.includeAdminOnly, timing: BAZI_TIMING_OPTIONS, diagnostics });
       await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic, diagnostics }), "application/json");
       if (diagnostics.routing.unroutable) c.d.log(`[baziDiagnosis] timing_unroutable job=${state.jobId} count=${diagnostics.routing.unroutable}`);
     } catch (error) {

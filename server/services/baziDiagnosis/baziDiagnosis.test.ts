@@ -281,8 +281,9 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const chart = buildBaziChart(toBaziEngineInput(baseInput()));
     const dayBranch = chart.pillars.day.branch;
     const timingHits: BaziRuleHit[] = [2027, 2028, 2029].map((year) => hit({ ruleId: "WT", topic: "wealth", year, grade: "timing", triggerChars: [`日支${dayBranch}`], conclusionZh: "进一笔钱" }));
+    const matchOpts: unknown[] = [];
     const { deps, store, calls } = makeDeps({
-      match: async (_t, _c, _y, topics): Promise<BaziMatchResult> => ({
+      match: async (_t, _c, _y, topics, opts): Promise<BaziMatchResult> => (matchOpts.push(opts), {
         tableVersion: TABLE.version, hits: [...HITS.filter((h) => topics.includes(h.topic)), ...timingHits], unevaluable: [],
         timingCandidates: [2027, 2028, 2029].map((year) => ({ ruleId: "WT", topic: "wealth", year, yearGanzhi: "", likelihood: year === 2028 ? "most" : "possible", layers: ["stir"], evidenceZh: [], eventZh: "进一笔钱", sensitivity: "none" })),
       }),
@@ -294,14 +295,27 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const rel = view.sections!.find((s) => s.topic === "relationship")!;
     expect(wealth.timingPoints!.length).toBeGreaterThan(0);
     expect(wealth.timingPoints!.length).toBeLessThanOrEqual(3);
-    expect(wealth.timingPoints!.filter((p) => p.likelihood === "most")).toHaveLength(1);
-    expect("timingPoints" in rel).toBe(false);
+    expect(wealth.timingPoints!.filter((p) => p.likelihood === "most").length).toBeLessThanOrEqual(1);
+    // 感情项规则层无候选 → 引擎兜底；出了点就一律标 source = signal（存档），前台不带该字段
+    for (const p of rel.timingPoints ?? []) expect("source" in p).toBe(false);
     const main = calls.find((c) => c.input.topic === "wealth")!;
     expect(main.instructions).toMatch(/timingPoints/);
     expect(main.input.timingPoints.map((p: AnyPayload) => p.whenZh)).toEqual(wealth.timingPoints!.map((p) => p.whenZh));
-    expect(calls.find((c) => c.input.topic === "relationship")!.instructions).not.toMatch(/timingPoints/);
     const saved = JSON.parse(store.get(`bazi-diagnosis/42/${jobId}/timing.json`)!.toString());
     expect(saved.candidates[0].id).toBe("WT");
+    // 匹配器第 5 个参数：跨度内逐月判流月规则；开库力量只降权
+    expect(matchOpts).toEqual([{ monthYears: [2027, 2028, 2029], timing: {}, candidates: { tombOpenForce: "downgrade" } }]);
+    // 存档：每项的信号诊断（兜底是否触发、各年信号与得分、被挡原因）与点的来源
+    expect(saved.diagnostics.sections.wealth.fallback.triggered).toBe(false);
+    expect(saved.diagnostics.sections.wealth.rulePoints).toBeGreaterThan(0);
+    expect(typeof saved.diagnostics.sections.relationship.fallback.triggered).toBe("boolean");
+    for (const p of saved.byTopic.wealth) {
+      expect(p.source).toBe("rule");
+      expect(Array.isArray(p.signals)).toBe(true);
+      expect(typeof p.scoreParts.signal).toBe("number");
+    }
+    for (const p of saved.byTopic.relationship ?? []) expect(p.source).toBe("signal");
+    expect(calls.find((c) => c.input.topic === "relationship")!.instructions.includes("timingPoints")).toBe((saved.byTopic.relationship ?? []).length > 0);
   });
 
   it("成功：按契约扣费、chargeKey、版本存档、月建用引擎值回填、证据永久存", async () => {

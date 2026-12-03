@@ -113,14 +113,18 @@ describe("composeTimingPoints", () => {
   const W: TimingCandidateInput = { id: "W1", topic: "wealth", sensitivity: "none", sourceIds: ["W1@2027"], years: null, targets: [{ char: "寅", kind: "branch", position: "day" }, { char: "辰", kind: "branch", position: "hour" }], eventPoints: ["进一笔稳定的钱"] };
   const W2: TimingCandidateInput = { id: "W2", topic: "wealth", sensitivity: "soften", sourceIds: ["W2@2028"], years: [{ year: 2028, likelihood: "most" }], targets: [{ char: "丙", kind: "stem", position: "day" }], eventPoints: ["合伙的钱容易起争执"] };
 
-  it("甲盘：每项最多三条、第一名为 most、按时间先后输出、年月日都能由引擎复核", () => {
+  it("甲盘：每项最多三条、most 至多一个且只给排第一的点、按时间先后输出、年月日都能由引擎复核", () => {
     const out = compose(A, ["wealth"], [W, W2]);
     const pts = out.wealth!;
     expect(pts.length).toBeGreaterThan(0);
     expect(pts.length).toBeLessThanOrEqual(BAZI_TIMING_POINTS_MAX);
-    expect(pts.filter((p) => p.likelihood === "most")).toHaveLength(1);
-    const top = pts.slice().sort((a, b) => b.score - a.score)[0]!;
-    expect(top.likelihood).toBe("most");
+    const mosts = pts.filter((p) => p.likelihood === "most");
+    expect(mosts.length).toBeLessThanOrEqual(1);
+    const top = pts.slice().sort((a, b) => Number(b.monthNo > 0) - Number(a.monthNo > 0) || b.score - a.score)[0]!;
+    if (mosts.length) expect(mosts[0]).toBe(top);
+    // W2 是规则层认定 most 的候选：排第一时一定标 most
+    if (top.sourceIds.indexOf("W2@2028") >= 0) expect(top.likelihood).toBe("most");
+    for (const p of pts) expect(p.source).toBe("rule");
     const order = pts.map((p) => p.year * 100 + p.monthNo);
     expect(order).toEqual(order.slice().sort((a, b) => a - b));
     for (const p of pts) {
