@@ -1,8 +1,19 @@
 {
-  "id": "clr-export-1203p",
-  "action": "start",
-  "script": "probes/course-lecture-read/export.mts",
-  "machine": "7812595b294778",
-  "config": { "course": "bazi44", "lessons": "L12-L44", "includeProgress": true },
-  "collect": ["lecture-export.jsonl.gz"]
+ "id": "clr-charts-l09-1203q",
+ "action": "start",
+ "script": "probes/course-lecture-read/entry.mts",
+ "machine": "7812595b294778",
+ "config": {
+  "course": "bazi44",
+  "mode": "charts",
+  "runId": "charts-L09-b",
+  "tasks": [
+   {
+    "stem": "bazi44-L09-s000",
+    "startSec": 89,
+    "endSec": 300,
+    "caseId": "v44-L09-c001"
+   }
+  ]
+ }
 }
