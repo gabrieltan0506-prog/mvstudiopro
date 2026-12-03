@@ -16,6 +16,7 @@ import {
   baziDiagnosisCapability,
   getBaziDiagnosis,
   quoteBaziDiagnosis,
+  recoverInterruptedBaziDiagnosisJobs,
   resetBaziDiagnosisRuntimeForTest,
   startBaziDiagnosis,
   streamBaziDiagnosis,
@@ -503,6 +504,36 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     const { deps, calls, refund } = makeDeps({ balance: async () => ({ totalAvailable: 10 }) });
     await expect(startBaziDiagnosis(USER, baseInput(), deps)).rejects.toMatchObject({ code: "PAYMENT_REQUIRED", message: "积分不足：本次需要 260 积分，请充值后再试" });
     expect(calls).toHaveLength(0);
+    expect(refund).not.toHaveBeenCalled();
+  });
+
+  it("扣费落账后进程中断（状态没来得及更新）→ 清扫结单时照样原路退", async () => {
+    let clock = Date.parse("2026-12-03T04:00:00Z");
+    const ledger: string[] = [];
+    const { deps, refund } = makeDeps({
+      now: () => clock,
+      // 扣费已落账，但请求永不返回：模拟落账后进程死掉
+      charge: (async (_u: number, _a: number, _act: string, _d: string, o: { chargeKey: string }) => { ledger.push(o.chargeKey); return new Promise(() => {}); }) as unknown as BaziDiagnosisDeps["charge"],
+    });
+    void startBaziDiagnosis(USER, baseInput(), deps).catch(() => {});
+    await vi.waitFor(() => expect(ledger).toHaveLength(1));
+    resetBaziDiagnosisRuntimeForTest(); // 进程重启
+    clock += 10 * 60_000;
+    await recoverInterruptedBaziDiagnosisJobs(deps);
+    expect(refund).toHaveBeenCalledTimes(1);
+    expect(refund.mock.calls[0]![0]).toMatchObject({ chargeKey: ledger[0] });
+  });
+
+  it("待扣状态写不进：不扣费、不退款，业务句写明未扣", async () => {
+    let puts = 0;
+    const { deps, charge, refund } = makeDeps();
+    const origPut = deps.put;
+    deps.put = async (name, buf, type) => {
+      if (name.endsWith("/state.json") && ++puts === 2) throw new Error("gcs write failed");
+      return origPut(name, buf, type);
+    };
+    await expect(startBaziDiagnosis(USER, baseInput(), deps)).rejects.toMatchObject({ code: "INTERNAL_SERVER_ERROR", message: "诊断暂不可用，本次未扣积分，请稍后重新发起" });
+    expect(charge).not.toHaveBeenCalled();
     expect(refund).not.toHaveBeenCalled();
   });
 

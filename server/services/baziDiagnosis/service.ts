@@ -456,8 +456,17 @@ export async function startBaziDiagnosis(
   }
 
   if (price > 0) {
-    // 先记待扣：扣费请求异常（可能已落账）时失败结单按 chargeKey 查账原路退。
+    // 先记待扣并落盘：扣费请求异常（可能已落账）或扣费后进程中断时，失败结单按 chargeKey 查账原路退。
+    // 待扣状态写不进就不扣费——否则扣了却没有记录，中断后没人退。
     state.charged = price;
+    try {
+      await writeState(c, state);
+    } catch {
+      state.charged = 0;
+      live.delete(jobId);
+      await failJob(c, state, "internal");
+      throw new BaziDiagnosisError("INTERNAL_SERVER_ERROR", "诊断暂不可用，本次未扣积分，请稍后重新发起");
+    }
     let deduction: { success: boolean; cost: number };
     try {
       deduction = await c.d.charge(user.id, price, "baziDiagnosis", `国学传统 · 八字诊断（${BAZI_SPAN_LABEL_ZH[input.span]}，${input.topics.length} 项）`, { chargeKey: baziChargeKey(user.id, input.requestId) });
