@@ -24,7 +24,7 @@ import {
 } from "./service";
 import { acceptMonthOutput, acceptTopicOutput, assertCleanText, pickWindowsFromMonths, styleViolations, traditionalChars } from "./validate";
 import { buildIntroInstructions, buildMonthInstructions, buildMonthPayload, buildTopicInstructions } from "./prompts";
-import { acceptFrameOutput, applyCoverPaletteChoice, BAZI_USER_PALETTE_REASON_ZH, buildCrossInstructions, buildFrameInstructions, buildFramePayload } from "./frame";
+import { acceptFrameOutput, withoutElementalControl, applyCoverPaletteChoice, BAZI_USER_PALETTE_REASON_ZH, buildCrossInstructions, buildFrameInstructions, buildFramePayload } from "./frame";
 import { baziAgeAtYearStart, baziDawnOnlyCover, baziDiagnosisInputSchema } from "../../../shared/baziDiagnosis";
 import { BAZI_STYLE_BANNED } from "./constants";
 import { runWithConcurrency, writeWithFallback } from "./writer";
@@ -703,6 +703,42 @@ describe("成文校验", () => {
     const act = goodOutput(fp as AnyPayload) as AnyPayload;
     act.workings = { actions: [{ actionZh: "坐", comboZh: `日坐${chart.pillars.day.branch}`, doZh: "守住", gainZh: "得财" }], details: [], summaryZh: "总结" };
     expect(acceptFrameOutput(act, fp, fctx).workings!.actions).toHaveLength(1);
+  });
+  it("报告框架：新版三页的选填字段（三卡、五行、做功四段、毛病、引子）；写坏的只丢那一项，不判整单失败", () => {
+    const summary = buildChartSummary(chart, years);
+    const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["relationship"], chart, summary, years, background: [], byTopic: new Map() });
+    expect(fp.chart.elementPlacements).toHaveLength(5);
+    expect(fp.chart.branchForce).toHaveLength(4);
+    expect(Array.isArray(fp.chart.combinedElements)).toBe(true);
+    expect(buildFrameInstructions()).toContain("好坏都写");
+    expect(buildFrameInstructions()).toContain("此路不得");
+    expect(buildFrameInstructions()).toContain("合化出的五行算原局有");
+    const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
+    const o = goodOutput(fp as AnyPayload) as AnyPayload;
+    const card = (t: string) => ({ titleZh: t, textZh: `${t}的说明。关键在这里。`, keyZh: "关键在这里" });
+    o.pointCards = { carrier: card("承载"), strong: card("旺点"), noble: card("贵点") };
+    o.elementNotes = [{ element: "木", textZh: "木的说明" }, { element: "木", textZh: "重复的丢掉" }];
+    o.workings = { insights: [card("一"), { titleZh: "二", textZh: "说明", keyZh: "原文里没有这句" }], actions: [{ actionZh: "坐", comboZh: `日坐${chart.pillars.day.branch}`, doZh: "守住", gainZh: "得财", flawZh: "被冲就动" }], details: [], summaryZh: "总结" };
+    o.insideOutside.leadZh = "家里是自己的。一句话：钱在家里。";
+    o.insideOutside.leadKeyZh = "钱在家里";
+    const f = acceptFrameOutput(o, fp, fctx);
+    expect(f.pointCards!.noble).toEqual({ titleZh: "贵点", textZh: "贵点的说明。关键在这里。", keyZh: "关键在这里" });
+    expect(f.elementNotes).toEqual([{ element: "木", textZh: "木的说明" }]);
+    expect(f.workings!.insights![1]).toEqual({ titleZh: "二", textZh: "说明" });
+    expect(f.workings!.actions![0]!.flawZh).toBe("被冲就动");
+    expect(f.insideOutside!.leadKeyZh).toBe("钱在家里");
+    // 三卡缺一张：整组不要（页面退回旧表），整单照常
+    const half = goodOutput(fp as AnyPayload) as AnyPayload;
+    half.pointCards = { carrier: card("承载"), strong: card("旺点") };
+    expect(acceptFrameOutput(half, fp, fctx).pointCards).toBeUndefined();
+    // 提到盘面没有的关系的选填段落：整段剔空就丢这一项，不判写坏
+    const rel = goodOutput(fp as AnyPayload) as AnyPayload;
+    rel.workings = { insights: [{ titleZh: "一", textZh: "子卯刑。" }], actions: [], details: [], summaryZh: "总结" };
+    expect(acceptFrameOutput(rel, fp, fctx).workings!.insights).toBeUndefined();
+  });
+  it("做功组合写「X克Y」：五行确实相克的不当无出处的关系判坏", () => {
+    expect(withoutElementalControl("子克巳")).toBe("子、巳");
+    expect(withoutElementalControl("巳克子")).toBe("巳克子");
   });
   it("报告框架：封面色调 auto / 缺省不改模型给的配色；手选覆盖主色五行与模板号，辅色不同则保留", () => {
     const summary = buildChartSummary(chart, years);

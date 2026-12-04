@@ -281,8 +281,28 @@ export interface BaziCrossMatrix {
   closingZh: string;
 }
 
+/** 一张带标题的小卡（承载 / 旺点 / 贵点三卡、做功四段）：keyZh 是正文里要加底色标注的那一句（须是 textZh 的一段） */
+export interface BaziKeyCard {
+  titleZh: string;
+  textZh: string;
+  keyZh?: string;
+}
+
+/** 承载 · 旺点 · 贵点 三卡 */
+export interface BaziPointCards {
+  /** 承载：你的本钱 */
+  carrier: BaziKeyCard;
+  /** 旺点：力气最大的位置 */
+  strong: BaziKeyCard;
+  /** 贵点：决定能走多高 */
+  noble: BaziKeyCard;
+}
+
 /** 家里 · 家外（做功路径） */
 export interface BaziInsideOutside {
+  /** 页首一句引子（新版才有） */
+  leadZh?: string;
+  leadKeyZh?: string;
   insideZh: { basisZh: string; textZh: string };
   outsideZh: { basisZh: string; textZh: string };
   /** 两边之间的往来，如「家里取家里 · 壬戌自合」 */
@@ -300,6 +320,8 @@ export interface BaziWorkingAction {
   doZh: string;
   /** 得什么 */
   gainZh: string;
+  /** 毛病在哪（新版才有） */
+  flawZh?: string;
 }
 
 /** 做功逐条细看：组合、得失、病处 */
@@ -320,6 +342,8 @@ export interface BaziWorkings {
   actions?: BaziWorkingAction[];
   /** 逐条细看 */
   details?: BaziWorkingDetail[];
+  /** 做功四段：一般人看不出来的四件事（新版才有） */
+  insights?: BaziKeyCard[];
   summaryZh: string;
 }
 
@@ -412,6 +436,10 @@ export interface BaziReportFrame {
   strongPoints: BaziReportTableRow[];
   /** 贵点 */
   noblePoints: BaziReportTableRow[];
+  /** 承载 · 旺点 · 贵点 三卡（新版才有） */
+  pointCards?: BaziPointCards;
+  /** 五行各落在哪：每个五行在这盘上做什么（新版才有） */
+  elementNotes?: Array<{ element: BaziElementZh; textZh: string }>;
   /** 旺点贵点之后一句：层次由何而定 */
   pointsSummaryZh?: string;
   /** 做功 · 得财官的方式 */

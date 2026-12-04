@@ -12,20 +12,19 @@ import {
   CrossMatrix,
   Highlight,
   ImageryCards,
-  InsideOutside,
   MonthStrip,
   MonthGridTable,
   MonthTable,
   NatalStructureTable,
-  PaletteCard,
   ReportCover,
   ReportPage,
-  ReportTable,
   SectionHeader,
   TimingPoints,
   WarningBlock,
   WindowCards,
-  WorkingsTables,
+  InsideOutsideBody,
+  PointsBody,
+  WorkingsBody,
   YearScoreBars,
   yearZh,
 } from "./report";
@@ -178,12 +177,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         body: (
           <>
             <SectionHeader index={page.index} titleZh="承载 · 旺点 · 贵点" />
-            <div className="bz-stack">
-              <PaletteCard palette={frame!.palette} />
-              {frame!.strongPoints.length > 0 && <ReportTable captionZh="旺点" captionNoteZh="全局成势之物" columnsZh={["五行", "落在哪里", "说明"]} rows={frame!.strongPoints} />}
-              {frame!.noblePoints.length > 0 && <ReportTable captionZh="贵点" captionNoteZh="层次由此而定" columnsZh={["贵点", "组合", "说明"]} rows={frame!.noblePoints} />}
-              {frame!.pointsSummaryZh && <p className="bz-p"><strong>层次由何而定：</strong>{frame!.pointsSummaryZh}</p>}
-            </div>
+            <PointsBody frame={frame!} chart={data.chart} />
           </>
         ),
       };
@@ -251,15 +245,11 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
       };
     case "workings":
       return {
-        footerZh: "做功 · 得财官的方式",
+        footerZh: "做功：钱和名分怎么来，毛病在哪",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="做功 · 得财官的方式" />
-            <div className="bz-stack">
-              <WorkingsTables actions={frame!.workings!.actions} details={frame!.workings!.details} />
-              <ReportTable columnsZh={["项目", "组合", "说明"]} rows={frame!.workings!.rows} />
-              <p className="bz-p"><strong>一句话总结这一盘的做功：</strong><Highlight>{frame!.workings!.summaryZh}</Highlight></p>
-            </div>
+            <SectionHeader index={page.index} titleZh="做功：钱和名分怎么来，毛病在哪" />
+            <WorkingsBody frame={frame!} chart={data.chart} />
           </>
         ),
       };
@@ -269,7 +259,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         body: (
           <>
             <SectionHeader index={page.index} titleZh="家里 · 家外" />
-            <InsideOutside data={frame!.insideOutside!} />
+            <InsideOutsideBody frame={frame!} chart={data.chart} />
           </>
         ),
       };

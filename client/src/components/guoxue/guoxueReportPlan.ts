@@ -88,6 +88,9 @@ export function planGuoxueReport(data: GuoxueReportData): GuoxuePagePlan[] {
   // 原局结构（函数生成，随盘面一起到）：盘面之后、分项之前
   if (data.chart?.natalStructure) pages.push({ kind: "structure", key: "structure", index: ++index });
   if (frame) pages.push({ kind: "points", key: "points", index: ++index });
+  // 承载旺点贵点 → 家里家外 → 做功，三页连着（照站长认可的样稿）
+  if (frame?.insideOutside) pages.push({ kind: "insideOutside", key: "inside-outside", index: ++index });
+  if (frame?.workings) pages.push({ kind: "workings", key: "workings", index: ++index });
 
   for (const topic of data.topics) {
     const section = data.sections[topic];
@@ -128,8 +131,6 @@ export function planGuoxueReport(data: GuoxueReportData): GuoxuePagePlan[] {
     for (const y of frame.monthGrid.years) pages.push({ kind: "monthGrid", key: `grid-${y.year}`, index: gridIndex, year: y });
   }
   if (frame?.cross) pages.push({ kind: "cross", key: "cross", index: ++index });
-  if (frame?.workings) pages.push({ kind: "workings", key: "workings", index: ++index });
-  if (frame?.insideOutside) pages.push({ kind: "insideOutside", key: "inside-outside", index: ++index });
   if (data.adminOnlyOtherZh && data.adminOnlyOtherZh.length > 0) pages.push({ kind: "adminOther", key: "admin-other", items: data.adminOnlyOtherZh });
   return pages;
 }

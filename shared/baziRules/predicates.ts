@@ -27,6 +27,7 @@ import {
   type PositionedPillar, type RelationDistance, type RelationMember, type Stem, type TenGod, type TombLayerSnapshot,
   type TimingOptions, type TombOpenForceMode, type TombState, type YearContext,
 } from "../bazi";
+import { natalCombinedElements, tenGodsOfElement, type CombinedElement } from "../bazi/combineElements";
 import type { BaziCharSelector, BaziFactContext } from "./types";
 
 // ---------------- 基础类型与参数 schema ----------------
@@ -224,10 +225,33 @@ export function elementOfSel(dm: Stem, sel: string): Element {
 
 interface Occ {
   position: BaziPos;
-  layer: BaziLayer;
+  /** combine = 合化出的五行（自合、天干五合；与字面的字分开标记） */
+  layer: BaziLayer | "combine";
   char: Stem | Branch;
   tenGod: TenGod | "日主";
   element: Element;
+  /** 合化出的五行：阴阳两种十神都认（tenGod 为其一） */
+  alsoTenGod?: TenGod;
+  combine?: CombinedElement;
+}
+
+/**
+ * 合化出的五行也算原局有（站长 2026-12-04 裁定：丙戌自合化水，字面没有壬癸也不算缺水）。
+ * 只在问「有没有 / 几处」且不限定只看天干或只看地支本气时计入（layers 缺省或含 hidden）；
+ * 只问天干透不透（layers 只有 stem）或只看地支本气时不计——合化出来的不是透出的字。
+ */
+function combineOccurrences(ctx: BaziFactContext, pos: readonly BaziPos[] | undefined, layersIn: readonly BaziLayer[] | undefined): Occ[] {
+  if (layersIn && !layersIn.includes("hidden")) return [];
+  const want = new Set(availablePositions(ctx, pos));
+  const dm = ctx.chart.dayMaster.stem;
+  const out: Occ[] = [];
+  for (const c of natalCombinedElements(ctx.chart.natal)) {
+    const at = c.positions.find((p) => want.has(p as BaziPos)) as BaziPos | undefined;
+    if (!at) continue;
+    const [g1, g2] = tenGodsOfElement(dm, c.element);
+    out.push({ position: at, layer: "combine", char: c.stems[0], tenGod: g1, alsoTenGod: g2, element: c.element, combine: c });
+  }
+  return out;
 }
 
 function occurrences(ctx: BaziFactContext, pos: readonly BaziPos[] | undefined, layersIn: readonly BaziLayer[] | undefined): Occ[] {
@@ -247,6 +271,7 @@ function occurrences(ctx: BaziFactContext, pos: readonly BaziPos[] | undefined, 
 
 function occZh(o: Occ): string {
   const pos = POS_ZH[o.position];
+  if (o.layer === "combine" && o.combine) return `${o.combine.labelZh}（合化，${o.tenGod === o.alsoTenGod ? o.tenGod : `${o.tenGod}/${o.alsoTenGod}`}）`;
   if (o.layer === "stem") return `${pos}干${o.char}（${o.tenGod}）`;
   if (o.layer === "branch") return `${pos}支${o.char}（本气${o.tenGod}）`;
   return `${pos}支藏${o.char}（${o.tenGod}）`;
@@ -561,8 +586,9 @@ const occSchema = (key: "tenGods" | "chars" | "elements") => z.strictObject({
   max: count.optional(),
 });
 
-function occPredicate(ctx: BaziFactContext, a: { positions?: BaziPos[]; layers?: BaziLayer[]; min?: number; max?: number }, keep: (o: Occ) => boolean, label: string): BaziPredicateResult {
-  const hits = occurrences(ctx, a.positions, a.layers).filter(keep);
+function occPredicate(ctx: BaziFactContext, a: { positions?: BaziPos[]; layers?: BaziLayer[]; min?: number; max?: number }, keep: (o: Occ) => boolean, label: string, withCombine = false): BaziPredicateResult {
+  const all = withCombine ? [...occurrences(ctx, a.positions, a.layers), ...combineOccurrences(ctx, a.positions, a.layers)] : occurrences(ctx, a.positions, a.layers);
+  const hits = all.filter(keep);
   const ok = countCheck(hits.length, a.min, a.max);
   const ev = hits.map(occZh);
   if (!ok || ev.length === 0) ev.push(countZh(label, hits.length, a.min, a.max));
@@ -571,10 +597,10 @@ function occPredicate(ctx: BaziFactContext, a: { positions?: BaziPos[]; layers?:
 
 const tenGod = def({
   name: "tenGod",
-  descriptionZh: "某十神（组）在指定位置 / 层出现的次数——有 / 无 / 两现 / 在某宫",
+  descriptionZh: "某十神（组）在指定位置 / 层出现的次数——有 / 无 / 两现 / 在某宫（不限层或含藏干时，自合、天干五合化出的五行也计入，证据里标「合化」）",
   argsZh: "tenGods: 十神[]；positions?（缺省原局）；layers?（缺省 stem+branch，hidden=含全部藏干）；min?、max?（缺省 min=1；只给 max 时 min=0；「无」写 max:0）",
   schema: occSchema("tenGods") as z.ZodType<{ tenGods: string[]; positions?: BaziPos[]; layers?: BaziLayer[]; min?: number; max?: number }>,
-  evaluate: (ctx, a) => occPredicate(ctx, a, (o) => selMatches(a.tenGods, o.tenGod), `${a.tenGods.join("/")}`),
+  evaluate: (ctx, a) => occPredicate(ctx, a, (o) => selMatches(a.tenGods, o.tenGod) || (!!o.alsoTenGod && selMatches(a.tenGods, o.alsoTenGod)), `${a.tenGods.join("/")}`, true),
 });
 
 const char = def({
@@ -587,10 +613,10 @@ const char = def({
 
 const element = def({
   name: "element",
-  descriptionZh: "某五行在指定位置 / 层出现的次数（天干按本干，地支按本气，hidden 按各藏干）",
+  descriptionZh: "某五行在指定位置 / 层出现的次数（天干按本干，地支按本气，hidden 按各藏干；不限层或含藏干时，自合、天干五合化出的五行也计入，证据里标「合化」）",
   argsZh: "elements: 五行[]；positions?；layers?（缺省 stem+branch）；min?=1、max?",
   schema: occSchema("elements") as z.ZodType<{ elements: Element[]; positions?: BaziPos[]; layers?: BaziLayer[]; min?: number; max?: number }>,
-  evaluate: (ctx, a) => occPredicate(ctx, a, (o) => a.elements.includes(o.element), `${a.elements.join("/")}`),
+  evaluate: (ctx, a) => occPredicate(ctx, a, (o) => a.elements.includes(o.element), `${a.elements.join("/")}`, true),
 });
 
 const relationSchema = z.strictObject({

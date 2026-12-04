@@ -43,14 +43,14 @@ describe("renderBaziReportHtml 关键结构", () => {
       "intro",
       "imagery",
       "points",
+      "inside-outside",
+      "workings",
       "topic-wealth",
       "months-wealth-2028",
       "months-wealth-2029",
       "topic-career",
       "topic-health",
       "cross",
-      "workings",
-      "inside-outside",
       "admin-other",
     ]);
     expect(kinds.find((k) => k[0] === "months-wealth-2028")![1]).toBe("财运 · 二〇二八 · 逐月");

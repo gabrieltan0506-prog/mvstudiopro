@@ -501,3 +501,28 @@ export function paletteCssVars(t: BaziPaletteTokens): Record<string, string> {
   }
   return vars;
 }
+
+// ───────────────────────── 报告图表配色（做功路线图、旺点、家外家里） ─────────────────────────
+
+/**
+ * 图表配色随报告模板（含命主手选色调）：左「家外」底取点缀金的浅调、右「家里」底取主色浅底，日主节点用主色反白。
+ * 关系线的颜色固定（生蓝、合黄、暗合紫、六合绿、会棕、刑冲穿破红），不随模板变，免得换了色调就认不出线。
+ */
+export function reportChartThemeOf(t: BaziPaletteTokens): {
+  outsideBg: string; insideBg: string; outsideInk: string; insideInk: string; nodeBg: string; nodeStroke: string;
+  dayBg: string; dayInk: string; text: string; muted: string; labelBg: string;
+} {
+  return {
+    outsideBg: mixHex(t.accent, WHITE, 0.82),
+    insideBg: t.primarySoft,
+    outsideInk: t.accentInk,
+    insideInk: t.primary,
+    nodeBg: t.card,
+    nodeStroke: t.rule,
+    dayBg: t.primary,
+    dayInk: t.onPrimary,
+    text: t.text,
+    muted: t.muted,
+    labelBg: t.card,
+  };
+}
