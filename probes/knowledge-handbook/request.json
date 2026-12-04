@@ -1,5 +1,28 @@
 {
-  "id": "rig-keygen-1204b",
-  "action": "keygen",
-  "machine": "7812595b294778"
+  "id": "bazi-cover-1204s",
+  "action": "start",
+  "script": "probes/bazi-cover/entry.mts",
+  "machine": "7812595b294778",
+  "config": {
+    "userId": 999999999,
+    "items": [
+      { "name": "a", "jobId": "bz_1204s0000000000000000000000000a1", "element": "水", "accentElement": "土", "keyLineZh": "暮色里一座厚实的山冈，山脚一湾静水，山上一株小树，山下一盏灯",
+        "cards": [
+          { "nameZh": "一座厚土山冈", "textZh": "宽厚、稳重，层层叠叠" },
+          { "nameZh": "一轮落日", "textZh": "低低挂在山后，暖光照着山脊" },
+          { "nameZh": "一株小树", "textZh": "长在山脊上，不大，新绿有根" },
+          { "nameZh": "一盏灯", "textZh": "山脚小屋前，安静地亮着" },
+          { "nameZh": "一湾静水", "textZh": "深蓝色，在山脚铺开，映着灯光" }
+        ] },
+      { "name": "b", "jobId": "bz_1204s0000000000000000000000000b1", "element": "水", "accentElement": "火", "keyLineZh": "深蓝夜色里，水边高台上一盏书灯，台后山冈上一株小树",
+        "cards": [
+          { "nameZh": "一方高台", "textZh": "厚实的土台，临着水" },
+          { "nameZh": "一盏书灯", "textZh": "台上，灯下一卷书" },
+          { "nameZh": "一株小树", "textZh": "台后山冈上，新绿" },
+          { "nameZh": "一片深水", "textZh": "安静的深蓝，倒映灯光" },
+          { "nameZh": "远山", "textZh": "两座，淡淡的" }
+        ] }
+    ]
+  },
+  "collect": ["cover-a.png", "cover-b.png", "cover-a-prompt.txt", "cover-b-prompt.txt"]
 }
