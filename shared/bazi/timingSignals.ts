@@ -77,7 +77,7 @@ export const TIMING_SIGNAL_BASIS: Record<TimingSignalId, BaziBasis> = {
 export type TombOpenVia = "clash" | "punish" | "emerge";
 /** muToKu = 墓变库；closedToOpen = 被六合闭住的墓被冲刑打开；reopen = 已是库又被冲刑再开 */
 export type TombOpenTransition = "muToKu" | "closedToOpen" | "reopen";
-/** 体库 = 印、比劫、食伤之库；用库 = 财、官杀之库 */
+/** 体库 = 印、比劫、食伤之库；用库 = 财、官杀之库（站长 2026-12-04 裁定） */
 export type TombBodyUse = "体库" | "用库";
 
 export interface TombOpeningOptions {
@@ -138,12 +138,17 @@ export interface TombOpening {
   blocked?: "forceFail" | "tripleLocked";
   /** 力量不够没开、且来开的本身是库：反被对方开（1.8.0 起） */
   reverseOpened?: boolean;
+  /** 库平时已开，再被刑只算动、不算开（站长 2026-12-04）；counted = false */
+  stirOnly?: boolean;
+  /** 合解刑恢复（站长 2026-12-04）：岁运打开了合住刑字的那一合，原局的刑这一年起作用；值为说明 */
+  reactivated?: string;
   evidenceZh: string;
 }
 
-function bodyUseOf(dm: Stem, el: Element): TombBodyUse {
+export function bodyUseOf(dm: Stem, el: Element): TombBodyUse {
   const stem = (Object.keys(STEM_ELEMENT) as Stem[]).find((s) => STEM_ELEMENT[s] === el)!;
   const g = tenGod(dm, stem);
+  // 站长 2026-12-04 裁定：体库 = 印、比劫、食伤之库；用库 = 财、官杀之库
   return g === "偏财" || g === "正财" || g === "七杀" || g === "正官" ? "用库" : "体库";
 }
 
@@ -202,7 +207,11 @@ export function detectTombOpenings(
         else continue;
         if (via === "emerge" && prev.kind !== "mu") continue;
         const transition: TombOpenTransition = prev.kind === "mu" ? (prev.state === "closed" ? "closedToOpen" : "muToKu") : "reopen";
-        const opener = upto.find((p) => p.position === m.position)!;
+        // 合解刑恢复：真正去刑库的是原局那个字（岁运的字只是把合打开）
+        const natalBy = c.reactivated ? c.by.find((x) => isNatalPosition(x.position)) : undefined;
+        const opener = upto.find((p) => p.position === (natalBy ?? m).position)!;
+        // 库平时已开（已是库，如未见乙透干），再被刑只算动，不算开
+        const stirOnly = via === "punish" && prev.kind === "ku";
         const byKind: "stem" | "branch" = via === "emerge" && (opener.stem as string) === (m.char as string) && (opener.branch as string) !== (m.char as string) ? "stem" : "branch";
         let force: TombOpening["force"] = null;
         let direction: TombOpening["direction"] = null;
@@ -220,7 +229,8 @@ export function detectTombOpenings(
             direction = { opener: a, opened: b, polarity: a === "体库" && b === "用库" ? "做功" : a === "用库" && b === "体库" ? "破" : null };
           }
         }
-        const robWealth = robWealthOf(dm, { kind: byKind, char: m.char }, upto);
+        // 合解刑恢复：打开合的可能是岁运天干；劫财看真正去刑库的原局地支
+        const robWealth = natalBy ? robWealthOf(dm, { kind: "branch", char: natalBy.char }, upto) : robWealthOf(dm, { kind: byKind, char: m.char }, upto);
         const side = tombSideOf(t.position) ?? "outside";
         let downgraded: boolean;
         let counted: boolean;
@@ -232,6 +242,7 @@ export function detectTombOpenings(
           downgraded = force !== null && force.result !== "pass";
           counted = !(strict && force?.result === "fail");
         }
+        if (stirOnly) counted = false;
         const viaZh = via === "clash" ? "冲" : via === "punish" ? "刑" : "出来";
         const trZh = transition === "muToKu" ? "墓→库" : transition === "closedToOpen" ? "闭→开" : "库再开";
         const forceTag = (r: "pass" | "fail" | "undetermined") => {
@@ -243,15 +254,21 @@ export function detectTombOpenings(
         const dirZh = direction?.polarity ? `；${direction.opener}开${direction.opened}（${direction.polarity}）` : "";
         const robZh = robWealth.stems.length ? `；开库之字藏劫财${robWealth.stems.join("")}（${robWealth.side ?? "归属判不了"}）` : "";
         const reverseOpened = blocked ? !!c.reverseOpened : undefined;
+        const gainZh = direction?.polarity === "做功" ? "（体库开用库，是得）" : direction?.polarity === "破" ? "（用库开体库，是耗）" : "";
+        const head = c.reactivated && natalBy ? `${c.reactivated}，原局${posZh(natalBy.position)}支${natalBy.char}刑${posZh(t.position)}支${t.branch}恢复起作用` : `${posZh(m.position)}${m.char}${viaZh}`;
         const evidenceZh = blocked
           ? `${posZh(m.position)}${m.char}${viaZh}${posZh(t.position)}支${t.branch}库，${c.blocked === "tripleLocked" ? "原局已成三合全局，开不了" : `力量不够，开不了${reverseOpened ? `（反被${posZh(t.position)}支${t.branch}开）` : ""}`}${forceZh}`
-          : `${posZh(m.position)}${m.char}${viaZh}开${posZh(t.position)}支${t.branch}库（${trZh}）${forceZh}${dirZh}${robZh}`;
+          : stirOnly
+            ? `${head}${c.reactivated ? "；" : ""}${posZh(t.position)}支${t.branch}库平时已开，再被刑只算动，不算开${dirZh}${gainZh}`
+            : `${head}${c.reactivated ? "，刑" : ""}开${posZh(t.position)}支${t.branch}库（${trZh}）${forceZh}${dirZh}${gainZh}${robZh}`;
         out.push({
           layer,
           tomb: { position: t.position as NatalPos, branch: t.branch, before: { kind: prev.kind, state: prev.state }, after: { kind: t.kind, state: t.state } },
-          by: { position: m.position, char: m.char, kind: byKind },
+          by: { position: m.position, char: m.char, kind: natalBy && (STEMS as readonly string[]).indexOf(m.char) >= 0 ? "stem" : byKind },
           via, transition, contents, force, direction, robWealth, downgraded, counted, side,
           ...(blocked ? { blocked: c.blocked, reverseOpened } : {}),
+          ...(stirOnly ? { stirOnly: true } : {}),
+          ...(c.reactivated ? { reactivated: c.reactivated } : {}),
           evidenceZh,
         });
       }

@@ -38,4 +38,7 @@ export * from "./tombState";
 export * from "./pending";
 export * from "./strength";
 export * from "./timingSignals";
+export * from "./combineElements";
+export * from "./guardian";
+export * from "./yinFood";
 export * from "./fromTomb";

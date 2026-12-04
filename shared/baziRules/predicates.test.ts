@@ -145,7 +145,9 @@ describe("relation", () => {
     expect(ok("relation", ctxB, { types: ["sixClash"], a: { tombOf: ["官杀"] } })).toBe(true); // 丑未冲
   });
   it("同柱约束", () => {
-    expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["丙"] } }, b: { chars: ["亥"] } })).toBe(true);
+    // 寅亥合隔一柱、寅与相邻的午另有半合 → 力弱（站长 2026-12-04：相邻优先），缺省不认，includeIneffective 才认
+    expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["丙"] } }, b: { chars: ["亥"] } })).toBe(false);
+    expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["丙"] } }, b: { chars: ["亥"] }, includeIneffective: true })).toBe(true);
     expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["甲"] } } })).toBe(false);
   });
   it("伏吟 / 反吟", () => {

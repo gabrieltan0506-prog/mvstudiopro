@@ -25,6 +25,7 @@ import {
   type VoidInfo,
   type YearContext,
   harmWordZh,
+  yangRenOf,
 } from "../../../shared/bazi";
 import type { BaziNatalStructure, BaziStructureGroup, BaziStructureRow } from "../../../shared/baziDiagnosis";
 import { BAZI_INSIDE_PILLARS, BAZI_OUTSIDE_PILLARS } from "./constants";
@@ -85,10 +86,12 @@ export function isHiddenFromWriter(r: { ineffectiveReason?: string }): boolean {
   return !!r.ineffectiveReason && HIDDEN_FROM_WRITER.indexOf(r.ineffectiveReason) >= 0;
 }
 
-function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string }): string {
+function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string; weak?: boolean }): string {
+  if (r.weak && r.effective !== false) return "隔一柱，力弱";
   if (r.conditionStatus === "notMet") return "条件不成立";
   if (r.conditionStatus === "pending") return "条件待判";
   if (r.effective === false) {
+    if (r.ineffectiveReason === "combineResolved") return "被合解 · 平时不论";
     if (r.ineffectiveReason === "luckAnnual") return "运岁之间不作用";
     if (r.ineffectiveReason === "luckSelfCombine") return "大运自合不看";
     if (r.ineffectiveReason === "luckHalf") return "大运这一半此时不当令，不作用";
@@ -158,6 +161,8 @@ function branchNote(r: BranchRelation): string | undefined {
   else if (r.combineEffect === "pending") parts.push("卯的强弱比不出，添火与否待判");
   if (r.severity === "heavy") parts.push("破得重");
   if (r.conditionStatus && r.conditionStatus !== "holds" && r.conditionNote) parts.push(r.conditionNote);
+  if (r.ineffectiveReason === "combineResolved" && r.ineffectiveNote) parts.push(r.ineffectiveNote);
+  if (r.weak && r.weakNote) parts.push(r.weakNote);
   return parts.length ? parts.join("；") : undefined;
 }
 
@@ -210,12 +215,27 @@ function selfCombineRow(s: SelfCombine): BaziStructureRow {
   };
 }
 
+/**
+ * 禄刃行的说法（站长 2026-12-04：格局名称只用古书标准）：
+ * - 日干正禄（通行十干禄）照写宫位名，时支为「归禄」；
+ * - 只按课程口径才算的禄：写「巳（丁之羊刃，按课程口径论禄）」或「按课程口径论禄」，不叫归禄；
+ * - 日干羊刃在时支：写「刃在时」。
+ */
+export function luRenLabelZh(h: LuRenHit): string {
+  if (h.type === "yangRen") return `${h.stem}见${h.branch} · 羊刃${h.stemPosition === "day" && h.branchPosition === "hour" ? "（刃在时）" : ""}`;
+  if (h.courseLu) {
+    const ren = yangRenOf(h.stem) === h.branch;
+    return `${h.stem}见${h.branch} · 禄（${ren ? `${h.branch}是${h.stem}之羊刃，` : ""}按课程口径论禄）`;
+  }
+  return `${h.stem}见${h.branch} · 禄${h.luPalace ? `（${h.luPalace}）` : ""}`;
+}
+
 function luRenRow(h: LuRenHit): BaziStructureRow {
   const sp = String(h.stemPosition);
   const bp = String(h.branchPosition);
   const what = h.type === "lu" ? "禄" : "羊刃";
   return {
-    labelZh: `${h.stem}见${h.branch} · ${what}${h.luPalace ? `（${h.luPalace}）` : ""}`,
+    labelZh: luRenLabelZh(h),
     membersZh: `${positionZh(sp, "stem")}${h.stem} · ${positionZh(bp, "branch")}${h.branch}`,
     sideZh: sideZh([sp, bp]),
     distanceZh: natalDistanceZh([sp, bp]),
@@ -314,7 +334,8 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const stems = NATAL_ONLY(n.relations.stems);
   const branches = NATAL_ONLY(n.relations.branches);
   // 表里只列在原局起作用的关系：隔两位、原局不作用的（如年支与时支的半合）不列，免得把没有力量的合当成内容。
-  const acting = (r: { effective?: boolean }) => r.effective !== false;
+  // 合解刑（站长 2026-12-04）：被合住的刑不删，标「被合解 · 平时不论」
+  const acting = (r: { effective?: boolean; ineffectiveReason?: string }) => r.effective !== false || r.ineffectiveReason === "combineResolved";
   const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "branch"));
   const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r) && !(r.type === "stemClash" && stemFlowThrough(chart, r))).map((r) => relationRow(r, "stem"));
   const notGap2 = (positions: readonly string[]) => natalDistanceZh(positions) !== "隔两位";

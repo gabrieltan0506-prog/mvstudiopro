@@ -10,7 +10,7 @@
  *   即使已构成完整三合，也不剔除（交由上层规则取舍）。
  */
 import {
-  BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, stemYinYang,
+  BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, generates, stemYinYang,
   type Branch, type Element, type Stem,
 } from "./constants";
 import { DEFAULT_FORCE_RATIO, branchPartyForce, compareForce, tombPartyForce } from "./strength";
@@ -110,7 +110,7 @@ export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
 export const DEFAULT_LUCK_ANNUAL_INTERACTION = false;
 
 /** 运岁之间不作用的原因标记 */
-export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf";
+export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf" | "combineResolved";
 
 /** 大运的一半：stem = 运干、branch = 运支 */
 export type LuckPart = "stem" | "branch";
@@ -345,6 +345,12 @@ export interface BranchRelation {
    */
   harmWeight?: "light" | "normal";
   harmWeightNote?: string;
+  /**
+   * 隔一柱的合力弱（站长 2026-12-04：地支相合相邻优先）：原局隔一柱的六合 / 半合 / 半会，其中一字与相邻地支另有合时，
+   * 相邻的优先，这一合只作轻微倾向——规则判断不当作强合用，结构表标「隔一柱，力弱」
+   */
+  weak?: boolean;
+  weakNote?: string;
   /** combineEffect 所据的力量比较：卯一方、戌一方的区间与倍数 k（A = 卯强，B = 戌强） */
   combineForce?: { mao: { lo: number; hi: number }; xu: { lo: number; hi: number }; k: number; result: "A" | "B" | "undetermined" };
 }
@@ -803,10 +809,15 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
       }
     }
   }
-  return out.map((r) => {
+  const mapped = out.map((r) => {
     withDistance(r);
     if (forceEffective.has(r)) r.effective = true;
     if (r.conditionStatus === "notMet") r.effective = false;
+    // 合解刑（站长 2026-12-04）：原局两字相刑，参与的字已被合住，平时不相刑（照列、降级）；三刑全、自刑与岁运来刑的情形不动
+    if (mangpai && r.type === "punishment" && r.effective !== false) {
+      const note = combineResolvedNote(pillars, r.members);
+      if (note) { r.effective = false; r.ineffectiveReason = "combineResolved"; r.ineffectiveNote = note; }
+    }
     if (mangpai && isTaiSuiMinor(r)) r.taiSui = "minor";
     if (mangpai && r.type === "harm" && r.conditionStatus !== "notMet") {
       // 被穿一方：有方向的取 to，见面就穿（子未、丑午）两字都看，取较弱的一方
@@ -823,6 +834,128 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     }
     return r;
   });
+  if (mangpai) markGap1CombinesPreempted(mapped);
+  return mapped;
+}
+
+const PAIR_COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "halfCombine", "halfDirectional"];
+
+/** 地支相合相邻优先（站长 2026-12-04）：隔一柱的两字合，其中一字与相邻原局地支另有合（六合 / 半合 / 半会 / 三合）时标力弱 */
+function markGap1CombinesPreempted(list: BranchRelation[]): void {
+  const natalOnly = (r: BranchRelation) => r.members.every((m) => isNatalPosition(m.position));
+  for (const r of list) {
+    if (PAIR_COMBINE_TYPES.indexOf(r.type) < 0 || r.distance !== "gap1" || !natalOnly(r) || r.effective === false) continue;
+    for (const m of r.members) {
+      const rival = list.find((x) => x !== r && natalOnly(x) && (PAIR_COMBINE_TYPES.indexOf(x.type) >= 0 || x.type === "tripleCombine") && x.distance === "adjacent" && x.effective !== false
+        && x.members.some((y) => y.position === m.position));
+      if (!rival) continue;
+      const other = rival.members.filter((y) => y.position !== m.position).map((y) => y.char).join("");
+      r.weak = true;
+      r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}另有${rival.name}，相邻优先，这一合只作轻微倾向`;
+      break;
+    }
+  }
+}
+
+/** 自合九柱（与 extras.SELF_COMBINES_COURSE 同一份；relations 不能反向引用 extras） */
+const SELF_COMBINE_PILLARS: readonly string[] = ["甲午", "丙戌", "丁亥", "戊子", "己亥", "辛巳", "壬午", "壬戌", "癸巳"];
+
+/**
+ * 合解刑（站长 2026-12-04）：原局两字相刑（三刑全、自刑暂不套用），只要其中一个字已被合住——同柱自合（九柱），
+ * 或与相邻的原局地支六合 / 半合（半合须含帝旺字）——平时不相刑；只有合被冲开、破掉的年月刑才起作用。
+ * 只看全为原局字的刑；合住它的也只认原局字。返回说明（被合解），不被合解返回 null。
+ */
+export function combineResolvedNote(pillars: readonly PositionedPillar[], members: readonly RelationMember[]): string | null {
+  return combineResolvedInfo(pillars, members)?.note ?? null;
+}
+
+/** 合住刑字的那一合：参与的字（自合为柱干 + 本支；半合 / 六合为两支），自合另记护神（相邻柱生柱干的天干） */
+export interface CombineResolvedInfo {
+  note: string;
+  /** 「丙戌自合」「午戌半合」 */
+  labelZh: string;
+  binders: Array<{ position: Position; char: string; kind: "stem" | "branch"; guardian?: boolean }>;
+}
+
+export function combineResolvedInfo(pillars: readonly PositionedPillar[], members: readonly RelationMember[]): CombineResolvedInfo | null {
+  if (!members.every((m) => isNatalPosition(m.position))) return null;
+  const natal = pillars.filter((p) => isNatalPosition(p.position));
+  const zh: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时" };
+  const tail = "，被合住，平时不相刑；合被冲开、破掉，或合里的字（及其护神（源头））被克的年月刑才起作用";
+  for (const m of members) {
+    const p = natal.find((x) => x.position === m.position);
+    if (!p) continue;
+    if (SELF_COMBINE_PILLARS.indexOf(p.stem + p.branch) >= 0) {
+      const binders: CombineResolvedInfo["binders"] = [{ position: p.position, char: p.stem, kind: "stem" }, { position: p.position, char: p.branch, kind: "branch" }];
+      for (const q of natal) {
+        if (Math.abs(NATAL_ORDER[q.position]! - NATAL_ORDER[p.position]!) !== 1) continue;
+        if (generates(STEM_ELEMENT[q.stem], STEM_ELEMENT[p.stem])) binders.push({ position: q.position, char: q.stem, kind: "stem", guardian: true });
+      }
+      return { note: `${zh[p.position]}支${p.branch}在${p.stem}${p.branch}自合里${tail}`, labelZh: `${p.stem}${p.branch}自合`, binders };
+    }
+    for (const q of natal) {
+      if (q.position === p.position || Math.abs(NATAL_ORDER[q.position]! - NATAL_ORDER[p.position]!) !== 1) continue;
+      if (members.some((x) => x.position === q.position)) continue;
+      const six = BRANCH_SIX_COMBINES.some(([x, y]) => samePair(p.branch, q.branch, x, y));
+      const half = BRANCH_TRIPLE_COMBINES.some(([a, w, c]) => samePair(p.branch, q.branch, a, w) || samePair(p.branch, q.branch, w, c));
+      if (six || half) {
+        const [x, y] = NATAL_ORDER[p.position]! < NATAL_ORDER[q.position]! ? [p, q] : [q, p];
+        return {
+          note: `${zh[p.position]}支${p.branch}与${zh[q.position]}支${q.branch}${six ? "六合" : "半合"}${tail}`,
+          labelZh: `${x.branch}${y.branch}${six ? "合" : "半合"}`,
+          binders: [{ position: p.position, char: p.branch, kind: "branch" }, { position: q.position, char: q.branch, kind: "branch" }],
+        };
+      }
+    }
+  }
+  return null;
+}
+
+const FLOW_ZH: Record<string, string> = { luck: "大运", annual: "流年", monthFlow: "流月" };
+
+const ELEMENT_CYCLE: readonly Element[] = ["木", "火", "土", "金", "水"];
+
+/**
+ * 护卫（站长 2026-12-04）：某天干生出来的五行（它的食伤）能制克它的字（丙生戊己，土制水，丙的护卫是戊己）。
+ * 原局天干透出护卫（有力）——岁运来克这个天干时就被挡住，伤害降一级（轻微）。
+ * 只看原局天干，不算它自己；exclude 里的位置也不算（如源头的护卫不算它护住的那个贵点天干本身）。
+ * 返回护卫的说法（如「年干戊」），没有返回 null。
+ */
+export function guardOfStem(pillars: readonly PositionedPillar[], at: { position: Position; stem: Stem }, exclude: readonly Position[] = []): string | null {
+  const zh: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时" };
+  const child = ELEMENT_CYCLE[(ELEMENT_CYCLE.indexOf(STEM_ELEMENT[at.stem]) + 1) % 5]!;
+  const st = pillars.find((p) => isNatalPosition(p.position) && p.position !== at.position && exclude.indexOf(p.position) < 0 && STEM_ELEMENT[p.stem] === child);
+  return st ? `${zh[st.position]}干${st.stem}` : null;
+}
+
+
+/**
+ * 岁运把合住刑字的那一合打开（站长 2026-12-04）：冲开、破掉合里的地支，克合里的天干（及其护神），
+ * 或带来与自合天干相合的字（争合，自合松动）。
+ * 只看给出的岁运柱（调用方按当令的一半传入）；打开了返回说明与打开它的字，没打开返回 null。
+ */
+export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly PositionedPillar[], natalPillars?: readonly PositionedPillar[]): { zh: string; position: Position; char: string } | null {
+  for (const f of flows) {
+    if (isNatalPosition(f.position)) continue;
+    const who = FLOW_ZH[f.position] ?? String(f.position);
+    for (const b of info.binders) {
+      if (b.kind === "branch" && branchActive(f)) {
+        if (BRANCH_CLASHES.some(([x, y]) => samePair(f.branch, b.char as Branch, x, y))) return { zh: `${who}${f.branch}冲${b.char}，${info.labelZh}被冲开`, position: f.position, char: f.branch };
+        if (BRANCH_DESTRUCTIONS_MANGPAI.some(([x, y]) => samePair(f.branch, b.char as Branch, x, y))) return { zh: `${who}${f.branch}破${b.char}，${info.labelZh}被破掉`, position: f.position, char: f.branch };
+      }
+      if (b.kind === "stem" && stemActive(f) && controls(STEM_ELEMENT[f.stem], STEM_ELEMENT[b.char as Stem])) {
+        // 护卫挡住（站长 2026-12-04）：原局有这个天干的护卫且有力，伤害降为轻微，合不松开
+        const own = info.binders.find((x) => x.kind === "stem" && !x.guardian);
+        if (guardOfStem(natalPillars ?? [], { position: b.position, stem: b.char as Stem }, b.guardian && own ? [own.position] : [])) continue;
+        return { zh: `${who}${f.stem}克${b.char}${b.guardian ? "（护神（源头））" : ""}，${info.labelZh}${b.guardian ? "失了护持" : "被伤"}`, position: f.position, char: f.stem };
+      }
+      // 争合（站长 2026-12-04）：岁运带来与自合天干相合的字，自合松动
+      if (b.kind === "stem" && !b.guardian && stemActive(f) && STEM_COMBINES.some(([x, y]) => samePair(f.stem, b.char as Stem, x, y))) {
+        return { zh: `${who}${f.stem}来争合${b.char}，${info.labelZh}松动`, position: f.position, char: f.stem };
+      }
+    }
+  }
+  return null;
 }
 
 /** 合化按化出的五行看的合类关系（站长 2026-12-04 定案） */
@@ -996,8 +1129,10 @@ export interface LuRenHit {
   /** 命中地支所在位置 */
   branchPosition: Position;
   branch: Branch;
-  /** 宫位名：仅日干之禄落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄；主体系） */
+  /** 宫位名：仅日干之正禄（通行十干禄）落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄） */
   luPalace?: LuPalaceName;
+  /** 只按课程口径才算的禄（同五行另一支，如丁见巳、戊见午）：不是通行十干禄，不给宫位名、不叫归禄（站长 2026-12-04） */
+  courseLu?: boolean;
 }
 
 /** 禄的宫位名 */
@@ -1023,8 +1158,10 @@ export function detectLuRen(
     for (const b of pillars) {
       if (!branchActive(b)) continue;
       if (lus.indexOf(b.branch) >= 0) {
-        const palace = s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
-        out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}) });
+        // 格局名称只用古书标准（站长 2026-12-04）：宫位名（归禄等）只给通行十干禄；课程口径才算的禄标 courseLu
+        const standard = LU[s.stem] === b.branch;
+        const palace = standard && s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
+        out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}), ...(standard ? {} : { courseLu: true }) });
       }
       if (ren && b.branch === ren) out.push({ type: "yangRen", name: "羊刃", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch });
     }

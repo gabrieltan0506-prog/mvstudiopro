@@ -55,3 +55,4 @@ export {
 export { ContactCard, TimingPoints, type ContactCardProps, type ContactService, type TimingPointsProps } from "./timing";
 export { flattenStructure, formatTimingDates, monthGridCellLines, toRoman, yearZh } from "./layout";
 export { MonthGridTable, NatalStructureTable, WorkingsTables, type MonthGridTableProps, type NatalStructureTableProps, type WorkingsTablesProps } from "./structure";
+export { InsideOutsideBody, KeyText, PointsBody, WorkingsBody } from "./threePages";

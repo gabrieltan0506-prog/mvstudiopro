@@ -331,6 +331,9 @@ describe("禄：原局无禄以刃作半禄（luMode = course）[S]", () => {
     const hits = detectLuRen([P("year", "丙寅"), P("month", "丙寅"), P("day", "甲寅"), P("hour", "丙寅")]);
     const fromDay = hits.filter((h) => h.type === "lu" && h.stemPosition === "day").map((h) => `${h.branchPosition}${h.luPalace}`);
     expect(fromDay).toEqual(["year岁禄", "month建禄", "day专禄", "hour归禄"]);
+    // 格局名称只用古书标准（站长 2026-12-04）：时支只是课程口径的禄（丙见午）不叫归禄，标 courseLu
+    const course = detectLuRen([P("year", "丙寅"), P("month", "丙寅"), P("day", "丙寅"), P("hour", "甲午")]).filter((h) => h.type === "lu" && h.stemPosition === "day" && h.branchPosition === "hour");
+    expect(course.map((h) => [h.luPalace, h.courseLu])).toEqual([[undefined, true]]);
     // 非日干之禄、外来柱不标
     const ext = detectLuRen([P("year", "庚申"), P("day", "庚子"), P("annual", "甲申")]);
     expect(ext.filter((h) => h.stemPosition !== "day" || h.branchPosition === "annual").every((h) => h.luPalace === undefined)).toBe(true);

@@ -64,6 +64,7 @@ import { composeTimingPoints, emptyTimingDiagnostics, timingCandidatesFromMatch,
 import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTopicOutput, pickWindowsFromMonths } from "./validate";
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 import { buildRelationIndex } from "./structure";
+import { mergeGuardianPoints } from "./guardianPoints";
 import { acceptMonthGridOutput, buildMonthGridInstructions, buildMonthGridPayload, buildMonthGridYear, monthGridColumnsFor, monthRelationIndex } from "./monthGrid";
 
 // ─── 键与路径 ─────────────────────────────────────────
@@ -564,6 +565,12 @@ async function runBaziJob(
       const orderedMs = Date.parse(state.createdAt);
       const notBefore = Number.isFinite(orderedMs) ? timingMonthAt(orderedMs) : timingMonthAt(c.d.now());
       timingByTopic = composeTimingPoints({ chart: prepared.chart, years: prepared.spanYears, topics: state.topics, candidates, clues, includeAdminOnly: state.includeAdminOnly, timing: BAZI_TIMING_OPTIONS, diagnostics, notBefore });
+      // 护神受伤（大运 / 流年天干克、合贵点的护神）并进财运、感情、事业的可能事件应期
+      try {
+        timingByTopic = mergeGuardianPoints(timingByTopic, { chart: prepared.chart, years: prepared.spanYears, topics: state.topics, timing: BAZI_TIMING_OPTIONS, notBefore });
+      } catch (error) {
+        c.d.log(`[baziDiagnosis] guardian_points_failed job=${state.jobId} ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
+      }
       await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic, diagnostics }), "application/json");
       if (diagnostics.routing.unroutable) c.d.log(`[baziDiagnosis] timing_unroutable job=${state.jobId} count=${diagnostics.routing.unroutable}`);
     } catch (error) {
@@ -615,9 +622,9 @@ async function runBaziJob(
       await done("intro");
     };
     const frameTask = async () => {
-      const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods });
+      const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods, timing: BAZI_TIMING_OPTIONS });
       const value = await call("frame", buildFrameInstructions(), payload,
-        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics, relationIndex }));
+        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics, relationIndex, coverPalette: input.coverPalette }));
       await c.d.createIfAbsent(`${prefix}/sections/frame.json`, json(value), "application/json");
       job.frame = value;
       startCoverImage(c, state, value);

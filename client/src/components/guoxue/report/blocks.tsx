@@ -56,12 +56,12 @@ export function ImageryCards({ cards, maxPerRow = 3 }: ImageryCardsProps) {
 
 export interface PaletteCardProps {
   palette: BaziReportPalette;
-  /** 卡片小字，默认「承载色」 */
+  /** 卡片小字，默认「承载色」；命主手选封面色调时为「封面色调」 */
   labelZh?: string;
 }
 
 /** 「承载色」卡：这张盘靠哪一行承载财官（盲派不取喜用神）+ 理由 + 本报告配色的色票（色票只示意，不写色值） */
-export function PaletteCard({ palette, labelZh = "承载色" }: PaletteCardProps) {
+export function PaletteCard({ palette, labelZh = palette.chosenBy === "user" ? "封面色调" : "承载色" }: PaletteCardProps) {
   const tokens = useBaziPaletteTokens() ?? resolveBaziPalette(palette);
   const title = `${palette.element}${palette.accentElement ? ` · ${palette.accentElement}` : ""}为主`;
   const swatches: [string, string][] = [

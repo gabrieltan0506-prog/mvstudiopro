@@ -66,10 +66,10 @@ describe("PDF：原局结构、逐月三栏、做功", () => {
     expect(sec).toContain("<th>财</th><th>情</th>");
   });
 
-  it("做功：动作一览与逐条细看；层次由何而定", () => {
-    expect(html).toContain("动 作 一 览");
+  it("做功：旧单没有四段时用逐条细看顶上；动作表；层次由何而定", () => {
+    expect(html).toContain("动 作 表");
     expect(html).toContain("<td>食神合财</td>");
-    expect(html).toContain("<td>无明显病处</td>");
+    expect(html).toContain("毛病：无明显病处");
     expect(html).toContain("层次由何而定：</b>层次看财印两头。");
   });
 
@@ -96,5 +96,94 @@ describe("结果页分页：原局结构、逐月三栏", () => {
     const v = view();
     const plan = planGuoxueReport({ span: v.span, topics: v.topics, chart: v.chart, sections: {}, streaming: true });
     expect(plan.map((p) => p.kind)).toContain("structure");
+  });
+});
+
+describe("承载旺点贵点 · 家里家外 · 做功 三页（照样稿；网页与 PDF 共用图表）", () => {
+  const base = view();
+  const card = (t: string, k: string) => ({ titleZh: t, textZh: `${t}：${k}，其余照常。`, keyZh: k });
+  const v = {
+    ...base,
+    frame: {
+      ...base.frame!,
+      pointCards: { carrier: card("根在时支卯", "本钱在家里"), strong: card("月支亥、时支卯", "两个旺点相合"), noble: card("亥寅合", "合来的财") },
+      elementNotes: [{ element: "水" as const, textZh: "月支亥是本事。" }],
+      insideOutside: { ...base.frame!.insideOutside!, leadZh: "一句话：钱在家里，本事在外面。", leadKeyZh: "钱在家里" },
+      workings: {
+        rows: [],
+        insights: [card("亥寅合在做什么", "本事合来财"), card("压力在哪", "午被冲")],
+        actions: [
+          { actionZh: "生", comboZh: "己生庚", doZh: "靠山生你", gainZh: "得资历", flawZh: "己无根" },
+          { actionZh: "合", comboZh: "亥寅合", doZh: "本事合财", gainZh: "得财", flawZh: "寅被申冲就散" },
+        ],
+        summaryZh: "靠本事合财。",
+      },
+    },
+  };
+  const html = renderBaziReportHtml(v);
+  const sec = (kind: string) => html.slice(html.indexOf(`data-bz-kind="${kind}"`), html.indexOf("</section>", html.indexOf(`data-bz-kind="${kind}"`)));
+  const kinds = buildBaziReportSections(v).map((s) => s.kind);
+
+  it("三页连着：承载旺点贵点 → 家里家外 → 做功", () => {
+    const i = kinds.indexOf("points");
+    expect(kinds.slice(i, i + 3)).toEqual(["points", "inside-outside", "workings"]);
+  });
+
+  it("Ⅰ 三卡（关键句底色）→ 地支位置的力气 → 五行各落在哪", () => {
+    const s = sec("points");
+    expect(s).toContain("承 载 ： 你 的 本 钱");
+    expect(s).toContain('<span class="bz-hl">本钱在家里</span>');
+    expect(s).toContain('data-chart="branch-force"');
+    expect(s).toContain("五 行 各 落 在 哪");
+    expect(s).toContain("<td>月支亥是本事。</td>");
+    expect(s.indexOf("bz-hl")).toBeLessThan(s.indexOf("branch-force"));
+  });
+
+  it("Ⅱ 家外在左、家里在右；各放了什么的十神计数；一句话", () => {
+    const s = sec("inside-outside");
+    expect(s.indexOf("bz-io-out")).toBeLessThan(s.indexOf("bz-io-in"));
+    expect(s).toContain("年 戊午 · 月 癸亥".replace("戊午", base.chart!.pillars.year).replace("癸亥", base.chart!.pillars.month));
+    expect(s).toContain('data-chart="house"');
+    expect(s).toContain('<span class="bz-hl">钱在家里</span>');
+    expect(s).toContain("一句话：");
+  });
+
+  it("Ⅲ 四段 → 路线图（8 个节点，关系线与结构表对得上）→ 动作表（得到什么 · 毛病在哪）→ 一句话", () => {
+    const s = sec("workings");
+    expect(s).toContain("一　亥寅合在做什么");
+    expect(s).toContain('data-route-nodes="8"');
+    expect(s.match(/data-node="/g)).toHaveLength(8);
+    expect(s).toContain('data-day-master="1"');
+    expect(s).toContain("得到什么 · 毛病在哪");
+    expect(s).toContain("得财\n毛病：寅被申冲就散");
+    expect(s.indexOf("亥寅合在做什么")).toBeLessThan(s.indexOf("data-route-nodes"));
+    expect(s.indexOf("data-route-nodes")).toBeLessThan(s.indexOf("动 作 表"));
+    expect(s).toContain("一句话：靠本事合财。");
+  });
+
+  it("配色跟模板：手选色调换了，路线图日主底色跟着换", () => {
+    const pick = (el: "木" | "火") => renderBaziReportHtml({ ...v, frame: { ...v.frame, palette: { ...v.frame.palette, element: el, templateId: el === "木" ? "wood-default" : "fire-default" } } });
+    const dayFill = (h: string) => /<g data-node="day-stem" data-day-master="1"><rect [^>]*fill="(#[0-9a-f]+)"/.exec(h)![1];
+    expect(dayFill(pick("木"))).not.toBe(dayFill(pick("火")));
+  });
+
+  it("旧单（没有新字段、没有结构表）：三页照出，退回旧表，不报错", () => {
+    const old = demoBaziView();
+    const h = renderBaziReportHtml(old);
+    const s = h.slice(h.indexOf('data-bz-kind="points"'), h.indexOf("</section>", h.indexOf('data-bz-kind="points"')));
+    expect(s).toContain("旺 点");
+    expect(s).toContain('data-chart="branch-force"');
+    expect(h).toContain('data-route-nodes="8"');
+  });
+});
+
+describe("结果页分页：三页连着", () => {
+  it("承载旺点贵点 → 家里家外 → 做功，排在各勾选项之前", () => {
+    const v = view();
+    const plan = planGuoxueReport({ span: v.span, topics: v.topics, chart: v.chart, frame: v.frame, sections: Object.fromEntries(v.sections!.map((s) => [s.topic, s])), streaming: false });
+    const ks = plan.map((p) => p.kind);
+    const i = ks.indexOf("points");
+    expect(ks.slice(i, i + 3)).toEqual(["points", "insideOutside", "workings"]);
+    expect(ks.indexOf("workings")).toBeLessThan(ks.indexOf("topic"));
   });
 });

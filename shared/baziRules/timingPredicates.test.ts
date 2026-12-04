@@ -186,7 +186,8 @@ describe("1.5.0：timingSignal / tombOpening", () => {
     expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] } })).toBe(false);
     expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(false);
     expect(ok("tombOpening", y2030, { robWealthOutside: true, via: ["clash"] })).toBe(true);
-    expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(true);
+    // 站长 2026-12-04：库平时已开（已是库），再被刑只算动、不算开 → 不计为开
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(false);
   });
   it("交运判不了 → 抛判不了", () => {
     const U = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });
@@ -204,9 +205,11 @@ describe("relation.combineEffects：卯戌合（1.6.0，主体系，负责人确
     expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
     expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["woodControlsEarth"] })).toBe(true);
     const even = { chart: chartOf(["甲子", "丁卯", "丙辰", "戊戌"], "male") };
-    expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toThrow(BaziUndeterminedError);
+    // 此盘卯戌隔一柱、卯与相邻的辰另有半会 → 力弱（站长 2026-12-04：相邻优先），缺省不认，includeIneffective 才看
+    expect(ok("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
+    expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"], includeIneffective: true })).toThrow(BaziUndeterminedError);
     // 不给 combineEffects 时卯戌合照常算六合（合照列，不论化）
-    expect(ok("relation", even, { types: ["sixCombine"] })).toBe(true);
+    expect(ok("relation", even, { types: ["sixCombine"], includeIneffective: true })).toBe(true);
     // 别的六合没有 combineEffect，给了 combineEffects 就不认
     expect(ok("relation", { chart: chartOf(["甲子", "乙丑", "丙辰", "戊戌"], "male") }, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
   });

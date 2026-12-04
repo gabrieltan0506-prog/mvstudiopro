@@ -36,7 +36,7 @@ import {
   type Branch, type Element, type HiddenStemRole, type Stem, type TenGod,
 } from "./constants";
 import {
-  BRANCH_TRIPLE_COMBINES, branchActive, stemActive, DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, STEM_CLASHES, archMiddleOf, detectBranchRelations,
+  BRANCH_TRIPLE_COMBINES, branchActive, combineBreakerOf, combineResolvedInfo, stemActive, DEFAULT_ARCH_MODE, DEFAULT_LUCK_ANNUAL_INTERACTION, LUCK_ANNUAL_NOTE, STEM_CLASHES, archMiddleOf, detectBranchRelations,
   isDistanceEffective, isInactiveLuckMember, isLuckFlowPair, isNatalPosition, LUCK_HALF_NOTE, pillarDistance, relationDistance, tombBranchOf,
   type ArchMode, type EarthTombBranch, type LuckPart, type Position, type PositionedPillar, type RelationDistance, type RelationMember,
 } from "./relations";
@@ -182,6 +182,8 @@ export interface TombCause {
   blocked?: "forceFail" | "tripleLocked";
   /** 力量不够没开，且来开的本身是库：反被对方开（1.8.0 起） */
   reverseOpened?: boolean;
+  /** 合解刑恢复（站长 2026-12-04）：岁运打开了合住刑字的那一合，原局的刑这一层起作用；值为说明 */
+  reactivated?: string;
   /** 岁运刑冲外面的库时的力量比较（1.8.0 起，byPosition 才给；pass = 开库方占优，fail = 被开方占优） */
   forceResult?: "pass" | "fail" | "undetermined";
   /** 不生效的特别原因：luckAnnual = 大运与流年（流月）之间不互相作用（1.8.0 起） */
@@ -320,7 +322,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
 
     const pushCause = (
       effect: TombCause["effect"], relation: TombCause["relation"], by: RelationMember[], distance: RelationDistance, layerPositions: Position[],
-      extra: Partial<Pick<TombCause, "closeWeight" | "strengthPending" | "note" | "effective" | "blocked" | "reverseOpened" | "forceResult">> = {},
+      extra: Partial<Pick<TombCause, "closeWeight" | "strengthPending" | "note" | "effective" | "blocked" | "reverseOpened" | "forceResult" | "reactivated">> = {},
     ) => {
       const c: TombCause = { effect, relation, by, distance, effective: eff(distance), layer: laterLayer(...layerPositions), ...extra };
       // 运岁之间不互相作用：只由大运一字与流年（流月）一字构成的冲刑合、天干冲等，照列但不生效（拱、三合、字出来不在此列）
@@ -380,6 +382,22 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       const relation = OPEN_CLASH.some(([x, y]) => samePair(T, B, x, y)) ? "sixClash" as const
         : OPEN_PUNISH.some(([x, y]) => samePair(T, B, x, y)) ? "punishment" as const : null;
       if (!relation) continue;
+      // 合解刑（站长 2026-12-04）：原局两字相刑，其中一字已被合住，平时不刑开（照列、不生效）
+      // 岁运冲开 / 破掉那一合、或克合里的天干及其护神时，刑恢复起作用（站长 2026-12-04），这一层按刑开论
+      if (relation === "punishment" && isNatalPosition(t.position) && isNatalPosition(q.position)) {
+        const info = combineResolvedInfo(pillars, [tm, by[0]!]);
+        if (info) {
+          const breaker = combineBreakerOf(info, pillars.filter((p) => !isNatalPosition(p.position)), pillars.filter((p) => isNatalPosition(p.position)));
+          if (breaker) {
+            pushCause("open", relation, [by[0]!, { position: breaker.position, char: breaker.char }], d, [t.position, q.position, breaker.position], {
+              reactivated: breaker.zh, note: `合解刑恢复：${breaker.zh}，原局${q.branch}${T}刑起作用`,
+            });
+          } else {
+            pushCause("none", relation, by, d, lp, { effective: false, note: `刑被合解：${info.note}` });
+          }
+          continue;
+        }
+      }
       const fromFlow = side !== null && !isNatalPosition(q.position);
       if (fromFlow && locked) {
         pushCause("none", relation, by, d, lp, { blocked: "tripleLocked", note: `原局已成${main}的三合全局，岁运来${relation === "sixClash" ? "冲" : "刑"}也开不了（站长 2026-12-04 定案）` });

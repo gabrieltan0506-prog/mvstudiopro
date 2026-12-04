@@ -1,18 +1,23 @@
 /**
  * 报告框架（封面、配色、先看这个局、旺点、贵点、做功、家里家外）与多线合看的成文：提示词全文、输入、校验、代码回填。
  *
- * 代码回填（事实不交给模型写）：封面眉题与命造 / 现运 / 范围三行、配色模板号（<五行英文>-default）、
+ * 代码回填（事实不交给模型写）：封面眉题与命造 / 现运 / 范围三行、配色模板号（<五行英文>-default；命主手选封面色调时按手选五行）、
  * 多线合看的格子（取各勾选项 yearScores 的档位与标签，保证与各节一致）。象意图 imageUrl 由另一模块生成后补。
  */
 import { z } from "zod";
 import type { BaziChart, YearContext } from "../../../shared/bazi";
 import {
   BAZI_SPAN_LABEL_ZH,
+  baziDawnOnlyCover,
   BAZI_TOPIC_LABEL_ZH,
   type BaziChartSummary,
+  type BaziCoverPalette,
   type BaziCrossMatrix,
+  type BaziKeyCard,
+  type BaziPointCards,
   type BaziElementZh,
   type BaziReportFrame,
+  type BaziReportPalette,
   type BaziReportTableRow,
   type BaziSpan,
   type BaziTopic,
@@ -25,6 +30,9 @@ import { hitViewsFor, luckHalfZhOf } from "./prompts";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import { assertCleanText, assertKnownRelations, cleanRelationText } from "./validate";
 import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh, type RelationIndex } from "./structure";
+import { branchForceBars, combinedFromStructure, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
+import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
+import { findNobleGuardians, guardOfStem, guardianHurtsInYear, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
@@ -34,7 +42,7 @@ A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依�
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
-E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法犯罪定性。
+E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法犯罪定性；涉及化解的地方只写「化解法另详析」，不写具体化解内容。应期与提示只写服务期内（输入 spanYears 这几年）的年份，服务期外的不另写。
 F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
 ${BAZI_STYLE_GUIDE_ZH}
@@ -48,20 +56,29 @@ ${FRAME_RULES}
 【各字段写法】
 1. cover：titleZh 封面标题，六到七个汉字，先写日主与坐下（如甲木坐寅、丁火坐酉），再接点出这盘得财或得势之处的吉祥三字（如禄当家、家生财），整句如「甲木坐寅禄当家」「丁火坐酉家生财」；不写凶字；subtitleZh 副题，写这盘的结构要点，不与标题重复（如「子巳暗合 · 财官两得」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联配合标题：upperZh 上联扣标题里得财或得势那一处的结构（如标题「甲木坐寅禄当家」→ 上联「坐下逢寅，禄在家中根自稳」），lowerZh 下联对仗、写盘里另一个关键结构（如「时头透丙，火通门外路方开」）；两联字数相同（各 5–11 字），可用「，」分成四字加七字；horizontalZh 横批四字；不写凶字、不写吉凶断语。
 2. palette：按这张盘靠什么承载财官（承载财官的那一方五行）取 element（木 / 火 / 土 / 金 / 水 之一）；可给 accentElement 辅色五行；reasonZh 一句话说明为什么取这个五行（依据 chart.elementCounts 与命中结论，不编）。
-3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。
+3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。输入里有 coverLightZh 时（命主年轻），这幅画的时辰一律取朝阳、晨光、清晨，leadZh、cards、keyLineZh 都不写夕阳、落日、黄昏、暮色、晚霞、残阳这类景；没有 coverLightZh 不限。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；
-   - noblePoints 贵点表（层次由此而定）：每行 nameZh 写贵点名（如「财印相合」「禄归时」），basisZh 写组合，必须是 natalStructure 里的一条关系或禄刃、库（如「丁壬合」「戊见巳 · 禄」），textZh 说它怎么抬高这张盘的层次；
+   - noblePoints 贵点表（层次由此而定）：每行 nameZh 写贵点名（如「财印相合」「归禄」；格局名称只用古书标准：「归禄」「日禄归时」只在时支正是日干的通行十干禄——甲寅 乙卯 丙戊巳 丁己午 庚申 辛酉 壬亥 癸子——时用；时支是羊刃或按课程口径才算的禄，照 natalStructure 写「刃在时」或「巳（丁之羊刃，按课程口径论禄）」，不叫归禄），basisZh 写组合，必须是 natalStructure 里的一条关系或禄刃、库（如「丁壬合」「戊见巳 · 禄」），textZh 说它怎么抬高这张盘的层次；
    - pointsSummaryZh：一两句，说这张盘的层次由什么定、卡在哪里。
-5. workings「做功 · 得财官的方式」：
-   - actions 动作一览，每行：actionZh 动作（合 / 化 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 之一），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」），doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句）；
+   - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
+     carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
+     strong「旺点：力气最大的位置」——落到地支位置（月支、时支是两大旺位，见 chart.branchForce），说这两处放的是什么、彼此有没有关系；
+     noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被合走）；chart.combinedElements 不为空时（同柱自合化出某五行，如「丙戌自合 · 丙辛化水」），优先考虑把这条合列为贵点——合化出来的财官印往往是这张盘的贵气所在。
+   - 天干五合（不同柱的两干相合）化出的五行（chart.stemCombineElements）不算原局有：可以提，但要写明「（会受大运流年影响）」，不能写成原局有这一行，也不能拿它说「不缺」；原局层只写自合。
+   - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。合化出的五行算原局有（只认同柱自合）：combinedZh 不为空的，要点明它从哪个自合来、在家外还是家里、对财、官、婚缘的意义，不得写成「缺」；只有字面个数 count 为 0 且 combinedZh 也为空（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死。
+5. workings「做功 · 得财官的方式」——这一节好坏都写：每个动作既写得到什么，也写毛病在哪。
+   - insights 做功四段（一般人看不出来的四件事）：三到四条，每条 titleZh 小标题（≤14 字，如「子巳暗合在做什么」「饭碗放在谁家」「家里的钱怎么来」「名分怎么合来」），textZh 三五句大白话（≤260 字），先说这条结构让你得到什么，再说它的毛病（被冲、被穿、被合走、没有根、在家外要靠人……），keyZh 取 textZh 里最要紧的一句原文；
+   - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 化 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
-   - summaryZh 一句话收住这一盘怎么做功。
-6. insideOutside「家里 · 家外」：以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间的做功路径，nameZh 用「家里取家里」「家外合进来」「家外化成财」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
+   - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点，尤其是以干支自合方式合制、又合化出财官的（如丙戌自合丙辛化水）；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。
+   - 护神（源头）：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干，称「护神（源头）」，生它的字叫源头），行文一律写「护神（源头）」；写贵点时点出源头（生它的字）与护卫（它生出来、能制克来伤它之字的字，如丙的护卫是戊己）各是谁（照 chart.guardians 的「源头」「护卫」写），护卫透在原局天干的，来克也被挡住、只写轻微；在 insights 或 noblePoints / pointCards.noble 里点出护神（源头）是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
+   - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，合化也没有化出）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死；字面没有、但由同柱自合化出的五行（chart.combinedElements）不算缺，要写它从哪个合化来、在家里还是家外。
+6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外化成财」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
 
 【输出 JSON 形状】
-{"cover":{"titleZh":string,"subtitleZh":string,"taglineZh":string,"couplet":{"upperZh":string,"lowerZh":string,"horizontalZh":string}},"palette":{"element":"木"|"火"|"土"|"金"|"水","accentElement"?:"木"|"火"|"土"|"金"|"水","reasonZh":string,"hitIds":[string]},"imagery":{"leadZh":string,"cards":[{"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}],"keyLineZh":string},"strongPoints":[ROW],"noblePoints":[ROW],"pointsSummaryZh":string,"workings":{"actions":[{"actionZh":string,"comboZh":string,"doZh":string,"gainZh":string}],"details":[{"nameZh":string,"comboZh":string,"gainLossZh":string,"flawZh":string}],"summaryZh":string},"insideOutside":{"insideZh":{"basisZh":string,"textZh":string},"outsideZh":{"basisZh":string,"textZh":string},"flows":[ROW],"summaryZh":string}}
-其中 ROW = {"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}`;
+{"cover":{"titleZh":string,"subtitleZh":string,"taglineZh":string,"couplet":{"upperZh":string,"lowerZh":string,"horizontalZh":string}},"palette":{"element":"木"|"火"|"土"|"金"|"水","accentElement"?:"木"|"火"|"土"|"金"|"水","reasonZh":string,"hitIds":[string]},"imagery":{"leadZh":string,"cards":[{"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}],"keyLineZh":string},"strongPoints":[ROW],"noblePoints":[ROW],"pointsSummaryZh":string,"pointCards":{"carrier":CARD,"strong":CARD,"noble":CARD},"elementNotes":[{"element":"木"|"火"|"土"|"金"|"水","textZh":string}],"workings":{"insights":[CARD],"actions":[{"actionZh":string,"comboZh":string,"doZh":string,"gainZh":string,"flawZh":string}],"details":[{"nameZh":string,"comboZh":string,"gainLossZh":string,"flawZh":string}],"summaryZh":string},"insideOutside":{"leadZh":string,"leadKeyZh":string,"insideZh":{"basisZh":string,"textZh":string},"outsideZh":{"basisZh":string,"textZh":string},"flows":[ROW],"summaryZh":string}}
+其中 ROW = {"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}，CARD = {"titleZh":string,"textZh":string,"keyZh":string}`;
 }
 
 /** 多线合看指令：只写三张重点卡与结语；格子由服务端按各项年度档位回填。 */
@@ -95,6 +112,34 @@ export function elementCounts(chart: BaziChart): Record<BaziElementZh, number> {
   return out;
 }
 
+/** 封面象意图是否只画清晨景：按出生日期与报告起始年（时段第一年）算周岁；没有年份时不限。 */
+export function isDawnOnlyCover(chart: BaziChart, years: readonly { year: number }[]): boolean {
+  const first = years[0]?.year;
+  return first !== undefined && baziDawnOnlyCover(chart.input.gregorian, first);
+}
+
+/** 护神一览（成文用）：「月干庚护住年干壬（…）；时段内：2026 流年丙克（受伤）……」 */
+export function guardiansZh(chart: BaziChart, years: readonly number[], timing: TimingOptions = {}): string[] {
+  try {
+    const gs = findNobleGuardians(chart);
+    return gs.map((g) => {
+      const hs = years.length ? years.flatMap((y) => guardianHurtsInYear(chart, [g], y, timing)) : [];
+      const when = hs.map((h) => `${h.year} ${h.layer === "luck" ? "大运" : "流年"}${h.ganzhi}的${h.stem}${h.severity === "hurt" ? "克它（受伤）" : h.severity === "mild" ? `克它（${h.guardZh}是护卫，挡住，轻微）` : `合它（可能受伤${h.combineWeak ? "，力量轻" : ""}）`}`);
+      const natal = (["year", "month", "day", "hour"] as const).map((p) => ({ position: p, stem: chart.pillars[p].stem as Stem, branch: chart.pillars[p].branch as Branch }));
+      const guardOfSource = guardOfStem(natal, { position: g.guardian.position, stem: g.guardian.stem }, [g.protected.position]);
+      const guardOfNoble = guardOfStem(natal, { position: g.protected.position, stem: g.protected.stem });
+      return `${g.labelZh}；源头：${g.guardian.stem}，护卫：${[guardOfSource ? `${g.guardian.stem}的护卫${guardOfSource}` : "", guardOfNoble ? `${g.protected.stem}的护卫${guardOfNoble}` : ""].filter(Boolean).join("、") || "原局天干不见"}${g.rooted ? "；护神（源头）本柱有根" : ""}${when.length ? `；时段内：${when.join("、")}` : "；时段内没有运年来伤它"}`;
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** 四柱干支（图表与路线图用） */
+export function pillarsOf(chart: Pick<BaziChart, "pillars">): { year: string; month: string; day: string; hour: string } {
+  return { year: chart.pillars.year.ganzhi, month: chart.pillars.month.ganzhi, day: chart.pillars.day.ganzhi, hour: chart.pillars.hour.ganzhi };
+}
+
 export type FramePayload = ReturnType<typeof buildFramePayload>;
 
 export function buildFramePayload(args: {
@@ -108,10 +153,14 @@ export function buildFramePayload(args: {
   byTopic: ReadonlyMap<BaziTopic, BaziRuleHit[]>;
   /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
   luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
+  /** 应期选项（与合成层同一份；护神受伤按它取大运当令的一半） */
+  timing?: TimingOptions;
 }) {
   const visible = (hs: readonly BaziRuleHit[]) => hitViewsFor(hs, args.years).filter((h) => h.sensitivity !== "adminOnly");
   const brief = (h: ReturnType<typeof hitViewsFor>[number]) => ({ id: h.id, periodZh: h.years === null ? "原局" : yearsRangeZh(h.years), conclusionZh: h.conclusionZh, evidenceZh: h.evidenceZh });
   const side = (names: readonly ("year" | "month" | "day" | "hour")[]) => names.map((n) => ({ name: PILLAR_ZH[n], ganzhi: args.chart.pillars[n].ganzhi }));
+  const natalStructure = buildNatalStructure(args.chart);
+  const combined = combinedFromStructure(natalStructure);
   return {
     task: "撰写命理细断报告的报告框架，只输出 JSON",
     gender: args.gender === "male" ? "男命" : "女命",
@@ -123,12 +172,27 @@ export function buildFramePayload(args: {
       dayMaster: `${args.chart.dayMaster.stem}${args.chart.dayMaster.element}`,
       natal: args.chart.natal,
       // 原局结构表（函数生成，逐条列全；正文提到的关系只能取自这里或岁运）
-      natalStructure: natalStructureLinesZh(buildNatalStructure(args.chart)),
+      natalStructure: natalStructureLinesZh(natalStructure),
       elementCounts: elementCounts(args.chart),
+      // 五行各落在哪（含藏干；count 为字面个数，combinedZh 为自合 / 天干五合化出这一行的合）与原局缺的五行（合化也没有才算缺）；
+      // 地支位置的力气；家外家里按十神类别的计数（报告图表同一来源）
+      elementPlacements: elementPlacements(pillarsOf(args.chart), combined).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh, combinedZh: x.combinedZh })),
+      combinedElements: combined.map((c) => `${c.labelZh}（${c.sideZh}）`),
+      // 天干五合化出的五行（站长 2026-12-04：不算原局有；可以提，要标「会受大运流年影响」）
+      stemCombineElements: natalStructure.groups.filter((g) => g.key === "stemCombine").flatMap((g) => g.rows).map((r) => /^(.)(.)合（([木火土金水])）/.exec(r.labelZh)).filter((m): m is RegExpExecArray => !!m).map((m) => `${m[1]}${m[2]}合化${m[3]}（会受大运流年影响）`),
+      // 护神：贵点组（合化出财官）旁边生它的天干；时段内哪年哪个天干来克（受伤）或合（可能受伤）
+      guardians: guardiansZh(args.chart, args.years.map((y) => y.year), args.timing),
+      // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）
+      yinFood: yinFoodOf(args.chart).map((c) => c.reasonZh),
+      missingElements: missingElements(pillarsOf(args.chart), combined),
+      branchForce: branchForceBars(pillarsOf(args.chart)).map((b) => `${b.labelZh} 约 ${b.weight}`),
+      houseCounts: houseCounts(pillarsOf(args.chart)).map((h) => ({ side: h.labelZh, counts: h.counts })),
       luckGanzhi: args.summary.luckGanzhi,
       years: args.years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null, ...luckHalfZhOf(args.luckPeriods, y.year) })),
     },
     insideOutside: { inside: side(BAZI_INSIDE_PILLARS), outside: side(BAZI_OUTSIDE_PILLARS) },
+    // 命主年轻（起始年开年时周岁未满 35）：取象只写清晨景
+    ...(isDawnOnlyCover(args.chart, args.years) ? { coverLightZh: "朝阳、晨光、清晨（不写夕阳、落日、黄昏、暮色）" } : {}),
     backgroundHits: visible(args.background).map(brief),
     topicDigest: Array.from(args.byTopic.entries()).map(([t, hs]) => ({ topicLabelZh: BAZI_TOPIC_LABEL_ZH[t], points: visible(hs).map(brief) })),
   };
@@ -138,6 +202,8 @@ const t = (max: number) => z.string().trim().min(1).max(max);
 const ids = z.array(z.string().trim().min(1).max(200)).max(100).default([]);
 const row = z.object({ nameZh: t(30), basisZh: t(80), textZh: t(600), hitIds: ids });
 const element = z.enum(["木", "火", "土", "金", "水"]);
+/** 小卡：keyZh 缺、过长都不判错（展示时对不上原文就不标注） */
+const keyCard = z.object({ titleZh: t(24), textZh: t(600), keyZh: z.string().trim().max(200).optional().catch(undefined) });
 export const baziFrameOutputSchema = z.object({
   cover: z.object({ titleZh: t(12), subtitleZh: t(16), taglineZh: t(40), couplet: z.object({ upperZh: t(16), lowerZh: t(16), horizontalZh: t(8) }) }),
   palette: z.object({ element, accentElement: element.optional(), reasonZh: t(200), hitIds: ids }),
@@ -145,13 +211,19 @@ export const baziFrameOutputSchema = z.object({
   strongPoints: z.array(row).max(8).default([]),
   noblePoints: z.array(row).max(8).default([]),
   pointsSummaryZh: t(300).optional(),
+  // 新版三页的文字（缺了或写坏都不让整单失败：.catch 落成 undefined，页面按旧版降级）
+  pointCards: z.object({ carrier: keyCard, strong: keyCard, noble: keyCard }).optional().catch(undefined),
+  elementNotes: z.array(z.object({ element, textZh: t(400) })).max(5).optional().catch(undefined),
   workings: z.object({
+    insights: z.array(keyCard).max(4).optional().catch(undefined),
     rows: z.array(row).max(8).default([]),
-    actions: z.array(z.object({ actionZh: t(6), comboZh: t(40), doZh: t(200), gainZh: t(200) })).max(10).default([]),
+    actions: z.array(z.object({ actionZh: t(6), comboZh: t(40), doZh: t(200), gainZh: t(200), flawZh: z.string().trim().max(300).optional().catch(undefined) })).max(10).default([]),
     details: z.array(z.object({ nameZh: t(30), comboZh: t(60), gainLossZh: t(400), flawZh: t(300) })).max(10).default([]),
     summaryZh: t(300),
   }),
   insideOutside: z.object({
+    leadZh: z.string().trim().max(200).optional().catch(undefined),
+    leadKeyZh: z.string().trim().max(120).optional().catch(undefined),
     insideZh: z.object({ basisZh: t(80), textZh: t(600) }),
     outsideZh: z.object({ basisZh: t(80), textZh: t(600) }),
     flows: z.array(row).max(6).default([]),
@@ -162,6 +234,19 @@ export const baziCrossOutputSchema = z.object({
   highlights: z.array(z.object({ labelZh: t(12), titleZh: t(30), textZh: t(300) })).min(1).max(3),
   closingZh: t(500),
 });
+
+/**
+ * 做功组合里写的「X克Y」：两字五行确实相克（取天干五行与地支本气）就不当作要查出处的干支关系（这是五行生克的事实，
+ * 关系索引只收天干相克），免得写对了的「子克巳」把整单判写坏。五行对不上的照旧去查。
+ */
+export function withoutElementalControl(text: string): string {
+  const el = (ch: string) => STEM_ELEMENT[ch as Stem] ?? BRANCH_ELEMENT[ch as Branch];
+  return text.replace(/([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])克([甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])/g, (m, a: string, b: string) => {
+    const ea = el(a);
+    const eb = el(b);
+    return ea && eb && controls(ea, eb) ? `${a}、${b}` : m;
+  });
+}
 
 const hanCount = (s: string) => Array.from(s).filter((ch) => /[㐀-鿿]/.test(ch)).length;
 
@@ -188,7 +273,7 @@ function deepStrings(v: unknown, out: string[] = []): string[] {
 }
 
 /** 报告框架校验 + 代码回填 → BaziReportFrame（不含 cross 与 cover.imageUrl）。 */
-export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex }): BaziReportFrame {
+export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex; coverPalette?: BaziCoverPalette }): BaziReportFrame {
   const parsed = baziFrameOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(zodReason(parsed.error));
   const o = parsed.data;
@@ -199,8 +284,8 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
     ...o.strongPoints.map((r, i): [string, string] => [`strongPoints[${i}].basisZh`, r.basisZh]),
     ...o.noblePoints.map((r, i): [string, string] => [`noblePoints[${i}].basisZh`, r.basisZh]),
     ...o.workings.rows.map((r, i): [string, string] => [`workings.rows[${i}].basisZh`, r.basisZh]),
-    ...o.workings.actions.map((r, i): [string, string] => [`workings.actions[${i}].comboZh`, r.comboZh]),
-    ...o.workings.details.map((r, i): [string, string] => [`workings.details[${i}].comboZh`, r.comboZh]),
+    ...o.workings.actions.map((r, i): [string, string] => [`workings.actions[${i}].comboZh`, withoutElementalControl(r.comboZh)]),
+    ...o.workings.details.map((r, i): [string, string] => [`workings.details[${i}].comboZh`, withoutElementalControl(r.comboZh)]),
     ...o.insideOutside.flows.map((r, i): [string, string] => [`insideOutside.flows[${i}].basisZh`, r.basisZh]),
     ["insideOutside.insideZh.basisZh", o.insideOutside.insideZh.basisZh],
     ["insideOutside.outsideZh.basisZh", o.insideOutside.outsideZh.basisZh],
@@ -216,6 +301,37 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
   o.workings.actions.forEach((a, i) => { a.doZh = clean(`workings.actions[${i}].doZh`, a.doZh); a.gainZh = clean(`workings.actions[${i}].gainZh`, a.gainZh); });
   o.workings.details.forEach((d, i) => { d.gainLossZh = clean(`workings.details[${i}].gainLossZh`, d.gainLossZh); d.flawZh = clean(`workings.details[${i}].flawZh`, d.flawZh); });
   o.workings.summaryZh = clean("workings.summaryZh", o.workings.summaryZh);
+  // 新版三页的文字：无出处的句子剔除；整段剔空的就不要这一项（不让整单失败）
+  const soft = (label: string, v: string | undefined): string | undefined => {
+    if (!v) return undefined;
+    try {
+      const out = clean(label, v);
+      if (!out) return undefined;
+      assertCleanText("报告框架", out);
+      return out;
+    } catch { return undefined; }
+  };
+  const card = (label: string, c: { titleZh: string; textZh: string; keyZh?: string } | undefined): BaziKeyCard | undefined => {
+    if (!c) return undefined;
+    const textZh = soft(`${label}.textZh`, c.textZh);
+    const titleZh = soft(`${label}.titleZh`, c.titleZh);
+    if (!textZh || !titleZh) return undefined;
+    const keyZh = c.keyZh && textZh.includes(c.keyZh) ? c.keyZh : undefined;
+    return { titleZh, textZh, ...(keyZh ? { keyZh } : {}) };
+  };
+  o.workings.actions.forEach((a, i) => { a.flawZh = soft(`workings.actions[${i}].flawZh`, a.flawZh); });
+  const insights = (o.workings.insights ?? []).map((c, i) => card(`workings.insights[${i}]`, c)).filter((c): c is BaziKeyCard => !!c);
+  const pc = o.pointCards ? { carrier: card("pointCards.carrier", o.pointCards.carrier), strong: card("pointCards.strong", o.pointCards.strong), noble: card("pointCards.noble", o.pointCards.noble) } : null;
+  const pointCards: BaziPointCards | undefined = pc && pc.carrier && pc.strong && pc.noble ? { carrier: pc.carrier, strong: pc.strong, noble: pc.noble } : undefined;
+  const seenEl = new Set<string>();
+  const elementNotes = (o.elementNotes ?? []).flatMap((x, i) => {
+    const textZh = soft(`elementNotes[${i}].textZh`, x.textZh);
+    if (!textZh || seenEl.has(x.element)) return [];
+    seenEl.add(x.element);
+    return [{ element: x.element, textZh }];
+  });
+  const ioLead = soft("insideOutside.leadZh", o.insideOutside.leadZh);
+  const ioLeadKey = ioLead && o.insideOutside.leadKeyZh && ioLead.includes(o.insideOutside.leadKeyZh) ? o.insideOutside.leadKeyZh : undefined;
   if (o.pointsSummaryZh) o.pointsSummaryZh = clean("pointsSummaryZh", o.pointsSummaryZh);
   o.insideOutside.insideZh.textZh = clean("insideOutside.insideZh.textZh", o.insideOutside.insideZh.textZh);
   o.insideOutside.outsideZh.textZh = clean("insideOutside.outsideZh.textZh", o.insideOutside.outsideZh.textZh);
@@ -246,7 +362,9 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
   const outsideGz = BAZI_OUTSIDE_PILLARS.map((p) => ctx.chart.pillars[p].ganzhi);
   if (!insideGz.some((g) => o.insideOutside.insideZh.basisZh.includes(g))) throw new Error(`insideOutside.insideZh.basisZh 必须写到家里两柱的干支（${insideGz.join("、")}）`);
   if (!outsideGz.some((g) => o.insideOutside.outsideZh.basisZh.includes(g))) throw new Error(`insideOutside.outsideZh.basisZh 必须写到家外两柱的干支（${outsideGz.join("、")}）`);
-  for (const s of deepStrings(o)) assertCleanText("报告框架", s);
+  // 新版三页的选填文字另行软检查（见 soft），不进整单的硬检查
+  const hard = { ...o, pointCards: undefined, elementNotes: undefined, workings: { ...o.workings, insights: undefined, actions: o.workings.actions.map((a) => ({ ...a, flawZh: undefined })) }, insideOutside: { ...o.insideOutside, leadZh: undefined, leadKeyZh: undefined } };
+  for (const s of deepStrings(hard)) assertCleanText("报告框架", s);
 
   const tableRow = (r: { nameZh: string; basisZh: string; textZh: string }): BaziReportTableRow => ({ nameZh: r.nameZh, basisZh: r.basisZh, textZh: r.textZh });
   const p = ctx.chart.pillars;
@@ -264,29 +382,54 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
         { labelZh: "现运", textZh: luck.length ? luck.map((g) => `${g}运`).join(" → ") : "尚未起运" },
         { labelZh: "范围", textZh: `${yrs.length > 1 ? `${yrs[0]}–${yrs[yrs.length - 1]}` : yrs[0]} 年 · ${BAZI_SPAN_LABEL_ZH[ctx.span]} · ${ctx.topics.map((x) => BAZI_TOPIC_LABEL_ZH[x]).join("、")}` },
       ],
+      ...(isDawnOnlyCover(ctx.chart, ctx.years) ? { dawnOnly: true as const } : {}),
     },
-    palette: {
+    palette: applyCoverPaletteChoice({
       element: o.palette.element,
       ...(o.palette.accentElement && o.palette.accentElement !== o.palette.element ? { accentElement: o.palette.accentElement } : {}),
       templateId: baziDefaultTemplateId(o.palette.element),
       reasonZh: o.palette.reasonZh,
-    },
+    }, ctx.coverPalette),
     imagery: { leadZh: o.imagery.leadZh, cards: o.imagery.cards.map((c) => ({ nameZh: c.nameZh, basisZh: c.basisZh, textZh: c.textZh })), keyLineZh: o.imagery.keyLineZh },
     strongPoints: o.strongPoints.map(tableRow),
     noblePoints: o.noblePoints.map(tableRow),
     ...(o.pointsSummaryZh ? { pointsSummaryZh: o.pointsSummaryZh } : {}),
+    ...(pointCards ? { pointCards } : {}),
+    ...(elementNotes.length ? { elementNotes } : {}),
     workings: {
       rows: o.workings.rows.map(tableRow),
-      ...(o.workings.actions.length ? { actions: o.workings.actions } : {}),
+      ...(insights.length ? { insights } : {}),
+      ...(o.workings.actions.length ? { actions: o.workings.actions.map((a) => ({ actionZh: a.actionZh, comboZh: a.comboZh, doZh: a.doZh, gainZh: a.gainZh, ...(a.flawZh ? { flawZh: a.flawZh } : {}) })) } : {}),
       ...(o.workings.details.length ? { details: o.workings.details } : {}),
       summaryZh: o.workings.summaryZh,
     },
     insideOutside: {
+      ...(ioLead ? { leadZh: ioLead } : {}),
+      ...(ioLeadKey ? { leadKeyZh: ioLeadKey } : {}),
       insideZh: o.insideOutside.insideZh,
       outsideZh: o.insideOutside.outsideZh,
       flows: o.insideOutside.flows.map(tableRow),
       summaryZh: o.insideOutside.summaryZh,
     },
+  };
+}
+
+/** 命主手选封面色调时的说明短句（报告配色卡用） */
+export const BAZI_USER_PALETTE_REASON_ZH = "命主自选的封面色调";
+
+/**
+ * 封面色调：auto（或缺省）原样返回；手选五行时主色五行改用手选，辅色若与手选相同则去掉，模板号随之换成该五行的缺省模板。
+ * 报告页配色、PDF 与封面象意图都读 frame.palette，所以只在这里改一次。
+ */
+export function applyCoverPaletteChoice(palette: BaziReportPalette, choice: BaziCoverPalette | undefined): BaziReportPalette {
+  if (!choice || choice === "auto") return palette;
+  const { accentElement } = palette;
+  return {
+    element: choice,
+    ...(accentElement && accentElement !== choice ? { accentElement } : {}),
+    templateId: baziDefaultTemplateId(choice),
+    reasonZh: BAZI_USER_PALETTE_REASON_ZH,
+    chosenBy: "user",
   };
 }
 
