@@ -139,6 +139,7 @@
   font-size: 11px;
   letter-spacing: 0.04em;
 }
+.bz-sh__hint { font-size: 0.42em; font-weight: 400; letter-spacing: 0.05em; opacity: 0.75; margin-left: 0.3em; }
 .bz-sh__title {
   margin: 0;
   color: var(--bz-primary);

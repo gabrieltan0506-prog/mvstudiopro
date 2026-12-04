@@ -930,3 +930,16 @@ describe("文风与简体兜底", () => {
     expect(traditionalChars(JSON.stringify(events)).count).toBe(0);
   });
 });
+
+import { softenRelationshipPrivacy } from "./timingPoints";
+describe("感情隐私用词", () => {
+  it("暗桃花分两边说：单身异性缘好、已有伴侣人缘佳", () => {
+    expect(softenRelationshipPrivacy("暗桃花：暗地里的情缘、异性缘")).toBe("暗桃花：单身的，异性缘好；已有伴侣的，人缘佳");
+    expect(softenRelationshipPrivacy("已有伴侣的：外面的诱惑多")).toBe("已有伴侣的，人缘佳，往来的朋友多");
+    expect(softenRelationshipPrivacy("伴侣之间易有第三者")).toBe("已有伴侣的，人缘佳，往来的朋友多");
+  });
+  it("普通桃花与无关句子不改", () => {
+    expect(softenRelationshipPrivacy("单身的，桃花来得快，有人主动靠近")).toBe("单身的，桃花来得快，有人主动靠近");
+    expect(softenRelationshipPrivacy("另一半身体上要多照应")).toBe("另一半身体上要多照应");
+  });
+});

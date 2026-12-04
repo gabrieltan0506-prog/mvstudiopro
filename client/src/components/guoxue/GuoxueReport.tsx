@@ -193,7 +193,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         footerZh: label,
         body: (
           <>
-            <SectionHeader index={page.index} titleZh={label} noteZh={yearsNote} />
+            <SectionHeader index={page.index} titleZh={page.topic === "health" ? <>{label}<small className="bz-sh__hint">（以正规医疗诊断为依据）</small></> : label} noteZh={yearsNote} />
             <div data-guoxue-section={page.topic} data-state={page.section ? "done" : page.draft ? "writing" : "pending"}>
               {page.section ? (
                 <TopicMain section={page.section} showWindows={page.showWindows} showTail={page.showTail} />
@@ -215,7 +215,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         footerZh: `${label} · 可能事件应期`,
         body: (
           <>
-            <SectionHeader index={page.index} titleZh={`${label} · 可能事件应期`} noteZh={yearsNote} />
+            <SectionHeader index={page.index} titleZh={page.topic === "health" ? <>{label}<small className="bz-sh__hint">（以正规医疗诊断为依据）</small> · 可能事件应期</> : `${label} · 可能事件应期`} noteZh={yearsNote} />
             <div className="bz-stack" data-guoxue-timing={page.topic}>
               <TopicTail section={page.section} showWindows={page.showWindows} />
             </div>

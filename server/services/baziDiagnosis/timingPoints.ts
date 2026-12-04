@@ -1415,7 +1415,23 @@ const stripLead = (s: string, re: RegExp) => s.replace(re, "").trim();
 /**
  * 取舍并成句（规则见上）。返回进提示词的要点（≤ max 条）、事件草稿、要进原因的起因、被丢掉的事件原文（存档）。
  */
+/** 感情隐私用词：桃花、暗桃花只说「单身的异性缘好、已有伴侣的人缘佳」，不写外遇、第三者、暗地里的感情这类字眼 */
+const PRIVACY_WORD_RE = /外遇|婚外情?|第三者|第三方|出轨|偷情|小三|地下情|情人|暗地里的?情缘|暗地里的?感情|暗中的?感情|外面有(?:人|感情|情)|诱惑|离意|外人的份/;
+export function softenRelationshipPrivacy(text: string): string {
+  const t = String(text || "");
+  const partnerSide = /已有伴侣的|已婚的/.test(t) || (!/单身的|未婚的/.test(t) && EVENT_PARTNER_RE.test(t.replace(/暗桃花/g, "")));
+  if (!/暗桃花/.test(t) && !PRIVACY_WORD_RE.test(t) && !(partnerSide && /桃花/.test(t))) return t;
+  const m = /^([^：:。；，]{1,16})[：:]\s*/.exec(t);
+  const lead = m && !/单身的|未婚的|已有伴侣的|已婚的/.test(m[1]) ? `${m[1].trim()}：` : "";
+  const single = /单身的|未婚的/.test(t);
+  const partner = /已有伴侣的|已婚的/.test(t) || (!single && EVENT_PARTNER_RE.test(t.replace(/暗桃花/g, "")));
+  if (partner && !single) return `${lead}已有伴侣的，人缘佳，往来的朋友多`;
+  if (single && !partner) return `${lead}单身的，异性缘好`;
+  return `${lead}单身的，异性缘好；已有伴侣的，人缘佳`;
+}
+
 export function composeEventTexts(topic: BaziTopic, items: readonly EventItem[], max: number): { eventPoints: string[]; eventZh: string; causes: string[]; dropped: string[] } {
+  if (topic === "relationship") items = items.map((e) => { const t = softenRelationshipPrivacy(e.text); return t === e.text ? e : { ...e, text: t, cls: classifyEvent(t) }; });
   // 感情：一条里先说桃花、再说「已有伴侣的…」的，拆成两条分归两边
   const expanded: EventItem[] = [];
   items.forEach((e) => {
