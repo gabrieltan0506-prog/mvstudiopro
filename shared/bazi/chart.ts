@@ -3,7 +3,7 @@
  */
 import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { STEM_ELEMENT, stemYinYang, type Branch, type Element, type Stem, type YinYang } from "./constants";
-import { annualPillar, computeLuck, makePillarDetail, type Gender, type LuckInfo, type LuckPillar } from "./luck";
+import { annualPillar, computeLuck, makePillarDetail, monthAsLuckPillar, type Gender, type LuckInfo, type LuckPillar } from "./luck";
 import { resolveChinaDst, type ChinaDstPeriod } from "./chinaDst";
 import { gregorianToLunar, lunarToGregorian, type LunarDateInfo } from "./lunar";
 import {
@@ -27,7 +27,7 @@ import {
 import type { TombLayerSnapshot, TombState } from "./tombState";
 import type { FillVirtualEvent, VirtualStemInfo } from "./xushi";
 import type { ChangshengInfo } from "./changsheng";
-import { luckLayersOf, luckPartsOrBoth, luckSegmentInfos, type LuckSegmentInfo, type TimingOptions } from "./timing";
+import { luckEarlyEntryOf, luckLayersOf, luckPartsOrBoth, luckSegmentInfos, type LuckSegmentInfo, type TimingOptions } from "./timing";
 export type { LuckSegmentInfo } from "./timing";
 
 /** 排盘输入 */
@@ -173,7 +173,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.8.1";
+export const ENGINE_VERSION = "bazi-engine/1.9.0";
 
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
@@ -343,6 +343,16 @@ export interface YearContext {
   /** 是否尚未起运（童限） */
   beforeFirstLuck: boolean;
   /**
+   * 起运之前以月柱当大运（1.9.0 起，站长 2026-12-04 定案）：未起运且有大运表的年份为原局月柱（step = 0），否则 null。
+   * 关系、墓库、成局等的大运层即取此柱（干支两半都看）；流年照常。规则层「所行大运」取 luckAfterTransition ?? luckEarlyEntry ?? luck ?? monthAsLuck。
+   */
+  monthAsLuck: LuckPillar | null;
+  /**
+   * 进气（1.9.0 起，站长 2026-12-04 定案）：交运前一年的流年带来下步运的字（干或支）时为下步运，这一年按提前进入下步运
+   * （前五年，运干当令）处理；否则 null。交运前后（交运前一年）的应期信号照旧只算一次。
+   */
+  luckEarlyEntry: LuckPillar | null;
+  /**
    * 原局 + 大运 + 流年 中，涉及大运或流年的关系。
    * 1.8.1 起按分运（取法总则第 11 条）：只用当令那一半的大运柱检测（见 luckLayers）——前五年不看运支、后五年不看运干，
    * 不当令那一半参与的关系、凑成的局、所在库的开闭都不出现；交运之年 / 干转支之年两段的大运柱都参与，
@@ -430,7 +440,17 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       return rest;
     };
     const annual = annualPillar(y, dm);
-    const current = transition ?? luck;
+    let early: (LuckPillar & { relationsWithNatal?: RelationSet }) | null = null;
+    if (!transition) {
+      try {
+        const e = luckEarlyEntryOf(chart, y, timingOptions);
+        early = e ? steps.find((s) => s.step === e.step) ?? null : null;
+      } catch {
+        early = null;
+      }
+    }
+    const monthAsLuck = !luck && !transition && !early && steps.length ? monthAsLuckPillar(chart) : null;
+    const current = transition ?? early ?? luck;
     // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本干支年内每段只放当令那一半的大运柱（luckLayersOf）
     let lk: ReturnType<typeof luckLayersOf> | null = null;
     try {
@@ -449,6 +469,8 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       luck: strip(luck),
       luckAfterTransition: strip(transition),
       beforeFirstLuck: !luck && !transition,
+      monthAsLuck,
+      luckEarlyEntry: strip(early),
       relations: detectRelationsWithExternal(natal, external, relOpts),
       luckParts,
       luckSegments: lk ? luckSegmentInfos(lk.segments, y) : [],
@@ -456,7 +478,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       tombs: detectTombs(all, chart.input.earthTomb),
       luRen: detectLuRen(all, chart.input.yinRenMode),
       void: detectVoid(all, { day: chart.pillars.day.index, year: chart.pillars.year.index }),
-      ...detectExtrasWithExternal(natal, external, extrasOpts),
+      ...withoutMonthSelfEcho(detectExtrasWithExternal(natal, external, extrasOpts), !!monthAsLuck),
       ...detectLayerStructure(chart, external, external),
       fromTomb: detectFromTomb(natal, external),
     });
@@ -464,6 +486,13 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
   return out;
 }
 
+
+/** 月柱当大运时，大运层与原局月柱是同一柱：去掉二者之间的伏吟（月柱不与自己作用） */
+export function withoutMonthSelfEcho<T extends { fuyin: FuyinFanyin[] }>(ex: T, monthAsLuck: boolean): T {
+  if (!monthAsLuck) return ex;
+  const self = (f: FuyinFanyin) => f.members.some((m) => m.position === "luck") && f.members.some((m) => m.position === "month");
+  return { ...ex, fuyin: ex.fuyin.filter((f) => !self(f)) };
+}
 
 function chinaDstConvention(d: ChinaDstInfo): string {
   if (d.skippedExplicitOffset) return "已启用中国大陆夏令时自动换算，但调用方显式提供了时区偏移，按所给偏移排盘，未自动换算";

@@ -165,3 +165,23 @@ export function computeLuck(args: {
 export function annualPillar(year: number, dayMaster: Stem): PillarDetail & { year: number } {
   return { year, ...makePillarDetail(yearGanzhiIndex(year), dayMaster) };
 }
+
+/** 起运之前以月柱当大运时所用的步数（1.9.0 起，站长 2026-12-04 定案） */
+export const MONTH_AS_LUCK_STEP = 0;
+
+/**
+ * 起运之前当大运用的月柱（1.9.0 起，取法：起运之前以月柱当大运看，流年照常）。step = 0；起止年为近似（止于首步交运前一年）。
+ * 无大运表时为 null。
+ */
+export function monthAsLuckPillar(chart: {
+  pillars: { month: { index: number } };
+  dayMaster: { stem: Stem };
+  luck?: { steps: ReadonlyArray<{ startYear: number }> } | null;
+}): LuckPillar | null {
+  const first = chart.luck?.steps?.[0];
+  if (!first) return null;
+  return {
+    ...makePillarDetail(chart.pillars.month.index, chart.dayMaster.stem), step: MONTH_AS_LUCK_STEP, startLocal: "",
+    startYear: first.startYear - 10, endYear: first.startYear - 1, startAgeExact: 0, startAgeNominal: 1,
+  };
+}

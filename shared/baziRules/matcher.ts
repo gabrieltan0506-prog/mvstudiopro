@@ -30,7 +30,7 @@
 import {
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectExtrasWithExternal,
   detectRelationsWithExternal, detectTimingSignals, findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext,
-  luckPartsInEffect, luckTransitionWindow, luckTransitionZh, DEFAULT_LUCK_TRANSITION_YEARS, natalPillarsOf, normalizeExtrasOptions, relationOptionsOf, structureOptionsOf,
+  MONTH_AS_LUCK_STEP, isTaiSuiMinor, luckPartsInEffect, luckTransitionWindow, luckTransitionZh, DEFAULT_LUCK_TRANSITION_YEARS, natalPillarsOf, normalizeExtrasOptions, relationOptionsOf, structureOptionsOf,
   type BaziBasis, type BaziChart, type Branch, type MonthContext, type PositionedPillar, type Stem, type TenGod, type TimingOptions,
   type TimingSignal, type TriggerDayGroup, type YearContext,
 } from "../bazi";
@@ -448,6 +448,12 @@ function luckPartsOfCtx(ctx: BaziFactContext): CtxLuckParts | null {
   }
   const hit = m.get(key);
   if (hit) return hit;
+  if (luck.step === MONTH_AS_LUCK_STEP) {
+    // 起运之前以月柱当大运：干支两半都看
+    const v0: CtxLuckParts = { parts: ["stem", "branch"], mode: "whole", uncertain: false };
+    m.set(key, v0);
+    return v0;
+  }
   const r = luckPartsInEffect(ctx.chart, at, luck.step, ctx.timing);
   const v: CtxLuckParts = { parts: r.parts, mode: r.mode, uncertain: r.uncertain };
   m.set(key, v);
@@ -461,11 +467,13 @@ const PART_ZH = { stem: "前五年，运干当令", branch: "后五年，运支�
  * 只看当令部分（parts）：分运时前五年只看运干、后五年只看运支，干转支的那一年两半都看（1.6.0 起）。
  */
 function luckTouches(
-  chart: BaziChart, luck: { stem: Stem; branch: Branch; ganzhi: string }, targets: BaziNatalChar[], timing: TimingOptions | undefined,
+  chart: BaziChart, luck: { stem: Stem; branch: Branch; ganzhi: string; step?: number }, targets: BaziNatalChar[], timing: TimingOptions | undefined,
   parts: ReadonlyArray<"stem" | "branch"> = ["stem", "branch"],
 ): { touches: string[]; pending: string[] } {
   const layer: PositionedPillar = { position: "luck", stem: luck.stem, branch: luck.branch };
-  const isT = (pos: string, kind: "stem" | "branch") => targets.some((t) => t.position === pos && t.kind === kind);
+  // 起运之前以月柱当大运：月柱不对自己到位、不与自己作用
+  const monthAsLuck = (luck as { step?: number }).step === MONTH_AS_LUCK_STEP;
+  const isT = (pos: string, kind: "stem" | "branch") => !(monthAsLuck && pos === "month") && targets.some((t) => t.position === pos && t.kind === kind);
   const stemOn = parts.indexOf("stem") >= 0;
   const branchOn = parts.indexOf("branch") >= 0;
   const out: string[] = [];
@@ -1127,6 +1135,10 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       for (const r of lc.relations.branches) {
         if (!PALACE_RELATIONS.includes(r.type) || !r.members.some((m) => m.position === pos)) continue;
         if (r.conditionStatus === "notMet" || r.conditionStatus === "pending") continue;
+        // 冲 / 穿太岁（流年冲或穿年支）力量小、不作重大应事，不计宫动；年支是本规则相关的字（做功 / 触发之字）时照常（站长 2026-12-04 定案）
+        if (isTaiSuiMinor(r) && !isRel({ position: "year", kind: "branch" })) continue;
+        // 穿得轻（被穿一方所属五行在盘中很弱）：只算小波动，不计宫动（站长 2026-12-04 定案）
+        if (r.type === "harm" && r.harmWeight === "light") continue;
         const hitPal = r.members.filter((m) => (pal as string[]).includes(m.position));
         if (hitPal.length) palEv.push(`${label}支${pillar.branch}与${hitPal.map((m) => charZh({ position: m.position, kind: "branch", char: m.char })).join("、")}（宫）${r.name}`);
       }

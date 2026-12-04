@@ -80,9 +80,9 @@ export function prepareBaziChart(input: BaziDiagnosisInput, nowMs: number): Bazi
   return { chart, years, spanYears: years.map((y) => y.year), startYear, ...(range.luckStep ? { luckStep: range.luckStep } : {}) };
 }
 
-/** 某年实际所行大运（交运年取新运）。 */
+/** 某年实际所行大运（交运年取新运；进气之年取下步运，引擎 1.9.0 起）。起运之前以月柱当大运的不在此列（beforeFirstLuck 另给）。 */
 export function activeLuckOf(y: YearContext) {
-  return y.luckAfterTransition ?? y.luck;
+  return y.luckAfterTransition ?? y.luckEarlyEntry ?? y.luck;
 }
 
 /** 某年这步运当令的一半：stem = 前五年、branch = 后五年、switch = 干转支之年（两半各管一段）、whole = 十年统看 */

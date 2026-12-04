@@ -60,7 +60,8 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *   · 寅巳申拆开各论（主体系）：寅巳按穿、巳申按合、寅申按冲；不列寅巳申三刑；
  *   · 子卯只论破不论刑；没有自刑（主体系）；
  *   · 相破只有子卯、卯午两组（主体系）：子卯有条件，见 {@link BranchRelation.conditionStatus}；卯午 1.7.0 起相见即破；
- *   · 六穿：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件，标「条件待判」（主体系）；
+ *   · 六穿：子未、丑午见面就穿；酉戌有条件，标「条件待判」（主体系）；寅巳、卯辰、申亥两字相邻（原局相邻柱）或运岁来字与原局字
+ *     力量到位才穿，否则标条件不成立（notMet，effective = false）并写明原因（1.9.0 起，站长 2026-12-04 定案）；
  *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（1.8.0 起缺省 anyTwo：三合局中任意两字即成拱，含运岁来的字；
  *     站长 2026-12-04 定案。旧的「相邻或都在旺点」保留为 adjacentOrWang 选项）。
  *   · 大运与流年（流月）之间干支不互相作用（1.8.0 起，站长 2026-12-04 定案），见 {@link RelationOptions.luckAnnualInteraction}。
@@ -147,6 +148,67 @@ export function isLuckFlowPair(members: readonly RelationMember[]): boolean {
   const flow = (p: Position) => p === "annual" || p === "monthFlow";
   return (a === "luck" && flow(b)) || (b === "luck" && flow(a));
 }
+
+/** 冲太岁的说明（1.9.0 起） */
+export const TAI_SUI_NOTE = "流年冲或穿年支（冲太岁 / 穿太岁）：力量小，不作重大应事；冲到日支或做功的字照常论（站长 2026-12-04 定案）";
+
+/** 是否为流年支冲原局年支（冲太岁）：六冲，成员恰为 流年 与 原局年 两位 */
+export function isTaiSuiClash(r: { type: string; members: readonly { position: Position | string }[] }): boolean {
+  if (r.type !== "sixClash" || r.members.length !== 2) return false;
+  const ps = r.members.map((m) => m.position);
+  return ps.indexOf("annual") >= 0 && ps.indexOf("year") >= 0;
+}
+
+/** 是否为流年支穿（害）原局年支（穿太岁，1.9.0 起与冲太岁同样处理，站长 2026-12-04 定案） */
+export function isTaiSuiHarm(r: { type: string; members: readonly { position: Position | string }[] }): boolean {
+  if (r.type !== "harm" || r.members.length !== 2) return false;
+  const ps = r.members.map((m) => m.position);
+  return ps.indexOf("annual") >= 0 && ps.indexOf("year") >= 0;
+}
+
+/** 冲 / 穿太岁：力量小、不作重大应事（1.9.0 起） */
+export function isTaiSuiMinor(r: { type: string; members: readonly { position: Position | string }[] }): boolean {
+  return isTaiSuiClash(r) || isTaiSuiHarm(r);
+}
+
+/** 「穿」另称「害」的两组（产品文字写「穿（害）」，读文字时「穿」「害」「穿（害）」都认；站长 2026-12-04 定案）：子未、申亥 */
+export const HARM_ALSO_HAI: ReadonlyArray<readonly [Branch, Branch]> = [["子", "未"], ["申", "亥"]];
+
+/** 两支是否为「穿」也可称「害」的组（子未、申亥） */
+export function harmAlsoHai(a: string, b: string): boolean {
+  return HARM_ALSO_HAI.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+}
+
+/** 产品文字里地支相穿的说法：子未、申亥写「穿（害）」，其余（丑午、酉戌、卯辰、寅巳）只写「穿」 */
+export function harmWordZh(a: string, b: string): "穿（害）" | "穿" {
+  return harmAlsoHai(a, b) ? "穿（害）" : "穿";
+}
+
+/** 穿得轻的说明 */
+export const HARM_LIGHT_NOTE = "穿的轻重看力量（站长 2026-12-04 定案）：被穿一方所属五行在盘中很弱，穿只是名称，只算小波动";
+
+/**
+ * 穿的轻重（1.9.0 起，站长 2026-12-04 定案：穿的轻重看力量）。引擎没有整盘五行旺衰口径（strength 只做两方区间比较），
+ * 按最简可算口径判「被穿一方所属五行在盘中很弱」：原局月令既不是该五行、也不生该五行，且原局八字（天干 + 地支本气）
+ * 除被穿之字本身外该五行至多一个 → light（只算小波动）；否则 normal。
+ */
+export function harmWeightOf(harmed: PositionedPillar, pillars: readonly PositionedPillar[]): { weight: "light" | "normal"; note: string } {
+  const el = BRANCH_ELEMENT[harmed.branch];
+  const natal = pillars.filter((p) => isNatalPosition(p.position));
+  const month = natal.find((p) => p.position === "month");
+  const monthEl = month ? BRANCH_ELEMENT[month.branch] : null;
+  const monthHelps = monthEl === el || (monthEl !== null && GENERATES_OF[monthEl] === el);
+  let n = 0;
+  for (const p of natal) {
+    if (STEM_ELEMENT[p.stem] === el) n++;
+    if (p.position !== harmed.position && BRANCH_ELEMENT[p.branch] === el) n++;
+  }
+  if (!monthHelps && n <= 1) return { weight: "light", note: `被穿的${harmed.branch}（${el}）在盘中弱（月令${month?.branch ?? "未知"}不帮${el}，原局另有${el}字${n}个），穿得轻，只算小波动` };
+  return { weight: "normal", note: `被穿的${harmed.branch}（${el}）在盘中不弱` };
+}
+
+/** 五行相生：键生值 */
+const GENERATES_OF: Readonly<Record<Element, Element>> = { 木: "火", 火: "土", 土: "金", 金: "水", 水: "木" };
 
 /** 运岁之间不作用的说明 */
 export const LUCK_ANNUAL_NOTE = "大运与流年（流月）之间干支不互相作用，此关系列出但不生效（站长 2026-12-04 定案）";
@@ -272,6 +334,17 @@ export interface BranchRelation {
    * 太寒或某方太多时 heavy（破得重），否则 normal。判定见 {@link maoWuDestructionSeverity}。
    */
   severity?: DestructionSeverity;
+  /**
+   * 冲太岁（1.9.0 起，站长 2026-12-04 定案）：流年支冲或穿（害）原局年支时为 "minor"——力量小，不作重大应事；
+   * 冲日支（自身）或做功的字照常论（由上层按字判，见 {@link TAI_SUI_NOTE}）。只是标注，关系照常列出、照常生效。
+   */
+  taiSui?: "minor";
+  /**
+   * 穿的轻重（1.9.0 起，只在 mangpai 口径、成立或待判的穿上给出；见 {@link harmWeightOf}）：light = 被穿一方所属五行在盘中很弱，
+   * 只算小波动；normal = 一般。
+   */
+  harmWeight?: "light" | "normal";
+  harmWeightNote?: string;
   /** combineEffect 所据的力量比较：卯一方、戌一方的区间与倍数 k（A = 卯强，B = 戌强） */
   combineForce?: { mao: { lo: number; hi: number }; xu: { lo: number; hi: number }; k: number; result: "A" | "B" | "undetermined" };
 }
@@ -368,6 +441,8 @@ export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]
 /**
  * mangpai 口径有条件相穿（主体系）：[可穿者, 被穿者, 条件说明]。
  * 方向按主体系：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
+ * 1.9.0 起（站长 2026-12-04 定案）：寅巳、卯辰、申亥按 {@link BRANCH_HARMS_ADJACENT_OR_FORCE} 判（两字相邻或力量到位才穿）；
+ * 酉戌照旧标「条件待判」。
  */
 export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, string]> = [
   ["寅", "巳", "须寅为湿木才穿，巳不穿寅"],
@@ -375,6 +450,34 @@ export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, s
   ["申", "亥", "须申极旺、亥弱才穿，亥不穿申，基本不穿"],
   ["酉", "戌", "燥则戌克酉、戌旁有水则戌生酉、金水旺才酉穿戌"],
 ];
+/**
+ * 两字相邻或力量到位才穿的三组（1.9.0 起，站长 2026-12-04 定案）：[可穿者, 被穿者]。
+ * - 原局两字：相邻柱即穿（conditionStatus = holds）；隔柱不穿（notMet，effective = false）。
+ * - 运岁来的字与原局字（跨层）：按引擎力量口径（strength.branchPartyForce + compareForce，倍数 k 缺省 1.5）比，
+ *   可穿者一方明显强为力量到位（holds）；被穿者一方强或比不出来为不穿（notMet）。
+ */
+export const BRANCH_HARMS_ADJACENT_OR_FORCE: ReadonlyArray<readonly [Branch, Branch]> = [["寅", "巳"], ["卯", "辰"], ["申", "亥"]];
+
+/**
+ * 寅巳、卯辰、申亥相穿的条件（1.9.0 起，站长 2026-12-04 定案：两字相邻，或力量到位）。
+ * x 为可穿者、y 为被穿者；pillars 为参与检测的全部柱（力量只计原局字，岁运字本身不计分）。
+ */
+export function harmAdjacentOrForce(
+  x: PositionedPillar, y: PositionedPillar, pillars: readonly PositionedPillar[], k: number = DEFAULT_FORCE_RATIO,
+): { status: RelationConditionStatus; note: string } {
+  const d = pillarDistance(x.position, y.position);
+  if (d !== "crossLayer") {
+    return d === "adjacent"
+      ? { status: "holds", note: `${x.branch}${y.branch}相邻，按穿论` }
+      : { status: "notMet", note: `${x.branch}${y.branch}在原局不相邻，不穿` };
+  }
+  const fx = branchPartyForce(x, BRANCH_ELEMENT[x.branch], pillars, [y.position]);
+  const fy = branchPartyForce(y, BRANCH_ELEMENT[y.branch], pillars, [x.position]);
+  const r = compareForce(fx, fy, k);
+  const range = `${x.branch}一方 ${fx.lo}–${fx.hi} 对 ${y.branch}一方 ${fy.lo}–${fy.hi}`;
+  if (r === "A") return { status: "holds", note: `运岁来字与原局字力量到位（${range}），${x.branch}穿${y.branch}` };
+  return { status: "notMet", note: r === "B" ? `${y.branch}一方力量更强（${range}），不穿` : `力量比不出来（${range}），不算力量到位，不穿` };
+}
 /** 拱：三合两端拱中神 [字1, 字2, 拱出之中神, 五行]（主体系） */
 export const BRANCH_ARCHES: ReadonlyArray<readonly [Branch, Branch, Branch, Element]> = [
   ["申", "辰", "子", "水"], ["亥", "未", "卯", "木"], ["寅", "戌", "午", "火"], ["巳", "丑", "酉", "金"],
@@ -384,7 +487,7 @@ const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 
 const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
 const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组；子卯平时论相生，太寒、太多才成破；卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
-const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥、酉戌有条件相穿";
+const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；酉戌有条件相穿";
 const BASIS_ARCH = "三合局中任意两字即成拱，不要求相邻或同在月支时支，含运岁来的字（站长 2026-12-04 定案，缺省 anyTwo）；旧口径「两字相邻或都在旺点、亥未见面就拱」保留为 adjacentOrWang 选项";
 
 /** 冬令（局寒的月令）：亥子丑 */
@@ -642,10 +745,12 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
         for (const [x, y, note] of BRANCH_HARMS_CONDITIONAL) {
           if (!samePair(A, B, x, y)) continue;
           const xFirst = A === x;
+          const adjOrForce = BRANCH_HARMS_ADJACENT_OR_FORCE.some(([p, q]) => p === x && q === y);
+          const c = adjOrForce ? harmAdjacentOrForce(xFirst ? a : b, xFirst ? b : a, pillars) : { status: "pending" as const, note: `条件待判：${note}` };
           out.push({
             type: "harm", name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"], members,
             from: xFirst ? a.position : b.position, to: xFirst ? b.position : a.position,
-            conditionStatus: "pending", conditionNote: `条件待判：${note}`, basis: BASIS_HARM,
+            conditionStatus: c.status, conditionNote: c.note, basis: BASIS_HARM,
           });
         }
       } else {
@@ -702,6 +807,14 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     withDistance(r);
     if (forceEffective.has(r)) r.effective = true;
     if (r.conditionStatus === "notMet") r.effective = false;
+    if (mangpai && isTaiSuiMinor(r)) r.taiSui = "minor";
+    if (mangpai && r.type === "harm" && r.conditionStatus !== "notMet") {
+      // 被穿一方：有方向的取 to，见面就穿（子未、丑午）两字都看，取较弱的一方
+      const cands = r.to !== undefined ? r.members.filter((m) => m.position === r.to) : r.members;
+      const ws = cands.map((m) => harmWeightOf(pillars.find((p) => p.position === m.position && p.branch === m.char)!, pillars));
+      const w = ws.find((x) => x.weight === "light") ?? ws[0];
+      if (w) { r.harmWeight = w.weight; r.harmWeightNote = w.note; }
+    }
     // 运岁之间不互相作用（站长 2026-12-04 定案）：两两关系标不生效、不按合化论；拱与成局（三合 / 三会 / 三刑）不受影响
     if (!luckAnnual && markLuckFlow(r)) return r;
     if (markLuckHalf(r, opts.luckParts)) return r;

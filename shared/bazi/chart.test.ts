@@ -316,11 +316,16 @@ describe("流年 getYearsContext", () => {
     expect(ys[0].luck?.step).toBe(2);
     for (const y of ys.slice(1)) expect(y.luck?.step).toBe(3);
   });
-  it("起运前为童限：luck 为 null", () => {
-    const [y] = getYearsContext(c, { year: first.startYear - 1 });
+  it("起运前为童限：luck 为 null；以月柱当大运（monthAsLuck），流年照常", () => {
+    const [y] = getYearsContext(c, { year: first.startYear - 2 });
     expect(y.beforeFirstLuck).toBe(true);
     expect(y.luck).toBeNull();
-    expect(y.relations.branches.every((r) => r.members.some((m) => m.position === "annual"))).toBe(true);
+    expect(y.monthAsLuck?.ganzhi).toBe(c.pillars.month.ganzhi);
+    expect(y.monthAsLuck?.step).toBe(0);
+    expect(y.luckLayers).toEqual([{ position: "luck", stem: c.pillars.month.stem, branch: c.pillars.month.branch }]);
+    expect(y.relations.branches.every((r) => r.members.some((m) => m.position === "annual" || m.position === "luck"))).toBe(true);
+    // 月柱当大运不与原局月柱自身作伏吟
+    expect(y.fuyin.some((f) => f.members.some((m) => m.position === "luck") && f.members.some((m) => m.position === "month"))).toBe(false);
   });
   it("关系只保留涉及大运或流年者", () => {
     for (const y of getYearsContext(c, { luckStep: 2 })) {

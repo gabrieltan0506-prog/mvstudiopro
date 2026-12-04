@@ -24,6 +24,7 @@ import {
   type TombState,
   type VoidInfo,
   type YearContext,
+  harmWordZh,
 } from "../../../shared/bazi";
 import type { BaziNatalStructure, BaziStructureGroup, BaziStructureRow } from "../../../shared/baziDiagnosis";
 import { BAZI_INSIDE_PILLARS, BAZI_OUTSIDE_PILLARS } from "./constants";
@@ -109,7 +110,7 @@ function archedChar(a: string, b: string): string | null {
   return null;
 }
 
-/** 一条地支关系的简称（如「巳申合」「卯酉冲」「寅巳穿」「丑戌刑」） */
+/** 一条地支关系的简称（如「巳申合」「卯酉冲」「申亥穿（害）」「寅巳穿」「丑戌刑」；只有子未、申亥写「穿（害）」） */
 export function branchRelationLabelZh(r: BranchRelation): string {
   const chars = sortMembers(r.members).map((m) => m.char).join("");
   const el = r.element ? `（${r.element}）` : "";
@@ -128,7 +129,7 @@ export function branchRelationLabelZh(r: BranchRelation): string {
     case "triplePunishment": return `${chars}三刑`;
     case "punishment": return `${chars}刑`;
     case "selfPunishment": return `${chars}自刑`;
-    case "harm": return `${chars}穿`;
+    case "harm": { const ms = r.members; return `${chars}${ms.length === 2 ? harmWordZh(ms[0]!.char, ms[1]!.char) : "穿"}`; }
     case "destruction": return `${chars}破`;
     default: return `${chars}${r.name}`;
   }
@@ -193,7 +194,9 @@ function hiddenCombineRow(h: HiddenCombine): BaziStructureRow {
   const positions = h.members.map((m) => m.position);
   const [m0, m1] = h.members;
   const note = h.stemPairs.map((p) => `${m0!.char}中${p.a.stem}（${p.a.role}）合${m1!.char}中${p.b.stem}（${p.b.role}），五合属${p.element}`).join("；");
-  return { labelZh: hiddenCombineLabelZh(h), membersZh: membersZh(h.members, "branch"), sideZh: sideZh(positions), distanceZh: natalDistanceZh(positions), statusZh: "—", noteZh: note };
+  // 子巳不相邻（站长 2026-12-04 定案）：暗合不作确定事实，可能论子克巳
+  const statusZh = h.conditionStatus === "pending" ? "不相邻，暗合待定（或论子克巳）" : "—";
+  return { labelZh: hiddenCombineLabelZh(h), membersZh: membersZh(h.members, "branch"), sideZh: sideZh(positions), distanceZh: natalDistanceZh(positions), statusZh, noteZh: h.conditionStatus === "pending" ? `${note}；${h.tentativeControl?.noteZh ?? ""}` : note };
 }
 
 function selfCombineRow(s: SelfCombine): BaziStructureRow {
@@ -339,7 +342,7 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       g("arch", "地支合", "拱", br("archCombine")),
       g("punishment", "刑冲穿破", "刑", br("triplePunishment", "punishment", "selfPunishment")),
       g("clash", "刑冲穿破", "冲", br("sixClash")),
-      g("harm", "刑冲穿破", "穿（害）", br("harm")),
+      g("harm", "刑冲穿破", "穿", br("harm")),
       g("destruction", "刑冲穿破", "破", br("destruction")),
       g("luRen", "禄刃", "禄刃", (n.luRen ?? []).filter((h) => isNatal(String(h.stemPosition)) && isNatal(String(h.branchPosition))).map(luRenRow)),
       g("tomb", "墓库", "墓库及开闭", tombRows.length ? tombRows : fallbackTombs, "原局没有辰戌丑未"),
@@ -400,7 +403,8 @@ export function addRelationsToIndex(
   // 运岁之间、大运自合、大运不当令一半的关系不算出处（模型据此写断语也不放行）
   for (const r of src.relations?.stems ?? []) if (!isHiddenFromWriter(r)) index.entries.push({ families: stemFamilies(r), chars: r.members.map((m) => m.char) });
   for (const r of src.relations?.branches ?? []) if (!isHiddenFromWriter(r)) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
-  for (const h of src.hiddenCombines ?? []) if (!isHiddenFromWriter(h)) index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
+  // 子巳不相邻的暗合待定，不作出处（成文不得把它写成确定的暗合）
+  for (const h of src.hiddenCombines ?? []) if (!isHiddenFromWriter(h) && h.conditionStatus !== "pending") index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
   for (const s of src.selfCombines ?? []) if (!isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
   return index;
 }
@@ -447,7 +451,9 @@ export function externalRelationLinesZh(src: { relations?: RelationSet; hiddenCo
   for (const r of src.relations?.branches ?? []) {
     if (!ext(r.members) || isHiddenFromWriter(r)) continue;
     const st = statusOf(r);
-    out.push(`${branchRelationLabelZh(r)}：${membersZh(r.members, "branch")}${st === "生效" ? "" : `（${st}）`}${when(r.members, "branch")}`);
+    const taiSui = (r.taiSui === "minor" ? `（${r.type === "harm" ? (r.members.length === 2 ? harmWordZh(r.members[0]!.char, r.members[1]!.char) : "穿") : "冲"}太岁：力量小，不作重大应事）` : "")
+      + (r.type === "harm" && r.harmWeight === "light" ? "（穿得轻：被穿一方在盘中弱，只算小波动）" : "");
+    out.push(`${branchRelationLabelZh(r)}：${membersZh(r.members, "branch")}${st === "生效" ? "" : `（${st}）`}${taiSui}${when(r.members, "branch")}`);
   }
   for (const h of src.hiddenCombines ?? []) {
     if (!ext(h.members) || isHiddenFromWriter(h)) continue;

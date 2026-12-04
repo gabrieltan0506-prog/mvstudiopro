@@ -178,15 +178,35 @@ describe("六穿 [V4]", () => {
       expect(harm(B2(a, b)).map((r) => r.conditionStatus)).toEqual(["holds"]);
     }
   });
-  it("寅巳、卯辰、申亥、酉戌 有条件：pending，并标可穿方向（巳不穿寅、亥不穿申）", () => {
-    const cases: Array<[Branch, Branch, Branch]> = [["巳", "寅", "寅"], ["辰", "卯", "卯"], ["亥", "申", "申"], ["戌", "酉", "酉"]];
+  it("酉戌有条件：pending，并标可穿方向", () => {
+    const r = harm(B2("戌", "酉"));
+    expect(r).toHaveLength(1);
+    expect(r[0].conditionStatus).toBe("pending");
+    expect(r[0].conditionNote).toContain("条件待判");
+    expect(r[0].members.find((m) => m.position === r[0].from)!.char).toBe("酉");
+  });
+  it("寅巳、卯辰、申亥（站长 2026-12-04 定案）：原局相邻即穿，隔柱不穿（notMet、不生效、写明原因）；方向照旧（巳不穿寅、亥不穿申）", () => {
+    const cases: Array<[Branch, Branch, Branch]> = [["巳", "寅", "寅"], ["辰", "卯", "卯"], ["亥", "申", "申"]];
     for (const [a, b, from] of cases) {
-      const r = harm(B2(a, b));
-      expect(r).toHaveLength(1);
-      expect(r[0].conditionStatus).toBe("pending");
-      expect(r[0].conditionNote).toContain("条件待判");
-      expect(r[0].members.find((m) => m.position === r[0].from)!.char).toBe(from);
+      const apart = harm(B2(a, b));
+      expect(apart).toHaveLength(1);
+      expect([apart[0].conditionStatus, apart[0].effective]).toEqual(["notMet", false]);
+      expect(apart[0].conditionNote).toContain("不相邻");
+      expect(apart[0].members.find((m) => m.position === apart[0].from)!.char).toBe(from);
+      const near = harm(detectBranchRelations([{ position: "year", stem: "甲", branch: a }, { position: "month", stem: "甲", branch: b }]));
+      expect([near[0].conditionStatus, near[0].effective]).toEqual(["holds", true]);
+      expect(near[0].conditionNote).toContain("相邻");
     }
+  });
+  it("寅巳（跨层）：运岁来字与原局字按力量口径比，可穿者一方力量到位才穿，否则不穿并写明原因", () => {
+    const base = natal("庚子", "丙寅", "壬辰", "辛亥");
+    const ok = harm(detectRelationsWithExternal(base, [P("annual", "丁巳")]).branches).find((r) => r.members.some((m) => m.position === "annual"))!;
+    expect([ok.conditionStatus, ok.effective]).toEqual(["holds", true]);
+    expect(ok.conditionNote).toContain("力量到位");
+    const weak = natal("庚子", "丁巳", "壬辰", "辛亥");
+    const no = harm(detectRelationsWithExternal(weak, [P("annual", "丙寅")]).branches).find((r) => r.members.some((m) => m.position === "annual"))!;
+    expect([no.conditionStatus, no.effective]).toEqual(["notMet", false]);
+    expect(no.conditionNote).toContain("不穿");
   });
   it("[C] common 口径六害不带条件", () => {
     expect(harm(B2("寅", "巳", "common"))[0].conditionStatus).toBeUndefined();

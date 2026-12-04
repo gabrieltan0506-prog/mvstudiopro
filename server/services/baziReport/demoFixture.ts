@@ -55,10 +55,10 @@ export function demoBaziView(overrides: Partial<BaziDiagnosisView> = {}): BaziDi
     frame: {
       cover: {
         kickerZh: "命理细断 · 甲午大运",
-        titleZh: "灯下守井",
-        subtitleZh: "庚金坐库",
+        titleZh: "庚金坐库守成财",
+        subtitleZh: "乙庚相合 · 名先财后",
         taglineZh: "财在手边 · 名在门外",
-        couplet: { upperZh: "辰中藏水，井深自有源", lowerZh: "卯木生火，灯明不夜行", horizontalZh: "守静待时" },
+        couplet: { upperZh: "辰中藏水，乙庚相合守成财", lowerZh: "月令坐卯，丙辛合处见官星", horizontalZh: "守静待时" },
         metaLines: [
           { labelZh: "命造", textZh: "演示命例　丙子 · 辛卯 · 庚辰 · 乙酉" },
           { labelZh: "现运", textZh: "甲午（演示）" },

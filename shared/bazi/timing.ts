@@ -21,7 +21,8 @@ import {
 import type { BaziChart, YearQuery } from "./chart";
 import type { BaziChartFromPillars } from "./fromPillars";
 import { normalizeExtrasOptions, rootOf, type RootMode } from "./extras";
-import { addMonthsClamped, annualPillar, makePillarDetail } from "./luck";
+import { MONTH_AS_LUCK_STEP, addMonthsClamped, annualPillar, makePillarDetail } from "./luck";
+export { MONTH_AS_LUCK_STEP } from "./luck";
 import { MONTH_FLOW_POSITION } from "./months";
 import { dayGanzhiIndex, fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex, type PillarName } from "./pillars";
 import {
@@ -434,6 +435,14 @@ export interface LuckSegment {
   /** 按位置的半段：前五年 stem（运干）、后五年 branch（运支）；未起运为 null */
   positionalHalf: "stem" | "branch" | null;
   beforeFirstLuck: boolean;
+  /** 进气（1.9.0 起）：交运前一年的流年带来下步运的字，本段按提前进入下步运（前五年，运干当令）处理 */
+  earlyEntry?: LuckEarlyEntryBy;
+}
+
+/** 进气：流年带来下步运的哪个字（干或支） */
+export interface LuckEarlyEntryBy {
+  by: "stem" | "branch";
+  char: string;
 }
 
 /** 统看条件 */
@@ -560,7 +569,52 @@ function approxHalf(s: StepInfo, year: number): "stem" | "branch" {
   return year - s.startYear < 5 ? "stem" : "branch";
 }
 
-function segmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan): LuckSegment[] {
+/**
+ * 进气（1.9.0 起，站长 2026-12-04 定案）：只用在交接前后一年——交运前一年（下一干支年交运）的流年若带来下步运的字
+ * （流年干 = 下步运干，或流年支 = 下步运支），这一年就当提前进入下步运（前五年，运干当令）；其余年份维持前后五年。
+ * 交运年的判法与 getAnnualSpans 一致：有交运时刻按交运时刻落在哪个干支年，无交运时刻按交运所在公历年；起运年可能差一年的不判。
+ */
+function earlyEntryStep(
+  steps: readonly StepInfo[], precise: boolean, ganzhiYear: number, mode: YearBoundaryMode, tz: number,
+): { step: StepInfo; entry: LuckEarlyEntryBy } | null {
+  const idx = yearGanzhiIndex(ganzhiYear);
+  const st = STEMS[idx % 10];
+  const br = BRANCHES[idx % 12];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (s.startYearUncertain) continue;
+    const next = precise
+      ? s.startUtcMs! >= yearStartMs(ganzhiYear + 1, mode, tz) && s.startUtcMs! < yearStartMs(ganzhiYear + 2, mode, tz)
+      : s.startYear === ganzhiYear + 1;
+    if (!next) continue;
+    if (s.stem === st) return { step: s, entry: { by: "stem", char: st } };
+    if (s.branch === br) return { step: s, entry: { by: "branch", char: br } };
+    return null;
+  }
+  return null;
+}
+
+/** 某干支年是否进气（交运前一年的流年带来下步运的字，按提前进入下步运）；不进气为 null */
+export function luckEarlyEntryOf(chart: TimingChart, ganzhiYear: number, options: TimingOptions = {}): (LuckEarlyEntryBy & { step: number; ganzhi: string }) | null {
+  const o = normalizeTimingOptions(options);
+  const { steps, precise } = stepInfos(chart);
+  if (!steps.length) return null;
+  const e = earlyEntryStep(steps, precise, ganzhiYear, o.yearBoundary, tzOf(chart));
+  return e ? { ...e.entry, step: e.step.step, ganzhi: e.step.ganzhi } : null;
+}
+
+function segmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan, ctx?: { mode: YearBoundaryMode; tz: number }): LuckSegment[] {
+  const raw = rawSegmentsOf(steps, precise, sp);
+  if (!ctx || !steps.length) return raw;
+  // 进气：这一干支年内各段一律按下步运的前五年（运干当令）；交运年（含切换点）本身不改
+  const e = earlyEntryStep(steps, precise, sp.ganzhiYear, ctx.mode, ctx.tz);
+  if (!e) return raw;
+  if (!precise && sp.approxYear > sp.ganzhiYear) return raw; // 近似：年末子丑月已落在交运所在公历年，照原分段
+  if (precise && sp.t0 >= e.step.startUtcMs!) return raw;
+  return [{ from: raw[0].from, to: raw[raw.length - 1].to, luck: brief(e.step), positionalHalf: "stem", beforeFirstLuck: false, earlyEntry: e.entry }];
+}
+
+function rawSegmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan): LuckSegment[] {
   if (!steps.length) return [{ from: mark(sp.t0), to: mark(sp.t1), luck: null, positionalHalf: null, beforeFirstLuck: false }];
   if (precise) {
     const cuts: number[] = [];
@@ -682,7 +736,7 @@ export function luckHalfOf(chart: TimingChart, at: TimingPoint, options: TimingO
   const o = normalizeTimingOptions(options);
   const sp = resolvePoint(chart, at, o.yearBoundary);
   const { steps, precise } = stepInfos(chart);
-  const segments = segmentsOf(steps, precise, sp);
+  const segments = segmentsOf(steps, precise, sp, { mode: o.yearBoundary, tz: tzOf(chart) });
   const prim = primarySegment(segments, precise);
   const idx = yearGanzhiIndex(sp.ganzhiYear);
   const annual = { ganzhiYear: sp.ganzhiYear, stem: STEMS[idx % 10], branch: BRANCHES[idx % 12], ganzhi: STEMS[idx % 10] + BRANCHES[idx % 12] };
@@ -755,7 +809,7 @@ export function luckPartsInEffect(chart: TimingChart, at: TimingPoint, luckStep?
   const o = normalizeTimingOptions(options);
   const sp = resolvePoint(chart, at, o.yearBoundary);
   const { steps, precise } = stepInfos(chart);
-  const segments = segmentsOf(steps, precise, sp);
+  const segments = segmentsOf(steps, precise, sp, { mode: o.yearBoundary, tz: tzOf(chart) });
   const basis = TIMING_OPTION_BASIS.luckSplitMode;
   let s: StepInfo | null = null;
   if (luckStep === undefined || luckStep === null) {
@@ -811,6 +865,10 @@ export interface LuckSpanSegment {
   to: TimeMark | null;
   /** 按公历年近似（切换点不定） */
   approximate: boolean;
+  /** 起运之前（1.9.0 起，站长 2026-12-04 定案）：以原局月柱当大运，本段的大运层取月柱（干支两半都看） */
+  monthAsLuck?: boolean;
+  /** 进气（1.9.0 起）：交运前一年的流年带来下步运的字，按提前进入下步运（前五年）处理 */
+  earlyEntry?: LuckEarlyEntryBy;
 }
 
 /**
@@ -824,7 +882,7 @@ export function luckLayersOf(chart: TimingChart, at: TimingPoint, options: Timin
   const o = normalizeTimingOptions(options);
   const sp = resolvePoint(chart, at, o.yearBoundary);
   const { steps, precise } = stepInfos(chart);
-  const segs = segmentsOf(steps, precise, sp);
+  const segs = segmentsOf(steps, precise, sp, { mode: o.yearBoundary, tz: tzOf(chart) });
   const segments: LuckSpanSegment[] = [];
   const layers: PositionedPillar[] = [];
   const seen: string[] = [];
@@ -839,7 +897,21 @@ export function luckLayersOf(chart: TimingChart, at: TimingPoint, options: Timin
       }
       parts = whole || !g.positionalHalf ? ["stem", "branch"] : [g.positionalHalf];
     }
-    segments.push({ luck: g.luck, parts, from: g.from, to: g.to, approximate: !precise || (g.luck?.startYearUncertain ?? false) });
+    const monthAsLuck = !g.luck && g.beforeFirstLuck;
+    if (monthAsLuck) parts = ["stem", "branch"];
+    segments.push({
+      luck: g.luck, parts, from: g.from, to: g.to, approximate: !precise || (g.luck?.startYearUncertain ?? false),
+      ...(monthAsLuck ? { monthAsLuck: true } : {}), ...(g.earlyEntry ? { earlyEntry: g.earlyEntry } : {}),
+    });
+    if (monthAsLuck) {
+      // 起运之前：以月柱当大运（流年照常）
+      if (seen.indexOf("month") < 0) {
+        seen.push("month");
+        const m = chart.pillars.month;
+        layers.push({ position: "luck", stem: m.stem, branch: m.branch });
+      }
+      continue;
+    }
     if (!g.luck) continue;
     const only = parts.length === 1 ? parts[0] : undefined;
     const key = `${g.luck.step}|${only ?? "whole"}`;
@@ -862,6 +934,10 @@ export interface LuckSegmentInfo {
   /** 本段覆盖的流月序号（1 = 寅月 … 12 = 丑月；跨切换点的那个月两段都列）；近似时为全部 12 个月 */
   monthNos: number[];
   approximate: boolean;
+  /** 起运之前，以月柱当大运（1.9.0 起） */
+  monthAsLuck?: boolean;
+  /** 进气：交运前一年按提前进入下步运（1.9.0 起） */
+  earlyEntry?: LuckEarlyEntryBy;
 }
 
 /** 由 timing 的分段生成对外的分段信息；ganzhiYear 给出时按流月标覆盖月份 */
@@ -886,6 +962,7 @@ export function luckSegmentInfos(segments: readonly LuckSpanSegment[], ganzhiYea
     return {
       luck: g.luck ? { step: g.luck.step, ganzhi: g.luck.ganzhi, stem: g.luck.stem, branch: g.luck.branch } : null,
       half, from: g.from ? g.from.beijingTime : null, to: g.to ? g.to.beijingTime : null, monthNos, approximate: g.approximate,
+      ...(g.monthAsLuck ? { monthAsLuck: true } : {}), ...(g.earlyEntry ? { earlyEntry: g.earlyEntry } : {}),
     };
   });
 }
@@ -938,7 +1015,7 @@ export function getAnnualSpans(chart: TimingChart, query: YearQuery, options: Ti
   for (let y = from; y <= to; y++) {
     checkYear(y);
     const sp: ResolvedSpan = { t0: yearStartMs(y, o.yearBoundary, tz), t1: yearStartMs(y + 1, o.yearBoundary, tz), ganzhiYear: y, approxYear: y, monthFlow: null };
-    const segments = segmentsOf(steps, precise, sp);
+    const segments = segmentsOf(steps, precise, sp, { mode: o.yearBoundary, tz: tzOf(chart) });
     let hasTransition: boolean | null = false;
     let transition: AnnualSpan["transition"] = null;
     if (precise) {
@@ -1252,6 +1329,25 @@ export interface TimingLuckLayer {
   inactiveArrivals: Arrival[];
   /** 原局 + 本运 + 流年（+ 流月）的跨层成局；运支不当令时本运不参与（1.6.0 起） */
   formations: LayerFormation[];
+  /**
+   * 起运之前以月柱当大运（1.9.0 起，站长 2026-12-04 定案）：luck 为原局月柱（step = 0），干支两半都看；
+   * 到位不含对原局月柱自身的（月柱不对自己到位）。
+   */
+  monthAsLuck?: boolean;
+  /** 进气（1.9.0 起）：交运前一年的流年带来下步运的字，本运按提前进入（前五年）处理 */
+  earlyEntry?: LuckEarlyEntryBy;
+}
+
+/** 起运之前以月柱当大运的简表（1.9.0 起）；无大运表时为 null */
+export function monthAsLuckBrief(chart: TimingChart): LuckBrief | null {
+  const { steps } = stepInfos(chart);
+  if (!steps.length) return null;
+  const m = chart.pillars.month;
+  const endYear = steps[0].startYear - 1;
+  return {
+    step: MONTH_AS_LUCK_STEP, ganzhi: m.stem + m.branch, stem: m.stem, branch: m.branch,
+    startYear: Math.min(endYear, steps[0].startYear - 10), endYear, startLocal: null, startUtcMs: null, startYearUncertain: steps[0].startYearUncertain,
+  };
 }
 
 /** 汇总结果 */
@@ -1276,7 +1372,7 @@ export interface TimingContext {
   /** 本时段涉及的各步大运（交运时段为两步） */
   lucks: TimingLuckLayer[];
   arrivals: { annual: Arrival[]; monthFlow: Arrival[] | null };
-  /** 无大运（或未起运）时：原局 + 流年（+ 流月）的跨层成局 */
+  /** 无大运（或未起运）时：原局 + 流年（+ 流月）的跨层成局（起运之前另在 lucks 里以月柱当大运，见 TimingLuckLayer.monthAsLuck） */
   formationsWithoutLuck: LayerFormation[] | null;
   /** 出生年未知时为 null */
   daxian: DaxianResult | null;
@@ -1322,11 +1418,28 @@ export function getTimingContext(chart: TimingChart, query: TimingQuery, options
     const fl: PositionedPillar[] = activeParts.indexOf("branch") >= 0 ? [luckLayer, annualLayer] : [annualLayer];
     if (monthLayer) fl.push(monthLayer);
     const all = detectArrivals(chart, luckLayer, o);
+    const early = outer[i].earlyEntry;
     lucks.push({
       luck: l, isPrimary: ref.luck?.step === l.step, activeParts,
       arrivals: all.filter((a) => activeParts.indexOf(a.by.kind) >= 0),
       inactiveArrivals: all.filter((a) => activeParts.indexOf(a.by.kind) < 0),
       formations: detectFormationsAcrossLayers(chart, fl, o),
+      ...(early ? { earlyEntry: early } : {}),
+    });
+  }
+  const realLucks = lucks.length;
+  // 起运之前（站长 2026-12-04 定案）：以月柱当大运，干支两半都看；流年照常
+  const preStart = outer.some((g) => !g.luck && g.beforeFirstLuck) ? monthAsLuckBrief(chart) : null;
+  if (preStart) {
+    const luckLayer: PositionedPillar = { position: "luck", stem: preStart.stem, branch: preStart.branch };
+    const fl: PositionedPillar[] = [luckLayer, annualLayer];
+    if (monthLayer) fl.push(monthLayer);
+    lucks.push({
+      luck: preStart, isPrimary: !ref.luck, activeParts: ["stem", "branch"],
+      arrivals: detectArrivals(chart, luckLayer, o).filter((a) => a.target.position !== "month"),
+      inactiveArrivals: [],
+      formations: detectFormationsAcrossLayers(chart, fl, o),
+      monthAsLuck: true,
     });
   }
   const noLuckLayers: PositionedPillar[] = [annualLayer];
@@ -1342,7 +1455,7 @@ export function getTimingContext(chart: TimingChart, query: TimingQuery, options
     month,
     lucks,
     arrivals: { annual: detectArrivals(chart, annualLayer, o), monthFlow: monthLayer ? detectArrivals(chart, monthLayer, o) : null },
-    formationsWithoutLuck: lucks.length ? null : detectFormationsAcrossLayers(chart, noLuckLayers, o),
+    formationsWithoutLuck: realLucks ? null : detectFormationsAcrossLayers(chart, noLuckLayers, o),
     daxian: daxianOf(chart, { year: query.year }, o),
   };
 }
