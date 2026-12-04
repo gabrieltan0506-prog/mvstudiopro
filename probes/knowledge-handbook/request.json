@@ -1,5 +1,5 @@
 {
-  "id": "bazi-cover-1204w",
+  "id": "bazi-cover-1204x",
   "action": "start",
   "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
@@ -8,7 +8,7 @@
     "items": [
       {
         "name": "a",
-        "jobId": "bz_120453000000000000000000000000a1",
+        "jobId": "bz_120454000000000000000000000000a1",
         "element": "水",
         "accentElement": "土",
         "keyLineZh": "清晨一座厚实的山冈，朝阳从山后升起，山脚一湾静水，山脊上一株小树苗，山下一盏灯",
@@ -39,7 +39,7 @@
       },
       {
         "name": "b",
-        "jobId": "bz_120453000000000000000000000000b1",
+        "jobId": "bz_120454000000000000000000000000b1",
         "element": "水",
         "accentElement": "火",
         "keyLineZh": "清晨朝阳初升，水边厚实的高台上一盏书灯，台后山冈上一株小树苗",
@@ -67,13 +67,43 @@
         ],
         "style": "photo",
         "promptEn": "A vertical 2:3 portrait photograph. Realistic modern city photography, full-frame camera, natural light, crisp detail, true-to-life colors. Time: clear early morning, sunrise light from the low eastern sky, bright fresh blue sky, long soft morning shadows, cool clean air — unmistakably morning, no dusk, no sunset, no evening mood. Scene: a modern university campus plaza beside a calm reflecting pool of deep blue water; a broad, solid stone stair and terrace leads up to a contemporary academic building with tall glass windows (books, learning); at the top of the stair a single young sapling tree with fresh green leaves stands in a simple stone planter, lit by the first sun; a lamp still glowing softly in one window; the reflecting pool mirrors the blue sky and the building. Mood: a fresh start, upward path, calm and elegant, premium. Color palette dominated by deep blues, cool silver and clean white stone, with soft gold morning accents. Strict rules: absolutely no text of any kind — no Chinese characters, no letters, no numbers, no signs with writing, no logos, no watermark, no frame or border. No people: no human figures, no faces, no silhouettes. Buildings, trees, water and light only."
+      },
+      {
+        "name": "c",
+        "jobId": "bz_120454000000000000000000000000c1",
+        "element": "水",
+        "accentElement": "土",
+        "keyLineZh": "清晨一座厚实的山冈，朝阳从山后升起，山脚一湾静水，山脊上一株小树苗，山下一盏灯",
+        "cards": [
+          {
+            "nameZh": "一座厚土山冈",
+            "textZh": "宽厚、稳重，晨光照亮山脊"
+          },
+          {
+            "nameZh": "一轮朝阳",
+            "textZh": "刚从山后升起，清晨的光，明亮清新"
+          },
+          {
+            "nameZh": "一株小树苗",
+            "textZh": "长在山脊上，很小，新绿，迎着朝阳"
+          },
+          {
+            "nameZh": "一盏灯",
+            "textZh": "山脚小屋前，晨雾里还亮着"
+          },
+          {
+            "nameZh": "一湾静水",
+            "textZh": "深蓝色，在山脚铺开，映着朝霞"
+          }
+        ],
+        "style": "photo",
+        "promptEn": "A vertical 2:3 portrait image in the style of a Pixar 3D animated feature film still: soft rounded stylized forms, rich subsurface skin shading, warm cinematic lighting, highly polished render. Subject: one original handsome young East Asian man in his early twenties, slim and tall, fair skin, refined gentle features, clear bright eyes, a warm gentle smile, neat soft black hair — a clean-cut, scholarly, elegant 'gentle prince' type; an original character, not resembling any real person. He wears a crisp white shirt with sleeves casually rolled up and blue trousers, hands relaxed in his pockets, standing at ease with an effortless, laid-back, confident posture, full body visible, centered in the lower two-thirds of the frame. Setting: early morning by a calm wide city river; the sun has just risen above the flat horizon, clear fresh blue sky with pale golden first light — unmistakably morning, no sunset, no dusk, no orange-red evening sky. Behind him a solid square modern sandstone-and-glass library with one warm lamp-lit window; beside him a single young sapling tree with fresh green leaves in a stone planter; the river reflects the blue sky. Color palette dominated by deep blues, cool silver and clean white, with soft gold morning accents. Mood: fresh start, hopeful, calm, premium. Strict rules: absolutely no text of any kind — no Chinese characters, no letters, no numbers, no signs, no logos, no watermark, no frame or border. Only this one person; no other people."
       }
     ]
   },
   "collect": [
     "cover-a.png",
     "cover-b.png",
-    "cover-a-prompt.txt",
-    "cover-b-prompt.txt"
+    "cover-c.png"
   ]
 }
