@@ -886,12 +886,28 @@ export function combineResolvedInfo(pillars: readonly PositionedPillar[], member
 
 const FLOW_ZH: Record<string, string> = { luck: "大运", annual: "流年", monthFlow: "流月" };
 
+const ELEMENT_CYCLE: readonly Element[] = ["木", "火", "土", "金", "水"];
+
+/**
+ * 护卫（站长 2026-12-04）：某天干生出来的五行（它的食伤）能制克它的字（丙生戊己，土制水，丙的护卫是戊己）。
+ * 原局天干透出护卫（有力）——岁运来克这个天干时就被挡住，伤害降一级（轻微）。
+ * 只看原局天干，不算它自己；exclude 里的位置也不算（如源头的护卫不算它护住的那个贵点天干本身）。
+ * 返回护卫的说法（如「年干戊」），没有返回 null。
+ */
+export function guardOfStem(pillars: readonly PositionedPillar[], at: { position: Position; stem: Stem }, exclude: readonly Position[] = []): string | null {
+  const zh: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时" };
+  const child = ELEMENT_CYCLE[(ELEMENT_CYCLE.indexOf(STEM_ELEMENT[at.stem]) + 1) % 5]!;
+  const st = pillars.find((p) => isNatalPosition(p.position) && p.position !== at.position && exclude.indexOf(p.position) < 0 && STEM_ELEMENT[p.stem] === child);
+  return st ? `${zh[st.position]}干${st.stem}` : null;
+}
+
+
 /**
  * 岁运把合住刑字的那一合打开（站长 2026-12-04）：冲开、破掉合里的地支，克合里的天干（及其护神），
  * 或带来与自合天干相合的字（争合，自合松动）。
  * 只看给出的岁运柱（调用方按当令的一半传入）；打开了返回说明与打开它的字，没打开返回 null。
  */
-export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly PositionedPillar[]): { zh: string; position: Position; char: string } | null {
+export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly PositionedPillar[], natalPillars?: readonly PositionedPillar[]): { zh: string; position: Position; char: string } | null {
   for (const f of flows) {
     if (isNatalPosition(f.position)) continue;
     const who = FLOW_ZH[f.position] ?? String(f.position);
@@ -901,6 +917,9 @@ export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly Posi
         if (BRANCH_DESTRUCTIONS_MANGPAI.some(([x, y]) => samePair(f.branch, b.char as Branch, x, y))) return { zh: `${who}${f.branch}破${b.char}，${info.labelZh}被破掉`, position: f.position, char: f.branch };
       }
       if (b.kind === "stem" && stemActive(f) && controls(STEM_ELEMENT[f.stem], STEM_ELEMENT[b.char as Stem])) {
+        // 护卫挡住（站长 2026-12-04）：原局有这个天干的护卫且有力，伤害降为轻微，合不松开
+        const own = info.binders.find((x) => x.kind === "stem" && !x.guardian);
+        if (guardOfStem(natalPillars ?? [], { position: b.position, stem: b.char as Stem }, b.guardian && own ? [own.position] : [])) continue;
         return { zh: `${who}${f.stem}克${b.char}${b.guardian ? "（护神（源头））" : ""}，${info.labelZh}${b.guardian ? "失了护持" : "被伤"}`, position: f.position, char: f.stem };
       }
       // 争合（站长 2026-12-04）：岁运带来与自合天干相合的字，自合松动

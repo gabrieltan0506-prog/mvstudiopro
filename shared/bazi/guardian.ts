@@ -7,11 +7,12 @@
  * - 克护神的天干到（例：辛克乙）＝ 受伤：应在贵点所主的事上（财：破财；男命财为妻、女命官杀为夫：感情）。
  * - 与护神相合的天干到（例：庚合乙）＝ 可能受伤：力量轻；合化所需的五行在原局不旺时（天干与地支本气合计不到两个）更不容易合，写「可能」不写重。
  * - 护神在本柱有通根（本支藏干有同五行，例：乙坐未）只影响轻重说法，不取消判断。
+ * - 护卫：护神（源头）生出来、能制克来者的字透在原局天干（不算它护住的贵点天干）时挡住，克降为「轻微」（mild）。
  *
  * 只做确定性识别，不含断语；断语与应期条目由合成层写。
  */
 import { HIDDEN_STEMS, STEM_ELEMENT, BRANCH_ELEMENT, controls, generates, tenGod, type Element, type Stem } from "./constants";
-import { STEM_COMBINES } from "./relations";
+import { STEM_COMBINES, guardOfStem, type PositionedPillar } from "./relations";
 import { natalCombinedElements, type CombinedElement } from "./combineElements";
 import type { BaziChart } from "./chart";
 import { getTimingContext, type TimingOptions } from "./timing";
@@ -87,8 +88,10 @@ export interface GuardianHurt {
   /** 来的天干 */
   stem: Stem;
   ganzhi: string;
-  /** hurt = 克护神（受伤）；maybe = 合护神（可能受伤） */
-  severity: "hurt" | "maybe";
+  /** hurt = 克护神（源头）（受伤）；mild = 克它但原局有它的护卫挡住（轻微）；maybe = 合护神（源头）（可能受伤） */
+  severity: "hurt" | "mild" | "maybe";
+  /** 挡住的护卫（mild 时） */
+  guardZh?: string;
   guardian: NobleGuardian;
   /** 合护神时：合化所需的五行在原局不旺（更不容易合） */
   combineWeak?: boolean;
@@ -132,7 +135,14 @@ export function guardianHurtsInYear(chart: BaziChart, guardians: readonly NobleG
     for (const c of comers) {
       const who = c.layer === "luck" ? `大运${c.ganzhi}的天干${c.stem}` : `流年${c.ganzhi}的天干${c.stem}`;
       if (controls(STEM_ELEMENT[c.stem], g.guardian.element)) {
-        out.push({ year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "hurt", guardian: g, reasonZh: `${who}克${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}——护神（源头）受伤` });
+        // 护卫（站长 2026-12-04）：源头生出来、能制克来者的字透在原局天干（不算它护住的那个贵点天干），挡住，降为轻微
+        const natal: PositionedPillar[] = ORDER.map((p) => ({ position: p, stem: chart.pillars[p].stem as Stem, branch: chart.pillars[p].branch as PositionedPillar["branch"] }));
+        const guard = guardOfStem(natal, { position: g.guardian.position, stem: gs }, [g.protected.position]);
+        if (guard) {
+          out.push({ year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "mild", guardZh: guard, guardian: g, reasonZh: `${who}克${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}；原局${guard}是${gs}的护卫，挡住了——伤害轻微` });
+        } else {
+          out.push({ year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "hurt", guardian: g, reasonZh: `${who}克${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}——护神（源头）受伤` });
+        }
         continue;
       }
       const el = combineOf(c.stem, gs);

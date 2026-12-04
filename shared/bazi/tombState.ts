@@ -387,7 +387,7 @@ export function tombStatesOf(pillars: readonly PositionedPillar[], opts: TombSta
       if (relation === "punishment" && isNatalPosition(t.position) && isNatalPosition(q.position)) {
         const info = combineResolvedInfo(pillars, [tm, by[0]!]);
         if (info) {
-          const breaker = combineBreakerOf(info, pillars.filter((p) => !isNatalPosition(p.position)));
+          const breaker = combineBreakerOf(info, pillars.filter((p) => !isNatalPosition(p.position)), pillars.filter((p) => isNatalPosition(p.position)));
           if (breaker) {
             pushCause("open", relation, [by[0]!, { position: breaker.position, char: breaker.char }], d, [t.position, q.position, breaker.position], {
               reactivated: breaker.zh, note: `合解刑恢复：${breaker.zh}，原局${q.branch}${T}刑起作用`,

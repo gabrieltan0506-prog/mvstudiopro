@@ -50,6 +50,17 @@ describe("护神受伤", () => {
     expect(byTopic.relationship![0]!.eventZh).toContain("感情");
   });
 
+  it("护卫挡住：源头庚生出来的水（时干癸）透在原局，流年丙克庚降为轻微", () => {
+    const G2 = chartOf(["壬午", "庚戌", "辛丑", "癸巳"], "male", { birthYear: 2002, luck });
+    const gs2 = findNobleGuardians(G2);
+    const h = guardianHurtsInYear(G2, gs2, 2026).find((x) => x.layer === "annual")!;
+    expect(h.severity).toBe("mild");
+    expect(h.guardZh).toBe("时干癸");
+    expect(h.reasonZh).toContain("原局时干癸是庚的护卫，挡住了——伤害轻微");
+    const pts = mergeGuardianPoints({}, { chart: G2, years: [2026], topics: ["wealth"] }).wealth!;
+    expect(pts[0]!.eventZh).toContain("轻微");
+  });
+
   it("同一项同一年已有应期点：原因并进去，不另出", () => {
     const base = mergeGuardianPoints({}, { chart: G, years: [2026], topics: ["wealth"] });
     const existing = { ...base.wealth![0]!, id: "tp-wealth-2026-5", monthNo: 5, source: "rule" as const, reasonPoints: ["原有原因"], reasonZh: "原有原因。", sourceIds: ["R1"] };

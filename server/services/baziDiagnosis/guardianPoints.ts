@@ -10,10 +10,10 @@ import { findNobleGuardians, getYearsContext, guardianHurtsInYear, type BaziChar
 import type { BaziTopic } from "../../../shared/baziDiagnosis";
 import { BAZI_TIMING_POINTS_MAX, gregorianDatesZh, isBeforeTimingMonth, softenTimingText, type ComposedTimingPoints, type TimingMonthRef, type TimingPointDraft } from "./timingPoints";
 
-const EVENT_ZH: Record<"wealth" | "relationship" | "career", { hurt: string; maybe: string }> = {
-  wealth: { hurt: "钱上容易破财，投资、借贷、合伙要多留一手", maybe: "钱上可能有些损耗，力量轻，留意大额支出" },
-  relationship: { hurt: "感情上容易出问题，与伴侣多沟通、多体谅", maybe: "感情上可能有些摩擦，力量轻，多沟通就过得去" },
-  career: { hurt: "工作、名分上容易出问题，变动前多想一步", maybe: "工作上可能有些波动，力量轻，稳住手上的事" },
+const EVENT_ZH: Record<"wealth" | "relationship" | "career", { hurt: string; maybe: string; mild: string }> = {
+  wealth: { hurt: "钱上容易破财，投资、借贷、合伙要多留一手", maybe: "钱上可能有些损耗，力量轻，留意大额支出", mild: "钱上有轻微损耗，有人挡着，留意大额支出就好" },
+  relationship: { hurt: "感情上容易出问题，与伴侣多沟通、多体谅", maybe: "感情上可能有些摩擦，力量轻，多沟通就过得去", mild: "感情上有轻微摩擦，有人缓着，多沟通就过得去" },
+  career: { hurt: "工作、名分上容易出问题，变动前多想一步", maybe: "工作上可能有些波动，力量轻，稳住手上的事", mild: "工作上有轻微波动，有人挡着，稳住手上的事" },
 };
 
 /** 贵点所主的事 → 勾选项 */
@@ -57,6 +57,7 @@ export function mergeGuardianPoints(byTopic: ComposedTimingPoints, args: {
     }
     for (const [year, hs] of Array.from(byYear.entries()).sort((a, b) => a[0] - b[0])) {
       const hurt = hs.some((h) => h.severity === "hurt");
+      const level: "hurt" | "mild" | "maybe" = hurt ? "hurt" : hs.some((h) => h.severity === "mild") ? "mild" : "maybe";
       const reasons = hs.map((h) => softenTimingText(h.reasonZh));
       const existing = list.find((d) => d.year === year);
       if (existing) {
@@ -66,7 +67,7 @@ export function mergeGuardianPoints(byTopic: ComposedTimingPoints, args: {
         continue;
       }
       if (list.length >= max) continue;
-      const eventZh = softenTimingText(EVENT_ZH[topic][hurt ? "hurt" : "maybe"]);
+      const eventZh = softenTimingText(EVENT_ZH[topic][level]);
       const g = gregorianDatesZh(year, null, null, []);
       const draft: TimingPointDraft = {
         id: `tp-${topic}-${year}-0-guardian`,
@@ -79,7 +80,7 @@ export function mergeGuardianPoints(byTopic: ComposedTimingPoints, args: {
         eventZh: `${eventZh}。`,
         reasonZh: sentence(reasons),
         likelihood: "possible",
-        score: hurt ? 3 : 1,
+        score: level === "hurt" ? 3 : level === "mild" ? 2 : 1,
         sensitivity: "none",
         eventPoints: [eventZh],
         reasonPoints: reasons,
