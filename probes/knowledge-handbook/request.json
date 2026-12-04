@@ -1,5 +1,5 @@
 {
-  "id": "bazi-cover-1204v",
+  "id": "bazi-cover-1204w",
   "action": "start",
   "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
@@ -8,7 +8,7 @@
     "items": [
       {
         "name": "a",
-        "jobId": "bz_120452000000000000000000000000a1",
+        "jobId": "bz_120453000000000000000000000000a1",
         "element": "水",
         "accentElement": "土",
         "keyLineZh": "清晨一座厚实的山冈，朝阳从山后升起，山脚一湾静水，山脊上一株小树苗，山下一盏灯",
@@ -34,11 +34,12 @@
             "textZh": "深蓝色，在山脚铺开，映着朝霞"
           }
         ],
-        "style": "photo"
+        "style": "photo",
+        "promptEn": "A vertical 2:3 portrait photograph. Realistic modern urban architectural photography, full-frame camera, natural light, crisp detail, true-to-life colors. Time: early morning just after sunrise, unmistakably morning — the sun has just risen above a flat open horizon at the far end of a wide river, pale golden first light, clear fresh blue sky with a few thin light clouds, cool blue morning haze over the water, no dusk, no sunset, no evening mood, no orange-red sky. Scene: on the near riverbank a solid, square, calm modern library building of warm sandstone and glass (earth, a treasury of books), one window glowing with a warm desk lamp; in front of it on a clean stone plaza a single young sapling tree with fresh green leaves, small and upright, catching the first sunlight; the wide river in deep calm blue reflects the morning sky; a distant modern city skyline in soft morning haze. Mood: fresh beginning, hopeful, quiet, elegant, premium. Color palette dominated by deep blues and cool silver, with gentle warm sandstone and soft gold accents. Strict rules: absolutely no text of any kind — no Chinese characters, no letters, no numbers, no signs with writing, no logos, no watermark, no frame or border. No people: no human figures, no faces, no silhouettes. Buildings, trees, water and light only."
       },
       {
         "name": "b",
-        "jobId": "bz_120452000000000000000000000000b1",
+        "jobId": "bz_120453000000000000000000000000b1",
         "element": "水",
         "accentElement": "火",
         "keyLineZh": "清晨朝阳初升，水边厚实的高台上一盏书灯，台后山冈上一株小树苗",
@@ -64,7 +65,8 @@
             "textZh": "安静的深蓝，倒映朝霞"
           }
         ],
-        "style": "photo"
+        "style": "photo",
+        "promptEn": "A vertical 2:3 portrait photograph. Realistic modern city photography, full-frame camera, natural light, crisp detail, true-to-life colors. Time: clear early morning, sunrise light from the low eastern sky, bright fresh blue sky, long soft morning shadows, cool clean air — unmistakably morning, no dusk, no sunset, no evening mood. Scene: a modern university campus plaza beside a calm reflecting pool of deep blue water; a broad, solid stone stair and terrace leads up to a contemporary academic building with tall glass windows (books, learning); at the top of the stair a single young sapling tree with fresh green leaves stands in a simple stone planter, lit by the first sun; a lamp still glowing softly in one window; the reflecting pool mirrors the blue sky and the building. Mood: a fresh start, upward path, calm and elegant, premium. Color palette dominated by deep blues, cool silver and clean white stone, with soft gold morning accents. Strict rules: absolutely no text of any kind — no Chinese characters, no letters, no numbers, no signs with writing, no logos, no watermark, no frame or border. No people: no human figures, no faces, no silhouettes. Buildings, trees, water and light only."
       }
     ]
   },
