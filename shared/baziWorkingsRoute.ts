@@ -14,6 +14,8 @@
  */
 import { BRANCH_ELEMENT, HIDDEN_STEMS, STEM_ELEMENT, controls, generates, tenGod, type Branch, type Element, type Stem } from "./bazi/constants";
 import type { BaziNatalStructure, BaziWorkings } from "./baziDiagnosis";
+import { STEM_COMBINE_COUNTS_AS_TRANSFORM } from "./bazi/combineElements";
+import { judgeYinFood, type YinFoodCombineInput } from "./bazi/yinFood";
 
 // ─── 类型 ───────────────────────────────────────────────
 
@@ -235,7 +237,7 @@ export function routeStructureEdges(structure: BaziNatalStructure | null | undef
         const m = /^(..)自合（(.)(.)）/.exec(r.labelZh);
         const el = /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1];
         if (m && el) label = `${m[1]}自合 · ${m[2]}${m[3]}化${el}`;
-      } else if (g.key === "stemCombine") {
+      } else if (g.key === "stemCombine" && STEM_COMBINE_COUNTS_AS_TRANSFORM) {
         const m = /^(.)(.)合（([木火土金水])）/.exec(r.labelZh);
         if (m) label = `${m[1]}${m[2]}合化${m[3]}${pending}`;
       }
@@ -365,7 +367,7 @@ export function routeGuardians(pillars: Record<RoutePillar, string>, structure: 
   const out: Array<{ guardian: RouteNodeId; protected: RouteNodeId }> = [];
   const stemAt = (p: RoutePillar) => Array.from(pillars[p] || "")[0] as Stem;
   for (const g of structure?.groups ?? []) {
-    if (g.key !== "selfCombine" && g.key !== "stemCombine") continue;
+    if (g.key !== "selfCombine" && !(g.key === "stemCombine" && STEM_COMBINE_COUNTS_AS_TRANSFORM)) continue;
     for (const r of g.rows) {
       const el = (g.key === "selfCombine" ? /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1] : /合（([木火土金水])）/.exec(r.labelZh)?.[1]) as Element | undefined;
       if (!el) continue;
@@ -406,7 +408,31 @@ export function buildWorkingsRoute(pillars: Record<RoutePillar, string>, structu
     if (hit) hit.labelZh = `${hit.labelZh.split(" ")[0]} ${text}`;
     else edges.push({ kind: "sheng", nodes: [g.guardian, g.protected], labelZh: text, directed: true, source: "guardian" });
   }
-  return { nodes, edges: [...edges, ...routeStructureEdges(structure, nodes)] };
+  const structural = routeStructureEdges(structure, nodes);
+  // 印合 / 印制食伤：合线标「伤官配印」或「枭神夺食」；相邻天干的制另画一条克线（待判的不标）
+  const combines: YinFoodCombineInput[] = [];
+  for (const e of structural) {
+    if (e.source === "selfCombine") {
+      const st = byId.get(e.nodes[0]!)!;
+      const m = /（(.)(.)）/.exec(e.labelZh) ?? /· (.)(.)化/.exec(e.labelZh);
+      if (m) combines.push({ via: "selfCombine", positions: [st.pillar], stems: [m[1] as Stem, m[2] as Stem] });
+    } else if (e.source === "stemCombine") {
+      const a = byId.get(e.nodes[0]!)!;
+      const b = byId.get(e.nodes[1]!)!;
+      combines.push({ via: "stemCombine", positions: [a.pillar, b.pillar], stems: [a.char as Stem, b.char as Stem] });
+    }
+  }
+  for (const c of judgeYinFood(pillars, combines)) {
+    if (c.verdict === "待判") continue;
+    if (c.how === "合") {
+      const ids: RouteNodeId[] = c.via === "selfCombine" ? [nodeId(c.yin.position, "stem"), nodeId(c.yin.position, "branch")] : [nodeId(c.yin.position, "stem"), nodeId(c.food.position, "stem")];
+      const e = structural.find((x) => x.source === c.via && ids.every((id) => x.nodes.indexOf(id) >= 0));
+      if (e && e.labelZh.indexOf(c.verdict) < 0) e.labelZh += ` · ${c.verdict}`;
+    } else {
+      edges.push({ kind: "ke", nodes: [nodeId(c.yin.position, "stem"), nodeId(c.food.position, "stem")], labelZh: `${c.yin.stem}制${c.food.stem} · ${c.verdict}`, directed: true, source: "yinFood" });
+    }
+  }
+  return { nodes, edges: [...edges, ...structural] };
 }
 
 // ─── 画图 ───────────────────────────────────────────────

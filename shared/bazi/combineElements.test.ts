@@ -54,4 +54,10 @@ describe("合化出的五行", () => {
     expect(run("element", { chart: D }, { elements: ["金"], max: 0 }).ok).toBe(true);
     expect(natalCombinedElements(D.natal).some((x) => x.element === "金")).toBe(false);
   });
+
+  it("开关：天干五合算不算合化（默认算；关掉只认自合）", () => {
+    const E = chartOf(["丙寅", "庚子", "甲午", "乙亥"], "male"); // 甲午自合化土、庚乙合化金
+    expect(natalCombinedElements(E.natal).map((x) => x.via).sort()).toEqual(["selfCombine", "stemCombine"]);
+    expect(natalCombinedElements(E.natal, { stemCombines: false }).map((x) => x.via)).toEqual(["selfCombine"]);
+  });
 });

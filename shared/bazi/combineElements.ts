@@ -22,6 +22,12 @@ export interface CombinedElement {
   labelZh: string;
 }
 
+/**
+ * 天干五合是否也算合化出五行（待站长裁定；默认 true = 现行做法：自合与生效的天干五合都算）。
+ * 改成 false 即回到只认自合——引擎计数（谓词）、报告图表、路线图的合化字样都跟着这一个开关。
+ */
+export const STEM_COMBINE_COUNTS_AS_TRANSFORM = true;
+
 /** 某五行对日主的十神（阳干、阴干两种） */
 export function tenGodsOfElement(dayMaster: Stem, el: Element): [TenGod, TenGod] {
   const i = ELEMENTS.indexOf(el) * 2;
@@ -29,13 +35,14 @@ export function tenGodsOfElement(dayMaster: Stem, el: Element): [TenGod, TenGod]
 }
 
 /** 原局合化出的五行：生效的自合 + 生效的天干五合 */
-export function natalCombinedElements(natal: { relations?: Pick<RelationSet, "stems">; selfCombines?: readonly SelfCombine[] }): CombinedElement[] {
+export function natalCombinedElements(natal: { relations?: Pick<RelationSet, "stems">; selfCombines?: readonly SelfCombine[] }, opts: { stemCombines?: boolean } = {}): CombinedElement[] {
+  const withStem = opts.stemCombines ?? STEM_COMBINE_COUNTS_AS_TRANSFORM;
   const out: CombinedElement[] = [];
   for (const s of natal.selfCombines ?? []) {
     if (!isNatalPosition(s.position)) continue;
     out.push({ source: "combine", via: "selfCombine", element: s.element, positions: [s.position], stems: [s.stem, s.hiddenStem], labelZh: `${s.ganzhi}自合（${s.stem}合${s.branch}中${s.hiddenStem}）化${s.element}` });
   }
-  for (const r of natal.relations?.stems ?? []) {
+  for (const r of withStem ? natal.relations?.stems ?? [] : []) {
     if (r.type !== "stemCombine" || !r.element || r.effective === false) continue;
     if (!r.members.every((m) => isNatalPosition(m.position))) continue;
     const [a, b] = r.members;

@@ -44,7 +44,7 @@ describe("做功路线图", () => {
   });
 
   it("关系线条数与原局结构表对得上（禄刃库空亡只标在节点上）", () => {
-    const structural = route.edges.filter((e) => e.source !== "workings" && e.source !== "guardian");
+    const structural = route.edges.filter((e) => e.source !== "workings" && e.source !== "guardian" && e.source !== "yinFood");
     expect(structural.length).toBe(expectedStructureEdges(sE));
     expect(routeStructureEdges(sE, buildRouteNodes(E, sE)).length).toBe(expectedStructureEdges(sE));
     expect(svg.match(/data-rel="/g)).toHaveLength(route.edges.length);

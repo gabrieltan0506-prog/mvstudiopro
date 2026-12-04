@@ -8,6 +8,7 @@
  */
 import { BRANCH_ELEMENT, ELEMENTS, HIDDEN_STEMS, STEM_ELEMENT, tenGod, type Branch, type Element, type Stem } from "./bazi/constants";
 import { BRANCH_POSITION_WEIGHT } from "./bazi/strength";
+import { STEM_COMBINE_COUNTS_AS_TRANSFORM } from "./bazi/combineElements";
 import type { BaziNatalStructure } from "./baziDiagnosis";
 import { DEFAULT_ROUTE_THEME, type RoutePillar, type WorkingsRouteTheme } from "./baziWorkingsRoute";
 
@@ -59,7 +60,7 @@ export function combinedFromStructure(structure: BaziNatalStructure | null | und
         const el = /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1] as Element | undefined;
         const m = /^(..)自合（(.)(.)）/.exec(r.labelZh);
         if (el && m) out.push({ element: el, labelZh: `${m[1]}自合 · ${m[2]}${m[3]}化${el}`, sideZh: r.sideZh, via: "selfCombine" });
-      } else if (g.key === "stemCombine" && !r.statusZh.includes("不作用")) {
+      } else if (g.key === "stemCombine" && STEM_COMBINE_COUNTS_AS_TRANSFORM && !r.statusZh.includes("不作用")) {
         const m = /^(.)(.)合（([木火土金水])）/.exec(r.labelZh);
         if (m) out.push({ element: m[3] as Element, labelZh: `${m[1]}${m[2]}合化${m[3]}`, sideZh: r.sideZh, via: "stemCombine" });
       }
