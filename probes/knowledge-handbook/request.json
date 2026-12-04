@@ -1,15 +1,15 @@
 {
-  "id": "bazi-rules-up-1204a",
+  "id": "bazi-rules-up-1204b",
   "action": "start",
   "script": "probes/bazi-rules-upload/entry.mts",
   "machine": "7812595b294778",
   "config": {
-    "sha256": "3a43354e9502b4d601c79eeb4c7ecc9114b214dbaa95d7ca7717cb195048852c",
-    "versionName": "rules-2026-12-04-v5.json"
+    "sha256": "438ef7b4d1370153c6382c41b86275a164a717d14f287f6226d2babaaf59beb8",
+    "versionName": "rules-2026-12-04-v5b.json"
   },
   "inputs": [
     {
-      "ref": "inputs/bazi-rules-v5",
+      "ref": "inputs/bazi-rules-v5b",
       "name": "rules.json"
     }
   ],
