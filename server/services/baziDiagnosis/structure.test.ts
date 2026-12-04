@@ -72,11 +72,11 @@ describe("原局结构表", () => {
     expect(groupOf(s, "void").rows).toEqual([
       expect.objectContaining({ labelZh: "日空（甲申旬）午未", membersZh: "年支午落空", sideZh: "家外" }),
     ]);
-    // 禄 = 同五行地支（含刃），戊己随火；阴干刃按逆行（癸刃在亥）
+    // 禄 = 同五行地支（含刃），戊己随火；阴干刃按逆行（癸刃在亥）；不是通行十干禄的注明按课程口径（站长 2026-12-04）
     expect(groupOf(s, "luRen").rows.map((r) => [r.labelZh, r.membersZh, r.sideZh])).toEqual([
-      ["戊见午 · 禄", "年干戊 · 年支午", "家外"],
+      ["戊见午 · 禄（午是戊之羊刃，按课程口径论禄）", "年干戊 · 年支午", "家外"],
       ["戊见午 · 羊刃", "年干戊 · 年支午", "家外"],
-      ["癸见亥 · 禄", "月干癸 · 月支亥", "家外"],
+      ["癸见亥 · 禄（亥是癸之羊刃，按课程口径论禄）", "月干癸 · 月支亥", "家外"],
       ["癸见亥 · 羊刃", "月干癸 · 月支亥", "家外"],
       ["己见午 · 禄", "时干己 · 年支午", "家外—家里"],
     ]);
@@ -102,7 +102,7 @@ describe("原局结构表", () => {
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
     expect(stemClash).toContain("丙壬冲");
     expect(stemClash).not.toContain("丁克辛");
-    expect(groupOf(s, "luRen").rows.map((r) => r.labelZh)).toEqual(["丙见午 · 禄", "丙见午 · 羊刃", "丁见午 · 禄"]);
+    expect(groupOf(s, "luRen").rows.map((r) => r.labelZh)).toEqual(["丙见午 · 禄（午是丙之羊刃，按课程口径论禄）", "丙见午 · 羊刃", "丁见午 · 禄"]);
     // 墓库：家外戌（火）、丑（金），家里未（木）；原局刑冲即开
     const tomb = groupOf(s, "tomb").rows;
     expect(tomb.map((r) => [r.labelZh, r.membersZh, r.sideZh, r.statusZh])).toEqual([

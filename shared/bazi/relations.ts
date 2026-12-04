@@ -1129,8 +1129,10 @@ export interface LuRenHit {
   /** 命中地支所在位置 */
   branchPosition: Position;
   branch: Branch;
-  /** 宫位名：仅日干之禄落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄；主体系） */
+  /** 宫位名：仅日干之正禄（通行十干禄）落原局四支时给出（年支岁禄、月支建禄、日支专禄、时支归禄） */
   luPalace?: LuPalaceName;
+  /** 只按课程口径才算的禄（同五行另一支，如丁见巳、戊见午）：不是通行十干禄，不给宫位名、不叫归禄（站长 2026-12-04） */
+  courseLu?: boolean;
 }
 
 /** 禄的宫位名 */
@@ -1156,8 +1158,10 @@ export function detectLuRen(
     for (const b of pillars) {
       if (!branchActive(b)) continue;
       if (lus.indexOf(b.branch) >= 0) {
-        const palace = s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
-        out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}) });
+        // 格局名称只用古书标准（站长 2026-12-04）：宫位名（归禄等）只给通行十干禄；课程口径才算的禄标 courseLu
+        const standard = LU[s.stem] === b.branch;
+        const palace = standard && s.position === "day" ? (LU_PALACE_NAME as Partial<Record<string, LuPalaceName>>)[b.position] : undefined;
+        out.push({ type: "lu", name: "禄", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch, ...(palace ? { luPalace: palace } : {}), ...(standard ? {} : { courseLu: true }) });
       }
       if (ren && b.branch === ren) out.push({ type: "yangRen", name: "羊刃", stemPosition: s.position, stem: s.stem, branchPosition: b.position, branch: b.branch });
     }

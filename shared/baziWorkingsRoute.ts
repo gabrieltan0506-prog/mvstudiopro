@@ -180,17 +180,24 @@ function nodeTags(structure?: BaziNatalStructure | null): Map<RouteNodeId, strin
         const ms = r.membersZh.split("·").map((x) => x.trim());
         if (parseMember(ms[0] ?? "") !== "day-stem") continue;
         const br = parseMember(ms[1] ?? "");
-        const what = r.labelZh.includes("羊刃") ? "刃" : "禄";
-        const list = br ? out.get(br) ?? [] : [];
-        if (what === "刃" && list.indexOf("禄") >= 0) list[list.indexOf("禄")] = "禄刃";
-        else if (what === "禄" && list.indexOf("刃") >= 0) list[list.indexOf("刃")] = "禄刃";
-        else add(br, what);
+        // 格局名称只用古书标准（站长 2026-12-04）：正禄在时支标「归禄」；课程口径才算的禄标「刃」或「禄（课程）」；刃在时支标「刃在时」
+        const atHour = br === "hour-branch";
+        const what = r.labelZh.includes("· 羊刃") ? (atHour ? "刃在时" : "刃")
+          : r.labelZh.includes("按课程口径论禄") ? (r.labelZh.includes("之羊刃") ? "刃" : "禄（课程）")
+          : r.labelZh.includes("（归禄）") ? "归禄" : "禄";
+        add(br, what);
       } else if (g.key === "tomb") {
         add(parseMember(r.membersZh), r.labelZh.includes("墓") && !r.labelZh.includes("库（") ? "墓" : "库");
       } else if (g.key === "void") {
         add(parseMember(r.membersZh), "空亡");
       }
     }
+  }
+  for (const [id, list] of Array.from(out.entries())) {
+    let l = list.slice();
+    if (l.indexOf("刃在时") >= 0) l = l.filter((x) => x !== "刃");
+    if (l.indexOf("禄") >= 0 && l.indexOf("刃") >= 0) l = l.filter((x) => x !== "刃").map((x) => (x === "禄" ? "禄刃" : x));
+    out.set(id, l);
   }
   return out;
 }

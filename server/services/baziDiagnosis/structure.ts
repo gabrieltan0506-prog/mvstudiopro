@@ -25,6 +25,7 @@ import {
   type VoidInfo,
   type YearContext,
   harmWordZh,
+  yangRenOf,
 } from "../../../shared/bazi";
 import type { BaziNatalStructure, BaziStructureGroup, BaziStructureRow } from "../../../shared/baziDiagnosis";
 import { BAZI_INSIDE_PILLARS, BAZI_OUTSIDE_PILLARS } from "./constants";
@@ -214,12 +215,27 @@ function selfCombineRow(s: SelfCombine): BaziStructureRow {
   };
 }
 
+/**
+ * 禄刃行的说法（站长 2026-12-04：格局名称只用古书标准）：
+ * - 日干正禄（通行十干禄）照写宫位名，时支为「归禄」；
+ * - 只按课程口径才算的禄：写「巳（丁之羊刃，按课程口径论禄）」或「按课程口径论禄」，不叫归禄；
+ * - 日干羊刃在时支：写「刃在时」。
+ */
+export function luRenLabelZh(h: LuRenHit): string {
+  if (h.type === "yangRen") return `${h.stem}见${h.branch} · 羊刃${h.stemPosition === "day" && h.branchPosition === "hour" ? "（刃在时）" : ""}`;
+  if (h.courseLu) {
+    const ren = yangRenOf(h.stem) === h.branch;
+    return `${h.stem}见${h.branch} · 禄（${ren ? `${h.branch}是${h.stem}之羊刃，` : ""}按课程口径论禄）`;
+  }
+  return `${h.stem}见${h.branch} · 禄${h.luPalace ? `（${h.luPalace}）` : ""}`;
+}
+
 function luRenRow(h: LuRenHit): BaziStructureRow {
   const sp = String(h.stemPosition);
   const bp = String(h.branchPosition);
   const what = h.type === "lu" ? "禄" : "羊刃";
   return {
-    labelZh: `${h.stem}见${h.branch} · ${what}${h.luPalace ? `（${h.luPalace}）` : ""}`,
+    labelZh: luRenLabelZh(h),
     membersZh: `${positionZh(sp, "stem")}${h.stem} · ${positionZh(bp, "branch")}${h.branch}`,
     sideZh: sideZh([sp, bp]),
     distanceZh: natalDistanceZh([sp, bp]),

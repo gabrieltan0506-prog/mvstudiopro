@@ -59,7 +59,7 @@ ${FRAME_RULES}
 3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。输入里有 coverLightZh 时（命主年轻），这幅画的时辰一律取朝阳、晨光、清晨，leadZh、cards、keyLineZh 都不写夕阳、落日、黄昏、暮色、晚霞、残阳这类景；没有 coverLightZh 不限。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；
-   - noblePoints 贵点表（层次由此而定）：每行 nameZh 写贵点名（如「财印相合」「禄归时」），basisZh 写组合，必须是 natalStructure 里的一条关系或禄刃、库（如「丁壬合」「戊见巳 · 禄」），textZh 说它怎么抬高这张盘的层次；
+   - noblePoints 贵点表（层次由此而定）：每行 nameZh 写贵点名（如「财印相合」「归禄」；格局名称只用古书标准：「归禄」「日禄归时」只在时支正是日干的通行十干禄——甲寅 乙卯 丙戊巳 丁己午 庚申 辛酉 壬亥 癸子——时用；时支是羊刃或按课程口径才算的禄，照 natalStructure 写「刃在时」或「巳（丁之羊刃，按课程口径论禄）」，不叫归禄），basisZh 写组合，必须是 natalStructure 里的一条关系或禄刃、库（如「丁壬合」「戊见巳 · 禄」），textZh 说它怎么抬高这张盘的层次；
    - pointsSummaryZh：一两句，说这张盘的层次由什么定、卡在哪里。
    - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
