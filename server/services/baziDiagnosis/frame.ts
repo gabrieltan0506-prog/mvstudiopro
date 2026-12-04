@@ -32,6 +32,7 @@ import { assertCleanText, assertKnownRelations, cleanRelationText } from "./vali
 import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, combinedFromStructure, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
+import { findNobleGuardians, guardianHurtsInYear, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
@@ -69,6 +70,7 @@ ${FRAME_RULES}
    - insights 做功四段（一般人看不出来的四件事）：三到四条，每条 titleZh 小标题（≤14 字，如「子巳暗合在做什么」「饭碗放在谁家」「家里的钱怎么来」「名分怎么合来」），textZh 三五句大白话（≤260 字），先说这条结构让你得到什么，再说它的毛病（被冲、被穿、被合走、没有根、在家外要靠人……），keyZh 取 textZh 里最要紧的一句原文；
    - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 化 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
+   - 护神：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干），在 insights 或 noblePoints / pointCards.noble 里点出护神是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
    - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，合化也没有化出）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死；字面没有、但由自合或天干五合化出的五行（chart.combinedElements）不算缺，要写它从哪个合化来、在家里还是家外。
 6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外化成财」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
 
@@ -114,6 +116,20 @@ export function isDawnOnlyCover(chart: BaziChart, years: readonly { year: number
   return first !== undefined && baziDawnOnlyCover(chart.input.gregorian, first);
 }
 
+/** 护神一览（成文用）：「月干庚护住年干壬（…）；时段内：2026 流年丙克（受伤）……」 */
+export function guardiansZh(chart: BaziChart, years: readonly number[], timing: TimingOptions = {}): string[] {
+  try {
+    const gs = findNobleGuardians(chart);
+    return gs.map((g) => {
+      const hs = years.length ? years.flatMap((y) => guardianHurtsInYear(chart, [g], y, timing)) : [];
+      const when = hs.map((h) => `${h.year} ${h.layer === "luck" ? "大运" : "流年"}${h.ganzhi}的${h.stem}${h.severity === "hurt" ? "克它（受伤）" : `合它（可能受伤${h.combineWeak ? "，力量轻" : ""}）`}`);
+      return `${g.labelZh}${g.rooted ? "；护神本柱有根" : ""}${when.length ? `；时段内：${when.join("、")}` : "；时段内没有运年来伤它"}`;
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** 四柱干支（图表与路线图用） */
 export function pillarsOf(chart: Pick<BaziChart, "pillars">): { year: string; month: string; day: string; hour: string } {
   return { year: chart.pillars.year.ganzhi, month: chart.pillars.month.ganzhi, day: chart.pillars.day.ganzhi, hour: chart.pillars.hour.ganzhi };
@@ -132,6 +148,8 @@ export function buildFramePayload(args: {
   byTopic: ReadonlyMap<BaziTopic, BaziRuleHit[]>;
   /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
   luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
+  /** 应期选项（与合成层同一份；护神受伤按它取大运当令的一半） */
+  timing?: TimingOptions;
 }) {
   const visible = (hs: readonly BaziRuleHit[]) => hitViewsFor(hs, args.years).filter((h) => h.sensitivity !== "adminOnly");
   const brief = (h: ReturnType<typeof hitViewsFor>[number]) => ({ id: h.id, periodZh: h.years === null ? "原局" : yearsRangeZh(h.years), conclusionZh: h.conclusionZh, evidenceZh: h.evidenceZh });
@@ -155,6 +173,8 @@ export function buildFramePayload(args: {
       // 地支位置的力气；家外家里按十神类别的计数（报告图表同一来源）
       elementPlacements: elementPlacements(pillarsOf(args.chart), combined).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh, combinedZh: x.combinedZh })),
       combinedElements: combined.map((c) => `${c.labelZh}（${c.sideZh}）`),
+      // 护神：贵点组（合化出财官）旁边生它的天干；时段内哪年哪个天干来克（受伤）或合（可能受伤）
+      guardians: guardiansZh(args.chart, args.years.map((y) => y.year), args.timing),
       missingElements: missingElements(pillarsOf(args.chart), combined),
       branchForce: branchForceBars(pillarsOf(args.chart)).map((b) => `${b.labelZh} 约 ${b.weight}`),
       houseCounts: houseCounts(pillarsOf(args.chart)).map((h) => ({ side: h.labelZh, counts: h.counts })),

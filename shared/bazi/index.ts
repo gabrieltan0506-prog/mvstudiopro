@@ -39,4 +39,5 @@ export * from "./pending";
 export * from "./strength";
 export * from "./timingSignals";
 export * from "./combineElements";
+export * from "./guardian";
 export * from "./fromTomb";

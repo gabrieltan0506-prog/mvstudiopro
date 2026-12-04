@@ -355,10 +355,58 @@ export function routeWorkingEdges(workings: Pick<BaziWorkings, "actions" | "deta
   return out;
 }
 
-/** 路线图的数据（节点 + 连线）：结构表的关系 + 做功的生克 */
+/**
+ * 护神（站长 2026-12-04）：贵点组（结构表里生效的自合、天干五合，化出的五行对日主是财或官杀）里的天干，
+ * 原局相邻柱有天干生它，那个字就是护神。与引擎 shared/bazi/guardian.ts findNobleGuardians 同口径（这里只凭结构表与四柱）。
+ */
+export function routeGuardians(pillars: Record<RoutePillar, string>, structure: BaziNatalStructure | null | undefined): Array<{ guardian: RouteNodeId; protected: RouteNodeId }> {
+  const dm = Array.from(pillars.day || "")[0] as Stem;
+  if (!dm || !STEM_SET.includes(dm)) return [];
+  const out: Array<{ guardian: RouteNodeId; protected: RouteNodeId }> = [];
+  const stemAt = (p: RoutePillar) => Array.from(pillars[p] || "")[0] as Stem;
+  for (const g of structure?.groups ?? []) {
+    if (g.key !== "selfCombine" && g.key !== "stemCombine") continue;
+    for (const r of g.rows) {
+      const el = (g.key === "selfCombine" ? /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1] : /合（([木火土金水])）/.exec(r.labelZh)?.[1]) as Element | undefined;
+      if (!el) continue;
+      const cat = tenGod(dm, ({ 木: "甲", 火: "丙", 土: "戊", 金: "庚", 水: "壬" } as const)[el]);
+      if (!["正财", "偏财", "正官", "七杀"].includes(cat)) continue;
+      const own = g.key === "selfCombine"
+        ? [parseMember(r.membersZh.replace("柱", "干"))].filter((x): x is RouteNodeId => !!x)
+        : r.membersZh.split("·").map((x) => parseMember(x)).filter((x): x is RouteNodeId => !!x);
+      const ownPillars = own.map((id) => id.split("-")[0] as RoutePillar);
+      for (const id of own) {
+        const p = id.split("-")[0] as RoutePillar;
+        const i = PILLARS.indexOf(p);
+        for (const j of [i - 1, i + 1]) {
+          const q = PILLARS[j];
+          if (!q || ownPillars.indexOf(q) >= 0) continue;
+          const a = stemAt(q);
+          const b = stemAt(p);
+          if (a && b && STEM_ELEMENT[a] && STEM_ELEMENT[b] && generates(STEM_ELEMENT[a], STEM_ELEMENT[b]) && !out.some((x) => x.guardian === nodeId(q, "stem") && x.protected === id)) {
+            out.push({ guardian: nodeId(q, "stem"), protected: id });
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** 路线图的数据（节点 + 连线）：结构表的关系 + 做功的生克；护神 → 贵点那条「生」标成「X护住Y」 */
 export function buildWorkingsRoute(pillars: Record<RoutePillar, string>, structure: BaziNatalStructure | null | undefined, workings: Pick<BaziWorkings, "actions" | "details"> | null | undefined): WorkingsRoute {
   const nodes = buildRouteNodes(pillars, structure);
-  return { nodes, edges: [...routeWorkingEdges(workings, nodes), ...routeStructureEdges(structure, nodes)] };
+  const byId = new Map(nodes.map((n) => [n.id, n] as const));
+  const edges = routeWorkingEdges(workings, nodes);
+  for (const g of routeGuardians(pillars, structure)) {
+    const a = byId.get(g.guardian)!;
+    const b = byId.get(g.protected)!;
+    const text = `${a.char}护住${b.char}`;
+    const hit = edges.find((e) => e.kind === "sheng" && e.nodes[0] === g.guardian && e.nodes[1] === g.protected);
+    if (hit) hit.labelZh = `${hit.labelZh.split(" ")[0]} ${text}`;
+    else edges.push({ kind: "sheng", nodes: [g.guardian, g.protected], labelZh: text, directed: true, source: "guardian" });
+  }
+  return { nodes, edges: [...edges, ...routeStructureEdges(structure, nodes)] };
 }
 
 // ─── 画图 ───────────────────────────────────────────────

@@ -123,7 +123,7 @@ export interface TimingPointDraft extends BaziTimingPoint {
   reasonPoints: string[];
   sourceIds: string[];
   /** rule = 规则层候选；signal = 规则层无候选时由信号直接合成（引擎兜底） */
-  source?: "rule" | "signal";
+  source?: "rule" | "signal" | "guardian";
   /** 本点的信号清单与各信号得分（存档） */
   signals?: TimingPointSignal[];
   /** 排序分构成：信号分（同层取最高、各层相加）+ 规则层互证层数 × ruleLayerWeight */

@@ -713,6 +713,8 @@ describe("成文校验", () => {
     expect(buildFrameInstructions()).toContain("好坏都写");
     expect(buildFrameInstructions()).toContain("此路不得");
     expect(buildFrameInstructions()).toContain("合化出的五行算原局有");
+    expect(buildFrameInstructions()).toContain("chart.guardians");
+    expect(Array.isArray(fp.chart.guardians)).toBe(true);
     const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
     const o = goodOutput(fp as AnyPayload) as AnyPayload;
     const card = (t: string) => ({ titleZh: t, textZh: `${t}的说明。关键在这里。`, keyZh: "关键在这里" });
