@@ -186,7 +186,8 @@ describe("1.5.0：timingSignal / tombOpening", () => {
     expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] } })).toBe(false);
     expect(ok("tombOpening", g2030, { tomb: { branches: ["辰"] }, strict: true })).toBe(false);
     expect(ok("tombOpening", y2030, { robWealthOutside: true, via: ["clash"] })).toBe(true);
-    expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(true);
+    // 站长 2026-12-04：库平时已开（已是库），再被刑只算动、不算开 → 不计为开
+    expect(ok("tombOpening", y2030, { tomb: { branches: ["未"] }, transitions: ["reopen"], via: ["punish"] })).toBe(false);
   });
   it("交运判不了 → 抛判不了", () => {
     const U = chartOf(["丁卯", "甲辰", "丙午", "乙未"], "male", { luck: [{ ganzhi: "乙巳", startYear: 2030 }], birthYear: 2020 });

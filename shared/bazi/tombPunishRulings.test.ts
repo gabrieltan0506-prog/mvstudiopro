@@ -1,0 +1,45 @@
+/**
+ * 岁运刑冲库（站长 2026-12-04）：已开之库再被刑只算动；体库（印、比劫）开用库（财官食伤）是得、反过来是耗；
+ * 原局被合解的刑，岁运冲开 / 破掉那一合或克合里的字（及护神）时恢复起作用。夹具为自编四柱（虚构）。
+ */
+import { describe, expect, it } from "vitest";
+import type { Branch, Stem } from "./constants";
+import type { PositionedPillar } from "./relations";
+import { bodyUseOf, detectTombOpenings } from "./timingSignals";
+
+const P = (position: string, gz: string): PositionedPillar => ({ position, stem: gz[0] as Stem, branch: gz[1] as Branch });
+const natal = (...gz: string[]) => ["year", "month", "day", "hour"].map((n, i) => P(n, gz[i]!));
+
+describe("岁运刑冲库的新口径", () => {
+  it("库平时已开（未有乙透干），流年戌来刑只算动、不算开", () => {
+    const os = detectTombOpenings([...natal("乙未", "戊寅", "戊子", "戊午"), P("annual", "庚戌")], { dayMaster: "戊" });
+    const o = os.find((x) => x.tomb.branch === "未" && x.via === "punish")!;
+    expect(o.stirOnly).toBe(true);
+    expect(o.counted).toBe(false);
+    expect(o.evidenceZh).toContain("平时已开，再被刑只算动，不算开");
+  });
+
+  it("原局未戌刑被午未合解：流年子冲午把合冲开，刑恢复起作用，按体用判得耗", () => {
+    // 庚戌 癸未 戊午 庚申：天干不见木火，未、戌都还是墓；月支未与日支午相邻六合，未戌刑平时不论
+    const base = natal("庚戌", "癸未", "戊午", "庚申");
+    const calm = detectTombOpenings([...base, P("annual", "辛亥")], { dayMaster: "戊" }).filter((o) => o.reactivated);
+    expect(calm).toEqual([]);
+    const os = detectTombOpenings([...base, P("annual", "壬子")], { dayMaster: "戊" }).filter((o) => o.reactivated);
+    expect(os.length).toBeGreaterThan(0);
+    const toUse = os.find((o) => o.tomb.branch === "未")!; // 戌（火库 = 印，体库）刑开未（木库 = 官杀，用库）
+    expect(toUse.reactivated).toBe("流年子冲午，未午合被冲开");
+    expect(toUse.direction).toMatchObject({ opener: "体库", opened: "用库", polarity: "做功" });
+    expect(toUse.evidenceZh).toContain("原局年支戌刑月支未恢复起作用");
+    expect(toUse.evidenceZh).toContain("体库开用库，是得");
+    const toBody = os.find((o) => o.tomb.branch === "戌");
+    if (toBody) expect(toBody.evidenceZh).toContain("用库开体库，是耗");
+  });
+
+  it("体库存印、比劫；财、官杀、食伤之库为用库", () => {
+    expect(bodyUseOf("丙", "木")).toBe("体库"); // 印
+    expect(bodyUseOf("丙", "火")).toBe("体库"); // 比劫
+    expect(bodyUseOf("丙", "土")).toBe("用库"); // 食伤
+    expect(bodyUseOf("丙", "金")).toBe("用库"); // 财
+    expect(bodyUseOf("丙", "水")).toBe("用库"); // 官杀
+  });
+});

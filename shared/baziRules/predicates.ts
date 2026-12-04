@@ -447,6 +447,8 @@ function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance;
 function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
   if (r.distance === undefined) return true; // 伏吟 / 反吟
   if (r.ineffectiveReason === "luckAnnual" || r.ineffectiveReason === "luckHalf") return false;
+  // 合解刑（站长 2026-12-04）：被合住的原局刑平时不论，includeIneffective 也不认
+  if (r.ineffectiveReason === "combineResolved") return false;
   if (!a.includeIneffective && r.effective === false) return false;
   return !a.distances || a.distances.includes(r.distance);
 }

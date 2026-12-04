@@ -10,7 +10,7 @@
  *   即使已构成完整三合，也不剔除（交由上层规则取舍）。
  */
 import {
-  BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, stemYinYang,
+  BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, generates, stemYinYang,
   type Branch, type Element, type Stem,
 } from "./constants";
 import { DEFAULT_FORCE_RATIO, branchPartyForce, compareForce, tombPartyForce } from "./strength";
@@ -110,7 +110,7 @@ export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
 export const DEFAULT_LUCK_ANNUAL_INTERACTION = false;
 
 /** 运岁之间不作用的原因标记 */
-export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf";
+export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf" | "combineResolved";
 
 /** 大运的一半：stem = 运干、branch = 运支 */
 export type LuckPart = "stem" | "branch";
@@ -807,6 +807,11 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     withDistance(r);
     if (forceEffective.has(r)) r.effective = true;
     if (r.conditionStatus === "notMet") r.effective = false;
+    // 合解刑（站长 2026-12-04）：原局两字相刑，参与的字已被合住，平时不相刑（照列、降级）；三刑全、自刑与岁运来刑的情形不动
+    if (mangpai && r.type === "punishment" && r.effective !== false) {
+      const note = combineResolvedNote(pillars, r.members);
+      if (note) { r.effective = false; r.ineffectiveReason = "combineResolved"; r.ineffectiveNote = note; }
+    }
     if (mangpai && isTaiSuiMinor(r)) r.taiSui = "minor";
     if (mangpai && r.type === "harm" && r.conditionStatus !== "notMet") {
       // 被穿一方：有方向的取 to，见面就穿（子未、丑午）两字都看，取较弱的一方
@@ -823,6 +828,83 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     }
     return r;
   });
+}
+
+/** 自合九柱（与 extras.SELF_COMBINES_COURSE 同一份；relations 不能反向引用 extras） */
+const SELF_COMBINE_PILLARS: readonly string[] = ["甲午", "丙戌", "丁亥", "戊子", "己亥", "辛巳", "壬午", "壬戌", "癸巳"];
+
+/**
+ * 合解刑（站长 2026-12-04）：原局两字相刑（三刑全、自刑暂不套用），只要其中一个字已被合住——同柱自合（九柱），
+ * 或与相邻的原局地支六合 / 半合（半合须含帝旺字）——平时不相刑；只有合被冲开、破掉的年月刑才起作用。
+ * 只看全为原局字的刑；合住它的也只认原局字。返回说明（被合解），不被合解返回 null。
+ */
+export function combineResolvedNote(pillars: readonly PositionedPillar[], members: readonly RelationMember[]): string | null {
+  return combineResolvedInfo(pillars, members)?.note ?? null;
+}
+
+/** 合住刑字的那一合：参与的字（自合为柱干 + 本支；半合 / 六合为两支），自合另记护神（相邻柱生柱干的天干） */
+export interface CombineResolvedInfo {
+  note: string;
+  /** 「丙戌自合」「午戌半合」 */
+  labelZh: string;
+  binders: Array<{ position: Position; char: string; kind: "stem" | "branch"; guardian?: boolean }>;
+}
+
+export function combineResolvedInfo(pillars: readonly PositionedPillar[], members: readonly RelationMember[]): CombineResolvedInfo | null {
+  if (!members.every((m) => isNatalPosition(m.position))) return null;
+  const natal = pillars.filter((p) => isNatalPosition(p.position));
+  const zh: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时" };
+  const tail = "，被合住，平时不相刑；合被冲开、破掉，或合里的字（及其护神）被克的年月刑才起作用";
+  for (const m of members) {
+    const p = natal.find((x) => x.position === m.position);
+    if (!p) continue;
+    if (SELF_COMBINE_PILLARS.indexOf(p.stem + p.branch) >= 0) {
+      const binders: CombineResolvedInfo["binders"] = [{ position: p.position, char: p.stem, kind: "stem" }, { position: p.position, char: p.branch, kind: "branch" }];
+      for (const q of natal) {
+        if (Math.abs(NATAL_ORDER[q.position]! - NATAL_ORDER[p.position]!) !== 1) continue;
+        if (generates(STEM_ELEMENT[q.stem], STEM_ELEMENT[p.stem])) binders.push({ position: q.position, char: q.stem, kind: "stem", guardian: true });
+      }
+      return { note: `${zh[p.position]}支${p.branch}在${p.stem}${p.branch}自合里${tail}`, labelZh: `${p.stem}${p.branch}自合`, binders };
+    }
+    for (const q of natal) {
+      if (q.position === p.position || Math.abs(NATAL_ORDER[q.position]! - NATAL_ORDER[p.position]!) !== 1) continue;
+      if (members.some((x) => x.position === q.position)) continue;
+      const six = BRANCH_SIX_COMBINES.some(([x, y]) => samePair(p.branch, q.branch, x, y));
+      const half = BRANCH_TRIPLE_COMBINES.some(([a, w, c]) => samePair(p.branch, q.branch, a, w) || samePair(p.branch, q.branch, w, c));
+      if (six || half) {
+        const [x, y] = NATAL_ORDER[p.position]! < NATAL_ORDER[q.position]! ? [p, q] : [q, p];
+        return {
+          note: `${zh[p.position]}支${p.branch}与${zh[q.position]}支${q.branch}${six ? "六合" : "半合"}${tail}`,
+          labelZh: `${x.branch}${y.branch}${six ? "合" : "半合"}`,
+          binders: [{ position: p.position, char: p.branch, kind: "branch" }, { position: q.position, char: q.branch, kind: "branch" }],
+        };
+      }
+    }
+  }
+  return null;
+}
+
+const FLOW_ZH: Record<string, string> = { luck: "大运", annual: "流年", monthFlow: "流月" };
+
+/**
+ * 岁运把合住刑字的那一合打开（站长 2026-12-04）：冲开、破掉合里的地支，或克合里的天干（及其护神）。
+ * 只看给出的岁运柱（调用方按当令的一半传入）；打开了返回说明与打开它的字，没打开返回 null。
+ */
+export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly PositionedPillar[]): { zh: string; position: Position; char: string } | null {
+  for (const f of flows) {
+    if (isNatalPosition(f.position)) continue;
+    const who = FLOW_ZH[f.position] ?? String(f.position);
+    for (const b of info.binders) {
+      if (b.kind === "branch" && branchActive(f)) {
+        if (BRANCH_CLASHES.some(([x, y]) => samePair(f.branch, b.char as Branch, x, y))) return { zh: `${who}${f.branch}冲${b.char}，${info.labelZh}被冲开`, position: f.position, char: f.branch };
+        if (BRANCH_DESTRUCTIONS_MANGPAI.some(([x, y]) => samePair(f.branch, b.char as Branch, x, y))) return { zh: `${who}${f.branch}破${b.char}，${info.labelZh}被破掉`, position: f.position, char: f.branch };
+      }
+      if (b.kind === "stem" && stemActive(f) && controls(STEM_ELEMENT[f.stem], STEM_ELEMENT[b.char as Stem])) {
+        return { zh: `${who}${f.stem}克${b.char}${b.guardian ? "（护神）" : ""}，${info.labelZh}${b.guardian ? "失了护持" : "被伤"}`, position: f.position, char: f.stem };
+      }
+    }
+  }
+  return null;
 }
 
 /** 合化按化出的五行看的合类关系（站长 2026-12-04 定案） */
