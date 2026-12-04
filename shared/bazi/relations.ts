@@ -887,7 +887,8 @@ export function combineResolvedInfo(pillars: readonly PositionedPillar[], member
 const FLOW_ZH: Record<string, string> = { luck: "大运", annual: "流年", monthFlow: "流月" };
 
 /**
- * 岁运把合住刑字的那一合打开（站长 2026-12-04）：冲开、破掉合里的地支，或克合里的天干（及其护神）。
+ * 岁运把合住刑字的那一合打开（站长 2026-12-04）：冲开、破掉合里的地支，克合里的天干（及其护神），
+ * 或带来与自合天干相合的字（争合，自合松动）。
  * 只看给出的岁运柱（调用方按当令的一半传入）；打开了返回说明与打开它的字，没打开返回 null。
  */
 export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly PositionedPillar[]): { zh: string; position: Position; char: string } | null {
@@ -901,6 +902,10 @@ export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly Posi
       }
       if (b.kind === "stem" && stemActive(f) && controls(STEM_ELEMENT[f.stem], STEM_ELEMENT[b.char as Stem])) {
         return { zh: `${who}${f.stem}克${b.char}${b.guardian ? "（护神）" : ""}，${info.labelZh}${b.guardian ? "失了护持" : "被伤"}`, position: f.position, char: f.stem };
+      }
+      // 争合（站长 2026-12-04）：岁运带来与自合天干相合的字，自合松动
+      if (b.kind === "stem" && !b.guardian && stemActive(f) && STEM_COMBINES.some(([x, y]) => samePair(f.stem, b.char as Stem, x, y))) {
+        return { zh: `${who}${f.stem}来争合${b.char}，${info.labelZh}松动`, position: f.position, char: f.stem };
       }
     }
   }

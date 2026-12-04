@@ -77,7 +77,7 @@ export const TIMING_SIGNAL_BASIS: Record<TimingSignalId, BaziBasis> = {
 export type TombOpenVia = "clash" | "punish" | "emerge";
 /** muToKu = 墓变库；closedToOpen = 被六合闭住的墓被冲刑打开；reopen = 已是库又被冲刑再开 */
 export type TombOpenTransition = "muToKu" | "closedToOpen" | "reopen";
-/** 体库 = 印、比劫之库（日主自己这一边）；用库 = 财、官杀、食伤之库（站长 2026-12-04） */
+/** 体库 = 印、比劫、食伤之库；用库 = 财、官杀之库（站长 2026-12-04 裁定） */
 export type TombBodyUse = "体库" | "用库";
 
 export interface TombOpeningOptions {
@@ -148,8 +148,8 @@ export interface TombOpening {
 export function bodyUseOf(dm: Stem, el: Element): TombBodyUse {
   const stem = (Object.keys(STEM_ELEMENT) as Stem[]).find((s) => STEM_ELEMENT[s] === el)!;
   const g = tenGod(dm, stem);
-  // 站长 2026-12-04：体库存印、比劫；财、官杀、食伤之库为用库
-  return g === "偏财" || g === "正财" || g === "七杀" || g === "正官" || g === "食神" || g === "伤官" ? "用库" : "体库";
+  // 站长 2026-12-04 裁定：体库 = 印、比劫、食伤之库；用库 = 财、官杀之库
+  return g === "偏财" || g === "正财" || g === "七杀" || g === "正官" ? "用库" : "体库";
 }
 
 function robWealthOf(dm: Stem, by: { kind: "stem" | "branch"; char: string }, pillars: readonly PositionedPillar[]): TombOpening["robWealth"] {
@@ -229,7 +229,8 @@ export function detectTombOpenings(
             direction = { opener: a, opened: b, polarity: a === "体库" && b === "用库" ? "做功" : a === "用库" && b === "体库" ? "破" : null };
           }
         }
-        const robWealth = robWealthOf(dm, { kind: byKind, char: m.char }, upto);
+        // 合解刑恢复：打开合的可能是岁运天干；劫财看真正去刑库的原局地支
+        const robWealth = natalBy ? robWealthOf(dm, { kind: "branch", char: natalBy.char }, upto) : robWealthOf(dm, { kind: byKind, char: m.char }, upto);
         const side = tombSideOf(t.position) ?? "outside";
         let downgraded: boolean;
         let counted: boolean;
@@ -263,7 +264,7 @@ export function detectTombOpenings(
         out.push({
           layer,
           tomb: { position: t.position as NatalPos, branch: t.branch, before: { kind: prev.kind, state: prev.state }, after: { kind: t.kind, state: t.state } },
-          by: { position: m.position, char: m.char, kind: byKind },
+          by: { position: m.position, char: m.char, kind: natalBy && (STEMS as readonly string[]).indexOf(m.char) >= 0 ? "stem" : byKind },
           via, transition, contents, force, direction, robWealth, downgraded, counted, side,
           ...(blocked ? { blocked: c.blocked, reverseOpened } : {}),
           ...(stirOnly ? { stirOnly: true } : {}),

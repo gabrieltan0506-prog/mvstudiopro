@@ -51,7 +51,7 @@ describe("做功路线图", () => {
     expect(svg).toContain(`data-route-edges="${route.edges.length}"`);
     const labels = route.edges.map((e) => e.labelZh);
     expect(labels).toContain("甲午自合 · 甲己化土");
-    expect(labels).toContain("庚乙合化金 · 杀合比劫");
+    expect(labels).toContain("庚乙合（金） · 杀合比劫"); // 天干五合不算合化（站长 2026-12-04），不写「化金」
     expect(labels.some((l) => l.startsWith("午亥暗合"))).toBe(true);
   });
 

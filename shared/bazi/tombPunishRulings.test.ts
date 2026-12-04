@@ -35,11 +35,26 @@ describe("岁运刑冲库的新口径", () => {
     if (toBody) expect(toBody.evidenceZh).toContain("用库开体库，是耗");
   });
 
-  it("体库存印、比劫；财、官杀、食伤之库为用库", () => {
+  it("体库 = 印、比劫、食伤之库；用库 = 财、官杀之库（站长 2026-12-04 裁定）", () => {
     expect(bodyUseOf("丙", "木")).toBe("体库"); // 印
     expect(bodyUseOf("丙", "火")).toBe("体库"); // 比劫
-    expect(bodyUseOf("丙", "土")).toBe("用库"); // 食伤
+    expect(bodyUseOf("丙", "土")).toBe("体库"); // 食伤
     expect(bodyUseOf("丙", "金")).toBe("用库"); // 财
     expect(bodyUseOf("丙", "水")).toBe("用库"); // 官杀
+  });
+
+  // 自合松开（站长 2026-12-04）：自合里的天干被岁运克，或岁运带来与它相合的字（争合），自合松动，被合住的地支恢复作用
+  // 己未 丙戌 戊辰 戊午（手排位置，只验墓库）：月柱丙戌自合，戌被合住，未戌刑平时不论；戌（火库 = 印，体库）刑未（木库 = 官杀，用库）
+  const selfBase = natal("己未", "丙戌", "戊辰", "戊午");
+  it("自合里的天干被岁运克（流年壬克丙）：丙戌自合松开，戌刑开未，体库开用库是得", () => {
+    expect(detectTombOpenings([...selfBase, P("annual", "乙卯")], { dayMaster: "戊" }).filter((o) => o.reactivated)).toEqual([]);
+    const o = detectTombOpenings([...selfBase, P("annual", "壬申")], { dayMaster: "戊" }).find((x) => x.reactivated && x.tomb.branch === "未")!;
+    expect(o.reactivated).toBe("流年壬克丙，丙戌自合被伤");
+    expect(o.evidenceZh).toContain("体库开用库，是得");
+  });
+  it("岁运带来与自合天干相合的字（流年辛来争合丙）：丙戌自合松动，戌刑开未", () => {
+    const o = detectTombOpenings([...selfBase, P("annual", "辛巳")], { dayMaster: "戊" }).find((x) => x.reactivated && x.tomb.branch === "未")!;
+    expect(o.reactivated).toBe("流年辛来争合丙，丙戌自合松动");
+    expect(o.evidenceZh).toContain("原局月支戌刑年支未恢复起作用");
   });
 });

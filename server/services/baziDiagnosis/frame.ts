@@ -42,7 +42,7 @@ A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依�
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
-E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法犯罪定性。
+E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法犯罪定性；涉及化解的地方只写「化解法另详析」，不写具体化解内容。应期与提示只写服务期内（输入 spanYears 这几年）的年份，服务期外的不另写。
 F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
 ${BAZI_STYLE_GUIDE_ZH}
@@ -64,15 +64,16 @@ ${FRAME_RULES}
    - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
      strong「旺点：力气最大的位置」——落到地支位置（月支、时支是两大旺位，见 chart.branchForce），说这两处放的是什么、彼此有没有关系；
-     noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被合走）；chart.combinedElements 不为空时（自合、天干五合化出某五行，如「丙戌自合 · 丙辛化水」），优先考虑把这条合列为贵点——合化出来的财官印往往是这张盘的贵气所在。
-   - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。合化出的五行算原局有：combinedZh 不为空的，要点明它从哪个合来（自合还是天干五合）、在家外还是家里、对财、官、婚缘的意义，不得写成「缺」；只有字面个数 count 为 0 且 combinedZh 也为空（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死。
+     noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被合走）；chart.combinedElements 不为空时（同柱自合化出某五行，如「丙戌自合 · 丙辛化水」），优先考虑把这条合列为贵点——合化出来的财官印往往是这张盘的贵气所在。
+   - 天干五合（不同柱的两干相合）化出的五行（chart.stemCombineElements）不算原局有：可以提，但要写明「（会受大运流年影响）」，不能写成原局有这一行，也不能拿它说「不缺」；原局层只写自合。
+   - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。合化出的五行算原局有（只认同柱自合）：combinedZh 不为空的，要点明它从哪个自合来、在家外还是家里、对财、官、婚缘的意义，不得写成「缺」；只有字面个数 count 为 0 且 combinedZh 也为空（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死。
 5. workings「做功 · 得财官的方式」——这一节好坏都写：每个动作既写得到什么，也写毛病在哪。
    - insights 做功四段（一般人看不出来的四件事）：三到四条，每条 titleZh 小标题（≤14 字，如「子巳暗合在做什么」「饭碗放在谁家」「家里的钱怎么来」「名分怎么合来」），textZh 三五句大白话（≤260 字），先说这条结构让你得到什么，再说它的毛病（被冲、被穿、被合走、没有根、在家外要靠人……），keyZh 取 textZh 里最要紧的一句原文；
    - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 化 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
    - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点，尤其是以干支自合方式合制、又合化出财官的（如丙戌自合丙辛化水）；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。
    - 护神：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干），在 insights 或 noblePoints / pointCards.noble 里点出护神是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
-   - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，合化也没有化出）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死；字面没有、但由自合或天干五合化出的五行（chart.combinedElements）不算缺，要写它从哪个合化来、在家里还是家外。
+   - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，合化也没有化出）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死；字面没有、但由同柱自合化出的五行（chart.combinedElements）不算缺，要写它从哪个合化来、在家里还是家外。
 6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外化成财」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
 
 【输出 JSON 形状】
@@ -174,6 +175,8 @@ export function buildFramePayload(args: {
       // 地支位置的力气；家外家里按十神类别的计数（报告图表同一来源）
       elementPlacements: elementPlacements(pillarsOf(args.chart), combined).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh, combinedZh: x.combinedZh })),
       combinedElements: combined.map((c) => `${c.labelZh}（${c.sideZh}）`),
+      // 天干五合化出的五行（站长 2026-12-04：不算原局有；可以提，要标「会受大运流年影响」）
+      stemCombineElements: natalStructure.groups.filter((g) => g.key === "stemCombine").flatMap((g) => g.rows).map((r) => /^(.)(.)合（([木火土金水])）/.exec(r.labelZh)).filter((m): m is RegExpExecArray => !!m).map((m) => `${m[1]}${m[2]}合化${m[3]}（会受大运流年影响）`),
       // 护神：贵点组（合化出财官）旁边生它的天干；时段内哪年哪个天干来克（受伤）或合（可能受伤）
       guardians: guardiansZh(args.chart, args.years.map((y) => y.year), args.timing),
       // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）

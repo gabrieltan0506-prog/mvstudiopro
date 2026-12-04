@@ -717,6 +717,10 @@ describe("成文校验", () => {
     expect(buildFrameInstructions()).toContain("伤官配印");
     expect(buildFrameInstructions()).toContain("枭神夺食");
     expect(Array.isArray(fp.chart.yinFood)).toBe(true);
+    expect(Array.isArray(fp.chart.stemCombineElements)).toBe(true);
+    expect(fp.chart.stemCombineElements.every((x: string) => x.endsWith("（会受大运流年影响）"))).toBe(true);
+    expect(buildFrameInstructions()).toContain("化解法另详析");
+    expect(buildFrameInstructions()).toContain("会受大运流年影响");
     expect(Array.isArray(fp.chart.guardians)).toBe(true);
     const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
     const o = goodOutput(fp as AnyPayload) as AnyPayload;
