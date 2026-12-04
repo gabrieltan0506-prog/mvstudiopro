@@ -409,7 +409,7 @@ export function buildWorkingsRoute(pillars: Record<RoutePillar, string>, structu
   for (const g of routeGuardians(pillars, structure)) {
     const a = byId.get(g.guardian)!;
     const b = byId.get(g.protected)!;
-    const text = `${a.char}护住${b.char}`;
+    const text = `${a.char}护住${b.char}（源头）`;
     const hit = edges.find((e) => e.kind === "sheng" && e.nodes[0] === g.guardian && e.nodes[1] === g.protected);
     if (hit) hit.labelZh = `${hit.labelZh.split(" ")[0]} ${text}`;
     else edges.push({ kind: "sheng", nodes: [g.guardian, g.protected], labelZh: text, directed: true, source: "guardian" });

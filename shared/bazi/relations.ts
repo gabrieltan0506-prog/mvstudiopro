@@ -854,7 +854,7 @@ export function combineResolvedInfo(pillars: readonly PositionedPillar[], member
   if (!members.every((m) => isNatalPosition(m.position))) return null;
   const natal = pillars.filter((p) => isNatalPosition(p.position));
   const zh: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时" };
-  const tail = "，被合住，平时不相刑；合被冲开、破掉，或合里的字（及其护神）被克的年月刑才起作用";
+  const tail = "，被合住，平时不相刑；合被冲开、破掉，或合里的字（及其护神（源头））被克的年月刑才起作用";
   for (const m of members) {
     const p = natal.find((x) => x.position === m.position);
     if (!p) continue;
@@ -901,7 +901,7 @@ export function combineBreakerOf(info: CombineResolvedInfo, flows: readonly Posi
         if (BRANCH_DESTRUCTIONS_MANGPAI.some(([x, y]) => samePair(f.branch, b.char as Branch, x, y))) return { zh: `${who}${f.branch}破${b.char}，${info.labelZh}被破掉`, position: f.position, char: f.branch };
       }
       if (b.kind === "stem" && stemActive(f) && controls(STEM_ELEMENT[f.stem], STEM_ELEMENT[b.char as Stem])) {
-        return { zh: `${who}${f.stem}克${b.char}${b.guardian ? "（护神）" : ""}，${info.labelZh}${b.guardian ? "失了护持" : "被伤"}`, position: f.position, char: f.stem };
+        return { zh: `${who}${f.stem}克${b.char}${b.guardian ? "（护神（源头））" : ""}，${info.labelZh}${b.guardian ? "失了护持" : "被伤"}`, position: f.position, char: f.stem };
       }
       // 争合（站长 2026-12-04）：岁运带来与自合天干相合的字，自合松动
       if (b.kind === "stem" && !b.guardian && stemActive(f) && STEM_COMBINES.some(([x, y]) => samePair(f.stem, b.char as Stem, x, y))) {

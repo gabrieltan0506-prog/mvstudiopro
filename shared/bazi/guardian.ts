@@ -72,7 +72,7 @@ export function findNobleGuardians(chart: Pick<BaziChart, "pillars" | "natal" | 
           noble: c, nobleKind: kind, protected: s,
           guardian: { position: gp, stem: g, element: STEM_ELEMENT[g] },
           rooted,
-          labelZh: `${POS_ZH[gp]}干${g}护住${POS_ZH[s.position]}干${s.stem}（${c.labelZh}）`,
+          labelZh: `${POS_ZH[gp]}干${g}护住${POS_ZH[s.position]}干${s.stem}（源头；${c.labelZh}）`,
         });
       }
     }
@@ -132,7 +132,7 @@ export function guardianHurtsInYear(chart: BaziChart, guardians: readonly NobleG
     for (const c of comers) {
       const who = c.layer === "luck" ? `大运${c.ganzhi}的天干${c.stem}` : `流年${c.ganzhi}的天干${c.stem}`;
       if (controls(STEM_ELEMENT[c.stem], g.guardian.element)) {
-        out.push({ year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "hurt", guardian: g, reasonZh: `${who}克${POS_ZH[g.guardian.position]}干${gs}（护神${root}），${tail}——护神受伤` });
+        out.push({ year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "hurt", guardian: g, reasonZh: `${who}克${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}——护神（源头）受伤` });
         continue;
       }
       const el = combineOf(c.stem, gs);
@@ -140,7 +140,7 @@ export function guardianHurtsInYear(chart: BaziChart, guardians: readonly NobleG
         const weak = natalCount(chart, el) < 2;
         out.push({
           year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "maybe", guardian: g, ...(weak ? { combineWeak: true } : {}),
-          reasonZh: `${who}合${POS_ZH[g.guardian.position]}干${gs}（护神${root}），${tail}——护神可能受伤${weak ? `（合化所需的${el}在原局不旺，不容易合，力量轻）` : "（合比克轻）"}`,
+          reasonZh: `${who}合${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}——护神（源头）可能受伤${weak ? `（合化所需的${el}在原局不旺，不容易合，力量轻）` : "（合比克轻）"}`,
         });
       }
     }
