@@ -13,6 +13,6 @@
      "collect": ["result.json"] }
    ```
 3. 工作机上依次：核对 sha256 → 用服务端同款 `sanitizeBaziRuleTable(validateBaziRuleTable)` 校验，有任何规则被剔除即停 → 写版本对象 `bazi-rules/versions/<versionName>`（只建不覆写）→ 旧 current 先备份到 `bazi-rules/archive/current-<generation>.json`（只建不覆写）→ 以 generation 条件写 current → 回读比对 sha256。
-4. `result.json`（只含计数、指纹与对象名）经 `probe-transfer` 加密取回。`config` 设 `launchMode=prepare` 时只做核对与校验、不写存储。
+4. `result.json`（只含计数、指纹与对象名）经 `probe-transfer` 加密取回。请求的 `action` 用 `prepare` 时只做核对与校验、不写存储。
 
 服务端缓存按对象 generation 判断，切换后在缓存期满时自动换用新表，无需重启。
