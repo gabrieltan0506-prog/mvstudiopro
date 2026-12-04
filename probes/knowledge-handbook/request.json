@@ -1,5 +1,5 @@
 {
-  "id": "bazi-cover-1204u",
+  "id": "bazi-cover-1204v",
   "action": "start",
   "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
@@ -8,7 +8,7 @@
     "items": [
       {
         "name": "a",
-        "jobId": "bz_120451000000000000000000000000a1",
+        "jobId": "bz_120452000000000000000000000000a1",
         "element": "水",
         "accentElement": "土",
         "keyLineZh": "清晨一座厚实的山冈，朝阳从山后升起，山脚一湾静水，山脊上一株小树苗，山下一盏灯",
@@ -33,11 +33,12 @@
             "nameZh": "一湾静水",
             "textZh": "深蓝色，在山脚铺开，映着朝霞"
           }
-        ]
+        ],
+        "style": "photo"
       },
       {
         "name": "b",
-        "jobId": "bz_120451000000000000000000000000b1",
+        "jobId": "bz_120452000000000000000000000000b1",
         "element": "水",
         "accentElement": "火",
         "keyLineZh": "清晨朝阳初升，水边厚实的高台上一盏书灯，台后山冈上一株小树苗",
@@ -62,7 +63,8 @@
             "nameZh": "一片深水",
             "textZh": "安静的深蓝，倒映朝霞"
           }
-        ]
+        ],
+        "style": "photo"
       }
     ]
   },

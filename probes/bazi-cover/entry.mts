@@ -6,13 +6,19 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { assertWorkerProbeLease } from "../../server/services/workerProbeLease";
 import { buildBaziCoverImagePrompt, generateBaziCoverImage } from "../../server/services/baziReport/coverImage";
+import { generateGptImage2FromRawEnglishPrompt } from "../../server/services/proxyImageService";
+// 站长 2026-12-04：这一份要写实摄影风格。只替换风格两行，取象、配色、禁字禁人规则不动。
+const toPhoto = (p: string) => p
+  .replace(/^A vertical 2:3 portrait painting \(taller than wide\)\.$/m, "A vertical 2:3 portrait photograph (taller than wide).")
+  .replace(/^Style: .*$/m, "Style: realistic fine-art landscape photography, shot on a full-frame camera, natural light, true-to-life colors and textures, crisp detail, shallow atmospheric haze, elegant and calm composition.")
+  .replace(/^Generous negative space.*$/m, "Generous negative space and open sky, soft early-morning light, calm and serene, refined and understated, not busy. Photorealistic, not a painting, not an illustration.");
 
 if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
 await assertWorkerProbeLease();
 const [configPath, launchMode = "run"] = process.argv.slice(2);
 if (!configPath) throw Error("缺少配置文件路径");
 const probeDir = dirname(resolve(configPath));
-type Item = { name: string; jobId: string; element: string; accentElement?: string; keyLineZh?: string; cards: { nameZh: string; textZh?: string }[] };
+type Item = { name: string; jobId: string; style?: "photo"; element: string; accentElement?: string; keyLineZh?: string; cards: { nameZh: string; textZh?: string }[] };
 const config = JSON.parse(await readFile(configPath, "utf8")) as { userId?: number; items?: Item[] };
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
   writeFile(join(probeDir, "live.json"), JSON.stringify({ at: new Date().toISOString(), runId: "bazi-cover", stage, summary }));
@@ -22,11 +28,11 @@ try {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const frame: any = { imagery: { leadZh: "", keyLineZh: it.keyLineZh || "", cards: it.cards.map((c) => ({ nameZh: c.nameZh, textZh: c.textZh || "", basisZh: "" })) }, palette: { element: it.element, accentElement: it.accentElement } };
-    const prompt = buildBaziCoverImagePrompt(frame);
+    const prompt = it.style === "photo" ? toPhoto(buildBaziCoverImagePrompt(frame)) : buildBaziCoverImagePrompt(frame);
     await writeFile(join(probeDir, `cover-${it.name}-prompt.txt`), prompt);
     if (launchMode === "prepare") continue;
     await live("running", { index: i, total: items.length });
-    const result = await generateBaziCoverImage({ jobId: it.jobId, userId: Number(config.userId), frame });
+    const result = await generateBaziCoverImage({ jobId: it.jobId, userId: Number(config.userId), frame }, it.style === "photo" ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: toPhoto(o.englishPrompt) }) } : {});
     if (!result?.imageUrl) { console.log(`[baziCoverProbe] 第 ${i + 1} 张未返回图片`); continue; }
     const response = await fetch(result.imageUrl);
     if (!response.ok) { console.log(`[baziCoverProbe] 第 ${i + 1} 张取图失败 ${response.status}`); continue; }
