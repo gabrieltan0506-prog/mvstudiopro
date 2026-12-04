@@ -1,18 +1,21 @@
 /**
  * 报告框架（封面、配色、先看这个局、旺点、贵点、做功、家里家外）与多线合看的成文：提示词全文、输入、校验、代码回填。
  *
- * 代码回填（事实不交给模型写）：封面眉题与命造 / 现运 / 范围三行、配色模板号（<五行英文>-default）、
+ * 代码回填（事实不交给模型写）：封面眉题与命造 / 现运 / 范围三行、配色模板号（<五行英文>-default；命主手选封面色调时按手选五行）、
  * 多线合看的格子（取各勾选项 yearScores 的档位与标签，保证与各节一致）。象意图 imageUrl 由另一模块生成后补。
  */
 import { z } from "zod";
 import type { BaziChart, YearContext } from "../../../shared/bazi";
 import {
   BAZI_SPAN_LABEL_ZH,
+  baziDawnOnlyCover,
   BAZI_TOPIC_LABEL_ZH,
   type BaziChartSummary,
+  type BaziCoverPalette,
   type BaziCrossMatrix,
   type BaziElementZh,
   type BaziReportFrame,
+  type BaziReportPalette,
   type BaziReportTableRow,
   type BaziSpan,
   type BaziTopic,
@@ -48,7 +51,7 @@ ${FRAME_RULES}
 【各字段写法】
 1. cover：titleZh 封面标题，六到七个汉字，先写日主与坐下（如甲木坐寅、丁火坐酉），再接点出这盘得财或得势之处的吉祥三字（如禄当家、家生财），整句如「甲木坐寅禄当家」「丁火坐酉家生财」；不写凶字；subtitleZh 副题，写这盘的结构要点，不与标题重复（如「子巳暗合 · 财官两得」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联配合标题：upperZh 上联扣标题里得财或得势那一处的结构（如标题「甲木坐寅禄当家」→ 上联「坐下逢寅，禄在家中根自稳」），lowerZh 下联对仗、写盘里另一个关键结构（如「时头透丙，火通门外路方开」）；两联字数相同（各 5–11 字），可用「，」分成四字加七字；horizontalZh 横批四字；不写凶字、不写吉凶断语。
 2. palette：按这张盘靠什么承载财官（承载财官的那一方五行）取 element（木 / 火 / 土 / 金 / 水 之一）；可给 accentElement 辅色五行；reasonZh 一句话说明为什么取这个五行（依据 chart.elementCounts 与命中结论，不编）。
-3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。
+3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。输入里有 coverLightZh 时（命主年轻），这幅画的时辰一律取朝阳、晨光、清晨，leadZh、cards、keyLineZh 都不写夕阳、落日、黄昏、暮色、晚霞、残阳这类景；没有 coverLightZh 不限。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；
    - noblePoints 贵点表（层次由此而定）：每行 nameZh 写贵点名（如「财印相合」「禄归时」），basisZh 写组合，必须是 natalStructure 里的一条关系或禄刃、库（如「丁壬合」「戊见巳 · 禄」），textZh 说它怎么抬高这张盘的层次；
@@ -95,6 +98,12 @@ export function elementCounts(chart: BaziChart): Record<BaziElementZh, number> {
   return out;
 }
 
+/** 封面象意图是否只画清晨景：按出生日期与报告起始年（时段第一年）算周岁；没有年份时不限。 */
+export function isDawnOnlyCover(chart: BaziChart, years: readonly { year: number }[]): boolean {
+  const first = years[0]?.year;
+  return first !== undefined && baziDawnOnlyCover(chart.input.gregorian, first);
+}
+
 export type FramePayload = ReturnType<typeof buildFramePayload>;
 
 export function buildFramePayload(args: {
@@ -129,6 +138,8 @@ export function buildFramePayload(args: {
       years: args.years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null, ...luckHalfZhOf(args.luckPeriods, y.year) })),
     },
     insideOutside: { inside: side(BAZI_INSIDE_PILLARS), outside: side(BAZI_OUTSIDE_PILLARS) },
+    // 命主年轻（起始年开年时周岁未满 35）：取象只写清晨景
+    ...(isDawnOnlyCover(args.chart, args.years) ? { coverLightZh: "朝阳、晨光、清晨（不写夕阳、落日、黄昏、暮色）" } : {}),
     backgroundHits: visible(args.background).map(brief),
     topicDigest: Array.from(args.byTopic.entries()).map(([t, hs]) => ({ topicLabelZh: BAZI_TOPIC_LABEL_ZH[t], points: visible(hs).map(brief) })),
   };
@@ -188,7 +199,7 @@ function deepStrings(v: unknown, out: string[] = []): string[] {
 }
 
 /** 报告框架校验 + 代码回填 → BaziReportFrame（不含 cross 与 cover.imageUrl）。 */
-export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex }): BaziReportFrame {
+export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex; coverPalette?: BaziCoverPalette }): BaziReportFrame {
   const parsed = baziFrameOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(zodReason(parsed.error));
   const o = parsed.data;
@@ -264,13 +275,14 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
         { labelZh: "现运", textZh: luck.length ? luck.map((g) => `${g}运`).join(" → ") : "尚未起运" },
         { labelZh: "范围", textZh: `${yrs.length > 1 ? `${yrs[0]}–${yrs[yrs.length - 1]}` : yrs[0]} 年 · ${BAZI_SPAN_LABEL_ZH[ctx.span]} · ${ctx.topics.map((x) => BAZI_TOPIC_LABEL_ZH[x]).join("、")}` },
       ],
+      ...(isDawnOnlyCover(ctx.chart, ctx.years) ? { dawnOnly: true as const } : {}),
     },
-    palette: {
+    palette: applyCoverPaletteChoice({
       element: o.palette.element,
       ...(o.palette.accentElement && o.palette.accentElement !== o.palette.element ? { accentElement: o.palette.accentElement } : {}),
       templateId: baziDefaultTemplateId(o.palette.element),
       reasonZh: o.palette.reasonZh,
-    },
+    }, ctx.coverPalette),
     imagery: { leadZh: o.imagery.leadZh, cards: o.imagery.cards.map((c) => ({ nameZh: c.nameZh, basisZh: c.basisZh, textZh: c.textZh })), keyLineZh: o.imagery.keyLineZh },
     strongPoints: o.strongPoints.map(tableRow),
     noblePoints: o.noblePoints.map(tableRow),
@@ -287,6 +299,25 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
       flows: o.insideOutside.flows.map(tableRow),
       summaryZh: o.insideOutside.summaryZh,
     },
+  };
+}
+
+/** 命主手选封面色调时的说明短句（报告配色卡用） */
+export const BAZI_USER_PALETTE_REASON_ZH = "命主自选的封面色调";
+
+/**
+ * 封面色调：auto（或缺省）原样返回；手选五行时主色五行改用手选，辅色若与手选相同则去掉，模板号随之换成该五行的缺省模板。
+ * 报告页配色、PDF 与封面象意图都读 frame.palette，所以只在这里改一次。
+ */
+export function applyCoverPaletteChoice(palette: BaziReportPalette, choice: BaziCoverPalette | undefined): BaziReportPalette {
+  if (!choice || choice === "auto") return palette;
+  const { accentElement } = palette;
+  return {
+    element: choice,
+    ...(accentElement && accentElement !== choice ? { accentElement } : {}),
+    templateId: baziDefaultTemplateId(choice),
+    reasonZh: BAZI_USER_PALETTE_REASON_ZH,
+    chosenBy: "user",
   };
 }
 

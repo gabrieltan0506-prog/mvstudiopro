@@ -1,11 +1,13 @@
 /**
- * 八字诊断输入表单（受控）：性别、公历出生时间、出生地、姓名、时段、起算年份、勾选项、合计积分。
+ * 八字诊断输入表单（受控）：性别、公历出生时间、出生地、姓名、时段、起算年份、勾选项、封面色调、合计积分。
  * 不做农历输入、四柱反推与择日入口。
  */
 import type { Dispatch, SetStateAction } from "react";
 import { Link } from "wouter";
 import { Loader2, Sparkles } from "lucide-react";
 import {
+  BAZI_COVER_PALETTES,
+  BAZI_COVER_PALETTE_LABEL_ZH,
   BAZI_SPANS,
   BAZI_SPAN_CREDITS,
   BAZI_SPAN_LABEL_ZH,
@@ -212,6 +214,25 @@ export function GuoxueInputForm(props: {
               );
             })}
           </div>
+        </fieldset>
+
+        <fieldset className="space-y-2" data-guoxue-cover-palette>
+          <legend className="text-sm text-white/75">封面色调<span className="ml-1 text-xs text-white/40">选填，不加价</span></legend>
+          <div role="radiogroup" aria-label="封面色调" className="flex flex-wrap gap-2">
+            {BAZI_COVER_PALETTES.map((p) => (
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={form.coverPalette === p}
+                onClick={() => patch({ coverPalette: p })}
+                className={`h-9 rounded-full border px-4 text-sm transition ${form.coverPalette === p ? "border-violet-400/70 bg-violet-500/15 text-white" : "border-white/15 text-white/70 hover:border-white/35"}`}
+              >
+                {BAZI_COVER_PALETTE_LABEL_ZH[p]}
+              </button>
+            ))}
+          </div>
+          <span className="block text-xs text-white/45">自动匹配按命盘取色；也可以自选一种五行色调，只改报告配色与封面画面。</span>
         </fieldset>
 
         {props.canIncludeAdminOnly && (

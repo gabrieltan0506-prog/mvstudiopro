@@ -125,6 +125,18 @@ export function composeImageryRelations(keys: ReadonlySet<string>): string[] {
   return out;
 }
 
+/** 命主年轻（frame.cover.dawnOnly）时：色调里的黄昏字眼换成清晨 */
+const DAWN_TONE_EN: Partial<Record<BaziElementZh, string>> = {
+  火: "cinnabar vermilion accents with warm glowing light, soft sunrise warmth",
+  金: "moon-white, pale silver and lotus-root pink tones, soft mauve dawn",
+};
+/** 命主年轻时：「日 / 阳」画成初升的朝阳 */
+const DAWN_SUN_EN = "a soft rising morning sun just above the horizon with fresh dawn haze";
+/** 黄昏类字眼（中文说明只供意会，年轻命主时换成清晨字眼再写进描述） */
+const DUSK_WORDS_ZH = /夕阳|落日|黄昏|暮色|晚霞|残阳|斜阳|夕照|日落|傍晚|薄暮/g;
+export const BAZI_DAWN_ONLY_LINE =
+  "Time of day: early morning only — the first light of dawn, a gently rising sun, fresh morning glow and soft morning mist. Absolutely no sunset, no setting sun, no dusk, no evening twilight, no evening afterglow.";
+
 const MAX_CARDS_IN_PROMPT = 8;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -134,23 +146,30 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
  */
 export function buildBaziCoverImagePrompt(frame: BaziReportFrame): string {
   const cards = (frame.imagery?.cards || []).filter((c) => String(c?.nameZh || "").trim()).slice(0, MAX_CARDS_IN_PROMPT);
-  const elements = cards.map((c) => ({ card: c, scene: imageryCardToScene(c) }));
+  const dawn = frame.cover?.dawnOnly === true;
+  const mood = (v: string) => (dawn ? v.replace(DUSK_WORDS_ZH, "晨光") : v);
+  const elements = cards.map((c) => {
+    const scene = imageryCardToScene(c);
+    if (!dawn) return { card: c, scene };
+    return { card: c, scene: { ...scene, nameZh: mood(scene.nameZh), sceneEn: scene.key === "sun" ? DAWN_SUN_EN : mood(scene.sceneEn) } };
+  });
   const keys = new Set(elements.map((e) => e.scene.key).filter((k): k is string => !!k));
   const main = frame.palette?.element;
   const accent = frame.palette?.accentElement;
-  const toneMain = (main && BAZI_ELEMENT_TONE_EN[main]) || BAZI_ELEMENT_TONE_EN["金"];
-  const toneAccent = accent && accent !== main ? BAZI_ELEMENT_TONE_EN[accent] : "";
-
+  const tone = (el: BaziElementZh) => (dawn && DAWN_TONE_EN[el]) || BAZI_ELEMENT_TONE_EN[el];
+  const toneMain = main ? tone(main) : tone("金");
+  const toneAccent = accent && accent !== main ? tone(accent) : "";
   const lines: string[] = [
     "A vertical 2:3 portrait painting (taller than wide).",
     "Style: Eastern freehand ink-wash watercolor (xieyi) with the delicate light-color refinement of gongbi painting — a quiet, elegant, small-scale shan-shui landscape vignette.",
     "Generous negative space and soft blank sky (liubai), soft diffused light, calm and serene, subtle rice-paper texture, refined and understated, not busy, not photographic.",
     `Color palette: ${toneMain}${toneAccent ? `; with gentle accents of ${toneAccent}` : ""}. Keep the whole painting harmonious with this palette.`,
   ];
+  if (dawn) lines.push(BAZI_DAWN_ONLY_LINE);
   if (elements.length) {
     lines.push("", "Scene elements — every one of these must be clearly present:");
     elements.forEach(({ card, scene }, i) => {
-      const meaning = [card.basisZh, card.textZh].map((s) => String(s || "").trim()).filter(Boolean).join("；");
+      const meaning = mood([card.basisZh, card.textZh].map((s) => String(s || "").trim()).filter(Boolean).join("；"));
       lines.push(`${i + 1}. ${scene.sceneEn} (symbol 「${scene.nameZh}」${meaning ? ` — meaning, for mood only, never to be written: ${clip(meaning, 80)}` : ""})`);
     });
   } else {
@@ -158,7 +177,7 @@ export function buildBaziCoverImagePrompt(frame: BaziReportFrame): string {
   }
   const relations = composeImageryRelations(keys);
   if (relations.length) lines.push("", `Composition: ${relations.join("; ")}.`);
-  const keyLine = String(frame.imagery?.keyLineZh || "").trim();
+  const keyLine = mood(String(frame.imagery?.keyLineZh || "").trim());
   if (keyLine) lines.push(`Overall feeling (for mood only, never to be written): ${clip(keyLine, 60)}`);
   lines.push(
     "",

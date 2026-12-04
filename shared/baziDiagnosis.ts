@@ -72,6 +72,11 @@ export const baziBirthplaceSchema = z.object({
 });
 export type BaziBirthplace = z.infer<typeof baziBirthplaceSchema>;
 
+/** 封面色调：auto = 按承载财官的五行自动取色（缺省）；其余为命主手选的五行。只影响配色与封面象意图，不影响断语与价格。 */
+export const BAZI_COVER_PALETTES = ["auto", "木", "火", "土", "金", "水"] as const;
+export type BaziCoverPalette = (typeof BAZI_COVER_PALETTES)[number];
+export const BAZI_COVER_PALETTE_LABEL_ZH: Record<BaziCoverPalette, string> = { auto: "自动匹配", 木: "木", 火: "火", 土: "土", 金: "金", 水: "水" };
+
 export const baziDiagnosisInputSchema = z.object({
   /** 幂等键：同一 requestId 只扣一次、只生成一次 */
   requestId: z.string().uuid(),
@@ -94,6 +99,8 @@ export const baziDiagnosisInputSchema = z.object({
   startYear: z.number().int().min(1900).max(2200).optional(),
   /** 加购逐月细断（每月 20 积分，按时段整段加购）；不加购则报告只以年论，没有逐月色带与逐月表 */
   includeMonthly: z.boolean().optional(),
+  /** 封面色调（选填，缺省 auto）：手选五行时报告配色与封面象意图都用它；不加价 */
+  coverPalette: z.enum(BAZI_COVER_PALETTES).optional(),
   /** 仅管理员本人有效：输出站长专属内容。普通用户传了也被服务端忽略。 */
   includeAdminOnly: z.boolean().optional(),
 });
@@ -182,6 +189,8 @@ export interface BaziReportPalette {
   templateId: string;
   /** 一句话说明为什么取这个色系（给「承载色」卡片用） */
   reasonZh: string;
+  /** 命主在输入页手选了封面色调（缺省为自动按承载财官取色） */
+  chosenBy?: "user";
 }
 
 /** 封面 */
@@ -200,6 +209,21 @@ export interface BaziReportCover {
   metaLines: { labelZh: string; textZh: string }[];
   /** 象意图：按这一盘的取象生成的一张竖幅画；生成失败时为空，封面照常出，不因此判失败 */
   imageUrl?: string;
+  /** 命主年轻（报告起始年开年时周岁未满 35）：象意图一律画朝阳、晨光、清晨，不画夕阳、落日、黄昏、暮色。代码回填，缺省不限。 */
+  dawnOnly?: true;
+}
+
+/** 封面象意图只画清晨景的年龄线：报告起始年开年（公历 1 月 1 日）时周岁未满此数（站长 2026-12-04） */
+export const BAZI_DAWN_COVER_AGE_LIMIT = 35;
+
+/** 报告起始年公历 1 月 1 日时的周岁（生日在 1 月 1 日的当天算满） */
+export function baziAgeAtYearStart(birth: { year: number; month: number; day: number }, year: number): number {
+  return year - birth.year - (birth.month === 1 && birth.day === 1 ? 0 : 1);
+}
+
+/** 封面象意图是否只画清晨景 */
+export function baziDawnOnlyCover(birth: { year: number; month: number; day: number }, startYear: number): boolean {
+  return baziAgeAtYearStart(birth, startYear) < BAZI_DAWN_COVER_AGE_LIMIT;
 }
 
 /** 取象卡片：「一间库房、一片火、一棵树、一把刀」这类 */

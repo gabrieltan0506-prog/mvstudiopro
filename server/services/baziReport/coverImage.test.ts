@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   BAZI_COVER_OPENAI_SIZE,
+  BAZI_DAWN_ONLY_LINE,
   buildBaziCoverImagePrompt,
   composeImageryRelations,
   generateBaziCoverImage,
@@ -105,6 +106,29 @@ describe("buildBaziCoverImagePrompt", () => {
   it("木局取青绿、火局取朱砂暖光", () => {
     expect(buildBaziCoverImagePrompt({ ...frame, palette: { ...frame.palette, element: "木", accentElement: undefined } })).toContain("jade greens");
     expect(buildBaziCoverImagePrompt({ ...frame, palette: { ...frame.palette, element: "火", accentElement: undefined } })).toContain("cinnabar");
+  });
+});
+
+describe("年轻命主只画清晨景", () => {
+  const dusk = {
+    ...frame,
+    palette: { ...frame.palette, element: "火" as const, accentElement: "金" as const },
+    imagery: { leadZh: "", cards: [{ nameZh: "一轮夕阳", basisZh: "时干丙", textZh: "黄昏时分的余晖" }, { nameZh: "一座山", basisZh: "年支戌", textZh: "靠山" }, { nameZh: "一片暮色", basisZh: "日支酉", textZh: "落日" }], keyLineZh: "晚霞满天" },
+  };
+  it("dawnOnly：加清晨时辰句，太阳画朝阳，色调与中文说明里不留黄昏字眼", () => {
+    const p = buildBaziCoverImagePrompt({ ...dusk, cover: { ...dusk.cover, dawnOnly: true } });
+    expect(p).toContain(BAZI_DAWN_ONLY_LINE);
+    expect(p).toContain("rising morning sun");
+    expect(p).toContain("sunrise warmth");
+    expect(p).toContain("mauve dawn");
+    expect(p).not.toMatch(/sunset warmth|mauve dusk|low sun with warm haze/);
+    expect(p).not.toMatch(/夕阳|落日|黄昏|暮色|晚霞/);
+  });
+  it("没有 dawnOnly（35 岁以上或旧单）：描述不变", () => {
+    const p = buildBaziCoverImagePrompt(dusk);
+    expect(p).not.toContain(BAZI_DAWN_ONLY_LINE);
+    expect(p).toContain("soft sunset warmth");
+    expect(p).toContain("一轮夕阳");
   });
 });
 

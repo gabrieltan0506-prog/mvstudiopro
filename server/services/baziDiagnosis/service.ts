@@ -617,7 +617,7 @@ async function runBaziJob(
     const frameTask = async () => {
       const payload = buildFramePayload({ gender: input.gender, span: state.span, topics: state.topics, chart: prepared.chart, summary, years: prepared.years, background: grouped.background, byTopic: grouped.byTopic, luckPeriods });
       const value = await call("frame", buildFrameInstructions(), payload,
-        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics, relationIndex }));
+        (raw) => acceptFrameOutput(raw, payload, { chart: prepared.chart, years: prepared.years, summary, span: state.span, topics: state.topics, relationIndex, coverPalette: input.coverPalette }));
       await c.d.createIfAbsent(`${prefix}/sections/frame.json`, json(value), "application/json");
       job.frame = value;
       startCoverImage(c, state, value);

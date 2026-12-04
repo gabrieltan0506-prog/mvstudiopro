@@ -106,6 +106,13 @@ describe("出生地", () => {
 });
 
 describe("表单 → 契约输入", () => {
+  it("封面色调：自动匹配不带字段（同旧请求），手选五行才带上", () => {
+    expect(initialGuoxueForm(2026).coverPalette).toBe("auto");
+    const auto = buildGuoxueInput(filled(), { currentYear: 2026, canIncludeAdminOnly: false });
+    expect(auto.ok && "coverPalette" in auto.input).toBe(false);
+    const picked = buildGuoxueInput(filled({ coverPalette: "金" }), { currentYear: 2026, canIncludeAdminOnly: false });
+    expect(picked.ok && picked.input.coverPalette).toBe("金");
+  });
   it("勾选项按界面顺序、不带站长开关", () => {
     const r = buildGuoxueInput(filled({ includeAdminOnly: true }), { currentYear: 2026, canIncludeAdminOnly: false });
     expect(r.ok).toBe(true);

@@ -92,6 +92,17 @@ describe("renderBaziReportHtml 关键结构", () => {
     expect(unknown).toContain('data-bz-palette="water-default"');
   });
 
+  it("封面色调手选：配色卡改称「封面色调」、写命主自选，整页配色用手选五行的模板", () => {
+    const chosen = renderBaziReportHtml(demoBaziView({ frame: { ...view.frame!, palette: { element: "火", templateId: "fire-default", reasonZh: "命主自选的封面色调", chosenBy: "user" } } }));
+    expect(chosen).toContain('data-bz-palette="fire-default"');
+    expect(chosen).toContain("封 面 色 调");
+    expect(chosen).toContain("命主自选的封面色调");
+    expect(chosen).not.toContain("承 载 色");
+    const t = resolveBaziPalette({ element: "火", templateId: "fire-default", reasonZh: "x" });
+    expect(chosen).toContain(`--bz-primary:${t.primary};`);
+    expect(html).toContain("承 载 色");
+  });
+
   it("可见文本不含模型名与供应商名", () => {
     const visible = html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<script>[\s\S]*?<\/script>/, "").replace(/<[^>]+>/g, " ");
     expect(visible).not.toMatch(BANNED);

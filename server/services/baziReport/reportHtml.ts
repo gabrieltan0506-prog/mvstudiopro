@@ -265,7 +265,7 @@ function pointsSection(frame: BaziReportFrame): Section | null {
   const pal = frame.palette;
   if (pal?.reasonZh) {
     const title = `${pal.element}${pal.accentElement && pal.accentElement !== pal.element ? pal.accentElement : ""}为主`;
-    blocks.push(cards([card("承载色", title, pal.reasonZh, "bz-card-palette")], 1));
+    blocks.push(cards([card(pal.chosenBy === "user" ? "封面色调" : "承载色", title, pal.reasonZh, "bz-card-palette")], 1));
   }
   if (frame.strongPoints?.length) blocks.push(threeColTable(["五行", "落在哪里", "说明"], frame.strongPoints, { label: "旺点", sub: "全局成势之物" }));
   if (frame.noblePoints?.length) blocks.push(threeColTable(["贵点", "组合", "说明"], frame.noblePoints, { label: "贵点", sub: "层次由此而定" }));

@@ -24,7 +24,8 @@ import {
 } from "./service";
 import { acceptMonthOutput, acceptTopicOutput, assertCleanText, pickWindowsFromMonths, styleViolations, traditionalChars } from "./validate";
 import { buildIntroInstructions, buildMonthInstructions, buildMonthPayload, buildTopicInstructions } from "./prompts";
-import { acceptFrameOutput, buildCrossInstructions, buildFrameInstructions, buildFramePayload } from "./frame";
+import { acceptFrameOutput, applyCoverPaletteChoice, BAZI_USER_PALETTE_REASON_ZH, buildCrossInstructions, buildFrameInstructions, buildFramePayload } from "./frame";
+import { baziAgeAtYearStart, baziDawnOnlyCover, baziDiagnosisInputSchema } from "../../../shared/baziDiagnosis";
 import { BAZI_STYLE_BANNED } from "./constants";
 import { runWithConcurrency, writeWithFallback } from "./writer";
 
@@ -327,6 +328,23 @@ describe("开单 → 成文 → 存档 → 查询", () => {
     }
     for (const p of saved.byTopic.relationship ?? []) expect(p.source).toBe("signal");
     expect(calls.find((c) => c.input.topic === "relationship")!.instructions.includes("timingPoints")).toBe((saved.byTopic.relationship ?? []).length > 0);
+  });
+
+  it("封面色调手选：配色与封面象意图用手选五行，辅色同色去掉；价格不变；自动时不变", async () => {
+    const { deps, charge, coverImage } = makeDeps();
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ coverPalette: "水" }), deps);
+    await promise;
+    expect(charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260, "baziDiagnosis"]);
+    const view = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(view.frame!.palette).toEqual({ element: "水", templateId: "water-default", reasonZh: BAZI_USER_PALETTE_REASON_ZH, chosenBy: "user" });
+    expect(coverImage.mock.calls[0]![0].frame.palette.element).toBe("水");
+
+    const auto = makeDeps();
+    const r2 = await startBaziDiagnosis(USER, baseInput({ requestId: "22222222-2222-4222-8222-222222222222", coverPalette: "auto" }), auto.deps);
+    await r2.promise;
+    const v2 = await getBaziDiagnosis(USER, { jobId: r2.jobId }, auto.deps);
+    expect(v2.frame!.palette).toEqual({ element: "金", accentElement: "水", templateId: "metal-default", reasonZh: "金少" });
+    expect(auto.charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260, "baziDiagnosis"]);
   });
 
   it("成功：按契约扣费、chargeKey、版本存档、月建用引擎值回填、证据永久存", async () => {
@@ -685,6 +703,46 @@ describe("成文校验", () => {
     const act = goodOutput(fp as AnyPayload) as AnyPayload;
     act.workings = { actions: [{ actionZh: "坐", comboZh: `日坐${chart.pillars.day.branch}`, doZh: "守住", gainZh: "得财" }], details: [], summaryZh: "总结" };
     expect(acceptFrameOutput(act, fp, fctx).workings!.actions).toHaveLength(1);
+  });
+  it("报告框架：封面色调 auto / 缺省不改模型给的配色；手选覆盖主色五行与模板号，辅色不同则保留", () => {
+    const summary = buildChartSummary(chart, years);
+    const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["relationship"], chart, summary, years, background: [], byTopic: new Map() });
+    const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
+    const base = acceptFrameOutput(goodOutput(fp as AnyPayload) as AnyPayload, fp, fctx).palette;
+    expect(base).toEqual({ element: "金", accentElement: "水", templateId: "metal-default", reasonZh: "金少" });
+    expect(acceptFrameOutput(goodOutput(fp as AnyPayload) as AnyPayload, fp, { ...fctx, coverPalette: "auto" }).palette).toEqual(base);
+    expect(acceptFrameOutput(goodOutput(fp as AnyPayload) as AnyPayload, fp, { ...fctx, coverPalette: "火" }).palette)
+      .toEqual({ element: "火", accentElement: "水", templateId: "fire-default", reasonZh: BAZI_USER_PALETTE_REASON_ZH, chosenBy: "user" });
+    expect(applyCoverPaletteChoice(base, "水")).toEqual({ element: "水", templateId: "water-default", reasonZh: BAZI_USER_PALETTE_REASON_ZH, chosenBy: "user" });
+    expect(applyCoverPaletteChoice(base, undefined)).toBe(base);
+  });
+  it("封面象意图：起始年开年周岁未满 35 → 提示词要清晨景、框架带 dawnOnly；35 岁以上不限", () => {
+    expect(baziAgeAtYearStart({ year: 1992, month: 6, day: 1 }, 2027)).toBe(34);
+    expect(baziAgeAtYearStart({ year: 1992, month: 1, day: 1 }, 2027)).toBe(35);
+    expect(baziDawnOnlyCover({ year: 1992, month: 6, day: 1 }, 2027)).toBe(true);
+    expect(baziDawnOnlyCover({ year: 1992, month: 1, day: 1 }, 2027)).toBe(false);
+    expect(buildFrameInstructions()).toMatch(/coverLightZh[\s\S]*朝阳、晨光、清晨[\s\S]*不写夕阳、落日、黄昏、暮色/);
+    // 老：1990 年生、2027 起算 → 36 岁
+    const summary = buildChartSummary(chart, years);
+    const old = buildFramePayload({ gender: "male", span: "year3", topics: ["relationship"], chart, summary, years, background: [], byTopic: new Map() });
+    expect("coverLightZh" in old).toBe(false);
+    expect("dawnOnly" in acceptFrameOutput(goodOutput(old as AnyPayload) as AnyPayload, old, { chart, years, summary, span: "year3", topics: ["relationship"] }).cover).toBe(false);
+    // 少：2000 年生、2027 起算 → 26 岁
+    const yChart = buildBaziChart(toBaziEngineInput(baseInput({ birth: { year: 2000, month: 8, day: 8, hour: 9, minute: 0 } })));
+    const yYears = getYearsContext(yChart, { fromYear: 2027, toYear: 2029 });
+    const ySummary = buildChartSummary(yChart, yYears);
+    const young = buildFramePayload({ gender: "male", span: "year3", topics: ["relationship"], chart: yChart, summary: ySummary, years: yYears, background: [], byTopic: new Map() });
+    expect(young.coverLightZh).toMatch(/朝阳/);
+    const yFrame = acceptFrameOutput(goodOutput(young as AnyPayload) as AnyPayload, young, { chart: yChart, years: yYears, summary: ySummary, span: "year3", topics: ["relationship"] });
+    expect(yFrame.cover.dawnOnly).toBe(true);
+  });
+  it("输入解析：封面色调选填，旧请求无此字段照常通过；只认 auto 与五行", () => {
+    const { requestId: _r, ...rest } = baseInput();
+    const ok = baziDiagnosisInputSchema.parse({ ...rest, requestId: REQ });
+    expect(ok.coverPalette).toBeUndefined();
+    expect(baziDiagnosisInputSchema.parse({ ...rest, requestId: REQ, coverPalette: "土" }).coverPalette).toBe("土");
+    expect(baziDiagnosisInputSchema.parse({ ...rest, requestId: REQ, coverPalette: "auto" }).coverPalette).toBe("auto");
+    expect(baziDiagnosisInputSchema.safeParse({ ...rest, requestId: REQ, coverPalette: "紫" }).success).toBe(false);
   });
   it("soften 命中没进 warnings → 判写坏", () => {
     const o = good(); o.warnings = [];
