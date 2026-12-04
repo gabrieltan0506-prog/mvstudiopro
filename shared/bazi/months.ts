@@ -12,7 +12,7 @@ import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { BRANCHES, STEMS, type Stem } from "./constants";
 import type { BaziChart } from "./chart";
 import { detectExtrasWithExternal, normalizeExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots } from "./extras";
-import { annualPillar, makePillarDetail, type LuckPillar } from "./luck";
+import { annualPillar, makePillarDetail, monthAsLuckPillar, type LuckPillar } from "./luck";
 import { fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex } from "./pillars";
 import {
   DEFAULT_YIN_REN_MODE,
@@ -23,7 +23,7 @@ import { getSolarTermsOfYear, type SolarTermInstant } from "./solarTerms";
 import type { PillarDetail } from "./types";
 import { detectPendingRelease, relationOptionsOf, structureOptionsOf, type PendingRelease } from "./pending";
 import { detectTombStates, type TombLayerSnapshot } from "./tombState";
-import { luckLayersOf, luckPartsOrBoth, luckSegmentInfos, type LuckSegmentInfo, type TimingOptions } from "./timing";
+import { luckEarlyEntryOf, luckLayersOf, luckPartsOrBoth, luckSegmentInfos, type LuckSegmentInfo, type TimingOptions } from "./timing";
 import { detectFillVirtual, type FillVirtualEvent } from "./xushi";
 
 /** 流月在关系检测中的位置标签 */
@@ -79,6 +79,10 @@ export interface MonthContext {
   luckBasis: "transitionTime" | "gregorianYear";
   /** 是否尚未起运（童限） */
   beforeFirstLuck: boolean;
+  /** 起运之前以月柱当大运（1.9.0 起，同 YearContext.monthAsLuck） */
+  monthAsLuck: LuckPillar | null;
+  /** 进气（1.9.0 起，同 YearContext.luckEarlyEntry）：本干支年为交运前一年且流年带来下步运的字时为下步运 */
+  luckEarlyEntry: LuckPillar | null;
   /**
    * 原局 + 大运 + 流年 + 流月 中涉及流月的关系。1.8.1 起按本月分运：只用当令那一半的大运柱（见 luckLayers），
    * 不当令那一半参与的关系、凑成的局、所在库的开闭都不出现。流月与大运之间的两两关系照列但不生效（luckAnnual）。
@@ -189,6 +193,14 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
   const nextYear = getSolarTermsOfYear(year + 1);
   const jie: SolarTermInstant[] = [...JIE_INDEX.map((i) => thisYear[i]), nextYear[0], nextYear[2]];
 
+  // 进气：交运前一年的流年带来下步运的字，全年按提前进入下步运（同 getYearsContext）
+  let early: StepLike | null = null;
+  try {
+    const e = luckEarlyEntryOf(chart, year, timingOptions);
+    early = e ? steps.find((s) => s.step === e.step) ?? null : null;
+  } catch {
+    early = null;
+  }
   const yearStem = STEMS[yearGanzhiIndex(year) % 10];
   const annual = annualPillar(year, dm);
   const out: MonthContext[] = [];
@@ -219,7 +231,9 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
       after = transition;
       isTransitionMonth = transition ? null : false;
     }
-    const current = after ?? luck; // 关系检测按交运后的大运（与 getYearsContext 一致）
+    const earlyHere = !after && early && early !== luck ? early : null;
+    const monthAsLuck = !luck && !after && !earlyHere && steps.length ? monthAsLuckPillar(chart) : null;
+    const current = after ?? earlyHere ?? luck; // 关系检测按交运后的大运（与 getYearsContext 一致）
 
     // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本月内每段只放当令那一半的大运柱；
     // 交运月 / 干转支之月两段的大运柱都参与（各管一段，见 luckSegments）
@@ -253,6 +267,8 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
       isTransitionMonth,
       luckBasis: precise ? "transitionTime" : "gregorianYear",
       beforeFirstLuck: !luck && !after,
+      monthAsLuck,
+      luckEarlyEntry: strip(earlyHere),
       luckSegments: lk ? luckSegmentInfos(lk.segments, null).map((x) => ({ ...x, monthNos: [k + 1] })) : [],
       luckLayers,
     } as MonthContext;

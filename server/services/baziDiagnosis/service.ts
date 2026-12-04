@@ -632,7 +632,7 @@ async function runBaziJob(
         // 逐月：按年各一次调用（输入含该项已写好的当年结论）；section 等该项全部月份完成后才推
         const rows = await Promise.all(monthYears.map(async (y) => {
           const facts = monthly.monthFacts.get(y.year) ?? [];
-          const mp = buildMonthPayload({ topic, gender: input.gender, year: y, years: prepared.years, hits: topicHits, facts, section, luckPeriods });
+          const mp = buildMonthPayload({ topic, gender: input.gender, year: y, years: prepared.years, hits: topicHits, facts, section, luckPeriods, chart: prepared.chart });
           const months = await call(`${topic}/months-${y.year}`, buildMonthInstructions(), mp, (raw) => acceptMonthOutput(raw, mp, facts, relationIndex));
           await c.d.createIfAbsent(`${prefix}/sections/${topic}-months-${y.year}.json`, json(months), "application/json");
           return months;

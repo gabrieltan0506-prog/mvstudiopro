@@ -42,7 +42,7 @@ describe("原局结构表", () => {
     const lines = natalStructureLinesZh(s);
     expect(lines).toContain("自合：无");
     expect(lines).toContain("冲：无");
-    expect(lines).toContain("穿（害）：无");
+    expect(lines).toContain("穿：无");
     expect(lines).toContain("墓库及开闭：无（原局没有辰戌丑未）");
   });
 
@@ -187,13 +187,14 @@ describe("逐月三栏：分栏", () => {
     expect(shen.ganzhi).toBe(facts[6]!.ganzhi);
     expect(shen.rangeZh).toBe(facts[6]!.rangeZh);
     expect(shen.ganzhi).toBe("戊申");
-    expect(shen.cells.wealth!.triggersZh).toContain("申寅冲（流月支申—日支寅） · 财星寅");
-    expect(shen.cells.relationship!.triggersZh).toContain("申寅冲（流月支申—日支寅） · 妻星寅、夫妻宫");
+    // 流月不单断（站长 2026-12-04 定案）：这一年大运丙寅、流年丁未都没有冲穿刑破到寅或财星方向，流月申冲寅只记倾向
+    expect(shen.cells.wealth!.triggersZh).toContain("申寅冲（流月支申—日支寅）（只看倾向：大运流年未同向引动） · 财星寅");
+    expect(shen.cells.relationship!.triggersZh).toContain("申寅冲（流月支申—日支寅）（只看倾向：大运流年未同向引动） · 妻星寅、夫妻宫");
     expect(shen.hiddenNotesZh).toContain("原局亥寅合（木），本月流月申冲日支寅，合被冲动");
     expect(shen.hiddenNotesZh).toContain("原局午寅半合（火），本月流月申冲日支寅，合被冲动");
     expect(shen.hiddenNotesZh).toContain("原局寅卯半会（木），本月流月申冲日支寅，合被冲动");
-    // 申亥穿有条件：穿动原局午亥暗合，标条件待判
-    expect(shen.hiddenNotesZh).toContain("原局午亥暗合（丁壬、己甲），本月流月申穿月支亥（穿的条件待判），暗合被穿动");
+    // 申亥穿（站长 2026-12-04 定案）：流月申与月支亥跨层，申一方力量不到位（亥在月令），不穿，不提示穿动暗合
+    expect((shen.hiddenNotesZh ?? []).some((x) => x.indexOf("申穿") >= 0)).toBe(false);
     // 天干相克不进逐月（原局结构表里有）
     expect(g.rows.every((r) => Object.values(r.cells).every((c) => c!.triggersZh.every((t) => !/^.克/.test(t))))).toBe(true);
     // 丑月：丑午见面就穿，穿动原局午亥暗合

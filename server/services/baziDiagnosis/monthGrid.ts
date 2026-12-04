@@ -11,7 +11,7 @@
  * 调用失败不拖垮整单：只显示引动关系（textZh 为空串）。
  */
 import { z } from "zod";
-import { HIDDEN_STEMS, tenGod, type BaziChart, type Branch, type BranchRelation, type HiddenCombine, type Stem, type StemRelation, type TenGod, type YearContext } from "../../../shared/bazi";
+import { HIDDEN_STEMS, harmWordZh, tenGod, type BaziChart, type Branch, type BranchRelation, type HiddenCombine, type Stem, type StemRelation, type TenGod, type YearContext } from "../../../shared/bazi";
 import {
   BAZI_GRID_COLUMNS,
   BAZI_GRID_COLUMN_LABEL_ZH,
@@ -29,7 +29,7 @@ import { selMatches } from "../../../shared/baziRules/predicates";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
 import { BAZI_STYLE_GUIDE_ZH, BAZI_TIMING_DISALLOWED_RE } from "./constants";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
-import type { BaziMonthFact, BaziTombMove } from "./months";
+import { MONTH_ADVERSE_TYPES, MONTH_ONLY_TENDENCY_ZH, monthAdverseBacked, yearStirOf, type BaziMonthFact, type BaziTombMove } from "./months";
 import { hitViewsFor, luckHalfZhOf } from "./prompts";
 import {
   addRelationsToIndex,
@@ -106,7 +106,13 @@ export function columnReasons(chart: BaziChart, column: BaziGridColumn, members:
 // ─── 每月引动 → 三栏 ────────────────────────────────────
 
 /** 一条引动：说法 + 成员（分栏用）+ 藏干（暗合、库用） */
-export type MonthTrigger = { labelZh: string; members: Member[]; stems?: { stem: string; tagZh?: string }[]; topic?: BaziTopic };
+export type MonthTrigger = {
+  labelZh: string; members: Member[]; stems?: { stem: string; tagZh?: string }[]; topic?: BaziTopic;
+  /** 冲 / 穿 / 刑 / 破 / 反吟这类不好方向的引动：要看大运流年是否同向（流月不单断，站长 2026-12-04 定案） */
+  adverse?: { type: string };
+  /** 大运流年没有同向引动：只记倾向，不单独断事 */
+  tendencyOnly?: boolean;
+};
 
 const sep = (ms: readonly Member[]) => ms.map((m) => `${positionZh(m.position, m.kind)}${m.char}`).join("—");
 const flowFirst = (ms: Member[]) => ms.slice().sort((a, b) => Number(b.position === "monthFlow") - Number(a.position === "monthFlow"));
@@ -119,7 +125,7 @@ function relationTrigger(r: StemRelation | BranchRelation, kind: "stem" | "branc
   // 简称里的字按「流月在前」重排，如「丑酉合」
   const label = members.map((m) => m.char).join("") + raw.slice(members.length);
   const pending = br.conditionStatus === "pending" ? "，条件待判" : "";
-  return { labelZh: `${label}（${sep(members)}${pending}）`, members };
+  return { labelZh: `${label}（${sep(members)}${pending}）`, members, ...(MONTH_ADVERSE_TYPES.indexOf(r.type) >= 0 ? { adverse: { type: r.type } } : {}) };
 }
 
 /** 库的引动如实写关系：六合（闭库）、半合 / 三合 / 拱（只是引动），不把半合、三合笼统写成「合」 */
@@ -203,7 +209,10 @@ export function monthTriggersOf(fact: BaziMonthFact): MonthTrigger[] {
       if (f.scope !== "stem") members.push({ position: pos, char: m.char.charAt(m.char.length - 1), kind: "branch" });
     }
     const other = f.members.find((m) => String(m.position) !== "monthFlow");
-    out.push({ labelZh: `流月${f.name}${other ? positionZh(String(other.position), "pillar") : ""}（${f.pillars.join("、")}，${f.scopeName}）`, members });
+    out.push({
+      labelZh: `流月${f.name}${other ? positionZh(String(other.position), "pillar") : ""}（${f.pillars.join("、")}，${f.scopeName}）`, members,
+      ...(f.type === "fanyin" ? { adverse: { type: "fanyin" } } : {}),
+    });
   }
   const moves = ((fact.relations ?? {}) as { tombMoves?: BaziTombMove[] }).tombMoves ?? [];
   for (const t of moves) {
@@ -242,7 +251,7 @@ export function hiddenCombineNotesOf(chart: BaziChart, fact: BaziMonthFact): str
   type Combo = { labelZh: string; hidden: boolean; members: Member[] };
   const combos: Combo[] = [];
   for (const h of n.hiddenCombines ?? []) {
-    if (h.members.every((m) => isNatal(String(m.position)))) combos.push({ labelZh: hiddenCombineLabelZh(h), hidden: true, members: h.members.map((m) => ({ position: String(m.position), char: m.char, kind: "branch" as const })) });
+    if (h.members.every((m) => isNatal(String(m.position))) && h.conditionStatus !== "pending") combos.push({ labelZh: hiddenCombineLabelZh(h), hidden: true, members: h.members.map((m) => ({ position: String(m.position), char: m.char, kind: "branch" as const })) });
   }
   for (const r of n.relations.branches) {
     if (COMBINE_TYPES.indexOf(r.type) >= 0 && r.effective !== false && r.conditionStatus !== "notMet") combos.push({ labelZh: branchRelationLabelZh(r), hidden: false, members: r.members.map((m) => ({ position: String(m.position), char: m.char, kind: "branch" as const })) });
@@ -264,8 +273,10 @@ export function hiddenCombineNotesOf(chart: BaziChart, fact: BaziMonthFact): str
       if (!isNatal(pos)) continue;
       for (const c of combos) {
         if (!c.members.some((m) => m.kind === b.kind && m.position === pos && m.char === target.char)) continue;
-        const pending = (b.r as BranchRelation).conditionStatus === "pending" ? "（穿的条件待判）" : "";
-        const note = `原局${c.labelZh}，本月流月${flow.char}${b.verb}${positionZh(pos, b.kind)}${target.char}${pending}，${c.hidden ? "暗合" : "合"}被${b.verb}动`;
+        const pending = (b.r as BranchRelation).conditionStatus === "pending" ? "（相穿的条件待判）" : "";
+        // 子未、申亥写「穿（害）」，同一句第二次出现不再带括号
+        const verb = b.r.type === "harm" ? harmWordZh(flow.char, target.char) : b.verb;
+        const note = `原局${c.labelZh}，本月流月${flow.char}${verb}${positionZh(pos, b.kind)}${target.char}${pending}，${c.hidden ? "暗合" : "合"}被${b.verb}动`;
         if (out.indexOf(note) < 0) out.push(note);
       }
     }
@@ -296,11 +307,19 @@ export function buildMonthGridYear(args: {
   columns: readonly BaziGridColumn[];
   hits?: readonly BaziRuleHit[];
 }): BaziMonthGridYear {
+  const stir = yearStirOf(args.chart, args.year);
   const rows: BaziMonthGridRow[] = args.facts
     .slice()
     .sort((a, b) => a.monthIndex - b.monthIndex)
     .map((f) => {
-      const triggers = monthTriggersOf(f);
+      // 流月不单断（站长 2026-12-04 定案）：冲 / 穿 / 刑 / 破 / 反吟要大运、流年也在引动同一字、同一关系或同一十神方向，否则只记倾向
+      const triggers = monthTriggersOf(f).map((t) => {
+        if (!t.adverse) return t;
+        const backed = t.adverse.type === "fanyin"
+          ? t.members.some((m) => monthAdverseBacked(args.chart, stir, { type: "fanyin", members: [m] }))
+          : monthAdverseBacked(args.chart, stir, { type: t.adverse.type, members: t.members });
+        return backed ? t : { ...t, labelZh: `${t.labelZh}${MONTH_ONLY_TENDENCY_ZH}`, tendencyOnly: true };
+      });
       for (const h of args.hits ?? []) {
         if (!visibleMonthHit(h) || h.year !== args.year.year || h.month?.monthNo !== f.monthIndex) continue;
         if ((args.columns as readonly string[]).indexOf(h.topic) < 0 || !h.evidenceZh.length) continue;
@@ -329,6 +348,7 @@ C. headlineZh：这一年一句年总纲（15–50 字），扣住这一年三�
 D. 不说死：不用「一定」「必然」「必定」「注定」「肯定」「精确」「较」「最可能」这类词；只说「可能」「留意」「宜」「不宜」。涉及感情取向、私事的，只写倾向，不下定论，措辞尊重。
 E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法犯罪定性；不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
 F. 暗合提示（months[].hiddenNotesZh）是服务端写好的，不用复述，但相关的格可以顺着它说。
+H. 流月不单断：引动后面标了「只看倾向：大运流年未同向引动」的冲、穿、刑、破、反吟，是这一年大运、流年都没有往同一方向动的，只凭流月一字不能断事、也不能断不好——这类只写倾向（如「这方面留意些小波动」），一格里只有这类引动时可只写一句倾向；没有标这句的，才可以按引动说可能的事。
 G. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
 ${BAZI_STYLE_GUIDE_ZH}

@@ -21,7 +21,7 @@ import { z } from "zod";
 import {
   BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
   detectArrivals, detectFillVirtual, detectFromTomb, detectHiddenStemCombines, detectTimingSignals, detectTombOpenings, luckTransitionWindow, luckTransitionZh, type TimingSignal, type TimingSignalId, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
-  DEFAULT_YIN_REN_MODE, generates, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
+  DEFAULT_YIN_REN_MODE, generates, harmWordZh, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
   tombBranchOf, tombStatesOf, yangRenOf,
   type BaziChart, type Branch, type EarthTombBranch, type Element, type FillVirtualEvent, type FromTombHit, type PendingRelease, type PendingState, type PillarDetail,
   type PositionedPillar, type RelationDistance, type RelationMember, type Stem, type TenGod, type TombLayerSnapshot,
@@ -132,9 +132,12 @@ const and = (...xs: Tri[]): Tri => (xs.includes(false) ? false : xs.includes("un
 
 // ---------------- 盘面访问 ----------------
 
-/** 当年（当月）所行大运（交运年 / 交运月取新运，与引擎的关系检测一致） */
-export function currentLuck(y: Pick<YearContext, "luck" | "luckAfterTransition">) {
-  return y.luckAfterTransition ?? y.luck;
+/**
+ * 当年（当月）所行大运（交运年 / 交运月取新运，与引擎的关系检测一致）。1.9.0 起：进气之年取下步运（luckEarlyEntry），
+ * 起运之前取当大运用的月柱（monthAsLuck，step = 0；站长 2026-12-04 定案）。
+ */
+export function currentLuck(y: Pick<YearContext, "luck" | "luckAfterTransition"> & Partial<Pick<YearContext, "luckEarlyEntry" | "monthAsLuck">>) {
+  return y.luckAfterTransition ?? y.luckEarlyEntry ?? y.luck ?? y.monthAsLuck ?? null;
 }
 
 /**
@@ -354,6 +357,10 @@ interface AnyRel {
   actsAsElement?: Element;
   /** 卯午破的轻重（引擎 1.7.0 起） */
   severity?: "heavy" | "normal";
+  /** 穿的轻重（引擎 1.9.0 起） */
+  harmWeight?: "light" | "normal";
+  /** 冲 / 穿太岁（引擎 1.9.0 起） */
+  taiSui?: "minor";
 }
 
 function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externalEnum> | undefined): AnyRel[] {
@@ -376,7 +383,8 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
       let dir: [number, number] | undefined;
       if (r.type === "punishment" && r.from !== undefined) dir = r.from === r.members[0].position ? [0, 1] : [1, 0];
       out.push({ type: r.type, name: r.name, subtype: r.subtype, element: r.element, members, dir, ...distanceOf(r), conditionStatus: r.conditionStatus, combineEffect: r.combineEffect,
-        ...(r.actsAsElement ? { actsAsElement: r.actsAsElement } : {}), ...(r.severity ? { severity: r.severity } : {}) });
+        ...(r.actsAsElement ? { actsAsElement: r.actsAsElement } : {}), ...(r.severity ? { severity: r.severity } : {}),
+        ...(r.harmWeight ? { harmWeight: r.harmWeight } : {}), ...(r.taiSui ? { taiSui: r.taiSui } : {}) });
     }
     if (s.fuyin === undefined || s.fanyin === undefined) continue;
     for (const r of s.fuyin.concat(s.fanyin)) {
@@ -424,8 +432,11 @@ function relZh(ctx: BaziFactContext, r: AnyRel): string {
     const g = f.layer === "stem" ? stemGod(ctx, f.position) : d.hiddenStems[0].tenGod;
     return `${POS_ZH[f.position]}${f.layer === "stem" ? "干" : "支"}${f.char}（${g}）`;
   }).join("")).join("、");
-  const tags = [r.subtype, r.actsAsElement ? `合化按${r.actsAsElement}看` : "", r.severity === "heavy" ? "破得重" : ""].filter(Boolean);
-  return `${m}：${r.name}${tags.length ? `（${tags.join("；")}）` : ""}`;
+  const tags = [
+    r.subtype, r.actsAsElement ? `合化按${r.actsAsElement}看` : "", r.severity === "heavy" ? "破得重" : "",
+    r.harmWeight === "light" ? "穿得轻，只算小波动" : "", r.taiSui === "minor" ? "太岁，力量小" : "",
+  ].filter(Boolean);
+  return `${m}：${r.type === "harm" ? (r.members.length === 2 ? harmWordZh(r.members[0][0].char, r.members[1][0].char) : "穿") : r.name}${tags.length ? `（${tags.join("；")}）` : ""}`;
 }
 
 function needsEchoData(ctx: BaziFactContext) {
@@ -710,6 +721,8 @@ const hiddenCombine = def({
         if (r1 === true || r2 === true) { best = true; break; }
         if (r1 === "unknown" || r2 === "unknown") best = "unknown";
       }
+      // 子巳不相邻（站长 2026-12-04 定案）：暗合不作确定事实，按判不了计（另见谓词 ziSiControl：子克巳，待定）
+      if (best === true && h.conditionStatus === "pending") best = "unknown";
       if (best === true) {
         known++;
         const [m0, m1] = h.members;
@@ -717,7 +730,7 @@ const hiddenCombine = def({
         ev.push(`${POS_ZH[m0.position as BaziPos]}支${m0.char}、${POS_ZH[m1.position as BaziPos]}支${m1.char}：暗合（${h.stemPairs.map((p) => `${p.a.stem}${p.b.stem}`).join("、")}）`);
       } else if (best === "unknown") unknown++;
     }
-    const ok = decideCount(known, unknown, a.min, undefined, "暗合成员的羊刃归属未定");
+    const ok = decideCount(known, unknown, a.min, undefined, "暗合成员的羊刃归属未定，或子巳不相邻、暗合待定");
     if (ok && (a.a?.role === "dayLu" || a.b?.role === "dayLu")) ev.push(...halfLuNote(ctx, matched));
     return { ok, evidenceZh: ev.length ? ev : ["未见所要求的暗合"] };
   },
@@ -1850,13 +1863,39 @@ const hiddenStemCombine = def({
   },
 });
 
+const ziSiControl = def({
+  name: "ziSiControl",
+  descriptionZh: "子克巳（待定读法，站长 2026-12-04 定案）：原局子、巳不相邻时不作确定的暗合，看情况可能论子克巳；命中时证据标「待定」，不与子巳暗合同时当确定事实（相邻的子巳只按暗合论，不出本谓词）",
+  argsZh: "ziPositions?: 子所在原局位置[]；siPositions?: 巳所在原局位置[]；includeGap2?（缺省 false：隔两柱原局不作用，不认）；min?=1",
+  schema: z.strictObject({
+    ziPositions: z.array(natalPosEnum).min(1).optional(),
+    siPositions: z.array(natalPosEnum).min(1).optional(),
+    includeGap2: z.boolean().optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    const list = ctx.chart.natal.hiddenCombines;
+    if (list === undefined) throw new BaziUndeterminedError("盘面缺暗合字段（引擎版本过旧）");
+    const ev: string[] = [];
+    for (const h of list) {
+      const t = h.tentativeControl;
+      if (!t) continue;
+      if (!a.includeGap2 && distanceOf(h).distance === "gap2") continue;
+      if (a.ziPositions && !a.ziPositions.includes(t.controller.position as (typeof NATAL_POSITIONS)[number])) continue;
+      if (a.siPositions && !a.siPositions.includes(t.controlled.position as (typeof NATAL_POSITIONS)[number])) continue;
+      ev.push(`${POS_ZH[t.controller.position as BaziPos]}支子、${POS_ZH[t.controlled.position as BaziPos]}支巳不相邻：可能论子克巳（待定）`);
+    }
+    return { ok: countCheck(ev.length, a.min, undefined), evidenceZh: ev.length ? ev : ["未见不相邻的子巳"] };
+  },
+});
+
 /** 谓词登记表 */
 export const BAZI_PREDICATES = {
   gender, dayMaster, pillar, tenGod, char, element,
   relation, hiddenCombine, selfCombine, pillarPair, tenGodActs,
   tomb, tombEntrant, lu, yangRen, void: voidPred, root, revealed, luckPhase,
   yinYang, arrive, luckHalf, pending, pendingRelease, fromTomb, fillVirtual, virtual, tombState, daxian, formationAcrossLayers, changsheng,
-  timingSignal, tombOpening, hiddenStemCombine,
+  timingSignal, tombOpening, hiddenStemCombine, ziSiControl,
 } as const satisfies Record<string, BaziPredicateDef<z.ZodType>>;
 
 /** 本身就逐年 / 逐月（不靠参数里的位置）的谓词 */

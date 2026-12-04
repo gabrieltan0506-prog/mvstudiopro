@@ -3,7 +3,7 @@
  * 代码兜底三件事：年份集合必须与时段一致；soften 命中必须被 warnings 引用；无命中依据的年份 / 方面必须如实写「未见明显信号」。
  */
 import { z } from "zod";
-import { BRANCHES, STEMS } from "../../../shared/bazi";
+import { BRANCHES, STEMS, harmAlsoHai } from "../../../shared/bazi";
 import type { BaziMonthRow, BaziTimingPoint, BaziTopic, BaziTopicSection } from "../../../shared/baziDiagnosis";
 import type { BaziLevel, BaziSpan } from "../../../shared/baziDiagnosis";
 import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_PHRASE, BAZI_STYLE_BANNED, BAZI_TIMING_DISALLOWED_RE, BAZI_TRADITIONAL_ALWAYS, BAZI_TRADITIONAL_CHARS, BAZI_TRADITIONAL_THRESHOLD } from "./constants";
@@ -387,25 +387,29 @@ const MENTION_XY_RE = new RegExp(`([${STEM_CLASS}])(冲|克|合|刑|穿|害|破)
 /** 「壬午自合」 */
 const MENTION_SELF_RE = new RegExp(`([${STEM_CLASS}][${BRANCH_CLASS}])自合`, "g");
 
-function normFamily(kind: string): RelationFamily {
+/**
+ * 关系字归类。「害」只当子未、申亥两组「穿」的同义说法（这两组「穿」「害」「穿（害）」都认，站长 2026-12-04 定案）；
+ * 别的字写「害」（如「丑午害」）不归入穿，按出处查不到处理。
+ */
+function normFamily(kind: string, chars: readonly string[]): RelationFamily | "害" {
   if (kind === "三刑" || kind === "自刑") return "刑";
-  if (kind === "害") return "穿";
+  if (kind === "害") return chars.length === 2 && harmAlsoHai(chars[0]!, chars[1]!) ? "穿" : "害";
   return kind as RelationFamily;
 }
 
-export type RelationMention = { textZh: string; family: RelationFamily | "自合"; chars: string[] };
+export type RelationMention = { textZh: string; family: RelationFamily | "自合" | "害"; chars: string[] };
 
 /** 正文里提到的干支关系（只认同为天干或同为地支的两到三个字 + 关系字） */
 export function relationMentions(text: string): RelationMention[] {
   const out: RelationMention[] = [];
   const run = new RegExp(MENTION_RUN_RE.source, "g");
-  for (let m = run.exec(text); m; m = run.exec(text)) out.push({ textZh: m[0], family: normFamily(m[2]!), chars: Array.from(m[1]!) });
+  for (let m = run.exec(text); m; m = run.exec(text)) out.push({ textZh: m[0], family: normFamily(m[2]!, Array.from(m[1]!)), chars: Array.from(m[1]!) });
   const xy = new RegExp(MENTION_XY_RE.source, "g");
   for (let m = xy.exec(text); m; m = xy.exec(text)) {
     const a = m[1] ?? m[4]!;
     const k = m[2] ?? m[5]!;
     const b = m[3] ?? m[6]!;
-    out.push({ textZh: m[0], family: normFamily(k), chars: [a, b] });
+    out.push({ textZh: m[0], family: normFamily(k, [a, b]), chars: [a, b] });
   }
   const self = new RegExp(MENTION_SELF_RE.source, "g");
   for (let m = self.exec(text); m; m = self.exec(text)) out.push({ textZh: m[0], family: "自合", chars: [m[1]!] });

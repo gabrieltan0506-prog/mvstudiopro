@@ -188,9 +188,9 @@ export interface BaziReportPalette {
 export interface BaziReportCover {
   /** 眉题，如「命理细断 · 己酉大运」 */
   kickerZh: string;
-  /** 主题名：一句取象，四到六字，如「一树镇双山」 */
+  /** 封面标题：六到七字的吉祥 slogan，日主＋坐支再接吉祥收尾，如「甲木坐寅禄当家」「丁火坐酉家生财」 */
   titleZh: string;
-  /** 副题，如「壬水坐库」 */
+  /** 副题，如「甲木坐寅」 */
   subtitleZh: string;
   /** 提要：两三个短语，用「·」分隔 */
   taglineZh: string;

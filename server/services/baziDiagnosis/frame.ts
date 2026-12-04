@@ -30,7 +30,7 @@ const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时�
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
 
 const FRAME_RULES = `【硬规矩】
-A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运；natalStructure：原局结构表，已把天干合冲克、地支六合三合半合三会拱、暗合、自合、刑冲穿破、禄刃、墓库开闭、空亡逐条列好，标明家里家外、是否隔位、是否生效）与命中结论（backgroundHits、topicDigest）成文；提到任何干支关系（合、冲、刑、穿、破、暗合、自合、拱、会、克）都必须是 natalStructure 或 chart.years 岁运里列出的，写法照它（如「巳申合」「子巳暗合」），不得自己推出表里没有的关系；表里标「原局不作用」「条件待判」的，不要当成已经起作用来写；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
+A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运；natalStructure：原局结构表，已把天干合冲克、地支六合三合半合三会拱、暗合、自合、刑冲穿破、禄刃、墓库开闭、空亡逐条列好，标明家里家外、是否隔位、是否生效）与命中结论（backgroundHits、topicDigest）成文；提到任何干支关系（合、冲、刑、穿、破、暗合、自合、拱、会、克）都必须是 natalStructure 或 chart.years 岁运里列出的，写法照它（如「巳申合」「子巳暗合」），不得自己推出表里没有的关系；地支相穿：子未、申亥两组写「穿（害）」（如「子未穿（害）」「申亥穿（害）」，同一段第一次出现带括号即可，之后可只写「穿」）；丑午、酉戌、卯辰、寅巳只写「穿」，不写「害」。表里标「原局不作用」「条件待判」的，不要当成已经起作用来写；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
@@ -46,7 +46,7 @@ export function buildFrameInstructions(): string {
 ${FRAME_RULES}
 
 【各字段写法】
-1. cover：titleZh 主题名，一句取象，四到六个汉字（如「一树镇双山」），取自盘面最突出的象；subtitleZh 副题（如「壬水坐库」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联：upperZh 上联、lowerZh 下联字数相同（各 5–11 字），horizontalZh 横批四字，内容扣这一盘的象与本时段走势，不写吉凶断语。
+1. cover：titleZh 封面标题，六到七个汉字，先写日主与坐下（如甲木坐寅、丁火坐酉），再接点出这盘得财或得势之处的吉祥三字（如禄当家、家生财），整句如「甲木坐寅禄当家」「丁火坐酉家生财」；不写凶字；subtitleZh 副题，写这盘的结构要点，不与标题重复（如「子巳暗合 · 财官两得」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联配合标题：upperZh 上联扣标题里得财或得势那一处的结构（如标题「甲木坐寅禄当家」→ 上联「坐下逢寅，禄在家中根自稳」），lowerZh 下联对仗、写盘里另一个关键结构（如「时头透丙，火通门外路方开」）；两联字数相同（各 5–11 字），可用「，」分成四字加七字；horizontalZh 横批四字；不写凶字、不写吉凶断语。
 2. palette：按这张盘靠什么承载财官（承载财官的那一方五行）取 element（木 / 火 / 土 / 金 / 水 之一）；可给 accentElement 辅色五行；reasonZh 一句话说明为什么取这个五行（依据 chart.elementCounts 与命中结论，不编）。
 3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。
 4. 旺点 · 贵点：
@@ -221,7 +221,7 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
   o.insideOutside.outsideZh.textZh = clean("insideOutside.outsideZh.textZh", o.insideOutside.outsideZh.textZh);
   o.insideOutside.summaryZh = clean("insideOutside.summaryZh", o.insideOutside.summaryZh);
   const n = hanCount(o.cover.titleZh);
-  if (n < 4 || n > 6) throw new Error(`cover.titleZh 必须是四到六个汉字（现为 ${n} 个）`);
+  if (n < 6 || n > 7) throw new Error(`cover.titleZh 必须是六到七个汉字（现为 ${n} 个）`);
   if (hanCount(o.cover.couplet.upperZh) !== hanCount(o.cover.couplet.lowerZh)) throw new Error("对联上联与下联字数必须相同");
 
   const known = new Set([...payload.backgroundHits.map((h) => h.id), ...payload.topicDigest.flatMap((d) => d.points.map((p) => p.id))]);

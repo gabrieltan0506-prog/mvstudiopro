@@ -39,12 +39,12 @@ export const DEMO_CHART: BaziChartSummary = {
 export const DEMO_FRAME: BaziReportFrame = {
   cover: {
     kickerZh: "命理细断 · 戊午大运",
-    titleZh: "秋金入洪炉",
-    subtitleZh: "庚金坐辰",
+    titleZh: "庚金坐库炼成器",
+    subtitleZh: "卯戌相合 · 财生官杀",
     taglineZh: "火炼成器 · 水润生光",
     couplet: {
-      upperZh: "卯木生火炉中暖，千锤方见锋芒",
-      lowerZh: "亥水藏源辰下润，一泓自洗风尘",
+      upperZh: "坐辰为库，卯戌合火炼成器",
+      lowerZh: "亥水藏源，金生水润洗风尘",
       horizontalZh: "炼器待水",
     },
     metaLines: [

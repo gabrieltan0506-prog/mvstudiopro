@@ -34,7 +34,7 @@ import {
   DEFAULT_FORCE_RATIO, TOMB_MAIN_ELEMENT, compareForce, tombPartyForce,
   type BaziBasis, type ForceInterval,
 } from "./strength";
-import { getAnnualSpans, luckLayersOf, monthSpanOf, type TimingChart, type TimingOptions } from "./timing";
+import { getAnnualSpans, luckEarlyEntryOf, luckLayersOf, monthSpanOf, type TimingChart, type TimingOptions } from "./timing";
 
 type NatalPos = "year" | "month" | "day" | "hour";
 /** 岁运层 */
@@ -350,6 +350,10 @@ export interface TimingSignal {
   downgraded?: boolean;
   /** 交运：按公历年近似（无交运时刻） */
   approximate?: boolean;
+  /** 冲太岁（1.9.0 起）：流年与原局年柱天克地冲（反吟），流年支冲年支——力量小，不作重大应事；合成层按年支是否为做功之字再定 */
+  taiSui?: "minor";
+  /** 进气（1.9.0 起）：交运前一年的流年带来下步运的字，按提前进运（只是说明，交运前后信号仍只算一次） */
+  earlyEntry?: { by: "stem" | "branch"; char: string };
 }
 
 export interface TimingSignalOptions extends TombOpeningOptions {
@@ -417,8 +421,9 @@ export function detectTimingSignals(input: TimingSignalPillars, opts: TimingSign
     out.push({
       id: "fanyin", category: "palace", flowLayer,
       targets: [{ position: p.position as NatalPos, kind: "pillar", char: p.stem + p.branch }],
-      evidenceZh: `${label}${flow.stem}${flow.branch}与${posZh(p.position)}柱${p.stem}${p.branch}反吟（天${f.stemRelation === "clash" ? "冲" : "克"}地冲）`,
+      evidenceZh: `${label}${flow.stem}${flow.branch}与${posZh(p.position)}柱${p.stem}${p.branch}反吟（天${f.stemRelation === "clash" ? "冲" : "克"}地冲）${flowLayer === "annual" && p.position === "year" ? "，冲太岁，力量小" : ""}`,
       basis: TIMING_SIGNAL_BASIS.fanyin,
+      ...(flowLayer === "annual" && p.position === "year" ? { taiSui: "minor" as const } : {}),
     });
   }
   return out;
@@ -464,10 +469,18 @@ export function timingSignalsOf(
     const w = luckTransitionWindow(chart, q.year, opts.transitionYears ?? DEFAULT_LUCK_TRANSITION_YEARS, { includeFirstStart: opts.includeFirstStart, timing: opts.timing });
     if (w.state === true) {
       const c = w.checks.find((x) => x.state === true)!;
+      // 进气（站长 2026-12-04 定案）：交运前一年的流年带来下步运的字，按提前进运——与「交运前一年」合成一个信号，不另加分
+      let early: ReturnType<typeof luckEarlyEntryOf> = null;
+      try {
+        early = c.which === "prev" ? luckEarlyEntryOf(chart, q.year, opts.timing) : null;
+      } catch {
+        early = null;
+      }
       signals.push({
         id: "luckTransition", category: "luckShift", flowLayer: "annual", targets: [],
-        evidenceZh: luckTransitionZh(c),
+        evidenceZh: luckTransitionZh(c) + (early ? `；流年带来下步运的${early.by === "stem" ? "干" : "支"}${early.char}，按提前进运` : ""),
         basis: TIMING_SIGNAL_BASIS.luckTransition, approximate: c.basis !== "precise",
+        ...(early ? { earlyEntry: { by: early.by, char: early.char } } : {}),
       });
     } else if (w.state === "undetermined") undetermined.push("交运年判不了：起运年可能差一年");
   }

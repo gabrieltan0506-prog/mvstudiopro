@@ -212,13 +212,13 @@ describe("重复导出复用", () => {
 
 describe("文件名", () => {
   it("命理细断-<题名>.pdf，去非法字符；下载头用 RFC 5987", () => {
-    expect(baziPdfFileName(demoBaziView())).toBe("命理细断-灯下守井.pdf");
+    expect(baziPdfFileName(demoBaziView())).toBe("命理细断-庚金坐库守成财.pdf");
     const v = demoBaziView();
     v.frame!.cover.titleZh = 'a/b:c*?"<>|d';
     expect(baziPdfFileName(v)).toBe("命理细断-abcd.pdf");
     expect(baziPdfFileName(demoBaziView({ frame: undefined }))).toBe("命理细断-报告.pdf");
-    expect(baziPdfContentDisposition("命理细断-灯下守井.pdf")).toBe(
-      `attachment; filename="bazi-report.pdf"; filename*=UTF-8''${encodeURIComponent("命理细断-灯下守井.pdf")}`,
+    expect(baziPdfContentDisposition("命理细断-庚金坐库守成财.pdf")).toBe(
+      `attachment; filename="bazi-report.pdf"; filename*=UTF-8''${encodeURIComponent("命理细断-庚金坐库守成财.pdf")}`,
     );
   });
 
@@ -226,7 +226,7 @@ describe("文件名", () => {
     const jobs = new Map([[`7/${DEMO_BAZI_JOB_ID}`, demoBaziView()]]);
     const { deps } = fakeDeps(jobs);
     const r = await exportBaziReportPdf(OWNER, { jobId: DEMO_BAZI_JOB_ID }, deps);
-    expect(r.fileName).toBe("命理细断-灯下守井.pdf");
-    expect(r.url).toContain(encodeURIComponent("命理细断-灯下守井.pdf"));
+    expect(r.fileName).toBe("命理细断-庚金坐库守成财.pdf");
+    expect(r.url).toContain(encodeURIComponent("命理细断-庚金坐库守成财.pdf"));
   });
 });

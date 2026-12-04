@@ -5,11 +5,11 @@
  * 警示口径（站长原话）：soften 命中必须进 warnings，讲清哪方面、大约哪个时段、怎么防；措辞婉转，但不省略、不淡化。
  * 站长专属（adminOnly）命中只在「管理员本人 + includeAdminOnly」时才进输入与提示词；其余情况提示词里连这一段都没有。
  */
-import type { YearContext } from "../../../shared/bazi";
+import type { BaziChart, YearContext } from "../../../shared/bazi";
 import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziSpan, type BaziTopic } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
 import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH, BAZI_TIMING_POINTS_TITLE_ZH } from "./constants";
-import type { BaziMonthFact } from "./months";
+import { monthTendencyOnlyLabels, yearStirOf, type BaziMonthFact } from "./months";
 import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import { externalRelationLinesZh, natalStructureLinesZh } from "./structure";
@@ -61,9 +61,9 @@ A. 你是「盲派八字诊断报告」的撰稿人，不是断命的人。断�
 B. 没有依据的年份或方面，必须如实写「${BAZI_NO_SIGNAL_SENTENCE}」（后面可以补一句平常话，如「照平常过就好」，但不得编任何断语）。
 C. 每条输出都要在 hitIds 里填所依据的 id（只能取自输入里出现过的 id）；没有依据就写空数组。不得编造 id。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「条目」「系统」「数据」这类字眼。
-E. 不写具体治疗方案、药名、化解仪式、法事、符咒，不做任何违法犯罪定性；健康方面只写到「留意哪方面、及时去医院查一查」这一层。
+E. 不写具体治疗方案、药名、化解仪式、法事、符咒，不做任何违法犯罪定性；健康方面只写到「留意哪方面」这一层，不写「有问题就去看」「及时去医院查一查」「不能替代诊断」这类句子（版面在健康标题旁已统一小字注明以正规医疗诊断为依据）。
 F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
-G. 提到干支关系（合、冲、刑、穿、破、暗合、自合、拱、会）时，只能写输入 chart.natalStructure（原局结构表）与各年 relationsZh（岁运引动）里列出的，写法照它（如「巳申合」「卯酉冲」「子巳暗合」）；表里没有的关系不得自己推出来写，标「原局不作用」「条件待判」的不要当成已经起作用。写到这些关系时顺手点明在家里（日、时）还是家外（年、月）。relationsZh 里标了「大运干 / 支某字当令：某日起 / 至某日」的，只能落在那一段时间里写。
+G. 提到干支关系（合、冲、刑、穿、破、暗合、自合、拱、会）时，只能写输入 chart.natalStructure（原局结构表）与各年 relationsZh（岁运引动）里列出的，写法照它（如「巳申合」「卯酉冲」「子巳暗合」）；表里没有的关系不得自己推出来写，标「原局不作用」「条件待判」的不要当成已经起作用。写到这些关系时顺手点明在家里（日、时）还是家外（年、月）。地支相穿：子未、申亥两组写「穿（害）」（如「子未穿（害）」「申亥穿（害）」，同一段第一次出现带括号即可，之后可只写「穿」）；丑午、酉戌、卯辰、寅巳只写「穿」，不写「害」。relationsZh 里标了「大运干 / 支某字当令：某日起 / 至某日」的，只能落在那一段时间里写。
 H. 这是盲派的看法，写出来要让人看得出与一般算命不同：不讲身强身弱，不取用神、喜神、忌神，不论某某格，不说五行缺什么。盲派看的是这几样，输入里有就要讲到：家里（日、时）与家外（年、月）各有什么、谁的东西；全局最旺的是哪一方、贵在哪一点；财和官是怎么得来的（靠生、靠合、靠制、靠坐下）；合、暗合、自合各合住了什么；库是开着还是关着、什么时候被刑冲打开；禄在哪里、有没有被冲。讲应期时说清是哪个字来了、动了原局的哪个字，所以应在这方面。不要把合冲逐条罗列一遍就算讲过——明面上的三合、六合谁都看得见；要先讲一般看不出来的（暗合、自合、库里藏着什么、禄落在谁家），并且每提到一个关系都说清它在这张盘上做了什么事：合住了谁、把什么带进家里或带出去、开了哪个库、制住了哪颗星。这是盲派，先讲一般看不出来的（暗合、自合、库里藏什么、禄落在谁家、财官怎么做功得来），每个关系说清它在这张盘上做了什么事；不罗列三合六合、不写天干相克、不写隔得远没力量的合。某星到了不等于应事，要看到来的字在原局里实际起什么作用（财到不等于进钱，官到不等于升职，夫妻星到不等于成婚）。这些都只按输入给出的结论与关系来写，不得自己推。
 
 ${BAZI_STYLE_GUIDE_ZH}`;
@@ -92,7 +92,7 @@ export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includ
    - areaZh：哪方面（如「感情」「合伙的钱」「肠胃」）；
    - periodZh：大约什么时候，只能取所依据条目的 periodZh（如「2027 年」「2028–2029 年」）；原局的写「这段时间里」；
    - textZh：直说可能出什么事，口气平和，但不省略、不淡化、不改轻；
-   - preventionZh：怎么防，写具体能做的事（作息、定期体检、签合同多看一遍、不替人作保、出门留神、多跟家里人商量），不写化解仪式；
+   - preventionZh：怎么防，写具体能做的事（作息、定期体检、签合同多看一遍、不替人作保、出门留神、多跟家里人商量），不写化解仪式；子女一项的提醒写成「不要过度干涉孩子的决定，可以用沟通代替命令」这类说法，不写「少替他做决定」「管住他」；
    - 每条 warning 的 hitIds 不能为空。不在 mustWarnHitIds 里的，若确实需要留神，也可以写成 warning。`,
     ...(timing ? [BAZI_TIMING_POINTS_ITEM_ZH(admin)] : []),
     ...(admin ? [`adminNotes（站长专属）：输入 adminHits 是只给站长本人看的内容（化解、具体治疗建议、定性等）。逐条完整写进 adminNotes，每条 {"textZh": string, "hitIds": [string]}；adminHits 的每一个 id 都必须被某条 adminNotes 引用；不省略、不改原意（本条不受 E 的限制）。adminHits 的内容只许出现在 adminNotes 里，不得写进其他字段。`] : []),
@@ -114,7 +114,7 @@ ${shape}`;
  */
 const BAZI_TIMING_POINTS_ITEM_ZH = (admin: boolean) => `timingPoints：输入 timingPoints 是这一项的「${BAZI_TIMING_POINTS_TITLE_ZH}」，只是可能有动静的时段，不是定数。年份、干支月日（whenZh）、公历日期（monthRangeZh、datesZh）都已经推定好，你只负责把每一条的 eventZh、reasonZh 草稿改写成短句口语：
    - 每条输出 {"id","year","whenZh","eventZh","reasonZh"}；id、year、whenZh 原样照抄，不得改动；不得增加或删除条目；
-   - eventZh（一两句，≤90 字）：依据该条 eventPoints，用「可能在这段时间前后……」「留意这段时间……」这类说法讲可能碰上什么事，不加 eventPoints 以外的事；草稿分「单身的……；已有伴侣的……」或分开写了要防的、要留意的、好的几层时，照样分开写，不得合并，否定和限制的条件（「不宜」「不要」「若……则……」）一个都不能丢；
+   - eventZh（一两句，≤90 字）：依据该条 eventPoints，用「可能在这段时间前后……」「留意这段时间……」这类说法讲可能碰上什么事，不加 eventPoints 以外的事；草稿分「单身的……；已有伴侣的……」或分开写了要防的、要留意的、好的几层时，照样分开写，不得合并，否定和限制的条件（「不宜」「不要」「若……则……」）一个都不能丢；感情、桃花这类涉及隐私的事用词要格外克制：桃花、暗桃花一律写成「单身的，异性缘好；已有伴侣的，人缘佳」，不写外遇、第三者、出轨、婚外情、暗地里的感情、外面有人、诱惑这类字眼；
    - reasonZh（一两句，≤100 字）：依据该条 reasonPoints 用白话说为什么是这个时候（哪一层的哪个字引动了盘里哪个字、成了什么），术语顺手解释一句；
    - 两个字段里都不要另写年份、月份、日期或别的干支月日，时间以 whenZh 和日期栏为准；
    - 不分高低档：likelihood 只是内部排序，不要写成任何分级说法；不得出现「较」「最可能」「比较」，也不得出现「一定」「必然」「肯定」「注定」「精确」「准确」这类保证性的词，出现了整条作废、改用草稿；
@@ -302,6 +302,7 @@ ${COMMON_RULES}
 2. 每条依据该月 months[].relations（这个月和原局、大运、流年的关系）和本项当年的结论（hits、yearNote）写 textZh（20–120 字，一两句），给 level（strong / steady / weak / caution）。各月口气要和 yearNote、yearScore 对得上：这一年整体说顺，就不要满篇 caution；这一年提醒要防，要防的那几个月就要点出来。
 3. 特别要留神或特别好用的月份 highlight 为 true（一年一般不超过三四个）。
 4. 没有相关关系、也没有依据的月份如实写「平稳，未见明显信号」，level 为 steady。
+4a. 流月不单断：months[].tendencyOnlyZh 列出的冲、穿、刑、破、反吟，这一年大运、流年都没有往同一方向动，只凭流月一字不能断事、也不能断不好——只写倾向（如「留意些小波动」），不据此给 caution，也不据此 highlight。
 5. hitIds 只能取输入 allowedHitIds 里的 id；没有依据写空数组。
 6. 各月开头不要用同一个句式。
 
@@ -325,8 +326,12 @@ export function buildMonthPayload(args: {
   section: { years: { year: number; textZh: string }[]; yearScores?: { year: number; level: string; tagZh?: string }[] };
   /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
   luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
+  /** 排盘（给了才标「流月不单断」：大运流年没有同向引动的流月冲穿刑破，只记倾向） */
+  chart?: BaziChart;
 }) {
   const y = args.year.year;
+  const stir = args.chart ? yearStirOf(args.chart, args.year) : null;
+  const tendencyOnly = (f: BaziMonthFact): string[] => (args.chart && stir ? monthTendencyOnlyLabels(args.chart, stir, f) : []);
   const views = hitViewsFor(args.hits, args.years).filter((h) => h.sensitivity !== "adminOnly" && (h.years === null || h.years.includes(y)));
   const hits = views.map(brief);
   const score = args.section.yearScores?.find((s) => s.year === y);
@@ -343,6 +348,9 @@ export function buildMonthPayload(args: {
     yearScore: score ? { level: score.level, tagZh: score.tagZh ?? "" } : null,
     hits,
     allowedHitIds: hits.map((h) => h.id),
-    months: args.facts.map((m) => ({ monthIndex: m.monthIndex, ganzhi: m.ganzhi, rangeZh: m.rangeZh, relations: m.relations })),
+    months: args.facts.map((m) => {
+      const t = tendencyOnly(m);
+      return { monthIndex: m.monthIndex, ganzhi: m.ganzhi, rangeZh: m.rangeZh, relations: m.relations, ...(t.length ? { tendencyOnlyZh: t } : {}) };
+    }),
   };
 }

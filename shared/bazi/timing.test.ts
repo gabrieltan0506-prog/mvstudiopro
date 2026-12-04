@@ -180,12 +180,12 @@ describe("统看三条件（外部做法，选项开启时） [S]", () => {
     expect(r2.positionalHalf).toBe("branch");
     expect(r2.effective).toBe("branch");
     expect(r2.earlyTriggers).toEqual([]);
-    // 2016 年子月（庚子）：运支当令；流月支子为运干癸之禄 → 标记运干被提前引动
-    const r3 = luckHalfOf(c, { ganzhiYear: 2016, monthNo: 11 }, h);
+    // 2015 年子月（戊子）：运支当令；流月支子为运干癸之禄 → 标记运干被提前引动
+    const r3 = luckHalfOf(c, { ganzhiYear: 2015, monthNo: 11 }, h);
     expect(r3.positionalHalf).toBe("branch");
-    expect(r3.earlyTriggers).toEqual([{ luckPart: "stem", luckChar: "癸", by: { position: "monthFlow", char: "子" }, kind: "lu" }]);
+    expect(r3.earlyTriggers).toContainEqual({ luckPart: "stem", luckChar: "癸", by: { position: "monthFlow", char: "子" }, kind: "lu" });
     // 默认不标提前引动
-    expect(luckHalfOf(c, { ganzhiYear: 2016, monthNo: 11 }).earlyTriggers).toEqual([]);
+    expect(luckHalfOf(c, { ganzhiYear: 2015, monthNo: 11 }).earlyTriggers).toEqual([]);
   });
 });
 

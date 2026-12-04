@@ -94,7 +94,7 @@ function goodOutput(input: AnyPayload): unknown {
     const p = input.chart.pillars;
     const row = { nameZh: "旺点", basisZh: `${p[1].ganzhi} 月柱`, textZh: "说明", hitIds: [] };
     return {
-      cover: { titleZh: "一树镇双山", subtitleZh: "壬水坐库", taglineZh: "财在家里·库待冲开", couplet: { upperZh: "春风吹绿树", lowerZh: "秋月照青山", horizontalZh: "厚积薄发" } },
+      cover: { titleZh: "甲木坐寅禄当家", subtitleZh: "库中藏水 · 待冲而开", taglineZh: "财在家里·库待冲开", couplet: { upperZh: "坐下逢寅，禄在家中根自稳", lowerZh: "时头透丙，火通门外路方开", horizontalZh: "厚积薄发" } },
       palette: { element: "金", accentElement: "水", reasonZh: "金少", hitIds: [] },
       imagery: { leadZh: "引子", cards: [0, 1, 2].map((i) => ({ nameZh: `象${i}`, basisZh: p[i].ganzhi, textZh: "说明", hitIds: [] })), keyLineZh: "总纲" },
       strongPoints: [row], noblePoints: [], workings: { rows: [row], summaryZh: "总结" },
@@ -678,7 +678,7 @@ describe("成文校验", () => {
     expect(fp.chart.natalStructure.some((l) => l.startsWith("自合："))).toBe(true);
     const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
     const ok = goodOutput(fp as AnyPayload) as AnyPayload;
-    expect(acceptFrameOutput(ok, fp, fctx).cover.titleZh).toBe("一树镇双山");
+    expect(acceptFrameOutput(ok, fp, fctx).cover.titleZh).toBe("甲木坐寅禄当家");
     const bad = goodOutput(fp as AnyPayload) as AnyPayload;
     bad.noblePoints = [{ nameZh: "贵点", basisZh: `${chart.pillars.day.ganzhi} 子卯刑`, textZh: "说明", hitIds: [] }];
     expect(() => acceptFrameOutput(bad, fp, fctx)).toThrow(/noblePoints\[0\]\.basisZh 写了盘面上没有的干支关系/);
@@ -793,7 +793,7 @@ describe("流式", () => {
     const events: BaziDiagnosisStreamEvent[] = [];
     await streamBaziDiagnosis(USER, jobId, (e) => events.push(e), { signal: new AbortController().signal, coverWaitMs: 50 }, deps);
     expect(events.map((e) => e.event)).toEqual(["chart", "frame", "cover_image", "delta", "section", "section", "done"]);
-    expect((events[1]!.data as BaziReportFrame).cover.titleZh).toBe("一树镇双山");
+    expect((events[1]!.data as BaziReportFrame).cover.titleZh).toBe("甲木坐寅禄当家");
     expect(events[3]!.data).toEqual({ topic: "intro", text: "开篇总述。" });
   });
   it("失败单推 error（业务句 + 已退回）", async () => {
@@ -928,5 +928,18 @@ describe("文风与简体兜底", () => {
     await f.promise;
     await streamBaziDiagnosis(USER, f.jobId, (e) => events.push(e), { signal: new AbortController().signal }, failed.deps);
     expect(traditionalChars(JSON.stringify(events)).count).toBe(0);
+  });
+});
+
+import { softenRelationshipPrivacy } from "./timingPoints";
+describe("感情隐私用词", () => {
+  it("暗桃花分两边说：单身异性缘好、已有伴侣人缘佳", () => {
+    expect(softenRelationshipPrivacy("暗桃花：暗地里的情缘、异性缘")).toBe("暗桃花：单身的，异性缘好；已有伴侣的，人缘佳");
+    expect(softenRelationshipPrivacy("已有伴侣的：外面的诱惑多")).toBe("已有伴侣的，人缘佳，往来的朋友多");
+    expect(softenRelationshipPrivacy("伴侣之间易有第三者")).toBe("已有伴侣的，人缘佳，往来的朋友多");
+  });
+  it("普通桃花与无关句子不改", () => {
+    expect(softenRelationshipPrivacy("单身的，桃花来得快，有人主动靠近")).toBe("单身的，桃花来得快，有人主动靠近");
+    expect(softenRelationshipPrivacy("另一半身体上要多照应")).toBe("另一半身体上要多照应");
   });
 });

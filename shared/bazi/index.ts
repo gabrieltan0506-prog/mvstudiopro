@@ -20,7 +20,7 @@ export {
 } from "./pillars";
 export * from "./relations";
 export {
-  annualPillar, computeLuck, makePillarDetail,
+  annualPillar, computeLuck, makePillarDetail, monthAsLuckPillar,
   type Gender, type LuckInfo, type LuckPillar, type LuckStartOffset,
 } from "./luck";
 export * from "./chinaDst";

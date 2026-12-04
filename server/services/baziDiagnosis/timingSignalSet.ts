@@ -58,6 +58,8 @@ export const TIMING_SIGNAL_WEIGHTS = {
   luckTransition: 2,
   stemTopic: 2,
   fanyin: 1,
+  /** 冲太岁（流年与年柱反吟，流年支冲年支）且年支不是该项主题星：力量小，不作重大应事，不计分、不计层（站长 2026-12-04 定案） */
+  taiSuiMinor: 0,
   /** 规则层候选自带的每一层互证 */
   ruleLayer: 1,
 };
@@ -169,6 +171,8 @@ export interface TopicSignal {
   stemRelation?: "clash" | "combine";
   /** 交运这类不指向具体字的信号：可计层、计分，不能单独成点 */
   global?: boolean;
+  /** 力量小（冲太岁，年支不是该项主题星）：只存档，不计分、不计层、不作主信号（1.9.0 起） */
+  minor?: boolean;
 }
 
 export interface SignalScore {
@@ -328,10 +332,15 @@ export function createSignalSet(chart: TimingChart, opts: { timing?: TimingOptio
         const what = palaceHit ? `（${PALACE_NAME_ZH[topic] ?? "宫位"}）` : star ? `（${star.tenGod}）` : "";
         const flowChar = flow ? flow.branch : "";
         const rel = s.id === "pairPunish" ? "刑" : "冲";
-        const reasonZh = s.id === "fanyin"
+        // 冲太岁：年支是该项主题星（做功之字）照常论，否则力量小、不作重大应事（站长 2026-12-04 定案）
+        const minor = s.taiSui === "minor" && !star;
+        const reasonZh = (s.id === "fanyin"
           ? `${flowZh}与${POS_ZH[pos]}柱「${t.char}」天克地冲（反吟）${what}`
-          : `${by}的「${flowChar}」${rel}${POS_ZH[pos]}支「${t.char}」${what}`;
-        out.push({ id: s.id, layer, weight: W[s.id], flow: s.flowLayer, target: { position: pos, kind: "branch", char: t.kind === "pillar" ? t.char.charAt(1) : t.char }, key: `${s.id}|${pos}`, reasonZh, evidenceZh: s.evidenceZh });
+          : `${by}的「${flowChar}」${rel}${POS_ZH[pos]}支「${t.char}」${what}`) + (minor ? "，冲太岁，力量小" : "");
+        out.push({
+          id: s.id, layer, weight: minor ? W.taiSuiMinor : W[s.id], flow: s.flowLayer, target: { position: pos, kind: "branch", char: t.kind === "pillar" ? t.char.charAt(1) : t.char },
+          key: `${s.id}|${pos}`, reasonZh, evidenceZh: s.evidenceZh, ...(minor ? { minor: true } : {}),
+        });
       }
     }
     // 流年（流月）天干冲 / 合主题星天干
@@ -359,6 +368,7 @@ export function createSignalSet(chart: TimingChart, opts: { timing?: TimingOptio
     const best = new Map<TopicSignalLayer, TopicSignal>();
     for (let i = 0; i < signals.length; i++) {
       const s = signals[i];
+      if (s.minor) continue; // 冲太岁力量小：不计分、不计层
       const b = best.get(s.layer);
       if (!b || s.weight > b.weight) best.set(s.layer, s);
     }
@@ -388,7 +398,9 @@ export function createSignalSet(chart: TimingChart, opts: { timing?: TimingOptio
         const stemOn = parts.indexOf("stem") >= 0;
         const branchOn = parts.indexOf("branch") >= 0;
         const halfZh = luckPartsZh(parts);
-        const luckZh = `大运${primary.luck.ganzhi}${halfZh ? `（这步运的${halfZh}）` : ""}`;
+        const luckZh = primary.monthAsLuck
+          ? `起运之前以月柱${primary.luck.ganzhi}当大运`
+          : `大运${primary.luck.ganzhi}${halfZh ? `（这步运的${halfZh}）` : ""}${primary.earlyEntry ? "（进气，提前进运）" : ""}`;
         // arrivals 已只含当令部分所致的到位
         const arr = primary.arrivals;
         for (let i = 0; i < arr.length; i++) {
@@ -426,7 +438,7 @@ export function signalEventZh(topic: BaziTopic, signals: readonly TopicSignal[])
   const table = TIMING_SIGNAL_EVENT_ZH[topic];
   if (!table) return null;
   const ORDER: TopicSignalLayer[] = ["tomb", "palace", "star"];
-  const main = signals.filter((s) => !s.global).slice().sort((a, b) => b.weight - a.weight || ORDER.indexOf(a.layer) - ORDER.indexOf(b.layer))[0];
+  const main = signals.filter((s) => !s.global && !s.minor).slice().sort((a, b) => b.weight - a.weight || ORDER.indexOf(a.layer) - ORDER.indexOf(b.layer))[0];
   if (!main) return null;
   let kind: SignalEventKind;
   if (main.layer === "tomb") kind = main.tomb && (main.tomb.polarity === "破" || main.tomb.robWealthOutside === true) ? "tombLoss" : "tombGain";

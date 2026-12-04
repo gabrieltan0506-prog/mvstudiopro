@@ -18,21 +18,21 @@ describe("renderBaziReportHtml 关键结构", () => {
     expect(html).toContain("__layoutBooklet");
     expect(html).not.toMatch(/<link\b/);
     expect(html).not.toMatch(/<script[^>]+src=/);
-    expect(html).toContain("<title>命理细断-灯下守井</title>");
+    expect(html).toContain("<title>命理细断-庚金坐库守成财</title>");
   });
 
   it("封面一页：题名、对联、象意图、命造行", () => {
     const cover = html.slice(html.indexOf('data-bz-kind="cover"'), html.indexOf("</section>", html.indexOf('data-bz-kind="cover"')));
-    expect(cover).toContain("灯下守井");
-    expect(cover).toContain("辰中藏水，井深自有源");
+    expect(cover).toContain("庚金坐库守成财");
+    expect(cover).toContain("辰中藏水，乙庚相合守成财");
     expect(cover).toContain('class="bz-cover-img" src="https://img.example.test/cover.png?sig=1"');
     expect(cover).toContain("命 造");
-    expect(cover).toContain('data-bz-label="灯下守井"');
+    expect(cover).toContain('data-bz-label="庚金坐库守成财"');
   });
 
   it("没有象意图时封面照常成立", () => {
     const noImg = renderBaziReportHtml(demoBaziView({ frame: { ...view.frame!, cover: { ...view.frame!.cover, imageUrl: undefined } } }));
-    expect(noImg).toContain("灯下守井");
+    expect(noImg).toContain("庚金坐库守成财");
     expect(noImg).not.toContain(`class="bz-cover-img"`);
   });
 

@@ -129,7 +129,19 @@ export interface HiddenCombine {
   effective?: boolean;
   ineffectiveReason?: IneffectiveReason;
   ineffectiveNote?: string;
+  /**
+   * 子巳的取法（1.9.0 起，站长 2026-12-04 定案；只在原局两字的子巳上给出）：
+   * holds = 相邻，按暗合论；pending = 不相邻，暗合不作确定事实（另见 tentativeControl：可能论子克巳）。
+   * 岁运来字与原局字的子巳照现行按暗合论，不给此字段。
+   */
+  conditionStatus?: "holds" | "pending";
+  conditionNote?: string;
+  /** 原局子巳不相邻时的另一种读法：子克巳（tentative，不当确定事实；与暗合二者只取其一看） */
+  tentativeControl?: { controller: RelationMember; controlled: RelationMember; noteZh: string };
 }
+
+/** 子巳不相邻时的说明 */
+export const ZI_SI_APART_NOTE = "子巳不相邻：暗合不作确定事实，看情况可能论子克巳（待定，站长 2026-12-04 定案）";
 
 /** 两支藏干之间的全部五合对（顺序：a 来自第一支，b 来自第二支） */
 export function hiddenStemCombinesBetween(x: Branch, y: Branch): HiddenStemCombinePair[] {
@@ -163,11 +175,23 @@ export function detectHiddenCombines(
       if (mode === "course" && !listed) continue;
       const stemPairs = hiddenStemCombinesBetween(a.branch, b.branch);
       if (stemPairs.length === 0) continue;
-      out.push({
-        type: "hiddenCombine", name: "暗合",
-        members: [{ position: a.position, char: a.branch }, { position: b.position, char: b.branch }],
-        stemPairs, inCourseTable: listed,
-      });
+      const members: RelationMember[] = [{ position: a.position, char: a.branch }, { position: b.position, char: b.branch }];
+      const h: HiddenCombine = { type: "hiddenCombine", name: "暗合", members, stemPairs, inCourseTable: listed };
+      // 子巳（站长 2026-12-04 定案）：原局相邻按暗合论；不相邻不作确定的暗合，另给「子克巳」的待定读法
+      const d = pillarDistance(a.position, b.position);
+      if (samePair(a.branch, b.branch, "子", "巳") && d !== "crossLayer") {
+        if (d === "adjacent") {
+          h.conditionStatus = "holds";
+          h.conditionNote = "子巳相邻，按暗合论";
+        } else {
+          const zi = a.branch === "子" ? members[0] : members[1];
+          const si = a.branch === "子" ? members[1] : members[0];
+          h.conditionStatus = "pending";
+          h.conditionNote = ZI_SI_APART_NOTE;
+          h.tentativeControl = { controller: zi, controlled: si, noteZh: "子巳不相邻，可能论子克巳（水克火），待定，不作确定事实" };
+        }
+      }
+      out.push(h);
     }
   }
   return out;
