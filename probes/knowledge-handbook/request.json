@@ -1,5 +1,5 @@
 {
-  "id": "bazi-cover-edit-1204a",
+  "id": "bazi-cover-edit-1204b",
   "action": "start",
   "script": "probes/bazi-cover/edit.mts",
   "machine": "7812595b294778",
@@ -7,10 +7,10 @@
     "userId": 999999999,
     "baseJobId": "bz_120454000000000000000000000000a1",
     "refJobId": "bz_120454000000000000000000000000c1",
-    "name": "edit-a",
-    "promptEn": "Edit the first image (the morning riverside library photo) and keep it exactly as it is — same composition, same library building, same sapling tree, same river, city skyline, rising sun, clear blue morning sky and lighting. Add one person into the scene: the young man from the second image, rendered in the same Pixar-style 3D animated look (soft rounded stylized forms, warm cinematic shading), same face, same neat black hair, crisp white shirt with sleeves rolled up and blue trousers, white sneakers. Place him full-body on the stone plaza in the lower middle of the frame, slightly left of the sapling, facing the rising sun on the horizon: head tilted up looking toward the sunlight, both arms stretched wide open, chest open, relaxed and joyful, embracing the morning light. Light him with the same pale golden morning sunlight from the sun's direction, with a natural soft shadow on the stone. Keep it unmistakably early morning, no sunset colors. Strict rules: no text of any kind, no letters, no numbers, no logos, no watermark, no frame or border; only this one person."
+    "name": "edit-b",
+    "promptEn": "Edit the first image (the riverside library photo). Keep the same library building, the same young sapling tree, the same stone plaza, river and city skyline. Change the time of day to bright midday: remove the low sun near the horizon completely; put a brilliant, radiant midday sun high up in the upper part of the sky, blazing white-gold with a soft glow and gentle lens flare, under a deep, clear, saturated blue sky with a few crisp white clouds; bright, even, high-angle daylight with short shadows; the river sparkles in deep blue. Absolutely no sunset or sunrise colors, no orange or red sky, no sun near the horizon or touching the water. Add one person: the young man from the second image, in the same Pixar-style 3D animated look (soft rounded stylized forms, warm cinematic shading), same face, same neat black hair, crisp white shirt with sleeves rolled up, blue trousers, white sneakers. Place him full-body on the stone plaza in the lower middle of the frame, near the sapling, head tilted up gazing at the high midday sun, both arms stretched wide open, chest open, relaxed and joyful, embracing the sunshine, with a short natural shadow under him. Strict rules: no text of any kind, no letters, no numbers, no logos, no watermark, no frame or border; only this one person."
   },
   "collect": [
-    "cover-edit-a.png"
+    "cover-edit-b.png"
   ]
 }
