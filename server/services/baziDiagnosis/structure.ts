@@ -85,7 +85,8 @@ export function isHiddenFromWriter(r: { ineffectiveReason?: string }): boolean {
   return !!r.ineffectiveReason && HIDDEN_FROM_WRITER.indexOf(r.ineffectiveReason) >= 0;
 }
 
-function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string }): string {
+function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string; weak?: boolean }): string {
+  if (r.weak && r.effective !== false) return "隔一柱，力弱";
   if (r.conditionStatus === "notMet") return "条件不成立";
   if (r.conditionStatus === "pending") return "条件待判";
   if (r.effective === false) {
@@ -160,6 +161,7 @@ function branchNote(r: BranchRelation): string | undefined {
   if (r.severity === "heavy") parts.push("破得重");
   if (r.conditionStatus && r.conditionStatus !== "holds" && r.conditionNote) parts.push(r.conditionNote);
   if (r.ineffectiveReason === "combineResolved" && r.ineffectiveNote) parts.push(r.ineffectiveNote);
+  if (r.weak && r.weakNote) parts.push(r.weakNote);
   return parts.length ? parts.join("；") : undefined;
 }
 

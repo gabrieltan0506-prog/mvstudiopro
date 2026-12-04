@@ -374,6 +374,8 @@ interface AnyRel {
   effective?: boolean;
   /** 不生效的特别原因（引擎 1.8.0 起：luckAnnual = 大运与流年（流月）之间不互相作用，includeIneffective 也不认） */
   ineffectiveReason?: string;
+  /** 隔一柱、被相邻的合抢先的合（力弱，站长 2026-12-04） */
+  weak?: boolean;
   /** 有条件关系（引擎 1.4.0 起：相破 / 有条件相穿 / 拱）的判定；pending 按「判不了」计 */
   conditionStatus?: "holds" | "pending" | "notMet";
   /** 卯戌六合的作用（引擎 1.6.0 起） */
@@ -434,9 +436,9 @@ function collectRelations(ctx: BaziFactContext, external: z.infer<typeof externa
 }
 
 /** 关系的作用距离（旧版引擎盘没有 distance 字段时按成员位置补算） */
-function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string }): { distance: RelationDistance; effective: boolean; ineffectiveReason?: string } {
+function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string; weak?: boolean }): { distance: RelationDistance; effective: boolean; ineffectiveReason?: string; weak?: boolean } {
   const distance = r.distance ?? relationDistance(r.members);
-  return { distance, effective: r.effective ?? isDistanceEffective(distance), ...(r.ineffectiveReason ? { ineffectiveReason: r.ineffectiveReason } : {}) };
+  return { distance, effective: r.effective ?? isDistanceEffective(distance), ...(r.ineffectiveReason ? { ineffectiveReason: r.ineffectiveReason } : {}), ...(r.weak ? { weak: true } : {}) };
 }
 
 /**
@@ -444,11 +446,13 @@ function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance;
  * 大运与流年（流月）之间不互相作用的关系（ineffectiveReason = luckAnnual，引擎 1.8.0 起）一律不认，includeIneffective 也不放行；
  * 大运不当令那一半参与的关系（ineffectiveReason = luckHalf，引擎 1.8.1 起：天干管前五年、地支管后五年）同样不认。
  */
-function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
+function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string; weak?: boolean }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
   if (r.distance === undefined) return true; // 伏吟 / 反吟
   if (r.ineffectiveReason === "luckAnnual" || r.ineffectiveReason === "luckHalf") return false;
   // 合解刑（站长 2026-12-04）：被合住的原局刑平时不论，includeIneffective 也不认
   if (r.ineffectiveReason === "combineResolved") return false;
+  // 地支相合相邻优先（站长 2026-12-04）：隔一柱、被相邻的合抢先的合力弱，不当作强合用（includeIneffective 时才认）
+  if (r.weak && !a.includeIneffective) return false;
   if (!a.includeIneffective && r.effective === false) return false;
   return !a.distances || a.distances.includes(r.distance);
 }

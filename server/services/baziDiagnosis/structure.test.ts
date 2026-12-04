@@ -56,8 +56,8 @@ describe("原局结构表", () => {
     ]);
     const half = groupOf(s, "tripleCombine").rows;
     expect(half.map((r) => r.labelZh).sort()).toEqual(["亥卯半合（木）", "午寅半合（火）"].sort());
-    expect(half.find((r) => r.labelZh === "午寅半合（火）")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "生效" });
-    expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "生效" });
+    expect(half.find((r) => r.labelZh === "午寅半合（火）")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
+    expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
     expect(groupOf(s, "directional").rows).toEqual([
       expect.objectContaining({ labelZh: "寅卯半会（木）", membersZh: "日支寅 · 时支卯", sideZh: "家里", distanceZh: "相邻" }),
     ]);
@@ -144,7 +144,7 @@ describe("原局结构表", () => {
     expect(lr[0]!.groupStart).toBe(true);
     expect(lr.slice(1).every((r) => !r.groupStart)).toBe(true);
     expect(rows.find((r) => r.labelZh === "亥寅合（木）")!.stateZh).toBe("相邻 · 生效");
-    expect(rows.find((r) => r.labelZh === "午寅半合（火）")!.stateZh).toBe("隔一位 · 生效");
+    expect(rows.find((r) => r.labelZh === "午寅半合（火）")!.stateZh).toBe("隔一位 · 隔一柱，力弱");
   });
 });
 

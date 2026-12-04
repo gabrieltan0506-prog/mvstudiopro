@@ -345,6 +345,12 @@ export interface BranchRelation {
    */
   harmWeight?: "light" | "normal";
   harmWeightNote?: string;
+  /**
+   * 隔一柱的合力弱（站长 2026-12-04：地支相合相邻优先）：原局隔一柱的六合 / 半合 / 半会，其中一字与相邻地支另有合时，
+   * 相邻的优先，这一合只作轻微倾向——规则判断不当作强合用，结构表标「隔一柱，力弱」
+   */
+  weak?: boolean;
+  weakNote?: string;
   /** combineEffect 所据的力量比较：卯一方、戌一方的区间与倍数 k（A = 卯强，B = 戌强） */
   combineForce?: { mao: { lo: number; hi: number }; xu: { lo: number; hi: number }; k: number; result: "A" | "B" | "undetermined" };
 }
@@ -803,7 +809,7 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
       }
     }
   }
-  return out.map((r) => {
+  const mapped = out.map((r) => {
     withDistance(r);
     if (forceEffective.has(r)) r.effective = true;
     if (r.conditionStatus === "notMet") r.effective = false;
@@ -828,6 +834,27 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     }
     return r;
   });
+  if (mangpai) markGap1CombinesPreempted(mapped);
+  return mapped;
+}
+
+const PAIR_COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "halfCombine", "halfDirectional"];
+
+/** 地支相合相邻优先（站长 2026-12-04）：隔一柱的两字合，其中一字与相邻原局地支另有合（六合 / 半合 / 半会 / 三合）时标力弱 */
+function markGap1CombinesPreempted(list: BranchRelation[]): void {
+  const natalOnly = (r: BranchRelation) => r.members.every((m) => isNatalPosition(m.position));
+  for (const r of list) {
+    if (PAIR_COMBINE_TYPES.indexOf(r.type) < 0 || r.distance !== "gap1" || !natalOnly(r) || r.effective === false) continue;
+    for (const m of r.members) {
+      const rival = list.find((x) => x !== r && natalOnly(x) && (PAIR_COMBINE_TYPES.indexOf(x.type) >= 0 || x.type === "tripleCombine") && x.distance === "adjacent" && x.effective !== false
+        && x.members.some((y) => y.position === m.position));
+      if (!rival) continue;
+      const other = rival.members.filter((y) => y.position !== m.position).map((y) => y.char).join("");
+      r.weak = true;
+      r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}另有${rival.name}，相邻优先，这一合只作轻微倾向`;
+      break;
+    }
+  }
 }
 
 /** 自合九柱（与 extras.SELF_COMBINES_COURSE 同一份；relations 不能反向引用 extras） */

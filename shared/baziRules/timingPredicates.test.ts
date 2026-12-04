@@ -205,9 +205,11 @@ describe("relation.combineEffects：卯戌合（1.6.0，主体系，负责人确
     expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
     expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["woodControlsEarth"] })).toBe(true);
     const even = { chart: chartOf(["甲子", "丁卯", "丙辰", "戊戌"], "male") };
-    expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toThrow(BaziUndeterminedError);
+    // 此盘卯戌隔一柱、卯与相邻的辰另有半会 → 力弱（站长 2026-12-04：相邻优先），缺省不认，includeIneffective 才看
+    expect(ok("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
+    expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"], includeIneffective: true })).toThrow(BaziUndeterminedError);
     // 不给 combineEffects 时卯戌合照常算六合（合照列，不论化）
-    expect(ok("relation", even, { types: ["sixCombine"] })).toBe(true);
+    expect(ok("relation", even, { types: ["sixCombine"], includeIneffective: true })).toBe(true);
     // 别的六合没有 combineEffect，给了 combineEffects 就不认
     expect(ok("relation", { chart: chartOf(["甲子", "乙丑", "丙辰", "戊戌"], "male") }, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
   });
