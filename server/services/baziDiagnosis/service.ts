@@ -28,9 +28,18 @@ import {
   BAZI_SPAN_LABEL_ZH,
   BAZI_TOPICS,
   BAZI_TOPIC_LABEL_ZH,
-  baziDiagnosisCredits,
+  BAZI_OUTLOOK_SPAN_LABEL_ZH,
+  BAZI_OUTLOOK_TITLE_ZH,
+  baziDiagnosisPrice,
+  baziMaritalOf,
   baziMonthlyAddonCredits,
   baziMonthlyYears,
+  baziOutlookPlan,
+  baziQuoteInputSchema,
+  type BaziMaritalStatus,
+  type BaziOutlookBlock,
+  type BaziOutlookSpan,
+  type BaziSingleStage,
   type BaziChartSummary,
   type BaziReportFrame,
   type BaziDiagnosisInput,
@@ -66,6 +75,9 @@ import { acceptAdminOtherOutput, acceptIntroOutput, acceptMonthOutput, acceptTop
 import { createLimiter, realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWriterDeps } from "./writer";
 import { buildRelationIndex } from "./structure";
 import { mergeGuardianPoints } from "./guardianPoints";
+import { applyMaritalToTimingPoints, futureChildrenFor, singleGuideFor } from "./marital";
+import { BAZI_OUTLOOK_TOPICS, acceptOutlookOutput, buildOutlookInstructions, buildOutlookPayload, outlookRanges } from "./outlook";
+import { getYearsContext } from "../../../shared/bazi";
 import { acceptMonthGridOutput, buildMonthGridInstructions, buildMonthGridPayload, buildMonthGridYear, monthGridColumnsFor, monthRelationIndex } from "./monthGrid";
 
 // ─── 键与路径 ─────────────────────────────────────────
@@ -131,6 +143,10 @@ export type BaziJobState = {
   includeAdminOnly: boolean;
   /** 逐月细断加购 */
   includeMonthly: boolean;
+  /** 婚姻状况（旧单没有 = 未提供） */
+  marital?: { status: BaziMaritalStatus; singleStage?: BaziSingleStage };
+  /** 往后大势的长度（加购或单身在学自动带；没有 = 不出这一页） */
+  outlookSpan?: BaziOutlookSpan;
   refund: "none" | "pending" | "done";
   failureCode?: BaziFailureCode;
   /** 成文调用进度（进度条用）：已完成 / 总数；匹配完成后才有总数 */
@@ -159,6 +175,8 @@ export type BaziStoredResult = {
   includeAdminOnly: boolean;
   usedBy: Record<string, BaziWriteUsed>;
   completedAt: string;
+  /** 婚姻状况（旧单没有） */
+  marital?: BaziJobState["marital"];
 };
 
 // ─── 依赖（测试全部注入） ─────────────────────────────
@@ -342,11 +360,8 @@ async function settleRefund(c: Ctx, state: BaziJobState) {
 
 // ─── 对外：报价 / 能力 / 开单 / 查询 / 流式 ───────────
 
-export const baziQuoteInputSchema = z.object({
-  span: z.enum(BAZI_SPANS),
-  includeMonthly: z.boolean().optional(),
-  topics: z.array(z.enum(BAZI_TOPICS)).min(1).max(BAZI_TOPICS.length).refine((v) => new Set(v).size === v.length, "勾选项重复"),
-});
+/** 报价输入：契约里定义（与开单同一套婚姻 / 加购字段），这里转出 */
+export { baziQuoteInputSchema };
 export const baziGetInputSchema = z.object({ jobId: z.string().regex(BAZI_JOB_ID_RE) });
 
 /** 业务错误：路由层映射为 TRPCError（message 即前台可见文案）。 */
@@ -359,15 +374,21 @@ export class BaziDiagnosisError extends Error {
 
 export type BaziDiagnosisUser = { id: number; role?: string | null };
 
-/** 报价：credits 为标价（契约函数，含逐月加购）；monthlyAddonCredits 为本时段逐月加购价（契约 baziMonthlyAddonCredits）。 */
+/**
+ * 报价：credits 为标价（契约 baziDiagnosisPrice，含逐月与往后大势加购，与开单扣费同一个函数）；
+ * monthlyAddonCredits 为本时段逐月加购价；outlookCredits / outlookSpan 为往后大势这一项实际收的钱与实际出的长度（契约 baziOutlookPlan）。
+ */
 export function quoteBaziDiagnosis(
   user: BaziDiagnosisUser,
   input: z.infer<typeof baziQuoteInputSchema>,
-): { credits: number; privileged: boolean; monthlyAddonCredits: number } {
+): { credits: number; privileged: boolean; monthlyAddonCredits: number; outlookCredits: number; outlookSpan: BaziOutlookSpan | null } {
+  const outlook = baziOutlookPlan(input);
   return {
-    credits: baziDiagnosisCredits(input.span, input.topics.length, input.includeMonthly === true),
+    credits: baziDiagnosisPrice(input),
     privileged: isPrivilegedUser(user),
     monthlyAddonCredits: baziMonthlyAddonCredits(input.span),
+    outlookCredits: outlook.credits,
+    outlookSpan: outlook.span,
   };
 }
 
@@ -427,7 +448,10 @@ export async function startBaziDiagnosis(
   }
 
   const privileged = isPrivilegedUser(user);
-  const listPrice = baziDiagnosisCredits(input.span, input.topics.length, includeMonthly);
+  // 标价只在契约 baziDiagnosisPrice 里算（与报价、前台显示同源）
+  const listPrice = baziDiagnosisPrice(input);
+  const outlookPlan = baziOutlookPlan(input);
+  const maritalStatus = baziMaritalOf(input);
   const price = privileged ? 0 : listPrice;
   if (price > 0 && (await c.d.balance(user.id)).totalAvailable < price) {
     throw new BaziDiagnosisError("PAYMENT_REQUIRED", `积分不足：本次需要 ${price} 积分，请充值后再试`);
@@ -443,6 +467,8 @@ export async function startBaziDiagnosis(
   const state: BaziJobState = {
     jobId, userId: user.id, requestId: input.requestId, status: "queued", stage: "queued", span: input.span, topics: [...input.topics],
     createdAt: now, updatedAt: now, heartbeatAt: now, instanceId: INSTANCE_ID, listPrice, charged: 0, privileged, includeAdminOnly, includeMonthly,
+    ...(maritalStatus !== "unknown" ? { marital: { status: maritalStatus, ...(maritalStatus === "single" && input.singleStage ? { singleStage: input.singleStage } : {}) } } : {}),
+    ...(outlookPlan.span ? { outlookSpan: outlookPlan.span } : {}),
     refund: "none", written: [], ruleTable: { version: table.version, objectName: table.objectName, generation: table.generation, droppedRuleCount: table.dropped.length }, engineVersion: ENGINE_VERSION,
   };
   const controller = new AbortController();
@@ -471,7 +497,7 @@ export async function startBaziDiagnosis(
     }
     let deduction: { success: boolean; cost: number };
     try {
-      deduction = await c.d.charge(user.id, price, "baziDiagnosis", `国学传统 · 八字诊断（${BAZI_SPAN_LABEL_ZH[input.span]}，${input.topics.length} 项）`, { chargeKey: baziChargeKey(user.id, input.requestId) });
+      deduction = await c.d.charge(user.id, price, "baziDiagnosis", `国学传统 · 八字诊断（${BAZI_SPAN_LABEL_ZH[input.span]}，${input.topics.length} 项${outlookPlan.span ? `，${BAZI_OUTLOOK_TITLE_ZH}${BAZI_OUTLOOK_SPAN_LABEL_ZH[outlookPlan.span]}` : ""}）`, { chargeKey: baziChargeKey(user.id, input.requestId) });
     } catch (error) {
       c.d.log(`[baziDiagnosis] charge_error job=${jobId} user=${user.id} ${error instanceof Error ? error.name : "error"}`);
       live.delete(jobId);
@@ -527,6 +553,9 @@ async function runBaziJob(
   });
   void aborted.catch(() => {});
 
+  const marital = baziMaritalOf({ maritalStatus: state.marital?.status });
+  const singleStage = state.marital?.singleStage;
+  const futureChildren = futureChildrenFor(marital) && state.topics.includes("children");
   const work = async () => {
     await stage("charting");
     const summary = buildChartSummary(prepared.chart, prepared.years);
@@ -572,6 +601,8 @@ async function runBaziJob(
       } catch (error) {
         c.d.log(`[baziDiagnosis] guardian_points_failed job=${state.jobId} ${error instanceof Error ? error.message.slice(0, 120) : "error"}`);
       }
+      // 婚姻状况：感情应期（含兜底句）只留对应的一边；单身、离异的子女不出应期（只讲底子、不列年份）
+      timingByTopic = applyMaritalToTimingPoints(timingByTopic, marital);
       await c.d.createIfAbsent(`${prefix}/timing.json`, json({ candidates, byTopic: timingByTopic, diagnostics }), "application/json");
       if (diagnostics.routing.unroutable) c.d.log(`[baziDiagnosis] timing_unroutable job=${state.jobId} count=${diagnostics.routing.unroutable}`);
     } catch (error) {
@@ -599,7 +630,11 @@ async function runBaziJob(
     // 逐月三栏（财 / 情 / 事业）：加购逐月且勾了其中至少一项才出，每年一次成文
     const gridColumns = monthYears.length ? monthGridColumnsFor(state.topics) : [];
     const gridYears = gridColumns.length ? monthYears : [];
-    const total = 2 + state.topics.length * (1 + monthYears.length) + gridYears.length + (state.topics.length >= 2 ? 1 : 0) + (adminOtherPayload?.adminHits.length ? 1 : 0);
+    // 将来的孩子不出逐月；多线合看只合有逐年的项
+    const monthTopicCount = state.topics.length - (futureChildren ? 1 : 0);
+    const crossTopicCount = state.topics.length - (futureChildren ? 1 : 0);
+    const outlookOn = !!state.outlookSpan;
+    const total = 2 + state.topics.length + monthTopicCount * monthYears.length + gridYears.length + (crossTopicCount >= 2 ? 1 : 0) + (adminOtherPayload?.adminHits.length ? 1 : 0) + (outlookOn ? 1 : 0);
     state.calls = { done: 0, total };
     await writeState(c, state);
     rearmTimeout(total);
@@ -633,10 +668,12 @@ async function runBaziJob(
     };
     const topicTask = async (topic: BaziTopic) => {
       const topicHits = grouped.byTopic.get(topic) ?? [];
-      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [], luckPeriods });
-      let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly, timingPoints: !!payload.timingPoints?.length }), payload,
-        (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly, relationIndex }));
-      if (monthYears.length) {
+      const future = topic === "children" && futureChildren;
+      const guide = singleGuideFor(topic, marital);
+      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [], luckPeriods, marital, singleStage, natalOnly: future });
+      let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly, timingPoints: !!payload.timingPoints?.length, topic, marital, singleStage, futureChildren: future, singleGuide: guide }), payload,
+        (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly, relationIndex, marital, futureChildren: future, singleGuide: guide }));
+      if (monthYears.length && !future) {
         // 逐月：按年各一次调用（输入含该项已写好的当年结论）；section 等该项全部月份完成后才推
         const rows = await Promise.all(monthYears.map(async (y) => {
           const facts = monthly.monthFacts.get(y.year) ?? [];
@@ -653,10 +690,35 @@ async function runBaziJob(
       job.sections.set(topic, section);
       await done(topic);
     };
-    await Promise.all([introTask(), frameTask(), ...state.topics.map(topicTask)]);
+    // 往后大势（加购，或单身在学自动带）：按大运前后五年分段；断语只取大运层命中（原局作底），一次成文
+    let outlook: BaziOutlookBlock | undefined;
+    const outlookTask = async () => {
+      if (!state.outlookSpan) return;
+      const ranges = outlookRanges(prepared.chart, prepared.startYear, state.outlookSpan);
+      if (!ranges.length) {
+        c.d.log(`[baziDiagnosis] outlook_no_range job=${state.jobId}`);
+        if (state.calls) state.calls = { done: state.calls.done + 1, total: state.calls.total };
+        return;
+      }
+      const oYears = getYearsContext(prepared.chart, { fromYear: ranges[0]!.fromYear, toYear: ranges[ranges.length - 1]!.toYear });
+      const oMatch = await c.d.match(table.table, prepared.chart, oYears, matchTopicsFor(BAZI_OUTLOOK_TOPICS), baziMatchOptions(oYears.map((y) => y.year)));
+      const oHits = filterHitsForAudience(oMatch.hits, false).hits;
+      const birthYear = input.birth.year;
+      const payload = buildOutlookPayload({ gender: input.gender, ranges, years: oYears, hits: oHits, marital, singleStage, birthYear, span: state.outlookSpan });
+      const oIndex = buildRelationIndex(prepared.chart, oYears);
+      const span = state.outlookSpan;
+      outlook = await call("outlook", buildOutlookInstructions(marital), payload, (raw) => acceptOutlookOutput(raw, payload, { ranges, birthYear, marital, span, relationIndex: oIndex }));
+      await c.d.createIfAbsent(`${prefix}/sections/outlook.json`, json(outlook), "application/json");
+      await done("outlook");
+    };
+    await Promise.all([introTask(), frameTask(), ...state.topics.map(topicTask), outlookTask()]);
     const sections = state.topics.map((t) => job.sections.get(t)!);
 
     let frame: BaziReportFrame = job.frame!;
+    if (outlook) {
+      frame = { ...frame, outlook };
+      job.frame = { ...(job.frame ?? frame), outlook };
+    }
 
     // 逐月三栏：引动关系由函数分栏（引擎值），模型每年写一次意思句与年总纲；成文失败只留引动关系，不拖垮整单
     if (gridYears.length) {
@@ -685,10 +747,12 @@ async function runBaziJob(
     }
 
     // 多线合看：勾选两项以上才出；格子取各节 yearScores，模型只写重点卡与结语（需各节完成后才能写，故单独一次调用）
-    if (state.topics.length >= 2) {
+    // 「将来的孩子」不列年份，不进多线合看
+    const crossSections = sections.filter((s) => !s.futureChildren);
+    if (crossSections.length >= 2) {
       await stage("crossing");
-      const payload = buildCrossPayload(prepared.spanYears, sections);
-      const cross = await call("cross", buildCrossInstructions(), payload, (raw) => acceptCrossOutput(raw, prepared.spanYears, sections));
+      const payload = buildCrossPayload(prepared.spanYears, crossSections);
+      const cross = await call("cross", buildCrossInstructions(), payload, (raw) => acceptCrossOutput(raw, prepared.spanYears, crossSections));
       await c.d.createIfAbsent(`${prefix}/sections/cross.json`, json(cross), "application/json");
       frame = { ...frame, cross };
       job.frame = { ...(job.frame ?? frame), cross };
@@ -718,6 +782,7 @@ async function runBaziJob(
       jobId: state.jobId, span: state.span, topics: state.topics, startYear: prepared.startYear, chart: summary,
       introZh: job.introZh ?? "", frame, sections, ...(adminOnlyOtherZh ? { adminOnlyOtherZh } : {}), monthlyYears: monthly.monthlyYears,
       ruleTable: state.ruleTable, engineVersion: ENGINE_VERSION, includeAdminOnly: state.includeAdminOnly, usedBy, completedAt: iso(c.d.now()),
+      ...(state.marital ? { marital: state.marital } : {}),
     };
     await c.d.createIfAbsent(`${prefix}/result.json`, json(stored), "application/json");
     state.status = "done";
@@ -819,7 +884,7 @@ async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise
   const state = await loadState(c, user.id, jobId);
   if (!state) throw new BaziDiagnosisError("NOT_FOUND", "找不到这次诊断");
   const prefix = baziJobPrefix(user.id, jobId);
-  const base: BaziDiagnosisView = { jobId: state.jobId, status: state.status, span: state.span, topics: state.topics, chargedCredits: state.charged };
+  const base: BaziDiagnosisView = { jobId: state.jobId, status: state.status, span: state.span, topics: state.topics, chargedCredits: state.charged, ...(state.marital ? { marital: state.marital } : {}) };
   const stageLabelZh = STAGE_LABEL_ZH[state.stage] ?? STAGE_LABEL_ZH.queued;
   const progress = state.calls ? { done: state.calls.done, total: state.calls.total } : undefined;
 
@@ -853,6 +918,10 @@ async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise
     if (frame && state.written.includes("cross")) {
       const cross = await readJson<BaziReportFrame["cross"]>(c.d, `${prefix}/sections/cross.json`);
       if (cross) frame = { ...frame, cross };
+    }
+    if (frame && state.written.includes("outlook")) {
+      const outlook = await readJson<BaziOutlookBlock>(c.d, `${prefix}/sections/outlook.json`);
+      if (outlook) frame = { ...frame, outlook };
     }
     if (frame && state.written.includes("grid")) {
       const monthGrid = await readJson<BaziMonthGrid>(c.d, `${prefix}/sections/grid.json`);

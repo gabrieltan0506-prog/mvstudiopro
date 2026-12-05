@@ -8,6 +8,7 @@
  */
 import type {
   BaziChartSummary,
+  BaziDiagnosisView,
   BaziMonthGridYear,
   BaziMonthRow,
   BaziReportFrame,
@@ -31,6 +32,8 @@ export interface GuoxueReportData {
   adminOnlyOtherZh?: string[];
   /** 是否还在生成（未落定的节显示占位） */
   streaming: boolean;
+  /** 婚姻状况（旧单没有 = 未提供）：感情、子女两节按它取舍写法 */
+  marital?: BaziDiagnosisView["marital"];
 }
 
 /** 主页内容量超过此值且有应期点时拆出时间点页（一页 A4 约容 8 条逐年/时间点/半个警示块的组合） */
@@ -62,6 +65,7 @@ export type GuoxuePagePlan =
   | { kind: "months"; key: string; index: number; topic: BaziTopic; year: number; months: BaziMonthRow[]; windows?: BaziTopicSection["windows"] }
   | { kind: "monthGrid"; key: string; index: number; year: BaziMonthGridYear }
   | { kind: "cross"; key: string; index: number }
+  | { kind: "outlook"; key: string; index: number }
   | { kind: "workings"; key: string; index: number }
   | { kind: "insideOutside"; key: string; index: number }
   | { kind: "adminOther"; key: string; items: string[] };
@@ -127,6 +131,8 @@ export function planGuoxueReport(data: GuoxueReportData): GuoxuePagePlan[] {
     });
   }
 
+  // 往后大势（加购或单身在学自动带）：接在各勾选项之后
+  if (frame?.outlook?.halves.length) pages.push({ kind: "outlook", key: "outlook", index: ++index });
   if (frame?.monthGrid?.years.length) {
     const gridIndex = ++index;
     for (const y of frame.monthGrid.years) pages.push({ kind: "monthGrid", key: `grid-${y.year}`, index: gridIndex, year: y });

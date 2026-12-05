@@ -14,6 +14,8 @@ import type { RelationFamily, RelationIndex } from "./structure";
 
 import { normalizeWording, prepareText, settleText, stripMarks } from "./marks";
 import { stripWorkingSentences, workingMentions } from "./workingChecks";
+import { maritalSideViolation, privacyViolation } from "./marital";
+import { BAZI_SINGLE_GUIDE_TITLES_ZH, type BaziMaritalView } from "../../../shared/baziDiagnosis";
 
 /** 各项正文里可以带亮点 / 警告记号的字段 */
 export const TOPIC_MARK_FIELDS: readonly string[] = ["overviewZh", "textZh", "preventionZh"];
@@ -34,6 +36,13 @@ export const baziTopicOutputSchema = z.object({
   adminNotes: z.array(z.object({ textZh: text(3000), hitIds })).max(60).optional(),
   /** 应期点的口语改写；逐条另验（acceptTimingPointTexts），不合格的条目回退到服务端草稿，不判整段写坏 */
   timingPoints: z.array(z.unknown()).max(30).optional(),
+  /** 单身命主感情一节的四段（只在要求时采用） */
+  singleGuide: z.array(z.object({ titleZh: z.string().trim().max(30).default(""), textZh: text(1500), hitIds })).max(8).optional(),
+});
+/** 子女按「将来的孩子」写：不要逐年与强度条（写了也丢弃） */
+const baziFutureChildrenOutputSchema = baziTopicOutputSchema.extend({
+  yearScores: z.array(z.unknown()).max(40).optional(),
+  years: z.array(z.unknown()).max(40).optional(),
 });
 export const baziIntroOutputSchema = z.object({ introZh: text(4000), hitIds });
 
@@ -79,8 +88,19 @@ export function acceptTopicOutput(
   raw: unknown,
   payload: TopicPayload,
   topic: BaziTopic,
-  ctx: { span: BaziSpan; includeMonthly: boolean; relationIndex?: RelationIndex },
+  ctx: {
+    span: BaziSpan;
+    includeMonthly: boolean;
+    relationIndex?: RelationIndex;
+    /** 婚姻状况（缺省 = 未提供，原有写法） */
+    marital?: BaziMaritalView;
+    /** 子女按「将来的孩子」写：只讲底子，不列年份 */
+    futureChildren?: boolean;
+    /** 单身：感情一节必须带四段 singleGuide */
+    singleGuide?: boolean;
+  },
 ): BaziTopicSection {
+  if (ctx.futureChildren) return acceptFutureChildrenOutput(raw, payload, topic, ctx);
   const parsed = baziTopicOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(formatZod(parsed.error));
   const ri = ctx.relationIndex;
@@ -175,7 +195,13 @@ export function acceptTopicOutput(
     adminOnlyZh = notes.map((n) => n.textZh);
   }
 
-  const timing = payload.timingPoints?.length ? acceptTimingPointTexts(payload.timingPoints, out.timingPoints).points : [];
+  const marital = ctx.marital ?? "unknown";
+  const guide = ctx.singleGuide ? acceptSingleGuide(parsed.data.singleGuide, visibleIds, ri) : undefined;
+  // 感情隐私：任何状况都不得出现外遇、第三者这类字眼；感情一节按婚姻状况只写一边
+  const userTexts = [out.verdictZh, out.overviewZh, ...out.years.map((y) => y.textZh), ...windows.flatMap((w) => [w.labelZh, w.textZh]), ...out.warnings.flatMap((w) => [w.areaZh, w.textZh, w.preventionZh]), ...(guide ?? []).map((g) => g.textZh)];
+  assertMaritalTexts(userTexts, topic === "relationship" ? marital : "unknown");
+  const timingCheck = (t: string) => privacyViolation(t) ?? (topic === "relationship" ? maritalSideViolation(t, marital) : null);
+  const timing = payload.timingPoints?.length ? acceptTimingPointTexts(payload.timingPoints, out.timingPoints, timingCheck).points : [];
   const ganzhiOf = new Map(payload.yearHits.map((y) => [y.year, y.ganzhi]));
   // 记号收尾：剔句后不成对、嵌套的整段剥掉
   return settleText<BaziTopicSection>({
@@ -188,7 +214,73 @@ export function acceptTopicOutput(
     warnings: out.warnings.map((w) => ({ topic, areaZh: w.areaZh, periodZh: w.periodZh, textZh: w.textZh, preventionZh: w.preventionZh })),
     ...(timing.length ? { timingPoints: timing } : {}),
     ...(adminOnlyZh && adminOnlyZh.length ? { adminOnlyZh } : {}),
+    ...(guide ? { singleGuide: guide } : {}),
   }, ["timingPoints", "adminOnlyZh", "yearScores"]);
+}
+
+/** 感情、子女正文的隐私与分写检查（不过即写坏，带原因重写） */
+function assertMaritalTexts(texts: readonly string[], status: BaziMaritalView) {
+  for (const t of texts) {
+    const why = privacyViolation(t) ?? maritalSideViolation(t, status);
+    if (why) throw new Error(`${why}，请按命主的婚姻状况改写`);
+  }
+}
+
+/** 单身四段：恰好四段，标题按固定顺序回填；正文过关系出处、零泄漏与文风；依据 id 只能取输入里有的 */
+function acceptSingleGuide(raw: Array<{ titleZh: string; textZh: string; hitIds: string[] }> | undefined, visibleIds: ReadonlySet<string>, ri: RelationIndex | undefined): { titleZh: string; textZh: string }[] {
+  const list = raw ?? [];
+  if (list.length !== BAZI_SINGLE_GUIDE_TITLES_ZH.length) throw new Error(`singleGuide 必须恰好四段，标题依次为「${BAZI_SINGLE_GUIDE_TITLES_ZH.join("」「")}」`);
+  return list.map((g, i) => {
+    const bad = g.hitIds.filter((id) => !visibleIds.has(id));
+    if (bad.length) throw new Error(`singleGuide 第 ${i + 1} 段引用了不存在的依据 id：${bad.slice(0, 5).join("、")}`);
+    const textZh = stripMarks(normalizeWording(cleanRelationText(`singleGuide 第 ${i + 1} 段`, g.textZh, ri)));
+    assertNoLeak(`singleGuide 第 ${i + 1} 段`, textZh);
+    return { titleZh: BAZI_SINGLE_GUIDE_TITLES_ZH[i]!, textZh };
+  });
+}
+
+/**
+ * 子女按「将来的孩子」写（单身、离异）：只有总论、先说结论、提醒；不列年份（years 为空、没有强度条与应期点）。
+ * 输入只有原局依据（buildTopicPayload natalOnly）；原局 soften 依据仍须进 warnings。
+ */
+function acceptFutureChildrenOutput(raw: unknown, payload: TopicPayload, topic: BaziTopic, ctx: { relationIndex?: RelationIndex }): BaziTopicSection {
+  const parsed = baziFutureChildrenOutputSchema.safeParse(raw);
+  if (!parsed.success) throw new Error(formatZod(parsed.error));
+  const ri = ctx.relationIndex;
+  const data = prepareText(parsed.data, TOPIC_MARK_FIELDS, ["hitIds", "timingPoints", "adminNotes", "years", "yearScores", "singleGuide"]);
+  const overviewZh = cleanRelationText("overviewZh", data.overviewZh, ri);
+  const warnings = data.warnings.map((w, i) => ({ ...w, textZh: cleanRelationText(`第 ${i + 1} 条 warning`, w.textZh, ri) }));
+  assertKnownRelations("verdictZh", data.verdictZh, ri);
+  const natalIds = new Set(payload.natalHits.map((h) => h.id));
+  if (!natalIds.size) {
+    if (!overviewZh.includes(BAZI_NO_SIGNAL_PHRASE)) throw new Error(`本项没有任何原局依据，overviewZh 必须如实写「${BAZI_NO_SIGNAL_PHRASE}」`);
+    if (!data.verdictZh.includes(BAZI_NO_SIGNAL_PHRASE)) throw new Error(`本项没有任何原局依据，verdictZh 必须如实写「${BAZI_NO_SIGNAL_PHRASE}」`);
+  }
+  const YEAR = /(?:19|20|21)\d{2}\s*年?/;
+  for (const [label, v] of [["verdictZh", data.verdictZh], ["overviewZh", overviewZh]] as const) {
+    assertNoLeak(label, v);
+    if (YEAR.test(v)) throw new Error(`${label} 写了年份：将来的孩子只讲底子，不列年份`);
+  }
+  const cited = new Set<string>();
+  for (const [i, w] of Array.from(warnings.entries())) {
+    if (!w.hitIds.length) throw new Error(`第 ${i + 1} 条 warning 没有依据 id（提醒必须有依据）`);
+    const bad = w.hitIds.filter((id) => !natalIds.has(id));
+    if (bad.length) throw new Error(`第 ${i + 1} 条 warning 引用了不存在的依据 id：${bad.slice(0, 5).join("、")}`);
+    w.hitIds.forEach((id) => cited.add(id));
+    for (const v of [w.areaZh, w.periodZh, w.textZh, w.preventionZh]) assertNoLeak(`第 ${i + 1} 条 warning`, v);
+    if (YEAR.test(w.textZh) || YEAR.test(w.periodZh)) throw new Error(`第 ${i + 1} 条 warning 写了年份：将来的孩子只讲底子，不列年份`);
+  }
+  const uncovered = payload.mustWarnHitIds.filter((id) => !cited.has(id));
+  if (uncovered.length) throw new Error(`以下需要提醒的依据没有写进 warnings：${uncovered.join("、")}`);
+  assertMaritalTexts([data.verdictZh, overviewZh, ...warnings.flatMap((w) => [w.textZh, w.preventionZh])], "unknown");
+  return settleText<BaziTopicSection>({
+    topic,
+    verdictZh: data.verdictZh,
+    overviewZh,
+    years: [],
+    warnings: warnings.map((w) => ({ topic, areaZh: w.areaZh, periodZh: w.periodZh, textZh: w.textZh, preventionZh: w.preventionZh })),
+    futureChildren: true,
+  }, []);
 }
 
 // ─── 应期点（时间由服务端定，模型只润色） ─────────────────
@@ -238,6 +330,8 @@ function timingTextMismatch(p: TimingPointBrief, textZh: string): string | null 
 export function acceptTimingPointTexts(
   drafts: readonly TimingPointBrief[],
   raw: readonly unknown[] | undefined,
+  /** 额外检查（如感情隐私、按婚姻状况只写一边）：返回原因即退回草稿 */
+  extraCheck?: (text: string) => string | null,
 ): { points: BaziTimingPoint[]; rejected: Array<{ id: string; reasonZh: string }> } {
   const rejected: Array<{ id: string; reasonZh: string }> = [];
   const byId = new Map<string, z.infer<typeof timingPointTextSchema>>();
@@ -271,6 +365,7 @@ export function acceptTimingPointTexts(
       const bad = m.eventZh.match(BAZI_TIMING_DISALLOWED_RE) ?? m.reasonZh.match(BAZI_TIMING_DISALLOWED_RE);
       if (bad) why = `用了不该有的说法「${bad[0]}」`;
     }
+    if (!why && extraCheck) why = extraCheck(m.eventZh) ?? extraCheck(m.reasonZh);
     if (!why) {
       try {
         assertCleanText("时间点", m.eventZh);

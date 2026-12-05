@@ -15,6 +15,8 @@ import { toHitViews, yearsRangeZh, type BaziHitView } from "./hits";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import { externalRelationLinesZh, natalStructureLinesZh } from "./structure";
 import type { TimingPointDraft } from "./timingPoints";
+import { maritalPayloadZh, maritalTopicItemsZh, timingPrivacyRuleZh } from "./marital";
+import type { BaziMaritalView, BaziSingleStage } from "../../../shared/baziDiagnosis";
 
 export type HitBrief = {
   id: string;
@@ -77,32 +79,48 @@ const TOPIC_MARK_RULE = `${BAZI_MARK_RULE_ZH}
  * 勾选项成文指令（系统提示）。
  * includeAdminOnly：追加站长专属一段与 adminNotes 字段；includeMonthly：逐月加购（逐月另按年单独调用，本调用不写逐月，也不写窗口卡）。
  */
-export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includeMonthly: boolean; timingPoints?: boolean }): string {
+export function buildTopicInstructions(opts: {
+  includeAdminOnly: boolean;
+  includeMonthly: boolean;
+  timingPoints?: boolean;
+  /** 本项（给了才按婚姻状况追加感情、子女的写法） */
+  topic?: BaziTopic;
+  /** 婚姻状况（缺省 = 未提供，按原有两边分写） */
+  marital?: BaziMaritalView;
+  singleStage?: BaziSingleStage;
+  /** 子女按「将来的孩子」写：不写逐年、强度条、窗口卡与应期点 */
+  futureChildren?: boolean;
+  /** 单身：感情一节加四段 singleGuide */
+  singleGuide?: boolean;
+}): string {
   const admin = opts.includeAdminOnly;
   const monthly = opts.includeMonthly;
-  const timing = opts.timingPoints === true;
+  const future = opts.futureChildren === true;
+  const timing = opts.timingPoints === true && !future;
+  const marital = opts.marital ?? "unknown";
   const items: string[] = [
     `verdictZh：「先说结论」一句（20–80 字），直接说本项在这段时间最要紧的一点；整个时段都没有依据时写「${BAZI_NO_SIGNAL_SENTENCE}」。`,
     `overviewZh：本项在整个时段的总论（150–500 字，可分两三段，每段两到四句），只综合 natalHits、luckHits 与 yearHits 里的结论，先说结论再说原因。若 natalHits、luckHits 与所有年份的 hits 都为空，overviewZh 必须包含「${BAZI_NO_SIGNAL_SENTENCE}」。`,
-    `years：逐年各一条，年份恰好是 spanYears 里的每一年，按年份升序，不多不少。每条 textZh 60–300 字，写这一年这一项怎么样：
+    ...(future ? [] : [`years：逐年各一条，年份恰好是 spanYears 里的每一年，按年份升序，不多不少。每条 textZh 60–300 字，写这一年这一项怎么样：
    - 依据该年 yearHits[].hits（流年）、yearHits[].luckHitIds 指向的 luckHits（大运层结论，一条覆盖其 periodZh 所列的几年，不要逐年重复同样的话，可以写成「这几年大运……，今年……」）与 natalHits（原局结论每一年都有效）；
    - 一步大运分前后五年：提到大运时，按 luckHits[].luckHalfZh 与 yearHits[].luckHalfZh 说清是「这步运的前五年」还是「这步运的后五年」（可以写成「这步运的前五年……」），没有这个字段就只说「这步大运」；不要自己推算是哪一半；
    - 该年 hits、luckHitIds、natalHits 都为空时，textZh 必须写「${BAZI_NO_SIGNAL_SENTENCE}」；
    - 年份条目的 hitIds 只能引用 natalHits、该年的 luckHitIds 或该年自己的 hits，不得引用别的年份的 id；
-   - 各年开头别用同一个句式。`,
-    `yearScores：年度强度条，年份同样恰好是 spanYears 每年一条。score 是 0–100 的整数，只表示这几年之间相对的强弱（不是绝对分）；level 与 score 必须对应：${LEVEL_RANGE_TEXT}。分值、档位要和你在 years 里写的话对得上（说顺的年份不能给弱档，提醒要防的年份不能给强档）；某年 hits、luckHitIds、natalHits 都为空时 level 必须是 steady。tagZh 两三个字（如「最顺」「有变」「守住」）。`,
+   - 各年开头别用同一个句式。`]),
+    ...(future ? [] : [`yearScores：年度强度条，年份同样恰好是 spanYears 每年一条。score 是 0–100 的整数，只表示这几年之间相对的强弱（不是绝对分）；level 与 score 必须对应：${LEVEL_RANGE_TEXT}。分值、档位要和你在 years 里写的话对得上（说顺的年份不能给弱档，提醒要防的年份不能给强档）；某年 hits、luckHitIds、natalHits 都为空时 level 必须是 steady。tagZh 两三个字（如「最顺」「有变」「守住」）。`]),
     // 加购逐月时，窗口卡由逐月结果用代码挑，这里不要求
-    ...(monthly ? [] : [`windows：重点窗口卡 0–4 张，如「可收的口」「要守的口」：labelZh 卡名（≤8 字），whenZh 大约何时（只能取依据所在的年份），textZh 一两句说明；hitIds 不能为空。`]),
+    ...(monthly || future ? [] : [`windows：重点窗口卡 0–4 张，如「可收的口」「要守的口」：labelZh 卡名（≤8 字），whenZh 大约何时（只能取依据所在的年份），textZh 一两句说明；hitIds 不能为空。`]),
     `warnings：提醒。输入 mustWarnHitIds 里的每一个 id，都必须出现在某一条 warning 的 hitIds 里，一个都不能少；相关的几条可以并成一条。每条 warning：
    - areaZh：哪方面（如「感情」「合伙的钱」「肠胃」）；
    - periodZh：大约什么时候，只能取所依据条目的 periodZh（如「2027 年」「2028–2029 年」）；原局的写「这段时间里」；
    - textZh：直说可能出什么事，口气平和，但不省略、不淡化、不改轻；
    - preventionZh：怎么防，写具体能做的事（作息、定期体检、签合同多看一遍、不替人作保、出门留神、多跟家里人商量），不写化解仪式；子女一项的提醒写成「不要过度干涉孩子的决定，可以用沟通代替命令」这类说法，不写「少替他做决定」「管住他」；
    - 每条 warning 的 hitIds 不能为空。不在 mustWarnHitIds 里的，若确实需要留神，也可以写成 warning。`,
-    ...(timing ? [BAZI_TIMING_POINTS_ITEM_ZH(admin)] : []),
+    ...(timing ? [BAZI_TIMING_POINTS_ITEM_ZH(admin, marital)] : []),
+    ...(opts.topic ? maritalTopicItemsZh(opts.topic, marital, opts.singleStage).filter((t) => opts.singleGuide || !t.startsWith("singleGuide")) : []),
     ...(admin ? [`adminNotes（站长专属）：输入 adminHits 是只给站长本人看的内容（化解、具体治疗建议、定性等）。逐条完整写进 adminNotes，每条 {"textZh": string, "hitIds": [string]}；adminHits 的每一个 id 都必须被某条 adminNotes 引用；不省略、不改原意（本条不受 E 的限制）。adminHits 的内容只许出现在 adminNotes 里，不得写进其他字段。`] : []),
   ];
-  const shape = `{"verdictZh":string,"overviewZh":string,"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],${monthly ? "" : `"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],`}"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${timing ? `,"timingPoints":[{"id":string,"year":number,"whenZh":string,"eventZh":string,"reasonZh":string}]` : ""}${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
+  const shape = `{"verdictZh":string,"overviewZh":string,${future ? "" : `"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],`}${monthly || future ? "" : `"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],`}${opts.singleGuide ? `"singleGuide":[{"titleZh":string,"textZh":string,"hitIds":[string]}],` : ""}"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${timing ? `,"timingPoints":[{"id":string,"year":number,"whenZh":string,"eventZh":string,"reasonZh":string}]` : ""}${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
   return `你要为一份八字诊断报告写其中一项（输入 topicLabelZh）在指定时段里的内容。
 ${COMMON_RULES}
 
@@ -119,9 +137,9 @@ ${shape}`;
  * 应期点的成文要求：时间（年、干支月日、公历日期）已由服务端按岁运推定，模型只把草稿润成口语。
  * 校验见 validate.ts acceptTimingPointTexts：年、月、日被改写或新增即丢弃改写、回退到草稿。
  */
-const BAZI_TIMING_POINTS_ITEM_ZH = (admin: boolean) => `timingPoints：输入 timingPoints 是这一项的「${BAZI_TIMING_POINTS_TITLE_ZH}」，只是可能有动静的时段，不是定数。年份、干支月日（whenZh）、公历日期（monthRangeZh、datesZh）都已经推定好，你只负责把每一条的 eventZh、reasonZh 草稿改写成短句口语：
+const BAZI_TIMING_POINTS_ITEM_ZH = (admin: boolean, marital: BaziMaritalView = "unknown") => `timingPoints：输入 timingPoints 是这一项的「${BAZI_TIMING_POINTS_TITLE_ZH}」，只是可能有动静的时段，不是定数。年份、干支月日（whenZh）、公历日期（monthRangeZh、datesZh）都已经推定好，你只负责把每一条的 eventZh、reasonZh 草稿改写成短句口语：
    - 每条输出 {"id","year","whenZh","eventZh","reasonZh"}；id、year、whenZh 原样照抄，不得改动；不得增加或删除条目；
-   - eventZh（一两句，≤90 字）：依据该条 eventPoints，用「可能在这段时间前后……」「留意这段时间……」这类说法讲可能碰上什么事，不加 eventPoints 以外的事；草稿分「单身的……；已有伴侣的……」或分开写了要防的、要留意的、好的几层时，照样分开写，不得合并，否定和限制的条件（「不宜」「不要」「若……则……」）一个都不能丢；感情、桃花这类涉及隐私的事用词要格外克制：桃花、暗桃花一律写成「单身的，异性缘好；已有伴侣的，人缘佳」，不写外遇、第三者、出轨、婚外情、暗地里的感情、外面有人、诱惑这类字眼；
+   - eventZh（一两句，≤90 字）：依据该条 eventPoints，用「可能在这段时间前后……」「留意这段时间……」这类说法讲可能碰上什么事，不加 eventPoints 以外的事；草稿分开写了要防的、要留意的、好的几层时，照样分开写，不得合并，否定和限制的条件（「不宜」「不要」「若……则……」）一个都不能丢；${timingPrivacyRuleZh(marital)}；
    - reasonZh（一两句，≤100 字）：依据该条 reasonPoints 用白话说为什么是这个时候（哪一层的哪个字引动了盘里哪个字、成了什么），术语顺手解释一句；
    - 两个字段里都不要另写年份、月份、日期或别的干支月日，时间以 whenZh 和日期栏为准；
    - 不分高低档：likelihood 只是内部排序，不要写成任何分级说法；不得出现「较」「最可能」「比较」，也不得出现「一定」「必然」「肯定」「注定」「精确」「准确」这类保证性的词，出现了整条作废、改用草稿；
@@ -203,11 +221,16 @@ export function buildTopicPayload(args: {
   timingPoints?: readonly TimingPointDraft[];
   /** 各年这步运的前五年 / 后五年（luckPeriodsOf；缺省不给） */
   luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
+  /** 婚姻状况（缺省 = 未提供，输入里不给） */
+  marital?: BaziMaritalView;
+  singleStage?: BaziSingleStage;
+  /** 只给原局依据、不给应期点（子女按「将来的孩子」写时） */
+  natalOnly?: boolean;
 }) {
   const spanYears = args.years.map((y) => y.year);
   // 站长专属的点只在管理员本人 + includeAdminOnly 时进输入（合成时已过滤，这里再兜一道）
-  const timingPoints = (args.timingPoints ?? []).filter((p) => p.sensitivity !== "adminOnly" || args.includeAdminOnly);
-  const views = hitViewsFor(args.hits, args.years);
+  const timingPoints = args.natalOnly ? [] : (args.timingPoints ?? []).filter((p) => p.sensitivity !== "adminOnly" || args.includeAdminOnly);
+  const views = hitViewsFor(args.hits, args.years).filter((h) => !args.natalOnly || h.years === null);
   const visible = views.filter((h) => h.sensitivity !== "adminOnly");
   const admin = args.includeAdminOnly ? views.filter((h) => h.sensitivity === "adminOnly") : [];
   const natalHits = visible.filter((h) => h.years === null).map(brief);
@@ -226,6 +249,7 @@ export function buildTopicPayload(args: {
     topic: args.topic,
     topicLabelZh: BAZI_TOPIC_LABEL_ZH[args.topic],
     gender: GENDER_ZH[args.gender],
+    ...maritalPayloadZh(args.marital ?? "unknown", args.singleStage),
     spanLabelZh: BAZI_SPAN_LABEL_ZH[args.span],
     spanYears,
     chart: { pillars: args.summary.pillars, dayMaster: args.summary.dayMaster, luckGanzhi: args.summary.luckGanzhi, years: yearsBrief(args.years, args.luckPeriods), ...structureOf(args.summary) },

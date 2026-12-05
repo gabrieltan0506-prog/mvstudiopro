@@ -24,6 +24,7 @@ import {
   initialGuoxueForm,
   isInsufficientCredits,
   localGuoxueCredits,
+  guoxueOutlookFields,
   readGuoxueJobId,
   resolveMonthlyPrice,
   type GuoxueFormState,
@@ -94,6 +95,7 @@ function ResultView({ jobId, onRestart }: { jobId: string; onRestart: () => void
       sections,
       drafts: finished ? undefined : live.drafts,
       adminOnlyOtherZh: final?.adminOnlyOtherZh ?? polled?.adminOnlyOtherZh,
+      marital: base.marital,
       streaming: !final,
     };
   }, [base, polled, live, final, finished]);
@@ -180,7 +182,7 @@ export default function GuoxuePage() {
   const capability = trpc.bazi.capability.useQuery(undefined, { enabled: !!user, staleTime: 5 * 60_000, retry: false });
   const canIncludeAdminOnly = capability.data?.canIncludeAdminOnly === true;
   const quote = trpc.bazi.quote.useQuery(
-    { span: form.span, topics: form.topics, includeMonthly: form.includeMonthly },
+    { span: form.span, topics: form.topics, includeMonthly: form.includeMonthly, ...guoxueOutlookFields(form) },
     { enabled: !!user && form.topics.length > 0, staleTime: 60_000, retry: false },
   );
   const monthlyPrice = resolveMonthlyPrice(form.span, quote.isFetching ? undefined : quote.data?.monthlyAddonCredits);
@@ -198,7 +200,7 @@ export default function GuoxuePage() {
   }, []);
 
   const validation = buildGuoxueInput(form, { currentYear, canIncludeAdminOnly });
-  const local = localGuoxueCredits(form.span, form.topics.length, form.includeMonthly);
+  const local = localGuoxueCredits(form.span, form.topics.length, form.includeMonthly, guoxueOutlookFields(form));
   const credits = {
     credits: quote.data && !quote.isFetching ? quote.data.credits : local,
     privileged: quote.data?.privileged === true,

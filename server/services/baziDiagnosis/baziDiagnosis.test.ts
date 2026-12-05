@@ -88,6 +88,9 @@ function goodOutput(input: AnyPayload): unknown {
       cells: Object.fromEntries(Object.entries(m.cells as Record<string, string[]>).filter(([, t]) => t.length).map(([k]) => [k, "这个月有动静，留意一下。"])),
     })) };
   }
+  if (task.includes("往后大势")) {
+    return { halves: (input.halves as AnyPayload[]).map((h) => ({ key: h.key, relationshipZh: "这一段感情平稳，照平常过就好。", careerZh: "这一段前途稳步往前走。", wealthZh: "这一段钱上守成为主。", childrenZh: "这一段孩子方面平稳。", hitIds: [] })) };
+  }
   if (task.includes("站长专属附录")) return { notes: input.adminHits.map((h: AnyPayload) => ({ textZh: h.conclusionZh, hitIds: [h.id] })) };
   if (task.includes("开篇")) return { introZh: "开篇总述。", hitIds: input.mustCiteHitIds };
   if (task.includes("多线合看")) return { highlights: [{ labelZh: "最好的一年", titleZh: `${input.spanYears[0]}`, textZh: "说明" }], closingZh: "结语" };
@@ -116,6 +119,9 @@ function goodOutput(input: AnyPayload): unknown {
     yearScores: input.yearHits.map((y: AnyPayload) => (has(y) ? { year: y.year, score: 80, level: "strong", tagZh: "最好" } : { year: y.year, score: 60, level: "steady", tagZh: "平" })),
     windows: [],
     warnings: input.mustWarnHitIds.length ? [{ areaZh: "感情", periodZh: "2028 年", textZh: "留意", preventionZh: "多沟通", hitIds: input.mustWarnHitIds }] : [],
+    ...(String(input.maritalZh || "").startsWith("单身") && input.topic === "relationship"
+      ? { singleGuide: ["甲", "乙", "丙", "丁"].map((x) => ({ titleZh: x, textZh: `这一段说清楚${x}。`, hitIds: [] })) }
+      : {}),
     ...(input.adminHits ? { adminNotes: input.adminHits.map((h: AnyPayload) => ({ textZh: h.conclusionZh, hitIds: [h.id] })) } : {}),
   };
 }
@@ -176,13 +182,13 @@ beforeEach(() => {
 
 describe("计价与时段映射", () => {
   it("报价只来自契约函数；特权标记", () => {
-    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["relationship", "wealth"] })).toEqual({ credits: 120, privileged: false, monthlyAddonCredits: 240 });
-    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"] })).toEqual({ credits: 250, privileged: false, monthlyAddonCredits: 720 });
-    expect(quoteBaziDiagnosis(SUPERVISOR, { span: "luck10", topics: ["relationship", "wealth", "career", "health", "elders", "children"] })).toEqual({ credits: 510, privileged: true, monthlyAddonCredits: 2400 });
+    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["relationship", "wealth"] })).toEqual({ credits: 120, privileged: false, monthlyAddonCredits: 240, outlookCredits: 0, outlookSpan: null });
+    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"] })).toEqual({ credits: 250, privileged: false, monthlyAddonCredits: 720, outlookCredits: 0, outlookSpan: null });
+    expect(quoteBaziDiagnosis(SUPERVISOR, { span: "luck10", topics: ["relationship", "wealth", "career", "health", "elders", "children"] })).toEqual({ credits: 510, privileged: true, monthlyAddonCredits: 2400, outlookCredits: 0, outlookSpan: null });
     // 逐月加购：每月 20，三档 12 / 36 / 120 个月 → 240 / 720 / 2400
-    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["health"], includeMonthly: true })).toEqual({ credits: 110 + 240, privileged: false, monthlyAddonCredits: 240 });
-    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"], includeMonthly: true })).toEqual({ credits: 250 + 720, privileged: false, monthlyAddonCredits: 720 });
-    expect(quoteBaziDiagnosis(USER, { span: "luck10", topics: ["health"], includeMonthly: true })).toEqual({ credits: 460 + 2400, privileged: false, monthlyAddonCredits: 2400 });
+    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["health"], includeMonthly: true })).toEqual({ credits: 110 + 240, privileged: false, monthlyAddonCredits: 240, outlookCredits: 0, outlookSpan: null });
+    expect(quoteBaziDiagnosis(USER, { span: "year3", topics: ["health"], includeMonthly: true })).toEqual({ credits: 250 + 720, privileged: false, monthlyAddonCredits: 720, outlookCredits: 0, outlookSpan: null });
+    expect(quoteBaziDiagnosis(USER, { span: "luck10", topics: ["health"], includeMonthly: true })).toEqual({ credits: 460 + 2400, privileged: false, monthlyAddonCredits: 2400, outlookCredits: 0, outlookSpan: null });
     expect(baziDiagnosisCapability(ADMIN)).toEqual({ canIncludeAdminOnly: true });
     expect(baziDiagnosisCapability(SUPERVISOR)).toEqual({ canIncludeAdminOnly: false });
   });
@@ -1045,5 +1051,121 @@ describe("感情隐私用词", () => {
   it("普通桃花与无关句子不改", () => {
     expect(softenRelationshipPrivacy("单身的，桃花来得快，有人主动靠近")).toBe("单身的，桃花来得快，有人主动靠近");
     expect(softenRelationshipPrivacy("另一半身体上要多照应")).toBe("另一半身体上要多照应");
+  });
+});
+
+// ─── 婚姻状况与往后大势（站长 2026-12-06） ───────────────────
+
+describe("婚姻状况：开单、计价与成文", () => {
+  const REQ2 = "33333333-3333-4333-8333-333333333333";
+  const outlookCalls = (calls: Captured[]) => calls.filter((c) => String(c.input.task).includes("往后大势"));
+
+  it("未提供婚姻状况的旧请求：价格、调用数、写法都不变（没有往后大势、感情仍两边分写）", async () => {
+    const { deps, charge, calls } = makeDeps();
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ outlookSpan: "step2" } as Partial<BaziDiagnosisInput>), deps);
+    await promise;
+    expect(charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260, "baziDiagnosis"]);
+    expect(calls).toHaveLength(5);
+    expect(outlookCalls(calls)).toHaveLength(0);
+    const rel = calls.find((c) => c.input.topic === "relationship")!;
+    expect("maritalZh" in rel.input).toBe(false);
+    expect(rel.instructions).not.toContain("maritalZh");
+    expect(rel.instructions).toBe(buildTopicInstructions({ includeAdminOnly: false, includeMonthly: false, timingPoints: false }));
+    const view = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(view.frame!.outlook).toBeUndefined();
+    expect("marital" in view).toBe(false);
+  });
+
+  it("单身在学：自动带一步大运的往后大势、不加价；感情只按单身写并带四段", async () => {
+    const { deps, charge, calls } = makeDeps();
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ maritalStatus: "single", singleStage: "student" }), deps);
+    await promise;
+    expect(charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260, "baziDiagnosis"]);
+    expect(outlookCalls(calls)).toHaveLength(1);
+    const rel = calls.find((c) => c.input.topic === "relationship")!;
+    expect(rel.input.maritalZh).toBe("单身（在学）");
+    expect(rel.instructions).toContain("singleGuide");
+    const view = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(view.status).toBe("done");
+    expect(view.marital).toEqual({ status: "single", singleStage: "student" });
+    expect(view.frame!.outlook!.span).toBe("step1");
+    expect(view.frame!.outlook!.halves.map((h) => h.half)).toEqual(["stem", "branch"]);
+    expect(view.sections!.find((s) => s.topic === "relationship")!.singleGuide!.map((g) => g.titleZh)).toEqual(["什么样的人合适", "什么时候有定下来的机会", "要防的几处", "怎么经营"]);
+  });
+
+  it("单身在学多选到两步：只收超出的一步 900", async () => {
+    const { deps, charge } = makeDeps();
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ requestId: REQ2, maritalStatus: "single", singleStage: "student", outlookSpan: "step2" }), deps);
+    await promise;
+    expect(charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260 + 900, "baziDiagnosis"]);
+    const view = await getBaziDiagnosis(USER, { jobId }, deps);
+    expect(view.frame!.outlook!.halves).toHaveLength(4);
+  });
+
+  it("已婚：勾了一步大运加 900 并出这一页；不勾不加价、不出这一页；感情只写已婚一边", async () => {
+    const on = makeDeps();
+    const r1 = await startBaziDiagnosis(USER, baseInput({ maritalStatus: "married", outlookSpan: "step1" }), on.deps);
+    await r1.promise;
+    expect(on.charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260 + 900, "baziDiagnosis"]);
+    expect((await getBaziDiagnosis(USER, { jobId: r1.jobId }, on.deps)).frame!.outlook!.halves).toHaveLength(2);
+    const rel = on.calls.find((c) => c.input.topic === "relationship")!;
+    expect(rel.input.maritalZh).toBe("已婚");
+    expect(rel.instructions).toContain("人缘佳");
+    expect(rel.instructions).not.toContain("singleGuide");
+
+    const off = makeDeps();
+    const r2 = await startBaziDiagnosis(USER, baseInput({ requestId: REQ2, maritalStatus: "married" }), off.deps);
+    await r2.promise;
+    expect(off.charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260, "baziDiagnosis"]);
+    expect(outlookCalls(off.calls)).toHaveLength(0);
+    expect((await getBaziDiagnosis(USER, { jobId: r2.jobId }, off.deps)).frame!.outlook).toBeUndefined();
+  });
+
+  it("离异勾五年 500；管理员 / supervisor 照扣 0", async () => {
+    const a = makeDeps();
+    await (await startBaziDiagnosis(USER, baseInput({ maritalStatus: "divorced", outlookSpan: "half" }), a.deps)).promise;
+    expect(a.charge.mock.calls[0]!.slice(0, 3)).toEqual([42, 260 + 500, "baziDiagnosis"]);
+    const b = makeDeps();
+    const r = await startBaziDiagnosis(SUPERVISOR, baseInput({ maritalStatus: "married", outlookSpan: "step3" }), b.deps);
+    await r.promise;
+    expect(b.charge).not.toHaveBeenCalled();
+    const view = await getBaziDiagnosis(SUPERVISOR, { jobId: r.jobId }, b.deps);
+    expect(view.chargedCredits).toBe(0);
+    expect(view.frame!.outlook!.halves).toHaveLength(6);
+    expect(quoteBaziDiagnosis(SUPERVISOR, { span: "year3", topics: ["relationship", "wealth"], maritalStatus: "married", outlookSpan: "step3" })).toMatchObject({ credits: 260 + 2700, privileged: true, outlookCredits: 2700, outlookSpan: "step3" });
+  });
+
+  it("报价与开单同一个函数：五年 500、一步 900、两步 1800、三步 2700", () => {
+    const q = (outlookSpan: "half" | "step1" | "step2" | "step3") => quoteBaziDiagnosis(USER, { span: "year1", topics: ["health"], maritalStatus: "married", outlookSpan });
+    expect([q("half"), q("step1"), q("step2"), q("step3")].map((x) => x.outlookCredits)).toEqual([500, 900, 1800, 2700]);
+    expect(q("step2").credits).toBe(110 + 1800);
+    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["health"], maritalStatus: "single", singleStage: "student" })).toMatchObject({ credits: 110, outlookCredits: 0, outlookSpan: "step1" });
+    expect(quoteBaziDiagnosis(USER, { span: "year1", topics: ["health"], maritalStatus: "single", singleStage: "working" })).toMatchObject({ credits: 110, outlookCredits: 0, outlookSpan: null });
+  });
+
+  it("单身、离异的子女按「将来的孩子」写：只给原局依据、没有逐年与应期，不进多线合看", async () => {
+    const { deps, calls } = makeDeps();
+    const { jobId, promise } = await startBaziDiagnosis(USER, baseInput({ maritalStatus: "divorced", topics: ["relationship", "children", "wealth"] }), deps);
+    await promise;
+    const ch = calls.find((c) => c.input.topic === "children")!;
+    expect(ch.instructions).toContain("将来的孩子");
+    expect(ch.input.timingPoints).toBeUndefined();
+    expect(ch.input.yearHits.every((y: AnyPayload) => y.hits.length === 0 && y.luckHitIds.length === 0)).toBe(true);
+    const view = await getBaziDiagnosis(USER, { jobId }, deps);
+    const children = view.sections!.find((s) => s.topic === "children")!;
+    expect(children.futureChildren).toBe(true);
+    expect(children.years).toEqual([]);
+    expect(children.yearScores).toBeUndefined();
+    expect(view.frame!.cross!.rows.map((r) => r.topic)).not.toContain("children");
+  });
+
+  it("输入校验：单身必须带在学 / 已工作；其余状况去掉在学字段；旧请求照常通过", () => {
+    const { requestId: _r, ...rest } = baseInput();
+    expect(baziDiagnosisInputSchema.safeParse({ ...rest, requestId: REQ, maritalStatus: "single" }).success).toBe(false);
+    expect(baziDiagnosisInputSchema.parse({ ...rest, requestId: REQ, maritalStatus: "single", singleStage: "working" }).singleStage).toBe("working");
+    expect("singleStage" in baziDiagnosisInputSchema.parse({ ...rest, requestId: REQ, maritalStatus: "married", singleStage: "student" })).toBe(false);
+    const old = baziDiagnosisInputSchema.parse({ ...rest, requestId: REQ });
+    expect(old.maritalStatus).toBeUndefined();
+    expect(baziDiagnosisInputSchema.safeParse({ ...rest, requestId: REQ, maritalStatus: "widowed" }).success).toBe(false);
   });
 });

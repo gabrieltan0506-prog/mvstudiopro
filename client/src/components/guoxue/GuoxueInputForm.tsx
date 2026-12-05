@@ -10,6 +10,14 @@ import {
   BAZI_COVER_PALETTE_LABEL_ZH,
   BAZI_COVER_STYLES,
   BAZI_COVER_STYLE_LABEL_ZH,
+  BAZI_MARITAL_LABEL_ZH,
+  BAZI_MARITAL_STATUSES,
+  BAZI_OUTLOOK_SPANS,
+  BAZI_OUTLOOK_SPAN_LABEL_ZH,
+  BAZI_OUTLOOK_TITLE_ZH,
+  BAZI_SINGLE_STAGES,
+  BAZI_SINGLE_STAGE_LABEL_ZH,
+  baziOutlookPlan,
   BAZI_SPANS,
   BAZI_SPAN_CREDITS,
   BAZI_SPAN_LABEL_ZH,
@@ -25,6 +33,8 @@ import {
   GUOXUE_DST_HINT,
   GUOXUE_LATE_ZI_HINT,
   GUOXUE_MONTHLY_NOTE_ZH,
+  guoxueOutlookFields,
+  guoxueOutlookState,
   monthlyPriceNoteZh,
   birthYearOptions,
   clampDay,
@@ -76,6 +86,12 @@ export function GuoxueInputForm(props: {
   const showLateZi = isLateZiHour(form.hour);
   const bounds = startYearBounds(currentYear, form.year);
   const maxDay = daysInMonth(form.year, form.month);
+  // 往后大势：价格一律由契约 baziOutlookPlan 算（与服务端扣费同源）
+  const outlook = guoxueOutlookState(form);
+  const outlookChoices = BAZI_OUTLOOK_SPANS.filter((sp) => !outlook.included || sp !== "half").map((sp) => {
+    const plan = baziOutlookPlan({ ...guoxueOutlookFields({ ...form, includeOutlook: true, outlookSpan: sp }) });
+    return { span: sp, credits: plan.credits };
+  });
 
   return (
     <form
@@ -104,6 +120,41 @@ export function GuoxueInputForm(props: {
               </button>
             ))}
           </div>
+        </fieldset>
+
+        <fieldset className="space-y-2" data-guoxue-marital>
+          <legend className="text-sm text-white/75">婚姻状况<span className="ml-1 text-amber-300">*</span></legend>
+          <div role="radiogroup" aria-label="婚姻状况" className="grid grid-cols-3 gap-2 sm:max-w-sm">
+            {BAZI_MARITAL_STATUSES.map((m) => (
+              <button
+                key={m}
+                type="button"
+                role="radio"
+                aria-checked={form.maritalStatus === m}
+                onClick={() => patch({ maritalStatus: m, ...(m === "single" ? {} : { singleStage: "" }) })}
+                className={`h-11 rounded-xl border text-sm transition ${form.maritalStatus === m ? "border-violet-400/70 bg-violet-500/15 text-white" : "border-white/15 text-white/70 hover:border-white/35"}`}
+              >
+                {BAZI_MARITAL_LABEL_ZH[m]}
+              </button>
+            ))}
+          </div>
+          {form.maritalStatus === "single" && (
+            <div role="radiogroup" aria-label="在学或已工作" className="grid grid-cols-2 gap-2 sm:max-w-xs" data-guoxue-single-stage>
+              {BAZI_SINGLE_STAGES.map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.singleStage === st}
+                  onClick={() => patch({ singleStage: st })}
+                  className={`h-10 rounded-xl border text-sm transition ${form.singleStage === st ? "border-violet-400/70 bg-violet-500/15 text-white" : "border-white/15 text-white/70 hover:border-white/35"}`}
+                >
+                  {BAZI_SINGLE_STAGE_LABEL_ZH[st]}
+                </button>
+              ))}
+            </div>
+          )}
+          <span className="block text-xs text-white/45">感情与子女两部分按你的情况来写。</span>
         </fieldset>
 
         <fieldset className="space-y-2">
@@ -182,6 +233,43 @@ export function GuoxueInputForm(props: {
           </span>
           <span className="shrink-0 text-right text-xs text-white/45">{monthlyPriceNoteZh(form.span, props.monthlyPrice)}</span>
         </label>
+
+        {form.maritalStatus && (form.maritalStatus !== "single" || form.singleStage) && (
+          <div
+            data-guoxue-outlook-addon
+            className={`space-y-2 rounded-xl border px-4 py-3 text-sm transition ${form.includeOutlook || outlook.included ? "border-violet-400/60 bg-violet-500/10 text-white" : "border-white/15 text-white/75"}`}
+          >
+            {outlook.included && (
+              <p className="text-xs text-emerald-300" data-guoxue-outlook-included>
+                已含：{BAZI_OUTLOOK_TITLE_ZH} · {BAZI_OUTLOOK_SPAN_LABEL_ZH[outlook.included]}，不另收费
+              </p>
+            )}
+            <label htmlFor="guoxue-outlook" className="flex cursor-pointer items-start gap-3">
+              <Checkbox id="guoxue-outlook" className="mt-0.5" checked={form.includeOutlook} onCheckedChange={(v) => patch({ includeOutlook: v === true, ...(outlook.included && form.outlookSpan !== "step2" && form.outlookSpan !== "step3" ? { outlookSpan: "step2" } : {}) })} />
+              <span className="flex-1">
+                <span className="font-semibold">{outlook.included ? `加长：${BAZI_OUTLOOK_TITLE_ZH}` : `加购：${BAZI_OUTLOOK_TITLE_ZH}`}</span>
+                <span className="mt-0.5 block text-xs text-white/50">按大运讲感情、前途、钱、子女的大势，只到大运层级</span>
+              </span>
+              {form.includeOutlook && <span className="shrink-0 text-right text-xs text-white/45">+{outlook.credits} 积分</span>}
+            </label>
+            {form.includeOutlook && (
+              <div role="radiogroup" aria-label="看多长" className="flex flex-wrap gap-2 pl-7">
+                {outlookChoices.filter((c) => !outlook.included || c.credits > 0).map((c) => (
+                  <button
+                    key={c.span}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.outlookSpan === c.span}
+                    onClick={() => patch({ outlookSpan: c.span })}
+                    className={`rounded-full border px-3 py-1.5 text-xs transition ${form.outlookSpan === c.span ? "border-violet-400/70 bg-violet-500/15 text-white" : "border-white/15 text-white/70 hover:border-white/35"}`}
+                  >
+                    {BAZI_OUTLOOK_SPAN_LABEL_ZH[c.span]} · +{c.credits} 积分
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <label className="block space-y-2">
           <span className="text-sm text-white/75">起算年份</span>

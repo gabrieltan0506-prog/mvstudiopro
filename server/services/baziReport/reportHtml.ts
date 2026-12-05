@@ -39,6 +39,8 @@ import {
   BAZI_SOURCE_GUARD_TITLE_ZH,
   buildBaziOriginUseCards,
   isBaziDistinctive,
+  BAZI_FUTURE_CHILDREN_TITLE_ZH,
+  BAZI_OUTLOOK_TITLE_ZH,
 } from "../../../shared/baziDiagnosis";
 // 配色与版式小工具直接取组件库的纯 .ts（不含 React / CSS），与结果页同一真源
 import { BAZI_LEVEL_LABEL_ZH, paletteCssVars, reportChartThemeOf, resolveBaziPalette, type BaziPaletteTokens } from "../../../client/src/components/guoxue/report/palettes";
@@ -443,11 +445,18 @@ function timingBlocks(points: BaziTimingPoint[] | undefined): string[] {
 }
 
 function topicSections(section: BaziTopicSection, t: BaziPaletteTokens): Section[] {
-  const label = BAZI_TOPIC_LABEL_ZH[section.topic] ?? section.topic;
+  const baseLabel = BAZI_TOPIC_LABEL_ZH[section.topic] ?? section.topic;
+  // 单身、离异的子女一节按「将来的孩子」写，只讲底子、不列年份
+  const label = section.futureChildren ? `${baseLabel} · ${BAZI_FUTURE_CHILDREN_TITLE_ZH}` : baseLabel;
   const years = section.years?.map((y) => y.year) ?? [];
   const blocks: string[] = [];
   if (section.verdictZh) blocks.push(`<p class="bz-p bz-verdict">先说结论：<span class="bz-hl">${m(section.verdictZh)}</span></p>`);
   if (section.overviewZh) blocks.push(paragraphs(section.overviewZh));
+  // 单身命主感情一节的四段
+  for (const g of section.singleGuide || []) {
+    blocks.push(`<div class="bz-block" data-bz-kind="single-guide"><div class="bz-caption bz-sans"><b>${e(spaced(g.titleZh))}</b></div></div>`);
+    blocks.push(paragraphs(g.textZh));
+  }
   if (section.yearScores?.length) blocks.push(yearBars(`${label}强度`, section.yearScores, t));
   for (const y of section.years || []) {
     blocks.push(`<p class="bz-p bz-year"><b>${e(yearZh(y.year))} · ${e(y.ganzhi)}</b>　${m(y.textZh)}</p>`);
@@ -460,7 +469,7 @@ function topicSections(section: BaziTopicSection, t: BaziPaletteTokens): Section
       `<div class="bz-block bz-admin"><div class="bz-note-label bz-sans">${e(spaced("站长专属"))}</div>${section.adminOnlyZh.map((a) => `<p class="bz-note-text">${m(a)}</p>`).join("")}</div>`,
     );
   }
-  const main: Section = { kind: `topic-${section.topic}`, label, titleZh: Array.from(label).join(label.length <= 2 ? "　" : ""), en: `${BAZI_TOPIC_LABEL_EN[section.topic] ?? ""} ${yearRange(years)}`.trim(), blocks };
+  const main: Section = { kind: `topic-${section.topic}`, label, titleZh: Array.from(label).join(label.length <= 2 ? "　" : ""), en: `${BAZI_TOPIC_LABEL_EN[section.topic] ?? ""} ${section.futureChildren ? "" : yearRange(years)}`.trim(), blocks };
   const out: Section[] = [main];
   // 逐月：按年分页（与样稿一致：每年一页「二〇二七 · 逐月」）
   for (const { year, rows } of groupMonthsByYear(section.months || [])) {
@@ -473,6 +482,25 @@ function topicSections(section: BaziTopicSection, t: BaziPaletteTokens): Section
     });
   }
   return out;
+}
+
+/** 往后大势：每一段（一步大运的前 / 后五年）一张两列表，四行：感情、前途、钱、子女（单身、离异写「将来的孩子」） */
+function outlookSection(frame: BaziReportFrame, view: BaziDiagnosisView): Section | null {
+  const o = frame.outlook;
+  if (!o?.halves?.length) return null;
+  const future = view.marital?.status === "single" || view.marital?.status === "divorced";
+  const blocks: string[] = [paragraphs(o.leadZh)];
+  for (const h of o.halves) {
+    const rows = [
+      ["感情", h.relationshipZh],
+      ["前途", h.careerZh],
+      ["钱", h.wealthZh],
+      [future ? BAZI_FUTURE_CHILDREN_TITLE_ZH : "子女", h.childrenZh],
+    ].map(([k, v]) => ({ cells: [k!, v!], strongFirst: true }));
+    blocks.push(table(["方面", "大势"], rows, { label: `${h.luckGanzhi}运 · ${h.labelZh}`, sub: h.yearsZh }, ["16%", "84%"]));
+  }
+  blocks.push(`<p class="bz-p bz-sans" data-bz-split="none" style="font-size:12px">${e(o.noteZh)}</p>`);
+  return { kind: "outlook", label: BAZI_OUTLOOK_TITLE_ZH, titleZh: BAZI_OUTLOOK_TITLE_ZH, en: "THE YEARS AHEAD", blocks };
 }
 
 function crossSection(frame: BaziReportFrame, t: BaziPaletteTokens): Section | null {
@@ -619,7 +647,7 @@ export function buildBaziReportSections(view: BaziDiagnosisView): Section[] {
   const order = new Map((view.topics || []).map((topic, i) => [topic, i]));
   const sections = [...(view.sections || [])].sort((a, b) => (order.get(a.topic) ?? 99) - (order.get(b.topic) ?? 99));
   const topicParts: Section[] = sections.flatMap((s) => topicSections(s, t));
-  const tail: (Section | null)[] = frame ? [...monthGridSections(frame.monthGrid), crossSection(frame, t)] : [];
+  const tail: (Section | null)[] = frame ? [outlookSection(frame, view), ...monthGridSections(frame.monthGrid), crossSection(frame, t)] : [];
   tail.push(adminOtherSection(view));
   const all = [...list, ...topicParts, ...tail].filter((s): s is Section => !!s);
   // 化解指引（站长 2026-12-05）：这一节正文里有警告记号，节末（预告之前）出一行小字，链接到文末联系卡；站长本人的视图不出
