@@ -30,6 +30,9 @@ import { yearsRangeZh } from "./hits";
 import { hitViewsFor, luckHalfZhOf } from "./prompts";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import { assertCleanText, assertKnownRelations, cleanRelationText } from "./validate";
+import { BAZI_MARK_RULE_ZH, normalizeWording, sanitizeMarks, stripMarks } from "./marks";
+import { SOURCE_GUARD_INSTRUCTIONS_ZH, SOURCE_GUARD_SHAPE_ZH, acceptSourceGuard, sourceGuardOutputSchema, withOriginUse, sourceGuardPayload, sourceGuardRowsOf, type SourceGuardRow } from "./sourceGuard";
+import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, combinedFromStructure, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
@@ -47,6 +50,9 @@ E. 不写治疗方案、药名、化解仪式、法事、符咒，不做违法�
 F. 只输出一个严格 JSON 对象，不要 markdown，不要多余文字。
 
 ${BAZI_STYLE_GUIDE_ZH}
+
+${BAZI_MARK_RULE_ZH}
+报告框架里可以用记号的只有这些正文字段：表格与取象卡的 textZh、imagery.leadZh、keyLineZh、pointsSummaryZh、各 summaryZh、动作表的 doZh / gainZh / flawZh、details 的 gainLossZh / flawZh、elementNotes 的 textZh、sourceGuard 的 leadZh / meaningZh / closingZh；带 keyZh 的小卡（pointCards、insights）和 insideOutside.leadZh 已有底色标注，不再用记号。
 表格的 textZh 一两句就够，像懂行的人指着盘面跟人说话；术语（如「食神」「库」）出现时顺手用一句白话说明它在生活里指什么。`;
 
 /** 报告框架指令（系统提示）。框架对任何人都不含站长专属内容。 */
@@ -76,9 +82,10 @@ ${FRAME_RULES}
    - 护神（源头）：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干，称「护神（源头）」，生它的字叫源头），行文一律写「护神（源头）」；写贵点时点出源头（生它的字）与护卫（它生出来、能制克来伤它之字的字，如丙的护卫是戊己）各是谁（照 chart.guardians 的「源头」「护卫」写），护卫透在原局天干的，来克也被挡住、只写轻微；在 insights 或 noblePoints / pointCards.noble 里点出护神（源头）是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
    - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，合化也没有化出）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死；字面没有、但由同柱自合化出的五行（chart.combinedElements）不算缺，要写它从哪个合化来、在家里还是家外。
 6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外化成财」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
+${SOURCE_GUARD_INSTRUCTIONS_ZH}
 
 【输出 JSON 形状】
-{"cover":{"titleZh":string,"subtitleZh":string,"taglineZh":string,"couplet":{"upperZh":string,"lowerZh":string,"horizontalZh":string}},"palette":{"element":"木"|"火"|"土"|"金"|"水","accentElement"?:"木"|"火"|"土"|"金"|"水","reasonZh":string,"hitIds":[string]},"imagery":{"leadZh":string,"cards":[{"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}],"keyLineZh":string},"strongPoints":[ROW],"noblePoints":[ROW],"pointsSummaryZh":string,"pointCards":{"carrier":CARD,"strong":CARD,"noble":CARD},"elementNotes":[{"element":"木"|"火"|"土"|"金"|"水","textZh":string}],"workings":{"insights":[CARD],"actions":[{"actionZh":string,"comboZh":string,"doZh":string,"gainZh":string,"flawZh":string}],"details":[{"nameZh":string,"comboZh":string,"gainLossZh":string,"flawZh":string}],"summaryZh":string},"insideOutside":{"leadZh":string,"leadKeyZh":string,"insideZh":{"basisZh":string,"textZh":string},"outsideZh":{"basisZh":string,"textZh":string},"flows":[ROW],"summaryZh":string}}
+{"cover":{"titleZh":string,"subtitleZh":string,"taglineZh":string,"couplet":{"upperZh":string,"lowerZh":string,"horizontalZh":string}},"palette":{"element":"木"|"火"|"土"|"金"|"水","accentElement"?:"木"|"火"|"土"|"金"|"水","reasonZh":string,"hitIds":[string]},"imagery":{"leadZh":string,"cards":[{"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}],"keyLineZh":string},"strongPoints":[ROW],"noblePoints":[ROW],"pointsSummaryZh":string,"pointCards":{"carrier":CARD,"strong":CARD,"noble":CARD},"elementNotes":[{"element":"木"|"火"|"土"|"金"|"水","textZh":string}],"workings":{"insights":[CARD],"actions":[{"actionZh":string,"comboZh":string,"doZh":string,"gainZh":string,"flawZh":string}],"details":[{"nameZh":string,"comboZh":string,"gainLossZh":string,"flawZh":string}],"summaryZh":string},"insideOutside":{"leadZh":string,"leadKeyZh":string,"insideZh":{"basisZh":string,"textZh":string},"outsideZh":{"basisZh":string,"textZh":string},"flows":[ROW],"summaryZh":string}${SOURCE_GUARD_SHAPE_ZH}}
 其中 ROW = {"nameZh":string,"basisZh":string,"textZh":string,"hitIds":[string]}，CARD = {"titleZh":string,"textZh":string,"keyZh":string}`;
 }
 
@@ -156,12 +163,16 @@ export function buildFramePayload(args: {
   luckPeriods?: ReadonlyMap<number, LuckPeriodBrief>;
   /** 应期选项（与合成层同一份；护神受伤按它取大运当令的一半） */
   timing?: TimingOptions;
+  /** 源头 · 护卫四行（缺省取引擎 sourceGuardOf；测试可注入） */
+  sourceGuardRows?: readonly SourceGuardRow[];
 }) {
   const visible = (hs: readonly BaziRuleHit[]) => hitViewsFor(hs, args.years).filter((h) => h.sensitivity !== "adminOnly");
   const brief = (h: ReturnType<typeof hitViewsFor>[number]) => ({ id: h.id, periodZh: h.years === null ? "原局" : yearsRangeZh(h.years), conclusionZh: h.conclusionZh, evidenceZh: h.evidenceZh });
   const side = (names: readonly ("year" | "month" | "day" | "hour")[]) => names.map((n) => ({ name: PILLAR_ZH[n], ganzhi: args.chart.pillars[n].ganzhi }));
   const natalStructure = buildNatalStructure(args.chart);
   const combined = combinedFromStructure(natalStructure);
+  const sourceGuard = sourceGuardPayload(args.sourceGuardRows ?? sourceGuardRowsOf(args.chart));
+  const gainTools = gainToolLinesZh(gainToolsFactsOf(args.chart));
   return {
     task: "撰写命理细断报告的报告框架，只输出 JSON",
     gender: args.gender === "male" ? "男命" : "女命",
@@ -186,6 +197,10 @@ export function buildFramePayload(args: {
       // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）
       yinFood: yinFoodOf(args.chart).map((c) => c.reasonZh),
       missingElements: missingElements(pillarsOf(args.chart), combined),
+      // 源头 · 护卫（站长 2026-12-05）：自身、财、官、印各自的出处、源头与护卫，引擎判好（出处按家里 / 外面归边；源头分有、弱、藏、缺；护卫是它生出来的字，在八个字里就算）
+      ...(sourceGuard.length ? { sourceGuard } : {}),
+      // 得财得官的途径（站长 2026-12-05）：引擎按合 / 生 / 克 / 穿 / 开库逐条判好成不成立、得多少；正文照此写，不得自编
+      ...(gainTools.length ? { gainTools } : {}),
       branchForce: branchForceBars(pillarsOf(args.chart)).map((b) => `${b.labelZh} 约 ${b.weight}`),
       houseCounts: houseCounts(pillarsOf(args.chart)).map((h) => ({ side: h.labelZh, counts: h.counts })),
       luckGanzhi: args.summary.luckGanzhi,
@@ -230,6 +245,8 @@ export const baziFrameOutputSchema = z.object({
     flows: z.array(row).max(6).default([]),
     summaryZh: t(300),
   }),
+  // 源头 · 护卫：模型只补意义与年份；缺了、写坏都不让整单失败
+  sourceGuard: sourceGuardOutputSchema,
 });
 export const baziCrossOutputSchema = z.object({
   highlights: z.array(z.object({ labelZh: t(12), titleZh: t(30), textZh: t(300) })).min(1).max(3),
@@ -273,11 +290,50 @@ function deepStrings(v: unknown, out: string[] = []): string[] {
   return out;
 }
 
+/** 可以带亮点 / 警告记号的正文字段名（其余字段的记号一律剥掉） */
+const MARK_FIELDS: readonly string[] = ["textZh", "leadZh", "keyLineZh", "pointsSummaryZh", "summaryZh", "doZh", "gainZh", "flawZh", "gainLossZh"];
+
+/**
+ * 成文预处理（校验之前）：统一用词；记号只留在正文字段里——封面、配色、名目、依据、组合、标题、keyZh 里的剥掉，
+ * 带 keyZh 的小卡（pointCards、insights）与 insideOutside.leadZh 另有底色标注，也剥掉。sourceGuard 另行处理（acceptSourceGuard）。
+ */
+export function prepareFrameText<T>(o: T): T {
+  const walk = (v: unknown, key: string, plain: boolean): unknown => {
+    if (typeof v === "string") {
+      if (key === "hitIds" || key === "element" || key === "accentElement") return v;
+      const text = normalizeWording(v);
+      return plain || MARK_FIELDS.indexOf(key) < 0 ? stripMarks(text) : text;
+    }
+    if (Array.isArray(v)) return v.map((x) => (key === "hitIds" ? x : walk(x, key, plain || key === "insights")));
+    if (v && typeof v === "object") {
+      const out: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v)) {
+        if (k === "sourceGuard") { out[k] = x; continue; }
+        out[k] = walk(x, k, plain || k === "cover" || k === "palette" || k === "pointCards" || (key === "insideOutside" && (k === "leadZh" || k === "leadKeyZh")));
+      }
+      return out;
+    }
+    return v;
+  };
+  return walk(o, "", false) as T;
+}
+
+/** 成文收尾：校验时剔掉了句子可能把记号拆散，最后再过一遍——不成对、嵌套的就把那一段的记号剥掉 */
+export function settleMarks<T>(o: T): T {
+  const walk = (v: unknown, key: string): unknown => {
+    if (typeof v === "string") return key === "imageUrl" ? v : sanitizeMarks(v);
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+    return v;
+  };
+  return walk(o, "") as T;
+}
+
 /** 报告框架校验 + 代码回填 → BaziReportFrame（不含 cross 与 cover.imageUrl）。 */
-export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex; coverPalette?: BaziCoverPalette; coverStyle?: BaziCoverStyle }): BaziReportFrame {
+export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex; coverPalette?: BaziCoverPalette; coverStyle?: BaziCoverStyle; sourceGuardRows?: readonly SourceGuardRow[] }): BaziReportFrame {
   const parsed = baziFrameOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(zodReason(parsed.error));
-  const o = parsed.data;
+  const o = prepareFrameText(parsed.data);
   // 干支关系须有出处：依据栏写错判写坏；说明文字里无出处的句子剔除
   const ri = ctx.relationIndex ?? buildRelationIndex(ctx.chart, ctx.years);
   const basisFields: Array<[string, string]> = [
@@ -364,14 +420,16 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
   if (!insideGz.some((g) => o.insideOutside.insideZh.basisZh.includes(g))) throw new Error(`insideOutside.insideZh.basisZh 必须写到家里两柱的干支（${insideGz.join("、")}）`);
   if (!outsideGz.some((g) => o.insideOutside.outsideZh.basisZh.includes(g))) throw new Error(`insideOutside.outsideZh.basisZh 必须写到家外两柱的干支（${outsideGz.join("、")}）`);
   // 新版三页的选填文字另行软检查（见 soft），不进整单的硬检查
-  const hard = { ...o, pointCards: undefined, elementNotes: undefined, workings: { ...o.workings, insights: undefined, actions: o.workings.actions.map((a) => ({ ...a, flawZh: undefined })) }, insideOutside: { ...o.insideOutside, leadZh: undefined, leadKeyZh: undefined } };
+  const hard = { ...o, sourceGuard: undefined, pointCards: undefined, elementNotes: undefined, workings: { ...o.workings, insights: undefined, actions: o.workings.actions.map((a) => ({ ...a, flawZh: undefined })) }, insideOutside: { ...o.insideOutside, leadZh: undefined, leadKeyZh: undefined } };
   for (const s of deepStrings(hard)) assertCleanText("报告框架", s);
 
   const tableRow = (r: { nameZh: string; basisZh: string; textZh: string }): BaziReportTableRow => ({ nameZh: r.nameZh, basisZh: r.basisZh, textZh: r.textZh });
   const p = ctx.chart.pillars;
   const luck = ctx.summary.luckGanzhi;
   const yrs = ctx.summary.years;
-  return {
+  // 源头 · 护卫：四行事实取引擎，模型只补意义与年份（对不上就只用事实）
+  const sourceGuard = withOriginUse(acceptSourceGuard(ctx.sourceGuardRows ?? sourceGuardRowsOf(ctx.chart), o.sourceGuard, soft), ctx.years);
+  const frame: BaziReportFrame = {
     cover: {
       kickerZh: luck.length ? `命理细断 · ${luck[0]}大运` : "命理细断",
       titleZh: o.cover.titleZh,
@@ -414,6 +472,7 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
       summaryZh: o.insideOutside.summaryZh,
     },
   };
+  return settleMarks(sourceGuard ? Object.assign(frame, { sourceGuard }) : frame);
 }
 
 /** 命主手选封面色调时的说明短句（报告配色卡用） */
@@ -466,7 +525,7 @@ export function acceptCrossOutput(raw: unknown, spanYears: readonly number[], se
         return { year, level: y?.level ?? "steady", tagZh: y?.tagZh || BAZI_LEVEL_LABEL_ZH[y?.level ?? "steady"] };
       }),
     })),
-    highlights: parsed.data.highlights,
-    closingZh: parsed.data.closingZh,
+    highlights: parsed.data.highlights.map((h) => ({ labelZh: stripMarks(h.labelZh), titleZh: stripMarks(h.titleZh), textZh: stripMarks(normalizeWording(h.textZh)) })),
+    closingZh: stripMarks(normalizeWording(parsed.data.closingZh)),
   };
 }

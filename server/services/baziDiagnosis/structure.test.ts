@@ -57,7 +57,7 @@ describe("原局结构表", () => {
     const half = groupOf(s, "tripleCombine").rows;
     expect(half.map((r) => r.labelZh).sort()).toEqual(["亥卯半合（木）", "午寅半合（火）"].sort());
     expect(half.find((r) => r.labelZh === "午寅半合（火）")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
-    expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
+    expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，不稳定的合" }); // 亥在月令仍有力：不稳定的合（站长 2026-12-05） // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
     expect(groupOf(s, "directional").rows).toEqual([
       expect.objectContaining({ labelZh: "寅卯半会（木）", membersZh: "日支寅 · 时支卯", sideZh: "家里", distanceZh: "相邻" }),
     ]);

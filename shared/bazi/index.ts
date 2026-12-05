@@ -42,3 +42,5 @@ export * from "./combineElements";
 export * from "./guardian";
 export * from "./yinFood";
 export * from "./fromTomb";
+export * from "./sourceGuard";
+export * from "./gainTools";

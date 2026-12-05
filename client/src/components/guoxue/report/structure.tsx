@@ -3,6 +3,7 @@
  */
 import { BAZI_GRID_COLUMN_LABEL_ZH, type BaziMonthGridYear, type BaziGridColumn, type BaziNatalStructure, type BaziWorkingAction, type BaziWorkingDetail } from "@shared/baziDiagnosis";
 import { flattenStructure, monthGridCellLines } from "./layout";
+import { DistinctiveTag, MarkedText } from "./marked";
 
 export interface NatalStructureTableProps {
   structure: BaziNatalStructure;
@@ -39,13 +40,14 @@ export function NatalStructureTable({ structure }: NatalStructureTableProps) {
               {r.groupStart && (
                 <th scope="rowgroup" rowSpan={r.groupSize} className="bz-table__name">
                   {r.groupZh}
+                  <DistinctiveTag k={r.groupKey ? `structure:${r.groupKey}` : null} />
                 </th>
               )}
               <td className="bz-table__basis">{r.labelZh}</td>
               <td>{r.membersZh}</td>
               <td>{r.sideZh}</td>
               <td>{r.stateZh}</td>
-              <td>{r.noteZh}</td>
+              <td><MarkedText text={r.noteZh} /></td>
             </tr>
           ))}
         </tbody>
@@ -75,8 +77,8 @@ export function WorkingsTables({ actions, details }: WorkingsTablesProps) {
                   <tr key={`${a.comboZh}-${i}`}>
                     <th scope="row" className="bz-table__name">{a.actionZh}</th>
                     <td className="bz-table__basis">{a.comboZh}</td>
-                    <td>{a.doZh}</td>
-                    <td>{a.gainZh}</td>
+                    <td><MarkedText text={a.doZh} /></td>
+                    <td><MarkedText text={a.gainZh} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -96,8 +98,8 @@ export function WorkingsTables({ actions, details }: WorkingsTablesProps) {
                   <tr key={`${d.nameZh}-${i}`}>
                     <th scope="row" className="bz-table__name">{d.nameZh}</th>
                     <td className="bz-table__basis">{d.comboZh}</td>
-                    <td>{d.gainLossZh}</td>
-                    <td>{d.flawZh}</td>
+                    <td><MarkedText text={d.gainLossZh} /></td>
+                    <td><MarkedText text={d.flawZh} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -119,7 +121,7 @@ export function MonthGridTable({ year, columns }: MonthGridTableProps) {
   const notes = year.rows.filter((r) => r.hiddenNotesZh?.length);
   return (
     <div className="bz-stack" data-guoxue-month-grid={year.year}>
-      {year.headlineZh && <p className="bz-p"><strong>年总纲：</strong>{year.headlineZh}</p>}
+      {year.headlineZh && <p className="bz-p"><strong>年总纲：</strong><MarkedText text={year.headlineZh} /></p>}
       <div className="bz-scroll">
         <table className="bz-table bz-table--dense">
           <caption className="bz-sr">逐月三栏</caption>
@@ -153,7 +155,7 @@ export function MonthGridTable({ year, columns }: MonthGridTableProps) {
                           {cell.triggers.map((t, i) => (
                             <span key={i} className="bz-table__basis" style={{ display: "block", fontSize: "0.85em" }}>{t}</span>
                           ))}
-                          {cell.textZh && <span style={{ display: "block", marginTop: 4 }}>{cell.textZh}</span>}
+                          {cell.textZh && <span style={{ display: "block", marginTop: 4 }}><MarkedText text={cell.textZh} /></span>}
                         </>
                       )}
                     </td>
@@ -170,7 +172,7 @@ export function MonthGridTable({ year, columns }: MonthGridTableProps) {
           <div className="bz-callout__body">
             {notes.map((r) => (
               <p key={r.monthIndex} className="bz-p" style={{ fontSize: 13 }}>
-                <strong>{r.ganzhi}月</strong>　{r.hiddenNotesZh!.join("；")}
+                <strong>{r.ganzhi}月</strong>　<MarkedText text={r.hiddenNotesZh!.join("；")} />
               </p>
             ))}
           </div>

@@ -1,6 +1,8 @@
 import { Fragment, useState } from "react";
 import type { BaziTimingPoint } from "@shared/baziDiagnosis";
+import { DistinctiveTag } from "./marked";
 import { formatTimingDates, timingYearMarks } from "./layout";
+import { MarkedText } from "./marked";
 
 const LIKELIHOOD_ZH: Record<BaziTimingPoint["likelihood"], string> = { most: "可能事件应期", possible: "可能事件应期" };
 
@@ -20,7 +22,7 @@ export function TimingPoints({ points, captionZh = "可能事件应期", caption
   return (
     <figure className="bz-tl">
       <figcaption className="bz-caption">
-        <span>{captionZh}</span>
+        <span>{captionZh}<DistinctiveTag k="timing" /></span>
         {captionNoteZh && <span className="bz-caption__note">{captionNoteZh}</span>}
       </figcaption>
       <ol className="bz-tl__list">
@@ -55,14 +57,14 @@ export function TimingPoints({ points, captionZh = "可能事件应期", caption
                   <span className="bz-tl__tag" aria-hidden="true">
                     事
                   </span>
-                  {p.eventZh}
+                  <MarkedText text={p.eventZh} />
                 </p>
                 <p className="bz-tl__reason">
                   <span className="bz-tl__tag" aria-hidden="true">
                     因
                   </span>
                   <span className="bz-sr">原因：</span>
-                  {p.reasonZh}
+                  <MarkedText text={p.reasonZh} />
                 </p>
               </div>
             </li>

@@ -12,6 +12,12 @@ import type { IntroPayload, MonthPayload, TimingPointBrief, TopicPayload } from 
 import { softenTimingText } from "./timingPoints";
 import type { RelationFamily, RelationIndex } from "./structure";
 
+import { normalizeWording, prepareText, settleText, stripMarks } from "./marks";
+import { stripWorkingSentences, workingMentions } from "./workingChecks";
+
+/** 各项正文里可以带亮点 / 警告记号的字段 */
+export const TOPIC_MARK_FIELDS: readonly string[] = ["overviewZh", "textZh", "preventionZh"];
+
 const text = (max: number) => z.string().trim().min(1).max(max);
 const hitIds = z.array(z.string().trim().min(1).max(200)).max(200).default([]);
 
@@ -79,11 +85,14 @@ export function acceptTopicOutput(
   if (!parsed.success) throw new Error(formatZod(parsed.error));
   const ri = ctx.relationIndex;
   // 干支关系须有出处：无出处的句子剔除（剔完为空判写坏）
+  // 统一用词；亮点 / 警告记号只留在总论、逐年、提醒正文里（先说结论、标签、时间、站长专属里的剥掉；应期点另验）
+  const data = prepareText(parsed.data, TOPIC_MARK_FIELDS, ["hitIds", "timingPoints", "adminNotes"]);
+  if (data.adminNotes) data.adminNotes = data.adminNotes.map((n) => ({ ...n, textZh: stripMarks(n.textZh) }));
   const out = {
-    ...parsed.data,
-    overviewZh: cleanRelationText("overviewZh", parsed.data.overviewZh, ri),
-    years: parsed.data.years.map((y) => ({ ...y, textZh: cleanRelationText(`${y.year} 年 textZh`, y.textZh, ri) })),
-    warnings: parsed.data.warnings.map((w, i) => ({ ...w, textZh: cleanRelationText(`第 ${i + 1} 条 warning`, w.textZh, ri) })),
+    ...data,
+    overviewZh: cleanRelationText("overviewZh", data.overviewZh, ri),
+    years: data.years.map((y) => ({ ...y, textZh: cleanRelationText(`${y.year} 年 textZh`, y.textZh, ri) })),
+    warnings: data.warnings.map((w, i) => ({ ...w, textZh: cleanRelationText(`第 ${i + 1} 条 warning`, w.textZh, ri) })),
   };
   assertKnownRelations("verdictZh", out.verdictZh, ri);
   const spanYears = payload.spanYears;
@@ -168,7 +177,8 @@ export function acceptTopicOutput(
 
   const timing = payload.timingPoints?.length ? acceptTimingPointTexts(payload.timingPoints, out.timingPoints).points : [];
   const ganzhiOf = new Map(payload.yearHits.map((y) => [y.year, y.ganzhi]));
-  return {
+  // 记号收尾：剔句后不成对、嵌套的整段剥掉
+  return settleText<BaziTopicSection>({
     topic,
     verdictZh: out.verdictZh,
     overviewZh: out.overviewZh,
@@ -178,7 +188,7 @@ export function acceptTopicOutput(
     warnings: out.warnings.map((w) => ({ topic, areaZh: w.areaZh, periodZh: w.periodZh, textZh: w.textZh, preventionZh: w.preventionZh })),
     ...(timing.length ? { timingPoints: timing } : {}),
     ...(adminOnlyZh && adminOnlyZh.length ? { adminOnlyZh } : {}),
-  };
+  }, ["timingPoints", "adminOnlyZh", "yearScores"]);
 }
 
 // ─── 应期点（时间由服务端定，模型只润色） ─────────────────
@@ -273,7 +283,7 @@ export function acceptTimingPointTexts(
       rejected.push({ id: d.id, reasonZh: why });
       return draft;
     }
-    return { ...draft, eventZh: m.eventZh, reasonZh: m.reasonZh };
+    return { ...draft, eventZh: stripMarks(normalizeWording(m.eventZh)), reasonZh: stripMarks(normalizeWording(m.reasonZh)) };
   });
   return { points, rejected };
 }
@@ -296,7 +306,7 @@ export function dropComparativeSentences(text: string): string {
 export function acceptIntroOutput(raw: unknown, payload: IntroPayload, relationIndex?: RelationIndex): string {
   const parsed = baziIntroOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(formatZod(parsed.error));
-  const out = { ...parsed.data, introZh: cleanRelationText("introZh", parsed.data.introZh, relationIndex) };
+  const out = { ...parsed.data, introZh: cleanRelationText("introZh", stripMarks(normalizeWording(parsed.data.introZh)), relationIndex) };
   const known = new Set([...payload.backgroundHits.map((h) => h.id), ...payload.topicDigest.flatMap((t) => t.points.map((p) => p.id))]);
   const bad = out.hitIds.filter((id) => !known.has(id));
   if (bad.length) throw new Error(`introZh 引用了不存在的依据 id：${bad.slice(0, 5).join("、")}`);
@@ -344,6 +354,7 @@ export function acceptMonthOutput(raw: unknown, payload: MonthPayload, facts: re
   for (const m of parsed.data.months) {
     const bad = m.hitIds.filter((id) => !allowed.has(id));
     if (bad.length) throw new Error(`第 ${m.monthIndex} 月引用了不属于该年的依据 id：${bad.slice(0, 5).join("、")}`);
+    m.textZh = stripMarks(normalizeWording(m.textZh));
     assertCleanText(`第 ${m.monthIndex} 月`, m.textZh);
     m.textZh = cleanRelationText(`第 ${m.monthIndex} 月`, m.textZh, relationIndex);
   }
@@ -464,7 +475,11 @@ export function cleanRelationText(label: string, text: string, index: RelationIn
   if (!index) return text;
   const r = stripUnknownRelationSentences(text, index);
   if (!r.textZh) throw new Error(`${label} 提到了盘面上没有的干支关系（${unknownRelationMentions(text, index).slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
-  return r.textZh;
+  // 跳柱的天干生克、把不成立的途径写成能得（站长 2026-12-05）：同样按句剔掉，剔空判写坏、带原因重写
+  const w = stripWorkingSentences(r.textZh, index);
+  if (w.removed.length) console.log(`[baziDiagnosis] ${label} 剔除 ${w.removed.length} 句（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）`);
+  if (!w.textZh) throw new Error(`${label} 写了不成立的做功（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写`);
+  return w.textZh;
 }
 
 /** 依据栏（basisZh / comboZh）里出现无出处的关系：判写坏 */
@@ -472,4 +487,6 @@ export function assertKnownRelations(label: string, text: string, index: Relatio
   if (!index) return;
   const bad = unknownRelationMentions(text, index);
   if (bad.length) throw new Error(`${label} 写了盘面上没有的干支关系（${bad.slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
+  const hop = workingMentions(text, index);
+  if (hop.length) throw new Error(`${label} 写了不成立的做功（${hop.slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写`);
 }

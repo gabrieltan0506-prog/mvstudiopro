@@ -3,6 +3,8 @@ import type { BaziImageryCard, BaziInsideOutside, BaziLevel, BaziReportPalette, 
 import { BAZI_LEVEL_LABEL_ZH, resolveBaziPalette } from "./palettes";
 import { useBaziPaletteTokens } from "./BaziReportTheme";
 import { cardRowSizes } from "./layout";
+import { MarkedText } from "./marked";
+import { stripBaziMarks } from "./marks";
 
 const v = (name: string) => `var(--bz-${name})`;
 
@@ -45,7 +47,7 @@ export function ImageryCards({ cards, maxPerRow = 3 }: ImageryCardsProps) {
         <article key={`${c.nameZh}-${i}`} className="bz-card">
           <p className="bz-card__label">{c.nameZh}</p>
           <h3 className="bz-card__title">{c.basisZh}</h3>
-          <p className="bz-card__text">{c.textZh}</p>
+          <p className="bz-card__text"><MarkedText text={c.textZh} /></p>
         </article>
       )}
     />
@@ -74,7 +76,7 @@ export function PaletteCard({ palette, labelZh = palette.chosenBy === "user" ? "
     <article className="bz-card" data-bz-palette-card>
       <p className="bz-card__label">{labelZh}</p>
       <h3 className="bz-card__title">{title}</h3>
-      <p className="bz-card__text">{palette.reasonZh}</p>
+      <p className="bz-card__text"><MarkedText text={palette.reasonZh} /></p>
       <ul className="bz-swatches" aria-label={`本报告配色：${tokens.nameZh}`}>
         {swatches.map(([name, color]) => (
           <li key={name}>
@@ -137,7 +139,7 @@ export function ReportTable({ rows, columnsZh = ["名目", "组合", "说明"], 
                   {r.nameZh}
                 </th>
                 <td className="bz-table__basis">{r.basisZh}</td>
-                <td>{r.textZh}</td>
+                <td><MarkedText text={r.textZh} /></td>
               </tr>
             ))}
           </tbody>
@@ -223,7 +225,7 @@ export function WindowCards({ windows }: WindowCardsProps) {
         <article key={`${w.labelZh}-${i}`} className="bz-card">
           <p className="bz-card__label">{w.labelZh}</p>
           <h3 className="bz-card__title bz-card__title--lg">{w.whenZh}</h3>
-          <p className="bz-card__text">{w.textZh}</p>
+          <p className="bz-card__text"><MarkedText text={w.textZh} /></p>
         </article>
       )}
     />
@@ -265,7 +267,7 @@ export function InsideOutside({ data, insideLabelZh = "家里", outsideLabelZh =
           <h3 className="bz-io__basis">
             <Unbroken text={data.insideZh.basisZh} />
           </h3>
-          <p className="bz-io__text">{data.insideZh.textZh}</p>
+          <p className="bz-io__text"><MarkedText text={data.insideZh.textZh} /></p>
         </section>
         <dl className="bz-io__mid" aria-label="两边之间的往来">
           {data.flows.map((f, i) => (
@@ -274,7 +276,7 @@ export function InsideOutside({ data, insideLabelZh = "家里", outsideLabelZh =
                 {f.nameZh}
                 {f.basisZh && <small>{f.basisZh}</small>}
               </dt>
-              <dd>{f.textZh}</dd>
+              <dd><MarkedText text={f.textZh} /></dd>
             </div>
           ))}
         </dl>
@@ -283,10 +285,10 @@ export function InsideOutside({ data, insideLabelZh = "家里", outsideLabelZh =
           <h3 className="bz-io__basis">
             <Unbroken text={data.outsideZh.basisZh} />
           </h3>
-          <p className="bz-io__text">{data.outsideZh.textZh}</p>
+          <p className="bz-io__text"><MarkedText text={data.outsideZh.textZh} /></p>
         </section>
       </div>
-      {data.summaryZh && <KeyLineBar noteZh={summaryNoteZh}>{data.summaryZh}</KeyLineBar>}
+      {data.summaryZh && <KeyLineBar noteZh={summaryNoteZh}><MarkedText text={data.summaryZh} /></KeyLineBar>}
     </div>
   );
 }
@@ -300,25 +302,25 @@ export interface WarningBlockProps {
 /** 警示：哪方面 / 大约何时 / 怎么防，三行固定结构。醒目但不吓人：浅底、细边、一枚小印。 */
 export function WarningBlock({ warning }: WarningBlockProps) {
   return (
-    <section className="bz-warn" role="note" aria-label={`提醒：${warning.areaZh}`} data-bz-warning={warning.topic}>
+    <section className="bz-warn" role="note" aria-label={`提醒：${stripBaziMarks(warning.areaZh)}`} data-bz-warning={warning.topic}>
       <div className="bz-warn__head">
         <span className="bz-warn__seal" aria-hidden="true">
           慎
         </span>
-        <p className="bz-warn__title">提醒 · {warning.areaZh}</p>
+        <p className="bz-warn__title">提醒 · {stripBaziMarks(warning.areaZh)}</p>
       </div>
       <dl className="bz-warn__rows">
         <div>
           <dt>哪方面</dt>
-          <dd>{warning.textZh}</dd>
+          <dd><MarkedText text={warning.textZh} /></dd>
         </div>
         <div>
           <dt>大约何时</dt>
-          <dd>{warning.periodZh}</dd>
+          <dd><MarkedText text={warning.periodZh} /></dd>
         </div>
         <div>
           <dt>怎么防</dt>
-          <dd>{warning.preventionZh}</dd>
+          <dd><MarkedText text={warning.preventionZh} /></dd>
         </div>
       </dl>
     </section>
@@ -340,7 +342,7 @@ export function AdminOnlyBlock({ items, titleZh }: AdminOnlyBlockProps) {
       <span className="bz-admin__badge">仅站长可见</span>
       {titleZh && <p className="bz-admin__title">{titleZh}</p>}
       {items.map((line, i) => (
-        <p key={i}>{line}</p>
+        <p key={i}><MarkedText text={line} /></p>
       ))}
     </aside>
   );

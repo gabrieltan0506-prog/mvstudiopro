@@ -15,6 +15,7 @@ import type {
   BaziTopic,
   BaziTopicSection,
 } from "@shared/baziDiagnosis";
+import { orderBaziSectionTopics } from "@shared/baziDiagnosis";
 
 export interface GuoxueReportData {
   span: BaziSpan;
@@ -92,7 +93,7 @@ export function planGuoxueReport(data: GuoxueReportData): GuoxuePagePlan[] {
   if (frame?.insideOutside) pages.push({ kind: "insideOutside", key: "inside-outside", index: ++index });
   if (frame?.workings) pages.push({ kind: "workings", key: "workings", index: ++index });
 
-  for (const topic of data.topics) {
+  for (const topic of orderBaziSectionTopics(data.topics)) {
     const section = data.sections[topic];
     const topicIndex = ++index;
     const monthGroups = section?.months?.length ? groupMonthRowsByYear(section.months) : [];

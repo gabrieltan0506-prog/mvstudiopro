@@ -110,7 +110,10 @@ export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
 export const DEFAULT_LUCK_ANNUAL_INTERACTION = false;
 
 /** 运岁之间不作用的原因标记 */
-export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf";
+export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf" | "stemGap";
+
+/** 隔柱天干不论做功的说明（1.10.0 起） */
+export const STEM_GAP_NOTE = "隔柱只论象，不论做功（站长 2026-12-05 定案：天干做功只看相连的两柱；隔柱相合照算，相克、相冲不算）";
 
 /** 大运的一半：stem = 运干、branch = 运支 */
 export type LuckPart = "stem" | "branch";
@@ -275,7 +278,10 @@ export interface StemRelation {
    * 1.8.0 起：大运与流年（流月）之间的两两关系为 false（见 ineffectiveReason）。
    */
   effective?: boolean;
-  /** 不生效的特别原因（1.8.0 起）：luckAnnual = 大运与流年（流月）之间不互相作用 */
+  /**
+   * 不生效的特别原因（1.8.0 起）：luckAnnual = 大运与流年（流月）之间不互相作用；
+   * stemGap（1.10.0 起）= 原局隔柱（隔一柱、隔两柱）的天干相克 / 相冲只论象、不论做功，五合不在此列
+   */
   ineffectiveReason?: IneffectiveReason;
   /** 不生效原因的说明 */
   ineffectiveNote?: string;
@@ -351,6 +357,11 @@ export interface BranchRelation {
    */
   weak?: boolean;
   weakNote?: string;
+  /**
+   * 不稳定的合（1.10.0 起，站长 2026-12-05 定案）：被相邻之合抢先的隔柱合（weak）里有一个字在月支（月令）时，
+   * 这个字仍有力量——这一合时合时散，不写成没有；相邻的那一合才稳。只在 weak = true 时给。
+   */
+  unstable?: boolean;
   /** combineEffect 所据的力量比较：卯一方、戌一方的区间与倍数 k（A = 卯强，B = 戌强） */
   combineForce?: { mao: { lo: number; hi: number }; xu: { lo: number; hi: number }; k: number; result: "A" | "B" | "undetermined" };
 }
@@ -448,7 +459,8 @@ export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]
  * mangpai 口径有条件相穿（主体系）：[可穿者, 被穿者, 条件说明]。
  * 方向按主体系：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
  * 1.9.0 起（站长 2026-12-04 定案）：寅巳、卯辰、申亥按 {@link BRANCH_HARMS_ADJACENT_OR_FORCE} 判（两字相邻或力量到位才穿）；
- * 酉戌照旧标「条件待判」。
+ * 酉戌：1.10.0 起（站长 2026-12-05 定案）先看水的分量——原局水方力量下界达到 {@link YOU_XU_WATER_THRESHOLD} 时照穿论
+ * （conditionStatus = holds，轻重不降级）；不到门槛照旧标「条件待判」。
  */
 export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, string]> = [
   ["寅", "巳", "须寅为湿木才穿，巳不穿寅"],
@@ -484,6 +496,36 @@ export function harmAdjacentOrForce(
   if (r === "A") return { status: "holds", note: `运岁来字与原局字力量到位（${range}），${x.branch}穿${y.branch}` };
   return { status: "notMet", note: r === "B" ? `${y.branch}一方力量更强（${range}），不穿` : `力量比不出来（${range}），不算力量到位，不穿` };
 }
+/** 酉戌照穿论的水方力量门槛（地支本位权重口径：月 50、时 48、年 1、日 1；下界达到此数即算水有分量） */
+export const YOU_XU_WATER_THRESHOLD = 40;
+
+/** 水有分量、酉戌照穿论的说明 */
+export const YOU_XU_WATER_NOTE = "盘里水有分量，酉戌照穿论（站长 2026-12-05 定案：先看水的分量，不按燥土克金写轻）";
+
+/**
+ * 原局水方的力量下界（1.10.0 起）：以原局的水支（亥、子）为锚，按 {@link branchPartyForce} 算（含合化为水的原局地支）；
+ * 没有水支时，以能与别的原局地支合化为水的字为锚。取各锚下界的最大值；没有水、也没有合化为水的字为 0。
+ */
+export function natalWaterForceLo(pillars: readonly PositionedPillar[]): number {
+  const natal = pillars.filter((p) => isNatalPosition(p.position) && branchActive(p));
+  let best = 0;
+  for (const p of natal) {
+    if (BRANCH_ELEMENT[p.branch] === "水") best = Math.max(best, branchPartyForce(p, "水", pillars).lo);
+  }
+  if (best > 0) return best;
+  for (const p of natal) {
+    const f = branchPartyForce(p, "水", pillars);
+    if (f.members.some((m) => m.via === "combine" && m.bound === "lo")) best = Math.max(best, f.lo);
+  }
+  return best;
+}
+
+/** 酉戌相见先看水的分量（站长 2026-12-05 定案）：原局水方下界达到门槛即照穿论，返回说明；不到返回 null（照旧条件待判） */
+export function youXuHarmByWater(pillars: readonly PositionedPillar[]): string | null {
+  const lo = natalWaterForceLo(pillars);
+  return lo >= YOU_XU_WATER_THRESHOLD ? `盘里水有分量（水方 ${lo}），酉戌照穿论` : null;
+}
+
 /** 拱：三合两端拱中神 [字1, 字2, 拱出之中神, 五行]（主体系） */
 export const BRANCH_ARCHES: ReadonlyArray<readonly [Branch, Branch, Branch, Element]> = [
   ["申", "辰", "子", "水"], ["亥", "未", "卯", "木"], ["寅", "戌", "午", "火"], ["巳", "丑", "酉", "金"],
@@ -493,7 +535,7 @@ const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 
 const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
 const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组；子卯平时论相生，太寒、太多才成破；卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
-const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；酉戌有条件相穿";
+const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；寅巳、卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；酉戌有条件相穿，盘里水有分量时照穿论（站长 2026-12-05 定案）";
 const BASIS_ARCH = "三合局中任意两字即成拱，不要求相邻或同在月支时支，含运岁来的字（站长 2026-12-04 定案，缺省 anyTwo）；旧口径「两字相邻或都在旺点、亥未见面就拱」保留为 adjacentOrWang 选项";
 
 /** 冬令（局寒的月令）：亥子丑 */
@@ -639,8 +681,15 @@ export function detectStemRelations(all: readonly PositionedPillar[], opts: Rela
     }
   }
   const luckAnnual = opts.luckAnnualInteraction ?? DEFAULT_LUCK_ANNUAL_INTERACTION;
+  const mangpai = (opts.profile ?? DEFAULT_RELATION_PROFILE) === "mangpai";
   return out.map((r) => {
     withDistance(r);
+    // 隔柱的天干（站长 2026-12-05 定案）：原局隔一柱、隔两柱的相克 / 相冲只论象，不论做功；五合照旧
+    if (mangpai && r.type !== "stemCombine" && (r.distance === "gap1" || r.distance === "gap2")) {
+      r.effective = false;
+      r.ineffectiveReason = "stemGap";
+      r.ineffectiveNote = STEM_GAP_NOTE;
+    }
     if (!luckAnnual) markLuckFlow(r);
     markLuckHalf(r, opts.luckParts);
     return r;
@@ -666,6 +715,8 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
   const out: BranchRelation[] = [];
   /** 距离之外另行决定 effective 的关系（mangpai 三刑全、anyTwo / anyPosition 档的拱） */
   const forceEffective = new Set<BranchRelation>();
+  /** 盘里水有分量、照穿论的酉戌（以成员数组为键），穿的轻重不降级 */
+  const waterHarm = new Set<RelationMember[]>();
   const n = pillars.length;
   const mem = (p: PositionedPillar): RelationMember => ({ position: p.position, char: p.branch });
 
@@ -752,7 +803,10 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
           if (!samePair(A, B, x, y)) continue;
           const xFirst = A === x;
           const adjOrForce = BRANCH_HARMS_ADJACENT_OR_FORCE.some(([p, q]) => p === x && q === y);
-          const c = adjOrForce ? harmAdjacentOrForce(xFirst ? a : b, xFirst ? b : a, pillars) : { status: "pending" as const, note: `条件待判：${note}` };
+          const youXu = x === "酉" && y === "戌" ? youXuHarmByWater(pillars) : null;
+          const c = adjOrForce ? harmAdjacentOrForce(xFirst ? a : b, xFirst ? b : a, pillars)
+            : youXu ? { status: "holds" as const, note: youXu } : { status: "pending" as const, note: `条件待判：${note}` };
+          if (youXu) waterHarm.add(members);
           out.push({
             type: "harm", name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"], members,
             from: xFirst ? a.position : b.position, to: xFirst ? b.position : a.position,
@@ -819,7 +873,8 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
       const cands = r.to !== undefined ? r.members.filter((m) => m.position === r.to) : r.members;
       const ws = cands.map((m) => harmWeightOf(pillars.find((p) => p.position === m.position && p.branch === m.char)!, pillars));
       const w = ws.find((x) => x.weight === "light") ?? ws[0];
-      if (w) { r.harmWeight = w.weight; r.harmWeightNote = w.note; }
+      if (waterHarm.has(r.members)) { r.harmWeight = "normal"; r.harmWeightNote = YOU_XU_WATER_NOTE; }
+      else if (w) { r.harmWeight = w.weight; r.harmWeightNote = w.note; }
     }
     // 运岁之间不互相作用（站长 2026-12-04 定案）：两两关系标不生效、不按合化论；拱与成局（三合 / 三会 / 三刑）不受影响
     if (!luckAnnual && markLuckFlow(r)) return r;
@@ -846,7 +901,13 @@ function markGap1CombinesPreempted(list: BranchRelation[]): void {
       if (!rival) continue;
       const other = rival.members.filter((y) => y.position !== m.position).map((y) => y.char).join("");
       r.weak = true;
-      r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}另有${rival.name}，相邻优先，这一合只作轻微倾向`;
+      // 其中一字在月令：仍有力量，这一合不稳定（时合时散），不写成没有（站长 2026-12-05 定案）
+      if (r.members.some((y) => y.position === "month")) {
+        r.unstable = true;
+        r.weakNote = `隔一柱，不稳定的合：时合时散；相邻的那一合才稳（${m.char}与相邻的${other}另有${rival.name}，相邻优先；月令的字仍有力量）`;
+      } else {
+        r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}另有${rival.name}，相邻优先，这一合只作轻微倾向`;
+      }
       break;
     }
   }

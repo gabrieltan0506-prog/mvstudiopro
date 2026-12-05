@@ -53,7 +53,8 @@ describe("PDF：原局结构、逐月三栏、做功", () => {
   it("结构表：没有的类别写「无」；暗合写藏干", () => {
     const sec = html.slice(html.indexOf('data-bz-kind="structure"'), html.indexOf("</section>", html.indexOf('data-bz-kind="structure"')));
     expect(sec).toContain("午亥暗合（丁壬、己甲）");
-    expect(sec).toContain("<td class=\"bz-td-strong\">自合</td><td>无</td>");
+    // 自合一组是本报告特有的看法：组名后带「特有」小标签
+    expect(sec).toMatch(/<td class="bz-td-strong">自合<span class="bz-tf bz-sans" data-bz-tf="structure:selfCombine">特有<\/span><\/td><td>无<\/td>/);
     expect(sec).toContain("原局没有辰戌丑未");
   });
 

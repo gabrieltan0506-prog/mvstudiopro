@@ -1,6 +1,7 @@
 /**
  * 输入 → 排盘入参、时段 → 年份、盘面 → 摘要。纯函数，不碰存储与模型。
  */
+import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildBaziChart, getYearsContext, luckPartsInEffect, type BaziChart, type BaziInput, type TimingOptions, type YearContext } from "../../../shared/bazi";
 import type { BaziChartSummary, BaziDiagnosisInput, BaziSpan } from "../../../shared/baziDiagnosis";
 import { BAZI_SCHOOL_OPTIONS } from "./constants";
@@ -138,6 +139,7 @@ export function buildChartSummary(chart: BaziChart, years: YearContext[]): BaziC
     const l = activeLuckOf(y);
     if (l && !luckGanzhi.includes(l.ganzhi)) luckGanzhi.push(l.ganzhi);
   }
+  const gainLines = gainToolLinesZh(gainToolsFactsOf(chart));
   return {
     pillars: {
       year: chart.pillars.year.ganzhi,
@@ -150,5 +152,6 @@ export function buildChartSummary(chart: BaziChart, years: YearContext[]): BaziC
     years: years.map((y) => y.year),
     luckGanzhi,
     natalStructure: buildNatalStructure(chart),
+    ...(gainLines.length ? { gainToolsZh: gainLines } : {}),
   };
 }

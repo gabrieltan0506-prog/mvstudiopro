@@ -1,3 +1,4 @@
+import { BAZI_DISTINCTIVE_LABEL_ZH, isBaziDistinctive } from "@shared/baziDiagnosis";
 import type { ReactNode } from "react";
 import { BaziReportTheme, useBaziPaletteTokens } from "./BaziReportTheme";
 import { padPageNumber, toRoman } from "./layout";
@@ -65,15 +66,17 @@ export interface SectionHeaderProps {
   titleZh: ReactNode;
   /** 右侧小号字距标签，如「WEALTH 2027 — 2031」 */
   noteZh?: string;
+  /** 这一节在「特有」表里的 key（节的 kind）；在表里才出小标签 */
+  distinctiveKey?: string;
 }
 
 /** 页眉：罗马数字 + 宋体大标题 + 右侧字距标签 + 细横线 */
-export function SectionHeader({ index, titleZh, noteZh }: SectionHeaderProps) {
+export function SectionHeader({ index, titleZh, noteZh, distinctiveKey }: SectionHeaderProps) {
   const idx = typeof index === "number" ? toRoman(index) : index;
   return (
     <header className="bz-sh">
       {idx !== undefined && idx !== "" && <span className="bz-sh__idx">{idx}</span>}
-      <h2 className="bz-sh__title">{titleZh}</h2>
+      <h2 className="bz-sh__title">{titleZh}{distinctiveKey && isBaziDistinctive(distinctiveKey) && <span className="bz-tf" data-bz-tf={distinctiveKey}>{BAZI_DISTINCTIVE_LABEL_ZH}</span>}</h2>
       {noteZh && <span className="bz-sh__note">{noteZh}</span>}
     </header>
   );

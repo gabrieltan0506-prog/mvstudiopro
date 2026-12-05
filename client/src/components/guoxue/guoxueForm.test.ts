@@ -334,7 +334,7 @@ describe("应期点", () => {
     const years = Array.from({ length: 3 }, (_, i) => ({ year: 2027 + i, ganzhi: "甲子", textZh: "" }));
     const sec = base({ years, timingPoints: [tp(1), tp(2), tp(3), tp(4)], warnings: [warn], windows: [{ labelZh: "w", whenZh: "", textZh: "" }] });
     expect(shouldSplitTopicTiming(sec)).toBe(true);
-    const plan = planGuoxueReport({ span: "year3", topics: ["career", "wealth"], sections: { career: sec, wealth: base({ topic: "wealth" }) }, streaming: false });
+    const plan = planGuoxueReport({ span: "year3", topics: ["career", "health"], sections: { career: sec, health: base({ topic: "health" }) }, streaming: false });
     expect(plan.map((p) => p.kind)).toEqual(["topic", "topicTiming", "topic"]);
     const main = plan[0];
     const timing = plan[1];
@@ -343,6 +343,11 @@ describe("应期点", () => {
     expect(timing.kind === "topicTiming" && timing.showWindows).toBe(true);
     expect(main.kind === "topic" && timing.kind === "topicTiming" && main.index === timing.index).toBe(true);
     expect(new Set(plan.map((p) => p.key)).size).toBe(plan.length);
+  });
+
+  it("分项先后：子女紧接在感情之后，不论勾选顺序", () => {
+    const plan = planGuoxueReport({ span: "year3", topics: ["relationship", "wealth", "career", "children"], sections: {}, streaming: false });
+    expect(plan.filter((p) => p.kind === "topic").map((p) => (p.kind === "topic" ? p.topic : ""))).toEqual(["relationship", "children", "wealth", "career"]);
   });
 
   it("拆页且有逐月：窗口卡仍在最后一张逐月页", () => {

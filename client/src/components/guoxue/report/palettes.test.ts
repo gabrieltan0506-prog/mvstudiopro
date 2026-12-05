@@ -103,3 +103,54 @@ describe("resolveBaziPalette 回退", () => {
     expect(resolveBaziPalette({ element: "风" as never, templateId: "x", reasonZh: "" }).templateId).toBe(BAZI_NEUTRAL_TEMPLATE_ID);
   });
 });
+
+describe("主色 × 辅色 组合模板", () => {
+  const ELS = ["木", "火", "土", "金", "水"] as const;
+  const all = ELS.flatMap((m) => ELS.map((a) => ({ m, a, t: resolveBaziPalette({ element: m, ...(a === m ? {} : { accentElement: a }), templateId: `${{ 木: "wood", 火: "fire", 土: "earth", 金: "metal", 水: "water" }[m]}-default`, reasonZh: "" }) })));
+  it("25 种组合各有模板，模板号互不相同", () => {
+    expect(all.length).toBe(25);
+    expect(new Set(all.map((x) => x.t.templateId)).size).toBe(25);
+    for (const x of all) {
+      expect(x.t.element).toBe(x.m);
+      if (x.a !== x.m) expect(x.t.accentElement).toBe(x.a);
+    }
+  });
+  it("25 种组合看上去两两不同（页底、色带、主色、辅色、点缀至少一处一眼可辨）", () => {
+    const keys = (t: (typeof all)[number]["t"]) => [t.pageTo, t.bandFrom, t.bandTo, t.primary, t.secondary, t.accent];
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const a = keys(all[i]!.t);
+        const b = keys(all[j]!.t);
+        const far = Math.max(...a.map((c, k) => deltaEOk(c, b[k]!)));
+        expect(far, `${all[i]!.t.templateId} vs ${all[j]!.t.templateId}`).toBeGreaterThanOrEqual(7);
+      }
+  });
+  it("样稿那一套：土 × 金＝藕色底、金色条、绛紫标题", () => {
+    const t = resolveBaziPalette({ element: "土", accentElement: "金", templateId: "earth-default", reasonZh: "" });
+    expect(t.templateId).toBe("pair-earth-metal");
+    expect(t.primary).toBe("#5b2a30");
+    expect(t.bandTo).toBe("#c9a45e");
+  });
+  it("向后兼容：旧的 *-default 仍可直接取；没有辅色、辅色同主色时仍是缺省；指名的专用模板不被组合模板顶掉", () => {
+    for (const id of Object.values(BAZI_ELEMENT_DEFAULT_TEMPLATE)) expect(BAZI_PALETTES[id]!.templateId).toBe(id);
+    expect(resolveBaziPalette({ element: "水", templateId: "water-default", reasonZh: "" }).templateId).toBe("water-default");
+    expect(resolveBaziPalette({ element: "水", accentElement: "水", templateId: "water-default", reasonZh: "" }).templateId).toBe("water-default");
+    expect(resolveBaziPalette({ element: "金", accentElement: "水", templateId: "metal-water-lotus", reasonZh: "" }).templateId).toBe("metal-water-lotus");
+    expect(resolveBaziPalette({ element: "金", accentElement: "风" as never, templateId: "metal-default", reasonZh: "" }).templateId).toBe("metal-default");
+  });
+  it("亮点 / 警告字色：在各底色上达 AA，深色条幅上的浅色也达 AA，橙红两色分得开", () => {
+    for (const id of BAZI_PALETTE_ORDER) {
+      const t = BAZI_PALETTES[id]!;
+      for (const bg of [t.pageFrom, t.pageTo, t.card, t.primarySoft, t.calloutBg, t.highlight]) {
+        expect(contrastRatio(t.markGood, bg), `${id} good on ${bg}`).toBeGreaterThanOrEqual(AA);
+        expect(contrastRatio(t.markWarn, bg), `${id} warn on ${bg}`).toBeGreaterThanOrEqual(AA);
+      }
+      expect(contrastRatio(t.markGoodOnPrimary, t.primary), `${id} good on primary`).toBeGreaterThanOrEqual(AA);
+      expect(contrastRatio(t.markWarnOnPrimary, t.primary), `${id} warn on primary`).toBeGreaterThanOrEqual(AA);
+      expect(deltaEOk(t.markGood, t.markWarn), `${id} good vs warn`).toBeGreaterThanOrEqual(6);
+      const v = paletteCssVars(t);
+      expect(v["--bz-good"]).toBe(t.markGood);
+      expect(v["--bz-warn-on"]).toBe(t.markWarnOnPrimary);
+    }
+  });
+});
