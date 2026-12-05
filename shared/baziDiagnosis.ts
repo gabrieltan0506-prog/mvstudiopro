@@ -470,9 +470,146 @@ export interface BaziReportFrame {
 export type BaziSourceGuardState = "有" | "弱" | "藏" | "缺";
 export interface BaziSourceGuardSide { state: BaziSourceGuardState; charZh: string; whereZh: string; noteZh: string }
 /** 出处：这个字由哪个地支所出（有 = 有出处；虚 = 虚透）；side = 从家里（日时）还是外面（年月）出来 */
-export interface BaziSourceGuardOrigin { state: "有" | "虚"; whereZh: string; side: "家里" | "外面" | "两边" | ""; noteZh: string }
+export interface BaziSourceGuardOrigin {
+  state: "有" | "虚";
+  whereZh: string;
+  side: "家里" | "外面" | "两边" | "";
+  noteZh: string;
+  /** 出处所在的地支与地支本位权重（月 50、时 48、年 1、日 1）；较早的报告没有这个字段 */
+  branches?: Array<{ position: "year" | "month" | "day" | "hour"; branch: string; weight: number }>;
+}
 export interface BaziSourceGuardRow { key: "self" | "wealth" | "officer" | "seal"; labelZh: string; char: string; positionZh: string; tenGodZh: string; /** 旧报告没有这个字段，没有就不显示出处 */ origin?: BaziSourceGuardOrigin; source: BaziSourceGuardSide; guard: BaziSourceGuardSide; effective: "都有效" | "有源头" | "源头弱" | "有护卫" | "都缺" | "藏而不显"; meaningZh?: string; yearsZh?: string }
-export interface BaziSourceGuardBlock { leadZh: string; rows: BaziSourceGuardRow[]; closingZh?: string }
+export interface BaziSourceGuardBlock {
+  leadZh: string;
+  rows: BaziSourceGuardRow[];
+  closingZh?: string;
+  /** 「出处怎么用：三件事」三张卡（代码按引擎数据生成，不调模型）；旧报告没有就不出 */
+  originUse?: BaziOriginUseCard[];
+}
+
+/** 这一节的节标题（站长 2026-12-05：出处是特色，三样并列；护卫也叫庇佑） */
+export const BAZI_SOURCE_GUARD_TITLE_ZH = "出处 · 源头 · 护卫（庇佑）";
+export const BAZI_SOURCE_GUARD_TITLE_EN = "ORIGIN / SOURCE / GUARD";
+
+/** 「出处怎么用」的一张卡：是谁的 / 有多大 / 是真是虚 */
+export interface BaziOriginUseCard {
+  key: "owner" | "size" | "real";
+  /** 卡片小字，如「第 一 件」 */
+  kZh: string;
+  titleZh: string;
+  /** 通则一句 */
+  leadZh: string;
+  /** 本盘逐字的结果，一行一条 */
+  linesZh: string[];
+  /** 末尾补一句（可无） */
+  tailZh?: string;
+}
+
+/** 范围内某一年的流年冲、穿到了某一行出处所在的地支 */
+export interface BaziOriginMove {
+  year: number;
+  /** 流年干支 */
+  ganzhiZh: string;
+  relationZh: "冲" | "穿";
+  /** 被动到的出处地支所在位置 */
+  position: "year" | "month" | "day" | "hour";
+  branch: string;
+}
+
+const ORIGIN_POS_ZH: Record<"year" | "month" | "day" | "hour", string> = { year: "年支", month: "月支", day: "日支", hour: "时支" };
+
+/** 出处的分量分三档（按出处所在地支的本位权重相加）：≥48 大；3–47 中；≤2 轻 */
+export function baziOriginSizeTier(total: number): "大" | "中" | "轻" {
+  return total >= 48 ? "大" : total <= 2 ? "轻" : "中";
+}
+const ORIGIN_TIER_ZH: Record<"大" | "中" | "轻", string> = { 大: "盘子大，分量重", 中: "盘子不小，分量中等", 轻: "贵而不重，分量轻" };
+
+/**
+ * 「出处怎么用：三件事」三张卡（纯函数，网页与 PDF 共用同一份结果）。
+ * 只用引擎给的出处事实（origin.branches 及其地支本位权重）与范围内流年对出处地支的冲、穿；不含断语、不调模型。
+ * 行里没有 origin.branches（较早的报告）时返回空数组，这一小节就不出。
+ */
+export function buildBaziOriginUseCards(rows: readonly BaziSourceGuardRow[], moves: readonly BaziOriginMove[] = []): BaziOriginUseCard[] {
+  const live = rows.filter((r) => r && String(r.char || "").trim() && r.origin && Array.isArray(r.origin.branches));
+  if (!live.length) return [];
+  const name = (r: BaziSourceGuardRow) => `${r.labelZh}（${r.char}）`;
+  const real = live.filter((r) => r.origin!.state === "有" && r.origin!.branches!.length > 0);
+  const empty = live.filter((r) => !(r.origin!.state === "有" && r.origin!.branches!.length > 0));
+  const where = (r: BaziSourceGuardRow) => r.origin!.branches!.map((b) => `${ORIGIN_POS_ZH[b.position]}${b.branch}`).join("、");
+
+  const ownerZh = (side: BaziSourceGuardOrigin["side"]) =>
+    side === "家里" ? "从家里出来，算自己的" : side === "外面" ? "从外面出来，有别人的份" : side === "两边" ? "两边都有，一半在外面、一半在自己手上" : "归属说不上";
+  const owner: BaziOriginUseCard = {
+    key: "owner", kZh: "第 一 件", titleZh: "是谁的",
+    leadZh: "家里（日支、时支）出来的算自己的；外面（年支、月支）出来的有别人的份；两边都有是一半一半。",
+    linesZh: [
+      ...real.map((r) => `${name(r)}：出自${where(r)}——${ownerZh(r.origin!.side)}。`),
+      ...empty.map((r) => `${name(r)}：虚透，没有出处，谈不上归谁。`),
+    ],
+  };
+
+  const size: BaziOriginUseCard = {
+    key: "size", kZh: "第 二 件", titleZh: "有多大",
+    leadZh: "字的分量受出处的分量所限：只算地支本位（月支 50、时支 48、年支 1、日支 1），多处相加。",
+    linesZh: [
+      ...real.map((r) => {
+        const bs = r.origin!.branches!;
+        const total = bs.reduce((n, b) => n + (Number(b.weight) || 0), 0);
+        const detail = bs.map((b) => `${ORIGIN_POS_ZH[b.position]}${b.branch} ${b.weight}`).join(" + ");
+        return `${name(r)}：${detail}${bs.length > 1 ? ` ＝ ${total}` : ""}——${ORIGIN_TIER_ZH[baziOriginSizeTier(total)]}。`;
+      }),
+      ...empty.map((r) => `${name(r)}：没有出处，分量算不出，只当一股虚气。`),
+    ],
+    tailZh: "在外面的出处再大，也是别人的平台；在家里的出处哪怕不大，也是自己拿得稳的。",
+  };
+
+  const hit = (r: BaziSourceGuardRow) => moves.filter((mv) => r.origin!.branches!.some((b) => b.position === mv.position && b.branch === mv.branch));
+  const moveLines = real.flatMap((r) =>
+    hit(r).map((mv) => `${mv.year} 年（${mv.ganzhiZh}）${mv.relationZh}${ORIGIN_POS_ZH[mv.position]}${mv.branch}：动了${name(r)}的出处。`),
+  );
+  const realCard: BaziOriginUseCard = {
+    key: "real", kZh: "第 三 件", titleZh: "是真是虚",
+    leadZh: "有出处是真的，立得住；没有出处是虚透，等运岁来填实。看一个字稳不稳，先看它的出处那个地支有没有被冲、被穿。",
+    linesZh: [
+      ...(real.length ? [`有出处、是真的：${real.map(name).join("、")}。`] : []),
+      ...(empty.length ? [`虚透、要等运岁来填实：${empty.map(name).join("、")}。`] : []),
+      ...moveLines,
+    ],
+    ...(moveLines.length ? {} : real.length ? { tailZh: "这份报告的年份范围里，没有流年去冲、穿这几个出处。" } : {}),
+  };
+  return [owner, size, realCard];
+}
+
+/**
+ * 本报告特有的章节 / 组 / 小节 / 取法（站长 2026-12-05）：渲染时查这张表，show 为 true 的加一个「特有」小标签，show 为 false 的只登记、不显示。
+ * 键的写法：节的 kind（source-guard、points、inside-outside、workings）；原局结构的组写 structure:<组 key>；
+ * 图写 figure:<名>；各勾选项里的「可能事件应期」小节写 timing。逐月页、十神解释、联系卡不标。
+ */
+export const BAZI_DISTINCTIVE = [
+  { key: "source-guard", nameZh: "出处 · 源头 · 护卫（庇佑）", show: true },
+  { key: "points", nameZh: "承载 · 旺点 · 贵点", show: true },
+  { key: "inside-outside", nameZh: "家里 · 家外", show: true },
+  { key: "workings", nameZh: "做功与路线图", show: true },
+  { key: "structure:hiddenCombine", nameZh: "暗合", show: true },
+  { key: "structure:selfCombine", nameZh: "自合", show: true },
+  { key: "structure:tomb", nameZh: "墓库及开闭（体库 · 用库）", show: true },
+  { key: "figure:branch-force", nameZh: "地支本位的力量", show: true },
+  { key: "timing", nameZh: "可能事件应期", show: true },
+  // 以下两项只登记、不在报告里出标签（站长 2026-12-05）
+  { key: "rule:unstable-combine", nameZh: "不稳定的合 / 相邻优先", show: false },
+  { key: "rule:palette-cover", nameZh: "按承载与贵点取色、封面取象配对联", show: false },
+] as const;
+export type BaziDistinctiveKey = (typeof BAZI_DISTINCTIVE)[number]["key"];
+/** 全部登记的 key（含不显示标签的） */
+export const BAZI_DISTINCTIVE_KEYS: readonly BaziDistinctiveKey[] = BAZI_DISTINCTIVE.map((d) => d.key);
+/** 这个 key 要不要在报告里出「特有」标签：登记了且 show 为 true 才出 */
+export function isBaziDistinctive(key: string): boolean {
+  return BAZI_DISTINCTIVE.some((d) => d.key === key && d.show);
+}
+export const BAZI_DISTINCTIVE_LABEL_ZH = "特有";
+/** 报告开头的一句固定说明 */
+export const BAZI_DISTINCTIVE_NOTE_ZH =
+  "标有「特有」的，是这份报告独有的看法：出处、源头、护卫、暗合、自合、家里家外、体库用库、做功路线、承载与贵点、地支本位的力量、应期。别处不这样看。";
 
 /**
  * 正文里的亮点 / 警告记号：成文时用这两对记号把关键句包住，版式层渲染成「亮点橙色、警告红色，粗体加底线」。

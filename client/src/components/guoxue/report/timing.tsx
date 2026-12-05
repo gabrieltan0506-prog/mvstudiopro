@@ -1,5 +1,6 @@
 import { Fragment, useState } from "react";
 import type { BaziTimingPoint } from "@shared/baziDiagnosis";
+import { DistinctiveTag } from "./marked";
 import { formatTimingDates, timingYearMarks } from "./layout";
 import { MarkedText } from "./marked";
 
@@ -21,7 +22,7 @@ export function TimingPoints({ points, captionZh = "可能事件应期", caption
   return (
     <figure className="bz-tl">
       <figcaption className="bz-caption">
-        <span>{captionZh}</span>
+        <span>{captionZh}<DistinctiveTag k="timing" /></span>
         {captionNoteZh && <span className="bz-caption__note">{captionNoteZh}</span>}
       </figcaption>
       <ol className="bz-tl__list">

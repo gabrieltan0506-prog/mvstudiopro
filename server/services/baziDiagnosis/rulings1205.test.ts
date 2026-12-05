@@ -64,7 +64,7 @@ describe("成文口径写进撰稿指令", () => {
   });
   it("报告框架指令里有源头 · 护卫的写法：事实不许改，缺的写缺", () => {
     const text = buildFrameInstructions();
-    expect(text).toContain("sourceGuard「源头 · 护卫」");
+    expect(text).toContain("sourceGuard「出处 · 源头 · 护卫」");
     expect(text).toContain("不许把「缺」「虚」写成有");
     expect(text).toContain("只要在八个字（四个天干、四个地支）里就算有");
     expect(text).toContain("是自己的还是有别人的份");
@@ -235,7 +235,7 @@ describe("下一页预告", () => {
     expect(h.imagery).toEqual({ titleZh: "原局结构", textZh: "把盘里的合、刑、冲、穿、库一条条列出来，各自对你意味着什么。" });
     expect(h.structure!.titleZh).toBe("承载 · 旺点 · 贵点");
     expect(h.structure!.textZh).toBe("层次由丙戌自合定；"); // 记号去掉，取到第一个分号
-    expect(h.points!.titleZh).toBe("源头 · 护卫");
+    expect(h.points!.titleZh).toBe("出处 · 源头 · 护卫");
     expect(h["source-guard"]!.titleZh).toBe("家里 · 家外");
     expect(h.workings).toEqual({ titleZh: "事业", textZh: "读书是正路，体制、大机构合适。" });
     expect(h["topic-career"]!.textZh).toBe("财在家里、有根；");

@@ -1360,6 +1360,56 @@
   text-underline-offset: 3px;
 }
 
+/* 「特有」小标签：细框小字，颜色取当前配色的强调色 */
+.bz-tf {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 5px;
+  border: 1px solid var(--bz-accent);
+  border-radius: 2px;
+  color: var(--bz-accent);
+  font-family: var(--bz-sans, sans-serif);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  letter-spacing: 1px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.bz-tf-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--bz-ink-soft, inherit);
+}
+.bz-tf-note .bz-tf { margin: 0 6px 0 0; }
+
+/* 出处怎么用：三件事 */
+.bz-ou__title {
+  margin: 0 0 8px;
+  font-family: var(--bz-serif);
+  font-size: 15px;
+  color: var(--bz-primary);
+}
+.bz-ou__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.bz-ou__card {
+  padding: 12px 14px;
+  background: var(--bz-primary-soft);
+  border-top: 2px solid var(--bz-accent);
+}
+.bz-ou__k { margin: 0; font-size: 10px; letter-spacing: 2px; color: var(--bz-accent); }
+.bz-ou__h { margin: 2px 0 6px; font-family: var(--bz-serif); font-size: 15px; color: var(--bz-primary); }
+.bz-ou__lead, .bz-ou__tail { margin: 0 0 6px; font-size: 12px; line-height: 1.7; }
+.bz-ou__tail { margin: 6px 0 0; }
+.bz-ou__list { margin: 0; padding-left: 1.1em; font-size: 12px; line-height: 1.7; }
+@media (max-width: 720px) {
+  .bz-ou__grid { grid-template-columns: 1fr; }
+}
+
 .bz-nxt {
   margin-top: 6px;
   padding: 10px 14px;

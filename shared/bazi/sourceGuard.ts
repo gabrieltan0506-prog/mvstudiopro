@@ -29,7 +29,7 @@
  */
 import { BRANCH_ELEMENT, ELEMENTS, HIDDEN_STEMS, STEM_ELEMENT, tenGod, type Branch, type Element, type Stem } from "./constants";
 import { STEM_COMBINES } from "./relations";
-import { TOMB_MAIN_ELEMENT } from "./strength";
+import { BRANCH_POSITION_WEIGHT, TOMB_MAIN_ELEMENT } from "./strength";
 import type { BaziChart } from "./chart";
 
 export type SourceGuardState = "有" | "弱" | "藏" | "缺";
@@ -41,6 +41,8 @@ export interface SourceGuardOrigin {
   whereZh: string;
   side: "家里" | "外面" | "两边" | "";
   noteZh: string;
+  /** 出处所在的地支（按年月日时排）与各自的地支本位权重（月 50、时 48、年 1、日 1）；虚透为空数组 */
+  branches: Array<{ position: "year" | "month" | "day" | "hour"; branch: string; weight: number }>;
 }
 export interface SourceGuardRow {
   key: "self" | "wealth" | "officer" | "seal";
@@ -179,22 +181,24 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
       const home = idx.some((i) => i >= DAY); const out = idx.some((i) => i < DAY);
       return home && out ? "两边" : home ? "家里" : out ? "外面" : "";
     };
+    const branchesOf = (idx: readonly number[]): SourceGuardOrigin["branches"] =>
+      idx.map((i) => ({ position: ORDER[i]!, branch: ps[i]!.branch, weight: BRANCH_POSITION_WEIGHT[ORDER[i]!] }));
     const noteOf = (sd: SourceGuardOrigin["side"]) => sd === "家里" ? "从自己这边出来的，算自己的" : sd === "外面" ? "从外面出来的，有别人的份" : sd === "两边" ? "一半在外面，一半在自己手上" : "";
     if (t.kind === "branch") {
       const sd = sideOf([t.index]);
-      return { state: "有", whereZh: `${POS_ZH[ORDER[t.index]!]}支${t.char}（它自己）`, side: sd, noteZh: noteOf(sd) };
+      return { state: "有", whereZh: `${POS_ZH[ORDER[t.index]!]}支${t.char}（它自己）`, side: sd, noteZh: noteOf(sd), branches: branchesOf([t.index]) };
     }
     const all = [0, 1, 2, 3];
     let idx = all.filter((i) => (HIDDEN_STEMS[ps[i]!.branch] as readonly string[]).indexOf(t.char) >= 0);
     if (!idx.length) idx = all.filter((i) => TOMB_MAIN_ELEMENT[ps[i]!.branch] === t.element || BRANCH_ELEMENT[ps[i]!.branch] === t.element);
     if (!idx.length) idx = all.filter((i) => HIDDEN_STEMS[ps[i]!.branch].some((h) => STEM_ELEMENT[h] === t.element));
-    if (!idx.length) return { state: "虚", whereZh: "", side: "", noteZh: "虚透，没有出处，等运岁来填实" };
+    if (!idx.length) return { state: "虚", whereZh: "", side: "", noteZh: "虚透，没有出处，等运岁来填实", branches: [] };
     const whereZh = idx.map((i) => {
       const b = ps[i]!.branch;
       return `${POS_ZH[ORDER[i]!]}支${b}${TOMB_MAIN_ELEMENT[b] ? `（从${b}库出）` : ""}`;
     }).join("、");
     const sd = sideOf(idx);
-    return { state: "有", whereZh, side: sd, noteZh: noteOf(sd) };
+    return { state: "有", whereZh, side: sd, noteZh: noteOf(sd), branches: branchesOf(idx) };
   };
 
   const sources = defs.map((d) => (d.target ? find(d.target, prev(d.target.element)) : null));
@@ -231,7 +235,7 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
   return defs.map((d, k): SourceGuardRow => {
     const t = d.target;
     if (!t) {
-      return { key: d.key, labelZh: d.labelZh, char: "", positionZh: "", tenGodZh: "", origin: { state: "虚", whereZh: "", side: "", noteZh: "" }, source: { ...EMPTY, noteZh: `原局天干与地支本气里没有${d.labelZh}` }, guard: { ...EMPTY }, effective: "都缺" };
+      return { key: d.key, labelZh: d.labelZh, char: "", positionZh: "", tenGodZh: "", origin: { state: "虚", whereZh: "", side: "", noteZh: "", branches: [] }, source: { ...EMPTY, noteZh: `原局天干与地支本气里没有${d.labelZh}` }, guard: { ...EMPTY }, effective: "都缺" };
     }
     const source = side(t, sources[k] ?? null, prev(t.element));
     const guard = guardOf(t);

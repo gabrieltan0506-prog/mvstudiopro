@@ -25,6 +25,7 @@ import {
   InsideOutsideBody,
   MarkedText,
   NextHint,
+  DistinctiveNote,
   BaziAdminViewContext,
   PointsBody,
   WorkingsBody,
@@ -142,6 +143,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
                   <p className="bz-p"><MarkedText text={frame.imagery.leadZh} /></p>
                   <ImageryCards cards={frame.imagery.cards} />
                   <p className="bz-p"><Highlight><MarkedText text={frame.imagery.keyLineZh} /></Highlight></p>
+                  <DistinctiveNote />
                   <NextHint frame={frame} sectionKey="imagery" warnSource={frame.imagery} />
                 </>
               )}
@@ -182,7 +184,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         footerZh: "承载 · 旺点 · 贵点",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="承载 · 旺点 · 贵点" />
+            <SectionHeader index={page.index} titleZh="承载 · 旺点 · 贵点" distinctiveKey="points" />
             <PointsBody frame={frame!} chart={data.chart} />
           </>
         ),
@@ -258,7 +260,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         footerZh: "做功：钱和名分怎么来，毛病在哪",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="做功：钱和名分怎么来，毛病在哪" />
+            <SectionHeader index={page.index} titleZh="做功：钱和名分怎么来，毛病在哪" distinctiveKey="workings" />
             <WorkingsBody frame={frame!} chart={data.chart} />
           </>
         ),
@@ -268,7 +270,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         footerZh: "家里 · 家外",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="家里 · 家外" />
+            <SectionHeader index={page.index} titleZh="家里 · 家外" distinctiveKey="inside-outside" />
             <InsideOutsideBody frame={frame!} chart={data.chart} />
           </>
         ),

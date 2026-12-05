@@ -4,12 +4,12 @@
  * 文字段落取报告框架（frame）。旧单缺新字段时退回旧表，不报错。
  */
 import type { ReactNode } from "react";
-import type { BaziChartSummary, BaziKeyCard, BaziReportFrame } from "@shared/baziDiagnosis";
+import { BAZI_SOURCE_GUARD_TITLE_ZH, type BaziChartSummary, type BaziKeyCard, type BaziReportFrame } from "@shared/baziDiagnosis";
 import { buildWorkingsRouteSvg } from "@shared/baziWorkingsRoute";
 import { buildBranchForceSvg, buildHouseSvg, combinedFromStructure, elementPlacements, placementCellZh } from "@shared/baziReportCharts";
 import { reportChartThemeOf, resolveBaziPalette } from "./palettes";
 import { KeyLineBar, PaletteCard, ReportTable } from "./blocks";
-import { MarkedText, NextHint, SourceGuardBody } from "./marked";
+import { DistinctiveTag, MarkedText, NextHint, SourceGuardBody } from "./marked";
 import { ELEMENT_FORCE_HEAD_ZH, ELEMENT_FORCE_NOTE_ZH, elementBranchForce, elementForceCellZh } from "./elementForce";
 
 /** 正文里 keyZh 那一句加底色标注；亮点 / 警告记号一并渲染 */
@@ -25,7 +25,7 @@ function What({ children }: { children: ReactNode }) {
 function Figure({ titleZh, svg, name }: { titleZh: string; svg: string; name: string }) {
   return (
     <figure className="bz-fig" data-guoxue-figure={name}>
-      <figcaption className="bz-fig__title">{titleZh}</figcaption>
+      <figcaption className="bz-fig__title">{titleZh}<DistinctiveTag k={`figure:${name}`} /></figcaption>
       <div className="bz-fig__svg" dangerouslySetInnerHTML={{ __html: svg }} />
     </figure>
   );
@@ -91,8 +91,8 @@ export function PointsBody({ frame, chart, hideSourceGuard }: { frame: BaziRepor
       {frame.pointsSummaryZh && <p className="bz-p"><strong>层次由何而定：</strong><MarkedText text={frame.pointsSummaryZh} /></p>}
       <NextHint frame={frame} sectionKey="points" warnSource={[frame.strongPoints, frame.noblePoints, frame.pointsSummaryZh, frame.elementNotes]} />
       {!hideSourceGuard && frame.sourceGuard?.rows?.length ? (
-        <section className="bz-stack bz-sg" aria-label="源头 · 护卫">
-          <h3 className="bz-sg__title">源头 · 护卫</h3>
+        <section className="bz-stack bz-sg" aria-label={BAZI_SOURCE_GUARD_TITLE_ZH}>
+          <h3 className="bz-sg__title">{BAZI_SOURCE_GUARD_TITLE_ZH}<DistinctiveTag k="source-guard" /></h3>
           <SourceGuardBody block={frame.sourceGuard} />
           <NextHint frame={frame} sectionKey="source-guard" warnSource={frame.sourceGuard} />
         </section>

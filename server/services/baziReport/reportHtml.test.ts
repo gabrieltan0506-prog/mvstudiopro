@@ -316,7 +316,7 @@ describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告
     expect(kinds.indexOf("source-guard")).toBe(kinds.indexOf("points") + 1);
     const html = renderBaziReportHtml(view);
     const sec = html.slice(html.indexOf('data-bz-kind="source-guard"'), html.indexOf("</section>", html.indexOf('data-bz-kind="source-guard"')));
-    expect(sec).toContain('data-bz-title="源头 · 护卫"');
+    expect(sec).toContain('data-bz-title="出处 · 源头 · 护卫（庇佑）"');
     expect(sec).toContain('data-bz-sg-rows="4"');
     for (const st of ["有", "藏", "缺"]) expect(sec).toContain(`data-bz-sg-state="${st}"`);
     expect(sec).toContain('stroke-dasharray="6 4"');
@@ -342,7 +342,7 @@ describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告
     expect(withHint).toEqual(["imagery", "points", "source-guard", "workings", "topic-wealth"]);
     const points = sections.find((s) => s.kind === "points")!;
     expect(points.blocks[points.blocks.length - 1]).toContain('data-bz-next="points"');
-    expect(points.blocks[points.blocks.length - 1]).toContain("<b>源头 · 护卫</b>");
+    expect(points.blocks[points.blocks.length - 1]).toContain("<b>出处 · 源头 · 护卫</b>");
     const wealth = sections.find((s) => s.kind === "topic-wealth")!;
     expect(wealth.blocks[wealth.blocks.length - 1]).toContain('<b class="bz-mk bz-gd">有进账</b>');
   });
@@ -354,5 +354,37 @@ describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告
     expect(html).toContain("<td>月支卯 50</td>");
     expect(html).toContain("<td>时支酉 48</td>");
     expect(html).toContain("<td>不计分（只在天干、藏干）</td>");
+  });
+});
+
+describe("出处怎么用三张卡与「特有」标签", () => {
+  const base = demoBaziView();
+  const view = { ...base, frame: { ...base.frame!, ...demoBaziV5Extras() } };
+  const html = renderBaziReportHtml(view);
+
+  it("有出处事实时，图下出「出处怎么用：三件事」三张卡；节标题是出处 · 源头 · 护卫（庇佑）", () => {
+    expect(html).toContain('data-bz-kind="origin-use"');
+    expect(html).toContain('data-bz-ou="owner"');
+    expect(html).toContain('data-bz-ou="size"');
+    expect(html).toContain('data-bz-ou="real"');
+    expect(html).toContain("出处 · 源头 · 护卫（庇佑）");
+    expect(html).toContain("ORIGIN / SOURCE / GUARD");
+  });
+
+  it("旧报告的行没有出处字段：不出三张卡，不报错", () => {
+    const extras = demoBaziV5Extras();
+    const rows = extras.sourceGuard!.rows.map(({ origin: _o, ...r }) => r);
+    const old = renderBaziReportHtml({ ...base, frame: { ...base.frame!, ...extras, sourceGuard: { ...extras.sourceGuard!, rows } } });
+    expect(old).not.toContain('data-bz-kind="origin-use"');
+  });
+
+  it("特有标签：出处源头护卫、承载旺点贵点、家里家外、做功的节标题，地支位置的力气图，可能事件应期，开头有一句说明", () => {
+    for (const k of ["source-guard", "points", "inside-outside", "workings", "figure:branch-force", "timing"]) expect(html).toContain(`data-bz-tf="${k}"`);
+    expect(html).toContain('data-bz-kind="distinctive-note"');
+    expect(html).toContain("是这份报告独有的看法");
+  });
+
+  it("不标的地方：先看这个局、原局结构、多线合看的节标题不出标签；只登记不显示的两项不出标签", () => {
+    for (const k of ["imagery", "structure", "cross", "intro", "rule:unstable-combine", "rule:palette-cover"]) expect(html).not.toContain(`data-bz-tf="${k}"`);
   });
 });

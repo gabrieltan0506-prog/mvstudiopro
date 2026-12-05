@@ -33,6 +33,12 @@ import {
   type BaziTopic,
   type BaziTopicSection,
   type BaziYearScore,
+  BAZI_DISTINCTIVE_LABEL_ZH,
+  BAZI_DISTINCTIVE_NOTE_ZH,
+  BAZI_SOURCE_GUARD_TITLE_EN,
+  BAZI_SOURCE_GUARD_TITLE_ZH,
+  buildBaziOriginUseCards,
+  isBaziDistinctive,
 } from "../../../shared/baziDiagnosis";
 // 配色与版式小工具直接取组件库的纯 .ts（不含 React / CSS），与结果页同一真源
 import { BAZI_LEVEL_LABEL_ZH, paletteCssVars, reportChartThemeOf, resolveBaziPalette, type BaziPaletteTokens } from "../../../client/src/components/guoxue/report/palettes";
@@ -134,8 +140,13 @@ function yearRange(years: number[]): string {
 
 type Section = { kind: string; label: string; num?: string; titleZh: string; en: string; blocks: string[] };
 
+/** 「特有」小标签：key 在 BAZI_DISTINCTIVE_KEYS 里才出（节的 kind、structure:<组>、figure:<名>、timing） */
+function distinctiveTag(key: string | null | undefined): string {
+  return key && isBaziDistinctive(key) ? `<span class="bz-tf bz-sans" data-bz-tf="${e(key)}">${e(BAZI_DISTINCTIVE_LABEL_ZH)}</span>` : "";
+}
+
 function head(s: Section): string {
-  return `<header class="bz-head"><span class="bz-num bz-sans">${e(s.num || "")}</span><h2 class="bz-title">${e(s.titleZh)}</h2><span class="bz-en bz-sans">${e(s.en)}</span></header>`;
+  return `<header class="bz-head"><span class="bz-num bz-sans">${e(s.num || "")}</span><h2 class="bz-title${Array.from(stripBaziMarks(s.titleZh)).length > 11 ? " bz-title-long" : ""}">${e(s.titleZh)}${distinctiveTag(s.kind)}</h2><span class="bz-en bz-sans">${e(s.en)}</span></header>`;
 }
 
 function card(label: string, title: string, text: string, extraClass = ""): string {
@@ -153,12 +164,12 @@ function banner(text: string, tag?: string): string {
   return `<div class="bz-block bz-banner"><span class="bz-banner-text">${m(text)}</span>${tag ? `<span class="bz-banner-tag bz-sans">${e(spaced(tag))}</span>` : ""}</div>`;
 }
 
-function table(headers: string[], rows: { cells: string[]; highlight?: boolean; strongFirst?: boolean }[], caption?: { label: string; sub?: string }, widths?: string[], extraClass = ""): string {
+function table(headers: string[], rows: { cells: string[]; highlight?: boolean; strongFirst?: boolean; firstTagHtml?: string }[], caption?: { label: string; sub?: string }, widths?: string[], extraClass = ""): string {
   if (!rows.length) return "";
   const colgroup = widths ? `<colgroup>${widths.map((w) => `<col style="width:${w}">`).join("")}</colgroup>` : "";
   const cap = caption ? `<caption class="bz-caption bz-sans"><b>${e(spaced(caption.label))}</b>${caption.sub ? `<span>${e(caption.sub)}</span>` : ""}</caption>` : "";
   return `<table class="bz-block bz-table bz-sans${extraClass ? ` ${extraClass}` : ""}" data-bz-split="rows">${cap}${colgroup}<thead><tr>${headers.map((h) => `<th>${e(h)}</th>`).join("")}</tr></thead><tbody>${rows
-    .map((r) => `<tr${r.highlight ? ' class="bz-row-hl"' : ""}>${r.cells.map((c, i) => `<td${i === 0 && r.strongFirst ? ' class="bz-td-strong"' : ""}>${i === 0 && r.strongFirst ? e(c) : m(c)}</td>`).join("")}</tr>`)
+    .map((r) => `<tr${r.highlight ? ' class="bz-row-hl"' : ""}>${r.cells.map((c, i) => `<td${i === 0 && r.strongFirst ? ' class="bz-td-strong"' : ""}>${i === 0 && r.strongFirst ? e(c) + (c ? r.firstTagHtml ?? "" : "") : m(c)}</td>`).join("")}</tr>`)
     .join("")}</tbody></table>`;
 }
 
@@ -287,6 +298,7 @@ function imagerySection(frame: BaziReportFrame): Section | null {
   const cs = (im.cards || []).map((c) => card(c.nameZh, c.basisZh, c.textZh));
   if (cs.length) blocks.push(cards(cs, cs.length === 4 ? 2 : cs.length >= 3 ? 3 : cs.length));
   if (im.keyLineZh) blocks.push(banner(im.keyLineZh, "取象"));
+  blocks.push(`<p class="bz-block bz-tf-note bz-sans" data-bz-kind="distinctive-note" data-bz-split="none"><span class="bz-tf">${e(BAZI_DISTINCTIVE_LABEL_ZH)}</span>${e(BAZI_DISTINCTIVE_NOTE_ZH)}</p>`);
   return { kind: "imagery", label: "先看这个局", titleZh: "先看这个局", en: "THE IMAGE", blocks };
 }
 
@@ -304,8 +316,8 @@ function keyCard(label: string, c: BaziKeyCard, cls = ""): string {
   return `<div class="bz-card ${cls}"><div class="bz-card-label bz-sans">${e(spaced(label))}</div><div class="bz-card-title">${e(c.titleZh)}</div><div class="bz-card-text">${hlText(c.textZh, c.keyZh)}</div></div>`;
 }
 
-function figure(title: string, svg: string): string {
-  return `<div class="bz-block bz-fig"><div class="bz-fig-title">${e(title)}</div>${svg}</div>`;
+function figure(title: string, svg: string, distinctiveKey?: string): string {
+  return `<div class="bz-block bz-fig"><div class="bz-fig-title">${e(title)}${distinctiveTag(distinctiveKey)}</div>${svg}</div>`;
 }
 
 type ChartPillars = { year: string; month: string; day: string; hour: string };
@@ -323,7 +335,7 @@ function pointsSection(frame: BaziReportFrame, view: BaziDiagnosisView, t: BaziP
   blocks.push(what("这一页说：你的本钱放在哪（承载）、盘里力气最大的位置（旺点）、决定你能走多高的那个字（贵点）。"));
   if (pc) blocks.push(`<div class="bz-block bz-cards" style="grid-template-columns:repeat(3,minmax(0,1fr))">${keyCard("承载：你的本钱", pc.carrier)}${keyCard("旺点：力气最大的位置", pc.strong)}${keyCard("贵点：决定能走多高", pc.noble)}</div>`);
   if (pillars) {
-    blocks.push(figure("旺点：地支位置的力气", buildBranchForceSvg(pillars, view.chart?.natalStructure, theme)));
+    blocks.push(figure("旺点：地支位置的力气", buildBranchForceSvg(pillars, view.chart?.natalStructure, theme), "figure:branch-force"));
     const notes = new Map((frame.elementNotes ?? []).map((x) => [x.element, x.textZh]));
     // 力量按引擎口径：只算地支本位（月 50、时 48、年 1、日 1），天干与藏干不计分
     const force = elementBranchForce(pillars);
@@ -361,6 +373,16 @@ function sourceGuardSection(frame: BaziReportFrame, t: BaziPaletteTokens): Secti
   const blocks: string[] = [what(hasOrigin ? SOURCE_GUARD_INTRO_ZH : SOURCE_GUARD_INTRO_NO_ORIGIN_ZH)];
   if (sg.leadZh) blocks.push(`<p class="bz-p" data-bz-split="none">${m(sg.leadZh)}</p>`);
   blocks.push(`<div class="bz-block bz-fig bz-sg-fig" data-bz-kind="source-guard-chart">${buildSourceGuardSvg({ ...sg, rows }, t)}</div>`);
+  // 出处怎么用：三件事（存档里有就用存档的，没有就按行里的出处事实现算；旧报告没有出处事实时不出）
+  const ou = Array.isArray(sg.originUse) && sg.originUse.length ? sg.originUse : buildBaziOriginUseCards(rows);
+  if (ou.length) {
+    // 小标题与三张卡同一块，免得标题孤悬页尾
+    blocks.push(
+      `<div class="bz-block bz-ou-wrap" data-bz-kind="origin-use"><div class="bz-fig-title">${e("出处怎么用：三件事")}</div><div class="bz-cards bz-ou" style="grid-template-columns:repeat(3,minmax(0,1fr))">${ou
+        .map((c) => `<div class="bz-card" data-bz-ou="${e(c.key)}"><div class="bz-card-label bz-sans">${e(c.kZh)}</div><div class="bz-card-title">${e(c.titleZh)}</div><div class="bz-card-text">${e(c.leadZh)}</div><ul class="bz-ou-list">${c.linesZh.map((l) => `<li>${e(l)}</li>`).join("")}</ul>${c.tailZh ? `<div class="bz-card-text bz-ou-tail">${e(c.tailZh)}</div>` : ""}</div>`)
+        .join("")}</div></div>`,
+    );
+  }
   const cell = (side: (typeof rows)[number]["source"]) => `<td${side.state === "缺" ? ' class="bz-td-miss"' : ""}>${escapeHtml(sourceGuardCellZh(side))}</td>`;
   const body = rows
     .map((r) => {
@@ -373,7 +395,7 @@ function sourceGuardSection(frame: BaziReportFrame, t: BaziPaletteTokens): Secti
     `<table class="bz-block bz-table bz-sans bz-table-dense" data-bz-split="rows" data-bz-kind="source-guard-table"><colgroup>${(hasOrigin ? ["10%", "18%", "11%", "11%", "10%", "24%", "16%"] : ["11%", "13%", "13%", "12%", "31%", "20%"]).map((w) => `<col style="width:${w}">`).join("")}</colgroup><thead><tr>${(hasOrigin ? ["对象", "出处", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"] : ["对象", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"]).map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`,
   );
   if (sg.closingZh) blocks.push(`<p class="bz-p" data-bz-split="none"><b>怎么用这一页：</b>${m(sg.closingZh)}</p>`);
-  return { kind: "source-guard", label: "源头 · 护卫", titleZh: "源头 · 护卫", en: "SOURCE / GUARD", blocks };
+  return { kind: "source-guard", label: "出处 · 源头 · 护卫", titleZh: BAZI_SOURCE_GUARD_TITLE_ZH, en: BAZI_SOURCE_GUARD_TITLE_EN, blocks };
 }
 
 /** 化解指引：解法不进报告，只指到文末「订制化解析与化解」联系卡（内部链接） */
@@ -414,7 +436,7 @@ function timingBlocks(points: BaziTimingPoint[] | undefined): string[] {
   const list = (points || []).filter((p) => p && String(p.whenZh || "").trim());
   if (!list.length) return [];
   const sorted = list.slice().sort((a, b) => a.year - b.year);
-  const head = `<div class="bz-caption bz-sans"><b>${e(spaced("可能事件应期"))}</b></div>`;
+  const head = `<div class="bz-caption bz-sans"><b>${e(spaced("可能事件应期"))}</b>${distinctiveTag("timing")}</div>`;
   return sorted.map(
     (p, i) => `<div class="bz-block bz-tl${i === 0 ? " bz-tl-first" : ""}${i === sorted.length - 1 ? " bz-tl-last" : ""}" data-bz-kind="timing-point">${i === 0 ? head : ""}${timingItem(p)}</div>`,
   );
@@ -485,7 +507,7 @@ function crossSection(frame: BaziReportFrame, t: BaziPaletteTokens): Section | n
 /** 原局结构：全部类别逐行列出，没有的写「无」（盘面之后、分项之前） */
 function structureSection(structure: BaziNatalStructure | undefined, chart: BaziChartSummary | undefined): Section | null {
   if (!structure?.groups?.length) return null;
-  const rows = flattenStructure(structure.groups).map((r) => ({ cells: [r.groupStart ? r.groupZh : "", r.labelZh, r.membersZh, r.sideZh, r.stateZh, r.noteZh], strongFirst: true }));
+  const rows = flattenStructure(structure.groups).map((r) => ({ cells: [r.groupStart ? r.groupZh : "", r.labelZh, r.membersZh, r.sideZh, r.stateZh, r.noteZh], strongFirst: true, firstTagHtml: distinctiveTag(r.groupKey ? `structure:${r.groupKey}` : null) }));
   const blocks: string[] = [];
   if (chart) blocks.push(`<p class="bz-p" data-bz-split="none">${e([chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour].join("　"))}　· 日主${e(chart.dayMaster)}。日柱、时柱为家里，年柱、月柱为家外。</p>`);
   blocks.push(table(["类别", "关系", "哪几柱哪几字", "家里 / 家外", "隔位 · 生效", "说明"], rows, undefined, ["15%", "17%", "19%", "10%", "15%", "24%"], "bz-table-dense"));
@@ -682,6 +704,16 @@ html, body { margin:0; padding:0; background:#fff; -webkit-print-color-adjust:ex
 .bz-td-miss { color:var(--bz-muted) !important; }
 .bz-td-note { color:var(--bz-muted); font-size:0.92em; }
 .bz-sg-fig svg { width:100%; height:auto; display:block; }
+.bz-title-long { font-size:17pt; letter-spacing:0.04em; }
+.bz-head .bz-en { white-space:nowrap; flex-shrink:0; }
+.bz-ou-wrap { break-inside:avoid; margin:2mm 0 5mm; }
+.bz-ou-wrap .bz-cards { margin:0; }
+.bz-tf { display:inline-block; margin-left:2mm; padding:0 1.2mm; border:0.2mm solid var(--bz-accent); border-radius:0.5mm; color:var(--bz-accent); font-size:6.6pt; font-weight:500; line-height:3.6mm; letter-spacing:0.08em; vertical-align:middle; white-space:nowrap; }
+.bz-tf-note { margin:2mm 0 0; font-size:8pt; line-height:1.7; color:var(--bz-muted); }
+.bz-tf-note .bz-tf { margin:0 1.6mm 0 0; }
+.bz-ou .bz-card { border-top-color:var(--bz-accent); }
+.bz-ou-list { margin:1.5mm 0 0; padding-left:1.1em; font-size:8.4pt; line-height:1.7; color:inherit; }
+.bz-ou-tail { margin-top:1.5mm; }
 .bz-nxt { margin:4mm 0 2mm; padding:2.6mm 4mm; background:var(--bz-primary-soft); border-left:0.8mm solid var(--bz-accent); break-inside:avoid; }
 .bz-nxt-head { font-size:10pt; color:var(--bz-primary); }
 .bz-nxt-head b { font-weight:600; }

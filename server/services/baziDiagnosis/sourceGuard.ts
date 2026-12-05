@@ -10,7 +10,8 @@
  */
 import { z } from "zod";
 import { sourceGuardOf, type BaziChart, type SourceGuardRow, type SourceGuardSide } from "../../../shared/bazi";
-import type { BaziSourceGuardBlock, BaziSourceGuardRow } from "../../../shared/baziDiagnosis";
+import { buildBaziOriginUseCards, type BaziOriginMove, type BaziSourceGuardBlock, type BaziSourceGuardRow } from "../../../shared/baziDiagnosis";
+import type { YearContext } from "../../../shared/bazi";
 import { sanitizeMarks, stripMarks, normalizeWording } from "./marks";
 
 export type { SourceGuardRow, SourceGuardSide };
@@ -74,7 +75,7 @@ export function sourceGuardPayload(rows: readonly SourceGuardRow[]) {
 }
 
 /** 这一节给模型的字段写法（拼进报告框架指令；输入里没有 chart.sourceGuard 时模型不写这个字段） */
-export const SOURCE_GUARD_INSTRUCTIONS_ZH = `7. sourceGuard「源头 · 护卫」（输入 chart.sourceGuard 不为空时才写，否则不要这个字段）：输入已经把自身、财、官、印四项各自的出处（这个字由哪个地支所出）、源头（生它的字）与护卫（它生出来、能替它挡住来克它之字的字）判好。出处照输入写，用大白话说清「是自己的还是有别人的份」：从自己这边（日、时）出来的算自己的；从外面（年、月）出来的有别人的份；两边都有的，一半在外面、一半在自己手上；写「虚」的是虚透、没有出处，要等运岁来填实。源头和护卫不是在办事，是雨天的伞、打开的水龙头那样的关系：伞在不在、水龙头开没开，只说有没有、强不强，不要用「算不算做功」「起不起作用」来说它。源头分四档：相连的天干或同一柱的地支＝有；隔着柱＝「有源头，力量弱」；只在同柱藏干里＝藏着、不显；都没有＝缺。护卫是它生出来的字：只要在八个字（四个天干、四个地支）里就算有，隔着柱也算；天干的护卫要透出来才算（只藏在地支里的不算，输入已记为缺），地支自己藏的字只保它自己不被制绝。这些事实一个字都不许改：不许把「缺」「虚」写成有，不许把「弱」「藏」写成稳稳地有，也不许另找别的字来补。你只写：
+export const SOURCE_GUARD_INSTRUCTIONS_ZH = `7. sourceGuard「出处 · 源头 · 护卫」（输入 chart.sourceGuard 不为空时才写，否则不要这个字段）：输入已经把自身、财、官、印四项各自的出处（这个字由哪个地支所出）、源头（生它的字）与护卫（它生出来、能替它挡住来克它之字的字）判好。出处是这份报告的特色，照输入写，每一行的 meaningZh 开头先用大白话点出「是自己的还是有别人的份」：从自己这边（日、时）出来的算自己的；从外面（年、月）出来的有别人的份；两边都有的，一半在外面、一半在自己手上；写「虚」的是虚透、没有出处，要等运岁来填实。源头和护卫不是在办事，是雨天的伞、打开的水龙头那样的关系：伞在不在、水龙头开没开，只说有没有、强不强，不要用「算不算做功」「起不起作用」来说它。源头分四档：相连的天干或同一柱的地支＝有；隔着柱＝「有源头，力量弱」；只在同柱藏干里＝藏着、不显；都没有＝缺；斜对着的字（相邻的柱，但一个在上排、一个在下排）之间不论生克，只当隔着柱的源头，记「力量弱」。护卫是它生出来的字：只要在八个字（四个天干、四个地支）里就算有，隔着柱也算；天干的护卫要透出来才算（只藏在地支里的不算，输入已记为缺），地支自己藏的字只保它自己不被制绝。这些事实一个字都不许改：不许把「缺」「虚」写成有，不许把「弱」「藏」写成稳稳地有，也不许另找别的字来补。你只写：
    - leadZh 引子（≤160 字）：一两句说这四样里哪样稳、哪样要自己守；
    - rows：对输入 chart.sourceGuard 的每一行各写一条 {"key", "meaningZh", "yearsZh"}，key 照抄输入、一行不能少也不能多；meaningZh（≤200 字）用大白话说这一行对命主意味着什么（出处在家里的是自己的、在外面的有别人的份，先点一句；有源头有护卫的，放心去用；源头隔着柱的，写「有源头，力量弱」，后劲有但不足；缺源头的，后劲要自己养；缺护卫的，来克的字一到就直接受伤；都缺的，要明写「源头、护卫都缺」并说该怎么守）；yearsZh（≤120 字）只写输入年份范围内哪一年、哪个字来了对这一行有影响（依据 chart.years 的流年、大运干支与命中结论），范围内没有就写「这几年安稳」，范围外的年份不写；
    - closingZh 收尾（≤160 字）：怎么用这一页——有的放心用，缺的自己补、自己守。`;
@@ -154,4 +155,34 @@ export function acceptSourceGuard(
   const leadZh = say("sourceGuard.leadZh", out.leadZh, true) ?? defaultSourceGuardLeadZh(rows);
   const closingZh = say("sourceGuard.closingZh", out.closingZh, true);
   return { leadZh, rows: merged, ...(closingZh ? { closingZh } : {}) };
+}
+
+
+const NATAL_POSITIONS: readonly string[] = ["year", "month", "day", "hour"];
+
+/**
+ * 范围内哪一年的流年冲、穿到了原局地支（只取生效的六冲与穿；流年一方须是 annual）。
+ * 只给事实，由 buildBaziOriginUseCards 对上各行出处所在的地支。years 取不到关系数据时返回空数组。
+ */
+export function originMovesOf(years: readonly YearContext[] | undefined): BaziOriginMove[] {
+  const out: BaziOriginMove[] = [];
+  for (const y of years ?? []) {
+    try {
+      for (const r of y.relations?.branches ?? []) {
+        if ((r.type !== "sixClash" && r.type !== "harm") || r.effective === false || r.members.length !== 2) continue;
+        const flow = r.members.find((m) => m.position === "annual");
+        const natal = r.members.find((m) => NATAL_POSITIONS.indexOf(String(m.position)) >= 0);
+        if (!flow || !natal) continue;
+        out.push({ year: y.year, ganzhiZh: String(y.annual?.ganzhi ?? ""), relationZh: r.type === "sixClash" ? "冲" : "穿", position: natal.position as BaziOriginMove["position"], branch: natal.char });
+      }
+    } catch { /* 这一年的关系取不到就跳过 */ }
+  }
+  return out;
+}
+
+/** 给这一节补上「出处怎么用：三件事」三张卡（代码生成，不调模型）；行里没有出处事实时原样返回 */
+export function withOriginUse(section: SourceGuardSection | undefined, years: readonly YearContext[] | undefined): SourceGuardSection | undefined {
+  if (!section) return section;
+  const cards = buildBaziOriginUseCards(section.rows, originMovesOf(years));
+  return cards.length ? { ...section, originUse: cards } : section;
 }

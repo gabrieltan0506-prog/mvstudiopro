@@ -3,7 +3,7 @@
  */
 import { BAZI_GRID_COLUMN_LABEL_ZH, type BaziMonthGridYear, type BaziGridColumn, type BaziNatalStructure, type BaziWorkingAction, type BaziWorkingDetail } from "@shared/baziDiagnosis";
 import { flattenStructure, monthGridCellLines } from "./layout";
-import { MarkedText } from "./marked";
+import { DistinctiveTag, MarkedText } from "./marked";
 
 export interface NatalStructureTableProps {
   structure: BaziNatalStructure;
@@ -40,6 +40,7 @@ export function NatalStructureTable({ structure }: NatalStructureTableProps) {
               {r.groupStart && (
                 <th scope="rowgroup" rowSpan={r.groupSize} className="bz-table__name">
                   {r.groupZh}
+                  <DistinctiveTag k={r.groupKey ? `structure:${r.groupKey}` : null} />
                 </th>
               )}
               <td className="bz-table__basis">{r.labelZh}</td>

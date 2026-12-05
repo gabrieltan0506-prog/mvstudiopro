@@ -56,7 +56,7 @@ export { ContactCard, TimingPoints, type ContactCardProps, type ContactService, 
 export { flattenStructure, formatTimingDates, monthGridCellLines, toRoman, yearZh } from "./layout";
 export { MonthGridTable, NatalStructureTable, WorkingsTables, type MonthGridTableProps, type NatalStructureTableProps, type WorkingsTablesProps } from "./structure";
 export { InsideOutsideBody, KeyText, PointsBody, WorkingsBody } from "./threePages";
-export { BaziAdminViewContext, MarkedText, NextHint, RemedyHint, SourceGuardBody, hasWarnMark } from "./marked";
+export { BaziAdminViewContext, DistinctiveNote, DistinctiveTag, MarkedText, NextHint, OriginUseCards, RemedyHint, SourceGuardBody, hasWarnMark, originUseCardsOf } from "./marked";
 export { baziGood, baziWarn, hasBaziMarks, markedSegments, markedSentences, parseBaziMarks, stripBaziMarks, type BaziMarkKind, type BaziMarkSegment } from "./marks";
 export { buildSourceGuardSvg, sourceGuardCellZh, sourceGuardEffectKind } from "./sourceGuardSvg";
 export { BAZI_ELEMENTS_ZH, baziPairTemplateId } from "./palettes";

@@ -167,6 +167,8 @@ export interface StructureTableRow {
   /** 类别，如「地支合 · 六合」 */
   groupZh: string;
   /** 本类第一行（展示时类别只写一次） */
+  /** 组的 key（如 hiddenCombine、selfCombine、tomb；查「特有」标签用；旧数据可能没有） */
+  groupKey?: string;
   groupStart: boolean;
   /** 本类行数（合并单元格用） */
   groupSize: number;
@@ -182,17 +184,17 @@ export interface StructureTableRow {
  * 原局结构 → 表格行：每类至少一行，没有的类别写「无」（带补充说明），不省略类别。
  * 隔位与生效合成一栏：「相邻 · 生效」；「—」的部分不写。
  */
-export function flattenStructure(groups: readonly { familyZh: string; titleZh: string; rows: readonly { labelZh: string; membersZh: string; sideZh: string; distanceZh: string; statusZh: string; noteZh?: string }[]; emptyNoteZh?: string }[]): StructureTableRow[] {
+export function flattenStructure(groups: readonly { key?: string; familyZh: string; titleZh: string; rows: readonly { labelZh: string; membersZh: string; sideZh: string; distanceZh: string; statusZh: string; noteZh?: string }[]; emptyNoteZh?: string }[]): StructureTableRow[] {
   const out: StructureTableRow[] = [];
   for (const g of groups) {
     const groupZh = g.familyZh === g.titleZh ? g.titleZh : `${g.familyZh} · ${g.titleZh}`;
     if (!g.rows.length) {
-      out.push({ groupZh, groupStart: true, groupSize: 1, labelZh: "无", membersZh: g.emptyNoteZh ?? "", sideZh: "", stateZh: "", noteZh: "" });
+      out.push({ groupZh, groupKey: g.key, groupStart: true, groupSize: 1, labelZh: "无", membersZh: g.emptyNoteZh ?? "", sideZh: "", stateZh: "", noteZh: "" });
       continue;
     }
     g.rows.forEach((r, i) => {
       const state = [r.distanceZh, r.statusZh].filter((x) => x && x !== "—").join(" · ");
-      out.push({ groupZh, groupStart: i === 0, groupSize: g.rows.length, labelZh: r.labelZh, membersZh: r.membersZh, sideZh: r.sideZh === "—" ? "" : r.sideZh, stateZh: state, noteZh: r.noteZh ?? "" });
+      out.push({ groupZh, groupKey: g.key, groupStart: i === 0, groupSize: g.rows.length, labelZh: r.labelZh, membersZh: r.membersZh, sideZh: r.sideZh === "—" ? "" : r.sideZh, stateZh: state, noteZh: r.noteZh ?? "" });
     });
   }
   return out;

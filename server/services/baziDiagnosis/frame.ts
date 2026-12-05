@@ -31,7 +31,7 @@ import { hitViewsFor, luckHalfZhOf } from "./prompts";
 import { activeLuckOf, type LuckPeriodBrief } from "./input";
 import { assertCleanText, assertKnownRelations, cleanRelationText } from "./validate";
 import { BAZI_MARK_RULE_ZH, normalizeWording, sanitizeMarks, stripMarks } from "./marks";
-import { SOURCE_GUARD_INSTRUCTIONS_ZH, SOURCE_GUARD_SHAPE_ZH, acceptSourceGuard, sourceGuardOutputSchema, sourceGuardPayload, sourceGuardRowsOf, type SourceGuardRow } from "./sourceGuard";
+import { SOURCE_GUARD_INSTRUCTIONS_ZH, SOURCE_GUARD_SHAPE_ZH, acceptSourceGuard, sourceGuardOutputSchema, withOriginUse, sourceGuardPayload, sourceGuardRowsOf, type SourceGuardRow } from "./sourceGuard";
 import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, combinedFromStructure, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
@@ -428,7 +428,7 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
   const luck = ctx.summary.luckGanzhi;
   const yrs = ctx.summary.years;
   // 源头 · 护卫：四行事实取引擎，模型只补意义与年份（对不上就只用事实）
-  const sourceGuard = acceptSourceGuard(ctx.sourceGuardRows ?? sourceGuardRowsOf(ctx.chart), o.sourceGuard, soft);
+  const sourceGuard = withOriginUse(acceptSourceGuard(ctx.sourceGuardRows ?? sourceGuardRowsOf(ctx.chart), o.sourceGuard, soft), ctx.years);
   const frame: BaziReportFrame = {
     cover: {
       kickerZh: luck.length ? `命理细断 · ${luck[0]}大运` : "命理细断",

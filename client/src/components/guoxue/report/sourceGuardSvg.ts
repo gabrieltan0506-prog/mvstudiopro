@@ -19,7 +19,7 @@ export function clipZh(text: string, max: number): string {
 
 /** 节首的白话说明：三样各是什么（出处、源头、护卫）；旧报告没有出处时只说后两样 */
 export const SOURCE_GUARD_INTRO_ZH =
-  "这一页说：自身、财、官、印四样，各看三件事。出处＝这个字是从哪儿来的：从自己这边（日、时）出来的算自己的，从外面（年、月）出来的有别人的份；出处有多大，它的量就有多大；没有出处的是虚的，要等运岁来填实。源头＝谁在后面生它，像打开的水龙头。护卫＝它生出来、能替它挡的字，像雨天的伞。缺的就写缺。";
+  "这一页说：自身、财、官、印四样，各看三件事。出处＝这个字是从哪儿来的：从自己这边（日、时）出来的算自己的，从外面（年、月）出来的有别人的份；出处有多大，它的量就有多大；没有出处的是虚的，要等运岁来填实。源头＝谁在后面生它，像打开的水龙头；隔着柱、斜对着（相邻的柱，一个在上排、一个在下排）的字不论生克，只算「有源头，力量弱」。护卫＝它生出来、能替它挡的字，像雨天的伞。缺的就写缺。";
 export const SOURCE_GUARD_INTRO_NO_ORIGIN_ZH =
   "这一页说：自身、财、官、印四样，各自有没有「源头」（谁在后面生它，像打开的水龙头）和「护卫」（它生出来、能替它挡的字，像雨天的伞）。缺的就写缺。";
 
@@ -103,7 +103,7 @@ export function buildSourceGuardSvg(block: BaziSourceGuardBlock | null | undefin
   const h = HEAD + rows.length * (ROW_H + gap) + 4;
   const id = `${idPrefix}-arrow`;
   const head = (x: number, w: number, s: string) => `<text x="${x + w / 2}" y="20" text-anchor="middle" font-size="11" letter-spacing="3" fill="${t.accentInk}">${esc(s)}</text>`;
-  return `<svg viewBox="0 0 ${W} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="源头与护卫" font-family="'Noto Serif CJK SC','Noto Serif SC','Source Han Serif SC','Songti SC',serif" data-bz-sg-rows="${rows.length}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${t.accentInk}"/></marker><marker id="${id}-weak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${mixHex(t.accentInk, "#ffffff", 0.45)}"/></marker></defs><rect x="0" y="0" width="${W}" height="${h}" fill="${mixHex(t.pageTo, "#ffffff", 0.45)}"/>${head(LEFT_X, SIDE_W, "源头 · 谁生它")}${head(MID_X, MID_W, sourceGuardHasOrigin(rows) ? "本字 · 出处" : "本字")}${head(RIGHT_X, SIDE_W, "护卫 · 谁替它挡")}${rows.map((r, i) => rowSvg(r, HEAD + i * (ROW_H + gap), t, id)).join("")}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="出处、源头与护卫" font-family="'Noto Serif CJK SC','Noto Serif SC','Source Han Serif SC','Songti SC',serif" data-bz-sg-rows="${rows.length}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${t.accentInk}"/></marker><marker id="${id}-weak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${mixHex(t.accentInk, "#ffffff", 0.45)}"/></marker></defs><rect x="0" y="0" width="${W}" height="${h}" fill="${mixHex(t.pageTo, "#ffffff", 0.45)}"/>${head(LEFT_X, SIDE_W, "源头 · 谁生它")}${head(MID_X, MID_W, sourceGuardHasOrigin(rows) ? "本字 · 出处" : "本字")}${head(RIGHT_X, SIDE_W, "护卫 · 谁替它挡")}${rows.map((r, i) => rowSvg(r, HEAD + i * (ROW_H + gap), t, id)).join("")}</svg>`;
 }
 
 /** 表里「源头 / 护卫」一格的文字：缺写「缺」，藏干加「（藏）」，隔柱的源头加「（隔柱，力量弱）」 */

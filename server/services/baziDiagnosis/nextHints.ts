@@ -31,7 +31,7 @@ export function chaptersOf(frame: BaziReportFrame, sections: readonly BaziTopicS
     frame.strongPoints?.length || frame.noblePoints?.length || frame.pointCards
       ? { key: "points", titleZh: "承载 · 旺点 · 贵点", textZh: frame.pointsSummaryZh || frame.pointCards?.noble.textZh || "这张盘靠什么撑着，哪里有力，哪里值钱。" }
       : null,
-    sg ? { key: "source-guard", titleZh: "源头 · 护卫", textZh: sg.leadZh || "自身、财、官、印各有没有源头和护卫，缺的就写缺。" } : null,
+    sg ? { key: "source-guard", titleZh: "出处 · 源头 · 护卫", textZh: sg.leadZh || "自身、财、官、印各有没有源头和护卫，缺的就写缺。" } : null,
     frame.insideOutside ? { key: "inside-outside", titleZh: "家里 · 家外", textZh: frame.insideOutside.leadZh || frame.insideOutside.summaryZh } : null,
     frame.workings ? { key: "workings", titleZh: "做功", textZh: frame.workings.summaryZh } : null,
     ...sections.map((s): Chapter => ({ key: `topic-${s.topic}`, titleZh: BAZI_TOPIC_LABEL_ZH[s.topic], textZh: s.verdictZh || s.overviewZh })),
