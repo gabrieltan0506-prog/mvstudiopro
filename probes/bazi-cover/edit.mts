@@ -18,7 +18,7 @@ const live = (stage: string, summary: Record<string, unknown> = {}) =>
 try {
   const frame: any = { imagery: { leadZh: "", keyLineZh: "", cards: [] }, palette: { element: "水" } };
   const base = cfg.baseFile
-    ? { imageUrl: `data:image/png;base64,${(await readFile(join(probeDir, "..", "bazi-cover", cfg.baseFile))).toString("base64")}` }
+    ? { imageUrl: `data:image/png;base64,${(await readFile(join(probeDir, cfg.baseFile))).toString("base64")}` }
     : await generateBaziCoverImage({ jobId: String(cfg.baseJobId), userId: cfg.userId, frame }, { generate: async () => null });
   const ref = cfg.refJobId ? await generateBaziCoverImage({ jobId: cfg.refJobId, userId: cfg.userId, frame }, { generate: async () => null }) : null;
   if (!base?.imageUrl) throw Error("底图不存在");

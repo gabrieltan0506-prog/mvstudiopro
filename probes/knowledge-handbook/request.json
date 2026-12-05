@@ -1,15 +1,21 @@
 {
-  "id": "bazi-cover-edit-1205a",
+  "id": "bazi-cover-edit-1205b",
   "action": "start",
   "script": "probes/bazi-cover/edit.mts",
   "machine": "7812595b294778",
   "config": {
     "userId": 999999999,
-    "name": "edit-1205a",
+    "name": "edit-1205b",
     "promptEn": "Edit this image and keep everything else exactly the same: the same Pixar-style 3D young man in white shirt and blue trousers with arms wide open gazing up, the same high brilliant midday sun, deep blue sky and white clouds, the same sapling tree, the same stone plaza and steps, the same modern stone-and-glass library building on the right with bookshelves visible through the windows, and the same distant city skyline. Only two changes: (1) Make the river much wider and brighter — extend the water so it spans more of the middle of the frame and reaches closer to the plaza, a broad, calm, luminous river glittering with bright sunlight sparkles and clear turquoise-blue reflections of the sky; keep the skyline on the far bank. (2) Add a clear, elegant building sign on the library facade above the glass entrance area: a horizontal brushed-gold or dark bronze plaque mounted on the stone wall with exactly three large Chinese characters 图书馆 written left to right, crisp, correct and legible, simplified Chinese. No other text, letters or numbers anywhere; no logos, no watermark, no frame or border; only this one person.",
     "baseFile": "base-1205.png"
   },
   "collect": [
-    "cover-edit-1205a.png"
+    "cover-edit-1205b.png"
+  ],
+  "inputs": [
+    {
+      "ref": "inputs/cover-1205/base-1205.png",
+      "name": "base-1205.png"
+    }
   ]
 }
