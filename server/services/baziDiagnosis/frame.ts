@@ -197,7 +197,7 @@ export function buildFramePayload(args: {
       // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）
       yinFood: yinFoodOf(args.chart).map((c) => c.reasonZh),
       missingElements: missingElements(pillarsOf(args.chart), combined),
-      // 源头 · 护卫（站长 2026-12-05）：自身、财、官、印各自的源头与护卫，引擎判好（只认相连天干与同柱上下，缺的就是缺）
+      // 源头 · 护卫（站长 2026-12-05）：自身、财、官、印各自的出处、源头与护卫，引擎判好（出处按家里 / 外面归边；源头分有、弱、藏、缺；护卫是它生出来的字，在八个字里就算）
       ...(sourceGuard.length ? { sourceGuard } : {}),
       // 得财得官的途径（站长 2026-12-05）：引擎按合 / 生 / 克 / 穿 / 开库逐条判好成不成立、得多少；正文照此写，不得自编
       ...(gainTools.length ? { gainTools } : {}),

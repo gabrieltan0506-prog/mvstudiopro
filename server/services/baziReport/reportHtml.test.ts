@@ -299,6 +299,17 @@ describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告
     if ((admin.adminOnlyOtherZh || []).length || (admin.sections || []).some((x) => x.adminOnlyZh?.length)) expect(renderBaziReportHtml(admin)).not.toContain('data-bz-kind="remedy-hint"');
   });
 
+  it("源头 · 护卫：旧报告的行没有出处字段时不显示出处，不报错", () => {
+    const extras = demoBaziV5Extras();
+    const rows = extras.sourceGuard!.rows.map(({ origin: _origin, ...r }) => r);
+    const html = renderBaziReportHtml({ ...base, frame: { ...base.frame!, ...extras, sourceGuard: { ...extras.sourceGuard!, rows } } });
+    const sec = html.slice(html.indexOf('data-bz-kind="source-guard"'), html.indexOf("</section>", html.indexOf('data-bz-kind="source-guard"')));
+    expect(sec).not.toContain("<th>出处</th>");
+    expect(sec).not.toContain("出自：");
+    expect(sec).not.toContain("data-bz-sg-origin");
+    expect(sec).toMatch(/<tr data-bz-sg="wealth"><td class="bz-td-strong">财 · 乙<\/td><td class="bz-td-miss">缺<\/td>/);
+  });
+
   it("源头 · 护卫：紧跟承载旺点贵点；图里有 / 藏 / 缺三种画法，表里缺的写「缺」", () => {
     const view = { ...base, frame: { ...base.frame!, ...demoBaziV5Extras() } };
     const kinds = buildBaziReportSections(view).map((s) => s.kind);
@@ -309,10 +320,15 @@ describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告
     expect(sec).toContain('data-bz-sg-rows="4"');
     for (const st of ["有", "藏", "缺"]) expect(sec).toContain(`data-bz-sg-state="${st}"`);
     expect(sec).toContain('stroke-dasharray="6 4"');
-    expect(sec).toMatch(/<tr data-bz-sg="wealth"><td class="bz-td-strong">财 · 乙<\/td><td class="bz-td-miss">缺<\/td><td class="bz-td-miss">缺<\/td><td><b class="bz-mk bz-wn">都缺<\/b><\/td>/);
+    expect(sec).toMatch(/<tr data-bz-sg="wealth"><td class="bz-td-strong">财 · 乙<\/td><td data-bz-sg-origin="虚" class="bz-td-miss">虚（没有出处）<br><span class="bz-td-note">虚透，没有出处，等运岁来填实<\/span><\/td><td class="bz-td-miss">缺<\/td><td class="bz-td-miss">缺<\/td><td><b class="bz-mk bz-wn">都缺<\/b><\/td>/);
+    // 出处：表里多一列，图里本字卡下面一行小字，节首用白话说清三样各是什么
+    expect(sec).toContain('<td data-bz-sg-origin="有">日支辰（从辰库出）；家里<br><span class="bz-td-note">从自己这边出来的，算自己的</span></td>');
+    expect(sec).toContain("出自：日支辰（家里）");
+    expect(sec).toContain("出自：虚透，没有出处");
+    expect(sec).toContain("出处＝这个字是从哪儿来的");
     expect(sec).toContain("<td>辰中癸水（藏）</td>");
     expect(sec).toContain('<b class="bz-mk bz-gd">自身有源头、有护卫，站得稳</b>');
-    for (const h of ["对象", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"]) expect(sec).toContain(`<th>${h}</th>`);
+    for (const h of ["对象", "出处", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"]) expect(sec).toContain(`<th>${h}</th>`);
     expect(visibleOf(html)).not.toMatch(TOKENS);
     // 行为空时不出这一节
     const empty = renderBaziReportHtml({ ...base, frame: { ...base.frame!, sourceGuard: { leadZh: "x", rows: [] } } });

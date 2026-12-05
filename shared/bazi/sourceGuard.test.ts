@@ -12,7 +12,7 @@ const chart = (...gz: string[]): SourceGuardInput => {
 const row = (c: SourceGuardInput, key: string) => sourceGuardOf(c).find((r) => r.key === key)!;
 
 describe("源头与护卫", () => {
-  // 戊申 丁巳 庚申 甲寅：印戊有源头（月干丁）有护卫（同柱申金）；官丁源头隔柱（时干甲，弱）、护卫只在藏干里（不算）；自身源头隔柱（年干戊，弱）、护卫只在藏干里（不算）；财两样都缺
+  // 戊申 丁巳 庚申 甲寅：印戊有源头（月干丁）有护卫（同柱申金）；官丁源头隔柱（时干甲，弱）、护卫有（所生之土透在年干）；自身源头隔柱（年干戊，弱）、护卫缺（八个字里无水，申中藏壬不算）；财源头缺、护卫有（所生之火透在月干，隔柱）
   const A = chart("戊申", "丁巳", "庚申", "甲寅");
   it("四行顺序固定：自身、财、官、印；本字与位置", () => {
     const rs = sourceGuardOf(A);
@@ -41,7 +41,8 @@ describe("源头与护卫", () => {
     const self = row(chart("丁巳", "丙午", "庚申", "丁亥"), "self");
     expect(self.source).toMatchObject({ state: "藏", charZh: "戊", whereZh: "同柱日支申中" });
     expect(self.source.noteZh).toContain("有源头，藏而不透");
-    expect(self.effective).toBe("藏而不显");
+    // 护卫：时支亥（水）在八个字里 → 有
+    expect(self.effective).toBe("有护卫");
     for (const r of [...sourceGuardOf(A), ...sourceGuardOf(chart("丁巳", "丙午", "庚申", "丁亥"))]) {
       expect(r.source.noteZh + r.guard.noteZh).not.toContain("做功");
     }
@@ -52,35 +53,49 @@ describe("源头与护卫", () => {
     expect(w.source).toMatchObject({ state: "弱", charZh: "子", whereZh: "日支" });
     expect(w.source.noteZh).toContain("邻柱地支，不相连，有源头，力量弱");
   });
-  it("四行合看（印都有效、官源头弱护卫缺、自身源头弱护卫缺、财都缺）", () => {
+  it("四行合看（印都有效、官源头弱护卫有、自身源头弱护卫缺、财源头缺护卫有）", () => {
     const rs = sourceGuardOf(A);
     expect(rs.map((r) => `${r.key}:${r.source.state}/${r.guard.state}/${r.effective}`)).toEqual([
-      "self:弱/缺/源头弱", "wealth:缺/缺/都缺", "officer:弱/缺/源头弱", "seal:有/有/都有效",
+      "self:弱/缺/源头弱", "wealth:缺/有/有护卫", "officer:弱/有/源头弱", "seal:有/有/都有效",
     ]);
   });
-  it("护卫一侧：本字是天干时，同柱藏干不算护卫，记缺并写明（站长 2026-12-05）", () => {
+  it("护卫：生出来的字只要在八个字里就算（站长 2026-12-05），隔柱的注「隔柱」仍记有", () => {
+    const o = row(A, "officer");
+    expect(o.guard).toMatchObject({ state: "有", charZh: "戊", whereZh: "年干" });
+    expect(o.guard.noteZh).toContain("天干相连");
+    const w = row(A, "wealth");
+    expect(w.guard).toMatchObject({ state: "有", charZh: "丁", whereZh: "月干" });
+    expect(w.guard.noteZh).toContain("隔柱");
+    expect(w.source.noteZh).toContain("源头缺");
+  });
+  it("护卫：本字是天干时藏干不算；八个字里没有才记缺，并点出哪一支藏着", () => {
     const self = row(A, "self");
     expect(self.guard).toMatchObject({ state: "缺", charZh: "" });
-    expect(self.guard.noteZh).toBe("护卫缺：同柱藏壬，不透，不算护卫");
+    expect(self.guard.noteZh).toBe("护卫缺：八个字里没有水；同柱日支申藏壬，不透，不算护卫");
   });
-  it("隔柱的不算：财甲的水不在相连处，寅中藏丙不透不算护卫，两样都缺", () => {
-    const w = row(A, "wealth");
-    expect([w.source.state, w.guard.state, w.effective]).toEqual(["缺", "缺", "都缺"]);
-    expect(w.source.noteZh).toContain("源头缺");
-    expect(w.guard.noteZh).toContain("同柱藏丙，不透，不算护卫");
-  });
-  it("被护的对象不反过来当护卫：丁生戊，戊不算丁的护卫；巳中藏戊不透也不算，护卫缺", () => {
-    const o = row(A, "officer");
-    expect(o.guard).toMatchObject({ state: "缺", charZh: "" });
-    expect(o.guard.noteZh).toContain("同柱藏戊，不透，不算护卫");
-    expect(o.guard.noteZh).toContain("年干戊是丁护着的对象");
-    expect(o.effective).toBe("源头弱");
-  });
-  it("被护的对象挡住且别处也没有时，护卫记缺并说明原因", () => {
-    // 戊辰 丁卯 庚子 甲寅：丁坐卯，卯中无土，年干戊是丁护着的对象
+  it("被它生出来的字照算护卫（不再排除被护的对象）", () => {
+    // 戊辰 丁卯 庚子 甲寅：丁生戊，年干戊就是丁的护卫
     const o = row(chart("戊辰", "丁卯", "庚子", "甲寅"), "officer");
-    expect(o.guard.state).toBe("缺");
-    expect(o.guard.noteZh).toContain("年干戊是丁护着的对象");
+    expect(o.guard).toMatchObject({ state: "有", charZh: "戊", whereZh: "年干" });
+  });
+  it("出处：天干由哪个地支所出，按家里 / 外面归边；库里出来的标「从某库出」；没有出处记虚", () => {
+    const rs = sourceGuardOf(A);
+    const by = (k: string) => rs.find((r) => r.key === k)!.origin;
+    // 自身庚：年支申、日支申本气是庚，月支巳也藏庚 → 两边
+    expect(by("self")).toMatchObject({ state: "有", whereZh: "年支申、月支巳、日支申", side: "两边", noteZh: "一半在外面，一半在自己手上" });
+    // 财甲：时支寅 → 家里
+    expect(by("wealth")).toMatchObject({ state: "有", whereZh: "时支寅", side: "家里", noteZh: "从自己这边出来的，算自己的" });
+    // 官丁：没有同字，取本气同五行的月支巳 → 外面
+    expect(by("officer")).toMatchObject({ state: "有", whereZh: "月支巳", side: "外面", noteZh: "从外面出来的，有别人的份" });
+    // 印戊：年支申、月支巳、日支申、时支寅都藏戊 → 两边
+    expect(by("seal")).toMatchObject({ state: "有", side: "两边" });
+    // 库里出来的：甲午 乙未 戊寅 庚申（手排位置）——乙出自月支未（木库）
+    expect(row(chart("甲午", "乙未", "戊寅", "庚申"), "officer").origin).toMatchObject({ state: "有", whereZh: "月支未（从未库出）", side: "外面" });
+    expect(row(chart("丙戌", "辛卯", "戊子", "癸亥"), "seal").origin).toMatchObject({ state: "有", whereZh: "年支戌（从戌库出）", side: "外面" });
+    // 虚透：壬午 丙午 戊午 丙午（手排位置）——财壬在地支里没有出处
+    expect(row(chart("壬午", "丙午", "戊午", "丙午"), "wealth").origin).toMatchObject({ state: "虚", side: "", noteZh: "虚透，没有出处，等运岁来填实" });
+    // 本字是地支：出处就是它自己
+    expect(row(chart("甲寅", "丙寅", "甲戌", "丙寅"), "wealth").origin).toMatchObject({ state: "有", whereZh: "日支戌（它自己）", side: "家里" });
   });
   it("隔柱天干与本字五合：只在说明里注「隔柱相合，合得」，不改有 / 缺", () => {
     // 壬申 甲辰 丁亥 戊午：日干丁与年干壬隔一柱相合

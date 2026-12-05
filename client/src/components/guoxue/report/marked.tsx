@@ -7,7 +7,7 @@ import { useBaziPaletteTokens } from "./BaziReportTheme";
 import { hasWarnMark, markedSegments } from "./marks";
 export { hasWarnMark };
 import { BAZI_PALETTES, BAZI_NEUTRAL_TEMPLATE_ID } from "./palettes";
-import { buildSourceGuardSvg, sourceGuardCellZh, sourceGuardEffectKind } from "./sourceGuardSvg";
+import { SOURCE_GUARD_INTRO_NO_ORIGIN_ZH, SOURCE_GUARD_INTRO_ZH, buildSourceGuardSvg, sourceGuardCellZh, sourceGuardEffectKind, sourceGuardHasOrigin, sourceGuardOriginCellZh } from "./sourceGuardSvg";
 
 /**
  * 带记号的正文：〔亮〕…〔/亮〕出橙色、〔警〕…〔/警〕出红色，粗体加底线；keyZh 那一句另加荧光底。
@@ -33,9 +33,11 @@ export function SourceGuardBody({ block }: { block?: BaziSourceGuardBlock | null
   const rows = (block?.rows ?? []).filter((r) => r && String(r.char || "").trim());
   if (!block || !rows.length) return null;
   const svg = buildSourceGuardSvg(block, tokens);
+  // 出处（新报告才有）：有就三样都列；旧报告没有 origin 字段时不显示
+  const hasOrigin = sourceGuardHasOrigin(rows);
   return (
     <div className="bz-stack" data-guoxue-source-guard>
-      <p className="bz-what">这一页说：自身、财、官、印四样，各自有没有「源头」（生它的）和「护卫」（替它挡的）。只认紧挨着的天干和同一柱上下的字；缺的就写缺。</p>
+      <p className="bz-what">{hasOrigin ? SOURCE_GUARD_INTRO_ZH : SOURCE_GUARD_INTRO_NO_ORIGIN_ZH}</p>
       {block.leadZh && <p className="bz-p"><MarkedText text={block.leadZh} /></p>}
       <figure className="bz-fig" data-guoxue-figure="source-guard">
         <div className="bz-fig__svg" dangerouslySetInnerHTML={{ __html: svg }} />
@@ -44,10 +46,10 @@ export function SourceGuardBody({ block }: { block?: BaziSourceGuardBlock | null
         <table className="bz-table bz-table--dense">
           <caption className="bz-sr">源头与护卫</caption>
           <colgroup>
-            <col style={{ width: "11%" }} /><col style={{ width: "13%" }} /><col style={{ width: "13%" }} /><col style={{ width: "12%" }} /><col /><col style={{ width: "20%" }} />
+            <col style={{ width: "10%" }} />{hasOrigin && <col style={{ width: "18%" }} />}<col style={{ width: "12%" }} /><col style={{ width: "12%" }} /><col style={{ width: "11%" }} /><col /><col style={{ width: "17%" }} />
           </colgroup>
           <thead>
-            <tr><th scope="col">对象</th><th scope="col">源头</th><th scope="col">护卫</th><th scope="col">是否有效</th><th scope="col">对你意味着什么</th><th scope="col">哪年受影响</th></tr>
+            <tr><th scope="col">对象</th>{hasOrigin && <th scope="col">出处</th>}<th scope="col">源头</th><th scope="col">护卫</th><th scope="col">是否有效</th><th scope="col">对你意味着什么</th><th scope="col">哪年受影响</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => {
@@ -55,6 +57,12 @@ export function SourceGuardBody({ block }: { block?: BaziSourceGuardBlock | null
               return (
                 <tr key={r.key} data-bz-sg={r.key}>
                   <th scope="row" className="bz-table__name">{r.labelZh} · {r.char}</th>
+                  {hasOrigin && (
+                    <td data-bz-sg-origin={r.origin?.state ?? ""} data-empty={r.origin?.state === "虚" ? "1" : undefined}>
+                      {sourceGuardOriginCellZh(r.origin)}
+                      {r.origin?.noteZh && <span className="bz-table__note">{r.origin.noteZh}</span>}
+                    </td>
+                  )}
                   <td data-empty={r.source.state === "缺" ? "1" : undefined}>{sourceGuardCellZh(r.source)}</td>
                   <td data-empty={r.guard.state === "缺" ? "1" : undefined}>{sourceGuardCellZh(r.guard)}</td>
                   <td>{kind ? <strong className={`bz-mk bz-mk--${kind}`}>{r.effective}</strong> : r.effective}</td>

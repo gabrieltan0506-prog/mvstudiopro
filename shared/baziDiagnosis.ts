@@ -469,7 +469,9 @@ export interface BaziReportFrame {
 /** 源头四档（站长 2026-12-05）：有＝相连天干或同柱地支本气；弱＝隔柱，有源头，力量弱；藏＝同柱藏干；缺＝都没有。护卫一侧不出「弱」。 */
 export type BaziSourceGuardState = "有" | "弱" | "藏" | "缺";
 export interface BaziSourceGuardSide { state: BaziSourceGuardState; charZh: string; whereZh: string; noteZh: string }
-export interface BaziSourceGuardRow { key: "self" | "wealth" | "officer" | "seal"; labelZh: string; char: string; positionZh: string; tenGodZh: string; source: BaziSourceGuardSide; guard: BaziSourceGuardSide; effective: "都有效" | "有源头" | "源头弱" | "有护卫" | "都缺" | "藏而不显"; meaningZh?: string; yearsZh?: string }
+/** 出处：这个字由哪个地支所出（有 = 有出处；虚 = 虚透）；side = 从家里（日时）还是外面（年月）出来 */
+export interface BaziSourceGuardOrigin { state: "有" | "虚"; whereZh: string; side: "家里" | "外面" | "两边" | ""; noteZh: string }
+export interface BaziSourceGuardRow { key: "self" | "wealth" | "officer" | "seal"; labelZh: string; char: string; positionZh: string; tenGodZh: string; /** 旧报告没有这个字段，没有就不显示出处 */ origin?: BaziSourceGuardOrigin; source: BaziSourceGuardSide; guard: BaziSourceGuardSide; effective: "都有效" | "有源头" | "源头弱" | "有护卫" | "都缺" | "藏而不显"; meaningZh?: string; yearsZh?: string }
 export interface BaziSourceGuardBlock { leadZh: string; rows: BaziSourceGuardRow[]; closingZh?: string }
 
 /**

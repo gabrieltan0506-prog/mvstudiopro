@@ -65,7 +65,9 @@ describe("成文口径写进撰稿指令", () => {
   it("报告框架指令里有源头 · 护卫的写法：事实不许改，缺的写缺", () => {
     const text = buildFrameInstructions();
     expect(text).toContain("sourceGuard「源头 · 护卫」");
-    expect(text).toContain("不许把「缺」写成有");
+    expect(text).toContain("不许把「缺」「虚」写成有");
+    expect(text).toContain("只要在八个字（四个天干、四个地支）里就算有");
+    expect(text).toContain("是自己的还是有别人的份");
     expect(text).toContain('"sourceGuard"?:');
   });
 });
@@ -141,9 +143,11 @@ describe("统一用词", () => {
   });
 });
 
-// 自编盘：戊申 丁巳 庚申 甲寅 —— 财（甲）相连无水、寅中藏丙不透不算护卫：源头、护卫都缺
+// 自编盘：戊申 丁巳 庚申 甲寅 —— 财（甲）八个字里无水：源头缺；所生之火透在月干：护卫有（生出来的字在八个字里就算）
+// 另一张：壬辰 丙午 戊午 丙午 —— 财（壬）无金无木，辰中藏乙不透不算护卫：源头、护卫都缺；壬在地支里有出处（辰是水库）
 const chart = chartOf(["戊申", "丁巳", "庚申", "甲寅"], "male");
 const rows = sourceGuardRowsOf(chart);
+const rowsB = sourceGuardRowsOf(chartOf(["壬辰", "丙午", "戊午", "丙午"], "male"));
 
 describe("源头 · 护卫", () => {
   it("四行取引擎结果，顺序固定；测试可注入，引擎抛错或给坏行时这一节不出", () => {
@@ -154,12 +158,18 @@ describe("源头 · 护卫", () => {
     expect(acceptSourceGuard([], undefined)).toBeUndefined();
   });
   it("给模型的四行把缺的明写成「缺」", () => {
-    const wealth = rows.find((r) => r.key === "wealth")!;
+    const wealth = rowsB.find((r) => r.key === "wealth")!;
     expect([wealth.source.state, wealth.guard.state]).toEqual(["缺", "缺"]);
-    const p = sourceGuardPayload(rows).find((r) => r.key === "wealth")!;
+    const p = sourceGuardPayload(rowsB).find((r) => r.key === "wealth")!;
     expect(p.sourceZh).toBe("缺");
-    expect(p.guardZh).toBe("缺（同柱藏丙，不透，不算护卫）"); // 天干的护卫要透出来才算
+    expect(p.guardZh).toBe("缺（八个字里没有木；同柱年支辰藏乙，不透，不算护卫）"); // 天干的护卫要透出来才算
     expect(p.effectiveZh).toBe("都缺");
+    // 出处照引擎给：从哪一支出、归哪一边、白话的意思
+    expect(p.originZh).toBe("年支辰（从辰库出）；外面：从外面出来的，有别人的份");
+    // 生出来的字只要在八个字里就算护卫（隔柱也算）
+    const w2 = sourceGuardPayload(rows).find((r) => r.key === "wealth")!;
+    expect(rows.find((r) => r.key === "wealth")!.guard.state).toBe("有");
+    expect(w2.guardZh).toContain("丁（月干）");
   });
   const model = (over: Partial<Record<SourceGuardRow["key"], { meaningZh?: string; yearsZh?: string }>> = {}) => ({
     leadZh: `${G("印有源头有护卫，是稳的")}；财要自己守。`,
@@ -199,8 +209,9 @@ describe("源头 · 护卫", () => {
     expect(out.rows.find((r) => r.key === "seal")!.meaningZh).toBeUndefined();
   });
   it("缺省引子照事实说哪样稳、哪样都缺", () => {
-    const lead = defaultSourceGuardLeadZh(rows);
+    const lead = defaultSourceGuardLeadZh(rowsB);
     expect(lead).toContain("源头、护卫都缺");
+    expect(defaultSourceGuardLeadZh(rows)).toContain("有源头、有护卫，是稳的");
     expect(lead.endsWith("。")).toBe(true);
   });
 });

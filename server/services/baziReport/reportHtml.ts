@@ -41,7 +41,7 @@ import { buildBranchForceSvg, buildHouseSvg, combinedFromStructure, elementPlace
 import { GUOXUE_DISCLAIMER } from "../../../client/src/components/guoxue/guoxueForm";
 import { flattenStructure, groupMonthsByYear, levelsPresent, monthGridCellLines, monthStripLayout, scoreToWidthPct, toRoman, yearZh } from "../../../client/src/components/guoxue/report/layout";
 import { hasBaziMarks, markedSegments, markedSentences, stripBaziMarks, type BaziMarkSegment } from "../../../client/src/components/guoxue/report/marks";
-import { buildSourceGuardSvg, sourceGuardCellZh, sourceGuardEffectKind } from "../../../client/src/components/guoxue/report/sourceGuardSvg";
+import { SOURCE_GUARD_INTRO_NO_ORIGIN_ZH, SOURCE_GUARD_INTRO_ZH, buildSourceGuardSvg, sourceGuardCellZh, sourceGuardEffectKind, sourceGuardHasOrigin, sourceGuardOriginCellZh } from "../../../client/src/components/guoxue/report/sourceGuardSvg";
 import { ELEMENT_FORCE_HEAD_ZH, ELEMENT_FORCE_NOTE_ZH, elementBranchForce, elementForceCellZh } from "../../../client/src/components/guoxue/report/elementForce";
 
 /** 模板版本：改版式时 +1，已缓存的 PDF 随之失效重出 */
@@ -356,7 +356,9 @@ function sourceGuardSection(frame: BaziReportFrame, t: BaziPaletteTokens): Secti
   const sg = frame.sourceGuard;
   const rows = (sg?.rows ?? []).filter((r) => r && String(r.char || "").trim());
   if (!sg || !rows.length) return null;
-  const blocks: string[] = [what("这一页说：自身、财、官、印四样，各自有没有「源头」（生它的）和「护卫」（替它挡的）。只认紧挨着的天干和同一柱上下的字；缺的就写缺。")];
+  // 出处（新报告才有）：有就三样都列——出处、源头、护卫；旧报告没有 origin 字段时不显示出处
+  const hasOrigin = sourceGuardHasOrigin(rows);
+  const blocks: string[] = [what(hasOrigin ? SOURCE_GUARD_INTRO_ZH : SOURCE_GUARD_INTRO_NO_ORIGIN_ZH)];
   if (sg.leadZh) blocks.push(`<p class="bz-p" data-bz-split="none">${m(sg.leadZh)}</p>`);
   blocks.push(`<div class="bz-block bz-fig bz-sg-fig" data-bz-kind="source-guard-chart">${buildSourceGuardSvg({ ...sg, rows }, t)}</div>`);
   const cell = (side: (typeof rows)[number]["source"]) => `<td${side.state === "缺" ? ' class="bz-td-miss"' : ""}>${escapeHtml(sourceGuardCellZh(side))}</td>`;
@@ -364,11 +366,11 @@ function sourceGuardSection(frame: BaziReportFrame, t: BaziPaletteTokens): Secti
     .map((r) => {
       const kind = sourceGuardEffectKind(r.effective);
       const eff = kind ? `<b class="bz-mk ${kind === "good" ? "bz-gd" : "bz-wn"}">${escapeHtml(r.effective)}</b>` : escapeHtml(r.effective);
-      return `<tr data-bz-sg="${e(r.key)}"><td class="bz-td-strong">${e(r.labelZh)} · ${e(r.char)}</td>${cell(r.source)}${cell(r.guard)}<td>${eff}</td><td>${m(r.meaningZh ?? "")}</td><td>${m(r.yearsZh ?? "")}</td></tr>`;
+      return `<tr data-bz-sg="${e(r.key)}"><td class="bz-td-strong">${e(r.labelZh)} · ${e(r.char)}</td>${hasOrigin ? `<td data-bz-sg-origin="${e(r.origin?.state ?? "")}"${r.origin?.state === "虚" ? ' class="bz-td-miss"' : ""}>${escapeHtml(sourceGuardOriginCellZh(r.origin))}${r.origin?.noteZh ? `<br><span class="bz-td-note">${escapeHtml(r.origin.noteZh)}</span>` : ""}</td>` : ""}${cell(r.source)}${cell(r.guard)}<td>${eff}</td><td>${m(r.meaningZh ?? "")}</td><td>${m(r.yearsZh ?? "")}</td></tr>`;
     })
     .join("");
   blocks.push(
-    `<table class="bz-block bz-table bz-sans bz-table-dense" data-bz-split="rows" data-bz-kind="source-guard-table"><colgroup>${["11%", "13%", "13%", "12%", "31%", "20%"].map((w) => `<col style="width:${w}">`).join("")}</colgroup><thead><tr>${["对象", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"].map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`,
+    `<table class="bz-block bz-table bz-sans bz-table-dense" data-bz-split="rows" data-bz-kind="source-guard-table"><colgroup>${(hasOrigin ? ["10%", "18%", "11%", "11%", "10%", "24%", "16%"] : ["11%", "13%", "13%", "12%", "31%", "20%"]).map((w) => `<col style="width:${w}">`).join("")}</colgroup><thead><tr>${(hasOrigin ? ["对象", "出处", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"] : ["对象", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"]).map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>`,
   );
   if (sg.closingZh) blocks.push(`<p class="bz-p" data-bz-split="none"><b>怎么用这一页：</b>${m(sg.closingZh)}</p>`);
   return { kind: "source-guard", label: "源头 · 护卫", titleZh: "源头 · 护卫", en: "SOURCE / GUARD", blocks };
@@ -678,6 +680,7 @@ html, body { margin:0; padding:0; background:#fff; -webkit-print-color-adjust:ex
 .bz-banner .bz-gd, .bz-what .bz-gd, .bz-table th .bz-gd { color:var(--bz-good-on); }
 .bz-banner .bz-wn, .bz-what .bz-wn, .bz-table th .bz-wn { color:var(--bz-warn-on); }
 .bz-td-miss { color:var(--bz-muted) !important; }
+.bz-td-note { color:var(--bz-muted); font-size:0.92em; }
 .bz-sg-fig svg { width:100%; height:auto; display:block; }
 .bz-nxt { margin:4mm 0 2mm; padding:2.6mm 4mm; background:var(--bz-primary-soft); border-left:0.8mm solid var(--bz-accent); break-inside:avoid; }
 .bz-nxt-head { font-size:10pt; color:var(--bz-primary); }
