@@ -20,25 +20,9 @@ import {
 } from "@shared/baziDiagnosis";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
-import { BirthplacePicker } from "./BirthplacePicker";
-import {
-  GUOXUE_DST_HINT,
-  GUOXUE_LATE_ZI_HINT,
-  GUOXUE_MONTHLY_NOTE_ZH,
-  monthlyPriceNoteZh,
-  birthYearOptions,
-  clampDay,
-  daysInMonth,
-  isLateZiHour,
-  needsChinaDstHint,
-  resolvePlace,
-  startYearBounds,
-  type GuoxueFormState,
-} from "./guoxueForm";
-import { guoxueCardClass, guoxueInputClass, guoxueSelectClass } from "./guoxueStyles";
-
-const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-const toNum = (v: string) => (v === "" ? null : Number(v));
+import { GuoxueBirthFields } from "./GuoxueBirthFields";
+import { GUOXUE_MONTHLY_NOTE_ZH, monthlyPriceNoteZh, startYearBounds, type GuoxueFormState } from "./guoxueForm";
+import { guoxueCardClass, guoxueInputClass } from "./guoxueStyles";
 
 export interface GuoxueCreditsDisplay {
   credits: number | null;
@@ -63,19 +47,10 @@ export function GuoxueInputForm(props: {
 }) {
   const { form, setForm, currentYear } = props;
   const patch = (next: Partial<GuoxueFormState>) => setForm((prev) => ({ ...prev, ...next }));
-  const setDate = (next: Partial<Pick<GuoxueFormState, "year" | "month" | "day">>) =>
-    setForm((prev) => {
-      const merged = { ...prev, ...next };
-      return { ...merged, day: clampDay(merged.day, merged.year, merged.month) };
-    });
   const toggleTopic = (topic: BaziTopic, on: boolean) =>
     setForm((prev) => ({ ...prev, topics: on ? BAZI_TOPICS.filter((t) => t === topic || prev.topics.includes(t)) : prev.topics.filter((t) => t !== topic) }));
 
-  const mainland = resolvePlace(form.place).bornInMainlandChina;
-  const showDst = needsChinaDstHint(form.year, mainland);
-  const showLateZi = isLateZiHour(form.hour);
   const bounds = startYearBounds(currentYear, form.year);
-  const maxDay = daysInMonth(form.year, form.month);
 
   return (
     <form
@@ -88,67 +63,7 @@ export function GuoxueInputForm(props: {
       <section className={`${guoxueCardClass} space-y-5`}>
         <h2 className="text-base font-bold text-white">出生信息</h2>
 
-        <fieldset className="space-y-2">
-          <legend className="text-sm text-white/75">性别<span className="ml-1 text-amber-300">*</span></legend>
-          <div role="radiogroup" aria-label="性别" className="grid grid-cols-2 gap-2 sm:max-w-xs">
-            {(["male", "female"] as const).map((g) => (
-              <button
-                key={g}
-                type="button"
-                role="radio"
-                aria-checked={form.gender === g}
-                onClick={() => patch({ gender: g })}
-                className={`h-11 rounded-xl border text-sm transition ${form.gender === g ? "border-violet-400/70 bg-violet-500/15 text-white" : "border-white/15 text-white/70 hover:border-white/35"}`}
-              >
-                {g === "male" ? "男" : "女"}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm text-white/75">公历出生时间<span className="ml-1 text-amber-300">*</span></legend>
-          <div className="grid grid-cols-3 gap-2">
-            <select aria-label="出生年" value={form.year ?? ""} onChange={(e) => setDate({ year: toNum(e.target.value) })} className={guoxueSelectClass}>
-              <option value="">年</option>
-              {birthYearOptions(currentYear).map((y) => <option key={y} value={y}>{y} 年</option>)}
-            </select>
-            <select aria-label="出生月" value={form.month ?? ""} onChange={(e) => setDate({ month: toNum(e.target.value) })} className={guoxueSelectClass}>
-              <option value="">月</option>
-              {range(1, 12).map((m) => <option key={m} value={m}>{m} 月</option>)}
-            </select>
-            <select aria-label="出生日" value={form.day ?? ""} onChange={(e) => setDate({ day: toNum(e.target.value) })} className={guoxueSelectClass}>
-              <option value="">日</option>
-              {range(1, maxDay).map((d) => <option key={d} value={d}>{d} 日</option>)}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
-            <select aria-label="出生时" value={form.hour ?? ""} onChange={(e) => patch({ hour: toNum(e.target.value) })} className={guoxueSelectClass}>
-              <option value="">时</option>
-              {range(0, 23).map((h) => <option key={h} value={h}>{String(h).padStart(2, "0")} 时</option>)}
-            </select>
-            <select aria-label="出生分" value={form.minute ?? ""} onChange={(e) => patch({ minute: toNum(e.target.value) })} className={guoxueSelectClass}>
-              <option value="">分</option>
-              {range(0, 59).map((m) => <option key={m} value={m}>{String(m).padStart(2, "0")} 分</option>)}
-            </select>
-          </div>
-          {(showDst || showLateZi) && (
-            <ul className="space-y-1 text-xs text-sky-200/85" aria-live="polite">
-              {showDst && <li data-guoxue-dst-hint>{GUOXUE_DST_HINT}</li>}
-              {showLateZi && <li data-guoxue-late-zi-hint>{GUOXUE_LATE_ZI_HINT}</li>}
-            </ul>
-          )}
-        </fieldset>
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm text-white/75">出生地<span className="ml-1 text-xs text-white/40">选填</span></legend>
-          <BirthplacePicker value={form.place} onChange={(place) => patch({ place })} />
-        </fieldset>
-
-        <label className="block space-y-2">
-          <span className="text-sm text-white/75">姓名<span className="ml-1 text-xs text-white/40">选填</span></span>
-          <input value={form.name} maxLength={20} onChange={(e) => patch({ name: e.target.value })} placeholder="报告里怎么称呼你" className={`${guoxueInputClass} sm:max-w-sm`} />
-        </label>
+        <GuoxueBirthFields value={form} onPatch={patch} currentYear={currentYear} />
       </section>
 
       <section className={`${guoxueCardClass} space-y-5`}>
