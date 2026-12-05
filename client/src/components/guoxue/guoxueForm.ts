@@ -10,6 +10,7 @@ import {
   baziDiagnosisCredits,
   type BaziBirthplace,
   type BaziCoverPalette,
+  type BaziCoverStyle,
   type BaziDiagnosisInput,
   type BaziSpan,
   type BaziTopic,
@@ -100,6 +101,8 @@ export interface GuoxueFormState {
   includeMonthly: boolean;
   /** 封面色调：auto = 自动匹配（缺省），或手选五行 */
   coverPalette: BaziCoverPalette;
+  /** 封面画风：缺省水墨写意 */
+  coverStyle: BaziCoverStyle;
   includeAdminOnly: boolean;
 }
 
@@ -118,6 +121,7 @@ export function initialGuoxueForm(currentYear: number): GuoxueFormState {
     startYear: String(currentYear),
     includeMonthly: false,
     coverPalette: "auto",
+    coverStyle: "ink",
     includeAdminOnly: false,
   };
 }
@@ -190,6 +194,8 @@ export function buildGuoxueInput(
   if (form.includeMonthly) input.includeMonthly = true;
   // 自动匹配不带字段（与旧请求一致）；手选五行才带上
   if (form.coverPalette && form.coverPalette !== "auto") input.coverPalette = form.coverPalette;
+  // 缺省水墨不带字段；手选别的画风才带上
+  if (form.coverStyle && form.coverStyle !== "ink") input.coverStyle = form.coverStyle;
   if (opts.canIncludeAdminOnly && form.includeAdminOnly) input.includeAdminOnly = true;
   return { ok: true, input };
 }

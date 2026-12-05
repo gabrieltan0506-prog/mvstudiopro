@@ -26,8 +26,8 @@ describe("开闭 [Z][V][V5]", () => {
   });
   it("丑戌、未戌 刑开；丑未 冲开；对照表外（辰丑）不开", () => {
     expect(at(tombStatesOf(natal("乙丑", "甲戌", "己巳", "己巳")), "year").causes.filter((c) => c.effect === "open").map((c) => c.relation)).toEqual(["punishment"]);
-    // 合解刑（站长 2026-12-04）：戌在壬戌自合里被合住，丑戌刑平时不刑开
-    expect(at(tombStatesOf(natal("乙丑", "壬戌", "己卯", "己卯")), "year").causes.filter((c) => c.effect === "open").map((c) => c.relation)).toEqual([]);
+    // 合不解刑（站长 2026-12-05，按课程）：戌在壬戌自合里，丑戌刑照样刑开
+    expect(at(tombStatesOf(natal("乙丑", "壬戌", "己卯", "己卯")), "year").causes.filter((c) => c.effect === "open").map((c) => c.relation)).toEqual(["punishment"]);
     expect(at(tombStatesOf(natal("己丑", "戊戌", "己巳", "己巳")), "year").state).toBe("opened");
     expect(at(tombStatesOf(natal("己未", "戊戌", "己巳", "己巳")), "month").state).toBe("opened");
     expect(at(tombStatesOf(natal("己丑", "丁未", "己巳", "己巳")), "year").state).toBe("opened");

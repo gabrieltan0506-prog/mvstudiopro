@@ -24,7 +24,7 @@ export type RouteLayer = "stem" | "branch";
 export type RouteNodeId = `${RoutePillar}-${RouteLayer}`;
 
 /** 连线类别（决定颜色与线型） */
-export type RouteEdgeKind = "sheng" | "ke" | "he" | "anhe" | "liuhe" | "hui" | "xing" | "resolved" | "weak";
+export type RouteEdgeKind = "sheng" | "ke" | "he" | "anhe" | "liuhe" | "hui" | "xing" | "weak";
 
 export interface RouteNode {
   id: RouteNodeId;
@@ -93,7 +93,6 @@ export const ROUTE_EDGE_STYLE: Record<RouteEdgeKind, { stroke: string; ink: stri
   hui: { stroke: "#b08d57", ink: "#7d5f2e", width: 2, legendZh: "三会 / 半会" },
   xing: { stroke: "#d84a4c", ink: "#b1302f", width: 1.8, legendZh: "刑 / 冲 / 穿 / 破" },
   ke: { stroke: "#d84a4c", ink: "#b1302f", dash: "5 4", width: 1.8, legendZh: "克" },
-  resolved: { stroke: "#9a9a9a", ink: "#6f6f6f", dash: "4 4", width: 1.5, legendZh: "刑·被合解（平时不论）" },
   weak: { stroke: "#9fc29a", ink: "#6f8f6a", dash: "3 4", width: 1, legendZh: "隔一柱的合·力弱" },
 };
 
@@ -242,11 +241,6 @@ export function routeStructureEdges(structure: BaziNatalStructure | null | undef
       // 地支相合相邻优先（站长 2026-12-04）：隔一柱、被相邻的合抢先的合画细淡虚线，标「力弱」
       if (r.statusZh.includes("力弱")) {
         out.push({ kind: "weak", nodes: ids, labelZh: `${r.labelZh} · 力弱`, directed: false, source: g.key });
-        continue;
-      }
-      // 合解刑（站长 2026-12-04）：被合住的刑画灰色虚线，标「刑·被合解」
-      if (r.statusZh.includes("被合解")) {
-        out.push({ kind: "resolved", nodes: ids, labelZh: `${r.labelZh} · 刑·被合解`, directed: false, source: g.key });
         continue;
       }
       const pending = /待判|待定/.test(r.statusZh) ? "（待定）" : "";

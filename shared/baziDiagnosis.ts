@@ -77,6 +77,11 @@ export const BAZI_COVER_PALETTES = ["auto", "木", "火", "土", "金", "水"] a
 export type BaziCoverPalette = (typeof BAZI_COVER_PALETTES)[number];
 export const BAZI_COVER_PALETTE_LABEL_ZH: Record<BaziCoverPalette, string> = { auto: "自动匹配", 木: "木", 火: "火", 土: "土", 金: "金", 水: "水" };
 
+/** 封面画风（选填，缺省 ink）：只影响封面象意图怎么画，不影响断语、配色与价格。figure 画一位风格化的动画人物（不照任何真人）。 */
+export const BAZI_COVER_STYLES = ["ink", "photo", "city", "figure"] as const;
+export type BaziCoverStyle = (typeof BAZI_COVER_STYLES)[number];
+export const BAZI_COVER_STYLE_LABEL_ZH: Record<BaziCoverStyle, string> = { ink: "水墨写意", photo: "山水写实", city: "现代都市", figure: "动画人物" };
+
 export const baziDiagnosisInputSchema = z.object({
   /** 幂等键：同一 requestId 只扣一次、只生成一次 */
   requestId: z.string().uuid(),
@@ -101,6 +106,8 @@ export const baziDiagnosisInputSchema = z.object({
   includeMonthly: z.boolean().optional(),
   /** 封面色调（选填，缺省 auto）：手选五行时报告配色与封面象意图都用它；不加价 */
   coverPalette: z.enum(BAZI_COVER_PALETTES).optional(),
+  /** 封面画风（选填，缺省 ink 水墨写意）；不加价 */
+  coverStyle: z.enum(BAZI_COVER_STYLES).optional(),
   /** 仅管理员本人有效：输出站长专属内容。普通用户传了也被服务端忽略。 */
   includeAdminOnly: z.boolean().optional(),
 });
@@ -211,6 +218,10 @@ export interface BaziReportCover {
   imageUrl?: string;
   /** 命主年轻（报告起始年开年时周岁未满 35）：象意图一律画朝阳、晨光、清晨，不画夕阳、落日、黄昏、暮色。代码回填，缺省不限。 */
   dawnOnly?: true;
+  /** 封面画风：命主手选时回填；缺省为水墨写意 */
+  style?: BaziCoverStyle;
+  /** 命主性别：动画人物画风用来定人物；代码回填 */
+  figureGender?: "male" | "female";
 }
 
 /** 封面象意图只画清晨景的年龄线：报告起始年开年（公历 1 月 1 日）时周岁未满此数（站长 2026-12-04） */

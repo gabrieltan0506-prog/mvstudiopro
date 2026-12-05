@@ -91,7 +91,6 @@ function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionN
   if (r.conditionStatus === "notMet") return "条件不成立";
   if (r.conditionStatus === "pending") return "条件待判";
   if (r.effective === false) {
-    if (r.ineffectiveReason === "combineResolved") return "被合解 · 平时不论";
     if (r.ineffectiveReason === "luckAnnual") return "运岁之间不作用";
     if (r.ineffectiveReason === "luckSelfCombine") return "大运自合不看";
     if (r.ineffectiveReason === "luckHalf") return "大运这一半此时不当令，不作用";
@@ -161,7 +160,6 @@ function branchNote(r: BranchRelation): string | undefined {
   else if (r.combineEffect === "pending") parts.push("卯的强弱比不出，添火与否待判");
   if (r.severity === "heavy") parts.push("破得重");
   if (r.conditionStatus && r.conditionStatus !== "holds" && r.conditionNote) parts.push(r.conditionNote);
-  if (r.ineffectiveReason === "combineResolved" && r.ineffectiveNote) parts.push(r.ineffectiveNote);
   if (r.weak && r.weakNote) parts.push(r.weakNote);
   return parts.length ? parts.join("；") : undefined;
 }
@@ -334,8 +332,7 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const stems = NATAL_ONLY(n.relations.stems);
   const branches = NATAL_ONLY(n.relations.branches);
   // 表里只列在原局起作用的关系：隔两位、原局不作用的（如年支与时支的半合）不列，免得把没有力量的合当成内容。
-  // 合解刑（站长 2026-12-04）：被合住的刑不删，标「被合解 · 平时不论」
-  const acting = (r: { effective?: boolean; ineffectiveReason?: string }) => r.effective !== false || r.ineffectiveReason === "combineResolved";
+  const acting = (r: { effective?: boolean }) => r.effective !== false;
   const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "branch"));
   const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r) && !(r.type === "stemClash" && stemFlowThrough(chart, r))).map((r) => relationRow(r, "stem"));
   const notGap2 = (positions: readonly string[]) => natalDistanceZh(positions) !== "隔两位";

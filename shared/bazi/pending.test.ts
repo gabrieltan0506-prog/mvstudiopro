@@ -113,7 +113,7 @@ describe("接入 chart / months / fromPillars [S]", () => {
   const input = { year: 1990, month: 5, day: 15, hour: 10, minute: 30, gender: "male" as const };
   const c = buildBaziChart(input);
   it("natal 新字段与直接计算一致；input.structure 为规范化默认值", () => {
-    expect(c.engineVersion).toBe("bazi-engine/1.9.0");
+    expect(c.engineVersion).toBe("bazi-engine/1.9.1");
     expect(c.input.structure!.relationProfile).toBe("mangpai");
     expect(c.input.structure!.archMode).toBe("anyTwo");
     expect(c.input.structure!.luckAnnualInteraction).toBe(false);

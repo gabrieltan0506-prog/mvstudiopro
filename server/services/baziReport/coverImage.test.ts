@@ -9,8 +9,7 @@ import {
   parseImageryCount,
   resetBaziCoverRuntimeForTest,
   signBaziCoverImageUrl,
-  type BaziCoverImageDeps,
-} from "./coverImage";
+  type BaziCoverImageDeps, BAZI_HIGH_SUN_LINE } from "./coverImage";
 import { DEMO_BAZI_JOB_ID, demoBaziView } from "./demoFixture";
 
 const frame = demoBaziView().frame!;
@@ -209,5 +208,28 @@ describe("generateBaziCoverImage", () => {
     const { deps: d2 } = memoryDeps();
     expect(await generateBaziCoverImage({ jobId: "../evil", userId: 7, frame }, d2)).toBeNull();
     expect(d2.generate).not.toHaveBeenCalled();
+  });
+});
+
+describe("封面画风（命主自选）", () => {
+  const base = { imagery: { leadZh: "", keyLineZh: "", cards: [{ nameZh: "一轮太阳", basisZh: "", textZh: "" }] }, palette: { element: "土" } } as any;
+  it("缺省水墨：风格句不变，不画人", () => {
+    const p = buildBaziCoverImagePrompt({ ...base, cover: {} });
+    expect(p).toContain("ink-wash");
+    expect(p).toContain("No people");
+  });
+  it("现代都市：写实都市风格句；年轻命主画高悬的太阳，不贴地平线", () => {
+    const p = buildBaziCoverImagePrompt({ ...base, cover: { style: "city", dawnOnly: true } });
+    expect(p).toContain("contemporary urban photograph");
+    expect(p).toContain(BAZI_HIGH_SUN_LINE);
+    expect(p).not.toContain("just above the horizon");
+    expect(p).toContain("No people");
+  });
+  it("动画人物：只画一位自创的风格化人物，按命主性别，不照真人", () => {
+    const p = buildBaziCoverImagePrompt({ ...base, cover: { style: "figure", figureGender: "female" } });
+    expect(p).toContain("3D animated film still");
+    expect(p).toContain("young woman");
+    expect(p).toContain("do not resemble any real person");
+    expect(p).not.toContain("No people");
   });
 });
