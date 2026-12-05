@@ -5,7 +5,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { Link } from "wouter";
 import { Loader2, Sparkles } from "lucide-react";
-import { BAZI_MATCH_RELATIONSHIPS, BAZI_MATCH_RELATIONSHIP_LABEL_ZH, BAZI_MATCH_TEXT_ZH } from "@shared/baziMatch";
+import { BAZI_MATCH_RELATIONSHIPS, BAZI_MATCH_RELATIONSHIP_LABEL_ZH, BAZI_MATCH_TEXT_ZH, type BaziMatchDeepQuote } from "@shared/baziMatch";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   AlertDialog,
@@ -19,13 +19,15 @@ import {
 } from "@/components/ui/alert-dialog";
 import { GuoxueBirthFields, type GuoxueBirthFieldsState } from "../GuoxueBirthFields";
 import { guoxueCardClass } from "../guoxueStyles";
-import { MATCH_DEEP_POINTS_ZH, MATCH_SIDES, MATCH_SIDE_LABEL_ZH, deepPriceZh, type MatchFormState, type MatchFreeQuotaView, type MatchTier } from "./matchForm";
+import { MATCH_DEEP_POINTS_ZH, MATCH_SIDES, MATCH_SIDE_LABEL_ZH, deepConfirmZh, deepPriceZh, type MatchFormState, type MatchFreeQuotaView, type MatchTier } from "./matchForm";
 
 export function MatchInputForm(props: {
   form: MatchFormState;
   setForm: Dispatch<SetStateAction<MatchFormState>>;
   currentYear: number;
   quota: MatchFreeQuotaView;
+  /** 服务端报价（标价、是否本次不扣）；未到时按契约常数显示 */
+  deepQuote: BaziMatchDeepQuote | null;
   problemsZh: string[];
   submitting: boolean;
   notice: string;
@@ -33,7 +35,8 @@ export function MatchInputForm(props: {
   onSubmitFree: () => void;
   onSubmitDeep: () => void;
 }) {
-  const { form, setForm, quota } = props;
+  const { form, setForm, quota, deepQuote } = props;
+  const priceZh = deepQuote?.privileged ? `${deepPriceZh(deepQuote)} · 本次不扣` : deepPriceZh(deepQuote);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const patchPerson = (side: "a" | "b", next: Partial<GuoxueBirthFieldsState> | { bornInMainland: boolean }) =>
     setForm((prev) => ({ ...prev, [side]: { ...prev[side], ...next } }));
@@ -97,7 +100,7 @@ export function MatchInputForm(props: {
           >
             <span className="flex items-center justify-between gap-2">
               <span className="font-semibold">深度合婚</span>
-              <span data-match-deep-price className="text-xs text-white/70">{deepPriceZh()}</span>
+              <span data-match-deep-price className="text-xs text-white/70">{priceZh}</span>
             </span>
             <span className="block text-xs text-white/55">{MATCH_DEEP_POINTS_ZH.join(" · ")}</span>
           </button>
@@ -166,7 +169,7 @@ export function MatchInputForm(props: {
           className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-violet-600 px-6 text-sm font-semibold text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300"
         >
           {props.submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {props.submitting ? "正在提交…" : isFree ? "开始免费合婚" : `开始深度合婚（${deepPriceZh()}）`}
+          {props.submitting ? "正在提交…" : isFree ? "开始免费合婚" : `开始深度合婚（${priceZh}）`}
         </button>
       </div>
       {props.problemsZh.length > 0 && !props.submitting && <p className="text-xs text-white/45">还差：{props.problemsZh.join("；")}</p>}
@@ -175,7 +178,7 @@ export function MatchInputForm(props: {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认开始深度合婚</AlertDialogTitle>
-            <AlertDialogDescription>本次将扣除 {deepPriceZh()}。生成失败会退回积分；同一份资料重复点击只扣一次。</AlertDialogDescription>
+            <AlertDialogDescription data-match-confirm-text>{deepConfirmZh(deepQuote)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>再想想</AlertDialogCancel>
@@ -186,7 +189,7 @@ export function MatchInputForm(props: {
                 props.onSubmitDeep();
               }}
             >
-              确认扣费并开始
+              {deepQuote?.privileged ? "确认开始" : "确认扣费并开始"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

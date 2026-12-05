@@ -34,9 +34,17 @@ describe("合婚成文校验", () => {
     expect(check("dating", (o) => { o.adjust[0] = `这件事${w}要多说。`; })).toThrow();
   });
 
-  it("三会、半会写成增力、成势判写坏", () => {
-    expect(check("dating", (o) => { o.tenGods.frictionZh = "两人凑成三会，财就成势了。"; })).toThrow("三会");
-    expect(check("dating", (o) => { o.tenGods.frictionZh = "半会之后火更旺。"; })).toThrow("三会");
+  it("地支方位合局写成增力、成势判写坏；只是提到也整句剔除；成文输入不带这类结构行", () => {
+    expect(check("dating", (o) => { o.tenGods.frictionZh = "两人凑成三会，财就成势了。"; })).toThrow("方位合局");
+    expect(check("dating", (o) => { o.tenGods.frictionZh = "半会之后火更旺。"; })).toThrow("方位合局");
+    const r = check("dating", (o) => { o.tenGods.frictionZh = "两人都爱拿主意。月支和日支有半会。"; })();
+    expect(r.output.tenGods.frictionZh).toBe("两人都爱拿主意。");
+    const facts = fakeFacts("dating");
+    facts.charts.a.structure.relationsZh = ["三会 / 半会：寅卯半会（木）｜月支寅 · 日支卯", "六合：卯戌合（火）｜月支卯 · 时支戌"];
+    const payload = buildBaziMatchPayload(facts, FAKE_RULES);
+    expect(payload.charts.a.relationsZh).toEqual(["六合：卯戌合（火）｜月支卯 · 时支戌"]);
+    const all = JSON.stringify(payload) + buildBaziMatchInstructions("dating") + buildBaziMatchInstructions("married");
+    expect(all).not.toMatch(/三会|半会|三會|半會/);
   });
 
   it("已婚不得写离、分手（「距离」「离不开」不算）", () => {
@@ -66,6 +74,26 @@ describe("合婚成文校验", () => {
     const facts = fakeFacts("dating");
     const idx = buildBaziMatchSourceIndex(facts, buildBaziMatchPayload(facts, FAKE_RULES));
     expect(dropUnsourcedSentences("子丑相合，属相上处得来。", idx).dropped).toEqual([]);
+  });
+
+  it("硬配不评等级（grade=null）：不写等级词，写了判写坏", () => {
+    const facts = fakeFacts("dating");
+    expect(facts.aura[2]!.grade).toBeNull();
+    expect(buildBaziMatchPayload(facts, FAKE_RULES).aura[2]!.gradeZh).toBeNull();
+    expect(check("dating", () => {})().output.aura[2]!.textZh).not.toContain("需要努力经营");
+    expect(check("dating", (o) => { o.aura[2]!.textZh = "硬配这一条需要努力经营。"; })).toThrow("不评等级");
+    expect(check("dating", (o) => { o.aura[2]!.textZh = "硬配这一条是上等婚。"; })).toThrow("不评等级");
+  });
+
+  it("资料档十神留空的栏（如花钱方式）不进成文输入、也不让资料档整份不可用", () => {
+    const facts = fakeFacts("dating");
+    facts.charts.a.tenGods.list = ["正官", "七杀", "比肩"];
+    const texts = buildBaziMatchPayload(facts, FAKE_RULES).charts.a.tenGods.texts;
+    expect(texts).toEqual([
+      { tenGod: "正官", personality: "占位：性格栏三" },
+      { tenGod: "七杀" },
+      { tenGod: "比肩", personality: "占位：性格栏", spending: "占位：花钱栏", expression: "占位：表达栏" },
+    ]);
   });
 
   it("aura 必须与输入一一对应", () => {

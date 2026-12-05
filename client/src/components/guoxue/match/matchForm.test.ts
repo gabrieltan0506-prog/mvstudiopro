@@ -8,7 +8,7 @@ import { BAZI_MATCH_DEEP_CREDITS, BAZI_MATCH_FREE_QUOTA, BAZI_MATCH_GRADE_LABEL_
 import { readGuoxueSection, guoxueSectionSearch, GUOXUE_SECTION_ORDER } from "../guoxueSections";
 import { MatchDeepReport } from "./MatchDeepReport";
 import { MatchFreeResult } from "./MatchFreeResult";
-import { isMatchDeepUnavailable, isMatchFreeExhausted, parseMatchSseFrame, reduceMatchEvent } from "./matchApi";
+import { isMatchDeepUnavailable, parseMatchSseFrame, reduceMatchEvent } from "./matchApi";
 import { fakeDeepReport, fakeFreeResult, fakeMatchForm, fakePerson } from "./matchFixtures";
 import {
   MATCH_FREE_ACK_PROBLEM_ZH,
@@ -16,6 +16,7 @@ import {
   buildMatchDeepInput,
   buildMatchFreeInput,
   buildMatchPerson,
+  deepConfirmZh,
   deepPriceZh,
   freeQuotaView,
   gradeLabelZh,
@@ -80,23 +81,28 @@ describe("两人资料校验", () => {
 });
 
 describe("档位与次数", () => {
-  it("次数显示读契约常数；用完后 exhausted", () => {
-    expect(freeQuotaView(3).labelZh).toBe(`剩余免费次数 3 / ${BAZI_MATCH_FREE_QUOTA}`);
+  const q = (remaining: number, over: Partial<{ used: number; limit: number; unlimited: boolean }> = {}) => ({ used: BAZI_MATCH_FREE_QUOTA - remaining, remaining, limit: BAZI_MATCH_FREE_QUOTA, unlimited: false, ...over });
+  it("次数显示照服务端 freeQuota（used / remaining / limit / unlimited）；用完后 exhausted", () => {
+    expect(freeQuotaView(q(3)).labelZh).toBe(`剩余免费次数 3 / ${BAZI_MATCH_FREE_QUOTA}`);
+    expect(freeQuotaView(q(2, { limit: 5 })).labelZh).toBe("剩余免费次数 2 / 5");
     expect(freeQuotaView(undefined).exhausted).toBe(false);
-    const done = freeQuotaView(0);
+    const done = freeQuotaView(q(0));
     expect(done.exhausted).toBe(true);
     expect(done.labelZh).toBe(BAZI_MATCH_TEXT_ZH.freeQuotaExhausted);
-    expect(freeQuotaView(-2).exhausted).toBe(true);
+    expect(freeQuotaView(q(-2)).exhausted).toBe(true);
+    const admin = freeQuotaView(q(3, { unlimited: true }));
+    expect(admin.unlimited && !admin.exhausted).toBe(true);
   });
-  it("深度价格只读契约常数", () => {
+  it("深度价格：有服务端报价用报价，否则读契约常数；特权账号确认框写明不扣", () => {
     expect(deepPriceZh()).toBe(`${BAZI_MATCH_DEEP_CREDITS} 积分`);
+    expect(deepPriceZh({ credits: 1500 })).toBe("1500 积分");
+    expect(deepConfirmZh({ credits: BAZI_MATCH_DEEP_CREDITS, privileged: false })).toContain("全额退回");
+    expect(deepConfirmZh({ credits: BAZI_MATCH_DEEP_CREDITS, privileged: true })).toContain("不扣积分");
   });
-  it("服务端暂不可用 / 次数用完的识别", () => {
-    expect(isMatchDeepUnavailable({ available: false, messageKey: "deepUnavailable" })).toBe(true);
-    expect(isMatchDeepUnavailable({ available: true, jobId: "x" })).toBe(false);
+  it("深度档暂不可用的识别（服务端 SERVICE_UNAVAILABLE / 契约那句）", () => {
     expect(isMatchDeepUnavailable(new Error(BAZI_MATCH_TEXT_ZH.deepUnavailable))).toBe(true);
-    expect(isMatchFreeExhausted(new Error(BAZI_MATCH_TEXT_ZH.freeQuotaExhausted))).toBe(true);
-    expect(isMatchFreeExhausted(new Error("网络不通"))).toBe(false);
+    expect(isMatchDeepUnavailable({ message: "x", data: { code: "SERVICE_UNAVAILABLE" } })).toBe(true);
+    expect(isMatchDeepUnavailable(new Error("积分不足"))).toBe(false);
   });
   it("升级入口带着两人资料进深度档，不必重填", () => {
     const before = fakeMatchForm({ freeAcknowledged: true });
@@ -145,18 +151,30 @@ describe("深度结果页", () => {
   });
   it("planMatchTiming 以 relationship 为准", () => {
     const names = { a: "甲方", b: "乙方" };
-    expect(planMatchTiming(fakeDeepReport("dating").facts, names).titleZh).toBe("婚期是否同步");
-    expect(planMatchTiming(fakeDeepReport("married").facts, names).titleZh).toBe("要留心的年份");
+    expect(planMatchTiming(fakeDeepReport("dating"), names).titleZh).toBe("婚期是否同步");
+    expect(planMatchTiming(fakeDeepReport("married"), names).titleZh).toBe("要留心的年份");
   });
-  it("等级标签只渲染两种", () => {
+  it("等级标签只渲染两种；硬配不评等级（gradeZh=null）时不显示", () => {
     const labels = Array.from(dating.matchAll(/data-match-grade="(\w+)"[^>]*>([^<]+)</g)).map((m) => [m[1], m[2]]);
-    expect(labels).toEqual([["top", "上等婚"], ["effort", "需要努力经营"], ["effort", "需要努力经营"]]);
+    expect(labels).toEqual([["top", "上等婚"], ["effort", "需要努力经营"]]);
     expect(gradeLabelZh("top")).toBe(BAZI_MATCH_GRADE_LABEL_ZH.top);
     expect(gradeLabelZh("middle")).toBeNull();
     const bad = fakeDeepReport("dating");
-    bad.facts.aura[0] = { ...bad.facts.aura[0], grade: "middle" as never };
+    bad.aura.items[0] = { ...bad.aura.items[0]!, gradeZh: "别的等级" };
     const html = renderToStaticMarkup(createElement(MatchDeepReport, { report: bad }));
-    expect(Array.from(html.matchAll(/data-match-grade="(\w+)"/g)).map((m) => m[1])).toEqual(["effort", "effort"]);
+    expect(Array.from(html.matchAll(/data-match-grade="(\w+)"/g)).map((m) => m[1])).toEqual(["effort"]);
+  });
+  it("章节标题与称呼取报告；空栏不显示", () => {
+    expect(dating).toContain("三观与个性");
+    expect(dating).toContain("用神合婚");
+    expect(dating).toContain('data-match-persona-row="性格"');
+    expect(dating).not.toContain('data-match-persona-row="花钱"');
+    expect(dating).toContain("互补的点");
+    expect(dating).not.toContain("会起摩擦的点");
+    expect(dating).toContain("大笔开销两人一起定。");
+  });
+  it("报告里不出现地支方位合局与禁用词", () => {
+    expect(hasForbiddenMatchWord(dating + married)).toBe(false);
   });
   it("末尾民间四法注明不计入结论，并有联系区块", () => {
     expect(dating).toContain(BAZI_MATCH_TEXT_ZH.folkAppendixNote);
@@ -166,11 +184,18 @@ describe("深度结果页", () => {
 });
 
 describe("流式事件", () => {
-  it("解析 SSE 帧与进度", () => {
-    const ev = parseMatchSseFrame('event: stage\ndata: {"labelZh":"正在合看两张盘","done":1,"total":4}');
+  it("解析服务端 SSE 帧（charts / stage / done / error）与进度", () => {
+    const charts = parseMatchSseFrame(`event: charts\ndata: ${JSON.stringify({ ...fakeFreeResult().charts, namesZh: { a: "阿明", b: "小禾" } })}`);
+    expect(charts?.event).toBe("charts");
+    let s = reduceMatchEvent({ percent: 0 }, charts!);
+    expect(s.charts?.namesZh.b).toBe("小禾");
+    const ev = parseMatchSseFrame('event: stage\ndata: {"stage":"writing","labelZh":"正在撰写合婚报告"}');
     expect(ev?.event).toBe("stage");
-    const s = reduceMatchEvent({ percent: 0 }, ev!);
-    expect(s.percent).toBe(25);
+    s = reduceMatchEvent(s, ev!);
+    expect(s.percent).toBe(40);
+    expect(s.stageZh).toBe("正在撰写合婚报告");
+    const err = parseMatchSseFrame('event: error\ndata: {"messageZh":"合婚报告生成暂不可用，请稍后重新发起（积分已全额退回）","refunded":true}');
+    expect(reduceMatchEvent(s, err!).failure?.refunded).toBe(true);
     expect(parseMatchSseFrame("event: ping\ndata: {}")).toBeNull();
   });
 });

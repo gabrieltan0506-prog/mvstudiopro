@@ -1,6 +1,6 @@
 /**
  * 合婚成文校验（比照 baziDiagnosis/validate.ts，两级）：
- * - 剔句：句子里出现输入之外的年份、输入之外的干支关系、未在输入出现的三会 / 半会 → 只删这一句；某个字段删空 → 判写坏；
+ * - 剔句：句子里出现输入之外的年份、输入之外的干支关系、地支方位合局（BAZI_MATCH_DIRECTIONAL_RE，不论输入有没有）→ 只删这一句；某个字段删空 → 判写坏；
  * - 判写坏：结构不对、禁用词、等级词用错、已婚写离、技术泄漏、繁体、文风套话 → 抛错，带原因重写一次，仍不过切下一跳，全败退款。
  */
 import { z } from "zod";
@@ -9,8 +9,8 @@ import {
   BAZI_MATCH_GRADE_LABEL_ZH,
   BAZI_MATCH_TEXT_ZH,
   type BaziDeepMatchFacts,
-  type BaziMatchAuraRule,
   type BaziMatchRelationship,
+  type BaziMatchReport,
 } from "../../../shared/baziMatch";
 import { BAZI_STYLE_BANNED, BAZI_TRADITIONAL_ALWAYS, BAZI_TRADITIONAL_THRESHOLD } from "../baziDiagnosis/constants";
 import { LEAK_RE, traditionalChars } from "../baziDiagnosis/validate";
@@ -34,18 +34,9 @@ export const baziMatchOutputSchema = z.object({
 });
 export type BaziMatchOutput = z.infer<typeof baziMatchOutputSchema>;
 
-// ─── 结果（给前台） ──────────────────────────────────
+// ─── 结果（给前台）：BaziMatchReport 定义在契约 shared/baziMatch.ts ───
 
-export type BaziMatchReport = {
-  relationship: BaziMatchRelationship;
-  startYear: number;
-  charts: { titleZh: string; a: BaziDeepMatchFacts["charts"]["a"]["pillars"]; b: BaziDeepMatchFacts["charts"]["b"]["pillars"]; namesZh: { a: string; b: string } };
-  aura: { titleZh: string; items: { rule: BaziMatchAuraRule; titleZh: string; gradeZh: string; holds: boolean; textZh: string }[] };
-  tenGods: { titleZh: string; personalityZh: string; spendingZh: string; expressionZh: string; complementZh: string; frictionZh: string };
-  timing: { titleZh: string; mode: BaziMatchRelationship; years: number[]; textZh: string };
-  adjust: { titleZh: string; itemsZh: string[] };
-  folk: { titleZh: string; noteZh: string; items: BaziDeepMatchFacts["folk"]["items"] };
-};
+export type { BaziMatchReport } from "../../../shared/baziMatch";
 
 // ─── 禁用词 ──────────────────────────────────────────
 
@@ -60,7 +51,7 @@ export const BAZI_MATCH_BANNED: { labelZh: string; re: RegExp }[] = [
   { labelZh: "外遇、第三者、出轨、暧昧、婚外情、外面有人这类字眼", re: /外遇|第三者|小三|出轨|暧昧|婚外情|外面有人|偷情|劈腿/ },
   { labelZh: "「桃花」（未婚写「异性缘好」，已婚写「人缘佳」）", re: /桃花/ },
   { labelZh: "课次、老师、课程这类字样", re: /课次|第\s*\d+\s*课|老师|课程|课上|讲义/ },
-  { labelZh: "三会、半会写成增力、成势", re: /(?:三会|半会)[^。；！？\n]{0,20}(?:增力|成势|更旺|旺起来|力量大|势大|加力)/ },
+  { labelZh: "把地支方位合局写成增力、成势（这类合局一律不写）", re: /(?:三会|半会|三會|半會)[^。；！？\n]{0,20}(?:增力|成势|更旺|旺起来|力量大|势大|加力)/ },
   { labelZh: "身强身弱、喜神忌神、调候、某某格这类说法", re: /身强|身弱|身旺|身衰|喜神|忌神|喜用|调候|扶抑|(?:正官|七杀|偏官|正财|偏财|食神|伤官|正印|偏印|建禄|从财|从杀|从儿|从旺|从强|从弱|专旺)格|五行[缺欠少]/ },
 ];
 /** 已婚：不写离、分手一类结论（「距离」「离不开」这类日常词不算） */
@@ -88,7 +79,10 @@ function assertCleanMatchText(label: string, value: string, relationship: BaziMa
   }
 }
 
-// ─── 剔句：年份、干支关系、三会半会须有出处 ─────────
+// ─── 剔句：年份、干支关系须有出处；地支方位合局一律不写 ─────────
+
+/** 地支方位合局的字眼（简繁）：用户看到的报告里一律不出现，出现即剔句 */
+export const BAZI_MATCH_DIRECTIONAL_RE = /三会|半会|三會|半會/;
 
 const GANZHI = `[${STEMS.join("")}${BRANCHES.join("")}]`;
 /** 干支关系：两三个干支字（中间可夹「与 / 和 / 跟 / 、」）后接关系词 */
@@ -99,7 +93,7 @@ export type BaziMatchSourceIndex = {
   years: Set<number>;
   /** 两张盘出现过的干支字 */
   chars: Set<string>;
-  /** 输入全部文字（结构关系、提示语、民间四法）拼起来，用来核对关系词与三会 / 半会 */
+  /** 输入全部文字（结构关系、提示语、民间四法）拼起来，用来核对关系词 */
   corpus: string;
 };
 
@@ -133,7 +127,7 @@ export function unsourcedReason(sentence: string, idx: BaziMatchSourceIndex): st
     const rel = m[4]!;
     if (!idx.corpus.includes(rel)) return `「${m[0]}」这类关系输入里没有`;
   }
-  if (/三会|半会/.test(sentence) && !/三会|半会/.test(idx.corpus)) return "输入里没有三会、半会";
+  if (BAZI_MATCH_DIRECTIONAL_RE.test(sentence)) return "地支方位合局一律不写";
   return null;
 }
 
@@ -184,6 +178,12 @@ export function acceptBaziMatchOutput(raw: unknown, facts: BaziDeepMatchFacts, p
     const fact = facts.aura[i]!;
     const label = `aura 第 ${i + 1} 条（${BAZI_MATCH_AURA_TITLE_ZH[a.rule]}）`;
     const textZh = clean(label, a.textZh, true);
+    if (fact.grade == null) {
+      // 硬配两边都不带克配偶结构：不评等级，两个等级词都不得出现
+      const used = Object.values(BAZI_MATCH_GRADE_LABEL_ZH).filter((g) => textZh.includes(g));
+      if (used.length) throw new Error(`${label} 这一条不评等级，不得写「${used.join("」「")}」`);
+      return { rule: a.rule, textZh };
+    }
     const grade = BAZI_MATCH_GRADE_LABEL_ZH[fact.grade];
     const other = BAZI_MATCH_GRADE_LABEL_ZH[fact.grade === "top" ? "effort" : "top"];
     if (textZh.includes(other)) throw new Error(`${label} 的等级是「${grade}」，不得写成「${other}」`);
@@ -217,10 +217,10 @@ export function assembleBaziMatchReport(facts: BaziDeepMatchFacts, output: BaziM
     charts: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.charts, a: facts.charts.a.pillars, b: facts.charts.b.pillars, namesZh: { a: sideNameZh(facts, "a"), b: sideNameZh(facts, "b") } },
     aura: {
       titleZh: BAZI_MATCH_SECTION_TITLE_ZH.aura,
-      items: facts.aura.map((a, i) => ({ rule: a.rule, titleZh: BAZI_MATCH_AURA_TITLE_ZH[a.rule], gradeZh: BAZI_MATCH_GRADE_LABEL_ZH[a.grade], holds: a.holds, textZh: output.aura[i]!.textZh })),
+      items: facts.aura.map((a, i) => ({ rule: a.rule, titleZh: BAZI_MATCH_AURA_TITLE_ZH[a.rule], gradeZh: a.grade == null ? null : BAZI_MATCH_GRADE_LABEL_ZH[a.grade], holds: a.holds, textZh: output.aura[i]!.textZh })),
     },
     tenGods: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.tenGods, ...output.tenGods },
-    timing: { titleZh: t.mode === "dating" ? BAZI_MATCH_SECTION_TITLE_ZH.timingDating : BAZI_MATCH_SECTION_TITLE_ZH.timingMarried, mode: t.mode, years: timingYears, textZh: output.timingZh },
+    timing: { titleZh: t.mode === "dating" ? BAZI_MATCH_SECTION_TITLE_ZH.timingDating : BAZI_MATCH_SECTION_TITLE_ZH.timingMarried, mode: t.mode, years: timingYears, detail: t, textZh: output.timingZh },
     adjust: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.adjust, itemsZh: output.adjust },
     folk: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.folk, noteZh: BAZI_MATCH_TEXT_ZH.folkAppendixNote, items: facts.folk.items },
   };

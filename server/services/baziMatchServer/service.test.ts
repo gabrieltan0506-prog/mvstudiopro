@@ -157,7 +157,7 @@ describe("深度档扣费与退款", () => {
     const view = await getBaziMatchDeep(u, { jobId }, deps);
     expect(view.status).toBe("done");
     expect(view.chargedCredits).toBe(2000);
-    expect(view.report!.aura.items.map((i) => `${i.titleZh}:${i.gradeZh}`)).toEqual(["用神合婚:上等婚", "互补合婚:需要努力经营", "硬配:需要努力经营"]);
+    expect(view.report!.aura.items.map((i) => `${i.titleZh}:${i.gradeZh}`)).toEqual(["用神合婚:上等婚", "互补合婚:需要努力经营", "硬配:null"]);
     expect(view.report!.timing).toMatchObject({ titleZh: "婚期是否同步", years: [2028, 2029, 2031] });
     expect(view.report!.folk).toMatchObject({ noteZh: "仅供参考，不计入结论" });
     expect(view.report!.folk.items).toHaveLength(4);

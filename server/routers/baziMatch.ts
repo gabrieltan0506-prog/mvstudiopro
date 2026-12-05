@@ -5,7 +5,15 @@
  * 深度档：BAZI_MATCH_DEEP_CREDITS 积分；管理员 / supervisor 0 扣；资料档不可用不扣；失败全额退；同 requestId 幂等。
  */
 import { TRPCError } from "@trpc/server";
-import { baziMatchDeepInputSchema, baziMatchFreeInputSchema } from "../../shared/baziMatch";
+import {
+  baziMatchDeepInputSchema,
+  baziMatchFreeInputSchema,
+  type BaziMatchDeepQuote,
+  type BaziMatchDeepStartResponse,
+  type BaziMatchDeepView,
+  type BaziMatchFreeQuotaView,
+  type BaziMatchFreeResponse,
+} from "../../shared/baziMatch";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   BaziMatchError,
@@ -15,9 +23,6 @@ import {
   quoteBaziMatchDeep,
   runBaziMatchFree,
   startBaziMatchDeep,
-  type BaziMatchDeepView,
-  type BaziMatchFreeQuotaView,
-  type BaziMatchFreeResponse,
 } from "../services/baziMatchServer";
 
 /** 业务错误原样给前台（文案已是业务句）；其余一律通用句，原始错误只进服务端日志。 */
@@ -48,11 +53,14 @@ export const baziMatchRouter = router({
       }
     }),
   /** 深度档报价：credits 为标价；privileged=true 时前台显示「本次不扣积分」 */
-  deepQuote: protectedProcedure.query(({ ctx }): { credits: number; privileged: boolean } => quoteBaziMatchDeep(ctx.user)),
-  /** 深度档开单（幂等：同 requestId 返回同一 jobId，不重复扣费、不重复成文）；后台执行 */
+  deepQuote: protectedProcedure.query(({ ctx }): BaziMatchDeepQuote => quoteBaziMatchDeep(ctx.user)),
+  /**
+   * 深度档开单（幂等：同 requestId 返回同一 jobId，不重复扣费、不重复成文）；后台执行。
+   * 资料档不可用 → SERVICE_UNAVAILABLE（message = BAZI_MATCH_TEXT_ZH.deepUnavailable），在扣费之前，不扣积分。
+   */
   deepStart: protectedProcedure
     .input(baziMatchDeepInputSchema)
-    .mutation(async ({ ctx, input }): Promise<{ jobId: string }> => {
+    .mutation(async ({ ctx, input }): Promise<BaziMatchDeepStartResponse> => {
       try {
         const { jobId } = await startBaziMatchDeep(ctx.user, input);
         return { jobId };

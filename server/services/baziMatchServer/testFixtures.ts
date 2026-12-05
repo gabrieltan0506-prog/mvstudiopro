@@ -33,7 +33,7 @@ function chart(side: "a" | "b", pillars: typeof pillarsA | typeof pillarsB): Baz
   return {
     side,
     pillars,
-    structure: { relationsZh: side === "a" ? ["年支与时支子申半合"] : ["月支与日支无合冲"], spousePalace: { branch: side === "a" ? "辰" : "巳", tenGod: "比肩" }, spouseStars: [{ tenGod: side === "a" ? "正财" : "正官", positionZh: "时干" }] },
+    structure: { natal: { groups: [] }, relationsZh: side === "a" ? ["年支与时支子申半合"] : ["月支与日支无合冲"], spousePalace: { branch: side === "a" ? "辰" : "巳", tenGod: "比肩" }, spouseStars: [{ tenGod: side === "a" ? "正财" : "正官", positionZh: "时干", hidden: false }] },
     presence: [{ element: "土", state: "透", whereZh: ["日干"] }],
     likes: { elements: ["金"], reasons: [{ element: "金", basis: "gainTool", char: "庚", positionZh: "时干", gains: "wealth" }] },
     strong: { elements: ["土"], weights: { 木: 1, 火: 1, 土: 3, 金: 1, 水: 1 } },
@@ -58,7 +58,7 @@ export function fakeFacts(relationship: "dating" | "married" = "dating"): BaziDe
     aura: [
       { rule: "useGod", grade: "top", holds: true, sharedElements: ["金"], hintKey: "useGod.top" },
       { rule: "complement", grade: "effort", holds: false, hintKey: "complement.effort" },
-      { rule: "hardMatch", grade: "effort", holds: false, hintKey: "hardMatch.none" },
+      { rule: "hardMatch", grade: null, holds: false, hintKey: "hardMatch.none" },
     ],
     contrast: { complementKeys: ["比肩|食神"], clashKeys: [] },
     timing: relationship === "dating"
@@ -72,7 +72,9 @@ export const FAKE_RULES: BaziMatchRulesData = {
   version: "test-rules-1",
   tenGods: {
     比肩: { personality: "占位：性格栏", spending: "占位：花钱栏", expression: "占位：表达栏" },
-    劫财: {}, 伤官: {}, 偏财: {}, 正财: {}, 七杀: {}, 正官: {}, 偏印: {}, 正印: {},
+    // 资料档可只给部分十神；给了的十神也可留空某栏（如花钱方式），成文时跳过
+    正官: { personality: "占位：性格栏三", spending: "" },
+    七杀: { spending: "" },
     食神: { personality: "占位：性格栏二" },
   },
   aura: {
@@ -93,7 +95,7 @@ export function goodOutput(relationship: "dating" | "married" = "dating") {
     aura: [
       { rule: "useGod", textZh: "用神合婚这一条是上等婚。两人喜的都是金，想法容易往一处使。" },
       { rule: "complement", textZh: "互补合婚这一条需要努力经营。一方旺的，正好不是另一方缺的，得多商量。" },
-      { rule: "hardMatch", textZh: "硬配这一条需要努力经营。两人都没有克对方的结构，平常相处多让一步就好。" },
+      { rule: "hardMatch", textZh: "硬配这一条两人都没有克对方的结构，平常相处多让一步就好。" },
     ],
     tenGods: {
       personalityZh: "一个稳当，一个爱琢磨，脾气上互相能接住。",

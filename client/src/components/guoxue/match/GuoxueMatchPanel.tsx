@@ -3,25 +3,16 @@
  * 登录检查在国学页外层；这里假定已登录。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Loader2 } from "lucide-react";
 import { BAZI_MATCH_TEXT_ZH, type BaziFreeMatchResult } from "@shared/baziMatch";
+import { trpc } from "@/lib/trpc";
 import { GuoxueCustomService } from "../GuoxueCustomService";
 import { GuoxueProgressCard } from "../GuoxueProgressCard";
 import { GUOXUE_DISCLAIMER, friendlyGuoxueError, isInsufficientCredits } from "../guoxueForm";
 import { MatchDeepReport } from "./MatchDeepReport";
-import { MatchFreeResult } from "./MatchFreeResult";
+import { MatchFreeResult, MatchPillarsLine } from "./MatchFreeResult";
 import { MatchInputForm } from "./MatchInputForm";
-import {
-  MATCH_QUOTA_QUERY_KEY,
-  isMatchDeepUnavailable,
-  isMatchFreeExhausted,
-  useMatchDeepJob,
-  useMatchDeepStart,
-  useMatchFree,
-  useMatchFreeQuota,
-  type MatchFreeQuota,
-} from "./matchApi";
+import { MATCH_STAGE_PERCENT, isMatchDeepUnavailable, useMatchDeepJob, useMatchDeepQuote, useMatchDeepStart, useMatchFree, useMatchFreeQuota } from "./matchApi";
 import { buildMatchDeepInput, buildMatchFreeInput, freeQuotaView, initialMatchForm, upgradeToDeep, type MatchFormState } from "./matchForm";
 
 function MatchIntro() {
@@ -68,15 +59,25 @@ function DeepJobView({ jobId, onRestart }: { jobId: string; onRestart: () => voi
     );
   }
   const finished = final?.status === "done" && !!final.report;
-  const stageLine = live.stageZh || (base.status === "queued" ? "已排上队，马上开始…" : "正在合看两张盘…");
+  const stageLine = live.stageZh || base.stageLabelZh || (base.status === "queued" ? "已排上队，马上开始…" : "正在合看两张盘…");
+  const percent = Math.max(live.percent, MATCH_STAGE_PERCENT[base.stage] ?? 0);
+  const charts = live.charts ?? base.charts;
   return (
     <div className="space-y-5">
       {!finished ? (
-        <GuoxueProgressCard
-          stageZh={stageLine}
-          percent={live.percent}
-          detailZh={`${polling ? "连接不稳，改为定时刷新 · " : ""}可以离开本页，稍后用当前地址回来续看。`}
-        />
+        <>
+          <GuoxueProgressCard
+            stageZh={stageLine}
+            percent={percent}
+            detailZh={`${polling ? "连接不稳，改为定时刷新 · " : ""}可以离开本页，稍后用当前地址回来续看。`}
+          />
+          {charts && (
+            <div className="grid gap-2 sm:grid-cols-2" data-match-progress-charts>
+              <MatchPillarsLine chart={charts.a} nameZh={charts.namesZh.a} />
+              <MatchPillarsLine chart={charts.b} nameZh={charts.namesZh.b} />
+            </div>
+          )}
+        </>
       ) : (
         <div data-guoxue-print-hide className="flex flex-wrap items-center gap-3">
           <button type="button" onClick={onRestart} className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-2 text-sm text-white/85 hover:border-white/40"><Plus className="h-4 w-4" />新的合婚</button>
@@ -90,7 +91,7 @@ function DeepJobView({ jobId, onRestart }: { jobId: string; onRestart: () => voi
 
 export function GuoxueMatchPanel({ jobId, setJobId }: { jobId: string | null; setJobId: (next: string | null) => void }) {
   const currentYear = useMemo(() => new Date().getFullYear(), []);
-  const queryClient = useQueryClient();
+  const utils = trpc.useUtils();
   const [form, setForm] = useState<MatchFormState>(initialMatchForm);
   const [freeResult, setFreeResult] = useState<BaziFreeMatchResult | null>(null);
   const [notice, setNotice] = useState("");
@@ -100,7 +101,8 @@ export function GuoxueMatchPanel({ jobId, setJobId }: { jobId: string | null; se
   const inFlight = useRef(false);
 
   const quotaQuery = useMatchFreeQuota(!jobId);
-  const quota = freeQuotaView(quotaQuery.data?.remaining);
+  const quota = freeQuotaView(quotaQuery.data);
+  const quoteQuery = useMatchDeepQuote(!jobId);
   const free = useMatchFree();
   const deep = useMatchDeepStart();
 
@@ -137,15 +139,14 @@ export function GuoxueMatchPanel({ jobId, setJobId }: { jobId: string | null; se
       try {
         const res = await free.mutateAsync({ ...freeValidation.input, requestId: requestIdFor(key) });
         pendingRequest.current = null;
-        queryClient.setQueryData<MatchFreeQuota>(MATCH_QUOTA_QUERY_KEY, (prev) => (prev ? { ...prev, remaining: res.remaining, used: prev.total - res.remaining } : prev));
+        utils.baziMatch.freeQuota.setData(undefined, res.quota);
+        if (!res.ok) {
+          setNotice(`${res.messageZh || BAZI_MATCH_TEXT_ZH.freeQuotaExhausted}，可以改看深度合婚。`);
+          return;
+        }
         setFreeResult(res.result);
         window.scrollTo({ top: 0 });
       } catch (error) {
-        if (isMatchFreeExhausted(error)) {
-          void quotaQuery.refetch();
-          setNotice(`${BAZI_MATCH_TEXT_ZH.freeQuotaExhausted}，可以改看深度合婚。`);
-          return;
-        }
         setNotice(friendlyGuoxueError(error, "提交没有成功，请检查网络后再点一次（不会重复计次）。"));
       }
     });
@@ -156,16 +157,13 @@ export function GuoxueMatchPanel({ jobId, setJobId }: { jobId: string | null; se
       const key = `deep:${JSON.stringify(deepValidation.input)}`;
       try {
         const res = await deep.mutateAsync({ ...deepValidation.input, requestId: requestIdFor(key) });
-        if (!res.available) {
-          pendingRequest.current = null;
-          setNotice(BAZI_MATCH_TEXT_ZH.deepUnavailable);
-          return;
-        }
         pendingRequest.current = null;
         setJobId(res.jobId);
         window.scrollTo({ top: 0 });
       } catch (error) {
         if (isMatchDeepUnavailable(error)) {
+          // 服务端在扣费之前拦下：没有扣积分，换一次 requestId 以便稍后重试
+          pendingRequest.current = null;
           setNotice(BAZI_MATCH_TEXT_ZH.deepUnavailable);
           return;
         }
@@ -206,6 +204,7 @@ export function GuoxueMatchPanel({ jobId, setJobId }: { jobId: string | null; se
         setForm={setForm}
         currentYear={currentYear}
         quota={quota}
+        deepQuote={quoteQuery.data ?? null}
         problemsZh={validation.ok ? [] : validation.problemsZh}
         submitting={free.isPending || deep.isPending}
         notice={notice}

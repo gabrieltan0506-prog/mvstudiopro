@@ -1,6 +1,6 @@
 /**
  * 国学传统 · 合婚深度档流式入口：POST /api/bazi-match/stream（body { jobId }，SSE）。
- * 事件：charts / stage / done / error（见 server/services/baziMatchServer BaziMatchStreamEvent），15 秒心跳。
+ * 事件：charts / stage / done / error（契约 shared/baziMatch.ts BaziMatchStreamEvent），15 秒心跳。
  * 只读本人任务；断线重连同一 jobId 从存档补发。前台零技术泄漏：错误只给业务句，原始错误进服务端日志。
  * 写法照 server/routers/baziStream.ts。
  */

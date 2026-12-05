@@ -28,11 +28,19 @@ import {
   BAZI_MATCH_TEXT_ZH,
   type BaziDeepMatchFacts,
   type BaziDeepMatchOutcome,
-  type BaziFreeMatchResult,
+  type BaziMatchDeepCharts,
   type BaziMatchDeepInput,
+  type BaziMatchDeepQuote,
+  type BaziMatchDeepView,
   type BaziMatchFreeInput,
-  type BaziMatchPillarsBrief,
+  type BaziMatchFreeQuotaView,
+  type BaziMatchFreeResponse,
+  type BaziMatchJobStage,
+  type BaziMatchJobStatus,
+  type BaziMatchReport,
   type BaziMatchRelationship,
+  type BaziMatchStreamEvent,
+  type BaziFreeMatchResult,
 } from "../../../shared/baziMatch";
 import { BAZI_HEARTBEAT_MS, BAZI_STALE_MS } from "../baziDiagnosis/constants";
 import { isPrivilegedUser } from "../baziDiagnosis/hits";
@@ -41,7 +49,7 @@ import { realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWri
 import { realBaziMatchEngine, type BaziMatchEngine, type LoadedBaziMatchRules } from "./engine";
 import { baziMatchInputDigest, readBaziMatchFreeQuota, reserveBaziMatchFreeQuota, type BaziMatchQuotaDb, type BaziMatchQuotaView } from "./freeQuota";
 import { buildBaziMatchInstructions, buildBaziMatchPayload, sideNameZh } from "./prompts";
-import { acceptBaziMatchOutput, assembleBaziMatchReport, type BaziMatchReport } from "./validate";
+import { acceptBaziMatchOutput, assembleBaziMatchReport } from "./validate";
 
 // ─── 常量、键与路径 ───────────────────────────────────
 
@@ -68,8 +76,8 @@ function ledgerName(kind: "open" | "closed", userId: number, jobId: string) {
 
 // ─── 状态 ─────────────────────────────────────────────
 
-export type BaziMatchStatus = "queued" | "running" | "done" | "failed";
-export type BaziMatchStage = "queued" | "writing" | "assembling" | "done" | "failed";
+export type BaziMatchStatus = BaziMatchJobStatus;
+export type BaziMatchStage = BaziMatchJobStage;
 const STAGE_LABEL_ZH: Record<BaziMatchStage, string> = {
   queued: "排队中",
   writing: "正在撰写合婚报告",
@@ -119,27 +127,8 @@ export type BaziMatchStoredResult = {
   completedAt: string;
 };
 
-/** 给前台的视图 */
-export type BaziMatchDeepView = {
-  jobId: string;
-  status: BaziMatchStatus;
-  stageLabelZh: string;
-  relationship: BaziMatchRelationship;
-  relationshipLabelZh: string;
-  chargedCredits: number;
-  /** facts 算好后即有（两张盘并列） */
-  charts?: { a: BaziMatchPillarsBrief; b: BaziMatchPillarsBrief; namesZh: { a: string; b: string } };
-  report?: BaziMatchReport;
-  errorZh?: string;
-  refunded?: boolean;
-};
-
-/** 流式事件（POST /api/bazi-match/stream） */
-export type BaziMatchStreamEvent =
-  | { event: "stage"; data: { labelZh: string } }
-  | { event: "charts"; data: NonNullable<BaziMatchDeepView["charts"]> }
-  | { event: "done"; data: BaziMatchDeepView }
-  | { event: "error"; data: { messageZh: string; refunded: boolean } };
+// 给前台的视图 BaziMatchDeepView 与流式事件 BaziMatchStreamEvent 定义在契约 shared/baziMatch.ts。
+export type { BaziMatchDeepView, BaziMatchFreeQuotaView, BaziMatchFreeResponse, BaziMatchStreamEvent } from "../../../shared/baziMatch";
 
 // ─── 依赖（测试全部注入） ─────────────────────────────
 
@@ -225,12 +214,6 @@ const FREE_UNAVAILABLE_TEXT = "免费合婚暂时不可用，请稍后再试";
 const isEngineMissing = (error: unknown) => error instanceof Error && error.message === "bazi_match_engine_missing";
 
 // ─── 免费档 ───────────────────────────────────────────
-
-export type BaziMatchFreeQuotaView = BaziMatchQuotaView & { unlimited: boolean };
-export type BaziMatchFreeResponse =
-  | { ok: true; result: BaziFreeMatchResult; quota: BaziMatchFreeQuotaView }
-  /** 业务码：免费次数用完（前台据此引导到深度档）；不计算 */
-  | { ok: false; code: "freeQuotaExhausted"; messageZh: string; quota: BaziMatchFreeQuotaView };
 
 const unlimitedQuota = (): BaziMatchFreeQuotaView => ({ used: 0, remaining: BAZI_MATCH_FREE_QUOTA, limit: BAZI_MATCH_FREE_QUOTA, unlimited: true });
 const exhausted = (q: BaziMatchQuotaView): BaziMatchFreeResponse => ({ ok: false, code: "freeQuotaExhausted", messageZh: BAZI_MATCH_TEXT_ZH.freeQuotaExhausted, quota: { used: q.used, remaining: q.remaining, limit: q.limit, unlimited: false } });
@@ -346,7 +329,7 @@ async function settleRefund(c: Ctx, state: BaziMatchJobState) {
 
 export const baziMatchGetInputSchema = z.object({ jobId: z.string().regex(BAZI_MATCH_JOB_ID_RE) });
 
-export function quoteBaziMatchDeep(user: BaziMatchUser): { credits: number; privileged: boolean } {
+export function quoteBaziMatchDeep(user: BaziMatchUser): BaziMatchDeepQuote {
   return { credits: BAZI_MATCH_DEEP_CREDITS, privileged: isPrivilegedUser(user) };
 }
 
@@ -551,7 +534,7 @@ async function loadState(c: Ctx, userId: number, jobId: string): Promise<BaziMat
   return state;
 }
 
-function chartsOf(facts: BaziDeepMatchFacts): NonNullable<BaziMatchDeepView["charts"]> {
+function chartsOf(facts: BaziDeepMatchFacts): BaziMatchDeepCharts {
   return { a: facts.charts.a.pillars, b: facts.charts.b.pillars, namesZh: { a: sideNameZh(facts, "a"), b: sideNameZh(facts, "b") } };
 }
 
@@ -560,12 +543,12 @@ async function snapshot(c: Ctx, user: BaziMatchUser, jobId: string): Promise<Baz
   if (!state) throw new BaziMatchError("NOT_FOUND", "找不到这次合婚分析");
   const prefix = baziMatchJobPrefix(user.id, jobId);
   const base: BaziMatchDeepView = {
-    jobId: state.jobId, status: state.status, stageLabelZh: STAGE_LABEL_ZH[state.stage] ?? STAGE_LABEL_ZH.queued,
+    jobId: state.jobId, status: state.status, stage: state.stage, stageLabelZh: STAGE_LABEL_ZH[state.stage] ?? STAGE_LABEL_ZH.queued,
     relationship: state.relationship, relationshipLabelZh: BAZI_MATCH_RELATIONSHIP_LABEL_ZH[state.relationship], chargedCredits: state.charged,
   };
   if (state.status === "done") {
     const stored = await readJson<BaziMatchStoredResult>(c.d, `${prefix}/result.json`);
-    if (!stored) return { ...base, status: "failed", errorZh: FAILURE_TEXT.internal };
+    if (!stored) return { ...base, status: "failed", stage: "failed", stageLabelZh: STAGE_LABEL_ZH.failed, errorZh: FAILURE_TEXT.internal };
     return { ...base, charts: { a: stored.report.charts.a, b: stored.report.charts.b, namesZh: stored.report.charts.namesZh }, report: stored.report };
   }
   if (state.status === "failed") return { ...base, errorZh: errorText(state), refunded: state.charged > 0 && state.refund === "done" };
@@ -596,7 +579,7 @@ export async function streamBaziMatchDeep(
     const v = await snapshot(c, user, jobId);
     if (v.charts && !sentCharts) { emit({ event: "charts", data: v.charts }); sentCharts = true; }
     if ((v.status === "queued" || v.status === "running") && v.stageLabelZh !== lastStage) {
-      emit({ event: "stage", data: { labelZh: v.stageLabelZh } });
+      emit({ event: "stage", data: { stage: v.stage, labelZh: v.stageLabelZh } });
       lastStage = v.stageLabelZh;
     }
     if (v.status === "done") { emit({ event: "done", data: v }); return; }

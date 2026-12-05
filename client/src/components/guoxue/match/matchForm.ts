@@ -10,15 +10,16 @@ import {
   BAZI_MATCH_GRADE_LABEL_ZH,
   BAZI_MATCH_RELATIONSHIPS,
   BAZI_MATCH_TEXT_ZH,
-  type BaziDeepMatchFacts,
   type BaziFolkItem,
-  type BaziMatchAuraRule,
   type BaziMatchDeepInput,
+  type BaziMatchDeepQuote,
   type BaziMatchFreeInput,
+  type BaziMatchFreeQuotaView,
   type BaziMatchGrade,
   type BaziMatchPerson,
   type BaziMatchRelationship,
   type BaziMatchSide,
+  type BaziMatchTiming,
 } from "@shared/baziMatch";
 import { GUOXUE_MIN_YEAR, daysInMonth, resolvePlace, type GuoxuePlace } from "../guoxueForm";
 import type { GuoxueBirthFieldsState } from "../GuoxueBirthFields";
@@ -119,25 +120,35 @@ export function upgradeToDeep(form: MatchFormState): MatchFormState {
 }
 
 export interface MatchFreeQuotaView {
-  total: number;
+  limit: number;
   remaining: number | null;
   exhausted: boolean;
-  /** 「剩余免费次数 2 / 3」或核对中 */
+  unlimited: boolean;
+  /** 「剩余免费次数 2 / 3」、不限次数或核对中 */
   labelZh: string;
 }
 
-/** 免费次数显示；总数读契约常数，剩余以服务端为准（未到时显示核对中） */
-export function freeQuotaView(remaining: number | null | undefined): MatchFreeQuotaView {
-  const total = BAZI_MATCH_FREE_QUOTA;
-  if (typeof remaining !== "number" || !Number.isFinite(remaining)) return { total, remaining: null, exhausted: false, labelZh: `共 ${total} 次免费，正在核对剩余次数…` };
-  const left = Math.max(0, Math.min(total, Math.floor(remaining)));
-  if (left === 0) return { total, remaining: 0, exhausted: true, labelZh: BAZI_MATCH_TEXT_ZH.freeQuotaExhausted };
-  return { total, remaining: left, exhausted: false, labelZh: `剩余免费次数 ${left} / ${total}` };
+/** 免费次数显示：以服务端 baziMatch.freeQuota 为准（未到时显示核对中；总数缺省读契约常数） */
+export function freeQuotaView(quota: BaziMatchFreeQuotaView | null | undefined): MatchFreeQuotaView {
+  const limit = quota && Number.isFinite(quota.limit) && quota.limit > 0 ? Math.floor(quota.limit) : BAZI_MATCH_FREE_QUOTA;
+  if (quota?.unlimited) return { limit, remaining: null, exhausted: false, unlimited: true, labelZh: "不限次数" };
+  const remaining = quota?.remaining;
+  if (typeof remaining !== "number" || !Number.isFinite(remaining)) return { limit, remaining: null, exhausted: false, unlimited: false, labelZh: `共 ${limit} 次免费，正在核对剩余次数…` };
+  const left = Math.max(0, Math.min(limit, Math.floor(remaining)));
+  if (left === 0) return { limit, remaining: 0, exhausted: true, unlimited: false, labelZh: BAZI_MATCH_TEXT_ZH.freeQuotaExhausted };
+  return { limit, remaining: left, exhausted: false, unlimited: false, labelZh: `剩余免费次数 ${left} / ${limit}` };
 }
 
-/** 深度档价格文字（只读契约常数） */
-export function deepPriceZh(): string {
-  return `${BAZI_MATCH_DEEP_CREDITS} 积分`;
+/** 深度档价格文字：有服务端报价用报价，否则读契约常数 */
+export function deepPriceZh(quote?: Pick<BaziMatchDeepQuote, "credits"> | null): string {
+  const credits = quote && Number.isFinite(quote.credits) && quote.credits > 0 ? quote.credits : BAZI_MATCH_DEEP_CREDITS;
+  return `${credits} 积分`;
+}
+
+/** 扣费确认框的说明：管理员 / supervisor 本次不扣；失败按服务端全额退回 */
+export function deepConfirmZh(quote?: BaziMatchDeepQuote | null): string {
+  if (quote?.privileged) return `标价 ${deepPriceZh(quote)}，你的账号本次不扣积分。`;
+  return `本次将扣除 ${deepPriceZh(quote)}。生成失败会全额退回积分；同一份资料重复点击只扣一次。`;
 }
 
 export const MATCH_DEEP_POINTS_ZH: readonly string[] = [
@@ -152,12 +163,10 @@ export function gradeLabelZh(grade: unknown): string | null {
   return (BAZI_MATCH_GRADES as readonly unknown[]).includes(grade) ? BAZI_MATCH_GRADE_LABEL_ZH[grade as BaziMatchGrade] : null;
 }
 
-export const MATCH_AURA_TITLE_ZH: Record<BaziMatchAuraRule, string> = {
-  useGod: "两人喜的五行是否相通",
-  complement: "一方旺的是否正是另一方喜的",
-  hardMatch: "硬配：两人是否都带克配偶的结构",
-};
-export const MATCH_AURA_ORDER: readonly BaziMatchAuraRule[] = ["useGod", "complement", "hardMatch"];
+/** 报告里等级词与 grade 鍵的对应：只认契约里的两种（其余文字不渲染等级标签） */
+export function gradeKeyOfLabel(labelZh: unknown): BaziMatchGrade | null {
+  return BAZI_MATCH_GRADES.find((g) => BAZI_MATCH_GRADE_LABEL_ZH[g] === labelZh) ?? null;
+}
 
 /** 免费档四张卡按契约固定顺序排；多出或缺失的方法不补不造 */
 export function orderFolkItems(items: readonly BaziFolkItem[]): BaziFolkItem[] {
@@ -180,10 +189,10 @@ export type MatchTimingPlan =
 
 const yearsList = (years: readonly number[]) => (years.length ? `${[...years].sort((x, y) => x - y).join("、")} 年` : "十年内没有明显的年份");
 
-/** 婚期一节：按 relationship 切换「婚期是否同步」（未婚在谈）或「要留心的年份」（已婚） */
-export function planMatchTiming(facts: Pick<BaziDeepMatchFacts, "relationship" | "timing">, names: Record<BaziMatchSide, string>): MatchTimingPlan {
-  const t = facts.timing;
-  if (facts.relationship === "married" || t.mode === "married") {
+/** 婚期一节：按 relationship 切换「婚期是否同步」（未婚在谈）或「要留心的年份」（已婚）；数据取报告 timing.detail */
+export function planMatchTiming(report: { relationship: BaziMatchRelationship; timing: { detail: BaziMatchTiming } }, names: Record<BaziMatchSide, string>): MatchTimingPlan {
+  const t = report.timing.detail;
+  if (report.relationship === "married" || t.mode === "married") {
     const watch = t.mode === "married" ? t.watchYears : [];
     return {
       mode: "married",
@@ -211,9 +220,12 @@ export function readMatchJobId(search: string): string | null {
   return id && /^[A-Za-z0-9_-]{4,128}$/.test(id) ? id : null;
 }
 
-/** 用户可见文字禁用词（站长 2026-12-06）：等级只允许两种，不写绝对化字眼 */
-/** 依次为：中等婚、较、必、一定（写成转义，免得本文件自己被扫描命中） */
-export const MATCH_FORBIDDEN_WORDS = ["\u4e2d\u7b49\u5a5a", "\u8f83", "\u5fc5", "\u4e00\u5b9a"] as const;
+/** 用户可见文字禁用词（站长 2026-12-06）：等级只允许两种，不写绝对化字眼，不写地支方位合局 */
+/** 依次为：中等婚、较、必、一定、三会、半会、三會、半會（写成转义，免得本文件自己被扫描命中） */
+export const MATCH_FORBIDDEN_WORDS = [
+  "\u4e2d\u7b49\u5a5a", "\u8f83", "\u5fc5", "\u4e00\u5b9a",
+  "\u4e09\u4f1a", "\u534a\u4f1a", "\u4e09\u6703", "\u534a\u6703",
+] as const;
 export function hasForbiddenMatchWord(text: string): boolean {
   return MATCH_FORBIDDEN_WORDS.some((w) => text.includes(w));
 }

@@ -1,6 +1,6 @@
 /**
  * 「国学传统 · 合婚」服务端入口（契约 shared/baziMatch.ts）。
- * 计算层在 server/services/baziMatch/（另一人实现），这里只依赖其导出签名，见 ./engine.ts。
+ * 计算层在 server/services/baziMatch/，经 ./engine.ts 接入（测试可注入假实现）。
  */
 export {
   BAZI_MATCH_JOB_ID_RE,

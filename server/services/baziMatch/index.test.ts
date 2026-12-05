@@ -70,6 +70,23 @@ describe("私有资料档载入", () => {
     expect(r.version).toBe("test-0.0.1");
     expect(validateBaziMatchRulesData(SAMPLE_MATCH_RULES).ok).toBe(true);
   });
+  it("十神只给部分、某栏留空（如正官、七杀、正印、偏印的花钱方式）→ 仍合格、深度档可用", async () => {
+    const partial = {
+      ...SAMPLE_MATCH_RULES,
+      tenGods: {
+        ...SAMPLE_MATCH_RULES.tenGods,
+        正官: { personality: "示例性格乙", spending: "" },
+        七杀: { spending: "  " },
+        正印: { personality: "示例性格丙", spending: "", expression: "" },
+        偏印: { spending: "" },
+      },
+    };
+    expect(validateBaziMatchRulesData(partial).ok).toBe(true);
+    const input = baziMatchDeepInputSchema.parse({ requestId: RID, a: MALE_A, b: FEMALE_B, relationship: "married", startYear: 2026 });
+    expect(computeDeepMatchFacts(input, partial).available).toBe(true);
+    resetBaziMatchRulesCacheForTest();
+    expect((await loadBaziMatchRules(deps(Buffer.from(JSON.stringify(partial))))).data.tenGods.七杀).toEqual({ spending: "" });
+  });
   it("对象名可由环境变量覆盖", async () => {
     resetBaziMatchRulesCacheForTest();
     let asked = "";

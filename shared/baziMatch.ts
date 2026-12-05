@@ -366,3 +366,104 @@ export const baziMatchRulesDataSchema = z.object({
   }),
 });
 export type BaziMatchRulesData = z.infer<typeof baziMatchRulesDataSchema>;
+
+// ───────────────────────── 接口出入参（路由 baziMatch.* 与流式 /api/bazi-match/stream；前台、服务端共用） ─────────────────────────
+
+/** baziMatch.freeQuota：免费次数。unlimited=true 为管理员 / supervisor（不计次，used/remaining 仅作展示） */
+export interface BaziMatchFreeQuotaView {
+  used: number;
+  remaining: number;
+  limit: number;
+  unlimited: boolean;
+}
+
+/** baziMatch.free：成功带结果与本次之后的次数；用完返回业务码（不抛错、不计算） */
+export type BaziMatchFreeResponse =
+  | { ok: true; result: BaziFreeMatchResult; quota: BaziMatchFreeQuotaView }
+  | { ok: false; code: "freeQuotaExhausted"; messageZh: string; quota: BaziMatchFreeQuotaView };
+
+/** baziMatch.deepQuote：标价；privileged=true（管理员 / supervisor）本次不扣积分 */
+export interface BaziMatchDeepQuote {
+  credits: number;
+  privileged: boolean;
+}
+
+/**
+ * baziMatch.deepStart：成功只回 jobId（同 requestId 幂等）。
+ * 资料档不可用：抛 TRPCError（code SERVICE_UNAVAILABLE，message = BAZI_MATCH_TEXT_ZH.deepUnavailable），在扣费之前，不扣积分。
+ * 积分不足：PAYMENT_REQUIRED；排盘失败：BAD_REQUEST。
+ */
+export interface BaziMatchDeepStartResponse {
+  jobId: string;
+}
+
+export type BaziMatchJobStatus = "queued" | "running" | "done" | "failed";
+export type BaziMatchJobStage = "queued" | "writing" | "assembling" | "done" | "failed";
+
+/** 两张盘（facts 算好即有）与报告里的称呼 */
+export interface BaziMatchDeepCharts {
+  a: BaziMatchPillarsBrief;
+  b: BaziMatchPillarsBrief;
+  namesZh: Record<BaziMatchSide, string>;
+}
+
+/**
+ * 深度档成文报告（服务端组装：两张盘、等级、年份、民间说法由代码排；文字取自校验过的成文）。
+ * 空字符串的栏目 = 资料没讲或写不出，前台不显示。
+ */
+export interface BaziMatchReport {
+  relationship: BaziMatchRelationship;
+  startYear: number;
+  charts: BaziMatchDeepCharts & { titleZh: string };
+  aura: {
+    titleZh: string;
+    items: {
+      rule: BaziMatchAuraRule;
+      titleZh: string;
+      /** 「上等婚」或「需要努力经营」；硬配两边都不带克配偶结构时为 null（不评等级） */
+      gradeZh: string | null;
+      holds: boolean;
+      textZh: string;
+    }[];
+  };
+  tenGods: { titleZh: string; personalityZh: string; spendingZh: string; expressionZh: string; complementZh: string; frictionZh: string };
+  timing: {
+    titleZh: string;
+    mode: BaziMatchRelationship;
+    /** 涉及的年份（升序去重） */
+    years: number[];
+    /** 结构化的年份数据（未婚：各自应期与同步组；已婚：要留心的年份） */
+    detail: BaziMatchTiming;
+    textZh: string;
+  };
+  adjust: { titleZh: string; itemsZh: string[] };
+  folk: { titleZh: string; noteZh: string; items: BaziFolkItem[] };
+}
+
+/** baziMatch.deepGet 视图（只能查本人的） */
+export interface BaziMatchDeepView {
+  jobId: string;
+  status: BaziMatchJobStatus;
+  stage: BaziMatchJobStage;
+  stageLabelZh: string;
+  relationship: BaziMatchRelationship;
+  relationshipLabelZh: string;
+  /** 实际扣费（特权账号 0） */
+  chargedCredits: number;
+  /** facts 算好后即有 */
+  charts?: BaziMatchDeepCharts;
+  /** status=done 时有 */
+  report?: BaziMatchReport;
+  /** status=failed 时有（业务句，已含是否退回积分） */
+  errorZh?: string;
+  /** 失败且积分已全额退回 */
+  refunded?: boolean;
+}
+
+/** 流式事件（POST /api/bazi-match/stream，body { jobId }）：charts → stage* → done | error */
+export type BaziMatchStreamEvent =
+  | { event: "charts"; data: BaziMatchDeepCharts }
+  | { event: "stage"; data: { stage: BaziMatchJobStage; labelZh: string } }
+  | { event: "done"; data: BaziMatchDeepView }
+  | { event: "error"; data: { messageZh: string; refunded: boolean } };
+export const BAZI_MATCH_STREAM_EVENTS = ["charts", "stage", "done", "error"] as const;
