@@ -54,6 +54,7 @@ import {
   BAZI_WRITE_CONCURRENCY,
   BAZI_COVER_IMAGE_WAIT_MS,
 } from "./constants";
+import { withNextHints } from "./nextHints";
 import { acceptCrossOutput, acceptFrameOutput, buildCrossInstructions, buildCrossPayload, buildFrameInstructions, buildFramePayload } from "./frame";
 import { engineMonthsProvider, type BaziMonthFact, type BaziMonthsProvider } from "./months";
 import { filterHitsForAudience, groupHits, isAdminSelf, isPrivilegedUser, matchTopicsFor, shouldIncludeAdminOnly } from "./hits";
@@ -711,6 +712,8 @@ async function runBaziJob(
     failure = "internal";
     const coverUrl = job.frame?.cover.imageUrl;
     if (coverUrl) frame = { ...frame, cover: { ...frame.cover, imageUrl: coverUrl } };
+    // 各节末尾的「下一页」预告：按章节顺序由代码生成（不调模型）
+    frame = withNextHints(frame, sections);
     const stored: BaziStoredResult = {
       jobId: state.jobId, span: state.span, topics: state.topics, startYear: prepared.startYear, chart: summary,
       introZh: job.introZh ?? "", frame, sections, ...(adminOnlyOtherZh ? { adminOnlyOtherZh } : {}), monthlyYears: monthly.monthlyYears,
@@ -864,7 +867,7 @@ async function snapshot(c: Ctx, user: BaziDiagnosisUser, jobId: string): Promise
       ...base,
       ...(chart ? { chart } : {}),
       ...(introZh ? { introZh } : {}),
-      ...(frame ? { frame: await withCoverImage(c, prefix, frame) } : {}),
+      ...(frame ? { frame: await withCoverImage(c, prefix, withNextHints(frame, sections)) } : {}),
       ...(sections.length ? { sections: sections.map((s) => sectionForViewer(s, user, state)) } : {}),
     },
   };

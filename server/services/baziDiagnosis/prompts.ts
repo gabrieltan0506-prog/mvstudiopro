@@ -6,6 +6,7 @@
  * 站长专属（adminOnly）命中只在「管理员本人 + includeAdminOnly」时才进输入与提示词；其余情况提示词里连这一段都没有。
  */
 import type { BaziChart, YearContext } from "../../../shared/bazi";
+import { BAZI_MARK_RULE_ZH } from "./marks";
 import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziSpan, type BaziTopic } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
 import { BAZI_LEVEL_SCORE_RANGE, BAZI_NO_SIGNAL_SENTENCE, BAZI_STYLE_GUIDE_ZH, BAZI_TIMING_POINTS_TITLE_ZH } from "./constants";
@@ -68,6 +69,10 @@ H. 这是盲派的看法，写出来要让人看得出与一般算命不同：�
 
 ${BAZI_STYLE_GUIDE_ZH}`;
 
+/** 亮点 / 警告记号的用法：只下发给各项正文（开篇、逐月不用） */
+const TOPIC_MARK_RULE = `${BAZI_MARK_RULE_ZH}
+可以用记号的只有总论 overviewZh、逐年 years 的 textZh、提醒 warnings 的 textZh 与 preventionZh、窗口 windows 的 textZh；先说结论 verdictZh、标签、时间栏、应期点里不用。`;
+
 /**
  * 勾选项成文指令（系统提示）。
  * includeAdminOnly：追加站长专属一段与 adminNotes 字段；includeMonthly：逐月加购（逐月另按年单独调用，本调用不写逐月，也不写窗口卡）。
@@ -100,6 +105,8 @@ export function buildTopicInstructions(opts: { includeAdminOnly: boolean; includ
   const shape = `{"verdictZh":string,"overviewZh":string,"years":[{"year":number,"textZh":string,"hitIds":[string]}],"yearScores":[{"year":number,"score":number,"level":"strong"|"steady"|"weak"|"caution","tagZh":string}],${monthly ? "" : `"windows":[{"labelZh":string,"whenZh":string,"textZh":string,"hitIds":[string]}],`}"warnings":[{"areaZh":string,"periodZh":string,"textZh":string,"preventionZh":string,"hitIds":[string]}]${timing ? `,"timingPoints":[{"id":string,"year":number,"whenZh":string,"eventZh":string,"reasonZh":string}]` : ""}${admin ? `,"adminNotes":[{"textZh":string,"hitIds":[string]}]` : ""}}`;
   return `你要为一份八字诊断报告写其中一项（输入 topicLabelZh）在指定时段里的内容。
 ${COMMON_RULES}
+
+${TOPIC_MARK_RULE}
 
 【本项写法】
 ${items.map((t, i) => `${i + 1}. ${t}`).join("\n")}
@@ -139,8 +146,12 @@ ${COMMON_RULES}
 const GENDER_ZH = { male: "男命", female: "女命" } as const;
 
 /** 原局结构表进成文输入（紧凑行；旧摘要没有就不给） */
-function structureOf(summary: BaziChartSummary): { natalStructure?: string[] } {
-  return summary.natalStructure ? { natalStructure: natalStructureLinesZh(summary.natalStructure) } : {};
+function structureOf(summary: BaziChartSummary): { natalStructure?: string[]; gainTools?: string[] } {
+  return {
+    ...(summary.natalStructure ? { natalStructure: natalStructureLinesZh(summary.natalStructure) } : {}),
+    // 得财得官的途径（引擎判好）：正文照此写
+    ...(summary.gainToolsZh?.length ? { gainTools: summary.gainToolsZh } : {}),
+  };
 }
 
 /** 各年这步运当令一半的说法（luckPeriods 缺省时不给） */

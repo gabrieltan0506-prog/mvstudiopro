@@ -1300,3 +1300,92 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ───────────── 亮点 / 警告标示 · 源头护卫 · 下一页预告 ───────────── */
+
+/* 亮点橙色、警告红色：粗体加底线；深色条幅（总纲条、页首说明条、表头）上换浅橙、浅红 */
+.bz-mk {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.bz-mk--good {
+  color: var(--bz-good, #c2570c);
+}
+.bz-mk--warn {
+  color: var(--bz-warn, #c0271d);
+}
+.bz-keyline .bz-mk--good,
+.bz-what .bz-mk--good,
+.bz-table thead .bz-mk--good {
+  color: var(--bz-good-on, #ffd08a);
+}
+.bz-keyline .bz-mk--warn,
+.bz-what .bz-mk--warn,
+.bz-table thead .bz-mk--warn {
+  color: var(--bz-warn-on, #ffb3a8);
+}
+.bz-hl .bz-mk {
+  background: none;
+}
+
+.bz-sg {
+  margin-top: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--bz-rule);
+}
+.bz-sg__title {
+  margin: 0;
+  font-family: var(--bz-serif);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--bz-primary);
+}
+.bz-table td[data-empty="1"] {
+  color: var(--bz-muted);
+}
+
+.bz-remedy {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--bz-muted);
+}
+.bz-remedy a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--bz-rule);
+  text-underline-offset: 3px;
+}
+
+.bz-nxt {
+  margin-top: 6px;
+  padding: 10px 14px;
+  background: var(--bz-primary-soft);
+  border-left: 3px solid var(--bz-accent);
+}
+.bz-nxt__head {
+  margin: 0;
+  font-family: var(--bz-serif);
+  font-size: 14px;
+  color: var(--bz-primary);
+}
+.bz-nxt__k {
+  margin-right: 10px;
+  font-size: 10.5px;
+  letter-spacing: 0.2em;
+  color: var(--bz-accent-ink);
+}
+.bz-nxt__text {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.75;
+  color: var(--bz-text);
+}
+@media print {
+  .bz-nxt {
+    break-inside: avoid;
+  }
+}

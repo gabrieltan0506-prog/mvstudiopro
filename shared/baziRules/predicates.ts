@@ -449,6 +449,8 @@ function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance;
 function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string; weak?: boolean }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
   if (r.distance === undefined) return true; // 伏吟 / 反吟
   if (r.ineffectiveReason === "luckAnnual" || r.ineffectiveReason === "luckHalf") return false;
+  // 原局隔柱的天干相克 / 相冲只论象、不算做功（站长 2026-12-05；引擎 1.10.0 起标 stemGap）：不当作做功证据，includeIneffective 也不认
+  if (r.ineffectiveReason === "stemGap") return false;
   // 地支相合相邻优先（站长 2026-12-04）：隔一柱、被相邻的合抢先的合力弱，不当作强合用（includeIneffective 时才认）
   if (r.weak && !a.includeIneffective) return false;
   if (!a.includeIneffective && r.effective === false) return false;

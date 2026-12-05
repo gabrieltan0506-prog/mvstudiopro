@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import type { BaziChartSummary, BaziElementZh, BaziReportCover } from "@shared/baziDiagnosis";
 import { useBaziPaletteTokens } from "./BaziReportTheme";
+import { stripBaziMarks } from "./marks";
 
 export interface ReportCoverProps {
   cover: BaziReportCover;
@@ -153,39 +154,39 @@ export function ReportCover({ cover, chart }: ReportCoverProps) {
   const showImg = !!cover.imageUrl && !imgFailed;
   return (
     <div className="bz-cover" data-bz-cover>
-      <p className="bz-cover__kicker">{cover.kickerZh}</p>
-      <h1 className="bz-cover__title">{cover.titleZh}</h1>
-      {cover.subtitleZh && <p className="bz-cover__subtitle">{cover.subtitleZh}</p>}
-      {cover.taglineZh && <p className="bz-cover__tagline">{cover.taglineZh}</p>}
+      <p className="bz-cover__kicker">{stripBaziMarks(cover.kickerZh)}</p>
+      <h1 className="bz-cover__title">{stripBaziMarks(cover.titleZh)}</h1>
+      {cover.subtitleZh && <p className="bz-cover__subtitle">{stripBaziMarks(cover.subtitleZh)}</p>}
+      {cover.taglineZh && <p className="bz-cover__tagline">{stripBaziMarks(cover.taglineZh)}</p>}
       <div className="bz-cover__couplet">
         <p>
           <span className="bz-cover__clabel">上联</span>
-          {cover.couplet.upperZh}
+          {stripBaziMarks(cover.couplet.upperZh)}
         </p>
         <p className="bz-cover__lower">
           <span className="bz-cover__clabel">下联</span>
-          {cover.couplet.lowerZh}
+          {stripBaziMarks(cover.couplet.lowerZh)}
         </p>
         <p className="bz-cover__hz">
           <span className="bz-cover__clabel" style={{ color: "inherit" }}>
             横批
           </span>
-          {cover.couplet.horizontalZh}
+          {stripBaziMarks(cover.couplet.horizontalZh)}
         </p>
       </div>
       <figure className="bz-cover__figure">
         {showImg ? (
-          <img src={cover.imageUrl} alt={`象意图：${cover.titleZh}`} onError={() => setImgFailed(true)} />
+          <img src={cover.imageUrl} alt={`象意图：${stripBaziMarks(cover.titleZh)}`} onError={() => setImgFailed(true)} />
         ) : (
-          <CoverArt element={tokens?.element ?? null} titleZh={cover.titleZh} />
+          <CoverArt element={tokens?.element ?? null} titleZh={stripBaziMarks(cover.titleZh)} />
         )}
       </figure>
       {meta.length > 0 && (
         <dl className="bz-cover__meta">
           {meta.map((m, i) => (
-            <div key={`${m.labelZh}-${i}`}>
-              <dt>{m.labelZh}</dt>
-              <dd>{m.textZh}</dd>
+            <div key={`${stripBaziMarks(m.labelZh)}-${i}`}>
+              <dt>{stripBaziMarks(m.labelZh)}</dt>
+              <dd>{stripBaziMarks(m.textZh)}</dd>
             </div>
           ))}
         </dl>

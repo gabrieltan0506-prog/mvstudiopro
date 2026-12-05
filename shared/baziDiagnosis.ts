@@ -460,7 +460,34 @@ export interface BaziReportFrame {
   cross?: BaziCrossMatrix;
   /** 逐月三栏「财 / 情 / 事业」：加购逐月且勾了其中至少一项才有 */
   monthGrid?: BaziMonthGrid;
+  /** 源头 · 护卫：自身、财、官、印各自有没有生它的（源头）、替它挡的（护卫）；新版才有，缺省不出这一节 */
+  sourceGuard?: BaziSourceGuardBlock;
+  /** 各节末尾的「下一页」预告：键为节的 key（见 BAZI_NEXT_HINT_KEYS 的说明），没有对应键就不出 */
+  nextHints?: Record<string, { titleZh: string; textZh: string }>;
 }
+
+/** 源头四档（站长 2026-12-05）：有＝相连天干或同柱地支本气；弱＝隔柱，有源头，力量弱；藏＝同柱藏干；缺＝都没有。护卫一侧不出「弱」。 */
+export type BaziSourceGuardState = "有" | "弱" | "藏" | "缺";
+export interface BaziSourceGuardSide { state: BaziSourceGuardState; charZh: string; whereZh: string; noteZh: string }
+export interface BaziSourceGuardRow { key: "self" | "wealth" | "officer" | "seal"; labelZh: string; char: string; positionZh: string; tenGodZh: string; source: BaziSourceGuardSide; guard: BaziSourceGuardSide; effective: "都有效" | "有源头" | "源头弱" | "有护卫" | "都缺" | "藏而不显"; meaningZh?: string; yearsZh?: string }
+export interface BaziSourceGuardBlock { leadZh: string; rows: BaziSourceGuardRow[]; closingZh?: string }
+
+/**
+ * 正文里的亮点 / 警告记号：成文时用这两对记号把关键句包住，版式层渲染成「亮点橙色、警告红色，粗体加底线」。
+ * 记号只出现在正文句子里；标题、对联、封面、表头等不加。版式层对不成对、嵌套的记号都会吞掉，不会原样露出。
+ */
+/** 化解指引（站长 2026-12-05）：某一节正文里有警告记号时，节末出这一行；解法不进报告，联系方式见文末「订制化解析与化解」卡。站长本人的视图不出。 */
+export const BAZI_REMEDY_HINT_ZH = "这一节提到的风险有化解的办法，化解法另详析：联系方式见文末（微信）。";
+/** 文末联系卡的锚点 id（化解指引链接到这里） */
+export const BAZI_CONTACT_ANCHOR_ID = "bz-contact";
+
+export const BAZI_MARK = { goodOpen: "〔亮〕", goodClose: "〔/亮〕", warnOpen: "〔警〕", warnClose: "〔/警〕" } as const;
+
+/**
+ * nextHints 的键（与导出 PDF 的节 kind 一致）：imagery 先看这个局、structure 原局结构、points 承载旺点贵点、source-guard 源头护卫、
+ * inside-outside 家里家外、workings 做功、topic-<勾选项> 各勾选项主页（如 topic-wealth）、cross 多线合看。
+ */
+export const BAZI_NEXT_HINT_KEYS = ["imagery", "structure", "points", "source-guard", "inside-outside", "workings", "cross"] as const;
 
 /** 盘面摘要（给结果页顶部展示；不含规则正文） */
 export interface BaziChartSummary {
@@ -475,6 +502,8 @@ export interface BaziChartSummary {
   luckGanzhi: string[];
   /** 原局结构表（函数生成；旧单没有这个字段） */
   natalStructure?: BaziNatalStructure;
+  /** 得财得官的途径（引擎逐条判好的说法，一条一行；新版才有）：成文照此写，不得自编 */
+  gainToolsZh?: string[];
 }
 
 export type BaziDiagnosisStatus = "queued" | "running" | "done" | "failed";

@@ -10,6 +10,7 @@
  * 关系索引：原局 + 大运 + 流年 +（加购逐月时）流月的全部关系，按「关系类 + 字」登记；
  * 校验时正文提到的干支关系（如「巳申合」「卯酉冲」「子巳暗合」）必须能在这里找到（validate.ts stripUnknownRelationSentences）。
  */
+import { falseGainsOf, gainToolsFactsOf, type FalseGain } from "./workingChecks";
 import {
   BRANCH_TRIPLE_COMBINES,
   type BaziChart,
@@ -86,11 +87,15 @@ export function isHiddenFromWriter(r: { ineffectiveReason?: string }): boolean {
   return !!r.ineffectiveReason && HIDDEN_FROM_WRITER.indexOf(r.ineffectiveReason) >= 0;
 }
 
-function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string; weak?: boolean }): string {
+function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string; weak?: boolean; unstable?: boolean }): string {
+  // 不稳定的合（站长 2026-12-05）：被相邻之合抢先、其中一字在月令——时合时散，不写成没有
+  if (r.weak && r.unstable && r.effective !== false) return "隔一柱，不稳定的合";
   if (r.weak && r.effective !== false) return "隔一柱，力弱";
   if (r.conditionStatus === "notMet") return "条件不成立";
   if (r.conditionStatus === "pending") return "条件待判";
   if (r.effective === false) {
+    // 隔柱的天干相克 / 相冲（站长 2026-12-05）：照列，只论象、不算做功
+    if (r.ineffectiveReason === "stemGap") return "隔柱只论象";
     if (r.ineffectiveReason === "luckAnnual") return "运岁之间不作用";
     if (r.ineffectiveReason === "luckSelfCombine") return "大运自合不看";
     if (r.ineffectiveReason === "luckHalf") return "大运这一半此时不当令，不作用";
@@ -332,7 +337,8 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const stems = NATAL_ONLY(n.relations.stems);
   const branches = NATAL_ONLY(n.relations.branches);
   // 表里只列在原局起作用的关系：隔两位、原局不作用的（如年支与时支的半合）不列，免得把没有力量的合当成内容。
-  const acting = (r: { effective?: boolean }) => r.effective !== false;
+  // 隔柱的天干相克 / 相冲不删，标「隔柱只论象」（站长 2026-12-05：只论象、不算做功）
+  const acting = (r: { effective?: boolean; ineffectiveReason?: string }) => r.effective !== false || r.ineffectiveReason === "stemGap";
   const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "branch"));
   const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r) && !(r.type === "stemClash" && stemFlowThrough(chart, r))).map((r) => relationRow(r, "stem"));
   const notGap2 = (positions: readonly string[]) => natalDistanceZh(positions) !== "隔两位";
@@ -395,6 +401,10 @@ export type RelationIndex = {
   entries: Array<{ families: RelationFamily[]; chars: string[] }>;
   /** 已知自合的干支 */
   selfCombines: string[];
+  /** 原局四个天干（年、月、日、时）：查跳柱的天干生克用（站长 2026-12-05）；旧索引没有就不查 */
+  natalStems?: string[];
+  /** 引擎判为不成立的得财 / 得官途径：正文不得写成能得（站长 2026-12-05） */
+  falseGains?: FalseGain[];
 };
 
 export function emptyRelationIndex(): RelationIndex {
@@ -445,6 +455,8 @@ export function monthRelationsOf(f: Pick<BaziMonthFact, "relations">): { relatio
  */
 export function buildRelationIndex(chart: BaziChart, years: readonly YearContext[], monthFacts: readonly BaziMonthFact[] = []): RelationIndex {
   const index = emptyRelationIndex();
+  index.natalStems = (["year", "month", "day", "hour"] as const).map((k) => chart.pillars[k].ganzhi[0]!);
+  index.falseGains = falseGainsOf(gainToolsFactsOf(chart));
   addRelationsToIndex(index, chart.natal);
   for (const y of years) addRelationsToIndex(index, y);
   for (const f of monthFacts) addRelationsToIndex(index, monthRelationsOf(f));

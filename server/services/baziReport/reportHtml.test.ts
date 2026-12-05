@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveBaziPalette } from "../../../client/src/components/guoxue/report/palettes";
-import { demoBaziView } from "./demoFixture";
-import { buildBaziReportSections, escapeHtml, renderBaziReportHtml, timingDatesZh, yearZh } from "./reportHtml";
+import { demoBaziV5Extras, demoBaziView } from "./demoFixture";
+import { buildBaziReportSections, escapeHtml, markedHtml, renderBaziReportHtml, timingDatesZh, yearZh } from "./reportHtml";
 
 /** 用户可见文本里不得出现的技术词（模型名、供应商名、引擎代号） */
 const BANNED = /GPT|OpenAI|EvoLink|Gemini|Claude|Anthropic|Vertex|Sunburst|Flare|DeepSeek|GLM|Qwen|Kimi|OpenRouter|WaveSpeed|Fly\.io|Vercel|模型|大模型/i;
@@ -83,13 +83,17 @@ describe("renderBaziReportHtml 关键结构", () => {
   });
 
   it("配色与结果页同一真源：组件库模板的变量；不认识的模板号退回该五行缺省", () => {
+    // 演示盘主色水、辅色金：缺省模板号 + 辅色 → 取「水 × 金」那一套（每个命主各有风格）
     const t = resolveBaziPalette(view.frame!.palette);
-    expect(t.templateId).toBe("water-default");
+    expect(t.templateId).toBe("pair-water-metal");
     expect(html).toContain(`--bz-primary:${t.primary};`);
     expect(html).toContain(`--bz-band-from:${t.bandFrom};`);
-    expect(html).toContain('data-bz-palette="water-default"');
+    expect(html).toContain('data-bz-palette="pair-water-metal"');
     const unknown = renderBaziReportHtml(demoBaziView({ frame: { ...view.frame!, palette: { ...view.frame!.palette, templateId: "no-such" } } }));
-    expect(unknown).toContain('data-bz-palette="water-default"');
+    expect(unknown).toContain('data-bz-palette="pair-water-metal"');
+    // 没有辅色：仍是该五行缺省；模板号不认识也退回缺省
+    const plain = renderBaziReportHtml(demoBaziView({ frame: { ...view.frame!, palette: { element: "水", templateId: "no-such", reasonZh: "x" } } }));
+    expect(plain).toContain('data-bz-palette="water-default"');
   });
 
   it("封面色调手选：配色卡改称「封面色调」、写命主自选，整页配色用手选五行的模板", () => {
@@ -225,5 +229,114 @@ describe("节序与节号", () => {
   it("年份写法", () => {
     expect(yearZh(2027)).toBe("二〇二七");
     expect(yearZh(2030)).toBe("二〇三〇");
+  });
+});
+
+describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告", () => {
+  const base = demoBaziView();
+  const TOKENS = /〔\s*[/／]?\s*(?:亮|警)\s*〕/;
+  const visibleOf = (h: string) => h.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<script>[\s\S]*?<\/script>/, "");
+
+  it("记号渲染：亮点 bz-gd、警告 bz-wn（粗体加底线的样式在内联 CSS 里），文字照常转义", () => {
+    expect(markedHtml("今年〔亮〕有进账〔/亮〕，但〔警〕要守 <钱>〔/警〕。")).toBe('今年<b class="bz-mk bz-gd">有进账</b>，但<b class="bz-mk bz-wn">要守 &lt;钱&gt;</b>。');
+    expect(markedHtml("没有记号的旧文 & 符号")).toBe("没有记号的旧文 &amp; 符号");
+    const html = renderBaziReportHtml(base);
+    expect(html).toContain(".bz-mk { font-weight:700; text-decoration:underline;");
+    expect(html).toContain("--bz-good:");
+    expect(html).toContain("--bz-warn-on:");
+  });
+
+  it("不成对、嵌套、残片：都不把记号原样露出来", () => {
+    expect(markedHtml("甲〔亮〕乙丙")).toBe("甲乙丙");
+    expect(markedHtml("甲〔/警〕乙")).toBe("甲乙");
+    expect(markedHtml("甲〔亮〕乙〔警〕丙〔/警〕丁〔/亮〕戊")).toBe('甲<b class="bz-mk bz-gd">乙</b><b class="bz-mk bz-wn">丙</b><b class="bz-mk bz-gd">丁</b>戊');
+    expect(markedHtml("甲〔亮〕乙〔警〕丙〔/亮〕丁")).toBe('甲<b class="bz-mk bz-gd">乙丙</b>丁');
+    expect(markedHtml("收尾残片〔亮")).toBe("收尾残片");
+  });
+
+  it("重点句（keyZh）与记号叠在一起：荧光底照出，记号不露", () => {
+    const out = markedHtml("今年〔警〕钱要守〔/警〕，明年有进。", "钱要守，明年");
+    expect(out).toContain('<span class="bz-hl"><b class="bz-mk bz-wn">钱要守</b></span>');
+    expect(out).not.toMatch(TOKENS);
+  });
+
+  it("整份报告：正文各处带记号（含不成对的），成品里没有记号；标题、页脚、title 里的记号被去掉", () => {
+    const f = base.frame!;
+    const sections = base.sections!.map((s, i) => (i === 0 ? { ...s, verdictZh: `〔亮〕${s.verdictZh}〔/亮〕`, overviewZh: `〔警〕${s.overviewZh}。第二句〔/警〕没有收尾〔亮〕。`, years: s.years.map((y) => ({ ...y, textZh: `〔警〕${y.textZh}〔/警〕` })) } : s));
+    const html = renderBaziReportHtml({ ...base, introZh: "总述〔亮〕第一句。第二句〔/亮〕第三句。", sections, frame: { ...f, cover: { ...f.cover, titleZh: "〔亮〕庚金坐库守成财〔/亮〕" }, imagery: { ...f.imagery, keyLineZh: `〔亮〕${f.imagery.keyLineZh}〔/亮〕` } } });
+    expect(visibleOf(html)).not.toMatch(TOKENS);
+    expect(html).toContain("<title>命理细断-庚金坐库守成财</title>");
+    expect(html).toContain('data-bz-label="庚金坐库守成财"');
+    // 带记号的长段落按句切开，分页脚本可逐句装页
+    expect(html).toMatch(/<p class="bz-p" data-bz-split="sent"><span class="bz-s">总述<b class="bz-mk bz-gd">第一句。<\/b><\/span><span class="bz-s"><b class="bz-mk bz-gd">第二句<\/b>第三句。<\/span><\/p>/);
+    expect(html).toContain("split === 'sent'");
+    // 深色条幅里的亮点用浅色
+    expect(html).toContain(".bz-banner .bz-gd, .bz-what .bz-gd, .bz-table th .bz-gd { color:var(--bz-good-on); }");
+  });
+
+  it("旧报告（没有记号、没有新字段）：不出源头护卫一节、不出预告，段落仍按原来的方式拆", () => {
+    const html = renderBaziReportHtml(base);
+    expect(html).not.toContain('data-bz-kind="source-guard"');
+    expect(html).not.toContain('data-bz-kind="next-hint"');
+    expect(html).not.toContain('data-bz-split="sent"');
+    expect(html).not.toContain('class="bz-mk');
+  });
+
+  it("化解指引：正文有警告记号的节，节末（预告之前）出一行、链接到文末联系卡；站长本人的视图不出；没有警告的节不出", () => {
+    const user = demoBaziView({ adminOnlyOtherZh: undefined });
+    user.sections = (user.sections || []).map((x) => ({ ...x, adminOnlyZh: undefined }));
+    const view = { ...user, frame: { ...user.frame!, ...demoBaziV5Extras() } };
+    const html = renderBaziReportHtml(view);
+    const sg = html.slice(html.indexOf('data-bz-kind="source-guard"'), html.indexOf("</section>", html.indexOf('data-bz-kind="source-guard"')));
+    expect(sg).toContain('data-bz-kind="remedy-hint"');
+    expect(sg).toContain('<a href="#bz-contact">这一节提到的风险有化解的办法，化解法另详析：联系方式见文末（微信）。</a>');
+    if (sg.includes('data-bz-kind="next-hint"')) expect(sg.indexOf('data-bz-kind="remedy-hint"')).toBeLessThan(sg.indexOf('data-bz-kind="next-hint"'));
+    expect(html).toContain('data-bz-kind="closing" id="bz-contact"');
+    // 没有警告记号的旧报告：一处都不出
+    expect(renderBaziReportHtml(user)).not.toContain('data-bz-kind="remedy-hint"');
+    // 站长本人的视图（带站长专属内容）：不出
+    const admin = { ...base, frame: { ...base.frame!, ...demoBaziV5Extras() } };
+    if ((admin.adminOnlyOtherZh || []).length || (admin.sections || []).some((x) => x.adminOnlyZh?.length)) expect(renderBaziReportHtml(admin)).not.toContain('data-bz-kind="remedy-hint"');
+  });
+
+  it("源头 · 护卫：紧跟承载旺点贵点；图里有 / 藏 / 缺三种画法，表里缺的写「缺」", () => {
+    const view = { ...base, frame: { ...base.frame!, ...demoBaziV5Extras() } };
+    const kinds = buildBaziReportSections(view).map((s) => s.kind);
+    expect(kinds.indexOf("source-guard")).toBe(kinds.indexOf("points") + 1);
+    const html = renderBaziReportHtml(view);
+    const sec = html.slice(html.indexOf('data-bz-kind="source-guard"'), html.indexOf("</section>", html.indexOf('data-bz-kind="source-guard"')));
+    expect(sec).toContain('data-bz-title="源头 · 护卫"');
+    expect(sec).toContain('data-bz-sg-rows="4"');
+    for (const st of ["有", "藏", "缺"]) expect(sec).toContain(`data-bz-sg-state="${st}"`);
+    expect(sec).toContain('stroke-dasharray="6 4"');
+    expect(sec).toMatch(/<tr data-bz-sg="wealth"><td class="bz-td-strong">财 · 乙<\/td><td class="bz-td-miss">缺<\/td><td class="bz-td-miss">缺<\/td><td><b class="bz-mk bz-wn">都缺<\/b><\/td>/);
+    expect(sec).toContain("<td>辰中癸水（藏）</td>");
+    expect(sec).toContain('<b class="bz-mk bz-gd">自身有源头、有护卫，站得稳</b>');
+    for (const h of ["对象", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"]) expect(sec).toContain(`<th>${h}</th>`);
+    expect(visibleOf(html)).not.toMatch(TOKENS);
+    // 行为空时不出这一节
+    const empty = renderBaziReportHtml({ ...base, frame: { ...base.frame!, sourceGuard: { leadZh: "x", rows: [] } } });
+    expect(empty).not.toContain('data-bz-kind="source-guard"');
+  });
+
+  it("下一页预告：有对应节的 key 才出，排在该节最后一块", () => {
+    const view = { ...base, frame: { ...base.frame!, ...demoBaziV5Extras() } };
+    const sections = buildBaziReportSections(view);
+    const withHint = sections.filter((s) => s.blocks.some((b) => b.includes('data-bz-kind="next-hint"'))).map((s) => s.kind);
+    expect(withHint).toEqual(["imagery", "points", "source-guard", "workings", "topic-wealth"]);
+    const points = sections.find((s) => s.kind === "points")!;
+    expect(points.blocks[points.blocks.length - 1]).toContain('data-bz-next="points"');
+    expect(points.blocks[points.blocks.length - 1]).toContain("<b>源头 · 护卫</b>");
+    const wealth = sections.find((s) => s.kind === "topic-wealth")!;
+    expect(wealth.blocks[wealth.blocks.length - 1]).toContain('<b class="bz-mk bz-gd">有进账</b>');
+  });
+
+  it("五行表多一列力量：只算地支本位（月 50、时 48、年 1、日 1），天干藏干才有的写不计分", () => {
+    const html = renderBaziReportHtml(base);
+    expect(html).toContain("<th>力量（只算地支本位）</th>");
+    // 演示盘 丙子 辛卯 庚辰 乙酉：月支卯（木）50、时支酉（金）48、年支子（水）1、日支辰（土）1；火只在天干
+    expect(html).toContain("<td>月支卯 50</td>");
+    expect(html).toContain("<td>时支酉 48</td>");
+    expect(html).toContain("<td>不计分（只在天干、藏干）</td>");
   });
 });

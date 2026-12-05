@@ -98,8 +98,13 @@ describe("relation", () => {
     expect(r.evidenceZh[0]).toContain("天干五合");
   });
   it("有向：天干相克", () => {
-    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["七杀"] }, b: { tenGods: ["日主"] } })).toBe(true);
-    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["日主"] }, b: { tenGods: ["七杀"] } })).toBe(false);
+    // 日干戊克时干癸：相连，算做功
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["日主"] }, b: { tenGods: ["财"] } })).toBe(true);
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["财"] }, b: { tenGods: ["日主"] } })).toBe(false);
+    // 年干甲克日干戊：隔着月柱，只论象、不算做功（站长 2026-12-05）；includeIneffective 也不认
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, a: { tenGods: ["七杀"] }, b: { tenGods: ["日主"] } })).toBe(false);
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, includeIneffective: true, a: { tenGods: ["七杀"] }, b: { tenGods: ["日主"] } })).toBe(false);
+    expect(ok("relation", ctxA, { types: ["stemControl"], directed: true, includeIneffective: true, a: { tenGods: ["日主"] }, b: { tenGods: ["七杀"] } })).toBe(false);
   });
   it("六冲、字对、宫位", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { positions: ["day"] }, b: { tenGods: ["财"] } })).toBe(true);
@@ -145,7 +150,7 @@ describe("relation", () => {
     expect(ok("relation", ctxB, { types: ["sixClash"], a: { tombOf: ["官杀"] } })).toBe(true); // 丑未冲
   });
   it("同柱约束", () => {
-    // 寅亥合隔一柱、寅与相邻的午另有半合 → 力弱（站长 2026-12-04：相邻优先），缺省不认，includeIneffective 才认
+    // 寅亥合隔一柱、寅与相邻的午另有半合 → 力弱（站长 2026-12-04：相邻优先），缺省不认，includeIneffective 也不认
     expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["丙"] } }, b: { chars: ["亥"] } })).toBe(false);
     expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["丙"] } }, b: { chars: ["亥"] }, includeIneffective: true })).toBe(true);
     expect(ok("relation", ctxA, { types: ["sixCombine"], a: { chars: ["寅"], pillar: { stems: ["甲"] } } })).toBe(false);
@@ -183,7 +188,9 @@ describe("暗合 / 自合 / 两柱关系", () => {
     expect(ok("selfCombine", ctxA, {})).toBe(false);
   });
   it("两柱天地关系：天克地冲", () => {
-    expect(ok("pillarPair", ctxA, { stemTypes: ["stemControl"], branchTypes: ["sixClash"], a: { positions: ["year"] } })).toBe(true);
+    // 年柱甲子与日柱戊午天克地冲，但隔着月柱：天干相克只论象（站长 2026-12-05），缺省不认，includeIneffective 也不认
+    expect(ok("pillarPair", ctxA, { stemTypes: ["stemControl"], branchTypes: ["sixClash"], a: { positions: ["year"] } })).toBe(false);
+    expect(ok("pillarPair", ctxA, { stemTypes: ["stemControl"], branchTypes: ["sixClash"], includeIneffective: true, a: { positions: ["year"] } })).toBe(false);
     expect(ok("pillarPair", ctxA, { stemTypes: ["stemCombine"], branchTypes: ["harm"] })).toBe(false);
     expect(ok("pillarPair", ctxAY, { stemTypes: ["stemClash"], branchTypes: ["sixClash"], a: { positions: ["annual"] }, b: { positions: ["hour"] } })).toBe(true); // 丁巳 癸亥
   });

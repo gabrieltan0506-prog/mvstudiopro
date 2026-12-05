@@ -24,7 +24,7 @@ export type RouteLayer = "stem" | "branch";
 export type RouteNodeId = `${RoutePillar}-${RouteLayer}`;
 
 /** 连线类别（决定颜色与线型） */
-export type RouteEdgeKind = "sheng" | "ke" | "he" | "anhe" | "liuhe" | "hui" | "xing" | "weak";
+export type RouteEdgeKind = "sheng" | "ke" | "he" | "anhe" | "liuhe" | "hui" | "xing" | "weak" | "unstable" | "xiang";
 
 export interface RouteNode {
   id: RouteNodeId;
@@ -94,6 +94,10 @@ export const ROUTE_EDGE_STYLE: Record<RouteEdgeKind, { stroke: string; ink: stri
   xing: { stroke: "#d84a4c", ink: "#b1302f", width: 1.8, legendZh: "刑 / 冲 / 穿 / 破" },
   ke: { stroke: "#d84a4c", ink: "#b1302f", dash: "5 4", width: 1.8, legendZh: "克" },
   weak: { stroke: "#9fc29a", ink: "#6f8f6a", dash: "3 4", width: 1, legendZh: "隔一柱的合·力弱" },
+  // 不稳定的合（站长 2026-12-05）：被相邻之合抢先、其中一字在月令——时合时散
+  unstable: { stroke: "#a8553a", ink: "#8a3f28", dash: "6 3 2 3", width: 1.4, legendZh: "隔一柱的合·不稳定（时合时散）" },
+  // 隔柱只论象（站长 2026-12-05）：隔柱的天干相克、相生不算做功
+  xiang: { stroke: "#9a9a9a", ink: "#6f6f6f", dash: "4 4", width: 1.2, legendZh: "隔柱·只论象（不算做功）" },
 };
 
 // ─── 盘面 ───────────────────────────────────────────────
@@ -239,6 +243,15 @@ export function routeStructureEdges(structure: BaziNatalStructure | null | undef
       ids = ids.filter((id, i) => ids.indexOf(id) === i);
       if (ids.length < 2 || ids.some((id) => !byId.has(id))) continue;
       // 地支相合相邻优先（站长 2026-12-04）：隔一柱、被相邻的合抢先的合画细淡虚线，标「力弱」
+      if (r.statusZh.includes("不稳定")) {
+        out.push({ kind: "unstable", nodes: ids, labelZh: `${r.labelZh} · 不稳定`, directed: false, source: g.key });
+        continue;
+      }
+      // 隔柱只论象（站长 2026-12-05）：隔柱的天干相克 / 相冲画灰色虚线，不当做功线
+      if (r.statusZh.includes("隔柱只论象")) {
+        out.push({ kind: "xiang", nodes: ids, labelZh: `${r.labelZh} · 只论象`, directed: false, source: g.key });
+        continue;
+      }
       if (r.statusZh.includes("力弱")) {
         out.push({ kind: "weak", nodes: ids, labelZh: `${r.labelZh} · 力弱`, directed: false, source: g.key });
         continue;
@@ -355,16 +368,30 @@ export function routeWorkingEdges(workings: Pick<BaziWorkings, "actions" | "deta
       else if (generates(eb, ea)) sheng.push([b.id, a.id]);
     }
   }
-  const out: RouteEdge[] = sheng.slice(0, CIRCLED.length).map(([a, b], i) => ({
-    kind: "sheng",
-    nodes: [a, b],
-    labelZh: `${CIRCLED[i]} ${shengLabel(dm, byId.get(a)!, byId.get(b)!)}`,
-    directed: true,
-    source: "workings",
-  }));
+  // 隔柱的天干（站长 2026-12-05）：相生、相克只论象，不算做功——画灰色虚线、不编号
+  const stemGap = (x: RouteNodeId, y: RouteNodeId) => {
+    if (!x.endsWith("-stem") || !y.endsWith("-stem")) return false;
+    const ix = PILLARS.findIndex((p) => nodeId(p, "stem") === x);
+    const iy = PILLARS.findIndex((p) => nodeId(p, "stem") === y);
+    return ix >= 0 && iy >= 0 && Math.abs(ix - iy) > 1;
+  };
+  const out: RouteEdge[] = [];
+  let n = 0;
+  for (const [a, b] of sheng) {
+    if (stemGap(a, b)) {
+      out.push({ kind: "xiang", nodes: [a, b], labelZh: `${byId.get(a)!.char}生${byId.get(b)!.char} · 隔柱只论象`, directed: false, source: "workings" });
+      continue;
+    }
+    if (n >= CIRCLED.length) continue;
+    out.push({ kind: "sheng", nodes: [a, b], labelZh: `${CIRCLED[n++]} ${shengLabel(dm, byId.get(a)!, byId.get(b)!)}`, directed: true, source: "workings" });
+  }
   for (const k of ke) {
     const a = byId.get(k.pair[0])!;
     const b = byId.get(k.pair[1])!;
+    if (stemGap(k.pair[0], k.pair[1])) {
+      out.push({ kind: "xiang", nodes: k.pair, labelZh: `${a.char}克${b.char} · 隔柱只论象`, directed: false, source: "workings" });
+      continue;
+    }
     out.push({ kind: "ke", nodes: k.pair, labelZh: `${a.char}克${b.char}${k.blocked ? " · 此路不得" : ""}`, directed: true, source: "workings" });
   }
   return out;

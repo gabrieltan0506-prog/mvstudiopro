@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziTopicSection } from "@shared/baziDiagnosis";
+import { BAZI_CONTACT_ANCHOR_ID, BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziTopicSection } from "@shared/baziDiagnosis";
 import {
   AdminOnlyBlock,
   BaziReportTheme,
@@ -23,9 +23,13 @@ import {
   WarningBlock,
   WindowCards,
   InsideOutsideBody,
+  MarkedText,
+  NextHint,
+  BaziAdminViewContext,
   PointsBody,
   WorkingsBody,
   YearScoreBars,
+  stripBaziMarks,
   yearZh,
 } from "./report";
 import { GUOXUE_DISCLAIMER, formatYearsZh } from "./guoxueForm";
@@ -99,10 +103,10 @@ function TopicMain({ section, showWindows, showTail }: { section: BaziTopicSecti
     <div className="bz-stack">
       {section.verdictZh && (
         <p className="bz-p" data-guoxue-verdict>
-          先说结论：<Highlight>{section.verdictZh}</Highlight>
+          先说结论：<Highlight><MarkedText text={section.verdictZh} /></Highlight>
         </p>
       )}
-      <p className="bz-p" style={{ whiteSpace: "pre-line" }}>{section.overviewZh}</p>
+      <p className="bz-p" style={{ whiteSpace: "pre-line" }}><MarkedText text={section.overviewZh} /></p>
       {section.yearScores && section.yearScores.length > 0 && <YearScoreBars scores={section.yearScores} />}
       {section.years.length > 0 && (
         <div className="bz-stack" style={{ gap: 6 }}>
@@ -110,7 +114,7 @@ function TopicMain({ section, showWindows, showTail }: { section: BaziTopicSecti
             <p key={y.year} className="bz-p">
               <strong>{yearZh(y.year)} · {y.ganzhi}</strong>
               {"　"}
-              {y.textZh}
+              <MarkedText text={y.textZh} />
             </p>
           ))}
         </div>
@@ -124,7 +128,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
   const { frame, chart } = data;
   switch (page.kind) {
     case "cover":
-      return { footerZh: frame!.cover.titleZh, body: <ReportCover cover={frame!.cover} chart={chart} /> };
+      return { footerZh: stripBaziMarks(frame!.cover.titleZh), body: <ReportCover cover={frame!.cover} chart={chart} /> };
     case "imagery":
       return {
         footerZh: "先看这个局",
@@ -132,12 +136,13 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
           <>
             <SectionHeader index={page.index} titleZh="先看这个局" />
             <div className="bz-stack">
-              {data.introZh && <p className="bz-p" style={{ whiteSpace: "pre-line" }}>{data.introZh}</p>}
+              {data.introZh && <p className="bz-p" style={{ whiteSpace: "pre-line" }}><MarkedText text={data.introZh} /></p>}
               {frame && (
                 <>
-                  <p className="bz-p">{frame.imagery.leadZh}</p>
+                  <p className="bz-p"><MarkedText text={frame.imagery.leadZh} /></p>
                   <ImageryCards cards={frame.imagery.cards} />
-                  <p className="bz-p"><Highlight>{frame.imagery.keyLineZh}</Highlight></p>
+                  <p className="bz-p"><Highlight><MarkedText text={frame.imagery.keyLineZh} /></Highlight></p>
+                  <NextHint frame={frame} sectionKey="imagery" warnSource={frame.imagery} />
                 </>
               )}
             </div>
@@ -157,6 +162,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
                 </p>
               )}
               <NatalStructureTable structure={chart!.natalStructure!} />
+              <NextHint frame={frame} sectionKey="structure" />
             </div>
           </>
         ),
@@ -190,9 +196,12 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
             <SectionHeader index={page.index} titleZh={page.topic === "health" ? <>{label}<small className="bz-sh__hint">（以正规医疗诊断为依据）</small></> : label} noteZh={yearsNote} />
             <div data-guoxue-section={page.topic} data-state={page.section ? "done" : page.draft ? "writing" : "pending"}>
               {page.section ? (
-                <TopicMain section={page.section} showWindows={page.showWindows} showTail={page.showTail} />
+                <>
+                  <TopicMain section={page.section} showWindows={page.showWindows} showTail={page.showTail} />
+                  <NextHint frame={frame} sectionKey={`topic-${page.topic}`} warnSource={page.section} />
+                </>
               ) : page.draft ? (
-                <p className="bz-p" style={{ whiteSpace: "pre-wrap" }}>{page.draft}</p>
+                <p className="bz-p" style={{ whiteSpace: "pre-wrap" }}><MarkedText text={page.draft} /></p>
               ) : data.streaming ? (
                 <Pending labelZh={`「${label}」正在推演，写完整节一起出来`} />
               ) : (
@@ -240,6 +249,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
           <>
             <SectionHeader index={page.index} titleZh="多线合看" noteZh={yearsNote} />
             <CrossMatrix cross={frame!.cross!} />
+            <NextHint frame={frame} sectionKey="cross" warnSource={frame!.cross} />
           </>
         ),
       };
@@ -279,6 +289,8 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
 export function GuoxueReport({ data }: { data: GuoxueReportData }) {
   const yearsNote = data.chart ? formatYearsZh(data.chart.years) : "";
   const plan = planGuoxueReport(data);
+  // 站长本人的视图（带站长专属内容）：不出化解指引
+  const isAdminView = plan.some((p) => p.kind === "adminOther") || Object.values(data.sections ?? {}).some((s) => (s?.adminOnlyZh?.length ?? 0) > 0);
 
   return (
     <>
@@ -286,6 +298,7 @@ export function GuoxueReport({ data }: { data: GuoxueReportData }) {
       {!data.frame && data.chart && <GuoxueChartPanel chart={data.chart} />}
       {plan.length > 0 && (
         <BaziReportTheme palette={data.frame?.palette}>
+          <BaziAdminViewContext.Provider value={isAdminView}>
           <div data-guoxue-report className="space-y-6">
             {plan.map((page, i) => {
               const { footerZh, body } = pageContent(page, data, yearsNote);
@@ -295,7 +308,7 @@ export function GuoxueReport({ data }: { data: GuoxueReportData }) {
                   {body}
                   {last && (
                     <div style={{ marginTop: "auto", paddingTop: 24, display: "flex", flexDirection: "column", gap: 14 }}>
-                      <GuoxueCustomService variant="report" />
+                      <div id={BAZI_CONTACT_ANCHOR_ID}><GuoxueCustomService variant="report" /></div>
                       <p data-guoxue-report-disclaimer className="bz-p" style={{ fontSize: 12, color: "var(--bz-muted)" }}>
                         {GUOXUE_DISCLAIMER}
                       </p>
@@ -305,6 +318,7 @@ export function GuoxueReport({ data }: { data: GuoxueReportData }) {
               );
             })}
           </div>
+          </BaziAdminViewContext.Provider>
         </BaziReportTheme>
       )}
       <footer data-guoxue-report-footer data-guoxue-print-hide className="space-y-1 px-1 text-xs leading-relaxed text-white/55 print:hidden">

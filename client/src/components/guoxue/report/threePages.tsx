@@ -9,18 +9,12 @@ import { buildWorkingsRouteSvg } from "@shared/baziWorkingsRoute";
 import { buildBranchForceSvg, buildHouseSvg, combinedFromStructure, elementPlacements, placementCellZh } from "@shared/baziReportCharts";
 import { reportChartThemeOf, resolveBaziPalette } from "./palettes";
 import { KeyLineBar, PaletteCard, ReportTable } from "./blocks";
+import { MarkedText, NextHint, SourceGuardBody } from "./marked";
+import { ELEMENT_FORCE_HEAD_ZH, ELEMENT_FORCE_NOTE_ZH, elementBranchForce, elementForceCellZh } from "./elementForce";
 
-/** 正文里 keyZh 那一句加底色标注 */
+/** 正文里 keyZh 那一句加底色标注；亮点 / 警告记号一并渲染 */
 export function KeyText({ text, keyZh }: { text: string; keyZh?: string }) {
-  const i = keyZh ? text.indexOf(keyZh) : -1;
-  if (!keyZh || i < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, i)}
-      <mark className="bz-hl">{keyZh}</mark>
-      {text.slice(i + keyZh.length)}
-    </>
-  );
+  return <MarkedText text={text} keyZh={keyZh} />;
 }
 
 function What({ children }: { children: ReactNode }) {
@@ -52,11 +46,13 @@ const pillarsOf = (chart?: BaziChartSummary) => {
   return p && p.year && p.month && p.day && p.hour ? p : null;
 };
 
-export function PointsBody({ frame, chart }: { frame: BaziReportFrame; chart?: BaziChartSummary }) {
+/** hideSourceGuard：调用方把「源头 · 护卫」单独排成一页时传 true，这里就不再接在后面 */
+export function PointsBody({ frame, chart, hideSourceGuard }: { frame: BaziReportFrame; chart?: BaziChartSummary; hideSourceGuard?: boolean }) {
   const theme = reportChartThemeOf(resolveBaziPalette(frame.palette));
   const pillars = pillarsOf(chart);
   const pc = frame.pointCards;
   const notes = new Map((frame.elementNotes ?? []).map((x) => [x.element, x.textZh]));
+  const force = pillars ? elementBranchForce(pillars) : [];
   return (
     <div className="bz-stack" data-guoxue-points>
       <What>这一页说：你的本钱放在哪（承载）、盘里力气最大的位置（旺点）、决定你能走多高的那个字（贵点）。</What>
@@ -70,17 +66,18 @@ export function PointsBody({ frame, chart }: { frame: BaziReportFrame; chart?: B
       {pillars && <Figure name="branch-force" titleZh="旺点：地支位置的力气" svg={buildBranchForceSvg(pillars, chart?.natalStructure, theme)} />}
       {pillars && (
         <div>
-          <p className="bz-caption"><span>五行各落在哪</span></p>
+          <p className="bz-caption"><span>五行各落在哪</span><span className="bz-caption__note">{ELEMENT_FORCE_NOTE_ZH}</span></p>
           <div className="bz-scroll">
             <table className="bz-table">
-              <colgroup><col style={{ width: "16%" }} /><col style={{ width: "30%" }} /><col /></colgroup>
-              <thead><tr><th scope="col">五行</th><th scope="col">落在哪</th><th scope="col">在你盘上做什么</th></tr></thead>
+              <colgroup><col style={{ width: "14%" }} /><col style={{ width: "27%" }} /><col style={{ width: "21%" }} /><col /></colgroup>
+              <thead><tr><th scope="col">五行</th><th scope="col">落在哪</th><th scope="col">{ELEMENT_FORCE_HEAD_ZH}</th><th scope="col">在你盘上做什么</th></tr></thead>
               <tbody>
                 {elementPlacements(pillars, combinedFromStructure(chart?.natalStructure)).map((x) => (
                   <tr key={x.element} data-empty={x.count ? undefined : "1"}>
                     <th scope="row" className="bz-table__name">{x.labelZh}</th>
                     <td className="bz-table__basis">{placementCellZh(x)}</td>
-                    <td>{notes.get(x.element) ?? (x.count || x.combinedZh.length ? "" : "原局缺这一行")}</td>
+                    <td data-bz-force={x.element}>{elementForceCellZh(force.find((f) => f.element === x.element), x.count > 0)}</td>
+                    <td><MarkedText text={notes.get(x.element) ?? (x.count || x.combinedZh.length ? "" : "原局缺这一行")} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -91,7 +88,15 @@ export function PointsBody({ frame, chart }: { frame: BaziReportFrame; chart?: B
       {!pc && frame.strongPoints.length > 0 && <ReportTable captionZh="旺点" captionNoteZh="全局成势之物" columnsZh={["五行", "落在哪里", "说明"]} rows={frame.strongPoints} />}
       {!pc && frame.noblePoints.length > 0 && <ReportTable captionZh="贵点" captionNoteZh="层次由此而定" columnsZh={["贵点", "组合", "说明"]} rows={frame.noblePoints} />}
       <PaletteCard palette={frame.palette} />
-      {frame.pointsSummaryZh && <p className="bz-p"><strong>层次由何而定：</strong>{frame.pointsSummaryZh}</p>}
+      {frame.pointsSummaryZh && <p className="bz-p"><strong>层次由何而定：</strong><MarkedText text={frame.pointsSummaryZh} /></p>}
+      <NextHint frame={frame} sectionKey="points" warnSource={[frame.strongPoints, frame.noblePoints, frame.pointsSummaryZh, frame.elementNotes]} />
+      {!hideSourceGuard && frame.sourceGuard?.rows?.length ? (
+        <section className="bz-stack bz-sg" aria-label="源头 · 护卫">
+          <h3 className="bz-sg__title">源头 · 护卫</h3>
+          <SourceGuardBody block={frame.sourceGuard} />
+          <NextHint frame={frame} sectionKey="source-guard" warnSource={frame.sourceGuard} />
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -105,7 +110,7 @@ export function InsideOutsideBody({ frame, chart }: { frame: BaziReportFrame; ch
       <p className="bz-card__label">{labelZh}</p>
       <h3 className="bz-io__basis">{head || x.basisZh}</h3>
       {head && x.basisZh !== head && <p className="bz-io__sub">{x.basisZh}</p>}
-      <p className="bz-io__text">{x.textZh}</p>
+      <p className="bz-io__text"><MarkedText text={x.textZh} /></p>
     </section>
   );
   return (
@@ -118,14 +123,15 @@ export function InsideOutsideBody({ frame, chart }: { frame: BaziReportFrame; ch
           {io.flows.map((f, i) => (
             <div key={`${f.nameZh}-${i}`} className="bz-io__link">
               <dt>{f.nameZh}{f.basisZh ? ` · ${f.basisZh}` : ""}</dt>
-              <dd>{f.textZh}</dd>
+              <dd><MarkedText text={f.textZh} /></dd>
             </div>
           ))}
         </dl>
         {side("家里", pillars ? `日 ${pillars.day} · 时 ${pillars.hour}` : "", io.insideZh, "bz-io__side--in")}
       </div>
       {pillars && <Figure name="house" titleZh="家外和家里各放了什么" svg={buildHouseSvg(pillars, theme, combinedFromStructure(chart?.natalStructure))} />}
-      {io.summaryZh && <KeyLineBar>一句话：{io.summaryZh}</KeyLineBar>}
+      {io.summaryZh && <KeyLineBar>一句话：<MarkedText text={io.summaryZh} /></KeyLineBar>}
+      <NextHint frame={frame} sectionKey="inside-outside" warnSource={frame.insideOutside} />
     </div>
   );
 }
@@ -164,8 +170,8 @@ export function WorkingsBody({ frame, chart }: { frame: BaziReportFrame; chart?:
                 {w.actions.map((a, i) => (
                   <tr key={`${a.comboZh}-${i}`}>
                     <th scope="row" className="bz-table__name">{a.actionZh}<small className="bz-table__sub">{a.comboZh}</small></th>
-                    <td>{a.doZh}</td>
-                    <td>{a.gainZh}{a.flawZh && <><br /><span className="bz-flaw">毛病：{a.flawZh}</span></>}</td>
+                    <td><MarkedText text={a.doZh} /></td>
+                    <td><MarkedText text={a.gainZh} />{a.flawZh && <><br /><span className="bz-flaw">毛病：<MarkedText text={a.flawZh} /></span></>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -175,7 +181,8 @@ export function WorkingsBody({ frame, chart }: { frame: BaziReportFrame; chart?:
       ) : (
         <ReportTable columnsZh={["项目", "组合", "说明"]} rows={w.rows} />
       )}
-      {w.summaryZh && <KeyLineBar>一句话：{w.summaryZh}</KeyLineBar>}
+      {w.summaryZh && <KeyLineBar>一句话：<MarkedText text={w.summaryZh} /></KeyLineBar>}
+      <NextHint frame={frame} sectionKey="workings" warnSource={frame.workings} />
     </div>
   );
 }

@@ -142,6 +142,13 @@ export interface BaziPaletteTokens {
   highlight: string;
   /** 提示框底 */
   calloutBg: string;
+  /** 亮点句的字色（橙）：在页底、卡片、浅底上达 AA */
+  markGood: string;
+  /** 警告句的字色（红）：在页底、卡片、浅底上达 AA */
+  markWarn: string;
+  /** 深色条幅（表头、总纲条）上的亮点 / 警告字色（浅橙、浅红） */
+  markGoodOnPrimary: string;
+  markWarnOnPrimary: string;
 }
 
 type LevelSeed = Record<BaziLevel, string>;
@@ -173,6 +180,11 @@ const WHITE = "#ffffff";
 const GOLD = "#b08a4a";
 const GOLD_INK = "#7f612c";
 const CALLOUT = "#f8f4ea";
+/** 亮点橙、警告红（各模板再按底色推到达标）；深色条幅上用浅橙、浅红 */
+const MARK_GOOD = "#c2570c";
+const MARK_WARN = "#c0271d";
+const MARK_GOOD_LIGHT = "#ffd08a";
+const MARK_WARN_LIGHT = "#ffb3a8";
 
 function buildTokens(seed: PaletteSeed): BaziPaletteTokens {
   const card = seed.card ?? WHITE;
@@ -206,6 +218,17 @@ function buildTokens(seed: PaletteSeed): BaziPaletteTokens {
     levels,
     highlight: seed.highlight,
     calloutBg: seed.calloutBg ?? CALLOUT,
+    ...markTokens(seed, card),
+  };
+}
+
+function markTokens(seed: PaletteSeed, card: string): Pick<BaziPaletteTokens, "markGood" | "markWarn" | "markGoodOnPrimary" | "markWarnOnPrimary"> {
+  const bgs = [seed.pageFrom, seed.pageTo, card, seed.primarySoft, seed.calloutBg ?? CALLOUT, seed.highlight];
+  return {
+    markGood: ensureContrast(MARK_GOOD, bgs, 4.5, "#7a3206"),
+    markWarn: ensureContrast(MARK_WARN, bgs, 4.5, "#7d120c"),
+    markGoodOnPrimary: ensureContrast(MARK_GOOD_LIGHT, [seed.primary], 4.5, WHITE),
+    markWarnOnPrimary: ensureContrast(MARK_WARN_LIGHT, [seed.primary], 4.5, WHITE),
   };
 }
 
@@ -422,6 +445,94 @@ const SEEDS: PaletteSeed[] = [
   },
 ];
 
+// ───────────────────────── 主色 × 辅色 组合模板（每个命主各有风格） ─────────────────────────
+
+const ELEMENT_KEY: Record<BaziElementZh, string> = { 木: "wood", 火: "fire", 土: "earth", 金: "metal", 水: "water" };
+export const BAZI_ELEMENTS_ZH: readonly BaziElementZh[] = ["木", "火", "土", "金", "水"];
+
+/** 主色 × 辅色 的模板号：同五行（或没有辅色）就是该五行的缺省模板 */
+export function baziPairTemplateId(element: BaziElementZh, accentElement?: BaziElementZh | null): string {
+  if (!accentElement || accentElement === element) return `${ELEMENT_KEY[element]}-default`;
+  return `pair-${ELEMENT_KEY[element]}-${ELEMENT_KEY[accentElement]}`;
+}
+
+/** 辅色一侧给什么：卡片顶线与副题（secondary）、左缘色带、细线与点缀、荧光底，外加往页底里掺的一点色 */
+interface AccentSeed { nameZh: string; secondary: string; bandFrom: string; bandTo: string; accent: string; accentInk: string; highlight: string; tint: string }
+const ACCENT_SEEDS: Record<BaziElementZh, AccentSeed> = {
+  木: { nameZh: "青绿", secondary: "#5e8b75", bandFrom: "#2c5545", bandTo: "#9cc0a9", accent: "#5f9479", accentInk: "#2f6a4c", highlight: "#d9ead8", tint: "#d5e8dc" },
+  火: { nameZh: "胭脂", secondary: "#b5605f", bandFrom: "#7c2a24", bandTo: "#e3ac9e", accent: "#c0564a", accentInk: "#8e3329", highlight: "#f6d8cd", tint: "#f3d6cc" },
+  土: { nameZh: "暖金", secondary: "#a0805c", bandFrom: "#7a5a2e", bandTo: "#c9a45e", accent: "#b08a4a", accentInk: "#7f612c", highlight: "#ecdcc0", tint: "#ecdcc0" },
+  金: { nameZh: "藕粉", secondary: "#a66f82", bandFrom: "#5a3a48", bandTo: "#d6bcc6", accent: "#b88a9b", accentInk: "#7a4f61", highlight: "#f0d6de", tint: "#ecd3da" },
+  水: { nameZh: "黛蓝", secondary: "#56718f", bandFrom: "#1c2b41", bandTo: "#9fb3c9", accent: "#5c7ea6", accentInk: "#2f527c", highlight: "#d7e2ef", tint: "#cfdcec" },
+};
+
+/** 主色一侧取该五行缺省模板的底色、标题色、正文色与四档；这里只放主色的中文名 */
+const MAIN_NAME_ZH: Record<BaziElementZh, string> = { 木: "墨绿", 火: "朱砂", 土: "赭驼", 金: "月白", 水: "玄青" };
+
+const MAIN_TINT: Record<BaziElementZh, string> = { 木: "#cfe3d6", 火: "#f1d3c8", 土: "#e8d8bf", 金: "#dcdfe6", 水: "#cbd8ea" };
+/** 组合模板里把木、金两套主色的色相再拉开一点（墨绿更绿、月白一系的标题色偏青紫），免得两位命主看着像一套 */
+const PAIR_PRIMARY: Partial<Record<BaziElementZh, { primary: string; bandFrom: string }>> = {
+  木: { primary: "#1f5a3d", bandFrom: "#1c5238" },
+  金: { primary: "#464868", bandFrom: "#3f4163" },
+};
+
+/** 站长认可的样稿：土 × 金＝藕色底、金色条、绛紫标题、栗色字 */
+const EARTH_METAL_LOTUS: PaletteSeed = {
+  templateId: "pair-earth-metal",
+  nameZh: "藕色 · 金 · 绛紫",
+  element: "土",
+  accentElement: "金",
+  pageFrom: "#fcf7f3",
+  pageTo: "#f1e1da",
+  bandFrom: "#6b4a26",
+  bandTo: "#c9a45e",
+  primary: "#5b2a30",
+  primarySoft: "#f6e9e3",
+  secondary: "#a47a32",
+  accent: "#b8904a",
+  accentInk: "#7a5a1e",
+  text: "#3d2428",
+  muted: "#6b4f52",
+  rule: "#e3cfc6",
+  levels: { strong: "#5d7c5a", steady: "#dcc0b6", weak: "#8794a0", caution: "#7c2f33" },
+  highlight: "#f1dccf",
+};
+
+function pairSeed(main: PaletteSeed, element: BaziElementZh, accentElement: BaziElementZh): PaletteSeed {
+  if (element === "土" && accentElement === "金") return EARTH_METAL_LOTUS;
+  const a = ACCENT_SEEDS[accentElement];
+  // 页底：主色自己的浅调压实一点，再掺一点辅色；左缘色带上深下浅＝主色深 → 辅色浅
+  const pageTo = mixHex(mixHex(main.pageTo, MAIN_TINT[element], 0.4), a.tint, 0.25);
+  const card = main.card ?? WHITE;
+  const bgs = [main.pageFrom, pageTo, card, main.primarySoft, main.calloutBg ?? CALLOUT];
+  // 「平」这一档是主色浅调：页底掺了辅色之后要是糊进纸色，就往主色里压深一点
+  let steady = main.levels.steady;
+  for (let k = 0; k < 8 && deltaEOk(steady, pageTo) < 9; k++) steady = mixHex(steady, main.primary, 0.08);
+  return {
+    ...main,
+    templateId: baziPairTemplateId(element, accentElement),
+    nameZh: `${MAIN_NAME_ZH[element]} · ${a.nameZh}`,
+    element,
+    accentElement,
+    pageTo,
+    primary: PAIR_PRIMARY[element]?.primary ?? main.primary,
+    bandFrom: PAIR_PRIMARY[element]?.bandFrom ?? main.bandFrom,
+    bandTo: a.bandTo,
+    secondary: a.secondary,
+    accent: a.accent,
+    accentInk: ensureContrast(a.accentInk, bgs, 4.5, main.text),
+    muted: ensureContrast(main.muted, bgs, 4.5, main.text),
+    highlight: a.highlight,
+    levels: { ...main.levels, steady },
+  };
+}
+
+const DEFAULT_SEED_BY_ELEMENT = (el: BaziElementZh) => SEEDS.find((x) => x.templateId === `${ELEMENT_KEY[el]}-default`)!;
+
+const PAIR_SEEDS: PaletteSeed[] = BAZI_ELEMENTS_ZH.flatMap((m) =>
+  BAZI_ELEMENTS_ZH.filter((a) => a !== m).map((a) => pairSeed(DEFAULT_SEED_BY_ELEMENT(m), m, a)),
+);
+
 /** 中性模板：五行与模板都不认识时用 */
 export const BAZI_NEUTRAL_TEMPLATE_ID = "neutral-paper";
 
@@ -444,11 +555,11 @@ const NEUTRAL_SEED: PaletteSeed = {
 };
 
 export const BAZI_PALETTES: Readonly<Record<string, BaziPaletteTokens>> = Object.freeze(
-  Object.fromEntries([...SEEDS, NEUTRAL_SEED].map((s) => [s.templateId, buildTokens(s)])),
+  Object.fromEntries([...SEEDS, ...PAIR_SEEDS, NEUTRAL_SEED].map((s) => [s.templateId, buildTokens(s)])),
 );
 
 /** 固定顺序（按五行木火土金水分组，组内缺省在前），给预览与后台切换用 */
-export const BAZI_PALETTE_ORDER: readonly string[] = [...SEEDS.map((s) => s.templateId), BAZI_NEUTRAL_TEMPLATE_ID];
+export const BAZI_PALETTE_ORDER: readonly string[] = [...SEEDS.map((s) => s.templateId), ...PAIR_SEEDS.map((s) => s.templateId), BAZI_NEUTRAL_TEMPLATE_ID];
 
 /** 每个五行的缺省模板 */
 export const BAZI_ELEMENT_DEFAULT_TEMPLATE: Record<BaziElementZh, string> = {
@@ -460,13 +571,22 @@ export const BAZI_ELEMENT_DEFAULT_TEMPLATE: Record<BaziElementZh, string> = {
 };
 
 /**
- * 按 templateId 取模板；不认识的 templateId 退回该 element 的缺省；
+ * 按 templateId 取模板；缺省模板号（*-default）且带辅色时取「主色 × 辅色」组合模板；不认识的 templateId 退回该 element 的缺省；
  * element 也不认识（或 palette 缺省）时退回中性模板。
  */
 export function resolveBaziPalette(palette: BaziReportPalette | undefined): BaziPaletteTokens {
   const neutral = BAZI_PALETTES[BAZI_NEUTRAL_TEMPLATE_ID]!;
   if (!palette) return neutral;
   const byId = palette.templateId ? BAZI_PALETTES[palette.templateId] : undefined;
+  // 服务端缺省只给「某五行-default」：有辅色时取「主色 × 辅色」那一套，同承载的命主也各有风格；
+  // 指名了别的模板（如 metal-water-lotus）就照指名的来。
+  const isDefaultId = !palette.templateId || /-default$/.test(palette.templateId) || !byId;
+  const hasElement = (BAZI_ELEMENTS_ZH as readonly string[]).indexOf(palette.element) >= 0;
+  const accent = palette.accentElement;
+  if (isDefaultId && hasElement && accent && accent !== palette.element && (BAZI_ELEMENTS_ZH as readonly string[]).indexOf(accent) >= 0) {
+    const pair = BAZI_PALETTES[baziPairTemplateId(palette.element, accent)];
+    if (pair) return pair;
+  }
   if (byId) return byId;
   const fallbackId = (BAZI_ELEMENT_DEFAULT_TEMPLATE as Record<string, string | undefined>)[palette.element];
   return (fallbackId && BAZI_PALETTES[fallbackId]) || neutral;
@@ -491,6 +611,10 @@ export function paletteCssVars(t: BaziPaletteTokens): Record<string, string> {
     "--bz-card": t.card,
     "--bz-highlight": t.highlight,
     "--bz-callout": t.calloutBg,
+    "--bz-good": t.markGood,
+    "--bz-warn": t.markWarn,
+    "--bz-good-on": t.markGoodOnPrimary,
+    "--bz-warn-on": t.markWarnOnPrimary,
   };
   for (const lv of BAZI_LEVELS) {
     const c = t.levels[lv];

@@ -3,6 +3,8 @@ import { BAZI_TOPIC_LABEL_ZH, type BaziCrossMatrix, type BaziLevel, type BaziMon
 import { BAZI_LEVEL_LABEL_ZH } from "./palettes";
 import { KeyLineBar, LevelLegend } from "./blocks";
 import { branchOf, groupMonthsByYear, levelsPresent, monthStripLayout, scoreToWidthPct, yearZh, MONTH_BRANCHES, branchToSolarMonth } from "./layout";
+import { MarkedText } from "./marked";
+import { stripBaziMarks } from "./marks";
 
 type LevelLabels = Partial<Record<BaziLevel, string>>;
 const label = (lv: BaziLevel, labels?: LevelLabels) => labels?.[lv] ?? BAZI_LEVEL_LABEL_ZH[lv];
@@ -122,7 +124,7 @@ export function MonthStrip({ months, captionZh, captionNoteZh, levelLabelsZh }: 
                     key={c.slot}
                     className="bz-strip__cell"
                     style={solid(c.row.level)}
-                    title={`${g.year} ${c.monthLabelZh} ${c.row.ganzhi} · ${label(c.row.level, levelLabelsZh)}：${c.row.textZh}`}
+                    title={`${g.year} ${c.monthLabelZh} ${c.row.ganzhi} · ${label(c.row.level, levelLabelsZh)}：${stripBaziMarks(c.row.textZh)}`}
                   >
                     {multi ? (
                       branchOf(c.row.ganzhi)
@@ -228,7 +230,7 @@ export function MonthTable({ months, columnsZh = ["月份", "月建", "档位", 
                     </span>
                   </td>
                   <td style={{ ...rowBg(m), ...(m.highlight ? { color: `var(--bz-${m.level === "steady" ? "text" : `${m.level}-fg`})`, fontWeight: 500 } : null) }}>
-                    {m.textZh}
+                    <MarkedText text={m.textZh} />
                   </td>
                 </tr>
               ))}
@@ -306,13 +308,13 @@ export function CrossMatrix({ cross, levelLabelsZh, showHighlights = true, showC
               <article key={`${h.labelZh}-${i}`} className="bz-card">
                 <p className="bz-card__label">{h.labelZh}</p>
                 <h3 className="bz-card__title bz-card__title--lg">{h.titleZh}</h3>
-                <p className="bz-card__text">{h.textZh}</p>
+                <p className="bz-card__text"><MarkedText text={h.textZh} /></p>
               </article>
             ))}
           </div>
         </div>
       )}
-      {showClosing && cross.closingZh && <KeyLineBar noteZh={range}>{cross.closingZh}</KeyLineBar>}
+      {showClosing && cross.closingZh && <KeyLineBar noteZh={range}><MarkedText text={cross.closingZh} /></KeyLineBar>}
     </div>
   );
 }

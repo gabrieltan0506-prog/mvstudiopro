@@ -186,3 +186,26 @@ export function demoBaziView(overrides: Partial<BaziDiagnosisView> = {}): BaziDi
     ...overrides,
   };
 }
+
+/** 新版式的演示数据（虚构）：源头 · 护卫、各节「下一页」预告 */
+export function demoBaziV5Extras(): Pick<NonNullable<BaziDiagnosisView["frame"]>, "sourceGuard" | "nextHints"> {
+  return {
+    sourceGuard: {
+      leadZh: "结论：〔亮〕自身有源头、有护卫，站得稳〔/亮〕；〔警〕财没有源头、没有护卫，要守〔/警〕。",
+      rows: [
+        { key: "self", labelZh: "自身", char: "庚", positionZh: "日主", tenGodZh: "日主", source: { state: "有", charZh: "同柱辰土", whereZh: "坐下辰土生金", noteZh: "土生金" }, guard: { state: "藏", charZh: "辰中癸水", whereZh: "同柱藏干 · 能制火", noteZh: "藏而不显" }, effective: "有源头", meaningZh: "底气在自己脚下，不靠外人。", yearsZh: "火旺的年份有压力，扛得住" },
+        { key: "wealth", labelZh: "财", char: "乙", positionZh: "时干", tenGodZh: "正财", source: { state: "缺", charZh: "", whereZh: "", noteZh: "紧挨的没有水" }, guard: { state: "缺", charZh: "", whereZh: "", noteZh: "紧挨的没有火" }, effective: "都缺", meaningZh: "财是实的，但〔警〕没有人生它、没有人护它〔/警〕，同辈一到就被分。", yearsZh: "〔亮〕水到的年份补上源头〔/亮〕" },
+        { key: "officer", labelZh: "官", char: "丙", positionZh: "年干", tenGodZh: "七杀", source: { state: "缺", charZh: "", whereZh: "", noteZh: "紧挨的不是木" }, guard: { state: "藏", charZh: "辰中戊土", whereZh: "隔柱藏干 · 力弱", noteZh: "不显" }, effective: "藏而不显", meaningZh: "名分在远处，要靠自己的资历去接。", yearsZh: "木到的年份名分有来路" },
+        { key: "seal", labelZh: "印", char: "辰", positionZh: "日支", tenGodZh: "偏印", source: { state: "缺", charZh: "", whereZh: "", noteZh: "同柱没有火" }, guard: { state: "有", charZh: "同柱庚金", whereZh: "土生金 · 金制木", noteZh: "金制木" }, effective: "有护卫", meaningZh: "靠山在家里，有人替它挡。", yearsZh: "木旺的年份有同柱的庚挡着" },
+      ],
+      closingZh: "有源头有护卫的，放心去用；缺的那一样，就是要自己补、自己守的地方。",
+    },
+    nextHints: {
+      imagery: { titleZh: "原局结构", textZh: "把盘里的合、冲、刑、穿、库一条条列出来，各自对你意味着什么。" },
+      points: { titleZh: "源头 · 护卫", textZh: "自身、财、官、印四样，各自有没有生它的、替它挡的。" },
+      "source-guard": { titleZh: "家里 · 家外", textZh: "哪些东西在你自己手上，哪些在外面别人那里。" },
+      workings: { titleZh: "各项细看", textZh: "下面按你勾选的项目，一年一年往下看。" },
+      "topic-wealth": { titleZh: "逐月", textZh: "哪几个月〔亮〕有进账〔/亮〕，哪几个月〔警〕要守〔/警〕。" },
+    },
+  };
+}
