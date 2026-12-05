@@ -12,12 +12,14 @@ if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执�
 await assertWorkerProbeLease();
 const [configPath] = process.argv.slice(2);
 const probeDir = dirname(resolve(configPath));
-const cfg = JSON.parse(await readFile(configPath, "utf8")) as { userId: number; baseJobId: string; refJobId?: string; name: string; promptEn: string };
+const cfg = JSON.parse(await readFile(configPath, "utf8")) as { userId: number; baseJobId?: string; baseFile?: string; refJobId?: string; name: string; promptEn: string };
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
   writeFile(join(probeDir, "live.json"), JSON.stringify({ at: new Date().toISOString(), runId: "bazi-cover-edit", stage, summary }));
 try {
   const frame: any = { imagery: { leadZh: "", keyLineZh: "", cards: [] }, palette: { element: "水" } };
-  const base = await generateBaziCoverImage({ jobId: cfg.baseJobId, userId: cfg.userId, frame }, { generate: async () => null });
+  const base = cfg.baseFile
+    ? { imageUrl: `data:image/png;base64,${(await readFile(join(probeDir, "..", "bazi-cover", cfg.baseFile))).toString("base64")}` }
+    : await generateBaziCoverImage({ jobId: String(cfg.baseJobId), userId: cfg.userId, frame }, { generate: async () => null });
   const ref = cfg.refJobId ? await generateBaziCoverImage({ jobId: cfg.refJobId, userId: cfg.userId, frame }, { generate: async () => null }) : null;
   if (!base?.imageUrl) throw Error("底图不存在");
   await live("running", { refs: ref?.imageUrl ? 2 : 1 });
