@@ -3,7 +3,7 @@
  * 干支与起止一律用引擎值回填，不采信模型；关系作为事实喂给成文调用。
  */
 import { HIDDEN_STEMS, getMonthsContext, harmWordZh, tenGod, type BaziChart, type Branch, type MonthContext, type Stem, type TimingOptions, type YearContext } from "../../../shared/bazi";
-import { isHiddenFromWriter } from "./structure";
+import { isHiddenFromWriter, relationSetForWriter } from "./structure";
 
 export type BaziMonthFact = {
   /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
@@ -20,7 +20,7 @@ export type BaziMonthsProvider = (chart: BaziChart, year: number, timing?: Timin
 
 /**
  * 引擎流月上下文 → 逐月事实。运岁之间不作用、大运自合、大运当月不当令那一半（天干管前五年、地支管后五年）的关系
- * 引擎照列但标不生效；这里一律剔掉，不下发给成文模型。
+ * 引擎照列但标不生效；这里一律剔掉，不下发给成文模型。同方一类（引擎内部识别）也剔掉，不进逐月事实。
  */
 export function monthFactFromContext(m: MonthContext): BaziMonthFact {
   const keep = <T extends { ineffectiveReason?: string }>(xs: readonly T[] | undefined): T[] => (xs ?? []).filter((x) => !isHiddenFromWriter(x));
@@ -31,7 +31,8 @@ export function monthFactFromContext(m: MonthContext): BaziMonthFact {
     relations: {
       monthTenGod: m.monthFlow.stemTenGod,
       isTransitionMonth: m.isTransitionMonth,
-      relations: { stems: keep(m.relations.stems), branches: keep(m.relations.branches) },
+      // 同方一类不下发（1.10.2 起口径调整）
+      relations: relationSetForWriter({ stems: keep(m.relations.stems), branches: keep(m.relations.branches) }),
       tombs: m.tombs,
       luRen: m.luRen,
       void: m.void,
@@ -42,6 +43,13 @@ export function monthFactFromContext(m: MonthContext): BaziMonthFact {
       tombMoves: tombMovesOf(m),
     },
   };
+}
+
+/** 逐月事实的关系下发成文前再剔一道同方一类（旧单恢复时的逐月事实可能还带着；1.10.2 起口径调整） */
+export function monthRelationsForWriter(rel: unknown): unknown {
+  const r = rel as { relations?: { stems: unknown[]; branches: Array<{ type: string }> } } | null | undefined;
+  if (!r || !r.relations || !Array.isArray(r.relations.branches)) return rel;
+  return { ...r, relations: relationSetForWriter(r.relations as Parameters<typeof relationSetForWriter>[0]) };
 }
 
 /** 本月流月之字对各库的开 / 闭 / 动（只列流月这一层引起、且按距离起作用的；给逐月三栏与成文当事实） */

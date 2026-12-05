@@ -5,7 +5,7 @@
  * 站长专属内容只对管理员本人（role=admin，同 courseMaterial 路由口径；supervisor 不算）开放。
  */
 import { TRPCError } from "@trpc/server";
-import { baziDiagnosisInputSchema, type BaziDiagnosisView } from "../../shared/baziDiagnosis";
+import { baziDiagnosisInputSchema, type BaziDiagnosisView, type BaziOutlookSpan } from "../../shared/baziDiagnosis";
 import { protectedProcedure, router } from "../_core/trpc";
 // PDF 导出由另一人实现（server/routers/baziReport.ts），按约定并入本路由。
 import { baziReportProcedures } from "./baziReport";
@@ -31,7 +31,7 @@ export const baziRouter = router({
   /** 报价：credits 为标价（契约函数，含逐月加购）；privileged=管理员 / supervisor，前台据此显示「本次不扣积分」；monthlyAddonCredits=null 表示逐月加购未开放。 */
   quote: protectedProcedure
     .input(baziQuoteInputSchema)
-    .query(({ ctx, input }): { credits: number; privileged: boolean; monthlyAddonCredits: number | null } => {
+    .query(({ ctx, input }): { credits: number; privileged: boolean; monthlyAddonCredits: number | null; outlookCredits: number; outlookSpan: BaziOutlookSpan | null } => {
       try {
         return quoteBaziDiagnosis(ctx.user, input);
       } catch (error) {

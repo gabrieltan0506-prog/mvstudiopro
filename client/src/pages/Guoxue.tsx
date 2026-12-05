@@ -7,15 +7,27 @@ import { ChevronLeft, Download, Loader2, Plus, RefreshCw } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
-import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import { GUOXUE_TAB_LABEL_ZH, type BaziDiagnosisView } from "@shared/baziDiagnosis";
+import { BAZI_MATCH_TEXT_ZH } from "@shared/baziMatch";
 import { GuoxueInputForm } from "@/components/guoxue/GuoxueInputForm";
 import { GuoxueCustomService } from "@/components/guoxue/GuoxueCustomService";
 import { GuoxueReport, type GuoxueReportData } from "@/components/guoxue/GuoxueReport";
 import { useBaziDiagnosisJob } from "@/components/guoxue/useBaziDiagnosisJob";
 import { completedTopics } from "@/components/guoxue/baziLiveState";
 import { guoxueCardClass } from "@/components/guoxue/guoxueStyles";
+import { GuoxueProgressCard } from "@/components/guoxue/GuoxueProgressCard";
+import { GuoxueMatchPanel } from "@/components/guoxue/match/GuoxueMatchPanel";
+import { readMatchJobId } from "@/components/guoxue/match/matchForm";
+import {
+  GUOXUE_SECTION_LABEL_ZH,
+  GUOXUE_SECTION_ORDER,
+  GUOXUE_SECTION_SUBTITLE_ZH,
+  GUOXUE_SECTION_TITLE_ZH,
+  guoxueSectionSearch,
+  readGuoxueSection,
+  type GuoxueSection,
+} from "@/components/guoxue/guoxueSections";
 import {
   GUOXUE_DISCLAIMER,
   buildGuoxueInput,
@@ -24,16 +36,43 @@ import {
   initialGuoxueForm,
   isInsufficientCredits,
   localGuoxueCredits,
+  guoxueOutlookFields,
   readGuoxueJobId,
   resolveMonthlyPrice,
   type GuoxueFormState,
 } from "@/components/guoxue/guoxueForm";
 
-function writeJobIdToUrl(jobId: string | null) {
+function writeParamToUrl(param: "job" | "match", value: string | null) {
   const url = new URL(window.location.href);
-  if (jobId) url.searchParams.set("job", jobId);
-  else url.searchParams.delete("job");
+  if (value) url.searchParams.set(param, value);
+  else url.searchParams.delete(param);
   window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+}
+
+function writeSectionToUrl(section: GuoxueSection) {
+  const url = new URL(window.location.href);
+  window.history.replaceState(window.history.state, "", url.pathname + guoxueSectionSearch(url.search, section) + url.hash);
+}
+
+/** 国学传统页内分页：八字诊断 / 合婚（页内工具条，不加悬浮入口） */
+function SectionTabs({ value, onChange }: { value: GuoxueSection; onChange: (next: GuoxueSection) => void }) {
+  return (
+    <div role="tablist" aria-label="国学传统分页" className="mx-auto flex max-w-4xl gap-1 px-4 pb-3">
+      {GUOXUE_SECTION_ORDER.map((s) => (
+        <button
+          key={s}
+          type="button"
+          role="tab"
+          aria-selected={value === s}
+          data-guoxue-section-tab={s}
+          onClick={() => onChange(s)}
+          className={`h-9 rounded-full px-4 text-sm transition ${value === s ? "bg-violet-600 text-white" : "text-white/65 hover:bg-white/[0.06] hover:text-white"}`}
+        >
+          {GUOXUE_SECTION_LABEL_ZH[s]}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function Intro() {
@@ -94,6 +133,7 @@ function ResultView({ jobId, onRestart }: { jobId: string; onRestart: () => void
       sections,
       drafts: finished ? undefined : live.drafts,
       adminOnlyOtherZh: final?.adminOnlyOtherZh ?? polled?.adminOnlyOtherZh,
+      marital: base.marital,
       streaming: !final,
     };
   }, [base, polled, live, final, finished]);
@@ -136,16 +176,11 @@ function ResultView({ jobId, onRestart }: { jobId: string; onRestart: () => void
   return (
     <div className="space-y-5">
       {!finished ? (
-        <div data-guoxue-progress data-guoxue-print-hide className={`${guoxueCardClass} space-y-3`}>
-          <div className="flex items-center gap-3">
-            <Loader2 className="h-5 w-5 shrink-0 animate-spin text-violet-300" />
-            <p role="status" aria-live="polite" className="text-sm font-semibold text-white">{stageLine}</p>
-          </div>
-          <Progress value={percent} className="h-2" aria-label="生成进度" />
-          <p className="text-xs text-white/50">
-            已完成 {completed} / {topics.length} 部分{polling ? " · 连接不稳，改为定时刷新" : ""} · 可以离开本页，稍后用当前地址回来续看。
-          </p>
-        </div>
+        <GuoxueProgressCard
+          stageZh={stageLine}
+          percent={percent}
+          detailZh={`已完成 ${completed} / ${topics.length} 部分${polling ? " · 连接不稳，改为定时刷新" : ""} · 可以离开本页，稍后用当前地址回来续看。`}
+        />
       ) : (
         <div data-guoxue-print-hide className="flex flex-wrap items-center gap-3">
           <button
@@ -169,7 +204,9 @@ function ResultView({ jobId, onRestart }: { jobId: string; onRestart: () => void
 export default function GuoxuePage() {
   const { user, loading } = useAuth();
   const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const [section, setSectionState] = useState<GuoxueSection>(() => (typeof window === "undefined" ? "diagnosis" : readGuoxueSection(window.location.search)));
   const [jobId, setJobIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : readGuoxueJobId(window.location.search)));
+  const [matchJobId, setMatchJobIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : readMatchJobId(window.location.search)));
   const [form, setForm] = useState<GuoxueFormState>(() => initialGuoxueForm(currentYear));
   const [notice, setNotice] = useState("");
   const [showRecharge, setShowRecharge] = useState(false);
@@ -177,28 +214,42 @@ export default function GuoxuePage() {
   const pendingRequest = useRef<{ key: string; requestId: string } | null>(null);
   const inFlight = useRef(false);
 
-  const capability = trpc.bazi.capability.useQuery(undefined, { enabled: !!user, staleTime: 5 * 60_000, retry: false });
+  const capability = trpc.bazi.capability.useQuery(undefined, { enabled: !!user && section === "diagnosis", staleTime: 5 * 60_000, retry: false });
   const canIncludeAdminOnly = capability.data?.canIncludeAdminOnly === true;
   const quote = trpc.bazi.quote.useQuery(
-    { span: form.span, topics: form.topics, includeMonthly: form.includeMonthly },
-    { enabled: !!user && form.topics.length > 0, staleTime: 60_000, retry: false },
+    { span: form.span, topics: form.topics, includeMonthly: form.includeMonthly, ...guoxueOutlookFields(form) },
+    { enabled: !!user && section === "diagnosis" && form.topics.length > 0, staleTime: 60_000, retry: false },
   );
   const monthlyPrice = resolveMonthlyPrice(form.span, quote.isFetching ? undefined : quote.data?.monthlyAddonCredits);
   const start = trpc.bazi.start.useMutation();
 
   const setJobId = useCallback((next: string | null) => {
     setJobIdState(next);
-    writeJobIdToUrl(next);
+    writeParamToUrl("job", next);
+  }, []);
+  const setMatchJobId = useCallback((next: string | null) => {
+    setMatchJobIdState(next);
+    writeParamToUrl("match", next);
+  }, []);
+  const setSection = useCallback((next: GuoxueSection) => {
+    setSectionState(next);
+    writeSectionToUrl(next);
+    if (next === "match") setJobIdState(null);
+    else setMatchJobIdState(null);
   }, []);
 
   useEffect(() => {
-    const onPop = () => setJobIdState(readGuoxueJobId(window.location.search));
+    const onPop = () => {
+      setSectionState(readGuoxueSection(window.location.search));
+      setJobIdState(readGuoxueJobId(window.location.search));
+      setMatchJobIdState(readMatchJobId(window.location.search));
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   const validation = buildGuoxueInput(form, { currentYear, canIncludeAdminOnly });
-  const local = localGuoxueCredits(form.span, form.topics.length, form.includeMonthly);
+  const local = localGuoxueCredits(form.span, form.topics.length, form.includeMonthly, guoxueOutlookFields(form));
   const credits = {
     credits: quote.data && !quote.isFetching ? quote.data.credits : local,
     privileged: quote.data?.privileged === true,
@@ -238,10 +289,16 @@ export default function GuoxuePage() {
   } else if (!user) {
     body = (
       <div className={`${guoxueCardClass} space-y-6`}>
-        <Intro />
-        <a href={getLoginUrl()} className="inline-flex items-center rounded-full bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500">登录后开始诊断</a>
+        {section === "match" ? (
+          <p className="text-sm leading-7 text-white/75">两个人的盘合看：免费档看民间说法，深度档看气场、三观与个性、婚期与磨合。{BAZI_MATCH_TEXT_ZH.loginRequired}。</p>
+        ) : (
+          <Intro />
+        )}
+        <a href={getLoginUrl()} className="inline-flex items-center rounded-full bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500">{section === "match" ? "登录后开始合婚" : "登录后开始诊断"}</a>
       </div>
     );
+  } else if (section === "match") {
+    body = <GuoxueMatchPanel jobId={matchJobId} setJobId={setMatchJobId} />;
   } else if (jobId) {
     body = <ResultView key={jobId} jobId={jobId} onRestart={restart} />;
   } else {
@@ -273,18 +330,19 @@ export default function GuoxuePage() {
           <div className="flex min-w-0 items-center gap-3">
             <a href="/" aria-label="返回首页" className="text-white/50 transition hover:text-white"><ChevronLeft className="h-5 w-5" /></a>
             <div className="min-w-0">
-              <h1 className="text-lg font-black">{GUOXUE_TAB_LABEL_ZH} · 盲派八字诊断</h1>
-              <p className="truncate text-xs text-white/40">按出生时间排盘，看一年、三年或一步大运里的走势与留意处</p>
+              <h1 className="text-lg font-black">{GUOXUE_TAB_LABEL_ZH} · {GUOXUE_SECTION_TITLE_ZH[section]}</h1>
+              <p className="truncate text-xs text-white/40">{GUOXUE_SECTION_SUBTITLE_ZH[section]}</p>
             </div>
           </div>
-          {user && jobId && (
+          {user && section === "diagnosis" && jobId && (
             <button type="button" onClick={restart} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-xs text-white/80 hover:border-white/40"><Plus className="h-3.5 w-3.5" />新的诊断</button>
           )}
         </div>
+        <SectionTabs value={section} onChange={setSection} />
       </div>
       <main className="mx-auto max-w-4xl overflow-x-hidden px-4 py-6 sm:py-8">{body}</main>
       {/* 结果报告里免责声明在最后一页页内；输入页与读取中/失败时放在页底 */}
-      {!(user && jobId) && <footer data-guoxue-disclaimer data-guoxue-print-hide className="mx-auto max-w-4xl px-4 pb-10 text-center text-xs text-white/45">{GUOXUE_DISCLAIMER}</footer>}
+      {!(user && (section === "match" ? matchJobId : jobId)) && <footer data-guoxue-disclaimer data-guoxue-print-hide className="mx-auto max-w-4xl px-4 pb-10 text-center text-xs text-white/45">{GUOXUE_DISCLAIMER}</footer>}
     </div>
   );
 }

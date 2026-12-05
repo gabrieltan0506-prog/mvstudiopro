@@ -586,6 +586,8 @@ function layerSignal(
   if (t.kind === "branch") {
     for (let i = 0; i < formations.length; i++) {
       const f = formations[i];
+      // 同方一类不算引动、不进理由文字（1.10.1 起不增力；1.10.2 起报告不出现这一类）
+      if (f.type === "directionalCombine") continue;
       if ((f.chars as readonly string[]).indexOf(t.char) < 0) continue;
       if (!f.supplied.some((s) => s.by.indexOf(layer.position) >= 0)) continue;
       const sup = f.supplied.filter((s) => s.by.indexOf(layer.position) >= 0).map((s) => s.char).join("");

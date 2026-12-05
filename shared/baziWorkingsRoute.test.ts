@@ -123,10 +123,12 @@ describe("报告图表：五行落点、地支位置的力气、家外家里", (
     expect(buildBranchForceSvg(D, sD)).toContain("合化出的五行：");
   });
 
-  it("地支位置的力气：月 50、时 48、年日各 1；月时有关系时写出来", () => {
+  it("地支位置的力气：月 50、时 48、年日各 1；月时只有半会时不写「两个旺点连在一起」（三会不增力）", () => {
     const svg = buildBranchForceSvg(E, sE);
     expect(Array.from(svg.matchAll(/data-weight="(\d+)"/g)).map((m) => Number(m[1]))).toEqual([1, 50, 1, 48]);
-    expect(svg).toContain("「子亥半会（水）」");
+    expect(svg).not.toContain("半会");
+    expect(svg).not.toContain("连在一起");
+    expect(svg).toContain("年支、日支各约 1）。");
   });
 
   it("家外家里：天干 + 藏干逐字按十神类别计，日主不计", () => {

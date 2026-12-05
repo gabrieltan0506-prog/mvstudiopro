@@ -36,7 +36,7 @@ describe("成文口径写进撰稿指令", () => {
     expect(BAZI_WRITING_RULINGS_ZH).toContain("两条财路");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("好的坏的都写");
   });
-  it("岁运的字先看它对原局的合、穿、冲，再论它生什么；三会三合看大运流年，流月只当小波动", () => {
+  it("岁运的字先看它对原局的合、穿、冲，再论它生什么；三合看大运流年，流月只当小波动", () => {
     expect(BAZI_WRITING_RULINGS_ZH).toContain("先看它对原局做了什么");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("这一年就不算得财");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("只在流月里凑齐的，力量小");

@@ -18,6 +18,8 @@ import {
   resolvePlace,
   resolveMonthlyPrice,
   localGuoxueCredits,
+  guoxueOutlookFields,
+  guoxueOutlookState,
   monthlyPriceNoteZh,
   guoxueLiveProgress,
   type GuoxueFormState,
@@ -32,6 +34,7 @@ const filled = (over: Partial<GuoxueFormState> = {}): GuoxueFormState => ({
   hour: 10,
   minute: 30,
   topics: ["career", "wealth"],
+  maritalStatus: "married",
   ...over,
 });
 
@@ -133,6 +136,20 @@ describe("表单 → 契约输入", () => {
     if (r.ok) return;
     expect(r.problemsZh).toContain("请选择性别");
     expect(r.problemsZh).toContain("请至少勾选一项");
+    expect(r.problemsZh).toContain("请选择婚姻状况");
+  });
+  it("婚姻状况必填；单身还要选在学 / 已工作；其余状况不带在学字段", () => {
+    const opts = { currentYear: 2026, canIncludeAdminOnly: false };
+    const none = buildGuoxueInput(filled({ maritalStatus: "" }), opts);
+    expect(none.ok).toBe(false);
+    const single = buildGuoxueInput(filled({ maritalStatus: "single" }), opts);
+    expect(!single.ok && single.problemsZh).toContain("请选择在学或已工作");
+    const student = buildGuoxueInput(filled({ maritalStatus: "single", singleStage: "student" }), opts);
+    expect(student.ok && student.input.maritalStatus).toBe("single");
+    expect(student.ok && student.input.singleStage).toBe("student");
+    const married = buildGuoxueInput(filled({ maritalStatus: "married", singleStage: "student" }), opts);
+    expect(married.ok && "singleStage" in married.input).toBe(false);
+    expect(married.ok && "outlookSpan" in married.input).toBe(false);
   });
   it("起算年份范围", () => {
     expect(buildGuoxueInput(filled({ startYear: "1980" }), { currentYear: 2026, canIncludeAdminOnly: false }).ok).toBe(false);
@@ -362,5 +379,30 @@ describe("应期点", () => {
   it("没有应期点：不拆页", () => {
     expect(shouldSplitTopicTiming(base({ timingPoints: [] , warnings: [warn, warn, warn, warn, warn] }))).toBe(false);
     expect(shouldSplitTopicTiming(undefined)).toBe(false);
+  });
+});
+
+describe("婚姻状况与往后大势（前台价与服务端同源）", () => {
+  it("本地价走契约 baziDiagnosisPrice：在学单身不加价、已婚勾一步加 900、不勾不加价", () => {
+    const base = localGuoxueCredits("year1", 2, false);
+    expect(base).toBe(120);
+    expect(localGuoxueCredits("year1", 2, false, guoxueOutlookFields(filled({ maritalStatus: "single", singleStage: "student" })))).toBe(120);
+    expect(localGuoxueCredits("year1", 2, false, guoxueOutlookFields(filled({ maritalStatus: "single", singleStage: "student", includeOutlook: true, outlookSpan: "step2" })))).toBe(120 + 900);
+    expect(localGuoxueCredits("year1", 2, false, guoxueOutlookFields(filled({ maritalStatus: "married", includeOutlook: true, outlookSpan: "step1" })))).toBe(120 + 900);
+    expect(localGuoxueCredits("year1", 2, false, guoxueOutlookFields(filled({ maritalStatus: "married", includeOutlook: false, outlookSpan: "step3" })))).toBe(120);
+    expect(localGuoxueCredits("year1", 2, false, guoxueOutlookFields(filled({ maritalStatus: "divorced", includeOutlook: true, outlookSpan: "half" })))).toBe(120 + 500);
+    expect(guoxueOutlookState(filled({ maritalStatus: "single", singleStage: "student" }))).toEqual({ span: "step1", credits: 0, included: "step1" });
+    // 单身还没选在学 / 已工作：不带婚姻字段（按未提供报价）
+    expect(guoxueOutlookFields(filled({ maritalStatus: "single", singleStage: "", includeOutlook: true }))).toEqual({});
+  });
+  it("报告有往后大势才出这一页，排在各勾选项之后", () => {
+    const outlook = { span: "step1" as const, leadZh: "引", noteZh: "注", halves: [{ key: "甲子-stem", luckGanzhi: "甲子", half: "stem" as const, labelZh: "前五年", yearsZh: "2026–2030 年", relationshipZh: "a", careerZh: "b", wealthZh: "c", childrenZh: "d" }] };
+    const sec: BaziTopicSection = { topic: "wealth", overviewZh: "总论", years: [], warnings: [] };
+    const frame0 = { cover: { titleZh: "t" } } as never;
+    const without = planGuoxueReport({ span: "year1", topics: ["wealth"], sections: { wealth: sec }, streaming: false, frame: frame0 });
+    expect(without.some((p) => p.kind === "outlook")).toBe(false);
+    const withOutlook = planGuoxueReport({ span: "year1", topics: ["wealth"], sections: { wealth: sec }, streaming: false, frame: { ...(frame0 as object), outlook } as never });
+    const kinds = withOutlook.map((p) => p.kind);
+    expect(kinds.indexOf("outlook")).toBe(kinds.lastIndexOf("topic") + 1);
   });
 });

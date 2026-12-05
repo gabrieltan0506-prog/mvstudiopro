@@ -388,3 +388,38 @@ describe("出处怎么用三张卡与「特有」标签", () => {
     for (const k of ["imagery", "structure", "cross", "intro", "rule:unstable-combine", "rule:palette-cover"]) expect(html).not.toContain(`data-bz-tf="${k}"`);
   });
 });
+
+describe("婚姻状况：往后大势页、单身四段、将来的孩子", () => {
+  const base = demoBaziView();
+  const outlook = {
+    span: "step1" as const,
+    leadZh: "这一页把甲子这步运分成 2 段。",
+    noteZh: "服务期以外的逐年、逐月：续期后详析。",
+    halves: [
+      { key: "甲子-stem", luckGanzhi: "甲子", half: "stem" as const, labelZh: "前五年 · 看「甲」", yearsZh: "2026–2030 年", relationshipZh: "感情甲段", careerZh: "前途甲段", wealthZh: "钱甲段", childrenZh: "孩子甲段" },
+      { key: "甲子-branch", luckGanzhi: "甲子", half: "branch" as const, labelZh: "后五年 · 看「子」", yearsZh: "2031–2035 年", relationshipZh: "感情乙段", careerZh: "前途乙段", wealthZh: "钱乙段", childrenZh: "孩子乙段" },
+    ],
+  };
+  it("有往后大势才出这一页；单身写「将来的孩子」；没有就不出", () => {
+    const html = renderBaziReportHtml({ ...base, marital: { status: "single", singleStage: "student" }, frame: { ...base.frame!, outlook } });
+    expect(html).toContain('data-bz-kind="outlook"');
+    expect(html).toContain("感情乙段");
+    expect(html).toContain("将来的孩子");
+    expect(html).toContain("续期后详析");
+    expect(html).not.toMatch(BANNED);
+    expect(renderBaziReportHtml(base)).not.toContain('data-bz-kind="outlook"');
+  });
+  it("单身四段与将来的孩子标题", () => {
+    const sections = (base.sections ?? []).map((s) =>
+      s.topic === "relationship"
+        ? { ...s, singleGuide: [{ titleZh: "什么样的人合适", textZh: "四段之一。" }] }
+        : { ...s, ...(s.topic === "children" ? { futureChildren: true as const, years: [], yearScores: undefined } : {}) });
+    const view = { ...base, topics: Array.from(new Set([...base.topics, "children" as const])), sections: sections.some((s) => s.topic === "children") ? sections : [...sections, { topic: "children" as const, overviewZh: "底子。", years: [], warnings: [], futureChildren: true as const }] };
+    const out = buildBaziReportSections(view);
+    const children = out.find((s) => s.kind === "topic-children")!;
+    expect(children.label).toBe("子女学业 · 将来的孩子");
+    const withRel = buildBaziReportSections({ ...view, topics: ["relationship", ...view.topics], sections: [{ topic: "relationship", overviewZh: "总论。", years: [], warnings: [], singleGuide: [{ titleZh: "什么样的人合适", textZh: "四段之一。" }] }, ...view.sections!] });
+    const rel = withRel.find((s) => s.kind === "topic-relationship")!;
+    expect(rel.blocks.join("")).toContain("四段之一。");
+  });
+});

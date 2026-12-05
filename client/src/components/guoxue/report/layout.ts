@@ -187,6 +187,8 @@ export interface StructureTableRow {
 export function flattenStructure(groups: readonly { key?: string; familyZh: string; titleZh: string; rows: readonly { labelZh: string; membersZh: string; sideZh: string; distanceZh: string; statusZh: string; noteZh?: string }[]; emptyNoteZh?: string }[]): StructureTableRow[] {
   const out: StructureTableRow[] = [];
   for (const g of groups) {
+    // 旧单存的结构表里可能还有同方一类（key = directional）：1.10.2 起口径调整，报告不列
+    if (g.key === "directional") continue;
     const groupZh = g.familyZh === g.titleZh ? g.titleZh : `${g.familyZh} · ${g.titleZh}`;
     if (!g.rows.length) {
       out.push({ groupZh, groupKey: g.key, groupStart: true, groupSize: 1, labelZh: "无", membersZh: g.emptyNoteZh ?? "", sideZh: "", stateZh: "", noteZh: "" });

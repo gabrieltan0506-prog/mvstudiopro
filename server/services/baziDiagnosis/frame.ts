@@ -33,7 +33,7 @@ import { assertCleanText, assertKnownRelations, cleanRelationText } from "./vali
 import { BAZI_MARK_RULE_ZH, normalizeWording, sanitizeMarks, stripMarks } from "./marks";
 import { SOURCE_GUARD_INSTRUCTIONS_ZH, SOURCE_GUARD_SHAPE_ZH, acceptSourceGuard, sourceGuardOutputSchema, withOriginUse, sourceGuardPayload, sourceGuardRowsOf, type SourceGuardRow } from "./sourceGuard";
 import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
-import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh, type RelationIndex } from "./structure";
+import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, combinedFromStructure, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
 import { findNobleGuardians, guardOfStem, guardianHurtsInYear, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
@@ -42,7 +42,7 @@ const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时�
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
 
 const FRAME_RULES = `【硬规矩】
-A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运；natalStructure：原局结构表，已把天干合冲克、地支六合三合半合三会拱、暗合、自合、刑冲穿破、禄刃、墓库开闭、空亡逐条列好，标明家里家外、是否隔位、是否生效）与命中结论（backgroundHits、topicDigest）成文；提到任何干支关系（合、冲、刑、穿、破、暗合、自合、拱、会、克）都必须是 natalStructure 或 chart.years 岁运里列出的，写法照它（如「巳申合」「子巳暗合」），不得自己推出表里没有的关系；地支相穿：子未、申亥两组写「穿（害）」（如「子未穿（害）」「申亥穿（害）」，同一段第一次出现带括号即可，之后可只写「穿」）；丑午、酉戌、卯辰、寅巳只写「穿」，不写「害」。表里标「原局不作用」「条件待判」的，不要当成已经起作用来写；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
+A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运；natalStructure：原局结构表，已把天干合冲克、地支六合三合半合拱、暗合、自合、刑冲穿破、禄刃、墓库开闭、空亡逐条列好，标明家里家外、是否隔位、是否生效）与命中结论（backgroundHits、topicDigest）成文；提到任何干支关系（合、冲、刑、穿、破、暗合、自合、拱、克）都必须是 natalStructure 或 chart.years 岁运里列出的，写法照它（如「巳申合」「子巳暗合」），不得自己推出表里没有的关系；不得写三会、半会（见成文口径第 9 条）；地支相穿：子未、申亥两组写「穿（害）」（如「子未穿（害）」「申亥穿（害）」，同一段第一次出现带括号即可，之后可只写「穿」）；丑午、酉戌、卯辰、寅巳只写「穿」，不写「害」。表里标「原局不作用」「条件待判」的，不要当成已经起作用来写；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
@@ -182,7 +182,8 @@ export function buildFramePayload(args: {
     chart: {
       pillars: pillarFacts(args.chart),
       dayMaster: `${args.chart.dayMaster.stem}${args.chart.dayMaster.element}`,
-      natal: args.chart.natal,
+      // 同方一类不下发（1.10.2 起口径调整）
+      natal: natalForWriter(args.chart.natal),
       // 原局结构表（函数生成，逐条列全；正文提到的关系只能取自这里或岁运）
       natalStructure: natalStructureLinesZh(natalStructure),
       elementCounts: elementCounts(args.chart),

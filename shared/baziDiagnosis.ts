@@ -47,11 +47,93 @@ export function baziMonthlyAddonCredits(span: BaziSpan): number {
   return BAZI_SPAN_MONTHS[span] * BAZI_MONTHLY_CREDITS_PER_MONTH;
 }
 
-/** 计价：时段价 + 每勾选一项 10（+ 逐月加购：每月 20）。至少勾一项。 */
-export function baziDiagnosisCredits(span: BaziSpan, topicCount: number, includeMonthly = false): number {
+/**
+ * 计价：时段价 + 每勾选一项 10（+ 逐月加购：每月 20）（+ 往后大势加购：outlookCredits，由 baziOutlookPlan 算出）。至少勾一项。
+ * 前台显示与服务端扣费都经 baziDiagnosisPrice 调这里，保证同源。
+ */
+export function baziDiagnosisCredits(span: BaziSpan, topicCount: number, includeMonthly = false, outlookCredits = 0): number {
   if (!(span in BAZI_SPAN_CREDITS)) throw new Error("时段无效，无法计价");
   if (!Number.isInteger(topicCount) || topicCount < 1 || topicCount > BAZI_TOPICS.length) throw new Error("勾选项数量无效，无法计价");
-  return BAZI_SPAN_CREDITS[span] + topicCount * BAZI_TOPIC_ADDON_CREDITS + (includeMonthly ? baziMonthlyAddonCredits(span) : 0);
+  if (!Number.isInteger(outlookCredits) || outlookCredits < 0) throw new Error("加购金额无效，无法计价");
+  return BAZI_SPAN_CREDITS[span] + topicCount * BAZI_TOPIC_ADDON_CREDITS + (includeMonthly ? baziMonthlyAddonCredits(span) : 0) + outlookCredits;
+}
+
+// ───────────── 婚姻状况与「往后大势」加购（站长 2026-12-06） ─────────────
+
+/** 婚姻状况（表单必填，三选一；旧单没有这个字段 = 未提供，按原有两边分写） */
+export const BAZI_MARITAL_STATUSES = ["married", "single", "divorced"] as const;
+export type BaziMaritalStatus = (typeof BAZI_MARITAL_STATUSES)[number];
+export const BAZI_MARITAL_LABEL_ZH: Record<BaziMaritalStatus, string> = { married: "已婚", single: "单身", divorced: "离异" };
+/** 单身时必选：在学 / 已工作 */
+export const BAZI_SINGLE_STAGES = ["student", "working"] as const;
+export type BaziSingleStage = (typeof BAZI_SINGLE_STAGES)[number];
+export const BAZI_SINGLE_STAGE_LABEL_ZH: Record<BaziSingleStage, string> = { student: "在学", working: "已工作" };
+/** 成文与版式用的婚姻口径：unknown = 旧单未提供 */
+export type BaziMaritalView = BaziMaritalStatus | "unknown";
+export function baziMaritalOf(input: { maritalStatus?: BaziMaritalStatus | null } | null | undefined): BaziMaritalView {
+  const s = input?.maritalStatus;
+  return s && (BAZI_MARITAL_STATUSES as readonly string[]).includes(s) ? s : "unknown";
+}
+/** 单身命主感情一节的四段（固定标题，顺序即版面顺序） */
+export const BAZI_SINGLE_GUIDE_TITLES_ZH = ["什么样的人合适", "什么时候有定下来的机会", "要防的几处", "怎么经营"] as const;
+/** 单身、离异命主子女一节的小标题 */
+export const BAZI_FUTURE_CHILDREN_TITLE_ZH = "将来的孩子";
+
+/**
+ * 「往后大势」加购（站长 2026-12-06）：按大运前后五年讲感情、前途、钱、子女的大势，只到大运层级。
+ * 长度：五年（当前大运里从现在起当令的那一半）500；每一步大运（十年）900；上限三步。
+ * 单身且在学：自动带一步大运、不收费；多选到两步、三步只收超出部分。其余状况不勾不出、勾了按长度收。
+ */
+export const BAZI_OUTLOOK_SPANS = ["half", "step1", "step2", "step3"] as const;
+export type BaziOutlookSpan = (typeof BAZI_OUTLOOK_SPANS)[number];
+export const BAZI_OUTLOOK_SPAN_LABEL_ZH: Record<BaziOutlookSpan, string> = {
+  half: "五年（半步大运）",
+  step1: "一步大运（十年）",
+  step2: "两步大运（二十年）",
+  step3: "三步大运（三十年）",
+};
+export const BAZI_OUTLOOK_TITLE_ZH = "往后大势";
+/** 五年（半步大运）价 */
+export const BAZI_OUTLOOK_HALF_CREDITS = 500;
+/** 每一步大运（十年）价 */
+export const BAZI_OUTLOOK_STEP_CREDITS = 900;
+/** 最多选几步大运 */
+export const BAZI_OUTLOOK_MAX_STEPS = 3;
+/** 某个长度覆盖几步大运（五年 = 0.5） */
+export function baziOutlookSteps(span: BaziOutlookSpan): number {
+  if (span === "half") return 0.5;
+  const n = Number(span.slice(4));
+  if (!Number.isInteger(n) || n < 1 || n > BAZI_OUTLOOK_MAX_STEPS) throw new Error("往后大势长度无效，无法计价");
+  return n;
+}
+/** 某个长度的标价：五年 500；N 步 N × 900 */
+export function baziOutlookListCredits(span: BaziOutlookSpan): number {
+  return span === "half" ? BAZI_OUTLOOK_HALF_CREDITS : baziOutlookSteps(span) * BAZI_OUTLOOK_STEP_CREDITS;
+}
+/** 单身且在学：自动带一步大运，不另收费 */
+export function baziOutlookIncludedSpan(input: { maritalStatus?: BaziMaritalStatus | null; singleStage?: BaziSingleStage | null }): BaziOutlookSpan | null {
+  return input.maritalStatus === "single" && input.singleStage === "student" ? "step1" : null;
+}
+export type BaziOutlookInput = { maritalStatus?: BaziMaritalStatus | null; singleStage?: BaziSingleStage | null; outlookSpan?: BaziOutlookSpan | null };
+/**
+ * 往后大势的实际长度与加购金额（唯一算法；前台本地价、报价接口、开单扣费都走这里）：
+ * - 未提供婚姻状况（旧单）：不出、不收；
+ * - 单身且在学：至少一步大运；选得更长只收超出部分（每多一步 900）；
+ * - 其余：不勾不出、不收；勾了按所选长度收。
+ */
+export function baziOutlookPlan(input: BaziOutlookInput): { span: BaziOutlookSpan | null; credits: number; included: BaziOutlookSpan | null } {
+  if (baziMaritalOf(input) === "unknown") return { span: null, credits: 0, included: null };
+  const chosen = input.outlookSpan && (BAZI_OUTLOOK_SPANS as readonly string[]).includes(input.outlookSpan) ? input.outlookSpan : null;
+  const included = baziOutlookIncludedSpan(input);
+  if (included) {
+    const span = chosen && baziOutlookSteps(chosen) > baziOutlookSteps(included) ? chosen : included;
+    return { span, credits: Math.max(0, baziOutlookListCredits(span) - baziOutlookListCredits(included)), included };
+  }
+  return chosen ? { span: chosen, credits: baziOutlookListCredits(chosen), included: null } : { span: null, credits: 0, included: null };
+}
+/** 一单的标价（前台显示价与服务端扣费价同源） */
+export function baziDiagnosisPrice(input: { span: BaziSpan; topics: readonly unknown[]; includeMonthly?: boolean | null } & BaziOutlookInput): number {
+  return baziDiagnosisCredits(input.span, input.topics.length, input.includeMonthly === true, baziOutlookPlan(input).credits);
 }
 
 /**
@@ -87,7 +169,7 @@ export const BAZI_COVER_STYLES = ["ink", "photo", "city", "figure"] as const;
 export type BaziCoverStyle = (typeof BAZI_COVER_STYLES)[number];
 export const BAZI_COVER_STYLE_LABEL_ZH: Record<BaziCoverStyle, string> = { ink: "水墨写意", photo: "山水写实", city: "现代都市", figure: "动画人物" };
 
-export const baziDiagnosisInputSchema = z.object({
+export const baziDiagnosisInputObjectSchema = z.object({
   /** 幂等键：同一 requestId 只扣一次、只生成一次 */
   requestId: z.string().uuid(),
   gender: z.enum(["male", "female"]),
@@ -115,8 +197,37 @@ export const baziDiagnosisInputSchema = z.object({
   coverStyle: z.enum(BAZI_COVER_STYLES).optional(),
   /** 仅管理员本人有效：输出站长专属内容。普通用户传了也被服务端忽略。 */
   includeAdminOnly: z.boolean().optional(),
+  /** 婚姻状况（新表单必填；旧单没有 = 未提供，按原有两边分写） */
+  maritalStatus: z.enum(BAZI_MARITAL_STATUSES).optional(),
+  /** 单身时必选：在学 / 已工作；其余状况忽略 */
+  singleStage: z.enum(BAZI_SINGLE_STAGES).optional(),
+  /** 加购「往后大势」的长度（不带 = 不加购）；单身且在学自动带一步大运 */
+  outlookSpan: z.enum(BAZI_OUTLOOK_SPANS).optional(),
 });
+/** 单身必须带在学 / 已工作；其余状况的 singleStage 一律去掉（不参与计价与成文） */
+function refineMarital<T extends { maritalStatus?: BaziMaritalStatus; singleStage?: BaziSingleStage }>(v: T, ctx: z.RefinementCtx) {
+  if (v.maritalStatus === "single" && !v.singleStage) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["singleStage"], message: "单身请选择在学或已工作" });
+}
+function normalizeMarital<T extends { maritalStatus?: BaziMaritalStatus; singleStage?: BaziSingleStage }>(v: T): T {
+  if (v.maritalStatus === "single" || v.singleStage === undefined) return v;
+  const { singleStage: _drop, ...rest } = v;
+  return rest as T;
+}
+export const baziDiagnosisInputSchema = baziDiagnosisInputObjectSchema.superRefine(refineMarital).transform(normalizeMarital);
 export type BaziDiagnosisInput = z.infer<typeof baziDiagnosisInputSchema>;
+/** 报价输入（与开单同一套婚姻 / 加购字段与校验） */
+export const baziQuoteInputSchema = z
+  .object({
+    span: z.enum(BAZI_SPANS),
+    includeMonthly: z.boolean().optional(),
+    topics: z.array(z.enum(BAZI_TOPICS)).min(1).max(BAZI_TOPICS.length).refine((v) => new Set(v).size === v.length, "勾选项重复"),
+    maritalStatus: z.enum(BAZI_MARITAL_STATUSES).optional(),
+    singleStage: z.enum(BAZI_SINGLE_STAGES).optional(),
+    outlookSpan: z.enum(BAZI_OUTLOOK_SPANS).optional(),
+  })
+  .superRefine(refineMarital)
+  .transform(normalizeMarital);
+export type BaziQuoteInput = z.infer<typeof baziQuoteInputSchema>;
 
 /**
  * 应期点（站长 2026-12-03 拍板）：不把话说死；站长 2026-12-04 定名「可能事件应期」，文案不出现「最可能」「较可能」，用干支说到月、日（如「甲辰月庚日」「乙巳月巳日」），
@@ -179,6 +290,10 @@ export interface BaziTopicSection {
   warnings: BaziWarning[];
   /** 站长专属内容；非管理员的结果里永远没有这个字段 */
   adminOnlyZh?: string[];
+  /** 感情一节（单身命主）：四段，标题依次为 BAZI_SINGLE_GUIDE_TITLES_ZH */
+  singleGuide?: { titleZh: string; textZh: string }[];
+  /** 子女一节（单身、离异命主）：按「将来的孩子」写，只讲底子、不列年份（years、yearScores 为空，没有应期点） */
+  futureChildren?: true;
 }
 
 // ───────────────────────── 报告版式（2026-12-03 站长给了两份样稿后追加） ─────────────────────────
@@ -469,6 +584,33 @@ export interface BaziReportFrame {
   sourceGuard?: BaziSourceGuardBlock;
   /** 各节末尾的「下一页」预告：键为节的 key（见 BAZI_NEXT_HINT_KEYS 的说明），没有对应键就不出 */
   nextHints?: Record<string, { titleZh: string; textZh: string }>;
+  /** 往后大势（加购，或单身在学自动带）：按大运前后五年分段讲感情、前途、钱、子女；没有就不出这一页 */
+  outlook?: BaziOutlookBlock;
+}
+
+/** 往后大势的一段（一步大运的前五年或后五年） */
+export interface BaziOutlookHalf {
+  /** 段键，如「丁酉-stem」 */
+  key: string;
+  luckGanzhi: string;
+  /** stem = 前五年（看天干）；branch = 后五年（看地支） */
+  half: "stem" | "branch";
+  /** 如「前五年 · 看「丁」」 */
+  labelZh: string;
+  /** 如「2026–2030 年 · 约 20 到 24 岁」 */
+  yearsZh: string;
+  relationshipZh: string;
+  careerZh: string;
+  wealthZh: string;
+  childrenZh: string;
+}
+export interface BaziOutlookBlock {
+  span: BaziOutlookSpan;
+  /** 页首一句（代码生成） */
+  leadZh: string;
+  halves: BaziOutlookHalf[];
+  /** 页尾固定说明：只到大运层级，服务期外的逐年逐月续期后详析 */
+  noteZh: string;
 }
 
 /** 源头四档（站长 2026-12-05）：有＝相连天干或同柱地支本气；弱＝隔柱，有源头，力量弱；藏＝同柱藏干；缺＝都没有。护卫一侧不出「弱」。 */
@@ -667,6 +809,8 @@ export interface BaziDiagnosisView {
   sections?: BaziTopicSection[];
   /** 站长专属 · 不属于任何勾选项的内容；非管理员本人的结果里永远没有这个字段 */
   adminOnlyOtherZh?: string[];
+  /** 婚姻状况（版式按它取舍感情、子女的写法；旧单没有 = 未提供） */
+  marital?: { status: BaziMaritalStatus; singleStage?: BaziSingleStage };
   /** 失败时给用户的业务句（不含模型名与供应商名） */
   errorZh?: string;
   /** 失败是否已全额退回 */

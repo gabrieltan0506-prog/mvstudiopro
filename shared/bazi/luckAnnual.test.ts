@@ -112,7 +112,8 @@ describe("开库分位置（byPosition）", () => {
     expect(old).toMatchObject({ counted: true, downgraded: true });
   });
   it("外面的库力量比不出来：照开、降权", () => {
-    const F = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "乙未"), P("annual", "庚戌")];
+    // 时支用午（火 48）：戌一方 49 对 辰 50。原夹具时支未与午只是半会，三会不增力后不再计入戌一方（站长 2026-12-06）
+    const F = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "甲午"), P("annual", "庚戌")];
     const o = detectTombOpenings(F).find((x) => x.tomb.branch === "辰")!;
     expect(o).toMatchObject({ side: "outside", counted: true, downgraded: true });
     expect(o.force!.result).toBe("undetermined");

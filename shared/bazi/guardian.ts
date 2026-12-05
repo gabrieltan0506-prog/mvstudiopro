@@ -44,14 +44,22 @@ function nobleKindOf(dm: Stem, el: Element): NobleKind | null {
   return null;
 }
 
-/** 找出「贵点组 + 护神」：贵点组以合化出财官的自合 / 五合为准；护神 = 与贵点天干相邻、且生它的天干 */
-export function findNobleGuardians(chart: Pick<BaziChart, "pillars" | "natal" | "dayMaster">): NobleGuardian[] {
+/** 贵点组：原局合化出财 / 官杀的自合（及按 STEM_COMBINE_COUNTS_AS_TRANSFORM 计入的天干五合），不看有没有护神 */
+export function nobleCombinesOf(chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
   const dm = chart.dayMaster.stem;
-  const out: NobleGuardian[] = [];
-  const seen = new Set<string>();
+  const out: Array<{ noble: CombinedElement; nobleKind: NobleKind }> = [];
   for (const c of natalCombinedElements(chart.natal)) {
     const kind = nobleKindOf(dm, c.element);
-    if (!kind) continue;
+    if (kind) out.push({ noble: c, nobleKind: kind });
+  }
+  return out;
+}
+
+/** 找出「贵点组 + 护神」：贵点组以合化出财官的自合 / 五合为准；护神 = 与贵点天干相邻、且生它的天干 */
+export function findNobleGuardians(chart: Pick<BaziChart, "pillars" | "natal" | "dayMaster">): NobleGuardian[] {
+  const out: NobleGuardian[] = [];
+  const seen = new Set<string>();
+  for (const { noble: c, nobleKind: kind } of nobleCombinesOf(chart)) {
     // 贵点组里在天干上的字：自合是本柱干；五合是两个天干
     const stems: Array<{ position: NatalPos; stem: Stem }> = c.via === "selfCombine"
       ? [{ position: c.positions[0] as NatalPos, stem: c.stems[0] }]

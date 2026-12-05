@@ -1,6 +1,7 @@
 /**
  * 应期信号与开库三条判定（1.5.0）。夹具全部为自编四柱（虚构）：
  * F（男）丁卯 甲辰 丙午 乙未，日主丙；原局无水 → 月支辰为墓；未有木出来 → 时支未为库。
+ * F2（男）丁卯 甲辰 丙午 甲午：时支换成午（火 48），流年戌冲辰时戌一方 49 对 辰 50，比不出来。
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -11,6 +12,7 @@ import { chartOf } from "../baziRules/testChart";
 
 const P = (position: string, gz: string): PositionedPillar => ({ position, stem: gz[0] as never, branch: gz[1] as never });
 const F = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "乙未")];
+const F2 = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "甲午")];
 
 describe("力量区间（三值比较）", () => {
   it("卯 50 对 酉 48 + 申 1 → 判不了（主体系校准点）；悬殊则分得出", () => {
@@ -23,24 +25,31 @@ describe("力量区间（三值比较）", () => {
     const f = tombPartyForce(P("month", "甲辰"), F);
     expect([f.lo, f.hi]).toEqual([50, 50]);
     const g = tombPartyForce(P("annual", "庚戌"), F.concat([P("annual", "庚戌")]));
-    // 站长 2026-12-04 定案：合化按化出的五行看——日支午（火）1 + 时支未（与午半会化火）48
-    expect([g.lo, g.hi]).toEqual([49, 49]);
-    expect(g.members.filter((m) => m.via === "combine").map((m) => `${m.position}${m.char}`)).toEqual(["hour未"]);
-    // 关掉 combineTransform 即 1.6.0 的算法：只有日支午
+    // 站长 2026-12-06 取法裁定：三会不增力——时支未与午只是半会，不计入戌（火）一方，只有日支午 1
+    expect([g.lo, g.hi]).toEqual([1, 1]);
+    expect(g.members.filter((m) => m.via === "combine")).toEqual([]);
     const g0 = tombPartyForce(P("annual", "庚戌"), F.concat([P("annual", "庚戌")]), [], { combineTransform: false });
     expect([g0.lo, g0.hi]).toEqual([1, 1]);
+    // 时支本身是火（午 48）：日支午 1 + 时支午 48
+    const h = tombPartyForce(P("annual", "庚戌"), F2.concat([P("annual", "庚戌")]));
+    expect([h.lo, h.hi]).toEqual([49, 49]);
   });
 });
 
 describe("岁运开原局墓库与三条判定", () => {
   const all = F.concat([P("annual", "庚戌")]);
   const ops = detectTombOpenings(all);
-  it("流年戌冲开月支辰墓（墓→库）：力量被开方占优 → 降权不否决；体库（火，比劫）开用库（水，官杀）= 做功；戌藏丁为劫财、出处在岁运 → 家外", () => {
+  it("流年戌冲月支辰墓：未与午半会不增力，戌一方只有日支午 1 对 辰 50 → 外面的库力量不够，开不了", () => {
     const o = ops.find((x) => x.tomb.branch === "辰")!;
+    expect(o).toMatchObject({ layer: "annual", via: "clash", counted: false, blocked: "forceFail" });
+    expect(o.force!.result).toBe("fail");
+  });
+  it("F2 流年戌冲开月支辰墓（墓→库）：力量比不出来 → 降权不否决；体库（火，比劫）开用库（水，官杀）= 做功；戌藏丁为劫财、出处在岁运 → 家外", () => {
+    const o = detectTombOpenings(F2.concat([P("annual", "庚戌")])).find((x) => x.tomb.branch === "辰")!;
     expect(o).toMatchObject({ layer: "annual", via: "clash", transition: "muToKu", downgraded: true, counted: true });
     expect(o.tomb.before.kind).toBe("mu");
     expect(o.tomb.after.kind).toBe("ku");
-    expect(o.force!.result).toBe("undetermined"); // 1.7.0 起合化按化出的五行看：未与午半会化火、计入戌一方，49 对 50
+    expect(o.force!.result).toBe("undetermined"); // 戌一方 49 对 辰 50
     expect(o.direction).toEqual({ opener: "体库", opened: "用库", polarity: "做功" });
     expect(o.robWealth).toEqual({ stems: ["丁"], side: "家外", sideBasis: "originFlow", outside: true });
   });
@@ -50,13 +59,13 @@ describe("岁运开原局墓库与三条判定", () => {
     expect(o.direction!.polarity).toBeNull();
   });
   it("strict：力量明显弱的不计为开", () => {
-    // 时支换丁酉（无未与午半会）：戌一方只剩日支午 1 对 辰 50
-    const F2 = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "丁酉"), P("annual", "庚戌")];
-    const s = detectTombOpenings(F2, { openRequiresForce: "strict" });
+    // 时支换丁酉：戌一方只剩日支午 1 对 辰 50
+    const F3 = [P("year", "丁卯"), P("month", "甲辰"), P("day", "丙午"), P("hour", "丁酉"), P("annual", "庚戌")];
+    const s = detectTombOpenings(F3, { openRequiresForce: "strict" });
     expect(s.find((x) => x.tomb.branch === "辰")!.force!.result).toBe("fail");
     expect(s.find((x) => x.tomb.branch === "辰")!.counted).toBe(false);
-    // 原夹具：比不出来，strict 下仍计
-    expect(detectTombOpenings(all, { openRequiresForce: "strict" }).find((x) => x.tomb.branch === "辰")!.counted).toBe(true);
+    // F2：比不出来，strict 下仍计
+    expect(detectTombOpenings(F2.concat([P("annual", "庚戌")]), { openRequiresForce: "strict" }).find((x) => x.tomb.branch === "辰")!.counted).toBe(true);
   });
   it("运岁之字出来使墓变库（墓→库，不论力量）；已是库再见同五行字不算开", () => {
     const e = detectTombOpenings(F.concat([P("annual", "壬子")])).filter((x) => x.via === "emerge");

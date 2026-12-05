@@ -101,6 +101,7 @@ export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
  *   规则层即使 includeIneffective 也不认。
  * - 例外：拱（archCombine）——按「拱放宽」（{@link ArchMode} anyTwo），大运 + 流年两字照样成拱。
  * - 成局照算：三合 / 三会全局（含「原局两字 + 运或岁一字」，以及「大运一字 + 流年一字 + 原局一字」这类要运岁配合的）照常成立；
+ *   三会须至少一字是原局的（1.10.1 起；运、岁、流月三字凑成、原局一字不占的不列），且三会只列示、不增力。
  *   不算的只是运岁两字之间的两两冲刑合穿破。三刑（丑戌未三字俱全）同理照算。
  * - 大运干支自身的自合不看（extras.detectExtrasWithExternal 标 effective = false），流年、流月的自合照看。
  * - 大运与流年（流月）之间的暗合、反吟同样标不作用；伏吟（运岁同字，岁运并临）不在此列，照常列出。
@@ -329,8 +330,9 @@ export interface BranchRelation {
    */
   combineEffect?: CombineEffect;
   /**
-   * 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：带合化五行（element）的合——六合、三合 / 半合 / 拱、三会 / 半会——
+   * 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：带合化五行（element）的合——六合、三合 / 半合 / 拱——
    * 合后当作该五行算力量（strength.branchPartyForce 把它计入该五行一方），值为该五行。
+   * 三会、半会不给（1.10.1 起，站长 2026-12-06 取法裁定：三会不增力——同类的字碰面，原局是什么力量就是什么力量）。
    * 卯戌合 combineEffect = woodControlsEarth（卯旺，按木克土论）时不给；拱的位置条件不成立（notMet）时不给。
    * 十神不改、原字不换；「合为闭库、开库靠刑冲」不变。
    */
@@ -847,8 +849,10 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
         for (const [x, y, z, el] of BRANCH_TRIPLE_COMBINES) {
           if (isSet(x, y, z)) out.push({ type: "tripleCombine", name: "三合", aliases: ["三合局"], members: orderBy(tri, [x, y, z]).map(mem), element: el });
         }
+        // 三会须至少一字是原局的（1.10.1 起）：三字全由岁运（大运、流年、流月、流日）凑成的不列
+        const allFlow = tri.every((p) => FLOW_POSITIONS.indexOf(String(p.position)) >= 0);
         for (const [x, y, z, el] of BRANCH_DIRECTIONAL) {
-          if (isSet(x, y, z)) out.push({ type: "directionalCombine", name: "三会", aliases: ["三会方", "会方"], members: orderBy(tri, [x, y, z]).map(mem), element: el });
+          if (!allFlow && isSet(x, y, z)) out.push({ type: "directionalCombine", name: "三会", aliases: ["三会方", "会方"], members: orderBy(tri, [x, y, z]).map(mem), element: el });
         }
         for (const [x, y, z, sub] of BRANCH_TRIPLE_PUNISHMENTS) {
           if (!isSet(x, y, z)) continue;
@@ -900,13 +904,15 @@ function markGap1CombinesPreempted(list: BranchRelation[]): void {
         && x.members.some((y) => y.position === m.position));
       if (!rival) continue;
       const other = rival.members.filter((y) => y.position !== m.position).map((y) => y.char).join("");
+      // 报告不写三会、半会（1.10.2 起口径调整）：抢先的是同方两字相连时，说明文字只写「相连」，不出现这一类的名称
+      const rivalZh = DIRECTIONAL_RELATION_TYPES.indexOf(rival.type) >= 0 ? "相连" : `另有${rival.name}`;
       r.weak = true;
       // 其中一字在月令：仍有力量，这一合不稳定（时合时散），不写成没有（站长 2026-12-05 定案）
       if (r.members.some((y) => y.position === "month")) {
         r.unstable = true;
-        r.weakNote = `隔一柱，不稳定的合：时合时散；相邻的那一合才稳（${m.char}与相邻的${other}另有${rival.name}，相邻优先；月令的字仍有力量）`;
+        r.weakNote = `隔一柱，不稳定的合：时合时散；相邻的那一合才稳（${m.char}与相邻的${other}${rivalZh}，相邻优先；月令的字仍有力量）`;
       } else {
-        r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}另有${rival.name}，相邻优先，这一合只作轻微倾向`;
+        r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}${rivalZh}，相邻优先，这一合只作轻微倾向`;
       }
       break;
     }
@@ -914,6 +920,9 @@ function markGap1CombinesPreempted(list: BranchRelation[]): void {
 }
 
 const FLOW_ZH: Record<string, string> = { luck: "大运", annual: "流年", monthFlow: "流月" };
+
+/** 岁运位置（大运、流年、流月、流日） */
+const FLOW_POSITIONS: readonly string[] = ["luck", "annual", "monthFlow", "dayFlow"];
 
 const ELEMENT_CYCLE: readonly Element[] = ["木", "火", "土", "金", "水"];
 
@@ -932,8 +941,25 @@ export function guardOfStem(pillars: readonly PositionedPillar[], at: { position
 
 
 
-/** 合化按化出的五行看的合类关系（站长 2026-12-04 定案） */
-const COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "tripleCombine", "halfCombine", "archCombine", "directionalCombine", "halfDirectional"];
+/**
+ * 合化按化出的五行看的合类关系（站长 2026-12-04 定案）。
+ * 三会、半会不在此列（1.10.1 起，站长 2026-12-06 取法裁定：三会不增力）：只列示，不标 actsAsElement。
+ */
+const COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "tripleCombine", "halfCombine", "archCombine"];
+
+/**
+ * 三会、半会（1.10.1 起不增力：不按会方五行算力量，不作应期、位势与断语的依据；
+ * 1.10.2 起报告一律不列：结构表、图表、逐月表与成文输入都不出现，引擎内部照识别，供防误判）
+ */
+export const DIRECTIONAL_RELATION_TYPES: readonly BranchRelationType[] = ["directionalCombine", "halfDirectional"];
+
+/** 三会、半会的说明（引擎内部审计用；1.10.2 起不进报告） */
+export const DIRECTIONAL_NOTE = "同类的字碰面，不增力";
+
+/** 是否三会、半会（报告与成文输入一律剔掉这一类） */
+export function isDirectionalRelation(r: { type: string }): boolean {
+  return (DIRECTIONAL_RELATION_TYPES as readonly string[]).indexOf(r.type) >= 0;
+}
 
 function orderBy(tri: PositionedPillar[], order: Branch[]): PositionedPillar[] {
   return order.map((b) => tri.find((p) => p.branch === b)!);
