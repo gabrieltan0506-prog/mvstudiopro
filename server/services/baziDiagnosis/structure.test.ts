@@ -19,13 +19,13 @@ import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh } from "
 import { cleanRelationText, relationMentions, stripUnknownRelationSentences, unknownRelationMentions } from "./validate";
 
 const groupOf = (s: ReturnType<typeof buildNatalStructure>, key: string) => s.groups.find((g) => g.key === key)!;
-const ALL_KEYS = ["hiddenCombine", "selfCombine", "stemCombine", "stemClash", "sixCombine", "tripleCombine", "directional", "arch", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
+const ALL_KEYS = ["hiddenCombine", "selfCombine", "stemCombine", "stemClash", "sixCombine", "tripleCombine", "arch", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
 
 /*
  * 两张虚构盘（自编四柱，合五虎遁、五鼠遁；不取自任何真人或教学命例）：
- *   chartA 戊午 癸亥 庚寅 己卯（男）：戊癸合、己克癸；亥寅合、午寅半合、亥卯半合、寅卯半会；午亥暗合；卯午破；
+ *   chartA 戊午 癸亥 庚寅 己卯（男）：戊癸合、己克癸；亥寅合、午寅半合、亥卯半合（寅卯同方相连，不列）；午亥暗合；卯午破；
  *          戊见午、癸见亥、己见午（禄 / 羊刃）；日空午未（年支午落空）；无辰戌丑未、无自合、无刑冲穿。
- *   chartB 丙戌 辛丑 壬午 丁未（男）：丙辛合、壬丁合、丙壬冲、丁克辛；戌丑未三刑、丑未冲、丑午穿、戌午半合、午未合、午未半会；
+ *   chartB 丙戌 辛丑 壬午 丁未（男）：丙辛合、壬丁合、丙壬冲、丁克辛；戌丑未三刑、丑未冲、丑午穿、戌午半合、午未合（午未同方，不另列）；
  *          丙戌、壬午自合；丙见午、丁见午；年空午未（日支午、时支未落空）；戌丑（家外）、未（家里）三库。
  */
 const LUCK_A = [{ ganzhi: "丙寅", startYear: 2022 }];
@@ -58,10 +58,9 @@ describe("原局结构表", () => {
     expect(half.map((r) => r.labelZh).sort()).toEqual(["亥卯半合（木）", "午寅半合（火）"].sort());
     expect(half.find((r) => r.labelZh === "午寅半合（火）")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
     expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，不稳定的合" }); // 亥在月令仍有力：不稳定的合（站长 2026-12-05） // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
-    expect(groupOf(s, "directional").rows).toEqual([
-      // 三会、半会只列有哪几个字，不带会方五行、不标合后论力量（站长 2026-12-06 取法裁定：三会不增力）
-      expect.objectContaining({ labelZh: "寅卯半会", membersZh: "日支寅 · 时支卯", sideZh: "家里", distanceZh: "相邻", noteZh: "同类的字碰面，只列示，不增力" }),
-    ]);
+    // 同方一类不进结构表（1.10.2 起口径调整）：寅卯相连不列，整张表也不出现这一类字样
+    expect(s.groups.some((g) => g.key === "directional")).toBe(false);
+    expect(JSON.stringify(s)).not.toMatch(/三会|半会|三會|半會/);
     expect(groupOf(s, "stemCombine").rows).toEqual([
       expect.objectContaining({ labelZh: "戊癸合（火）", membersZh: "年干戊 · 月干癸", sideZh: "家外", distanceZh: "相邻", statusZh: "生效" }),
     ]);
@@ -98,7 +97,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "hiddenCombine").rows).toEqual([]);
     expect(groupOf(s, "tripleCombine").rows.map((r) => r.labelZh)).toEqual(["戌午半合（火）"]);
     expect(groupOf(s, "sixCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["午未合（土）", "家里"]]);
-    expect(groupOf(s, "directional").rows.map((r) => r.labelZh)).toEqual(["午未半会"]);
+    expect(s.groups.some((g) => g.key === "directional")).toBe(false);
     expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合（水）", "家外"], ["壬丁合（木）", "家里"]]);
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
     expect(stemClash).toContain("丙壬冲");
@@ -193,7 +192,8 @@ describe("逐月三栏：分栏", () => {
     expect(shen.cells.relationship!.triggersZh).toContain("申寅冲（流月支申—日支寅）（只看倾向：大运流年未同向引动） · 妻星寅、夫妻宫");
     expect(shen.hiddenNotesZh).toContain("原局亥寅合（木），本月流月申冲日支寅，合被冲动");
     expect(shen.hiddenNotesZh).toContain("原局午寅半合（火），本月流月申冲日支寅，合被冲动");
-    expect(shen.hiddenNotesZh).toContain("原局寅卯半会，本月流月申冲日支寅，合被冲动");
+    // 同方一类不作「合被冲动」的提示（1.10.2 起口径调整）
+    expect((shen.hiddenNotesZh ?? []).some((x) => /三会|半会/.test(x))).toBe(false);
     // 申亥穿（站长 2026-12-04 定案）：流月申与月支亥跨层，申一方力量不到位（亥在月令），不穿，不提示穿动暗合
     expect((shen.hiddenNotesZh ?? []).some((x) => x.indexOf("申穿") >= 0)).toBe(false);
     // 天干相克不进逐月（原局结构表里有）

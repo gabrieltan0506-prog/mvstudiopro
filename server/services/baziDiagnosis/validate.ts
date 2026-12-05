@@ -13,7 +13,7 @@ import { softenTimingText } from "./timingPoints";
 import type { RelationFamily, RelationIndex } from "./structure";
 
 import { normalizeWording, prepareText, settleText, stripMarks } from "./marks";
-import { sanhuiBoostMentions, stripWorkingSentences, workingMentions } from "./workingChecks";
+import { sanhuiBoostMentions, sanhuiWordMentions, stripWorkingSentences, workingMentions } from "./workingChecks";
 
 /** 各项正文里可以带亮点 / 警告记号的字段 */
 export const TOPIC_MARK_FIELDS: readonly string[] = ["overviewZh", "textZh", "preventionZh"];
@@ -50,9 +50,12 @@ export function traditionalChars(value: string): { count: number; chars: string[
   const found = Array.from(value).filter((ch) => TRADITIONAL.has(ch));
   return { count: found.length, chars: Array.from(new Set(found)) };
 }
-/** 用户可见文字统一兜底：零技术泄漏 + 简体中文 + 文风禁用表。 */
+/** 用户可见文字统一兜底：零技术泄漏 + 简体中文 + 文风禁用表 + 不写三会、半会。 */
 export function assertCleanText(label: string, value: string) {
   if (LEAK_RE.test(value)) throw new Error(`${label} 出现了技术名词或内部字段名，请改为报告口吻`);
+  // 报告不写三会、半会（1.10.2 起口径调整）
+  const hui = sanhuiWordMentions(value);
+  if (hui.length) throw new Error(`${label} 写了「${hui.join("、")}」：报告不写三会、半会，合的一类只写结构表与各年关系里列出的`);
   const trad = traditionalChars(value);
   if (trad.count >= BAZI_TRADITIONAL_THRESHOLD || trad.chars.some((ch) => BAZI_TRADITIONAL_ALWAYS.indexOf(ch) >= 0)) throw new Error(`${label} 出现繁体字（${trad.chars.slice(0, 8).join("、")}），全文须用简体中文`);
   const bad = styleViolations(value);
@@ -272,9 +275,10 @@ export function acceptTimingPointTexts(
       if (bad) why = `用了不该有的说法「${bad[0]}」`;
     }
     if (!why) {
-      // 三会、半会不增力（站长 2026-12-06 取法裁定）：写成增力的整条退回草稿
-      const hui = sanhuiBoostMentions(`${m.eventZh}。${m.reasonZh}`);
-      if (hui.length) why = `把三会、半会写成增力（${hui.slice(0, 2).join("、")}）`;
+      // 报告不写三会、半会（1.10.2 起口径调整）：写到的整条退回草稿
+      const both = `${m.eventZh}。${m.reasonZh}`;
+      const hui = [...sanhuiWordMentions(both), ...sanhuiBoostMentions(both)];
+      if (hui.length) why = `写了三会、半会（${hui.slice(0, 2).join("、")}），报告不写这一类`;
     }
     if (!why) {
       try {
@@ -360,8 +364,9 @@ export function acceptMonthOutput(raw: unknown, payload: MonthPayload, facts: re
     const bad = m.hitIds.filter((id) => !allowed.has(id));
     if (bad.length) throw new Error(`第 ${m.monthIndex} 月引用了不属于该年的依据 id：${bad.slice(0, 5).join("、")}`);
     m.textZh = stripMarks(normalizeWording(m.textZh));
-    assertCleanText(`第 ${m.monthIndex} 月`, m.textZh);
+    // 先按句剔（无出处的关系、三会半会等），再对剩下的文字兜底
     m.textZh = cleanRelationText(`第 ${m.monthIndex} 月`, m.textZh, relationIndex);
+    assertCleanText(`第 ${m.monthIndex} 月`, m.textZh);
   }
   return parsed.data.months
     .slice()
@@ -480,10 +485,10 @@ export function cleanRelationText(label: string, text: string, index: RelationIn
   if (!index) return text;
   const r = stripUnknownRelationSentences(text, index);
   if (!r.textZh) throw new Error(`${label} 提到了盘面上没有的干支关系（${unknownRelationMentions(text, index).slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
-  // 跳柱的天干生克、把不成立的途径写成能得（站长 2026-12-05）、把三会半会写成增力（站长 2026-12-06）：同样按句剔掉，剔空判写坏、带原因重写
+  // 跳柱的天干生克、把不成立的途径写成能得（站长 2026-12-05）、写了三会半会（1.10.2 起口径调整）：同样按句剔掉，剔空判写坏、带原因重写
   const w = stripWorkingSentences(r.textZh, index);
   if (w.removed.length) console.log(`[baziDiagnosis] ${label} 剔除 ${w.removed.length} 句（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）`);
-  if (!w.textZh) throw new Error(`${label} 写了不成立的做功（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写；三会、半会只是同类的字碰面，不增力`);
+  if (!w.textZh) throw new Error(`${label} 写了不成立的做功（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写；报告不写三会、半会`);
   return w.textZh;
 }
 
@@ -493,5 +498,5 @@ export function assertKnownRelations(label: string, text: string, index: Relatio
   const bad = unknownRelationMentions(text, index);
   if (bad.length) throw new Error(`${label} 写了盘面上没有的干支关系（${bad.slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
   const hop = workingMentions(text, index);
-  if (hop.length) throw new Error(`${label} 写了不成立的做功（${hop.slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写；三会、半会只是同类的字碰面，不增力`);
+  if (hop.length) throw new Error(`${label} 写了不成立的做功（${hop.slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写；报告不写三会、半会`);
 }

@@ -5,8 +5,9 @@
  *    若两字都是原局天干、在盘上不相连（隔一柱或隔两柱），判为跳柱——隔柱的天干相生相克只论象，不能当成办成了事来写。
  *    隔柱相合不在此列（只查生 / 克 / 制）；分句里说的是大运、流年、流月来的字时不查（岁运天干对原局照常作用）。
  * 二、得财得官的途径：引擎（gainToolsOf）判为不成立的途径，正文不得写成能得。
- * 三、三会、半会不增力（站长 2026-12-06 取法裁定：三会不增力）：同一句里提到三会、半会（或「寅卯辰会」这类写法），
- *    又写成势、旺、集中、连成一片、有地方存、固定来路、进账、开销大、破财、责任重、压力大、增力这类说法（前面没有否定）的，判为把三会写成增力。
+ * 三、报告不写三会、半会（1.10.2 起口径调整）：出现「三会」「半会」（简繁都查）一律判为写了不该写的；
+ *    另外「寅卯辰会」这类没带三 / 半字的写法，同一句又写成势、旺、集中、连成一片、进账、开销大、破财、增力这类说法
+ *    （前面没有否定）的，也判为同一类（sanhuiBoostMentions）。
  *
  * 处理方式同「无出处的干支关系」：剔掉那一句；整段剔空时由调用方判写坏、带原因重写。
  */
@@ -141,6 +142,15 @@ export function falseGainMentions(text: string, falses: readonly FalseGain[]): s
   return out.filter((x, i) => out.indexOf(x) === i);
 }
 
+/** 报告一律不得出现的字样（简繁） */
+const SANHUI_WORD_RE = /三会|半会|三會|半會/g;
+
+/** 正文里出现的「三会」「半会」字样（去重；空数组表示没有） */
+export function sanhuiWordMentions(text: string): string[] {
+  const out: string[] = Array.from(plainOf(text).match(SANHUI_WORD_RE) ?? []);
+  return out.filter((x, i) => out.indexOf(x) === i);
+}
+
 /** 提到三会、半会的写法 */
 const SANHUI_RE = /三会|半会|会局|会方|会成?[木火土金水](?:局|方)|[子丑寅卯辰巳午未申酉戌亥]{2,3}(?:三|半)?会(?!成为|不会)/;
 /** 把它写成增力的说法 */
@@ -167,12 +177,13 @@ export function sanhuiBoostMentions(text: string): string[] {
 
 export interface WorkingFacts { natalStems?: readonly string[]; falseGains?: readonly FalseGain[] }
 
-/** 这段话里三道校验查出的问题（空数组表示没有）；三会不增力一道不依赖盘面，一律查 */
+/** 这段话里三道校验查出的问题（空数组表示没有）；三会、半会一道不依赖盘面，一律查 */
 export function workingMentions(text: string, facts: WorkingFacts): string[] {
   return [
     ...(facts.natalStems ? stemHopMentions(text, facts.natalStems).map((x) => `${x}（隔柱，只论象）`) : []),
     ...(facts.falseGains ? falseGainMentions(text, facts.falseGains).map((x) => `${x}（这条途径不成立）`) : []),
-    ...sanhuiBoostMentions(text).map((x) => `${x}（三会、半会不增力）`),
+    ...sanhuiWordMentions(text).map((x) => `${x}（报告不写三会、半会）`),
+    ...sanhuiBoostMentions(text).map((x) => `${x}（报告不写三会、半会）`),
   ];
 }
 

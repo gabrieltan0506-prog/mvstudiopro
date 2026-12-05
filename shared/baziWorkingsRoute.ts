@@ -5,7 +5,8 @@
  * 节点写字、位置、十神（地支另写所藏），日主深底反白；禄、刃、库、墓、空亡标在节点上。
  *
  * 连线只取两处，不自行推关系：
- * 1. 原局结构表（natalStructure，函数生成）：暗合、自合、天干五合、天干相冲、六合、三合半合、三会半会、拱、刑冲穿破。
+ * 1. 原局结构表（natalStructure，函数生成）：暗合、自合、天干五合、天干相冲、六合、三合半合、拱、刑冲穿破。
+ *    同方一类不画（1.10.2 起口径调整；旧单存的表里若还有 directional 一组，GROUP_KIND 不收，照样不画）。
  *    结构表已按取法总则筛过（隔两位原局不作用的不列、天干一路相生的不论冲）；「条件不成立」的不画，「条件待判 / 待定」的照画并标出。
  * 2. 做功动作（frame.workings 的 actions / details）：「生」画蓝色实线箭头、按做功顺序编号①②③；「克」画红色虚线箭头。
  *    只画五行上确实相生 / 相克的那一对字（取天干五行与地支本气），对不上的不画。模型一条「生」也没写时，按原局相邻天干的相生补画。
@@ -24,7 +25,7 @@ export type RouteLayer = "stem" | "branch";
 export type RouteNodeId = `${RoutePillar}-${RouteLayer}`;
 
 /** 连线类别（决定颜色与线型） */
-export type RouteEdgeKind = "sheng" | "ke" | "he" | "anhe" | "liuhe" | "hui" | "xing" | "weak" | "unstable" | "xiang";
+export type RouteEdgeKind = "sheng" | "ke" | "he" | "anhe" | "liuhe" | "xing" | "weak" | "unstable" | "xiang";
 
 export interface RouteNode {
   id: RouteNodeId;
@@ -90,7 +91,6 @@ export const ROUTE_EDGE_STYLE: Record<RouteEdgeKind, { stroke: string; ink: stri
   he: { stroke: "#e6a23c", ink: "#9a6a12", dash: "6 3", width: 1.8, legendZh: "合 / 自合" },
   anhe: { stroke: "#7f6fb0", ink: "#5f4f98", dash: "2 3", width: 2.2, legendZh: "暗合" },
   liuhe: { stroke: "#59a14f", ink: "#3a7a32", width: 1.8, legendZh: "六合 / 三合半合 / 拱" },
-  hui: { stroke: "#b08d57", ink: "#7d5f2e", width: 2, legendZh: "三会 / 半会" },
   xing: { stroke: "#d84a4c", ink: "#b1302f", width: 1.8, legendZh: "刑 / 冲 / 穿 / 破" },
   ke: { stroke: "#d84a4c", ink: "#b1302f", dash: "5 4", width: 1.8, legendZh: "克" },
   weak: { stroke: "#9fc29a", ink: "#6f8f6a", dash: "3 4", width: 1, legendZh: "隔一柱的合·力弱" },
@@ -215,7 +215,6 @@ const GROUP_KIND: Record<string, RouteEdgeKind | undefined> = {
   sixCombine: "liuhe",
   tripleCombine: "liuhe",
   arch: "liuhe",
-  directional: "hui",
   punishment: "xing",
   clash: "xing",
   harm: "xing",
@@ -269,7 +268,7 @@ export function routeStructureEdges(structure: BaziNatalStructure | null | undef
       }
       // 两个字的关系补一句十神说法，如「丁壬合（木）· 身合官」「子巳暗合（癸戊）· 杀合伤官」
       if (dm && ids.length === 2) {
-        const verb = kind === "anhe" || kind === "he" || kind === "liuhe" ? "合" : kind === "hui" ? "会" : null;
+        const verb = kind === "anhe" || kind === "he" || kind === "liuhe" ? "合" : null;
         if (verb && g.key !== "selfCombine") {
           const pair = /（([甲乙丙丁戊己庚辛壬癸])([甲乙丙丁戊己庚辛壬癸])）/.exec(r.labelZh);
           const a = kind === "anhe" && pair ? tenGodShortOf(dm, pair[1] as Stem) : tenGodShort(dm, byId.get(ids[0]!)!);

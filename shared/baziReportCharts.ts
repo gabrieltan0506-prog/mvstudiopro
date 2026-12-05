@@ -137,7 +137,7 @@ export function branchForceBars(pillars: Record<RoutePillar, string>): BranchFor
 
 /**
  * 月支与时支（两大旺位）之间在结构表里的关系，如「巳申合（水）」。
- * 三会、半会不算（站长 2026-12-06 取法裁定：三会不增力），不写成「两个旺点连在一起」。
+ * 同方一类不算、不写（1.10.2 起结构表已不列；旧单存的表里若还有 directional 一组，这里照样跳过）。
  */
 export function strongPairRelations(structure: BaziNatalStructure | null | undefined): string[] {
   const out: string[] = [];

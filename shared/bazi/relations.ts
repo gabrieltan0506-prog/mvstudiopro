@@ -904,13 +904,15 @@ function markGap1CombinesPreempted(list: BranchRelation[]): void {
         && x.members.some((y) => y.position === m.position));
       if (!rival) continue;
       const other = rival.members.filter((y) => y.position !== m.position).map((y) => y.char).join("");
+      // 报告不写三会、半会（1.10.2 起口径调整）：抢先的是同方两字相连时，说明文字只写「相连」，不出现这一类的名称
+      const rivalZh = DIRECTIONAL_RELATION_TYPES.indexOf(rival.type) >= 0 ? "相连" : `另有${rival.name}`;
       r.weak = true;
       // 其中一字在月令：仍有力量，这一合不稳定（时合时散），不写成没有（站长 2026-12-05 定案）
       if (r.members.some((y) => y.position === "month")) {
         r.unstable = true;
-        r.weakNote = `隔一柱，不稳定的合：时合时散；相邻的那一合才稳（${m.char}与相邻的${other}另有${rival.name}，相邻优先；月令的字仍有力量）`;
+        r.weakNote = `隔一柱，不稳定的合：时合时散；相邻的那一合才稳（${m.char}与相邻的${other}${rivalZh}，相邻优先；月令的字仍有力量）`;
       } else {
-        r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}另有${rival.name}，相邻优先，这一合只作轻微倾向`;
+        r.weakNote = `隔一柱，力弱：${m.char}与相邻的${other}${rivalZh}，相邻优先，这一合只作轻微倾向`;
       }
       break;
     }
@@ -945,11 +947,19 @@ export function guardOfStem(pillars: readonly PositionedPillar[], at: { position
  */
 const COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "tripleCombine", "halfCombine", "archCombine"];
 
-/** 三会、半会（1.10.1 起只列示、不增力：不按会方五行算力量，不作应期、位势与断语的依据） */
+/**
+ * 三会、半会（1.10.1 起不增力：不按会方五行算力量，不作应期、位势与断语的依据；
+ * 1.10.2 起报告一律不列：结构表、图表、逐月表与成文输入都不出现，引擎内部照识别，供防误判）
+ */
 export const DIRECTIONAL_RELATION_TYPES: readonly BranchRelationType[] = ["directionalCombine", "halfDirectional"];
 
-/** 三会、半会的说明（结构表备注用，文字中性） */
-export const DIRECTIONAL_NOTE = "同类的字碰面，只列示，不增力";
+/** 三会、半会的说明（引擎内部审计用；1.10.2 起不进报告） */
+export const DIRECTIONAL_NOTE = "同类的字碰面，不增力";
+
+/** 是否三会、半会（报告与成文输入一律剔掉这一类） */
+export function isDirectionalRelation(r: { type: string }): boolean {
+  return (DIRECTIONAL_RELATION_TYPES as readonly string[]).indexOf(r.type) >= 0;
+}
 
 function orderBy(tri: PositionedPillar[], order: Branch[]): PositionedPillar[] {
   return order.map((b) => tri.find((p) => p.branch === b)!);

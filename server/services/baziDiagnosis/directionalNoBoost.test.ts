@@ -1,20 +1,23 @@
 /**
- * 三会、半会不增力（站长 2026-12-06 取法裁定：三会不增力）：结构表只列示、逐月不算引动、规则层不作依据、
- * 成文提示写明、成文校验拦下「三会 / 半会 + 增力说法」。三合照旧。
+ * 三会、半会：1.10.1 起不增力（逐月不算引动、规则层不作依据）；1.10.2 起报告一律不列（口径调整）——
+ * 结构表、图表、逐月表与成文输入都不出现，成文提示写明不得写，成文校验拦下「三会」「半会」字样。三合照旧。
  * 盘全部为自编四柱（虚构），由 shared/baziRules/testChart 的 chartOf 构造。
  */
 import { describe, expect, it } from "vitest";
 import { detectRelationsWithExternal, type PositionedPillar } from "../../../shared/bazi";
 import { BAZI_PREDICATES } from "../../../shared/baziRules/predicates";
-import { chartOf, yearOf } from "../../../shared/baziRules/testChart";
+import { chartOf, monthsOf, yearOf } from "../../../shared/baziRules/testChart";
 import type { BaziFactContext } from "../../../shared/baziRules/types";
-import { BAZI_WRITING_RULINGS_ZH } from "./constants";
-import { monthTriggersOf } from "./monthGrid";
-import type { BaziMonthFact } from "./months";
+import { buildBranchForceSvg, buildHouseSvg, combinedFromStructure, strongPairRelations } from "../../../shared/baziReportCharts";
+import { buildWorkingsRoute, buildWorkingsRouteSvg } from "../../../shared/baziWorkingsRoute";
+import { flattenStructure } from "../../../client/src/components/guoxue/report/layout";
+import { BAZI_STYLE_GUIDE_ZH, BAZI_WRITING_RULINGS_ZH } from "./constants";
+import { buildMonthGridYear, hiddenCombineNotesOf, monthTriggersOf } from "./monthGrid";
+import { monthFactFromContext, type BaziMonthFact } from "./months";
 import type { TimingPointBrief } from "./prompts";
-import { buildNatalStructure, buildRelationIndex } from "./structure";
-import { acceptTimingPointTexts, assertKnownRelations, cleanRelationText } from "./validate";
-import { sanhuiBoostMentions } from "./workingChecks";
+import { buildNatalStructure, buildRelationIndex, externalRelationLinesZh, natalForWriter, natalStructureLinesZh } from "./structure";
+import { acceptTimingPointTexts, assertCleanText, assertKnownRelations, cleanRelationText } from "./validate";
+import { sanhuiBoostMentions, sanhuiWordMentions } from "./workingChecks";
 
 const P = (position: string, gz: string): PositionedPillar => ({ position, stem: gz[0] as never, branch: gz[1] as never });
 const natalOf = (gz: readonly string[]) => ["year", "month", "day", "hour"].map((n, i) => P(n, gz[i]!));
@@ -24,20 +27,18 @@ function run(name: keyof typeof BAZI_PREDICATES, ctx: BaziFactContext, args: unk
   return d.evaluate(ctx, d.schema.parse(args));
 }
 
+/** 报告一律不得出现的字样 */
+const BANNED = /三会|半会|三會|半會/;
+
 /** 自编盘：申酉戌在年月日，三会到齐 */
 const HUI = ["甲申", "癸酉", "丙戌", "己亥"] as const;
 
-describe("结构表：三会、半会只列示", () => {
-  it("申酉戌三会照列，只写有哪几个字，备注不增力；不标合后论力量", () => {
+describe("结构表：不列三会、半会", () => {
+  it("申酉戌到齐：结构表没有这一类，整张表不出现三会、半会字样", () => {
     const s = buildNatalStructure(chartOf([...HUI], "male"));
-    const rows = s.groups.find((g) => g.key === "directional")!.rows;
-    const tri = rows.find((r) => r.labelZh === "申酉戌三会")!;
-    expect(tri).toBeDefined();
-    expect(tri.noteZh).toBe("同类的字碰面，只列示，不增力");
-    for (const r of rows) {
-      expect(r.labelZh).not.toMatch(/[（(][木火土金水]/);
-      expect(r.noteZh ?? "").not.toMatch(/论力量|成势|旺/);
-    }
+    expect(s.groups.some((g) => g.key === "directional")).toBe(false);
+    expect(JSON.stringify(s)).not.toMatch(BANNED);
+    expect(natalStructureLinesZh(s).join("\n")).not.toMatch(BANNED);
   });
 
   it("三会到齐不挡其中两字原有的穿：酉戌照样列在穿里", () => {
@@ -92,10 +93,19 @@ describe("规则层：三会、半会不作依据", () => {
 });
 
 describe("成文提示与校验", () => {
-  it("成文口径写明三会、半会不增力，不再说三会成势", () => {
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("三会、半会不增力");
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("凑齐三会也不挡其中两字原有的穿、冲、刑");
+  it("成文口径明确要求不得写三会、半会；不再说三会成势", () => {
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不得写三会、半会");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不挡其中两字原有的穿、冲、刑");
     expect(BAZI_WRITING_RULINGS_ZH).not.toContain("三合、三会成势");
+    expect(BAZI_WRITING_RULINGS_ZH).not.toContain("只照列");
+    expect(BAZI_STYLE_GUIDE_ZH).toContain("不得写三会、半会");
+  });
+
+  it("sanhuiWordMentions：三会、半会（简繁）一律查出；三合、半合不查", () => {
+    expect(sanhuiWordMentions("申酉戌三会，只是同类的字碰面。")).toEqual(["三会"]);
+    expect(sanhuiWordMentions("寅卯半会；巳午未三會；子丑半會。")).toEqual(["半会", "三會", "半會"]);
+    expect(sanhuiWordMentions("寅午戌三合火局，午戌半合。")).toEqual([]);
+    expect(() => assertCleanText("t", "这里有寅卯半会。")).toThrow(/报告不写三会、半会/);
   });
 
   it("sanhuiBoostMentions：三会 / 半会 + 成势、旺、有地方存、开销大、责任重等拦下；否定说法与三合不拦", () => {
@@ -114,16 +124,20 @@ describe("成文提示与校验", () => {
     ]) expect(sanhuiBoostMentions(t)).toEqual([]);
   });
 
-  it("正文剔掉把三会写成增力的句子，剔空判写坏；依据栏直接判写坏", () => {
+  it("正文提到三会、半会的句子一律剔掉（不论写不写增力），剔空判写坏；依据栏直接判写坏", () => {
     const chart = chartOf([...HUI], "male");
     const index = buildRelationIndex(chart, []);
+    // 关系索引不登记这一类
+    expect(index.entries.some((e) => e.families.some((f) => f === "会" || f === "三会" || f === "半会"))).toBe(false);
     expect(cleanRelationText("t", "钱要守。申酉戌三会，金成势，钱有地方存。", index)).toBe("钱要守。");
-    expect(() => cleanRelationText("t", "申酉戌三会，金成势。", index)).toThrow(/三会、半会不增力/);
-    expect(() => assertKnownRelations("basisZh", "申酉戌三会成势", index)).toThrow(/三会、半会不增力/);
-    expect(cleanRelationText("t", "申酉戌三会，只是同类的字碰面，不增力。", index)).toBe("申酉戌三会，只是同类的字碰面，不增力。");
+    expect(cleanRelationText("t", "钱要守。申酉戌三会，只是同类的字碰面，不增力。", index)).toBe("钱要守。");
+    expect(cleanRelationText("t", "钱要守。这里还有个半会。", index)).toBe("钱要守。");
+    expect(() => cleanRelationText("t", "申酉戌三会，金成势。", index)).toThrow(/三会/);
+    expect(() => cleanRelationText("t", "这里还有个半会。", index)).toThrow(/报告不写三会、半会/);
+    expect(() => assertKnownRelations("basisZh", "申酉戌三会", index)).toThrow(/三会/);
   });
 
-  it("应期点改写把三会写成增力：整条退回草稿", () => {
+  it("应期点改写写到三会：整条退回草稿", () => {
     const brief: TimingPointBrief = {
       id: "tp-1", year: 2027, whenZh: "丁未年戊申月", monthRangeZh: "8/8–9/7", datesZh: [], likelihood: "possible", sensitivity: "none",
       eventPoints: [], reasonPoints: [], eventZh: "这段时间钱的事留意。", reasonZh: "流月申动了原局的字。",
@@ -131,7 +145,51 @@ describe("成文提示与校验", () => {
     const bad = { id: "tp-1", year: 2027, whenZh: brief.whenZh, eventZh: "这段时间进账顺。", reasonZh: "申酉戌三会到齐，金成势。" };
     const r = acceptTimingPointTexts([brief], [bad]);
     expect(r.rejected).toHaveLength(1);
-    expect(r.rejected[0]!.reasonZh).toMatch(/三会、半会写成增力/);
+    expect(r.rejected[0]!.reasonZh).toMatch(/写了三会、半会/);
+    const plain = acceptTimingPointTexts([brief], [{ ...bad, eventZh: "这段时间钱的事留意。", reasonZh: "原局申酉戌三会。" }]);
+    expect(plain.rejected).toHaveLength(1);
     expect(r.points[0]!.eventZh).toBe(brief.eventZh);
   });
+});
+
+describe("输出层：原局含同方两三字的盘，结构表、图表、逐月输出都不出现三会、半会", () => {
+  // 自编盘（虚构）：申酉戌三字到齐、另有寅卯相连（日支寅、时支卯）
+  const charts = [
+    { nameZh: "申酉戌到齐", gz: ["甲申", "癸酉", "丙戌", "己亥"] },
+    { nameZh: "寅卯相连＋辰", gz: ["戊辰", "甲寅", "甲寅", "丁卯"] },
+    { nameZh: "申酉两字", gz: ["庚申", "乙酉", "壬子", "庚子"] },
+  ] as const;
+  for (const c of charts) {
+    it(c.nameZh, () => {
+      const chart = chartOf([...c.gz], "male", { luck: [{ ganzhi: "丁卯", startYear: 2025 }], birthYear: 1990 });
+      // 引擎内部照识别（供防误判）
+      expect(chart.natal.relations.branches.some((r) => r.type === "directionalCombine" || r.type === "halfDirectional")).toBe(true);
+      const s = buildNatalStructure(chart);
+      const pillars = { year: c.gz[0], month: c.gz[1], day: c.gz[2], hour: c.gz[3] };
+      const out: string[] = [
+        JSON.stringify(s),
+        natalStructureLinesZh(s).join("\n"),
+        JSON.stringify(flattenStructure(s.groups)),
+        JSON.stringify(flattenStructure([...s.groups, { key: "directional", familyZh: "地支合", titleZh: "三会 / 半会", rows: [{ labelZh: "寅卯半会", membersZh: "日支寅 · 时支卯", sideZh: "家里", distanceZh: "相邻", statusZh: "生效" }] }])),
+        JSON.stringify(natalForWriter(chart.natal)),
+        buildWorkingsRouteSvg(pillars, s, null),
+        JSON.stringify(buildWorkingsRoute(pillars, s, null)),
+        buildBranchForceSvg(pillars, s),
+        buildHouseSvg(pillars, {}, combinedFromStructure(s)),
+        strongPairRelations(s).join("\n"),
+      ];
+      for (const year of [2025, 2026]) {
+        const y = yearOf(chart, year, "丁卯", year === 2025 ? "乙巳" : "丙午");
+        out.push(externalRelationLinesZh(y).join("\n"));
+        const facts = monthsOf(chart, year).map(monthFactFromContext);
+        out.push(JSON.stringify(facts));
+        for (const f of facts) {
+          out.push(JSON.stringify(monthTriggersOf(f)));
+          out.push(hiddenCombineNotesOf(chart, f).join("\n"));
+        }
+        out.push(JSON.stringify(buildMonthGridYear({ chart, year: y, facts, columns: ["wealth", "relationship", "career"] })));
+      }
+      for (const text of out) expect(text).not.toMatch(BANNED);
+    });
+  }
 });

@@ -11,7 +11,7 @@
  * 调用失败不拖垮整单：只显示引动关系（textZh 为空串）。
  */
 import { z } from "zod";
-import { DIRECTIONAL_RELATION_TYPES, HIDDEN_STEMS, harmWordZh, tenGod, type BaziChart, type Branch, type BranchRelation, type HiddenCombine, type Stem, type StemRelation, type TenGod, type YearContext } from "../../../shared/bazi";
+import { HIDDEN_STEMS, isDirectionalRelation, harmWordZh, tenGod, type BaziChart, type Branch, type BranchRelation, type HiddenCombine, type Stem, type StemRelation, type TenGod, type YearContext } from "../../../shared/bazi";
 import {
   BAZI_GRID_COLUMNS,
   BAZI_GRID_COLUMN_LABEL_ZH,
@@ -155,9 +155,9 @@ function hiddenTrigger(h: HiddenCombine): MonthTrigger {
 }
 
 const NATAL_POS = ["year", "month", "day", "hour"];
-const PAIR_TYPES = ["halfCombine", "archCombine", "halfDirectional"];
+const PAIR_TYPES = ["halfCombine", "archCombine"];
 
-/** 半合 / 拱 / 半会被同月的三合、三会（成员同位同字）包住，或半会与六合同成员时，只留大的那条 */
+/** 半合 / 拱被同月的三合（成员同位同字）包住时，只留大的那条 */
 function supersededPairs(branches: readonly BranchRelation[]): Set<BranchRelation> {
   const key = (m: { position: string; char: string }) => `${m.position}:${m.char}`;
   const drop = new Set<BranchRelation>();
@@ -167,8 +167,7 @@ function supersededPairs(branches: readonly BranchRelation[]): Set<BranchRelatio
     const covered = branches.some((o) => {
       if (o === r) return false;
       const theirs = o.members.map(key);
-      if (o.type === "tripleCombine" || o.type === "directionalCombine") return mine.every((k) => theirs.indexOf(k) >= 0);
-      if (o.type === "sixCombine" && r.type === "halfDirectional") return mine.length === theirs.length && mine.every((k) => theirs.indexOf(k) >= 0);
+      if (o.type === "tripleCombine") return mine.every((k) => theirs.indexOf(k) >= 0);
       return false;
     });
     if (covered) drop.add(r);
@@ -180,7 +179,7 @@ function supersededPairs(branches: readonly BranchRelation[]): Set<BranchRelatio
  * 一个月的引动（函数值）。为了一格读得完，只列：
  * - 流月与原局字之间的天干合 / 冲、地支合 / 冲 / 刑 / 穿 / 破 / 拱（与岁运之间的不列；天干相克不列，原局结构表里有）；
  * - 三合成局时不再重复列其中的半合、拱；
- * - 三会、半会不列（站长 2026-12-06 取法裁定：三会不增力——只在原局结构表里列示，不算这个月的引动；只有它的格写「平」）；
+ * - 同方一类不列、不算引动（1.10.2 起口径调整：报告不出现这一类；只有它的格写「平」）；
  * - 流月与原局字的暗合、对原局柱的伏吟反吟；
  * - 地支冲刑合引起的库开 / 闭 / 动（库在原局或岁运上）。
  */
@@ -196,7 +195,7 @@ export function monthTriggersOf(fact: BaziMonthFact): MonthTrigger[] {
   const branches = rel.relations?.branches ?? [];
   const drop = supersededPairs(branches);
   for (const r of branches) {
-    if (drop.has(r) || !relevant(r.members) || (DIRECTIONAL_RELATION_TYPES as readonly string[]).indexOf(r.type) >= 0) continue;
+    if (drop.has(r) || !relevant(r.members) || isDirectionalRelation(r)) continue;
     const t = relationTrigger(r, "branch");
     if (t) out.push(t);
   }
@@ -242,7 +241,8 @@ export function splitTriggersToColumns(chart: BaziChart, triggers: readonly Mont
 
 // ─── 暗合提示 ───────────────────────────────────────────
 
-const COMBINE_TYPES = ["sixCombine", "halfCombine", "tripleCombine", "archCombine", "directionalCombine", "halfDirectional"];
+/** 会被冲、穿、刑动的合（同方一类不在其中：报告不出现，1.10.2 起口径调整） */
+const COMBINE_TYPES = ["sixCombine", "halfCombine", "tripleCombine", "archCombine"];
 const BREAK_VERB: Record<string, string> = { sixClash: "冲", harm: "穿", punishment: "刑", triplePunishment: "刑", stemClash: "冲" };
 
 /** 原局暗合 / 合（含天干五合）被本月流月冲、穿、刑动的提示 */
@@ -431,11 +431,12 @@ export function acceptMonthGridOutput(
   const idx = parsed.data.months.map((m) => m.monthIndex);
   const missing = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter((i) => idx.indexOf(i) < 0);
   if (missing.length) throw new Error(`months 必须 monthIndex 1–12 各一条；缺 ${missing.join("、")}`);
-  assertCleanText("headlineZh", parsed.data.headlineZh);
   const yearIndex = emptyRelationIndex();
   for (const r of grid.rows) { const i = indexOfMonth(r.monthIndex); yearIndex.entries.push(...i.entries); yearIndex.selfCombines.push(...i.selfCombines); }
   const headlineRaw = dropAbsoluteSentences(parsed.data.headlineZh);
   const headline = (() => { try { return headlineRaw ? cleanRelationText("headlineZh", headlineRaw, yearIndex) : ""; } catch { return ""; } })();
+  // 先按句剔（无出处的关系、三会半会等），再对剩下的文字兜底
+  assertCleanText("headlineZh", headline);
   const rows = grid.rows.map((r) => {
     const m = parsed.data.months.find((x) => x.monthIndex === r.monthIndex)!;
     const cells: Partial<Record<BaziGridColumn, BaziMonthGridCell>> = {};
@@ -444,10 +445,10 @@ export function acceptMonthGridOutput(
       const t = (m.cells[c] ?? "").trim();
       if (!t || t === BAZI_GRID_FLAT_ZH) throw new Error(`第 ${r.monthIndex} 月「${BAZI_GRID_COLUMN_LABEL_ZH[c]}」有引动，必须写一句意思`);
       const label = `第 ${r.monthIndex} 月「${BAZI_GRID_COLUMN_LABEL_ZH[c]}」`;
-      assertCleanText(label, t);
       const plain = dropAbsoluteSentences(t);
       let text = "";
       try { text = plain ? cleanRelationText(label, plain, indexOfMonth(r.monthIndex)) : ""; } catch { text = ""; }
+      assertCleanText(label, text);
       cells[c] = { triggersZh: cell.triggersZh.slice(), textZh: text };
     }
     return { ...r, cells };
