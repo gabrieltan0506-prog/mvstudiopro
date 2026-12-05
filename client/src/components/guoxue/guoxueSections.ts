@@ -1,0 +1,35 @@
+/**
+ * 国学传统页的分页（一类一个篮子，顺序固定在 GUOXUE_SECTION_ORDER，新分页按类插入，不追加打散）。
+ * 地址：?tab=match 或带 ?match=<合婚单> 时进合婚；其余（含 ?job=<诊断单>）为八字诊断。
+ */
+import { readMatchJobId } from "./match/matchForm";
+
+export type GuoxueSection = "diagnosis" | "match";
+export const GUOXUE_SECTION_ORDER: readonly GuoxueSection[] = ["diagnosis", "match"];
+export const GUOXUE_SECTION_LABEL_ZH: Record<GuoxueSection, string> = { diagnosis: "八字诊断", match: "合婚" };
+export const GUOXUE_SECTION_TITLE_ZH: Record<GuoxueSection, string> = { diagnosis: "盲派八字诊断", match: "合婚" };
+export const GUOXUE_SECTION_SUBTITLE_ZH: Record<GuoxueSection, string> = {
+  diagnosis: "按出生时间排盘，看一年、三年或一步大运里的走势与留意处",
+  match: "两个人的盘合看：气场、三观与个性、婚期与磨合",
+};
+
+export function readGuoxueSection(search: string): GuoxueSection {
+  const params = new URLSearchParams(search.startsWith("?") ? search : `?${search}`);
+  if (params.get("job")) return "diagnosis";
+  if (params.get("tab") === "match" || readMatchJobId(search)) return "match";
+  return "diagnosis";
+}
+
+/** 切分页时改写地址：去掉对方分页的单号 */
+export function guoxueSectionSearch(search: string, section: GuoxueSection): string {
+  const params = new URLSearchParams(search.startsWith("?") ? search : `?${search}`);
+  if (section === "match") {
+    params.delete("job");
+    params.set("tab", "match");
+  } else {
+    params.delete("match");
+    params.delete("tab");
+  }
+  const out = params.toString();
+  return out ? `?${out}` : "";
+}
