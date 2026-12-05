@@ -21,6 +21,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerManhuaAdvisorStream } from "../routers/manhuaAdvisorStream";
 import { registerBaziDiagnosisStream } from "../routers/baziStream";
+import { registerBaziMatchStream } from "../routers/baziMatchStream";
 import { appRouter } from "../routers";
 import uploadRouter from "../upload";
 import manhuaLocalVideoUploadRouter from "../manhuaLocalVideoUpload.js";
@@ -218,6 +219,7 @@ async function startServer() {
   registerAuthApiRoutes(app);
   registerManhuaAdvisorStream(app);
   registerBaziDiagnosisStream(app);
+  registerBaziMatchStream(app);
   registerManhuaTemplateCatalogStream(app);
   registerPhotoTemporaryMedia(app);
   registerSmsAuthRoutes(app);
@@ -1185,6 +1187,7 @@ async function startServer() {
           setInterval(sweepVideoBreakdown, 30 * 60_000).unref();
         }, 6 * 60_000).unref();
         setTimeout(() => { const sweepBazi = () => void import("../services/baziDiagnosis").then(m => m.recoverInterruptedBaziDiagnosisJobs()).catch(error => console.warn("[baziDiagnosis] recovery sweep failed:", error instanceof Error ? error.name : "error")); sweepBazi(); setInterval(sweepBazi, 30 * 60_000).unref(); }, 6 * 60_000).unref(); // 八字诊断：中断单结单退款（同拉片节奏）
+        setTimeout(() => { const sweepBaziMatch = () => void import("../services/baziMatchServer").then(m => m.recoverInterruptedBaziMatchJobs()).catch(error => console.warn("[baziMatch] recovery sweep failed:", error instanceof Error ? error.name : "error")); sweepBaziMatch(); setInterval(sweepBaziMatch, 30 * 60_000).unref(); }, 6 * 60_000).unref(); // 合婚深度档：中断单结单退款（同八字诊断节奏）
         startJobWorker();
         startStaleJobsReaper();
         const { scheduleKnowledgeCancelRecovery } = await import("../jobs/repository");
