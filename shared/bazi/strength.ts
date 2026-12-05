@@ -11,12 +11,14 @@
  *   以上做法为外部来源，待确认（external-B）。
  * - 比较倍数 k 默认 1.5（engineering；宁可多判不了）。校准：卯 50 对 酉 48 + 申 1 → 判不了（video：主体系）。
  * - 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：算某五行一方时，与党内字合化为该五行的原局地支
- *   （六合、三合之半合 / 拱、三会之两字，五行取 relations 关系表）一并计入该方；卯戌合卯旺（按木克土论）时卯不计入火方。
+ *   （六合、三合之半合 / 拱，五行取 relations 关系表）一并计入该方；卯戌合卯旺（按木克土论）时卯不计入火方。
  *   十神不改、原字不换，只计力量。见 {@link branchPartyForce} 的 combineTransform。
+ * - 三会、半会不增力（1.10.1 起，站长 2026-12-06 取法裁定：三会不增力）：同类的字碰面，原局是什么力量就是什么力量，
+ *   三会之两字不按会方五行计入任何一方。
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
 import {
-  BRANCH_DIRECTIONAL, BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance,
+  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance,
   type ArchMode, type Position, type PositionedPillar,
 } from "./relations";
 
@@ -96,12 +98,13 @@ export function tombPartyForce(
 }
 
 /** 合类关系的两字（由 relations 关系表展开；按需构建，避免与 relations 的循环引用在模块初始化时取值） */
-type CombinePair = readonly [Branch, Branch, Element, "sixCombine" | "halfCombine" | "archCombine" | "halfDirectional"];
+type CombinePair = readonly [Branch, Branch, Element, "sixCombine" | "halfCombine" | "archCombine"];
 let COMBINE_PAIRS: CombinePair[] | null = null;
 
 /**
- * 地支合化的两字（站长 2026-12-04 定案：合化按化出的五行看）：六合、三合之半合（生旺 / 旺墓）与拱（生墓）、三会之两字，
- * 均取 relations 关系表里的合化五行（element）。三合、三会全局由其中两两成对覆盖。
+ * 地支合化的两字（站长 2026-12-04 定案：合化按化出的五行看）：六合、三合之半合（生旺 / 旺墓）与拱（生墓），
+ * 均取 relations 关系表里的合化五行（element）。三合全局由其中两两成对覆盖。
+ * 三会、半会不在此列（1.10.1 起，站长 2026-12-06 取法裁定：三会不增力）。
  */
 export function combinePairs(): readonly CombinePair[] {
   if (COMBINE_PAIRS) return COMBINE_PAIRS;
@@ -110,7 +113,6 @@ export function combinePairs(): readonly CombinePair[] {
   for (const [s, w, m, el] of BRANCH_TRIPLE_COMBINES) {
     out.push([s, w, el, "halfCombine"], [w, m, el, "halfCombine"], [s, m, el, "archCombine"]);
   }
-  for (const [p, q, r, el] of BRANCH_DIRECTIONAL) out.push([p, q, el, "halfDirectional"], [q, r, el, "halfDirectional"], [p, r, el, "halfDirectional"]);
   COMBINE_PAIRS = out;
   return out;
 }

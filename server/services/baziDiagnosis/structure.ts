@@ -4,6 +4,7 @@
  * 2026-12-05 补：报告须把原局的自合、暗合、刑冲等关系列出来。
  * 这里把引擎已算出的 chart.natal 关系按类列成表：先列暗合、自合，再列天干五合、相冲；地支六合、三合半合、三会半会、拱；
  * 刑、冲、穿、破；禄刃；墓库及开闭；空亡；伏吟反吟。每条写哪几柱哪几字、在家里还是家外、是否隔位、是否生效；
+ * 三会、半会只列有哪几个字、备注「同类的字碰面，只列示，不增力」（站长 2026-12-06 取法裁定：三会不增力）；
  * 不列天干相克，有相生的字居中通过去的天干相冲也不列；隔两位（年与时）原局不作用的关系不列（不是标不生效，是不进表）。
  * 没有的类别 rows 为空（前端与 PDF 写「无」），不省略类别。
  *
@@ -13,6 +14,7 @@
 import { falseGainsOf, gainToolsFactsOf, type FalseGain } from "./workingChecks";
 import {
   BRANCH_TRIPLE_COMBINES,
+  DIRECTIONAL_NOTE,
   type BaziChart,
   type BranchRelation,
   type FuyinFanyin,
@@ -130,8 +132,9 @@ export function branchRelationLabelZh(r: BranchRelation): string {
       const x = ms.length === 2 ? archedChar(ms[0]!.char, ms[1]!.char) : null;
       return `${chars}拱${x ?? ""}${el}`;
     }
-    case "directionalCombine": return `${chars}三会${el}`;
-    case "halfDirectional": return `${chars}半会${el}`;
+    // 三会、半会只列有哪几个字，不带会方五行（站长 2026-12-06 取法裁定：三会不增力）
+    case "directionalCombine": return `${chars}三会`;
+    case "halfDirectional": return `${chars}半会`;
     case "sixClash": return `${chars}冲`;
     case "triplePunishment": return `${chars}三刑`;
     case "punishment": return `${chars}刑`;
@@ -159,6 +162,7 @@ function membersZh(members: readonly { position: string; char: string }[], kind:
 function branchNote(r: BranchRelation): string | undefined {
   const parts: string[] = [];
   if (r.subtype && r.type !== "archCombine") parts.push(r.subtype);
+  if (r.type === "directionalCombine" || r.type === "halfDirectional") parts.push(DIRECTIONAL_NOTE);
   if (r.actsAsElement) parts.push(`合后按${r.actsAsElement}论力量`);
   if (r.combineEffect === "fireBoost") parts.push("卯弱，给戌中之火添力");
   else if (r.combineEffect === "woodControlsEarth") parts.push("卯旺，按木克土论");

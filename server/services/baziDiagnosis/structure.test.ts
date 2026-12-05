@@ -59,7 +59,8 @@ describe("原局结构表", () => {
     expect(half.find((r) => r.labelZh === "午寅半合（火）")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
     expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，不稳定的合" }); // 亥在月令仍有力：不稳定的合（站长 2026-12-05） // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
     expect(groupOf(s, "directional").rows).toEqual([
-      expect.objectContaining({ labelZh: "寅卯半会（木）", membersZh: "日支寅 · 时支卯", sideZh: "家里", distanceZh: "相邻" }),
+      // 三会、半会只列有哪几个字，不带会方五行、不标合后论力量（站长 2026-12-06 取法裁定：三会不增力）
+      expect.objectContaining({ labelZh: "寅卯半会", membersZh: "日支寅 · 时支卯", sideZh: "家里", distanceZh: "相邻", noteZh: "同类的字碰面，只列示，不增力" }),
     ]);
     expect(groupOf(s, "stemCombine").rows).toEqual([
       expect.objectContaining({ labelZh: "戊癸合（火）", membersZh: "年干戊 · 月干癸", sideZh: "家外", distanceZh: "相邻", statusZh: "生效" }),
@@ -97,7 +98,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "hiddenCombine").rows).toEqual([]);
     expect(groupOf(s, "tripleCombine").rows.map((r) => r.labelZh)).toEqual(["戌午半合（火）"]);
     expect(groupOf(s, "sixCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["午未合（土）", "家里"]]);
-    expect(groupOf(s, "directional").rows.map((r) => r.labelZh)).toEqual(["午未半会（火）"]);
+    expect(groupOf(s, "directional").rows.map((r) => r.labelZh)).toEqual(["午未半会"]);
     expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合（水）", "家外"], ["壬丁合（木）", "家里"]]);
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
     expect(stemClash).toContain("丙壬冲");
@@ -192,7 +193,7 @@ describe("逐月三栏：分栏", () => {
     expect(shen.cells.relationship!.triggersZh).toContain("申寅冲（流月支申—日支寅）（只看倾向：大运流年未同向引动） · 妻星寅、夫妻宫");
     expect(shen.hiddenNotesZh).toContain("原局亥寅合（木），本月流月申冲日支寅，合被冲动");
     expect(shen.hiddenNotesZh).toContain("原局午寅半合（火），本月流月申冲日支寅，合被冲动");
-    expect(shen.hiddenNotesZh).toContain("原局寅卯半会（木），本月流月申冲日支寅，合被冲动");
+    expect(shen.hiddenNotesZh).toContain("原局寅卯半会，本月流月申冲日支寅，合被冲动");
     // 申亥穿（站长 2026-12-04 定案）：流月申与月支亥跨层，申一方力量不到位（亥在月令），不穿，不提示穿动暗合
     expect((shen.hiddenNotesZh ?? []).some((x) => x.indexOf("申穿") >= 0)).toBe(false);
     // 天干相克不进逐月（原局结构表里有）

@@ -11,7 +11,7 @@
  * 调用失败不拖垮整单：只显示引动关系（textZh 为空串）。
  */
 import { z } from "zod";
-import { HIDDEN_STEMS, harmWordZh, tenGod, type BaziChart, type Branch, type BranchRelation, type HiddenCombine, type Stem, type StemRelation, type TenGod, type YearContext } from "../../../shared/bazi";
+import { DIRECTIONAL_RELATION_TYPES, HIDDEN_STEMS, harmWordZh, tenGod, type BaziChart, type Branch, type BranchRelation, type HiddenCombine, type Stem, type StemRelation, type TenGod, type YearContext } from "../../../shared/bazi";
 import {
   BAZI_GRID_COLUMNS,
   BAZI_GRID_COLUMN_LABEL_ZH,
@@ -178,8 +178,9 @@ function supersededPairs(branches: readonly BranchRelation[]): Set<BranchRelatio
 
 /**
  * 一个月的引动（函数值）。为了一格读得完，只列：
- * - 流月与原局字之间的天干合 / 冲、地支合 / 冲 / 刑 / 穿 / 破 / 拱 / 会（与岁运之间的不列；天干相克不列，原局结构表里有）；
- * - 三合 / 三会成局时不再重复列其中的半合、拱、半会；
+ * - 流月与原局字之间的天干合 / 冲、地支合 / 冲 / 刑 / 穿 / 破 / 拱（与岁运之间的不列；天干相克不列，原局结构表里有）；
+ * - 三合成局时不再重复列其中的半合、拱；
+ * - 三会、半会不列（站长 2026-12-06 取法裁定：三会不增力——只在原局结构表里列示，不算这个月的引动；只有它的格写「平」）；
  * - 流月与原局字的暗合、对原局柱的伏吟反吟；
  * - 地支冲刑合引起的库开 / 闭 / 动（库在原局或岁运上）。
  */
@@ -195,7 +196,7 @@ export function monthTriggersOf(fact: BaziMonthFact): MonthTrigger[] {
   const branches = rel.relations?.branches ?? [];
   const drop = supersededPairs(branches);
   for (const r of branches) {
-    if (drop.has(r) || !relevant(r.members)) continue;
+    if (drop.has(r) || !relevant(r.members) || (DIRECTIONAL_RELATION_TYPES as readonly string[]).indexOf(r.type) >= 0) continue;
     const t = relationTrigger(r, "branch");
     if (t) out.push(t);
   }

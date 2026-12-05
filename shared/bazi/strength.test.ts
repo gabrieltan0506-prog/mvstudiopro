@@ -12,8 +12,9 @@ const rel = (rs: BranchRelation[], type: string, chars: string) =>
   rs.find((r) => r.type === type && r.members.map((m) => m.char).sort().join("") === chars.split("").sort().join(""));
 
 describe("合化按化出的五行看：力量", () => {
-  it("合类两字取自关系表：六合 6 组、三合每局 3 对、三会每局 3 对", () => {
-    expect(combinePairs().length).toBe(6 + 4 * 3 + 4 * 3);
+  it("合类两字取自关系表：六合 6 组、三合每局 3 对；三会、半会不在其中（三会不增力）", () => {
+    expect(combinePairs().length).toBe(6 + 4 * 3);
+    expect(combinePairs().some(([, , , kind]) => (kind as string) === "halfDirectional")).toBe(false);
   });
 
   it("卯戌合卯弱：卯计入戌（火）一方", () => {
@@ -43,10 +44,10 @@ describe("合化按化出的五行看：力量", () => {
     expect([f0.lo, f0.hi]).toEqual([50, 51]);
   });
 
-  it("六合化土：午未合，算土一方时午计入；算火一方时未（午未半会化火）计入", () => {
+  it("六合化土：午未合，算土一方时午计入；算火一方时未不计入（午未半会不增力）", () => {
     const n = natal("庚子", "己未", "甲午", "丙子");
     expect(via(branchPartyForce(n[1], "土", n))).toEqual(["day午"]);
-    expect(via(branchPartyForce(n[2], "火", n))).toEqual(["month未"]);
+    expect(via(branchPartyForce(n[2], "火", n))).toEqual([]);
   });
 
   it("隔两柱不作用：年卯与时戌不合化", () => {
@@ -65,11 +66,11 @@ describe("合化按化出的五行看：力量", () => {
 });
 
 describe("合化按化出的五行看：关系标注", () => {
-  it("带合化五行的合都标 actsAsElement（六合 / 半合 / 拱 / 三合 / 三会 / 半会）；冲刑等不标", () => {
+  it("带合化五行的合都标 actsAsElement（六合 / 半合 / 拱 / 三合）；三会、半会与冲刑等不标", () => {
     const rs = detectBranchRelations(natal("甲子", "乙丑", "丙寅", "丁亥"));
     expect(rel(rs, "sixCombine", "子丑")!.actsAsElement).toBe("土");
     expect(rel(rs, "sixCombine", "寅亥")!.actsAsElement).toBe("木");
-    expect(rel(rs, "halfDirectional", "子丑")!.actsAsElement).toBe("水");
+    expect(rel(rs, "halfDirectional", "子丑")!.actsAsElement).toBeUndefined();
     expect(rs.filter((r) => r.type === "sixClash" || r.type === "harm").every((r) => r.actsAsElement === undefined)).toBe(true);
     const tri = detectBranchRelations(natal("甲子", "壬申", "壬子", "甲辰")); // 申辰在月、时两旺点：拱成立
     expect(rel(tri, "tripleCombine", "申子辰")!.actsAsElement).toBe("水");

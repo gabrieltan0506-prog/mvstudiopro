@@ -21,7 +21,7 @@ import { z } from "zod";
 import {
   BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
   detectArrivals, detectFillVirtual, detectFromTomb, detectHiddenStemCombines, detectTimingSignals, detectTombOpenings, luckTransitionWindow, luckTransitionZh, type TimingSignal, type TimingSignalId, detectFormationsAcrossLayers, detectPendingRelease, detectPendingStates, detectVirtualStems,
-  DEFAULT_YIN_REN_MODE, generates, harmWordZh, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
+  DEFAULT_YIN_REN_MODE, DIRECTIONAL_RELATION_TYPES, generates, harmWordZh, isDistanceEffective, luBranchesInChart, luckHalfOf, natalPillarsOf, relationDistance, structureOptionsOf, tenGod as tenGodOf,
   tombBranchOf, tombStatesOf, yangRenOf,
   type BaziChart, type Branch, type EarthTombBranch, type Element, type FillVirtualEvent, type FromTombHit, type PendingRelease, type PendingState, type PillarDetail,
   type PositionedPillar, type RelationDistance, type RelationMember, type Stem, type TenGod, type TombLayerSnapshot,
@@ -654,13 +654,14 @@ const relationSchema = z.strictObject({
 
 const relation = def({
   name: "relation",
-  descriptionZh: "干支关系（五合 / 冲 / 克、六合 / 三合 / 半合 / 拱合 / 三会 / 半会、六冲、刑 / 三刑 / 自刑、害（穿）、破、伏吟、反吟）涉及哪些位置 / 十神 / 字",
+  descriptionZh: "干支关系（五合 / 冲 / 克、六合 / 三合 / 半合 / 拱合、六冲、刑 / 三刑 / 自刑、害（穿）、破、伏吟、反吟）涉及哪些位置 / 十神 / 字；三会 / 半会只列示、不增力，写了也不认",
   argsZh: "types: 关系类型[]；a? / b?: 成员约束 {positions, chars, tenGods, hiddenTenGods, role: dayLu|yangRen, tombOf, pillar}；directed?；pairs?: 字对[]；subtypes?；elements?；echoScopes?；external?: none|any|luck|annual|monthFlow；distances?: 作用距离[]；includeIneffective?（缺省 false：原局隔两柱的关系不认，跨层不受限）；combineEffects?: (fireBoost | woodControlsEarth)[]（卯戌合：卯弱给戌中之火添力 / 卯旺按木克土论；卯强弱比不出来按判不了）；actsAsElements?: 五行[]（合化后按该五行看的合；卯戌合卯旺、拱位置不成立的不算）；severities?: (heavy | normal)[]（卯午破轻重：太寒 / 太多为 heavy）；min?=1",
   schema: relationSchema,
   evaluate: (ctx, a) => {
     if (a.types.some((t) => t === "fuyin" || t === "fanyin")) needsEchoData(ctx);
+    // 三会、半会只列示、不增力（站长 2026-12-06 取法裁定：三会不增力）：不作任何规则的依据
     const rels = collectRelations(ctx, a.external).filter((r) =>
-      a.types.includes(r.type)
+      a.types.includes(r.type) && !(DIRECTIONAL_RELATION_TYPES as readonly string[]).includes(r.type)
       && (!a.subtypes || (r.subtype !== undefined && a.subtypes.includes(r.subtype)))
       && (!a.elements || (r.element !== undefined && a.elements.includes(r.element)))
       && (!a.echoScopes || (r.scope !== undefined && a.echoScopes.includes(r.scope)))
@@ -1684,7 +1685,7 @@ function birthYearOf(chart: BaziChart): number | null {
 
 const formationAcrossLayers = def({
   name: "formationAcrossLayers",
-  descriptionZh: "跨时间层成局：原局 + 大运 + 流年（+ 流月）补齐三合 / 三会 / 三刑（只记成局，不判化）",
+  descriptionZh: "跨时间层成局：原局 + 大运 + 流年（+ 流月）补齐三合 / 三刑（只记成局，不判化）；三会只列示、不增力，写了也不认",
   argsZh: "types?: (tripleCombine | directionalCombine | triplePunishment)[]；elements?；includesChars?: 地支[]；completedAt?: (luck | annual | monthFlow)[]（到哪一层才凑齐）；min?=1",
   schema: z.strictObject({
     types: z.array(z.enum(["tripleCombine", "directionalCombine", "triplePunishment"])).min(1).optional(),
@@ -1696,7 +1697,8 @@ const formationAcrossLayers = def({
   evaluate: (ctx, a) => {
     const layers = externalLayers(ctx, EXTERNAL_POSITIONS);
     if (!layers.length) return { ok: false, evidenceZh: ["无岁运层"] };
-    const hits = detectFormationsAcrossLayers(ctx.chart, layers, ctx.timing).filter((f) =>
+    // 三会只列示、不增力（站长 2026-12-06 取法裁定：三会不增力）：跨层补齐三会不作规则依据
+    const hits = detectFormationsAcrossLayers(ctx.chart, layers, ctx.timing).filter((f) => f.type !== "directionalCombine" &&
       (!a.types || a.types.includes(f.type)) && (!a.elements || (f.element !== undefined && a.elements.includes(f.element)))
       && (!a.includesChars || a.includesChars.some((c) => f.chars.includes(c)))
       && (!a.completedAt || a.completedAt.includes(f.completedAt as BaziExtPos)));

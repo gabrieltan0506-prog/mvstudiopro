@@ -586,6 +586,8 @@ function layerSignal(
   if (t.kind === "branch") {
     for (let i = 0; i < formations.length; i++) {
       const f = formations[i];
+      // 三会只列示、不增力（站长 2026-12-06 取法裁定：三会不增力）：补齐三会不算引动
+      if (f.type === "directionalCombine") continue;
       if ((f.chars as readonly string[]).indexOf(t.char) < 0) continue;
       if (!f.supplied.some((s) => s.by.indexOf(layer.position) >= 0)) continue;
       const sup = f.supplied.filter((s) => s.by.indexOf(layer.position) >= 0).map((s) => s.char).join("");

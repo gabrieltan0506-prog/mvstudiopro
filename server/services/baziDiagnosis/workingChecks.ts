@@ -5,6 +5,8 @@
  *    若两字都是原局天干、在盘上不相连（隔一柱或隔两柱），判为跳柱——隔柱的天干相生相克只论象，不能当成办成了事来写。
  *    隔柱相合不在此列（只查生 / 克 / 制）；分句里说的是大运、流年、流月来的字时不查（岁运天干对原局照常作用）。
  * 二、得财得官的途径：引擎（gainToolsOf）判为不成立的途径，正文不得写成能得。
+ * 三、三会、半会不增力（站长 2026-12-06 取法裁定：三会不增力）：同一句里提到三会、半会（或「寅卯辰会」这类写法），
+ *    又写成势、旺、集中、连成一片、有地方存、固定来路、进账、开销大、破财、责任重、压力大、增力这类说法（前面没有否定）的，判为把三会写成增力。
  *
  * 处理方式同「无出处的干支关系」：剔掉那一句；整段剔空时由调用方判写坏、带原因重写。
  */
@@ -139,13 +141,38 @@ export function falseGainMentions(text: string, falses: readonly FalseGain[]): s
   return out.filter((x, i) => out.indexOf(x) === i);
 }
 
+/** 提到三会、半会的写法 */
+const SANHUI_RE = /三会|半会|会局|会方|会成?[木火土金水](?:局|方)|[子丑寅卯辰巳午未申酉戌亥]{2,3}(?:三|半)?会(?!成为|不会)/;
+/** 把它写成增力的说法 */
+const SANHUI_BOOST_RE = /成势|成了势|势大|势强|势头|成气候|旺|集中|连成一片|连成片|连在一起|聚在一起|扎堆|抱团|有地方存|存得住|好存|能存住|固定(?:的)?来路|来路固定|进账|进帐|财运顺|财路顺|开销大|花销大|开支大|破财|破耗|责任(?:重|大|加重|变重)|压力(?:大|重|加重|变大|更大)|担子重|加力|增力|添力|力量(?:大|强|足|加|增|变大|更大)|更有力/g;
+/** 增力说法前面（同一小句内、紧挨着的几个字）带否定的不算 */
+const SANHUI_NEG_RE = /[不没无未非别]/;
+
+/** 找出把三会、半会写成增力的说法（返回形如「寅卯辰三会…成势」的说法；空数组表示没有） */
+export function sanhuiBoostMentions(text: string): string[] {
+  const out: string[] = [];
+  for (const sentence of plainOf(text).split(/[。；;！!？?\n]/)) {
+    const hui = SANHUI_RE.exec(sentence);
+    if (!hui) continue;
+    const re = new RegExp(SANHUI_BOOST_RE.source, "g");
+    for (let m = re.exec(sentence); m; m = re.exec(sentence)) {
+      const clauseStart = Math.max(sentence.lastIndexOf("，", m.index), sentence.lastIndexOf(",", m.index)) + 1;
+      const before = sentence.slice(Math.max(clauseStart, m.index - 6), m.index);
+      if (SANHUI_NEG_RE.test(before)) continue;
+      out.push(`${hui[0]}…${m[0]}`);
+    }
+  }
+  return out.filter((x, i) => out.indexOf(x) === i);
+}
+
 export interface WorkingFacts { natalStems?: readonly string[]; falseGains?: readonly FalseGain[] }
 
-/** 这段话里两道校验查出的问题（空数组表示没有） */
+/** 这段话里三道校验查出的问题（空数组表示没有）；三会不增力一道不依赖盘面，一律查 */
 export function workingMentions(text: string, facts: WorkingFacts): string[] {
   return [
     ...(facts.natalStems ? stemHopMentions(text, facts.natalStems).map((x) => `${x}（隔柱，只论象）`) : []),
     ...(facts.falseGains ? falseGainMentions(text, facts.falseGains).map((x) => `${x}（这条途径不成立）`) : []),
+    ...sanhuiBoostMentions(text).map((x) => `${x}（三会、半会不增力）`),
   ];
 }
 

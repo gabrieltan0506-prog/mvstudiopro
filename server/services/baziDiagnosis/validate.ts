@@ -13,7 +13,7 @@ import { softenTimingText } from "./timingPoints";
 import type { RelationFamily, RelationIndex } from "./structure";
 
 import { normalizeWording, prepareText, settleText, stripMarks } from "./marks";
-import { stripWorkingSentences, workingMentions } from "./workingChecks";
+import { sanhuiBoostMentions, stripWorkingSentences, workingMentions } from "./workingChecks";
 
 /** 各项正文里可以带亮点 / 警告记号的字段 */
 export const TOPIC_MARK_FIELDS: readonly string[] = ["overviewZh", "textZh", "preventionZh"];
@@ -272,6 +272,11 @@ export function acceptTimingPointTexts(
       if (bad) why = `用了不该有的说法「${bad[0]}」`;
     }
     if (!why) {
+      // 三会、半会不增力（站长 2026-12-06 取法裁定）：写成增力的整条退回草稿
+      const hui = sanhuiBoostMentions(`${m.eventZh}。${m.reasonZh}`);
+      if (hui.length) why = `把三会、半会写成增力（${hui.slice(0, 2).join("、")}）`;
+    }
+    if (!why) {
       try {
         assertCleanText("时间点", m.eventZh);
         assertCleanText("时间点", m.reasonZh);
@@ -475,10 +480,10 @@ export function cleanRelationText(label: string, text: string, index: RelationIn
   if (!index) return text;
   const r = stripUnknownRelationSentences(text, index);
   if (!r.textZh) throw new Error(`${label} 提到了盘面上没有的干支关系（${unknownRelationMentions(text, index).slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
-  // 跳柱的天干生克、把不成立的途径写成能得（站长 2026-12-05）：同样按句剔掉，剔空判写坏、带原因重写
+  // 跳柱的天干生克、把不成立的途径写成能得（站长 2026-12-05）、把三会半会写成增力（站长 2026-12-06）：同样按句剔掉，剔空判写坏、带原因重写
   const w = stripWorkingSentences(r.textZh, index);
   if (w.removed.length) console.log(`[baziDiagnosis] ${label} 剔除 ${w.removed.length} 句（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）`);
-  if (!w.textZh) throw new Error(`${label} 写了不成立的做功（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写`);
+  if (!w.textZh) throw new Error(`${label} 写了不成立的做功（${workingMentions(r.textZh, index).slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写；三会、半会只是同类的字碰面，不增力`);
   return w.textZh;
 }
 
@@ -488,5 +493,5 @@ export function assertKnownRelations(label: string, text: string, index: Relatio
   const bad = unknownRelationMentions(text, index);
   if (bad.length) throw new Error(`${label} 写了盘面上没有的干支关系（${bad.slice(0, 4).join("、")}），只能写原局结构与岁运里列出的关系`);
   const hop = workingMentions(text, index);
-  if (hop.length) throw new Error(`${label} 写了不成立的做功（${hop.slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写`);
+  if (hop.length) throw new Error(`${label} 写了不成立的做功（${hop.slice(0, 4).join("、")}）：天干只在相连的两柱之间论生克，隔柱的只论象；得财得官的途径照 gainTools 写；三会、半会只是同类的字碰面，不增力`);
 }

@@ -135,11 +135,14 @@ export function branchForceBars(pillars: Record<RoutePillar, string>): BranchFor
   return PILLARS.map((p) => ({ pillar: p, branch: branchOf(pillars[p]) ?? "", weight: BRANCH_POSITION_WEIGHT[p], labelZh: `${PILLAR_ZH[p]}支 ${branchOf(pillars[p]) ?? ""}` }));
 }
 
-/** 月支与时支（两大旺位）之间在结构表里的关系，如「巳申合（水）」 */
+/**
+ * 月支与时支（两大旺位）之间在结构表里的关系，如「巳申合（水）」。
+ * 三会、半会不算（站长 2026-12-06 取法裁定：三会不增力），不写成「两个旺点连在一起」。
+ */
 export function strongPairRelations(structure: BaziNatalStructure | null | undefined): string[] {
   const out: string[] = [];
   for (const g of structure?.groups ?? []) {
-    if (["luRen", "tomb", "void", "echo"].indexOf(g.key) >= 0) continue;
+    if (["luRen", "tomb", "void", "echo", "directional"].indexOf(g.key) >= 0) continue;
     for (const r of g.rows) if (/月支/.test(r.membersZh) && /时支/.test(r.membersZh) && !r.statusZh.includes("条件不成立")) out.push(r.labelZh);
   }
   return out;
