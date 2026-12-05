@@ -7,7 +7,11 @@ import {
   BAZI_SPAN_MONTHS,
   BAZI_TOPICS,
   baziMonthlyAddonCredits,
-  baziDiagnosisCredits,
+  baziDiagnosisPrice,
+  baziOutlookPlan,
+  type BaziMaritalStatus,
+  type BaziOutlookSpan,
+  type BaziSingleStage,
   type BaziBirthplace,
   type BaziCoverPalette,
   type BaziCoverStyle,
@@ -104,6 +108,14 @@ export interface GuoxueFormState {
   /** 封面画风：缺省水墨写意 */
   coverStyle: BaziCoverStyle;
   includeAdminOnly: boolean;
+  /** 婚姻状况（必填，三选一） */
+  maritalStatus: "" | BaziMaritalStatus;
+  /** 单身时必选：在学 / 已工作 */
+  singleStage: "" | BaziSingleStage;
+  /** 加购往后大势 */
+  includeOutlook: boolean;
+  /** 往后大势的长度 */
+  outlookSpan: BaziOutlookSpan;
 }
 
 export function initialGuoxueForm(currentYear: number): GuoxueFormState {
@@ -123,7 +135,32 @@ export function initialGuoxueForm(currentYear: number): GuoxueFormState {
     coverPalette: "auto",
     coverStyle: "ink",
     includeAdminOnly: false,
+    maritalStatus: "",
+    singleStage: "",
+    includeOutlook: false,
+    outlookSpan: "step1",
   };
+}
+
+/** 表单 → 往后大势的计价字段（单身在学自动带一步；勾了才带长度） */
+export function guoxueOutlookFields(form: Pick<GuoxueFormState, "maritalStatus" | "singleStage" | "includeOutlook" | "outlookSpan">): {
+  maritalStatus?: BaziMaritalStatus;
+  singleStage?: BaziSingleStage;
+  outlookSpan?: BaziOutlookSpan;
+} {
+  if (!form.maritalStatus) return {};
+  // 单身还没选在学 / 已工作：先不带婚姻字段（报价按未提供算，表单会提示补选）
+  if (form.maritalStatus === "single" && !form.singleStage) return {};
+  return {
+    maritalStatus: form.maritalStatus,
+    ...(form.maritalStatus === "single" && form.singleStage ? { singleStage: form.singleStage } : {}),
+    ...(form.includeOutlook ? { outlookSpan: form.outlookSpan } : {}),
+  };
+}
+
+/** 往后大势这一项在表单上的状态：included = 单身在学自动带的长度；span = 实际出的长度；credits = 这一项实际加的积分（契约 baziOutlookPlan） */
+export function guoxueOutlookState(form: Pick<GuoxueFormState, "maritalStatus" | "singleStage" | "includeOutlook" | "outlookSpan">) {
+  return baziOutlookPlan(guoxueOutlookFields(form));
 }
 
 /** 出生地：未填视为大陆出生（不启用真太阳时）；港澳台与其他地区不按大陆处理。 */
@@ -175,6 +212,8 @@ export function buildGuoxueInput(
   const name = form.name.trim();
   if (name.length > 20) problems.push("姓名最多 20 个字");
   if (form.topics.length < 1) problems.push("请至少勾选一项");
+  if (!form.maritalStatus) problems.push("请选择婚姻状况");
+  else if (form.maritalStatus === "single" && !form.singleStage) problems.push("请选择在学或已工作");
   const bounds = startYearBounds(opts.currentYear, form.year);
   const startYear = /^\d{4}$/.test(form.startYear.trim()) ? Number(form.startYear.trim()) : NaN;
   if (!Number.isInteger(startYear) || startYear < bounds.min || startYear > bounds.max) problems.push(`起算年份请填 ${bounds.min}–${bounds.max}`);
@@ -197,6 +236,7 @@ export function buildGuoxueInput(
   // 缺省水墨不带字段；手选别的画风才带上
   if (form.coverStyle && form.coverStyle !== "ink") input.coverStyle = form.coverStyle;
   if (opts.canIncludeAdminOnly && form.includeAdminOnly) input.includeAdminOnly = true;
+  Object.assign(input, guoxueOutlookFields(form));
   return { ok: true, input };
 }
 
@@ -205,9 +245,14 @@ export function resolveMonthlyPrice(span: BaziSpan, quoted?: number | null): num
   return typeof quoted === "number" && Number.isFinite(quoted) ? quoted : baziMonthlyAddonCredits(span);
 }
 
-/** 本地计价（勾选为 0 时返回 null）；以服务端报价为准。 */
-export function localGuoxueCredits(span: BaziSpan, topicCount: number, includeMonthly = false): number | null {
-  return topicCount < 1 ? null : baziDiagnosisCredits(span, topicCount, includeMonthly);
+/** 本地计价（勾选为 0 时返回 null）：与服务端扣费同一个契约函数 baziDiagnosisPrice；以服务端报价为准。 */
+export function localGuoxueCredits(
+  span: BaziSpan,
+  topicCount: number,
+  includeMonthly = false,
+  outlook: { maritalStatus?: BaziMaritalStatus; singleStage?: BaziSingleStage; outlookSpan?: BaziOutlookSpan } = {},
+): number | null {
+  return topicCount < 1 ? null : baziDiagnosisPrice({ span, topics: new Array(topicCount).fill(0), includeMonthly, ...outlook });
 }
 
 /** 逐月加购的一句说明 */

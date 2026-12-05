@@ -5,7 +5,16 @@
  */
 import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
-import { BAZI_CONTACT_ANCHOR_ID, BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziTopicSection } from "@shared/baziDiagnosis";
+import {
+  BAZI_CONTACT_ANCHOR_ID,
+  BAZI_FUTURE_CHILDREN_TITLE_ZH,
+  BAZI_OUTLOOK_TITLE_ZH,
+  BAZI_SPAN_LABEL_ZH,
+  BAZI_TOPIC_LABEL_ZH,
+  type BaziChartSummary,
+  type BaziOutlookBlock,
+  type BaziTopicSection,
+} from "@shared/baziDiagnosis";
 import {
   AdminOnlyBlock,
   BaziReportTheme,
@@ -108,6 +117,16 @@ function TopicMain({ section, showWindows, showTail }: { section: BaziTopicSecti
         </p>
       )}
       <p className="bz-p" style={{ whiteSpace: "pre-line" }}><MarkedText text={section.overviewZh} /></p>
+      {section.singleGuide && section.singleGuide.length > 0 && (
+        <div className="bz-stack" style={{ gap: 6 }} data-guoxue-single-guide>
+          {section.singleGuide.map((g) => (
+            <div key={g.titleZh}>
+              <p className="bz-caption"><span>{g.titleZh}</span></p>
+              <p className="bz-p"><MarkedText text={g.textZh} /></p>
+            </div>
+          ))}
+        </div>
+      )}
       {section.yearScores && section.yearScores.length > 0 && <YearScoreBars scores={section.yearScores} />}
       {section.years.length > 0 && (
         <div className="bz-stack" style={{ gap: 6 }}>
@@ -121,6 +140,46 @@ function TopicMain({ section, showWindows, showTail }: { section: BaziTopicSecti
         </div>
       )}
       {showTail && <TopicTail section={section} showWindows={showWindows} />}
+    </div>
+  );
+}
+
+/** 往后大势：每一段（一步大运的前 / 后五年）一张表，四行：感情、前途、钱、子女（单身、离异写「将来的孩子」） */
+function OutlookBody({ outlook, futureChildren }: { outlook: BaziOutlookBlock; futureChildren: boolean }) {
+  const rowsOf = (h: BaziOutlookBlock["halves"][number]): Array<[string, string]> => [
+    ["感情", h.relationshipZh],
+    ["前途", h.careerZh],
+    ["钱", h.wealthZh],
+    [futureChildren ? BAZI_FUTURE_CHILDREN_TITLE_ZH : "子女", h.childrenZh],
+  ];
+  return (
+    <div className="bz-stack" data-guoxue-outlook>
+      <p className="bz-p">{outlook.leadZh}</p>
+      {outlook.halves.map((h) => (
+        <div key={h.key}>
+          <p className="bz-caption">
+            <span>{h.luckGanzhi}运 · {h.labelZh}</span>
+            <span className="bz-caption__note">{h.yearsZh}</span>
+          </p>
+          <div className="bz-scroll">
+            <table className="bz-table">
+              <colgroup>
+                <col style={{ width: "16%" }} />
+                <col />
+              </colgroup>
+              <tbody>
+                {rowsOf(h).map(([k, v]) => (
+                  <tr key={k}>
+                    <th scope="row">{k}</th>
+                    <td><MarkedText text={v} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ))}
+      <p className="bz-p" style={{ fontSize: 12, color: "var(--bz-muted)" }}>{outlook.noteZh}</p>
     </div>
   );
 }
@@ -190,12 +249,12 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         ),
       };
     case "topic": {
-      const label = BAZI_TOPIC_LABEL_ZH[page.topic];
+      const label = page.section?.futureChildren ? `${BAZI_TOPIC_LABEL_ZH[page.topic]} · ${BAZI_FUTURE_CHILDREN_TITLE_ZH}` : BAZI_TOPIC_LABEL_ZH[page.topic];
       return {
         footerZh: label,
         body: (
           <>
-            <SectionHeader index={page.index} titleZh={page.topic === "health" ? <>{label}<small className="bz-sh__hint">（以正规医疗诊断为依据）</small></> : label} noteZh={yearsNote} />
+            <SectionHeader index={page.index} titleZh={page.topic === "health" ? <>{label}<small className="bz-sh__hint">（以正规医疗诊断为依据）</small></> : label} noteZh={page.section?.futureChildren ? "只讲底子，成家后续期再详析" : yearsNote} />
             <div data-guoxue-section={page.topic} data-state={page.section ? "done" : page.draft ? "writing" : "pending"}>
               {page.section ? (
                 <>
@@ -252,6 +311,16 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
             <SectionHeader index={page.index} titleZh="多线合看" noteZh={yearsNote} />
             <CrossMatrix cross={frame!.cross!} />
             <NextHint frame={frame} sectionKey="cross" warnSource={frame!.cross} />
+          </>
+        ),
+      };
+    case "outlook":
+      return {
+        footerZh: BAZI_OUTLOOK_TITLE_ZH,
+        body: (
+          <>
+            <SectionHeader index={page.index} titleZh={BAZI_OUTLOOK_TITLE_ZH} noteZh="感情 · 前途 · 钱 · 子女" />
+            <OutlookBody outlook={frame!.outlook!} futureChildren={data.marital?.status === "single" || data.marital?.status === "divorced"} />
           </>
         ),
       };
