@@ -2,9 +2,9 @@
  * 原局结构表（函数生成，不经模型）与「干支关系索引」（校验成文用）。
  *
  * 2026-12-05 补：报告须把原局的自合、暗合、刑冲等关系列出来。
- * 这里把引擎已算出的 chart.natal 关系按类列成表：先列暗合、自合，再列天干五合、相冲；地支六合、三合半合、三会半会、拱；
+ * 这里把引擎已算出的 chart.natal 关系按类列成表：先列暗合、自合，再列天干五合、相冲；地支六合、三合半合、拱；
  * 刑、冲、穿、破；禄刃；墓库及开闭；空亡；伏吟反吟。每条写哪几柱哪几字、在家里还是家外、是否隔位、是否生效；
- * 三会、半会只列有哪几个字、备注「同类的字碰面，只列示，不增力」（站长 2026-12-06 取法裁定：三会不增力）；
+ * 同方两三字相连的一类（引擎内部识别）不进表、不进关系索引、不下发成文（1.10.2 起口径调整）；
  * 不列天干相克，有相生的字居中通过去的天干相冲也不列；隔两位（年与时）原局不作用的关系不列（不是标不生效，是不进表）。
  * 没有的类别 rows 为空（前端与 PDF 写「无」），不省略类别。
  *
@@ -14,7 +14,7 @@
 import { falseGainsOf, gainToolsFactsOf, type FalseGain } from "./workingChecks";
 import {
   BRANCH_TRIPLE_COMBINES,
-  DIRECTIONAL_NOTE,
+  isDirectionalRelation,
   type BaziChart,
   type BranchRelation,
   type FuyinFanyin,
@@ -89,6 +89,18 @@ export function isHiddenFromWriter(r: { ineffectiveReason?: string }): boolean {
   return !!r.ineffectiveReason && HIDDEN_FROM_WRITER.indexOf(r.ineffectiveReason) >= 0;
 }
 
+/**
+ * 交给成文模型的关系集：剔掉同方一类（1.10.2 起口径调整：报告与成文输入不出现这一类；引擎内部照识别，供防误判）。
+ */
+export function relationSetForWriter(set: RelationSet): RelationSet {
+  return { stems: set.stems, branches: set.branches.filter((r) => !isDirectionalRelation(r)) };
+}
+
+/** 交给成文模型的原局（chart.natal）：关系集剔掉同方一类，其余原样 */
+export function natalForWriter<T extends { relations: RelationSet }>(natal: T): T {
+  return { ...natal, relations: relationSetForWriter(natal.relations) };
+}
+
 function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string; weak?: boolean; unstable?: boolean }): string {
   // 不稳定的合（站长 2026-12-05）：被相邻之合抢先、其中一字在月令——时合时散，不写成没有
   if (r.weak && r.unstable && r.effective !== false) return "隔一柱，不稳定的合";
@@ -132,9 +144,9 @@ export function branchRelationLabelZh(r: BranchRelation): string {
       const x = ms.length === 2 ? archedChar(ms[0]!.char, ms[1]!.char) : null;
       return `${chars}拱${x ?? ""}${el}`;
     }
-    // 三会、半会只列有哪几个字，不带会方五行（站长 2026-12-06 取法裁定：三会不增力）
-    case "directionalCombine": return `${chars}三会`;
-    case "halfDirectional": return `${chars}半会`;
+    // 同方一类不进报告（1.10.2 起口径调整）：调用方须先用 isDirectionalRelation 剔掉；万一漏到这里，只写字、不写名称
+    case "directionalCombine":
+    case "halfDirectional": return chars;
     case "sixClash": return `${chars}冲`;
     case "triplePunishment": return `${chars}三刑`;
     case "punishment": return `${chars}刑`;
@@ -162,7 +174,6 @@ function membersZh(members: readonly { position: string; char: string }[], kind:
 function branchNote(r: BranchRelation): string | undefined {
   const parts: string[] = [];
   if (r.subtype && r.type !== "archCombine") parts.push(r.subtype);
-  if (r.type === "directionalCombine" || r.type === "halfDirectional") parts.push(DIRECTIONAL_NOTE);
   if (r.actsAsElement) parts.push(`合后按${r.actsAsElement}论力量`);
   if (r.combineEffect === "fireBoost") parts.push("卯弱，给戌中之火添力");
   else if (r.combineEffect === "woodControlsEarth") parts.push("卯旺，按木克土论");
@@ -366,7 +377,6 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       g("stemClash", "天干", "天干相冲", st("stemClash")),
       g("sixCombine", "地支合", "六合", br("sixCombine")),
       g("tripleCombine", "地支合", "三合 / 半合", br("tripleCombine", "halfCombine")),
-      g("directional", "地支合", "三会 / 半会", br("directionalCombine", "halfDirectional")),
       g("arch", "地支合", "拱", br("archCombine")),
       g("punishment", "刑冲穿破", "刑", br("triplePunishment", "punishment", "selfPunishment")),
       g("clash", "刑冲穿破", "冲", br("sixClash")),
@@ -384,6 +394,8 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
 export function natalStructureLinesZh(s: BaziNatalStructure): string[] {
   const out: string[] = [];
   for (const g of s.groups) {
+    // 旧单存的结构表里可能还有同方一类：不下发（1.10.2 起口径调整）
+    if (g.key === "directional") continue;
     if (!g.rows.length) {
       out.push(`${g.titleZh}：无${g.emptyNoteZh ? `（${g.emptyNoteZh}）` : ""}`);
       continue;
@@ -399,6 +411,7 @@ export function natalStructureLinesZh(s: BaziNatalStructure): string[] {
 
 /** 关系类（正文里的说法） */
 export type RelationFamily = "合" | "五合" | "六合" | "半合" | "三合" | "拱" | "会" | "三会" | "半会" | "暗合" | "冲" | "克" | "刑" | "穿" | "破";
+// 注：「会」「三会」「半会」只用于识别正文里的这类写法；索引里不登记同方一类，写到就查不到出处（1.10.2 起口径调整）
 
 export type RelationIndex = {
   /** 每条已知关系：所属的关系类与成员字 */
@@ -417,7 +430,8 @@ export function emptyRelationIndex(): RelationIndex {
 
 const BRANCH_FAMILIES: Record<BranchRelation["type"], RelationFamily[]> = {
   sixCombine: ["合", "六合"], halfCombine: ["合", "半合"], tripleCombine: ["合", "三合"], archCombine: ["合", "拱"],
-  directionalCombine: ["合", "会", "三会"], halfDirectional: ["合", "会", "半会"],
+  // 同方一类不登记（addRelationsToIndex 先剔掉），这里留空只为类型完整
+  directionalCombine: [], halfDirectional: [],
   sixClash: ["冲"], triplePunishment: ["刑"], punishment: ["刑"], selfPunishment: ["刑"], harm: ["穿"], destruction: ["破"],
 };
 
@@ -434,7 +448,7 @@ export function addRelationsToIndex(
 ): RelationIndex {
   // 运岁之间、大运自合、大运不当令一半的关系不算出处（模型据此写断语也不放行）
   for (const r of src.relations?.stems ?? []) if (!isHiddenFromWriter(r)) index.entries.push({ families: stemFamilies(r), chars: r.members.map((m) => m.char) });
-  for (const r of src.relations?.branches ?? []) if (!isHiddenFromWriter(r)) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
+  for (const r of src.relations?.branches ?? []) if (!isHiddenFromWriter(r) && !isDirectionalRelation(r)) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
   // 子巳不相邻的暗合待定，不作出处（成文不得把它写成确定的暗合）
   for (const h of src.hiddenCombines ?? []) if (!isHiddenFromWriter(h) && h.conditionStatus !== "pending") index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
   for (const s of src.selfCombines ?? []) if (!isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
@@ -470,7 +484,7 @@ export function buildRelationIndex(chart: BaziChart, years: readonly YearContext
 /**
  * 岁运（或流月）引动的关系 → 紧凑说法，如「巳申合（水）：月支巳 · 流年支申」。
  * 给成文 payload 用（只列涉及原局以外字的关系；原局内部的见结构表）。
- * 运岁之间不作用、大运自合、大运不当令那一半的关系一律不列（见 isHiddenFromWriter）。
+ * 运岁之间不作用、大运自合、大运不当令那一半的关系一律不列（见 isHiddenFromWriter）；同方一类不列（1.10.2 起口径调整）。
  */
 export function externalRelationLinesZh(src: { relations?: RelationSet; hiddenCombines?: readonly HiddenCombine[]; luckSegments?: readonly LuckSegmentInfo[] }): string[] {
   const out: string[] = [];
@@ -483,7 +497,7 @@ export function externalRelationLinesZh(src: { relations?: RelationSet; hiddenCo
     out.push(`${stemRelationLabelZh(r)}：${membersZh(r.members, "stem")}${st === "生效" ? "" : `（${st}）`}${when(r.members, "stem")}`);
   }
   for (const r of src.relations?.branches ?? []) {
-    if (!ext(r.members) || isHiddenFromWriter(r)) continue;
+    if (!ext(r.members) || isHiddenFromWriter(r) || isDirectionalRelation(r)) continue;
     const st = statusOf(r);
     const taiSui = (r.taiSui === "minor" ? `（${r.type === "harm" ? (r.members.length === 2 ? harmWordZh(r.members[0]!.char, r.members[1]!.char) : "穿") : "冲"}太岁：力量小，不作重大应事）` : "")
       + (r.type === "harm" && r.harmWeight === "light" ? "（穿得轻：被穿一方在盘中弱，只算小波动）" : "");

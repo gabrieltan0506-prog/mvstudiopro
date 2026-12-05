@@ -1253,7 +1253,7 @@ export interface LayerFormation {
  * 跨时间层成局：原局 + 外来层（按传入顺序视为由粗到细，如 [大运, 流年, 流月, 流日]）中，
  * 三合、三会、三刑三字齐全且至少一字须由外来层补上的，列出由哪几柱凑成、缺的字由哪一层补上、到哪一层凑齐。
  * 原局本身已齐的不列（见 natal.relations）；formationRequireNatal（默认 true）时至少一字来自原局；三会一律须至少一字来自原局（1.10.1 起）。
- * 只记 formation，不标化。三会只列示、不增力（站长 2026-12-06 取法裁定：三会不增力），上层不据以计分、出应期或断语。
+ * 只记 formation，不标化。三会不增力，上层不据以计分、出应期或断语，也不写进任何报告文字（1.10.2 起口径调整：只供引擎内部防误判）。
  */
 export function detectFormationsAcrossLayers(
   chart: TimingChart,
