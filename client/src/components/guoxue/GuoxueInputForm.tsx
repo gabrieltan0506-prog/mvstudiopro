@@ -8,6 +8,8 @@ import { Loader2, Sparkles } from "lucide-react";
 import {
   BAZI_COVER_PALETTES,
   BAZI_COVER_PALETTE_LABEL_ZH,
+  BAZI_COVER_STYLES,
+  BAZI_COVER_STYLE_LABEL_ZH,
   BAZI_SPANS,
   BAZI_SPAN_CREDITS,
   BAZI_SPAN_LABEL_ZH,
@@ -233,6 +235,25 @@ export function GuoxueInputForm(props: {
             ))}
           </div>
           <span className="block text-xs text-white/45">自动匹配按命盘取色；也可以自选一种五行色调，只改报告配色与封面画面。</span>
+        </fieldset>
+
+        <fieldset className="space-y-2" data-guoxue-cover-style>
+          <legend className="text-sm text-white/75">封面画风<span className="ml-1 text-xs text-white/40">选填，不加价</span></legend>
+          <div role="radiogroup" aria-label="封面画风" className="flex flex-wrap gap-2">
+            {BAZI_COVER_STYLES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={form.coverStyle === s}
+                onClick={() => patch({ coverStyle: s })}
+                className={`h-9 rounded-full border px-4 text-sm transition ${form.coverStyle === s ? "border-violet-400/70 bg-violet-500/15 text-white" : "border-white/15 text-white/70 hover:border-white/35"}`}
+              >
+                {BAZI_COVER_STYLE_LABEL_ZH[s]}
+              </button>
+            ))}
+          </div>
+          <span className="block text-xs text-white/45">每份报告都有一张按命盘取象的封面图，配标题与对联；画风只改这张图怎么画。</span>
         </fieldset>
 
         {props.canIncludeAdminOnly && (

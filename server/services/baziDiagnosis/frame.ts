@@ -12,6 +12,7 @@ import {
   BAZI_TOPIC_LABEL_ZH,
   type BaziChartSummary,
   type BaziCoverPalette,
+  type BaziCoverStyle,
   type BaziCrossMatrix,
   type BaziKeyCard,
   type BaziPointCards,
@@ -273,7 +274,7 @@ function deepStrings(v: unknown, out: string[] = []): string[] {
 }
 
 /** 报告框架校验 + 代码回填 → BaziReportFrame（不含 cross 与 cover.imageUrl）。 */
-export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex; coverPalette?: BaziCoverPalette }): BaziReportFrame {
+export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { chart: BaziChart; years: YearContext[]; summary: BaziChartSummary; span: BaziSpan; topics: readonly BaziTopic[]; relationIndex?: RelationIndex; coverPalette?: BaziCoverPalette; coverStyle?: BaziCoverStyle }): BaziReportFrame {
   const parsed = baziFrameOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(zodReason(parsed.error));
   const o = parsed.data;
@@ -383,6 +384,7 @@ export function acceptFrameOutput(raw: unknown, payload: FramePayload, ctx: { ch
         { labelZh: "范围", textZh: `${yrs.length > 1 ? `${yrs[0]}–${yrs[yrs.length - 1]}` : yrs[0]} 年 · ${BAZI_SPAN_LABEL_ZH[ctx.span]} · ${ctx.topics.map((x) => BAZI_TOPIC_LABEL_ZH[x]).join("、")}` },
       ],
       ...(isDawnOnlyCover(ctx.chart, ctx.years) ? { dawnOnly: true as const } : {}),
+      ...(ctx.coverStyle && ctx.coverStyle !== "ink" ? { style: ctx.coverStyle, ...(ctx.coverStyle === "figure" ? { figureGender: ctx.chart.input.gender } : {}) } : {}),
     },
     palette: applyCoverPaletteChoice({
       element: o.palette.element,

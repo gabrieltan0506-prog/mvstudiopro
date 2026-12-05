@@ -15,7 +15,7 @@
  * 任何失败只记服务端日志并返回 null：封面没有图也照常成立。
  */
 import { createHash } from "node:crypto";
-import type { BaziElementZh, BaziImageryCard, BaziReportFrame } from "../../../shared/baziDiagnosis";
+import type { BaziCoverStyle, BaziElementZh, BaziImageryCard, BaziReportFrame } from "../../../shared/baziDiagnosis";
 import type { OpenAiImageVariant } from "../../../shared/openaiImageVariant";
 
 /** 封面象意图的出图档位（站长 2026-12-03 指定）：2.5 Sunburst、中画质。 */
@@ -137,6 +137,28 @@ const DUSK_WORDS_ZH = /夕阳|落日|黄昏|暮色|晚霞|残阳|斜阳|夕照|�
 export const BAZI_DAWN_ONLY_LINE =
   "Time of day: early morning only — the first light of dawn, a gently rising sun, fresh morning glow and soft morning mist. Absolutely no sunset, no setting sun, no dusk, no evening twilight, no evening afterglow.";
 
+/** 写实 / 都市 / 动画人物画风下，年轻命主的太阳画成高悬当空的骄阳（站长 2026-12-05：朝阳不贴地平线，免得像落日） */
+export const BAZI_HIGH_SUN_LINE =
+  "Time of day: bright daytime — a brilliant radiant sun high up in a deep clear blue sky with a few crisp white clouds, bright even daylight with short shadows. The sun is never near the horizon and never touches water or hills; absolutely no sunset, no sunrise glow on the horizon, no orange or red sky, no dusk.";
+
+/** 画风（站长 2026-12-05：命主可自选）：每种画风的风格句；ink 为原有的水墨写意 */
+const COVER_STYLE_LINES_EN: Record<Exclude<BaziCoverStyle, "ink">, string[]> = {
+  photo: [
+    "Style: a realistic fine-art landscape photograph — natural scenery, crisp detail, natural colors, gentle depth of field, a calm and elegant composition with open sky.",
+    "Photographic realism, natural light, clean and uncluttered; not a painting, not an illustration.",
+  ],
+  city: [
+    "Style: a realistic contemporary urban photograph — a modern city scene (riverside, plaza, glass-and-stone architecture, skyline in the distance), crisp detail, natural colors, a calm and elegant composition with open sky.",
+    "Translate every scene element below into its modern urban counterpart (mountain as stone plaza or tall stone building, water as a broad bright river, tree as a street sapling, books as a library). Photographic realism; not a painting.",
+  ],
+  figure: [
+    "Style: a high-quality stylized 3D animated film still (soft rounded stylized forms, warm cinematic shading, rich clean colors) set in a bright modern riverside city scene with open sky.",
+    "Translate every scene element below into its modern urban counterpart (mountain as stone plaza or tall stone building, water as a broad bright river, tree as a street sapling, books as a library).",
+  ],
+};
+const figureLineEn = (gender: "male" | "female" | undefined) =>
+  `One person only: an original stylized animated young ${gender === "female" ? "woman, neat dark hair, simple elegant light blouse and long skirt or trousers" : "man, neat dark hair, crisp white shirt with sleeves rolled up and blue trousers"}, full-body, standing relaxed in the lower middle of the frame, head tilted up toward the light, arms open, joyful and at ease. An invented character — do not resemble any real person or any existing film character.`;
+
 const MAX_CARDS_IN_PROMPT = 8;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -151,7 +173,7 @@ export function buildBaziCoverImagePrompt(frame: BaziReportFrame): string {
   const elements = cards.map((c) => {
     const scene = imageryCardToScene(c);
     if (!dawn) return { card: c, scene };
-    return { card: c, scene: { ...scene, nameZh: mood(scene.nameZh), sceneEn: scene.key === "sun" ? DAWN_SUN_EN : mood(scene.sceneEn) } };
+    return { card: c, scene: { ...scene, nameZh: mood(scene.nameZh), sceneEn: scene.key === "sun" ? ((frame.cover?.style ?? "ink") === "ink" ? DAWN_SUN_EN : "a brilliant radiant sun high in the clear blue sky") : mood(scene.sceneEn) } };
   });
   const keys = new Set(elements.map((e) => e.scene.key).filter((k): k is string => !!k));
   const main = frame.palette?.element;
@@ -159,13 +181,18 @@ export function buildBaziCoverImagePrompt(frame: BaziReportFrame): string {
   const tone = (el: BaziElementZh) => (dawn && DAWN_TONE_EN[el]) || BAZI_ELEMENT_TONE_EN[el];
   const toneMain = main ? tone(main) : tone("金");
   const toneAccent = accent && accent !== main ? tone(accent) : "";
-  const lines: string[] = [
+  const style: BaziCoverStyle = frame.cover?.style ?? "ink";
+  const lines: string[] = style === "ink" ? [
     "A vertical 2:3 portrait painting (taller than wide).",
     "Style: Eastern freehand ink-wash watercolor (xieyi) with the delicate light-color refinement of gongbi painting — a quiet, elegant, small-scale shan-shui landscape vignette.",
     "Generous negative space and soft blank sky (liubai), soft diffused light, calm and serene, subtle rice-paper texture, refined and understated, not busy, not photographic.",
     `Color palette: ${toneMain}${toneAccent ? `; with gentle accents of ${toneAccent}` : ""}. Keep the whole painting harmonious with this palette.`,
+  ] : [
+    "A vertical 2:3 portrait image (taller than wide).",
+    ...COVER_STYLE_LINES_EN[style],
+    `Color accents: ${toneMain}${toneAccent ? `; with gentle accents of ${toneAccent}` : ""}. Keep the whole image harmonious with these accents.`,
   ];
-  if (dawn) lines.push(BAZI_DAWN_ONLY_LINE);
+  if (dawn) lines.push(style === "ink" ? BAZI_DAWN_ONLY_LINE : BAZI_HIGH_SUN_LINE);
   if (elements.length) {
     lines.push("", "Scene elements — every one of these must be clearly present:");
     elements.forEach(({ card, scene }, i) => {
@@ -182,7 +209,7 @@ export function buildBaziCoverImagePrompt(frame: BaziReportFrame): string {
   lines.push(
     "",
     "Strict rules: absolutely no text of any kind — no Chinese characters, no letters, no numbers, no calligraphy, no poems, no seals or red stamps, no signature, no watermark, no frame or border.",
-    "No people: no human figures, no human faces, no silhouettes of people. Landscape and objects only.",
+    style === "figure" ? figureLineEn(frame.cover?.figureGender) : "No people: no human figures, no human faces, no silhouettes of people. Landscape and objects only.",
   );
   return lines.join("\n");
 }
