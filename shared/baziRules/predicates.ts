@@ -449,8 +449,6 @@ function distanceOf(r: { members: RelationMember[]; distance?: RelationDistance;
 function distanceOk(r: { distance?: RelationDistance; effective?: boolean; ineffectiveReason?: string; weak?: boolean }, a: { distances?: RelationDistance[]; includeIneffective?: boolean }): boolean {
   if (r.distance === undefined) return true; // 伏吟 / 反吟
   if (r.ineffectiveReason === "luckAnnual" || r.ineffectiveReason === "luckHalf") return false;
-  // 合解刑（站长 2026-12-04）：被合住的原局刑平时不论，includeIneffective 也不认
-  if (r.ineffectiveReason === "combineResolved") return false;
   // 地支相合相邻优先（站长 2026-12-04）：隔一柱、被相邻的合抢先的合力弱，不当作强合用（includeIneffective 时才认）
   if (r.weak && !a.includeIneffective) return false;
   if (!a.includeIneffective && r.effective === false) return false;
