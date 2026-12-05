@@ -12,7 +12,7 @@
  */
 import { z } from "zod";
 import type { Branch, Element, Stem, TenGod } from "./bazi/constants";
-import { baziBirthplaceSchema } from "./baziDiagnosis";
+import { baziBirthplaceSchema, type BaziNatalStructure } from "./baziDiagnosis";
 
 // ───────────────────────── 价格与次数 ─────────────────────────
 
@@ -29,6 +29,16 @@ export const BAZI_MATCH_RULES_OBJECT_DEFAULT = "bazi-rules/current/match.json";
 export const BAZI_MATCH_TIMING_HORIZON_YEARS = 10;
 /** 两边应期相差不超过几年算同步（同年或差一年） */
 export const BAZI_MATCH_TIMING_SYNC_GAP_YEARS = 1;
+/** 婚期只从这个周岁起取（周岁近似 = 年份 − 出生公历年） */
+export const BAZI_MATCH_MARRIAGE_MIN_AGE = 22;
+/**
+ * 「旺」的门槛（工程常数，待站长确认）：每样五行按它落在哪些地支（本气或藏干）累加地支本位分量
+ * （月 50、时 48、年 1、日 1，见 BRANCH_POSITION_WEIGHT）；与最大分量相差不超过 BAZI_MATCH_STRONG_NEAR_GAP 的为候选
+ * （月支 50 与时支 48 都进），候选按本气分量排，取前 BAZI_MATCH_STRONG_MAX 种。
+ * 不用三会、半会，也不把合化的分量挪动计入。
+ */
+export const BAZI_MATCH_STRONG_MAX = 2;
+export const BAZI_MATCH_STRONG_NEAR_GAP = 2;
 
 // ───────────────────────── 输入 ─────────────────────────
 
@@ -184,12 +194,14 @@ export interface BaziMatchStrong {
 
 /** 原局结构摘要（重用八字诊断的结构函数） */
 export interface BaziMatchStructureBrief {
-  /** 原局关系简述，如「日支与月支六合」 */
+  /** 原局结构表（与八字诊断同一函数 buildNatalStructure 生成，类别齐全，没有的类别 rows 为空） */
+  natal: BaziNatalStructure;
+  /** 结构表里实际有的关系，一条一行（「六合：卯戌合（火）｜月支卯 · 日支戌｜…」） */
   relationsZh: string[];
   /** 夫妻宫（日支）及其十神 */
   spousePalace: { branch: Branch; tenGod: TenGod };
-  /** 配偶星（男看财、女看官杀）在原局的位置 */
-  spouseStars: { tenGod: TenGod; positionZh: string }[];
+  /** 配偶星（男看财、女看官杀）在原局的位置；hidden = 只在藏干 */
+  spouseStars: { tenGod: TenGod; positionZh: string; hidden: boolean }[];
 }
 
 export interface BaziMatchChartFacts {
@@ -208,7 +220,8 @@ export interface BaziMatchChartFacts {
 export type BaziMatchAuraRule = "useGod" | "complement" | "hardMatch";
 export interface BaziMatchAuraItem {
   rule: BaziMatchAuraRule;
-  grade: BaziMatchGrade;
+  /** 等级：useGod / complement 恒有；hardMatch 成立时为 effort，不成立时为 null（不评等级） */
+  grade: BaziMatchGrade | null;
   /** 是否成立（useGod/complement：成立 = 上等婚；hardMatch：成立 = 双方都带克配偶结构） */
   holds: boolean;
   /** useGod：两盘喜的交集里、两盘原局都有的五行 */
@@ -258,8 +271,15 @@ export interface BaziMatchTenGodRead {
   list: TenGod[];
 }
 
-/** 两盘十神对照：鍵为排序后的十神对 "正官|伤官"；文字从 rulesData.contrast 取 */
-export type BaziMatchTenGodPairKey = `${TenGod}|${TenGod}`;
+/**
+ * 两盘十神对照的鍵（文字与「哪些组合算互补 / 会吵」都在私有资料档 rulesData.contrast 里，仓库不写死）：
+ * - 通用：两个十神按 BAZI_MATCH_TEN_GODS 顺序排，如 "正财|偏财"（同一十神写 "伤官|伤官"）；
+ * - 分男女：女方在前，如 "female:伤官|male:偏印"（两人异性时才产生）；
+ * - 特殊：BAZI_MATCH_SAME_HEAVIEST_KEY = 两盘分量最大的十神有相同的。
+ * 计算层把两盘十神清单两两配对，生成全部候选鍵，只保留资料档里有的。
+ */
+export type BaziMatchTenGodPairKey = string;
+export const BAZI_MATCH_SAME_HEAVIEST_KEY = "sameHeaviest";
 export interface BaziMatchContrast {
   complementKeys: BaziMatchTenGodPairKey[];
   clashKeys: BaziMatchTenGodPairKey[];
@@ -317,7 +337,8 @@ export const BAZI_MATCH_TEN_GODS: readonly TenGod[] = ["比肩", "劫财", "食�
 export const baziMatchRulesDataSchema = z.object({
   version: z.string().trim().min(1).max(40),
   updatedAt: z.string().trim().max(40).optional(),
-  tenGods: z.record(z.enum(BAZI_MATCH_TEN_GODS as [TenGod, ...TenGod[]]), baziMatchTenGodTextSchema),
+  /** 十神四栏；可只给部分十神（没给的十神成文时不写） */
+  tenGods: z.partialRecord(z.enum(BAZI_MATCH_TEN_GODS as [TenGod, ...TenGod[]]), baziMatchTenGodTextSchema),
   aura: z.object({
     "useGod.top": text,
     "useGod.effort": text,
