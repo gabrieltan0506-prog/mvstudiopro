@@ -3,7 +3,8 @@
  *
  * - 用神合婚：两盘「喜什么」的交集里，有两盘原局都有（含藏干、同柱自合化出）的五行 → top；其余一律 effort。
  * - 互补合婚：a 旺的五行里有 b 喜的，且 b 旺的五行里有 a 喜的（双向成立）→ top；其余 effort。
- * - 硬配：两盘都带克配偶的结构且无制无化 → 成立，归 effort（成文附相处方式）；不成立不评等级。
+ * - 硬配：两盘都带克配偶的结构且无制无化 → 成立，归 effort（成文附相处方式）；只一方带 → 不成立，也归 effort（成文点出要留意的地方）；
+ *   两边都没有 → 不评等级。
  *   克配偶结构只认字面结构（相连才算作用：天干相邻、同柱上下、地支相邻；地支取本气）：
  *   男命：比劫（日主本身除外）克财；有官杀紧贴比劫为有制，有食伤同时紧贴两边为有化。
  *   女命：伤官克官杀；有印紧贴伤官为有制（印自己被紧贴的财克住则不算），有财同时紧贴两边为有化。
@@ -69,7 +70,12 @@ export type AuraSide = { likes: BaziMatchLikes; strong: BaziMatchStrong; presenc
 export function useGodAura(a: AuraSide, b: AuraSide): BaziMatchAuraItem {
   const shared = a.likes.elements.filter((el) => b.likes.elements.indexOf(el) >= 0 && presentIn(a.presence, el) && presentIn(b.presence, el));
   const top = shared.length > 0;
-  return { rule: "useGod", grade: top ? "top" : "effort", holds: top, sharedElements: shared, hintKey: top ? "useGod.top" : "useGod.effort" };
+  const weightIn = (likes: readonly Element[], other: AuraSide) => Object.fromEntries(likes.map((el) => [el, other.strong.weights[el] ?? 0])) as Partial<Record<Element, number>>;
+  return {
+    rule: "useGod", grade: top ? "top" : "effort", holds: top, sharedElements: shared,
+    aLikesWeightInB: weightIn(a.likes.elements, b), bLikesWeightInA: weightIn(b.likes.elements, a),
+    hintKey: top ? "useGod.top" : "useGod.effort",
+  };
 }
 
 export function complementAura(a: AuraSide, b: AuraSide): BaziMatchAuraItem {
@@ -81,8 +87,11 @@ export function complementAura(a: AuraSide, b: AuraSide): BaziMatchAuraItem {
 }
 
 export function hardMatchAura(a: AuraSide, b: AuraSide): BaziMatchAuraItem {
-  const both = !!a.spouseClash && !!b.spouseClash;
-  return { rule: "hardMatch", grade: both ? "effort" : null, holds: both, hintKey: both ? "hardMatch.both" : "hardMatch.none" };
+  const n = (a.spouseClash ? 1 : 0) + (b.spouseClash ? 1 : 0);
+  return {
+    rule: "hardMatch", grade: n ? "effort" : null, holds: n === 2,
+    hintKey: n === 2 ? "hardMatch.both" : n === 1 ? "hardMatch.oneSided" : "hardMatch.none",
+  };
 }
 
 export function auraOf(a: AuraSide, b: AuraSide): BaziMatchAuraItem[] {

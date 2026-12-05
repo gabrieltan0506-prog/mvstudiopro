@@ -220,12 +220,15 @@ export interface BaziMatchChartFacts {
 export type BaziMatchAuraRule = "useGod" | "complement" | "hardMatch";
 export interface BaziMatchAuraItem {
   rule: BaziMatchAuraRule;
-  /** 等级：useGod / complement 恒有；hardMatch 成立时为 effort，不成立时为 null（不评等级） */
+  /** 等级：useGod / complement 恒有；hardMatch 任一方带克配偶结构时为 effort，两边都没有时为 null（不评等级） */
   grade: BaziMatchGrade | null;
-  /** 是否成立（useGod/complement：成立 = 上等婚；hardMatch：成立 = 双方都带克配偶结构） */
+  /** 是否成立（useGod/complement：成立 = 上等婚；hardMatch：成立 = 双方都带克配偶结构；只一方带时 holds=false、grade=effort、hintKey=hardMatch.oneSided） */
   holds: boolean;
   /** useGod：两盘喜的交集里、两盘原局都有的五行 */
   sharedElements?: Element[];
+  /** useGod 的双向检查：a 喜的五行在 b 盘的地支本位分量、b 喜的在 a 盘的分量（悬殊时成文只写「一方更旺另一方」，不降级） */
+  aLikesWeightInB?: Partial<Record<Element, number>>;
+  bLikesWeightInA?: Partial<Record<Element, number>>;
   /** complement：a 旺的正是 b 喜的 / b 旺的正是 a 喜的 */
   aStrongFeedsB?: Element[];
   bStrongFeedsA?: Element[];
@@ -238,6 +241,7 @@ export type BaziMatchAuraHintKey =
   | "complement.top"
   | "complement.effort"
   | "hardMatch.both"
+  | "hardMatch.oneSided"
   | "hardMatch.none";
 
 /** 克配偶结构的种类 */
@@ -345,6 +349,7 @@ export const baziMatchRulesDataSchema = z.object({
     "complement.top": text,
     "complement.effort": text,
     "hardMatch.both": text,
+    "hardMatch.oneSided": text.optional(),
     "hardMatch.none": text.optional(),
   }),
   /** 十神对照：鍵为 BaziMatchTenGodPairKey（两个十神按 BAZI_MATCH_TEN_GODS 顺序排） */

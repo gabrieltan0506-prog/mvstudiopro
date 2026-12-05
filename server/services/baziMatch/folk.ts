@@ -95,9 +95,9 @@ export function judgeSameXun(p1: { stem: Stem; branch: Branch }, p2: { stem: Ste
 
 const REL_PLAIN_ZH: Record<BaziFolkRelation, string> = {
   六合: "相合", 五合: "相合", 相生: "五行相生", 六冲: "相冲", 相冲: "相冲", 六穿: "相穿", 相克: "五行相克",
-  比和: "五行相同，没有明显生克", 同支: "相同，没有明显生克", 同干: "相同，没有明显生克", 同旬: "在同一旬里", 不同旬: "不在同一旬",
+  比和: "五行相同", 同支: "相同", 同干: "相同", 同旬: "在同一旬里", 不同旬: "不在同一旬",
 };
-const VERDICT_TAIL_ZH: Record<BaziFolkVerdict, string> = { 合: "按民间说法算合", 平: "按民间说法不算合也不算冲", 不和: "按民间说法算不和" };
+const VERDICT_TAIL_ZH: Record<BaziFolkVerdict, string> = { 合: "按民间说法算合", 平: "按民间说法没有明显生克", 不和: "按民间说法算不和" };
 
 function reasonZh(method: BaziFolkMethod, a: string, b: string, v: Verdict): string {
   const what = { yearBranch: "属相", dayStem: "日主", dayBranch: "夫妻宫", sameXun: "日柱" }[method];
@@ -109,7 +109,9 @@ function reasonZh(method: BaziFolkMethod, a: string, b: string, v: Verdict): str
       : `两人日柱${a}在${xa}旬、${b}在${xb}旬，不在同一旬，${VERDICT_TAIL_ZH[v.verdict]}`;
   }
   const show = method === "yearBranch" ? `${a}${ZODIAC_ZH[a as Branch]}、${b}${ZODIAC_ZH[b as Branch]}` : `${a}、${b}`;
-  return `两人${what}${show}${REL_PLAIN_ZH[v.relation]}，${VERDICT_TAIL_ZH[v.verdict]}`;
+  // 属相本气相克而判「平」的：不说相克，只说不冲不穿
+  const rel = v.verdict === "平" && v.relation === "相克" ? "不冲不穿" : REL_PLAIN_ZH[v.relation];
+  return `两人${what}${show}${rel}，${VERDICT_TAIL_ZH[v.verdict]}`;
 }
 
 const ZODIAC_ZH: Record<Branch, string> = {

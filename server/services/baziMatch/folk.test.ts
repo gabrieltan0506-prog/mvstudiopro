@@ -78,5 +78,10 @@ describe("folkMatch", () => {
     expect(items.map((i) => i.verdict)).toEqual(["合", "合", "不和", "合"]);
     expect(items[0]!.reasonZh).toContain("午（马）");
     for (const i of items) expect(i.reasonZh).not.toMatch(/较|必|一定/);
+    const flat = folkMatch(
+      { year: { stem: "甲", branch: "寅" }, day: { stem: "甲", branch: "子" } },
+      { year: { stem: "丙", branch: "辰" }, day: { stem: "乙", branch: "亥" } },
+    );
+    expect(flat[0]!.reasonZh).toBe("两人属相寅（虎）、辰（龙）不冲不穿，按民间说法没有明显生克");
   });
 });

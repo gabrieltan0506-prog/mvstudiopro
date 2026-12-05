@@ -16,6 +16,9 @@ const side = (likes: Element[], strong: Element[], present: Element[] = ALL, cla
 describe("用神合婚", () => {
   it("喜的有交集且两盘原局都有 → 上等婚", () => {
     expect(useGodAura(side(["木", "火"], []), side(["火"], []))).toMatchObject({ grade: "top", holds: true, sharedElements: ["火"], hintKey: "useGod.top" });
+    const w = side(["火"], []);
+    w.strong.weights.火 = 48;
+    expect(useGodAura(side(["火"], []), w).aLikesWeightInB).toEqual({ 火: 48 });
   });
   it("喜的相同但有一盘原局没有 → 需要努力经营", () => {
     expect(useGodAura(side(["火"], [], ["木", "火"]), side(["火"], [], ["木"]))).toMatchObject({ grade: "effort", holds: false, sharedElements: [] });
@@ -38,8 +41,11 @@ describe("硬配", () => {
   it("两盘都带克配偶结构 → 成立，归需要努力经营", () => {
     expect(hardMatchAura(side([], [], ALL, true), side([], [], ALL, true))).toMatchObject({ grade: "effort", holds: true, hintKey: "hardMatch.both" });
   });
-  it("只一方或都没有 → 不成立、不评等级", () => {
-    expect(hardMatchAura(side([], [], ALL, true), side([], []))).toMatchObject({ grade: null, holds: false, hintKey: "hardMatch.none" });
+  it("只一方带 → 不成立，仍归需要努力经营", () => {
+    expect(hardMatchAura(side([], [], ALL, true), side([], []))).toMatchObject({ grade: "effort", holds: false, hintKey: "hardMatch.oneSided" });
+  });
+  it("两边都没有 → 不评等级", () => {
+    expect(hardMatchAura(side([], []), side([], []))).toMatchObject({ grade: null, holds: false, hintKey: "hardMatch.none" });
   });
   it("等级词只有上等婚 / 需要努力经营", () => {
     for (const x of auraOf(side(["木"], ["金"]), side(["金"], ["木"]))) expect([null, "top", "effort"]).toContain(x.grade);
