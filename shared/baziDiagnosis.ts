@@ -11,6 +11,11 @@ import { z } from "zod";
 /** 六个勾选项（顺序即界面顺序） */
 export const BAZI_TOPICS = ["relationship", "wealth", "career", "health", "elders", "children"] as const;
 export type BaziTopic = (typeof BAZI_TOPICS)[number];
+/** 报告里分项的先后：子女紧接在感情之后（站长 2026-12-05）。勾选框的顺序仍按 BAZI_TOPICS。 */
+export const BAZI_SECTION_ORDER: readonly BaziTopic[] = ["relationship", "children", "wealth", "career", "health", "elders"];
+export function orderBaziSectionTopics(topics: readonly BaziTopic[]): BaziTopic[] {
+  return [...topics].sort((a, b) => BAZI_SECTION_ORDER.indexOf(a) - BAZI_SECTION_ORDER.indexOf(b));
+}
 export const BAZI_TOPIC_LABEL_ZH: Record<BaziTopic, string> = {
   relationship: "感情",
   wealth: "财运",
@@ -609,7 +614,7 @@ export function isBaziDistinctive(key: string): boolean {
 export const BAZI_DISTINCTIVE_LABEL_ZH = "特有";
 /** 报告开头的一句固定说明 */
 export const BAZI_DISTINCTIVE_NOTE_ZH =
-  "标有「特有」的，是这份报告独有的看法：出处、源头、护卫、暗合、自合、家里家外、体库用库、做功路线、承载与贵点、地支本位的力量、应期。别处不这样看。";
+  "标有「特有」的，是这份报告独有的看法：出处、源头、护卫、暗合、自合、家里家外、体库用库、做功路线、承载与贵点、地支本位的力量、应期。";
 
 /**
  * 正文里的亮点 / 警告记号：成文时用这两对记号把关键句包住，版式层渲染成「亮点橙色、警告红色，粗体加底线」。
