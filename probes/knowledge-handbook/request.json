@@ -1,5 +1,9 @@
 {
-  "id": "match-upload-keygen-1205",
-  "action": "keygen",
-  "machine": "7812595b294778"
+  "id": "match-upload-prep-1205",
+  "action": "prepare",
+  "script": "probes/bazi-match-rules-upload/entry.mts",
+  "machine": "7812595b294778",
+  "config": { "sha256": "43dae83b0b610ecc03f7e06b22b4e1a1bd695532e6892373c0d715fb92cdab14", "versionName": "match-rules-2026-12-06-v1.json" },
+  "inputs": [{ "ref": "inputs/bazi-match-1205", "name": "match.json" }],
+  "collect": ["result.json"]
 }
