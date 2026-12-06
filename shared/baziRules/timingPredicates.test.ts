@@ -103,7 +103,11 @@ describe("pending / pendingRelease", () => {
   it("原局「待」", () => {
     expect(ok("pending", ctxA, { kinds: ["combined"], target: { positions: ["day"], kind: "stem" }, partner: { positions: ["hour"] } })).toBe(true);
     expect(ok("pending", ctxA, { kinds: ["clashed"], target: { chars: ["子"] } })).toBe(true);
-    expect(ok("pending", ctxA, { kinds: ["void"], target: { positions: ["year"] } })).toBe(true);
+    // 空亡不作依据（1.11.0 起）：原局「待」里照旧算出这一条，谓词不认，证据里也不出现
+    expect(ctxA.chart.natal.pending.some((p) => p.kind === "void" && p.target.position === "year")).toBe(true);
+    const v = run("pending", ctxA, { kinds: ["void"], target: { positions: ["year"] } });
+    expect(v.ok).toBe(false);
+    expect(v.evidenceZh.join("|")).not.toContain("空亡");
     expect(ok("pending", ctxA, { kinds: ["entombed"] })).toBe(false);
   });
   it("临绝依赖十二长生：须显式允许", () => {
@@ -217,8 +221,8 @@ describe("relation.combineEffects：卯戌合（1.6.0，主体系，负责人确
     expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
     expect(ok("relation", strong, { types: ["sixCombine"], combineEffects: ["woodControlsEarth"] })).toBe(true);
     const even = { chart: chartOf(["甲子", "丁卯", "丙辰", "戊戌"], "male") };
-    // 此盘卯戌隔一柱、卯与相邻的辰另有半会 → 力弱（站长 2026-12-04：相邻优先），缺省不认，includeIneffective 才看
-    expect(ok("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toBe(false);
+    // 此盘卯戌隔一柱；卯与相邻的辰只是同方两字相连——没有力量，不算「另有合」，不把卯戌合压成力弱（1.11.0 起），所以照常比力量
+    expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"] })).toThrow(BaziUndeterminedError);
     expect(() => run("relation", even, { types: ["sixCombine"], combineEffects: ["fireBoost"], includeIneffective: true })).toThrow(BaziUndeterminedError);
     // 不给 combineEffects 时卯戌合照常算六合（合照列，不论化）
     expect(ok("relation", even, { types: ["sixCombine"], includeIneffective: true })).toBe(true);

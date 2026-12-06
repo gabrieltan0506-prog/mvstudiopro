@@ -715,20 +715,21 @@ describe("成文校验", () => {
     const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["relationship"], chart, summary, years, background: [], byTopic: new Map() });
     expect(fp.chart.elementPlacements).toHaveLength(5);
     expect(fp.chart.branchForce).toHaveLength(4);
-    expect(Array.isArray(fp.chart.combinedElements)).toBe(true);
+    // 合不论化（1.11.0 起）：成文输入里不再有相合化出的五行；五行落点只有字面的字
+    expect("combinedElements" in fp.chart).toBe(false);
+    expect("stemCombineElements" in fp.chart).toBe(false);
+    expect(fp.chart.elementPlacements.every((x) => !("combinedZh" in x))).toBe(true);
     expect(buildFrameInstructions()).toContain("好坏都写");
     expect(buildFrameInstructions()).toContain("此路不得");
-    expect(buildFrameInstructions()).toContain("合化出的五行算原局有");
+    expect(buildFrameInstructions()).toContain("合不论化");
+    expect(buildFrameInstructions()).not.toContain("合化出的五行算原局有");
     expect(buildFrameInstructions()).toContain("chart.guardians");
     expect(buildFrameInstructions()).toContain("伤官配印");
     expect(buildFrameInstructions()).toContain("枭神夺食");
     expect(Array.isArray(fp.chart.yinFood)).toBe(true);
-    expect(Array.isArray(fp.chart.stemCombineElements)).toBe(true);
-    expect(fp.chart.stemCombineElements.every((x: string) => x.endsWith("（会受大运流年影响）"))).toBe(true);
     expect(buildFrameInstructions()).toContain("化解法另详析");
     expect(buildFrameInstructions()).toContain("护卫");
-    expect(buildFrameInstructions()).toContain("会受大运流年影响");
-    expect(Array.isArray(fp.chart.guardians)).toBe(true);
+    expect(buildFrameInstructions()).not.toContain("会受大运流年影响");
     const fctx = { chart, years, summary, span: "year3" as const, topics: ["relationship" as const] };
     const o = goodOutput(fp as AnyPayload) as AnyPayload;
     const card = (t: string) => ({ titleZh: t, textZh: `${t}的说明。关键在这里。`, keyZh: "关键在这里" });

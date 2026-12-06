@@ -354,7 +354,7 @@ export interface BranchRelation {
   harmWeight?: "light" | "normal";
   harmWeightNote?: string;
   /**
-   * 隔一柱的合力弱（站长 2026-12-04：地支相合相邻优先）：原局隔一柱的六合 / 半合 / 半会，其中一字与相邻地支另有合时，
+   * 隔一柱的合力弱（站长 2026-12-04：地支相合相邻优先）：原局隔一柱的六合 / 半合，其中一字与相邻地支另有合（六合 / 半合 / 三合；同方两字相连不算）时，
    * 相邻的优先，这一合只作轻微倾向——规则判断不当作强合用，结构表标「隔一柱，力弱」
    */
   weak?: boolean;
@@ -892,9 +892,12 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
   return mapped;
 }
 
-const PAIR_COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "halfCombine", "halfDirectional"];
+const PAIR_COMBINE_TYPES: readonly BranchRelationType[] = ["sixCombine", "halfCombine"];
 
-/** 地支相合相邻优先（站长 2026-12-04）：隔一柱的两字合，其中一字与相邻原局地支另有合（六合 / 半合 / 半会 / 三合）时标力弱 */
+/**
+ * 地支相合相邻优先（站长 2026-12-04）：隔一柱的两字合，其中一字与相邻原局地支另有合（六合 / 半合 / 三合）时标力弱。
+ * 1.11.0 起：三会、半会没有力量，只有合有力量——同方两字相连不算「另有合」，不抢先、不把别的合压成力弱；它自己也不标强弱。
+ */
 function markGap1CombinesPreempted(list: BranchRelation[]): void {
   const natalOnly = (r: BranchRelation) => r.members.every((m) => isNatalPosition(m.position));
   for (const r of list) {
@@ -904,8 +907,7 @@ function markGap1CombinesPreempted(list: BranchRelation[]): void {
         && x.members.some((y) => y.position === m.position));
       if (!rival) continue;
       const other = rival.members.filter((y) => y.position !== m.position).map((y) => y.char).join("");
-      // 报告不写三会、半会（1.10.2 起口径调整）：抢先的是同方两字相连时，说明文字只写「相连」，不出现这一类的名称
-      const rivalZh = DIRECTIONAL_RELATION_TYPES.indexOf(rival.type) >= 0 ? "相连" : `另有${rival.name}`;
+      const rivalZh = `另有${rival.name}`;
       r.weak = true;
       // 其中一字在月令：仍有力量，这一合不稳定（时合时散），不写成没有（站长 2026-12-05 定案）
       if (r.members.some((y) => y.position === "month")) {

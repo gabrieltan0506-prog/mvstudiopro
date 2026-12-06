@@ -39,6 +39,8 @@ export * from "./pending";
 export * from "./strength";
 export * from "./timingSignals";
 export * from "./combineElements";
+export * from "./combineReading";
+export * from "./foodWealth";
 export * from "./guardian";
 export * from "./yinFood";
 export * from "./fromTomb";

@@ -5,12 +5,12 @@ import { carrierLikes, chartLikes, elementPresence, elementWeights, gainToolLike
 import { FEMALE_A, FEMALE_B, MALE_A, MALE_B, MALE_C } from "./testCharts";
 
 describe("喜什么（取自做功）", () => {
-  it("得财工具字 + 承载 + 贵点三处取并集，依据逐条带上", () => {
+  it("得财工具字 + 承载（+ 引擎给的贵点组）取并集，依据逐条带上；合不论化，自合不再据化出的五行当贵点", () => {
     const c = buildMatchChart(MALE_A); // 戊辰 壬戌 辛酉 辛卯
     expect(gainToolLikes(c).map((r) => `${r.positionZh}${r.char}${r.element}`)).toEqual(["日支酉金", "时干辛金"]);
     expect(carrierLikes(c).map((r) => `${r.positionZh}${r.char}`)).toEqual(["日支本气酉"]);
-    expect(nobleLikes(c)).toEqual([{ element: "火", basis: "noble", char: "戌中丁", positionZh: "月柱自合" }]);
-    expect(chartLikes(c).elements).toEqual(["火", "金"]);
+    expect(nobleLikes(c)).toEqual([]);
+    expect(chartLikes(c).elements).toEqual(["金"]);
   });
   it("日主本身不当工具；家里没有根、印时才取外面的承载", () => {
     const c = buildMatchChart(MALE_B); // 癸酉 戊午 辛酉 壬辰
@@ -18,22 +18,24 @@ describe("喜什么（取自做功）", () => {
     expect(carrierLikes(c).map((r) => r.positionZh)).toEqual(["日支本气", "时支本气"]);
     expect(chartLikes(c).elements).toEqual(["土", "金"]);
   });
-  it("没有合化出财官的自合就没有贵点", () => {
+  it("没有贵点组就没有贵点依据", () => {
     expect(nobleLikes(buildMatchChart(FEMALE_B))).toEqual([]);
   });
-  it("抽出 nobleCombinesOf 后，护神查找照旧以它为贵点组", () => {
+  it("合不论化：盘里有自合，引擎也不给贵点组与护神", () => {
     const c = buildMatchChart(MALE_A);
-    expect(nobleCombinesOf(c).map((n) => `${n.noble.labelZh}/${n.nobleKind}`)).toEqual(["壬戌自合（壬合戌中丁）化木/财"]);
-    for (const g of findNobleGuardians(c)) expect(nobleCombinesOf(c).some((n) => n.noble === g.noble || n.noble.labelZh === g.noble.labelZh)).toBe(true);
+    expect(c.natal.selfCombines.some((s) => s.ganzhi === "壬戌")).toBe(true);
+    expect(nobleCombinesOf(c)).toEqual([]);
+    expect(findNobleGuardians(c)).toEqual([]);
   });
 });
 
 describe("原局有", () => {
-  it("透 > 本 > 化 > 藏；同柱自合化出的算有", () => {
+  it("透 > 本 > 藏；只按字面的字，自合不另记（合不论化）", () => {
     const p = elementPresence(buildMatchChart(MALE_A));
     const st = Object.fromEntries(p.map((x) => [x.element, x.state]));
     expect(st).toEqual({ 木: "本", 火: "藏", 土: "透", 金: "透", 水: "透" });
-    expect(p.find((x) => x.element === "木")!.whereZh).toContain("壬戌自合（壬合戌中丁）化木");
+    expect(p.some((x) => x.state === "化")).toBe(false);
+    expect(p.flatMap((x) => x.whereZh).some((w) => w.includes("自合") || w.includes("化"))).toBe(false);
   });
   it("只在藏干的标「藏」，仍算有", () => {
     const p = elementPresence(buildMatchChart(MALE_B));

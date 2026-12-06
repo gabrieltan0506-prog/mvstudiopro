@@ -34,15 +34,15 @@ import { BAZI_MARK_RULE_ZH, normalizeWording, sanitizeMarks, stripMarks } from "
 import { SOURCE_GUARD_INSTRUCTIONS_ZH, SOURCE_GUARD_SHAPE_ZH, acceptSourceGuard, sourceGuardOutputSchema, withOriginUse, sourceGuardPayload, sourceGuardRowsOf, type SourceGuardRow } from "./sourceGuard";
 import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
-import { branchForceBars, combinedFromStructure, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
+import { branchForceBars, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
-import { findNobleGuardians, guardOfStem, guardianHurtsInYear, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
+import { findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
 
 const FRAME_RULES = `【硬规矩】
-A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运；natalStructure：原局结构表，已把天干合冲克、地支六合三合半合拱、暗合、自合、刑冲穿破、禄刃、墓库开闭、空亡逐条列好，标明家里家外、是否隔位、是否生效）与命中结论（backgroundHits、topicDigest）成文；提到任何干支关系（合、冲、刑、穿、破、暗合、自合、拱、克）都必须是 natalStructure 或 chart.years 岁运里列出的，写法照它（如「巳申合」「子巳暗合」），不得自己推出表里没有的关系；不得写三会、半会（见成文口径第 9 条）；地支相穿：子未、申亥两组写「穿（害）」（如「子未穿（害）」「申亥穿（害）」，同一段第一次出现带括号即可，之后可只写「穿」）；丑午、酉戌、卯辰、寅巳只写「穿」，不写「害」。表里标「原局不作用」「条件待判」的，不要当成已经起作用来写；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
+A. 你是「命理细断」报告的撰稿人，不是断命的人。只能依据输入里的盘面事实（chart：四柱、十神、藏干、纳音、原局关系、五行计数、大运；natalStructure：原局结构表，已把天干合冲克、地支六合三合半合拱、暗合、自合、刑冲穿破、禄刃、墓库开闭逐条列好，标明家里家外、是否隔位、是否生效）与命中结论（backgroundHits、topicDigest）成文；提到任何干支关系（合、冲、刑、穿、破、暗合、自合、拱、克）都必须是 natalStructure 或 chart.years 岁运里列出的，写法照它（如「巳申合」「子巳暗合」），不得自己推出表里没有的关系；不得写三会、半会（见成文口径第 9 条）；地支相穿：子未、申亥两组写「穿（害）」（如「子未穿（害）」「申亥穿（害）」，同一段第一次出现带括号即可，之后可只写「穿」）；丑午、酉戌、卯辰、寅巳只写「穿」，不写「害」。表里标「原局不作用」「条件待判」的，不要当成已经起作用来写；不得引入输入之外的断语、吉凶判断或民俗说法，不得自行推算。一步大运分前后五年：提到大运时按 chart.years[].luckHalfZh 说清是这步运的前五年还是后五年，没有这个字段就只说这步大运。
 B. 没有依据的就少写或不写：表格可以只有一两行甚至为空数组，不要为凑数编内容。
 C. 每一行 / 每一张卡的 basisZh 必须落在盘面上的具体字（如「月柱甲寅 · 食神」「日支戌 · 财库」），引用了命中结论的在 hitIds 填 id（只能取输入里出现过的 id），否则写空数组。
 D. 不出现任何人名、机构名、软件、技术或工具名词；不写「规则」「命中」「系统」「数据」这类字眼。
@@ -71,17 +71,17 @@ ${FRAME_RULES}
    - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
      strong「旺点：力气最大的位置」——落到地支位置（月支、时支是两大旺位，见 chart.branchForce），说这两处放的是什么、彼此有没有关系；
-     noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被合走）；chart.combinedElements 不为空时（同柱自合化出某五行，如「丙戌自合 · 丙辛化水」），优先考虑把这条合列为贵点——合化出来的财官印往往是这张盘的贵气所在。
-   - 天干五合（不同柱的两干相合）化出的五行（chart.stemCombineElements）不算原局有：可以提，但要写明「（会受大运流年影响）」，不能写成原局有这一行，也不能拿它说「不缺」；原局层只写自合。
-   - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。合化出的五行算原局有（只认同柱自合）：combinedZh 不为空的，要点明它从哪个自合来、在家外还是家里、对财、官、婚缘的意义，不得写成「缺」；只有字面个数 count 为 0 且 combinedZh 也为空（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死。
+     noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被冲、被穿）。
+   - 合不论化：自合、天干五合都只写「谁合谁」和情意，不写化出什么五行，不写「化水」「化出财」这类话，也不拿相合去说某一行「不缺」。chart.combineAffections 不为空时（原局的自合、天干五合，已按十神写成「印合伤官，合则有情」这样的说法），照它写；自合只论天干得到、合住坐下的那个字；带「只讲贵气」说明的（印与食伤同柱自合），只写学问、谈吐、名声这一面的贵气，不当作财路，不写「自合得财」。
+   - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。只按字面的字算（天干、地支本气、地支所藏）：字面个数 count 为 0 的（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死；不得拿自合、天干五合说这一行「合出来了」「不算缺」。
 5. workings「做功 · 得财官的方式」——这一节好坏都写：每个动作既写得到什么，也写毛病在哪。
    - insights 做功四段（一般人看不出来的四件事）：三到四条，每条 titleZh 小标题（≤14 字，如「子巳暗合在做什么」「饭碗放在谁家」「家里的钱怎么来」「名分怎么合来」），textZh 三五句大白话（≤260 字），先说这条结构让你得到什么，再说它的毛病（被冲、被穿、被合走、没有根、在家外要靠人……），keyZh 取 textZh 里最要紧的一句原文；
-   - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 化 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
+   - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一；相合不写成「化」），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
-   - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点，尤其是以干支自合方式合制、又合化出财官的（如丙戌自合丙辛化水）；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。
+   - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。印与食伤是相合（自合或天干五合）的，两面都写：好的一面，才华被文凭、规矩管着，用在正路上；要留意的一面，才华被压一下，说话留余地——不写「印被合走」。
    - 护神（源头）：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干，称「护神（源头）」，生它的字叫源头），行文一律写「护神（源头）」；写贵点时点出源头（生它的字）与护卫（它生出来、能制克来伤它之字的字，如丙的护卫是戊己）各是谁（照 chart.guardians 的「源头」「护卫」写），护卫透在原局天干的，来克也被挡住、只写轻微；在 insights 或 noblePoints / pointCards.noble 里点出护神（源头）是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
-   - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，合化也没有化出）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死；字面没有、但由同柱自合化出的五行（chart.combinedElements）不算缺，要写它从哪个合化来、在家里还是家外。
-6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外化成财」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
+   - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，只按字面的字算）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死。
+6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
 ${SOURCE_GUARD_INSTRUCTIONS_ZH}
 
 【输出 JSON 形状】
@@ -170,7 +170,8 @@ export function buildFramePayload(args: {
   const brief = (h: ReturnType<typeof hitViewsFor>[number]) => ({ id: h.id, periodZh: h.years === null ? "原局" : yearsRangeZh(h.years), conclusionZh: h.conclusionZh, evidenceZh: h.evidenceZh });
   const side = (names: readonly ("year" | "month" | "day" | "hour")[]) => names.map((n) => ({ name: PILLAR_ZH[n], ganzhi: args.chart.pillars[n].ganzhi }));
   const natalStructure = buildNatalStructure(args.chart);
-  const combined = combinedFromStructure(natalStructure);
+  const affections = natalCombineAffections(args.chart).map((a) => `${a.labelZh}${a.noteZh ? `；${a.noteZh}` : ""}`);
+  const guardians = guardiansZh(args.chart, args.years.map((y) => y.year), args.timing);
   const sourceGuard = sourceGuardPayload(args.sourceGuardRows ?? sourceGuardRowsOf(args.chart));
   const gainTools = gainToolLinesZh(gainToolsFactsOf(args.chart));
   return {
@@ -187,17 +188,16 @@ export function buildFramePayload(args: {
       // 原局结构表（函数生成，逐条列全；正文提到的关系只能取自这里或岁运）
       natalStructure: natalStructureLinesZh(natalStructure),
       elementCounts: elementCounts(args.chart),
-      // 五行各落在哪（含藏干；count 为字面个数，combinedZh 为自合 / 天干五合化出这一行的合）与原局缺的五行（合化也没有才算缺）；
+      // 五行各落在哪（含藏干；count 为字面个数）与原局缺的五行（字面一个都没有才算缺；合不论化，相合不另计）；
       // 地支位置的力气；家外家里按十神类别的计数（报告图表同一来源）
-      elementPlacements: elementPlacements(pillarsOf(args.chart), combined).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh, combinedZh: x.combinedZh })),
-      combinedElements: combined.map((c) => `${c.labelZh}（${c.sideZh}）`),
-      // 天干五合化出的五行（站长 2026-12-04：不算原局有；可以提，要标「会受大运流年影响」）
-      stemCombineElements: natalStructure.groups.filter((g) => g.key === "stemCombine").flatMap((g) => g.rows).map((r) => /^(.)(.)合（([木火土金水])）/.exec(r.labelZh)).filter((m): m is RegExpExecArray => !!m).map((m) => `${m[1]}${m[2]}合化${m[3]}（会受大运流年影响）`),
-      // 护神：贵点组（合化出财官）旁边生它的天干；时段内哪年哪个天干来克（受伤）或合（可能受伤）
-      guardians: guardiansZh(args.chart, args.years.map((y) => y.year), args.timing),
+      elementPlacements: elementPlacements(pillarsOf(args.chart)).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh })),
+      // 原局的自合、天干五合：只给情意描述（「印合伤官，合则有情」），不给化出的五行
+      ...(affections.length ? { combineAffections: affections } : {}),
+      // 护神：引擎给了才下发（1.11.0 起合不论化，贵点组为空，一般没有）
+      ...(guardians.length ? { guardians } : {}),
       // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）
       yinFood: yinFoodOf(args.chart).map((c) => c.reasonZh),
-      missingElements: missingElements(pillarsOf(args.chart), combined),
+      missingElements: missingElements(pillarsOf(args.chart)),
       // 源头 · 护卫（站长 2026-12-05）：自身、财、官、印各自的出处、源头与护卫，引擎判好（出处按家里 / 外面归边；源头分有、弱、藏、缺；护卫是它生出来的字，在八个字里就算）
       ...(sourceGuard.length ? { sourceGuard } : {}),
       // 得财得官的途径（站长 2026-12-05）：引擎按合 / 生 / 克 / 穿 / 开库逐条判好成不成立、得多少；正文照此写，不得自编

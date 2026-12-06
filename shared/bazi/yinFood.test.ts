@@ -37,7 +37,7 @@ describe("伤官配印 / 枭神夺食", () => {
 
   it("路线图：自合那条合线标「伤官配印」；印制食伤另画一条克线标「枭神夺食」", () => {
     const rh = buildWorkingsRoute({ year: "丙戌", month: "甲午", day: "戊寅", hour: "丁巳" }, buildNatalStructure(H), null);
-    expect(rh.edges.find((e) => e.source === "selfCombine")!.labelZh).toBe("丙戌自合 · 丙辛化水 · 伤官配印");
+    expect(rh.edges.find((e) => e.source === "selfCombine")!.labelZh).toBe("丙戌自合 · 印合伤官 · 伤官配印");
     const rk = buildWorkingsRoute({ year: "壬辰", month: "丙午", day: "甲辰", hour: "丙寅" }, buildNatalStructure(K), null);
     const ke = rk.edges.find((e) => e.source === "yinFood")!;
     expect(ke.kind).toBe("ke");

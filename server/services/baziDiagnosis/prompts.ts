@@ -5,7 +5,7 @@
  * 警示口径（站长原话）：soften 命中必须进 warnings，讲清哪方面、大约哪个时段、怎么防；措辞婉转，但不省略、不淡化。
  * 站长专属（adminOnly）命中只在「管理员本人 + includeAdminOnly」时才进输入与提示词；其余情况提示词里连这一段都没有。
  */
-import type { BaziChart, YearContext } from "../../../shared/bazi";
+import { foodWealthArrivals, foodWealthLinesZh, yearStemCombineReadings, type BaziChart, type YearContext } from "../../../shared/bazi";
 import { BAZI_MARK_RULE_ZH } from "./marks";
 import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziSpan, type BaziTopic } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
@@ -106,6 +106,7 @@ export function buildTopicInstructions(opts: {
    - 一步大运分前后五年：提到大运时，按 luckHits[].luckHalfZh 与 yearHits[].luckHalfZh 说清是「这步运的前五年」还是「这步运的后五年」（可以写成「这步运的前五年……」），没有这个字段就只说「这步大运」；不要自己推算是哪一半；
    - 该年 hits、luckHitIds、natalHits 都为空时，textZh 必须写「${BAZI_NO_SIGNAL_SENTENCE}」；
    - 年份条目的 hitIds 只能引用 natalHits、该年的 luckHitIds 或该年自己的 hits，不得引用别的年份的 id；
+   - 该年有 flowFactsZh 时（岁运天干与原局天干相合的读法、岁运食伤来生财算不算，已经判好）：写到这一年的这类事要照它写，不得写反——标「不算食伤生财」的不写成得财，标了好坏两面的两面都写。它只管怎么写，不单独当作这一年有事的依据；
    - 各年开头别用同一个句式。`]),
     ...(future ? [] : [`yearScores：年度强度条，年份同样恰好是 spanYears 每年一条。score 是 0–100 的整数，只表示这几年之间相对的强弱（不是绝对分）；level 与 score 必须对应：${LEVEL_RANGE_TEXT}。分值、档位要和你在 years 里写的话对得上（说顺的年份不能给弱档，提醒要防的年份不能给强档）；某年 hits、luckHitIds、natalHits 都为空时 level 必须是 steady。tagZh 两三个字（如「最顺」「有变」「守住」）。`]),
     // 加购逐月时，窗口卡由逐月结果用代码挑，这里不要求
@@ -182,6 +183,26 @@ function yearsBrief(years: YearContext[], luckPeriods?: ReadonlyMap<number, Luck
   return years.map((y) => ({ year: y.year, ganzhi: y.annual.ganzhi, luckGanzhi: activeLuckOf(y)?.ganzhi ?? null, ...luckHalfZhOf(luckPeriods, y.year), beforeFirstLuck: y.beforeFirstLuck }));
 }
 
+/** 各年的岁运判定只附在这两项（相合的读法说的是单位、项目、进账；食伤生财说的是财） */
+const FLOW_FACT_TOPICS: readonly BaziTopic[] = ["wealth", "career"];
+
+/**
+ * 某年岁运的判定行（引擎判好）：岁运天干与原局天干相合的读法、岁运食伤来生财算不算（待定的不下发）。
+ * 引擎抛错时不给（不让整单失败）。
+ */
+export function flowFactsOf(chart: BaziChart | undefined, topic: BaziTopic, y: YearContext, natalOnly = false): { flowFactsZh?: string[] } {
+  if (!chart || natalOnly || FLOW_FACT_TOPICS.indexOf(topic) < 0) return {};
+  try {
+    const lines = [
+      ...yearStemCombineReadings(chart, y).map((r) => r.lineZh),
+      ...foodWealthLinesZh(foodWealthArrivals(chart, y)),
+    ];
+    return lines.length ? { flowFactsZh: lines } : {};
+  } catch {
+    return {};
+  }
+}
+
 export type TopicPayload = ReturnType<typeof buildTopicPayload>;
 
 /** 应期点进成文输入的样子：时间字段照抄，eventZh / reasonZh 是草稿，要点给模型依据 */
@@ -226,6 +247,8 @@ export function buildTopicPayload(args: {
   singleStage?: BaziSingleStage;
   /** 只给原局依据、不给应期点（子女按「将来的孩子」写时） */
   natalOnly?: boolean;
+  /** 排盘（给了才在财运、事业两项的各年里附 flowFactsZh：岁运相合的读法与食伤生财的判定） */
+  chart?: BaziChart;
 }) {
   const spanYears = args.years.map((y) => y.year);
   // 站长专属的点只在管理员本人 + includeAdminOnly 时进输入（合成时已过滤，这里再兜一道）
@@ -243,6 +266,7 @@ export function buildTopicPayload(args: {
     hits: visible.filter((h) => h.luckGanzhi === undefined && h.years !== null && h.years.includes(y.year)).map(brief),
     luckHitIds: luckHits.filter((h) => h.years!.includes(y.year)).map((h) => h.id),
     relationsZh: externalRelationLinesZh(y),
+    ...flowFactsOf(args.chart, args.topic, y, !!args.natalOnly),
   }));
   return {
     task: `撰写「${BAZI_TOPIC_LABEL_ZH[args.topic]}」一项的诊断段落，只输出 JSON`,

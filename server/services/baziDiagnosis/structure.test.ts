@@ -19,14 +19,14 @@ import { buildNatalStructure, buildRelationIndex, natalStructureLinesZh } from "
 import { cleanRelationText, relationMentions, stripUnknownRelationSentences, unknownRelationMentions } from "./validate";
 
 const groupOf = (s: ReturnType<typeof buildNatalStructure>, key: string) => s.groups.find((g) => g.key === key)!;
-const ALL_KEYS = ["hiddenCombine", "selfCombine", "stemCombine", "stemClash", "sixCombine", "tripleCombine", "arch", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "void", "echo"];
+const ALL_KEYS = ["hiddenCombine", "selfCombine", "stemCombine", "stemClash", "sixCombine", "tripleCombine", "arch", "punishment", "clash", "harm", "destruction", "luRen", "tomb", "echo"];
 
 /*
  * 两张虚构盘（自编四柱，合五虎遁、五鼠遁；不取自任何真人或教学命例）：
  *   chartA 戊午 癸亥 庚寅 己卯（男）：戊癸合、己克癸；亥寅合、午寅半合、亥卯半合（寅卯同方相连，不列）；午亥暗合；卯午破；
  *          戊见午、癸见亥、己见午（禄 / 羊刃）；日空午未（年支午落空）；无辰戌丑未、无自合、无刑冲穿。
  *   chartB 丙戌 辛丑 壬午 丁未（男）：丙辛合、壬丁合、丙壬冲、丁克辛；戌丑未三刑、丑未冲、丑午穿、戌午半合、午未合（午未同方，不另列）；
- *          丙戌、壬午自合；丙见午、丁见午；年空午未（日支午、时支未落空）；戌丑（家外）、未（家里）三库。
+ *          丙戌、壬午自合；丙见午、丁见午；戌丑（家外）、未（家里）三库。
  */
 const LUCK_A = [{ ganzhi: "丙寅", startYear: 2022 }];
 
@@ -62,16 +62,18 @@ describe("原局结构表", () => {
     expect(s.groups.some((g) => g.key === "directional")).toBe(false);
     expect(JSON.stringify(s)).not.toMatch(/三会|半会|三會|半會/);
     expect(groupOf(s, "stemCombine").rows).toEqual([
-      expect.objectContaining({ labelZh: "戊癸合（火）", membersZh: "年干戊 · 月干癸", sideZh: "家外", distanceZh: "相邻", statusZh: "生效" }),
+      expect.objectContaining({ labelZh: "戊癸合", membersZh: "年干戊 · 月干癸", sideZh: "家外", distanceZh: "相邻", statusZh: "生效" }),
     ]);
     // 天干相克不单列（常有相生的字居中通过去），相冲才列
     expect(groupOf(s, "stemClash").rows).toEqual([]);
     // 午卯在年支、时支，隔两位原局不作用：不进结构表（类别照列，写「无」）
     expect(groupOf(s, "destruction").rows).toEqual([]);
     expect(natalStructureLinesZh(s)).toContain("破：无");
-    expect(groupOf(s, "void").rows).toEqual([
-      expect.objectContaining({ labelZh: "日空（甲申旬）午未", membersZh: "年支午落空", sideZh: "家外" }),
-    ]);
+    // 空亡不列（1.11.0 起）：引擎内部照算（年支午在日柱的旬空里），结构表与成文输入里都不出现
+    expect(chartA.natal.void.find((v) => v.basis === "day")!.hits.map((h) => h.position)).toEqual(["year"]);
+    expect(s.groups.some((g) => g.key === "void")).toBe(false);
+    expect(JSON.stringify(s)).not.toMatch(/空亡|落空|旬空|日空|年空/);
+    expect(natalStructureLinesZh(s).join("\n")).not.toMatch(/空亡|落空/);
     // 禄 = 同五行地支（含刃），戊己随火；阴干刃按逆行（癸刃在亥）；不是通行十干禄的注明按课程口径（站长 2026-12-04）
     expect(groupOf(s, "luRen").rows.map((r) => [r.labelZh, r.membersZh, r.sideZh])).toEqual([
       ["戊见午 · 禄（午是戊之羊刃，按课程口径论禄）", "年干戊 · 年支午", "家外"],
@@ -82,11 +84,14 @@ describe("原局结构表", () => {
     ]);
   });
 
-  it("虚构盘 B：自合、刑（丑戌未）、冲、穿、家里家外的库、空亡都列出", () => {
+  it("虚构盘 B：自合、刑（丑戌未）、冲、穿、家里家外的库都列出；自合、天干五合不写化出的五行；空亡不列", () => {
     const s = buildNatalStructure(chartB);
     expect(groupOf(s, "selfCombine").rows.map((r) => r.labelZh)).toEqual(["丙戌自合（丙辛）", "壬午自合（壬丁）"]);
     expect(groupOf(s, "selfCombine").rows[0]).toMatchObject({ membersZh: "年柱丙戌：干丙合支中辛（中气）", sideZh: "家外", distanceZh: "同柱" });
     expect(groupOf(s, "selfCombine").rows[1]).toMatchObject({ membersZh: "日柱壬午：干壬合支中丁（本气）", sideZh: "家里", distanceZh: "同柱" });
+    // 合不论化：自合的备注只写情意，不写五合的五行
+    expect(groupOf(s, "selfCombine").rows.map((r) => r.noteZh)).toEqual(["财合印，合则有情", "身合财，合则有情"]);
+    expect(JSON.stringify(groupOf(s, "selfCombine"))).not.toMatch(/五合属|化[木火土金水]/);
     const pun = groupOf(s, "punishment").rows.map((r) => r.labelZh);
     expect(pun).toContain("戌丑未三刑");
     expect(pun).toContain("戌丑刑");
@@ -98,7 +103,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "tripleCombine").rows.map((r) => r.labelZh)).toEqual(["戌午半合（火）"]);
     expect(groupOf(s, "sixCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["午未合（土）", "家里"]]);
     expect(s.groups.some((g) => g.key === "directional")).toBe(false);
-    expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合（水）", "家外"], ["壬丁合（木）", "家里"]]);
+    expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合", "家外"], ["壬丁合", "家里"]]);
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
     expect(stemClash).toContain("丙壬冲");
     expect(stemClash).not.toContain("丁克辛");
@@ -113,10 +118,8 @@ describe("原局结构表", () => {
     expect(tomb[0]!.noteZh).toContain("库中藏戊（七杀）、辛（正印）、丁（正财）");
     expect(tomb[1]!.noteZh).toContain("库中藏己（正官）、癸（劫财）、辛（正印）");
     expect(tomb[2]!.noteZh).toContain("库中藏己（正官）、丁（正财）、乙（伤官）");
-    expect(groupOf(s, "void").rows.map((r) => [r.labelZh, r.membersZh, r.sideZh])).toEqual([
-      ["年空（甲申旬）午未", "日支午落空", "家里"],
-      ["年空（甲申旬）午未", "时支未落空", "家里"],
-    ]);
+    expect(s.groups.some((g) => g.key === "void")).toBe(false);
+    expect(JSON.stringify(s)).not.toMatch(/空亡|落空|旬空/);
   });
 
   it("虚构盘：自合、冲、穿、墓库开闭、伏吟反吟都列出", () => {

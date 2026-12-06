@@ -40,7 +40,9 @@ export function tenGodCategory(dm: Stem, other: Stem): TenGodCategory {
   return "财";
 }
 
-// ─── 合化出的五行（站长 2026-12-04：自合、天干五合化出的五行算原局有） ─────────
+// ─── 相合化出的五行（只为旧报告保留） ───────────────────
+// 引擎 1.11.0 起合不论化：新生成的结构表里自合、天干五合不再带化出的五行，combinedFromStructure 对新单恒返回空数组，
+// 五行表、旺点图、家里家外图都只按字面的字算，字面没有就写缺。旧单存的结构表（自合备注带「五合属某」）照旧读出，旧报告不变。
 
 export interface CombinedElementNote {
   element: Element;
@@ -51,7 +53,7 @@ export interface CombinedElementNote {
   via: "selfCombine" | "stemCombine";
 }
 
-/** 从原局结构表取合化出的五行（表里只列生效的自合与天干五合） */
+/** 从旧单存的结构表取相合化出的五行；新单（1.11.0 起）恒为空 */
 export function combinedFromStructure(structure: BaziNatalStructure | null | undefined): CombinedElementNote[] {
   const out: CombinedElementNote[] = [];
   for (const g of structure?.groups ?? []) {

@@ -159,8 +159,8 @@ export type BaziMatchGrade = (typeof BAZI_MATCH_GRADES)[number];
 export const BAZI_MATCH_GRADE_LABEL_ZH: Record<BaziMatchGrade, string> = { top: "上等婚", effort: "需要努力经营" };
 
 /**
- * 「原局有」的状态：透 = 天干透出；本 = 地支本气；藏 = 只在藏干（中气、余气）；化 = 同柱自合化出；无 = 原局没有。
- * 天干五合化出的五行不算原局有；三会、半会不算。
+ * 「原局有」的状态：透 = 天干透出；本 = 地支本气；藏 = 只在藏干（中气、余气）；无 = 原局没有。
+ * 「化」只为读取旧存档保留，引擎 1.11.0 起不再产生（合不论化：自合、天干五合都不把字面没有的五行算成原局有）；三会、半会不算。
  */
 export type BaziMatchPresenceState = "透" | "本" | "藏" | "化" | "无";
 export interface BaziMatchElementPresence {

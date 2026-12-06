@@ -3,7 +3,8 @@
  *
  * 2026-12-05 补：报告须把原局的自合、暗合、刑冲等关系列出来。
  * 这里把引擎已算出的 chart.natal 关系按类列成表：先列暗合、自合，再列天干五合、相冲；地支六合、三合半合、拱；
- * 刑、冲、穿、破；禄刃；墓库及开闭；空亡；伏吟反吟。每条写哪几柱哪几字、在家里还是家外、是否隔位、是否生效；
+ * 刑、冲、穿、破；禄刃；墓库及开闭；伏吟反吟。每条写哪几柱哪几字、在家里还是家外、是否隔位、是否生效；
+ * 空亡不列（1.11.0 起：只作引擎内部字段）；自合、天干五合只写相合的字与情意，不写化出的五行（1.11.0 起合不论化）；
  * 同方两三字相连的一类（引擎内部识别）不进表、不进关系索引、不下发成文（1.10.2 起口径调整）；
  * 不列天干相克，有相生的字居中通过去的天干相冲也不列；隔两位（年与时）原局不作用的关系不列（不是标不生效，是不进表）。
  * 没有的类别 rows 为空（前端与 PDF 写「无」），不省略类别。
@@ -24,10 +25,11 @@ import {
   type RelationSet,
   type SelfCombine,
   type StemRelation,
+  type Stem,
   type TombState,
-  type VoidInfo,
   type YearContext,
   harmWordZh,
+  selfCombineAffection,
   yangRenOf,
 } from "../../../shared/bazi";
 import type { BaziNatalStructure, BaziStructureGroup, BaziStructureRow } from "../../../shared/baziDiagnosis";
@@ -90,15 +92,41 @@ export function isHiddenFromWriter(r: { ineffectiveReason?: string }): boolean {
 }
 
 /**
- * 交给成文模型的关系集：剔掉同方一类（1.10.2 起口径调整：报告与成文输入不出现这一类；引擎内部照识别，供防误判）。
+ * 交给成文模型的关系集：剔掉同方一类（1.10.2 起口径调整：报告与成文输入不出现这一类；引擎内部照识别，供防误判）；
+ * 天干五合去掉名义五行（1.11.0 起合不论化：成文输入里不出现相合化出的五行）。
  */
 export function relationSetForWriter(set: RelationSet): RelationSet {
-  return { stems: set.stems, branches: set.branches.filter((r) => !isDirectionalRelation(r)) };
+  return {
+    stems: set.stems.map((r) => {
+      if (r.type !== "stemCombine" || r.element === undefined) return r;
+      const { element: _el, ...rest } = r;
+      return rest;
+    }),
+    branches: set.branches.filter((r) => !isDirectionalRelation(r)),
+  };
 }
 
-/** 交给成文模型的原局（chart.natal）：关系集剔掉同方一类，其余原样 */
+/** 自合去掉名义五行（合不论化） */
+export function selfCombinesForWriter<T extends { element?: unknown }>(list: readonly T[] | undefined): Array<Omit<T, "element">> {
+  return (list ?? []).map((s) => {
+    const { element: _el, ...rest } = s;
+    return rest;
+  });
+}
+
+/**
+ * 交给成文模型的原局（chart.natal）：关系集剔掉同方一类；1.11.0 起另去掉——
+ * 自合、天干五合的名义五行（合不论化），空亡（void 字段与「待」状态里的空亡：只作内部字段，不进成文输入）。
+ */
 export function natalForWriter<T extends { relations: RelationSet }>(natal: T): T {
-  return { ...natal, relations: relationSetForWriter(natal.relations) };
+  const src = natal as T & { void?: unknown; selfCombines?: ReadonlyArray<{ element?: unknown }>; pending?: ReadonlyArray<{ kind?: string }> };
+  const { void: _void, ...rest } = src;
+  return {
+    ...rest,
+    relations: relationSetForWriter(natal.relations),
+    ...(src.selfCombines ? { selfCombines: selfCombinesForWriter(src.selfCombines) } : {}),
+    ...(src.pending ? { pending: src.pending.filter((p) => p.kind !== "void") } : {}),
+  } as unknown as T;
 }
 
 function statusOf(r: { effective?: boolean; conditionStatus?: string; conditionNote?: string; ineffectiveReason?: string; distance?: string; weak?: boolean; unstable?: boolean }): string {
@@ -157,10 +185,10 @@ export function branchRelationLabelZh(r: BranchRelation): string {
   }
 }
 
-/** 一条天干关系的简称（如「丁壬合（木）」「乙辛冲」「戊克壬」） */
+/** 一条天干关系的简称（如「丁壬合」「乙辛冲」「戊克壬」）。天干五合只写相合的两个字，不带五行（合不论化） */
 export function stemRelationLabelZh(r: StemRelation): string {
   const ms = sortMembers(r.members);
-  if (r.type === "stemCombine") return `${ms.map((m) => m.char).join("")}合${r.element ? `（${r.element}）` : ""}`;
+  if (r.type === "stemCombine") return `${ms.map((m) => m.char).join("")}合`;
   if (r.type === "stemClash") return `${ms.map((m) => m.char).join("")}冲`;
   const ctl = r.members.find((m) => m.position === r.controller);
   const ctd = r.members.find((m) => m.position === r.controlled);
@@ -222,14 +250,16 @@ function hiddenCombineRow(h: HiddenCombine): BaziStructureRow {
   return { labelZh: hiddenCombineLabelZh(h), membersZh: membersZh(h.members, "branch"), sideZh: sideZh(positions), distanceZh: natalDistanceZh(positions), statusZh, noteZh: h.conditionStatus === "pending" ? `${note}；${h.tentativeControl?.noteZh ?? ""}` : note };
 }
 
-function selfCombineRow(s: SelfCombine): BaziStructureRow {
+/** 自合一行：备注只写情意（「印合伤官，合则有情」），不写五合的五行（合不论化） */
+function selfCombineRow(s: SelfCombine, dm: Stem): BaziStructureRow {
+  const a = selfCombineAffection(dm, s);
   return {
     labelZh: `${s.ganzhi}自合（${s.stem}${s.hiddenStem}）`,
     membersZh: `${positionZh(String(s.position), "pillar")}${s.ganzhi}：干${s.stem}合支中${s.hiddenStem}（${s.role}）`,
     sideZh: sideZh([String(s.position)]),
     distanceZh: "同柱",
     statusZh: "生效",
-    noteZh: `五合属${s.element}`,
+    noteZh: `${a.pairZh}，合则有情${a.noteZh ? `；${a.noteZh}` : ""}`,
   };
 }
 
@@ -286,25 +316,6 @@ function tombRow(t: TombState): BaziStructureRow {
     statusZh: TOMB_STATE_ZH[t.state] ?? t.state,
     noteZh: parts.join("；"),
   };
-}
-
-function voidRows(list: readonly VoidInfo[]): { rows: BaziStructureRow[]; emptyNoteZh?: string } {
-  const rows: BaziStructureRow[] = [];
-  for (const v of list) {
-    for (const h of v.hits) {
-      const pos = String(h.position);
-      rows.push({
-        labelZh: `${v.basis === "day" ? "日空" : "年空"}（${v.xunHead}旬）${v.voidBranches.join("")}`,
-        membersZh: `${positionZh(pos, "branch")}${h.branch}落空`,
-        sideZh: sideZh([pos]),
-        distanceZh: "—",
-        statusZh: "落空",
-      });
-    }
-  }
-  if (rows.length) return { rows };
-  const note = list.map((v) => `${v.basis === "day" ? "日空" : "年空"}${v.voidBranches.join("")}`).join("、");
-  return { rows, ...(note ? { emptyNoteZh: `${note}，原局四支不见` } : {}) };
 }
 
 function echoRow(f: FuyinFanyin): BaziStructureRow {
@@ -364,7 +375,6 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
         sideZh: sideZh([String(t.position)]), distanceZh: "—", statusZh: "—", noteZh: `库中藏${t.stored.join("、")}`,
       }))
     : [];
-  const v = voidRows(n.void ?? []);
   const g = (key: string, familyZh: string, titleZh: string, rows: BaziStructureRow[], emptyNoteZh?: string): BaziStructureGroup => ({ key, familyZh, titleZh, rows, ...(emptyNoteZh && !rows.length ? { emptyNoteZh } : {}) });
   return {
     groups: [
@@ -372,7 +382,7 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       // 天干之间常有相生的字居中通过去（如水生木、木生火），逐对罗列相克会把没有的事写成有；相冲（四冲）照列，
       // 但两干之间有相生的字通过去时（如壬、丙之间有甲乙）不论冲。隔两位（年与时）原局不作用的关系一律不列。
       g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).filter((h) => notGap2(h.members.map((m) => String(m.position)))).map(hiddenCombineRow)),
-      g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map(selfCombineRow)),
+      g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map((s) => selfCombineRow(s, chart.dayMaster.stem as Stem))),
       g("stemCombine", "天干", "天干五合", st("stemCombine")),
       g("stemClash", "天干", "天干相冲", st("stemClash")),
       g("sixCombine", "地支合", "六合", br("sixCombine")),
@@ -384,7 +394,7 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       g("destruction", "刑冲穿破", "破", br("destruction")),
       g("luRen", "禄刃", "禄刃", (n.luRen ?? []).filter((h) => isNatal(String(h.stemPosition)) && isNatal(String(h.branchPosition))).map(luRenRow)),
       g("tomb", "墓库", "墓库及开闭", tombRows.length ? tombRows : fallbackTombs, "原局没有辰戌丑未"),
-      g("void", "空亡", "空亡", v.rows, v.emptyNoteZh),
+      // 空亡不列（1.11.0 起）：只作引擎内部字段，不进结构表、成文输入与报告
       g("echo", "伏吟反吟", "伏吟 / 反吟", NATAL_ONLY((n.fuyin ?? []).concat((n.fanyin ?? []).filter((f) => notGap2(f.members.map((m) => String(m.position)))))).map(echoRow)),
     ],
   };
@@ -394,8 +404,8 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
 export function natalStructureLinesZh(s: BaziNatalStructure): string[] {
   const out: string[] = [];
   for (const g of s.groups) {
-    // 旧单存的结构表里可能还有同方一类：不下发（1.10.2 起口径调整）
-    if (g.key === "directional") continue;
+    // 旧单存的结构表里可能还有同方一类、空亡一组：不下发（1.10.2、1.11.0 起口径调整）
+    if (g.key === "directional" || g.key === "void") continue;
     if (!g.rows.length) {
       out.push(`${g.titleZh}：无${g.emptyNoteZh ? `（${g.emptyNoteZh}）` : ""}`);
       continue;

@@ -3,7 +3,7 @@
  * 干支与起止一律用引擎值回填，不采信模型；关系作为事实喂给成文调用。
  */
 import { HIDDEN_STEMS, getMonthsContext, harmWordZh, tenGod, type BaziChart, type Branch, type MonthContext, type Stem, type TimingOptions, type YearContext } from "../../../shared/bazi";
-import { isHiddenFromWriter, relationSetForWriter } from "./structure";
+import { isHiddenFromWriter, relationSetForWriter, selfCombinesForWriter } from "./structure";
 
 export type BaziMonthFact = {
   /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
@@ -45,11 +45,18 @@ export function monthFactFromContext(m: MonthContext): BaziMonthFact {
   };
 }
 
-/** 逐月事实的关系下发成文前再剔一道同方一类（旧单恢复时的逐月事实可能还带着；1.10.2 起口径调整） */
+/**
+ * 逐月事实的关系下发成文前再剔一道：同方一类（旧单恢复时的逐月事实可能还带着；1.10.2 起口径调整）；
+ * 1.11.0 起另去掉空亡（void：只作内部字段）与自合、天干五合的名义五行（合不论化）。
+ */
 export function monthRelationsForWriter(rel: unknown): unknown {
-  const r = rel as { relations?: { stems: unknown[]; branches: Array<{ type: string }> } } | null | undefined;
-  if (!r || !r.relations || !Array.isArray(r.relations.branches)) return rel;
-  return { ...r, relations: relationSetForWriter(r.relations as Parameters<typeof relationSetForWriter>[0]) };
+  const r = rel as { relations?: { stems: unknown[]; branches: Array<{ type: string }> }; void?: unknown; selfCombines?: Array<{ element?: unknown }> } | null | undefined;
+  if (!r || typeof r !== "object") return rel;
+  const { void: _void, ...rest } = r;
+  const out: Record<string, unknown> = { ...rest };
+  if (Array.isArray(r.selfCombines)) out.selfCombines = selfCombinesForWriter(r.selfCombines);
+  if (r.relations && Array.isArray(r.relations.branches) && Array.isArray(r.relations.stems)) out.relations = relationSetForWriter(r.relations as Parameters<typeof relationSetForWriter>[0]);
+  return out;
 }
 
 /** 本月流月之字对各库的开 / 闭 / 动（只列流月这一层引起、且按距离起作用的；给逐月三栏与成文当事实） */

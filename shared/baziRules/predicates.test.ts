@@ -271,8 +271,12 @@ describe("禄 / 羊刃 / 空亡", () => {
     expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙辰"], "female", { yinRenMode: "forward" }) }, {})).toBe(true);
     expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙寅"], "female", { yinRenMode: "none" }) }, {})).toBe(false);
   });
-  it("空亡", () => {
-    expect(ok("void", ctxA, { basis: "day", positions: ["year"], tenGods: ["正财"] })).toBe(true);
+  it("空亡不作规则依据（1.11.0 起）：引擎照算，谓词一律不认，证据里不出现落空的字", () => {
+    // 年支确实落在日柱的旬空里（内部字段照旧）
+    expect(ctxA.chart.natal.void.find((v) => v.basis === "day")!.hits.some((h) => h.position === "year")).toBe(true);
+    const r = run("void", ctxA, { basis: "day", positions: ["year"], tenGods: ["正财"] });
+    expect(r.ok).toBe(false);
+    expect(r.evidenceZh.join("|")).not.toMatch(/空亡|落空|旬空/);
     expect(ok("void", ctxA, { basis: "day", positions: ["hour"] })).toBe(false);
   });
 });

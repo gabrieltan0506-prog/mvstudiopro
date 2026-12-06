@@ -1,0 +1,195 @@
+/**
+ * 成文层对引擎 1.11.0 取法的承接：合不论化、岁运相合按十神写、食伤生财的判定、空亡不进成文输入与报告。
+ * 夹具全部为自编四柱（虚构）：A（男）乙丑 丙戌 戊午 壬子；B（男）戊午 癸亥 庚寅 己卯；C（男）丙寅 庚子 甲午 乙亥。
+ */
+import { describe, expect, it } from "vitest";
+import { chartOf, monthsOf, yearOf } from "../../../shared/baziRules/testChart";
+import { flattenStructure } from "../../../client/src/components/guoxue/report/layout";
+import { BAZI_WRITING_RULINGS_ZH } from "./constants";
+import { buildFrameInstructions, buildFramePayload } from "./frame";
+import type { BaziChartSummary } from "../../../shared/baziDiagnosis";
+import { monthFactFromContext, monthRelationsForWriter } from "./months";
+import { buildMonthInstructions, buildTopicInstructions, buildTopicPayload, flowFactsOf } from "./prompts";
+import { buildNatalStructure, buildRelationIndex, externalRelationLinesZh, natalForWriter, natalStructureLinesZh } from "./structure";
+import { cleanRelationText } from "./validate";
+import { stemTransformMentions, stripWorkingSentences, voidMentions, workingMentions } from "./workingChecks";
+
+const A = chartOf(["乙丑", "丙戌", "戊午", "壬子"], "male", { birthYear: 1985, luck: [{ ganzhi: "乙酉", startYear: 2022 }] });
+const B = chartOf(["戊午", "癸亥", "庚寅", "己卯"], "male");
+const C = chartOf(["丙寅", "庚子", "甲午", "乙亥"], "male");
+const VOID_RE = /空亡|旬空|落空|日空|年空/;
+/** 最小摘要（只填成文输入会读的字段） */
+const summaryFor = (chart: typeof A): BaziChartSummary => ({
+  pillars: [], dayMaster: `${chart.dayMaster.stem}${chart.dayMaster.element}`, luckGanzhi: [], years: [], natalStructure: buildNatalStructure(chart),
+} as unknown as BaziChartSummary);
+
+describe("成文口径：新增三条写进每一类撰稿指令", () => {
+  it("食伤生财的判定改为：未被穿坏、未被印合住才算；合官也算，一格两用", () => {
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("没有被原局的字穿坏、也没有被印合住，才算食伤生财");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("来合官杀也算，而且一格两用");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("被印合住就不去生财");
+    // 旧说法「把官、印合走了就不算得财」已拿掉
+    expect(BAZI_WRITING_RULINGS_ZH).not.toContain("把官、印合走了");
+  });
+  it("合不论化；岁运相合看十神；伤官合印两面都写；不写空亡", () => {
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("10. 合不论化");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不写化出什么五行");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不写「自合得财」");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("食伤合官杀，有得");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不等于职务提拔");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("财来合印，不利");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("比劫被合，不利");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("两面都写");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不写「印被合走」");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("12. 不写空亡");
+    for (const text of [buildFrameInstructions(), buildTopicInstructions({ includeAdminOnly: false, includeMonthly: false }), buildMonthInstructions()]) {
+      expect(text).toContain(BAZI_WRITING_RULINGS_ZH);
+    }
+  });
+  it("报告框架指令：不再教模型把相合写成化出某五行、不再把合化当贵点", () => {
+    const text = buildFrameInstructions();
+    expect(text).not.toMatch(/丙辛化水|合化出来的财官印|化出某五行，如/);
+    expect(text).not.toContain("chart.combinedElements");
+    expect(text).not.toContain("chart.stemCombineElements");
+    expect(text).toContain("chart.combineAffections");
+    expect(text).toContain("不当作财路");
+    expect(text).not.toContain("、空亡逐条列好");
+  });
+});
+
+describe("原局结构表与成文输入：不带化出的五行、不带空亡", () => {
+  it("自合一行写情意；天干五合只写两个字；没有空亡一组", () => {
+    const s = buildNatalStructure(A);
+    const self = s.groups.find((g) => g.key === "selfCombine")!.rows;
+    expect(self.map((r) => [r.labelZh, r.noteZh])).toEqual([["丙戌自合（丙辛）", "印合伤官，合则有情；只讲贵气（学问、谈吐、名声），不作财路"]]);
+    const sc = buildNatalStructure(C).groups.find((g) => g.key === "stemCombine")!.rows;
+    expect(sc.map((r) => r.labelZh)).toEqual(["庚乙合"]);
+    for (const c of [A, B, C]) {
+      const st = buildNatalStructure(c);
+      expect(st.groups.some((g) => g.key === "void")).toBe(false);
+      const text = JSON.stringify(st.groups.filter((g) => g.key === "selfCombine" || g.key === "stemCombine")) + natalStructureLinesZh(st).filter((l) => /^(自合|天干五合)：/.test(l)).join("\n");
+      expect(text).not.toMatch(/五合属|化[木火土金水]|[甲乙丙丁戊己庚辛壬癸]{2}合（[木火土金水]）/);
+      expect(natalStructureLinesZh(st).join("\n")).not.toMatch(VOID_RE);
+    }
+  });
+
+  it("旧单存的结构表里的空亡一组：成文输入不下发，报告表格不列", () => {
+    const st = buildNatalStructure(B);
+    const old = { groups: [...st.groups, { key: "void", familyZh: "空亡", titleZh: "空亡", rows: [{ labelZh: "日空（甲申旬）午未", membersZh: "年支午落空", sideZh: "家外", distanceZh: "—", statusZh: "落空" }] }] };
+    expect(natalStructureLinesZh(old).join("\n")).not.toMatch(VOID_RE);
+    expect(JSON.stringify(flattenStructure(old.groups))).not.toMatch(VOID_RE);
+    expect(flattenStructure(old.groups).length).toBe(flattenStructure(st.groups).length);
+  });
+
+  it("交给模型的原局：没有 void、「待」里没有空亡、自合与天干五合没有五行字段；引擎内部字段照旧", () => {
+    expect(B.natal.void.some((v) => v.hits.length > 0)).toBe(true);
+    expect(B.natal.pending.some((p) => p.kind === "void")).toBe(true);
+    const w = natalForWriter(B.natal) as unknown as Record<string, unknown>;
+    expect("void" in w).toBe(false);
+    expect((w.pending as Array<{ kind: string }>).some((p) => p.kind === "void")).toBe(false);
+    expect(JSON.stringify(w)).not.toMatch(/"kind":"void"|"relation":"void"|voidBranches/);
+    const wa = natalForWriter(A.natal) as unknown as { selfCombines: Array<Record<string, unknown>> };
+    expect(wa.selfCombines).toHaveLength(1);
+    expect("element" in wa.selfCombines[0]!).toBe(false);
+    expect(A.natal.selfCombines[0]!.element).toBe("水"); // 内部字段不动
+    const wc = natalForWriter(C.natal);
+    expect(wc.relations.stems.filter((r) => r.type === "stemCombine").every((r) => !("element" in r))).toBe(true);
+    expect(C.natal.relations.stems.find((r) => r.type === "stemCombine")!.element).toBe("金");
+  });
+
+  it("报告框架输入：给情意描述，不给化出的五行；缺的五行按字面算", () => {
+    const years = [yearOf(A, 2030, "乙酉", "庚戌")];
+    const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["wealth"], chart: A, summary: summaryFor(A), years, background: [], byTopic: new Map() });
+    expect(fp.chart.combineAffections).toEqual(["丙戌自合：印合伤官，合则有情；只讲贵气（学问、谈吐、名声），不作财路"]);
+    expect("guardians" in fp.chart).toBe(false);
+    const json = JSON.stringify(fp);
+    expect(json).not.toMatch(/化水|合化|五合属|combinedElements|stemCombineElements|combinedZh/);
+    expect(json).not.toMatch(VOID_RE);
+    expect(json).not.toMatch(/voidBranches|"void"/);
+    // D 盘字面没有水：照写缺（不因丙戌自合而「不缺」）
+    const D = chartOf(["丙午", "甲午", "丙戌", "甲午"], "male", { birthYear: 1966 });
+    const yd = [yearOf(D, 2030, null, "庚戌")];
+    const fd = buildFramePayload({ gender: "male", span: "year3", topics: ["wealth"], chart: D, summary: summaryFor(D), years: yd, background: [], byTopic: new Map() });
+    expect(fd.chart.missingElements).toContain("水");
+  });
+
+  it("岁运关系行：天干五合只写两个字", () => {
+    const lines = externalRelationLinesZh(yearOf(A, 2030, null, "庚子"));
+    expect(lines.some((l) => l.startsWith("乙庚合："))).toBe(true);
+    expect(lines.join("\n")).not.toMatch(/[甲乙丙丁戊己庚辛壬癸]{2}合（[木火土金水]）/);
+  });
+
+  it("逐月事实下发前去掉空亡与相合的五行", () => {
+    const f = monthFactFromContext(monthsOf(chartOf(["戊午", "癸亥", "庚寅", "己卯"], "male", { luck: [{ ganzhi: "丙寅", startYear: 2022 }] }), 2027)[0]!);
+    const w = monthRelationsForWriter(f.relations) as Record<string, unknown>;
+    expect("void" in w).toBe(false);
+    expect(JSON.stringify(w)).not.toMatch(/voidBranches/);
+    const withSelf = monthRelationsForWriter({ ...(f.relations as Record<string, unknown>), selfCombines: [{ ganzhi: "丙戌", element: "水" }], relations: { stems: [{ type: "stemCombine", members: [], element: "金" }], branches: [] } }) as { selfCombines: Array<Record<string, unknown>>; relations: { stems: Array<Record<string, unknown>> } };
+    expect("element" in withSelf.selfCombines[0]!).toBe(false);
+    expect("element" in withSelf.relations.stems[0]!).toBe(false);
+  });
+});
+
+describe("各年的岁运判定行（财运、事业两项）", () => {
+  const summaryOf = (_years: ReturnType<typeof yearOf>[]) => summaryFor(A);
+  it("庚来：食神合官（有得）＋ 算食伤生财（一格两用）；辛来：两面都写 ＋ 不算；酉来：不算", () => {
+    expect(flowFactsOf(A, "wealth", yearOf(A, 2030, null, "庚子")).flowFactsZh).toEqual([
+      "流年干庚合年干乙：食神合官——有得：进大单位、被认可、管事增多、有进账；不等于职务提拔，提拔要另看印到的年份",
+      "流年干庚（食神）到：合年干乙（正官），食伤合官，同时生财，一格两用——算食伤生财",
+    ]);
+    const xin = flowFactsOf(A, "career", yearOf(A, 2031, null, "辛亥")).flowFactsZh!;
+    expect(xin[0]).toContain("伤官合印——好的一面：才华被文凭、规矩管着，用在正路上；要留意的一面：才华被压一下，说话留余地");
+    expect(xin[1]).toContain("不算食伤生财");
+    expect(xin.join("")).not.toMatch(/印被合走(?!」)/);
+    expect(flowFactsOf(A, "wealth", yearOf(A, 2029, null, "己酉")).flowFactsZh).toEqual(["流年支酉（伤官）到：与月支戌相穿，穿坏了——不算食伤生财"]);
+  });
+  it("只附在财运、事业；没有判定的年份不给；待定的不下发；只写原局时不给", () => {
+    const y = yearOf(A, 2030, null, "庚子");
+    expect(flowFactsOf(A, "health", y)).toEqual({});
+    expect(flowFactsOf(A, "relationship", y)).toEqual({});
+    expect(flowFactsOf(A, "wealth", yearOf(A, 2026, null, "丙午"))).toEqual({});
+    expect(flowFactsOf(undefined, "wealth", y)).toEqual({});
+    expect(flowFactsOf(A, "wealth", y, true)).toEqual({});
+    const F = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
+    expect(flowFactsOf(F, "wealth", yearOf(F, 2028, null, "戊申"))).toEqual({});
+  });
+  it("进勾选项输入的 yearHits；指令里说明照它写、不单独当依据", () => {
+    const years = [yearOf(A, 2030, null, "庚子"), yearOf(A, 2031, null, "辛亥")];
+    const p = buildTopicPayload({ topic: "wealth", gender: "male", span: "year3", summary: summaryOf(years), years, hits: [], includeAdminOnly: false, chart: A });
+    expect(p.yearHits[0]!.flowFactsZh).toHaveLength(2);
+    expect(p.yearHits[1]!.flowFactsZh!.some((l) => l.includes("不算食伤生财"))).toBe(true);
+    const none = buildTopicPayload({ topic: "wealth", gender: "male", span: "year3", summary: summaryOf(years), years, hits: [], includeAdminOnly: false });
+    expect("flowFactsZh" in none.yearHits[0]!).toBe(false);
+    expect(JSON.stringify(p)).not.toMatch(VOID_RE);
+    const text = buildTopicInstructions({ includeAdminOnly: false, includeMonthly: false });
+    expect(text).toContain("flowFactsZh");
+    expect(text).toContain("不单独当作这一年有事的依据");
+  });
+});
+
+describe("成文校验：把相合写成化、写了空亡的句子按句剔掉", () => {
+  it("识别自合、天干五合论化的写法；地支的合不查", () => {
+    expect(stemTransformMentions("丙辛合化水，是这张盘的财。")).toEqual(["丙辛合化水"]);
+    expect(stemTransformMentions("丙戌自合，丙辛化出水来。").length).toBeGreaterThan(0);
+    expect(stemTransformMentions("丁壬相合，日子久了化成木。").length).toBeGreaterThan(0);
+    expect(stemTransformMentions("丙戌自合化出财，轻松稳定。").length).toBeGreaterThan(0);
+    expect(stemTransformMentions("丙戌自合，印合伤官，合则有情。")).toEqual([]);
+    expect(stemTransformMentions("巳申合化水。")).toEqual([]);
+    expect(stemTransformMentions("这两年变化大，化解法另详析。")).toEqual([]);
+  });
+  it("识别空亡一类的说法；平常话里的「落空」不算", () => {
+    expect(voidMentions("未支落空，早年虚。")).toEqual(["未支落空"]);
+    expect(voidMentions("时支未落空亡，要等运来填实。").length).toBeGreaterThan(0);
+    expect(voidMentions("年支午逢旬空。")).toEqual(["旬空"]);
+    expect(voidMentions("这一年计划容易落空，合同多看一遍。")).toEqual([]);
+    expect(voidMentions("虚透，没有出处，等运岁来填实。")).toEqual([]);
+  });
+  it("按句剔：只剔出问题的那一句，别的留着；整段都是就判写坏", () => {
+    const text = "丙戌自合，印合伤官，谈吐好。丙辛合化水，财就有了。未支落空，早年虚。钱上要自己守。";
+    expect(workingMentions(text, {}).length).toBe(2);
+    expect(stripWorkingSentences(text, {}).textZh).toBe("丙戌自合，印合伤官，谈吐好。钱上要自己守。");
+    const index = buildRelationIndex(A, []);
+    expect(cleanRelationText("做功", text, index)).toBe("丙戌自合，印合伤官，谈吐好。钱上要自己守。");
+    expect(() => cleanRelationText("做功", "乙庚合化金。", buildRelationIndex(C, []))).toThrow(/合不论化/);
+  });
+});

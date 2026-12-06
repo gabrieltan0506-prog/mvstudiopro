@@ -8,7 +8,7 @@
  * - 起坏作用（原局有官杀、又没有财让它生——伤官要去克官）→ 伤官配印（好）；
  * - 起好作用（相邻有财，正在生财）→ 枭神夺食；
  * - 官杀、财都有时看食伤挨着谁：挨着财按生财，挨着官杀按克官；都不挨或都没有 → 待判。
- * 财、官杀都按天干与地支（含藏干）字面的字看；合化出来的五行不当作「有财让它生」（那正是这一合化出来的）。
+ * 财、官杀都按天干与地支（含藏干）字面的字看（合不论化，相合不化出别的五行）。
  *
  * 只做确定性识别并给依据，不写断语。输入只用四柱与合的列表，网页 / PDF 的路线图也能用同一个判法。
  */
@@ -111,7 +111,7 @@ export function judgeYinFood(pillars: Record<Pos, string>, combines: readonly Yi
   return out;
 }
 
-/** 引擎盘 → 判定（合取原局自合与生效的天干五合，不受「五合算不算合化」开关影响：合制不需要化） */
+/** 引擎盘 → 判定（合取原局自合与生效的天干五合；合制不需要化） */
 export function yinFoodOf(chart: {
   pillars: Record<Pos, { ganzhi: string }>;
   natal: { relations?: { stems?: ReadonlyArray<{ type: string; effective?: boolean; members: ReadonlyArray<{ position: string; char: string }> }> }; selfCombines?: ReadonlyArray<{ position: string; stem: Stem; hiddenStem: Stem }> };

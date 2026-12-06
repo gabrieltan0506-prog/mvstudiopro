@@ -215,7 +215,7 @@ function pageContent(page: GuoxuePagePlan, data: GuoxueReportData, yearsNote: st
         footerZh: "原局结构",
         body: (
           <>
-            <SectionHeader index={page.index} titleZh="原局结构" noteZh="合 · 冲 · 刑 · 穿 · 破 · 暗合 · 自合 · 禄刃 · 墓库 · 空亡" />
+            <SectionHeader index={page.index} titleZh="原局结构" noteZh="合 · 冲 · 刑 · 穿 · 破 · 暗合 · 自合 · 禄刃 · 墓库" />
             <div className="bz-stack">
               {chart && (
                 <p className="bz-p">

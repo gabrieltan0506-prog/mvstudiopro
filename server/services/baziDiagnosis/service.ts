@@ -670,7 +670,7 @@ async function runBaziJob(
       const topicHits = grouped.byTopic.get(topic) ?? [];
       const future = topic === "children" && futureChildren;
       const guide = singleGuideFor(topic, marital);
-      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [], luckPeriods, marital, singleStage, natalOnly: future });
+      const payload = buildTopicPayload({ topic, gender: input.gender, span: state.span, summary, years: prepared.years, hits: topicHits, includeAdminOnly: state.includeAdminOnly, timingPoints: timingByTopic[topic] ?? [], luckPeriods, marital, singleStage, natalOnly: future, chart: prepared.chart });
       let section = await call(topic, buildTopicInstructions({ includeAdminOnly: !!payload.adminHits?.length, includeMonthly: state.includeMonthly, timingPoints: !!payload.timingPoints?.length, topic, marital, singleStage, futureChildren: future, singleGuide: guide }), payload,
         (raw) => acceptTopicOutput(raw, payload, topic, { span: state.span, includeMonthly: state.includeMonthly, relationIndex, marital, futureChildren: future, singleGuide: guide }));
       if (monthYears.length && !future) {
