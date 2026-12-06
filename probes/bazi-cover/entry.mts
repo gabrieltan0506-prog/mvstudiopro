@@ -20,6 +20,7 @@ if (!configPath) throw Error("缺少配置文件路径");
 const probeDir = dirname(resolve(configPath));
 type Item = { name: string; jobId: string; style?: "photo"; promptEn?: string; modelVersion?: "2.6"; quality?: "low" | "medium" | "high"; element: string; accentElement?: string; keyLineZh?: string; cards: { nameZh: string; textZh?: string }[] };
 const config = JSON.parse(await readFile(configPath, "utf8")) as { userId?: number; items?: Item[] };
+const diag = async (name: string, info: Record<string, unknown>) => { const t = JSON.stringify(info).replace(/(https?|gs):\/\/[^\s"]+/g, "[地址]").replace(/(sk|key|token)[-_a-zA-Z0-9]{12,}/gi, "[密]"); await writeFile(join(probeDir, `cover-${name}-diag.json`), t); console.log(`[baziCoverProbe] 失败诊断 ${name}: ${t.slice(0, 280)}`); };
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
   writeFile(join(probeDir, "live.json"), JSON.stringify({ at: new Date().toISOString(), runId: "bazi-cover", stage, summary }));
 try {
@@ -32,7 +33,7 @@ try {
     await writeFile(join(probeDir, `cover-${it.name}-prompt.txt`), prompt);
     if (launchMode === "prepare") continue;
     await live("running", { index: i, total: items.length });
-    const result = await generateBaziCoverImage({ jobId: it.jobId, userId: Number(config.userId), frame }, it.promptEn ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: it.promptEn as string, ...(it.modelVersion ? { imageModelVersion: it.modelVersion } : {}), ...(it.quality ? { qualityOverride: it.quality } : {}) }) } : it.style === "photo" ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: toPhoto(o.englishPrompt) }) } : {});
+    const result = await generateBaziCoverImage({ jobId: it.jobId, userId: Number(config.userId), frame }, it.promptEn ? { generate: async (o) => { try { const u = await generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: it.promptEn as string, ...(it.modelVersion ? { imageModelVersion: it.modelVersion } : {}), ...(it.quality ? { qualityOverride: it.quality } : {}) }); if (!u) await diag(it.name, { empty: true, captureError: (o as any).captureError, flowTail: ((o as any).flowLog || []).slice(-12) }); return u; } catch (e) { await diag(it.name, { threw: String((e as Error)?.message || e).slice(0, 600), captureError: (o as any).captureError, flowTail: ((o as any).flowLog || []).slice(-12) }); throw e; } } } : it.style === "photo" ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: toPhoto(o.englishPrompt) }) } : {});
     if (!result?.imageUrl) { console.log(`[baziCoverProbe] 第 ${i + 1} 张未返回图片`); continue; }
     const response = await fetch(result.imageUrl);
     if (!response.ok) { console.log(`[baziCoverProbe] 第 ${i + 1} 张取图失败 ${response.status}`); continue; }
