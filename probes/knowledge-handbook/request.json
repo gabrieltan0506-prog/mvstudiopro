@@ -1,21 +1,31 @@
 {
-  "id": "bazi-cover-edit-1205c",
+  "id": "bazi-cover-1206-luhui",
   "action": "start",
-  "script": "probes/bazi-cover/edit.mts",
+  "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
   "config": {
     "userId": 999999999,
-    "name": "edit-1205c",
-    "promptEn": "Edit this image and keep everything else exactly the same: the same Pixar-style 3D young man in white shirt and blue trousers with arms wide open gazing up, the same high brilliant midday sun, deep blue sky and white clouds, the same sapling tree, the same stone plaza and steps, the same modern stone-and-glass library building on the right with bookshelves visible through the windows, and the same distant city skyline. Only two changes: (1) Make the river much wider and brighter — extend the water so it spans more of the middle of the frame and reaches closer to the plaza, a broad, calm, luminous river glittering with bright sunlight sparkles and clear turquoise-blue reflections of the sky; keep the skyline on the far bank. (2) Add a clear, elegant building sign on the library facade above the glass entrance area: a horizontal brushed-gold or dark bronze plaque mounted on the stone wall with exactly three large Chinese characters 图书馆 written left to right, crisp, correct and legible, simplified Chinese. No other text, letters or numbers anywhere; no logos, no watermark, no frame or border; only this one person.",
-    "baseFile": "base-1205.png"
+    "items": [
+      {
+        "name": "lh-a",
+        "jobId": "bz_120661000000000000000000000000a1",
+        "element": "水",
+        "accentElement": "土",
+        "promptEn": "A vertical 2:3 portrait painting (taller than wide). Style: classical Chinese freehand ink-wash landscape (xieyi shan-shui) with very restrained light color, painted on aged rice paper; masterful use of blank space (liubai), wet-on-wet ink gradations, dry-brush texture on rock, soft drifting mist. Poetic, quiet, contemplative, a sense of stillness and depth — cold outside, a little warmth within. Refined and understated, not busy, not photographic, not cartoon. Color palette, strictly limited to three families: pine-soot ink black and soft grey washes; snow white (the untouched paper and fallen snow); and ochre / raw sienna used sparingly as the only warm accent. No blue, no green, no bright red. Scene: late winter dusk just after snowfall. In the upper distance, one great solemn mountain rises, its shoulders painted in layered ink, its summit wrapped and half-hidden by slow drifting cloud and fine rain-mist that clings to the peak like an embrace; the lower slopes dissolve into blank white mist. In the middle distance, at the foot of the mountain, a small earthen kiln-house sits on a snowy bank; from its arched door and one small window glows a warm ochre firelight, the single warm point of the whole painting, with a thin thread of pale smoke rising straight into the still air. A broad quiet river curves around the kiln-house from the right and flows toward the viewer, its surface a pale grey wash with a faint ochre reflection of the firelight; the far bank fades into mist. In the near foreground at lower left, an old gnarled plum tree leans into the frame, dark ink trunk dusted with snow, one long branch reaching toward the kiln-house, bearing a scatter of small pale early plum blossoms touched with the faintest ochre. Composition: mountain and cloud occupy the upper third, large empty misty space in the middle, kiln-house and river in the lower-middle, plum branch framing the lower left corner. Wide breathing space, deep recession. Absolutely no text, no letters, no numbers, no calligraphy, no seals or stamps, no signature, no watermark, no frame or border. No people, no animals.",
+        "cards": []
+      },
+      {
+        "name": "lh-b",
+        "jobId": "bz_120661000000000000000000000000b1",
+        "element": "水",
+        "accentElement": "土",
+        "promptEn": "A vertical 2:3 portrait painting (taller than wide). Style: classical Chinese freehand ink-wash landscape (xieyi shan-shui) with very restrained light color, painted on aged rice paper; masterful use of blank space (liubai), wet-on-wet ink gradations, dry-brush texture on rock, soft drifting mist. Poetic, quiet, contemplative, a sense of stillness and depth — cold outside, a little warmth within. Refined and understated, not busy, not photographic, not cartoon. Color palette, strictly limited to three families: pine-soot ink black and soft grey washes; snow white (the untouched paper and fallen snow); and ochre / raw sienna used sparingly as the only warm accent. No blue, no green, no bright red. Scene: late winter dusk just after snowfall, seen from close by a plum tree. The near foreground is dominated by a single old plum branch entering from the upper left and sweeping diagonally down across the picture, dark dry-brush ink bark with snow resting on it, sparse pale early blossoms touched with faint ochre — elegant and spare. Beyond and below the branch, across a wide pale river painted with a few long horizontal strokes, a small earthen kiln-house stands on the snowy far bank, a warm ochre firelight glowing from its arched door and reflected as a short warm streak on the water; a thin thread of smoke rises. Far behind, very pale and high, one great mountain is barely suggested in light grey ink, its peak veiled in drifting cloud and fine rain-mist; most of the upper half of the painting is left as luminous blank mist. Composition: strong diagonal plum branch in front, the small warm kiln-house as the focal point at lower right, the faint mountain as a distant presence. Extremely generous empty space. Absolutely no text, no letters, no numbers, no calligraphy, no seals or stamps, no signature, no watermark, no frame or border. No people, no animals.",
+        "cards": []
+      }
+    ]
   },
   "collect": [
-    "cover-edit-1205c.png"
-  ],
-  "inputs": [
-    {
-      "ref": "inputs/cover-1205c/base-1205.png",
-      "name": "base-1205.png"
-    }
+    "cover-lh-a.png",
+    "cover-lh-b.png"
   ]
 }
