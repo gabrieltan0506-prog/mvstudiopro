@@ -1,5 +1,5 @@
 /**
- * 封面象意图按给定取象出图（站长 2026-12-04 指定：2.5 Sunburst、中画质）：经正式出图入口各出一张，
+ * 封面象意图按给定取象出图（站长 2026-12-04 指定：2.5 Sunburst、中画质；单项可带 modelVersion／quality，站长 2026-12-06 指定人物封面用 2.6 Sunburst 高画质）：经正式出图入口各出一张，
  * 图片与出图描述写进探针目录，由探针工作流加密带回。不扣任何用户积分。
  */
 import { readFile, writeFile } from "node:fs/promises";
@@ -18,7 +18,7 @@ await assertWorkerProbeLease();
 const [configPath, launchMode = "run"] = process.argv.slice(2);
 if (!configPath) throw Error("缺少配置文件路径");
 const probeDir = dirname(resolve(configPath));
-type Item = { name: string; jobId: string; style?: "photo"; promptEn?: string; element: string; accentElement?: string; keyLineZh?: string; cards: { nameZh: string; textZh?: string }[] };
+type Item = { name: string; jobId: string; style?: "photo"; promptEn?: string; modelVersion?: "2.6"; quality?: "low" | "medium" | "high"; element: string; accentElement?: string; keyLineZh?: string; cards: { nameZh: string; textZh?: string }[] };
 const config = JSON.parse(await readFile(configPath, "utf8")) as { userId?: number; items?: Item[] };
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
   writeFile(join(probeDir, "live.json"), JSON.stringify({ at: new Date().toISOString(), runId: "bazi-cover", stage, summary }));
@@ -32,7 +32,7 @@ try {
     await writeFile(join(probeDir, `cover-${it.name}-prompt.txt`), prompt);
     if (launchMode === "prepare") continue;
     await live("running", { index: i, total: items.length });
-    const result = await generateBaziCoverImage({ jobId: it.jobId, userId: Number(config.userId), frame }, it.promptEn ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: it.promptEn as string }) } : it.style === "photo" ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: toPhoto(o.englishPrompt) }) } : {});
+    const result = await generateBaziCoverImage({ jobId: it.jobId, userId: Number(config.userId), frame }, it.promptEn ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: it.promptEn as string, ...(it.modelVersion ? { imageModelVersion: it.modelVersion } : {}), ...(it.quality ? { qualityOverride: it.quality } : {}) }) } : it.style === "photo" ? { generate: (o) => generateGptImage2FromRawEnglishPrompt({ ...o, englishPrompt: toPhoto(o.englishPrompt) }) } : {});
     if (!result?.imageUrl) { console.log(`[baziCoverProbe] 第 ${i + 1} 张未返回图片`); continue; }
     const response = await fetch(result.imageUrl);
     if (!response.ok) { console.log(`[baziCoverProbe] 第 ${i + 1} 张取图失败 ${response.status}`); continue; }

@@ -1,5 +1,5 @@
 {
-  "id": "bazi-cover-1206-luhui2",
+  "id": "bazi-cover-1206-yang1",
   "action": "start",
   "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
@@ -7,25 +7,51 @@
     "userId": 999999999,
     "items": [
       {
-        "name": "lh-a",
-        "jobId": "bz_120662000000000000000000000000a1",
-        "element": "水",
-        "accentElement": "土",
-        "promptEn": "A vertical 2:3 portrait painting (taller than wide). Style: classical Chinese freehand ink-wash landscape (xieyi shan-shui) with very restrained light color, painted on aged rice paper; masterful use of blank space (liubai), wet-on-wet ink gradations, dry-brush texture on rock, soft drifting mist. Poetic, quiet, contemplative, a sense of stillness and depth — cold outside, a little warmth within. Refined and understated, not busy, not photographic, not cartoon. Color palette, strictly limited to three families: pine-soot ink black and soft grey washes; snow white (the untouched paper and fallen snow); and ochre / raw sienna used sparingly as the only warm accent. No blue, no green, no bright red. Scene: late winter dusk just after snowfall. In the upper distance, one great solemn mountain rises, its shoulders painted in layered ink, its summit wrapped and half-hidden by slow drifting cloud and fine rain-mist that clings to the peak like an embrace; the lower slopes dissolve into blank white mist. In the middle distance, at the foot of the mountain, a small earthen kiln-house sits on a snowy bank; from its arched door and one small window glows a warm ochre firelight, the single warm point of the whole painting, with a thin thread of pale smoke rising straight into the still air. A broad quiet river curves around the kiln-house from the right and flows toward the viewer, its surface a pale grey wash with a faint ochre reflection of the firelight; the far bank fades into mist. In the near foreground at lower left, an old gnarled plum tree leans into the frame, dark ink trunk dusted with snow, one long branch reaching toward the kiln-house, bearing a scatter of small pale early plum blossoms touched with the faintest ochre. Composition: mountain and cloud occupy the upper third, large empty misty space in the middle, kiln-house and river in the lower-middle, plum branch framing the lower left corner. Wide breathing space, deep recession. Absolutely no text, no letters, no numbers, no calligraphy, no seals or stamps, no signature, no watermark, no frame or border. No people, no animals.",
+        "name": "ssh-a",
+        "jobId": "bz_12067100000000000000000000000a1",
+        "element": "木",
+        "accentElement": "水",
+        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 portrait composition. A young East Asian man in his early twenties, an original fictional character not resembling any real person, stands on a quiet rooftop garden in a modern city on a midsummer evening. He has short neat black hair, a calm and thoughtful expression with a slight smile, and wears a white linen shirt with the sleeves rolled to the elbow, dark teal trousers and white sneakers. He is shown full-body in the lower centre of the frame, slightly to the left, turned three-quarters toward the viewer. In his right hand he tilts a polished brass watering can, and a thin clear stream of water pours from its spout into a large waist-high terracotta water jar beside him; the jar is filled to the brim with still, clear water that mirrors the evening sky. Behind him stand two identical large terracotta planter boxes side by side, filled with rich dark earth, from which a lush green trumpet vine climbs a simple wooden trellis, dotted with a few small orange-gold blossoms. Far away on the horizon, beyond soft low rooftops, a single rain cloud trails a fine veil of rain lit gold by the setting sun. The upper third of the image is open, uncluttered sky in a smooth gradient from deep teal-blue to warm amber, left empty as space for a title. Colour palette: deep teal-blue, ochre gold and terracotta, pine green. Warm golden-hour rim light, soft global illumination, gentle reflections on water and brass, finely detailed materials (linen, fired clay, brass, leaves), shallow depth of field, serene cinematic mood, high-detail feature-animation render quality. No text, no letters, no Chinese characters, no signage, no logo, no watermark.",
+        "modelVersion": "2.6",
+        "quality": "high",
         "cards": []
       },
       {
-        "name": "lh-b",
-        "jobId": "bz_120662000000000000000000000000b1",
-        "element": "水",
-        "accentElement": "土",
-        "promptEn": "A vertical 2:3 portrait painting (taller than wide). Style: classical Chinese freehand ink-wash landscape (xieyi shan-shui) with very restrained light color, painted on aged rice paper; masterful use of blank space (liubai), wet-on-wet ink gradations, dry-brush texture on rock, soft drifting mist. Poetic, quiet, contemplative, a sense of stillness and depth — cold outside, a little warmth within. Refined and understated, not busy, not photographic, not cartoon. Color palette, strictly limited to three families: pine-soot ink black and soft grey washes; snow white (the untouched paper and fallen snow); and ochre / raw sienna used sparingly as the only warm accent. No blue, no green, no bright red. Scene: late winter dusk just after snowfall, seen from close by a plum tree. The near foreground is dominated by a single old plum branch entering from the upper left and sweeping diagonally down across the picture, dark dry-brush ink bark with snow resting on it, sparse pale early blossoms touched with faint ochre — elegant and spare. Beyond and below the branch, across a wide pale river painted with a few long horizontal strokes, a small earthen kiln-house stands on the snowy far bank, a warm ochre firelight glowing from its arched door and reflected as a short warm streak on the water; a thin thread of smoke rises. Far behind, very pale and high, one great mountain is barely suggested in light grey ink, its peak veiled in drifting cloud and fine rain-mist; most of the upper half of the painting is left as luminous blank mist. Composition: strong diagonal plum branch in front, the small warm kiln-house as the focal point at lower right, the faint mountain as a distant presence. Extremely generous empty space. Absolutely no text, no letters, no numbers, no calligraphy, no seals or stamps, no signature, no watermark, no frame or border. No people, no animals.",
+        "name": "ssh-b",
+        "jobId": "bz_12067100000000000000000000000b1",
+        "element": "木",
+        "accentElement": "水",
+        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 portrait composition. A young East Asian man in his early twenties, an original fictional character not resembling any real person, stands in a hillside garden on a fresh summer morning just after rain. He has short tidy black hair and a bright, relaxed smile, and wears an open light-blue cotton shirt over a white T-shirt, khaki trousers and canvas sneakers, with a canvas bag over one shoulder. He is shown full-body in the lower centre of the frame, one hand resting on the slender trunk of a young flowering tree with supple branches whose green leaves still hold raindrops, and he looks up at its crown. The tree is rooted in the upper of two broad terraced earth beds stacked like two steps, each planted with neat rows of low tea bushes. Beside the tree, a polished brass spout set into a low grey stone wall pours a clear stream of spring water into a small stone-edged pool whose surface reflects the sky. In the far distance a departing rain cloud still trails a fine curtain of rain while sunlight breaks through the gaps. The upper third of the image is open, uncluttered rain-washed sky, pale silver-white near the horizon deepening to indigo blue above, left empty as space for a title. Colour palette: fresh willow green, indigo blue and silver white, with the brass spout as the one small warm accent. Clean morning light, soft global illumination, glistening wet leaves and stone, finely detailed materials, shallow depth of field, hopeful and tranquil mood, high-detail feature-animation render quality. No text, no letters, no Chinese characters, no signage, no logo, no watermark.",
+        "modelVersion": "2.6",
+        "quality": "high",
+        "cards": []
+      },
+      {
+        "name": "yxx-a",
+        "jobId": "bz_12067200000000000000000000000a1",
+        "element": "木",
+        "accentElement": "水",
+        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 composition. A graceful East Asian woman in her mid-fifties with a calm, confident, gentle smile and shoulder-length dark hair touched with a few silver strands, wearing a cream cashmere cardigan over a deep ink-teal long dress and a thin persimmon-red silk scarf, stands on a wooden lakeside deck in the lower-middle of the frame, holding a small glowing warm lantern in one hand. Behind her rise two equally tall golden ginkgo trees standing side by side in late autumn. At her feet lie two connected still pools of clear water, one small and one larger, mirroring the trees; beyond a low earthen embankment flows a broad calm river. On the embankment to the right sits a small modern storehouse-style study built of rammed earth and red brick, its doorway and windows glowing with warm amber lamplight. In the far distance stands one tall mountain with a thin spring waterfall running down its rocky slope into the river. Soft golden afternoon sunlight and a clear airy autumn sky; the upper third of the image is kept calm and open with only sky and golden canopy, leaving clean space for a title. Color palette of ink-teal, autumn gold and persimmon red. Cinematic soft lighting, rich detailed textures, subtle depth of field, warm and serene mood, high-quality 3D animated feature film look. No text, no letters, no signage, no calligraphy, no seal, no logo, no watermark, not resembling any real person.",
+        "modelVersion": "2.6",
+        "quality": "high",
+        "cards": []
+      },
+      {
+        "name": "yxx-b",
+        "jobId": "bz_12067200000000000000000000000b1",
+        "element": "木",
+        "accentElement": "水",
+        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 composition. Blue-hour dusk beside a wide, calm river. A poised, elegant East Asian woman in her mid-fifties, dark hair neatly pinned up with a few silver strands and a serene, thoughtful expression, wearing a moon-white long trench coat, dark ink-teal wide trousers and a warm amber shawl, stands beside a stone railing in the lower-middle of the frame, turned slightly toward the water, with a small lit lantern resting on the railing by her hand. Next to her is a modern storehouse-style tea-and-book pavilion built of terracotta brick, its doorway and windows glowing amber, the lamplight casting a long golden reflection across the river. Two tall slender trees stand side by side near her; in front of the pavilion are two adjacent round spring pools reflecting the rising moon. On the far bank rises one tall mountain, with a white spring waterfall flowing from its rock face down into the river. The upper third of the image is a calm twilight sky fading from deep teal to a soft warm glow with a few early stars, leaving clean open space for a title. Color palette of deep ink-teal, moon-white and amber lamplight. Cinematic lighting, rich detailed textures, gentle depth of field, tranquil and luminous mood, high-quality 3D animated feature film look. No text, no letters, no signage, no calligraphy, no seal, no logo, no watermark, not resembling any real person.",
+        "modelVersion": "2.6",
+        "quality": "high",
         "cards": []
       }
     ]
   },
   "collect": [
-    "cover-lh-a.png",
-    "cover-lh-b.png"
+    "cover-ssh-a.png",
+    "cover-ssh-b.png",
+    "cover-yxx-a.png",
+    "cover-yxx-b.png"
   ]
 }
