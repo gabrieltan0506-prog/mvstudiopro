@@ -1,5 +1,5 @@
 {
-  "id": "bazi-cover-1206-yang4",
+  "id": "bazi-cover-1207-ssh-bx1",
   "action": "start",
   "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
@@ -7,21 +7,21 @@
     "userId": 999999999,
     "items": [
       {
-        "name": "sjy-a",
-        "jobId": "bz_120673000000000000000000000000a1",
-        "element": "金",
-        "accentElement": "土",
-        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 composition. A healthy, cheerful 19-year-old East Asian female university student with an original, fictional face (not resembling any real person), black shoulder-length hair tied in a low ponytail, a warm natural smile, wearing a pearl-white knit cardigan over a cream blouse, a camel knee-length pleated skirt, a thin maple-red scarf, white sneakers and a canvas tote bag on her shoulder, holding two books against her chest, a single small pearl stud earring catching the light. She stands full-body in the lower half of the frame, slightly left of center, on a clean stone-paved campus plaza on a late-autumn morning around nine o'clock, turning to look up at a blooming golden osmanthus tree beside her whose branches reach toward a stately red-brick academy building with tall arched windows on the right; warm amber lamplight glows from inside the windows, and a small bell tower with a bronze bell sits on the roof. At her feet a small clear stone-rimmed spring pool sparkles with the reflection of the low morning sun. Far in the distance, between the buildings, a shimmering river. The upper third of the image is open, clean, bright autumn sky with soft clouds and gentle sun rays, left empty as space for a title. Color palette: pearl white, warm ochre and maple red, bathed in soft golden light. Bright, clear, sunlit feature-animation look with cinematic global illumination, crisp detailed materials, soft subsurface skin shading and gentle depth of field; modest, neat clothing. No text, no letters, no Chinese characters, no signage, no logo, no watermark, no border.",
+        "name": "sshbx-a",
+        "jobId": "bz_120781000000000000000000000000a1",
+        "element": "火",
+        "accentElement": "水",
+        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 composition. A healthy, confident 23-year-old East Asian young man, a music graduate who studied abroad, with an original, fictional face (not resembling any real person), short neat black hair, a bright open smile, wearing a crisp white shirt with sleeves rolled up, dark navy-blue trousers and brown leather shoes, holding a violin in his left hand and the bow in his right. He stands full-body in the lower half of the frame, slightly left of center, on the warm sandstone floor of an open-air summer concert stage whose curved terracotta-and-ochre shell rises behind him like a great open treasure vault; inside the shell warm amber stage lamps glow softly, and a polished golden brass French horn rests on a stand, catching a bright glint of sunlight. In front of the stage, at his feet, a square pool of crystal-clear deep lake-blue water sits in a solid carved sandstone basin, sparkling. Beyond the stage, two gentle sun-baked golden summer hills with a few green trees. It is high noon in midsummer: a blazing sun stands high in a clear deep-blue sky directly overhead, radiant beams pouring straight down, short shadows under his feet, strong bright daylight everywhere (absolutely not a sunset, not dusk). The upper third of the image is open, clean, brilliant blue sky with the radiant sun near the top, left uncluttered as space for a title. Color palette: sunlight gold, vermilion red and lake blue. Bright, clear, sunlit feature-animation look with cinematic global illumination, crisp detailed materials, soft subsurface skin shading and gentle depth of field; modest, neat clothing. No text, no letters, no Chinese characters, no musical notation symbols floating in the air, no signage, no logo, no watermark, no border.",
         "modelVersion": "2.6",
         "quality": "high",
         "cards": []
       },
       {
-        "name": "sjy-b",
-        "jobId": "bz_120673000000000000000000000000b1",
-        "element": "金",
-        "accentElement": "土",
-        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 composition. A healthy, bright 19-year-old East Asian female university student with an original, fictional face (not resembling any real person), long black hair in a loose side braid tied with an osmanthus-gold ribbon, a gentle confident smile, wearing a moon-white blouse, a light knit vest, a deep indigo-blue long skirt and white canvas shoes, a small pearl pendant at her collar. She sits full-body in the lower half of the frame on stone steps beside a clear spring that wells up among smooth rocks and runs into a shallow glassy stream, an open sketchbook on her knees and a pencil in her hand, looking up toward the light. It is a late-autumn morning around nine o'clock: the low sun sparkles on the water and rims her hair with gold. A cluster of blooming golden osmanthus leans over the water beside her. In the middle distance stands a quiet red-brick academy hall with warm lamplight glowing in its arched windows and a small bronze bell under the eaves; far behind it a wide calm lake meets the horizon. The upper third of the image is open, clean, pale blue morning sky with thin clouds, left empty as space for a title. Color palette: moon white, deep indigo blue and osmanthus gold, cool and clear with warm accents. Bright, clear, sunlit feature-animation look with cinematic global illumination, crystal-clear water caustics, crisp detailed materials, soft subsurface skin shading and gentle depth of field; modest, neat clothing. No text, no letters, no Chinese characters, no signage, no logo, no watermark, no border.",
+        "name": "sshbx-b",
+        "jobId": "bz_120781000000000000000000000000b1",
+        "element": "火",
+        "accentElement": "水",
+        "promptEn": "Modern realistic Pixar-style 3D character illustration, vertical 2:3 composition. A healthy, cheerful 23-year-old East Asian young man, a music graduate who studied abroad, with an original, fictional face (not resembling any real person), short tousled black hair, a warm focused smile, wearing a light linen vermilion-red shirt, beige chinos and white sneakers. He sits full-body in the lower half of the frame at a gleaming black grand piano placed on a wide sun-warmed ochre stone terrace, hands on the keys, head lifted toward the light; the piano lid is open and a small golden metronome on it glints brightly in the sun. Behind him rises a warm terracotta-brick concert hall with a big arched doorway, warm stage lights glowing inside. Beside the terrace, a carved sandstone fountain basin holds clear sparkling lake-blue water that wells up quietly. In the distance, rolling golden summer fields and two soft earthen hills under the heat haze. It is high noon in midsummer: a blazing radiant sun stands high overhead in a clear deep-blue sky, light pouring straight down, short crisp shadows (absolutely not a sunset, not dusk). The upper third of the image is open, clean, brilliant blue sky with the radiant sun near the top, left uncluttered as space for a title. Color palette: vermilion red, warm sandstone ochre and deep lake blue with golden sunlight accents. Bright, clear, sunlit feature-animation look with cinematic global illumination, crisp detailed materials, soft subsurface skin shading and gentle depth of field; modest, neat clothing. No text, no letters, no Chinese characters, no musical notation symbols floating in the air, no signage, no logo, no watermark, no border.",
         "modelVersion": "2.6",
         "quality": "high",
         "cards": []
@@ -29,9 +29,9 @@
     ]
   },
   "collect": [
-    "cover-sjy-a.png",
-    "cover-sjy-b.png",
-    "cover-sjy-a-diag.json",
-    "cover-sjy-b-diag.json"
+    "cover-sshbx-a.png",
+    "cover-sshbx-b.png",
+    "cover-sshbx-a-diag.json",
+    "cover-sshbx-b-diag.json"
   ]
 }
