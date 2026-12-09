@@ -1,9 +1,8 @@
 {
-  "id": "bazi-cover-1209b",
+  "id": "billing-ping-1209a",
   "action": "start",
-  "script": "probes/bazi-cover/entry.mts",
+  "script": "probes/billing-ping/entry.mts",
   "machine": "7812595b294778",
-  "config": { "mode": "mirror", "runId": "bazi-cover-1209b" },
-  "inputs": [{ "ref": "inputs/bazi-cover-1209b/items.json", "name": "items.json" }],
+  "config": { "runId": "billing-ping-1209a" },
   "collect": ["result.json"]
 }
