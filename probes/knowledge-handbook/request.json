@@ -1,8 +1,8 @@
 {
-  "id": "billing-ping-1209a",
+  "id": "inflight-check-1210a",
   "action": "start",
-  "script": "probes/billing-ping/entry.mts",
+  "script": "probes/inflight-check/entry.mts",
   "machine": "7812595b294778",
-  "config": { "runId": "billing-ping-1209a" },
+  "config": { "runId": "inflight-check-1210a" },
   "collect": ["result.json"]
 }
