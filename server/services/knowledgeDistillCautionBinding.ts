@@ -80,7 +80,7 @@ export function knowledgeCautionProgramBinding(chapters:readonly {index:number;t
  return bySimilarity(evidence);
 }
 /** 只确定疑点所在章节；正文与疑点原句始终由程序取原值，模型不能改写。 */
-export async function bindKnowledgeDistillCautions(page:Page,options:{evidence:KnowledgeRouteEvidence;invoke?:typeof invokeKnowledgePublicationRoutes;family:'glm'|'deepseek';channel:'openrouter'|'evolink';abortSignal?:AbortSignal;
+export async function bindKnowledgeDistillCautions(page:Page,options:{evidence:KnowledgeRouteEvidence;invoke?:typeof invokeKnowledgePublicationRoutes;family:'glm'|'deepseek'|'glm54'|'hydrogen';channel:'openrouter'|'evolink';abortSignal?:AbortSignal;
  /** 读档任务共享的通道健康/并发闸/日志标签：某通道已判不可用（如余额不足 402）时直接从另一通道起步，不逐个先撞。 */
  routeOverrides?:Pick<NonNullable<Parameters<typeof invokeKnowledgePublicationRoutes>[2]>,'gates'|'channelHealth'|'logLabel'|'signal'>;
  /** 本请求思考档位；缺省按 knowledgeReasoningEffort('caution_binding')（high，env 可调）。不进入归属身份 digest。 */
@@ -176,7 +176,7 @@ export async function bindKnowledgeDistillCautions(page:Page,options:{evidence:K
     let recovered:any=null;
     try{
      const envelope=JSON.parse(receipt.response.text),choice=envelope.choices?.[0];
-     if(choice?.finish_reason!=='stop'||!['glm-5.3-flashx','z-ai/glm-5.3-flashx','deepseek-v4.1-flash-1017','deepseek/deepseek-v4.1-flash-1017'].includes(envelope.model)||envelope.model!==receipt.model)continue;
+     if(choice?.finish_reason!=='stop'||!['glm-5.3-flashx','z-ai/glm-5.3-flashx','deepseek-v4.1-flash-1017','deepseek/deepseek-v4.1-flash-1017','glm-5.4','z-ai/glm-5.4','gemini-4-hydrogen','gemini-4-neon','gemini-4-carbon'].includes(envelope.model)||envelope.model!==receipt.model)continue;
      const answer:any=parseKnowledgeModelJson(choice.message.content).value;
      const emitted=answer.pages?.length===1?answer.pages[0]:answer.source?.pages?.length===1?answer.source.pages[0]:answer;
      if([answer.sourceDigest,emitted.sourceDigest].some(value=>value&&value!==digest))continue;

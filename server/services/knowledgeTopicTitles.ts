@@ -6,6 +6,7 @@
  * 每批与每个补缺主题的请求、原始回包与解析结果分别永久保存；整档汇总 parsed.json 供零调用回放。失败不阻断出图准备。
  */
 import { createHash } from "node:crypto";
+import { knowledgeNewTierFamilyFromModel } from "../../shared/knowledgePublicationParallel";
 import { knowledgeEditionImagePlan } from "../../shared/knowledgeCardPagination";
 import {
   KNOWLEDGE_TOPIC_TITLE_PLACEHOLDER,
@@ -89,10 +90,11 @@ type TitleTopic = { id: string; headlines: string[]; body: string; index: number
  */
 export const knowledgeTopicTitleChannel = (index: number): KnowledgeModelChannel => index % 2 === 0 ? "evolink" : "openrouter";
 
-function buildTitleRequest(channel: KnowledgeModelChannel, title: string, sourceDigest: string, topics: readonly TitleTopic[]): KnowledgeModelRequest {
+function buildTitleRequest(channel: KnowledgeModelChannel, title: string, sourceDigest: string, topics: readonly TitleTopic[], model?: string): KnowledgeModelRequest {
   return {
     executionChannel: channel,
-    executionFamily: "glm",
+    // 12-09：新档位 ID（glm-5.4 / gemini-4-hydrogen）按档位；其余保持 glm，旧回执身份不变。
+    executionFamily: knowledgeNewTierFamilyFromModel(model) ?? "glm",
     systemInstruction: { parts: [{ text: TITLE_SYSTEM_PROMPT }] },
     contents: [{ role: "user", parts: [{ text: JSON.stringify({ sourceDigest, source: { title, pages: topics.map(t => ({ id: t.id, headline: `主题${t.index + 1}`, body: `原小节：${t.headlines.join("｜")}\n\n${t.body}`, imageUrl: "" })) } }) }] }],
     generationConfig: { temperature: 0.3, maxOutputTokens: KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, responseMimeType: "application/json" },
@@ -147,7 +149,7 @@ export async function nameKnowledgeEditionTopics(params: {
     const sub = { ...scope, prefix };
     const done = await sub.read(`${prefix}/parsed.json`);
     if (done?.digest === digest) return { titles: done.titles as KnowledgeTopicTitles, rejected: (done.rejected || []) as string[], error: undefined as string | undefined };
-    const request = buildTitleRequest(channel, plan.title, sourceDigest, subset);
+    const request = buildTitleRequest(channel, plan.title, sourceDigest, subset, params.model);
     const saved = await sub.read(`${prefix}/request.json`);
     if (saved && saved.digest !== digest) throw Error("主题命题输入版本变化，保留原回执");
     if (!saved) await sub.save(`${prefix}/request.json`, { digest, request });

@@ -102,7 +102,6 @@ describe("请求内容：读字说明、跳过无关页、不给扫描页打标�
   it("整本扫描、没有参考页：走分段，每段带读字图与说明，系统提示含表格规则", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "o");
     vi.stubEnv("EVOLINK_API_KEY", "e");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "s");
     // 统稿对假回包判「过短」会换家重试：测试里不真等 30 秒
     vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     vi.stubEnv("KNOWLEDGE_CARD_DISTILL_RETRY_BACKOFF_MS", "0");
@@ -145,7 +144,6 @@ describe("请求内容：读字说明、跳过无关页、不给扫描页打标�
   it("有参考页的段：系统提示给标记规则，不给「自己出表格」那条", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "o");
     vi.stubEnv("EVOLINK_API_KEY", "e");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "s");
     // 统稿对假回包判「过短」会换家重试：测试里不真等 30 秒
     vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     vi.stubEnv("KNOWLEDGE_CARD_DISTILL_RETRY_BACKOFF_MS", "0");
@@ -179,7 +177,6 @@ describe("prepare：扫描版不再被判「没内容」；判断顺序修正", 
   it("正文 0 字但有扫描页：照常进提炼，不报「请先输入」", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "o");
     vi.stubEnv("EVOLINK_API_KEY", "e");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "s");
     // 统稿对假回包判「过短」会换家重试：测试里不真等 30 秒
     vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     vi.stubEnv("KNOWLEDGE_CARD_DISTILL_RETRY_BACKOFF_MS", "0");
@@ -203,7 +200,6 @@ describe("prepare：扫描版不再被判「没内容」；判断顺序修正", 
   it("小扫描件整本都被挑成参考页（没有读字图）：照常进提炼，参考页图随请求发出", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "o");
     vi.stubEnv("EVOLINK_API_KEY", "e");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "s");
     vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     vi.stubEnv("KNOWLEDGE_CARD_DISTILL_RETRY_BACKOFF_MS", "0");
     vi.spyOn(console, "info").mockImplementation(() => {});

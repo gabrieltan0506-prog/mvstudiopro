@@ -24,7 +24,7 @@ export type KnowledgeCardPreflightSummary = {
   layoutZh: string;
   /** 图文模板类型；没选时父级传「未选（按正文自动）」 */
   templateZh: string;
-  /** 读档档位，如「读档·DeepSeek V4.1 Flash」 */
+  /** 读档档位，如「标准 · GLM 5.4」 */
   distillModelZh: string;
   pageCount: number;
   /** 计划文字页数（1119 C2）；null＝排版时核算 */
@@ -41,7 +41,7 @@ export type KnowledgeCardPreflightSummary = {
   advisorCredits?: number;
 };
 
-/** 读档标签去掉模型名：「标准 · DeepSeek V4.1 Flash 1017」→「标准」；历史模型 id 不外露。 */
+/** 读档标签去掉模型名：「标准 · GLM 5.4」→「标准」；历史模型 id 不外露。 */
 export function knowledgeCardPublicTierLabel(label: string): string {
   const raw = String(label || "").trim();
   if (!raw || raw.startsWith("未记录")) return "未记录";
@@ -66,7 +66,7 @@ export function KnowledgeCardPreflight({
         { k: "成稿档", v: summary.levelZh, accent: true },
         { k: "版式", v: summary.layoutZh, accent: true },
         { k: "模板类型", v: summary.templateZh, accent: true },
-        // 普通用户只见档名（「标准 · DeepSeek …」只留「标准」）；debug 才显示完整读档模型
+        // 普通用户只见档名（「标准 · GLM 5.4」只留「标准」）；debug 才显示完整读档模型
         debug ? { k: "读档模型", v: summary.distillModelZh } : { k: "读档档位", v: knowledgeCardPublicTierLabel(summary.distillModelZh) },
         { k: "图片页数", v: `${summary.pageCount} 张`, accent: true },
         {

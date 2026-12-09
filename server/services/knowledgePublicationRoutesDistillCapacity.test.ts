@@ -41,17 +41,18 @@ describe('B5 读档单页容量：合法长稿收下，失控稿仍拒收并换�
   it('24000 字输入、约 16000 字的合法压实稿：一次收下（原规则会判写坏并逐跳重买）', async () => {
     const f = distill(24000, () => 16000);
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps)).text);
-    expect(out.gateway).toBe('glm-openrouter');
+    // 12-09：glm 族新购买 FlashX@EvoLink 先（GLM 一律 EvoLink 优先）。
+    expect(out.gateway).toBe('glm-evolink');
     expect(f.fetch).toHaveBeenCalledTimes(1);
     expect(JSON.parse(out.candidates[0].content.parts[0].text).pages[0].body.length).toBeGreaterThan(12000);
   });
   it('失控超长（超过输入两倍）仍算写坏：回执记 reasonCategory=body_over_capacity，同跳修复一次后切到另一通道', async () => {
-    // OpenRouter 两次都写出 60000 字（> 2×24000），EvoLink 正常。
-    const f = distill(24000, url => url.includes('openrouter') ? 60000 : 16000);
+    // EvoLink 两次都写出 60000 字（> 2×24000），OpenRouter 正常。
+    const f = distill(24000, url => url.includes('evolink') ? 60000 : 16000);
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps)).text);
-    expect(out.gateway).toBe('glm-evolink');
+    expect(out.gateway).toBe('glm-openrouter');
     expect(f.fetch).toHaveBeenCalledTimes(3);
-    for (const key of ['cap/0/route-glm-openrouter.json', 'cap/0/route-glm-openrouter-retry-1.json']) {
+    for (const key of ['cap/0/route-glm-evolink.json', 'cap/0/route-glm-evolink-retry-1.json']) {
       const receipt = f.storage.get(key);
       expect(receipt.state).toBe('failed');
       expect(receipt.reasonCategory).toBe('body_over_capacity');
@@ -62,10 +63,10 @@ describe('B5 读档单页容量：合法长稿收下，失控稿仍拒收并换�
     f.fetch.mockClear(); await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps); expect(f.fetch).not.toHaveBeenCalled();
   });
   it('非读档请求（审校等）保持原 12000 上限不变', async () => {
-    const f = distill(24000, url => url.includes('openrouter') ? 13000 : 11000, { distill: false });
+    const f = distill(24000, url => url.includes('evolink') ? 13000 : 11000, { distill: false });
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps)).text);
-    expect(out.gateway).toBe('glm-evolink');
-    expect(f.storage.get('cap/0/route-glm-openrouter.json').reasonCategory).toBe('body_over_capacity');
+    expect(out.gateway).toBe('glm-openrouter');
+    expect(f.storage.get('cap/0/route-glm-evolink.json').reasonCategory).toBe('body_over_capacity');
   });
   it('原因类别：HTTP、版本、截断、语法、合同各归其类', () => {
     expect(knowledgeRouteReasonCategory(new Error('HTTP 429'), { status: 429, text: '' })).toBe('http_rate_limited');
@@ -94,10 +95,10 @@ describe('B4 思考档位按请求类型传入，不进入回执身份', () => {
     expect(knowledgeChannelReasoningEffort('evolink', 'low')).toBe('low');
   });
   it('缺省 high 与原硬编码一致；改档后同一请求的旧回执仍零调用复用（requestDigest 不含档位）', async () => {
-    const f = distill(1000, url => url.includes('openrouter') ? 60000 : 500);
+    const f = distill(1000, url => url.includes('evolink') ? 60000 : 500);
     await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps);
-    expect(f.bodies[0].reasoning).toEqual({ effort: 'high' });
-    expect(f.bodies[2].reasoning_effort).toBe('high');
+    expect(f.bodies[0].reasoning_effort).toBe('high');
+    expect(f.bodies[2].reasoning).toEqual({ effort: 'high' });
     const digests = new Set(Array.from(f.storage.entries()).filter(([k]) => /route-.*\.json$/.test(k)).map(([, v]) => v.requestDigest));
     expect(digests.size).toBe(1);
     f.fetch.mockClear();
@@ -105,9 +106,9 @@ describe('B4 思考档位按请求类型传入，不进入回执身份', () => {
     expect(f.fetch).not.toHaveBeenCalled();
     const expected = createHash('sha256').update(JSON.stringify([KNOWLEDGE_PUBLICATION_ROUTE_VERSION, f.request])).digest('hex');
     expect(Array.from(digests)[0]).toBe(expected);
-    const g = distill(1000, () => 500);
+    const g = distill(1000, url => url.includes('evolink') ? 60000 : 500);
     await invokeKnowledgePublicationRoutes(g.request, g.evidence, { ...g.deps, reasoningEffort: 'medium' });
-    expect(g.bodies[0].reasoning).toEqual({ effort: 'medium' });
+    expect(g.bodies[2].reasoning).toEqual({ effort: 'medium' });
     expect(g.storage.get('cap/0/route-glm-openrouter.json').requestDigest).toBe(createHash('sha256').update(JSON.stringify([KNOWLEDGE_PUBLICATION_ROUTE_VERSION, g.request])).digest('hex'));
   });
 });

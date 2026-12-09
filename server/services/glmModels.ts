@@ -27,6 +27,15 @@ export const GLM_53_FLASH_EVOLINK_MODEL = "glm-5.3-flash" as const;
 export const GLM_53_FLASHX_OPENROUTER_MODEL = "z-ai/glm-5.3-flashx" as const;
 export const GLM_53_FLASHX_EVOLINK_MODEL = "glm-5.3-flashx" as const;
 
+/**
+ * GLM 5.4（2026-12-09 站长裁定：图文手册标准档与各段兜底）。
+ * 一律 EvoLink 优先、OpenRouter 在后；恒开思考、reasoning_effort 只认 low/high/max，
+ * 不传按 max 计费 → 每个调用点必须显式传；不要传 thinking.type=disabled。
+ * 吃图（image_url HTTPS）、上下文 1M、max_tokens ≤ 131072（思考计入）。
+ */
+export const GLM_54_EVOLINK_MODEL = "glm-5.4" as const;
+export const GLM_54_OPENROUTER_MODEL = "z-ai/glm-5.4" as const;
+
 /** OpenRouter 上把 GLM 锁到 Z.AI 自营 */
 export const OPENROUTER_GLM_PROVIDER_LOCK = {
   order: ["Z.AI"],
@@ -48,7 +57,18 @@ export function isGlm53Model(modelId?: string | null): boolean {
     || v === GLM_53_FLASHX_OPENROUTER_MODEL || v === GLM_53_FLASHX_EVOLINK_MODEL;
 }
 
-/** GLM 5.3 的思考档：只有 low/high/max 真正生效，其余一律按 high 发 */
+/** GLM 5.4（EvoLink 与 OpenRouter 两种写法） */
+export function isGlm54Model(modelId?: string | null): boolean {
+  const v = String(modelId || "").trim().toLowerCase();
+  return v === GLM_54_EVOLINK_MODEL || v === GLM_54_OPENROUTER_MODEL;
+}
+
+/** 恒开思考、关不掉的 GLM（5.3 系 + 5.4）；思考档映射一律用 glm53ReasoningEffort */
+export function isGlmAlwaysThinkingModel(modelId?: string | null): boolean {
+  return isGlm53Model(modelId) || isGlm54Model(modelId);
+}
+
+/** GLM 5.3 / 5.4 的思考档：只有 low/high/max 真正生效，其余一律按 high 发 */
 export function glm53ReasoningEffort(requested?: string | null): "low" | "high" | "max" {
   const v = String(requested || "").trim().toLowerCase();
   return v === "low" || v === "max" ? v : "high";

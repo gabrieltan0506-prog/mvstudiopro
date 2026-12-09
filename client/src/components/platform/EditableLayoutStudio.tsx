@@ -59,10 +59,11 @@ export type EditableLayoutStudioHandle = {
   attachImage: (originalJobId: string, replacementJobId: string, resume: boolean) => Promise<void>;
 };
 /** 按账号恢复，条件写入防止旧会话覆盖新稿。 */
-const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: string; source: LayoutSource | null; readingView?:ReactNode; compact?: boolean; onSupplement?: (selection:KnowledgeSupplementSelection,markdown:string)=>Promise<void>; onPagination?: (doc: EditableLayout, pagination: KnowledgePublicationPagination | null) => void; layoutDecision?: (doc: EditableLayout) => Promise<import("@/lib/knowledgeLayoutAskGate").KnowledgeLayoutChoice> | undefined; onPublicationStage?: (doc: EditableLayout, stage: import("@/lib/knowledgePublicationStage").KnowledgePublicationStage | null, error: string) => void }>(function EditableLayoutStudio({
+const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: string; source: LayoutSource | null; readingView?:ReactNode; compact?: boolean; /** 当前选中的手册档位（已 resolve 的 ID），转给审校 / 顾问面板 */ distillModel?: string; onSupplement?: (selection:KnowledgeSupplementSelection,markdown:string)=>Promise<void>; onPagination?: (doc: EditableLayout, pagination: KnowledgePublicationPagination | null) => void; layoutDecision?: (doc: EditableLayout) => Promise<import("@/lib/knowledgeLayoutAskGate").KnowledgeLayoutChoice> | undefined; onPublicationStage?: (doc: EditableLayout, stage: import("@/lib/knowledgePublicationStage").KnowledgePublicationStage | null, error: string) => void }>(function EditableLayoutStudio({
   owner,
   source,
   readingView,
+  distillModel,
   onPagination,
   layoutDecision,
   onPublicationStage,
@@ -73,6 +74,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
   source: LayoutSource | null;
   readingView?:ReactNode;
   compact?: boolean;
+  distillModel?: string;
   onSupplement?: (selection:KnowledgeSupplementSelection,markdown:string)=>Promise<void>; onPagination?: (doc: EditableLayout, pagination: KnowledgePublicationPagination | null) => void; layoutDecision?: (doc: EditableLayout) => Promise<import("@/lib/knowledgeLayoutAskGate").KnowledgeLayoutChoice> | undefined; onPublicationStage?: (doc: EditableLayout, stage: import("@/lib/knowledgePublicationStage").KnowledgePublicationStage | null, error: string) => void;
 }, ref) {
   // 本机缓存（1111 瘦身）：云端为准，本机只完整保存当前打开的稿与未同步的稿，其他稿只留索引；旧 v1 完整库确认云端已有同版或更新版后才删除。
@@ -744,7 +746,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
             </p>
           ) : (
             <fieldset disabled={!ready || (busy && !doc.publication)} className="space-y-4">
-              {doc.publication ? <KnowledgePublicationPanel compact={compact} key={doc.id} doc={doc} commit={commitPublication}
+              {doc.publication ? <KnowledgePublicationPanel compact={compact} key={doc.id} doc={doc} distillModel={distillModel} commit={commitPublication}
                 onChange={next=>update(next)} onPagination={onPagination} onSupplement={onSupplement} onBusy={value=>{locked.current=value;setBusy(value);}} autoStart={doc.id===autoPublicationId} autoStartToken={autoStartToken}
                 preauthorizedCredits={synchronizedRun?.documentId === doc.id ? synchronizedRun.authorizedCredits : undefined}
                 waitForReading={synchronizedRun?.documentId === doc.id ? synchronizedRun.waitForReading : undefined}

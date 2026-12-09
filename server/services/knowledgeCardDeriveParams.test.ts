@@ -1,9 +1,7 @@
 /**
  * 终审 P2 回归（0911 第二轮）：派生链各跳的**请求参数契约**按 (gateway, tier) 定。
  * 走真实 deriveChat/chatOnce（只 stub fetch），不替换内部 chat——防止只在包装层修对、真实适配层照旧发错参数。
- * 关键：EvoLink 的 Qwen 末跳必须发 EvoLink-Qwen 契约
- * （enable_thinking / reasoning_effort:"medium" / max_completion_tokens），
- * 不是 DeepSeek 那套（thinking:{type:"enabled"} / max_tokens 翻倍）。
+ * Qwen 跳已彻底拿掉（12-09），本文件不再有 EvoLink-Qwen 契约用例。
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deriveKnowledgeCardCompact } from "./knowledgeCardLevelDerive";
@@ -16,7 +14,6 @@ afterEach(() => {
 
 const stubKeys = () => {
   vi.stubEnv("EVOLINK_API_KEY", "e-key");
-  vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "s-key");
   vi.stubEnv("OPENROUTER_API_KEY", "o-key");
 };
 
@@ -76,90 +73,63 @@ describe("派生链流式输出（0911 用户令：全链改流式）", () => {
   });
 });
 
-describe("派生链真实适配层参数契约（终审 P2）", () => {
-  it("选 GLM：OpenRouter GLM 503 → EvoLink GLM 503 → OpenRouter DeepSeek 成功；各跳参数契约分别正确", async () => {
+describe("派生链真实适配层参数契约（12-09 新链）", () => {
+  // 派生按批分流：第 0 批走 EvoLink 工位（knowledgeCardLevelDerive.ts i%2===0 → evolink 首发，GLM 一律 EvoLink 优先），本文件只有 1 批。
+  it("标准档 GLM 5.4：第 0 批 EvoLink 工位 503 → 同模型 OpenRouter 成功；各跳参数契约正确（思考显式 high、不关思考）", async () => {
     stubKeys();
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { calls } = recordFetch([
       () => new Response("upstream busy", { status: 503 }),
-      () => new Response("upstream busy", { status: 503 }),
       () => ok(PICKED),
     ]);
-    const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "glm-5.3-flash" });
+    const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "glm-5.4" });
     expect(r.sections).toBe(3);
-    // 0911 用户令：同模型 OpenRouter 先、EvoLink 兜底
-    expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
-      "openrouter.ai",
-      "direct.evolink.ai",
-      "openrouter.ai",
-    ]);
-    // 第一跳（OpenRouter GLM）：锁 Z.AI 自营
-    const orGlm = calls[0]!.body;
-    expect(orGlm.model).toBe("z-ai/glm-5.3-flashx");
-    expect(orGlm.provider).toEqual({ order: ["Z.AI"], allow_fallbacks: false, require_parameters: true });
-    expect(orGlm.reasoning).toEqual({ effort: "high" });
-    // 第二跳（EvoLink GLM）：恒开思考不发 thinking 开关，只发 reasoning_effort
-    const evoGlm = calls[1]!.body;
-    expect(evoGlm.model).toBe("glm-5.3-flashx");
-    expect(evoGlm.reasoning_effort).toBe("high");
-    // 0923：派生每批输出保底 6.4 万（思考与正文共用额度），GLM 档不翻倍
-    expect(evoGlm.max_tokens).toBe(64_000);
-    expect("thinking" in evoGlm).toBe(false);
-    expect("enable_thinking" in evoGlm).toBe(false);
-    // 第三跳（OpenRouter DeepSeek）：锁 DeepSeek 自营，max_tokens 翻倍留给思维链
-    const orDs = calls[2]!.body;
-    expect(orDs.model).toBe("deepseek/deepseek-v4.1-flash-1017");
-    expect(orDs.provider).toEqual({ order: ["DeepSeek"], allow_fallbacks: false });
-    expect(orDs.reasoning).toEqual({ effort: "high" });
-    expect(orDs.max_tokens).toBe(128_000);
-    expect(orDs.temperature).toBe(0.2);
+    // 纯文字 EvoLink 走 direct.evolink.ai
+    expect(calls.map((c) => new URL(c.url).hostname)).toEqual(["direct.evolink.ai", "openrouter.ai"]);
+    // EvoLink GLM 5.4：恒开思考，必须显式 reasoning_effort（不传按 max 计费），不发 thinking 开关
+    const evo = calls[0]!.body;
+    expect(evo.model).toBe("glm-5.4");
+    expect(evo.reasoning_effort).toBe("high");
+    expect(evo.max_tokens).toBe(64_000);
+    expect("thinking" in evo).toBe(false);
+    expect("enable_thinking" in evo).toBe(false);
+    expect("provider" in evo).toBe(false);
+    // OpenRouter GLM 5.4：锁 Z.AI 自营
+    const or = calls[1]!.body;
+    expect(or.model).toBe("z-ai/glm-5.4");
+    expect(or.provider).toEqual({ order: ["Z.AI"], allow_fallbacks: false, require_parameters: true });
+    expect(or.reasoning).toEqual({ effort: "high" });
   });
 
-  it("仅保留两模型四跳，末跳 EvoLink DeepSeek 成功", async () => {
+  it("标准档只有 GLM 5.4 两跳：两跳都失败即报错，不落 DeepSeek / FlashX", async () => {
     stubKeys();
-    const { calls } = recordFetch([
-      () => new Response("down", { status: 503 }),
-      () => new Response("down", { status: 503 }),
-      () => new Response("down", { status: 503 }),
-      () => ok(PICKED),
-    ]);
-    const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "glm-5.3-flash" });
-    expect(r.sections).toBe(3);
-    expect(calls.map(c => c.body.model)).toEqual([
-      "z-ai/glm-5.3-flashx", "glm-5.3-flashx", "deepseek/deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1017",
-    ]);
-  });
-
-  it("EvoLink DeepSeek 跳（OpenRouter 挂了才轮到）：thinking:{type:enabled} + reasoning_effort high + max_tokens 翻倍", async () => {
-    stubKeys();
+    vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { calls } = recordFetch([() => new Response("or down", { status: 503 }), () => ok(PICKED)]);
-    const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "deepseek-v4.1-flash" });
-    expect(r.sections).toBe(3);
-    expect(new URL(calls[1]!.url).hostname).toBe("direct.evolink.ai");
-    const body = calls[1]!.body;
-    expect(body.model).toBe("deepseek-v4.1-flash-1017");
-    expect(body.thinking).toEqual({ type: "enabled" });
-    expect(body.reasoning_effort).toBe("high");
-    // maxTokens=64000（0923 保底）→ DeepSeek 档翻倍 128000 留给思维链
-    expect(body.max_tokens).toBe(128_000);
-    expect("enable_thinking" in body).toBe(false);
-    expect("max_completion_tokens" in body).toBe(false);
-    // EvoLink 不是 OpenRouter，不带 provider 字段
-    expect("provider" in body).toBe(false);
+    const { calls } = recordFetch(Array.from({ length: 40 }, () => () => new Response("down", { status: 503 })));
+    await expect(deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "glm-5.4" })).rejects.toThrow();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(new Set(calls.map((c) => c.body.model))).toEqual(new Set(["glm-5.4", "z-ai/glm-5.4"]));
   });
 
-  it("OpenRouter DeepSeek 首跳：模型是 V4.1 Flash，provider 锁 DeepSeek 自营且不许回落（0911 用户令）", async () => {
+  it("优良档未配置 Vertex 时 Gemini 跳被滤掉，直接走 GLM 5.4", async () => {
     stubKeys();
     const { calls } = recordFetch([() => ok(PICKED)]);
-    const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "deepseek-v4.1-flash" });
+    const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: "gemini-4-hydrogen" });
     expect(r.sections).toBe(3);
-    expect(new URL(calls[0]!.url).hostname).toBe("openrouter.ai");
-    const body = calls[0]!.body;
-    expect(body.model).toBe("deepseek/deepseek-v4.1-flash-1017");
-    expect(body.provider).toEqual({ order: ["DeepSeek"], allow_fallbacks: false });
-    expect(body.reasoning).toEqual({ effort: "high" });
-    expect(body.max_tokens).toBe(128_000);
+    expect(calls).toHaveLength(1);
+    expect(new URL(calls[0]!.url).hostname).toBe("direct.evolink.ai");
+    expect(calls[0]!.body.model).toBe("glm-5.4");
+  });
+
+  it("旧 receipt 档位迁档：deepseek → 标准链、glm-5.3-flash → 优良链（均落 GLM 5.4，不打旧模型）", async () => {
+    stubKeys();
+    for (const legacy of ["deepseek-v4.1-flash", "glm-5.3-flash"]) {
+      const { calls } = recordFetch([() => ok(PICKED)]);
+      const r = await deriveKnowledgeCardCompact({ fullMarkdown: FULL, targetSections: 3, model: legacy });
+      expect(r.sections).toBe(3);
+      expect(calls[0]!.body.model).toBe("glm-5.4");
+      vi.unstubAllGlobals();
+    }
   });
 });
 

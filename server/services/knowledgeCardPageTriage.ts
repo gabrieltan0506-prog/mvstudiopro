@@ -1,7 +1,7 @@
 /**
  * 挑参考页（目录页缩略图 → JSON 页码表）的模型链（用户 0910 拍板）：
  * 读图 + 出 JSON 的活（0911 用户令：同模型先换供应商，OpenRouter 优先、EvoLink 兜底）：
- * OpenRouter DeepSeek V4.1 Flash → EvoLink 同款 → 降档尾段（GLM 5.3 Flash 两家 → Qwen 两家）。
+ * OpenRouter DeepSeek V4.1 Flash → EvoLink 同款 → 降档尾段（调用方传入的 GLM 跳；Qwen 已彻底拿掉）。
  * 每次网关尝试前 touch 活动心跳；输出不是合法 JSON 视为坏输出换下一家。
  */
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -102,7 +102,7 @@ async function visionChatOnce(gw: TriageGateway, params: { system: string; userT
 export const pageTriageTestHooks = new AsyncLocalStorage<{ chat: typeof visionChatOnce }>();
 
 /**
- * 主力 DeepSeek 视觉档（两家网关）→ 兜底 `fallback`（调用方传入 Qwen3.8-Max 的调用）。
+ * 主力 DeepSeek 视觉档（两家网关）→ 兜底 `fallback`（调用方传入的 GLM 降档调用）。
  * 全部失败抛最后一个错误，由挑页循环按「本组不选参考页」处理。
  */
 export async function invokePageTriageJson(params: {

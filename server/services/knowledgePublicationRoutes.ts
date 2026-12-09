@@ -16,12 +16,14 @@ import { knowledgeWebSources, validateKnowledgeResearch, validateKnowledgeResear
 import { KNOWLEDGE_DESIGN_MARKER, KNOWLEDGE_DECORATION_MARKER } from "../../shared/knowledgeDecorations";
 import { KNOWLEDGE_TEMPLATE_SELECTION_MARKER } from "../../shared/knowledgePublicationTemplates";
 import { createHash } from "node:crypto";
+import { GLM_54_EVOLINK_MODEL, GLM_54_OPENROUTER_MODEL, OPENROUTER_GLM_PROVIDER_LOCK } from "./glmModels";
+import { callKnowledgeVertexGeminiChain, knowledgeHydrogenConfigured, KNOWLEDGE_HYDROGEN_VERTEX_MODEL, KNOWLEDGE_NEON_VERTEX_MODEL, KNOWLEDGE_CARBON_VERTEX_MODEL, KNOWLEDGE_VERTEX_GEMINI_CHAIN, KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS, type KnowledgeVertexGeminiAttempt } from "./knowledgeVertexHydrogen";
 import { getOpenRouterApiKey } from "./openrouterGptImage2";
 import { getEvolinkApiKey } from "./gpt56CopywritingGateway";
 import { signGsUriV4ReadUrl } from "./gcs";
 import { readGlmSseStream, assertSseContentSafety, isSseContentSafetyError, SseContentSafetyError } from "./sseChatStream";
 import { ensureKnowledgeReviewThumbnail } from "./knowledgeReviewThumbnail";
-import { knowledgeModelCapabilities, knowledgeOutputBudget, KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, KNOWLEDGE_PUBLICATION_ROUTE_ORDER, KNOWLEDGE_PUBLICATION_ALL_ROUTES, knowledgePublicationRoutesForChannel, type KnowledgeModelChannel } from "./knowledgeModelCapabilities";
+import { knowledgeModelCapabilities, knowledgeOutputBudget, KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, KNOWLEDGE_PUBLICATION_ROUTE_ORDER, KNOWLEDGE_PUBLICATION_ALL_ROUTES, KNOWLEDGE_PUBLICATION_LEGACY_ROUTES, type KnowledgeModelChannel } from "./knowledgeModelCapabilities";
 import { knowledgeReviewSchema, validateKnowledgeReview, knowledgeConsistencySchema } from "../../shared/knowledgePublication";
 import { knowledgeReadingMarkdown } from "../../shared/knowledgePublicationLayout";
 import { KNOWLEDGE_BUDGET_TOLERANCE, knowledgeBudgetWithinTolerance } from "../../shared/knowledgeEditionBudget";
@@ -32,7 +34,8 @@ export const KNOWLEDGE_PUBLICATION_ROUTE_VERSION = "knowledge-1017-structured-v2
 export type KnowledgeModelRequest = {
   /** 首选供应商；同模型同通道首次加三次明确失败重试后才跨供应商，不改变批次并发。 */
   executionChannel?: KnowledgeModelChannel;
-  executionFamily?: "deepseek" | "glm";
+  /** glm / deepseek：12-09 前旧稿模型序（回执身份不变，照旧回放）；glm54 = 标准档（GLM 5.4 EvoLink→OpenRouter）；hydrogen = 优良档（Vertex Hydrogen，失败落 GLM 5.4）。 */
+  executionFamily?: "deepseek" | "glm" | "glm54" | "hydrogen";
   /** 完整版图文同页逐页内文上限：回答任一页 reading 超出即判「写坏」切下一跳（2026-11-09 用户令）；三跳都超出时取超出最少的一份交篇幅压缩兜底。 */
   pageBudgets?: { id: string; headline: string; maxChars: number }[];
   /** 篇幅容差覆盖：审校稿按 KNOWLEDGE_BUDGET_TOLERANCE；篇幅压缩请求传 0（必须 ≤maxChars，否则切下一跳）。 */
@@ -77,8 +80,9 @@ export const KNOWLEDGE_CHANNEL_DOWN_AFTER_NO_HEARTBEAT = 3;
 export const KNOWLEDGE_CHANNEL_DOWN_AFTER_AUTH_SEGMENTS = 2;
 export const KNOWLEDGE_CHANNEL_DOWN_COOLDOWN_MS = 5 * 60_000;
 /** 该通道此刻是否按 down 跳过；冷却到期时放行一发探测（返回 false 并占住探测位）。 */
-export function knowledgeChannelSkipped(health: KnowledgeChannelHealth | undefined, channel: KnowledgeModelChannel, now: number, claimProbe = false): boolean {
-  const state = health?.down.get(channel);
+export function knowledgeChannelSkipped(health: KnowledgeChannelHealth | undefined, channel: KnowledgeModelChannel | "vertex", now: number, claimProbe = false): boolean {
+  // Vertex 不参与 OpenRouter/EvoLink 通道健康判定。
+  const state = channel === "vertex" ? undefined : health?.down.get(channel);
   if (!state) return false;
   if (state.probing || now < state.until) return true;
   if (claimProbe) state.probing = true;
@@ -193,7 +197,68 @@ function assertKnowledgeRouteContentAllowed(response: {status:number;text:string
   assertSseContentSafety(inspection.finish);
   if(inspection.safetyHttp)throw new SseContentSafetyError();
 }
-const routeModelFamily=(model:string)=>model.includes('deepseek')?'deepseek':'glm';
+type KnowledgeRouteFamily='deepseek'|'glm'|'glm54'|'hydrogen';
+const routeModelFamily=(model:string):KnowledgeRouteFamily=>model.includes('deepseek')?'deepseek':KNOWLEDGE_VERTEX_GEMINI_MODELS.includes(model)?'hydrogen':/glm-5\.4$/.test(model)?'glm54':'glm';
+/** 通道：OpenRouter / EvoLink 之外，Hydrogen 只走 Vertex（凭证在服务端，不经 API key）。 */
+type KnowledgeRouteChannel = KnowledgeModelChannel | "vertex";
+type KnowledgeRouteTarget = { id: string; channel: KnowledgeRouteChannel; model: string };
+/** 2026-12-09 站长裁定：GLM 5.4 一律 EvoLink 优先、OpenRouter 在后；每通道首发 + 3 次重试。路由 ID 新起（glm54-*），不复用旧 glm-* / deepseek 回执位。 */
+export const KNOWLEDGE_GLM54_ROUTES: KnowledgeRouteTarget[] = (["evolink", "openrouter"] as const).flatMap(provider =>
+  Array.from({ length: 4 }, (_, attempt) => ({ id: `glm54-${provider}${attempt === 0 ? "" : `-retry-${attempt}`}`, channel: provider,
+    model: provider === "openrouter" ? GLM_54_OPENROUTER_MODEL : GLM_54_EVOLINK_MODEL })));
+/**
+ * 优良档 Vertex Gemini 链（站长 12-09 追加裁定）：一个路由位 = 一次 callKnowledgeVertexGeminiChain（Hydrogen→Neon→Carbon），全失败才落 GLM 5.4。
+ * 路由位的 model 写链首 Hydrogen；回执 / 回包 model 写实际成功的型号（不把 Neon / Carbon 记成 Hydrogen），各型号尝试另记 vertexAttempts。
+ * 旧 route-vertex.json（已停用模型）ID 不复用。
+ */
+export const KNOWLEDGE_HYDROGEN_ROUTES: KnowledgeRouteTarget[] = [{ id: "hydrogen-vertex", channel: "vertex", model: KNOWLEDGE_HYDROGEN_VERTEX_MODEL }];
+const KNOWLEDGE_VERTEX_GEMINI_MODELS: readonly string[] = KNOWLEDGE_VERTEX_GEMINI_CHAIN;
+/** 回放扫描用全量路由：旧 DeepSeek / FlashX 路由（旧稿回执）+ GLM 5.4 + Hydrogen；按 ID 去重（定义层若已加同名路由不重复）。 */
+const knowledgeAllRoutes = (): KnowledgeRouteTarget[] => {
+  const seen = new Set<string>();
+  return [...KNOWLEDGE_PUBLICATION_ALL_ROUTES as KnowledgeRouteTarget[], ...KNOWLEDGE_GLM54_ROUTES, ...KNOWLEDGE_HYDROGEN_ROUTES].filter(t => !seen.has(t.id) && (seen.add(t.id), true));
+};
+/** 旧 DeepSeek / FlashX 路由（定义层 LEGACY，仅供旧稿模型序与回放），按通道顺序取。 */
+const legacyRoutes = (family: "deepseek" | "glm", providers: readonly KnowledgeModelChannel[]): KnowledgeRouteTarget[] =>
+  providers.flatMap(provider => KNOWLEDGE_PUBLICATION_LEGACY_ROUTES.filter(t => t.channel === provider && routeModelFamily(t.model) === family));
+/**
+ * 新购买的模型序（12-09 站长裁定）。family 与 requestDigest 都不改，在途稿可续；已有回执一律先回放（见调用处 routeOrder）。
+ * - hydrogen（优良）：Vertex Gemini 链（Hydrogen→Neon→Carbon）→ GLM 5.4@EvoLink → @OpenRouter。
+ * - glm54（标准）：GLM 5.4@EvoLink → @OpenRouter。
+ * - 新档位联网检索：Vertex Gemini 链带 Google 搜索接地 → GLM 5.4 web_search（仅 EvoLink）。
+ * - glm（结构化读档主路径与 12-09 前新稿）：FlashX@EvoLink → FlashX@OpenRouter → GLM 5.4@EvoLink → @OpenRouter，不接 DeepSeek；检索同序但 GLM 5.4 只走 EvoLink。
+ * - deepseek 与缺省（更早旧稿）：保持原行为——DeepSeek（首选通道→另一通道）→ FlashX；缺省首选通道 OpenRouter。检索只用 FlashX。
+ */
+export function knowledgePlannedRoutes(request: Pick<KnowledgeModelRequest, "executionFamily" | "executionChannel" | "researchOnly">): KnowledgeRouteTarget[] {
+  const family = request.executionFamily;
+  if (family === "glm54" || family === "hydrogen") {
+    if (request.researchOnly) return [...KNOWLEDGE_HYDROGEN_ROUTES, ...KNOWLEDGE_GLM54_ROUTES.filter(route => route.channel === "evolink")];
+    return [...(family === "hydrogen" ? KNOWLEDGE_HYDROGEN_ROUTES : []), ...KNOWLEDGE_GLM54_ROUTES];
+  }
+  if (family === "glm") {
+    const flashx = legacyRoutes("glm", ["evolink", "openrouter"]);
+    return request.researchOnly ? [...flashx, ...KNOWLEDGE_GLM54_ROUTES.filter(route => route.channel === "evolink")] : [...flashx, ...KNOWLEDGE_GLM54_ROUTES];
+  }
+  const first: KnowledgeModelChannel = request.executionChannel ?? "openrouter";
+  const providers = [first, first === "openrouter" ? "evolink" : "openrouter"] as const;
+  if (request.researchOnly) return legacyRoutes("glm", providers);
+  return [...legacyRoutes("deepseek", providers), ...legacyRoutes("glm", providers)];
+}
+/** GLM 5.4 / Hydrogen 容量（EvoLink 官方文档：上下文 1M、max_tokens ≤131072 含思考；Hydrogen 单次输出 65536）；其余委托定义层。 */
+function knowledgeRouteCapabilities(model: string, channel: KnowledgeRouteChannel) {
+  if (channel === "vertex" || KNOWLEDGE_VERTEX_GEMINI_MODELS.includes(model))
+    return { model: KNOWLEDGE_VERTEX_GEMINI_MODELS.includes(model) ? model : KNOWLEDGE_HYDROGEN_VERTEX_MODEL, contextTokens: 1_048_576, outputTokens: KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS, provider: undefined, vision: true };
+  if (model === GLM_54_EVOLINK_MODEL || model === GLM_54_OPENROUTER_MODEL)
+    return { model: channel === "openrouter" ? GLM_54_OPENROUTER_MODEL : GLM_54_EVOLINK_MODEL, contextTokens: channel === "openrouter" ? 1_048_576 : 1_000_000, outputTokens: 131_072, provider: OPENROUTER_GLM_PROVIDER_LOCK, vision: true };
+  return knowledgeModelCapabilities(model, channel);
+}
+function knowledgeRouteOutputBudget(model: string, channel: KnowledgeRouteChannel, requested: number, inputTokens = 0) {
+  if (!Number.isFinite(requested) || requested < 1 || !Number.isFinite(inputTokens) || inputTokens < 0) throw new Error("图文整理容量参数无效，未提交请求");
+  const limits = knowledgeRouteCapabilities(model, channel);
+  const available = limits.contextTokens - Math.ceil(inputTokens);
+  if (available < 1) throw new Error("本批原稿超过模型上下文容量，请拆分后再整理；未截断原文");
+  return Math.min(Math.floor(requested), limits.outputTokens, available);
+}
 
 /** 普通JSON和错误正文同样按有效字节续期；读不完整时保留未知回执，不能再购下一跳。 */
 async function readKnowledgeResponseBody(response: Response, controller: AbortController, onBytes: () => Promise<void>, idleMs: number) {
@@ -325,6 +390,9 @@ export function knowledgeRetryAfterMs(header: string | null | undefined, text: s
 export const KNOWLEDGE_LATE_RECEIPT_WAIT_MS = 3 * 60_000;
 const KNOWLEDGE_LATE_RECEIPT_POLL_MS = 10_000;
 const real = {
+  /** 优良档 Hydrogen@Vertex（测试可替换）；凭证只在服务端。 */
+  hydrogen: (request: Parameters<typeof callKnowledgeVertexGeminiChain>[0]) => callKnowledgeVertexGeminiChain(request),
+  hydrogenConfigured: () => knowledgeHydrogenConfigured(),
   key: (channel: KnowledgeModelChannel) => channel === "openrouter" ? getOpenRouterApiKey() : getEvolinkApiKey(),
   sign: (uri: string) => signGsUriV4ReadUrl(uri, 3600),
   /** 配图改送 GCS 缩图派生件（长边≤2048 JPEG，签名 URL 境外拉 4K 原图 60s 超时会 400）；返回 null 时回退原图签名 URL。 */
@@ -513,7 +581,9 @@ export function buildKnowledgeResearchRequest(request: KnowledgeModelRequest): K
  if (!sourceInput) throw new Error("搜索缺少本批原稿，未发送模型请求");
  const pages = sourceInput.source.pages.map((p: any) => ({ id: p.id, headline: p.headline, body: p.body }));
  return {
-  ...(request.executionChannel ? { executionChannel: request.executionChannel } : {}),researchOnly:true,
+  ...(request.executionChannel ? { executionChannel: request.executionChannel } : {}),
+  // 新档位的联网检索走 Vertex Gemini 链接地 → GLM 5.4 web_search（EvoLink）；旧稿不带，检索请求身份不变。
+  ...(request.executionFamily === "glm54" || request.executionFamily === "hydrogen" ? { executionFamily: request.executionFamily } : {}),researchOnly:true,
   researchPages:pages.map(({id,headline,body}:any)=>({id,headline,body})),
   systemInstruction:{parts:[{text:`${KNOWLEDGE_RESEARCH_MARKER}\n${KNOWLEDGE_RESEARCH_SCHEMA_INSTRUCTION}`}]},
   contents:[{role:"user",parts:[{text:JSON.stringify({input:{sourceDigest:sourceInput.sourceDigest,pages}})}]}],
@@ -523,11 +593,14 @@ export function buildKnowledgeResearchRequest(request: KnowledgeModelRequest): K
 }
 
 /** 付费出口精确白名单；不因环境变量、供应商配置或新fallback增加模型。 */
-export function assertKnowledgePaidModel(channel: KnowledgeModelChannel, model: string, researchOnly: boolean) {
+export function assertKnowledgePaidModel(channel: KnowledgeRouteChannel, model: string, researchOnly: boolean) {
+ // 2026-12-09：加 GLM 5.4（两通道）与 Hydrogen（仅 Vertex）；联网检索 = Hydrogen 接地，落 GLM 5.4 web_search 只走 EvoLink；
+ // 旧 DeepSeek / FlashX 保留（旧稿恢复与旧模型序仍可能续买）。
  const allowed = channel === 'openrouter'
-  ? (researchOnly ? ['z-ai/glm-5.3-flashx'] : ['deepseek/deepseek-v4.1-flash-1017','z-ai/glm-5.3-flashx'])
+  ? (researchOnly ? ['z-ai/glm-5.3-flashx'] : ['deepseek/deepseek-v4.1-flash-1017','z-ai/glm-5.3-flashx','z-ai/glm-5.4'])
   : channel === 'evolink'
-    ? (researchOnly ? ['glm-5.3-flashx'] : ['deepseek-v4.1-flash-1017','glm-5.3-flashx']) : [];
+    ? (researchOnly ? ['glm-5.3-flashx','glm-5.4'] : ['deepseek-v4.1-flash-1017','glm-5.3-flashx','glm-5.4'])
+    : channel === 'vertex' ? [KNOWLEDGE_HYDROGEN_VERTEX_MODEL, KNOWLEDGE_NEON_VERTEX_MODEL, KNOWLEDGE_CARBON_VERTEX_MODEL] as string[] : [];
  if(!allowed.includes(model))throw new Error('模型未获授权，已在付费请求前阻断');
 }
 
@@ -592,10 +665,10 @@ export async function invokeKnowledgePublicationRoutes(
   const batchLabel = `${deps.logLabel ? `${deps.logLabel}/` : ""}${evidence.prefix.split("/").slice(-1)[0] || "-"}`;
   type HopState = { attempts: number; transient: number; repairs: number; skip?: string; lastClass?: KnowledgeRouteFailureClass; retryAfterMs?: number; breakRetries: number };
   const hops = new Map<string, HopState>();
-  const hopOf = (model: string, channel: KnowledgeModelChannel) => `${routeModelFamily(model)}:${channel}`;
+  const hopOf = (model: string, channel: KnowledgeRouteChannel) => `${routeModelFamily(model)}:${channel}`;
   const hopState = (hop: string) => { let h = hops.get(hop); if (!h) { h = { attempts: 0, transient: 0, repairs: 0, breakRetries: 0 }; hops.set(hop, h); } return h; };
   /** 记一次失败并决定本跳是否还能重试；返回给日志用的下一步说明。 */
-  const recordFailure = (route: string, model: string, channel: KnowledgeModelChannel, cls: KnowledgeRouteFailureClass, retryAfterMs?: number, reason?: string, category?: string) => {
+  const recordFailure = (route: string, model: string, channel: KnowledgeRouteChannel, cls: KnowledgeRouteFailureClass, retryAfterMs?: number, reason?: string, category?: string) => {
     const hop = hopOf(model, channel), h = hopState(hop);
     h.lastClass = cls; h.retryAfterMs = retryAfterMs;
     if (cls === "rate_limited" || cls === "transient") { h.transient += 1; if (h.transient > KNOWLEDGE_SAME_ROUTE_RETRIES) h.skip = `${cls}_retries_exhausted`; }
@@ -604,22 +677,22 @@ export async function invokeKnowledgePublicationRoutes(
     const detail = knowledgeRouteLogDetail(reason);
     deps.log(`[knowledgeRoute] batch=${batchLabel} route=${route} reason=${cls}${category ? ` category=${category}` : ""} attempt=${h.attempts} next=${h.skip ? "switch_hop" : "same_hop_retry"}${detail ? ` detail=${detail}` : ""}`);
   };
-  const markChannelDown = (channel: KnowledgeModelChannel, why: string) => {
+  const markChannelDown = (channel: KnowledgeRouteChannel, why: string) => {
     const health = deps.channelHealth;
-    if (!health) return;
+    if (!health || channel === "vertex") return;
     const now = deps.now(), state = health.down.get(channel);
     if (state && !state.probing) return;
     health.down.set(channel, { since: state?.since ?? now, until: now + KNOWLEDGE_CHANNEL_DOWN_COOLDOWN_MS, probing: false, cause: why });
     deps.log(`[knowledgeRoute] batch=${batchLabel} channel=${channel} reason=${state ? "channel_probe_failed" : "channel_down"} cause=${why} cooldown_ms=${KNOWLEDGE_CHANNEL_DOWN_COOLDOWN_MS} next=other_channel_takes_over`);
   };
-  const markChannelSuccess = (channel: KnowledgeModelChannel) => {
+  const markChannelSuccess = (channel: KnowledgeRouteChannel) => {
     const health = deps.channelHealth;
-    if (!health) return;
+    if (!health || channel === "vertex") return;
     health.lastSuccessAt[channel] = deps.now(); health.noHeartbeatAt[channel] = [];
     if (health.down.delete(channel)) deps.log(`[knowledgeRoute] batch=${batchLabel} channel=${channel} reason=channel_recovered`);
   };
   /** 本发之后若通道仍处于探测位且未成功，释放探测位（失败时由 markChannelDown 重新冷却）。 */
-  const releaseProbe = (channel: KnowledgeModelChannel) => { const state = deps.channelHealth?.down.get(channel); if (state?.probing) markChannelDown(channel, `${state.cause}+probe_failed`); };
+  const releaseProbe = (channel: KnowledgeRouteChannel) => { const state = channel === "vertex" ? undefined : deps.channelHealth?.down.get(channel); if (state?.probing) markChannelDown(channel, `${state.cause}+probe_failed`); };
   const research = request.systemInstruction.parts.some(p=>p.text.includes(KNOWLEDGE_RESEARCH_MARKER));
   let webSources: KnowledgeWebSource[] = [];
   const sourceWarnings: string[] = [];
@@ -646,25 +719,23 @@ export async function invokeKnowledgePublicationRoutes(
   // 先检查并回放所有已有请求，防止扩充重试顺序后在旧成功/未知回执前重新购买。
   const existing = new Set<string>();
   const unresolved = new Set<string>();
-  const keyLimitedChannels = new Set<KnowledgeModelChannel>();
-  const attempts = {deepseek:{openrouter:0,evolink:0},glm:{openrouter:0,evolink:0}};
-  const imageRejections: Record<KnowledgeModelChannel, number> = {openrouter:0,evolink:0};
+  const keyLimitedChannels = new Set<KnowledgeRouteChannel>();
+  const attempts: Record<KnowledgeRouteFamily, Record<KnowledgeRouteChannel, number>> = {deepseek:{openrouter:0,evolink:0,vertex:0},glm:{openrouter:0,evolink:0,vertex:0},glm54:{openrouter:0,evolink:0,vertex:0},hydrogen:{openrouter:0,evolink:0,vertex:0}};
+  const ALL_ROUTES = knowledgeAllRoutes();
+  const imageRejections: Record<KnowledgeRouteChannel, number> = {openrouter:0,evolink:0,vertex:0};
   const imageRejectedRoutes = new Set<string>();
   // 传输中断归档：同章最多补买一次；记录永久保存在 interrupted-repurchase.json。
   const interrupted = new Set<string>();
   /** 发生过传输中断的通道：补买优先换到其他通道（同通道断流再买大概率再断）；没有可买的其他通道时才回到原通道。 */
-  const interruptedChannels = new Set<KnowledgeModelChannel>();
+  const interruptedChannels = new Set<KnowledgeRouteChannel>();
   const purchased = new Set<string>();
   /** 撞单次输出上限（finish_reason=length/max_tokens）的模型族：同族另一通道上限相同，原样重发必然再撞，直接换模型。 */
   const outputLimitedFamilies = new Set<string>();
   const repurchaseKey = `${evidence.prefix}/interrupted-repurchase.json`;
   let repurchase: { requestDigest: string; after: string[]; route: string; at: string } | null = await evidence.read(repurchaseKey);
   if (repurchase && repurchase.requestDigest !== requestDigest) throw new Error("补买记录原稿版本变化，保留原请求");
-  const availableRoutes = request.executionChannel ? knowledgePublicationRoutesForChannel(request.executionChannel) : KNOWLEDGE_PUBLICATION_ROUTE_ORDER;
-  // 搜索阶段只允许 FlashX；正文继续按已有整理路由恢复。
-  const plannedRoutes = request.researchOnly ? availableRoutes.filter(route => route.id.startsWith("glm-"))
-    : request.executionFamily ? [...availableRoutes.filter(route=>routeModelFamily(route.model)===request.executionFamily),...availableRoutes.filter(route=>routeModelFamily(route.model)!==request.executionFamily)] : availableRoutes;
-  for (const target of KNOWLEDGE_PUBLICATION_ALL_ROUTES) {
+  const plannedRoutes = knowledgePlannedRoutes(request);
+  for (const target of ALL_ROUTES) {
     const receipt = await evidence.read(`${evidence.prefix}/route-${target.id}.json`);
     if (!receipt) continue;
     existing.add(target.id);
@@ -681,7 +752,7 @@ export async function invokeKnowledgePublicationRoutes(
     if (receipt.state === "interrupted") interrupted.add(target.id);
   }
   // 带图请求只在支持视觉的路由间切换；一条都不支持时降级为去图纯文本（页图改以文字说明代替）并在回执标 degraded。
-  const visionRoutes = new Set(KNOWLEDGE_PUBLICATION_ALL_ROUTES.filter(t => knowledgeModelCapabilities(t.model, t.channel).vision).map(t => t.id));
+  const visionRoutes = new Set(ALL_ROUTES.filter(t => knowledgeRouteCapabilities(t.model, t.channel).vision).map(t => t.id));
   const degradedTextOnly = images.length > 0 && !plannedRoutes.some(t => visionRoutes.has(t.id));
   /** 等迟到回执：从中断时刻起最多 lateReceiptWaitMs；期间每 10 秒查一次永久回执。 */
   const awaitLateReceipt = async (route: string, since: number) => {
@@ -708,16 +779,16 @@ export async function invokeKnowledgePublicationRoutes(
   const archiveInterruption = async (route: string, key: string, receipt: any) => {
     const archived = { ...receipt, state: "interrupted", priorState: receipt.state, interruptedAt: new Date().toISOString(), reason: `传输中断，等待迟到回执${Math.round(deps.lateReceiptWaitMs/60000)}分钟未到，已归档；本次费用未知，不重复计费` };
     await evidence.save(key, archived);
-    interrupted.add(route); unresolved.delete(route); interruptedChannels.add(KNOWLEDGE_PUBLICATION_ALL_ROUTES.find(t => t.id === route)!.channel);
+    interrupted.add(route); unresolved.delete(route); interruptedChannels.add(ALL_ROUTES.find(t => t.id === route)!.channel);
     return archived;
   };
   /** 补买时是否还有其他通道的可买路由（无回执、未超次、未限额、未因拉图失败跳过）。 */
-  const purchasableElsewhere = (fromIndex: number, channel: KnowledgeModelChannel) => routeOrder.slice(fromIndex + 1).some(t =>
+  const purchasableElsewhere = (fromIndex: number, channel: KnowledgeRouteChannel) => routeOrder.slice(fromIndex + 1).some(t =>
     t.channel !== channel && !existing.has(t.id) && !purchased.has(t.id) && !keyLimitedChannels.has(t.channel) && !knowledgeChannelSkipped(deps.channelHealth, t.channel, deps.now()) && attempts[routeModelFamily(t.model)][t.channel] < 4 && !(images.length && imageRejections[t.channel] >= 2) && (!images.length || degradedTextOnly || visionRoutes.has(t.id)));
   const routeOrder = [
     // 可重验的完整回包优先。未知费用记录仍保留，只允许零调用恢复已有正文。
-    ...KNOWLEDGE_PUBLICATION_ALL_ROUTES.filter(target => existing.has(target.id) && !unresolved.has(target.id)),
-    ...KNOWLEDGE_PUBLICATION_ALL_ROUTES.filter(target => unresolved.has(target.id)),
+    ...ALL_ROUTES.filter(target => existing.has(target.id) && !unresolved.has(target.id)),
+    ...ALL_ROUTES.filter(target => unresolved.has(target.id)),
     ...plannedRoutes.filter(target => !existing.has(target.id)),
   ];
   const savedSources = await evidence.read(`${evidence.prefix}/web-sources.json`);
@@ -729,7 +800,7 @@ export async function invokeKnowledgePublicationRoutes(
   if (postResearch && !existing.size) {
     // 升级时尚在旧前置搜索的事务沿原顺序恢复，不能另起后置搜索重复付费。
     let priorSearch = Boolean(await evidence.read(`${evidence.prefix}/research/request.json`));
-    if (!priorSearch) for (const target of KNOWLEDGE_PUBLICATION_ALL_ROUTES) {
+    if (!priorSearch) for (const target of ALL_ROUTES) {
       if (await evidence.read(`${evidence.prefix}/research/route-${target.id}.json`)) { priorSearch = true; break; }
     }
     if (priorSearch) postResearch = false;
@@ -754,7 +825,7 @@ export async function invokeKnowledgePublicationRoutes(
     const researchPrefix = `${evidence.prefix}/research`;
     const savedResearchRequest = await evidence.read(`${researchPrefix}/request.json`);
     let legacyResearch = false;
-    if (!savedResearchRequest) for (const target of KNOWLEDGE_PUBLICATION_ALL_ROUTES) {
+    if (!savedResearchRequest) for (const target of ALL_ROUTES) {
       if (await evidence.read(`${researchPrefix}/route-${target.id}.json`)) { legacyResearch = true; break; }
     }
     if (savedResearchRequest) {
@@ -780,14 +851,14 @@ export async function invokeKnowledgePublicationRoutes(
     await evidence.save(`${evidence.prefix}/web-sources.json`, { requestDigest, sources: webSources, research: researchEvidence });
   }
   /** 本次调用占过探测位的通道：结束时仍处于探测中（未判成功/失败）的一律释放并重新冷却。 */
-  const claimedProbes = new Set<KnowledgeModelChannel>();
+  const claimedProbes = new Set<KnowledgeRouteChannel>();
   try {
   for (let routeIndex = 0; routeIndex < routeOrder.length; routeIndex++) {
     const target = routeOrder[routeIndex];
     /** 本发是否为 down 通道冷却后的探测。 */
     let probing = false;
     const { id: route, channel } = target;
-    const capability = knowledgeModelCapabilities(target.model, channel);
+    const capability = knowledgeRouteCapabilities(target.model, channel);
     const model = capability.model;
     const reusableSources = webSources.filter(s => s.content.trim());
     const needsSearch = request.researchOnly === true;
@@ -857,17 +928,74 @@ export async function invokeKnowledgePublicationRoutes(
       h.lastClass = undefined; h.retryAfterMs = undefined;
       // 冷却到期：本发作为探测——只在真正发出购买前占探测位（之前的各种跳过/抛错不占），其余批次仍走另一通道；
       // 本次调用结束时仍未判定的探测位一律释放（见函数末尾 finally），不会把通道永久卡在探测中。
-      probing = Boolean(deps.channelHealth?.down.get(channel)) && !knowledgeChannelSkipped(deps.channelHealth, channel, deps.now(), true);
+      probing = channel !== "vertex" && Boolean(deps.channelHealth?.down.get(channel)) && !knowledgeChannelSkipped(deps.channelHealth, channel, deps.now(), true);
       if (probing) claimedProbes.add(channel);
       h.attempts += 1;
       purchased.add(route);
       assertKnowledgePaidModel(channel, model, request.researchOnly === true);
-      const apiKey = deps.key(channel);
+      const apiKey = channel === "vertex" ? (deps.hydrogenConfigured() ? "vertex-server-credential" : "") : deps.key(channel);
       if (!apiKey) {
         receipt = { requestDigest, route, model, state: "failed", reason: "通道未配置", reasonCategory: "not_configured", sent: false };
         await evidence.save(key, receipt);
         deps.log(`[knowledgeRoute] batch=${batchLabel} route=${route} reason=not_configured attempt=${h.attempts} next=switch_hop`);
         if (probing) releaseProbe(channel);
+      } else if (channel === "vertex") {
+        // Hydrogen@Vertex：原始回包（Vertex generateContent 原文）与解析后的统一回包分别落档；解析结果按 chat 回包形状交给下方同一套校验。
+        const markdown = request.generationConfig.responseMimeType === "text/markdown";
+        const systemText = request.systemInstruction.parts.map(p => p.text).join("\n") + (postResearch && postWorkflow ? "\n本次先完成已有原文和实际配图的整理，检索在正文保存后独立执行并补入。当前没有检索结果时sources=[]，不虚构外部事实；设计矛盾按正文与可用素材调整，不为装饰问题丢掉整批内容。" : "")
+          + (needsSearch ? "\n请使用 Google 搜索取得真实网页资料；只输出 JSON 对象。" : "");
+        const contents = routeRequest.contents.map(c => ({ role: (c.role === "model" || c.role === "assistant" ? "model" : "user") as "user" | "model",
+          parts: c.parts.map(p => "text" in p ? { text: p.text } : { fileData: { fileUri: p.fileData.fileUri, mimeType: p.fileData.mimeType } }) }));
+        if (lastFailure) contents.push({ role: "user", parts: [{ text: `上一次完整回答未通过校验：${lastFailure.slice(0, 2000)}。请按原始完整合同修正，保留所有页号和必需字段；装饰配置须逐项核对；来源只列真实取得且实际使用的引用，缺少来源不影响原文整理。` }] });
+        const inputBudget = Buffer.byteLength(JSON.stringify(contents), "utf8") + images.length * 16384 + 4096;
+        const maxOutputTokens = knowledgeRouteOutputBudget(model, channel, markdown ? KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST : request.generationConfig.maxOutputTokens, inputBudget);
+        const storedBody = { model, systemInstruction: systemText, contents, maxOutputTokens, thinkingLevel: "HIGH", grounded: needsSearch,
+          responseMimeType: markdown ? "text/plain" : "application/json" };
+        const purchaseStartedAt = new Date().toISOString();
+        cancelled();
+        await evidence.save(key, { requestDigest, route, model, state: "pending", startedAt: purchaseStartedAt, request: storedBody, imageSources: images });
+        attempts.hydrogen.vertex += 1;
+        let response: { status: number; text: string } | undefined;
+        let vertexAttempts: KnowledgeVertexGeminiAttempt[] = [];
+        let actualModel: string = model;
+        try {
+          const result = await deps.hydrogen({ systemInstruction: systemText, contents, maxOutputTokens, thinkingLevel: "HIGH", grounded: needsSearch,
+            responseMimeType: markdown ? "text/plain" : "application/json", signal: deps.signal });
+          vertexAttempts = result.attempts;
+          actualModel = result.attempts.find(a => a.ok)?.model ?? model;
+          // 原始回包单独永久落档（不改写）。
+          await evidence.save(`${evidence.prefix}/${route}-raw-response.json`, { status: 200, text: result.rawText, receivedAt: new Date().toISOString() });
+          const finish = String(result.finishReason || "").toUpperCase();
+          const envelope = {
+            model: actualModel, gateway: "vertex", vertexAttempts,
+            choices: [{ finish_reason: finish === "STOP" ? "stop" : finish === "MAX_TOKENS" ? "length" : /SAFETY|PROHIBITED|BLOCKLIST|SPII/.test(finish) ? "content_filter" : (finish.toLowerCase() || "missing"),
+              message: { role: "assistant", content: result.text } }],
+            usage: { prompt_tokens: result.usage.inputTokens, completion_tokens: result.usage.outputTokens + result.usage.thoughtsTokens,
+              reasoning_tokens: result.usage.thoughtsTokens, cached_tokens: result.usage.cachedTokens, total_tokens: result.usage.inputTokens + result.usage.outputTokens + result.usage.thoughtsTokens },
+            // 接地来源转成既有 web_search 回执形状（knowledgeWebSources 只认供应商真实检索回执）；检索词另存。
+            ...(needsSearch ? { web_search: result.sources.map(s => ({ link: s.url, title: s.title, content: s.title })), search_queries: result.searchQueries } : {}),
+          };
+          response = { status: 200, text: JSON.stringify(envelope) };
+          await evidence.save(`${evidence.prefix}/${route}-response.json`, response);
+        } catch (error) {
+          if (deps.signal?.aborted) throw error;
+          if (error instanceof KnowledgeEditionPersistenceError) throw error;
+          vertexAttempts = (error as { attempts?: KnowledgeVertexGeminiAttempt[] })?.attempts ?? [];
+          // 结果未知（超时 / 连接中断：任一型号无 HTTP 状态且非未发出的配置错误）：沿用 unknown 出口——回执存 unknown、不写 response，
+          // 本次不重购、不切模型（恢复时按既有规矩等迟到回执 → 归档 interrupted → 补买一次）。
+          const unknownOutcome = vertexAttempts.some(a => !a.ok && !a.status && !/missing_env/.test(a.error || ""));
+          if (unknownOutcome) {
+            await evidence.save(key, { requestDigest, route, model, state: "unknown", purchaseStartedAt, startedAt: purchaseStartedAt, request: storedBody, vertexAttempts, imageSources: images,
+              reason: "Vertex 请求结果未知（超时或连接中断），费用未知，不重复计费" });
+            throw new Error("Vertex Gemini 请求结果未知，回执已保留，不重复提交或切换模型");
+          }
+          // 每个型号都有明确回包（4xx / 5xx / 空回）或未发出：按明确失败记 400，切 GLM 5.4、不再重买 Vertex。
+          response = { status: 400, text: JSON.stringify({ error: { message: error instanceof Error ? error.message.slice(0, 500) : "vertex_gemini_failed", code: "vertex_gemini_chain_failed" } }) };
+        }
+        receipt = { requestDigest, route, model: actualModel, requestedModel: model, vertexAttempts, state: "received", purchaseStartedAt, endedAt: new Date().toISOString(), request: storedBody, response, imageSources: images };
+        await evidence.save(key, receipt);
+        // 实际成功型号非 Hydrogen 时，另在 neon-vertex / carbon-vertex 回执位留一份对照（mirrorOf 指回主回执；回放只认主回执，不重复计费）。
+        if (actualModel !== model && response?.status === 200) await evidence.save(`${evidence.prefix}/route-${actualModel.replace(/^gemini-4-/, "")}-vertex.json`, { ...receipt, mirrorOf: route });
       } else {
         // 配图：签名 URL 指向缩图派生件（review-thumbs/），缩图不可得时回退原图签名 URL；不用 base64 内联。
         const thumbs = new Map<string, string | null>();
@@ -1056,7 +1184,7 @@ export async function invokeKnowledgePublicationRoutes(
       let answer: unknown;
       let output: Record<string, unknown>;
         const choice = envelope.choices?.[0];
-        if (envelope.model !== model) throw new Error("实际模型版本不符，原回包已保留，未采用");
+        if (envelope.model !== model && !(channel === "vertex" && KNOWLEDGE_VERTEX_GEMINI_MODELS.includes(String(envelope.model)))) throw new Error("实际模型版本不符，原回包已保留，未采用");
         if (choice?.finish_reason === "length" || choice?.finish_reason === "max_tokens") {
           outputLimitedFamilies.add(routeModelFamily(model));
           throw new Error("本批输出超过模型单次输出容量，原稿与回包已保留，未截断采用");
@@ -1115,7 +1243,7 @@ export async function invokeKnowledgePublicationRoutes(
       } else if (receipt.response?.status === 402) markChannelDown(channel, "insufficient_credit_http_402");
       else if ([401, 403].includes(receipt.response?.status) && !/flagged|moderat/i.test(String(receipt.response?.text || "")) && deps.channelHealth) {
         // 401/403 需跨分段的通道级证据：同一通道 ≥2 个不同分段出现才判；内容审核类 403（flagged）只算本段，不判通道。
-        const segments = deps.channelHealth.authRejectSegments[channel];
+        const segments = channel === "vertex" ? new Set<string>() : deps.channelHealth.authRejectSegments[channel];
         segments.add(deps.logLabel || evidence.prefix);
         if (segments.size >= KNOWLEDGE_CHANNEL_DOWN_AFTER_AUTH_SEGMENTS) markChannelDown(channel, `http_${receipt.response.status}`);
         else if (probing) releaseProbe(channel);

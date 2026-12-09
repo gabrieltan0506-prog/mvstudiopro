@@ -32,8 +32,8 @@ it('B3 手册读档：每通道起步 3，连续成功逐步加到上限 8（合
     labels.push(overrides.logLabel);
     try {
       await new Promise(r => setTimeout(r, 3));
-      // 第 40 次请求在 EvoLink 闸上记一次限流（与路由层 429/无心跳同一信号）。
-      if (calls === 40) { await overrides.gates.evolink.acquire(); overrides.gates.evolink.release('rate_limited'); }
+      // 第 40 次请求在 OpenRouter 闸上记一次限流（2026-12-09 起 EvoLink 为首发工位、OpenRouter 错峰，与原用例对调）（与路由层 429/无心跳同一信号）。
+      if (calls === 40) { await overrides.gates.openrouter.acquire(); overrides.gates.openrouter.release('rate_limited'); }
       return f.response(request);
     } finally { active[channel]--; }
   });
@@ -42,7 +42,7 @@ it('B3 手册读档：每通道起步 3，连续成功逐步加到上限 8（合
     () => invokeDistillLlmPossiblyChunked({ sourceText: book(segments), extraText: '', imageUrls: [], documents: [], modelName: 'glm-5.3-flashx', detailLevel: 'full', minSectionsTotal: 4 }));
   expect(invoke).toHaveBeenCalledTimes(segments);
   expect(Math.max(...firstWave)).toBeLessThanOrEqual(2 * KNOWLEDGE_DISTILL_WORKERS_START);
-  expect(peak.openrouter).toBeGreaterThan(KNOWLEDGE_DISTILL_WORKERS_START);
+  expect(peak.evolink).toBeGreaterThan(KNOWLEDGE_DISTILL_WORKERS_START); // 2026-12-09：GLM 一律 EvoLink 优先，EvoLink 工位首发
   expect(peak.openrouter).toBeLessThanOrEqual(8); expect(peak.evolink).toBeLessThanOrEqual(8);
   // 段身份标签与段数一一对应，未因在读数改变。
   expect(new Set(labels).size).toBe(segments);
@@ -50,9 +50,9 @@ it('B3 手册读档：每通道起步 3，连续成功逐步加到上限 8（合
   // 合并顺序 = 段序。
   const order = Array.from(result.matchAll(/知识要点(\d+)/g), m => Number(m[1]));
   expect(order).toEqual(Array.from({ length: segments }, (_, i) => i));
-  expect(gatesSeen.evolink.rateLimited).toBe(1);
+  expect(gatesSeen.openrouter.rateLimited).toBe(1);
   // 请求闸上限跟随工位上限（2×8=16）。
-  expect(gatesSeen.openrouter.max).toBe(16); expect(KNOWLEDGE_DISTILL_GATE_MAX).toBe(16);
+  expect(gatesSeen.evolink.max).toBe(16); expect(KNOWLEDGE_DISTILL_GATE_MAX).toBe(16);
 }, 60_000);
 
 it('B3 env 上限 4：每通道在读不超过 4，请求闸上限跟随为 8；已完成段再提交零调用', async () => {

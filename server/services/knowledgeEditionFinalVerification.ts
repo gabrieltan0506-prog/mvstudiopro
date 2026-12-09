@@ -20,6 +20,8 @@ export type KnowledgeEditionVerificationOptions={
  channelMax?:number;
  checkpointRequeueMs?:readonly number[];
  sleep?:(ms:number)=>Promise<void>;
+ /** 12-09：稿件档位为新档位时传入（glm54 / hydrogen）；不传保持 glm，旧回执身份不变。 */
+ executionFamily?:'glm54'|'hydrogen';
 };
 type ProgressFn=(p:{doneBatches:number;totalBatches:number;pass:number})=>void|Promise<void>;
 
@@ -139,7 +141,7 @@ export async function verifyKnowledgeEditionManuscriptsDetailed(bodies:string[],
      const request=buildKnowledgeFinalRevisionRequest(source,digest,[verification],channel);
      // 修订走 GLM 首发链：GLM@本页通道 → GLM@另一通道 → DeepSeek v4.1 Flash 1017（未设模型族时路由表默认 DeepSeek 先发）。
      // 只影响新建请求；已存 request.json 的页按原请求回放，回执身份不变。
-     request.executionFamily='glm';
+     request.executionFamily=options.executionFamily??'glm';
      request.systemInstruction.parts.push({text:'保留原有内容、章节标题、主要/次要标记及图说明；只补齐本页缺失正文并处理实际疑点。不得删除空章节来伪装补齐，不虚构原书内容或来源。不能补齐的章节保留原样并保留待核注释。'});
      const old=await evidence.read(`${revisionPrefix}/request.json`);
      if(old&&old.digest!==digest)throw Error('修订输入变化，不能重新购买');

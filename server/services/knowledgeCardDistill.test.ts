@@ -13,51 +13,37 @@ import {
   KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED,
   KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS,
   KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN,
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR,
   KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
+  KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
+  KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
   KNOWLEDGE_CARD_DISTILL_MODEL_SOL,
   KNOWLEDGE_CARD_DISTILL_MODEL_TERRA,
   resolveKnowledgeCardDistillModel,
 } from "../../shared/knowledgeCardDistillModels";
 
-describe("knowledgeCardDistill model", () => {
-  it("默认使用标准 DeepSeek1017，旧ID仍可显式解析", () => {
-    expect(resolveKnowledgeCardDistillModel(undefined)).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK);
-    expect(KNOWLEDGE_CARD_DISTILL_MODEL).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK);
-    expect(resolveKnowledgeCardDistillModel("glm-5.3-flash")).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_GLM);
+describe("knowledgeCardDistill model（2026-12-09：标准 GLM 5.4 / 优良 Hydrogen）", () => {
+  it("缺省 → glm-5.4；旧 flashx / glm-5.3-flash → gemini-4-hydrogen", () => {
+    expect(resolveKnowledgeCardDistillModel(undefined)).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
+    expect(KNOWLEDGE_CARD_DISTILL_MODEL).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
+    expect(resolveKnowledgeCardDistillModel("glm-5.3-flash")).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN);
+    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN);
   });
 
-  it("only two tiers remain: DeepSeek V4.1 Flash and GLM 5.3 Flash", () => {
+  it("only two tiers remain: GLM 5.4 and Gemini 4 Hydrogen", () => {
     expect(KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS.map((o) => o.id)).toEqual([
-      KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-      KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
+      KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
+      KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
     ]);
   });
 
-  it("migrates retired Sol / Claude / Kimi tiers to DeepSeek; legacy terra / OR-qwen kept", () => {
-    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_SOL)).toBe(
-      KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-    );
-    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED)).toBe(
-      KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-    );
-    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED)).toBe(
-      KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-    );
-    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_QWEN)).toBe(
-      KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
-    );
-    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_TERRA)).toBe(
-      KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-    );
-    expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR)).toBe(
-      KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
-    );
+  it("旧 DeepSeek 系（含 Sol / Claude / Kimi / Terra）→ glm-5.4", () => {
+    for (const id of [KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK, "deepseek-v4.1-flash", KNOWLEDGE_CARD_DISTILL_MODEL_SOL, KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED, KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED, KNOWLEDGE_CARD_DISTILL_MODEL_TERRA]) {
+      expect(resolveKnowledgeCardDistillModel(id)).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
+    }
   });
 
-  it("未知值使用标准 DeepSeek1017 默认档", () => {
-    expect(resolveKnowledgeCardDistillModel("not-a-model")).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK);
+  it("未知值 → glm-5.4", () => {
+    expect(resolveKnowledgeCardDistillModel("not-a-model")).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
   });
 });
 
@@ -102,14 +88,15 @@ describe("splitSourceTextForDistill", () => {
 });
 
 describe("per-model distill profiles", () => {
-  it("两档各有自己的切段与思考档；便宜档写得更满", () => {
-    const deepseek = knowledgeCardDistillProfile(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK);
-    const glm = knowledgeCardDistillProfile(KNOWLEDGE_CARD_DISTILL_MODEL_GLM);
+  it("两档都沿用原 GLM 档参数（2026-12-09：每节 3–5 条）", () => {
+    const deepseek = knowledgeCardDistillProfile(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
+    const glm = knowledgeCardDistillProfile(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN);
 
     // 两档都是 100 万上下文：段大、并发高；GLM 便宜档节内条数更宽
     expect(glm.chunkChars).toBe(deepseek.chunkChars);
     expect(glm.concurrency).toBe(deepseek.concurrency);
-    expect(glm.bulletsPerSection.max).toBeGreaterThan(deepseek.bulletsPerSection.max);
+    expect(glm.bulletsPerSection).toEqual({ min: 3, max: 5 });
+    expect(deepseek.bulletsPerSection).toEqual({ min: 3, max: 5 });
 
     // 0910 用户令：思考一律 high（GLM 5.3 恒开思考，档位只有 low/high/max 生效）
     expect(deepseek.effortChunk).toBe("high");
@@ -130,9 +117,9 @@ describe("per-model distill profiles", () => {
   });
 
   it("estimates chunk count per model", () => {
-    expect(estimateKnowledgeCardDistillChunks(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK, 3_000)).toBe(1);
-    const deepseekChunks = estimateKnowledgeCardDistillChunks(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK, 95_000);
-    const glmChunks = estimateKnowledgeCardDistillChunks(KNOWLEDGE_CARD_DISTILL_MODEL_GLM, 95_000);
+    expect(estimateKnowledgeCardDistillChunks(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54, 3_000)).toBe(1);
+    const deepseekChunks = estimateKnowledgeCardDistillChunks(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54, 95_000);
+    const glmChunks = estimateKnowledgeCardDistillChunks(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN, 95_000);
     expect(glmChunks).toBe(deepseekChunks);
   });
 });
