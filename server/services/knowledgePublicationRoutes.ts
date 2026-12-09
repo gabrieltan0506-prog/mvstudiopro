@@ -226,7 +226,7 @@ const legacyRoutes = (family: "deepseek" | "glm", providers: readonly KnowledgeM
  * - hydrogen（优良）：Vertex Gemini 链（Hydrogen→Neon→Carbon）→ GLM 5.4@EvoLink → @OpenRouter。
  * - glm54（标准）：GLM 5.4@EvoLink → @OpenRouter。
  * - 新档位联网检索：Vertex Gemini 链带 Google 搜索接地 → GLM 5.4 web_search（仅 EvoLink）。
- * - glm（结构化读档主路径与 12-09 前新稿）：FlashX@EvoLink → FlashX@OpenRouter → GLM 5.4@EvoLink → @OpenRouter，不接 DeepSeek；检索同序但 GLM 5.4 只走 EvoLink。
+ * - glm（结构化读档主路径与 12-09 前新稿）：FlashX@首发通道（executionChannel，缺省 EvoLink）→ FlashX@另一通道 → GLM 5.4@EvoLink → @OpenRouter，不接 DeepSeek；检索同序但 GLM 5.4 只走 EvoLink。
  * - deepseek 与缺省（更早旧稿）：保持原行为——DeepSeek（首选通道→另一通道）→ FlashX；缺省首选通道 OpenRouter。检索只用 FlashX。
  */
 export function knowledgePlannedRoutes(request: Pick<KnowledgeModelRequest, "executionFamily" | "executionChannel" | "researchOnly">): KnowledgeRouteTarget[] {
@@ -236,7 +236,9 @@ export function knowledgePlannedRoutes(request: Pick<KnowledgeModelRequest, "exe
     return [...(family === "hydrogen" ? KNOWLEDGE_HYDROGEN_ROUTES : []), ...KNOWLEDGE_GLM54_ROUTES];
   }
   if (family === "glm") {
-    const flashx = legacyRoutes("glm", ["evolink", "openrouter"]);
+    // 旧档位 glm 的首发通道仍按 executionChannel 做两通道负载分流（批次交替，站长 12-03 记录；分流不是回退序）；缺省 EvoLink 先。
+    const lead: KnowledgeModelChannel = request.executionChannel ?? "evolink";
+    const flashx = legacyRoutes("glm", [lead, lead === "evolink" ? "openrouter" : "evolink"]);
     return request.researchOnly ? [...flashx, ...KNOWLEDGE_GLM54_ROUTES.filter(route => route.channel === "evolink")] : [...flashx, ...KNOWLEDGE_GLM54_ROUTES];
   }
   const first: KnowledgeModelChannel = request.executionChannel ?? "openrouter";

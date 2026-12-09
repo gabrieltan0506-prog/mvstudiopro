@@ -34,6 +34,7 @@ import {
   KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
   KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
   resolveKnowledgeCardDistillModel,
+  preserveStoredKnowledgeCardModel,
   type KnowledgeCardDistillModelId,
 } from "../../shared/knowledgeCardDistillModels.js";
 import { GLM_53_FLASHX_EVOLINK_MODEL, GLM_53_FLASHX_OPENROUTER_MODEL, GLM_54_EVOLINK_MODEL, GLM_54_OPENROUTER_MODEL, OPENROUTER_GLM_PROVIDER_LOCK, glm53ReasoningEffort } from "./glmModels.js";
@@ -2300,7 +2301,8 @@ export function knowledgeCardResumablePageSelector(modelName: string, abortSigna
   const context = knowledgeStructuredDistillContext.getStore();
   if (!context) return makeKnowledgeCardPageSelector(modelName, abortSignal);
   const store = context.resume || context.evidence;
-  const model = resolveKnowledgeCardDistillModel(modelName);
+  // 缓存身份用原始档位 ID（2026-12-09 档位迁移后旧书的挑页缓存照旧可读、零重购）；未知值才按解析结果
+  const model = preserveStoredKnowledgeCardModel(modelName, modelName);
   const keyOf = (identity: unknown) => `${store.prefix}/page-selection/${createHash("sha256").update(JSON.stringify(identity)).digest("hex")}.json`;
   const sheetIdentity = (sheets: Pick<KnowledgeCardContactSheet, "gcsUri" | "pageNumbers">[]) => sheets.map((sheet) => ({ gcsUri: sheet.gcsUri, pageNumbers: sheet.pageNumbers }));
   const readSaved = async (identity: unknown): Promise<KnowledgeCardPageSelection[] | null> => {
@@ -2378,6 +2380,8 @@ export async function prepareKnowledgeCardCopy(input: {
   // 已经取消就别起步：抽取、挑页、提炼一律不做
   input.abortSignal?.throwIfAborted();
   const modelName = resolveKnowledgeCardDistillModel(input.distillModel);
+  /** 缓存 / 证据身份用的原始档位 ID：档位迁移（2026-12-09）不得让旧书的挑页、文档与分段缓存失效 */
+  const identityModel = preserveStoredKnowledgeCardModel(input.distillModel, input.distillModel);
   const detailLevel = resolveKnowledgeCardDetailLevel(input.detailLevel);
   const files = Array.isArray(input.files) ? input.files : [];
   if (!files.length && !input.extracted && input.sourceText?.trim()) {
@@ -2391,8 +2395,8 @@ export async function prepareKnowledgeCardCopy(input: {
       ? await extractKnowledgeCardUploads(files, {
           abortSignal: input.abortSignal,
           userId: input.userId,
-          selectPages: input.userId ? knowledgeCardResumablePageSelector(modelName, input.abortSignal, () => { selectionIncomplete = true; }) : undefined,
-          ...(knowledgeStructuredDistillContext.getStore()?.resume ? { documentCache: knowledgeStructuredDistillContext.getStore()!.resume, documentCacheModel: modelName, documentCacheEligible: () => !selectionIncomplete } : {}),
+          selectPages: input.userId ? knowledgeCardResumablePageSelector(identityModel, input.abortSignal, () => { selectionIncomplete = true; }) : undefined,
+          ...(knowledgeStructuredDistillContext.getStore()?.resume ? { documentCache: knowledgeStructuredDistillContext.getStore()!.resume, documentCacheModel: identityModel, documentCacheEligible: () => !selectionIncomplete } : {}),
           onProgress: input.onExtractProgress,
           onReadingSource: input.onReadingSource,
           onConvertedPdf: input.onConvertedPdf,
@@ -2455,7 +2459,8 @@ export async function prepareKnowledgeCardCopy(input: {
       extraText: [extracted.nonPageDocumentText, pasted.length <= 3200 ? pasted : ""].filter(Boolean).join("\n\n").trim(),
       imageUrls: urls,
       documents: extracted.documents,
-      modelName,
+      // 原始 ID 进去：内部按新档位路由，批次身份沿用原始 ID（见 knowledgeDistillIdentityModel）
+      modelName: identityModel,
       minSectionsTotal,
       detailLevel,
       onProgress: input.onProgress,

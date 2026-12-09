@@ -1059,12 +1059,13 @@ describe('篇幅容差 B：超出 ≤15% 收下转压缩，>15% 才切下一跳�
 });
 
 describe("统稿/排版首发轮转仍覆盖三跳（1111）", () => {
-  it("GLM 族（12-09）：任一首选通道都 FlashX@EvoLink 先，覆盖 FlashX 两通道与 GLM 5.4 两通道，不接 DeepSeek", async () => {
+  it("GLM 族（12-09）：FlashX 从任一通道首发（负载分流）→ 另一通道 → GLM 5.4 两通道，不接 DeepSeek", async () => {
     const { knowledgePlannedRoutes } = await import("./knowledgePublicationRoutes");
     for (const channel of ["evolink", "openrouter"] as const) {
       const routes = knowledgePlannedRoutes({ executionFamily: "glm", executionChannel: channel });
       const hops = Array.from(new Set(routes.map(r => `${r.id.startsWith("glm54-") ? "glm54" : r.id.startsWith("glm-") ? "glm" : "deepseek"}@${r.channel}`)));
-      expect(hops).toEqual(["glm@evolink", "glm@openrouter", "glm54@evolink", "glm54@openrouter"]);
+      const other = channel === "evolink" ? "openrouter" : "evolink";
+      expect(hops).toEqual([`glm@${channel}`, `glm@${other}`, "glm54@evolink", "glm54@openrouter"]);
     }
   });
 });

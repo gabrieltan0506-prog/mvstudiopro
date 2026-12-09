@@ -14,7 +14,7 @@ beforeAll(async () => {
 import React from'react';import{createRoot}from'react-dom/client';import{KnowledgeCardPreflight}from'./client/src/components/platform/KnowledgeCardPreflight';
 import{HANDBOOK_IMAGE_MODEL,HANDBOOK_IMAGE_TIER_LABEL_ZH}from'./shared/openaiImageVariant';import{knowledgeCardRecordedModelLabel}from'./shared/knowledgeCardDistillModels';
 const p=new URLSearchParams(location.search);
-const summary={levelZh:'精华版',layoutZh:'主体居中',templateZh:'未选（按正文自动）',distillModelZh:knowledgeCardRecordedModelLabel(p.get('model')||'deepseek-v4.1-flash-1017'),pageCount:12,textPageCount:p.get('text')==='null'?null:Number(p.get('text')||30),cardsOnly:p.get('cards')==='1',qualityZh:'4K',credits:360,imageTierZh:HANDBOOK_IMAGE_TIER_LABEL_ZH,imageModelDebug:HANDBOOK_IMAGE_MODEL};
+const summary={levelZh:'精华版',layoutZh:'主体居中',templateZh:'未选（按正文自动）',distillModelZh:knowledgeCardRecordedModelLabel(p.get('model')||'glm-5.4'),pageCount:12,textPageCount:p.get('text')==='null'?null:Number(p.get('text')||30),cardsOnly:p.get('cards')==='1',qualityZh:'4K',credits:360,imageTierZh:HANDBOOK_IMAGE_TIER_LABEL_ZH,imageModelDebug:HANDBOOK_IMAGE_MODEL};
 createRoot(document.getElementById('root')).render(<KnowledgeCardPreflight summary={summary} debug={p.get('debug')==='1'} onConfirm={()=>{}} onCancel={()=>{}}/>);
 ` },
     bundle: true, write: false, format: "iife", platform: "browser", jsx: "automatic",
@@ -51,7 +51,7 @@ it("普通用户：无模型/供应商名，显示图片页数、文字页数与
 it("debug 模式：显示精确出图模型名", async () => {
   const text = await dialogText("debug=1&text=0");
   expect(text).toContain("gpt-image-2.6-sunburst");
-  expect(text).toContain("DeepSeek V4.1 Flash");
+  expect(text).toContain("GLM 5.4");
   expect(text).toContain("0 页（图文同页）");
 });
 it("只出卡片：文字页数显示不排版，无顾问排版行", async () => {

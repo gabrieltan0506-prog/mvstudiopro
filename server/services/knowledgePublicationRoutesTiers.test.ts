@@ -72,8 +72,9 @@ describe('12-09 档位路由', () => {
     expect(f.models).toEqual(['glm-5.4', 'z-ai/glm-5.4']);
   });
   it('glm 族：FlashX@EvoLink → FlashX@OR → GLM 5.4@EvoLink → @OR，不接 DeepSeek', async () => {
+    expect(knowledgePlannedRoutes({ executionFamily: 'glm' })[0].id).toBe('glm-evolink');
     const ids = knowledgePlannedRoutes({ executionFamily: 'glm', executionChannel: 'openrouter' }).map(r => r.id);
-    expect(ids[0]).toBe('glm-evolink');
+    expect(ids[0]).toBe('glm-openrouter'); // 旧档位保留按批分流
     expect(ids.some(id => !/^glm(54)?-/.test(id))).toBe(false);
     const f = setup('glm', { fail: model => model.includes('flashx') });
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps as any)).text);
