@@ -8,20 +8,21 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
-import { uploadBufferToGcs, signGsUriV4ReadUrl } from "../../server/services/gcs";
-import { postEvolinkGptImage2AndUpload } from "../../server/services/evolinkGptImage2";
-import { assertWorkerProbeLease } from "../../server/services/workerProbeLease";
-
 if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
-await assertWorkerProbeLease();
 const configPath = process.argv[2];
 const dir = dirname(configPath);
+const live = async (value: Record<string, unknown>) => writeFile(join(dir, "live.json"), JSON.stringify({ at: new Date().toISOString(), ...value }));
+const clean = (e: unknown) => String((e as Error)?.stack || (e as Error)?.message || e).replace(/(https?|gs):\/\/\S+/g, "[地址]").slice(0, 600);
+try {
+const { uploadBufferToGcs, signGsUriV4ReadUrl } = await import("../../server/services/gcs");
+const { postEvolinkGptImage2AndUpload } = await import("../../server/services/evolinkGptImage2");
+const { assertWorkerProbeLease } = await import("../../server/services/workerProbeLease");
+await assertWorkerProbeLease();
 const config = JSON.parse(await readFile(configPath, "utf8")) as { mode: "mirror" | "generate"; runId: string };
 if (!/^[a-z0-9-]{6,60}$/.test(config.runId) || !["mirror", "generate"].includes(config.mode)) throw Error("探针配置无效");
 type Item = { name: string; url?: string; prompt?: string; size?: string; quality?: string; imageUrls?: string[] };
 const items = JSON.parse(await readFile(join(dir, "items.json"), "utf8")) as Item[];
 if (!Array.isArray(items) || items.length < 1 || items.length > 8) throw Error("条目数无效");
-const live = async (value: Record<string, unknown>) => writeFile(join(dir, "live.json"), JSON.stringify({ at: new Date().toISOString(), ...value }));
 const prefix = `probes/bazi-cover/${config.runId}`;
 const ALLOWED = /^https:\/\/(files\.evolink\.ai|storage\.googleapis\.com)\//;
 const mimeOf = (b: Buffer) => (b.subarray(1, 4).toString() === "PNG" ? "image/png" : b[0] === 0xff && b[1] === 0xd8 ? "image/jpeg" : b.subarray(8, 12).toString() === "WEBP" ? "image/webp" : "");
@@ -68,3 +69,8 @@ await uploadBufferToGcs({ objectName: `${prefix}/checkpoints/result-${startedAt}
 await live({ stage: failed ? "failed" : "diagnosed", done, failed, total: items.length, ms: Date.now() - startedAt });
 console.log(JSON.stringify({ status: failed ? "failed" : "succeeded", done, failed, total: items.length }));
 if (failed) process.exitCode = 1;
+} catch (error) {
+  await live({ stage: "failed", error: clean(error) });
+  console.log(JSON.stringify({ status: "failed", error: clean(error) }));
+  process.exitCode = 1;
+}

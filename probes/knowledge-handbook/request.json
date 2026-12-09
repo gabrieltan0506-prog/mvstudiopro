@@ -1,13 +1,5 @@
 {
-  "id": "bazi-cover-1209a",
-  "action": "status",
-  "script": "probes/bazi-cover/entry.mts",
-  "machine": "7812595b294778",
-  "config": {
-    "mode": "mirror",
-    "runId": "bazi-cover-1209a"
-  },
-  "collect": [
-    "result.json"
-  ]
+  "id": "bazi-cover-1209k2",
+  "action": "keygen",
+  "machine": "7812595b294778"
 }
