@@ -1,3 +1,4 @@
+import {knowledgeNewTierFamilyFromModel} from '../../shared/knowledgePublicationParallel';
 import { knowledgeEditionBudgetCheck } from "../../shared/knowledgeEditionBudget";
 import { KNOWLEDGE_PENDING_RESEARCH_INSTRUCTION, knowledgePendingResearchNotes } from './knowledgeVerificationPolicy';
 import type {measureKnowledgeBookletFromWorker} from './pdfWorkerClient';
@@ -171,7 +172,7 @@ export async function prepareKnowledgeCardEditions(params:{
     const hash=createHash('sha256').update(`${inputDigest}/selection/${call.selectionKey}/${call.executionChannel}/${call.system}/${call.user}`).digest('hex');
     const id=`${hash.slice(0,8)}-${hash.slice(8,12)}-4${hash.slice(13,16)}-8${hash.slice(17,20)}-${hash.slice(20,32)}`;
     const request:KnowledgeModelRequest={executionChannel:call.executionChannel||'openrouter',
-      executionFamily:String(params.model||'').includes('glm')?'glm':'deepseek',
+      executionFamily:knowledgeNewTierFamilyFromModel(params.model)??(String(params.model||'').includes('glm')?'glm':'deepseek'),
       systemInstruction:{parts:[{text:`从本批已有章节选择最能代表主线、对读者最有用的${call.selectionKeep||3}节。不改章节标题、不合并、不新增章节。只输出JSON：{kind:"knowledge_publication_v1",sourceDigest:原值,title:"重点章节选择",pages:[{id:原id,headline:"重点章节选择",body:"选择理由",imageDescription:"",imageStatus:"absent",facts:[{term:"重点",statement:"具体选择理由"}],cautions:[],reading:{version:1,subtitle:"",accent:"jade",blocks:[{type:"prose",title:"逐字照抄一个被选章节的标题，不带##",note:"",text:"该章值得配图的具体理由"}]}}]}。每个块对应一个被选原章，blocks最多${call.selectionKeep||3}项。正文不用重抄，程序会取回原章全部内容。若发现实际疑点，cautions用{kind:"uncertain",evidence:"原句与具体问题",message:"已标注疑点，等待全册整理后统一联网核实。"}逐条记录，无疑点为空。
 ${KNOWLEDGE_EDITION_INSTRUCTIONS}`}]},
       contents:[{role:'user',parts:[{text:JSON.stringify({sourceDigest:hash,source:{title:'精华重点选择',pages:[{id,headline:'完整稿原节选择',body:call.user,imageUrl:''}]}})}]}],
@@ -269,7 +270,7 @@ ${KNOWLEDGE_EDITION_INSTRUCTIONS}`}]},
     existingNotes.add(note);
   }
   // 核实直接返回问题/待验证/完成标记，不再把数十 MB 的 verified.json 整个读回。
-  const verifiedEdition=await verifyKnowledgeEditionManuscriptsDetailed(finalPages,{...evidence,prefix:`${evidence.prefix}/final-verification`},finalInvoke,params.onProgress);
+  const verifiedEdition=await verifyKnowledgeEditionManuscriptsDetailed(finalPages,{...evidence,prefix:`${evidence.prefix}/final-verification`},finalInvoke,params.onProgress,knowledgeNewTierFamilyFromModel(params.model)?{executionFamily:knowledgeNewTierFamilyFromModel(params.model)}:{});
   const verified=verifiedEdition.bodies;
   await reportStep("合并已核实章节");
   const verifiedModules=verified.flatMap((body,index)=>knowledgeModulesFromMarkdown(body).modules.map(module=>({...module,priority:modules[index]?.priority||'secondary'})));

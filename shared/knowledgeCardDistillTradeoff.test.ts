@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN,
   KNOWLEDGE_CARD_DISTILL_MODEL_SOL,
   knowledgeCardDistillFeeForModel,
 } from "./knowledgeCardDistillModels";
@@ -43,7 +42,7 @@ describe("estimateKnowledgeCardDistillTradeoff", () => {
 
   it("轻量档提炼费更低，省得更多", () => {
     const sol = tradeoffFor(20_000, KNOWLEDGE_CARD_DISTILL_MODEL_SOL);
-    const qwen = tradeoffFor(20_000, KNOWLEDGE_CARD_DISTILL_MODEL_QWEN);
+    const qwen = tradeoffFor(20_000, "qwen3.8-max");
     expect(qwen.distilled.distillFee).toBe(30);
     expect(sol.distilled.distillFee).toBe(50);
   });

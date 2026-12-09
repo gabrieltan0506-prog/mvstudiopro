@@ -7,7 +7,7 @@ vi.mock("../db", () => ({ getDb: async () => database.available ? {
 import { quoteKnowledgeCard, assertKnowledgeCardConfirmedPrice, assertKnowledgeCardPageSelection } from "./knowledgeCardPricing";
 import { recordKnowledgeCardDistillReceipt } from "./knowledgeCardDistillReceipt";
 import { knowledgeCardCreditsForPageIndex, knowledgeCardCreditsForPages } from "../../shared/knowledgeCardPagination";
-import { KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK as DS, KNOWLEDGE_CARD_DISTILL_MODEL_GLM as GLM, preserveStoredKnowledgeCardModel, knowledgeCardRecordedModelLabel } from "../../shared/knowledgeCardDistillModels";
+import { KNOWLEDGE_CARD_DISTILL_MODEL_GLM54 as DS, KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN as GLM, KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK as OLD_DS, KNOWLEDGE_CARD_DISTILL_MODEL_GLM as OLD_FLASHX, knowledgeCardDistillFeeForModel, resolveKnowledgeCardDistillModel, preserveStoredKnowledgeCardModel, knowledgeCardRecordedModelLabel } from "../../shared/knowledgeCardDistillModels";
 
 beforeEach(() => { database.rows = []; database.written = []; database.available = true; });
 describe("手册新价与原账隔离", () => {
@@ -52,7 +52,9 @@ it("保留已入队旧档位，不把旧GLM任务升成34积分", () => {
   expect(knowledgeCardCreditsForPages(9, GLM)).toBe(8 * 34 + 28);
   expect(preserveStoredKnowledgeCardModel("invalid-model", DS)).toBe(DS);
   expect(knowledgeCardRecordedModelLabel("claude-opus-5")).toBe("原读档模型：claude-opus-5");
-  expect(knowledgeCardRecordedModelLabel(GLM)).toContain("GLM 5.3 FlashX");
+  expect(knowledgeCardRecordedModelLabel(GLM)).toContain("Gemini 4 Hydrogen");
+  expect(knowledgeCardRecordedModelLabel(DS)).toContain("GLM 5.4");
+  expect(knowledgeCardRecordedModelLabel(OLD_FLASHX)).toBe("原读档模型：glm-5.3-flashx");
 });
 
 it("拒绝用越界页码领取折扣，以及总页数与实际切片不一致", () => {
@@ -60,4 +62,27 @@ it("拒绝用越界页码领取折扣，以及总页数与实际切片不一致"
   expect(() => assertKnowledgeCardPageSelection("# 单页\n正文", DS, 1, 2)).toThrow("页码");
   expect(() => assertKnowledgeCardPageSelection("# 单页\n正文", DS, 1, 1)).not.toThrow();
   expect(() => assertKnowledgeCardPageSelection("# 旧稿\n正文", DS)).not.toThrow();
+});
+
+describe("12-09 换模型：档位价不变、旧档位 ID 按原价结算", () => {
+  it("新请求迁档：旧标准 → GLM 5.4、旧优良 → Hydrogen；提炼费标准 50、优良 30", () => {
+    expect(resolveKnowledgeCardDistillModel(OLD_DS)).toBe(DS);
+    expect(resolveKnowledgeCardDistillModel(OLD_FLASHX)).toBe(GLM);
+    expect(resolveKnowledgeCardDistillModel(undefined)).toBe(DS);
+    expect([knowledgeCardDistillFeeForModel(DS), knowledgeCardDistillFeeForModel(GLM)]).toEqual([50, 30]);
+    expect([knowledgeCardDistillFeeForModel(OLD_DS), knowledgeCardDistillFeeForModel(OLD_FLASHX)]).toEqual([50, 30]);
+  });
+  it("旧回执按原 ID 结算：deepseek 30/24、flashx 34/28，且保留原 ID", async () => {
+    database.rows = [{ model: OLD_DS }];
+    expect(await quoteKnowledgeCard(7, "旧稿", GLM)).toMatchObject({ billingModel: OLD_DS, hasReceipt: true, prices: { full: 30, discount: 24 } });
+    database.rows = [{ model: OLD_FLASHX }];
+    expect(await quoteKnowledgeCard(7, "旧稿", DS)).toMatchObject({ billingModel: OLD_FLASHX, hasReceipt: true, prices: { full: 34, discount: 28 } });
+    expect(preserveStoredKnowledgeCardModel(OLD_FLASHX, DS)).toBe(OLD_FLASHX);
+    expect(preserveStoredKnowledgeCardModel(OLD_DS, GLM)).toBe(OLD_DS);
+  });
+  it("新回执记新档位 ID", async () => {
+    await recordKnowledgeCardDistillReceipt(7, DS, "新稿A");
+    await recordKnowledgeCardDistillReceipt(7, GLM, "新稿B");
+    expect(database.written).toMatchObject([{ model: "glm-5.4" }, { model: "gemini-4-hydrogen" }]);
+  });
 });

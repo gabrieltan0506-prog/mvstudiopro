@@ -81,6 +81,7 @@ describe("真实派生调用链（仅替换网络）", () => {
     const fetchMock = vi.fn(async () => response(incomplete, false));
     vi.stubGlobal("fetch", fetchMock);
     await expect(deriveKnowledgeCardCompact({ fullMarkdown: full, targetSections: 3 })).rejects.toThrow(/表格不完整/);
-    expect(fetchMock).toHaveBeenCalledTimes(20);
+    // 2026-12-09：标准档链由 4 跳收成 GLM 5.4 两跳（EvoLink→OpenRouter）；每跳仍只试 1 次、整链重跑次数未变（1+4 轮）：2 × 5
+    expect(fetchMock).toHaveBeenCalledTimes(10);
   });
 });

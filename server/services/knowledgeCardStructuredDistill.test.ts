@@ -53,7 +53,7 @@ it('GLM首选沿正式JSON路由出站，真实字段经解析再消费，回放
  const invoke=(request:any,scope:any)=>{request.systemInstruction.parts=[{text:'测试用结构化正文，只验证既有JSON合同。'}];return invokeKnowledgePublicationRoutes(request,scope,{key:()=> 'test-key',fetch:fetcher as any});};
  const params={sourceText:'原始知识说明。',imageUrls:[],modelName:'glm-5.3-flashx',minSections:1};
  const run=()=>knowledgeStructuredDistillContext.run({evidence:f.evidence,invoke:invoke as any},()=>invokeKnowledgeStructuredDistill(params));
- expect(await run()).toContain('知识说明。');expect(model).toBe('z-ai/glm-5.3-flashx');await run();expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(await run()).toContain('知识说明。');expect(model).toBe('glm-5.3-flashx');await run();expect(fetcher).toHaveBeenCalledTimes(1);
 });
 it('原提炼入口使用JSON检查点并确定性合并，不再追加整本重写调用',async()=>{
  const {invokeDistillLlmPossiblyChunked,__setKnowledgeCardDistillGatewayInvokerForTest}=await import('./knowledgeCardDistill');

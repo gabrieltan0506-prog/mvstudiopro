@@ -12,7 +12,8 @@ import { dedupeKnowledgeBody, dedupeKnowledgeReading, knowledgeReadingParagraphK
 import { invokeKnowledgePublicationRoutes, KNOWLEDGE_PUBLICATION_MODEL, type KnowledgeModelRequest, type KnowledgeRouteEvidence } from "./knowledgePublicationRoutes";
 import { KnowledgeTtlCache } from "./knowledgePublicationCache";
 import { knowledgeDecisionCheckEnabled, readKnowledgeDecisionCheck, runKnowledgeDecisionCheck } from "./knowledgeDecisionCheck";
-import { KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES, KNOWLEDGE_PUBLICATION_ROUTE_ORDER, KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST } from "./knowledgeModelCapabilities";
+import { knowledgeNewTierFamily } from "../../shared/knowledgePublicationParallel";
+import { KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES, KNOWLEDGE_PUBLICATION_ROUTE_ORDER, KNOWLEDGE_PUBLICATION_ALL_ROUTES, KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, isKnowledgeVertexGeminiModel } from "./knowledgeModelCapabilities";
 import {
   knowledgePublicationContextSchema,
   knowledgeConsistencySchema,
@@ -393,7 +394,7 @@ export const KNOWLEDGE_REVIEW_EXECUTION = { executionFamily: "glm", executionCha
  * executionFamily/executionChannel 参与请求身份（requestDigest）：只有稿件 parallel.family 已写 glm 的新稿才加模型序，
  * 旧稿（含正在恢复的敦煌/血脂）不改请求身份，原回执零调用复用。
  */
-export function applyKnowledgeReviewExecution<T extends KnowledgeModelRequest>(request: T, channel: "openrouter" | "evolink" | undefined, family: "glm" | "deepseek" | undefined): T {
+export function applyKnowledgeReviewExecution<T extends KnowledgeModelRequest>(request: T, channel: "openrouter" | "evolink" | undefined, family: "glm" | "deepseek" | "glm54" | "hydrogen" | undefined): T {
   if (family && !request.executionFamily) request.executionFamily = family;
   if (channel && !request.executionChannel) request.executionChannel = channel;
   return request;
@@ -418,11 +419,12 @@ export function knowledgeReviewPageChars(page: { body: string; reading?: Paramet
  * 篇幅压缩请求（预算的生产者）：只对审校后超出各页 maxChars 的页，一次廉价文字调用按目标提炼 reading；
  * 不带图片、不改图片审校结论（imageDescription/imageStatus 由调用方从原审校复制回去）。
  */
-export function buildKnowledgeCompressionRequest(pageSource: KnowledgeSource, digest: string, overflow: readonly KnowledgeReadingOverflow[], channel: "openrouter" | "evolink" = "evolink", mode: "compress" | "expand" = "compress", budgetVersion?: KnowledgeReadingBudgetVersion): KnowledgeModelRequest {
+export function buildKnowledgeCompressionRequest(pageSource: KnowledgeSource, digest: string, overflow: readonly KnowledgeReadingOverflow[], channel: "openrouter" | "evolink" = "evolink", mode: "compress" | "expand" = "compress", budgetVersion?: KnowledgeReadingBudgetVersion, executionFamily?: "glm54" | "hydrogen"): KnowledgeModelRequest {
   const request = buildKnowledgeReviewRequest(pageSource, digest, new Map());
   // 2026-11-09 用户令：每次 LLM 调用按 GLM FlashX@EvoLink→GLM@OR→DeepSeek 链执行（压缩从未发出过，改序不影响旧回执）。
   request.executionChannel = channel;
-  request.executionFamily = "glm";
+  // 12-09：稿件已写新档位（glm54 / hydrogen）时按档位；旧稿保持 glm，回执身份不变。
+  request.executionFamily = executionFamily ?? "glm";
   // 扩写必须联网取材：带上检索指令后，路由会先联网搜索、再把真实来源交给本请求整理（与审校阶段的联网补充同一条链）。
   if (mode === "expand" && !request.systemInstruction.parts.some(p => p.text.includes(KNOWLEDGE_RESEARCH_MARKER))) request.systemInstruction.parts.push({ text: KNOWLEDGE_RESEARCH_INSTRUCTIONS });
   request.systemInstruction.parts.push({ text: mode === "expand" ? knowledgeExpansionInstructions(overflow) : knowledgeCompressionInstructions(pageSource.detailLevel || "full", overflow, budgetVersion) });
@@ -504,6 +506,8 @@ export async function compressKnowledgeReviewToBudget(params: {
   measureOverflow?: (pages: ReturnType<typeof validateKnowledgeReview>["pages"]) => KnowledgeReadingOverflow[];
   /** 稿件的审校预算版本（publication.readingBudgetVersion）；无 = 旧预算。 */
   budgetVersion?: KnowledgeReadingBudgetVersion;
+  /** 稿件 parallel.family 为新档位时传入；旧稿不传（保持 glm）。 */
+  executionFamily?: "glm54" | "hydrogen";
 }) {
   const { deps, prefix, attempt, digest, source, budgetVersion } = params;
   // measureOverflow：调用方可给出按实测版面换算的逐章上限（压缩适配）；默认按稿件预算（含新合同的页数分配）。
@@ -547,7 +551,7 @@ export async function compressKnowledgeReviewToBudget(params: {
     const targets = after.map(o => ({ ...o, maxChars: Math.floor(o.maxChars * KNOWLEDGE_COMPRESSION_TARGET_RATIO) }));
     const roundRequest = (keep: ReadonlySet<string>, channel: "openrouter" | "evolink" = "evolink") => {
       const expand = Array.from(keep).every(id => expandIds.has(id));
-      const request = buildKnowledgeCompressionRequest(roundSource(keep), digest, targets.filter(t => keep.has(t.id)), channel, expand ? "expand" : "compress", budgetVersion);
+      const request = buildKnowledgeCompressionRequest(roundSource(keep), digest, targets.filter(t => keep.has(t.id)), channel, expand ? "expand" : "compress", budgetVersion, params.executionFamily);
       // 压缩输出按真实上限逐页校验、容差 0：仍超出即算写坏，由路由切下一跳（GLM@EvoLink → GLM@OR → DeepSeek），三跳都超取最短的一份。
       request.pageBudgets = after.filter(o => keep.has(o.id)).map(o => ({ id: o.id, headline: o.headline, maxChars: o.maxChars }));
       request.budgetTolerance = 0;
@@ -677,7 +681,7 @@ export async function retryKnowledgeBatchCompression(deps: typeof real, prefix: 
  * 整册报告（含最终修订）按页预算补压：最终修订按批次原稿改写，可能把已压缩页重新写长；整册报告再读时也补压。
  * 回执在 `${root}/final-compress`（逐轮永久保存），补压前的整册报告另存 report-precompress.json。
  */
-export async function compressKnowledgeFinalReport(deps: typeof real, root: string, attempt: number, digest: string, source: KnowledgeSource, saved: any, budgetVersion?: KnowledgeReadingBudgetVersion) {
+export async function compressKnowledgeFinalReport(deps: typeof real, root: string, attempt: number, digest: string, source: KnowledgeSource, saved: any, budgetVersion?: KnowledgeReadingBudgetVersion, executionFamily?: "glm54" | "hydrogen") {
   if (!saved?.report?.pages || !(source.detailLevel && source.reviewBatchMode === "ready-images")) return saved;
   // 新合同完整版（站长 2026-11-13）：不必每章都压缩——先按版面容量把要压缩的章标记好（一页放得下、或两页留白 ≤ 1/4 的章不压），
   // 只把标记的章送去压缩；旧稿与其他档位仍按逐章预算。
@@ -690,7 +694,7 @@ export async function compressKnowledgeFinalReport(deps: typeof real, root: stri
   if (!pending.length) return saved;
   // 新合同：统稿后标记的章三章一组、四路并发（两通道各两路，2026-11-19）压一轮，仍超的章再压一轮（合计 ≤2 轮）；
   // 之后仍超出的章随报告报出、排成续页，不截断。旧稿沿用原 4 轮。
-  const compressed = await compressKnowledgeReviewToBudget({ deps, prefix: `${root}/final-compress`, attempt, digest, source, pages: saved.report.pages, ...(source.readingContract === KNOWLEDGE_READING_CONTRACT ? { maxRounds: 2 } : {}), ...(measureOverflow ? { measureOverflow } : {}), ...(budgetVersion ? { budgetVersion } : {}) });
+  const compressed = await compressKnowledgeReviewToBudget({ deps, prefix: `${root}/final-compress`, attempt, digest, source, pages: saved.report.pages, ...(executionFamily ? { executionFamily } : {}), ...(source.readingContract === KNOWLEDGE_READING_CONTRACT ? { maxRounds: 2 } : {}), ...(measureOverflow ? { measureOverflow } : {}), ...(budgetVersion ? { budgetVersion } : {}) });
   if (JSON.stringify(compressed.pages) === JSON.stringify(saved.report.pages)) {
     if (compressed.error) {
       // 旧稿（图下一栏硬上限）：超出页不进排版，报错交重试。
@@ -803,7 +807,7 @@ export async function reviewKnowledgePublication(
     if (previous) {
       validateKnowledgeImageReceipts(source, previous.sourceImages);
       validateKnowledgeReview(previous.report, source, digest);
-      previous = await compressKnowledgeFinalReport(deps, root, context.attempt, digest, source, previous, budgetVersion);
+      previous = await compressKnowledgeFinalReport(deps, root, context.attempt, digest, source, previous, budgetVersion, knowledgeNewTierFamily(document.publication.parallel?.family));
       scheduleKnowledgeDecisionCheck(deps, root, digest, source, previous);
       return validateKnowledgeReview(previous.report, source, digest);
     }
@@ -819,7 +823,7 @@ export async function reviewKnowledgePublication(
       const consolidated = {report,sourceImages,model:KNOWLEDGE_VISUAL_ADVISOR_MODEL,reportedModels:[] as string[],
         consistency:{taskCount:0,factCount:plan.factCount,skipped:"生图前已集中联网核实，审校后不重复核对"}};
       await deps.save(`${root}/report.json`, consolidated);
-      const finalSaved = await compressKnowledgeFinalReport(deps, root, context.attempt, digest, source, consolidated, budgetVersion);
+      const finalSaved = await compressKnowledgeFinalReport(deps, root, context.attempt, digest, source, consolidated, budgetVersion, knowledgeNewTierFamily(document.publication.parallel?.family));
       scheduleKnowledgeDecisionCheck(deps, root, digest, source, finalSaved);
       return validateKnowledgeReview(finalSaved.report, source, digest);
     }
@@ -900,7 +904,7 @@ export async function reviewKnowledgePublication(
     const consolidated = {report,sourceImages,model:KNOWLEDGE_VISUAL_ADVISOR_MODEL,reportedModels:models,consistency:{taskCount:plan.tasks.length,factCount:plan.factCount}};
     await deps.save(`${root}/report.json`, consolidated);
     // 最终修订可能把已压缩页重新写长：整册落盘后按页预算补压（未超出零调用）。
-    const finalSaved = await compressKnowledgeFinalReport(deps, root, context.attempt, digest, source, consolidated, budgetVersion);
+    const finalSaved = await compressKnowledgeFinalReport(deps, root, context.attempt, digest, source, consolidated, budgetVersion, knowledgeNewTierFamily(document.publication.parallel?.family));
     scheduleKnowledgeDecisionCheck(deps, root, digest, source, finalSaved);
     return validateKnowledgeReview(finalSaved.report, source, digest);
   }
@@ -1026,7 +1030,7 @@ export async function reviewKnowledgePublication(
   let budgetOverflow: { before: KnowledgeReadingOverflow[]; after: KnowledgeReadingOverflow[]; adopted: string[]; error?: string } | undefined;
   if (source.detailLevel && source.reviewBatchMode === "ready-images") {
     // 新合同：批次内只做零调用的确定性去重，模型压缩统一留到统稿后整册一次做（全书 ≤2 次调用，不一批一调）。
-    const compressed = await compressKnowledgeReviewToBudget({ deps, prefix: `${prefix}/compress`, attempt: context.attempt, digest, source, pages: report.pages, ...(source.readingContract === KNOWLEDGE_READING_CONTRACT ? { maxRounds: 0 } : {}), ...(budgetVersion ? { budgetVersion } : {}) });
+    const compressed = await compressKnowledgeReviewToBudget({ deps, prefix: `${prefix}/compress`, attempt: context.attempt, digest, source, pages: report.pages, ...(knowledgeNewTierFamily(document.publication.parallel?.family) ? { executionFamily: knowledgeNewTierFamily(document.publication.parallel?.family) } : {}), ...(source.readingContract === KNOWLEDGE_READING_CONTRACT ? { maxRounds: 0 } : {}), ...(budgetVersion ? { budgetVersion } : {}) });
     if (compressed.before.length) {
       report = { ...report, pages: compressed.pages };
       budgetOverflow = { before: compressed.before, after: compressed.after, adopted: compressed.adopted, error: compressed.error };
@@ -1127,7 +1131,8 @@ function parseRaw(raw: any, hasImages: boolean): unknown {
     candidate = envelope.candidates?.[0];
   if (
     typeof envelope.modelVersion !== "string" ||
-    !KNOWLEDGE_PUBLICATION_ROUTE_ORDER.some(route => route.model === envelope.modelVersion)
+    // 旧稿模型（DeepSeek / FlashX）已不在新调用序，改查全量路由，旧回执不作废；Vertex Gemini 链按实际型号认。
+    !(KNOWLEDGE_PUBLICATION_ALL_ROUTES.some(route => route.model === envelope.modelVersion) || isKnowledgeVertexGeminiModel(envelope.modelVersion))
   )
     throw new Error("实际审校模型版本未确认，回执已保留");
   if (candidate?.finishReason !== "STOP")

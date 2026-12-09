@@ -41,6 +41,7 @@ describe('B5 读档单页容量：合法长稿收下，失控稿仍拒收并换�
   it('24000 字输入、约 16000 字的合法压实稿：一次收下（原规则会判写坏并逐跳重买）', async () => {
     const f = distill(24000, () => 16000);
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps)).text);
+    // glm 族首发按 executionChannel 分流（本用例 openrouter）。
     expect(out.gateway).toBe('glm-openrouter');
     expect(f.fetch).toHaveBeenCalledTimes(1);
     expect(JSON.parse(out.candidates[0].content.parts[0].text).pages[0].body.length).toBeGreaterThan(12000);

@@ -15,7 +15,7 @@ function streamResponse(signal?: AbortSignal) {
   return { response: new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } }), push: (b: Uint8Array) => { try { ctrl.enqueue(b); } catch { /* closed */ } }, close: () => ctrl.close() };
 }
 const triage = (abortSignal?: AbortSignal) => invokeDistillLlm({
-  sourceText: "全书共 10 页", imageUrls: [], modelName: "glm-5.3-flashx", minSections: 1, effort: "high", plainUserContent: true, jsonObject: true,
+  sourceText: "全书共 10 页", imageUrls: [], modelName: "glm-5.4", minSections: 1, effort: "high", plainUserContent: true, jsonObject: true,
   minOutputChars: 2, chainRetry: false, abortSignal,
   chainOverride: [{ gateway: "openrouter" }, { gateway: "evolink" }] as any,
   keepaliveOnlyTimeoutMs: KEEPALIVE_MS, idleTimeoutMs: IDLE_MS,
@@ -23,7 +23,7 @@ const triage = (abortSignal?: AbortSignal) => invokeDistillLlm({
 const settle = async (p: Promise<unknown>) => { let out: any = { pending: true }; p.then(v => { out = { value: v }; }, e => { out = { error: e }; }); for (let i = 0; i < 20; i++) await Promise.resolve(); return () => out; };
 
 beforeEach(() => {
-  for (const key of ["EVOLINK_API_KEY", "OPENROUTER_API_KEY", "DASHSCOPE_SG_PLAN_KEY"]) vi.stubEnv(key, "test-key");
+  for (const key of ["EVOLINK_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(key, "test-key");
   vi.spyOn(console, "warn").mockImplementation(() => {}); vi.spyOn(console, "info").mockImplementation(() => {});
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
 });
@@ -91,7 +91,7 @@ it("用户取消：整链立即停，按取消上报，不换下一跳", async (
 it("未给心跳参数（主提炼等）：仍按原固定总时长，不受影响", async () => {
   const spy = vi.spyOn(AbortSignal, "timeout");
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"pages":[]}' }, finish_reason: "stop" }] }), { status: 200 })));
-  await invokeDistillLlm({ sourceText: "x", imageUrls: [], modelName: "glm-5.3-flashx", minSections: 1, effort: "high", plainUserContent: true, minOutputChars: 2, chainRetry: false, chainOverride: [{ gateway: "openrouter" }] as any });
+  await invokeDistillLlm({ sourceText: "x", imageUrls: [], modelName: "glm-5.4", minSections: 1, effort: "high", plainUserContent: true, minOutputChars: 2, chainRetry: false, chainOverride: [{ gateway: "openrouter" }] as any });
   expect(spy).toHaveBeenCalled();
   spy.mockClear();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{"pages":[]}' }, finish_reason: "stop" }] }), { status: 200 })));

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN,
   KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
   KNOWLEDGE_CARD_DISTILL_MODEL_SOL,
 } from "./knowledgeCardDistillModels";
@@ -34,7 +33,7 @@ describe("knowledgeCardCreditsForPages", () => {
   });
 
   it("tiers by distill model；旧 Sol 输入仍迁到精细档、历史页价不变", () => {
-    expect(knowledgeCardCreditsForPages(4, KNOWLEDGE_CARD_DISTILL_MODEL_QWEN)).toBe(96);
+    expect(knowledgeCardCreditsForPages(4, "qwen3.8-max")).toBe(96);
     expect(knowledgeCardCreditsForPages(4, KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK)).toBe(120);
     // 0910 起 Sol 下架：作为输入仍解析，页价按历史档保持 30/页
     expect(knowledgeCardCreditsForPages(4, KNOWLEDGE_CARD_DISTILL_MODEL_SOL)).toBe(120);
@@ -60,8 +59,8 @@ describe("knowledgeCardCreditsForPageIndex", () => {
   });
 
   it("uses Qwen page rates", () => {
-    expect(knowledgeCardCreditsForPageIndex(1, KNOWLEDGE_CARD_DISTILL_MODEL_QWEN)).toBe(24);
-    expect(knowledgeCardCreditsForPageIndex(9, KNOWLEDGE_CARD_DISTILL_MODEL_QWEN)).toBe(19);
+    expect(knowledgeCardCreditsForPageIndex(1, "qwen3.8-max")).toBe(24);
+    expect(knowledgeCardCreditsForPageIndex(9, "qwen3.8-max")).toBe(19);
   });
 });
 
@@ -161,7 +160,7 @@ describe("planKnowledgeCardPages", () => {
       pageCount: 0,
       credits: 0,
       roundText: "",
-      distillModel: KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
+      distillModel: "glm-5.4", // 12-09 起缺省 = 标准 GLM 5.4
     });
   });
 

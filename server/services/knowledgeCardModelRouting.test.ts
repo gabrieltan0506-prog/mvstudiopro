@@ -11,7 +11,7 @@ const response = (finish_reason = "stop") => new Response(JSON.stringify({
 }), { status: 200 });
 
 beforeEach(() => {
-  for (const key of ["EVOLINK_API_KEY", "OPENROUTER_API_KEY", "DASHSCOPE_SG_PLAN_KEY"]) vi.stubEnv(key, "test-key");
+  for (const key of ["EVOLINK_API_KEY", "OPENROUTER_API_KEY"]) vi.stubEnv(key, "test-key");
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("主提炼真实模型路由与安全终止", () => {
-  it("GLM 档首跳失败后调用合法同名的 EvoLink GLM，不错误降档", async () => {
+  it("12-09 分段读档：FlashX@EvoLink 首跳失败后换同名 FlashX@OpenRouter，不错误降档", async () => {
     const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url, init) => {
       calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
@@ -29,10 +29,11 @@ describe("主提炼真实模型路由与安全终止", () => {
     }));
     expect(await request()).toBe(markdown);
     expect(calls.map((c) => [new URL(c.url).hostname, c.body.model])).toEqual([
-      ["openrouter.ai", "z-ai/glm-5.3-flashx"],
       ["direct.evolink.ai", "glm-5.3-flashx"],
+      ["openrouter.ai", "z-ai/glm-5.3-flashx"],
     ]);
-    expect(calls[1]!.body).toMatchObject({ temperature: 0.7, reasoning_effort: "high", stream: true });
+    expect(calls[0]!.body).toMatchObject({ temperature: 0.7, reasoning_effort: "high", stream: true });
+    expect(calls[1]!.body).toMatchObject({ temperature: 0.7, reasoning: { effort: "high" }, provider: { order: ["Z.AI"] }, stream: true });
   });
 
   it.each(["content_filter", "sensitive"])("普通 JSON 的 %s 立即终止，不换供应商", async (finish) => {

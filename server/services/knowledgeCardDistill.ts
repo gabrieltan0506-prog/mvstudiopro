@@ -11,8 +11,7 @@ import type { KnowledgeReadingChunk } from "../../shared/knowledgeReadingPrepara
  * 图文知识卡片：上传/长文 → 读文/读图 + 提炼 → Markdown。
  *
  * 2026-09-08 用户拍板：
- * - 两档并列：Evolink GPT-5.6 Sol（精细）/ Evolink Qwen3.8 Max（轻量）；
- *   Sol 失败 → OpenAI 官方同模型；Qwen 失败 → 百炼新加坡套餐同模型。
+ * - 档位与通道已多次调整；现行（2026-12-09）：分段读档 FlashX→GLM 5.4，统稿标准 GLM 5.4、优良 Vertex Gemini 链→GLM 5.4。
  * - PDF / EPUB（后台转 PDF）逐页渲染成图随文字一起给模型看，模型在小节末尾标
  *   「〔参考原页 docKey:pNN〕」，出图时按标记取原页图当参考。
  * - 页数、文件大小、附图张数不设上限；长书按页对齐分段提炼再合并。
@@ -20,7 +19,6 @@ import type { KnowledgeReadingChunk } from "../../shared/knowledgeReadingPrepara
  * 提炼/读图成本含在页费中，本模块不单独扣积分。
  *
  * @see https://evolink.ai/gpt-5-6
- * @see https://evolink.ai/docs/cn/api-manual/language-series/qwen3.8-max/qwen3.8-max-chat
  */
 import { extractFirstChoicePlainText } from "../_core/llm.js";
 export { knowledgeCardDistillActivity, touchKnowledgeCardDistillActivity } from "./knowledgeCardDistillActivity.js";
@@ -33,24 +31,25 @@ import {
   type KnowledgeCardDetailLevel,
 } from "../../shared/knowledgeCardDistillSections.js";
 import {
-  KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-  KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN,
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR,
+  KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
+  KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
   resolveKnowledgeCardDistillModel,
+  preserveStoredKnowledgeCardModel,
   type KnowledgeCardDistillModelId,
 } from "../../shared/knowledgeCardDistillModels.js";
-import { GLM_53_FLASHX_EVOLINK_MODEL, GLM_53_FLASHX_OPENROUTER_MODEL, glm53ReasoningEffort } from "./glmModels.js";
+import { GLM_53_FLASHX_EVOLINK_MODEL, GLM_53_FLASHX_OPENROUTER_MODEL, GLM_54_EVOLINK_MODEL, GLM_54_OPENROUTER_MODEL, OPENROUTER_GLM_PROVIDER_LOCK, glm53ReasoningEffort } from "./glmModels.js";
+import { callKnowledgeVertexGeminiChain, knowledgeHydrogenConfigured, KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS, type KnowledgeHydrogenPart } from "./knowledgeVertexHydrogen.js";
 import { assertSseContentSafety, isSseContentSafetyError, isSseIncompleteStreamError, isSseResponse, readGlmSseStream } from "./sseChatStream.js";
 import {
   KNOWLEDGE_CARD_DEEPSEEK_FIRST_ORDER,
   KNOWLEDGE_CARD_GLM_FIRST_ORDER,
+  KNOWLEDGE_CARD_CHUNK_READ_ORDER,
+  knowledgeCardTierOrderForModel,
   KNOWLEDGE_CARD_PREMIUM_FALLBACK_TAIL,
   filterConfiguredSteps,
   knowledgeCardChainForPrimary,
   openRouterProviderLockForTier,
   type KnowledgeCardGatewayStep,
-  type KnowledgeCardTier,
 } from "./knowledgeCardGatewayOrder.js";
 import {
   getEvolinkApiKey,
@@ -71,14 +70,7 @@ import { convertEpubToPdf, isEpubFile } from "./knowledgeCardEpubToPdf.js";
 import { archiveConvertedEpubPdf, type KnowledgeCardConvertedPdf } from "./knowledgeCardEpubPdfArchive.js";
 import { looksLikeTriageJson, invokePageTriageJson } from "./knowledgeCardPageTriage.js";
 import { KnowledgeAdaptiveWorkerLimit, KNOWLEDGE_DISTILL_WORKERS_START } from "../../shared/knowledgeConcurrency";
-import { knowledgeDistillRouteControls, knowledgeDistillWorkersCeiling } from './knowledgeCardStructuredDistill';
-
-/** 百炼新加坡 Token Plan（Qwen 官方兜底）；与整形链 `plan_sg_qwen` 同一端点与密钥 */
-const DASHSCOPE_SG_PLAN_CHAT_URL =
-  "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions";
-export function getDashscopeSgPlanKey(): string {
-  return String(process.env.DASHSCOPE_SG_PLAN_KEY || "").trim();
-}
+import { knowledgeDistillRouteControls, knowledgeDistillWorkersCeiling, knowledgeDistillIdentityModel } from './knowledgeCardStructuredDistill';
 
 export const KNOWLEDGE_CARD_DISTILL_CAPACITY_MESSAGE = "算力紧张，请稍后再试";
 /** Evolink/OR 网关 524 或本端 Abort：长书一气呵成常见 */
@@ -111,16 +103,12 @@ const DISTILL_FINAL_REFINE_TIMEOUT_MS = Math.min(
  * |---|---|---|---|
  * | Kimi K3 | 43s | 7443 字 / 39 节 | 最快；段可放大、并发可高 |
  * | Sol | 194s | 10129 字 / 64 节 | 最详细但慢；分段降中档 |
- * | Qwen | 287s | 3904 字 / 33 节 | 最慢且压缩过度；段切小、抬最少小节 |
  *
  * `effortChunk` 只用于分段抽要点，`effortFinal` 用于短文直出与合并稿统稿。
  * Kimi 官方档位只有 low|high|max（无 xhigh / medium）；
- * Qwen 只有 low|medium|xhigh（无 max），且勿与 `thinking_budget` 同传；
  * Sol 顶档为 xhigh。
  *
  * @see https://platform.kimi.ai/docs/guide/kimi-k3-quickstart
- * @see https://evolink.ai/qwen-3-8-max
- * @see https://docs.qwencloud.com/developer-guides/text-generation/thinking
  */
 type KnowledgeCardDistillProfile = {
   /** 源文超过此长度才切段 */
@@ -143,9 +131,8 @@ type KnowledgeCardDistillProfile = {
    * 每个 `##` 小节要写多少条要点。
    *
    * 三档拿的是同一个目标节数，丰度差别全在节内：实测同一份 25k 源文，
-   * Sol 约 158 字、Qwen 只有约 118 字（3904 字 / 33 节），同样的条数区间 Qwen 总往下限压。
-   * 0908 先图后文后条数收成 2–4（Qwen 3–5），信息靠「图：」行与表格承载。轻量档单价最低，用户 2026-08-05 明文「便宜可以放宽点」，
-   * 因此给 Qwen 抬高条数区间，把节内写满，而不是靠多切节来凑字数。
+   * 便宜档压缩过度时条数总往下限压；0908 先图后文后条数收成 2–4 / 3–5，信息靠「图：」行与表格承载。
+   * 2026-12-09：两档都用 3–5，把节内写满，而不是靠多切节来凑字数。
    */
   bulletsPerSection: { min: number; max: number };
 };
@@ -162,24 +149,26 @@ function envStr(key: string, fallback: string): string {
 }
 
 const DISTILL_PROFILES: Record<KnowledgeCardDistillModelId, KnowledgeCardDistillProfile> = {
+  // 2026-12-09：两档都沿用原 GLM 档参数（每节 3–5 条）；分段读档本身固定 FlashX→GLM 5.4。
   // DeepSeek V4.1 Flash（0911 由 V4 Flash 升版，原生多模态）。单价约 Sol 的 1/20，段切大到 2.4 万字、并发 4；
   // 思考档 high（用户令：不用 low，差不了多少钱）；1M 上下文，统稿分组可放到 4.8 万字
-  [KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK]: {
-    chunkThreshold: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_CHUNK_THRESHOLD", 24_000, 6_000, 60_000),
-    chunkChars: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_CHUNK_CHARS", 24_000, 4_000, 48_000),
-    concurrency: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_CONCURRENCY", 4, 1, 8),
-    effortChunk: envStr("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_EFFORT_CHUNK", "high"),
-    effortFinal: envStr("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_EFFORT_FINAL", "high"),
-    requestTimeoutMs: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_TIMEOUT_MS", 240_000, 60_000, 480_000),
+  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM54]: {
+    chunkThreshold: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_THRESHOLD", 24_000, 6_000, 60_000),
+    chunkChars: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_CHARS", 24_000, 4_000, 48_000),
+    concurrency: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CONCURRENCY", 4, 1, 8),
+    // GLM 5.3 恒开思考关不掉，档位只有 low/high/max 真正生效：用户令 high
+    effortChunk: envStr("KNOWLEDGE_CARD_DISTILL_GLM_EFFORT_CHUNK", "high"),
+    effortFinal: envStr("KNOWLEDGE_CARD_DISTILL_GLM_EFFORT_FINAL", "high"),
+    requestTimeoutMs: envNum("KNOWLEDGE_CARD_DISTILL_GLM_TIMEOUT_MS", 240_000, 60_000, 480_000),
     // 2026-10-13：每段隔 20 秒重试 4 次
-    chunkRetries: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_CHUNK_RETRIES", KNOWLEDGE_CARD_CHAIN_RETRY_ROUNDS, 0, 4),
-    minSectionsPerChunk: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_MIN_SECTIONS", 3, 2, 24),
-    refineMaxChars: envNum("KNOWLEDGE_CARD_DISTILL_DEEPSEEK_REFINE_MAX_CHARS", 48_000, 0, 200_000),
-    bulletsPerSection: { min: 2, max: 4 },
+    chunkRetries: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_RETRIES", KNOWLEDGE_CARD_CHAIN_RETRY_ROUNDS, 0, 4),
+    minSectionsPerChunk: envNum("KNOWLEDGE_CARD_DISTILL_GLM_MIN_SECTIONS", 3, 2, 24),
+    refineMaxChars: envNum("KNOWLEDGE_CARD_DISTILL_GLM_REFINE_MAX_CHARS", 48_000, 0, 200_000),
+    bulletsPerSection: { min: 3, max: 5 },
   },
-  // GLM 5.3 Flash（0911 替掉 Qwen 轻量档）：100 万上下文、原生视觉，段切与并发按 DeepSeek 同口径；
+  // GLM 5.3 Flash（0911 起的轻量档参数）：100 万上下文、原生视觉，段切与并发按 DeepSeek 同口径；
   // 便宜档保留「写满」倾向：节内条数比 DeepSeek 抬 1 条，别把一节压成两条干标题
-  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM]: {
+  [KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN]: {
     chunkThreshold: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_THRESHOLD", 24_000, 6_000, 60_000),
     chunkChars: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_CHARS", 24_000, 4_000, 48_000),
     concurrency: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CONCURRENCY", 4, 1, 8),
@@ -245,7 +234,7 @@ const EVOLINK_DIRECT_CHAT_URL = String(
  */
 export { suggestKnowledgeCardMinSections, distillOneChunkOrSkip, countMarkdownSections };
 
-/** 三档默认的节内条数（Qwen 会按 profile 抬高，见 `bulletsPerSection`） */
+/** 默认的节内条数（各档按 profile 覆盖，见 `bulletsPerSection`） */
 const DISTILL_DEFAULT_BULLETS = { min: 2, max: 4 } as const;
 
 /**
@@ -311,7 +300,7 @@ function hasDistillGateway(modelName: KnowledgeCardDistillModelId): boolean {
   return Boolean(officialFallbackKey(modelName));
 }
 
-/** 本业务仅保留 OpenRouter 与 EvoLink；旧 Qwen 配置不代表通道可用。 */
+/** 本业务的 OpenAI 兼容通道仅 OpenRouter 与 EvoLink（Vertex 另走 knowledgeVertexHydrogen）。 */
 function officialFallbackKey(_modelName: KnowledgeCardDistillModelId): string {
   return getOpenRouterApiKey();
 }
@@ -322,14 +311,15 @@ const DEEPSEEK_EVOLINK_TEXT_MODEL = envStr("KNOWLEDGE_CARD_DEEPSEEK_EVOLINK_MODE
 /** OpenRouter 同款（锁 DeepSeek 自营，见 openRouterProviderLockForTier）：一样图文同模型 */
 const DEEPSEEK_OPENROUTER_TEXT_MODEL = envStr("KNOWLEDGE_CARD_DEEPSEEK_OPENROUTER_TEXT_MODEL", "deepseek/deepseek-v4.1-flash-1017");
 const DEEPSEEK_OPENROUTER_VISION_MODEL = envStr("KNOWLEDGE_CARD_DEEPSEEK_OPENROUTER_VISION_MODEL", DEEPSEEK_OPENROUTER_TEXT_MODEL);
-const QWEN_OPENROUTER_MODEL = envStr("KNOWLEDGE_CARD_QWEN_OPENROUTER_MODEL", KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR);
 /** 0911 用户令：降档第一手换成 GLM 5.3 FlashX（原生视觉、图文都吃） */
 // 读档要吃图：这里只能用 **Flash**（GLM 5.3 是纯长文本，不收图；两者不可混用）
 const GLM_OPENROUTER_MODEL = envStr("KNOWLEDGE_CARD_GLM_OPENROUTER_MODEL", GLM_53_FLASHX_OPENROUTER_MODEL);
 const GLM_EVOLINK_MODEL = envStr("KNOWLEDGE_CARD_GLM_EVOLINK_MODEL", GLM_53_FLASHX_EVOLINK_MODEL);
-/** GLM 官方输出上限 131,072（含思维链）；Qwen 跳仍是 32k */
+/** 2026-12-09：FlashX 失败后的接力与标准档统稿模型 GLM 5.4（吃图、1M 上下文、输出 ≤131,072） */
+const GLM54_EVOLINK_MODEL_ID = envStr("KNOWLEDGE_CARD_GLM54_EVOLINK_MODEL", GLM_54_EVOLINK_MODEL);
+const GLM54_OPENROUTER_MODEL_ID = envStr("KNOWLEDGE_CARD_GLM54_OPENROUTER_MODEL", GLM_54_OPENROUTER_MODEL);
+/** GLM 官方输出上限 131,072（含思维链） */
 const GLM_MAX_TOKENS = 131_072;
-const QWEN_MAX_TOKENS = 32_768;
 /**
  * 读档链温度（0911 用户拍板 0.7）：全链同一个值，免得换跳换出另一种文风。
  * 夹在 [0,1]（按四家里最窄的 GLM 取值域）；`|| 0.7` 会把合法的 0 吞掉，所以按 isFinite 判（复审 P2）。
@@ -745,9 +735,13 @@ function distillRefineTimeoutMs(_modelName: KnowledgeCardDistillModelId): number
 
 export const KNOWLEDGE_CARD_REFINE_TIMEOUT_MS = 10 * 60_000;
 
-/** 统稿与提炼使用相同主备链，同模型先 OpenRouter，再 EvoLink。 */
-export function knowledgeCardRefineChain(modelName: KnowledgeCardDistillModelId): KnowledgeCardGatewayStep[] {
-  return distillGatewayChain(modelName);
+/** 统稿按档位：标准 GLM 5.4（EvoLink→OpenRouter）；优良 Hydrogen@Vertex，失败落 GLM 5.4 */
+export function knowledgeCardRefineChain(modelName: KnowledgeCardDistillModelId | string | null | undefined): DistillChainStep[] {
+  return filterDistillSteps(
+    resolveKnowledgeCardDistillModel(modelName) === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN
+      ? KNOWLEDGE_CARD_REFINE_PREMIUM_ORDER
+      : KNOWLEDGE_CARD_REFINE_STANDARD_ORDER,
+  );
 }
 
 function mapFetchAbortError(err: unknown): Error {
@@ -807,31 +801,75 @@ function buildDistillUserContent(params: {
   return userContent;
 }
 
-type DistillGateway = "evolink" | "openai_official" | "dashscope_sg" | "openrouter";
+type DistillGateway = KnowledgeCardGatewayStep["gateway"] | "openai_official";
+/**
+ * 2026-12-09 站长裁定：glm=GLM 5.3 FlashX（分段读档主跳）；glm54=GLM 5.4；hydrogen=Gemini 4 Hydrogen（只走 Vertex）。
+ * deepseek 只剩挑参考页在用。
+ */
+export type DistillTier = KnowledgeCardGatewayStep["tier"];
+export type DistillChainStep = KnowledgeCardGatewayStep;
+/** 分段读档：两档都固定 FlashX（EvoLink→OpenRouter），失败切 GLM 5.4（EvoLink→OpenRouter）；顺序真源在 knowledgeCardGatewayOrder */
+export const KNOWLEDGE_CARD_READING_ORDER: readonly DistillChainStep[] = KNOWLEDGE_CARD_CHUNK_READ_ORDER;
+/**
+ * 统稿 / 派生按档位（真源 knowledgeCardTierOrderForModel）。Vertex 的 Hydrogen→Neon→Carbon 由
+ * callKnowledgeVertexGeminiChain 在一跳内走完，这里把三个 Vertex 跳收成一跳，避免整条 Gemini 链被重复打三遍。
+ */
+function refineOrderForModel(modelName: string): DistillChainStep[] {
+  let vertexSeen = false;
+  const out: DistillChainStep[] = [];
+  for (const step of knowledgeCardTierOrderForModel(modelName)) {
+    if (step.gateway === "vertex") {
+      if (vertexSeen) continue;
+      vertexSeen = true;
+      out.push({ gateway: "vertex", tier: "hydrogen" });
+    } else out.push(step);
+  }
+  return out;
+}
+export const KNOWLEDGE_CARD_REFINE_STANDARD_ORDER: readonly DistillChainStep[] = refineOrderForModel(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
+export const KNOWLEDGE_CARD_REFINE_PREMIUM_ORDER: readonly DistillChainStep[] = refineOrderForModel(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN);
+function distillConfiguredGateways(): Record<KnowledgeCardGatewayStep["gateway"], boolean> {
+  return {
+    evolink: Boolean(getEvolinkApiKey()),
+    openrouter: Boolean(getOpenRouterApiKey()),
+    vertex: knowledgeHydrogenConfigured(),
+  };
+}
+function filterDistillSteps(order: readonly DistillChainStep[]): DistillChainStep[] {
+  const configured = distillConfiguredGateways();
+  return order.filter((s) => configured[s.gateway]);
+}
+/** 并行双工位：同模型内按 primary 首发，模型之间顺序不变（分流，不是回退序） */
+export function distillChainForPrimary(order: readonly DistillChainStep[], primary: "openrouter" | "evolink"): DistillChainStep[] {
+  const tiers = Array.from(new Set(order.map((step) => step.tier)));
+  return tiers.flatMap((tier) => {
+    const steps = order.filter((step) => step.tier === tier);
+    return [...steps.filter((step) => step.gateway === primary), ...steps.filter((step) => step.gateway !== primary)];
+  });
+}
 
 /**
  * 读档鏈的一跳：网关 + 该跳真正执行的模型档。顺序唯一定义在 knowledgeCardGatewayOrder.ts，
  * 这里只按已配置钥匙过滤（0911 终审第五条：三条链共用同一份顺序）。
  */
-export type DistillGatewayStep = { gateway: DistillGateway; tier: KnowledgeCardTier };
+export type DistillGatewayStep = DistillChainStep;
 
-function gatewayLabel(g: DistillGateway, tier?: KnowledgeCardTier): string {
-  const base = g === "evolink" ? "EvoLink" : g === "openai_official" ? "OpenAI 官方" : g === "openrouter" ? "OpenRouter" : "百炼新加坡";
-  return tier ? `${base}(${tier === "qwen" ? "Qwen" : tier === "glm" ? "GLM" : "DeepSeek"})` : base;
+function gatewayLabel(g: DistillGateway, tier?: DistillTier): string {
+  const base = g === "evolink" ? "EvoLink" : g === "openai_official" ? "OpenAI 官方" : g === "openrouter" ? "OpenRouter" : "Vertex";
+  return tier ? `${base}(${tier === "glm" ? "GLM FlashX" : tier === "glm54" ? "GLM 5.4" : tier === "hydrogen" ? "Hydrogen" : tier === "neon" ? "Neon" : tier === "carbon" ? "Carbon" : "DeepSeek"})` : base;
 }
 
 /**
  * 单通道一次请求（OpenAI 兼容 chat/completions）。
  * - EvoLink：有图走 api、纯文本走 direct（降 524）；DeepSeek 走 Vision 版真实 id，`thinking` 开 + 档位 high；
- * - 百炼新加坡 Token Plan：模型固定 Qwen3.8-Max，`enable_thinking` + `max_tokens`；
- * - OpenRouter：末位兜底，`reasoning.effort`，DeepSeek 档同款 Vision / Qwen 档 Qwen3.8-Max；
+ * - OpenRouter：`reasoning.effort`，GLM / DeepSeek 各锁自营；
+ * - Vertex：Gemini 链（见 invokeDistillViaHydrogen）；
  * - OpenAI 官方：仅历史 Sol 路径保留，档位表里已无 Sol。
- * - 百炼新加坡 Token Plan：Qwen 兜底，`enable_thinking` + `max_tokens`（compatible-mode 不认 reasoning_effort）。
  */
 async function invokeDistillViaGateway(params: {
   gateway: DistillGateway;
   /** 该跳的模型档（见 DistillGatewayStep）；缺省按 modelName 推 */
-  tier?: KnowledgeCardTier;
+  tier?: DistillTier;
   /** 用户点「终止」时 abort：在途请求立刻断 */
   abortSignal?: AbortSignal;
   /** 输出最短字数（默认 20）；JSON 任务（挑页）传小值，别把合法空表当算力异常 */
@@ -854,7 +892,7 @@ async function invokeDistillViaGateway(params: {
    * JSON 模式（挑页用）：OpenRouter 跳带 response_format json_object。
    * 0923 实测：选 GLM 时挑页走本通用通道，无 JSON 约束，GLM 两家都回提炼稿而非挑页 JSON。
    * 只加 OpenRouter 的 GLM / DeepSeek 跳：锁定的 Z.AI、DeepSeek 自营均支持 response_format（公开 endpoints 核过；
-   * Z.AI 不支持 structured_outputs，所以用 json_object 不用 json_schema strict）。千问跳不加（用户令），EvoLink 未核不加。
+   * Z.AI 不支持 structured_outputs，所以用 json_object 不用 json_schema strict）。EvoLink 未核不加。
    */
   jsonObject?: boolean;
   /**
@@ -878,8 +916,8 @@ async function invokeDistillViaGateway(params: {
     : buildDistillUserContent(params);
   const hasImages = params.imageUrls.length > 0 || (params.pageImages?.length ?? 0) > 0 || (params.ocrImages?.length ?? 0) > 0;
   // 这一跳实际执行的模型档：链里给了就用链里的；没给（旧调用/测试）按请求档位
-  const tier: KnowledgeCardTier =
-    params.tier ?? (params.modelName === KNOWLEDGE_CARD_DISTILL_MODEL_GLM ? "glm" : "deepseek");
+  // 没给（旧调用/测试）＝分段读档主跳 FlashX（2026-12-09：DeepSeek 退出读档）
+  const tier: DistillTier = params.tier ?? "glm";
   const body: Record<string, unknown> = {
     /**
      * 占位而已：下面每条网关分支都会按 (gateway, tier) 覆盖成该家真实的模型 id。
@@ -903,23 +941,25 @@ async function invokeDistillViaGateway(params: {
       { role: "user", content: userContent },
     ],
   };
+  if (params.gateway === "vertex" || tier === "hydrogen" || tier === "neon" || tier === "carbon") {
+    return invokeDistillViaHydrogen(params, body, hasImages);
+  }
   let url: string;
   let key: string;
   if (params.gateway === "evolink") {
     key = getEvolinkApiKey();
     url = hasImages ? EVOLINK_CHAT_URL : EVOLINK_DIRECT_CHAT_URL;
-    if (tier === "glm") {
+    if (tier === "glm54") {
+      // GLM 5.4：恒开思考；reasoning_effort 不传按 max 计费 → 显式传（low/high/max），不发 thinking 开关
+      body.model = GLM54_EVOLINK_MODEL_ID;
+      body.reasoning_effort = glm53ReasoningEffort(params.effort);
+      body.max_tokens = Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, GLM_MAX_TOKENS);
+    } else if (tier === "glm") {
       // EvoLink GLM 5.3 Flash：恒开思考（关不掉），reasoning_effort 只有 low/high/max 真正生效；
       // 原生视觉，图文一条模型吃下（带图仍走 api.evolink.ai）
       body.model = GLM_EVOLINK_MODEL;
       body.reasoning_effort = glm53ReasoningEffort(params.effort);
       body.max_tokens = Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, GLM_MAX_TOKENS);
-    } else if (tier === "qwen") {
-      // Evolink Qwen：档位只认 low|medium|xhigh（无 high/max）；用户令不上 xhigh，high 映射为 medium
-      body.model = KNOWLEDGE_CARD_DISTILL_MODEL_QWEN;
-      body.enable_thinking = true;
-      body.reasoning_effort = params.effort === "high" || params.effort === "max" ? "medium" : params.effort;
-      body.max_completion_tokens = params.maxTokens ?? DISTILL_MAX_TOKENS;
     } else {
       body.model = hasImages ? DEEPSEEK_EVOLINK_VISION_MODEL : DEEPSEEK_EVOLINK_TEXT_MODEL;
       // 带图走 api.evolink.ai（direct 只给纯文本）。按 hasImages 判，不按模型名——
@@ -939,33 +979,27 @@ async function invokeDistillViaGateway(params: {
     key = getOpenRouterApiKey();
     url = OPENROUTER_CHAT_URL;
     body.model =
-      tier === "qwen"
-        ? QWEN_OPENROUTER_MODEL
+      tier === "glm54"
+          ? GLM54_OPENROUTER_MODEL_ID
         : tier === "glm"
           ? GLM_OPENROUTER_MODEL
           : hasImages
             ? DEEPSEEK_OPENROUTER_VISION_MODEL
             : DEEPSEEK_OPENROUTER_TEXT_MODEL;
     // OpenRouter 的 DeepSeek / GLM 跳各锁各的自营，不落到转售方（0911 用户令）
-    const providerLock = openRouterProviderLockForTier(tier);
+    const providerLock = tier === "glm54" ? { ...OPENROUTER_GLM_PROVIDER_LOCK } : openRouterProviderLockForTier(tier);
     if (providerLock) body.provider = providerLock;
-    // 千问跳不加（0923 用户令：千问不管它）
-    if (params.jsonObject && tier !== "qwen") body.response_format = { type: "json_object" };
+    if (params.jsonObject) body.response_format = { type: "json_object" };
     // 档位按 tier 各自映射：GLM 只认 low/high/max（medium 会被静默降级），DeepSeek 走自己的表
-    body.reasoning = { effort: tier === "glm" ? glm53ReasoningEffort(params.effort) : deepseekReasoningEffort(params.effort) };
-    // 审查 P1：降档跳（GLM / Qwen）不能沿用 DeepSeek 的翻倍逻辑——统稿 120k×2=240k 超其输出上限，
-    // 兜底末跳会确定性 400；与新加坡跳同口径收 32k
+    body.reasoning = { effort: tier === "glm" || tier === "glm54" ? glm53ReasoningEffort(params.effort) : deepseekReasoningEffort(params.effort) };
+    // 审查 P1：降档跳（GLM）不能沿用 DeepSeek 的翻倍逻辑——统稿 120k×2=240k 超其输出上限，
+    // 兜底末跳会确定性 400
     body.max_tokens =
       tier === "deepseek"
         ? deepseekMaxTokens(params.maxTokens ?? DISTILL_MAX_TOKENS)
-        : Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, tier === "glm" ? GLM_MAX_TOKENS : QWEN_MAX_TOKENS);
+        : Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, GLM_MAX_TOKENS);
   } else {
-    key = getDashscopeSgPlanKey();
-    url = DASHSCOPE_SG_PLAN_CHAT_URL;
-    // 新加坡通道只有 Qwen；DeepSeek 档兜底到这里时模型也要换成 Qwen
-    body.model = KNOWLEDGE_CARD_DISTILL_MODEL_QWEN;
-    body.enable_thinking = true;
-    body.max_tokens = Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, QWEN_MAX_TOKENS);
+    throw new Error(`提炼通道未配置（${gatewayLabel(params.gateway)}），请稍后重试`);
   }
   if (!key) throw new Error(`提炼通道未配置（${gatewayLabel(params.gateway)}），请稍后重试`);
   // GLM 的档位 id 与 EvoLink 真实模型名可以合法同名，不能据此判定未接线。
@@ -1058,23 +1092,66 @@ async function invokeDistillViaGateway(params: {
 }
 
 /**
- * 各档通道顺序（0911 用户拍板：同模型先换供应商，换不动才降档；同模型 OpenRouter 优先、EvoLink 备援）：
- * - 选 DeepSeek：OpenRouter(DeepSeek) → EvoLink(DeepSeek) → OpenRouter(GLM) → EvoLink(GLM)
- * - 选 GLM：OpenRouter(GLM) → EvoLink(GLM) → OpenRouter(DeepSeek) → EvoLink(DeepSeek)
- * 并行双工位时 EvoLink 工位以 knowledgeCardChainForPrimary(…, "evolink") 首发（分流，不是回退序）。
+ * 优良档统稿一跳：Vertex Gemini 链 Hydrogen→Neon→Carbon（15:35Z 追加裁定），全失败才由外层链落 GLM 5.4。输出上限 65,536（思考计入），请求更大时按上限发、不硬送；
+ * 打不通由链落 GLM 5.4。图片按 https 地址转 fileData。
  */
-export function distillGatewayChain(modelName: KnowledgeCardDistillModelId): KnowledgeCardGatewayStep[] {
-  const configured = {
-    evolink: Boolean(getEvolinkApiKey()),
-    dashscope_sg: Boolean(getDashscopeSgPlanKey()),
-    openrouter: Boolean(getOpenRouterApiKey()),
-  };
-  // 0911：读档二选一——选谁谁先跑，另一档接力，Qwen 永远最后
-  const order =
-    resolveKnowledgeCardDistillModel(modelName) === KNOWLEDGE_CARD_DISTILL_MODEL_GLM
-      ? KNOWLEDGE_CARD_GLM_FIRST_ORDER
-      : KNOWLEDGE_CARD_DEEPSEEK_FIRST_ORDER;
-  return filterConfiguredSteps(order, configured);
+async function invokeDistillViaHydrogen(
+  params: Parameters<typeof invokeDistillViaGateway>[0],
+  body: Record<string, unknown>,
+  hasImages: boolean,
+): Promise<string> {
+  const messages = body.messages as Array<{ role: string; content: unknown }>;
+  const system = String(messages[0]?.content || "");
+  const userContent = messages[1]?.content;
+  const parts: KnowledgeHydrogenPart[] = [];
+  for (const item of Array.isArray(userContent) ? userContent : [{ type: "text", text: String(userContent || "") }]) {
+    const entry = item as { type?: string; text?: string; image_url?: { url?: string } };
+    if (entry.type === "image_url" && entry.image_url?.url) {
+      parts.push({ fileData: { fileUri: entry.image_url.url, mimeType: "image/jpeg" } });
+    } else if (typeof entry.text === "string" && entry.text) {
+      parts.push({ text: entry.text });
+    }
+  }
+  void hasImages;
+  const effort = String(params.effort || "").toLowerCase();
+  const inflightBeat = setInterval(() => touchKnowledgeCardDistillActivity(), 60_000);
+  try {
+    const result = await callKnowledgeVertexGeminiChain({
+      systemInstruction: system,
+      contents: [{ role: "user", parts }],
+      maxOutputTokens: Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS),
+      temperature: KNOWLEDGE_CARD_DISTILL_TEMPERATURE,
+      thinkingLevel: effort === "low" ? "LOW" : "HIGH",
+      ...(params.jsonObject ? { responseMimeType: "application/json" as const } : {}),
+      signal: params.abortSignal,
+      timeoutMs: distillFetchTimeoutMs(params.modelName, params.timeoutMs),
+    });
+    const finish = String(result.finishReason || "").toUpperCase();
+    if (finish === "SAFETY" || finish === "PROHIBITED_CONTENT" || finish === "BLOCKLIST") assertSseContentSafety("content_filter");
+    // 截断不当成功
+    if (finish === "MAX_TOKENS") throw new Error(KNOWLEDGE_CARD_DISTILL_TIMEOUT_MESSAGE);
+    const out = result.text.trim();
+    if (!out || out.length < (params.minOutputChars ?? 20)) throw new Error(KNOWLEDGE_CARD_DISTILL_CAPACITY_MESSAGE);
+    // 如实记录实际成功的型号（Hydrogen / Neon / Carbon），不一律记成 Hydrogen
+    console.info(`[knowledgeCardDistill] Vertex 实际成功型号 ${result.model}；尝试 ${result.attempts.map((a) => `${a.model}:${a.ok ? "ok" : a.status ?? "err"}`).join(" → ")}`);
+    return out;
+  } catch (err) {
+    if (isSseContentSafetyError(err)) throw err;
+    if (isKnowledgeCardCancelledError(err, params.abortSignal)) throw err;
+    // Vertex 失败一律按可恢复处理，交给链落 GLM 5.4（不把上游原文拼进 message）
+    console.warn(`[knowledgeCardDistill] Vertex Gemini 链（Hydrogen→Neon→Carbon）全失败，落 GLM 5.4：${String(err instanceof Error ? err.message : err).slice(0, 160)}`);
+    throw new Error(KNOWLEDGE_CARD_DISTILL_CAPACITY_MESSAGE);
+  } finally {
+    clearInterval(inflightBeat);
+  }
+}
+
+/**
+ * 分段读档链（2026-12-09 站长裁定）：两档都固定 FlashX（EvoLink→OpenRouter）→ GLM 5.4（EvoLink→OpenRouter）。
+ * 档位只决定统稿 / 派生（见 knowledgeCardRefineChain）。并行双工位时 OpenRouter 工位以 distillChainForPrimary(…, "openrouter") 首发。
+ */
+export function distillGatewayChain(_modelName?: KnowledgeCardDistillModelId | string | null): DistillChainStep[] {
+  return filterDistillSteps(KNOWLEDGE_CARD_READING_ORDER);
 }
 
 /** 测试可注入的单通道执行器 */
@@ -1110,8 +1187,8 @@ export async function invokeDistillLlm(params: {
   minOutputChars?: number;
   /** 用户点「终止」时 abort：在途请求立刻断 */
   abortSignal?: AbortSignal;
-  /** 覆盖链序（挑页的降档尾段用：只走精细档的 Qwen 尾跳，不多出第 5 跳） */
-  chainOverride?: readonly KnowledgeCardGatewayStep[];
+  /** 覆盖链序（统稿按档位、挑页按 GLM→DeepSeek 等） */
+  chainOverride?: readonly DistillChainStep[];
   /**
    * 整链重试开关（默认开）。分段提炼自己在「每一段」这层隔 20 秒重试 4 次，传 false 关掉这层，
    * 避免两层相乘（0923 用户拍板：只放一层）。
@@ -1140,13 +1217,7 @@ export async function invokeDistillLlm(params: {
 }
 
 async function invokeDistillChainOnce(params: Parameters<typeof invokeDistillLlm>[0]): Promise<string> {
-  const chain = params.chainOverride
-    ? filterConfiguredSteps(params.chainOverride, {
-        evolink: Boolean(getEvolinkApiKey()),
-        dashscope_sg: Boolean(getDashscopeSgPlanKey()),
-        openrouter: Boolean(getOpenRouterApiKey()),
-      })
-    : distillGatewayChain(params.modelName);
+  const chain = params.chainOverride ? filterDistillSteps(params.chainOverride) : distillGatewayChain(params.modelName);
   if (!chain.length) throw new Error("提炼通道未配置，请稍后重试");
   let lastError: Error | null = null;
   for (let i = 0; i < chain.length; i++) {
@@ -1230,7 +1301,7 @@ async function distillOneChunkWithRetry(params: {
   docKeys?: string[];
   detailLevel?: KnowledgeCardDetailLevel;
   /** 这一段走哪条路（0923 双路由）：不传＝默认链序（OpenRouter 先） */
-  chainOverride?: readonly KnowledgeCardGatewayStep[];
+  chainOverride?: readonly DistillChainStep[];
 }): Promise<string> {
   let lastError: Error | null = null;
   for (let attempt = 0; attempt <= params.retries; attempt++) {
@@ -1493,7 +1564,7 @@ const DISTILL_TIGHTEN_MAX_ROUNDS = 2;
  * 树形归并统稿（用户 2026-08-05：可以浓缩重排，但不能出 68 页）。
  *
  * 旧实现「合并稿超过 refineMaxChars 就跳过统稿」会把拼接稿原样吐给用户
- * （Qwen 探针：14 段 × 4 节 = 56 节 → 56 页，等于看原书）。
+ * （旧探针：14 段 × 4 节 = 56 节 → 56 页，等于看原书）。
  * 现在改为：喂不下就按 `##` 分组各自压缩，逐层收敛，最后必定做一次全局统稿。
  */
 async function refineMergedDistill(params: {
@@ -1720,7 +1791,12 @@ export const KNOWLEDGE_CARD_CHUNK_WORKERS_PER_ROUTE = 3;
 export const KNOWLEDGE_CARD_TRIAGE_CHANNEL_MAX = 8;
 export const KNOWLEDGE_CARD_ROUTE_STAGGER_MS = 3_500;
 
-export async function invokeDistillLlmPossiblyChunked(rawParams: {
+export async function invokeDistillLlmPossiblyChunked(rawParams: Parameters<typeof invokeDistillLlmPossiblyChunkedInner>[0]): Promise<string> {
+  // 批次身份沿用原始档位 ID（见 knowledgeDistillIdentityModel），迁移不作废旧证据
+  return knowledgeDistillIdentityModel.run(String(rawParams.modelName || ""), () => invokeDistillLlmPossiblyChunkedInner(rawParams));
+}
+
+async function invokeDistillLlmPossiblyChunkedInner(rawParams: {
   sourceText: string;
   /** 逐页文档之外的文字（docx/pptx 抽字 + 用户贴的文本）；有逐页文档时只把它当补充段，不与逐页正文重复 */
   extraText: string;
@@ -1796,8 +1872,8 @@ export async function invokeDistillLlmPossiblyChunked(rawParams: {
   // 两路取不同文件；EvoLink 组错开 3.5 秒启动，此后完成几个就补几个。
   const defaultChain = distillGatewayChain(params.modelName);
   const routes = [
-    { chain: knowledgeCardChainForPrimary(defaultChain, "openrouter"), delay: 0 },
-    { chain: knowledgeCardChainForPrimary(defaultChain, "evolink"), delay: KNOWLEDGE_CARD_ROUTE_STAGGER_MS },
+    { chain: distillChainForPrimary(defaultChain, "evolink"), delay: 0 },
+    { chain: distillChainForPrimary(defaultChain, "openrouter"), delay: KNOWLEDGE_CARD_ROUTE_STAGGER_MS },
   ];
   let nextIdx = 0;
   // 某段致命失败（额度/拒答/终止）：其它工位不再领新段
@@ -2076,7 +2152,7 @@ function createKnowledgeCardPageTriageRun(
           imageUrls,
           modelName: resolveKnowledgeCardDistillModel(modelName),
           minSections: 1,
-          // 用户 0910 令：思考一律 high（Qwen 走 EvoLink 时映射 medium 是 0909 拍板）
+          // 用户 0910 令：思考一律 high
           effort: envStr("KNOWLEDGE_CARD_PAGE_TRIAGE_EFFORT", "high"),
           systemOverride: buildPageTriageSystem(),
           timeoutMs: TRIAGE_REQUEST_TIMEOUT_CAP_MS,
@@ -2225,7 +2301,8 @@ export function knowledgeCardResumablePageSelector(modelName: string, abortSigna
   const context = knowledgeStructuredDistillContext.getStore();
   if (!context) return makeKnowledgeCardPageSelector(modelName, abortSignal);
   const store = context.resume || context.evidence;
-  const model = resolveKnowledgeCardDistillModel(modelName);
+  // 缓存身份用原始档位 ID（2026-12-09 档位迁移后旧书的挑页缓存照旧可读、零重购）；未知值才按解析结果
+  const model = preserveStoredKnowledgeCardModel(modelName, modelName);
   const keyOf = (identity: unknown) => `${store.prefix}/page-selection/${createHash("sha256").update(JSON.stringify(identity)).digest("hex")}.json`;
   const sheetIdentity = (sheets: Pick<KnowledgeCardContactSheet, "gcsUri" | "pageNumbers">[]) => sheets.map((sheet) => ({ gcsUri: sheet.gcsUri, pageNumbers: sheet.pageNumbers }));
   const readSaved = async (identity: unknown): Promise<KnowledgeCardPageSelection[] | null> => {
@@ -2303,6 +2380,8 @@ export async function prepareKnowledgeCardCopy(input: {
   // 已经取消就别起步：抽取、挑页、提炼一律不做
   input.abortSignal?.throwIfAborted();
   const modelName = resolveKnowledgeCardDistillModel(input.distillModel);
+  /** 缓存 / 证据身份用的原始档位 ID：档位迁移（2026-12-09）不得让旧书的挑页、文档与分段缓存失效 */
+  const identityModel = preserveStoredKnowledgeCardModel(input.distillModel, input.distillModel);
   const detailLevel = resolveKnowledgeCardDetailLevel(input.detailLevel);
   const files = Array.isArray(input.files) ? input.files : [];
   if (!files.length && !input.extracted && input.sourceText?.trim()) {
@@ -2316,8 +2395,8 @@ export async function prepareKnowledgeCardCopy(input: {
       ? await extractKnowledgeCardUploads(files, {
           abortSignal: input.abortSignal,
           userId: input.userId,
-          selectPages: input.userId ? knowledgeCardResumablePageSelector(modelName, input.abortSignal, () => { selectionIncomplete = true; }) : undefined,
-          ...(knowledgeStructuredDistillContext.getStore()?.resume ? { documentCache: knowledgeStructuredDistillContext.getStore()!.resume, documentCacheModel: modelName, documentCacheEligible: () => !selectionIncomplete } : {}),
+          selectPages: input.userId ? knowledgeCardResumablePageSelector(identityModel, input.abortSignal, () => { selectionIncomplete = true; }) : undefined,
+          ...(knowledgeStructuredDistillContext.getStore()?.resume ? { documentCache: knowledgeStructuredDistillContext.getStore()!.resume, documentCacheModel: identityModel, documentCacheEligible: () => !selectionIncomplete } : {}),
           onProgress: input.onExtractProgress,
           onReadingSource: input.onReadingSource,
           onConvertedPdf: input.onConvertedPdf,
@@ -2380,7 +2459,8 @@ export async function prepareKnowledgeCardCopy(input: {
       extraText: [extracted.nonPageDocumentText, pasted.length <= 3200 ? pasted : ""].filter(Boolean).join("\n\n").trim(),
       imageUrls: urls,
       documents: extracted.documents,
-      modelName,
+      // 原始 ID 进去：内部按新档位路由，批次身份沿用原始 ID（见 knowledgeDistillIdentityModel）
+      modelName: identityModel,
       minSectionsTotal,
       detailLevel,
       onProgress: input.onProgress,

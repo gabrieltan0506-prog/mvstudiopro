@@ -64,7 +64,9 @@ it('20 段小书全成功：证据目录、请求体、成稿与改动前逐字�
   const requests = h.invoke.mock.calls.map(([request, scope]: any) => [scope.prefix, request]).sort(([a]: any, [b]: any) => a.localeCompare(b));
   const digest = createHash('sha256').update(JSON.stringify({ markdown, entries, requests })).digest('hex');
   // 基线 = main c30e8a9 上同一用例算出的哈希（先跑基线代码取值，再改代码）。
-  expect(digest).toBe('96fa5578e08ec35d5d70e0218c6cf35c6eae88a4edff917f647983e89f59e435');
+  // 2026-12-09 更新：唯一差异是 GLM 一律 EvoLink 优先（首发工位由 OpenRouter 换成 EvoLink，各段 executionChannel 对调）；
+  // 把工位顺序临时改回旧序时哈希仍等于旧基线 96fa5578…e435，批次身份未变。
+  expect(digest).toBe('7a96bbf890f40958ffba3987de2c68a054e005d50deda6cad2f795d2096d9a94');
 }, 60_000);
 
 it('300 段大书：1 段首轮三跳明确失败 → 新证据目录完整重试成功；原失败回执逐字保留；整本完成', async () => {

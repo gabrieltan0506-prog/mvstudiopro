@@ -9,7 +9,7 @@ import { KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK, KNOWLEDGE_CARD_DISTILL_MODEL_GLM
 import { pageTriageTestHooks } from "./knowledgeCardPageTriage";
 import type { KnowledgeCardDocumentPageSet } from "./knowledgeCardDocumentPages";
 
-/** 让 DeepSeek 视觉档两家网关都失败，逼挑页走降档尾段（GLM → Qwen） */
+/** 让 DeepSeek 视觉档两家网关都失败，逼挑页走降档尾段（GLM） */
 const triageVisionDown = <T,>(fn: () => Promise<T>) =>
   pageTriageTestHooks.run({ chat: (async () => { throw new Error("vision down"); }) as never }, fn);
 
@@ -18,54 +18,36 @@ afterEach(() => {
   __setKnowledgeCardDistillGatewayInvokerForTest(null);
 });
 
-describe("distillGatewayChain（0911：选中档两家 → 另一档两家 → Qwen 最后）", () => {
-  it("选 DeepSeek：DS 两家 → GLM 两家 → Qwen 两家；选 GLM：GLM 两家 → DS 两家 → Qwen 两家", () => {
+describe("distillGatewayChain（2026-12-09：分段读档两档都固定 FlashX → GLM 5.4，EvoLink 先，DeepSeek 退出）", () => {
+  it("两档同链：FlashX EvoLink → FlashX OpenRouter → GLM 5.4 EvoLink → GLM 5.4 OpenRouter", () => {
     vi.stubEnv("EVOLINK_API_KEY", "ev-key");
     vi.stubEnv("OPENROUTER_API_KEY", "sk-or-123");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "sg-key");
-    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK)).toEqual([
-      { gateway: "openrouter", tier: "deepseek" },
-      { gateway: "evolink", tier: "deepseek" },
-      { gateway: "openrouter", tier: "glm" },
+    const expected = [
       { gateway: "evolink", tier: "glm" },
-    ]);
-    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toEqual([
       { gateway: "openrouter", tier: "glm" },
-      { gateway: "evolink", tier: "glm" },
-      { gateway: "openrouter", tier: "deepseek" },
-      { gateway: "evolink", tier: "deepseek" },
-    ]);
+      { gateway: "evolink", tier: "glm54" },
+      { gateway: "openrouter", tier: "glm54" },
+    ];
+    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK)).toEqual(expected);
+    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toEqual(expected);
   });
 
   it("missing keys shrink the chain instead of pointing at an unconfigured channel", () => {
     vi.stubEnv("EVOLINK_API_KEY", "");
     vi.stubEnv("OPENROUTER_API_KEY", "sk-or-123");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "");
-    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK)).toEqual([
-      { gateway: "openrouter", tier: "deepseek" },
-      { gateway: "openrouter", tier: "glm" },
-    ]);
     expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toEqual([
       { gateway: "openrouter", tier: "glm" },
-      { gateway: "openrouter", tier: "deepseek" },
+      { gateway: "openrouter", tier: "glm54" },
     ]);
     vi.stubEnv("OPENROUTER_API_KEY", "");
-    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK)).toEqual([]);
     expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toEqual([]);
-    vi.stubEnv("EVOLINK_API_KEY", "ev-key");
-    expect(distillGatewayChain(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toEqual([
-      { gateway: "evolink", tier: "glm" },
-      { gateway: "evolink", tier: "deepseek" },
-    ]);
-
   });
 });
 
 describe("目录页扫读挑页（makeKnowledgeCardPageSelector）", () => {
-  it("选 DeepSeek 时兜底只走本序尾段（GLM 两家 → Qwen 两家），不自造别的跳（0911）", async () => {
+  it("选 DeepSeek 时兜底只走本序尾段（GLM 两家），不自造别的跳（0911）", async () => {
     vi.stubEnv("EVOLINK_API_KEY", "ev-key");
     vi.stubEnv("OPENROUTER_API_KEY", "sk-or-1");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "sg-key");
     const calls: string[] = [];
     __setKnowledgeCardDistillGatewayInvokerForTest(async (p) => {
       calls.push(`${p.gateway}:${p.tier ?? "?"}`);
@@ -79,7 +61,7 @@ describe("目录页扫读挑页（makeKnowledgeCardPageSelector）", () => {
     expect(calls).toEqual(["openrouter:glm", "evolink:glm"]);
     expect(picked).toEqual([{ pageNumber: 41, reason: "分式图解" }, { pageNumber: 2, reason: undefined }]);
 
-    // OpenRouter 未配时尾段只剩 EvoLink GLM 与新加坡 Qwen：GLM 挂了落 Qwen 接住，没有别的跳
+    // OpenRouter 未配时尾段只剩 EvoLink GLM，没有别的跳
     calls.length = 0;
     vi.stubEnv("OPENROUTER_API_KEY", "");
     const tail = await triageVisionDown(() =>
@@ -92,7 +74,6 @@ describe("目录页扫读挑页（makeKnowledgeCardPageSelector）", () => {
   it("fatal quota errors do not fall over; triage failure yields no pages instead of breaking distill", async () => {
     vi.stubEnv("EVOLINK_API_KEY", "ev-key");
     vi.stubEnv("OPENROUTER_API_KEY", "");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "sg-key");
     const calls: string[] = [];
     __setKnowledgeCardDistillGatewayInvokerForTest(async (p) => {
       calls.push(p.gateway);
