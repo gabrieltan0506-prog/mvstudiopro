@@ -1,6 +1,6 @@
 {
-  "id": "hehun-cover-fetch-1210",
-  "action": "status",
+  "id": "hehun-cover-fetch-1210b",
+  "action": "start",
   "script": "probes/bazi-cover/fetch.mts",
   "machine": "7812595b294778",
   "config": {
