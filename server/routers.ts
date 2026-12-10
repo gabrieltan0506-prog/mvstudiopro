@@ -8298,6 +8298,19 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
       return quoteKnowledgeCard(Number(ctx.user.id), input.markdown, input.distillModel);
     }),
 
+    /**
+     * 管理员强制重出（2026-12-10）：原配图「结果未知」被锁、不能补图时，管理员确认后放行这一页。
+     * 只有 admin（不含 supervisor），只放行本人名下、已失败且仍待核对的那一笔。
+     */
+    forceKnowledgeImageRetry: adminProcedure.input(z.object({ jobId: z.string().regex(/^kc_[0-9a-f]{56}$/) }).strict()).mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "仅管理员可强制重出" });
+      const { forceKnowledgeImageRetry } = await import("./services/knowledgeImageFailure");
+      const ok = await forceKnowledgeImageRetry(input.jobId, String(ctx.user.id), String(ctx.user.id));
+      if (!ok) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "这一页不是「结果待核对」的失败任务，未放行" });
+      console.warn(`[knowledgeImage] 管理员强制重出放行 job=${input.jobId} by=${ctx.user.id}`);
+      return { ok: true as const };
+    }),
+
     // 长正文必须放在请求体，避免报价 GET 超过网关 URL 上限。
     // 1119 C4：超过 20 万字的原稿先分段暂存，报价只带摘要；服务端取回全文后走同一个 quoteKnowledgeCard（回执/计价不变）。
     quoteKnowledgeCardForGeneration: protectedProcedure.input(z.union([z.object({

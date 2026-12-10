@@ -18,3 +18,26 @@ describe("图片失败与结算证据原子保存", () => {
     expect(knowledgeImageMayRetry({ status: "succeeded", output: { knowledgeImageRetry: { version: 1, reason: "refunded" } } })).toBe(false);
   });
 });
+
+describe("管理员强制重出", () => {
+  it("只放行本人名下、已失败且仍 pending 的一笔，并记下放行人；改后可补图", async () => {
+    const st = { patch: null as any, where: null as any };
+    vi.resetModules();
+    vi.doMock("../db", () => ({ getDb: async () => ({ update: () => ({ set: (patch: any) => { st.patch = patch; return { where: (condition: any) => { st.where = condition; return { returning: async () => [{ id: "job" }] }; } }; } }) }) }));
+    const { forceKnowledgeImageRetry } = await import("./knowledgeImageFailure");
+    expect(await forceKnowledgeImageRetry("job", "7", "7")).toBe(true);
+    const dialect = new PgDialect();
+    const output = dialect.sqlToQuery(st.patch.output), condition = dialect.sqlToQuery(st.where);
+    const patch = JSON.parse(output.params.find((p: unknown) => typeof p === "string" && p.includes("knowledgeImageRetry")) as string);
+    expect(patch.knowledgeImageRetry).toMatchObject({ version: 1, reason: "not_charged", manualOverride: { by: "7" } });
+    expect(knowledgeImageMayRetry({ status: "failed", output: patch })).toBe(true);
+    expect(condition.params).toEqual(["job", "7", "failed"]);
+    expect(condition.sql).toContain("'pending'");
+  });
+  it("条件不符（已成功、非本人、已不是 pending）：返回 false", async () => {
+    vi.resetModules();
+    vi.doMock("../db", () => ({ getDb: async () => ({ update: () => ({ set: () => ({ where: () => ({ returning: async () => [] }) }) }) }) }));
+    const { forceKnowledgeImageRetry } = await import("./knowledgeImageFailure");
+    expect(await forceKnowledgeImageRetry("job", "7", "7")).toBe(false);
+  });
+});
