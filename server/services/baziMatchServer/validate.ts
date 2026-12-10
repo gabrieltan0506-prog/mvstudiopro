@@ -1,36 +1,35 @@
 /**
  * 合婚成文校验（比照 baziDiagnosis/validate.ts，两级）：
  * - 剔句：句子里出现输入之外的年份、输入之外的干支关系、地支方位合局（BAZI_MATCH_DIRECTIONAL_RE，不论输入有没有）→ 只删这一句；某个字段删空 → 判写坏；
- * - 判写坏：结构不对、禁用词、等级词用错、已婚写离、技术泄漏、繁体、文风套话 → 抛错，带原因重写一次，仍不过切下一跳，全败退款。
+ * - 判写坏：结构不对、禁用词、方法名称、等级词用错或不止一处、已婚写离、技术泄漏、繁体、文风套话 → 抛错，带原因重写一次，仍不过切下一跳，全败退款。
+ * 单一结论版式（站长 2026-12-10）：等级词全文只在结论里出现一次，且就是总等级。
  */
 import { z } from "zod";
 import { BRANCHES, STEMS } from "../../../shared/bazi";
 import {
+  BAZI_MATCH_CHARTS_TITLE_ZH,
   BAZI_MATCH_GRADE_LABEL_ZH,
-  BAZI_MATCH_TEXT_ZH,
+  BAZI_MATCH_REPORT_SECTION_TITLE_ZH,
+  BAZI_MATCH_TIMING_MARRIED_TITLE_ZH,
+  baziMatchOverallGrade,
   type BaziDeepMatchFacts,
   type BaziMatchRelationship,
   type BaziMatchReport,
 } from "../../../shared/baziMatch";
 import { BAZI_STYLE_BANNED, BAZI_TRADITIONAL_ALWAYS, BAZI_TRADITIONAL_THRESHOLD } from "../baziDiagnosis/constants";
 import { LEAK_RE, traditionalChars } from "../baziDiagnosis/validate";
-import { BAZI_MATCH_AURA_TITLE_ZH, BAZI_MATCH_SECTION_TITLE_ZH, sideNameZh, type BaziMatchWritePayload } from "./prompts";
+import { BAZI_MATCH_HARSH_PHRASES, BAZI_MATCH_METHOD_NAMES, sideNameZh, type BaziMatchWritePayload } from "./prompts";
 
 // ─── 输出结构 ────────────────────────────────────────
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-const optionalText = (max: number) => z.string().trim().max(max).default("");
+const point = z.object({ headZh: text(30), textZh: text(600) });
 export const baziMatchOutputSchema = z.object({
-  aura: z.array(z.object({ rule: z.enum(["useGod", "complement", "hardMatch"]), textZh: text(1200) })).min(1).max(3),
-  tenGods: z.object({
-    personalityZh: optionalText(1500),
-    spendingZh: optionalText(1500),
-    expressionZh: optionalText(1500),
-    complementZh: optionalText(1500),
-    frictionZh: optionalText(1500),
-  }),
+  conclusionZh: text(1200),
+  fits: z.array(point).min(1).max(4),
+  complements: z.array(point).max(4).default([]),
+  cautions: z.array(point.extend({ doZh: text(400) })).min(1).max(6),
   timingZh: text(1500),
-  adjust: z.array(text(400)).min(2).max(6),
 });
 export type BaziMatchOutput = z.infer<typeof baziMatchOutputSchema>;
 
@@ -48,6 +47,7 @@ export const BAZI_MATCH_BANNED: { labelZh: string; re: RegExp }[] = [
   { labelZh: "「必」", re: /必/ },
   { labelZh: "「一定」", re: /一定/ },
   { labelZh: "「背书」", re: /背书/ },
+  { labelZh: "「不算」", re: /不算/ },
   { labelZh: "外遇、第三者、出轨、暧昧、婚外情、外面有人这类字眼", re: /外遇|第三者|小三|出轨|暧昧|婚外情|外面有人|偷情|劈腿/ },
   { labelZh: "「桃花」（未婚写「异性缘好」，已婚写「人缘佳」）", re: /桃花/ },
   { labelZh: "课次、老师、课程这类字样", re: /课次|第\s*\d+\s*课|老师|课程|课上|讲义/ },
@@ -60,8 +60,14 @@ const BAZI_MATCH_MARRIED_SPLIT_SAFE = /距离/g;
 /** 已婚不写「异性缘」 */
 const MARRIED_ROMANCE_RE = /异性缘/;
 
-/** 文风禁用表：沿用八字诊断那张，去掉「通行说法」一条（含「用神」，与本功能的「用神合婚」冲突），本功能另有上面一条 */
-const STYLE_RULES = BAZI_STYLE_BANNED.filter((r) => !/通行/.test(r.labelZh));
+/** 方法名称与原「硬配」一路的说法：用户看得到的文字一律不出现 */
+const METHOD_NAME_RE = new RegExp([...BAZI_MATCH_METHOD_NAMES, ...BAZI_MATCH_HARSH_PHRASES].join("|"));
+export function baziMatchMethodNamesIn(value: string): string[] {
+  return [...BAZI_MATCH_METHOD_NAMES, ...BAZI_MATCH_HARSH_PHRASES].filter((w) => value.includes(w));
+}
+
+/** 文风禁用表：沿用八字诊断那张（含通行说法一条） */
+const STYLE_RULES = BAZI_STYLE_BANNED;
 
 function assertCleanMatchText(label: string, value: string, relationship: BaziMatchRelationship) {
   if (LEAK_RE.test(value)) throw new Error(`${label} 出现了技术名词或内部字段名，请改为报告口吻`);
@@ -70,6 +76,7 @@ function assertCleanMatchText(label: string, value: string, relationship: BaziMa
   const paragraphs = value.split(/\n+/).map((p) => p.trim()).filter(Boolean);
   const style = STYLE_RULES.filter((r) => paragraphs.some((p) => r.test(p))).map((r) => r.labelZh);
   if (style.length) throw new Error(`${label} 文风不合要求（${style.join("；")}），请改成口语、平实的说法`);
+  if (METHOD_NAME_RE.test(value)) throw new Error(`${label} 出现了方法名称或说法（${baziMatchMethodNamesIn(value).join("、")}），请直接用白话讲两人的事`);
   if (BAZI_MATCH_BAD_GRADE_RE.test(value)) throw new Error(`${label} 用了不允许的等级说法，等级只能写「上等婚」或「需要努力经营」`);
   const banned = BAZI_MATCH_BANNED.filter((b) => b.re.test(value)).map((b) => b.labelZh);
   if (banned.length) throw new Error(`${label} 出现了禁用的说法：${banned.join("；")}`);
@@ -149,79 +156,146 @@ export function dropUnsourcedSentences(value: string, idx: BaziMatchSourceIndex)
 
 export type BaziMatchAccepted = { output: BaziMatchOutput; droppedSentences: string[] };
 
+const GRADE_LABELS = Object.values(BAZI_MATCH_GRADE_LABEL_ZH);
+const countOf = (value: string, word: string) => value.split(word).length - 1;
+
 export function acceptBaziMatchOutput(raw: unknown, facts: BaziDeepMatchFacts, payload: BaziMatchWritePayload): BaziMatchAccepted {
   const parsed = baziMatchOutputSchema.safeParse(raw);
   if (!parsed.success) throw new Error(`结构不合要求：${parsed.error.issues.slice(0, 8).map((i) => `${i.path.join(".") || "(根)"} ${i.message}`).join("；")}`);
   const out = parsed.data;
   const rel = facts.relationship;
 
-  // 气场三条与输入一一对应、顺序相同
-  const want = facts.aura.map((a) => a.rule);
-  const got = out.aura.map((a) => a.rule);
-  if (want.length !== got.length || want.some((r, i) => got[i] !== r)) throw new Error(`aura 必须与输入一一对应、顺序相同：${want.join("、")}`);
-
   const idx = buildBaziMatchSourceIndex(facts, payload);
   const droppedSentences: string[] = [];
-  const clean = (label: string, value: string, required: boolean): string => {
-    if (!value.trim()) {
-      if (required) throw new Error(`${label} 不能为空`);
-      return "";
-    }
+  const clean = (label: string, value: string): string => {
+    if (!value.trim()) throw new Error(`${label} 不能为空`);
     assertCleanMatchText(label, value, rel);
     const r = dropUnsourcedSentences(value, idx);
     droppedSentences.push(...r.dropped.map((d) => `${label}：${d}`));
     if (!r.text.trim()) throw new Error(`${label} 的内容没有依据（${r.dropped.slice(0, 3).join("；")}），只能依据输入写`);
     return r.text;
   };
-
-  const aura = out.aura.map((a, i) => {
-    const fact = facts.aura[i]!;
-    const label = `aura 第 ${i + 1} 条（${BAZI_MATCH_AURA_TITLE_ZH[a.rule]}）`;
-    const textZh = clean(label, a.textZh, true);
-    if (fact.grade == null) {
-      // 硬配两边都不带克配偶结构：不评等级，两个等级词都不得出现
-      const used = Object.values(BAZI_MATCH_GRADE_LABEL_ZH).filter((g) => textZh.includes(g));
-      if (used.length) throw new Error(`${label} 这一条不评等级，不得写「${used.join("」「")}」`);
-      return { rule: a.rule, textZh };
-    }
-    const grade = BAZI_MATCH_GRADE_LABEL_ZH[fact.grade];
-    const other = BAZI_MATCH_GRADE_LABEL_ZH[fact.grade === "top" ? "effort" : "top"];
-    if (textZh.includes(other)) throw new Error(`${label} 的等级是「${grade}」，不得写成「${other}」`);
-    if (!textZh.includes(grade)) throw new Error(`${label} 必须照输入写出等级「${grade}」`);
-    return { rule: a.rule, textZh };
-  });
-  const tg = out.tenGods;
-  const tenGods = {
-    personalityZh: clean("tenGods.personalityZh", tg.personalityZh, false),
-    spendingZh: clean("tenGods.spendingZh", tg.spendingZh, false),
-    expressionZh: clean("tenGods.expressionZh", tg.expressionZh, false),
-    complementZh: clean("tenGods.complementZh", tg.complementZh, false),
-    frictionZh: clean("tenGods.frictionZh", tg.frictionZh, false),
+  /** 结论之外的地方不得出现任何等级词 */
+  const noGrade = (label: string, value: string): string => {
+    const used = GRADE_LABELS.filter((g) => value.includes(g));
+    if (used.length) throw new Error(`${label} 不得写等级（「${used.join("」「")}」只在结论里写一次）`);
+    return value;
   };
-  if (!Object.values(tenGods).some((v) => v.trim())) throw new Error("tenGods 五栏全空，至少要依据输入写出性格或两人对照");
-  const timingZh = clean("timingZh", out.timingZh, true);
-  const adjust = out.adjust.map((a, i) => clean(`adjust 第 ${i + 1} 条`, a, true));
 
-  return { output: { aura, tenGods, timingZh, adjust }, droppedSentences };
+  // 结论：全篇唯一的等级，照总等级写、只写一次
+  const grade = BAZI_MATCH_GRADE_LABEL_ZH[baziMatchOverallGrade(facts.aura)];
+  const other = GRADE_LABELS.filter((g) => g !== grade);
+  const conclusionZh = clean("conclusionZh", out.conclusionZh);
+  if (other.some((g) => conclusionZh.includes(g))) throw new Error(`conclusionZh 的结论是「${grade}」，不得写成「${other.join("」「")}」`);
+  const n = countOf(conclusionZh, grade);
+  if (n === 0) throw new Error(`conclusionZh 必须照输入写出结论「${grade}」`);
+  if (n > 1) throw new Error(`conclusionZh 里「${grade}」只写一次，全篇只出一个结论`);
+
+  const pointOf = (label: string) => (p: { headZh: string; textZh: string }, i: number) => ({
+    headZh: noGrade(`${label} 第 ${i + 1} 条标题`, clean(`${label} 第 ${i + 1} 条标题`, p.headZh)),
+    textZh: noGrade(`${label} 第 ${i + 1} 条`, clean(`${label} 第 ${i + 1} 条`, p.textZh)),
+  });
+  const fits = out.fits.map(pointOf("fits"));
+  const complements = out.complements.map(pointOf("complements"));
+  const cautions = out.cautions.map((c, i) => ({
+    ...pointOf("cautions")(c, i),
+    doZh: noGrade(`cautions 第 ${i + 1} 条的怎么做`, clean(`cautions 第 ${i + 1} 条的怎么做`, c.doZh)),
+  }));
+  const timingZh = noGrade("timingZh", clean("timingZh", out.timingZh));
+
+  return { output: { conclusionZh, fits, complements, cautions, timingZh }, droppedSentences };
 }
 
-/** 组装最终报告：两张盘与民间说法由代码排，等级词取自 facts（不取模型） */
+function timingYearsOf(t: BaziDeepMatchFacts["timing"]): number[] {
+  return t.mode === "dating"
+    ? Array.from(new Set([...t.aYears, ...t.bYears])).sort((x, y) => x - y)
+    : Array.from(new Set(t.watchYears.map((w) => w.year))).sort((x, y) => x - y);
+}
+
+export function baziMatchTimingTitleZh(mode: BaziMatchRelationship): string {
+  return mode === "married" ? BAZI_MATCH_TIMING_MARRIED_TITLE_ZH : BAZI_MATCH_REPORT_SECTION_TITLE_ZH.timing;
+}
+
+/** 组装最终报告：两张盘、总等级、年份由代码排（等级取自 facts，不取模型）；付费报告不附民间四法 */
 export function assembleBaziMatchReport(facts: BaziDeepMatchFacts, output: BaziMatchOutput): BaziMatchReport {
   const t = facts.timing;
-  const timingYears = t.mode === "dating"
-    ? Array.from(new Set([...t.aYears, ...t.bYears])).sort((x, y) => x - y)
-    : t.watchYears.map((w) => w.year).sort((x, y) => x - y);
+  const grade = baziMatchOverallGrade(facts.aura);
+  const T = BAZI_MATCH_REPORT_SECTION_TITLE_ZH;
   return {
+    layout: "single",
     relationship: facts.relationship,
     startYear: facts.startYear,
-    charts: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.charts, a: facts.charts.a.pillars, b: facts.charts.b.pillars, namesZh: { a: sideNameZh(facts, "a"), b: sideNameZh(facts, "b") } },
-    aura: {
-      titleZh: BAZI_MATCH_SECTION_TITLE_ZH.aura,
-      items: facts.aura.map((a, i) => ({ rule: a.rule, titleZh: BAZI_MATCH_AURA_TITLE_ZH[a.rule], gradeZh: a.grade == null ? null : BAZI_MATCH_GRADE_LABEL_ZH[a.grade], holds: a.holds, textZh: output.aura[i]!.textZh })),
-    },
-    tenGods: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.tenGods, ...output.tenGods },
-    timing: { titleZh: t.mode === "dating" ? BAZI_MATCH_SECTION_TITLE_ZH.timingDating : BAZI_MATCH_SECTION_TITLE_ZH.timingMarried, mode: t.mode, years: timingYears, detail: t, textZh: output.timingZh },
-    adjust: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.adjust, itemsZh: output.adjust },
-    folk: { titleZh: BAZI_MATCH_SECTION_TITLE_ZH.folk, noteZh: BAZI_MATCH_TEXT_ZH.folkAppendixNote, items: facts.folk.items },
+    grade,
+    gradeZh: BAZI_MATCH_GRADE_LABEL_ZH[grade],
+    conclusion: { titleZh: T.conclusion, textZh: output.conclusionZh },
+    charts: { titleZh: BAZI_MATCH_CHARTS_TITLE_ZH, a: facts.charts.a.pillars, b: facts.charts.b.pillars, namesZh: { a: sideNameZh(facts, "a"), b: sideNameZh(facts, "b") } },
+    fits: { titleZh: T.fits, points: output.fits },
+    complements: { titleZh: T.complements, points: output.complements },
+    cautions: { titleZh: T.cautions, points: output.cautions },
+    timing: { titleZh: baziMatchTimingTitleZh(t.mode), mode: t.mode, years: timingYearsOf(t), detail: t, textZh: output.timingZh },
+  };
+}
+
+// ─── 旧版存档（逐条评等级 + 民间说法）读出时转成单一结论版式 ─────────
+
+type LegacyBaziMatchReport = {
+  relationship: BaziMatchRelationship;
+  startYear: number;
+  charts: BaziMatchReport["charts"];
+  aura?: { items?: { rule?: string; gradeZh?: string | null; textZh?: string }[] };
+  tenGods?: { personalityZh?: string; spendingZh?: string; expressionZh?: string; complementZh?: string; frictionZh?: string };
+  timing: Omit<BaziMatchReport["timing"], "titleZh"> & { titleZh?: string };
+  adjust?: { itemsZh?: string[] };
+};
+
+/** 去掉含方法名称、等级词的句子（旧存档的文字是逐条评等级写的） */
+function scrubLegacy(value: string | undefined | null): string {
+  if (!value) return "";
+  return value.split(/\n+/).map((para) => (para.match(/[^。！？；]+[。！？；]?/g) ?? [para])
+    .filter((s) => !METHOD_NAME_RE.test(s) && !GRADE_LABELS.some((g) => s.includes(g)) && !BAZI_MATCH_BAD_GRADE_RE.test(s))
+    .join("").trim()).filter(Boolean).join("\n");
+}
+
+/**
+ * 读存档时用：新版原样返回；旧版转成单一结论版式——总等级照旧版三条等级取（任一条需要努力经营 → 需要努力经营），
+ * 结论由代码写一句，文字里含方法名称、等级词的句子去掉，民间说法一栏不再显示。
+ */
+export function normalizeStoredBaziMatchReport(report: BaziMatchReport | LegacyBaziMatchReport): BaziMatchReport {
+  if ((report as BaziMatchReport).layout === "single") return report as BaziMatchReport;
+  const old = report as LegacyBaziMatchReport;
+  const effort = BAZI_MATCH_GRADE_LABEL_ZH.effort;
+  const grade = (old.aura?.items ?? []).some((i) => i.gradeZh === effort) ? "effort" : "top";
+  const gradeZh = BAZI_MATCH_GRADE_LABEL_ZH[grade];
+  const T = BAZI_MATCH_REPORT_SECTION_TITLE_ZH;
+  const items = old.aura?.items ?? [];
+  const pt = (headZh: string, textZh: string) => ({ headZh, textZh });
+  const tg = old.tenGods ?? {};
+  const fits = [
+    ...items.filter((i) => i.rule === "useGod").map((i) => pt("两人需要的东西", scrubLegacy(i.textZh))),
+    pt("性子", scrubLegacy(tg.personalityZh)),
+  ].filter((p) => p.textZh);
+  const complements = [
+    ...items.filter((i) => i.rule === "complement").map((i) => pt("你有的正是我要的", scrubLegacy(i.textZh))),
+    pt("互相补位", scrubLegacy(tg.complementZh)),
+  ].filter((p) => p.textZh);
+  const adjust = (old.adjust?.itemsZh ?? []).map(scrubLegacy).filter(Boolean);
+  const cautions = [
+    ...items.filter((i) => i.rule === "hardMatch").map((i) => ({ ...pt("需要两人一起经营的地方", scrubLegacy(i.textZh)), doZh: "" })),
+    { ...pt("花钱", scrubLegacy(tg.spendingZh)), doZh: "" },
+    { ...pt("说话方式", scrubLegacy(tg.expressionZh)), doZh: "" },
+    { ...pt("容易起摩擦的地方", scrubLegacy(tg.frictionZh)), doZh: adjust.join("\n") },
+  ].filter((p) => p.textZh || p.doZh);
+  return {
+    layout: "single",
+    relationship: old.relationship,
+    startYear: old.startYear,
+    grade,
+    gradeZh,
+    conclusion: { titleZh: T.conclusion, textZh: `这一段的结论是${gradeZh}。合适的地方、要注意的地方和怎么做，分列在下面几节。` },
+    charts: { ...old.charts, titleZh: BAZI_MATCH_CHARTS_TITLE_ZH },
+    fits: { titleZh: T.fits, points: fits },
+    complements: { titleZh: T.complements, points: complements },
+    cautions: { titleZh: T.cautions, points: cautions },
+    timing: { ...old.timing, titleZh: baziMatchTimingTitleZh(old.timing.mode), textZh: scrubLegacy(old.timing.textZh) },
   };
 }

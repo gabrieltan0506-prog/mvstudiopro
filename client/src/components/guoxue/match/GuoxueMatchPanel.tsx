@@ -18,7 +18,7 @@ import { buildMatchDeepInput, buildMatchFreeInput, freeQuotaView, initialMatchFo
 function MatchIntro() {
   return (
     <p className="text-sm leading-7 text-white/75">
-      填两个人的公历出生时间，先用免费档看民间说法，或直接看深度合婚：气场合不合、三观与个性、婚期是否同步、要磨合的地方与怎么调。
+      填两个人的公历出生时间，先用免费档看民间说法，或直接看深度合婚：一个总结论、合适的点与互补的点、要注意的地方（每条附怎么做）、什么时候定下来。
     </p>
   );
 }

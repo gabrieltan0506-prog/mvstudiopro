@@ -2,7 +2,14 @@
  * 合婚前台测试夹具：虚构生日与虚构盘面（不是任何真人的资料），只供单测渲染用。
  */
 import type { BaziFolkItem, BaziFreeMatchResult, BaziMatchRelationship, BaziMatchReport, BaziMatchTiming } from "@shared/baziMatch";
-import { BAZI_MATCH_TEXT_ZH } from "@shared/baziMatch";
+import {
+  BAZI_MATCH_CHARTS_TITLE_ZH,
+  BAZI_MATCH_GRADE_LABEL_ZH,
+  BAZI_MATCH_REPORT_SECTION_TITLE_ZH,
+  BAZI_MATCH_SHARED_EFFORT_ZH,
+  BAZI_MATCH_TEXT_ZH,
+  BAZI_MATCH_TIMING_MARRIED_TITLE_ZH,
+} from "@shared/baziMatch";
 import { emptyMatchPerson, initialMatchForm, type MatchFormState, type MatchPersonForm } from "./matchForm";
 
 export function fakePerson(over: Partial<MatchPersonForm> = {}): MatchPersonForm {
@@ -39,7 +46,7 @@ export function fakeFreeResult(): BaziFreeMatchResult {
   };
 }
 
-/** 照服务端 assembleBaziMatchReport 的结构造一份虚构报告 */
+/** 照服务端 assembleBaziMatchReport 的单一结论版式造一份虚构报告 */
 export function fakeDeepReport(relationship: BaziMatchRelationship): BaziMatchReport {
   const charts = fakeFreeResult().charts;
   const detail: BaziMatchTiming =
@@ -47,33 +54,43 @@ export function fakeDeepReport(relationship: BaziMatchRelationship): BaziMatchRe
       ? { mode: "married", watchYears: [{ year: 2030, sides: ["b"] }, { year: 2028, sides: ["a", "b"] }] }
       : { mode: "dating", aYears: [2028, 2031], bYears: [2029], synced: [{ aYear: 2028, bYear: 2029 }], aOnly: [2031], bOnly: [] };
   return {
+    layout: "single",
     relationship,
     startYear: 2027,
-    charts: { titleZh: "两张盘", a: charts.a, b: charts.b, namesZh: { a: "阿明", b: "小禾" } },
-    aura: {
-      titleZh: "气场合不合",
-      items: [
-        { rule: "useGod", titleZh: "用神合婚", gradeZh: "上等婚", holds: true, textZh: "用神合婚这一条是上等婚。两人喜的都是火，往一处使劲。" },
-        { rule: "complement", titleZh: "互补合婚", gradeZh: "需要努力经营", holds: false, textZh: "互补合婚这一条需要努力经营。旺弱没有对上，要多商量。" },
-        { rule: "hardMatch", titleZh: "硬配", gradeZh: null, holds: false, textZh: "两人都没有克对方的结构，平常多让一步。" },
+    grade: "effort",
+    gradeZh: BAZI_MATCH_GRADE_LABEL_ZH.effort,
+    conclusion: {
+      titleZh: BAZI_MATCH_REPORT_SECTION_TITLE_ZH.conclusion,
+      textZh: "两人底子好，喜的都是火，在一起舒服。\n要一起用心的地方在钱和安排上，所以这一段的结论是需要努力经营：练熟了就是长久的好伴侣。",
+    },
+    charts: { titleZh: BAZI_MATCH_CHARTS_TITLE_ZH, a: charts.a, b: charts.b, namesZh: { a: "阿明", b: "小禾" } },
+    fits: {
+      titleZh: BAZI_MATCH_REPORT_SECTION_TITLE_ZH.fits,
+      points: [
+        { headZh: "都需要火", textZh: "火是两人都需要的，好事一起好，难事一起扛。" },
+        { headZh: "节奏相近", textZh: "两张盘的底色差不多，喜欢什么、讨厌什么多半想得到一块去。" },
       ],
     },
-    tenGods: {
-      titleZh: "三观与个性",
-      personalityZh: "一个稳重，一个直爽。",
-      spendingZh: "",
-      expressionZh: "一个话少，一个有话直说。",
-      complementZh: "一个稳、一个敢，遇事能互相补位。",
-      frictionZh: "",
+    complements: {
+      titleZh: BAZI_MATCH_REPORT_SECTION_TITLE_ZH.complements,
+      points: [
+        { headZh: "一个稳、一个敢", textZh: "遇事能互相补位。" },
+        { headZh: "", textZh: "" },
+      ],
+    },
+    cautions: {
+      titleZh: BAZI_MATCH_REPORT_SECTION_TITLE_ZH.cautions,
+      points: [
+        { headZh: "钱：一个谨慎，一个大方", textZh: "两人最先吵的往往是钱。", doZh: "共同开支先说好各出多少，写下来。" },
+        { headZh: BAZI_MATCH_SHARED_EFFORT_ZH, textZh: "阿明盘上另一半的位置被压着，2028 年最明显。", doZh: "大事挪到平稳的月份再定；吵起来先停一停，第二天再谈。" },
+      ],
     },
     timing: {
-      titleZh: relationship === "married" ? "要留心的年份" : "婚期是否同步",
+      titleZh: relationship === "married" ? BAZI_MATCH_TIMING_MARRIED_TITLE_ZH : BAZI_MATCH_REPORT_SECTION_TITLE_ZH.timing,
       mode: relationship,
       years: relationship === "married" ? [2028, 2030] : [2028, 2029, 2031],
       detail,
       textZh: relationship === "married" ? "这两年遇事先坐下来说清楚。" : "两边到位的年份挨得近。",
     },
-    adjust: { titleZh: "要磨合的地方与怎么调", itemsZh: ["有分歧先停一停再谈。", "大笔开销两人一起定。"] },
-    folk: { titleZh: "民间说法", noteZh: BAZI_MATCH_TEXT_ZH.folkAppendixNote, items: FAKE_FOLK_ITEMS },
   };
 }

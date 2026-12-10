@@ -9,7 +9,10 @@ import {
   BAZI_MATCH_GRADES,
   BAZI_MATCH_GRADE_LABEL_ZH,
   BAZI_MATCH_RELATIONSHIPS,
+  BAZI_MATCH_REPORT_SECTION_TITLE_ZH,
   BAZI_MATCH_TEXT_ZH,
+  BAZI_MATCH_TIMING_HORIZON_YEARS,
+  BAZI_MATCH_TIMING_MARRIED_TITLE_ZH,
   type BaziFolkItem,
   type BaziMatchDeepInput,
   type BaziMatchDeepQuote,
@@ -151,11 +154,12 @@ export function deepConfirmZh(quote?: BaziMatchDeepQuote | null): string {
   return `本次将扣除 ${deepPriceZh(quote)}。生成失败会全额退回积分；同一份资料重复点击只扣一次。`;
 }
 
+/** 深度档包含什么（输入页、免费结果页的升级说明共用；不写方法名称） */
 export const MATCH_DEEP_POINTS_ZH: readonly string[] = [
-  "气场合不合",
-  "十神看三观与个性",
-  "婚期是否同步（已婚看要留心的年份）",
-  "要磨合的地方与怎么调",
+  "一个总结论",
+  "合适的点与互补的点",
+  "要注意的地方（每条附怎么做）",
+  "什么时候定下来",
 ];
 
 /** 等级标签：只认契约里的两种，其他值一律不渲染 */
@@ -176,37 +180,95 @@ export function orderFolkItems(items: readonly BaziFolkItem[]): BaziFolkItem[] {
 export type MatchTimingPlan =
   | {
       mode: "dating";
-      titleZh: "婚期是否同步";
+      titleZh: string;
+      /** 两人都到位的年份（同年或前后一年） */
       syncedZh: string[];
       aYearsZh: string;
       bYearsZh: string;
     }
   | {
       mode: "married";
-      titleZh: "要留心的年份";
+      titleZh: string;
       watchZh: string[];
     };
 
 const yearsList = (years: readonly number[]) => (years.length ? `${[...years].sort((x, y) => x - y).join("、")} 年` : "十年内没有明显的年份");
 
-/** 婚期一节：按 relationship 切换「婚期是否同步」（未婚在谈）或「要留心的年份」（已婚）；数据取报告 timing.detail */
+/** 最后一节：未婚在谈 =「什么时候定下来」，已婚 =「哪几年要多留心」；数据取报告 timing.detail */
 export function planMatchTiming(report: { relationship: BaziMatchRelationship; timing: { detail: BaziMatchTiming } }, names: Record<BaziMatchSide, string>): MatchTimingPlan {
   const t = report.timing.detail;
   if (report.relationship === "married" || t.mode === "married") {
     const watch = t.mode === "married" ? t.watchYears : [];
     return {
       mode: "married",
-      titleZh: "要留心的年份",
+      titleZh: BAZI_MATCH_TIMING_MARRIED_TITLE_ZH,
       watchZh: [...watch].sort((x, y) => x.year - y.year).map((w) => `${w.year} 年（${w.sides.map((s) => names[s]).join("、")}）`),
     };
   }
   return {
     mode: "dating",
-    titleZh: "婚期是否同步",
+    titleZh: BAZI_MATCH_REPORT_SECTION_TITLE_ZH.timing,
     syncedZh: t.synced.map((s) => (s.aYear === s.bYear ? `${s.aYear} 年` : `${names.a} ${s.aYear} 年 · ${names.b} ${s.bYear} 年`)),
     aYearsZh: yearsList(t.aYears),
     bYearsZh: yearsList(t.bYears),
   };
+}
+
+export interface MatchTimelineRow {
+  side: BaziMatchSide;
+  nameZh: string;
+  /** 与 years 等长：这一年这一边是否到位（已婚：是否要留心） */
+  marks: boolean[];
+}
+export interface MatchTimelinePlan {
+  years: number[];
+  rows: MatchTimelineRow[];
+  /** 与 years 等长：两人都到位（未婚）/ 两人都要留心（已婚） */
+  both: boolean[];
+  /** 「两人都到位」或「两人都要留心」 */
+  bothLabelZh: string;
+}
+
+/** 十年年份条：起算年起 BAZI_MATCH_TIMING_HORIZON_YEARS 年，每人一行；两边对上的年份单独标出 */
+export function planMatchTimeline(
+  report: { relationship: BaziMatchRelationship; startYear: number; timing: { detail: BaziMatchTiming } },
+  names: Record<BaziMatchSide, string>,
+): MatchTimelinePlan {
+  const years = Array.from({ length: BAZI_MATCH_TIMING_HORIZON_YEARS }, (_, i) => report.startYear + i);
+  const t = report.timing.detail;
+  let aSet = new Set<number>();
+  let bSet = new Set<number>();
+  const bothSet = new Set<number>();
+  if (report.relationship === "married" || t.mode === "married") {
+    const watch = t.mode === "married" ? t.watchYears : [];
+    for (const w of watch) {
+      if (w.sides.includes("a")) aSet.add(w.year);
+      if (w.sides.includes("b")) bSet.add(w.year);
+      if (w.sides.includes("a") && w.sides.includes("b")) bothSet.add(w.year);
+    }
+  } else {
+    aSet = new Set(t.aYears);
+    bSet = new Set(t.bYears);
+    for (const s of t.synced) {
+      bothSet.add(s.aYear);
+      bothSet.add(s.bYear);
+    }
+  }
+  const married = report.relationship === "married" || t.mode === "married";
+  return {
+    years,
+    rows: MATCH_SIDES.map((side) => ({ side, nameZh: names[side], marks: years.map((y) => (side === "a" ? aSet : bSet).has(y)) })),
+    both: years.map((y) => bothSet.has(y)),
+    bothLabelZh: married ? "两人都要留心" : "两人都到位",
+  };
+}
+
+/** 结论段落里第一次出现等级词的位置：前台把它标亮，不另外再挂一个等级标签（全篇等级词只出现一次） */
+export function splitGradeInText(text: string, gradeZh: string | null): { before: string; grade: string; after: string } | null {
+  if (!gradeZh) return null;
+  const i = text.indexOf(gradeZh);
+  if (i < 0) return null;
+  return { before: text.slice(0, i), grade: gradeZh, after: text.slice(i + gradeZh.length) };
 }
 
 /** 报告里怎么称呼两人：有称呼用称呼，否则「第一位 / 第二位」 */
@@ -220,12 +282,26 @@ export function readMatchJobId(search: string): string | null {
   return id && /^[A-Za-z0-9_-]{4,128}$/.test(id) ? id : null;
 }
 
-/** 用户可见文字禁用词（站长 2026-12-06）：等级只允许两种，不写绝对化字眼，不写地支方位合局 */
-/** 依次为：中等婚、较、必、一定、三会、半会、三會、半會（写成转义，免得本文件自己被扫描命中） */
+/** 用户可见文字禁用词（站长 2026-12-06、2026-12-10）：等级只允许两种，不写绝对化字眼，不写地支方位合局 */
+/** 依次为：中等婚、较、必、一定、三会、半会、三會、半會、背书、不算（写成转义，免得本文件自己被扫描命中） */
 export const MATCH_FORBIDDEN_WORDS = [
   "\u4e2d\u7b49\u5a5a", "\u8f83", "\u5fc5", "\u4e00\u5b9a",
   "\u4e09\u4f1a", "\u534a\u4f1a", "\u4e09\u6703", "\u534a\u6703",
+  "\u80cc\u4e66", "\u4e0d\u7b97",
 ] as const;
 export function hasForbiddenMatchWord(text: string): boolean {
   return MATCH_FORBIDDEN_WORDS.some((w) => text.includes(w));
+}
+
+/**
+ * 付费报告里不得出现的方法名称（站长 2026-12-10）：
+ * 用神合婚、互补合婚、三观、硬配、婚期同步、民间四法、民间说法、仅供参考（写成转义，免得本文件自己被扫描命中）。
+ * 免费档只列民间四法，不受这条约束。
+ */
+export const MATCH_DEEP_HIDDEN_METHOD_WORDS = [
+  "\u7528\u795e\u5408\u5a5a", "\u4e92\u8865\u5408\u5a5a", "\u4e09\u89c2", "\u786c\u914d",
+  "\u5a5a\u671f\u540c\u6b65", "\u6c11\u95f4\u56db\u6cd5", "\u6c11\u95f4\u8bf4\u6cd5", "\u4ec5\u4f9b\u53c2\u8003",
+] as const;
+export function hasDeepHiddenMethodWord(text: string): boolean {
+  return MATCH_DEEP_HIDDEN_METHOD_WORDS.some((w) => text.includes(w));
 }

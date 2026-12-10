@@ -157,10 +157,12 @@ describe("深度档扣费与退款", () => {
     const view = await getBaziMatchDeep(u, { jobId }, deps);
     expect(view.status).toBe("done");
     expect(view.chargedCredits).toBe(2000);
-    expect(view.report!.aura.items.map((i) => `${i.titleZh}:${i.gradeZh}`)).toEqual(["用神合婚:上等婚", "互补合婚:需要努力经营", "硬配:null"]);
-    expect(view.report!.timing).toMatchObject({ titleZh: "婚期是否同步", years: [2028, 2029, 2031] });
-    expect(view.report!.folk).toMatchObject({ noteZh: "仅供参考，不计入结论" });
-    expect(view.report!.folk.items).toHaveLength(4);
+    const r = view.report!;
+    expect(r).toMatchObject({ layout: "single", grade: "effort", gradeZh: "需要努力经营" });
+    expect([r.conclusion, r.fits, r.complements, r.cautions, r.timing].map((x) => x.titleZh)).toEqual(["结论", "合适的点", "互补的点", "要注意的", "什么时候定下来"]);
+    expect(r.timing).toMatchObject({ years: [2028, 2029, 2031] });
+    expect(r).not.toHaveProperty("folk");
+    expect(r).not.toHaveProperty("aura");
   });
 
   it("成文全部备援失败：按 chargeKey 原路全额退，refundKey 防重复", async () => {
@@ -183,7 +185,7 @@ describe("深度档扣费与退款", () => {
 
   it("校验判写坏（禁用词）也走备援，全败退款", async () => {
     const bad = goodOutput();
-    bad.adjust = ["这两年一定要多忍让。", "钱的事两人一起定。"];
+    bad.cautions[0]!.doZh = "这两年一定要多忍让。";
     const { deps, refund } = makeDeps({ invoke: () => JSON.stringify(bad) });
     const { promise } = await startBaziMatchDeep(user(204), deepInput(uuid(1)), deps);
     await promise;

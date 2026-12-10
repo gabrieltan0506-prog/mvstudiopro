@@ -290,7 +290,7 @@ export default function GuoxuePage() {
     body = (
       <div className={`${guoxueCardClass} space-y-6`}>
         {section === "match" ? (
-          <p className="text-sm leading-7 text-white/75">两个人的盘合看：免费档看民间说法，深度档看气场、三观与个性、婚期与磨合。{BAZI_MATCH_TEXT_ZH.loginRequired}。</p>
+          <p className="text-sm leading-7 text-white/75">两个人的盘合看：免费档看民间说法，深度档给一个总结论、合适的点与互补的点、要注意的地方（每条附怎么做）、什么时候定下来。{BAZI_MATCH_TEXT_ZH.loginRequired}。</p>
         ) : (
           <Intro />
         )}

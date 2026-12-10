@@ -318,7 +318,7 @@ export interface BaziDeepMatchFacts {
   aura: BaziMatchAuraItem[];
   contrast: BaziMatchContrast;
   timing: BaziMatchTiming;
-  /** 末尾附：民间四法（仅供参考，不计入结论） */
+  /** 民间四法（内部保留，付费报告不显示、不进成文输入） */
   folk: { noteKey: "folkAppendixNote"; items: BaziFolkItem[] };
 }
 
@@ -407,26 +407,66 @@ export interface BaziMatchDeepCharts {
   namesZh: Record<BaziMatchSide, string>;
 }
 
+// ───────────────────────── 深度档报告（给用户看的成品） ─────────────────────────
+
 /**
- * 深度档成文报告（服务端组装：两张盘、等级、年份、民间说法由代码排；文字取自校验过的成文）。
- * 空字符串的栏目 = 资料没讲或写不出，前台不显示。
+ * 深度档报告的章节（站长 2026-12-10 定）：全篇只出一个结论，章节顺序固定
+ * 结论 → 合适的点 → 互补的点 → 要注意的（每条附怎么做）→ 什么时候定下来。
+ * 正文、章节标题、图表标签都不出现方法名称；等级词全篇只在结论里出现一次。
+ * 两张盘（charts）是附带的盘面，不算章节，放在结论之后展示。
+ */
+export const BAZI_MATCH_REPORT_SECTIONS = ["conclusion", "fits", "complements", "cautions", "timing"] as const;
+export type BaziMatchReportSection = (typeof BAZI_MATCH_REPORT_SECTIONS)[number];
+export const BAZI_MATCH_REPORT_SECTION_TITLE_ZH: Record<BaziMatchReportSection, string> = {
+  conclusion: "结论",
+  fits: "合适的点",
+  complements: "互补的点",
+  cautions: "要注意的",
+  timing: "什么时候定下来",
+};
+/** 已婚时最后一节的标题（已婚不谈定不定下来，只写哪几年要多留心；站长 2026-12-10 定） */
+export const BAZI_MATCH_TIMING_MARRIED_TITLE_ZH = "哪几年要多留心";
+/** 两张盘的标题（附带盘面，不算章节） */
+export const BAZI_MATCH_CHARTS_TITLE_ZH = "两张盘";
+/** 原本「硬配」那一条在报告里的白话叫法 */
+export const BAZI_MATCH_SHARED_EFFORT_ZH = "需要两人一起经营的地方";
+
+/**
+ * 全篇唯一的总等级：气场三条里任一条有等级且不是上等婚 → 需要努力经营；都是上等婚（不评等级的那条不计）→ 上等婚。
+ * 只读引擎已判好的每条等级，不改引擎判定。
+ */
+export function baziMatchOverallGrade(aura: readonly Pick<BaziMatchAuraItem, "grade">[]): BaziMatchGrade {
+  return aura.some((a) => a.grade != null && a.grade !== "top") ? "effort" : "top";
+}
+
+/** 一个要点：短标题 + 一两句白话 */
+export interface BaziMatchReportPoint {
+  headZh: string;
+  textZh: string;
+}
+/** 要注意的一条：短标题 + 为什么 + 怎么做 */
+export interface BaziMatchReportCaution extends BaziMatchReportPoint {
+  doZh: string;
+}
+
+/**
+ * 深度档成文报告（服务端组装：两张盘、总等级、年份由代码排；文字取自校验过的成文）。
+ * layout = "single"：单一结论版式。旧版存档读出时由服务端转成这个结构，前台只需认这一种。
+ * 空数组 / 空字符串 = 写不出，前台不显示该块。
  */
 export interface BaziMatchReport {
+  layout: "single";
   relationship: BaziMatchRelationship;
   startYear: number;
+  /** 全篇唯一的等级（「上等婚」或「需要努力经营」） */
+  grade: BaziMatchGrade;
+  gradeZh: string;
+  conclusion: { titleZh: string; textZh: string };
+  /** 附带盘面：放在结论之后 */
   charts: BaziMatchDeepCharts & { titleZh: string };
-  aura: {
-    titleZh: string;
-    items: {
-      rule: BaziMatchAuraRule;
-      titleZh: string;
-      /** 「上等婚」或「需要努力经营」；硬配两边都不带克配偶结构时为 null（不评等级） */
-      gradeZh: string | null;
-      holds: boolean;
-      textZh: string;
-    }[];
-  };
-  tenGods: { titleZh: string; personalityZh: string; spendingZh: string; expressionZh: string; complementZh: string; frictionZh: string };
+  fits: { titleZh: string; points: BaziMatchReportPoint[] };
+  complements: { titleZh: string; points: BaziMatchReportPoint[] };
+  cautions: { titleZh: string; points: BaziMatchReportCaution[] };
   timing: {
     titleZh: string;
     mode: BaziMatchRelationship;
@@ -436,8 +476,6 @@ export interface BaziMatchReport {
     detail: BaziMatchTiming;
     textZh: string;
   };
-  adjust: { titleZh: string; itemsZh: string[] };
-  folk: { titleZh: string; noteZh: string; items: BaziFolkItem[] };
 }
 
 /** baziMatch.deepGet 视图（只能查本人的） */

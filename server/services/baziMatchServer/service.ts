@@ -49,7 +49,7 @@ import { realBaziWriterDeps, writeWithFallback, type BaziWriteUsed, type BaziWri
 import { realBaziMatchEngine, type BaziMatchEngine, type LoadedBaziMatchRules } from "./engine";
 import { baziMatchInputDigest, readBaziMatchFreeQuota, reserveBaziMatchFreeQuota, type BaziMatchQuotaDb, type BaziMatchQuotaView } from "./freeQuota";
 import { buildBaziMatchInstructions, buildBaziMatchPayload, sideNameZh } from "./prompts";
-import { acceptBaziMatchOutput, assembleBaziMatchReport } from "./validate";
+import { acceptBaziMatchOutput, assembleBaziMatchReport, normalizeStoredBaziMatchReport } from "./validate";
 
 // ─── 常量、键与路径 ───────────────────────────────────
 
@@ -549,7 +549,9 @@ async function snapshot(c: Ctx, user: BaziMatchUser, jobId: string): Promise<Baz
   if (state.status === "done") {
     const stored = await readJson<BaziMatchStoredResult>(c.d, `${prefix}/result.json`);
     if (!stored) return { ...base, status: "failed", stage: "failed", stageLabelZh: STAGE_LABEL_ZH.failed, errorZh: FAILURE_TEXT.internal };
-    return { ...base, charts: { a: stored.report.charts.a, b: stored.report.charts.b, namesZh: stored.report.charts.namesZh }, report: stored.report };
+    // 旧版存档（逐条评等级 + 民间说法）读出时转成单一结论版式；存档本身不改
+    const report = normalizeStoredBaziMatchReport(stored.report);
+    return { ...base, charts: { a: report.charts.a, b: report.charts.b, namesZh: report.charts.namesZh }, report };
   }
   if (state.status === "failed") return { ...base, errorZh: errorText(state), refunded: state.charged > 0 && state.refund === "done" };
   const facts = live.get(jobId)?.facts ?? (await readJson<BaziDeepMatchFacts>(c.d, `${prefix}/facts.json`));
