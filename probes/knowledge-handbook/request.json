@@ -1,5 +1,9 @@
 {
-  "id": "hehun-cover-1210k",
-  "action": "keygen",
-  "machine": "7812595b294778"
+  "id": "hehun-cover-1210b",
+  "action": "start",
+  "script": "probes/bazi-cover/entry.mts",
+  "machine": "7812595b294778",
+  "config": { "mode": "generate", "runId": "hehun-cover-1210b" },
+  "inputs": [{ "ref": "inputs/hehun-cover-1210b/items.json", "name": "items.json" }],
+  "collect": ["result.json"]
 }
