@@ -74,7 +74,7 @@ jobs:
           M=${{ steps.req.outputs.machine }}
           LIST=$(flyctl machines list -a "$APP" --json)
           GROUP=$(echo "$LIST" | jq -r ".[] | select(.id==\"$M\") | .config.metadata.fly_process_group")
-          [ "$GROUP" = "rig" ] || { echo "目标机器不是 rig 工作机（$GROUP），中止"; exit 1; }
+          [ "$GROUP" = "rig" ] || { echo "目标机器不是 rig 工作机（$GROUP），中止；现有 rig："; echo "$LIST" | jq -r '.[] | select(.config.metadata.fly_process_group=="rig") | .id+" "+.state'; exit 1; }
           STATE=$(echo "$LIST" | jq -r ".[] | select(.id==\"$M\") | .state"); echo "rig state=$STATE"
           if [ "$STATE" != "started" ]; then flyctl machine start "$M" -a "$APP"; fi
           for i in $(seq 1 30); do
