@@ -604,6 +604,55 @@ function externalFireEarth(pillars: readonly PositionedPillar[], self: Positione
     (branchActive(q) && (isFireBranch(q.branch) || q.branch === "未" || q.branch === "戌")) || (stemActive(q) && isFireStem(q.stem))));
 }
 
+/**
+ * 岁运火土、而且不带湿气（酉戌金水悬殊、金为主时用；依主体系口径）：在 {@link externalFireEarth} 的基础上，
+ * 岁运来的戌、未本柱天干是壬癸的（湿土，如壬戌）不当火土；正在判的戌若是岁运来的，本柱天干丙丁（如丙戌）就是火土到。
+ * 岁运有水（{@link externalWater}）的年份不论火土。
+ */
+function externalDryFireEarth(pillars: readonly PositionedPillar[], self: PositionedPillar): boolean {
+  if (externalWater(pillars)) return false;
+  if (!isNatalPosition(self.position) && stemActive(self) && isFireStem(self.stem)) return true;
+  return pillars.some((q) => !isNatalPosition(q.position) && q.position !== self.position && (
+    (branchActive(q) && (isFireBranch(q.branch) || ((q.branch === "未" || q.branch === "戌") && !(stemActive(q) && isWaterStem(q.stem)))))
+    || (stemActive(q) && isFireStem(q.stem))));
+}
+
+/**
+ * 酉一方里金与水各占多少（只计原局地支，按地支本位权重：月 50、时 48、年 1、日 1）：
+ * 金 = 申、酉（含酉自己），水 = 亥、子；辰、丑湿土两边都不计。另列原局天干的庚辛、壬癸（天干不计权重，只写出来）。
+ */
+function youSideShares(pillars: readonly PositionedPillar[]): { metal: number; water: number; zh: string } {
+  const natal = pillars.filter((p) => isNatalPosition(p.position));
+  let metal = 0;
+  let water = 0;
+  const metalStems: string[] = [];
+  const waterStems: string[] = [];
+  for (const p of natal) {
+    const w = BRANCH_POSITION_WEIGHT_LOCAL[p.position as string] ?? 0;
+    if (branchActive(p) && (p.branch === "申" || p.branch === "酉")) metal += w;
+    if (branchActive(p) && (p.branch === "亥" || p.branch === "子")) water += w;
+    if (stemActive(p) && (p.stem === "庚" || p.stem === "辛")) metalStems.push(p.stem);
+    if (stemActive(p) && isWaterStem(p.stem)) waterStems.push(p.stem);
+  }
+  const st = (xs: string[]) => (xs.length ? `，天干${xs.join("")}` : "");
+  return { metal, water, zh: `金 ${metal}${st(metalStems)}；水 ${water}${st(waterStems)}` };
+}
+
+/**
+ * 金水悬殊靠的是不是水（站长 2026-12-10 裁定，依主体系口径）：原局月支或时支是亥、子（水在旺点），
+ * 或戌旁挨水（戌本柱天干壬癸，或相邻柱有子、亥、辰、壬、癸；岁运来的戌只看本柱天干）→ 靠水；否则靠金。
+ */
+function lopsidedByWater(xu: PositionedPillar, pillars: readonly PositionedPillar[]): string | null {
+  const waterWang = pillars.some((p) => isNatalPosition(p.position) && (p.position === "month" || p.position === "hour")
+    && branchActive(p) && (p.branch === "亥" || p.branch === "子"));
+  if (waterWang) return "水在旺点";
+  const near = besideChars(xu, pillars);
+  return near.stems.some(isWaterStem) || near.branches.some(isWaterBranch) ? "戌旁有水" : null;
+}
+
+/** 金水悬殊、金为主、原局水不旺时的隐患说法（原局酉穿戌；岁运火土到之年转戌克酉） */
+export const YOU_XU_METAL_HIDDEN_FIRE = "火为隐患：大运流年火土一到，戌变燥，转戌克酉（伤在酉）";
+
 /** 原局既燥、戌旁又有水（以水为先）时的说明：原局戌生酉，燥火是隐患 */
 export const YOU_XU_HIDDEN_FIRE_NOTE = "原局以水为先，戌生酉，不论穿；火为隐患：大运流年火土一到，戌变燥，转戌克酉（伤在酉）";
 /** 戌旁有水、不燥：戌生酉 */
@@ -612,6 +661,9 @@ export const YOU_XU_WET_NOTE = "戌旁有水，戌生酉，相生不论穿";
 /**
  * 酉戌相见（1.11.0 起，依主体系口径；1.10.0 的「盘里水有分量照穿」与水方门槛作废），由上往下判：
  * ① 金水悬殊：酉一方（金与原局的水）对戌一方（戌中之火与土）力量悬殊（{@link isLopsided}）→ 酉穿戌，灭戌中之火（伤在戌）；
+ *    站长 2026-12-10 裁定（依主体系口径）分开看：靠水（{@link lopsidedByWater}：水在月支或时支，或戌旁挨水）照旧酉穿戌；
+ *    靠金、原局水不旺的，岁运火土到（{@link externalDryFireEarth}）→ 戌变燥，转戌克酉（holds，reverse，伤在酉），
+ *    原局的戌平时照酉穿戌，说明里带隐患（{@link YOU_XU_METAL_HIDDEN_FIRE}）；
  * ② 戌旁有水：本柱天干壬癸，或相邻柱有子、亥、辰、壬、癸（岁运来的戌只看本柱天干），或岁运有水（{@link externalWater}）
  *    → 以水为先，戌生酉，不论穿（notMet）；戌旁又挨火、或戌一方悬殊（原局既燥又有水）的，燥火写成隐患（{@link YOU_XU_HIDDEN_FIRE_NOTE}）；
  *    这一年（这一段）岁运带火土（{@link externalFireEarth}，不算正在判的戌自己）→ 戌变燥，转戌克酉（holds，reverse，伤在酉）；
@@ -629,7 +681,21 @@ export function youXuCondition(
   // 戌一方只计火（戌中之火的一党）与燥土未、戌
   const xuSide = sumParty(xu, tombPartyForce(xu, pillars, [you.position, ...wetEarth]), branchPartyForce(xu, "土", pillars, [you.position, ...wetEarth]), pillars);
   const range = `酉一方 ${youSide.lo}–${youSide.hi} 对 戌一方 ${xuSide.lo}–${xuSide.hi}`;
-  if (isLopsided(youSide, xuSide)) return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
+  if (isLopsided(youSide, xuSide)) {
+    // 站长 2026-12-10 裁定（依主体系口径）：金水悬殊要分开看靠水还是靠金
+    const shares = youSideShares(pillars);
+    // 靠水（水在月支或时支，或戌旁挨水）：岁运火土年也照旧酉穿戌
+    const byWater = lopsidedByWater(xu, pillars);
+    if (byWater) return { status: "holds", note: `金水旺、酉强戌弱（${range}；${shares.zh}），${byWater}，酉穿戌，灭戌中之火` };
+    // 靠金、原局水不旺：岁运火土到（不带湿气），戌变燥，转戌克酉，伤在酉——与原局戌生酉「火为隐患」同一套写法
+    if (externalDryFireEarth(pillars, xu)) {
+      return { status: "holds", reverse: true, note: `金水旺、酉强戌弱（${range}；${shares.zh}），金为主、水不旺；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉` };
+    }
+    // 原局的戌：平时酉穿戌，火土年是隐患；岁运来的戌（本柱不带火）照酉穿戌
+    return isNatalPosition(xu.position)
+      ? { status: "holds", note: `金水旺、酉强戌弱（${range}；${shares.zh}），金为主、水不旺，酉穿戌，灭戌中之火；${YOU_XU_METAL_HIDDEN_FIRE}` }
+      : { status: "holds", note: `金水旺、酉强戌弱（${range}；${shares.zh}），金为主、水不旺，酉穿戌，灭戌中之火` };
+  }
   const near = besideChars(xu, pillars);
   const wetBeside = near.stems.some(isWaterStem) || near.branches.some(isWaterBranch);
   const dry = near.stems.some(isFireStem) || near.branches.some(isFireBranch) || isLopsided(xuSide, youSide);

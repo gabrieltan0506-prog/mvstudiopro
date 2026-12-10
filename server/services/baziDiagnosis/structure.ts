@@ -33,6 +33,7 @@ import {
   natalBalancedRelations,
   BALANCED_NOTE_ZH,
   YOU_XU_HIDDEN_FIRE_NOTE,
+  YOU_XU_METAL_HIDDEN_FIRE,
   YOU_XU_WET_NOTE,
   STEM_ELEMENT,
   tenGod,
@@ -413,6 +414,10 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       return { ...row, labelZh: "酉戌相见", statusZh: "原局戌生酉", noteZh: dry ? "以水为先，原局不穿；火为隐患：大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" : "戌旁有水，原局不穿；大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" };
     }
     const row = relationRow(r, "branch");
+    // 酉戌金水悬殊、金为主、水不旺（站长 2026-12-10 裁定）：原局酉穿戌，写清火土年的隐患
+    if (r.type === "harm" && r.conditionStatus === "holds" && r.conditionNote?.endsWith(YOU_XU_METAL_HIDDEN_FIRE)) {
+      return { ...row, noteZh: "金为主、水不旺，原局酉穿戌；火为隐患：大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" };
+    }
     return isBalanced(r) ? { ...row, noteZh: row.noteZh ? `${row.noteZh}；${BALANCED_NOTE_ZH}` : BALANCED_NOTE_ZH } : row;
   });
   const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r) && !(r.type === "stemClash" && stemFlowThrough(chart, r))).map((r) => relationRow(r, "stem"));
