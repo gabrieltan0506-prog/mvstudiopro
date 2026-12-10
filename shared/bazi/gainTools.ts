@@ -171,8 +171,9 @@ export function gainToolsOf(chart: GainToolsInput): GainTool[] {
               : { byZh: at(by), toZh: who(to), holds: false, force: "以小克大", gainZh: "得不到", noteZh: `${by.char}${to.char}六合（相邻）：${special.noteZh}，申合不动巳，这一路得不到` });
             continue;
           }
+          const viaSi = special && special.effect === "siBecomesMetal" && by.char === "巳" ? "，按合到论" : "";
           push(t, "合", to, { byZh: at(by), toZh: who(to), holds: true, force: "不看力量", gainZh: "完整得到",
-            noteZh: `${by.char}${to.char}${six ? "六合" : "暗合"}（相邻）：合不看力量，合到就拿得到${special ? `（${special.noteZh}）` : ""}` });
+            noteZh: `${by.char}${to.char}${six ? "六合" : "暗合"}（相邻）：合不看力量，合到就拿得到${special ? `（${special.noteZh}${viaSi}）` : ""}` });
         }
       }
       // 自合：本字是财官的天干、合的是本支里自己这一边的藏干，不算得（方向反了），不列

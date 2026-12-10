@@ -622,10 +622,12 @@ export const YOU_XU_WET_NOTE = "戌旁有水，戌生酉，相生不论穿";
 export function youXuCondition(
   you: PositionedPillar, xu: PositionedPillar, pillars: readonly PositionedPillar[],
 ): { status: RelationConditionStatus; note: string; reverse?: boolean } {
-  // 酉一方不把辰、丑、未（生金的土）算进上界：原局的土归在戌一方
-  const earthPos = pillars.filter((p) => p.position !== you.position && p.position !== xu.position && (p.branch === "辰" || p.branch === "丑" || p.branch === "未")).map((p) => p.position);
-  const youSide = sumParty(you, branchPartyForce(you, "金", pillars, [xu.position, ...earthPos]), branchPartyForce(you, "水", pillars, [xu.position, ...earthPos]), pillars);
-  const xuSide = sumParty(xu, tombPartyForce(xu, pillars, [you.position]), branchPartyForce(xu, "土", pillars, [you.position]), pillars);
+  // 比悬殊时：湿土辰、丑两边都不计（辰算「戌旁有水」的一种，辰戌冲还降戌中火性）；燥土未归戌一方，不进酉一方上界
+  const others = (bs: readonly string[]) => pillars.filter((p) => p.position !== you.position && p.position !== xu.position && bs.indexOf(p.branch) >= 0).map((p) => p.position);
+  const wetEarth = others(["辰", "丑"]);
+  const youSide = sumParty(you, branchPartyForce(you, "金", pillars, [xu.position, ...wetEarth, ...others(["未"])]), branchPartyForce(you, "水", pillars, [xu.position, ...wetEarth, ...others(["未"])]), pillars);
+  // 戌一方只计火（戌中之火的一党）与燥土未、戌
+  const xuSide = sumParty(xu, tombPartyForce(xu, pillars, [you.position, ...wetEarth]), branchPartyForce(xu, "土", pillars, [you.position, ...wetEarth]), pillars);
   const range = `酉一方 ${youSide.lo}–${youSide.hi} 对 戌一方 ${xuSide.lo}–${xuSide.hi}`;
   if (isLopsided(youSide, xuSide)) return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
   const near = besideChars(xu, pillars);
@@ -636,6 +638,8 @@ export function youXuCondition(
   if (wetBeside || extWet) {
     if (fire) return { status: "holds", reverse: true, note: `戌旁有水，平时戌生酉；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉（${range}）` };
     if (!wetBeside) return { status: "notMet", note: "岁运走水，戌生酉，相生不论穿" };
+    // 「原局以水为先、火为隐患」只说原局的戌；岁运来的戌本柱有水，照戌生酉写
+    if (!isNatalPosition(xu.position)) return { status: "notMet", note: "戌本柱有水，戌生酉，相生不论穿" };
     return dry ? { status: "notMet", note: YOU_XU_HIDDEN_FIRE_NOTE } : { status: "notMet", note: YOU_XU_WET_NOTE };
   }
   if (dry || fire) return { status: "holds", reverse: true, note: `火土燥（${range}${fire ? "，岁运带火土" : ""}），戌克酉（论穿），伤在酉` };

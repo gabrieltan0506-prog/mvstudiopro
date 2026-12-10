@@ -159,3 +159,16 @@ describe("巳申、午未判定传到得财途径与结构表；比力量不把�
     expect(rs.map((r) => r.combineEffect)).toEqual(["ashes", "ashes", "ashes"]);
   });
 });
+
+describe("巳随金走而去合的就是巳", () => {
+  it("得财途径写「巳随金走，按合到论」", async () => {
+    const { gainToolsOf } = await import("./gainTools");
+    const { chartOf } = await import("../baziRules/testChart");
+    // 丁日主：日支巳（比劫）合月支申（财），申在月令悬殊旺——巳随金走，去合的就是巳，按合到论
+    const c = chartOf(["壬子", "庚申", "丁巳", "庚子"], "male");
+    const he = gainToolsOf(c).filter((t) => t.way === "合" && t.byZh === "日支巳" && t.toZh.startsWith("月支申"));
+    expect(he.map((t) => [t.holds, t.gainZh])).toEqual([[true, "完整得到"]]);
+    expect(he[0]!.noteZh).toContain("巳随金走，按合到论");
+    expect(he[0]!.noteZh).not.toContain("巳随金走；巳随金走");
+  });
+});

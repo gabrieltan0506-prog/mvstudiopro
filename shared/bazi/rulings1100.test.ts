@@ -107,9 +107,22 @@ describe("酉戌相见：按三种情况判（1.11.0 起，「水有分量照穿
     expect(n!.conditionStatus).toBe("notMet");
     // 流年丙戌：本柱天干丙，戌挨火，戌克酉
     const [d] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲寅"), P("annual", "丙戌")]);
-    // 原局的土归戌一方：时支辰（土）在旺点，流年庚戌——戌一方悬殊，戌克酉
+    // 湿土辰不算戌一方的燥：时支辰、盘里无火，流年庚戌——论相生，不穿；壬戌本柱有水——戌生酉（不套原局「以水为先」那句）
     const [e] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "庚戌")]);
-    expect([e!.conditionStatus, e!.to]).toEqual(["holds", "day"]);
+    expect([e!.conditionStatus, e!.effective]).toEqual(["notMet", false]);
+    const [e2] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "壬戌")]);
+    expect([e2!.conditionStatus, e2!.conditionNote]).toEqual(["notMet", "戌本柱有水，戌生酉，相生不论穿"]);
+    // 审查列的回归盘：结果不变
+    const reg = (gz: string[], a: string) => youXu([...natal(...gz), P("annual", a)])[0]!;
+    expect(reg(["癸丑", "甲子", "乙酉", "丙子"], "庚戌").conditionNote).toContain("酉穿戌");
+    expect(reg(["丙午", "壬子", "乙酉", "丙子"], "庚戌").conditionNote).toContain("酉穿戌");
+    // 月支丑（湿土）不再算戌一方：酉一方（时支子）49 对来的戌 0，金水悬殊，酉穿戌
+    expect(reg(["甲寅", "乙丑", "辛酉", "戊子"], "甲戌").conditionNote).toContain("酉穿戌");
+    // 原局戌旁有水的两张盘：戌生酉，不论穿
+    for (const gz of [["甲子", "壬戌", "辛酉", "戊子"], ["甲辰", "壬戌", "辛酉", "戊子"]]) {
+      const r = youXu(natal(...gz))[0]!;
+      expect([r.conditionStatus, r.conditionNote]).toEqual(["notMet", "戌旁有水，戌生酉，相生不论穿"]);
+    }
     expect([d!.conditionStatus, d!.to]).toEqual(["holds", "day"]);
   });
   it("原局既燥、戌旁又有水：以水为先，原局戌生酉，火为隐患；岁运火土到转戌克酉；大运不当令的一半、水年不算", () => {
