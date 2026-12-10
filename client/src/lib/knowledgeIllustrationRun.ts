@@ -144,6 +144,10 @@ export async function knowledgeIllustrationJobId(owner: string, requestId: strin
   return "kc_" + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("").slice(0, 56);
 }
 
+/** 「原配图结果未知」的错误标记：管理员可确认后强制重出（见 forceKnowledgeImageRetry）。 */
+export const KNOWLEDGE_ILLUSTRATION_PENDING = "knowledge_illustration_pending" as const;
+export const isKnowledgeIllustrationPending = (error: unknown) => (error as { kind?: string } | null)?.kind === KNOWLEDGE_ILLUSTRATION_PENDING;
+
 /** 补图前对账：成功恢复、在途等待；仅明确失败或本页证实从未提交才可购买。 */
 export async function inspectKnowledgeIllustrationRetry(
   jobId: string,
@@ -160,7 +164,7 @@ export async function inspectKnowledgeIllustrationRetry(
     }
     if (job.status === "failed") {
       if (knowledgeImageMayRetry(job)) return null;
-      throw new Error("原配图失败，但上游结果或退款尚未确认；请保留原任务等待核对，不能重新购买");
+      throw Object.assign(new Error("原配图失败，但上游结果或退款尚未确认；请保留原任务等待核对，不能重新购买"), { kind: KNOWLEDGE_ILLUSTRATION_PENDING });
     }
     throw new Error("原配图仍在执行或结果待核实，请等待原任务；没有重新购买图片");
   } catch (error) {

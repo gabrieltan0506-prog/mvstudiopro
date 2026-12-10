@@ -237,3 +237,11 @@ it("已入队后读取失败保留原任务身份，非 JSON 网关错误也停�
   const failed = {status:"failed",error:"content policy"};
   expect(await readKnowledgeIllustrationTerminal("original-job", async () => failed)).toBe(failed);
 });
+
+import { isKnowledgeIllustrationPending, inspectKnowledgeIllustrationRetry as inspectPending } from "./knowledgeIllustrationRun";
+it("结果未知被锁的错误带标记，供管理员强制重出识别；可补图的失败返回 null", async () => {
+  const pending = await inspectPending("kc_x", false, async () => ({ status: "failed", output: { knowledgeImageRetry: { version: 1, reason: "pending" } } })).catch(e => e);
+  expect(isKnowledgeIllustrationPending(pending)).toBe(true);
+  expect(await inspectPending("kc_x", false, async () => ({ status: "failed", output: { knowledgeImageRetry: { version: 1, reason: "not_charged" } } }))).toBeNull();
+  expect(isKnowledgeIllustrationPending(new Error("x"))).toBe(false);
+});

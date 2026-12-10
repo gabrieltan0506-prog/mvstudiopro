@@ -832,6 +832,8 @@ export async function reviewKnowledgePublication(
     await deps.save(`${root}/consistency-plan.json`, { sourceDigest: digest, plan });
     const questionFacts=plan.tasks[taskIndex].map(f=>{const page=reports.flatMap(r=>r.pages).find(p=>p.id===f.pageId);const questions=page?.cautions.filter(c=>c.message==='已标注疑点，等待全册整理后统一联网核实。').map(c=>`<!-- 待核：${c.evidence.replace(/-->/g,'—')} -->`)||[];return {...f,statement:[f.statement,...questions].join('\n')};});
     const request = source.verificationJobId ? buildKnowledgePostImageConsistencyRequest(source.title,digest,plan.tasks[taskIndex]) : buildKnowledgeConsistencyRequest(source.title, digest, questionFacts);
+    // 整册联网核对：新档位稿（parallel.family=glm54/hydrogen）只走 Vertex Gemini（站长 12-10）；旧稿不带，已存请求按原请求回放。
+    { const family=document.publication.parallel?.family; if((family==='glm54'||family==='hydrogen')&&!request.executionFamily)request.executionFamily=family; }
     const prefix = `${root}/consistency-${taskIndex}`;
     let saved = await deps.read(`${prefix}/report.json`);
     if (!saved && !source.verificationJobId && request.researchRequired===false) {
