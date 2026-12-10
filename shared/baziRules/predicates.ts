@@ -1163,7 +1163,7 @@ function charRefMatches(chart: BaziChart, ref: { position: string; kind: "stem" 
 
 /**
  * 按选择器选出原局的字。role = yinYangLone 时只选独阴 / 独阳命局的孤字；
- * 实际阴阳判不了（戊己坐辰丑而地支全是火土、孤字在月令等）时抛 BaziUndeterminedError。
+ * 实际阴阳判不了（地支全是火土而天干透水、戊己又坐辰丑；孤字在月令等）时抛 BaziUndeterminedError。
  */
 export function selectNatalChars(chart: BaziChart, sel: BaziCharSelector | undefined, timing?: TimingOptions): BaziNatalChar[] {
   let list = natalCharsOf(chart).filter((c) => charRefMatches(chart, c, sel));
@@ -1221,22 +1221,25 @@ export interface YinYangAnalysis {
 }
 
 const YANG_BRANCH: readonly Branch[] = ["寅", "卯", "巳", "午", "未", "戌"];
-const FIRE_EARTH_STRICT: readonly Branch[] = ["巳", "午", "未", "戌"];
-const FIRE_EARTH_WIDE: readonly Branch[] = ["巳", "午", "未", "戌", "辰", "丑"];
+/** 火土之支（辰丑为藏水的湿土，也是土） */
+const FIRE_EARTH: readonly Branch[] = ["巳", "午", "未", "戌", "辰", "丑"];
 
 /**
- * 实际阴阳（断事用，主体系）：
- * - 木火为阳，金水为阴；地支 辰丑为阴、未戌为阳；
- * - 戊己看坐支：坐水金为阴、坐火木为阳、坐土按该土支（辰丑阴、未戌阳）；地支全是火土（巳午未戌）时戊己为阳；
- *   地支全是火土但含辰丑、而戊己恰坐辰丑——主体系的「整体极偏阳」无阈值，判不了；
+ * 实际阴阳（断事用，主体系口径）：
+ * - 木火为阳，金水为阴；地支 未戌为阳、辰丑为阴（不论原局环境）；
+ * - 戊己看坐支：坐水、坐金为阴，坐火、坐木为阳；坐土按该土支（辰丑阴、未戌阳）；
+ * - 地支全是火土、水极弱时，戊己为阳（不看坐支）。「水极弱」按可算口径：天干不透壬癸，且地支里藏水的湿土（辰丑）不超过一个；
+ *   地支全是火土而水够不上极弱（透壬癸或辰丑两个以上）、戊己又恰坐辰丑的，判不了；
  * - 抛开日主，其余七字按字数分两方：一方只剩一字 = 独阴 / 独阳；一方无字 = 全阴 / 全阳；
  * - 主体系：生于辰月、戌月一般不论独阴独阳（月令兼含阴阳）；戌月满盘是火、一点金气都没有才算——「满盘是火」无量化，戌月无金时判不了；
  * - 主体系：月令单独占 50%，孤字落在月令时（如未月余皆水）属相对平衡——只讲了未月一例，孤字在月令一律判不了。
  */
 export function analyzeYinYang(chart: BaziChart): YinYangAnalysis {
   const branches = NATAL_POSITIONS.map((p) => chart.pillars[p].branch);
-  const strict = branches.every((b) => FIRE_EARTH_STRICT.includes(b));
-  const wide = branches.every((b) => FIRE_EARTH_WIDE.includes(b));
+  const fireEarth = branches.every((b) => FIRE_EARTH.includes(b));
+  const waterStem = NATAL_POSITIONS.some((p) => chart.pillars[p].stemElement === "水");
+  const wetEarth = branches.filter((b) => b === "辰" || b === "丑").length;
+  const waterFaint = fireEarth && !waterStem && wetEarth <= 1;
   const notesZh: string[] = [];
   const branchSide = (b: Branch): "阴" | "阳" => (YANG_BRANCH.includes(b) ? "阳" : "阴");
   const chars: YinYangAnalysis["chars"] = [];
@@ -1246,10 +1249,10 @@ export function analyzeYinYang(chart: BaziChart): YinYangAnalysis {
       let side: "阴" | "阳" | null;
       if (d.stemElement === "木" || d.stemElement === "火") side = "阳";
       else if (d.stemElement === "金" || d.stemElement === "水") side = "阴";
-      else if (strict) side = "阳";
-      else if (wide && (d.branch === "辰" || d.branch === "丑")) {
+      else if (waterFaint) side = "阳";
+      else if (fireEarth && (d.branch === "辰" || d.branch === "丑")) {
         side = null;
-        notesZh.push(`${POS_ZH[p]}干${d.stem}坐${d.branch}，而地支全是火土：是否按「整体极偏阳」论阳未量化`);
+        notesZh.push(`${POS_ZH[p]}干${d.stem}坐${d.branch}，地支全是火土，但${waterStem ? "天干透水" : "辰丑不止一个"}，水是否算极弱未量化`);
       } else side = branchSide(d.branch);
       chars.push({ position: p, kind: "stem", char: d.stem, element: d.stemElement, side });
     }
@@ -1291,6 +1294,30 @@ export function analyzeYinYang(chart: BaziChart): YinYangAnalysis {
   return { ...base, state, side, lone };
 }
 
+/** 字的五行白话：土按实际阴阳分燥土（阳）/ 湿土（阴），其余照五行 */
+function yinYangElementZh(c: { element: Element; side: "阴" | "阳" | null }): string {
+  return c.element === "土" ? (c.side === "阴" ? "湿土" : "燥土") : c.element;
+}
+const YY_ELEMENT_ORDER = ["木", "火", "燥土", "湿土", "金", "水"];
+
+/**
+ * 阴阳失衡的客户版白话：按五行说，不用「独阴 / 独阳 / 唯一的阴」这类说法（站长 2026-12-10）。
+ * lone →「只有申一个金，其余六字都是木、火」；pure →「七个字都是金、水、湿土，没有木火」；其余（含判不了）→ null。
+ * 不含「不计日主」，调用方按语境自己加。
+ */
+export function yinYangPlainZh(a: YinYangAnalysis): string | null {
+  const list = (cs: YinYangAnalysis["chars"]) =>
+    Array.from(new Set(cs.map(yinYangElementZh))).sort((x, y) => YY_ELEMENT_ORDER.indexOf(x) - YY_ELEMENT_ORDER.indexOf(y)).join("、");
+  if (a.state === "pure" && a.side) return `七个字都是${list(a.chars)}，没有${a.side === "阳" ? "金水" : "木火"}`;
+  if (a.state === "lone" && a.lone) {
+    const lone = a.lone;
+    const self = a.chars.find((c) => c.position === lone.position && c.kind === lone.kind)!;
+    const rest = a.chars.filter((c) => c !== self);
+    return `只有${lone.char}一个${yinYangElementZh(self)}，其余${rest.length === 6 ? "六" : rest.length}字都是${list(rest)}`;
+  }
+  return null;
+}
+
 const yinYang = def({
   name: "yinYang",
   descriptionZh: "实际阴阳（木火阳、金水阴、辰丑阴、未戌阳、戊己看坐支；不计日主的七字按字数）：独阴 / 独阳（孤字）或全阴 / 全阳；可限定孤字位置、孤字被岁运所生 / 所克",
@@ -1306,12 +1333,12 @@ const yinYang = def({
   evaluate: (ctx, a) => {
     const yy = analyzeYinYang(ctx.chart);
     if (yy.state === "unknown") throw new BaziUndeterminedError(`实际阴阳无法判定：${yy.notesZh.join("；") || "有字阴阳未定"}`);
-    const head = `不计日主七字：阳 ${yy.yang}、阴 ${yy.yin}${yy.notesZh.length ? `（${yy.notesZh.join("；")}）` : ""}`;
+    const head = `不计日主七字：阳（木火、燥土）${yy.yang} 字，阴（金水、湿土）${yy.yin} 字${yy.notesZh.length ? `（${yy.notesZh.join("；")}）` : ""}`;
     if (yy.state !== a.state || (a.side && yy.side !== a.side)) return { ok: false, evidenceZh: [head] };
     const ev = [head];
-    if (yy.state === "pure") return { ok: true, evidenceZh: [...ev, `全${yy.side}`] };
+    if (yy.state === "pure") return { ok: true, evidenceZh: [...ev, `不计日主，${yinYangPlainZh(yy)}`] };
     const lone = yy.lone!;
-    ev.push(`独${yy.side}：孤字${natalCharZh(lone)}（${lone.element}）`);
+    ev.push(`阴阳偏到一边，${natalCharZh(lone)}：${yinYangPlainZh(yy)}`);
     if (a.loneAt && !a.loneAt.includes(lone.position)) return { ok: false, evidenceZh: ev };
     const layers = a.byLayers ?? ["stem", "branch"];
     const acting = (by: readonly BaziExtPos[] | undefined, rel: (x: Element, y: Element) => boolean, verb: string): boolean => {

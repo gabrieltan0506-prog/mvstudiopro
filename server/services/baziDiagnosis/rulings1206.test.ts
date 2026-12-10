@@ -5,14 +5,14 @@
 import { describe, expect, it } from "vitest";
 import { chartOf, monthsOf, yearOf } from "../../../shared/baziRules/testChart";
 import { flattenStructure } from "../../../client/src/components/guoxue/report/layout";
-import { BAZI_WRITING_RULINGS_ZH } from "./constants";
+import { BAZI_WRITING_RULINGS_ZH, BAZI_YINYANG_JARGON_RE } from "./constants";
 import { buildFrameInstructions, buildFramePayload, loneCharZh, virtualStemsPayload } from "./frame";
 import { luckFactsOf } from "./outlook";
 import type { BaziChartSummary } from "../../../shared/baziDiagnosis";
 import { monthFactFromContext, monthRelationsForWriter } from "./months";
 import { buildMonthInstructions, buildTopicInstructions, buildTopicPayload, flowFactsOf } from "./prompts";
 import { buildNatalStructure, buildRelationIndex, externalRelationLinesZh, natalForWriter, natalStructureLinesZh } from "./structure";
-import { cleanRelationText } from "./validate";
+import { assertCleanText, cleanRelationText } from "./validate";
 import { fillCarrierHurtBy, fillVirtualBlockedBy } from "../../../shared/bazi";
 import { stemTransformMentions, stripWorkingSentences, voidMentions, workingMentions } from "./workingChecks";
 
@@ -217,8 +217,14 @@ describe("成文校验：把相合写成化、写了空亡的句子按句剔掉"
 
 describe("贵点只取孤字（站长裁定）", () => {
   it("框架输入下发孤字；没有孤字写无；提示词不再把自合、相合、伤官配印当贵点", () => {
-    expect(loneCharZh(chartOf(["甲寅", "丙寅", "甲午", "丙子"], "male"))).toBe("时支子（水）：独阴，不计日主，其余六字都是阳");
-    expect(loneCharZh(chartOf(["丁未", "丙午", "甲午", "丙寅"], "male"))).toContain("无");
+    // 客户版按五行白话说（站长 2026-12-10），不写独阴、唯一的阴这类说法
+    const lone = loneCharZh(chartOf(["甲寅", "丙寅", "甲午", "丙子"], "male"));
+    expect(lone).toBe("时支子：不计日主，只有子一个水，其余六字都是木、火");
+    expect(lone).not.toMatch(BAZI_YINYANG_JARGON_RE);
+    expect(() => assertCleanText("贵点", "按五行看只有申是金，是唯一的阴。")).toThrow(/阴阳术语/);
+    expect(() => assertCleanText("贵点", "这张盘独阳，层次高。")).toThrow(/阴阳术语/);
+    expect(() => assertCleanText("贵点", "整张盘木火一片，只有申一个金，这个字决定能走多高。")).not.toThrow();
+    expect(loneCharZh(chartOf(["丁未", "丙午", "甲午", "丙寅"], "male"))).toBe("无（不计日主，七个字都是木、火、燥土，没有金水；没有孤字）");
     const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["wealth"], chart: A, summary: summaryFor(A), years: [yearOf(A, 2030, null, "庚戌")], background: [], byTopic: new Map() });
     expect(typeof fp.chart.loneChar).toBe("string");
     const text = buildFrameInstructions();

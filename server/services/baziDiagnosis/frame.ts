@@ -36,7 +36,7 @@ import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
-import { analyzeYinYang } from "../../../shared/baziRules/predicates";
+import { analyzeYinYang, yinYangPlainZh } from "../../../shared/baziRules/predicates";
 import { VIRTUAL_FILL_NOTE_ZH, fillCarrierHurtBy, fillVirtualBlockedBy, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
@@ -67,7 +67,7 @@ ${FRAME_RULES}
 3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。输入里有 coverLightZh 时（命主年轻），这幅画的时辰一律取朝阳、晨光、清晨，leadZh、cards、keyLineZh 都不写夕阳、落日、黄昏、暮色、晚霞、残阳这类景；没有 coverLightZh 不限。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；
-   - noblePoints 贵点表（层次由此而定）：贵点只取阴阳失衡、我家独有的孤字，照 chart.loneChar 写——nameZh 写「孤字」，basisZh 写那个字的位置与干支（如「时支子 · 独阴」），textZh 说这个字有多旺就决定这张盘能走多高、它的毛病在哪；chart.loneChar 写「无」时 noblePoints 给空数组。自合、相合、伤官配印、禄刃都不是贵点，不得拿来凑数（它们写在做功与结构里）；
+   - noblePoints 贵点表（层次由此而定）：贵点只取阴阳失衡、我家独有的孤字，照 chart.loneChar 写——nameZh 写「孤字」，basisZh 写那个字的位置与干支，再照 chart.loneChar 按五行说一句（如「时支子 · 只有子一个水」），textZh 说这个字有多旺就决定这张盘能走多高、它的毛病在哪；chart.loneChar 写「无」时 noblePoints 给空数组。自合、相合、伤官配印、禄刃都不是贵点，不得拿来凑数（它们写在做功与结构里）；
    - pointsSummaryZh：一两句，说这张盘的层次由什么定、卡在哪里。
    - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
@@ -154,14 +154,17 @@ export type FramePayload = ReturnType<typeof buildFramePayload>;
 
 const FRAME_POS_ZH: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年" };
 
-/** 贵点孤字（站长裁定：贵点是阴阳失衡、我家独有的孤字）：「时支子（水）：独阴，其余六字都是阳」；没有写「无（……）」 */
+/**
+ * 贵点孤字（站长裁定：贵点是阴阳失衡、我家独有的孤字）。客户版白话按五行说（站长 2026-12-10）：
+ * 「时支子：不计日主，只有子一个水，其余六字都是木、火」；没有写「无（……）」。
+ */
 export function loneCharZh(chart: BaziChart): string {
   try {
     const a = analyzeYinYang(chart);
     if (a.state === "lone" && a.lone) {
-      return `${FRAME_POS_ZH[a.lone.position]}${a.lone.kind === "stem" ? "干" : "支"}${a.lone.char}（${a.lone.element}）：${a.side === "阴" ? "独阴" : "独阳"}，不计日主，其余六字都是${a.side === "阴" ? "阳" : "阴"}`;
+      return `${FRAME_POS_ZH[a.lone.position]}${a.lone.kind === "stem" ? "干" : "支"}${a.lone.char}：不计日主，${yinYangPlainZh(a)}`;
     }
-    if (a.state === "pure") return `无（不计日主，七字全${a.side}，没有孤字）`;
+    if (a.state === "pure") return `无（不计日主，${yinYangPlainZh(a)}；没有孤字）`;
     if (a.state === "unknown") return "无（阴阳判不清，不定孤字）";
     return "无（阴阳不偏，没有孤字）";
   } catch {

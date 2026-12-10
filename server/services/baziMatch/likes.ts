@@ -15,7 +15,7 @@ import {
   type Branch, type Element, type Stem,
 } from "../../../shared/bazi/constants";
 import { BRANCH_POSITION_WEIGHT, TOMB_MAIN_ELEMENT } from "../../../shared/bazi/strength";
-import { analyzeYinYang } from "../../../shared/baziRules/predicates";
+import { analyzeYinYang, yinYangPlainZh } from "../../../shared/baziRules/predicates";
 import { gainToolsOf, type GainTool } from "../../../shared/bazi/gainTools";
 import type { BaziChart } from "../../../shared/bazi";
 import {
@@ -129,7 +129,7 @@ export function nobleLikes(chart: MatchChartInput): BaziMatchLikeReason[] {
     const a = analyzeYinYang(chart as unknown as BaziChart);
     if (a.state !== "lone" || !a.lone) return [];
     const pos = a.lone.position as NatalPos;
-    return [{ element: a.lone.element, basis: "noble", char: a.lone.char, positionZh: `${POS_ZH[pos]}${a.lone.kind === "stem" ? "干" : "支"}（孤字）` }];
+    return [{ element: a.lone.element, basis: "noble", char: a.lone.char, positionZh: `${POS_ZH[pos]}${a.lone.kind === "stem" ? "干" : "支"}（孤字：不计日主，${yinYangPlainZh(a)}）` }];
   } catch {
     return [];
   }

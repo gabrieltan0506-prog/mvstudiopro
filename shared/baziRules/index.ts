@@ -6,7 +6,7 @@ export * from "./types";
 export {
   BAZI_PREDICATES, BaziUndeterminedError, TEN_GODS, TEN_GOD_GROUPS, NATAL_POSITIONS, ALL_POSITIONS, EXTERNAL_POSITIONS,
   STEM_RELATION_TYPES, BRANCH_RELATION_TYPES, ECHO_RELATION_TYPES,
-  analyzeYinYang, charSelectorSchema, dayLuInfo, natalCharsOf, selectNatalChars,
+  analyzeYinYang, charSelectorSchema, dayLuInfo, natalCharsOf, selectNatalChars, yinYangPlainZh,
   type BaziExtPos, type BaziNatalChar, type YinYangAnalysis, type BaziPredicateDef, type BaziPredicateName, type BaziPredicateResult, type BaziPos, type BaziLayer,
   type BaziRelType, type TenGodGroup, type TenGodSel,
 } from "./predicates";
