@@ -1,4 +1,4 @@
-import { knowledgeTierExecutionFamily } from "@shared/knowledgePublicationParallel";
+import { knowledgeNewTierFamily, knowledgeTierExecutionFamily } from "@shared/knowledgePublicationParallel";
 import {KNOWLEDGE_INTERIOR_PRICE_COPY} from "@shared/knowledgePublicationPricing";
 import {knowledgeConversationAnswerSchema} from "@shared/knowledgeConversation";
 import type {KnowledgeSupplementSelection} from "@shared/knowledgeSupplement";
@@ -583,6 +583,16 @@ export default function KnowledgePublicationPanel({
       void planPptx(false,true);
     }
   },[autoPreparePresentation,autoStartToken,doc.id,doc.publication?.synchronizedStarted,doc.publication?.presentationRequest?.id]);
+  // 整册排版模型（站长 12-10）：只记在稿件上，下次排版请求（含恢复原请求的未完成组）按此模型发送；已完成组不重跑。
+  const chooseLayoutFamily = async (family: "glm54" | "hydrogen") => {
+    if(active.current)return;
+    locked(true);
+    try {
+      const current=latest.current;
+      await save({...current,publication:{...current.publication!,layoutFamily:family},updatedAt:new Date().toISOString()});
+      setError("");setMessage(`整册排版模型已改为 ${family==="hydrogen"?"Gemini 4 Hydrogen（失败时退到 GLM 5.4）":"GLM 5.4"}，已完成的排版组不重跑。`);
+    }catch(e){setError(e instanceof Error?e.message:"排版模型保存失败，请重试。");}finally{locked(false);}
+  };
   const savePlanRevision = async () => {
     if(active.current||!planDraft)return;
     locked(true);setRevisionError("");
@@ -878,6 +888,14 @@ export default function KnowledgePublicationPanel({
         </div>
       ) : (
         <>
+          {!pub.layoutConversationId&&<label className="flex flex-wrap items-center gap-2 text-sm">整册排版模型
+            <select aria-label="整册排版模型" className="rounded-md border border-white/20 bg-black/30 px-2 py-1" disabled={busy}
+              value={pub.layoutFamily??knowledgeNewTierFamily(pub.parallel?.family)??"glm54"}
+              onChange={e=>void chooseLayoutFamily(e.target.value==="hydrogen"?"hydrogen":"glm54")}>
+              <option value="glm54">GLM 5.4</option>
+              <option value="hydrogen">Gemini 4 Hydrogen（失败时退到 GLM 5.4）</option>
+            </select>
+          </label>}
           {pub.automaticLayout&&!pub.layoutConversationId&&<button className={button} disabled={busy} onClick={()=>void run()}>恢复整册自动排版（沿用原请求）</button>}
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm">
