@@ -1,8 +1,18 @@
 {
   "id": "hehun-cover-fetch-1210",
-  "action": "start",
+  "action": "status",
   "script": "probes/bazi-cover/fetch.mts",
   "machine": "7812595b294778",
-  "config": { "objects": [{ "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/hehun-cover-1210b/hehun-cover-c.png", "name": "hehun-cover-c.png" }] },
-  "collect": ["result.json", "hehun-cover-c.png"]
+  "config": {
+    "objects": [
+      {
+        "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/hehun-cover-1210b/hehun-cover-c.png",
+        "name": "hehun-cover-c.png"
+      }
+    ]
+  },
+  "collect": [
+    "result.json",
+    "hehun-cover-c.png"
+  ]
 }

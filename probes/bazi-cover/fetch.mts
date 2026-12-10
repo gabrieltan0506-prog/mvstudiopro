@@ -20,9 +20,11 @@ try {
     out.push({ name: o.name, bytes: buffer.length });
   }
   await writeFile(join(dir, "result.json"), JSON.stringify({ ok: true, out }));
+  await writeFile(join(dir, "live.json"), JSON.stringify({ at: new Date().toISOString(), stage: "diagnosed", done: out.length, total: out.length }));
   console.log(JSON.stringify({ status: "succeeded", n: out.length }));
 } catch (error) {
   await writeFile(join(dir, "result.json"), JSON.stringify({ ok: false, error: String((error as Error)?.message || error).slice(0, 300) }));
+  await writeFile(join(dir, "live.json"), JSON.stringify({ at: new Date().toISOString(), stage: "failed" }));
   console.log(JSON.stringify({ status: "failed" }));
   process.exitCode = 1;
 }
