@@ -10,7 +10,7 @@ export const GUOXUE_SECTION_LABEL_ZH: Record<GuoxueSection, string> = { diagnosi
 export const GUOXUE_SECTION_TITLE_ZH: Record<GuoxueSection, string> = { diagnosis: "盲派八字诊断", match: "合婚" };
 export const GUOXUE_SECTION_SUBTITLE_ZH: Record<GuoxueSection, string> = {
   diagnosis: "按出生时间排盘，看一年、三年或一步大运里的走势与留意处",
-  match: "两个人的盘合看：气场、三观与个性、婚期与磨合",
+  match: "两个人的盘合看：一个总结论、合适的点与互补的点、要注意的地方（每条附怎么做）、什么时候定下来",
 };
 
 export function readGuoxueSection(search: string): GuoxueSection {
