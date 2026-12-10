@@ -27,7 +27,34 @@ try {
     group by 1, 2, 3 order by n desc limit 100`);
   const rows = Array.isArray(result) ? result : (result?.rows ?? []);
   const total = rows.reduce((sum: number, row: any) => sum + Number(row.n || 0), 0);
-  await writeFile(join(dir, "result.json"), JSON.stringify({ runId: config.runId, at: new Date().toISOString(), total, rows }));
+  // 八字诊断 / 合婚深度档不进 jobs 表：按 GCS 台账判在途（open 有、closed 无，state 为 queued/running 且心跳 ≤ 5 分钟）。
+  const { listGcsObjectNamesByPrefix, downloadGcsObject, getGcsBucketName } = await import("../../server/services/gcs");
+  const bucket = getGcsBucketName();
+  const gcsInflight: Record<string, unknown> = {};
+  for (const root of ["bazi-diagnosis", "bazi-match"]) {
+    const base = (n: string) => n.split("/").pop()!;
+    const open = await listGcsObjectNamesByPrefix({ prefix: `${root}/_ledger/open/`, allPages: true });
+    const closed = new Set((await listGcsObjectNamesByPrefix({ prefix: `${root}/_ledger/closed/`, allPages: true })).map(base));
+    const pending = open.map(base).filter((n) => !closed.has(n));
+    const live: { ageMin: number; status: string; beatMin: number }[] = [];
+    for (const name of pending.slice(-60)) {
+      const m = name.replace(/\.json$/, "").match(/^(\d+)__(.+)$/);
+      if (!m) continue;
+      try {
+        const { buffer } = await downloadGcsObject({ gcsUri: `gs://${bucket}/${root}/${m[1]}/${m[2]}/state.json` });
+        const st = JSON.parse(buffer.toString("utf8"));
+        const beatMin = Math.round((Date.now() - Date.parse(st.heartbeatAt || st.updatedAt || "")) / 60000);
+        const ageMin = Math.round((Date.now() - Date.parse(st.createdAt || "")) / 60000);
+        live.push({ ageMin, status: String(st.status), beatMin });
+      } catch { live.push({ ageMin: -1, status: "state_unreadable", beatMin: -1 }); }
+    }
+    gcsInflight[root] = {
+      openNotClosed: pending.length,
+      activeNow: live.filter((x) => (x.status === "queued" || x.status === "running") && x.beatMin >= 0 && x.beatMin <= 5).length,
+      sample: live.slice(-10),
+    };
+  }
+  await writeFile(join(dir, "result.json"), JSON.stringify({ runId: config.runId, at: new Date().toISOString(), total, rows, gcsInflight }));
   await live({ stage: "diagnosed", total });
   console.log(JSON.stringify({ status: "succeeded", total }));
 } catch (error) {
