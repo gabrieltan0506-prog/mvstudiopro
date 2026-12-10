@@ -1,4 +1,5 @@
 import { repairKnowledgeReviewHeader } from "./knowledgeReviewHeaderRepair";
+import { normalizeKnowledgeKeys, repairKnowledgeConversationShell } from "./knowledgeConversationShellRepair";
 import {KnowledgeEditionPersistenceError} from './knowledgeEditionRecovery';
 import { KNOWLEDGE_MODEL_CHANNEL_MAX, knowledgeStageConcurrency, type KnowledgeRateGate } from "../../shared/knowledgeConcurrency";
 import {knowledgeSupplementRefinementFromMarkdown} from '../../shared/knowledgeSupplementRefinement';
@@ -490,6 +491,8 @@ function validateAnswer(content: string, request: KnowledgeModelRequest, sources
     const result = parseKnowledgeModelJson(researchJson ? researchJson[1] : content);
     parsed = result.value;
     adjustments.push(...result.repairs.map(repair => ({ field: 'json.syntax', ...repair })));
+    // 字段名多冒号／空白（12-10 GLM 5.4 实例 "kind:"）：所有合同通用，撞名不改。
+    parsed = normalizeKnowledgeKeys(parsed, adjustments);
   }
   catch (error) {
     if (request.researchOnly && request.researchPages) return validateKnowledgeResearchResult(null, request.researchPages, sources);
@@ -509,6 +512,8 @@ function validateAnswer(content: string, request: KnowledgeModelRequest, sources
   });
   const conversation = inputs.find(p => p.conversation)?.conversation;
   if (conversation) {
+    const shell = repairKnowledgeConversationShell(parsed, conversation, inputs.find(p => p.bookLayout)?.bookLayout);
+    parsed = shell.value; adjustments.push(...shell.adjustments);
     const answer = knowledgeConversationAnswerSchema.parse(parsed);
     if (answer.requestId !== conversation.requestId) throw new Error("对话请求编号不符");
     if (conversation.action === "layout") {
