@@ -235,16 +235,27 @@ describe("虚透要写何时填实；往后大势附大运层的判定", () => {
     const W = chartOf(["乙酉", "丙子", "戊午", "壬申"], "male");
     expect(fillVirtualBlockedBy({ type: "fill", stemPosition: "year", stem: "乙", by: { position: "annual", char: "未" }, via: "realRoot" }, yearOf(W, 2027, null, "丁未"))).toBe("被月支子穿");
   });
-  it("第三关：填实那一年同年承载（家里的比、印）被岁运冲穿刑坏的，写见根但填不实", () => {
-    // V 盘：日支午（正印）、时支巳（偏印）是承载。2022 壬寅寅到见禄；同年大运子冲日支午——承载受伤，填不实
+  it("第三关：填实那一年同年承载（家里的比、印）被岁运冲穿刑坏的，写见根但填不实；承载悬殊强、穿错方向、起运前月柱都不算", () => {
+    // 乙亥 庚子 戊午 壬子：日支午（正印）是承载、火只有它一个。2023 癸卯卯（乙之禄）到；同年大运子冲日支午——承载受伤，填不实
+    const H = chartOf(["乙亥", "庚子", "戊午", "壬子"], "male");
+    const hurt = yearOf(H, 2023, "甲子", "癸卯");
+    expect(fillCarrierHurtBy(H, hurt)).toBe("日支午被大运支子冲");
+    const lines = flowFactsOf(H, "relationship", hurt).flowFactsZh!;
+    expect(lines).toContain("流年支卯到：年干乙原本虚透，这一年见根，但同年承载受伤（日支午被大运支子冲），填不实");
+    expect(lines.join("")).not.toMatch(/不算|得禄填实/);
+    expect(virtualStemsPayload(H, [hurt]).virtualStems![0]).toBe("年干乙：虚透（等大运或流年填实）；本报告年份里没有填实的年份；见根但同年承载受伤、填不实：2023年癸卯（流年支卯见根，但日支午被大运支子冲）");
+    expect(fillCarrierHurtBy(H, yearOf(H, 2023, null, "癸卯"))).toBe(null);
+    // 承载一方悬殊地强（日支午之外月午、时巳都是火）：大运子冲午，承载不受伤
     const V = chartOf(["乙巳", "丙午", "戊午", "丁巳"], "male");
-    const hurt = yearOf(V, 2022, "甲子", "壬寅");
-    expect(fillCarrierHurtBy(V, hurt)).toBe("日支午被大运支子冲");
-    expect(flowFactsOf(V, "relationship", hurt).flowFactsZh).toContain("流年支寅到：年干乙原本虚透，这一年见根，但同年承载受伤（日支午被大运支子冲），填不实");
-    expect(flowFactsOf(V, "relationship", hurt).flowFactsZh!.join("")).not.toMatch(/不算|得禄填实/);
-    expect(virtualStemsPayload(V, [hurt])).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里没有填实的年份；见根但同年承载受伤、填不实：2022年壬寅（流年支寅见根，但日支午被大运支子冲）"] });
-    // 承载没受伤的那一年照写填实
-    expect(fillCarrierHurtBy(V, yearOf(V, 2022, null, "壬寅"))).toBe(null);
+    expect(fillCarrierHurtBy(V, yearOf(V, 2022, "甲子", "壬寅"))).toBe(null);
+    // 穿分方向：承载是穿的一方（to 不是承载）不算受伤
+    const harmOut = { relations: { branches: [{ type: "harm", effective: true, conditionStatus: "holds", to: "annual", members: [{ position: "day", char: "午" }, { position: "annual", char: "丑" }] }] } };
+    expect(fillCarrierHurtBy(H, harmOut as never)).toBe(null);
+    const harmIn = { relations: { branches: [{ type: "harm", effective: true, conditionStatus: "holds", to: "day", members: [{ position: "day", char: "午" }, { position: "annual", char: "丑" }] }] } };
+    expect(fillCarrierHurtBy(H, harmIn as never)).toBe("日支午被流年支丑穿");
+    // 起运之前月柱当大运：大运层的子就是原局月支，不当作来的字
+    const pre = { monthAsLuck: { ganzhi: "庚子" }, relations: { branches: [{ type: "sixClash", effective: true, members: [{ position: "day", char: "午" }, { position: "luck", char: "子" }] }] } };
+    expect(fillCarrierHurtBy(H, pre as never)).toBe(null);
   });
 
   it("往后大势：每段只附大运那一层的判定，不带年份", () => {

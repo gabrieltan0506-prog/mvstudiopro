@@ -82,7 +82,7 @@ describe("原局酉戌以水为先、火为隐患：逐年代入", () => {
     expect(row!.noteZh).toContain("火为隐患");
   });
   it("火土到的年份转戌克酉；水年不转", () => {
-    expect(yearYouXuShiftLines(Y, yearOf(Y, 2026, null, "丙午"))).toEqual(["原局日支酉、月支戌：平时以水为先，戌生酉；这一年火土到，戌变燥，转戌克酉，伤在酉，要留意"]);
+    expect(yearYouXuShiftLines(Y, yearOf(Y, 2026, null, "丙午"))).toEqual(["原局日支酉、月支戌：平时戌旁有水，戌生酉；这一年火土到，戌变燥，转戌克酉，伤在酉，要留意"]);
     expect(yearYouXuShiftLines(Y, yearOf(Y, 2032, null, "壬子"))).toEqual([]);
   });
 });

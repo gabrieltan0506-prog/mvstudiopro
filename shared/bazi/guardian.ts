@@ -17,7 +17,6 @@
 import { HIDDEN_STEMS, STEM_ELEMENT, BRANCH_ELEMENT, controls, generates, tenGod, type Element, type Stem } from "./constants";
 import { STEM_COMBINES, guardOfStem, isNatalPosition, type PositionedPillar } from "./relations";
 import type { CombinedElement } from "./combineElements";
-import { selfCombineGainStems } from "./combineReading";
 import type { BaziChart } from "./chart";
 import { getTimingContext, type TimingOptions } from "./timing";
 
@@ -49,27 +48,12 @@ function nobleKindOf(dm: Stem, el: Element): NobleKind | null {
 }
 
 /**
- * 贵点组（不看有没有护神）。1.11.0 起合不论化，改取「自合得库」（站长 2026-12-07）：原局同柱自合、天干是自己这一边（日主、印、食伤），
- * 天干直接得到坐下地支所藏的全部财官（看全部藏干，不只看被合住的那一个；如甲日主见壬戌，得戌中戊（财）、辛（官））。
- * 贵点按坐下所藏的每个财官各给一组（五行按字面，不论化）。坐下不藏财官的（如印与食伤自合，只讲贵气）是否也算贵点，待裁定，暂不给。
+ * 贵点组（不看有没有护神）。站长裁定（依主体系口径）：贵点是阴阳失衡、我家独有的孤字，与相合无关——自合不当贵点：
+ * 坐下藏财官的自合是做功（得财官，见 gainTools），印与食伤的自合只写一句贵气的象，都不出护神与应事。
+ * 孤字贵点没有「贵点组 + 护神」这一套取法，这里恒为空（接口保留，旧单读取不受影响）。
  */
-export function nobleCombinesOf(chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
-  const dm = chart.dayMaster.stem;
-  const out: Array<{ noble: CombinedElement; nobleKind: NobleKind }> = [];
-  for (const sc of chart.natal.selfCombines ?? []) {
-    if (!isNatalPosition(sc.position) || sc.effective === false) continue;
-    const gains = selfCombineGainStems(dm, { position: sc.position, stem: sc.stem, branch: sc.branch });
-    for (const g of gains) {
-      out.push({
-        nobleKind: g.kind,
-        noble: {
-          source: "combine", via: "selfCombine", element: STEM_ELEMENT[g.stem], positions: [sc.position], stems: [sc.stem, g.stem],
-          labelZh: `${sc.ganzhi}自合（${sc.stem}合${sc.branch}，天干直接得到坐下的${g.stem}（${g.kind === "财" ? "财" : "官"}））`,
-        },
-      });
-    }
-  }
-  return out;
+export function nobleCombinesOf(_chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
+  return [];
 }
 
 /** 找出「贵点组 + 护神」：护神 = 与贵点天干相邻、且生它的天干（贵点组为空时返回空数组） */
@@ -89,7 +73,8 @@ export function findNobleGuardians(chart: Pick<BaziChart, "pillars" | "natal" | 
         if (c.positions.indexOf(gp) >= 0) continue; // 贵点组自己的字不算护神
         const g = chart.pillars[gp].stem as Stem;
         if (!generates(STEM_ELEMENT[g], STEM_ELEMENT[s.stem])) continue;
-        const key = `${gp}>${s.position}>${c.labelZh}`;
+        // 同一柱自合得到坐下两个财官时贵点有两组：同一护神、同一被护天干只列一次（说法里已合写两个财官）
+        const key = `${gp}>${s.position}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const branch = chart.pillars[gp].branch;

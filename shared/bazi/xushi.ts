@@ -15,9 +15,10 @@ import { BRANCH_ELEMENT, HIDDEN_STEMS, STEM_ELEMENT, generates, tenGod, type Bra
 import { ROOT_TABLE_COURSE, rootOf, type RootMode } from "./extras";
 import {
   DEFAULT_YIN_REN_MODE,
-  BRANCH_CLASHES, branchActive, isLuOf, isDistanceEffective, pillarDistance,
+  BRANCH_CLASHES, branchActive, isLopsided, isLuOf, isDistanceEffective, pillarDistance,
   type EarthTombBranch, type Position, type PositionedPillar, type RelationDistance, type YinRenMode,
 } from "./relations";
+import { branchPartyForce } from "./strength";
 
 /**
  * 根的范围（待确认：主体系只说「乙用寅木的根」，未说明根的位置限制）：
@@ -209,8 +210,8 @@ export const VIRTUAL_FILL_NOTE_ZH = "等大运或流年填实";
 
 /**
  * 填实要过三关（站长 2026-12-06）：①来的字会不会被原局打掉；②帮的是谁；③同年原有承载有没有被冲、穿、刑。
- * 这里判第一关：来的地支被原局地支六冲、相穿（成立）、六合或暗合住的，不算填实（返回原因）；
- * 第二关由「得禄 / 得实根」本身满足（帮的就是这个干）；第三关属承载一节的逐年三关，这里不判，说法里提醒另看。
+ * 这里判第一关：来的地支被原局地支六冲、相穿（成立）、相刑（丑未戌）、六合或暗合住的，填不实（返回原因）；
+ * 第二关由「得禄 / 得实根」本身满足（帮的就是这个干）；第三关见 {@link fillCarrierHurtBy}。
  */
 export function fillVirtualBlockedBy(
   f: FillVirtualEvent,
@@ -218,9 +219,12 @@ export function fillVirtualBlockedBy(
 ): string | null {
   const natalPos = ["year", "month", "day", "hour"];
   const hitsComer = (ms: ReadonlyArray<{ position: Position; char: string }>) => ms.length === 2 && ms.some((m) => m.position === f.by.position && m.char === f.by.char) && ms.some((m) => natalPos.indexOf(String(m.position)) >= 0);
-  const NAME: Record<string, string> = { sixClash: "冲", harm: "穿", sixCombine: "合住" };
-  for (const r of y.relations.branches) {
+  // 被原局打掉：冲、穿、刑（只论丑未戌）、六合或暗合住
+  const NAME: Record<string, string> = { sixClash: "冲", harm: "穿", punishment: "刑", triplePunishment: "刑", sixCombine: "合住" };
+  for (const r of y.relations.branches as ReadonlyArray<{ type: string; effective?: boolean; conditionStatus?: string; to?: Position; members: ReadonlyArray<{ position: Position; char: string }> }>) {
     if (!NAME[r.type] || r.effective === false || r.conditionStatus === "notMet" || r.conditionStatus === "pending" || !hitsComer(r.members)) continue;
+    // 穿分方向：来的字是受伤的一方（to）才算被打掉
+    if (r.type === "harm" && r.to !== undefined && r.to !== f.by.position) continue;
     const o = r.members.find((m) => natalPos.indexOf(String(m.position)) >= 0)!;
     return `被${FILL_POS_ZH[String(o.position)]}支${o.char}${NAME[r.type]}`;
   }
@@ -239,8 +243,8 @@ type FillRelYear = Parameters<typeof fillVirtualBlockedBy>[1];
  * 这一年当令的大运或流年地支与它六冲、相穿（成立）、相刑（含三刑）的，承载受伤，返回说法（如「日支午被流年支子冲」）；否则 null。
  */
 export function fillCarrierHurtBy(
-  chart: { dayMaster: { stem: Stem }; pillars: Record<"day" | "hour", { branch: Branch }> },
-  y: FillRelYear,
+  chart: { dayMaster: { stem: Stem }; pillars: Record<"year" | "month" | "day" | "hour", { stem: Stem; branch: Branch }> },
+  y: FillRelYear & { annual?: { stem: Stem; branch: Branch }; luckLayers?: readonly PositionedPillar[]; monthAsLuck?: unknown },
 ): string | null {
   const dm = chart.dayMaster.stem;
   const carriers = (["day", "hour"] as const).filter((p) => {
@@ -248,12 +252,29 @@ export function fillCarrierHurtBy(
     return g === "比肩" || g === "劫财" || g === "正印" || g === "偏印";
   });
   if (!carriers.length) return null;
+  // 力量比较用的全部柱（冲看力量，站长定案：悬殊时强的一方未必有损）
+  const all: PositionedPillar[] = [
+    ...(["year", "month", "day", "hour"] as const).map((p) => ({ position: p, stem: chart.pillars[p].stem, branch: chart.pillars[p].branch })),
+    ...(y.luckLayers ?? []).filter((l) => l.position === "luck"),
+    ...(y.annual ? [{ position: "annual", stem: y.annual.stem, branch: y.annual.branch } as PositionedPillar] : []),
+  ];
   const NAME: Record<string, string> = { sixClash: "冲", harm: "穿", punishment: "刑", triplePunishment: "刑" };
-  for (const r of y.relations.branches) {
+  for (const r of y.relations.branches as ReadonlyArray<{ type: string; effective?: boolean; conditionStatus?: string; to?: Position; members: ReadonlyArray<{ position: Position; char: string }> }>) {
     if (!NAME[r.type] || r.effective === false || r.conditionStatus === "notMet" || r.conditionStatus === "pending") continue;
     const c = carriers.find((p) => r.members.some((m) => m.position === p));
     const ext = r.members.find((m) => m.position === "luck" || m.position === "annual");
     if (!c || !ext) continue;
+    // 起运之前以月柱当大运：大运层就是原局月柱，不当作来的字
+    if (ext.position === "luck" && y.monthAsLuck && ext.char === chart.pillars.month.branch) continue;
+    // 穿分方向：承载是受伤的一方（to）才算受伤
+    if (r.type === "harm" && r.to !== undefined && r.to !== c) continue;
+    // 冲看力量：承载一方悬殊地强，不受伤
+    if (r.type === "sixClash") {
+      const cp = all.find((p) => p.position === c)!;
+      const ep = all.find((p) => p.position === ext.position);
+      // 岁运字本身不计分，所以「明显强」取悬殊口径：承载一方占旺点（下界 ≥ 48）、来的一方只有年日支（上界 ≤ 2）
+      if (ep && isLopsided(branchPartyForce(cp, BRANCH_ELEMENT[cp.branch], all, [ep.position]), branchPartyForce(ep, BRANCH_ELEMENT[ep.branch], all, [cp.position]))) continue;
+    }
     return `${FILL_POS_ZH[c]}支${chart.pillars[c].branch}被${FILL_POS_ZH[String(ext.position)]}支${ext.char}${NAME[r.type]}`;
   }
   return null;

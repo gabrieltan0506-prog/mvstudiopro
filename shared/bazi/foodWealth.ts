@@ -13,7 +13,9 @@
  *     合的是印 → 不算（食伤被印合住，不去生财）；
  *   没有相合 → 算。
  * - 三会、半会不作依据：凑齐同方三字既不让它算，也不替它挡穿；每个字只按自己与原局的关系判。
- * - 地支的食伤与原局地支暗合、六合的，这里不下结论（status = undetermined），只把关系列出来，留给上层或人工看。
+ * - 地支的食伤与原局地支六合、暗合（依主体系口径，比照天干）：六合先判巳申、午未的力量（化掉、制住的这一路得不到）；
+ *   相当的看合住的是什么——合印这一路财来得慢，合官杀一格两用，合财照得财论；其余待定。
+ * - （旧）地支的食伤与原局地支暗合、六合的，这里不下结论（status = undetermined），只把关系列出来，留给上层或人工看。
  * - 「受伤重」（status = blocked）即站长 2026-12-05 取法里「酉来穿戌不算」的那一类：判定上照旧不算这一路生财，
  *   文字不写「不算」，写「受伤重」。
  * 前提：原局有财（天干或地支藏干里有财星）；原局无财的不出判定。
@@ -216,15 +218,36 @@ export function foodWealthArrivals(
       const p = partnerOf(harmPending);
       out.push({ ...base, status: "undetermined", reason: "harmPending", dualUse: false, partner: p,
         lineZh: `${who}到：与${at(p.position, p.char, "branch")}相穿的条件待判——食伤生财这一路待定` });
-    } else if (hidden) {
-      const m = hidden.members.find((x) => isNatalPosition(x.position))!;
-      out.push({ ...base, status: "undetermined", reason: "otherRelation", dualUse: false,
-        partner: { position: m.position as NatalPos, char: m.char, tenGod: godOfNatal(m.position, m.char, "branch") },
-        lineZh: `${who}到：与${at(m.position, m.char, "branch")}暗合——食伤生财这一路待定` });
-    } else if (sixCombine) {
-      const p = partnerOf(sixCombine);
-      out.push({ ...base, status: "undetermined", reason: "otherRelation", dualUse: false, partner: p,
-        lineZh: `${who}到：与${at(p.position, p.char, "branch")}${sixCombine.name}——食伤生财这一路待定` });
+    } else if (sixCombine || hidden) {
+      // 地支食伤与原局六合、暗合（依主体系口径：地支六合与天干五合同理，暗合即藏干的五合）：
+      // 六合先按巳申、午未、卯戌的力量判——化掉、制住的照那个结果；相当的再比照天干看合住的是什么
+      const fx = sixCombine?.combineEffect;
+      const p = sixCombine ? partnerOf(sixCombine) : (() => {
+        const m = hidden!.members.find((x) => isNatalPosition(x.position))!;
+        const idx = hidden!.members.indexOf(m);
+        const pair = hidden!.stemPairs[0]!;
+        const natalStem = idx === 0 ? pair.a.stem : pair.b.stem;
+        return { position: m.position as NatalPos, char: m.char, tenGod: tenGod(dm, natalStem) as TenGod | "日主" };
+      })();
+      const rel = `与${at(p.position, p.char, "branch")}${sixCombine ? "六合" : "暗合"}`;
+      const gone = (fx === "siBecomesMetal" && c.char === "巳") || fx === "ashes" || (fx === "siControlsShen" && c.char === "申");
+      if (gone) {
+        const why = fx === "ashes" ? "午未合化成灰" : fx === "siBecomesMetal" ? "申旺，巳随金走" : "巳火旺，申受制（制不绝）";
+        out.push({ ...base, status: "blocked", reason: "otherRelation", dualUse: false, hurt: "heavy", partner: p,
+          lineZh: `${who}到：${rel}，${why}——这一路生财受伤重，得不到` });
+      } else if (p.tenGod !== "日主" && isSeal(p.tenGod)) {
+        out.push({ ...base, status: "blocked", reason: "combinedBySeal", dualUse: false, partner: p,
+          lineZh: `${who}到：${rel}，被${p.tenGod}合住——这一年本事用在正路、受规矩管着，这一路财来得慢` });
+      } else if (p.tenGod !== "日主" && isOfficer(p.tenGod)) {
+        out.push({ ...base, status: "counts", reason: "combinesOfficer", dualUse: true, partner: p,
+          lineZh: `${who}到：${rel}，合的是${p.tenGod}，食伤合官，同时生财，一格两用——算食伤生财` });
+      } else if (p.tenGod !== "日主" && isWealth(p.tenGod)) {
+        out.push({ ...base, status: "counts", reason: "clear", dualUse: false, partner: p,
+          lineZh: `${who}到：${rel}，合到的是${p.tenGod}——照食伤得财论` });
+      } else {
+        out.push({ ...base, status: "undetermined", reason: "otherRelation", dualUse: false, partner: p,
+          lineZh: `${who}到：${rel}——食伤生财这一路待定` });
+      }
     } else {
       out.push({ ...base, status: "counts", reason: "clear", dualUse: false, lineZh: `${who}到：没有被原局的字穿坏——算食伤生财` });
     }

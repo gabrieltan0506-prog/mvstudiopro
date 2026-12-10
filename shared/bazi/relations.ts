@@ -373,7 +373,12 @@ export interface BranchRelation {
 export type DestructionSeverity = "heavy" | "normal";
 
 /** 卯戌六合的作用（见 {@link BranchRelation.combineEffect}） */
-export type CombineEffect = "fireBoost" | "woodControlsEarth" | "pending";
+export type CombineEffect =
+  | "fireBoost" | "woodControlsEarth" | "pending"
+  /** 巳申：巳火悬殊旺，制申（制不绝） / 申金悬殊旺，巳随金走（化金） / 相当，合则得到 */
+  | "siControlsShen" | "siBecomesMetal" | "balancedCombine"
+  /** 午未：午火悬殊旺，化成灰（两边都没了） / 未悬殊大，未让午火更热 / 相当，午生未 */
+  | "ashes" | "weiHeatsWu" | "wuFeedsWei";
 
 const BASIS_MAO_XU = "卯戌合不论化：卯弱时给戌中之火添力（戌为火炉、卯为柴，与寅戌拱出午火同效），卯旺时按木克土论；卯戌合基本不论闭库（按主体系取法，负责人确认）";
 
@@ -394,6 +399,28 @@ export function maoXuCombineEffect(
     : effect === "woodControlsEarth" ? `卯旺（${range}），按木克土论，不添火`
       : `卯的强弱比不出来（${range}），添火与否判不了`;
   return { effect, force: { mao: { lo: fm.lo, hi: fm.hi }, xu: { lo: fx.lo, hi: fx.hi }, k, result: r }, noteZh };
+}
+
+
+/**
+ * 巳申、午未六合（1.11.0 起，依主体系口径）：先比两边力量（地支本位口径，{@link isLopsided} 判悬殊）。
+ * - 巳申：巳一方悬殊 → 巳以火制申，制不绝（申中壬护申）；申一方悬殊 → 巳随金走（化金，只此一种论化）；相当 → 合则得到，不化不制。
+ * - 午未：午一方悬殊 → 化成灰，午、未两边都没了（未若是财，这一路得不到）；未一方悬殊 → 未让午火更热；相当 → 午生未。
+ */
+export function siShenWuWeiEffect(a: PositionedPillar, b: PositionedPillar, pillars: readonly PositionedPillar[]): { effect: CombineEffect; noteZh: string } {
+  const isSiShen = (a.branch === "巳" || b.branch === "巳");
+  const [x, y] = isSiShen ? (a.branch === "巳" ? [a, b] : [b, a]) : (a.branch === "午" ? [a, b] : [b, a]);
+  const fx = branchPartyForce(x, BRANCH_ELEMENT[x.branch], pillars, [y.position], { combineTransform: false });
+  const fy = branchPartyForce(y, BRANCH_ELEMENT[y.branch], pillars, [x.position], { combineTransform: false });
+  const range = `${x.branch}一方 ${fx.lo}–${fx.hi} 对 ${y.branch}一方 ${fy.lo}–${fy.hi}`;
+  if (isSiShen) {
+    if (isLopsided(fx, fy)) return { effect: "siControlsShen", noteZh: `巳火旺（${range}），制申（制不绝）` };
+    if (isLopsided(fy, fx)) return { effect: "siBecomesMetal", noteZh: `申旺（${range}），巳随金走` };
+    return { effect: "balancedCombine", noteZh: `两边相当（${range}），合则得到，不化不制` };
+  }
+  if (isLopsided(fx, fy)) return { effect: "ashes", noteZh: `午火太旺（${range}），午未合化成灰，两边都没了` };
+  if (isLopsided(fy, fx)) return { effect: "weiHeatsWu", noteZh: `未大（${range}），未让午火更热` };
+  return { effect: "wuFeedsWei", noteZh: `两边相当（${range}），午生未` };
 }
 
 /** 全部关系 */
@@ -517,78 +544,116 @@ export function natalWaterForceLo(pillars: readonly PositionedPillar[]): number 
 }
 
 /**
- * 「旺点一级」的力量门槛（地支本位权重口径：月 50、时 48、年 1、日 1；下界达到此数＝该五行在月支或时支有分量）。
- * 酉戌相见判「戌力大」「原局水旺」都用这一个量度（strength.branchPartyForce / natalWaterForceLo 的下界），不另立数字。
+ * 力量悬殊（特别旺 / 特别弱；依主体系口径，地支本位权重：月 50、时 48、年 1、日 1）：
+ * 强的一方下界含旺点（≥ {@link LOPSIDED_STRONG_MIN}），弱的一方上界只有年、日支（≤ {@link LOPSIDED_WEAK_MAX}）。其余都算相当。
  */
-export const WANG_POINT_FORCE = 40;
+export const LOPSIDED_STRONG_MIN = 48;
+export const LOPSIDED_WEAK_MAX = 2;
+export function isLopsided(strong: { lo: number }, weak: { hi: number }): boolean {
+  return strong.lo >= LOPSIDED_STRONG_MIN && weak.hi <= LOPSIDED_WEAK_MAX;
+}
 
-/** 原局水旺：原局水方力量下界达到旺点一级（natalWaterForceLo，含合化为水的原局地支） */
-function natalWaterWang(pillars: readonly PositionedPillar[]): boolean {
-  return natalWaterForceLo(pillars) >= WANG_POINT_FORCE;
+/** 两党合计（同一个锚字只算一次） */
+function sumParty(anchor: PositionedPillar, a: { lo: number; hi: number }, b: { lo: number; hi: number }, pillars: readonly PositionedPillar[]): { lo: number; hi: number } {
+  void pillars;
+  const self = isNatalPosition(anchor.position) ? (BRANCH_POSITION_WEIGHT_LOCAL[anchor.position as string] ?? 0) : 0;
+  return { lo: a.lo + b.lo - self, hi: a.hi + b.hi - self };
+}
+const BRANCH_POSITION_WEIGHT_LOCAL: Record<string, number> = { year: 1, month: 50, day: 1, hour: 48 };
+
+const isWaterBranch = (b: string) => b === "亥" || b === "子" || b === "辰";
+const isWaterStem = (s: string) => s === "壬" || s === "癸";
+const isFireBranch = (b: string) => b === "巳" || b === "午";
+const isFireStem = (s: string) => s === "丙" || s === "丁";
+
+/** 某柱「旁边」的字：本柱天干，相邻柱（原局）的天干与地支；岁运来的字只看本柱天干 */
+function besideChars(p: PositionedPillar, pillars: readonly PositionedPillar[]): { stems: string[]; branches: string[] } {
+  const stems = [p.stem as string];
+  const branches: string[] = [];
+  if (isNatalPosition(p.position)) {
+    for (const q of pillars) {
+      if (!isNatalPosition(q.position) || q.position === p.position || pillarDistance(p.position, q.position) !== "adjacent") continue;
+      stems.push(q.stem);
+      branches.push(q.branch);
+    }
+  }
+  return { stems, branches };
 }
 
 /**
- * 戌旁有水：原局的戌看相邻柱地支是亥子、或本柱天干是壬癸；岁运来的戌看原局水旺不旺
- * （站长：看戌旁有没有水、原局水旺不旺；原局只是有水而不旺的不算偏寒）。
+ * 岁运的水（依主体系口径）：当令的大运或流年地支是亥、子、丑（走亥子丑＝水旺），或当令的大运天干是壬癸（壬癸运）；
+ * 流年天干壬癸单独不算水年。大运与流年各自只看当令的一半。
  */
-function waterBeside(p: PositionedPillar, pillars: readonly PositionedPillar[]): boolean {
-  const natal = pillars.filter((q) => isNatalPosition(q.position));
-  if (!isNatalPosition(p.position)) return natalWaterWang(pillars);
-  if (p.stem === "壬" || p.stem === "癸") return true;
-  return natal.some((q) => q.position !== p.position && pillarDistance(p.position, q.position) === "adjacent" && (q.branch === "亥" || q.branch === "子"));
+function externalWater(pillars: readonly PositionedPillar[]): boolean {
+  return pillars.some((q) => !isNatalPosition(q.position) && (
+    (branchActive(q) && (q.branch === "亥" || q.branch === "子" || q.branch === "丑"))
+    || (q.position === "luck" && stemActive(q) && isWaterStem(q.stem))));
 }
 
 /**
- * 岁运带火土（戌变燥）：当令的大运或流年地支是巳午未戌，或天干是丙丁；大运不当令的那一半不算。
- * 同一层岁运带亥子（水年、水运）的不算——水旺的年份仍是戌生酉。
+ * 岁运带火土（戌变燥）：除正在判的那一柱之外，当令的大运或流年地支是巳午未戌，或天干是丙丁；大运不当令的那一半不算；
+ * 同年岁运有水（见 externalWater）时不算——水旺的年份仍是戌生酉。
  */
-function externalFireEarth(pillars: readonly PositionedPillar[]): boolean {
-  const ext = pillars.filter((q) => !isNatalPosition(q.position));
-  const water = ext.some((q) => branchActive(q) && (q.branch === "亥" || q.branch === "子"));
-  if (water) return false;
-  return ext.some((q) => (branchActive(q) && (q.branch === "巳" || q.branch === "午" || q.branch === "未" || q.branch === "戌")) || (stemActive(q) && (q.stem === "丙" || q.stem === "丁")));
+function externalFireEarth(pillars: readonly PositionedPillar[], self: PositionedPillar): boolean {
+  if (externalWater(pillars)) return false;
+  return pillars.some((q) => !isNatalPosition(q.position) && q.position !== self.position && (
+    (branchActive(q) && (isFireBranch(q.branch) || q.branch === "未" || q.branch === "戌")) || (stemActive(q) && isFireStem(q.stem))));
 }
 
 /** 原局既燥、戌旁又有水（以水为先）时的说明：原局戌生酉，燥火是隐患 */
 export const YOU_XU_HIDDEN_FIRE_NOTE = "原局以水为先，戌生酉，不论穿；火为隐患：大运流年火土一到，戌变燥，转戌克酉（伤在酉）";
+/** 戌旁有水、不燥：戌生酉 */
+export const YOU_XU_WET_NOTE = "戌旁有水，戌生酉，相生不论穿";
 
 /**
- * 酉戌相见（1.11.0 起，站长 2026-12-06 按主体系分情况；1.10.0 的「盘里水有分量照穿」作废）：
- * ① 金水很旺、酉强戌弱（酉一方力量明显强）→ 酉穿戌，灭戌中之火（伤在戌）；
- * ② 戌旁有水（见 waterBeside）：以水为先，戌生酉，不论穿（notMet）；原局本身又燥（戌力大）的，燥火写成隐患（{@link YOU_XU_HIDDEN_FIRE_NOTE}）；
- *    这一年（这一段）岁运带火土（当令的巳午未戌、丙丁，且不是水年）→ 戌变燥，转戌克酉（holds，reverse，伤在酉）；
- * ③ 戌旁无水、火土燥：戌一方明显强且下界达到旺点一级（{@link WANG_POINT_FORCE}），或岁运带火土 → 戌克酉，按穿论、伤在酉（reverse）；
- * ④ 其余（力量比不出来、戌旁无水）→ 条件待判（pending）。
- * 「贴身（相邻）的水火为先」只在「戌旁」的取法里体现（相邻柱、本柱天干），未再细分远近。
- * 力量按引擎口径：酉一方按金（strength.branchPartyForce），戌一方按库的本五行火（tombPartyForce），倍数 k 缺省 1.5。
+ * 酉戌相见（1.11.0 起，依主体系口径；1.10.0 的「盘里水有分量照穿」与水方门槛作废），由上往下判：
+ * ① 金水悬殊：酉一方（金与原局的水）对戌一方（戌中之火与土）力量悬殊（{@link isLopsided}）→ 酉穿戌，灭戌中之火（伤在戌）；
+ * ② 戌旁有水：本柱天干壬癸，或相邻柱有子、亥、辰、壬、癸（岁运来的戌只看本柱天干），或岁运有水（{@link externalWater}）
+ *    → 以水为先，戌生酉，不论穿（notMet）；戌旁又挨火、或戌一方悬殊（原局既燥又有水）的，燥火写成隐患（{@link YOU_XU_HIDDEN_FIRE_NOTE}）；
+ *    这一年（这一段）岁运带火土（{@link externalFireEarth}，不算正在判的戌自己）→ 戌变燥，转戌克酉（holds，reverse，伤在酉）；
+ * ③ 火土燥：戌旁挨火（本柱天干丙丁，或相邻柱有巳、午、丙、丁；岁运来的戌只看本柱天干），或戌一方对酉一方悬殊，
+ *    或岁运带火土 → 戌克酉，按穿论、伤在酉（reverse）；
+ * ④ 力量相当、旁无水也无火 → 论相生，不穿（notMet）。
  */
 export function youXuCondition(
-  you: PositionedPillar, xu: PositionedPillar, pillars: readonly PositionedPillar[], k: number = DEFAULT_FORCE_RATIO,
+  you: PositionedPillar, xu: PositionedPillar, pillars: readonly PositionedPillar[],
 ): { status: RelationConditionStatus; note: string; reverse?: boolean } {
-  const fy = branchPartyForce(you, "金", pillars, [xu.position]);
-  const fx = tombPartyForce(xu, pillars, [you.position]);
-  const r = compareForce(fy, fx, k);
-  const range = `酉一方 ${fy.lo}–${fy.hi} 对 戌一方 ${fx.lo}–${fx.hi}`;
-  if (r === "A") return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
-  const natalDry = r === "B" && fx.lo >= WANG_POINT_FORCE;
-  const fire = externalFireEarth(pillars);
-  const wet = waterBeside(xu, pillars);
-  if (wet) {
-    if (fire) return { status: "holds", reverse: true, note: `戌旁有水，原局戌生酉；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉（${range}）` };
-    return natalDry ? { status: "notMet", note: YOU_XU_HIDDEN_FIRE_NOTE } : { status: "notMet", note: "戌旁有水，戌生酉，相生不论穿" };
+  const youSide = sumParty(you, branchPartyForce(you, "金", pillars, [xu.position]), branchPartyForce(you, "水", pillars, [xu.position]), pillars);
+  const xuSide = sumParty(xu, tombPartyForce(xu, pillars, [you.position]), branchPartyForce(xu, "土", pillars, [you.position]), pillars);
+  const range = `酉一方 ${youSide.lo}–${youSide.hi} 对 戌一方 ${xuSide.lo}–${xuSide.hi}`;
+  if (isLopsided(youSide, xuSide)) return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
+  const near = besideChars(xu, pillars);
+  const wetBeside = near.stems.some(isWaterStem) || near.branches.some(isWaterBranch);
+  const dry = near.stems.some(isFireStem) || near.branches.some(isFireBranch) || isLopsided(xuSide, youSide);
+  const extWet = externalWater(pillars);
+  const fire = externalFireEarth(pillars, xu);
+  if (wetBeside || extWet) {
+    if (fire) return { status: "holds", reverse: true, note: `戌旁有水，平时戌生酉；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉（${range}）` };
+    if (!wetBeside) return { status: "notMet", note: "岁运走水，戌生酉，相生不论穿" };
+    return dry ? { status: "notMet", note: YOU_XU_HIDDEN_FIRE_NOTE } : { status: "notMet", note: YOU_XU_WET_NOTE };
   }
-  if (natalDry || fire) return { status: "holds", reverse: true, note: `火土燥、戌力大（${range}${fire ? "，岁运带火土" : ""}），戌克酉（论穿），伤在酉` };
-  return { status: "pending", note: `条件待判：力量比不出来（${range}），戌旁无水` };
+  if (dry || fire) return { status: "holds", reverse: true, note: `火土燥（${range}${fire ? "，岁运带火土" : ""}），戌克酉（论穿），伤在酉` };
+  return { status: "notMet", note: `力量相当、旁边无水也无火（${range}），论相生，不穿` };
 }
 
 /**
- * 寅巳相见（1.11.0 起，站长 2026-12-06 按主体系）：平常论木生火，不穿；原局水湿、寅为湿木（寅旁有水）才论穿（holds）。
- * 木火极旺极燥也论穿——门槛未定，不在此判（照不穿论，说明里写明）。大运与流年的字彼此不作用另由 markLuckFlow 处理。
+ * 寅巳相见（1.11.0 起，依主体系口径与站长裁定）：平常论寅木生巳火，不穿；巳永远不穿寅。只有两种情形论寅穿巳（伤在巳）：
+ * - 湿木：寅旁有水（本柱天干或相邻柱有壬、癸、子、亥；岁运来的寅只看本柱天干），且原局的水在月支或时支；
+ * - 极燥：原局的木、火两方都占月支或时支，且原局没有水（天干壬癸、地支亥子都没有）。
+ * 其余论木生火，不穿（notMet）。
  */
 export function yinSiCondition(yin: PositionedPillar, si: PositionedPillar, pillars: readonly PositionedPillar[]): { status: RelationConditionStatus; note: string } {
   void si;
-  if (waterBeside(yin, pillars)) return { status: "holds", note: "寅旁有水，寅为湿木，寅穿巳" };
-  return { status: "notMet", note: "寅不湿，论木生火，不穿（木火极旺极燥才穿，门槛未定）" };
+  const natal = pillars.filter((q) => isNatalPosition(q.position));
+  const near = besideChars(yin, pillars);
+  const wetNear = near.stems.some(isWaterStem) || near.branches.some((b) => b === "亥" || b === "子");
+  const wang = natal.filter((q) => q.position === "month" || q.position === "hour");
+  const waterWang = wang.some((q) => BRANCH_ELEMENT[q.branch] === "水");
+  const hasWater = natal.some((q) => q.branch === "亥" || q.branch === "子" || isWaterStem(q.stem));
+  const veryDry = !hasWater && wang.some((q) => BRANCH_ELEMENT[q.branch] === "木") && wang.some((q) => BRANCH_ELEMENT[q.branch] === "火");
+  if (wetNear && waterWang) return { status: "holds", note: "寅旁有水、水在旺点，寅为湿木，寅穿巳（伤在巳）" };
+  if (veryDry) return { status: "holds", note: "木火都占旺点、原局无水，极燥，寅穿巳（伤在巳）" };
+  return { status: "notMet", note: "寅木生巳火，不穿" };
 }
 
 /** 拱：三合两端拱中神 [字1, 字2, 拱出之中神, 五行]（主体系） */
@@ -794,6 +859,11 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
       for (const [x, y, el] of BRANCH_SIX_COMBINES) {
         if (!samePair(A, B, x, y)) continue;
         const r: BranchRelation = { type: "sixCombine", name: "六合", aliases: ["地支六合"], members, element: el };
+        if (mangpai && (samePair(A, B, "巳", "申") || samePair(A, B, "午", "未"))) {
+          const e = siShenWuWeiEffect(a, b, pillars);
+          r.combineEffect = e.effect;
+          r.conditionNote = e.noteZh;
+        }
         if (mangpai && samePair(A, B, "卯", "戌")) {
           const e = maoXuCombineEffect(A === "卯" ? a : b, A === "卯" ? b : a, pillars);
           r.combineEffect = e.effect;
@@ -947,7 +1017,7 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     if (!luckAnnual && markLuckFlow(r)) return r;
     if (markLuckHalf(r, opts.luckParts)) return r;
     if (r.element && COMBINE_TYPES.indexOf(r.type) >= 0 && r.conditionStatus !== "notMet" && combineTransforms(r, pillars)) {
-      r.actsAsElement = r.element;
+      r.actsAsElement = r.combineEffect === "siBecomesMetal" ? "金" : r.element;
     }
     return r;
   });
@@ -1045,7 +1115,7 @@ export function tripleTransforms(members: ReadonlyArray<{ position: Position; ch
  * - 拱：不论化，照生克论（拱出中神另看拱的条件）。
  */
 export function combineTransforms(r: Pick<BranchRelation, "type" | "members" | "combineEffect">, pillars: readonly PositionedPillar[] = []): boolean {
-  if (r.type === "sixCombine") return r.combineEffect === "fireBoost";
+  if (r.type === "sixCombine") return r.combineEffect === "fireBoost" || r.combineEffect === "siBecomesMetal";
   if (r.type === "tripleCombine") return tripleTransforms(r.members, pillars);
   return false;
 }

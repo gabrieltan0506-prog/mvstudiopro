@@ -3,17 +3,17 @@ import { findNobleGuardians, nobleCombinesOf } from "../../../shared/bazi";
 import { buildMatchChart } from "./index";
 import { carrierLikes, chartLikes, elementPresence, elementWeights, gainToolLikes, nobleLikes, presentIn, strongElements } from "./likes";
 import { FEMALE_A, FEMALE_B, MALE_A, MALE_B, MALE_C } from "./testCharts";
+import { chartOf } from "../../../shared/baziRules/testChart";
 
 describe("喜什么（取自做功）", () => {
-  it("得财工具字 + 承载 + 贵点组（自合得库）取并集，依据逐条带上；五行按字面，不论化", () => {
+  it("得财工具字 + 承载 + 贵点（孤字）取并集，依据逐条带上；自合得库算做功（工具字），不当贵点", () => {
     const c = buildMatchChart(MALE_A); // 戊辰 壬戌 辛酉 辛卯
-    // 月干壬（伤官）自合得库：合住坐下戌，戌中丁（七杀）直接拿到——壬是得官的工具字
+    // 月干壬（伤官）自合得库：合住坐下戌，戌中丁（七杀）直接拿到——壬是得官的工具字（做功）
     expect(gainToolLikes(c).map((r) => `${r.positionZh}${r.char}${r.element}`)).toEqual(["月干壬水", "日支酉金", "时干辛金"]);
     expect(carrierLikes(c).map((r) => `${r.positionZh}${r.char}`)).toEqual(["日支本气酉"]);
-    // 壬戌自合：壬（伤官）合戌中丁（七杀），天干直接得到坐下的官——取被合住的丁（火）
-    expect(nobleLikes(c)).toEqual([{ element: "火", basis: "noble", char: "戌中丁", positionZh: "月柱自合" }]);
-    expect(chartLikes(c).elements).toEqual(chartLikes(c).elements.slice().sort((a, b) => "木火土金水".indexOf(a) - "木火土金水".indexOf(b)));
-    expect(new Set(chartLikes(c).elements)).toEqual(new Set(["水", "火", "金"]));
+    // 不是独阴独阳：没有孤字贵点；自合不当贵点
+    expect(nobleLikes(c)).toEqual([]);
+    expect(chartLikes(c).elements).toEqual(["金", "水"]);
   });
   it("日主本身不当工具；家里没有根、印时才取外面的承载", () => {
     const c = buildMatchChart(MALE_B); // 癸酉 戊午 辛酉 壬辰
@@ -24,11 +24,15 @@ describe("喜什么（取自做功）", () => {
   it("没有贵点组就没有贵点依据", () => {
     expect(nobleLikes(buildMatchChart(FEMALE_B))).toEqual([]);
   });
-  it("合不论化：贵点组取自合得库，不再据化出的五行", () => {
+  it("自合不当贵点：引擎不给贵点组与护神", () => {
     const c = buildMatchChart(MALE_A);
     expect(c.natal.selfCombines.some((s) => s.ganzhi === "壬戌")).toBe(true);
-    expect(nobleCombinesOf(c).map((n) => [n.nobleKind, n.noble.element])).toEqual([["官杀", "火"]]);
-    expect(JSON.stringify(findNobleGuardians(c))).not.toMatch(/化[木火土金水]/);
+    expect(nobleCombinesOf(c)).toEqual([]);
+    expect(findNobleGuardians(c)).toEqual([]);
+  });
+  it("贵点＝独阴独阳的孤字：取孤字的五行", () => {
+    // 甲寅 丙寅 甲午 丙子：不计日主，阳六字，阴只有时支子——孤字子（水）
+    expect(nobleLikes(chartOf(["甲寅", "丙寅", "甲午", "丙子"], "male"))).toEqual([{ element: "水", basis: "noble", char: "子", positionZh: "时支（孤字）" }]);
   });
 });
 

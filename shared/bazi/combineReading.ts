@@ -14,7 +14,8 @@
  *     - 原局的财被岁运的印合：与人合作、共事求财；原局的财被岁运的比劫合：别人来分，不算自己得财；
  *       原局的官杀被岁运的比劫合：得官的机会（比劫只能用合得官）。
  *     - 与日主相合：财来合身，得财的机会，得多少看承载；官杀来合身，得官的机会（女命兼看夫星）。
- *     其余组合不出读法：岁运的官杀来合原局的食伤（待裁定）、食伤来合原局的财等。
+ *     - 原局的食伤被岁运的官杀合（站长裁定）：以得为主——差事找上门、有进账，不等于提拔；本事被差事占住，这一路财来得慢。
+ *     其余组合不出读法：食伤来合原局的财等。
  *
  * 只做确定性识别与固定句式，不含年份断语；合不合、当不当令以关系表的 effective 为准。
  */
@@ -141,7 +142,7 @@ export function natalCombineAffections(chart: {
 
 export type StemCombineReadingKind =
   | "foodOfficer" | "foodSeal" | "sealFood" | "wealthSeal" | "peerTaken"
-  | "sealWealth" | "peerWealth" | "peerOfficer" | "wealthSelf" | "officerSelf";
+  | "sealWealth" | "peerWealth" | "peerOfficer" | "wealthSelf" | "officerSelf" | "officerFood";
 
 export interface StemCombineReading {
   kind: StemCombineReadingKind;
@@ -187,6 +188,11 @@ const READING_TEXT: Record<StemCombineReadingKind, Omit<StemCombineReading, "kin
     tone: "gain",
     goodZh: "得官的机会：比劫只能用合得官",
   },
+  officerFood: {
+    tone: "gain",
+    goodZh: "以得为主：差事找上门、有进账，不等于提拔",
+    cautionZh: "要留意的一面：本事被差事占住，这一路财来得慢",
+  },
   wealthSelf: {
     tone: "gain",
     goodZh: "财来合身，有得财的机会",
@@ -225,6 +231,7 @@ export function stemCombineReading(dm: Stem, comer: Stem, natal: Stem, opts: { n
   if (N === "官杀" && C === "食伤") kind = "foodOfficer";
   else if (N === "印" && C === "食伤") kind = "foodSeal";
   else if (N === "食伤" && C === "印") kind = "sealFood";
+  else if (N === "食伤" && C === "官杀") kind = "officerFood";
   else if (N === "印" && C === "财") kind = "wealthSeal";
   else if (N === "比劫" && C === "官杀") kind = "peerTaken";
   else if (N === "财" && C === "印") kind = "sealWealth";
@@ -292,8 +299,8 @@ export interface YearStemClashReading {
 /**
  * 岁运天干的食伤去冲原局天干（站长定向，按主体系：天干四冲就是克）：食伤是克的一方，本身不写受伤；
  * 按被冲那个字的十神出读法——七杀：食伤制杀，做功；正官：和上司、伴侣的想法与相处需要磨合，食伤后续生财、生官的另有转圜。
- * 被冲那个字的受伤程度：原局有字合住来的食伤（如乙合庚：庚被合住、冲力被牵走；乙庚合本身照岁运相合的读法另出），或有被冲之字所生、能制来者的字（护卫，如甲所生的丙丁制庚；
- * 四干与四支本气中有即算，藏干只护自己的地支）→「受伤轻」；都没有 →「受伤重」。
+ * 被冲那个字的受伤程度：原局有字合住来的食伤（如乙合庚：庚被合住、冲力被牵走；乙庚合本身照岁运相合的读法另出），或有被冲之字所生、能制来者的天干（护卫，如甲所生的丙丁制庚；
+ * 只认天干，藏干与地支只护自己的地支）→「受伤轻」；都没有 →「受伤重」。
  * 被冲的是日主或不是官杀的不出（食伤所克只会是官杀）。
  */
 export function yearStemClashReadings(
@@ -318,9 +325,8 @@ export function yearStemClashReadings(
     for (const p of NATAL) {
       const st = chart.pillars[p].stem;
       if (p !== n.position && isCombinePair(st, c.char as Stem)) guards.push(`${POS_ZH[p]}干${st}合住${c.char}`);
-      // 护卫：被冲之字所生、又能制来者的字（四干、四支本气）
-      const cand: Array<[string, Element]> = [[`${POS_ZH[p]}干${st}`, STEM_ELEMENT[st]], [`${POS_ZH[p]}支${chart.pillars[p].branch}`, BRANCH_ELEMENT[chart.pillars[p].branch]]];
-      for (const [zh, el] of cand) if (generates(natalEl, el) && controls(el, comerEl) && !guards.some((g) => g.startsWith(zh))) guards.push(`${zh}制${c.char}`);
+      // 护卫：被冲之字所生、又能制来者的天干（站长定向：甲所生的丙丁；藏干、地支只护自己的地支，不护天干）
+      if (generates(natalEl, STEM_ELEMENT[st]) && controls(STEM_ELEMENT[st], comerEl)) guards.push(`${POS_ZH[p]}干${st}制${c.char}`);
     }
     const head = `${POS_ZH[c.position]}干${c.char}（${gc}）冲${POS_ZH[n.position]}干${n.char}（${gn}）`;
     const read = gn === "七杀" ? `${gc}制杀，做功`

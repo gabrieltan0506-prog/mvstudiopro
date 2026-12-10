@@ -2,7 +2,7 @@
  * 合化按化出的五行看（1.7.0，站长 2026-12-04 定案）：力量计算与关系标注。夹具全部为自编四柱（虚构）。
  */
 import { describe, expect, it } from "vitest";
-import { detectBranchRelations, type BranchRelation, type PositionedPillar } from "./relations";
+import { detectBranchRelations, isLopsided, type BranchRelation, type PositionedPillar } from "./relations";
 import { branchPartyForce, combinePairs, tombPartyForce } from "./strength";
 
 const P = (position: string, gz: string): PositionedPillar => ({ position, stem: gz[0] as never, branch: gz[1] as never });
@@ -106,5 +106,28 @@ describe("合化按化出的五行看：关系标注", () => {
     expect(r.actsAsElement).toBeUndefined();
     const n = rel(detectBranchRelations(natal("庚申", "甲午", "戊辰", "丙寅")), "archCombine", "申辰")!;
     expect([n.conditionStatus, n.actsAsElement]).toEqual(["holds", undefined]);
+  });
+});
+
+describe("巳申、午未六合：先比力量，悬殊才制 / 化（依主体系口径）", () => {
+  const six = (gz: string[]) => detectBranchRelations(natal(...gz)).filter((r) => r.type === "sixCombine");
+  it("悬殊＝强方下界含旺点（≥48）、弱方上界只有年日支（≤2）", () => {
+    expect(isLopsided({ lo: 50 }, { hi: 1 })).toBe(true);
+    expect(isLopsided({ lo: 50 }, { hi: 48 })).toBe(false);
+    expect(isLopsided({ lo: 40 }, { hi: 1 })).toBe(false);
+  });
+  it("巳申：申悬殊旺，巳随金走（按金论）；巳悬殊旺，制申不绝；相当，合则得到", () => {
+    const metal = six(["庚申", "庚申", "丁巳", "庚子"]).find((r) => r.members.some((m) => m.position === "month"))!;
+    expect([metal.combineEffect, metal.actsAsElement]).toEqual(["siBecomesMetal", "金"]);
+    const n = natal("庚申", "庚申", "丁巳", "庚子");
+    expect(via(branchPartyForce(n[1], "金", n))).toContain("day巳");
+    const fire = six(["甲申", "丁巳", "庚子", "庚辰"])[0]!;
+    expect([fire.combineEffect, fire.actsAsElement]).toEqual(["siControlsShen", undefined]);
+    expect(fire.conditionNote).toContain("制申（制不绝）");
+    expect(six(["丁巳", "丙午", "丁巳", "庚申"])[0]!.combineEffect).toBe("balancedCombine");
+  });
+  it("午未：午悬殊旺化成灰；未悬殊大，未让午火更热；相当，午生未", () => {
+    expect(six(["丙午", "丙午", "丁未", "壬子"]).find((r) => r.members.some((m) => m.position === "month"))!.combineEffect).toBe("ashes");
+    expect(six(["甲子", "辛未", "丙午", "壬子"])[0]!.combineEffect).toBe("weiHeatsWu");
   });
 });

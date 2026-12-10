@@ -457,7 +457,7 @@ function maoXuBoostsOf(all: readonly PositionedPillar[]): Map<Position, RootComb
       const mao = pillars[j];
       if (j === i || mao.branch !== "卯") continue;
       if (!isDistanceEffective(pillarDistance(mao.position, xu.position))) continue;
-      const e = maoXuCombineEffect(mao, xu, pillars).effect;
+      const e = maoXuCombineEffect(mao, xu, pillars).effect as "fireBoost" | "woodControlsEarth" | "pending";
       if (e === "woodControlsEarth") continue;
       const list = out.get(xu.position) ?? [];
       list.push({ relation: "卯戌合", by: mao.position, effect: e });

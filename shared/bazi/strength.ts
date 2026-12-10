@@ -18,7 +18,7 @@
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
 import {
-  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance, tripleTransforms,
+  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance, siShenWuWeiEffect, tripleTransforms,
   type ArchMode, type Position, type PositionedPillar,
 } from "./relations";
 
@@ -128,6 +128,10 @@ const WANG: readonly Position[] = ["month", "hour"];
 function combinePairActs(
   p: PositionedPillar, q: PositionedPillar, element: Element, pillars: readonly PositionedPillar[], k: number, archMode: ArchMode = DEFAULT_ARCH_MODE,
 ): boolean {
+  // 巳申：申金悬殊旺时巳随金走（依主体系口径，只此一种六合论化，按金算）
+  if (element === "金" && ((p.branch === "巳" && q.branch === "申") || (p.branch === "申" && q.branch === "巳")) && isDistanceEffective(pillarDistance(p.position, q.position))) {
+    return siShenWuWeiEffect(p, q, pillars).effect === "siBecomesMetal";
+  }
   const pairs = combinePairs().filter(([x, y, el]) => el === element && ((p.branch === x && q.branch === y) || (p.branch === y && q.branch === x)));
   if (!pairs.length) return false;
   const d = pillarDistance(p.position, q.position);

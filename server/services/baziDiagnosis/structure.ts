@@ -33,6 +33,7 @@ import {
   natalBalancedRelations,
   BALANCED_NOTE_ZH,
   YOU_XU_HIDDEN_FIRE_NOTE,
+  YOU_XU_WET_NOTE,
   STEM_ELEMENT,
   tenGod,
   yangRenOf,
@@ -271,7 +272,7 @@ function stemWithElementZh(dm: Stem, stem: Stem, isDayMaster = false, extra?: st
 function hiddenCombineRow(h: HiddenCombine, dm: Stem): BaziStructureRow {
   const positions = h.members.map((m) => m.position);
   const [m0, m1] = h.members;
-  const note = h.stemPairs.map((p) => `${m0!.char}中${stemWithElementZh(dm, p.a.stem, false, p.a.role)}合${m1!.char}中${stemWithElementZh(dm, p.b.stem, false, p.b.role)}`).join("；");
+  const note = `${h.stemPairs.map((p) => `${m0!.char}中${stemWithElementZh(dm, p.a.stem, false, p.a.role)}合${m1!.char}中${stemWithElementZh(dm, p.b.stem, false, p.b.role)}`).join("；")}，合则有情`;
   // 子巳不相邻（站长 2026-12-04 定案）：暗合不作确定事实，可能论子克巳
   const statusZh = h.conditionStatus === "pending" ? "不相邻，暗合待定（或论子克巳）" : "—";
   return { labelZh: hiddenCombineLabelZh(h), membersZh: membersZh(h.members, "branch"), sideZh: sideZh(positions), distanceZh: natalDistanceZh(positions), statusZh, noteZh: h.conditionStatus === "pending" ? `${note}；${h.tentativeControl?.noteZh ?? ""}` : note };
@@ -400,11 +401,12 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const isBalanced = (r: BranchRelation) => balanced.some((b) => b.type === r.type && r.members.length === 2
     && r.members.every((m) => m.position === b.a.position || m.position === b.b.position));
   // 原局酉戌「以水为先、火为隐患」：原局不穿（notMet），但要列出来写清隐患（站长定向）
-  const hiddenFire = (r: BranchRelation) => r.type === "harm" && r.conditionNote === YOU_XU_HIDDEN_FIRE_NOTE;
+  const hiddenFire = (r: BranchRelation) => r.type === "harm" && (r.conditionNote === YOU_XU_HIDDEN_FIRE_NOTE || r.conditionNote === YOU_XU_WET_NOTE);
   const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && (acting(r) || hiddenFire(r))).map((r) => {
     if (hiddenFire(r)) {
       const row = relationRow(r, "branch");
-      return { ...row, labelZh: "酉戌相见", statusZh: "原局戌生酉", noteZh: "以水为先，原局不穿；火为隐患：大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" };
+      const dry = r.conditionNote === YOU_XU_HIDDEN_FIRE_NOTE;
+      return { ...row, labelZh: "酉戌相见", statusZh: "原局戌生酉", noteZh: dry ? "以水为先，原局不穿；火为隐患：大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" : "戌旁有水，原局不穿；大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" };
     }
     const row = relationRow(r, "branch");
     return isBalanced(r) ? { ...row, noteZh: row.noteZh ? `${row.noteZh}；${BALANCED_NOTE_ZH}` : BALANCED_NOTE_ZH } : row;

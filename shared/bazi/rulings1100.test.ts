@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Branch, Stem } from "./constants";
 import {
-  STEM_GAP_NOTE, detectBranchRelations, detectStemRelations, natalWaterForceLo,
+  STEM_GAP_NOTE, YOU_XU_HIDDEN_FIRE_NOTE, detectBranchRelations, detectStemRelations, natalWaterForceLo,
   type PositionedPillar,
 } from "./relations";
 
@@ -85,9 +85,29 @@ describe("酉戌相见：按三种情况判（1.11.0 起，「水有分量照穿
     expect([day.conditionStatus, day.effective]).toEqual(["notMet", false]);
     expect(day.conditionNote).toContain("戌生酉");
   });
-  it("力量比不出来、戌旁无水：条件待判", () => {
-    const [r] = youXu(natal("甲寅", "癸酉", "丙戌", "丙午"));
-    expect(r!.conditionStatus).toBe("pending");
+  it("戌旁挨火（相邻柱午）：戌克酉，伤在酉；力量相当、旁边无水也无火：论相生，不穿", () => {
+    const [r] = youXu(natal("甲寅", "乙酉", "丙戌", "丙午"));
+    expect([r!.conditionStatus, r!.from, r!.to]).toEqual(["holds", "day", "month"]);
+    // 戌旁既有水（月干癸）又挨火（时支午）：以水为先，原局戌生酉，火为隐患
+    const [w] = youXu(natal("甲寅", "癸酉", "丙戌", "丙午"));
+    expect([w!.conditionStatus, w!.conditionNote]).toEqual(["notMet", YOU_XU_HIDDEN_FIRE_NOTE]);
+    const [q] = youXu(natal("甲寅", "癸酉", "甲戌", "甲寅"));
+    expect([q!.conditionStatus, q!.effective]).toEqual(["notMet", false]);
+  });
+
+  it("岁运来的戌：不把戌自己算火土；金水悬殊时酉穿戌，原局水只是有而不悬殊时论相生", () => {
+    // 原局水旺（子在月、时）：流年庚戌、壬戌——金水悬殊，酉穿戌（不因戌自己是燥土而判戌克酉）
+    for (const gz of ["庚戌", "壬戌"]) {
+      const [r] = youXu([...natal("丙午", "壬子", "乙酉", "丙子"), P("annual", gz)]);
+      expect([r!.conditionStatus, r!.to]).toEqual(["holds", "annual"]);
+      expect(r!.conditionNote).toContain("酉穿戌");
+    }
+    // 原局水不旺：流年庚戌，旁边无水无火，论相生
+    const [n] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "庚戌")]);
+    expect(n!.conditionStatus).toBe("notMet");
+    // 流年丙戌：本柱天干丙，戌挨火，戌克酉
+    const [d] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "丙戌")]);
+    expect([d!.conditionStatus, d!.to]).toEqual(["holds", "day"]);
   });
   it("原局既燥、戌旁又有水：以水为先，原局戌生酉，火为隐患；岁运火土到转戌克酉；大运不当令的一半、水年不算", () => {
     const P2 = (position: string, gz: string, only?: "stem" | "branch"): PositionedPillar => ({ ...P(position, gz), ...(only ? { only } : {}) });

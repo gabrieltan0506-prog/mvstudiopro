@@ -31,6 +31,7 @@ import { natalCombinedElements, tenGodsOfElement, type CombinedElement } from ".
 import { yearStemCombineReadings } from "../bazi/combineReading";
 import { foodWealthArrivals } from "../bazi/foodWealth";
 import type { BaziCharSelector, BaziFactContext } from "./types";
+import type { CombineEffect } from "../bazi/relations";
 
 // ---------------- 基础类型与参数 schema ----------------
 
@@ -380,7 +381,7 @@ interface AnyRel {
   /** 有条件关系（引擎 1.4.0 起：相破 / 有条件相穿 / 拱）的判定；pending 按「判不了」计 */
   conditionStatus?: "holds" | "pending" | "notMet";
   /** 卯戌六合的作用（引擎 1.6.0 起） */
-  combineEffect?: "fireBoost" | "woodControlsEarth" | "pending";
+  combineEffect?: CombineEffect;
   /** 合化按化出的五行看（引擎 1.7.0 起） */
   actsAsElement?: Element;
   /** 卯午破的轻重（引擎 1.7.0 起） */
@@ -1956,10 +1957,10 @@ const foodWealthArrival = def({
 
 const stemCombineReadingPred = def({
   name: "stemCombineReading",
-  descriptionZh: "岁运天干来合原局天干的读法（逐年；合不论化，只看原局被合的字与来的字的十神）：foodOfficer 原局官杀被食伤合（有得，不等于提拔）；foodSeal 原局的印被食伤合（好坏两面都写，不写印被合走）；sealFood 原局的食伤被印合（好的一面为主，两面都写）；wealthSeal 原局的印被财合（不利）；peerTaken 原局比劫被官杀合（不利）；sealWealth 原局的财被印合（合作求财）；peerWealth 原局的财被比劫合（别人来分）；peerOfficer 原局官杀被比劫合（得官的机会）；wealthSelf / officerSelf 财、官杀来合日主。其余组合不出",
-  argsZh: "kinds: (foodOfficer | foodSeal | sealFood | wealthSeal | peerTaken | sealWealth | peerWealth | peerOfficer | wealthSelf | officerSelf)[]；layers?: (luck | annual)[]（来的字在哪一层）；natalPositions?: 原局位置[]（被合的原局天干）；min?=1",
+  descriptionZh: "岁运天干来合原局天干的读法（逐年；合不论化，只看原局被合的字与来的字的十神）：foodOfficer 原局官杀被食伤合（有得，不等于提拔）；foodSeal 原局的印被食伤合（好坏两面都写，不写印被合走）；sealFood 原局的食伤被印合（好的一面为主，两面都写）；wealthSeal 原局的印被财合（不利）；peerTaken 原局比劫被官杀合（不利）；sealWealth 原局的财被印合（合作求财）；peerWealth 原局的财被比劫合（别人来分）；peerOfficer 原局官杀被比劫合（得官的机会）；wealthSelf / officerSelf 财、官杀来合日主；officerFood 原局食伤被官杀合（以得为主）。其余组合不出",
+  argsZh: "kinds: (foodOfficer | foodSeal | sealFood | wealthSeal | peerTaken | sealWealth | peerWealth | peerOfficer | wealthSelf | officerSelf | officerFood)[]；layers?: (luck | annual)[]（来的字在哪一层）；natalPositions?: 原局位置[]（被合的原局天干）；min?=1",
   schema: z.strictObject({
-    kinds: z.array(z.enum(["foodOfficer", "foodSeal", "sealFood", "wealthSeal", "peerTaken", "sealWealth", "peerWealth", "peerOfficer", "wealthSelf", "officerSelf"])).min(1),
+    kinds: z.array(z.enum(["foodOfficer", "foodSeal", "sealFood", "wealthSeal", "peerTaken", "sealWealth", "peerWealth", "peerOfficer", "wealthSelf", "officerSelf", "officerFood"])).min(1),
     layers: z.array(z.enum(["luck", "annual"])).min(1).optional(),
     natalPositions: z.array(natalPosEnum).min(1).optional(),
     min: count.optional(),
