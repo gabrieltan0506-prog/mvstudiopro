@@ -9,6 +9,10 @@
  *    另外「寅卯辰会」这类没带三 / 半字的写法，同一句又写成势、旺、集中、连成一片、进账、开销大、破财、增力这类说法
  *    （前面没有否定）的，也判为同一类（sanhuiBoostMentions）。
  *
+ * 四、合不论化（1.11.0 起）：自合、天干五合写成化出某五行（「丙辛合化水」「某某自合化出财」）的句子判为写了不该写的；
+ *    地支的合不在此列。
+ * 五、不写空亡（1.11.0 起）：出现空亡、旬空、某支落空这类说法的句子判为写了不该写的（「计划落空」这类平常话不算）。
+ *
  * 处理方式同「无出处的干支关系」：剔掉那一句；整段剔空时由调用方判写坏、带原因重写。
  */
 import * as baziEngine from "../../../shared/bazi";
@@ -175,15 +179,46 @@ export function sanhuiBoostMentions(text: string): string[] {
   return out.filter((x, i) => out.indexOf(x) === i);
 }
 
+const STEM_CLASS = "[甲乙丙丁戊己庚辛壬癸]";
+/** 自合、天干五合论化的写法（地支的合不查） */
+const STEM_TRANSFORM_RES: readonly RegExp[] = [
+  new RegExp(`${STEM_CLASS}(?:与|和|跟|、)?${STEM_CLASS}(?:相合|自合|合)?(?:而)?化(?:出|成|为|作)?了?[木火土金水]`, "g"),
+  new RegExp(`${STEM_CLASS}(?:与|和|跟|、)?${STEM_CLASS}(?:相合|合)[^。；;！!？?\n]{0,8}化(?:出|成|为|作)了?[木火土金水财官印]`, "g"),
+  /自合[^。；;！!？?\n]{0,12}化(?:出|成|为|作)?了?[木火土金水财官印]/g,
+];
+
+/** 正文里把自合、天干五合写成化出某五行的说法（去重；空数组表示没有） */
+export function stemTransformMentions(text: string): string[] {
+  const plain = plainOf(text);
+  const out: string[] = [];
+  for (const re of STEM_TRANSFORM_RES) for (const m of Array.from(plain.match(new RegExp(re.source, "g")) ?? [])) out.push(m);
+  return out.filter((x, i) => out.indexOf(x) === i);
+}
+
+/** 空亡一类的说法：空亡、旬空、某支落空、填实空亡（「计划落空」这类平常话不在内） */
+/**
+ * 「未」也是否定词（「计划未落空」「钱未落空」是平常话）：单独的「未」后面要带支 / 位 / 字才算地支；
+ * 「早年虚」（站长 2026-12-06 点名的空亡说法）单独出现也算。「虚透，等大运或流年填实」不在此列。
+ */
+const VOID_WORD_RE = /空亡|旬空|早年虚(?![度弱荣化])|[子丑寅卯辰巳午申酉戌亥](?:支|位|字)?(?:又|也|正|恰)?落空|未(?:支|位|字)(?:又|也|正|恰)?落空|[年月日时](?:支|柱)[子丑寅卯辰巳午未申酉戌亥]?(?:又|也|正|恰)?落空|填实空|填空亡/g;
+
+/** 正文里出现的空亡一类说法（去重；空数组表示没有） */
+export function voidMentions(text: string): string[] {
+  const out: string[] = Array.from(plainOf(text).match(VOID_WORD_RE) ?? []);
+  return out.filter((x, i) => out.indexOf(x) === i);
+}
+
 export interface WorkingFacts { natalStems?: readonly string[]; falseGains?: readonly FalseGain[] }
 
-/** 这段话里三道校验查出的问题（空数组表示没有）；三会、半会一道不依赖盘面，一律查 */
+/** 这段话里各道校验查出的问题（空数组表示没有）；三会半会、合不论化、空亡三道不依赖盘面，一律查 */
 export function workingMentions(text: string, facts: WorkingFacts): string[] {
   return [
     ...(facts.natalStems ? stemHopMentions(text, facts.natalStems).map((x) => `${x}（隔柱，只论象）`) : []),
     ...(facts.falseGains ? falseGainMentions(text, facts.falseGains).map((x) => `${x}（这条途径不成立）`) : []),
     ...sanhuiWordMentions(text).map((x) => `${x}（报告不写三会、半会）`),
     ...sanhuiBoostMentions(text).map((x) => `${x}（报告不写三会、半会）`),
+    ...stemTransformMentions(text).map((x) => `${x}（合不论化，只写谁合谁）`),
+    ...voidMentions(text).map((x) => `${x}（报告不写空亡）`),
   ];
 }
 

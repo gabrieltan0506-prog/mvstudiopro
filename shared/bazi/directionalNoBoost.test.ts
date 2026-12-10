@@ -28,20 +28,21 @@ describe("力量：三会到齐不加分", () => {
     const hui = rs.filter((r) => r.type === "directionalCombine" || r.type === "halfDirectional");
     expect(hui.some((r) => r.type === "directionalCombine")).toBe(true);
     expect(hui.every((r) => r.actsAsElement === undefined)).toBe(true);
-    const san = detectBranchRelations(natal("甲申", "丙子", "戊辰", "庚午")).find((r) => r.type === "tripleCombine")!;
+    // 中神子在月支、三字不受冲穿：化（时支不放午，免得午冲子干扰）
+    const san = detectBranchRelations(natal("甲申", "丙子", "戊辰", "庚辰")).find((r) => r.type === "tripleCombine")!;
     expect(san.actsAsElement).toBe("水");
   });
 });
 
 describe("三会不挡穿：申酉戌到齐，酉戌照原有条件论", () => {
-  it("盘里水有分量：酉戌照穿论（与不成三会的同类盘一致）", () => {
+  it("金水旺：酉穿戌（与不成三会的同类盘一致）", () => {
     const withHui = detectBranchRelations(natal("甲申", "癸酉", "丙戌", "壬子")).find((r) => r.type === "harm")!;
     const without = detectBranchRelations(natal("甲寅", "癸酉", "丙戌", "壬子")).find((r) => r.type === "harm")!;
     expect(withHui.members.map((m) => m.char).sort().join("")).toBe(["酉", "戌"].sort().join(""));
     expect(withHui.conditionStatus).toBe("holds");
     expect(withHui.conditionStatus).toBe(without.conditionStatus);
   });
-  it("水没分量：照旧条件待判，三会不改它", () => {
+  it("力量比不出来：照旧条件待判，三会不改它", () => {
     const withHui = detectBranchRelations(natal("甲申", "癸酉", "丙戌", "丙午")).find((r) => r.type === "harm")!;
     const without = detectBranchRelations(natal("甲寅", "癸酉", "丙戌", "丙午")).find((r) => r.type === "harm")!;
     expect(withHui.conditionStatus).toBe(without.conditionStatus);

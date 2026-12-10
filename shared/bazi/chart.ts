@@ -173,7 +173,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.10.2";
+export const ENGINE_VERSION = "bazi-engine/1.11.0";
 
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 

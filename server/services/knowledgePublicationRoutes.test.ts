@@ -999,12 +999,12 @@ describe('篇幅预算写进输出合同：超页算写坏切下一跳，三跳�
   expect(f.storage.get('test/0/route-glm-evolink.json').budgetOverflow[0].excess).toBeGreaterThan(0);
   f.deps.fetch.mockClear();await invokeKnowledgePublicationRoutes(f.request,f.evidence,f.deps);expect(f.deps.fetch).not.toHaveBeenCalled();
  });
- it('三跳（GLM@EvoLink→GLM@OR→DeepSeek）都超出：不再购买第四次，取超出最少的一份并标 budgetFallback 交压缩',async()=>{
+ it('三跳（FlashX@EvoLink→FlashX@OR→GLM 5.4@EvoLink，12-09 起不接 DeepSeek）都超出：不再购买第四次，取超出最少的一份并标 budgetFallback 交压缩',async()=>{
   const {f,limit}=setup([40,12,30]);
   const out=JSON.parse((await invokeKnowledgePublicationRoutes(f.request,f.evidence,f.deps)).text);
   expect(f.deps.fetch).toHaveBeenCalledTimes(3);
   expect(out.budgetFallback.route).toBe('glm-openrouter');
-  expect(out.budgetFallback.hops).toEqual(['glm:evolink','glm:openrouter','deepseek:evolink']);
+  expect(out.budgetFallback.hops).toEqual(['glm:evolink','glm:openrouter','glm54:evolink']);
   const page=JSON.parse(out.candidates[0].content.parts[0].text).pages[0];
   expect(knowledgeAnswerBudgetOverflow({pages:[page]},[{id:page.id,headline:'水循环',maxChars:limit+5}])[0].excess).toBe(12);
   f.deps.fetch.mockClear();await invokeKnowledgePublicationRoutes(f.request,f.evidence,f.deps);expect(f.deps.fetch).not.toHaveBeenCalled();
@@ -1059,14 +1059,13 @@ describe('篇幅容差 B：超出 ≤15% 收下转压缩，>15% 才切下一跳�
 });
 
 describe("统稿/排版首发轮转仍覆盖三跳（1111）", () => {
-  it("GLM 族从任一通道首发都覆盖 GLM 两通道与 DeepSeek 兜底", async () => {
-    const { knowledgePublicationRoutesForChannel } = await import("./knowledgeModelCapabilities");
+  it("GLM 族（12-09）：FlashX 从任一通道首发（负载分流）→ 另一通道 → GLM 5.4 两通道，不接 DeepSeek", async () => {
+    const { knowledgePlannedRoutes } = await import("./knowledgePublicationRoutes");
     for (const channel of ["evolink", "openrouter"] as const) {
-      const routes = knowledgePublicationRoutesForChannel(channel);
-      const glmFirst = [...routes.filter(r => r.id.startsWith("glm-")), ...routes.filter(r => !r.id.startsWith("glm-"))];
-      const hops = Array.from(new Set(glmFirst.map(r => `${r.id.startsWith("glm-") ? "glm" : "deepseek"}@${r.channel}`)));
-      expect(hops[0]).toBe(`glm@${channel}`);
-      expect(hops).toEqual(expect.arrayContaining(["glm@evolink", "glm@openrouter", "deepseek@evolink", "deepseek@openrouter"]));
+      const routes = knowledgePlannedRoutes({ executionFamily: "glm", executionChannel: channel });
+      const hops = Array.from(new Set(routes.map(r => `${r.id.startsWith("glm54-") ? "glm54" : r.id.startsWith("glm-") ? "glm" : "deepseek"}@${r.channel}`)));
+      const other = channel === "evolink" ? "openrouter" : "evolink";
+      expect(hops).toEqual([`glm@${channel}`, `glm@${other}`, "glm54@evolink", "glm54@openrouter"]);
     }
   });
 });
@@ -1101,10 +1100,10 @@ describe('1111 失败处理：同通道重试 → 同模型换路由 → 换模�
     });
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps)).text);
     expect(f.deps.fetch).toHaveBeenCalledTimes(9);
-    expect(out.gateway).toBe('evolink');
+    expect(out.gateway).toBe('glm54-evolink');
     expect((f.deps.sleep.mock.calls as unknown as [number][]).map(c => c[0])).toEqual([2000, 5000, 10000, 2000, 5000, 10000]);
-    expect(out.routeSummary).toEqual({ final: 'evolink', hop: 'deepseek:evolink', attempts: { 'glm:evolink': 4, 'glm:openrouter': 4, 'deepseek:evolink': 1 } });
-    expect(f.storage.get('test/0/accepted.json').routeSummary.final).toBe('evolink');
+    expect(out.routeSummary).toEqual({ final: 'glm54-evolink', hop: 'glm54:evolink', attempts: { 'glm:evolink': 4, 'glm:openrouter': 4, 'glm54:evolink': 1 } });
+    expect(f.storage.get('test/0/accepted.json').routeSummary.final).toBe('glm54-evolink');
     expect(f.logs.filter(l => l.includes('reason=rate_limited') && l.includes('next=switch_hop'))).toHaveLength(2);
     expect(f.logs.join('\n')).not.toMatch(/https?:|gs:\/\/|test-key|水循环/);
   });
@@ -1325,7 +1324,7 @@ describe('1111 失败处理：同通道重试 → 同模型换路由 → 换模�
     const f = glm();
     f.deps.fetch.mockResolvedValueOnce(status(402, {}, '{"error":{"message":"Insufficient credits"}}')).mockResolvedValueOnce(status(403, {}, '{"error":{"message":"Key limit exceeded","metadata":{"limit_source":"openrouter_key_limit"}}}')).mockImplementation(ok(f));
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps)).text);
-    expect(out.gateway).toBe('evolink');
+    expect(out.gateway).toBe('glm54-evolink');
     expect(f.logs.some(l => l.includes('route=glm-evolink') && l.includes('reason=rejected'))).toBe(true);
     expect(f.logs.some(l => l.includes('route=glm-openrouter') && l.includes('reason=key_limit'))).toBe(true);
     const g = glm(); (g.deps as any).key = (c: string) => c === 'evolink' ? '' : 'test-key'; g.deps.fetch.mockImplementation(ok(g));

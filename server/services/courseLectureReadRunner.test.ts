@@ -15,6 +15,7 @@ vi.mock("../../shared/courseLectureRead", async (importOriginal) => {
   };
 });
 import {
+  courseLectureHttpErrorExcerpt,
   readCourseLectureSegment,
   runCourseLectureRead,
   resolveCourseLectureSettings,
@@ -253,8 +254,26 @@ describe("单段读取：重试与换通道", () => {
 
   it("缺省只走 Vertex：失败不再多等 / 多记一次 EvoLink", async () => {
     const h = harness([{ status: 400, body: '{"error":{"message":"bad"}}' }]);
-    await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toThrow(/全部通道失败：vertex（HTTP 400）$/);
+    await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toThrow(/全部通道失败：vertex（HTTP 400：bad）$/);
     expect(h.events.filter((e) => e.startsWith("fetch"))).toEqual(["fetch:vertex"]);
+  });
+
+  it("非 2xx：拒因带脱敏正文摘录，rejected 证据记 bodyExcerpt，不泄露签名地址", async () => {
+    const body = JSON.stringify({ error: { status: "INVALID_ARGUMENT", message: "schema too complex https://storage.googleapis.com/b/o?X-Goog-Signature=abc" } });
+    const h = harness([{ status: 400, body }]);
+    const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
+    expect(error.reasonZh).toMatch(/vertex（HTTP 400：INVALID_ARGUMENT schema too complex <signed-url>）/);
+    const rejected = Array.from(h.store.entries()).find(([k]) => k.endsWith("-rejected.json"))!;
+    expect(JSON.parse(rejected[1]).bodyExcerpt).toBe("INVALID_ARGUMENT schema too complex <signed-url>");
+    expect(rejected[1]).not.toContain("X-Goog-Signature");
+    expect(h.logs.join("\n")).not.toContain("X-Goog-Signature");
+  });
+
+  it("courseLectureHttpErrorExcerpt：无 error 字段时取原文，压空白、截 300 字", () => {
+    expect(courseLectureHttpErrorExcerpt(null, "  upstream\n  gateway   error ")).toBe("upstream gateway error");
+    expect(courseLectureHttpErrorExcerpt({ error: { message: "bad" } }, "ignored")).toBe("bad");
+    expect(courseLectureHttpErrorExcerpt(null, "x".repeat(500))).toHaveLength(300);
+    expect(courseLectureHttpErrorExcerpt(null, "see https://a.example/p?X-Goog-Credential=k")).toBe("see <signed-url>");
   });
 
   it("SAFETY 拦截且未接入抽帧依赖：终止本段，不换通道", async () => {
@@ -455,7 +474,7 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   it("读法里的步骤遇到非 SAFETY 失败：照原口径记失败，不升级", async () => {
     const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": () => ({ status: 400, body: '{"error":{"message":"bad"}}' }) }));
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
-    expect(error.reasonZh).toMatch(/音轨转写全部通道失败：vertex（HTTP 400）/);
+    expect(error.reasonZh).toMatch(/音轨转写全部通道失败：vertex（HTTP 400：bad）/);
     expect(error.terminal).toBe(false);
     expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash"]);
   });

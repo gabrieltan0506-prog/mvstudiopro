@@ -1,3 +1,4 @@
+import { knowledgeNewTierFamily, knowledgeTierExecutionFamily } from "@shared/knowledgePublicationParallel";
 import {KNOWLEDGE_INTERIOR_PRICE_COPY} from "@shared/knowledgePublicationPricing";
 import {knowledgeConversationAnswerSchema} from "@shared/knowledgeConversation";
 import type {KnowledgeSupplementSelection} from "@shared/knowledgeSupplement";
@@ -57,8 +58,11 @@ export default function KnowledgePublicationPanel({
   onPagination,
   onSupplement,
   compact = false,
+  distillModel,
 }: {
   doc: EditableLayout;
+  /** 前台档位 ID（glm-5.4 / gemini-4-hydrogen，由 PlatformPage 传入）；新稿据此写 parallel.family，缺省标准 glm54。 */
+  distillModel?: string;
   compact?: boolean;
   commit: (doc: EditableLayout) => Promise<Saved>;
   onChange: (doc: EditableLayout) => void;
@@ -345,11 +349,11 @@ export default function KnowledgePublicationPanel({
         next = { ...next, publication: pub };
       }
       if (!pub.parallel) {
-        // 新开并发审校的稿：模型序 GLM FlashX 优先（用户规则 2026-11-09）；旧稿不补写，保持旧请求身份。
+        // 新开并发审校的稿：按档位写模型序（12-09：标准 glm54 / 优良 hydrogen，缺省 glm54）；旧稿不补写，保持旧请求身份。
         // 尚无任何审校结果的稿在此首次开始审校时写入新篇幅预算（总页数 ≤80、文字续页约 30 页，站长 2026-11-20）；
         // 部署前已建好 source、尚未开始审校的稿也在这里拿到新预算。已开始审校的稿不写，沿用旧预算。
         const budgetVersion = knowledgeReviewNotStarted(pub) && pub.source.readingContract ? { readingBudgetVersion: KNOWLEDGE_READING_BUDGET_VERSION } : {};
-        pub = { ...pub, ...budgetVersion, parallel: { channels: {}, completed: Array.from(completedKnowledgeBatches(pub, batches.length)), family: "glm" } };
+        pub = { ...pub, ...budgetVersion, parallel: { channels: {}, completed: Array.from(completedKnowledgeBatches(pub, batches.length)), family: knowledgeTierExecutionFamily(distillModel) } };
         next = { ...next, publication: pub };
       }
       try { await save(next); }
@@ -579,6 +583,16 @@ export default function KnowledgePublicationPanel({
       void planPptx(false,true);
     }
   },[autoPreparePresentation,autoStartToken,doc.id,doc.publication?.synchronizedStarted,doc.publication?.presentationRequest?.id]);
+  // 整册排版模型（站长 12-10）：只记在稿件上，下次排版请求（含恢复原请求的未完成组）按此模型发送；已完成组不重跑。
+  const chooseLayoutFamily = async (family: "glm54" | "hydrogen") => {
+    if(active.current)return;
+    locked(true);
+    try {
+      const current=latest.current;
+      await save({...current,publication:{...current.publication!,layoutFamily:family},updatedAt:new Date().toISOString()});
+      setError("");setMessage(`整册排版模型已改为 ${family==="hydrogen"?"Gemini 4 Hydrogen（失败时退到 GLM 5.4）":"GLM 5.4"}，已完成的排版组不重跑。`);
+    }catch(e){setError(e instanceof Error?e.message:"排版模型保存失败，请重试。");}finally{locked(false);}
+  };
   const savePlanRevision = async () => {
     if(active.current||!planDraft)return;
     locked(true);setRevisionError("");
@@ -874,6 +888,14 @@ export default function KnowledgePublicationPanel({
         </div>
       ) : (
         <>
+          {!pub.layoutConversationId&&<label className="flex flex-wrap items-center gap-2 text-sm">整册排版模型
+            <select aria-label="整册排版模型" className="rounded-md border border-white/20 bg-black/30 px-2 py-1" disabled={busy}
+              value={pub.layoutFamily??knowledgeNewTierFamily(pub.parallel?.family)??"glm54"}
+              onChange={e=>void chooseLayoutFamily(e.target.value==="hydrogen"?"hydrogen":"glm54")}>
+              <option value="glm54">GLM 5.4</option>
+              <option value="hydrogen">Gemini 4 Hydrogen（失败时退到 GLM 5.4）</option>
+            </select>
+          </label>}
           {pub.automaticLayout&&!pub.layoutConversationId&&<button className={button} disabled={busy} onClick={()=>void run()}>恢复整册自动排版（沿用原请求）</button>}
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-sm">

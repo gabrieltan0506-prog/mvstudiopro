@@ -4,32 +4,29 @@ import { countMarkdownSections, mergeDistilledMarkdownChunks } from "./knowledge
 import { touchKnowledgeCardDistillActivity } from "./knowledgeCardDistillActivity.js";
 import { assertKnowledgeCardDeriveTablesComplete } from "../../shared/knowledgeCardDeriveIntegrity.js";
 import { retryKnowledgeCardChain } from "./knowledgeCardChainRetry.js";
-import {
-  KNOWLEDGE_CARD_DEEPSEEK_FIRST_ORDER,
-  KNOWLEDGE_CARD_GLM_FIRST_ORDER,
-  openRouterProviderLockForTier,
-  knowledgeCardChainForPrimary,
-  type KnowledgeCardTier,
-} from "./knowledgeCardGatewayOrder.js";
-import { GLM_53_FLASHX_EVOLINK_MODEL, GLM_53_FLASHX_OPENROUTER_MODEL } from "./glmModels.js";
+import { OPENROUTER_GLM_PROVIDER_LOCK, GLM_54_EVOLINK_MODEL, GLM_54_OPENROUTER_MODEL, glm53ReasoningEffort } from "./glmModels.js";
 import { assertSseContentSafety, isSseContentSafetyError, isSseResponse, readGlmSseStream } from "./sseChatStream.js";
 import {
-  KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
+  KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
   resolveKnowledgeCardDistillModel,
 } from "../../shared/knowledgeCardDistillModels.js";
+import {
+  callKnowledgeVertexGeminiChain,
+  knowledgeHydrogenConfigured,
+  KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS,
+} from "./knowledgeVertexHydrogen.js";
 
-/** 0911 用户令：降档第一手 GLM 5.3 Flash（两家供应商），Qwen 3.8 退到最后 */
-// 派生跟着读档档位走同一个模型（该档是 Flash：能读图的那个），不换成纯文本的 GLM 5.3
-export const KNOWLEDGE_CARD_DERIVE_MODEL_GLM_EVOLINK = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_GLM_EVOLINK || GLM_53_FLASHX_EVOLINK_MODEL).trim();
-export const KNOWLEDGE_CARD_DERIVE_MODEL_GLM_OPENROUTER = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_GLM_OPENROUTER || GLM_53_FLASHX_OPENROUTER_MODEL).trim();
-
-/** 2026-11-06 指定 1017；实际顺序复用两模型共用路由，历史常量不代表启用第三模型。 */
-export const KNOWLEDGE_CARD_DERIVE_MODEL_EVOLINK = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_EVOLINK || "deepseek-v4.1-flash-1017").trim();
-export const KNOWLEDGE_CARD_DERIVE_MODEL_OPENROUTER = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_OPENROUTER || "deepseek/deepseek-v4.1-flash-1017").trim();
-export const KNOWLEDGE_CARD_DERIVE_MODEL_DASHSCOPE_SG = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_DASHSCOPE_SG || "qwen3.8-max").trim();
+/**
+ * 2026-12-09 站长裁定：派生精华版按档位走——标准 GLM 5.4（EvoLink → OpenRouter）；
+ * 优良 Vertex Gemini 链 Hydrogen→Neon→Carbon（单次输出上限 65,536）全失败才落 GLM 5.4（EvoLink → OpenRouter）。
+ * 旧档位（DeepSeek / FlashX）由 resolveKnowledgeCardDistillModel 迁到新档；旧的第三模型跳已拿掉。
+ */
+export const KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_EVOLINK = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_EVOLINK || GLM_54_EVOLINK_MODEL).trim();
+export const KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_OPENROUTER = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_OPENROUTER || GLM_54_OPENROUTER_MODEL).trim();
+/** GLM 5.4 输出上限 131,072（思考计入） */
+const GLM54_MAX_OUTPUT_TOKENS = 131_072;
 const EVOLINK_DIRECT_CHAT_URL = String(process.env.EVOLINK_DIRECT_CHAT_URL || "https://direct.evolink.ai/v1/chat/completions").trim();
 const OPENROUTER_CHAT_URL = "https://openrouter.ai/api/v1/chat/completions";
-const DASHSCOPE_SG_PLAN_CHAT_URL = "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions";
 /**
  * 每批最多喂多少字。0923 用户拍板 3 万字：8 万字一批时思考 high 先吃掉大半输出额度，
  * 五个通道全部「上游输出被截断（预算耗尽）」，8.5 万字的书派生拖了 20 分钟。
@@ -41,57 +38,29 @@ export const DERIVE_MIN_OUTPUT_TOKENS = 64_000;
 export const KNOWLEDGE_CARD_DERIVE_TRUNCATED_MESSAGE = "精华版压缩超出输出长度（所有通道都没写完），请稍后重试";
 const DERIVE_TIMEOUT_MS = Math.max(120_000, Number(process.env.KNOWLEDGE_CARD_DERIVE_TIMEOUT_MS) || 15 * 60_000);
 
+export type KnowledgeCardDeriveTier = "glm54" | "hydrogen";
 type DeriveGateway = {
-  name: "evolink" | "dashscope_sg" | "openrouter";
+  name: "evolink" | "openrouter" | "vertex";
   /** 该跳的模型档：参数契约按 (name, tier) 定，不靠 model 名前缀猜（环境别名会破坏判断） */
-  tier: KnowledgeCardTier;
+  tier: KnowledgeCardDeriveTier;
   url: string;
   key: string;
   model: string;
 };
 function deriveGateways(model?: string, primary?: "openrouter" | "evolink"): DeriveGateway[] {
   const evo = String(process.env.EVOLINK_API_KEY || "").trim();
-  const sg = String(process.env.DASHSCOPE_SG_PLAN_KEY || "").trim();
   const or = String(process.env.OPENROUTER_API_KEY || "").trim();
-  // 终审第五条：派生与主链共用同一份顺序；receipt 选了哪档，派生就从哪档起跳
-  const defaultOrder =
-    resolveKnowledgeCardDistillModel(model) === KNOWLEDGE_CARD_DISTILL_MODEL_GLM
-      ? KNOWLEDGE_CARD_GLM_FIRST_ORDER
-      : KNOWLEDGE_CARD_DEEPSEEK_FIRST_ORDER;
-  const order = primary ? knowledgeCardChainForPrimary(defaultOrder,primary) : defaultOrder;
   const out: DeriveGateway[] = [];
-  for (const step of order) {
-    if (step.gateway === "evolink" && evo) {
-      out.push({
-        name: "evolink",
-        tier: step.tier,
-        url: EVOLINK_DIRECT_CHAT_URL,
-        key: evo,
-        model:
-          step.tier === "qwen"
-            ? KNOWLEDGE_CARD_DERIVE_MODEL_DASHSCOPE_SG
-            : step.tier === "glm"
-              ? KNOWLEDGE_CARD_DERIVE_MODEL_GLM_EVOLINK
-              : KNOWLEDGE_CARD_DERIVE_MODEL_EVOLINK,
-      });
-    } else if (step.gateway === "dashscope_sg" && sg) {
-      out.push({ name: "dashscope_sg", tier: step.tier, url: DASHSCOPE_SG_PLAN_CHAT_URL, key: sg, model: KNOWLEDGE_CARD_DERIVE_MODEL_DASHSCOPE_SG });
-    } else if (step.gateway === "openrouter" && or) {
-      out.push({
-        name: "openrouter",
-        tier: step.tier,
-        url: OPENROUTER_CHAT_URL,
-        key: or,
-        model:
-          step.tier === "qwen"
-            ? "qwen/qwen3.8-max"
-            : step.tier === "glm"
-              ? KNOWLEDGE_CARD_DERIVE_MODEL_GLM_OPENROUTER
-              : KNOWLEDGE_CARD_DERIVE_MODEL_OPENROUTER,
-      });
-    }
+  // 优良档先打 Vertex Hydrogen；标准档与 Hydrogen 失败后都落 GLM 5.4
+  if (resolveKnowledgeCardDistillModel(model) === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN && knowledgeHydrogenConfigured()) {
+    out.push({ name: "vertex", tier: "hydrogen", url: "", key: "", model: KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN });
   }
-  return out;
+  const glm: DeriveGateway[] = [];
+  if (evo) glm.push({ name: "evolink", tier: "glm54", url: EVOLINK_DIRECT_CHAT_URL, key: evo, model: KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_EVOLINK });
+  if (or) glm.push({ name: "openrouter", tier: "glm54", url: OPENROUTER_CHAT_URL, key: or, model: KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_OPENROUTER });
+  // GLM 一律 EvoLink 优先；并行双工位时 OpenRouter 工位以 OpenRouter 首发（分流，不是回退序）
+  if (primary === "openrouter") glm.reverse();
+  return [...out, ...glm];
 }
 
 export function isKnowledgeCardDeriveReady(): boolean {
@@ -149,41 +118,13 @@ async function chatOnce(gw: DeriveGateway, params: { system: string; user: strin
 }
 
 async function chatOnceInner(gw: DeriveGateway, params: { system: string; user: string; maxTokens: number; abortSignal?: AbortSignal }): Promise<string> {
-  // 参数契约按 (name, tier) 定（终审 P2）：EvoLink 的 Qwen 末跳必须走 EvoLink-Qwen 契约
-  // （enable_thinking / high→medium / max_completion_tokens，对照 knowledgeCardDistill 的 evolink-qwen 分支），
-  // 不能只换模型名、参数还发 DeepSeek 那套
-  const qwenTier = gw.tier === "qwen";
-  const outputTokens =
-    gw.tier === "deepseek"
-      ? Math.min(params.maxTokens * 2, 384_000)
-      : Math.min(params.maxTokens, qwenTier ? 32_768 : 131_072);
-  // 注意：两条共享顺序里都没有 evolink:qwen 跳，这个分支只在环境变量改序时可达；
-  // 保留是为了契约完整（EvoLink Qwen 的参数与其它跳不同），不是活路径
-  const generationOptions: Record<string, unknown> =
-    gw.name === "evolink" && qwenTier
-      ? {
-          enable_thinking: true,
-          // EvoLink Qwen 档位只认 low|medium|xhigh：0909 拍板 high 映射 medium
-          reasoning_effort: "medium",
-          max_completion_tokens: outputTokens,
-        }
-      : {
-          max_tokens: outputTokens,
-          // 0910 用户令：思考一律打开、档位 high（新加坡 compatible-mode 只认 enable_thinking）
-          ...(gw.name === "evolink"
-            ? gw.tier === "glm"
-              // EvoLink GLM 5.3：恒开思考关不掉，档位只有 low/high/max 真正生效，不发 thinking 开关
-              ? { reasoning_effort: "high" }
-              : { thinking: { type: "enabled" }, reasoning_effort: "high" }
-            : gw.name === "dashscope_sg"
-              ? { enable_thinking: true }
-              : { reasoning: { effort: "high" } }),
-        };
-  // OpenRouter 的 DeepSeek / GLM 跳各锁各的自营，不落到转售方（0911 用户令）
-  if (gw.name === "openrouter") {
-    const providerLock = openRouterProviderLockForTier(gw.tier);
-    if (providerLock) generationOptions.provider = providerLock;
-  }
+  if (gw.tier === "hydrogen") return hydrogenOnce(params);
+  const outputTokens = Math.min(params.maxTokens, GLM54_MAX_OUTPUT_TOKENS);
+  // GLM 5.4 恒开思考、关不掉；reasoning_effort 不传按 max 计费 → 每跳显式传 high（不发 thinking 开关）
+  const effort = glm53ReasoningEffort("high");
+  const generationOptions: Record<string, unknown> = gw.name === "evolink"
+    ? { max_tokens: outputTokens, reasoning_effort: effort }
+    : { max_tokens: outputTokens, reasoning: { effort }, provider: { ...OPENROUTER_GLM_PROVIDER_LOCK } };
   const res = await fetch(gw.url, {
     method: "POST",
     headers: {
@@ -225,6 +166,28 @@ async function chatOnceInner(gw: DeriveGateway, params: { system: string; user: 
   const out = typeof content === "string" ? content.trim() : "";
   if (!out) throw new Error(`精华版派生：${gw.name} 没有返回内容`);
   if (json.choices?.[0]?.finish_reason === "length") throw new Error(`精华版派生：${gw.name} 输出被截断，请缩小批次`);
+  assertKnowledgeCardDeriveTablesComplete(out);
+  return out;
+}
+
+/** 优良档 Vertex Gemini 链（Hydrogen→Neon→Carbon，全失败才落 GLM 5.4）一跳：输出上限 65,536，超过就按上限发，不硬送更大值 */
+async function hydrogenOnce(params: { system: string; user: string; maxTokens: number; abortSignal?: AbortSignal }): Promise<string> {
+  const result = await callKnowledgeVertexGeminiChain({
+    systemInstruction: params.system,
+    contents: [{ role: "user", parts: [{ text: params.user }] }],
+    maxOutputTokens: Math.min(params.maxTokens, KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS),
+    temperature: 0.2,
+    thinkingLevel: "HIGH",
+    signal: params.abortSignal,
+    timeoutMs: DERIVE_TIMEOUT_MS,
+  });
+  const finish = String(result.finishReason || "").toUpperCase();
+  if (finish === "SAFETY" || finish === "PROHIBITED_CONTENT" || finish === "BLOCKLIST") assertSseContentSafety("content_filter");
+  if (finish === "MAX_TOKENS") throw new Error("精华版派生：vertex 输出被截断，请缩小批次");
+  const out = result.text.trim();
+  if (!out) throw new Error("精华版派生：vertex 没有返回内容");
+  // 如实记录实际成功的型号（Hydrogen / Neon / Carbon）
+  console.info(`[knowledgeCardLevelDerive] Vertex 实际成功型号 ${result.model}；尝试 ${result.attempts.map((a) => `${a.model}:${a.ok ? "ok" : a.status ?? "err"}`).join(" → ")}`);
   assertKnowledgeCardDeriveTablesComplete(out);
   return out;
 }
@@ -358,7 +321,7 @@ export async function deriveKnowledgeCardCompact(params: {
         selectionKeep: keep,
         system: buildDeriveSystem(keep, batch.length),
         user: batch.join("\n\n"),
-        executionChannel:i%2===0?"openrouter":"evolink",
+        executionChannel:i%2===0?"evolink":"openrouter",
         model,
         abortSignal: params.abortSignal,
         maxTokens: Math.min(120_000, Math.max(DERIVE_MIN_OUTPUT_TOKENS, Math.ceil(batch.join("").length / 2))),

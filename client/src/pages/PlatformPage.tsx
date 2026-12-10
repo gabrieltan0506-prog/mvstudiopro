@@ -367,8 +367,7 @@ import {
   type KnowledgeCardPreflightSummary,
 } from "@/components/platform/KnowledgeCardPreflight";
 import {
-  KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-  KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
+  KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
   knowledgeCardDistillFeeForModel,
   resolveKnowledgeCardDistillModel,
   type KnowledgeCardDistillModelId,
@@ -2639,7 +2638,7 @@ export default function PlatformPage() {
   const canConfigureStage2CopyEngine = hasSupervisorOpsAccess;
 
   /**
-   * 图文知识卡读档两档（DeepSeek V4.1 Flash / GLM 5.3 Flash）：用户 2026-08-05 明文开放给所有登录用户自选，
+   * 图文知识卡两档（标准 GLM 5.4 / 优良 Gemini 4 Hydrogen，12-09 起）：用户 2026-08-05 明文开放给所有登录用户自选，
    * 不再只对 supervisor 可见（页费按档位不同，见 KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS）。
    */
   const canChooseKnowledgeCardDistillModel = Boolean(isAuthenticated);
@@ -3178,10 +3177,10 @@ export default function PlatformPage() {
   const [customNoteDistillModel, setCustomNoteDistillModel] = useState<KnowledgeCardDistillModelId>(() => {
     try {
       const raw = localStorage.getItem("mvs-knowledge-card-distill-model");
-      // 旧值（Sol / Terra / OR-qwen / 已下架的 Qwen 轻量档 / DeepSeek V4）由 resolve 迁到现行两档
+      // 预设 = 标准 GLM 5.4（12-09 站长裁定）；旧值（旧标准 DeepSeek → GLM 5.4、旧优良 FlashX → Hydrogen 等）由 resolve 迁到现行两档
       return resolveKnowledgeCardDistillModel(raw);
     } catch {
-      return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
+      return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
     }
   });
   const [customNotePreparedModel, setCustomNotePreparedModel] = useState<string | null>(null);
@@ -12447,7 +12446,7 @@ export default function PlatformPage() {
           </div>
         ) : null}
 
-        {workbenchUserKey && <StableStudioDock target={knowledgeAdvisorDock} hideWhenUndocked={platformMode !== "create"}><EditableLayoutStudio compact={Boolean(knowledgeAdvisorDock)} ref={layoutStudioRef} key={workbenchUserKey} owner={workbenchUserKey} layoutDecision={knowledgeLayoutDecision} onPublicationStage={(doc, stage, error) => { const sourceId = doc.sourceId; if (!sourceId || sourceId !== knowledgeCardLayoutSourceIdRef.current) return; setKnowledgePublicationStage(prev => prev?.sourceId === sourceId && prev.stage === stage && prev.error === error ? prev : { sourceId, stage, error }); }} source={layoutSource} readingView={<KnowledgeReadingLive status={readingAdvisorStatus} drafts={readingAdvisorDrafts} />} onSupplement={async(supplementOf,text)=>{await handleGenerateCustomNote({text,kind:"single_page_knowledge_card",supplementOf});}} onPagination={(doc, pagination) => {
+        {workbenchUserKey && <StableStudioDock target={knowledgeAdvisorDock} hideWhenUndocked={platformMode !== "create"}><EditableLayoutStudio compact={Boolean(knowledgeAdvisorDock)} distillModel={resolveKnowledgeCardDistillModel(customNoteDistillModel)} ref={layoutStudioRef} key={workbenchUserKey} owner={workbenchUserKey} layoutDecision={knowledgeLayoutDecision} onPublicationStage={(doc, stage, error) => { const sourceId = doc.sourceId; if (!sourceId || sourceId !== knowledgeCardLayoutSourceIdRef.current) return; setKnowledgePublicationStage(prev => prev?.sourceId === sourceId && prev.stage === stage && prev.error === error ? prev : { sourceId, stage, error }); }} source={layoutSource} readingView={<KnowledgeReadingLive status={readingAdvisorStatus} drafts={readingAdvisorDrafts} />} onSupplement={async(supplementOf,text)=>{await handleGenerateCustomNote({text,kind:"single_page_knowledge_card",supplementOf});}} onPagination={(doc, pagination) => {
           if (doc.sourceId !== knowledgeCardLayoutSourceIdRef.current) return;
           if (!pagination) { setCustomNotePagination(null); return; }
           if (!doc.publication?.inputFingerprint || paginationFingerprint?.key !== customNotePaginationKey || doc.publication.inputFingerprint !== paginationFingerprint.hash) return;

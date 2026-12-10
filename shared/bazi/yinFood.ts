@@ -1,5 +1,5 @@
 /**
- * 印合 / 印制食伤：伤官配印还是枭神夺食（站长 2026-12-04，按课程口径；正偏印都算，按作用判断）。
+ * 印合 / 印制食伤：伤官配印还是枭神夺食（站长 2026-12-04，按主体系取法；正偏印都算，按作用判断）。
  *
  * 先找印与食伤的「合」与「制」：
  * - 合：同柱自合（柱干与本支藏干一印一食伤，如戊日主见丙戌：丙偏印合戌中辛伤官）、天干五合（一印一食伤）。合则有情。
@@ -8,7 +8,7 @@
  * - 起坏作用（原局有官杀、又没有财让它生——伤官要去克官）→ 伤官配印（好）；
  * - 起好作用（相邻有财，正在生财）→ 枭神夺食；
  * - 官杀、财都有时看食伤挨着谁：挨着财按生财，挨着官杀按克官；都不挨或都没有 → 待判。
- * 财、官杀都按天干与地支（含藏干）字面的字看；合化出来的五行不当作「有财让它生」（那正是这一合化出来的）。
+ * 财、官杀都按天干与地支（含藏干）字面的字看（合不论化，相合不化出别的五行）。
  *
  * 只做确定性识别并给依据，不写断语。输入只用四柱与合的列表，网页 / PDF 的路线图也能用同一个判法。
  */
@@ -90,7 +90,8 @@ export function judgeYinFood(pillars: Record<Pos, string>, combines: readonly Yi
       yin: { ...yin, tenGod: tenGod(dm, yin.stem) },
       food: { ...food, tenGod: tenGod(dm, food.stem) },
       verdict: v,
-      reasonZh: `${nm(yin)}（${tenGod(dm, yin.stem)}）${how}${nm(food)}（${tenGod(dm, food.stem)}）：${why}${tail}`,
+      // 同柱自合的印与食伤：只讲贵气，不作财路（站长 2026-12-06 合不论化；原局按此判，岁运来合另按两面写）
+      reasonZh: `${nm(yin)}（${tenGod(dm, yin.stem)}）${how}${nm(food)}（${tenGod(dm, food.stem)}）：${why}${tail}${via === "selfCombine" ? "；同柱自合只讲贵气（学问、谈吐、名声），不作财路" : ""}`,
     });
   };
   for (const c of combines) {
@@ -111,7 +112,7 @@ export function judgeYinFood(pillars: Record<Pos, string>, combines: readonly Yi
   return out;
 }
 
-/** 引擎盘 → 判定（合取原局自合与生效的天干五合，不受「五合算不算合化」开关影响：合制不需要化） */
+/** 引擎盘 → 判定（合取原局自合与生效的天干五合；合制不需要化） */
 export function yinFoodOf(chart: {
   pillars: Record<Pos, { ganzhi: string }>;
   natal: { relations?: { stems?: ReadonlyArray<{ type: string; effective?: boolean; members: ReadonlyArray<{ position: string; char: string }> }> }; selfCombines?: ReadonlyArray<{ position: string; stem: Stem; hiddenStem: Stem }> };

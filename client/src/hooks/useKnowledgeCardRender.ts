@@ -11,7 +11,7 @@ import { cachePhotoTemporaryMedia, triggerTemporaryDownload } from "@/lib/photoT
 import { extractInfographicSubjectFromUserCopy } from "@shared/infographicNoteTemplates";
 import { formatOptimizationAdvice } from "@shared/marketingOffer";
 import { getJob, pollJobUntilTerminal } from "@/lib/jobs";
-import { knowledgeIllustrationReceiptUnknown, readKnowledgeIllustrationTerminal, inspectKnowledgeIllustrationRetry, knowledgeIllustrationJobId, knowledgeIllustrationRun, runKnowledgeIllustrationBatch } from "@/lib/knowledgeIllustrationRun";
+import { knowledgeIllustrationReceiptUnknown, readKnowledgeIllustrationTerminal, inspectKnowledgeIllustrationRetry, isKnowledgeIllustrationPending, knowledgeIllustrationJobId, knowledgeIllustrationRun, runKnowledgeIllustrationBatch } from "@/lib/knowledgeIllustrationRun";
 import { knowledgeCardFullManuscript, knowledgeCardInputFingerprint, knowledgeCardInputKey } from "@shared/knowledgeCardSourceIdentity";
 import { knowledgeCardProgressFromRender } from "@/components/platform/KnowledgeCardProgress";
 import { knowledgeCardRecordedModelLabel } from "@shared/knowledgeCardDistillModels";
@@ -140,7 +140,15 @@ export function useKnowledgeCardRender(deps: UseKnowledgeCardRenderDeps) {
       let url = "", replacementJobId = originalJobId;
       if (originalJobId) {
         const knownUnsubmitted = renderedImageJobsRef.current?.[idx] === originalJobId && renderedSubmittedImageJobsRef.current !== null && !renderedSubmittedImageJobsRef.current.has(originalJobId);
-        url = await inspectKnowledgeIllustrationRetry(originalJobId, knownUnsubmitted, getJob) || "";
+        url = await inspectKnowledgeIllustrationRetry(originalJobId, knownUnsubmitted, getJob).catch(async (error: unknown) => {
+          // 原配图结果未知（被锁）：仅管理员可确认后强制重出；其他人照旧提示等待核对。
+          if (!isKnowledgeIllustrationPending(error)) throw error;
+          const me = await trpcUtils.client.auth.me.query().catch(() => null) as { role?: string } | null;
+          if (me?.role !== "admin") throw error;
+          if (!window.confirm(`第 ${idx + 1}/${total} 页原配图失败，但上游结果未确认（可能已在上游出图并计费）。\n\n管理员可强制重出：会重新购买这一页，最坏情况多付一次上游费用。\n\n确定强制重出第 ${idx + 1} 页？`)) throw error;
+          await trpcUtils.client.mvAnalysis.forceKnowledgeImageRetry.mutate({ jobId: originalJobId });
+          return inspectKnowledgeIllustrationRetry(originalJobId, knownUnsubmitted, getJob);
+        }) || "";
       }
       const reusedOriginal = Boolean(url);
       if (!url) {

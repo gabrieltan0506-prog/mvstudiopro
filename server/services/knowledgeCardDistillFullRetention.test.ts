@@ -4,7 +4,7 @@ import {
   invokeDistillLlmPossiblyChunked,
   knowledgeCardDistillProfile,
 } from "./knowledgeCardDistill";
-import { KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK } from "../../shared/knowledgeCardDistillModels";
+import { KNOWLEDGE_CARD_DISTILL_MODEL_GLM54 } from "../../shared/knowledgeCardDistillModels";
 
 afterEach(() => {
   __setKnowledgeCardDistillGatewayInvokerForTest(null);
@@ -33,11 +33,11 @@ describe("完整版恢复原保留规则", { timeout: 30_000 }, () => {
       }
       return `# 总标题\n\n${Array.from({ length: 8 }, (_, i) => `## ${p.chunkLabel}-${i}\n数字${i + 1}、操作步骤和适用条件必须保留。${"具体知识与边界。".repeat(8)}`).join("\n\n")}`;
     });
-    const profile = knowledgeCardDistillProfile(KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK);
+    const profile = knowledgeCardDistillProfile(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
     const out = await invokeDistillLlmPossiblyChunked({
       sourceText: "原文知识。".repeat(Math.ceil((profile.chunkThreshold + 100) / 5)),
       extraText: "", imageUrls: [], documents: [],
-      modelName: KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
+      modelName: KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
       minSectionsTotal: 2, detailLevel: "full",
     });
     expect(finalCalls).toBeGreaterThan(0);

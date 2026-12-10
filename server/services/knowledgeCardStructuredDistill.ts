@@ -7,10 +7,15 @@ import { knowledgeReviewBatches, validateKnowledgeReview, type KnowledgeSource }
 import { KNOWLEDGE_READING_INSTRUCTIONS } from '../../shared/knowledgePublicationLayout';
 import { invokeKnowledgePublicationRoutes, createKnowledgeChannelHealth, type KnowledgeChannelHealth, type KnowledgeRouteEvidence, type KnowledgeModelRequest } from './knowledgePublicationRoutes';
 import { KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, KNOWLEDGE_PUBLICATION_ALL_ROUTES } from './knowledgeModelCapabilities';
-import { KNOWLEDGE_CARD_DISTILL_MODEL_GLM } from '../../shared/knowledgeCardDistillModels';
 import { KNOWLEDGE_PENDING_RESEARCH_INSTRUCTION, KNOWLEDGE_PENDING_RESEARCH_INSTRUCTION_V2 } from './knowledgeVerificationPolicy';
 import { bindKnowledgeDistillCautions } from './knowledgeDistillCautionBinding';
 import { classifyKnowledgeDistillFailure, knowledgeEditionErrorMessage, knowledgeInPlaceRetryDelaysMs, type KnowledgeDistillFailureCategory } from './knowledgeEditionRecovery';
+
+/**
+ * 2026-12-09：档位 ID 迁移（旧 flashx→hydrogen、旧 deepseek→glm-5.4）后，批次身份仍用调用方传入的**原始**档位 ID，
+ * 旧任务续跑的证据目录与已付回执不因迁移而作废；新任务原始 ID 即新档位 ID。
+ */
+export const knowledgeDistillIdentityModel = new AsyncLocalStorage<string>();
 
 /** 手册沿用现有图文JSON与路由证据；旧卡片调用不自动改变合同。 */
 export const knowledgeStructuredDistillContext = new AsyncLocalStorage<{
@@ -205,7 +210,7 @@ export async function invokeKnowledgeStructuredDistill(params: {
   const references=[...(params.pageImages||[]).map(p=>({...p,ocr:false})),...(params.ocrImages||[]).map(p=>({...p,ocr:true}))]
     .map(p=>({...p,url:canonicalImage(p.url)}));
   const uploaded=params.imageUrls.map(canonicalImage);
-  const legacyIdentity={text:params.sourceText,uploaded,references,model:params.modelName,level:params.detailLevel,
+  const legacyIdentity={text:params.sourceText,uploaded,references,model:knowledgeDistillIdentityModel.getStore()??params.modelName,level:params.detailLevel,
     chunk:params.chunkLabel||'',stage:params.systemOverride||'',contract:'knowledge-publication-json-distill-v1'};
   const legacyDigest=hash(legacyIdentity);
   const promptVersion=await knowledgeDistillPromptVersion(context,`${context.evidence.prefix}/json-${legacyDigest}`);
@@ -412,8 +417,9 @@ ${KNOWLEDGE_DISTILL_OUTPUT_TRIM_INSTRUCTION}`;
           const parts:KnowledgeModelRequest['contents'][number]['parts']=[{text:JSON.stringify({sourceDigest:dg,source:part})}];
           for(const reference of references)parts.push({text:JSON.stringify({原始参考页:reference.docKey,pageNumber:reference.pageNumber,ocr:reference.ocr})},{fileData:{mimeType:'image/jpeg',fileUri:reference.url}});
           for(const fileUri of uploaded)parts.push({fileData:{mimeType:'image/jpeg',fileUri}});
-          const request:KnowledgeModelRequest={executionChannel:params.chainOverride?.[0]?.gateway==='evolink'?'evolink':'openrouter',
-            executionFamily:params.modelName===KNOWLEDGE_CARD_DISTILL_MODEL_GLM?'glm':'deepseek',
+          const request:KnowledgeModelRequest={executionChannel:params.chainOverride?.[0]?.gateway==='openrouter'?'openrouter':'evolink',
+            // 2026-12-09：分段读档两档都固定 GLM（FlashX→GLM 5.4），DeepSeek 退出读档
+            executionFamily:'glm',
             readingNormalization:'distill-v1',
             systemInstruction:{parts:[{text:instructions}]},contents:[{role:'user',parts}],
             generationConfig:{temperature:0.7,maxOutputTokens:KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST,responseMimeType:'application/json'}};
@@ -452,8 +458,8 @@ ${KNOWLEDGE_DISTILL_OUTPUT_TRIM_INSTRUCTION}`;
                 const pieceReport=validateKnowledgeReview(piece.saved.report,piece.part,piece.digest);
                 const pieceRendered:string[]=[];
                 for(const page of pieceReport.pages)pieceRendered.push(await bindKnowledgeDistillCautions(page,{
-                  evidence:withActivity(piece.prefix),invoke:context.invoke,abortSignal:params.abortSignal,routeOverrides:{gates,channelHealth,logLabel},family:params.modelName===KNOWLEDGE_CARD_DISTILL_MODEL_GLM?'glm':'deepseek',
-                  channel:params.chainOverride?.[0]?.gateway==='evolink'?'evolink':'openrouter',
+                  evidence:withActivity(piece.prefix),invoke:context.invoke,abortSignal:params.abortSignal,routeOverrides:{gates,channelHealth,logLabel},family:'glm',
+                  channel:params.chainOverride?.[0]?.gateway==='openrouter'?'openrouter':'evolink',
                   ...(v2?{singleTarget:true,maxCautions:2}:{}),
                 }));
                 pieces.push(`# ${pieceReport.title}\n\n`+pieceRendered.join('\n\n'));
@@ -471,8 +477,8 @@ ${KNOWLEDGE_DISTILL_OUTPUT_TRIM_INSTRUCTION}`;
         const rendered:string[]=[];
         const bindingEvidence=bindingPrefix&&bindingPrefix!==prefix?withActivity(bindingPrefix):evidence;
         for(const page of report.pages)rendered.push(await bindKnowledgeDistillCautions(page,{
-          evidence:bindingEvidence,invoke:context.invoke,abortSignal:params.abortSignal,routeOverrides:{gates,channelHealth,logLabel},family:params.modelName===KNOWLEDGE_CARD_DISTILL_MODEL_GLM?'glm':'deepseek',
-          channel:params.chainOverride?.[0]?.gateway==='evolink'?'evolink':'openrouter',
+          evidence:bindingEvidence,invoke:context.invoke,abortSignal:params.abortSignal,routeOverrides:{gates,channelHealth,logLabel},family:'glm',
+          channel:params.chainOverride?.[0]?.gateway==='openrouter'?'openrouter':'evolink',
           ...(v2?{singleTarget:true,maxCautions:2}:{}),
         }));
         outputs[index]=`# ${report.title}\n\n`+rendered.join('\n\n');

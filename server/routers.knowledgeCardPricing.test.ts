@@ -27,7 +27,7 @@ beforeEach(() => {
 describe("手册真实API报价与扣费前门禁", () => {
   it("新价报价保留两档，旧账本覆盖客户端选档", async () => {
     expect(await caller().mvAnalysis.quoteKnowledgeCard({ markdown: base.scriptContext, distillModel: base.distillModel }))
-      .toMatchObject({ pageCount: 1, credits: 30, billingModel: base.distillModel });
+      .toMatchObject({ pageCount: 1, credits: 30, billingModel: "glm-5.4" }); // 旧标准档 ID 迁到 GLM 5.4，页价不变
     expect(await caller().mvAnalysis.quoteKnowledgeCard({ markdown: base.scriptContext, distillModel: "glm-5.3-flashx" }))
       .toMatchObject({ credits: 34 });
     mocks.lookup.mockResolvedValue("glm-5.3-flash");

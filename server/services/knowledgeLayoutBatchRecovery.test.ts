@@ -39,3 +39,16 @@ it('新任务不能只返回样式冒充正文编排完成',async()=>{
  await expect(reviewKnowledgeConversation(7,f.ctx,{...f.deps,post})).rejects.toThrow('实际展示正文');
  expect(Array.from(f.data.keys()).some(key=>key.endsWith('/report.json'))).toBe(false);
 });
+it('站长选排版模型：新批次按所选模型发送；恢复原请求时未完成组改用新模型，已完成组不重购',async()=>{
+ const f=fixture('full');(f.doc.publication as any).parallel={channels:{},completed:[],family:'glm54'};
+ let failOnce=true;const families:string[]=[];
+ const post=vi.fn(async(request:any,scope:any)=>{families.push(`${scope.prefix.split('/').pop()}:${request.executionFamily}`);
+  if(scope.prefix.endsWith('/batch-1')&&failOnce){failOnce=false;throw Error('测试用失败');}
+  return {status:200,text:JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(f.answer(request))}]}}]})};});
+ await expect(reviewKnowledgeConversation(7,f.ctx,{...f.deps,post})).rejects.toThrow('测试用失败');
+ expect(families.every(x=>x.endsWith(':glm54'))).toBe(true);
+ (f.doc.publication as any).layoutFamily='hydrogen';families.length=0;
+ await reviewKnowledgeConversation(7,f.ctx,{...f.deps,post});
+ expect(families).toEqual(['batch-1:hydrogen']);
+ expect(f.data.get(Array.from(f.data.keys()).find(k=>k.endsWith('/batch-1/input.json'))!).layoutFamilyChangedFrom).toBe('glm54');
+});

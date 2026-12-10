@@ -168,6 +168,9 @@ async function reviewKnowledgeLayoutBatches(
         // 已存 input.json 的批次恢复时沿用原请求，不改旧回执身份。
         request.executionChannel=knowledgeLayoutBatchChannel(index);
         if(doc.publication?.parallel?.family)request.executionFamily=doc.publication.parallel.family;
+        // 站长 12-10：整册排版可单独选模型（glm54 / hydrogen）；未选沿用稿件档位。
+        const layoutFamily=doc.publication?.layoutFamily;
+        if(layoutFamily)request.executionFamily=layoutFamily;
         // 展示正文同样服从生图前确定的篇幅预算，排版不得把已压缩的内文重新扩写。
         const pubSource=doc.publication?.source;
         if(pubSource?.detailLevel&&pubSource.reviewBatchMode==="ready-images"){
@@ -192,7 +195,13 @@ async function reviewKnowledgeLayoutBatches(
             if(previous.identity!==identity)throw Error("排版批次请求身份不符");
           }else await deps.save(`${batchPrefix}/input.json`,{identity,request});
           let raw=await deps.read(`${batchPrefix}/raw.json`);
-          if(!raw){raw=await deps.post(previous?.request||request,{prefix:batchPrefix,read:deps.read,save:deps.save});await deps.save(`${batchPrefix}/raw.json`,raw);}
+          // 恢复原请求时沿用原请求；只有站长改了排版模型才换模型序（未完成组按新模型新购，已完成组不动）。
+          let send=previous?.request||request;
+          if(previous?.request&&layoutFamily&&previous.request.executionFamily!==layoutFamily){
+            send={...previous.request,executionFamily:layoutFamily};
+            await deps.save(`${batchPrefix}/input.json`,{identity,request:send,layoutFamilyChangedFrom:previous.request.executionFamily??null});
+          }
+          if(!raw){raw=await deps.post(send,{prefix:batchPrefix,read:deps.read,save:deps.save});await deps.save(`${batchPrefix}/raw.json`,raw);}
           if(raw.status<200||raw.status>=300)throw Error("排版批次未返回有效结果");
           const envelope=JSON.parse(raw.text),candidate=envelope.candidates?.[0];
           if(candidate?.finishReason!=="STOP")throw Error("排版批次回答未完整结束，原回执已保留");

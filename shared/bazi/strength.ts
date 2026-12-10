@@ -18,7 +18,7 @@
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
 import {
-  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance,
+  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance, siShenWuWeiEffect, tripleTransforms,
   type ArchMode, type Position, type PositionedPillar,
 } from "./relations";
 
@@ -128,6 +128,10 @@ const WANG: readonly Position[] = ["month", "hour"];
 function combinePairActs(
   p: PositionedPillar, q: PositionedPillar, element: Element, pillars: readonly PositionedPillar[], k: number, archMode: ArchMode = DEFAULT_ARCH_MODE,
 ): boolean {
+  // 巳申：申金悬殊旺时巳随金走（依主体系口径，只此一种六合论化，按金算）
+  if (element === "金" && ((p.branch === "巳" && q.branch === "申") || (p.branch === "申" && q.branch === "巳")) && isDistanceEffective(pillarDistance(p.position, q.position))) {
+    return siShenWuWeiEffect(p, q, pillars).effect === "siBecomesMetal";
+  }
   const pairs = combinePairs().filter(([x, y, el]) => el === element && ((p.branch === x && q.branch === y) || (p.branch === y && q.branch === x)));
   if (!pairs.length) return false;
   const d = pillarDistance(p.position, q.position);
@@ -139,13 +143,27 @@ function combinePairActs(
       if (!anyTwo && !isDistanceEffective(d)) continue;
       if (!anyTwo && !haiWei && d !== "adjacent" && !(WANG.indexOf(p.position) >= 0 && WANG.indexOf(q.position) >= 0)) continue;
     } else if (!isDistanceEffective(d)) continue;
-    if (kind === "sixCombine" && (p.branch === "卯" || q.branch === "卯") && (p.branch === "戌" || q.branch === "戌")) {
+    if (kind === "sixCombine") {
+      // 六合一般合而不化（1.11.0 起按主体系取法）：只有卯戌合卯弱论化火
+      if (!((p.branch === "卯" || q.branch === "卯") && (p.branch === "戌" || q.branch === "戌"))) continue;
       const mao = p.branch === "卯" ? p : q;
       const xu = p.branch === "卯" ? q : p;
       const fm = branchPartyForce(mao, "木", pillars, [xu.position], { combineTransform: false });
       const fx = branchPartyForce(xu, "火", pillars, [mao.position], { combineTransform: false });
-      if (compareForce(fm, fx, k) === "A") continue; // 卯旺：按木克土论，不当火
+      if (compareForce(fm, fx, k) !== "B") continue; // 卯旺按木克土论；强弱比不出来不论化
     }
+    if (kind === "halfCombine") {
+      // 半合不论化；三合全且化成（中神在月支、或在时支且月令旺相，三字不受冲穿干扰）才化（1.11.0 起按主体系取法）
+      const tri = BRANCH_TRIPLE_COMBINES.find(([s, w, m]) => [s, w, m].indexOf(p.branch) >= 0 && [s, w, m].indexOf(q.branch) >= 0);
+      if (!tri) continue;
+      const third = tri.slice(0, 3).find((b) => b !== p.branch && b !== q.branch) as Branch;
+      const r3 = pillars.find((x) => isNatalPosition(x.position) && x.branch === third && x.position !== p.position && x.position !== q.position);
+      if (!r3) continue;
+      const members = [p, q, r3].map((x) => ({ position: x.position, char: x.branch }));
+      if (!tripleTransforms(members, pillars)) continue;
+    }
+    // 拱不论化（1.11.0 起按主体系取法）：拱两字不计入中神五行一方
+    if (kind === "archCombine") continue;
     return true;
   }
   return false;

@@ -17,7 +17,6 @@ beforeEach(() => {
   vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
   vi.stubEnv("EVOLINK_API_KEY", "evo");
   vi.stubEnv("OPENROUTER_API_KEY", "or");
-  vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "sg");
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -166,11 +165,11 @@ describe("P1 流式完整性：断流不得当成稿（主提炼真实链路）"
       () => okStream(SECTIONS),
     ]);
     const out = await distillOnce();
-    // 第二跳（同模型另一家）的完整稿才是结果
+    // 第二跳（同模型另一家）的完整稿才是结果；12-09 起 GLM 一律 EvoLink 先、OpenRouter 后
     expect(out).toContain("## 第3节");
     expect(calls).toHaveLength(2);
-    expect(new URL(calls[0]!.url).hostname).toBe("openrouter.ai");
-    expect(new URL(calls[1]!.url).hostname).toBe("direct.evolink.ai");
+    expect(new URL(calls[0]!.url).hostname).toBe("direct.evolink.ai");
+    expect(new URL(calls[1]!.url).hostname).toBe("openrouter.ai");
   });
 
   it("半截正文 + EOF（缺结束帧）：判失败换下一家", async () => {
@@ -194,7 +193,7 @@ describe("P1 流式完整性：断流不得当成稿（主提炼真实链路）"
   });
 
   it("四跳全部断流：整体失败，不交半截稿", async () => {
-    // 四跳一轮（DeepSeek 两家 → GLM 两家，1013 起不再调用 Qwen）×（首轮 + 整链重试 4 次）
+    // 四跳一轮（12-09：FlashX 两家 → GLM 5.4 两家）×（首轮 + 整链重试 4 次）
     const { calls } = stubFetch(Array.from({ length: 20 }, () => () => errorFrameStream(SECTIONS.slice(0, 60))));
     await expect(distillOnce()).rejects.toThrow();
     expect(calls).toHaveLength(20);
@@ -224,31 +223,31 @@ describe("P2 锁定自营供应商无端点：换下一跳；安全拒绝：终�
       status: 403, headers: { "content-type": "application/json" },
     });
 
-  it("OpenRouter 锁定端点 404 No endpoints → 同模型 EvoLink 接住", async () => {
+  it("首跳 404 No endpoints → 同模型另一家（OpenRouter，锁 Z.AI 自营）接住", async () => {
     const { calls } = stubFetch([noEndpoints, () => okStream(SECTIONS)]);
     const out = await distillOnce();
     expect(out).toContain("## 第1节");
     expect(calls).toHaveLength(2);
-    expect(new URL(calls[1]!.url).hostname).toBe("direct.evolink.ai");
+    expect(new URL(calls[0]!.url).hostname).toBe("direct.evolink.ai");
+    expect(new URL(calls[1]!.url).hostname).toBe("openrouter.ai");
+    expect(calls[1]!.body.model).toBe("z-ai/glm-5.3-flashx");
   });
 
-  it("同模型两家都 No endpoints → 落到另一档 GLM 两家，不再调用 Qwen", async () => {
+  it("FlashX 两家都 No endpoints → 落到 GLM 5.4 两家；DeepSeek / Qwen 不再出现", async () => {
     const { calls } = stubFetch([
-      noEndpoints, noEndpoints, // deepseek 两家
-      noEndpoints, // glm OpenRouter
-      () => okStream(SECTIONS), // glm EvoLink 接住
+      noEndpoints, noEndpoints, // FlashX EvoLink / OpenRouter
+      noEndpoints, // GLM 5.4 EvoLink
+      () => okStream(SECTIONS), // GLM 5.4 OpenRouter 接住
     ]);
     const out = await distillOnce();
     expect(out).toContain("## 第1节");
-    expect(calls.map((c) => new URL(c.url).hostname)).toEqual([
-      "openrouter.ai",
-      "direct.evolink.ai",
-      "openrouter.ai",
-      "direct.evolink.ai",
+    expect(calls.map((c) => [new URL(c.url).hostname, c.body.model])).toEqual([
+      ["direct.evolink.ai", "glm-5.3-flashx"],
+      ["openrouter.ai", "z-ai/glm-5.3-flashx"],
+      ["direct.evolink.ai", "glm-5.4"],
+      ["openrouter.ai", "z-ai/glm-5.4"],
     ]);
-    expect(calls[2]!.body.model).toBe("z-ai/glm-5.3-flashx");
-    expect(calls[3]!.body.model).toBe("glm-5.3-flashx");
-    expect(calls.some((c) => /qwen/i.test(String(c.body.model)))).toBe(false);
+    expect(calls.some((c) => /qwen|deepseek/i.test(String(c.body.model)))).toBe(false);
   });
 
   it("安全/内容策略拒答（guardrail / moderation）：确定性拒绝，整链终止、不再打第二家", async () => {

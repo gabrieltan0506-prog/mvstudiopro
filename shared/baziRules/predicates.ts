@@ -28,7 +28,10 @@ import {
   type TimingOptions, type TombOpenForceMode, type TombState, type YearContext,
 } from "../bazi";
 import { natalCombinedElements, tenGodsOfElement, type CombinedElement } from "../bazi/combineElements";
+import { yearStemCombineReadings } from "../bazi/combineReading";
+import { foodWealthArrivals } from "../bazi/foodWealth";
 import type { BaziCharSelector, BaziFactContext } from "./types";
+import type { CombineEffect } from "../bazi/relations";
 
 // ---------------- 基础类型与参数 schema ----------------
 
@@ -225,20 +228,19 @@ export function elementOfSel(dm: Stem, sel: string): Element {
 
 interface Occ {
   position: BaziPos;
-  /** combine = 合化出的五行（自合、天干五合；与字面的字分开标记） */
+  /** combine = 相合化出的五行（1.11.0 起合不论化，不再产生这一层；类型保留） */
   layer: BaziLayer | "combine";
   char: Stem | Branch;
   tenGod: TenGod | "日主";
   element: Element;
-  /** 合化出的五行：阴阳两种十神都认（tenGod 为其一） */
+  /** combine 层：阴阳两种十神都认（tenGod 为其一） */
   alsoTenGod?: TenGod;
   combine?: CombinedElement;
 }
 
 /**
- * 合化出的五行也算原局有（站长 2026-12-04 裁定：丙戌自合化水，字面没有壬癸也不算缺水）。
- * 只在问「有没有 / 几处」且不限定只看天干或只看地支本气时计入（layers 缺省或含 hidden）；
- * 只问天干透不透（layers 只有 stem）或只看地支本气时不计——合化出来的不是透出的字。
+ * 相合化出的五行（1.11.0 起合不论化：natalCombinedElements 恒为空，这里恒返回空数组——
+ * 自合、天干五合不把字面没有的五行或十神算成「原局有」）。
  */
 function combineOccurrences(ctx: BaziFactContext, pos: readonly BaziPos[] | undefined, layersIn: readonly BaziLayer[] | undefined): Occ[] {
   if (layersIn && !layersIn.includes("hidden")) return [];
@@ -379,7 +381,7 @@ interface AnyRel {
   /** 有条件关系（引擎 1.4.0 起：相破 / 有条件相穿 / 拱）的判定；pending 按「判不了」计 */
   conditionStatus?: "holds" | "pending" | "notMet";
   /** 卯戌六合的作用（引擎 1.6.0 起） */
-  combineEffect?: "fireBoost" | "woodControlsEarth" | "pending";
+  combineEffect?: CombineEffect;
   /** 合化按化出的五行看（引擎 1.7.0 起） */
   actsAsElement?: Element;
   /** 卯午破的轻重（引擎 1.7.0 起） */
@@ -603,7 +605,7 @@ function occPredicate(ctx: BaziFactContext, a: { positions?: BaziPos[]; layers?:
 
 const tenGod = def({
   name: "tenGod",
-  descriptionZh: "某十神（组）在指定位置 / 层出现的次数——有 / 无 / 两现 / 在某宫（不限层或含藏干时，自合、天干五合化出的五行也计入，证据里标「合化」）",
+  descriptionZh: "某十神（组）在指定位置 / 层出现的次数——有 / 无 / 两现 / 在某宫（只按字面的字；合不论化，自合、天干五合不另计）",
   argsZh: "tenGods: 十神[]；positions?（缺省原局）；layers?（缺省 stem+branch，hidden=含全部藏干）；min?、max?（缺省 min=1；只给 max 时 min=0；「无」写 max:0）",
   schema: occSchema("tenGods") as z.ZodType<{ tenGods: string[]; positions?: BaziPos[]; layers?: BaziLayer[]; min?: number; max?: number }>,
   evaluate: (ctx, a) => occPredicate(ctx, a, (o) => selMatches(a.tenGods, o.tenGod) || (!!o.alsoTenGod && selMatches(a.tenGods, o.alsoTenGod)), `${a.tenGods.join("/")}`, true),
@@ -619,7 +621,7 @@ const char = def({
 
 const element = def({
   name: "element",
-  descriptionZh: "某五行在指定位置 / 层出现的次数（天干按本干，地支按本气，hidden 按各藏干；不限层或含藏干时，自合、天干五合化出的五行也计入，证据里标「合化」）",
+  descriptionZh: "某五行在指定位置 / 层出现的次数（天干按本干，地支按本气，hidden 按各藏干；只按字面的字，合不论化，自合、天干五合不另计）",
   argsZh: "elements: 五行[]；positions?；layers?（缺省 stem+branch）；min?=1、max?",
   schema: occSchema("elements") as z.ZodType<{ elements: Element[]; positions?: BaziPos[]; layers?: BaziLayer[]; min?: number; max?: number }>,
   evaluate: (ctx, a) => occPredicate(ctx, a, (o) => a.elements.includes(o.element), `${a.elements.join("/")}`, true),
@@ -998,7 +1000,7 @@ const yangRen = def({
 
 const voidPred = def({
   name: "void",
-  descriptionZh: "空亡（旬空）：以日柱或年柱起旬，指定位置的地支落空",
+  descriptionZh: "空亡（旬空）：1.11.0 起不作任何规则的依据（引擎内部照算，写了也不认）",
   argsZh: "basis: day | year；positions?（缺省原局，可含 luck / annual）；tenGods?（落空地支的本气十神）；chars?；min?=1",
   schema: z.strictObject({
     basis: z.enum(["day", "year"]),
@@ -1008,6 +1010,8 @@ const voidPred = def({
     min: count.optional(),
   }),
   evaluate: (ctx, a) => {
+    // 空亡不进断语（1.11.0 起）：不作规则依据，证据里也不出现落空的字
+    if (!VOID_AS_RULE_BASIS) return { ok: false, evidenceZh: ["这一类不作依据"] };
     const lc = layerCtx(ctx);
     const v = (lc ? lc.void : ctx.chart.natal.void).find((x) => x.basis === a.basis)!;
     const wanted = a.positions ?? NATAL;
@@ -1383,16 +1387,23 @@ const luckHalf = def({
   },
 });
 
+/**
+ * 空亡是否作规则依据（1.11.0 起为 false）：空亡不进断语——void 谓词不认，「待」状态里的空亡与「空逢填实 / 冲空」的解除都不计。
+ * 引擎照旧计算（chart.natal.void、pending 里的 void），只作内部字段。
+ */
+export const VOID_AS_RULE_BASIS = false;
+
 const PENDING_KINDS = ["combined", "clashed", "entombed", "void", "virtual", "jue"] as const;
 const PENDING_ZH: Record<(typeof PENDING_KINDS)[number], string> = { combined: "被合住", clashed: "相冲", entombed: "入墓", void: "空亡", virtual: "虚透", jue: "临绝" };
 
 function pendingList(chart: BaziChart): PendingState[] {
-  return chart.natal.pending ?? detectPendingStates(chart);
+  const list = chart.natal.pending ?? detectPendingStates(chart);
+  return VOID_AS_RULE_BASIS ? list : list.filter((p) => p.kind !== "void");
 }
 
 const pending = def({
   name: "pending",
-  descriptionZh: "原局「待」状态：被合住（待冲）、相冲（待合）、入墓（待冲开）、空亡（待填实）、虚透（待填实）、临绝（待生，十二长生取法有争议）",
+  descriptionZh: "原局「待」状态：被合住（待冲）、相冲（待合）、入墓（待冲开）、虚透（待填实）、临绝（待生，十二长生取法有争议）；void 一类不作依据，写了也不认",
   argsZh: "kinds: (combined | clashed | entombed | void | virtual | jue)[]；target? / partner?: 原局字选择器；allowDisputed?（jue 须显式允许，否则判不了）；min?=1",
   schema: z.strictObject({
     kinds: z.array(z.enum(PENDING_KINDS)).min(1),
@@ -1436,12 +1447,12 @@ function releasesOf(ctx: BaziFactContext, by: readonly BaziExtPos[]): PendingRel
     const layer = externalLayers(ctx, [p]);
     if (layer.length) for (const r of detectPendingRelease(ctx.chart, layer)) out.push(r);
   }
-  return out;
+  return VOID_AS_RULE_BASIS ? out : out.filter((r) => r.kind !== "void");
 }
 
 const pendingRelease = def({
   name: "pendingRelease",
-  descriptionZh: "岁运 / 流月解除原局「待」状态：待冲逢冲、待合逢合、墓逢冲刑、空逢填实或冲、虚逢填实、绝逢生（外部通行做法，待确认）",
+  descriptionZh: "岁运 / 流月解除原局「待」状态：待冲逢冲、待合逢合、墓逢冲刑、虚逢填实、绝逢生（外部通行做法，待确认）；void 一类不作依据",
   argsZh: "by: (luck | annual | monthFlow)[]；kinds?: 待状态[]；relations?: 解除方式[]；target?: 原局字选择器（处于「待」的字）；hits?: target | partner；allowDisputed?；min?=1",
   schema: z.strictObject({
     by: z.array(extPosEnum).min(1),
@@ -1923,6 +1934,45 @@ const ziSiControl = def({
   },
 });
 
+const foodWealthArrival = def({
+  name: "foodWealthArrival",
+  descriptionZh: "岁运食伤来生财的判定（逐年）：流年、当令大运里的食伤逐字判——未被原局穿坏、未被印合住才算（counts）；合官杀也算且一格两用（dualUse）；与原局穿、冲、刑得轻的照算并提醒（counts，reason = hurtLight）；穿冲刑受伤重（harmed / clashed / punished）、被印合住（combinedBySeal）为 blocked；与原局六合或穿的条件待判的不下结论（undetermined）。三会、半会不作依据。原局无财不出判定",
+  argsZh: "status: (counts | blocked | undetermined)[]；layers?: (luck | annual)[]；kinds?: (stem | branch)[]；reasons?: (clear | combinesOfficer | combinedBySeal | harmed | clashed | punished | hurtLight | harmPending | otherRelation)[]；dualUse?: boolean；min?=1",
+  schema: z.strictObject({
+    status: z.array(z.enum(["counts", "blocked", "undetermined"])).min(1),
+    layers: z.array(z.enum(["luck", "annual"])).min(1).optional(),
+    kinds: z.array(z.enum(["stem", "branch"])).min(1).optional(),
+    reasons: z.array(z.enum(["clear", "combinesOfficer", "combinedBySeal", "harmed", "clashed", "punished", "hurtLight", "harmPending", "otherRelation"])).min(1).optional(),
+    dualUse: z.boolean().optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    if (!ctx.year) throw new BaziUndeterminedError("食伤生财的判定需要流年上下文");
+    const hits = foodWealthArrivals(ctx.chart, { annual: ctx.year.annual, luckLayers: luckLayersAt({ year: ctx.year }), relations: ctx.year.relations, hiddenCombines: ctx.year.hiddenCombines, monthAsLuck: ctx.year.monthAsLuck }).filter((x) =>
+      a.status.includes(x.status) && (!a.layers || a.layers.includes(x.layer)) && (!a.kinds || a.kinds.includes(x.kind))
+      && (!a.reasons || a.reasons.includes(x.reason)) && (a.dualUse === undefined || a.dualUse === x.dualUse));
+    return { ok: countCheck(hits.length, a.min, undefined), evidenceZh: hits.length ? hits.map((x) => x.lineZh) : ["未见所要求的食伤到位"] };
+  },
+});
+
+const stemCombineReadingPred = def({
+  name: "stemCombineReading",
+  descriptionZh: "岁运天干来合原局天干的读法（逐年；合不论化，只看原局被合的字与来的字的十神）：foodOfficer 原局官杀被食伤合（有得，不等于提拔）；foodSeal 原局的印被食伤合（好坏两面都写，不写印被合走）；sealFood 原局的食伤被印合（好的一面为主，两面都写）；wealthSeal 原局的印被财合（不利）；peerTaken 原局比劫被官杀合（不利）；sealWealth 原局的财被印合（合作求财）；peerWealth 原局的财被比劫合（别人来分）；peerOfficer 原局官杀被比劫合（得官的机会）；wealthSelf / officerSelf 财、官杀来合日主；officerFood 原局食伤被官杀合（以得为主）。其余组合不出",
+  argsZh: "kinds: (foodOfficer | foodSeal | sealFood | wealthSeal | peerTaken | sealWealth | peerWealth | peerOfficer | wealthSelf | officerSelf | officerFood)[]；layers?: (luck | annual)[]（来的字在哪一层）；natalPositions?: 原局位置[]（被合的原局天干）；min?=1",
+  schema: z.strictObject({
+    kinds: z.array(z.enum(["foodOfficer", "foodSeal", "sealFood", "wealthSeal", "peerTaken", "sealWealth", "peerWealth", "peerOfficer", "wealthSelf", "officerSelf", "officerFood"])).min(1),
+    layers: z.array(z.enum(["luck", "annual"])).min(1).optional(),
+    natalPositions: z.array(natalPosEnum).min(1).optional(),
+    min: count.optional(),
+  }),
+  evaluate: (ctx, a) => {
+    if (!ctx.year) throw new BaziUndeterminedError("岁运相合的读法需要流年上下文");
+    const hits = yearStemCombineReadings(ctx.chart, ctx.year).filter((x) =>
+      a.kinds.includes(x.kind) && (!a.layers || a.layers.includes(x.comer.position as "luck" | "annual")) && (!a.natalPositions || a.natalPositions.includes(x.natal.position)));
+    return { ok: countCheck(hits.length, a.min, undefined), evidenceZh: hits.length ? hits.map((x) => x.lineZh) : ["未见所要求的岁运相合"] };
+  },
+});
+
 /** 谓词登记表 */
 export const BAZI_PREDICATES = {
   gender, dayMaster, pillar, tenGod, char, element,
@@ -1930,10 +1980,11 @@ export const BAZI_PREDICATES = {
   tomb, tombEntrant, lu, yangRen, void: voidPred, root, revealed, luckPhase,
   yinYang, arrive, luckHalf, pending, pendingRelease, fromTomb, fillVirtual, virtual, tombState, daxian, formationAcrossLayers, changsheng,
   timingSignal, tombOpening, hiddenStemCombine, ziSiControl,
+  foodWealthArrival, stemCombineReading: stemCombineReadingPred,
 } as const satisfies Record<string, BaziPredicateDef<z.ZodType>>;
 
 /** 本身就逐年 / 逐月（不靠参数里的位置）的谓词 */
-const TIME_BOUND_PREDICATES = ["luckPhase", "luckHalf", "daxian", "formationAcrossLayers", "timingSignal", "tombOpening", "hiddenStemCombine"];
+const TIME_BOUND_PREDICATES = ["luckPhase", "luckHalf", "daxian", "formationAcrossLayers", "timingSignal", "tombOpening", "hiddenStemCombine", "foodWealthArrival", "stemCombineReading"];
 
 /** 只供感情类规则（topic 或 eventTopic 为 relationship）使用的谓词（站长 2026-12-04 定案：暗桃花） */
 export const RELATIONSHIP_ONLY_PREDICATES: readonly string[] = ["hiddenStemCombine"];

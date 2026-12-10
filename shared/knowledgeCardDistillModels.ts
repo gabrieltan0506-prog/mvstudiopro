@@ -1,26 +1,27 @@
 /**
- * 图文读档保留 GLM 5.3 FlashX 与 DeepSeek V4.1 Flash 1017 两档。
- * 新读档记录精确型号；历史ID不改写，旧回执与价格保持。
- * 每档只走 OpenRouter / EvoLink，两档均失败即报错，不再调用 Qwen。
+ * 图文手册前台两档（2026-12-09 站长裁定）：
+ * - 标准 = GLM 5.4（`glm-5.4`）
+ * - 优良 = Gemini 4 Hydrogen（`gemini-4-hydrogen`，只走 Vertex；打不通落 GLM 5.4）
+ * 档位只决定「统稿、派生精华版、审校、对话顾问」四段由谁做；分段读档两档固定 GLM 5.3 FlashX → GLM 5.4。
+ * 旧档位 ID（deepseek-v4.1-flash-1017 / glm-5.3-flashx）仍接受：新请求迁到新档，旧回执与旧稿按原 ID 结算、可读。
  */
 
-/** DeepSeek V4.1 Flash（EvoLink id；原生多模态，图文共用一个模型） */
+/** 标准档：GLM 5.4（EvoLink id；OpenRouter 侧 z-ai/glm-5.4） */
+export const KNOWLEDGE_CARD_DISTILL_MODEL_GLM54 = "glm-5.4" as const;
+/** 优良档：Gemini 4 Hydrogen（Vertex） */
+export const KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN = "gemini-4-hydrogen" as const;
+
+/** 旧标准档 DeepSeek V4.1 Flash 1017：已退出档位与读档，只作旧 ID（新请求迁到 GLM 5.4） */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK = "deepseek-v4.1-flash-1017" as const;
-/** GLM 5.3 Flash（EvoLink id；原生视觉，OpenRouter 侧 slug 见 server） */
+/** GLM 5.3 FlashX：旧优良档 ID（新请求迁到 Hydrogen）；仍是分段读档内部固定型号 */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_GLM = "glm-5.3-flashx" as const;
 /** @deprecated 旧 DeepSeek V4 Flash（0911 换 V4.1）；resolve 时迁到 V4.1 */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK_V4 = "deepseek-v4-flash" as const;
 /** @deprecated GPT-5.6 Sol 已下架（0910 用户令：不要用 Sol）；resolve 时迁到 DeepSeek */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_SOL = "gpt-5.6-sol" as const;
-/**
- * Qwen3.8 Max 已停用；只保留历史 receipt / localStorage 的识别，不允许调用。
- */
-export const KNOWLEDGE_CARD_DISTILL_MODEL_QWEN = "qwen3.8-max" as const;
 
 /** @deprecated 旧默认 Terra；resolve 时迁到 DeepSeek */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_TERRA = "gpt-5.6-terra" as const;
-/** @deprecated 旧 OpenRouter Qwen slug；resolve 时迁到 GLM 档 */
-export const KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR = "qwen/qwen3.8-max" as const;
 /** @deprecated 旧「超凡」档（Claude Opus 5）已下架；resolve 时迁到 DeepSeek */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED = "claude-opus-5" as const;
 /** @deprecated 旧「均衡」档（Kimi K3）已下架；resolve 时迁到 DeepSeek */
@@ -28,25 +29,27 @@ export const KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED = "moonshotai/kimi-k3" as
 
 /** 所有仍接受的输入 id（含已下架旧值，供路由 schema 与迁移用） */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_ACCEPTED_INPUTS = [
+  KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
+  KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
   KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
   KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
   "deepseek-v4.1-flash",
   "glm-5.3-flash",
   KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK_V4,
   KNOWLEDGE_CARD_DISTILL_MODEL_SOL,
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN,
+  "qwen3.8-max", // 历史 ID：Qwen 已彻底拿掉，只供旧回执 / 旧选择识别与历史价
   KNOWLEDGE_CARD_DISTILL_MODEL_TERRA,
-  KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR,
+  "qwen/qwen3.8-max", // 同上
   KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED,
   KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED,
 ] as const;
 
 /**
- * 每页积分：2026-11-06确认标准30/24、优良34/28；旧ID单独保留历史价。
+ * 每页积分：按档位沿用 2026-11-06 价——标准30/24、优良34/28（12-09 换模型不调价）；旧ID单独保留历史价。
  */
 export const KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL = {
-  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM]: { full: 34, discount: 28 },
-  [KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK]: { full: 30, discount: 24 },
+  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM54]: { full: 30, discount: 24 },
+  [KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN]: { full: 34, discount: 28 },
 } as const;
 
 /**
@@ -56,8 +59,8 @@ export const KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL = {
  * 上传文档的路径不收，那里提炼是抽文的必要环节、成本已含在页费里。
  */
 export const KNOWLEDGE_CARD_DISTILL_FEE_BY_MODEL = {
-  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM]: 30,
-  [KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK]: 50,
+  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM54]: 50,
+  [KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN]: 30,
 } as const;
 
 export function knowledgeCardDistillFeeForModel(raw?: string | null): number {
@@ -66,14 +69,14 @@ export function knowledgeCardDistillFeeForModel(raw?: string | null): number {
 
 export const KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS = [
   {
-    id: KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
-    labelZh: "标准 · DeepSeek V4.1 Flash 1017",
-    creditsFull: KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL[KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK].full,
+    id: KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
+    labelZh: "标准 · GLM 5.4",
+    creditsFull: KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL[KNOWLEDGE_CARD_DISTILL_MODEL_GLM54].full,
   },
   {
-    id: KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
-    labelZh: "优良 · GLM 5.3 FlashX",
-    creditsFull: KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL[KNOWLEDGE_CARD_DISTILL_MODEL_GLM].full,
+    id: KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
+    labelZh: "优良 · Gemini 4 Hydrogen",
+    creditsFull: KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL[KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN].full,
   },
 ] as const;
 
@@ -82,10 +85,10 @@ export type KnowledgeCardDistillModelId = (typeof KNOWLEDGE_CARD_DISTILL_MODEL_O
 export function isKnowledgeCardDistillEvolinkModel(modelId?: string | null): boolean {
   const v = String(modelId || "").trim();
   return (
-    v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK
+    v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM54
+    || v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK
     || v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM
     || v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK_V4
-    || v === KNOWLEDGE_CARD_DISTILL_MODEL_QWEN
   );
 }
 
@@ -95,19 +98,21 @@ export function isKnowledgeCardDistillEvolinkTerra(modelId?: string | null): boo
 }
 
 function mapKnownModelId(v: string): KnowledgeCardDistillModelId | null {
-  if (v === "deepseek-v4.1-flash") return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
-  if (v === "glm-5.3-flash") return KNOWLEDGE_CARD_DISTILL_MODEL_GLM;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK) return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM;
-  // 0911：DeepSeek V4 → V4.1（同档换版本）；Qwen 档下架 → 迁到同价位的 GLM 档
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK_V4) return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_QWEN) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_QWEN_OR) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM;
-  // 下架档位：迁到 DeepSeek 档（Sol / Terra / 超凡 / 均衡）
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_SOL) return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_TERRA) return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED) return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
-  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED) return KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM54) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN) return KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN;
+  // 12-09：旧标准（DeepSeek）→ GLM 5.4；旧优良（GLM 5.3 FlashX）→ Hydrogen
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM) return KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN;
+  if (v === "deepseek-v4.1-flash") return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  if (v === "glm-5.3-flash") return KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN;
+  // 更早的下架档位：沿原档位语义迁到新档（原 DeepSeek 档 → 标准，原 GLM 档 → 优良）
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK_V4) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  // Qwen 历史 ID（不可调用）：沿原「轻量 → GLM 档」语义迁到优良档
+  if (v === "qwen3.8-max" || v === "qwen/qwen3.8-max") return KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_SOL) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_TERRA) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
   return null;
 }
 
@@ -117,17 +122,20 @@ export function resolveKnowledgeCardDistillModel(raw?: string | null): Knowledge
   const envDefault = String(
     (typeof process !== "undefined" && process.env?.KNOWLEDGE_CARD_DISTILL_MODEL) || "",
   ).trim();
-  return mapKnownModelId(envDefault) || KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK;
+  return mapKnownModelId(envDefault) || KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
 }
 
 /** 已下架档位的历史页价：旧 receipt 出图仍按原档结算，不因下架改价 */
 const RETIRED_PAGE_CREDITS: Record<string, { full: number; discount: number }> = {
+  // 12-09 退出档位的旧标准 / 旧优良：旧回执按原 ID 结算
+  [KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK]: { full: 30, discount: 24 },
+  [KNOWLEDGE_CARD_DISTILL_MODEL_GLM]: { full: 34, discount: 28 },
   "deepseek-v4.1-flash": { full: 30, discount: 24 },
   "glm-5.3-flash": { full: 24, discount: 19 },
   "qwen/qwen3.8-max": { full: 24, discount: 19 },
   [KNOWLEDGE_CARD_DISTILL_MODEL_SOL]: { full: 30, discount: 24 },
-  // 旧「轻量」（Qwen）与旧 DeepSeek V4 的历史 receipt 按原价结算，不因换档改价
-  [KNOWLEDGE_CARD_DISTILL_MODEL_QWEN]: { full: 24, discount: 19 },
+  // 旧「轻量」（Qwen，历史 ID）与旧 DeepSeek V4 的历史 receipt 按原价结算，不因换档改价
+  "qwen3.8-max": { full: 24, discount: 19 },
   [KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK_V4]: { full: 30, discount: 24 },
   [KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED]: { full: 36, discount: 29 },
   [KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED]: { full: 27, discount: 22 },

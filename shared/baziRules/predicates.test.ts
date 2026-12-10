@@ -271,8 +271,12 @@ describe("禄 / 羊刃 / 空亡", () => {
     expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙辰"], "female", { yinRenMode: "forward" }) }, {})).toBe(true);
     expect(ok("yangRen", { chart: chartOf(["丙戌", "辛丑", "乙未", "丙寅"], "female", { yinRenMode: "none" }) }, {})).toBe(false);
   });
-  it("空亡", () => {
-    expect(ok("void", ctxA, { basis: "day", positions: ["year"], tenGods: ["正财"] })).toBe(true);
+  it("空亡不作规则依据（1.11.0 起）：引擎照算，谓词一律不认，证据里不出现落空的字", () => {
+    // 年支确实落在日柱的旬空里（内部字段照旧）
+    expect(ctxA.chart.natal.void.find((v) => v.basis === "day")!.hits.some((h) => h.position === "year")).toBe(true);
+    const r = run("void", ctxA, { basis: "day", positions: ["year"], tenGods: ["正财"] });
+    expect(r.ok).toBe(false);
+    expect(r.evidenceZh.join("|")).not.toMatch(/空亡|落空|旬空/);
     expect(ok("void", ctxA, { basis: "day", positions: ["hour"] })).toBe(false);
   });
 });
@@ -307,8 +311,10 @@ describe("1.7.0 站长 2026-12-04 定案：合化按化出的五行看 / 从库�
     const strong = { chart: chartOf(["乙亥", "丁卯", "庚戌", "丙子"], "male") };
     expect(ok("relation", strong, { types: ["sixCombine"], pairs: [["卯", "戌"]] })).toBe(true);
     expect(ok("relation", strong, { types: ["sixCombine"], pairs: [["卯", "戌"]], actsAsElements: ["火"] })).toBe(false);
+    // 1.11.0 起六合一般合而不化（按主体系取法）：子丑合不标化土
     const ziChou = { chart: chartOf(["甲子", "乙丑", "丙寅", "丁卯"], "male") };
-    expect(ok("relation", ziChou, { types: ["sixCombine"], actsAsElements: ["土"] })).toBe(true);
+    expect(ok("relation", ziChou, { types: ["sixCombine"], actsAsElements: ["土"] })).toBe(false);
+    expect(ok("relation", ziChou, { types: ["sixCombine"] })).toBe(true);
   });
 
   it("fromTomb：未藏乙 —— 流年乙卯必出、甲寅有关系；原局有甲时甲寅按必出；未给 levels 两档都认", () => {

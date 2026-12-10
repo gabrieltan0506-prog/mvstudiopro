@@ -1,7 +1,7 @@
 /**
  * 做功路线图与报告图表。夹具为自编四柱（虚构）：
- * E（男）丙寅 庚子 甲午 乙亥，日主甲：甲午自合（化土）、庚乙合、庚甲冲、寅午半合、子亥半会、子午冲、午亥暗合。
- * D（男）丙午 甲午 丙戌 甲午，日主丙：字面没有水，丙戌自合（丙辛）化水。
+ * E（男）丙寅 庚子 甲午 乙亥，日主甲：甲午自合（甲合午中己）、庚乙合、庚甲冲、寅午半合、子亥半会、子午冲、午亥暗合。
+ * D（男）丙午 甲午 丙戌 甲午，日主丙：字面没有水，丙戌自合（丙合戌中辛）。合不论化：相合不化出别的五行。
  */
 import { describe, expect, it } from "vitest";
 import { chartOf } from "./baziRules/testChart";
@@ -43,15 +43,17 @@ describe("做功路线图", () => {
     expect(byId["year-branch"]!.noteZh).toContain("藏甲丙戊");
   });
 
-  it("关系线条数与原局结构表对得上（禄刃库空亡只标在节点上）", () => {
+  it("关系线条数与原局结构表对得上（禄刃库只标在节点上）", () => {
     const structural = route.edges.filter((e) => e.source !== "workings" && e.source !== "guardian" && e.source !== "yinFood");
     expect(structural.length).toBe(expectedStructureEdges(sE));
     expect(routeStructureEdges(sE, buildRouteNodes(E, sE)).length).toBe(expectedStructureEdges(sE));
     expect(svg.match(/data-rel="/g)).toHaveLength(route.edges.length);
     expect(svg).toContain(`data-route-edges="${route.edges.length}"`);
     const labels = route.edges.map((e) => e.labelZh);
-    expect(labels).toContain("甲午自合 · 甲己化土");
-    expect(labels).toContain("庚乙合（金） · 杀合比劫"); // 天干五合不算合化（站长 2026-12-04），不写「化金」
+    // 合不论化：自合、天干五合的线上只写相合的字与十神，不写化出的五行
+    expect(labels).toContain("甲午自合 · 身合财");
+    expect(labels).toContain("庚乙合 · 杀合比劫");
+    expect(labels.some((l) => /化[木火土金水]|合（[木火土金水]）/.test(l) && /自合|庚乙/.test(l))).toBe(false);
     expect(labels.some((l) => l.startsWith("午亥暗合"))).toBe(true);
   });
 
@@ -96,8 +98,22 @@ describe("做功路线图", () => {
     expect(old).not.toContain('data-rel="liuhe"');
   });
 
-  it("自合化出的五行写在线上：「丙戌自合 · 丙辛化水」", () => {
+  it("自合的线上写十神说法：「丙戌自合 · 身合财」，不写化出的五行", () => {
     const r = buildWorkingsRoute(D, sD, null);
+    expect(r.edges.map((e) => e.labelZh)).toContain("丙戌自合 · 身合财");
+    expect(r.edges.some((e) => e.labelZh.includes("化水"))).toBe(false);
+  });
+
+  it("空亡不标在节点上（旧单存的结构表里还有这一组时也不标）", () => {
+    const old = { groups: [...sE.groups, { key: "void", familyZh: "空亡", titleZh: "空亡", rows: [{ labelZh: "日空（甲午旬）辰巳", membersZh: "时支亥落空", sideZh: "家里", distanceZh: "—", statusZh: "落空" }] }] };
+    const nodes = buildRouteNodes(E, old as typeof sE);
+    expect(nodes.some((n) => (n.noteZh ?? "").includes("空亡"))).toBe(false);
+    expect(buildWorkingsRouteSvg(E, old as typeof sE, null)).not.toContain("空亡");
+  });
+
+  it("旧单存的结构表（自合备注带五合的五行）照原样画，旧报告的图不变", () => {
+    const legacy = { groups: sD.groups.map((g) => (g.key === "selfCombine" ? { ...g, rows: g.rows.map((r) => ({ ...r, noteZh: "五合属水" })) } : g)) };
+    const r = buildWorkingsRoute(D, legacy as typeof sD, null);
     expect(r.edges.map((e) => e.labelZh)).toContain("丙戌自合 · 丙辛化水");
   });
 });
@@ -111,16 +127,23 @@ describe("报告图表：五行落点、地支位置的力气、家外家里", (
     expect(missingElements(E)).toEqual([]);
   });
 
-  it("合化出的五行算原局有：字面 0 · 丙辛化水，不写缺", () => {
+  it("合不论化：字面没有水，盘里有丙戌自合也照写缺，图表里不出现化出的五行", () => {
     const comb = combinedFromStructure(sD);
-    expect(comb.map((c) => c.labelZh)).toContain("丙戌自合 · 丙辛化水");
+    expect(comb).toEqual([]);
     const water = elementPlacements(D, comb).find((x) => x.element === "水")!;
     expect(water.count).toBe(0);
-    expect(placementCellZh(water)).toBe("字面 0 · 合化出：丙戌自合 · 丙辛化水（家里）");
-    expect(missingElements(D)).toContain("水");
+    expect(water.combinedZh).toEqual([]);
+    expect(placementCellZh(water)).toBe("无（含藏干也没有）");
+    expect(missingElements(D, comb)).toContain("水");
+    expect(buildHouseSvg(D, {}, comb)).not.toContain("合化");
+    expect(buildBranchForceSvg(D, sD)).not.toContain("合化出的五行");
+  });
+
+  it("旧单存的结构表仍能读出当时的写法（旧报告不变）", () => {
+    const legacy = { groups: sD.groups.map((g) => (g.key === "selfCombine" ? { ...g, rows: g.rows.map((r) => (r.labelZh.startsWith("丙戌") ? { ...r, noteZh: "五合属水" } : r)) } : g)) };
+    const comb = combinedFromStructure(legacy as typeof sD);
+    expect(comb.map((c) => c.labelZh)).toContain("丙戌自合 · 丙辛化水");
     expect(missingElements(D, comb)).not.toContain("水");
-    expect(buildHouseSvg(D, {}, comb)).toContain("丙戌自合 · 丙辛化水（家里，官杀）");
-    expect(buildBranchForceSvg(D, sD)).toContain("合化出的五行：");
   });
 
   it("地支位置的力气：月 50、时 48、年日各 1；月时只有半会时不写「两个旺点连在一起」（三会不增力）", () => {

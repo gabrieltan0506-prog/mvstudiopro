@@ -18,7 +18,6 @@ afterEach(() => {
 
 function stubKeys() {
   vi.stubEnv("EVOLINK_API_KEY", "e");
-  vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "s");
   vi.stubEnv("OPENROUTER_API_KEY", "o");
   vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
 }

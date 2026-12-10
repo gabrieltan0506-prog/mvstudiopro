@@ -34,13 +34,14 @@ it("两路各三个工位错峰启动（2026-11-14 减半），完成一份即�
     modelName: KNOWLEDGE_CARD_DISTILL_MODEL_GLM, minSectionsTotal: 12, detailLevel: "full" });
   await vi.advanceTimersByTimeAsync(0);
   expect(calls).toHaveLength(3);
-  expect(calls.every(c => c.gateway === "openrouter")).toBe(true);
+  // 2026-12-09：GLM 一律 EvoLink 优先，EvoLink 工位首发、OpenRouter 工位错峰
+  expect(calls.every(c => c.gateway === "evolink")).toBe(true);
   pending.shift()!(); await vi.advanceTimersByTimeAsync(0);
   expect(calls).toHaveLength(4);
   await vi.advanceTimersByTimeAsync(KNOWLEDGE_CARD_ROUTE_STAGGER_MS - 1);
-  expect(calls.some(c => c.gateway === "evolink")).toBe(false);
+  expect(calls.some(c => c.gateway === "openrouter")).toBe(false);
   await vi.advanceTimersByTimeAsync(1);
-  expect(calls.filter(c => c.gateway === "evolink")).toHaveLength(3);
+  expect(calls.filter(c => c.gateway === "openrouter")).toHaveLength(3);
   while (pending.length) { pending.splice(0).forEach(resolve => resolve()); await vi.advanceTimersByTimeAsync(0); }
   expect((await result).length).toBeGreaterThan(0);
   expect(calls.map(c => c.url)).toEqual(urls);

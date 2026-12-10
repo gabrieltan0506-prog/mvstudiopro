@@ -83,7 +83,6 @@ describe("0923 派生额度：8.5 万字的书不再被思考吃光输出", () =
   it("所有通道都截断时如实报「超出输出长度」，不报算力紧张", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "test-or");
     vi.stubEnv("EVOLINK_API_KEY", "test-evo");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "test-sg");
     vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     const fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "## 半截\n\n写到一半" }, finish_reason: "length" }] }), {
@@ -96,21 +95,20 @@ describe("0923 派生额度：8.5 万字的书不再被思考吃光输出", () =
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toBe(KNOWLEDGE_CARD_DERIVE_TRUNCATED_MESSAGE);
     expect((err as Error).message).not.toMatch(/算力紧张/);
-    // 每个通道都真的试过（四跳），整条链还按 0923 用户令重跑了 3 次：4 × 5
-    expect(fetchMock.mock.calls.length).toBe(20);
+    // 2026-12-09：标准档两跳（GLM 5.4 EvoLink → OpenRouter），整条链按 0923 用户令再重跑 4 次：2 × 5
+    expect(fetchMock.mock.calls.length).toBe(10);
   });
 
   it("只有部分通道截断（其它是 503）：不说「所有通道都没写完」，报最后一跳的真实错误", async () => {
     vi.stubEnv("OPENROUTER_API_KEY", "test-or");
     vi.stubEnv("EVOLINK_API_KEY", "test-evo");
-    vi.stubEnv("DASHSCOPE_SG_PLAN_KEY", "test-sg");
     vi.stubEnv("KNOWLEDGE_CARD_CHAIN_RETRY_DELAY_MS", "0");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     let n = 0;
     vi.stubGlobal("fetch", vi.fn(async () => {
       n += 1;
-      // 每轮四跳：前三跳 503，末跳截断
-      if (n % 4 !== 0) return new Response("upstream down", { status: 503 });
+      // 每轮两跳（2026-12-09 标准档 GLM 5.4 两家）：首跳 503，末跳截断
+      if (n % 2 !== 0) return new Response("upstream down", { status: 503 });
       return new Response(JSON.stringify({ choices: [{ message: { content: "## 半截" }, finish_reason: "length" }] }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
