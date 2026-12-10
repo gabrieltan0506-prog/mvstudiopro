@@ -1,9 +1,8 @@
 {
-  "id": "bazi-rules-v6-1210b",
+  "id": "hehun-cover-fetch-1210",
   "action": "start",
-  "script": "probes/bazi-rules-upload/entry.mts",
+  "script": "probes/bazi-cover/fetch.mts",
   "machine": "7812595b294778",
-  "config": { "sha256": "5c8f08da77a78a9e2eb84eec0f7f3c007ea6337c2a9131b77b652a7cd811a8b9", "versionName": "rules-2026-12-10-v6.json" },
-  "inputs": [{ "ref": "inputs/bazi-rules-v6-1210/rules-v6", "name": "rules.json" }],
-  "collect": ["result.json"]
+  "config": { "objects": [{ "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/hehun-cover-1210b/hehun-cover-c.png", "name": "hehun-cover-c.png" }] },
+  "collect": ["result.json", "hehun-cover-c.png"]
 }
