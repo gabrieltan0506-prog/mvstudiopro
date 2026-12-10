@@ -1,8 +1,8 @@
 {
-  "id": "inflight-check-1210e",
+  "id": "inflight-check-1210f",
   "action": "start",
   "script": "probes/inflight-check/entry.mts",
   "machine": "7812595b294778",
-  "config": { "runId": "inflight-check-1210e" },
+  "config": { "runId": "inflight-check-1210f" },
   "collect": ["result.json"]
 }
