@@ -5,7 +5,7 @@
  *   - N 步（step1–3）：当前这步大运起连续 N 步，每步分前后五年两段。
  * 断语只取大运层的命中（与原局命中作底）；模型不写任何具体年份、干支年月，服务期外的逐年逐月一律「续期后详析」（页尾固定说明）。
  */
-import type { BaziChart, YearContext } from "../../../shared/bazi";
+import { foodWealthArrivals, foodWealthLinesZh, yearBalanceTilts, yearStemCombineReadings, type BaziChart, type YearContext } from "../../../shared/bazi";
 import {
   BAZI_OUTLOOK_SPAN_LABEL_ZH,
   BAZI_OUTLOOK_TITLE_ZH,
@@ -87,6 +87,26 @@ function luckViewsFor(views: readonly BaziHitView[], r: OutlookHalfRange): BaziH
 export type OutlookPayload = ReturnType<typeof buildOutlookPayload>;
 
 /**
+ * 一段大运的判定行（引擎判好，只到大运层，不带年份）：大运天干与原局天干相合的读法、大运的食伤来生财、
+ * 原局两边相当的关系这一段偏向哪一边。取这一段里第一年的岁运上下文，只留大运那一层。引擎抛错时不给。
+ */
+export function luckFactsOf(chart: BaziChart | undefined, years: readonly YearContext[], r: Pick<OutlookHalfRange, "fromYear" | "toYear" | "luckGanzhi">): { luckFactsZh?: string[] } {
+  if (!chart) return {};
+  const y = years.find((x) => x.year >= r.fromYear && x.year <= r.toYear && activeLuckOf(x)?.ganzhi === r.luckGanzhi);
+  if (!y) return {};
+  try {
+    const lines = [
+      ...yearStemCombineReadings(chart, y).filter((x) => x.comer.position === "luck").map((x) => x.lineZh),
+      ...foodWealthLinesZh(foodWealthArrivals(chart, y).filter((x) => x.layer === "luck")),
+      ...yearBalanceTilts(chart, y, undefined, { luckOnly: true }).map((t) => t.lineZh),
+    ];
+    return lines.length ? { luckFactsZh: lines.filter((x, i) => lines.indexOf(x) === i) } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
  * 成文输入：每段只给大运层命中（按四项分组）；原局命中作底（每段都有效）。
  * hits 须已过受众过滤；adminOnly 一律不进。
  */
@@ -99,6 +119,8 @@ export function buildOutlookPayload(args: {
   singleStage?: BaziSingleStage;
   birthYear: number | null;
   span: BaziOutlookSpan;
+  /** 排盘（给了才在各段附 luckFactsZh：这一段大运的字对原局的判定，只到大运层） */
+  chart?: BaziChart;
 }) {
   const luckOf = new Map(args.years.map((y) => [y.year, activeLuckOf(y)?.ganzhi ?? null]));
   const topicOf = (h: BaziHitView) => sectionTopicOf(h.topic, BAZI_OUTLOOK_TOPICS);
@@ -117,6 +139,7 @@ export function buildOutlookPayload(args: {
       luckGanzhi: r.luckGanzhi,
       labelZh: outlookHalfLabelZh(r),
       luckHits: luckViewsFor(views, r).map(brief),
+      ...luckFactsOf(args.chart, args.years, r),
     })),
   };
 }
@@ -131,7 +154,7 @@ export function buildOutlookInstructions(marital: BaziMaritalView): string {
         : "";
   return `你要为一份八字诊断报告写「${BAZI_OUTLOOK_TITLE_ZH}」一页：按大运的前五年（看天干）、后五年（看地支）分段，讲感情、前途、钱、子女各自的大势。
 【硬规矩】
-A. 你是撰稿人，不是断命的人。只能依据输入 halves[].luckHits（这一段的大运层结论）与 natalHits（原局结论，每段都有效）成文，不得引入其外的断语，不得自行推算命盘。
+A. 你是撰稿人，不是断命的人。只能依据输入 halves[].luckHits（这一段的大运层结论）与 natalHits（原局结论，每段都有效）成文，不得引入其外的断语，不得自行推算命盘。某段有 luckFactsZh 时（这步大运的字对原局的判定：天干相合的读法、食伤生财、原局两边相当的关系偏向哪边，已经判好），写到这类事要照它写，不得写反——标「受伤重」的不写成得财，标「照算」带提醒的把提醒写出来，标了好坏两面的两面都写；它只管怎么写，不单独当作这一段有事的依据。
 B. 只到大运这一层：不写任何具体年份（如 2027 年）、不写流年流月干支（如「丁未年」「甲辰月」），不写哪一年哪一月会怎样；要提到具体年月就只写「续期后详析」。
 C. 某段某项没有依据的，如实写「${BAZI_NO_SIGNAL_PHRASE}，照平常过就好」，不得编。
 D. 每段 hitIds 只能取 natalHits 与这一段 luckHits 里的 id；没有依据写空数组。

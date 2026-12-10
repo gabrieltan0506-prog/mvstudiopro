@@ -41,6 +41,7 @@ export * from "./timingSignals";
 export * from "./combineElements";
 export * from "./combineReading";
 export * from "./foodWealth";
+export * from "./balance";
 export * from "./guardian";
 export * from "./yinFood";
 export * from "./fromTomb";

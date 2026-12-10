@@ -311,8 +311,10 @@ describe("1.7.0 站长 2026-12-04 定案：合化按化出的五行看 / 从库�
     const strong = { chart: chartOf(["乙亥", "丁卯", "庚戌", "丙子"], "male") };
     expect(ok("relation", strong, { types: ["sixCombine"], pairs: [["卯", "戌"]] })).toBe(true);
     expect(ok("relation", strong, { types: ["sixCombine"], pairs: [["卯", "戌"]], actsAsElements: ["火"] })).toBe(false);
+    // 1.11.0 起六合一般合而不化（按课程口径）：子丑合不标化土
     const ziChou = { chart: chartOf(["甲子", "乙丑", "丙寅", "丁卯"], "male") };
-    expect(ok("relation", ziChou, { types: ["sixCombine"], actsAsElements: ["土"] })).toBe(true);
+    expect(ok("relation", ziChou, { types: ["sixCombine"], actsAsElements: ["土"] })).toBe(false);
+    expect(ok("relation", ziChou, { types: ["sixCombine"] })).toBe(true);
   });
 
   it("fromTomb：未藏乙 —— 流年乙卯必出、甲寅有关系；原局有甲时甲寅按必出；未给 levels 两档都认", () => {

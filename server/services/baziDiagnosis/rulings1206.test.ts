@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import { chartOf, monthsOf, yearOf } from "../../../shared/baziRules/testChart";
 import { flattenStructure } from "../../../client/src/components/guoxue/report/layout";
 import { BAZI_WRITING_RULINGS_ZH } from "./constants";
-import { buildFrameInstructions, buildFramePayload } from "./frame";
+import { buildFrameInstructions, buildFramePayload, virtualStemsPayload } from "./frame";
+import { luckFactsOf } from "./outlook";
 import type { BaziChartSummary } from "../../../shared/baziDiagnosis";
 import { monthFactFromContext, monthRelationsForWriter } from "./months";
 import { buildMonthInstructions, buildTopicInstructions, buildTopicPayload, flowFactsOf } from "./prompts";
@@ -25,23 +26,32 @@ const summaryFor = (chart: typeof A): BaziChartSummary => ({
 
 describe("成文口径：新增三条写进每一类撰稿指令", () => {
   it("食伤生财的判定改为：未被穿坏、未被印合住才算；合官也算，一格两用", () => {
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("没有被原局的字穿坏、也没有被印合住，才算食伤生财");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("没有被原局的字穿坏、冲坏、刑坏，也没有被印合住，才算食伤生财");
+    // 站长 2026-12-06 晚：轻的照写并提醒，重的写「受伤重」，不写「不算」
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("轻的照写这一路生财并提醒留意小波动，重的写「受伤重」");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("来合官杀也算，而且一格两用");
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("被印合住就不去生财");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("被印合住的不去生财");
     // 旧说法「把官、印合走了就不算得财」已拿掉
     expect(BAZI_WRITING_RULINGS_ZH).not.toContain("把官、印合走了");
   });
   it("合不论化；岁运相合看十神；伤官合印两面都写；不写空亡", () => {
     expect(BAZI_WRITING_RULINGS_ZH).toContain("10. 合不论化");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("不写化出什么五行");
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("不写「自合得财」");
+    // 自合得库（站长 2026-12-07）：坐下藏财官的照写轻松得财官；只有坐下不是财官的（如印与食伤）才不写「自合得财」
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("坐下所藏的是财、官的，天干直接得到，算轻松得财官");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("坐下所藏的不是财官的（如印与食伤同柱自合），只讲贵气");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("把相合的两个字各自的五行与十神写出来");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("食伤合官杀，有得");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("不等于职务提拔");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("财来合印，不利");
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("比劫被合，不利");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("官杀来合比劫，不利");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("岁运的印来合原局的食伤，两面都写、好的一面为主");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("两面都写");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("不写「印被合走」");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("12. 不写空亡");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("13. 虚透要写");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("等大运或流年填实");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("14. 穿、冲、刑照实写轻重");
     for (const text of [buildFrameInstructions(), buildTopicInstructions({ includeAdminOnly: false, includeMonthly: false }), buildMonthInstructions()]) {
       expect(text).toContain(BAZI_WRITING_RULINGS_ZH);
     }
@@ -133,7 +143,7 @@ describe("原局结构表与成文输入：不带化出的五行、不带空亡"
 describe("各年的岁运判定行（财运、事业两项）", () => {
   const summaryOf = (_years: ReturnType<typeof yearOf>[]) => summaryFor(A);
   it("庚来：食神合官（有得）＋ 算食伤生财（一格两用）；辛来：两面都写 ＋ 不算；酉来：不算", () => {
-    expect(flowFactsOf(A, "wealth", yearOf(A, 2030, null, "庚子")).flowFactsZh).toEqual([
+    expect(flowFactsOf(A, "wealth", yearOf(A, 2030, null, "庚子")).flowFactsZh!.slice(0, 2)).toEqual([
       "流年干庚合年干乙：食神合官——有得：进大单位、被认可、管事增多、有进账；不等于职务提拔，提拔要另看印到的年份",
       "流年干庚（食神）到：合年干乙（正官），食伤合官，同时生财，一格两用——算食伤生财",
     ]);
@@ -141,23 +151,28 @@ describe("各年的岁运判定行（财运、事业两项）", () => {
     expect(xin[0]).toContain("伤官合印——好的一面：才华被文凭、规矩管着，用在正路上；要留意的一面：才华被压一下，说话留余地");
     expect(xin[1]).toContain("不算食伤生财");
     expect(xin.join("")).not.toMatch(/印被合走(?!」)/);
-    expect(flowFactsOf(A, "wealth", yearOf(A, 2029, null, "己酉")).flowFactsZh).toEqual(["流年支酉（伤官）到：与月支戌相穿，穿坏了——不算食伤生财"]);
+    // 重的写「受伤重」，不写「不算」
+    const you = flowFactsOf(A, "wealth", yearOf(A, 2029, null, "己酉")).flowFactsZh!;
+    expect(you[0]).toBe("流年支酉（伤官）到：与月支戌相穿，受伤重——这一路生财受伤重，留意破财");
+    expect(you.join("")).not.toContain("不算");
   });
-  it("只附在财运、事业；没有判定的年份不给；待定的不下发；只写原局时不给", () => {
+  it("相合读法、食伤生财只附在财运、事业；原局两边相当的偏向各项都附；只写原局时不给", () => {
     const y = yearOf(A, 2030, null, "庚子");
-    expect(flowFactsOf(A, "health", y)).toEqual({});
-    expect(flowFactsOf(A, "relationship", y)).toEqual({});
-    expect(flowFactsOf(A, "wealth", yearOf(A, 2026, null, "丙午"))).toEqual({});
+    const health = flowFactsOf(A, "health", y).flowFactsZh!;
+    expect(health.some((l) => /食伤|合年干/.test(l))).toBe(false);
+    // 原局丑午（年、日）两边相当：庚（金）给丑一方添力
+    expect(health).toEqual(["原局年支丑、日支午相穿，两边相当；流年干庚到，给丑一方（金）添力——这一年偏向丑，午一方受伤，要留意"]);
     expect(flowFactsOf(undefined, "wealth", y)).toEqual({});
     expect(flowFactsOf(A, "wealth", y, true)).toEqual({});
+    // 地支的食伤来冲原局：不再待定不下发，力量不占上风的写「受伤重」
     const F = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
-    expect(flowFactsOf(F, "wealth", yearOf(F, 2028, null, "戊申"))).toEqual({});
+    expect(flowFactsOf(F, "wealth", yearOf(F, 2028, null, "戊申")).flowFactsZh![0]).toBe("流年支申（食神）到：与年支寅相冲，受伤重——这一路生财受伤重，留意破财");
   });
   it("进勾选项输入的 yearHits；指令里说明照它写、不单独当依据", () => {
     const years = [yearOf(A, 2030, null, "庚子"), yearOf(A, 2031, null, "辛亥")];
     const p = buildTopicPayload({ topic: "wealth", gender: "male", span: "year3", summary: summaryOf(years), years, hits: [], includeAdminOnly: false, chart: A });
-    expect(p.yearHits[0]!.flowFactsZh).toHaveLength(2);
-    expect(p.yearHits[1]!.flowFactsZh!.some((l) => l.includes("不算食伤生财"))).toBe(true);
+    expect(p.yearHits[0]!.flowFactsZh).toHaveLength(3);
+    expect(p.yearHits[1]!.flowFactsZh!.some((l) => l.includes("不去生财"))).toBe(true);
     const none = buildTopicPayload({ topic: "wealth", gender: "male", span: "year3", summary: summaryOf(years), years, hits: [], includeAdminOnly: false });
     expect("flowFactsZh" in none.yearHits[0]!).toBe(false);
     expect(JSON.stringify(p)).not.toMatch(VOID_RE);
@@ -178,7 +193,11 @@ describe("成文校验：把相合写成化、写了空亡的句子按句剔掉"
     expect(stemTransformMentions("这两年变化大，化解法另详析。")).toEqual([]);
   });
   it("识别空亡一类的说法；平常话里的「落空」不算", () => {
-    expect(voidMentions("未支落空，早年虚。")).toEqual(["未支落空"]);
+    expect(voidMentions("未支落空，早年虚。")).toEqual(["未支落空", "早年虚"]);
+    expect(voidMentions("早年虚，后来才稳。")).toEqual(["早年虚"]);
+    // 「未」是否定词时不算地支：「计划未落空」是平常话
+    expect(voidMentions("这笔钱未落空，计划也未落空。")).toEqual([]);
+    expect(voidMentions("年干乙虚透（等大运或流年填实）。")).toEqual([]);
     expect(voidMentions("时支未落空亡，要等运来填实。").length).toBeGreaterThan(0);
     expect(voidMentions("年支午逢旬空。")).toEqual(["旬空"]);
     expect(voidMentions("这一年计划容易落空，合同多看一遍。")).toEqual([]);
@@ -186,10 +205,28 @@ describe("成文校验：把相合写成化、写了空亡的句子按句剔掉"
   });
   it("按句剔：只剔出问题的那一句，别的留着；整段都是就判写坏", () => {
     const text = "丙戌自合，印合伤官，谈吐好。丙辛合化水，财就有了。未支落空，早年虚。钱上要自己守。";
-    expect(workingMentions(text, {}).length).toBe(2);
+    expect(workingMentions(text, {}).length).toBe(3);
     expect(stripWorkingSentences(text, {}).textZh).toBe("丙戌自合，印合伤官，谈吐好。钱上要自己守。");
     const index = buildRelationIndex(A, []);
     expect(cleanRelationText("做功", text, index)).toBe("丙戌自合，印合伤官，谈吐好。钱上要自己守。");
     expect(() => cleanRelationText("做功", "乙庚合化金。", buildRelationIndex(C, []))).toThrow(/合不论化/);
+  });
+});
+
+describe("虚透要写何时填实；往后大势附大运层的判定", () => {
+  it("报告框架输入：原局虚透的天干带「等大运或流年填实」，列出本报告年份里的填实之年", () => {
+    const years = [yearOf(A, 2026, null, "丙午"), yearOf(A, 2027, null, "丁未"), yearOf(A, 2028, null, "戊申")];
+    expect(virtualStemsPayload(A, years)).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里填实：2027年丁未（流年支未，得实根）"] });
+    expect(virtualStemsPayload(A, [years[0]!])).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里没有填实的年份"] });
+  });
+  it("各年 flowFactsZh 带填实一行", () => {
+    expect(flowFactsOf(A, "relationship", yearOf(A, 2027, null, "丁未")).flowFactsZh).toContain("流年支未到：年干乙原本虚透，这一年得实根填实");
+  });
+  it("往后大势：每段只附大运那一层的判定，不带年份", () => {
+    const y = yearOf(A, 2030, "庚辰", "丙午");
+    const f = luckFactsOf(A, [y], { fromYear: 2030, toYear: 2030, luckGanzhi: "庚辰" }).luckFactsZh!;
+    expect(f[0]).toBe("大运干庚合年干乙：食神合官——有得：进大单位、被认可、管事增多、有进账；不等于职务提拔，提拔要另看印到的年份");
+    expect(f.join("")).not.toMatch(/流年|20\d\d/);
+    expect(luckFactsOf(undefined, [y], { fromYear: 2030, toYear: 2030, luckGanzhi: "庚辰" })).toEqual({});
   });
 });

@@ -1,14 +1,20 @@
 /**
  * 相合的读法（1.11.0 起）：合不论化，只看相合的两个字各是什么十神。
  *
- * 一、原局的自合、天干五合：只给情意描述「X 合 Y，合则有情」，不给化神五行，不作财路。
- *     自合只论天干得到、合住坐下的那个字；印与食伤同柱自合只讲贵气（学问、谈吐、名声）。
+ * 一、原局的自合、天干五合：只给情意描述「X 合 Y，合则有情」，不给化神五行。
+ *     自合只论天干得到、合住坐下的那个字：坐下藏的是财、官的，天干直接得到，算轻松得财官（站长 2026-12-07「自合得库」，
+ *     得财官的途径见 gainTools.ts）；坐下藏的不是财官的（如印与食伤同柱自合），只讲贵气（学问、谈吐、名声），不作财路。
  * 二、岁运天干来合原局天干：看原局被合的那个字是什么十神、来的字是什么十神——
  *     - 原局的官杀被岁运的食伤合（食伤合官）：有得。进大单位、被认可、管事增多、有进账；不等于职务提拔，提拔另看印到的年份。
  *     - 原局的印被岁运的食伤合（食伤合印）：两面都写。好的一面，才华用在正路上；留意的一面，才华被压一下、说话留余地。不写「印被合走」。
  *     - 原局的印被岁运的财合（财合印）：不利。财坏印，项目不真或受牵连。
- *     - 原局的比劫被合（来的是财或官杀）：不利。项目、好处被别人合走。
- *     其余组合不出读法：与日主相合、原局的财或食伤被合、方向反过来的（如岁运的官杀来合原局的食伤）都不在此列。
+ *     - 原局的比劫被岁运的官杀合：不利。项目、好处被别人合走（站长 2026-12-06 只讲了官杀合比劫，来的是财的不外推）。
+ *     - 原局的食伤被岁运的印合（印来合食伤，站长 2026-12-06 按课程，比照食伤合印两面都写）：好的一面为主——
+ *       进单位、本事被平台收去用，资质位子有着落；留意的一面——做事要按规矩、发挥受约束。合制比克制轻，不写「回款慢、坏帐」。
+ *     - 原局的财被岁运的印合：与人合作、共事求财；原局的财被岁运的比劫合：别人来分，不算自己得财；
+ *       原局的官杀被岁运的比劫合：得官的机会（比劫只能用合得官）。
+ *     - 与日主相合：财来合身，得财的机会，得多少看承载；官杀来合身，得官的机会（女命兼看夫星）。
+ *     其余组合不出读法：岁运的官杀来合原局的食伤（待裁定）、食伤来合原局的财等。
  *
  * 只做确定性识别与固定句式，不含年份断语；合不合、当不当令以关系表的 effective 为准。
  */
@@ -58,8 +64,13 @@ export interface NatalCombineAffection {
   noteZh?: string;
 }
 
-/** 印与食伤同柱自合的补充说明 */
+/** 印与食伤同柱自合的补充说明（坐下藏的不是财官） */
 export const SEAL_FOOD_SELF_COMBINE_NOTE_ZH = "只讲贵气（学问、谈吐、名声），不作财路";
+
+/** 坐下藏财官的自合：天干直接得到（站长 2026-12-07「自合得库」） */
+export function selfCombineGainNoteZh(hiddenGod: TenGod): string {
+  return `天干直接得到坐下的${combineGodGroup(hiddenGod) === "财" ? "财" : "官"}，算轻松得财官`;
+}
 
 function pairZhOf(a: TenGod | "日主", b: TenGod | "日主"): string {
   return `${combineGodShortZh(a)}合${combineGodShortZh(b)}`;
@@ -71,11 +82,13 @@ export function selfCombineAffection(dm: Stem, s: Pick<SelfCombine, "position" |
   const gb = tenGod(dm, s.hiddenStem);
   const groups = [combineGodGroup(ga), combineGodGroup(gb)];
   const sealFood = groups.indexOf("印") >= 0 && groups.indexOf("食伤") >= 0;
+  // 坐下藏财官、天干是自己这一边（日主、印、食伤）：天干直接得到（与 gainTools 的自合得财官同一口径）
+  const gains = (groups[1] === "财" || groups[1] === "官杀") && (groups[0] === "身" || groups[0] === "印" || groups[0] === "食伤");
   const pairZh = pairZhOf(ga, gb);
   return {
     via: "selfCombine", positions: [s.position], stems: [s.stem, s.hiddenStem], gods: [ga, gb], pairZh,
     labelZh: `${s.ganzhi}自合：${pairZh}，合则有情`,
-    ...(sealFood ? { noteZh: SEAL_FOOD_SELF_COMBINE_NOTE_ZH } : {}),
+    ...(sealFood ? { noteZh: SEAL_FOOD_SELF_COMBINE_NOTE_ZH } : gains ? { noteZh: selfCombineGainNoteZh(gb) } : {}),
   };
 }
 
@@ -107,13 +120,15 @@ export function natalCombineAffections(chart: {
 
 // ─── 二、岁运天干与原局天干相合 ─────────────────────────
 
-export type StemCombineReadingKind = "foodOfficer" | "foodSeal" | "wealthSeal" | "peerTaken";
+export type StemCombineReadingKind =
+  | "foodOfficer" | "foodSeal" | "sealFood" | "wealthSeal" | "peerTaken"
+  | "sealWealth" | "peerWealth" | "peerOfficer" | "wealthSelf" | "officerSelf";
 
 export interface StemCombineReading {
   kind: StemCombineReadingKind;
   /** gain = 有得；mixed = 好坏两面都写；adverse = 不利 */
   tone: "gain" | "mixed" | "adverse";
-  /** 「食神合官」「伤官合印」「财合印」「杀合比劫」 */
+  /** 「食神合官」「伤官合印」「印合食神」「财合印」「杀合比劫」 */
   pairZh: string;
   /** 好的一面（gain、mixed 时有） */
   goodZh?: string;
@@ -135,6 +150,33 @@ const READING_TEXT: Record<StemCombineReadingKind, Omit<StemCombineReading, "kin
     cautionZh: "要留意的一面：才华被压一下，说话留余地",
     avoidZh: "不写「印被合走」",
   },
+  sealFood: {
+    tone: "mixed",
+    goodZh: "好的一面（为主）：进单位、本事被平台收去用，资质、位子有着落",
+    cautionZh: "要留意的一面：做事要按规矩，发挥受约束",
+    avoidZh: "合制比克制轻，不写「回款慢」「坏帐」",
+  },
+  sealWealth: {
+    tone: "gain",
+    goodZh: "与人合作、共事求财",
+  },
+  peerWealth: {
+    tone: "adverse",
+    cautionZh: "别人来分：财由同辈合去，不算自己得财",
+  },
+  peerOfficer: {
+    tone: "gain",
+    goodZh: "得官的机会：比劫只能用合得官",
+  },
+  wealthSelf: {
+    tone: "gain",
+    goodZh: "财来合身，有得财的机会",
+    cautionZh: "得多少看承载，力量不够只得一部分",
+  },
+  officerSelf: {
+    tone: "gain",
+    goodZh: "官来合身，有得官、被任用的机会（女命兼看夫星到）",
+  },
   wealthSeal: {
     tone: "adverse",
     cautionZh: "不利：财来坏印，项目不真或受牵连",
@@ -150,16 +192,25 @@ const READING_TEXT: Record<StemCombineReadingKind, Omit<StemCombineReading, "kin
  * 不是五合、原局那个字是日主本身（natalIsDayMaster）、或不在上列四类的返回 null。
  */
 export function stemCombineReading(dm: Stem, comer: Stem, natal: Stem, opts: { natalIsDayMaster?: boolean } = {}): StemCombineReading | null {
-  if (!isCombinePair(comer, natal) || opts.natalIsDayMaster) return null;
+  if (!isCombinePair(comer, natal)) return null;
   const gc = tenGod(dm, comer);
-  const gn = tenGod(dm, natal);
+  const gn: TenGod | "日主" = opts.natalIsDayMaster ? "日主" : tenGod(dm, natal);
   const C = combineGodGroup(gc);
   const N = combineGodGroup(gn);
   let kind: StemCombineReadingKind | null = null;
+  if (N === "身") {
+    // 与日主相合：财来合身 → 得财看承载；官杀来合身 → 得官
+    kind = C === "财" ? "wealthSelf" : C === "官杀" ? "officerSelf" : null;
+    return kind ? { kind, pairZh: pairZhOf(gc, gn), ...READING_TEXT[kind] } : null;
+  }
   if (N === "官杀" && C === "食伤") kind = "foodOfficer";
   else if (N === "印" && C === "食伤") kind = "foodSeal";
+  else if (N === "食伤" && C === "印") kind = "sealFood";
   else if (N === "印" && C === "财") kind = "wealthSeal";
-  else if (N === "比劫") kind = "peerTaken";
+  else if (N === "比劫" && C === "官杀") kind = "peerTaken";
+  else if (N === "财" && C === "印") kind = "sealWealth";
+  else if (N === "财" && C === "比劫") kind = "peerWealth";
+  else if (N === "官杀" && C === "比劫") kind = "peerOfficer";
   if (!kind) return null;
   // 标签：来的字在前，被合的字在后（「食神合官」「伤官合印」「财合印」「杀合比劫」）
   return { kind, pairZh: pairZhOf(gc, gn), ...READING_TEXT[kind] };
@@ -182,7 +233,7 @@ export function stemCombineReadingLineZh(r: StemCombineReading, headZh: string):
 
 /**
  * 某年岁运天干（流年干、当令的大运干）与原局天干的相合读法。
- * 只取关系表里生效的天干五合（大运不当令的一半、运岁之间的相合不算）；与日主相合的不出读法。
+ * 只取关系表里生效的天干五合（大运不当令的一半、运岁之间的相合不算）。
  */
 export function yearStemCombineReadings(
   chart: { dayMaster: { stem: Stem } },

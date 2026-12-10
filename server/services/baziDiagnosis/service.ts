@@ -704,7 +704,7 @@ async function runBaziJob(
       const oMatch = await c.d.match(table.table, prepared.chart, oYears, matchTopicsFor(BAZI_OUTLOOK_TOPICS), baziMatchOptions(oYears.map((y) => y.year)));
       const oHits = filterHitsForAudience(oMatch.hits, false).hits;
       const birthYear = input.birth.year;
-      const payload = buildOutlookPayload({ gender: input.gender, ranges, years: oYears, hits: oHits, marital, singleStage, birthYear, span: state.outlookSpan });
+      const payload = buildOutlookPayload({ gender: input.gender, ranges, years: oYears, hits: oHits, marital, singleStage, birthYear, span: state.outlookSpan, chart: prepared.chart });
       const oIndex = buildRelationIndex(prepared.chart, oYears);
       const span = state.outlookSpan;
       outlook = await call("outlook", buildOutlookInstructions(marital), payload, (raw) => acceptOutlookOutput(raw, payload, { ranges, birthYear, marital, span, relationIndex: oIndex }));

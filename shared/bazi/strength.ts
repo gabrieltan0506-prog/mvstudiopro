@@ -139,12 +139,23 @@ function combinePairActs(
       if (!anyTwo && !isDistanceEffective(d)) continue;
       if (!anyTwo && !haiWei && d !== "adjacent" && !(WANG.indexOf(p.position) >= 0 && WANG.indexOf(q.position) >= 0)) continue;
     } else if (!isDistanceEffective(d)) continue;
-    if (kind === "sixCombine" && (p.branch === "卯" || q.branch === "卯") && (p.branch === "戌" || q.branch === "戌")) {
+    if (kind === "sixCombine") {
+      // 六合一般合而不化（1.11.0 起按主体系取法）：只有卯戌合卯弱论化火
+      if (!((p.branch === "卯" || q.branch === "卯") && (p.branch === "戌" || q.branch === "戌"))) continue;
       const mao = p.branch === "卯" ? p : q;
       const xu = p.branch === "卯" ? q : p;
       const fm = branchPartyForce(mao, "木", pillars, [xu.position], { combineTransform: false });
       const fx = branchPartyForce(xu, "火", pillars, [mao.position], { combineTransform: false });
-      if (compareForce(fm, fx, k) === "A") continue; // 卯旺：按木克土论，不当火
+      if (compareForce(fm, fx, k) !== "B") continue; // 卯旺按木克土论；强弱比不出来不论化
+    }
+    if (kind === "halfCombine") {
+      // 半合不论化；三合全且中神在月支或时支才化（1.11.0 起按主体系取法）
+      const tri = BRANCH_TRIPLE_COMBINES.find(([s, w, m]) => [s, w, m].indexOf(p.branch) >= 0 && [s, w, m].indexOf(q.branch) >= 0);
+      if (!tri) continue;
+      const third = tri.slice(0, 3).find((b) => b !== p.branch && b !== q.branch) as Branch;
+      const natal = pillars.filter((x) => isNatalPosition(x.position));
+      const mid = natal.find((x) => x.branch === tri[1] && WANG.indexOf(x.position) >= 0);
+      if (!mid || !natal.some((x) => x.branch === third)) continue;
     }
     return true;
   }

@@ -5,7 +5,7 @@
  * - 喜什么 = 做功里用得上的五行，三处取并集：
  *   ① 得财得官的工具字（引擎 gainToolsOf 判为成立的途径里「去做」的那个字；日主本身不算工具；开库取体库所藏的五行）；
  *   ② 承载：日主立得住靠的根与印——地支本气或藏干里与日主同五行（丑不作戊己的根）或生日主的字，家里（日、时支）有就只取家里，家里没有才取外面；
- *   ③ 贵点：引擎给的贵点组（nobleCombinesOf），取被合住的那个藏干的五行。引擎 1.11.0 起合不论化，贵点组为空，这一处暂无产出。
+ *   ③ 贵点：引擎给的贵点组（nobleCombinesOf：自合得库，坐下被合住的藏干是财官），取被合住的那个藏干的五行（按字面，不论化）。
  * - 原局有 = 天干透出 / 地支本气 / 只在藏干（标「藏」）；合不论化——自合、天干五合都不把字面没有的五行算成原局有；三会、半会不算。
  * - 旺 = 地支本位分量（月 50、时 48、年 1、日 1）按五行累加（本气、藏干都算这个地支的分量），取最大的一到两种；
  *   门槛见 BAZI_MATCH_STRONG_MAX / BAZI_MATCH_STRONG_NEAR_GAP。不用三会、半会，不把合化的分量挪动计入。
@@ -120,7 +120,7 @@ export function carrierLikes(chart: MatchChartInput): BaziMatchLikeReason[] {
 
 // ─── 喜什么 ③：贵点 ─────────────────────────────────────
 
-/** 贵点组（引擎 nobleCombinesOf；1.11.0 起为空）：取被合住的那个藏干的五行 */
+/** 贵点组（引擎 nobleCombinesOf：自合得库）：取被合住的那个藏干的五行 */
 export function nobleLikes(chart: MatchChartInput): BaziMatchLikeReason[] {
   const out: BaziMatchLikeReason[] = [];
   for (const { noble } of nobleCombinesOf(chart)) {

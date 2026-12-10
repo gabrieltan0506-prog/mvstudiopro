@@ -1,11 +1,11 @@
 /**
  * 引擎 1.10.0 新定取法（站长 2026-12-05 定案）：隔柱天干相克相冲不论做功（五合照旧）、被抢先的隔柱合在月令时为不稳定的合、
- * 酉戌相见先看水的分量。夹具为自编四柱（虚构，手排位置，只验关系识别）。
+ * 酉戌相见（1.11.0 起改按三种情况判，见下）。夹具为自编四柱（虚构，手排位置，只验关系识别）。
  */
 import { describe, expect, it } from "vitest";
 import type { Branch, Stem } from "./constants";
 import {
-  STEM_GAP_NOTE, YOU_XU_WATER_THRESHOLD, detectBranchRelations, detectStemRelations, natalWaterForceLo, youXuHarmByWater,
+  STEM_GAP_NOTE, detectBranchRelations, detectStemRelations, natalWaterForceLo,
   type PositionedPillar,
 } from "./relations";
 
@@ -67,38 +67,30 @@ describe("相邻优先的补充：被抢先的隔柱合有字在月令，是不�
   });
 });
 
-describe("酉戌相见：先看水的分量", () => {
+describe("酉戌相见：按三种情况判（1.11.0 起，「水有分量照穿」作废）", () => {
   const youXu = (ps: PositionedPillar[]) => detectBranchRelations(ps).filter((r) => r.type === "harm" && r.members.some((m) => m.char === "酉") && r.members.some((m) => m.char === "戌"));
-  it("时支子（48）：水有分量，流年酉来照穿原局两个戌，轻重不降级", () => {
-    const base = natal("戊戌", "丁未", "庚戌", "甲子");
-    expect(natalWaterForceLo(base)).toBeGreaterThanOrEqual(YOU_XU_WATER_THRESHOLD);
-    const rs = youXu([...base, P("annual", "己酉")]);
-    expect(rs.length).toBe(2);
-    for (const r of rs) {
-      expect([r.conditionStatus, r.effective, r.harmWeight]).toEqual(["holds", true, "normal"]);
-      expect(r.conditionNote).toContain("盘里水有分量");
-      expect(r.conditionNote).toContain("酉戌照穿论");
-    }
+  it("金水旺、酉强戌弱：酉穿戌，灭戌中之火（伤在戌）", () => {
+    const [r] = youXu(natal("甲申", "癸酉", "丙戌", "壬子"));
+    expect([r!.conditionStatus, r!.from, r!.to]).toEqual(["holds", "month", "day"]);
+    expect(r!.conditionNote).toContain("酉穿戌");
   });
-  it("水只在年支（1）：不到门槛，照旧条件待判", () => {
-    const base = natal("壬子", "丙午", "戊戌", "丁巳");
-    expect(youXuHarmByWater(base)).toBeNull();
-    const rs = youXu([...base, P("annual", "己酉")]);
-    expect(rs.length).toBe(1);
-    expect(rs[0]!.conditionStatus).toBe("pending");
+  it("火土燥、戌力大：戌克酉，按穿论，伤在酉", () => {
+    const [r] = youXu([...natal("丙午", "甲午", "戊戌", "丁巳"), P("annual", "己酉")]);
+    expect([r!.conditionStatus, r!.from, r!.to]).toEqual(["holds", "day", "annual"]);
+    expect(r!.conditionNote).toContain("戌克酉");
   });
-  it("没有水支、靠相合化水：合化为水的字计入水方", () => {
-    // 甲辰 壬申 戊戌 丙辰：申辰拱水，月支申为锚，合化计入
-    const base = natal("甲辰", "壬申", "戊戌", "丙辰");
-    expect(natalWaterForceLo(base)).toBeGreaterThanOrEqual(YOU_XU_WATER_THRESHOLD);
+  it("戌旁有水、不燥：戌生酉，相生不论穿", () => {
+    const rs = youXu([...natal("戊戌", "丁未", "庚戌", "甲子"), P("annual", "己酉")]);
+    const day = rs.find((r) => r.members.some((m) => m.position === "day"))!;
+    expect([day.conditionStatus, day.effective]).toEqual(["notMet", false]);
+    expect(day.conditionNote).toContain("戌生酉");
   });
-  it("原局没有水、也没有合化为水的字：0", () => {
+  it("力量比不出来、戌旁无水：条件待判", () => {
+    const [r] = youXu(natal("甲寅", "癸酉", "丙戌", "丙午"));
+    expect(r!.conditionStatus).toBe("pending");
+  });
+  it("原局没有水、也没有合化为水的字：水方 0", () => {
     expect(natalWaterForceLo(natal("丙午", "甲午", "戊戌", "丁巳"))).toBe(0);
-  });
-  it("原局酉戌两字（相邻）同理", () => {
-    const rs = youXu(natal("甲子", "癸酉", "戊戌", "壬子"));
-    expect(rs.length).toBe(1);
-    expect(rs[0]!.conditionStatus).toBe("holds");
   });
   it("其他几组穿的判法不变：子未见面就穿", () => {
     const r = detectBranchRelations(natal("戊戌", "丁未", "庚戌", "甲子")).find((x) => x.type === "harm" && x.members.some((m) => m.char === "子"))!;

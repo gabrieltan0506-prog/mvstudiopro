@@ -1,10 +1,10 @@
 /**
  * 护神受伤（站长 2026-12-04 裁定，引擎通用规则，不写死某个盘）。
  *
- * 1.11.0 起合不论化：自合、天干五合不再化出财或官杀，「贵点组」这一来源（combineElements）恒为空，
- * 本文件各函数因此不再给出护神与受伤年份（接口保留；贵点组若另有取法，换掉 nobleCombinesOf 的来源即可）。
+ * 1.11.0 起合不论化：贵点组不再取「相合化出财官」，改取「自合得库」（站长 2026-12-07）——同柱自合、坐下被合住的藏干是财官、
+ * 天干是自己这一边的，天干直接得到坐下的财官，见 {@link nobleCombinesOf}。
  *
- * 贵点组：由 combineElements 给出（现为空）。
+ * 贵点组：见 nobleCombinesOf。
  * 护神：与贵点组里的天干相邻（原局相邻两柱的天干）、五行生这个天干的另一个天干。
  * 大运（只看当令的天干那一半）或流年的天干来伤护神（流月不看）：
  * - 克护神的天干到（例：辛克乙）＝ 受伤：应在贵点所主的事上（财：破财；男命财为妻、女命官杀为夫：感情）。
@@ -15,8 +15,8 @@
  * 只做确定性识别，不含断语；断语与应期条目由合成层写。
  */
 import { HIDDEN_STEMS, STEM_ELEMENT, BRANCH_ELEMENT, controls, generates, tenGod, type Element, type Stem } from "./constants";
-import { STEM_COMBINES, guardOfStem, type PositionedPillar } from "./relations";
-import { natalCombinedElements, type CombinedElement } from "./combineElements";
+import { STEM_COMBINES, guardOfStem, isNatalPosition, type PositionedPillar } from "./relations";
+import type { CombinedElement } from "./combineElements";
 import type { BaziChart } from "./chart";
 import { getTimingContext, type TimingOptions } from "./timing";
 
@@ -27,7 +27,7 @@ const POS_ZH: Record<NatalPos, string> = { year: "年", month: "月", day: "日"
 export type NobleKind = "财" | "官杀";
 
 export interface NobleGuardian {
-  /** 贵点组（来源见 combineElements；1.11.0 起为空） */
+  /** 贵点组（自合得库，见 nobleCombinesOf） */
   noble: CombinedElement;
   nobleKind: NobleKind;
   /** 被护的贵点天干 */
@@ -47,13 +47,29 @@ function nobleKindOf(dm: Stem, el: Element): NobleKind | null {
   return null;
 }
 
-/** 贵点组（不看有没有护神）。1.11.0 起合不论化，natalCombinedElements 恒为空，这里也恒为空 */
+/**
+ * 贵点组（不看有没有护神）。1.11.0 起合不论化，改取「自合得库」（站长 2026-12-07）：原局同柱自合，坐下被合住的藏干对日主是财或官杀、
+ * 天干是自己这一边（日主、印、食伤）——天干直接得到坐下的财官，贵点取被合住的那个藏干（五行按字面，不论化）。
+ * 印与食伤同柱自合（只讲贵气）这一类是否也算贵点、护神受伤应在何事，待裁定，暂不给。
+ */
 export function nobleCombinesOf(chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
   const dm = chart.dayMaster.stem;
   const out: Array<{ noble: CombinedElement; nobleKind: NobleKind }> = [];
-  for (const c of natalCombinedElements(chart.natal)) {
-    const kind = nobleKindOf(dm, c.element);
-    if (kind) out.push({ noble: c, nobleKind: kind });
+  for (const sc of chart.natal.selfCombines ?? []) {
+    if (!isNatalPosition(sc.position) || sc.effective === false) continue;
+    const hg = tenGod(dm, sc.hiddenStem);
+    const kind: NobleKind | null = hg === "正财" || hg === "偏财" ? "财" : hg === "正官" || hg === "七杀" ? "官杀" : null;
+    if (!kind) continue;
+    const sg = sc.position === "day" ? null : tenGod(dm, sc.stem);
+    const own = sg === null || sg === "正印" || sg === "偏印" || sg === "食神" || sg === "伤官";
+    if (!own) continue;
+    out.push({
+      nobleKind: kind,
+      noble: {
+        source: "combine", via: "selfCombine", element: STEM_ELEMENT[sc.hiddenStem], positions: [sc.position], stems: [sc.stem, sc.hiddenStem],
+        labelZh: `${sc.ganzhi}自合（${sc.stem}合${sc.branch}中${sc.hiddenStem}，天干直接得到坐下的${kind === "财" ? "财" : "官"}）`,
+      },
+    });
   }
   return out;
 }

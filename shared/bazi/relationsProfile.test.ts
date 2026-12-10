@@ -185,8 +185,8 @@ describe("六穿 [V4]", () => {
     expect(r[0].conditionNote).toContain("条件待判");
     expect(r[0].members.find((m) => m.position === r[0].from)!.char).toBe("酉");
   });
-  it("寅巳、卯辰、申亥（站长 2026-12-04 定案）：原局相邻即穿，隔柱不穿（notMet、不生效、写明原因）；方向照旧（巳不穿寅、亥不穿申）", () => {
-    const cases: Array<[Branch, Branch, Branch]> = [["巳", "寅", "寅"], ["辰", "卯", "卯"], ["亥", "申", "申"]];
+  it("卯辰、申亥（站长 2026-12-04 定案）：原局相邻即穿，隔柱不穿（notMet、不生效、写明原因）；方向照旧（巳不穿寅、亥不穿申）", () => {
+    const cases: Array<[Branch, Branch, Branch]> = [["辰", "卯", "卯"], ["亥", "申", "申"]];
     for (const [a, b, from] of cases) {
       const apart = harm(B2(a, b));
       expect(apart).toHaveLength(1);
@@ -198,15 +198,21 @@ describe("六穿 [V4]", () => {
       expect(near[0].conditionNote).toContain("相邻");
     }
   });
-  it("寅巳（跨层）：运岁来字与原局字按力量口径比，可穿者一方力量到位才穿，否则不穿并写明原因", () => {
-    const base = natal("庚子", "丙寅", "壬辰", "辛亥");
-    const ok = harm(detectRelationsWithExternal(base, [P("annual", "丁巳")]).branches).find((r) => r.members.some((m) => m.position === "annual"))!;
-    expect([ok.conditionStatus, ok.effective]).toEqual(["holds", true]);
-    expect(ok.conditionNote).toContain("力量到位");
-    const weak = natal("庚子", "丁巳", "壬辰", "辛亥");
-    const no = harm(detectRelationsWithExternal(weak, [P("annual", "丙寅")]).branches).find((r) => r.members.some((m) => m.position === "annual"))!;
-    expect([no.conditionStatus, no.effective]).toEqual(["notMet", false]);
-    expect(no.conditionNote).toContain("不穿");
+  it("寅巳（1.11.0 起按课程）：平常论木生火、不穿；寅旁有水（湿木）才穿；巳不穿寅", () => {
+    // 寅在月支、旁边年支子：湿木，寅穿巳（原局相邻）
+    const wet = harm(detectBranchRelations(natal("庚子", "丙寅", "丁巳", "辛酉")));
+    expect([wet[0]!.conditionStatus, wet[0]!.effective]).toEqual(["holds", true]);
+    expect(wet[0]!.conditionNote).toContain("湿木");
+    expect(wet[0]!.members.find((m) => m.position === wet[0]!.from)!.char).toBe("寅");
+    // 原局没有水：木生火，不穿
+    const dry = harm(detectBranchRelations(natal("丙午", "丙寅", "丁巳", "辛酉")));
+    expect([dry[0]!.conditionStatus, dry[0]!.effective]).toEqual(["notMet", false]);
+    expect(dry[0]!.conditionNote).toContain("木生火");
+    // 跨层：流年寅来，原局有亥子（水湿）照穿；原局无水不穿
+    const ext = harm(detectRelationsWithExternal(natal("庚子", "丁巳", "壬辰", "辛亥"), [P("annual", "丙寅")]).branches).find((r) => r.members.some((m) => m.position === "annual"))!;
+    expect(ext.conditionStatus).toBe("holds");
+    const extDry = harm(detectRelationsWithExternal(natal("丙午", "丁巳", "戊辰", "丙午"), [P("annual", "丙寅")]).branches).find((r) => r.members.some((m) => m.position === "annual"))!;
+    expect([extDry.conditionStatus, extDry.effective]).toEqual(["notMet", false]);
   });
   it("[C] common 口径六害不带条件", () => {
     expect(harm(B2("寅", "巳", "common"))[0].conditionStatus).toBeUndefined();

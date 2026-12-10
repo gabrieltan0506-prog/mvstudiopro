@@ -20,7 +20,7 @@ describe("伤官配印 / 枭神夺食", () => {
     expect(c.yin).toMatchObject({ position: "year", stem: "丙", tenGod: "偏印", hidden: false });
     expect(c.food).toMatchObject({ position: "year", stem: "辛", tenGod: "伤官", hidden: true });
     expect(c.verdict).toBe("伤官配印");
-    expect(c.reasonZh).toBe("年干丙（偏印）合戌中辛（伤官）：原局有官杀、没有财让它生，食伤要去克官（起坏作用）——伤官配印（合则有情）");
+    expect(c.reasonZh).toBe("年干丙（偏印）合戌中辛（伤官）：原局有官杀、没有财让它生，食伤要去克官（起坏作用）——伤官配印（合则有情）；同柱自合只讲贵气（学问、谈吐、名声），不作财路");
   });
 
   it("印制正在生财的食神：枭神夺食", () => {

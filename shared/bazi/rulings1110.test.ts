@@ -71,11 +71,37 @@ describe("岁运食伤来生财：到位且未被穿坏、未被合住才算", (
     expect(r[0]!.lineZh).toContain("一格两用");
   });
 
-  it("地支的食伤一来就穿原局的字：不算", () => {
+  it("地支的食伤一来就与原局的字相穿、穿得重：写「受伤重」（判定上不算这一路生财），不写「不算」", () => {
     const r = at("乙酉");
-    expect(r.map((x) => [x.char, x.status, x.reason])).toEqual([["酉", "blocked", "harmed"]]);
+    expect(r.map((x) => [x.char, x.status, x.reason, x.hurt])).toEqual([["酉", "blocked", "harmed", "heavy"]]);
     expect(r[0]!.partner).toMatchObject({ position: "month", char: "戌" });
-    expect(r[0]!.lineZh).toContain("不算食伤生财");
+    expect(r[0]!.lineZh).toBe("流年支酉（伤官）到：与月支戌相穿，受伤重——这一路生财受伤重，留意破财");
+    expect(r[0]!.lineZh).not.toContain("不算");
+  });
+
+  it("穿得轻（含穿太岁）：照算，另给提醒", () => {
+    const L = chartOf(["甲戌", "丙寅", "戊午", "壬子"], "male");
+    const r = foodWealthArrivals(L, yearOf(L, 2029, null, "己酉"));
+    expect(r.map((x) => [x.char, x.status, x.reason, x.hurt])).toEqual([["酉", "counts", "hurtLight", "light"]]);
+    expect(r[0]!.reminderZh).toContain("留意小波动");
+    expect(foodWealthLinesZh(r)).toEqual(["流年支酉（伤官）到：与年支戌相穿，穿得轻，留意小波动——照算食伤生财"]);
+  });
+
+  it("天干的食伤与原局天干相冲（没有合）：受伤重", () => {
+    const K = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
+    const r = foodWealthArrivals(K, yearOf(K, 2030, null, "庚午"));
+    expect(r.map((x) => [x.kind, x.char, x.status, x.reason, x.hurt])).toEqual([["stem", "庚", "blocked", "clashed", "heavy"]]);
+    expect(r[0]!.lineZh).toContain("与年干甲相冲，受伤重");
+  });
+
+  it("地支的食伤与原局暗合、六合：待定，不下发", () => {
+    const H = chartOf(["丁卯", "丙午", "戊午", "壬子"], "male");
+    const h = foodWealthArrivals(H, yearOf(H, 2028, null, "甲申"));
+    expect(h.map((x) => [x.char, x.status, x.reason])).toEqual([["申", "undetermined", "otherRelation"]]);
+    expect(h[0]!.lineZh).toContain("暗合");
+    expect(foodWealthLinesZh(h)).toEqual([]);
+    const S = chartOf(["丁巳", "丙午", "戊午", "壬子"], "male");
+    expect(foodWealthArrivals(S, yearOf(S, 2028, null, "甲申"))[0]!.lineZh).toContain("六合");
   });
 
   it("天干的食伤被印合住：不算", () => {
@@ -96,10 +122,11 @@ describe("岁运食伤来生财：到位且未被穿坏、未被合住才算", (
     const y = yearOf(C, 2029, null, "己酉");
     expect(y.relations.branches.some((r) => r.type === "directionalCombine")).toBe(true);
     const r = foodWealthArrivals(C, y);
-    expect(r.map((x) => [x.char, x.status, x.reason])).toEqual([["酉", "blocked", "harmed"]]);
+    // 原局月支申（金）帮酉、日支戌在盘中弱：酉穿戌成立但穿得轻——照算并提醒；理由里不提同方
+    expect(r.map((x) => [x.char, x.status, x.reason])).toEqual([["酉", "counts", "hurtLight"]]);
     expect(r[0]!.lineZh).not.toMatch(/三会|半会|会/);
     // 原局带酉、戌（酉戌原局的关系另论），流年申来——到齐三字，申只按自己看：没有被穿，算；理由里不提同方
-    const D = chartOf(["乙卯", "乙酉", "戊戌", "壬子"], "male");
+    const D = chartOf(["乙丑", "乙酉", "戊戌", "壬子"], "male");
     const y2 = yearOf(D, 2028, null, "戊申");
     expect(y2.relations.branches.some((r) => r.type === "directionalCombine")).toBe(true);
     const shen = foodWealthArrivals(D, y2).find((x) => x.char === "申")!;
@@ -115,15 +142,15 @@ describe("岁运食伤来生财：到位且未被穿坏、未被合住才算", (
     expect(at("丙寅")).toEqual([]);
   });
 
-  it("与原局相冲、相刑、六合的不下结论，也不下发给成文", () => {
-    // 乙卯 丙戌 戊午 壬子：流年酉来冲卯、穿戌——有穿，先按穿判不算
+  it("与原局相冲：按力量判轻重，照下发（不再待定）", () => {
+    // 乙卯 丙戌 戊午 壬子：流年酉来冲卯、穿戌——有一条重就按重
     const E = chartOf(["乙卯", "丙戌", "戊午", "壬子"], "male");
-    expect(foodWealthArrivals(E, yearOf(E, 2029, null, "己酉")).map((x) => x.reason)).toEqual(["harmed"]);
-    // 甲寅 丙寅 戊午 壬子：流年申来冲寅，没有穿——待定
+    expect(foodWealthArrivals(E, yearOf(E, 2029, null, "己酉")).map((x) => [x.status, x.hurt])).toEqual([["blocked", "heavy"]]);
+    // 甲寅 丙寅 戊午 壬子：流年申来冲寅，原局寅一方不弱——受伤重
     const F = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
     const r = foodWealthArrivals(F, yearOf(F, 2028, null, "戊申"));
-    expect(r.map((x) => [x.char, x.status, x.reason])).toEqual([["申", "undetermined", "otherRelation"]]);
-    expect(foodWealthLinesZh(r)).toEqual([]);
+    expect(r.map((x) => [x.char, x.status, x.reason, x.hurt])).toEqual([["申", "blocked", "clashed", "heavy"]]);
+    expect(foodWealthLinesZh(r)).toEqual(["流年支申（食神）到：与年支寅相冲，受伤重——这一路生财受伤重，留意破财"]);
   });
 
   it("规则谓词 foodWealthArrival：按状态、层、是否一格两用取", () => {
@@ -153,8 +180,8 @@ describe("岁运天干来合原局天干：看被合的字是什么十神", () =
     // 甲日主：乙是比劫，庚是杀
     expect(stemCombineReading("甲", "庚", "乙")).toMatchObject({ kind: "peerTaken", tone: "adverse", pairZh: "杀合比劫" });
     expect(stemCombineReading("甲", "庚", "乙")!.cautionZh).toContain("被别人合走");
-    // 其他五合同理：己日主，甲（官）被……己是日主一类不出；壬日主，丁（财）来合壬的比劫
-    expect(stemCombineReading("癸", "丁", "壬")).toMatchObject({ kind: "peerTaken", pairZh: "财合比劫" });
+    // 站长只讲了官杀合比劫；来的是财（癸日主见丁合壬）不外推成「被别人合走」
+    expect(stemCombineReading("癸", "丁", "壬")).toBeNull();
   });
 
   it("印被食伤合：好的一面、要留意的一面都出，不出「印被合走」", () => {
@@ -168,11 +195,27 @@ describe("岁运天干来合原局天干：看被合的字是什么十神", () =
     expect(stemCombineReading("乙", "丁", "壬")).toMatchObject({ kind: "foodSeal", pairZh: "食神合印" });
   });
 
-  it("不出读法的：不是五合、原局那个字是日主、方向反过来、原局的财被合", () => {
+  it("印来合食伤（两面都写、好的为主）；印合财、比劫合财 / 官、财官来合日主照总则出读法；官杀来合食伤不出", () => {
     expect(stemCombineReading("戊", "庚", "丙")).toBeNull();
-    expect(stemCombineReading("戊", "癸", "戊", { natalIsDayMaster: true })).toBeNull();
-    expect(stemCombineReading("戊", "乙", "庚")).toBeNull(); // 岁运的官来合原局的食神：未定，不出
-    expect(stemCombineReading("戊", "丁", "壬")).toBeNull(); // 岁运的印来合原局的财：未定，不出
+    // 岁运的印来合原局的食伤：好的一面为主
+    const sf = stemCombineReading("戊", "丙", "辛")!;
+    expect(sf).toMatchObject({ kind: "sealFood", tone: "mixed", pairZh: "印合伤官" });
+    expect(sf.goodZh).toContain("进单位");
+    expect(sf.cautionZh).toContain("按规矩");
+    expect(`${sf.goodZh}${sf.cautionZh}`).not.toMatch(/回款慢|坏帐/);
+    // 岁运的印来合原局的财：合作求财
+    expect(stemCombineReading("戊", "丁", "壬")).toMatchObject({ kind: "sealWealth", tone: "gain" });
+    // 岁运的比劫来合原局的财：别人来分；比劫来合原局的官杀：得官的机会
+    expect(stemCombineReading("甲", "乙", "庚")).toMatchObject({ kind: "peerOfficer", tone: "gain" });
+    expect(stemCombineReading("丙", "丁", "壬")).toMatchObject({ kind: "peerOfficer" });
+    expect(stemCombineReading("戊", "己", "甲")).toMatchObject({ kind: "peerOfficer" });
+    expect(stemCombineReading("庚", "辛", "丙")).toMatchObject({ kind: "peerOfficer" });
+    expect(stemCombineReading("甲", "甲", "己")).toMatchObject({ kind: "peerWealth", tone: "adverse" });
+    // 与日主相合：财来合身、官杀来合身
+    expect(stemCombineReading("戊", "癸", "戊", { natalIsDayMaster: true })).toMatchObject({ kind: "wealthSelf", tone: "gain" });
+    expect(stemCombineReading("乙", "庚", "乙", { natalIsDayMaster: true })).toMatchObject({ kind: "officerSelf" });
+    // 岁运的官来合原局的食神：待裁定，不出
+    expect(stemCombineReading("戊", "乙", "庚")).toBeNull();
   });
 
   it("逐年：只取岁运与原局之间生效的五合，写清哪个字合哪个字", () => {
@@ -184,8 +227,8 @@ describe("岁运天干来合原局天干：看被合的字是什么十神", () =
     expect(r2.map((x) => x.kind)).toEqual(["foodSeal"]);
     expect(r2[0]!.lineZh).toContain("好的一面");
     expect(r2[0]!.lineZh).toContain("要留意的一面");
-    // 与日主相合（癸合戊）不出
-    expect(yearStemCombineReadings(A, yearOf(A, 2033, null, "癸丑"))).toEqual([]);
+    // 与日主相合（癸合戊）：财来合身
+    expect(yearStemCombineReadings(A, yearOf(A, 2033, null, "癸丑")).map((x) => x.kind)).toEqual(["wealthSelf"]);
   });
 
   it("规则谓词 stemCombineReading", () => {
@@ -205,10 +248,12 @@ describe("合不论化：原局相合只给情意描述", () => {
     expect(JSON.stringify(list)).not.toMatch(/化[木火土金水]|element/);
   });
 
-  it("日柱自合按「身」称呼；不是印与食伤的自合不带贵气说明", () => {
+  it("日柱自合按「身」称呼；坐下藏财官的自合：天干直接得到（自合得库）", () => {
     const a = selfCombineAffection("壬", { position: "day", ganzhi: "壬午", stem: "壬", hiddenStem: "丁" });
     expect(a.labelZh).toBe("壬午自合：身合财，合则有情");
-    expect(a.noteZh).toBeUndefined();
+    expect(a.noteZh).toBe("天干直接得到坐下的财，算轻松得财官");
+    // 天干是财、官杀一方（不是自己这一边）的，不给这条说明
+    expect(selfCombineAffection("壬", { position: "year", ganzhi: "丙戌", stem: "丙", hiddenStem: "辛" }).noteZh).toBeUndefined();
   });
 
   it("原局天干五合也只写谁合谁", () => {

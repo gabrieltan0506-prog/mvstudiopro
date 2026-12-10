@@ -34,14 +34,14 @@ describe("力量：三会到齐不加分", () => {
 });
 
 describe("三会不挡穿：申酉戌到齐，酉戌照原有条件论", () => {
-  it("盘里水有分量：酉戌照穿论（与不成三会的同类盘一致）", () => {
+  it("金水旺：酉穿戌（与不成三会的同类盘一致）", () => {
     const withHui = detectBranchRelations(natal("甲申", "癸酉", "丙戌", "壬子")).find((r) => r.type === "harm")!;
     const without = detectBranchRelations(natal("甲寅", "癸酉", "丙戌", "壬子")).find((r) => r.type === "harm")!;
     expect(withHui.members.map((m) => m.char).sort().join("")).toBe(["酉", "戌"].sort().join(""));
     expect(withHui.conditionStatus).toBe("holds");
     expect(withHui.conditionStatus).toBe(without.conditionStatus);
   });
-  it("水没分量：照旧条件待判，三会不改它", () => {
+  it("力量比不出来：照旧条件待判，三会不改它", () => {
     const withHui = detectBranchRelations(natal("甲申", "癸酉", "丙戌", "丙午")).find((r) => r.type === "harm")!;
     const without = detectBranchRelations(natal("甲寅", "癸酉", "丙戌", "丙午")).find((r) => r.type === "harm")!;
     expect(withHui.conditionStatus).toBe(without.conditionStatus);

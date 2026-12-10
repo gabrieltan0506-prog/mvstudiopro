@@ -36,7 +36,7 @@ import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
-import { findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
+import { VIRTUAL_FILL_NOTE_ZH, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
@@ -72,13 +72,14 @@ ${FRAME_RULES}
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
      strong「旺点：力气最大的位置」——落到地支位置（月支、时支是两大旺位，见 chart.branchForce），说这两处放的是什么、彼此有没有关系；
      noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被冲、被穿）。
-   - 合不论化：自合、天干五合都只写「谁合谁」和情意，不写化出什么五行，不写「化水」「化出财」这类话，也不拿相合去说某一行「不缺」。chart.combineAffections 不为空时（原局的自合、天干五合，已按十神写成「印合伤官，合则有情」这样的说法），照它写；自合只论天干得到、合住坐下的那个字；带「只讲贵气」说明的（印与食伤同柱自合），只写学问、谈吐、名声这一面的贵气，不当作财路，不写「自合得财」。
+   - 合不论化：自合、天干五合都只写「谁合谁」和情意，不写化出什么五行，不写「化水」「化出财」这类话，也不拿相合去说某一行「不缺」。chart.combineAffections 不为空时（原局的自合、天干五合，已按十神写成「印合伤官，合则有情」这样的说法），照它写；自合只论天干得到、合住坐下的那个字：带「天干直接得到」说明的（坐下藏的是财、官），照 gainTools 写成轻松得财官，不写成化出来的；带「只讲贵气」说明的（印与食伤同柱自合，坐下藏的不是财官），只写学问、谈吐、名声这一面的贵气，不当作财路，不写「自合得财」。
    - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。只按字面的字算（天干、地支本气、地支所藏）：字面个数 count 为 0 的（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死；不得拿自合、天干五合说这一行「合出来了」「不算缺」。
 5. workings「做功 · 得财官的方式」——这一节好坏都写：每个动作既写得到什么，也写毛病在哪。
    - insights 做功四段（一般人看不出来的四件事）：三到四条，每条 titleZh 小标题（≤14 字，如「子巳暗合在做什么」「饭碗放在谁家」「家里的钱怎么来」「名分怎么合来」），textZh 三五句大白话（≤260 字），先说这条结构让你得到什么，再说它的毛病（被冲、被穿、被合走、没有根、在家外要靠人……），keyZh 取 textZh 里最要紧的一句原文；
    - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一；相合不写成「化」），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
    - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。印与食伤是相合（自合或天干五合）的，两面都写：好的一面，才华被文凭、规矩管着，用在正路上；要留意的一面，才华被压一下，说话留余地——不写「印被合走」。
+   - 虚透：chart.virtualStems 不为空时（原局没有根、虚透的天干），写到这个字时旁边注明「等大运或流年填实」，并照它写出本报告年份里哪一年填实；写「没有填实的年份」的不自己推年份。虚透不是空亡，不写落空。
    - 护神（源头）：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干，称「护神（源头）」，生它的字叫源头），行文一律写「护神（源头）」；写贵点时点出源头（生它的字）与护卫（它生出来、能制克来伤它之字的字，如丙的护卫是戊己）各是谁（照 chart.guardians 的「源头」「护卫」写），护卫透在原局天干的，来克也被挡住、只写轻微；在 insights 或 noblePoints / pointCards.noble 里点出护神（源头）是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
    - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，只按字面的字算）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死。
 6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
@@ -150,6 +151,28 @@ export function pillarsOf(chart: Pick<BaziChart, "pillars">): { year: string; mo
 
 export type FramePayload = ReturnType<typeof buildFramePayload>;
 
+const FRAME_POS_ZH: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年" };
+
+/** 原局虚透的天干与本报告年份里的填实之年（没有虚透的不给字段） */
+export function virtualStemsPayload(chart: BaziChart, years: readonly YearContext[]): { virtualStems?: string[] } {
+  const list = (chart.natal.virtualStems ?? []).filter((v) => v.status === "virtual" && ["year", "month", "day", "hour"].indexOf(String(v.position)) >= 0);
+  if (!list.length) return {};
+  return {
+    virtualStems: list.map((v) => {
+      const fills: string[] = [];
+      for (const y of years) {
+        for (const f of y.fillVirtual ?? []) {
+          if (f.type !== "fill" || f.stemPosition !== v.position) continue;
+          const t = `${y.year}年${y.annual.ganzhi}（${FRAME_POS_ZH[String(f.by.position)] ?? f.by.position}支${f.by.char}，${f.via === "lu" ? "得禄" : "得实根"}）`;
+          if (fills.indexOf(t) < 0) fills.push(t);
+        }
+      }
+      const head = `${FRAME_POS_ZH[String(v.position)]}干${v.stem}：虚透（${VIRTUAL_FILL_NOTE_ZH}）`;
+      return fills.length ? `${head}；本报告年份里填实：${fills.join("、")}` : `${head}；本报告年份里没有填实的年份`;
+    }),
+  };
+}
+
 export function buildFramePayload(args: {
   gender: "male" | "female";
   span: BaziSpan;
@@ -193,10 +216,12 @@ export function buildFramePayload(args: {
       elementPlacements: elementPlacements(pillarsOf(args.chart)).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh })),
       // 原局的自合、天干五合：只给情意描述（「印合伤官，合则有情」），不给化出的五行
       ...(affections.length ? { combineAffections: affections } : {}),
-      // 护神：引擎给了才下发（1.11.0 起合不论化，贵点组为空，一般没有）
+      // 护神：引擎给了才下发（1.11.0 起贵点组取自合得库：坐下被合住的是财官）
       ...(guardians.length ? { guardians } : {}),
       // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）
       yinFood: yinFoodOf(args.chart).map((c) => c.reasonZh),
+      // 虚透的天干（站长 2026-12-07：旁边一律注明「等大运或流年填实」，并写何时填实——只列本报告年份里的填实之年）
+      ...virtualStemsPayload(args.chart, args.years),
       missingElements: missingElements(pillarsOf(args.chart)),
       // 源头 · 护卫（站长 2026-12-05）：自身、财、官、印各自的出处、源头与护卫，引擎判好（出处按家里 / 外面归边；源头分有、弱、藏、缺；护卫是它生出来的字，在八个字里就算）
       ...(sourceGuard.length ? { sourceGuard } : {}),

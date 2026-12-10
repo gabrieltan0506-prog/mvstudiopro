@@ -51,13 +51,17 @@ describe("原局结构表", () => {
     expect(groupOf(s, "hiddenCombine").rows).toEqual([
       expect.objectContaining({ labelZh: "午亥暗合（丁壬、己甲）", membersZh: "年支午 · 月支亥", sideZh: "家外", distanceZh: "相邻" }),
     ]);
+    // 暗合写出什么合什么并带两字各自的五行与十神，不写五合化出的五行（站长 2026-12-06 晚）
+    const hc = groupOf(s, "hiddenCombine").rows[0]!.noteZh!;
+    expect(hc).toContain("午中丁（火，正官；本气）合亥中壬（水，食神；本气）");
+    expect(hc).not.toMatch(/五合属|化[木火土金水]/);
     expect(groupOf(s, "sixCombine").rows).toEqual([
-      expect.objectContaining({ labelZh: "亥寅合（木）", membersZh: "月支亥 · 日支寅", sideZh: "家外—家里", distanceZh: "相邻", statusZh: "生效" }),
+      expect.objectContaining({ labelZh: "亥寅合", membersZh: "月支亥 · 日支寅", sideZh: "家外—家里", distanceZh: "相邻", statusZh: "生效" }),
     ]);
     const half = groupOf(s, "tripleCombine").rows;
-    expect(half.map((r) => r.labelZh).sort()).toEqual(["亥卯半合（木）", "午寅半合（火）"].sort());
-    expect(half.find((r) => r.labelZh === "午寅半合（火）")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
-    expect(half.find((r) => r.labelZh === "亥卯半合（木）")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，不稳定的合" }); // 亥在月令仍有力：不稳定的合（站长 2026-12-05） // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
+    expect(half.map((r) => r.labelZh).sort()).toEqual(["亥卯半合", "午寅半合"].sort());
+    expect(half.find((r) => r.labelZh === "午寅半合")).toMatchObject({ membersZh: "年支午 · 日支寅", sideZh: "家外—家里", distanceZh: "隔一位", statusZh: "隔一柱，力弱" }); // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
+    expect(half.find((r) => r.labelZh === "亥卯半合")).toMatchObject({ membersZh: "月支亥 · 时支卯", distanceZh: "隔一位", statusZh: "隔一柱，不稳定的合" }); // 亥在月令仍有力：不稳定的合（站长 2026-12-05） // 寅与相邻的亥另有合（站长 2026-12-04：相邻优先）
     // 同方一类不进结构表（1.10.2 起口径调整）：寅卯相连不列，整张表也不出现这一类字样
     expect(s.groups.some((g) => g.key === "directional")).toBe(false);
     expect(JSON.stringify(s)).not.toMatch(/三会|半会|三會|半會/);
@@ -87,10 +91,10 @@ describe("原局结构表", () => {
   it("虚构盘 B：自合、刑（丑戌未）、冲、穿、家里家外的库都列出；自合、天干五合不写化出的五行；空亡不列", () => {
     const s = buildNatalStructure(chartB);
     expect(groupOf(s, "selfCombine").rows.map((r) => r.labelZh)).toEqual(["丙戌自合（丙辛）", "壬午自合（壬丁）"]);
-    expect(groupOf(s, "selfCombine").rows[0]).toMatchObject({ membersZh: "年柱丙戌：干丙合支中辛（中气）", sideZh: "家外", distanceZh: "同柱" });
-    expect(groupOf(s, "selfCombine").rows[1]).toMatchObject({ membersZh: "日柱壬午：干壬合支中丁（本气）", sideZh: "家里", distanceZh: "同柱" });
-    // 合不论化：自合的备注只写情意，不写五合的五行
-    expect(groupOf(s, "selfCombine").rows.map((r) => r.noteZh)).toEqual(["财合印，合则有情", "身合财，合则有情"]);
+    expect(groupOf(s, "selfCombine").rows[0]).toMatchObject({ membersZh: "年柱丙戌：干丙（火，偏财）合支中辛（金，正印；中气）", sideZh: "家外", distanceZh: "同柱" });
+    expect(groupOf(s, "selfCombine").rows[1]).toMatchObject({ membersZh: "日柱壬午：干壬（水，日主）合支中丁（火，正财；本气）", sideZh: "家里", distanceZh: "同柱" });
+    // 合不论化：自合写出什么合什么并带两字各自的五行与十神；备注写情意（坐下藏财官的另注天干直接得到），不写五合化出的五行
+    expect(groupOf(s, "selfCombine").rows.map((r) => r.noteZh)).toEqual(["财合印，合则有情", "身合财，合则有情；天干直接得到坐下的财，算轻松得财官"]);
     expect(JSON.stringify(groupOf(s, "selfCombine"))).not.toMatch(/五合属|化[木火土金水]/);
     const pun = groupOf(s, "punishment").rows.map((r) => r.labelZh);
     expect(pun).toContain("戌丑未三刑");
@@ -100,8 +104,9 @@ describe("原局结构表", () => {
     expect(groupOf(s, "harm").rows.map((r) => [r.labelZh, r.distanceZh, r.statusZh])).toEqual([["丑午穿", "相邻", "生效"]]);
     expect(groupOf(s, "destruction").rows).toEqual([]);
     expect(groupOf(s, "hiddenCombine").rows).toEqual([]);
-    expect(groupOf(s, "tripleCombine").rows.map((r) => r.labelZh)).toEqual(["戌午半合（火）"]);
-    expect(groupOf(s, "sixCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["午未合（土）", "家里"]]);
+    // 六合、半合按课程合而不化：名称不带五行（站长 2026-12-06 晚「六合、三合按课程口径」）
+    expect(groupOf(s, "tripleCombine").rows.map((r) => r.labelZh)).toEqual(["戌午半合"]);
+    expect(groupOf(s, "sixCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["午未合", "家里"]]);
     expect(s.groups.some((g) => g.key === "directional")).toBe(false);
     expect(groupOf(s, "stemCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["丙辛合", "家外"], ["壬丁合", "家里"]]);
     const stemClash = groupOf(s, "stemClash").rows.map((r) => r.labelZh);
@@ -126,7 +131,7 @@ describe("原局结构表", () => {
     const c = chartOf(["壬午", "辛丑", "丙子", "甲午"]);
     const s = buildNatalStructure(c);
     expect(groupOf(s, "selfCombine").rows.map((r) => r.labelZh)).toEqual(["壬午自合（壬丁）", "甲午自合（甲己）"]);
-    expect(groupOf(s, "selfCombine").rows[0]).toMatchObject({ membersZh: "年柱壬午：干壬合支中丁（本气）", sideZh: "家外", distanceZh: "同柱" });
+    expect(groupOf(s, "selfCombine").rows[0]).toMatchObject({ membersZh: "年柱壬午：干壬（水，七杀）合支中丁（火，劫财；本气）", sideZh: "家外", distanceZh: "同柱" });
     expect(groupOf(s, "clash").rows.map((r) => [r.labelZh, r.sideZh, r.distanceZh])).toEqual([["午子冲", "家外—家里", "隔一位"], ["子午冲", "家里", "相邻"]]);
     expect(groupOf(s, "harm").rows.map((r) => r.labelZh)).toEqual(["午丑穿", "丑午穿"]);
     const tomb = groupOf(s, "tomb").rows;
@@ -146,8 +151,8 @@ describe("原局结构表", () => {
     expect(lr).toHaveLength(5);
     expect(lr[0]!.groupStart).toBe(true);
     expect(lr.slice(1).every((r) => !r.groupStart)).toBe(true);
-    expect(rows.find((r) => r.labelZh === "亥寅合（木）")!.stateZh).toBe("相邻 · 生效");
-    expect(rows.find((r) => r.labelZh === "午寅半合（火）")!.stateZh).toBe("隔一位 · 隔一柱，力弱");
+    expect(rows.find((r) => r.labelZh === "亥寅合")!.stateZh).toBe("相邻 · 生效");
+    expect(rows.find((r) => r.labelZh === "午寅半合")!.stateZh).toBe("隔一位 · 隔一柱，力弱");
   });
 });
 
@@ -193,8 +198,8 @@ describe("逐月三栏：分栏", () => {
     // 流月不单断（站长 2026-12-04 定案）：这一年大运丙寅、流年丁未都没有冲穿刑破到寅或财星方向，流月申冲寅只记倾向
     expect(shen.cells.wealth!.triggersZh).toContain("申寅冲（流月支申—日支寅）（只看倾向：大运流年未同向引动） · 财星寅");
     expect(shen.cells.relationship!.triggersZh).toContain("申寅冲（流月支申—日支寅）（只看倾向：大运流年未同向引动） · 妻星寅、夫妻宫");
-    expect(shen.hiddenNotesZh).toContain("原局亥寅合（木），本月流月申冲日支寅，合被冲动");
-    expect(shen.hiddenNotesZh).toContain("原局午寅半合（火），本月流月申冲日支寅，合被冲动");
+    expect(shen.hiddenNotesZh).toContain("原局亥寅合，本月流月申冲日支寅，合被冲动");
+    expect(shen.hiddenNotesZh).toContain("原局午寅半合，本月流月申冲日支寅，合被冲动");
     // 同方一类不作「合被冲动」的提示（1.10.2 起口径调整）
     expect((shen.hiddenNotesZh ?? []).some((x) => /三会|半会/.test(x))).toBe(false);
     // 申亥穿（站长 2026-12-04 定案）：流月申与月支亥跨层，申一方力量不到位（亥在月令），不穿，不提示穿动暗合

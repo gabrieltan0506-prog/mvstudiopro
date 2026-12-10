@@ -27,10 +27,10 @@ describe("子巳：暗合与子克巳不同时当确定事实", () => {
   });
 });
 
-describe("穿：寅巳隔柱不穿，相邻才穿", () => {
-  it("relation 谓词：隔柱的寅巳不认，相邻的认", () => {
-    expect(run("relation", { chart: chartOf(["甲寅", "丙子", "己巳", "丁卯"]) }, { types: ["harm"] }).ok).toBe(false);
-    expect(run("relation", { chart: chartOf(["甲寅", "己巳", "丙子", "丁卯"]) }, { types: ["harm"] }).ok).toBe(true);
+describe("穿：寅巳平常论木生火，寅为湿木才穿（1.11.0 起按课程）", () => {
+  it("relation 谓词：寅旁无水不认，寅旁有水的认", () => {
+    expect(run("relation", { chart: chartOf(["甲寅", "己巳", "丙午", "丁卯"]) }, { types: ["harm"] }).ok).toBe(false);
+    expect(run("relation", { chart: chartOf(["壬寅", "己巳", "丙午", "丁卯"]) }, { types: ["harm"] }).ok).toBe(true);
   });
 });
 

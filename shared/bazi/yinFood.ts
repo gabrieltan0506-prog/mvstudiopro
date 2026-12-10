@@ -90,7 +90,8 @@ export function judgeYinFood(pillars: Record<Pos, string>, combines: readonly Yi
       yin: { ...yin, tenGod: tenGod(dm, yin.stem) },
       food: { ...food, tenGod: tenGod(dm, food.stem) },
       verdict: v,
-      reasonZh: `${nm(yin)}（${tenGod(dm, yin.stem)}）${how}${nm(food)}（${tenGod(dm, food.stem)}）：${why}${tail}`,
+      // 同柱自合的印与食伤：只讲贵气，不作财路（站长 2026-12-06 合不论化；原局按此判，岁运来合另按两面写）
+      reasonZh: `${nm(yin)}（${tenGod(dm, yin.stem)}）${how}${nm(food)}（${tenGod(dm, food.stem)}）：${why}${tail}${via === "selfCombine" ? "；同柱自合只讲贵气（学问、谈吐、名声），不作财路" : ""}`,
     });
   };
   for (const c of combines) {

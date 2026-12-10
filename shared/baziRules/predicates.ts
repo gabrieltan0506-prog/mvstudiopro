@@ -1935,19 +1935,19 @@ const ziSiControl = def({
 
 const foodWealthArrival = def({
   name: "foodWealthArrival",
-  descriptionZh: "岁运食伤来生财的判定（逐年）：流年、当令大运里的食伤逐字判——未被原局穿坏、未被印合住才算（counts）；合官杀也算且一格两用（dualUse）；被穿、被印合住不算（blocked）；与原局冲 / 刑 / 六合或穿的条件待判的不下结论（undetermined）。三会、半会不作依据。原局无财不出判定",
-  argsZh: "status: (counts | blocked | undetermined)[]；layers?: (luck | annual)[]；kinds?: (stem | branch)[]；reasons?: (clear | combinesOfficer | combinedBySeal | harmed | harmPending | otherRelation)[]；dualUse?: boolean；min?=1",
+  descriptionZh: "岁运食伤来生财的判定（逐年）：流年、当令大运里的食伤逐字判——未被原局穿坏、未被印合住才算（counts）；合官杀也算且一格两用（dualUse）；与原局穿、冲、刑得轻的照算并提醒（counts，reason = hurtLight）；穿冲刑受伤重（harmed / clashed / punished）、被印合住（combinedBySeal）为 blocked；与原局六合或穿的条件待判的不下结论（undetermined）。三会、半会不作依据。原局无财不出判定",
+  argsZh: "status: (counts | blocked | undetermined)[]；layers?: (luck | annual)[]；kinds?: (stem | branch)[]；reasons?: (clear | combinesOfficer | combinedBySeal | harmed | clashed | punished | hurtLight | harmPending | otherRelation)[]；dualUse?: boolean；min?=1",
   schema: z.strictObject({
     status: z.array(z.enum(["counts", "blocked", "undetermined"])).min(1),
     layers: z.array(z.enum(["luck", "annual"])).min(1).optional(),
     kinds: z.array(z.enum(["stem", "branch"])).min(1).optional(),
-    reasons: z.array(z.enum(["clear", "combinesOfficer", "combinedBySeal", "harmed", "harmPending", "otherRelation"])).min(1).optional(),
+    reasons: z.array(z.enum(["clear", "combinesOfficer", "combinedBySeal", "harmed", "clashed", "punished", "hurtLight", "harmPending", "otherRelation"])).min(1).optional(),
     dualUse: z.boolean().optional(),
     min: count.optional(),
   }),
   evaluate: (ctx, a) => {
     if (!ctx.year) throw new BaziUndeterminedError("食伤生财的判定需要流年上下文");
-    const hits = foodWealthArrivals(ctx.chart, { annual: ctx.year.annual, luckLayers: luckLayersAt({ year: ctx.year }), relations: ctx.year.relations }).filter((x) =>
+    const hits = foodWealthArrivals(ctx.chart, { annual: ctx.year.annual, luckLayers: luckLayersAt({ year: ctx.year }), relations: ctx.year.relations, hiddenCombines: ctx.year.hiddenCombines }).filter((x) =>
       a.status.includes(x.status) && (!a.layers || a.layers.includes(x.layer)) && (!a.kinds || a.kinds.includes(x.kind))
       && (!a.reasons || a.reasons.includes(x.reason)) && (a.dualUse === undefined || a.dualUse === x.dualUse));
     return { ok: countCheck(hits.length, a.min, undefined), evidenceZh: hits.length ? hits.map((x) => x.lineZh) : ["未见所要求的食伤到位"] };
@@ -1956,10 +1956,10 @@ const foodWealthArrival = def({
 
 const stemCombineReadingPred = def({
   name: "stemCombineReading",
-  descriptionZh: "岁运天干来合原局天干的读法（逐年；合不论化，只看原局被合的字与来的字的十神）：foodOfficer 原局官杀被食伤合（有得，不等于提拔）；foodSeal 原局的印被食伤合（好坏两面都写，不写印被合走）；wealthSeal 原局的印被财合（不利）；peerTaken 原局比劫被合（不利）。与日主相合、其余组合不出",
-  argsZh: "kinds: (foodOfficer | foodSeal | wealthSeal | peerTaken)[]；layers?: (luck | annual)[]（来的字在哪一层）；natalPositions?: 原局位置[]（被合的原局天干）；min?=1",
+  descriptionZh: "岁运天干来合原局天干的读法（逐年；合不论化，只看原局被合的字与来的字的十神）：foodOfficer 原局官杀被食伤合（有得，不等于提拔）；foodSeal 原局的印被食伤合（好坏两面都写，不写印被合走）；sealFood 原局的食伤被印合（好的一面为主，两面都写）；wealthSeal 原局的印被财合（不利）；peerTaken 原局比劫被官杀合（不利）；sealWealth 原局的财被印合（合作求财）；peerWealth 原局的财被比劫合（别人来分）；peerOfficer 原局官杀被比劫合（得官的机会）；wealthSelf / officerSelf 财、官杀来合日主。其余组合不出",
+  argsZh: "kinds: (foodOfficer | foodSeal | sealFood | wealthSeal | peerTaken | sealWealth | peerWealth | peerOfficer | wealthSelf | officerSelf)[]；layers?: (luck | annual)[]（来的字在哪一层）；natalPositions?: 原局位置[]（被合的原局天干）；min?=1",
   schema: z.strictObject({
-    kinds: z.array(z.enum(["foodOfficer", "foodSeal", "wealthSeal", "peerTaken"])).min(1),
+    kinds: z.array(z.enum(["foodOfficer", "foodSeal", "sealFood", "wealthSeal", "peerTaken", "sealWealth", "peerWealth", "peerOfficer", "wealthSelf", "officerSelf"])).min(1),
     layers: z.array(z.enum(["luck", "annual"])).min(1).optional(),
     natalPositions: z.array(natalPosEnum).min(1).optional(),
     min: count.optional(),

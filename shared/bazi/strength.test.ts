@@ -44,10 +44,22 @@ describe("合化按化出的五行看：力量", () => {
     expect([f0.lo, f0.hi]).toEqual([50, 51]);
   });
 
-  it("六合化土：午未合，算土一方时午计入；算火一方时未不计入（午未半会不增力）", () => {
+  it("六合一般合而不化（1.11.0 起按课程口径）：午未合不把午计入土一方；午未半会也不增力", () => {
     const n = natal("庚子", "己未", "甲午", "丙子");
-    expect(via(branchPartyForce(n[1], "土", n))).toEqual(["day午"]);
+    expect(via(branchPartyForce(n[1], "土", n))).toEqual([]);
     expect(via(branchPartyForce(n[2], "火", n))).toEqual([]);
+  });
+
+  it("三合：中神在月支或时支才论化；半合不论化", () => {
+    // 寅午戌，午在月支：三字都按火算
+    const yes = natal("甲寅", "庚午", "丙戌", "丙子");
+    expect(via(branchPartyForce(yes[0], "火", yes))).toContain("day戌");
+    // 午在日支：合而不化，寅、戌不计入火一方
+    const no = natal("甲寅", "庚子", "丙午", "丙戌");
+    expect(via(branchPartyForce(no[2], "火", no))).toEqual([]);
+    // 只有两字（半合）：不论化
+    const half = natal("甲寅", "庚午", "丙子", "丙子");
+    expect(via(branchPartyForce(half[1], "火", half))).toEqual([]);
   });
 
   it("隔两柱不作用：年卯与时戌不合化", () => {
@@ -66,15 +78,18 @@ describe("合化按化出的五行看：力量", () => {
 });
 
 describe("合化按化出的五行看：关系标注", () => {
-  it("带合化五行的合都标 actsAsElement（六合 / 半合 / 拱 / 三合）；三会、半会与冲刑等不标", () => {
+  it("只有论化的合标 actsAsElement（三合中神在月时、卯戌卯弱、拱）；一般六合、半合、三会与冲刑等不标", () => {
     const rs = detectBranchRelations(natal("甲子", "乙丑", "丙寅", "丁亥"));
-    expect(rel(rs, "sixCombine", "子丑")!.actsAsElement).toBe("土");
-    expect(rel(rs, "sixCombine", "寅亥")!.actsAsElement).toBe("木");
+    expect(rel(rs, "sixCombine", "子丑")!.actsAsElement).toBeUndefined();
+    expect(rel(rs, "sixCombine", "寅亥")!.actsAsElement).toBeUndefined();
     expect(rel(rs, "halfDirectional", "子丑")!.actsAsElement).toBeUndefined();
     expect(rs.filter((r) => r.type === "sixClash" || r.type === "harm").every((r) => r.actsAsElement === undefined)).toBe(true);
     const tri = detectBranchRelations(natal("甲子", "壬申", "壬子", "甲辰")); // 申辰在月、时两旺点：拱成立
-    expect(rel(tri, "tripleCombine", "申子辰")!.actsAsElement).toBe("水");
+    // 中神子在年、日，不在月时：三合合而不化
+    expect(rel(tri, "tripleCombine", "申子辰")!.actsAsElement).toBeUndefined();
     expect(rel(tri, "archCombine", "申辰")!.actsAsElement).toBe("水");
+    const tri2 = detectBranchRelations(natal("甲申", "壬子", "壬辰", "甲寅")); // 中神子在月支：化
+    expect(rel(tri2, "tripleCombine", "申子辰")!.actsAsElement).toBe("水");
   });
 
   it("拱位置条件不成立（notMet，adjacentOrWang 档）不标；缺省 anyTwo 成立即标", () => {

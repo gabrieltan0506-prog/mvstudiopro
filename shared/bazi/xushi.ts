@@ -201,3 +201,16 @@ export function detectFillVirtual(
   }
   return out;
 }
+
+const FILL_POS_ZH: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年", monthFlow: "流月" };
+
+/** 虚透旁注（站长 2026-12-07：讲到没有根、虚透时，旁边一律注明） */
+export const VIRTUAL_FILL_NOTE_ZH = "等大运或流年填实";
+
+/** 一条填实事件的说法：「流年支午到：时干丁原本虚透，这一年得禄填实」（实根被冲的候选不出说法，返回 null） */
+export function fillVirtualLineZh(f: FillVirtualEvent): string | null {
+  if (f.type !== "fill") return null;
+  const by = `${FILL_POS_ZH[f.by.position] ?? f.by.position}支${f.by.char}`;
+  const at = `${FILL_POS_ZH[f.stemPosition] ?? f.stemPosition}干${f.stem}`;
+  return `${by}到：${at}原本虚透，这一年${f.via === "lu" ? "得禄" : "得实根"}填实`;
+}

@@ -30,6 +30,10 @@ import {
   type YearContext,
   harmWordZh,
   selfCombineAffection,
+  natalBalancedRelations,
+  BALANCED_NOTE_ZH,
+  STEM_ELEMENT,
+  tenGod,
   yangRenOf,
 } from "../../../shared/bazi";
 import type { BaziNatalStructure, BaziStructureGroup, BaziStructureRow } from "../../../shared/baziDiagnosis";
@@ -162,11 +166,12 @@ function archedChar(a: string, b: string): string | null {
 /** 一条地支关系的简称（如「巳申合」「卯酉冲」「申亥穿（害）」「寅巳穿」「丑戌刑」；只有子未、申亥写「穿（害）」） */
 export function branchRelationLabelZh(r: BranchRelation): string {
   const chars = sortMembers(r.members).map((m) => m.char).join("");
-  const el = r.element ? `（${r.element}）` : "";
+  // 1.11.0 起六合、三合按课程口径多数合而不化：只有论化的（actsAsElement）才在名称里带五行，免得读成化出某五行
+  const el = r.actsAsElement ? `（${r.actsAsElement}）` : "";
   switch (r.type) {
     case "sixCombine": return `${chars}合${el}`;
     case "halfCombine": return `${chars}半合${el}`;
-    case "tripleCombine": return `${chars}三合${r.element ? `（${r.element}局）` : ""}`;
+    case "tripleCombine": return `${chars}三合${r.actsAsElement ? `（${r.actsAsElement}局）` : ""}`;
     case "archCombine": {
       const ms = sortMembers(r.members);
       const x = ms.length === 2 ? archedChar(ms[0]!.char, ms[1]!.char) : null;
@@ -241,21 +246,34 @@ export function hiddenCombineLabelZh(h: HiddenCombine): string {
   return `${ms.map((m) => m.char).join("")}暗合（${pairs.join("、")}）`;
 }
 
-function hiddenCombineRow(h: HiddenCombine): BaziStructureRow {
+/** 一个天干带五行与十神：「辛（金，伤官）」；日柱的柱干记「日主」 */
+function stemWithElementZh(dm: Stem, stem: Stem, isDayMaster = false, extra?: string): string {
+  const god = isDayMaster ? "日主" : tenGod(dm, stem);
+  return `${stem}（${STEM_ELEMENT[stem]}，${god}${extra ? `；${extra}` : ""}）`;
+}
+
+/**
+ * 暗合一行（1.11.0 起，站长 2026-12-06 晚：写出什么合什么并带五行）：备注写两边藏干各自的五行与十神，
+ * 不写五合化出的五行（合不论化：化出的五行不算原局、不当源头）。
+ */
+function hiddenCombineRow(h: HiddenCombine, dm: Stem): BaziStructureRow {
   const positions = h.members.map((m) => m.position);
   const [m0, m1] = h.members;
-  const note = h.stemPairs.map((p) => `${m0!.char}中${p.a.stem}（${p.a.role}）合${m1!.char}中${p.b.stem}（${p.b.role}），五合属${p.element}`).join("；");
+  const note = h.stemPairs.map((p) => `${m0!.char}中${stemWithElementZh(dm, p.a.stem, false, p.a.role)}合${m1!.char}中${stemWithElementZh(dm, p.b.stem, false, p.b.role)}`).join("；");
   // 子巳不相邻（站长 2026-12-04 定案）：暗合不作确定事实，可能论子克巳
   const statusZh = h.conditionStatus === "pending" ? "不相邻，暗合待定（或论子克巳）" : "—";
   return { labelZh: hiddenCombineLabelZh(h), membersZh: membersZh(h.members, "branch"), sideZh: sideZh(positions), distanceZh: natalDistanceZh(positions), statusZh, noteZh: h.conditionStatus === "pending" ? `${note}；${h.tentativeControl?.noteZh ?? ""}` : note };
 }
 
-/** 自合一行：备注只写情意（「印合伤官，合则有情」），不写五合的五行（合不论化） */
+/**
+ * 自合一行：写出什么合什么并带五行（站长 2026-12-06 晚）——柱干与支中藏干各自的五行、十神；
+ * 备注写情意（「印合伤官，合则有情」），不写五合化出的五行（合不论化：化出的五行不算原局、不当源头）。
+ */
 function selfCombineRow(s: SelfCombine, dm: Stem): BaziStructureRow {
   const a = selfCombineAffection(dm, s);
   return {
     labelZh: `${s.ganzhi}自合（${s.stem}${s.hiddenStem}）`,
-    membersZh: `${positionZh(String(s.position), "pillar")}${s.ganzhi}：干${s.stem}合支中${s.hiddenStem}（${s.role}）`,
+    membersZh: `${positionZh(String(s.position), "pillar")}${s.ganzhi}：干${stemWithElementZh(dm, s.stem, s.position === "day")}合支中${stemWithElementZh(dm, s.hiddenStem, false, s.role)}`,
     sideZh: sideZh([String(s.position)]),
     distanceZh: "同柱",
     statusZh: "生效",
@@ -365,7 +383,14 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   // 表里只列在原局起作用的关系：隔两位、原局不作用的（如年支与时支的半合）不列，免得把没有力量的合当成内容。
   // 隔柱的天干相克 / 相冲不删，标「隔柱只论象」（站长 2026-12-05：只论象、不算做功）
   const acting = (r: { effective?: boolean; ineffectiveReason?: string }) => r.effective !== false || r.ineffectiveReason === "stemGap";
-  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => relationRow(r, "branch"));
+  // 原局两边力量相当的冲、刑、穿（站长 2026-12-06：原局不是一成不变——原局写相当，逐年看岁运偏向哪一边）
+  const balanced = natalBalancedRelations(chart);
+  const isBalanced = (r: BranchRelation) => balanced.some((b) => b.type === r.type && r.members.length === 2
+    && r.members.every((m) => m.position === b.a.position || m.position === b.b.position));
+  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => {
+    const row = relationRow(r, "branch");
+    return isBalanced(r) ? { ...row, noteZh: row.noteZh ? `${row.noteZh}；${BALANCED_NOTE_ZH}` : BALANCED_NOTE_ZH } : row;
+  });
   const st = (...types: StemRelation["type"][]) => stems.filter((r) => types.indexOf(r.type) >= 0 && acting(r) && !(r.type === "stemClash" && stemFlowThrough(chart, r))).map((r) => relationRow(r, "stem"));
   const notGap2 = (positions: readonly string[]) => natalDistanceZh(positions) !== "隔两位";
   const tombRows = (n.tombStates ?? []).filter((t) => isNatal(String(t.position))).map(tombRow);
@@ -381,7 +406,7 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
       // 先列一般看不出来的（暗合、自合），再列明面上的合。天干相克不单列：
       // 天干之间常有相生的字居中通过去（如水生木、木生火），逐对罗列相克会把没有的事写成有；相冲（四冲）照列，
       // 但两干之间有相生的字通过去时（如壬、丙之间有甲乙）不论冲。隔两位（年与时）原局不作用的关系一律不列。
-      g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).filter((h) => notGap2(h.members.map((m) => String(m.position)))).map(hiddenCombineRow)),
+      g("hiddenCombine", "暗合", "暗合", NATAL_ONLY(n.hiddenCombines ?? []).filter((h) => notGap2(h.members.map((m) => String(m.position)))).map((h) => hiddenCombineRow(h, chart.dayMaster.stem as Stem))),
       g("selfCombine", "自合", "自合", (n.selfCombines ?? []).filter((s) => isNatal(String(s.position))).map((s) => selfCombineRow(s, chart.dayMaster.stem as Stem))),
       g("stemCombine", "天干", "天干五合", st("stemCombine")),
       g("stemClash", "天干", "天干相冲", st("stemClash")),
