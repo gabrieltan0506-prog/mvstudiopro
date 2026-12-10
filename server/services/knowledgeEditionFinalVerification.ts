@@ -118,6 +118,8 @@ export async function verifyKnowledgeEditionManuscriptsDetailed(bodies:string[],
     verification=await evidence.read(`${prefix}/report.json`);
     if(!verification){
      const request=buildKnowledgeConsistencyRequest('图文知识手册',digest,facts);request.executionChannel=channel;
+     // 出图前联网核实：新档位只走 Vertex Gemini（站长 12-10：联网不用 GLM）；旧稿不带模型族，请求身份不变。
+     if(options.executionFamily)request.executionFamily=options.executionFamily;
      request.systemInstruction.parts.push({text:'对只有标题、空正文或已标记失败的章节，围绕原章主题与已有上下文检索可用资料。保留原有内容，只补缺口、解决具体疑点；找不到依据就保留问题，不编造正文。'});
      const old=await evidence.read(`${prefix}/request.json`);
      if(old&&old.digest!==digest)throw Error('核实输入变化，不能重新购买');
