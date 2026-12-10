@@ -1,18 +1,8 @@
 {
-  "id": "hehun-cover-fetch-1210b",
+  "id": "inflight-check-1210d",
   "action": "start",
-  "script": "probes/bazi-cover/fetch.mts",
+  "script": "probes/inflight-check/entry.mts",
   "machine": "7812595b294778",
-  "config": {
-    "objects": [
-      {
-        "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/hehun-cover-1210b/hehun-cover-c.png",
-        "name": "hehun-cover-c.png"
-      }
-    ]
-  },
-  "collect": [
-    "result.json",
-    "hehun-cover-c.png"
-  ]
+  "config": { "runId": "inflight-check-1210d" },
+  "collect": ["result.json"]
 }
