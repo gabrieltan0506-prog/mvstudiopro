@@ -424,7 +424,7 @@ export const BAZI_MATCH_REPORT_SECTION_TITLE_ZH: Record<BaziMatchReportSection, 
   cautions: "要注意的",
   timing: "什么时候定下来",
 };
-/** 已婚时最后一节的标题（已婚不谈定不定下来，只写哪几年要多留心；待站长确认） */
+/** 已婚时最后一节的标题（已婚不谈定不定下来，只写哪几年要多留心；站长 2026-12-10 定） */
 export const BAZI_MATCH_TIMING_MARRIED_TITLE_ZH = "哪几年要多留心";
 /** 两张盘的标题（附带盘面，不算章节） */
 export const BAZI_MATCH_CHARTS_TITLE_ZH = "两张盘";
