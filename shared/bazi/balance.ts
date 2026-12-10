@@ -12,7 +12,7 @@
  * - 起运之前以月柱当大运时（YearContext.monthAsLuck），大运层就是原局月柱本身，不再当作「来的字」重复添力。
  */
 import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, type Stem } from "./constants";
-import { YOU_XU_HIDDEN_FIRE_NOTE, YOU_XU_METAL_HIDDEN_FIRE, YOU_XU_WET_NOTE, harmWordZh, isNatalPosition, youXuCondition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
+import { YOU_XU_HIDDEN_FIRE_NOTE, YOU_XU_METAL_HIDDEN_FIRE, YOU_XU_WET_NOTE, branchActive, harmWordZh, isNatalPosition, youXuCondition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
 import { TOMB_MAIN_ELEMENT, branchPartyForce, compareForce } from "./strength";
 
 type NatalPos = "year" | "month" | "day" | "hour";
@@ -153,7 +153,8 @@ export function yearYouXuShiftLines(
     const you = natal.find((p) => r.members.some((m) => m.position === p.position && m.char === "酉" && p.branch === "酉"));
     const xu = natal.find((p) => r.members.some((m) => m.position === p.position && m.char === "戌" && p.branch === "戌"));
     if (!you || !xu) continue;
-    const c = youXuCondition(you, xu, natal.concat(ext));
+    // 与 detectBranchRelations 一致：只有天干当令的那一半（大运前五年）不参与地支酉戌判定
+    const c = youXuCondition(you, xu, natal.concat(ext).filter(branchActive));
     if (c.status !== "holds" || !c.reverse) continue;
     out.push(`原局${POS_ZH[you.position]}支酉、${POS_ZH[xu.position]}支戌：${metal ? "金为主、水不旺，平时酉穿戌" : "平时戌旁有水，戌生酉"}；${opts.luckOnly ? "这一段" : "这一年"}火土到，戌变燥，转戌克酉，伤在酉，要留意`);
   }
