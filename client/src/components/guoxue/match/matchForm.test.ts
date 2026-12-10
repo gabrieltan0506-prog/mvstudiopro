@@ -4,13 +4,25 @@ import * as React from "react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { BAZI_MATCH_DEEP_CREDITS, BAZI_MATCH_FREE_QUOTA, BAZI_MATCH_GRADE_LABEL_ZH, BAZI_MATCH_TEXT_ZH } from "@shared/baziMatch";
+import {
+  BAZI_MATCH_CHARTS_TITLE_ZH,
+  BAZI_MATCH_DEEP_CREDITS,
+  BAZI_MATCH_FREE_QUOTA,
+  BAZI_MATCH_GRADE_LABEL_ZH,
+  BAZI_MATCH_REPORT_SECTIONS,
+  BAZI_MATCH_REPORT_SECTION_TITLE_ZH,
+  BAZI_MATCH_SHARED_EFFORT_ZH,
+  BAZI_MATCH_TEXT_ZH,
+  BAZI_MATCH_TIMING_MARRIED_TITLE_ZH,
+  type BaziMatchReport,
+} from "@shared/baziMatch";
 import { readGuoxueSection, guoxueSectionSearch, GUOXUE_SECTION_ORDER } from "../guoxueSections";
 import { MatchDeepReport } from "./MatchDeepReport";
 import { MatchFreeResult } from "./MatchFreeResult";
 import { isMatchDeepUnavailable, parseMatchSseFrame, reduceMatchEvent } from "./matchApi";
 import { fakeDeepReport, fakeFreeResult, fakeMatchForm, fakePerson } from "./matchFixtures";
 import {
+  MATCH_DEEP_POINTS_ZH,
   MATCH_FREE_ACK_PROBLEM_ZH,
   MATCH_RELATIONSHIP_PROBLEM_ZH,
   buildMatchDeepInput,
@@ -20,9 +32,11 @@ import {
   deepPriceZh,
   freeQuotaView,
   gradeLabelZh,
+  hasDeepHiddenMethodWord,
   hasForbiddenMatchWord,
   initialMatchForm,
   matchPersonMainland,
+  planMatchTimeline,
   planMatchTiming,
   readMatchJobId,
   upgradeToDeep,
@@ -136,50 +150,85 @@ describe("免费结果页", () => {
   });
 });
 
-describe("深度结果页", () => {
+describe("深度结果页（单一结论版式）", () => {
   const dating = renderToStaticMarkup(createElement(MatchDeepReport, { report: fakeDeepReport("dating") }));
   const married = renderToStaticMarkup(createElement(MatchDeepReport, { report: fakeDeepReport("married") }));
-  it("按关系切换「婚期是否同步」/「要留心的年份」", () => {
-    expect(dating).toContain('data-match-timing="dating"');
-    expect(dating).toContain("婚期是否同步");
-    expect(dating).toContain("阿明 2028 年 · 小禾 2029 年");
-    expect(dating).not.toContain('data-match-timing="married"');
+  const titles = BAZI_MATCH_REPORT_SECTION_TITLE_ZH;
+  const sectionTitles = (html: string) => Array.from(html.matchAll(/<h2 class="bz-sh__title">([^<]+)</g)).map((m) => m[1]);
+
+  it("章节依序：结论、合适的点、互补的点、要注意的、什么时候定下来（两张盘附在结论后，不算章节）", () => {
+    expect(sectionTitles(dating)).toEqual([titles.conclusion, BAZI_MATCH_CHARTS_TITLE_ZH, titles.fits, titles.complements, titles.cautions, titles.timing]);
+    expect(BAZI_MATCH_REPORT_SECTIONS.map((k) => titles[k])).toEqual(["结论", "合适的点", "互补的点", "要注意的", "什么时候定下来"]);
+    expect(Array.from(dating.matchAll(/<span class="bz-sh__idx">([^<]+)</g)).map((m) => m[1])).toEqual(["I", "II", "III", "IV", "V"]);
+  });
+  it("已婚最后一节改为「哪几年要多留心」", () => {
+    expect(sectionTitles(married).at(-1)).toBe(BAZI_MATCH_TIMING_MARRIED_TITLE_ZH);
+    expect(married).not.toContain(titles.timing);
     expect(married).toContain('data-match-timing="married"');
-    expect(married).toContain("要留心的年份");
-    expect(married).not.toContain("婚期是否同步");
     expect(married).toContain("2028 年（阿明、小禾）；2030 年（小禾）");
+    expect(dating).toContain('data-match-timing="dating"');
+    expect(dating).toContain("阿明 2028 年 · 小禾 2029 年");
   });
-  it("planMatchTiming 以 relationship 为准", () => {
+  it("planMatchTiming / planMatchTimeline 以 relationship 为准", () => {
     const names = { a: "甲方", b: "乙方" };
-    expect(planMatchTiming(fakeDeepReport("dating"), names).titleZh).toBe("婚期是否同步");
-    expect(planMatchTiming(fakeDeepReport("married"), names).titleZh).toBe("要留心的年份");
+    expect(planMatchTiming(fakeDeepReport("dating"), names).titleZh).toBe(titles.timing);
+    expect(planMatchTiming(fakeDeepReport("married"), names).titleZh).toBe(BAZI_MATCH_TIMING_MARRIED_TITLE_ZH);
+    const line = planMatchTimeline(fakeDeepReport("dating"), names);
+    expect(line.years).toHaveLength(10);
+    expect(line.years[0]).toBe(2027);
+    expect(line.rows.map((r) => r.marks.filter(Boolean).length)).toEqual([2, 1]);
+    expect(line.years.filter((_, i) => line.both[i])).toEqual([2028, 2029]);
+    const wed = planMatchTimeline(fakeDeepReport("married"), names);
+    expect(wed.years.filter((_, i) => wed.both[i])).toEqual([2028]);
   });
-  it("等级标签只渲染两种；硬配不评等级（gradeZh=null）时不显示", () => {
-    const labels = Array.from(dating.matchAll(/data-match-grade="(\w+)"[^>]*>([^<]+)</g)).map((m) => [m[1], m[2]]);
-    expect(labels).toEqual([["top", "上等婚"], ["effort", "需要努力经营"]]);
+  it("全篇只有一个等级词，标在结论里；没有逐条等级", () => {
+    for (const html of [dating, married]) {
+      expect(Array.from(html.matchAll(/data-match-grade="(\w+)"/g)).map((m) => m[1])).toEqual(["effort"]);
+      const plain = html.replace(/<[^>]+>/g, "");
+      const count = (w: string) => plain.split(w).length - 1;
+      expect(count(BAZI_MATCH_GRADE_LABEL_ZH.effort) + count(BAZI_MATCH_GRADE_LABEL_ZH.top)).toBe(1);
+      expect(html.indexOf("data-match-grade")).toBeLessThan(html.indexOf("data-match-charts"));
+    }
     expect(gradeLabelZh("top")).toBe(BAZI_MATCH_GRADE_LABEL_ZH.top);
     expect(gradeLabelZh("middle")).toBeNull();
-    const bad = fakeDeepReport("dating");
-    bad.aura.items[0] = { ...bad.aura.items[0]!, gradeZh: "别的等级" };
-    const html = renderToStaticMarkup(createElement(MatchDeepReport, { report: bad }));
-    expect(Array.from(html.matchAll(/data-match-grade="(\w+)"/g)).map((m) => m[1])).toEqual(["effort"]);
   });
-  it("章节标题与称呼取报告；空栏不显示", () => {
-    expect(dating).toContain("三观与个性");
-    expect(dating).toContain("用神合婚");
-    expect(dating).toContain('data-match-persona-row="性格"');
-    expect(dating).not.toContain('data-match-persona-row="花钱"');
-    expect(dating).toContain("互补的点");
-    expect(dating).not.toContain("会起摩擦的点");
-    expect(dating).toContain("大笔开销两人一起定。");
+  it("结论正文没写等级词时补一句；等级鍵不认得时不显示等级", () => {
+    const r = fakeDeepReport("dating");
+    r.grade = "top";
+    r.gradeZh = BAZI_MATCH_GRADE_LABEL_ZH.top;
+    r.conclusion = { ...r.conclusion, textZh: "两人底子好。" };
+    const html = renderToStaticMarkup(createElement(MatchDeepReport, { report: r }));
+    expect(Array.from(html.matchAll(/data-match-grade="(\w+)"/g)).map((m) => m[1])).toEqual(["top"]);
+    const bad = { ...fakeDeepReport("dating"), grade: "middle" } as unknown as BaziMatchReport;
+    expect(renderToStaticMarkup(createElement(MatchDeepReport, { report: bad }))).not.toContain("data-match-grade");
   });
-  it("报告里不出现地支方位合局与禁用词", () => {
-    expect(hasForbiddenMatchWord(dating + married)).toBe(false);
+  it("要注意的每条附怎么做；原硬配内容统称「需要两人一起经营的地方」", () => {
+    expect(Array.from(dating.matchAll(/data-match-caution="\d+"/g))).toHaveLength(2);
+    expect(Array.from(dating.matchAll(/data-match-caution-do/g))).toHaveLength(2);
+    expect(dating).toContain("怎么做");
+    expect(dating).toContain(BAZI_MATCH_SHARED_EFFORT_ZH);
   });
-  it("末尾民间四法注明不计入结论，并有联系区块", () => {
-    expect(dating).toContain(BAZI_MATCH_TEXT_ZH.folkAppendixNote);
-    expect(dating.indexOf("data-match-folk-appendix")).toBeGreaterThan(dating.indexOf("data-match-adjust"));
+  it("结论下有三栏速览；空要点不显示", () => {
+    expect(Array.from(dating.matchAll(/data-match-overview-col="(\w+)"/g)).map((m) => m[1])).toEqual(["fits", "complements", "cautions"]);
+    expect(Array.from(dating.matchAll(/data-match-point="complements"/g))).toHaveLength(1);
+    const r = fakeDeepReport("dating");
+    r.complements = { ...r.complements, points: [] };
+    const html = renderToStaticMarkup(createElement(MatchDeepReport, { report: r }));
+    expect(html).not.toContain('data-match-points="complements"');
+    expect(sectionTitles(html)).not.toContain(titles.complements);
+  });
+  it("不出现方法名称、民间说法与「仅供参考」，也不出现禁用词", () => {
+    for (const html of [dating, married]) {
+      expect(hasDeepHiddenMethodWord(html)).toBe(false);
+      expect(html).not.toContain(BAZI_MATCH_TEXT_ZH.folkAppendixNote);
+      expect(html).not.toContain("data-match-folk");
+      expect(hasForbiddenMatchWord(html)).toBe(false);
+    }
+    expect(hasDeepHiddenMethodWord(MATCH_DEEP_POINTS_ZH.join(""))).toBe(false);
+  });
+  it("末尾有联系区块", () => {
     expect(dating).toContain('data-guoxue-custom-service="report"');
+    expect(dating.indexOf("data-guoxue-custom-service")).toBeGreaterThan(dating.indexOf("data-match-timing"));
   });
 });
 
