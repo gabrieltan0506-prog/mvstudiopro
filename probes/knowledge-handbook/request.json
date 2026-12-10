@@ -1,5 +1,5 @@
 {
-  "id": "bazi-rules-v6-1210",
+  "id": "bazi-rules-v6-1210b",
   "action": "start",
   "script": "probes/bazi-rules-upload/entry.mts",
   "machine": "7812595b294778",
