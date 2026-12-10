@@ -1,8 +1,9 @@
 {
-  "id": "inflight-check-1210c",
+  "id": "hehun-cover-1210a",
   "action": "start",
-  "script": "probes/inflight-check/entry.mts",
+  "script": "probes/bazi-cover/entry.mts",
   "machine": "7812595b294778",
-  "config": { "runId": "inflight-check-1210c" },
+  "config": { "mode": "generate", "runId": "hehun-cover-1210a" },
+  "inputs": [{ "ref": "inputs/hehun-cover-1210a/items.json", "name": "items.json" }],
   "collect": ["result.json"]
 }
