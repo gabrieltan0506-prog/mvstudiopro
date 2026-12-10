@@ -11,6 +11,7 @@ import KnowledgePublicationPanel from "./KnowledgePublicationPanel";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { trpc } from "@/lib/trpc";
 import { layoutCloudBaseline, saveLayoutLibraryToCloud, type LayoutCloudBaseline } from "@/lib/editableLayoutCloudSave";
+import { saveLayoutWithRebase } from "@/lib/editableLayoutRebase";
 import { flyDownloadUrl } from "@/lib/gcsTransfer";
 import {
   compactLayoutCache,
@@ -169,18 +170,31 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
       setMessage("本机暂存空间不足，已改为仅云端保存；稿件以云端为准，修改后请及时保存云端。");
     }
   };
-  /** 所有整库云端保存的唯一入口：不完整库拒绝保存；以旧完整库为底稿的内容一旦保存成功即删除旧 key。 */
+  /**
+   * 所有整库云端保存的唯一入口：不完整库拒绝保存；以旧完整库为底稿的内容一旦保存成功即删除旧 key。
+   * 返回值的 library 是实际写入云端的库：其他分页／设备先存过时（CONFLICT），按稿件三方合并到最新云稿后再存
+   * （最多重试两次，见 editableLayoutRebase）；调用方必须安装这份 library，不能安装自己手上的旧库。
+   * 同一份稿两边都改了才是真冲突，原样抛出，不覆盖任何一边。
+   */
   const cloudSave = async (input: { library: LayoutLibrary; expectedGeneration: string }) => {
     if (partialLibrary.current) throw new Error("云端稿件尚未读取完成，本次未保存，避免覆盖其他稿件；请先读取云端");
-    // 默认只传变更；对不上或服务端是旧版本时自动整库保存（见 editableLayoutCloudSave）。冲突与校验失败原样抛出。
-    const saved = await saveLayoutLibraryToCloud({
-      input, baseline: cloudBaseline.current, deltaUnsupported: deltaUnsupported.current,
-      saveDelta: delta => saveDocumentsMutation.mutateAsync(delta),
-      saveFull: full => saveMutation.mutateAsync(full),
+    // 默认只传变更；对不上或服务端是旧版本时自动整库保存（见 editableLayoutCloudSave）。校验失败原样抛出。
+    const { saved, library: written } = await saveLayoutWithRebase({
+      input, owner,
+      baseline: () => cloudBaseline.current?.library,
+      save: target => saveLayoutLibraryToCloud({
+        // 合并出的新库要过一遍 schema（文档数上限、id 唯一等）；首发沿用调用方已校验的库，不重复解析大库。
+        input: target === input ? input : { library: layoutLibrarySchema.parse(target.library), expectedGeneration: target.expectedGeneration },
+        baseline: cloudBaseline.current, deltaUnsupported: deltaUnsupported.current,
+        saveDelta: delta => saveDocumentsMutation.mutateAsync(delta),
+        saveFull: full => saveMutation.mutateAsync(full),
+      }),
+      fetchLatest: () => utils.client.editableLayout.get.query(),
+      onRebased: latest => { cloudBaseline.current = layoutCloudBaseline(latest.generation, latest.library, owner); },
     });
     deltaUnsupported.current = saved.unsupported;
     cloudBaseline.current = saved.baseline;
-    const result = saved.result;
+    const result = { ...saved.result, library: written };
     if (legacyPresent.current && legacyInMemory.current) {
       try { localStorage.removeItem(legacyKey); legacyPresent.current = false; legacyInMemory.current = false; } catch { /* 删除失败下次再删 */ }
     }
@@ -349,7 +363,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
     const library=layoutLibrarySchema.parse({...previous.library,documents:previous.library.documents.map(d=>d.id===nextDoc.id?nextDoc:d)});
     install({...previous,library,dirty:true});
     const result=await cloudSave({library,expectedGeneration:previous.generation});
-    if(alive.current)install({...current.current,generation:result.generation,dirty:current.current.library!==library});
+    if(alive.current)install({...current.current,library:current.current.library===library?result.library:current.current.library,generation:result.generation,dirty:current.current.library!==library});
     return {generation:result.generation};
   };
   useImperativeHandle(ref, () => ({
@@ -401,7 +415,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
       if (oversize) throw new Error(oversize);
       // 先保存完整底稿和全部图片任务身份，再允许任何收费请求。
       const result = await cloudSave({ library, expectedGeneration: previous.generation });
-      install({ library, generation: result.generation, dirty: false, activeId: nextDoc.id });
+      install({ library: result.library, generation: result.generation, dirty: false, activeId: nextDoc.id });
       preparedRun.current = { documentId: nextDoc.id, waitForImages,waitForReading:options?.waitForReading,preparePresentation:options?.preparePresentation };
       setOpen(true);
       // 三项报价并发（1119 C3）；任一失败按原串行顺序抛第一个错误，绝不带着部分报价继续。
@@ -449,7 +463,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
         const next = { ...target, publication: { ...pub, imageAttempts: { ...pub.imageAttempts, [root]: { requestId, jobId } } } };
         const library = layoutLibrarySchema.parse({ ...previous.library, documents: previous.library.documents.map(doc => doc.id === target.id ? next : doc) });
         const saved = await cloudSave({ library, expectedGeneration: previous.generation });
-        install({ library, generation: saved.generation, dirty: false, activeId: target.id });
+        install({ library: saved.library, generation: saved.generation, dirty: false, activeId: target.id });
       } finally { locked.current = false; }
     },
     async attachImage(originalJobId, replacementJobId, resume) {
@@ -466,7 +480,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
         const next = root === replacementJobId ? target : { ...target, publication: { ...pub, imageReplacements: { ...pub.imageReplacements, [root]: replacementJobId } } };
         const library = layoutLibrarySchema.parse({ ...previous.library, documents: previous.library.documents.map(doc => doc.id === target.id ? next : doc) });
         const saved = await cloudSave({ library, expectedGeneration: previous.generation });
-        install({ library, generation: saved.generation, dirty: false, activeId: target.id });
+        install({ library: saved.library, generation: saved.generation, dirty: false, activeId: target.id });
         setSynchronizedRun(null);
         // 只出卡片的稿（内文排版未授权）补齐最后一页也不自动启动顾问整理/排版
         const cardsOnly = pub.billing?.confirmed === false && !pub.automaticLayout;
@@ -484,7 +498,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
         const confirmed = { ...doc, publication: doc.publication ? { ...doc.publication, synchronizedStarted: true, billing: { version: "interior-pages-v1" as const, confirmed: false } } : doc.publication };
         const library = layoutLibrarySchema.parse({ ...previous.library, documents: [...previous.library.documents, confirmed] });
         const saved = await cloudSave({ library, expectedGeneration: previous.generation });
-        install({ library, generation: saved.generation, dirty: false, activeId: documentId });
+        install({ library: saved.library, generation: saved.generation, dirty: false, activeId: documentId });
         preparedRun.current = null;
         return;
       }
@@ -494,7 +508,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
       if(parentId&&(!parent?.publication||parent.publication.supplementDocumentId&&parent.publication.supplementDocumentId!==documentId))throw Error("本册已有补图批次，请恢复原补充稿");
       const library = layoutLibrarySchema.parse({ ...previous.library, documents: previous.library.documents.map(doc => doc.id === documentId ? { ...doc, publication: { ...doc.publication!, synchronizedStarted: true, billing:{version:"interior-pages-v1",confirmed:true} } } : doc.id===parentId?{...doc,publication:{...doc.publication!,supplementDocumentId:documentId}}:doc) });
       const saved = await cloudSave({ library, expectedGeneration: previous.generation });
-      install({ library, generation: saved.generation, dirty: false, activeId: documentId });
+      install({ library: saved.library, generation: saved.generation, dirty: false, activeId: documentId });
       setSynchronizedRun({ ...pending, authorizedCredits:Math.max(0,authorizedCredits-(pending.presentationCredits||0)) });
       setAutoPublicationId(documentId);
       preparedRun.current = null;
@@ -532,6 +546,7 @@ const EditableLayoutStudio = forwardRef<EditableLayoutStudioHandle, { owner: str
       if (!alive.current) return;
       install({
         ...current.current,
+        library: current.current.library === captured.library ? result.library : current.current.library,
         generation: result.generation,
         dirty: current.current.library !== captured.library,
       });
