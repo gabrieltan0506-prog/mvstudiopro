@@ -36,7 +36,7 @@ import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
-import { VIRTUAL_FILL_NOTE_ZH, fillVirtualBlockedBy, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
+import { VIRTUAL_FILL_NOTE_ZH, fillCarrierHurtBy, fillVirtualBlockedBy, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
@@ -79,7 +79,7 @@ ${FRAME_RULES}
    - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一；相合不写成「化」），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
    - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。印与食伤是相合（自合或天干五合）的，两面都写：好的一面，才华被文凭、规矩管着，用在正路上；要留意的一面，才华被压一下，说话留余地——不写「印被合走」。
-   - 虚透：chart.virtualStems 不为空时（原局没有根、虚透的天干），写到这个字时旁边注明「等大运或流年填实」，并照它写出本报告年份里哪一年填实；写「没有填实的年份」的不自己推年份。虚透不是空亡，不写落空。
+   - 虚透：chart.virtualStems 不为空时（原局没有根、虚透的天干），写到这个字时旁边注明「等大运或流年填实」，并照它写出本报告年份里哪一年填实；列在「见根但同年承载受伤、填不实」的年份照写填不实；写「没有填实的年份」的不自己推年份。虚透不是空亡，不写落空。
    - 护神（源头）：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干，称「护神（源头）」，生它的字叫源头），行文一律写「护神（源头）」；写贵点时点出源头（生它的字）与护卫（它生出来、能制克来伤它之字的字，如丙的护卫是戊己）各是谁（照 chart.guardians 的「源头」「护卫」写），护卫透在原局天干的，来克也被挡住、只写轻微；在 insights 或 noblePoints / pointCards.noble 里点出护神（源头）是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
    - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，只按字面的字算）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死。
 6. insideOutside「家里 · 家外」：leadZh 页首一句引子（≤90 字，如「家里是自己手上的，随时拿得到；家外是外面别人的，要看人家脸色。一句话：钱在家里，名分、靠山都在外面」），leadKeyZh 取 leadZh 里最要紧的一句原文；以 ${BAZI_INSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家里，${BAZI_OUTSIDE_PILLARS.map((p) => PILLAR_ZH[p]).join("、")}为家外（输入 insideOutside 已列出对应干支；natalStructure 每条关系也标了在家里还是家外）。insideZh.basisZh 必须写到家里那两柱的干支，outsideZh.basisZh 必须写到家外那两柱的干支；flows 写两边之间怎么牵在一起（三到四条），nameZh 用「家里取家里」「家外合进来」「家外被合住」这类说法（按盘上实际有的写，没有的不写），basisZh 写所凭的关系（取自 natalStructure），textZh 说这条路径意味着什么；summaryZh 一句话收住。
@@ -160,16 +160,25 @@ export function virtualStemsPayload(chart: BaziChart, years: readonly YearContex
   return {
     virtualStems: list.map((v) => {
       const fills: string[] = [];
+      const unfilled: string[] = [];
       for (const y of years) {
         for (const f of y.fillVirtual ?? []) {
-          // 填实要过三关：来的字被原局冲、穿、合住的不算（第一关）；同年承载另看（第三关）
+          // 填实要过三关：来的字被原局冲、穿、合住的不算（第一关）；同年承载被冲穿刑坏的，见根而填不实（第三关）
           if (f.type !== "fill" || f.stemPosition !== v.position || fillVirtualBlockedBy(f, y)) continue;
-          const t = `${y.year}年${y.annual.ganzhi}（${FRAME_POS_ZH[String(f.by.position)] ?? f.by.position}支${f.by.char}，${f.via === "lu" ? "得禄" : "得实根"}）`;
-          if (fills.indexOf(t) < 0) fills.push(t);
+          const hurt = fillCarrierHurtBy(chart, y);
+          const t = hurt
+            ? `${y.year}年${y.annual.ganzhi}（${FRAME_POS_ZH[String(f.by.position)] ?? f.by.position}支${f.by.char}见根，但${hurt}）`
+            : `${y.year}年${y.annual.ganzhi}（${FRAME_POS_ZH[String(f.by.position)] ?? f.by.position}支${f.by.char}，${f.via === "lu" ? "得禄" : "得实根"}）`;
+          const bucket = hurt ? unfilled : fills;
+          if (bucket.indexOf(t) < 0) bucket.push(t);
         }
       }
       const head = `${FRAME_POS_ZH[String(v.position)]}干${v.stem}：虚透（${VIRTUAL_FILL_NOTE_ZH}）`;
-      return fills.length ? `${head}；本报告年份里填实：${fills.join("、")}（同年承载另看有没有被冲穿刑）` : `${head}；本报告年份里没有填实的年份`;
+      const parts = [
+        fills.length ? `本报告年份里填实：${fills.join("、")}` : "本报告年份里没有填实的年份",
+        ...(unfilled.length ? [`见根但同年承载受伤、填不实：${unfilled.join("、")}`] : []),
+      ];
+      return `${head}；${parts.join("；")}`;
     }),
   };
 }

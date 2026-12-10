@@ -11,7 +11,7 @@
  *   ——只有 rootMode = hiddenStems 时才会出现，单列为 qi，不计实。
  * 实 = 至少有一个实根（禄、同五行本气、墓库藏干、根基表所列其余之根）；否则虚透。
  */
-import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, type Stem } from "./constants";
+import { BRANCH_ELEMENT, HIDDEN_STEMS, STEM_ELEMENT, generates, tenGod, type Branch, type Element, type Stem } from "./constants";
 import { ROOT_TABLE_COURSE, rootOf, type RootMode } from "./extras";
 import {
   DEFAULT_YIN_REN_MODE,
@@ -232,14 +232,48 @@ export function fillVirtualBlockedBy(
   return null;
 }
 
+type FillRelYear = Parameters<typeof fillVirtualBlockedBy>[1];
+
 /**
- * 一条填实事件的说法：「流年支午到：时干丁原本虚透，这一年得禄填实（同年承载另看有没有被冲穿刑）」；
- * 来的字被原局打掉的（第一关不过）、实根被冲的候选，不出说法，返回 null。
+ * 第三关：同年原有承载有没有被冲、穿、刑坏（站长 2026-12-06）。承载取家里的地支（日支、时支）里本气是比劫或印的字；
+ * 这一年当令的大运或流年地支与它六冲、相穿（成立）、相刑（含三刑）的，承载受伤，返回说法（如「日支午被流年支子冲」）；否则 null。
  */
-export function fillVirtualLineZh(f: FillVirtualEvent, y?: Parameters<typeof fillVirtualBlockedBy>[1]): string | null {
+export function fillCarrierHurtBy(
+  chart: { dayMaster: { stem: Stem }; pillars: Record<"day" | "hour", { branch: Branch }> },
+  y: FillRelYear,
+): string | null {
+  const dm = chart.dayMaster.stem;
+  const carriers = (["day", "hour"] as const).filter((p) => {
+    const g = tenGod(dm, HIDDEN_STEMS[chart.pillars[p].branch][0]!);
+    return g === "比肩" || g === "劫财" || g === "正印" || g === "偏印";
+  });
+  if (!carriers.length) return null;
+  const NAME: Record<string, string> = { sixClash: "冲", harm: "穿", punishment: "刑", triplePunishment: "刑" };
+  for (const r of y.relations.branches) {
+    if (!NAME[r.type] || r.effective === false || r.conditionStatus === "notMet" || r.conditionStatus === "pending") continue;
+    const c = carriers.find((p) => r.members.some((m) => m.position === p));
+    const ext = r.members.find((m) => m.position === "luck" || m.position === "annual");
+    if (!c || !ext) continue;
+    return `${FILL_POS_ZH[c]}支${chart.pillars[c].branch}被${FILL_POS_ZH[String(ext.position)]}支${ext.char}${NAME[r.type]}`;
+  }
+  return null;
+}
+
+/**
+ * 一条填实事件的说法（过三关）：
+ * - 第一关不过（来的字被原局冲、穿、合住）：不出说法，返回 null；
+ * - 第三关不过（同年承载被冲穿刑坏，给了 chart 才判）：「流年支午到：时干丁原本虚透，这一年见根，但同年承载受伤（日支某被流年支某冲），填不实」；
+ * - 都过：「流年支午到：时干丁原本虚透，这一年得禄填实」。实根被冲的候选不出说法。
+ */
+export function fillVirtualLineZh(
+  f: FillVirtualEvent, y?: FillRelYear,
+  chart?: Parameters<typeof fillCarrierHurtBy>[0],
+): string | null {
   if (f.type !== "fill") return null;
   if (y && fillVirtualBlockedBy(f, y)) return null;
   const by = `${FILL_POS_ZH[f.by.position] ?? f.by.position}支${f.by.char}`;
   const at = `${FILL_POS_ZH[f.stemPosition] ?? f.stemPosition}干${f.stem}`;
-  return `${by}到：${at}原本虚透，这一年${f.via === "lu" ? "得禄" : "得实根"}填实（同年承载另看有没有被冲穿刑）`;
+  const hurt = y && chart ? fillCarrierHurtBy(chart, y) : null;
+  if (hurt) return `${by}到：${at}原本虚透，这一年见根，但同年承载受伤（${hurt}），填不实`;
+  return `${by}到：${at}原本虚透，这一年${f.via === "lu" ? "得禄" : "得实根"}填实`;
 }

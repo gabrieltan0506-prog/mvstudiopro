@@ -106,7 +106,7 @@ export function buildTopicInstructions(opts: {
    - 一步大运分前后五年：提到大运时，按 luckHits[].luckHalfZh 与 yearHits[].luckHalfZh 说清是「这步运的前五年」还是「这步运的后五年」（可以写成「这步运的前五年……」），没有这个字段就只说「这步大运」；不要自己推算是哪一半；
    - 该年 hits、luckHitIds、natalHits 都为空时，textZh 必须写「${BAZI_NO_SIGNAL_SENTENCE}」；
    - 年份条目的 hitIds 只能引用 natalHits、该年的 luckHitIds 或该年自己的 hits，不得引用别的年份的 id；
-   - 该年有 flowFactsZh 时（岁运天干与原局天干相合的读法、岁运食伤来生财、原局两边相当的关系这一年偏向哪边、虚透的天干这一年填实，都已经判好）：写到这一年的这类事要照它写，不得写反——标「受伤重」的不写成得财，标「照算」带提醒的把提醒写出来，标了好坏两面的两面都写，标「偏向」的写出哪一边受伤并给提醒，标「填实」的写成「原本虚透、这一年填实」。它只管怎么写，不单独当作这一年有事的依据；
+   - 该年有 flowFactsZh 时（岁运天干与原局天干相合的读法、岁运食伤来生财、原局两边相当的关系这一年偏向哪边、虚透的天干这一年填实，都已经判好）：写到这一年的这类事要照它写，不得写反——标「受伤重」的不写成得财，标「照算」带提醒的把提醒写出来，标了好坏两面的两面都写，标「偏向」的写出哪一边受伤并给提醒，标「填实」的写成「原本虚透、这一年填实」，标「填不实」的写成「这一年见根，但同年承载受伤，填不实」。它只管怎么写，不单独当作这一年有事的依据；
    - 各年开头别用同一个句式。`]),
     ...(future ? [] : [`yearScores：年度强度条，年份同样恰好是 spanYears 每年一条。score 是 0–100 的整数，只表示这几年之间相对的强弱（不是绝对分）；level 与 score 必须对应：${LEVEL_RANGE_TEXT}。分值、档位要和你在 years 里写的话对得上（说顺的年份不能给弱档，提醒要防的年份不能给强档）；某年 hits、luckHitIds、natalHits 都为空时 level 必须是 steady。tagZh 两三个字（如「最顺」「有变」「守住」）。`]),
     // 加购逐月时，窗口卡由逐月结果用代码挑，这里不要求
@@ -205,7 +205,7 @@ export function flowFactsOf(chart: BaziChart | undefined, topic: BaziTopic, y: Y
       ...(["wealth", "career", "relationship"].indexOf(topic) >= 0 ? yearStemClashReadings(chart, y).map((r) => r.lineZh) : []),
       ...yearBalanceTilts(chart, y).map((t) => t.lineZh),
       ...yearYouXuShiftLines(chart, y),
-      ...(y.fillVirtual ?? []).map((f) => fillVirtualLineZh(f, y)).filter((x): x is string => !!x),
+      ...(y.fillVirtual ?? []).map((f) => fillVirtualLineZh(f, y, chart)).filter((x): x is string => !!x),
     ];
     return lines.length ? { flowFactsZh: lines.filter((x, i) => lines.indexOf(x) === i) } : {};
   } catch {
