@@ -103,10 +103,13 @@ describe("酉戌相见：按三种情况判（1.11.0 起，「水有分量照穿
       expect(r!.conditionNote).toContain("酉穿戌");
     }
     // 原局水不旺：流年庚戌，旁边无水无火，论相生
-    const [n] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "庚戌")]);
+    const [n] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲寅"), P("annual", "庚戌")]);
     expect(n!.conditionStatus).toBe("notMet");
     // 流年丙戌：本柱天干丙，戌挨火，戌克酉
-    const [d] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "丙戌")]);
+    const [d] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲寅"), P("annual", "丙戌")]);
+    // 原局的土归戌一方：时支辰（土）在旺点，流年庚戌——戌一方悬殊，戌克酉
+    const [e] = youXu([...natal("甲寅", "丙寅", "乙酉", "甲辰"), P("annual", "庚戌")]);
+    expect([e!.conditionStatus, e!.to]).toEqual(["holds", "day"]);
     expect([d!.conditionStatus, d!.to]).toEqual(["holds", "day"]);
   });
   it("原局既燥、戌旁又有水：以水为先，原局戌生酉，火为隐患；岁运火土到转戌克酉；大运不当令的一半、水年不算", () => {

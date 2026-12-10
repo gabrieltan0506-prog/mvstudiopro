@@ -131,3 +131,31 @@ describe("巳申、午未六合：先比力量，悬殊才制 / 化（依主体�
     expect(six(["甲子", "辛未", "丙午", "壬子"])[0]!.combineEffect).toBe("weiHeatsWu");
   });
 });
+
+describe("巳申、午未判定传到得财途径与结构表；比力量不把对方同类算进来", () => {
+  it("午未化成灰：年支未（财）这一路得不到；结构表写明", async () => {
+    const { gainToolsOf } = await import("./gainTools");
+    const { chartOf } = await import("../baziRules/testChart");
+    const { buildNatalStructure } = await import("../../server/services/baziDiagnosis/structure");
+    const c = chartOf(["丁未", "丙午", "甲子", "丙寅"], "male");
+    const he = gainToolsOf(c).filter((t) => t.way === "合" && t.toZh.startsWith("年支未"));
+    expect(he.map((t) => [t.holds, t.gainZh])).toEqual([[false, "得不到"]]);
+    expect(he[0]!.noteZh).toContain("化成灰");
+    expect(he[0]!.noteZh).not.toContain("不算");
+    const row = buildNatalStructure(c).groups.find((g) => g.key === "sixCombine")!.rows[0]!;
+    expect(row.noteZh).toContain("午未合化成灰");
+  });
+  it("巳申：申旺巳随金走，日支巳（财）这一路得不到", async () => {
+    const { gainToolsOf } = await import("./gainTools");
+    const { chartOf } = await import("../baziRules/testChart");
+    const c = chartOf(["壬申", "庚申", "癸巳", "癸亥"], "male");
+    const he = gainToolsOf(c).filter((t) => t.way === "合" && t.toZh === "日支巳（正财）");
+    expect(he.map((t) => [t.holds, t.gainZh])).toEqual([[false, "得不到"]]);
+    expect(he[0]!.noteZh).toContain("巳随金走");
+  });
+  it("未旁另有午：未一方不把午算进来——年未对月午、日午、流年午都判化成灰", () => {
+    const ps = natal("丁未", "丙午", "甲午", "丙寅");
+    const rs = detectBranchRelations([...ps, P("annual", "戊午")]).filter((r) => r.type === "sixCombine");
+    expect(rs.map((r) => r.combineEffect)).toEqual(["ashes", "ashes", "ashes"]);
+  });
+});

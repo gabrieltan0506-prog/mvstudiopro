@@ -115,7 +115,7 @@ export const DEFAULT_LUCK_ANNUAL_INTERACTION = false;
 export type IneffectiveReason = "luckAnnual" | "luckSelfCombine" | "luckHalf" | "stemGap";
 
 /** 隔柱天干不论做功的说明（1.10.0 起） */
-export const STEM_GAP_NOTE = "隔柱只论象，不论做功（站长 2026-12-05 定案：天干做功只看相连的两柱；隔柱相合照算，相克、相冲不算）";
+export const STEM_GAP_NOTE = "隔柱只论象，不论做功（站长 2026-12-05 定案：天干做功只看相连的两柱；隔柱相合照算，相克、相冲不论做功）";
 
 /** 大运的一半：stem = 运干、branch = 运支 */
 export type LuckPart = "stem" | "branch";
@@ -410,8 +410,12 @@ export function maoXuCombineEffect(
 export function siShenWuWeiEffect(a: PositionedPillar, b: PositionedPillar, pillars: readonly PositionedPillar[]): { effect: CombineEffect; noteZh: string } {
   const isSiShen = (a.branch === "巳" || b.branch === "巳");
   const [x, y] = isSiShen ? (a.branch === "巳" ? [a, b] : [b, a]) : (a.branch === "午" ? [a, b] : [b, a]);
-  const fx = branchPartyForce(x, BRANCH_ELEMENT[x.branch], pillars, [y.position], { combineTransform: false });
-  const fy = branchPartyForce(y, BRANCH_ELEMENT[y.branch], pillars, [x.position], { combineTransform: false });
+  // 比力量时一方不把对方同类的字当「生我」算进上界：午未比时未一方排除其余午、巳（火生土）；巳申比时申一方排除其余辰、戌、丑、未
+  const othersOf = (bs: readonly string[], keep: PositionedPillar) => pillars.filter((p) => p.position !== keep.position && bs.indexOf(p.branch) >= 0).map((p) => p.position);
+  const exX = [y.position];
+  const exY = isSiShen ? [x.position, ...othersOf(["辰", "戌", "丑", "未"], y)] : [x.position, ...othersOf(["午", "巳"], y)];
+  const fx = branchPartyForce(x, BRANCH_ELEMENT[x.branch], pillars, exX, { combineTransform: false });
+  const fy = branchPartyForce(y, BRANCH_ELEMENT[y.branch], pillars, exY, { combineTransform: false });
   const range = `${x.branch}一方 ${fx.lo}–${fx.hi} 对 ${y.branch}一方 ${fy.lo}–${fy.hi}`;
   if (isSiShen) {
     if (isLopsided(fx, fy)) return { effect: "siControlsShen", noteZh: `巳火旺（${range}），制申（制不绝）` };
@@ -523,7 +527,7 @@ export function harmAdjacentOrForce(
   const r = compareForce(fx, fy, k);
   const range = `${x.branch}一方 ${fx.lo}–${fx.hi} 对 ${y.branch}一方 ${fy.lo}–${fy.hi}`;
   if (r === "A") return { status: "holds", note: `运岁来字与原局字力量到位（${range}），${x.branch}穿${y.branch}` };
-  return { status: "notMet", note: r === "B" ? `${y.branch}一方力量更强（${range}），不穿` : `力量比不出来（${range}），不算力量到位，不穿` };
+  return { status: "notMet", note: r === "B" ? `${y.branch}一方力量更强（${range}），不穿` : `力量比不出来（${range}），不论力量到位，不穿` };
 }
 /**
  * 原局水方的力量下界（1.10.0 起）：以原局的水支（亥、子）为锚，按 {@link branchPartyForce} 算（含合化为水的原局地支）；
@@ -581,7 +585,7 @@ function besideChars(p: PositionedPillar, pillars: readonly PositionedPillar[]):
 }
 
 /**
- * 岁运的水（依主体系口径）：当令的大运或流年地支是亥、子、丑（走亥子丑＝水旺），或当令的大运天干是壬癸（壬癸运）；
+ * 岁运的水（依主体系口径：亥子丑为水运——走亥子丑这几年即水变旺）：当令的大运或流年地支是亥、子、丑，或当令的大运天干是壬癸（壬癸运）；
  * 流年天干壬癸单独不算水年。大运与流年各自只看当令的一半。
  */
 function externalWater(pillars: readonly PositionedPillar[]): boolean {
@@ -618,7 +622,9 @@ export const YOU_XU_WET_NOTE = "戌旁有水，戌生酉，相生不论穿";
 export function youXuCondition(
   you: PositionedPillar, xu: PositionedPillar, pillars: readonly PositionedPillar[],
 ): { status: RelationConditionStatus; note: string; reverse?: boolean } {
-  const youSide = sumParty(you, branchPartyForce(you, "金", pillars, [xu.position]), branchPartyForce(you, "水", pillars, [xu.position]), pillars);
+  // 酉一方不把辰、丑、未（生金的土）算进上界：原局的土归在戌一方
+  const earthPos = pillars.filter((p) => p.position !== you.position && p.position !== xu.position && (p.branch === "辰" || p.branch === "丑" || p.branch === "未")).map((p) => p.position);
+  const youSide = sumParty(you, branchPartyForce(you, "金", pillars, [xu.position, ...earthPos]), branchPartyForce(you, "水", pillars, [xu.position, ...earthPos]), pillars);
   const xuSide = sumParty(xu, tombPartyForce(xu, pillars, [you.position]), branchPartyForce(xu, "土", pillars, [you.position]), pillars);
   const range = `酉一方 ${youSide.lo}–${youSide.hi} 对 戌一方 ${xuSide.lo}–${xuSide.hi}`;
   if (isLopsided(youSide, xuSide)) return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
@@ -665,7 +671,7 @@ const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 
 const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
 const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组；子卯平时论相生，太寒、太多才成破；卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
-const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；寅巳平常论木生火，寅为湿木才穿；酉戌分情况：金水旺酉穿戌，火土燥戌克酉，戌旁有水戌生酉（站长 2026-12-06 定案）";
+const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；寅巳平常论木生火，寅为湿木或木火极燥才穿；酉戌分情况：金水旺酉穿戌，火土燥戌克酉，戌旁有水戌生酉（站长 2026-12-06 定案）";
 const BASIS_ARCH = "三合局中任意两字即成拱，不要求相邻或同在月支时支，含运岁来的字（站长 2026-12-04 定案，缺省 anyTwo）；旧口径「两字相邻或都在旺点、亥未见面就拱」保留为 adjacentOrWang 选项";
 
 /** 冬令（局寒的月令）：亥子丑 */

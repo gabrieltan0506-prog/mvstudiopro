@@ -130,11 +130,12 @@ describe("岁运食伤来生财：到位且未被穿坏、未被合住才算", (
     const h = foodWealthArrivals(H, yearOf(H, 2028, null, "甲申"));
     expect(h.map((x) => [x.char, x.status, x.reason, x.dualUse])).toEqual([["申", "counts", "combinesOfficer", true]]);
     expect(h[0]!.lineZh).toContain("暗合");
-    // 流年申与年支巳六合：巳一方（年巳、月午、日午）悬殊旺，申受制——这一路得不到
+    // 流年申与年支巳六合：巳一方（年巳、月午、日午）悬殊旺，申受制、制不绝——照算，这一路财来得少
     const S = chartOf(["丁巳", "丙午", "戊午", "壬子"], "male");
     const sx = foodWealthArrivals(S, yearOf(S, 2028, null, "甲申"));
-    expect(sx.map((x) => [x.char, x.status, x.hurt])).toEqual([["申", "blocked", "heavy"]]);
-    expect(sx[0]!.lineZh).toContain("巳火旺，申受制（制不绝）");
+    expect(sx.map((x) => [x.char, x.status, x.hurt])).toEqual([["申", "counts", "light"]]);
+    expect(sx[0]!.lineZh).toContain("巳火旺，申受制（制不绝）——这一路财来得少");
+    expect(sx[0]!.lineZh).not.toMatch(/受伤重|得不到/);
     // 流年子（财）不是食伤，不判；流年申与年支巳相当（巳不旺）、巳是印：被印合住，这一路财来得慢
     const T = chartOf(["丁巳", "庚子", "戊子", "壬子"], "male");
     const t = foodWealthArrivals(T, yearOf(T, 2028, null, "甲申"));

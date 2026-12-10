@@ -16,7 +16,7 @@
  */
 import { BRANCH_ELEMENT, ELEMENTS, HIDDEN_STEMS, STEM_ELEMENT, tenGod, type Branch, type Element, type Stem } from "./constants";
 import {
-  BRANCH_CLASHES, BRANCH_HARMS, BRANCH_SIX_COMBINES, STEM_COMBINES, detectBranchRelations,
+  BRANCH_CLASHES, BRANCH_HARMS, BRANCH_SIX_COMBINES, STEM_COMBINES, detectBranchRelations, siShenWuWeiEffect,
   type PositionedPillar,
 } from "./relations";
 import { TOMB_MAIN_ELEMENT, branchPartyForce, compareForce, tombPartyForce, type ForceInterval } from "./strength";
@@ -152,8 +152,27 @@ export function gainToolsOf(chart: GainToolsInput): GainTool[] {
           const six = BRANCH_SIX_COMBINES.some(([x, y]) => pair(by.char, to.char, x, y));
           const hid = HIDDEN_COMBINES_COURSE.some(([x, y]) => pair(by.char, to.char, x, y));
           if (!six && !hid) continue;
+          // 巳申、午未六合先比力量（依主体系口径）：化成灰、巳随金走的这一路得不到；巳制申按制论
+          const special = six && ((pair(by.char, to.char, "巳", "申")) || pair(by.char, to.char, "午", "未"))
+            ? siShenWuWeiEffect(natal[by.index]!, natal[to.index]!, natal) : null;
+          if (special && special.effect === "ashes") {
+            push(t, "合", to, { byZh: at(by), toZh: who(to), holds: false, force: "不看力量", gainZh: "得不到",
+              noteZh: `${by.char}${to.char}六合（相邻）：${special.noteZh}，这一路得不到` });
+            continue;
+          }
+          if (special && special.effect === "siBecomesMetal" && to.char === "巳") {
+            push(t, "合", to, { byZh: at(by), toZh: who(to), holds: false, force: "不看力量", gainZh: "得不到",
+              noteZh: `${by.char}${to.char}六合（相邻）：${special.noteZh}，巳这一路得不到` });
+            continue;
+          }
+          if (special && special.effect === "siControlsShen") {
+            push(t, "合", to, to.char === "申"
+              ? { byZh: at(by), toZh: who(to), holds: true, force: "以大克小", gainZh: "得一部分", noteZh: `${by.char}${to.char}六合（相邻）：${special.noteZh}，按制论，得一部分` }
+              : { byZh: at(by), toZh: who(to), holds: false, force: "以小克大", gainZh: "得不到", noteZh: `${by.char}${to.char}六合（相邻）：${special.noteZh}，申合不动巳，这一路得不到` });
+            continue;
+          }
           push(t, "合", to, { byZh: at(by), toZh: who(to), holds: true, force: "不看力量", gainZh: "完整得到",
-            noteZh: `${by.char}${to.char}${six ? "六合" : "暗合"}（相邻）：合不看力量，合到就拿得到` });
+            noteZh: `${by.char}${to.char}${six ? "六合" : "暗合"}（相邻）：合不看力量，合到就拿得到${special ? `（${special.noteZh}）` : ""}` });
         }
       }
       // 自合：本字是财官的天干、合的是本支里自己这一边的藏干，不算得（方向反了），不列

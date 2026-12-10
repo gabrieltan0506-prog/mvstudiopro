@@ -230,11 +230,16 @@ export function foodWealthArrivals(
         return { position: m.position as NatalPos, char: m.char, tenGod: tenGod(dm, natalStem) as TenGod | "日主" };
       })();
       const rel = `与${at(p.position, p.char, "branch")}${sixCombine ? "六合" : "暗合"}`;
-      const gone = (fx === "siBecomesMetal" && c.char === "巳") || fx === "ashes" || (fx === "siControlsShen" && c.char === "申");
+      const gone = (fx === "siBecomesMetal" && c.char === "巳") || fx === "ashes";
       if (gone) {
-        const why = fx === "ashes" ? "午未合化成灰" : fx === "siBecomesMetal" ? "申旺，巳随金走" : "巳火旺，申受制（制不绝）";
+        const why = fx === "ashes" ? "午未合化成灰" : "申旺，巳随金走";
         out.push({ ...base, status: "blocked", reason: "otherRelation", dualUse: false, hurt: "heavy", partner: p,
-          lineZh: `${who}到：${rel}，${why}——这一路生财受伤重，得不到` });
+          lineZh: `${who}到：${rel}，${why}——这一路得不到` });
+      } else if (fx === "siControlsShen" && c.char === "申") {
+        // 巳火旺制申，制不绝（依主体系口径：申中壬护申，只写受制）
+        out.push({ ...base, status: "counts", reason: "hurtLight", dualUse: false, hurt: "light", partner: p,
+          reminderZh: `${rel}，巳火旺，申受制（制不绝）`,
+          lineZh: `${who}到：${rel}，巳火旺，申受制（制不绝）——这一路财来得少` });
       } else if (p.tenGod !== "日主" && isSeal(p.tenGod)) {
         out.push({ ...base, status: "blocked", reason: "combinedBySeal", dualUse: false, partner: p,
           lineZh: `${who}到：${rel}，被${p.tenGod}合住——这一年本事用在正路、受规矩管着，这一路财来得慢` });

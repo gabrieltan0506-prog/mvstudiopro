@@ -36,6 +36,7 @@ import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
+import { analyzeYinYang } from "../../../shared/baziRules/predicates";
 import { VIRTUAL_FILL_NOTE_ZH, fillCarrierHurtBy, fillVirtualBlockedBy, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
@@ -62,23 +63,23 @@ ${FRAME_RULES}
 
 【各字段写法】
 1. cover：titleZh 封面标题，六到七个汉字，先写日主与坐下（如甲木坐寅、丁火坐酉），再接点出这盘得财或得势之处的吉祥三字（如禄当家、家生财），整句如「甲木坐寅禄当家」「丁火坐酉家生财」；不写凶字；subtitleZh 副题，写这盘的结构要点，不与标题重复（如「子巳暗合 · 财官两得」，≤12 字）；taglineZh 提要，两三个短语用「·」分隔（≤30 字）；couplet 对联配合标题：upperZh 上联扣标题里得财或得势那一处的结构（如标题「甲木坐寅禄当家」→ 上联「坐下逢寅，禄在家中根自稳」），lowerZh 下联对仗、写盘里另一个关键结构（如「时头透丙，火通门外路方开」）；两联字数相同（各 5–11 字），可用「，」分成四字加七字；horizontalZh 横批四字；不写凶字、不写吉凶断语。
-2. palette：主色取承载、辅色取贵点（站长 2026-12-05）。element＝这张盘靠什么承载财官（承载财官的那一方五行，木 / 火 / 土 / 金 / 水 之一）；accentElement＝贵点那个字的五行（层次从哪个字来就取哪个字；贵点是自合、相合时，取被合住、被配住的那个字，如丙辛相合取辛＝金），贵点与承载同五行或判不出贵点时不给。不按「缺什么补什么」取色。reasonZh 一句话说明承载在哪、贵点在哪（依据 chart.elementCounts 与命中结论，不编）。
+2. palette：主色取承载、辅色取贵点（站长 2026-12-05）。element＝这张盘靠什么承载财官（承载财官的那一方五行，木 / 火 / 土 / 金 / 水 之一）；accentElement＝贵点那个字的五行（贵点只取 chart.loneChar 给出的阴阳失衡孤字），chart.loneChar 写「无」、或贵点与承载同五行时不给。不按「缺什么补什么」取色。reasonZh 一句话说明承载在哪、贵点在哪（依据 chart.elementCounts 与命中结论，不编）。
 3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。输入里有 coverLightZh 时（命主年轻），这幅画的时辰一律取朝阳、晨光、清晨，leadZh、cards、keyLineZh 都不写夕阳、落日、黄昏、暮色、晚霞、残阳这类景；没有 coverLightZh 不限。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；
-   - noblePoints 贵点表（层次由此而定）：每行 nameZh 写贵点名（如「财印相合」「归禄」；格局名称只用古书标准：「归禄」「日禄归时」只在时支正是日干的通行十干禄——甲寅 乙卯 丙戊巳 丁己午 庚申 辛酉 壬亥 癸子——时用；时支是羊刃或按课程口径才算的禄，照 natalStructure 写「刃在时」或「巳（丁之羊刃，按课程口径论禄）」，不叫归禄），basisZh 写组合，必须是 natalStructure 里的一条关系或禄刃、库（如「丁壬合」「戊见巳 · 禄」），textZh 说它怎么抬高这张盘的层次；
+   - noblePoints 贵点表（层次由此而定）：贵点只取阴阳失衡、我家独有的孤字，照 chart.loneChar 写——nameZh 写「孤字」，basisZh 写那个字的位置与干支（如「时支子 · 独阴」），textZh 说这个字有多旺就决定这张盘能走多高、它的毛病在哪；chart.loneChar 写「无」时 noblePoints 给空数组。自合、相合、伤官配印、禄刃都不是贵点，不得拿来凑数（它们写在做功与结构里）；
    - pointsSummaryZh：一两句，说这张盘的层次由什么定、卡在哪里。
    - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
      strong「旺点：力气最大的位置」——落到地支位置（月支、时支是两大旺位，见 chart.branchForce），说这两处放的是什么、彼此有没有关系；
-     noble「贵点：决定能走多高」——落到具体一个字或一条关系，说它怎么抬高层次，也说它的毛病（如没有根、被冲、被穿）。
+     noble「贵点：决定能走多高」——只落到 chart.loneChar 那个孤字，说它怎么抬高层次，也说它的毛病（如没有根、被冲、被穿）；chart.loneChar 写「无」时，写这张盘阴阳不偏、层次不靠单一孤字定，不另编贵点。
    - 合不论化：自合、天干五合都只写「谁合谁」和情意，不写化出什么五行，不写「化水」「化出财」这类话，也不拿相合去说某一行「不缺」。chart.combineAffections 不为空时（原局的自合、天干五合，已按十神写成「印合伤官，合则有情」这样的说法），照它写；自合只论天干得到、合住坐下的那个字：带「天干直接得到」说明的（坐下藏的是财、官），照 gainTools 写成轻松得财官，不写成化出来的；带「只讲贵气」说明的（印与食伤同柱自合，坐下藏的不是财官），只写学问、谈吐、名声这一面的贵气，不当作财路，不写「自合得财」。
    - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。只按字面的字算（天干、地支本气、地支所藏）：字面个数 count 为 0 的（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死；不得拿自合、天干五合说这一行「合出来了」「不算缺」。
 5. workings「做功 · 得财官的方式」——这一节好坏都写：每个动作既写得到什么，也写毛病在哪。
    - insights 做功四段（一般人看不出来的四件事）：三到四条，每条 titleZh 小标题（≤14 字，如「子巳暗合在做什么」「饭碗放在谁家」「家里的钱怎么来」「名分怎么合来」），textZh 三五句大白话（≤260 字），先说这条结构让你得到什么，再说它的毛病（被冲、被穿、被合走、没有根、在家外要靠人……），keyZh 取 textZh 里最要紧的一句原文；
    - actions 动作一览（会画成路线图并列成动作表），每行：actionZh 动作（合 / 生 / 坐 / 冲 / 穿 / 刑 / 墓 / 克 之一；相合不写成「化」），comboZh 组合（natalStructure 里的关系或某柱坐下的字，如「丁壬合」「日坐酉」）；「生」的 comboZh 写成「甲生丙」这样前后两个字（生的在前、被生的在后，如「戊生申」「申生壬」），按做功的先后顺序排，路线图会照这个顺序编号画箭头；「克」只写两字之间确实相克、中间没有相生的字通过去的（天干一路相生的不写克），comboZh 也写成「X克Y」，这条路得不到东西的要在 flawZh 写明「此路不得」及原因；doZh 我做什么（一句），gainZh 得什么（财、官、印、名声、房产等，一句），flawZh 毛病在哪（一句；被冲、被穿、被合走、隔位不作用、要分利等，确实没有就写「无明显毛病」）；
    - details 逐条细看，每行：nameZh 名目，comboZh 组合，gainLossZh 得失（得到什么、付出什么），flawZh 病处（被冲、被穿、被合走、隔位不作用等，没有就写「无明显病处」）；
-   - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写贵点（noblePoints、pointCards.noble）和做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印优先列为贵点；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。印与食伤是相合（自合或天干五合）的，两面都写：好的一面，才华被文凭、规矩管着，用在正路上；要留意的一面，才华被压一下，说话留余地——不写「印被合走」。
+   - 伤官配印 / 枭神夺食：chart.yinFood 不为空时（印合或印制食伤，函数已按食伤在局中的作用判好），写做功（insights、actions）时要点明是「伤官配印」还是「枭神夺食」，照 chart.yinFood 的判定写，不自己改判；标「待判」的只说要看岁运。伤官配印不当贵点（贵点只取孤字）；写它时顺带写心性：锋芒转成谈吐、文化，人端正有分寸，适合靠口才、技术吃饭。枭神夺食写清它夺的是正在生财的那一路，好处被截。印与食伤是相合（自合或天干五合）的，两面都写：好的一面，才华被文凭、规矩管着，用在正路上；要留意的一面，才华被压一下，说话留余地——不写「印被合走」。
    - 虚透：chart.virtualStems 不为空时（原局没有根、虚透的天干），写到这个字时旁边注明「等大运或流年填实」，并照它写出本报告年份里哪一年填实；列在「见根但同年承载受伤、填不实」的年份照写填不实；写「没有填实的年份」的不自己推年份。虚透不是空亡，不写落空。
    - 护神（源头）：chart.guardians 不为空时（贵点组旁边生它、护住它的那个天干，称「护神（源头）」，生它的字叫源头），行文一律写「护神（源头）」；写贵点时点出源头（生它的字）与护卫（它生出来、能制克来伤它之字的字，如丙的护卫是戊己）各是谁（照 chart.guardians 的「源头」「护卫」写），护卫透在原局天干的，来克也被挡住、只写轻微；在 insights 或 noblePoints / pointCards.noble 里点出护神（源头）是谁、护的是哪个贵点，以及时段内哪一年（哪步运）哪个天干来克它（受伤：应在贵点所主的财、感情或事业上）或合它（可能受伤，力量轻），只照 chart.guardians 写，不自己推年份；
    - summaryZh 一句话收住这一盘怎么做功；chart.missingElements 不为空（原局某五行一个都没有，含藏干，只按字面的字算）时，在 details 或 summaryZh 里点出缺什么、对财、官、婚缘等有什么影响，只写倾向，不写死。
@@ -153,6 +154,21 @@ export type FramePayload = ReturnType<typeof buildFramePayload>;
 
 const FRAME_POS_ZH: Record<string, string> = { year: "年", month: "月", day: "日", hour: "时", luck: "大运", annual: "流年" };
 
+/** 贵点孤字（站长裁定：贵点是阴阳失衡、我家独有的孤字）：「时支子（水）：独阴，其余六字都是阳」；没有写「无（……）」 */
+export function loneCharZh(chart: BaziChart): string {
+  try {
+    const a = analyzeYinYang(chart);
+    if (a.state === "lone" && a.lone) {
+      return `${FRAME_POS_ZH[a.lone.position]}${a.lone.kind === "stem" ? "干" : "支"}${a.lone.char}（${a.lone.element}）：${a.side === "阴" ? "独阴" : "独阳"}，不计日主，其余六字都是${a.side === "阴" ? "阳" : "阴"}`;
+    }
+    if (a.state === "pure") return `无（不计日主，七字全${a.side}，没有孤字）`;
+    if (a.state === "unknown") return "无（阴阳判不清，不定孤字）";
+    return "无（阴阳不偏，没有孤字）";
+  } catch {
+    return "无（阴阳判不清，不定孤字）";
+  }
+}
+
 /** 原局虚透的天干与本报告年份里的填实之年（没有虚透的不给字段） */
 export function virtualStemsPayload(chart: BaziChart, years: readonly YearContext[]): { virtualStems?: string[] } {
   const list = (chart.natal.virtualStems ?? []).filter((v) => v.status === "virtual" && ["year", "month", "day", "hour"].indexOf(String(v.position)) >= 0);
@@ -226,10 +242,12 @@ export function buildFramePayload(args: {
       elementPlacements: elementPlacements(pillarsOf(args.chart)).map((x) => ({ element: x.element, labelZh: x.labelZh, count: x.count, placesZh: x.placesZh })),
       // 原局的自合、天干五合：只给情意描述（「印合伤官，合则有情」），不给化出的五行
       ...(affections.length ? { combineAffections: affections } : {}),
-      // 护神：引擎给了才下发（1.11.0 起贵点组取自合得库：坐下被合住的是财官）
+      // 护神：引擎给了才下发（1.11.0 起贵点只取孤字、自合不当贵点，贵点组恒为空，新单一般没有；接口保留给旧单）
       ...(guardians.length ? { guardians } : {}),
       // 印合 / 印制食伤：伤官配印还是枭神夺食（函数按食伤在局中的作用判，附依据）
       yinFood: yinFoodOf(args.chart).map((c) => c.reasonZh),
+      // 贵点：阴阳失衡、我家独有的孤字（站长裁定；引擎实际阴阳分析），没有孤字写「无」
+      loneChar: loneCharZh(args.chart),
       // 虚透的天干（站长 2026-12-07：旁边一律注明「等大运或流年填实」，并写何时填实——只列本报告年份里的填实之年）
       ...virtualStemsPayload(args.chart, args.years),
       missingElements: missingElements(pillarsOf(args.chart)),

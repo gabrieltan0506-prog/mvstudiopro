@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { chartOf, monthsOf, yearOf } from "../../../shared/baziRules/testChart";
 import { flattenStructure } from "../../../client/src/components/guoxue/report/layout";
 import { BAZI_WRITING_RULINGS_ZH } from "./constants";
-import { buildFrameInstructions, buildFramePayload, virtualStemsPayload } from "./frame";
+import { buildFrameInstructions, buildFramePayload, loneCharZh, virtualStemsPayload } from "./frame";
 import { luckFactsOf } from "./outlook";
 import type { BaziChartSummary } from "../../../shared/baziDiagnosis";
 import { monthFactFromContext, monthRelationsForWriter } from "./months";
@@ -212,6 +212,18 @@ describe("成文校验：把相合写成化、写了空亡的句子按句剔掉"
     const index = buildRelationIndex(A, []);
     expect(cleanRelationText("做功", text, index)).toBe("丙戌自合，印合伤官，谈吐好。钱上要自己守。");
     expect(() => cleanRelationText("做功", "乙庚合化金。", buildRelationIndex(C, []))).toThrow(/合不论化/);
+  });
+});
+
+describe("贵点只取孤字（站长裁定）", () => {
+  it("框架输入下发孤字；没有孤字写无；提示词不再把自合、相合、伤官配印当贵点", () => {
+    expect(loneCharZh(chartOf(["甲寅", "丙寅", "甲午", "丙子"], "male"))).toBe("时支子（水）：独阴，不计日主，其余六字都是阳");
+    expect(loneCharZh(chartOf(["丁未", "丙午", "甲午", "丙寅"], "male"))).toContain("无");
+    const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["wealth"], chart: A, summary: summaryFor(A), years: [yearOf(A, 2030, null, "庚戌")], background: [], byTopic: new Map() });
+    expect(typeof fp.chart.loneChar).toBe("string");
+    const text = buildFrameInstructions();
+    expect(text).toContain("贵点只取阴阳失衡、我家独有的孤字");
+    expect(text).not.toMatch(/贵点是自合、相合时|伤官配印优先列为贵点/);
   });
 });
 

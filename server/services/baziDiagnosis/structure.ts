@@ -224,8 +224,12 @@ function branchNote(r: BranchRelation): string | undefined {
   if (r.combineEffect === "fireBoost") parts.push("卯弱，给戌中之火添力");
   else if (r.combineEffect === "woodControlsEarth") parts.push("卯旺，按木克土论");
   else if (r.combineEffect === "pending") parts.push("卯的强弱比不出，添火与否待判");
+  // 巳申、午未先比力量（依主体系口径）：化成灰、巳随金走、巳制申等照判定写
+  else if (r.combineEffect && r.conditionNote && ["siControlsShen", "siBecomesMetal", "balancedCombine", "ashes", "weiHeatsWu", "wuFeedsWei"].indexOf(r.combineEffect) >= 0) {
+    parts.push(r.combineEffect === "ashes" ? `${r.conditionNote}，这一路得不到` : r.conditionNote);
+  }
   if (r.severity === "heavy") parts.push("破得重");
-  if (r.conditionStatus && r.conditionStatus !== "holds" && r.conditionNote) parts.push(r.conditionNote);
+  if (r.conditionStatus && r.conditionStatus !== "holds" && r.conditionNote && parts.indexOf(r.conditionNote) < 0) parts.push(r.conditionNote);
   if (r.weak && r.weakNote) parts.push(r.weakNote);
   return parts.length ? parts.join("；") : undefined;
 }
