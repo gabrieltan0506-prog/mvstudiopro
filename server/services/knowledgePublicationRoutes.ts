@@ -1,3 +1,4 @@
+import { repairKnowledgeReviewHeader } from "./knowledgeReviewHeaderRepair";
 import {KnowledgeEditionPersistenceError} from './knowledgeEditionRecovery';
 import { KNOWLEDGE_MODEL_CHANNEL_MAX, knowledgeStageConcurrency, type KnowledgeRateGate } from "../../shared/knowledgeConcurrency";
 import {knowledgeSupplementRefinementFromMarkdown} from '../../shared/knowledgeSupplementRefinement';
@@ -529,6 +530,10 @@ function validateAnswer(content: string, request: KnowledgeModelRequest, sources
   if(presentation) return validateKnowledgePresentationPlan(parsed,presentation);
   const source = inputs.find(p => p.source);
   if (source) {
+    // 外壳确定性修补（12-10）：kind／sourceDigest／title／页编号与页序，内容不动；修后仍走完整合同校验。
+    const header = repairKnowledgeReviewHeader(parsed, source.source, source.sourceDigest);
+    parsed = header.value as any;
+    adjustments.push(...header.adjustments);
     // 部分通道会把请求的response_format回显到根对象；只移除这一种无业务含义的标记。
     let candidate = parsed.type === "json_object" && parsed.kind === "knowledge_publication_v1"
       ? Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== "type"))
