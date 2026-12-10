@@ -64,9 +64,20 @@ describe("yinYang（实际阴阳）", () => {
   it("全阴", () => {
     expect(ok("yinYang", { chart: chartOf(["壬子", "癸亥", "丙子", "辛亥"]) }, { state: "pure", side: "阴" })).toBe(true);
   });
-  it("辰戌月不论独阴独阳；孤字在月令 → 判不了", () => {
+  it("辰戌月不论独阴独阳；单独那个字落在月令（月令占一半）也不论", () => {
     expect(ok("yinYang", { chart: chartOf(["壬子", "壬辰", "丙子", "丁亥"]) }, { state: "lone" })).toBe(false);
-    expect(() => run("yinYang", { chart: chartOf(["壬子", "癸未", "壬子", "辛亥"]) }, { state: "lone" })).toThrow(BaziUndeterminedError);
+    // 未月，其余全是金水：基本平衡
+    const w = chartOf(["壬子", "癸未", "壬子", "辛亥"]);
+    expect(analyzeYinYang(w).state).toBe("other");
+    expect(ok("yinYang", { chart: w }, { state: "lone" })).toBe(false);
+    expect(selectNatalChars(w, { role: "yinYangLone" })).toEqual([]);
+    // 丑月，其余全是木火燥土（己坐丑，地支全火土、无水，己为阳）：只剩月支丑一个阴，也不论独阴
+    const c = chartOf(["乙未", "己丑", "丙午", "甲午"]);
+    const a = analyzeYinYang(c);
+    expect(a.chars.find((x) => x.position === "month" && x.kind === "stem")?.side).toBe("阳");
+    expect([a.state, a.yin]).toEqual(["other", 1]);
+    expect(a.notesZh.join("；")).toContain("落在月令");
+    expect(ok("yinYang", { chart: c }, { state: "lone" })).toBe(false);
   });
   // 以下自编四柱，阴阳一律照主体系口径（站长 2026-12-10）
   const sideOf = (c: ReturnType<typeof chartOf>, pos: string, kind: "stem" | "branch") =>
