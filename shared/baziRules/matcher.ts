@@ -35,7 +35,7 @@ import {
   type TimingSignal, type TriggerDayGroup, type YearContext,
 } from "../bazi";
 import {
-  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, RELATIONSHIP_ONLY_PREDICATES, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck, luckLayersAt,
+  BAZI_PREDICATES, BaziUndeterminedError, NATAL_POSITIONS, RELATIONSHIP_ONLY_PREDICATES, VOID_AS_RULE_BASIS, argsReferenceMonth, argsReferenceYear, charSelectorSchema, currentLuck, luckLayersAt,
   dayLuInfo, natalCharsOf, selMatches, selectNatalChars, type BaziNatalChar, type BaziPredicateDef,
 } from "./predicates";
 import type {
@@ -1170,7 +1170,8 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
     // 岁运引动
     const stirEv: string[] = [];
     if (lc) {
-      for (const r of lc.pendingRelease) if (r.by.position === pos && isRel(r.target)) stirEv.push(`${label}解除${charZh(r.target)}（${r.kind} → ${r.relation}）`);
+      // 空亡不进断语：「空逢填实 / 冲空」不算岁运引动
+      for (const r of lc.pendingRelease) if ((VOID_AS_RULE_BASIS || r.kind !== "void") && r.by.position === pos && isRel(r.target)) stirEv.push(`${label}解除${charZh(r.target)}（${r.kind} → ${r.relation}）`);
       for (const f of lc.fillVirtual) if (f.type === "fill" && f.by.position === pos && isRel({ position: f.stemPosition, kind: "stem" })) stirEv.push(`${label}填实${POS_ZH[f.stemPosition] ?? f.stemPosition}干${f.stem}`);
       const snaps = lc.tombStates;
       const li = snaps.findIndex((s) => s.layer === pos);
@@ -1313,7 +1314,7 @@ function monthTrigger(chart: BaziChart, m: MonthContext, trig: NonNullable<BaziR
     }
   }
   if (via.includes("release")) {
-    for (const r of m.pendingRelease) if (r.by.position === "monthFlow" && isT(r.target)) out.push(`${label}解除${charZh(r.target)}的${r.kind}（${r.relation}）`);
+    for (const r of m.pendingRelease) if ((VOID_AS_RULE_BASIS || r.kind !== "void") && r.by.position === "monthFlow" && isT(r.target)) out.push(`${label}解除${charZh(r.target)}的${r.kind}（${r.relation}）`);
   }
   for (const t of targets) {
     if (via.includes("combine")) {

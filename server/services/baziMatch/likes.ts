@@ -5,8 +5,8 @@
  * - 喜什么 = 做功里用得上的五行，三处取并集：
  *   ① 得财得官的工具字（引擎 gainToolsOf 判为成立的途径里「去做」的那个字；日主本身不算工具；开库取体库所藏的五行）；
  *   ② 承载：日主立得住靠的根与印——地支本气或藏干里与日主同五行（丑不作戊己的根）或生日主的字，家里（日、时支）有就只取家里，家里没有才取外面；
- *   ③ 贵点：原局同柱自合化出财官的那一组（nobleCombinesOf），取被合住的那个藏干的五行。
- * - 原局有 = 天干透出 / 地支本气 / 同柱自合化出 / 只在藏干（标「藏」）；天干五合化出的不算，三会、半会不算。
+ *   ③ 贵点：阴阳失衡、我家独有的孤字（站长裁定；引擎实际阴阳分析的独阴 / 独阳孤字），取孤字的五行。自合不当贵点：坐下藏财官的自合是做功，已在 ① 工具字里。
+ * - 原局有 = 天干透出 / 地支本气 / 只在藏干（标「藏」）；合不论化——自合、天干五合都不把字面没有的五行算成原局有；三会、半会不算。
  * - 旺 = 地支本位分量（月 50、时 48、年 1、日 1）按五行累加（本气、藏干都算这个地支的分量），取最大的一到两种；
  *   门槛见 BAZI_MATCH_STRONG_MAX / BAZI_MATCH_STRONG_NEAR_GAP。不用三会、半会，不把合化的分量挪动计入。
  */
@@ -15,8 +15,7 @@ import {
   type Branch, type Element, type Stem,
 } from "../../../shared/bazi/constants";
 import { BRANCH_POSITION_WEIGHT, TOMB_MAIN_ELEMENT } from "../../../shared/bazi/strength";
-import { natalCombinedElements } from "../../../shared/bazi/combineElements";
-import { nobleCombinesOf } from "../../../shared/bazi/guardian";
+import { analyzeYinYang } from "../../../shared/baziRules/predicates";
 import { gainToolsOf, type GainTool } from "../../../shared/bazi/gainTools";
 import type { BaziChart } from "../../../shared/bazi";
 import {
@@ -57,15 +56,11 @@ export function elementPresence(chart: MatchChartInput): BaziMatchElementPresenc
       mark(STEM_ELEMENT[h], "藏", `${POS_ZH[p]}支${b}藏${h}`);
     });
   }
-  // 只认同柱自合化出的；天干五合化出的不算原局有
-  for (const c of natalCombinedElements(chart.natal, { stemCombines: false })) {
-    if (c.via !== "selfCombine") continue;
-    mark(c.element, "化", c.labelZh);
-  }
+  // 合不论化：自合、天干五合不另记（状态「化」只留给旧存档读取，不再产生）
   return ELEMENTS.map((el) => ({ element: el, state: best[el], whereZh: where[el] }));
 }
 
-/** 原局有这一五行（含藏干与同柱自合化出） */
+/** 原局有这一五行（含藏干） */
 export function presentIn(presence: readonly BaziMatchElementPresence[], el: Element): boolean {
   return presence.some((p) => p.element === el && p.state !== "无");
 }
@@ -125,18 +120,19 @@ export function carrierLikes(chart: MatchChartInput): BaziMatchLikeReason[] {
 
 // ─── 喜什么 ③：贵点 ─────────────────────────────────────
 
-/** 同柱自合化出财官的贵点组：取被合住的那个藏干的五行 */
+/**
+ * 贵点（站长裁定，依主体系口径）：阴阳失衡、我家独有的孤字——取引擎实际阴阳分析（analyzeYinYang）判出的独阴 / 独阳孤字的五行。
+ * 判不了、不是独阴独阳的没有这一处。自合不当贵点（坐下藏财官的自合是做功，已在工具字里）。
+ */
 export function nobleLikes(chart: MatchChartInput): BaziMatchLikeReason[] {
-  const out: BaziMatchLikeReason[] = [];
-  for (const { noble } of nobleCombinesOf(chart)) {
-    if (noble.via !== "selfCombine") continue;
-    const hidden = noble.stems[1];
-    if (!hidden) continue;
-    const pos = noble.positions[0] as NatalPos;
-    const el = STEM_ELEMENT[hidden];
-    out.push({ element: el, basis: "noble", char: `${branchAt(chart, pos)}中${hidden}`, positionZh: `${POS_ZH[pos]}柱自合` });
+  try {
+    const a = analyzeYinYang(chart as unknown as BaziChart);
+    if (a.state !== "lone" || !a.lone) return [];
+    const pos = a.lone.position as NatalPos;
+    return [{ element: a.lone.element, basis: "noble", char: a.lone.char, positionZh: `${POS_ZH[pos]}${a.lone.kind === "stem" ? "干" : "支"}（孤字）` }];
+  } catch {
+    return [];
   }
-  return out;
 }
 
 /** 「这张盘喜什么」：三处并集，依据逐条带上 */

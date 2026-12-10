@@ -2,7 +2,7 @@
  * 做功路线图（SVG）：按每个命主的盘自动生成，网页结果页与 PDF 共用同一份 SVG 字串。
  *
  * 版式：左右两块底色——左「家外 · 年 月」、右「家里 · 日 时」；四柱八字各一个节点框（天干上排、地支下排，位置固定），
- * 节点写字、位置、十神（地支另写所藏），日主深底反白；禄、刃、库、墓、空亡标在节点上。
+ * 节点写字、位置、十神（地支另写所藏），日主深底反白；禄、刃、库、墓标在节点上。
  *
  * 连线只取两处，不自行推关系：
  * 1. 原局结构表（natalStructure，函数生成）：暗合、自合、天干五合、天干相冲、六合、三合半合、拱、刑冲穿破。
@@ -17,6 +17,7 @@ import { BRANCH_ELEMENT, HIDDEN_STEMS, STEM_ELEMENT, controls, generates, tenGod
 import type { BaziNatalStructure, BaziWorkings } from "./baziDiagnosis";
 import { STEM_COMBINE_COUNTS_AS_TRANSFORM } from "./bazi/combineElements";
 import { judgeYinFood, type YinFoodCombineInput } from "./bazi/yinFood";
+import { selfCombineOf } from "./bazi/extras";
 
 // ─── 类型 ───────────────────────────────────────────────
 
@@ -34,7 +35,7 @@ export interface RouteNode {
   char: string;
   /** 「年干 · 正官」「日主」 */
   roleZh: string;
-  /** 地支所藏（两个以上才写），如「藏丙戊庚」；禄 / 刃 / 库 / 空亡标记 */
+  /** 地支所藏（两个以上才写），如「藏丙戊庚」；禄 / 刃 / 库标记 */
   noteZh?: string;
   isDayMaster: boolean;
 }
@@ -167,7 +168,7 @@ function parseMember(s: string): RouteNodeId | null {
   return nodeId(ZH_PILLAR[m[1]!]!, m[2] === "干" ? "stem" : "branch");
 }
 
-/** 禄、刃、库、墓、空亡：标在节点上（不画线） */
+/** 禄、刃、库、墓：标在节点上（不画线） */
 function nodeTags(structure?: BaziNatalStructure | null): Map<RouteNodeId, string[]> {
   const out = new Map<RouteNodeId, string[]>();
   const add = (id: RouteNodeId | null, t: string) => {
@@ -191,9 +192,8 @@ function nodeTags(structure?: BaziNatalStructure | null): Map<RouteNodeId, strin
         add(br, what);
       } else if (g.key === "tomb") {
         add(parseMember(r.membersZh), r.labelZh.includes("墓") && !r.labelZh.includes("库（") ? "墓" : "库");
-      } else if (g.key === "void") {
-        add(parseMember(r.membersZh), "空亡");
       }
+      // 空亡不标（1.11.0 起：只作引擎内部字段；旧单存的结构表里若还有这一组，也不标）
     }
   }
   for (const [id, list] of Array.from(out.entries())) {
@@ -257,16 +257,19 @@ export function routeStructureEdges(structure: BaziNatalStructure | null | undef
       }
       const pending = /待判|待定/.test(r.statusZh) ? "（待定）" : "";
       let label = `${r.labelZh}${pending}`;
-      // 合化出的五行写进线上（站长 2026-12-04：自合、五合化出的五行算原局有），如「丙戌自合 · 丙辛化水」「丁壬合化木」
+      // 合不论化（1.11.0 起）：自合的线上只写相合的字与十神说法，如「丙戌自合 · 印合伤官」，不写化出的五行。
+      // 旧单存的结构表（自合备注里带「五合属某」）照原样画，旧报告的图不变。
       if (g.key === "selfCombine") {
         const m = /^(..)自合（(.)(.)）/.exec(r.labelZh);
-        const el = /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1];
-        if (m && el) label = `${m[1]}自合 · ${m[2]}${m[3]}化${el}`;
-      } else if (g.key === "stemCombine" && STEM_COMBINE_COUNTS_AS_TRANSFORM) {
-        const m = /^(.)(.)合（([木火土金水])）/.exec(r.labelZh);
-        if (m) label = `${m[1]}${m[2]}合化${m[3]}${pending}`;
+        const legacyEl = /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1];
+        if (m && legacyEl) label = `${m[1]}自合 · ${m[2]}${m[3]}化${legacyEl}`;
+        else if (m) {
+          const a = !dm ? "" : ids[0]?.startsWith("day-") ? "身" : tenGodShortOf(dm, m[2] as Stem);
+          const b = dm ? tenGodShortOf(dm, m[3] as Stem) : "";
+          label = a && b ? `${m[1]}自合 · ${a}合${b}` : `${m[1]}自合`;
+        }
       }
-      // 两个字的关系补一句十神说法，如「丁壬合（木）· 身合官」「子巳暗合（癸戊）· 杀合伤官」
+      // 两个字的关系补一句十神说法，如「丁壬合 · 身合官」「子巳暗合（癸戊）· 杀合伤官」
       if (dm && ids.length === 2) {
         const verb = kind === "anhe" || kind === "he" || kind === "liuhe" ? "合" : null;
         if (verb && g.key !== "selfCombine") {
@@ -397,8 +400,10 @@ export function routeWorkingEdges(workings: Pick<BaziWorkings, "actions" | "deta
 }
 
 /**
- * 护神（站长 2026-12-04）：贵点组（结构表里生效的自合、天干五合，化出的五行对日主是财或官杀）里的天干，
- * 原局相邻柱有天干生它，那个字就是护神。与引擎 shared/bazi/guardian.ts findNobleGuardians 同口径（这里只凭结构表与四柱）。
+ * 护神（站长 2026-12-04）：贵点组里的天干，原局相邻柱有天干生它，那个字就是护神。
+ * 与引擎 shared/bazi/guardian.ts findNobleGuardians 同口径（这里只凭结构表与四柱）。
+ * 1.11.0 起站长裁定：贵点是阴阳失衡的孤字，自合不当贵点、不出护神——新单不画「护住」；
+ * 旧单存的结构表（自合备注里带「五合属某」，按化出的五行是财官判）照旧能读出，旧报告的路线图不变。
  */
 export function routeGuardians(pillars: Record<RoutePillar, string>, structure: BaziNatalStructure | null | undefined): Array<{ guardian: RouteNodeId; protected: RouteNodeId }> {
   const dm = Array.from(pillars.day || "")[0] as Stem;
@@ -408,6 +413,7 @@ export function routeGuardians(pillars: Record<RoutePillar, string>, structure: 
   for (const g of structure?.groups ?? []) {
     if (g.key !== "selfCombine" && !(g.key === "stemCombine" && STEM_COMBINE_COUNTS_AS_TRANSFORM)) continue;
     for (const r of g.rows) {
+      // 只认旧单结构表（自合备注里带「五合属某」）；新单自合不当贵点、不画护神（站长裁定）
       const el = (g.key === "selfCombine" ? /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1] : /合（([木火土金水])）/.exec(r.labelZh)?.[1]) as Element | undefined;
       if (!el) continue;
       const cat = tenGod(dm, ({ 木: "甲", 火: "丙", 土: "戊", 金: "庚", 水: "壬" } as const)[el]);
@@ -452,9 +458,11 @@ export function buildWorkingsRoute(pillars: Record<RoutePillar, string>, structu
   const combines: YinFoodCombineInput[] = [];
   for (const e of structural) {
     if (e.source === "selfCombine") {
+      // 相合的两个字按盘面取（柱干 + 本支里与它相合的藏干），不靠线上的文字
       const st = byId.get(e.nodes[0]!)!;
-      const m = /（(.)(.)）/.exec(e.labelZh) ?? /· (.)(.)化/.exec(e.labelZh);
-      if (m) combines.push({ via: "selfCombine", positions: [st.pillar], stems: [m[1] as Stem, m[2] as Stem] });
+      const br = byId.get(e.nodes[1]!);
+      const sc = br ? selfCombineOf(st.char as Stem, br.char as Branch) : null;
+      if (sc) combines.push({ via: "selfCombine", positions: [st.pillar], stems: [st.char as Stem, sc.hiddenStem] });
     } else if (e.source === "stemCombine") {
       const a = byId.get(e.nodes[0]!)!;
       const b = byId.get(e.nodes[1]!)!;

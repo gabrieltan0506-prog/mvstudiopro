@@ -38,7 +38,7 @@ describe("成文口径写进撰稿指令", () => {
   });
   it("岁运的字先看它对原局的合、穿、冲，再论它生什么；三合看大运流年，流月只当小波动", () => {
     expect(BAZI_WRITING_RULINGS_ZH).toContain("先看它对原局做了什么");
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("这一年就不算得财");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("重的写「受伤重」");
     expect(BAZI_WRITING_RULINGS_ZH).toContain("只在流月里凑齐的，力量小");
   });
   it("合不解刑冲穿；不稳定的合写成时合时散", () => {
@@ -48,7 +48,7 @@ describe("成文口径写进撰稿指令", () => {
   });
   it("子未穿岁运引动写重，分五层；酉戌照引擎结果写", () => {
     for (const k of ["事业", "钱", "感情", "父母", "健康"]) expect(BAZI_WRITING_RULINGS_ZH.split("5. 子未相穿")[1]!.split("6. ")[0]).toContain(k);
-    expect(BAZI_WRITING_RULINGS_ZH).toContain("不得自己按「寒暖」「燥湿」改轻或改重");
+    expect(BAZI_WRITING_RULINGS_ZH).toContain("不得自己改判、改轻或改重");
   });
   it("用词与范围：相处需要磨合、异性缘好、不写有问题就去看、范围外只写续期后详析", () => {
     expect(BAZI_WRITING_RULINGS_ZH).toContain("相处需要磨合");
@@ -122,16 +122,16 @@ describe("亮点 / 警告记号", () => {
 });
 
 describe("统一用词", () => {
-  it("和上司、领导相关的不合 / 起冲突 → 相处需要磨合", () => {
-    expect(normalizeWording("这两年和领导的想法容易不合，换岗的事缓一缓。")).toBe("这两年和上司的相处需要磨合，换岗的事缓一缓。");
-    expect(normalizeWording("做事太刚，容易跟上司起冲突。")).toBe("做事太刚，和上司的相处需要磨合。");
+  it("和上司、领导相关的不合 / 起冲突 → 想法与相处需要磨合", () => {
+    expect(normalizeWording("这两年和领导的想法容易不合，换岗的事缓一缓。")).toBe("这两年和上司的想法与相处需要磨合，换岗的事缓一缓。");
+    expect(normalizeWording("做事太刚，容易跟上司起冲突。")).toBe("做事太刚，和上司的想法与相处需要磨合。");
     // 按整个分句改写：冲突说法后面的评价性尾巴一并去掉，不留病句
-    expect(normalizeWording("与上级对着干没有好处。")).toBe("和上司的相处需要磨合。");
-    expect(normalizeWording("这一年别跟领导硬碰，要吃亏。")).toBe("这一年和上司的相处需要磨合。");
-    expect(normalizeWording("2027 年容易顶撞上司，吃亏的是自己；钱上要守。")).toBe("2027 年和上司的相处需要磨合；钱上要守。");
-    expect(normalizeWording("魁罡性刚，被管着不舒服，容易和上司顶牛，事情留三分。")).toBe("魁罡性刚，被管着不舒服，和上司的相处需要磨合，事情留三分。");
+    expect(normalizeWording("与上级对着干没有好处。")).toBe("和上司的想法与相处需要磨合。");
+    expect(normalizeWording("这一年别跟领导硬碰，要吃亏。")).toBe("这一年和上司的想法与相处需要磨合。");
+    expect(normalizeWording("2027 年容易顶撞上司，吃亏的是自己；钱上要守。")).toBe("2027 年和上司的想法与相处需要磨合；钱上要守。");
+    expect(normalizeWording("魁罡性刚，被管着不舒服，容易和上司顶牛，事情留三分。")).toBe("魁罡性刚，被管着不舒服，和上司的想法与相处需要磨合，事情留三分。");
     // 记号留在分句两头
-    expect(normalizeWording(`${W("和领导意见不合")}，先办事、后讲理。`)).toBe(`${W("和上司的相处需要磨合")}，先办事、后讲理。`);
+    expect(normalizeWording(`${W("和领导意见不合")}，先办事、后讲理。`)).toBe(`${W("和上司的想法与相处需要磨合")}，先办事、后讲理。`);
     // 不是冲突的说法不动
     expect(normalizeWording("上司提的不合理要求，可以沟通。")).toBe("上司提的不合理要求，可以沟通。");
     expect(normalizeWording("领导赏识，有提升的机会。")).toBe("领导赏识，有提升的机会。");
@@ -205,7 +205,7 @@ describe("源头 · 护卫", () => {
   });
   it("过不了出处与文风检查的句子丢掉，不让整节失败；用词照统一口径", () => {
     const out = acceptSourceGuard(rows, model({ officer: { meaningZh: "和上司容易起冲突。" }, seal: { meaningZh: "坏句" } }), (_l, t) => (t === "坏句" ? undefined : t))!;
-    expect(out.rows.find((r) => r.key === "officer")!.meaningZh).toBe("和上司的相处需要磨合。");
+    expect(out.rows.find((r) => r.key === "officer")!.meaningZh).toBe("和上司的想法与相处需要磨合。");
     expect(out.rows.find((r) => r.key === "seal")!.meaningZh).toBeUndefined();
   });
   it("缺省引子照事实说哪样稳、哪样都缺", () => {

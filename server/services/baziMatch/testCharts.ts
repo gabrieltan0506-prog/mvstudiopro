@@ -6,7 +6,7 @@ import type { BaziMatchPerson } from "../../../shared/baziMatch";
 const P = (year: number, month: number, day: number, hour: number, gender: "male" | "female"): BaziMatchPerson =>
   ({ gender, birth: { year, month, day, hour, minute: 0 }, bornInMainlandChina: true });
 
-/** 戊辰 壬戌 辛酉 辛卯（男）：壬戌自合化木为财（贵点取戌中丁＝火）；比肩克时支卯偏财、无制无化 */
+/** 戊辰 壬戌 辛酉 辛卯（男）：壬戌自合（壬合戌中丁，合不论化）；比肩克时支卯偏财、无制无化 */
 export const MALE_A = P(1988, 11, 2, 6, "male");
 /** 癸酉 戊午 辛酉 壬辰（男）：无克配偶结构 */
 export const MALE_B = P(1993, 6, 9, 8, "male");

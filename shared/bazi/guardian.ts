@@ -1,19 +1,22 @@
 /**
  * 护神受伤（站长 2026-12-04 裁定，引擎通用规则，不写死某个盘）。
  *
- * 贵点组：原局自合、天干五合化出的五行对日主是财或官杀（见 combineElements）。
- * 护神：与贵点组里的天干相邻（原局相邻两柱的天干）、五行生这个天干的另一个天干（例：月干乙生年干丙，丙在丙戌自合化水里，乙是护神）。
+ * 1.11.0 起合不论化：贵点组不再取「相合化出财官」，改取「自合得库」（站长 2026-12-07）——同柱自合、坐下被合住的藏干是财官、
+ * 天干是自己这一边的，天干直接得到坐下的财官，见 {@link nobleCombinesOf}。
+ *
+ * 贵点组：见 nobleCombinesOf。
+ * 护神：与贵点组里的天干相邻（原局相邻两柱的天干）、五行生这个天干的另一个天干。
  * 大运（只看当令的天干那一半）或流年的天干来伤护神（流月不看）：
  * - 克护神的天干到（例：辛克乙）＝ 受伤：应在贵点所主的事上（财：破财；男命财为妻、女命官杀为夫：感情）。
- * - 与护神相合的天干到（例：庚合乙）＝ 可能受伤：力量轻；合化所需的五行在原局不旺时（天干与地支本气合计不到两个）更不容易合，写「可能」不写重。
+ * - 与护神相合的天干到（例：庚合乙）＝ 可能受伤：力量轻；相合两干的名义五行在原局不旺时（天干与地支本气合计不到两个）更不容易合，写「可能」不写重。
  * - 护神在本柱有通根（本支藏干有同五行，例：乙坐未）只影响轻重说法，不取消判断。
  * - 护卫：护神（源头）生出来、能制克来者的字透在原局天干（不算它护住的贵点天干）时挡住，克降为「轻微」（mild）。
  *
  * 只做确定性识别，不含断语；断语与应期条目由合成层写。
  */
 import { HIDDEN_STEMS, STEM_ELEMENT, BRANCH_ELEMENT, controls, generates, tenGod, type Element, type Stem } from "./constants";
-import { STEM_COMBINES, guardOfStem, type PositionedPillar } from "./relations";
-import { natalCombinedElements, type CombinedElement } from "./combineElements";
+import { STEM_COMBINES, guardOfStem, isNatalPosition, type PositionedPillar } from "./relations";
+import type { CombinedElement } from "./combineElements";
 import type { BaziChart } from "./chart";
 import { getTimingContext, type TimingOptions } from "./timing";
 
@@ -24,7 +27,7 @@ const POS_ZH: Record<NatalPos, string> = { year: "年", month: "月", day: "日"
 export type NobleKind = "财" | "官杀";
 
 export interface NobleGuardian {
-  /** 贵点组（合化出财 / 官杀的自合或天干五合） */
+  /** 贵点组（自合得库，见 nobleCombinesOf） */
   noble: CombinedElement;
   nobleKind: NobleKind;
   /** 被护的贵点天干 */
@@ -33,7 +36,7 @@ export interface NobleGuardian {
   guardian: { position: NatalPos; stem: Stem; element: Element };
   /** 护神在本柱通根 */
   rooted: boolean;
-  /** 「月干乙护住年干丙（丙戌自合（丙合戌中辛）化水）」 */
+  /** 「月干乙护住年干丙（源头；……）」 */
   labelZh: string;
 }
 
@@ -44,18 +47,16 @@ function nobleKindOf(dm: Stem, el: Element): NobleKind | null {
   return null;
 }
 
-/** 贵点组：原局合化出财 / 官杀的自合（及按 STEM_COMBINE_COUNTS_AS_TRANSFORM 计入的天干五合），不看有没有护神 */
-export function nobleCombinesOf(chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
-  const dm = chart.dayMaster.stem;
-  const out: Array<{ noble: CombinedElement; nobleKind: NobleKind }> = [];
-  for (const c of natalCombinedElements(chart.natal)) {
-    const kind = nobleKindOf(dm, c.element);
-    if (kind) out.push({ noble: c, nobleKind: kind });
-  }
-  return out;
+/**
+ * 贵点组（不看有没有护神）。站长裁定（依主体系口径）：贵点是阴阳失衡、我家独有的孤字，与相合无关——自合不当贵点：
+ * 坐下藏财官的自合是做功（得财官，见 gainTools），印与食伤的自合只写一句贵气的象，都不出护神与应事。
+ * 孤字贵点没有「贵点组 + 护神」这一套取法，这里恒为空（接口保留，旧单读取不受影响）。
+ */
+export function nobleCombinesOf(_chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
+  return [];
 }
 
-/** 找出「贵点组 + 护神」：贵点组以合化出财官的自合 / 五合为准；护神 = 与贵点天干相邻、且生它的天干 */
+/** 找出「贵点组 + 护神」：护神 = 与贵点天干相邻、且生它的天干（贵点组为空时返回空数组） */
 export function findNobleGuardians(chart: Pick<BaziChart, "pillars" | "natal" | "dayMaster">): NobleGuardian[] {
   const out: NobleGuardian[] = [];
   const seen = new Set<string>();
@@ -72,7 +73,8 @@ export function findNobleGuardians(chart: Pick<BaziChart, "pillars" | "natal" | 
         if (c.positions.indexOf(gp) >= 0) continue; // 贵点组自己的字不算护神
         const g = chart.pillars[gp].stem as Stem;
         if (!generates(STEM_ELEMENT[g], STEM_ELEMENT[s.stem])) continue;
-        const key = `${gp}>${s.position}>${c.labelZh}`;
+        // 同一柱自合得到坐下两个财官时贵点有两组：同一护神、同一被护天干只列一次（说法里已合写两个财官）
+        const key = `${gp}>${s.position}`;
         if (seen.has(key)) continue;
         seen.add(key);
         const branch = chart.pillars[gp].branch;
@@ -101,9 +103,9 @@ export interface GuardianHurt {
   /** 挡住的护卫（mild 时） */
   guardZh?: string;
   guardian: NobleGuardian;
-  /** 合护神时：合化所需的五行在原局不旺（更不容易合） */
+  /** 合护神时：相合两干的名义五行在原局不旺（更不容易合） */
   combineWeak?: boolean;
-  /** 「流年辛克月干乙（护神，坐未有根），乙护住年干丙（丙戌自合（丙合戌中辛）化水）」 */
+  /** 「流年辛克月干乙（护神，坐未有根），乙护住年干丙（……）」 */
   reasonZh: string;
 }
 
@@ -158,7 +160,7 @@ export function guardianHurtsInYear(chart: BaziChart, guardians: readonly NobleG
         const weak = natalCount(chart, el) < 2;
         out.push({
           year, layer: c.layer, stem: c.stem, ganzhi: c.ganzhi, severity: "maybe", guardian: g, ...(weak ? { combineWeak: true } : {}),
-          reasonZh: `${who}合${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}——护神（源头）可能受伤${weak ? `（合化所需的${el}在原局不旺，不容易合，力量轻）` : "（合比克轻）"}`,
+          reasonZh: `${who}合${POS_ZH[g.guardian.position]}干${gs}（护神（源头）${root}），${tail}——护神（源头）可能受伤${weak ? `（${el}在原局不旺，不容易合，力量轻）` : "（合比克轻）"}`,
         });
       }
     }

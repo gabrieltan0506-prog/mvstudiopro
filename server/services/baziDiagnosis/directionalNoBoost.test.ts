@@ -48,7 +48,7 @@ describe("结构表：不列三会、半会", () => {
   });
 
   it("三合照旧：申子辰三合照列、带局的五行", () => {
-    const s = buildNatalStructure(chartOf(["甲申", "丙子", "戊辰", "庚午"], "male"));
+    const s = buildNatalStructure(chartOf(["甲申", "丙子", "戊辰", "庚辰"], "male"));
     expect(s.groups.find((g) => g.key === "tripleCombine")!.rows.map((r) => r.labelZh)).toContain("申子辰三合（水局）");
   });
 });
