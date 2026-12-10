@@ -129,7 +129,7 @@ export function nobleLikes(chart: MatchChartInput): BaziMatchLikeReason[] {
     const a = analyzeYinYang(chart as unknown as BaziChart);
     if (a.state !== "lone" || !a.lone) return [];
     const pos = a.lone.position as NatalPos;
-    return [{ element: a.lone.element, basis: "noble", char: a.lone.char, positionZh: `${POS_ZH[pos]}${a.lone.kind === "stem" ? "干" : "支"}（孤字：不计日主，${yinYangPlainZh(a)}）` }];
+    return [{ element: a.lone.element, basis: "noble", char: a.lone.char, positionZh: `${POS_ZH[pos]}${a.lone.kind === "stem" ? "干" : "支"}（决定能走多高的那个关键：不计日主，${yinYangPlainZh(a)}）` }];
   } catch {
     return [];
   }

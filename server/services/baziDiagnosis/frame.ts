@@ -67,12 +67,12 @@ ${FRAME_RULES}
 3. imagery「先看这个局」：leadZh 一两句引子，直接把这张盘画成一幅画讲给人听；cards 三到五张取象卡，每张 nameZh 象名（如「一棵树」「一间库房」），basisZh 对应的字与十神，textZh 用大白话说这个象在生活里指什么；keyLineZh 一句总纲，干脆点。输入里有 coverLightZh 时（命主年轻），这幅画的时辰一律取朝阳、晨光、清晨，leadZh、cards、keyLineZh 都不写夕阳、落日、黄昏、暮色、晚霞、残阳这类景；没有 coverLightZh 不限。
 4. 旺点 · 贵点：
    - strongPoints 旺点表（全局成势之物）：每行 nameZh 写五行（如「金」「水」，可两字如「金水」），basisZh 写落在哪里（哪几柱哪几个字，如「日支酉、时柱申」，或成势的关系如「巳酉半合」），textZh 说这股势在生活里指什么；
-   - noblePoints 贵点表（层次由此而定）：贵点只取阴阳失衡、我家独有的孤字，照 chart.loneChar 写——nameZh 写「孤字」，basisZh 写那个字的位置与干支，再照 chart.loneChar 按五行说一句（如「时支子 · 只有子一个水」），textZh 说这个字有多旺就决定这张盘能走多高、它的毛病在哪；chart.loneChar 写「无」时 noblePoints 给空数组。自合、相合、伤官配印、禄刃都不是贵点，不得拿来凑数（它们写在做功与结构里）；
+   - noblePoints 贵点表（层次由此而定）：贵点只取阴阳失衡、我家独有的孤字，照 chart.loneChar 写——nameZh 写「决定能走多高的那个关键」（对客户不写「孤字」），basisZh 写那个字的位置与干支，再照 chart.loneChar 按五行说一句（如「时支子 · 只有子一个水」），textZh 说这个字有多旺就决定这张盘能走多高、它的毛病在哪；chart.loneChar 写「无」时 noblePoints 给空数组。自合、相合、伤官配印、禄刃都不是贵点，不得拿来凑数（它们写在做功与结构里）；
    - pointsSummaryZh：一两句，说这张盘的层次由什么定、卡在哪里。
    - pointCards 页首三卡（大白话，每张 titleZh 一句短标题 ≤14 字、textZh 两三句 ≤160 字、keyZh 是 textZh 里最要紧的一句原文，会加底色标注；写不出就省略 keyZh）：
      carrier「承载：你的本钱」——日主靠什么立得住、本钱放在家里还是家外（如「饭碗在月支巳」）；
      strong「旺点：力气最大的位置」——落到地支位置（月支、时支是两大旺位，见 chart.branchForce），说这两处放的是什么、彼此有没有关系；
-     noble「贵点：决定能走多高」——只落到 chart.loneChar 那个孤字，说它怎么抬高层次，也说它的毛病（如没有根、被冲、被穿）；chart.loneChar 写「无」时，写这张盘阴阳不偏、层次不靠单一孤字定，不另编贵点。
+     noble「贵点：决定能走多高」——只落到 chart.loneChar 那个孤字，说它怎么抬高层次，也说它的毛病（如没有根、被冲、被穿）；chart.loneChar 写「无」时，写这张盘阴阳不偏、层次不靠单独一个字定，不另编贵点；对客户不写「孤字」两个字。
    - 合不论化：自合、天干五合都只写「谁合谁」和情意，不写化出什么五行，不写「化水」「化出财」这类话，也不拿相合去说某一行「不缺」。chart.combineAffections 不为空时（原局的自合、天干五合，已按十神写成「印合伤官，合则有情」这样的说法），照它写；自合只论天干得到、合住坐下的那个字：带「天干直接得到」说明的（坐下藏的是财、官），照 gainTools 写成轻松得财官，不写成化出来的；带「只讲贵气」说明的（印与食伤同柱自合，坐下藏的不是财官），只写学问、谈吐、名声这一面的贵气，不当作财路，不写「自合得财」。
    - elementNotes 五行各落在哪：对 chart.elementPlacements 里的五个五行各写一行 {element, textZh}，textZh 一两句说这一行在这盘上做什么（落在家里还是家外、跟谁有关系）。只按字面的字算（天干、地支本气、地支所藏）：字面个数 count 为 0 的（即在 chart.missingElements 里）才写缺它对财、官、婚缘等有什么影响，只写倾向，不写死；不得拿自合、天干五合说这一行「合出来了」「不算缺」。
 5. workings「做功 · 得财官的方式」——这一节好坏都写：每个动作既写得到什么，也写毛病在哪。
@@ -164,11 +164,11 @@ export function loneCharZh(chart: BaziChart): string {
     if (a.state === "lone" && a.lone) {
       return `${FRAME_POS_ZH[a.lone.position]}${a.lone.kind === "stem" ? "干" : "支"}${a.lone.char}：不计日主，${yinYangPlainZh(a)}`;
     }
-    if (a.state === "pure") return `无（不计日主，${yinYangPlainZh(a)}；没有孤字）`;
-    if (a.state === "unknown") return "无（阴阳判不清，不定孤字）";
-    return "无（阴阳不偏，没有孤字）";
+    if (a.state === "pure") return `无（不计日主，${yinYangPlainZh(a)}；层次不靠单独一个字定）`;
+    if (a.state === "unknown") return "无（阴阳判不清，不定这一处）";
+    return "无（阴阳不偏，层次不靠单独一个字定）";
   } catch {
-    return "无（阴阳判不清，不定孤字）";
+    return "无（阴阳判不清，不定这一处）";
   }
 }
 

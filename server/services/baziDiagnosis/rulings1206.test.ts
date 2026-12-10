@@ -223,11 +223,13 @@ describe("贵点只取孤字（站长裁定）", () => {
     expect(lone).not.toMatch(BAZI_YINYANG_JARGON_RE);
     expect(() => assertCleanText("贵点", "按五行看只有申是金，是唯一的阴。")).toThrow(/阴阳术语/);
     expect(() => assertCleanText("贵点", "这张盘独阳，层次高。")).toThrow(/阴阳术语/);
+    expect(() => assertCleanText("贵点", "时支子是这张盘的孤字。")).toThrow(/阴阳术语/);
     expect(() => assertCleanText("贵点", "整张盘木火一片，只有申一个金，这个字决定能走多高。")).not.toThrow();
-    expect(loneCharZh(chartOf(["丁未", "丙午", "甲午", "丙寅"], "male"))).toBe("无（不计日主，七个字都是木、火、燥土，没有金水；没有孤字）");
+    expect(loneCharZh(chartOf(["丁未", "丙午", "甲午", "丙寅"], "male"))).toBe("无（不计日主，七个字都是木、火、燥土，没有金水；层次不靠单独一个字定）");
     const fp = buildFramePayload({ gender: "male", span: "year3", topics: ["wealth"], chart: A, summary: summaryFor(A), years: [yearOf(A, 2030, null, "庚戌")], background: [], byTopic: new Map() });
     expect(typeof fp.chart.loneChar).toBe("string");
     const text = buildFrameInstructions();
+    expect(text).toContain("nameZh 写「决定能走多高的那个关键」（对客户不写「孤字」）");
     expect(text).toContain("贵点只取阴阳失衡、我家独有的孤字");
     expect(text).not.toMatch(/贵点是自合、相合时|伤官配印优先列为贵点/);
   });

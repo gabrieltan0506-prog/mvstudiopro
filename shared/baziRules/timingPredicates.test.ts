@@ -86,19 +86,24 @@ describe("yinYang（实际阴阳）", () => {
     expect(yinYangPlainZh(a)).toBe("只有丙一个火，其余六字都是湿土、金、水");
     expect(ok("yinYang", { chart: c }, { state: "lone", side: "阳", loneAt: ["month"] })).toBe(true);
   });
-  it("地支全是火土、水极弱：戊坐辰也为阳；天干透水则判不了", () => {
+  it("地支全是火土、水极弱：戊坐辰也为阳；天干只有一点水（一个壬癸，含日主）仍为阳；水多则该字未定", () => {
     const c = chartOf(["戊辰", "丁巳", "丙午", "甲午"]);
     expect(sideOf(c, "year", "stem")).toBe("阳");
     const a = analyzeYinYang(c);
     expect([a.state, a.side, a.lone?.position, a.lone?.char]).toEqual(["lone", "阴", "year", "辰"]);
     expect(yinYangPlainZh(a)).toBe("只有辰一个湿土，其余六字都是木、火、燥土");
-    // 日主壬透水：水够不上极弱，戊坐辰阴阳未定，结论两可 → 判不了
+    // 只有日主壬一点水：仍为阳，七字只剩年支辰一个阴
     const w = chartOf(["戊辰", "丁巳", "壬午", "丙午"]);
-    expect(sideOf(w, "year", "stem")).toBeNull();
-    expect(analyzeYinYang(w).state).toBe("unknown");
-    expect(() => run("yinYang", { chart: w }, { state: "lone" })).toThrow(BaziUndeterminedError);
+    expect(sideOf(w, "year", "stem")).toBe("阳");
+    expect([analyzeYinYang(w).state, analyzeYinYang(w).lone?.char]).toEqual(["lone", "辰"]);
+    // 天干壬癸两个（日主癸、时干壬）：水多，年干己坐丑阴阳未定；坐巳的月干己照坐支为阳
+    const m = chartOf(["己丑", "己巳", "癸未", "壬戌"]);
+    expect(sideOf(m, "year", "stem")).toBeNull();
+    expect(sideOf(m, "month", "stem")).toBe("阳");
+    // 水多时阴的一方已有三个以上，这个字未定也不影响结论：不是独阴独阳
+    expect(analyzeYinYang(m).state).toBe("other");
   });
-  it("地支：未阳、丑阴、辰阴、戌阳（辰丑两个以上，水够不上极弱，己坐丑判不了；戊坐戌为阳）", () => {
+  it("地支：未阳、丑阴、辰阴、戌阳（辰丑两个以上算水多，己坐丑未定；戊坐戌为阳）", () => {
     const c = chartOf(["乙未", "己丑", "丙辰", "戊戌"]);
     expect([sideOf(c, "year", "branch"), sideOf(c, "month", "branch"), sideOf(c, "day", "branch"), sideOf(c, "hour", "branch")]).toEqual(["阳", "阴", "阴", "阳"]);
     expect(sideOf(c, "month", "stem")).toBeNull();

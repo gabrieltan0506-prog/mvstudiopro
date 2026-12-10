@@ -32,7 +32,7 @@ describe("喜什么（取自做功）", () => {
   });
   it("贵点＝独阴独阳的孤字：取孤字的五行", () => {
     // 甲寅 丙寅 甲午 丙子：不计日主，阳六字，阴只有时支子——孤字子（水）
-    expect(nobleLikes(chartOf(["甲寅", "丙寅", "甲午", "丙子"], "male"))).toEqual([{ element: "水", basis: "noble", char: "子", positionZh: "时支（孤字：不计日主，只有子一个水，其余六字都是木、火）" }]);
+    expect(nobleLikes(chartOf(["甲寅", "丙寅", "甲午", "丙子"], "male"))).toEqual([{ element: "水", basis: "noble", char: "子", positionZh: "时支（决定能走多高的那个关键：不计日主，只有子一个水，其余六字都是木、火）" }]);
   });
 });
 
