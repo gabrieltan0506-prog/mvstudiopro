@@ -3,7 +3,7 @@
  * A（男）甲子 丙寅 戊午 癸亥，日主戊；戊癸合（日时）、子午冲（年日）、寅亥合（月时）、年支子落空；子亥半会在年时（隔两柱）。
  */
 import { describe, expect, it } from "vitest";
-import { BAZI_PREDICATES, BaziUndeterminedError, analyzeYinYang, selectNatalChars } from "./predicates";
+import { BAZI_PREDICATES, BaziUndeterminedError, analyzeYinYang, selectNatalChars, yinYangPlainZh } from "./predicates";
 import { chartOf, monthsOf, yearOf } from "./testChart";
 import type { BaziFactContext } from "./types";
 
@@ -64,11 +64,70 @@ describe("yinYang（实际阴阳）", () => {
   it("全阴", () => {
     expect(ok("yinYang", { chart: chartOf(["壬子", "癸亥", "丙子", "辛亥"]) }, { state: "pure", side: "阴" })).toBe(true);
   });
-  it("辰戌月不论独阴独阳；孤字在月令、戊己坐辰而地支全火土 → 判不了", () => {
+  it("辰戌月不论独阴独阳；单独那个字落在月令（月令占一半）也不论", () => {
     expect(ok("yinYang", { chart: chartOf(["壬子", "壬辰", "丙子", "丁亥"]) }, { state: "lone" })).toBe(false);
-    expect(() => run("yinYang", { chart: chartOf(["壬子", "癸未", "壬子", "辛亥"]) }, { state: "lone" })).toThrow(BaziUndeterminedError);
-    expect(analyzeYinYang(chartOf(["戊辰", "丁巳", "丙午", "甲午"])).state).toBe("unknown");
-    expect(() => run("yinYang", { chart: chartOf(["戊辰", "丁巳", "丙午", "甲午"]) }, { state: "lone" })).toThrow(BaziUndeterminedError);
+    // 未月，其余全是金水：基本平衡
+    const w = chartOf(["壬子", "癸未", "壬子", "辛亥"]);
+    expect(analyzeYinYang(w).state).toBe("other");
+    expect(ok("yinYang", { chart: w }, { state: "lone" })).toBe(false);
+    expect(selectNatalChars(w, { role: "yinYangLone" })).toEqual([]);
+    // 丑月，其余全是木火燥土（己坐丑，地支全火土、无水，己为阳）：只剩月支丑一个阴，也不论独阴
+    const c = chartOf(["乙未", "己丑", "丙午", "甲午"]);
+    const a = analyzeYinYang(c);
+    expect(a.chars.find((x) => x.position === "month" && x.kind === "stem")?.side).toBe("阳");
+    expect([a.state, a.yin]).toEqual(["other", 1]);
+    expect(a.notesZh.join("；")).toContain("落在月令");
+    expect(ok("yinYang", { chart: c }, { state: "lone" })).toBe(false);
+  });
+  // 以下自编四柱，阴阳一律照主体系口径（站长 2026-12-10）
+  const sideOf = (c: ReturnType<typeof chartOf>, pos: string, kind: "stem" | "branch") =>
+    analyzeYinYang(c).chars.find((x) => x.position === pos && x.kind === kind)?.side;
+  it("戊坐寅为阳：七字只剩日支子一个阴", () => {
+    const c = chartOf(["戊寅", "甲寅", "甲子", "丙寅"]);
+    expect(sideOf(c, "year", "stem")).toBe("阳");
+    const a = analyzeYinYang(c);
+    expect([a.state, a.side, a.lone?.position, a.lone?.char]).toEqual(["lone", "阴", "day", "子"]);
+    expect(yinYangPlainZh(a)).toBe("只有子一个水，其余六字都是木、火、燥土");
+  });
+  it("己坐亥为阴：七字只剩月干丙一个阳", () => {
+    const c = chartOf(["己亥", "丙子", "壬子", "庚子"]);
+    expect(sideOf(c, "year", "stem")).toBe("阴");
+    const a = analyzeYinYang(c);
+    expect([a.state, a.side, a.lone?.position, a.lone?.kind]).toEqual(["lone", "阳", "month", "stem"]);
+    expect(yinYangPlainZh(a)).toBe("只有丙一个火，其余六字都是湿土、金、水");
+    expect(ok("yinYang", { chart: c }, { state: "lone", side: "阳", loneAt: ["month"] })).toBe(true);
+  });
+  it("地支全是火土、水极弱：戊坐辰也为阳；天干只有一点水（一个壬癸，含日主）仍为阳；水多则该字未定", () => {
+    const c = chartOf(["戊辰", "丁巳", "丙午", "甲午"]);
+    expect(sideOf(c, "year", "stem")).toBe("阳");
+    const a = analyzeYinYang(c);
+    expect([a.state, a.side, a.lone?.position, a.lone?.char]).toEqual(["lone", "阴", "year", "辰"]);
+    expect(yinYangPlainZh(a)).toBe("只有辰一个湿土，其余六字都是木、火、燥土");
+    // 只有日主壬一点水：仍为阳，七字只剩年支辰一个阴
+    const w = chartOf(["戊辰", "丁巳", "壬午", "丙午"]);
+    expect(sideOf(w, "year", "stem")).toBe("阳");
+    expect([analyzeYinYang(w).state, analyzeYinYang(w).lone?.char]).toEqual(["lone", "辰"]);
+    // 天干壬癸两个（日主癸、时干壬）：水多，年干己坐丑阴阳未定；坐巳的月干己照坐支为阳
+    const m = chartOf(["己丑", "己巳", "癸未", "壬戌"]);
+    expect(sideOf(m, "year", "stem")).toBeNull();
+    expect(sideOf(m, "month", "stem")).toBe("阳");
+    // 水多时阴的一方已有三个以上，这个字未定也不影响结论：不是独阴独阳
+    expect(analyzeYinYang(m).state).toBe("other");
+  });
+  it("地支：未阳、丑阴、辰阴、戌阳（辰丑两个以上算水多，己坐丑未定；戊坐戌为阳）", () => {
+    const c = chartOf(["乙未", "己丑", "丙辰", "戊戌"]);
+    expect([sideOf(c, "year", "branch"), sideOf(c, "month", "branch"), sideOf(c, "day", "branch"), sideOf(c, "hour", "branch")]).toEqual(["阳", "阴", "阴", "阳"]);
+    expect(sideOf(c, "month", "stem")).toBeNull();
+    expect(sideOf(c, "hour", "stem")).toBe("阳");
+  });
+  it("不计日主：日主丙为阳，其余七字全是金水 → 全阴", () => {
+    const c = chartOf(["壬子", "癸亥", "丙子", "辛亥"]);
+    const a = analyzeYinYang(c);
+    expect(a.chars).toHaveLength(7);
+    expect(a.chars.some((x) => x.position === "day" && x.kind === "stem")).toBe(false);
+    expect([a.state, a.side]).toEqual(["pure", "阴"]);
+    expect(yinYangPlainZh(a)).toBe("七个字都是金、水，没有木火");
+    expect(run("yinYang", { chart: c }, { state: "pure" }).evidenceZh.join("；")).not.toMatch(/独阴|独阳|全阴|全阳|唯一/);
   });
 });
 
