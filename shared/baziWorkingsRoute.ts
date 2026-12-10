@@ -402,8 +402,8 @@ export function routeWorkingEdges(workings: Pick<BaziWorkings, "actions" | "deta
 /**
  * 护神（站长 2026-12-04）：贵点组里的天干，原局相邻柱有天干生它，那个字就是护神。
  * 与引擎 shared/bazi/guardian.ts findNobleGuardians 同口径（这里只凭结构表与四柱）。
- * 贵点组原以「相合化出的五行对日主是财或官杀」为准；1.11.0 起合不论化，新生成的结构表不再带化出的五行，这里对新单返回空数组。
- * 旧单存的结构表（自合备注里带「五合属某」）照旧能读出，旧报告的路线图不变。
+ * 1.11.0 起贵点组取「自合得库」：新单结构表的自合备注带「天干直接得到坐下的……」即为贵点组（坐下藏财官、天干是自己这一边）。
+ * 旧单存的结构表（自合备注里带「五合属某」，按化出的五行是财官判）照旧能读出，旧报告的路线图不变。
  */
 export function routeGuardians(pillars: Record<RoutePillar, string>, structure: BaziNatalStructure | null | undefined): Array<{ guardian: RouteNodeId; protected: RouteNodeId }> {
   const dm = Array.from(pillars.day || "")[0] as Stem;
@@ -413,10 +413,14 @@ export function routeGuardians(pillars: Record<RoutePillar, string>, structure: 
   for (const g of structure?.groups ?? []) {
     if (g.key !== "selfCombine" && !(g.key === "stemCombine" && STEM_COMBINE_COUNTS_AS_TRANSFORM)) continue;
     for (const r of g.rows) {
-      const el = (g.key === "selfCombine" ? /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1] : /合（([木火土金水])）/.exec(r.labelZh)?.[1]) as Element | undefined;
-      if (!el) continue;
-      const cat = tenGod(dm, ({ 木: "甲", 火: "丙", 土: "戊", 金: "庚", 水: "壬" } as const)[el]);
-      if (!["正财", "偏财", "正官", "七杀"].includes(cat)) continue;
+      // 新单：自合得库（备注写明天干直接得到坐下的财官）
+      const gainNew = g.key === "selfCombine" && (r.noteZh ?? "").includes("天干直接得到坐下的");
+      if (!gainNew) {
+        const el = (g.key === "selfCombine" ? /五合属([木火土金水])/.exec(r.noteZh ?? "")?.[1] : /合（([木火土金水])）/.exec(r.labelZh)?.[1]) as Element | undefined;
+        if (!el) continue;
+        const cat = tenGod(dm, ({ 木: "甲", 火: "丙", 土: "戊", 金: "庚", 水: "壬" } as const)[el]);
+        if (!["正财", "偏财", "正官", "七杀"].includes(cat)) continue;
+      }
       const own = g.key === "selfCombine"
         ? [parseMember(r.membersZh.replace("柱", "干"))].filter((x): x is RouteNodeId => !!x)
         : r.membersZh.split("·").map((x) => parseMember(x)).filter((x): x is RouteNodeId => !!x);

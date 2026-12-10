@@ -6,11 +6,13 @@
  * 判法（只做确定性识别，不含断语）：
  * - 两边的力量：库（辰戌丑未）按库的本五行（strength.TOMB_MAIN_ELEMENT），其余地支按本身五行，
  *   用引擎力量口径（strength.branchPartyForce + compareForce，倍数 k 缺省 1.5）比；比不出明显强弱的为「相当」。
- * - 逐年：当令的大运干支（只看当令的一半）与流年干支，五行与某一边相同或生它，即给那一边添力；
- *   只给一边添力的那一年为「偏向」那一边，另一边受伤；两边都添、都不添的，照旧相当。
+ * - 逐年：当令的大运干支（只看当令的一半）与流年干支，与某一边是同一个字，或五行与那一边相同、生它，即给那一边添力；
+ *   来的地支与两边同一套五行口径（辰戌丑未取库的本五行，其余取本气）。只给一边添力的那一年为「偏向」那一边，另一边受伤；
+ *   两边都添、都不添的，照旧相当。只看「同类或生它」，不看「克对方」（简化）。
+ * - 起运之前以月柱当大运时（YearContext.monthAsLuck），大运层就是原局月柱本身，不再当作「来的字」重复添力。
  */
 import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, type Stem } from "./constants";
-import { isNatalPosition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
+import { YOU_XU_HIDDEN_FIRE_NOTE, harmWordZh, isNatalPosition, youXuCondition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
 import { TOMB_MAIN_ELEMENT, branchPartyForce, compareForce } from "./strength";
 
 type NatalPos = "year" | "month" | "day" | "hour";
@@ -54,7 +56,7 @@ export function natalBalancedRelations(
     const fa = branchPartyForce(pa, a.element, pillars, [pb.position]);
     const fb = branchPartyForce(pb, b.element, pillars, [pa.position]);
     if (compareForce(fa, fb) !== "undetermined") continue;
-    const word = TYPE_ZH[r.type]!;
+    const word = r.type === "harm" ? harmWordZh(a.char, b.char) : TYPE_ZH[r.type]!;
     out.push({ type: r.type as BalancedRelation["type"], a, b, labelZh: `${POS_ZH[a.position]}支${a.char}、${POS_ZH[b.position]}支${b.char}相${word}` });
   }
   return out;
@@ -62,6 +64,18 @@ export function natalBalancedRelations(
 
 /** 原局两边相当的说明（结构表、成文用） */
 export const BALANCED_NOTE_ZH = "两边力量相当，原局互相磨；逐年看大运流年偏向哪一边";
+
+/**
+ * 起运之前以月柱当大运（站长 2026-12-04）：这时大运层就是原局月柱本身。原局月柱已在原局里算过，
+ * 对原局的「来的字」判定（食伤生财、相合读法、相当关系的偏向）不再把它当作大运来的字重复算一次。
+ */
+export function isMonthAsLuckLayer(
+  chart: { pillars: Record<"month", { stem: Stem; branch: Branch }> },
+  y: { monthAsLuck?: unknown },
+  l: { position: string; stem: string; branch: string },
+): boolean {
+  return !!y.monthAsLuck && l.position === "luck" && l.stem === chart.pillars.month.stem && l.branch === chart.pillars.month.branch;
+}
 
 export interface BalanceTilt {
   relation: BalancedRelation;
@@ -75,12 +89,17 @@ export interface BalanceTilt {
   lineZh: string;
 }
 
-const helps = (el: Element, side: BalancedSide) => el === side.element || generates(el, side.element);
+/** 来的字给这一边添不添力：同一个字直接算；否则按同一套五行口径（库取库的本五行）看同类或生它 */
+function helps(c: { kind: "stem" | "branch"; char: string }, side: BalancedSide): boolean {
+  if (c.kind === "branch" && c.char === side.char) return true;
+  const el = c.kind === "stem" ? STEM_ELEMENT[c.char as Stem] : (TOMB_MAIN_ELEMENT[c.char as Branch] ?? BRANCH_ELEMENT[c.char as Branch]);
+  return el === side.element || generates(el, side.element);
+}
 
 /** 某一年岁运对原局「相当」的关系偏向哪一边（只看当令的大运干支与流年干支；luckOnly 只看大运，供「往后大势」按大运层讲） */
 export function yearBalanceTilts(
   chart: Parameters<typeof natalBalancedRelations>[0],
-  y: { annual: { stem: Stem; branch: Branch }; luckLayers?: readonly PositionedPillar[] },
+  y: { annual: { stem: Stem; branch: Branch }; luckLayers?: readonly PositionedPillar[]; monthAsLuck?: unknown },
   balanced: readonly BalancedRelation[] = natalBalancedRelations(chart),
   opts: { luckOnly?: boolean } = {},
 ): BalanceTilt[] {
@@ -90,15 +109,14 @@ export function yearBalanceTilts(
     { layer: "annual", kind: "branch", char: y.annual.branch },
   ];
   for (const l of y.luckLayers ?? []) {
-    if (l.position !== "luck") continue;
+    if (l.position !== "luck" || isMonthAsLuckLayer(chart, y, l)) continue;
     if (l.only !== "branch") comers.push({ layer: "luck", kind: "stem", char: l.stem });
     if (l.only !== "stem") comers.push({ layer: "luck", kind: "branch", char: l.branch });
   }
-  const elOf = (c: BalanceTilt["by"][number]) => (c.kind === "stem" ? STEM_ELEMENT[c.char as Stem] : BRANCH_ELEMENT[c.char as Branch]);
   const out: BalanceTilt[] = [];
   for (const rel of balanced) {
-    const forA = comers.filter((c) => helps(elOf(c), rel.a));
-    const forB = comers.filter((c) => helps(elOf(c), rel.b));
+    const forA = comers.filter((c) => helps(c, rel.a));
+    const forB = comers.filter((c) => helps(c, rel.b));
     if (forA.length && forB.length) continue;
     if (!forA.length && !forB.length) continue;
     const [favored, hurt, by] = forA.length ? [rel.a, rel.b, forA] : [rel.b, rel.a, forB];
@@ -107,6 +125,34 @@ export function yearBalanceTilts(
       relation: rel, favored, hurt, by,
       lineZh: `原局${rel.labelZh}，两边相当；${byZh}到，给${favored.char}一方（${favored.element}）添力——${opts.luckOnly ? "这一段" : "这一年"}偏向${favored.char}，${hurt.char}一方受伤，要留意`,
     });
+  }
+  return out;
+}
+
+/**
+ * 原局酉戌「以水为先、火为隐患」（站长定向，按主体系）：原局戌生酉；这一年（这一段）大运流年火土一到、戌变燥，
+ * 就转为戌克酉（伤在酉）。逐年代入当令的大运与流年重判，转了的那一年出一行；水年、没有火土的年份不出。
+ */
+export function yearYouXuShiftLines(
+  chart: { pillars: Record<NatalPos, { stem: Stem; branch: Branch }>; natal: { relations: Pick<RelationSet, "branches"> } },
+  y: { annual: { stem: Stem; branch: Branch }; luckLayers?: readonly PositionedPillar[]; monthAsLuck?: unknown },
+  opts: { luckOnly?: boolean } = {},
+): string[] {
+  const natal: PositionedPillar[] = NATAL.map((p) => ({ position: p, stem: chart.pillars[p].stem, branch: chart.pillars[p].branch }));
+  const ext: PositionedPillar[] = [
+    ...(y.luckLayers ?? []).filter((l) => l.position === "luck" && !isMonthAsLuckLayer(chart, y, l)),
+    ...(opts.luckOnly ? [] : [{ position: "annual", stem: y.annual.stem, branch: y.annual.branch } as PositionedPillar]),
+  ];
+  if (!ext.length) return [];
+  const out: string[] = [];
+  for (const r of chart.natal.relations.branches) {
+    if (r.type !== "harm" || r.conditionNote !== YOU_XU_HIDDEN_FIRE_NOTE || r.members.length !== 2) continue;
+    const you = natal.find((p) => r.members.some((m) => m.position === p.position && m.char === "酉" && p.branch === "酉"));
+    const xu = natal.find((p) => r.members.some((m) => m.position === p.position && m.char === "戌" && p.branch === "戌"));
+    if (!you || !xu) continue;
+    const c = youXuCondition(you, xu, natal.concat(ext));
+    if (c.status !== "holds" || !c.reverse) continue;
+    out.push(`原局${POS_ZH[you.position]}支酉、${POS_ZH[xu.position]}支戌：平时以水为先，戌生酉；${opts.luckOnly ? "这一段" : "这一年"}火土到，戌变燥，转戌克酉，伤在酉，要留意`);
   }
   return out;
 }

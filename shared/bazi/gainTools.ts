@@ -113,6 +113,21 @@ export function gainToolsOf(chart: GainToolsInput): GainTool[] {
   const relOf = (type: string, a: Node, b: Node) => branchRel.find((r) => r.type === type && r.members.length === 2
     && pair(r.members[0]!.position, r.members[1]!.position, ORDER[a.index]!, ORDER[b.index]!));
 
+  // 同柱自合（自合得库，站长 2026-12-07）：天干是自己这一边（日主、印、食伤），直接得到本支所藏的全部财官
+  // （看全部藏干，不只被合住的那一个；坐下地支本气不是财官的也算，如甲日主壬戌得戌中辛官）
+  for (const t of ["wealth", "officer"] as const) {
+    ps.forEach((own, i) => {
+      if (SELF_COMBINES_COURSE.indexOf(own.stem + own.branch) < 0 || !selfCombineOf(own.stem, own.branch)) return;
+      const stemNode = nodes.find((n) => n.kind === "stem" && n.index === i)!;
+      if (!(isDm(stemNode) || stemNode.element === EL.seal || stemNode.element === EL.food)) return;
+      const got = HIDDEN_STEMS[own.branch].filter((h) => STEM_ELEMENT[h] === EL[t]);
+      if (!got.length) return;
+      const to = nodes.find((n) => n.kind === "branch" && n.index === i)!;
+      push(t, "合", to, { byZh: at(stemNode), toZh: `${at(to)}中藏${got.map((h) => `${h}（${tenGod(dm, h)}）`).join("、")}`, holds: true, force: "不看力量", gainZh: "完整得到",
+        noteZh: `${own.stem}${own.branch}自合：天干合住坐下，坐下所藏的${t === "wealth" ? "财" : "官"}直接拿到，轻松` });
+    });
+  }
+
   for (const { t, list } of targets) {
     for (const to of list) {
       // ── 合 ──
@@ -131,14 +146,6 @@ export function gainToolsOf(chart: GainToolsInput): GainTool[] {
           }
         }
       } else {
-        // 同柱自合：天干是自己这一边（日主、印、食伤），合的是本支里的财官
-        const own = ps[to.index]!;
-        const sc = SELF_COMBINES_COURSE.indexOf(own.stem + own.branch) >= 0 ? selfCombineOf(own.stem, own.branch) : null;
-        const stemNode = nodes.find((n) => n.kind === "stem" && n.index === to.index)!;
-        if (sc && STEM_ELEMENT[sc.hiddenStem] === EL[t] && (isDm(stemNode) || stemNode.element === EL.seal || stemNode.element === EL.food)) {
-          push(t, "合", to, { byZh: at(stemNode), toZh: `${at(to)}中藏${sc.hiddenStem}（${tenGod(dm, sc.hiddenStem)}）`, holds: true, force: "不看力量", gainZh: "完整得到",
-            noteZh: `${own.stem}${own.branch}自合：同柱上下相合，合到就拿得到，轻松` });
-        }
         for (const by of nodes) {
           if (by.kind !== "branch" || Math.abs(by.index - to.index) !== 1) continue;
           if (by.element === EL.wealth || by.element === EL.officer) continue;

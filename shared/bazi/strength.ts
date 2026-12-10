@@ -18,7 +18,7 @@
  */
 import { BRANCH_ELEMENT, generates, type Branch, type Element } from "./constants";
 import {
-  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance,
+  BRANCH_SIX_COMBINES, BRANCH_TRIPLE_COMBINES, DEFAULT_ARCH_MODE, isDistanceEffective, isNatalPosition, pillarDistance, tripleTransforms,
   type ArchMode, type Position, type PositionedPillar,
 } from "./relations";
 
@@ -149,14 +149,17 @@ function combinePairActs(
       if (compareForce(fm, fx, k) !== "B") continue; // 卯旺按木克土论；强弱比不出来不论化
     }
     if (kind === "halfCombine") {
-      // 半合不论化；三合全且中神在月支或时支才化（1.11.0 起按主体系取法）
+      // 半合不论化；三合全且化成（中神在月支、或在时支且月令旺相，三字不受冲穿干扰）才化（1.11.0 起按主体系取法）
       const tri = BRANCH_TRIPLE_COMBINES.find(([s, w, m]) => [s, w, m].indexOf(p.branch) >= 0 && [s, w, m].indexOf(q.branch) >= 0);
       if (!tri) continue;
       const third = tri.slice(0, 3).find((b) => b !== p.branch && b !== q.branch) as Branch;
-      const natal = pillars.filter((x) => isNatalPosition(x.position));
-      const mid = natal.find((x) => x.branch === tri[1] && WANG.indexOf(x.position) >= 0);
-      if (!mid || !natal.some((x) => x.branch === third)) continue;
+      const r3 = pillars.find((x) => isNatalPosition(x.position) && x.branch === third && x.position !== p.position && x.position !== q.position);
+      if (!r3) continue;
+      const members = [p, q, r3].map((x) => ({ position: x.position, char: x.branch }));
+      if (!tripleTransforms(members, pillars)) continue;
     }
+    // 拱不论化（1.11.0 起按主体系取法）：拱两字不计入中神五行一方
+    if (kind === "archCombine") continue;
     return true;
   }
   return false;

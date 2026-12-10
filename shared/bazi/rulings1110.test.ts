@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { BAZI_PREDICATES } from "../baziRules/predicates";
 import { chartOf, yearOf } from "../baziRules/testChart";
 import type { BaziFactContext } from "../baziRules/types";
-import { natalCombineAffections, selfCombineAffection, stemCombineReading, yearStemCombineReadings } from "./combineReading";
+import { natalCombineAffections, selfCombineAffection, stemCombineReading, yearStemClashReadings, yearStemCombineReadings } from "./combineReading";
 import { foodWealthArrivals, foodWealthLinesZh, natalHasWealth } from "./foodWealth";
 import { detectBranchRelations, type PositionedPillar } from "./relations";
 
@@ -71,27 +71,57 @@ describe("岁运食伤来生财：到位且未被穿坏、未被合住才算", (
     expect(r[0]!.lineZh).toContain("一格两用");
   });
 
-  it("地支的食伤一来就与原局的字相穿、穿得重：写「受伤重」（判定上不算这一路生财），不写「不算」", () => {
+  it("酉来、原局火土燥戌力大：戌克酉（论穿），伤在来的酉——受伤重（判定上这一路得不到财），不写「不算」", () => {
     const r = at("乙酉");
     expect(r.map((x) => [x.char, x.status, x.reason, x.hurt])).toEqual([["酉", "blocked", "harmed", "heavy"]]);
     expect(r[0]!.partner).toMatchObject({ position: "month", char: "戌" });
-    expect(r[0]!.lineZh).toBe("流年支酉（伤官）到：与月支戌相穿，受伤重——这一路生财受伤重，留意破财");
+    expect(r[0]!.lineZh).toBe("流年支酉（伤官）到：被戌克（火土燥，论穿），受伤重——这一路生财受伤重，留意破财");
     expect(r[0]!.lineZh).not.toContain("不算");
+    // 戌克酉伤的是来的酉：即使是穿太岁那一组也不按轻
+    const T = chartOf(["甲戌", "丁未", "戊午", "壬子"], "male");
+    const t = foodWealthArrivals(T, yearOf(T, 2029, "丙午", "己酉"));
+    expect(t.map((x) => [x.char, x.status, x.hurt])).toEqual([["酉", "blocked", "heavy"]]);
+    expect(t[0]!.lineZh).toContain("被戌克");
   });
 
-  it("穿得轻（含穿太岁）：照算，另给提醒", () => {
-    const L = chartOf(["甲戌", "丙寅", "戊午", "壬子"], "male");
+  it("穿得轻（酉穿戌而戌在盘中弱）：照算，另给提醒", () => {
+    const L = chartOf(["乙亥", "甲申", "戊戌", "壬子"], "male");
     const r = foodWealthArrivals(L, yearOf(L, 2029, null, "己酉"));
     expect(r.map((x) => [x.char, x.status, x.reason, x.hurt])).toEqual([["酉", "counts", "hurtLight", "light"]]);
     expect(r[0]!.reminderZh).toContain("留意小波动");
-    expect(foodWealthLinesZh(r)).toEqual(["流年支酉（伤官）到：与年支戌相穿，穿得轻，留意小波动——照算食伤生财"]);
+    expect(foodWealthLinesZh(r)).toEqual(["流年支酉（伤官）到：与日支戌相穿，穿得轻，留意小波动——照算食伤生财"]);
   });
 
-  it("天干的食伤与原局天干相冲（没有合）：受伤重", () => {
-    const K = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
-    const r = foodWealthArrivals(K, yearOf(K, 2030, null, "庚午"));
-    expect(r.map((x) => [x.kind, x.char, x.status, x.reason, x.hurt])).toEqual([["stem", "庚", "blocked", "clashed", "heavy"]]);
-    expect(r[0]!.lineZh).toContain("与年干甲相冲，受伤重");
+  it("天干的食伤被原局天干冲克（没有合）：受伤重；食伤是克的一方：食伤不受伤、照算，被冲的字另读", () => {
+    // 甲日主见丙（食神），原局年干壬冲克丙
+    const K = chartOf(["壬辰", "癸丑", "甲午", "甲子"], "male");
+    const r = foodWealthArrivals(K, yearOf(K, 2026, null, "丙午")).filter((x) => x.kind === "stem");
+    expect(r.map((x) => [x.char, x.status, x.reason, x.hurt])).toEqual([["丙", "blocked", "clashed", "heavy"]]);
+    expect(r[0]!.lineZh).toContain("被年干壬冲克，受伤重");
+    // 戊日主见庚（食神）去冲原局年干甲（七杀）：庚是克的一方，不受伤，照算
+    const Q = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
+    const q = foodWealthArrivals(Q, yearOf(Q, 2030, null, "庚午"));
+    expect(q.map((x) => [x.kind, x.char, x.status, x.hurt])).toEqual([["stem", "庚", "counts", undefined]]);
+    expect(q[0]!.lineZh).toContain("本身不受伤");
+  });
+
+  it("岁运食伤去冲原局官杀：七杀写制杀做功；正官写磨合；被冲的字有合住或护卫写受伤轻，没有写受伤重", () => {
+    const Q = chartOf(["甲寅", "丙寅", "戊午", "壬子"], "male");
+    expect(yearStemClashReadings(Q, yearOf(Q, 2030, null, "庚午")).map((x) => x.lineZh)).toEqual([
+      "流年干庚（食神）冲年干甲（七杀）：食神制杀，做功；年干甲受伤轻（月干丙制庚、日支午制庚）",
+    ]);
+    const N = chartOf(["甲子", "癸亥", "戊子", "壬子"], "male");
+    expect(yearStemClashReadings(N, yearOf(N, 2030, null, "庚午"))[0]!.lineZh).toContain("没有合住来者、也没有护卫，受伤重");
+    // 乙合住庚：受伤轻（乙庚合本身另按相合读法出）
+    const H = chartOf(["甲子", "乙亥", "戊子", "壬子"], "male");
+    const y = yearOf(H, 2030, null, "庚午");
+    expect(yearStemClashReadings(H, y)[0]!.lineZh).toContain("年干甲受伤轻（月干乙合住庚）");
+    expect(yearStemCombineReadings(H, y).map((x) => x.kind)).toEqual(["foodOfficer"]);
+    // 正官被冲
+    const Z = chartOf(["乙卯", "辛巳", "戊子", "壬子"], "male");
+    const z = yearStemClashReadings(Z, yearOf(Z, 2031, null, "辛未"))[0]!.lineZh;
+    expect(z).toContain("和上司、伴侣的想法与相处需要磨合");
+    expect(z).not.toMatch(/受伤不大|冲突/);
   });
 
   it("地支的食伤与原局暗合、六合：待定，不下发", () => {
@@ -251,7 +281,11 @@ describe("合不论化：原局相合只给情意描述", () => {
   it("日柱自合按「身」称呼；坐下藏财官的自合：天干直接得到（自合得库）", () => {
     const a = selfCombineAffection("壬", { position: "day", ganzhi: "壬午", stem: "壬", hiddenStem: "丁" });
     expect(a.labelZh).toBe("壬午自合：身合财，合则有情");
-    expect(a.noteZh).toBe("天干直接得到坐下的财，算轻松得财官");
+    expect(a.noteZh).toBe("天干直接得到坐下的丁（财）、己（官），算轻松得财官");
+    // 看坐下的全部藏干，不只被合住的那一个：甲日主见壬戌，壬合戌中丁（伤官），戌里的戊（财）、辛（官）由壬拿到
+    const b = selfCombineAffection("甲", { position: "year", ganzhi: "壬戌", stem: "壬", hiddenStem: "丁" });
+    expect(b.noteZh).toBe("天干直接得到坐下的戊（财）、辛（官），算轻松得财官");
+    expect(b.noteZh).not.toContain("只讲贵气");
     // 天干是财、官杀一方（不是自己这一边）的，不给这条说明
     expect(selfCombineAffection("壬", { position: "year", ganzhi: "丙戌", stem: "丙", hiddenStem: "辛" }).noteZh).toBeUndefined();
   });

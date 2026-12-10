@@ -36,7 +36,7 @@ import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
 import { buildNatalStructure, buildRelationIndex, natalForWriter, natalStructureLinesZh, type RelationIndex } from "./structure";
 import { branchForceBars, elementPlacements, houseCounts, missingElements } from "../../../shared/baziReportCharts";
 import { BRANCH_ELEMENT, STEM_ELEMENT, controls, type Branch, type Stem } from "../../../shared/bazi/constants";
-import { VIRTUAL_FILL_NOTE_ZH, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
+import { VIRTUAL_FILL_NOTE_ZH, fillVirtualBlockedBy, findNobleGuardians, guardOfStem, guardianHurtsInYear, natalCombineAffections, yinFoodOf, type TimingOptions } from "../../../shared/bazi";
 
 const PILLAR_ZH = { year: "年柱", month: "月柱", day: "日柱", hour: "时柱" } as const;
 const ELEMENTS: BaziElementZh[] = ["木", "火", "土", "金", "水"];
@@ -162,13 +162,14 @@ export function virtualStemsPayload(chart: BaziChart, years: readonly YearContex
       const fills: string[] = [];
       for (const y of years) {
         for (const f of y.fillVirtual ?? []) {
-          if (f.type !== "fill" || f.stemPosition !== v.position) continue;
+          // 填实要过三关：来的字被原局冲、穿、合住的不算（第一关）；同年承载另看（第三关）
+          if (f.type !== "fill" || f.stemPosition !== v.position || fillVirtualBlockedBy(f, y)) continue;
           const t = `${y.year}年${y.annual.ganzhi}（${FRAME_POS_ZH[String(f.by.position)] ?? f.by.position}支${f.by.char}，${f.via === "lu" ? "得禄" : "得实根"}）`;
           if (fills.indexOf(t) < 0) fills.push(t);
         }
       }
       const head = `${FRAME_POS_ZH[String(v.position)]}干${v.stem}：虚透（${VIRTUAL_FILL_NOTE_ZH}）`;
-      return fills.length ? `${head}；本报告年份里填实：${fills.join("、")}` : `${head}；本报告年份里没有填实的年份`;
+      return fills.length ? `${head}；本报告年份里填实：${fills.join("、")}（同年承载另看有没有被冲穿刑）` : `${head}；本报告年份里没有填实的年份`;
     }),
   };
 }

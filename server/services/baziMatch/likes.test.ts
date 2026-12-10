@@ -7,11 +7,13 @@ import { FEMALE_A, FEMALE_B, MALE_A, MALE_B, MALE_C } from "./testCharts";
 describe("喜什么（取自做功）", () => {
   it("得财工具字 + 承载 + 贵点组（自合得库）取并集，依据逐条带上；五行按字面，不论化", () => {
     const c = buildMatchChart(MALE_A); // 戊辰 壬戌 辛酉 辛卯
-    expect(gainToolLikes(c).map((r) => `${r.positionZh}${r.char}${r.element}`)).toEqual(["日支酉金", "时干辛金"]);
+    // 月干壬（伤官）自合得库：合住坐下戌，戌中丁（七杀）直接拿到——壬是得官的工具字
+    expect(gainToolLikes(c).map((r) => `${r.positionZh}${r.char}${r.element}`)).toEqual(["月干壬水", "日支酉金", "时干辛金"]);
     expect(carrierLikes(c).map((r) => `${r.positionZh}${r.char}`)).toEqual(["日支本气酉"]);
     // 壬戌自合：壬（伤官）合戌中丁（七杀），天干直接得到坐下的官——取被合住的丁（火）
     expect(nobleLikes(c)).toEqual([{ element: "火", basis: "noble", char: "戌中丁", positionZh: "月柱自合" }]);
-    expect(chartLikes(c).elements).toEqual(["火", "金"]);
+    expect(chartLikes(c).elements).toEqual(chartLikes(c).elements.slice().sort((a, b) => "木火土金水".indexOf(a) - "木火土金水".indexOf(b)));
+    expect(new Set(chartLikes(c).elements)).toEqual(new Set(["水", "火", "金"]));
   });
   it("日主本身不当工具；家里没有根、印时才取外面的承载", () => {
     const c = buildMatchChart(MALE_B); // 癸酉 戊午 辛酉 壬辰

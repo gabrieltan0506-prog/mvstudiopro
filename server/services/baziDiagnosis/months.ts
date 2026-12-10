@@ -3,7 +3,7 @@
  * 干支与起止一律用引擎值回填，不采信模型；关系作为事实喂给成文调用。
  */
 import { HIDDEN_STEMS, getMonthsContext, harmWordZh, tenGod, type BaziChart, type Branch, type MonthContext, type Stem, type TimingOptions, type YearContext } from "../../../shared/bazi";
-import { isHiddenFromWriter, relationSetForWriter, selfCombinesForWriter } from "./structure";
+import { hiddenCombinesForWriter, isHiddenFromWriter, relationSetForWriter, selfCombinesForWriter } from "./structure";
 
 export type BaziMonthFact = {
   /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
@@ -55,6 +55,7 @@ export function monthRelationsForWriter(rel: unknown): unknown {
   const { void: _void, ...rest } = r;
   const out: Record<string, unknown> = { ...rest };
   if (Array.isArray(r.selfCombines)) out.selfCombines = selfCombinesForWriter(r.selfCombines);
+  if (Array.isArray((r as { hiddenCombines?: unknown }).hiddenCombines)) out.hiddenCombines = hiddenCombinesForWriter((r as { hiddenCombines: Array<{ stemPairs?: Array<{ element?: unknown }> }> }).hiddenCombines);
   if (r.relations && Array.isArray(r.relations.branches) && Array.isArray(r.relations.stems)) out.relations = relationSetForWriter(r.relations as Parameters<typeof relationSetForWriter>[0]);
   return out;
 }

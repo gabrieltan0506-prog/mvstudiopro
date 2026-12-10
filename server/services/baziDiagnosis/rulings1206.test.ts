@@ -13,6 +13,7 @@ import { monthFactFromContext, monthRelationsForWriter } from "./months";
 import { buildMonthInstructions, buildTopicInstructions, buildTopicPayload, flowFactsOf } from "./prompts";
 import { buildNatalStructure, buildRelationIndex, externalRelationLinesZh, natalForWriter, natalStructureLinesZh } from "./structure";
 import { cleanRelationText } from "./validate";
+import { fillVirtualBlockedBy } from "../../../shared/bazi";
 import { stemTransformMentions, stripWorkingSentences, voidMentions, workingMentions } from "./workingChecks";
 
 const A = chartOf(["乙丑", "丙戌", "戊午", "壬子"], "male", { birthYear: 1985, luck: [{ ganzhi: "乙酉", startYear: 2022 }] });
@@ -149,11 +150,12 @@ describe("各年的岁运判定行（财运、事业两项）", () => {
     ]);
     const xin = flowFactsOf(A, "career", yearOf(A, 2031, null, "辛亥")).flowFactsZh!;
     expect(xin[0]).toContain("伤官合印——好的一面：才华被文凭、规矩管着，用在正路上；要留意的一面：才华被压一下，说话留余地");
-    expect(xin[1]).toContain("不算食伤生财");
+    expect(xin[1]).toContain("这一年这一路不去生财");
+    expect(xin.join("")).not.toContain("不算");
     expect(xin.join("")).not.toMatch(/印被合走(?!」)/);
     // 重的写「受伤重」，不写「不算」
     const you = flowFactsOf(A, "wealth", yearOf(A, 2029, null, "己酉")).flowFactsZh!;
-    expect(you[0]).toBe("流年支酉（伤官）到：与月支戌相穿，受伤重——这一路生财受伤重，留意破财");
+    expect(you[0]).toBe("流年支酉（伤官）到：被戌克（火土燥，论穿），受伤重——这一路生财受伤重，留意破财");
     expect(you.join("")).not.toContain("不算");
   });
   it("相合读法、食伤生财只附在财运、事业；原局两边相当的偏向各项都附；只写原局时不给", () => {
@@ -215,12 +217,23 @@ describe("成文校验：把相合写成化、写了空亡的句子按句剔掉"
 
 describe("虚透要写何时填实；往后大势附大运层的判定", () => {
   it("报告框架输入：原局虚透的天干带「等大运或流年填实」，列出本报告年份里的填实之年", () => {
-    const years = [yearOf(A, 2026, null, "丙午"), yearOf(A, 2027, null, "丁未"), yearOf(A, 2028, null, "戊申")];
-    expect(virtualStemsPayload(A, years)).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里填实：2027年丁未（流年支未，得实根）"] });
-    expect(virtualStemsPayload(A, [years[0]!])).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里没有填实的年份"] });
+    // V 盘年干乙虚透：2022 壬寅（寅是乙的禄）照算填实
+    const V = chartOf(["乙巳", "丙午", "戊午", "丁巳"], "male");
+    const vy = [yearOf(V, 2022, null, "壬寅"), yearOf(V, 2026, null, "丙午")];
+    expect(virtualStemsPayload(V, vy)).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里填实：2022年壬寅（流年支寅，得禄）（同年承载另看有没有被冲穿刑）"] });
+    expect(virtualStemsPayload(V, [vy[1]!])).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里没有填实的年份"] });
+    // A 盘年干乙虚透：寅、卯、辰、未到都被原局暗合、合住、冲（第一关不过），一年都不算填实
+    const years = [yearOf(A, 2022, null, "壬寅"), yearOf(A, 2023, null, "癸卯"), yearOf(A, 2024, null, "甲辰"), yearOf(A, 2027, null, "丁未")];
+    expect(virtualStemsPayload(A, years)).toEqual({ virtualStems: ["年干乙：虚透（等大运或流年填实）；本报告年份里没有填实的年份"] });
   });
   it("各年 flowFactsZh 带填实一行", () => {
-    expect(flowFactsOf(A, "relationship", yearOf(A, 2027, null, "丁未")).flowFactsZh).toContain("流年支未到：年干乙原本虚透，这一年得实根填实");
+    const V = chartOf(["乙巳", "丙午", "戊午", "丁巳"], "male");
+    expect(flowFactsOf(V, "relationship", yearOf(V, 2022, null, "壬寅")).flowFactsZh).toContain("流年支寅到：年干乙原本虚透，这一年得禄填实（同年承载另看有没有被冲穿刑）");
+    // 第一关：来的字被原局冲、穿、合住的不算填实
+    expect((flowFactsOf(A, "relationship", yearOf(A, 2027, null, "丁未")).flowFactsZh ?? []).some((l) => l.includes("填实"))).toBe(false);
+    expect(fillVirtualBlockedBy({ type: "fill", stemPosition: "year", stem: "乙", by: { position: "annual", char: "未" }, via: "realRoot" }, yearOf(A, 2027, null, "丁未"))).toBe("被年支丑冲");
+    const W = chartOf(["乙酉", "丙子", "戊午", "壬申"], "male");
+    expect(fillVirtualBlockedBy({ type: "fill", stemPosition: "year", stem: "乙", by: { position: "annual", char: "未" }, via: "realRoot" }, yearOf(W, 2027, null, "丁未"))).toBe("被月支子穿");
   });
   it("往后大势：每段只附大运那一层的判定，不带年份", () => {
     const y = yearOf(A, 2030, "庚辰", "丙午");

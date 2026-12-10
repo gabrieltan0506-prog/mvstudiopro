@@ -30,7 +30,7 @@ describe("合不论化之后的贵点组与护神：改取自合得库", () => {
   it("壬午自合：坐下的丁是官，天干直接得到——贵点组照出，五行按字面（火），不写化", () => {
     expect(nobleCombinesOf(G)).toEqual([{ nobleKind: "官杀", noble: {
       source: "combine", via: "selfCombine", element: "火", positions: ["year"], stems: ["壬", "丁"],
-      labelZh: "壬午自合（壬合午中丁，天干直接得到坐下的官）",
+      labelZh: "壬午自合（壬合午，天干直接得到坐下的丁（官））",
     } }]);
     const gs = findNobleGuardians(G);
     expect(gs.map((g) => [g.guardian.position, g.guardian.stem, g.protected.stem, g.rooted])).toEqual([["month", "庚", "壬", true]]);
@@ -52,9 +52,9 @@ describe("合不论化之后的贵点组与护神：改取自合得库", () => {
     expect(merged.wealth).toEqual([existing]);
   });
 
-  it("路线图：新生成的结构表不带化出的五行，不再画「护住」", () => {
+  it("路线图：新生成的结构表不带化出的五行；贵点组（自合得库）照画「护住」，与框架正文一致", () => {
     const r = buildWorkingsRoute({ year: "壬午", month: "庚戌", day: "辛丑", hour: "甲午" }, buildNatalStructure(G), null);
-    expect(r.edges.some((e) => e.labelZh.includes("护住"))).toBe(false);
+    expect(r.edges.some((e) => e.labelZh.includes("庚护住壬"))).toBe(true);
     expect(r.edges.some((e) => /化[木火土金水]/.test(e.labelZh))).toBe(false);
   });
 });

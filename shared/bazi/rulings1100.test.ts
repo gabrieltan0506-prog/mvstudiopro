@@ -89,6 +89,20 @@ describe("酉戌相见：按三种情况判（1.11.0 起，「水有分量照穿
     const [r] = youXu(natal("甲寅", "癸酉", "丙戌", "丙午"));
     expect(r!.conditionStatus).toBe("pending");
   });
+  it("原局既燥、戌旁又有水：以水为先，原局戌生酉，火为隐患；岁运火土到转戌克酉；大运不当令的一半、水年不算", () => {
+    const P2 = (position: string, gz: string, only?: "stem" | "branch"): PositionedPillar => ({ ...P(position, gz), ...(only ? { only } : {}) });
+    const base = natal("壬子", "庚戌", "丙午", "甲午"); // 戌在月支、力大（燥），戌旁年支子（有水）
+    const [plain] = youXu([...base, P("annual", "己酉")]);
+    expect([plain!.conditionStatus, plain!.effective]).toEqual(["notMet", false]);
+    expect(plain!.conditionNote).toContain("以水为先");
+    expect(plain!.conditionNote).toContain("火为隐患");
+    const [fire] = youXu([...base, P2("luck", "丙午", "branch"), P("annual", "己酉")]);
+    expect([fire!.conditionStatus, fire!.from, fire!.to]).toEqual(["holds", "month", "annual"]);
+    expect(fire!.conditionNote).toContain("转戌克酉");
+    // 大运前五年只看运干（壬）：运支午不算火到
+    const [stemOnly] = youXu([...base, P2("luck", "壬午", "stem"), P("annual", "己酉")]);
+    expect(stemOnly!.conditionStatus).toBe("notMet");
+  });
   it("原局没有水、也没有合化为水的字：水方 0", () => {
     expect(natalWaterForceLo(natal("丙午", "甲午", "戊戌", "丁巳"))).toBe(0);
   });

@@ -32,6 +32,7 @@ import {
   selfCombineAffection,
   natalBalancedRelations,
   BALANCED_NOTE_ZH,
+  YOU_XU_HIDDEN_FIRE_NOTE,
   STEM_ELEMENT,
   tenGod,
   yangRenOf,
@@ -106,8 +107,18 @@ export function relationSetForWriter(set: RelationSet): RelationSet {
       const { element: _el, ...rest } = r;
       return rest;
     }),
-    branches: set.branches.filter((r) => !isDirectionalRelation(r)),
+    // 地支的合（六合、半合、三合、拱）不论化的，去掉名义五行，只留论化的（actsAsElement）
+    branches: set.branches.filter((r) => !isDirectionalRelation(r)).map((r) => {
+      if (r.element === undefined || r.actsAsElement !== undefined) return r;
+      const { element: _el, ...rest } = r;
+      return rest;
+    }),
   };
+}
+
+/** 暗合去掉名义五行（暗合比照天干五合，不论化） */
+export function hiddenCombinesForWriter<T extends { stemPairs?: ReadonlyArray<{ element?: unknown }> }>(list: readonly T[] | undefined): T[] {
+  return (list ?? []).map((h) => (h.stemPairs ? { ...h, stemPairs: h.stemPairs.map((p) => { const { element: _el, ...rest } = p; return rest; }) } : h));
 }
 
 /** 自合去掉名义五行（合不论化） */
@@ -123,12 +134,13 @@ export function selfCombinesForWriter<T extends { element?: unknown }>(list: rea
  * 自合、天干五合的名义五行（合不论化），空亡（void 字段与「待」状态里的空亡：只作内部字段，不进成文输入）。
  */
 export function natalForWriter<T extends { relations: RelationSet }>(natal: T): T {
-  const src = natal as T & { void?: unknown; selfCombines?: ReadonlyArray<{ element?: unknown }>; pending?: ReadonlyArray<{ kind?: string }> };
+  const src = natal as T & { void?: unknown; selfCombines?: ReadonlyArray<{ element?: unknown }>; hiddenCombines?: ReadonlyArray<{ stemPairs?: ReadonlyArray<{ element?: unknown }> }>; pending?: ReadonlyArray<{ kind?: string }> };
   const { void: _void, ...rest } = src;
   return {
     ...rest,
     relations: relationSetForWriter(natal.relations),
     ...(src.selfCombines ? { selfCombines: selfCombinesForWriter(src.selfCombines) } : {}),
+    ...(src.hiddenCombines ? { hiddenCombines: hiddenCombinesForWriter(src.hiddenCombines) } : {}),
     ...(src.pending ? { pending: src.pending.filter((p) => p.kind !== "void") } : {}),
   } as unknown as T;
 }
@@ -166,7 +178,7 @@ function archedChar(a: string, b: string): string | null {
 /** 一条地支关系的简称（如「巳申合」「卯酉冲」「申亥穿（害）」「寅巳穿」「丑戌刑」；只有子未、申亥写「穿（害）」） */
 export function branchRelationLabelZh(r: BranchRelation): string {
   const chars = sortMembers(r.members).map((m) => m.char).join("");
-  // 1.11.0 起六合、三合按课程口径多数合而不化：只有论化的（actsAsElement）才在名称里带五行，免得读成化出某五行
+  // 1.11.0 起六合、三合按主体系取法多数合而不化：只有论化的（actsAsElement）才在名称里带五行，免得读成化出某五行
   const el = r.actsAsElement ? `（${r.actsAsElement}）` : "";
   switch (r.type) {
     case "sixCombine": return `${chars}合${el}`;
@@ -387,7 +399,13 @@ export function buildNatalStructure(chart: BaziChart): BaziNatalStructure {
   const balanced = natalBalancedRelations(chart);
   const isBalanced = (r: BranchRelation) => balanced.some((b) => b.type === r.type && r.members.length === 2
     && r.members.every((m) => m.position === b.a.position || m.position === b.b.position));
-  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && acting(r)).map((r) => {
+  // 原局酉戌「以水为先、火为隐患」：原局不穿（notMet），但要列出来写清隐患（站长定向）
+  const hiddenFire = (r: BranchRelation) => r.type === "harm" && r.conditionNote === YOU_XU_HIDDEN_FIRE_NOTE;
+  const br = (...types: BranchRelation["type"][]) => branches.filter((r) => types.indexOf(r.type) >= 0 && (acting(r) || hiddenFire(r))).map((r) => {
+    if (hiddenFire(r)) {
+      const row = relationRow(r, "branch");
+      return { ...row, labelZh: "酉戌相见", statusZh: "原局戌生酉", noteZh: "以水为先，原局不穿；火为隐患：大运流年火土到之年，戌变燥，转戌克酉（伤在酉）" };
+    }
     const row = relationRow(r, "branch");
     return isBalanced(r) ? { ...row, noteZh: row.noteZh ? `${row.noteZh}；${BALANCED_NOTE_ZH}` : BALANCED_NOTE_ZH } : row;
   });

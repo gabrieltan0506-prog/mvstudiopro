@@ -62,13 +62,13 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *   · 相破只有子卯、卯午两组（主体系）：子卯有条件，见 {@link BranchRelation.conditionStatus}；卯午 1.7.0 起相见即破；
  *   · 六穿：子未、丑午见面就穿；卯辰、申亥两字相邻（原局相邻柱）或运岁来字与原局字力量到位才穿，否则标条件不成立
  *     （notMet，effective = false）并写明原因（1.9.0 起，站长 2026-12-04 定案）；寅巳平常论木生火、寅为湿木才穿，
- *     酉戌分金水旺 / 火土燥 / 戌旁有水三种情况（1.11.0 起，站长 2026-12-06 按课程，见 {@link yinSiCondition}、{@link youXuCondition}）；
+ *     酉戌分金水旺 / 火土燥 / 戌旁有水三种情况（1.11.0 起，站长 2026-12-06 按主体系，见 {@link yinSiCondition}、{@link youXuCondition}）；
  *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（1.8.0 起缺省 anyTwo：三合局中任意两字即成拱，含运岁来的字；
  *     站长 2026-12-04 定案。旧的「相邻或都在旺点」保留为 adjacentOrWang 选项）。
  *   · 大运与流年（流月）之间干支不互相作用（1.8.0 起，站长 2026-12-04 定案），见 {@link RelationOptions.luckAnnualInteraction}。
  *   · 卯戌六合不论化、不改两字五行，只给出 {@link BranchRelation.combineEffect}（1.6.0 起，主体系，负责人确认）。
  *   · 合化按化出的五行看（1.7.0 起，站长 2026-12-04 定案）：带合化五行的合标 {@link BranchRelation.actsAsElement}，
- *     力量计入该五行一方；十神不改、原字不换。1.11.0 起只有化成的才标（三合中神在月时、卯戌卯弱、拱），见 {@link combineTransforms}。
+ *     力量计入该五行一方；十神不改、原字不换。1.11.0 起只有化成的才标（三合化成、卯戌卯弱），见 {@link combineTransforms}。
  *   · 卯午相见即破（1.7.0 起，站长 2026-12-04 定案），太寒、太多时破得重，见 {@link BranchRelation.severity}。
  * - common：引擎原有的通行口径（六破、子卯刑、辰午酉亥自刑、寅巳申 / 丑戌未 两两即刑、六害无条件），
  *   1.3.0 及以前的默认，显式传入仍可用。
@@ -462,7 +462,7 @@ export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]
  * mangpai 口径有条件相穿（主体系）：[可穿者, 被穿者, 条件说明]。
  * 方向按主体系：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
  * 1.9.0 起（站长 2026-12-04 定案）：卯辰、申亥按 {@link BRANCH_HARMS_ADJACENT_OR_FORCE} 判（两字相邻或力量到位才穿）；
- * 1.11.0 起（站长 2026-12-06 按课程）：寅巳见 {@link yinSiCondition}；酉戌见 {@link youXuCondition}（1.10.0 的「水有分量照穿」作废）。
+ * 1.11.0 起（站长 2026-12-06 按主体系）：寅巳见 {@link yinSiCondition}；酉戌见 {@link youXuCondition}（1.10.0 的「水有分量照穿」作废）。
  */
 export const BRANCH_HARMS_CONDITIONAL: ReadonlyArray<readonly [Branch, Branch, string]> = [
   ["寅", "巳", "平常论木生火、不穿；寅为湿木（旁有水）或木火极旺极燥才穿，巳不穿寅"],
@@ -516,28 +516,50 @@ export function natalWaterForceLo(pillars: readonly PositionedPillar[]): number 
   return best;
 }
 
-/** 酉戌相见论「火土燥、戌力大」时戌一方力量下界的门槛（地支本位权重口径：月 50、时 48、年 1、日 1） */
-export const YOU_XU_DRY_MIN = 40;
+/**
+ * 「旺点一级」的力量门槛（地支本位权重口径：月 50、时 48、年 1、日 1；下界达到此数＝该五行在月支或时支有分量）。
+ * 酉戌相见判「戌力大」「原局水旺」都用这一个量度（strength.branchPartyForce / natalWaterForceLo 的下界），不另立数字。
+ */
+export const WANG_POINT_FORCE = 40;
 
-/** 某地支旁边有没有水：原局相邻柱的地支是亥子，或本柱天干是壬癸；岁运来的字看原局有没有亥子 */
+/** 原局水旺：原局水方力量下界达到旺点一级（natalWaterForceLo，含合化为水的原局地支） */
+function natalWaterWang(pillars: readonly PositionedPillar[]): boolean {
+  return natalWaterForceLo(pillars) >= WANG_POINT_FORCE;
+}
+
+/**
+ * 戌旁有水：原局的戌看相邻柱地支是亥子、或本柱天干是壬癸；岁运来的戌看原局水旺不旺
+ * （站长：看戌旁有没有水、原局水旺不旺；原局只是有水而不旺的不算偏寒）。
+ */
 function waterBeside(p: PositionedPillar, pillars: readonly PositionedPillar[]): boolean {
   const natal = pillars.filter((q) => isNatalPosition(q.position));
-  if (!isNatalPosition(p.position)) return natal.some((q) => q.branch === "亥" || q.branch === "子");
+  if (!isNatalPosition(p.position)) return natalWaterWang(pillars);
   if (p.stem === "壬" || p.stem === "癸") return true;
   return natal.some((q) => q.position !== p.position && pillarDistance(p.position, q.position) === "adjacent" && (q.branch === "亥" || q.branch === "子"));
 }
 
-/** 岁运带火：当令的大运或流年地支是巳午（站长 2026-12-04：流年火旺则酉戌穿，伤在酉） */
-function externalFire(pillars: readonly PositionedPillar[]): boolean {
-  return pillars.some((q) => !isNatalPosition(q.position) && (q.branch === "巳" || q.branch === "午"));
+/**
+ * 岁运带火土（戌变燥）：当令的大运或流年地支是巳午未戌，或天干是丙丁；大运不当令的那一半不算。
+ * 同一层岁运带亥子（水年、水运）的不算——水旺的年份仍是戌生酉。
+ */
+function externalFireEarth(pillars: readonly PositionedPillar[]): boolean {
+  const ext = pillars.filter((q) => !isNatalPosition(q.position));
+  const water = ext.some((q) => branchActive(q) && (q.branch === "亥" || q.branch === "子"));
+  if (water) return false;
+  return ext.some((q) => (branchActive(q) && (q.branch === "巳" || q.branch === "午" || q.branch === "未" || q.branch === "戌")) || (stemActive(q) && (q.stem === "丙" || q.stem === "丁")));
 }
 
+/** 原局既燥、戌旁又有水（以水为先）时的说明：原局戌生酉，燥火是隐患 */
+export const YOU_XU_HIDDEN_FIRE_NOTE = "原局以水为先，戌生酉，不论穿；火为隐患：大运流年火土一到，戌变燥，转戌克酉（伤在酉）";
+
 /**
- * 酉戌相见（1.11.0 起，站长 2026-12-06 按课程分情况；1.10.0 的「盘里水有分量照穿」作废）：
+ * 酉戌相见（1.11.0 起，站长 2026-12-06 按主体系分情况；1.10.0 的「盘里水有分量照穿」作废）：
  * ① 金水很旺、酉强戌弱（酉一方力量明显强）→ 酉穿戌，灭戌中之火（伤在戌）；
- * ② 火土燥、戌力大（戌一方明显强且下界达到 {@link YOU_XU_DRY_MIN}，或岁运带火）且戌旁无水 → 戌克酉，按穿论、伤在酉（reverse）；
- * ③ 戌旁有水（相邻柱亥子、本柱壬癸；岁运来的戌看原局有没有水）且不燥 → 戌生酉，相生，不论穿（notMet）；
- * ④ 燥与有水同时成立，或力量比不出来 → 条件待判（pending）。
+ * ② 戌旁有水（见 waterBeside）：以水为先，戌生酉，不论穿（notMet）；原局本身又燥（戌力大）的，燥火写成隐患（{@link YOU_XU_HIDDEN_FIRE_NOTE}）；
+ *    这一年（这一段）岁运带火土（当令的巳午未戌、丙丁，且不是水年）→ 戌变燥，转戌克酉（holds，reverse，伤在酉）；
+ * ③ 戌旁无水、火土燥：戌一方明显强且下界达到旺点一级（{@link WANG_POINT_FORCE}），或岁运带火土 → 戌克酉，按穿论、伤在酉（reverse）；
+ * ④ 其余（力量比不出来、戌旁无水）→ 条件待判（pending）。
+ * 「贴身（相邻）的水火为先」只在「戌旁」的取法里体现（相邻柱、本柱天干），未再细分远近。
  * 力量按引擎口径：酉一方按金（strength.branchPartyForce），戌一方按库的本五行火（tombPartyForce），倍数 k 缺省 1.5。
  */
 export function youXuCondition(
@@ -548,17 +570,19 @@ export function youXuCondition(
   const r = compareForce(fy, fx, k);
   const range = `酉一方 ${fy.lo}–${fy.hi} 对 戌一方 ${fx.lo}–${fx.hi}`;
   if (r === "A") return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
-  // 「戌力大」要戌一方真有分量（下界达到旺点一级，地支本位口径：月 50、时 48），免得岁运来的酉本身不计分时一律被判成燥
-  const dry = (r === "B" && fx.lo >= YOU_XU_DRY_MIN) || externalFire(pillars);
+  const natalDry = r === "B" && fx.lo >= WANG_POINT_FORCE;
+  const fire = externalFireEarth(pillars);
   const wet = waterBeside(xu, pillars);
-  if (dry && wet) return { status: "pending", note: `条件待判：火土燥（${range}${externalFire(pillars) ? "，岁运带火" : ""}）而戌旁又有水，戌克酉与戌生酉两说并见` };
-  if (dry) return { status: "holds", reverse: true, note: `火土燥、戌力大（${range}${externalFire(pillars) ? "，岁运带火" : ""}），戌克酉，伤在酉` };
-  if (wet) return { status: "notMet", note: "戌旁有水，戌生酉，相生不论穿" };
+  if (wet) {
+    if (fire) return { status: "holds", reverse: true, note: `戌旁有水，原局戌生酉；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉（${range}）` };
+    return natalDry ? { status: "notMet", note: YOU_XU_HIDDEN_FIRE_NOTE } : { status: "notMet", note: "戌旁有水，戌生酉，相生不论穿" };
+  }
+  if (natalDry || fire) return { status: "holds", reverse: true, note: `火土燥、戌力大（${range}${fire ? "，岁运带火土" : ""}），戌克酉（论穿），伤在酉` };
   return { status: "pending", note: `条件待判：力量比不出来（${range}），戌旁无水` };
 }
 
 /**
- * 寅巳相见（1.11.0 起，站长 2026-12-06 按课程）：平常论木生火，不穿；原局水湿、寅为湿木（寅旁有水）才论穿（holds）。
+ * 寅巳相见（1.11.0 起，站长 2026-12-06 按主体系）：平常论木生火，不穿；原局水湿、寅为湿木（寅旁有水）才论穿（holds）。
  * 木火极旺极燥也论穿——门槛未定，不在此判（照不穿论，说明里写明）。大运与流年的字彼此不作用另由 markLuckFlow 处理。
  */
 export function yinSiCondition(yin: PositionedPillar, si: PositionedPillar, pillars: readonly PositionedPillar[]): { status: RelationConditionStatus; note: string } {
@@ -844,7 +868,7 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
           const adjOrForce = BRANCH_HARMS_ADJACENT_OR_FORCE.some(([p, q]) => p === x && q === y);
           const px = xFirst ? a : b;
           const py = xFirst ? b : a;
-          // 酉戌（站长 2026-12-06 按课程分情况，取代 1.10.0 的「水有分量照穿」）、寅巳（站长 2026-12-06 按课程）另判
+          // 酉戌（站长 2026-12-06 按主体系分情况，取代 1.10.0 的「水有分量照穿」）、寅巳（站长 2026-12-06 按主体系）另判
           const c: { status: RelationConditionStatus; note: string; reverse?: boolean } = x === "酉" && y === "戌" ? youXuCondition(px, py, pillars)
             : x === "寅" && y === "巳" ? yinSiCondition(px, py, pillars)
               : adjOrForce ? harmAdjacentOrForce(px, py, pillars) : { status: "pending" as const, note: `条件待判：${note}` };
@@ -922,7 +946,7 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
     // 运岁之间不互相作用（站长 2026-12-04 定案）：两两关系标不生效、不按合化论；拱与成局（三合 / 三会 / 三刑）不受影响
     if (!luckAnnual && markLuckFlow(r)) return r;
     if (markLuckHalf(r, opts.luckParts)) return r;
-    if (r.element && COMBINE_TYPES.indexOf(r.type) >= 0 && r.conditionStatus !== "notMet" && combineTransforms(r)) {
+    if (r.element && COMBINE_TYPES.indexOf(r.type) >= 0 && r.conditionStatus !== "notMet" && combineTransforms(r, pillars)) {
       r.actsAsElement = r.element;
     }
     return r;
@@ -983,21 +1007,46 @@ export function guardOfStem(pillars: readonly PositionedPillar[], at: { position
 
 
 /**
- * 合化的条件（1.11.0 起，站长 2026-12-06 晚裁定「六合、三合按课程口径」；按主体系取法）：
- * - 三合：中神（子午卯酉）在月支或时支（原局）才论化，化了按中神五行算力量；其余合而不化，各支照原五行生克。
- *   （「化神旺、无干扰」两项未编码。）
+ * 三合论化的条件（1.11.0 起，按主体系）：三字俱全；中神（子午卯酉）在原局月支（月令即旺），或在原局时支且月令旺相它
+ * （月支五行与中神同、或生中神）——化神旺；三字里的原局字没有被局外的原局地支六冲或见面就穿——无干扰。
+ * members：三合的三个字（可含运岁来的字）；pillars：参与检测的全部柱。
+ */
+export function tripleTransforms(members: ReadonlyArray<{ position: Position; char: string }>, pillars: readonly PositionedPillar[]): boolean {
+  const tri = BRANCH_TRIPLE_COMBINES.find(([x, y, z]) => [x, y, z].every((b) => members.some((m) => m.char === b)));
+  if (!tri) return false;
+  const [, midChar, , el] = tri;
+  const natal = pillars.filter((p) => isNatalPosition(p.position));
+  const mid = members.find((m) => m.char === midChar && (m.position === "month" || m.position === "hour"));
+  if (!mid) return false;
+  if (mid.position === "hour") {
+    const month = natal.find((p) => p.position === "month");
+    const me = month ? BRANCH_ELEMENT[month.branch] : null;
+    if (!me || !(me === el || GENERATES_OF[me] === el)) return false;
+  }
+  const inTri = (p: PositionedPillar) => members.some((m) => m.position === p.position);
+  for (const m of members) {
+    if (!isNatalPosition(m.position)) continue;
+    for (const o of natal) {
+      if (inTri(o)) continue;
+      const hit = BRANCH_CLASHES.some(([x, y]) => samePair(m.char as Branch, o.branch, x, y))
+        || BRANCH_HARMS_UNCONDITIONAL.some(([x, y]) => samePair(m.char as Branch, o.branch, x, y));
+      if (hit) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * 合化的条件（1.11.0 起，站长 2026-12-06 晚裁定「六合、三合按主体系取法」；按主体系取法）：
+ * - 三合：见 {@link tripleTransforms}（中神在月支、或在时支且月令旺相，三字不受冲穿干扰），化了按中神五行算力量；其余合而不化。
  * - 六合：一般合而不化（圆满、完整的得到，看力量对比）；只有卯戌合卯弱（fireBoost）论化火。
  *   巳申（申特旺、巳特弱时巳化金）、午未（午极旺、未极弱时化成灰）两种悬殊情形门槛未定，先不论化。
- * - 半合：不是合，不论化（寅午木生火、寅戌拱午等照生克与拱论）。
- * - 拱：拱出中神，照旧按拱出的五行看（拱不是化）。
+ * - 半合：不是合，不论化（寅午木生火等照生克论）。
+ * - 拱：不论化，照生克论（拱出中神另看拱的条件）。
  */
-export function combineTransforms(r: Pick<BranchRelation, "type" | "members" | "combineEffect">): boolean {
-  if (r.type === "archCombine") return true;
+export function combineTransforms(r: Pick<BranchRelation, "type" | "members" | "combineEffect">, pillars: readonly PositionedPillar[] = []): boolean {
   if (r.type === "sixCombine") return r.combineEffect === "fireBoost";
-  if (r.type === "tripleCombine") {
-    const mid = r.members[1];
-    return !!mid && (mid.position === "month" || mid.position === "hour");
-  }
+  if (r.type === "tripleCombine") return tripleTransforms(r.members, pillars);
   return false;
 }
 

@@ -8,7 +8,7 @@
  *     冲、刑：按引擎力量口径比来的字一方与原局那个字一方——来的字一方明显强 → 轻，照算并提醒；否则 → 受伤重
  *     （冲看力量：相当时互相耗，弱的一方受伤；刑一定有耗；食伤生财见冲则散）；
  *     穿的条件待判 → 待定；没有穿冲刑 → 算。
- * - 天干的食伤（如土日主见庚、辛）：与原局天干相冲（无合）→ 受伤重；与原局天干相合时看被合的是什么——
+ * - 天干的食伤（如土日主见庚、辛）：被原局天干冲克（无合）→ 受伤重；食伤是克的一方（如庚冲甲）→ 食伤不受伤，照算（被冲的字另读）；与原局天干相合时看被合的是什么——
  *     合的是官杀 → 算，而且一格两用（食伤合官，同时生财）；
  *     合的是印 → 不算（食伤被印合住，不去生财）；
  *   没有相合 → 算。
@@ -20,10 +20,11 @@
  *
  * 只做确定性识别，不含断语、不给年份吉凶。「算」只表示这一年有食伤生财这一路，得多少由上层另看。
  */
-import { BRANCH_ELEMENT, HIDDEN_STEMS, STEM_ELEMENT, generates, tenGod, type Branch, type Stem, type TenGod } from "./constants";
-import { isDirectionalRelation, isNatalPosition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
+import { BRANCH_ELEMENT, HIDDEN_STEMS, STEM_ELEMENT, controls, generates, tenGod, type Branch, type Stem, type TenGod } from "./constants";
+import { harmWordZh, isDirectionalRelation, isNatalPosition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
 import { branchPartyForce, compareForce } from "./strength";
 import type { HiddenCombine } from "./extras";
+import { isMonthAsLuckLayer } from "./balance";
 
 type NatalPos = "year" | "month" | "day" | "hour";
 const NATAL: readonly NatalPos[] = ["year", "month", "day", "hour"];
@@ -93,7 +94,7 @@ export function natalHasWealth(chart: { dayMaster: { stem: Stem }; pillars: Reco
  */
 export function foodWealthArrivals(
   chart: { dayMaster: { stem: Stem }; pillars: Record<NatalPos, { stem: Stem; branch: Branch }> },
-  y: { annual: { stem: Stem; branch: Branch }; luckLayers?: readonly PositionedPillar[]; relations: RelationSet; hiddenCombines?: readonly HiddenCombine[] },
+  y: { annual: { stem: Stem; branch: Branch }; luckLayers?: readonly PositionedPillar[]; relations: RelationSet; hiddenCombines?: readonly HiddenCombine[]; monthAsLuck?: unknown },
 ): FoodWealthArrival[] {
   if (!natalHasWealth(chart)) return [];
   const dm = chart.dayMaster.stem;
@@ -103,7 +104,7 @@ export function foodWealthArrivals(
     { layer: "annual", kind: "branch", char: y.annual.branch },
   ];
   for (const l of y.luckLayers ?? []) {
-    if (l.position !== "luck") continue;
+    if (l.position !== "luck" || isMonthAsLuckLayer(chart, y, l)) continue;
     if (l.only !== "branch" && !comers.some((c) => c.layer === "luck" && c.kind === "stem" && c.char === l.stem)) comers.push({ layer: "luck", kind: "stem", char: l.stem });
     if (l.only !== "stem" && !comers.some((c) => c.layer === "luck" && c.kind === "branch" && c.char === l.branch)) comers.push({ layer: "luck", kind: "branch", char: l.branch });
   }
@@ -149,11 +150,18 @@ export function foodWealthArrivals(
       if (clash && !seal && !officer) {
         const m = clash.members.find((x) => isNatalPosition(x.position))!;
         const p = { position: m.position as NatalPos, char: m.char, tenGod: godOfNatal(m.position, m.char, "stem") };
-        out.push({ ...base, status: "blocked", reason: "clashed", dualUse: false, hurt: "heavy", partner: p,
-          lineZh: `${who}到：与${at(p.position, p.char, "stem")}相冲，受伤重——这一路生财受伤重，留意破财` });
+        if (controls(STEM_ELEMENT[c.char as Stem], STEM_ELEMENT[m.char as Stem])) {
+          // 食伤是克的一方（如戊日主见庚，庚冲甲；站长定向按主体系：天干四冲就是克）：食伤本身不受伤，
+          // 不因此判食伤生财不成立；被冲那个字怎么读另见 combineReading.yearStemClashReadings
+          out.push({ ...base, status: "counts", reason: "clear", dualUse: false,
+            lineZh: `${who}到：去冲${at(p.position, p.char, "stem")}，食伤是克的一方、本身不受伤——算食伤生财` });
+        } else {
+          out.push({ ...base, status: "blocked", reason: "clashed", dualUse: false, hurt: "heavy", partner: p,
+            lineZh: `${who}到：被${at(p.position, p.char, "stem")}冲克，受伤重——这一路生财受伤重，留意破财` });
+        }
       } else if (seal) {
         out.push({ ...base, status: "blocked", reason: "combinedBySeal", dualUse: false, partner: seal,
-          lineZh: `${who}到：被${at(seal.position, seal.char, "stem")}（${seal.tenGod}）合住，食伤被印合住就不去生财——不算食伤生财` });
+          lineZh: `${who}到：被${at(seal.position, seal.char, "stem")}（${seal.tenGod}）合住，食伤被印合住，这一年这一路不去生财` });
       } else if (officer) {
         out.push({ ...base, status: "counts", reason: "combinesOfficer", dualUse: true, partner: officer,
           lineZh: `${who}到：合${at(officer.position, officer.char, "stem")}（${officer.tenGod}），食伤合官，同时生财，一格两用——算食伤生财` });
@@ -180,34 +188,43 @@ export function foodWealthArrivals(
     // 每条穿冲刑判轻重；有一条重就按重
     const hurts = [
       // 穿得轻（harmWeight = light）、穿太岁（流年支穿年支，力量小）都按轻
-      ...harms.map((r) => ({ r, word: "相穿", heavy: r.harmWeight !== "light" && r.taiSui !== "minor", reason: "harmed" as const })),
+      // 伤在来的食伤本身（如火土燥、戌克酉）：不套「穿太岁力量小」（那是太岁受穿轻）；戌克酉一律按受伤重
+      ...harms.map((r) => {
+        const selfHurt = r.to === c.layer;
+        const xuKeYou = selfHurt && c.char === "酉" && r.members.some((m) => m.char === "戌");
+        const partner = r.members.find((m) => isNatalPosition(m.position));
+        const word = xuKeYou ? `被${partner?.char ?? "戌"}克（火土燥，论穿）` : `相${harmWordZh(c.char, partner?.char ?? "")}`;
+        const heavy = xuKeYou ? true : selfHurt ? r.harmWeight !== "light" : r.harmWeight !== "light" && r.taiSui !== "minor";
+        return { r, word, heavy, reason: "harmed" as const };
+      }),
       ...clashes.map((r) => ({ r, word: r.type === "sixClash" ? "相冲" : "相刑", heavy: !comerStronger(c, r), reason: (r.type === "sixClash" ? "clashed" : "punished") as FoodWealthReason })),
     ];
     const heavy = hurts.find((h) => h.heavy);
     if (heavy) {
       const p = partnerOf(heavy.r);
+      const rel = heavy.word.startsWith("被") ? `${heavy.word}` : `与${at(p.position, p.char, "branch")}${heavy.word}`;
       out.push({ ...base, status: "blocked", reason: heavy.reason, dualUse: false, hurt: "heavy", partner: p,
-        lineZh: `${who}到：与${at(p.position, p.char, "branch")}${heavy.word}，受伤重——这一路生财受伤重，留意破财` });
+        lineZh: `${who}到：${rel}，受伤重——这一路生财受伤重，留意破财` });
     } else if (hurts.length) {
       const h = hurts[0]!;
       const p = partnerOf(h.r);
-      const lightZh = h.reason === "harmed" ? "穿得轻" : `${h.word.slice(1)}得轻（来的字一方力量明显大）`;
+      const lightZh = h.reason === "harmed" ? `${h.word.slice(1)}得轻` : `${h.word.slice(1)}得轻（来的字一方力量明显大）`;
       const reminderZh = `与${at(p.position, p.char, "branch")}${h.word}，${lightZh}，留意小波动`;
       out.push({ ...base, status: "counts", reason: "hurtLight", dualUse: false, hurt: "light", partner: p, reminderZh,
         lineZh: `${who}到：${reminderZh}——照算食伤生财` });
     } else if (harmPending) {
       const p = partnerOf(harmPending);
       out.push({ ...base, status: "undetermined", reason: "harmPending", dualUse: false, partner: p,
-        lineZh: `${who}到：与${at(p.position, p.char, "branch")}相穿的条件待判——算不算食伤生财待定` });
+        lineZh: `${who}到：与${at(p.position, p.char, "branch")}相穿的条件待判——食伤生财这一路待定` });
     } else if (hidden) {
       const m = hidden.members.find((x) => isNatalPosition(x.position))!;
       out.push({ ...base, status: "undetermined", reason: "otherRelation", dualUse: false,
         partner: { position: m.position as NatalPos, char: m.char, tenGod: godOfNatal(m.position, m.char, "branch") },
-        lineZh: `${who}到：与${at(m.position, m.char, "branch")}暗合——算不算食伤生财待定` });
+        lineZh: `${who}到：与${at(m.position, m.char, "branch")}暗合——食伤生财这一路待定` });
     } else if (sixCombine) {
       const p = partnerOf(sixCombine);
       out.push({ ...base, status: "undetermined", reason: "otherRelation", dualUse: false, partner: p,
-        lineZh: `${who}到：与${at(p.position, p.char, "branch")}${sixCombine.name}——算不算食伤生财待定` });
+        lineZh: `${who}到：与${at(p.position, p.char, "branch")}${sixCombine.name}——食伤生财这一路待定` });
     } else {
       out.push({ ...base, status: "counts", reason: "clear", dualUse: false, lineZh: `${who}到：没有被原局的字穿坏——算食伤生财` });
     }

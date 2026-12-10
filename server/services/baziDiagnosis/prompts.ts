@@ -5,7 +5,7 @@
  * 警示口径（站长原话）：soften 命中必须进 warnings，讲清哪方面、大约哪个时段、怎么防；措辞婉转，但不省略、不淡化。
  * 站长专属（adminOnly）命中只在「管理员本人 + includeAdminOnly」时才进输入与提示词；其余情况提示词里连这一段都没有。
  */
-import { fillVirtualLineZh, foodWealthArrivals, foodWealthLinesZh, yearBalanceTilts, yearStemCombineReadings, type BaziChart, type YearContext } from "../../../shared/bazi";
+import { fillVirtualLineZh, foodWealthArrivals, foodWealthLinesZh, yearBalanceTilts, yearStemClashReadings, yearStemCombineReadings, yearYouXuShiftLines, type BaziChart, type YearContext } from "../../../shared/bazi";
 import { BAZI_MARK_RULE_ZH } from "./marks";
 import { BAZI_SPAN_LABEL_ZH, BAZI_TOPIC_LABEL_ZH, type BaziChartSummary, type BaziSpan, type BaziTopic } from "../../../shared/baziDiagnosis";
 import type { BaziRuleHit } from "../../../shared/baziRules/types";
@@ -201,8 +201,11 @@ export function flowFactsOf(chart: BaziChart | undefined, topic: BaziTopic, y: Y
         ...yearStemCombineReadings(chart, y).map((r) => r.lineZh),
         ...foodWealthLinesZh(foodWealthArrivals(chart, y)),
       ] : []),
+      // 岁运食伤去冲原局官杀（食伤是克的一方）：事业、财运、感情都附
+      ...(["wealth", "career", "relationship"].indexOf(topic) >= 0 ? yearStemClashReadings(chart, y).map((r) => r.lineZh) : []),
       ...yearBalanceTilts(chart, y).map((t) => t.lineZh),
-      ...(y.fillVirtual ?? []).map(fillVirtualLineZh).filter((x): x is string => !!x),
+      ...yearYouXuShiftLines(chart, y),
+      ...(y.fillVirtual ?? []).map((f) => fillVirtualLineZh(f, y)).filter((x): x is string => !!x),
     ];
     return lines.length ? { flowFactsZh: lines.filter((x, i) => lines.indexOf(x) === i) } : {};
   } catch {

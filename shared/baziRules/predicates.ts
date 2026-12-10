@@ -1947,7 +1947,7 @@ const foodWealthArrival = def({
   }),
   evaluate: (ctx, a) => {
     if (!ctx.year) throw new BaziUndeterminedError("食伤生财的判定需要流年上下文");
-    const hits = foodWealthArrivals(ctx.chart, { annual: ctx.year.annual, luckLayers: luckLayersAt({ year: ctx.year }), relations: ctx.year.relations, hiddenCombines: ctx.year.hiddenCombines }).filter((x) =>
+    const hits = foodWealthArrivals(ctx.chart, { annual: ctx.year.annual, luckLayers: luckLayersAt({ year: ctx.year }), relations: ctx.year.relations, hiddenCombines: ctx.year.hiddenCombines, monthAsLuck: ctx.year.monthAsLuck }).filter((x) =>
       a.status.includes(x.status) && (!a.layers || a.layers.includes(x.layer)) && (!a.kinds || a.kinds.includes(x.kind))
       && (!a.reasons || a.reasons.includes(x.reason)) && (a.dualUse === undefined || a.dualUse === x.dualUse));
     return { ok: countCheck(hits.length, a.min, undefined), evidenceZh: hits.length ? hits.map((x) => x.lineZh) : ["未见所要求的食伤到位"] };

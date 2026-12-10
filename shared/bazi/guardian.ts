@@ -17,6 +17,7 @@
 import { HIDDEN_STEMS, STEM_ELEMENT, BRANCH_ELEMENT, controls, generates, tenGod, type Element, type Stem } from "./constants";
 import { STEM_COMBINES, guardOfStem, isNatalPosition, type PositionedPillar } from "./relations";
 import type { CombinedElement } from "./combineElements";
+import { selfCombineGainStems } from "./combineReading";
 import type { BaziChart } from "./chart";
 import { getTimingContext, type TimingOptions } from "./timing";
 
@@ -48,28 +49,25 @@ function nobleKindOf(dm: Stem, el: Element): NobleKind | null {
 }
 
 /**
- * 贵点组（不看有没有护神）。1.11.0 起合不论化，改取「自合得库」（站长 2026-12-07）：原局同柱自合，坐下被合住的藏干对日主是财或官杀、
- * 天干是自己这一边（日主、印、食伤）——天干直接得到坐下的财官，贵点取被合住的那个藏干（五行按字面，不论化）。
- * 印与食伤同柱自合（只讲贵气）这一类是否也算贵点、护神受伤应在何事，待裁定，暂不给。
+ * 贵点组（不看有没有护神）。1.11.0 起合不论化，改取「自合得库」（站长 2026-12-07）：原局同柱自合、天干是自己这一边（日主、印、食伤），
+ * 天干直接得到坐下地支所藏的全部财官（看全部藏干，不只看被合住的那一个；如甲日主见壬戌，得戌中戊（财）、辛（官））。
+ * 贵点按坐下所藏的每个财官各给一组（五行按字面，不论化）。坐下不藏财官的（如印与食伤自合，只讲贵气）是否也算贵点，待裁定，暂不给。
  */
 export function nobleCombinesOf(chart: Pick<BaziChart, "natal" | "dayMaster">): Array<{ noble: CombinedElement; nobleKind: NobleKind }> {
   const dm = chart.dayMaster.stem;
   const out: Array<{ noble: CombinedElement; nobleKind: NobleKind }> = [];
   for (const sc of chart.natal.selfCombines ?? []) {
     if (!isNatalPosition(sc.position) || sc.effective === false) continue;
-    const hg = tenGod(dm, sc.hiddenStem);
-    const kind: NobleKind | null = hg === "正财" || hg === "偏财" ? "财" : hg === "正官" || hg === "七杀" ? "官杀" : null;
-    if (!kind) continue;
-    const sg = sc.position === "day" ? null : tenGod(dm, sc.stem);
-    const own = sg === null || sg === "正印" || sg === "偏印" || sg === "食神" || sg === "伤官";
-    if (!own) continue;
-    out.push({
-      nobleKind: kind,
-      noble: {
-        source: "combine", via: "selfCombine", element: STEM_ELEMENT[sc.hiddenStem], positions: [sc.position], stems: [sc.stem, sc.hiddenStem],
-        labelZh: `${sc.ganzhi}自合（${sc.stem}合${sc.branch}中${sc.hiddenStem}，天干直接得到坐下的${kind === "财" ? "财" : "官"}）`,
-      },
-    });
+    const gains = selfCombineGainStems(dm, { position: sc.position, stem: sc.stem, branch: sc.branch });
+    for (const g of gains) {
+      out.push({
+        nobleKind: g.kind,
+        noble: {
+          source: "combine", via: "selfCombine", element: STEM_ELEMENT[g.stem], positions: [sc.position], stems: [sc.stem, g.stem],
+          labelZh: `${sc.ganzhi}自合（${sc.stem}合${sc.branch}，天干直接得到坐下的${g.stem}（${g.kind === "财" ? "财" : "官"}））`,
+        },
+      });
+    }
   }
   return out;
 }

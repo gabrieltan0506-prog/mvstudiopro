@@ -78,7 +78,7 @@ describe("原局结构表", () => {
     expect(s.groups.some((g) => g.key === "void")).toBe(false);
     expect(JSON.stringify(s)).not.toMatch(/空亡|落空|旬空|日空|年空/);
     expect(natalStructureLinesZh(s).join("\n")).not.toMatch(/空亡|落空/);
-    // 禄 = 同五行地支（含刃），戊己随火；阴干刃按逆行（癸刃在亥）；不是通行十干禄的注明按课程口径（站长 2026-12-04）
+    // 禄 = 同五行地支（含刃），戊己随火；阴干刃按逆行（癸刃在亥）；不是通行十干禄的注明按主体系取法（站长 2026-12-04）
     expect(groupOf(s, "luRen").rows.map((r) => [r.labelZh, r.membersZh, r.sideZh])).toEqual([
       ["戊见午 · 禄（午是戊之羊刃，按课程口径论禄）", "年干戊 · 年支午", "家外"],
       ["戊见午 · 羊刃", "年干戊 · 年支午", "家外"],
@@ -94,7 +94,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "selfCombine").rows[0]).toMatchObject({ membersZh: "年柱丙戌：干丙（火，偏财）合支中辛（金，正印；中气）", sideZh: "家外", distanceZh: "同柱" });
     expect(groupOf(s, "selfCombine").rows[1]).toMatchObject({ membersZh: "日柱壬午：干壬（水，日主）合支中丁（火，正财；本气）", sideZh: "家里", distanceZh: "同柱" });
     // 合不论化：自合写出什么合什么并带两字各自的五行与十神；备注写情意（坐下藏财官的另注天干直接得到），不写五合化出的五行
-    expect(groupOf(s, "selfCombine").rows.map((r) => r.noteZh)).toEqual(["财合印，合则有情", "身合财，合则有情；天干直接得到坐下的财，算轻松得财官"]);
+    expect(groupOf(s, "selfCombine").rows.map((r) => r.noteZh)).toEqual(["财合印，合则有情", "身合财，合则有情；天干直接得到坐下的丁（财）、己（官），算轻松得财官"]);
     expect(JSON.stringify(groupOf(s, "selfCombine"))).not.toMatch(/五合属|化[木火土金水]/);
     const pun = groupOf(s, "punishment").rows.map((r) => r.labelZh);
     expect(pun).toContain("戌丑未三刑");
@@ -104,7 +104,7 @@ describe("原局结构表", () => {
     expect(groupOf(s, "harm").rows.map((r) => [r.labelZh, r.distanceZh, r.statusZh])).toEqual([["丑午穿", "相邻", "生效"]]);
     expect(groupOf(s, "destruction").rows).toEqual([]);
     expect(groupOf(s, "hiddenCombine").rows).toEqual([]);
-    // 六合、半合按课程合而不化：名称不带五行（站长 2026-12-06 晚「六合、三合按课程口径」）
+    // 六合、半合按主体系合而不化：名称不带五行（站长 2026-12-06 晚「六合、三合按主体系取法」）
     expect(groupOf(s, "tripleCombine").rows.map((r) => r.labelZh)).toEqual(["戌午半合"]);
     expect(groupOf(s, "sixCombine").rows.map((r) => [r.labelZh, r.sideZh])).toEqual([["午未合", "家里"]]);
     expect(s.groups.some((g) => g.key === "directional")).toBe(false);

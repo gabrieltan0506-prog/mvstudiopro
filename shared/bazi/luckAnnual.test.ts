@@ -53,7 +53,7 @@ describe("大运与流年之间干支不互相作用", () => {
     expect([a.conditionStatus, a.effective, a.ineffectiveReason]).toEqual(["holds", true, undefined]);
     const tri = detectBranchRelations(natal("丁卯", "丁卯", "甲辰", "丁卯").concat([P("luck", "庚申"), P("annual", "壬子")]));
     expect(has(tri, "tripleCombine", "申子辰")!.effective).toBe(true);
-    // 中神子是流年来的，不在原局月支、时支：照列三合，合而不化（1.11.0 起按课程口径）
+    // 中神子是流年来的，不在原局月支、时支：照列三合，合而不化（1.11.0 起按主体系取法）
     expect(has(tri, "tripleCombine", "申子辰")!.actsAsElement).toBeUndefined();
     const half = has(tri, "halfCombine", "申子")!;
     expect([half.effective, half.ineffectiveReason]).toEqual([false, "luckAnnual"]);

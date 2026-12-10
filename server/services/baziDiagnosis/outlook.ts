@@ -5,7 +5,7 @@
  *   - N 步（step1–3）：当前这步大运起连续 N 步，每步分前后五年两段。
  * 断语只取大运层的命中（与原局命中作底）；模型不写任何具体年份、干支年月，服务期外的逐年逐月一律「续期后详析」（页尾固定说明）。
  */
-import { foodWealthArrivals, foodWealthLinesZh, yearBalanceTilts, yearStemCombineReadings, type BaziChart, type YearContext } from "../../../shared/bazi";
+import { foodWealthArrivals, foodWealthLinesZh, yearBalanceTilts, yearStemClashReadings, yearStemCombineReadings, yearYouXuShiftLines, type BaziChart, type YearContext } from "../../../shared/bazi";
 import {
   BAZI_OUTLOOK_SPAN_LABEL_ZH,
   BAZI_OUTLOOK_TITLE_ZH,
@@ -99,6 +99,8 @@ export function luckFactsOf(chart: BaziChart | undefined, years: readonly YearCo
       ...yearStemCombineReadings(chart, y).filter((x) => x.comer.position === "luck").map((x) => x.lineZh),
       ...foodWealthLinesZh(foodWealthArrivals(chart, y).filter((x) => x.layer === "luck")),
       ...yearBalanceTilts(chart, y, undefined, { luckOnly: true }).map((t) => t.lineZh),
+      ...yearStemClashReadings(chart, y).filter((x) => x.comer.position === "luck").map((x) => x.lineZh),
+      ...yearYouXuShiftLines(chart, y, { luckOnly: true }),
     ];
     return lines.length ? { luckFactsZh: lines.filter((x, i) => lines.indexOf(x) === i) } : {};
   } catch {

@@ -207,10 +207,39 @@ const FILL_POS_ZH: Record<string, string> = { year: "年", month: "月", day: "�
 /** 虚透旁注（站长 2026-12-07：讲到没有根、虚透时，旁边一律注明） */
 export const VIRTUAL_FILL_NOTE_ZH = "等大运或流年填实";
 
-/** 一条填实事件的说法：「流年支午到：时干丁原本虚透，这一年得禄填实」（实根被冲的候选不出说法，返回 null） */
-export function fillVirtualLineZh(f: FillVirtualEvent): string | null {
+/**
+ * 填实要过三关（站长 2026-12-06）：①来的字会不会被原局打掉；②帮的是谁；③同年原有承载有没有被冲、穿、刑。
+ * 这里判第一关：来的地支被原局地支六冲、相穿（成立）、六合或暗合住的，不算填实（返回原因）；
+ * 第二关由「得禄 / 得实根」本身满足（帮的就是这个干）；第三关属承载一节的逐年三关，这里不判，说法里提醒另看。
+ */
+export function fillVirtualBlockedBy(
+  f: FillVirtualEvent,
+  y: { relations: { branches: ReadonlyArray<{ type: string; effective?: boolean; conditionStatus?: string; members: ReadonlyArray<{ position: Position; char: string }> }> }; hiddenCombines?: ReadonlyArray<{ effective?: boolean; members: ReadonlyArray<{ position: Position; char: string }> }> },
+): string | null {
+  const natalPos = ["year", "month", "day", "hour"];
+  const hitsComer = (ms: ReadonlyArray<{ position: Position; char: string }>) => ms.length === 2 && ms.some((m) => m.position === f.by.position && m.char === f.by.char) && ms.some((m) => natalPos.indexOf(String(m.position)) >= 0);
+  const NAME: Record<string, string> = { sixClash: "冲", harm: "穿", sixCombine: "合住" };
+  for (const r of y.relations.branches) {
+    if (!NAME[r.type] || r.effective === false || r.conditionStatus === "notMet" || r.conditionStatus === "pending" || !hitsComer(r.members)) continue;
+    const o = r.members.find((m) => natalPos.indexOf(String(m.position)) >= 0)!;
+    return `被${FILL_POS_ZH[String(o.position)]}支${o.char}${NAME[r.type]}`;
+  }
+  for (const h of y.hiddenCombines ?? []) {
+    if (h.effective === false || !hitsComer(h.members)) continue;
+    const o = h.members.find((m) => natalPos.indexOf(String(m.position)) >= 0)!;
+    return `被${FILL_POS_ZH[String(o.position)]}支${o.char}暗合住`;
+  }
+  return null;
+}
+
+/**
+ * 一条填实事件的说法：「流年支午到：时干丁原本虚透，这一年得禄填实（同年承载另看有没有被冲穿刑）」；
+ * 来的字被原局打掉的（第一关不过）、实根被冲的候选，不出说法，返回 null。
+ */
+export function fillVirtualLineZh(f: FillVirtualEvent, y?: Parameters<typeof fillVirtualBlockedBy>[1]): string | null {
   if (f.type !== "fill") return null;
+  if (y && fillVirtualBlockedBy(f, y)) return null;
   const by = `${FILL_POS_ZH[f.by.position] ?? f.by.position}支${f.by.char}`;
   const at = `${FILL_POS_ZH[f.stemPosition] ?? f.stemPosition}干${f.stem}`;
-  return `${by}到：${at}原本虚透，这一年${f.via === "lu" ? "得禄" : "得实根"}填实`;
+  return `${by}到：${at}原本虚透，这一年${f.via === "lu" ? "得禄" : "得实根"}填实（同年承载另看有没有被冲穿刑）`;
 }

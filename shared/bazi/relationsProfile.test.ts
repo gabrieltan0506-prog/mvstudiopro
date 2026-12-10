@@ -198,7 +198,7 @@ describe("六穿 [V4]", () => {
       expect(near[0].conditionNote).toContain("相邻");
     }
   });
-  it("寅巳（1.11.0 起按课程）：平常论木生火、不穿；寅旁有水（湿木）才穿；巳不穿寅", () => {
+  it("寅巳（1.11.0 起按主体系）：平常论木生火、不穿；寅旁有水（湿木）才穿；巳不穿寅", () => {
     // 寅在月支、旁边年支子：湿木，寅穿巳（原局相邻）
     const wet = harm(detectBranchRelations(natal("庚子", "丙寅", "丁巳", "辛酉")));
     expect([wet[0]!.conditionStatus, wet[0]!.effective]).toEqual(["holds", true]);
