@@ -604,6 +604,36 @@ function externalFireEarth(pillars: readonly PositionedPillar[], self: Positione
     (branchActive(q) && (isFireBranch(q.branch) || q.branch === "未" || q.branch === "戌")) || (stemActive(q) && isFireStem(q.stem))));
 }
 
+/**
+ * 岁运火土、而且不带湿气（酉戌金水悬殊、金为主时用；依主体系口径）：在 {@link externalFireEarth} 的基础上，
+ * 岁运来的戌、未本柱天干是壬癸的（湿土，如壬戌）不当火土；
+ * 正在判的戌若是岁运来的（站长 2026-12-10 裁定）：本柱天干不是壬癸（甲戌、庚戌、戊戌、丙戌等）就是火土到，
+ * 与原局的戌这一年转戌克酉方向一致（同一年两个戌不出现相反方向）。
+ * 岁运有水（{@link externalWater}）的年份不论火土。
+ */
+function externalDryFireEarth(pillars: readonly PositionedPillar[], self: PositionedPillar): boolean {
+  if (externalWater(pillars)) return false;
+  if (!isNatalPosition(self.position)) return !(stemActive(self) && isWaterStem(self.stem));
+  return pillars.some((q) => !isNatalPosition(q.position) && q.position !== self.position && (
+    (branchActive(q) && (isFireBranch(q.branch) || ((q.branch === "未" || q.branch === "戌") && !(stemActive(q) && isWaterStem(q.stem)))))
+    || (stemActive(q) && isFireStem(q.stem))));
+}
+
+/**
+ * 金水悬殊靠的是不是水（站长 2026-12-10 裁定，依主体系口径）：原局月支或时支是亥、子（水在旺点），
+ * 或戌旁挨水（戌本柱天干壬癸，或相邻柱有子、亥、辰、壬、癸；岁运来的戌只看本柱天干）→ 靠水；否则靠金。
+ */
+function lopsidedByWater(xu: PositionedPillar, pillars: readonly PositionedPillar[]): string | null {
+  const waterWang = pillars.some((p) => isNatalPosition(p.position) && (p.position === "month" || p.position === "hour")
+    && branchActive(p) && (p.branch === "亥" || p.branch === "子"));
+  if (waterWang) return "水在旺点";
+  const near = besideChars(xu, pillars);
+  return near.stems.some(isWaterStem) || near.branches.some(isWaterBranch) ? "戌旁有水" : null;
+}
+
+/** 金水悬殊、金为主、原局水不旺时的隐患说法（原局酉穿戌；岁运火土到之年转戌克酉） */
+export const YOU_XU_METAL_HIDDEN_FIRE = "火为隐患：大运流年火土一到，戌变燥，转戌克酉（伤在酉）";
+
 /** 原局既燥、戌旁又有水（以水为先）时的说明：原局戌生酉，燥火是隐患 */
 export const YOU_XU_HIDDEN_FIRE_NOTE = "原局以水为先，戌生酉，不论穿；火为隐患：大运流年火土一到，戌变燥，转戌克酉（伤在酉）";
 /** 戌旁有水、不燥：戌生酉 */
@@ -612,6 +642,9 @@ export const YOU_XU_WET_NOTE = "戌旁有水，戌生酉，相生不论穿";
 /**
  * 酉戌相见（1.11.0 起，依主体系口径；1.10.0 的「盘里水有分量照穿」与水方门槛作废），由上往下判：
  * ① 金水悬殊：酉一方（金与原局的水）对戌一方（戌中之火与土）力量悬殊（{@link isLopsided}）→ 酉穿戌，灭戌中之火（伤在戌）；
+ *    站长 2026-12-10 裁定（依主体系口径）分开看：靠水（{@link lopsidedByWater}：水在月支或时支，或戌旁挨水）照旧酉穿戌；
+ *    靠金、原局水不旺的，岁运火土到（{@link externalDryFireEarth}）→ 戌变燥，转戌克酉（holds，reverse，伤在酉），
+ *    原局的戌本柱或相邻柱天干带丙丁（旁边挨火）的，原局就戌克酉（伤在酉）；其余原局的戌平时照酉穿戌，说明里带隐患（{@link YOU_XU_METAL_HIDDEN_FIRE}）；
  * ② 戌旁有水：本柱天干壬癸，或相邻柱有子、亥、辰、壬、癸（岁运来的戌只看本柱天干），或岁运有水（{@link externalWater}）
  *    → 以水为先，戌生酉，不论穿（notMet）；戌旁又挨火、或戌一方悬殊（原局既燥又有水）的，燥火写成隐患（{@link YOU_XU_HIDDEN_FIRE_NOTE}）；
  *    这一年（这一段）岁运带火土（{@link externalFireEarth}，不算正在判的戌自己）→ 戌变燥，转戌克酉（holds，reverse，伤在酉）；
@@ -629,7 +662,24 @@ export function youXuCondition(
   // 戌一方只计火（戌中之火的一党）与燥土未、戌
   const xuSide = sumParty(xu, tombPartyForce(xu, pillars, [you.position, ...wetEarth]), branchPartyForce(xu, "土", pillars, [you.position, ...wetEarth]), pillars);
   const range = `酉一方 ${youSide.lo}–${youSide.hi} 对 戌一方 ${xuSide.lo}–${xuSide.hi}`;
-  if (isLopsided(youSide, xuSide)) return { status: "holds", note: `金水旺、酉强戌弱（${range}），酉穿戌，灭戌中之火` };
+  if (isLopsided(youSide, xuSide)) {
+    // 站长 2026-12-10 裁定（依主体系口径）：金水悬殊要分开看靠水还是靠金
+    // 靠水（水在月支或时支，或戌旁挨水）：岁运火土年也照旧酉穿戌
+    const byWater = lopsidedByWater(xu, pillars);
+    if (byWater) return { status: "holds", note: `金水旺、酉强戌弱（${range}），水为主（${byWater}），酉穿戌，灭戌中之火` };
+    // 靠金、原局水不旺，原局的戌本柱或相邻柱天干带丙丁（旁边挨火）：戌克酉（论穿），伤在酉
+    if (isNatalPosition(xu.position) && besideChars(xu, pillars).stems.some(isFireStem)) {
+      return { status: "holds", reverse: true, note: `金水旺、酉强戌弱（${range}），金为主、水不旺；戌旁挨火，戌克酉（论穿），伤在酉` };
+    }
+    // 靠金、原局水不旺：岁运火土到（不带湿气），戌变燥，转戌克酉，伤在酉——与原局戌生酉「火为隐患」同一套写法
+    if (externalDryFireEarth(pillars, xu)) {
+      return { status: "holds", reverse: true, note: `金水旺、酉强戌弱（${range}），金为主、水不旺；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉` };
+    }
+    // 原局的戌：平时酉穿戌，火土年是隐患；岁运来的戌走到这里只剩水年（本柱壬癸已按靠水），照酉穿戌
+    return isNatalPosition(xu.position)
+      ? { status: "holds", note: `金水旺、酉强戌弱（${range}），金为主、水不旺，酉穿戌，灭戌中之火；${YOU_XU_METAL_HIDDEN_FIRE}` }
+      : { status: "holds", note: `金水旺、酉强戌弱（${range}），金为主、水不旺，酉穿戌，灭戌中之火` };
+  }
   const near = besideChars(xu, pillars);
   const wetBeside = near.stems.some(isWaterStem) || near.branches.some(isWaterBranch);
   const dry = near.stems.some(isFireStem) || near.branches.some(isFireBranch) || isLopsided(xuSide, youSide);

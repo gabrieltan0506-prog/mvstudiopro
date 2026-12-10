@@ -12,7 +12,7 @@
  * - 起运之前以月柱当大运时（YearContext.monthAsLuck），大运层就是原局月柱本身，不再当作「来的字」重复添力。
  */
 import { BRANCH_ELEMENT, STEM_ELEMENT, generates, type Branch, type Element, type Stem } from "./constants";
-import { YOU_XU_HIDDEN_FIRE_NOTE, YOU_XU_WET_NOTE, harmWordZh, isNatalPosition, youXuCondition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
+import { YOU_XU_HIDDEN_FIRE_NOTE, YOU_XU_METAL_HIDDEN_FIRE, YOU_XU_WET_NOTE, branchActive, harmWordZh, isNatalPosition, youXuCondition, type BranchRelation, type Position, type PositionedPillar, type RelationSet } from "./relations";
 import { TOMB_MAIN_ELEMENT, branchPartyForce, compareForce } from "./strength";
 
 type NatalPos = "year" | "month" | "day" | "hour";
@@ -132,6 +132,7 @@ export function yearBalanceTilts(
 /**
  * 原局酉戌戌旁有水（含「以水为先、火为隐患」，站长定向，按主体系）：原局戌生酉；这一年（这一段）大运流年火土一到、戌变燥，
  * 就转为戌克酉（伤在酉）。逐年代入当令的大运与流年重判，转了的那一年出一行；水年、没有火土的年份不出。
+ * 站长 2026-12-10 裁定：原局金水悬殊而靠金、水不旺（平时酉穿戌）的，火土年同样转戌克酉，照这一套出行。
  */
 export function yearYouXuShiftLines(
   chart: { pillars: Record<NatalPos, { stem: Stem; branch: Branch }>; natal: { relations: Pick<RelationSet, "branches"> } },
@@ -146,13 +147,16 @@ export function yearYouXuShiftLines(
   if (!ext.length) return [];
   const out: string[] = [];
   for (const r of chart.natal.relations.branches) {
-    if (r.type !== "harm" || (r.conditionNote !== YOU_XU_HIDDEN_FIRE_NOTE && r.conditionNote !== YOU_XU_WET_NOTE) || r.members.length !== 2) continue;
+    // 金水悬殊、金为主（站长 2026-12-10 裁定）：原局酉穿戌，火土年转戌克酉
+    const metal = r.type === "harm" && r.conditionStatus === "holds" && !!r.conditionNote?.endsWith(YOU_XU_METAL_HIDDEN_FIRE);
+    if (r.type !== "harm" || (!metal && r.conditionNote !== YOU_XU_HIDDEN_FIRE_NOTE && r.conditionNote !== YOU_XU_WET_NOTE) || r.members.length !== 2) continue;
     const you = natal.find((p) => r.members.some((m) => m.position === p.position && m.char === "酉" && p.branch === "酉"));
     const xu = natal.find((p) => r.members.some((m) => m.position === p.position && m.char === "戌" && p.branch === "戌"));
     if (!you || !xu) continue;
-    const c = youXuCondition(you, xu, natal.concat(ext));
+    // 与 detectBranchRelations 一致：只有天干当令的那一半（大运前五年）不参与地支酉戌判定
+    const c = youXuCondition(you, xu, natal.concat(ext).filter(branchActive));
     if (c.status !== "holds" || !c.reverse) continue;
-    out.push(`原局${POS_ZH[you.position]}支酉、${POS_ZH[xu.position]}支戌：平时戌旁有水，戌生酉；${opts.luckOnly ? "这一段" : "这一年"}火土到，戌变燥，转戌克酉，伤在酉，要留意`);
+    out.push(`原局${POS_ZH[you.position]}支酉、${POS_ZH[xu.position]}支戌：${metal ? "金为主、水不旺，平时酉穿戌" : "平时戌旁有水，戌生酉"}；${opts.luckOnly ? "这一段" : "这一年"}火土到，戌变燥，转戌克酉，伤在酉，要留意`);
   }
   return out;
 }
