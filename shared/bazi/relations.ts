@@ -606,12 +606,14 @@ function externalFireEarth(pillars: readonly PositionedPillar[], self: Positione
 
 /**
  * 岁运火土、而且不带湿气（酉戌金水悬殊、金为主时用；依主体系口径）：在 {@link externalFireEarth} 的基础上，
- * 岁运来的戌、未本柱天干是壬癸的（湿土，如壬戌）不当火土；正在判的戌若是岁运来的，本柱天干丙丁（如丙戌）就是火土到。
+ * 岁运来的戌、未本柱天干是壬癸的（湿土，如壬戌）不当火土；
+ * 正在判的戌若是岁运来的（站长 2026-12-10 裁定）：本柱天干不是壬癸（甲戌、庚戌、戊戌、丙戌等）就是火土到，
+ * 与原局的戌这一年转戌克酉方向一致（同一年两个戌不出现相反方向）。
  * 岁运有水（{@link externalWater}）的年份不论火土。
  */
 function externalDryFireEarth(pillars: readonly PositionedPillar[], self: PositionedPillar): boolean {
   if (externalWater(pillars)) return false;
-  if (!isNatalPosition(self.position) && stemActive(self) && isFireStem(self.stem)) return true;
+  if (!isNatalPosition(self.position)) return !(stemActive(self) && isWaterStem(self.stem));
   return pillars.some((q) => !isNatalPosition(q.position) && q.position !== self.position && (
     (branchActive(q) && (isFireBranch(q.branch) || ((q.branch === "未" || q.branch === "戌") && !(stemActive(q) && isWaterStem(q.stem)))))
     || (stemActive(q) && isFireStem(q.stem))));
@@ -673,7 +675,7 @@ export function youXuCondition(
     if (externalDryFireEarth(pillars, xu)) {
       return { status: "holds", reverse: true, note: `金水旺、酉强戌弱（${range}），金为主、水不旺；岁运火土到，戌变燥，转戌克酉（论穿），伤在酉` };
     }
-    // 原局的戌：平时酉穿戌，火土年是隐患；岁运来的戌（本柱不带火）照酉穿戌
+    // 原局的戌：平时酉穿戌，火土年是隐患；岁运来的戌走到这里只剩水年（本柱壬癸已按靠水），照酉穿戌
     return isNatalPosition(xu.position)
       ? { status: "holds", note: `金水旺、酉强戌弱（${range}），金为主、水不旺，酉穿戌，灭戌中之火；${YOU_XU_METAL_HIDDEN_FIRE}` }
       : { status: "holds", note: `金水旺、酉强戌弱（${range}），金为主、水不旺，酉穿戌，灭戌中之火` };

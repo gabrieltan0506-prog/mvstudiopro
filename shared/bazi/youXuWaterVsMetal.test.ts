@@ -96,6 +96,45 @@ describe("金水悬殊靠金、原局水不旺", () => {
   });
 });
 
+describe("岁运来的戌与酉配对（站长 2026-12-10 裁定：本柱天干不是壬癸的，靠金盘判戌克酉）", () => {
+  const C = chartOf(METAL_GZ as [string, string, string, string], "male");
+  it("靠金盘 2030 庚戌年：各年关系里流年的戌克酉，原局的戌这一年也转戌克酉，逐年行写戌克酉", () => {
+    const y = yearOf(C, 2030, null, "庚戌");
+    // 各年关系只列跨层的一对（原局酉、流年戌）
+    const annualXu = y.relations.branches.find((r) => r.type === "harm" && r.members.some((m) => m.char === "酉") && r.members.some((m) => m.position === "annual" && m.char === "戌"))!;
+    expect([annualXu.conditionStatus, annualXu.from, annualXu.to]).toEqual(["holds", "annual", "month"]);
+    expect(annualXu.conditionNote).toContain("戌克酉");
+    const natalXu = youXu([...METAL, P("annual", "庚戌")], "day");
+    expect([natalXu.conditionStatus, natalXu.from, natalXu.to]).toEqual(["holds", "day", "month"]);
+    expect(yearYouXuShiftLines(C, y)).toEqual(["原局月支酉、日支戌：金为主、水不旺，平时酉穿戌；这一年火土到，戌变燥，转戌克酉，伤在酉，要留意"]);
+  });
+  it("甲戌、戊戌年同样戌克酉；庚子大运（水运）里的庚戌年不转", () => {
+    for (const gz of ["甲戌", "戊戌"]) {
+      expect(youXu([...METAL, P("annual", gz)], "annual").from).toBe("annual");
+    }
+    const r = youXu([...METAL, P("luck", "庚子"), P("annual", "庚戌")], "annual");
+    expect([r.conditionStatus, r.from, r.to]).toEqual(["holds", "month", "annual"]);
+  });
+  it("壬戌年：原局的戌与流年的戌都酉穿戌，逐年不出行", () => {
+    const y = yearOf(C, 2042, null, "壬戌");
+    const annualXu = y.relations.branches.find((r) => r.type === "harm" && r.members.some((m) => m.char === "酉") && r.members.some((m) => m.position === "annual" && m.char === "戌"))!;
+    expect([annualXu.conditionStatus, annualXu.from, annualXu.to]).toEqual(["holds", "month", "annual"]);
+    const natalXu = youXu([...METAL, P("annual", "壬戌")], "day");
+    expect([natalXu.from, natalXu.to]).toEqual(["month", "day"]);
+    expect(yearYouXuShiftLines(C, y)).toEqual([]);
+  });
+  it("靠水盘庚戌年：维持酉穿戌，逐年不出行", () => {
+    const W = chartOf(WATER_GZ as [string, string, string, string], "male");
+    const y = yearOf(W, 2030, null, "庚戌");
+    const annualXu = y.relations.branches.find((r) => r.type === "harm" && r.members.some((m) => m.char === "酉") && r.members.some((m) => m.position === "annual" && m.char === "戌"))!;
+    expect([annualXu.conditionStatus, annualXu.from, annualXu.to]).toEqual(["holds", "month", "annual"]);
+    expect(annualXu.conditionNote).toContain("酉穿戌");
+    const natalXu = youXu([...natal(...WATER_GZ), P("annual", "庚戌")], "day");
+    expect([natalXu.from, natalXu.to]).toEqual(["month", "day"]);
+    expect(yearYouXuShiftLines(W, y)).toEqual([]);
+  });
+});
+
 describe("结构表与逐年说法", () => {
   const C = chartOf(METAL_GZ as [string, string, string, string], "male");
   it("结构表写原局酉穿戌与火为隐患", () => {
