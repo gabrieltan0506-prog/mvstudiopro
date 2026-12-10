@@ -1,9 +1,9 @@
 {
-  "id": "hehun-cover-1210b",
+  "id": "bazi-rules-v6-1210",
   "action": "start",
-  "script": "probes/bazi-cover/entry.mts",
+  "script": "probes/bazi-rules-upload/entry.mts",
   "machine": "7812595b294778",
-  "config": { "mode": "generate", "runId": "hehun-cover-1210b" },
-  "inputs": [{ "ref": "inputs/hehun-cover-1210b/items.json", "name": "items.json" }],
+  "config": { "sha256": "5c8f08da77a78a9e2eb84eec0f7f3c007ea6337c2a9131b77b652a7cd811a8b9", "versionName": "rules-2026-12-10-v6.json" },
+  "inputs": [{ "ref": "inputs/bazi-rules-v6-1210/rules-v6", "name": "rules.json" }],
   "collect": ["result.json"]
 }
