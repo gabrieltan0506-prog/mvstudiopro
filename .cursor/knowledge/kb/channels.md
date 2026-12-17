@@ -147,6 +147,14 @@
 - **恢复与防双烧**：实际通道写回引擎，崩溃恢复用 `pinChannel` 锁定；`auto+句柄` 先归位后轮询；立即成功后的镜像失败保持 running 等待重取；结果未知进入 `reconcile_manual`。下单闸按本单参考轨资格判断，避免先扣费再发现全链不可用。
 - **验证边界**：#1308 合并前 TypeScript、2766 项全量测试与两类构建通过；Wan 的 OpenRouter/EvoLink 首单、HappyHorse 的 EvoLink/WaveSpeed 首单及多图 r2v 首单均未实弹，未做线上真跑。
 
+### 站长调研检索：Hydrogen 联网搜索的自由提问入口（2026-12-17）
+- 站长令：联网搜索一律调用 Gemini Hydrogen（Vertex 的 Google 搜索接地，站长每月有免费检索额度）。此前 Hydrogen 检索只绑在图文手册联网核实链里，没有自由提问入口；创作顾问问答的联网摘要走的是另一条（`platformSkillQa`，800 字摘要、28 秒上限）。
+- 入口：tRPC `adminResearch.start`（发起即回编号）与 `adminResearch.get`（轮询）；只限 `role=admin`，监管角色也不可用。服务在 `server/services/adminResearchSearch.ts`。
+- 只打 `gemini-4-hydrogen`：不落 Neon / Carbon，不换通道，不重试；失败如实报。同时在途上限 6，超出回 TOO_MANY_REQUESTS，由发起方排队。
+- 落档在主桶 `admin-research/<编号>/`：`request.json` → `raw.json`（上游原文，任何状态码，先于解析写入）→ `parsed.json`（结论、实际检索词、网页来源、用量）或 `error.json`。四类对象互不覆盖，服务不提供删除。
+- 任务在进程内后台执行：部署或重启会丢在途任务，轮询在 10 分钟后报 `lost`，需重新提问。
+- 检索次数按 `parsed.json` 的 `searchQueries` 条数自行统计；服务端没有月度计数与上限（站长 12-17 裁定不设上限）。
+
 ## 铁律
 - 媒体进系统标准通道 = **GCS/Fly 签名 URL**，不走 base64 传媒体；base64 只允许作脚本/剪贴板兜底传输，用即说明（P0-7）。
 - 前台零技术泄漏：模型名/供应商名/部署平台一律不出现在用户可见文案。

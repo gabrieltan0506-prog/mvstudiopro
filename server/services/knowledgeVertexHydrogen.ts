@@ -87,6 +87,10 @@ const realDeps = (): Deps => ({
   },
 });
 
+/** 调用依赖对外可注入：需要在解析前先落档原始回包的调用方（站长调研检索）包一层 fetch 即可，不改调用函数。 */
+export type KnowledgeHydrogenDeps = Deps;
+export const knowledgeHydrogenRealDeps = realDeps;
+
 export function knowledgeHydrogenConfigured(env: Record<string, string | undefined> = process.env): boolean {
   return Boolean(String(env.VERTEX_PROJECT_ID || "").trim());
 }
