@@ -4,8 +4,10 @@ import { knowledgeImageMayRetry } from "@shared/knowledgeImageRetry";
  * 出图失败分类（D3 2026-11-19）。原「首错停领新页」是为了通道/凭证/模型授权/额度/配置错时不再成批烧钱；
  * 现只对能证明整批都会失败、或结果未知（可能已照扣）的错误停领新页，单页失败继续派发其余页。
  * - batch_fatal：鉴权/密钥/权限（401/403）、模型或档位未授权/不存在、额度与积分不足、通道未配置、页面已离开/已取消。
- * - unknown：请求已发出但无确定结果（对账/待核实）。上游可能已照扣：同样停领新页（存储写失败、上游 5xx/超时等系统性故障会让后续每页都成为
- *   「已付费、结果丢失」），本页本批只派发一次、不重买；恢复时仍由 inspectKnowledgeIllustrationRetry 拒绝重买。
+ * - unknown：请求已发出但无确定结果（对账/待核实）。上游可能已照扣，本页本批只派发一次、不重买；恢复时仍由 inspectKnowledgeIllustrationRetry 拒绝重买。
+ *   停领新页只针对系统性故障（存储写失败、上游 5xx/超时会让后续每页都成为「已付费、结果丢失」）：本批尚无成功页时首个未知即停；
+ *   已有成功页时，单独一页未知不停批，累计到 KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT 页才停（2026-12-17：48 页手册第 7 页偶发未知，
+ *   其余 41 页全部成功，却有 6 页从未派发）。
  * - page：其余单页失败（审核拒绝、上游 4xx 已回落仍失败等）。
  * 先判 batch_fatal（错误正文可能同时带「已转对账」说明）；只看最终错误：剥掉服务端追加的「── log ──」尾巴与整链错误内嵌的「执行日志:」
  * （日志含已回落成功的另一通道错误与书名等页面文字，不能据此停批）。服务端追加在日志之后的「已转人工对账」说明是结果未知的权威标记，按全文判。
@@ -70,9 +72,13 @@ export class KnowledgeIllustrationBatchError extends Error {
   }
 }
 
+/** 已有成功页时，结果未知累计到这个页数才判为系统性故障并停领新页；尚无成功页时首个未知即停。 */
+export const KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT = 2;
+
 /**
  * 单页失败不停批：其余页照常派发，每页只派发一次（失败/未知页本批不重买）。
- * batch_fatal 或结果未知（可能已照扣）才停领新页；用户停止（active=false）同样只停新领取。已领取任务必须收妥，调用方才能停止缺图等待并解锁。
+ * batch_fatal 或系统性的结果未知（见 KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT）才停领新页；偶发的单页未知只挂起该页，其余页照常派发。
+ * 用户停止（active=false）同样只停新领取。已领取任务必须收妥，调用方才能停止缺图等待并解锁。
  * 全部成功返回汇总；有页失败或因整批错误未派发时抛 KnowledgeIllustrationBatchError（cause = 首个整批错误，否则首个失败）。
  * 用户停止而无失败时照旧正常返回（由调用方按已出页数报「已停止」）。
  */
@@ -82,7 +88,7 @@ export async function runKnowledgeIllustrationBatch(options: {
   active: () => boolean;
   execute: (index: number, lane: number) => Promise<void>;
 }): Promise<KnowledgeIllustrationBatchSummary> {
-  let next = 0, succeeded = 0;
+  let next = 0, succeeded = 0, unknownCount = 0;
   let fatal: { index: number; error: unknown } | undefined;
   let unknownHalt: { index: number; error: unknown } | undefined;
   let inactive = false;
@@ -98,7 +104,11 @@ export async function runKnowledgeIllustrationBatch(options: {
         const kind = classifyKnowledgeIllustrationFailure(error);
         failures.push({ index, kind, error });
         if (kind === "batch_fatal" && !fatal) fatal = { index, error };
-        if (kind === "unknown" && !unknownHalt) unknownHalt = { index, error };
+        if (kind === "unknown") {
+          unknownCount += 1;
+          // 尚无成功页：分不清偶发还是系统性故障，首个未知即停；已有成功页：累计到阈值才停。
+          if (!unknownHalt && (succeeded === 0 || unknownCount >= KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT)) unknownHalt = { index, error };
+        }
       }
     }
   });

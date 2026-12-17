@@ -1,7 +1,8 @@
 import { TRPCClientError } from '@trpc/client';
 import { describe, it, expect } from "vitest";
-import { readKnowledgeIllustrationTerminal, knowledgeIllustrationRun, knowledgeIllustrationJobId, runKnowledgeIllustrationBatch, classifyKnowledgeIllustrationFailure, KnowledgeIllustrationBatchError, inspectKnowledgeIllustrationRetry } from "./knowledgeIllustrationRun";
+import { readKnowledgeIllustrationTerminal, knowledgeIllustrationRun, knowledgeIllustrationJobId, runKnowledgeIllustrationBatch, classifyKnowledgeIllustrationFailure, KnowledgeIllustrationBatchError, inspectKnowledgeIllustrationRetry, KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT } from "./knowledgeIllustrationRun";
 import { knowledgeCardPageJobId } from "../../../server/jobs/knowledgeCardPageTask";
+import { knowledgeIllustrationBatchCounts, knowledgeIllustrationBatchUserMessage } from "./knowledgeIllustrationBatchCounts";
 describe("同步图片等待与真实任务身份", () => {
   it("预分配图片ID与服务端实际reserve使用的ID完全相同", async () => {
     const requestId = "12345678-1234-4123-8123-123456789abc";
@@ -122,6 +123,42 @@ describe("图片并发批次收口", () => {
     }).then(() => null, e => e);
     expect(dispatched).toBeLessThanOrEqual(2);
     expect(error.summary).toMatchObject({ unknown: dispatched, notDispatched: 20 - dispatched, stoppedBy: "unknown" });
+  });
+
+  it("回归 2026-12-17：48 页手册并发 32，已有成功页后第 7 页偶发结果未知——只挂起该页，其余页全部派发", async () => {
+    const unknown = Object.assign(new Error("图片提交或保存结果尚未确认，请恢复原任务核对"), { kind: "unknown" });
+    const calls: number[] = [];
+    const error = await runKnowledgeIllustrationBatch({ count: 48, concurrency: 32, active: () => true,
+      execute: async index => {
+        calls.push(index);
+        // 第 7 页（index 6）晚于其他在途页回报，模拟先有成功页、再出现一页未知。
+        if (index === 6) { await new Promise(r => setTimeout(r, 5)); throw unknown; }
+      },
+    }).then(() => null, e => e);
+    expect(error).toBeInstanceOf(KnowledgeIllustrationBatchError);
+    expect(calls.slice().sort((a, b) => a - b)).toEqual(Array.from({ length: 48 }, (_, i) => i)); // 每页恰好派发一次
+    expect(error.cause).toBe(unknown);
+    expect(error.summary).toMatchObject({ total: 48, dispatched: 48, succeeded: 47, failed: 0, unknown: 1, notDispatched: 0, stoppedBy: null });
+    expect(error.summary.failures.map((f: any) => [f.index, f.kind])).toEqual([[6, "unknown"]]);
+    expect(error.message).not.toContain("已停止派发新页");
+    expect(error.message).toContain("1 页结果待核实，不会自动重新购买");
+    // 用户可见句（useKnowledgeCardRender 失败分支）：不报「已停止派发新页」，如实报完成页数与待核实页。
+    expect(knowledgeIllustrationBatchUserMessage(knowledgeIllustrationBatchCounts(error)!))
+      .toBe("配图未全部完成：已完成 47 页（按已成功页计费），1 页结果待核实（不会自动重新购买）");
+  });
+
+  it("已有成功页后，结果未知累计到阈值（系统性故障）仍停领新页，未知页本批不重买", async () => {
+    expect(KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT).toBe(2);
+    const calls: number[] = [];
+    const error = await runKnowledgeIllustrationBatch({ count: 12, concurrency: 1, active: () => true,
+      execute: async index => {
+        calls.push(index);
+        if (index === 1 || index === 3) throw Object.assign(new Error("图片提交或保存结果尚未确认，请恢复原任务核对"), { kind: "unknown" });
+      },
+    }).then(() => null, e => e);
+    expect(calls).toEqual([0, 1, 2, 3]); // 第一页未知后继续，第二页未知即停
+    expect(error.summary).toMatchObject({ dispatched: 4, succeeded: 2, unknown: 2, notDispatched: 8, stoppedBy: "unknown" });
+    expect(error.message).toContain("配图已停止派发新页");
   });
 
   it("全部成功才正常返回，计数如实", async () => {
