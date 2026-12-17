@@ -1,8 +1,5 @@
 {
-  "id": "inflight-check-1210f",
-  "action": "start",
-  "script": "probes/inflight-check/entry.mts",
-  "machine": "7812595b294778",
-  "config": { "runId": "inflight-check-1210f" },
-  "collect": ["result.json"]
+  "id": "bazi-keygen-1218a",
+  "action": "keygen",
+  "machine": "7812595b294778"
 }
