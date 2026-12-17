@@ -47,6 +47,7 @@ import {
   resolvePlatformSkillQaGeminiModel,
   PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS,
   PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS,
+  PLATFORM_SKILL_QA_WEB_EVIDENCE_THINKING_LEVEL,
   type PlatformSkillQaWebEvidenceDeps,
 } from "./platformSkillQa";
 import type { ManhuaCreativeAdvisorContext } from "../../shared/manhuaCreativeAdvisor";
@@ -299,7 +300,7 @@ describe("1110 联网摘要通道合规：Vertex → EvoLink 两跳，模型不�
     expect(skip.deps.available).not.toHaveBeenCalled();
   });
 
-  it("站长 2026-12-17 Q4：联网摘要总时限约 60 秒（原 28 秒）、输出上限 16384（原 4096），思考档位仍 HIGH", async () => {
+  it("站长 2026-12-17 Q4：联网摘要总时限约 60 秒（原 28 秒）、输出上限 16384（原 4096）；同日探针后思考档位改 MEDIUM", async () => {
     expect(PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS).toBe(60_000);
     expect(PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS).toBe(16_384);
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
@@ -309,7 +310,8 @@ describe("1110 联网摘要通道合规：Vertex → EvoLink 两跳，模型不�
       expect(timeoutSpy).toHaveBeenCalledWith(60_000);
       const [, body] = vi.mocked(deps.post).mock.calls[0]!;
       expect((body as any).generationConfig.maxOutputTokens).toBe(16_384);
-      expect((body as any).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "HIGH" });
+      expect(PLATFORM_SKILL_QA_WEB_EVIDENCE_THINKING_LEVEL).toBe("MEDIUM");
+      expect((body as any).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MEDIUM" });
       // 落档的请求体与实际送出的一致
       expect(Array.from(saved.values())[0].body.generationConfig.maxOutputTokens).toBe(16_384);
     } finally {

@@ -720,11 +720,16 @@ const WEB_EVIDENCE_TASK_INSTRUCTION = `你是调研助手。请针对用户问�
 4. 全文控制在 800 字以内。`;
 /**
  * 两跳共用的总时限，超时即放弃联网摘要（返回空串，主问答照常）。
- * 站长 2026-12-17 Q4：缺省模型改 Hydrogen（思考 HIGH + 接地检索较慢），由原 28 秒放宽到 60 秒。
+ * 站长 2026-12-17 Q4：缺省模型改 Hydrogen（思考 + 接地检索较慢），由原 28 秒放宽到 60 秒。
  */
 export const PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS = 60_000;
-/** 站长 2026-12-17 Q4：输出上限 4096 → 16384（思考计入输出上限，4096 易被 HIGH 思考吃满成 MAX_TOKENS 空回）；思考档位不变。 */
+/** 站长 2026-12-17 Q4：输出上限 4096 → 16384（思考计入输出上限，4096 易被思考吃满成 MAX_TOKENS 空回）。 */
 export const PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS = 16_384;
+/**
+ * 站长 2026-12-17 改定：思考档位 HIGH → MEDIUM，总时限仍 60 秒。
+ * 依据：同日隔离探针（PR #1844）实测 Hydrogen 以 HIGH 思考 + 接地检索，首跳 59.7 秒未回即到总时限，第二跳来不及发，摘要拿不到。
+ */
+export const PLATFORM_SKILL_QA_WEB_EVIDENCE_THINKING_LEVEL = "MEDIUM" as const;
 
 export type PlatformSkillQaWebRoute = "vertex" | "evolink";
 export type PlatformSkillQaWebEvidenceDeps = {
@@ -779,7 +784,7 @@ export async function buildWebEvidenceForQuestion(
       systemInstruction: { parts: [{ text: `${GEMINI_35_FLASH_COPYWRITING_SYSTEM}\n\n${WEB_EVIDENCE_TASK_INSTRUCTION}\n\n${GEMINI_COPY_SIMPLIFIED_ZH_LOCK}`.trim() }] },
       contents: [{ role: "user", parts: [{ text: `用户问题：\n${question}\n\n请检索公开信息后给出摘要。` }] }],
       tools: [{ googleSearch: {} }],
-      generationConfig: { responseMimeType: "text/plain", maxOutputTokens: PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS, temperature: 0.3, topP: 0.9, thinkingConfig: { thinkingLevel: "HIGH" } },
+      generationConfig: { responseMimeType: "text/plain", maxOutputTokens: PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS, temperature: 0.3, topP: 0.9, thinkingConfig: { thinkingLevel: PLATFORM_SKILL_QA_WEB_EVIDENCE_THINKING_LEVEL } },
     };
     const signal = AbortSignal.timeout(PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS);
     for (const [index, route] of Array.from((["vertex", "evolink"] as const).entries())) {

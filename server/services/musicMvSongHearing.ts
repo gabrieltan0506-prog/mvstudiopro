@@ -21,8 +21,14 @@ const evidenceNativeSchema = {
     kind: { type: "STRING" }, sourceKey: { type: "STRING" }, summaryZh: { type: "STRING" },
     sections: { type: "ARRAY", items: { type: "OBJECT", properties: {
       startSec: { type: "NUMBER" }, endSec: { type: "NUMBER" }, labelZh: { type: "STRING" }, heardZh: { type: "STRING" },
-      emotion: { type: "OBJECT", properties: { fromZh: { type: "STRING" }, toZh: { type: "STRING" }, triggerZh: { type: "STRING" }, musicZh: { type: "STRING" }, visualZh: { type: "STRING" } } },
-    }, required: ["startSec", "endSec", "labelZh", "heardZh"] } },
+      // 2026-12-17 隔离探针：Hydrogen 严格照 responseSchema 只填必填项，emotion 的子字段没标必填时会漏写（musicZh 等），
+      // 过不了 musicEmotionTurnSchema（五项皆必填）而被判写坏。这里与校验口径对齐：emotion 及其五项全部标为必填。
+      emotion: {
+        type: "OBJECT",
+        properties: { fromZh: { type: "STRING" }, toZh: { type: "STRING" }, triggerZh: { type: "STRING" }, musicZh: { type: "STRING" }, visualZh: { type: "STRING" } },
+        required: ["fromZh", "toZh", "triggerZh", "musicZh", "visualZh"],
+      },
+    }, required: ["startSec", "endSec", "labelZh", "heardZh", "emotion"] } },
     uncertaintiesZh: { type: "ARRAY", items: { type: "STRING" } },
   },
   required: ["kind", "sourceKey", "summaryZh", "sections", "uncertaintiesZh"],

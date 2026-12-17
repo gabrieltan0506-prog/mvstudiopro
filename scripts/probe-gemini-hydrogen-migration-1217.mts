@@ -4,7 +4,8 @@
  *   2) songHearing   正式听歌函数 hearSongIndependently（Q3：回执不单列 AUDIO 也算听成）。一首约 209 秒的歌，Vertex 读 gs://。
  *   3) vertexVideo   通用两跳 geminiAudioJsonWithFallback 读一段 4 秒带音轨视频（videoFps=2，拉片同款形态），停在首跳。
  *   4) evolinkVideo  同一素材，首跳回包按「写坏」拒收一次，强制落到 EvoLink 跳（签名 https）：确认 EvoLink 能跑缺省模型。
- *   5) webEvidence   正式联网摘要函数 buildWebEvidenceForQuestion（Q4：总时限 60 秒、输出上限 16384）。
+ *   5) webEvidence   正式联网摘要函数 buildWebEvidenceForQuestion（Q4：总时限 60 秒、输出上限 16384、思考 MEDIUM）。
+ *   6) neonPing      只供参考、不计入通过与否：gemini-4-neon 在 Vertex 与 EvoLink 各打一条极短文字题，看本项目能不能用。
  *
  * 全部走产品同一份调用代码。每跳 request / raw / decoded / parsed 由调用层在解析之前永久落 GCS、只增不覆盖：
  * 听歌与联网摘要落各自的正式前缀；两跳用例与本次汇总落 probe-evidence/gemini-hydrogen-migration/<runId>/。
@@ -13,7 +14,7 @@
  *
  * 素材取自镜像内的博客静态文件（站长自己的 MV 歌曲与一段 4 秒样片）；镜像里没有时改从正式站下载，再不行用 ffmpeg 合成。
  *
- * request.json 的 config（都可省略）：{ "cases": ["resolver","songHearing","vertexVideo","evolinkVideo","webEvidence"] }
+ * request.json 的 config（都可省略）：{ "cases": ["resolver","songHearing","vertexVideo","evolinkVideo","webEvidence","neonPing"] }
  */
 import { access, readFile, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -34,7 +35,10 @@ import { hearSongIndependently, songHearingSucceeded } from "../server/services/
 import { deleteGcsObject, uploadBufferToGcs, uploadBufferToGcsIfAbsent } from "../server/services/gcs";
 
 const run = promisify(execFile);
-const ALL_CASES = ["resolver", "songHearing", "vertexVideo", "evolinkVideo", "webEvidence"] as const;
+const ALL_CASES = ["resolver", "songHearing", "vertexVideo", "evolinkVideo", "webEvidence", "neonPing"] as const;
+/** 只供参考的用例：结果照记，但不计入整体通过与否。 */
+const NON_GATING: ReadonlySet<string> = new Set(["neonPing"]);
+const NEON_MODEL = "gemini-4-neon";
 type CaseName = (typeof ALL_CASES)[number];
 const EXPECTED_MODEL = "gemini-4-hydrogen";
 const REPLACED_MODEL = "gemini-3.8-flash";
@@ -55,6 +59,10 @@ const clean = (error: unknown) =>
     .replace(/(https?|gs):\/\/\S+/g, "[地址]")
     .replace(/(key|token|signature|sig)=[^&\s]+/gi, "$1=[…]")
     .slice(0, 240);
+/** 多跳失败时逐跳拆开（调用层用「；」连接），每条压成一行、各自截断，便于看到第二跳的拒因。 */
+const reasonsOf = (error: unknown) =>
+  (error instanceof Error ? error.message : String(error))
+    .split("；").map(part => clean(part.replace(/\s+/g, " ")).slice(0, 180)).filter(Boolean).slice(0, 4);
 const live = (stage: string, summary: Record<string, unknown> = {}) =>
   writeFile(join(dir, "live.json"), JSON.stringify({ at: new Date().toISOString(), stage, summary }));
 const failAndExit = async (error: unknown) => {
@@ -180,7 +188,7 @@ const runCase = async (name: CaseName, fn: () => Promise<Record<string, unknown>
   if (!cases.includes(name)) return;
   const started = Date.now();
   try { results[name] = { ...(await fn()), ms: Date.now() - started }; }
-  catch (error) { results[name] = { pass: false, ms: Date.now() - started, reason: clean(error) }; }
+  catch (error) { results[name] = { pass: false, ms: Date.now() - started, reasons: reasonsOf(error) }; }
   await progress();
 };
 
@@ -267,6 +275,45 @@ try {
       summaryChars: summary.length, timeoutMs: qa.PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS, maxOutputTokens: qa.PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS, hops,
     };
   });
+
+  await runCase("neonPing", async () => {
+    const runner = await import("../server/services/manhuaNativeDeepReadRunner");
+    const body = {
+      contents: [{ role: "user", parts: [{ text: "用一句话回答：一年有几个季节？" }] }],
+      generationConfig: { maxOutputTokens: 4096, thinkingConfig: { thinkingLevel: "LOW" } },
+    };
+    const saveJson = async (name: string, value: unknown) => {
+      const saved = await uploadBufferToGcsIfAbsent({ objectName: `${prefix}/neon-ping/${name}.json`, buffer: Buffer.from(JSON.stringify(value)), contentType: "application/json" });
+      if (!saved.created) throw new Error("探针证据已存在，未覆盖原记录");
+    };
+    const hops: Array<Record<string, unknown>> = [];
+    for (const route of ["vertex", "evolink"] as const) {
+      const started = Date.now();
+      await saveJson(`${route}-request`, { route, model: NEON_MODEL, body });
+      try {
+        const signal = AbortSignal.timeout(90_000);
+        const response = route === "vertex"
+          ? await runner.postVertexNativeDeepRead(body, signal, undefined, NEON_MODEL as never)
+          : await runner.postEvolinkNativeDeepRead(body, signal, undefined, NEON_MODEL as never);
+        // 原始回包先落档，再解析。
+        await saveJson(`${route}-raw`, { route, model: NEON_MODEL, status: response.status, text: response.text });
+        let payload: unknown;
+        try { payload = JSON.parse(response.text); } catch { payload = undefined; }
+        const parts = (payload as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown; thought?: unknown }> } }> } | undefined)?.candidates?.[0]?.content?.parts;
+        const answerChars = Array.isArray(parts) ? parts.filter(part => !part?.thought && typeof part?.text === "string").reduce((n, part) => n + String(part.text).length, 0) : 0;
+        const upstreamError = (payload as { error?: { code?: unknown; status?: unknown } } | undefined)?.error;
+        hops.push({
+          route, status: response.status, ms: Date.now() - started, finish: finishOf(payload), modelVersion: modelVersionOf(payload), usage: usageOf(payload), answerChars,
+          // 失败时只记上游的错误码与状态名，不记错误正文（可能带项目标识）。
+          ...(upstreamError ? { errorCode: upstreamError.code ?? null, errorStatus: typeof upstreamError.status === "string" ? upstreamError.status.slice(0, 40) : null } : {}),
+        });
+      } catch (error) {
+        hops.push({ route, ms: Date.now() - started, error: clean(error) });
+        await saveJson(`${route}-error`, { route, model: NEON_MODEL, reasonZh: clean(error) }).catch(() => undefined);
+      }
+    }
+    return { pass: hops.some(hop => hop.status === 200 && Number(hop.answerChars) > 0), model: NEON_MODEL, hops };
+  });
 } finally {
   // 只删本探针自己上传的临时媒体；JSON 证据永久保留。
   let removed = 0;
@@ -276,7 +323,7 @@ try {
   results.cleanup = { pass: removed === uploadedMedia.length, mediaUploaded: uploadedMedia.length, mediaRemoved: removed };
 }
 
-const failed: string[] = cases.filter(name => results[name]?.pass !== true);
+const failed: string[] = cases.filter(name => !NON_GATING.has(name) && results[name]?.pass !== true);
 const summary = { runId, evidencePrefix: prefix, pass: failed.length === 0, failed, cases, results };
 // 汇总也落 GCS；存不上不掩盖各用例结果，但整体不算通过。
 try {

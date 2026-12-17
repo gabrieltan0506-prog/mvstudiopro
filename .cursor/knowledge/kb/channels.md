@@ -20,7 +20,9 @@
 - 被取代型号别名（`GEMINI_RETIRED_MODEL_REPLACEMENTS`：`gemini-3.8-flash → gemini-4-hydrogen`）：任何一级 env（含 Fly 上残留的旧值）解析到 3.8 Flash 都改送 Hydrogen 并告警一次；课程读片的显式 `config.model` / 升级模型、代码动画语义预检补发旧 intent 的备跳同样改送 Hydrogen。**只决定这次调用送哪个型号**：系列键、段缓存指纹、冻结合同、回执 / 证据里的 model 一律不改写，旧卡照读。
 - 模板学习：标准档选单只剩 Hydrogen（`MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL`）；新学习若前端旧缓存送来 3.8 Flash，服务端改用 Hydrogen（新系列 `-gm-4-hydrogen`）。`-g38f` 旧系列**不再续学**（站长 Q1）：入口拒收并提示「此系列的读片模型已由新型号取代，请另起新学习；已学的卡照常可读」，不混模型、不自动另起车道、不重买。已入队的 3.8 任务与 `-g38f` 补读：runner 在真要外呼前抛错整单失败（不转通道、不重试、不写证据与缓存）；命中已付费原稿的零外呼恢复不受影响。Hydrogen 首读五发不过**不升级任何模型**（站长 Q2，取代 1113「改 3.8 Flash」），照旧五选一进整形。`MANHUA_NATIVE_CURRENT_READ_MODEL`（值仍为 3.8 Flash）只作旧车道身份，不是缺省；3.8 Flash 价格表条目保留给旧回执。
 - AUDIO 用量门（站长 Q3）：Hydrogen 回执不单列 AUDIO（1113 探针），MV 顾问听歌、参考 MV 读片、课程读片比照模板学习 `nativeDeepReadModelMayOmitAudioTokens(model)` 豁免这一门；内容门禁照跑，证据记 `audioTokensReported: false`。其余模型仍须 AUDIO > 0。
-- 创作顾问问答联网摘要（`platformSkillQa`，站长 Q4）：两跳总时限 28 秒 → 60 秒，`maxOutputTokens` 4096 → 16384，思考档位不变（HIGH）。
+- 创作顾问问答联网摘要（`platformSkillQa`，站长 Q4）：两跳总时限 28 秒 → 60 秒，`maxOutputTokens` 4096 → 16384；思考档位 12-17 探针后由 HIGH 改 MEDIUM（探针 `20261217044710-12ea69f2`：HIGH + 接地检索首跳 59.7 秒未回，到总时限，第二跳未发）。
+- 听歌 `responseSchema`（12-17 探针）：Hydrogen 只填标了必填的字段，`emotion` 子字段未标必填时漏写、过不了 `musicEmotionTurnSchema` 被判写坏（两跳皆败，152 秒）；已把 `emotion` 及其五项标为必填。
+- 12-17 探针其余实测：工作机 env 无任何变量仍写 3.8 Flash；Vertex 读 4 秒带音轨短片 7 秒通过，回执只列 VIDEO / TEXT 不单列 AUDIO；EvoLink 跳可跑 `gemini-4-hydrogen`（14 秒），但同一短片在 EvoLink 跳被判为无声（Vertex 判有声）。
 - EvoLink：官方文档列出 `gemini-4-hydrogen`，支持原生 v1beta `generateContent`（文档显示支持，未实测）。
 - 真源 `shared/geminiModelConfig.ts` `resolveGeminiModel(domain)`：领域 env → `GEMINI_DEFAULT_MODEL` → `gemini-4-hydrogen`；trim，空白回落；非 `gemini-` 合法标识回落并告警；名称含 pro 记 console.warn（不阻断）。
 - 领域表（真源 `GEMINI_MODEL_DOMAIN_ENVS` / `GEMINI_MODEL_DOMAIN_DEFAULTS`，1110 快照；env 按列出顺序取第一个有效值）。缺省标「全局」= 领域 env 未设时走 `GEMINI_DEFAULT_MODEL` → `gemini-4-hydrogen`（12-17 前为 `gemini-3.8-flash`）；标「领域」= 领域缺省优先于 `GEMINI_DEFAULT_MODEL`，改全局缺省不会换掉它。改 Fly env 重启即生效，已入队任务按保存的模型恢复。模板学习精读续学：系列进度已落盘（已入库 / 在途）的系列按系列键写明的模型续学（如 `-g4a`），不看当前配置；是否已入库由服务端核实（`resolveStoredManhuaNativeResumeSeriesKey`），新系列只用配置模型，无后缀的旧 Pro 车道不重启。
