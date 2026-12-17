@@ -15,8 +15,10 @@ import {
   GEMINI_DEFAULT_MODEL_ENV,
   GEMINI_DEFAULT_MODEL_FALLBACK,
   GEMINI_MODEL_DOMAIN_ENVS,
+  geminiModelForCall,
   isGeminiModelId,
   isGeminiProTierModel,
+  isRetiredGeminiModel,
   resolveGeminiModel,
   type GeminiModelDomain,
   type GeminiModelEnv,
@@ -267,7 +269,9 @@ export type CourseLectureReadConfig = z.infer<typeof courseLectureReadConfigSche
 
 /**
  * 模型解析（不写死）：config.model → config.modelDomain（geminiModelConfig 已配置领域）→ env COURSE_LECTURE_READ_MODEL
- * → GEMINI_DEFAULT_MODEL → gemini-3.8-flash。非法标识回落下一级；Pro 级只告警不阻断（同 geminiModelConfig 口径）。
+ * → GEMINI_DEFAULT_MODEL → GEMINI_DEFAULT_MODEL_FALLBACK（2026-12-17 起 gemini-4-hydrogen）。非法标识回落下一级；Pro 级只告警不阻断（同 geminiModelConfig 口径）。
+ * 显式 config.model 或 env 是已被取代的型号（如 gemini-3.8-flash）时改用替代型号并告警（同 geminiModelConfig 口径），不把请求送去已被取代的型号；
+ * 已落档的证据目录与回执不改写。
  */
 export function resolveCourseLectureReadModel(
   input: { model?: string; modelDomain?: string },
@@ -277,6 +281,11 @@ export function resolveCourseLectureReadModel(
   const explicit = String(input.model ?? "").trim();
   if (explicit) {
     if (!isGeminiModelId(explicit)) throw new Error(`model 不是合法的 Gemini 模型标识：${explicit}`);
+    if (isRetiredGeminiModel(explicit)) {
+      const replacement = geminiModelForCall(explicit);
+      warn(`[courseLectureRead] 显式指定的 ${explicit} 已由新型号取代（站长 2026-12-17 裁定），改用 ${replacement}`);
+      return { model: replacement, source: "config.model" };
+    }
     if (isGeminiProTierModel(explicit)) warn(`[courseLectureRead] 显式指定 Pro 级模型 ${explicit}：Pro 级需用户事先批准`);
     return { model: explicit, source: "config.model" };
   }
@@ -288,6 +297,11 @@ export function resolveCourseLectureReadModel(
     const value = String(env[name] ?? "").trim();
     if (!value) continue;
     if (!isGeminiModelId(value)) { warn(`[courseLectureRead] ${name}=${JSON.stringify(value)} 不是合法 Gemini 模型标识，已忽略`); continue; }
+    if (isRetiredGeminiModel(value)) {
+      const replacement = geminiModelForCall(value);
+      warn(`[courseLectureRead] ${name}=${value} 已由新型号取代（站长 2026-12-17 裁定），改用 ${replacement}；请把该环境变量改成现行型号或删除`);
+      return { model: replacement, source: name };
+    }
     if (isGeminiProTierModel(value)) warn(`[courseLectureRead] ${name} 解析到 Pro 级模型 ${value}：Pro 级需用户事先批准`);
     return { model: value, source: name };
   }

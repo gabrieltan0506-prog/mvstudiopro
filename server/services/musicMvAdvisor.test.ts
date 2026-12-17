@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { askMusicMvAdvisor } from "./musicMvAdvisor";
-import { hearSongIndependently } from "./musicMvSongHearing";
+import { askMusicMvAdvisor, assertReferenceMvAudioReceipt } from "./musicMvAdvisor";
+import { hearSongIndependently, songHearingSucceeded } from "./musicMvSongHearing";
 import { parseAskJson } from "./platformSkillQa";
 import { CreativeProposalError, creativeProposalFailureMessage } from "./creativeProposalFailure";
 import { CREATIVE_LLM_HOPS, CreativeHopTransportError, type CreativeLlmHop } from "./creativeLlmHops";
@@ -106,7 +106,7 @@ function fixture() {
     generate: vi.fn(async () => ({
       text: JSON.stringify({kind: "native_music_evidence_v1", sourceKey: target.sourceKey, summaryZh: "持续人声", sections: proposal().sections, uncertaintiesZh: []}),
       candidates: [{finishReason: "STOP"}],
-      modelVersion: "gemini-3.8-flash",
+      modelVersion: "gemini-4-hydrogen",
       usageMetadata: {
         promptTokensDetails: [{ modality: "AUDIO", tokenCount: 30 }],
       },
@@ -194,21 +194,79 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     expect(mocks.refine).toHaveBeenCalledTimes(1);
     expect((mocks.refine.mock.calls[0] as unknown as [any])[0].requirements).toContain("【硬约束");
   });
-  it("无音频用量回执不能冒充听音，也不自动重试", async () => {
-    const { d, mocks, records } = fixture();
-    mocks.generate.mockResolvedValueOnce({
-      text: JSON.stringify(proposal()),
-      candidates: [{finishReason: "STOP"}],
-      modelVersion: "gemini-3.8-flash",
-      usageMetadata: { promptTokensDetails: [] },
-    } as any);
-    await expect(askMusicMvAdvisor(7, target, "设计MV", d)).rejects.toThrow(
-      "音频处理回执"
-    );
-    expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(Array.from(records.keys()).some(k => k.endsWith("accepted.json"))).toBe(
-      false
-    );
+  it("无音频用量回执不能冒充听音，也不自动重试（非豁免模型；Hydrogen 豁免见下一例）", async () => {
+    // 听歌模型取回执必列 AUDIO 的一类（显式 env 样本），才覆盖这道门
+    vi.stubEnv("MV_SONG_HEARING_MODEL", "gemini-3.9-flash");
+    try {
+      const { d, mocks, records } = fixture();
+      mocks.generate.mockResolvedValueOnce({
+        text: JSON.stringify(proposal()),
+        candidates: [{finishReason: "STOP"}],
+        modelVersion: "gemini-3.9-flash",
+        usageMetadata: { promptTokensDetails: [] },
+      } as any);
+      await expect(askMusicMvAdvisor(7, target, "设计MV", d)).rejects.toThrow(
+        "音频处理回执"
+      );
+      expect(mocks.generate).toHaveBeenCalledTimes(1);
+      expect(Array.from(records.keys()).some(k => k.endsWith("accepted.json"))).toBe(
+        false
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("站长 2026-12-17 Q3：Hydrogen 听歌回执不列 AUDIO 不据此拒收（证据门禁照跑），听歌存档与回执记 audioTokensReported:false", async () => {
+    vi.stubEnv("MV_SONG_HEARING_MODEL", "");
+    vi.stubEnv("GEMINI_DEFAULT_MODEL", "");
+    try {
+      const { d, mocks, records } = fixture();
+      mocks.generate.mockResolvedValueOnce({
+        text: JSON.stringify({kind: "native_music_evidence_v1", sourceKey: target.sourceKey, summaryZh: "持续人声", sections: proposal().sections, uncertaintiesZh: []}),
+        candidates: [{finishReason: "STOP"}],
+        modelVersion: "gemini-4-hydrogen",
+        usageMetadata: { promptTokensDetails: [{ modality: "VIDEO", tokenCount: 10 }, { modality: "TEXT", tokenCount: 20 }] },
+      } as any);
+      const accepted = parseMusicMvAdvisorProposal(parseAskJson(await askMusicMvAdvisor(7, target, "设计MV", d), true).answer, target);
+      expect(accepted.concepts).toHaveLength(4);
+      const song = Array.from(records.entries()).find(([k]) => /song-hearing\/[0-9a-f]{64}\/gemini-4-hydrogen-[0-9a-f]{12}\.json$/.test(k))![1] as any;
+      expect([song.model, song.audioTokens, song.audioTokensReported]).toEqual(["gemini-4-hydrogen", 0, false]);
+      const hearing = records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/hearing.json") as any;
+      expect([hearing.audioTokens, hearing.audioTokensReported]).toEqual([0, false]);
+      expect((records.get("canvas-music-mv/advisor/7/11111111-1111-4111-8111-111111111111/accepted.json") as any).audioTokensReported).toBe(false);
+
+      // 内容门禁不豁免：Hydrogen 回的不是听歌证据照样拒收
+      const bad = fixture();
+      bad.mocks.generate.mockResolvedValueOnce({
+        text: JSON.stringify(proposal()),
+        candidates: [{finishReason: "STOP"}],
+        modelVersion: "gemini-4-hydrogen",
+        usageMetadata: { promptTokensDetails: [] },
+      } as any);
+      await expect(askMusicMvAdvisor(7, target, "设计MV", bad.d)).rejects.toThrow();
+      expect(Array.from(bad.records.keys()).some(k => k.endsWith("accepted.json"))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it("复用的旧听歌存档：无 AUDIO 用量又没记 audioTokensReported:false（或模型非豁免）不算听歌成功", () => {
+    expect(songHearingSucceeded({ evidence: {}, audioTokens: 30, model: "gemini-3.8-flash" })).toBe(true);
+    expect(songHearingSucceeded({ evidence: {}, audioTokens: 0, model: "gemini-4-hydrogen" })).toBe(false);
+    expect(songHearingSucceeded({ evidence: {}, audioTokens: 0, audioTokensReported: false, model: "gemini-4-hydrogen" })).toBe(true);
+    expect(songHearingSucceeded({ evidence: {}, audioTokens: 0, audioTokensReported: false, model: "gemini-3.9-flash" })).toBe(false);
+    expect(songHearingSucceeded({ evidence: undefined, audioTokens: 30, model: "gemini-4-hydrogen" })).toBe(false);
+  });
+  it("站长 2026-12-17 Q3：参考MV读片音频回执门——Hydrogen 不列 AUDIO 放行，非豁免模型与缺原生证据仍拒", () => {
+    const report = (audioTokens: number | null, withEvidence = true) => ({
+      kind: "film_review_v1" as const, summary: "参考MV", findings: [], limitations: "离线",
+      ...(withEvidence ? { nativeEvidence: { analysis: {}, sourceGeneration: "1", audioTokens } } : {}),
+    });
+    expect(() => assertReferenceMvAudioReceipt(report(0), "gemini-4-hydrogen")).not.toThrow();
+    expect(() => assertReferenceMvAudioReceipt(report(null), "gemini-4-hydrogen")).not.toThrow();
+    expect(() => assertReferenceMvAudioReceipt(report(0), "gemini-3.9-flash")).toThrow("参考MV缺少音频处理回执");
+    expect(() => assertReferenceMvAudioReceipt(report(null), "gemini-3.9-flash")).toThrow("参考MV缺少音频处理回执");
+    expect(() => assertReferenceMvAudioReceipt(report(12), "gemini-3.9-flash")).not.toThrow();
+    expect(() => assertReferenceMvAudioReceipt(report(12, false), "gemini-4-hydrogen")).toThrow("参考MV缺少音频处理回执");
   });
   it("素材不属于本人或歌曲时长漂移时不调用模型", async () => {
     const { d, mocks } = fixture();
@@ -268,11 +326,11 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     mocks.generate.mockResolvedValueOnce({
       text: JSON.stringify({ kind: "native_music_evidence_v1", sourceKey: target.sourceKey, summaryZh: "持续人声", sections: [{ ...proposal().sections[0], startSec: 0.5, endSec: 11.8 }, { startSec: 0, endSec: 0, labelZh: "占位", heardZh: "无", emotion }], uncertaintiesZh: "尾音边界需复听" }),
       candidates: [{ finishReason: "STOP" }],
-      modelVersion: "gemini-3.8-flash",
+      modelVersion: "gemini-4-hydrogen",
       usageMetadata: { promptTokensDetails: [{ modality: "AUDIO", tokenCount: 30 }] },
     });
     await askMusicMvAdvisor(7, target, "设计MV", d);
-    const normalized = Array.from(records.entries()).find(([k]) => /song-hearing\/[0-9a-f]{64}\/gemini-3\.8-flash-[0-9a-f]{12}\.json$/.test(k))![1] as any;
+    const normalized = Array.from(records.entries()).find(([k]) => /song-hearing\/[0-9a-f]{64}\/gemini-4-hydrogen-[0-9a-f]{12}\.json$/.test(k))![1] as any;
     expect(normalized.evidence.sections).toEqual([{ ...proposal().sections[0], startSec: 0, endSec: 12 }]);
     expect(normalized.evidence.uncertaintiesZh).toEqual(["尾音边界需复听"]);
     expect(normalized.fixes.sections.map((f: any) => [f.index, f.field, f.after])).toEqual([[0, "startSec", 0], [1, "section", undefined], [0, "endSec", 12]]);
@@ -471,7 +529,7 @@ describe("MV真实听音消费合同（离线替身，不证明上游可用）",
     }
     const wide = { ...target, audio: { ...target.audio, durationSec: 20 } };
     mocks.read.mockResolvedValue({ buffer: Buffer.from("test-audio"), mimeType: "audio/wav", durationSec: 20 });
-    mocks.generate.mockResolvedValue({ text: JSON.stringify({ kind: "native_music_evidence_v1", sourceKey: target.sourceKey, summaryZh: "持续人声", sections: bad.sections, uncertaintiesZh: [] }), candidates: [{ finishReason: "STOP" }], modelVersion: "gemini-3.8-flash", usageMetadata: { promptTokensDetails: [{ modality: "AUDIO", tokenCount: 30 }] } });
+    mocks.generate.mockResolvedValue({ text: JSON.stringify({ kind: "native_music_evidence_v1", sourceKey: target.sourceKey, summaryZh: "持续人声", sections: bad.sections, uncertaintiesZh: [] }), candidates: [{ finishReason: "STOP" }], modelVersion: "gemini-4-hydrogen", usageMetadata: { promptTokensDetails: [{ modality: "AUDIO", tokenCount: 30 }] } });
     composeText(mocks, bad);
     const accepted = parseMusicMvAdvisorProposal(parseAskJson(await askMusicMvAdvisor(7, wide, "设计MV", d), true).answer, wide);
     expect(mocks.compose).toHaveBeenCalledTimes(1);

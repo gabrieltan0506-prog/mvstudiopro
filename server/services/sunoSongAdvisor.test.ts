@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, onTestFinished } from "vitest";
 import { hearSongIndependently } from "./musicMvSongHearing";
 import { askSunoSongAdvisor } from "./musicMvAdvisor";
 import {
@@ -158,7 +158,9 @@ describe("原创歌曲与参考听音分开", () => {
     expect(() => parseSunoSongProposal(proposal(true), target)).toThrow(
       "不能生成听音"
     ));
-  it("参考创作必须实际送音频且有音频回执，不能退回主题创作", async () => {
+  it("参考创作必须实际送音频且有音频回执，不能退回主题创作（回执必列 AUDIO 的模型；Hydrogen 豁免另见 musicMvAdvisor / 两跳测试）", async () => {
+    vi.stubEnv("MV_SONG_HEARING_MODEL", "gemini-3.9-flash");
+    onTestFinished(() => { vi.unstubAllEnvs(); });
     const { deps, mocks, records } = fixture();
     const audioTarget = {
       ...target,

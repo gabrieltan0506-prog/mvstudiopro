@@ -23,7 +23,7 @@ import {
   type ManhuaNativeProviderErrorReceipt,
 } from "@shared/manhuaNativeModelReceipt";
 import {
-  MANHUA_NATIVE_CURRENT_READ_MODEL,
+  MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL,
   MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS,
   MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS,
   MANHUA_NATIVE_STRUCTURING_MODEL,
@@ -173,8 +173,8 @@ export function readManhuaLearnReadModel(userKey: string): ManhuaNativeDeepReadM
   const key = manhuaLearnUserStorageKey(LS_MANHUA_LEARN_READ_MODEL, userKey);
   try {
     const value = key ? JSON.parse(localStorage.getItem(key) || "null") : null;
-    return (MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS as readonly unknown[]).includes(value) ? value : MANHUA_NATIVE_CURRENT_READ_MODEL;
-  } catch { return MANHUA_NATIVE_CURRENT_READ_MODEL; }
+    return (MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS as readonly unknown[]).includes(value) ? value : MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL;
+  } catch { return MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL; }
 }
 
 export function writeManhuaLearnReadModel(userKey: string, value: ManhuaNativeDeepReadModelId): void {
@@ -183,13 +183,13 @@ export function writeManhuaLearnReadModel(userKey: string, value: ManhuaNativeDe
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 偏好不影响提交 */ }
 }
 
-/** 1113：标准档读片模型选单（3.8 Flash / Gemini 4 Hydrogen），按账号保存；缺失或无效时为 3.8 Flash。 */
+/** 1113：标准档读片模型选单，按账号保存；缺失或无效（含本机旧存的、已由 Hydrogen 取代的 3.8 Flash）时为标准档缺省 Hydrogen（2026-12-17）。 */
 export function readManhuaLearnStandardReadModel(userKey: string): ManhuaNativeDeepReadModelId {
   const key = manhuaLearnUserStorageKey(LS_MANHUA_LEARN_STANDARD_READ_MODEL, userKey);
   try {
     const value = key ? JSON.parse(localStorage.getItem(key) || "null") : null;
-    return (MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS as readonly unknown[]).includes(value) ? value : MANHUA_NATIVE_CURRENT_READ_MODEL;
-  } catch { return MANHUA_NATIVE_CURRENT_READ_MODEL; }
+    return (MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS as readonly unknown[]).includes(value) ? value : MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL;
+  } catch { return MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL; }
 }
 
 export function writeManhuaLearnStandardReadModel(userKey: string, value: ManhuaNativeDeepReadModelId): void {

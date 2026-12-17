@@ -18,8 +18,13 @@ import {
   resolveNativeDeepReadJobTimeoutMs,
   sameNativeDeepReadJobConfirmation,
   MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS,
+  MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS,
+  MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL,
+  MANHUA_NATIVE_CURRENT_READ_MODEL,
+  MANHUA_NATIVE_LEGACY_READ_MODEL_OPTIONS,
   MANHUA_NATIVE_CARBON_MODEL,
   NATIVE_DEEP_READ_READ_MODEL_REJECTED_ZH,
+  NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH,
   parseNativeDeepReadReadTier,
   isNativeDeepReadCarbonLaneModel,
   nativeDeepReadCarbonRoutes,
@@ -268,13 +273,14 @@ describe("单集重学确认", () => {
 });
 
 
-describe("新读片唯一Flash入口", () => {
+describe("新读片唯一标准档入口（2026-12-17 起 Hydrogen；此前 3.8 Flash）", () => {
   const params = { url: "https://www.douyin.com/video/12345", batchSize: 1,
     nativeDeepReadConfirmed: true, nativeMaxCalls: 200, nativePlanLimit: 1 };
-  it("未选模型的新任务明确使用Flash且保持旧任务身份", () => {
+  it("未选模型的新任务明确使用标准档缺省（Hydrogen）且保持旧任务身份；前端旧缓存送 3.8 Flash 改用 Hydrogen", () => {
     const current = parseNewNativeDeepReadJobConfirmation(params);
-    expect(current.readModel).toBe("gemini-3.8-flash");
-    expect(nativeDeepReadSeriesKeyForModel("abc123", current.readModel)).toBe("abc123-g38f");
+    expect(current.readModel).toBe("gemini-4-hydrogen");
+    expect(current.readModel).toBe(MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL);
+    expect(nativeDeepReadSeriesKeyForModel("abc123", current.readModel)).toBe("abc123-gm-4-hydrogen");
     expect(parseNativeDeepReadJobConfirmation(params).readModel).toBe("gemini-3.1-pro-preview");
     expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-3.8-flash" })).toEqual(current);
   });
@@ -324,9 +330,11 @@ describe("Argon新读片合同与独立系列", () => {
 describe("1110 模板学习读片模型 env 可配（不写死）", () => {
   const params = { url: "https://www.douyin.com/video/12345", batchSize: 1,
     nativeDeepReadConfirmed: true, nativeMaxCalls: 200, nativePlanLimit: 1 };
-  it("缺省解析为 gemini-3.8-flash；MANHUA_DEEP_READ_MODEL / GEMINI_DEFAULT_MODEL 覆盖生效，空白回落", () => {
-    expect(resolveManhuaNativeDeepReadModel({})).toBe("gemini-3.8-flash");
-    expect(parseNewNativeDeepReadJobConfirmation(params, { env: {} }).readModel).toBe("gemini-3.8-flash");
+  it("缺省解析为 gemini-4-hydrogen（2026-12-17）；MANHUA_DEEP_READ_MODEL / GEMINI_DEFAULT_MODEL 覆盖生效，空白回落", () => {
+    expect(resolveManhuaNativeDeepReadModel({})).toBe("gemini-4-hydrogen");
+    expect(parseNewNativeDeepReadJobConfirmation(params, { env: {} }).readModel).toBe("gemini-4-hydrogen");
+    // env 仍写着 3.8 Flash：解析器改用 Hydrogen（不把新请求送去已被取代的型号）
+    expect(resolveManhuaNativeDeepReadModel({ MANHUA_DEEP_READ_MODEL: "gemini-3.8-flash" })).toBe("gemini-4-hydrogen");
     expect(resolveManhuaNativeDeepReadModel({ GEMINI_DEFAULT_MODEL: "gemini-3.9-flash" })).toBe("gemini-3.9-flash");
     expect(resolveManhuaNativeDeepReadModel({ GEMINI_DEFAULT_MODEL: "gemini-3.9-flash", MANHUA_DEEP_READ_MODEL: " gemini-4.0-flash " })).toBe("gemini-4.0-flash");
     expect(resolveManhuaNativeDeepReadModel({ GEMINI_DEFAULT_MODEL: "gemini-3.9-flash", MANHUA_DEEP_READ_MODEL: "   " })).toBe("gemini-3.9-flash");
@@ -335,16 +343,17 @@ describe("1110 模板学习读片模型 env 可配（不写死）", () => {
     expect(confirmed.readModel).toBe("gemini-3.9-flash");
     // 已入队任务按保存的模型恢复（worker 侧不看当前配置）
     expect(parseNativeDeepReadJobConfirmation({ ...params, nativeReadModel: confirmed.readModel }).readModel).toBe("gemini-3.9-flash");
-    // 3.8 Flash 旧车道仍可续学；Pro / Argon 未配置即拒收
-    expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-3.8-flash" }, { env }).readModel).toBe("gemini-3.8-flash");
+    // 2026-12-17：新学习显式送 3.8 Flash（前端旧缓存）改用 Hydrogen；Pro / Argon 未配置即拒收
+    expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-3.8-flash" }, { env }).readModel).toBe("gemini-4-hydrogen");
     expect(() => parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-3.1-pro-preview" }, { env })).toThrow("未在服务端配置中启用");
     expect(() => parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-4-argon" }, { env })).toThrow("未在服务端配置中启用");
     // 1111：加整集精读升级档（缺省 Carbon，站长主动选择才发）
-    expect(nativeDeepReadAllowedNewReadModels(env)).toEqual(["gemini-3.9-flash", "gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-carbon"]);
-    expect(nativeDeepReadAllowedNewReadModels({})).toEqual(["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-carbon"]);
+    expect(nativeDeepReadAllowedNewReadModels(env)).toEqual(["gemini-3.9-flash", "gemini-4-hydrogen", "gemini-4-carbon"]);
+    expect(nativeDeepReadAllowedNewReadModels({})).toEqual(["gemini-4-hydrogen", "gemini-4-carbon"]);
+    expect(nativeDeepReadAllowedNewReadModels({}) as readonly string[]).not.toContain("gemini-3.8-flash");
   });
   it("升级模型按配置：缺省同首读模型（不升级）；可单独覆盖", () => {
-    expect(resolveManhuaNativeDeepReadEscalationModel({})).toBe("gemini-3.8-flash");
+    expect(resolveManhuaNativeDeepReadEscalationModel({})).toBe("gemini-4-hydrogen");
     expect(resolveManhuaNativeDeepReadEscalationModel({ MANHUA_DEEP_READ_MODEL: "gemini-3.9-flash" })).toBe("gemini-3.9-flash");
     expect(resolveManhuaNativeDeepReadEscalationModel({ MANHUA_DEEP_READ_MODEL: "gemini-3.9-flash", MANHUA_DEEP_READ_ESCALATION_MODEL: "gemini-3.1-pro-preview" })).toBe("gemini-3.1-pro-preview");
   });
@@ -390,9 +399,15 @@ describe("1110 模板学习读片模型 env 可配（不写死）", () => {
 describe("1111 整集精读升级档：Argon 改 Carbon（新车道 -g4c，旧 -g4a 不变）", () => {
   const params = { url: "https://www.douyin.com/video/12345", batchSize: 1,
     nativeDeepReadConfirmed: true, nativeMaxCalls: 200, nativePlanLimit: 1 };
-  it("新学习可选项：标准档 3.8 Flash / Hydrogen（1113 选单）+ 升级档 Carbon，Argon 已退出", () => {
-    expect([...MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS]).toEqual(["gemini-3.8-flash", "gemini-4-hydrogen", "gemini-4-carbon"]);
-    // Hydrogen 可显式选用，且与 3.8 Flash 一样走双通道并发合同。
+  it("新学习可选项：标准档只剩 Hydrogen（2026-12-17，3.8 Flash 已由 Hydrogen 取代）+ 升级档 Carbon，Argon 已退出", () => {
+    expect([...MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS]).toEqual(["gemini-4-hydrogen"]);
+    expect(MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL).toBe("gemini-4-hydrogen");
+    expect([...MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS]).toEqual(["gemini-4-hydrogen", "gemini-4-carbon"]);
+    // 3.8 Flash 旧车道身份与历史表不变（冻结合同 / 旧卡读取）
+    expect(MANHUA_NATIVE_CURRENT_READ_MODEL).toBe("gemini-3.8-flash");
+    expect(MANHUA_NATIVE_LEGACY_READ_MODEL_OPTIONS as readonly string[]).toContain("gemini-3.8-flash");
+    expect(MANHUA_NATIVE_LEGACY_READ_MODEL_OPTIONS as readonly string[]).not.toContain("gemini-4-hydrogen");
+    // Hydrogen 可显式选用，走双通道并发合同；3.8 Flash 旧车道身份仍属当前合同（恢复已付费原稿用）。
     expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-4-hydrogen" }, { env: {} }).readModel).toBe("gemini-4-hydrogen");
     expect(isNativeDeepReadCurrentContractModel("gemini-4-hydrogen", {})).toBe(true);
     expect(isNativeDeepReadCurrentContractModel("gemini-3.8-flash", {})).toBe(true);
@@ -401,8 +416,8 @@ describe("1111 整集精读升级档：Argon 改 Carbon（新车道 -g4c，旧 -
     expect(MANHUA_NATIVE_CARBON_MODEL).toBe("gemini-4-carbon");
   });
   it("档位：缺省 standard 不变；upgrade 由服务端解析升级模型（env 可改），显式模型与档位冲突拒收", () => {
-    expect(parseNewNativeDeepReadJobConfirmation(params, { env: {} }).readModel).toBe("gemini-3.8-flash");
-    expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadTier: "standard" }, { env: {} }).readModel).toBe("gemini-3.8-flash");
+    expect(parseNewNativeDeepReadJobConfirmation(params, { env: {} }).readModel).toBe("gemini-4-hydrogen");
+    expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadTier: "standard" }, { env: {} }).readModel).toBe("gemini-4-hydrogen");
     expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadTier: "upgrade" }, { env: {} }).readModel).toBe("gemini-4-carbon");
     expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadModel: "gemini-4-carbon" }, { env: {} }).readModel).toBe("gemini-4-carbon");
     const env = { MANHUA_DEEP_READ_UPGRADE_MODEL: "gemini-4-carbon-0115" };
@@ -417,7 +432,8 @@ describe("1111 整集精读升级档：Argon 改 Carbon（新车道 -g4c，旧 -
   it("续学：已入库 -g4a 系列照旧按 Argon；-g4c 系列按 Carbon；档位不改系列车道", () => {
     expect(parseNewNativeDeepReadJobConfirmation({ ...params, nativeReadTier: "upgrade" }, { env: {}, storedSeriesKey: "abc-g4a" }).readModel).toBe("gemini-4-argon");
     expect(parseNewNativeDeepReadJobConfirmation(params, { env: {}, storedSeriesKey: "abc-g4c" }).readModel).toBe("gemini-4-carbon");
-    expect(parseNewNativeDeepReadJobConfirmation(params, { env: {}, storedSeriesKey: "abc-g38f" }).readModel).toBe("gemini-3.8-flash");
+    // 2026-12-17 Q1：-g38f 不再续学（提示另起新学习），档位也不能借道
+    expect(() => parseNewNativeDeepReadJobConfirmation(params, { env: {}, storedSeriesKey: "abc-g38f" })).toThrow(NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH);
   });
   it("车道后缀：Carbon 新增 -g4c（可逆、截长不重复）；旧 -g4a / -g38f / 无后缀身份不变", () => {
     expect(nativeDeepReadSeriesKeyForModel("abc", "gemini-4-carbon")).toBe("abc-g4c");
@@ -449,8 +465,8 @@ describe("1111 整集精读升级档：Argon 改 Carbon（新车道 -g4c，旧 -
     warn.mockRestore();
   });
   it("升级重读缺省不改：未设 MANHUA_DEEP_READ_ESCALATION_MODEL 时同首读模型（不自动走贵档）", () => {
-    expect(resolveManhuaNativeDeepReadEscalationModel({})).toBe("gemini-3.8-flash");
-    expect(resolveManhuaNativeDeepReadEscalationModel({ GEMINI_CARBON_MODEL: "gemini-4-carbon" })).toBe("gemini-3.8-flash");
+    expect(resolveManhuaNativeDeepReadEscalationModel({})).toBe("gemini-4-hydrogen");
+    expect(resolveManhuaNativeDeepReadEscalationModel({ GEMINI_CARBON_MODEL: "gemini-4-carbon" })).toBe("gemini-4-hydrogen");
     expect(resolveManhuaNativeDeepReadEscalationModel({ MANHUA_DEEP_READ_ESCALATION_MODEL: "gemini-4-carbon" })).toBe("gemini-4-carbon");
   });
 });

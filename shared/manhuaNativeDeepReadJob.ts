@@ -3,7 +3,7 @@ import { parseManhuaLocalVideoSourceRef } from "./manhuaLocalVideoUpload.js";
 /** 原生精读单任务墙钟与调用数契约；客户端、入队端和 worker 共用。 */
 import { isManhua0996SourceUrl } from "./manhuaLearn0996Source.js";
 import { MANHUA_LEARN_MAX_DURATION_SEC } from "./manhuaTemplateLearnSeries.js";
-import { isGeminiModelId, resolveGeminiModel, type GeminiModelEnv } from "./geminiModelConfig.js";
+import { geminiModelForCall, isGeminiModelId, isRetiredGeminiModel, resolveGeminiModel, type GeminiModelEnv } from "./geminiModelConfig.js";
 import { GEMINI_CARBON_MODEL, parseGeminiCarbonChannelOrder } from "./geminiCarbon.js";
 /**
  * 0826 拍板：视觉学习整体从新加坡 Qwen 换到 Vertex Gemini 3.1 Pro 从 GCS 直读，
@@ -12,7 +12,7 @@ import { GEMINI_CARBON_MODEL, parseGeminiCarbonChannelOrder } from "./geminiCarb
  * ⚠️ 1110 起本常量**只作历史身份 / 读取门用途**，不再决定任何新请求用哪个模型：
  *   - 未写读片模型的旧已存任务按它恢复（旧任务当年就是 3.1 Pro）；
  *   - 无后缀系列键 = 3.1 Pro 车道；段缓存指纹与计划确认码里的历史模型身份（改值 = 已付费分片全部失配重买）。
- * 新读片模型一律由 resolveManhuaNativeDeepReadModel()（env 配置，缺省 gemini-3.8-flash）决定。
+ * 新读片模型一律由 resolveManhuaNativeDeepReadModel()（env 配置，2026-12-17 起缺省 gemini-4-hydrogen）决定。
  */
 export const MANHUA_NATIVE_DEEP_READ_MODEL = "gemini-3.1-pro-preview" as const;
 export const MANHUA_NATIVE_DEEP_READ_MODEL_LABEL = "Gemini 3.1 Pro" as const;
@@ -28,22 +28,28 @@ export const MANHUA_NATIVE_LEGACY_READ_MODEL_OPTIONS = [
 /** 1014：用户授权增加 Argon；历史模型集合继续用于旧付费契约身份与路由入参校验（旧三代）。 */
 export const MANHUA_NATIVE_DEEP_READ_MODEL_OPTIONS = [...MANHUA_NATIVE_LEGACY_READ_MODEL_OPTIONS, "gemini-4-argon"] as const;
 /**
- * 新学习可选集（面板偏好按账号保存用）：标准档 3.8 Flash + 整集精读升级档 Carbon。
+ * 新学习可选集（面板偏好按账号保存用）：标准档 Hydrogen + 整集精读升级档 Carbon（2026-12-17 起标准档不再含 3.8 Flash）。
  * 1111 站长令「把 Argon 改成 Carbon」：Argon 退出新学习可选项；已用 Argon 学过的系列仍按 -g4a 续学与解析（历史身份只增不改）。
  * 服务端实际放行集见 nativeDeepReadAllowedNewReadModels（升级档模型按 env 配置，缺省 gemini-4-carbon）。
  */
-/** 1113 站长令：标准档读片可在 3.8 Flash 与 Gemini 4 Hydrogen 之间选（面板选单）；首读只走 Vertex 并发，EvoLink 只作兜底。 */
+/** 1113 站长令：标准档读片可选 Gemini 4 Hydrogen；首读只走 Vertex 并发，EvoLink 只作兜底。 */
 export const MANHUA_NATIVE_HYDROGEN_MODEL = "gemini-4-hydrogen" as const;
-/** 标准档可选模型（面板选单顺序）。 */
-export const MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS = ["gemini-3.8-flash", MANHUA_NATIVE_HYDROGEN_MODEL] as const;
+/**
+ * 标准档可选模型（面板选单顺序）。站长 2026-12-17：3.8 Flash 已由 Hydrogen 取代，标准档只剩 Hydrogen；
+ * 旧 -g38f 系列续学一律拒收（NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH），已学的卡照常可读。
+ */
+export const MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS = [MANHUA_NATIVE_HYDROGEN_MODEL] as const;
+/** 新学习标准档缺省（前端面板缺省值、偏好无效时的回退值）。 */
+export const MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL = MANHUA_NATIVE_HYDROGEN_MODEL;
 export const MANHUA_NATIVE_NEW_READ_MODEL_OPTIONS = [...MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS, GEMINI_CARBON_MODEL] as const;
 /** Argon 历史车道身份（-g4a）：只作已学系列续学 / 旧卡解析，不再出现在新学习可选项。 */
 export const MANHUA_NATIVE_ARGON_MODEL = "gemini-4-argon" as const;
 /** Carbon 车道身份（-g4c）：整集精读升级档；属贵档，只在站长主动选择时发车。 */
 export const MANHUA_NATIVE_CARBON_MODEL = GEMINI_CARBON_MODEL;
 /**
- * 3.8 Flash 旧车道身份（系列后缀 -g38f、双通道合同）。1110 起它只是缺省配置值与旧车道身份，
- * 新读片实际模型由 resolveManhuaNativeDeepReadModel() 决定；前端不再据此选模型。
+ * 3.8 Flash 旧车道身份（系列后缀 -g38f、双通道合同）。**只作旧车道 / 旧卡身份，不是任何缺省值**：
+ * 2026-12-17 起 3.8 Flash 已由 Hydrogen 取代，新读片模型由 resolveManhuaNativeDeepReadModel() 决定，
+ * 前端缺省用 MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL；-g38f 续学拒收，worker 发请求前也会拦下被取代型号。
  */
 export const MANHUA_NATIVE_CURRENT_READ_MODEL = "gemini-3.8-flash" as const;
 /**
@@ -59,14 +65,14 @@ export const MANHUA_NATIVE_DEEP_READ_MODEL_LABELS: Record<ManhuaNativeDeepReadMo
   "gemini-4-hydrogen": "Gemini 4 Hydrogen",
 };
 
-/** 1110：新读片首读模型（env：MANHUA_DEEP_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash）。 */
+/** 1110：新读片首读模型（env：MANHUA_DEEP_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen；env 写被取代型号时解析器改用替代型号）。 */
 export function resolveManhuaNativeDeepReadModel(env?: GeminiModelEnv): ManhuaNativeDeepReadModelId {
   return resolveGeminiModel("manhuaDeepRead", env);
 }
 
 /**
  * 1110：单片首读梯度全部未过门禁后的升级重读模型
- * （env：MANHUA_DEEP_READ_ESCALATION_MODEL → MANHUA_DEEP_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash）。
+ * （env：MANHUA_DEEP_READ_ESCALATION_MODEL → MANHUA_DEEP_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen）。
  * 与本片首读模型相同即不升级；不再写死 3.1 Pro。
  */
 export function resolveManhuaNativeDeepReadEscalationModel(env?: GeminiModelEnv): ManhuaNativeDeepReadModelId {
@@ -74,13 +80,16 @@ export function resolveManhuaNativeDeepReadEscalationModel(env?: GeminiModelEnv)
 }
 
 /**
- * 1113 站长令：面板选 Hydrogen 首读、单片五发都不过时，固定改用 3.8 Flash 重读（不随环境变量变化）；
+ * 单片首读五发都不过时的重读模型。
+ * 站长 2026-12-17（取代 1113「Hydrogen 五发不过固定改 3.8 Flash」）：Hydrogen 首读不升级任何模型（也不升 Carbon），
+ * 不随环境变量变化，照旧五选一进整形。已被取代的型号（-g38f 旧车道恢复已付费原稿时）同样不升级，不在旧系列里混入别的模型。
  * 其余首读模型仍按配置的升级模型。
  */
 export function resolveManhuaNativeDeepReadEscalationModelFor(
   readModel: unknown, env?: GeminiModelEnv,
 ): ManhuaNativeDeepReadModelId {
-  return readModel === "gemini-4-hydrogen" ? MANHUA_NATIVE_CURRENT_READ_MODEL : resolveManhuaNativeDeepReadEscalationModel(env);
+  if (readModel === MANHUA_NATIVE_HYDROGEN_MODEL || isRetiredGeminiModel(readModel)) return readModel as ManhuaNativeDeepReadModelId;
+  return resolveManhuaNativeDeepReadEscalationModel(env);
 }
 
 /**
@@ -120,6 +129,7 @@ export function nativeDeepReadCarbonRoutes(env?: GeminiModelEnv): NativeDeepRead
  */
 export function isNativeDeepReadCurrentContractModel(model: unknown, env?: GeminiModelEnv): boolean {
   // 1113：Hydrogen 与 3.8 Flash 同为标准档当前合同；首读只走 Vertex，EvoLink 兜底不记降级。
+  // 2026-12-17：3.8 Flash 已由 Hydrogen 取代，这里只保留旧车道身份（恢复已付费原稿用）；真要发请求时 runner 会拦下被取代型号。
   return model === MANHUA_NATIVE_CURRENT_READ_MODEL || model === MANHUA_NATIVE_HYDROGEN_MODEL || model === resolveManhuaNativeDeepReadModel(env);
 }
 
@@ -184,7 +194,7 @@ export function parseNativeDeepReadModel(value: unknown): ManhuaNativeDeepReadMo
 }
 
 /**
- * 1110：新任务入口允许的读片模型——env 配置的读片模型；3.8 Flash 旧车道（用户已批准的便宜档）保留可续学。
+ * 1110：新任务入口允许的读片模型——env 配置的读片模型 + 标准档选单（2026-12-17 起只剩 Hydrogen；3.8 Flash 已由 Hydrogen 取代，-g38f 不再续学）。
  * Argon / 3.1 Pro 等 Pro 级车道只有被配置成读片模型时才可新发（Pro 级需用户批准）。
  * 1111：加整集精读升级档（缺省 Carbon，站长主动选择才发）；Argon 不再可新发，旧 -g4a 系列走续学车道。
  */
@@ -448,6 +458,8 @@ export const NATIVE_DEEP_READ_PRICE_USD_TO_CNY = 7;
 
 /** 读片配置拒因：不含模型名（前端不显示模型名）。 */
 export const NATIVE_DEEP_READ_READ_MODEL_REJECTED_ZH = "所选读片模型未在服务端配置中启用，未建立学习任务" as const;
+/** 被取代型号车道续学拒因（站长 2026-12-17 Q1）：不含模型名。 */
+export const NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH = "此系列的读片模型已由新型号取代，请另起新学习；已学的卡照常可读" as const;
 /** 续学绑定拒因：不含模型名。 */
 export const NATIVE_DEEP_READ_RESUME_SERIES_MISMATCH_ZH = "续学系列身份与本次计划不一致，未发出模型请求" as const;
 const NATIVE_DEEP_READ_SERIES_KEY_PATTERN = /^[0-9A-Za-z_-]{1,40}$/;
@@ -481,9 +493,25 @@ export function nativeDeepReadResumeLaneModel(seriesKey: string): ManhuaNativeDe
   return model === MANHUA_NATIVE_DEEP_READ_MODEL ? undefined : model;
 }
 
+/** 客户端声明的续学系列键对应的车道模型；键缺失或格式无效时返回 undefined（格式校验由调用方的既有流程负责）。 */
+function declaredNativeDeepReadResumeLaneModel(params: Record<string, unknown>): ManhuaNativeDeepReadModelId | undefined {
+  const raw = params.nativeResumeSeriesKey;
+  if (typeof raw !== "string" || !NATIVE_DEEP_READ_SERIES_KEY_PATTERN.test(raw)) return undefined;
+  return nativeDeepReadResumeLaneModel(raw);
+}
+
+/** 系列是否落在已被取代的型号车道（如 -g38f）：此类系列不再续学，已学的卡照常可读。 */
+export function isNativeDeepReadRetiredSeriesKey(seriesKey: string): boolean {
+  return isRetiredGeminiModel(nativeDeepReadModelForSeriesKey(seriesKey));
+}
+
 /**
  * 只在新任务入口使用；worker 仍按已保存模型身份恢复，不重标历史 Pro 任务。
- * 1110：未指定模型 = env 配置的读片模型（缺省 gemini-3.8-flash）；显式指定只认 nativeDeepReadAllowedNewReadModels。
+ * 1110：未指定模型 = env 配置的读片模型（2026-12-17 起缺省 gemini-4-hydrogen）；显式指定只认 nativeDeepReadAllowedNewReadModels。
+ * 2026-12-17 站长裁定：
+ *   - 续学（声明或核实的系列键）落在已被取代的型号车道（如 -g38f）→ 一律拒收（NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH），
+ *     不混模型、不自动另起新车道、不重买；已学的卡照常可读。
+ *   - 新学习显式请求已被取代的型号（前端旧缓存）→ 改用替代型号（geminiModelForCall），按新系列规则走。
  * 续学例外（#1771 回归修复）：options.storedSeriesKey = 服务端已核实「已入库 / 在途」的系列键时，
  * 该系列按其保存的模型续学，不因当前配置改变而拒收；显式模型与系列模型不一致一律拒收（不拿别的模型续这个系列）。
  * 未核实的系列键不得传入：新系列只用配置模型。拒因不含模型名（前端不显示模型名）。
@@ -497,6 +525,11 @@ export function parseNewNativeDeepReadJobConfirmation(
   const raw = params.nativeReadModel;
   let requested = raw === undefined || raw === null || raw === "" ? undefined : raw;
   const laneModel = options.storedSeriesKey ? nativeDeepReadResumeLaneModel(options.storedSeriesKey) : undefined;
+  // 被取代型号车道续学：核实过的系列键，或客户端声明的续学系列键（未核实也不得被别名成新车道另起系列）。
+  const declaredLaneModel = declaredNativeDeepReadResumeLaneModel(params);
+  if (isRetiredGeminiModel(laneModel) || isRetiredGeminiModel(declaredLaneModel)) {
+    throw new Error(NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH);
+  }
   if (laneModel) {
     // 续学按系列身份走，精读档位不改已入库系列的车道（-g4a / -g4c 等原样续）。
     if (requested !== undefined && requested !== laneModel) throw new Error(NATIVE_DEEP_READ_READ_MODEL_REJECTED_ZH);
@@ -508,6 +541,8 @@ export function parseNewNativeDeepReadJobConfirmation(
     if (requested !== undefined && requested !== upgradeModel) throw new Error(NATIVE_DEEP_READ_READ_MODEL_REJECTED_ZH);
     requested = upgradeModel;
   }
+  // 新学习：前端旧缓存送来被取代型号 → 改用替代型号（只决定这次送哪个型号，不改任何已存身份）。
+  if (typeof requested === "string" && isRetiredGeminiModel(requested.trim())) requested = geminiModelForCall(requested.trim());
   if (requested !== undefined && !(nativeDeepReadAllowedNewReadModels(options.env) as readonly unknown[]).includes(requested)) {
     throw new Error(NATIVE_DEEP_READ_READ_MODEL_REJECTED_ZH);
   }

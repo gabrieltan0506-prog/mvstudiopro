@@ -39,7 +39,7 @@ const assertTwoHopCompliance = () => {
     const body = String((call[1] as RequestInit).body);
     expect(body).not.toContain("inlineData");
     const fileUri = JSON.parse(body).contents[0].parts[0].fileData.fileUri as string;
-    expect(String(call[0])).toContain("gemini-3.8-flash");
+    expect(String(call[0])).toContain("gemini-4-hydrogen");
     if (String(call[0]).includes("direct.evolink.ai")) expect(fileUri).toMatch(/^https:\/\//);
     else expect(fileUri).toMatch(/^gs:\/\/test-bucket\/voice-transcription\/[0-9a-f]{64}\/audio\.mp3$/);
   }
@@ -100,7 +100,7 @@ describe("transcribeAudio 两跳", () => {
     expect("text" in result && result.text).toBe("大家好。今天讲三点。");
     expect(modelCalls().map(c => String(c[0]))).toEqual([
       expect.stringContaining("aiplatform.googleapis.com"),
-      "https://direct.evolink.ai/v1beta/models/gemini-3.8-flash:generateContent",
+      "https://direct.evolink.ai/v1beta/models/gemini-4-hydrogen:generateContent",
     ]);
     expect(modelBodies()[1].contents[0].parts[0].fileData.fileUri).toMatch(/^https:\/\/signed\.example\/test-bucket\/voice-transcription\/[0-9a-f]{64}\/audio\.mp3\?X-Goog-Expires=3600&/);
     expect(JSON.stringify(modelBodies())).not.toContain(bytes.toString("base64"));

@@ -8,7 +8,7 @@ import {
   videoBreakdownSchema,
   type VideoBreakdown,
 } from "../../shared/videoBreakdown";
-import { resolveGeminiModel } from "../../shared/geminiModelConfig";
+import { GEMINI_DEFAULT_MODEL_FALLBACK, resolveGeminiModel } from "../../shared/geminiModelConfig";
 import { videoBreakdownCredits } from "../../shared/videoBreakdown";
 import { videoBreakdownFixture } from "./videoBreakdown.fixture";
 import {
@@ -103,7 +103,7 @@ describe("提示词与配置", () => {
     expect(p).toContain("导演名");
     expect(p).toContain("作品名");
     expect(p).not.toMatch(/gemini/i);
-    expect(resolveGeminiModel("videoBreakdown", {})).toBe("gemini-3.8-flash");
+    expect(resolveGeminiModel("videoBreakdown", {})).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
     expect(resolveGeminiModel("videoBreakdown", { VIDEO_BREAKDOWN_MODEL: "gemini-4.0-flash" })).toBe("gemini-4.0-flash");
   });
   it("标价（契约函数）：120.0 秒=30、120.1 秒=40、300 秒=210", () => {
@@ -425,7 +425,7 @@ describe("开单 / 执行 / 查询", () => {
     const call = h.call.mock.calls[0]![0] as any;
     expect(call.media.vertexFileUri).toBe(srcUri());
     expect(call.media.evolinkFileUri()).toMatch(/^https:\/\//);
-    expect(call.model).toBe("gemini-3.8-flash");
+    expect(call.model).toBe("gemini-4-hydrogen");
     expect(call.repairPrompt).toBeTypeOf("function");
     const view = await getVideoBreakdown({ id: UID }, { jobId }, h.deps);
     expect(view.status).toBe("succeeded");
@@ -474,7 +474,7 @@ describe("开单 / 执行 / 查询", () => {
   });
 
   it("模型两跳全失败：标失败、按 chargeKey 全额退一次；前台报错无上游原文/模型名/通道名", async () => {
-    const h = harness({ callImpl: (async () => { throw new Error("听音识别全部通道失败：Vertex（HTTP 500）；EvoLink（写坏：gemini-3.8-flash bad）"); }) as any });
+    const h = harness({ callImpl: (async () => { throw new Error("听音识别全部通道失败：Vertex（HTTP 500）；EvoLink（写坏：gemini-4-hydrogen bad）"); }) as any });
     const jobId = await runToEnd(h);
     expect(h.refund).toHaveBeenCalledTimes(1);
     expect(h.refund.mock.calls[0]![0]).toMatchObject({ chargeKey: videoBreakdownChargeKey(UID, jobId), refundKey: videoBreakdownRefundKey(UID, jobId) });

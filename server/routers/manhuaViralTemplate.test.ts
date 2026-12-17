@@ -822,7 +822,24 @@ describe("学习来源只读检查", () => {
     learnSourcePlan.mockResolvedValue({ seriesKey: "series_real", sourceEpisodeIndex: 16, alreadyIngestedEpisodeIndexes: [16], episodes: [{ sourceUrl: "PRIVATE_URL" }] });
     const caller = (await loadRouter()).createCaller(makeCtx("user", undefined, "owner-open-id"));
     expect(await caller.inspectLearnSource({ params })).toEqual({ seriesKey: "series_real", episodeIndex: 16, alreadyLearned: true });
-    expect(learnSourcePlan).toHaveBeenLastCalledWith(expect.objectContaining({ inspectSourceOnly: true, readModel: "gemini-3.8-flash", userId: "7" }));
+    // 站长 2026-12-17：params 送的是前端旧缓存的 3.8 Flash（新学习）→ 服务端改用 Hydrogen
+    expect(learnSourcePlan).toHaveBeenLastCalledWith(expect.objectContaining({ inspectSourceOnly: true, readModel: "gemini-4-hydrogen", userId: "7" }));
+  });
+  it("站长 2026-12-17 Q1：续学 -g38f 系列被拒，提示另起新学习（经既有错误回显），不读计划", async () => {
+    vi.stubEnv("OWNER_OPEN_ID", "owner-open-id");
+    const resolveStored = vi.fn(async () => "abc123-g38f");
+    vi.doMock("../services/manhuaTemplateLearnService", () => ({ resolveStoredManhuaNativeResumeSeriesKey: resolveStored }));
+    try {
+      learnSourcePlan.mockClear();
+      const caller = (await loadRouter()).createCaller(makeCtx("user", undefined, "owner-open-id"));
+      const resume = { ...params, nativeReadModel: "gemini-3.8-flash", nativeResumeSeriesKey: "abc123-g38f" };
+      const rejected = await caller.inspectLearnSource({ params: resume }).then(() => null, (error: Error) => error);
+      expect(rejected?.message).toBe("此系列的读片模型已由新型号取代，请另起新学习；已学的卡照常可读");
+      expect(rejected?.message).not.toMatch(/gemini|hydrogen|flash|g38f/i);
+      expect(learnSourcePlan).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("../services/manhuaTemplateLearnService");
+    }
   });
   it("续学已入库的 Argon 系列：服务端核实后按系列模型放行，不因当前配置拒收", async () => {
     vi.stubEnv("OWNER_OPEN_ID", "owner-open-id");

@@ -24,9 +24,10 @@ import {
   snapGradeBoundaries,
   validateMontageGradeAdvice,
 } from "./montageGradeAdvice";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../../shared/geminiModelConfig";
 
-/** 1110：模型走配置，未设 env 时缺省 gemini-3.8-flash（测试替身直接用该值）。 */
-const MONTAGE_GRADE_ADVICE_MODEL = "gemini-3.8-flash";
+/** 1110：模型走配置，未设 env 时取全局缺省（2026-12-17 起 gemini-4-hydrogen；测试替身直接用该值）。 */
+const MONTAGE_GRADE_ADVICE_MODEL = GEMINI_DEFAULT_MODEL_FALLBACK;
 
 const LUTS = new Set(["golden_hour_subtle", "neo_noir_standard"]);
 const ok = () => ({
@@ -100,8 +101,8 @@ describe("成片调色建议 · 两跳 fallback（替身，不真调模型）", 
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
-  it("1110 模型不写死：缺省 3.8 Flash；设 MONTAGE_GRADE_ADVICE_MODEL 后两跳 URL 与 request 证据都用配置模型；空白回落", async () => {
-    expect(resolveMontageGradeAdviceModel()).toBe("gemini-3.8-flash");
+  it("1110 模型不写死：缺省 Hydrogen（全局缺省）；设 MONTAGE_GRADE_ADVICE_MODEL 后两跳 URL 与 request 证据都用配置模型；空白回落", async () => {
+    expect(resolveMontageGradeAdviceModel()).toBe(MONTAGE_GRADE_ADVICE_MODEL);
     vi.stubEnv("MONTAGE_GRADE_ADVICE_MODEL", "gemini-3.9-flash");
     expect(resolveMontageGradeAdviceModel()).toBe("gemini-3.9-flash");
     fetchMock.mockResolvedValueOnce(gem("{not json")).mockResolvedValueOnce(gem(JSON.stringify(ok())));
@@ -127,7 +128,7 @@ describe("成片调色建议 · 两跳 fallback（替身，不真调模型）", 
 
   const gem = (text: string) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
 
-  it("Vertex 写坏 → EvoLink 成功；Vertex 用 gs://、EvoLink 用签名 URL，均为 3.8 Flash；原始与解析分别落档且顺序正确", async () => {
+  it("Vertex 写坏 → EvoLink 成功；Vertex 用 gs://、EvoLink 用签名 URL，均为缺省 Hydrogen；原始与解析分别落档且顺序正确", async () => {
     fetchMock.mockResolvedValueOnce(gem("{not json")).mockResolvedValueOnce(gem(JSON.stringify(ok())));
     const saved: string[] = [];
     const uploads: Array<{ objectName: string; body: unknown }> = [];
@@ -149,9 +150,9 @@ describe("成片调色建议 · 两跳 fallback（替身，不真调模型）", 
     expect(res.segments).toHaveLength(2);
     const [vUrl, vInit] = fetchMock.mock.calls[0] as [string, RequestInit];
     const [eUrl, eInit] = fetchMock.mock.calls[1] as [string, RequestInit];
-    expect(vUrl).toContain("/models/gemini-3.8-flash:generateContent");
+    expect(vUrl).toContain("/models/gemini-4-hydrogen:generateContent");
     expect(vUrl).toContain("aiplatform.googleapis.com");
-    expect(eUrl).toBe("https://evolink.test/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(eUrl).toBe("https://evolink.test/v1beta/models/gemini-4-hydrogen:generateContent");
     expect(JSON.parse(String(vInit.body)).contents[0].parts[0].fileData).toEqual({ mimeType: "video/mp4", fileUri: "gs://b/post-prod/7/final.mp4" });
     expect(JSON.parse(String(eInit.body)).contents[0].parts[0].fileData.fileUri).toBe("https://signed.test/v.mp4?X-Goog-Signature=abc");
     expect(sign).toHaveBeenCalledTimes(1);

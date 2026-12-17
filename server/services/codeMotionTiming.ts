@@ -34,7 +34,7 @@ import {
 /** 1110 前写死的模型：旧回执未记 model 时按它恢复，已占用名额的摘要身份不变。 */
 export const CODE_MOTION_TIMING_LEGACY_MODEL = "gemini-3.8-flash";
 /**
- * 1110 模型不写死：env CODE_MOTION_TIMING_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（Pro 级需用户批准，解析时告警）。
+ * 1110 模型不写死：env CODE_MOTION_TIMING_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；Pro 级需用户批准，解析时告警）。
  * 只决定新提交；已提交的任务按回执保存的模型恢复。
  */
 export function resolveCodeMotionTimingModel(env?: GeminiModelEnv): string {

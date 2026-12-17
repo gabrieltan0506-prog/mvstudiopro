@@ -46,13 +46,13 @@ describe("模板学习精读：请求 URL / 请求体用配置模型", () => {
   });
   afterEach(() => { vi.unstubAllEnvs(); });
 
-  it("未传模型时缺省 gemini-3.8-flash（不再缺省 3.1 Pro）", async () => {
+  it("未传模型时缺省 gemini-4-hydrogen（2026-12-17 起；此前 3.8 Flash，不再缺省 3.1 Pro）", async () => {
     const vertex = fakeHttp();
     await postVertexNativeDeepRead({ contents: [] }, undefined, undefined, undefined, vertex.deps);
-    expect(vertex.calls[0]!.url).toBe("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-3.8-flash:generateContent");
+    expect(vertex.calls[0]!.url).toBe("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent");
     const evolink = fakeHttp();
     await postEvolinkNativeDeepRead({ contents: [] }, undefined, undefined, undefined, evolink.deps);
-    expect(evolink.calls[0]!.url).toBe("https://evolink.test/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(evolink.calls[0]!.url).toBe("https://evolink.test/v1beta/models/gemini-4-hydrogen:generateContent");
   });
 
   it("设 MANHUA_DEEP_READ_MODEL 后两条通道 URL 都用配置模型；请求体按通用合同（不套 Argon 专用参数）", async () => {

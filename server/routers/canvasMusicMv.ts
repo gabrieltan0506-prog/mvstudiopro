@@ -622,7 +622,7 @@ export const canvasMusicMvRouter = router({
       }
     }),
   /**
-   * 1110 成片调色建议（Gemini 3.8 Flash：Vertex gs:// → EvoLink 签名 URL，两跳）。只出建议与 grade.segments，不改草稿。
+   * 1110 成片调色建议（Gemini，缺省 Hydrogen（2026-12-17 起）：Vertex gs:// → EvoLink 签名 URL，两跳）。只出建议与 grade.segments，不改草稿。
    * 计费：CREDIT_COSTS.montageGradeAdvice（20 积分/次），流程见 adviseCanvasMontageGrade。
    */
   adviseMontageGrade: protectedProcedure

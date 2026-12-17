@@ -19,6 +19,7 @@ vi.mock("./services/gcs", () => ({
   getGcsBucketName: () => "test-bucket",
 }));
 
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../shared/geminiModelConfig";
 import * as geminiAudio from "./gemini-audio";
 import {
   MANHUA_AUDIO_SCAN_PROMPT,
@@ -78,7 +79,7 @@ beforeEach(() => {
   vi.stubEnv("OPENROUTER_API_KEY", "sk-or-test-key");
   vi.stubEnv("MANHUA_AUDIO_VERTEX_MODEL", "");
   vi.stubEnv("MANHUA_AUDIO_EVOLINK_MODEL", "");
-  // 1110 模型配置：默认不设，走缺省 gemini-3.8-flash
+  // 1110 模型配置：默认不设，走全局缺省（2026-12-17 起 gemini-4-hydrogen）
   vi.stubEnv("GEMINI_DEFAULT_MODEL", "");
   vi.stubEnv("GEMINI_AUDIO_TWO_HOP_MODEL", "");
   h.store.clear();
@@ -91,10 +92,10 @@ beforeEach(() => {
 afterEach(() => { fetchMock.mockReset(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("通道配置", () => {
-  it("听音通道默认模型名仍可显式覆盖（1110：两跳缺省走配置，未设 = gemini-3.8-flash）", () => {
-    expect(resolveGeminiAudioTwoHopModel()).toBe("gemini-3.8-flash");
-    expect(resolveManhuaAudioVertexModelName()).toBe("gemini-3.8-flash");
-    expect(resolveManhuaAudioEvolinkModelName()).toBe("gemini-3.8-flash");
+  it("听音通道默认模型名仍可显式覆盖（1110：两跳缺省走配置，未设 = 全局缺省 GEMINI_DEFAULT_MODEL_FALLBACK）", () => {
+    expect(resolveGeminiAudioTwoHopModel()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
+    expect(resolveManhuaAudioVertexModelName()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
+    expect(resolveManhuaAudioEvolinkModelName()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
     vi.stubEnv("MANHUA_AUDIO_VERTEX_MODEL", "gemini-3.6-flash-custom");
     expect(resolveManhuaAudioVertexModelName()).toBe("gemini-3.6-flash-custom");
     // 全局缺省 → 领域覆盖 → 空白回落
@@ -159,15 +160,15 @@ describe("漫剧学习听音扫描：提示词 / schema / 整形一处真源 + �
     const sha = createHash("sha256").update(bytes).digest("hex");
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 503 })).mockResolvedValueOnce(geminiReply(scan));
     const out = await listenStagedAudioJson({ area: "test-area/scan", audio: bytes, mimeType: "audio/mpeg; charset=binary", prompt: MANHUA_AUDIO_SCAN_PROMPT, nativeSchema: MANHUA_AUDIO_SCAN_SCHEMA, schemaName: "manhua_drama_audio_scan", validate: normalizeManhuaAudioScan });
-    expect([out.channel, out.model, out.value.sections[0]!.lyrics]).toEqual(["EvoLink", "gemini-3.8-flash", "你不能进去。"]);
+    expect([out.channel, out.model, out.value.sections[0]!.lyrics]).toEqual(["EvoLink", "gemini-4-hydrogen", "你不能进去。"]);
     const audioObject = `test-area/scan/${sha}/audio.mp3`;
     expect(out.audioGsUri).toBe(`gs://test-bucket/${audioObject}`);
     expect(h.store.get(audioObject)).toEqual({ buffer: bytes, contentType: "audio/mpeg" });
     expect(modelBodies()[0].contents[0].parts[0].fileData).toEqual({ mimeType: "audio/mpeg", fileUri: `gs://test-bucket/${audioObject}` });
     expect(modelBodies()[1].contents[0].parts[0].fileData.fileUri).toBe(`https://signed.example/test-bucket/${audioObject}?X-Goog-Expires=3600&X-Goog-Signature=test`);
     expect(modelBodies()[0].generationConfig).toMatchObject({ audioTimestamp: true, responseMimeType: "application/json", responseSchema: { type: "OBJECT" } });
-    expect(String(modelCalls()[0]![0])).toBe("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-3.8-flash:generateContent");
-    expect(String(modelCalls()[1]![0])).toBe("https://direct.evolink.ai/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(String(modelCalls()[0]![0])).toBe("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent");
+    expect(String(modelCalls()[1]![0])).toBe("https://direct.evolink.ai/v1beta/models/gemini-4-hydrogen:generateContent");
     assertTwoHopCompliance();
     const prefix = out.evidencePrefix.replace("gs://test-bucket/", "") + "/";
     expect(prefix.startsWith(`test-area/scan/${sha}/attempts/`)).toBe(true);
@@ -175,7 +176,7 @@ describe("漫剧学习听音扫描：提示词 / schema / 整形一处真源 + �
       "request.json", "hop-1-vertex-request.json", "hop-1-vertex-raw.json",
       "hop-2-evolink-request.json", "hop-2-evolink-raw.json", "hop-2-evolink-decoded.json", "hop-2-evolink-parsed.json", "hop-used.json",
     ]);
-    expect(JSON.parse(h.store.get(`${prefix}request.json`)!.buffer.toString())).toMatchObject({ audioGsUri: `gs://test-bucket/${audioObject}`, model: "gemini-3.8-flash" });
+    expect(JSON.parse(h.store.get(`${prefix}request.json`)!.buffer.toString())).toMatchObject({ audioGsUri: `gs://test-bucket/${audioObject}`, model: "gemini-4-hydrogen" });
   });
 
   it("1110 设 GEMINI_AUDIO_TWO_HOP_MODEL 后两跳 URL 与 request 证据都用配置模型（不写死）", async () => {

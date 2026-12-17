@@ -1,5 +1,5 @@
 /**
- * 1110 成片调色建议：Gemini（缺省 3.8 Flash，env 可配，见 resolveMontageGradeAdviceModel）看成片（视频+音轨）给逐段调色方案。
+ * 1110 成片调色建议：Gemini（缺省 Hydrogen（2026-12-17 起），env 可配，见 resolveMontageGradeAdviceModel）看成片（视频+音轨）给逐段调色方案。
  * 通道（用户定案）：Vertex gs:// 直读 → EvoLink 签名 URL；禁止 Pro / 直连 API key / GLM / DeepSeek。
  * 复用 gemini-audio.ts geminiAudioJsonWithFallback（超时/断线/HTTP 错/空回/写坏都换下一跳，每跳原始与解析 JSON 分别永久落 GCS）。
  * 指令与 schema 沿用 1109 已验证探针（/home/claude/grade-advice/prompt.json），只把剧情时间线、时长、接点改为入参。
@@ -13,8 +13,8 @@ import { downloadGcsObjectVersioned, getGcsBucketName, signGsUriV4ReadUrl, uploa
 import { resolveGeminiModel, type GeminiModelEnv } from "../../shared/geminiModelConfig.js";
 
 /**
- * 1110 模型不写死（用户定案：调色建议只用 Gemini，缺省 3.8 Flash）：
- * env MONTAGE_GRADE_ADVICE_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash；Pro 级需用户批准（解析时告警）。
+ * 1110 模型不写死（用户定案：调色建议只用 Gemini；缺省 2026-12-17 起由 3.8 Flash 改为 Hydrogen）：
+ * env MONTAGE_GRADE_ADVICE_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen；Pro 级需用户批准（解析时告警）。
  */
 export function resolveMontageGradeAdviceModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("montageGradeAdvice", env);
