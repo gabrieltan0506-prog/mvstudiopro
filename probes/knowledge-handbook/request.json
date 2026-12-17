@@ -1,5 +1,9 @@
 {
-  "id": "bazi-keygen-1218a",
-  "action": "keygen",
-  "machine": "7812595b294778"
+  "id": "zhu-cover-1218a",
+  "action": "start",
+  "script": "probes/bazi-cover/entry.mts",
+  "machine": "7812595b294778",
+  "config": { "mode": "generate", "runId": "zhu-cover-1218a" },
+  "inputs": [{ "ref": "inputs/zhu-cover-1218a/items.json", "name": "items.json" }],
+  "collect": ["result.json"]
 }
