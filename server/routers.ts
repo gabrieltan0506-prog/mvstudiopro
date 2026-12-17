@@ -8920,7 +8920,8 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
                   : refunded
                     ? "\n（积分已退回）"
                     : "\n（退款受阻已记录，账本会自动补退，请勿重复重试）";
-              const tail = imageGenFlowLog.filter((s) => String(s).trim()).slice(-24).join("\n").slice(0, 1200);
+              // 保留日志末尾：失败原因在最后几行，从头截会把它截掉（2026-12-17 第 7 页只剩开场日志，查不到上游错误）。
+              const tail = imageGenFlowLog.filter((s) => String(s).trim()).slice(-24).join("\n").slice(-1200);
               await failCompositeProgress(
                 progressJobId,
                 (tail ? `${rawMessage}\n── log ──\n${tail}` : rawMessage) + refundNote,
@@ -8990,7 +8991,8 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           detachLiveProgress?.();
           detachLiveProgress = undefined;
           if (progressJobId) {
-            const tail = imageGenFlowLog.filter((s) => String(s).trim()).slice(-24).join("\n").slice(0, 1200);
+            // 保留日志末尾：失败原因在最后几行，从头截会把它截掉（2026-12-17 第 7 页只剩开场日志，查不到上游错误）。
+            const tail = imageGenFlowLog.filter((s) => String(s).trim()).slice(-24).join("\n").slice(-1200);
             await failCompositeProgress(
               progressJobId,
               tail ? `${error instanceof Error ? error.message : String(error)}\n── log ──\n${tail}` : String(error),

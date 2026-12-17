@@ -53,6 +53,10 @@
 - 单次导出 38 分钟（逐章串行渲染）——已改并发，待实测。
 - 部署会打断工作机进程（Puppeteer “detached Frame”）。
 
+- 2026-12-17 48 页手册出图（并发 32）只出 41/48：第 7 页（index 6，OpenAI 官方 lane）约 63 秒后报「图片提交或保存结果尚未确认」（kind=unknown，挂对账、未退款）；当时 `runKnowledgeIllustrationBatch` 遇首个 unknown 即全批停领，已派发 42 页，第 43–48 页从未发出（任务查询 404）。
+- 同案第二缺陷：`server/routers.ts` 两处失败日志尾巴用 `.slice(0, 1200)` 从头截，丢了末尾的上游错误行；第 7 页日志止于「2026-12-17 08:0」，上游原因不可恢复。
+- 修正（分支 `fix/knowledge-image-unknown-halt-1217`）：`KNOWLEDGE_ILLUSTRATION_UNKNOWN_HALT = 2`——本批尚无成功页时首个 unknown 仍停领；已有成功页时单页 unknown 只挂起该页（本批不重买、恢复时仍拒绝重买），累计 2 页才停领；日志尾巴改为 `.slice(-1200)` 保留末尾。
+
 ## 六、下一步建议（按序）
 1. 先处理 Vercel 触发问题，再做任何推送。
 2. 敦煌按第四节顺序推进，付费前必须用户点头。
