@@ -13,6 +13,7 @@ import {
   type PlatformTopicCoverPixelEngineChoice,
 } from "../config/platformSwitches.js";
 import { uploadBufferToGcs, signGsUriV4ReadUrl } from "./gcs";
+import { resolveGeminiModel, stripGemini4SamplingParams } from "../../shared/geminiModelConfig.js";
 import {
   resolveVertexFlashTranslationLocation,
   resolveVertexFlashTranslationModelName,
@@ -2484,7 +2485,10 @@ export async function generateImageGpt2WithImagenFallback(options: {
   return fallbackNanoBanana2FromPrompt(withProVisual, "9:16", L);
 }
 
-/** 雙軌 · 生圖翻譯：AI Studio `gemini-3.1-pro`（`GEMINI_API_KEY`），與 Vertex `vertexGemini31ProGlobal` 並存。 */
+/**
+ * 雙軌 · 生圖翻譯：AI Studio（`GEMINI_API_KEY`），與 Vertex `vertexGemini31ProGlobal` 並存。目前仓库内无调用方。
+ * 模型不写死：与 Vertex 侧同用领域 strategicCoverDirector（2026-12-17 前写死不存在的 ID `gemini-3.1-pro`）。
+ */
 export type CallGemini31ProAiStudioOptions = {
   maxOutputTokens?: number;
   temperature?: number;
@@ -2495,7 +2499,7 @@ export async function callGemini3_1_Pro(
   prompt: string,
   opts?: CallGemini31ProAiStudioOptions,
 ): Promise<string> {
-  const model = "gemini-3.1-pro";
+  const model = resolveGeminiModel("strategicCoverDirector");
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey?.trim()) {
@@ -2510,11 +2514,11 @@ export async function callGemini3_1_Pro(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
+        generationConfig: stripGemini4SamplingParams(model, {
           maxOutputTokens: opts?.maxOutputTokens ?? 8192,
           temperature: opts?.temperature ?? 0.4,
           topP: opts?.topP ?? 0.8,
-        },
+        }),
       }),
     });
     const data = await response.json();

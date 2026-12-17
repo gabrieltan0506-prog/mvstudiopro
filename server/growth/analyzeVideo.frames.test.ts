@@ -176,11 +176,11 @@ describe.skipIf(!mediaToolsAvailable)("成长营视频分析：帧图存 GCS，�
     expect(h.framesUploaded.some(f => f.objectName === `growth-camp/videos/${runId}-demo.mp4`)).toBe(true);
     const frameGsUris = frames.map(f => `gs://test-bucket/${f.objectName}`);
 
-    // 关键帧视觉初判：两跳，模型取领域 growthCampExtractor 缺省（与改动前一致）
+    // 关键帧视觉初判：两跳，模型取领域 growthCampExtractor 缺省（2026-12-17 起随全局缺省 Hydrogen，此前领域缺省 3.5 Flash）
     expect(h.fetchCalls).toHaveLength(2);
     const [vertex, evolink] = h.fetchCalls;
-    expect(vertex!.url).toBe("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-3.5-flash:generateContent");
-    expect(evolink!.url).toBe("https://direct.evolink.ai/v1beta/models/gemini-3.5-flash:generateContent");
+    expect(vertex!.url).toBe("https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent");
+    expect(evolink!.url).toBe("https://direct.evolink.ai/v1beta/models/gemini-4-hydrogen:generateContent");
     const vertexParts = JSON.parse(vertex!.body).contents[0].parts;
     const evolinkParts = JSON.parse(evolink!.body).contents[0].parts;
     expect(vertexParts.slice(0, -1).map((p: any) => p.fileData)).toEqual(frameGsUris.map(fileUri => ({ mimeType: "image/jpeg", fileUri })));

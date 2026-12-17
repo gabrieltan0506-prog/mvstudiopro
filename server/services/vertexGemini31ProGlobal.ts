@@ -3,9 +3,12 @@
  * 使用 **`VERTEX_PROJECT_ID`（或 `GOOGLE_CLOUD_PROJECT` / `GCP_PROJECT_ID`）** + **`getVertexAccessToken`**，**不依賴** `@google-cloud/vertexai` SDK（避免 SDK 對非 JSON 回應解析出 `Unexpected token '<'`）。
  *
  * - 區域：預設 **`VERTEX_GEMINI_LOCATION` → `global`**（與 `api/google.ts` geminiScript 一致；可再用 `GCP_LOCATION` 兜底）
- * - 模型：預設 **`gemini-3.1-pro-preview`**；`VERTEX_GEMINI_31_PRO_MODEL` 或 **`VERTEX_GEMINI_MODEL`** 可覆寫
+ * - 模型：调用方给 modelName 优先；否则领域 vertexProText（`VERTEX_GEMINI_31_PRO_MODEL` → `VERTEX_GEMINI_MODEL` → 领域缺省 **`gemini-4-neon`**；
+ *   2026-12-17 前缺省 `gemini-3.1-pro-preview`）。文件名与导出名为历史保留。
+ * - 4 代（isGemini4Model）不送 temperature / topP（官方迁移指南），思考档位 HIGH 照送；旧型号（env 明写或调用方指定）维持原参数。
  */
 import { baseUrlForVertex, fetchVertexJson, getVertexAuthHeaders } from "./vertexMedia.js";
+import { isGemini4Model, resolveGeminiModel } from "../../shared/geminiModelConfig.js";
 
 function sp(v: unknown): string {
   if (v == null) return "";
@@ -35,12 +38,24 @@ function resolveVertexTextProjectId(): string {
   return p;
 }
 
-/** Vertex 文字生成模型（geminiScript 同源：`VERTEX_GEMINI_MODEL`） */
+/** Vertex 文字生成模型：领域 vertexProText（不写死；env 同旧：VERTEX_GEMINI_31_PRO_MODEL → VERTEX_GEMINI_MODEL）。 */
 function resolveVertexGemini31ProModelId(): string {
-  const m = String(
-    process.env.VERTEX_GEMINI_31_PRO_MODEL || process.env.VERTEX_GEMINI_MODEL || "gemini-3.1-pro-preview",
-  ).trim();
-  return m || "gemini-3.1-pro-preview";
+  return resolveGeminiModel("vertexProText");
+}
+
+/** 采样参数：4 代按官方口径不送；旧型号维持原缺省。 */
+function samplingFor(modelName: string, opts?: CallGemini31ProOptions): Record<string, number> {
+  if (isGemini4Model(modelName)) return {};
+  return { temperature: opts?.temperature ?? 0.9, topP: opts?.topP ?? 0.95 };
+}
+
+/**
+ * 4 代思考计入输出上限：调用方给的小上限（如首页智能向导 2048）会被 HIGH 思考吃光而空回，4 代时不低于 8192；旧型号按调用方原值。
+ */
+const GEMINI_4_PRO_TEXT_MIN_MAX_OUTPUT_TOKENS = 8192;
+function maxOutputTokensFor(modelName: string, opts?: CallGemini31ProOptions): number {
+  const requested = opts?.maxOutputTokens ?? 65536;
+  return isGemini4Model(modelName) ? Math.max(requested, GEMINI_4_PRO_TEXT_MIN_MAX_OUTPUT_TOKENS) : requested;
 }
 
 /** 與 `api/google.ts` geminiScript：`VERTEX_GEMINI_LOCATION` 優先，其次 `GCP_LOCATION`，預設 global */
@@ -107,7 +122,7 @@ export async function callGemini31ProSystemUserForImagePrompt(
   userText: string,
   opts?: CallGemini31ProOptions,
 ): Promise<string> {
-  const modelName = resolveVertexGemini31ProModelId();
+  const modelName = String(opts?.modelName || "").trim() || resolveVertexGemini31ProModelId();
   try {
     return await vertexGemini31ProRestGenerateContent({
       systemInstruction: {
@@ -115,12 +130,11 @@ export async function callGemini31ProSystemUserForImagePrompt(
       },
       contents: [{ role: "user", parts: [{ text: userText }] }],
       generationConfig: {
-        maxOutputTokens: opts?.maxOutputTokens ?? 65536,
-        temperature: opts?.temperature ?? 0.9,
-        topP: opts?.topP ?? 0.95,
+        maxOutputTokens: maxOutputTokensFor(modelName, opts),
+        ...samplingFor(modelName, opts),
         thinkingConfig: { includeThoughts: false, thinkingLevel: "HIGH" },
       },
-    });
+    }, modelName);
   } catch (error: unknown) {
     const errorDetail = error instanceof Error ? error.message : String(error);
     console.error(`[Vertex AI ${modelName} system/user 調用]:`, errorDetail);
@@ -128,16 +142,15 @@ export async function callGemini31ProSystemUserForImagePrompt(
   }
 }
 
-/** Vertex **`gemini-3.1-pro-preview`**（或環境覆寫）純 user 文本；與 **`op=geminiScript`** 同 REST 路徑。 */
+/** Vertex 高档文本（缺省领域 vertexProText → gemini-4-neon，或调用方指定 / 環境覆寫）純 user 文本；與 **`op=geminiScript`** 同 REST 路徑。 */
 export async function callGemini3_1_Pro(prompt: string, opts?: CallGemini31ProOptions): Promise<string> {
   const modelName = String(opts?.modelName || "").trim() || resolveVertexGemini31ProModelId();
   try {
     return await vertexGemini31ProRestGenerateContent({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
-        maxOutputTokens: opts?.maxOutputTokens ?? 65536,
-        temperature: opts?.temperature ?? 0.9,
-        topP: opts?.topP ?? 0.95,
+        maxOutputTokens: maxOutputTokensFor(modelName, opts),
+        ...samplingFor(modelName, opts),
         thinkingConfig: { includeThoughts: false, thinkingLevel: "HIGH" },
       },
     }, modelName);

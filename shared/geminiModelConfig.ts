@@ -25,9 +25,16 @@ export const GEMINI_DEFAULT_MODEL_FALLBACK = "gemini-4-hydrogen" as const;
 /**
  * 已被取代的型号 → 现行替代（站长 2026-12-17）。只决定「这一次调用送哪个型号」：
  * 存档身份（系列键、回执与证据里的 model、段缓存指纹）一律不改写，旧记录照原样读取。
+ * 2026-12-17 站长「把这些旧型号换掉」：官方已停用（2.5 Flash 2026-10-20、1.5 Pro、3 Pro Preview）
+ * 或 ID 不存在（3.1 Pro 无 -preview）的名字一并改送 Hydrogen。2.5 Pro / 3.1 Pro Preview / 3 Flash Preview / 3.5 Flash
+ * 不在表内（Pro 级或仍在役）：env 明写时尊重 env。
  */
 export const GEMINI_RETIRED_MODEL_REPLACEMENTS: Readonly<Record<string, string>> = {
   "gemini-3.8-flash": "gemini-4-hydrogen",
+  "gemini-2.5-flash": "gemini-4-hydrogen",
+  "gemini-1.5-pro": "gemini-4-hydrogen",
+  "gemini-3-pro-preview": "gemini-4-hydrogen",
+  "gemini-3.1-pro": "gemini-4-hydrogen",
 };
 
 export function isRetiredGeminiModel(model: unknown): boolean {
@@ -119,6 +126,28 @@ export const GEMINI_MODEL_DOMAIN_ENVS = {
   geminiScript: ["GEMINI_SCRIPT_MODEL", "VERTEX_GEMINI_MODEL"],
   /** 1113 Gemini Decision 1（EvoLink Decisions API 选择题判定，server/services/geminiDecisionGateway.ts）：只做参考性自查，不阻断。 */
   geminiDecision: ["GEMINI_DECISION_MODEL"],
+  /** 画布文案（geminiScript）主模型 503/429 时同请求内的备援模型（shared/geminiScriptFallback.ts）。 */
+  geminiScriptFallback: ["GEMINI_SCRIPT_FALLBACK_MODEL"],
+  /** 管理员测试台翻译（/api/google?op=vertexTranslate，仅监管 / 管理员）。 */
+  testLabTranslate: ["VERTEX_TESTLAB_TRANSLATE_MODEL"],
+  /** 企业智能体问答（server/services/enterpriseAgentService.ts，Gemini API key 通道）。 */
+  enterpriseAgent: ["ENTERPRISE_AGENT_GEMINI_MODEL"],
+  /** Vertex 高档文本（server/services/vertexGemini31ProGlobal.ts 调用方未给模型时；首页智能向导在用）；沿用该文件旧 env。 */
+  vertexProText: ["VERTEX_GEMINI_31_PRO_MODEL", "VERTEX_GEMINI_MODEL"],
+  /** 吉祥物情绪关怀短文案（Gemini API key 通道）；旧 env GEMINI_DASHBOARD_TRAFFIC_MODEL 兼容。 */
+  mascotCare: ["GEMINI_MASCOT_CARE_MODEL", "GEMINI_DASHBOARD_TRAFFIC_MODEL"],
+  /** 即时资讯·路况（Vertex 优先路，附 googleSearch）。 */
+  dashboardTrafficVertex: ["GEMINI_DASHBOARD_VERTEX_TRAFFIC_MODEL", "GEMINI_DASHBOARD_VERTEX_MODEL"],
+  /** 即时资讯·新闻（Vertex 优先路，附 googleSearch）。 */
+  dashboardNewsVertex: ["GEMINI_DASHBOARD_VERTEX_NEWS_MODEL", "GEMINI_DASHBOARD_VERTEX_MODEL"],
+  /** 即时资讯·路况（Vertex 不可用时的 Gemini API key 降级路）。 */
+  dashboardTrafficConsumer: ["GEMINI_DASHBOARD_TRAFFIC_MODEL"],
+  /** 即时资讯·新闻（Vertex 不可用时的 Gemini API key 降级路）。 */
+  dashboardNewsConsumer: ["GEMINI_DASHBOARD_NEWS_MODEL"],
+  /** 选题竖封·企划大脑（agenticCoverWorkflow.runAgenticCoverStrategist，Vertex）。 */
+  platformCoverStrategist: ["PLATFORM_COVER_STRATEGIST_MODEL"],
+  /** 音频分析缺省（server/gemini-audio.ts resolveGeminiAudioModelName；目前无调用方）。 */
+  audioAnalysis: ["GEMINI_AUDIO_MODEL"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type GeminiModelDomain = keyof typeof GEMINI_MODEL_DOMAIN_ENVS;
@@ -133,18 +162,20 @@ export type GeminiModelEnv = Record<string, string | undefined>;
 export const GEMINI_MODEL_DOMAIN_DEFAULTS = {
   // 1113 站长确认：llmProTier / strategicCoverDirector 原领域缺省 3.1 Pro 已删除，现回落全局缺省（GEMINI_DEFAULT_MODEL → gemini-4-hydrogen）；
   // 需要时在 Fly 设该领域 env。platformStage2 与 deepResearchAssist（深度研究生成链路已删）两个领域无调用方，已删除。
-  llmFlashTier: "gemini-2.5-flash",
-  flashCopywriting: "gemini-3-flash-preview",
-  compositeFlashTranslation: "gemini-3-flash-preview",
-  coverTranslation: "gemini-3-flash-preview",
-  growthCampExtractor: "gemini-3.5-flash",
+  // 2026-12-17 站长「把这些旧型号换掉」：llmFlashTier（原 2.5 Flash）、flashCopywriting / compositeFlashTranslation / coverTranslation
+  // （原 3 Flash Preview）、growthCampExtractor（原 3.5 Flash）的领域缺省已删除，同样回落全局缺省。
   // 1111 Carbon 四个领域：缺省 gemini-4-carbon（领域缺省，改 GEMINI_DEFAULT_MODEL 不会把它们换成 Flash，也不会把 Flash 领域换成 Carbon）。
   geminiCarbon: "gemini-4-carbon",
   manhuaDeepReadUpgrade: "gemini-4-carbon",
   musicMvDeepCompose: "gemini-4-carbon",
   novelWriterCarbon: "gemini-4-carbon",
-  // 原先由前端传入 3.1 Pro（画布 CANVAS_GEMINI_FALLBACK_MODEL），收归服务端时行为不变；改便宜档在 Fly 设 GEMINI_SCRIPT_MODEL 或删本条
-  geminiScript: "gemini-3.1-pro-preview",
+  // 原先由前端传入 3.1 Pro（画布 CANVAS_GEMINI_FALLBACK_MODEL），收归服务端时行为不变；改便宜档在 Fly 设 GEMINI_SCRIPT_MODEL 或删本条。
+  // 2026-12-17 站长：Pro 级位置改用 gemini-4-neon（官方迁移指南列为 3.1 Pro Preview 的迁移目标之一）。
+  geminiScript: "gemini-4-neon",
+  // 2026-12-17 站长：企业智能体原为 Pro 级（3 Pro Preview，已停用），改用 Neon。
+  enterpriseAgent: "gemini-4-neon",
+  // 2026-12-17 站长：Vertex 高档文本（vertexGemini31ProGlobal 未指定模型时，如首页智能向导）原缺省 3.1 Pro Preview，改用 Neon。
+  vertexProText: "gemini-4-neon",
   // 1113 Decisions API 专用判定模型（不是通用文本模型；改 GEMINI_DEFAULT_MODEL 不会把它换成 Flash）。
   geminiDecision: "gemini-decision-1",
 } as const satisfies Partial<Record<GeminiModelDomain, string>>;
@@ -161,7 +192,39 @@ export function isGeminiModelId(value: unknown): value is string {
   return typeof value === "string" && GEMINI_MODEL_ID_PATTERN.test(value);
 }
 
-/** 名称含 "pro" 即按 Pro 级处理（需用户事先批准）。 */
+/**
+ * Gemini 4 代（gemini-4-hydrogen / neon / carbon / argon 等）。官方迁移指南（2026-12-12）：
+ * 不收 thinking_budget 与 thinking_level=MINIMAL（HTTP 400），只收 LOW / MEDIUM / HIGH / XHIGH；
+ * 要求请求里去掉 temperature / top_p / top_k 等采样参数。各调用点判断 4 代一律用此函数。
+ */
+export function isGemini4Model(model: unknown): boolean {
+  return typeof model === "string" && /^gemini-4(?:-|$)/i.test(model.trim());
+}
+
+/** 4 代时去掉 generationConfig 里的采样参数（temperature / topP / topK）；旧型号原样返回。不改入参对象。 */
+export function stripGemini4SamplingParams<T extends Record<string, unknown>>(model: unknown, config: T): T {
+  if (!isGemini4Model(model)) return config;
+  const { temperature: _t, topP: _p, topK: _k, ...rest } = config as Record<string, unknown>;
+  return rest as T;
+}
+
+export type Gemini4ThinkingLevel = "LOW" | "MEDIUM" | "HIGH" | "XHIGH";
+
+/**
+ * 把各处既有的思考档位写法映射成 4 代可收的 thinkingLevel：MINIMAL / NONE → LOW，max → XHIGH；
+ * 不认识或未给返回 undefined（不送，用模型缺省档）。
+ */
+export function toGemini4ThinkingLevel(level: unknown): Gemini4ThinkingLevel | undefined {
+  const raw = String(level ?? "").trim().toUpperCase();
+  if (!raw) return undefined;
+  if (raw === "MINIMAL" || raw === "NONE" || raw === "LOW") return "LOW";
+  if (raw === "MEDIUM") return "MEDIUM";
+  if (raw === "HIGH") return "HIGH";
+  if (raw === "XHIGH" || raw === "MAX") return "XHIGH";
+  return undefined;
+}
+
+/** 名称含 "pro" 即按 Pro 级处理（需用户事先批准）。Neon 等 4 代型号名不含 pro，不触发此告警。 */
 export function isGeminiProTierModel(model: string): boolean {
   return /pro/i.test(String(model || ""));
 }

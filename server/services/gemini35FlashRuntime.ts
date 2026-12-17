@@ -4,14 +4,14 @@
  * - 生图英文化：无工具 + HIGH thinking（0.7 / 0.9）
  */
 import { GoogleGenAI } from "@google/genai";
-import { GEMINI_MODEL_DOMAIN_DEFAULTS, resolveGeminiModel } from "../../shared/geminiModelConfig.js";
+import { geminiModelDomainDefault, isGemini4Model, resolveGeminiModel, stripGemini4SamplingParams, toGemini4ThinkingLevel } from "../../shared/geminiModelConfig.js";
 import {
   GEMINI_COPY_SIMPLIFIED_ZH_LOCK,
   toSimplifiedChinese,
 } from "./simplifiedChinese.js";
 
-/** 平台缺省（领域 flashCopywriting 的领域缺省，不在此写死；可用 GEMINI_35_FLASH_MODEL 等 env 覆写）。 */
-export const DEFAULT_GEMINI_35_FLASH_MODEL = GEMINI_MODEL_DOMAIN_DEFAULTS.flashCopywriting;
+/** 平台缺省（领域 flashCopywriting 在 env 全未设时的缺省，不在此写死；2026-12-17 起随全局缺省；可用 GEMINI_35_FLASH_MODEL 等 env 覆写）。 */
+export const DEFAULT_GEMINI_35_FLASH_MODEL = geminiModelDomainDefault("flashCopywriting");
 
 /** 文案生成默认输出上限（64K）。可用 `GEMINI_35_FLASH_COPYWRITING_MAX_OUTPUT_TOKENS` 覆写（4096～65536）。 */
 export const GEMINI_35_FLASH_COPYWRITING_MAX_OUTPUT_TOKENS = 65536;
@@ -46,7 +46,7 @@ export function resolveGemini35FlashImageTranslationMaxOutputTokens(override?: n
   return GEMINI_35_FLASH_IMAGE_TRANSLATION_MAX_OUTPUT_TOKENS;
 }
 
-/** 领域 flashCopywriting：GEMINI_35_FLASH_MODEL → GROWTH_CAMP_EXTRACTOR_MODEL → GEMINI_FLASH_TRANSLATION_MODEL → VERTEX_GEMINI_FLASH_TRANSLATION_MODEL → VERTEX_GEMINI_COVER_TRANSLATION_MODEL → 领域缺省。 */
+/** 领域 flashCopywriting：GEMINI_35_FLASH_MODEL → GROWTH_CAMP_EXTRACTOR_MODEL → GEMINI_FLASH_TRANSLATION_MODEL → VERTEX_GEMINI_FLASH_TRANSLATION_MODEL → VERTEX_GEMINI_COVER_TRANSLATION_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen。 */
 export function resolveGemini35FlashModelName(): string {
   return resolveGeminiModel("flashCopywriting");
 }
@@ -124,7 +124,8 @@ function readThinkingLevel(): string {
   return allowed.has(raw) ? raw : "HIGH";
 }
 
-function readThinkingConfigForSdk(): {
+/** 思考档位（env GEMINI_35_FLASH_THINKING_LEVEL）；4 代模型时 MINIMAL 改送 LOW（4 代不收 MINIMAL，HTTP 400）。 */
+export function readThinkingConfigForSdk(model?: string): {
   thinkingConfig?: { thinkingLevel: string; includeThoughts: boolean };
 } {
   const raw = String(process.env.GEMINI_35_FLASH_THINKING_LEVEL ?? "HIGH").trim().toUpperCase();
@@ -132,7 +133,8 @@ function readThinkingConfigForSdk(): {
     return {};
   }
   const allowed = new Set(["MINIMAL", "LOW", "MEDIUM", "HIGH"]);
-  const level = allowed.has(raw) ? raw : "HIGH";
+  const picked = allowed.has(raw) ? raw : "HIGH";
+  const level = isGemini4Model(model) ? toGemini4ThinkingLevel(picked) ?? "HIGH" : picked;
   return { thinkingConfig: { thinkingLevel: level, includeThoughts: false } };
 }
 
@@ -170,14 +172,15 @@ export async function callGemini35FlashCopywriting(params: {
   void params.abortSignal;
   const model = String(params.modelName || "").trim() || resolveGemini35FlashModelName();
   const systemInstruction = `${GEMINI_35_FLASH_COPYWRITING_SYSTEM}\n\n${params.taskSystemInstruction}\n\n${GEMINI_COPY_SIMPLIFIED_ZH_LOCK}`.trim();
-  const baseConfig = {
+  // 4 代（2026-12-17 起缺省 Hydrogen）不送采样参数（官方迁移指南）；旧型号（env 明写）维持原值。
+  const baseConfig = stripGemini4SamplingParams(model, {
     systemInstruction,
     temperature: params.temperature ?? readCopywritingTemperature(),
     topP: params.topP ?? readCopywritingTopP(),
-    ...readThinkingConfigForSdk(),
+    ...readThinkingConfigForSdk(model),
     ...(params.responseMimeType ? { responseMimeType: params.responseMimeType } : {}),
     maxOutputTokens: resolveGemini35FlashCopywritingMaxOutputTokens(params.maxOutputTokens),
-  };
+  });
 
   let raw: string;
   try {
@@ -213,14 +216,14 @@ export async function callGemini35FlashImageTranslation(params: {
   return generateGeminiApiContent({
     model,
     userText: params.userText,
-    config: {
+    config: stripGemini4SamplingParams(model, {
       systemInstruction: params.systemInstruction,
       responseMimeType: "application/json",
       temperature: params.temperature ?? readImageTranslationTemperature(),
       topP: params.topP ?? readImageTranslationTopP(),
       maxOutputTokens: resolveGemini35FlashImageTranslationMaxOutputTokens(params.maxOutputTokens),
       tools: [],
-      ...readThinkingConfigForSdk(),
-    },
+      ...readThinkingConfigForSdk(model),
+    }),
   });
 }

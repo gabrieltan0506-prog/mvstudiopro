@@ -8,6 +8,7 @@
  */
 import { GoogleGenAI } from "@google/genai";
 import { extractJsonString } from "../_core/llm.js";
+import { resolveGeminiModel, stripGemini4SamplingParams } from "../../shared/geminiModelConfig.js";
 import {
   resolveVertexFlashTranslationLocation,
   resolveVertexFlashThinkingConfigForSdk,
@@ -152,8 +153,8 @@ export async function runAgenticCoverStrategist(
     const project = resolveVertexProjectIdForGenAi();
     const location =
       String(process.env.PLATFORM_COVER_STRATEGIST_LOCATION || "").trim() || resolveVertexFlashTranslationLocation();
-    const model =
-      String(process.env.PLATFORM_COVER_STRATEGIST_MODEL || "").trim() || "gemini-3-flash-preview";
+    // 不写死：领域 platformCoverStrategist（PLATFORM_COVER_STRATEGIST_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen；2026-12-17 前缺省 3 Flash Preview）。
+    const model = resolveGeminiModel("platformCoverStrategist");
     const authOpts = buildGoogleGenAiAuthOptionsFromEnv();
     const tp = input.tenantProfile;
 
@@ -182,18 +183,19 @@ export async function runAgenticCoverStrategist(
       `请输出 JSON（竖版 9:16 单主视觉；不建議写成宽幅 2×4 八格表）。`,
     ].join("\n\n");
 
-    const thinking = resolveVertexFlashThinkingConfigForSdk();
+    const thinking = resolveVertexFlashThinkingConfigForSdk(model);
     const maxOut = Math.min(8192, resolveVertexFlashTranslationMaxOutputTokens());
     const temperature = Math.min(0.95, resolveVertexFlashTranslationTemperature());
 
     type GenCfg = Record<string, unknown>;
-    const baseCfg: GenCfg = {
+    // 4 代不送采样参数；思考档位 env 为 MINIMAL 时由 resolveVertexFlashThinkingConfigForSdk(model) 改送 LOW
+    const baseCfg: GenCfg = stripGemini4SamplingParams(model, {
       systemInstruction,
       responseMimeType: "application/json",
       temperature,
       maxOutputTokens: maxOut,
       ...(thinking.thinkingConfig ? thinking : {}),
-    };
+    });
 
     let response: unknown;
     try {

@@ -4797,7 +4797,6 @@ export default function PlatformPage() {
   const growthSnapshotQuery = trpc.mvAnalysis.getGrowthSnapshot.useQuery(
     {
       context: focusPrompt || undefined,
-      modelName: "gemini-3.5-flash",
       requestedPlatforms: selectedTrendPlatforms,
       analysis: EMPTY_ANALYSIS,
       windowDays: selectedWindowDays,

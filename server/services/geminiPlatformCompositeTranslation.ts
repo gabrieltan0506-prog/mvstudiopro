@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { extractJsonString, invokeLLM } from "../_core/llm.js";
 import { GEMINI_35_FLASH_IMAGE_TRANSLATION_MAX_OUTPUT_TOKENS } from "./gemini35FlashRuntime.js";
-import { GEMINI_MODEL_DOMAIN_DEFAULTS, resolveGeminiModel } from "../../shared/geminiModelConfig.js";
+import { geminiModelDomainDefault, isGemini4Model, resolveGeminiModel, toGemini4ThinkingLevel } from "../../shared/geminiModelConfig.js";
 import { isPlatformImageOpenAiAllowed } from "../config/platformSwitches.js";
 import { platformFlowLogTimestamp } from "../utils/platformFlowLogTimestamp.js";
 import { PLATFORM_SCENE_WARDROBE_LOCK_ZH, PLATFORM_FASHION_EDITORIAL_CHARACTER_ZH } from "../../shared/platformFashionEditorialCharacter.js";
@@ -119,16 +119,16 @@ export function resolveVertexFlashTranslationLocation(): string {
   return loc || "global";
 }
 
-/** **2×4／分鏡／八格 composite** 英文化缺省（领域 compositeFlashTranslation 的领域缺省，不在此写死）。 */
-export const DEFAULT_VERTEX_FLASH_TRANSLATION_MODEL = GEMINI_MODEL_DOMAIN_DEFAULTS.compositeFlashTranslation;
+/** **2×4／分鏡／八格 composite** 英文化缺省（领域 compositeFlashTranslation 在 env 全未设时的缺省，不在此写死；2026-12-17 起随全局缺省）。 */
+export const DEFAULT_VERTEX_FLASH_TRANSLATION_MODEL = geminiModelDomainDefault("compositeFlashTranslation");
 
 /** 领域 compositeFlashTranslation：`VERTEX_GEMINI_FLASH_TRANSLATION_MODEL` 优先，其余同 Flash 文案 env 链。 */
 export function resolveVertexFlashTranslationModelName(): string {
   return resolveGeminiModel("compositeFlashTranslation");
 }
 
-/** **選題豎封封面**英文化缺省（领域 coverTranslation 的领域缺省，不在此写死）。 */
-export const DEFAULT_VERTEX_COVER_TRANSLATION_MODEL = GEMINI_MODEL_DOMAIN_DEFAULTS.coverTranslation;
+/** **選題豎封封面**英文化缺省（领域 coverTranslation 在 env 全未设时的缺省，不在此写死；2026-12-17 起随全局缺省）。 */
+export const DEFAULT_VERTEX_COVER_TRANSLATION_MODEL = geminiModelDomainDefault("coverTranslation");
 
 /** 领域 coverTranslation：`VERTEX_GEMINI_COVER_TRANSLATION_MODEL` 优先，其余同 Flash 文案 env 链。 */
 export function resolveVertexCoverTranslationModelName(): string {
@@ -208,8 +208,9 @@ export function resolveVertexFlashTranslationTopP(): number {
  * Gemini 3 系可選 **thinkingConfig**（@google/genai 會原樣帶入 Vertex REST）。
  * - `VERTEX_FLASH_TRANSLATION_THINKING_LEVEL`：`MINIMAL` | `LOW` | `MEDIUM` | `HIGH`，預設 **`HIGH`**（更深推演，延時與成本較高）。
  * - 設為 `OFF` / `NONE` / `FALSE` / `0` 則**不送** thinking 欄位（兼容舊端點）。
+ * - 傳入 4 代模型（isGemini4Model）時 `MINIMAL` 改送 `LOW`（4 代不收 MINIMAL，HTTP 400）。
  */
-export function resolveVertexFlashThinkingConfigForSdk(): {
+export function resolveVertexFlashThinkingConfigForSdk(model?: string): {
   thinkingConfig?: { thinkingLevel: string; includeThoughts: boolean };
 } {
   const raw = String(process.env.VERTEX_FLASH_TRANSLATION_THINKING_LEVEL ?? "HIGH").trim().toUpperCase();
@@ -217,7 +218,8 @@ export function resolveVertexFlashThinkingConfigForSdk(): {
     return {};
   }
   const allowed = new Set(["MINIMAL", "LOW", "MEDIUM", "HIGH"]);
-  const level = allowed.has(raw) ? raw : "HIGH";
+  const picked = allowed.has(raw) ? raw : "HIGH";
+  const level = isGemini4Model(model) ? toGemini4ThinkingLevel(picked) ?? "HIGH" : picked;
   return {
     thinkingConfig: {
       thinkingLevel: level,

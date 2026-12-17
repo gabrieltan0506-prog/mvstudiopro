@@ -1,17 +1,17 @@
 /**
  * 混合式即時資訊聚合：天氣／路況約 10 分鐘節流；即時新聞由 Gemini（**Vertex 優先** · Google Search Grounding）產出並約 30 分鐘節流。
  *
- * **Vertex 預設（可分模省成本）**
- * - **路況**：`gemini-3-flash-preview`（低延遲＋搜尋；可 `GEMINI_DASHBOARD_VERTEX_TRAFFIC_MODEL` 覆寫）
- * - **新聞**：`gemini-3-flash-preview`（與路況對齊，避免 2.5 在部分區域 grounding 回空；可 `GEMINI_DASHBOARD_VERTEX_NEWS_MODEL` 覆寫）
- * - 共用兜底：`GEMINI_DASHBOARD_VERTEX_MODEL`（僅在對應專用 env 未設時代入該路）
+ * **模型不写死**（shared/geminiModelConfig，缺省 GEMINI_DEFAULT_MODEL → gemini-4-hydrogen；2026-12-17 前 Vertex 写死 3 Flash Preview、Consumer 写死 2.5 Flash）：
+ * - **Vertex 路況**：领域 dashboardTrafficVertex（`GEMINI_DASHBOARD_VERTEX_TRAFFIC_MODEL` → `GEMINI_DASHBOARD_VERTEX_MODEL`）
+ * - **Vertex 新聞**：领域 dashboardNewsVertex（`GEMINI_DASHBOARD_VERTEX_NEWS_MODEL` → `GEMINI_DASHBOARD_VERTEX_MODEL`）
  * - `GEMINI_DASHBOARD_USE_VERTEX=0` → 強制 Consumer **GEMINI_API_KEY**
  *
- * **Consumer 降級**：`GEMINI_DASHBOARD_TRAFFIC_MODEL`、`GEMINI_DASHBOARD_NEWS_MODEL`（預設皆 gemini-2.5-flash；Vertex 成功時仍以上方 3 Flash Preview 為主）。
+ * **Consumer 降級**：领域 dashboardTrafficConsumer（`GEMINI_DASHBOARD_TRAFFIC_MODEL`）、dashboardNewsConsumer（`GEMINI_DASHBOARD_NEWS_MODEL`）。
  * 兩路並行時搜尋呼叫經 **序列化鎖**。
  */
 
 import { GoogleGenAI } from "@google/genai";
+import { resolveGeminiModel, stripGemini4SamplingParams } from "../../shared/geminiModelConfig.js";
 import {
   buildGoogleGenAiAuthOptionsFromEnv,
   resolveVertexFlashTranslationLocation,
@@ -57,15 +57,6 @@ export interface HybridDashboardData {
 const LIVE_CACHE_TTL_MS = 10 * 60 * 1000;
 const NEWS_CACHE_TTL_MS = 30 * 60 * 1000;
 
-/** Vertex：路況預設 3 Flash Preview；新聞與路況對齊同款，避免部分區域／專案未開 2.5 Flash 時「路況正常、新聞整包報錯」 */
-const DEFAULT_VERTEX_DASHBOARD_TRAFFIC_MODEL = "gemini-3-flash-preview";
-/** 見 {@link DEFAULT_VERTEX_DASHBOARD_TRAFFIC_MODEL}；可 `GEMINI_DASHBOARD_VERTEX_NEWS_MODEL` 單獨覆寫 */
-const DEFAULT_VERTEX_DASHBOARD_NEWS_MODEL = "gemini-3-flash-preview";
-
-/** Consumer API（AI Studio）降級；模型可獨立於 Vertex（預設 2.5-flash）。 */
-const DEFAULT_GEMINI_DASHBOARD_TRAFFIC_MODEL = "gemini-2.5-flash";
-const DEFAULT_GEMINI_DASHBOARD_NEWS_MODEL = "gemini-2.5-flash";
-
 function dashboardVertexDisabled(): boolean {
   const v = String(process.env.GEMINI_DASHBOARD_USE_VERTEX ?? "").trim().toLowerCase();
   return v === "0" || v === "false" || v === "off" || v === "no";
@@ -82,33 +73,19 @@ function canUseVertexDashboard(): boolean {
 }
 
 function resolveVertexDashboardTrafficModel(): string {
-  return (
-    String(process.env.GEMINI_DASHBOARD_VERTEX_TRAFFIC_MODEL || "").trim() ||
-    String(process.env.GEMINI_DASHBOARD_VERTEX_MODEL || "").trim() ||
-    DEFAULT_VERTEX_DASHBOARD_TRAFFIC_MODEL
-  );
+  return resolveGeminiModel("dashboardTrafficVertex");
 }
 
 function resolveVertexDashboardNewsModel(): string {
-  return (
-    String(process.env.GEMINI_DASHBOARD_VERTEX_NEWS_MODEL || "").trim() ||
-    String(process.env.GEMINI_DASHBOARD_VERTEX_MODEL || "").trim() ||
-    DEFAULT_VERTEX_DASHBOARD_NEWS_MODEL
-  );
+  return resolveGeminiModel("dashboardNewsVertex");
 }
 
 function resolveConsumerTrafficModel(): string {
-  return (
-    String(process.env.GEMINI_DASHBOARD_TRAFFIC_MODEL || DEFAULT_GEMINI_DASHBOARD_TRAFFIC_MODEL).trim() ||
-    DEFAULT_GEMINI_DASHBOARD_TRAFFIC_MODEL
-  );
+  return resolveGeminiModel("dashboardTrafficConsumer");
 }
 
 function resolveConsumerNewsModel(): string {
-  return (
-    String(process.env.GEMINI_DASHBOARD_NEWS_MODEL || DEFAULT_GEMINI_DASHBOARD_NEWS_MODEL).trim() ||
-    DEFAULT_GEMINI_DASHBOARD_NEWS_MODEL
-  );
+  return resolveGeminiModel("dashboardNewsConsumer");
 }
 
 /**
@@ -121,7 +98,9 @@ async function generateDashboardTextWithGoogleSearch(params: {
   consumerModel: string;
   logTag: string;
 }): Promise<string> {
-  const genCfgWithSearch = { ...params.baseCfg, tools: [{ googleSearch: {} }] } as any;
+  // 4 代不送采样参数（官方迁移指南）：按各路实际模型剥除；旧型号（env 明写）维持原 temperature。
+  const cfgFor = (model: string) => stripGemini4SamplingParams(model, params.baseCfg) as any;
+  const searchCfgFor = (model: string) => ({ ...cfgFor(model), tools: [{ googleSearch: {} }] }) as any;
 
   if (canUseVertexDashboard()) {
     try {
@@ -141,7 +120,7 @@ async function generateDashboardTextWithGoogleSearch(params: {
           ai.models.generateContent({
             model,
             contents: [{ role: "user", parts: [{ text: params.userText }] }],
-            config: genCfgWithSearch,
+            config: searchCfgFor(model),
           }),
         );
         text = String((response as { text?: string })?.text ?? "").trim();
@@ -150,7 +129,7 @@ async function generateDashboardTextWithGoogleSearch(params: {
         const response = await ai.models.generateContent({
           model,
           contents: [{ role: "user", parts: [{ text: params.userText }] }],
-          config: params.baseCfg as any,
+          config: cfgFor(model),
         });
         text = String((response as { text?: string })?.text ?? "").trim();
       }
@@ -172,7 +151,7 @@ async function generateDashboardTextWithGoogleSearch(params: {
       ai.models.generateContent({
         model,
         contents: [{ role: "user", parts: [{ text: params.userText }] }],
-        config: genCfgWithSearch,
+        config: searchCfgFor(model),
       }),
     );
     text = String((response as { text?: string })?.text ?? "").trim();
@@ -181,7 +160,7 @@ async function generateDashboardTextWithGoogleSearch(params: {
     const response = await ai.models.generateContent({
       model,
       contents: [{ role: "user", parts: [{ text: params.userText }] }],
-      config: params.baseCfg as any,
+      config: cfgFor(model),
     });
     text = String((response as { text?: string })?.text ?? "").trim();
   }

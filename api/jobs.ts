@@ -21,6 +21,7 @@ import {
   type WorkflowTask,
 } from "../server/vercel-api-core/workflow.js";
 import { buildScriptPrompt } from "../server/workflow/prompts/scriptPrompt.js";
+import { resolveGeminiModel } from "../shared/geminiModelConfig.js";
 import { buildStoryboardPrompt } from "../server/workflow/prompts/storyboardPrompt.js";
 import { buildStoryboardImagePrompt } from "../server/workflow/prompts/storyboardImagePrompt.js";
 import { buildCharacterLockPrompt } from "../server/workflow/prompts/characterLockPrompt.js";
@@ -2318,7 +2319,8 @@ async function generateScriptViaPromptBuilder(input: {
     script,
     storyboard,
     provider: "google-vertex",
-    model: s(process.env.VERTEX_GEMINI_MODEL || "gemini-3.1-pro-preview").trim() || "gemini-3.1-pro-preview",
+    // 与 op=geminiScript 实际解析一致（领域 geminiScript：GEMINI_SCRIPT_MODEL → VERTEX_GEMINI_MODEL → 领域缺省 gemini-4-neon）
+    model: resolveGeminiModel("geminiScript"),
   };
 }
 

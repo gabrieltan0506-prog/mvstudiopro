@@ -1,5 +1,5 @@
 import { isRetiredKimiModel, PLATFORM_TEXT_MODEL } from "../../shared/textModelPolicy";
-import { resolveGeminiModel } from "../../shared/geminiModelConfig";
+import { isGemini4Model, resolveGeminiModel, toGemini4ThinkingLevel } from "../../shared/geminiModelConfig";
 import crypto from "node:crypto";
 import { assertSseContentSafety, readGlmSseStream } from "../services/sseChatStream";
 import { GoogleGenAI } from "@google/genai";
@@ -617,7 +617,7 @@ const normalizeToolChoice = (
 
 /**
  * 未给 modelName 时按档位取 Gemini 模型：不写死，经 shared/geminiModelConfig（领域 llmProTier / llmFlashTier）。
- * 缺省：pro 档回落全局缺省（GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起，此前 3.8 Flash），1113 起不再缺省 3.1 Pro），其余 2.5 Flash（见 GEMINI_MODEL_DOMAIN_DEFAULTS）；
+ * 缺省：两档都回落全局缺省（GEMINI_DEFAULT_MODEL → gemini-4-hydrogen；pro 档 1113 起不再缺省 3.1 Pro，flash 档 2026-12-17 起不再缺省 2.5 Flash）；
  * 旧 env VERTEX_GEMINI_MODEL 已并入两档 env 链。
  */
 const getGeminiModelName = (modelTier: ModelTier | undefined) =>
@@ -1053,6 +1053,13 @@ function isGemini25Model(modelName: string) {
   return /gemini-2\.5/i.test(modelName);
 }
 
+/**
+ * 4 代调用方给的输出上限低于此值时提到 GEMINI_4_RAISED_MAX_OUTPUT_TOKENS：
+ * 旧 Flash 时代的几百到一两千 token 上限会被思考吃光而空回（2026-12-17 flash 档缺省由 2.5 Flash 改 Hydrogen）。
+ */
+const GEMINI_4_MIN_MAX_OUTPUT_TOKENS = 2048;
+const GEMINI_4_RAISED_MAX_OUTPUT_TOKENS = 4096;
+
 function readNumberEnv(name: string): number | undefined {
   const raw = String(process.env[name] || "").trim();
   if (!raw) return undefined;
@@ -1071,12 +1078,13 @@ function normalizeVertexThinkingLevel(envName: string, fallback: string): string
   return allowed.has(raw) ? raw : fallback;
 }
 
-function buildGeminiGenerationConfig(
+export function buildGeminiGenerationConfig(
   modelName: string,
   format: ReturnType<typeof normalizeResponseFormat>,
   maxOutputTokens?: number,
   temperature?: number,
   topP?: number,
+  reasoningEffort?: InvokeParams["reasoningEffort"],
 ) {
   const config: Record<string, unknown> = {
     ...getGeminiConfig(format),
@@ -1090,8 +1098,23 @@ function buildGeminiGenerationConfig(
       effectiveMax = 32768;
     }
   }
+  if (
+    isGemini4Model(modelName)
+    && typeof effectiveMax === "number" && Number.isFinite(effectiveMax) && effectiveMax > 0
+    && effectiveMax < GEMINI_4_MIN_MAX_OUTPUT_TOKENS
+  ) {
+    effectiveMax = GEMINI_4_RAISED_MAX_OUTPUT_TOKENS;
+  }
   if (typeof effectiveMax === "number" && Number.isFinite(effectiveMax) && effectiveMax > 0) {
     config.maxOutputTokens = Math.floor(effectiveMax);
+  }
+
+  if (isGemini4Model(modelName)) {
+    // 官方迁移指南（2026-12-12）：4 代不送 temperature / topP / topK，不送 thinkingBudget；
+    // 调用方给了推理档位才映射成 thinkingLevel（none / minimal → LOW，max → XHIGH），没给不送（用模型缺省档）。
+    const thinkingLevel = toGemini4ThinkingLevel(reasoningEffort);
+    if (thinkingLevel) config.thinkingConfig = { thinkingLevel };
+    return config;
   }
 
   if (isGemini31ProModel(modelName)) {
@@ -1166,6 +1189,7 @@ async function invokeGemini(params: InvokeParams & { model?: ModelTier }, target
           maxFromParamsGemini,
           params.temperature,
           params.topP,
+          params.reasoningEffort,
         ),
       },
     }),
@@ -1244,6 +1268,7 @@ async function invokeVertex(params: InvokeParams & { model?: ModelTier }, target
         maxOutputTokens,
         params.temperature,
         params.topP,
+        params.reasoningEffort,
       ),
     }),
   });
