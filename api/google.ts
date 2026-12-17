@@ -283,7 +283,7 @@ async function fetchVideoBuffer(videoUrl: string): Promise<{ buffer: Buffer; mim
  * 不直连 Gemini API 密钥、不走 OpenRouter、不内联 base64。每跳 request/raw/decoded/parsed/rejected 由两跳函数
  * 永久落证据；证据里只记 gs://，签名链接不落档。
  */
-// 1110：两跳模型不在此写死，统一用 server/gemini-audio.ts resolveGeminiAudioTwoHopModel()（env 可配，缺省 gemini-3.8-flash）。
+// 1110：两跳模型不在此写死，统一用 server/gemini-audio.ts resolveGeminiAudioTwoHopModel()（env 可配，缺省 gemini-4-hydrogen，2026-12-17 起）。
 
 function googleAudioEvidenceSaver(bucket: string, prefix: string) {
   return async (name: string, value: unknown) => {
@@ -352,7 +352,7 @@ async function issueManhuaLearnUploadUrl(
 /**
  * 1110 看图 / 视频反推帧 / 成片质检通道合规（同听音做法）：媒体先存 GCS（用户前缀，或核验为本人的 gs://），
  * 再走 geminiAudioJsonWithFallback 两跳 —— Vertex 读 gs://，EvoLink 读 V4 签名 https（1 小时）；
- * 不直连 Gemini API 密钥、不内联 base64；模型经 shared/geminiModelConfig.ts 解析（缺省 gemini-3.8-flash，不收前端传的模型名）。
+ * 不直连 Gemini API 密钥、不内联 base64；模型经 shared/geminiModelConfig.ts 解析（缺省 gemini-4-hydrogen（2026-12-17 起），不收前端传的模型名）。
  * 每跳 request/raw/decoded/parsed/rejected 由两跳函数永久落证据；证据只记 gs://，不记签名链接或调用方传入的原链接。
  */
 class GoogleVisionMediaError extends Error {
@@ -532,7 +532,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
 
     const nanoForceInlineBase64 = /^(1|true|yes|on)$/i.test(s(q.inlineBase64 || b.inlineBase64));
 
-    // ---------------- transcribeAudio（1110：存 GCS 用户前缀 → Gemini 3.8 Flash 两跳 Vertex gs:// → EvoLink 签名 https） ----------------
+    // ---------------- transcribeAudio（1110：存 GCS 用户前缀 → Gemini 两跳（缺省 Hydrogen，2026-12-17 起）Vertex gs:// → EvoLink 签名 https） ----------------
     if (op === "transcribeAudio") {
       if (req.method !== "POST") return res.status(405).json({ ok: false, error: "method_not_allowed", message: "语音识别只接受 POST 请求" });
       const viewer = await resolveGoogleGatewayUser(req);
@@ -594,7 +594,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
       });
     }
 
-    // ---------------- 漫剧学习 A：听音扫描（1110：Gemini 3.8 Flash 两跳 Vertex gs:// → EvoLink 签名 https，不内联） ----------------
+    // ---------------- 漫剧学习 A：听音扫描（1110：Gemini 两跳（缺省 Hydrogen，2026-12-17 起）Vertex gs:// → EvoLink 签名 https，不内联） ----------------
     if (op === "manhuaAudioClimaxScan") {
       const audioUrl = s(b.audioUrl || q.audioUrl).trim();
       const gcsUri = s(b.gcsUri || q.gcsUri).trim();

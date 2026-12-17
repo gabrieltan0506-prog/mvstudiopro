@@ -2,7 +2,7 @@
  * Voice transcription helper
  *
  * 1110 通道合规：音频先存 GCS，再走 gemini-audio.ts 两跳（Gemini@Vertex 读 gs:// → Gemini@EvoLink 读 V4 签名 https，
- * 模型 gemini-3.8-flash）；不内联 base64、不直连其他转写服务。每跳原始与解析 JSON 永久落 GCS（voice-transcription/），
+ * 模型经 resolveGeminiAudioTwoHopModel，缺省 gemini-4-hydrogen（2026-12-17 起））；不内联 base64、不直连其他转写服务。每跳原始与解析 JSON 永久落 GCS（voice-transcription/），
  * 证据只记 gs://。返回结构保持 Whisper verbose_json 形状不变。
  *
  * Example usage:

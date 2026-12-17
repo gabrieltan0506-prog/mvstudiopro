@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * 1110 漫剧创作顾问 Gemini 合规（离线替身，不发真实请求）：看片 / 配乐 / 字幕
- * 模型经 resolveGeminiModel 解析（缺省 3.8 Flash、env 覆盖生效）；只走 Vertex gs:// → EvoLink 签名 https；请求体无 inlineData。
+ * 模型经 resolveGeminiModel 解析（缺省为全局缺省，2026-12-17 起 Hydrogen；env 覆盖生效）；只走 Vertex gs:// → EvoLink 签名 https；请求体无 inlineData。
  */
 const h = vi.hoisted(() => ({ upload: vi.fn(), store: new Map<string, unknown>() }));
 vi.mock("./vertexMedia.js", () => ({
@@ -27,7 +27,7 @@ vi.mock("./manhuaNativeDeepReadRunner", async (importOriginal) => ({
 import { askManhuaBgmMix, resolveManhuaAdvisorBgmModel } from "./manhuaAdvisorBgmMix";
 import { askManhuaSubtitleReview, resolveManhuaAdvisorSubtitleModel } from "./manhuaAdvisorSubtitle";
 import { askManhuaFilmReview, resolveManhuaAdvisorWatchModel } from "./manhuaAdvisorFilmReview";
-import { resolveGeminiModel } from "../../shared/geminiModelConfig";
+import { GEMINI_DEFAULT_MODEL_FALLBACK, resolveGeminiModel } from "../../shared/geminiModelConfig";
 
 const fetchMock = vi.fn();
 const reply = (text: string) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] }) });
@@ -53,8 +53,9 @@ beforeEach(() => {
 afterEach(() => { fetchMock.mockReset(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("模型解析（不写死）", () => {
-  it("缺省一律 gemini-3.8-flash；领域 env 覆盖各自生效；GEMINI_DEFAULT_MODEL 改全局", () => {
-    expect([resolveManhuaAdvisorWatchModel(), resolveManhuaAdvisorBgmModel(), resolveManhuaAdvisorSubtitleModel()]).toEqual(["gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.8-flash"]);
+  it("缺省一律全局缺省（gemini-4-hydrogen）；领域 env 覆盖各自生效；GEMINI_DEFAULT_MODEL 改全局", () => {
+    expect([resolveManhuaAdvisorWatchModel(), resolveManhuaAdvisorBgmModel(), resolveManhuaAdvisorSubtitleModel()]).toEqual([GEMINI_DEFAULT_MODEL_FALLBACK, GEMINI_DEFAULT_MODEL_FALLBACK, GEMINI_DEFAULT_MODEL_FALLBACK]);
+    expect(GEMINI_DEFAULT_MODEL_FALLBACK).toBe("gemini-4-hydrogen");
     const env = { GEMINI_DEFAULT_MODEL: "gemini-3.9-flash", MANHUA_ADVISOR_WATCH_MODEL: "gemini-4.0-flash", MANHUA_ADVISOR_BGM_MODEL: " gemini-4.1-flash ", MANHUA_ADVISOR_SUBTITLE_MODEL: "  " };
     expect(resolveGeminiModel("manhuaAdvisorWatch", env)).toBe("gemini-4.0-flash");
     expect(resolveGeminiModel("manhuaAdvisorBgm", env)).toBe("gemini-4.1-flash");
@@ -65,13 +66,13 @@ describe("模型解析（不写死）", () => {
 describe("配乐顾问：成片 + BGM 两跳", () => {
   const target = { sourceKey: "v1", videoUri: "gs://test-bucket/post-prod/7/video.mp4", bgmUri: "gs://test-bucket/post-prod/7/music.wav", entrySec: 0, durationSec: 29, volume: 0.5, fadeInSec: 0, fadeOutSec: 0 };
   const shell = { answer: { kind: "bgm_mix_v1", sourceKey: "v1", summaryZh: "原曲配合表演", narrativeMix: [], duckUnderDialogue: false, uncertaintiesZh: [] }, imageIntent: false, creationRelated: false, suggestedImagePrompt: "", guideMessage: "" };
-  it("缺省 3.8 Flash：Vertex 503 → EvoLink；Vertex 收 gs://、EvoLink 收签名 https；无 inlineData、无直连密钥；签名不入档", async () => {
+  it("缺省 Hydrogen：Vertex 503 → EvoLink；Vertex 收 gs://、EvoLink 收签名 https；无 inlineData、无直连密钥；签名不入档", async () => {
     fetchMock.mockResolvedValueOnce(fail503()).mockResolvedValueOnce(reply(JSON.stringify(shell)));
     const out = JSON.parse(await askManhuaBgmMix(7, target, [{ role: "user", content: "配乐" }]));
     expect(out.answer.kind).toBe("bgm_mix_v1");
     expect(sentUrls()[0]).toContain("aiplatform.googleapis.com");
     expect(sentUrls()[1]).toContain("evolink.ai");
-    expect(sentUrls().every(u => u.includes("/models/gemini-3.8-flash:generateContent"))).toBe(true);
+    expect(sentUrls().every(u => u.includes("/models/gemini-4-hydrogen:generateContent"))).toBe(true);
     expect(fileUris(sentBodies()[0]!)).toEqual([target.videoUri, target.bgmUri]);
     const evo = fileUris(sentBodies()[1]!);
     expect(evo).toHaveLength(2);
@@ -117,13 +118,13 @@ describe("看片（影片审阅）两跳", () => {
     sign: (u: string) => `https://signed.example/${u.slice(5)}?X-Goog-Signature=test`,
     save: vi.fn().mockResolvedValue("saved"),
   });
-  it("缺省 3.8 Flash：Vertex 收 gs://，失败后 EvoLink 收签名 https；无 inlineData；签名不入档", async () => {
+  it("缺省 Hydrogen：Vertex 收 gs://，失败后 EvoLink 收签名 https；无 inlineData；签名不入档", async () => {
     const d = deps();
     const result = JSON.parse(JSON.parse(await askManhuaFilmReview(7, target, "灯光", d as any)).answer);
     expect(result.findings).toHaveLength(1);
-    expect(d.post.mock.calls[0]![1]).toBe("gemini-3.8-flash");
-    expect(d.count.mock.calls[0]![1]).toBe("gemini-3.8-flash");
-    expect(d.postEvolink.mock.calls[0]![1]).toBe("gemini-3.8-flash");
+    expect(d.post.mock.calls[0]![1]).toBe("gemini-4-hydrogen");
+    expect(d.count.mock.calls[0]![1]).toBe("gemini-4-hydrogen");
+    expect(d.postEvolink.mock.calls[0]![1]).toBe("gemini-4-hydrogen");
     expect(fileUris(JSON.stringify(d.post.mock.calls[0]![0]))).toEqual(["gs://test-bucket/film.mp4"]);
     const evoBody = JSON.stringify(d.postEvolink.mock.calls[0]![0]);
     expect(fileUris(evoBody)[0]).toMatch(/^https:\/\/signed\.example\//);

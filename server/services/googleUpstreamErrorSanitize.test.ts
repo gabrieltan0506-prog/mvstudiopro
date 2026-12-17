@@ -27,7 +27,7 @@ beforeEach(() => {
   fetchMock.mockReset().mockImplementation(async () => new Response(JSON.stringify(UPSTREAM), { status: 400, headers: { "content-type": "application/json" } }));
   vi.stubGlobal("fetch", fetchMock);
   vi.stubEnv("VERTEX_PROJECT_ID", "p-secret");
-  vi.stubEnv("GEMINI_SCRIPT_MODEL", "gemini-3.8-flash");
+  vi.stubEnv("GEMINI_SCRIPT_MODEL", "gemini-3.9-flash");
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -48,7 +48,7 @@ it("登录用户：模型只用服务端配置，调用方传的 Pro 模型被�
   expect(result.status).toBe(200);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   const url = String(fetchMock.mock.calls[0]?.[0]);
-  expect(url).toContain("/models/gemini-3.8-flash:generateContent");
+  expect(url).toContain("/models/gemini-3.9-flash:generateContent");
   expect(url).not.toContain("ultra");
 });
 

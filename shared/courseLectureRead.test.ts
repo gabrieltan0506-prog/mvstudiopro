@@ -29,6 +29,7 @@ import {
   COURSE_LECTURE_FRAMES_MAX_IMAGE_BYTES,
 } from "./courseLectureRead";
 import { createHash } from "node:crypto";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "./geminiModelConfig";
 
 const P = "course-materials/course01/";
 
@@ -188,10 +189,27 @@ describe("模型解析（不写死）", () => {
     expect(resolveCourseLectureReadModel({ modelDomain: "manhuaDeepReadUpgrade" }, {}, warn)).toEqual({ model: "gemini-4-carbon", source: "modelDomain:manhuaDeepReadUpgrade" });
     expect(resolveCourseLectureReadModel({}, { COURSE_LECTURE_READ_MODEL: " gemini-3.9-flash ", GEMINI_DEFAULT_MODEL: "gemini-y" }, warn).model).toBe("gemini-3.9-flash");
     expect(resolveCourseLectureReadModel({}, { COURSE_LECTURE_READ_MODEL: "Bad Model", GEMINI_DEFAULT_MODEL: "gemini-y" }, warn).model).toBe("gemini-y");
-    expect(resolveCourseLectureReadModel({}, {}, warn)).toEqual({ model: "gemini-3.8-flash", source: "fallback" });
+    expect(resolveCourseLectureReadModel({}, {}, warn)).toEqual({ model: GEMINI_DEFAULT_MODEL_FALLBACK, source: "fallback" });
+    expect(GEMINI_DEFAULT_MODEL_FALLBACK).toBe("gemini-4-hydrogen");
     expect(() => resolveCourseLectureReadModel({ model: "gpt-5" }, {}, warn)).toThrow();
     resolveCourseLectureReadModel({ model: "gemini-3.1-pro-preview" }, {}, warn);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Pro 级"));
+  });
+  it("2026-12-17 已被取代的型号（gemini-3.8-flash）：显式 config.model 或 env 都改用 Hydrogen 并告警，不送已被取代的型号", () => {
+    const warn = vi.fn();
+    expect(resolveCourseLectureReadModel({ model: " gemini-3.8-flash " }, {}, warn)).toEqual({ model: "gemini-4-hydrogen", source: "config.model" });
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining("已由新型号取代"));
+    expect(resolveCourseLectureReadModel({}, { COURSE_LECTURE_READ_MODEL: "gemini-3.8-flash", GEMINI_DEFAULT_MODEL: "gemini-3.9-flash" }, warn))
+      .toEqual({ model: "gemini-4-hydrogen", source: "COURSE_LECTURE_READ_MODEL" });
+    expect(resolveCourseLectureReadModel({}, { GEMINI_DEFAULT_MODEL: "gemini-3.8-flash" }, warn)).toEqual({ model: "gemini-4-hydrogen", source: "GEMINI_DEFAULT_MODEL" });
+    expect(warn).toHaveBeenCalledTimes(3);
+    // 现行型号原样放行、不告警
+    warn.mockClear();
+    expect(resolveCourseLectureReadModel({ model: "gemini-3.9-flash" }, {}, warn)).toEqual({ model: "gemini-3.9-flash", source: "config.model" });
+    expect(warn).not.toHaveBeenCalled();
+    // 已落档证据的目录身份不改写：旧 3.8 证据路径照原样计算
+    expect(courseLectureSegmentKeyPrefix({ course: "course01", stem: "course01-L01-s000", generation: "1", model: "gemini-3.8-flash", fps: 3 }))
+      .toBe("course-lecture-read/course01/segments/course01-L01-s000/g1/gemini-3.8-flash-fps3-v1");
   });
 });
 

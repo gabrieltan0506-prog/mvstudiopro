@@ -349,6 +349,7 @@ async function startServer() {
         const {
           hasNativeDeepReadJobFields,
           parseNewNativeDeepReadJobConfirmation,
+          NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH,
         } = await import("../../shared/manhuaNativeDeepReadJob.js");
         const hasNativeFields = hasNativeDeepReadJobFields(learnParams);
         if (hasNativeFields) {
@@ -397,7 +398,11 @@ async function startServer() {
               assertNativeStructuringPreviousJob({ confirmation, userId: resolvedUserId,
                 previousJob: await getJobByIdStrict(confirmation.structuringPreviousJobId!), extraSourceHosts: readManhuaLearnExtraSourceHosts() });
             }
-          } catch {
+          } catch (error) {
+            // 站长 2026-12-17 Q1：被取代型号系列（-g38f）续学的拒因原样回给前端（不含模型名），提示另起新学习。
+            if (error instanceof Error && error.message === NATIVE_DEEP_READ_RETIRED_SERIES_RESUME_ZH) {
+              return res.status(400).json({ error: error.message });
+            }
             return res.status(400).json({ error: "原生精读确认参数不完整或相互冲突" });
           }
         }

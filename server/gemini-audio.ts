@@ -3,7 +3,7 @@
  * Extracts: BPM, mood, rhythm changes, song structure, instrumentation, lyrics
  *
  * 1110 通道合规：所有听音入口（音频实验室、漫剧学习听音扫描、语音转写）一律「音频先存 GCS → geminiAudioJsonWithFallback 两跳」：
- * Gemini@Vertex 读 gs:// → Gemini@EvoLink 读 V4 签名 https（3600 秒），模型经 resolveGeminiAudioTwoHopModel()（env 可配，缺省 gemini-3.8-flash）；
+ * Gemini@Vertex 读 gs:// → Gemini@EvoLink 读 V4 签名 https（3600 秒），模型经 resolveGeminiAudioTwoHopModel()（env 可配，缺省 gemini-4-hydrogen，2026-12-17 起；此前 3.8 Flash）；
  * 不直连 Gemini API 密钥、不接第三方聚合通道、不内联 base64；每跳 request/raw/decoded/parsed/rejected 永久落 GCS，证据只记 gs://。
  */
 import { createHash, randomUUID } from "node:crypto";
@@ -18,7 +18,7 @@ import { resolveGeminiModel, type GeminiModelEnv } from "../shared/geminiModelCo
 
 /**
  * 1110 两跳缺省模型（用户口径：Gemini 只走 Vertex → EvoLink）：不再写死，
- * env GEMINI_AUDIO_TWO_HOP_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash。
+ * env GEMINI_AUDIO_TWO_HOP_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起）。
  */
 export function resolveGeminiAudioTwoHopModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("audioTwoHop", env);
@@ -384,7 +384,7 @@ export async function geminiAudioJsonWithFallback<T>(input: {
   mediaLabel?: string;
   /** 采样温度；缺省 0.2（听音口径）。 */
   temperature?: number;
-  /** 两跳统一模型覆盖；缺省 resolveGeminiAudioTwoHopModel()（env 可配，缺省 gemini-3.8-flash；1110 起不写死）。 */
+  /** 两跳统一模型覆盖；缺省 resolveGeminiAudioTwoHopModel()（env 可配，缺省 gemini-4-hydrogen（2026-12-17 起）；1110 起不写死）。 */
   model?: string;
   /** 1109：系统指令（MV 独立听歌 / 剪辑方案分析）。 */
   systemInstruction?: string;

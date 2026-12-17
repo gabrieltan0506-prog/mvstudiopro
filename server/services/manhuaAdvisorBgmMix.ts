@@ -7,7 +7,7 @@ import { buildGeminiApiClient } from "./gemini35FlashRuntime";
 import { ADVISOR_BGM_MIX_INSTRUCTIONS, parseAdvisorBgmMixPlan, type AdvisorBgmMixTarget } from "../../shared/manhuaAdvisorBgmMix";
 import type { Message } from "../_core/llm";
 
-/** 1110 不写死：MANHUA_ADVISOR_BGM_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（每次调用现读 env）。 */
+/** 1110 不写死：MANHUA_ADVISOR_BGM_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；每次调用现读 env）。 */
 export function resolveManhuaAdvisorBgmModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("manhuaAdvisorBgm", env);
 }

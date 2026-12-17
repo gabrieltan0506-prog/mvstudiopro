@@ -72,7 +72,8 @@ import {
   COURSE_LECTURE_FRAMES_MAX_IMAGES_PER_REQUEST,
   COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT,
 } from "../../shared/courseLectureRead";
-import { isGeminiModelId, isGeminiProTierModel } from "../../shared/geminiModelConfig";
+import { geminiModelForCall, isGeminiModelId, isGeminiProTierModel } from "../../shared/geminiModelConfig";
+import { nativeDeepReadModelMayOmitAudioTokens } from "../../shared/manhuaNativeAudioAnalysis";
 
 /* ────────────────── 常量 ────────────────── */
 
@@ -447,7 +448,11 @@ type ShotSpec<T> = {
   /** 由媒体 gs:// → 本通道可读地址的映射构造请求体（证据用 gs:// 恒等映射另构一份，不记签名 URL）。 */
   body(uriFor: (gsUri: string) => string, prompt: string): Record<string, unknown>;
   requestMeta(route: CourseLectureRoute): Record<string, unknown>;
-  /** 回执带模态明细时必须有 AUDIO token（有音轨的步骤）。 */
+  /**
+   * 回执带模态明细时必须有 AUDIO token（有音轨的步骤）。
+   * Q3（站长 2026-12-17）：本步模型属回执可不单列 AUDIO 的一类（Hydrogen 等，同模板学习 nativeDeepReadModelMayOmitAudioTokens）时豁免，
+   * 内容门禁照跑，decoded 证据记 audioTokensReported:false。
+   */
   requireAudio: boolean;
   validate(decoded: unknown): { value: T; counts: Record<string, number> };
 };
@@ -612,7 +617,9 @@ async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<T>): Pr
       if (finishReason === "MAX_TOKENS") { const r = text ? "输出达上限被截断（MAX_TOKENS）" : "思考用完输出上限、正文为空（MAX_TOKENS）"; await reject(r); fail(`${route}（${r}）`); break; }
       if (!text) { await reject("空回"); fail(`${route}（空回）`); break; }
       // 硬门禁（kb/channels.md）：有音轨时 AUDIO token 必须 > 0；回执带了模态明细却没有音频 = 没听到声音，判废。
-      if (spec.requireAudio && Object.keys(modalityTokens).length && !(modalityTokens.AUDIO > 0)) {
+      // Q3（站长 2026-12-17）：回执可不单列 AUDIO 的模型（Hydrogen 等）豁免此门，后面的解析与内容校验照跑。
+      const audioTokensReported = modalityTokens.AUDIO > 0;
+      if (spec.requireAudio && Object.keys(modalityTokens).length && !audioTokensReported && !nativeDeepReadModelMayOmitAudioTokens(spec.model)) {
         await reject("回执显示没有读到音轨（AUDIO token = 0）"); fail(`${route}（没有读到音轨）`); break;
       }
       let decoded: unknown;
@@ -624,7 +631,7 @@ async function runCourseLectureShots<T>(ctx: ShotContext, spec: ShotSpec<T>): Pr
         if (!repairUsed) { repairUsed = true; repairReason = reasonZh; continue; }
         fail(`${route}·修复（${reasonZh}）`); break;
       }
-      await ctx.save(`${tag}-decoded`, { step: spec.step, route, model: spec.model, finishReason, usage, modalityTokens, decoded });
+      await ctx.save(`${tag}-decoded`, { step: spec.step, route, model: spec.model, finishReason, usage, modalityTokens, ...(spec.requireAudio ? { audioTokensReported } : {}), decoded });
       let validated: { value: T; counts: Record<string, number> };
       try {
         validated = spec.validate(decoded);
@@ -1059,6 +1066,9 @@ export function resolveCourseLectureSettings(config: CourseLectureReadConfig, en
   const escalation = String(config.safetyEscalationModel ?? COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT).trim();
   if (escalation && !isGeminiModelId(escalation)) throw new Error(`safetyEscalationModel 不是合法的 Gemini 模型标识：${escalation}`);
   if (escalation && isGeminiProTierModel(escalation)) warn?.(`[courseLectureRead] 升级模型 ${escalation} 属 Pro 级：Pro 级需用户事先批准`);
+  // 升级模型同样经被取代型号别名（站长 2026-12-17：3.8 Flash 已由 Hydrogen 取代）：只决定这次调用送哪个型号。
+  const escalationForCall = escalation ? geminiModelForCall(escalation) : "";
+  if (escalationForCall !== escalation) warn?.(`[courseLectureRead] 升级模型 ${escalation} 已由新型号取代（站长 2026-12-17 裁定），改用 ${escalationForCall}`);
   return {
     model, modelSource: source, routes: config.routes, thinkingLevel: config.thinkingLevel,
     temperature: config.temperature ?? GEMINI_TRANSCRIPTION_TEMPERATURE,
@@ -1066,7 +1076,7 @@ export function resolveCourseLectureSettings(config: CourseLectureReadConfig, en
     backoffMs: config.backoffMs ?? GEMINI_TWO_HOP_RATE_LIMIT_BACKOFF_MS,
     heartbeatMs: config.heartbeatMs ?? GEMINI_CARBON_HEARTBEAT_TIMEOUT_MS,
     ceilingMs: GEMINI_CARBON_TEXT_TIMEOUT_MS,
-    safetyEscalationModel: escalation && escalation !== model ? escalation : null,
+    safetyEscalationModel: escalationForCall && escalationForCall !== model ? escalationForCall : null,
     frames: {
       fps: config.framesFallbackFps ?? COURSE_LECTURE_FRAMES_FALLBACK_DEFAULT_FPS,
       maxFrames: config.framesFallbackMaxFramesPerRequest ?? COURSE_LECTURE_FRAMES_MAX_IMAGES_PER_REQUEST,

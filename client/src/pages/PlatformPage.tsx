@@ -191,7 +191,7 @@ import {
   NATIVE_DEEP_READ_DEFAULT_VIDEO_FPS,
   MANHUA_NATIVE_DEEP_READ_MODEL,
   MANHUA_NATIVE_CARBON_MODEL,
-  MANHUA_NATIVE_CURRENT_READ_MODEL,
+  MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL,
   MANHUA_NATIVE_DEEP_READ_MODEL_LABELS,
   MANHUA_NATIVE_STANDARD_READ_MODEL_OPTIONS,
   nativeDeepReadModelForSeriesKey,
@@ -2718,14 +2718,14 @@ export default function PlatformPage() {
     const timer = window.setTimeout(() => setManhuaPasteTitleDebounced(trimmed), 600);
     return () => window.clearTimeout(timer);
   }, [manhuaPasteTitle]);
-  /** 1110：读片模型由服务端 env 配置决定（缺省 3.8 Flash），前端不再保存或发送读片模型偏好。 */
+  /** 1110：读片模型由服务端 env 配置决定（2026-12-17 起缺省 Hydrogen；此前 3.8 Flash），前端不再保存或发送读片模型偏好。 */
   /**
    * 1111：整集精读升级档（站长令「Argon 改成 Carbon」）。前端只发档位 nativeReadTier=upgrade，不发模型名，
    * 服务端按配置解析（缺省 Carbon）；偏好按账号存本机（存的是车道身份，不显示）。只对新学习生效，续学沿用系列原档位。
    */
   const [manhuaLearnUpgradeRead, setManhuaLearnUpgradeRead] = useState(false);
-  // 1113：标准档读片模型选单（3.8 Flash / Gemini 4 Hydrogen）；只对新学习生效。
-  const [manhuaLearnStandardReadModel, setManhuaLearnStandardReadModel] = useState<string>(MANHUA_NATIVE_CURRENT_READ_MODEL);
+  // 1113：标准档读片模型选单；只对新学习生效。2026-12-17 起标准档只剩 Hydrogen（3.8 Flash 已由 Hydrogen 取代，站长裁定）。
+  const [manhuaLearnStandardReadModel, setManhuaLearnStandardReadModel] = useState<string>(MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL);
   /** 0916 用户拍板：整形固定 GLM-5.3。 */
   const [manhuaLearnStructuringModel, setManhuaLearnStructuringModel] = useState<ManhuaNativeStructuringModelId>(MANHUA_NATIVE_STRUCTURING_MODEL);
   const [manhuaRestructureBusy, setManhuaRestructureBusy] = useState(false);
@@ -12918,7 +12918,7 @@ export default function PlatformPage() {
                               </select>
                             </label>
                             <span className="text-[10px] text-[#c9c0e6]/50">
-                              只对新学习生效（换模型另起一个系列），续学已学系列沿用其原模型。Carbon 推理更强、更慢，成本约为其余两项的数倍。
+                              只对新学习生效（换模型另起一个系列），续学已学系列沿用其原模型；读片模型已被取代的旧系列不能续学，请另起新学习。Carbon 推理更强、更慢，成本约为标准档的数倍。
                             </span>
                           </>
                         ) : null}

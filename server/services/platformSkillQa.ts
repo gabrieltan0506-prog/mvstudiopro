@@ -706,7 +706,7 @@ async function buildTrendEvidenceForQuestion(
 
 /**
  * 1110 模型不写死：联网检索摘要（googleSearch）的 Gemini 模型
- * env PLATFORM_SKILL_QA_GEMINI_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（Pro 级需用户批准，解析时告警）。
+ * env PLATFORM_SKILL_QA_GEMINI_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；Pro 级需用户批准，解析时告警）。
  */
 export function resolvePlatformSkillQaGeminiModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("platformSkillQa", env);
@@ -718,8 +718,13 @@ const WEB_EVIDENCE_TASK_INSTRUCTION = `你是调研助手。请针对用户问�
 2. 分点：品类/类型、需求是否持续、利润与定价常见口径、时间节点/合规注意。
 3. 不确定就写「未证实」；禁止伪造具体成交额、伪造链接。
 4. 全文控制在 800 字以内。`;
-/** 与旧版同一总时限：两跳共用，超时即放弃联网摘要，不拖慢主问答。 */
-const WEB_EVIDENCE_TIMEOUT_MS = 28_000;
+/**
+ * 两跳共用的总时限，超时即放弃联网摘要（返回空串，主问答照常）。
+ * 站长 2026-12-17 Q4：缺省模型改 Hydrogen（思考 HIGH + 接地检索较慢），由原 28 秒放宽到 60 秒。
+ */
+export const PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS = 60_000;
+/** 站长 2026-12-17 Q4：输出上限 4096 → 16384（思考计入输出上限，4096 易被 HIGH 思考吃满成 MAX_TOKENS 空回）；思考档位不变。 */
+export const PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS = 16_384;
 
 export type PlatformSkillQaWebRoute = "vertex" | "evolink";
 export type PlatformSkillQaWebEvidenceDeps = {
@@ -774,9 +779,9 @@ export async function buildWebEvidenceForQuestion(
       systemInstruction: { parts: [{ text: `${GEMINI_35_FLASH_COPYWRITING_SYSTEM}\n\n${WEB_EVIDENCE_TASK_INSTRUCTION}\n\n${GEMINI_COPY_SIMPLIFIED_ZH_LOCK}`.trim() }] },
       contents: [{ role: "user", parts: [{ text: `用户问题：\n${question}\n\n请检索公开信息后给出摘要。` }] }],
       tools: [{ googleSearch: {} }],
-      generationConfig: { responseMimeType: "text/plain", maxOutputTokens: 4096, temperature: 0.3, topP: 0.9, thinkingConfig: { thinkingLevel: "HIGH" } },
+      generationConfig: { responseMimeType: "text/plain", maxOutputTokens: PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS, temperature: 0.3, topP: 0.9, thinkingConfig: { thinkingLevel: "HIGH" } },
     };
-    const signal = AbortSignal.timeout(WEB_EVIDENCE_TIMEOUT_MS);
+    const signal = AbortSignal.timeout(PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS);
     for (const [index, route] of Array.from((["vertex", "evolink"] as const).entries())) {
       const slug = `${prefix}/hop-${index + 1}-${route}`;
       if (!(await deps.available(route))) { failures.push(`${route}（未配置，跳过）`); continue; }

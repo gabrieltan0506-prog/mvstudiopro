@@ -9,10 +9,14 @@ vi.mock("./vertexMedia.js", () => ({
 
 import { geminiAudioJsonWithFallback } from "../gemini-audio";
 import {
+  CODE_MOTION_TIMING_LEGACY_MODEL,
+  CODE_MOTION_TIMING_PROMPT,
   analyzeCodeMotionTiming,
   resolveCodeMotionTimingModel,
   type CodeMotionTimingDeps,
 } from "./codeMotionTiming";
+import { codeMotionProductionDigest } from "./codeMotionProductionGrant";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../../shared/geminiModelConfig";
 
 const fetchMock = vi.fn();
 beforeEach(() => {
@@ -31,7 +35,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
-const gem = (text: string, modelVersion = "gemini-3.8-flash") =>
+const gem = (text: string, modelVersion = "gemini-4-hydrogen") =>
   new Response(
     JSON.stringify({
       modelVersion,
@@ -118,13 +122,13 @@ it("1110 通道合规：秒窗先存 GCS，首跳 Vertex 读 gs://（无 inlineD
   const result = await analyzeCodeMotionTiming("12", input, deps);
   expect(result.timing.review).toBe("needs-review");
   expect(result.timing.words[0].startSec).toBe(12.37);
-  expect(result.timing.evidence?.model).toBe("gemini-3.8-flash");
+  expect(result.timing.evidence?.model).toBe("gemini-4-hydrogen");
   expect(deps.window).toHaveBeenCalledWith(bytes, 12, 8);
   const windowName = Array.from(archived.keys())[0]!;
   expect(windowName).toMatch(/\/timing\/[0-9a-f-]+\/window-[0-9a-f]{64}\.wav$/);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(String(fetchMock.mock.calls[0]![0])).toBe(
-    "https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-3.8-flash:generateContent"
+    "https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/publishers/google/models/gemini-4-hydrogen:generateContent"
   );
   const parts = sentBody(0).contents[0].parts;
   expect(parts[0]).toEqual({
@@ -152,7 +156,7 @@ it("1110 通道合规：秒窗先存 GCS，首跳 Vertex 读 gs://（无 inlineD
   );
   expect(json("manifest.json")).toMatchObject({
     status: "succeeded",
-    model: "gemini-3.8-flash",
+    model: "gemini-4-hydrogen",
     channel: "Vertex",
   });
   expect(JSON.stringify(Array.from(files.values()).map(f => f.body.toString()))).not.toContain(
@@ -169,7 +173,7 @@ it("首跳写坏 → 备跳 EvoLink 只收签名 https；全部失败给中性�
   const result = await analyzeCodeMotionTiming("12", input, deps);
   expect(result.timing.words[0].endSec).toBeCloseTo(12.83);
   expect(String(fetchMock.mock.calls[1]![0])).toBe(
-    "https://evolink.test/v1beta/models/gemini-3.8-flash:generateContent"
+    "https://evolink.test/v1beta/models/gemini-4-hydrogen:generateContent"
   );
   expect(sentBody(1).contents[0].parts[0].fileData.fileUri).toMatch(
     /^https:\/\/signed\.test\/.+window-[0-9a-f]{64}\.wav\?X-Goog-Signature=abc$/
@@ -207,7 +211,7 @@ it("rejects >30 seconds and changed source bytes without any provider call", asy
   expect(other.deps.archive).not.toHaveBeenCalled();
 });
 it("1110 模型不写死：CODE_MOTION_TIMING_MODEL 生效于新提交；已提交任务按回执绑定的模型恢复，改 env 不影响", async () => {
-  expect(resolveCodeMotionTimingModel()).toBe("gemini-3.8-flash");
+  expect(resolveCodeMotionTimingModel()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
   vi.stubEnv("GEMINI_DEFAULT_MODEL", "gemini-4.0-flash");
   expect(resolveCodeMotionTimingModel()).toBe("gemini-4.0-flash");
   vi.stubEnv("CODE_MOTION_TIMING_MODEL", "gemini-3.9-flash");
@@ -231,12 +235,22 @@ it("1110 前旧回执（无 model 字段）按当时的 3.8 Flash 身份恢复�
   fetchMock.mockResolvedValueOnce(gem(goodTiming));
   const { deps, files } = fixture();
   const first = await analyzeCodeMotionTiming("12", input, deps);
-  const legacyDigest = vi.mocked(deps.reserve).mock.calls[0]![1].digest;
+  // 2026-12-17 起缺省为 Hydrogen：1110 前回执的摘要按当时写死的 3.8 Flash 身份构造，验证恢复仍按旧身份、不重新调用。
+  const legacyDigest = codeMotionProductionDigest({
+    sourceId: source.id,
+    sourceSha256: source.sha256,
+    windowStart: input.windowStart,
+    windowDuration: input.windowDuration,
+    model: CODE_MOTION_TIMING_LEGACY_MODEL,
+    prompt: CODE_MOTION_TIMING_PROMPT,
+  });
+  expect(CODE_MOTION_TIMING_LEGACY_MODEL).toBe("gemini-3.8-flash");
+  expect(vi.mocked(deps.reserve).mock.calls[0]![1].digest).not.toBe(legacyDigest);
   const manifestName = Array.from(files.keys()).find(n => n.endsWith("manifest.json"))!;
   const { model: _model, windowUri: _w, channel: _c, failuresZh: _f, ...legacy } = JSON.parse(
     files.get(manifestName)!.body.toString()
   );
-  files.set(manifestName, { body: Buffer.from(JSON.stringify(legacy)), generation: "99" });
+  files.set(manifestName, { body: Buffer.from(JSON.stringify({ ...legacy, digest: legacyDigest })), generation: "99" });
   vi.stubEnv("CODE_MOTION_TIMING_MODEL", "gemini-3.9-flash");
   const again = await analyzeCodeMotionTiming("12", input, deps);
   expect(again).toMatchObject({ reused: true, timing: first.timing });

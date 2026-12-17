@@ -16,31 +16,37 @@
 - GLM / DeepSeek 不能听音频，不能作为听音任务的 fallback。
 
 ## Gemini 模型配置（1110 起不写死）
-- 真源 `shared/geminiModelConfig.ts` `resolveGeminiModel(domain)`：领域 env → `GEMINI_DEFAULT_MODEL` → `gemini-3.8-flash`；trim，空白回落；非 `gemini-` 合法标识回落并告警；名称含 pro 记 console.warn（不阻断）。
-- 领域表（真源 `GEMINI_MODEL_DOMAIN_ENVS` / `GEMINI_MODEL_DOMAIN_DEFAULTS`，1110 快照；env 按列出顺序取第一个有效值）。缺省标「全局」= 领域 env 未设时走 `GEMINI_DEFAULT_MODEL` → `gemini-3.8-flash`；标「领域」= 领域缺省优先于 `GEMINI_DEFAULT_MODEL`，改全局缺省不会换掉它。改 Fly env 重启即生效，已入队任务按保存的模型恢复。模板学习精读续学：系列进度已落盘（已入库 / 在途）的系列按系列键写明的模型续学（如 `-g4a`），不看当前配置；是否已入库由服务端核实（`resolveStoredManhuaNativeResumeSeriesKey`），新系列只用配置模型，无后缀的旧 Pro 车道不重启。
+- **2026-12-17 起全局缺省 `gemini-4-hydrogen`（此前 `gemini-3.8-flash`）**。站长裁定：「价格差不多，用新模型，迟早要迁移」。依据（Google Cloud 官方页，2026-12-17 核对）：3.8 Flash 未停服（退役日「2027-09-02 或以后」）；其优惠价 $0.75 入 / $3.75 出（每百万 token）到 2026-12-31，2027-01-01 起 $1.50 / $7.50，与 Hydrogen（$1.50 / $7.50）相同。本页及代码口径：3.8 Flash「已由 Hydrogen 取代」，不是「已下线」。
+- 被取代型号别名（`GEMINI_RETIRED_MODEL_REPLACEMENTS`：`gemini-3.8-flash → gemini-4-hydrogen`）：任何一级 env（含 Fly 上残留的旧值）解析到 3.8 Flash 都改送 Hydrogen 并告警一次；课程读片的显式 `config.model` / 升级模型、代码动画语义预检补发旧 intent 的备跳同样改送 Hydrogen。**只决定这次调用送哪个型号**：系列键、段缓存指纹、冻结合同、回执 / 证据里的 model 一律不改写，旧卡照读。
+- 模板学习：标准档选单只剩 Hydrogen（`MANHUA_NATIVE_DEFAULT_STANDARD_READ_MODEL`）；新学习若前端旧缓存送来 3.8 Flash，服务端改用 Hydrogen（新系列 `-gm-4-hydrogen`）。`-g38f` 旧系列**不再续学**（站长 Q1）：入口拒收并提示「此系列的读片模型已由新型号取代，请另起新学习；已学的卡照常可读」，不混模型、不自动另起车道、不重买。已入队的 3.8 任务与 `-g38f` 补读：runner 在真要外呼前抛错整单失败（不转通道、不重试、不写证据与缓存）；命中已付费原稿的零外呼恢复不受影响。Hydrogen 首读五发不过**不升级任何模型**（站长 Q2，取代 1113「改 3.8 Flash」），照旧五选一进整形。`MANHUA_NATIVE_CURRENT_READ_MODEL`（值仍为 3.8 Flash）只作旧车道身份，不是缺省；3.8 Flash 价格表条目保留给旧回执。
+- AUDIO 用量门（站长 Q3）：Hydrogen 回执不单列 AUDIO（1113 探针），MV 顾问听歌、参考 MV 读片、课程读片比照模板学习 `nativeDeepReadModelMayOmitAudioTokens(model)` 豁免这一门；内容门禁照跑，证据记 `audioTokensReported: false`。其余模型仍须 AUDIO > 0。
+- 创作顾问问答联网摘要（`platformSkillQa`，站长 Q4）：两跳总时限 28 秒 → 60 秒，`maxOutputTokens` 4096 → 16384，思考档位不变（HIGH）。
+- EvoLink：官方文档列出 `gemini-4-hydrogen`，支持原生 v1beta `generateContent`（文档显示支持，未实测）。
+- 真源 `shared/geminiModelConfig.ts` `resolveGeminiModel(domain)`：领域 env → `GEMINI_DEFAULT_MODEL` → `gemini-4-hydrogen`；trim，空白回落；非 `gemini-` 合法标识回落并告警；名称含 pro 记 console.warn（不阻断）。
+- 领域表（真源 `GEMINI_MODEL_DOMAIN_ENVS` / `GEMINI_MODEL_DOMAIN_DEFAULTS`，1110 快照；env 按列出顺序取第一个有效值）。缺省标「全局」= 领域 env 未设时走 `GEMINI_DEFAULT_MODEL` → `gemini-4-hydrogen`（12-17 前为 `gemini-3.8-flash`）；标「领域」= 领域缺省优先于 `GEMINI_DEFAULT_MODEL`，改全局缺省不会换掉它。改 Fly env 重启即生效，已入队任务按保存的模型恢复。模板学习精读续学：系列进度已落盘（已入库 / 在途）的系列按系列键写明的模型续学（如 `-g4a`），不看当前配置；是否已入库由服务端核实（`resolveStoredManhuaNativeResumeSeriesKey`），新系列只用配置模型，无后缀的旧 Pro 车道不重启。
 
 | 领域 | 用途 | env（按优先顺序） | 缺省 | 缺省是否 Pro |
 | --- | --- | --- | --- | --- |
-| `manhuaDeepRead` | 模板学习精读首读 | `MANHUA_DEEP_READ_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `manhuaDeepReadEscalation` | 精读五发不过后的升级重读（缺省同首读 = 不升级） | `MANHUA_DEEP_READ_ESCALATION_MODEL` → `MANHUA_DEEP_READ_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `audioTwoHop` | 听音两跳缺省 | `GEMINI_AUDIO_TWO_HOP_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `mvSongHearing` | MV 独立听歌 | `MV_SONG_HEARING_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `montageGradeAdvice` | 成片调色建议 | `MONTAGE_GRADE_ADVICE_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `videoBreakdown` | 拉片（视频创作拆解：整片看片 + 逐段镜头 + 复刻提示词） | `VIDEO_BREAKDOWN_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `canvasVision` | 画布看图 / 视频反推帧 | `CANVAS_VISION_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `clipQualityReview` | 漫剧成片质检 | `MANHUA_CLIP_QUALITY_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `manhuaAdvisorWatch` | 漫剧顾问·看片 | `MANHUA_ADVISOR_WATCH_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `manhuaAdvisorBgm` | 漫剧顾问·配乐 | `MANHUA_ADVISOR_BGM_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `manhuaAdvisorSubtitle` | 漫剧顾问·字幕 | `MANHUA_ADVISOR_SUBTITLE_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `codeMotionSemantic` | 代码动画·原图语义预检 | `CODE_MOTION_SEMANTIC_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `codeMotionTiming` | 代码动画·词拍听音 | `CODE_MOTION_TIMING_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `platformSkillQa` | 创作顾问问答·联网检索摘要 | `PLATFORM_SKILL_QA_GEMINI_MODEL` | `gemini-3.8-flash`（全局） | 否 |
-| `llmProTier` | invokeLLM pro 档缺省 | `LLM_GEMINI_PRO_TIER_MODEL` → `VERTEX_GEMINI_MODEL` | `gemini-3.8-flash`（全局；1113 删领域缺省 3.1 Pro） | 否 |
+| `manhuaDeepRead` | 模板学习精读首读 | `MANHUA_DEEP_READ_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `manhuaDeepReadEscalation` | 精读五发不过后的升级重读（缺省同首读 = 不升级） | `MANHUA_DEEP_READ_ESCALATION_MODEL` → `MANHUA_DEEP_READ_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `audioTwoHop` | 听音两跳缺省 | `GEMINI_AUDIO_TWO_HOP_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `mvSongHearing` | MV 独立听歌 | `MV_SONG_HEARING_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `montageGradeAdvice` | 成片调色建议 | `MONTAGE_GRADE_ADVICE_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `videoBreakdown` | 拉片（视频创作拆解：整片看片 + 逐段镜头 + 复刻提示词） | `VIDEO_BREAKDOWN_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `canvasVision` | 画布看图 / 视频反推帧 | `CANVAS_VISION_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `clipQualityReview` | 漫剧成片质检 | `MANHUA_CLIP_QUALITY_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `manhuaAdvisorWatch` | 漫剧顾问·看片 | `MANHUA_ADVISOR_WATCH_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `manhuaAdvisorBgm` | 漫剧顾问·配乐 | `MANHUA_ADVISOR_BGM_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `manhuaAdvisorSubtitle` | 漫剧顾问·字幕 | `MANHUA_ADVISOR_SUBTITLE_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `codeMotionSemantic` | 代码动画·原图语义预检 | `CODE_MOTION_SEMANTIC_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `codeMotionTiming` | 代码动画·词拍听音 | `CODE_MOTION_TIMING_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `platformSkillQa` | 创作顾问问答·联网检索摘要 | `PLATFORM_SKILL_QA_GEMINI_MODEL` | `gemini-4-hydrogen`（全局） | 否 |
+| `llmProTier` | invokeLLM pro 档缺省 | `LLM_GEMINI_PRO_TIER_MODEL` → `VERTEX_GEMINI_MODEL` | `gemini-4-hydrogen`（全局；1113 删领域缺省 3.1 Pro） | 否 |
 | `llmFlashTier` | invokeLLM flash / 未指定档缺省 | `LLM_GEMINI_FLASH_TIER_MODEL` → `VERTEX_GEMINI_MODEL` | `gemini-2.5-flash`（领域） | 否 |
 | `flashCopywriting` | Flash 文案 / 生图英文化 | `GEMINI_35_FLASH_MODEL` → `GROWTH_CAMP_EXTRACTOR_MODEL` → `GEMINI_FLASH_TRANSLATION_MODEL` → `VERTEX_GEMINI_FLASH_TRANSLATION_MODEL` → `VERTEX_GEMINI_COVER_TRANSLATION_MODEL` | `gemini-3-flash-preview`（领域） | 否 |
 | `compositeFlashTranslation` | 平台 composite 英文化 | `VERTEX_GEMINI_FLASH_TRANSLATION_MODEL` → 其余同 Flash 文案链 | `gemini-3-flash-preview`（领域） | 否 |
 | `coverTranslation` | 选题竖封英文化 | `VERTEX_GEMINI_COVER_TRANSLATION_MODEL` → 其余同 Flash 文案链 | `gemini-3-flash-preview`（领域） | 否 |
-| `strategicCoverDirector` | 双语编导：1113 起只剩创作顾问问答出图的中文描述英文化（战略封面 / 扉页 / 自定义抠像已删） | `STRATEGIC_COVER_DIRECTOR_GEMINI_MODEL` → `VERTEX_GEMINI_31_PRO_MODEL` → `VERTEX_GEMINI_MODEL` | `gemini-3.8-flash`（全局；1113 删领域缺省 3.1 Pro） | 否 |
+| `strategicCoverDirector` | 双语编导：1113 起只剩创作顾问问答出图的中文描述英文化（战略封面 / 扉页 / 自定义抠像已删） | `STRATEGIC_COVER_DIRECTOR_GEMINI_MODEL` → `VERTEX_GEMINI_31_PRO_MODEL` → `VERTEX_GEMINI_MODEL` | `gemini-4-hydrogen`（全局；1113 删领域缺省 3.1 Pro） | 否 |
 | `growthCampExtractor` | 平台页素材分析 / 图文笔记复刻 Phase 1 音频 / 关键帧粗筛（成长营入口 1113 已下线） | `GROWTH_CAMP_EXTRACTOR_MODEL` | `gemini-3.5-flash`（领域） | 否 |
 | `geminiCarbon` | Carbon 共用调用层缺省（1111） | `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否；**缺省非 Flash，属贵档，只在用户主动选择时调用** |
 | `manhuaDeepReadUpgrade` | 模板学习·整集精读升级档（替换 Argon，车道 `-g4c`） | `MANHUA_DEEP_READ_UPGRADE_MODEL` → `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否；贵档，只在用户主动选择时调用 |
@@ -49,7 +55,7 @@
 
 - 1113 站长拍板下线成长营、战略封面导演、深度研究：`deepResearchAssist` 领域与研报生成链路、自定义抠像、研报扉页 / 封面生成已删除；`platformStage2` 无调用方已删。`llmProTier`（付款截图核验、老照片裁切、平台素材分析等仍在用）与 `strategicCoverDirector`（创作顾问问答出图英文化仍在用）保留，只删领域缺省 3.1 Pro（回落全局）。`geminiScript` 缺省仍为 3.1 Pro（画布文案在用）。
 - `geminiDecision`（1113）：EvoLink Decisions API 选择题判定，`GEMINI_DECISION_MODEL`，缺省 `gemini-decision-1`（领域）；只做参考自查（`KNOWLEDGE_DECISION_CHECK=1` / `NOVEL_ADAPTATION_DECISION_CHECK=1` 才调用，缺省关），输入 $0.10/M；请求 criteria 形状与回包字段未经真实调用验证。
-- 1110 行为变化：创作顾问联网摘要原走 Flash 文案链（缺省 `gemini-3-flash-preview`），改为 `platformSkillQa` 领域后缺省 `gemini-3.8-flash`，不再读 Flash 文案旧 env 链。
+- 1110 行为变化：创作顾问联网摘要原走 Flash 文案链（缺省 `gemini-3-flash-preview`），改为 `platformSkillQa` 领域后缺省 `gemini-3.8-flash`（12-17 起随全局缺省为 `gemini-4-hydrogen`），不再读 Flash 文案旧 env 链。
 - 精读历史身份不变：`MANHUA_NATIVE_DEEP_READ_MODEL`（3.1 Pro）只作旧任务缺省 / 段缓存指纹缺省身份 / 计划码；3.1 Pro、3.8 Flash 段缓存指纹不写模型，Argon 与配置新模型写入模型；配置新模型车道系列后缀 `-gm-<去前缀、点换下划线>`。精读成本表外模型按表内最高单价估算（不按 0 元）。
 
 ## Gemini 4 Carbon（1111 接入，贵档）
@@ -118,7 +124,7 @@
 - **结构与质量差异**：两边顶层 5 字段、`audioTrack` 子项 8 字段及 6 段数量完全一致；具体切段和听觉判断明显不同。两边都出现「顶层时间段合法、文字内 MM:SS 与所属段不一致」，B 还写出超过 02:31 素材终点的 `02:44/02:45`。因此不能把 schema 合法当作内容可信，也不能依据单轮结果宣称 16k 必然优于 32k。
 - **第二轮纠偏实测**：把时间收口为 `fromSec/toSec/cues[].atSec`，描述文本禁止再写第二份时间，并加 cue 所属区间门禁；相同素材与 A/B 规格再次各调用一次。A=5 段/13 cues、22.252s、prompt 4,536 / AUDIO 3,775 / answer 1,925 / thoughts 1,337；B=6 段/14 cues、36.184s、prompt 4,536 / AUDIO 3,775 / answer 2,018 / thoughts 2,408。两边全部 cue 均在所属段内并覆盖 0..151 秒，第二轮估算约 ¥0.249。
 - **当前取舍**：生产默认选 A（16kHz 单声道），因为文件体积减半、两轮 AUDIO token 都与 B 完全相同，且第二轮没有观察到 A 的结构信息缺失。B 的分段略细、推理更多，但单素材单轮不能证明这是立体声带来的因果提升；`toneZh`、`silenceZh` 均保留为待更多真片验证字段。四次探针合计估算约 ¥0.426。
-- **硬门禁**：有音轨时，Vertex `usageMetadata.promptTokensDetails` 中 AUDIO token 必须大于 0；否则无论报告写得多完整都判废。`audioTrack` 顶层秒位必须覆盖 0..lenSec、单调且不越界；所有文本字段里的 `MM:SS` 也要扫描，越过素材终点或落在所属段外即拒收。
+- **硬门禁**：有音轨时，Vertex `usageMetadata.promptTokensDetails` 中 AUDIO token 必须大于 0；否则无论报告写得多完整都判废（2026-12-17 起回执不单列 AUDIO 的 4 代模型如 Hydrogen 豁免此门，见「Gemini 模型配置」）。`audioTrack` 顶层秒位必须覆盖 0..lenSec、单调且不越界；所有文本字段里的 `MM:SS` 也要扫描，越过素材终点或落在所属段外即拒收。
 - **清理验收**：两轮探针结束后均核对 GCS `manhua-template-learn/tmp/native-audio-probe/` 对象数为 0、Fly `/tmp/native-audio-ab-*.mp3` 文件数为 0，临时探针脚本已从线上容器移除。
 
 ### GLM-5.3 系列结构聚合（2026-08-25 实测）
@@ -148,7 +154,7 @@
 - **验证边界**：#1308 合并前 TypeScript、2766 项全量测试与两类构建通过；Wan 的 OpenRouter/EvoLink 首单、HappyHorse 的 EvoLink/WaveSpeed 首单及多图 r2v 首单均未实弹，未做线上真跑。
 
 ### 站长调研检索：Hydrogen 联网搜索的自由提问入口（2026-12-17）
-- 站长令：联网搜索一律调用 Gemini Hydrogen（Vertex 的 Google 搜索接地，站长每月有免费检索额度）。此前 Hydrogen 检索只绑在图文手册联网核实链里，没有自由提问入口；创作顾问问答的联网摘要走的是另一条（`platformSkillQa`，800 字摘要、28 秒上限）。
+- 站长令：联网搜索一律调用 Gemini Hydrogen（Vertex 的 Google 搜索接地，站长每月有免费检索额度）。此前 Hydrogen 检索只绑在图文手册联网核实链里，没有自由提问入口；创作顾问问答的联网摘要走的是另一条（`platformSkillQa`，800 字摘要、总时限 60 秒，12-17 前为 28 秒）。
 - 入口：tRPC `adminResearch.start`（发起即回编号）与 `adminResearch.get`（轮询）；只限 `role=admin`，监管角色也不可用。服务在 `server/services/adminResearchSearch.ts`。
 - 只打 `gemini-4-hydrogen`：不落 Neon / Carbon，不换通道，不重试；失败如实报。同时在途上限 6，超出回 TOO_MANY_REQUESTS，由发起方排队。
 - 落档在主桶 `admin-research/<编号>/`：`request.json` → `raw.json`（上游原文，任何状态码，先于解析写入）→ `parsed.json`（结论、实际检索词、网页来源、用量）或 `error.json`。四类对象互不覆盖，服务不提供删除。

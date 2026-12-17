@@ -27,13 +27,21 @@ import {
 } from "./courseLectureReadRunner";
 import {
   COURSE_LECTURE_READ_MAX_CONCURRENCY,
+  COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT,
   courseLectureParsedObjectName,
   courseLectureReadConfigSchema,
   courseLectureSegmentKeyPrefix,
   parseCourseLectureSegmentName,
 } from "../../shared/courseLectureRead";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../../shared/geminiModelConfig";
 
 const BUCKET = "test-bucket";
+/**
+ * 主读模型样本走显式 env（非缺省、非被取代型号）：2026-12-17 起全局缺省与 SAFETY 升级缺省同为 gemini-4-hydrogen，
+ * 同模型即不升级；用与升级模型不同的样本才能覆盖「升级再试一次」路径。缺省口径见末尾「缺省模型」用例。
+ */
+const MAIN_MODEL = "gemini-3.9-flash";
+const MAIN_MODEL_ENV = { COURSE_LECTURE_READ_MODEL: MAIN_MODEL };
 const P = "course-materials/course01/";
 
 function sampleResult() {
@@ -130,7 +138,7 @@ function harness(scripts: Scripted[] | ((url: string, body: string) => Scripted)
   const progress: Array<{ name: string; value: any }> = [];
   const logs: string[] = [];
   const deps: CourseLectureRunnerDeps = {
-    env: {},
+    env: { ...MAIN_MODEL_ENV },
     bucket: BUCKET,
     listObjectNames: async () => [],
     statObject: async () => ({ generation: "1700000000000001", byteLength: 1234, crc32c: "abc==" }),
@@ -168,12 +176,12 @@ function task(stem = "course01-L01-s000", fps = 3): CourseLectureSegmentTask {
   const segment = parseCourseLectureSegmentName("course01", `${P}${stem}.mp4`)!;
   return {
     segment, fps, gsUri: `gs://${BUCKET}/${segment.objectName}`,
-    keyPrefix: courseLectureSegmentKeyPrefix({ course: "course01", stem, generation: "1700000000000001", model: "gemini-3.8-flash", fps }),
+    keyPrefix: courseLectureSegmentKeyPrefix({ course: "course01", stem, generation: "1700000000000001", model: "gemini-3.9-flash", fps }),
     source: { generation: "1700000000000001", byteLength: 1234, crc32c: "abc==", digest: "d" },
   };
 }
 
-const settings = (extra: Record<string, unknown> = {}) => resolveCourseLectureSettings(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", ...extra }), {});
+const settings = (extra: Record<string, unknown> = {}) => resolveCourseLectureSettings(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", ...extra }), MAIN_MODEL_ENV);
 const bothRoutes = () => settings({ routes: ["vertex", "evolink"] });
 const okBody = () => sse(JSON.stringify(sampleResult()));
 const names = (h: Harness) => h.events.filter((e) => e.startsWith("save")).map((e) => e.replace(/^save:\d{3}-/, "save:"));
@@ -184,11 +192,11 @@ describe("单段读取：证据先于解析", () => {
     const { record, parsedRef } = await readCourseLectureSegment(task(), settings(), h.deps);
     expect(names(h)).toEqual(["save:video-vertex-shot1-request", "save:video-vertex-shot1-raw", "save:video-vertex-shot1-decoded", "save:parsed"]);
     const req = h.requests[0]!;
-    expect(req.url).toContain("/locations/global/publishers/google/models/gemini-3.8-flash:streamGenerateContent?alt=sse");
+    expect(req.url).toContain("/locations/global/publishers/google/models/gemini-3.9-flash:streamGenerateContent?alt=sse");
     expect(req.body.contents[0].parts[0]).toEqual({ fileData: { fileUri: `gs://${BUCKET}/${P}course01-L01-s000.mp4`, mimeType: "video/mp4" }, videoMetadata: { fps: 3 } });
     expect(req.body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "HIGH", includeThoughts: true });
     expect(parsedRef.objectName).toBe(courseLectureParsedObjectName(task().keyPrefix));
-    expect(record).toMatchObject({ readMode: "video", route: "vertex", fpsHonored: true, model: "gemini-3.8-flash", counts: { transcript: 1, boards: 1, charts: 1, rules: 1, cases: 0, unclearSpans: 0 } });
+    expect(record).toMatchObject({ readMode: "video", route: "vertex", fpsHonored: true, model: "gemini-3.9-flash", counts: { transcript: 1, boards: 1, charts: 1, rules: 1, cases: 0, unclearSpans: 0 } });
     expect(record.usage).toEqual({ inputTokens: 60000, outputTokens: 800, thoughtsTokens: 1200, totalTokens: 62000 });
     expect(record.modalityTokens).toEqual({ VIDEO: 50000, AUDIO: 9000, TEXT: 1000 });
     // raw 证据存的是上游流原文（解析前），含思考摘要片段
@@ -221,6 +229,30 @@ describe("单段读取：证据先于解析", () => {
     const { record } = await readCourseLectureSegment(task(), bothRoutes(), h.deps);
     expect(record.route).toBe("evolink");
   });
+
+  it("站长 2026-12-17 Q3：Hydrogen 回执不列 AUDIO 不据此判废（内容门禁照跑），decoded 证据记 audioTokensReported:false；非豁免模型仍判废", async () => {
+    const hydrogen = resolveCourseLectureSettings(
+      courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", routes: ["vertex", "evolink"] }),
+      { COURSE_LECTURE_READ_MODEL: "gemini-4-hydrogen" },
+    );
+    expect(hydrogen.model).toBe("gemini-4-hydrogen");
+    const h = harness([{ body: sse(JSON.stringify(sampleResult()), { audio: 0 }) }]);
+    const { record } = await readCourseLectureSegment(task(), hydrogen, h.deps);
+    expect(record.route).toBe("vertex");
+    expect(h.requests).toHaveLength(1);
+    const decodedName = Array.from(h.store.keys()).find((k) => k.endsWith("-decoded.json"))!;
+    expect(JSON.parse(h.store.get(decodedName)!)).toMatchObject({ model: "gemini-4-hydrogen", audioTokensReported: false });
+    // 内容门禁不豁免：Hydrogen 写坏照样拒收修复
+    const bad = harness([{ body: sse("{不是 JSON", { audio: 0 }) }, { body: sse(JSON.stringify(sampleResult()), { audio: 0 }) }]);
+    await readCourseLectureSegment(task(), hydrogen, bad.deps);
+    expect(names(bad)).toContain("save:video-vertex-shot1-rejected");
+    // 非豁免模型（主读样本 gemini-3.9-flash）同样回执仍判废、换下一通道
+    const strict = harness([{ body: sse(JSON.stringify(sampleResult()), { audio: 0 }) }, { body: okBody() }]);
+    const strictRead = await readCourseLectureSegment(task(), bothRoutes(), strict.deps);
+    expect(strictRead.record.route).toBe("evolink");
+    const okDecoded = Array.from(strict.store.keys()).find((k) => k.endsWith("-decoded.json"))!;
+    expect(JSON.parse(strict.store.get(okDecoded)!).audioTokensReported).toBe(true);
+  });
 });
 
 describe("单段读取：重试与换通道", () => {
@@ -244,7 +276,7 @@ describe("单段读取：重试与换通道", () => {
     expect(h.events.filter((e) => e.startsWith("fetch"))).toEqual(["fetch:vertex", "fetch:vertex", "fetch:vertex", "fetch:vertex", "fetch:evolink"]);
     const errorEvidence = Array.from(h.store.entries()).find(([k]) => k.endsWith("video-vertex-shot1-error.json"))!;
     expect(JSON.parse(errorEvidence[1]).partialRawStream.length).toBeGreaterThan(0);
-    expect(h.requests[4]!.url).toBe("https://evolink.test/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse");
+    expect(h.requests[4]!.url).toBe("https://evolink.test/v1beta/models/gemini-3.9-flash:streamGenerateContent?alt=sse");
     expect(h.requests[4]!.body.contents[0].parts[0].fileData.fileUri).toMatch(/^https:\/\/signed\.test\//);
     expect(record).toMatchObject({ route: "evolink", fpsHonored: false, degraded: "evolink_ignores_fps" });
     // 请求证据只记 gs://，不记签名 URL
@@ -294,7 +326,7 @@ describe("编排：续跑、并发、进度、trial", () => {
   const listing = (count: number) => Array.from({ length: count }, (_, i) => `${P}course01-L${String(1 + Math.floor(i / 4)).padStart(2, "0")}-s${String(i % 4).padStart(3, "0")}.mp4`);
 
   it("已有 parsed 的段跳过不调用；并发不超过上限；进度含逐课次计数", async () => {
-    const done = courseLectureParsedObjectName(courseLectureSegmentKeyPrefix({ course: "course01", stem: "course01-L01-s001", generation: "1700000000000001", model: "gemini-3.8-flash", fps: 3 }));
+    const done = courseLectureParsedObjectName(courseLectureSegmentKeyPrefix({ course: "course01", stem: "course01-L01-s001", generation: "1700000000000001", model: "gemini-3.9-flash", fps: 3 }));
     const h = harness(() => ({ body: okBody(), delayMs: 15 }), { existing: [done] });
     h.deps.listObjectNames = async () => [...listing(12), `${P}handout.pdf`];
     const config = courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", lessons: "L01-L03" });
@@ -377,9 +409,9 @@ const fetchKinds = (h: Harness) => h.requests.map((r) => `${kindOf(r.body)}@${mo
 
 describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   it("整段被 SAFETY 拦截 → 抽帧 + 音轨：音轨转写、静帧分批读画面、合并去重；rules / cases 置空；临时媒体读完即清", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked }));
     const { record } = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps);
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-3.8-flash"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash", "frames@gemini-3.9-flash", "frames@gemini-3.9-flash", "frames@gemini-3.9-flash"]);
     expect(names(h)).toEqual([
       "save:video-vertex-shot1-request", "save:video-vertex-shot1-raw", "save:video-vertex-shot1-rejected", "save:video-safety-blocked",
       "save:frames-audio-media",
@@ -389,7 +421,7 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
       "save:frames-b3of3-vertex-shot1-request", "save:frames-b3of3-vertex-shot1-raw", "save:frames-b3of3-vertex-shot1-decoded",
       "save:frames-merged", "save:parsed",
     ]);
-    expect(record).toMatchObject({ readMode: "frames-audio", model: "gemini-3.8-flash", route: "vertex", counts: { transcript: 2, boards: 1, charts: 1, rules: 0, cases: 0, unclearSpans: 0 } });
+    expect(record).toMatchObject({ readMode: "frames-audio", model: "gemini-3.9-flash", route: "vertex", counts: { transcript: 2, boards: 1, charts: 1, rules: 0, cases: 0, unclearSpans: 0 } });
     expect(record.degraded).toBeUndefined();
     const result = record.result as any;
     expect(result.segmentSummaryZh).toBe("");
@@ -421,9 +453,9 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   });
 
   it("音轨转写被 SAFETY 拦截 → 换升级模型再试一次成功；证据名带 -escalated", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "audio@gemini-3.9-flash": blocked }));
     const { record } = await readCourseLectureSegment(task(), settings(), h.deps);
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash", "audio@gemini-4-hydrogen", "frames@gemini-3.8-flash"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash", "audio@gemini-4-hydrogen", "frames@gemini-3.9-flash"]);
     expect(names(h)).toContain("save:audio-safety-blocked");
     expect(names(h)).toContain("save:audio-escalated-vertex-shot1-decoded");
     expect(record).toMatchObject({ readMode: "frames-audio", framesAudio: { audio: { model: "gemini-4-hydrogen", escalated: true } } });
@@ -431,10 +463,10 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   });
 
   it("音轨两次都被拦 → 该片失败（写清每一步结果），不再读帧；临时媒体照清", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": blocked, "audio@gemini-4-hydrogen": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "audio@gemini-3.9-flash": blocked, "audio@gemini-4-hydrogen": blocked }));
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
     expect(error).toMatchObject({ name: "CourseLectureSegmentFailed", terminal: true });
-    expect(error.reasonZh).toMatch(/整段直读（gemini-3\.8-flash）被拦截（SAFETY）.*音轨转写仍被安全拦截：audio（gemini-3\.8-flash）被拦截（SAFETY）；audio-escalated（gemini-4-hydrogen）被拦截（SAFETY）；该片记失败/);
+    expect(error.reasonZh).toMatch(/整段直读（gemini-3\.9-flash）被拦截（SAFETY）.*音轨转写仍被安全拦截：audio（gemini-3\.9-flash）被拦截（SAFETY）；audio-escalated（gemini-4-hydrogen）被拦截（SAFETY）；该片记失败/);
     expect(fetchKinds(h).some((k) => k.startsWith("frames"))).toBe(false);
     expect(Array.from(h.store.keys()).some((k) => k.endsWith("parsed.json"))).toBe(false);
     expect(names(h).at(-1)).toBe("save:frames-audio-failed");
@@ -442,19 +474,19 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   });
 
   it("静帧两次都被拦 → 保留逐字稿、boards / charts 置空、failuresZh 注明画面未读、degraded 而非 failed；不再发后续批", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "frames@gemini-3.8-flash": blocked, "frames@gemini-4-hydrogen": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "frames@gemini-3.9-flash": blocked, "frames@gemini-4-hydrogen": blocked }));
     const { record } = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps);
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-4-hydrogen"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash", "frames@gemini-3.9-flash", "frames@gemini-4-hydrogen"]);
     expect(names(h)).toEqual(expect.arrayContaining(["save:frames-b1of3-safety-blocked", "save:frames-b1of3-escalated-safety-blocked", "save:frames-unread", "save:parsed"]));
     expect(record).toMatchObject({ readMode: "frames-audio", degraded: "frames_unread", counts: { transcript: 2, boards: 0, charts: 0 }, framesAudio: { frames: { status: "unread", unread: { fromBatch: 0, toBatch: 2, fromSec: 0, toSec: 18, frameCount: 10 } } } });
     expect(record.failuresZh.some((f) => f.startsWith("画面未读：第 1–3 批（0–18 秒）静帧仍被安全拦截") && f.endsWith("boards / charts 为空"))).toBe(true);
   });
 
   it("safetyEscalationModel 置空：被拦即按拦截处理，不发升级请求", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "audio@gemini-3.9-flash": blocked }));
     const error = await readCourseLectureSegment(task(), settings({ safetyEscalationModel: "" }), h.deps).catch((e) => e);
     expect(error.reasonZh).toContain("未配置升级模型");
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash"]);
   });
 
   it("非 SAFETY 失败不触发抽帧读法：HTTP 400、写坏、其它拦截（PROHIBITED_CONTENT）", async () => {
@@ -472,17 +504,17 @@ describe("SAFETY 拦截后：抽帧 + 音轨读法", () => {
   });
 
   it("读法里的步骤遇到非 SAFETY 失败：照原口径记失败，不升级", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": () => ({ status: 400, body: '{"error":{"message":"bad"}}' }) }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "audio@gemini-3.9-flash": () => ({ status: 400, body: '{"error":{"message":"bad"}}' }) }));
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
     expect(error.reasonZh).toMatch(/音轨转写全部通道失败：vertex（HTTP 400：bad）/);
     expect(error.terminal).toBe(false);
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash"]);
   });
 });
 
 describe("SAFETY 读法：续跑与进度", () => {
   const listing = [`${P}course01-L01-s000.mp4`, `${P}course01-L01-s001.mp4`, `${P}course01-L01-s002.mp4`];
-  const keyOf = (stem: string) => courseLectureSegmentKeyPrefix({ course: "course01", stem, generation: "1700000000000001", model: "gemini-3.8-flash", fps: 3 });
+  const keyOf = (stem: string) => courseLectureSegmentKeyPrefix({ course: "course01", stem, generation: "1700000000000001", model: "gemini-3.9-flash", fps: 3 });
   const withListing = (h: Harness) => {
     const fromStore = h.deps.listObjectNames;
     h.deps.listObjectNames = async (prefix) => (prefix === P ? listing : fromStore(prefix));
@@ -492,9 +524,9 @@ describe("SAFETY 读法：续跑与进度", () => {
     const h = harness(router(), {
       seed: {
         // 改版前的拦截证据（无步骤前缀）
-        [`${keyOf("course01-L01-s000")}/attempts/20261202T000000-aaaa1111/003-vertex-shot1-rejected.json`]: { route: "vertex", model: "gemini-3.8-flash", reasonZh: "被拦截（SAFETY）" },
+        [`${keyOf("course01-L01-s000")}/attempts/20261202T000000-aaaa1111/003-vertex-shot1-rejected.json`]: { route: "vertex", model: "gemini-3.9-flash", reasonZh: "被拦截（SAFETY）" },
         // 改版后的拦截标记
-        [`${keyOf("course01-L01-s001")}/attempts/20261203T000000-bbbb2222/004-video-safety-blocked.json`]: { step: "video", model: "gemini-3.8-flash", reasonZh: "被拦截（SAFETY）" },
+        [`${keyOf("course01-L01-s001")}/attempts/20261203T000000-bbbb2222/004-video-safety-blocked.json`]: { step: "video", model: "gemini-3.9-flash", reasonZh: "被拦截（SAFETY）" },
       },
     });
     withListing(h);
@@ -510,17 +542,17 @@ describe("SAFETY 读法：续跑与进度", () => {
   });
 
   it("点名重读（segments）：从整段直读重新开始，再被拦才走抽帧读法", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked }), {
+    const h = harness(router({ "video@gemini-3.9-flash": blocked }), {
       seed: { [`${keyOf("course01-L01-s001")}/attempts/20261203T000000-bbbb2222/004-video-safety-blocked.json`]: { reasonZh: "被拦截（SAFETY）" } },
     });
     withListing(h);
     const outcome = await runCourseLectureRead(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", segments: ["course01-L01-s001"] }), { runId: "s2", deps: h.deps });
-    expect(fetchKinds(h).slice(0, 2)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash"]);
+    expect(fetchKinds(h).slice(0, 2)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash"]);
     expect(outcome.totals.readModes).toEqual({ video: 0, "frames-audio": 1 });
   });
 
   it("degraded（画面未读）计入 done 与 degraded，不算 failed", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "frames@gemini-3.8-flash": blocked, "frames@gemini-4-hydrogen": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "frames@gemini-3.9-flash": blocked, "frames@gemini-4-hydrogen": blocked }));
     withListing(h);
     const outcome = await runCourseLectureRead(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", segments: ["course01-L01-s000"] }), { runId: "s3", deps: h.deps });
     expect(outcome.totals).toMatchObject({ done: 1, failed: 0, degraded: 1, readModes: { "frames-audio": 1 } });
@@ -534,14 +566,14 @@ const evidence = (h: Harness, suffix: string) => Array.from(h.store.entries()).f
 
 describe("审查补测：触发条件", () => {
   it("promptFeedback.blockReason=SAFETY（无候选）也触发抽帧读法", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": () => ({ body: sseRaw({ promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 100, totalTokenCount: 100 } }) }) }));
+    const h = harness(router({ "video@gemini-3.9-flash": () => ({ body: sseRaw({ promptFeedback: { blockReason: "SAFETY" }, usageMetadata: { promptTokenCount: 100, totalTokenCount: 100 } }) }) }));
     const { record } = await readCourseLectureSegment(task(), settings(), h.deps);
     expect(record.readMode).toBe("frames-audio");
     expect(record.safety?.video).toContain("被拦截（SAFETY）");
   });
 
   it("小写 safety 触发；SAFETY 夹带 PROHIBITED_CONTENT 不触发且 terminal", async () => {
-    const lower = harness(router({ "video@gemini-3.8-flash": () => ({ body: sse("{}", { finishReason: "safety" }) }) }));
+    const lower = harness(router({ "video@gemini-3.9-flash": () => ({ body: sse("{}", { finishReason: "safety" }) }) }));
     expect((await readCourseLectureSegment(task(), settings(), lower.deps)).record.readMode).toBe("frames-audio");
     const mixed = harness(() => ({ body: sseRaw({ candidates: [{ content: { parts: [{ text: "" }] }, finishReason: "SAFETY" }], promptFeedback: { blockReason: "PROHIBITED_CONTENT" } }) }));
     await expect(readCourseLectureSegment(task(), settings(), mixed.deps)).rejects.toMatchObject({ terminal: true });
@@ -557,7 +589,7 @@ describe("审查补测：触发条件", () => {
   });
 
   it("不同 keyPrefix（换了 fps / 模型）的拦截证据不生效：照常先整段直读", async () => {
-    const otherFps = courseLectureSegmentKeyPrefix({ course: "course01", stem: "course01-L01-s000", generation: "1700000000000001", model: "gemini-3.8-flash", fps: 2 });
+    const otherFps = courseLectureSegmentKeyPrefix({ course: "course01", stem: "course01-L01-s000", generation: "1700000000000001", model: "gemini-3.9-flash", fps: 2 });
     const otherModel = courseLectureSegmentKeyPrefix({ course: "course01", stem: "course01-L01-s000", generation: "1700000000000001", model: "gemini-3.5-flash", fps: 3 });
     const h = harness(router(), {
       seed: {
@@ -568,7 +600,7 @@ describe("审查补测：触发条件", () => {
     const fromStore = Array.from(h.store.keys());
     h.deps.listObjectNames = async (prefix) => (prefix === P ? [`${P}course01-L01-s000.mp4`] : fromStore.filter((k) => k.startsWith(prefix)));
     const outcome = await runCourseLectureRead(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run" }), { runId: "k1", deps: h.deps });
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash"]);
     expect(outcome.totals.readModes).toEqual({ video: 1, "frames-audio": 0 });
   });
 });
@@ -584,7 +616,7 @@ describe("审查补测：证据与降级", () => {
       return base(url, raw);
     });
     const { record } = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps);
-    expect(fetchKinds(h)).toEqual(["video@gemini-3.8-flash", "audio@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-3.8-flash", "frames@gemini-4-hydrogen"]);
+    expect(fetchKinds(h)).toEqual(["video@gemini-3.9-flash", "audio@gemini-3.9-flash", "frames@gemini-3.9-flash", "frames@gemini-3.9-flash", "frames@gemini-4-hydrogen"]);
     expect(record).toMatchObject({ degraded: "frames_unread", counts: { transcript: 2, boards: 1, charts: 1 } });
     expect((record.result as any).boards).toEqual([{ atSec: 0, endSec: 6, kind: "幻灯片", text: "伤灾  应期", note: "" }]);
     expect(record.framesAudio!.frames).toMatchObject({ status: "partial", unread: { fromBatch: 1, toBatch: 2, fromSec: 8, toSec: 18, frameCount: 6 } });
@@ -615,7 +647,7 @@ describe("审查补测：证据与降级", () => {
   });
 
   it("音轨两次被拦：audio 与 audio-escalated 的 raw / rejected / safety-blocked 证据都在", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked, "audio@gemini-3.8-flash": blocked, "audio@gemini-4-hydrogen": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked, "audio@gemini-3.9-flash": blocked, "audio@gemini-4-hydrogen": blocked }));
     await expect(readCourseLectureSegment(task(), settings(), h.deps)).rejects.toMatchObject({ terminal: true });
     for (const step of ["audio", "audio-escalated"]) {
       expect(names(h)).toEqual(expect.arrayContaining([`save:${step}-vertex-shot1-raw`, `save:${step}-vertex-shot1-rejected`, `save:${step}-safety-blocked`]));
@@ -624,28 +656,28 @@ describe("审查补测：证据与降级", () => {
   });
 
   it("抽帧 / 导出音轨失败：留 frames-audio-media-failed，reasonZh 带整段被拦前因，总用量含被拦那次直读", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked }));
     h.deps.framesMedia!.extractAudio = async () => { throw new Error("ffmpeg 退出码 1：媒体数据体损坏或不可解码"); };
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
     expect(error).toMatchObject({ name: "CourseLectureSegmentFailed", terminal: false });
-    expect(error.reasonZh).toBe("整段直读（gemini-3.8-flash）被拦截（SAFETY）；抽帧 / 导出音轨失败：ffmpeg 退出码 1：媒体数据体损坏或不可解码");
+    expect(error.reasonZh).toBe("整段直读（gemini-3.9-flash）被拦截（SAFETY）；抽帧 / 导出音轨失败：ffmpeg 退出码 1：媒体数据体损坏或不可解码");
     expect(error.totalUsage.inputTokens).toBe(60000);
     expect(names(h).at(-1)).toBe("save:frames-audio-media-failed");
     expect(h.media.uploads).toHaveLength(0);
   });
 
   it("上传失败：留 frames-audio-upload-failed，已传的临时媒体照清", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked }));
     const uploads: string[] = [];
     h.deps.framesMedia!.uploadTemp = async (name) => { if (uploads.length === 3) throw new Error("gcs_upload_failed:503"); uploads.push(name); };
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
-    expect(error.reasonZh).toBe("整段直读（gemini-3.8-flash）被拦截（SAFETY）；临时媒体上传失败：gcs_upload_failed:503");
+    expect(error.reasonZh).toBe("整段直读（gemini-3.9-flash）被拦截（SAFETY）；临时媒体上传失败：gcs_upload_failed:503");
     expect(evidence(h, "-frames-audio-upload-failed.json")[0]).toMatchObject({ uploadedCount: 3, frameCount: 10 });
     expect(h.media.deleted.slice().sort()).toEqual(uploads.slice().sort());
   });
 
   it("分片时长超过 maxSegmentSec：立即报错留证据，不抽帧", async () => {
-    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked }));
     h.deps.framesMedia!.probeDurationSec = async () => 400;
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
     expect(error.reasonZh).toContain("分片时长 400 秒无效或超过本段上限 maxSegmentSec=330 秒，不抽帧");
@@ -655,7 +687,7 @@ describe("审查补测：证据与降级", () => {
 
   it("签名 URL 不进证据、failuresZh、日志（ffmpeg 错误原文含 V4 签名时的第二道脱敏）", async () => {
     const signed = "https://storage.googleapis.com/test-bucket/course-materials/course01/course01-L01-s000.mp4?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=svc%40p.iam.gserviceaccount.com%2F20261203&X-Goog-Signature=deadbeefcafe";
-    const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+    const h = harness(router({ "video@gemini-3.9-flash": blocked }));
     h.deps.framesMedia!.extractFrames = async () => { throw new Error(`Command failed: ffmpeg -i ${signed} -vf fps=0.5\n[in#0] Error opening input file ${signed}. X-Goog-Signature=deadbeefcafe`); };
     const error = await readCourseLectureSegment(task(), settings(), h.deps).catch((e) => e);
     const leaks = /https?:\/\/|X-Goog-Credential|X-Goog-Signature|deadbeefcafe/;
@@ -669,7 +701,7 @@ describe("审查补测：证据与降级", () => {
   it("跨步骤对账真能拦下：合并静默丢一条 → frames-audio-count-mismatch 证据 + 失败，不写 parsed", async () => {
     mergeHook.dropOneBoard = true;
     try {
-      const h = harness(router({ "video@gemini-3.8-flash": blocked }));
+      const h = harness(router({ "video@gemini-3.9-flash": blocked }));
       const error = await readCourseLectureSegment(task(), settings({ framesFallbackMaxFramesPerRequest: 4 }), h.deps).catch((e) => e);
       expect(error.reasonZh).toContain("条数对账不一致：boards 应为 1 条（原始 decoded 推算），合成后 0 条");
       expect(evidence(h, "-frames-audio-count-mismatch.json")[0]).toMatchObject({ audioDecoded: 2, batchDecoded: [{ batch: 1, boards: 1, charts: 1 }, { batch: 2, boards: 1, charts: 1 }, { batch: 3, boards: 1, charts: 1 }] });
@@ -677,5 +709,24 @@ describe("审查补测：证据与降级", () => {
     } finally {
       mergeHook.dropOneBoard = false;
     }
+  });
+});
+
+describe("缺省模型（2026-12-17 起 Hydrogen）", () => {
+  it("未设 env / config.model：主读取全局缺省 Hydrogen，与升级缺省相同 → 不升级（设计如此）", () => {
+    const resolved = resolveCourseLectureSettings(courseLectureReadConfigSchema.parse({ course: "course01", mode: "run" }), {});
+    expect(resolved).toMatchObject({ model: GEMINI_DEFAULT_MODEL_FALLBACK, modelSource: "fallback", safetyEscalationModel: null });
+    expect(GEMINI_DEFAULT_MODEL_FALLBACK).toBe(COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT);
+  });
+  it("升级模型写成被取代型号（3.8 Flash）→ 本次调用改送 Hydrogen 并告警（站长 2026-12-17）", () => {
+    const warn = vi.fn();
+    const resolved = resolveCourseLectureSettings(
+      courseLectureReadConfigSchema.parse({ course: "course01", mode: "run", safetyEscalationModel: "gemini-3.8-flash" }), MAIN_MODEL_ENV, warn,
+    );
+    expect(resolved.safetyEscalationModel).toBe("gemini-4-hydrogen");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("已由新型号取代"));
+  });
+  it("显式主读样本与升级缺省不同 → 保留升级模型", () => {
+    expect(settings()).toMatchObject({ model: MAIN_MODEL, modelSource: "COURSE_LECTURE_READ_MODEL", safetyEscalationModel: COURSE_LECTURE_SAFETY_ESCALATION_MODEL_DEFAULT });
   });
 });

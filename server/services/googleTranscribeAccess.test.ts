@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-/** 1110 通道合规（离线替身，不发真实请求）：语音转写先存本人前缀 GCS，再走 Gemini 3.8 Flash 两跳（Vertex gs:// → EvoLink 签名 https）。 */
+/** 1110 通道合规（离线替身，不发真实请求）：语音转写先存本人前缀 GCS，再走 Gemini 两跳（缺省模型 2026-12-17 起为 Hydrogen）（Vertex gs:// → EvoLink 签名 https）。 */
 const h = vi.hoisted(() => ({ auth: vi.fn(), upload: vi.fn(), store: new Map<string, unknown>() }));
 vi.mock("../_core/sdk.js", () => ({ sdk: { authenticateRequest: h.auth } }));
 vi.mock("./vertexMedia.js", async (importOriginal) => ({
@@ -56,7 +56,7 @@ const sentHeaders = () => upstream.mock.calls.map(c => JSON.stringify((c[1] as R
 const uploaded = () => h.upload.mock.calls.map(c => c[0] as { objectName: string; buffer: Buffer; contentType: string });
 const assertTwoHopCompliant = () => {
   expect(sentUrls().every(u => !u.includes("generativelanguage.googleapis.com") && !u.includes("openrouter"))).toBe(true);
-  expect(sentUrls().every(u => u.includes("models/gemini-3.8-flash:generateContent"))).toBe(true);
+  expect(sentUrls().every(u => u.includes("models/gemini-4-hydrogen:generateContent"))).toBe(true);
   expect(sentUrls().join("\n") + sentHeaders().join("\n")).not.toContain("test-direct-gemini-key");
   expect(sentBodies().join("\n")).not.toContain("inlineData");
   expect(sentBodies().join("\n")).not.toContain(valid.audioBase64);
@@ -109,7 +109,7 @@ it("8MB边界允许，超过8MB在上游调用前拒绝", async () => {
   expect((await invoke({ ...valid, audioBase64: exact })).status).toBe(200);
   expect(upstream).toHaveBeenCalledOnce();
 });
-it("音频先存本人前缀GCS，Vertex读gs://（gemini-3.8-flash），不直连key、无inlineData，返回旧{text}合同", async () => {
+it("音频先存本人前缀GCS，Vertex读gs://（gemini-4-hydrogen），不直连key、无inlineData，返回旧{text}合同", async () => {
   const result = await invoke();
   expect(result).toEqual({ status: 200, body: { ok: true, text: "测试识别全文" } });
   const audio = uploaded().find(u => u.contentType === "audio/webm")!;

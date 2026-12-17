@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { buildFilmReviewNativeRequest, type FilmReviewContinuityContext } from "./manhuaFilmReviewNativeContract";
 import { assertNativeDeepReadRequiredSegmentEvidence, evaluateNativeDeepReadSegmentAcceptance, parseJsonObject } from "./manhuaNativeDeepReadRunner";
-/** 1110 不写死：MANHUA_ADVISOR_WATCH_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（每次调用现读 env）。 */
+/** 1110 不写死：MANHUA_ADVISOR_WATCH_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；每次调用现读 env）。 */
 export function resolveManhuaAdvisorWatchModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("manhuaAdvisorWatch", env);
 }

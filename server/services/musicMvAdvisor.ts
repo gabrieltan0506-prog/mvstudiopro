@@ -1,7 +1,8 @@
 import {refineSunoSongStyles} from './sunoStyleRefinement';
 import { MUSIC_EMOTION_INSTRUCTIONS, assertNewMusicEmotionCoverage } from "../../shared/musicEmotion";
-import { askManhuaFilmReview } from "./manhuaAdvisorFilmReview";
-import { advisorFilmReviewSchema } from "../../shared/manhuaAdvisorFilmReview";
+import { askManhuaFilmReview, resolveManhuaAdvisorWatchModel } from "./manhuaAdvisorFilmReview";
+import { advisorFilmReviewSchema, type AdvisorFilmReview } from "../../shared/manhuaAdvisorFilmReview";
+import { nativeDeepReadModelMayOmitAudioTokens } from "../../shared/manhuaNativeAudioAnalysis";
 import { CREATIVE_REFINE_INSTRUCTIONS, parseRefinementEnvelope } from "./creativeAstraRefinement";
 import { CREATIVE_LLM_HOPS, invokeCreativeHop, musicMvDeepComposeHops, type CreativeLlmHop } from "./creativeLlmHops";
 import { buildLyricReviewContext } from "../../shared/lyricCraftReview";
@@ -38,7 +39,7 @@ import {
   resolveCanvasMusicMvAudio,
   resolveCanvasMusicMvVideo,
 } from "./canvasMusicMvMedia";
-import { hearSongIndependently, resolveSongHearingModel } from "./musicMvSongHearing";
+import { hearSongIndependently, resolveSongHearingModel, songHearingSucceeded } from "./musicMvSongHearing";
 import { probeAudio } from "./postProduction";
 import {
   musicMvAdvisorTargetSchema,
@@ -106,15 +107,29 @@ const real = {
   beatGrid: computeSongBeatGrid as ((buffer: Buffer, creativePrompt?: string, sections?: Array<{ startSec: number; endSec: number }>) => Promise<MusicMvBeatGrid & { strongBeatsSec?: number[] }>) | undefined,
   readKnowledge: readCreativeLibraryContext,
   readVideo: async (userId: number, source: { url: string; gcsUri?: string; durationSec: number; title?: string }, sourceKey: string) => {
+    const watchModel = resolveManhuaAdvisorWatchModel();
     const raw = await askManhuaFilmReview(userId, {
       videoUri: source.gcsUri || source.url, blockId: sourceKey, revision: sourceKey,
       label: source.title || "参考MV", expectedDurationSec: source.durationSec,
     }, "读取本版MV的完整声音与画面，核对人声/器乐段落、编曲动态、情绪、表演、镜头与音乐的对应。音乐判断只据声音，不将画面动作猜成音效；统一使用累计秒。提供创作方法证据，不照抄歌词或旋律。");
     const report = advisorFilmReviewSchema.parse(JSON.parse(JSON.parse(raw).answer));
-    if (!report.nativeEvidence || !(report.nativeEvidence.audioTokens && report.nativeEvidence.audioTokens > 0)) throw Error("参考MV缺少音频处理回执，未当作听音成功");
+    assertReferenceMvAudioReceipt(report, watchModel);
     return report;
   },
 };
+
+/**
+ * 参考MV读片的音频回执门：须有原生证据，且回执列出 AUDIO 用量；
+ * Q3（站长 2026-12-17）：读片模型属回执可不单列 AUDIO 的一类（Hydrogen 等，同模板学习 nativeDeepReadModelMayOmitAudioTokens）时
+ * 不据此拒收——审片内容门禁（必备证据、覆盖、完整结束）已在读片服务内照跑；是否列出由 accepted.audioTokensReported 记录。
+ */
+export function assertReferenceMvAudioReceipt(report: AdvisorFilmReview, watchModel: string): void {
+  if (!report.nativeEvidence) throw Error("参考MV缺少音频处理回执，未当作听音成功");
+  const tokens = report.nativeEvidence.audioTokens;
+  if (tokens && tokens > 0) return;
+  if (nativeDeepReadModelMayOmitAudioTokens(watchModel)) return;
+  throw Error("参考MV缺少音频处理回执，未当作听音成功");
+}
 
 /** 真实依赖集合（隔离机端到端探针用：可在其上包一层计时，不改业务路径）。 */
 export const musicMvAdvisorRealDeps = real;
@@ -199,10 +214,11 @@ export async function askMusicMvAdvisor(
   if(media&&audioUri&&mimeType&&audioSha256){
     // 1109：先「不看剧情」独立听歌（只送歌曲），结果按歌曲永久存档复用；剧情只在后续 GLM 编排阶段合入。
     const hearing=await deps.hear({gcsUri:audioUri,mimeType,durationSec:target.audio!.durationSec,audioSha256});
-    receipt=await save("hearing",{reused:hearing.reused,cacheObject:hearing.cacheObject,evidencePrefix:hearing.evidencePrefix,channel:hearing.channel,model:hearing.model,audioTokens:hearing.audioTokens});
+    receipt=await save("hearing",{reused:hearing.reused,cacheObject:hearing.cacheObject,evidencePrefix:hearing.evidencePrefix,channel:hearing.channel,model:hearing.model,audioTokens:hearing.audioTokens,audioTokensReported:hearing.audioTokens>0});
     audioTokens=hearing.audioTokens;
     hearingModel=hearing.model;
-    if(!audioTokens)throw Error("未取得歌曲音频处理回执，未以文字分析冒充听音");
+    // Q3（站长 2026-12-17）：看「有没有成功听歌回执」，不再只看 AUDIO 用量（Hydrogen 回执可不单列 AUDIO，听歌证据门禁照跑）。
+    if(!songHearingSucceeded(hearing))throw Error("未取得歌曲音频处理回执，未以文字分析冒充听音");
     sourceEvidence=parseCreativeAudioEvidence({...(hearing.evidence as object),sourceKey:target.sourceKey},target.sourceKey,target.audio!.durationSec);
   }
   // 1109 拍点网格：剪点吸附与逐窗节拍的依据（只在 MV 且真实听音时计算）
@@ -329,7 +345,7 @@ export async function askMusicMvAdvisor(
   // 1111：实际线路标注（中性叫法，不含模型名）；只在 MV 方案上附带。
   const composeLine:MusicMvComposeLine|undefined=purpose==="mv"?{requested:composeEngine,compose:composed.hop.gateway==="gemini_carbon"?"deep":"standard",...(beatsLine?{beats:beatsLine}:{})}:undefined;
   const answer={...proposal,evidenceId,review,...(composeLine?{composeLine}:{})};
-  await save("accepted",{target,proposal:answer,sourceEvidence,creativeLibrary,receipt,model:review.model,draftModel:composed.model,hopsUsed,composeEngine,composeLine,beatGrid,beatsReport,mediaModel:target.audio?(hearingModel??resolveSongHearingModel()):undefined,audioTokens});
+  await save("accepted",{target,proposal:answer,sourceEvidence,creativeLibrary,receipt,model:review.model,draftModel:composed.model,hopsUsed,composeEngine,composeLine,beatGrid,beatsReport,mediaModel:target.audio?(hearingModel??resolveSongHearingModel()):undefined,audioTokens,audioTokensReported:audioTokens>0});
   return JSON.stringify({
     answer,
     model: review.model,

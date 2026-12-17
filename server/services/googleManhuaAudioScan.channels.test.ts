@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-/** 1110 通道合规（离线替身，不发真实请求）：漫剧听音扫描走 Gemini 3.8 Flash 两跳（Vertex gs:// → EvoLink 签名 https），不内联 base64。 */
+/** 1110 通道合规（离线替身，不发真实请求）：漫剧听音扫描走 Gemini 两跳（缺省模型 2026-12-17 起为 Hydrogen）（Vertex gs:// → EvoLink 签名 https），不内联 base64。 */
 const h = vi.hoisted(() => ({ auth: vi.fn(), upload: vi.fn(), sign: vi.fn(), store: new Map<string, unknown>() }));
 vi.mock("../_core/sdk.js", () => ({ sdk: { authenticateRequest: h.auth } }));
 vi.mock("./vertexMedia.js", async (importOriginal) => ({
@@ -75,7 +75,7 @@ const FAKE_SIGNER = JSON.stringify({
 });
 const assertTwoHopCompliant = () => {
   expect(sentUrls().every(u => !u.includes("generativelanguage.googleapis.com") && !u.includes("openrouter"))).toBe(true);
-  expect(sentUrls().every(u => u.includes("models/gemini-3.8-flash:generateContent"))).toBe(true);
+  expect(sentUrls().every(u => u.includes("models/gemini-4-hydrogen:generateContent"))).toBe(true);
   expect(sentUrls().join("\n") + sentHeaders().join("\n")).not.toContain("test-direct-gemini-key");
   expect(sentBodies().join("\n")).not.toContain("inlineData");
 };
@@ -140,7 +140,7 @@ it("只有 audioUrl：Fly 代下后存到本人前缀 GCS；Vertex 失败时 Evo
   });
   const result = await invoke({ audioUrl: AUDIO_URL });
   expect(result.status).toBe(200);
-  expect(result.body).toMatchObject({ ok: true, model: "evolink/gemini-3.8-flash", language: "zh", via: "audioUrl" });
+  expect(result.body).toMatchObject({ ok: true, model: "evolink/gemini-4-hydrogen", language: "zh", via: "audioUrl" });
   expect(result.body.sections).toHaveLength(2);
   const media = uploaded().find(u => u.contentType === "audio/mpeg")!;
   expect(media.objectName).toMatch(/^manhua-template-learn\/audio-scan\/7\/[0-9a-f-]{36}\/source\.mp3$/);
@@ -149,7 +149,7 @@ it("只有 audioUrl：Fly 代下后存到本人前缀 GCS；Vertex 失败时 Evo
   expect(sentBodies()[0]).toContain(`"fileUri":"gs://test-bucket/${media.objectName}"`);
   expect(sentBodies()[1]).toContain(`"fileUri":"https://signed.example/test-bucket/${media.objectName}`);
   expect(sentBodies()[1]).not.toContain("gs://");
-  expect(sentUrls()[1]).toContain("/v1beta/models/gemini-3.8-flash:generateContent");
+  expect(sentUrls()[1]).toContain("/v1beta/models/gemini-4-hydrogen:generateContent");
   assertTwoHopCompliant();
   // 证据只记 gs://，不记签名链接
   const evidence = JSON.stringify(Array.from(h.store.entries()).filter(([n]) => n.endsWith(".json")));

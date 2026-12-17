@@ -34,6 +34,8 @@ import {
   readManhuaLearnVideoFps,
   readManhuaLearnReadModel,
   writeManhuaLearnReadModel,
+  readManhuaLearnStandardReadModel,
+  writeManhuaLearnStandardReadModel,
   removeManhuaLearnBasketItem,
   resolveManhuaLearnBasketFocusKey,
   resolveManhuaLearnReloadDecision,
@@ -1331,18 +1333,37 @@ it("稀疏检查点使用真实片号去重，不把完成数量猜成连续前�
 });
 
 
-it("读片档位偏好按登录账号保存升级档（1111 Argon 改 Carbon），旧Pro/旧Argon/损坏偏好不改变新任务Flash默认", () => {
+it("读片档位偏好按登录账号保存升级档（1111 Argon 改 Carbon），旧Pro/旧Argon/损坏偏好不改变新任务标准档默认（2026-12-17 起 Hydrogen）", () => {
   installMemoryLocalStorage();
   writeManhuaLearnReadModel("user_7", "gemini-4-carbon");
   expect(readManhuaLearnReadModel("user_7")).toBe("gemini-4-carbon");
-  expect(readManhuaLearnReadModel("user_8")).toBe("gemini-3.8-flash");
+  expect(readManhuaLearnReadModel("user_8")).toBe("gemini-4-hydrogen");
   writeManhuaLearnReadModel("user_7", "gemini-3.1-pro-preview");
   expect(readManhuaLearnReadModel("user_7")).toBe("gemini-4-carbon");
-  // Argon 已退出新学习可选项：不再写入；旧本机 Argon 偏好读回 Flash 默认
+  // Argon 已退出新学习可选项：不再写入；旧本机 Argon 偏好读回标准档默认
   writeManhuaLearnReadModel("user_7", "gemini-4-argon");
   expect(readManhuaLearnReadModel("user_7")).toBe("gemini-4-carbon");
+  // 3.8 Flash 已由 Hydrogen 取代：不再写入；本机旧存的 3.8 Flash 偏好读回 Hydrogen
+  writeManhuaLearnReadModel("user_7", "gemini-3.8-flash");
+  expect(readManhuaLearnReadModel("user_7")).toBe("gemini-4-carbon");
+  localStorage.setItem("mvs-manhua-learn-read-model-v1:user_10", JSON.stringify("gemini-3.8-flash"));
+  expect(readManhuaLearnReadModel("user_10")).toBe("gemini-4-hydrogen");
   localStorage.setItem("mvs-manhua-learn-read-model-v1:user_9", JSON.stringify("gemini-4-argon"));
-  expect(readManhuaLearnReadModel("user_9")).toBe("gemini-3.8-flash");
+  expect(readManhuaLearnReadModel("user_9")).toBe("gemini-4-hydrogen");
   localStorage.setItem("mvs-manhua-learn-read-model-v1:user_8", JSON.stringify("gemini-3.1-pro-preview"));
-  expect(readManhuaLearnReadModel("user_8")).toBe("gemini-3.8-flash");
+  expect(readManhuaLearnReadModel("user_8")).toBe("gemini-4-hydrogen");
+});
+
+it("标准档读片选单（2026-12-17）：只剩 Hydrogen；缺失、损坏或本机旧存的 3.8 Flash 一律回退 Hydrogen，3.8 Flash 不再写入", () => {
+  installMemoryLocalStorage();
+  expect(readManhuaLearnStandardReadModel("user_s1")).toBe("gemini-4-hydrogen");
+  writeManhuaLearnStandardReadModel("user_s1", "gemini-3.8-flash");
+  expect(readManhuaLearnStandardReadModel("user_s1")).toBe("gemini-4-hydrogen");
+  writeManhuaLearnStandardReadModel("user_s1", "gemini-4-hydrogen");
+  expect(readManhuaLearnStandardReadModel("user_s1")).toBe("gemini-4-hydrogen");
+  expect(localStorage.getItem("mvs-manhua-learn-standard-read-model-v1:user_s1")).toBe(JSON.stringify("gemini-4-hydrogen"));
+  localStorage.setItem("mvs-manhua-learn-standard-read-model-v1:user_s1", JSON.stringify("gemini-3.8-flash"));
+  expect(readManhuaLearnStandardReadModel("user_s1")).toBe("gemini-4-hydrogen");
+  localStorage.setItem("mvs-manhua-learn-standard-read-model-v1:user_s1", "{broken");
+  expect(readManhuaLearnStandardReadModel("user_s1")).toBe("gemini-4-hydrogen");
 });

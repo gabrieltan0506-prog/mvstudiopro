@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * 1110 通道合规（离线替身，不发真实请求）：api/google.ts 的看图类入口
  * canvasVisionMarkdown / videoReversePrompt / manhuaClipQualityReview 一律「媒体先存 GCS → Gemini 两跳
  * （Vertex gs:// → EvoLink 签名 https）」：不打 generativelanguage、不带 Gemini 直连密钥、请求体无 inlineData；
- * 模型经 shared/geminiModelConfig.ts 解析（缺省 gemini-3.8-flash，不收前端传的模型名）；证据只记 gs://。
+ * 模型经 shared/geminiModelConfig.ts 解析（缺省为全局缺省，2026-12-17 起 gemini-4-hydrogen；不收前端传的模型名）；证据只记 gs://。
  */
 const h = vi.hoisted(() => ({ auth: vi.fn(), upload: vi.fn(), store: new Map<string, unknown>() }));
 vi.mock("../_core/sdk.js", () => ({ sdk: { authenticateRequest: h.auth } }));
@@ -70,7 +70,7 @@ async function invoke(op: string, body: Record<string, unknown>) {
   return { status, body: result };
 }
 
-const assertTwoHopCompliant = (model = "gemini-3.8-flash") => {
+const assertTwoHopCompliant = (model = "gemini-4-hydrogen") => {
   expect(sentUrls().length).toBeGreaterThan(0);
   expect(sentUrls().every(u => !u.includes("generativelanguage.googleapis.com") && !u.includes("openrouter"))).toBe(true);
   expect(sentUrls().every(u => u.includes(`models/${model}:generateContent`))).toBe(true);
@@ -172,7 +172,7 @@ describe("videoReversePrompt", () => {
     expect(frames.map(f => f.buffer.toString())).toEqual(["帧一字节", "帧二字节"]);
     expect(frames.every(f => /^canvas-vision\/video-reverse\/7\/[0-9a-f-]{36}\//.test(f.objectName))).toBe(true);
     expect(sentUrls()).toHaveLength(2);
-    expect(sentUrls()[1]).toBe("https://direct.evolink.ai/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(sentUrls()[1]).toBe("https://direct.evolink.ai/v1beta/models/gemini-4-hydrogen:generateContent");
     const evo = JSON.parse(sentBodies()[1]!);
     const parts = evo.contents[0].parts;
     expect(parts.map((p: any) => p.text ?? p.fileData?.fileUri.replace(/\?.*$/, ""))).toEqual([

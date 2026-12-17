@@ -35,6 +35,8 @@ import {
   NATIVE_DEEP_READ_RETRY_INTERVAL_MS_BEFORE_0920,
   nativeDeepReadFrozenContractSha256,
   NATIVE_DEEP_READ_FROZEN_CONTRACT_SHA256,
+  NATIVE_DEEP_READ_RETIRED_MODEL_ERROR_NAME,
+  NATIVE_DEEP_READ_RETIRED_MODEL_ZH,
   NATIVE_DEEP_READ_RESOURCE_RETRY_MAX,
   NATIVE_DEEP_READ_STRUCTURING_DISPATCH_RETRY_INTERVAL_MS,
   NATIVE_DEEP_READ_STRUCTURING_DISPATCH_RETRY_MAX,
@@ -2739,11 +2741,11 @@ describe("已有分片选段诊断：共用生产尝试器，不装配整集", (
     expect(deps.remove).not.toHaveBeenCalled();
   }
 
-  it("选段诊断沿用调用方已选择的Flash模型，不静默切到默认Pro", async () => {
+  it("选段诊断沿用调用方已选择的标准档模型（Hydrogen），不静默切到默认Pro", async () => {
     const deps = makeRunnerDeps({ postVertex: makeSuccessfulEpisodePostVertex(fullSegments) });
-    await runManhuaNativeDeepReadSelectedSegments({ ...selectedParams([3]), readModel: "gemini-3.8-flash" }, deps);
+    await runManhuaNativeDeepReadSelectedSegments({ ...selectedParams([3]), readModel: "gemini-4-hydrogen" }, deps);
     expect(deps.postVertex).toHaveBeenCalledTimes(1);
-    expect((deps.postVertex as ReturnType<typeof vi.fn>).mock.calls[0]![3]).toBe("gemini-3.8-flash");
+    expect((deps.postVertex as ReturnType<typeof vi.fn>).mock.calls[0]![3]).toBe("gemini-4-hydrogen");
     expectNoAssemblyOrMediaMutation(deps);
   });
 
@@ -6459,32 +6461,48 @@ describe("0920 读片升级档（1110 起升级模型按配置）：单片五发
   const tempsOf = (spy: unknown) => (spy as ReturnType<typeof vi.fn>).mock.calls
     .map((call) => (call[0] as { generationConfig: { temperature: number } }).generationConfig.temperature);
 
-  it("1110 缺省配置：升级模型同首读 3.8 Flash → 不升级、不转 Pro，停在五发", async () => {
+  it("1110 缺省配置（2026-12-17 起首读 Hydrogen）：升级模型同首读 → 不升级、不转 Pro，停在五发", async () => {
     vi.stubEnv("GEMINI_DEFAULT_MODEL", "");
     vi.stubEnv("MANHUA_DEEP_READ_MODEL", "");
     vi.stubEnv("MANHUA_DEEP_READ_ESCALATION_MODEL", "");
     const short = makeSegmentPayload({ segmentIndex: 3, startSec: 957, endSec: 977 });
     const deps = makeRunnerDeps({ postVertex: vi.fn().mockResolvedValue(geminiResponse(short)) });
     const error = await runManhuaNativeDeepReadSelectedSegments(
-      { ...selectedParams([3]), readModel: "gemini-3.8-flash" }, deps).catch((e) => e);
+      { ...selectedParams([3]), readModel: "gemini-4-hydrogen" }, deps).catch((e) => e);
     expect(error).toBeInstanceOf(Error);
     expect(deps.postVertex).toHaveBeenCalledTimes(5);
-    expect(new Set(modelsOf(deps.postVertex))).toEqual(new Set(["gemini-3.8-flash"]));
+    expect(new Set(modelsOf(deps.postVertex))).toEqual(new Set(["gemini-4-hydrogen"]));
     expect(deps.writeRawAttemptEvidence).toHaveBeenCalledTimes(5);
   });
 
-  it("配置 MANHUA_DEEP_READ_ESCALATION_MODEL=3.1 Pro（用户批准时）：Flash 五发全不过再跑 3.1 Pro 三档（共 8 发），温度从 0.7 重新开始", async () => {
+  it("站长 2026-12-17 Q2：Hydrogen 五发都不过不升级（不改 3.8 Flash、即使 env 配 Carbon / 3.1 Pro 也不升），停在五发", async () => {
+    for (const escalation of ["gemini-4-carbon", "gemini-3.1-pro-preview", "gemini-3.8-flash"]) {
+      vi.stubEnv("MANHUA_DEEP_READ_ESCALATION_MODEL", escalation);
+      const short = makeSegmentPayload({ segmentIndex: 3, startSec: 957, endSec: 977 });
+      const deps = makeRunnerDeps({ postVertex: vi.fn().mockResolvedValue(geminiResponse(short)), postEvolink: vi.fn() });
+      const error = await runManhuaNativeDeepReadSelectedSegments(
+        { ...selectedParams([3]), readModel: "gemini-4-hydrogen" }, deps).catch((e) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect(deps.postVertex).toHaveBeenCalledTimes(5);
+      expect(deps.postEvolink).not.toHaveBeenCalled();
+      expect(new Set(modelsOf(deps.postVertex))).toEqual(new Set(["gemini-4-hydrogen"]));
+    }
+  });
+
+  it("配置 MANHUA_DEEP_READ_ESCALATION_MODEL=3.1 Pro（用户批准时）：配置首读模型五发全不过再跑 3.1 Pro 三档（共 8 发），温度从 0.7 重新开始", async () => {
+    // 首读用配置出来的非 Hydrogen 样本（当前合同模型）；Hydrogen 按 Q2 不升级，见上一例
+    vi.stubEnv("MANHUA_DEEP_READ_MODEL", "gemini-3.9-flash");
     vi.stubEnv("MANHUA_DEEP_READ_ESCALATION_MODEL", "gemini-3.1-pro-preview");
     const short = makeSegmentPayload({ segmentIndex: 3, startSec: 957, endSec: 977 });
     const deps = makeRunnerDeps({ postVertex: vi.fn().mockResolvedValue(geminiResponse(short)) });
     // 「不报错」指的是**五发不过不停手、改升级**；升级三档也全废时仍按既有硬门拒收（覆盖率 6.3%）
     const error = await runManhuaNativeDeepReadSelectedSegments(
-      { ...selectedParams([3]), readModel: "gemini-3.8-flash" }, deps).catch((e) => e);
+      { ...selectedParams([3]), readModel: "gemini-3.9-flash" }, deps).catch((e) => e);
     expect(error).toBeInstanceOf(Error);
     expect(String(error.message)).toContain("覆盖率");
     expect(deps.postVertex).toHaveBeenCalledTimes(8);
     expect(modelsOf(deps.postVertex)).toEqual([
-      "gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.8-flash", "gemini-3.8-flash",
+      "gemini-3.9-flash", "gemini-3.9-flash", "gemini-3.9-flash", "gemini-3.9-flash", "gemini-3.9-flash",
       "gemini-3.1-pro-preview", "gemini-3.1-pro-preview", "gemini-3.1-pro-preview",
     ]);
     expect(tempsOf(deps.postVertex)).toEqual([0.7, 0.65, 0.65, 0.6, 0.6, 0.7, 0.65, 0.6]);
@@ -6494,6 +6512,7 @@ describe("0920 读片升级档（1110 起升级模型按配置）：单片五发
   });
 
   it("升级档第一发就过：总共 6 发，采用配置升级模型那一稿", async () => {
+    vi.stubEnv("MANHUA_DEEP_READ_MODEL", "gemini-3.9-flash");
     vi.stubEnv("MANHUA_DEEP_READ_ESCALATION_MODEL", "gemini-3.1-pro-preview");
     const short = makeSegmentPayload({ segmentIndex: 3, startSec: 957, endSec: 977 });
     const healthy = makeSegmentPayload({ segmentIndex: 3, startSec: 957, endSec: 1276 });
@@ -6504,7 +6523,7 @@ describe("0920 读片升级档（1110 起升级模型按配置）：单片五发
       .mockResolvedValueOnce(geminiResponse(healthy));
     const deps = makeRunnerDeps({ postVertex });
     const result = await runManhuaNativeDeepReadSelectedSegments(
-      { ...selectedParams([3]), readModel: "gemini-3.8-flash" }, deps);
+      { ...selectedParams([3]), readModel: "gemini-3.9-flash" }, deps);
     expect(postVertex).toHaveBeenCalledTimes(6);
     expect(modelsOf(postVertex)[5]).toBe("gemini-3.1-pro-preview");
     expect(tempsOf(postVertex)[5]).toBe(0.7);
@@ -6673,7 +6692,7 @@ describe("Argon复用原生音画builder", () => {
 });
 
 
-describe("3.8 Flash学习首读只走Vertex五路、EvoLink只兜底", () => {
+describe("标准档（Hydrogen；此前 3.8 Flash）学习首读只走Vertex五路、EvoLink只兜底", () => {
   const segments = Array.from({ length: 22 }, (_, index) => ({ startSec: index * 30, endSec: (index + 1) * 30 }));
   const episode = { episodeIndex: 1, resolveNodes: async () => [], segments, sourceDurationSec: 660 };
 
@@ -6701,7 +6720,7 @@ describe("3.8 Flash学习首读只走Vertex五路、EvoLink只兜底", () => {
     });
     const deps = makeRunnerDeps({ postVertex: post("vertex"), postEvolink: post("evolink"),
       signReadUrl: vi.fn((uri: string) => uri.replace("gs://test-bucket/", "https://storage.googleapis.com/test-bucket/")) });
-    const run = runManhuaNativeDeepReadBatch({ episodes: [episode], readModel: "gemini-3.8-flash" }, deps);
+    const run = runManhuaNativeDeepReadBatch({ episodes: [episode], readModel: "gemini-4-hydrogen" }, deps);
     try {
       await vi.waitFor(() => expect(active).toEqual({ vertex: 5, evolink: 0 }));
       expect(calls).toHaveLength(5);
@@ -6731,7 +6750,7 @@ describe("3.8 Flash学习首读只走Vertex五路、EvoLink只兜底", () => {
 });
 
 
-it.each([false, true])("3.8双通道恢复已有Vertex原稿，零外呼且沿用真实路由（失败恢复%s）", async (evolinkOnly) => {
+it.each([false, true])("3.8双通道（-g38f 旧车道）恢复已有Vertex原稿，零外呼且沿用真实路由（失败恢复%s）；被取代型号防护不挡零外呼恢复", async (evolinkOnly) => {
   const segments = Array.from({ length: 11 }, (_, index) => ({ startSec: index * 30, endSec: (index + 1) * 30 }));
   const responseFor = (index: number) => geminiResponse(makeSegmentPayload({ segmentIndex: index, ...segments[index]! }));
   const deps = makeRunnerDeps({ readRawAttemptEvidence: vi.fn(async (input: any) => {
@@ -6787,7 +6806,7 @@ it("首读备料不再按五加六分批，续片只补Vertex空位", async () =
       await send([0, 1, 7, 8, 9, 10, 11, 12]);
       return videos;
     }) });
-  const run = runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash",
+  const run = runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen",
     episodes: [{ episodeIndex: 1, resolveNodes: async () => [], segments, sourceDurationSec: 390 }] }, deps);
   try {
     await vi.waitFor(() => expect(calls).toHaveLength(5));
@@ -6824,7 +6843,7 @@ it("网络中断后续读只请求缺失片，五片成功缓存不重新调用�
     readSegmentCache: vi.fn(async input => { const entry = cache.get(input.segmentIndex); return entry ? { entry, objectName: `test-cache/seg${input.segmentIndex}.json`, generation: "1" } : null; }),
     writeSegmentCache: vi.fn(async entry => { cache.set(entry.segmentIndex, entry); return writeResultOf(entry); }),
   });
-  const params = { readModel: "gemini-3.8-flash" as const, segmentCacheSeriesKey: "dual_resume",
+  const params = { readModel: "gemini-4-hydrogen" as const, segmentCacheSeriesKey: "dual_resume",
     episodes: [{ episodeIndex: 1, resolveNodes: async () => [], segments, sourceDurationSec: 180, cacheSourceDigest: "c".repeat(64) }] };
   await expect(runManhuaNativeDeepReadBatch(params, deps)).rejects.toThrow("socket hang up");
   expect(cache.size).toBe(5);
@@ -6854,7 +6873,7 @@ it("失败恢复只走Evolink六路，后续补片不回Vertex", async () => {
         return await success(body);
       } finally { active -= 1; }
     }), signReadUrl: vi.fn((uri: string) => uri.replace("gs://test-bucket/", "https://storage.googleapis.com/test-bucket/")) });
-  const run = runManhuaNativeDeepReadBatch({ evolinkOnly: true, readModel: "gemini-3.8-flash",
+  const run = runManhuaNativeDeepReadBatch({ evolinkOnly: true, readModel: "gemini-4-hydrogen",
     episodes: [{ episodeIndex: 1, resolveNodes: async () => [], segments, sourceDurationSec: 390 }] }, deps);
   try {
     await vi.waitFor(() => expect(active).toBe(6));
@@ -6870,7 +6889,7 @@ it("失败恢复只走Evolink六路，后续补片不回Vertex", async () => {
 it("失败恢复标记不能更换历史模型合同", async () => {
   const deps = makeRunnerDeps();
   await expect(runManhuaNativeDeepReadBatch({ evolinkOnly: true, readModel: "gemini-4-argon", episodes: [twoSegmentEpisode] }, deps))
-    .rejects.toThrow("仅限3.8Flash");
+    .rejects.toThrow("仅限标准档原任务恢复");
   expect(deps.postVertex).not.toHaveBeenCalled();
   expect(deps.postEvolink).not.toHaveBeenCalled();
 });
@@ -6885,7 +6904,7 @@ it.each(["network", "timeout", "error-envelope"])("Vertex上游%s立即切换同
   });
   const deps = makeRunnerDeps({ postVertex: vertex, postEvolink: vi.fn(success),
     signReadUrl: vi.fn((uri: string) => uri.replace("gs://test-bucket/", "https://storage.googleapis.com/test-bucket/")) });
-  await runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", episodes: [twoSegmentEpisode] }, deps);
+  await runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", episodes: [twoSegmentEpisode] }, deps);
   expect(vertex).toHaveBeenCalledTimes(2);
   expect(deps.postEvolink).toHaveBeenCalledTimes(2);
   expect(deps.waitForRetry).not.toHaveBeenCalled();
@@ -6895,7 +6914,7 @@ it("Evolink上游失败不反切Vertex或无限循环", async () => {
   const deps = makeRunnerDeps({ postVertex: vi.fn(async () => ({ status: 523, text: "origin unreachable" })),
     postEvolink: vi.fn(async () => { throw new Error("evolink network failure"); }),
     signReadUrl: vi.fn(() => "https://storage.googleapis.com/test/video.mp4") });
-  await expect(runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", segmentModelConcurrency: 1,
+  await expect(runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", segmentModelConcurrency: 1,
     episodes: [twoSegmentEpisode] }, deps)).rejects.toThrow();
   expect(deps.postVertex).toHaveBeenCalledTimes(1);
   expect(deps.postEvolink).toHaveBeenCalledTimes(1);
@@ -6904,7 +6923,7 @@ it("Evolink上游失败不反切Vertex或无限循环", async () => {
 it("用户取消的Vertex调用不触发备用付费调用", async () => {
   const controller = new AbortController();
   const deps = makeRunnerDeps({ postVertex: vi.fn(async () => { controller.abort(); throw new Error("cancelled"); }), postEvolink: vi.fn() });
-  await expect(runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", abortSignal: controller.signal,
+  await expect(runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", abortSignal: controller.signal,
     segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, deps)).rejects.toThrow();
   expect(deps.postEvolink).not.toHaveBeenCalled();
 });
@@ -6913,7 +6932,7 @@ it("用户取消的Vertex调用不触发备用付费调用", async () => {
 it.each(["writeRawAttemptEvidence", "writeParsedAttemptEvidence"] as const)("本地%s失败不误切Evolink", async key => {
   const deps = makeRunnerDeps({ postVertex: vi.fn(makeSuccessfulEpisodePostVertex(twoSegmentEpisode.segments)),
     [key]: vi.fn(async () => { throw new Error("test persistence failure"); }) });
-  await expect(runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", segmentModelConcurrency: 1,
+  await expect(runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", segmentModelConcurrency: 1,
     segmentCacheSeriesKey: "fallback-persistence", episodes: [{ ...twoSegmentEpisode, cacheSourceDigest: "d".repeat(64) }] }, deps)).rejects.toThrow("落盘失败");
   expect(deps.postVertex).toHaveBeenCalledTimes(1);
   expect(deps.postEvolink).not.toHaveBeenCalled();
@@ -6929,10 +6948,59 @@ it("成功响应的本地解析门禁失败沿原梯度重试，不切Evolink", 
     }
     return success(body);
   }) });
-  await runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, deps);
+  await runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, deps);
   expect(deps.postVertex).toHaveBeenCalledTimes(3);
   expect(deps.postEvolink).not.toHaveBeenCalled();
   expect(deps.waitForRetry).toHaveBeenCalledTimes(1);
+});
+
+describe("站长 2026-12-17：被取代型号（3.8 Flash）在发出请求前拦下", () => {
+  const cachedEpisode = { ...twoSegmentEpisode, cacheSourceDigest: "d".repeat(64) };
+  it.each([false, true])("已入队的 3.8 任务（失败续跑%s）：不签名、不发回执、不外呼、不转通道、不重试，证据与缓存不写，整单干净失败", async (evolinkOnly) => {
+    const receipts: Array<Record<string, unknown>> = [];
+    const deps = makeRunnerDeps({ postVertex: makeSuccessfulEpisodePostVertex(twoSegmentEpisode.segments),
+      postEvolink: makeSuccessfulEpisodePostVertex(twoSegmentEpisode.segments) });
+    const error = await runManhuaNativeDeepReadBatch({ evolinkOnly, readModel: "gemini-3.8-flash", segmentModelConcurrency: 1,
+      segmentCacheSeriesKey: "retired_guard-g38f", episodes: [cachedEpisode], onModelReceipt: row => { receipts.push(row); } }, deps).catch((e) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.message).toContain(NATIVE_DEEP_READ_RETIRED_MODEL_ZH);
+    expect(error.name).toBe(NATIVE_DEEP_READ_RETIRED_MODEL_ERROR_NAME);
+    expect(error.nativeDeepReadUpstreamFailure).toBeUndefined();
+    expect(NATIVE_DEEP_READ_RETIRED_MODEL_ZH).not.toMatch(/gemini|flash|hydrogen|3\.8/i);
+    expect(deps.postVertex).not.toHaveBeenCalled();
+    expect(deps.postEvolink).not.toHaveBeenCalled();
+    expect(deps.signReadUrl).not.toHaveBeenCalled();
+    expect(deps.waitForRetry).not.toHaveBeenCalled();
+    expect(deps.writeRawAttemptEvidence).not.toHaveBeenCalled();
+    expect(deps.writeParsedAttemptEvidence).not.toHaveBeenCalled();
+    expect(deps.writeSegmentCache).not.toHaveBeenCalled();
+    expect(deps.invokeGlmStructuring).not.toHaveBeenCalled();
+    expect(receipts.filter(row => row.stage === "visual_model")).toEqual([]);
+  });
+  it("已付费原稿仍可零外呼恢复（防护只挡真要外呼的那一发）；同批缺片要外呼时才拦下", async () => {
+    const responseFor = (index: number) => geminiResponse(makeSegmentPayload({ segmentIndex: index, ...twoSegmentEpisode.segments[index]! }));
+    const deps = makeRunnerDeps({ postVertex: makeSuccessfulEpisodePostVertex(twoSegmentEpisode.segments),
+      readRawAttemptEvidence: vi.fn(async (input: any) => {
+        if (input.segmentIndex !== 0) return null;
+        const response = responseFor(0);
+        return { objectName: "manhua-template-learn/segment-evidence-raw/recovered/seg0.json", responseText: response.text,
+          callId: "old-call-0", batchRequestId: "old-batch", responseBytes: Buffer.byteLength(response.text),
+          responseSha256: createHash("sha256").update(response.text).digest("hex"), httpStatus: 200, visualRoute: "vertex_gcs_video" };
+      }) as never });
+    const error = await runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", segmentModelConcurrency: 1,
+      segmentCacheSeriesKey: "retired_partial-g38f", episodes: [cachedEpisode] }, deps).catch((e) => e);
+    expect(error.message).toContain(NATIVE_DEEP_READ_RETIRED_MODEL_ZH);
+    // 两片都先查已付费原稿；第 0 片命中零外呼，第 1 片未命中才在外呼前被拦
+    expect(vi.mocked(deps.readRawAttemptEvidence).mock.calls.map(([input]: any) => input.segmentIndex).sort()).toEqual([0, 1]);
+    expect(deps.postVertex).not.toHaveBeenCalled();
+    expect(deps.postEvolink).not.toHaveBeenCalled();
+    expect(deps.writeRawAttemptEvidence).not.toHaveBeenCalled();
+  });
+  it("Hydrogen 不受防护影响，正常外呼", async () => {
+    const deps = makeRunnerDeps({ postVertex: makeSuccessfulEpisodePostVertex(twoSegmentEpisode.segments) });
+    await runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, deps);
+    expect(deps.postVertex).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("1111 Carbon 整集精读升级档车道：EvoLink → Vertex（可配），Gemini API 不读视频", () => {
@@ -6984,24 +7052,31 @@ describe("1111 Carbon 整集精读升级档车道：EvoLink → Vertex（可配�
     expect(deps.postEvolink).not.toHaveBeenCalled();
   });
 
-  it("升级重读配成 Carbon 时（站长开 env）：3.8 Flash 五发后 Carbon 三档走 EvoLink；未配置时缺省不升级", async () => {
+  it("升级重读配成 Carbon 时（站长开 env）：配置首读模型五发后 Carbon 三档走 EvoLink；未配置时缺省不升级；Hydrogen 首读一律不升（Q2）", async () => {
     const shortPost = () => vi.fn(async (body: any) => {
       const segmentIndex = Number(/seg-(\d+)/.exec(body.contents[0].parts[0].fileData.fileUri)?.[1]);
       const segment = twoSegmentEpisode.segments[segmentIndex]!;
       return geminiResponse(makeSegmentPayload({ segmentIndex, startSec: segment.startSec, endSec: segment.startSec + 5 }));
     });
+    vi.stubEnv("MANHUA_DEEP_READ_MODEL", "gemini-3.9-flash");
     vi.stubEnv("MANHUA_DEEP_READ_ESCALATION_MODEL", "gemini-4-carbon");
     const deps = makeRunnerDeps({ postVertex: shortPost(), postEvolink: shortPost(), signReadUrl: signed() });
-    await runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, deps).catch((e) => e);
-    expect(new Set(modelsOf(deps.postVertex))).toEqual(new Set(["gemini-3.8-flash"]));
+    await runManhuaNativeDeepReadBatch({ readModel: "gemini-3.9-flash", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, deps).catch((e) => e);
+    expect(new Set(modelsOf(deps.postVertex))).toEqual(new Set(["gemini-3.9-flash"]));
     expect(modelsOf(deps.postEvolink).length).toBeGreaterThanOrEqual(3);
     expect(new Set(modelsOf(deps.postEvolink))).toEqual(new Set(["gemini-4-carbon"]));
+    // Q2：同样配了 Carbon 升级，Hydrogen 首读五发不过也不升
+    const hydrogen = makeRunnerDeps({ postVertex: shortPost(), postEvolink: shortPost(), signReadUrl: signed() });
+    await runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, hydrogen).catch((e) => e);
+    expect(modelsOf(hydrogen.postVertex)).not.toContain("gemini-4-carbon");
+    expect(modelsOf(hydrogen.postEvolink)).not.toContain("gemini-4-carbon");
+    expect(new Set([...modelsOf(hydrogen.postVertex), ...modelsOf(hydrogen.postEvolink)])).toEqual(new Set(["gemini-4-hydrogen"]));
     vi.unstubAllEnvs();
     vi.stubEnv("MANHUA_DEEP_READ_ESCALATION_MODEL", "");
     vi.stubEnv("MANHUA_DEEP_READ_MODEL", "");
     vi.stubEnv("GEMINI_DEFAULT_MODEL", "");
     const plain = makeRunnerDeps({ postVertex: shortPost(), postEvolink: shortPost(), signReadUrl: signed() });
-    await runManhuaNativeDeepReadBatch({ readModel: "gemini-3.8-flash", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, plain).catch((e) => e);
+    await runManhuaNativeDeepReadBatch({ readModel: "gemini-4-hydrogen", segmentModelConcurrency: 1, episodes: [twoSegmentEpisode] }, plain).catch((e) => e);
     expect(modelsOf(plain.postEvolink)).not.toContain("gemini-4-carbon");
     expect(modelsOf(plain.postVertex)).not.toContain("gemini-4-carbon");
   });

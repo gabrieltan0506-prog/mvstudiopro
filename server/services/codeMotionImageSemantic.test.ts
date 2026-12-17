@@ -10,6 +10,7 @@ import {
   type CodeMotionSemanticDeps,
 } from "./codeMotionImageSemantic";
 import { semanticImageDecision } from "../../shared/codeMotionImageSemantic";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../../shared/geminiModelConfig";
 import {
   loadCodeMotion,
   saveCodeMotion,
@@ -186,7 +187,7 @@ async function setup(tier: "free" | "paid" = "free") {
       return {
         status: 200,
         text: JSON.stringify({
-          modelVersion: "gemini-3.8-flash-001",
+          modelVersion: "gemini-4-hydrogen-001",
           usageMetadata: { promptTokenCount: 123 },
           candidates: [
             {
@@ -420,7 +421,7 @@ it("真实长度的音频窗归档后请求仍可保存，恢复不会重复调�
 });
 
 describe("1110 通道合规与模型配置（替身，不真调模型）", () => {
-  const ok = (report: unknown, modelVersion = "gemini-3.8-flash-001") => ({
+  const ok = (report: unknown, modelVersion = "gemini-4-hydrogen-001") => ({
     status: 200,
     text: JSON.stringify({
       modelVersion,
@@ -438,11 +439,11 @@ describe("1110 通道合规与模型配置（替身，不真调模型）", () =>
     JSON.parse(
       files.get(Array.from(files.keys()).find(k => k.endsWith(suffix))!)!.body.toString()
     );
-  it("模型不写死：缺省 3.8 Flash；CODE_MOTION_SEMANTIC_MODEL 生效于新提交并绑定 intent；恢复按 intent 模型", async () => {
+  it("模型不写死：缺省为全局缺省（Hydrogen）；CODE_MOTION_SEMANTIC_MODEL 生效于新提交并绑定 intent；恢复按 intent 模型", async () => {
     vi.stubEnv("GEMINI_DEFAULT_MODEL", "");
     vi.stubEnv("CODE_MOTION_SEMANTIC_MODEL", "");
     try {
-      expect(resolveCodeMotionSemanticModel()).toBe("gemini-3.8-flash");
+      expect(resolveCodeMotionSemanticModel()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
       vi.stubEnv("CODE_MOTION_SEMANTIC_MODEL", "gemini-3.9-flash");
       const t = await setup();
       t.deps.post = vi.fn(async () => ok(t.report, "gemini-3.9-flash-002"));
@@ -517,7 +518,7 @@ describe("1110 通道合规与模型配置（替身，不真调模型）", () =>
     const recovered = await analyzeCodeMotionImageSemantic("1", t.input, t.deps);
     expect(recovered.report.findings).toHaveLength(1);
     expect(t.deps.post).toHaveBeenCalledTimes(1);
-    expect(t.deps.post).toHaveBeenCalledWith(expect.anything(), "gemini-3.8-flash", "evolink");
+    expect(t.deps.post).toHaveBeenCalledWith(expect.anything(), "gemini-4-hydrogen", "evolink");
 
     const u = await setup();
     u.deps.post = vi.fn(async (_b: unknown, _m: string, route: string) =>
@@ -540,6 +541,37 @@ describe("1110 通道合规与模型配置（替身，不真调模型）", () =>
     expect(w.deps.post).toHaveBeenCalledTimes(2);
     expect(evolinkCalls).toBe(1);
   });
+  it("站长 2026-12-17：旧 intent 绑定 3.8 Flash、首跳确定失败且备跳未发 → 补发备跳改送 Hydrogen，intent / result 身份仍是 3.8 Flash", async () => {
+    const t = await setup();
+    t.deps.post = vi.fn(async (_b: unknown, _m: string, route: string) => {
+      if (route === "vertex") return { status: 500, text: "{}" };
+      throw new Error("simulated crash before receipt");
+    });
+    await expect(analyzeCodeMotionImageSemantic("1", t.input, t.deps)).rejects.toThrow(/两跳均未通过/);
+    for (const k of Array.from(t.files.keys()))
+      if (k.includes("/hop-2-evolink-") || k.endsWith("/hop-1-vertex-rejected.json")) t.files.delete(k);
+    // 把 intent 改成 1217 前的旧身份（3.8 Flash 绑定）
+    const intentKey = Array.from(t.files.keys()).find(k => k.endsWith("/intent.json"))!;
+    const intent = read(t.files, "/intent.json");
+    t.files.set(intentKey, { body: Buffer.from(JSON.stringify({ ...intent, model: "gemini-3.8-flash" })), generation: "7" });
+    t.deps.post = vi.fn(async (_b: unknown, _m: string, route: string) => {
+      if (route === "vertex") throw new Error("首跳不得重发");
+      return ok(t.report, "gemini-4-hydrogen-001");
+    });
+    const recovered = await analyzeCodeMotionImageSemantic("1", t.input, t.deps);
+    expect(t.deps.post).toHaveBeenCalledTimes(1);
+    expect(t.deps.post).toHaveBeenCalledWith(expect.anything(), "gemini-4-hydrogen", "evolink");
+    expect(recovered.model).toBe("gemini-3.8-flash");
+    expect(read(t.files, "/intent.json").model).toBe("gemini-3.8-flash");
+    expect(read(t.files, "/result.json").model).toBe("gemini-3.8-flash");
+    const evolinkRequest = read(t.files, "/hop-2-evolink-request.json");
+    expect([evolinkRequest.model, evolinkRequest.callModel]).toEqual(["gemini-3.8-flash", "gemini-4-hydrogen"]);
+    // 再次恢复：读已落档回包（回执型号为替代型号）照常复用，不再调用
+    for (const k of Array.from(t.files.keys())) if (k.endsWith("/result.json")) t.files.delete(k);
+    const again = await analyzeCodeMotionImageSemantic("1", t.input, t.deps);
+    expect(again.model).toBe("gemini-3.8-flash");
+    expect(t.deps.post).toHaveBeenCalledTimes(1);
+  });
   it("1110 前旧任务（intent 无 routes、结果未记 route）照常复用，不重新调用", async () => {
     const t = await setup();
     await analyzeCodeMotionImageSemantic("1", t.input, t.deps);
@@ -547,6 +579,7 @@ describe("1110 通道合规与模型配置（替身，不真调模型）", () =>
     const { route: _r, rawObject: _o, failuresZh: _f, model: _m, ...legacy } = read(t.files, "/result.json");
     t.files.set(resultKey, { body: Buffer.from(JSON.stringify(legacy)), generation: "9" });
     const again = await analyzeCodeMotionImageSemantic("1", t.input, t.deps);
+    // 结果未记 model 的 1110 前旧结果按当时写死的 3.8 Flash 身份读取（存档身份，不随缺省改 Hydrogen）
     expect(again.model).toBe("gemini-3.8-flash");
     expect(t.deps.post).toHaveBeenCalledTimes(1);
   });

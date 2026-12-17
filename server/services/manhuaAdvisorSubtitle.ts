@@ -12,7 +12,7 @@ const answerNativeSchema = {
   properties: { answer: { type: "STRING" }, imageIntent: { type: "BOOLEAN" }, creationRelated: { type: "BOOLEAN" }, suggestedImagePrompt: { type: "STRING" }, guideMessage: { type: "STRING" } },
   required: ["answer"],
 };
-/** 1110 不写死：MANHUA_ADVISOR_SUBTITLE_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（每次调用现读 env）。 */
+/** 1110 不写死：MANHUA_ADVISOR_SUBTITLE_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；每次调用现读 env）。 */
 export function resolveManhuaAdvisorSubtitleModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("manhuaAdvisorSubtitle", env);
 }
@@ -25,7 +25,7 @@ const realDeps = {
 
 /**
  * 实际视频和完整对白同时送入顾问；失败不降级为只看文字。
- * 1109 通道合规：两跳（模型 1110 起经 resolveManhuaAdvisorSubtitleModel 解析，缺省 gemini-3.8-flash）（Vertex gs:// → EvoLink 签名 URL），不走直连 key、不内嵌 base64；
+ * 1109 通道合规：两跳（模型 1110 起经 resolveManhuaAdvisorSubtitleModel 解析，缺省 gemini-4-hydrogen（2026-12-17 起））（Vertex gs:// → EvoLink 签名 URL），不走直连 key、不内嵌 base64；
  * 超时/断线/空回/写坏换下一跳。每跳原始回包与解析后 JSON（含剪辑方案）分别永久存档。
  */
 export async function askManhuaSubtitleReview(userId: number, target: NonNullable<ManhuaCreativeAdvisorContext["subtitleReview"]>, deps = realDeps) {

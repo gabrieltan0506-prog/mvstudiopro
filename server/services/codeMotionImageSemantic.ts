@@ -38,13 +38,14 @@ import {
   postVertexNativeDeepRead,
 } from "./manhuaNativeDeepReadRunner";
 import {
+  geminiModelForCall,
   resolveGeminiModel,
   type GeminiModelEnv,
 } from "../../shared/geminiModelConfig";
 /** 1110 前写死的模型：旧 intent / result 未记模型时按它恢复。 */
 export const CODE_MOTION_SEMANTIC_LEGACY_MODEL = "gemini-3.8-flash";
 /**
- * 1110 模型不写死：env CODE_MOTION_SEMANTIC_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（Pro 级需用户批准，解析时告警）。
+ * 1110 模型不写死：env CODE_MOTION_SEMANTIC_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；Pro 级需用户批准，解析时告警）。
  * 只决定新提交；已提交的任务按 intent 绑定的模型恢复。
  */
 export function resolveCodeMotionSemanticModel(env?: GeminiModelEnv): string {
@@ -487,11 +488,16 @@ export async function analyzeCodeMotionImageSemantic(
     body: unknown
   ) {
     const names = HOP_OBJECTS[route];
+    // 站长 2026-12-17：旧 intent 绑定的型号若已由新型号取代（3.8 Flash → Hydrogen），补发时改送替代型号；
+    // intent / result 的 model 身份不变，落档另记 callModel。
+    const callModel = geminiModelForCall(model);
+    const callModelRecord = callModel !== model ? { callModel } : {};
     if (route === "vertex") await save(names.request, body);
     else
       await save(names.request, {
         route,
         model,
+        ...callModelRecord,
         body: HOP_OBJECTS.vertex.request,
         bodySha256: hash(body),
         mediaGsUris: sources.map(s => s.canonicalUri).filter(Boolean),
@@ -501,7 +507,7 @@ export async function analyzeCodeMotionImageSemantic(
     try {
       response = await deps.post(
         route === "vertex" ? body : codeMotionSemanticEvolinkBody(body, deps.sign),
-        model,
+        callModel,
         route
       );
     } catch (error) {
@@ -512,6 +518,7 @@ export async function analyzeCodeMotionImageSemantic(
       await save(names.error, {
         route,
         model,
+        ...callModelRecord,
         reasonZh: failureZh,
         detail: error instanceof Error ? error.message.slice(0, 300) : String(error),
       });
@@ -605,7 +612,9 @@ export async function analyzeCodeMotionImageSemantic(
     if (response.status < 200 || response.status >= 300)
       throw new Error(`原生语义分析返回${response.status}`);
     const envelope = JSON.parse(response.text);
-    if (envelope.modelVersion && !envelope.modelVersion.startsWith(model))
+    // 回执型号须是 intent 型号，或其补发时实际送出的替代型号（geminiModelForCall）。
+    if (envelope.modelVersion && !envelope.modelVersion.startsWith(model)
+      && !envelope.modelVersion.startsWith(geminiModelForCall(model)))
       throw new Error("语义分析模型回执不符");
     const candidate = envelope.candidates?.[0];
     if (candidate?.finishReason !== "STOP")

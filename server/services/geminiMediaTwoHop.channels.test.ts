@@ -20,6 +20,7 @@ import { GEMINI_AUDIO_MAX_OUTPUT_TOKENS, geminiAudioJsonWithFallback, transcript
 import { askManhuaSubtitleReview } from "./manhuaAdvisorSubtitle";
 import { hearSongIndependently, resolveSongHearingModel } from "./musicMvSongHearing";
 import { isPerformerTheUser, performerLabelZh } from "../../shared/canvasMusicMvReferences";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../../shared/geminiModelConfig";
 
 const fetchMock = vi.fn();
 const geminiReply = (text: string, audioTokens = 40) => ({
@@ -37,7 +38,7 @@ beforeEach(() => {
   vi.stubEnv("VERTEX_PROJECT_ID", "test-project");
   vi.stubEnv("EVOLINK_API_KEY", "test-evolink-key");
   vi.stubEnv("GEMINI_API_KEY", "test-direct-gemini-key");
-  // 1110 模型配置：默认不设，走缺省 gemini-3.8-flash
+  // 1110 模型配置：默认不设，走全局缺省（2026-12-17 起 gemini-4-hydrogen）
   vi.stubEnv("GEMINI_DEFAULT_MODEL", "");
   vi.stubEnv("GEMINI_AUDIO_TWO_HOP_MODEL", "");
   vi.stubEnv("MV_SONG_HEARING_MODEL", "");
@@ -54,7 +55,7 @@ const assertNoDirectKeyNoBase64 = () => {
   expect(sentUrls().every(u => !u.includes("generativelanguage.googleapis.com"))).toBe(true);
   expect(sentHeaders().join("\n")).not.toContain("test-direct-gemini-key");
   expect(sentBodies().join("\n")).not.toContain("inlineData");
-  expect(sentUrls().every(u => u.includes("gemini-3.8-flash") && !/gemini-[^/:]*pro/i.test(u))).toBe(true);
+  expect(sentUrls().every(u => u.includes(GEMINI_DEFAULT_MODEL_FALLBACK) && !/gemini-[^/:]*pro/i.test(u))).toBe(true);
 };
 
 describe("剪辑方案分析（montage）两跳", () => {
@@ -98,10 +99,10 @@ describe("MV 顾问独立听歌两跳 + 复用", () => {
       .mockRejectedValueOnce(Object.assign(new Error("timeout"), { name: "TimeoutError" }))
       .mockResolvedValueOnce(geminiReply(evidence(`song:${song.audioSha256}`)));
     const first = await hearSongIndependently(song);
-    expect([first.channel, first.model, first.reused, first.audioTokens]).toEqual(["EvoLink", "gemini-3.8-flash", false, 40]);
-    expect(resolveSongHearingModel()).toBe("gemini-3.8-flash");
-    // 复用身份含模型：缺省 3.8 Flash 时对象名与 1110 前一致
-    expect(first.cacheObject).toMatch(new RegExp(`^canvas-music-mv/song-hearing/${song.audioSha256}/gemini-3\\.8-flash-[0-9a-f]{12}\\.json$`));
+    expect([first.channel, first.model, first.reused, first.audioTokens]).toEqual(["EvoLink", "gemini-4-hydrogen", false, 40]);
+    expect(resolveSongHearingModel()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
+    // 复用身份含模型：对象名随缺省模型（2026-12-17 起 Hydrogen），旧 3.8 Flash 缓存不跨模型复用
+    expect(first.cacheObject).toMatch(new RegExp(`^canvas-music-mv/song-hearing/${song.audioSha256}/gemini-4-hydrogen-[0-9a-f]{12}\\.json$`));
     expect(JSON.parse(sentBodies()[0]).contents[0].parts[0].fileData.fileUri).toBe("gs://test-bucket/song.wav");
     expect(JSON.parse(sentBodies()[1]).contents[0].parts[0].fileData.fileUri).toMatch(/^https:\/\/signed\.example\/test-bucket\/song\.wav\?/);
     const prompt = JSON.parse(JSON.parse(sentBodies()[0]).contents[0].parts[1].text);
@@ -139,10 +140,25 @@ describe("MV 顾问独立听歌两跳 + 复用", () => {
     vi.stubEnv("GEMINI_DEFAULT_MODEL", "gemini-4.0-flash");
     expect(resolveSongHearingModel()).toBe("gemini-4.0-flash");
   });
-  it("无 AUDIO token 回执算写坏换下一跳", async () => {
+  it("无 AUDIO token 回执算写坏换下一跳（回执必列 AUDIO 的模型）", async () => {
+    vi.stubEnv("MV_SONG_HEARING_MODEL", "gemini-3.9-flash");
     fetchMock.mockResolvedValueOnce(geminiReply(evidence(`song:${song.audioSha256}`), 0)).mockResolvedValueOnce(geminiReply(evidence(`song:${song.audioSha256}`)));
     const r = await hearSongIndependently(song);
     expect(r.channel).toBe("EvoLink");
+    expect(r.audioTokensReported).toBe(true);
+  });
+  it("站长 2026-12-17 Q3：Hydrogen（缺省）回执不列 AUDIO 不换跳，首跳采用并记 audioTokensReported:false；写坏仍换跳", async () => {
+    expect(resolveSongHearingModel()).toBe("gemini-4-hydrogen");
+    fetchMock.mockResolvedValueOnce(geminiReply(evidence(`song:${song.audioSha256}`), 0));
+    const r = await hearSongIndependently(song);
+    expect([r.channel, r.model, r.audioTokens, r.audioTokensReported]).toEqual(["Vertex", "gemini-4-hydrogen", 0, false]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(h.store.get(r.cacheObject)).toMatchObject({ audioTokens: 0, audioTokensReported: false });
+    // 内容门禁照跑：sourceKey 不符的证据仍判写坏换下一跳
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(geminiReply(evidence("song:别的歌"), 0)).mockResolvedValueOnce(geminiReply(evidence(`song:${"c".repeat(64)}`), 0));
+    const other = await hearSongIndependently({ ...song, audioSha256: "c".repeat(64) });
+    expect(other.channel).toBe("EvoLink");
   });
 });
 
@@ -210,7 +226,7 @@ describe("1110 temperature 入参：转写传 0 两跳都透传，缺省调用�
     const r = await geminiAudioJsonWithFallback({ ...base, temperature: 0, maxOutputTokens: 20_480, save });
     expect(r.channel).toBe("EvoLink");
     expect(sentUrls()[0]).toContain("aiplatform.googleapis.com");
-    expect(sentUrls()[1]).toBe("https://direct.evolink.ai/v1beta/models/gemini-3.8-flash:generateContent");
+    expect(sentUrls()[1]).toBe("https://direct.evolink.ai/v1beta/models/gemini-4-hydrogen:generateContent");
     expect(generationConfigs().map(c => [c.temperature, c.maxOutputTokens])).toEqual([[0, 20_480], [0, 20_480]]);
     expect([saved.get("hop-1-vertex-request").temperature, saved.get("hop-2-evolink-request").temperature]).toEqual([0, 0]);
   });
@@ -248,8 +264,8 @@ describe("1110 temperature 入参：转写传 0 两跳都透传，缺省调用�
   });
 });
 
-describe("1110 两跳缺省模型固定 gemini-3.8-flash（隔离探针发现缺省落到通道配置 3.6）", () => {
-  it("不传 model 时两跳 URL 都是 gemini-3.8-flash，通道环境变量不生效", async () => {
+describe("1110 两跳缺省模型固定为全局缺省（2026-12-17 起 gemini-4-hydrogen；隔离探针发现缺省落到通道配置 3.6）", () => {
+  it("不传 model 时两跳 URL 都是全局缺省 gemini-4-hydrogen，通道环境变量不生效", async () => {
     vi.stubEnv("MANHUA_AUDIO_VERTEX_MODEL", "gemini-3.6-flash");
     vi.stubEnv("MANHUA_AUDIO_EVOLINK_MODEL", "gemini-3.6-flash");
     fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({}) }).mockResolvedValueOnce(geminiReply("{\"ok\":1}"));
@@ -257,8 +273,9 @@ describe("1110 两跳缺省模型固定 gemini-3.8-flash（隔离探针发现缺
       media: { vertexFileUri: "gs://test-bucket/a.mp3", evolinkFileUri: () => "https://signed.example/test-bucket/a.mp3?X-Goog-Signature=t" },
       mimeType: "audio/mpeg", prompt: "听", schemaName: "t", validate: (v: unknown) => v, save: async () => undefined,
     });
-    expect(r.model).toBe("gemini-3.8-flash");
+    expect(r.model).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
+    expect(r.model).toBe("gemini-4-hydrogen");
     expect(sentUrls()).toHaveLength(2);
-    expect(sentUrls().every(u => u.includes("/models/gemini-3.8-flash:"))).toBe(true);
+    expect(sentUrls().every(u => u.includes("/models/gemini-4-hydrogen:"))).toBe(true);
   });
 });

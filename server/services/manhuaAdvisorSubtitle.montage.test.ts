@@ -11,7 +11,7 @@ vi.mock("./postProdMediaSource", () => ({
   resolvePostProdInputSources: async ({ input }: any) => input,
 }));
 vi.mock("./manhuaAdvisorBgmMix", () => ({
-  MANHUA_BGM_ADVISOR_MODEL: "gemini-3.8-flash",
+  MANHUA_BGM_ADVISOR_MODEL: "gemini-4-hydrogen",
 }));
 import { askManhuaSubtitleReview } from "./manhuaAdvisorSubtitle";
 const plan = {
@@ -41,12 +41,12 @@ const fakeListen = (reply: () => unknown) => vi.fn(async (input: any) => {
   return { value, channel: "Vertex", model: input.model, failuresZh: [], payload: {} };
 });
 const deps = (listen: any) => ({ listen, sign: (u: string) => `https://signed.example/${u.slice(5)}`, upload: h.upload as any, uuid: () => "u1" });
-it("完整原片以 gs:// 引用送两跳（gemini-3.8-flash），解析后的剪辑方案单独存档", async () => {
+it("完整原片以 gs:// 引用送两跳（缺省 gemini-4-hydrogen），解析后的剪辑方案单独存档", async () => {
   const listen = fakeListen(() => ({ answer: JSON.stringify(plan) }));
   const result = await askManhuaSubtitleReview(7, { videoUri: "gs://test/clip.mp4", dialogue: "已确认", montageTargetSec: 30 }, deps(listen));
   expect(JSON.parse(JSON.parse(result).answer).plans).toHaveLength(2);
   const call = listen.mock.calls[0][0];
-  expect([call.mimeType, call.model, call.media.vertexFileUri, call.audioBase64]).toEqual(["video/mp4", "gemini-3.8-flash", "gs://test/clip.mp4", undefined]);
+  expect([call.mimeType, call.model, call.media.vertexFileUri, call.audioBase64]).toEqual(["video/mp4", "gemini-4-hydrogen", "gs://test/clip.mp4", undefined]);
   expect(call.systemInstruction).toContain("音乐变化");
   expect(h.upload.mock.calls.map((c: any) => c[0].objectName.split("/").at(-1))).toEqual(["request.json", "hop-1-vertex-parsed.json", "montage-plan-parsed.json"]);
   const bad = fakeListen(() => ({ answer: JSON.stringify({ ...plan, sourceDurationSec: 1 }) }));

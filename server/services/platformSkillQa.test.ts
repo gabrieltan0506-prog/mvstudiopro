@@ -20,9 +20,9 @@ vi.mock("../_core/llm.js", async (importOriginal) => ({
   }) => String(response.choices?.[0]?.message?.content || ""),
 }));
 
-vi.mock("./manhuaAdvisorFilmReview",()=>({askManhuaFilmReview:filmAdvisorMock,resolveManhuaAdvisorWatchModel:()=>"gemini-3.8-flash"}));
+vi.mock("./manhuaAdvisorFilmReview",()=>({askManhuaFilmReview:filmAdvisorMock,resolveManhuaAdvisorWatchModel:()=>"gemini-4-hydrogen"}));
 
-vi.mock("./manhuaAdvisorBgmMix",()=>({askManhuaBgmMix:bgmAdvisorMock,generateGeminiBgmAnalysis:vi.fn(),resolveManhuaAdvisorBgmModel:()=>"gemini-3.8-flash"}));
+vi.mock("./manhuaAdvisorBgmMix",()=>({askManhuaBgmMix:bgmAdvisorMock,generateGeminiBgmAnalysis:vi.fn(),resolveManhuaAdvisorBgmModel:()=>"gemini-4-hydrogen"}));
 
 vi.mock("./manhuaAdvisorPrevisVideo", () => ({ resolveAdvisorPrevisVideo: resolveVideoMock }));
 
@@ -45,9 +45,12 @@ import {
   shouldFetchWebEvidence,
   buildWebEvidenceForQuestion,
   resolvePlatformSkillQaGeminiModel,
+  PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS,
+  PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS,
   type PlatformSkillQaWebEvidenceDeps,
 } from "./platformSkillQa";
 import type { ManhuaCreativeAdvisorContext } from "../../shared/manhuaCreativeAdvisor";
+import { GEMINI_DEFAULT_MODEL_FALLBACK } from "../../shared/geminiModelConfig";
 import { MANHUA_DIRECTOR_STRATEGY_APPROVED_MANIFEST_VERSION } from "../../shared/manhuaDirectorStrategy";
 import { createManhuaPrevisStudio, manhuaPrevisSpecSchema, manhuaPrevisStudioSchema } from "../../shared/manhuaPrevis";
 import { applyAdvisorPrevisCandidate, makeAdvisorPrevisTarget, parseAdvisorPrevisPatch, prepareAdvisorPrevisComparison, prepareAdvisorPrevisTrial } from "../../shared/manhuaAdvisorPrevisEdit";
@@ -255,8 +258,8 @@ describe("1110 联网摘要通道合规：Vertex → EvoLink 两跳，模型不�
   beforeEach(() => { vi.stubEnv("GEMINI_DEFAULT_MODEL", ""); vi.stubEnv("PLATFORM_SKILL_QA_GEMINI_MODEL", ""); });
   afterEach(() => { vi.unstubAllEnvs(); });
 
-  it("缺省 3.8 Flash；PLATFORM_SKILL_QA_GEMINI_MODEL / GEMINI_DEFAULT_MODEL 可改；首跳 Vertex 成功即用，带 googleSearch，无媒体", async () => {
-    expect(resolvePlatformSkillQaGeminiModel()).toBe("gemini-3.8-flash");
+  it("缺省为全局缺省（Hydrogen）；PLATFORM_SKILL_QA_GEMINI_MODEL / GEMINI_DEFAULT_MODEL 可改；首跳 Vertex 成功即用，带 googleSearch，无媒体", async () => {
+    expect(resolvePlatformSkillQaGeminiModel()).toBe(GEMINI_DEFAULT_MODEL_FALLBACK);
     vi.stubEnv("GEMINI_DEFAULT_MODEL", "gemini-4.0-flash");
     expect(resolvePlatformSkillQaGeminiModel()).toBe("gemini-4.0-flash");
     vi.stubEnv("PLATFORM_SKILL_QA_GEMINI_MODEL", "gemini-3.9-flash");
@@ -294,6 +297,24 @@ describe("1110 联网摘要通道合规：Vertex → EvoLink 两跳，模型不�
     const skip = fakeDeps(async () => answer(longText));
     expect(await buildWebEvidenceForQuestion("帮我改写这条小红书钩子文案", skip.deps)).toBe("");
     expect(skip.deps.available).not.toHaveBeenCalled();
+  });
+
+  it("站长 2026-12-17 Q4：联网摘要总时限约 60 秒（原 28 秒）、输出上限 16384（原 4096），思考档位仍 HIGH", async () => {
+    expect(PLATFORM_SKILL_QA_WEB_EVIDENCE_TIMEOUT_MS).toBe(60_000);
+    expect(PLATFORM_SKILL_QA_WEB_EVIDENCE_MAX_OUTPUT_TOKENS).toBe(16_384);
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const { deps, saved } = fakeDeps(async () => answer(longText));
+      expect(await buildWebEvidenceForQuestion(marketQ, deps)).toContain("九块九");
+      expect(timeoutSpy).toHaveBeenCalledWith(60_000);
+      const [, body] = vi.mocked(deps.post).mock.calls[0]!;
+      expect((body as any).generationConfig.maxOutputTokens).toBe(16_384);
+      expect((body as any).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "HIGH" });
+      // 落档的请求体与实际送出的一致
+      expect(Array.from(saved.values())[0].body.generationConfig.maxOutputTokens).toBe(16_384);
+    } finally {
+      timeoutSpy.mockRestore();
+    }
   });
 
   it("平台问答文件内不再写死 Gemini 模型名、不直连 Gemini API 密钥（allowQaModelOverride 入参保留）", () => {
@@ -762,7 +783,7 @@ describe("BGM专用Gemini路由",()=>{
   it("只有配乐咨询调用Gemini，其他顾问继续GLM FlashX",async()=>{
     bgmAdvisorMock.mockResolvedValue(JSON.stringify({answer:{kind:"bgm_mix_v1",sourceKey:target.sourceKey,summaryZh:"用音乐支持眼神中的忧虑",narrativeMix:[],duckUnderDialogue:false,uncertaintiesZh:[]}}));
     const result=await askPlatformSkillQa({userId:7,isAdmin:true,question:"配乐如何呼应表演？",manhuaContext:manhuaContext({bgmMix:target})});
-    expect(result.modelName).toBe("gemini-3.8-flash");
+    expect(result.modelName).toBe("gemini-4-hydrogen");
     expect(bgmAdvisorMock).toHaveBeenCalledOnce();
     expect(invokeLLMMock).not.toHaveBeenCalled();
     bgmAdvisorMock.mockClear();
@@ -787,7 +808,7 @@ it("1005媒体方案保持结构JSON，不被通用顾问后处理打散",async(
 it("1005影片审阅走专用Vertex服务，不走GLM；错误不自动重送",async()=>{
  const target={videoUri:"gs://test/post-prod/7/video.mp4",blockId:"clip-1",revision:"v1",label:"第一段"};
  const report={kind:"film_review_v1",summary:"灯光层次清晰",findings:[],limitations:"抽样"};filmAdvisorMock.mockResolvedValue(JSON.stringify({answer:report}));
- const result=await askPlatformSkillQa({userId:7,isAdmin:true,question:"审阅影片",manhuaContext:manhuaContext({filmReview:target})});expect(JSON.parse(result.answer)).toEqual(report);expect(result.modelName).toBe("gemini-3.8-flash");expect(invokeLLMMock).not.toHaveBeenCalled();
+ const result=await askPlatformSkillQa({userId:7,isAdmin:true,question:"审阅影片",manhuaContext:manhuaContext({filmReview:target})});expect(JSON.parse(result.answer)).toEqual(report);expect(result.modelName).toBe("gemini-4-hydrogen");expect(invokeLLMMock).not.toHaveBeenCalled();
  filmAdvisorMock.mockClear();filmAdvisorMock.mockRejectedValue(Error("Vertex busy"));await expect(askPlatformSkillQa({userId:7,isAdmin:true,question:"审阅影片",manhuaContext:manhuaContext({filmReview:target})})).rejects.toThrow();expect(filmAdvisorMock).toHaveBeenCalledTimes(1);expect(invokeLLMMock).not.toHaveBeenCalled();
 });
 

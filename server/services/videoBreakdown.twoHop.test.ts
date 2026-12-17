@@ -76,7 +76,7 @@ describe("拉片看片两跳切换", () => {
     expect(JSON.stringify(bodies())).not.toContain("inlineData");
     expect(vx.contents[0].parts[0]).toEqual({ fileData: { mimeType: "video/mp4", fileUri: "gs://test-bucket/uploads/u42/video-breakdown/a.mp4" }, videoMetadata: { fps: 2 } });
     expect(evo.contents[0].parts[0].fileData.fileUri).toMatch(/^https:\/\//);
-    expect(String(fetchMock.mock.calls[0]![0])).toContain("gemini-3.8-flash");
+    expect(String(fetchMock.mock.calls[0]![0])).toContain("gemini-4-hydrogen");
     expect(String(fetchMock.mock.calls.map(c => c[0]).join())).not.toContain("generativelanguage.googleapis.com");
   });
 

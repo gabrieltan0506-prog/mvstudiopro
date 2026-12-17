@@ -23,7 +23,7 @@ describe("配乐顾问真实多模态输入（1110 两跳）",()=>{
   expect(JSON.parse(await askManhuaBgmMix(7,target,[{role:"user",content:"配乐补充眼神表演"}],deps as any))).toEqual(JSON.parse(validResponse));
   expect(deps.resolve.mock.calls[0][0].userId).toBe("7");
   const input=deps.listen.mock.calls[0][0] as any;
-  expect(input.model).toBe("gemini-3.8-flash");
+  expect(input.model).toBe("gemini-4-hydrogen");
   expect([input.mimeType,input.media.vertexFileUri,input.extraMedia[0].mimeType,input.extraMedia[0].vertexFileUri]).toEqual(["video/mp4",target.videoUri,"audio/wav",target.bgmUri]);
   expect(input.media.evolinkFileUri()).toMatch(/^https:\/\//);expect(input.extraMedia[0].evolinkFileUri()).toMatch(/^https:\/\//);
   expect(JSON.stringify(input)).not.toContain("inlineData");

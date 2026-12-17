@@ -22,7 +22,7 @@
  *   换模型重读难段：      { "course": "course01", "mode": "run", "segments": ["course01-L07-s003"], "model": "gemini-…" }
  *                         或 "modelDomain": "manhuaDeepReadEscalation"（借用已配置领域的模型）
  *   可选：runId、routes（缺省 ["vertex"]；EvoLink 未充值，站长 1203 定不作必经第二跳）、thinkingLevel（缺省 HIGH）、temperature、maxSegmentSec（缺省 330）、backoffMs、heartbeatMs。
- *   模型缺省：env COURSE_LECTURE_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash。
+ *   模型缺省：env COURSE_LECTURE_READ_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；此前 gemini-3.8-flash）。
  *
  * SAFETY 拦截后的抽帧读法（站长 2026-12-03 裁定，只在整段直读被 SAFETY 拦截时触发）：
  *   ffprobe 取时长；ffmpeg 抽帧（framesFallbackFps，缺省 0.5 = 每 2 秒 1 帧，fps 滤镜 round=up，JPEG q:v 3）与导出音轨（16kHz 单声道 mp3，同 growth/analyzeVideo）；

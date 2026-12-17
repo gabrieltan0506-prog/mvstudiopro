@@ -4,10 +4,11 @@ import { downloadGcsObject, getGcsBucketName, signGsUriV4ReadUrl, uploadBufferTo
 import { CREATIVE_AUDIO_READ_INSTRUCTIONS, creativeAudioEvidenceSchema, parseCreativeAudioEvidence } from "../../shared/creativeMediaEvidence";
 import { normalizeMediaSections, repairJsonShape } from "../../shared/creativeProposalRepair";
 import { resolveGeminiModel, type GeminiModelEnv } from "../../shared/geminiModelConfig.js";
+import { nativeDeepReadModelMayOmitAudioTokens } from "../../shared/manhuaNativeAudioAnalysis.js";
 
 /**
  * 1109 通道合规：MV 顾问听歌只走 Gemini（Vertex gs:// → EvoLink 签名 URL），禁直连 key、禁 base64。
- * 1110 模型不写死：env MV_SONG_HEARING_MODEL → GEMINI_DEFAULT_MODEL → gemini-3.8-flash（Pro 级需用户批准，解析时告警）。
+ * 1110 模型不写死：env MV_SONG_HEARING_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 起；Pro 级需用户批准，解析时告警）。
  */
 export function resolveSongHearingModel(env?: GeminiModelEnv): string {
   return resolveGeminiModel("mvSongHearing", env);
@@ -32,6 +33,11 @@ export type SongHearing = {
   /** 与具体 MV 方案无关的歌曲证据（sourceKey 为 song:<sha256>），调用方改写为本次 sourceKey 再校验。 */
   evidence: unknown;
   audioTokens: number;
+  /**
+   * 站长 2026-12-17 Q3：回执是否列出 AUDIO 用量。Hydrogen 等 4 代模型回执可不单列 AUDIO（同模板学习
+   * nativeDeepReadModelMayOmitAudioTokens），此时为 false、内容门禁照跑；2026-12-17 前的旧存档无此字段（当年一律要求 AUDIO>0）。
+   */
+  audioTokensReported?: boolean;
   channel: string;
   model: string;
   reused: boolean;
@@ -64,7 +70,7 @@ const realDeps: Deps = {
   uuid: randomUUID,
 };
 
-const audioTokensOf = (payload: unknown) =>
+const songHearingAudioTokensOf = (payload: unknown) =>
   ((payload as { usageMetadata?: { promptTokensDetails?: Array<{ modality?: unknown; tokenCount?: number }> } })?.usageMetadata?.promptTokensDetails || [])
     .filter(row => String(row.modality) === "AUDIO").reduce((sum, row) => sum + (row.tokenCount || 0), 0);
 
@@ -73,13 +79,23 @@ const audioTokensOf = (payload: unknown) =>
  * 结果按「歌曲 SHA-256 + 模型 + 听歌指令版本」永久存档并复用，同一首歌不重复听；换模型 = 新存档对象，不吃别的模型的结果。
  * 每跳 request/raw/decoded/parsed/rejected 由两跳函数永久落档；解析后的歌曲证据另存为 cacheObject。
  */
+/**
+ * 听歌是否算成功（消费方用，含复用的旧存档）：有歌曲证据，且回执列出 AUDIO 用量；
+ * 或（Q3，站长 2026-12-17）模型属回执可不单列 AUDIO 的一类、且本次明确记了 audioTokensReported:false。
+ */
+export function songHearingSucceeded(hearing: Pick<SongHearing, "evidence" | "audioTokens" | "audioTokensReported" | "model">): boolean {
+  if (!hearing.evidence) return false;
+  if (Number(hearing.audioTokens) > 0) return true;
+  return hearing.audioTokensReported === false && nativeDeepReadModelMayOmitAudioTokens(hearing.model);
+}
+
 export async function hearSongIndependently(input: SongHearingInput, deps: Deps = realDeps): Promise<SongHearing> {
   if (!/^gs:\/\/[^/]+\/.+/.test(input.gcsUri)) throw new Error("听歌素材须为云端长期对象（gs://）");
   if (!/^[0-9a-f]{64}$/.test(input.audioSha256)) throw new Error("听歌缺少歌曲指纹");
   const songKey = `song:${input.audioSha256}`;
   const base = `canvas-music-mv/song-hearing/${input.audioSha256}`;
   const model = resolveSongHearingModel();
-  // 复用身份含模型（缺省 3.8 Flash 时对象名与 1110 前一致，已听过的歌照常复用）。
+  // 复用身份含模型（同模型已听过的歌照常复用；2026-12-17 起缺省 Hydrogen，旧 3.8 Flash 对象不跨模型复用）。
   const cacheObject = `${base}/${model}-${INSTRUCTIONS_SHA}.json`;
   const cached = await deps.readJson(cacheObject) as SongHearing | undefined;
   if (cached?.evidence) return { ...cached, reused: true, cacheObject };
@@ -90,6 +106,7 @@ export async function hearSongIndependently(input: SongHearingInput, deps: Deps 
     if (!saved.created) throw new Error("听歌证据已存在，未覆盖原记录");
     return saved;
   };
+  const audioTokensMayBeOmitted = nativeDeepReadModelMayOmitAudioTokens(model);
   const result = await deps.listen({
     media: { vertexFileUri: input.gcsUri, evolinkFileUri: () => deps.sign(input.gcsUri) },
     audioTimestamp: true,
@@ -102,7 +119,8 @@ export async function hearSongIndependently(input: SongHearingInput, deps: Deps 
     maxOutputTokens: 32768,
     timeoutMs: 240_000,
     checkPayload: payload => {
-      if (!(audioTokensOf(payload) > 0)) return "未取得歌曲音频处理回执";
+      // Q3（站长 2026-12-17）：回执可不单列 AUDIO 的模型（Hydrogen 等）不据此拒收；结束状态与证据内容门禁照跑。
+      if (!(songHearingAudioTokensOf(payload) > 0) && !audioTokensMayBeOmitted) return "未取得歌曲音频处理回执";
       const finish = (payload as { candidates?: Array<{ finishReason?: string }> })?.candidates?.[0]?.finishReason;
       if (finish !== "STOP") return `结束状态不符：${String(finish)}`;
       return undefined;
@@ -115,8 +133,9 @@ export async function hearSongIndependently(input: SongHearingInput, deps: Deps 
     },
     save,
   });
+  const audioTokens = songHearingAudioTokensOf(result.payload);
   const hearing: SongHearing = {
-    evidence: result.value.evidence, audioTokens: audioTokensOf(result.payload), channel: result.channel, model: result.model,
+    evidence: result.value.evidence, audioTokens, audioTokensReported: audioTokens > 0, channel: result.channel, model: result.model,
     reused: false, cacheObject, evidencePrefix,
   };
   // 解析后的歌曲证据单独永久存档（IfAbsent：并发同歌时先到者为准，不覆盖）。

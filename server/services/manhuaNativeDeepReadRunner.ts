@@ -80,6 +80,7 @@ import {
   normalizeManhuaNativeAudioChunkAnalysis,
   type ManhuaNativeAudioDirectRoute,
 } from "../../shared/manhuaNativeAudioAnalysis.js";
+import { isRetiredGeminiModel } from "../../shared/geminiModelConfig.js";
 import type {
   ManhuaNativeModelReceipt,
   ManhuaNativeProviderErrorReceipt,
@@ -168,8 +169,8 @@ export const NATIVE_DEEP_READ_MODEL = MANHUA_NATIVE_DEEP_READ_MODEL;
 /** 主线：Vertex 服务账号直读 gs://（音频链路已实弹证明无需签名 URL）。 */
 export const NATIVE_DEEP_READ_ROUTE_VERTEX = "vertex_gcs_video" as const;
 /**
- * 当前3.8 Flash为并行首发通道（同构generateContent，HTTPS媒体引用）。
- * 以下为历史3.1 Pro实测，不能推定3.8 Flash的有效采样率：
+ * EvoLink 为标准档（2026-12-17 起 Hydrogen；此前 3.8 Flash）的兜底通道（同构generateContent，HTTPS媒体引用）。
+ * 以下为历史3.1 Pro实测，不能推定其他模型的有效采样率：
  * 0826 实弹：❌ gs:// 读不了（超时）；✅ GCS V4 签名 https URL 200/43s；
  * ⚠️ EvoLink 忽略 videoMetadata.fps（同段 fps5 输入仅 32,771 tok vs Vertex
  * 128,926）——即按默认 1fps 抽帧，兜底属**降采样降级模式**，门禁照跑，宁缺勿滥。
@@ -1918,7 +1919,7 @@ export async function postNativeDeepReadGenerateContent(input: {
   }
 }
 
-/** 1110：未传模型时用 env 配置的读片模型（缺省 gemini-3.8-flash），不再缺省 3.1 Pro。 */
+/** 1110：未传模型时用 env 配置的读片模型（2026-12-17 起缺省 gemini-4-hydrogen），不再缺省 3.1 Pro。 */
 export async function postVertexNativeDeepRead(
   body: unknown,
   abortSignal?: AbortSignal,
@@ -1937,7 +1938,7 @@ export async function postVertexNativeDeepRead(
   }, httpDeps);
 }
 
-/** 1110：未传模型时用 env 配置的读片模型（缺省 gemini-3.8-flash），不再缺省 3.1 Pro。 */
+/** 1110：未传模型时用 env 配置的读片模型（2026-12-17 起缺省 gemini-4-hydrogen），不再缺省 3.1 Pro。 */
 export async function postEvolinkNativeDeepRead(
   body: unknown,
   abortSignal?: AbortSignal,
@@ -5353,6 +5354,15 @@ function isNativeDeepReadResourceExhausted(error: unknown): boolean {
   return status === 503 || status === 429 || /RESOURCE_EXHAUSTED|resource exhausted/i.test(text);
 }
 
+/** 被取代型号拦截（2026-12-17）：错误名固定，供上层识别；文案不含模型名。 */
+export const NATIVE_DEEP_READ_RETIRED_MODEL_ERROR_NAME = "NativeDeepReadRetiredModelError" as const;
+export const NATIVE_DEEP_READ_RETIRED_MODEL_ZH = "此任务的读片模型已由新型号取代，未发出模型请求；请另起新学习，已学的卡照常可读" as const;
+function nativeDeepReadRetiredModelError(): Error {
+  const error = new Error(NATIVE_DEEP_READ_RETIRED_MODEL_ZH);
+  error.name = NATIVE_DEEP_READ_RETIRED_MODEL_ERROR_NAME;
+  return error;
+}
+
 /** 路由标签必须反映本次任务实际读片模型，不得写死（0904：选 flash 曾显示 3.1 Pro）。 */
 function routeLabelZh(route: NativeDeepReadVisualRoute, readModel: ManhuaNativeDeepReadModelId): string {
   const model = MANHUA_NATIVE_DEEP_READ_MODEL_LABELS[readModel] ?? readModel;
@@ -5366,7 +5376,8 @@ function routeLabelZh(route: NativeDeepReadVisualRoute, readModel: ManhuaNativeD
  * 门禁失败按五发档位重读，间隔 18 秒（RETRY_INTERVAL_MS）；Argon 同样发送对应温度。
  * 503/429/RESOURCE_EXHAUSTED 走另一条线：隔 18 秒（RESOURCE_RETRY_INTERVAL_MS）
  * 保持当前温度重试，最多 4 次（RESOURCE_RETRY_MAX），不消耗降档次数。
- * 3.8Flash的Vertex上游失败立即转Evolink；其他模型保留既有重试。
+ * 当前合同读片（标准档 Hydrogen；3.8 Flash 旧车道只剩恢复已付费原稿）的Vertex上游失败立即转Evolink；其他模型保留既有重试。
+ * 2026-12-17：本次要真发请求的模型若已被取代（如 3.8 Flash），在发出前抛 NativeDeepReadRetiredModelError，整单干净失败。
  * 用户中止和证据保存失败立即终止。
  */
 export type NativeDeepReadBatchRunParams = {
@@ -5443,10 +5454,10 @@ async function executeNativeDeepReadBatch(
     throw new Error("重学执行身份无效，未发出模型请求");
   }
   const readModel = parseNativeDeepReadModel(params.readModel);
-  // 当前合同（3.8 Flash 起的双通道）：配置的缺省读片模型与 3.8 Flash 旧车道；Argon与历史模型保持各自已有合同。
+  // 当前合同（3.8 Flash 起的双通道）：配置的缺省读片模型、标准档 Hydrogen 与 3.8 Flash 旧车道；Argon与历史模型保持各自已有合同。
   const dualReadRoutes = isNativeDeepReadCurrentContractModel(readModel);
   const evolinkOnly = params.evolinkOnly === true;
-  if (evolinkOnly && (!dualReadRoutes || params.relearnRequestId)) throw new Error("失败续跑Evolink通道仅限3.8Flash原任务恢复");
+  if (evolinkOnly && (!dualReadRoutes || params.relearnRequestId)) throw new Error("失败续跑EvoLink通道仅限标准档原任务恢复");
   if (params.structuringOnly && (!params.segmentCacheSeriesKey || params.episodes.length !== 1 || diagnosticSelection)) throw new Error("仅重新整形必须绑定单集完整证据");
   if (!params.episodes.length) throw new Error("多视频精读批次为空");
   if (diagnosticSelection && (params.episodes.length !== 1 || !params.preservePreparedVideos
@@ -6023,6 +6034,9 @@ async function executeNativeDeepReadBatch(
           if (!recoveredPaidEvidence) {
             response = await (async () => {
               if (stopSchedulingSegments) throw new Error("兄弟分片已失败，停止尚未发出的学习请求");
+              // 2026-12-17：已被取代的型号（已入队的旧任务、-g38f 补读）不得外呼。在回执、签名、外呼之前拦下；
+              // 不标上游失败（不转 EvoLink、不进资源重试），整单干净失败；已付费证据与缓存不读写。
+              if (isRetiredGeminiModel(attemptModel)) throw nativeDeepReadRetiredModelError();
               // 等到槽位后才签名，避免排队消耗链接有效期；签名只留服务端请求内存。
               const requestBody = input.route === NATIVE_DEEP_READ_ROUTE_EVOLINK
                 ? { ...body, contents: [{ role: "user", parts: [
@@ -6709,10 +6723,10 @@ async function executeNativeDeepReadBatch(
          * 0920 用户令：「單一分片如果連讀五次都不通過，就升級成Gemini 3.1 pro來讀」
          * 「保留分片，不報錯」「直接從0.7--0.65--0.6」。
          * 1110 用户令：升级模型按配置决定（MANHUA_DEEP_READ_ESCALATION_MODEL，缺省同首读模型），不再写死 3.1 Pro/Argon。
-         * 只有「当前合同」读片（配置的缺省读片模型 / 3.8 Flash 旧车道）才升级，且升级模型与首读模型相同即不升级；
+         * 只有「当前合同」读片（配置的缺省读片模型）才升级，且升级模型与首读模型相同即不升级（Hydrogen 与 3.8 Flash 旧车道的升级模型恒等于首读，见下）；
          * 在途的旧 Pro / Argon 任务保持原合同不升级。
          */
-        // 1113 站长令：Hydrogen 首读五发不过 → 固定改 3.8 Flash 重读。
+        // 站长 2026-12-17（取代 1113「Hydrogen 五发不过改 3.8 Flash」）：Hydrogen 与被取代型号首读一律不升级，照旧五选一进整形。
         const escalationModel = resolveManhuaNativeDeepReadEscalationModelFor(readModel);
         if (isNativeDeepReadCurrentContractModel(readModel) && escalationModel !== readModel) {
           console.warn(
