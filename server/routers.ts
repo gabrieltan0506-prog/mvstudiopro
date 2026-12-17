@@ -2,6 +2,7 @@ import { HANDBOOK_IMAGE_MODEL, HANDBOOK_IMAGE_VARIANT, handbookImageVariantAutho
 import { markKnowledgeImageFailed } from "./services/knowledgeImageFailure";
 import type { KnowledgeImageRetryReason } from "../shared/knowledgeImageRetry";
 import { resolveKnowledgeCardDistillModel } from "../shared/knowledgeCardDistillModels";
+import { resolveGeminiModel } from "../shared/geminiModelConfig";
 import { knowledgePublicationPublicError, knowledgePublicationFailureMessage } from "../shared/knowledgePublicationPublic";
 import { knowledgePublicationContextSchema } from "../shared/knowledgePublication";
 import { assembleConcreteTrendReport } from "../shared/concreteTrendReport";
@@ -4869,7 +4870,8 @@ export const appRouter = router({
             dateRange,
             chargedCredits: cost,
             dataRetention: "user_ledger_advanced_decision_report",
-            flashModel: "gemini-3.5-flash-via-GROWTH_CAMP_EXTRACTOR_MODEL",
+            // 2026-12-17：原 flashModel 标签写死 3.5 Flash，与实际不符（扩写走 decisionIntelGpt55Copywriting）；改记实际文本模型。
+            copywritingModel: getPlatformStage2OpenAiModel(),
           },
           creditsUsed: cost,
           plan,
@@ -11676,7 +11678,8 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           userId: ctx.user.id,
           creditsBilled: deduct.source === "admin" ? 0 : COST,
           action: "首页智能向导",
-          externalApiCostHint: "Vertex gemini-3.1-pro-preview",
+          // 仅管理员活跃任务列表可见；与下方 callGemini3_1_Pro 未指定模型时的实际解析一致（领域 vertexProText，缺省 gemini-4-neon）
+          externalApiCostHint: `Vertex ${resolveGeminiModel("vertexProText")}`,
           metadata: { kind: "homeProductGuide" },
         }).catch(() => {});
 

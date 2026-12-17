@@ -39,7 +39,6 @@ import {
   softDeleteAgent as svcSoftDeleteAgent,
   EnterpriseAgentError,
   TRIAL_PRICE_CNY,
-  ENTERPRISE_AGENT_GEMINI_MODEL,
 } from "../services/enterpriseAgentService";
 import { deleteGcsObject } from "../services/gcs";
 
@@ -347,7 +346,7 @@ export const enterpriseAgentsRouter = router({
           agentId: agent.id,
           agentName: agent.agentName,
           sessionId: result.sessionId,
-          modelUsed: ENTERPRISE_AGENT_GEMINI_MODEL,
+          modelUsed: result.modelUsed,
           promptTokens: result.promptTokens,
           outputTokens: result.outputTokens,
           durationMs: result.durationMs,
@@ -367,7 +366,7 @@ export const enterpriseAgentsRouter = router({
         promptTokens: result.promptTokens,
         outputTokens: result.outputTokens,
         durationMs: result.durationMs,
-        ...(canViewModelInfo(ctx.user.role) ? { modelUsed: ENTERPRISE_AGENT_GEMINI_MODEL } : {}),
+        ...(canViewModelInfo(ctx.user.role) ? { modelUsed: result.modelUsed } : {}),
       };
     }),
 

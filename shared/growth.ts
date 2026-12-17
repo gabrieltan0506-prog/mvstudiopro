@@ -44,9 +44,14 @@ export function growthPlatformsForStatsAggregationList(): (typeof growthPlatform
   return [...activeGrowthPlatformValues];
 }
 
-/** Phase2 主力 gpt-5.6-sol；gemini 仅语音 scan；gpt-5.5 兼容旧入参 */
+/**
+ * Phase2 主力 gpt-5.6-sol；gemini 仅语音 scan；gpt-5.5 兼容旧入参。
+ * 入参白名单：任何值最终都由 resolveGrowthCampStrategistEngine 统一走 Sol。
+ * 2026-12-17 起语音 scan 缺省随全局 Gemini 缺省（gemini-4-hydrogen），故列入；gemini-3.5-flash 保留兼容旧前端缓存。
+ */
 export const growthCampModelValues = [
   "gpt-5.6-sol",
+  "gemini-4-hydrogen",
   "gemini-3.5-flash",
   "gpt-5.5",
 ] as const;

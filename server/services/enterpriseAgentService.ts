@@ -38,6 +38,7 @@
 
 import { and, asc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db";
+import { resolveGeminiModel, stripGemini4SamplingParams, type GeminiModelEnv } from "../../shared/geminiModelConfig";
 import {
   enterpriseAgentKnowledgeBase,
   enterpriseAgentSessions,
@@ -61,8 +62,13 @@ export const QUOTA_PERIOD_DAYS = 30;
 /** 试用费名义价（仅用于 audit log 文案，**不**进 user.credits 扣费链路） */
 export const TRIAL_PRICE_CNY = 15_000;
 
-/** Gemini 模型（与 routers.ts 主编 AI 助手 / 竞品调研保持一致） */
-export const ENTERPRISE_AGENT_GEMINI_MODEL = "gemini-3-pro-preview";
+/**
+ * Gemini 模型：不写死，领域 enterpriseAgent（env ENTERPRISE_AGENT_GEMINI_MODEL → 领域缺省 gemini-4-neon，站长 2026-12-17 定）。
+ * 2026-12-17 前写死 gemini-3-pro-preview（官方已停用）；env 仍写该旧名时解析器改送替代型号。通道不变（Gemini API key）。
+ */
+export function resolveEnterpriseAgentGeminiModel(env?: GeminiModelEnv): string {
+  return resolveGeminiModel("enterpriseAgent", env);
+}
 
 /** 调用 Gemini 时的 fetch 超时（毫秒），与 routers.ts AI 助手保持一致 */
 const GEMINI_FETCH_TIMEOUT_MS = 120_000;
@@ -206,7 +212,7 @@ export function parseGeminiResponse(json: unknown): {
 // ============================================================================
 
 /**
- * 调用 Gemini 3 Pro Preview。失败抛 EnterpriseAgentError。
+ * 调用 Gemini（模型见 resolveEnterpriseAgentGeminiModel）。失败抛 EnterpriseAgentError。
  * 显式注入 fetch 便于单元测试 mock；默认 globalThis.fetch。
  */
 export async function callGeminiForAgent(opts: {
@@ -216,12 +222,12 @@ export async function callGeminiForAgent(opts: {
   model?: string;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
-}): Promise<{ markdown: string; promptTokens?: number; outputTokens?: number }> {
+}): Promise<{ markdown: string; promptTokens?: number; outputTokens?: number; model: string }> {
   const apiKey = (opts.apiKey ?? process.env.GEMINI_API_KEY ?? "").trim();
   if (!apiKey) {
     throw new EnterpriseAgentError("MISSING_GEMINI_API_KEY", "missing_GEMINI_API_KEY");
   }
-  const model = opts.model ?? ENTERPRISE_AGENT_GEMINI_MODEL;
+  const model = opts.model ?? resolveEnterpriseAgentGeminiModel();
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   const res = await fetchImpl(url, {
@@ -230,12 +236,13 @@ export async function callGeminiForAgent(opts: {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: opts.systemInstruction }] },
       contents: [{ role: "user", parts: [{ text: opts.userQuery }] }],
-      generationConfig: {
+      // 4 代（缺省 gemini-4-neon）不送采样参数（官方迁移指南）；env 明写旧型号时维持原值
+      generationConfig: stripGemini4SamplingParams(model, {
         temperature: 0.7,
         topP: 0.95,
         topK: 40,
         maxOutputTokens: 8192,
-      },
+      }),
     }),
     signal: opts.signal ?? AbortSignal.timeout(GEMINI_FETCH_TIMEOUT_MS),
   });
@@ -255,7 +262,7 @@ export async function callGeminiForAgent(opts: {
       { snippet: JSON.stringify(json).slice(0, 300) },
     );
   }
-  return parsed;
+  return { ...parsed, model };
 }
 
 // ============================================================================
@@ -358,7 +365,7 @@ export async function createAgent(input: {
         tier === "trial"
           ? `企业Agent试用部署·¥${TRIAL_PRICE_CNY.toLocaleString("en-US")}/30天`
           : "企业Agent正式部署·线下定制",
-      externalApiCostHint: `Gemini ${ENTERPRISE_AGENT_GEMINI_MODEL} · 知识库 ≤ ${TRIAL_KB_QUOTA_MB}MB`,
+      externalApiCostHint: `Gemini ${resolveEnterpriseAgentGeminiModel()} · 知识库 ≤ ${TRIAL_KB_QUOTA_MB}MB`,
       metadata: {
         agentId: inserted.id,
         agentName: inserted.agentName,
@@ -444,6 +451,8 @@ export async function executeAgentQuery(input: {
   outputTokens?: number;
   durationMs: number;
   sessionId: number;
+  /** 本次实际调用的模型（审计用；前台只在可看模型信息的角色下返回）。 */
+  modelUsed: string;
 }> {
   const db = await getDb();
   if (!db) {
@@ -503,6 +512,7 @@ export async function executeAgentQuery(input: {
   const systemInstruction = buildSystemInstruction(agent.systemCommand, knowledgeContext);
 
   // ── 5. 调 Gemini ─────────────────────────────────────────────
+  const model = resolveEnterpriseAgentGeminiModel();
   const startedAt = Date.now();
   let geminiOk = false;
   let markdown = "";
@@ -515,6 +525,7 @@ export async function executeAgentQuery(input: {
       systemInstruction,
       userQuery: input.userQuery,
       apiKey: input.apiKey,
+      model,
       fetchImpl: input.fetchImpl,
     });
     markdown = r.markdown;
@@ -537,7 +548,7 @@ export async function executeAgentQuery(input: {
       responseMarkdown: geminiOk ? markdown : null,
       promptTokens: promptTokens ?? null,
       outputTokens: outputTokens ?? null,
-      modelUsed: ENTERPRISE_AGENT_GEMINI_MODEL,
+      modelUsed: model,
       durationMs,
       createdAt: now,
     })
@@ -582,6 +593,7 @@ export async function executeAgentQuery(input: {
     outputTokens,
     durationMs,
     sessionId: session?.id ?? 0,
+    modelUsed: model,
   };
 }
 

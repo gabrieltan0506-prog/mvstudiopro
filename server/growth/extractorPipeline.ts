@@ -1,7 +1,7 @@
 import type { GrowthCampModel } from "@shared/growth";
 import { resolveGeminiModel } from "../../shared/geminiModelConfig";
 
-/** Phase 1 音频 / 关键帧粗筛模型：不写死，领域 growthCampExtractor（GROWTH_CAMP_EXTRACTOR_MODEL → 领域缺省）。 */
+/** Phase 1 音频 / 关键帧粗筛模型：不写死，领域 growthCampExtractor（GROWTH_CAMP_EXTRACTOR_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen；2026-12-17 前领域缺省 3.5 Flash）。 */
 export function resolveGrowthCampExtractorModel() {
   return resolveGeminiModel("growthCampExtractor");
 }
@@ -34,10 +34,10 @@ export function resolveGrowthCampGpt55Engine(): GrowthCampStrategistEngine {
   return resolveGrowthCampPhase2Engine();
 }
 
-/** 提取模式 Phase 1 语音 scan：后台固定 Gemini 3.5 Flash（用户不可选）。 */
+/** 提取模式 Phase 1 语音 scan：后台 Gemini（领域 growthCampExtractor，用户不可选）。 */
 export function resolveGrowthCampExtractScanEngine(): GrowthCampStrategistEngine {
   const model = resolveGrowthCampExtractorModel();
-  return { modelName: model as GrowthCampModel, provider: "vertex", label: "Gemini 3.5 Flash" };
+  return { modelName: model as GrowthCampModel, provider: "vertex", label: `Gemini（${model}）` };
 }
 
 export type GrowthCampPhase2InvokeOpts = {
@@ -88,6 +88,7 @@ export function resolveGrowthCampStrategistEngine(modelName?: string): GrowthCam
   if (
     raw === "gpt-5.5"
     || raw === "gpt55"
+    || raw === "gemini-4-hydrogen"
     || raw === "gemini-3.5-flash"
     || raw === "gemini-2.5-pro"
     || raw === "gemini-3.1-pro-preview"
@@ -100,7 +101,7 @@ export function resolveGrowthCampStrategistEngine(modelName?: string): GrowthCam
 /**
  * 战略分析阶段模型（GROWTH_CAMP_FINAL_MODEL）
  * - 默认 gpt-5.6-sol（reasoning=high，max_tokens=128k）
- * - 语音 scan 仍走 resolveGrowthCampExtractScanEngine（Gemini 3.5 Flash）
+ * - 语音 scan 仍走 resolveGrowthCampExtractScanEngine（Gemini，领域 growthCampExtractor）
  */
 export function resolveGrowthCampStrategistModel(modelName?: string): GrowthCampModel {
   return resolveGrowthCampStrategistEngine(modelName).modelName;

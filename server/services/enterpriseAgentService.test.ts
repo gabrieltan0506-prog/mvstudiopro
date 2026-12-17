@@ -8,7 +8,6 @@ vi.mock("../db", () => ({
 
 import { getDb } from "../db";
 import {
-  ENTERPRISE_AGENT_GEMINI_MODEL,
   EnterpriseAgentError,
   QUOTA_PERIOD_DAYS,
   TRIAL_CALLS_QUOTA,
@@ -21,6 +20,7 @@ import {
   formatTrialJobId,
   isAgentTrialExpired,
   parseGeminiResponse,
+  resolveEnterpriseAgentGeminiModel,
   shouldResetQuota,
   softDeleteAgent,
 } from "./enterpriseAgentService";
@@ -339,6 +339,16 @@ describe("callGeminiForAgent — mock fetch", () => {
     ).rejects.toMatchObject({ code: "GEMINI_EMPTY_RESPONSE" });
   });
 
+  it("企业智能体模型走解析器：缺省 Neon（领域缺省，改全局不影响）；领域 env 优先；旧名 3 Pro Preview 改送 Hydrogen", () => {
+    expect(resolveEnterpriseAgentGeminiModel({})).toBe("gemini-4-neon");
+    expect(resolveEnterpriseAgentGeminiModel({ GEMINI_DEFAULT_MODEL: "gemini-3.9-flash" })).toBe("gemini-4-neon");
+    expect(resolveEnterpriseAgentGeminiModel({
+      ENTERPRISE_AGENT_GEMINI_MODEL: "gemini-4-carbon",
+      GEMINI_DEFAULT_MODEL: "gemini-3.9-flash",
+    })).toBe("gemini-4-carbon");
+    expect(resolveEnterpriseAgentGeminiModel({ ENTERPRISE_AGENT_GEMINI_MODEL: "gemini-3-pro-preview" })).toBe("gemini-4-hydrogen");
+  });
+
   it("正常 200：返回 markdown + tokens；URL 含模型名", async () => {
     const fakeFetch = vi.fn().mockResolvedValue(
       new Response(
@@ -359,7 +369,8 @@ describe("callGeminiForAgent — mock fetch", () => {
     expect(out.promptTokens).toBe(10);
     expect(out.outputTokens).toBe(20);
     const calledUrl = String(fakeFetch.mock.calls[0]![0]);
-    expect(calledUrl).toContain(ENTERPRISE_AGENT_GEMINI_MODEL);
+    expect(calledUrl).toContain(`/models/${resolveEnterpriseAgentGeminiModel()}:generateContent`);
+    expect(out.model).toBe(resolveEnterpriseAgentGeminiModel());
     expect(calledUrl).toContain("key=test-key");
   });
 
@@ -381,6 +392,19 @@ describe("callGeminiForAgent — mock fetch", () => {
     expect(body.systemInstruction.parts[0].text).toBe("灵魂指令-XYZ");
     expect(body.contents[0].parts[0].text).toBe("用户提问-ABC");
     expect(body.generationConfig.maxOutputTokens).toBeGreaterThanOrEqual(8192);
+  });
+
+  it("4 代（缺省 Neon）不送 temperature / topP / topK；env 明写旧型号时维持原采样参数", async () => {
+    const ok = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "ok" }] } }] }), { status: 200 });
+    const f4 = vi.fn().mockResolvedValue(ok());
+    await callGeminiForAgent({ systemInstruction: "s", userQuery: "q", apiKey: "k", model: "gemini-4-neon", fetchImpl: f4 as unknown as typeof fetch });
+    const g4 = JSON.parse(String((f4.mock.calls[0]![1] as RequestInit).body)).generationConfig;
+    expect(g4).toEqual({ maxOutputTokens: 8192 });
+    expect(String(f4.mock.calls[0]![0])).toContain("/models/gemini-4-neon:generateContent");
+    const fOld = vi.fn().mockResolvedValue(ok());
+    await callGeminiForAgent({ systemInstruction: "s", userQuery: "q", apiKey: "k", model: "gemini-3.5-flash", fetchImpl: fOld as unknown as typeof fetch });
+    const gOld = JSON.parse(String((fOld.mock.calls[0]![1] as RequestInit).body)).generationConfig;
+    expect(gOld).toEqual({ temperature: 0.7, topP: 0.95, topK: 40, maxOutputTokens: 8192 });
   });
 });
 

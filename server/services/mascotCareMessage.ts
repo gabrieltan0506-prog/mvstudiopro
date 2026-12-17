@@ -1,3 +1,5 @@
+import { resolveGeminiModel, stripGemini4SamplingParams } from "../../shared/geminiModelConfig";
+
 export type MascotCareMessageInput = {
   userNote?: string;
   currentTime?: string;
@@ -31,12 +33,8 @@ export async function generateMascotCareMessage(input: MascotCareMessageInput): 
     return `夜深了就别硬撑啦，早点歇一歇。出门记得看眼天气，变了也别慌${hints}。喝杯温水或热茶，对自己好一点喔。`;
   }
 
-  const model =
-    String(
-      process.env.GEMINI_MASCOT_CARE_MODEL ||
-        process.env.GEMINI_DASHBOARD_TRAFFIC_MODEL ||
-        "gemini-2.5-flash",
-    ).trim() || "gemini-2.5-flash";
+  // 不写死：领域 mascotCare（GEMINI_MASCOT_CARE_MODEL → GEMINI_DASHBOARD_TRAFFIC_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen）。
+  const model = resolveGeminiModel("mascotCare");
   const { GoogleGenAI } = await import("@google/genai");
   const ai = new GoogleGenAI({ apiKey });
 
@@ -72,12 +70,14 @@ export async function generateMascotCareMessage(input: MascotCareMessageInput): 
   const response = await ai.models.generateContent({
     model,
     contents: [{ role: "user", parts: [{ text: userText }] }],
-    config: {
+    // 4 代不送采样参数（官方迁移指南）；旧型号（env 明写）维持 temperature 0.75
+    config: stripGemini4SamplingParams(model, {
       systemInstruction,
       responseMimeType: "application/json",
       temperature: 0.75,
-      maxOutputTokens: 1024,
-    } as any,
+      // 2026-12-17 缺省改 Hydrogen：思考计入输出上限，原 1024 会被思考吃光而空回，提到 4096。
+      maxOutputTokens: 4096,
+    }) as any,
   });
   const text = String((response as { text?: string })?.text ?? "").trim();
   const msg = safeParseCareJson(text);

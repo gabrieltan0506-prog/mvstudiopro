@@ -152,8 +152,11 @@ import {
   type ManhuaAudioReferenceLock,
 } from "@shared/manhuaAudioReferenceLock";
 
+// 键 "gemini-3.1-pro" 是画布存档里的选项 id（老存档兼容，不改）。值不决定实际模型：
+// geminiScript / canvasVisionMarkdown / videoReversePrompt 的模型只由服务端解析（shared/geminiModelConfig），请求里的 model 被忽略；
+// 2026-12-17 仅为与服务端 geminiScript 缺省一致改写（原 3.1 Pro Preview）。
 const GEMINI_MODEL_MAP = {
-  "gemini-3.1-pro": "gemini-3.1-pro-preview",
+  "gemini-3.1-pro": "gemini-4-neon",
 } as const;
 
 const CANVAS_GLM_PRIMARY_MODEL = "z-ai/glm-5.3-flashx" as const;

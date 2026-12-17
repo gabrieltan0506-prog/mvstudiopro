@@ -7,7 +7,6 @@
  * 不直连 Gemini API 密钥、不接第三方聚合通道、不内联 base64；每跳 request/raw/decoded/parsed/rejected 永久落 GCS，证据只记 gs://。
  */
 import { createHash, randomUUID } from "node:crypto";
-import { resolveGemini35FlashModelName } from "./services/gemini35FlashRuntime.js";
 import {
   baseUrlForVertex,
   getVertexAuthHeaders,
@@ -54,16 +53,12 @@ export function gcsAudioTwoHopMedia(gsUri: string): { vertexFileUri: string; evo
   return { vertexFileUri: gsUri, evolinkFileUri: () => signGsUriV4ReadUrl(gsUri, 3600) };
 }
 
-/** 音频分析默认：gemini-3.5-flash（与 Platform 趋势同款）；可用 GEMINI_AUDIO_MODEL 覆写 */
-export function resolveGeminiAudioModelName(): string {
-  const fromEnv = String(process.env.GEMINI_AUDIO_MODEL || "").trim();
-  if (fromEnv) return fromEnv;
-  const flash = resolveGemini35FlashModelName();
-  // 仅当环境已显式指定 3.5 flash 时沿用；否则音频链路默认 3.5（勿落到 3-flash-preview）
-  if (/gemini-3\.5-flash/i.test(flash)) return flash;
-  const growth = String(process.env.GROWTH_CAMP_EXTRACTOR_MODEL || "").trim();
-  if (/gemini-3\.5-flash/i.test(growth)) return growth;
-  return "gemini-3.5-flash";
+/**
+ * 音频分析缺省模型：不写死，领域 audioAnalysis（GEMINI_AUDIO_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen）。
+ * 2026-12-17 前缺省写死 gemini-3.5-flash（并借读 Flash 文案 / 成长营 env 里的 3.5 Flash）。目前仓库内无调用方。
+ */
+export function resolveGeminiAudioModelName(env?: GeminiModelEnv): string {
+  return resolveGeminiModel("audioAnalysis", env);
 }
 
 export interface AudioAnalysisResult {

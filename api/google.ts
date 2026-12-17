@@ -3,7 +3,7 @@ import { getVertexAccessToken } from "../server/utils/vertex";
 import { runVertexUpscaleImage, type VertexUpscaleResult } from "../server/services/vertexImage";
 import { randomUUID, createHash } from "node:crypto";
 import { uploadBufferToGcs, uploadBufferToGcsIfAbsent, getGcsBucketName, signGsUriV4ReadUrl } from "../server/services/gcs";
-import { resolveGeminiModel, type GeminiModelDomain } from "../shared/geminiModelConfig";
+import { isGemini4Model, resolveGeminiModel, type GeminiModelDomain } from "../shared/geminiModelConfig";
 import {
   buildManhuaClipQualityPrompt,
   MANHUA_CLIP_QUALITY_KEYS,
@@ -971,7 +971,14 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
         (/^gemini-3-flash/i.test(model) || /^gemini-3(?!\.1).*flash/i.test(model)) &&
         !/gemini-3\.1/i.test(model) &&
         !/image/i.test(model);
-      const generationConfig = is31Pro
+      // 4 代（2026-12-17 起缺省 gemini-4-neon）：官方迁移指南要求不送 temperature / topP，不收 thinkingBudget / MINIMAL；
+      // 思考档位沿用此处既有 HIGH。上限 65536 = 4 代单次上限。
+      const generationConfig = isGemini4Model(model)
+        ? {
+            maxOutputTokens: 65536,
+            thinkingConfig: { includeThoughts: false, thinkingLevel: "HIGH" },
+          }
+        : is31Pro
         ? {
             maxOutputTokens: 65536,
             temperature: 0.9,
@@ -1018,8 +1025,8 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: {
               maxOutputTokens: 32768,
-              temperature: 0.8,
-              topP: 0.95,
+              // 4 代备援（缺省 Hydrogen）不送采样参数；旧型号（env 明写）维持原值
+              ...(isGemini4Model(fallbackModel) ? {} : { temperature: 0.8, topP: 0.95 }),
               thinkingConfig: { includeThoughts: false, thinkingLevel: "HIGH" },
             },
           });
@@ -1051,7 +1058,7 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
       });
     }
 
-    // ---------------- Vertex：TestLab 翻译（gemini-3-flash-preview · locations/global；与 geminiScript 同为 IAM REST） ----------------
+    // ---------------- Vertex：TestLab 翻译（模型不写死：领域 testLabTranslate · locations/global；与 geminiScript 同为 IAM REST） ----------------
     if (op === "vertexTranslate") {
       // 只有管理员测试台在用、不扣费直调模型：须监管/管理员登录（原先匿名可调）。只加闸门，模型调用本身不动。
       const translateViewer = await resolveGoogleGatewayUser(req);
@@ -1061,14 +1068,15 @@ export default async function handler(req:VercelRequest,res:VercelResponse){
       if (!sourceText) return res.status(400).json({ ok: false, error: "missing_prompt" });
 
       const targetLang = s(b.targetLang || q.targetLang || "English").trim() || "English";
-      const model = "gemini-3-flash-preview";
+      // 领域 testLabTranslate：VERTEX_TESTLAB_TRANSLATE_MODEL → GEMINI_DEFAULT_MODEL → gemini-4-hydrogen（2026-12-17 前写死 3 Flash Preview）
+      const model = resolveGeminiModel("testLabTranslate");
       const instruction =
         `You are a professional translator. Translate the user text into ${targetLang}. ` +
         "Preserve meaning and tone. Output ONLY the translation, with no preamble or markdown.";
       const userPayload = `---\n${sourceText}`;
       const bodyStr = JSON.stringify({
         contents: [{ role: "user", parts: [{ text: `${instruction}\n\n${userPayload}` }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 8192 },
+        generationConfig: isGemini4Model(model) ? { maxOutputTokens: 8192 } : { temperature: 0.2, maxOutputTokens: 8192 },
       });
 
       const location = "global" as const;

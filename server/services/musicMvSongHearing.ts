@@ -95,6 +95,15 @@ export function songHearingSucceeded(hearing: Pick<SongHearing, "evidence" | "au
   return hearing.audioTokensReported === false && nativeDeepReadModelMayOmitAudioTokens(hearing.model);
 }
 
+/**
+ * 听歌单跳时限按歌长动态算（站长口径：等待时间按输入大小定，不用固定值）：120 秒 + 歌长的 2 倍，下限 240 秒、上限 900 秒。
+ * 依据：2026-12-17 隔离探针 20261217051703-74881bd9，Hydrogen 听一首 209 秒的歌用了 205 秒，原固定 240 秒余量不足。
+ */
+export function songHearingTimeoutMs(durationSec: number): number {
+  const sec = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 0;
+  return Math.round(Math.min(900, Math.max(240, 120 + sec * 2)) * 1000);
+}
+
 export async function hearSongIndependently(input: SongHearingInput, deps: Deps = realDeps): Promise<SongHearing> {
   if (!/^gs:\/\/[^/]+\/.+/.test(input.gcsUri)) throw new Error("听歌素材须为云端长期对象（gs://）");
   if (!/^[0-9a-f]{64}$/.test(input.audioSha256)) throw new Error("听歌缺少歌曲指纹");
@@ -123,7 +132,7 @@ export async function hearSongIndependently(input: SongHearingInput, deps: Deps 
     nativeSchema: evidenceNativeSchema,
     schemaName: "native_music_evidence_v1",
     maxOutputTokens: 32768,
-    timeoutMs: 240_000,
+    timeoutMs: songHearingTimeoutMs(input.durationSec),
     checkPayload: payload => {
       // Q3（站长 2026-12-17）：回执可不单列 AUDIO 的模型（Hydrogen 等）不据此拒收；结束状态与证据内容门禁照跑。
       if (!(songHearingAudioTokensOf(payload) > 0) && !audioTokensMayBeOmitted) return "未取得歌曲音频处理回执";

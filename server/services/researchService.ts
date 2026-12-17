@@ -16,6 +16,7 @@ import path from "path";
 import type { ResearchPipelineDebugStep } from "../../shared/researchPipelineDebugMarker.js";
 import { readTrendStoreForPlatforms } from "../growth/trendStore";
 import { describeVertexGemini31ProRouting } from "./vertexGemini31ProGlobal.js";
+import { isGemini4Model } from "../../shared/geminiModelConfig.js";
 
 const BACKUP_DIR = "/data/growth/research";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +55,7 @@ export function resolveResearchStage2Model(): string {
 /**
  * 调用生成模型（本檔內僅 Stage1/Stage2 調用；**順序依 Stage1 常用路徑排在前面**，與 Stage 編號無必然對應）：
  * - **`gemini-3-flash-preview`**（`RESEARCH_STAGE1_MODEL` 默認或曾設 `gemma-4-31b-it` 時回退至此）→ Vertex IAM（`vertexGemini3FlashText`）
- * - **`RESEARCH_STAGE2_MODEL`（`gemini-3.1-pro-preview`）** → Vertex（`callGemini3_1_Pro`）；**僅由 Stage 2 傳入**
+ * - **`RESEARCH_STAGE2_MODEL`（`gemini-3.1-pro-preview`，或任何 `gemini-4-*` 如 `gemini-4-neon`）** → Vertex（`callGemini3_1_Pro`，按所填型号送出）；2026-12-17 起 4 代同走此路
  * - 其余 model id → Generativelanguage（**禁止** `gemini-3.1-pro` / 誤配 preview 走此路；見下方擋牆）
  */
 async function generate(model: string, prompt: string, retries = 2): Promise<string> {
@@ -105,11 +106,12 @@ async function generate(model: string, prompt: string, retries = 2): Promise<str
     return "";
   }
 
-  if (model === "gemini-3.1-pro-preview") {
+  if (model === "gemini-3.1-pro-preview" || isGemini4Model(model)) {
     const { callGemini3_1_Pro } = await import("./vertexGemini31ProGlobal.js");
     for (let i = 0; i <= retries; i++) {
       try {
-        return await callGemini3_1_Pro(prompt, { maxOutputTokens: 8192, temperature: 0.9 });
+        // 按 env 所填型号送出（不落到该文件的缺省）；4 代不送 temperature（由 callGemini3_1_Pro 按型号处理）
+        return await callGemini3_1_Pro(prompt, { maxOutputTokens: 8192, temperature: 0.9, modelName: model });
       } catch (e: any) {
         const msg = String(e?.message || e || "");
         if ((msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED")) && i < retries) {
@@ -436,3 +438,6 @@ ${platformContext}
 
   return { strategy, pipelineDebug };
 }
+
+/** 仅测试用：Stage 路由（按型号选通道）。 */
+export { generate as generateResearchTextForTest };
