@@ -106,13 +106,14 @@ const chunksOf = (rawText: string): unknown[] => {
 };
 globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
   const url = urlOf(input);
-  const match = /^https:\/\/([a-z0-9-]+\.)?(aiplatform|generativelanguage)\.googleapis\.com\/.*\/models\/([^:/?]+):(stream)?[gG]enerateContent/.exec(url);
+  // 主机可能是 aiplatform.googleapis.com，也可能带区域前缀（如 us-central1-aiplatform.googleapis.com）。
+  const match = /^https:\/\/(?:[a-z0-9-]+[.-])?(aiplatform|generativelanguage)\.googleapis\.com\/.*\/models\/([^:/?]+):(?:stream)?[gG]enerateContent/.exec(url);
   if (!match || !currentCase) return originalFetch(input, init);
   const caseName = currentCase;
   const list = (observed[caseName] ??= []);
   const index = list.length + 1;
   const call: ObservedCall = {
-    channel: match[2] === "aiplatform" ? "vertex" : "geminiApi", model: decodeURIComponent(match[3]), status: 0, elapsedMs: 0, textChars: 0, usage: {},
+    channel: match[1] === "aiplatform" ? "vertex" : "geminiApi", model: decodeURIComponent(match[2]), status: 0, elapsedMs: 0, textChars: 0, usage: {},
     sent: { sampling: [], thinkingBudget: false, googleSearch: false, bodyReadable: false }, evidenceSaved: 0, evidenceFailed: 0,
   };
   list.push(call);
