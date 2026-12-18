@@ -1,5 +1,12 @@
 {
-  "id": "bazi-keygen-1218c",
-  "action": "keygen",
-  "machine": "7812595b294778"
+  "id": "tan-cover-1218a",
+  "action": "start",
+  "script": "probes/bazi-cover/entry.mts",
+  "machine": "7812595b294778",
+  "config": { "mode": "generate", "runId": "tan-cover-1218a" },
+  "inputs": [
+    { "ref": "inputs/tan-cover-1218a/items.json", "name": "items.json" },
+    { "ref": "inputs/tan-cover-1218a/ref-face.jpg", "name": "ref-face.jpg" }
+  ],
+  "collect": ["result.json"]
 }
