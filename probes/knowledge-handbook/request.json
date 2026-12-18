@@ -1,12 +1,10 @@
 {
-  "id": "tan-cover-1218a",
+  "id": "tan-cover-fetch-1218a",
   "action": "start",
-  "script": "probes/bazi-cover/entry.mts",
+  "script": "probes/bazi-cover/fetch.mts",
   "machine": "7812595b294778",
-  "config": { "mode": "generate", "runId": "tan-cover-1218a" },
-  "inputs": [
-    { "ref": "inputs/tan-cover-1218a/items.json", "name": "items.json" },
-    { "ref": "inputs/tan-cover-1218a/ref-face.jpg", "name": "ref-face.jpg" }
-  ],
-  "collect": ["result.json"]
+  "config": { "objects": [
+    { "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/tan-cover-1218a/tan-cover-a.png", "name": "tan-cover-a.png" },
+    { "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/tan-cover-1218a/tan-cover-b.png", "name": "tan-cover-b.png" } ] },
+  "collect": ["result.json", "tan-cover-a.png", "tan-cover-b.png"]
 }
