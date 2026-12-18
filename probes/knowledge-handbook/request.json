@@ -1,9 +1,5 @@
 {
-  "id": "zhu-cover-fetch-1218b",
-  "action": "start",
-  "script": "probes/bazi-cover/fetch.mts",
-  "machine": "7812595b294778",
-  "config": { "objects": [
-    { "gcsUri": "gs://mv-studio-pro-vertex-video-temp/probes/bazi-cover/zhu-cover-1218b/zhu-cover-b-hospital.png", "name": "zhu-cover-b-hospital.png" } ] },
-  "collect": ["result.json", "zhu-cover-b-hospital.png"]
+  "id": "bazi-keygen-1218c",
+  "action": "keygen",
+  "machine": "7812595b294778"
 }

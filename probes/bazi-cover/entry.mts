@@ -20,7 +20,7 @@ const { assertWorkerProbeLease } = await import("../../server/services/workerPro
 await assertWorkerProbeLease();
 const config = JSON.parse(await readFile(configPath, "utf8")) as { mode: "mirror" | "generate"; runId: string };
 if (!/^[a-z0-9-]{6,60}$/.test(config.runId) || !["mirror", "generate"].includes(config.mode)) throw Error("探针配置无效");
-type Item = { name: string; url?: string; prompt?: string; size?: string; quality?: string; imageUrls?: string[] };
+type Item = { name: string; url?: string; prompt?: string; size?: string; quality?: string; imageUrls?: string[]; refFiles?: string[] };
 const items = JSON.parse(await readFile(join(dir, "items.json"), "utf8")) as Item[];
 if (!Array.isArray(items) || items.length < 1 || items.length > 8) throw Error("条目数无效");
 const prefix = `probes/bazi-cover/${config.runId}`;
@@ -41,9 +41,19 @@ for (const item of items) {
     if (config.mode === "generate") {
       if (!item.prompt) throw Error("缺少提示词");
       const captureError: { message?: string } = {};
+      // 参考图走加密输入：先存进 GCS，再以签名地址交给出图通道。
+      const refUrls: string[] = [];
+      for (const ref of item.refFiles || []) {
+        if (!/^[a-z0-9._-]{3,80}$/.test(ref)) throw Error("参考图名无效");
+        const refBuffer = await readFile(join(dir, ref));
+        const refMime = mimeOf(refBuffer);
+        if (!refMime) throw Error("参考图不是图片");
+        const uploaded = await uploadBufferToGcs({ objectName: `${prefix}/refs/${ref}`, buffer: refBuffer, contentType: refMime });
+        refUrls.push(signGsUriV4ReadUrl(uploaded.gcsUri, 24 * 3600));
+      }
       const url = await postEvolinkGptImage2AndUpload(item.prompt, `bazi-cover/${config.runId}`, {
         model: "gpt-image-2.6-sunburst", quality: item.quality || "high", size: item.size || "2400x3392",
-        imageUrls: item.imageUrls, strictRequest: true, flowLog, captureError,
+        imageUrls: [...(item.imageUrls || []), ...refUrls].length ? [...(item.imageUrls || []), ...refUrls] : undefined, strictRequest: true, flowLog, captureError,
       });
       if (!url) throw Error(`出图未成功：${String(captureError.message || "").slice(0, 200)}`);
       sourceUrl = url;
