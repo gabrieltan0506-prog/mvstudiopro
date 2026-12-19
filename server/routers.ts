@@ -7,6 +7,7 @@ import { knowledgePublicationPublicError, knowledgePublicationFailureMessage } f
 import { knowledgePublicationContextSchema } from "../shared/knowledgePublication";
 import { assembleConcreteTrendReport } from "../shared/concreteTrendReport";
 import { guaikeiRouter } from "./routers/guaikei";
+import { growthLowFanRouter } from "./routers/growthLowFan";
 import { courseMaterialRouter } from "./routers/courseMaterial";
 import { adminResearchRouter } from "./routers/adminResearch";
 import { guaikeiReportRefsSchema } from "../shared/guaikei";
@@ -3042,6 +3043,7 @@ function sanitizePdfHtmlOrThrow(html: string): string {
 
 export const appRouter = router({
   guaikei: guaikeiRouter,
+  growthLowFan: growthLowFanRouter,
   courseMaterial: courseMaterialRouter,
   adminResearch: adminResearchRouter,
   codeMotion: codeMotionRouter,

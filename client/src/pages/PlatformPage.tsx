@@ -67,6 +67,7 @@ import {
   type CompletedManhuaLocalVideoUpload,
 } from "@/lib/manhuaLocalVideoUpload";
 import { GrowthSystemDebugPanel } from "@/components/platform/GrowthSystemDebugPanel";
+import { LowFanHighLikePanel } from "@/components/platform/LowFanHighLikePanel";
 import { ApiErrorDebugPanel } from "@/components/platform/ApiErrorDebugPanel";
 import { PlatformWorkspaceStepHint } from "@/components/platform/PlatformWorkspaceStepHint";
 import { PlatformModeShell } from "@/components/platform/PlatformModeShell";
@@ -12384,6 +12385,7 @@ export default function PlatformPage() {
             className="mb-6"
           />
         ) : null}
+        {user?.role === "admin" ? <LowFanHighLikePanel className="mb-6" /> : null}
         {canShowPlatformDebug && debugMode ? (
           <div className="mb-6 rounded-2xl border border-[#49e6ff]/30 bg-[rgba(73,230,255,0.06)] p-4">
             <div className="flex items-center justify-between gap-2">
