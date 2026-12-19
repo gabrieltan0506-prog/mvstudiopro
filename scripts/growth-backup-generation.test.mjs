@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import {
+  GROWTH_BACKUP_UPLOAD_PART_BYTES,
   prepareBackupGeneration,
   publishBackupGeneration,
   publishBackupGenerationWithRetry,
@@ -17,6 +18,7 @@ import {
   downloadGrowthBackupGenerationAsset,
   GROWTH_BACKUP_POINTER,
   GROWTH_BACKUP_MANIFEST,
+  GROWTH_BACKUP_PART_BYTES,
   validateBackupGenerationManifest,
 } from "../shared/growthBackupGeneration.mjs";
 const digest = b => createHash("sha256").update(b).digest("hex");
@@ -749,4 +751,46 @@ test("transient failures are bounded: after the last attempt the real error surf
   assert.deepEqual(slept, [5, 10]);
   assert(!r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
   assert(!fs.existsSync(path.join(root, "GENERATION_UPLOADED.json")));
+});
+
+// 1219：runner→Fly 上行变慢后 256MB 分片单次上传超过 flyctl 600 秒上限被杀；默认上传分片必须是 32MB，
+// 且每个附件都打印名称、字节与耗时，下次失败能看出卡在哪个附件。
+test("default publish splits uploads at 32MB and logs every asset with bytes and seconds", () => {
+  assert.equal(GROWTH_BACKUP_UPLOAD_PART_BYTES, 32 * 1024 * 1024);
+  assert(GROWTH_BACKUP_UPLOAD_PART_BYTES <= GROWTH_BACKUP_PART_BYTES);
+  const root = fixture(),
+    r = remote(),
+    lines = [];
+  // level 0 只存不压：gz 文件本身就超过 32MB，必须被切成多片上传。
+  const big = gzipSync(
+    Buffer.from(`{"padding":"${"0".repeat(GROWTH_BACKUP_UPLOAD_PART_BYTES + 1024)}"}`),
+    { level: 0 }
+  );
+  assert(big.length > GROWTH_BACKUP_UPLOAD_PART_BYTES);
+  fs.writeFileSync(path.join(root, "platform-large.json.gz"), big);
+  let clock = 0;
+  const receipt = publishBackupGeneration(root, "123-1", {
+    gh: r.gh,
+    log: line => lines.push(line),
+    now: () => (clock += 2000),
+  });
+  const release = r.releases.get("growth-backup-123-1");
+  const manifest = JSON.parse(release.files.get(GROWTH_BACKUP_MANIFEST).raw);
+  for (const file of manifest.files)
+    for (const part of file.parts)
+      assert(part.bytes <= GROWTH_BACKUP_UPLOAD_PART_BYTES, part.assetName);
+  const large = manifest.files.find(f => f.logicalAssetName === "platform-large.json.gz");
+  assert.equal(large.parts.length, 2);
+  assert.deepEqual(
+    Buffer.concat(large.parts.map(p => release.files.get(p.assetName).raw)),
+    big
+  );
+  const uploads = lines.filter(l => l.startsWith("growth_backup_upload:"));
+  assert.equal(uploads.length, receipt.assets);
+  assert(
+    uploads.some(l =>
+      l.includes(`platform-large.json.gz.generation-part-00000:bytes=${GROWTH_BACKUP_UPLOAD_PART_BYTES}:seconds=2.0:`)
+    )
+  );
+  assert.match(lines.at(-1), /^growth_backup_upload_progress:(\d+)\/\1$/);
 });

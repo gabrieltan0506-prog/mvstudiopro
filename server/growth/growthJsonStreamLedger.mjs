@@ -136,6 +136,62 @@ export async function readGrowthJsonItemsStream(file, options) {
   return { fields, itemCount, hasItems };
 }
 
+const STREAMED_ITEM_COUNT = Symbol("growthStreamedItemCount");
+
+/** 逐条解析并计数 `items` 数组，不保留条目、不拼整段原文。 */
+async function countStreamedArray(cursor) {
+  cursor.skip();
+  if ((await cursor.peek()) === "]") { cursor.skip(); return 0; }
+  for (let count = 1; ; count++) {
+    JSON.parse(await cursor.rawValue());
+    const separator = await cursor.peek();
+    if (separator === ",") { cursor.skip(); continue; }
+    if (separator === "]") { cursor.skip(); return count; }
+    throw new Error("growth_json_stream_items_separator");
+  }
+}
+
+/** 读对象：`items` 数组只计数；descend 里的子对象递归同样处理；其余字段照常 JSON.parse。 */
+async function readStreamedObject(cursor, descend) {
+  const fields = {};
+  await cursor.expect("{");
+  if ((await cursor.peek()) === "}") { cursor.skip(); return fields; }
+  for (;;) {
+    const key = await cursor.key();
+    const open = await cursor.peek();
+    if (key === "items" && open === "[") fields[key] = { [STREAMED_ITEM_COUNT]: await countStreamedArray(cursor) };
+    else if (open === "{" && descend.has(key)) fields[key] = await readStreamedObject(cursor, new Set());
+    else fields[key] = JSON.parse(await cursor.rawValue());
+    const separator = await cursor.peek();
+    if (separator === ",") { cursor.skip(); continue; }
+    if (separator === "}") { cursor.skip(); return fields; }
+    throw new Error("growth_json_stream_object_separator");
+  }
+}
+
+/**
+ * 冷备快照校验 platform-current（1219）：解压后的整份 JSON 可超过 V8 字符串上限（报 `Invalid string length`），
+ * 不能再拼成一个字符串 JSON.parse。这里流式只数条目，语义与 `value?.collection?.items ?? value?.items` 必须是数组一致；
+ * 每条仍 JSON.parse 校验语法但不保留。`itemCount` 为 null 表示条目容器不存在或不是数组（schema 不合格）。
+ */
+export async function countGrowthCurrentItemsStream(file, options) {
+  const input = createReadStream(file);
+  const stream = options.gzip ? input.pipe(createGunzip()) : input;
+  if (options.gzip) input.on("error", error => stream.destroy(error));
+  stream.setEncoding("utf8");
+  const cursor = new GrowthJsonCursor(stream[Symbol.asyncIterator]());
+  let top;
+  try {
+    top = await readStreamedObject(cursor, new Set(["collection"]));
+    if ((await cursor.peek()) !== "") throw new Error("growth_json_stream_trailing_data");
+  } finally { input.destroy(); stream.destroy(); }
+  const collection = top.collection;
+  const nested = collection && typeof collection === "object" && !Array.isArray(collection) ? collection.items : undefined;
+  const chosen = nested ?? top.items;
+  const itemCount = chosen && typeof chosen === "object" && STREAMED_ITEM_COUNT in chosen ? chosen[STREAMED_ITEM_COUNT] : null;
+  return { platform: top.platform, itemCount };
+}
+
 /** 与 server/growth/trendNormalize.ts normalizeStringList 同语义（测试钉住两者输出一致）。 */
 export function normalizeLedgerLabels(value) {
   if (Array.isArray(value)) {

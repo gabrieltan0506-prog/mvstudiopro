@@ -25,7 +25,7 @@ const hours = (name, fallback) => {
   if (!Number.isFinite(value) || value < 0) throw new Error(`growth_reclaim_${name}_invalid`);
   return value;
 };
-// 备份 job 上限 120 分钟，且与归档搬运同一并发组串行：超过 3 小时的 current 快照不可能仍在使用。
+// 备份 job 上限 180 分钟（1219 由 120 放宽），且与归档搬运同一并发组串行：超过 3 小时的 current 快照不可能仍在使用。
 const currentHours = hours("current-hours", 3);
 const archiveHours = hours("archive-hours", 24);
 for (const arg of args)
@@ -117,7 +117,7 @@ const kinds = [
     inspect(directory, name) {
       const { st, owner } = readMarker(directory);
       // 归档快照先在 <批号>.next 里写标记和硬链接，完成后才改名；机器中途重启会留下 .next 暂存目录。
-      // 它的标记批号是不带 .next 的批号；同一并发组串行、job 上限 120 分钟，超龄即不可能仍在途。
+      // 它的标记批号是不带 .next 的批号；同一并发组串行、job 上限 180 分钟，超龄即不可能仍在途。
       const batchId = name.endsWith(".next") ? name.slice(0, -5) : name;
       if (owner.schemaVersion !== 1 || owner.batchId !== batchId || owner.kind !== "archive-hardlink-snapshot")
         return { keep: "marker-invalid" };

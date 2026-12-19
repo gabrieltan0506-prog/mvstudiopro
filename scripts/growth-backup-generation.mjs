@@ -15,6 +15,10 @@ import {
 } from "../shared/growthBackupGeneration.mjs";
 
 const sha = b => createHash("sha256").update(b).digest("hex");
+// 1219：每个附件经 flyctl ssh 标准输入转到 Fly 再传 GitHub，单次调用 600 秒上限。runner→Fly 上行自 12-11 起
+// 掉到约 0.3–0.6MB/s，256MB 分片必然超时被杀（killed_after_connect）。上传分片固定 32MB（与 platform-current
+// 分片同尺寸，已在同一通道稳定传完）；仍小于恢复端校验的 GROWTH_BACKUP_PART_BYTES 上限，恢复按分片拼回不受影响。
+export const GROWTH_BACKUP_UPLOAD_PART_BYTES = 32 * 1024 * 1024;
 const fail = message => {
   throw new Error(`growth_backup_${message}`);
 };
@@ -396,7 +400,12 @@ export function prepareBackupGeneration(
 export function publishBackupGeneration(
   root,
   batchId,
-  { gh = runBackupGh, partBytes } = {}
+  {
+    gh = runBackupGh,
+    partBytes = GROWTH_BACKUP_UPLOAD_PART_BYTES,
+    log = line => process.stderr.write(`${line}\n`),
+    now = () => Date.now(),
+  } = {}
 ) {
   fs.rmSync(path.join(root, "GENERATION_UPLOADED.json"), { force: true });
   const prepared = prepareBackupGeneration(root, batchId, { partBytes }),
@@ -477,14 +486,26 @@ export function publishBackupGeneration(
       gh(["api", `repos/${repo}/releases/tags/${pointer.releaseTag}`])
     );
   }
-  for (const asset of all) {
-    if (!entries.some(e => e.name === asset.assetName))
+  let uploadedBytes = 0;
+  const total = all.reduce((sum, asset) => sum + asset.bytes, 0);
+  for (const [index, asset] of all.entries()) {
+    // 逐个附件打印名称、字节与耗时：下次再超时能直接看出卡在哪个附件、上行速率多少。
+    const position = `${index + 1}/${all.length}:${asset.assetName}:bytes=${asset.bytes}`;
+    if (!entries.some(e => e.name === asset.assetName)) {
+      const started = now();
       gh([
         "release",
         "upload",
         pointer.releaseTag,
         `${asset.file}#${asset.assetName}`,
       ]);
+      const seconds = Math.max(0, (now() - started) / 1000);
+      log(
+        `growth_backup_upload:${position}:seconds=${seconds.toFixed(1)}:mbps=${(asset.bytes / 1048576 / Math.max(seconds, 0.001)).toFixed(2)}`
+      );
+    } else log(`growth_backup_upload_skip_verified:${position}`);
+    uploadedBytes += asset.bytes;
+    log(`growth_backup_upload_progress:${uploadedBytes}/${total}`);
     entries = inventory(release.id);
     const actual = entries.filter(e => e.name === asset.assetName);
     if (actual.length !== 1 || !matches(asset, actual[0]))

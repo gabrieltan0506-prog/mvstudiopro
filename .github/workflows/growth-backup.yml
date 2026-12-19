@@ -17,7 +17,9 @@ jobs:
   backup:
     name: Backup growth store from Fly
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # 1219：runner→Fly 上行掉到约 0.3–0.6MB/s，整批约 2GB 附件改 32MB 分片后上传本身就要 80–120 分钟，
+    # 120 分钟上限会在发布或后续归档中途被取消。放宽到 180；仍不超过旧快照回收的 3 小时判定线。
+    timeout-minutes: 180
     permissions:
       contents: write
       actions: write
