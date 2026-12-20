@@ -14,15 +14,15 @@ import {
 const tier = (value: string) => NOVEL_ADVISOR_TIER_OPTIONS.find(o => o.value === value)!;
 
 describe("创作顾问档位（2026-12-20 换线路：卓越 Opus / 优秀 GLM 5.4 / 完美 Hydrogen）", () => {
-  it("档位与价格：卓越 40 / 优秀 10 / 完美 5；卓越特价已过期，任何时刻都是 40", () => {
+  it("档位与价格：卓越 100（12-20 由 40 上调，目标毛利约 70%）/ 优秀 10 / 完美 5；卓越特价已过期，任何时刻都是 100", () => {
     expect(NOVEL_ADVISOR_TIER_OPTIONS.map(o => [o.value, o.label, o.credits])).toEqual([
-      ["opus", "卓越", 40],
+      ["opus", "卓越", 100],
       ["glm54", "优秀", 10],
       ["hydrogen", "完美", 5],
     ]);
     expect(NOVEL_ADVISOR_PROMO_UNTIL).toBe("2026-12-01T00:00:00+08:00");
     for (const at of [new Date("2026-11-20T00:00:00+08:00"), new Date("2026-12-20T00:00:00+08:00")]) {
-      expect(resolveNovelAdvisorTierPrice(tier("opus"), at)).toEqual({ credits: 40, promo: false });
+      expect(resolveNovelAdvisorTierPrice(tier("opus"), at)).toEqual({ credits: 100, promo: false });
       expect(resolveNovelAdvisorTierPrice(tier("glm54"), at)).toEqual({ credits: 10, promo: false });
       expect(resolveNovelAdvisorTierPrice(tier("hydrogen"), at)).toEqual({ credits: 5, promo: false });
     }

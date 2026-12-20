@@ -2,7 +2,7 @@
  * 小说工作台 · 各环节价格（积分），前台显示与服务端扣费同读这一处。
  *
  * 口径（只用站长已定的数字，不另起一套）：
- * - 每次调用创作服务按档位收费：卓越 40 / 优秀 10 / 完美 5（2026-12-20 站长裁定换线路，价格不变；卓越特价已过期），
+ * - 每次调用创作服务按档位收费：卓越 100 / 优秀 10 / 完美 5（2026-12-20 站长裁定换线路，卓越由 40 上调到 100、目标毛利约 70%；卓越特价已过期），
  *   真源 NOVEL_ADVISOR_TIER_OPTIONS + resolveNovelAdvisorTierPrice。「自动」按优秀档计。
  * - 降档收费（2026-12-20 裁定 4a）：按「实际成功的那一档」收，且不高于所选档——选卓越而由 GLM 5.4 成功收 10、由 Hydrogen 成功收 5；
  *   选便宜档而落到别档，按所选档与实际档取低。请求进入时按所选档预检余额，成功后按实际档结算（novelStepCredits 的 actual 参数）。
@@ -33,7 +33,7 @@ export function novelLaneCredits(preference: Preference, now: Date | number = Da
 
 /**
  * 按实际成功的线路结算（裁定 4a）：实际档价与所选档价取低；实际线路未知（未记录）时按所选档。
- * 例：选卓越（40）由 GLM 5.4 成功 → 10；由 Hydrogen 成功 → 5；选完美（5）落到 GLM 5.4 → 仍 5。
+ * 例：选卓越（100）由 GLM 5.4 成功 → 10；由 Hydrogen 成功 → 5；选完美（5）落到 GLM 5.4 → 仍 5。
  */
 export function novelChargedLaneCredits(selected: Preference, actual: NovelLane | undefined, now: Date | number = Date.now()) {
   const chosen = novelLaneCredits(selected, now);

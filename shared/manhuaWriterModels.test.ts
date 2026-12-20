@@ -14,18 +14,18 @@ it("新扩写报价至少三集且可增加；旧两集稿不修改", () => {
   expect(manhuaWriterExpansionQuote(6)).toEqual({episodes:6,credits:36});
 });
 
-it("2026-12-20 换线路：线路一 GLM 5.4 / 线路二 Hydrogen 每集 6，线路三 Opus 每集 25；旧值迁移；中性叫法", async () => {
+it("2026-12-20 换线路：线路一 GLM 5.4 / 线路二 Hydrogen 每集 6，线路三 Opus 每集 80（12-20 由 25 上调）；旧值迁移；中性叫法", async () => {
   const m = await import("./manhuaWriterModels");
   expect(MANHUA_WRITER_MODELS.map(x => [x.id, x.label])).toEqual([["glm54", "线路一"], ["hydrogen", "线路二"], ["opus", "线路三"]]);
   expect(m.manhuaWriterModelLabel("opus")).toBe("线路三");
   expect(m.manhuaWriterModelLabel("carbon")).toBe("线路三");
   expect(m.manhuaWriterModelLabel("deepseek")).toBe("线路二");
-  expect(m.MANHUA_WRITER_OPUS_EPISODE_CREDITS).toBe(25);
-  expect(m.MANHUA_WRITER_CARBON_EPISODE_CREDITS).toBe(25);
-  expect([m.manhuaWriterEpisodeCredits("opus"), m.manhuaWriterEpisodeCredits("glm54"), m.manhuaWriterEpisodeCredits("hydrogen")]).toEqual([25, 6, 6]);
-  expect(m.manhuaWriterEpisodeCredits("carbon")).toBe(25);
-  expect(manhuaWriterExpansionQuote(3, 0, "opus")).toEqual({ episodes: 3, credits: 75 });
-  expect(manhuaWriterExpansionQuote(6, 5, "opus")).toEqual({ episodes: 2, credits: 50 });
+  expect(m.MANHUA_WRITER_OPUS_EPISODE_CREDITS).toBe(80);
+  expect(m.MANHUA_WRITER_CARBON_EPISODE_CREDITS).toBe(80);
+  expect([m.manhuaWriterEpisodeCredits("opus"), m.manhuaWriterEpisodeCredits("glm54"), m.manhuaWriterEpisodeCredits("hydrogen")]).toEqual([80, 6, 6]);
+  expect(m.manhuaWriterEpisodeCredits("carbon")).toBe(80);
+  expect(manhuaWriterExpansionQuote(3, 0, "opus")).toEqual({ episodes: 3, credits: 240 });
+  expect(manhuaWriterExpansionQuote(6, 5, "opus")).toEqual({ episodes: 2, credits: 160 });
   expect(manhuaWriterExpansionQuote(3, 0, "hydrogen")).toEqual({ episodes: 3, credits: 18 });
   expect(m.manhuaWriterModelSchema.parse("carbon")).toBe("opus");
   expect(m.manhuaWriterModelSchema.parse("glm")).toBe("glm54");
@@ -40,14 +40,14 @@ it("2026-12-20 换线路：线路一 GLM 5.4 / 线路二 Hydrogen 每集 6，线
   expect(Object.values(m.MANHUA_WRITER_MODEL_HINTS).join("")).not.toMatch(/gemini|carbon|glm|deepseek|evolink|vertex|claude|opus|hydrogen|anthropic/i);
 });
 
-it("降档按实际成功的线路收（裁定 4a）：选线路三由 GLM 5.4 / Hydrogen 成功每集 6；选便宜档落到线路三也不多收", async () => {
+it("降档按实际成功的线路收（裁定 4a）：选线路三（80）由 GLM 5.4 / Hydrogen 成功每集 6；选便宜档落到线路三也不多收", async () => {
   const m = await import("./manhuaWriterModels");
-  expect(m.manhuaWriterChargedEpisodeCredits("opus", "opus")).toBe(25);
+  expect(m.manhuaWriterChargedEpisodeCredits("opus", "opus")).toBe(80);
   expect(m.manhuaWriterChargedEpisodeCredits("opus", "glm54")).toBe(6);
   expect(m.manhuaWriterChargedEpisodeCredits("opus", "hydrogen")).toBe(6);
   expect(m.manhuaWriterChargedEpisodeCredits("glm54", "hydrogen")).toBe(6);
   expect(m.manhuaWriterChargedEpisodeCredits("hydrogen", "opus")).toBe(6);
-  expect(m.manhuaWriterChargedEpisodeCredits("opus")).toBe(25);
+  expect(m.manhuaWriterChargedEpisodeCredits("opus")).toBe(80);
   expect(manhuaWriterExpansionQuote(3, 0, "opus", "glm54")).toEqual({ episodes: 3, credits: 18 });
   expect(manhuaWriterExpansionQuote(3, 0, "opus", "hydrogen")).toEqual({ episodes: 3, credits: 18 });
   // 多次调用：取已用到的最高档

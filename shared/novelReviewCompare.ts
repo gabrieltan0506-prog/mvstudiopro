@@ -34,7 +34,7 @@ const laneOrder = (lane: NovelReviewLane) => NOVEL_REVIEW_LANES.indexOf(lane);
 /**
  * 对比审稿价格（积分 / 每条线路一次审稿，报价用）：与创作顾问档位同一真源
  * （NOVEL_ADVISOR_TIER_OPTIONS，经 resolveNovelAdvisorTierPrice 读取）：
- * 线路一（优秀）10、线路二（完美）5、线路三（卓越）40。实际扣费按各条审稿请求实际成功的线路结算（不高于此报价）。
+ * 线路一（优秀）10、线路二（完美）5、线路三（卓越）100。实际扣费按各条审稿请求实际成功的线路结算（不高于此报价）。
  */
 export function novelReviewLaneCredits(lane: NovelReviewLane | string, now: Date | number = Date.now()) {
   const migrated = migrateNovelModelPreference(lane);

@@ -160,17 +160,17 @@ it("2026-12-20 降档按实际成功的线路收（裁定 4a）：审稿 / 改�
   memory.tiers = { review: "glm54", revise: "hydrogen" };
   await runNovelWorkspaceTest(1, opus);
   expect(memory.charges).toEqual([{ amount: 15, chargeKey: "novel-step:1:55555555-5555-4555-8555-555555555555" }]);
-  expect(memory.row.output.stepBilling).toMatchObject({ price: 15, selectedPrice: 80, actualLanes: { review: "glm54", revise: "hydrogen" } });
+  expect(memory.row.output.stepBilling).toMatchObject({ price: 15, selectedPrice: 200, actualLanes: { review: "glm54", revise: "hydrogen" } });
   // 重放：按记录的价格与同 chargeKey 幂等补扣，不重新调模型
   await runNovelWorkspaceTest(1, opus);
   expect(memory.calls).toHaveLength(2);
   expect(memory.charges.map(c => c.amount)).toEqual([15, 15]);
   expect(new Set(memory.charges.map(c => c.chargeKey)).size).toBe(1);
 });
-it("选卓越且卓越成功收 40 + 40；旧值 carbon 照收并按卓越计；选完美落到卓越也只收完美价 5", async () => {
+it("选卓越且卓越成功收 100 + 100；旧值 carbon 照收并按卓越计；选完美落到卓越也只收完美价 5", async () => {
   memory.tiers = { review: "opus", revise: "opus" };
   await runNovelWorkspaceTest(1, novelTestInputSchema.parse({ ...input, requestId: "66666666-6666-4666-8666-666666666666", modelPreference: "carbon" }));
-  expect(memory.charges.at(-1)?.amount).toBe(80);
+  expect(memory.charges.at(-1)?.amount).toBe(200);
   memory.row = null;
   await runNovelWorkspaceTest(1, novelTestInputSchema.parse({ ...input, requestId: "77777777-7777-4777-8777-777777777777", modelPreference: "hydrogen", reviseMode: "review_only" }));
   expect(memory.charges.at(-1)?.amount).toBe(5);

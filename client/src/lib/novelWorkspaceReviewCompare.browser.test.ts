@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import puppeteer, { type Browser, type Page } from "puppeteer";
 import path from "node:path";
 import { REVISE_ORIGINAL } from "@shared/novelRevise.fixture";
+import { novelReviewCompareCredits } from "@shared/novelReviewCompare";
 
 const scores = (n: number, logic: number) => ({ 紧凑度: n, 逻辑: logic, 精彩度: n, 反转: n, 情绪高潮: n, 冲突: n, 伏笔: n });
 const laneOutcome = (review: object, model: string) =>
@@ -71,9 +72,10 @@ beforeAll(async () => {
       loader: "tsx",
       contents: `import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import{NovelReviewComparePanel,NovelReviewCompareStart}from'./client/src/components/canvas/NovelReviewCompare';
+import{novelReviewCompareCredits}from'./shared/novelReviewCompare';
 const f=globalThis.fx={revise:[],retry:[],started:0,lanes:null};
 function App(){const[text,setText]=useState(${JSON.stringify(REVISE_ORIGINAL)});const[lanes,setLanes]=useState(['glm54','hydrogen']);f.setText=setText;f.lanes=lanes;
-return <div><NovelReviewCompareStart chapterIndex={3} selected={lanes} credits={lanes.reduce((s,l)=>s+(l==='opus'?40:l==='glm54'?10:5),0)} disabled={false} minLanes={2} onChange={setLanes} onStart={()=>f.started++} onCancel={()=>{}}/>
+return <div><NovelReviewCompareStart chapterIndex={3} selected={lanes} credits={novelReviewCompareCredits(lanes)} disabled={false} minLanes={2} onChange={setLanes} onStart={()=>f.started++} onCancel={()=>{}}/>
 <NovelReviewComparePanel entry={${JSON.stringify(ENTRY)}} currentText={text} disabled={false} rewriteLabel="线路二" onRetry={l=>f.retry.push(l)} onRevise={(o,a)=>f.revise.push({o,a})}/></div>}
 createRoot(document.getElementById('root')).render(<App/>);`,
     },
@@ -177,7 +179,7 @@ it("勾选后「按所选意见改稿」回调综合意见；「只用这条线�
     await p.evaluate(() => Array.from(document.querySelectorAll("button")).find(b => b.textContent === "开始对比")!.disabled)
   ).toBe(true);
   await tick(p, "对比线路三");
-  expect(await p.evaluate(() => document.body.textContent)).toContain("合计参考价 50 积分");
+  expect(await p.evaluate(() => document.body.textContent)).toContain(`合计参考价 ${novelReviewCompareCredits(["glm54", "opus"])} 积分`);
   await clickText(p, "开始对比");
   expect((await fx(p)).started).toBe(1);
   // 正文改过：意见对不上原文，改稿按钮全部不可用

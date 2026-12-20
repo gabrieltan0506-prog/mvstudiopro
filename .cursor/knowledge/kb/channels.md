@@ -53,7 +53,7 @@
 | `geminiCarbon` | Carbon 共用调用层缺省（1111） | `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否；**缺省非 Flash，属贵档，只在用户主动选择时调用** |
 | `manhuaDeepReadUpgrade` | 模板学习·整集精读升级档（替换 Argon，车道 `-g4c`） | `MANHUA_DEEP_READ_UPGRADE_MODEL` → `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否；贵档，只在用户主动选择时调用 |
 | `musicMvDeepCompose` | MV 顾问·深度编排（整片 compose + 逐窗节拍） | `MV_DEEP_COMPOSE_MODEL` → `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否；贵档，只在用户主动选择时调用 |
-| `novelWriterCarbon` | 小说改编 / 连载扩写「线路三」 | `NOVEL_WRITER_CARBON_MODEL` → `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否；贵档，只在用户主动选择时调用 |
+| `novelWriterCarbon` | （已停用）原小说改编 / 连载扩写「线路三」；2026-12-20 起小说不再读此领域，线路三改为 Opus 5.5 官方 API（见下「小说三档」） | `NOVEL_WRITER_CARBON_MODEL` → `GEMINI_CARBON_MODEL` | `gemini-4-carbon`（领域） | 否 |
 | `enterpriseAgent` | 企业智能体问答（Gemini API key） | `ENTERPRISE_AGENT_GEMINI_MODEL` | `gemini-4-neon`（领域；12-17 前写死 3 Pro Preview） | 否 |
 | `vertexProText` | Vertex 高档文本 `vertexGemini31ProGlobal` 调用方未给模型时（首页智能向导；系统提示 / 用户分离的生图英文化函数无调用方） | `VERTEX_GEMINI_31_PRO_MODEL` → `VERTEX_GEMINI_MODEL` | `gemini-4-neon`（领域；12-17 前写死 3.1 Pro Preview） | 否 |
 | `mascotCare` | 吉祥物情绪关怀短文案（Gemini API key） | `GEMINI_MASCOT_CARE_MODEL` → `GEMINI_DASHBOARD_TRAFFIC_MODEL` | `gemini-4-hydrogen`（全局；12-17 前写死 2.5 Flash） | 否 |
@@ -81,7 +81,14 @@
 - 价格：首发到 11-30 输入 $2 / 输出 $10 每百万 token，12-01 起 $4 / $20；输出含思考 token；上下文约 105 万。常量真源 `shared/geminiCarbon.ts`。
 - 共用调用层 `server/services/geminiCarbonCall.ts`：通道顺序 `GEMINI_CARBON_CHANNEL_ORDER`（缺省 `evolink,gemini_api,vertex`），单通道文字类缺省超时 5 分钟、输出上限 65536；超时 / 断线 / HTTP / 错误包 / 空回 / MAX_TOKENS / 拦截 / 写坏（同通道带原因修复一次）都切下一通道；429 同通道退避 2s/5s/10s（同 `GEMINI_TWO_HOP_RATE_LIMIT_BACKOFF_MS`）；每发 request/raw/decoded/parsed/rejected 永久证据，用量（输入/输出/思考）入证据与日志。带媒体请求不走 Gemini API（需 Files API，不做）。
 - 模板学习 Carbon 车道读原生视频：`MANHUA_DEEP_READ_CARBON_ROUTES`（缺省 `evolink,vertex`，不含 Gemini API）；Vertex 复测通过可设 `vertex,evolink`。升级重读缺省不改（同首读模型）；要让五发不过的分片升级到 Carbon，设 `MANHUA_DEEP_READ_ESCALATION_MODEL=gemini-4-carbon`（所有失败段都会走贵档）。
-- 用户入口（全部默认不选）：模板学习面板「整集精读升级档」、MV 顾问「深度编排」（全部通道失败回落原三跳并标注）、小说改编 / 连载扩写「线路三」（失败不换线、不扣点）。
+- 用户入口（全部默认不选）：模板学习面板「整集精读升级档」、MV 顾问「深度编排」（全部通道失败回落原三跳并标注）。小说「线路三」1111–1219 曾走 Carbon，2026-12-20 起已换成 Opus 5.5（见下）。
+
+## 小说三档（2026-12-20 站长裁定）
+- 共用调用层 `server/services/manhuaNovelAdaptationRun.ts` 的 `callNovelStage`（小说工作台 + 画布编剧室小说改编 / 连载扩写 / 其他文字步骤）。偏好值 `opus` / `glm54` / `hydrogen` / `auto`（按 glm54）；旧值 carbon → opus、glm → glm54、deepseek → hydrogen 入口迁移。
+- 跳序：卓越 Opus 5.5（官方 Messages API，`server/services/claudeOpusCall.ts`）→ GLM 5.4 EvoLink `glm-5.4` → OpenRouter `z-ai/glm-5.4`（锁 Z.AI）→ Hydrogen（Vertex 单跳，不走 OpenRouter）；优秀 GLM 5.4 两路 → Hydrogen；完美 Hydrogen → GLM 5.4 两路。
+- 换下一跳：明确拒绝（HTTP 非 2xx，408 / 504 除外；无输出的流内错误帧；Opus 拒答）或写坏（截断、空回、内容拦截、校验不过）；未决（超时、断线、缺结束帧、已有输出后的错误帧）与证据写入失败不重投。
+- 证据：Opus / Hydrogen 每跳 request / raw / parsed 永久落档（raw 先于解析）；工作台前缀 `novel-workspace-evidence/user-<id>/<requestId>/tiers`（旧 `/carbon` 前缀只读）。
+- 输出上限：GLM 5.4 65536（reasoning_effort=high）、Opus 64000（effort high）、Hydrogen 65536（thinkingLevel HIGH）。前台只露档位名 / 线路名。
 
 ## 视频
 - **Seedance 2.5 三通道路由拍板（用户 2026-08-13 口径）**：
