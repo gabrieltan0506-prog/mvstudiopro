@@ -13,6 +13,7 @@ import { KNOWLEDGE_RESEARCH_MARKER } from "../../shared/knowledgeResearch";
 import { loadKnowledgePublication, readKnowledgeImage } from "./knowledgePublicationAdvisor";
 import { resolveRegisteredPostProdMediaSource, loadSucceededJobOutputSources } from "./postProdMediaSource";
 import { invokeKnowledgePublicationRoutes, type KnowledgeModelRequest } from "./knowledgePublicationRoutes";
+import { knowledgeLayoutExecutionFamily, knowledgeNewTierFamily } from "../../shared/knowledgePublicationParallel";
 import { downloadGcsObjectVersioned, getGcsBucketName, uploadBufferToGcs } from "./gcs";
 
 export function knowledgeConversationInput(doc: EditableLayout, context: KnowledgePublicationContext, bookLayout?: KnowledgeBookLayoutInput) {
@@ -116,8 +117,14 @@ export async function reviewKnowledgeConversation(owner:number,context:Knowledge
   if (book) return reviewKnowledgeLayoutBatches(doc,context,book,input,prefix,fingerprint,deps);
   const images=[];
   for(const id of input.conversation.selectedImagePageIds){const uri=doc.pages.find(p=>p.id===id)!.imageUrl;const info=await deps.image(uri);images.push({fileUri:uri,mimeType:info.mimeType});await deps.save(`${prefix}/image-${id}.json`,{uri,sha256:info.sha256,width:info.width,height:info.height});}
-  const request=buildKnowledgeConversationRequest(doc,context,images,book);
-  await deps.save(`${prefix}/input.json`,{fingerprint,request});
+  const built=buildKnowledgeConversationRequest(doc,context,images,book);
+  // 对话顾问问答按稿件档位（12-20：卓越稿走 Opus 5.5 → GLM 5.4 → Hydrogen；联网仍只走 Hydrogen）；只对新档位稿加。
+  // 已存 input.json 的原请求照原样重放，不改在途回执身份。
+  const tierFamily=knowledgeNewTierFamily(doc.publication?.parallel?.family);
+  if(tierFamily)built.executionFamily=tierFamily;
+  const previousInput=await deps.read(`${prefix}/input.json`);
+  const request:KnowledgeModelRequest=previousInput?.fingerprint===fingerprint&&previousInput.request?previousInput.request:built;
+  if(request===built)await deps.save(`${prefix}/input.json`,{fingerprint,request});
   const raw=await deps.post(request,{prefix,read:deps.read,save:deps.save});
   await deps.save(`${prefix}/raw.json`,raw);
   const envelope=JSON.parse(raw.text),answer=knowledgeConversationAnswerSchema.parse(JSON.parse(envelope.candidates[0].content.parts[0].text));
@@ -167,10 +174,10 @@ async function reviewKnowledgeLayoutBatches(
         // 排版首发通道与统稿错开（见 knowledgeLayoutBatchChannel）；新稿按 parallel.family 走 GLM 优先三跳。
         // 已存 input.json 的批次恢复时沿用原请求，不改旧回执身份。
         request.executionChannel=knowledgeLayoutBatchChannel(index);
-        if(doc.publication?.parallel?.family)request.executionFamily=doc.publication.parallel.family;
-        // 站长 12-10：整册排版可单独选模型（glm54 / hydrogen）；未选沿用稿件档位。
+        // 站长 12-10：整册排版可单独选模型（glm54 / hydrogen）；未选沿用稿件档位。12-20：卓越稿（opus55）排版固定标准 glm54，不走 Opus。
+        const layoutExecution=knowledgeLayoutExecutionFamily(doc.publication);
+        if(layoutExecution)request.executionFamily=layoutExecution;
         const layoutFamily=doc.publication?.layoutFamily;
-        if(layoutFamily)request.executionFamily=layoutFamily;
         // 展示正文同样服从生图前确定的篇幅预算，排版不得把已压缩的内文重新扩写。
         const pubSource=doc.publication?.source;
         if(pubSource?.detailLevel&&pubSource.reviewBatchMode==="ready-images"){
@@ -197,8 +204,10 @@ async function reviewKnowledgeLayoutBatches(
           let raw=await deps.read(`${batchPrefix}/raw.json`);
           // 恢复原请求时沿用原请求；只有站长改了排版模型才换模型序（未完成组按新模型新购，已完成组不动）。
           let send=previous?.request||request;
-          if(previous?.request&&layoutFamily&&previous.request.executionFamily!==layoutFamily){
-            send={...previous.request,executionFamily:layoutFamily};
+          // 已存请求若是 Opus 序（opus55），同样改为排版序（排版不走 Opus）。
+          const resend=layoutFamily ?? (previous?.request?.executionFamily==="opus55" ? layoutExecution : undefined);
+          if(previous?.request&&resend&&previous.request.executionFamily!==resend){
+            send={...previous.request,executionFamily:resend};
             await deps.save(`${batchPrefix}/input.json`,{identity,request:send,layoutFamilyChangedFrom:previous.request.executionFamily??null});
           }
           if(!raw){raw=await deps.post(send,{prefix:batchPrefix,read:deps.read,save:deps.save});await deps.save(`${batchPrefix}/raw.json`,raw);}

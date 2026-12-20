@@ -52,3 +52,28 @@ it('站长选排版模型：新批次按所选模型发送；恢复原请求时�
  expect(families).toEqual(['batch-1:hydrogen']);
  expect(f.data.get(Array.from(f.data.keys()).find(k=>k.endsWith('/batch-1/input.json'))!).layoutFamilyChangedFrom).toBe('glm54');
 });
+it('12-20 卓越稿排版不走 Opus：未单独选时按标准 glm54，计划路由没有任何 Opus 路由位；已存 Opus 序的原请求改发标准序',async()=>{
+ const {knowledgePlannedRoutes}=await import('./knowledgePublicationRoutes');
+ const f=fixture('full');(f.doc.publication as any).parallel={channels:{},completed:[],family:'opus55'};
+ let failOnce=true;const sent:any[]=[];
+ const post=vi.fn(async(request:any,scope:any)=>{sent.push({batch:scope.prefix.split('/').pop(),request});
+  if(scope.prefix.endsWith('/batch-1')&&failOnce){failOnce=false;throw Error('测试用失败');}
+  return {status:200,text:JSON.stringify({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(f.answer(request))}]}}]})};});
+ await expect(reviewKnowledgeConversation(7,f.ctx,{...f.deps,post})).rejects.toThrow('测试用失败');
+ expect(sent.length).toBeGreaterThan(0);
+ for(const {request} of sent){
+  expect(request.executionFamily).toBe('glm54');
+  expect(knowledgePlannedRoutes(request).some(route=>/opus|anthropic/.test(route.id)||route.channel==='anthropic')).toBe(false);
+ }
+ // 模拟旧版已存的 Opus 序原请求：恢复时改发标准序，不打 Opus。
+ const key=Array.from(f.data.keys()).find(k=>k.endsWith('/batch-1/input.json'))!;
+ const saved=f.data.get(key);f.data.set(key,{...saved,request:{...saved.request,executionFamily:'opus55'}});
+ sent.length=0;
+ await reviewKnowledgeConversation(7,f.ctx,{...f.deps,post});
+ expect(sent.map(s=>`${s.batch}:${s.request.executionFamily}`)).toEqual(['batch-1:glm54']);
+ expect(f.data.get(key).layoutFamilyChangedFrom).toBe('opus55');
+ // 站长单独选优良：卓越稿排版按优良。
+ (f.doc.publication as any).layoutFamily='hydrogen';
+ const {knowledgeLayoutExecutionFamily}=await import('../../shared/knowledgePublicationParallel');
+ expect(knowledgeLayoutExecutionFamily(f.doc.publication as any)).toBe('hydrogen');
+});

@@ -49,3 +49,27 @@ it("单章渲染保留全册编号和原稿，作者审校疑点不写入读者�
  const review={pages:f.doc.pages.map(p=>({...p,cautions:[{message:"保留的提示",evidence:"原文证据"}]}))} as any;
  const html=knowledgePublicationChapter(f.doc,review,1,"");expect(html).toContain('<span>02</span>');expect(html).toContain("最末尾不可丢失");expect(html).not.toContain("保留的提示");expect(review.pages[1].cautions[0].message).toBe("保留的提示");
 });
+it("12-20 对话顾问问答按稿件档位：卓越稿走 Opus 序（联网仍只走 Hydrogen）；已存原请求照原样重放",async()=>{
+ const {knowledgePlannedRoutes}=await import("./knowledgePublicationRoutes");
+ const f=fixture();(f.doc.publication as any).parallel={channels:{},completed:[],family:"opus55"};
+ const storage=new Map<string,any>(),sent:any[]=[];
+ const post=vi.fn(async(request:any)=>{sent.push(request);return {status:200,text:JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(f.answer)}]}}]})};});
+ const deps={load:async()=>f.doc as any,post,read:async(k:string)=>storage.get(k),save:async(k:string,v:any)=>{storage.set(k,v)}};
+ await reviewKnowledgeConversation(7,f.ctx,deps);
+ expect(sent[0].executionFamily).toBe("opus55");
+ expect(knowledgePlannedRoutes(sent[0])[0].id).toBe("opus55-anthropic");
+ expect(knowledgePlannedRoutes({...sent[0],researchOnly:true}).map((r:any)=>r.id)).toEqual(["hydrogen-vertex"]);
+ // 旧稿（无新档位）不加模型序，请求身份不变。
+ const g=fixture(),gs=new Map<string,any>(),gsent:any[]=[];
+ await reviewKnowledgeConversation(7,g.ctx,{load:async()=>g.doc as any,post:vi.fn(async(r:any)=>{gsent.push(r);return {status:200,text:JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(g.answer)}]}}]})};}),read:async(k:string)=>gs.get(k),save:async(k:string,v:any)=>{gs.set(k,v)}});
+ expect(gsent[0].executionFamily).toBeUndefined();
+ // 已存原请求（如旧版无模型序）：照原样重放。
+ const h=fixture();(h.doc.publication as any).parallel={channels:{},completed:[],family:"opus55"};
+ const hs=new Map<string,any>(),hsent:any[]=[];
+ const original=buildKnowledgeConversationRequest(h.doc,h.ctx);
+ const {createHash}=await import("node:crypto");
+ const fingerprint=createHash("sha256").update(JSON.stringify(knowledgeConversationInput(h.doc,h.ctx))).digest("hex");
+ hs.set(`knowledge-publications/user-7/${h.doc.id}/conversation/${id}/input.json`,{fingerprint,request:original});
+ await reviewKnowledgeConversation(7,h.ctx,{load:async()=>h.doc as any,post:vi.fn(async(r:any)=>{hsent.push(r);return {status:200,text:JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify(h.answer)}]}}]})};}),read:async(k:string)=>hs.get(k),save:async(k:string,v:any)=>{hs.set(k,v)}});
+ expect(hsent[0].executionFamily).toBeUndefined();
+});

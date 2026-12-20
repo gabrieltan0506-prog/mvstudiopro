@@ -1,4 +1,4 @@
-import { knowledgeNewTierFamily, knowledgeTierExecutionFamily } from "@shared/knowledgePublicationParallel";
+import { knowledgeLayoutExecutionFamily, knowledgeTierExecutionFamily } from "@shared/knowledgePublicationParallel";
 import {KNOWLEDGE_INTERIOR_PRICE_COPY} from "@shared/knowledgePublicationPricing";
 import {knowledgeConversationAnswerSchema} from "@shared/knowledgeConversation";
 import type {KnowledgeSupplementSelection} from "@shared/knowledgeSupplement";
@@ -584,16 +584,15 @@ export default function KnowledgePublicationPanel({
     }
   },[autoPreparePresentation,autoStartToken,doc.id,doc.publication?.synchronizedStarted,doc.publication?.presentationRequest?.id]);
   // 整册排版模型（站长 12-10）：只记在稿件上，下次排版请求（含恢复原请求的未完成组）按此模型发送；已完成组不重跑。
-  // 12-20：卓越档稿（parallel.family=opus55）多一个「沿用稿件档位」选项＝清掉 layoutFamily，排版按稿件档位走；layoutFamily 本身仍只收 glm54 / hydrogen。
+  // 12-20：排版只用标准 / 优良（站长：排版不是高技术含量的活）；卓越稿未单独选时按标准排版，选单只有标准 / 优良。
   // 前台零技术泄漏：选项与提示只写档位名，不写模型名。
-  const chooseLayoutFamily = async (family: "glm54" | "hydrogen" | undefined) => {
+  const chooseLayoutFamily = async (family: "glm54" | "hydrogen") => {
     if(active.current)return;
     locked(true);
     try {
       const current=latest.current;
-      const {layoutFamily:_previous,...rest}=current.publication!;
-      await save({...current,publication:family?{...rest,layoutFamily:family}:rest,updatedAt:new Date().toISOString()});
-      setError("");setMessage(`整册排版已改为${family==="hydrogen"?"优良档（暂不可用时自动改用标准档）":family==="glm54"?"标准档":"沿用稿件档位（卓越档）"}，已完成的排版组不重跑。`);
+      await save({...current,publication:{...current.publication!,layoutFamily:family},updatedAt:new Date().toISOString()});
+      setError("");setMessage(`整册排版已改为${family==="hydrogen"?"优良档（暂不可用时自动改用标准档）":"标准档"}，已完成的排版组不重跑。`);
     }catch(e){setError(e instanceof Error?e.message:"排版模型保存失败，请重试。");}finally{locked(false);}
   };
   const savePlanRevision = async () => {
@@ -893,11 +892,10 @@ export default function KnowledgePublicationPanel({
         <>
           {!pub.layoutConversationId&&<label className="flex flex-wrap items-center gap-2 text-sm">整册排版模型
             <select aria-label="整册排版模型" className="rounded-md border border-white/20 bg-black/30 px-2 py-1" disabled={busy}
-              value={pub.layoutFamily??knowledgeNewTierFamily(pub.parallel?.family)??"glm54"}
-              onChange={e=>void chooseLayoutFamily(e.target.value==="hydrogen"?"hydrogen":e.target.value==="opus55"?undefined:"glm54")}>
+              value={knowledgeLayoutExecutionFamily(pub)==="hydrogen"?"hydrogen":"glm54"}
+              onChange={e=>void chooseLayoutFamily(e.target.value==="hydrogen"?"hydrogen":"glm54")}>
               <option value="glm54">标准</option>
               <option value="hydrogen">优良（暂不可用时自动改用标准）</option>
-              {knowledgeNewTierFamily(pub.parallel?.family)==="opus55"&&<option value="opus55">卓越（沿用稿件档位）</option>}
             </select>
           </label>}
           {pub.automaticLayout&&!pub.layoutConversationId&&<button className={button} disabled={busy} onClick={()=>void run()}>恢复整册自动排版（沿用原请求）</button>}
