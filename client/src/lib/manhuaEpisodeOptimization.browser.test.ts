@@ -41,7 +41,7 @@ it('刷新遇到原请求失败只取回状态，明确点击才继续原请求�
  await page.evaluate(p=>{const f=(globalThis as any).fixture;f.history=[{requestId:p.requestId,status:'failed',phase:'failed',error:'第二集连接中断',candidates:[],completedEpisodes:1,result:null}];f.listeners.forEach((l:any)=>l());},pending);
  await page.waitForFunction(()=>document.body.textContent?.includes('仅继续未完成集'));expect(await page.evaluate(()=>(globalThis as any).fixture.calls.length)).toBe(0);
  await page.evaluate(()=>{Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='仅继续未完成集')!.click();});await page.waitForSelector('[aria-label="组合优化整集正文"]');
- expect(await page.evaluate(()=>(globalThis as any).fixture.calls)).toEqual([{...pending,resume:true}]);expect(await page.evaluate(()=>(globalThis as any).fixture.applied.length)).toBe(0);await page.close();
+ expect(await page.evaluate(()=>(globalThis as any).fixture.calls)).toEqual([{...pending,model:'glm54',resume:true}]);// 12-20 换线路：存档里的旧线路值 glm 续跑时迁成 glm54expect(await page.evaluate(()=>(globalThis as any).fixture.applied.length)).toBe(0);await page.close();
 },20000);
 it('UI换模型会发新试写而非冒用旧稿，刷新保留模型身份与共享次数',async()=>{
  const page=await browser.newPage();await page.setRequestInterception(true);page.on('request',r=>r.isNavigationRequest()?void r.respond({status:200,contentType:'text/html',body:'<div id="root"></div>'}):void r.abort());await page.goto('http://localhost:41831/');await page.addScriptTag({content:bundle});await page.waitForSelector('[aria-label="选集与模板组合优化"]');

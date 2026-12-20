@@ -33,6 +33,7 @@ import {
 import {
   KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
   KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
+  KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55,
   resolveKnowledgeCardDistillModel,
   preserveStoredKnowledgeCardModel,
   type KnowledgeCardDistillModelId,
@@ -40,6 +41,8 @@ import {
 import { GLM_53_FLASHX_EVOLINK_MODEL, GLM_53_FLASHX_OPENROUTER_MODEL, GLM_54_EVOLINK_MODEL, GLM_54_OPENROUTER_MODEL, OPENROUTER_GLM_PROVIDER_LOCK, glm53ReasoningEffort } from "./glmModels.js";
 import { callKnowledgeVertexGeminiChain, knowledgeHydrogenConfigured, KNOWLEDGE_HYDROGEN_MAX_OUTPUT_TOKENS, type KnowledgeHydrogenPart } from "./knowledgeVertexHydrogen.js";
 import { assertSseContentSafety, isSseContentSafetyError, isSseIncompleteStreamError, isSseResponse, readGlmSseStream } from "./sseChatStream.js";
+import { claudeOpusConfigured, CLAUDE_OPUS_MAX_OUTPUT_TOKENS } from "./claudeOpusCall.js";
+import { callKnowledgeOpusHop } from "./knowledgeClaudeOpusHop.js";
 import {
   KNOWLEDGE_CARD_DEEPSEEK_FIRST_ORDER,
   KNOWLEDGE_CARD_GLM_FIRST_ORDER,
@@ -169,6 +172,21 @@ const DISTILL_PROFILES: Record<KnowledgeCardDistillModelId, KnowledgeCardDistill
   // GLM 5.3 Flash（0911 起的轻量档参数）：100 万上下文、原生视觉，段切与并发按 DeepSeek 同口径；
   // 便宜档保留「写满」倾向：节内条数比 DeepSeek 抬 1 条，别把一节压成两条干标题
   [KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN]: {
+    chunkThreshold: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_THRESHOLD", 24_000, 6_000, 60_000),
+    chunkChars: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_CHARS", 24_000, 4_000, 48_000),
+    concurrency: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CONCURRENCY", 4, 1, 8),
+    // GLM 5.3 恒开思考关不掉，档位只有 low/high/max 真正生效：用户令 high
+    effortChunk: envStr("KNOWLEDGE_CARD_DISTILL_GLM_EFFORT_CHUNK", "high"),
+    effortFinal: envStr("KNOWLEDGE_CARD_DISTILL_GLM_EFFORT_FINAL", "high"),
+    requestTimeoutMs: envNum("KNOWLEDGE_CARD_DISTILL_GLM_TIMEOUT_MS", 240_000, 60_000, 480_000),
+    // 2026-10-13：每段隔 20 秒重试 4 次
+    chunkRetries: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_RETRIES", KNOWLEDGE_CARD_CHAIN_RETRY_ROUNDS, 0, 4),
+    minSectionsPerChunk: envNum("KNOWLEDGE_CARD_DISTILL_GLM_MIN_SECTIONS", 3, 2, 24),
+    refineMaxChars: envNum("KNOWLEDGE_CARD_DISTILL_GLM_REFINE_MAX_CHARS", 48_000, 0, 200_000),
+    bulletsPerSection: { min: 3, max: 5 },
+  },
+  // 卓越档（Opus 5.5，站长 12-20）：只决定统稿 / 派生 / 审校 / 顾问；分段读档仍固定 FlashX → GLM 5.4，故段切参数与另两档相同。
+  [KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55]: {
     chunkThreshold: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_THRESHOLD", 24_000, 6_000, 60_000),
     chunkChars: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CHUNK_CHARS", 24_000, 4_000, 48_000),
     concurrency: envNum("KNOWLEDGE_CARD_DISTILL_GLM_CONCURRENCY", 4, 1, 8),
@@ -735,12 +753,15 @@ function distillRefineTimeoutMs(_modelName: KnowledgeCardDistillModelId): number
 
 export const KNOWLEDGE_CARD_REFINE_TIMEOUT_MS = 10 * 60_000;
 
-/** 统稿按档位：标准 GLM 5.4（EvoLink→OpenRouter）；优良 Hydrogen@Vertex，失败落 GLM 5.4 */
+/** 统稿按档位：标准 GLM 5.4（EvoLink→OpenRouter）；优良 Hydrogen@Vertex，失败落 GLM 5.4；卓越 Opus 5.5@官方 → GLM 5.4 → Hydrogen@Vertex */
 export function knowledgeCardRefineChain(modelName: KnowledgeCardDistillModelId | string | null | undefined): DistillChainStep[] {
+  const resolved = resolveKnowledgeCardDistillModel(modelName);
   return filterDistillSteps(
-    resolveKnowledgeCardDistillModel(modelName) === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN
-      ? KNOWLEDGE_CARD_REFINE_PREMIUM_ORDER
-      : KNOWLEDGE_CARD_REFINE_STANDARD_ORDER,
+    resolved === KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55
+      ? KNOWLEDGE_CARD_REFINE_EXCELLENT_ORDER
+      : resolved === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN
+        ? KNOWLEDGE_CARD_REFINE_PREMIUM_ORDER
+        : KNOWLEDGE_CARD_REFINE_STANDARD_ORDER,
   );
 }
 
@@ -803,7 +824,8 @@ function buildDistillUserContent(params: {
 
 type DistillGateway = KnowledgeCardGatewayStep["gateway"] | "openai_official";
 /**
- * 2026-12-09 站长裁定：glm=GLM 5.3 FlashX（分段读档主跳）；glm54=GLM 5.4；hydrogen=Gemini 4 Hydrogen（只走 Vertex）。
+ * 2026-12-09 站长裁定：glm=GLM 5.3 FlashX（分段读档主跳）；glm54=GLM 5.4；hydrogen=Gemini 4 Hydrogen（只走 Vertex）；
+ * 12-20 加 opus55=Claude Opus 5.5（只走 Anthropic 官方，卓越档统稿 / 派生）。
  * deepseek 只剩挑参考页在用。
  */
 export type DistillTier = KnowledgeCardGatewayStep["tier"];
@@ -828,11 +850,14 @@ function refineOrderForModel(modelName: string): DistillChainStep[] {
 }
 export const KNOWLEDGE_CARD_REFINE_STANDARD_ORDER: readonly DistillChainStep[] = refineOrderForModel(KNOWLEDGE_CARD_DISTILL_MODEL_GLM54);
 export const KNOWLEDGE_CARD_REFINE_PREMIUM_ORDER: readonly DistillChainStep[] = refineOrderForModel(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN);
+/** 卓越档：Opus 5.5@官方 → GLM 5.4（EvoLink → OpenRouter）→ Vertex Gemini 链（一跳） */
+export const KNOWLEDGE_CARD_REFINE_EXCELLENT_ORDER: readonly DistillChainStep[] = refineOrderForModel(KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55);
 function distillConfiguredGateways(): Record<KnowledgeCardGatewayStep["gateway"], boolean> {
   return {
     evolink: Boolean(getEvolinkApiKey()),
     openrouter: Boolean(getOpenRouterApiKey()),
     vertex: knowledgeHydrogenConfigured(),
+    anthropic: claudeOpusConfigured(),
   };
 }
 function filterDistillSteps(order: readonly DistillChainStep[]): DistillChainStep[] {
@@ -855,8 +880,8 @@ export function distillChainForPrimary(order: readonly DistillChainStep[], prima
 export type DistillGatewayStep = DistillChainStep;
 
 function gatewayLabel(g: DistillGateway, tier?: DistillTier): string {
-  const base = g === "evolink" ? "EvoLink" : g === "openai_official" ? "OpenAI 官方" : g === "openrouter" ? "OpenRouter" : "Vertex";
-  return tier ? `${base}(${tier === "glm" ? "GLM FlashX" : tier === "glm54" ? "GLM 5.4" : tier === "hydrogen" ? "Hydrogen" : tier === "neon" ? "Neon" : tier === "carbon" ? "Carbon" : "DeepSeek"})` : base;
+  const base = g === "evolink" ? "EvoLink" : g === "openai_official" ? "OpenAI 官方" : g === "openrouter" ? "OpenRouter" : g === "anthropic" ? "Anthropic 官方" : "Vertex";
+  return tier ? `${base}(${tier === "glm" ? "GLM FlashX" : tier === "glm54" ? "GLM 5.4" : tier === "hydrogen" ? "Hydrogen" : tier === "neon" ? "Neon" : tier === "carbon" ? "Carbon" : tier === "opus55" ? "Opus 5.5" : "DeepSeek"})` : base;
 }
 
 /**
@@ -864,6 +889,7 @@ function gatewayLabel(g: DistillGateway, tier?: DistillTier): string {
  * - EvoLink：有图走 api、纯文本走 direct（降 524）；DeepSeek 走 Vision 版真实 id，`thinking` 开 + 档位 high；
  * - OpenRouter：`reasoning.effort`，GLM / DeepSeek 各锁自营；
  * - Vertex：Gemini 链（见 invokeDistillViaHydrogen）；
+ * - Anthropic 官方：卓越档 Opus 5.5（见 invokeDistillViaOpus）；
  * - OpenAI 官方：仅历史 Sol 路径保留，档位表里已无 Sol。
  */
 async function invokeDistillViaGateway(params: {
@@ -941,6 +967,9 @@ async function invokeDistillViaGateway(params: {
       { role: "user", content: userContent },
     ],
   };
+  if (params.gateway === "anthropic" || tier === "opus55") {
+    return invokeDistillViaOpus(params, body);
+  }
   if (params.gateway === "vertex" || tier === "hydrogen" || tier === "neon" || tier === "carbon") {
     return invokeDistillViaHydrogen(params, body, hasImages);
   }
@@ -1140,6 +1169,49 @@ async function invokeDistillViaHydrogen(
     if (isKnowledgeCardCancelledError(err, params.abortSignal)) throw err;
     // Vertex 失败一律按可恢复处理，交给链落 GLM 5.4（不把上游原文拼进 message）
     console.warn(`[knowledgeCardDistill] Vertex Gemini 链（Hydrogen→Neon→Carbon）全失败，落 GLM 5.4：${String(err instanceof Error ? err.message : err).slice(0, 160)}`);
+    throw new Error(KNOWLEDGE_CARD_DISTILL_CAPACITY_MESSAGE);
+  } finally {
+    clearInterval(inflightBeat);
+  }
+}
+
+/**
+ * 卓越档统稿 / 派生一跳：Opus 5.5 官方（站长 12-20）。request / raw / parsed 在解析前永久落 GCS（见 knowledgeClaudeOpusHop）；
+ * 不发温度（Opus 不收）；JSON 模式只靠提示词约束；stop_reason=max_tokens 判截断失败。失败一律按可恢复处理，交给链落 GLM 5.4 → Hydrogen。
+ */
+async function invokeDistillViaOpus(
+  params: Parameters<typeof invokeDistillViaGateway>[0],
+  body: Record<string, unknown>,
+): Promise<string> {
+  const messages = body.messages as Array<{ role: string; content: unknown }>;
+  const system = String(messages[0]?.content || "");
+  const userContent = messages[1]?.content;
+  const user: Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail: "high" } }> = [];
+  for (const item of Array.isArray(userContent) ? userContent : [{ type: "text", text: String(userContent || "") }]) {
+    const entry = item as { type?: string; text?: string; image_url?: { url?: string } };
+    if (entry.type === "image_url" && entry.image_url?.url) user.push({ type: "image_url", image_url: { url: entry.image_url.url, detail: "high" } });
+    else if (typeof entry.text === "string" && entry.text) user.push({ type: "text", text: entry.text });
+  }
+  const effort = String(params.effort || "").toLowerCase();
+  const inflightBeat = setInterval(() => touchKnowledgeCardDistillActivity(), 60_000);
+  try {
+    const result = await callKnowledgeOpusHop({
+      area: "distill",
+      system,
+      user,
+      maxTokens: Math.min(params.maxTokens ?? DISTILL_MAX_TOKENS, CLAUDE_OPUS_MAX_OUTPUT_TOKENS),
+      effort: effort === "low" ? "low" : effort === "medium" ? "medium" : "high",
+      jsonOnly: params.jsonObject === true,
+      signal: params.abortSignal,
+      timeoutMs: distillFetchTimeoutMs(params.modelName, params.timeoutMs),
+    });
+    const out = result.text.trim();
+    if (!out || out.length < (params.minOutputChars ?? 20)) throw new Error(KNOWLEDGE_CARD_DISTILL_CAPACITY_MESSAGE);
+    return out;
+  } catch (err) {
+    if (isKnowledgeCardCancelledError(err, params.abortSignal)) throw err;
+    // Opus 失败（含截断、拒答、限流）一律交给链落 GLM 5.4 → Hydrogen（不把上游原文拼进 message）
+    console.warn(`[knowledgeCardDistill] Opus 5.5 失败，落 GLM 5.4：${String(err instanceof Error ? err.message : err).slice(0, 160)}`);
     throw new Error(KNOWLEDGE_CARD_DISTILL_CAPACITY_MESSAGE);
   } finally {
     clearInterval(inflightBeat);

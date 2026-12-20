@@ -152,11 +152,12 @@ describe("审稿改稿契约", () => {
       ...base, stage: "revise", reviseDraft: REVISE_ORIGINAL,
       modelPreference: "glm", reviewModelPreference: "carbon", rewriteModelPreference: "deepseek",
     });
-    expect(novelRevisePreference(both, "review")).toBe("carbon");
-    expect(novelRevisePreference(both, "revise")).toBe("deepseek");
+    // 旧值入口迁移：carbon → opus、deepseek → hydrogen、glm → glm54
+    expect(novelRevisePreference(both, "review")).toBe("opus");
+    expect(novelRevisePreference(both, "revise")).toBe("hydrogen");
     const legacy = novelTestInputSchema.parse({ ...base, stage: "revise", reviseDraft: REVISE_ORIGINAL, modelPreference: "glm" });
-    expect(novelRevisePreference(legacy, "review")).toBe("glm");
-    expect(novelRevisePreference(legacy, "revise")).toBe("glm");
+    expect(novelRevisePreference(legacy, "review")).toBe("glm54");
+    expect(novelRevisePreference(legacy, "revise")).toBe("glm54");
     expect(() =>
       novelTestInputSchema.parse({ ...base, stage: "outline", templates: [{ publicId: "a", role: "b" }], reviewModelPreference: "glm" })
     ).toThrow(/仅审稿改稿/);
@@ -168,13 +169,13 @@ describe("审稿改稿契约", () => {
       novelApproved: "", runs: [], reviseModelPreference: "carbon",
     };
     const parsed = novelWorkspaceStateSchema.parse(old);
-    expect(parsed.reviseModelPreference).toBe("carbon");
+    expect(parsed.reviseModelPreference).toBe("opus");
     expect(parsed.rewriteModelPreference).toBeUndefined();
     const next = novelWorkspaceStateSchema.parse({
       ...old, rewriteModelPreference: "deepseek",
       chapterRevisions: [{ index: 0, requestId: "r", savedAt: "x", outcome: "{}", outlineItem: "第1集：开场" }],
     });
-    expect(next.rewriteModelPreference).toBe("deepseek");
+    expect(next.rewriteModelPreference).toBe("hydrogen");
     expect(next.chapterRevisions?.[0].outlineItem).toBe("第1集：开场");
   });
 });

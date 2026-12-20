@@ -148,7 +148,8 @@ export const knowledgePublicationSchema = z
     parallel: z.object({
       channels: z.record(z.string().regex(/^(0|[1-9]\d*)$/), z.enum(["openrouter", "evolink"])),
       completed: z.array(z.number().int().min(0)),
-      family: z.enum(["glm", "deepseek", "glm54", "hydrogen"]).optional(),
+      /** 新稿：glm54 标准 / hydrogen 优良 / opus55 卓越（站长 12-20）；glm / deepseek 只留旧稿。 */
+      family: z.enum(["glm", "deepseek", "glm54", "hydrogen", "opus55"]).optional(),
     }).strict().optional(),
     /** 整册排版模型（站长 12-10）：glm54 = GLM 5.4；hydrogen = Gemini 4 Hydrogen（失败时退到 GLM 5.4）。缺省沿用 parallel.family。 */
     layoutFamily: z.enum(["glm54", "hydrogen"]).optional(),

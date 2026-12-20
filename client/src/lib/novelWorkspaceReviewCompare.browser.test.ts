@@ -15,7 +15,7 @@ const ENTRY = {
   original: REVISE_ORIGINAL,
   lanes: [
     {
-      lane: "glm",
+      lane: "glm54",
       requestId: "11111111-1111-4111-8111-111111111111",
       status: "succeeded",
       submittedAt: "2026-11-12T00:00:00.000Z",
@@ -34,7 +34,7 @@ const ENTRY = {
       ),
     },
     {
-      lane: "deepseek",
+      lane: "hydrogen",
       requestId: "22222222-2222-4222-8222-222222222222",
       status: "succeeded",
       submittedAt: "2026-11-12T00:00:00.000Z",
@@ -54,7 +54,7 @@ const ENTRY = {
       ),
     },
     {
-      lane: "carbon",
+      lane: "opus",
       requestId: "33333333-3333-4333-8333-333333333333",
       status: "failed",
       submittedAt: "2026-11-12T00:00:00.000Z",
@@ -72,8 +72,8 @@ beforeAll(async () => {
       contents: `import React,{useState} from 'react';import{createRoot}from'react-dom/client';
 import{NovelReviewComparePanel,NovelReviewCompareStart}from'./client/src/components/canvas/NovelReviewCompare';
 const f=globalThis.fx={revise:[],retry:[],started:0,lanes:null};
-function App(){const[text,setText]=useState(${JSON.stringify(REVISE_ORIGINAL)});const[lanes,setLanes]=useState(['glm','deepseek']);f.setText=setText;f.lanes=lanes;
-return <div><NovelReviewCompareStart chapterIndex={3} selected={lanes} credits={lanes.reduce((s,l)=>s+(l==='carbon'?20:l==='glm'?10:5),0)} disabled={false} minLanes={2} onChange={setLanes} onStart={()=>f.started++} onCancel={()=>{}}/>
+function App(){const[text,setText]=useState(${JSON.stringify(REVISE_ORIGINAL)});const[lanes,setLanes]=useState(['glm54','hydrogen']);f.setText=setText;f.lanes=lanes;
+return <div><NovelReviewCompareStart chapterIndex={3} selected={lanes} credits={lanes.reduce((s,l)=>s+(l==='opus'?40:l==='glm54'?10:5),0)} disabled={false} minLanes={2} onChange={setLanes} onStart={()=>f.started++} onCancel={()=>{}}/>
 <NovelReviewComparePanel entry={${JSON.stringify(ENTRY)}} currentText={text} disabled={false} rewriteLabel="线路二" onRetry={l=>f.retry.push(l)} onRevise={(o,a)=>f.revise.push({o,a})}/></div>}
 createRoot(document.getElementById('root')).render(<App/>);`,
     },
@@ -133,11 +133,11 @@ it("打分表、分歧标记、结论行；共同 / 独有分区与默认勾选�
   const unlocated = await p.$eval('[aria-label="采用线路二第4条意见"]', e => [(e as HTMLInputElement).disabled, e.closest("label")!.textContent]);
   expect(unlocated[0]).toBe(true);
   expect(unlocated[1]).toContain("未能定位原文");
-  expect(await p.$eval('[data-unique-lane="deepseek"]', e => e.textContent)).toContain("线路二（3 条）");
+  expect(await p.$eval('[data-unique-lane="hydrogen"]', e => e.textContent)).toContain("线路二（3 条）");
   const progress = await p.$eval('[aria-label="各线路进度"]', e => e.textContent);
   expect(progress).toContain("线路三：这条线路审稿未完成");
   const body = await p.evaluate(() => document.body.textContent || "");
-  expect(body).not.toMatch(/glm|deepseek|gemini|carbon|\$|侵权|抄袭|洗稿|触线|查重|相似度/i);
+  expect(body).not.toMatch(/glm|deepseek|gemini|carbon|hydrogen|opus|claude|\$|侵权|抄袭|洗稿|触线|查重|相似度/i);
   expect(body).toContain("合计参考价 15 积分");
   expect(body).toContain("更深、更慢，约需数分钟");
   // 默认只勾了合并后的一处：下限 1 条，可以直接改稿（1112 站长：不硬凑意见）
@@ -162,22 +162,22 @@ it("勾选后「按所选意见改稿」回调综合意见；「只用这条线�
   const merged = o.issues.find((i: any) => i.quote === "钥匙在御史台");
   expect(merged.problem).toBe("线路一：钥匙下落来源不明；线路一：玉佩没有推进；线路二：换锁时间与进库冲突");
   expect(merged.fix).toContain("线路二：改成夜里换锁");
-  expect(o.sources.map((s: any) => s.lane)).toEqual(["glm", "deepseek"]);
+  expect(o.sources.map((s: any) => s.lane)).toEqual(["glm54", "hydrogen"]);
   expect(o.scores.逻辑).toBe(2);
   await p.click('[aria-label="只用线路二的意见改稿"]');
   state = await fx(p);
-  expect(state.revise[1].a).toEqual({ kind: "lane", lane: "deepseek" });
+  expect(state.revise[1].a).toEqual({ kind: "lane", lane: "hydrogen" });
   expect(state.revise[1].o.issues).toHaveLength(3);
-  expect(state.revise[1].o.sources).toEqual([{ requestId: "22222222-2222-4222-8222-222222222222", lane: "deepseek" }]);
+  expect(state.revise[1].o.sources).toEqual([{ requestId: "22222222-2222-4222-8222-222222222222", lane: "hydrogen" }]);
   await clickText(p, "重试线路三");
-  expect((await fx(p)).retry).toEqual(["carbon"]);
+  expect((await fx(p)).retry).toEqual(["opus"]);
   // 开始对比：少于两条线路不可开始；勾上线路三后参考价合计更新
   await tick(p, "对比线路二");
   expect(
     await p.evaluate(() => Array.from(document.querySelectorAll("button")).find(b => b.textContent === "开始对比")!.disabled)
   ).toBe(true);
   await tick(p, "对比线路三");
-  expect(await p.evaluate(() => document.body.textContent)).toContain("合计参考价 30 积分");
+  expect(await p.evaluate(() => document.body.textContent)).toContain("合计参考价 50 积分");
   await clickText(p, "开始对比");
   expect((await fx(p)).started).toBe(1);
   // 正文改过：意见对不上原文，改稿按钮全部不可用

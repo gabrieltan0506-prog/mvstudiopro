@@ -215,7 +215,7 @@ it("浏览器完整走原创→顾问→分章→单独/组合比较→重开恢
       )
     ).toContain("局部火光");
     await showNovelStep(page, "prepare");
-    await page.select('[aria-label="创作模型"]', "deepseek");
+    await page.select('[aria-label="创作模型"]', "hydrogen");
     await page.type(
       '[aria-label="回复顾问"]',
       "保留未来武器，两个模板分别负责破局与对白，请解释怎么组合。"
@@ -241,7 +241,7 @@ it("浏览器完整走原创→顾问→分章→单独/组合比较→重开恢
     expect(followup.advisorHistory).toHaveLength(1);
     expect(followup.advisorHistory[0].assistant).toContain("强化角色抉择");
     expect(followup.templates.map((t: any) => t.weight)).toEqual([75, 25]);
-    expect(followup.modelPreference).toBe("deepseek");
+    expect(followup.modelPreference).toBe("hydrogen");
     expect(
       await page.$eval('[aria-label="顾问对话记录"]', e => e.textContent)
     ).toContain("保留未来武器");
@@ -265,7 +265,7 @@ it("浏览器完整走原创→顾问→分章→单独/组合比较→重开恢
         '[aria-label="创作模型"]',
         el => (el as HTMLSelectElement).value
       )
-    ).toBe("deepseek");
+    ).toBe("hydrogen");
     expect(
       await page.$eval('[aria-label="顾问对话记录"]', el => el.textContent)
     ).toContain("线路二");
@@ -508,10 +508,10 @@ it("浏览器完整走原创→顾问→分章→单独/组合比较→重开恢
     await page.waitForFunction(
       async () => (await (globalThis as any).readDraft()).chapters.length === 3
     );
-    await page.select('[aria-label="创作模型"]', "glm");
+    await page.select('[aria-label="创作模型"]', "glm54");
     // 线路选择先落进草稿再提交：否则紧跟着点击时，请求可能带上旧线路（时序偶发）。
     await page.waitForFunction(
-      async () => (await (globalThis as any).readDraft()).modelPreference === "glm"
+      async () => (await (globalThis as any).readDraft()).modelPreference === "glm54"
     );
     const callsBeforeComparison = await page.evaluate(
       async () => (globalThis as any).calls.length
@@ -530,7 +530,7 @@ it("浏览器完整走原创→顾问→分章→单独/组合比较→重开恢
     const comparisonInput = await page.evaluate(async () =>
       (globalThis as any).calls.at(-1)
     );
-    expect(comparisonInput.modelPreference).toBe("glm");
+    expect(comparisonInput.modelPreference).toBe("glm54");
     expect(comparisonInput.advisorHistory).toBeUndefined();
     expect(comparisonInput.outline).toBe("");
     expect(comparisonInput.novel).toBe("");

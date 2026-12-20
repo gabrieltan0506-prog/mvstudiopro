@@ -61,7 +61,7 @@ export default function KnowledgePublicationPanel({
   distillModel,
 }: {
   doc: EditableLayout;
-  /** 前台档位 ID（glm-5.4 / gemini-4-hydrogen，由 PlatformPage 传入）；新稿据此写 parallel.family，缺省标准 glm54。 */
+  /** 前台档位 ID（glm-5.4 / gemini-4-hydrogen / claude-opus-5-5，由 PlatformPage 传入）；新稿据此写 parallel.family（glm54 / hydrogen / opus55），缺省标准 glm54。 */
   distillModel?: string;
   compact?: boolean;
   commit: (doc: EditableLayout) => Promise<Saved>;
@@ -349,7 +349,7 @@ export default function KnowledgePublicationPanel({
         next = { ...next, publication: pub };
       }
       if (!pub.parallel) {
-        // 新开并发审校的稿：按档位写模型序（12-09：标准 glm54 / 优良 hydrogen，缺省 glm54）；旧稿不补写，保持旧请求身份。
+        // 新开并发审校的稿：按档位写模型序（12-09：标准 glm54 / 优良 hydrogen；12-20 卓越 opus55；缺省 glm54）；旧稿不补写，保持旧请求身份。
         // 尚无任何审校结果的稿在此首次开始审校时写入新篇幅预算（总页数 ≤80、文字续页约 30 页，站长 2026-11-20）；
         // 部署前已建好 source、尚未开始审校的稿也在这里拿到新预算。已开始审校的稿不写，沿用旧预算。
         const budgetVersion = knowledgeReviewNotStarted(pub) && pub.source.readingContract ? { readingBudgetVersion: KNOWLEDGE_READING_BUDGET_VERSION } : {};
@@ -584,13 +584,16 @@ export default function KnowledgePublicationPanel({
     }
   },[autoPreparePresentation,autoStartToken,doc.id,doc.publication?.synchronizedStarted,doc.publication?.presentationRequest?.id]);
   // 整册排版模型（站长 12-10）：只记在稿件上，下次排版请求（含恢复原请求的未完成组）按此模型发送；已完成组不重跑。
-  const chooseLayoutFamily = async (family: "glm54" | "hydrogen") => {
+  // 12-20：卓越档稿（parallel.family=opus55）多一个「沿用稿件档位」选项＝清掉 layoutFamily，排版按稿件档位走；layoutFamily 本身仍只收 glm54 / hydrogen。
+  // 前台零技术泄漏：选项与提示只写档位名，不写模型名。
+  const chooseLayoutFamily = async (family: "glm54" | "hydrogen" | undefined) => {
     if(active.current)return;
     locked(true);
     try {
       const current=latest.current;
-      await save({...current,publication:{...current.publication!,layoutFamily:family},updatedAt:new Date().toISOString()});
-      setError("");setMessage(`整册排版模型已改为 ${family==="hydrogen"?"Gemini 4 Hydrogen（失败时退到 GLM 5.4）":"GLM 5.4"}，已完成的排版组不重跑。`);
+      const {layoutFamily:_previous,...rest}=current.publication!;
+      await save({...current,publication:family?{...rest,layoutFamily:family}:rest,updatedAt:new Date().toISOString()});
+      setError("");setMessage(`整册排版已改为${family==="hydrogen"?"优良档（暂不可用时自动改用标准档）":family==="glm54"?"标准档":"沿用稿件档位（卓越档）"}，已完成的排版组不重跑。`);
     }catch(e){setError(e instanceof Error?e.message:"排版模型保存失败，请重试。");}finally{locked(false);}
   };
   const savePlanRevision = async () => {
@@ -891,9 +894,10 @@ export default function KnowledgePublicationPanel({
           {!pub.layoutConversationId&&<label className="flex flex-wrap items-center gap-2 text-sm">整册排版模型
             <select aria-label="整册排版模型" className="rounded-md border border-white/20 bg-black/30 px-2 py-1" disabled={busy}
               value={pub.layoutFamily??knowledgeNewTierFamily(pub.parallel?.family)??"glm54"}
-              onChange={e=>void chooseLayoutFamily(e.target.value==="hydrogen"?"hydrogen":"glm54")}>
-              <option value="glm54">GLM 5.4</option>
-              <option value="hydrogen">Gemini 4 Hydrogen（失败时退到 GLM 5.4）</option>
+              onChange={e=>void chooseLayoutFamily(e.target.value==="hydrogen"?"hydrogen":e.target.value==="opus55"?undefined:"glm54")}>
+              <option value="glm54">标准</option>
+              <option value="hydrogen">优良（暂不可用时自动改用标准）</option>
+              {knowledgeNewTierFamily(pub.parallel?.family)==="opus55"&&<option value="opus55">卓越（沿用稿件档位）</option>}
             </select>
           </label>}
           {pub.automaticLayout&&!pub.layoutConversationId&&<button className={button} disabled={busy} onClick={()=>void run()}>恢复整册自动排版（沿用原请求）</button>}

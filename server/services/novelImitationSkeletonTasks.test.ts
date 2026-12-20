@@ -10,10 +10,10 @@ const result: NovelImitationSkeletonTaskResult = {
   skeleton: { beats: [{ index: 1, name: "开局", function: "钩子", position: "第1章", roles: ["主角"], summary: "功能" }], properNouns: [] },
   library: { scored: false, wholeCollected: false, highlightCount: 0 },
 } as NovelImitationSkeletonTaskResult;
-const input = (over: Partial<{ requestId: string; baseText: string; modelPreference: "glm" | "carbon" }> = {}) => ({
+const input = (over: Partial<{ requestId: string; baseText: string; modelPreference: "glm54" | "opus" }> = {}) => ({
   requestId: "11111111-1111-4111-8111-111111111111",
   baseText: "第1章 开局\n" + "正文".repeat(60),
-  modelPreference: "glm" as const,
+  modelPreference: "glm54" as const,
   ...over,
 });
 
@@ -38,7 +38,7 @@ describe("底稿结构拆解后台任务", () => {
     const tasks = createNovelImitationSkeletonTasks({ run });
     const started = tasks.start(7, input());
     expect(started).toMatchObject({ status: "running", done: 0, total: 0 });
-    expect(started.taskId).toBe(novelImitationSkeletonTaskKey(7, input().baseText, "glm"));
+    expect(started.taskId).toBe(novelImitationSkeletonTaskKey(7, input().baseText, "glm54"));
     await Promise.resolve();
     await Promise.resolve();
     report({ done: 0, total: 4 });
@@ -61,7 +61,7 @@ describe("底稿结构拆解后台任务", () => {
     expect(tasks.start(7, input()).status).toBe("succeeded");
     await Promise.resolve();
     expect(run).toHaveBeenCalledTimes(1);
-    const c = tasks.start(7, input({ modelPreference: "carbon" }));
+    const c = tasks.start(7, input({ modelPreference: "opus" }));
     const other = tasks.start(8, input());
     expect(new Set([a.taskId, c.taskId, other.taskId]).size).toBe(3);
   });

@@ -20,8 +20,8 @@ export type KnowledgeEditionVerificationOptions={
  channelMax?:number;
  checkpointRequeueMs?:readonly number[];
  sleep?:(ms:number)=>Promise<void>;
- /** 12-09：稿件档位为新档位时传入（glm54 / hydrogen）；不传保持 glm，旧回执身份不变。 */
- executionFamily?:'glm54'|'hydrogen';
+ /** 12-09：稿件档位为新档位时传入（glm54 / hydrogen；12-20 加 opus55）；不传保持 glm，旧回执身份不变。 */
+ executionFamily?:'glm54'|'hydrogen'|'opus55';
 };
 type ProgressFn=(p:{doneBatches:number;totalBatches:number;pass:number})=>void|Promise<void>;
 

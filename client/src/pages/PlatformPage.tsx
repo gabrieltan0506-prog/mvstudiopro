@@ -2639,7 +2639,7 @@ export default function PlatformPage() {
   const canConfigureStage2CopyEngine = hasSupervisorOpsAccess;
 
   /**
-   * 图文知识卡两档（标准 GLM 5.4 / 优良 Gemini 4 Hydrogen，12-09 起）：用户 2026-08-05 明文开放给所有登录用户自选，
+   * 图文知识卡三档（标准 GLM 5.4 / 优良 Gemini 4 Hydrogen，12-09 起；卓越 Claude Opus 5.5，12-20 起）：用户 2026-08-05 明文开放给所有登录用户自选，
    * 不再只对 supervisor 可见（页费按档位不同，见 KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS）。
    */
   const canChooseKnowledgeCardDistillModel = Boolean(isAuthenticated);
@@ -3178,7 +3178,7 @@ export default function PlatformPage() {
   const [customNoteDistillModel, setCustomNoteDistillModel] = useState<KnowledgeCardDistillModelId>(() => {
     try {
       const raw = localStorage.getItem("mvs-knowledge-card-distill-model");
-      // 预设 = 标准 GLM 5.4（12-09 站长裁定）；旧值（旧标准 DeepSeek → GLM 5.4、旧优良 FlashX → Hydrogen 等）由 resolve 迁到现行两档
+      // 预设 = 标准 GLM 5.4（12-09 站长裁定）；旧值（旧标准 DeepSeek → GLM 5.4、旧优良 FlashX → Hydrogen 等）由 resolve 迁到现行档位（12-20 起三档，含卓越 claude-opus-5-5）
       return resolveKnowledgeCardDistillModel(raw);
     } catch {
       return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;

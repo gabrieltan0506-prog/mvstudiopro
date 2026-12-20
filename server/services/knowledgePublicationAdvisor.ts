@@ -12,8 +12,8 @@ import { dedupeKnowledgeBody, dedupeKnowledgeReading, knowledgeReadingParagraphK
 import { invokeKnowledgePublicationRoutes, KNOWLEDGE_PUBLICATION_MODEL, type KnowledgeModelRequest, type KnowledgeRouteEvidence } from "./knowledgePublicationRoutes";
 import { KnowledgeTtlCache } from "./knowledgePublicationCache";
 import { knowledgeDecisionCheckEnabled, readKnowledgeDecisionCheck, runKnowledgeDecisionCheck } from "./knowledgeDecisionCheck";
-import { knowledgeNewTierFamily } from "../../shared/knowledgePublicationParallel";
-import { KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES, KNOWLEDGE_PUBLICATION_ROUTE_ORDER, KNOWLEDGE_PUBLICATION_ALL_ROUTES, KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, isKnowledgeVertexGeminiModel } from "./knowledgeModelCapabilities";
+import { knowledgeNewTierFamily, type KnowledgeNewTierFamily } from "../../shared/knowledgePublicationParallel";
+import { KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES, KNOWLEDGE_PUBLICATION_ROUTE_ORDER, KNOWLEDGE_PUBLICATION_ALL_ROUTES, KNOWLEDGE_UNCAPPED_OUTPUT_REQUEST, isKnowledgeVertexGeminiModel, isKnowledgeAnthropicReturnedModel } from "./knowledgeModelCapabilities";
 import {
   knowledgePublicationContextSchema,
   knowledgeConsistencySchema,
@@ -394,7 +394,7 @@ export const KNOWLEDGE_REVIEW_EXECUTION = { executionFamily: "glm", executionCha
  * executionFamily/executionChannel 参与请求身份（requestDigest）：只有稿件 parallel.family 已写 glm 的新稿才加模型序，
  * 旧稿（含正在恢复的敦煌/血脂）不改请求身份，原回执零调用复用。
  */
-export function applyKnowledgeReviewExecution<T extends KnowledgeModelRequest>(request: T, channel: "openrouter" | "evolink" | undefined, family: "glm" | "deepseek" | "glm54" | "hydrogen" | undefined): T {
+export function applyKnowledgeReviewExecution<T extends KnowledgeModelRequest>(request: T, channel: "openrouter" | "evolink" | undefined, family: "glm" | "deepseek" | KnowledgeNewTierFamily | undefined): T {
   if (family && !request.executionFamily) request.executionFamily = family;
   if (channel && !request.executionChannel) request.executionChannel = channel;
   return request;
@@ -419,11 +419,11 @@ export function knowledgeReviewPageChars(page: { body: string; reading?: Paramet
  * 篇幅压缩请求（预算的生产者）：只对审校后超出各页 maxChars 的页，一次廉价文字调用按目标提炼 reading；
  * 不带图片、不改图片审校结论（imageDescription/imageStatus 由调用方从原审校复制回去）。
  */
-export function buildKnowledgeCompressionRequest(pageSource: KnowledgeSource, digest: string, overflow: readonly KnowledgeReadingOverflow[], channel: "openrouter" | "evolink" = "evolink", mode: "compress" | "expand" = "compress", budgetVersion?: KnowledgeReadingBudgetVersion, executionFamily?: "glm54" | "hydrogen"): KnowledgeModelRequest {
+export function buildKnowledgeCompressionRequest(pageSource: KnowledgeSource, digest: string, overflow: readonly KnowledgeReadingOverflow[], channel: "openrouter" | "evolink" = "evolink", mode: "compress" | "expand" = "compress", budgetVersion?: KnowledgeReadingBudgetVersion, executionFamily?: KnowledgeNewTierFamily): KnowledgeModelRequest {
   const request = buildKnowledgeReviewRequest(pageSource, digest, new Map());
   // 2026-11-09 用户令：每次 LLM 调用按 GLM FlashX@EvoLink→GLM@OR→DeepSeek 链执行（压缩从未发出过，改序不影响旧回执）。
   request.executionChannel = channel;
-  // 12-09：稿件已写新档位（glm54 / hydrogen）时按档位；旧稿保持 glm，回执身份不变。
+  // 12-09：稿件已写新档位（glm54 / hydrogen；12-20 加 opus55）时按档位；旧稿保持 glm，回执身份不变。
   request.executionFamily = executionFamily ?? "glm";
   // 扩写必须联网取材：带上检索指令后，路由会先联网搜索、再把真实来源交给本请求整理（与审校阶段的联网补充同一条链）。
   if (mode === "expand" && !request.systemInstruction.parts.some(p => p.text.includes(KNOWLEDGE_RESEARCH_MARKER))) request.systemInstruction.parts.push({ text: KNOWLEDGE_RESEARCH_INSTRUCTIONS });
@@ -507,7 +507,7 @@ export async function compressKnowledgeReviewToBudget(params: {
   /** 稿件的审校预算版本（publication.readingBudgetVersion）；无 = 旧预算。 */
   budgetVersion?: KnowledgeReadingBudgetVersion;
   /** 稿件 parallel.family 为新档位时传入；旧稿不传（保持 glm）。 */
-  executionFamily?: "glm54" | "hydrogen";
+  executionFamily?: KnowledgeNewTierFamily;
 }) {
   const { deps, prefix, attempt, digest, source, budgetVersion } = params;
   // measureOverflow：调用方可给出按实测版面换算的逐章上限（压缩适配）；默认按稿件预算（含新合同的页数分配）。
@@ -681,7 +681,7 @@ export async function retryKnowledgeBatchCompression(deps: typeof real, prefix: 
  * 整册报告（含最终修订）按页预算补压：最终修订按批次原稿改写，可能把已压缩页重新写长；整册报告再读时也补压。
  * 回执在 `${root}/final-compress`（逐轮永久保存），补压前的整册报告另存 report-precompress.json。
  */
-export async function compressKnowledgeFinalReport(deps: typeof real, root: string, attempt: number, digest: string, source: KnowledgeSource, saved: any, budgetVersion?: KnowledgeReadingBudgetVersion, executionFamily?: "glm54" | "hydrogen") {
+export async function compressKnowledgeFinalReport(deps: typeof real, root: string, attempt: number, digest: string, source: KnowledgeSource, saved: any, budgetVersion?: KnowledgeReadingBudgetVersion, executionFamily?: KnowledgeNewTierFamily) {
   if (!saved?.report?.pages || !(source.detailLevel && source.reviewBatchMode === "ready-images")) return saved;
   // 新合同完整版（站长 2026-11-13）：不必每章都压缩——先按版面容量把要压缩的章标记好（一页放得下、或两页留白 ≤ 1/4 的章不压），
   // 只把标记的章送去压缩；旧稿与其他档位仍按逐章预算。
@@ -832,8 +832,8 @@ export async function reviewKnowledgePublication(
     await deps.save(`${root}/consistency-plan.json`, { sourceDigest: digest, plan });
     const questionFacts=plan.tasks[taskIndex].map(f=>{const page=reports.flatMap(r=>r.pages).find(p=>p.id===f.pageId);const questions=page?.cautions.filter(c=>c.message==='已标注疑点，等待全册整理后统一联网核实。').map(c=>`<!-- 待核：${c.evidence.replace(/-->/g,'—')} -->`)||[];return {...f,statement:[f.statement,...questions].join('\n')};});
     const request = source.verificationJobId ? buildKnowledgePostImageConsistencyRequest(source.title,digest,plan.tasks[taskIndex]) : buildKnowledgeConsistencyRequest(source.title, digest, questionFacts);
-    // 整册联网核对：新档位稿（parallel.family=glm54/hydrogen）只走 Vertex Gemini（站长 12-10）；旧稿不带，已存请求按原请求回放。
-    { const family=document.publication.parallel?.family; if((family==='glm54'||family==='hydrogen')&&!request.executionFamily)request.executionFamily=family; }
+    // 整册联网核对：新档位稿（parallel.family=glm54/hydrogen/opus55）只走 Vertex Gemini（站长 12-10；12-20 卓越档同）；旧稿不带，已存请求按原请求回放。
+    { const family=knowledgeNewTierFamily(document.publication.parallel?.family); if(family&&!request.executionFamily)request.executionFamily=family; }
     const prefix = `${root}/consistency-${taskIndex}`;
     let saved = await deps.read(`${prefix}/report.json`);
     if (!saved && !source.verificationJobId && request.researchRequired===false) {
@@ -1134,7 +1134,7 @@ function parseRaw(raw: any, hasImages: boolean): unknown {
   if (
     typeof envelope.modelVersion !== "string" ||
     // 旧稿模型（DeepSeek / FlashX）已不在新调用序，改查全量路由，旧回执不作废；Vertex Gemini 链按实际型号认。
-    !(KNOWLEDGE_PUBLICATION_ALL_ROUTES.some(route => route.model === envelope.modelVersion) || isKnowledgeVertexGeminiModel(envelope.modelVersion))
+    !(KNOWLEDGE_PUBLICATION_ALL_ROUTES.some(route => route.model === envelope.modelVersion) || isKnowledgeVertexGeminiModel(envelope.modelVersion) || isKnowledgeAnthropicReturnedModel(envelope.modelVersion))
   )
     throw new Error("实际审校模型版本未确认，回执已保留");
   if (candidate?.finishReason !== "STOP")

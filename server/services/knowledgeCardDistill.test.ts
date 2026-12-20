@@ -29,10 +29,11 @@ describe("knowledgeCardDistill model（2026-12-09：标准 GLM 5.4 / 优良 Hydr
     expect(resolveKnowledgeCardDistillModel(KNOWLEDGE_CARD_DISTILL_MODEL_GLM)).toBe(KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN);
   });
 
-  it("only two tiers remain: GLM 5.4 and Gemini 4 Hydrogen", () => {
+  it("三档：GLM 5.4 / Gemini 4 Hydrogen / Claude Opus 5.5（站长 12-20 加卓越档）", () => {
     expect(KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS.map((o) => o.id)).toEqual([
       KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
       KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
+      "claude-opus-5-5",
     ]);
   });
 

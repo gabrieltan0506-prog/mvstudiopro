@@ -27,7 +27,7 @@ import {
   novelImitationSkeletonSchema,
   type NovelImitationSkeleton,
 } from "../../shared/novelImitation";
-import type { NovelTestInput } from "../../shared/novelWorkspace";
+import { migrateNovelModelPreference, type NovelTestInput } from "../../shared/novelWorkspace";
 import type { NovelStageCall } from "./manhuaNovelAdaptationRun";
 import type { NovelTemplateDigestStore } from "./novelTemplateDigest";
 
@@ -205,8 +205,17 @@ export function normalizeNovelImitationSkeleton(value: unknown): NovelImitationS
 
 // ---------- 缓存 / 证据路径 ----------
 
-export function novelImitationSkeletonKey(baseText: string, modelPreference: NovelImitationModelPreference) {
-  return sha(JSON.stringify([NOVEL_IMITATION_SKELETON_VERSION, sha(baseText), modelPreference]));
+/**
+ * 缓存键里的线路段：2026-12-20 换线路后仍写旧线路名（opus → carbon、glm54 → glm、hydrogen → deepseek），
+ * 让换线路前已拆好的底稿（与已扣过的拆解费，chargeKey 同键）照常命中，不重拆、不重扣。旧值传入时结果相同。
+ */
+export function novelImitationSkeletonLaneKey(modelPreference: NovelImitationModelPreference | string | undefined): string {
+  const migrated = migrateNovelModelPreference(modelPreference ?? "auto");
+  return migrated === "opus" ? "carbon" : migrated === "glm54" ? "glm" : migrated === "hydrogen" ? "deepseek" : String(migrated);
+}
+
+export function novelImitationSkeletonKey(baseText: string, modelPreference: NovelImitationModelPreference | string) {
+  return sha(JSON.stringify([NOVEL_IMITATION_SKELETON_VERSION, sha(baseText), novelImitationSkeletonLaneKey(modelPreference)]));
 }
 
 export function novelImitationSkeletonPrefix(userId: number) {
@@ -257,7 +266,7 @@ export type NovelImitationSkeletonStats = {
 type StepOutcome = { ok: true; value: NovelImitationSkeleton } | { ok: false; reason: string };
 
 /**
- * 示例底稿结构拆解。call 缺省为 callNovelStage（带 modelPreference；线路三另带 Carbon 证据落点）。
+ * 示例底稿结构拆解。call 缺省为 callNovelStage（带 modelPreference 与 Opus / Hydrogen 跳的证据落点）。
  * call 的请求号：`<requestId>:imitation-skeleton-<片号0起>` 与 `<requestId>:imitation-skeleton-merge`。
  */
 export async function resolveNovelImitationSkeleton(params: {
@@ -323,11 +332,9 @@ export async function resolveNovelImitationSkeleton(params: {
     params.call ??
     (async (prompt, json, rid) => {
       const { callNovelStage } = await import("./manhuaNovelAdaptationRun");
-      const carbon =
-        modelPreference === "carbon"
-          ? { saveEvidence: (await import("./geminiCarbonCall")).createGeminiCarbonGcsSaver(`${evidenceDir}/carbon/${sha(rid).slice(0, 16)}`) }
-          : {};
-      return callNovelStage(prompt, json, rid, { modelPreference, ...carbon });
+      // 任何线路都可能降档落到 Opus / Hydrogen 跳：每发都带证据落点（request / raw / parsed，raw 先于解析写入）。
+      const saveEvidence = (await import("./geminiCarbonCall")).createGeminiCarbonGcsSaver(`${evidenceDir}/tiers/${sha(rid).slice(0, 16)}`);
+      return callNovelStage(prompt, json, rid, { modelPreference, saveEvidence });
     });
 
   /** 一次调用：raw 先落盘 → 解析 → parsed 另存 → 校验。不抛错，失败返回原因。 */

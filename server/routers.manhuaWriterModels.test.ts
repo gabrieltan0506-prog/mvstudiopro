@@ -28,11 +28,13 @@ beforeEach(() => {
   modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "test" });
   charge.mockImplementation(async (_id, cost) => ({ cost, success: true }));
 });
-it.each(["glm", "deepseek"] as const)("%s三集18分，模型成功且正文完整后才扣", async model => {
+it.each([["glm54", "glm54"], ["hydrogen", "hydrogen"], ["glm", "glm54"], ["deepseek", "hydrogen"]] as const)("%s三集18分（线路 %s），模型成功且正文完整后才扣", async (model, lane) => {
   const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model });
-  expect(createCall).toHaveBeenCalledWith(7, input.requestId, model);
+  expect(createCall).toHaveBeenCalledWith(7, input.requestId, lane);
   expect(charge).toHaveBeenCalledWith(7,18,"manhuaWriterExpand",expect.any(String),expect.objectContaining({ chargeKey: expect.any(String) }));
-  expect(result).toMatchObject({ model, creditsCost: 18 });
+  expect(result).toMatchObject({ model: lane, creditsCost: 18 });
+  // 剧本阶段把分集完整性校验交给调用层（写坏换下一跳）
+  expect(typeof modelCall.mock.calls[0][3]?.validate).toBe("function");
   expect(modelCall.mock.invocationCallOrder[0]).toBeLessThan(charge.mock.invocationCallOrder[0]);
 });
 it("旧9分同意与没有模型的旧页在模型执行和扣款前拒绝", async () => {
@@ -53,14 +55,14 @@ it("空正文、模型失败及分集不完整都不扣款", async () => {
   expect(charge).not.toHaveBeenCalled();
 });
 
-it("免费两稿试写沿用所选DeepSeek并保存模型标识，不收正式扩写的6分", async () => {
+it("免费两稿试写沿用所选线路二（旧值 deepseek 迁移）并保存线路标识，不收正式扩写的6分", async () => {
   const text = "【单集梗概】他到医馆寻人，却发现名册上自己的名字被划去。\n【节拍点】\n1. 他推门问诊。\n2. 门后人藏起账本。\n3. 药童递出旧纸。\n【开场钩子】名单上怎么有我？";
-  modelCall.mockResolvedValue({ text, model: "deepseek/deepseek-v4.1-flash" });
+  modelCall.mockResolvedValue({ text, model: "gemini-4-hydrogen" });
   const result = await caller().mvAnalysis.trialManhuaWriterTemplate({ topic: "测试剧", requestId: input.requestId, publicTemplateId: "mt_1e50", model: "deepseek" });
-  expect(createCall).toHaveBeenCalledWith(7,input.requestId,"deepseek");
+  expect(createCall).toHaveBeenCalledWith(7,input.requestId,"hydrogen");
   expect(modelCall).toHaveBeenCalledTimes(2);
-  expect(result.input.model).toBe("deepseek");
-  expect(saveTrial).toHaveBeenCalledWith(expect.objectContaining({ result: expect.objectContaining({ input: expect.objectContaining({ model: "deepseek" }) }) }));
+  expect(result.input.model).toBe("hydrogen");
+  expect(saveTrial).toHaveBeenCalledWith(expect.objectContaining({ result: expect.objectContaining({ input: expect.objectContaining({ model: "hydrogen" }) }) }));
   expect(charge).not.toHaveBeenCalled();
 });
 
@@ -69,28 +71,54 @@ it("批次最少三集，旧两集请求在模型与扣款前拒绝", async () =
   expect(modelCall).not.toHaveBeenCalled(); expect(charge).not.toHaveBeenCalled();
 });
 
-it("1111 线路三：三集按单独计价 75 分（占位价），成功后才扣；旧 18 分同意在模型前拒绝", async () => {
-  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "carbon", confirmedCredits: 75 });
-  expect(createCall).toHaveBeenCalledWith(7, input.requestId, "carbon");
+it("线路三（Opus）三集 75 分，Opus 成功后才扣；旧值 carbon 同价；旧 18 分同意在模型前拒绝", async () => {
+  modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "claude-opus-5-5", tier: "opus" });
+  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
+  expect(createCall).toHaveBeenCalledWith(7, input.requestId, "opus");
   expect(charge).toHaveBeenCalledWith(7, 75, "manhuaWriterExpand", expect.stringContaining("线路三"), expect.objectContaining({ chargeKey: expect.any(String) }));
-  expect(result).toMatchObject({ model: "carbon", creditsCost: 75 });
+  expect(result).toMatchObject({ model: "opus", creditsCost: 75 });
   vi.clearAllMocks();
-  await expect(caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "carbon", confirmedCredits: 18 })).rejects.toThrow("线路三每集 25 积分，本次 75 积分");
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "carbon", confirmedCredits: 75 });
+  expect(createCall).toHaveBeenCalledWith(7, input.requestId, "opus");
+  vi.clearAllMocks();
+  await expect(caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 18 })).rejects.toThrow("线路三每集 25 积分，本次 75 积分");
   expect(modelCall).not.toHaveBeenCalled(); expect(charge).not.toHaveBeenCalled();
 });
 
-it("1111 线路三全部通道失败：返回可重试提示，不扣点，不换别的线路，提示不含模型 / 通道名", async () => {
-  modelCall.mockRejectedValueOnce(Object.assign(new Error("线路三：暂时不可用（已尝试全部通道），旧稿保留，本次未扣点，请稍后重试或改选其他线路"), { code: "NOVEL_CARBON_UNAVAILABLE" }));
-  const error = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "carbon", confirmedCredits: 75 }).catch(e => e);
+it.each([["glm54", "线路一"], ["hydrogen", "线路二"]] as const)("降档（裁定 4a）：选线路三而由 %s 成功 → 每集 6，三集收 18（不是 75），账单写实际线路", async (tier, label) => {
+  modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier });
+  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
+  expect(charge).toHaveBeenCalledTimes(1);
+  expect(charge).toHaveBeenCalledWith(7, 18, "manhuaWriterExpand", expect.stringContaining(label), expect.objectContaining({ chargeKey: expect.any(String) }));
+  expect(result.creditsCost).toBe(18);
+});
+
+it("降档不改 chargeKey：同一请求重试落到不同线路也命中同一扣费键（不重复扣）", async () => {
+  modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier: "opus" });
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
+  modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier: "glm54" });
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
+  expect(charge.mock.calls[0][4].chargeKey).toBe(charge.mock.calls[1][4].chargeKey);
+});
+
+it("选线路一而落到线路二 / 线路三：仍按所选档 6 分，不多收", async () => {
+  modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier: "hydrogen" });
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "glm54" });
+  expect(charge.mock.calls[0][1]).toBe(18);
+});
+
+it("全部线路失败：返回可重试提示，不扣点，提示不含模型 / 通道名", async () => {
+  modelCall.mockRejectedValueOnce(Object.assign(new Error("线路三：创作线路暂时不可用（已尝试全部备用线路），旧稿保留，本次未扣点，请稍后重试"), { code: "NOVEL_ALL_ROUTES_FAILED" }));
+  const error = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 }).catch(e => e);
   expect(String(error.message)).toContain("本次未扣点");
-  expect(String(error.message)).not.toMatch(/gemini|carbon|evolink|vertex|glm|deepseek/i);
+  expect(String(error.message)).not.toMatch(/gemini|carbon|evolink|vertex|glm|deepseek|claude|opus|hydrogen|anthropic|openrouter/i);
   expect(createCall).toHaveBeenCalledTimes(1);
-  expect(createCall).toHaveBeenCalledWith(7, input.requestId, "carbon");
   expect(modelCall).toHaveBeenCalledTimes(1);
   expect(charge).not.toHaveBeenCalled();
 });
 
-it("1111 免费试写不收线路三（成本高，不进免费额度）", async () => {
+it("免费试写不收线路三（成本高，不进免费额度）；新旧值都拒", async () => {
+  await expect(caller().mvAnalysis.trialManhuaWriterTemplate({ topic: "测试剧", requestId: input.requestId, publicTemplateId: "mt_1e50", model: "opus" as never })).rejects.toThrow();
   await expect(caller().mvAnalysis.trialManhuaWriterTemplate({ topic: "测试剧", requestId: input.requestId, publicTemplateId: "mt_1e50", model: "carbon" as never })).rejects.toThrow();
   expect(modelCall).not.toHaveBeenCalled();
 });

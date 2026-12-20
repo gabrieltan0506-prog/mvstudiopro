@@ -16,7 +16,7 @@ import {
   type AdvisorRewriteCandidate,
 } from "@shared/manhuaAdvisorRewrite";
 import type { ManhuaWriterEpisode } from "@shared/manhuaWriterRoom";
-import type { ManhuaWriterAuxModel } from "@shared/manhuaWriterModels";
+import { manhuaWriterModelLabel, migrateManhuaWriterModel, type ManhuaWriterAuxModel } from "@shared/manhuaWriterModels";
 import type { PublicManhuaViralTemplateCard } from "@shared/manhuaViralTemplateBank";
 import type { AdvisorTemplatePlan } from "@/lib/manhuaAdvisorTemplates";
 import { ManhuaRewriteComparison } from "./ManhuaRewriteComparison";
@@ -234,7 +234,7 @@ export default function ManhuaEpisodeOptimization(
     const cached = results.find(
       r =>
         r.mode === "trial" &&
-        r.model === props.model &&
+        migrateManhuaWriterModel(r.model) === props.model &&
         r.templates[0]?.publicId === card.publicId &&
         r.candidates[0]?.originalBody === episode.body &&
         r.candidates[0]?.episodeIndex === episode.index &&
@@ -724,7 +724,7 @@ export default function ManhuaEpisodeOptimization(
                   onClick={() => openCandidate(r, c)}
                 >
                   {r.mode === "trial" ? "试写" : "组合优化"} · 第
-                  {c.episodeIndex}集 · {r.model === "glm" ? "线路一" : "线路二"} ·{" "}
+                  {c.episodeIndex}集 · {manhuaWriterModelLabel(r.model)} ·{" "}
                   {r.templates.map(t => t.nameZh).join(" + ")}
                 </button>
               ))

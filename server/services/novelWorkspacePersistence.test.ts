@@ -3,9 +3,12 @@ const memory = vi.hoisted(() => ({
   row: null as any,
   calls: 0,
   writes: [] as any[],
+  tier: undefined as string | undefined,
+  validates: [] as any[],
+  charges: [] as number[],
 }));
-// 1112 计费：余额充足、扣费成功（不连库）。
-vi.mock("../credits", () => ({ getCredits: async () => ({ totalAvailable: 1e9 }), deductCreditsAmount: async () => ({ success: true, cost: 0 }) }));
+// 1112 计费：余额充足、扣费成功（不连库）；记下扣费金额。
+vi.mock("../credits", () => ({ getCredits: async () => ({ totalAvailable: 1e9 }), deductCreditsAmount: async (_u: number, amount: number) => { memory.charges.push(amount); return { success: true, cost: 0 }; } }));
 vi.mock("../db", () => ({
   getDb: async () => ({
     insert: () => ({
@@ -66,6 +69,7 @@ vi.mock("./novelTemplateDigest", async (original) => ({ ...(await original<typeo
 vi.mock("./manhuaNovelAdaptationRun", () => ({
   callNovelStage: async (_p: any, _j: any, _r: any, trace: any) => {
     memory.calls++;
+    memory.validates.push(trace.validate);
     await trace.onBytes(100);
     await trace.onRaw("原始SSE汇总JSON");
     return {
@@ -76,6 +80,7 @@ vi.mock("./manhuaNovelAdaptationRun", () => ({
         ],
       }),
       model: "mock",
+      tier: memory.tier,
     };
   },
 }));
@@ -99,6 +104,22 @@ beforeEach(() => {
   memory.row = null;
   memory.calls = 0;
   memory.writes = [];
+  memory.tier = undefined;
+  memory.validates = [];
+  memory.charges = [];
+});
+it("2026-12-20 降档（裁定 4a）：选卓越（40）而由 GLM 5.4 成功 → 收 10；由 Hydrogen 成功 → 收 5；卓越成功 → 40；校验交调用层", async () => {
+  for (const [tier, amount, id] of [["glm54", 10, "1"], ["hydrogen", 5, "2"], ["opus", 40, "3"]] as const) {
+    memory.row = null;
+    memory.tier = tier;
+    await runNovelWorkspaceTest(1, novelTestInputSchema.parse({ ...input, requestId: `9999999${id}-1111-4111-8111-111111111111`, modelPreference: "opus" }));
+    expect(memory.charges.at(-1)).toBe(amount);
+    expect(memory.row.input.stepPrice).toBe(40);
+    expect(memory.row.output.stepBilling).toMatchObject({ price: amount, selectedPrice: 40, actualLanes: { main: tier } });
+  }
+  // 主调用带校验：结构不符＝写坏，调用层据此换下一跳
+  expect(typeof memory.validates.at(-1)).toBe("function");
+  expect(() => memory.validates.at(-1)("{}")).toThrow();
 });
 it("同操作重放读取已存结果而非重新调用，完整原始与解析证据同时存在", async () => {
   const a = await runNovelWorkspaceTest(1, input),

@@ -1,8 +1,10 @@
 /**
- * 图文手册前台两档（2026-12-09 站长裁定）：
+ * 图文手册前台三档（2026-12-09 站长裁定两档；2026-12-20 加卓越档）：
  * - 标准 = GLM 5.4（`glm-5.4`）
  * - 优良 = Gemini 4 Hydrogen（`gemini-4-hydrogen`，只走 Vertex；打不通落 GLM 5.4）
- * 档位只决定「统稿、派生精华版、审校、对话顾问」四段由谁做；分段读档两档固定 GLM 5.3 FlashX → GLM 5.4。
+ * - 卓越 = Claude Opus 5.5（`claude-opus-5-5`，官方 API；失败落 GLM 5.4 → Gemini 4 Hydrogen）
+ * 档位只决定「统稿、派生精华版、审校、对话顾问」四段由谁做；分段读档各档固定 GLM 5.3 FlashX → GLM 5.4；
+ * 联网检索各档一律只走 Vertex Hydrogen。
  * 旧档位 ID（deepseek-v4.1-flash-1017 / glm-5.3-flashx）仍接受：新请求迁到新档，旧回执与旧稿按原 ID 结算、可读。
  */
 
@@ -10,6 +12,8 @@
 export const KNOWLEDGE_CARD_DISTILL_MODEL_GLM54 = "glm-5.4" as const;
 /** 优良档：Gemini 4 Hydrogen（Vertex） */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN = "gemini-4-hydrogen" as const;
+/** 卓越档：Claude Opus 5.5（官方 API，2026-12-20 站长裁定）。与已下架的旧「超凡」claude-opus-5 不是同一档。 */
+export const KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55 = "claude-opus-5-5" as const;
 
 /** 旧标准档 DeepSeek V4.1 Flash 1017：已退出档位与读档，只作旧 ID（新请求迁到 GLM 5.4） */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK = "deepseek-v4.1-flash-1017" as const;
@@ -22,7 +26,7 @@ export const KNOWLEDGE_CARD_DISTILL_MODEL_SOL = "gpt-5.6-sol" as const;
 
 /** @deprecated 旧默认 Terra；resolve 时迁到 DeepSeek */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_TERRA = "gpt-5.6-terra" as const;
-/** @deprecated 旧「超凡」档（Claude Opus 5）已下架；resolve 时迁到 DeepSeek */
+/** @deprecated 旧「超凡」档（Claude Opus 5）已下架；resolve 时迁到标准档（GLM 5.4），历史页价 36/29 不变。不是卓越档 claude-opus-5-5。 */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_CLAUDE_RETIRED = "claude-opus-5" as const;
 /** @deprecated 旧「均衡」档（Kimi K3）已下架；resolve 时迁到 DeepSeek */
 export const KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED = "moonshotai/kimi-k3" as const;
@@ -31,6 +35,7 @@ export const KNOWLEDGE_CARD_DISTILL_MODEL_KIMI_RETIRED = "moonshotai/kimi-k3" as
 export const KNOWLEDGE_CARD_DISTILL_MODEL_ACCEPTED_INPUTS = [
   KNOWLEDGE_CARD_DISTILL_MODEL_GLM54,
   KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
+  KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55,
   KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK,
   KNOWLEDGE_CARD_DISTILL_MODEL_GLM,
   "deepseek-v4.1-flash",
@@ -45,11 +50,12 @@ export const KNOWLEDGE_CARD_DISTILL_MODEL_ACCEPTED_INPUTS = [
 ] as const;
 
 /**
- * 每页积分：按档位沿用 2026-11-06 价——标准30/24、优良34/28（12-09 换模型不调价）；旧ID单独保留历史价。
+ * 每页积分：按档位沿用 2026-11-06 价——标准30/24、优良34/28（12-09 换模型不调价）；卓越36/29（站长 12-20）；旧ID单独保留历史价。
  */
 export const KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL = {
   [KNOWLEDGE_CARD_DISTILL_MODEL_GLM54]: { full: 30, discount: 24 },
   [KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN]: { full: 34, discount: 28 },
+  [KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55]: { full: 36, discount: 29 },
 } as const;
 
 /**
@@ -61,6 +67,8 @@ export const KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL = {
 export const KNOWLEDGE_CARD_DISTILL_FEE_BY_MODEL = {
   [KNOWLEDGE_CARD_DISTILL_MODEL_GLM54]: 50,
   [KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN]: 30,
+  // 卓越档提炼费（站长 2026-12-20）
+  [KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55]: 75,
 } as const;
 
 export function knowledgeCardDistillFeeForModel(raw?: string | null): number {
@@ -77,6 +85,11 @@ export const KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS = [
     id: KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
     labelZh: "优良 · Gemini 4 Hydrogen",
     creditsFull: KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL[KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN].full,
+  },
+  {
+    id: KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55,
+    labelZh: "卓越 · Claude Opus 5.5",
+    creditsFull: KNOWLEDGE_CARD_PAGE_CREDITS_BY_MODEL[KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55].full,
   },
 ] as const;
 
@@ -100,6 +113,7 @@ export function isKnowledgeCardDistillEvolinkTerra(modelId?: string | null): boo
 function mapKnownModelId(v: string): KnowledgeCardDistillModelId | null {
   if (v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM54) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
   if (v === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN) return KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN;
+  if (v === KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55) return KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55;
   // 12-09：旧标准（DeepSeek）→ GLM 5.4；旧优良（GLM 5.3 FlashX）→ Hydrogen
   if (v === KNOWLEDGE_CARD_DISTILL_MODEL_DEEPSEEK) return KNOWLEDGE_CARD_DISTILL_MODEL_GLM54;
   if (v === KNOWLEDGE_CARD_DISTILL_MODEL_GLM) return KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN;

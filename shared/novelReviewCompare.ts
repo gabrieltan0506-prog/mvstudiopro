@@ -7,6 +7,7 @@ import {
   NOVEL_ADVISOR_TIER_OPTIONS,
   NOVEL_REVIEW_LANES,
   locateNovelQuote,
+  migrateNovelModelPreference,
   resolveNovelAdvisorTierPrice,
   type NovelReview,
   type NovelReviewLane,
@@ -19,23 +20,25 @@ export const NOVEL_REVIEW_COMPARE_LANES: ReadonlyArray<{
   label: string;
   note?: string;
 }> = [
-  { value: "glm", label: "线路一" },
-  { value: "deepseek", label: "线路二" },
-  { value: "carbon", label: "线路三", note: "更深、更慢，约需数分钟" },
+  // 2026-12-20 换线路：线路一 = 优秀、线路二 = 完美、线路三 = 卓越（前台只露线路名）。
+  { value: "glm54", label: "线路一" },
+  { value: "hydrogen", label: "线路二" },
+  { value: "opus", label: "线路三", note: "更深、更慢，约需数分钟" },
 ];
-export const NOVEL_REVIEW_COMPARE_DEFAULT_LANES: readonly NovelReviewLane[] = ["glm", "deepseek"];
+export const NOVEL_REVIEW_COMPARE_DEFAULT_LANES: readonly NovelReviewLane[] = ["glm54", "hydrogen"];
 export const NOVEL_REVIEW_COMPARE_MIN_LANES = 2;
 export const novelReviewLaneLabel = (lane: NovelReviewLane) =>
   NOVEL_REVIEW_COMPARE_LANES.find(l => l.value === lane)!.label;
 const laneOrder = (lane: NovelReviewLane) => NOVEL_REVIEW_LANES.indexOf(lane);
 
 /**
- * 对比审稿价格（积分 / 每条线路一次审稿）：沿用站长 2026-11-11 定的三档价，与创作顾问档位同一真源
+ * 对比审稿价格（积分 / 每条线路一次审稿，报价用）：与创作顾问档位同一真源
  * （NOVEL_ADVISOR_TIER_OPTIONS，经 resolveNovelAdvisorTierPrice 读取）：
- * 线路一 10、线路二 5、线路三限时特价 20（2026-12-01 起 40）。管理者测试流程暂不扣费。
+ * 线路一（优秀）10、线路二（完美）5、线路三（卓越）40。实际扣费按各条审稿请求实际成功的线路结算（不高于此报价）。
  */
-export function novelReviewLaneCredits(lane: NovelReviewLane, now: Date | number = Date.now()) {
-  const tier = NOVEL_ADVISOR_TIER_OPTIONS.find(option => option.value === lane);
+export function novelReviewLaneCredits(lane: NovelReviewLane | string, now: Date | number = Date.now()) {
+  const migrated = migrateNovelModelPreference(lane);
+  const tier = NOVEL_ADVISOR_TIER_OPTIONS.find(option => option.value === migrated);
   if (!tier) throw new Error(`未知线路：${lane}`);
   return resolveNovelAdvisorTierPrice(tier, now).credits;
 }
