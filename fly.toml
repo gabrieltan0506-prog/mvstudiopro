@@ -50,6 +50,11 @@ primary_region = 'sin'  # 新加坡 · 持久卷 growth_data 与运行中机器�
   GROWTH_OFFLOAD_SINGLE_FILE_THRESHOLD_MB = '400'
   GROWTH_OFFLOAD_DIRECTORY_THRESHOLD_MB = '800'
   GROWTH_OFFLOAD_HOT_DATA_THRESHOLD_MB = '800'
+  # 外部采集每日预算上限（分，按上海日、按「预占」口径计：视频号每次预占 300 分、其余平台每次 20 分）。
+  # 2026-12-20 站长定 20 元/日；同日把 TikTok、视频号由每小时改为每 6 小时（3/9/15/21 点），
+  # 四个平台各一天四次合计预占约 14.4 元，余量留给报告补采与激增加采。0 = 不设上限。
+  # 月预算 GUAIKEI_MONTHLY_BUDGET_CENTS 未设：日上限已把单月封顶在约 620 元。
+  GUAIKEI_DAILY_BUDGET_CENTS = '2000'
   # 热数据保留窗口。前台可选窗口最长 45 天（PLATFORM_WINDOW_DAYS = 3/7/15/30/45），
   # 原来默认 365 天，douyin 的 current 文件因此涨到 92MB(gz)、解压后接近 2GB 对象，
   # 每轮采集 parse/stringify 一遍，V8 GC 常年占掉 1.5 个核。90 天留了两倍余量。

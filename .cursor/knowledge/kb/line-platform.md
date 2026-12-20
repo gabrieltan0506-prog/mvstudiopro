@@ -123,3 +123,10 @@
 - 前台本机键 `mvstudiopro.platform.visualReportCollect.v1`（30 分钟有效）：刷新续等同一轮；服务端明确拒绝后标 `stopped`，不自动续跑，但同参数再点沿用同一请求号，不再付费补采。
 - 公共作品池认领规则：任务的 requestId 出自任一自动轮次（含报告轮次）即公开；手动任务被复用仍不公开。报告轮次停在 claimed 不再让同平台定时轮次让路；同一进程内调度与报告请求不并发执行同一轮。
 - 隔离探针 `/home/claude/mvsp/probe2/`（`node build.mjs` 重建；只读正式目录、副本 + 假供应商）；本地夹具 15/15 通过，线上未跑。
+
+## 2026-12-20 · 低粉高赞名单（分支 feat/growth-low-fan-high-like，未合并、未线上验收）
+
+- 入口：tRPC `growthLowFan.list`（输入 `shared/lowFanHighLike.ts` 的 `lowFanQuerySchema`）与 `growthLowFan.fieldCensus`；仅 role=admin，监管角色不继承。选择器、关键词比对为同文件纯函数。
+- 只读：原生扫 `platform-current/<平台>.current.json(.gz)`（两路读盘、60 秒截止、单次 40 万条上限，超时/达上限回已扫结果并标 `truncated`；来源须为实时采集库）；外部读公共作品池（16 天内自动轮次、15 天窗）。零外部请求、不写 Growth 目录、不改台账、不登记互动租约（租约文件写在 Growth 目录且会让后台采集让行）。
+- 粉丝数现状：视频号（本机采集）有；抖音原生自本分支起映射 `author.follower_count`（仅正整数，新采集才有，入库按历史最大值合并）；小红书、B 站原生与外部采集（含 TikTok）均无，代码与夹具里没有证据，未加映射。缺粉丝数的条目只计入 `missingFollowers`，不估算。
+- 字段体检 `fieldCensus`：抽外部采集各平台最近已完成任务的 `<id>.raw.json`（每平台 30 个、总读 48MB、30 秒），只回含 follow/fans/cover/thumb 键的路径、次数、值类型，不回任何值。用来决定外部采集要不要加粉丝/封面字段（标准化版本仍为 2）。

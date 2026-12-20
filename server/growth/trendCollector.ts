@@ -2444,7 +2444,13 @@ async function collectBilibili(): Promise<PlatformTrendCollection> {
   });
 }
 
-function mapDouyinAwemeToTrendItem(
+/** 抖音 author.follower_count：正的安全整数才采用，否则留空（0 视为未知）。 */
+export function douyinAuthorFollowerCount(author: Record<string, any> | null | undefined): number | undefined {
+  const value = author?.follower_count;
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+export function mapDouyinAwemeToTrendItem(
   aweme: Record<string, any>,
   bucket: string,
   extraTags: string[] = [],
@@ -2477,6 +2483,8 @@ function mapDouyinAwemeToTrendItem(
     shares: Number(stats.share_count ?? 0) || undefined,
     views: Number(stats.play_count ?? 0) || undefined,
     hotValue: Number(stats.digg_count ?? 0) + Number(stats.comment_count ?? 0),
+    // 只取平台回应里本来就有的作者粉丝数：必须是正的有限整数（数字型），0 与字符串一律视为未知，禁止估算。
+    followers: douyinAuthorFollowerCount(author),
     contentType: "video",
     tags,
     ...metaFromDouyinAuthor(author),
