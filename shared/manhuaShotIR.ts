@@ -78,6 +78,8 @@ export type CompilerEngineId =
   | "seedance-2.0"
   | "seedance-2.0-fast"
   | "seedance-2.5"
+  | "seedance-2.6"
+  | "seedance-2.6-flash"
   | "wan-3.0"
   | typeof CANVAS_VIDEO_MODEL_HAPPYHORSE_1_1
   | typeof CANVAS_VIDEO_MODEL_HAILUO_H3;
@@ -155,6 +157,29 @@ export const COMPILER_ENGINE_LIMITS = {
       video: SEEDANCE_25_REFERENCE_MAX.video,
       audio: SEEDANCE_25_REFERENCE_MAX.audio,
     },
+    dialect: "seedance",
+    status: "ready",
+  },
+  /** 2.6：EvoLink 参数文档未公布，按 2.5 同口径（4–30 秒、30/10/10）；WaveSpeed 官网同为 30/10/10 */
+  "seedance-2.6": {
+    minSegmentSec: 4,
+    maxSegmentSec: 30,
+    references: {
+      image: SEEDANCE_25_REFERENCE_MAX.image,
+      video: SEEDANCE_25_REFERENCE_MAX.video,
+      audio: SEEDANCE_25_REFERENCE_MAX.audio,
+    },
+    dialect: "seedance",
+    status: "ready",
+  },
+  /**
+   * 2.6 Flash：WaveSpeed 官网写参考上限 图 10 / 视频 5 / 音频 5（同一上游模型），
+   * 按这个收紧，保证主备两条通道都收得下同一份请求。
+   */
+  "seedance-2.6-flash": {
+    minSegmentSec: 4,
+    maxSegmentSec: 30,
+    references: { image: 10, video: 5, audio: 5 },
     dialect: "seedance",
     status: "ready",
   },

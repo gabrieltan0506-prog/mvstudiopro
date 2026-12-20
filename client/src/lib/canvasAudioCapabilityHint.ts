@@ -1,9 +1,10 @@
 import { normalizeCanvasVideoModel, type CanvasBlock } from "./canvasTypes";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 
 /** 仅解释 canvasRunBlock 的声音契约，不代替提交时的权限、容量与来源校验。 */
 export function canvasAudioCapabilityHint(block: Pick<CanvasBlock, "videoModel" | "seedance25WorkMode">): string {
   const model = normalizeCanvasVideoModel(block.videoModel);
-  if (model === "seedance-2.5") {
+  if (isSeedanceFiveModeVideoModel(model)) {
     if (block.seedance25WorkMode && block.seedance25WorkMode !== "reference_to_video") {
       return "当前模式不会消费本段音轨或母轨，请切换多模态参考模式后出片；原音频保留。";
     }

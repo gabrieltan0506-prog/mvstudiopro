@@ -1,4 +1,5 @@
 import { DESIGNED_VOICE_PREFIX, assertDesignedVoiceText, canvasVoiceDesignInputSchema } from "../../../../shared/canvasVoiceDesign";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import type { CanvasVoiceDesignInput, CanvasDesignedVoice } from "../../../../shared/canvasVoiceDesign";
 import { UrlMaskedTextarea } from "@/components/UrlMaskedTextarea";
 import { maskMediaUrls, maskMediaProviderDetails } from "@/lib/maskMediaUrls";
@@ -1622,7 +1623,7 @@ export function CanvasAudioStudioView({
         <span className="text-[11px] text-white/50">逐句试听 · 分段采用 · 保留原版本</span>
       </div>
       {state.referenceMode === "dialogue" && <p className="text-xs text-sky-100">本次只送对白及已选音效，BGM保留采用记录和原参数，待成片后叠加；旧母轨不参与本次生成。</p>}
-      {state.referenceMode !== "dialogue" && block.videoModel === "seedance-2.5" && usesSeparateCanvasAudio(state) && <p className="text-xs text-sky-100">对白按角色和秒窗独立绑定，BGM用整曲独立参考；各自按保存参数处理，不合并为母轨。原音频、采用记录及旧合听保留。</p>}
+      {state.referenceMode !== "dialogue" && isSeedanceFiveModeVideoModel(block.videoModel) && usesSeparateCanvasAudio(state) && <p className="text-xs text-sky-100">对白按角色和秒窗独立绑定，BGM用整曲独立参考；各自按保存参数处理，不合并为母轨。原音频、采用记录及旧合听保留。</p>}
       {proxyAudio && <p className="text-xs text-amber-100">音频先从本机浏览器缓存读取，缺失时经云端暂存回源；云端暂存仅保留 24 小时。请及时下载所选音轨。若原件也已丢失，需重新生成。</p>}
       {restoreSources.length > 0 && <details className="rounded border border-sky-200/20 p-2">
         <summary className="cursor-pointer text-xs">找回本段整套原声与配乐</summary>
@@ -1713,7 +1714,7 @@ export function CanvasAudioStudioView({
       <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-sky-100">编辑对白、配乐与音效</summary>
       <div className="mt-2 space-y-3">
       <p className="text-xs text-amber-100">
-        {usesSeparateCanvasAudio(state) && block.videoModel === "seedance-2.5"
+        {usesSeparateCanvasAudio(state) && isSeedanceFiveModeVideoModel(block.videoModel)
           ? (state.referenceMode === "dialogue"
               ? "只送已采用对白及音效，BGM待成片后叠加。原配乐采用记录、参数和旧母轨保留，旧母轨不参与本次生成。"
               : "对白与BGM独立投料，保留各自参数。按原参数准备独立音轨后即可核对出片；旧母轨保留但不参与本次生成。")
@@ -2404,13 +2405,13 @@ export function CanvasAudioStudioView({
         {!onMasterTrackReady && state.pendingOperations.some(row => !row.cueId && isPremixPendingKey(row.inputKey)) ? (
           <span className="self-center text-xs text-amber-100">预混母轨已在排队：回漫剧工厂的配音间即可自动挂到本段。</span>
         ) : null}
-        {block.videoModel === "seedance-2.5" && state.cues.some(cue => cue.enabled && cue.kind === "dialogue") ? (
+        {isSeedanceFiveModeVideoModel(block.videoModel) && state.cues.some(cue => cue.enabled && cue.kind === "dialogue") ? (
           <><button className={buttonClass} disabled={disabled || busy || state.pendingOperations.length > 0}
             onClick={() => void prepareSeparateReferences("dialogue")}>仅送对白，BGM后期叠加 · 免费准备</button>
           <button className={buttonClass} disabled={disabled || busy || state.pendingOperations.length > 0}
             onClick={() => void prepareSeparateReferences()}>按原参数准备独立音轨 · 免费</button></>
         ) : null}
-        {onMasterTrackReady && !(block.videoModel === "seedance-2.5" && usesSeparateCanvasAudio(state)) ? (
+        {onMasterTrackReady && !(isSeedanceFiveModeVideoModel(block.videoModel) && usesSeparateCanvasAudio(state)) ? (
           <button
             className={buttonClass}
             disabled={
@@ -2436,7 +2437,7 @@ export function CanvasAudioStudioView({
           刷新配乐素材
         </button>
       </div>
-      {!(block.videoModel === "seedance-2.5" && usesSeparateCanvasAudio(state)) && block.manhuaSegmentRefs?.master?.audioStudioSource && block.manhuaSegmentRefs.master.audioStudioSource !== selectedSource && <p role="alert" className="text-xs text-amber-200">当前母轨与声音配置不一致，旧版保留；请重新合听后预混。</p>}
+      {!(isSeedanceFiveModeVideoModel(block.videoModel) && usesSeparateCanvasAudio(state)) && block.manhuaSegmentRefs?.master?.audioStudioSource && block.manhuaSegmentRefs.master.audioStudioSource !== selectedSource && <p role="alert" className="text-xs text-amber-200">当前母轨与声音配置不一致，旧版保留；请重新合听后预混。</p>}
       {state.previewTake && (
         <div className="text-xs">
           {state.previewTake.inputKey === selectedKey

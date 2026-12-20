@@ -1,4 +1,5 @@
 import { CanvasCinemaPanel } from "./CanvasCinemaPanel";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import { UrlMaskedTextarea } from "@/components/UrlMaskedTextarea";
 import { maskMediaUrls, maskMediaProviderDetails } from "@/lib/maskMediaUrls";
 import { hasPendingMusicMvPlan } from "@/lib/canvasMusicMvRecovery";
@@ -154,6 +155,7 @@ import {
 import { toast } from "sonner";
 import { copyText } from "@/lib/copyText";
 import {
+  COMPILER_ENGINE_LIMITS,
   isReadyCompilerEngineId,
   normalizeCompilerEngineId,
 } from "@shared/manhuaShotIR";
@@ -168,7 +170,8 @@ import {
 /** 各引擎真实参考视频上限；UI 与出站编译器共用共享常量，避免显示配额漂移。 */
 export function resolveCanvasVideoReferencePickerLimit(videoModel: unknown): number | null {
   const normalized = String(videoModel || "").trim();
-  if (normalized === "seedance-2.5") return SEEDANCE_25_REFERENCE_MAX.video;
+  if (normalized === "seedance-2.6-flash") return COMPILER_ENGINE_LIMITS["seedance-2.6-flash"].references.video;
+  if (isSeedanceFiveModeVideoModel(normalized)) return SEEDANCE_25_REFERENCE_MAX.video;
   if (normalized === "wan-3.0") return WAN30_REFERENCE_MAX.video;
   return null;
 }
@@ -3003,7 +3006,7 @@ export default function FreeformCanvas({
                                     videoModel: m.id,
                                     isEpisodeSegment: Number(block.episodeIndex) > 0,
                                     resolution:
-                                      m.id === "seedance-2.0"
+                                      m.id === "seedance-2.0" || m.id === "seedance-2.6" || m.id === "seedance-2.6-flash"
                                         ? normalizeCanvasVideoResolution(block.videoResolution)
                                         : undefined,
                                     durationSec:
@@ -3022,6 +3025,10 @@ export default function FreeformCanvas({
                                 ? "Seedance 2.0：多图参考 + 运镜/动作/对白，最长约 15s"
                                 : block.videoModel === "seedance-2.5"
                                   ? "Seedance 2.5：官方五模式，最长约 30s；正式会员可用"
+                                  : block.videoModel === "seedance-2.6"
+                                  ? "Seedance 2.6：五种成片模式，最长约 30s，可选 720p / 1080p；正式会员可用"
+                                  : block.videoModel === "seedance-2.6-flash"
+                                  ? "Seedance 2.6 Flash：五种成片模式，最长约 30s，可选 720p / 1080p，出片更省；正式会员可用"
                                   : block.videoModel === "minimax-hailuo-3"
                                     ? "2K 多图参考引擎：多图参考，5／10／15s，可选草稿或2K"
                                     : block.videoModel === "happyhorse-1.1"
@@ -3247,9 +3254,9 @@ export default function FreeformCanvas({
                               {enhancePromptMutation.isPending ? "增强中…" : "增强提示词(3积分)"}
                             </button>
                           </div>
-                          {((block.videoModel === "seedance-2.5" && canUseSeedance25) || block.videoModel === "minimax-hailuo-3") ? (
+                          {((isSeedanceFiveModeVideoModel(block.videoModel) && canUseSeedance25) || block.videoModel === "minimax-hailuo-3") ? (
                             <div className="space-y-2 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-2">
-                              {block.videoModel === "seedance-2.5" ? <>
+                              {isSeedanceFiveModeVideoModel(block.videoModel) ? <>
                               <label className="flex items-center gap-2 text-[11px] text-white/70">
                                 <span className="shrink-0 text-white/45">生成通道</span>
                                 <select aria-label="Seedance 2.5生成通道" value={block.seedance25Provider || "auto"} disabled={block.status === "running" || block.videoTaskStatus === "queued"} onChange={e => patchOne(block.id, { seedance25Provider: e.target.value as CanvasBlock["seedance25Provider"] })} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-white">
@@ -3386,7 +3393,7 @@ export default function FreeformCanvas({
                                                       MP4
                                                     </div>
                                                   )}
-                                                  {["seedance-2.5", "minimax-hailuo-3"].includes(block.videoModel || "") && <details><summary className="text-xs text-sky-100">可选：逐句配音与分段配乐</summary><CanvasAudioStudio block={block} dialogueSources={blocks} disabled={block.status === "running" || block.videoTaskStatus === "queued"} onChange={audioStudio => onPersistAudioStudio?.(block.id, audioStudio) ?? false} /></details>}
+                                                  {(isSeedanceFiveModeVideoModel(block.videoModel) || block.videoModel === "minimax-hailuo-3") && <details><summary className="text-xs text-sky-100">可选：逐句配音与分段配乐</summary><CanvasAudioStudio block={block} dialogueSources={blocks} disabled={block.status === "running" || block.videoTaskStatus === "queued"} onChange={audioStudio => onPersistAudioStudio?.(block.id, audioStudio) ?? false} /></details>}
                                                   <div className="text-[10px] text-white/45">
                                                     参考音频（最多 {maxAudioRefs}）· 上传
                                                     MP3/WAV 后勾选

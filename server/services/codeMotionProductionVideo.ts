@@ -218,6 +218,8 @@ export function planCodeMotionProductionVideo(
               durationSec: duration,
               resolution: policy.resolution,
               videoModel: policy.model,
+              // 代码动画沿用 2.5 旧价：画布 2.5 降价（站长 2026-12-20）不波及本线授权指纹
+              freezeSeedance25LegacyPrice: true,
             }),
       missing,
     });
@@ -506,6 +508,7 @@ export async function submitCodeMotionProductionVideo(
             durationSec: shot.duration,
             resolution: shot.resolution,
             videoModel: shot.model,
+            freezeSeedance25LegacyPrice: true,
             label: taskInput.label,
             ...(["paid_video", "video_edit"].includes(
               grant.revision?.mode || ""

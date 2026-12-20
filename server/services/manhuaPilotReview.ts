@@ -14,6 +14,7 @@ import {
   type ManhuaPilotSubmission,
 } from "../../shared/manhuaPilotReview.js";
 import type { CanvasVideoTaskRecord } from "./canvasVideoTask.js";
+import { isSeedanceFiveModeVideoModel } from "../../shared/manhuaSeedanceLayout.js";
 
 const FORMAT = "mv-manhua-pilot-review-server-v1" as const;
 
@@ -393,7 +394,7 @@ export async function prepareManhuaPilotSubmission(input: {
   // 正式请求校验项目及提交契约后，交给正式任务链；不读取或修改试片记录。
   if (submission.intent === "full") return { kind: "full", scope, submission };
   if (submission.intent === "pilot") {
-    if (input.durationSec === 5 && input.actualVideoModel !== "seedance-2.5") throw new Error("当前生成档请使用10秒试片");
+    if (input.durationSec === 5 && !isSeedanceFiveModeVideoModel(input.actualVideoModel)) throw new Error("当前生成档请使用10秒试片");
     assertManhuaPilotSubmissionAllowed(
       { status: "not_started" },
       submission,

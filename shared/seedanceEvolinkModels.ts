@@ -5,6 +5,9 @@
  * - 2.0：text / image / reference → video（时长 4–15s）
  * - 2.0 Mini：廉价草稿档（480p/720p，约半价）；探针默认走此档
  * - 2.5：文生、图生、多模态参考、视频编辑、视频延长（时长 4–30s）
+ * - 2.6 / 2.6 Flash（站长 2026-12-20 裁定接入）：型号 ID 已在站长 EvoLink 帐号查到，
+ *   参数文档尚未公布，按 2.5 同形态发（prompt、image_urls、video_urls、audio_urls、
+ *   duration 4–30、quality、aspect_ratio、generate_audio）；产品层只开 720p / 1080p。
  *
  * @see https://docs.evolink.ai/cn/api-manual/video-series/seedance2.0/
  * @see https://evolink.ai/seedance-2-0-mini
@@ -45,6 +48,33 @@ export const SEEDANCE_25_MODELS = {
   videoExtend: "seedance-2.5-video-extend",
 } as const;
 
+/** Seedance 2.6 · EvoLink 五模型（站长帐号 2026-12-20 查到；参数形态照 2.5） */
+export const SEEDANCE_26_MODELS = {
+  textToVideo: "seedance-2.6-text-to-video",
+  imageToVideo: "seedance-2.6-image-to-video",
+  referenceToVideo: "seedance-2.6-reference-to-video",
+  videoEdit: "seedance-2.6-video-edit",
+  videoExtend: "seedance-2.6-video-extend",
+} as const;
+
+/** Seedance 2.6 Flash · EvoLink 五模型（同上） */
+export const SEEDANCE_26_FLASH_MODELS = {
+  textToVideo: "seedance-2.6-flash-text-to-video",
+  imageToVideo: "seedance-2.6-flash-image-to-video",
+  referenceToVideo: "seedance-2.6-flash-reference-to-video",
+  videoEdit: "seedance-2.6-flash-video-edit",
+  videoExtend: "seedance-2.6-flash-video-extend",
+} as const;
+
+/**
+ * BytePlus ModelArk 直连型号 ID（备用常量，本次**不接**）：
+ * 站长帐号 2026-12-20 直连回 404 ModelNotOpen，开通后再接。
+ */
+export const SEEDANCE_26_BYTEPLUS_MODEL_IDS = {
+  "2.6": "dreamina-seedance-2-6-261215",
+  "2.6-flash": "dreamina-seedance-2-6-flash-261215",
+} as const;
+
 /**
  * EvoLink `content_filter`（用户 2026-08-09 拍板改为 false）。
  *
@@ -60,7 +90,29 @@ export const SEEDANCE_25_MODELS = {
  */
 export const SEEDANCE_EVOLINK_CONTENT_FILTER = false as const;
 
-export type SeedanceEvolinkVersion = "2.0" | "2.0-fast" | "2.0-mini" | "2.5";
+export type SeedanceEvolinkVersion =
+  | "2.0"
+  | "2.0-fast"
+  | "2.0-mini"
+  | "2.5"
+  | "2.6"
+  | "2.6-flash";
+
+/** 2.6 两档（标准 / Flash）：价格、画质、通道与 2.5 分开管，但模式与时长口径同 2.5 */
+export type Seedance26Version = "2.6" | "2.6-flash";
+
+export function isSeedance26Version(raw: unknown): raw is Seedance26Version {
+  return raw === "2.6" || raw === "2.6-flash";
+}
+
+/**
+ * 「五模式家族」：2.5 / 2.6 / 2.6 Flash 共用五模式（含编辑、延长）、4–30 秒、
+ * 多模态参考上限等 2.5 专属逻辑。凡原来写死 `version === "2.5"` 的分支都应改用它，
+ * 否则选了 2.6 会默默落进 2.0 口径。
+ */
+export function isSeedanceFiveModeVersion(raw: unknown): raw is "2.5" | Seedance26Version {
+  return raw === "2.5" || isSeedance26Version(raw);
+}
 export type SeedanceEvolinkMode =
   | "text_to_video"
   | "image_to_video"
@@ -113,6 +165,8 @@ export const SEEDANCE_20_DURATION = { min: 4, max: 15, default: SEEDANCE_PRODUCT
  */
 export const SEEDANCE_20_MINI_DURATION = { min: 4, max: 15, default: SEEDANCE_PRODUCT_DEFAULT_DURATION_SEC } as const;
 export const SEEDANCE_25_DURATION = { min: 4, max: 30, default: SEEDANCE_PRODUCT_DEFAULT_DURATION_SEC } as const;
+/** 2.6 / 2.6 Flash：与 2.5 同为 4–30 秒（WaveSpeed 官网页亦写 4–30） */
+export const SEEDANCE_26_DURATION = SEEDANCE_25_DURATION;
 
 /**
  * 到 `SEEDANCE_25_LAUNCH_AT_ISO` 自动放开（用户 2026-08-05 明文：对外宣称上线日、到点自动可用）。
@@ -135,18 +189,21 @@ export function resolveSeedanceModelId(
   const table =
     version === "2.5"
       ? SEEDANCE_25_MODELS
-      : version === "2.0-mini"
+      : version === "2.6"
+        ? SEEDANCE_26_MODELS
+        : version === "2.6-flash"
+          ? SEEDANCE_26_FLASH_MODELS
+          : version === "2.0-mini"
         ? SEEDANCE_20_MINI_MODELS
         : version === "2.0-fast"
           ? SEEDANCE_20_FAST_MODELS
           : SEEDANCE_20_MODELS;
-  if (mode === "video_edit") {
-    if (version !== "2.5") throw new Error("视频编辑仅支持 Seedance 2.5");
-    return SEEDANCE_25_MODELS.videoEdit;
-  }
-  if (mode === "video_extend") {
-    if (version !== "2.5") throw new Error("视频延长仅支持 Seedance 2.5");
-    return SEEDANCE_25_MODELS.videoExtend;
+  if (mode === "video_edit" || mode === "video_extend") {
+    if (!isSeedanceFiveModeVersion(version)) {
+      throw new Error(mode === "video_edit" ? "视频编辑仅支持 Seedance 2.5 / 2.6" : "视频延长仅支持 Seedance 2.5 / 2.6");
+    }
+    const five = table as typeof SEEDANCE_25_MODELS;
+    return mode === "video_edit" ? five.videoEdit : five.videoExtend;
   }
   if (mode === "image_to_video") return table.imageToVideo;
   if (mode === "reference_to_video") return table.referenceToVideo;
@@ -158,7 +215,7 @@ export function clampSeedanceDuration(
   raw: unknown,
 ): number {
   const lim =
-    version === "2.5"
+    isSeedanceFiveModeVersion(version)
       ? SEEDANCE_25_DURATION
       : version === "2.0-mini"
         ? SEEDANCE_20_MINI_DURATION
@@ -173,12 +230,18 @@ export function clampSeedanceDuration(
  * 标准与 Fast 都支持 480p/720p/1080p；Mini 仅 480p/720p；2.5 仅 480p/720p。
  * 产品层卖不卖某档（如画布 fast 只卖 720p）由 canvasGenerationPricing 的价表钳制管，
  * 这里不越权替产品砍档。
+ *
+ * 2.6 / 2.6 Flash 例外：站长 2026-12-20 裁定只开 720p 与 1080p（480p 抬到 720p、
+ * 4K 等一律回 720p），在上游层就钳死，避免任何路径把未定价的档位发出去。
  */
 export function normalizeSeedanceQuality(
   version: SeedanceEvolinkVersion,
   raw: unknown,
 ): "480p" | "720p" | "1080p" {
   const q = String(raw || "720p").trim().toLowerCase();
+  if (isSeedance26Version(version)) {
+    return q === "1080p" || q === "1k" ? "1080p" : "720p";
+  }
   if (version === "2.0-mini" || version === "2.5") {
     return q === "480p" ? "480p" : "720p";
   }
@@ -189,6 +252,8 @@ export function normalizeSeedanceQuality(
 export function parseSeedanceVersion(raw: unknown): SeedanceEvolinkVersion {
   const v = String(raw || "2.0").trim().toLowerCase();
   if (v === "2.5" || v === "25") return "2.5";
+  if (v === "2.6-flash" || v === "2.6flash" || v === "26-flash" || v === "seedance-2.6-flash") return "2.6-flash";
+  if (v === "2.6" || v === "26" || v === "seedance-2.6") return "2.6";
   if (v === "2.0-mini" || v === "mini" || v === "2.0mini") return "2.0-mini";
   if (v === "2.0-fast" || v === "fast" || v === "2.0fast") return "2.0-fast";
   return "2.0";

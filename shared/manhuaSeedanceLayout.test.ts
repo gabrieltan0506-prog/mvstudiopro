@@ -24,6 +24,8 @@ describe("manhuaSeedanceLayout", () => {
       "Seedance 2.0",
       "Seedance 2.0 fast",
       "Seedance 2.5",
+      "Seedance 2.6",
+      "Seedance 2.6 Flash",
       "Wan 3.0",
       "Minimax H3",
     ]);

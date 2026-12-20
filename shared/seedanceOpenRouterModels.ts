@@ -42,7 +42,7 @@ export const SEEDANCE_25_COMING_SOON_LABEL_ZH = "Seedance 2.5 即将登陆 MV St
  * mini 自 2026-08-09 起是正式草稿档（39 积分/段），不再只给探针用；
  * 它没有 OpenRouter 型号，只能走 EvoLink，见 `api/jobs.ts` 的 mini 分支。
  */
-export type SeedanceProductVersion = "2.0" | "2.0-fast" | "2.0-mini" | "2.5";
+export type SeedanceProductVersion = "2.0" | "2.0-fast" | "2.0-mini" | "2.5" | "2.6" | "2.6-flash";
 
 export function isOpenRouterSeedanceVersion(
   version: string | null | undefined,
@@ -55,6 +55,9 @@ export function parseSeedanceProductVersion(raw: unknown): SeedanceProductVersio
   if (v === "2.0-fast" || v === "fast" || v === "2.0fast") return "2.0-fast";
   if (v === "2.0-mini" || v === "mini" || v === "2.0mini") return "2.0-mini";
   if (v === "2.5" || v === "25") return "2.5";
+  // 2.6 两档（站长 2026-12-20）：必须先于缺省分支认出来，否则会默默落回 2.0
+  if (v === "2.6-flash" || v === "2.6flash" || v === "26-flash") return "2.6-flash";
+  if (v === "2.6" || v === "26") return "2.6";
   return "2.0";
 }
 

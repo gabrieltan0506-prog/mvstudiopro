@@ -49,6 +49,7 @@ import {
 import {
   EVOLINK_SEEDANCE_MAX_POLL_MS,
   EVOLINK_SEEDANCE_POLL_INTERVAL_MS,
+  buildEvolinkSeedanceRequest,
   isEvolinkSeedanceConfigured,
   pollEvolinkVideoTaskOnce,
   submitEvolinkSeedanceVideo,
@@ -80,8 +81,16 @@ import {
 } from "./postProdMediaSource.js";
 import {
   SEEDANCE_EVOLINK_CONTENT_FILTER,
+  type Seedance26Version,
   type SeedanceEvolinkMode,
 } from "../../shared/seedanceEvolinkModels.js";
+import { isSeedance26WavespeedFallbackMode } from "../../shared/seedanceWavespeedModels.js";
+import {
+  buildSeedance26WavespeedBody,
+  isWavespeedSeedance26Configured,
+  pollSeedance26WavespeedOnce,
+  submitSeedance26Wavespeed,
+} from "./wavespeedSeedance26Video.js";
 import type { ManhuaPilotSubmission } from "../../shared/manhuaPilotReview.js";
 
 const TASK_TYPE = "canvasVideo" as const;
@@ -118,6 +127,10 @@ export type CanvasVideoEngine =
   | "happyhorse-auto"
   | "seedance25-byteplus"
   | "seedance25-evolink"
+  /** Seedance 2.6 / 2.6 Flash 主通道（站长 2026-12-20）；版本看 seedanceVersion */
+  | "seedance26-evolink"
+  /** Seedance 2.6 / 2.6 Flash 备用通道：EvoLink 建单明确失败才换过来，或 EvoLink 未配置 */
+  | "seedance26-wavespeed"
   /** Mini 新任务优先 BytePlus，旧 EvoLink 任务继续原通道。 */
   | "seedance-mini-byteplus"
   | "seedance-mini-evolink"
@@ -174,7 +187,7 @@ export type CanvasVideoTaskRecord = {
   resolution?: string;
   generateAudio: boolean;
   /** OpenRouter Seedance 2.0 / 2.0-fast；EvoLink Mini 记 2.0-mini；2.5 仅 BytePlus 回落 OpenRouter 时写入 */
-  seedanceVersion?: "2.0" | "2.0-fast" | "2.0-mini" | "2.5";
+  seedanceVersion?: "2.0" | "2.0-fast" | "2.0-mini" | "2.5" | "2.6" | "2.6-flash";
   /** Seedance 2.5 工作模式 */
   workMode?: SeedanceEvolinkMode;
   /** 1109 MV 镜头身份：reference_to_video 硬锁 + 回执永久证据 */
@@ -228,6 +241,12 @@ export type CanvasVideoTaskRecord = {
   upscaleSubmissionStartedAt?: string;
   h3SubmissionStartedAt?: string;
   miniByteplusSubmissionStartedAt?: string;
+  /**
+   * 2.6 付费建单发出前落盘（含通道）：崩溃 / 结果未决时据此转对账，
+   * 禁止重投、禁止换通道（避免双倍扣上游费）。只有明确拒绝（kind=rejected）才清掉换通道。
+   */
+  seedance26SubmissionStartedAt?: string;
+  seedance26SubmissionChannel?: "evolink" | "wavespeed";
   /** wan30:提交上游的随机种子,复现用 */
   seed?: number;
   /** wan30:连续 404 计数——创建后最终一致性只容忍有限次,防无效单白轮数小时(审查 P2) */
@@ -253,6 +272,32 @@ export function resolveSeedance25CanvasEngine(
   // 参考生成先请求 BytePlus，由明确的人脸拒绝决定回落，不凭素材风格预判。
   if (isByteplusSeedanceConfigured()) return "seedance25-byteplus";
   return "seedance25-evolink";
+}
+
+/**
+ * 画布 Seedance 2.6 / 2.6 Flash 选通道：EvoLink 主；EvoLink 未配置且模式有备用时直接走 WaveSpeed；
+ * 都不行返回 null（调用方 503，不扣费）。**不接 BytePlus**（帐号未开通 2.6）。
+ */
+export function resolveSeedance26CanvasEngine(mode?: SeedanceEvolinkMode): CanvasVideoEngine | null {
+  if (isEvolinkSeedanceConfigured()) return "seedance26-evolink";
+  if (isSeedance26WavespeedFallbackMode(mode ?? "text_to_video") && isWavespeedSeedance26Configured()) {
+    return "seedance26-wavespeed";
+  }
+  return null;
+}
+
+/**
+ * 是否该从 EvoLink 换 WaveSpeed：只认**建单明确失败**（kind=rejected：4xx 拒单、未配置），
+ * 且模式有备用通道。网络断、超时、5xx、缺任务号 = 可能已建单，绝不换（防双扣）。
+ */
+export function shouldFallbackSeedance26ToWavespeed(
+  error: unknown,
+  mode: SeedanceEvolinkMode | undefined,
+  opts: { wavespeedConfigured: boolean },
+): boolean {
+  if ((error as { kind?: string } | null)?.kind !== "rejected") return false;
+  if (!isSeedance26WavespeedFallbackMode(mode ?? "text_to_video")) return false;
+  return opts.wavespeedConfigured;
 }
 
 let resolvedDir: string | null = null;
@@ -334,7 +379,7 @@ function maxPollMs(engine: CanvasVideoEngine): number {
   if (engine === "seedance25-evolink" || engine === "seedance25-byteplus" || engine === "seedance-mini-byteplus") {
     return Math.max(EVOLINK_SEEDANCE_MAX_POLL_MS, BYTEPLUS_SEEDANCE_MAX_POLL_MS);
   }
-  if (engine === "seedance-mini-evolink" || engine === "seedance20-evolink") {
+  if (engine === "seedance-mini-evolink" || engine === "seedance20-evolink" || engine === "seedance26-evolink" || engine === "seedance26-wavespeed") {
     return EVOLINK_SEEDANCE_MAX_POLL_MS;
   }
   if (engine === "wavespeed-upscale") return WAVESPEED_UPSCALE_MAX_POLL_MS;
@@ -375,6 +420,7 @@ function usesEvolinkTaskId(engine: CanvasVideoEngine): boolean {
   return (
     engine === "hailuo-evolink"
     || engine === "seedance25-evolink"
+    || engine === "seedance26-evolink"
     || engine === "seedance-mini-evolink"
     || engine === "seedance20-evolink"
   );
@@ -387,7 +433,7 @@ function usesEvolinkTaskId(engine: CanvasVideoEngine): boolean {
 export function canvasVideoTaskNeedsSubmit(task: CanvasVideoTaskRecord): boolean {
   if (usesEvolinkTaskId(task.engine)) return !task.evolinkTaskId;
   if (task.engine === "seedance25-byteplus" || task.engine === "seedance-mini-byteplus") return !task.byteplusTaskId;
-  if (task.engine === "omnihuman2-wavespeed" || task.engine === "wavespeed-upscale" || task.engine === "wan30-wavespeed") {
+  if (task.engine === "omnihuman2-wavespeed" || task.engine === "wavespeed-upscale" || task.engine === "wan30-wavespeed" || task.engine === "seedance26-wavespeed") {
     return !task.wavespeedPredictionId;
   }
   if (task.engine === "wan30-evolink") return !task.evolinkTaskId;
@@ -489,7 +535,7 @@ async function resolveSeedanceTaskReferences(
   const resolveImage = (url: string) => {
     let pending = imageCache.get(url);
     if (!pending) {
-      pending = resolve(url).then(resolved => task.seedanceVersion === "2.5" || task.engine.startsWith("seedance25-")
+      pending = resolve(url).then(resolved => isFiveModeSeedanceTask(task)
         ? normalizeSeedanceReferenceImage(resolved, task.userId) : resolved);
       imageCache.set(url, pending);
     }
@@ -500,7 +546,7 @@ async function resolveSeedanceTaskReferences(
     const resolved = await resolve(url);
     const key = extractSystemGcsObjectPath(url) || url;
     const record = (task.seedanceReferenceVideoUpscales ||= {})[key] ||= {};
-    videoUrls.push(!editQuote?.shot.editSource && (task.seedanceVersion === "2.5" || task.engine.startsWith("seedance25-"))
+    videoUrls.push(!editQuote?.shot.editSource && (isFiveModeSeedanceTask(task))
       ? await normalizeSeedanceReferenceVideo(resolved, task.userId, record, () => writeTask(task), `${task.taskId}-reference-${videoUrls.length}`)
       : resolved);
   }
@@ -510,7 +556,7 @@ async function resolveSeedanceTaskReferences(
     videoUrls,
     audioUrls: await resolveCanvasVideoAudioUrls(task.audioUrls, task.userId),
   };
-  if (task.seedanceVersion === "2.5" || task.engine.startsWith("seedance25-")) {
+  if (isFiveModeSeedanceTask(task)) {
     task.seedancePreparedImageObjects = [references.imageUrl, ...references.imageUrls]
       .filter((url): url is string => Boolean(url))
       .map(url => extractSystemGcsObjectPath(url))
@@ -519,6 +565,11 @@ async function resolveSeedanceTaskReferences(
     await writeTask(task);
   }
   return references;
+}
+
+/** 2.5 / 2.6 / 2.6 Flash 任务：参考图视频规整等 2.5 专属准备一并适用 */
+function isFiveModeSeedanceTask(task: CanvasVideoTaskRecord): boolean {
+  return task.seedanceVersion === "2.5" || task.engine.startsWith("seedance25-") || task.engine.startsWith("seedance26-");
 }
 
 async function resolveTaskVideoReferences(
@@ -553,6 +604,93 @@ async function submitSeedance25Evolink(task: CanvasVideoTaskRecord): Promise<voi
     const videoUrl = await mirrorSeedanceMp4ToGcsSignedUrl(submitted.immediateSourceUrl);
     await succeedTask(task, videoUrl, submitted.model, "evolink");
   }
+}
+
+/** 任务记录里的 2.6 版本；缺了就拒绝，**绝不**默认成 2.5 或别的引擎 */
+function seedance26TaskVersion(task: CanvasVideoTaskRecord): Seedance26Version {
+  if (task.seedanceVersion === "2.6" || task.seedanceVersion === "2.6-flash") return task.seedanceVersion;
+  throw new SubmitRejectedError("Seedance 2.6 任务缺少版本，已拒绝提交");
+}
+
+async function persistSeedance26SubmitMarker(task: CanvasVideoTaskRecord, channel: "evolink" | "wavespeed") {
+  task.seedance26SubmissionStartedAt = new Date().toISOString();
+  task.seedance26SubmissionChannel = channel;
+  await writeTask(task);
+}
+
+/**
+ * Seedance 2.6 / Flash 建单：EvoLink 主 → 明确拒单才换 WaveSpeed。
+ * 每次 POST 前都落 marker；结果未决（非 rejected）的错误原样抛给 advanceTask 转对账。
+ */
+async function submitSeedance26(task: CanvasVideoTaskRecord): Promise<void> {
+  const version = seedance26TaskVersion(task);
+  const references = await resolveSeedanceTaskReferences(task);
+  if (task.engine === "seedance26-evolink") {
+    let evolinkError: unknown = null;
+    if (!isEvolinkSeedanceConfigured()) {
+      evolinkError = new SubmitRejectedError("主通道未配置");
+    } else {
+      // 纯函数契约先过：本地参数错不算「上游拒单」，也不落 marker
+      buildEvolinkSeedanceRequest({ ...seedance25RunInput(task), ...references, version });
+      await persistSeedance26SubmitMarker(task, "evolink");
+      try {
+        const submitted = await submitEvolinkSeedanceVideo({
+          ...seedance25RunInput(task),
+          ...(task.mvShot ? { persistSubmitReceipt: (receipt: { status: number; body: string }) => persistMvShotSubmitReceipt(task, "evolink", receipt) } : {}),
+          ...references,
+          version,
+        });
+        task.evolinkTaskId = submitted.evolinkTaskId;
+        task.model = submitted.model;
+        task.workMode = submitted.mode;
+        task.provider = "evolink";
+        task.status = "running";
+        task.startedAt = task.startedAt || new Date().toISOString();
+        await writeTask(task);
+        if (submitted.immediateSourceUrl) {
+          const videoUrl = await mirrorSeedanceMp4ToGcsSignedUrl(submitted.immediateSourceUrl);
+          await succeedTask(task, videoUrl, submitted.model, "evolink");
+        }
+        return;
+      } catch (error) {
+        evolinkError = error;
+      }
+    }
+    if (!shouldFallbackSeedance26ToWavespeed(evolinkError, task.workMode, { wavespeedConfigured: isWavespeedSeedance26Configured() })) {
+      throw evolinkError;
+    }
+    const reason = evolinkError instanceof Error ? evolinkError.message : String(evolinkError);
+    console.warn(`[canvasVideoTask] Seedance ${version} 主通道明确拒单，换备用通道 · task=${task.taskId} · ${reason}`);
+    task.fallbackReason = reason.slice(0, 200);
+    task.seedance26SubmissionStartedAt = undefined;
+    task.seedance26SubmissionChannel = undefined;
+    task.engine = "seedance26-wavespeed";
+    await writeTask(task);
+  }
+  if (task.engine !== "seedance26-wavespeed") throw new Error(`Seedance 2.6 引擎不明：${task.engine}`);
+  const wsInput = {
+    version,
+    mode: task.workMode,
+    prompt: task.prompt,
+    ...references,
+    aspectRatio: task.aspectRatio,
+    duration: task.duration,
+    quality: task.resolution,
+    generateAudio: task.generateAudio,
+  };
+  buildSeedance26WavespeedBody(wsInput);
+  await persistSeedance26SubmitMarker(task, "wavespeed");
+  const submitted = await submitSeedance26Wavespeed({
+    ...wsInput,
+    ...(task.mvShot ? { persistSubmitReceipt: (receipt: { status: number; body: string }) => persistMvShotSubmitReceipt(task, "wavespeed", receipt) } : {}),
+  });
+  task.wavespeedPredictionId = submitted.predictionId;
+  task.model = submitted.model;
+  task.workMode = submitted.mode;
+  task.provider = "wavespeed";
+  task.status = "running";
+  task.startedAt = task.startedAt || new Date().toISOString();
+  await writeTask(task);
 }
 
 /**
@@ -1077,6 +1215,11 @@ async function submitUpstream(task: CanvasVideoTaskRecord): Promise<void> {
     return;
   }
 
+  if (task.engine === "seedance26-evolink" || task.engine === "seedance26-wavespeed") {
+    await submitSeedance26(task);
+    return;
+  }
+
   if (task.engine === "seedance-mini-evolink") {
     await submitSeedanceMiniEvolink(task);
     return;
@@ -1288,6 +1431,19 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
       return task;
     }
 
+    if (
+      (task.engine === "seedance26-evolink" || task.engine === "seedance26-wavespeed") &&
+      task.seedance26SubmissionStartedAt &&
+      !task.evolinkTaskId &&
+      !task.wavespeedPredictionId
+    ) {
+      task.status = "reconcile_manual";
+      task.error = "成片提交回执待核对，已停止重复提交与自动退款";
+      await writeTask(task);
+      await pauseActiveJob(task.taskId, TASK_TYPE).catch(() => {});
+      return task;
+    }
+
     if (task.engine === "hailuo-evolink" && task.h3SubmissionStartedAt && !task.evolinkTaskId) {
       task.status = "reconcile_manual";
       task.error = "H3 提交回执尚未持久化，请核对原任务；已停止自动重试";
@@ -1394,6 +1550,23 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
           await pauseActiveJob(task.taskId, TASK_TYPE).catch(() => {});
           return task;
         }
+        if (
+          (task.engine === "seedance26-evolink" || task.engine === "seedance26-wavespeed") &&
+          task.seedance26SubmissionStartedAt &&
+          (error as { kind?: string })?.kind !== "rejected"
+        ) {
+          task.lastTransientError = (error instanceof Error ? error.message : String(error)).slice(0, 280);
+          if (task.evolinkTaskId || task.wavespeedPredictionId) {
+            // 已受理、后续镜像 / 写盘故障：保留同任务轮询，不重投不退款
+            await writeTask(task).catch(() => {});
+            return task;
+          }
+          task.status = "reconcile_manual";
+          task.error = "成片提交结果未知，请核对原任务；不重复生成或自动退款";
+          await writeTask(task).catch(() => {});
+          await pauseActiveJob(task.taskId, TASK_TYPE).catch(() => {});
+          return task;
+        }
         if (task.engine === "hailuo-evolink" && task.h3SubmissionStartedAt && (error as { kind?: string })?.kind !== "rejected") {
           task.status = "reconcile_manual";
           task.error = "H3 提交状态待核对，请勿重复生成";
@@ -1491,6 +1664,30 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
         );
       }
 
+      if (current.engine === "seedance26-wavespeed") {
+        if (!current.wavespeedPredictionId) {
+          return failTask(current, "视频服务未返回任务编号");
+        }
+        const snap = await pollSeedance26WavespeedOnce(
+          current.wavespeedPredictionId,
+          current.mvShot ? async receipt => { await persistMvShotTerminalReceipt(current, "wavespeed", receipt); } : undefined,
+        );
+        if (snap.state === "running") {
+          if (isTaskHeartbeatStatus(snap.status)) {
+            current.lastHeartbeatAt = new Date().toISOString();
+            current.status = "running";
+            current.timedOutAt = undefined;
+          }
+          current.status = activePollStatus(current);
+          current.lastTransientError = snap.status.startsWith("transient_") ? snap.status : undefined;
+          await writeTask(current);
+          return current;
+        }
+        if (snap.state === "failed") return failTask(current, snap.error);
+        const videoUrl = await mirrorSeedanceMp4ToGcsSignedUrl(snap.sourceUrl);
+        return succeedTask(current, videoUrl, current.model || `seedance-${current.seedanceVersion}`, "wavespeed");
+      }
+
       if (usesEvolinkTaskId(current.engine)) {
         const isMini = current.engine === "seedance-mini-evolink";
         if (!current.evolinkTaskId) {
@@ -1522,7 +1719,14 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
         return succeedTask(
           current,
           videoUrl,
-          current.model || (current.engine === "hailuo-evolink" ? EVOLINK_H3_MODEL : isMini ? "seedance-2.0-mini" : "seedance-2.5"),
+          current.model ||
+            (current.engine === "hailuo-evolink"
+              ? EVOLINK_H3_MODEL
+              : isMini
+                ? "seedance-2.0-mini"
+                : current.engine === "seedance26-evolink"
+                  ? `seedance-${current.seedanceVersion}`
+                  : "seedance-2.5"),
           "evolink",
         );
       }
@@ -1828,7 +2032,7 @@ export async function createCanvasVideoTask(input: {
   duration: number;
   resolution?: string;
   generateAudio?: boolean;
-  seedanceVersion?: "2.0" | "2.0-fast" | "2.0-mini";
+  seedanceVersion?: "2.0" | "2.0-fast" | "2.0-mini" | "2.6" | "2.6-flash";
   workMode?: SeedanceEvolinkMode;
   mvShot?: MvShotTaskIdentity;
   /** 客户端提交的稳定幂等键：同键并发/重试返回同一任务（文件 wx 原子排他当唯一约束） */
@@ -1852,6 +2056,14 @@ export async function createCanvasVideoTask(input: {
 }): Promise<CanvasVideoTaskRecord> {
   const prompt = String(input.prompt || "").trim();
   if (!prompt && input.engine !== "wavespeed-upscale") throw new Error("请填写视频提示词");
+  // 2.6 引擎必须带明确版本：缺了宁可拒建，也不能在提交时落回 2.5（扣费已按 2.6 价）
+  if (
+    (input.engine === "seedance26-evolink" || input.engine === "seedance26-wavespeed") &&
+    input.seedanceVersion !== "2.6" &&
+    input.seedanceVersion !== "2.6-flash"
+  ) {
+    throw new Error("Seedance 2.6 任务缺少版本，未创建");
+  }
 
   const reservedTaskId = String(input.taskId || "").trim();
   if (reservedTaskId && !/^cv_[a-z0-9_-]{8,160}$/i.test(reservedTaskId)) {

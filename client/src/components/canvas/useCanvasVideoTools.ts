@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import { toast } from "sonner";
 import { maskMediaProviderDetails } from "@/lib/maskMediaUrls";
 import type { CanvasBlock } from "@/lib/canvasTypes";
@@ -34,7 +35,7 @@ type BlocksUpdater = CanvasBlock[] | ((prev: CanvasBlock[]) => CanvasBlock[]);
 
 /** 画布视频块是否挂「局部修改 / 调色 / 高清放大」入口（与渲染条件同一处；顾问 videoEdit 清单只列有入口的块）。 */
 export function canvasBlockHasVideoTools(block: CanvasBlock): boolean {
-  return block.videoModel === "seedance-2.5" && Boolean(block.outputUrl) && /\.(mp4|mov|webm|m4v)(\?|$)/i.test(String(block.outputUrl));
+  return isSeedanceFiveModeVideoModel(block.videoModel) && Boolean(block.outputUrl) && /\.(mp4|mov|webm|m4v)(\?|$)/i.test(String(block.outputUrl));
 }
 
 export type UseCanvasVideoToolsOptions = {

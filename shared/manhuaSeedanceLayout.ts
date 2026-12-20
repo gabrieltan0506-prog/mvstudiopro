@@ -3,6 +3,7 @@
  * - Seedance 2.0 Mini：6 段 × 约 15s（草稿档，钉死段表；39 积分/段、整集 168）
  * - Seedance 2.0 / 2.0 Fast：5–6 段 × 约 15s（默认 6）
  * - Seedance 2.5：4 段 × 约 30s
+ * - Seedance 2.6 / 2.6 Flash（站长 2026-12-20）：同 2.5 口径 4 段 × 约 30s
  * - Minimax H3：7–8 段 × 约 15s（默认 8 · 约 120 秒/集）
  *
  * Happy Horse 1.1 **不进漫剧段表**（用户 2026-08-06 拍板，2026-08-09 复核维持）：
@@ -20,8 +21,31 @@ export type ManhuaSeedanceLayoutVideoModel =
   | "seedance-2.0-fast"
   | "seedance-2.0"
   | "seedance-2.5"
+  | "seedance-2.6"
+  | "seedance-2.6-flash"
   | "wan-3.0"
   | typeof CANVAS_VIDEO_MODEL_HAILUO_H3;
+
+/**
+ * Seedance 五模式家族（2.5 / 2.6 / 2.6 Flash）：单段最长 30 秒、钉死 4 段表、5 秒试片、
+ * 会员准入、人脸拦截等 2.5 专属逻辑一律比照。别处判断「是不是 2.5 那一类」请用它，
+ * 不要再写死 `=== "seedance-2.5"`，否则选 2.6 会默默落进 2.0 口径。
+ */
+export function isSeedanceFiveModeVideoModel(videoModel?: string | null): boolean {
+  const k = String(videoModel || "").trim();
+  return k === "seedance-2.5" || k === "seedance-2.6" || k === "seedance-2.6-flash";
+}
+
+/** 五模式家族 → 服务端 `version` 参数；非家族返回 null */
+export function seedanceFiveModeVersionForVideoModel(
+  videoModel?: string | null,
+): "2.5" | "2.6" | "2.6-flash" | null {
+  const k = String(videoModel || "").trim();
+  if (k === "seedance-2.5") return "2.5";
+  if (k === "seedance-2.6") return "2.6";
+  if (k === "seedance-2.6-flash") return "2.6-flash";
+  return null;
+}
 
 export type ManhuaSeedanceLayoutProfile = {
   videoModel: ManhuaSeedanceLayoutVideoModel;
@@ -75,6 +99,28 @@ export const MANHUA_SEEDANCE_LAYOUT_CHOICES: readonly ManhuaSeedanceLayoutProfil
   {
     videoModel: "seedance-2.5",
     labelZh: "Seedance 2.5",
+    layoutHintZh: "4 段 × 约 30 秒（约 120 秒/集）",
+    segmentCount: 4,
+    segmentMin: 4,
+    segmentMax: 4,
+    durationSecPerSegment: 30,
+    targetSec: 120,
+    lengthTierId: "short",
+  },
+  {
+    videoModel: "seedance-2.6",
+    labelZh: "Seedance 2.6",
+    layoutHintZh: "4 段 × 约 30 秒（约 120 秒/集）",
+    segmentCount: 4,
+    segmentMin: 4,
+    segmentMax: 4,
+    durationSecPerSegment: 30,
+    targetSec: 120,
+    lengthTierId: "short",
+  },
+  {
+    videoModel: "seedance-2.6-flash",
+    labelZh: "Seedance 2.6 Flash",
     layoutHintZh: "4 段 × 约 30 秒（约 120 秒/集）",
     segmentCount: 4,
     segmentMin: 4,
@@ -153,7 +199,7 @@ export function isManhuaSeedanceLayoutVideoModel(
     k === "seedance-2.0-mini" ||
     k === "seedance-2.0-fast" ||
     k === "seedance-2.0" ||
-    k === "seedance-2.5" ||
+    isSeedanceFiveModeVideoModel(k) ||
     k === "wan-3.0" ||
     k === CANVAS_VIDEO_MODEL_HAILUO_H3
   );
@@ -209,11 +255,11 @@ export function hasManhuaSeedanceLayoutChoice(
 }
 
 /**
- * 成片单段最长秒数：仅 Seedance 2.5 到 30；其余引擎 15。
+ * 成片单段最长秒数：Seedance 2.5 / 2.6 / 2.6 Flash 与 Wan 到 30；其余引擎 15。
  */
 export function manhuaClipMaxDurationSecForVideoModel(videoModel?: string | null): number {
   const key = String(videoModel || "").trim();
-  return key === "seedance-2.5" || key === "wan-3.0" ? 30 : 15;
+  return isSeedanceFiveModeVideoModel(key) || key === "wan-3.0" ? 30 : 15;
 }
 
 /** 将请求时长钳到该引擎允许上限（缺省按 15） */
@@ -240,7 +286,7 @@ export function manhuaSeedanceLayoutPinsSegmentTable(
   const key = String(videoModel || "").trim();
   return (
     key === "seedance-2.0-mini" ||
-    key === "seedance-2.5" ||
+    isSeedanceFiveModeVideoModel(key) ||
     key === "wan-3.0" ||
     key === CANVAS_VIDEO_MODEL_HAILUO_H3
   );

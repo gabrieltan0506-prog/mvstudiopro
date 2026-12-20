@@ -1,4 +1,5 @@
 import { canUseAdvisorPrevisFor, mvShotPrevisBridgeUnavailableZh } from "@/lib/mvShotPrevisAccess";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import { ManhuaOverseasLibraryButton, ManhuaOverseasMethodReference } from "@/components/canvas/ManhuaOverseasLibrary";
 import RemixProductionImport from "@/components/RemixProductionImport";
 import { remixToNovelDraft } from "@/lib/remixProductionHandoff";
@@ -866,7 +867,7 @@ function OmniCanvasWorkspace() {
     role: userRole,
   });
   const writerLayoutChoices = MANHUA_SEEDANCE_LAYOUT_CHOICES.filter(
-    (c) => c.videoModel !== "seedance-2.5" || canUseSeedance25,
+    (c) => !isSeedanceFiveModeVideoModel(c.videoModel) || canUseSeedance25,
   );
   /** toast/title 用：动态拼引擎档名，新增档位自动带上，不用再手改文案 */
   const writerLayoutChoiceLabelsZh = writerLayoutChoices
@@ -1242,7 +1243,7 @@ function OmniCanvasWorkspace() {
     if (subscriptionQuery.isLoading) return;
     setWriterVideoModel((prev) => {
       if (!prev) return factoryDefaultVideoModel;
-      if (prev === "seedance-2.5" && !canUseSeedance25) {
+      if (isSeedanceFiveModeVideoModel(prev) && !canUseSeedance25) {
         return factoryDefaultVideoModel;
       }
       return prev;
@@ -1394,7 +1395,7 @@ function OmniCanvasWorkspace() {
   const activePilotGateEntry = pilotReview.review;
   const [selectedPilotDurationSec, setSelectedPilotDurationSec] = useState<5 | 10>(10);
   const pilotDurationSec = activePilotGateEntry && ["submitting", "generated", "approved", "reconcile_manual"].includes(activePilotGateEntry.status)
-    ? activePilotGateEntry.durationSec ?? 10 : activePilotVideoModel === "seedance-2.5" ? selectedPilotDurationSec : 10;
+    ? activePilotGateEntry.durationSec ?? 10 : isSeedanceFiveModeVideoModel(activePilotVideoModel) ? selectedPilotDurationSec : 10;
   const [directorUnlocked, setDirectorUnlocked] = useState(
     () => Boolean(initialWriterSession?.directorUnlocked),
   );
@@ -3540,7 +3541,7 @@ function OmniCanvasWorkspace() {
       const v = migrateRetiredManhuaLayoutVideoModel(session.videoModel);
       setWriterVideoModel(
         v
-          ? v === "seedance-2.5" && !canUseSeedance25
+          ? isSeedanceFiveModeVideoModel(v) && !canUseSeedance25
             ? factoryDefaultVideoModel
             : v
           : factoryDefaultVideoModel,
@@ -13210,7 +13211,7 @@ async function runAdvisorWriterTrial() {
                     onChange={(e) => {
                       const next = e.target.value;
                       if (!next) return;
-                      if (next === "seedance-2.5" && !canUseSeedance25) {
+                      if (isSeedanceFiveModeVideoModel(next) && !canUseSeedance25) {
                         toast.error(seedance25Gate.message || SEEDANCE_25_PAID_ONLY_LABEL_ZH);
                         return;
                       }

@@ -6,7 +6,7 @@ import { formatManhuaShotCoreCatalog } from "@shared/manhuaShotCoreBank";
 import { formatManhuaEntranceAtmosphereCatalog } from "@shared/manhuaEntranceAtmosphereBank";
 import { manhuaGeneratedPrevisCoverageIssue } from "@shared/manhuaPrevisScope";
 import { compileManhua3dImageTreatment } from "@shared/manhua3dMaterialPrompt";
-import { DEFAULT_CANVAS_VIDEO_MODEL, isCanvasWan30VideoModel, normalizeCanvasVideoModel, VIDEO_MODEL_OPTIONS, type CanvasBlock } from "./canvasTypes";
+import { canvasSeedanceFiveModeVersion, DEFAULT_CANVAS_VIDEO_MODEL, isCanvasSeedance25VideoModel, isCanvasWan30VideoModel, normalizeCanvasVideoModel, VIDEO_MODEL_OPTIONS, type CanvasBlock } from "./canvasTypes";
 import { hasBlockingFormatIssues } from "@shared/promptFormatLayer";
 import { compileCanvasAudioBindings, assertCanvasAudioMasterCurrent, usesSeparateCanvasAudio } from "@shared/canvasAudioStudio";
 import { isLocalMediaPointer, resolveUrlForCloudSync } from "./manhuaLocalMediaStore";
@@ -81,6 +81,7 @@ import {
 import {
   clampSeedanceDuration,
   isSeedance25EvolinkMode,
+  isSeedanceFiveModeVersion,
   normalizeSeedance25EvolinkMode,
   type SeedanceEvolinkMode,
 } from "@shared/seedanceEvolinkModels";
@@ -137,6 +138,7 @@ import {
 import { assertOpenAiImagePromptWithinLimit } from "@shared/manhuaKeyartPromptCompact";
 import {
   normalizeCanvasVideoResolution,
+  resolveCanvasVideoResolution,
   type CanvasVideoResolution,
 } from "@shared/canvasGenerationPricing";
 import {
@@ -867,7 +869,8 @@ export function resolveManhuaCanvasVideoImageReferenceMax(videoModelRaw: unknown
   if (isCanvasHappyHorseVideoModel(videoModel)) return HAPPYHORSE_REFERENCE_MAX.image;
   if (isCanvasHailuoH3VideoModel(videoModel)) return HAILUO_REFERENCE_MAX.image;
   if (isCanvasWan30VideoModel(videoModel)) return WAN30_REFERENCE_MAX.image;
-  if (videoModel === "seedance-2.5") return SEEDANCE_25_REFERENCE_MAX.image;
+  if (videoModel === "seedance-2.6-flash") return COMPILER_ENGINE_LIMITS["seedance-2.6-flash"].references.image;
+  if (isCanvasSeedance25VideoModel(videoModel)) return SEEDANCE_25_REFERENCE_MAX.image;
   return SEEDANCE_REFERENCE_MAX.image;
 }
 
@@ -877,7 +880,7 @@ export type SeedanceCanvasRequestOptions = {
     videoUrls?: string[];
     /** 角色声线参考 mp3/wav（最多 3） */
     audioUrls?: string[];
-    version?: "2.0-mini" | "2.0" | "2.0-fast" | "2.5";
+    version?: "2.0-mini" | "2.0" | "2.0-fast" | "2.5" | "2.6" | "2.6-flash";
     /** 段目标秒数；缺省从 prompt「目标时长」解析 */
     duration?: number;
     /** 2.5 官方五模式 → 服务端 EvoLink 真路由 */
@@ -924,7 +927,7 @@ export type SeedanceCanvasRequestPreview = {
   body: Record<string, unknown>;
   /** 出站编译结果（含未通过原因）；blocked 时生产路径会抛错、不建单不扣费 */
   compile: ManhuaOutboundPromptCompileResult;
-  version: "2.0-mini" | "2.0" | "2.0-fast" | "2.5";
+  version: "2.0-mini" | "2.0" | "2.0-fast" | "2.5" | "2.6" | "2.6-flash";
   durationSec: number;
   /** 去重后的真实参考数量，与编译入参同源 */
   refCounts: { image: number; video: number; audio: number };
@@ -949,8 +952,8 @@ export function buildSeedanceCanvasRequestBody(
   const videoUrls = (opts?.videoUrls || []).map((u) => String(u || "").trim()).filter(Boolean);
   const audioUrls = (opts?.audioUrls || []).map((u) => String(u || "").trim()).filter(Boolean);
   const version =
-    opts?.version === "2.5"
-      ? "2.5"
+    opts?.version === "2.5" || opts?.version === "2.6" || opts?.version === "2.6-flash"
+      ? opts.version
       : opts?.version === "2.0-fast"
         ? "2.0-fast"
         : opts?.version === "2.0-mini"
@@ -959,12 +962,12 @@ export function buildSeedanceCanvasRequestBody(
   const fromPrompt = parseManhuaClipTargetDurationSec(prompt);
   const durationRaw = opts?.duration ?? fromPrompt ?? undefined;
   // Mini 与 2.0 同为 4–15s 上限，复用 OpenRouter 档的钳制；2.5 才到 30s
-  const duration =
-    version === "2.5"
-      ? clampSeedanceDuration("2.5", durationRaw)
-      : clampSeedanceOpenRouterDuration(durationRaw);
+  const fiveMode = isSeedanceFiveModeVersion(version);
+  const duration = fiveMode
+    ? clampSeedanceDuration(version, durationRaw)
+    : clampSeedanceOpenRouterDuration(durationRaw);
   const workMode =
-    version === "2.5"
+    fiveMode
       ? normalizeSeedance25EvolinkMode(opts?.workMode, { imageUrls, videoUrls, audioUrls })
       : opts?.mvShot
         ? ("reference_to_video" as const)
@@ -998,17 +1001,20 @@ export function buildSeedanceCanvasRequestBody(
     prompt: compile.text,
     ...(version === "2.5" && opts?.seedance25Provider === "evolink" ? { seedance25Provider: "evolink" } : {}),
     imageUrl: imageUrl || imageUrls[0] || undefined,
-    // 配额按版本分流：2.5 官方收图 30/视频 10/音频 10，2.0 系 9/3/3。
+    // 配额按版本分流：2.5 / 2.6 收图 30/视频 10/音频 10，2.6 Flash 10/5/5，2.0 系 9/3/3。
     imageUrls: imageUrls.length
-      ? imageUrls.slice(0, version === "2.5" ? 30 : SEEDANCE_REFERENCE_MAX.image)
+      ? imageUrls.slice(0, fiveMode ? COMPILER_ENGINE_LIMITS[`seedance-${version}` as "seedance-2.5"].references.image : SEEDANCE_REFERENCE_MAX.image)
       : undefined,
     videoUrls: videoUrls.length
-      ? videoUrls.slice(0, version === "2.5" ? 10 : SEEDANCE_REFERENCE_MAX.video)
+      ? videoUrls.slice(0, fiveMode ? COMPILER_ENGINE_LIMITS[`seedance-${version}` as "seedance-2.5"].references.video : SEEDANCE_REFERENCE_MAX.video)
       : undefined,
     audioUrls: audioUrls.length
-      ? audioUrls.slice(0, version === "2.5" ? 10 : SEEDANCE_REFERENCE_MAX.audio)
+      ? audioUrls.slice(0, fiveMode ? COMPILER_ENGINE_LIMITS[`seedance-${version}` as "seedance-2.5"].references.audio : SEEDANCE_REFERENCE_MAX.audio)
       : undefined,
-    resolution: normalizeCanvasVideoResolution(opts?.resolution),
+    // 2.6 / Flash 只卖 720p / 1080p，按引擎钳制（与服务端扣费同口径）；其余引擎维持原样由服务端钳
+    resolution: version === "2.6" || version === "2.6-flash"
+      ? resolveCanvasVideoResolution(`seedance-${version}`, opts?.resolution)
+      : normalizeCanvasVideoResolution(opts?.resolution),
     aspectRatio,
     duration,
     editSourceDurationSec: opts?.editSourceDurationSec || undefined,
@@ -1018,7 +1024,7 @@ export function buildSeedanceCanvasRequestBody(
     ...(opts?.manhuaPilot ? { manhuaPilot: opts.manhuaPilot } : {}),
     ...(opts?.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {}),
     ...(opts?.intentId ? { intentId: opts.intentId } : {}),
-    ...(version === "2.5" || opts?.mvShot ? { workMode } : {}),
+    ...(fiveMode || opts?.mvShot ? { workMode } : {}),
     ...(opts?.mvShot ? { mvShot: opts.mvShot } : {}),
     ...(Number.isFinite(episodeIndex) && episodeIndex > 0 ? { episodeIndex } : {}),
     ...(Number.isFinite(clipIndex) && clipIndex > 0 ? { clipIndex } : {}),
@@ -1046,7 +1052,7 @@ async function runSeedanceProductVideo(
     videoUrls?: string[];
     /** 角色声线参考 mp3/wav（最多 3） */
     audioUrls?: string[];
-    version?: "2.0-mini" | "2.0" | "2.0-fast" | "2.5";
+    version?: "2.0-mini" | "2.0" | "2.0-fast" | "2.5" | "2.6" | "2.6-flash";
     /** 段目标秒数；缺省从 prompt「目标时长」解析 */
     duration?: number;
     /** 2.5 官方五模式 → 服务端 EvoLink 真路由 */
@@ -2529,7 +2535,7 @@ async function runCanvasBlockInner(
   }
   if (block.kind === "music") throw new Error("请在音乐节点中选择生成音乐、分镜或合成阶段");
   if (runOptions?.pilotRun) {
-    if (runOptions.pilotDurationSec === 5 && block.videoModel !== "seedance-2.5") throw new Error("当前视频模型不支持5秒试片，请更换支持5秒试片的视频模型。");
+    if (runOptions.pilotDurationSec === 5 && !isCanvasSeedance25VideoModel(block.videoModel)) throw new Error("当前视频模型不支持5秒试片，请更换支持5秒试片的视频模型。");
     if (
       block.kind !== "video" || !block.id.startsWith("clip-") ||
       block.seedance25WorkMode === "video_edit" || block.seedance25WorkMode === "video_extend"
@@ -2660,7 +2666,7 @@ async function runCanvasBlockInner(
     } else if(binding.kind==="singing") {
       const audio=binding.singingAudio;
       if(!audio || audio.startSec!==binding.startSec || audio.endSec!==binding.endSec) throw new Error("请先准备并试听本镜唱段，再生成对口型视频");
-      if(block.videoModel!=="seedance-2.5" && !isCanvasHailuoH3VideoModel(block.videoModel)) throw new Error("当前制作方式不能使用演唱音频参考，请选择支持音频参考的成片引擎");
+      if(!isCanvasSeedance25VideoModel(block.videoModel) && !isCanvasHailuoH3VideoModel(block.videoModel)) throw new Error("当前制作方式不能使用演唱音频参考，请选择支持音频参考的成片引擎");
       const url=await resolveCanvasMaterialUrl(audio.gcsUri);
       if(!/^https:\/\//.test(url)) throw new Error("本镜唱段地址不可用，未提交生成");
       if(block.audioStudio?.cues.some(cue=>cue.enabled!==false) || block.manhuaSegmentRefs?.master) throw new Error("演唱镜头已绑定歌曲唱段，请先移除其他启用音轨，避免声音冲突");
@@ -3037,7 +3043,7 @@ async function runCanvasBlockInner(
     // 跨域签名视频抽帧挂死整条链路，且接力提示会让模型去学白模的脸和服装）。
     const seedance25ReferenceOnly =
       !block.id.startsWith("clip-") &&
-      normalizeCanvasVideoModel(block.videoModel || DEFAULT_CANVAS_VIDEO_MODEL) === "seedance-2.5" &&
+      isCanvasSeedance25VideoModel(normalizeCanvasVideoModel(block.videoModel || DEFAULT_CANVAS_VIDEO_MODEL)) &&
       (block.seedance25WorkMode ?? "reference_to_video") === "reference_to_video";
     // 上游连线来的上一段成片（refUrl / upstream.visionImages）仍按接力处理，两档一致。
     const linkedContinuityVideoUrl =
@@ -3094,7 +3100,8 @@ async function runCanvasBlockInner(
     const useHappyHorse = isCanvasHappyHorseVideoModel(videoModel);
     if (useHappyHorse && manhuaPilot?.intent === "pilot") throw new Error("当前生成档未接入试片审核，请先选择受支持的漫剧成片引擎");
     const useWan30 = isCanvasWan30VideoModel(videoModel);
-    const useSeedance25 = videoModel === "seedance-2.5";
+    // 「2.5 那一类」：2.5 / 2.6 / 2.6 Flash 共用五模式分支；具体版本见下方 seedanceOpts.version
+    const useSeedance25 = isCanvasSeedance25VideoModel(videoModel);
     // 逐段音轨守卫挪到段参考取舍之后：只有「本次真的会送母轨」才放行（见下方 segmentMasterEntry），
     // 母轨存在但超容量/编辑/延长/试片不送时仍按原规则拦，不让 cue 与母轨都静默丢掉
     const hasEnabledCues = Boolean(block.audioStudio?.cues.some(cue => cue.enabled !== false));
@@ -3792,14 +3799,14 @@ async function runCanvasBlockInner(
           imageUrls: outImages.length ? outImages : undefined,
           videoUrls: outVideos.length ? outVideos : undefined,
           audioUrls: outAudios.length ? outAudios : undefined,
+          // 2.6 / Flash 必须原样带版本给服务端；漏掉就会被当成 2.0 收费出片
           version:
-            videoModel === "seedance-2.5"
-              ? "2.5"
-              : videoModel === "seedance-2.0-fast"
+            canvasSeedanceFiveModeVersion(videoModel)
+              ?? (videoModel === "seedance-2.0-fast"
                 ? "2.0-fast"
                 : videoModel === "seedance-2.0-mini"
                   ? "2.0-mini"
-                  : "2.0",
+                  : "2.0"),
           duration: clipDuration,
           // MV 镜头：Mini 也显式传 reference_to_video（服务端校验，不再靠素材推断）
           workMode: useSeedance25 ? workMode : block.musicMvShot ? "reference_to_video" : undefined,
