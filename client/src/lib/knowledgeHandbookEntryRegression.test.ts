@@ -496,18 +496,22 @@ describe("读档档位下拉：普通用户只见档名（1119 复审）", () =>
 });
 
 describe("卓越档稿件的整册排版选单（12-20）", () => {
-  it("选单只写档位名；卓越档稿多一个沿用稿件档位的选项，family 不被当成标准", async () => {
-    const { knowledgeTierExecutionFamily, knowledgeNewTierFamily } = await import("../../../shared/knowledgePublicationParallel");
+  it("排版只有标准 / 优良（排版不走 Opus）；卓越稿未单独选时显示并按标准排版", async () => {
+    const { knowledgeTierExecutionFamily, knowledgeNewTierFamily, knowledgeLayoutExecutionFamily } = await import("../../../shared/knowledgePublicationParallel");
     expect(knowledgeTierExecutionFamily("claude-opus-5-5")).toBe("opus55");
     expect(knowledgeTierExecutionFamily("claude-opus-5")).toBe("glm54");
     expect(knowledgeNewTierFamily("opus55")).toBe("opus55");
+    expect(knowledgeLayoutExecutionFamily({ parallel: { family: "opus55" } })).toBe("glm54");
+    expect(knowledgeLayoutExecutionFamily({ parallel: { family: "opus55" }, layoutFamily: "hydrogen" })).toBe("hydrogen");
+    expect(knowledgeLayoutExecutionFamily({ parallel: { family: "hydrogen" } })).toBe("hydrogen");
     const panel = readFileSync(new URL("../components/platform/KnowledgePublicationPanel.tsx", import.meta.url), "utf8");
     const select = panel.slice(panel.indexOf('aria-label="整册排版模型"'), panel.indexOf("</select>", panel.indexOf('aria-label="整册排版模型"')));
-    expect(select).toContain('<option value="opus55">卓越（沿用稿件档位）</option>');
-    expect(select).toContain('e.target.value==="opus55"?undefined');
+    expect(select).not.toContain("opus55");
+    expect(select).not.toContain("卓越");
+    expect(select).toContain('value={knowledgeLayoutExecutionFamily(pub)==="hydrogen"?"hydrogen":"glm54"}');
     const optionTexts = Array.from(select.matchAll(/<option[^>]*>([^<]*)<\/option>/g), m => m[1]);
-    expect(optionTexts).toEqual(["标准", "优良（暂不可用时自动改用标准）", "卓越（沿用稿件档位）"]);
+    expect(optionTexts).toEqual(["标准", "优良（暂不可用时自动改用标准）"]);
     const chooser = panel.slice(panel.indexOf("const chooseLayoutFamily"), panel.indexOf("const savePlanRevision"));
-    expect(chooser).not.toMatch(/GLM|Gemini|Hydrogen|Claude|Opus/);
+    expect(chooser).not.toMatch(/GLM|Gemini|Hydrogen|Claude|Opus|卓越/);
   });
 });

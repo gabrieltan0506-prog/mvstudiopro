@@ -79,7 +79,9 @@ export function buildClaudeOpusBody(request: ClaudeOpusRequest): Record<string, 
   if (typeof request.maxTokens === "number" && Number.isFinite(request.maxTokens) && request.maxTokens > 0) {
     body.max_tokens = Math.min(CLAUDE_OPUS_MAX_OUTPUT_TOKENS, Math.max(Number(body.max_tokens) || 0, Math.floor(request.maxTokens)));
   }
-  return { ...body, stream: true };
+  // 站长 2026-12-20：拒答就换模型——不让官方自动换别的 Claude 型号重跑，拒答如实返回，由调用方落 GLM 5.4。
+  const { fallbacks: _fallbacks, ...rest } = body;
+  return { ...rest, stream: true };
 }
 
 /** 解析官方 SSE：拼正文、取用量与停止原因；流内 error 事件抛错。 */
@@ -144,7 +146,6 @@ export async function callClaudeOpus(request: ClaudeOpusRequest, deps: Deps = re
         "content-type": "application/json",
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
-        "anthropic-beta": "server-side-fallback-2026-07-01",
       },
       signal: controller.signal,
       body: JSON.stringify(body),
@@ -172,6 +173,8 @@ export async function callClaudeOpus(request: ClaudeOpusRequest, deps: Deps = re
     const parsed = parseClaudeOpusSse(rawText);
     await request.saveEvidence?.("parsed", parsed);
     if (parsed.stopReason === "refusal") throw new ClaudeOpusError("Claude 安全分类器拒答", 200, false);
+    // 只收所请求的型号：回包自报别的型号一律当失败，交调用方换下一跳。
+    if (parsed.model && !parsed.model.startsWith(String(body.model))) throw new ClaudeOpusError("Claude 回包型号与请求不符", 200, false);
     return { ...parsed, model: parsed.model || String(body.model), gateway: "anthropic", rawText };
   } catch (error) {
     if (error instanceof ClaudeOpusError) throw error;

@@ -43,11 +43,11 @@ export function isKnowledgeOpusModel(model: string): boolean {
   return model === KNOWLEDGE_OPUS55_MODEL;
 }
 /**
- * Anthropic 官方通道回包自报的型号：请求只发 Opus 5.5，但官方服务端拒答回退（fallbacks）可能换成别的 Claude 型号；
- * 回执如实记录实际型号，这里只认 claude- 前缀的合法标识（其余一律判型号不符）。
+ * Anthropic 官方通道回包自报的型号：只认 Opus 5.5（含带日期后缀的快照名，与 claudeOpusCall 的核对一致）。
+ * 12-20 起不再送官方 fallbacks，拒答与型号不符都由调用层抛错、换下一跳；别的 Claude 型号一律判型号不符。
  */
 export function isKnowledgeAnthropicReturnedModel(model: string): boolean {
-  return /^claude-[a-z0-9][a-z0-9.-]{0,62}$/.test(model);
+  return model === KNOWLEDGE_OPUS55_MODEL || model.startsWith(`${KNOWLEDGE_OPUS55_MODEL}-`);
 }
 
 function routesFor(family: "deepseek" | "glm" | "glm54", providers: readonly KnowledgeModelChannel[]): KnowledgePublicationRoute[] {

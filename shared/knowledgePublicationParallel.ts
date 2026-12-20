@@ -155,6 +155,17 @@ export function knowledgeTierExecutionFamily(modelId?: string | null): Knowledge
 export function knowledgeNewTierFamily(family?: string | null): KnowledgeNewTierFamily | undefined {
   return family === "glm54" || family === "hydrogen" || family === "opus55" ? family : undefined;
 }
+/**
+ * 整册排版的执行模型序（站长 12-10 可单独选；12-20：排版不是高技术含量的活，只用 GLM 或 Hydrogen）。
+ * 单独选过 layoutFamily（只收 glm54 / hydrogen）按所选；未选时沿用稿件档位，但卓越稿（opus55）固定标准 glm54，排版不走 Opus。
+ * 旧稿（glm / deepseek / 缺省）返回原 family，回执身份不变。
+ */
+export function knowledgeLayoutExecutionFamily(publication?: { layoutFamily?: "glm54" | "hydrogen"; parallel?: { family?: string } } | null): "glm" | "deepseek" | "glm54" | "hydrogen" | undefined {
+  if (publication?.layoutFamily) return publication.layoutFamily;
+  const family = publication?.parallel?.family;
+  if (family === "opus55") return "glm54";
+  return family === "glm" || family === "deepseek" || family === "glm54" || family === "hydrogen" ? family : undefined;
+}
 /** 只把新档位 ID 映射为执行模型序（glm-5.4 → glm54，gemini-4-hydrogen → hydrogen，claude-opus-5-5 → opus55）；旧 ID 与缺省返回 undefined。 */
 export function knowledgeNewTierFamilyFromModel(modelId?: string | null): KnowledgeNewTierFamily | undefined {
   const id = String(modelId || "").trim();

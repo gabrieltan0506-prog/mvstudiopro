@@ -22,7 +22,7 @@ import { knowledgeCardRefineChain, invokeDistillLlm } from "./knowledgeCardDisti
 import { __testDeriveGateways } from "./knowledgeCardLevelDerive";
 import { invokeKnowledgePublicationRoutes, knowledgePlannedRoutes, assertKnowledgePaidModel, type KnowledgeModelRequest } from "./knowledgePublicationRoutes";
 import { ClaudeOpusError } from "./claudeOpusCall";
-import { KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES } from "./knowledgeModelCapabilities";
+import { KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES, isKnowledgeAnthropicReturnedModel } from "./knowledgeModelCapabilities";
 import { __setKnowledgeOpusHopDepsForTest, callKnowledgeOpusHop, KnowledgeOpusTruncatedError, redactKnowledgeOpusUrls } from "./knowledgeClaudeOpusHop";
 
 afterEach(() => {
@@ -104,7 +104,7 @@ describe("卓越档：调用顺序", () => {
 });
 
 /** 路由层替身：Opus 按 claudeOpusCall 的证据次序调用 saveEvidence（request → raw → parsed）。 */
-function setup(options: { opus?: "ok" | "http-400" | "http-429" | "max_tokens" | "unknown" | "fallback-model"; glmFail?: boolean; images?: boolean } = {}) {
+function setup(options: { opus?: "ok" | "http-400" | "http-429" | "max_tokens" | "unknown" | "refusal"; glmFail?: boolean; images?: boolean } = {}) {
   const id = randomUUID(), sourceDigest = "c".repeat(64), storage = new Map<string, any>(), saveOrder: string[] = [];
   const source = { title: "测试", pages: [{ id, headline: "一页", body: "原文内容。", imageUrl: "" }] };
   const request: KnowledgeModelRequest = {
@@ -132,7 +132,8 @@ function setup(options: { opus?: "ok" | "http-400" | "http-429" | "max_tokens" |
       throw new ClaudeOpusError(`Claude HTTP ${status}`, status, status === 429);
     }
     await req.saveEvidence("raw", { status: 200, text: "event: message_start\ndata: {}\n\n" });
-    const parsed = { text: JSON.stringify(answer), model: options.opus === "fallback-model" ? "claude-sonnet-5" : "claude-opus-5-5", stopReason: options.opus === "max_tokens" ? "max_tokens" : "end_turn", usage: { inputTokens: 10, outputTokens: 5 } };
+    if (options.opus === "refusal") { await req.saveEvidence("parsed", { stopReason: "refusal" }); throw new ClaudeOpusError("Claude 安全分类器拒答", 200, false); }
+    const parsed = { text: JSON.stringify(answer), model: "claude-opus-5-5", stopReason: options.opus === "max_tokens" ? "max_tokens" : "end_turn", usage: { inputTokens: 10, outputTokens: 5 } };
     await req.saveEvidence("parsed", parsed);
     return { ...parsed, gateway: "anthropic" as const, rawText: "event: message_start" };
   });
@@ -170,11 +171,16 @@ describe("卓越档：审校 / 顾问路由实际调用（替身）", () => {
     await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps as any);
     expect(f.opus).not.toHaveBeenCalled();
   });
-  it("官方回退换了型号：如实记录实际型号", async () => {
-    const f = setup({ opus: "fallback-model" });
+  it("拒答（或型号不符，调用层同样抛 200 不可重试）→ 不重试，直接换 GLM 5.4；只认 Opus 5.5 型号", async () => {
+    const f = setup({ opus: "refusal" });
     const out = JSON.parse((await invokeKnowledgePublicationRoutes(f.request, f.evidence, f.deps as any)).text);
-    expect(out.modelVersion).toBe("claude-sonnet-5");
-    expect(f.storage.get("opus/0/route-opus55-anthropic.json")).toMatchObject({ model: "claude-sonnet-5", requestedModel: "claude-opus-5-5" });
+    expect(f.opus).toHaveBeenCalledTimes(1);
+    expect(out.gateway).toBe("glm54-evolink");
+    expect(f.storage.get("opus/0/route-opus55-anthropic.json").response.status).toBe(400);
+    expect(isKnowledgeAnthropicReturnedModel("claude-opus-5-5")).toBe(true);
+    expect(isKnowledgeAnthropicReturnedModel("claude-opus-5-5-20261201")).toBe(true);
+    expect(isKnowledgeAnthropicReturnedModel("claude-sonnet-5")).toBe(false);
+    expect(isKnowledgeAnthropicReturnedModel("claude-opus-5")).toBe(false);
   });
   it("Opus 明确 4xx → 不在同通道重试，落 GLM 5.4@EvoLink；原始错误回包保留", async () => {
     const f = setup({ opus: "http-400" });

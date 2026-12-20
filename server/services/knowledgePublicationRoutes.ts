@@ -222,7 +222,7 @@ export const KNOWLEDGE_HYDROGEN_ROUTES: KnowledgeRouteTarget[] = [{ id: "hydroge
 const KNOWLEDGE_VERTEX_GEMINI_MODELS: readonly string[] = KNOWLEDGE_VERTEX_GEMINI_CHAIN;
 /**
  * 卓越档（站长 12-20）：Claude Opus 5.5 只走 Anthropic 官方；首发 + 3 次重试（同 GLM 5.4 路由位规矩），耗尽才落 GLM 5.4 → Hydrogen。
- * 回执 / 回包 model 写上游实际返回的型号（服务端拒答回退可能换型号，如实记录）。
+ * 回执 / 回包 model 写上游实际返回的型号；只收 Opus 5.5（拒答、型号不符由调用层抛错换下一跳）。
  */
 export const KNOWLEDGE_OPUS55_ROUTES: KnowledgeRouteTarget[] = KNOWLEDGE_OPUS55_ROUTE_IDS.map(id => ({ id, channel: "anthropic" as const, model: KNOWLEDGE_OPUS55_MODEL }));
 /** 回放扫描用全量路由：旧 DeepSeek / FlashX 路由（旧稿回执）+ GLM 5.4 + Hydrogen + Opus 5.5；按 ID 去重（定义层若已加同名路由不重复）。 */
@@ -1099,10 +1099,10 @@ export async function invokeKnowledgePublicationRoutes(
             throw new Error("Claude Opus 请求结果未知，回执已保留，不重复提交或切换模型");
           }
           // 明确失败：HTTP 错误按原状态与原文交给下方分类（限流 / 临时错误同通道退避重试，4xx 切下一跳）；
-          // 流内错误帧按其状态；安全分类器拒答（200 + refusal）按 4xx 明确失败切 GLM 5.4，不当成功、不终止整册。
+          // 流内错误帧按其状态；安全分类器拒答、回包型号不符（200 + 不可重试）按 4xx 明确失败切 GLM 5.4，不重试、不当成功、不终止整册。
           response = rawError && rawError.status && rawError.status !== 200 && rawError.status === opusError!.status
             ? { status: rawError.status, text: rawError.text }
-            : { status: opusError!.status === 200 ? 400 : (opusError!.status || 400), text: JSON.stringify({ error: { message: opusError!.message.slice(0, 500), code: opusError!.status === 200 ? "anthropic_refusal" : "anthropic_failed" } }) };
+            : { status: opusError!.status === 200 ? 400 : (opusError!.status || 400), text: JSON.stringify({ error: { message: opusError!.message.slice(0, 500), code: opusError!.status === 200 ? "anthropic_rejected" : "anthropic_failed" } }) };
         }
         receipt = { requestDigest, route, model: actualModel, requestedModel: model, state: "received", purchaseStartedAt, endedAt: new Date().toISOString(), request: storedBody, response, imageSources: images };
         await evidence.save(key, receipt);
