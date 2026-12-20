@@ -794,3 +794,127 @@ test("default publish splits uploads at 32MB and logs every asset with bytes and
   );
   assert.match(lines.at(-1), /^growth_backup_upload_progress:(\d+)\/\1$/);
 });
+
+// ---- 1220 每批去重：platform-current 逻辑文件直接引用逐平台分片附件 ----
+function multipartFixture(partSize = 40) {
+  const root = fixture(),
+    currentDir = path.join(root, "release-current"),
+    manifestPath = path.join(currentDir, "platform-current-batch-manifest.json"),
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  for (const file of manifest.files) {
+    for (const part of file.parts) fs.rmSync(path.join(currentDir, part.assetName));
+    const raw = gzipSync(
+      JSON.stringify({ items: Array.from({ length: 30 }, (_, i) => ({ id: `${file.platform}-${i}`, n: i * 7919 })) }),
+      { level: 0 }
+    );
+    fs.writeFileSync(path.join(root, "platform-current", file.logicalAssetName), raw);
+    file.bytes = raw.length;
+    file.sha256 = digest(raw);
+    file.parts = [];
+    for (let offset = 0; offset < raw.length; offset += partSize) {
+      const chunk = raw.subarray(offset, offset + partSize),
+        assetName = `platform-current-${file.platform}.batch-123-1.part-${String(file.parts.length).padStart(4, "0")}`;
+      fs.writeFileSync(path.join(currentDir, assetName), chunk);
+      file.parts.push(description(assetName, chunk, file.parts.length, offset));
+    }
+  }
+  for (const part of manifest.bundle.parts) fs.rmSync(path.join(currentDir, part.assetName));
+  const bundled = path.join(root, "current-bundle.tar");
+  fs.rmSync(bundled, { force: true });
+  execFileSync("tar", ["-cf", bundled, "-C", path.join(root, "platform-current"), ...manifest.files.map(f => f.logicalAssetName)], {
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
+  });
+  const tar = fs.readFileSync(bundled),
+    bundleName = "growth-platform-current-complete.batch-123-1.tar.part-0000";
+  fs.writeFileSync(path.join(currentDir, bundleName), tar);
+  manifest.bundle = { logicalAssetName: "growth-platform-current-complete.tar", bytes: tar.length, sha256: digest(tar), parts: [description(bundleName, tar)] };
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+  return root;
+}
+const logicalCurrent = p => `platform-current-${p}.current.json.gz`;
+async function restoreEveryFile(r, root) {
+  // 用线上同一个读取器（shared/growthBackupGeneration.mjs，未改动）逐个逻辑文件还原，并与发布前本地原件逐字节比对。
+  const generation = await loadGrowthBackupGeneration(base, { fetchImpl: r.fetch }),
+    cacheDir = temporary();
+  for (const file of generation.manifest.files) {
+    const result = await downloadGrowthBackupGenerationAsset({ baseUrl: base, logicalName: file.logicalAssetName, cacheDir, fetchImpl: r.fetch, generation });
+    const local = [root, path.join(root, "platform-current"), path.join(root, "release-current"), path.join(root, "generation-assets")]
+      .map(dir => path.join(dir, file.logicalAssetName))
+      .find(candidate => fs.existsSync(candidate));
+    assert(local, file.logicalAssetName);
+    assert.deepEqual(fs.readFileSync(result.filePath), fs.readFileSync(local), file.logicalAssetName);
+  }
+  return generation;
+}
+
+test("dedupe: platform-current logical files reference per-platform parts, no extra copy, byte-identical restore by the unchanged reader", async () => {
+  const root = multipartFixture(), r = remote();
+  const receipt = publishBackupGeneration(root, "123-1", { gh: r.gh, partBytes: 64, log: () => {} });
+  assert.equal(receipt.dedupe, "shared-platform-current-parts");
+  const release = r.releases.get("growth-backup-123-1");
+  for (const p of ["douyin", "xiaohongshu", "bilibili", "weixin_channels"]) {
+    assert(![...release.files.keys()].some(n => n.startsWith(`${logicalCurrent(p)}.generation-part-`)), p);
+    assert(!release.files.has(logicalCurrent(p)), p);
+  }
+  const generation = await restoreEveryFile(r, root);
+  validateBackupGenerationManifest(generation.manifest, generation.pointer);
+  const douyin = generation.manifest.files.find(f => f.logicalAssetName === logicalCurrent("douyin"));
+  assert(douyin.parts.length > 1);
+  assert(douyin.parts.every(part => /^platform-current-douyin\.batch-123-1\.part-\d{4}$/.test(part.assetName)));
+  assert.equal(generation.manifest.dedupe.logicalFiles.length, 4);
+  assert(generation.manifest.dedupe.savedBytes > 0);
+});
+
+test("dedupe off (option or GROWTH_BACKUP_DEDUPE=0) publishes the old full-copy layout; old and new manifests restore identical bytes", async () => {
+  const root = multipartFixture();
+  const deduped = remote(), full = remote(), envOff = remote();
+  publishBackupGeneration(root, "123-1", { gh: deduped.gh, partBytes: 64, log: () => {} });
+  const receipt = publishBackupGeneration(root, "123-1", { gh: full.gh, partBytes: 64, log: () => {}, dedupe: false });
+  assert.equal(receipt.dedupe, "off");
+  const previous = process.env.GROWTH_BACKUP_DEDUPE;
+  process.env.GROWTH_BACKUP_DEDUPE = "0";
+  try {
+    assert.equal(publishBackupGeneration(root, "123-1", { gh: envOff.gh, partBytes: 64, log: () => {} }).dedupe, "off");
+  } finally {
+    if (previous === undefined) delete process.env.GROWTH_BACKUP_DEDUPE;
+    else process.env.GROWTH_BACKUP_DEDUPE = previous;
+  }
+  const fullRelease = full.releases.get("growth-backup-123-1");
+  assert(fullRelease.files.has(`${logicalCurrent("douyin")}.generation-part-00000`));
+  const a = await restoreEveryFile(deduped, root), b = await restoreEveryFile(full, root);
+  const shape = m => m.files.map(f => [f.logicalAssetName, f.bytes, f.sha256]);
+  assert.deepEqual(shape(a.manifest), shape(b.manifest));
+  assert(deduped.releases.get("growth-backup-123-1").files.size < fullRelease.files.size);
+});
+
+test("dedupe falls back for the whole batch when any per-platform part would not be uploaded under its own name", async () => {
+  const root = multipartFixture(40), r = remote();
+  // 上传分片 32 字节小于逐平台分片 40 字节：分片会被再切，原名附件不存在，不能引用 → 整批回退。
+  const receipt = publishBackupGeneration(root, "123-1", { gh: r.gh, partBytes: 32, log: () => {} });
+  assert.equal(receipt.dedupe, "fallback-full-copy");
+  const generation = await restoreEveryFile(r, root);
+  assert.equal(generation.manifest.dedupe.mode, "fallback-full-copy");
+  assert(generation.manifest.dedupe.reasons.length >= 1);
+  for (const p of ["douyin", "xiaohongshu", "bilibili", "weixin_channels"])
+    assert(generation.manifest.files.find(f => f.logicalAssetName === logicalCurrent(p)).parts.every(part => part.assetName.includes(".generation-part-")));
+});
+
+test("a shared part missing at readback stops before the manifest and pointer are written", () => {
+  const root = multipartFixture(), r = remote();
+  const shared = "platform-current-douyin.batch-123-1.part-0000";
+  let removed = false;
+  const gh = args => {
+    const out = r.gh(args);
+    // 共享分片已上传核验之后、清单上传之前从远端消失：读回对账必须拦下。
+    if (!removed && args[1] === "upload" && String(args[3]).includes("weixin-channels")) {
+      r.releases.get("growth-backup-123-1").files.delete(shared);
+      removed = true;
+    }
+    return out;
+  };
+  fs.writeFileSync(path.join(root, "weixin-channels-miner.json.gz"), gzipSync("{}"));
+  assert.throws(() => publishBackupGeneration(root, "123-1", { gh, partBytes: 64, log: () => {} }), /generation_reference_unverified/);
+  assert(removed);
+  assert(!r.releases.get("growth-backup-123-1").files.has(GROWTH_BACKUP_MANIFEST));
+  assert(!r.releases.get("growth-cold-store-latest").files.has(GROWTH_BACKUP_POINTER));
+});
