@@ -7,6 +7,7 @@ import {
   LOW_FAN_PLATFORM_OPTIONS,
   LOW_FAN_SOURCE_LABELS,
   LOW_FAN_TIER_LABELS,
+  LOW_FAN_TRACK_OPTIONS,
   buildLowFanCopyText,
   buildLowFanQueryInput,
   createLowFanDraft,
@@ -17,9 +18,11 @@ import {
   lowFanEmptyNotice,
   lowFanMissingFollowersNotice,
   lowFanQueryEnabled,
+  lowFanTrackLabels,
   lowFanTruncatedNotice,
   parseLowFanIntInput,
   safeLowFanHref,
+  toggleLowFanTrack,
   type LowFanDraft,
 } from "@/lib/lowFanHighLikePanel";
 
@@ -117,7 +120,9 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
   };
 
   const stats = result?.stats;
-  const missingNotice = stats ? lowFanMissingFollowersNotice(stats) : null;
+  // 视频号空名单时下方空态已给同一说明，统计栏不再重复。
+  const missingNotice = stats && !(items.length === 0 && submitted?.platform === "weixin_channels")
+    ? lowFanMissingFollowersNotice(stats, submitted?.platform) : null;
   const truncatedNotice = result ? lowFanTruncatedNotice(result.truncated) : null;
   const loading = submitted !== null && listQuery.isFetching;
 
@@ -149,6 +154,40 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
               </button>
             );
           })}
+        </div>
+        <div className="mt-3">
+          <div className="mb-1.5 flex items-center gap-3 text-white/55">
+            <span>赛道（可多选，不选则不限）</span>
+            {draft.tracks.length ? (
+              <button
+                type="button"
+                onClick={() => setDraft((prev) => ({ ...prev, tracks: [] }))}
+                className="text-[11px] text-white/40 hover:text-white/70"
+              >
+                清空
+              </button>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {LOW_FAN_TRACK_OPTIONS.map((option) => {
+              const active = draft.tracks.includes(option.value);
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setDraft((prev) => ({ ...prev, tracks: toggleLowFanTrack(prev.tracks, option.value) }))}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] transition ${
+                    active
+                      ? "border-sky-300 bg-sky-400/20 text-sky-100"
+                      : "border-white/15 bg-white/5 text-white/65 hover:border-sky-200/30 hover:text-white"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block">
@@ -230,12 +269,17 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
             <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
               <div>扫描条数：{stats!.scanned}</div>
               <div>时间窗内：{stats!.inWindow}</div>
-              {submitted.keyword ? <div>关键词命中：{stats!.keywordMatched}</div> : null}
+              {submitted.keyword || submitted.tracks?.length ? <div>筛选命中：{stats!.keywordMatched}</div> : null}
               <div>有粉丝数：{stats!.withFollowers}</div>
               <div>缺粉丝数未纳入：{stats!.missingFollowers}</div>
               <div>
                 严格 {stats!.strict} · 放宽 {stats!.relaxed} · 补满 {stats!.filled}
               </div>
+            </div>
+            <div className="mt-2 text-white/55">
+              条件：{LOW_FAN_PLATFORM_LABELS[submitted.platform as LowFanPlatform]}
+              {submitted.keyword ? ` · 关键词「${submitted.keyword}」` : ""}
+              {` · 赛道：${submitted.tracks?.length ? lowFanTrackLabels(submitted.tracks).join("、") : "不限"}`}
             </div>
             {missingNotice ? <div className="mt-2 text-amber-200">{missingNotice}</div> : null}
             {truncatedNotice ? <div className="mt-2 text-amber-200">{truncatedNotice}</div> : null}
@@ -244,7 +288,7 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
 
           {items.length === 0 ? (
             <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 text-xs text-white/60">
-              {lowFanEmptyNotice(stats!)}
+              {lowFanEmptyNotice(stats!, submitted.platform)}
             </div>
           ) : (
             <>
@@ -310,6 +354,15 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
                       {selected ? (
                         <span className="absolute right-2 top-2 rounded-md bg-fuchsia-500/80 px-1.5 py-0.5 text-[10px] text-white">已选</span>
                       ) : null}
+                      {item.tracks?.length ? (
+                        <div className="flex flex-wrap gap-1 bg-black/40 px-2 pt-1.5">
+                          {lowFanTrackLabels(item.tracks).map((label) => (
+                            <span key={label} className="rounded border border-sky-300/30 bg-sky-400/10 px-1 text-[10px] text-sky-100">
+                              {label}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
                       <div className="flex justify-between gap-2 bg-black/40 px-2 py-1.5 text-[11px] text-white/80">
                         <span>赞 {formatLowFanCount(item.likes)}</span>
                         <span>粉 {formatLowFanCount(item.followers)}</span>
@@ -327,6 +380,7 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
                       <th className="px-3 py-2 font-normal">选</th>
                       <th className="px-3 py-2 font-normal">#</th>
                       <th className="px-3 py-2 font-normal">标题</th>
+                      {submitted.tracks?.length ? <th className="px-3 py-2 font-normal">赛道</th> : null}
                       <th className="px-3 py-2 font-normal">账号</th>
                       <th className="px-3 py-2 font-normal">粉丝</th>
                       <th className="px-3 py-2 font-normal">点赞</th>
@@ -352,6 +406,9 @@ export function LowFanHighLikePanel({ className = "" }: LowFanHighLikePanelProps
                           <td className="max-w-[260px] truncate px-3 py-2" title={item.title}>
                             {item.title || "（无标题）"}
                           </td>
+                          {submitted.tracks?.length ? (
+                            <td className="whitespace-nowrap px-3 py-2 text-sky-100/85">{lowFanTrackLabels(item.tracks).join("、") || "-"}</td>
+                          ) : null}
                           <td className="px-3 py-2">{item.author || "-"}</td>
                           <td className="px-3 py-2">{formatLowFanCount(item.followers)}</td>
                           <td className="px-3 py-2">{formatLowFanCount(item.likes)}</td>

@@ -127,3 +127,37 @@ describe("关键词比对", () => {
     expect(matchesLowFanKeyword("任意", [], "  ，。 ")).toBe(true);
   });
 });
+
+describe("预设赛道", () => {
+  it("十二个赛道 id 唯一，查询参数只收预设 id 且不超过赛道数", async () => {
+    const { LOW_FAN_TRACKS, lowFanQuerySchema } = await import("./lowFanHighLike");
+    expect(LOW_FAN_TRACKS).toHaveLength(12);
+    expect(new Set(LOW_FAN_TRACKS.map(t => t.id)).size).toBe(12);
+    expect(lowFanQuerySchema.safeParse({ platform: "tiktok", tracks: ["health", "ai"] }).success).toBe(true);
+    expect(lowFanQuerySchema.safeParse({ platform: "tiktok", tracks: ["unknown"] }).success).toBe(false);
+    expect(lowFanQuerySchema.safeParse({ platform: "tiktok", tracks: Array(13).fill("ai") }).success).toBe(false);
+  });
+
+  it("赛道之间与关键词之间为「或」，短语内为「且」，英数词要求词边界", async () => {
+    const { compileLowFanTracks, prepareLowFanText } = await import("./lowFanHighLike");
+    expect(compileLowFanTracks([])).toBeNull();
+    expect(compileLowFanTracks(undefined)).toBeNull();
+    const match = compileLowFanTracks(["ai", "women", "food"])!;
+    const hit = (title: string, tags: string[] = []) => match(prepareLowFanText(title, tags));
+    expect(hit("我的 AI 工作流")).toEqual(["ai"]);
+    expect(hit("I got paid today")).toEqual([]);
+    expect(hit("痛经喝什么", ["早餐"])).toEqual(["women", "food"]);
+    expect(hit("Period cramps relief")).toEqual(["women"]);
+    expect(hit("my period is late")).toEqual([]);
+    expect(hit("Easy meal-prep ideas")).toEqual(["food"]);
+    expect(hit("假的标题", ["#aigc"])).toEqual(["ai"]);
+  });
+
+  it("预编译比对与 matchesLowFanKeyword 结果一致", async () => {
+    const { compileLowFanKeyword, prepareLowFanText } = await import("./lowFanHighLike");
+    for (const [title, tags, keyword] of [["AI 漫剧", [], "ai 漫剧"], ["paid", [], "ai"], ["中医调理", ["睡眠"], "调理 睡眠"]] as const) {
+      const compiled = compileLowFanKeyword(keyword)!;
+      expect(compiled(prepareLowFanText(title, [...tags]))).toBe(matchesLowFanKeyword(title, [...tags], keyword));
+    }
+  });
+});

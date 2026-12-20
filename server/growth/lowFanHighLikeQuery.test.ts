@@ -132,4 +132,73 @@ describe("queryLowFanHighLike", () => {
     expect(await snapshot(root)).toEqual(before);
     vi.unstubAllGlobals();
   });
+
+  it("TikTok/抖音外部作品从已存原始回执唯读补粉丝数与封面，按任务缓存，不写盘", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "lowfan-raw-")); roots.push(root);
+    const guaikei = path.join(root, "paid-research/guaikei");
+    await mkdir(guaikei, { recursive: true });
+    const tk = job("tiktok", [{ id: "t1", likes: 5000 }, { id: "t2", likes: 4000 }, { id: "t3", likes: 3000 }]);
+    const dy = job("douyin", [{ id: "d1", likes: 5000 }]);
+    await writeFile(path.join(guaikei, `${tk.id}.raw.json`), JSON.stringify({ receivedAt: "2026-12-19T00:00:00Z", errcode: 0, data: [
+      { id: "t1", desc: "假", author_follower_count: 1200, dynamic_cover: "https://img.example.test/t1.webp" },
+      { id: "t2", desc: "假", author_follower_count: 50_000 },
+      { id: "t3", desc: "假" },
+    ] }));
+    await writeFile(path.join(guaikei, `${dy.id}.raw.json`), JSON.stringify({ errcode: 0, data: [{ aweme_id: "d1", desc: "假", dynamic_cover: [{ url_list: ["https://img.example.test/d1.jpg"] }] }] }));
+    const before = await snapshot(root);
+    const result = await queryLowFanHighLike({ platform: "tiktok" }, { root, now: NOW, loadExternalJobs: async () => [tk, dy] });
+    expect(result.items.map(i => [i.id, i.tier, i.followers, i.coverUrl])).toEqual([
+      ["t1", "strict", 1200, "https://img.example.test/t1.webp"], ["t2", "relaxed", 50_000, undefined]]);
+    expect(result.stats).toMatchObject({ inWindow: 3, withFollowers: 2, missingFollowers: 1 });
+    expect(result.truncated).toBe(false);
+    const douyin = await queryLowFanHighLike({ platform: "douyin", config: { fillMode: "likes" } }, { root, now: NOW, loadExternalJobs: async () => [tk, dy] });
+    expect(douyin.items.map(i => [i.id, i.followers, i.coverUrl])).toEqual([["d1", undefined, "https://img.example.test/d1.jpg"]]);
+    expect(await snapshot(root)).toEqual(before);
+    // 原始回执读过即缓存：删掉文件后换个关键词再查，结果不变。
+    await rm(path.join(guaikei, `${tk.id}.raw.json`));
+    const again = await queryLowFanHighLike({ platform: "tiktok", keyword: "外部" }, { root, now: NOW, loadExternalJobs: async () => [tk, dy] });
+    expect(again.items.map(i => i.followers)).toEqual([1200, 50_000]);
+  });
+
+  it("原生库按热度排序、近期低热度作品排在 40 万条之后也扫得到（缺省只靠截止时间）", async () => {
+    const old = Array.from({ length: 450_000 }, (_, i) => ({ id: `o${i}`, title: "旧作品", publishedAt: "2026-01-01T10:00:00+08:00", likes: 900_000 - i }));
+    const fresh = { id: "fresh", title: "近期作品", publishedAt: "2026-12-19T10:00:00+08:00", likes: 1500, followers: 300 };
+    const root = await nativeFixture("douyin", [...old, fresh]);
+    const result = await queryLowFanHighLike({ platform: "douyin" }, { root, now: NOW, loadExternalJobs: noExternal });
+    expect(result.truncated).toBe(false);
+    expect(result.stats.scanned).toBe(450_001);
+    expect(result.items.map(i => [i.id, i.tier])).toEqual([["fresh", "strict"]]);
+  });
+
+  it("赛道筛选：任一赛道命中即入选并带赛道 id；与关键词为「且」；快取键含排序后的赛道", async () => {
+    const at = "2026-12-19T10:00:00+08:00";
+    const root = await nativeFixture("douyin", [
+      { id: "n1", title: "AI 早餐食谱", publishedAt: at, likes: 5000, followers: 100 },
+      { id: "n2", title: "痛经怎么办", tags: ["经期"], publishedAt: at, likes: 4000, followers: 100 },
+      { id: "n3", title: "I got paid", publishedAt: at, likes: 3000, followers: 100 },
+      { id: "n4", title: "旅行日记", publishedAt: at, likes: 2000, followers: 100 },
+    ]);
+    const external = async () => [job("douyin", [{ id: "e9", title: "外部作品", description: "睡眠不好怎么调理", likes: 1500 }])];
+    const both = await queryLowFanHighLike({ platform: "douyin", tracks: ["women", "ai", "health"] }, { root, now: NOW, loadExternalJobs: external });
+    expect(both.items.map(i => [i.id, i.tracks])).toEqual([["n1", ["ai"]], ["n2", ["women"]]]);
+    expect(both.stats).toMatchObject({ scanned: 5, keywordMatched: 3 });
+    // 外部作品的描述命中健康养生（无粉丝数，补满时可见）。
+    const filled = await queryLowFanHighLike({ platform: "douyin", tracks: ["health"], config: { fillMode: "likes" } }, { root, now: NOW, loadExternalJobs: external });
+    expect(filled.items.map(i => [i.id, i.tracks, i.tier])).toEqual([["e9", ["health"], "filled"]]);
+    const anded = await queryLowFanHighLike({ platform: "douyin", keyword: "早餐", tracks: ["ai", "women"] }, { root, now: NOW, loadExternalJobs: external });
+    expect(anded.items.map(i => i.id)).toEqual(["n1"]);
+    const none = await queryLowFanHighLike({ platform: "douyin" }, { root, now: NOW, loadExternalJobs: external });
+    expect(none.items.map(i => i.id)).toEqual(["n1", "n2", "n3", "n4"]);
+    expect(none.items.every(i => i.tracks === undefined)).toBe(true);
+    // 同一组赛道换顺序命中快取（换一个外部来源也不重读）；换赛道则重新算。
+    const loader = vi.fn(external);
+    const a = await queryLowFanHighLike({ platform: "douyin", tracks: ["women"] }, { root, now: NOW, loadExternalJobs: loader });
+    const b = await queryLowFanHighLike({ platform: "douyin", tracks: ["women"] }, { root, now: NOW, loadExternalJobs: loader });
+    expect(b).toBe(a);
+    const c = await queryLowFanHighLike({ platform: "douyin", tracks: ["ai", "women"] }, { root, now: NOW, loadExternalJobs: loader });
+    const d = await queryLowFanHighLike({ platform: "douyin", tracks: ["women", "ai"] }, { root, now: NOW, loadExternalJobs: loader });
+    expect(d).toBe(c);
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
 });
+

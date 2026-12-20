@@ -35,22 +35,28 @@ function date(value: unknown): string | null {
   return Number.isFinite(ms) && ms > 0 && ms <= Date.now() + 86400000 ? new Date(ms).toISOString() : null;
 }
 
-export function normalizeProviderData(input: GuaikeiRequest, data: unknown) {
+/** 仅接文档声明的列表包装；未知形状明确失败，不用空数组冒充成功。 */
+function providerRows(data: unknown) {
   const root = obj(data);
   let rows: unknown[] | undefined = Array.isArray(data) ? data : undefined;
-  // 仅接文档声明的列表包装；未知形状明确失败，不用空数组冒充成功。
   for (const key of ["list", "items", "data", "post", "note", "posts", "notes"]) {
     if (!rows && Array.isArray(root[key])) rows = root[key];
   }
   if (!rows) throw new Error("供应商结果不是已知列表结构，已保留原始结果供检查");
   if (rows.length > 1000) throw new Error("供应商返回量超出安全上限");
+  return { root, rows };
+}
+const providerRow = (raw: unknown) => { const wrapper = obj(raw); return { wrapper, row: { ...wrapper, ...obj(wrapper.post), ...obj(wrapper.note) } }; };
+const providerItemId = (row: Row) => text(row.aweme_id ?? row.id ?? row.docid ?? row.exportid, 200);
+
+export function normalizeProviderData(input: GuaikeiRequest, data: unknown) {
+  const { root, rows } = providerRows(data);
   const seen = new Set<string>(); const items: GuaikeiItem[] = [];
   let duplicateCount = 0, rejectedCount = 0;
   for (const raw of rows) {
-    const wrapper = obj(raw);
-    const row = { ...wrapper, ...obj(wrapper.post), ...obj(wrapper.note) };
+    const { wrapper, row } = providerRow(raw);
     const user = { ...obj(root.user), ...obj(wrapper.user), ...obj(row.user) };
-    const id = text(row.aweme_id ?? row.id ?? row.docid ?? row.exportid, 200);
+    const id = providerItemId(row);
     const title = displayText(row.title || (input.platform === "douyin" ? row.desc || row.caption : row.caption || row.desc));
     if (!id || !title) { rejectedCount++; continue; }
     if (seen.has(id)) { duplicateCount++; continue; }
@@ -77,4 +83,43 @@ export function normalizeProviderData(input: GuaikeiRequest, data: unknown) {
   }
   if (items.length > input.limit) throw new Error("供应商返回条数超过请求上限，需检查合同");
   return { items, rawCount: rows.length, duplicateCount, rejectedCount };
+}
+
+/** 封面：字符串直接认；数组取第一个可用的 https 地址（元素可为字符串或带 url_list / url 的对象）。 */
+function coverFrom(value: unknown): string | undefined {
+  if (typeof value === "string") return safeUrl(value) ?? undefined;
+  if (!Array.isArray(value)) return undefined;
+  for (const entry of value.slice(0, 20)) {
+    const candidates = typeof entry === "string" ? [entry]
+      : [...(Array.isArray(obj(entry).url_list) ? obj(entry).url_list.slice(0, 10) : []), obj(entry).url];
+    for (const candidate of candidates) { const url = typeof candidate === "string" ? safeUrl(candidate) : null; if (url) return url; }
+  }
+  return undefined;
+}
+
+export type ProviderItemExtras = { followers?: number; coverUrl?: string };
+/**
+ * 从已存原始回执里取标准化版本没有保存的两项：作者粉丝数与封面（只读，供低粉高赞名单用）。
+ * 依据字段体检：TikTok `author_follower_count`（数字）与 `dynamic_cover`（字符串），抖音 `dynamic_cover`（数组）。
+ * 粉丝数只认正整数，其余平台、其余字段一律不取、不估算。id 与标准化同一口径。
+ */
+export function extractProviderItemExtras(platform: GuaikeiRequest["platform"], data: unknown): Map<string, ProviderItemExtras> {
+  const out = new Map<string, ProviderItemExtras>();
+  if (platform !== "tiktok" && platform !== "douyin") return out;
+  let rows: unknown[];
+  try { rows = providerRows(data).rows; } catch { return out; }
+  for (const raw of rows) {
+    const { row } = providerRow(raw);
+    const id = providerItemId(row);
+    if (!id || out.has(id)) continue;
+    const extras: ProviderItemExtras = {};
+    if (platform === "tiktok") {
+      const followers = number(row.author_follower_count);
+      if (followers !== null && Number.isSafeInteger(followers) && followers > 0) extras.followers = followers;
+    }
+    const coverUrl = coverFrom(row.dynamic_cover);
+    if (coverUrl) extras.coverUrl = coverUrl;
+    if (extras.followers !== undefined || extras.coverUrl) out.set(id, extras);
+  }
+  return out;
 }

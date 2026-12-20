@@ -112,6 +112,14 @@ describe("空状态与提示", () => {
     expect(lowFanMissingFollowersNotice({ ...baseStats, withFollowers: 0, missingFollowers: 0 })).toBeNull();
   });
 
+  it("视频号无粉丝数时说明仅博主本人可见，不当成故障", () => {
+    const weixin = { ...baseStats, withFollowers: 0, missingFollowers: baseStats.inWindow };
+    expect(lowFanEmptyNotice(weixin, "weixin_channels")).toBe("视频号粉丝数仅博主本人可见，无法按粉丝数筛选");
+    expect(lowFanMissingFollowersNotice(weixin, "weixin_channels")).toBe("视频号粉丝数仅博主本人可见，无法按粉丝数筛选");
+    expect(lowFanEmptyNotice({ ...baseStats, scanned: 0, inWindow: 0 }, "weixin_channels")).toContain("暂无已采集内容");
+    expect(lowFanEmptyNotice(weixin, "douyin")).toContain("没有粉丝数");
+  });
+
   it("truncated 为 true 时提示结果不完整", () => {
     expect(lowFanTruncatedNotice(false)).toBeNull();
     expect(lowFanTruncatedNotice(true)).toContain("不完整");
@@ -176,3 +184,27 @@ describe("勾选后复制的文字", () => {
     expect(buildLowFanCopyText(fakeItems, new Set())).toBe("");
   });
 });
+
+describe("赛道", () => {
+  it("草稿默认不选赛道；勾选按预设顺序；查询参数带上 tracks，不选则不带", async () => {
+    const { LOW_FAN_TRACK_OPTIONS, toggleLowFanTrack, lowFanTrackLabels } = await import("./lowFanHighLikePanel");
+    expect(createLowFanDraft().tracks).toEqual([]);
+    expect(LOW_FAN_TRACK_OPTIONS).toHaveLength(12);
+    let tracks = toggleLowFanTrack([], "ai");
+    tracks = toggleLowFanTrack(tracks, "health");
+    expect(tracks).toEqual(["health", "ai"]);
+    expect(toggleLowFanTrack(tracks, "ai")).toEqual(["health"]);
+    const withTracks = buildLowFanQueryInput({ ...createLowFanDraft(), platform: "tiktok", tracks });
+    expect(withTracks.ok && withTracks.input.tracks).toEqual(["health", "ai"]);
+    const none = buildLowFanQueryInput(createLowFanDraft());
+    expect(none.ok && "tracks" in none.input).toBe(false);
+    expect(lowFanTrackLabels(["ai", "health", "nope"])).toEqual(["健康养生", "AI工具"]);
+  });
+
+  it("复制文字带上命中的赛道标签", () => {
+    const item: LowFanItem = { id: "t1", platform: "tiktok", source: "external", title: "假作品", author: "假账号", followers: 100, likes: 2000, tier: "strict", tracks: ["women", "health"] };
+    expect(buildLowFanCopyText([item], new Set(["t1"]))).toContain("赛道：健康养生、女性健康");
+    expect(buildLowFanCopyText([{ ...item, tracks: undefined }], new Set(["t1"]))).not.toContain("赛道");
+  });
+});
+

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { requestContract, normalizeProviderData } from "./provider";
+import { requestContract, normalizeProviderData, extractProviderItemExtras } from "./provider";
 import { guaikeiRequestSchema } from "@shared/guaikei";
 
 describe("GUAIKEI五平台公开合同", () => {
@@ -67,4 +67,23 @@ it("小红书不能把更新timestamp当发布时间，旧作不伪装为近7天
  const input={platform:"xiaohongshu" as const,operation:"search" as const,query:"职场",limit:2};
  const {items}=normalizeProviderData(input,[{id:"old",title:"旧作",timestamp:"1793517962000",publish_time:"2025-03-16 01:14:19"},{id:"unknown",title:"未知",timestamp:"1793517962000"}]);
  expect(items[0].publishedAt).toBe("2025-03-15T17:14:19.000Z");expect(items[1].publishedAt).toBeNull();
+});
+
+describe("原始回执附加字段", () => {
+  it("原始回执补粉丝数与封面：TikTok 粉丝数只认正整数，抖音封面数组取第一个可用地址，其余平台不取", () => {
+    const tiktok = extractProviderItemExtras("tiktok", { data: [
+      { id: "t1", desc: "假作品", author_follower_count: 1234, dynamic_cover: "https://img.example.test/a.webp" },
+      { id: "t2", desc: "假作品", author_follower_count: 0, dynamic_cover: "http://img.example.test/b.webp" },
+      { id: "t3", desc: "假作品", author_follower_count: "12.5" },
+      { id: "t4", desc: "假作品" },
+    ] });
+    expect(Object.fromEntries(tiktok)).toEqual({ t1: { followers: 1234, coverUrl: "https://img.example.test/a.webp" } });
+    const douyin = extractProviderItemExtras("douyin", [
+      { aweme_id: "d1", desc: "假", author_follower_count: 99, dynamic_cover: ["bad", { url_list: ["http://x.test/1", "https://img.example.test/c.jpg"] }] },
+      { aweme_id: "d2", desc: "假", dynamic_cover: ["https://img.example.test/d.jpg"] },
+    ]);
+    expect(Object.fromEntries(douyin)).toEqual({ d1: { coverUrl: "https://img.example.test/c.jpg" }, d2: { coverUrl: "https://img.example.test/d.jpg" } });
+    expect(extractProviderItemExtras("xiaohongshu", [{ id: "x", author_follower_count: 5 }]).size).toBe(0);
+    expect(extractProviderItemExtras("tiktok", { weird: 1 }).size).toBe(0);
+  });
 });

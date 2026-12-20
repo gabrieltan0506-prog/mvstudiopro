@@ -128,5 +128,15 @@
 
 - 入口：tRPC `growthLowFan.list`（输入 `shared/lowFanHighLike.ts` 的 `lowFanQuerySchema`）与 `growthLowFan.fieldCensus`；仅 role=admin，监管角色不继承。选择器、关键词比对为同文件纯函数。
 - 只读：原生扫 `platform-current/<平台>.current.json(.gz)`（两路读盘、60 秒截止、单次 40 万条上限，超时/达上限回已扫结果并标 `truncated`；来源须为实时采集库）；外部读公共作品池（16 天内自动轮次、15 天窗）。零外部请求、不写 Growth 目录、不改台账、不登记互动租约（租约文件写在 Growth 目录且会让后台采集让行）。
-- 粉丝数现状：视频号（本机采集）有；抖音原生自本分支起映射 `author.follower_count`（仅正整数，新采集才有，入库按历史最大值合并）；小红书、B 站原生与外部采集（含 TikTok）均无，代码与夹具里没有证据，未加映射。缺粉丝数的条目只计入 `missingFollowers`，不估算。
+- 粉丝数现状（12-20 更正见下节）：抖音原生自本分支起映射 `author.follower_count`（仅正整数，新采集才有，入库按历史最大值合并）；小红书、B 站原生与外部采集（含 TikTok）均无，代码与夹具里没有证据，未加映射。缺粉丝数的条目只计入 `missingFollowers`，不估算。
 - 字段体检 `fieldCensus`：抽外部采集各平台最近已完成任务的 `<id>.raw.json`（每平台 30 个、总读 48MB、30 秒），只回含 follow/fans/cover/thumb 键的路径、次数、值类型，不回任何值。用来决定外部采集要不要加粉丝/封面字段（标准化版本仍为 2）。
+
+## 2026-12-20 · 低粉高赞名单补丁（分支 feat/growth-low-fan-followers，未提交）
+
+- 上线实测（#1846 部署后）五平台名单全空：所有时间窗内条目都无粉丝数。
+- TikTok / 抖音外部作品：标准化条目（`GuaikeiItem`）不存粉丝与封面；名单查询改为从已存 `<任务id>.raw.json`（首份成功回执的硬链接，不再改写）唯读补取——TikTok `author_follower_count`（仅正整数）→ followers、`dynamic_cover`（字符串）→ 封面；抖音 `dynamic_cover`（数组取第一个 https 地址）→ 封面，抖音外部无粉丝字段。旧资料与新采集同一路径，部署即生效。单次查询最多新读 300 个回执 / 64MB（单档 ≤4MB），按任务缓存在进程内（上限 5,000 任务），额度用完标 `truncated` 下次续读。抽取函数 `extractProviderItemExtras`（`server/growth/guaikei/provider.ts`），未改标准化版本与报告快照。
+- 原生库扫描顺序：`platform-current` 由 trendStore `sortItems` 按热度（hotValue‖点赞‖播放）降序写盘、保留 365 天，不按时间。原 40 万条上限会让近期低热度作品永远扫不到，已取消条数上限，只留 60 秒截止（流式、候选有界）。线上抖音 40 万条约 6.6 秒。
+- 视频号：粉丝数只有博主本人可见，外部取不到属正常（站长 12-20 说明）。本机采集只 OCR 播放页的点赞/转发/收藏/评论，从不送 followers；入库 schema 虽有该字段但无来源。名单面板对视频号无粉丝数显示「视频号粉丝数仅博主本人可见，无法按粉丝数筛选」。
+- 小红书、B 站原生与外部均无粉丝字段，名单仍只能靠「按点赞补满」。
+
+- 赛道预设（同分支）：`shared/lowFanHighLike.ts` 的 `LOW_FAN_TRACKS` 共 12 个（健康养生、女性健康、医学科普、美食食谱、健身瑜伽、母婴育儿、情感关系、心理成长、职场副业、AI工具、美妆护肤、家居生活），查询参数 `tracks` 可多选（只收预设 id）。不选＝不限；选了＝标题/标签（外部作品用描述）命中任一已选赛道的任一关键词即算；与自由关键词同时用时两者都要满足。每列回传命中的赛道 id（`tracks`）。统计 `keywordMatched` 含义为「通过关键词与赛道筛选的条数」，面板文案「筛选命中」。快取键含排序后的赛道。面板在平台按钮下有赛道晶片与「清空」，统计栏显示已提交条件，卡片、明细表与复制文字带赛道标签。
