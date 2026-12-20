@@ -4,6 +4,7 @@
  */
 import {
   LOW_FAN_DEFAULTS,
+  LOW_FAN_TRACKS,
   lowFanPlatformValues,
   lowFanQuerySchema,
   type LowFanConfig,
@@ -13,6 +14,7 @@ import {
   type LowFanSource,
   type LowFanStats,
   type LowFanTier,
+  type LowFanTrackId,
 } from "@shared/lowFanHighLike";
 
 export const LOW_FAN_PLATFORM_LABELS: Record<LowFanPlatform, string> = {
@@ -42,14 +44,32 @@ export const LOW_FAN_SOURCE_LABELS: Record<LowFanSource, string> = {
 /** 缺粉丝数占比达到此值时提示「名单可能很短」。 */
 export const LOW_FAN_MISSING_FOLLOWERS_WARN_RATIO = 0.5;
 
+export const LOW_FAN_TRACK_OPTIONS = LOW_FAN_TRACKS.map((track) => ({ value: track.id as LowFanTrackId, label: track.label }));
+const TRACK_LABELS = new Map<string, string>(LOW_FAN_TRACKS.map((track) => [track.id, track.label]));
+
+/** 赛道 id → 中文标签（按预设顺序、去掉未知 id）。 */
+export function lowFanTrackLabels(ids?: readonly string[] | null): string[] {
+  const wanted = new Set(ids ?? []);
+  return LOW_FAN_TRACKS.filter((track) => wanted.has(track.id)).map((track) => TRACK_LABELS.get(track.id)!);
+}
+
+/** 勾选/取消一个赛道，结果按预设顺序排列。 */
+export function toggleLowFanTrack(current: readonly LowFanTrackId[], id: LowFanTrackId): LowFanTrackId[] {
+  const next = new Set(current);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return LOW_FAN_TRACK_OPTIONS.map((option) => option.value).filter((value) => next.has(value));
+}
+
 export type LowFanDraft = {
   platform: LowFanPlatform;
   keyword: string;
+  tracks: LowFanTrackId[];
   config: LowFanConfig;
 };
 
 export function createLowFanDraft(): LowFanDraft {
-  return { platform: lowFanPlatformValues[0], keyword: "", config: { ...LOW_FAN_DEFAULTS } };
+  return { platform: lowFanPlatformValues[0], keyword: "", tracks: [], config: { ...LOW_FAN_DEFAULTS } };
 }
 
 export type LowFanBuildResult = { ok: true; input: LowFanQuery } | { ok: false; message: string };
@@ -62,6 +82,7 @@ const CONFIG_FIELD_LABELS: Record<string, string> = {
   poolSize: "名单条数",
   fillMode: "不足时补满",
   keyword: "关键词",
+  tracks: "赛道",
   platform: "平台",
 };
 
@@ -74,12 +95,13 @@ export function buildLowFanQueryInput(draft: LowFanDraft): LowFanBuildResult {
   const candidate = {
     platform: draft.platform,
     ...(keyword ? { keyword } : {}),
+    ...(draft.tracks.length ? { tracks: [...draft.tracks] } : {}),
     config: { ...draft.config },
   };
   const parsed = lowFanQuerySchema.safeParse(candidate);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    const field = String(issue?.path[issue.path.length - 1] ?? "");
+    const field = String(issue?.path.find((part) => typeof part === "string" && part in CONFIG_FIELD_LABELS) ?? issue?.path[issue.path.length - 1] ?? "");
     const label = CONFIG_FIELD_LABELS[field] || "查询条件";
     return { ok: false, message: `${label}填写不正确，请检查后再查询` };
   }
@@ -127,8 +149,12 @@ export function formatLowFanPublishedAt(value?: string | null): string {
   return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}`;
 }
 
-/** 缺粉丝数比例高时的说明；比例不高或无数据时返回 null。 */
-export function lowFanMissingFollowersNotice(stats: LowFanStats): string | null {
+/** 视频号的粉丝数只有博主本人看得到，外部取不到属正常，不是故障。 */
+export const LOW_FAN_WEIXIN_FOLLOWERS_NOTICE = "视频号粉丝数仅博主本人可见，无法按粉丝数筛选";
+
+/** 缺粉丝数比例高时的说明；比例不高或无数据时返回 null。视频号有内容但无粉丝数时给固定说明。 */
+export function lowFanMissingFollowersNotice(stats: LowFanStats, platform?: LowFanPlatform): string | null {
+  if (platform === "weixin_channels" && stats.inWindow > 0 && stats.withFollowers === 0) return LOW_FAN_WEIXIN_FOLLOWERS_NOTICE;
   const base = stats.withFollowers + stats.missingFollowers;
   if (base <= 0 || stats.missingFollowers <= 0) return null;
   if (stats.missingFollowers / base < LOW_FAN_MISSING_FOLLOWERS_WARN_RATIO) return null;
@@ -140,9 +166,10 @@ export function lowFanTruncatedNotice(truncated: boolean): string | null {
 }
 
 /** 空名单时的说明，按统计给出最可能的原因。 */
-export function lowFanEmptyNotice(stats: LowFanStats): string {
+export function lowFanEmptyNotice(stats: LowFanStats, platform?: LowFanPlatform): string {
   if (stats.scanned === 0) return "该平台暂无已采集内容";
   if (stats.inWindow === 0) return "时间窗内没有内容，可放大时间窗天数";
+  if (platform === "weixin_channels" && stats.withFollowers === 0) return LOW_FAN_WEIXIN_FOLLOWERS_NOTICE;
   if (stats.withFollowers === 0) return "时间窗内的内容都没有粉丝数，暂时无法做低粉判定";
   return "没有符合条件的内容，可提高粉丝上限、降低最低点赞或开启按点赞补满";
 }
@@ -171,6 +198,7 @@ export function buildLowFanCopyText(items: LowFanItem[], selectedIds: ReadonlySe
       [
         `${index + 1}. ${item.title.trim() || "（无标题）"}`,
         `账号：${item.author?.trim() || "未知"}｜粉丝：${exact(item.followers)}｜点赞：${exact(item.likes)}`,
+        ...(item.tracks?.length ? [`赛道：${lowFanTrackLabels(item.tracks).join("、")}`] : []),
         `链接：${item.url?.trim() || "无"}`,
       ].join("\n"),
     );
