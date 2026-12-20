@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
-import { readGrowthGzipJson } from "../server/growth/growthJsonStream";
+import { countGrowthCurrentItemsStream } from "../server/growth/growthJsonStreamLedger.mjs";
 import { inventoryGrowthCoverage, REQUIRED_CORE_FILES, OPTIONAL_CORE_FILES, REQUIRED_CURRENT_PLATFORMS, EXCLUDED_PLATFORMS, PAID_LEDGER_ARCHIVE_FILE } from "./growth-backup-coverage.mjs";
 
 import { withGrowthStoreMutationLock } from "../server/growth/growthStoreMutationLock";
@@ -233,9 +233,9 @@ async function main() {
 
   const files = [];
   for (const linked of snapshot.linkedFiles) {
-    const value = await readGrowthGzipJson<{ platform?: string; items?: unknown[]; collection?: { items?: unknown[] } }>(linked.snapshotPath);
-    const items = value?.collection?.items ?? value?.items;
-    if (!Array.isArray(items) || (value.platform && value.platform !== linked.platform))
+    // 1219：解压后超过 V8 字符串上限会报 Invalid string length，改为流式计数，不再整份 JSON.parse。
+    const counted = await countGrowthCurrentItemsStream(linked.snapshotPath, { gzip: true });
+    if (counted.itemCount === null || (counted.platform && counted.platform !== linked.platform))
       throw new Error(`growth_current_snapshot_schema:${linked.platform}`);
     const integrity = await hashFileParts(linked.snapshotPath, assetGeneration, linked.platform);
     const after = await fs.lstat(linked.snapshotPath);
@@ -246,7 +246,7 @@ async function main() {
       platform: linked.platform,
       logicalAssetName: path.basename(linked.snapshotPath),
       snapshotFile: path.basename(linked.snapshotPath),
-      itemCount: items.length,
+      itemCount: counted.itemCount,
       ...integrity,
     });
   }

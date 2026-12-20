@@ -69,9 +69,17 @@
 ## 2026-09-06 · Growth 归档备份长挂修复待合并
 
 - 两条冷备的归档prepare/bundle共用 `scripts/growth-archive-transfer.mjs`，120秒无数据退出、单包900秒，每30秒打印接收字节；只对远端明确繁忙标记让行，传输错误不再混报繁忙。
-- 下载/发布各30分钟，job120分钟，always临时快照清理也有时限；自动删除源数据仍禁用。主备份已成功不代表后续archive完成。
+- 下载/发布各30分钟，job上限（1219起180分钟，原120），always临时快照清理也有时限；自动删除源数据仍禁用。主备份已成功不代表后续archive完成。
 - 本地31项相关测试与无增量类型/build通过；未做线上实跑，PR由用户合并。完整状态见PROGRESS的2026-09-06条目。
 
+
+## 2026-12-19 · Growth Backup 12-11 起连续失败的修复（待合并、待线上验收）
+
+- 发布步失败：runner→Fly 经 flyctl ssh 标准输入的上行从约 4MB/s 掉到 0.3–0.6MB/s（下行不变，原因在仓库外未查明），256MB 生成分片单次上传超过 600 秒被杀（killed_after_connect:upload）。上传分片改 32MB、逐附件打印名称/字节/秒数，job 上限 120→180 分钟。
+- 取数步失败：Fly 端快照脚本把整份 platform-current 解压成一个字符串 JSON.parse，超过 V8 字符串上限报 Invalid string length；改用 `countGrowthCurrentItemsStream` 流式计数（需部署后生效）。线上 trendStore 仍用整串读取，同样的上限风险未处理。
+- 每批约 2GB 附件中 platform-current 与 platforms 数据重复上传 2–3 份。
+- 1220 每批去重（站长裁定可做、以稳为先）：只去 `platform-current-<平台>.current.json.gz` 这一份——生成清单里它的 parts 直接引用同批逐平台分片附件（逐字节相同），约省 360MB/批；清单仍是 schemaVersion 1，现有读取器原样可读，不需闸门。任一平台分片大于上传分片或没以原名上传则整批回退全量；清单上传前对每个文件每个分片做读回对账，失败不写清单与指针。`GROWTH_BACKUP_DEDUPE=0` 可紧急关闭。清单 `dedupe` 字段仅供审计。
+- 未去：current 完整 tar 包（tar 头与对齐使字节无法引用，重建要求确定性 tar）、还原包内 platforms（要改离线还原包结构）、history-ledger 两份；三者均无线上读取器，留待站长裁定。
 
 ## 2026-09-06 · PR1397 剧情学习必交两栏
 

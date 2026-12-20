@@ -17,7 +17,9 @@ jobs:
   backup:
     name: Backup growth store from Fly
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # 1219：runner→Fly 上行掉到约 0.3–0.6MB/s，整批约 2GB 附件改 32MB 分片后上传本身就要 80–120 分钟，
+    # 120 分钟上限会在发布或后续归档中途被取消。放宽到 180；仍不超过旧快照回收的 3 小时判定线。
+    timeout-minutes: 180
     permissions:
       contents: write
       actions: write
@@ -34,6 +36,9 @@ jobs:
         with:
           node-version: 24
       - uses: superfly/flyctl-actions/setup-flyctl@master
+      # 1220：留下 flyctl 版本证据（12-11 起 runner→Fly 上行变慢，待判断是否与版本有关）；只打印，不钉版本。
+      - name: Print flyctl version
+        run: flyctl version
       # 🔴 0831 修：解析出 app 进程组的正式机 ID，后续所有 ssh console 都显式指定。
       #
       # 为什么必须有：`flyctl ssh console` 在未指定 --machine 时会往 **stdout** 打印

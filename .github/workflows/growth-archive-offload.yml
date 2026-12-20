@@ -38,6 +38,9 @@ jobs:
         with:
           node-version: 24
       - uses: superfly/flyctl-actions/setup-flyctl@master
+      # 1220：留下 flyctl 版本证据（12-11 起 runner→Fly 上行变慢，待判断是否与版本有关）；只打印，不钉版本。
+      - name: Print flyctl version
+        run: flyctl version
       # 0831 修：与 growth-backup.yml 同因——未指定 --machine 时 flyctl 会往 stdout
       # 打印「No machine specified, ...」，污染被重定向当作数据用的输出。
       - name: Resolve production app machine
