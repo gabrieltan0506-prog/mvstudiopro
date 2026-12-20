@@ -55,15 +55,13 @@ export const NOVEL_MODEL_OPTIONS = [
 ] as const;
 /**
  * 创作顾问档位（站长 2026-11-12 定档位、2026-12-20 换线路）：前台只显示档位名，不显示模型名。
- * 站长定价（每次）：卓越 100 / 优秀 10 / 完美 5 积分。卓越档的限时特价（20，截至 2026-11-30）已过期，条目里不再带特价。
- * 卓越 100（2026-12-20 站长裁定，由 40 上调，目标毛利约 70%）估算依据：Opus 5.5 官方价输入 $4 / 输出 $20 每百万 token（思考计入输出），
- * 工作台单次约 2–3 万输入 + 1–2 万输出 ≈ $0.3–0.5；1 积分 ≈ $0.0147，100 积分 ≈ $1.47 → 毛利约 66–80%，按 70% 取整。待上线后用真实用量复核。
+ * 站长定价（每次）：卓越 40 / 优秀 10 / 完美 5 积分。卓越档的限时特价（20，截至 2026-11-30）已过期，条目里不再带特价。
  * 价格一律经 resolveNovelAdvisorTierPrice 读取（前台与扣费同读）。
  */
 /** 卓越档旧限时特价截止（已过期，保留常量供旧引用；条目已不带特价）。 */
 export const NOVEL_ADVISOR_PROMO_UNTIL = "2026-12-01T00:00:00+08:00";
 export const NOVEL_ADVISOR_TIER_OPTIONS = [
-  { value: "opus", label: "卓越", credits: 100, promoCredits: undefined, promoUntil: undefined },
+  { value: "opus", label: "卓越", credits: 40, promoCredits: undefined, promoUntil: undefined },
   { value: "glm54", label: "优秀", credits: 10, promoCredits: undefined, promoUntil: undefined },
   { value: "hydrogen", label: "完美", credits: 5, promoCredits: undefined, promoUntil: undefined },
 ] as const satisfies ReadonlyArray<{ value: NovelLane; label: string; credits: number; promoCredits: number | undefined; promoUntil: string | undefined }>;

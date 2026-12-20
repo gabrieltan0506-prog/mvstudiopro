@@ -184,14 +184,14 @@ describe("综合意见（按所选意见改稿）", () => {
     expect(only.override.verdict).toBe("只用线路一的意见。线路一：结论glm54");
     expect(only.override.sources).toEqual([{ requestId: ID1, lane: "glm54" }]);
   });
-  it("2026-12-20 三档：线路一（优秀）10、线路二（完美）5、线路三（卓越）100；特价已过期；旧线路值按迁移后计价", () => {
+  it("2026-12-20 三档：线路一（优秀）10、线路二（完美）5、线路三（卓越）40；特价已过期；旧线路值按迁移后计价", () => {
     const now = Date.parse("2026-12-20T00:00:00+08:00");
     expect(novelReviewCompareCredits(["glm54", "hydrogen"], now)).toBe(15);
-    expect(novelReviewCompareCredits(["glm54", "hydrogen", "opus"], now)).toBe(115);
+    expect(novelReviewCompareCredits(["glm54", "hydrogen", "opus"], now)).toBe(55);
     // 特价窗口内的时刻也不再打折（条目已不带特价）
-    expect(novelReviewCompareCredits(["opus"], Date.parse("2026-11-20T00:00:00+08:00"))).toBe(100);
+    expect(novelReviewCompareCredits(["opus"], Date.parse("2026-11-20T00:00:00+08:00"))).toBe(40);
     expect(novelReviewCompareCredits(["glm54", "glm54"], now)).toBe(10);
-    expect(novelReviewLaneCredits("carbon", now)).toBe(100);
+    expect(novelReviewLaneCredits("carbon", now)).toBe(40);
     expect(novelReviewLaneCredits("deepseek", now)).toBe(5);
     expect(NOVEL_REVIEW_COMPARE_LANES.map(l => [l.value, l.label])).toEqual([["glm54", "线路一"], ["hydrogen", "线路二"], ["opus", "线路三"]]);
   });

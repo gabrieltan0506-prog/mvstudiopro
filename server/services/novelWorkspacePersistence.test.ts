@@ -108,14 +108,14 @@ beforeEach(() => {
   memory.validates = [];
   memory.charges = [];
 });
-it("2026-12-20 降档（裁定 4a）：选卓越（100）而由 GLM 5.4 成功 → 收 10；由 Hydrogen 成功 → 收 5；卓越成功 → 100；校验交调用层", async () => {
-  for (const [tier, amount, id] of [["glm54", 10, "1"], ["hydrogen", 5, "2"], ["opus", 100, "3"]] as const) {
+it("2026-12-20 降档（裁定 4a）：选卓越（40）而由 GLM 5.4 成功 → 收 10；由 Hydrogen 成功 → 收 5；卓越成功 → 40；校验交调用层", async () => {
+  for (const [tier, amount, id] of [["glm54", 10, "1"], ["hydrogen", 5, "2"], ["opus", 40, "3"]] as const) {
     memory.row = null;
     memory.tier = tier;
     await runNovelWorkspaceTest(1, novelTestInputSchema.parse({ ...input, requestId: `9999999${id}-1111-4111-8111-111111111111`, modelPreference: "opus" }));
     expect(memory.charges.at(-1)).toBe(amount);
-    expect(memory.row.input.stepPrice).toBe(100);
-    expect(memory.row.output.stepBilling).toMatchObject({ price: amount, selectedPrice: 100, actualLanes: { main: tier } });
+    expect(memory.row.input.stepPrice).toBe(40);
+    expect(memory.row.output.stepBilling).toMatchObject({ price: amount, selectedPrice: 40, actualLanes: { main: tier } });
   }
   // 主调用带校验：结构不符＝写坏，调用层据此换下一跳
   expect(typeof memory.validates.at(-1)).toBe("function");

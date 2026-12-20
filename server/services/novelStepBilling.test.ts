@@ -99,25 +99,25 @@ describe("审稿改稿三种模式的价格", () => {
 
 describe("2026-12-20 三档价与降档收费（裁定 4a）", () => {
   const now = Date.parse("2026-12-20T12:00:00+08:00");
-  it("所选档价：卓越 100 / 优秀 10 / 完美 5；自动按优秀；旧值迁移后计价", () => {
-    expect(novelStepCredits({ stage: "chapter", modelPreference: "opus" }, now)).toBe(100);
+  it("所选档价：卓越 40 / 优秀 10 / 完美 5；自动按优秀；旧值迁移后计价", () => {
+    expect(novelStepCredits({ stage: "chapter", modelPreference: "opus" }, now)).toBe(40);
     expect(novelStepCredits({ stage: "chapter", modelPreference: "glm54" }, now)).toBe(10);
     expect(novelStepCredits({ stage: "chapter", modelPreference: "hydrogen" }, now)).toBe(5);
     expect(novelStepCredits({ stage: "chapter", modelPreference: "auto" }, now)).toBe(10);
     expect(novelStepCredits({ stage: "chapter" }, now)).toBe(10);
-    expect(novelLaneCredits("carbon", now)).toBe(100);
+    expect(novelLaneCredits("carbon", now)).toBe(40);
     expect(novelLaneCredits("glm", now)).toBe(10);
     expect(novelLaneCredits("deepseek", now)).toBe(5);
-    // 卓越旧特价窗口内的时刻也按 100（特价已过期、条目不再带特价）
-    expect(novelLaneCredits("opus", Date.parse("2026-11-20T00:00:00+08:00"))).toBe(100);
+    // 卓越旧特价窗口内的时刻也按 40（特价已过期、条目不再带特价）
+    expect(novelLaneCredits("opus", Date.parse("2026-11-20T00:00:00+08:00"))).toBe(40);
     expect(() => novelLaneCredits("kimi", now)).toThrow("未知线路");
   });
   it("按实际成功的线路收：选卓越由 GLM 5.4 成功收 10、由 Hydrogen 成功收 5；选便宜档落到别档不高于所选", () => {
     const opus = { stage: "outline" as const, modelPreference: "opus" as const };
-    expect(novelStepCredits(opus, now, { main: "opus" })).toBe(100);
+    expect(novelStepCredits(opus, now, { main: "opus" })).toBe(40);
     expect(novelStepCredits(opus, now, { main: "glm54" })).toBe(10);
     expect(novelStepCredits(opus, now, { main: "hydrogen" })).toBe(5);
-    expect(novelStepCredits(opus, now, {})).toBe(100);
+    expect(novelStepCredits(opus, now, {})).toBe(40);
     expect(novelStepCredits({ stage: "outline", modelPreference: "glm54" }, now, { main: "hydrogen" })).toBe(5);
     expect(novelStepCredits({ stage: "outline", modelPreference: "glm54" }, now, { main: "opus" })).toBe(10);
     expect(novelStepCredits({ stage: "outline", modelPreference: "hydrogen" }, now, { main: "glm54" })).toBe(5);
@@ -126,7 +126,7 @@ describe("2026-12-20 三档价与降档收费（裁定 4a）", () => {
     expect(novelStepCredits({ ...opus, stage: "chapter", imitation: {} }, now, { main: "glm54" })).toBe(15);
     // 审稿改稿两步各按各的实际线路
     const revise: NovelStepBillingInput = { stage: "revise", modelPreference: "opus" };
-    expect(novelStepCredits(revise, now)).toBe(200);
+    expect(novelStepCredits(revise, now)).toBe(80);
     expect(novelStepCredits(revise, now, { review: "glm54", revise: "hydrogen" })).toBe(15);
     expect(novelStepCredits({ ...revise, reviseMode: "review_only" }, now, { review: "hydrogen" })).toBe(5);
     expect(novelStepCredits({ ...revise, reviewOverride: {} as never }, now, { revise: "glm54" })).toBe(10);

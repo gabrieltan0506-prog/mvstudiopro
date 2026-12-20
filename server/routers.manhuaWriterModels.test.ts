@@ -5,7 +5,7 @@ const createCall = vi.hoisted(() => vi.fn(() => modelCall));
 const charge = vi.hoisted(() => vi.fn());
 const complete = vi.hoisted(() => vi.fn(() => true));
 vi.mock("./services/manhuaWriterModelRun", () => ({ createManhuaWriterModelCall: createCall }));
-vi.mock("./credits", async original => ({ ...await original<object>(), getCredits: async () => ({ totalAvailable: 1000 }), deductCreditsAmount: charge }));
+vi.mock("./credits", async original => ({ ...await original<object>(), getCredits: async () => ({ totalAvailable: 100 }), deductCreditsAmount: charge }));
 vi.mock("../shared/manhuaWriterRoom.js", async original => ({
   ...await original<object>(),
   parseManhuaWriterPack: () => ({ seriesTitle: "测试剧", episodes: [1,2,3].map(index => ({ index, title: "标题", body: "完整剧本正文".repeat(30), endHook: "下一集", sourceNotes: "底本与新增已区分" })) }),
@@ -71,23 +71,23 @@ it("批次最少三集，旧两集请求在模型与扣款前拒绝", async () =
   expect(modelCall).not.toHaveBeenCalled(); expect(charge).not.toHaveBeenCalled();
 });
 
-it("线路三（Opus）三集 240 分，Opus 成功后才扣；旧值 carbon 同价；旧 18 分同意在模型前拒绝", async () => {
+it("线路三（Opus）三集 75 分，Opus 成功后才扣；旧值 carbon 同价；旧 18 分同意在模型前拒绝", async () => {
   modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "claude-opus-5-5", tier: "opus" });
-  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 240 });
+  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
   expect(createCall).toHaveBeenCalledWith(7, input.requestId, "opus");
-  expect(charge).toHaveBeenCalledWith(7, 240, "manhuaWriterExpand", expect.stringContaining("线路三"), expect.objectContaining({ chargeKey: expect.any(String) }));
-  expect(result).toMatchObject({ model: "opus", creditsCost: 240 });
+  expect(charge).toHaveBeenCalledWith(7, 75, "manhuaWriterExpand", expect.stringContaining("线路三"), expect.objectContaining({ chargeKey: expect.any(String) }));
+  expect(result).toMatchObject({ model: "opus", creditsCost: 75 });
   vi.clearAllMocks();
-  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "carbon", confirmedCredits: 240 });
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "carbon", confirmedCredits: 75 });
   expect(createCall).toHaveBeenCalledWith(7, input.requestId, "opus");
   vi.clearAllMocks();
-  await expect(caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 18 })).rejects.toThrow("线路三每集 80 积分，本次 240 积分");
+  await expect(caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 18 })).rejects.toThrow("线路三每集 25 积分，本次 75 积分");
   expect(modelCall).not.toHaveBeenCalled(); expect(charge).not.toHaveBeenCalled();
 });
 
-it.each([["glm54", "线路一"], ["hydrogen", "线路二"]] as const)("降档（裁定 4a）：选线路三而由 %s 成功 → 每集 6，三集收 18（不是 240），账单写实际线路", async (tier, label) => {
+it.each([["glm54", "线路一"], ["hydrogen", "线路二"]] as const)("降档（裁定 4a）：选线路三而由 %s 成功 → 每集 6，三集收 18（不是 75），账单写实际线路", async (tier, label) => {
   modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier });
-  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 240 });
+  const result = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
   expect(charge).toHaveBeenCalledTimes(1);
   expect(charge).toHaveBeenCalledWith(7, 18, "manhuaWriterExpand", expect.stringContaining(label), expect.objectContaining({ chargeKey: expect.any(String) }));
   expect(result.creditsCost).toBe(18);
@@ -95,9 +95,9 @@ it.each([["glm54", "线路一"], ["hydrogen", "线路二"]] as const)("降档（
 
 it("降档不改 chargeKey：同一请求重试落到不同线路也命中同一扣费键（不重复扣）", async () => {
   modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier: "opus" });
-  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 240 });
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
   modelCall.mockResolvedValue({ text: "完整剧本".repeat(40), model: "x", tier: "glm54" });
-  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 240 });
+  await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 });
   expect(charge.mock.calls[0][4].chargeKey).toBe(charge.mock.calls[1][4].chargeKey);
 });
 
@@ -109,7 +109,7 @@ it("选线路一而落到线路二 / 线路三：仍按所选档 6 分，不多�
 
 it("全部线路失败：返回可重试提示，不扣点，提示不含模型 / 通道名", async () => {
   modelCall.mockRejectedValueOnce(Object.assign(new Error("线路三：创作线路暂时不可用（已尝试全部备用线路），旧稿保留，本次未扣点，请稍后重试"), { code: "NOVEL_ALL_ROUTES_FAILED" }));
-  const error = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 240 }).catch(e => e);
+  const error = await caller().mvAnalysis.expandManhuaWriterPack({ ...input, model: "opus", confirmedCredits: 75 }).catch(e => e);
   expect(String(error.message)).toContain("本次未扣点");
   expect(String(error.message)).not.toMatch(/gemini|carbon|evolink|vertex|glm|deepseek|claude|opus|hydrogen|anthropic|openrouter/i);
   expect(createCall).toHaveBeenCalledTimes(1);

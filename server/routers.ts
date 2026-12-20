@@ -9901,7 +9901,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
 
     /**
      * /canvas 编剧室连载扩写 / 小说改编：至少三集起写，按实际改写集数计价；线路一（GLM 5.4）/ 线路二（Hydrogen）每集 6、
-     * 线路三（Opus 5.5）每集 80（站长 2026-12-20，目标毛利约 70%）。降档按实际成功的线路收、不高于所选（裁定 4a）；旧线路值入参迁移。
+     * 线路三（Opus 5.5）每集 25（站长 2026-12-20）。降档按实际成功的线路收、不高于所选（裁定 4a）；旧线路值入参迁移。
      */
     expandManhuaWriterPack: protectedProcedure
       .input(

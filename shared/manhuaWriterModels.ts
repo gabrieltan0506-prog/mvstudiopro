@@ -6,7 +6,7 @@ import { z } from "zod";
  * 2026-12-20 站长裁定：三条线路整组换掉（与小说工作台同一调用层 callNovelStage，前台只露线路名）：
  * - 线路一（glm54）：GLM 5.4，EvoLink → OpenRouter，失败落 Hydrogen；每集 6 积分。
  * - 线路二（hydrogen）：Gemini 4 Hydrogen（Vertex），失败落 GLM 5.4；每集 6 积分。
- * - 线路三（opus）：Claude Opus 5.5 官方 API，失败依次落 GLM 5.4 → Hydrogen；每集 80 积分。
+ * - 线路三（opus）：Claude Opus 5.5 官方 API，失败依次落 GLM 5.4 → Hydrogen；每集 25 积分。
  * 降档收费（裁定 4a）：按实际成功的那一档收、且不高于所选档（选线路三而由 GLM 5.4 / Hydrogen 成功，每集收 6）。
  * 旧值（glm / deepseek / carbon）仍接受并迁移：glm → glm54、deepseek → hydrogen、carbon → opus。
  */
@@ -39,12 +39,8 @@ export const manhuaWriterAuxModelSchema = z
   .enum(["glm54", "hydrogen", "glm", "deepseek"])
   .transform(value => migrateManhuaWriterModel(value) as ManhuaWriterAuxModel);
 export const MANHUA_WRITER_EPISODE_CREDITS = 6;
-/**
- * 线路三（卓越，Opus 5.5）每集积分：站长 2026-12-20 裁定由 25 上调到 80，目标毛利约 70%。
- * 估算依据：Opus 5.5 官方价输入 $4 / 输出 $20 每百万 token（思考计入输出）；画布每集约 $0.24–0.36；
- * 1 积分 ≈ $0.0147，80 积分 ≈ $1.18 → 毛利约 69–80%，按 70% 取整。待上线后用真实用量复核。
- */
-export const MANHUA_WRITER_OPUS_EPISODE_CREDITS = 80;
+/** 线路三（卓越，Opus 5.5）每集积分：站长 2026-12-20 定价。 */
+export const MANHUA_WRITER_OPUS_EPISODE_CREDITS = 25;
 /** @deprecated 旧名（线路三原为 Carbon 占位价），值同 MANHUA_WRITER_OPUS_EPISODE_CREDITS。 */
 export const MANHUA_WRITER_CARBON_EPISODE_CREDITS = MANHUA_WRITER_OPUS_EPISODE_CREDITS;
 export const MANHUA_WRITER_GENERATION_MIN = 3;
@@ -64,7 +60,7 @@ export function manhuaWriterEpisodeCredits(model: ManhuaWriterModelInput = "glm5
 }
 /**
  * 按实际成功的线路结算的每集价（裁定 4a）：实际档与所选档取低；实际线路未知按所选档。
- * 选线路三（80）由 GLM 5.4 或 Hydrogen 成功 → 6；选线路一 / 二落到别档 → 仍 6。
+ * 选线路三（25）由 GLM 5.4 或 Hydrogen 成功 → 6；选线路一 / 二落到别档 → 仍 6。
  */
 export function manhuaWriterChargedEpisodeCredits(selected: ManhuaWriterModelInput, actual?: ManhuaWriterModelInput): number {
   const chosen = manhuaWriterEpisodeCredits(selected);
