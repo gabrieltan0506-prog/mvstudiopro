@@ -6,6 +6,7 @@ import { inventoryGrowthCoverage, REQUIRED_CORE_FILES, OPTIONAL_CORE_FILES, REQU
 
 import { withGrowthStoreMutationLock } from "../server/growth/growthStoreMutationLock";
 import { assertSnapshotSpaceForStore } from "./growth-snapshot-space-gate.mjs";
+import { formatSnapshotPhase, describeReceiptChange } from "./growth-snapshot-phase-log.mjs";
 
 const PLATFORMS: readonly string[] = REQUIRED_CURRENT_PLATFORMS;
 const PART_BYTES = 32 * 1024 * 1024;
@@ -47,10 +48,14 @@ async function hashFileParts(filePath: string, assetGeneration: string, platform
   return { bytes: offset, sha256: fullHash.digest("hex"), parts };
 }
 
+// 1220：此前每个文件新配一块 8MB 缓冲。外部采集目录约 5 万个小文件，每次大块外部内存都会催一次整堆 GC，
+// 本机假资料量测 48,003 个文件 55 秒（共用缓冲 6.7 秒），堆里留着 300MB 时 124 秒（共用 1.6 秒），
+// 越大的台账越慢。调用方逐个 await、从不并发，共用一块缓冲即可；读到的字节与哈希不变。
+const SNAPSHOT_HASH_BUFFER = Buffer.allocUnsafe(8 * 1024 * 1024);
 async function hashSnapshotFile(filePath: string) {
   const handle = await fs.open(filePath, "r");
   const hash = createHash("sha256");
-  const buffer = Buffer.allocUnsafe(8 * 1024 * 1024);
+  const buffer = SNAPSHOT_HASH_BUFFER;
   let bytes = 0;
   try {
     while (true) {
@@ -60,6 +65,15 @@ async function hashSnapshotFile(filePath: string) {
     }
   } finally { await handle.close(); }
   return { bytes, sha256: hash.digest("hex") };
+}
+
+// 1220：每个阶段结束往 stderr 印一行耗时（格式见 growth-snapshot-phase-log.mjs）；超时被砍时最后一行就是卡住前完成的阶段。
+const phaseStartedAt = Date.now();
+let phaseMarkAt = phaseStartedAt;
+function logPhase(phase: string, extra?: Record<string, number>) {
+  const now = Date.now();
+  console.error(formatSnapshotPhase(phase, now - phaseMarkAt, now - phaseStartedAt, extra));
+  phaseMarkAt = now;
 }
 
 function readFlag(name: string) {
@@ -84,6 +98,7 @@ async function main() {
     linkedFiles: PLATFORMS.map(platform => `platform-current/${platform}.current.json.gz`),
   });
   console.error(`growth_snapshot_space_ok:available=${space.availableBytes}:required=${space.required}`);
+  logPhase("space_gate");
   await fs.mkdir(path.dirname(outputDir), { recursive: true });
   await fs.mkdir(outputDir, { recursive: false });
   // This marker owns only this temporary batch, never its linked source files.
@@ -92,6 +107,7 @@ async function main() {
   }), { flag: "wx", mode: 0o600 });
 
   const snapshot = await withGrowthStoreMutationLock("snapshot-platform-current-batch", async (lease) => {
+    logPhase("lock_acquired");
     const coreFiles = [], optionalMissing = [];
     for (const relativePath of [...REQUIRED_CORE_FILES, ...OPTIONAL_CORE_FILES]) {
       await lease.assertOwned();
@@ -122,6 +138,7 @@ async function main() {
       await fs.writeFile(path.join(outputDir, snapshotFile), raw, { flag: "wx" });
       coreFiles.push({ relativePath, snapshotFile, required, bytes: raw.length, sha256: createHash("sha256").update(raw).digest("hex") });
     }
+    logPhase("core_copy", { files: coreFiles.length });
     const guaikeiRelative = "paid-research/guaikei";
     const guaikeiRoot = path.join(storeDir, guaikeiRelative);
     if (!(await fs.lstat(guaikeiRoot)).isDirectory()) throw new Error("growth_tiktok_source_directory_invalid");
@@ -162,11 +179,16 @@ async function main() {
     const selectedPaidFile = (name: string) => name === "index.json" || name === "automation.json" || PAID_LEDGER_ARCHIVE_FILE.test(name)
       || (/^[a-f0-9-]{36}\..+\.json$/i.test(name) && selectedIds.has(name.slice(0,36)));
     const selectedBefore = (await fs.readdir(guaikeiRoot)).filter(selectedPaidFile).sort();
+    // 1220：原来每个已完成任务都把整份名单从头 some() 一遍（任务数 × 文件数），本机 1.2 万任务 / 4.8 万文件约 9.5 秒；
+    // 改为先收集「有结果回执的任务 id」，判定条件逐字不变：以「任务id.」开头、以 .raw.json 结尾、不是 .submit.raw.json。
+    const jobsWithResultReceipt = new Set<string>();
+    for (const name of selectedBefore)
+      if (name.charAt(36) === "." && name.endsWith(".raw.json") && !name.endsWith(".submit.raw.json")) jobsWithResultReceipt.add(name.slice(0, 36));
     for (const job of selectedJobs) {
-      if (["completed", "empty"].includes(job.status)
-          && !selectedBefore.some(name => name.startsWith(`${job.id}.`) && name.endsWith(".raw.json") && !name.endsWith(".submit.raw.json")))
+      if (["completed", "empty"].includes(job.status) && !jobsWithResultReceipt.has(job.id))
         throw new Error(`growth_tiktok_completed_receipt_missing:${job.id}`);
     }
+    logPhase("paid_ledger_check", { jobs: selectedJobs.length, receipts: selectedBefore.length });
     const directoryRoots = ["platforms", "history-ledger", guaikeiRelative];
     const directoryFiles: Array<{ relativePath: string; snapshotFile: string; bytes: number; sha256: string }> = [];
     async function linkDirectory(relativePath: string) {
@@ -200,9 +222,19 @@ async function main() {
         directoryFiles.push({ relativePath: childRelative, snapshotFile, ...integrity });
       }
     }
-    for (const relativePath of directoryRoots) await linkDirectory(relativePath);
-    const selectedAfter = (await fs.readdir(guaikeiRoot)).filter(selectedPaidFile).sort();
-    if (JSON.stringify(selectedBefore) !== JSON.stringify(selectedAfter)) throw new Error("growth_tiktok_receipts_changed_during_snapshot");
+    for (const relativePath of directoryRoots) {
+      const filesBefore = directoryFiles.length;
+      await linkDirectory(relativePath);
+      logPhase(`directory:${relativePath}`, { files: directoryFiles.length - filesBefore });
+    }
+    const assertReceiptsUnchanged = async (stage: string) => {
+      const selectedAfter = (await fs.readdir(guaikeiRoot)).filter(selectedPaidFile).sort();
+      if (JSON.stringify(selectedBefore) === JSON.stringify(selectedAfter)) return;
+      // 只印计数与类别，供判断是查询回执、硬链接还是标准化结果在快照期间被写入；错误码保持原样。
+      console.error(`growth_tiktok_receipts_change_detail:${stage}:${describeReceiptChange(selectedBefore, selectedAfter)}`);
+      throw new Error("growth_tiktok_receipts_changed_during_snapshot");
+    };
+    await assertReceiptsUnchanged("after_directories");
     const paidResearch = {
       automaticResumeAllowed: false, restoreMode: "offline-audit-only",
       source: guaikeiRelative, platforms: [...allowedPaidPlatforms],
@@ -222,10 +254,11 @@ async function main() {
       await fs.link(sourcePath, snapshotPath);
       files.push({ platform, sourcePath, snapshotPath, inode: stat.ino, bytes: stat.size, mtimeMs: stat.mtimeMs });
     }
+    logPhase("platform_current_link", { files: files.length });
     const coverage = await inventoryGrowthCoverage(storeDir);
+    logPhase("coverage_inventory", { entries: coverage.entries.length });
     if (coverage.missingRequired.length || coverage.errors.length) throw new Error("growth_snapshot_required_coverage_missing");
-    if (JSON.stringify(selectedBefore) !== JSON.stringify((await fs.readdir(guaikeiRoot)).filter(selectedPaidFile).sort()))
-      throw new Error("growth_tiktok_receipts_changed_during_snapshot");
+    await assertReceiptsUnchanged("after_coverage");
     await lease.assertOwned();
     await fs.writeFile(path.join(outputDir, "coverage.json"), JSON.stringify(coverage, null, 2), { flag: "wx" });
     return { linkedFiles: files, coreFiles, directoryRoots, directoryFiles, paidResearch, optionalMissing, capturedAt: new Date().toISOString() };
@@ -235,9 +268,11 @@ async function main() {
   for (const linked of snapshot.linkedFiles) {
     // 1219：解压后超过 V8 字符串上限会报 Invalid string length，改为流式计数，不再整份 JSON.parse。
     const counted = await countGrowthCurrentItemsStream(linked.snapshotPath, { gzip: true });
+    logPhase(`count:${linked.platform}`, { items: counted.itemCount ?? -1 });
     if (counted.itemCount === null || (counted.platform && counted.platform !== linked.platform))
       throw new Error(`growth_current_snapshot_schema:${linked.platform}`);
     const integrity = await hashFileParts(linked.snapshotPath, assetGeneration, linked.platform);
+    logPhase(`hash:${linked.platform}`, { parts: integrity.parts.length });
     const after = await fs.lstat(linked.snapshotPath);
     if (!after.isFile() || after.ino !== linked.inode || after.size !== linked.bytes || after.mtimeMs !== linked.mtimeMs)
       throw new Error(`growth_current_snapshot_changed:${linked.platform}`);
@@ -274,6 +309,7 @@ async function main() {
   const nextManifestPath = `${manifestPath}.next`;
   await fs.writeFile(nextManifestPath, JSON.stringify(manifest, null, 2), { flag: "wx" });
   await fs.rename(nextManifestPath, manifestPath);
+  logPhase("manifest");
   console.log(JSON.stringify({ ok: true, outputDir, manifestPath, batchId, files: files.length }));
 }
 

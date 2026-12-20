@@ -215,6 +215,25 @@ test("missing TikTok source or completed receipt never becomes an empty successf
   const {result,output}=snapshot(root); assert.notEqual(result.status,0); assert.match(result.stderr,/completed_receipt_missing/);
   assert(!fs.existsSync(path.join(output,"snapshot-manifest.json")));
 });
+test("1220 收集结果回执改用集合后判定不变：只有提交回执仍算缺，只有逐次查询回执算有", t => {
+  const id="11111111-1111-4111-8111-111111111111", paid=p=>path.join(root,"paid-research/guaikei",p);
+  const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.unlinkSync(paid(`${id}.raw.json`));
+  fs.writeFileSync(paid(`${id}.bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.submit.raw.json`),JSON.stringify({errcode:0}));
+  let {result}=snapshot(root,"2-1"); assert.notEqual(result.status,0); assert.match(result.stderr,/completed_receipt_missing/);
+  fs.writeFileSync(paid(`${id}.cccccccc-cccc-4ccc-8ccc-cccccccccccc.raw.json`),JSON.stringify({errcode:0,data:[]}));
+  ({result}=snapshot(root,"2-2")); assert.equal(result.status,0,result.stderr);
+});
+test("1220 快照逐阶段往 stderr 印耗时，最后一阶段是 manifest", t => {
+  const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const {result}=snapshot(root); assert.equal(result.status,0,result.stderr);
+  const phases=[...result.stderr.matchAll(/^growth_snapshot_phase:(.+?):ms=\d+:total=\d+/gm)].map(m=>m[1]);
+  assert.deepEqual(phases,["space_gate","lock_acquired","core_copy","paid_ledger_check","directory:platforms","directory:history-ledger",
+    "directory:paid-research/guaikei","platform_current_link","coverage_inventory",
+    ...REQUIRED_CURRENT_PLATFORMS.flatMap(p=>[`count:${p}`,`hash:${p}`]),"manifest"]);
+  assert.match(result.stderr,/growth_snapshot_phase:paid_ledger_check:ms=\d+:total=\d+:jobs=1:receipts=4/);
+  assert(!result.stderr.includes("11111111-1111"));
+});
 test("missing actual paid-research source is an explicit TikTok coverage gap", async t => {
   const root=fixture(); t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   fs.rmSync(path.join(root,"paid-research/guaikei"),{recursive:true});
