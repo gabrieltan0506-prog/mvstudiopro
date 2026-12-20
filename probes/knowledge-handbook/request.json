@@ -1,8 +1,10 @@
 {
-  "id": "helium-access-1220a",
+  "id": "opus55-access-1220a",
   "action": "start",
-  "script": "scripts/probe-gemini-helium-access-1220.mts",
+  "script": "scripts/probe-claude-opus55-access-1220.mts",
   "machine": "7812595b294778",
   "config": {},
-  "collect": ["live.json"]
+  "collect": [
+    "live.json"
+  ]
 }
