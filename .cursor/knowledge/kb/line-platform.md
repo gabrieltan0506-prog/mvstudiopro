@@ -77,7 +77,9 @@
 
 - 发布步失败：runner→Fly 经 flyctl ssh 标准输入的上行从约 4MB/s 掉到 0.3–0.6MB/s（下行不变，原因在仓库外未查明），256MB 生成分片单次上传超过 600 秒被杀（killed_after_connect:upload）。上传分片改 32MB、逐附件打印名称/字节/秒数，job 上限 120→180 分钟。
 - 取数步失败：Fly 端快照脚本把整份 platform-current 解压成一个字符串 JSON.parse，超过 V8 字符串上限报 Invalid string length；改用 `countGrowthCurrentItemsStream` 流式计数（需部署后生效）。线上 trendStore 仍用整串读取，同样的上限风险未处理。
-- 每批约 2GB 附件中 platform-current 与 platforms 数据重复上传 2–3 份，去重需站长裁定恢复口径。
+- 每批约 2GB 附件中 platform-current 与 platforms 数据重复上传 2–3 份。
+- 1220 每批去重（站长裁定可做、以稳为先）：只去 `platform-current-<平台>.current.json.gz` 这一份——生成清单里它的 parts 直接引用同批逐平台分片附件（逐字节相同），约省 360MB/批；清单仍是 schemaVersion 1，现有读取器原样可读，不需闸门。任一平台分片大于上传分片或没以原名上传则整批回退全量；清单上传前对每个文件每个分片做读回对账，失败不写清单与指针。`GROWTH_BACKUP_DEDUPE=0` 可紧急关闭。清单 `dedupe` 字段仅供审计。
+- 未去：current 完整 tar 包（tar 头与对齐使字节无法引用，重建要求确定性 tar）、还原包内 platforms（要改离线还原包结构）、history-ledger 两份；三者均无线上读取器，留待站长裁定。
 
 ## 2026-09-06 · PR1397 剧情学习必交两栏
 
