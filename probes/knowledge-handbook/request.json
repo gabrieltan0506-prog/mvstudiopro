@@ -1,7 +1,7 @@
 {
-  "id": "opus55-tiers-1220b",
+  "id": "byteplus-sd26-access-1220a",
   "action": "start",
-  "script": "scripts/probe-opus55-tiers-1220.mts",
+  "script": "scripts/probe-byteplus-seedance26-access-1220.mts",
   "machine": "7812595b294778",
   "config": {},
   "collect": ["live.json"]
