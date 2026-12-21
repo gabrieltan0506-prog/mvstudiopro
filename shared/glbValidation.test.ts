@@ -31,6 +31,20 @@ describe("GLB 2.0 结构验真", () => {
     expect(() => assertValidGlb2(glb)).not.toThrow();
   });
 
+  it("只验容器结构：H3.5 顶层声明 KHR_mesh_quantization 的 GLB 不在这里被拒（扩展白名单在 Python 门禁）", () => {
+    const json = Buffer.from(JSON.stringify({
+      asset: { version: "2.0" },
+      extensionsUsed: ["KHR_mesh_quantization"],
+      extensionsRequired: ["KHR_mesh_quantization"],
+    }));
+    const body = Buffer.concat([chunk(0x4e4f534a, json), chunk(0x004e4942, Buffer.from([1, 2, 3, 4]))]);
+    const header = Buffer.alloc(12);
+    header.write("glTF", 0, "ascii");
+    header.writeUInt32LE(2, 4);
+    header.writeUInt32LE(12 + body.byteLength, 8);
+    expect(() => assertValidGlb2(Buffer.concat([header, body]))).not.toThrow();
+  });
+
   it.each([
     ["缺 JSON chunk", (() => { const b = validGlb(); b.writeUInt32LE(0x004e4942, 16); return b; })()],
     ["JSON 无效", (() => { const b = validGlb(); b.write("xxxx", 20, "ascii"); return b; })()],

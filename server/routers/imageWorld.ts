@@ -1,10 +1,11 @@
 import { analyzeImageWorld } from "../services/imageWorldAnalysis";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, router, withUsageLimit } from "../_core/trpc";
+import { USAGE_LIMITS } from "../_core/usageLimits";
 import { resolveRegisteredPostProdMediaSource } from "../services/postProdMediaSource";
 import { signGsUriV4ReadUrl } from "../services/gcs";
-import { createManhua3dTask } from "../services/manhua3dTask";
+import { submitPaidManhua3dTask } from "../services/manhua3dBilling";
 import { createManhuaWorldTask, findExistingManhuaWorldImageTask } from "../services/manhuaWorldTask";
 import {
   imageWorldPlanSchema,
@@ -80,7 +81,9 @@ export const imageWorldRouter = router({
         });
       }
     }),
-  object: adminProcedure
+  // 2026-12-21：一般登录用户可用，按单图建模扣积分（见 services/manhua3dBilling；管理员 / 监管不扣）
+  object: protectedProcedure
+    .use(withUsageLimit(USAGE_LIMITS.manhua3dBuild))
     .input(
       z
         .object({ assetRef: z.string().min(1).max(160), sourceUri: source })
@@ -89,13 +92,14 @@ export const imageWorldRouter = router({
     .mutation(async ({ ctx, input }) => {
       const image = await ownedSource(ctx.user.id, input.sourceUri);
       try {
-        return await createManhua3dTask({
+        return await submitPaidManhua3dTask(ctx.user, {
           userId: ctx.user.id,
           assetRef: input.assetRef,
           sourceVersion: image.canonical,
           sourceImageUrl: image.url,
         });
       } catch (e) {
+        if (e instanceof TRPCError) throw e;
         return mapManhua3dTaskError(e);
       }
     }),

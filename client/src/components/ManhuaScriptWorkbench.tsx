@@ -78,6 +78,7 @@ import { ManhuaStageFrameAdoptPanel } from "@/components/canvas/ManhuaStageFrame
 import { evaluateManhuaStageFrameAdoption, MANHUA_STAGE_FRAME_ADOPTION_MAX } from "@shared/manhuaStageFrameAdoption";
 import { manhuaActionPlanShotId } from "@/lib/manhuaActionPlanEditor";
 import type { ManhuaStageCharacter } from "@/components/canvas/ManhuaWorldStagePreview";
+import { resolveManhuaModelHeightM } from "@shared/manhuaModelHeight";
 import { resolveManhuaStageActorModel } from "@/lib/manhuaStageActorModel";
 import { evaluateManhuaWorld3dEligibility } from "@shared/manhuaWorld3d";
 import { buildManhuaStateDerivePromptZh } from "@shared/manhuaCharacterStates";
@@ -260,6 +261,7 @@ import {
   type ManhuaSegmentCapacityMode,
 } from "@shared/manhuaSegmentCapacity";
 import { canvasVideoClipCredits } from "@shared/canvasGenerationPricing";
+import { manhuaSegmentClipCredits } from "@/lib/manhuaSegmentClipCredits";
 import {
   canManhuaBurnVideo,
   type ManhuaProductionProgress,
@@ -1184,6 +1186,9 @@ export function resolveManhuaSegmentBatchCharge(input: {
   requestedSegmentIndexes: number[];
   segments: ManhuaWorkbenchSegment[];
   videoModel?: string | null;
+  /** 传入画布块与集号时，按各段成片块已选画质取段价（2.6 / Flash 的 1080p 段） */
+  blocks?: readonly CanvasBlock[];
+  episodeIndex?: number;
 }): { segmentIndexes: number[]; credits: number } {
   const available = new Set(input.segments.map((segment) => segment.index));
   const segmentIndexes = Array.from(new Set(input.requestedSegmentIndexes))
@@ -1191,10 +1196,9 @@ export function resolveManhuaSegmentBatchCharge(input: {
     .sort((a, b) => a - b);
   return {
     segmentIndexes,
-    credits: segmentIndexes.length * canvasVideoClipCredits({
-      isEpisodeSegment: true,
-      videoModel: input.videoModel,
-    }),
+    credits: input.blocks && input.episodeIndex
+      ? manhuaSegmentClipCredits({ blocks: input.blocks, episodeIndex: input.episodeIndex, segmentIndexes, videoModel: input.videoModel })
+      : segmentIndexes.length * canvasVideoClipCredits({ isEpisodeSegment: true, videoModel: input.videoModel }),
   };
 }
 
@@ -3162,7 +3166,7 @@ export default function ManhuaScriptWorkbench({
     const anchor = assetCanon?.characters.find(c => c.id === (a.seedLibraryId || a.id));
     return { id: a.id, label: anchor?.nameZh || a.labelZh, aliasZh: anchor?.aliasZh, tag: a.tag,
       shape: inferPrevisCharacterShape(anchor?.lookZh),
-      model: source ? { taskId: source.model.taskId, assetRef: source.refId } : undefined };
+      model: source ? { taskId: source.model.taskId, assetRef: source.refId, ...(typeof source.model.glbHeightM === "number" ? { glbHeightM: source.model.glbHeightM } : {}) } : undefined };
   });
   const openPrevisAdvisor = (requestId?: string, preparedStudio?: NonNullable<CanvasBlock["previsStudio"]>) => {
     if (!activeClip || !onOpenAdvisorPrevis || !onUpdateClipPrevisStudio || factoryBusy || activeClip.status === "running" || activeClip.videoTaskStatus === "queued") return {opened:false,reason:"当前片段未就绪、正在制作或白模入口不可用。"};
@@ -3232,12 +3236,15 @@ export default function ManhuaScriptWorkbench({
       const ref = customAssetRefs.find((r) => r.id === actor.assetRef);
       // 0916：模型来源与绑骨/白模同口径——锁脸图没就绪模型时用同人物候选图（A-pose）的模型；
       // 0929：没有可用模型时一并带出原因（未绑定 / 未建模 / 定妆图换过 / 建模中 / 失败 / 缺预览链接），预览按它说怎么办
-      const { glbUrl, issue } = resolveManhuaStageActorModel(actor.assetRef, customAssetRefs);
+      const { glbUrl, issue, glbHeightM } = resolveManhuaStageActorModel(actor.assetRef, customAssetRefs);
+      // 2026-12-21：按模型实际尺寸摆人——已绑骨用绑骨身高，其次建模量出的实际高度，都没有才 1.7 米（夹 0.5–3 米）
+      const heightM = resolveManhuaModelHeightM(actor.riggedModel?.targetHeight, glbHeightM);
       return {
         id: actor.id,
         assetRef: actor.assetRef,
         labelZh: actor.nameZh && actor.nameZh !== "未命名人物" ? actor.nameZh : ref?.labelZh || actor.id,
         glbUrl,
+        heightM,
         ...(issue ? { modelIssue: issue } : {}),
         stagePoint: [actor.start[0], actor.start[1]],
         yawDeg: actor.facingDeg,
@@ -5340,7 +5347,7 @@ clipPromptReviewOpen ? (
                 title={`当前第 ${String(activeSegNo).padStart(2, "0")} 段（含镜 ${String(activeShotNo).padStart(2, "0")}）：缺静帧则只补本段再出片`
                 }
               >
-                {`生成第 ${String(activeSegNo).padStart(2, "0")} 段成片 · ${canvasVideoClipCredits({ isEpisodeSegment: true, videoModel: episodeVideoModel })} 积分`}
+                {`生成第 ${String(activeSegNo).padStart(2, "0")} 段成片 · ${manhuaSegmentClipCredits({ blocks, episodeIndex: focusEpisode, segmentIndexes: [activeSegNo], videoModel: episodeVideoModel })} 积分`}
               </button>
           {onLayoutReadableChain ? (
             <button
@@ -5382,10 +5389,12 @@ clipPromptReviewOpen ? (
               className="rounded-lg border border-cyan-300/35 bg-cyan-500/15 px-2.5 py-1.5 text-[10px] font-semibold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-45"
               title={`依次生成已勾选段：${selectedSorted.map((n) => String(n).padStart(2, "0")).join("、")}`}
             >
-              生成所选成片 {selectedSegmentCount} 段 · {canvasVideoClipCredits({
-                isEpisodeSegment: true,
+              生成所选成片 {selectedSegmentCount} 段 · {manhuaSegmentClipCredits({
+                blocks,
+                episodeIndex: focusEpisode,
+                segmentIndexes: selectedSorted,
                 videoModel: episodeVideoModel,
-              }) * selectedSegmentCount} 积分
+              })} 积分
             </button>
           ) : null}
           {onGenerateMissingFragments && (missingFragmentIndexes.length > 0 || stillsReadyEnough) ? (
@@ -5417,10 +5426,12 @@ clipPromptReviewOpen ? (
               className="rounded-lg border border-fuchsia-300/35 bg-fuchsia-500/15 px-2.5 py-1.5 text-[10px] font-semibold text-fuchsia-50 hover:bg-fuchsia-500/25 disabled:opacity-45"
               title={"静帧与导戏单锁定后批量出片"}
             >
-              确认静帧，生成 {missingFragmentIndexes.length || segments.length} 段成片 · {canvasVideoClipCredits({
-                isEpisodeSegment: true,
+              确认静帧，生成 {missingFragmentIndexes.length || segments.length} 段成片 · {manhuaSegmentClipCredits({
+                blocks,
+                episodeIndex: focusEpisode,
+                segmentIndexes: missingFragmentIndexes.length ? missingFragmentIndexes : segments.map((s) => s.index),
                 videoModel: episodeVideoModel,
-              }) * (missingFragmentIndexes.length || segments.length)} 积分
+              })} 积分
             </button>
           ) : null}
           {!onGenerateKeyartShot && onRerunKeyartsFromReverse ? (
@@ -5947,6 +5958,7 @@ clipPromptReviewOpen ? (
             label={autoRigAsset.labelZh || "当前人物"}
             sourceJobId={autoRigEligibility.currentModel3d.taskId}
             sourceVersion={autoRigEligibility.sourceVersion}
+            modelHeightM={autoRigEligibility.currentModel3d.glbHeightM}
             disabled={Boolean(factoryBusy) || asset3dBusyIds.includes(autoRigAsset.id)}
             onApply={onApplyRiggedModel}
             onClose={() => setAutoRigAssetId(null)}

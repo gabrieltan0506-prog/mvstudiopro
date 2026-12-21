@@ -571,6 +571,7 @@ export function DigitalHumanSpatialStudio({
           label={selectedRig.labelZh}
           sourceJobId={selectedRig.model.taskId}
           sourceVersion={selectedRig.portrait.source}
+          modelHeightM={selectedRig.model.glbHeightM}
           disabled={disabled}
           onClose={() => setRig(undefined)}
           onApply={(model, expected) => {

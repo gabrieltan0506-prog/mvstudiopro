@@ -1937,16 +1937,8 @@ async function runSeedance25EvolinkJob(
   );
   const providerDuration =
     mode === "video_edit" ? -1 : mode === "video_extend" && wantsAutoDuration ? -1 : duration;
-  const episodeIndexNum = Number(body.episodeIndex);
-  const isEpisodeSegmentRequest = Number.isFinite(episodeIndexNum) && episodeIndexNum > 0;
-  /**
-   * 2.6 / Flash 漫剧整集段一律按 720p 段价（346 / 168）收，画质同步钳到 720p，
-   * 不让 1080p 段按 720p 段价出片（站长定案只给了 720p 段价）。自由画布单段照选。
-   */
-  const resolution = normalizeSeedanceQuality(
-    version,
-    isV26 && isEpisodeSegmentRequest ? "720p" : body.resolution || query.resolution || "720p",
-  );
+  /** 2.6 / Flash 漫剧整集段保留 1080p（站长 2026-12-21），按画质取段价：720p 346 / 168，1080p 866 / 337。 */
+  const resolution = normalizeSeedanceQuality(version, body.resolution || query.resolution || "720p");
   const aspectRatio = s(body.aspectRatio || query.aspectRatio || "16:9").trim() || "16:9";
   const generateAudio = !(
     String(body.generateAudio ?? query.generateAudio ?? "1").trim() === "0" ||

@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { gcsTransferUrl } from "@/lib/gcsTransfer";
 import { CodeMotionSpatialGenerator } from "./CodeMotionSpatialGenerator";
 import { ManhuaWorldStagePreview } from "@/components/canvas/ManhuaWorldStagePreview";
+import { resolveManhuaModelHeightM } from "@shared/manhuaModelHeight";
 import type { CodeMotionAudioSource } from "@shared/codeMotionAudio";
 import type { CodeMotionProject } from "@shared/codeMotion";
 import {
@@ -239,7 +240,8 @@ export default function CodeMotionSpatialProduction({
               id: crypto.randomUUID(),
               assetId,
               stagePoint: [(i - (value.actorIds.length - 1) / 2) * 1.25, 0],
-              heightM: 1.7,
+              // 2026-12-21：按模型实际尺寸摆人；旧模型无量测高度才 1.7 米
+              heightM: resolveManhuaModelHeightM(value.actorHeightsM?.[i]),
               yawDeg: 0,
             }))
           );

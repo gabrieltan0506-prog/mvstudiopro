@@ -119,6 +119,9 @@
 - **产物链接只活 24h——出片后立即镜像回 GCS**。用户 1110 确认：EvoLink 2.5 任务提交即不可取消（回执 `can_cancel:true` 不可信；1109 两单 r2v 720p 实单回执为 `task_info.can_cancel:false`）；因此一切付费视频提交前必须取得用户明确批准。
 - 小云雀（Pippit）路由是另一套封装（video_part/nest，见 `.cursor/knowledge/xyq-seedance25-handbook-gaps.md`），与本节 EvoLink 参数不可混用。
 
+## 3D 建模（漫剧人物 3D 参考，仅管理员）
+- **2026-12-21 Tripo H3.1 → H3.5（均经 WaveSpeed）**：新提交走 `/api/v3/tripo3d/h3.5/image-to-3d` 与 `/multiview-to-3d`（2–4 张，前/左/后/右），不留 H3.1 选项；`quad` 参数已废，出站不发（旧回执可带）。轮询仍是 `/api/v3/predictions/{id}/result`，H3.1 已提交的任务照常续查。单价（美元/次，standard / detailed 几何）：仅几何 0.36 / 0.54；standard 或 fast 贴图 0.48 / 0.66；detailed 贴图 0.60 / 0.78；extreme 8K 贴图 0.72 / 0.90；拆部件 0.72 / 0.90（H3.1 基价约 0.20）。不扣用户积分，回执记 `engine` 与 `upstreamCostUsdEstimate`。默认 `face_limit` 25 万面：绑骨/预演源 GLB 硬上限 64MB、200 万顶点、单张贴图 ≤4096²；H3.1 不限面实测 141.9 万面 / 41.8MB，H3.5 自适应可到 200 万（detailed 500 万）面。extreme 8K 贴图超出绑骨链路贴图上限，不作默认。原始/解析 JSON 证据存 `manhua-3d/evidence/u{用户}/{taskId}/`，GLB 按 `{taskId}/{sha256}/model.glb` 不可覆盖写。
+
 ## 生图 edit：实拍照放入人物重绘（1109）
 - 现成通道即 `canvas_gpt_image2` 任务的 edit 模式（`referenceImageUrls` 非空 → 官方 `images/edits`），无需新接口；本功能固定 `gpt-image-2.6-sunburst`、官方资产线、high，经 `params.stockPhotoPersonEdit` 由 runner 复核载荷（`server/services/stockPhotoPersonEdit.ts`），按画布出图单价扣费。
 - 参考顺序硬约定：image 1 = 实拍底图（透视/材质/光源以它为准），image 2.. = 人物（真人身份照只锁脸、定妆帧锁脸与服装）；先评估底图适配度，适配才 edit，不适配纯生成。

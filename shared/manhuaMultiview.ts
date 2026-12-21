@@ -1,5 +1,5 @@
 /**
- * 0916 多视角建模（PR-7）：定妆图 → 四张白底正交视角图 → Tripo H3.1 multiview-to-3d。
+ * 0916 多视角建模（PR-7）：定妆图 → 四张白底正交视角图 → Tripo H3.5 multiview-to-3d（2026-12-21 由 H3.1 升级，视角契约不变）。
  *
  * 纯函数层：视角枚举、改图提示词、视角集合稳定版本、签名 URL → gs:// 还原、草稿归一化。
  * 出图与提交都在客户端按既有付费入口走，这里不碰网络。
@@ -24,6 +24,8 @@ export type ManhuaMultiviewDraftView = {
   url: string;
   gcsUri?: string;
   createdAt: number;
+  /** 2026-12-21：正面直接沿用原定妆图（原图已是干净白底，不另改图、不计费）时为 "original" */
+  origin?: "original";
 };
 
 export type ManhuaMultiviewDraft = {
@@ -182,7 +184,13 @@ export function normalizeManhuaMultiviewDraft(raw: unknown): ManhuaMultiviewDraf
     if (!MANHUA_MULTIVIEW_VIEWS.includes(view) || !isHttpsUrl(url)) continue;
     const gcsUri = /^gs:\/\//i.test(String(v.gcsUri || "")) ? String(v.gcsUri).trim() : undefined;
     const createdAt = Number(v.createdAt);
-    views.push({ view, url, ...(gcsUri ? { gcsUri } : {}), createdAt: Number.isFinite(createdAt) ? createdAt : 0 });
+    views.push({
+      view,
+      url,
+      ...(gcsUri ? { gcsUri } : {}),
+      createdAt: Number.isFinite(createdAt) ? createdAt : 0,
+      ...(v.origin === "original" && view === "front" ? { origin: "original" as const } : {}),
+    });
   }
   if (!views.length) return undefined;
   const updatedAt = Number(o.updatedAt);
@@ -198,4 +206,120 @@ export function mergeManhuaMultiviewDraft(
 ): ManhuaMultiviewDraft {
   const keep = existing && manhuaSourceVersionIdentity(existing.sourceVersion) === manhuaSourceVersionIdentity(sourceVersion) ? existing.views.filter((v) => v.view !== produced.view) : [];
   return { sourceVersion, views: orderManhuaMultiviewViews([...keep, produced]), updatedAt: now };
+}
+
+/* ---------------- 2026-12-21：正面视角沿用原定妆图（站长裁定「改。重新出图」的落地口径） ----------------
+ * 原定妆图本身已是干净的纯白/近白底 → 直接拿原图当正面视角，少一次付费改图；
+ * 否则（有场景、渐变、彩底、透明底，或检测不了）照旧改出白底正面图。
+ * 视角集合版本（computeManhuaMultiviewVersion）按视角图身份算：原图与改出的正面图是不同对象，版本自然不同。
+ */
+
+/** 边框取样带宽：取图像短边的 4%（至少 2 像素）——足够避开 JPEG 边缘噪声，又不至于深入人物轮廓 */
+export const MULTIVIEW_BORDER_BAND_FRACTION = 0.04;
+/** 认作“白底像素”的最低亮度（0–255，Rec.601 亮度）：220 ≈ 浅灰以上 */
+export const MULTIVIEW_WHITE_PIXEL_MIN_LUMA = 220;
+/** 边框里非白底像素（含脚、衣摆、阴影压边）最多占 3%：全身图双脚常落在底边，给少量余量，再多就是有场景/投影 */
+export const MULTIVIEW_MAX_NON_WHITE_FRACTION = 0.03;
+/** 白底像素平均亮度须 ≥ 240：排除浅灰底、米色底 */
+export const MULTIVIEW_MIN_BACKGROUND_MEAN_LUMA = 240;
+/** 白底像素亮度标准差 ≤ 6：排除渐变、纸纹、暗角 */
+export const MULTIVIEW_MAX_BACKGROUND_LUMA_STD = 6;
+/** 白底像素平均色度（max(RGB) − min(RGB)）≤ 10：排除淡彩底 */
+export const MULTIVIEW_MAX_BACKGROUND_MEAN_CHROMA = 10;
+/** 透明度低于此值的像素一律算非白底（透明底交给改图重出，不赌上游怎么处理 alpha） */
+export const MULTIVIEW_MIN_OPAQUE_ALPHA = 250;
+
+export type ManhuaPlainBackgroundVerdict = {
+  plainWhite: boolean;
+  sampled: number;
+  nonWhiteFraction: number;
+  backgroundMeanLuma: number;
+  backgroundLumaStd: number;
+  backgroundMeanChroma: number;
+};
+
+/** 纯函数：RGBA 像素（行优先）→ 边框带是否为干净白底。像素为空 / 尺寸不符时判否（宁可重出） */
+export function evaluateManhuaPlainWhiteBorder(
+  rgba: ArrayLike<number>,
+  width: number,
+  height: number,
+): ManhuaPlainBackgroundVerdict {
+  const fail: ManhuaPlainBackgroundVerdict = {
+    plainWhite: false, sampled: 0, nonWhiteFraction: 1, backgroundMeanLuma: 0, backgroundLumaStd: 0, backgroundMeanChroma: 0,
+  };
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 8 || height < 8 || rgba.length < width * height * 4) return fail;
+  const band = Math.max(2, Math.round(Math.min(width, height) * MULTIVIEW_BORDER_BAND_FRACTION));
+  let sampled = 0, nonWhite = 0, whiteCount = 0, sum = 0, sumSq = 0, chromaSum = 0;
+  for (let y = 0; y < height; y += 1) {
+    const edgeRow = y < band || y >= height - band;
+    for (let x = 0; x < width; x += 1) {
+      if (!edgeRow && x >= band && x < width - band) continue;
+      const i = (y * width + x) * 4;
+      const r = Number(rgba[i]), g = Number(rgba[i + 1]), b = Number(rgba[i + 2]), a = Number(rgba[i + 3]);
+      sampled += 1;
+      const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (!(a >= MULTIVIEW_MIN_OPAQUE_ALPHA) || !(luma >= MULTIVIEW_WHITE_PIXEL_MIN_LUMA)) {
+        nonWhite += 1;
+        continue;
+      }
+      whiteCount += 1;
+      sum += luma;
+      sumSq += luma * luma;
+      chromaSum += Math.max(r, g, b) - Math.min(r, g, b);
+    }
+  }
+  if (!sampled || !whiteCount) return { ...fail, sampled };
+  const mean = sum / whiteCount;
+  const std = Math.sqrt(Math.max(0, sumSq / whiteCount - mean * mean));
+  const chroma = chromaSum / whiteCount;
+  const nonWhiteFraction = nonWhite / sampled;
+  return {
+    plainWhite:
+      nonWhiteFraction <= MULTIVIEW_MAX_NON_WHITE_FRACTION &&
+      mean >= MULTIVIEW_MIN_BACKGROUND_MEAN_LUMA &&
+      std <= MULTIVIEW_MAX_BACKGROUND_LUMA_STD &&
+      chroma <= MULTIVIEW_MAX_BACKGROUND_MEAN_CHROMA,
+    sampled,
+    nonWhiteFraction,
+    backgroundMeanLuma: mean,
+    backgroundLumaStd: std,
+    backgroundMeanChroma: chroma,
+  };
+}
+
+/**
+ * 这次出图要不要检测原图、沿用原图当正面：
+ * - 本次目标不含正面 → 不涉及；
+ * - 用户对**已有**正面点「重出这张」（显式只出正面且草稿里已有正面）→ 明确要改图，照付费重出（沿用原图的逃生口）；
+ * - 其他含正面的情况（出整组 / 补齐缺的 / 补出缺的正面）→ 先检测，白底就沿用。
+ */
+export function shouldTryReuseOriginalFront(input: {
+  targets: readonly ManhuaMultiviewView[];
+  explicitViews: boolean;
+  hasCurrentFront: boolean;
+}): boolean {
+  if (!input.targets.includes("front")) return false;
+  if (input.explicitViews && input.targets.length === 1 && input.hasCurrentFront) return false;
+  return true;
+}
+
+/** 检测结果 → 正面来源；null（CORS、解码失败等检测不了）一律重出 */
+export function decideManhuaMultiviewFrontSource(
+  verdict: Pick<ManhuaPlainBackgroundVerdict, "plainWhite"> | null | undefined,
+): "reuse_original" | "generate" {
+  return verdict?.plainWhite === true ? "reuse_original" : "generate";
+}
+
+/** 实际要付费改图的视角（沿用原图时去掉正面） */
+export function manhuaMultiviewPaidTargets(
+  targets: readonly ManhuaMultiviewView[],
+  frontSource: "reuse_original" | "generate",
+): ManhuaMultiviewView[] {
+  return targets.filter((view) => !(view === "front" && frontSource === "reuse_original"));
+}
+
+/** 原定妆图 → 正面视角草稿项（不改图、不计费）；gs:// 优先取资产自身记录，其次从签名链接还原 */
+export function originalFrontDraftView(input: { url: string; gcsUri?: string }, now = Date.now()): ManhuaMultiviewDraftView {
+  const gs = /^gs:\/\//i.test(String(input.gcsUri || "")) ? String(input.gcsUri).trim() : gsUriFromSignedGcsUrl(input.url);
+  return { view: "front", url: input.url, ...(gs ? { gcsUri: gs } : {}), createdAt: now, origin: "original" };
 }

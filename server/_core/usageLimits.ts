@@ -232,6 +232,8 @@ export const USAGE_LIMITS = {
   otpSend: { name: "otp_send", perMinute: 3, perDay: 30, globalPerDay: 3000 },
   /** 邮箱密码注册（按 IP）。 */
   accountRegister: { name: "account_register", perMinute: 3, perDay: 20 },
+  /** 3D 建模提交（单图 / 多视角 / 重试 / 空间演员；2026-12-21 起一般登录用户可用并扣积分）。 */
+  manhua3dBuild: { name: "manhua3d_build", perMinute: 12, perDay: 120, globalPerDay: 3000 },
   /** 账号密码登录失败前的尝试（按 IP + 邮箱）。 */
   passwordLogin: { name: "password_login", perMinute: 10, perDay: 100 },
 } as const satisfies Record<string, UsageLimitSpec>;

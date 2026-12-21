@@ -194,11 +194,16 @@ export async function submitCodeMotionSpatialProduction(
       options: {
         texture: true,
         pbr: true,
-        textureQuality: "detailed",
+        // 2026-12-21 探针（runId 20261221082539-1c56f2cc）：detailed 贴图 = 3 张 4096²（约 5030 万像素），超白模预演
+        // 总像素上限 3355 万；改 standard 贴图（3×2048²），几何仍 detailed（$0.66/次）。新演员 taskId 随之改变，已落回执按 taskId 续查不受影响。
+        textureQuality: "standard",
         geometryQuality: "detailed",
         textureAlignment: "original_image",
         orientation: "align_image",
-        autoSize: false,
+        // 2026-12-21：去光影 + 真实尺寸默认开（不再显式关 autoSize）；已落回执的演员按 taskId 续查，不受影响
+        delight: true,
+        autoSize: true,
+        // H3.5 已无 quad（2026-12-21），保留字段只为与旧回执的幂等摘要一致；face_limit 取服务端默认 25 万面
         quad: false,
       },
     });
@@ -296,6 +301,11 @@ export async function adoptCodeMotionSpatialProduction(
     worldId: world.id,
     actorIds,
     referenceImageIds: status.actors.map(actor => actor.source.id),
+    // 2026-12-21：人物模型实际高度（米，按真实尺寸建模才有），与 actorIds 一一对应；前端按它摆人，缺省才 1.7
+    actorHeightsM: status.actors.map(actor => {
+      const height = (actor.task as { glbHeightM?: unknown } | null)?.glbHeightM;
+      return typeof height === "number" && Number.isFinite(height) && height > 0 ? height : null;
+    }),
     metricScaleFactor: Number(scale),
     groundPlaneOffset: Number(ground),
   };

@@ -1,3 +1,4 @@
+import { resolveManhuaModelHeightM } from "@shared/manhuaModelHeight";
 import {
   PREVIS_BODY_BONES,
   previsRiggedModelSchema,
@@ -43,7 +44,9 @@ export function newRigCue(start = 0, end = 1): RigCueForm {
 export function createRigForm(
   value?: PrevisRiggedModel,
   taskId?: string,
-  sourceAssetRef?: string
+  sourceAssetRef?: string,
+  /** 2026-12-21：模型实际高度（米）；未配置过时作“模型高度”初值，缺省才 1.7 */
+  modelHeightM?: number
 ): RigForm {
   const p = value?.performance;
   return {
@@ -51,7 +54,7 @@ export function createRigForm(
     sourceJobId: value?.sourceJobId ?? taskId ?? "",
     sourceAssetRef: value?.sourceAssetRef ?? sourceAssetRef,
     forwardAxis: value?.forwardAxis ?? "-Y",
-    targetHeight: String(value?.targetHeight ?? 1.7),
+    targetHeight: String(value?.targetHeight ?? resolveManhuaModelHeightM(modelHeightM)),
     boneMap: { ...value?.boneMap },
     performanceEnabled: !!p,
     eyes: p ? { ...p.controller.eyeBones } : { left: "", right: "" },

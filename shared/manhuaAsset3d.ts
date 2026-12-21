@@ -1,4 +1,5 @@
 import { manhuaSourceVersionIdentity } from "./manhuaMultiview";
+import { trustedModelHeightM } from "./manhuaModelHeight";
 
 /**
  * 3D 模型来源图身份：同一 GCS 对象的签名 https 转成 gs://（签名轮换不算换图）；
@@ -29,6 +30,8 @@ export type ManhuaAsset3dRef = {
   predictionId?: string;
   glbGcsUri?: string;
   glbUrl?: string;
+  /** 2026-12-21：模型实际高度（米，建模时按真实尺寸输出才有）；舞台/绑骨/预演按它摆人，缺省退回 1.7 米 */
+  glbHeightM?: number;
   errorZh?: string;
   updatedAt: number;
 };
@@ -149,6 +152,7 @@ export function normalizeManhuaAsset3dRef(
     predictionId,
     glbGcsUri,
     glbUrl,
+    ...(trustedModelHeightM(input.glbHeightM) === undefined ? {} : { glbHeightM: trustedModelHeightM(input.glbHeightM) }),
     errorZh:
       String(input.errorZh || "")
         .trim()

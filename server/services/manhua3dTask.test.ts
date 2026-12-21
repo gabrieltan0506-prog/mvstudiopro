@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -17,6 +18,8 @@ import {
   importExistingManhua3dAsset,
   retryManhua3dTask,
   getCompletedManhua3dSource,
+  manhua3dIdempotencyDigestForTests,
+  normalizeOptions,
   resetManhua3dTaskDependenciesForTests,
   setManhua3dTaskDependenciesForTests,
 } from "./manhua3dTask.js";
@@ -46,8 +49,8 @@ function chunkedResponse(
   return { response: new Response(body, { status: 200 }), cancelled };
 }
 
-function validGlb(payload = Buffer.alloc(0)): Buffer {
-  const json = Buffer.from('{"asset":{"version":"2.0"}}');
+function validGlb(payload = Buffer.alloc(0), gltf: Record<string, unknown> = {}): Buffer {
+  const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, ...gltf }));
   const jsonPaddedLength = Math.ceil(json.byteLength / 4) * 4;
   const jsonChunkHeader = Buffer.alloc(8);
   jsonChunkHeader.writeUInt32LE(jsonPaddedLength, 0);
@@ -889,5 +892,257 @@ describe("0917 回执镜像到 GCS（rig 进程组无 /data 卷）", () => {
     expect(await mirrorManhua3dRecordsOnStartup()).toEqual({ mirrored: 1, skipped: 1 });
     expect(mirror.has("manhua-3d/task-records/m3d_old1.json")).toBe(true);
     expect(mirror.get("manhua-3d/task-records/m3d_old2.json")?.toString()).toBe("{}");
+  });
+});
+
+describe("2026-12-21 Tripo H3.1 → H3.5 升级", () => {
+  let dir = "";
+  const evidence = new Map<string, Buffer>();
+  const saveEvidence = vi.fn(async (objectName: string, buffer: Buffer) => {
+    if (!evidence.has(objectName)) evidence.set(objectName, Buffer.from(buffer));
+  });
+  /** H3.1 时期 normalizeOptions({}) 的逐字形状（键序即旧摘要输入） */
+  const LEGACY_H31_DEFAULT_OPTIONS = {
+    texture: true,
+    pbr: true,
+    textureQuality: "standard",
+    geometryQuality: "standard",
+    textureAlignment: "original_image",
+    orientation: "align_image",
+    autoSize: false,
+    quad: false,
+  };
+  const legacyTaskId = (userId: number, assetRef: string, sourceVersion: string, extra: unknown[] = []) =>
+    `m3d_${createHash("sha256").update(JSON.stringify([userId, assetRef, sourceVersion, LEGACY_H31_DEFAULT_OPTIONS, ...extra])).digest("hex").slice(0, 24)}`;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "manhua3d-h35-test-"));
+    vi.stubEnv("MANHUA_3D_TASK_DIR", dir);
+    vi.stubEnv("WAVESPEED_API_KEY", "test-key");
+    evidence.clear();
+    saveEvidence.mockClear();
+  });
+  afterEach(async () => {
+    resetManhua3dTaskDependenciesForTests();
+    vi.unstubAllEnvs();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it("B2：旧默认请求的幂等摘要与升级前逐字节相同；只有偏离默认的新字段才改变 taskId", async () => {
+    const submit = vi.fn().mockResolvedValue({ predictionId: "pred-h35" });
+    setManhua3dTaskDependenciesForTests({
+      isConfigured: () => true,
+      submit,
+      saveEvidence,
+      poll: vi.fn().mockResolvedValue({ state: "running", status: "processing" }),
+    });
+    const base = { userId: 7, assetRef: "character:a", sourceVersion: "gs://b/a.png" };
+    const expected = legacyTaskId(7, "character:a", "gs://b/a.png");
+    // 2026-12-21 默认翻转后：“旧默认请求”= 显式 delight:false + autoSize:false，摘要与升级前逐字节相同
+    const OLD_DEFAULT = { delight: false, autoSize: false } as const;
+    expect(
+      `m3d_${manhua3dIdempotencyDigestForTests({ ...base, options: normalizeOptions(OLD_DEFAULT) }).slice(0, 24)}`
+    ).toBe(expected);
+    // 不带选项 = 新默认（去光影 + 真实尺寸）→ 不同模型，不同 taskId
+    expect(
+      `m3d_${manhua3dIdempotencyDigestForTests({ ...base, options: normalizeOptions({}) }).slice(0, 24)}`
+    ).not.toBe(expected);
+    // 旧调用方带 quad / 显式默认值，摘要不变
+    expect(
+      `m3d_${manhua3dIdempotencyDigestForTests({ ...base, options: normalizeOptions({ quad: true, faceLimit: 250_000, exportUv: true, delight: false, autoSize: false }) }).slice(0, 24)}`
+    ).toBe(expected);
+    // 多视角摘要同样稳定
+    expect(
+      `m3d_${manhua3dIdempotencyDigestForTests({ ...base, options: normalizeOptions(OLD_DEFAULT), multiviewVersion: "views:v1" }).slice(0, 24)}`
+    ).toBe(legacyTaskId(7, "character:a", "gs://b/a.png", ["multiview", "views:v1"]));
+
+    const created = await createManhua3dTask({ ...base, sourceImageUrl: "https://assets.test/a.png", options: OLD_DEFAULT });
+    expect(created.taskId).toBe(expected);
+    // 只有旧默认任务时，数字人查回退查到它
+    expect((await findExistingManhua3dImageTask(base))?.taskId).toBe(expected);
+
+    const higher = await createManhua3dTask({ ...base, sourceImageUrl: "https://assets.test/a.png", options: { ...OLD_DEFAULT, faceLimit: 600_000 } });
+    const delit = await createManhua3dTask({ ...base, sourceImageUrl: "https://assets.test/a.png", options: { ...OLD_DEFAULT, delight: true } });
+    const fresh = await createManhua3dTask({ ...base, sourceImageUrl: "https://assets.test/a.png" });
+    expect(new Set([expected, higher.taskId, delit.taskId, fresh.taskId]).size).toBe(4);
+    expect(submit).toHaveBeenCalledTimes(4);
+    // 新默认出站：去光影 + 真实尺寸开
+    expect(submit.mock.calls[3]?.[0]).toMatchObject({ delight: true, autoSize: true, texture: true });
+    expect(submit.mock.calls[0]?.[0]).toMatchObject({ delight: false, autoSize: false });
+    // 两个都在、都未成功：优先当前默认
+    expect((await findExistingManhua3dImageTask(base))?.taskId).toBe(fresh.taskId);
+  });
+
+  it("B2：升级前落盘的 H3.1 成功回执（无 engine、quad=true）仍被数字人查回，旧默认请求不重新建模", async () => {
+    const submit = vi.fn();
+    setManhua3dTaskDependenciesForTests({ isConfigured: () => true, submit, saveEvidence, signGlb: vi.fn().mockReturnValue("https://signed.test/old.glb") as never });
+    const taskId = legacyTaskId(7, "character:old", "gs://b/old.png");
+    await fs.writeFile(path.join(dir, `${taskId}.json`), JSON.stringify({
+      taskId, userId: 7, assetRef: "character:old", sourceVersion: "gs://b/old.png", sourceImageUrl: "https://assets.test/old.png",
+      status: "succeeded", options: { ...LEGACY_H31_DEFAULT_OPTIONS, quad: true }, predictionId: "pred-old",
+      glbGcsUri: "gs://test-bucket/manhua-3d/u7/character-old/abc/model.glb", glbBytes: 100, glbSha256: "b".repeat(64),
+      createdAt: "2026-11-01T00:00:00.000Z", updatedAt: "2026-11-01T00:00:00.000Z",
+    }));
+    const found = await findExistingManhua3dImageTask({ userId: 7, assetRef: "character:old", sourceVersion: "gs://b/old.png" });
+    expect(found).toMatchObject({ taskId, status: "succeeded", glbGcsUri: "gs://test-bucket/manhua-3d/u7/character-old/abc/model.glb" });
+    const again = await createManhua3dTask({ userId: 7, assetRef: "character:old", sourceVersion: "gs://b/old.png", sourceImageUrl: "https://assets.test/old.png", options: { delight: false, autoSize: false } });
+    expect(again.taskId).toBe(taskId);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("已在 H3.1 提交的运行中旧回执：只按 predictionId 续查，不重新提交；完成后 GLB 写到按任务+内容唯一的新对象", async () => {
+    const glb = validGlb(Buffer.from("old-inflight-mesh"));
+    const submit = vi.fn();
+    const poll = vi.fn().mockResolvedValue({ state: "completed", sourceGlbUrl: "https://result.test/m.glb", upstreamStatus: "completed", raw: { httpStatus: 200, body: '{"data":{"status":"completed"}}' } });
+    const uploadGlb = vi.fn(async ({ objectName }: { objectName: string }) => ({ gcsUri: `gs://test-bucket/${objectName}` }));
+    setManhua3dTaskDependenciesForTests({
+      isConfigured: () => true, submit, poll, saveEvidence, uploadGlb,
+      downloadGlb: vi.fn().mockResolvedValue(glb),
+      signGlb: vi.fn().mockReturnValue("https://signed.test/new.glb") as never,
+    });
+    const now = new Date().toISOString();
+    await fs.writeFile(path.join(dir, "m3d_oldinflight.json"), JSON.stringify({
+      taskId: "m3d_oldinflight", userId: 7, assetRef: "character:old", sourceVersion: "gs://b/old.png", sourceImageUrl: "https://assets.test/old.png",
+      status: "running", options: { ...LEGACY_H31_DEFAULT_OPTIONS, quad: true }, predictionId: "pred-h31-inflight",
+      createdAt: now, updatedAt: now, startedAt: now,
+    }));
+    const done = await advanceManhua3dTask("m3d_oldinflight");
+    expect(submit).not.toHaveBeenCalled();
+    expect(poll).toHaveBeenCalledWith("pred-h31-inflight");
+    expect(done?.status).toBe("succeeded");
+    expect(done?.engine).toBeUndefined(); // 旧回执不冒充 H3.5
+    const sha = createHash("sha256").update(glb).digest("hex");
+    expect(done?.glbGcsUri).toMatch(new RegExp(`/m3d_oldinflight/${sha}/model\\.glb$`));
+    expect(evidence.has("manhua-3d/evidence/u7/m3d_oldinflight/poll-completed.raw.json")).toBe(true);
+  });
+
+  it("B1：同一定妆图重建（新任务）不覆盖旧任务的 GLB 对象", async () => {
+    const uploadGlb = vi.fn(async ({ objectName }: { objectName: string }) => ({ gcsUri: `gs://test-bucket/${objectName}` }));
+    const glbs = [validGlb(Buffer.from("mesh-one")), validGlb(Buffer.from("mesh-two"))];
+    let n = 0;
+    setManhua3dTaskDependenciesForTests({
+      isConfigured: () => true,
+      submit: vi.fn().mockImplementation(async () => ({ predictionId: `pred-${n}` })),
+      submitMultiview: vi.fn().mockImplementation(async () => ({ predictionId: `pred-mv-${n}` })),
+      poll: vi.fn().mockResolvedValue({ state: "completed", sourceGlbUrl: "https://result.test/m.glb" }),
+      downloadGlb: vi.fn().mockImplementation(async () => glbs[n++]),
+      uploadGlb, saveEvidence,
+      signGlb: vi.fn().mockReturnValue("https://signed.test/x.glb") as never,
+    });
+    const base = { userId: 7, assetRef: "character:same", sourceVersion: "gs://b/same.png", sourceImageUrl: "https://assets.test/same.png" };
+    const single = await createManhua3dTask(base);
+    const mv = await createManhua3dTask({ ...base, multiviewImageUrls: ["https://assets.test/f.png", "https://assets.test/l.png"], multiviewVersion: "views:v1" });
+    expect(single.status).toBe("succeeded");
+    expect(mv.status).toBe("succeeded");
+    expect(single.glbGcsUri).not.toBe(mv.glbGcsUri);
+    expect(single.glbGcsUri).toContain(`/${single.taskId}/`);
+    expect(mv.glbGcsUri).toContain(`/${mv.taskId}/`);
+    expect(single.glbGcsUri).toContain(`/${single.glbSha256}/`);
+  });
+
+  it("排队中的 H3.1 旧回执（quad=true、无 predictionId）升级后按 H3.5 提交：不带 quad、带默认面数，并记 engine/成本", async () => {
+    const submit = vi.fn().mockResolvedValue({ predictionId: "pred-new", engine: "h3.5", requestBody: { face_limit: 250000 }, raw: { httpStatus: 200, body: '{"data":{"id":"pred-new"}}' } });
+    setManhua3dTaskDependenciesForTests({
+      isConfigured: () => true, submit, saveEvidence,
+      poll: vi.fn().mockResolvedValue({ state: "running", status: "processing", upstreamStatus: "processing", raw: { httpStatus: 200, body: '{"data":{"status":"processing"}}' } }),
+    });
+    const now = new Date().toISOString();
+    await fs.writeFile(path.join(dir, "m3d_oldqueued.json"), JSON.stringify({
+      taskId: "m3d_oldqueued", userId: 7, assetRef: "character:q", sourceVersion: "sha256:q", sourceImageUrl: "https://assets.test/q.png",
+      status: "queued", options: { ...LEGACY_H31_DEFAULT_OPTIONS, quad: true, textureQuality: "detailed", geometryQuality: "detailed" },
+      createdAt: now, updatedAt: now,
+    }));
+    const advanced = await advanceManhua3dTask("m3d_oldqueued");
+    const sent = submit.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ image: "https://assets.test/q.png", faceLimit: 250_000, textureQuality: "detailed", geometryQuality: "detailed", quad: false });
+    // H3.1 回执缺 delight：按当时的 false 出站，不套 2026-12-21 新默认（与它的幂等摘要一致）
+    expect(sent).toMatchObject({ delight: false, autoSize: false });
+    expect(advanced).toMatchObject({ status: "running", predictionId: "pred-new", engine: "h3.5", upstreamCostUsdEstimate: 0.78 });
+  });
+
+  it("B3：提交与轮询的 raw / parsed 证据永久留存；同一状态重复轮询不重复写", async () => {
+    const poll = vi.fn()
+      .mockResolvedValueOnce({ state: "running", status: "processing", upstreamStatus: "processing", raw: { httpStatus: 200, body: '{"data":{"status":"processing","n":1}}' } })
+      .mockResolvedValueOnce({ state: "running", status: "processing", upstreamStatus: "processing", raw: { httpStatus: 200, body: '{"data":{"status":"processing","n":2}}' } })
+      .mockResolvedValueOnce({ state: "failed", error: "upstream boom", upstreamStatus: "failed", raw: { httpStatus: 200, body: '{"data":{"status":"failed","error":"upstream boom"}}' } });
+    setManhua3dTaskDependenciesForTests({
+      isConfigured: () => true,
+      submit: vi.fn().mockResolvedValue({ predictionId: "pred-ev", engine: "h3.5", requestBody: { image: "https://assets.test/e.png", face_limit: 250000 }, raw: { httpStatus: 200, body: '{"data":{"id":"pred-ev","status":"created"}}' } }),
+      poll, saveEvidence,
+    });
+    const created = await createManhua3dTask({ userId: 7, assetRef: "character:e", sourceVersion: "sha256:e", sourceImageUrl: "https://assets.test/e.png" });
+    await advanceManhua3dTask(created.taskId);
+    const final = await advanceManhua3dTask(created.taskId);
+    expect(final?.status).toBe("failed");
+    const prefix = `manhua-3d/evidence/u7/${created.taskId}/`;
+    expect(evidence.get(`${prefix}submit.raw.json`)?.toString()).toBe('{"data":{"id":"pred-ev","status":"created"}}');
+    const submitParsed = JSON.parse(evidence.get(`${prefix}submit.parsed.json`)!.toString());
+    expect(submitParsed).toMatchObject({ outcome: "created", predictionId: "pred-ev", engine: "h3.5", requestBody: { face_limit: 250000 }, upstreamCostUsdEstimate: 0.48 });
+    // processing 只在首次出现时写一次（第二次轮询不写）
+    expect(evidence.get(`${prefix}poll-processing.raw.json`)?.toString()).toContain('"n":1');
+    expect(saveEvidence.mock.calls.filter(([name]) => String(name).includes("poll-processing")).length).toBe(2);
+    expect(evidence.get(`${prefix}poll-failed.raw.json`)?.toString()).toContain("upstream boom");
+    expect(JSON.parse(evidence.get(`${prefix}poll-failed.parsed.json`)!.toString()).snapshot).toMatchObject({ state: "failed", error: "upstream boom" });
+  });
+
+  it("B3：提交被拒也留存上游逐字响应；重试时旧 H3.1 选项转成 H3.5 形状", async () => {
+    const rejected = Object.assign(new SubmitRejectedError("bad image"), { raw: { httpStatus: 400, body: '{"message":"bad image"}' }, requestBody: { face_limit: 250000 } });
+    const submit = vi.fn().mockRejectedValueOnce(rejected).mockResolvedValueOnce({ predictionId: "pred-retry" });
+    setManhua3dTaskDependenciesForTests({ isConfigured: () => true, submit, saveEvidence, poll: vi.fn().mockResolvedValue({ state: "running", status: "processing" }) });
+    const failed = await createManhua3dTask({ userId: 7, assetRef: "character:r", sourceVersion: "sha256:r", sourceImageUrl: "https://assets.test/r.png", options: { quad: true } as never });
+    expect(failed.status).toBe("failed");
+    expect(evidence.get(`manhua-3d/evidence/u7/${failed.taskId}/submit.raw.json`)?.toString()).toBe('{"message":"bad image"}');
+    expect(JSON.parse(evidence.get(`manhua-3d/evidence/u7/${failed.taskId}/submit.parsed.json`)!.toString())).toMatchObject({ outcome: "rejected" });
+    const retried = await retryManhua3dTask(failed.taskId, 7);
+    expect(retried?.status).toBe("running");
+    const disk = JSON.parse(await fs.readFile(path.join(dir, `${retried!.taskId}.json`), "utf8"));
+    expect(disk.options).toMatchObject({ quad: false, faceLimit: 250_000, exportUv: true });
+    expect(disk.engine).toBe("h3.5");
+  });
+});
+
+describe("2026-12-21 模型实际尺寸 glbHeightM", () => {
+  let dir = "";
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), "manhua3d-height-test-"));
+    vi.stubEnv("MANHUA_3D_TASK_DIR", dir);
+    vi.stubEnv("WAVESPEED_API_KEY", "test-key");
+  });
+  afterEach(async () => {
+    resetManhua3dTaskDependenciesForTests();
+    vi.unstubAllEnvs();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+  const quantizedHuman = {
+    extensionsUsed: ["KHR_mesh_quantization"],
+    extensionsRequired: ["KHR_mesh_quantization"],
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, scale: [0.86, 0.86, 0.86], translation: [0, 0.86, 0] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+    accessors: [{ componentType: 5122, normalized: true, count: 3, type: "VEC3", min: [-20000, -32767, -9000], max: [20000, 32767, 9000] }],
+  };
+  const run = async (options: Record<string, unknown> | undefined) => {
+    const glb = validGlb(Buffer.from("mesh"), quantizedHuman);
+    setManhua3dTaskDependenciesForTests({
+      isConfigured: () => true,
+      submit: vi.fn().mockResolvedValue({ predictionId: "pred-h" }),
+      poll: vi.fn().mockResolvedValue({ state: "completed", sourceGlbUrl: "https://result.test/m.glb" }),
+      downloadGlb: vi.fn().mockResolvedValue(glb),
+      uploadGlb: vi.fn(async ({ objectName }: { objectName: string }) => ({ gcsUri: `gs://test-bucket/${objectName}` })),
+      signGlb: vi.fn().mockReturnValue("https://signed.test/m.glb") as never,
+      saveEvidence: vi.fn(async () => undefined),
+    });
+    const created = await createManhua3dTask({ userId: 7, assetRef: "character:h", sourceVersion: "gs://b/h.png", sourceImageUrl: "https://assets.test/h.png", ...(options ? { options } : {}) });
+    return (await getManhua3dTask(created.taskId, 7))!;
+  };
+  it("默认（真实尺寸开）：落盘时按量化包围盒量出身高（米）记在回执与视图", async () => {
+    const view = await run(undefined);
+    expect(view.status).toBe("succeeded");
+    expect(view.glbHeightM).toBeCloseTo(1.72, 3);
+  });
+  it("显式关真实尺寸（归一化单位）：不记身高，下游退回 1.7 米", async () => {
+    const view = await run({ autoSize: false });
+    expect(view.status).toBe("succeeded");
+    expect(view.glbHeightM).toBeUndefined();
   });
 });

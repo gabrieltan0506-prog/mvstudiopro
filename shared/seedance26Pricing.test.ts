@@ -104,7 +104,7 @@ describe("Seedance 2.6 / Flash 定价（站长 2026-12-20 定案）", () => {
     expect(margin(337, 0.304, 30)).toBeGreaterThan(0.69);
     expect(margin(98, 0.295, 15)).toBeGreaterThan(0.49);
     expect(margin(196, 0.295, 30)).toBeGreaterThan(0.49);
-    expect(SEEDANCE_FIVE_MODE_PRICES["seedance-2.5"].episodeSegment).toBe(172);
+    expect(SEEDANCE_FIVE_MODE_PRICES["seedance-2.5"].episodeSegment["720p"]).toBe(172);
   });
 });
 
@@ -216,12 +216,21 @@ describe("版本解析：选 2.6 不得默默落回 2.5 / 2.0", () => {
   });
 });
 
-describe("画质选单：2.6 / Flash 漫剧整集段只列 720p，自由画布单段仍可选 1080p", () => {
-  it("整集段只列 720p，1080p 选值显示回 720p", () => {
+describe("画质选单：2.6 / Flash 漫剧整集段保留 1080p，按画质取段价", () => {
+  it("整集段列 720p / 1080p，段价 346/866 与 168/337，不传画质按 720p", () => {
+    const seg = (videoModel: string, resolution?: string) =>
+      canvasVideoClipCredits({ isEpisodeSegment: true, videoModel, resolution });
     for (const model of ["seedance-2.6", "seedance-2.6-flash"]) {
-      expect(canvasVideoResolutionsForScope(model, { isEpisodeSegment: true })).toEqual(["720p"]);
-      expect(resolveCanvasVideoResolutionForScope(model, "1080p", { isEpisodeSegment: true })).toBe("720p");
+      expect(canvasVideoResolutionsForScope(model, { isEpisodeSegment: true })).toEqual(["720p", "1080p"]);
+      expect(resolveCanvasVideoResolutionForScope(model, "1080p", { isEpisodeSegment: true })).toBe("1080p");
     }
+    expect(seg("seedance-2.6")).toBe(346);
+    expect(seg("seedance-2.6", "720p")).toBe(346);
+    expect(seg("seedance-2.6", "1080p")).toBe(866);
+    expect(seg("seedance-2.6", "4K")).toBe(346);
+    expect(seg("seedance-2.6-flash")).toBe(168);
+    expect(seg("seedance-2.6-flash", "1080p")).toBe(337);
+    expect(seg("seedance-2.5", "1080p")).toBe(172);
   });
   it("自由画布单段仍可选 720p / 1080p", () => {
     for (const model of ["seedance-2.6", "seedance-2.6-flash"]) {

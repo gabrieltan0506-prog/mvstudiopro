@@ -1,12 +1,14 @@
 import { codeMotionSpatialProductionInputSchema } from "../../shared/codeMotionSpatialProduction";
-import { prepareCodeMotionSpatialProduction, submitCodeMotionSpatialProduction, getCodeMotionSpatialProduction, adoptCodeMotionSpatialProduction } from "../services/codeMotionSpatialProduction";
+import { prepareCodeMotionSpatialProduction, submitCodeMotionSpatialProduction, getCodeMotionSpatialProduction, adoptCodeMotionSpatialProduction, spatialProductionDeps } from "../services/codeMotionSpatialProduction";
+import { getManhua3dTaskWithRefund, paidManhua3dCreatorFor } from "../services/manhua3dBilling";
+import { USAGE_LIMITS } from "../_core/usageLimits";
 import { assertPaidSceneGenerationAccess } from "../services/paidSceneAccess";
 import { codeMotionSpatialFrameSchema } from "../../shared/codeMotionSpatial";
 import { loadCodeMotion } from "../services/codeMotionStore";
 import { importCodeMotionSpatialAsset, importCodeMotionSpatialFrame, assertCodeMotionSpatial } from "../services/codeMotionSpatial";
 import { importCodeMotionExistingVideo, listCodeMotionImportedVideos, adoptCodeMotionImportedVideo } from "../services/codeMotionVideoImport";
 import { z } from "zod";
-import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
+import { protectedProcedure, router, withUsageLimit } from "../_core/trpc";
 import { signGsUriV4ReadUrl } from "../services/gcs";
 import { inkSource } from "../services/inkFreeQuota";
 import {
@@ -29,14 +31,20 @@ const project = z.object({ projectId: z.string().uuid() });
 const version = project.extend({
   expectedGeneration: z.string().regex(/^\d+$/),
 });
+/**
+ * 2026-12-21：空间制作对一般登录用户开放（服务层按 userId 路径校验作品与素材归属）。
+ * 演员建模逐人按精细几何扣积分（services/manhua3dBilling，管理员 / 监管不扣）；场景世界部分仍走原付费场景门禁。
+ * 续查演员时观察到明确失败即幂等退款。
+ */
+const spatialActorStatusDeps = { ...spatialProductionDeps, actor: (taskId: string, userId: number) => getManhua3dTaskWithRefund(taskId, userId) };
 export const codeMotionProductionRouter = router({
-  spatialPrepare: adminProcedure.input(codeMotionSpatialProductionInputSchema).mutation(({ctx,input})=>prepareCodeMotionSpatialProduction(String(ctx.user.id),input)),
-  spatialSubmit: adminProcedure.input(z.object({request:codeMotionSpatialProductionInputSchema,confirmedFingerprint:z.string().regex(/^[a-f0-9]{64}$/)})).mutation(async({ctx,input})=>{
+  spatialPrepare: protectedProcedure.input(codeMotionSpatialProductionInputSchema).mutation(({ctx,input})=>prepareCodeMotionSpatialProduction(String(ctx.user.id),input)),
+  spatialSubmit: protectedProcedure.use(withUsageLimit(USAGE_LIMITS.manhua3dBuild)).input(z.object({request:codeMotionSpatialProductionInputSchema,confirmedFingerprint:z.string().regex(/^[a-f0-9]{64}$/)})).mutation(async({ctx,input})=>{
     await assertPaidSceneGenerationAccess(ctx.user);
-    return submitCodeMotionSpatialProduction(String(ctx.user.id),{...input.request,confirmedFingerprint:input.confirmedFingerprint});
+    return submitCodeMotionSpatialProduction(String(ctx.user.id),{...input.request,confirmedFingerprint:input.confirmedFingerprint},{...spatialActorStatusDeps,createActor:paidManhua3dCreatorFor(ctx.user)});
   }),
-  spatialStatus: adminProcedure.input(project).query(({ctx,input})=>getCodeMotionSpatialProduction(String(ctx.user.id),input.projectId)),
-  spatialAdopt: adminProcedure.input(project).mutation(({ctx,input})=>adoptCodeMotionSpatialProduction(String(ctx.user.id),input.projectId)),
+  spatialStatus: protectedProcedure.input(project).query(({ctx,input})=>getCodeMotionSpatialProduction(String(ctx.user.id),input.projectId,spatialActorStatusDeps)),
+  spatialAdopt: protectedProcedure.input(project).mutation(({ctx,input})=>adoptCodeMotionSpatialProduction(String(ctx.user.id),input.projectId,spatialActorStatusDeps)),
   importedVideos: protectedProcedure.input(project).query(async({ctx,input})=>(await listCodeMotionImportedVideos(String(ctx.user.id),input.projectId)).map(r=>({...r,url:signGsUriV4ReadUrl(r.asset.videoUri,3600)}))),
   adoptImportedVideo: protectedProcedure.input(version.extend({sceneIndex:z.number().int().min(0).max(11),assetId:z.string().max(100)})).mutation(({ctx,input})=>adoptCodeMotionImportedVideo(String(ctx.user.id),input)),
   importSpatialAsset: protectedProcedure.input(project.extend({ name:z.string().min(1).max(160),kind:z.enum(["glb","spz"]),gcsUri:z.string().max(2048) })).mutation(({ctx,input})=>importCodeMotionSpatialAsset(String(ctx.user.id),input)),

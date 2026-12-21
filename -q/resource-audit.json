@@ -1,0 +1,215 @@
+{
+  "inspectorSha256": "552203c75211d9cabd4ff881320e767f110201aa6355b6f70c0787d66b30f237",
+  "cases": [
+    {
+      "case": "valid-small-skin",
+      "bytes": 916,
+      "expectedAccepted": true,
+      "accepted": true,
+      "vertices": 3,
+      "instanceComponents": 36,
+      "matched": true
+    },
+    {
+      "case": "valid-zero-base-sparse",
+      "bytes": 1044,
+      "expectedAccepted": true,
+      "accepted": true,
+      "vertices": 3,
+      "instanceComponents": 36,
+      "matched": true
+    },
+    {
+      "case": "sparse-duplicate-indices",
+      "bytes": 1044,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "sparse索引越界或未严格递增",
+      "matched": true
+    },
+    {
+      "case": "component-expansion-budget",
+      "bytes": 1340,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "accessor展开总分量超过预算",
+      "matched": true
+    },
+    {
+      "case": "bad-indices-reference",
+      "bytes": 920,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "indices accessor索引或整数边界无效",
+      "matched": true
+    },
+    {
+      "case": "stride-smaller-than-element",
+      "bytes": 932,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "accessor步长或对齐无效",
+      "matched": true
+    },
+    {
+      "case": "skeleton-not-ancestor",
+      "bytes": 916,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "skin.skeleton必须是全部joints的共同祖先",
+      "matched": true
+    },
+    {
+      "case": "joints-no-common-root",
+      "bytes": 944,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "skin所有joints必须有共同根节点",
+      "matched": true
+    },
+    {
+      "case": "inverse-bind-not-affine",
+      "bytes": 1112,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "inverseBindMatrices必须为仿射矩阵",
+      "matched": true
+    },
+    {
+      "case": "node-zero-quaternion",
+      "bytes": 936,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "节点四元数必须为单位旋转，不能为零",
+      "matched": true
+    },
+    {
+      "case": "composed-scale-beyond-float32",
+      "bytes": 1316,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "节点合成世界变换超过有限数值预算",
+      "matched": true
+    },
+    {
+      "case": "valid-small-png",
+      "bytes": 1084,
+      "expectedAccepted": true,
+      "accepted": true,
+      "vertices": 3,
+      "instanceComponents": 36,
+      "matched": true
+    },
+    {
+      "case": "png-missing-image-data",
+      "bytes": 1060,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "内嵌PNG不完整",
+      "matched": true
+    },
+    {
+      "case": "jpeg-missing-scan-data",
+      "bytes": 1040,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "内嵌JPEG扫描头无效",
+      "matched": true
+    },
+    {
+      "case": "png-large-header-no-decompression",
+      "bytes": 1084,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "内嵌图片像素超过4096边长或单图预算",
+      "matched": true
+    },
+    {
+      "case": "multi-primitive-morph-mismatch",
+      "bytes": 1024,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "morph数量无效或分片不一致",
+      "matched": true
+    },
+    {
+      "case": "mesh-two-instances-counted",
+      "bytes": 960,
+      "expectedAccepted": true,
+      "accepted": true,
+      "vertices": 6,
+      "instanceComponents": 72,
+      "matched": true
+    },
+    {
+      "case": "unrigged-explicit-mode",
+      "bytes": 844,
+      "expectedAccepted": true,
+      "accepted": true,
+      "vertices": 3,
+      "instanceComponents": 12,
+      "matched": true
+    },
+    {
+      "case": "unrigged-default-still-rejects",
+      "bytes": 844,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "必须提供单套已蒙皮骨架；无骨模型不能直接重定向",
+      "matched": true
+    },
+    {
+      "case": "unrigged-existing-skin-rejected",
+      "bytes": 916,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "绑骨准备只接受无骨模型，请直接使用已有带骨模型",
+      "matched": true
+    },
+    {
+      "case": "unrigged-old-weights-rejected",
+      "bytes": 856,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "绑骨准备不接受已有权重或形变",
+      "matched": true
+    },
+    {
+      "case": "unrigged-morph-rejected",
+      "bytes": 868,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "绑骨准备不接受已有权重或形变",
+      "matched": true
+    },
+    {
+      "case": "unrigged-external-buffer-rejected",
+      "bytes": 884,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "角色GLB必须内嵌所有资源，不能引用外链或本机文件",
+      "matched": true
+    },
+    {
+      "case": "unrigged-invalid-index-rejected",
+      "bytes": 844,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "indices accessor索引或整数边界无效",
+      "matched": true
+    },
+    {
+      "case": "unrigged-large-image-rejected",
+      "bytes": 1012,
+      "expectedAccepted": false,
+      "accepted": false,
+      "error": "内嵌图片像素超过4096边长或单图预算",
+      "matched": true
+    }
+  ],
+  "matched": 25,
+  "total": 25,
+  "blenderCalls": 0,
+  "imageDecompressions": 0,
+  "boundaryZh": "仅小GLB普通Python预检；未导入Blender，未证明崩溃或可利用"
+}

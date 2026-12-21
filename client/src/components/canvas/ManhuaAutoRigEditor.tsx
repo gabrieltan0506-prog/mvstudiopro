@@ -1,6 +1,7 @@
 import type { AdvisorModelControl, AdvisorModelRegistration } from "@/lib/manhuaAdvisorWorkflowControl";
 import { manhuaProjectStorage as localStorage } from "@shared/manhuaProjectScope";
 import { useEffect, useRef, useState } from "react";
+import { resolveManhuaModelHeightM } from "@shared/manhuaModelHeight";
 import { trpc } from "@/lib/trpc";
 import {
   AUTO_RIG_BONES,
@@ -31,6 +32,8 @@ type Props = {
   label: string;
   sourceJobId: string;
   sourceVersion: string;
+  /** 2026-12-21：源模型实际高度（米，建模按真实尺寸输出时量得）；作“模型高度”初值，缺省才 1.7 */
+  modelHeightM?: number;
   disabled?: boolean;
   onApply: (
     model: AutoRigAdoptedModel,
@@ -281,6 +284,7 @@ export function ManhuaAutoRigEditorView({
   label,
   sourceJobId,
   sourceVersion,
+  modelHeightM,
   disabled,
   onApply,
   onClose,
@@ -291,7 +295,8 @@ export function ManhuaAutoRigEditorView({
   const [settings, setSettings] = useState<AutoRigSettings>({
     pose: "T",
     forwardAxis: "-Y",
-    targetHeight: 1.7,
+    // 按模型实际尺寸：有量测高度就用（夹 0.5–3 米，与绑骨/预演合法区间一致），没有才 1.7
+    targetHeight: resolveManhuaModelHeightM(modelHeightM),
   });
   const [task, setTask] = useState<AutoRigView | null>(null),
     [pending, setPending] = useState<AutoRigRequest | null>(null);

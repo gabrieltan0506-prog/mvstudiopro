@@ -24,6 +24,7 @@ function setup() {
   const files = new Map<string, Buffer>(),
     tasks = new Map<string, any>();
   let failReceipt = false;
+  let measuredActor: string | undefined;
   const project = {
     id: projectId,
     brief: {
@@ -91,6 +92,8 @@ function setup() {
       taskId: id,
       status: "succeeded",
       glbGcsUri: `gs://test/${id}.glb`,
+      // 第一位演员按真实尺寸建模量得身高；其余为旧模型（无量测）
+      ...((measuredActor ??= id) === id ? { glbHeightM: 1.64 } : {}),
     })),
     importAsset: vi.fn(async (userId: string, asset: any, d: any) => {
       expect(await d.resolve({ userId, source: asset.gcsUri })).toBe(
@@ -218,6 +221,8 @@ describe("网页三维生产与恢复", () => {
     expect(state.purchases()).toEqual({ actorPurchases: 2, worldPurchases: 1 });
     const calls = vi.mocked(state.deps.createActor).mock.calls;
     expect(calls[0][0]).toEqual(calls[1][0]);
+    // 2026-12-21：去光影 + 真实尺寸开；detailed 几何配 standard 贴图（探针：detailed 贴图超预演总像素上限）
+    expect(calls[0][0].options).toMatchObject({ delight: true, autoSize: true, geometryQuality: "detailed", textureQuality: "standard" });
     expect(
       await getCodeMotionSpatialProduction("2", projectId, state.deps)
     ).toBeNull();
@@ -280,6 +285,9 @@ describe("网页三维生产与恢复", () => {
     expect(result.assets).toHaveLength(3);
     expect(result.actorIds).toHaveLength(2);
     expect(result.referenceImageIds).toEqual(actorIds);
+    expect(result.actorHeightsM).toHaveLength(2);
+    expect(result.actorHeightsM.filter(h => h === 1.64)).toHaveLength(1);
+    expect(result.actorHeightsM.filter(h => h === null)).toHaveLength(1);
     expect(result.metricScaleFactor).toBe(2.25);
     expect(result.groundPlaneOffset).toBe(-0.8);
     vi.mocked(state.deps.importAsset).mockClear();
