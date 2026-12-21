@@ -1,8 +1,4 @@
 {
-  "id": "atlas-compare-1221b",
-  "action": "start",
-  "script": "scripts/probe-atlas-compare-1221.mts",
-  "machine": "d892541f602228",
-  "config": { "mode": "submit", "sourceTaskId": "mw_2828b99d6dbc0a96ab83f51e" },
-  "collect": ["live.json"]
+  "id": "keygen-1221-publish",
+  "action": "keygen"
 }
