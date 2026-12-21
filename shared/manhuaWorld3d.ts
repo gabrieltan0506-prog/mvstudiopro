@@ -1,25 +1,64 @@
 /**
- * 场景 3DGS 世界（PR-8）：场景参考图派生的可选 3D 世界（World Labs Marble）。
+ * 场景 3DGS 世界（PR-8）：场景参考图派生的可选 3D 世界（World Labs Marble → 2026-12-21 起改接 Atlas）。
  * 产物工作副本在 Fly 卷（中国可达，稳定地址），归档 gs://；两者都记，长期身份以 gs:// 为准。
  */
 export const MANHUA_WORLD_3D_STATUSES = ["queued", "running", "succeeded", "failed", "reconcile_manual"] as const;
 export type ManhuaWorld3dStatus = (typeof MANHUA_WORLD_3D_STATUSES)[number];
 
-export type ManhuaWorld3dModel = "marble-1.1-plus" | "marble-1.1" | "marble-1.0" | "marble-1.0-draft";
-export const MANHUA_WORLD_3D_MODELS: readonly ManhuaWorld3dModel[] = ["marble-1.1-plus", "marble-1.1", "marble-1.0", "marble-1.0-draft"];
+/**
+ * 模型档：Marble 四档只供读旧记录（Marble 与 Marble API 于 2027-01-08 停服）；新任务走 Atlas 正式 / 草稿两档。
+ * 服务端开关 MANHUA_WORLD_PROVIDER（marble|atlas，缺省 = 有 Atlas 钥匙才切 atlas）决定 Marble 档请求是否改投 Atlas。
+ */
+export const MANHUA_WORLD_MARBLE_MODELS = ["marble-1.1-plus", "marble-1.1", "marble-1.0", "marble-1.0-draft"] as const;
+export const MANHUA_WORLD_ATLAS_MODELS = ["atlas-refined", "atlas-draft"] as const;
+export type ManhuaWorldMarbleModel = (typeof MANHUA_WORLD_MARBLE_MODELS)[number];
+export type ManhuaWorldAtlasModel = (typeof MANHUA_WORLD_ATLAS_MODELS)[number];
+export type ManhuaWorld3dModel = ManhuaWorldMarbleModel | ManhuaWorldAtlasModel;
+/** z.enum 用的元组（读旧记录 + 新提交都认） */
+export const MANHUA_WORLD_3D_MODEL_ENUM = [...MANHUA_WORLD_MARBLE_MODELS, ...MANHUA_WORLD_ATLAS_MODELS] as const;
+export const MANHUA_WORLD_3D_MODELS: readonly ManhuaWorld3dModel[] = MANHUA_WORLD_3D_MODEL_ENUM;
+export type ManhuaWorldProvider = "marble" | "atlas";
+
+export function isManhuaWorldAtlasModel(model: string): model is ManhuaWorldAtlasModel {
+  return (MANHUA_WORLD_ATLAS_MODELS as readonly string[]).includes(model);
+}
+export function manhuaWorldModelProvider(model: ManhuaWorld3dModel): ManhuaWorldProvider {
+  return isManhuaWorldAtlasModel(model) ? "atlas" : "marble";
+}
+/** 档次：草稿 / 正式（与 shared/manhuaWorldAtlasPricing 的 ManhuaWorldTier 同值） */
+export function manhuaWorldModelTier(model: ManhuaWorld3dModel): "standard" | "draft" {
+  return model === "atlas-draft" || model === "marble-1.0-draft" ? "draft" : "standard";
+}
+/** 跨供应商同档映射：Marble 草稿 ↔ Atlas 草稿，其余 ↔ 正式 */
+export function manhuaWorldModelForProvider(model: ManhuaWorld3dModel, provider: ManhuaWorldProvider): ManhuaWorld3dModel {
+  if (manhuaWorldModelProvider(model) === provider) return model;
+  const draft = manhuaWorldModelTier(model) === "draft";
+  if (provider === "atlas") return draft ? "atlas-draft" : "atlas-refined";
+  return draft ? "marble-1.0-draft" : "marble-1.1";
+}
+
 export const MANHUA_WORLD_3D_MODEL_LABEL_ZH: Record<ManhuaWorld3dModel, string> = {
   "marble-1.1-plus": "1.1 大场景（≈$1.2–2.4）",
   "marble-1.1": "1.1 正式（≈$1.2）",
   "marble-1.0": "1.0（≈$1.2）",
   "marble-1.0-draft": "草稿（≈$0.12，试提示词）",
+  "atlas-refined": "正式（约 20–30 分钟）",
+  "atlas-draft": "草稿（约 1–3 分钟，先试构图）",
 };
 
-/** 0916 文档价：$1 = 1250 credits；draft 150、1.1 1500、plus 1500–3000（建世界一步；depth_to_rgb 上色以 Operation.cost 回执为准，不预估） */
+/**
+ * 上游单价（上游自家积分单位，不是站内积分）：
+ * - Marble 0916 文档价 $1 = 1250 credits；draft 150、1.1 1500、plus 1500–3000（depth_to_rgb 以 Operation.cost 回执为准）。
+ * - Atlas $1 = 1000 credits；正式重建 5000、草稿 500（官方 posedImages2Splats 页）；另加转网格（第三方记约 500）、
+ *   估相机（约 2/张）与生成新视角（未公开）→ 整包粗估：正式 6000–6600、草稿 1500–2000，付费试打后按帐单校正。
+ */
 export const MANHUA_WORLD_3D_MODEL_CREDITS: Record<ManhuaWorld3dModel, { min: number; max: number }> = {
   "marble-1.1-plus": { min: 1500, max: 3000 },
   "marble-1.1": { min: 1500, max: 1500 },
   "marble-1.0": { min: 1500, max: 1500 },
   "marble-1.0-draft": { min: 150, max: 150 },
+  "atlas-refined": { min: 6000, max: 6600 },
+  "atlas-draft": { min: 1500, max: 2000 },
 };
 
 export type ManhuaStageCameraKind = "establish" | "ots" | "single";
@@ -77,18 +116,30 @@ export function normalizeManhuaStageFrameBinding(raw: unknown): ManhuaStageFrame
   };
 }
 
+export const MANHUA_WORLD_SPLAT_COORDINATE_SYSTEMS = ["rub", "opencv"] as const;
+export type ManhuaWorldSplatCoordinateSystem = (typeof MANHUA_WORLD_SPLAT_COORDINATE_SYSTEMS)[number];
+
 export type ManhuaWorld3dAssets = {
   /** Fly 桥稳定地址（不过期）；键名即文件名 */
   spz500kUrl?: string;
   spzFullUrl?: string;
   colliderGlbUrl?: string;
+  /** Atlas splats2Mesh 的直立碰撞盒（每盒一个节点）；Marble 没有 */
+  colliderBoxesGlbUrl?: string;
   panoUrl?: string;
   thumbnailUrl?: string;
   /** 归档 gs://（长期身份） */
   spz500kGcsUri?: string;
   spzFullGcsUri?: string;
   colliderGlbGcsUri?: string;
+  colliderBoxesGlbGcsUri?: string;
   panoGcsUri?: string;
+  /**
+   * SPZ 原始坐标系：Atlas 世界写 "rub"（x 右、y 上、z 后）；Marble 世界不写（缺省按 "opencv"：x 右、y 下、z 前）。
+   * 只拿到 SPZ 网址的下游（代码动画空间制作、数字人方案试看）按它决定翻转。
+   */
+  splatCoordinateSystem?: ManhuaWorldSplatCoordinateSystem;
+  /** Marble：上游语义元数据；Atlas：从转出的网格推算后写回同名字段（atlasWorldScale） */
   metricScaleFactor?: number;
   groundPlaneOffset?: number;
   caption?: string;
@@ -138,12 +189,17 @@ export function normalizeManhuaWorld3dAssets(raw: unknown): ManhuaWorld3dAssets 
   put("spz500kUrl", pickHttps(o.spz500kUrl));
   put("spzFullUrl", pickHttps(o.spzFullUrl));
   put("colliderGlbUrl", pickHttps(o.colliderGlbUrl));
+  put("colliderBoxesGlbUrl", pickHttps(o.colliderBoxesGlbUrl));
   put("panoUrl", pickHttps(o.panoUrl));
   put("thumbnailUrl", pickHttps(o.thumbnailUrl));
   put("spz500kGcsUri", pickGs(o.spz500kGcsUri));
   put("spzFullGcsUri", pickGs(o.spzFullGcsUri));
   put("colliderGlbGcsUri", pickGs(o.colliderGlbGcsUri));
+  put("colliderBoxesGlbGcsUri", pickGs(o.colliderBoxesGlbGcsUri));
   put("panoGcsUri", pickGs(o.panoGcsUri));
+  if ((MANHUA_WORLD_SPLAT_COORDINATE_SYSTEMS as readonly string[]).includes(String(o.splatCoordinateSystem))) {
+    out.splatCoordinateSystem = String(o.splatCoordinateSystem) as ManhuaWorldSplatCoordinateSystem;
+  }
   put("metricScaleFactor", pickNum(o.metricScaleFactor));
   put("groundPlaneOffset", pickNum(o.groundPlaneOffset));
   const caption = String(o.caption || "").trim().slice(0, 600);

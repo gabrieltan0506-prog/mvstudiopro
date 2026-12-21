@@ -7,17 +7,29 @@ import type { AdvisorWorldControl } from "@/lib/manhuaAdvisorWorkflowControl";
 import { useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 /**
- * 场景 3D 世界工作台（PR-8）：每个已锁场景一行——生成 Marble 3DGS 世界 → 预览（全景/缩略图）→ 产物链接（Fly 桥稳定地址）。
+ * 场景 3D 世界工作台（PR-8）：每个已锁场景一行——生成 3DGS 世界 → 预览（缩略图）→ 产物链接（Fly 桥稳定地址）。
+ * 2026-12-21：世界段改接新世界服务，只给正式 / 草稿两档（价与时长读 shared/manhuaWorldAtlasPricing；扣费开关关时不显示扣费）；
+ * 长任务显示四步骤进度；布局深度全景本轮关闭（新服务无对应）。
  * 场景方案由顾问编写，确认后沿用原生成入口；预览和视角图留在同页。
  * 付费动作只发回调；确认在页面统一做。
  */
 import { useMemo, useState, useRef } from "react";
 import {
-  MANHUA_WORLD_3D_MODELS,
-  MANHUA_WORLD_3D_MODEL_CREDITS,
   type ManhuaWorld3dEligibility,
   type ManhuaWorld3dModel,
 } from "@shared/manhuaWorld3d";
+import {
+  MANHUA_WORLD_LAYOUT_PAUSED_ZH,
+  MANHUA_WORLD_PROGRESS_STEPS,
+  manhuaWorldChargeEnabledFrom,
+  manhuaWorldModelIdForTier,
+  manhuaWorldProgressStepIndex,
+  manhuaWorldTierOptionZh,
+  manhuaWorldTierSummaryZh,
+  type ManhuaWorldTier,
+} from "@/lib/manhuaWorldTier";
+import { MANHUA_WORLD_TIER_DISPLAY, MANHUA_WORLD_TIERS } from "@shared/manhuaWorldAtlasPricing";
+import { resolveSplatCoordinateSystem } from "@/lib/manhuaWorldSplatFrame";
 import type { DepthPanoMeta } from "@shared/manhuaLayoutDepthPano";
 import { ManhuaWorldStagePreview, type ManhuaStageCharacter, type ManhuaStageFrameExport } from "./ManhuaWorldStagePreview";
 
@@ -77,36 +89,53 @@ type Props = {
 };
 
 /** 没有场景顾问入口的工作台仍通过原回调提交，不直连供应商。 */
-export function ManhuaWorldImageGenerationForm({ scene, disabled, onGenerate }: {
+export function ManhuaWorldImageGenerationForm({ scene, disabled, onGenerate, chargeEnabled = false }: {
   scene: ManhuaWorldStudioScene;
   disabled: boolean;
   onGenerate: NonNullable<Props["onGenerate"]>;
+  /** 服务端扣费开关；关闭（默认）时不显示积分。 */
+  chargeEnabled?: boolean;
 }) {
-  const [model, setModel] = useState<ManhuaWorld3dModel>("marble-1.1");
+  const [tier, setTier] = useState<ManhuaWorldTier>("standard");
   const [prompt, setPrompt] = useState(scene.hintZh || "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
-  const cost = MANHUA_WORLD_3D_MODEL_CREDITS[model];
-  // 此入口固定使用普通单图；报价包含转全景80 credits，不包含另行导出HQ网格。
-  const min = cost.min + 80, max = cost.max + 80;
-  return <fieldset disabled={disabled || submitting} className="w-full space-y-2 rounded border border-cyan-300/30 p-3">
-    <legend>从当前场景图生成3DGS</legend>
+  return <fieldset disabled={disabled || submitting} className="w-full space-y-2 rounded border border-cyan-300/30 p-3" data-world-tier-form>
+    <legend>从当前场景图生成3D场景</legend>
     <p>输入：{scene.labelZh}；保留原图，人物和动态特效在白模中安排。</p>
-    <label>场景模型<select aria-label="3DGS生成模型" value={model} onChange={e => setModel(e.target.value as ManhuaWorld3dModel)}>
-      {MANHUA_WORLD_3D_MODELS.map(m => <option key={m} value={m}>{m}</option>)}
+    <label>场景档位<select aria-label="3D场景档位" value={tier} onChange={e => setTier(e.target.value === "draft" ? "draft" : "standard")}>
+      {MANHUA_WORLD_TIERS.map(t => <option key={t} value={t}>{manhuaWorldTierOptionZh(t, chargeEnabled)}</option>)}
     </select></label>
-    <label>空间与光照要求<textarea aria-label="3DGS生成要求" maxLength={2000} value={prompt} onChange={e => setPrompt(e.target.value)} /></label>
-    <p>上游预估：{min === max ? min : `${min}–${max}`} credits（约${(min / 1250).toFixed(3)}{min === max ? "" : `–${(max / 1250).toFixed(3)}`}美元），含普通单图转全景；按实际回执结算，不含高质量网格导出。</p>
+    <label>空间与光照要求<textarea aria-label="3D场景生成要求" maxLength={2000} value={prompt} onChange={e => setPrompt(e.target.value)} /></label>
+    <p data-world-tier-summary>{manhuaWorldTierSummaryZh(tier, chargeEnabled)}</p>
     {error && <p role="alert">{error}</p>}
     <button type="button" className={btnPrimary} onClick={async () => {
       if (disabled || lock.current) return;
       lock.current = true; setSubmitting(true); setError("");
-      try { await onGenerate(scene.id, { model, textPrompt: prompt.trim() }); }
+      // 模型 id 由档位映射（单点见 lib/manhuaWorldTier）；服务端列举改完前以断言过渡。
+      try { await onGenerate(scene.id, { model: manhuaWorldModelIdForTier(tier) as unknown as ManhuaWorld3dModel, textPrompt: prompt.trim() }); }
       catch (e) { setError(e instanceof Error ? e.message : String(e)); }
       finally { lock.current = false; setSubmitting(false); }
-    }}>{submitting ? "正在提交…" : "生成当前场景3DGS"}</button>
+    }}>{submitting ? "正在提交…" : `生成当前场景（${MANHUA_WORLD_TIER_DISPLAY[tier].label}）`}</button>
   </fieldset>;
+}
+
+/** 长任务四步骤进度：当前步高亮，之前的标完成；读不到步骤时只提示排队或进行中。 */
+export function ManhuaWorldProgressSteps({ world }: { world: unknown }) {
+  const current = manhuaWorldProgressStepIndex(world);
+  return <ol className="flex w-full flex-wrap items-center gap-1 text-[11px]" data-world-progress-steps aria-label="3D 场景生成进度">
+    {MANHUA_WORLD_PROGRESS_STEPS.map((step, i) => {
+      const state = current < 0 ? "pending" : i < current ? "done" : i === current ? "active" : "pending";
+      return <li key={step.key} className="flex items-center gap-1" data-step={step.key} data-step-state={state}>
+        {i ? <span aria-hidden="true" className="text-white/35">→</span> : null}
+        <span className={`rounded px-1.5 py-0.5 ${state === "active" ? "bg-cyan-500/30 text-cyan-50" : state === "done" ? "bg-emerald-500/20" : "bg-white/10 text-white/60"}`}>
+          {i + 1}. {step.label}{state === "done" ? " ✓" : state === "active" ? "…" : ""}
+        </span>
+      </li>;
+    })}
+    <li className="w-full text-white/55">{current < 0 ? "排队或进行中；" : ""}可离开本页，稍后回来查看，请勿重复生成。</li>
+  </ol>;
 }
 
 type Stage = "blocked" | "none" | "building" | "review" | "failed" | "ready";
@@ -129,7 +158,7 @@ export function manhuaWorldStageOf(s: ManhuaWorldStudioScene): { stage: Stage; l
   switch (w.status) {
     case "queued":
     case "running":
-      return { stage: "building", labelZh: "生成中…（约 1–5 分钟）" };
+      return { stage: "building", labelZh: `生成中…（${/draft/i.test(String(w.model || "")) ? MANHUA_WORLD_TIER_DISPLAY.draft.etaText : MANHUA_WORLD_TIER_DISPLAY.standard.etaText}）` };
     case "reconcile_manual":
       return { stage: "review", labelZh: "结果待核对", reasonZh: "请稍后查看结果，暂勿重复生成" };
     case "failed":
@@ -157,6 +186,7 @@ const STAGE_CLASS: Record<Stage, string> = {
 export function ManhuaWorldStudio(props: Props) {
   const sceneAccess = trpc.manhuaWorld.sceneAccess.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const canGenerateScene = sceneAccess.data?.canGenerate === true;
+  const chargeEnabled = manhuaWorldChargeEnabledFrom(sceneAccess.data);
   const sceneAccessMessage = sceneAccess.data?.message || (sceneAccess.isError ? "暂时无法确认3D场景权限，请稍后重试。" : "正在确认3D场景权限…");
   const [animationBusy,setAnimationBusy]=useState(false),[animationError,setAnimationError]=useState("");
   const animationLock=useRef(false);
@@ -214,6 +244,7 @@ export function ManhuaWorldStudio(props: Props) {
               <span className="min-w-[4rem] font-medium">{s.labelZh}</span>
               <span className={`rounded px-1.5 py-0.5 ${STAGE_CLASS[stage]}`}>{busy ? "处理中…" : labelZh}</span>
               {reasonZh ? <span className="text-amber-100">{reasonZh}</span> : null}
+              {stage === "building" ? <ManhuaWorldProgressSteps world={world} /> : null}
               <span className="ml-auto flex gap-1">
                 {stage === "failed" && onRetry ? <button type="button" className={btn} disabled={disabled || busy || !canGenerateScene} onClick={() => { if (canGenerateScene) void onRetry(s.id); }}>重试原任务（费用另行确认）</button> : null}
                 {onOpenAdvisor && (stage === "none" || stage === "failed" || stage === "ready") ? <button type="button" className={btnPrimary} disabled={disabled || busy} onClick={() => onOpenAdvisor(s.id)}>{stage === "ready" ? "讨论场景调整" : "让顾问安排3D场景"}</button> : null}
@@ -227,7 +258,7 @@ export function ManhuaWorldStudio(props: Props) {
               </span>
               {props.imageGeneration && !onOpenAdvisor && onGenerate && stage === "none" ? <ManhuaWorldImageGenerationForm
                 key={`${s.id}:${s.eligibility.sourceVersion}`} scene={s}
-                disabled={Boolean(disabled || busy || !canGenerateScene)} onGenerate={onGenerate} /> : null}
+                disabled={Boolean(disabled || busy || !canGenerateScene)} onGenerate={onGenerate} chargeEnabled={chargeEnabled} /> : null}
               {openPreviewId !== s.id || !canView ? <div className="flex min-h-80 w-full flex-col items-center justify-center rounded-xl border border-white/10 bg-black/30 p-3" data-world-reference-preview>{s.thumbUrl ? <img src={s.thumbUrl} alt={`${s.labelZh}场景参考图`} className="max-h-[55vh] max-w-full object-contain" /> : <p>尚无场景参考图</p>}<p className="mt-3 text-xs text-white/55">当前为场景参考图{canView ? "，点击查看场景载入真实3D空间。" : "；世界就绪后可检查空间与保存机位。"}</p></div> : null}
               {canView && props.onRenderStageAnimation ? <div className="w-full space-y-2 rounded border border-cyan-300/30 p-3" data-stage-animation-submission>
                 <p className="font-medium">本次场景动画提交内容</p>
@@ -276,6 +307,7 @@ export function ManhuaWorldStudio(props: Props) {
                       onAdvisorControl={control=>props.onAdvisorViewControl?.(control ? (action,signal)=>{if(action.assetId && action.assetId!==s.id)throw new Error("载入的3D世界尚不是目标场景，未导出");return control(action,signal);} : null,s.id)}
                       sceneLabelZh={s.labelZh}
                       world={assets}
+                      splatCoordinateSystem={resolveSplatCoordinateSystem({ assets, model: world?.model })}
                       characters={stageCharacters}
                       animation={props.stageAnimation}
                       onExportStageFrame={
@@ -292,8 +324,11 @@ export function ManhuaWorldStudio(props: Props) {
         })}
       </ul>
       </div>
+      {scenes.length && onSubmitLayoutWorld ? (
+        <p className="mb-2 rounded border border-amber-300/30 bg-amber-500/10 p-2 text-[11px] text-amber-100" data-world-layout-paused role="note">{MANHUA_WORLD_LAYOUT_PAUSED_ZH}</p>
+      ) : null}
       {scenes.length && (onGenerate || onRemove || onSubmitLayoutWorld) ? (
-        <p className="rounded border border-cyan-300/20 p-3 text-xs text-white/70">选定场景后，向创作顾问描述空间关系、时间与氛围；确认方案后生成3DGS。已有场景和视角图保留在本页，人物动作请切换到动作白模标签。</p>
+        <p className="rounded border border-cyan-300/20 p-3 text-xs text-white/70">选定场景后，向创作顾问描述空间关系、时间与氛围；确认方案后选正式或草稿档生成（正式约 18–30 分钟，草稿约 1–3 分钟）。已有场景和视角图保留在本页，人物动作请切换到动作白模标签。</p>
       ) : null}
     </section>
   );

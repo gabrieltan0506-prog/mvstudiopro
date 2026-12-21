@@ -54,6 +54,7 @@ import {
   isSeedanceFiveModeVideoModel,
 } from "./manhuaSeedanceLayout.js";
 import { clampWan30Duration } from "./wanWavespeedModels.js";
+import { clampHappyWanDuration, isHappyWanVideoModel } from "./happyWanEvolinkModels.js";
 import { extractManhuaStoryboardSection, readManhuaTimedStoryboard } from "./manhuaTimedStoryboard.js";
 
 export { isManhuaClipPromptLegacyFat, stripManhuaClipForbiddenBoards };
@@ -252,6 +253,7 @@ export function resolveSegmentClipDurationSec(
     return clampXyqSeedanceDuration(sum);
   }
   if (m === "wan-3.0") return clampWan30Duration(sum);
+  if (isHappyWanVideoModel(m)) return clampHappyWanDuration(sum);
   return clampSeedanceOpenRouterDuration(
     sum > 0 ? sum : SEEDANCE_OPENROUTER_DURATION.default,
   );

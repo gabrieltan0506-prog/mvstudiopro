@@ -6,7 +6,7 @@ import { formatManhuaShotCoreCatalog } from "@shared/manhuaShotCoreBank";
 import { formatManhuaEntranceAtmosphereCatalog } from "@shared/manhuaEntranceAtmosphereBank";
 import { manhuaGeneratedPrevisCoverageIssue } from "@shared/manhuaPrevisScope";
 import { compileManhua3dImageTreatment } from "@shared/manhua3dMaterialPrompt";
-import { canvasSeedanceFiveModeVersion, DEFAULT_CANVAS_VIDEO_MODEL, isCanvasSeedance25VideoModel, isCanvasWan30VideoModel, normalizeCanvasVideoModel, VIDEO_MODEL_OPTIONS, type CanvasBlock } from "./canvasTypes";
+import { canvasSeedanceFiveModeVersion, DEFAULT_CANVAS_VIDEO_MODEL, isCanvasHappyWanVideoModel, isCanvasSeedance25VideoModel, isCanvasWan30VideoModel, normalizeCanvasVideoModel, VIDEO_MODEL_OPTIONS, type CanvasBlock } from "./canvasTypes";
 import { hasBlockingFormatIssues } from "@shared/promptFormatLayer";
 import { compileCanvasAudioBindings, assertCanvasAudioMasterCurrent, usesSeparateCanvasAudio } from "@shared/canvasAudioStudio";
 import { isLocalMediaPointer, resolveUrlForCloudSync } from "./manhuaLocalMediaStore";
@@ -95,6 +95,13 @@ import {
   clampWan30Duration,
   WAN30_REFERENCE_MAX,
 } from "@shared/wanWavespeedModels";
+import {
+  clampHappyWanDuration,
+  HAPPYWAN_REFERENCE_MAX,
+  normalizeHappyWanResolution,
+  normalizeHappyWanVideoModel,
+  type HappyWanVideoModel,
+} from "@shared/happyWanEvolinkModels";
 import {
   clampHappyHorseCanvasDuration,
   HAPPYHORSE_REFERENCE_MAX,
@@ -869,6 +876,7 @@ export function resolveManhuaCanvasVideoImageReferenceMax(videoModelRaw: unknown
   if (isCanvasHappyHorseVideoModel(videoModel)) return HAPPYHORSE_REFERENCE_MAX.image;
   if (isCanvasHailuoH3VideoModel(videoModel)) return HAILUO_REFERENCE_MAX.image;
   if (isCanvasWan30VideoModel(videoModel)) return WAN30_REFERENCE_MAX.image;
+  if (isCanvasHappyWanVideoModel(videoModel)) return HAPPYWAN_REFERENCE_MAX.image;
   if (videoModel === "seedance-2.6-flash") return COMPILER_ENGINE_LIMITS["seedance-2.6-flash"].references.image;
   if (isCanvasSeedance25VideoModel(videoModel)) return SEEDANCE_25_REFERENCE_MAX.image;
   return SEEDANCE_REFERENCE_MAX.image;
@@ -1451,6 +1459,11 @@ export function newWanSubmissionKey(blockId: string): string {
 
 /** Wan 请求体构建器:抽出为纯函数,让测试能断言真实 POST 载荷(三审 P0-1) */
 export type Wan30RequestInput = {
+  /**
+   * 出站引擎：缺省 Wan 3.0；HappyWan 标准 / Prime（2026-12-21）共用同一套多参考职责表与出站闸门，
+   * 只换编译档、时长 / 画质钳制、服务端入口（happyWanVideo）与 videoModel 字段。
+   */
+  videoModel?: "wan-3.0" | HappyWanVideoModel;
   prompt: string;
   images: string[];
   aspectRatio: "9:16" | "16:9";
@@ -1480,10 +1493,12 @@ export function prepareWan30Outbound(
   const videoUrls = Array.from(
     new Set((input.videoUrls || []).map((url) => String(url || "").trim()).filter(Boolean)),
   );
-  const duration = clampWan30Duration(input.duration);
+  const happyWan = normalizeHappyWanVideoModel(input.videoModel);
+  const engine = happyWan || "wan-3.0";
+  const duration = happyWan ? clampHappyWanDuration(input.duration) : clampWan30Duration(input.duration);
   const compile = tryCompileManhuaVideoPromptForOutbound({
     prompt: input.prompt,
-    engine: "wan-3.0",
+    engine,
     durationSec: duration,
     imageRefCount: images.length,
     videoRefCount: videoUrls.length,
@@ -1497,8 +1512,9 @@ export function prepareWan30Outbound(
     audioUrls,
     aspectRatio: input.aspectRatio,
     duration,
-    resolution: input.resolution || "720p",
+    resolution: happyWan ? normalizeHappyWanResolution(input.resolution) : input.resolution || "720p",
     generateAudio: true,
+    ...(happyWan ? { videoModel: happyWan } : {}),
     ...(Number(input.episodeIndex) > 0 ? { episodeIndex: Number(input.episodeIndex) } : {}),
     ...(Number(input.clipIndex) > 0 ? { clipIndex: Number(input.clipIndex) } : {}),
     ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
@@ -1507,7 +1523,7 @@ export function prepareWan30Outbound(
     ...(Number.isFinite(Number(input.seed)) ? { seed: Math.floor(Number(input.seed)) } : {}),
   };
   return {
-    engine: "wan-3.0",
+    engine,
     body,
     compile,
     durationSec: duration,
@@ -1550,18 +1566,23 @@ async function runWan30(
     /** 健康门等待结束、fetch 紧前的最终核对 */
     beforeSubmit?: OutboundSubmitGuard;
     preparedBody?: Record<string, unknown>;
+    /** HappyWan 标准 / Prime 走 happyWanVideo；缺省 Wan 3.0 */
+    videoModel?: "wan-3.0" | HappyWanVideoModel;
   },
 ): Promise<string> {
-  const wanUrl = withLongJobsFlyDirect("/api/jobs?op=wan30Video");
+  const happyWan = normalizeHappyWanVideoModel(opts?.videoModel);
+  const wanUrl = withLongJobsFlyDirect(happyWan ? "/api/jobs?op=happyWanVideo" : "/api/jobs?op=wan30Video");
   const probeOrigin = flyHealthProbeOriginForUrl(wanUrl);
   const images = imageUrls.map((u) => String(u || "").trim()).filter(Boolean);
-  if (!images.length) {
+  // HappyWan 收纯文生；Wan 3.0 仍要求至少一张参考图
+  if (!images.length && !happyWan) {
     throw new Error("长镜直出引擎成片需要至少一张参考图（请先出静帧或上传参考）");
   }
   // 载荷统一走 buildWan30RequestBody：提交键/seed 必须真实入 POST（三审 P0-1）。
   // 先构造好再进健康门，核对与 fetch 之间不留任何计算。
   const wanBody = opts?.preparedBody ?? buildWan30RequestBody({
     // Wan 无 Seedance 的 @图片N 硬绑定语法，提示词由调用方按 Wan 口径编译，不过 Seedance 渲染器
+    videoModel: happyWan || "wan-3.0",
     prompt,
     images,
     aspectRatio,
@@ -3100,6 +3121,8 @@ async function runCanvasBlockInner(
     const useHappyHorse = isCanvasHappyHorseVideoModel(videoModel);
     if (useHappyHorse && manhuaPilot?.intent === "pilot") throw new Error("当前生成档未接入试片审核，请先选择受支持的漫剧成片引擎");
     const useWan30 = isCanvasWan30VideoModel(videoModel);
+    // HappyWan 标准 / Prime：与 Wan 3.0 同一出站分支（多参考职责表），入口与计价按引擎分
+    const useHappyWan = isCanvasHappyWanVideoModel(videoModel);
     // 「2.5 那一类」：2.5 / 2.6 / 2.6 Flash 共用五模式分支；具体版本见下方 seedanceOpts.version
     const useSeedance25 = isCanvasSeedance25VideoModel(videoModel);
     // 逐段音轨守卫挪到段参考取舍之后：只有「本次真的会送母轨」才放行（见下方 segmentMasterEntry），
@@ -3108,7 +3131,7 @@ async function runCanvasBlockInner(
     const cuesNeedReferenceMode = hasEnabledCues && !useHailuoH3 && (!useSeedance25 || (block.seedance25WorkMode && block.seedance25WorkMode !== "reference_to_video"));
     // 母轨存在不等于当前引擎会发送音频；在任何付费准备器之前核对声音能力。
     const hasSegmentMaster = Boolean(isClip && block.manhuaSegmentRefs?.master && !runOptions?.pilotRun && block.seedance25WorkMode !== "video_extend");
-    const supportsAudioReferences = useSeedance25 || useWan30 || useHailuoH3 ||
+    const supportsAudioReferences = useSeedance25 || useWan30 || useHappyWan || useHailuoH3 ||
       ["seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini"].includes(videoModel);
     if ((hasEnabledCues || hasSegmentMaster) && !supportsAudioReferences) {
       throw new Error("当前生成档不支持声音参考，已采用的音轨或母轨不会被发送；请切换支持声音参考的生成档。本次未提交，原音频保留。");
@@ -3138,7 +3161,8 @@ async function runCanvasBlockInner(
       useSeedance25 ||
       useHailuoH3 ||
       useHappyHorse ||
-      useWan30
+      useWan30 ||
+      useHappyWan
     ) {
       // ~15s 一镜：下一段起幅必须吃上一段末 3–5s 帧，再叠本段静帧（配额≤6）
       const stillPool: string[] = [];
@@ -3519,7 +3543,7 @@ async function runCanvasBlockInner(
             : "已配置逐段音轨，请使用支持声音参考的多模态参考模式；不会静默忽略这些音轨",
         );
       }
-      if (useWan30) {
+      if (useWan30 || useHappyWan) {
         // Wan 3.0 公测:多图参考 + 可选对白参考音;30s 直出;排队时间较长。
         // 提示词按 Wan 口径编译:不用 Seedance 的 @图片N 绑定,改为按数组顺序的参考职责表(审查 P1)
         const wanImages = httpsImages.length ? httpsImages : ([seedStill].filter(Boolean) as string[]);
@@ -3561,6 +3585,7 @@ async function runCanvasBlockInner(
           .join("\n")
           .trim();
         const wanOpts = {
+          videoModel: useHappyWan ? (videoModel as HappyWanVideoModel) : ("wan-3.0" as const),
           videoUrls: wanVideoUrls,
           audioUrls: wanAudioUrls,
           duration: clipDurationRaw ?? 30,
@@ -3582,7 +3607,7 @@ async function runCanvasBlockInner(
           ...wanOpts,
           beforeSubmit: wanGuard, preparedBody: wanPrepared.body,
           onTaskId: (taskId) =>
-            deps.onVideoTaskCreated?.(block.id, { taskId, engine: "wan-3.0" }),
+            deps.onVideoTaskCreated?.(block.id, { taskId, engine: useHappyWan ? videoModel : "wan-3.0" }),
         });
       } else if (useHappyHorse) {
         const firstFrame = String(seedStill || "").trim();

@@ -44,6 +44,7 @@ import {
   resolveNearestUpstreamImageUrl,
   SPAWN_KIND_OPTIONS,
   TEXT_MODEL_OPTIONS,
+  isCanvasHappyWanVideoModel,
   isCanvasProductVideoModel,
   isCanvasSeedance25VideoModel,
   type CanvasBlock,
@@ -56,6 +57,7 @@ import { SEEDANCE_25_PAID_ONLY_LABEL_ZH } from "@shared/seedance25Access";
 import { normalizeSeedance25EvolinkMode } from "@shared/seedanceEvolinkModels";
 import { SEEDANCE_25_REFERENCE_MAX } from "@shared/seedanceOpenRouterModels";
 import { WAN30_REFERENCE_MAX } from "@shared/wanWavespeedModels";
+import { HAPPYWAN_REFERENCE_MAX } from "@shared/happyWanEvolinkModels";
 import {
   downgradeUnauthorizedSeedance25Blocks,
   filterCanvasVideoModelOptions,
@@ -74,6 +76,7 @@ import {
   resolveCanvasVideoResolution,
   resolveCanvasVideoResolutionForScope,
   canvasVideoClipCredits,
+  HAPPYWAN_REFERENCE_VIDEO_CREDITS_PER_SEC,
   normalizeCanvasVideoResolution,
 } from "@shared/canvasGenerationPricing";
 import { isCanvasUploadableFile, inferCanvasAssetKindFromFileName, takeFilesFromInput, uploadCanvasFilesParallel, uploadOneCanvasAsset, CANVAS_UPLOAD_CONCURRENCY } from "@/lib/canvasUpload";
@@ -174,6 +177,7 @@ export function resolveCanvasVideoReferencePickerLimit(videoModel: unknown): num
   if (normalized === "seedance-2.6-flash") return COMPILER_ENGINE_LIMITS["seedance-2.6-flash"].references.video;
   if (isSeedanceFiveModeVideoModel(normalized)) return SEEDANCE_25_REFERENCE_MAX.video;
   if (normalized === "wan-3.0") return WAN30_REFERENCE_MAX.video;
+  if (isCanvasHappyWanVideoModel(normalized)) return HAPPYWAN_REFERENCE_MAX.video;
   return null;
 }
 
@@ -213,6 +217,9 @@ type CanvasWanVideoReferencePickerProps = {
   uploadedAssets: readonly CanvasUploadedAsset[];
   selectedUrls: readonly string[];
   onChange: (urls: string[]) => void;
+  /** 引擎参考视频上限；缺省按长镜直出引擎 */
+  maxVideoRefs?: number;
+  engine?: string;
 };
 
 /** Wan 独立入口：不要求用户先切 Seedance 留下隐形选择。 */
@@ -220,8 +227,10 @@ export function CanvasWanVideoReferencePicker({
   uploadedAssets,
   selectedUrls,
   onChange,
+  maxVideoRefs,
+  engine = "wan-3.0",
 }: CanvasWanVideoReferencePickerProps) {
-  const max = WAN30_REFERENCE_MAX.video;
+  const max = maxVideoRefs ?? WAN30_REFERENCE_MAX.video;
   const selected = Array.from(
     new Set(
       selectedUrls
@@ -242,7 +251,7 @@ export function CanvasWanVideoReferencePicker({
   return (
     <div
       className="space-y-2 rounded-lg border border-cyan-300/20 bg-cyan-500/[0.05] px-2 py-2"
-      data-engine="wan-3.0"
+      data-engine={engine}
       data-max-video-refs={max}
     >
       <div className="flex items-center justify-between gap-2 text-[10px]">
@@ -3007,7 +3016,7 @@ export default function FreeformCanvas({
                                     videoModel: m.id,
                                     isEpisodeSegment: Number(block.episodeIndex) > 0,
                                     resolution:
-                                      m.id === "seedance-2.0" || m.id === "seedance-2.6" || m.id === "seedance-2.6-flash"
+                                      m.id === "seedance-2.0" || m.id === "seedance-2.6" || m.id === "seedance-2.6-flash" || isCanvasHappyWanVideoModel(m.id)
                                         ? normalizeCanvasVideoResolution(block.videoResolution)
                                         : undefined,
                                     durationSec:
@@ -3036,6 +3045,8 @@ export default function FreeformCanvas({
                                       ? "首帧图生引擎：首帧图生，最长 15s；挂 2–9 张参考图自动切多图参考模式（提示词用 character1/character2 指代各图角色）"
                                       : block.videoModel === "wan-3.0"
                                         ? "多图参考 + 参考音频，可直出约 30s；排队时间较长，适合不赶时间的镜头"
+                                        : block.videoModel === "happywan-1.0" || block.videoModel === "happywan-1.0-prime"
+                                        ? `全能参考引擎（${block.videoModel === "happywan-1.0-prime" ? "高阶" : "标准"}）：多图 / 视频 / 音频参考，最长约 30s，可选 720p / 1080p；带参考视频（含上一段承接片）每秒参考另加 ${HAPPYWAN_REFERENCE_VIDEO_CREDITS_PER_SEC[block.videoModel][normalizeCanvasVideoResolution(block.videoResolution) === "1080p" ? "1080p" : "720p"]} 积分，按实测时长计；正式会员可用`
                                         : "Seedance 2.0 fast：多图参考 + 运镜/动作/对白，更快更省，最长约 15s"}
                           </div>
                           {/* 只展示当前模型已接通且与计价一致的画质 */}
@@ -3693,8 +3704,10 @@ export default function FreeformCanvas({
                               ) : null}
                             </div>
                           ) : null}
-                          {block.videoModel === "wan-3.0" ? (
+                          {block.videoModel === "wan-3.0" || isCanvasHappyWanVideoModel(block.videoModel) ? (
                             <CanvasWanVideoReferencePicker
+                              engine={block.videoModel}
+                              maxVideoRefs={resolveCanvasVideoReferencePickerLimit(block.videoModel) ?? undefined}
                               uploadedAssets={block.uploadedAssets || []}
                               selectedUrls={block.seedance25RefVideoUrls || []}
                               onChange={(urls) =>

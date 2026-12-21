@@ -19,6 +19,7 @@ import {
   type ManhuaFinalVersionIdentity,
 } from "@shared/manhuaFinalPostProd";
 import { normalizeSeedance25EvolinkMode } from "@shared/seedanceEvolinkModels";
+import { normalizeHappyWanVideoModel } from "@shared/happyWanEvolinkModels";
 import {
   isSeedanceFiveModeVideoModel,
   seedanceFiveModeVersionForVideoModel,
@@ -83,7 +84,11 @@ export type CanvasVideoModel =
   /** Happy Horse 1.1 · OpenRouter alibaba/happyhorse-1.1（≤15s） */
   | "happyhorse-1.1"
   /** Wan 3.0 · 三通道路由（0825 转正式版；可直出 30s；排队时间较长） */
-  | "wan-3.0";
+  | "wan-3.0"
+  /** HappyWan 1.0 标准 · EvoLink（2–30s，720p / 1080p；站长 2026-12-21）；前台叫「全能参考引擎（标准）」 */
+  | "happywan-1.0"
+  /** HappyWan 1.0 Prime · EvoLink（2–30s，720p / 1080p）；前台叫「全能参考引擎（高阶）」 */
+  | "happywan-1.0-prime";
 /** 文生图 vs 改图（EvoLink image_urls edit） */
 export type CanvasImageMode = "generate" | "edit";
 
@@ -406,6 +411,8 @@ export const VIDEO_MODEL_OPTIONS: Array<{ id: CanvasVideoModel; label: string }>
   { id: "minimax-hailuo-3", label: "2K 多图参考引擎" },
   { id: "happyhorse-1.1", label: "首帧图生引擎" },
   { id: "wan-3.0", label: "长镜直出引擎（直出30s · 排队时间较长）" },
+  { id: "happywan-1.0", label: "全能参考引擎（标准）" },
+  { id: "happywan-1.0-prime", label: "全能参考引擎（高阶）" },
 ];
 
 /**
@@ -469,6 +476,8 @@ export function normalizeCanvasVideoModel(raw: unknown): CanvasVideoModel {
   if (key === "wan-3.0" || key === "wan3.0" || key === "wan30" || key === "alibaba/wan-3.0") {
     return "wan-3.0";
   }
+  const happyWan = normalizeHappyWanVideoModel(key);
+  if (happyWan) return happyWan;
   if (key === "seedance-2.0-mini" || key === "2.0-mini" || key === "mini") {
     return "seedance-2.0-mini";
   }
@@ -511,8 +520,18 @@ export function isCanvasProductVideoModel(
     videoModel === "seedance-2.6-flash" ||
     videoModel === "minimax-hailuo-3" ||
     videoModel === "happyhorse-1.1" ||
-    videoModel === "wan-3.0"
+    videoModel === "wan-3.0" ||
+    videoModel === "happywan-1.0" ||
+    videoModel === "happywan-1.0-prime"
   );
+}
+
+/** HappyWan 标准 / Prime（站长 2026-12-21 接入）：出站与 Wan 同口径（多参考 + 自然语言职责表），走 happyWanVideo */
+export function isCanvasHappyWanVideoModel(
+  videoModel: string | null | undefined,
+): boolean {
+  const key = String(videoModel || "").trim();
+  return key === "happywan-1.0" || key === "happywan-1.0-prime";
 }
 
 export function isCanvasWan30VideoModel(

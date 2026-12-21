@@ -6,7 +6,10 @@ const mocks = vi.hoisted(() => ({
   source: vi.fn(), sign: vi.fn(), object: vi.fn(), analyze: vi.fn(), find: vi.fn(), deduct: vi.fn(), refund: vi.fn(),
 }));
 vi.mock("../credits", () => ({ getUserPlan: mocks.plan, deductCreditsAmount: mocks.deduct, refundChargeByKey: mocks.refund }));
-vi.mock("./manhuaWorldTask", () => ({ createManhuaWorldTask: mocks.create, retryManhuaWorldTask: mocks.retry, getManhuaWorldTask: mocks.get, listManhuaWorldTasks: mocks.list, deleteManhuaWorldTask: mocks.remove, findExistingManhuaWorldImageTask: mocks.find }));
+vi.mock("./manhuaWorldTask", () => ({ createManhuaWorldTask: mocks.create, retryManhuaWorldTask: mocks.retry, getManhuaWorldTask: mocks.get, listManhuaWorldTasks: mocks.list, deleteManhuaWorldTask: mocks.remove, findExistingManhuaWorldImageTask: mocks.find,
+  planManhuaWorldTask: (input: { model: string }) => ({ taskId: "mw_plan_probe_0000000000000", model: input.model, provider: "marble" }),
+  readExistingManhuaWorldTask: async () => null,
+  readManhuaWorldRetryBillingPlan: async () => ({ nextTaskId: "mw_retry_probe_000000000000", status: "failed", model: "marble-1.1", provider: "marble" }) }));
 vi.mock("./postProdMediaSource", () => ({ resolveRegisteredPostProdMediaSource: mocks.source }));
 vi.mock("./gcs", () => ({ signGsUriV4ReadUrl: mocks.sign }));
 vi.mock("./manhua3dTask", () => ({
@@ -43,7 +46,7 @@ it("免费与普通付费会员的三个生成入口均在素材签名和任务�
 it("两种内部角色三个入口仍沿原归属和任务链，会员查询不参与", async () => {
   for (const role of ["admin", "supervisor"]) {
     const caller = manhuaWorldRouter.createCaller(ctx(role));
-    expect((await caller.sceneAccess()).canGenerate).toBe(true);
+    expect(await caller.sceneAccess()).toMatchObject({ canGenerate: true, chargeEnabled: false });
     await caller.submit(submit); await caller.retry({ taskId: task.taskId });
     await imageWorldRouter.createCaller(ctx(role)).world(world);
   }

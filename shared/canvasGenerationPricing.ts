@@ -19,6 +19,8 @@
  * @see https://openrouter.ai/alibaba/happyhorse-1.1
  */
 
+import { normalizeHappyWanVideoModel, type HappyWanVideoModel } from "./happyWanEvolinkModels.js";
+
 /**
  * 画布出图（关键静帧 / 封面 / 设定图，GPT-image-2）：54 积分/张。
  * 上游高质竖屏一张约 $0.19 ≈ 21 积分成本，毛利率约 61%。
@@ -185,6 +187,9 @@ const CANVAS_VIDEO_RESOLUTIONS_BY_MODEL: Readonly<
   "seedance-2.6-flash": ["720p", "1080p"],
   "wan-3.0": ["720p"],
   "minimax-hailuo-3": ["720p", "2K"],
+  /** 站长 2026-12-21：HappyWan 标准 / Prime 只开 720p 与 1080p（上游另有 480p，不卖） */
+  "happywan-1.0": ["720p", "1080p"],
+  "happywan-1.0-prime": ["720p", "1080p"],
 };
 
 /** 引擎别名 → 上表的键；与 canvasTypes / manhuaSeedanceLayout 的写法对齐 */
@@ -203,6 +208,8 @@ function canvasVideoModelPricingKey(videoModel?: string | null): string {
     return "wan-3.0";
   }
   if (k === "2.0") return "seedance-2.0";
+  const happyWan = normalizeHappyWanVideoModel(k);
+  if (happyWan) return happyWan;
   return k;
 }
 
@@ -314,10 +321,16 @@ export type CanvasVideoPricingInput = {
    */
   videoModel?: string | null;
   /**
-   * 代码动画（墨韵）制作沿用 2.5 旧价（118 / 240），不随画布 2.5 降价：
-   * 它的授权清单把每镜积分写进指纹，改价会让在途授权对不上。只该由那条线传 true。
+   * 取 2.5 降价前的旧价（118 / 240）。站长 2026-12-21 裁定代码动画（墨韵）新任务也降到 98 / 196，
+   * 此开关只留给代码动画「降价前已写进 manifest 的在途镜头」：其授权指纹含每镜积分，照旧价结算才对得上、不重扣少扣
+   * （判定见 server/services/codeMotionProductionVideo.ts codeMotionShotUsesLegacy25Price）。其他线不得传。
    */
   freezeSeedance25LegacyPrice?: boolean;
+  /**
+   * 参考视频总秒数（仅 HappyWan 计价用：上游按输入视频秒 + 输出秒计费）。
+   * 服务端扣费前实测；读不到时长必须拒单，不得按 0 秒算。
+   */
+  referenceVideoSec?: number | null;
 };
 
 /** 高于 720p 的画质加价表 */
@@ -398,6 +411,100 @@ export function isSeedance26PricedVideoModel(videoModel?: string | null): boolea
 }
 
 /**
+ * HappyWan 1.0 标准 / Prime（站长 2026-12-21 裁定接入，价按约七成毛利；数字不得改）。
+ *
+ * 换算同上：1 积分 ≈ $0.0903。成本取 EvoLink 站长帐号费率（本机知识库 2026-12-20 入库；
+ * get_model 2026-12-21 复核：标准 480p 起价 $0.043/s、Prime $0.061/s，720p / 1080p 依次 ×2 / ×4）。
+ *
+ * | 引擎 | 档 | 上游费率 | 成本（积分） | 售价 | 毛利 |
+ * |---|---|---|---|---|---|
+ * | 标准 | 单段 ≤15s 720p | $0.085/s × 15 = $1.275 | ≈14.1 | 47 | ≈70% |
+ * | 标准 | 加长 ≤30s 720p | $2.55 | ≈28.2 | 94 | ≈70% |
+ * | 标准 | 单段 1080p | $0.170/s × 15 = $2.55 | ≈28.2 | 94 | ≈70% |
+ * | 标准 | 加长 1080p | $5.10 | ≈56.5 | 188 | ≈70% |
+ * | Prime | 单段 720p | $0.126/s × 15 = $1.89 | ≈20.9 | 70 | ≈70% |
+ * | Prime | 加长 720p | $3.78 | ≈41.9 | 140 | ≈70% |
+ * | Prime | 单段 1080p | $0.252/s × 15 = $3.78 | ≈41.9 | 140 | ≈70% |
+ * | Prime | 加长 1080p | $7.56 | ≈83.7 | 279 | ≈70% |
+ *
+ * 漫剧整集段 = 该画质加长价（比照 2.6 口径；段长约 30 秒）：标准 94 / 188，Prime 140 / 279。
+ * 产品时长封顶 30 秒（上游可到 45，45 秒档未定价不卖）。
+ * 带参考视频时上游按「输入视频秒数 + 输出秒数」同一单价计费：售价另按参考视频总秒数加价，
+ * 见 `HAPPYWAN_REFERENCE_VIDEO_CREDITS_PER_SEC`（站长口径：给了目标毛利由代理定价，维持约 70%）。
+ */
+export const HAPPYWAN_PRICES: Readonly<
+  Record<
+    HappyWanVideoModel,
+    {
+      clip: Partial<Record<CanvasVideoResolution, number>>;
+      long: Partial<Record<CanvasVideoResolution, number>>;
+      episodeSegment: Partial<Record<CanvasVideoResolution, number>>;
+    }
+  >
+> = {
+  "happywan-1.0": {
+    clip: { "720p": 47, "1080p": 94 },
+    long: { "720p": 94, "1080p": 188 },
+    episodeSegment: { "720p": 94, "1080p": 188 },
+  },
+  "happywan-1.0-prime": {
+    clip: { "720p": 70, "1080p": 140 },
+    long: { "720p": 140, "1080p": 279 },
+    episodeSegment: { "720p": 140, "1080p": 279 },
+  },
+};
+
+/** HappyWan 上游每秒成本（美元，EvoLink 站长帐号费率；输入视频秒与输出秒同价） */
+export const HAPPYWAN_COST_USD_PER_SEC: Readonly<
+  Record<HappyWanVideoModel, Readonly<Record<"720p" | "1080p", number>>>
+> = {
+  "happywan-1.0": { "720p": 0.085, "1080p": 0.17 },
+  "happywan-1.0-prime": { "720p": 0.126, "1080p": 0.252 },
+};
+/** 站内 1 积分零售价值（美元）与参考视频加价的目标毛利 */
+export const CANVAS_CREDIT_RETAIL_USD = 0.0903;
+export const HAPPYWAN_REFERENCE_VIDEO_TARGET_MARGIN = 0.7;
+
+/**
+ * HappyWan 参考视频加价：每 1 秒参考视频加收的积分 = 该档每秒成本 ÷ 0.3 ÷ 0.0903，向上取整。
+ * 结果：标准 720p 4 / 1080p 7；Prime 720p 5 / 1080p 10（积分 / 参考秒）。
+ * 最坏情形（45 秒参考 + 30 秒成片）各档毛利仍 ≥ 69%（见 happyWanPricing.test）。
+ */
+export const HAPPYWAN_REFERENCE_VIDEO_CREDITS_PER_SEC: Readonly<
+  Record<HappyWanVideoModel, Readonly<Record<"720p" | "1080p", number>>>
+> = Object.fromEntries(
+  (Object.keys(HAPPYWAN_COST_USD_PER_SEC) as HappyWanVideoModel[]).map((model) => [
+    model,
+    Object.fromEntries(
+      (["720p", "1080p"] as const).map((res) => [
+        res,
+        Math.ceil(
+          HAPPYWAN_COST_USD_PER_SEC[model][res] /
+            (1 - HAPPYWAN_REFERENCE_VIDEO_TARGET_MARGIN) /
+            CANVAS_CREDIT_RETAIL_USD -
+            1e-9,
+        ),
+      ]),
+    ),
+  ]),
+) as Record<HappyWanVideoModel, Record<"720p" | "1080p", number>>;
+
+/** HappyWan 参考视频加价（积分）：秒数向上取整；无参考视频为 0 */
+export function happyWanReferenceVideoSurchargeCredits(input: {
+  videoModel?: string | null;
+  resolution?: string | null;
+  referenceVideoSec?: number | null;
+}): number {
+  const model = normalizeHappyWanVideoModel(input.videoModel);
+  if (!model) return 0;
+  const sec = Number(input.referenceVideoSec);
+  if (!Number.isFinite(sec) || sec <= 0) return 0;
+  const res = resolveCanvasVideoResolution(model, input.resolution);
+  const perSec = HAPPYWAN_REFERENCE_VIDEO_CREDITS_PER_SEC[model][res === "1080p" ? "1080p" : "720p"];
+  return Math.ceil(sec - 1e-9) * perSec;
+}
+
+/**
  * 一次成片请求应扣的积分。
  *
  * 漫剧分段走整集折算价（172）；自由画布单段按时长分档，15 秒内再按画质分四价。
@@ -429,6 +536,28 @@ export function canvasVideoClipCredits(input: CanvasVideoPricingInput): number {
     const price = (isLong ? table.long : table.clip)[res];
     if (price == null) throw new Error(`成片引擎 ${fiveModeKey} 没有 ${res} 的定价`);
     return price;
+  }
+  // HappyWan 标准 / Prime：按引擎单独取价（见 HAPPYWAN_PRICES）
+  const happyWanKey = normalizeHappyWanVideoModel(input.videoModel);
+  if (happyWanKey) {
+    const table = HAPPYWAN_PRICES[happyWanKey];
+    const res = resolveCanvasVideoResolution(happyWanKey, input.resolution);
+    // 参考视频按输入秒数另计（上游输入秒与输出秒同价）
+    const surcharge = happyWanReferenceVideoSurchargeCredits({
+      videoModel: happyWanKey,
+      resolution: res,
+      referenceVideoSec: input.referenceVideoSec,
+    });
+    if (input.isEpisodeSegment) {
+      const segPrice = table.episodeSegment[res] ?? table.episodeSegment["720p"];
+      if (segPrice == null) throw new Error(`成片引擎 ${happyWanKey} 没有漫剧段定价`);
+      return segPrice + surcharge;
+    }
+    const sec = Number(input.durationSec);
+    const isLong = Number.isFinite(sec) && sec > CANVAS_VIDEO_LONG_CLIP_THRESHOLD_SEC;
+    const price = (isLong ? table.long : table.clip)[res];
+    if (price == null) throw new Error(`成片引擎 ${happyWanKey} 没有 ${res} 的定价`);
+    return price + surcharge;
   }
   if (input.isEpisodeSegment) return MANHUA_EPISODE_CREDITS_PER_SEGMENT;
   // 按引擎钳制后再取价：上游出不来的档不能收钱

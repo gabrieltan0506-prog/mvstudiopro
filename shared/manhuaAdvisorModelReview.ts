@@ -3,10 +3,11 @@ import { resolveManhuaCreativeAdvisorEngineFacts, type ManhuaCreativeAdvisorCont
 import { canvasVideoResolutionsForModel, resolveCanvasVideoResolution } from "./canvasGenerationPricing.js";
 import { HAILUO_OPENROUTER_DURATION_CHOICES, HAILUO_OPENROUTER_ASPECT_RATIOS, normalizeHailuoOpenRouterResolution } from "./hailuoOpenRouterModels.js";
 import { WAN30_ASPECT_RATIOS, WAN30_REFERENCE_AUDIO_TOTAL_SEC_MAX } from "./wanWavespeedModels.js";
+import { HAPPYWAN_ASPECT_RATIOS, HAPPYWAN_PROMPT_MAX_CHARS, HAPPYWAN_REFERENCE_MAX, HAPPYWAN_REFERENCE_TOTAL_SEC_MAX, isHappyWanVideoModel } from "./happyWanEvolinkModels.js";
 import { tryCompileManhuaVideoPromptForOutbound } from "./manhuaOutboundPrompt.js";
 import { parseManhuaClipTargetDurationSec } from "./manhuaScriptWorkbench.js";
 
-export const ADVISOR_REVIEW_MODEL_IDS = ["seedance-2.0-mini", "seedance-2.0", "seedance-2.0-fast", "seedance-2.5", "seedance-2.6", "seedance-2.6-flash", "minimax-hailuo-3", "wan-3.0"] as const;
+export const ADVISOR_REVIEW_MODEL_IDS = ["seedance-2.0-mini", "seedance-2.0", "seedance-2.0-fast", "seedance-2.5", "seedance-2.6", "seedance-2.6-flash", "minimax-hailuo-3", "wan-3.0", "happywan-1.0", "happywan-1.0-prime"] as const;
 
 /** 文本中的明确冲突候选；不是画面结论，也不产生生成门禁。 */
 export function findAdvisorPromptContradictions(prompt: string) {
@@ -47,7 +48,33 @@ export function advisorModelContract(model: string) {
   const facts = resolveManhuaCreativeAdvisorEngineFacts(model);
   if (!facts.recognized) return facts;
   const h3 = facts.dialect === "h3";
-  const wan = facts.dialect === "wan";
+  const happyWan = isHappyWanVideoModel(facts.engineId);
+  const wan = facts.dialect === "wan" && !happyWan;
+  if (happyWan) {
+    return {
+      ...facts,
+      productResolutions: canvasVideoResolutionsForModel(facts.engineId),
+      parameterFields: {
+        model: "由用户选用模型决定，不自动换模型；纯文字走文生，带任何参考素材走多模态参考",
+        prompt: "工厂系统稿或用户保存全文，提交时自动适配方言",
+        duration: "产品2–30整数秒（上游可到45秒但未开放）；-1智能时长不是产品默认",
+        resolution: "产品只开720p/1080p，在计费前归一，网关字段quality",
+        aspectRatio: "adaptive/16:9/9:16/1:1/4:3/3:4/21:9；画布按节点画幅送出",
+        imageReferences: "按实际出站数组顺序，不用存稿快照冒充素材",
+        videoReferences: "按实际出站数组顺序；参考视频按输入秒数另行计上游成本",
+        audioReferences: "按实际数组绑定唯一声音职责，不能静默丢弃；不保证实际口型或音色已验",
+        generateAudio: "默认保留；不因顾问改稿擅自关闭",
+        optionalParameters: "文档无seed字段，不发送；output_format固定mp4",
+      },
+      productAspectRatios: HAPPYWAN_ASPECT_RATIOS,
+      productDurationChoices: null,
+      providerPromptMaxChars: HAPPYWAN_PROMPT_MAX_CHARS,
+      referenceInputZh: `图片≤${HAPPYWAN_REFERENCE_MAX.image}；视频≤${HAPPYWAN_REFERENCE_MAX.video}、合计≤${HAPPYWAN_REFERENCE_TOTAL_SEC_MAX.video}秒；音频≤${HAPPYWAN_REFERENCE_MAX.audio}、合计≤${HAPPYWAN_REFERENCE_TOTAL_SEC_MAX.audio}秒。实际参考可用性与时长须另核。`,
+      submissionZh: "创建仅一次，保存任务ID后查同一ID；回执未知不重交，不因顾问建议自动生成或重试。积分与退款按正式确认和任务回执核对，不能猜费用或保证画面质量。",
+      callContractZh: "网关字段model/prompt/duration/quality/aspect_ratio/generate_audio/output_format与独立image_urls/video_urls/audio_urls；提示词按Image N/Video N/Audio N（或图N/视频N/音频N）引用，各类分别从1编号；不使用Seedance的@标签与音频四标记。",
+      automaticPromptZh: "系统稿自动把Seedance引用和对白标记转为本模型自然语言；不要求用户从零手写或手工换标记。",
+    };
+  }
   return {
     ...facts,
     productResolutions: canvasVideoResolutionsForModel(facts.engineId),

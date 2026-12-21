@@ -6,7 +6,10 @@ import { USAGE_LIMITS } from "../_core/usageLimits";
 import { resolveRegisteredPostProdMediaSource } from "../services/postProdMediaSource";
 import { signGsUriV4ReadUrl } from "../services/gcs";
 import { submitPaidManhua3dTask } from "../services/manhua3dBilling";
-import { createManhuaWorldTask, findExistingManhuaWorldImageTask } from "../services/manhuaWorldTask";
+import { findExistingManhuaWorldImageTask } from "../services/manhuaWorldTask";
+import { submitManhuaWorldForUser } from "../services/manhuaWorldSubmit";
+import { resolveManhuaWorldSubmitModel } from "../services/manhuaWorldProvider";
+import { MANHUA_WORLD_IMAGE_MODEL_ENUM } from "../../shared/imageWorld";
 import {
   imageWorldPlanSchema,
   imageWorldEmptyPrompt,
@@ -21,7 +24,7 @@ const worldInput = z.object({
   sourceUri: source,
   name: z.string().min(1).max(120),
   plan: imageWorldPlanSchema,
-  model: z.enum(["marble-1.1", "marble-1.0-draft"]),
+  model: z.enum(MANHUA_WORLD_IMAGE_MODEL_ENUM),
 }).strict();
 async function ownedCanonicalSource(userId: number, uri: string) {
   const canonical = await resolveRegisteredPostProdMediaSource({
@@ -111,7 +114,7 @@ export const imageWorldRouter = router({
         userId: ctx.user.id,
         sceneRef: input.sceneRef,
         sourceVersion: canonical,
-        model: input.model,
+        model: resolveManhuaWorldSubmitModel(input.model, ctx.user),
         prompt: { type: "image", isPano: "auto", textPrompt: imageWorldEmptyPrompt(input.plan) },
       });
     }),
@@ -121,8 +124,7 @@ export const imageWorldRouter = router({
       await assertPaidSceneGenerationAccess(ctx.user);
       const image = await ownedSource(ctx.user.id, input.sourceUri);
       try {
-        return await createManhuaWorldTask({
-          userId: ctx.user.id,
+        return await submitManhuaWorldForUser(ctx.user, {
           sceneRef: input.sceneRef,
           sourceVersion: image.canonical,
           sourceImageUrl: image.url,
@@ -136,6 +138,7 @@ export const imageWorldRouter = router({
           },
         });
       } catch (e) {
+        if (e instanceof TRPCError) throw e;
         return mapManhuaWorldTaskError(e);
       }
     }),

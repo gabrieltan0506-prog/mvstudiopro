@@ -2025,10 +2025,20 @@ function OmniCanvasWorkspace() {
         return;
       }
       const isRetry = currentModel3d?.status === "failed";
+      // 重试价按原任务实际模式（单图 / 多视角·精细几何）由服务端报价，确认框只显示这一个数（真源 shared/manhua3dPricing）
+      let retryCredits = 0;
+      if (isRetry) {
+        try {
+          retryCredits = (await trpcUtils.manhua3d.retryQuote.fetch({ taskId: currentModel3d.taskId })).credits;
+        } catch {
+          toast.error("本次重试所需积分读取失败，未提交建模，请稍后再试");
+          return;
+        }
+      }
       if (
         !window.confirm(
           isRetry
-            ? `将重新建立当前人物的 3D 参考。重试会调用外部生成服务并产生实际调用成本，本次扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分（多视角任务重试扣 ${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分；管理者免扣），明确失败自动退回；原人物图不会被替换。确认继续？`
+            ? `将重新建立当前人物的 3D 参考。重试会调用外部生成服务并产生实际调用成本，本次扣 ${retryCredits} 积分（管理者免扣），明确失败自动退回；原人物图不会被替换。确认继续？`
             : `将以当前人物正面图建立可旋转的 3D 参考。此操作会调用外部生成服务并产生实际调用成本，本次扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分（管理者免扣），明确失败自动退回；3D 不会成为默认出片门禁。确认继续？`,
         )
       ) {
@@ -2390,7 +2400,7 @@ function OmniCanvasWorkspace() {
       }
       if (
         !window.confirm(
-          `将用「${ref.labelZh || "这张场景图"}」生成可旋转的 3D 场景，预计约 1–5 分钟。此操作会产生实际生成费用；原场景图会保留。确认继续？`,
+          `将用「${ref.labelZh || "这张场景图"}」生成可旋转的 3D 场景，预计数分钟至半小时（视空间品质而定）。此操作会产生实际生成费用；原场景图会保留。确认继续？`,
         )
       ) {
         return;

@@ -1,15 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { DEPTH_PANO_MAX_WIDTH, DEPTH_PANO_UPLOAD_ENCODING } from "../../shared/manhuaLayoutDepthPano.js";
+import { MANHUA_WORLD_3D_MODEL_ENUM } from "../../shared/manhuaWorld3d.js";
+import { resolveManhuaWorldProvider } from "../services/manhuaWorldProvider.js";
+import { retryManhuaWorldForUser, submitManhuaWorldForUser } from "../services/manhuaWorldSubmit.js";
+import { isManhuaWorldChargeEnabled } from "../services/manhuaWorldBilling.js";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc.js";
 import { assertPaidSceneGenerationAccess, getPaidSceneAccess } from "../services/paidSceneAccess";
-import {
-  createManhuaWorldTask,
-  deleteManhuaWorldTask,
-  getManhuaWorldTask,
-  listManhuaWorldTasks,
-  retryManhuaWorldTask,
-} from "../services/manhuaWorldTask.js";
+import { deleteManhuaWorldTask, getManhuaWorldTask, listManhuaWorldTasks } from "../services/manhuaWorldTask.js";
 
 const httpsUrl = z
   .string()
@@ -17,7 +15,8 @@ const httpsUrl = z
   .max(4_096)
   .refine((value) => /^https:\/\//i.test(value), "场景图必须使用 HTTPS 地址");
 
-const modelSchema = z.enum(["marble-1.1-plus", "marble-1.1", "marble-1.0", "marble-1.0-draft"]);
+/** 旧前端送 Marble 档、新前端送 Atlas 档都收；实际上游由服务端开关决定（manhuaWorldProvider） */
+const modelSchema = z.enum(MANHUA_WORLD_3D_MODEL_ENUM);
 
 const promptSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), textPrompt: z.string().trim().min(2).max(2_000) }),
@@ -64,6 +63,12 @@ export function mapManhuaWorldTaskError(error: unknown): never {
   if (message === "manhua_world_delete_busy") {
     throw new TRPCError({ code: "CONFLICT", message: "任务还在进行中，等它结束再删" });
   }
+  if (message === "manhua_world_layout_unavailable") {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "按布局生成全景暂停服务，请改用场景参考图直接生成 3D 世界" });
+  }
+  if (message.startsWith("invalid_manhua_world_depth_meta:")) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "深度全景参数不合格，未提交生成" });
+  }
   if (message === "invalid_manhua_world_task_input") {
     throw new TRPCError({ code: "BAD_REQUEST", message: "3D 世界参数无效：需要场景图 https、稳定版本与非空提示" });
   }
@@ -71,8 +76,14 @@ export function mapManhuaWorldTaskError(error: unknown): never {
 }
 
 export const manhuaWorldRouter = router({
-  sceneAccess: protectedProcedure.query(({ ctx }) => getPaidSceneAccess(ctx.user)),
-  /** 场景参考图 → Marble 世界（扣上游 credits，价按模型档；同人同图同模型同提示词幂等） */
+  /** chargeEnabled：Atlas 世界是否扣积分（前台据此显示价格；管理员 / 监管照样免扣） */
+  sceneAccess: protectedProcedure.query(async ({ ctx }) => ({ ...(await getPaidSceneAccess(ctx.user)), chargeEnabled: isManhuaWorldChargeEnabled() })),
+  /** 前台按此决定是否显示「按布局生成」与长任务提示（不回供应商名） */
+  options: protectedProcedure.query(() => {
+    const longRunning = resolveManhuaWorldProvider() === "atlas";
+    return { layoutAvailable: !longRunning, longRunning };
+  }),
+  /** 场景参考图 → 3D 世界（上游由开关决定；Atlas 档按 MANHUA_WORLD_CHARGE_ENABLED 扣积分；同人同图同模型同提示词幂等） */
   submit: protectedProcedure
     .input(
       z.object({
@@ -81,22 +92,23 @@ export const manhuaWorldRouter = router({
         sourceImageUrl: httpsUrl,
         sourceImageGcsUri: z.string().trim().regex(/^gs:\/\//).max(4_096).optional(),
         displayName: z.string().trim().min(1).max(120),
-        model: modelSchema.default("marble-1.1"),
+        model: modelSchema.default("atlas-refined"),
         prompt: promptSchema,
       }),
     )
     .mutation(async ({ ctx, input }) => {
       await assertPaidSceneGenerationAccess(ctx.user);
       try {
-        return await createManhuaWorldTask({ userId: ctx.user.id, ...input });
+        return await submitManhuaWorldForUser(ctx.user, input);
       } catch (error) {
+        if (error instanceof TRPCError) throw error;
         return mapManhuaWorldTaskError(error);
       }
     }),
   retry: protectedProcedure.input(z.object({ taskId: z.string().trim().min(8).max(100) })).mutation(async ({ ctx, input }) => {
     await assertPaidSceneGenerationAccess(ctx.user);
     try {
-      const task = await retryManhuaWorldTask(input.taskId, ctx.user.id);
+      const task = await retryManhuaWorldForUser(ctx.user, input.taskId);
       if (!task) throw new TRPCError({ code: "NOT_FOUND", message: "3D 世界任务不存在" });
       return task;
     } catch (error) {

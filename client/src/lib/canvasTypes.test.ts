@@ -40,6 +40,8 @@ describe("canvas spawn + defaults", () => {
       "minimax-hailuo-3",
       "happyhorse-1.1",
       "wan-3.0",
+      "happywan-1.0",
+      "happywan-1.0-prime",
     ]);
     expect(VIDEO_MODEL_OPTIONS.map((m) => m.label)).toEqual([
       "Seedance 2.0 mini（草稿档）",
@@ -51,10 +53,14 @@ describe("canvas spawn + defaults", () => {
       "2K 多图参考引擎",
       "首帧图生引擎",
       "长镜直出引擎（直出30s · 排队时间较长）",
+      "全能参考引擎（标准）",
+      "全能参考引擎（高阶）",
     ]);
     expect(normalizeCanvasVideoModel("alibaba/happyhorse-1.1")).toBe("happyhorse-1.1");
     expect(normalizeCanvasVideoModel("happy-horse")).toBe("happyhorse-1.1");
     expect(normalizeCanvasVideoModel("alibaba/wan-3.0")).toBe("wan-3.0");
+    expect(normalizeCanvasVideoModel("happywan")).toBe("happywan-1.0");
+    expect(normalizeCanvasVideoModel("HappyWan-Prime")).toBe("happywan-1.0-prime");
     expect(normalizeCanvasVideoModel("wan30")).toBe("wan-3.0");
   });
 

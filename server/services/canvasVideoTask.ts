@@ -66,6 +66,8 @@ import {
 import type { WavespeedUpscaleTarget } from "../../shared/wavespeedVideoUpscaleModels.js";
 import { pollWavespeedWanOnce } from "./wavespeedWanVideo.js";
 import { submitWan30ViaChannels } from "./wan30Channels.js";
+import { buildEvolinkHappyWanRequestBody, submitEvolinkHappyWanVideo } from "./evolinkHappyWanVideo.js";
+import { canvasVideoEvidencePrefix, runWithCanvasVideoEvidence } from "./canvasVideoUpstreamEvidence.js";
 import { submitHappyHorseViaChannels } from "./happyHorseChannels.js";
 import {
   BAILIAN_HAPPYHORSE_I2V_MODEL,
@@ -145,7 +147,9 @@ export type CanvasVideoEngine =
   /** Wan 3.0 · EvoLink wan3.0-reference-video（0825 拍板加档；image/audio/video_urls 全模态） */
   | "wan30-evolink"
   /** Wan 3.0 · 待路由：提交时由 wan30Channels 依序选通道，成功后改写成上面三个之一 */
-  | "wan30-auto";
+  | "wan30-auto"
+  /** HappyWan 1.0 标准 / Prime · EvoLink 单通道（站长 2026-12-21）；档位看 happyWanTier */
+  | "happywan-evolink";
 
 export type CanvasVideoTaskStatus =
   | "queued"
@@ -251,6 +255,12 @@ export type CanvasVideoTaskRecord = {
   seed?: number;
   /** wan30:连续 404 计数——创建后最终一致性只容忍有限次,防无效单白轮数小时(审查 P2) */
   wan404Count?: number;
+  /** HappyWan 档位：缺了拒绝提交，绝不默认成别的档（扣费已按该档价） */
+  happyWanTier?: "standard" | "prime";
+  /** HappyWan 付费建单发出前落盘：崩溃 / 结果未决时据此转对账，禁止重投 */
+  happyWanSubmissionStartedAt?: string;
+  /** 本任务每次上游调用的 request / raw / parsed 永久证据目录（GCS 对象前缀） */
+  upstreamEvidencePrefix?: string;
 };
 
 /**
@@ -379,7 +389,7 @@ function maxPollMs(engine: CanvasVideoEngine): number {
   if (engine === "seedance25-evolink" || engine === "seedance25-byteplus" || engine === "seedance-mini-byteplus") {
     return Math.max(EVOLINK_SEEDANCE_MAX_POLL_MS, BYTEPLUS_SEEDANCE_MAX_POLL_MS);
   }
-  if (engine === "seedance-mini-evolink" || engine === "seedance20-evolink" || engine === "seedance26-evolink" || engine === "seedance26-wavespeed") {
+  if (engine === "seedance-mini-evolink" || engine === "seedance20-evolink" || engine === "seedance26-evolink" || engine === "seedance26-wavespeed" || engine === "happywan-evolink") {
     return EVOLINK_SEEDANCE_MAX_POLL_MS;
   }
   if (engine === "wavespeed-upscale") return WAVESPEED_UPSCALE_MAX_POLL_MS;
@@ -423,6 +433,7 @@ function usesEvolinkTaskId(engine: CanvasVideoEngine): boolean {
     || engine === "seedance26-evolink"
     || engine === "seedance-mini-evolink"
     || engine === "seedance20-evolink"
+    || engine === "happywan-evolink"
   );
 }
 
@@ -610,6 +621,63 @@ async function submitSeedance25Evolink(task: CanvasVideoTaskRecord): Promise<voi
 function seedance26TaskVersion(task: CanvasVideoTaskRecord): Seedance26Version {
   if (task.seedanceVersion === "2.6" || task.seedanceVersion === "2.6-flash") return task.seedanceVersion;
   throw new SubmitRejectedError("Seedance 2.6 任务缺少版本，已拒绝提交");
+}
+
+/**
+ * HappyWan 标准 / Prime 建单（EvoLink 单通道）：发出前落盘提交标记，结果未知转对账、不重投不退款；
+ * 只有明确 4xx（kind=rejected）才走失败退款。
+ */
+async function submitHappyWan(task: CanvasVideoTaskRecord): Promise<void> {
+  const tier = task.happyWanTier;
+  if (tier !== "standard" && tier !== "prime") {
+    throw new SubmitRejectedError("成片任务缺少引擎档位，已拒绝提交");
+  }
+  const resolveProtectedMediaUrl = (u: string) => resolveProtectedTaskMediaUrl(task, u);
+  const images: string[] = [];
+  for (const u of (task.imageUrls || []).filter(Boolean)) images.push(await resolveProtectedMediaUrl(u));
+  if (!images.length && task.imageUrl) images.push(await resolveProtectedMediaUrl(task.imageUrl));
+  const videos: string[] = [];
+  for (const u of (task.videoUrls || []).filter(Boolean)) videos.push(await resolveProtectedMediaUrl(u));
+  const audios: string[] = [];
+  for (const u of (task.audioUrls || []).filter(Boolean)) audios.push(await resolveProtectedMediaUrl(u));
+  const input = {
+    tier,
+    prompt: task.prompt,
+    imageUrls: images,
+    videoUrls: videos,
+    audioUrls: audios,
+    duration: task.duration,
+    resolution: task.resolution,
+    aspectRatio: task.aspectRatio,
+    generateAudio: task.generateAudio,
+    ...(task.mvShot ? { persistSubmitReceipt: (receipt: { status: number; body: string }) => persistMvShotSubmitReceipt(task, "evolink", receipt) } : {}),
+  };
+  // 先在本地构造一遍：参数不合规直接拒（未发请求、可退），不留提交标记
+  buildEvolinkHappyWanRequestBody(input);
+  task.happyWanSubmissionStartedAt = new Date().toISOString();
+  try {
+    await writeTask(task);
+  } catch {
+    task.happyWanSubmissionStartedAt = undefined;
+    throw new SubmitRejectedError("提交前保存失败，未发送请求");
+  }
+  const submitted = await submitEvolinkHappyWanVideo(input);
+  task.provider = "evolink";
+  task.model = submitted.model;
+  task.evolinkTaskId = submitted.evolinkTaskId;
+  task.status = "running";
+  task.startedAt = task.startedAt || new Date().toISOString();
+  await writeTask(task);
+  if (submitted.immediateSourceUrl) {
+    try {
+      const videoUrl = await mirrorSeedanceMp4ToGcsSignedUrl(submitted.immediateSourceUrl);
+      await succeedTask(task, videoUrl, submitted.model, "evolink");
+    } catch (mirrorError) {
+      // 句柄已落盘、上游已完成并计费：镜像抖动是瞬态，留 running 让轮询重取
+      task.lastTransientError = (mirrorError instanceof Error ? mirrorError.message : String(mirrorError)).slice(0, 280);
+      await writeTask(task);
+    }
+  }
 }
 
 async function persistSeedance26SubmitMarker(task: CanvasVideoTaskRecord, channel: "evolink" | "wavespeed") {
@@ -889,6 +957,14 @@ async function succeedTask(
  * 提交前在已授权的服务端把它解析回短期签名 HTTPS;签名前必须验 task.userId 对该对象的
  * 真实归属(三审 P0-3,与 /api/canvas-media 路由同一把尺),未通过一律拒任务。
  */
+/**
+ * 扣费前读参考素材（如 HappyWan 实测参考视频时长）：与提交时同一套归属校验与签名，
+ * 别人的素材在这里就拒，不会被拿去探测。
+ */
+export async function resolveCanvasVideoReferenceUrlForUser(userId: number, url: string): Promise<string> {
+  return resolveProtectedTaskMediaUrl({ userId } as CanvasVideoTaskRecord, url);
+}
+
 async function resolveProtectedTaskMediaUrl(
   task: CanvasVideoTaskRecord,
   u: string,
@@ -1220,6 +1296,11 @@ async function submitUpstream(task: CanvasVideoTaskRecord): Promise<void> {
     return;
   }
 
+  if (task.engine === "happywan-evolink") {
+    await submitHappyWan(task);
+    return;
+  }
+
   if (task.engine === "seedance-mini-evolink") {
     await submitSeedanceMiniEvolink(task);
     return;
@@ -1384,7 +1465,19 @@ async function submitUpstream(task: CanvasVideoTaskRecord): Promise<void> {
   await submitSeedance25Evolink(task);
 }
 
+/**
+ * 推进入口：在「本任务」证据上下文里跑，期间每次上游调用都永久保存 request / raw / parsed
+ *（见 canvasVideoUpstreamEvidence；失败、重试、中止都留，无删除路径）。
+ */
 async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null> {
+  if (inflight.has(taskId)) return readTask(taskId);
+  const head = await readTask(taskId);
+  if (!head) return null;
+  if (!/^[0-9]+$/.test(String(head.userId))) return advanceTaskInner(taskId);
+  return runWithCanvasVideoEvidence({ userId: head.userId, taskId: head.taskId }, () => advanceTaskInner(taskId));
+}
+
+async function advanceTaskInner(taskId: string): Promise<CanvasVideoTaskRecord | null> {
   if (inflight.has(taskId)) return readTask(taskId);
   inflight.add(taskId);
   try {
@@ -1437,6 +1530,14 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
       !task.evolinkTaskId &&
       !task.wavespeedPredictionId
     ) {
+      task.status = "reconcile_manual";
+      task.error = "成片提交回执待核对，已停止重复提交与自动退款";
+      await writeTask(task);
+      await pauseActiveJob(task.taskId, TASK_TYPE).catch(() => {});
+      return task;
+    }
+
+    if (task.engine === "happywan-evolink" && task.happyWanSubmissionStartedAt && !task.evolinkTaskId) {
       task.status = "reconcile_manual";
       task.error = "成片提交回执待核对，已停止重复提交与自动退款";
       await writeTask(task);
@@ -1557,6 +1658,19 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
         ) {
           task.lastTransientError = (error instanceof Error ? error.message : String(error)).slice(0, 280);
           if (task.evolinkTaskId || task.wavespeedPredictionId) {
+            // 已受理、后续镜像 / 写盘故障：保留同任务轮询，不重投不退款
+            await writeTask(task).catch(() => {});
+            return task;
+          }
+          task.status = "reconcile_manual";
+          task.error = "成片提交结果未知，请核对原任务；不重复生成或自动退款";
+          await writeTask(task).catch(() => {});
+          await pauseActiveJob(task.taskId, TASK_TYPE).catch(() => {});
+          return task;
+        }
+        if (task.engine === "happywan-evolink" && task.happyWanSubmissionStartedAt && (error as { kind?: string })?.kind !== "rejected") {
+          task.lastTransientError = (error instanceof Error ? error.message : String(error)).slice(0, 280);
+          if (task.evolinkTaskId) {
             // 已受理、后续镜像 / 写盘故障：保留同任务轮询，不重投不退款
             await writeTask(task).catch(() => {});
             return task;
@@ -1695,7 +1809,9 @@ async function advanceTask(taskId: string): Promise<CanvasVideoTaskRecord | null
         }
         const snap = await pollEvolinkVideoTaskOnce(
           current.evolinkTaskId,
-          current.engine === "hailuo-evolink" ? "MiniMax H3" : `Seedance ${current.seedanceVersion || (isMini ? "2.0-mini" : "2.5")}`,
+          current.engine === "hailuo-evolink" ? "MiniMax H3"
+            : current.engine === "happywan-evolink" ? "成片"
+              : `Seedance ${current.seedanceVersion || (isMini ? "2.0-mini" : "2.5")}`,
           current.inkProduction ? async receipt => {
             const {persistCodeMotionRevisionTerminal}=await import("./codeMotionRevisionPricing.js");
             await persistCodeMotionRevisionTerminal(current,receipt);
@@ -2053,6 +2169,8 @@ export async function createCanvasVideoTask(input: {
   enhanceScopeKey?: string;
   /** wan30:随机种子(0..2147483647),持久化供复现 */
   seed?: number;
+  /** HappyWan 档位（engine=happywan-evolink 必填） */
+  happyWanTier?: "standard" | "prime";
 }): Promise<CanvasVideoTaskRecord> {
   const prompt = String(input.prompt || "").trim();
   if (!prompt && input.engine !== "wavespeed-upscale") throw new Error("请填写视频提示词");
@@ -2063,6 +2181,9 @@ export async function createCanvasVideoTask(input: {
     input.seedanceVersion !== "2.6-flash"
   ) {
     throw new Error("Seedance 2.6 任务缺少版本，未创建");
+  }
+  if (input.engine === "happywan-evolink" && input.happyWanTier !== "standard" && input.happyWanTier !== "prime") {
+    throw new Error("成片任务缺少引擎档位，未创建");
   }
 
   const reservedTaskId = String(input.taskId || "").trim();
@@ -2123,6 +2244,14 @@ export async function createCanvasVideoTask(input: {
     videoUrls: input.videoUrls,
     audioUrls: input.audioUrls,
     seed: input.seed,
+    happyWanTier: input.engine === "happywan-evolink" ? input.happyWanTier : undefined,
+    upstreamEvidencePrefix: (() => {
+      try {
+        return canvasVideoEvidencePrefix(input.userId, taskId);
+      } catch {
+        return undefined;
+      }
+    })(),
     aspectRatio: String(input.aspectRatio || "16:9").trim() || "16:9",
     duration: Number(input.duration) || 15,
     resolution: input.resolution,

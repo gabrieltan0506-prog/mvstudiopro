@@ -194,3 +194,27 @@ describe("Wan 提示词编译与提交键(复审 P0-2 / P1-5)", () => {
     expect(a).toMatch(/^wan30_clip-e01-s02_/);
   });
 });
+
+describe("HappyWan 共用 Wan 出站准备器（2026-12-21）", () => {
+  it("带 videoModel 时按 HappyWan 编译、钳时长与画质，并把 videoModel 送给服务端", async () => {
+    const { prepareWan30Outbound } = await import("./canvasRunBlock");
+    const prepared = prepareWan30Outbound({
+      videoModel: "happywan-1.0-prime",
+      prompt: "测试镜头",
+      images: ["https://a.invalid/1.png"],
+      aspectRatio: "9:16",
+      duration: 45,
+      resolution: "480p",
+    });
+    expect(prepared.engine).toBe("happywan-1.0-prime");
+    expect(prepared.durationSec).toBe(30);
+    expect(prepared.body).toMatchObject({ videoModel: "happywan-1.0-prime", duration: 30, resolution: "720p" });
+  });
+
+  it("不带 videoModel 维持 Wan 3.0 原载荷（不多出 videoModel 字段）", async () => {
+    const { prepareWan30Outbound } = await import("./canvasRunBlock");
+    const prepared = prepareWan30Outbound({ prompt: "测试镜头", images: ["https://a.invalid/1.png"], aspectRatio: "9:16" });
+    expect(prepared.engine).toBe("wan-3.0");
+    expect(prepared.body).not.toHaveProperty("videoModel");
+  });
+});

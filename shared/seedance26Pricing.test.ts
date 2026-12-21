@@ -62,7 +62,7 @@ describe("Seedance 2.6 / Flash 定价（站长 2026-12-20 定案）", () => {
     expect(clip("2.5", "720p")).toBe(98);
   });
 
-  it("代码动画线冻结 2.5 旧价 118 / 240，不随画布降价", () => {
+  it("旧价开关仍给出 2.5 旧价 118 / 240（只供代码动画在途旧镜头结算）", () => {
     expect(
       canvasVideoClipCredits({ videoModel: "seedance-2.5", resolution: "720p", durationSec: 15, freezeSeedance25LegacyPrice: true }),
     ).toBe(118);

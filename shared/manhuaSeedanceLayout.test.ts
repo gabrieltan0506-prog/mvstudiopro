@@ -27,6 +27,8 @@ describe("manhuaSeedanceLayout", () => {
       "Seedance 2.6",
       "Seedance 2.6 Flash",
       "Wan 3.0",
+      "全能参考引擎（标准）",
+      "全能参考引擎（高阶）",
       "Minimax H3",
     ]);
   });

@@ -221,7 +221,7 @@ export function Manhua3dModelStudio(props: Props) {
                   </button>
                 ) : null}
                 {canBuild ? (
-                  <button type="button" className={btnPrimary} disabled={disabled} data-model-primary="build" title={`扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分；明确失败自动退回`} onClick={() => void onGenerate?.(c.id)}>
+                  <button type="button" className={btnPrimary} disabled={disabled} data-model-primary="build" title={stage === "failed" ? "按原任务模式扣积分（确认框显示本次价格）；明确失败自动退回" : `扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分；明确失败自动退回`} onClick={() => void onGenerate?.(c.id)}>
                     {stage === "failed" ? "重试建模" : "建模"}
                   </button>
                 ) : canPreview ? (
