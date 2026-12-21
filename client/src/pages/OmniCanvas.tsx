@@ -2206,7 +2206,7 @@ function OmniCanvasWorkspace() {
     },
     [customAssetRefs, user?.id],
   );
-  /** 0916 PR-7：四视角草稿 → Tripo H3.1 multiview-to-3d（服务端按 gs:// 重签；幂等按视角版本） */
+  /** 0916 PR-7：四视角草稿 → Tripo H3.5 multiview-to-3d（2026-12-21 起；服务端按 gs:// 重签；幂等按视角版本） */
   const submitManhua3dMultiview = useCallback(
     async (assetRefId: string, onReceipt?: (value:{taskId:string;status:string})=>void) => {
       const ref = customAssetRefs.find((item) => item.id === assetRefId);
@@ -2235,7 +2235,7 @@ function OmniCanvasWorkspace() {
       }
       if (
         !window.confirm(
-          `将用 ${readiness.views.length} 张视角图提交 Tripo 多视角建模（精细档，约 4 分钟）。此操作会调用外部生成服务并产生实际调用成本；${currentModel3d?.status === "succeeded" ? "现有模型会被新模型替换，旧 GLB 仍保留在任务记录里；已按旧模型做的绑骨/白模配置需按新模型重绑。" : "原人物图不会被替换。"}确认继续？`,
+          `将用 ${readiness.views.length} 张视角图提交多视角建模（精细档，通常需数分钟）。此操作会调用外部生成服务并产生实际调用成本；${currentModel3d?.status === "succeeded" ? "人物卡将改用新模型；旧模型文件与其任务记录原样保留、不会被覆盖；已按旧模型做的绑骨/白模配置需按新模型重绑。" : "原人物图不会被替换。"}确认继续？`,
         )
       ) {
         return;

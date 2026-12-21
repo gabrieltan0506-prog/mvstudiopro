@@ -6,7 +6,7 @@ import { maskMediaProviderDetails } from "@/lib/maskMediaUrls";
  *   可批量——勾选后一键为多人建模；可撤销——建模不覆盖原图，失败可重试，采用前先预览。
  *
  * 不新造后端：全部走既有 onGenerateAsset3d / onImportAsset3d / 预览 / 绑骨回调。
- * 建模走 WaveSpeed Tripo（扣积分）：批量前先显示人数并确认。
+ * 建模走 WaveSpeed Tripo H3.5（2026-12-21 起；仅管理员，按次产生上游成本，不扣用户积分）：批量前先显示人数并确认。
  * 0929 简化：每行只露一个按状态的主按钮（建模 / 重试建模 / 预览），上传 GLB、四视角建模、绑骨收进「更多」；只搬位置与文案，回调与扣费不变。
  */
 import { useEffect, useMemo, useState } from "react";
@@ -403,7 +403,7 @@ export function ManhuaMultiviewPanel(props: {
           className={btnPrimary}
           disabled={disabled || busy || !readiness.ready || !canSubmit}
           data-manhua-action="submit-multiview"
-          title={!readiness.ready ? readiness.reasonZh : !canSubmit ? "建模中或结果待核对，先等它结束" : rebuild ? "用四视角重建并替换现有模型（扣积分；旧 GLB 保留在任务记录）" : "提交多视角建模（扣积分）"}
+          title={!readiness.ready ? readiness.reasonZh : !canSubmit ? "建模中或结果待核对，先等它结束" : rebuild ? "用四视角重建并改用新模型（产生实际调用成本；旧模型文件与任务记录原样保留，不覆盖）" : "提交多视角建模（产生实际调用成本）"}
           onClick={onSubmit}
         >
           {rebuild ? "用四视角重建模型" : "提交多视角建模"}

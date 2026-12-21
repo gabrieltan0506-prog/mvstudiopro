@@ -199,6 +199,7 @@ export async function submitCodeMotionSpatialProduction(
         textureAlignment: "original_image",
         orientation: "align_image",
         autoSize: false,
+        // H3.5 已无 quad（2026-12-21），保留字段只为与旧回执的幂等摘要一致；face_limit 取服务端默认 25 万面
         quad: false,
       },
     });

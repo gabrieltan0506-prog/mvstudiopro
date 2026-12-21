@@ -32,6 +32,8 @@ export async function submitWavespeedPredictionRequest(
   predictionPath: string,
   body: Record<string, unknown>,
   labelZh: string,
+  /** 可选：拿到上游原始响应体（逐字）——调用方据此永久留存 raw JSON 证据；回调异常不影响提交结果 */
+  onRawResponse?: (raw: { httpStatus: number; body: string }) => void,
 ): Promise<{ predictionId: string }> {
   const apiKey = getWavespeedApiKey();
   if (!apiKey) throw new SubmitRejectedError(`${labelZh} 通道未配置`);
@@ -48,7 +50,23 @@ export async function submitWavespeedPredictionRequest(
       `${labelZh} 提交结果未知：${e instanceof Error ? e.message : String(e)}`,
     );
   }
-  const json = (await res.json().catch(() => ({}))) as WavespeedPrediction;
+  let json: WavespeedPrediction = {};
+  if (onRawResponse) {
+    // 要留证时读逐字响应体再自行解析；未要求留证的旧调用方保持原 res.json() 行为不变
+    const rawBody = await res.text().catch(() => "");
+    try {
+      onRawResponse({ httpStatus: res.status, body: rawBody });
+    } catch {
+      // 证据回调失败不改变提交分型
+    }
+    try {
+      json = ((rawBody ? JSON.parse(rawBody) : {}) ?? {}) as WavespeedPrediction;
+    } catch {
+      json = {};
+    }
+  } else {
+    json = (await res.json().catch(() => ({}))) as WavespeedPrediction;
+  }
   const created = pickPrediction(json);
   if (!res.ok || !created.id) {
     const detail = created.error || `${labelZh} 任务创建失败 (${res.status})`;

@@ -49,4 +49,19 @@ describe("漫剧人物 3D 可选增强接线", () => {
     expect(CANVAS).toContain("importExistingManhua3dMutation.mutateAsync");
     expect(CANVAS).toContain("glbGcsUri: signed.gcsUri");
   });
+
+  it("多视角重建的确认文案真实：不露供应商名，旧模型文件不覆盖，不谎称扣积分", () => {
+    const STUDIO = readFileSync(
+      new URL("../components/canvas/Manhua3dModelStudio.tsx", import.meta.url),
+      "utf8"
+    );
+    const confirmLine = CANVAS.split("\n").find(line => line.includes("张视角图提交多视角建模"));
+    expect(confirmLine).toBeTruthy();
+    expect(confirmLine).not.toMatch(/Tripo|WaveSpeed|H3/);
+    expect(confirmLine).toContain("旧模型文件与其任务记录原样保留、不会被覆盖");
+    expect(CANVAS).not.toContain("现有模型会被新模型替换，旧 GLB 仍保留在任务记录里");
+    expect(STUDIO).not.toContain("提交多视角建模（扣积分）");
+    expect(STUDIO).toContain("旧模型文件与任务记录原样保留，不覆盖");
+  });
 });
+

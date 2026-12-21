@@ -42,6 +42,33 @@ describe("manhua3dRouter", () => {
     mocks.retryManhua3dTask.mockReset().mockResolvedValue(taskView);
   });
 
+  it("H3.5 参数：接受 extreme/fast 贴图档、旧前端带的 quad、新可选字段；face_limit 越界被 zod 拒", async () => {
+    const admin = manhua3dRouter.createCaller(ctx("admin"));
+    const base = {
+      assetRef: "character:black-horse",
+      sourceVersion: "sha256:test-v1",
+      sourceImageUrl: "https://assets.test/black-horse-front.png",
+    };
+    for (const textureQuality of ["standard", "detailed", "extreme", "fast"] as const) {
+      await admin.submit({ ...base, options: { textureQuality } });
+    }
+    await admin.submit({
+      ...base,
+      options: { quad: true, faceLimit: 300_000, delight: true, exportUv: false, enableImageAutofix: true, modelSeed: 1, textureSeed: 2, generateParts: false },
+    });
+    expect(mocks.createManhua3dTask).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({ quad: true, faceLimit: 300_000, delight: true, exportUv: false, enableImageAutofix: true, modelSeed: 1, textureSeed: 2 }),
+      })
+    );
+    await admin.submit({ ...base, options: {} });
+    // 不传 faceLimit 时路由不塞值，交给服务端默认（25 万面）
+    expect(mocks.createManhua3dTask.mock.lastCall?.[0].options).not.toHaveProperty("faceLimit");
+    await expect(admin.submit({ ...base, options: { faceLimit: 4_999 } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(admin.submit({ ...base, options: { faceLimit: 5_000_001 } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(admin.submit({ ...base, options: { textureQuality: "ultra" as never } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
   it("管理员可提交多视角任务：2–4 张 https，参数透传；少于 2 张被 zod 拒", async () => {
     const admin = manhua3dRouter.createCaller(ctx("admin"));
     const views = ["https://assets.test/v/front.png", "https://assets.test/v/left.png", "https://assets.test/v/back.png"];

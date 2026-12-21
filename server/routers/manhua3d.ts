@@ -14,17 +14,31 @@ const httpsUrl = z
   .max(4_096)
   .refine(value => /^https:\/\//i.test(value), "参考图必须使用 HTTPS 地址");
 
+/**
+ * H3.5 建模参数（仅管理员）。默认与 H3.1 时期行为一致：带纹理 + PBR、standard/standard、original_image 对齐、align_image 朝向。
+ * faceLimit 不传 = 服务端默认 25 万面（见 wavespeedTripo3d.TRIPO_FACE_LIMIT_DEFAULT，按绑骨/预演 64MB 门禁定）。
+ * quad：H3.5 已无此参数；旧前端仍可能带上，接受但忽略。
+ */
 const optionsSchema = z.object({
   texture: z.boolean().default(true),
   pbr: z.boolean().default(true),
-  textureQuality: z.enum(["standard", "detailed"]).default("standard"),
+  textureQuality: z
+    .enum(["standard", "detailed", "extreme", "fast"])
+    .default("standard"),
   geometryQuality: z.enum(["standard", "detailed"]).default("standard"),
   textureAlignment: z
     .enum(["original_image", "geometry"])
     .default("original_image"),
   orientation: z.enum(["default", "align_image"]).default("align_image"),
   autoSize: z.boolean().default(false),
-  quad: z.boolean().default(false),
+  quad: z.boolean().optional(),
+  faceLimit: z.number().int().min(5_000).max(5_000_000).optional(),
+  delight: z.boolean().default(false),
+  generateParts: z.boolean().default(false),
+  exportUv: z.boolean().default(true),
+  enableImageAutofix: z.boolean().default(false),
+  modelSeed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  textureSeed: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
 });
 
 export function mapManhua3dTaskError(error: unknown): never {
@@ -133,7 +147,7 @@ export const manhua3dRouter = router({
       }
     }),
 
-  /** 0916 多视角：2–4 张正交视角（前/左/后/右）→ Tripo H3.1 multiview-to-3d；同价位量级（detailed ≈$0.30） */
+  /** 0916 多视角：2–4 张正交视角（前/左/后/右）→ Tripo H3.5 multiview-to-3d（2026-12-21 起；detailed 几何+detailed 贴图 $0.78/次） */
   submitMultiview: adminProcedure
     .input(
       z.object({
