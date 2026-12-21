@@ -33,6 +33,7 @@ import {
   type WavespeedTripo3dInput,
 } from "../server/services/wavespeedTripo3d";
 import { gsUriFromSignedGcsUrl } from "../shared/manhuaMultiview";
+import { PREVIS_RIGGED_MODEL_PY } from "./probe-assets/previsRiggedModelPy1221";
 
 if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
 const configPath = process.argv[2];
@@ -56,7 +57,7 @@ process.on("unhandledRejection", error => { void failAndExit(error); });
 await assertWorkerProbeLease();
 await readFile(configPath, "utf8");
 const runId = `${new Date().toISOString().replace(/[-:TZ.]/g, "").slice(0, 14)}-${randomUUID().slice(0, 8)}`;
-const prefix = `probe-evidence/tripo-h35/${runId}`;
+const prefix = `probe-evidence/tripo-h35-final/${runId}`;
 const results: Record<string, Record<string, unknown>> = {};
 const meta: Record<string, unknown> = { runId };
 await live("running", { ...meta, results });
@@ -92,9 +93,11 @@ await save("source.json", { oldTaskId: source.oldTaskId, sourceGsUri: source.gsU
 const imageUrl = signGsUriV4ReadUrl(source.gsUri, 3 * 3600);
 
 // ---- 2. 两发真实建模 ----
-// 探针被打包到隔离目录运行，校验脚本取镜像里生产同一份 /app/server/scripts
-const scriptsDir = existsSync("/app/server/scripts/previs_rigged_model.py") ? "/app/server/scripts" : join(dirname(fileURLToPath(import.meta.url)), "..", "server", "scripts");
-meta.scriptsDir = scriptsDir.startsWith("/app/") ? "app" : "bundle";
+// 第三次：校验脚本用本分支新版（放行 KHR_mesh_quantization），写入临时目录
+const scriptsDir = await mkdtemp(join(tmpdir(), "tripo35-py-"));
+await writeFile(join(scriptsDir, "previs_rigged_model.py"), PREVIS_RIGGED_MODEL_PY);
+meta.scriptsDir = "branch";
+void existsSync; void fileURLToPath;
 const run = (cmd: string, args: string[], timeoutMs: number) =>
   new Promise<{ code: number | null; out: string; err: string }>(resolve => {
     const child = spawn(cmd, args, { env: { ...process.env, PYTHONPATH: scriptsDir } });
@@ -156,6 +159,9 @@ const runCase = async (name: string, input: Omit<WavespeedTripo3dInput, "image">
     r.engine = submitted.engine;
     r.requestFaceLimit = submitted.requestBody.face_limit;
     r.requestHasQuad = "quad" in submitted.requestBody;
+    r.requestDelight = submitted.requestBody.delight;
+    r.requestAutoSize = submitted.requestBody.auto_size;
+    r.requestTextureQuality = submitted.requestBody.texture_quality;
     await save(`${name}/submit.request.json`, { ...submitted.requestBody, image: "[签名地址已省略]" });
     await save(`${name}/submit.raw.json`, submitted.raw ?? null);
     await save(`${name}/submit.parsed.json`, { predictionId: submitted.predictionId, engine: submitted.engine });
@@ -187,7 +193,7 @@ const runCase = async (name: string, input: Omit<WavespeedTripo3dInput, "image">
     const file = join(tmp, "model.glb");
     await writeFile(file, glb);
     // 绑骨入口与白模预演入口的同一道校验
-    const py = `import json,previs_rigged_model as m\nout={}\nfor k,kw in (("autoRigGate",dict(unrigged=True,max_vertices=m.SOURCE_MAX_VERTICES)),("previsGate",dict(unrigged=True))):\n  try:\n    d=m.inspect_glb(${JSON.stringify(file)},**kw); out[k]={"pass":True,"vertices":d.get("vertices")}\n  except Exception as e:\n    out[k]={"pass":False,"error":str(e)[:200]}\nprint("RESULT"+json.dumps(out,ensure_ascii=False))`;
+    const py = `import json,previs_rigged_model as m\nout={}\nfor k,kw in (("autoRigGate",dict(unrigged=True,max_vertices=m.SOURCE_MAX_VERTICES)),("previsGate",dict(unrigged=True))):\n  try:\n    d=m.inspect_glb(${JSON.stringify(file)},**kw); out[k]={"pass":True,"vertices":d.get("vertices"),"worldBounds":d.get("worldBounds")}\n  except Exception as e:\n    out[k]={"pass":False,"error":str(e)[:200]}\nprint("RESULT"+json.dumps(out,ensure_ascii=False))`;
     const gate = await run("python3", ["-c", py], 120_000);
     const gateLine = gate.out.split("\n").find(l => l.startsWith("RESULT"));
     r.gates = gateLine ? JSON.parse(gateLine.slice(6)) : { error: clean(gate.err.slice(-300)) };
@@ -199,7 +205,7 @@ const runCase = async (name: string, input: Omit<WavespeedTripo3dInput, "image">
     r.blenderImport = blLine ? { pass: true, ms: Date.now() - t0, ...JSON.parse(blLine.slice(6)) } : { pass: false, code: bl.code, error: clean((bl.err || bl.out).slice(-400)) };
     await save(`${name}/inspection.json`, r);
     const g = r.gates as any;
-    r.pass = Boolean(g?.autoRigGate?.pass && (r.blenderImport as any)?.pass && parsed.bytes <= 64 * 1024 * 1024 && !parsed.extensionsRequired.length);
+    r.pass = Boolean(g?.autoRigGate?.pass && g?.previsGate?.pass && (r.blenderImport as any)?.pass && parsed.bytes <= 64 * 1024 * 1024 && !parsed.extensionsRequired.length);
   } catch (error) {
     r.reason = clean(error);
   } finally {
@@ -208,9 +214,10 @@ const runCase = async (name: string, input: Omit<WavespeedTripo3dInput, "image">
   }
 };
 
+// 第三次：产品默认（不传 delight / autoSize，交给构造函数默认开）；精细几何配标准贴图
 await Promise.all([
   runCase("standard", { texture: true, pbr: true, textureQuality: "standard", geometryQuality: "standard", textureAlignment: "original_image", orientation: "align_image" }),
-  runCase("detailed", { texture: true, pbr: true, textureQuality: "detailed", geometryQuality: "detailed", textureAlignment: "original_image", orientation: "align_image" }),
+  runCase("detailedGeoStdTex", { texture: true, pbr: true, textureQuality: "standard", geometryQuality: "detailed", textureAlignment: "original_image", orientation: "align_image" }),
 ]);
 await save("summary.json", { ...meta, results }).catch(() => undefined);
 await live("diagnosed", { ...meta, results });
