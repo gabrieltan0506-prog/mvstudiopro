@@ -22,3 +22,6 @@
 | 2026-12-15 | scan-proposed | tpl_scan_thepaper_cn_c5a424a9 | fetch-ok stub |
 | 2026-12-15 | scan-proposed | tpl_scan_tmtpost_com_3f25c337 | fetch-ok stub |
 | 2026-12-15 | scan-proposed | tpl_scan_oeeee_com_41e8184a | fetch-fail stub |
+| 2026-12-21 | scan-proposed | tpl_scan_thepaper_cn_c5a424a9 | fetch-ok stub |
+| 2026-12-21 | scan-proposed | tpl_scan_tmtpost_com_3f25c337 | fetch-ok stub |
+| 2026-12-21 | scan-proposed | tpl_scan_oeeee_com_41e8184a | fetch-fail stub |
