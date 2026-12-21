@@ -14,7 +14,8 @@ import {
 } from "../server/services/marbleWorldArchive";
 import { getGcsBucketName, statGcsObjectVersion } from "../server/services/gcs";
 
-if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
+if (!["rig", "app"].includes(String(process.env.FLY_PROCESS_GROUP))) throw Error("只能在 Fly 机器执行");
+// 世界任务记录在 app 机持久卷 /data（rig 不挂 /data），本探针须指定 app 机运行。
 const configPath = process.argv[2];
 if (!configPath) throw Error("缺少配置文件路径");
 const dir = dirname(configPath);
