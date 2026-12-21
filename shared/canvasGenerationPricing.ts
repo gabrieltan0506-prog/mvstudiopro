@@ -216,6 +216,31 @@ export function canvasVideoResolutionsForModel(
 }
 
 /**
+ * 画质选单用：在引擎可选档之上再按「是不是漫剧整集段」收窄。
+ * 2.6 / 2.6 Flash 的整集段只按 720p 段价收（346 / 168），服务端也把画质钳到 720p，
+ * 所以整集段选单只列 720p；自由画布单段仍列 720p / 1080p。其他引擎不变。
+ */
+export function canvasVideoResolutionsForScope(
+  videoModel: string | null | undefined,
+  scope: { isEpisodeSegment?: boolean } = {},
+): readonly CanvasVideoResolution[] {
+  const k = canvasVideoModelPricingKey(videoModel);
+  if (scope.isEpisodeSegment && (k === "seedance-2.6" || k === "seedance-2.6-flash")) return ["720p"];
+  return canvasVideoResolutionsForModel(videoModel);
+}
+
+/** 选单显示值：按同一范围钳制（整集段 2.6 / Flash 一律 720p） */
+export function resolveCanvasVideoResolutionForScope(
+  videoModel: string | null | undefined,
+  raw: unknown,
+  scope: { isEpisodeSegment?: boolean } = {},
+): CanvasVideoResolution {
+  const allowed = canvasVideoResolutionsForScope(videoModel, scope);
+  const wanted = resolveCanvasVideoResolution(videoModel, raw);
+  return allowed.includes(wanted) ? wanted : allowed[0] ?? CANVAS_VIDEO_RESOLUTION_DEFAULT;
+}
+
+/**
  * 按引擎钳制画质。**必须在计费之前调用**。
  *
  * 之前的顺序是「按用户选的档收钱 → 到 provider 层才发现不支持 → 悄悄降级或被上游拒」，
@@ -311,7 +336,8 @@ const CANVAS_VIDEO_CREDITS_BY_RESOLUTION: Record<CanvasVideoResolution, number> 
  *
  * 换算：1 积分零售价值 ≈ ¥0.65 ≈ **$0.0903**（$1≈¥7.2）。
  * 注意 EvoLink 自己的 credit（≈$0.0147）是它的计价单位，**不是**站内积分价值。
- * 成本 = EvoLink 站长帐号费率（720p）；1080p = 720p × 2.5。毛利 = 1 − 成本 ÷ 售价。
+ * 成本 = EvoLink 站长帐号费率（720p）；1080p：2.6 = 720p × 2.5（15 秒 $11.71），
+ * Flash = 720p × 2（EvoLink 试算 15 秒 $4.56，即 $0.304/s）。毛利 = 1 − 成本 ÷ 售价。
  *
  * | 引擎 | 档 | 上游费率 | 成本（积分） | 售价 | 毛利 |
  * |---|---|---|---|---|---|
@@ -325,8 +351,8 @@ const CANVAS_VIDEO_CREDITS_BY_RESOLUTION: Record<CanvasVideoResolution, number> 
  * | 2.6 | 漫剧分段（30s 720p 段） | ≈103.7 | 346（整集 4 段 1384） | ≈70% |
  * | Flash | 单段 720p | $0.152/s × 15 = $2.28 | ≈25.2 | 84 | ≈70% |
  * | Flash | 加长 720p | $4.56 | ≈50.5 | 168 | ≈70% |
- * | Flash | 单段 1080p | $0.38/s × 15 = $5.70 | ≈63.1 | 168 | ≈62%（站长定案价） |
- * | Flash | 加长 1080p | $11.40 | ≈126.2 | 337 | ≈63%（站长定案价） |
+ * | Flash | 单段 1080p | $0.304/s × 15 = $4.56 | ≈50.5 | 168 | ≈70% |
+ * | Flash | 加长 1080p | $9.12 | ≈101.0 | 337 | ≈70% |
  * | Flash | 漫剧分段（30s 720p 段） | ≈50.5 | 168（整集 4 段 672） | ≈70% |
  *
  * 备用通道（WaveSpeed）官网折后价 2.6 720p $0.342/s、1080p $0.855/s；Flash $0.144 / $0.288，

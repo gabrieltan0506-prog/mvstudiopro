@@ -3,7 +3,9 @@ import {
   SEEDANCE_FIVE_MODE_PRICES,
   canvasVideoClipCredits,
   canvasVideoResolutionsForModel,
+  canvasVideoResolutionsForScope,
   manhuaEpisodeTotalCredits,
+  resolveCanvasVideoResolutionForScope,
   resolveCanvasVideoResolution,
 } from "./canvasGenerationPricing";
 import {
@@ -97,6 +99,9 @@ describe("Seedance 2.6 / Flash 定价（站长 2026-12-20 定案）", () => {
     expect(margin(866, 0.78, 30)).toBeGreaterThan(0.69);
     expect(margin(84, 0.152, 15)).toBeGreaterThan(0.69);
     expect(margin(168, 0.152, 30)).toBeGreaterThan(0.69);
+    // Flash 1080p = 720p × 2（EvoLink 试算 15 秒 $4.56）
+    expect(margin(168, 0.304, 15)).toBeGreaterThan(0.69);
+    expect(margin(337, 0.304, 30)).toBeGreaterThan(0.69);
     expect(margin(98, 0.295, 15)).toBeGreaterThan(0.49);
     expect(margin(196, 0.295, 30)).toBeGreaterThan(0.49);
     expect(SEEDANCE_FIVE_MODE_PRICES["seedance-2.5"].episodeSegment).toBe(172);
@@ -208,5 +213,26 @@ describe("版本解析：选 2.6 不得默默落回 2.5 / 2.0", () => {
     expect(seedanceFiveModeVersionForVideoModel("seedance-2.6")).toBe("2.6");
     expect(seedanceFiveModeVersionForVideoModel("seedance-2.6-flash")).toBe("2.6-flash");
     expect(seedanceFiveModeVersionForVideoModel("seedance-2.0")).toBeNull();
+  });
+});
+
+describe("画质选单：2.6 / Flash 漫剧整集段只列 720p，自由画布单段仍可选 1080p", () => {
+  it("整集段只列 720p，1080p 选值显示回 720p", () => {
+    for (const model of ["seedance-2.6", "seedance-2.6-flash"]) {
+      expect(canvasVideoResolutionsForScope(model, { isEpisodeSegment: true })).toEqual(["720p"]);
+      expect(resolveCanvasVideoResolutionForScope(model, "1080p", { isEpisodeSegment: true })).toBe("720p");
+    }
+  });
+  it("自由画布单段仍可选 720p / 1080p", () => {
+    for (const model of ["seedance-2.6", "seedance-2.6-flash"]) {
+      expect(canvasVideoResolutionsForScope(model, { isEpisodeSegment: false })).toEqual(["720p", "1080p"]);
+      expect(canvasVideoResolutionsForScope(model)).toEqual(["720p", "1080p"]);
+      expect(resolveCanvasVideoResolutionForScope(model, "1080p")).toBe("1080p");
+    }
+  });
+  it("其他引擎整集段选单不变", () => {
+    expect(canvasVideoResolutionsForScope("seedance-2.0", { isEpisodeSegment: true })).toEqual(["720p", "1080p", "4K"]);
+    expect(canvasVideoResolutionsForScope("minimax-hailuo-3", { isEpisodeSegment: true })).toEqual(["720p", "2K"]);
+    expect(canvasVideoResolutionsForScope("seedance-2.5", { isEpisodeSegment: true })).toEqual(["720p"]);
   });
 });

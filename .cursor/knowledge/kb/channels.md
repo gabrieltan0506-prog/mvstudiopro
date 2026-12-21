@@ -106,7 +106,7 @@
 ### Seedance 2.6 / 2.6 Flash（站长 2026-12-20 接入）
 - 通道：**EvoLink 主、WaveSpeed 备**；BytePlus 直连帐号未开通 2.6（404 ModelNotOpen），不接，只留常量 `SEEDANCE_26_BYTEPLUS_MODEL_IDS`（`dreamina-seedance-2-6-261215` / `dreamina-seedance-2-6-flash-261215`）。
 - EvoLink 型号 `seedance-2.6-{text-to-video,image-to-video,reference-to-video,video-edit,video-extend}`、`seedance-2.6-flash-{同五种}`；EvoLink 未公布 2.6 参数文档，按 2.5 同形态发；产品只开 720p / 1080p。Flash 参考上限按 WaveSpeed 官网同模型 10 图 / 5 视频 / 5 音频收紧。
-- EvoLink 站长帐号费率（720p）：2.5 $0.295/s、2.6 $0.312/s、Flash $0.152/s；1080p = 720p × 2.5。WaveSpeed 官网折后：2.6 $0.342 / $0.855，Flash $0.144 / $0.288。
+- EvoLink 站长帐号费率（720p）：2.5 $0.295/s、2.6 $0.312/s、Flash $0.152/s；1080p：2.6 = 720p × 2.5（15 秒 $11.71），Flash = 720p × 2（15 秒 $4.56）。WaveSpeed 官网折后：2.6 $0.342 / $0.855，Flash $0.144 / $0.288。
 - 换通道只在 EvoLink **建单明确失败**（kind=rejected 或未配置）时；断线 / 5xx / 缺任务号 = 结果未决 → 转对账，不换、不退、不重投；EvoLink 已建单后失败照常退款，不换通道。每次 POST 前落 `seedance26SubmissionStartedAt`，重启见标记无句柄即对账。
 - WaveSpeed 备用只做文生 / 图生（`image` + `last_image`，无画幅）/ 多模态参考（`reference_images|videos|audios`，引用写 `@Image 1`）；编辑、延长无备用。实现 `server/services/wavespeedSeedance26Video.ts`、`shared/seedanceWavespeedModels.ts`。
 

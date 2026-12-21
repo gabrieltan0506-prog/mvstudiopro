@@ -70,8 +70,9 @@ import {
 } from "@/lib/canvasCredits";
 import { useAuth } from "@/_core/hooks/useAuth";
 import {
-  canvasVideoResolutionsForModel,
+  canvasVideoResolutionsForScope,
   resolveCanvasVideoResolution,
+  resolveCanvasVideoResolutionForScope,
   canvasVideoClipCredits,
   normalizeCanvasVideoResolution,
 } from "@shared/canvasGenerationPricing";
@@ -3038,20 +3039,20 @@ export default function FreeformCanvas({
                                         : "Seedance 2.0 fast：多图参考 + 运镜/动作/对白，更快更省，最长约 15s"}
                           </div>
                           {/* 只展示当前模型已接通且与计价一致的画质 */}
-                          {canvasVideoResolutionsForModel(block.videoModel).length > 1 ? (
+                          {canvasVideoResolutionsForScope(block.videoModel, { isEpisodeSegment: Number(block.episodeIndex) > 0 }).length > 1 ? (
                             <label className="flex items-center gap-2 text-[11px] text-white/70">
                               <span className="shrink-0 text-white/45">画质</span>
                               <select
                                 aria-label="成片画质"
-                                value={resolveCanvasVideoResolution(block.videoModel, block.videoResolution)}
+                                value={resolveCanvasVideoResolutionForScope(block.videoModel, block.videoResolution, { isEpisodeSegment: Number(block.episodeIndex) > 0 })}
                                 onChange={(e) =>
                                   patchOne(block.id, {
-                                    videoResolution: resolveCanvasVideoResolution(block.videoModel, e.target.value),
+                                    videoResolution: resolveCanvasVideoResolutionForScope(block.videoModel, e.target.value, { isEpisodeSegment: Number(block.episodeIndex) > 0 }),
                                   })
                                 }
                                 className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px] text-white"
                               >
-                                {canvasVideoResolutionsForModel(block.videoModel).map((r) => (
+                                {canvasVideoResolutionsForScope(block.videoModel, { isEpisodeSegment: Number(block.episodeIndex) > 0 }).map((r) => (
                                   <option key={r} value={r}>
                                     {r}
                                     {" · "}
