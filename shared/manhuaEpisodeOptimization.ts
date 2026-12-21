@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { manhuaWriterAuxModelSchema } from "./manhuaWriterModels";
 import type { PublicManhuaViralTemplateCard } from "./manhuaViralTemplateBank";
 import { advisorRewriteCandidateSchema } from "./manhuaAdvisorRewrite";
 export function templateFeatureChoices(card: PublicManhuaViralTemplateCard) {
@@ -21,7 +22,8 @@ export const optimizationInputSchema = z
   .object({
     requestId: z.string().uuid(),
     projectId: z.string().uuid(),
-    model: z.enum(["glm", "deepseek"]),
+    /** 线路一 / 二（2026-12-20 起 glm54 / hydrogen；旧值 glm / deepseek 迁移）。 */
+    model: manhuaWriterAuxModelSchema,
     mode: z.enum(["trial", "optimize"]),
     episodes: z.array(optimizationEpisodeSchema).min(1).max(60),
     templates: z
@@ -58,7 +60,8 @@ export const optimizationResultSchema = z.object({
   requestId: z.string(),
   projectId: z.string(),
   mode: z.enum(["trial", "optimize"]),
-  model: z.enum(["glm", "deepseek"]),
+  /** 旧记录保留原值（glm / deepseek），新记录为 glm54 / hydrogen。 */
+  model: z.enum(["glm54", "hydrogen", "glm", "deepseek"]),
   candidates: z.array(advisorRewriteCandidateSchema),
   creditsCost: z.number(),
   templates: z.array(z.object({ publicId: z.string(), nameZh: z.string() })),

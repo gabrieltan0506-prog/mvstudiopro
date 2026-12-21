@@ -51,6 +51,7 @@ import {
 import {
   manhuaClipMaxDurationSecForVideoModel,
   resolveManhuaSeedanceLayoutProfile,
+  isSeedanceFiveModeVideoModel,
 } from "./manhuaSeedanceLayout.js";
 import { clampWan30Duration } from "./wanWavespeedModels.js";
 import { extractManhuaStoryboardSection, readManhuaTimedStoryboard } from "./manhuaTimedStoryboard.js";
@@ -158,7 +159,8 @@ export const MANHUA_KEYARTS_PER_SEGMENT_SEEDANCE25 = 6;
 /** 按引擎取每段最多绑几张原镜静帧（铺段与容量共用同一口径） */
 export function manhuaKeyartsPerSegmentForVideoModel(videoModel?: string | null): number {
   const model = String(videoModel || "").trim();
-  return model === "seedance-2.5" ? MANHUA_KEYARTS_PER_SEGMENT_SEEDANCE25 : MANHUA_KEYARTS_PER_SEGMENT_MIN;
+  // 2.6 / 2.6 Flash 同 2.5 的 30 秒段，比照 6 镜（站长 2026-12-20）
+  return isSeedanceFiveModeVideoModel(model) ? MANHUA_KEYARTS_PER_SEGMENT_SEEDANCE25 : MANHUA_KEYARTS_PER_SEGMENT_MIN;
 }
 /** 成片前按镜静帧上限 = 段数 × 每段上限 */
 export const MANHUA_SHOT_KEYART_MAX =
@@ -173,8 +175,9 @@ export const MANHUA_SHOT_KEYART_MAX =
  */
 export const MANHUA_FACTORY_DEFAULT_VIDEO_MODEL = "seedance-2.0-mini" as const;
 
+/** 「2.5 那一类」30 秒段引擎：2.5 / 2.6 / 2.6 Flash */
 export function isManhuaSeedance25VideoModel(videoModel?: string | null): boolean {
-  return String(videoModel || "").trim() === "seedance-2.5";
+  return isSeedanceFiveModeVideoModel(String(videoModel || "").trim());
 }
 
 /** 按成片模型取段数上下限与默认（与漫剧段表 profile 对齐，含 2.5 / 高清） */

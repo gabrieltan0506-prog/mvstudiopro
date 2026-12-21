@@ -53,7 +53,7 @@ function fakeCall(opts: { fail?: (rid: string) => Error | string | null } = {}) 
   return { call, state };
 }
 
-const base = { userId: 7, requestId: "req-1", modelPreference: "glm" as const };
+const base = { userId: 7, requestId: "req-1", modelPreference: "glm54" as const };
 
 describe("splitNovelImitationShards", () => {
   it("不丢字、不重叠，按章节切，每片不超上限", () => {
@@ -156,7 +156,7 @@ describe("resolveNovelImitationSkeleton", () => {
     expect(b).toEqual(a);
     expect(stats?.cached).toBe(true);
     const third = fakeCall();
-    await resolveNovelImitationSkeleton({ ...base, modelPreference: "carbon", baseText: text, call: third.call, store });
+    await resolveNovelImitationSkeleton({ ...base, modelPreference: "opus", baseText: text, call: third.call, store });
     expect(third.call).toHaveBeenCalledTimes(splitNovelImitationShards(text).length + 1);
   });
 

@@ -1,4 +1,5 @@
 import type { ManhuaCustomAssetRef } from "@shared/manhuaCustomAssetRefs";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import { normalizeSeedance25EvolinkMode } from "@shared/seedanceEvolinkModels";
 import type { CanvasBlock } from "./canvasTypes";
 import { resolveManhuaCanvasVideoImageReferenceMax } from "./canvasRunBlock";
@@ -65,7 +66,7 @@ export function projectVideoReferenceLimit(block: CanvasBlock): number {
     16,
     resolveManhuaCanvasVideoImageReferenceMax(block.videoModel)
   );
-  if (block.videoModel !== "seedance-2.5") return max;
+  if (!isSeedanceFiveModeVideoModel(block.videoModel)) return max;
   const mode = normalizeSeedance25EvolinkMode(block.seedance25WorkMode, {
     imageUrls: projectVideoReferenceUrls(block),
     videoUrls: block.seedance25RefVideoUrls || [],

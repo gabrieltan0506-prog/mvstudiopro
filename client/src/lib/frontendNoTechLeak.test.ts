@@ -137,6 +137,20 @@ it("引擎 / 线路下拉的显示名：除 Seedance 外不露模型名", async 
   expect(novelModelLabel("gemini-4-carbon")).toBe("线路三");
   const carbonLabels = [...Object.values(MUSIC_MV_COMPOSE_ENGINE_LABELS), ...Object.values(MANHUA_WRITER_MODEL_HINTS), manhuaWriterModelLabel("carbon"), novelModelLabel("gemini-4-carbon"), ...NOVEL_MODEL_OPTIONS.map(o => o.label)];
   expect(carbonLabels.filter(l => /Carbon|Argon|Gemini|EvoLink|Vertex/i.test(l))).toEqual([]);
+  // 12-20 换线路：新线路值 / 新模型标识 / 档位名同样只出中性叫法
+  const { NOVEL_ADVISOR_TIER_OPTIONS } = await import("@shared/novelWorkspace");
+  const { NOVEL_REVIEW_COMPARE_LANES } = await import("@shared/novelReviewCompare");
+  const { novelStepCostLabel } = await import("./novelCostLabel");
+  const laneLabels = [
+    ...MANHUA_WRITER_MODELS.map(o => manhuaWriterModelLabel(o.id)),
+    ...Object.values(MANHUA_WRITER_MODEL_HINTS),
+    ...NOVEL_ADVISOR_TIER_OPTIONS.map(o => o.label),
+    ...NOVEL_REVIEW_COMPARE_LANES.flatMap(o => [o.label, o.note || ""]),
+    ...["claude-opus-5-5", "gemini-4-hydrogen", "glm-5.4", "z-ai/glm-5.4"].map(novelModelLabel),
+    novelStepCostLabel({ stage: "outline", modelPreference: "opus" }),
+  ];
+  expect(laneLabels.filter(l => /Claude|Opus|Anthropic|Hydrogen|Gemini|GLM|Vertex|EvoLink|OpenRouter/i.test(l))).toEqual([]);
+  expect(["claude-opus-5-5", "gemini-4-hydrogen", "glm-5.4"].map(novelModelLabel)).toEqual(["线路三", "线路二", "线路一"]);
 });
 
 it("大文件逐条核对：画布出片提示、混音提示与报错不露非 Seedance 引擎 / 供应商名", () => {

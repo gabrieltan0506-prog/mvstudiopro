@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import type { ManhuaPilotReviewState } from "@shared/manhuaPilotReview";
 
 export type ManhuaPilotPanelState = Partial<ManhuaPilotReviewState> & {
@@ -92,7 +93,7 @@ export function ManhuaPilotReviewPanel({
           </button>
         ) : null}
       </div>
-      {onDurationChange && state.videoModel === "seedance-2.5" && ["not_started", "failed", "rejected"].includes(state.status) ? (
+      {onDurationChange && isSeedanceFiveModeVideoModel(state.videoModel) && ["not_started", "failed", "rejected"].includes(state.status) ? (
         <label className="mt-3 flex items-center gap-2 text-xs text-slate-200">
           试片时长
           <select aria-label="试片时长" value={state.durationSec ?? 10} disabled={busy || Boolean(state.error)}

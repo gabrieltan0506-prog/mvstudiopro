@@ -6,6 +6,7 @@ import {
   clampSeedanceDuration,
   isSeedance25PubliclyEnabled,
   inferSeedanceMode,
+  isSeedanceFiveModeVersion,
   normalizeSeedanceQuality,
   parseSeedanceVersion,
   resolveSeedanceModelId,
@@ -231,7 +232,9 @@ export function buildEvolinkSeedanceRequest(input: EvolinkSeedanceRunInput): {
   const mode = input.mode || inferSeedanceMode({ imageUrls: uniqueImages, videoUrls, audioUrls });
   // 编号必须对应完整参考数组；超限不能裁掉角色或声轨后继续收费。
   if (mode === "reference_to_video") {
-    const limits = version === "2.5" ? [30, 10, 10] : [9, 3, 3];
+    // 2.6 / Flash 的 EvoLink 参数文档未公布，按 2.5 同形态（30/10/10）发
+    // Flash 按 WaveSpeed 官网同模型上限 10/5/5 收紧，保证备用通道也收得下
+    const limits = version === "2.6-flash" ? [10, 5, 5] : isSeedanceFiveModeVersion(version) ? [30, 10, 10] : [9, 3, 3];
     const references = [uniqueImages, videoUrls, audioUrls];
     for (let index = 0; index < references.length; index++) {
       const urls = references[index];
@@ -244,7 +247,7 @@ export function buildEvolinkSeedanceRequest(input: EvolinkSeedanceRunInput): {
   const duration =
     mode === "video_edit"
       ? -1
-      : version === "2.5" && Number(input.duration) === -1
+      : isSeedanceFiveModeVersion(version) && Number(input.duration) === -1
         ? -1
         : clampSeedanceDuration(version, input.duration);
   const aspectRatio =
@@ -277,7 +280,7 @@ export function buildEvolinkSeedanceRequest(input: EvolinkSeedanceRunInput): {
     if (videoUrls.length) body.video_urls = videoUrls;
     if (audioUrls.length) body.audio_urls = audioUrls;
   } else if (mode === "video_edit" || mode === "video_extend") {
-    if (version !== "2.5") throw new Error("视频编辑与视频延长仅支持 Seedance 2.5");
+    if (!isSeedanceFiveModeVersion(version)) throw new Error("视频编辑与视频延长仅支持 Seedance 2.5 / 2.6");
     if (!videoUrls.length) {
       throw new Error(mode === "video_edit" ? "视频编辑需要至少 1 条原视频" : "视频延长需要至少 1 条原视频");
     }

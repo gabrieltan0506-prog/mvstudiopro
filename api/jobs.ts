@@ -1233,17 +1233,18 @@ function seedance25ReplyFromIntentBody(
 function sendSeedance25Result(
   res: VercelResponse,
   result: Awaited<ReturnType<typeof runSeedance25EvolinkJob>>,
+  version: SeedanceFiveModeJobVersion = "2.5",
 ) {
   if (!result.ok) {
     return res.status(result.status).json({
       ok: false,
       error: result.error,
-      version: "2.5",
+      version,
       ...(result.paidOnly ? { paidOnly: true } : {}),
     });
   }
   if (result.pending === true) {
-    return res.status(202).json({ ...result, version: "2.5" });
+    return res.status(202).json({ ...result, version });
   }
   return res.status(200).json({
     ok: true,
@@ -1251,7 +1252,7 @@ function sendSeedance25Result(
     taskId: result.taskId,
     status: result.status,
     videoUrl: result.videoUrl || undefined,
-    version: "2.5",
+    version,
     workMode: result.workMode,
     resolution: result.resolution,
     duration: result.duration,
@@ -1437,6 +1438,8 @@ type CanvasVideoChargeOpts = {
    * 其余引擎不传也不影响，仍按时长与画质分档。
    */
   videoModel?: string | null;
+  /** 代码动画制作沿用 2.5 旧价（见 canvasGenerationPricing 同名字段） */
+  freezeSeedance25LegacyPrice?: boolean;
   /** 首页照片人物动起来按秒计费；缺省保持原画布分档计费。 */
   pricingMode?: "canvas" | "homePhotoAnimate" | "inkRevisionVideo";
   inkRevisionSlot?: import("../server/services/codeMotionProductionGrant").CodeMotionProductionSlot;
@@ -1555,6 +1558,7 @@ export async function chargeCanvasVideoCredits(
       isEpisodeSegment,
       resolution: opts.resolution ?? undefined,
       videoModel: opts.videoModel ?? undefined,
+      freezeSeedance25LegacyPrice: opts.freezeSeedance25LegacyPrice === true,
     });
   }
 
@@ -1741,9 +1745,13 @@ async function chargeCanvasVideoAndRun<T>(
   }
 }
 
-/** Seedance 2.5：正式上线后仍只向正式会员（pro/enterprise）开放。 */
+/**
+ * Seedance 2.5：正式上线后仍只向正式会员（pro/enterprise）开放。
+ * 2.6 / 2.6 Flash 比照 2.5 的准入规则（站长 2026-12-20），只换提示里的引擎名。
+ */
 async function assertSeedance25PaidAccess(
   req: VercelRequest,
+  engineLabel = "Seedance 2.5",
 ): Promise<{ ok: true; userId: number } | { ok: false; status: number; error: string }> {
   const { resolveSeedance25Access } = await import("../shared/seedance25Access.js");
   try {
@@ -1751,7 +1759,7 @@ async function assertSeedance25PaidAccess(
     const user = await sdk.authenticateRequest(req as any, { silentMissing: true });
     const userId = Number((user as any)?.id);
     if (!Number.isFinite(userId) || userId <= 0) {
-      return { ok: false, status: 401, error: "请先登录后再使用 Seedance 2.5" };
+      return { ok: false, status: 401, error: `请先登录后再使用 ${engineLabel}` };
     }
     const role = String((user as any)?.role || "");
     const { getUserPlan } = await import("../server/credits.js");
@@ -1761,28 +1769,37 @@ async function assertSeedance25PaidAccess(
       return {
         ok: false,
         status: access.reason === "before_launch" ? 503 : 403,
-        error: access.message || "Seedance 2.5 暂不可用",
+        error: engineLabel === "Seedance 2.5"
+          ? access.message || "Seedance 2.5 暂不可用"
+          : (access.message || `${engineLabel} 暂不可用`).replace(/Seedance 2\.5/g, engineLabel),
       };
     }
     return { ok: true, userId };
   } catch (e: any) {
     const msg = String(e?.message || e || "");
     if (/Invalid session|Forbidden|Unauthorized|未登录|登录/i.test(msg)) {
-      return { ok: false, status: 401, error: "请先登录后再使用 Seedance 2.5" };
+      return { ok: false, status: 401, error: `请先登录后再使用 ${engineLabel}` };
     }
     throw e;
   }
 }
 
+/** 五模式主链版本：2.5，以及站长 2026-12-20 新增的 2.6 / 2.6 Flash */
+type SeedanceFiveModeJobVersion = "2.5" | "2.6" | "2.6-flash";
+
 /**
- * Seedance 2.5 五模式共用主链：契约预检 → 服务配置 → 服务端计费 → 异步落盘任务。
+ * Seedance 2.5 / 2.6 / 2.6 Flash 五模式共用主链：契约预检 → 服务配置 → 服务端计费 → 异步落盘任务。
  * 两个历史 API 入口都必须调用这里，避免 `/canvas` 与兼容入口再次分叉。
+ *
+ * 版本从入口一路带到扣费（videoModel=`seedance-<version>`）与任务记录（seedanceVersion），
+ * 不得在任何一步落回 2.5 或按 2.5 价扣。2.6 通道：EvoLink 主、WaveSpeed 备（见 canvasVideoTask）。
  */
 async function runSeedance25EvolinkJob(
   req: VercelRequest,
   body: any,
   query: any,
   labelPrefix: string,
+  version: SeedanceFiveModeJobVersion = "2.5",
 ): Promise<
   | { ok: false; status: number; error: string; paidOnly?: boolean }
   | {
@@ -1802,7 +1819,9 @@ async function runSeedance25EvolinkJob(
     }
   | Seedance25PendingReply
 > {
-  const access = await assertSeedance25PaidAccess(req);
+  const engineLabel = version === "2.6-flash" ? "Seedance 2.6 Flash" : `Seedance ${version}`;
+  const isV26 = version === "2.6" || version === "2.6-flash";
+  const access = await assertSeedance25PaidAccess(req, engineLabel);
   if (!access.ok) return { ...access, paidOnly: true };
 
   const prompt =
@@ -1907,7 +1926,7 @@ async function runSeedance25EvolinkJob(
     if (!editSourceSec) editSourceSec = 30;
   }
   const duration = clampSeedanceDuration(
-    "2.5",
+    version,
     mode === "video_edit" && editSourceSec > 0
       ? editSourceSec
       : wantsAutoDuration
@@ -1918,9 +1937,15 @@ async function runSeedance25EvolinkJob(
   );
   const providerDuration =
     mode === "video_edit" ? -1 : mode === "video_extend" && wantsAutoDuration ? -1 : duration;
+  const episodeIndexNum = Number(body.episodeIndex);
+  const isEpisodeSegmentRequest = Number.isFinite(episodeIndexNum) && episodeIndexNum > 0;
+  /**
+   * 2.6 / Flash 漫剧整集段一律按 720p 段价（346 / 168）收，画质同步钳到 720p，
+   * 不让 1080p 段按 720p 段价出片（站长定案只给了 720p 段价）。自由画布单段照选。
+   */
   const resolution = normalizeSeedanceQuality(
-    "2.5",
-    body.resolution || query.resolution || "720p",
+    version,
+    isV26 && isEpisodeSegmentRequest ? "720p" : body.resolution || query.resolution || "720p",
   );
   const aspectRatio = s(body.aspectRatio || query.aspectRatio || "16:9").trim() || "16:9";
   const generateAudio = !(
@@ -1935,12 +1960,17 @@ async function runSeedance25EvolinkJob(
     buildByteplusSeedance25SubmitBody,
     isByteplusSeedanceConfigured,
   } = await import("../server/services/byteplusSeedanceVideo.js");
-  const { resolveSeedance25CanvasEngine } = await import(
+  const { resolveSeedance25CanvasEngine, resolveSeedance26CanvasEngine } = await import(
     "../server/services/canvasVideoTask.js"
   );
-  const selectedEngine = resolveSeedance25CanvasEngine(mode, { provider: body.seedance25Provider === "evolink" ? "evolink" : "auto" });
+  const selectedEngine = isV26
+    ? resolveSeedance26CanvasEngine(mode)
+    : resolveSeedance25CanvasEngine(mode, { provider: body.seedance25Provider === "evolink" ? "evolink" : "auto" });
+  if (!selectedEngine) {
+    return { ok: false, status: 503, error: "视频服务暂不可用，请稍后重试" };
+  }
   const preferByteplus = selectedEngine === "seedance25-byteplus";
-  if (!preferByteplus && !isEvolinkSeedanceConfigured()) {
+  if (!isV26 && !preferByteplus && !isEvolinkSeedanceConfigured()) {
     return { ok: false, status: 503, error: "视频服务暂不可用，请稍后重试" };
   }
 
@@ -1956,7 +1986,7 @@ async function runSeedance25EvolinkJob(
     generateAudio,
     contentFilter: SEEDANCE_EVOLINK_CONTENT_FILTER,
     mode,
-    version: "2.5" as const,
+    version,
   };
   try {
     // 扣费前先跑纯函数契约验证，缺素材不应经历“先扣再退”。
@@ -1978,11 +2008,16 @@ async function runSeedance25EvolinkJob(
       if (isEvolinkSeedanceConfigured()) {
         buildEvolinkSeedanceRequest(runInput);
       }
+    } else if (selectedEngine === "seedance26-wavespeed") {
+      const { buildSeedance26WavespeedBody } = await import(
+        "../server/services/wavespeedSeedance26Video.js"
+      );
+      buildSeedance26WavespeedBody({ ...runInput, version: version as "2.6" | "2.6-flash" });
     } else {
       buildEvolinkSeedanceRequest(runInput);
     }
   } catch (error: any) {
-    return { ok: false, status: 400, error: error?.message || "Seedance 2.5 请求参数无效" };
+    return { ok: false, status: 400, error: error?.message || `${engineLabel} 请求参数无效` };
   }
 
   const modeLabel = {
@@ -2000,7 +2035,7 @@ async function runSeedance25EvolinkJob(
       preparedPilot = await prepareManhuaPilotForVideo({
         userId: access.userId,
         raw: body.manhuaPilot,
-        actualVideoModel: "seedance-2.5",
+        actualVideoModel: `seedance-${version}`,
         durationSec: duration,
       });
       const existing = await existingManhuaPilotTaskPayload(preparedPilot, access.userId);
@@ -2044,6 +2079,8 @@ async function runSeedance25EvolinkJob(
     const taskInput = {
       ...manhuaPilotTaskFields(preparedPilot),
       engine: selectedEngine,
+      // 2.6 / Flash 必须带版本进任务记录：提交、轮询、回落全靠它选型号，缺了会落回 2.5
+      ...(isV26 ? { seedanceVersion: version as "2.6" | "2.6-flash" } : {}),
       label,
       prompt,
       imageUrl,
@@ -2062,7 +2099,7 @@ async function runSeedance25EvolinkJob(
     const intentGate = await gateCanvasIntentBeforeCharge({
       userId: access.userId,
       intentId,
-      operation: "seedance25Video",
+      operation: isV26 ? "seedance26Video" : "seedance25Video",
       taskInput,
     });
     const intentReply = await canvasIntentStepReply(intentGate.step, access.userId);
@@ -2097,6 +2134,9 @@ async function runSeedance25EvolinkJob(
       episodeIndex: body.episodeIndex,
       label,
       idempotencyKey: intentId,
+      // 按引擎取价（2.5 98/196、2.6、Flash 各自一套）；不传就会按 2.0 档 118/240 扣
+      videoModel: `seedance-${version}`,
+      resolution,
     });
     if (!charged.ok) {
       await releaseCanvasIntentAfterChargeFailure({ userId: access.userId, intentId, holderId: intentGate.holderId });
@@ -2151,7 +2191,7 @@ async function runSeedance25EvolinkJob(
         duration,
         workMode: mode,
         videoUrl: task.videoUrl,
-        provider: task.provider || (preferByteplus ? "byteplus" : "evolink"),
+        provider: task.provider || (preferByteplus ? "byteplus" : selectedEngine === "seedance26-wavespeed" ? "wavespeed" : "evolink"),
       };
     } catch (error: any) {
       const pilotSettlement = await settlePreparedManhuaPilotCreateFailure(
@@ -2179,7 +2219,7 @@ async function runSeedance25EvolinkJob(
       throw error;
     }
   } catch (error: any) {
-    return { ok: false, status: 502, error: error?.message || "seedance25_failed" };
+    return { ok: false, status: 502, error: error?.message || (isV26 ? "seedance26_failed" : "seedance25_failed") };
   }
 }
 
@@ -5697,10 +5737,11 @@ ${truncateText(storyboardMoodSummary, 3500)}`;
         }
       }
       const productVersion = parseSeedanceProductVersion(b.version || q.version || "2.0");
-      /** Seedance 2.5 正式版：五种 EvoLink 路由，共用计费与异步任务主链。 */
-      if (productVersion === "2.5") {
-        const result = await runSeedance25EvolinkJob(req, b, q, "画布 Seedance 2.5");
-        return sendSeedance25Result(res, result);
+      /** Seedance 2.5 / 2.6 / 2.6 Flash：五种路由，共用计费与异步任务主链。 */
+      if (productVersion === "2.5" || productVersion === "2.6" || productVersion === "2.6-flash") {
+        const label = productVersion === "2.6-flash" ? "Seedance 2.6 Flash" : `Seedance ${productVersion}`;
+        const result = await runSeedance25EvolinkJob(req, b, q, `画布 ${label}`, productVersion);
+        return sendSeedance25Result(res, result, productVersion);
       }
       const aspectRatio = s(b.aspectRatio || q.aspectRatio || "16:9").trim() || "16:9";
       const generateAudio = !(

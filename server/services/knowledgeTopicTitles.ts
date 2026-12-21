@@ -93,7 +93,7 @@ export const knowledgeTopicTitleChannel = (index: number): KnowledgeModelChannel
 function buildTitleRequest(channel: KnowledgeModelChannel, title: string, sourceDigest: string, topics: readonly TitleTopic[], model?: string): KnowledgeModelRequest {
   return {
     executionChannel: channel,
-    // 12-09：新档位 ID（glm-5.4 / gemini-4-hydrogen）按档位；其余保持 glm，旧回执身份不变。
+    // 12-09：新档位 ID（glm-5.4 / gemini-4-hydrogen；12-20 加 claude-opus-5-5）按档位；其余保持 glm，旧回执身份不变。
     executionFamily: knowledgeNewTierFamilyFromModel(model) ?? "glm",
     systemInstruction: { parts: [{ text: TITLE_SYSTEM_PROMPT }] },
     contents: [{ role: "user", parts: [{ text: JSON.stringify({ sourceDigest, source: { title, pages: topics.map(t => ({ id: t.id, headline: `主题${t.index + 1}`, body: `原小节：${t.headlines.join("｜")}\n\n${t.body}`, imageUrl: "" })) } }) }] }],

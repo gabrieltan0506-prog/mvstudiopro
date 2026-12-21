@@ -19,6 +19,10 @@ import {
   type ManhuaFinalVersionIdentity,
 } from "@shared/manhuaFinalPostProd";
 import { normalizeSeedance25EvolinkMode } from "@shared/seedanceEvolinkModels";
+import {
+  isSeedanceFiveModeVideoModel,
+  seedanceFiveModeVersionForVideoModel,
+} from "@shared/manhuaSeedanceLayout";
 
 export type CanvasBlockKind = "text" | "image" | "video" | "copy_organize" | "video_reverse" | "music";
 
@@ -70,6 +74,10 @@ export type CanvasVideoModel =
   | "seedance-2.0-fast"
   /** Seedance 2.5 · EvoLink 官方五模式（约 4–30s） */
   | "seedance-2.5"
+  /** Seedance 2.6 · 五模式（4–30s，720p / 1080p；站长 2026-12-20） */
+  | "seedance-2.6"
+  /** Seedance 2.6 Flash · 五模式（4–30s，720p / 1080p） */
+  | "seedance-2.6-flash"
   /** MiniMax H3 · OpenRouter minimax/hailuo-3（2K） */
   | "minimax-hailuo-3"
   /** Happy Horse 1.1 · OpenRouter alibaba/happyhorse-1.1（≤15s） */
@@ -393,6 +401,8 @@ export const VIDEO_MODEL_OPTIONS: Array<{ id: CanvasVideoModel; label: string }>
   { id: "seedance-2.0", label: "Seedance 2.0" },
   { id: "seedance-2.0-fast", label: "Seedance 2.0 fast" },
   { id: "seedance-2.5", label: "Seedance 2.5" },
+  { id: "seedance-2.6", label: "Seedance 2.6" },
+  { id: "seedance-2.6-flash", label: "Seedance 2.6 Flash" },
   { id: "minimax-hailuo-3", label: "2K 多图参考引擎" },
   { id: "happyhorse-1.1", label: "首帧图生引擎" },
   { id: "wan-3.0", label: "长镜直出引擎（直出30s · 排队时间较长）" },
@@ -465,6 +475,8 @@ export function normalizeCanvasVideoModel(raw: unknown): CanvasVideoModel {
   if (key === "seedance-2.0-fast") return "seedance-2.0-fast";
   if (key === "seedance-2.0") return "seedance-2.0";
   if (key === "seedance-2.5" || key === "2.5") return "seedance-2.5";
+  if (key === "seedance-2.6-flash" || key === "2.6-flash") return "seedance-2.6-flash";
+  if (key === "seedance-2.6" || key === "2.6") return "seedance-2.6";
   if (
     key === "minimax-hailuo-3" ||
     key === "hailuo-3" ||
@@ -495,6 +507,8 @@ export function isCanvasProductVideoModel(
     videoModel === "seedance-2.0" ||
     videoModel === "seedance-2.0-fast" ||
     videoModel === "seedance-2.5" ||
+    videoModel === "seedance-2.6" ||
+    videoModel === "seedance-2.6-flash" ||
     videoModel === "minimax-hailuo-3" ||
     videoModel === "happyhorse-1.1" ||
     videoModel === "wan-3.0"
@@ -507,10 +521,21 @@ export function isCanvasWan30VideoModel(
   return String(videoModel || "").trim() === "wan-3.0";
 }
 
+/**
+ * 「2.5 那一类」：2.5 / 2.6 / 2.6 Flash（站长 2026-12-20：2.6 两档比照 2.5 准入、五模式与 30 秒口径）。
+ * 只用于准入闸门与五模式分支；要发给服务端的具体版本用 `canvasSeedanceFiveModeVersion`。
+ */
 export function isCanvasSeedance25VideoModel(
   videoModel: string | null | undefined,
 ): boolean {
-  return String(videoModel || "").trim() === "seedance-2.5";
+  return isSeedanceFiveModeVideoModel(String(videoModel || "").trim());
+}
+
+/** 五模式家族 → 服务端 `version`（2.5 / 2.6 / 2.6-flash）；非家族 null */
+export function canvasSeedanceFiveModeVersion(
+  videoModel: string | null | undefined,
+): "2.5" | "2.6" | "2.6-flash" | null {
+  return seedanceFiveModeVersionForVideoModel(videoModel);
 }
 
 /** 漫剧段成片节点（区别于自由画布的 video 节点） */
@@ -545,7 +570,7 @@ export function normalizeCanvasBlock(block: CanvasBlock): CanvasBlock {
   const withVideo = migrateFactoryClipVideoModel({ ...block, videoModel });
   const uploaded = block.uploadedAssets ?? [];
   const seedance25WorkMode =
-    withVideo.videoModel === "seedance-2.5" && withVideo.kind === "video"
+    isCanvasSeedance25VideoModel(withVideo.videoModel) && withVideo.kind === "video"
       ? normalizeSeedance25EvolinkMode(block.seedance25WorkMode, {
           imageUrls: [
             block.refImageUrl,

@@ -4,9 +4,18 @@ const memory = vi.hoisted(() => ({
   row: null as any,
   calls: [] as any[],
   replies: {} as Record<string, string>,
+  /** 模拟调用层回报的实际线路（降档）；缺省不回报。 */
+  tiers: {} as Record<string, string | undefined>,
+  charges: [] as { amount: number; chargeKey?: string }[],
 }));
-// 1112 计费：余额充足、扣费成功（不连库）。
-vi.mock("../credits", () => ({ getCredits: async () => ({ totalAvailable: 1e9 }), deductCreditsAmount: async () => ({ success: true, cost: 0 }) }));
+// 1112 计费：余额充足、扣费成功（不连库）；记下每次扣费金额。
+vi.mock("../credits", () => ({
+  getCredits: async () => ({ totalAvailable: 1e9 }),
+  deductCreditsAmount: async (_u: number, amount: number, _a: string, _d: string, opts?: { chargeKey?: string }) => {
+    memory.charges.push({ amount, chargeKey: opts?.chargeKey });
+    return { success: true, cost: amount };
+  },
+}));
 vi.mock("../db", () => ({
   getDb: async () => ({
     insert: () => ({
@@ -43,7 +52,7 @@ vi.mock("./manhuaNovelAdaptationRun", () => ({
     const step = requestId.endsWith(":review") ? "review" : "revise";
     memory.calls.push({ step, modelPreference: trace.modelPreference });
     await trace.onRaw(`SSE-${step}`);
-    return { text: memory.replies[step], model: "mock" };
+    return { text: memory.replies[step], model: "mock", tier: memory.tiers[step] };
   },
 }));
 import {
@@ -67,6 +76,8 @@ const input = novelTestInputSchema.parse({
 beforeEach(() => {
   memory.row = null;
   memory.calls = [];
+  memory.tiers = {};
+  memory.charges = [];
   memory.replies = {
     review: JSON.stringify(REVISE_REVIEW),
     revise: JSON.stringify(REVISE_REVISED),
@@ -77,8 +88,9 @@ it("成功：结果带 original/review/revised；review 与 revise 的原始与�
   const b = await runNovelWorkspaceTest(1, input);
   expect(b).toEqual(a);
   expect(memory.calls).toEqual([
-    { step: "review", modelPreference: "glm" },
-    { step: "revise", modelPreference: "glm" },
+    // 旧值 glm（旧前端快取）入口迁移为 glm54
+    { step: "review", modelPreference: "glm54" },
+    { step: "revise", modelPreference: "glm54" },
   ]);
   const value = JSON.parse(a.text);
   expect(value.original).toBe(REVISE_ORIGINAL);
@@ -132,7 +144,34 @@ it("审稿线路与改稿线路分别生效（各自传给对应那次调用）"
   });
   await runNovelWorkspaceTest(1, split);
   expect(memory.calls).toEqual([
-    { step: "review", modelPreference: "deepseek" },
-    { step: "revise", modelPreference: "glm" },
+    { step: "review", modelPreference: "hydrogen" },
+    { step: "revise", modelPreference: "glm54" },
   ]);
+});
+
+it("2026-12-20 降档按实际成功的线路收（裁定 4a）：审稿 / 改稿都选卓越，审稿落 GLM 5.4、改稿落 Hydrogen → 收 10 + 5", async () => {
+  const opus = novelTestInputSchema.parse({
+    ...input,
+    requestId: "55555555-5555-4555-8555-555555555555",
+    modelPreference: "opus",
+    reviewModelPreference: "opus",
+    rewriteModelPreference: "opus",
+  });
+  memory.tiers = { review: "glm54", revise: "hydrogen" };
+  await runNovelWorkspaceTest(1, opus);
+  expect(memory.charges).toEqual([{ amount: 15, chargeKey: "novel-step:1:55555555-5555-4555-8555-555555555555" }]);
+  expect(memory.row.output.stepBilling).toMatchObject({ price: 15, selectedPrice: 80, actualLanes: { review: "glm54", revise: "hydrogen" } });
+  // 重放：按记录的价格与同 chargeKey 幂等补扣，不重新调模型
+  await runNovelWorkspaceTest(1, opus);
+  expect(memory.calls).toHaveLength(2);
+  expect(memory.charges.map(c => c.amount)).toEqual([15, 15]);
+  expect(new Set(memory.charges.map(c => c.chargeKey)).size).toBe(1);
+});
+it("选卓越且卓越成功收 40 + 40；旧值 carbon 照收并按卓越计；选完美落到卓越也只收完美价 5", async () => {
+  memory.tiers = { review: "opus", revise: "opus" };
+  await runNovelWorkspaceTest(1, novelTestInputSchema.parse({ ...input, requestId: "66666666-6666-4666-8666-666666666666", modelPreference: "carbon" }));
+  expect(memory.charges.at(-1)?.amount).toBe(80);
+  memory.row = null;
+  await runNovelWorkspaceTest(1, novelTestInputSchema.parse({ ...input, requestId: "77777777-7777-4777-8777-777777777777", modelPreference: "hydrogen", reviseMode: "review_only" }));
+  expect(memory.charges.at(-1)?.amount).toBe(5);
 });

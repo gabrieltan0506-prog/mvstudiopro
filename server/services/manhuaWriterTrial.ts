@@ -109,7 +109,8 @@ export async function logManhuaWriterTrialUse(params: {
 }
 
 export type SavedManhuaWriterTrialResult = {
-  input: { topic: string; brief: string; publicTemplateId: string; model?: "glm" | "deepseek" };
+  /** model：新记录为 glm54 / hydrogen；2026-12-20 前的旧记录保留原值 glm / deepseek（历史身份不改写）。 */
+  input: { topic: string; brief: string; publicTemplateId: string; model?: "glm54" | "hydrogen" | "glm" | "deepseek" };
   withTemplate: ManhuaWriterTrialDraft;
   control: ManhuaWriterTrialDraft;
   appliedTemplate: { publicId: string; nameZh: string };

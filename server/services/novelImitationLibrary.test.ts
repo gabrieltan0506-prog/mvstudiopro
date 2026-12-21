@@ -298,7 +298,7 @@ describe("拆书模板：评分不增加调用次数", () => {
     const book = Array.from({ length: 6 }, (_, i) => chapterText(i + 1)).join("");
     const call = vi.fn(async (prompt: string, _json: boolean, rid: string) => ({ text: reply(prompt, rid), model: "mock" }));
     const { store } = skeletonStore();
-    const out = await resolveNovelImitationSkeleton({ userId: 7, baseText: book, requestId: "r", modelPreference: "glm", call, store, shardChars: 20000 });
+    const out = await resolveNovelImitationSkeleton({ userId: 7, baseText: book, requestId: "r", modelPreference: "glm54", call, store, shardChars: 20000 });
     const shards = call.mock.calls.filter(c => !c[2].endsWith("merge"));
     expect(shards.length).toBeGreaterThan(1);
     expect(call).toHaveBeenCalledTimes(shards.length + 1);
@@ -310,7 +310,7 @@ describe("拆书模板：评分不增加调用次数", () => {
     expect(out.highlights).toHaveLength(2);
 
     const single = vi.fn(async (prompt: string, _json: boolean, rid: string) => ({ text: reply(prompt, rid), model: "mock" }));
-    const one = await resolveNovelImitationSkeleton({ userId: 7, baseText: chapterText(1), requestId: "r1", modelPreference: "glm", call: single, store: skeletonStore().store });
+    const one = await resolveNovelImitationSkeleton({ userId: 7, baseText: chapterText(1), requestId: "r1", modelPreference: "glm54", call: single, store: skeletonStore().store });
     expect(single).toHaveBeenCalledTimes(1);
     expect(single.mock.calls[0]![0]).toContain('"score"');
     expect(one.score?.total).toBe(82);

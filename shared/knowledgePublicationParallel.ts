@@ -5,8 +5,8 @@ export type KnowledgePublicationParallel = {
   channels: Record<string, KnowledgePublicationChannel>;
   completed: number[];
   /** 审校链模型序；新稿写 glm（GLM FlashX→DeepSeek），旧稿缺省沿用原 DeepSeek 优先，保证旧回执身份不变。 */
-  /** 12-09 起新稿写 glm54（标准 GLM 5.4）或 hydrogen（优良 Vertex Gemini 链→GLM 5.4）；glm/deepseek 只留给旧稿，回执身份不变。 */
-  family?: "glm" | "deepseek" | "glm54" | "hydrogen";
+  /** 12-09 起新稿写 glm54（标准 GLM 5.4）或 hydrogen（优良 Vertex Gemini 链→GLM 5.4）；12-20 加 opus55（卓越 Opus 5.5→GLM 5.4→Hydrogen）；glm/deepseek 只留给旧稿，回执身份不变。 */
+  family?: "glm" | "deepseek" | KnowledgeNewTierFamily;
 };
 
 /**
@@ -137,18 +137,37 @@ export async function runKnowledgeParallelBatches<T>(options: {
   return errors.sort((a, b) => a.index - b.index);
 }
 
-/** 前台档位 ID → 审校/顾问/标题/联网的执行模型序（站长 12-09）：缺省与未知 ID 一律标准 glm54；旧档位 ID 迁到新档位。 */
-export function knowledgeTierExecutionFamily(modelId?: string | null): "glm54" | "hydrogen" {
+/** 新档位执行模型序：glm54 = 标准、hydrogen = 优良、opus55 = 卓越（站长 12-20）。 */
+export type KnowledgeNewTierFamily = "glm54" | "hydrogen" | "opus55";
+export const KNOWLEDGE_NEW_TIER_FAMILIES: readonly KnowledgeNewTierFamily[] = ["glm54", "hydrogen", "opus55"];
+
+/**
+ * 前台档位 ID → 审校/顾问/标题/联网的执行模型序（站长 12-09；12-20 加卓越）：缺省与未知 ID 一律标准 glm54；旧档位 ID 迁到新档位。
+ * 注意：旧「超凡」claude-opus-5（已下架）落标准 glm54，只有 claude-opus-5-5 才是卓越 opus55。
+ */
+export function knowledgeTierExecutionFamily(modelId?: string | null): KnowledgeNewTierFamily {
   const id = String(modelId || "").trim();
+  if (id === "claude-opus-5-5") return "opus55";
   return id === "gemini-4-hydrogen" || id === "glm-5.3-flashx" ? "hydrogen" : "glm54";
 }
 
-/** 只认新档位：稿件 parallel.family 为 glm54 / hydrogen 时返回，旧稿（glm / deepseek / 缺省）返回 undefined，调用方保持原值以免改变回执身份。 */
-export function knowledgeNewTierFamily(family?: string | null): "glm54" | "hydrogen" | undefined {
-  return family === "glm54" || family === "hydrogen" ? family : undefined;
+/** 只认新档位：稿件 parallel.family 为 glm54 / hydrogen / opus55 时返回，旧稿（glm / deepseek / 缺省）返回 undefined，调用方保持原值以免改变回执身份。 */
+export function knowledgeNewTierFamily(family?: string | null): KnowledgeNewTierFamily | undefined {
+  return family === "glm54" || family === "hydrogen" || family === "opus55" ? family : undefined;
 }
-/** 只把新档位 ID 映射为执行模型序（glm-5.4 → glm54，gemini-4-hydrogen → hydrogen）；旧 ID 与缺省返回 undefined。 */
-export function knowledgeNewTierFamilyFromModel(modelId?: string | null): "glm54" | "hydrogen" | undefined {
+/**
+ * 整册排版的执行模型序（站长 12-10 可单独选；12-20：排版不是高技术含量的活，只用 GLM 或 Hydrogen）。
+ * 单独选过 layoutFamily（只收 glm54 / hydrogen）按所选；未选时沿用稿件档位，但卓越稿（opus55）固定标准 glm54，排版不走 Opus。
+ * 旧稿（glm / deepseek / 缺省）返回原 family，回执身份不变。
+ */
+export function knowledgeLayoutExecutionFamily(publication?: { layoutFamily?: "glm54" | "hydrogen"; parallel?: { family?: string } } | null): "glm" | "deepseek" | "glm54" | "hydrogen" | undefined {
+  if (publication?.layoutFamily) return publication.layoutFamily;
+  const family = publication?.parallel?.family;
+  if (family === "opus55") return "glm54";
+  return family === "glm" || family === "deepseek" || family === "glm54" || family === "hydrogen" ? family : undefined;
+}
+/** 只把新档位 ID 映射为执行模型序（glm-5.4 → glm54，gemini-4-hydrogen → hydrogen，claude-opus-5-5 → opus55）；旧 ID 与缺省返回 undefined。 */
+export function knowledgeNewTierFamilyFromModel(modelId?: string | null): KnowledgeNewTierFamily | undefined {
   const id = String(modelId || "").trim();
-  return id === "glm-5.4" ? "glm54" : id === "gemini-4-hydrogen" ? "hydrogen" : undefined;
+  return id === "glm-5.4" ? "glm54" : id === "gemini-4-hydrogen" ? "hydrogen" : id === "claude-opus-5-5" ? "opus55" : undefined;
 }

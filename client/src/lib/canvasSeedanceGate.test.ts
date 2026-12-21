@@ -49,7 +49,10 @@ describe("filterCanvasVideoModelOptions", () => {
   it("无权限时从下拉里过滤掉成片·加长", () => {
     const filtered = filterCanvasVideoModelOptions(false, VIDEO_MODEL_OPTIONS);
     expect(filtered.some((m) => m.id === "seedance-2.5")).toBe(false);
-    expect(filtered.length).toBe(VIDEO_MODEL_OPTIONS.length - 1);
+    // 2.6 / 2.6 Flash 比照 2.5 准入（站长 2026-12-20）
+    expect(filtered.some((m) => m.id === "seedance-2.6")).toBe(false);
+    expect(filtered.some((m) => m.id === "seedance-2.6-flash")).toBe(false);
+    expect(filtered.length).toBe(VIDEO_MODEL_OPTIONS.length - 3);
   });
 
   it("有权限时保留全部选项", () => {

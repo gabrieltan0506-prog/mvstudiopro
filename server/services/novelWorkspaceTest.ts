@@ -31,7 +31,7 @@ import {
   NovelReviseError,
   type NovelReviseStep,
 } from "./novelChapterRevise";
-import { novelRevisePreference } from "../../shared/novelWorkspace";
+import { novelRevisePreference, type NovelLane } from "../../shared/novelWorkspace";
 import {
   novelCraftShortIdsForInput,
   renderNovelCraftShortAppendix,
@@ -75,7 +75,7 @@ import {
   replayNovelStepCharge,
   settleNovelStep,
 } from "./novelStepBilling";
-import { novelImitationSkeletonCredits, novelStepCredits } from "../../shared/novelStepBilling";
+import { novelImitationSkeletonCredits, novelLaneCredits, novelStepCredits, type NovelStepActualLanes } from "../../shared/novelStepBilling";
 import type { NovelImitationLibraryOutcome, NovelImitationSkeleton } from "../../shared/novelImitation";
 import {
   NovelImitationLibraryMissingError,
@@ -310,6 +310,8 @@ export async function executeNovelTest(
     text: string;
     model: string;
     settings?: NovelGenerationSettings;
+    /** 实际成功的线路（调用层回报；旧注入的 call 可能缺省）。 */
+    tier?: NovelLane;
   }) => Promise<void>,
   saveParsed?: (
     value: unknown,
@@ -324,7 +326,9 @@ export async function executeNovelTest(
   const response = await call(
     buildNovelTestPrompt(input, templates, promptCatalog ?? catalog, { shortlisted: !!promptCatalog, libraryReference }),
     true,
-    input.requestId
+    input.requestId,
+    // 校验不过＝写坏：调用层换下一跳（2026-12-20 裁定）；最后一跳仍不过，下方同一校验照常报错。
+    { validate: text => validateNovelStageOutput(input, parseNovelModelJson(text).value, catalog.map(c => c.publicId)) }
   );
   await saveRaw(response); // Evidence is durable BEFORE JSON parsing/validation.
   const { value, normalized, repaired } = parseNovelModelJson(response.text);
@@ -366,9 +370,26 @@ export async function prepareNovelTestTemplates(input: NovelTestInput) {
   };
 }
 
-/** 1111 线路三证据目录：与该账号该请求绑定，永久保存（不随测试失败删除）。 */
+/** 1111–1219 旧线路三（Carbon）证据目录：只供读取旧证据，新请求不再写入。 */
 export function novelWorkspaceCarbonEvidencePrefix(userId: number, requestId: string) {
   return `novel-workspace-evidence/user-${userId}/${requestId}/carbon`;
+}
+
+/**
+ * 2026-12-20 起 Opus / Hydrogen 每跳 request / raw / parsed 永久证据目录（raw 在解析之前写；只增不覆盖）。
+ * 任何线路都可能降档落到这两跳，所以每次调用都带落点；调用层在其下按「请求号摘要/跳号-线路-随机段」分目录。
+ */
+export function novelWorkspaceModelEvidencePrefix(userId: number, requestId: string) {
+  return `novel-workspace-evidence/user-${userId}/${requestId}/tiers`;
+}
+const novelWorkspaceModelSaver = (userId: number, requestId: string, sub?: string) =>
+  createGeminiCarbonGcsSaver(sub ? `${novelWorkspaceModelEvidencePrefix(userId, requestId)}/${sub}` : novelWorkspaceModelEvidencePrefix(userId, requestId));
+
+/** 一步里已成功的各次调用的线路 → 结算线路：取价位最高的一档（实际用到），再由计价与所选档取低。 */
+function settledNovelLane(used: readonly (NovelLane | undefined)[]): NovelLane | undefined {
+  let best: NovelLane | undefined;
+  for (const lane of used) if (lane && (!best || novelLaneCredits(lane) > novelLaneCredits(best))) best = lane;
+  return best;
 }
 
 export async function runNovelWorkspaceTest(
@@ -453,12 +474,20 @@ export async function runNovelWorkspaceTest(
       userId,
       input,
       fingerprint,
-      stepBilling ? () => settleNovelStep(userId, input.requestId, stepPrice, stepDesc, stepBilling) : undefined
+      stepBilling
+        ? async (actual: NovelStepActualLanes) => {
+            // 降档（裁定 4a）：审稿 / 改稿各按实际成功的线路结算，不高于进入时按所选档记下的价格。
+            const settledPrice = Math.min(stepPrice, novelStepCredits(input, Date.now(), actual));
+            return { ...(await settleNovelStep(userId, input.requestId, settledPrice, stepDesc, stepBilling)), selectedPrice: stepPrice, actualLanes: actual };
+          }
+        : undefined
     );
   let evidence: Record<string, unknown> = { phase: "preparing" };
   let lastHeartbeat = 0;
   let completedModel: string | undefined;
   let completedSettings: NovelGenerationSettings | undefined;
+  /** 主调用实际成功的线路（降档按实际档结算，裁定 4a）。 */
+  const mainTiers: (NovelLane | undefined)[] = [];
   const rawResponses: string[] = [];
   try {
     // 拆书参考模板：从公共库读结构内容（GCS 读取，不发模型调用）；勾选的条目已不在库里即失败，不静默跳过。
@@ -499,13 +528,12 @@ export async function runNovelWorkspaceTest(
           userId,
           input,
           sources: prepared.selectedTexts,
-          call: (prompt, json, requestId) =>
+          call: (prompt, json, requestId, trace) =>
             callNovelStage(prompt, json, requestId, {
               modelPreference: input.modelPreference,
-              ...(input.modelPreference === "carbon"
-                // 每个模板一发、并发执行：证据目录按提炼请求号分开，避免同名对象互相挡住（只增不覆盖）。
-                ? { saveEvidence: createGeminiCarbonGcsSaver(`${novelWorkspaceCarbonEvidencePrefix(userId, input.requestId)}/template-digest/${hash(requestId).slice(0, 16)}`) }
-                : {}),
+              validate: trace?.validate,
+              // 每个模板一发、并发执行：证据目录按提炼请求号分开，避免同名对象互相挡住（只增不覆盖）。
+              saveEvidence: novelWorkspaceModelSaver(userId, input.requestId, `template-digest/${hash(requestId).slice(0, 16)}`),
             }),
         });
         templatesForPrompt = digest.templates;
@@ -515,12 +543,11 @@ export async function runNovelWorkspaceTest(
             userId,
             input,
             entries: digest.entries ?? [],
-            call: (prompt, json, requestId) =>
+            call: (prompt, json, requestId, trace) =>
               callNovelStage(prompt, json, requestId, {
                 modelPreference: input.modelPreference,
-                ...(input.modelPreference === "carbon"
-                  ? { saveEvidence: createGeminiCarbonGcsSaver(`${novelWorkspaceCarbonEvidencePrefix(userId, input.requestId)}/craft-retrieval`) }
-                  : {}),
+                validate: trace?.validate,
+                saveEvidence: novelWorkspaceModelSaver(userId, input.requestId, "craft-retrieval"),
               }),
           });
           templatesForPrompt = craft.text;
@@ -564,13 +591,12 @@ export async function runNovelWorkspaceTest(
           userId,
           input,
           catalog,
-          call: (prompt, json, requestId) =>
+          call: (prompt, json, requestId, trace) =>
             callNovelStage(prompt, json, requestId, {
               modelPreference: input.modelPreference,
-              ...(input.modelPreference === "carbon"
-                // 每片一发、并发执行：证据目录按片请求号分开（只增不覆盖）。
-                ? { saveEvidence: createGeminiCarbonGcsSaver(`${novelWorkspaceCarbonEvidencePrefix(userId, input.requestId)}/catalog-shortlist/${hash(requestId).slice(0, 16)}`) }
-                : {}),
+              validate: trace?.validate,
+              // 每片一发、并发执行：证据目录按片请求号分开（只增不覆盖）。
+              saveEvidence: novelWorkspaceModelSaver(userId, input.requestId, `catalog-shortlist/${hash(requestId).slice(0, 16)}`),
             }),
         });
         if (shortlist.shortlisted) promptCatalog = shortlist.catalog;
@@ -588,12 +614,11 @@ export async function runNovelWorkspaceTest(
       input,
       templatesForPrompt,
       catalog,
-      (prompt, json, requestId) =>
+      (prompt, json, requestId, trace) =>
         callNovelStage(prompt, json, requestId, {
           modelPreference: input.modelPreference,
-          ...(input.modelPreference === "carbon"
-            ? { saveEvidence: createGeminiCarbonGcsSaver(novelWorkspaceCarbonEvidencePrefix(userId, input.requestId)) }
-            : {}),
+          validate: trace?.validate,
+          saveEvidence: novelWorkspaceModelSaver(userId, input.requestId),
           onBytes: async () => {
             if (Date.now() - lastHeartbeat < 15000) return;
             evidence = { ...evidence, phase: "receiving" };
@@ -619,6 +644,7 @@ export async function runNovelWorkspaceTest(
       async response => {
         completedModel = response.model;
         completedSettings = response.settings;
+        mainTiers.push(response.tier);
         evidence = {
           ...evidence,
           phase: "validating",
@@ -670,8 +696,11 @@ export async function runNovelWorkspaceTest(
       evidence = { ...evidence, creativeBilling: settled };
     }
     if (stepBilling) {
-      // 成功、校验通过后才扣（按进入时记下的价格；同 requestId 幂等；管理者 0 扣）。扣不成即不交付。
-      evidence = { ...evidence, stepBilling: await settleNovelStep(userId, input.requestId, stepPrice, stepDesc, stepBilling) };
+      // 成功、校验通过后才扣（同 requestId 幂等；管理者 0 扣）。扣不成即不交付。
+      // 降档（裁定 4a）：按实际成功的线路结算，不高于进入时按所选档记下的价格。
+      const actual: NovelStepActualLanes = { main: settledNovelLane(mainTiers) };
+      const settledPrice = Math.min(stepPrice, novelStepCredits(input, Date.now(), actual));
+      evidence = { ...evidence, stepBilling: { ...(await settleNovelStep(userId, input.requestId, settledPrice, stepDesc, stepBilling)), selectedPrice: stepPrice, actualLanes: actual } };
     }
     await db
       .update(jobs)
@@ -724,8 +753,8 @@ async function runNovelReviseJob(
   userId: number,
   input: NovelTestInput,
   fingerprint: string,
-  /** 成功、校验通过后结算（1112）；扣不成抛 PAYMENT_REQUIRED，本次记为未交付。 */
-  settle?: () => Promise<NovelStepBillingRecord>
+  /** 成功、校验通过后结算（1112）；按审稿 / 改稿实际成功的线路计价（裁定 4a）。扣不成抛 PAYMENT_REQUIRED，本次记为未交付。 */
+  settle?: (actual: NovelStepActualLanes) => Promise<NovelStepBillingRecord>
 ): Promise<NovelTestResult> {
   let evidence: Record<string, unknown> = {
     // 综合意见改稿不调用审稿，直接进入改稿。
@@ -751,6 +780,7 @@ async function runNovelReviseJob(
       .where(eq(jobs.id, id));
   };
   const streamed: Record<NovelReviseStep, string[]> = { review: [], revise: [] };
+  const stepTiers: Record<NovelReviseStep, (NovelLane | undefined)[]> = { review: [], revise: [] };
   let lastHeartbeat = 0;
   try {
     await write();
@@ -762,13 +792,7 @@ async function runNovelReviseJob(
         callNovelStage(prompt, true, `${input.requestId}:${step}`, {
           // 审稿、改稿线路各自生效；缺省沿用 modelPreference。
           modelPreference: novelRevisePreference(input, step),
-          ...(novelRevisePreference(input, step) === "carbon"
-            ? {
-                saveEvidence: createGeminiCarbonGcsSaver(
-                  `${novelWorkspaceCarbonEvidencePrefix(userId, input.requestId)}/${step}`
-                ),
-              }
-            : {}),
+          saveEvidence: novelWorkspaceModelSaver(userId, input.requestId, step),
           onBytes: async () => {
             if (Date.now() - lastHeartbeat < 15000) return;
             lastHeartbeat = Date.now();
@@ -787,6 +811,7 @@ async function runNovelReviseJob(
       {
         saveRaw: async (step, response, attempt = 1) => {
           const key = attempt > 1 ? `${step}Rewrite` : step;
+          stepTiers[step].push((response as { tier?: NovelLane }).tier);
           evidence = {
             ...evidence,
             [`${key}Raw`]: response,
@@ -827,7 +852,11 @@ async function runNovelReviseJob(
       inputSha256: fingerprint,
       resultSha256: hash(text),
     };
-    if (settle) evidence = { ...evidence, stepBilling: await settle() };
+    if (settle)
+      evidence = {
+        ...evidence,
+        stepBilling: await settle({ review: settledNovelLane(stepTiers.review), revise: settledNovelLane(stepTiers.revise) }),
+      };
     await db
       .update(jobs)
       .set({

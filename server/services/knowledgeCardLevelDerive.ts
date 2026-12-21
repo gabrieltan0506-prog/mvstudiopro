@@ -8,8 +8,11 @@ import { OPENROUTER_GLM_PROVIDER_LOCK, GLM_54_EVOLINK_MODEL, GLM_54_OPENROUTER_M
 import { assertSseContentSafety, isSseContentSafetyError, isSseResponse, readGlmSseStream } from "./sseChatStream.js";
 import {
   KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN,
+  KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55,
   resolveKnowledgeCardDistillModel,
 } from "../../shared/knowledgeCardDistillModels.js";
+import { claudeOpusConfigured, CLAUDE_OPUS_MAX_OUTPUT_TOKENS } from "./claudeOpusCall.js";
+import { callKnowledgeOpusHop, KnowledgeOpusTruncatedError } from "./knowledgeClaudeOpusHop.js";
 import {
   callKnowledgeVertexGeminiChain,
   knowledgeHydrogenConfigured,
@@ -19,6 +22,7 @@ import {
 /**
  * 2026-12-09 站长裁定：派生精华版按档位走——标准 GLM 5.4（EvoLink → OpenRouter）；
  * 优良 Vertex Gemini 链 Hydrogen→Neon→Carbon（单次输出上限 65,536）全失败才落 GLM 5.4（EvoLink → OpenRouter）。
+ * 卓越（12-20）：Opus 5.5 官方 → GLM 5.4（EvoLink → OpenRouter）→ Vertex Gemini 链。
  * 旧档位（DeepSeek / FlashX）由 resolveKnowledgeCardDistillModel 迁到新档；旧的第三模型跳已拿掉。
  */
 export const KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_EVOLINK = String(process.env.KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_EVOLINK || GLM_54_EVOLINK_MODEL).trim();
@@ -38,9 +42,9 @@ export const DERIVE_MIN_OUTPUT_TOKENS = 64_000;
 export const KNOWLEDGE_CARD_DERIVE_TRUNCATED_MESSAGE = "精华版压缩超出输出长度（所有通道都没写完），请稍后重试";
 const DERIVE_TIMEOUT_MS = Math.max(120_000, Number(process.env.KNOWLEDGE_CARD_DERIVE_TIMEOUT_MS) || 15 * 60_000);
 
-export type KnowledgeCardDeriveTier = "glm54" | "hydrogen";
+export type KnowledgeCardDeriveTier = "glm54" | "hydrogen" | "opus55";
 type DeriveGateway = {
-  name: "evolink" | "openrouter" | "vertex";
+  name: "evolink" | "openrouter" | "vertex" | "anthropic";
   /** 该跳的模型档：参数契约按 (name, tier) 定，不靠 model 名前缀猜（环境别名会破坏判断） */
   tier: KnowledgeCardDeriveTier;
   url: string;
@@ -50,17 +54,21 @@ type DeriveGateway = {
 function deriveGateways(model?: string, primary?: "openrouter" | "evolink"): DeriveGateway[] {
   const evo = String(process.env.EVOLINK_API_KEY || "").trim();
   const or = String(process.env.OPENROUTER_API_KEY || "").trim();
-  const out: DeriveGateway[] = [];
-  // 优良档先打 Vertex Hydrogen；标准档与 Hydrogen 失败后都落 GLM 5.4
-  if (resolveKnowledgeCardDistillModel(model) === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN && knowledgeHydrogenConfigured()) {
-    out.push({ name: "vertex", tier: "hydrogen", url: "", key: "", model: KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN });
-  }
+  const tierModel = resolveKnowledgeCardDistillModel(model);
+  const hydrogen: DeriveGateway[] = knowledgeHydrogenConfigured()
+    ? [{ name: "vertex", tier: "hydrogen", url: "", key: "", model: KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN }] : [];
   const glm: DeriveGateway[] = [];
   if (evo) glm.push({ name: "evolink", tier: "glm54", url: EVOLINK_DIRECT_CHAT_URL, key: evo, model: KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_EVOLINK });
   if (or) glm.push({ name: "openrouter", tier: "glm54", url: OPENROUTER_CHAT_URL, key: or, model: KNOWLEDGE_CARD_DERIVE_MODEL_GLM54_OPENROUTER });
   // GLM 一律 EvoLink 优先；并行双工位时 OpenRouter 工位以 OpenRouter 首发（分流，不是回退序）
   if (primary === "openrouter") glm.reverse();
-  return [...out, ...glm];
+  // 卓越档：Opus 5.5 官方 → GLM 5.4 → Vertex Hydrogen（站长 12-20）
+  if (tierModel === KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55) {
+    const opus: DeriveGateway[] = claudeOpusConfigured() ? [{ name: "anthropic", tier: "opus55", url: "", key: "", model: KNOWLEDGE_CARD_DISTILL_MODEL_OPUS55 }] : [];
+    return [...opus, ...glm, ...hydrogen];
+  }
+  // 优良档先打 Vertex Hydrogen；标准档与 Hydrogen 失败后都落 GLM 5.4
+  return [...(tierModel === KNOWLEDGE_CARD_DISTILL_MODEL_HYDROGEN ? hydrogen : []), ...glm];
 }
 
 export function isKnowledgeCardDeriveReady(): boolean {
@@ -119,6 +127,7 @@ async function chatOnce(gw: DeriveGateway, params: { system: string; user: strin
 
 async function chatOnceInner(gw: DeriveGateway, params: { system: string; user: string; maxTokens: number; abortSignal?: AbortSignal }): Promise<string> {
   if (gw.tier === "hydrogen") return hydrogenOnce(params);
+  if (gw.tier === "opus55") return opusOnce(params);
   const outputTokens = Math.min(params.maxTokens, GLM54_MAX_OUTPUT_TOKENS);
   // GLM 5.4 恒开思考、关不掉；reasoning_effort 不传按 max 计费 → 每跳显式传 high（不发 thinking 开关）
   const effort = glm53ReasoningEffort("high");
@@ -188,6 +197,29 @@ async function hydrogenOnce(params: { system: string; user: string; maxTokens: n
   if (!out) throw new Error("精华版派生：vertex 没有返回内容");
   // 如实记录实际成功的型号（Hydrogen / Neon / Carbon）
   console.info(`[knowledgeCardLevelDerive] Vertex 实际成功型号 ${result.model}；尝试 ${result.attempts.map((a) => `${a.model}:${a.ok ? "ok" : a.status ?? "err"}`).join(" → ")}`);
+  assertKnowledgeCardDeriveTablesComplete(out);
+  return out;
+}
+
+/** 卓越档 Opus 5.5 官方一跳：request / raw / parsed 解析前永久落 GCS；不发温度；max_tokens 截断判失败 */
+async function opusOnce(params: { system: string; user: string; maxTokens: number; abortSignal?: AbortSignal }): Promise<string> {
+  let result;
+  try {
+    result = await callKnowledgeOpusHop({
+      area: "level-derive",
+      system: params.system,
+      user: params.user,
+      maxTokens: Math.min(params.maxTokens, CLAUDE_OPUS_MAX_OUTPUT_TOKENS),
+      effort: "high",
+      signal: params.abortSignal,
+      timeoutMs: DERIVE_TIMEOUT_MS,
+    });
+  } catch (err) {
+    if (err instanceof KnowledgeOpusTruncatedError) throw new Error("精华版派生：anthropic 输出被截断，请缩小批次");
+    throw new Error(`derive_upstream_failed:anthropic:${String(err instanceof Error ? err.message : err).slice(0, 200)}`);
+  }
+  const out = result.text.trim();
+  if (!out) throw new Error("精华版派生：anthropic 没有返回内容");
   assertKnowledgeCardDeriveTablesComplete(out);
   return out;
 }

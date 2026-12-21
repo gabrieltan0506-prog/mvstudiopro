@@ -82,7 +82,7 @@ const base = {
   reviseDraft: REVISE_ORIGINAL,
   creativePremise: "账册会说话",
 };
-const reviewOnly = (requestId: string, lane: "glm" | "deepseek" | "carbon") =>
+const reviewOnly = (requestId: string, lane: "glm54" | "hydrogen" | "opus") =>
   novelTestInputSchema.parse({ ...base, requestId, modelPreference: lane, reviewModelPreference: lane, reviseMode: "review_only" });
 const rowOf = (requestId: string) =>
   memory.rows.get(`novel_test_${createHash("sha256").update(`1:${requestId}`).digest("hex").slice(0, 40)}`);
@@ -95,15 +95,15 @@ beforeEach(() => {
 
 describe("只审稿（review_only）", () => {
   it("只调用一次审稿、不产出改稿；原始与解析证据齐全；重放不再调用", async () => {
-    const input = reviewOnly(L1, "deepseek");
+    const input = reviewOnly(L1, "hydrogen");
     const a = await runNovelWorkspaceTest(1, input);
     expect(await runNovelWorkspaceTest(1, input)).toEqual(a);
-    expect(memory.calls.map(c => [c.step, c.modelPreference])).toEqual([["review", "deepseek"]]);
+    expect(memory.calls.map(c => [c.step, c.modelPreference])).toEqual([["review", "hydrogen"]]);
     const value = novelReviewOnlyResultSchema.parse(JSON.parse(a.text));
     expect(value.revised).toBeUndefined();
     expect(value.review.verdict).toBe(REVISE_REVIEW.verdict);
-    expect(value.models).toEqual({ review: "mock-deepseek" });
-    expect(a.model).toBe("mock-deepseek");
+    expect(value.models).toEqual({ review: "mock-hydrogen" });
+    expect(a.model).toBe("mock-hydrogen");
     const row = rowOf(L1);
     expect(row.status).toBe("succeeded");
     expect(row.output.reviseMode).toBe("review_only");
@@ -116,15 +116,15 @@ describe("只审稿（review_only）", () => {
     expect((await readNovelWorkspaceReceipt(1, L1)).result).toEqual(a);
   });
   it("审稿提示词与单线路审稿改稿的审稿一步完全相同", async () => {
-    await runNovelWorkspaceTest(1, reviewOnly(L1, "glm"));
-    expect(memory.calls[0].prompt).toBe(buildNovelReviewPrompt(reviewOnly(L1, "glm")));
+    await runNovelWorkspaceTest(1, reviewOnly(L1, "glm54"));
+    expect(memory.calls[0].prompt).toBe(buildNovelReviewPrompt(reviewOnly(L1, "glm54")));
     expect(memory.calls[0].prompt).toBe(
-      buildNovelReviewPrompt(novelTestInputSchema.parse({ ...base, requestId: L2, modelPreference: "glm" }))
+      buildNovelReviewPrompt(novelTestInputSchema.parse({ ...base, requestId: L2, modelPreference: "glm54" }))
     );
   });
   it("写坏仍带拒因重写一次；仍不过即失败，原始证据两份都在，回执 failedStep=review", async () => {
     memory.replies.review = "{坏的";
-    await expect(runNovelWorkspaceTest(1, reviewOnly(L1, "glm"))).rejects.toThrow(/审稿未完成/);
+    await expect(runNovelWorkspaceTest(1, reviewOnly(L1, "glm54"))).rejects.toThrow(/审稿未完成/);
     expect(memory.calls.map(c => c.step)).toEqual(["review", "review"]);
     expect(memory.calls[1].prompt).toContain("【上一次输出未通过校验】");
     const row = rowOf(L1);
@@ -138,9 +138,9 @@ describe("只审稿（review_only）", () => {
     memory.replies.review = (requestId: string) =>
       JSON.stringify({ ...REVISE_REVIEW, verdict: `结论-${requestId.slice(0, 4)}` });
     const settled = await Promise.allSettled([
-      runNovelWorkspaceTest(1, reviewOnly(L1, "glm")),
-      runNovelWorkspaceTest(1, reviewOnly(L2, "deepseek")),
-      runNovelWorkspaceTest(1, reviewOnly(L3, "carbon")),
+      runNovelWorkspaceTest(1, reviewOnly(L1, "glm54")),
+      runNovelWorkspaceTest(1, reviewOnly(L2, "hydrogen")),
+      runNovelWorkspaceTest(1, reviewOnly(L3, "opus")),
     ]);
     expect(settled.map(s => s.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
     expect(rowOf(L1).status).toBe("succeeded");
@@ -159,15 +159,15 @@ describe("按所选意见改稿（reviewOverride）", () => {
     ...REVISE_REVIEW,
     verdict: "综合多条线路的意见。线路一：需改；线路二：需改",
     sources: [
-      { requestId: L1, lane: "glm" as const },
-      { requestId: L3, lane: "carbon" as const },
+      { requestId: L1, lane: "glm54" as const },
+      { requestId: L3, lane: "opus" as const },
     ],
   };
   const combined = (requestId: string, o: object = override) =>
-    novelTestInputSchema.parse({ ...base, requestId, modelPreference: "deepseek", rewriteModelPreference: "deepseek", reviewOverride: o });
+    novelTestInputSchema.parse({ ...base, requestId, modelPreference: "hydrogen", rewriteModelPreference: "hydrogen", reviewOverride: o });
   it("跳过审稿只改稿；证据记明综合意见与来源 requestId；结果带 reviewOrigin", async () => {
     const result = await runNovelWorkspaceTest(1, combined(L2));
-    expect(memory.calls.map(c => [c.step, c.modelPreference])).toEqual([["revise", "deepseek"]]);
+    expect(memory.calls.map(c => [c.step, c.modelPreference])).toEqual([["revise", "hydrogen"]]);
     const { sources: _, ...asReview } = override;
     expect(memory.calls[0].prompt).toBe(
       buildNovelRevisePrompt(combined(L2), validateNovelReview(REVISE_ORIGINAL, asReview))
@@ -176,7 +176,7 @@ describe("按所选意见改稿（reviewOverride）", () => {
     expect(value.revised.title).toBe("账册");
     expect(value.review.verdict).toBe(override.verdict);
     expect(value.reviewOrigin).toEqual({ kind: "combined", sources: override.sources });
-    expect(value.models).toEqual({ revise: "mock-deepseek" });
+    expect(value.models).toEqual({ revise: "mock-hydrogen" });
     const out = rowOf(L2).output;
     expect(out.reviewSource).toBe("combined");
     expect(out.reviewSourceRequestIds).toEqual([L1, L3]);
@@ -211,7 +211,7 @@ describe("按所选意见改稿（reviewOverride）", () => {
 });
 
 describe("回归：原单线路「审稿改稿」不变", () => {
-  const single = novelTestInputSchema.parse({ ...base, requestId: L1, modelPreference: "glm" });
+  const single = novelTestInputSchema.parse({ ...base, requestId: L1, modelPreference: "glm54" });
   const sha = (s: string) => createHash("sha256").update(s).digest("hex");
   it("提示词与改动前逐字一致（哈希为改动前基线）", () => {
     expect(sha(buildNovelReviewPrompt(single))).toBe("d49e281c22beaabc948c91698915f6178271cee083fff1e54a838132ced58ded");
@@ -222,8 +222,8 @@ describe("回归：原单线路「审稿改稿」不变", () => {
   it("调用序列仍是先审稿、再改稿，结果不带 reviewOrigin，证据无新字段", async () => {
     const result = await runNovelWorkspaceTest(1, single);
     expect(memory.calls.map(c => [c.step, c.modelPreference])).toEqual([
-      ["review", "glm"],
-      ["revise", "glm"],
+      ["review", "glm54"],
+      ["revise", "glm54"],
     ]);
     expect(memory.calls[0].prompt).toBe(buildNovelReviewPrompt(single));
     expect(memory.calls[1].prompt).toBe(buildNovelRevisePrompt(single, validateNovelReview(REVISE_ORIGINAL, REVISE_REVIEW)));

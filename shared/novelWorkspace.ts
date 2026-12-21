@@ -22,32 +22,56 @@ export const NOVEL_FACETS = [
   "氛围",
   "对白",
 ] as const;
+/**
+ * 2026-12-20 站长裁定：小说三条线路整组换掉（前台只露档位名 / 线路名，不露模型与供应商）。
+ * - 线路一 = 优秀（glm54）：GLM 5.4，EvoLink → OpenRouter，失败再落完美档。
+ * - 线路二 = 完美（hydrogen）：Gemini 4 Hydrogen（只走 Vertex），失败再落 GLM 5.4。
+ * - 线路三 = 卓越（opus）：Claude Opus 5.5 官方 API，失败依次落 GLM 5.4 → Hydrogen。
+ * DeepSeek（旧线路二）与 Carbon（旧线路三）退出小说。旧值仍接受并迁移：carbon → opus、glm → glm54、deepseek → hydrogen；
+ * 「自动」按优秀档（glm54）执行与计价。历史回执里记的模型标识不改写，只决定这次送哪条线路。
+ */
+export const NOVEL_LANES = ["glm54", "hydrogen", "opus"] as const;
+export type NovelLane = (typeof NOVEL_LANES)[number];
+export type NovelModelPreference = "auto" | NovelLane;
+/** 已退役的旧偏好值 → 新值（已存草稿、旧前端快取、旧回执里的偏好值都经这里）。 */
+export const NOVEL_LEGACY_MODEL_PREFERENCES = { carbon: "opus", glm: "glm54", deepseek: "hydrogen" } as const;
+export type NovelLegacyModelPreference = keyof typeof NOVEL_LEGACY_MODEL_PREFERENCES;
+/** 旧值 → 新值；新值与 "auto" 原样返回；其他值原样返回（交给 schema 拒收）。 */
+export function migrateNovelModelPreference<T>(value: T): T | NovelModelPreference {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(NOVEL_LEGACY_MODEL_PREFERENCES, value)
+    ? NOVEL_LEGACY_MODEL_PREFERENCES[value as NovelLegacyModelPreference]
+    : value;
+}
+/** 偏好值 → 实际执行 / 计价的线路：「自动」与缺省按优秀档（glm54）。 */
+export function novelLaneOfPreference(value: unknown): NovelLane {
+  const migrated = migrateNovelModelPreference(value);
+  return (NOVEL_LANES as readonly unknown[]).includes(migrated) ? (migrated as NovelLane) : "glm54";
+}
 export const NOVEL_MODEL_OPTIONS = [
-  { value: "auto", label: "自动 · 线路一优先，异常时线路二接续" },
-  { value: "glm", label: "线路一" },
-  { value: "deepseek", label: "线路二" },
-  // 1111：线路三（推理更强、更慢）；失败不换别的线路，返回可重试提示。
-  { value: "carbon", label: "线路三 · 推理更强、更慢" },
+  { value: "auto", label: "自动 · 线路一优先，异常时自动接续" },
+  { value: "glm54", label: "线路一" },
+  { value: "hydrogen", label: "线路二" },
+  { value: "opus", label: "线路三 · 推理更强、更慢" },
 ] as const;
 /**
- * 创作顾问档位（站长 2026-11-12）：前台只显示档位名，不显示模型名。
- * 站长定价（每次顾问答复）：卓越 40（限时特价 20，截至 2026-11-30 当天结束）/ 优秀 10 / 完美 5 积分；
- * 管理者测试流程不扣积分，扣费尚未接入。价格一律经 resolveNovelAdvisorTierPrice 读取（前台与将来的扣费同读）。
+ * 创作顾问档位（站长 2026-11-12 定档位、2026-12-20 换线路）：前台只显示档位名，不显示模型名。
+ * 站长定价（每次）：卓越 40 / 优秀 10 / 完美 5 积分。卓越档的限时特价（20，截至 2026-11-30）已过期，条目里不再带特价。
+ * 价格一律经 resolveNovelAdvisorTierPrice 读取（前台与扣费同读）。
  */
-/** 卓越档限时特价截止（东八区 2026-12-01 零点起恢复原价）。 */
+/** 卓越档旧限时特价截止（已过期，保留常量供旧引用；条目已不带特价）。 */
 export const NOVEL_ADVISOR_PROMO_UNTIL = "2026-12-01T00:00:00+08:00";
 export const NOVEL_ADVISOR_TIER_OPTIONS = [
-  { value: "carbon", label: "卓越", credits: 40, promoCredits: 20, promoUntil: NOVEL_ADVISOR_PROMO_UNTIL },
-  { value: "glm", label: "优秀", credits: 10, promoCredits: undefined, promoUntil: undefined },
-  { value: "deepseek", label: "完美", credits: 5, promoCredits: undefined, promoUntil: undefined },
-] as const;
+  { value: "opus", label: "卓越", credits: 40, promoCredits: undefined, promoUntil: undefined },
+  { value: "glm54", label: "优秀", credits: 10, promoCredits: undefined, promoUntil: undefined },
+  { value: "hydrogen", label: "完美", credits: 5, promoCredits: undefined, promoUntil: undefined },
+] as const satisfies ReadonlyArray<{ value: NovelLane; label: string; credits: number; promoCredits: number | undefined; promoUntil: string | undefined }>;
 export type NovelAdvisorTierOption = (typeof NOVEL_ADVISOR_TIER_OPTIONS)[number];
 /**
  * 顾问档位在 now 时刻的价格：特价期内 credits = 特价、originalCredits = 原价、promo = true；
  * 截止时刻起（含）只返回原价，不再带特价信息。
  */
 export function resolveNovelAdvisorTierPrice(
-  tier: Pick<NovelAdvisorTierOption, "credits" | "promoCredits" | "promoUntil">,
+  tier: { credits: number; promoCredits?: number; promoUntil?: string },
   now: Date | number = Date.now()
 ): { credits: number; originalCredits?: number; promo: boolean } {
   const at = typeof now === "number" ? now : now.getTime();
@@ -55,14 +79,33 @@ export function resolveNovelAdvisorTierPrice(
     return { credits: tier.promoCredits, originalCredits: tier.credits, promo: true };
   return { credits: tier.credits, promo: false };
 }
-export const novelModelSchema = z.enum(["auto", "glm", "deepseek", "carbon"]);
-/** 前台只显示中性线路名；模型名是商业机密，未知模型也不回显原始标识。 */
+/** 某线路（或偏好值，含旧值）每次的档位价；「自动」/ 缺省按优秀档。 */
+export function novelLaneTierCredits(value: unknown, now: Date | number = Date.now()): number {
+  const lane = novelLaneOfPreference(value);
+  const tier = NOVEL_ADVISOR_TIER_OPTIONS.find(option => option.value === lane)!;
+  return resolveNovelAdvisorTierPrice(tier, now).credits;
+}
+/** 接受新值与旧值，输出一律为新值（旧值迁移）。 */
+export const novelModelSchema = z
+  .enum(["auto", "glm54", "hydrogen", "opus", "glm", "deepseek", "carbon"])
+  .transform(value => migrateNovelModelPreference(value) as NovelModelPreference);
+/** 实际所用模型标识 → 线路（计价按实际成功的那一档）；认不出返回 undefined。旧回执里的 GLM 5.3 / DeepSeek / Carbon 按旧线路归档。 */
+export function novelLaneOfModel(model?: string): NovelLane | undefined {
+  if (!model) return undefined;
+  if (/claude|opus/i.test(model)) return "opus";
+  if (/carbon/i.test(model)) return "opus";
+  if (/glm/i.test(model)) return "glm54";
+  if (/deepseek|hydrogen/i.test(model)) return "hydrogen";
+  if (/^gemini-/i.test(model)) return "hydrogen";
+  return undefined;
+}
+/** 前台只显示中性线路名；模型名是商业机密，未知模型也不回显原始标识（旧回执的模型标识照原样读，只换显示）。 */
 export function novelModelLabel(model?: string) {
   if (!model) return "";
-  if (/glm/i.test(model)) return "线路一";
-  if (/deepseek/i.test(model)) return "线路二";
-  // 线路三按领域配置解析（缺省 Carbon）；换配置后仍是 gemini- 标识
-  if (/^gemini-|carbon/i.test(model)) return "线路三";
+  const lane = novelLaneOfModel(model);
+  if (lane === "glm54") return "线路一";
+  if (lane === "hydrogen") return "线路二";
+  if (lane === "opus") return "线路三";
   return "创作线路";
 }
 const text = z.string().trim().min(1);
@@ -501,10 +544,13 @@ export const novelReviewSchema = z
   })
   .strict();
 export type NovelReview = z.infer<typeof novelReviewSchema>;
-/** 多线路审稿对比可选的线路（与 NOVEL_MODEL_OPTIONS 的三条线路一一对应；不含「自动」）。 */
-export const NOVEL_REVIEW_LANES = ["glm", "deepseek", "carbon"] as const;
-export const novelReviewLaneSchema = z.enum(NOVEL_REVIEW_LANES);
-export type NovelReviewLane = z.infer<typeof novelReviewLaneSchema>;
+/** 多线路审稿对比可选的线路（与 NOVEL_MODEL_OPTIONS 的三条线路一一对应、按线路一二三排序；不含「自动」）。 */
+export const NOVEL_REVIEW_LANES = NOVEL_LANES;
+/** 接受旧值（glm / deepseek / carbon，旧草稿与旧前端快取），输出新值。 */
+export const novelReviewLaneSchema = z
+  .enum(["glm54", "hydrogen", "opus", "glm", "deepseek", "carbon"])
+  .transform(value => migrateNovelModelPreference(value) as NovelLane);
+export type NovelReviewLane = NovelLane;
 const novelReviewSourceSchema = z
   .object({ requestId: z.string().uuid(), lane: novelReviewLaneSchema })
   .strict();

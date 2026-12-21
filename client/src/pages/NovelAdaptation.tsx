@@ -100,7 +100,8 @@ import {
 } from "@/components/canvas/NovelImitationPanels";
 import { NovelChapterRevisionPanel } from "@/components/canvas/NovelChapterRevision";
 import { NovelSkeletonTaskError, runNovelSkeletonTask } from "@/lib/novelWorkspaceSkeletonTask";
-import { NOVEL_STEP_COST_LABEL, novelImitationSkeletonCredits, novelStepCredits } from "@shared/novelStepBilling";
+import { NOVEL_STEP_COST_LABEL, novelImitationSkeletonCredits } from "@shared/novelStepBilling";
+import { novelReviewCompareCostLabel, novelStepCostLabel, sameNovelQueueConfiguration } from "@/lib/novelCostLabel";
 import {
   adoptNovelRevision,
   novelOutlineAlertSummary,
@@ -138,9 +139,9 @@ const NOVEL_REVIEW_COMPARE_NOT_SUBMITTED = "这条线路没有提交成功，可
 const NOVEL_RECHARGE_HINT = /余额不足|积分不足/;
 const isPaymentRequired = (e: unknown): e is Error =>
   e instanceof Error && (e as { data?: { code?: string } }).data?.code === "PAYMENT_REQUIRED";
-/** 批量生成每集价格：与逐集请求同一线路（写作线路）；仿写正文按仿写每集价。 */
-const queueEpisodeCredits = (d: NovelWorkspace, stage: "chapter" | "script") =>
-  novelStepCredits({
+/** 批量生成每集价格文案：与逐集请求同一线路（写作线路）；仿写正文按仿写每集价；可能降档时写「最多」。 */
+const queueEpisodeCostLabel = (d: NovelWorkspace, stage: "chapter" | "script") =>
+  novelStepCostLabel({
     stage,
     modelPreference: d.modelPreference,
     ...(stage === "chapter" && d.mode === "imitation" ? { imitation: true } : {}),
@@ -682,7 +683,7 @@ function NovelWorkspaceEditor({
       if (
         fromQueue &&
         draft.generationQueue?.configuration &&
-        draft.generationQueue.configuration !== queueConfiguration(draft)
+        !sameNovelQueueConfiguration(draft.generationQueue.configuration, queueConfiguration(draft))
       )
         throw new Error(
           "本批的方向、模板或大纲已改变；请结束原批次并重新确认生成范围，已有稿保留。"
@@ -834,7 +835,7 @@ function NovelWorkspaceEditor({
         !window.confirm(
           advisorIntent === "creative_premises"
             ? `本次提交：${NOVEL_CREATIVE_PREMISE_UI.confirmLabel}${premiseUsage.data?.nextCost ? `（${NOVEL_CREATIVE_PREMISE_UI.usageCost}）` : ""}。是否继续？`
-            : `本次提交：${advisorIntent === "story_variants" ? "三个故事线方案" : stage === "advice" ? "创作顾问与模板推荐" : stage === "outline" ? "改编提案" : stage === "chapter" ? `第${chapterIndex}集小说稿` : `第${chapterIndex}集剧本候选`}。${NOVEL_STEP_COST_LABEL(novelStepCredits(input))}，是否继续？`
+            : `本次提交：${advisorIntent === "story_variants" ? "三个故事线方案" : stage === "advice" ? "创作顾问与模板推荐" : stage === "outline" ? "改编提案" : stage === "chapter" ? `第${chapterIndex}集小说稿` : `第${chapterIndex}集剧本候选`}。${novelStepCostLabel(input)}，是否继续？`
         )
       )
         return;
@@ -1055,8 +1056,8 @@ function NovelWorkspaceEditor({
       if (
         !window.confirm(
           combined
-            ? `本次提交：第${chapterIndex}集按所选的 ${combined.override.issues.length} 处意见改稿（不再审稿）。${NOVEL_STEP_COST_LABEL(novelStepCredits(input))}，是否继续？`
-            : `本次提交：第${chapterIndex}集审稿改稿（先审稿、再按意见改稿）。${NOVEL_STEP_COST_LABEL(novelStepCredits(input))}，是否继续？`
+            ? `本次提交：第${chapterIndex}集按所选的 ${combined.override.issues.length} 处意见改稿（不再审稿）。${novelStepCostLabel(input)}，是否继续？`
+            : `本次提交：第${chapterIndex}集审稿改稿（先审稿、再按意见改稿）。${novelStepCostLabel(input)}，是否继续？`
         )
       )
         return;
@@ -1183,7 +1184,7 @@ function NovelWorkspaceEditor({
       const inputs = lanes.map(lane => reviewOnlyInput(d, chapterIndex, lane, original));
       if (
         !window.confirm(
-          `本次提交：第${chapterIndex}集多线路审稿对比（${lanes.map(novelReviewLaneLabel).join("、")}各审一遍，只审稿、不改稿）。${NOVEL_STEP_COST_LABEL(novelReviewCompareCredits(lanes))}，是否继续？`
+          `本次提交：第${chapterIndex}集多线路审稿对比（${lanes.map(novelReviewLaneLabel).join("、")}各审一遍，只审稿、不改稿）。${novelReviewCompareCostLabel(lanes, novelReviewCompareCredits(lanes))}，是否继续？`
         )
       )
         return;
@@ -1218,7 +1219,7 @@ function NovelWorkspaceEditor({
       const input = reviewOnlyInput(d, entry.index + 1, lane, entry.original);
       if (
         !window.confirm(
-          `本次提交：重试第${entry.index + 1}集${novelReviewLaneLabel(lane)}的审稿（只审稿、不改稿）。${NOVEL_STEP_COST_LABEL(novelStepCredits(input))}，是否继续？`
+          `本次提交：重试第${entry.index + 1}集${novelReviewLaneLabel(lane)}的审稿（只审稿、不改稿）。${novelStepCostLabel(input)}，是否继续？`
         )
       )
         return;
@@ -1307,7 +1308,7 @@ function NovelWorkspaceEditor({
     }
     if (
       !window.confirm(
-        `依次生成第${next}–${end}集${stage === "chapter" ? "小说稿" : "剧本"}，每集单独提交，每集${NOVEL_STEP_COST_LABEL(queueEpisodeCredits(d, stage)).replace(/^本次/, "")}（共 ${end - next + 1} 集）；失败即停，不自动重试，批末停下审阅。继续？`
+        `依次生成第${next}–${end}集${stage === "chapter" ? "小说稿" : "剧本"}，每集单独提交，每集${queueEpisodeCostLabel(d, stage).replace(/^本次/, "")}（共 ${end - next + 1} 集）；失败即停，不自动重试，批末停下审阅。继续？`
       )
     )
       return;
@@ -2085,7 +2086,7 @@ function NovelWorkspaceEditor({
             ))}
           </select>
           <span className="mt-2 block text-xs text-slate-400">
-            用于接下来提交的顾问与创作任务。手动选择不会换模型；已生成内容保留。重新取建议只使用当前方向、底本和配比，不带旧回答；回复顾问才带对话。
+            用于接下来提交的顾问与创作任务。所选线路暂不可用时会自动接续到其他线路，按实际完成的线路结算（不会高于所选线路的价格）；已生成内容保留。重新取建议只使用当前方向、底本和配比，不带旧回答；回复顾问才带对话。
           </span>
         </label>
         <button
@@ -2940,7 +2941,7 @@ function NovelWorkspaceEditor({
               onClick={() => {
                 if (
                   window.confirm(
-                    `从下一集继续已确认批次？每集单独提交，每集${NOVEL_STEP_COST_LABEL(queueEpisodeCredits(draft, draft.generationQueue?.stage === "script" ? "script" : "chapter")).replace(/^本次/, "")}，失败即停。`
+                    `从下一集继续已确认批次？每集单独提交，每集${queueEpisodeCostLabel(draft, draft.generationQueue?.stage === "script" ? "script" : "chapter").replace(/^本次/, "")}，失败即停。`
                   )
                 ) {
                   queueActive.current = true;

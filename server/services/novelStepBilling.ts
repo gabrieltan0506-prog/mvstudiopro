@@ -4,6 +4,7 @@
  * 写法照 novelCreativePremiseBilling：
  * - 调模型前预检余额（管理员 / supervisor 跳过；他们由 deductCreditsAmount 内部 0 扣）。
  * - 成功、校验通过后才扣（后扣，失败不扣，无需退款）；chargeKey = novelStepChargeKey(userId, requestId) 幂等。
+ * - 降档（2026-12-20 裁定 4a）：调用方按实际成功的线路算出结算价（不高于进入时的所选档价）再交本函数扣；预检仍按所选档。
  * - 扣不成（余额不足 / 未成功）抛 PAYMENT_REQUIRED，调用方把这次记为未交付。
  * - 同 requestId 已成功的重放：按记录的 price + chargeKey 幂等补扣（已扣过直接命中，不重复扣）。
  */
@@ -17,7 +18,15 @@ import {
 import { isNovelPrivilegedRole, type NovelCreativePremiseBillingDeps } from "./novelCreativePremiseBilling";
 
 export type NovelStepBillingDeps = Pick<NovelCreativePremiseBillingDeps, "balance" | "charge">;
-export type NovelStepBillingRecord = { price: number; cost: number; chargeKey: string };
+export type NovelStepBillingRecord = {
+  price: number;
+  cost: number;
+  chargeKey: string;
+  /** 进入时按所选档记下的价格（降档时 price 为实际档结算价，2026-12-20 起记录）。 */
+  selectedPrice?: number;
+  /** 实际成功的线路（审稿改稿分两步）。 */
+  actualLanes?: { main?: string; review?: string; revise?: string };
+};
 
 /** 扣费说明（用户可见账单里显示）。 */
 export const NOVEL_STEP_CHARGE_DESC: Record<string, string> = {

@@ -30,7 +30,7 @@ import { codeMotionProductionRouter } from "./routers/codeMotionProduction";
 import { fileConversionRouter } from "./routers/fileConversion";
 import { optimizationInputSchema } from "../shared/manhuaEpisodeOptimization";
 import { imageWorldRouter } from "./routers/imageWorld";
-import { manhuaWriterEpisodeCredits, manhuaWriterExpansionQuote, manhuaWriterModelLabel } from "../shared/manhuaWriterModels";
+import { manhuaWriterAuxModelSchema, manhuaWriterEpisodeCredits, manhuaWriterExpansionQuote, manhuaWriterModelLabel, manhuaWriterModelSchema, manhuaWriterSettledModel, type ManhuaWriterModel } from "../shared/manhuaWriterModels";
 import { advisorTemplatePlansSchema } from "../shared/manhuaAdvisorRewrite";
 import { MANHUA_ADVISOR_PROJECT_FREE, MANHUA_ADVISOR_PAID_CREDITS } from "../shared/manhuaAdvisorPolicy";
 import { assertAdvisorProject, readAdvisorProjectQuota, reserveAdvisorProjectQuota, releaseAdvisorProjectQuota } from "./services/manhuaAdvisorProjectQuota";
@@ -9899,11 +9899,14 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
         return listManhuaTemplateCandidateHistory({ ...input, userId: ctx.user.id });
       }),
 
-    /** /canvas 编剧室连载扩写：至少三集起写，按实际改写集数计价；线路一 / 二每集 6 积分，线路三（1111，Carbon）每集单独计价（待站长定价）。 */
+    /**
+     * /canvas 编剧室连载扩写 / 小说改编：至少三集起写，按实际改写集数计价；线路一（GLM 5.4）/ 线路二（Hydrogen）每集 6、
+     * 线路三（Opus 5.5）每集 25（站长 2026-12-20）。降档按实际成功的线路收、不高于所选（裁定 4a）；旧线路值入参迁移。
+     */
     expandManhuaWriterPack: protectedProcedure
       .input(
         z.object({
-          model: z.enum(["glm", "deepseek", "carbon"]).optional(),
+          model: manhuaWriterModelSchema.optional(),
           confirmedCredits: z.number().int().nonnegative().optional(),
           topic: z.string().max(500).optional(),
           brief: z.string().max(2000).optional(),
@@ -9921,12 +9924,14 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           viralTemplateId: z.string().max(64).optional(),
           /** 单集时长档位：90s 半强度 / 180s 全长（2.5 时由 videoModel 覆盖段表） */
           lengthTierId: z.string().max(32).optional(),
-          /** 开场成片引擎：2.0-mini（草稿档）/ 2.0 / 2.0-fast / 2.5 / Wan3.0公测 / H3。Happy Horse 1.1 不进漫剧 */
+          /** 开场成片引擎：2.0-mini（草稿档）/ 2.0 / 2.0-fast / 2.5 / 2.6 / 2.6 Flash / Wan3.0公测 / H3。Happy Horse 1.1 不进漫剧 */
           videoModel: z.enum([
             "seedance-2.0-mini",
             "seedance-2.0-fast",
             "seedance-2.0",
             "seedance-2.5",
+            "seedance-2.6",
+            "seedance-2.6-flash",
             "wan-3.0",
             "minimax-hailuo-3",
           ]),
@@ -9969,7 +9974,14 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           "./services/manhuaWriterExpandBilling.js"
         );
         const { createManhuaWriterModelCall } = await import("./services/manhuaWriterModelRun");
-        const modelCall = createManhuaWriterModelCall(userId, input.requestId, writerModel);
+        const selectedModelCall = createManhuaWriterModelCall(userId, input.requestId, writerModel);
+        // 记下每次成功调用实际所在的线路（降档时按实际档结算，见下方扣点）。
+        const usedTiers: ManhuaWriterModel[] = [];
+        const modelCall: typeof selectedModelCall = async (...args) => {
+          const result = await selectedModelCall(...args);
+          if (result.tier) usedTiers.push(result.tier);
+          return result;
+        };
         const { resolveManhuaDirectorStrategyContract } = await import(
           "../shared/manhuaDirectorStrategy.js"
         );
@@ -10089,6 +10101,12 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           .digest("hex")}`;
         let markdown = "";
         let novelAdaptation: import("../shared/manhuaNovelAdaptation").ManhuaNovelAdaptation | undefined;
+        // 剧本结构不完整＝写坏：交调用层换下一跳（最后一跳仍不完整才整次失败、不扣点）。
+        const validateScript = (text: string) => {
+          if (text.trim().length < 80) throw new Error("扩写结果过短");
+          if (!writerPackHasCompletePaidEpisodes(parseManhuaWriterPack(text, episodeCount, { topic }), episodeCount))
+            throw new Error("扩写结果缺少完整分集正文或片尾钩子");
+        };
         try {
           if(input.sourceExcerpt){
             const {runManhuaNovelAdaptation}=await import("./services/manhuaNovelAdaptationRun");
@@ -10101,9 +10119,10 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
                 viralTemplateId:appliedInternalTemplateId,viralTemplateAddon,
                 directionCanon:buildManhuaDirectionCanonFromSelection(input.directionSelection),
               })+"\n【底本改编记录】\n"+JSON.stringify({source:input.sourceExcerpt,adaptationNotes:novel.adaptationNotes})+"\n原文对照须分别注明底本事实、小说新增与模板方法，不将新增桥段冒充底本。",
+              validateScript,
             }, modelCall);
             markdown=result.markdown;novelAdaptation=result.novel;
-          } else markdown = (await modelCall(prompt, false, `${userId}:${input.requestId}:script`)).text;
+          } else markdown = (await modelCall(prompt, false, `${userId}:${input.requestId}:script`, { validate: validateScript })).text;
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           throw new TRPCError({
@@ -10134,12 +10153,15 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           pack.episodes = pack.episodes.map(episode => ({ ...episode, sourceExcerpt: input.sourceExcerpt, sourceSha256, ...(novelAdaptation ? {novelAdaptation} : {}) }));
         }
 
-        // 先出稿再原子扣点：上游失败不扣；相同 requestId + 相同请求的网络重试不双扣。
+        // 先出稿再原子扣点：上游失败不扣；相同 requestId + 相同请求的网络重试不双扣（chargeKey 按所选线路与报价，不随实际线路变）。
+        // 降档（裁定 4a）：按实际成功的线路结算（多次调用取已用到的最高档），不高于所选档。
+        const settledModel = manhuaWriterSettledModel(usedTiers) ?? writerModel;
+        const settledCost = manhuaWriterExpansionQuote(episodeCount, fromEpisodeReq, writerModel, settledModel).credits;
         const charged = await deductCreditsAmount(
           userId,
-          cost,
+          settledCost,
           MANHUA_WRITER_EXPAND_ACTION,
-          `编剧室连载扩写（${manhuaWriterModelLabel(writerModel)}）· ${billableEpisodes} 集${fromEpisodeReq > 0 ? `（第 ${fromEpisodeReq} 集起局部改写）` : ""}`,
+          `编剧室连载扩写（${manhuaWriterModelLabel(settledModel)}）· ${billableEpisodes} 集${fromEpisodeReq > 0 ? `（第 ${fromEpisodeReq} 集起局部改写）` : ""}`,
           { chargeKey },
         );
         return {
@@ -10196,7 +10218,8 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
         z.object({
           /** 一次用户动作一个 UUID；同 requestId 重放直接拒绝（零扣费无需回放结果） */
           requestId: z.string().uuid(),
-          model: z.enum(["glm", "deepseek"]).default("glm"),
+          /** 线路一 / 二（新值与旧值都收，旧值迁移：glm → glm54、deepseek → hydrogen）；线路三不进免费试写。 */
+          model: manhuaWriterAuxModelSchema.default("glm54"),
           /** 试写必须选模板（对照版由服务端自动跑，无需第二个入参） */
           publicTemplateId: z.string().regex(/^mt_[a-z0-9]{4,16}$/i),
           /** 创作前提：与 expand 的 topic/brief 同构裁剪；集数/档位试写不收 */
@@ -10649,7 +10672,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           allowBloggerTitle: z.boolean().optional(),
           storyboardCandidate: z.boolean().optional(),
           factoryTextStage: z.enum(["story", "assets", "beats"]).optional(),
-          writerModel: z.enum(["glm", "deepseek"]).optional(),
+          writerModel: manhuaWriterAuxModelSchema.optional(),
           publicTemplateId: z.string().max(80).optional(),
           templateReferences: advisorTemplatePlansSchema.shape.plans.optional(),
         }).superRefine((input, ctx) => {

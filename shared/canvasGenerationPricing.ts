@@ -12,8 +12,7 @@
  * - `minimax/hailuo-3` 2K $0.13/秒 → 15 秒约 22 积分成本
  * - `seedance-2.0-mini` 15 秒约 5（限时）～13（常规）积分成本 → 草稿档零售 39
  * - `alibaba/happyhorse-1.1` 画布成片按同档 720p 零售 118（与首页照片动画独立计价）
- * - 2.5 已切 EvoLink 五模式；当前未取得可核对的上游实扣，不能拿旧小云雀价格冒充成本
- * 2.5 继续沿用既有零售价，但在取得 EvoLink 真实账单前，不对该档毛利率下结论。
+ * - 2.5 / 2.6 / 2.6 Flash 按引擎单独取价，见下方 `SEEDANCE_FIVE_MODE_PRICES`（站长 2026-12-20 定案）
  *
  * @see https://openrouter.ai/bytedance/seedance-2.0
  * @see https://openrouter.ai/minimax/hailuo-3
@@ -181,6 +180,9 @@ const CANVAS_VIDEO_RESOLUTIONS_BY_MODEL: Readonly<
   "seedance-2.0-fast": ["720p"],
   "seedance-2.0-mini": ["480p", "720p"],
   "seedance-2.5": ["720p"],
+  /** 站长 2026-12-20：2.6 / Flash 先只开 720p 与 1080p（上游另有 4K / 480p，不卖） */
+  "seedance-2.6": ["720p", "1080p"],
+  "seedance-2.6-flash": ["720p", "1080p"],
   "wan-3.0": ["720p"],
   "minimax-hailuo-3": ["720p", "2K"],
 };
@@ -195,6 +197,8 @@ function canvasVideoModelPricingKey(videoModel?: string | null): string {
   }
   if (k === "2.0-fast" || k === "fast") return "seedance-2.0-fast";
   if (k === "2.5" || k === "25") return "seedance-2.5";
+  if (k === "2.6" || k === "26") return "seedance-2.6";
+  if (k === "2.6-flash" || k === "2.6flash" || k === "26-flash") return "seedance-2.6-flash";
   if (k === "wan-3.0" || k === "wan3.0" || k === "wan30" || k === "alibaba/wan-3.0") {
     return "wan-3.0";
   }
@@ -209,6 +213,31 @@ export function canvasVideoResolutionsForModel(
     CANVAS_VIDEO_RESOLUTIONS_BY_MODEL[canvasVideoModelPricingKey(videoModel)] ??
     CANVAS_VIDEO_RESOLUTIONS
   );
+}
+
+/**
+ * 画质选单用：在引擎可选档之上再按「是不是漫剧整集段」收窄。
+ * 2.6 / 2.6 Flash 的整集段只按 720p 段价收（346 / 168），服务端也把画质钳到 720p，
+ * 所以整集段选单只列 720p；自由画布单段仍列 720p / 1080p。其他引擎不变。
+ */
+export function canvasVideoResolutionsForScope(
+  videoModel: string | null | undefined,
+  scope: { isEpisodeSegment?: boolean } = {},
+): readonly CanvasVideoResolution[] {
+  const k = canvasVideoModelPricingKey(videoModel);
+  if (scope.isEpisodeSegment && (k === "seedance-2.6" || k === "seedance-2.6-flash")) return ["720p"];
+  return canvasVideoResolutionsForModel(videoModel);
+}
+
+/** 选单显示值：按同一范围钳制（整集段 2.6 / Flash 一律 720p） */
+export function resolveCanvasVideoResolutionForScope(
+  videoModel: string | null | undefined,
+  raw: unknown,
+  scope: { isEpisodeSegment?: boolean } = {},
+): CanvasVideoResolution {
+  const allowed = canvasVideoResolutionsForScope(videoModel, scope);
+  const wanted = resolveCanvasVideoResolution(videoModel, raw);
+  return allowed.includes(wanted) ? wanted : allowed[0] ?? CANVAS_VIDEO_RESOLUTION_DEFAULT;
 }
 
 /**
@@ -286,6 +315,11 @@ export type CanvasVideoPricingInput = {
    * 沿用按时长与画质分档的旧口径，传不传都一样。
    */
   videoModel?: string | null;
+  /**
+   * 代码动画（墨韵）制作沿用 2.5 旧价（118 / 240），不随画布 2.5 降价：
+   * 它的授权清单把每镜积分写进指纹，改价会让在途授权对不上。只该由那条线传 true。
+   */
+  freezeSeedance25LegacyPrice?: boolean;
 };
 
 /** 高于 720p 的画质加价表 */
@@ -296,6 +330,72 @@ const CANVAS_VIDEO_CREDITS_BY_RESOLUTION: Record<CanvasVideoResolution, number> 
   "2K": CANVAS_VIDEO_CREDITS_CLIP_2K,
   "4K": CANVAS_VIDEO_CREDITS_CLIP_4K,
 };
+
+/**
+ * Seedance 五模式家族（2.5 / 2.6 / 2.6 Flash）按引擎单独取价。站长 2026-12-20 定案，数字不得改。
+ *
+ * 换算：1 积分零售价值 ≈ ¥0.65 ≈ **$0.0903**（$1≈¥7.2）。
+ * 注意 EvoLink 自己的 credit（≈$0.0147）是它的计价单位，**不是**站内积分价值。
+ * 成本 = EvoLink 站长帐号费率（720p）；1080p：2.6 = 720p × 2.5（15 秒 $11.71），
+ * Flash = 720p × 2（EvoLink 试算 15 秒 $4.56，即 $0.304/s）。毛利 = 1 − 成本 ÷ 售价。
+ *
+ * | 引擎 | 档 | 上游费率 | 成本（积分） | 售价 | 毛利 |
+ * |---|---|---|---|---|---|
+ * | 2.5 | 单段 ≤15s 720p | $0.295/s × 15 = $4.43 | ≈49 | 98 | ≈50% |
+ * | 2.5 | 加长 30s 720p | $0.295/s × 30 = $8.85 | ≈98 | 196 | ≈50% |
+ * | 2.5 | 漫剧分段（30s 段） | ≈98 | 172（不动） | ≈43% |
+ * | 2.6 | 单段 720p | $0.312/s × 15 = $4.68 | ≈51.8 | 173 | ≈70% |
+ * | 2.6 | 加长 720p | $9.36 | ≈103.7 | 346 | ≈70% |
+ * | 2.6 | 单段 1080p | $0.78/s × 15 = $11.70 | ≈129.6 | 433 | ≈70% |
+ * | 2.6 | 加长 1080p | $23.40 | ≈259.1 | 866 | ≈70% |
+ * | 2.6 | 漫剧分段（30s 720p 段） | ≈103.7 | 346（整集 4 段 1384） | ≈70% |
+ * | Flash | 单段 720p | $0.152/s × 15 = $2.28 | ≈25.2 | 84 | ≈70% |
+ * | Flash | 加长 720p | $4.56 | ≈50.5 | 168 | ≈70% |
+ * | Flash | 单段 1080p | $0.304/s × 15 = $4.56 | ≈50.5 | 168 | ≈70% |
+ * | Flash | 加长 1080p | $9.12 | ≈101.0 | 337 | ≈70% |
+ * | Flash | 漫剧分段（30s 720p 段） | ≈50.5 | 168（整集 4 段 672） | ≈70% |
+ *
+ * 备用通道（WaveSpeed）官网折后价 2.6 720p $0.342/s、1080p $0.855/s；Flash $0.144 / $0.288，
+ * 走备用时 2.6 毛利约降 3 个百分点，Flash 反而略升；扣费不随通道变（售价按引擎定，不按通道）。
+ *
+ * 漫剧分段一律按 720p 段口径收费；服务端对 2.6 / Flash 的整集段把画质钳到 720p，
+ * 不让 1080p 整集段按 720p 段价出片。
+ */
+export type SeedanceFiveModePriceKey = "seedance-2.5" | "seedance-2.6" | "seedance-2.6-flash";
+export const SEEDANCE_FIVE_MODE_PRICES: Readonly<
+  Record<
+    SeedanceFiveModePriceKey,
+    {
+      clip: Partial<Record<CanvasVideoResolution, number>>;
+      long: Partial<Record<CanvasVideoResolution, number>>;
+      episodeSegment: number;
+    }
+  >
+> = {
+  "seedance-2.5": { clip: { "720p": 98 }, long: { "720p": 196 }, episodeSegment: 172 },
+  "seedance-2.6": {
+    clip: { "720p": 173, "1080p": 433 },
+    long: { "720p": 346, "1080p": 866 },
+    episodeSegment: 346,
+  },
+  "seedance-2.6-flash": {
+    clip: { "720p": 84, "1080p": 168 },
+    long: { "720p": 168, "1080p": 337 },
+    episodeSegment: 168,
+  },
+};
+
+/** 计价用：别名 → 五模式家族价表键；不是家族成员返回 null */
+export function seedanceFiveModePriceKey(videoModel?: string | null): SeedanceFiveModePriceKey | null {
+  const k = canvasVideoModelPricingKey(videoModel);
+  return k === "seedance-2.5" || k === "seedance-2.6" || k === "seedance-2.6-flash" ? k : null;
+}
+
+/** 2.6 / 2.6 Flash（不含 2.5）判定，供漫剧整集段画质钳制用 */
+export function isSeedance26PricedVideoModel(videoModel?: string | null): boolean {
+  const k = seedanceFiveModePriceKey(videoModel);
+  return k === "seedance-2.6" || k === "seedance-2.6-flash";
+}
 
 /**
  * 一次成片请求应扣的积分。
@@ -313,6 +413,18 @@ export function canvasVideoClipCredits(input: CanvasVideoPricingInput): number {
     return input.isEpisodeSegment
       ? MANHUA_EPISODE_CREDITS_PER_SEGMENT_MINI
       : CANVAS_VIDEO_CREDITS_CLIP_MINI;
+  }
+  // 2.5 / 2.6 / 2.6 Flash：按引擎单独取价（见 SEEDANCE_FIVE_MODE_PRICES）
+  const fiveModeKey = seedanceFiveModePriceKey(input.videoModel);
+  if (fiveModeKey && !(fiveModeKey === "seedance-2.5" && input.freezeSeedance25LegacyPrice)) {
+    const table = SEEDANCE_FIVE_MODE_PRICES[fiveModeKey];
+    if (input.isEpisodeSegment) return table.episodeSegment;
+    const res = resolveCanvasVideoResolution(input.videoModel, input.resolution);
+    const sec = Number(input.durationSec);
+    const isLong = Number.isFinite(sec) && sec > CANVAS_VIDEO_LONG_CLIP_THRESHOLD_SEC;
+    const price = (isLong ? table.long : table.clip)[res];
+    if (price == null) throw new Error(`成片引擎 ${fiveModeKey} 没有 ${res} 的定价`);
+    return price;
   }
   if (input.isEpisodeSegment) return MANHUA_EPISODE_CREDITS_PER_SEGMENT;
   // 按引擎钳制后再取价：上游出不来的档不能收钱

@@ -480,14 +480,38 @@ describe("读档档位下拉：普通用户只见档名（1119 复审）", () =>
     const { KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS, knowledgeCardRecordedModelLabel: label } = await import("../../../shared/knowledgeCardDistillModels");
     const { knowledgeCardPublicTierLabel } = await import("../components/platform/KnowledgeCardPreflight");
     for (const o of KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS) {
-      expect(knowledgeCardPublicTierLabel(o.labelZh)).not.toMatch(/deepseek|glm|gpt|gemini|flash|openai|evolink/i);
-      expect(knowledgeCardPublicTierLabel(label(o.id))).not.toMatch(/deepseek|glm|gpt|gemini|flash/i);
+      expect(knowledgeCardPublicTierLabel(o.labelZh)).not.toMatch(/deepseek|glm|gpt|gemini|flash|openai|evolink|claude|opus|anthropic|hydrogen/i);
+      expect(knowledgeCardPublicTierLabel(label(o.id))).not.toMatch(/deepseek|glm|gpt|gemini|flash|claude|opus|hydrogen/i);
     }
+    // 12-20 卓越档：三档档名依序为 标准 / 优良 / 卓越，卓越档 ID 为 claude-opus-5-5（不是已下架的 claude-opus-5）
+    expect(KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS.map(o => knowledgeCardPublicTierLabel(o.labelZh))).toEqual(["标准", "优良", "卓越"]);
+    expect(KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS.find(o => knowledgeCardPublicTierLabel(o.labelZh) === "卓越")?.id).toBe("claude-opus-5-5");
     expect(knowledgeCardPublicTierLabel(label("some-old-model-id"))).not.toContain("some-old-model-id");
     const page = readFileSync(new URL("../pages/PlatformPage.tsx", import.meta.url), "utf8");
     const select = page.slice(page.indexOf("KNOWLEDGE_CARD_DISTILL_MODEL_OPTIONS.map((o) =>"), page.indexOf("选择框用于下次读档"));
     expect(select).toContain("canShowPlatformDebug && debugMode ? o.labelZh : knowledgeCardPublicTierLabel(o.labelZh)");
     expect(select).toContain("knowledgeCardPublicTierLabel(knowledgeCardRecordedModelLabel(customNotePreparedModel))");
     expect(select).not.toMatch(/\{o\.labelZh\} ·/);
+  });
+});
+
+describe("卓越档稿件的整册排版选单（12-20）", () => {
+  it("排版只有标准 / 优良（排版不走 Opus）；卓越稿未单独选时显示并按标准排版", async () => {
+    const { knowledgeTierExecutionFamily, knowledgeNewTierFamily, knowledgeLayoutExecutionFamily } = await import("../../../shared/knowledgePublicationParallel");
+    expect(knowledgeTierExecutionFamily("claude-opus-5-5")).toBe("opus55");
+    expect(knowledgeTierExecutionFamily("claude-opus-5")).toBe("glm54");
+    expect(knowledgeNewTierFamily("opus55")).toBe("opus55");
+    expect(knowledgeLayoutExecutionFamily({ parallel: { family: "opus55" } })).toBe("glm54");
+    expect(knowledgeLayoutExecutionFamily({ parallel: { family: "opus55" }, layoutFamily: "hydrogen" })).toBe("hydrogen");
+    expect(knowledgeLayoutExecutionFamily({ parallel: { family: "hydrogen" } })).toBe("hydrogen");
+    const panel = readFileSync(new URL("../components/platform/KnowledgePublicationPanel.tsx", import.meta.url), "utf8");
+    const select = panel.slice(panel.indexOf('aria-label="整册排版模型"'), panel.indexOf("</select>", panel.indexOf('aria-label="整册排版模型"')));
+    expect(select).not.toContain("opus55");
+    expect(select).not.toContain("卓越");
+    expect(select).toContain('value={knowledgeLayoutExecutionFamily(pub)==="hydrogen"?"hydrogen":"glm54"}');
+    const optionTexts = Array.from(select.matchAll(/<option[^>]*>([^<]*)<\/option>/g), m => m[1]);
+    expect(optionTexts).toEqual(["标准", "优良（暂不可用时自动改用标准）"]);
+    const chooser = panel.slice(panel.indexOf("const chooseLayoutFamily"), panel.indexOf("const savePlanRevision"));
+    expect(chooser).not.toMatch(/GLM|Gemini|Hydrogen|Claude|Opus|卓越/);
   });
 });

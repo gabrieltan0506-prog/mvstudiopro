@@ -92,3 +92,23 @@ describe("buildEvolinkSeedanceRequest · Seedance 2.5 五模式", () => {
     ).toThrow("视频延长需要至少 1 条原视频");
   });
 });
+
+describe("buildEvolinkSeedanceRequest · Seedance 2.6 / Flash（按 2.5 同形态发）", () => {
+  it("2.6 文生：型号 ID、1080p 保留、30 秒", async () => {
+    const { buildEvolinkSeedanceRequest } = await import("./evolinkSeedanceVideo");
+    const out = buildEvolinkSeedanceRequest({ prompt: "雨夜", version: "2.6", mode: "text_to_video", quality: "1080p", duration: 30, aspectRatio: "9:16" });
+    expect(out.body).toMatchObject({ model: "seedance-2.6-text-to-video", quality: "1080p", duration: 30, aspect_ratio: "9:16" });
+  });
+  it("Flash 4K 钳回 720p；编辑 / 延长有型号", async () => {
+    const { buildEvolinkSeedanceRequest } = await import("./evolinkSeedanceVideo");
+    expect(buildEvolinkSeedanceRequest({ prompt: "x", version: "2.6-flash", mode: "text_to_video", quality: "4k" }).body.quality).toBe("720p");
+    expect(buildEvolinkSeedanceRequest({ prompt: "x", version: "2.6-flash", mode: "video_edit", videoUrls: ["https://a.invalid/v.mp4"] }).body.model).toBe("seedance-2.6-flash-video-edit");
+    expect(buildEvolinkSeedanceRequest({ prompt: "x", version: "2.6", mode: "video_extend", videoUrls: ["https://a.invalid/v.mp4"], duration: -1 }).body).toMatchObject({ model: "seedance-2.6-video-extend", duration: -1 });
+  });
+  it("Flash 参考上限 10 图，超限不裁剪直接拒", async () => {
+    const { buildEvolinkSeedanceRequest } = await import("./evolinkSeedanceVideo");
+    expect(() =>
+      buildEvolinkSeedanceRequest({ prompt: "x", version: "2.6-flash", mode: "reference_to_video", imageUrls: Array.from({ length: 11 }, (_, i) => `https://a.invalid/${i}.png`) }),
+    ).toThrow(/最多 10/);
+  });
+});

@@ -1,4 +1,5 @@
 import { canUseAdvisorPrevisFor, mvShotPrevisBridgeUnavailableZh } from "@/lib/mvShotPrevisAccess";
+import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import { ManhuaOverseasLibraryButton, ManhuaOverseasMethodReference } from "@/components/canvas/ManhuaOverseasLibrary";
 import RemixProductionImport from "@/components/RemixProductionImport";
 import { remixToNovelDraft } from "@/lib/remixProductionHandoff";
@@ -616,8 +617,10 @@ import {
   manhuaWriterEpisodeCredits,
   manhuaWriterExpansionQuote,
   manhuaWriterModelLabel,
+  migrateManhuaWriterModel,
   type ManhuaWriterModel,
 } from "@shared/manhuaWriterModels";
+import { manhuaWriterCheapestModel, manhuaWriterSettleNote } from "@/lib/manhuaWriterCostLabel";
 import {
   canvasVideoClipCredits,
 } from "@shared/canvasGenerationPricing";
@@ -864,7 +867,7 @@ function OmniCanvasWorkspace() {
     role: userRole,
   });
   const writerLayoutChoices = MANHUA_SEEDANCE_LAYOUT_CHOICES.filter(
-    (c) => c.videoModel !== "seedance-2.5" || canUseSeedance25,
+    (c) => !isSeedanceFiveModeVideoModel(c.videoModel) || canUseSeedance25,
   );
   /** toast/title 用：动态拼引擎档名，新增档位自动带上，不用再手改文案 */
   const writerLayoutChoiceLabelsZh = writerLayoutChoices
@@ -1209,7 +1212,8 @@ function OmniCanvasWorkspace() {
     Math.max(MANHUA_WRITER_GENERATION_MIN, initialWriterSession?.writerPack?.episodes.length || 0, clampWriterEpisodeCount(initialWriterSession?.episodeCount ?? MANHUA_WRITER_EPISODE_DEFAULT)),
   );
   /** 扩写模型：GLM / DeepSeek，界面不展示版本。 */
-  const [writerModel, setWriterModel] = useState<ManhuaWriterModel>("glm");
+  // 缺省线路一（2026-12-20 换线路后为 glm54，取 shared 清单首项，不在前端另写一份）
+  const [writerModel, setWriterModel] = useState<ManhuaWriterModel>(MANHUA_WRITER_MODELS[0].id);
   /** 失败/丢响应后同参数重试复用请求键；成功后清空，下一次主动扩写重新计费。 */
   const writerExpandRetryRef = useRef<{ signature: string; requestId: string } | null>(null);
   /** 单集时长档位：段长恒定 15s，切档只改一集几段（2.5 时由成片引擎覆盖） */
@@ -1239,7 +1243,7 @@ function OmniCanvasWorkspace() {
     if (subscriptionQuery.isLoading) return;
     setWriterVideoModel((prev) => {
       if (!prev) return factoryDefaultVideoModel;
-      if (prev === "seedance-2.5" && !canUseSeedance25) {
+      if (isSeedanceFiveModeVideoModel(prev) && !canUseSeedance25) {
         return factoryDefaultVideoModel;
       }
       return prev;
@@ -1391,7 +1395,7 @@ function OmniCanvasWorkspace() {
   const activePilotGateEntry = pilotReview.review;
   const [selectedPilotDurationSec, setSelectedPilotDurationSec] = useState<5 | 10>(10);
   const pilotDurationSec = activePilotGateEntry && ["submitting", "generated", "approved", "reconcile_manual"].includes(activePilotGateEntry.status)
-    ? activePilotGateEntry.durationSec ?? 10 : activePilotVideoModel === "seedance-2.5" ? selectedPilotDurationSec : 10;
+    ? activePilotGateEntry.durationSec ?? 10 : isSeedanceFiveModeVideoModel(activePilotVideoModel) ? selectedPilotDurationSec : 10;
   const [directorUnlocked, setDirectorUnlocked] = useState(
     () => Boolean(initialWriterSession?.directorUnlocked),
   );
@@ -3537,7 +3541,7 @@ function OmniCanvasWorkspace() {
       const v = migrateRetiredManhuaLayoutVideoModel(session.videoModel);
       setWriterVideoModel(
         v
-          ? v === "seedance-2.5" && !canUseSeedance25
+          ? isSeedanceFiveModeVideoModel(v) && !canUseSeedance25
             ? factoryDefaultVideoModel
             : v
           : factoryDefaultVideoModel,
@@ -4635,16 +4639,18 @@ function OmniCanvasWorkspace() {
     const saved = trialWriterRecentQuery.data?.find((result) =>
       result.input.topic === factoryTopic.trim() &&
       result.input.brief === writerBrief.trim() &&
-      result.input.publicTemplateId === publicTemplateId && (!result.input.model || result.input.model === manhuaWriterAuxModel(writerModel)),
+      result.input.publicTemplateId === publicTemplateId && (!result.input.model || migrateManhuaWriterModel(result.input.model) === manhuaWriterAuxModel(writerModel)),
     );
     if (!saved) return;
-    const sameDisplayed = trialWriterInput?.topic === saved.input.topic &&
-      trialWriterInput?.brief === saved.input.brief &&
-      trialWriterInput?.publicTemplateId === saved.input.publicTemplateId && trialWriterInput?.model === saved.input.model;
+    // 旧试写记录可能带旧线路值（glm / deepseek），读出时迁成新值再比对与显示
+    const savedInput = { ...saved.input, model: saved.input.model ? manhuaWriterAuxModel(saved.input.model) : undefined };
+    const sameDisplayed = trialWriterInput?.topic === savedInput.topic &&
+      trialWriterInput?.brief === savedInput.brief &&
+      trialWriterInput?.publicTemplateId === savedInput.publicTemplateId && trialWriterInput?.model === savedInput.model;
     if (sameDisplayed && (trialWriterResult || trialWriterDismissed)) return;
     setTrialWriterResult(saved);
     setTrialWriterError("");
-    setTrialWriterInput(saved.input);
+    setTrialWriterInput(savedInput);
     setTrialWriterDismissed(false);
   }, [trialWriterRecentQuery.data, trialWriterResult, trialWriterInput, trialWriterDismissed, factoryTopic, writerBrief, publicTemplateId, writerModel]);
   /** 编剧室全员走公开面：服务端只回匿名功能卡（内部 id/真名永不进本页） */
@@ -6244,7 +6250,8 @@ function OmniCanvasWorkspace() {
     const fromSegment = opts?.fromEpisodeOverride != null ? 1 : writerFromSegment;
     // 改名沿用当前作品身份；不强制下载备份，不因标题不同清空已付费资产。
     const expansionQuote = manhuaWriterExpansionQuote(writerEpisodeCount, fromEpisode, writerModel);
-    if (!window.confirm(`${manhuaWriterModelLabel(writerModel)} · 扩写 ${expansionQuote.episodes} 集，每集 ${manhuaWriterEpisodeCredits(writerModel)} 积分，共 ${expansionQuote.credits} 积分。成功后替换本次改写范围，其余集数与已出片资产保留；生成失败不替换原稿、不扣积分。是否继续？`)) return;
+    const expansionFloor = manhuaWriterExpansionQuote(writerEpisodeCount, fromEpisode, writerModel, manhuaWriterCheapestModel()).credits;
+    if (!window.confirm(`${manhuaWriterModelLabel(writerModel)} · 扩写 ${expansionQuote.episodes} 集，每集${expansionFloor < expansionQuote.credits ? "最多" : ""} ${manhuaWriterEpisodeCredits(writerModel)} 积分，共${expansionFloor < expansionQuote.credits ? "最多" : ""} ${expansionQuote.credits} 积分${manhuaWriterSettleNote(expansionQuote.credits, expansionFloor)}。成功后替换本次改写范围，其余集数与已出片资产保留；生成失败不替换原稿、不扣积分。是否继续？`)) return;
     setWriterBusy(true);
     // 补密度路径：过了 confirm 等全部早退才挂自动重检标，防悬挂被无关剧本变更误触发
     if (opts?.fromEpisodeOverride != null) gateRecheckPendingRef.current = true;
@@ -13204,7 +13211,7 @@ async function runAdvisorWriterTrial() {
                     onChange={(e) => {
                       const next = e.target.value;
                       if (!next) return;
-                      if (next === "seedance-2.5" && !canUseSeedance25) {
+                      if (isSeedanceFiveModeVideoModel(next) && !canUseSeedance25) {
                         toast.error(seedance25Gate.message || SEEDANCE_25_PAID_ONLY_LABEL_ZH);
                         return;
                       }
@@ -13363,20 +13370,20 @@ async function runAdvisorWriterTrial() {
                   trialWriterInput.topic !== factoryTopic.trim() ||
                   trialWriterInput.brief !== writerBrief.trim() ||
                   trialWriterInput.publicTemplateId !== publicTemplateId ||
-                  Boolean(trialWriterInput.model && trialWriterInput.model !== manhuaWriterAuxModel(writerModel)) ||
+                  Boolean(trialWriterInput.model && migrateManhuaWriterModel(trialWriterInput.model) !== manhuaWriterAuxModel(writerModel)) ||
                   trialWriterResult.appliedTemplate.publicId !== publicTemplateId
                 ) ? <p className="mt-2 text-xs text-amber-100" role="status">题材、补充条件、模型或模板已改变，请核对后再套用全集。</p> : null}
                 {trialWriterResult && trialWriterInput && trialWriterDismissed &&
                   trialWriterInput.topic === factoryTopic.trim() &&
                   trialWriterInput.brief === writerBrief.trim() &&
-                  trialWriterInput.publicTemplateId === publicTemplateId && (!trialWriterInput.model || trialWriterInput.model === manhuaWriterAuxModel(writerModel)) ? (
+                  trialWriterInput.publicTemplateId === publicTemplateId && (!trialWriterInput.model || migrateManhuaWriterModel(trialWriterInput.model) === manhuaWriterAuxModel(writerModel)) ? (
                   <button type="button" className="mt-2 rounded-lg border border-cyan-300/30 px-3 py-1.5 text-xs text-cyan-100" onClick={() => setTrialWriterDismissed(false)}>重新打开已保存的试写对比</button>
                 ) : null}
                 {trialWriterResult && trialWriterInput &&
                   !trialWriterDismissed &&
                   trialWriterInput.topic === factoryTopic.trim() &&
                   trialWriterInput.brief === writerBrief.trim() &&
-                  trialWriterInput.publicTemplateId === publicTemplateId && (!trialWriterInput.model || trialWriterInput.model === manhuaWriterAuxModel(writerModel)) &&
+                  trialWriterInput.publicTemplateId === publicTemplateId && (!trialWriterInput.model || migrateManhuaWriterModel(trialWriterInput.model) === manhuaWriterAuxModel(writerModel)) &&
                   trialWriterResult.appliedTemplate.publicId === publicTemplateId ? (
                   <ManhuaTemplateTrialCompare
                     result={trialWriterResult}
@@ -13484,7 +13491,7 @@ async function runAdvisorWriterTrial() {
                           key={t.id}
                           type="button"
                           disabled={writerBusy || factoryBusy}
-                          title={`${t.label} · ${MANHUA_WRITER_MODEL_HINTS[t.id]} · 每集 ${manhuaWriterEpisodeCredits(t.id)} 积分`}
+                          title={`${t.label} · ${MANHUA_WRITER_MODEL_HINTS[t.id]} · 每集${manhuaWriterEpisodeCredits(t.id) > manhuaWriterEpisodeCredits(manhuaWriterCheapestModel()) ? "最多" : ""} ${manhuaWriterEpisodeCredits(t.id)} 积分`}
                           onClick={() => setWriterModel(t.id)}
                           className={`rounded-md border px-2 py-1 text-[10px] font-semibold disabled:opacity-50 ${
                             on
@@ -13497,14 +13504,19 @@ async function runAdvisorWriterTrial() {
                       );
                     })}
                   </div>
-                  <p className="text-[10px] leading-snug text-white/40">
-                    本次扣{" "}
-                    {manhuaWriterExpansionQuote(writerEpisodeCount, writerFromEpisode, writerModel).credits}{" "}
-                    积分
-                  </p>
-                  {writerModel === "carbon" ? (
+                  {(() => {
+                    // 送出前是所选线路的报价；服务端按实际完成的线路结算（不高于报价），可能降档时写「最多」
+                    const max = manhuaWriterExpansionQuote(writerEpisodeCount, writerFromEpisode, writerModel).credits;
+                    const min = manhuaWriterExpansionQuote(writerEpisodeCount, writerFromEpisode, writerModel, manhuaWriterCheapestModel()).credits;
+                    return (
+                      <p className="text-[10px] leading-snug text-white/40">
+                        本次{min < max ? "最多" : ""}扣 {max} 积分{manhuaWriterSettleNote(max, min)}
+                      </p>
+                    );
+                  })()}
+                  {manhuaWriterAuxModel(writerModel) !== writerModel ? (
                     <p className="text-[10px] leading-snug text-white/40">
-                      线路三：推理更强、更慢（每集 {manhuaWriterEpisodeCredits("carbon")} 积分）；只用于连载扩写与小说改编，免费试写、资产与分镜文字等其他步骤改用线路一。暂不可用时不扣积分、不换线路，可稍后重试。
+                      {manhuaWriterModelLabel(writerModel)}：{MANHUA_WRITER_MODEL_HINTS[writerModel]}（每集最多 {manhuaWriterEpisodeCredits(writerModel)} 积分）；免费试写、资产与分镜文字等其他步骤改用{manhuaWriterModelLabel(manhuaWriterAuxModel(writerModel))}。暂不可用时自动接续到其他线路，按实际完成的线路结算，不会多扣。
                     </p>
                   ) : null}
                   <button
@@ -13657,6 +13669,7 @@ async function runAdvisorWriterTrial() {
                       );
                       const perEpisode =
                         manhuaWriterEpisodeCredits(writerModel);
+                      const perEpisodeFloor = Math.min(perEpisode, manhuaWriterEpisodeCredits(manhuaWriterCheapestModel()));
                       const tierLabel =
                         manhuaWriterModelLabel(writerModel);
                       return (
@@ -13664,7 +13677,7 @@ async function runAdvisorWriterTrial() {
                           <span className="text-[10px] text-amber-50/85">
                             不足的集（第 {writerGateFailEpisodes.join("、")} 集）可一键付费扩写补密度：
                             从第 {minFailing} 集起局部改写 {rewriteCount} 集 ·{" "}
-                            {tierLabel} · {perEpisode} 分/集 · 预计 {perEpisode * rewriteCount} 积分。
+                            {tierLabel} · {perEpisodeFloor < perEpisode ? "最多 " : ""}{perEpisode} 分/集 · 预计{perEpisodeFloor < perEpisode ? "最多" : ""} {perEpisode * rewriteCount} 积分{manhuaWriterSettleNote(perEpisode, perEpisodeFloor)}。
                             之前的集与已出片资产保留；扩写失败不动原稿，成功后自动重检门禁。
                           </span>
                           <button

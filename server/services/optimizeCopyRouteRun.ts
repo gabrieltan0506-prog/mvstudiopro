@@ -1,12 +1,12 @@
 import { TRPCError } from "@trpc/server";
 import { randomUUID } from "node:crypto";
-import type { ManhuaWriterModel } from "../../shared/manhuaWriterModels";
+import { migrateManhuaWriterModel, type ManhuaWriterModelInput } from "../../shared/manhuaWriterModels";
 import type { ManhuaWriterEpisode } from "../../shared/manhuaWriterRoom";
 import { buildManhuaStoryboardTemplateReference } from "./manhuaTemplateAdvisorReference";
 import { CREDIT_COSTS } from "../plans";
 import { getCredits, deductCredits } from "../credits";
 export type OptimizeCopyRouteInput = {
- writerModel?: ManhuaWriterModel; publicTemplateId?: string; templateReferences?: ManhuaWriterEpisode["templateReferences"];
+ writerModel?: ManhuaWriterModelInput; publicTemplateId?: string; templateReferences?: ManhuaWriterEpisode["templateReferences"];
  factoryTextStage?: "story" | "assets" | "beats";
  sourceText: string; optimizationBrief?: string; visionContext?: string; includeLiveTrends?: boolean;
  liveTrendWindowDays?: number; modelName?: string; enabledSkillIds?: string[]; allowBloggerTitle?: boolean; storyboardCandidate?: boolean;
@@ -20,7 +20,8 @@ export async function runOptimizeCustomCopyForUser(input: OptimizeCopyRouteInput
         let appliedTemplates: Awaited<ReturnType<typeof buildManhuaStoryboardTemplateReference>>["appliedTemplates"] | undefined;
         const factoryText = input.storyboardCandidate || input.factoryTextStage;
         if (factoryText) {
-          if (!input.writerModel || !["glm", "deepseek"].includes(input.writerModel)) throw new TRPCError({ code: "BAD_REQUEST", message: "请重新选择创作模型，未提交分镜。" });
+          // 只收线路一 / 二（旧值 glm / deepseek 迁移后同样放行）；线路三不用于分镜文字。
+          if (!input.writerModel || !["glm54", "hydrogen"].includes(migrateManhuaWriterModel(input.writerModel))) throw new TRPCError({ code: "BAD_REQUEST", message: "请重新选择创作模型，未提交分镜。" });
         }
         if (input.storyboardCandidate || input.factoryTextStage && input.templateReferences !== undefined) {
           try {

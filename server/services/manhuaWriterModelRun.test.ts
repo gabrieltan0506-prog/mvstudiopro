@@ -12,11 +12,16 @@ beforeEach(() => {
     return { text: "完整剧本", model: trace.modelPreference, settings: { reasoning: "high", maxTokens: 32768 } };
   });
 });
-it.each(["glm", "deepseek"] as const)("选%s固定传给已有流式路由，全文先落盘再交付", async model => {
+it.each([
+  ["glm54", "glm54"], ["hydrogen", "hydrogen"], ["opus", "opus"],
+  // 旧线路值（旧前端快取）先迁移
+  ["glm", "glm54"], ["deepseek", "hydrogen"], ["carbon", "opus"],
+] as const)("选%s传给小说调用层（线路 %s），全文先落盘再交付", async (model, lane) => {
   const call = createManhuaWriterModelCall(7, "request", model);
-  const result = await call("原始输入", false, "request:script");
+  const validate = vi.fn();
+  const result = await call("原始输入", false, "request:script", { validate });
   expect(result.text).toBe("完整剧本");
-  expect(stage).toHaveBeenCalledWith("原始输入", false, "request:script", expect.objectContaining({ modelPreference: model }));
+  expect(stage).toHaveBeenCalledWith("原始输入", false, "request:script", expect.objectContaining({ modelPreference: lane, validate }));
   const writes = upload.mock.calls.map(([args]) => ({ name: args.objectName.split("/").pop(), value: args.buffer.toString() }));
   expect(writes.map(x => x.name)).toEqual(["input.json", "raw.json", "parsed.json", "manifest.json"]);
   expect(writes[1].value).toContain("完整剧本");
@@ -31,7 +36,7 @@ it("输入证据写入失败就不调用模型", async () => {
 });
 it("保留真实连接错误，不伪称算力紧张或换到另一模型", async () => {
   stage.mockRejectedValueOnce(new Error("创作模型HTTP 403"));
-  await expect(createManhuaWriterModelCall(7,"r","deepseek")("input",false,"s")).rejects.toThrow("线路二：创作模型HTTP 403");
+  await expect(createManhuaWriterModelCall(7,"r","hydrogen")("input",false,"s")).rejects.toThrow("线路二：创作模型HTTP 403");
   expect(stage).toHaveBeenCalledTimes(1);
   expect(upload.mock.calls.at(-1)?.[0].objectName).toMatch(/failure.json$/);
 });
@@ -74,4 +79,21 @@ it("失败清单保留已写入的逐路证据和证据失败分类", async () =
   const failure = JSON.parse(upload.mock.calls.at(-1)![0].buffer.toString());
   expect(failure.routeEvents).toHaveLength(1);
   expect(failure.routeEvents[0].phase).toBe("input");
+});
+
+it("Opus / Hydrogen 跳的 request / raw / parsed 证据写进同一请求目录（tier-*.json）；多跳原始回包只增不覆盖", async () => {
+  stage.mockImplementationOnce(async (_p, _j, _r, trace) => {
+    await trace.onRaw("第一跳写坏的原始回包");
+    await trace.saveEvidence("abc123/1-opus-1234abcd/request", { model: "x" });
+    await trace.saveEvidence("abc123/1-opus-1234abcd/raw", { status: 200, text: "raw" });
+    await trace.onRaw("第二跳原始回包");
+    return { text: "完整剧本", model: "glm-5.4", tier: "glm54" };
+  });
+  const result = await createManhuaWriterModelCall(7, "parent", "opus")("正文", false, "s");
+  expect(result.tier).toBe("glm54");
+  const names = upload.mock.calls.map(([args]) => args.objectName.split("/").pop());
+  expect(names).toEqual(["input.json", "raw.json", "tier-abc123-1-opus-1234abcd-request.json", "tier-abc123-1-opus-1234abcd-raw.json", "raw-2.json", "parsed.json", "manifest.json"]);
+  const manifest = JSON.parse(upload.mock.calls.at(-1)![0].buffer.toString());
+  expect(manifest.raws).toHaveLength(2);
+  expect(manifest.tier).toBe("glm54");
 });

@@ -101,8 +101,8 @@ await saveNovelWorkspaceDb('1',loaded.raw,draft)}createRoot(document.getElementB
     const calls = await p.evaluate(() => (globalThis as any).calls);
     expect(calls).toHaveLength(2);
     expect(calls.map((c: any) => [c.stage, c.reviseMode, c.reviewModelPreference])).toEqual([
-      ["revise", "review_only", "glm"],
-      ["revise", "review_only", "deepseek"],
+      ["revise", "review_only", "glm54"],
+      ["revise", "review_only", "hydrogen"],
     ]);
     expect(calls[0].requestId).not.toBe(calls[1].requestId);
     expect(await p.$$eval("[data-divergent]", els => els.map(e => e.textContent))).toEqual(["逻辑分歧大24"]);
@@ -113,7 +113,7 @@ await saveNovelWorkspaceDb('1',loaded.raw,draft)}createRoot(document.getElementB
     const revise = (await p.evaluate(() => (globalThis as any).calls))[2];
     expect(revise.reviseMode).toBeUndefined();
     expect(revise.reviewModelPreference).toBeUndefined();
-    expect(revise.reviewOverride.sources).toEqual([{ requestId: calls[0].requestId, lane: "glm" }]);
+    expect(revise.reviewOverride.sources).toEqual([{ requestId: calls[0].requestId, lane: "glm54" }]);
     expect(revise.reviewOverride.issues).toHaveLength(3);
     expect(await p.evaluate(() => document.body.textContent)).toContain("采用最终修改版");
     const text = await p.evaluate(() => document.body.textContent || "");

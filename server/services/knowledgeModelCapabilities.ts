@@ -30,6 +30,25 @@ export const KNOWLEDGE_VERTEX_GEMINI_ROUTE_IDS = [KNOWLEDGE_HYDROGEN_ROUTE_ID, K
 export function isKnowledgeVertexGeminiModel(model: string): boolean {
   return (KNOWLEDGE_VERTEX_GEMINI_CHAIN as readonly string[]).includes(model);
 }
+/**
+ * 卓越档 Claude Opus 5.5（站长 2026-12-20）：只走官方 API（通道名 anthropic，凭证只在服务端）。
+ * 付费出口白名单只认这一个型号，不因 env 覆盖增加模型。上下文按 1M 计（未实测；超出时上游 4xx，按明确失败切 GLM 5.4）。
+ */
+export const KNOWLEDGE_OPUS55_MODEL = "claude-opus-5-5" as const;
+export const KNOWLEDGE_OPUS55_CONTEXT_TOKENS = 1_000_000;
+export const KNOWLEDGE_OPUS55_MAX_OUTPUT_TOKENS = 128_000;
+/** 首发 + 3 次重试（同 GLM 5.4 路由位规矩）；回执 ID 新起，不与旧「超凡」claude-opus-5 混用。 */
+export const KNOWLEDGE_OPUS55_ROUTE_IDS = ["opus55-anthropic", "opus55-anthropic-retry-1", "opus55-anthropic-retry-2", "opus55-anthropic-retry-3"] as const;
+export function isKnowledgeOpusModel(model: string): boolean {
+  return model === KNOWLEDGE_OPUS55_MODEL;
+}
+/**
+ * Anthropic 官方通道回包自报的型号：只认 Opus 5.5（含带日期后缀的快照名，与 claudeOpusCall 的核对一致）。
+ * 12-20 起不再送官方 fallbacks，拒答与型号不符都由调用层抛错、换下一跳；别的 Claude 型号一律判型号不符。
+ */
+export function isKnowledgeAnthropicReturnedModel(model: string): boolean {
+  return model === KNOWLEDGE_OPUS55_MODEL || model.startsWith(`${KNOWLEDGE_OPUS55_MODEL}-`);
+}
 
 function routesFor(family: "deepseek" | "glm" | "glm54", providers: readonly KnowledgeModelChannel[]): KnowledgePublicationRoute[] {
   return providers.flatMap(provider => Array.from({ length: 4 }, (_, attempt) => ({
@@ -66,6 +85,7 @@ export const KNOWLEDGE_PUBLICATION_ALL_ROUTES: readonly KnowledgePublicationRout
   ...KNOWLEDGE_PUBLICATION_LEGACY_ROUTES,
 ];
 export const KNOWLEDGE_PUBLICATION_RECEIPT_ROUTES = [
+  ...KNOWLEDGE_OPUS55_ROUTE_IDS,
   ...KNOWLEDGE_VERTEX_GEMINI_ROUTE_IDS,
   ...KNOWLEDGE_PUBLICATION_ALL_ROUTES.map(route => route.id),
   "vertex", // 只读历史未知回执，不再调用。

@@ -7,12 +7,13 @@
  * 消费方不得按供应商名去重。0911 用户令：读档二选一（DeepSeek V4.1 Flash / GLM 5.3 Flash），
  * 选中的那档两家供应商都打不通才换另一档，两档都失败即明确报错。
  */
-export type KnowledgeCardGatewayName = "evolink" | "openrouter" | "vertex";
+export type KnowledgeCardGatewayName = "evolink" | "openrouter" | "vertex" | "anthropic";
 /**
- * tier = 这一跳用哪个模型：glm = GLM 5.3 FlashX（分段读档）、glm54 = GLM 5.4、hydrogen = Gemini 4 Hydrogen（Vertex）。
+ * tier = 这一跳用哪个模型：glm = GLM 5.3 FlashX（分段读档）、glm54 = GLM 5.4、hydrogen = Gemini 4 Hydrogen（Vertex）、
+ * opus55 = Claude Opus 5.5（Anthropic 官方，卓越档，站长 12-20）。
  * deepseek 只为挑参考页（DeepSeek 保留）与旧顺序常量兼容。
  */
-export type KnowledgeCardTier = "deepseek" | "glm" | "glm54" | "hydrogen" | "neon" | "carbon";
+export type KnowledgeCardTier = "deepseek" | "glm" | "glm54" | "hydrogen" | "neon" | "carbon" | "opus55";
 export type KnowledgeCardGatewayStep = { gateway: KnowledgeCardGatewayName; tier: KnowledgeCardTier };
 
 /**
@@ -43,8 +44,21 @@ export const KNOWLEDGE_CARD_PREMIUM_ORDER: readonly KnowledgeCardGatewayStep[] =
   ...KNOWLEDGE_CARD_STANDARD_ORDER,
 ];
 
-/** 按档位取统稿 / 派生顺序；旧 ID 先按 resolve 迁档（deepseek→标准、flashx→优良）。 */
+/**
+ * 卓越档（Opus 5.5，站长 2026-12-20）：Opus 5.5@Anthropic 官方 → GLM 5.4（EvoLink → OpenRouter）→ Vertex Gemini 链（Hydrogen→Neon→Carbon）。
+ * Vertex 三跳同样由 callKnowledgeVertexGeminiChain 一次走完；回执记实际成功型号。联网检索不在此序（一律只走 Vertex Hydrogen）。
+ */
+export const KNOWLEDGE_CARD_EXCELLENT_ORDER: readonly KnowledgeCardGatewayStep[] = [
+  { gateway: "anthropic", tier: "opus55" },
+  ...KNOWLEDGE_CARD_STANDARD_ORDER,
+  { gateway: "vertex", tier: "hydrogen" },
+  { gateway: "vertex", tier: "neon" },
+  { gateway: "vertex", tier: "carbon" },
+];
+
+/** 按档位取统稿 / 派生顺序；旧 ID 先按 resolve 迁档（deepseek→标准、flashx→优良；旧超凡 claude-opus-5→标准）。 */
 export function knowledgeCardTierOrderForModel(resolvedModelId: string): readonly KnowledgeCardGatewayStep[] {
+  if (resolvedModelId === "claude-opus-5-5") return KNOWLEDGE_CARD_EXCELLENT_ORDER;
   return resolvedModelId === "gemini-4-hydrogen" ? KNOWLEDGE_CARD_PREMIUM_ORDER : KNOWLEDGE_CARD_STANDARD_ORDER;
 }
 
@@ -93,7 +107,7 @@ export function openRouterProviderLockForTier(tier: KnowledgeCardTier): Record<s
   return null;
 }
 
-/** 两路读取不同文件；失败先换同模型网关，再换下一模型。Vertex 跳不参与分流，原位保留。 */
+/** 两路读取不同文件；失败先换同模型网关，再换下一模型。Vertex / Anthropic 跳不参与分流，原位保留。 */
 export function knowledgeCardChainForPrimary(
   order: readonly KnowledgeCardGatewayStep[],
   primary: "openrouter" | "evolink",
@@ -108,7 +122,7 @@ export function knowledgeCardChainForPrimary(
 /** 按已配置的钥匙过滤；顺序与重复跳一律保留 */
 export function filterConfiguredSteps(
   order: readonly KnowledgeCardGatewayStep[],
-  configured: { evolink: boolean; openrouter: boolean; vertex?: boolean },
+  configured: { evolink: boolean; openrouter: boolean; vertex?: boolean; anthropic?: boolean },
 ): KnowledgeCardGatewayStep[] {
   return order.filter((s) => Boolean(configured[s.gateway]));
 }

@@ -9,13 +9,16 @@ import { TRPCError } from "@trpc/server";
 import {
   NOVEL_STEP_NEED_CREDITS,
   NOVEL_STEP_UNPAID,
+  novelChargedLaneCredits,
   novelImitationSkeletonCredits,
+  novelLaneCredits,
   novelStepChargeKey,
   novelStepCredits,
   type NovelStepBillingInput,
 } from "../../shared/novelStepBilling";
 import { assertNovelStepAffordable, replayNovelStepCharge, settleNovelStep, type NovelStepBillingDeps } from "./novelStepBilling";
 import { runNovelImitationSkeleton } from "./novelWorkspaceTest";
+import { novelImitationSkeletonKey } from "./novelImitationSkeleton";
 
 /** 模拟 deductCreditsAmount：同 chargeKey 只扣一次；余额不足返回 success=false。 */
 function ledger(balance: number) {
@@ -86,11 +89,47 @@ describe("结算与重放", () => {
 });
 
 describe("审稿改稿三种模式的价格", () => {
-  const base: NovelStepBillingInput = { stage: "revise", modelPreference: "auto", reviewModelPreference: "glm", rewriteModelPreference: "deepseek" };
+  const base: NovelStepBillingInput = { stage: "revise", modelPreference: "auto", reviewModelPreference: "glm54", rewriteModelPreference: "hydrogen" };
   it("审稿改稿 = 审稿 + 改稿；只审稿 = 审稿；按所选意见改稿 = 改稿", () => {
     expect(novelStepCredits(base)).toBe(15);
     expect(novelStepCredits({ ...base, reviseMode: "review_only" })).toBe(10);
     expect(novelStepCredits({ ...base, reviewOverride: {} as never })).toBe(5);
+  });
+});
+
+describe("2026-12-20 三档价与降档收费（裁定 4a）", () => {
+  const now = Date.parse("2026-12-20T12:00:00+08:00");
+  it("所选档价：卓越 40 / 优秀 10 / 完美 5；自动按优秀；旧值迁移后计价", () => {
+    expect(novelStepCredits({ stage: "chapter", modelPreference: "opus" }, now)).toBe(40);
+    expect(novelStepCredits({ stage: "chapter", modelPreference: "glm54" }, now)).toBe(10);
+    expect(novelStepCredits({ stage: "chapter", modelPreference: "hydrogen" }, now)).toBe(5);
+    expect(novelStepCredits({ stage: "chapter", modelPreference: "auto" }, now)).toBe(10);
+    expect(novelStepCredits({ stage: "chapter" }, now)).toBe(10);
+    expect(novelLaneCredits("carbon", now)).toBe(40);
+    expect(novelLaneCredits("glm", now)).toBe(10);
+    expect(novelLaneCredits("deepseek", now)).toBe(5);
+    // 卓越旧特价窗口内的时刻也按 40（特价已过期、条目不再带特价）
+    expect(novelLaneCredits("opus", Date.parse("2026-11-20T00:00:00+08:00"))).toBe(40);
+    expect(() => novelLaneCredits("kimi", now)).toThrow("未知线路");
+  });
+  it("按实际成功的线路收：选卓越由 GLM 5.4 成功收 10、由 Hydrogen 成功收 5；选便宜档落到别档不高于所选", () => {
+    const opus = { stage: "outline" as const, modelPreference: "opus" as const };
+    expect(novelStepCredits(opus, now, { main: "opus" })).toBe(40);
+    expect(novelStepCredits(opus, now, { main: "glm54" })).toBe(10);
+    expect(novelStepCredits(opus, now, { main: "hydrogen" })).toBe(5);
+    expect(novelStepCredits(opus, now, {})).toBe(40);
+    expect(novelStepCredits({ stage: "outline", modelPreference: "glm54" }, now, { main: "hydrogen" })).toBe(5);
+    expect(novelStepCredits({ stage: "outline", modelPreference: "glm54" }, now, { main: "opus" })).toBe(10);
+    expect(novelStepCredits({ stage: "outline", modelPreference: "hydrogen" }, now, { main: "glm54" })).toBe(5);
+    expect(novelChargedLaneCredits("opus", "glm54", now)).toBe(10);
+    // 仿写正文每集不低于 15：选卓越落 GLM 5.4 → 15
+    expect(novelStepCredits({ ...opus, stage: "chapter", imitation: {} }, now, { main: "glm54" })).toBe(15);
+    // 审稿改稿两步各按各的实际线路
+    const revise: NovelStepBillingInput = { stage: "revise", modelPreference: "opus" };
+    expect(novelStepCredits(revise, now)).toBe(80);
+    expect(novelStepCredits(revise, now, { review: "glm54", revise: "hydrogen" })).toBe(15);
+    expect(novelStepCredits({ ...revise, reviseMode: "review_only" }, now, { review: "hydrogen" })).toBe(5);
+    expect(novelStepCredits({ ...revise, reviewOverride: {} as never }, now, { revise: "glm54" })).toBe(10);
   });
 });
 
@@ -110,6 +149,18 @@ describe("底稿拆解", () => {
     await runNovelImitationSkeleton(7, { requestId: "a", baseText }, { resolve, collect, role: "user", billing: rich.deps });
     await runNovelImitationSkeleton(7, { requestId: "b", baseText }, { resolve, collect, role: "user", billing: rich.deps });
     expect(rich.left()).toBe(price * 2);
+    expect(rich.charged.size).toBe(1);
+  });
+  it("2026-12-20 换线路前已拆的底稿（旧值 carbon）与新值 opus 同一缓存键 / 扣费键：不重拆、不重扣", async () => {
+    expect(novelImitationSkeletonKey(baseText, "opus")).toBe(novelImitationSkeletonKey(baseText, "carbon"));
+    expect(novelImitationSkeletonKey(baseText, "glm54")).toBe(novelImitationSkeletonKey(baseText, "glm"));
+    expect(novelImitationSkeletonKey(baseText, "hydrogen")).toBe(novelImitationSkeletonKey(baseText, "deepseek"));
+    expect(novelImitationSkeletonKey(baseText, "opus")).not.toBe(novelImitationSkeletonKey(baseText, "glm54"));
+    const price = novelImitationSkeletonCredits();
+    const rich = ledger(price * 3);
+    const resolve = vi.fn(async () => skeleton as never);
+    await runNovelImitationSkeleton(7, { requestId: "d", baseText, modelPreference: "carbon" as never }, { resolve, collect, role: "user", billing: rich.deps });
+    await runNovelImitationSkeleton(7, { requestId: "e", baseText, modelPreference: "opus" }, { resolve, collect, role: "user", billing: rich.deps });
     expect(rich.charged.size).toBe(1);
   });
   it("拆解失败不扣", async () => {

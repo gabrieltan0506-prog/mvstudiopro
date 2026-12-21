@@ -6,7 +6,7 @@ import { WAN30_ASPECT_RATIOS, WAN30_REFERENCE_AUDIO_TOTAL_SEC_MAX } from "./wanW
 import { tryCompileManhuaVideoPromptForOutbound } from "./manhuaOutboundPrompt.js";
 import { parseManhuaClipTargetDurationSec } from "./manhuaScriptWorkbench.js";
 
-export const ADVISOR_REVIEW_MODEL_IDS = ["seedance-2.0-mini", "seedance-2.0", "seedance-2.0-fast", "seedance-2.5", "minimax-hailuo-3", "wan-3.0"] as const;
+export const ADVISOR_REVIEW_MODEL_IDS = ["seedance-2.0-mini", "seedance-2.0", "seedance-2.0-fast", "seedance-2.5", "seedance-2.6", "seedance-2.6-flash", "minimax-hailuo-3", "wan-3.0"] as const;
 
 /** 文本中的明确冲突候选；不是画面结论，也不产生生成门禁。 */
 export function findAdvisorPromptContradictions(prompt: string) {
@@ -54,7 +54,7 @@ export function advisorModelContract(model: string) {
     parameterFields: {
       model: "由用户选用模型与已接通通道/模式决定，不自动换模型",
       prompt: "工厂系统稿或用户保存全文，提交时自动适配方言",
-      duration: h3 ? "产品5/10/15秒，参考通道4–15整数秒" : wan ? "产品2–30整数秒；上游智能-1不是当前产品默认" : facts.engineId === "seedance-2.5" ? "4–30秒；编辑与源片等长，延长时长须另核，-1不是产品默认" : "4–15秒",
+      duration: h3 ? "产品5/10/15秒，参考通道4–15整数秒" : wan ? "产品2–30整数秒；上游智能-1不是当前产品默认" : (facts.engineId === "seedance-2.5" || facts.engineId === "seedance-2.6" || facts.engineId === "seedance-2.6-flash") ? "4–30秒；编辑与源片等长，延长时长须另核，-1不是产品默认" : "4–15秒",
       resolution: "产品分辨率在计费前归一；网关映射quality，官方通道映射resolution",
       aspectRatio: "产品9:16/16:9；参考模式与首尾帧模式分别核对，不猜画幅",
       imageReferences: "按实际出站数组顺序，不用存稿快照冒充素材",

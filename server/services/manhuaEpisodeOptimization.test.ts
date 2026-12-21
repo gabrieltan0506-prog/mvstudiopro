@@ -18,7 +18,7 @@ beforeEach(()=>{f.rows.clear();f.usage.clear();f.charges.clear();f.calls=[];f.fa
  f.db={insert:()=>({values:(row:any)=>({onConflictDoNothing:()=>({returning:async()=>{if(f.rows.has(row.id))return [];f.rows.set(row.id,structuredClone(row));return [{id:row.id}];}})})}),update:()=>({set:(patch:any)=>({where:(q:any)=>{const run=()=>{const result=[];for(const row of Array.from(f.rows.values()))if(match(row,q)){Object.assign(row,structuredClone(patch));result.push({id:row.id});}return result;};return {returning:async()=>run(),then:(resolve:any)=>resolve(run())};}})})};
 });
 const body='沈昀把信件压在账册下，借灯光核对来人的腰牌。他没有抢答，先询问封门的缘由，再把名单递到桌沿，让对方自己看见。';
-function input(mode:'trial'|'optimize'='optimize'):EpisodeOptimizationInput{return {requestId:'10000000-0000-4000-8000-000000000001',projectId:'20000000-0000-4000-8000-000000000001',mode,model:'glm',episodes:(mode==='trial'?[1]:[1,2]).map(index=>({index,title:`集${index}`,body,endHook:'明晚酉时相见，失约则后日清晨追责。'})),templates:[{publicId:'mt_bf6e',features:mode==='trial'?[]:['brief:0:冷暖光对照']}],confirmedCredits:mode==='trial'?0:12};}
+function input(mode:'trial'|'optimize'='optimize'):EpisodeOptimizationInput{return {requestId:'10000000-0000-4000-8000-000000000001',projectId:'20000000-0000-4000-8000-000000000001',mode,model:'glm54',episodes:(mode==='trial'?[1]:[1,2]).map(index=>({index,title:`集${index}`,body,endHook:'明晚酉时相见，失约则后日清晨追责。'})),templates:[{publicId:'mt_bf6e',features:mode==='trial'?[]:['brief:0:冷暖光对照']}],confirmedCredits:mode==='trial'?0:12};}
 it.each(['门响。', `开头${'完整正文。'.repeat(6000)}结尾`])('整集优化正文不以字数拒绝并完整往返：%#', async originalBody => {
  const base=input('trial');
  const parsed=optimizationInputSchema.parse({...base,episodes:[{...base.episodes[0],body:originalBody}]});
@@ -52,12 +52,12 @@ it('金额不符和无作品归属均在建任务前拒绝',async()=>{await expe
 it('伪造或过时的特色拒绝，额度耗尽不调用模型',async()=>{await expect(optimizationTemplates({...input(),templates:[{publicId:'mt_bf6e',features:['旧特色']}]})).rejects.toThrow('特色已更新');f.usage=new Set(['1','2','3']);await expect(runEpisodeOptimization(7,input('trial'))).rejects.toThrow('三次免费');expect(f.calls).toHaveLength(0);expect(f.usage.size).toBe(3);});
 it('换模型与换模板都消耗同一账户三次免费额度，第四次服务端拒绝',async()=>{
  const base=input('trial');
- for(const [index,model] of Array.from(['glm','deepseek','glm'].entries())){
-  const i={...base,model:model as 'glm'|'deepseek',requestId:`10000000-0000-4000-8000-00000000000${index+1}`,
+ for(const [index,model] of Array.from((['glm54','hydrogen','glm54'] as const).entries())){
+  const i={...base,model,requestId:`10000000-0000-4000-8000-00000000000${index+1}`,
    templates:[{publicId:index===2?'mt_4737':'mt_bf6e',features:[]}]};
   const r=await runEpisodeOptimization(7,i);expect(r.model).toBe(model);
  }
  expect(f.usage.size).toBe(3);expect(f.calls).toHaveLength(3);
- await expect(runEpisodeOptimization(7,{...base,model:'deepseek',requestId:'10000000-0000-4000-8000-000000000004'})).rejects.toThrow('三次免费');
+ await expect(runEpisodeOptimization(7,{...base,model:'hydrogen',requestId:'10000000-0000-4000-8000-000000000004'})).rejects.toThrow('三次免费');
  expect(f.calls).toHaveLength(3);expect(f.charges.size).toBe(0);
 });
