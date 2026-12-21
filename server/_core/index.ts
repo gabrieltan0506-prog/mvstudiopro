@@ -1,4 +1,5 @@
 import { registerStaticSiteVideos } from "../routers/staticSiteVideos";
+import { registerStaticSiteWorlds } from "../routers/staticSiteWorlds";
 import { startTopicDigestScheduler, stopTopicDigestScheduler } from "../services/topicDigest.js";
 import { apiCorsMiddleware, applyApiCors, isAllowedCorsOrigin } from "./apiCors";
 import {registerManhuaStageWorldBridge} from "../services/manhuaStageWorldBridge";
@@ -204,6 +205,7 @@ async function startServer() {
   // Keep JSON/urlencoded limits aligned with larger creator uploads and long debug payloads.
   // Global CORS middleware for all API routes
   registerStaticSiteVideos(app);
+  registerStaticSiteWorlds(app);
   app.use("/api", apiCorsMiddleware);
   registerFileConversionTransfer(app);
   registerGcsTransfer(app);

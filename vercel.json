@@ -20,6 +20,18 @@
       ]
     },
     {
+      "source": "/embed/world/:slug",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    },
+    {
+      "source": "/embed-world.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" }
+      ]
+    },
+    {
       "source": "/index.html",
       "headers": [
         { "key": "Cache-Control", "value": "no-store, max-age=0" }
@@ -46,6 +58,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://mvstudiopro.fly.dev/api/:path*"
+    },
+    {
+      "source": "/embed/world/:slug",
+      "destination": "/embed-world.html"
     },
     {
       "source": "/blog",

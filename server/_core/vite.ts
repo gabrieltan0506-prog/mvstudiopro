@@ -29,7 +29,7 @@ export async function setupVite(app: Express, server: Server) {
         import.meta.dirname,
         "../..",
         "client",
-        "index.html"
+        /^\/embed\/world\/[^/]+\/?(?:\?.*)?$/.test(url) ? "embed-world.html" : "index.html"
       );
 
       // always reload the index.html file from disk incase it changes
@@ -71,6 +71,14 @@ export function serveStatic(app: Express) {
       },
     })
   );
+
+  // blog 内嵌 3D 世界页：独立入口，不落到 SPA。
+  const worldEmbedHtml = path.resolve(distPath, "embed-world.html");
+  app.get("/embed/world/:slug", (_req, res, next) => {
+    if (!fs.existsSync(worldEmbedHtml)) return next();
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.sendFile(worldEmbedHtml);
+  });
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (req, res, next) => {

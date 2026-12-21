@@ -174,6 +174,13 @@ export default defineConfig({
   build: {
     outDir: "dist",
     emptyOutDir: true,
+    rollupOptions: {
+      // 第二入口：blog 内嵌 3D 世界页（/embed/world/:slug → embed-world.html），不加载站内 SPA。
+      input: {
+        main: path.resolve(import.meta.dirname, "client", "index.html"),
+        "embed-world": path.resolve(import.meta.dirname, "client", "embed-world.html"),
+      },
+    },
   },
   server: {
     host: true,
