@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** 图片→世界可选档：Marble 正式 / 草稿（旧稿件仍可读），Atlas 正式 / 草稿（2026-12-21 起；实际上游由服务端开关决定） */
+export const MANHUA_WORLD_IMAGE_MODEL_ENUM = ["marble-1.1", "marble-1.0-draft", "atlas-refined", "atlas-draft"] as const;
+
 export const imageWorldObjectSchema = z
   .object({
     id: z
@@ -34,7 +37,7 @@ export const imageWorldIntentSchema = z
     sourceUri: z.string().min(1).max(4096),
     name: z.string().max(120),
     plan: imageWorldPlanSchema,
-    model: z.enum(["marble-1.1", "marble-1.0-draft"]),
+    model: z.enum(MANHUA_WORLD_IMAGE_MODEL_ENUM),
   })
   .strict();
 const receipt = z

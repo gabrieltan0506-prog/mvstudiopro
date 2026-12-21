@@ -50,6 +50,8 @@ export const MV_REFERENCE_VIDEO_MAX_SEC = 15;
 /** MV 镜头可用引擎：须能同时收主锚图+场景图（≥2 图）与歌曲切片（≥1 音频）。HappyHorse 仅首帧一图，不入选。 */
 export function isMvShotEngineSupported(engine: MvShotEngineKey | undefined): boolean {
   try {
+    // HappyWan（2026-12-21 接入）先只进漫剧工厂与自由画布；MV 镜头的回执身份链未接，暂不入选
+    if (/^happywan/i.test(String(engine || "").trim())) return false;
     const l = mvShotReferenceLimits(engine);
     return l.image >= 2 && l.audio >= 1;
   } catch {

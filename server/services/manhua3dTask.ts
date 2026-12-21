@@ -135,6 +135,11 @@ export type Manhua3dTaskRecord = {
   lastTransientError?: string;
   /** 最近一次成功持久化的有效上游心跳。 */
   lastHeartbeatAt?: string;
+  /**
+   * 2026-12-21：明确 failed 任务的积分结算（按扣费键幂等退款，或确认无扣费可退）完成时刻。
+   * 背景 worker 据此只补结算一次；缺省 = 尚未由后台确认结算（查询路径退过也无妨，退款键在 DB 层幂等）。
+   */
+  billingSettledAt?: string;
   createdAt: string;
   updatedAt: string;
   startedAt?: string;
@@ -193,6 +198,11 @@ type Manhua3dTaskDependencies = {
   getBucketName: () => string;
   signGlb: typeof signGsUriV4ReadUrl;
   now: () => Date;
+  /**
+   * 明确 failed 任务的积分结算（幂等退款）；失败须抛错，worker 下一轮重试。
+   * 生产走 manhua3dBilling 的严格结算（动态 import，避免与计费模块循环依赖）。
+   */
+  settleFailedBilling: (task: { taskId: string; userId: number }) => Promise<void>;
 };
 
 const productionDependencies: Manhua3dTaskDependencies = {
@@ -254,6 +264,10 @@ const productionDependencies: Manhua3dTaskDependencies = {
   getBucketName: getGcsBucketName,
   signGlb: signGsUriV4ReadUrl,
   now: () => new Date(),
+  settleFailedBilling: async task => {
+    const { settleManhua3dFailedTaskRefundStrict } = await import("./manhua3dBilling.js");
+    await settleManhua3dFailedTaskRefundStrict(task.userId, task.taskId);
+  },
 };
 
 let dependencies = productionDependencies;
@@ -498,18 +512,63 @@ export async function mirrorManhua3dRecordsOnStartup(): Promise<{ mirrored: numb
   return { mirrored, skipped };
 }
 
-async function listActiveTaskIds(): Promise<string[]> {
+/** 一次扫盘：在途任务（要推进）+ 明确 failed 但后台尚未确认积分结算的任务（要补退）。 */
+async function scanWorkerTaskIds(): Promise<{ active: string[]; unsettledFailed: string[] }> {
   await ensureTaskStore();
   const names = await fs.readdir(taskDir()).catch(() => [] as string[]);
   const active: string[] = [];
+  const unsettledFailed: string[] = [];
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     const taskId = name.slice(0, -5);
     const task = await readRecord(taskId).catch(() => null);
-    if (task && (task.status === "queued" || task.status === "running"))
-      active.push(taskId);
+    if (!task) continue;
+    if (task.status === "queued" || task.status === "running") active.push(taskId);
+    else if (task.status === "failed" && !task.billingSettledAt) unsettledFailed.push(taskId);
   }
-  return active;
+  return { active, unsettledFailed };
+}
+
+/**
+ * 明确 failed 的任务按扣费键幂等退款，成功后在回执记 billingSettledAt，之后不再扫。
+ * 只认 failed；reconcile_manual（结果不明）、succeeded、在途一律不动。结算失败只记日志，下一轮再试。
+ */
+async function settleFailedTaskBilling(taskId: string): Promise<void> {
+  if (inflight.has(taskId)) return;
+  const record = await readRecord(taskId);
+  if (!record || record.status !== "failed" || record.billingSettledAt) return;
+  try {
+    await dependencies.settleFailedBilling({ taskId: record.taskId, userId: record.userId });
+  } catch (error) {
+    console.warn("[manhua3dTask] background refund settle failed; retry next tick", taskId, error instanceof Error ? error.message : String(error));
+    return;
+  }
+  // 重读再写：结算期间若有其他路径改了回执（理论上 failed 为终态，不会再变），不覆盖其改动
+  const latest = await readRecord(taskId);
+  if (!latest || latest.status !== "failed" || latest.billingSettledAt) return;
+  latest.billingSettledAt = isoNow();
+  await writeRecord(latest);
+}
+
+/**
+ * 背景 worker 一轮：推进在途任务；推进中一到 failed 终态或扫到未结算的 failed 任务，当轮幂等退款。
+ * 用户不再打开页面也会退；查询路径与后台路径共用同一退款键 `refund:manhua3d:<taskId>`，DB 唯一索引兜死只退一次。
+ */
+export async function runManhua3dWorkerTick(): Promise<void> {
+  const { active, unsettledFailed } = await scanWorkerTaskIds();
+  const toSettle = new Set(unsettledFailed);
+  for (const taskId of active) {
+    const advanced = await advanceManhua3dTask(taskId).catch(error => {
+      console.warn("[manhua3dTask] worker tick failed", taskId, error);
+      return null;
+    });
+    if (advanced?.status === "failed" && !advanced.billingSettledAt) toSettle.add(taskId);
+  }
+  for (const taskId of Array.from(toSettle)) {
+    await settleFailedTaskBilling(taskId).catch(error => {
+      console.warn("[manhua3dTask] worker settle failed", taskId, error);
+    });
+  }
 }
 
 function seedOrUndefined(value: unknown): number | undefined {
@@ -1351,28 +1410,23 @@ export async function getCompletedManhua3dSource(taskId: string, userId: number,
 
 export function ensureManhua3dWorker(): void {
   if (workerTimer || process.env.NODE_ENV === "test") return;
+  let ticking = false;
   workerTimer = setInterval(() => {
-    void listActiveTaskIds()
-      .then(async ids => {
-        for (const taskId of ids) {
-          await advanceManhua3dTask(taskId).catch(error => {
-            console.warn("[manhua3dTask] worker tick failed", taskId, error);
-          });
-        }
-      })
-      .catch(error => console.warn("[manhua3dTask] worker scan failed", error));
+    if (ticking) return; // 上一轮（含退款）没跑完不叠加
+    ticking = true;
+    void runManhua3dWorkerTick()
+      .catch(error => console.warn("[manhua3dTask] worker scan failed", error))
+      .finally(() => {
+        ticking = false;
+      });
   }, POLL_INTERVAL_MS);
   workerTimer.unref?.();
 }
 
 export async function resumeManhua3dTasksOnStartup(): Promise<void> {
   ensureManhua3dWorker();
-  const ids = await listActiveTaskIds();
-  for (const taskId of ids) {
-    await advanceManhua3dTask(taskId).catch(error => {
-      console.warn("[manhua3dTask] startup resume failed", taskId, error);
-    });
-  }
+  // 重启后：在途续推 + 停机前已 failed 却没来得及退的补退
+  await runManhua3dWorkerTick();
 }
 
 /** 仅供 Vitest 注入虚构依赖；生产代码不得调用。 */

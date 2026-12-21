@@ -14,6 +14,15 @@ import {
 } from "./seedanceOpenRouterModels.js";
 import { WAN30_REFERENCE_MAX } from "./wanWavespeedModels.js";
 import {
+  CANVAS_VIDEO_MODEL_HAPPYWAN,
+  CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME,
+  HAPPYWAN_DURATION,
+  HAPPYWAN_PROMPT_MAX_CHARS,
+  HAPPYWAN_REFERENCE_MAX,
+  HAPPYWAN_REFERENCE_TOTAL_SEC_MAX,
+  normalizeHappyWanVideoModel,
+} from "./happyWanEvolinkModels.js";
+import {
   CANVAS_VIDEO_MODEL_HAPPYHORSE_1_1,
   HAPPYHORSE_CANVAS_DURATION,
   HAPPYHORSE_REFERENCE_MAX,
@@ -81,6 +90,8 @@ export type CompilerEngineId =
   | "seedance-2.6"
   | "seedance-2.6-flash"
   | "wan-3.0"
+  | typeof CANVAS_VIDEO_MODEL_HAPPYWAN
+  | typeof CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME
   | typeof CANVAS_VIDEO_MODEL_HAPPYHORSE_1_1
   | typeof CANVAS_VIDEO_MODEL_HAILUO_H3;
 
@@ -233,6 +244,40 @@ export const COMPILER_ENGINE_LIMITS = {
     dialect: "wan",
     status: "ready",
   },
+  /**
+   * HappyWan 标准 / Prime（站长 2026-12-21 接入）：上游 2–45 秒，产品封顶 30（定价只到加长档）；
+   * 参考 图 50 / 视频 10 / 音频 10（视频、音频各合计 ≤45 秒）；提示词引用沿用 Wan 口径（图1 / 音频1）。
+   */
+  [CANVAS_VIDEO_MODEL_HAPPYWAN]: {
+    minSegmentSec: HAPPYWAN_DURATION.min,
+    maxSegmentSec: HAPPYWAN_DURATION.max,
+    maxPromptChars: HAPPYWAN_PROMPT_MAX_CHARS,
+    requiresIntegerSegmentSec: true,
+    references: {
+      image: HAPPYWAN_REFERENCE_MAX.image,
+      video: HAPPYWAN_REFERENCE_MAX.video,
+      audio: HAPPYWAN_REFERENCE_MAX.audio,
+      maxVideoTotalSec: HAPPYWAN_REFERENCE_TOTAL_SEC_MAX.video,
+      maxAudioTotalSec: HAPPYWAN_REFERENCE_TOTAL_SEC_MAX.audio,
+    },
+    dialect: "wan",
+    status: "ready",
+  },
+  [CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME]: {
+    minSegmentSec: HAPPYWAN_DURATION.min,
+    maxSegmentSec: HAPPYWAN_DURATION.max,
+    maxPromptChars: HAPPYWAN_PROMPT_MAX_CHARS,
+    requiresIntegerSegmentSec: true,
+    references: {
+      image: HAPPYWAN_REFERENCE_MAX.image,
+      video: HAPPYWAN_REFERENCE_MAX.video,
+      audio: HAPPYWAN_REFERENCE_MAX.audio,
+      maxVideoTotalSec: HAPPYWAN_REFERENCE_TOTAL_SEC_MAX.video,
+      maxAudioTotalSec: HAPPYWAN_REFERENCE_TOTAL_SEC_MAX.audio,
+    },
+    dialect: "wan",
+    status: "ready",
+  },
 } satisfies Record<CompilerEngineId, CompilerEngineProfile>;
 
 export function normalizeCompilerEngineId(raw: unknown): CompilerEngineId | null {
@@ -245,7 +290,7 @@ export function normalizeCompilerEngineId(raw: unknown): CompilerEngineId | null
       ? CANVAS_VIDEO_MODEL_HAILUO_H3
       : key === "wan30" || key === "wan3.0" || key === "alibaba/wan-3.0"
         ? "wan-3.0"
-        : key;
+        : normalizeHappyWanVideoModel(key) || key;
   return Object.hasOwn(COMPILER_ENGINE_LIMITS, normalized)
     ? (normalized as CompilerEngineId)
     : null;

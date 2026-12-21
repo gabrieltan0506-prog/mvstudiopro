@@ -5,6 +5,7 @@
  * - Seedance 2.5：4 段 × 约 30s
  * - Seedance 2.6 / 2.6 Flash（站长 2026-12-20）：同 2.5 口径 4 段 × 约 30s
  * - Minimax H3：7–8 段 × 约 15s（默认 8 · 约 120 秒/集）
+ * - HappyWan 标准 / Prime（站长 2026-12-21）：4 段 × 约 30s；前台只用中性叫法「全能参考引擎」
  *
  * Happy Horse 1.1 **不进漫剧段表**（用户 2026-08-06 拍板，2026-08-09 复核维持）：
  * 720p 实测 $0.1647/秒，比 Seedance 标准还贵 9%、比 H3 贵 27% 且分辨率更低。
@@ -15,6 +16,11 @@
 
 import { CANVAS_VIDEO_MODEL_HAILUO_H3 } from "./hailuoOpenRouterModels.js";
 import { type Seedance25AccessInput } from "./seedance25Access.js";
+import {
+  CANVAS_VIDEO_MODEL_HAPPYWAN,
+  CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME,
+  isHappyWanVideoModel,
+} from "./happyWanEvolinkModels.js";
 
 export type ManhuaSeedanceLayoutVideoModel =
   | "seedance-2.0-mini"
@@ -24,6 +30,8 @@ export type ManhuaSeedanceLayoutVideoModel =
   | "seedance-2.6"
   | "seedance-2.6-flash"
   | "wan-3.0"
+  | typeof CANVAS_VIDEO_MODEL_HAPPYWAN
+  | typeof CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME
   | typeof CANVAS_VIDEO_MODEL_HAILUO_H3;
 
 /**
@@ -141,6 +149,28 @@ export const MANHUA_SEEDANCE_LAYOUT_CHOICES: readonly ManhuaSeedanceLayoutProfil
     lengthTierId: "short",
   },
   {
+    videoModel: CANVAS_VIDEO_MODEL_HAPPYWAN,
+    labelZh: "全能参考引擎（标准）",
+    layoutHintZh: "4 段 × 约 30 秒（约 120 秒/集）",
+    segmentCount: 4,
+    segmentMin: 4,
+    segmentMax: 4,
+    durationSecPerSegment: 30,
+    targetSec: 120,
+    lengthTierId: "short",
+  },
+  {
+    videoModel: CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME,
+    labelZh: "全能参考引擎（高阶）",
+    layoutHintZh: "4 段 × 约 30 秒（约 120 秒/集）",
+    segmentCount: 4,
+    segmentMin: 4,
+    segmentMax: 4,
+    durationSecPerSegment: 30,
+    targetSec: 120,
+    lengthTierId: "short",
+  },
+  {
     videoModel: CANVAS_VIDEO_MODEL_HAILUO_H3,
     labelZh: "Minimax H3",
     layoutHintZh: "7–8 段 × 约 15 秒（约 120 秒/集）",
@@ -201,6 +231,8 @@ export function isManhuaSeedanceLayoutVideoModel(
     k === "seedance-2.0" ||
     isSeedanceFiveModeVideoModel(k) ||
     k === "wan-3.0" ||
+    k === CANVAS_VIDEO_MODEL_HAPPYWAN ||
+    k === CANVAS_VIDEO_MODEL_HAPPYWAN_PRIME ||
     k === CANVAS_VIDEO_MODEL_HAILUO_H3
   );
 }
@@ -259,7 +291,7 @@ export function hasManhuaSeedanceLayoutChoice(
  */
 export function manhuaClipMaxDurationSecForVideoModel(videoModel?: string | null): number {
   const key = String(videoModel || "").trim();
-  return isSeedanceFiveModeVideoModel(key) || key === "wan-3.0" ? 30 : 15;
+  return isSeedanceFiveModeVideoModel(key) || key === "wan-3.0" || isHappyWanVideoModel(key) ? 30 : 15;
 }
 
 /** 将请求时长钳到该引擎允许上限（缺省按 15） */
@@ -288,6 +320,7 @@ export function manhuaSeedanceLayoutPinsSegmentTable(
     key === "seedance-2.0-mini" ||
     isSeedanceFiveModeVideoModel(key) ||
     key === "wan-3.0" ||
+    isHappyWanVideoModel(key) ||
     key === CANVAS_VIDEO_MODEL_HAILUO_H3
   );
 }

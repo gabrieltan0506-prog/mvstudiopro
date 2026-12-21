@@ -19,6 +19,8 @@ import {
 } from "../services/digitalHumanScene";
 
 import { findExistingManhuaWorldImageTask } from "../services/manhuaWorldTask";
+import { resolveManhuaWorldSubmitModel } from "../services/manhuaWorldProvider";
+import { MANHUA_WORLD_3D_MODEL_ENUM } from "../../shared/manhuaWorld3d";
 import {
   findExistingManhua3dImageTask,
   readExistingManhua3dTask,
@@ -60,12 +62,7 @@ export const digitalHumanRouter = router({
       z.object({
         sceneRef: z.string().trim().min(1).max(160),
         sourceVersion: z.string().trim().min(1).max(4096),
-        model: z.enum([
-          "marble-1.1-plus",
-          "marble-1.1",
-          "marble-1.0",
-          "marble-1.0-draft",
-        ]),
+        model: z.enum(MANHUA_WORLD_3D_MODEL_ENUM),
         textPrompt: z.string().max(2000),
       })
     )
@@ -74,7 +71,7 @@ export const digitalHumanRouter = router({
         userId: ctx.user.id,
         sceneRef: input.sceneRef,
         sourceVersion: input.sourceVersion,
-        model: input.model,
+        model: resolveManhuaWorldSubmitModel(input.model, ctx.user),
         prompt: { type: "image", isPano: false, textPrompt: input.textPrompt },
       })
     ),

@@ -12,6 +12,10 @@ import {
 } from "./codeMotionStore";
 import { createManhua3dTask, getManhua3dTask } from "./manhua3dTask";
 import { createManhuaWorldTask, getManhuaWorldTask } from "./manhuaWorldTask";
+import {
+  MANHUA_WORLD_3D_MODELS,
+  type ManhuaWorld3dModel,
+} from "../../shared/manhuaWorld3d";
 import { assertCodeMotionImageSource } from "./codeMotionImport";
 import { resolveRegisteredPostProdMediaSource } from "./postProdMediaSource";
 import { signGsUriV4ReadUrl } from "./gcs";
@@ -33,11 +37,22 @@ const manifestSchema = z
     world: sourceSchema,
     actors: z.array(sourceSchema).min(1).max(4),
     worldPrompt: z.string(),
-    model: z.literal("marble-1.1"),
+    // 供应商无关：只记建世界时用的档位名（旧单为 marble-1.1，Atlas 接入后为其档位名），不绑定上游
+    model: z.string().min(1).max(64),
     confirmedAt: z.string().datetime(),
   })
   .strict();
 type Manifest = z.infer<typeof manifestSchema>;
+/**
+ * 代码动画空间制作新单默认的世界档位（2026-12-21 起 Marble 停服前过渡：换供应商只改这一行）。
+ * 已有清单按清单里记的档位恢复，指纹不变、不重购；比例与地面偏移一律读世界任务回执，不看档位名来源。
+ */
+export const CODE_MOTION_WORLD_MODEL: ManhuaWorld3dModel = "marble-1.1";
+function worldModelOf(model: string): ManhuaWorld3dModel {
+  if (!(MANHUA_WORLD_3D_MODELS as readonly string[]).includes(model))
+    throw Error("3D场景档位已下线，请联系客服恢复原任务；未创建新任务");
+  return model as ManhuaWorld3dModel;
+}
 export const spatialProductionDeps = {
   storage: codeMotionStorage,
   load: loadCodeMotion,
@@ -97,18 +112,19 @@ export async function prepareCodeMotionSpatialProduction(
   const world = await pick(value.worldImageId),
     actors = [];
   for (const id of value.actorImageIds) actors.push(await pick(id));
+  const previous = await readManifest(userId, value.projectId, deps.storage);
   const content = {
     version: 1 as const,
     projectId: value.projectId,
     world,
     actors,
     worldPrompt: value.worldPrompt,
-    model: "marble-1.1" as const,
+    // 已有清单沿用原档位，指纹才能与旧单一致；新单用当前默认档位
+    model: previous?.model ?? CODE_MOTION_WORLD_MODEL,
   };
   const fingerprint = createHash("sha256")
     .update(JSON.stringify(content))
     .digest("hex");
-  const previous = await readManifest(userId, value.projectId, deps.storage);
   if (previous && previous.fingerprint !== fingerprint)
     throw Error("本作品已有3D制作，请先恢复原任务；没有重新购买不同资产");
   return {
@@ -175,7 +191,7 @@ export async function submitCodeMotionSpatialProduction(
       sourceImageUrl: deps.sign(world.gcsUri, 3 * 3600),
       sourceImageGcsUri: world.gcsUri,
       displayName: world.name,
-      model,
+      model: worldModelOf(manifest.model),
       prompt: { type: "image", isPano: "auto", textPrompt: worldPrompt },
     });
     await writeSpatialRecord(deps.storage, `${base}world.json`, {

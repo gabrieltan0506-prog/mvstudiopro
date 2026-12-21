@@ -211,20 +211,55 @@ export function planCodeMotionProductionVideo(
             ),
           }
         : {}),
-      credits:
-        tier === "free"
-          ? 0
-          : canvasVideoClipCredits({
-              durationSec: duration,
-              resolution: policy.resolution,
-              videoModel: policy.model,
-              // 代码动画沿用 2.5 旧价：画布 2.5 降价（站长 2026-12-20）不波及本线授权指纹
-              freezeSeedance25LegacyPrice: true,
-            }),
+      // 站长 2026-12-21：代码动画 2.5 与自由画布同价（98 / 196）；已在途 manifest 的旧价镜头见 pinInFlightCodeMotionShotCredits
+      credits: tier === "free" ? 0 : codeMotionVideoShotPrice({ duration, resolution: policy.resolution, model: policy.model }),
       missing,
     });
   }
   return shots;
+}
+/** 代码动画单镜现价（与自由画布同一真源 SEEDANCE_FIVE_MODE_PRICES）；legacy=true 取 2026-12-21 降价前的 2.5 旧价 118 / 240 */
+export function codeMotionVideoShotPrice(
+  shot: { duration: number; resolution: string; model: string },
+  legacy = false
+): number {
+  return canvasVideoClipCredits({
+    durationSec: shot.duration,
+    resolution: shot.resolution,
+    videoModel: shot.model,
+    freezeSeedance25LegacyPrice: legacy,
+  });
+}
+/**
+ * 镜头是否按 2.5 旧价入账：只有降价前写进 manifest 的在途镜头才是（credits 恰为旧价且与现价不同）。
+ * 这类镜头扣费照旧价，与用户当时确认的授权一致；新镜头按现价。
+ */
+export function codeMotionShotUsesLegacy25Price(
+  shot: Pick<CodeMotionProductionVideoShot, "duration" | "resolution" | "model" | "credits">
+): boolean {
+  const legacy = codeMotionVideoShotPrice(shot, true);
+  return legacy !== codeMotionVideoShotPrice(shot) && shot.credits === legacy;
+}
+/**
+ * 在途保护（2026-12-21 降价）：manifest 已落盘时，内容完全相同、只差积分的镜头沿用 manifest 里的积分，
+ * 使授权指纹（含每镜积分）与已提交 manifest 保持一致——在途任务不被「已提交/内容已变化」拒，也不重扣、少扣。
+ * 内容有任何变动则不沿用（与原先行为相同）。
+ */
+function pinInFlightCodeMotionShotCredits(
+  shots: CodeMotionProductionVideoShot[],
+  manifest: Pick<Manifest, "shots"> | null
+): void {
+  if (!manifest) return;
+  for (const shot of shots) {
+    const pinned = manifest.shots.find(s => s.sceneIndex === shot.sceneIndex);
+    if (
+      pinned &&
+      pinned.credits !== shot.credits &&
+      codeMotionProductionDigest({ ...shot, credits: pinned.credits }) ===
+        codeMotionProductionDigest(pinned)
+    )
+      shot.credits = pinned.credits;
+  }
 }
 type Manifest = {
   /** Absent on historical EvoLink manifests: preserve their original intent identity. */
@@ -297,16 +332,30 @@ export async function prepareCodeMotionProductionVideo(
         throw new Error("动作修改内容已超出确认报价，请恢复原版本");
     }
   }
+  // 局部修改按各自报价，不沿用；整片制作沿用在途 manifest 的每镜积分
+  const manifest = grant?.revision ? null : await readManifest(userId, input.projectId, storage);
+  pinInFlightCodeMotionShotCredits(shots, manifest);
   const fingerprint = codeMotionProductionDigest({
     projectId: input.projectId,
     shots,
   });
+  // 降价前已看过旧价安排的确认指纹：内容不变时也认（按现价、更低价扣，不让用户为降价重确认）
+  const legacyFingerprint =
+    !manifest && !grant?.revision && shots.some(s => s.credits > 0)
+      ? codeMotionProductionDigest({
+          projectId: input.projectId,
+          shots: shots.map(s =>
+            s.credits > 0 ? { ...s, credits: codeMotionVideoShotPrice(s, true) } : s
+          ),
+        })
+      : null;
   return {
     grant,
     tier,
     shots,
     totalCredits: shots.reduce((n, s) => n + s.credits, 0),
     fingerprint,
+    acceptedFingerprints: [fingerprint, ...(legacyFingerprint && legacyFingerprint !== fingerprint ? [legacyFingerprint] : [])],
     imagePreviews: shots.flatMap(s=>s.imageUrls.map((uri,index)=>({sceneIndex:s.sceneIndex,index,url:signGsUriV4ReadUrl(uri,3600)}))),
     videoPreviews: shots.flatMap(s =>
       s.editSource
@@ -331,7 +380,7 @@ export async function submitCodeMotionProductionVideo(
   req: Request
 ) {
   const prepared = await prepareCodeMotionProductionVideo(userId, input);
-  if (prepared.fingerprint !== input.confirmedFingerprint)
+  if (!prepared.acceptedFingerprints.includes(input.confirmedFingerprint))
     throw new Error("生成内容已变化，请重新查看本次安排");
   if (prepared.shots.some(s => s.missing.length))
     throw new Error(prepared.shots.flatMap(s => s.missing).join("；"));
@@ -508,7 +557,8 @@ export async function submitCodeMotionProductionVideo(
             durationSec: shot.duration,
             resolution: shot.resolution,
             videoModel: shot.model,
-            freezeSeedance25LegacyPrice: true,
+            // 在途 manifest 里按旧价确认的镜头照旧价扣（118 / 240），其余按现价（98 / 196）
+            freezeSeedance25LegacyPrice: codeMotionShotUsesLegacy25Price(shot),
             label: taskInput.label,
             ...(["paid_video", "video_edit"].includes(
               grant.revision?.mode || ""

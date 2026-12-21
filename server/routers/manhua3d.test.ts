@@ -210,6 +210,30 @@ describe("manhua3dRouter", () => {
     expect(mocks.createManhua3dTask).not.toHaveBeenCalled();
   });
 
+  it("retryQuote 按原任务实际模式只回一个价：单图 18、多视角 24；只读不扣；非本人 NOT_FOUND", async () => {
+    const caller = manhua3dRouter.createCaller(ctx("user"));
+    await expect(caller.retryQuote({ taskId: taskView.taskId })).resolves.toEqual({
+      taskId: taskView.taskId,
+      credits: MANHUA_3D_STANDARD_BUILD_CREDITS,
+      detailedGeometry: false,
+      exempt: false,
+    });
+    mocks.readManhua3dRetryBillingPlan.mockResolvedValueOnce({
+      nextTaskId: "m3d_retry0123456789abcdef0123",
+      status: "failed",
+      detailedGeometry: true,
+    });
+    await expect(caller.retryQuote({ taskId: taskView.taskId })).resolves.toMatchObject({
+      credits: MANHUA_3D_DETAILED_BUILD_CREDITS,
+      detailedGeometry: true,
+    });
+    await expect(manhua3dRouter.createCaller(ctx("admin")).retryQuote({ taskId: taskView.taskId })).resolves.toMatchObject({ exempt: true });
+    mocks.readManhua3dRetryBillingPlan.mockResolvedValueOnce(null);
+    await expect(manhua3dRouter.createCaller(ctx("user", 8)).retryQuote({ taskId: taskView.taskId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(credits.deductCreditsAmount).not.toHaveBeenCalled();
+    expect(mocks.retryManhua3dTask).not.toHaveBeenCalled();
+  });
+
   it("getStatus 观察到 failed 才退款，reconcile_manual 不退", async () => {
     const caller = manhua3dRouter.createCaller(ctx("user"));
     mocks.getManhua3dTask.mockResolvedValueOnce({ ...taskView, status: "reconcile_manual" });

@@ -1,3 +1,4 @@
+import { MANHUA_WORLD_3D_MODEL_ENUM } from "./manhuaWorld3d";
 import { digitalHumanCinemaSchema, assertDigitalHumanCinemaApplied } from "./digitalHumanCinema";
 import { digitalHumanOriginalPortraitSchema, digitalHumanKeyframeGenerationReceiptSchema, digitalHumanKeyframeImageDraftSchema } from "./digitalHumanKeyframeGeneration";
 import { digitalHumanDirectionSchema, digitalHumanFilmModelSchema, digitalHumanFilmStateSchema, DIGITAL_HUMAN_FILM_MODELS, digitalHumanFilmRevision, compileDigitalHumanFilm, parseDigitalHumanFilmPlan, type DigitalHumanFilmTarget } from "./digitalHumanFilmDirector";
@@ -208,12 +209,7 @@ export const digitalHumanSegmentDraftSchema = z.object({
     .object({
       sceneRef: z.string(),
       sourceVersion: z.string(),
-      model: z.enum([
-        "marble-1.1-plus",
-        "marble-1.1",
-        "marble-1.0",
-        "marble-1.0-draft",
-      ]),
+      model: z.enum(MANHUA_WORLD_3D_MODEL_ENUM),
       textPrompt: z.string(),
       submittedAt: z.string(),
     })

@@ -30,6 +30,18 @@ import {
 } from "@shared/imageWorld";
 import { manhuaAsset3dSourceIdentity } from "@shared/manhuaAsset3d";
 import { toManhuaWorld3dRef } from "@shared/manhuaWorld3d";
+import {
+  manhuaWorldChargeEnabledFrom,
+  manhuaWorldModelIdForTier,
+  manhuaWorldTierOptionZh,
+  manhuaWorldTierSummaryZh,
+  type ManhuaWorldTier,
+} from "@/lib/manhuaWorldTier";
+import { MANHUA_WORLD_TIERS } from "@shared/manhuaWorldAtlasPricing";
+import { ManhuaWorldProgressSteps } from "./ManhuaWorldStudio";
+
+/** 空间任务提交用模型 id（跟随 shared/imageWorld 列举；档位→id 单点映射见 lib/manhuaWorldTier，列举改完前以断言过渡）。 */
+type ImageWorldModelId = ImageWorldState["pending"][string]["model"];
 import type { ManhuaCustomAssetRef } from "@shared/manhuaCustomAssetRefs";
 
 export type ImageWorldBlockUpdate = {
@@ -89,9 +101,8 @@ export function ImageWorldStudio({
     [selected, setSelected] = useState(""),
     [sourceId, setSourceId] = useState("");
   const [busy, setBusy] = useState(false),
-    [model, setModel] = useState<"marble-1.1" | "marble-1.0-draft">(
-      "marble-1.1"
-    );
+    [tier, setTier] = useState<ManhuaWorldTier>("standard");
+  const model = manhuaWorldModelIdForTier(tier) as unknown as ImageWorldModelId;
   const [plan, setPlan] = useState<ImageWorldPlan>({
     scene: "描述场景布局与光照",
     ambience: "",
@@ -113,6 +124,7 @@ export function ImageWorldStudio({
     makeWorld = trpc.imageWorld.world.useMutation();
   const sceneAccess = trpc.manhuaWorld.sceneAccess.useQuery(undefined, { retry: false, staleTime: 30_000 });
   const canGenerateScene = sceneAccess.data?.canGenerate === true;
+  const chargeEnabled = manhuaWorldChargeEnabledFrom(sceneAccess.data);
   const sceneAccessMessage = sceneAccess.data?.message || (sceneAccess.isError ? "暂时无法确认3D场景权限，请稍后重试。" : "正在确认3D场景权限…");
   useEffect(() => {
     alive.current = true;
@@ -1045,12 +1057,15 @@ export function ImageWorldStudio({
               <div className="flex flex-wrap gap-2">
                 <select
                   className={field}
-                  aria-label="空间质量"
-                  value={model}
-                  onChange={e => setModel(e.target.value as typeof model)}
+                  aria-label="空间档位"
+                  value={tier}
+                  onChange={e => setTier(e.target.value === "draft" ? "draft" : "standard")}
                 >
-                  <option value="marble-1.1">完整空间</option>
-                  <option value="marble-1.0-draft">草稿空间</option>
+                  {MANHUA_WORLD_TIERS.map(t => (
+                    <option key={t} value={t}>
+                      {manhuaWorldTierOptionZh(t, chargeEnabled)}
+                    </option>
+                  ))}
                 </select>
                 <button
                   className={button}
@@ -1076,6 +1091,10 @@ export function ImageWorldStudio({
                   采用空间到场景库
                 </button>
               </div>
+              <p className="text-xs" data-world-tier-summary>{manhuaWorldTierSummaryZh(tier, chargeEnabled)}</p>
+              {state.world && (state.world.status === "queued" || state.world.status === "running") ? (
+                <ManhuaWorldProgressSteps world={state.world} />
+              ) : null}
               <p className="text-xs" data-scene-access role="status">{sceneAccessMessage}</p>
               <p className="text-xs text-stone-600">
                 物件是独立模型；空间是可浏览的静态场景，碰撞网格不等于完整可编辑模型。采用会保存到当前作品素材库。物件可在本工作台查询、预览和下载；空间可从场景库浏览。环境音可在原声音编辑器导入、裁切、试听与采用，不新增音效生成服务。

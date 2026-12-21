@@ -9,7 +9,8 @@
  * - 余额不足：扣费抛错，任务模块根本不被调用，上游零出站。
  * - 管理员 / 监管不扣（与 routers.ts isAdminUser 同口径）。
  * - 退款：上游明确拒收或任务明确 failed → 按扣费键原路退回，退款键 `refund:manhua3d:<taskId>` 幂等，只退一次；
- *   reconcile_manual（结果不明）绝不退。failed 的发现点：提交返回、getStatus / 空间演员续查、建单异常后的回执核对。
+ *   reconcile_manual（结果不明）绝不退。failed 的发现点：提交返回、getStatus / 空间演员续查、建单异常后的回执核对，
+ *   以及服务端背景 worker（manhua3dTask runManhua3dWorkerTick）——用户不再打开页面也会在到终态当轮退款。
  * - 扣费 / 退款账本 = stripe_usage_logs 的 chargeKey 行（按 taskId 派生），不改 3D 任务回执结构。
  */
 import { TRPCError } from "@trpc/server";
@@ -71,6 +72,27 @@ export function isManhua3dBillingExempt(user: Manhua3dBillingUser): boolean {
 const settledRefunds = new Set<string>();
 export function resetManhua3dBillingCacheForTests(): void {
   settledRefunds.clear();
+}
+
+/**
+ * 背景 worker 用的严格结算（2026-12-21）：调用方（manhua3dTask worker）已确认回执为明确 failed。
+ * 按同一扣费键 / 退款键退款——与查询路径共用 `refund:manhua3d:<taskId>`，DB 唯一索引兜死只退一次；
+ * 无扣费（管理员、旧任务）退 0 也算结算完成。退款异常照抛，由 worker 不记 billingSettledAt、下一轮重试。
+ */
+export async function settleManhua3dFailedTaskRefundStrict(
+  userId: number,
+  taskId: string,
+  deps: Pick<Manhua3dBillingDeps, "refundByKey"> = productionDeps()
+): Promise<{ refunded: number }> {
+  const result = await deps.refundByKey({
+    userId,
+    chargeKey: manhua3dChargeKey(taskId),
+    reason: "3D 建模失败·退回积分",
+    actionForLog: MANHUA_3D_BUILD_REFUND_ACTION,
+    refundKey: manhua3dRefundKey(taskId),
+  });
+  settledRefunds.add(`${userId}:${taskId}`);
+  return result;
 }
 
 /** 任务明确 failed 时按扣费键原路退回（幂等）；其他状态（含 reconcile_manual）一律不动。退款异常只记日志，不影响查询。 */
@@ -241,6 +263,26 @@ export async function retryPaidManhua3dTask(
     () => deps.retry(previousTaskId, user.id),
     deps
   );
+}
+
+/**
+ * 重试报价（只读，不扣不建）：按原任务实际模式给出重试的积分价，前端确认框只显示这一个数。
+ * 与 retryPaidManhua3dTask 同一判定（readManhua3dRetryBillingPlan.detailedGeometry → manhua3dBuildCredits）。
+ * 非本人任务回 null；管理员 / 监管 exempt=true（照样回价，前端显示免扣）。
+ */
+export async function quoteManhua3dRetry(
+  user: Manhua3dBillingUser,
+  previousTaskId: string,
+  deps: Pick<Manhua3dBillingDeps, "retryPlan"> = productionDeps()
+): Promise<{ taskId: string; credits: number; detailedGeometry: boolean; exempt: boolean } | null> {
+  const plan = await deps.retryPlan(previousTaskId, user.id);
+  if (!plan) return null;
+  return {
+    taskId: previousTaskId,
+    credits: manhua3dBuildCredits({ detailedGeometry: plan.detailedGeometry }),
+    detailedGeometry: plan.detailedGeometry,
+    exempt: isManhua3dBillingExempt(user),
+  };
 }
 
 /** 查询并在观察到 failed 终态时幂等退款。签名与 getManhua3dTask 相同，可直接替换注入。 */

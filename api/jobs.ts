@@ -1440,6 +1440,8 @@ type CanvasVideoChargeOpts = {
   videoModel?: string | null;
   /** 代码动画制作沿用 2.5 旧价（见 canvasGenerationPricing 同名字段） */
   freezeSeedance25LegacyPrice?: boolean;
+  /** HappyWan 参考视频总秒数（扣费前服务端实测；按同一计价函数加价） */
+  referenceVideoSec?: number | null;
   /** 首页照片人物动起来按秒计费；缺省保持原画布分档计费。 */
   pricingMode?: "canvas" | "homePhotoAnimate" | "inkRevisionVideo";
   inkRevisionSlot?: import("../server/services/codeMotionProductionGrant").CodeMotionProductionSlot;
@@ -1559,6 +1561,7 @@ export async function chargeCanvasVideoCredits(
       resolution: opts.resolution ?? undefined,
       videoModel: opts.videoModel ?? undefined,
       freezeSeedance25LegacyPrice: opts.freezeSeedance25LegacyPrice === true,
+      referenceVideoSec: opts.referenceVideoSec ?? undefined,
     });
   }
 
@@ -5186,6 +5189,237 @@ ${truncateText(storyboardMoodSummary, 3500)}`;
         }
       } catch (e: any) {
         return res.status(502).json({ ok: false, error: e?.message || "wan30_failed" });
+      }
+    }
+
+    /**
+     * HappyWan 1.0 标准 / Prime · EvoLink（站长 2026-12-21 裁定接入漫剧工厂）。
+     * 画布 videoModel=happywan-1.0 / happywan-1.0-prime；纯文字走文生，带参考走多模态参考；
+     * 时长 2–30 秒（产品封顶 30），画质 720p / 1080p。价按引擎取（shared HAPPYWAN_PRICES）：
+     * 必须把 videoModel 传给扣费，否则会落回 2.0 档 118 / 240。
+     */
+    if (op === "happyWanVideo") {
+      if (req.method !== "POST") {
+        return res.status(405).json({ ok: false, error: "Method not allowed" });
+      }
+      const hwViewer = await resolveJobUser(req);
+      if (!hwViewer) {
+        return res.status(401).json({ ok: false, error: "请先登录后再生成成片" });
+      }
+      const {
+        clampHappyWanDuration,
+        happyWanReferenceOverLimit,
+        happyWanTierForVideoModel,
+        happyWanVideoModelForTier,
+        normalizeHappyWanAspectRatio,
+        normalizeHappyWanResolution,
+      } = await import("../shared/happyWanEvolinkModels.js");
+      const tier = happyWanTierForVideoModel(s(b.videoModel || q.videoModel || ""));
+      if (!tier) {
+        return res.status(400).json({ ok: false, error: "请选择成片引擎档位" });
+      }
+      const videoModel = happyWanVideoModelForTier(tier);
+      const prompt = s(b.prompt || q.prompt || "").trim();
+      const httpList = (raw: unknown): string[] =>
+        Array.from(
+          new Set(
+            (Array.isArray(raw) ? raw : [])
+              .map((u) => s(u).trim())
+              .filter((u) => /^https?:\/\//i.test(u)),
+          ),
+        );
+      const imageUrls = httpList(b.imageUrls);
+      const firstImage = s(b.imageUrl || q.imageUrl || "").trim();
+      if (/^https?:\/\//i.test(firstImage) && !imageUrls.includes(firstImage)) imageUrls.unshift(firstImage);
+      const audioUrls = httpList(b.audioUrls);
+      const videoUrls = httpList(b.videoUrls);
+      if (!prompt && !imageUrls.length && !videoUrls.length && !audioUrls.length) {
+        return res.status(400).json({ ok: false, error: "请填写视频提示词" });
+      }
+      const overLimit = happyWanReferenceOverLimit({
+        image: imageUrls.length,
+        video: videoUrls.length,
+        audio: audioUrls.length,
+      });
+      if (overLimit.length) {
+        return res.status(400).json({ ok: false, error: `当前视频引擎：${overLimit.join("；")}` });
+      }
+      const { isEvolinkHappyWanConfigured } = await import("../server/services/evolinkHappyWanVideo.js");
+      if (!isEvolinkHappyWanConfigured()) {
+        return res.status(503).json({ ok: false, error: "视频生成通道暂不可用，请稍后重试" });
+      }
+      const aspectRatio = normalizeHappyWanAspectRatio(b.aspectRatio || q.aspectRatio || "9:16");
+      try {
+        const duration = clampHappyWanDuration(b.duration ?? b.durationSec ?? q.duration);
+        const resolution = normalizeHappyWanResolution(b.resolution || q.resolution);
+        /**
+         * 参考视频按上游「输入视频秒数 + 输出秒数」计费：扣费前实测每条参考视频时长（先过归属校验再签名读），
+         * 读不到时长就拒单，不得按 0 秒算。
+         */
+        let referenceVideoSec = 0;
+        if (videoUrls.length) {
+          const { probeHappyWanReferenceVideoSeconds } = await import("../server/services/evolinkHappyWanVideo.js");
+          const { resolveCanvasVideoReferenceUrlForUser } = await import("../server/services/canvasVideoTask.js");
+          const probed = await probeHappyWanReferenceVideoSeconds(videoUrls, {
+            resolve: (url) => resolveCanvasVideoReferenceUrlForUser(hwViewer.userId, url),
+          });
+          if (!probed.ok) return res.status(400).json({ ok: false, error: probed.error });
+          referenceVideoSec = probed.totalSec;
+        }
+        const label = `画布成片·全能参考引擎${tier === "prime" ? "（高阶）" : "（标准）"}（${resolution}·${duration}s${referenceVideoSec ? `·参考视频${Math.ceil(referenceVideoSec)}s` : ""}）`;
+        let preparedPilot: PreparedManhuaPilot;
+        try {
+          assertManhuaPilotMetadataPresent(b.manhuaPilot, b.episodeIndex, b.clipIndex);
+          preparedPilot = await prepareManhuaPilotForVideo({
+            userId: hwViewer.userId,
+            raw: b.manhuaPilot,
+            actualVideoModel: videoModel,
+            durationSec: duration,
+          });
+          const existing = await existingManhuaPilotTaskPayload(preparedPilot, hwViewer.userId);
+          if (existing?.missingTask) {
+            throw new Error("试片提交状态待服务端核对，已停止重复生成；请稍后刷新状态");
+          }
+          if (existing?.taskId) {
+            return res.status(200).json({
+              ok: true,
+              async: true,
+              ...existing,
+              provider: "existing",
+              version: videoModel,
+              resolution,
+            });
+          }
+        } catch (error) {
+          return res.status(409).json({
+            ok: false,
+            error: error instanceof Error ? error.message : "试片审核状态不可用，请稍后重试",
+          });
+        }
+        const requestKey =
+          (preparedPilot.kind === "pilot" ? preparedPilot.idempotencyKey : "") ||
+          s(b.idempotencyKey || q.idempotencyKey || "").trim() ||
+          `srvhw_${Date.now().toString(36)}_${randomUUID().slice(0, 8)}`;
+        const intentId =
+          (preparedPilot.kind === "pilot" ? preparedPilot.idempotencyKey : "") ||
+          s(b.intentId || q.intentId || "").trim() ||
+          requestKey;
+        const taskInput = {
+          ...manhuaPilotTaskFields(preparedPilot),
+          engine: "happywan-evolink" as const,
+          happyWanTier: tier,
+          label,
+          prompt,
+          imageUrl: imageUrls[0],
+          imageUrls,
+          audioUrls,
+          videoUrls,
+          aspectRatio,
+          duration,
+          resolution,
+          generateAudio: b.generateAudio !== false,
+        };
+        const intentGate = await gateCanvasIntentBeforeCharge({
+          userId: hwViewer.userId,
+          intentId,
+          operation: "happyWanVideo",
+          taskInput,
+        });
+        const intentReply = await canvasIntentStepReply(intentGate.step, hwViewer.userId);
+        if (intentReply) {
+          return res
+            .status(intentReply.status)
+            .json(await releasePilotOnIntentReject(preparedPilot, hwViewer.userId, intentReply));
+        }
+        const charged = await chargeCanvasVideoCredits(req, {
+          idempotencyKey: intentId,
+          durationSec: duration,
+          episodeIndex: b.episodeIndex,
+          label,
+          resolution,
+          // 按引擎取价（标准 47/94、Prime 70/140 …）；不传就会按 2.0 档扣
+          videoModel,
+          // 参考视频秒数加价（同一计价函数 canvasVideoClipCredits）
+          referenceVideoSec,
+        });
+        if (!charged.ok) {
+          await releaseCanvasIntentAfterChargeFailure({ userId: hwViewer.userId, intentId, holderId: intentGate.holderId });
+          const stateError = await settlePreparedManhuaPilotChargeFailure(
+            preparedPilot,
+            hwViewer.userId,
+            charged,
+          );
+          return res.status(stateError ? 503 : charged.status).json({
+            ok: false,
+            error: stateError ? `${charged.error}；${stateError}` : charged.error,
+          });
+        }
+        try {
+          const intentCharged = await markCanvasIntentStage({
+            userId: hwViewer.userId,
+            intentId,
+            holderId: intentGate.holderId,
+            stage: "charged",
+            chargeKey: charged.chargeKey,
+          });
+          if (!intentCharged) {
+            const fenced = canvasIntentFencedReply(intentId);
+            return res.status(fenced.status).json(fenced.body);
+          }
+          const { createCanvasVideoTask } = await import("../server/services/canvasVideoTask.js");
+          const task = await createCanvasVideoTask({
+            ...taskInput,
+            taskId: intentGate.taskId,
+            userId: charged.userId,
+            creditsCharged: charged.credits,
+            deduct: charged.deduct,
+            idempotencyKey: intentId,
+          });
+          await markCanvasIntentStage({
+            userId: hwViewer.userId,
+            intentId,
+            holderId: intentGate.holderId,
+            stage: "task_created",
+          });
+          await reconcilePreparedManhuaPilotTask(preparedPilot, task);
+          return res.status(200).json({
+            ok: true,
+            async: true,
+            taskId: task.taskId,
+            status: task.status,
+            videoUrl: task.videoUrl || undefined,
+            provider: "happywan",
+            version: videoModel,
+            resolution,
+            creditsUsed: charged.credits,
+          });
+        } catch (error: any) {
+          const pilotSettlement = await settlePreparedManhuaPilotCreateFailure(
+            preparedPilot,
+            hwViewer.userId,
+            error instanceof Error ? error.message : "试片任务创建失败",
+          );
+          const refundOutcome = pilotSettlement.allowRefund
+            ? await refundCanvasChargeOnCreateFail(charged, label)
+            : "skipped";
+          if (error instanceof Error && refundOutcome !== "skipped") {
+            error.message +=
+              refundOutcome === "refunded"
+                ? "（费用已退回）"
+                : refundOutcome === "pending"
+                  ? "（退款处理中，将自动补退）"
+                  : "（退款受阻已记录，需人工对账）";
+          }
+          if (error instanceof Error && !pilotSettlement.allowRefund) {
+            error.message += "（任务结果待核对，未自动退款）";
+          }
+          if (error instanceof Error && pilotSettlement.message) {
+            error.message += `；${pilotSettlement.message}`;
+          }
+          throw error;
+        }
+      } catch (e: any) {
+        return res.status(502).json({ ok: false, error: e?.message || "happywan_failed" });
       }
     }
 

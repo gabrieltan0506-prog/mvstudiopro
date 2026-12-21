@@ -5,6 +5,7 @@ import { USAGE_LIMITS } from "../_core/usageLimits.js";
 import { importExistingManhua3dAsset } from "../services/manhua3dTask.js";
 import {
   getManhua3dTaskWithRefund,
+  quoteManhua3dRetry,
   retryPaidManhua3dTask,
   submitPaidManhua3dTask,
 } from "../services/manhua3dBilling.js";
@@ -209,6 +210,25 @@ export const manhua3dRouter = router({
           });
         }
         return task;
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        return mapManhua3dTaskError(error);
+      }
+    }),
+
+  /** 重试报价：按原任务实际模式（单图 / 多视角·精细几何）回一个积分价，前端确认框据此只显示一个数；只读不扣。 */
+  retryQuote: protectedProcedure
+    .input(z.object({ taskId: z.string().trim().min(8).max(100) }))
+    .query(async ({ ctx, input }) => {
+      try {
+        const quote = await quoteManhua3dRetry(ctx.user, input.taskId);
+        if (!quote) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "三维资产任务不存在",
+          });
+        }
+        return quote;
       } catch (error) {
         if (error instanceof TRPCError) throw error;
         return mapManhua3dTaskError(error);

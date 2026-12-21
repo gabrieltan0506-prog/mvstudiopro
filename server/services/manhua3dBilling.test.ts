@@ -11,6 +11,8 @@ import {
   readManhua3dRetryBillingPlan,
   resetManhua3dTaskDependenciesForTests,
   retryManhua3dTask,
+  resumeManhua3dTasksOnStartup,
+  runManhua3dWorkerTick,
   setManhua3dTaskDependenciesForTests,
 } from "./manhua3dTask.js";
 import {
@@ -18,6 +20,7 @@ import {
   paidManhua3dCreatorFor,
   resetManhua3dBillingCacheForTests,
   retryPaidManhua3dTask,
+  settleManhua3dFailedTaskRefundStrict,
   submitPaidManhua3dTask,
   type Manhua3dBillingDeps,
 } from "./manhua3dBilling.js";
@@ -239,5 +242,102 @@ describe("manhua3dBilling", () => {
     expect(submit).not.toHaveBeenCalled();
     await submitPaidManhua3dTask({ id: 1, role: "admin" }, { ...input, userId: 1, options: { textureQuality: "extreme" } } as never, ledger.deps);
     expect(ledger.deduct).not.toHaveBeenCalled();
+  });
+
+  describe("背景 worker 结算（用户不再打开也退）", () => {
+    /** worker 的结算依赖接到同一本内存账：与查询路径共用扣费键 / 退款键 */
+    const wireWorker = (ledger: ReturnType<typeof fakeLedger>, extra: Parameters<typeof setManhua3dTaskDependenciesForTests>[0]) => {
+      const settleFailedBilling = vi.fn(async (task: { taskId: string; userId: number }) => {
+        await settleManhua3dFailedTaskRefundStrict(task.userId, task.taskId, ledger.deps);
+      });
+      setManhua3dTaskDependenciesForTests({ ...extra, settleFailedBilling });
+      return settleFailedBilling;
+    };
+    const readRaw = async (taskId: string) =>
+      JSON.parse(await fs.readFile(path.join(dir, `${taskId}.json`), "utf8")) as { status: string; billingSettledAt?: string };
+
+    it("在途任务没人查询：worker 推进到 failed 当轮退款，之后不再结算", async () => {
+      const ledger = fakeLedger();
+      const poll = vi.fn()
+        .mockResolvedValueOnce({ state: "running", status: "processing" })
+        .mockResolvedValue({ state: "failed", status: "failed", error: "upstream failed" });
+      const settle = wireWorker(ledger, { isConfigured: () => true, submit: vi.fn(async () => ({ predictionId: "p1" })), poll });
+      const view = await submitPaidManhua3dTask(user, input, ledger.deps);
+      expect(view.status).toBe("running");
+      expect(ledger.state.balance).toBe(100 - MANHUA_3D_STANDARD_BUILD_CREDITS);
+
+      await runManhua3dWorkerTick();
+      expect((await readRaw(view.taskId)).status).toBe("failed");
+      expect((await readRaw(view.taskId)).billingSettledAt).toBeTruthy();
+      expect(ledger.state.balance).toBe(100);
+      expect(settle).toHaveBeenCalledTimes(1);
+
+      await runManhua3dWorkerTick();
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect(ledger.refunds.size).toBe(1);
+    });
+
+    it("查询路径与 worker 路径都退同一任务：只退一次（同一退款键）", async () => {
+      const ledger = fakeLedger();
+      const poll = vi.fn()
+        .mockResolvedValueOnce({ state: "running", status: "processing" })
+        .mockResolvedValue({ state: "failed", status: "failed", error: "upstream failed" });
+      const settle = wireWorker(ledger, { isConfigured: () => true, submit: vi.fn(async () => ({ predictionId: "p1" })), poll });
+      const view = await submitPaidManhua3dTask(user, input, ledger.deps);
+      await getManhua3dTaskWithRefund(view.taskId, 7, ledger.deps); // 用户先查到 failed → 查询路径退
+      resetManhua3dBillingCacheForTests(); // 模拟另一台机器 / 重启后进程内缓存为空
+      await Promise.all([runManhua3dWorkerTick(), getManhua3dTaskWithRefund(view.taskId, 7, ledger.deps)]);
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect(ledger.refunds.size).toBe(1);
+      expect(ledger.state.balance).toBe(100);
+    });
+
+    it("结果不明（reconcile_manual）与成功任务：worker 一律不退", async () => {
+      const ledger = fakeLedger();
+      const settle = wireWorker(ledger, { isConfigured: () => true, submit: vi.fn(async () => ({ predictionId: "p1" })), poll: vi.fn()
+        .mockResolvedValueOnce({ state: "running", status: "processing" })
+        .mockResolvedValue({ state: "reconcile", status: "unknown", error: "结果不明" }) });
+      const view = await submitPaidManhua3dTask(user, input, ledger.deps);
+      await runManhua3dWorkerTick();
+      await runManhua3dWorkerTick();
+      expect((await readRaw(view.taskId)).status).toBe("reconcile_manual");
+      expect(settle).not.toHaveBeenCalled();
+      expect(ledger.refundByKey).not.toHaveBeenCalled();
+      expect(ledger.state.balance).toBe(100 - MANHUA_3D_STANDARD_BUILD_CREDITS);
+    });
+
+    it("退款暂时失败：不记已结算，下一轮自动补退；重启后也会补退", async () => {
+      const ledger = fakeLedger();
+      setManhua3dTaskDependenciesForTests({ isConfigured: () => true, submit: vi.fn(async () => ({ predictionId: "p1" })), poll: vi.fn()
+        .mockResolvedValueOnce({ state: "running", status: "processing" })
+        .mockResolvedValue({ state: "failed", status: "failed", error: "upstream failed" }) });
+      const view = await submitPaidManhua3dTask(user, input, ledger.deps);
+      const flaky = vi.fn()
+        .mockRejectedValueOnce(new Error("Database not available"))
+        .mockImplementation(async (task: { taskId: string; userId: number }) => {
+          await settleManhua3dFailedTaskRefundStrict(task.userId, task.taskId, ledger.deps);
+        });
+      setManhua3dTaskDependenciesForTests({ isConfigured: () => true, poll: vi.fn().mockResolvedValue({ state: "failed", status: "failed", error: "x" }), settleFailedBilling: flaky });
+      await runManhua3dWorkerTick();
+      expect((await readRaw(view.taskId)).status).toBe("failed");
+      expect((await readRaw(view.taskId)).billingSettledAt).toBeUndefined();
+      expect(ledger.state.balance).toBe(100 - MANHUA_3D_STANDARD_BUILD_CREDITS);
+      await resumeManhua3dTasksOnStartup(); // 重启补退（测试环境不起定时器，只跑一轮）
+      expect((await readRaw(view.taskId)).billingSettledAt).toBeTruthy();
+      expect(ledger.state.balance).toBe(100);
+      expect(flaky).toHaveBeenCalledTimes(2);
+    });
+
+    it("管理员任务 / 无扣费旧任务：worker 退 0 也记已结算，不反复扫", async () => {
+      const ledger = fakeLedger();
+      const settle = wireWorker(ledger, { isConfigured: () => true, submit: vi.fn().mockRejectedValue(new SubmitRejectedError("bad")), poll: running() });
+      const view = await submitPaidManhua3dTask({ id: 7, role: "admin" }, input, ledger.deps);
+      expect(view.status).toBe("failed");
+      await runManhua3dWorkerTick();
+      await runManhua3dWorkerTick();
+      expect(settle).toHaveBeenCalledTimes(1);
+      expect((await readRaw(view.taskId)).billingSettledAt).toBeTruthy();
+      expect(ledger.state.balance).toBe(100);
+    });
   });
 });

@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   listManhuaWorldTasks: vi.fn(),
   retryManhuaWorldTask: vi.fn(),
   deleteManhuaWorldTask: vi.fn(),
+  planManhuaWorldTask: vi.fn((input: { model: string }) => ({ taskId: "mw_plan_0000000000000000000", model: input.model, provider: "marble" })),
+  readExistingManhuaWorldTask: vi.fn(async () => null),
+  readManhuaWorldRetryBillingPlan: vi.fn(async () => ({ nextTaskId: "mw_retry_000000000000000000", status: "failed", model: "marble-1.1", provider: "marble" })),
 }));
 vi.mock("../services/manhuaWorldTask.js", () => mocks);
 

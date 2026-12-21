@@ -9,7 +9,8 @@ import type { AdvisorWorldControl } from "@/lib/manhuaAdvisorWorkflowControl";
  * 仓库没装 three/@sparkjsdev/spark 且本 PR 不加依赖，所以和 ModelViewer 一样走 srcdoc + importmap（jsdelivr）动态加载；
  * 渲染器拉不下来时只显示占位「3D 世界预览需要加载渲染器」，绝不让工作台崩。
  *
- * 坐标：SPZ 按 shared/manhuaWorldStage.marbleToStageTransform 摆正到舞台（Z 上、米）；
+ * 坐标：SPZ 按 shared/manhuaWorldStage.marbleToStageTransform 摆正到舞台（Z 上、米）；新世界服务的 SPZ 是 rub 坐标，
+ * 先翻成 OpenCV（Y、Z 取反）再套同一变换（lib/manhuaWorldSplatFrame），否则舞台倒置；
  * 人物 GLB（Y 上）绕 X +90° 立起来，按 placeCharacterOnGround 贴地；碰撞网格只做显示开关。
  * 三机位（建立/过肩/单人）来自 threeCameraRigForKeyframe；「导出当前视角 PNG」由 iframe canvas.toDataURL 回传。
  *
@@ -36,6 +37,7 @@ import {
   type StageCameraRig,
 } from "@shared/manhuaWorldStage";
 import { MANHUA_MODEL_HEIGHT_FALLBACK_M } from "@shared/manhuaModelHeight";
+import { resolveSplatCoordinateSystem, splatToStageTransform, type SplatCoordinateSystem } from "@/lib/manhuaWorldSplatFrame";
 
 export type ManhuaStageCharacter = {
   id: string;
@@ -75,6 +77,8 @@ type Props = {
   onConfirmGroundAnchor?: (labelZh: string, point: [number, number]) => Promise<void>;
   sceneLabelZh: string;
   world: ManhuaWorld3dAssets;
+  /** SPZ 原始坐标系：不传时按资产字段 / 默认 OpenCV 判定；新世界服务的世界传 "rub" */
+  splatCoordinateSystem?: SplatCoordinateSystem;
   characters: readonly ManhuaStageCharacter[];
   animation?: PrevisStageAnimation;
   height?: number | string;
@@ -94,9 +98,9 @@ function isHttps(url: string | undefined): url is string {
 
 
 /** 组件外可测的纯函数：世界资产 + 人物 → iframe 场景配置（无 https 主产物则 null） */
-export function buildStageSceneConfig(world: ManhuaWorld3dAssets, characters: readonly ManhuaStageCharacter[], initialCamera: StageCameraRig, revision = "0"): StageSceneConfig | null {
+export function buildStageSceneConfig(world: ManhuaWorld3dAssets, characters: readonly ManhuaStageCharacter[], initialCamera: StageCameraRig, revision = "0", splatCoordinateSystem?: SplatCoordinateSystem): StageSceneConfig | null {
   if (!isHttps(world.spz500kUrl)) return null;
-  const t = marbleToStageTransform({ metricScaleFactor: world.metricScaleFactor, groundPlaneOffset: world.groundPlaneOffset });
+  const t = splatToStageTransform(world, resolveSplatCoordinateSystem({ explicit: splatCoordinateSystem, assets: world }));
   return {
     revision,
     spzUrl: world.spz500kUrl,
@@ -160,6 +164,7 @@ export function stageSceneSignature(world: ManhuaWorld3dAssets, characters: read
     colliderUrl: world.colliderGlbUrl ?? "",
     scale: world.metricScaleFactor ?? null,
     ground: world.groundPlaneOffset ?? null,
+    frame: resolveSplatCoordinateSystem({ assets: world }),
     actors: characters.map((actor) => ({
       id: actor.id,
       glbUrl: actor.glbUrl,
@@ -205,11 +210,11 @@ export function ManhuaWorldStagePreview(props: Props) {
   const [animationMode,setAnimationMode]=useState(false);
   const [animationLoading,setAnimationLoading]=useState(false);
   const animationRequest=useRef<AbortController|null>(null);
-  const sceneSignature = stageSceneSignature(world, characters)+JSON.stringify([props.animation??null, props.cameraOverride??null, props.lockCamera??false]);
+  const sceneSignature = stageSceneSignature(world, characters)+JSON.stringify([props.animation??null, props.cameraOverride??null, props.lockCamera??false, props.splatCoordinateSystem??null]);
   // 签名覆盖场景、人物和机位的实际输入；仅引用变化不应重载高斯和 iframe。
   const scene = useMemo(() => {
     revisionCounter.current += 1;
-    const next = buildStageSceneConfig(world, characters, props.cameraOverride ?? stageCameraRigs(characters, undefined, world).establish, `r${revisionCounter.current}`);
+    const next = buildStageSceneConfig(world, characters, props.cameraOverride ?? stageCameraRigs(characters, undefined, world).establish, `r${revisionCounter.current}`, props.splatCoordinateSystem);
     return next ? { ...next, ...(props.lockCamera ? { lockCamera: true } : {}) } : null;
   }, [sceneSignature, reloadNonce]);
   const rigs = useMemo(() => ({ ...stageCameraRigs(characters, shoulderActorId, world), ...(props.cameraOverride ? { [props.cameraOverride.kind]: props.cameraOverride } : {}) }), [sceneSignature, shoulderActorId]);

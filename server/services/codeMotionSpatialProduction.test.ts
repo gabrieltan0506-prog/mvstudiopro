@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   prepareCodeMotionSpatialProduction,
   submitCodeMotionSpatialProduction,
   getCodeMotionSpatialProduction,
   adoptCodeMotionSpatialProduction,
+  CODE_MOTION_WORLD_MODEL,
   type spatialProductionDeps,
 } from "./codeMotionSpatialProduction";
 
@@ -300,5 +302,43 @@ describe("网页三维生产与恢复", () => {
       adoptCodeMotionSpatialProduction("1", projectId, state.deps)
     ).rejects.toThrow("真实比例");
     expect(state.deps.importAsset).not.toHaveBeenCalled();
+  });
+  it("清单供应商无关：旧单按原档位恢复、指纹不变；未知档位不建世界", async () => {
+    const state = setup();
+    const prepared = await prepareCodeMotionSpatialProduction("1", input, state.deps);
+    expect(prepared.model).toBe(CODE_MOTION_WORLD_MODEL);
+    await submitCodeMotionSpatialProduction("1", { ...input, confirmedFingerprint: prepared.fingerprint }, state.deps);
+    const name = Array.from(state.files.keys()).find(k => k.endsWith("manifest.json"))!;
+    const manifest = JSON.parse(state.files.get(name)!.toString());
+    // 模拟默认档位换过之后：清单里记的旧档位仍决定指纹
+    const again = await prepareCodeMotionSpatialProduction("1", input, state.deps);
+    expect(again.model).toBe(manifest.model);
+    expect(again.fingerprint).toBe(manifest.fingerprint);
+    // 清单记了已下线档位、世界回执尚未落地：拒绝建世界，不重购
+    const { version, projectId: pid, world, actors, worldPrompt } = manifest;
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify({ version, projectId: pid, world, actors, worldPrompt, model: "retired-provider-x" }))
+      .digest("hex");
+    state.files.set(name, Buffer.from(JSON.stringify({ ...manifest, model: "retired-provider-x", fingerprint })));
+    state.files.delete(name.replace("manifest.json", "world.json"));
+    const before = state.purchases();
+    const stale = await prepareCodeMotionSpatialProduction("1", input, state.deps);
+    await expect(
+      submitCodeMotionSpatialProduction("1", { ...input, confirmedFingerprint: stale.fingerprint }, state.deps)
+    ).rejects.toThrow("档位已下线");
+    expect(state.purchases()).toEqual(before);
+  });
+  it("Atlas 网格推算的比例与地面偏移（无 Marble 语义元数据）照样通过采用校验", async () => {
+    const state = setup();
+    const prepared = await prepareCodeMotionSpatialProduction("1", input, state.deps);
+    await submitCodeMotionSpatialProduction("1", { ...input, confirmedFingerprint: prepared.fingerprint }, state.deps);
+    vi.mocked(state.deps.world).mockResolvedValue({
+      taskId: "world-task",
+      status: "succeeded",
+      assets: { spz500kGcsUri: "gs://test/world.spz", metricScaleFactor: 1, groundPlaneOffset: 1.5 },
+    } as any);
+    const result = await adoptCodeMotionSpatialProduction("1", projectId, state.deps);
+    expect(result.metricScaleFactor).toBe(1);
+    expect(result.groundPlaneOffset).toBe(1.5);
   });
 });

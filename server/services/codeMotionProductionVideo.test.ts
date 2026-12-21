@@ -512,15 +512,107 @@ it.each(["free","paid"] as const)("%s original edit uses EvoLink directly, stabl
 it("paid8s retains exact duration from quote through BytePlus submit, same intent restore and formal adoption;30s uses existing long retail",async()=>{
  state.tier="paid";state.project.plan.scenes[0].duration=8;state.project.brief.duration=23;
  const prepared=await prepareCodeMotionProductionVideo("7",{projectId:id,expectedGeneration:"1"});
- expect(prepared.shots[0]).toMatchObject({duration:8,credits:118,version:"2.5"});
- vi.mocked(chargeCanvasVideoCredits).mockResolvedValueOnce({ok:true,userId:7,credits:118});
+ expect(prepared.shots[0]).toMatchObject({duration:8,credits:98,version:"2.5"});
+ vi.mocked(chargeCanvasVideoCredits).mockResolvedValueOnce({ok:true,userId:7,credits:98});
  const request={projectId:id,expectedGeneration:"1",confirmedFingerprint:prepared.fingerprint};
  await submitCodeMotionProductionVideo("7",request,{} as any);await submitCodeMotionProductionVideo("7",request,{} as any);
  expect(chargeCanvasVideoCredits).toHaveBeenCalledTimes(1);expect(vi.mocked(chargeCanvasVideoCredits).mock.calls[0][1]).toMatchObject({durationSec:8,videoModel:"seedance-2.5",resolution:"720p"});
- const task=Array.from(state.tasks.values())[0];expect(task).toMatchObject({duration:8,creditsCharged:118,engine:"seedance25-byteplus"});
+ const task=Array.from(state.tasks.values())[0];expect(task).toMatchObject({duration:8,creditsCharged:98,engine:"seedance25-byteplus"});
  const {buildByteplusSeedance25SubmitBody}=await import("./byteplusSeedanceVideo");expect(vi.mocked(buildByteplusSeedance25SubmitBody).mock.results[0].value.body.duration).toBe(8);
  task.status="succeeded";task.videoUrl="gs://fixture/canvas-video/eight.mp4";state.probeDuration=8.04;
  const {adoptCodeMotionProductionVideo}=await import("./codeMotionProductionVideo");expect(await adoptCodeMotionProductionVideo("7",id,0)).toMatchObject({asset:{durationSec:8},clip:{duration:8}});
- state.project.plan.scenes[0].duration=30;expect(planCodeMotionProductionVideo(state.project,"paid")[0]).toMatchObject({duration:30,credits:240});
+ state.project.plan.scenes[0].duration=30;expect(planCodeMotionProductionVideo(state.project,"paid")[0]).toMatchObject({duration:30,credits:196});
  expect(()=>planCodeMotionProductionVideo(state.project,"free")).toThrow("4–5秒");
 });
+
+describe("2026-12-21 代码动画 2.5 降价到 98 / 196：新任务按新价，在途按旧价", () => {
+  const manifestPath = `code-motion/u7/production/${id}/video-manifest.json`;
+  const grantId = "33333333-3333-4333-8333-333333333333";
+  /** 模拟降价前：按旧价算出的安排（每镜 credits=旧价）与其指纹 */
+  async function legacyArrangement() {
+    const { codeMotionProductionDigest } = await import("./codeMotionProductionGrant");
+    const { canvasVideoClipCredits } = await import("../../shared/canvasGenerationPricing");
+    const shots = planCodeMotionProductionVideo(state.project, "paid").map(s => ({
+      ...s,
+      credits: canvasVideoClipCredits({ durationSec: s.duration, resolution: s.resolution, videoModel: s.model, freezeSeedance25LegacyPrice: true }),
+    }));
+    return { shots, fingerprint: codeMotionProductionDigest({ projectId: id, shots }), digest: codeMotionProductionDigest };
+  }
+  /** 真实计价：按 chargeCanvasVideoCredits 收到的参数算实扣（与 api/jobs 同一真源） */
+  async function realChargeFor(call: any) {
+    const { canvasVideoClipCredits } = await import("../../shared/canvasGenerationPricing");
+    return canvasVideoClipCredits({ durationSec: call.durationSec, resolution: call.resolution, videoModel: call.videoModel, freezeSeedance25LegacyPrice: call.freezeSeedance25LegacyPrice === true });
+  }
+
+  it("新任务：安排与实扣都是 98（15 秒内）/ 196（加长），与自由画布同价", async () => {
+    const { SEEDANCE_FIVE_MODE_PRICES } = await import("../../shared/canvasGenerationPricing");
+    state.tier = "paid";
+    state.project.plan.scenes[0].duration = 8; state.project.brief.duration = 23;
+    const prepared = await prepareCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1" });
+    expect(prepared.shots[0].credits).toBe(SEEDANCE_FIVE_MODE_PRICES["seedance-2.5"].clip["720p"]);
+    expect(prepared.totalCredits).toBe(98);
+    vi.mocked(chargeCanvasVideoCredits).mockResolvedValueOnce({ ok: true, userId: 7, credits: 98 });
+    await submitCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1", confirmedFingerprint: prepared.fingerprint }, {} as any);
+    const call = vi.mocked(chargeCanvasVideoCredits).mock.calls[0][1] as any;
+    expect(call.freezeSeedance25LegacyPrice).toBe(false);
+    expect(await realChargeFor(call)).toBe(98);
+    state.project.plan.scenes[0].duration = 30;
+    expect(planCodeMotionProductionVideo(state.project, "paid")[0].credits).toBe(SEEDANCE_FIVE_MODE_PRICES["seedance-2.5"].long["720p"]);
+  });
+
+  it("在途：降价前已落 manifest（旧价 118）的任务，安排指纹不变、恢复不被拒，未扣的镜头照旧价 118 扣，名额摘要一致", async () => {
+    state.tier = "paid";
+    state.project.plan.scenes[0].duration = 8; state.project.brief.duration = 23;
+    const legacy = await legacyArrangement();
+    expect(legacy.shots[0].credits).toBe(118);
+    state.files.set(manifestPath, Buffer.from(JSON.stringify({ providerRoute: "byteplus-first", projectId: id, grantId, fingerprint: legacy.fingerprint, shots: legacy.shots, createdAt: "2026-12-20T00:00:00.000Z" })));
+    const prepared = await prepareCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1" });
+    expect(prepared.fingerprint).toBe(legacy.fingerprint);
+    expect(prepared.totalCredits).toBe(118);
+    vi.mocked(chargeCanvasVideoCredits).mockResolvedValueOnce({ ok: true, userId: 7, credits: 118 });
+    // 用户降价前拿到的确认指纹（旧价）照样通过
+    await expect(submitCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1", confirmedFingerprint: legacy.fingerprint }, {} as any)).resolves.toBeTruthy();
+    expect(chargeCanvasVideoCredits).toHaveBeenCalledTimes(1);
+    const call = vi.mocked(chargeCanvasVideoCredits).mock.calls[0][1] as any;
+    expect(call.freezeSeedance25LegacyPrice).toBe(true);
+    expect(await realChargeFor(call)).toBe(118);
+    const task = Array.from(state.tasks.values())[0];
+    expect(task.creditsCharged).toBe(118);
+    expect(task.inkProduction.digest).toBe(legacy.digest(legacy.shots[0]));
+    await expect(assertCodeMotionProductionVideoTask({ ...task, status: "queued" })).resolves.toBeUndefined();
+    // 再次恢复：同一 intent 复用，不重扣
+    await submitCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1", confirmedFingerprint: legacy.fingerprint }, {} as any);
+    expect(chargeCanvasVideoCredits).toHaveBeenCalledTimes(1);
+    expect(createCanvasVideoTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("在途但内容已改：仍按原规则拒绝（不因沿用旧价放过改动）", async () => {
+    state.tier = "paid";
+    state.project.plan.scenes[0].duration = 8; state.project.brief.duration = 23;
+    const legacy = await legacyArrangement();
+    state.files.set(manifestPath, Buffer.from(JSON.stringify({ providerRoute: "byteplus-first", projectId: id, grantId, fingerprint: legacy.fingerprint, shots: legacy.shots, createdAt: "2026-12-20T00:00:00.000Z" })));
+    state.project.plan.scenes[0].production.videoPrompt = "人物向后退一步";
+    const prepared = await prepareCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1" });
+    expect(prepared.totalCredits).toBe(98);
+    await expect(submitCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1", confirmedFingerprint: prepared.fingerprint }, {} as any)).rejects.toThrow("视频制作已提交");
+    expect(chargeCanvasVideoCredits).not.toHaveBeenCalled();
+  });
+
+  it("降价前看过旧价安排、降价后才提交（尚无 manifest）：确认指纹照认，按新价 98 扣、不多扣", async () => {
+    state.tier = "paid";
+    state.project.plan.scenes[0].duration = 8; state.project.brief.duration = 23;
+    const legacy = await legacyArrangement();
+    const prepared = await prepareCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1" });
+    expect(prepared.fingerprint).not.toBe(legacy.fingerprint);
+    vi.mocked(chargeCanvasVideoCredits).mockResolvedValueOnce({ ok: true, userId: 7, credits: 98 });
+    await submitCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1", confirmedFingerprint: legacy.fingerprint }, {} as any);
+    const call = vi.mocked(chargeCanvasVideoCredits).mock.calls[0][1] as any;
+    expect(await realChargeFor(call)).toBe(98);
+    const manifest = JSON.parse(state.files.get(manifestPath)!.toString());
+    expect(manifest.fingerprint).toBe(prepared.fingerprint);
+    expect(manifest.shots[0].credits).toBe(98);
+    // 任意伪造指纹仍拒
+    await expect(submitCodeMotionProductionVideo("7", { projectId: id, expectedGeneration: "1", confirmedFingerprint: "f".repeat(64) }, {} as any)).rejects.toThrow("生成内容已变化");
+  });
+});
+

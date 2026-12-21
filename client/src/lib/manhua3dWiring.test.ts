@@ -58,6 +58,18 @@ describe("漫剧人物 3D 可选增强接线", () => {
     expect(STUDIO).not.toContain("不扣用户积分");
   });
 
+  it("重试确认框按原任务实际模式只显示一个价（服务端报价），不再同时写 18 与 24", () => {
+    const retryLine = CANVAS.split("\n").find(line => line.includes("将重新建立当前人物的 3D 参考"));
+    expect(retryLine).toBeTruthy();
+    expect(retryLine).toContain("本次扣 ${retryCredits} 积分");
+    expect(retryLine).not.toContain("MANHUA_3D_STANDARD_BUILD_CREDITS");
+    expect(retryLine).not.toContain("MANHUA_3D_DETAILED_BUILD_CREDITS");
+    expect(retryLine).not.toContain("多视角任务重试扣");
+    expect(CANVAS).toContain("trpcUtils.manhua3d.retryQuote.fetch({ taskId: currentModel3d.taskId })");
+    // 报价读不到就不弹确认、不提交，不拿猜的数扣
+    expect(CANVAS).toContain("本次重试所需积分读取失败，未提交建模");
+  });
+
   it("任务完成后同时写入 GCS 身份和预览地址，并支持刷新后续查", () => {
     expect(CANVAS).toContain("glbGcsUri: task.glbGcsUri || undefined");
     expect(CANVAS).toContain("glbUrl: task.glbUrl || undefined");
