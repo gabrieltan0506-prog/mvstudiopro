@@ -1,4 +1,14 @@
 {
-  "id": "keygen-1221-publish",
-  "action": "keygen"
+  "id": "publish-static-1221a",
+  "action": "start",
+  "script": "scripts/probe-publish-static-1221.mts",
+  "inputs": [{ "ref": "inputs/publish-1221/happywan-demo", "name": "happywan-demo-20261221.mp4" }],
+  "config": {
+    "items": [
+      { "kind": "world", "slug": "marble-study-1018", "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_2828b99d6dbc0a96ab83f51e/scene-500k.spz", "file": "marble-study-1018.spz" },
+      { "kind": "world", "slug": "atlas-study-1221", "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_165f3dd30cc8619405323742/scene-500k.spz", "file": "atlas-study-1221.spz" },
+      { "kind": "video", "input": "happywan-demo-20261221.mp4", "path": "/home-assets/happywan-demo-20261221.mp4" }
+    ]
+  },
+  "collect": ["live.json", "entries.json", "marble-study-1018.spz", "atlas-study-1221.spz"]
 }
