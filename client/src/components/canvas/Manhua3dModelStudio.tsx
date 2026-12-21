@@ -6,7 +6,7 @@ import { maskMediaProviderDetails } from "@/lib/maskMediaUrls";
  *   可批量——勾选后一键为多人建模；可撤销——建模不覆盖原图，失败可重试，采用前先预览。
  *
  * 不新造后端：全部走既有 onGenerateAsset3d / onImportAsset3d / 预览 / 绑骨回调。
- * 建模走 WaveSpeed Tripo H3.5（2026-12-21 起；仅管理员，按次产生上游成本，不扣用户积分）：批量前先显示人数并确认。
+ * 建模走 H3.5（2026-12-21 起对所有登录用户开放并扣积分，价见 @shared/manhua3dPricing；管理员 / 监管免扣）：批量前先显示人数与积分并确认。
  * 0929 简化：每行只露一个按状态的主按钮（建模 / 重试建模 / 预览），上传 GLB、四视角建模、绑骨收进「更多」；只搬位置与文案，回调与扣费不变。
  */
 import { useEffect, useMemo, useState } from "react";
@@ -21,6 +21,7 @@ import {
   type ManhuaMultiviewDraft,
   type ManhuaMultiviewView,
 } from "@shared/manhuaMultiview";
+import { MANHUA_3D_DETAILED_BUILD_CREDITS, MANHUA_3D_STANDARD_BUILD_CREDITS } from "@shared/manhua3dPricing";
 
 export type Manhua3dModelStudioCharacter = {
   id: string;
@@ -180,7 +181,7 @@ export function Manhua3dModelStudio(props: Props) {
         <span className="text-cyan-100">3D 模型 · 当前人物</span>
         <span className="rounded bg-white/10 px-1.5 py-0.5">模型可预览或已绑骨 {counts.ready}/{counts.total}</span>
         <span className="rounded bg-white/10 px-1.5 py-0.5">已绑骨 {counts.rigged}/{counts.total}</span>
-        <span className="text-white/50" data-model-studio-hint>建模请选含头到脚、双脚完整可见的全身人物图；半身图可能只生成半身模型。建模扣积分，预览可在这里旋转核对；上传 GLB、四视角建模、绑骨在「更多」里。</span>
+        <span className="text-white/50" data-model-studio-hint>建模请选含头到脚、双脚完整可见的全身人物图；半身图可能只生成半身模型。建模每人扣 {MANHUA_3D_STANDARD_BUILD_CREDITS} 积分（四视角建模每人 {MANHUA_3D_DETAILED_BUILD_CREDITS} 积分，明确失败自动退回），预览可在这里旋转核对；上传 GLB、四视角建模、绑骨在「更多」里。</span>
       </div>
       {!characters.length ? <p className="text-[11px] text-amber-100">本剧还没有锁定的人物资产，先在资产区锁角色。</p> : null}
       <div className="grid min-w-0 gap-4 lg:grid-cols-[200px_minmax(0,1fr)]" data-model-workspace>
@@ -220,7 +221,7 @@ export function Manhua3dModelStudio(props: Props) {
                   </button>
                 ) : null}
                 {canBuild ? (
-                  <button type="button" className={btnPrimary} disabled={disabled} data-model-primary="build" onClick={() => void onGenerate?.(c.id)}>
+                  <button type="button" className={btnPrimary} disabled={disabled} data-model-primary="build" title={`扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分；明确失败自动退回`} onClick={() => void onGenerate?.(c.id)}>
                     {stage === "failed" ? "重试建模" : "建模"}
                   </button>
                 ) : canPreview ? (
@@ -329,7 +330,7 @@ export function Manhua3dModelStudio(props: Props) {
             </button>
           ) : (
             <span className="flex items-center gap-1 rounded bg-amber-500/20 px-2 py-1">
-              将提交 {selectedBuildable.length} 单建模（逐人扣积分，原图不会被替换）
+              将提交 {selectedBuildable.length} 单建模（逐人扣 {MANHUA_3D_STANDARD_BUILD_CREDITS} 积分，共 {selectedBuildable.length * MANHUA_3D_STANDARD_BUILD_CREDITS} 积分；原图不会被替换）
               <button type="button" className={btnPrimary} disabled={batchBusy} onClick={() => void runBatch()}>确认</button>
               <button type="button" className={btn} onClick={() => setConfirmBatch(false)}>取消</button>
             </span>
@@ -375,7 +376,10 @@ export function ManhuaMultiviewPanel(props: {
           const hit = byView.get(view);
           return (
             <div key={view} className="flex flex-col items-center gap-1 rounded bg-white/5 p-1 text-[10px]" data-multiview-slot={view} data-filled={hit ? "1" : "0"}>
-              <span>{MANHUA_MULTIVIEW_VIEW_LABEL_ZH[view]}</span>
+              <span>
+                {MANHUA_MULTIVIEW_VIEW_LABEL_ZH[view]}
+                {hit?.origin === "original" ? <span className="ml-1 rounded bg-emerald-500/25 px-1 text-emerald-100" data-multiview-origin="original" title="原定妆图已是白底，直接沿用，未改图、未扣积分">原图</span> : null}
+              </span>
               {hit ? (
                 <img src={hit.url} alt={`${labelZh} ${MANHUA_MULTIVIEW_VIEW_LABEL_ZH[view]}`} className="h-24 w-full rounded object-contain bg-white" />
               ) : (
@@ -391,7 +395,7 @@ export function ManhuaMultiviewPanel(props: {
       <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
         {missing.length === MANHUA_MULTIVIEW_VIEWS.length ? (
           <button type="button" className={btnPrimary} disabled={disabled || busy} onClick={() => onGenerate()}>
-            出四视角图（4 张改图，逐张扣积分）
+            出四视角图（3–4 张改图，逐张扣积分；原图已是白底时正面直接沿用、不计费，确认框显示实际张数）
           </button>
         ) : missing.length ? (
           <button type="button" className={btn} disabled={disabled || busy} onClick={() => onGenerate(missing)}>
@@ -403,7 +407,7 @@ export function ManhuaMultiviewPanel(props: {
           className={btnPrimary}
           disabled={disabled || busy || !readiness.ready || !canSubmit}
           data-manhua-action="submit-multiview"
-          title={!readiness.ready ? readiness.reasonZh : !canSubmit ? "建模中或结果待核对，先等它结束" : rebuild ? "用四视角重建并改用新模型（产生实际调用成本；旧模型文件与任务记录原样保留，不覆盖）" : "提交多视角建模（产生实际调用成本）"}
+          title={!readiness.ready ? readiness.reasonZh : !canSubmit ? "建模中或结果待核对，先等它结束" : rebuild ? `用四视角重建并改用新模型（产生实际调用成本，扣 ${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分；旧模型文件与任务记录原样保留，不覆盖）` : `提交多视角建模（产生实际调用成本，扣 ${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分）`}
           onClick={onSubmit}
         >
           {rebuild ? "用四视角重建模型" : "提交多视角建模"}

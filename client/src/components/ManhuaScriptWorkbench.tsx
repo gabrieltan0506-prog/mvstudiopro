@@ -78,6 +78,7 @@ import { ManhuaStageFrameAdoptPanel } from "@/components/canvas/ManhuaStageFrame
 import { evaluateManhuaStageFrameAdoption, MANHUA_STAGE_FRAME_ADOPTION_MAX } from "@shared/manhuaStageFrameAdoption";
 import { manhuaActionPlanShotId } from "@/lib/manhuaActionPlanEditor";
 import type { ManhuaStageCharacter } from "@/components/canvas/ManhuaWorldStagePreview";
+import { resolveManhuaModelHeightM } from "@shared/manhuaModelHeight";
 import { resolveManhuaStageActorModel } from "@/lib/manhuaStageActorModel";
 import { evaluateManhuaWorld3dEligibility } from "@shared/manhuaWorld3d";
 import { buildManhuaStateDerivePromptZh } from "@shared/manhuaCharacterStates";
@@ -3165,7 +3166,7 @@ export default function ManhuaScriptWorkbench({
     const anchor = assetCanon?.characters.find(c => c.id === (a.seedLibraryId || a.id));
     return { id: a.id, label: anchor?.nameZh || a.labelZh, aliasZh: anchor?.aliasZh, tag: a.tag,
       shape: inferPrevisCharacterShape(anchor?.lookZh),
-      model: source ? { taskId: source.model.taskId, assetRef: source.refId } : undefined };
+      model: source ? { taskId: source.model.taskId, assetRef: source.refId, ...(typeof source.model.glbHeightM === "number" ? { glbHeightM: source.model.glbHeightM } : {}) } : undefined };
   });
   const openPrevisAdvisor = (requestId?: string, preparedStudio?: NonNullable<CanvasBlock["previsStudio"]>) => {
     if (!activeClip || !onOpenAdvisorPrevis || !onUpdateClipPrevisStudio || factoryBusy || activeClip.status === "running" || activeClip.videoTaskStatus === "queued") return {opened:false,reason:"当前片段未就绪、正在制作或白模入口不可用。"};
@@ -3235,12 +3236,15 @@ export default function ManhuaScriptWorkbench({
       const ref = customAssetRefs.find((r) => r.id === actor.assetRef);
       // 0916：模型来源与绑骨/白模同口径——锁脸图没就绪模型时用同人物候选图（A-pose）的模型；
       // 0929：没有可用模型时一并带出原因（未绑定 / 未建模 / 定妆图换过 / 建模中 / 失败 / 缺预览链接），预览按它说怎么办
-      const { glbUrl, issue } = resolveManhuaStageActorModel(actor.assetRef, customAssetRefs);
+      const { glbUrl, issue, glbHeightM } = resolveManhuaStageActorModel(actor.assetRef, customAssetRefs);
+      // 2026-12-21：按模型实际尺寸摆人——已绑骨用绑骨身高，其次建模量出的实际高度，都没有才 1.7 米（夹 0.5–3 米）
+      const heightM = resolveManhuaModelHeightM(actor.riggedModel?.targetHeight, glbHeightM);
       return {
         id: actor.id,
         assetRef: actor.assetRef,
         labelZh: actor.nameZh && actor.nameZh !== "未命名人物" ? actor.nameZh : ref?.labelZh || actor.id,
         glbUrl,
+        heightM,
         ...(issue ? { modelIssue: issue } : {}),
         stagePoint: [actor.start[0], actor.start[1]],
         yawDeg: actor.facingDeg,
@@ -5954,6 +5958,7 @@ clipPromptReviewOpen ? (
             label={autoRigAsset.labelZh || "当前人物"}
             sourceJobId={autoRigEligibility.currentModel3d.taskId}
             sourceVersion={autoRigEligibility.sourceVersion}
+            modelHeightM={autoRigEligibility.currentModel3d.glbHeightM}
             disabled={Boolean(factoryBusy) || asset3dBusyIds.includes(autoRigAsset.id)}
             onApply={onApplyRiggedModel}
             onClose={() => setAutoRigAssetId(null)}

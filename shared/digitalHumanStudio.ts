@@ -113,6 +113,8 @@ const modelSchema = z.object({
   sourceVersion: z.string(),
   glbUrl: z.string().optional(),
   glbGcsUri: z.string().optional(),
+  /** 2026-12-21：模型实际高度（米），舞台按它摆人 */
+  glbHeightM: z.number().positive().max(100).optional(),
   errorZh: z.string().optional(),
   updatedAt: z.number(),
 });

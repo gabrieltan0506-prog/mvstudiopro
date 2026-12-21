@@ -149,6 +149,35 @@ def _image_dimensions(data, mime):
     raise ValueError("内嵌图片仅支持PNG/JPEG，压缩扩展格式关闭")
 
 
+QUANTIZATION_EXTENSION = "KHR_mesh_quantization"
+FLOAT_ATTRIBUTE_SPECS = {
+    "POSITION": ({"VEC3"}, {5126}), "NORMAL": ({"VEC3"}, {5126}), "TANGENT": ({"VEC4"}, {5126}),
+    "JOINTS_0": ({"VEC4"}, {5121, 5123}), "WEIGHTS_0": ({"VEC4"}, {5126, 5121, 5123}),
+    "TEXCOORD_0": ({"VEC2"}, {5126, 5121, 5123}), "TEXCOORD_1": ({"VEC2"}, {5126, 5121, 5123}),
+    "COLOR_0": ({"VEC3", "VEC4"}, {5126, 5121, 5123}),
+}
+# KHR_mesh_quantization 规范允许的分量类型（只在顶层声明了该扩展的无骨源模型上启用）
+QUANTIZED_ATTRIBUTE_SPECS = {
+    **FLOAT_ATTRIBUTE_SPECS,
+    "POSITION": ({"VEC3"}, {5126, 5120, 5121, 5122, 5123}),
+    "NORMAL": ({"VEC3"}, {5126, 5120, 5122}),
+    "TANGENT": ({"VEC4"}, {5126, 5120, 5122}),
+    "TEXCOORD_0": ({"VEC2"}, {5126, 5120, 5121, 5122, 5123}),
+    "TEXCOORD_1": ({"VEC2"}, {5126, 5120, 5121, 5122, 5123}),
+}
+INTEGER_COMPONENT_RANGES = {5120: (-128, 127), 5121: (0, 255), 5122: (-32768, 32767), 5123: (0, 65535), 5125: (0, 4294967295)}
+NORMALIZED_DIVISORS = {5120: 127.0, 5121: 255.0, 5122: 32767.0, 5123: 65535.0}
+
+
+def _dequantize(value, component, normalized):
+    """glTF 2.0 §3.11 / KHR_mesh_quantization：归一化整型 → 浮点。有符号型按规范 max(v/127, -1) 夹到 -1。
+    未归一化的整型（量化 POSITION）原样当浮点，量化的偏移/缩放由节点 TRS 承担。"""
+    if not normalized or component not in NORMALIZED_DIVISORS:
+        return float(value)
+    result = value / NORMALIZED_DIVISORS[component]
+    return max(result, -1.0) if component in (5120, 5122) else result
+
+
 def _validate_resources(doc, binary, *, unrigged=False, max_vertices=None):
     """所有元数据、解码规模和实际索引/蒙皮值须先通过，之后才允许调用Blender。"""
     limit_vertices = max_vertices or MAX_VERTICES
@@ -157,8 +186,24 @@ def _validate_resources(doc, binary, *, unrigged=False, max_vertices=None):
     for name, rows in arrays.items():
         if not isinstance(rows, list) or len(rows) > 4096 or any(not isinstance(row, dict) for row in rows):
             raise ValueError("GLB数组结构无效：" + name)
+    # 2026-12-21 探针（runId 20261221082539-1c56f2cc）：H3.5 每个 GLB 顶层都声明 extensionsUsed/Required =
+    # ["KHR_mesh_quantization"]（整型量化顶点属性，Blender 自带导入器原生支持）。只对无骨源模型放行这一个扩展，
+    # 且只认顶层声明；其他任何扩展、任何嵌套 extensions 字段仍一律拒。带骨输出（Blender 重导出，全浮点）维持全关。
+    quantized = False
+    for key in ("extensionsUsed", "extensionsRequired"):
+        declared_ext = doc.get(key)
+        if declared_ext in (None, []):
+            continue
+        if (not unrigged or not isinstance(declared_ext, list)
+                or any(name != QUANTIZATION_EXTENSION for name in declared_ext) or len(declared_ext) != 1):
+            raise ValueError("角色GLB扩展当前全部关闭，禁止压缩或未知扩展")
+        quantized = True
+    if doc.get("extensionsRequired") and not doc.get("extensionsUsed"):
+        raise ValueError("GLB extensionsRequired 未在 extensionsUsed 声明")
     # 不把声明可选当作安全：包括未在extensionsUsed声明的嵌套扩展，一律关闭。
-    pending = [(doc, 0)]
+    pending = [(value, 1) for key, value in doc.items() if key not in ("extensionsUsed", "extensionsRequired")]
+    if doc.get("extensions"):
+        raise ValueError("角色GLB扩展当前全部关闭，禁止压缩或未知扩展")
     while pending:
         item, depth = pending.pop()
         if depth > 48:
@@ -252,6 +297,11 @@ def _validate_resources(doc, binary, *, unrigged=False, max_vertices=None):
                 raise ValueError("accessor极值无效")
         if any(len(accessor[key]) != width for key in ("min", "max") if key in accessor):
             raise ValueError("accessor极值维度无效")
+        # glTF 规范：整型 accessor 的 min/max 是缓冲里的原始存储值（normalized 不作用于极值），须落在该分量类型值域内。
+        if component in INTEGER_COMPONENT_RANGES:
+            low, high = INTEGER_COMPONENT_RANGES[component]
+            if any(not low <= value <= high for value in list(accessor.get("min", [])) + list(accessor.get("max", []))):
+                raise ValueError("accessor极值超出分量类型值域")
         if component == 5126:
             for row in (values(dense, count) if dense else ()):
                 if any(not math.isfinite(v) or abs(v) > 1e6 for v in row):
@@ -300,15 +350,17 @@ def _validate_resources(doc, binary, *, unrigged=False, max_vertices=None):
             count = accessors[pi]["count"]
             vertex_count += count
             for name, index in attrs.items():
-                spec = {"POSITION": ({"VEC3"}, {5126}), "NORMAL": ({"VEC3"}, {5126}), "TANGENT": ({"VEC4"}, {5126}),
-                        "JOINTS_0": ({"VEC4"}, {5121, 5123}), "WEIGHTS_0": ({"VEC4"}, {5126, 5121, 5123}),
-                        "TEXCOORD_0": ({"VEC2"}, {5126, 5121, 5123}), "TEXCOORD_1": ({"VEC2"}, {5126, 5121, 5123}), "COLOR_0": ({"VEC3", "VEC4"}, {5126, 5121, 5123})}.get(name)
+                spec = (QUANTIZED_ATTRIBUTE_SPECS if quantized else FLOAT_ATTRIBUTE_SPECS).get(name)
                 if spec is None:
                     raise ValueError("未支持的顶点属性：" + name)
                 rows(index, *spec, count)
                 decoded_count += count * widths[accessors[index]["type"]]
                 normalized = accessors[index].get("normalized", False)
-                if name == "JOINTS_0" and normalized or name != "JOINTS_0" and accessors[index]["componentType"] != 5126 and not normalized:
+                integer = accessors[index]["componentType"] != 5126
+                # KHR_mesh_quantization：POSITION / TEXCOORD 的整型可归一化也可不归一化（量化偏移缩放由节点 TRS 或 UV 变换承担）；
+                # NORMAL / TANGENT 整型必须归一化。未声明量化扩展时维持旧契约：非 JOINTS 整型必须归一化。
+                free_normalization = quantized and (name == "POSITION" or name.startswith("TEXCOORD_"))
+                if name == "JOINTS_0" and normalized or name != "JOINTS_0" and integer and not normalized and not free_normalization:
                     raise ValueError("顶点属性归一化契约无效")
             for joint_row, weight_row in (zip(rows(attrs["JOINTS_0"]), rows(attrs["WEIGHTS_0"])) if not unrigged else ()):
                 divisor = {5121: 255, 5123: 65535, 5126: 1}[accessors[attrs["WEIGHTS_0"]]["componentType"]]
@@ -439,6 +491,32 @@ def _validate_resources(doc, binary, *, unrigged=False, max_vertices=None):
         raise ValueError("实例展开分量或indices超过预算")
     if len(used_meshes) != len(meshes):
         raise ValueError("存在未实例化网格")
+    # 世界空间包围盒（米，glTF Y 轴向上）：读真实 POSITION 数据（含 sparse）按分量类型反量化，得到各网格局部 AABB，
+    # 再把 8 个角乘节点世界矩阵（量化模型的偏移/缩放就在节点 TRS 里）后取并集。带旋转时是保守外接盒。
+    # 不用 accessor.min/max：它是可选的原始存储值，且可能与数据不符。
+    local_boxes = {}
+    def local_box(mesh_index):
+        if mesh_index not in local_boxes:
+            low, high = [math.inf] * 3, [-math.inf] * 3
+            for primitive in meshes[mesh_index]["primitives"]:
+                position = accessors[primitive["attributes"]["POSITION"]]
+                component, normalized = position["componentType"], position.get("normalized", False)
+                for row in rows(primitive["attributes"]["POSITION"]):
+                    for axis in range(3):
+                        value = _dequantize(row[axis], component, normalized)
+                        low[axis], high[axis] = min(low[axis], value), max(high[axis], value)
+            local_boxes[mesh_index] = (low, high)
+        return local_boxes[mesh_index]
+    world_low, world_high = [math.inf] * 3, [-math.inf] * 3
+    for index, node in enumerate(nodes):
+        if "mesh" not in node:
+            continue
+        low, high = local_box(node["mesh"])
+        matrix = world_matrices[index]
+        for corner in ((x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])):
+            for axis in range(3):
+                value = sum(matrix[axis][k] * corner[k] for k in range(3)) + matrix[axis][3]
+                world_low[axis], world_high[axis] = min(world_low[axis], value), max(world_high[axis], value)
     joint_names = [nodes[index].get("name", "") for index in joints]
     if any(not name for name in joint_names) or len(set(joint_names)) != len(joint_names):
         raise ValueError("骨骼名称缺失或重复")
@@ -491,7 +569,10 @@ def _validate_resources(doc, binary, *, unrigged=False, max_vertices=None):
                 _integer(entry.get("texCoord", 0), 0, 1, "材质texCoord")
     return {"vertices": total, "meshVertices": sum(mesh_counts), "accessorComponents": budget,
             "instanceComponents": instance_components, "instanceIndices": instance_indices,
-            "imagePixels": pixels, "morphNames": sorted(set(morph_names))}
+            "imagePixels": pixels, "morphNames": sorted(set(morph_names)),
+            "meshQuantized": quantized,
+            "worldBounds": {"min": world_low, "max": world_high,
+                            "size": [world_high[axis] - world_low[axis] for axis in range(3)]}}
 
 
 def inspect_glb(path, expected_sha256=None, *, unrigged=False, max_vertices=None):
@@ -636,6 +717,10 @@ def import_rigged_model(local_path, actor_id, bone_map=None, forward_axis="-Y", 
     inspection = inspect_glb(local_path, expected_sha256)
     if forward_axis not in ("+X", "-X", "+Y", "-Y"):
         raise ValueError("角色前向必须为+X/-X/+Y/-Y")
+    # 2026-12-21：调用方传模型实际高度（建模按真实尺寸输出时量得，经绑骨设置 / riggedModel.targetHeight 传入）；
+    # 默认 1.7 只是旧模型（归一化单位、无量测高度）的最后退路。区间 0.5–3.0 米与 TS 端 shared/manhuaModelHeight 一致，
+    # 超过 3 米的巨型生物会被夹/拒（已知限制）。下面量高度用 obj.matrix_world 下的包围盒——导入器已把
+    # KHR_mesh_quantization 反量化并把量化缩放/偏移留在节点变换里，世界空间即真实尺寸。
     target_height = _finite(target_height, 0.5, 3.0, "角色高度")
     before = set(bpy.data.objects)
     try:

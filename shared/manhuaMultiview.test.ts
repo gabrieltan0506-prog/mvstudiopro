@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildManhuaMultiviewPrompt,
   computeManhuaMultiviewVersion,
+  decideManhuaMultiviewFrontSource,
   evaluateManhuaMultiviewReadiness,
+  evaluateManhuaPlainWhiteBorder,
+  manhuaMultiviewPaidTargets,
+  MULTIVIEW_MAX_NON_WHITE_FRACTION,
+  originalFrontDraftView,
+  shouldTryReuseOriginalFront,
   gsUriFromSignedGcsUrl,
   mergeManhuaMultiviewDraft,
   normalizeManhuaMultiviewDraft,
@@ -122,3 +128,58 @@ describe("manhuaMultiview", () => {
 function MANHUA_VIEWS() {
   return ["front", "left", "back", "right"] as const;
 }
+
+describe("2026-12-21 正面视角沿用原定妆图", () => {
+  const W = 40, H = 64;
+  const image = (bg: (x: number, y: number) => [number, number, number, number], subject = true) => {
+    const px = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) {
+      // 人物：躯干不碰边框；双脚（8 像素宽）踩进底边取样带
+      const inSubject = subject && ((x >= 12 && x < 28 && y >= 8 && y < H - 2) || (x >= 16 && x < 24 && y >= H - 2 && y < H - 1));
+      const [r, g, b, a] = inSubject ? [60, 40, 30, 255] : bg(x, y);
+      px.set([r, g, b, a], (y * W + x) * 4);
+    }
+    return px;
+  };
+  it("纯白 / 近白底判白，人物脚压底边少量像素仍算白底", () => {
+    expect(evaluateManhuaPlainWhiteBorder(image(() => [255, 255, 255, 255]), W, H).plainWhite).toBe(true);
+    const near = evaluateManhuaPlainWhiteBorder(image((x, y) => [248 + ((x + y) % 3), 249, 250, 255]), W, H);
+    expect(near.plainWhite).toBe(true);
+    expect(near.nonWhiteFraction).toBeGreaterThan(0);
+    expect(near.nonWhiteFraction).toBeLessThanOrEqual(MULTIVIEW_MAX_NON_WHITE_FRACTION);
+  });
+  it("浅灰底、米色底、渐变底、透明底、场景底一律不算", () => {
+    expect(evaluateManhuaPlainWhiteBorder(image(() => [228, 228, 228, 255]), W, H).plainWhite).toBe(false);
+    expect(evaluateManhuaPlainWhiteBorder(image(() => [255, 244, 225, 255]), W, H).plainWhite).toBe(false);
+    expect(evaluateManhuaPlainWhiteBorder(image((_x, y) => { const v = 222 + Math.round((y / H) * 33); return [v, v, v, 255]; }), W, H).plainWhite).toBe(false);
+    expect(evaluateManhuaPlainWhiteBorder(image(() => [255, 255, 255, 0]), W, H).plainWhite).toBe(false);
+    expect(evaluateManhuaPlainWhiteBorder(image((x) => (x < 20 ? [90, 120, 80, 255] : [255, 255, 255, 255])), W, H).plainWhite).toBe(false);
+  });
+  it("像素不足或尺寸不符判否（宁可重出）", () => {
+    expect(evaluateManhuaPlainWhiteBorder(new Uint8ClampedArray(10), W, H).plainWhite).toBe(false);
+    expect(evaluateManhuaPlainWhiteBorder(new Uint8ClampedArray(16), 2, 2).plainWhite).toBe(false);
+  });
+  it("决策：检测不了 → 重出；白底 → 沿用；沿用时付费张数少一张", () => {
+    expect(decideManhuaMultiviewFrontSource(null)).toBe("generate");
+    expect(decideManhuaMultiviewFrontSource({ plainWhite: false })).toBe("generate");
+    expect(decideManhuaMultiviewFrontSource({ plainWhite: true })).toBe("reuse_original");
+    expect(manhuaMultiviewPaidTargets(["front", "left", "back", "right"], "reuse_original")).toEqual(["left", "back", "right"]);
+    expect(manhuaMultiviewPaidTargets(["front", "left"], "generate")).toEqual(["front", "left"]);
+  });
+  it("何时尝试沿用：整组 / 补缺含正面 → 试；对已有正面单独「重出这张」→ 不试，照付费改图", () => {
+    expect(shouldTryReuseOriginalFront({ targets: ["front", "left", "back", "right"], explicitViews: false, hasCurrentFront: false })).toBe(true);
+    expect(shouldTryReuseOriginalFront({ targets: ["front"], explicitViews: true, hasCurrentFront: false })).toBe(true);
+    expect(shouldTryReuseOriginalFront({ targets: ["front"], explicitViews: true, hasCurrentFront: true })).toBe(false);
+    expect(shouldTryReuseOriginalFront({ targets: ["left", "back"], explicitViews: true, hasCurrentFront: true })).toBe(false);
+  });
+  it("沿用原图的正面：存稿保留 origin，视角版本随正面来源改变", () => {
+    const front = originalFrontDraftView({ url: "https://storage.googleapis.com/b/char/a.png?X-Goog-Signature=1" }, 5);
+    expect(front).toMatchObject({ view: "front", gcsUri: "gs://b/char/a.png", origin: "original" });
+    const left = { view: "left" as const, url: "https://storage.googleapis.com/b/mv/left.png?sig=1", createdAt: 5 };
+    const generatedFront = { view: "front" as const, url: "https://storage.googleapis.com/b/mv/front.png?sig=1", createdAt: 5 };
+    expect(computeManhuaMultiviewVersion([front, left])).not.toBe(computeManhuaMultiviewVersion([generatedFront, left]));
+    const draft = normalizeManhuaMultiviewDraft({ sourceVersion: "gs://b/char/a.png", views: [front, { ...left, origin: "original" }], updatedAt: 1 });
+    expect(draft?.views.find((v) => v.view === "front")?.origin).toBe("original");
+    expect(draft?.views.find((v) => v.view === "left")?.origin).toBeUndefined();
+  });
+});

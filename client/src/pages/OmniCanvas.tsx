@@ -31,6 +31,7 @@ import { voiceStoryboardResultState, normalizeVoiceStoryboardSource, requireVoic
 import { resolveAdvisorMediaReferenceUrl } from "@/lib/advisorMediaImageJob";
 import { createAdvisorVideoEditHub } from "@/lib/advisorVideoEditControl";
 import { CANVAS_IMAGE_CREDITS_PER_SHOT, CANVAS_IMAGE_CREDITS_BATCH } from "@shared/canvasGenerationPricing";
+import { MANHUA_3D_DETAILED_BUILD_CREDITS, MANHUA_3D_STANDARD_BUILD_CREDITS } from "@shared/manhua3dPricing";
 import { isAdvisorMediaSourceUrl, assertAdvisorMediaSource, type AdvisorMediaPlan, type AdvisorMediaSource } from "@shared/manhuaAdvisorMediaEdit";
 import { useManhuaTemplateCatalogEvents } from "@/hooks/useManhuaTemplateCatalogEvents";
 import { useManhuaAdvisorPreference } from "@/hooks/useManhuaAdvisorPreference";
@@ -118,13 +119,19 @@ import {
   MANHUA_MULTIVIEW_VIEWS,
   MANHUA_MULTIVIEW_VIEW_LABEL_ZH,
   buildManhuaMultiviewPrompt,
+  decideManhuaMultiviewFrontSource,
   evaluateManhuaMultiviewReadiness,
   gsUriFromSignedGcsUrl,
+  manhuaMultiviewPaidTargets,
+  manhuaSourceVersionIdentity,
   mergeManhuaMultiviewDraft,
+  originalFrontDraftView,
+  shouldTryReuseOriginalFront,
   type ManhuaMultiviewDraftView,
   type ManhuaMultiviewView,
 } from "@shared/manhuaMultiview";
 import { evaluateManhuaWorld3dEligibility, toManhuaWorld3dRef } from "@shared/manhuaWorld3d";
+import { detectManhuaPlainWhiteBackground } from "@/lib/manhuaMultiviewFrontSource";
 import { evaluateManhuaStateContinuity } from "@shared/manhuaCharacterStates";
 import { relayoutManhuaSegmentPlanForEngine, replaceManhuaEpisodeSegmentPlanInMarkdown } from "@shared/manhuaEngineRelayout";
 import type { ManhuaStageFrameBindingDraft, ManhuaWorldGenerateOptions, ManhuaWorldLayoutSubmitOptions } from "@/components/canvas/ManhuaWorldStudio";
@@ -786,6 +793,7 @@ type Manhua3dTaskViewLike = {
   predictionId?: string | null;
   glbGcsUri?: string | null;
   glbUrl?: string | null;
+  glbHeightM?: number | null;
   errorZh?: string | null;
   updatedAt: string;
 };
@@ -799,6 +807,7 @@ function toManhuaAsset3dRef(task: Manhua3dTaskViewLike): ManhuaAsset3dRef {
     predictionId: task.predictionId || undefined,
     glbGcsUri: task.glbGcsUri || undefined,
     glbUrl: task.glbUrl || undefined,
+    ...(typeof task.glbHeightM === "number" ? { glbHeightM: task.glbHeightM } : {}),
     errorZh: task.errorZh || undefined,
     updatedAt: Number.isFinite(Date.parse(task.updatedAt)) ? Date.parse(task.updatedAt) : Date.now(),
   };
@@ -857,6 +866,11 @@ function OmniCanvasWorkspace() {
   const canShowCanvasDebug =
     supervisorAccess || user?.role === "admin" || user?.role === "supervisor";
   const canUseManhua3d = user?.role === "admin" || user?.role === "supervisor";
+  /**
+   * 2026-12-21 站长裁定：3D 人物建模（单图 / 多视角 / 导入 GLB）对所有登录用户开放并扣积分（价见 @shared/manhua3dPricing）。
+   * 场景世界、绑骨、白模等其余 3D 能力服务端仍只对管理员 / 监管开放，继续按 canUseManhua3d。
+   */
+  const canBuildManhua3d = Boolean(user?.id);
   /** 成片·加长门禁：与服务端 resolveSeedance25Access 同口径，工厂批量段成片也要吃到 plan+role */
   const subscriptionQuery = trpc.stripe.getSubscription.useQuery(undefined, { retry: false });
   const userPlan = (subscriptionQuery.data?.plan || "free") as string;
@@ -2014,8 +2028,8 @@ function OmniCanvasWorkspace() {
       if (
         !window.confirm(
           isRetry
-            ? "将重新建立当前人物的 3D 参考。重试会调用外部生成服务并产生实际调用成本；原人物图不会被替换。确认继续？"
-            : "将以当前人物正面图建立可旋转的 3D 参考。此操作会调用外部生成服务并产生实际调用成本；3D 不会成为默认出片门禁。确认继续？",
+            ? `将重新建立当前人物的 3D 参考。重试会调用外部生成服务并产生实际调用成本，本次扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分（多视角任务重试扣 ${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分；管理者免扣），明确失败自动退回；原人物图不会被替换。确认继续？`
+            : `将以当前人物正面图建立可旋转的 3D 参考。此操作会调用外部生成服务并产生实际调用成本，本次扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分（管理者免扣），明确失败自动退回；3D 不会成为默认出片门禁。确认继续？`,
         )
       ) {
         return;
@@ -2141,10 +2155,24 @@ function OmniCanvasWorkspace() {
         return;
       }
       const targets = views?.length ? views : [...MANHUA_MULTIVIEW_VIEWS];
-      const labels = targets.map((v) => MANHUA_MULTIVIEW_VIEW_LABEL_ZH[v]).join("、");
+      // 2026-12-21：原定妆图已是干净白底 → 正面直接沿用原图（不改图、不计费）；检测不了或不是白底 → 照旧改出正面。
+      // 对已有正面单独点「重出这张」时不检测，按用户意思付费重出。
+      const draft = ref.multiviewDraft;
+      const hasCurrentFront = Boolean(
+        draft &&
+          manhuaSourceVersionIdentity(draft.sourceVersion) === manhuaSourceVersionIdentity(eligibility.sourceVersion) &&
+          draft.views.some((v) => v.view === "front"),
+      );
+      const frontSource = shouldTryReuseOriginalFront({ targets, explicitViews: Boolean(views?.length), hasCurrentFront })
+        ? decideManhuaMultiviewFrontSource(await detectManhuaPlainWhiteBackground(ref.url))
+        : "generate";
+      const paidTargets = manhuaMultiviewPaidTargets(targets, frontSource);
+      const reuseFront = frontSource === "reuse_original" && targets.includes("front");
+      const labels = paidTargets.map((v) => MANHUA_MULTIVIEW_VIEW_LABEL_ZH[v]).join("、");
       if (
+        paidTargets.length &&
         !window.confirm(
-          `将用「${ref.labelZh || "这张人物图"}」当前定妆图改出 ${targets.length} 张白底视角图（${labels}），每张按改图计费；原图不变，出完先过目再决定是否建模。确认继续？`,
+          `将用「${ref.labelZh || "这张人物图"}」当前定妆图改出 ${paidTargets.length} 张白底视角图（${labels}），每张按改图计费，共 ${paidTargets.length} 次改图${reuseFront ? "；原图已是白底，正面直接沿用原图，不另改图、不计费" : ""}；原图不变，出完先过目再决定是否建模。确认继续？`,
         )
       ) {
         return;
@@ -2155,7 +2183,20 @@ function OmniCanvasWorkspace() {
       const failed: string[] = [];
       let produced = 0;
       try {
-        for (const view of targets) {
+        if (reuseFront) {
+          const item = originalFrontDraftView({ url: ref.url, gcsUri: ref.gcsUri });
+          produced += 1;
+          setCustomAssetRefs((prev) =>
+            normalizeManhuaCustomAssetRefs(
+              prev.map((r) =>
+                r.id === assetRefId
+                  ? { ...r, multiviewDraft: mergeManhuaMultiviewDraft(r.multiviewDraft, eligibility.sourceVersion, item) }
+                  : r,
+              ),
+            ),
+          );
+        }
+        for (const view of paidTargets) {
           const prompt = buildManhuaMultiviewPrompt(view, ref.labelZh);
           let url = "";
           for (let attempt = 0; attempt < 2 && !url; attempt += 1) {
@@ -2198,7 +2239,7 @@ function OmniCanvasWorkspace() {
           );
         }
         if (failed.length) toast.error(`${failed.length} 张视角图未出：${failed.join("；")}；其余已保存，可单张补出`);
-        else if (produced) toast.success(`已出 ${produced} 张视角图，过目后再提交多视角建模`);
+        else if (produced) toast.success(`已出 ${produced} 张视角图${reuseFront ? "（正面沿用原图）" : ""}，过目后再提交多视角建模`);
       } finally {
         manhua3dOperationGuard.current.end(assetRefId, operationToken);
         setAsset3dBusyIds(manhua3dOperationGuard.current.assetIds());
@@ -2235,7 +2276,7 @@ function OmniCanvasWorkspace() {
       }
       if (
         !window.confirm(
-          `将用 ${readiness.views.length} 张视角图提交多视角建模（精细档，通常需数分钟）。此操作会调用外部生成服务并产生实际调用成本；${currentModel3d?.status === "succeeded" ? "人物卡将改用新模型；旧模型文件与其任务记录原样保留、不会被覆盖；已按旧模型做的绑骨/白模配置需按新模型重绑。" : "原人物图不会被替换。"}确认继续？`,
+          `将用 ${readiness.views.length} 张视角图提交多视角建模（精细档，通常需数分钟）。此操作会调用外部生成服务并产生实际调用成本：视角图已在出图时按改图另行扣积分，本次建模再扣 ${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分（管理者免扣），明确失败自动退回；${currentModel3d?.status === "succeeded" ? "人物卡将改用新模型；旧模型文件与其任务记录原样保留、不会被覆盖；已按旧模型做的绑骨/白模配置需按新模型重绑。" : "原人物图不会被替换。"}确认继续？`,
         )
       ) {
         return;
@@ -2252,7 +2293,9 @@ function OmniCanvasWorkspace() {
           multiviewImageUrls: readiness.views.map((v) => v.url),
           ...(allHaveGs ? { multiviewImageGcsUris: readiness.views.map((v) => v.gcsUri as string) } : {}),
           multiviewVersion: readiness.version,
-          options: { geometryQuality: "detailed", textureQuality: "detailed" },
+          // 2026-12-21 探针（runId 20261221082539-1c56f2cc）：detailed 贴图回来是 3 张 4096²（约 5030 万像素），
+          // 超过白模预演总像素上限 3355 万会被拒；改用 detailed 几何 + standard 贴图（3 张 2048²）。新提交 taskId 随之改变（B2：选项不同即不同任务）。
+          options: { geometryQuality: "detailed", textureQuality: "standard" },
         });
         applyManhua3dTaskView(task, ref.model3d?.taskId || null);onReceipt?.(task);
         if (task.status === "queued" || task.status === "running") {
@@ -11325,7 +11368,7 @@ async function runAdvisorWriterTrial() {
           if(action.action === "modelControl") {
             const ref=latestCustomAssetRefs.current.find(r=>r.id===action.assetId);
             const eligibility=ref?evaluateManhuaAsset3dEligibility(ref):undefined;
-            if(!canUseManhua3d || !ref || !eligibility?.eligible)throw new Error("当前人物没有可操作的3D参考，未提交。");
+            if(!canBuildManhua3d || !ref || !eligibility?.eligible)throw new Error("当前人物没有可操作的3D参考，未提交。");
             if(action.operation==="inspect")return JSON.stringify({assetId:ref.id,modelTaskId:eligibility.currentModel3d?.taskId,modelStatus:eligibility.currentModel3d?.status,multiview:ref.multiviewDraft?.views.map(v=>({view:v.view,available:Boolean(v.url)}))});
             if(action.operation==="multiviewSubmit") {
               await backupSceneProduction(signal);let receipt:{taskId:string;status:string}|undefined;
@@ -11336,6 +11379,7 @@ async function runAdvisorWriterTrial() {
               await backupSceneProduction(signal);await generateManhua3dMultiviewViews(ref.id);
               return "原多视图入口已处理，请看人物资产卡回执；未自动建模。";
             }
+            if(!canUseManhua3d)throw new Error("当前账户未开放绑骨操作，未提交。");
             if(eligibility.currentModel3d?.status!=="succeeded")throw new Error("当前人物模型尚未成功，不能绑骨。");
             setWorkflowPhase("assets");setManhuaUiMode("workbench");setImmersiveWorkspaceView("workbench");
             setAdvisorRigRequest({id:crypto.randomUUID(),assetId:ref.id});
@@ -11504,7 +11548,7 @@ async function runAdvisorWriterTrial() {
             return receipt ? JSON.stringify({type:"image2d",...receipt}) : "未取得2D生成结果：可能已有图、取消或失败；请查看资产卡，不能声称完成，不自动重试。";
           }
           if (action.action === "model3d") {
-            if (!canUseManhua3d) throw new Error("当前账户未开放3D生成入口，未提交任务。");
+            if (!canBuildManhua3d) throw new Error("当前账户未开放3D生成入口，未提交任务。");
             const ref = assets.find(a=>a.id===action.assetId);
             if (!ref) throw new Error("资产ID不存在，请重新inspect读取assets里的真实id；人物名称不能代替id，尚未提交。");
             if (!evaluateManhuaAsset3dEligibility(ref).eligible) {
@@ -12068,10 +12112,10 @@ async function runAdvisorWriterTrial() {
                   stylePack={stylePack}
                   onStylePackChange={setStylePack}
                   customAssetRefs={customAssetRefs}
-                  onGenerateAsset3d={canUseManhua3d ? generateManhua3dAsset : undefined}
-                  onImportAsset3d={canUseManhua3d ? importExistingManhua3dAsset : undefined}
-                  onGenerateAsset3dMultiview={canUseManhua3d ? generateManhua3dMultiviewViews : undefined}
-                  onSubmitAsset3dMultiview={canUseManhua3d ? submitManhua3dMultiview : undefined}
+                  onGenerateAsset3d={canBuildManhua3d ? generateManhua3dAsset : undefined}
+                  onImportAsset3d={canBuildManhua3d ? importExistingManhua3dAsset : undefined}
+                  onGenerateAsset3dMultiview={canBuildManhua3d ? generateManhua3dMultiviewViews : undefined}
+                  onSubmitAsset3dMultiview={canBuildManhua3d ? submitManhua3dMultiview : undefined}
                   onGenerateSceneWorld={canUseManhua3d ? generateSceneWorld : undefined}
                   onRetrySceneWorld={canUseManhua3d ? retrySceneWorld : undefined}
                   onRemoveSceneWorld={canUseManhua3d ? removeSceneWorld : undefined}

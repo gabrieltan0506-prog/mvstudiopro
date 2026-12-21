@@ -268,6 +268,8 @@ it("采用复用已有导入器，继承原图来源版本且候选存储限定�
       sourceVersion: f.original.sourceVersion,
       sourceImageUrl: f.original.sourceImageUrl,
       glbGcsUri: f.task.output.gcsUri,
+      // 2026-12-21：带骨 GLB 按绑骨身高归一，采用时记成模型实际高度
+      glbHeightM: request.settings.targetHeight,
     },
   ]);
 });

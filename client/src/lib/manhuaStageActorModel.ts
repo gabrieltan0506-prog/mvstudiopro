@@ -44,13 +44,15 @@ export type ManhuaStageReasonZh = { titleZh: string; fixZh: string };
 export function resolveManhuaStageActorModel(
   assetRef: string | undefined,
   refs: readonly ManhuaCustomAssetRef[],
-): { glbUrl: string; issue?: ManhuaStageModelIssue } {
+): { glbUrl: string; issue?: ManhuaStageModelIssue; /** 2026-12-21：模型实际高度（米），有才给 */ glbHeightM?: number } {
   const ref = assetRef ? refs.find((r) => r.id === assetRef) : undefined;
   if (!ref) return { glbUrl: "", issue: { code: "unbound" } };
   const eligibility = evaluateManhuaAsset3dEligibility(ref);
   const model = resolveManhuaRigSource(ref, refs).source?.model ?? eligibility.currentModel3d;
   if (model?.status === "succeeded") {
-    return model.glbUrl ? { glbUrl: model.glbUrl } : { glbUrl: "", issue: { code: "link_missing" } };
+    return model.glbUrl
+      ? { glbUrl: model.glbUrl, ...(typeof model.glbHeightM === "number" ? { glbHeightM: model.glbHeightM } : {}) }
+      : { glbUrl: "", issue: { code: "link_missing" } };
   }
   if (!eligibility.eligible) return { glbUrl: "", issue: { code: "blocked", ...(eligibility.reasonZh ? { detailZh: eligibility.reasonZh } : {}) } };
   // 有旧模型、但它的来源不是当前这张定妆图：换过图

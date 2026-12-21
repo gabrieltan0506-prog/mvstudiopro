@@ -107,7 +107,7 @@ type Props = {
     aliasZh?: string;
     shape?: "human" | "horse";
     /** assetRef：模型所在 ref（可能是 A-pose 候选图，与人物 id 不同） */
-    model?: { taskId: string; assetRef?: string };
+    model?: { taskId: string; assetRef?: string; glbHeightM?: number };
   }>;
   sourceShots?: Array<PrevisSourceShot & {cameraZh?:string;dialogueZh?:string;soundZh?:string}>;
   /** 0929：本段分镜的景别/机位/运镜原文，用于按分镜自动排运镜（不进草案身份键） */
