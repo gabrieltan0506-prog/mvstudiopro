@@ -145,12 +145,15 @@ describe("wavespeedTripo3d", () => {
       texture_quality: "standard",
       geometry_quality: "detailed",
       face_limit: TRIPO_FACE_LIMIT_DEFAULT,
-      delight: false,
+      // 2026-12-21：带纹理时去光影、真实尺寸默认开
+      delight: true,
       generate_parts: false,
       export_uv: true,
       enable_image_autofix: false,
-      auto_size: false,
+      auto_size: true,
     });
+    // 显式关仍可关
+    expect(buildWavespeedTripo3dMultiviewBody({ images, delight: false, autoSize: false })).toMatchObject({ delight: false, auto_size: false });
     expect(() => buildWavespeedTripo3dMultiviewBody({ images: images.slice(0, 1) })).toThrow("2_to_4");
     expect(() => buildWavespeedTripo3dMultiviewBody({ images: [...images, images[0]!] })).toThrow("2_to_4");
     expect(() => buildWavespeedTripo3dMultiviewBody({ images: ["http://x/a.png", images[1]!] })).toThrow("https");

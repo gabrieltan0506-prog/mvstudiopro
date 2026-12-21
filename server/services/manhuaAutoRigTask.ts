@@ -466,5 +466,7 @@ export async function adoptAutoRigTask(
     sourceImageUrl: original.sourceImageUrl,
     glbGcsUri: primaryGcsUri,
     previsProxy: task.output.proxyGlb,
+    // 2026-12-21：带骨 GLB 已按绑骨身高归一（米），记成模型实际高度，舞台/预演按它摆人
+    glbHeightM: input.settings.targetHeight,
   });
 }

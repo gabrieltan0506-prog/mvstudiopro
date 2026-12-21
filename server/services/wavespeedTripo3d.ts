@@ -58,8 +58,15 @@ export type WavespeedTripo3dInput = {
   geometryQuality?: TripoGeometryQuality;
   textureAlignment?: TripoTextureAlignment;
   orientation?: TripoOrientation;
+  /**
+   * 按真实尺寸（米）输出（上游默认 false）。2026-12-21 站长裁定：带纹理建模默认打开——
+   * 舞台/预演要按模型实际身高摆人，GLB 不再是归一化单位。只有显式 false 才关。
+   */
   autoSize?: boolean;
-  /** 去除烘焙光照后再上贴图（上游默认 false） */
+  /**
+   * 去除原图烘焙的光影后再上贴图（上游默认 false；无附加费）。2026-12-21 站长裁定：带纹理建模默认打开，
+   * 只有显式 false 才关。无纹理 / 拆部件时恒关。
+   */
   delight?: boolean;
   /** 5000..200 万（detailed 几何 500 万）；不传用 TRIPO_FACE_LIMIT_DEFAULT */
   faceLimit?: number;
@@ -215,11 +222,12 @@ export function buildWavespeedTripo3dBody(
     texture_quality: textureQuality,
     geometry_quality: geometryQuality,
     face_limit: clampTripoFaceLimit(input.faceLimit, geometryQuality),
-    delight: texture && input.delight === true,
+    // 2026-12-21：delight / auto_size 带纹理时默认开（显式 false 才关）；无纹理、拆部件恒关
+    delight: texture && input.delight !== false,
     generate_parts: generateParts,
     export_uv: input.exportUv !== false,
     enable_image_autofix: input.enableImageAutofix === true,
-    auto_size: texture && input.autoSize === true,
+    auto_size: texture && input.autoSize !== false,
     ...(modelSeed === undefined ? {} : { model_seed: modelSeed }),
     ...(textureSeed === undefined ? {} : { texture_seed: textureSeed }),
   };

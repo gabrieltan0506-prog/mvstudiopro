@@ -49,7 +49,8 @@ export const digitalHumanRouter = router({
       try { return await writeDigitalHumanCloudDraft(ctx.user.id, input.draft, input.expectedGeneration); }
       catch (e) { throw new TRPCError({ code: e instanceof DigitalHumanDraftConflict ? "CONFLICT" : "SERVICE_UNAVAILABLE", message: e instanceof Error ? e.message : "数字人稿件保存失败" }); }
     }),
-  getModel: adminProcedure
+  // 2026-12-21：3D 建模对一般登录用户开放；只读查回本人回执（任务模块按 userId 校验归属）
+  getModel: protectedProcedure
     .input(z.object({ taskId: z.string().trim().min(8).max(100) }))
     .query(({ ctx, input }) =>
       readExistingManhua3dTask(input.taskId, ctx.user.id)
@@ -77,7 +78,7 @@ export const digitalHumanRouter = router({
         prompt: { type: "image", isPano: false, textPrompt: input.textPrompt },
       })
     ),
-  getExistingModel: adminProcedure
+  getExistingModel: protectedProcedure
     .input(
       z.object({
         assetRef: z.string().trim().min(1).max(160),

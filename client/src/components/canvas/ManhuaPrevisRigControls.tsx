@@ -23,7 +23,7 @@ import {
 
 type Props = {
   actor: ManhuaPrevisSpec["actors"][number];
-  model?: { taskId: string; assetRef?: string };
+  model?: { taskId: string; assetRef?: string; glbHeightM?: number };
   durationSec: number;
   disabled?: boolean;
   spec?: ManhuaPrevisSpec;
@@ -80,16 +80,16 @@ export function ManhuaPrevisRigControls({
 }: Props) {
   const appliedKey = JSON.stringify(actor.riggedModel ?? null);
   const [form, setForm] = useState(() =>
-    createRigForm(actor.riggedModel, model?.taskId, model?.assetRef)
+    createRigForm(actor.riggedModel, model?.taskId, model?.assetRef, model?.glbHeightM)
   );
   const [mode, setMode] = useState<"create" | "prepare">("create");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
-    setForm(createRigForm(actor.riggedModel, model?.taskId, model?.assetRef));
+    setForm(createRigForm(actor.riggedModel, model?.taskId, model?.assetRef, model?.glbHeightM));
     setError("");
     setNotice("");
-  }, [actor.id, appliedKey, model?.taskId, model?.assetRef]);
+  }, [actor.id, appliedKey, model?.taskId, model?.assetRef, model?.glbHeightM]);
   const incompatible = !!actor.creature;
   const updateCue = (index: number, patch: Partial<RigCueForm>) =>
     setForm(f => ({
@@ -516,7 +516,7 @@ export function ManhuaPrevisRigControls({
                       className={button}
                       onClick={() =>
                         setForm({
-                          ...createRigForm(undefined, model.taskId, model.assetRef),
+                          ...createRigForm(undefined, model.taskId, model.assetRef, model.glbHeightM),
                           enabled: true,
                         })
                       }
@@ -779,7 +779,7 @@ export function ManhuaPrevisRigControls({
             type="button"
             className={button}
             onClick={() => {
-              setForm(createRigForm(actor.riggedModel, model?.taskId, model?.assetRef));
+              setForm(createRigForm(actor.riggedModel, model?.taskId, model?.assetRef, model?.glbHeightM));
               setError("");
               setNotice("已取消编辑，保留已应用配置。");
             }}

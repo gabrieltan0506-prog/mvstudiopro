@@ -20,7 +20,7 @@ describe("1110 MV 镜头白模入口对普通登录用户开放；其他 3D 门�
     expect(mvShotPrevisBridgeUnavailableZh({ userId: null })).toMatch(/登录/);
     expect(mvShotPrevisBridgeUnavailableZh({ userId: 7, factoryBusy: true })).toMatch(/制作中/);
   });
-  it("页面接线：MV 白模桥不再看 canUseManhua3d；3D/3DGS/绑骨入口仍按 canUseManhua3d", () => {
+  it("页面接线：MV 白模桥不再看 canUseManhua3d；3DGS/绑骨/白模入口仍按 canUseManhua3d，人物建模按 canBuildManhua3d", () => {
     const src = readFileSync("client/src/pages/OmniCanvas.tsx", "utf8");
     expect(src).toContain('const canUseManhua3d = user?.role === "admin" || user?.role === "supervisor";');
     const bridge = src.slice(src.indexOf("const mvPrevisBridge"), src.indexOf("} : undefined;", src.indexOf("const mvPrevisBridge")));
@@ -28,7 +28,9 @@ describe("1110 MV 镜头白模入口对普通登录用户开放；其他 3D 门�
     expect(bridge).not.toContain("canUseManhua3d");
     const open = src.slice(src.indexOf("function openMvShotAdvisorPrevis"), src.indexOf("const mvPrevisBridge"));
     expect(open).not.toContain("canUseManhua3d");
-    for (const gated of ["onGenerateAsset3d={canUseManhua3d ?", "onGenerateSceneWorld={canUseManhua3d ?", "onApplyRiggedModel={canUseManhua3d ?", "onOpenAdvisorPrevis={canUseManhua3d ?", "onUpdateClipPrevisStudio={canUseManhua3d ?"]) expect(src).toContain(gated);
+    // 2026-12-21：人物建模（单图 / 多视角 / 导入）对所有登录用户开放并扣积分，改按 canBuildManhua3d
+    expect(src).toContain("onGenerateAsset3d={canBuildManhua3d ?");
+    for (const gated of ["onGenerateSceneWorld={canUseManhua3d ?", "onApplyRiggedModel={canUseManhua3d ?", "onOpenAdvisorPrevis={canUseManhua3d ?", "onUpdateClipPrevisStudio={canUseManhua3d ?"]) expect(src).toContain(gated);
     expect(src.match(/canUseAdvisorPrevisFor\(/g)?.length).toBe(4);
   });
   it("顾问白模页音轨控件：MV 镜头块对普通登录用户可用，漫剧片段仍按 canUseManhua3d", () => {

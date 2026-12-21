@@ -18,6 +18,8 @@ import {
   uploadBufferToGcsIfAbsent,
 } from "./gcs.js";
 import { assertValidGlb2, Glb2StreamValidator } from "../../shared/glbValidation.js";
+import { measureGlbBounds } from "../../shared/glbBounds.js";
+import { trustedModelHeightM } from "../../shared/manhuaModelHeight.js";
 import { gsUriFromSignedGcsUrl } from "../../shared/manhuaMultiview.js";
 import {
   TRIPO_FACE_LIMIT_DEFAULT,
@@ -122,6 +124,12 @@ export type Manhua3dTaskRecord = {
   glbUrlExpiresAt?: string;
   glbBytes?: number;
   glbSha256?: string;
+  /**
+   * 2026-12-21：模型实际高度（米），GLB 落盘时从 JSON 块的 POSITION min/max 量出（不读顶点、不需 Blender）。
+   * 只有按真实尺寸输出（autoSize 开、带纹理）的 H3.5 结果才记——旧模型是归一化单位，量出来的数不是身高。
+   * 舞台 / 绑骨 / 预演据此按实际尺寸摆人（shared/manhuaModelHeight）。
+   */
+  glbHeightM?: number;
   previsProxy?: PrevisProxy;
   errorZh?: string;
   lastTransientError?: string;
@@ -149,6 +157,7 @@ export type Manhua3dTaskView = Pick<
   | "glbUrlExpiresAt"
   | "glbBytes"
   | "glbSha256"
+  | "glbHeightM"
   | "errorZh"
   | "createdAt"
   | "updatedAt"
@@ -284,9 +293,19 @@ function safePart(value: string): string {
 }
 
 /**
- * B2：幂等摘要里的 options。H3.1 八字段按原顺序原样保留（quad 恒 false）；H3.5 新字段只在偏离默认时追加。
+ * B2：幂等摘要里的 options。H3.1 八字段按原顺序原样保留（quad 恒 false）；H3.5 新字段只在偏离**冻结基线**时追加。
  * 因此“旧默认请求”的摘要与升级前逐字节相同：数字人查回、重复点击都落到同一个 taskId，不会重新建模。
  * 引擎版本记在任务回执 engine 上，不进摘要。
+ *
+ * 2026-12-21 默认值翻转（delight、autoSize 带纹理时默认开）与摘要的关系——
+ * 摘要编码的是**选项的绝对取值**，比较基线是冻结的 H3.1 时期取值（delight=false、autoSize=false、faceLimit=25 万…），
+ * 不是“当前产品默认”。理由：幂等键必须只在两次请求会产出同一模型时相同；去光影 / 真实尺寸的模型与旧模型不是同一个东西，
+ * 若让基线跟着默认走，翻转后的默认请求会撞上旧 taskId，直接把没去光影的旧模型当新结果交回，等于默认打开没有生效。
+ * 结果：
+ * - 显式带旧值（delight:false, autoSize:false）的请求 → 与升级前同一 taskId（逐字节不变）；
+ * - 不带选项的新默认请求 → 新 taskId（真正去光影 + 真实尺寸重建一次）；
+ * - 数字人只读查回（findExistingManhua3dImageTask）先查新默认、再退查旧默认，所以升级前的成品照常被找回、不重建。
+ * autoSize 在 H3.1 时期就是八字段之一，取值直接进摘要；delight 只在 true 时追加。
  */
 export function idempotencyOptions(options: Manhua3dTaskOptions): Record<string, unknown> {
   const legacy: Record<string, unknown> = {
@@ -317,6 +336,45 @@ export function manhua3dIdempotencyDigestForTests(input: {
   multiviewVersion?: string;
 }): string {
   return idempotencyDigest(input);
+}
+
+/**
+ * 2026-12-21 计费钩子（只给 manhua3dBilling 用）：按 createManhua3dTask 同一算法预算 taskId，只算不建单，
+ * 让扣费落在任何上游出站之前，且复用已有任务时不重复扣。改 taskId 算法时此处必须同步（manhua3dBilling.test 有一致性断言）。
+ */
+export function expectedManhua3dTaskId(input: {
+  userId: number;
+  assetRef: string;
+  sourceVersion: string;
+  options?: Manhua3dTaskOptionsInput;
+  multiviewImageUrls?: string[];
+  multiviewVersion?: string;
+}): string {
+  const multiview = (input.multiviewImageUrls || []).length > 0;
+  const digest = idempotencyDigest({
+    userId: input.userId,
+    assetRef: String(input.assetRef || "").trim(),
+    sourceVersion: String(input.sourceVersion || "").trim(),
+    options: normalizeOptions(input.options || {}),
+    ...(multiview ? { multiviewVersion: String(input.multiviewVersion || "").trim() } : {}),
+  });
+  return `m3d_${digest.slice(0, 24)}`;
+}
+
+/** 计费钩子：重试的下一 taskId（与 retryManhua3dTask 同算法）、原任务状态与是否精细几何；非本人任务回 null。只读。 */
+export async function readManhua3dRetryBillingPlan(previousTaskId: string, userId: number): Promise<{
+  nextTaskId: string;
+  status: Manhua3dTaskStatus;
+  detailedGeometry: boolean;
+} | null> {
+  const previous = await readRecord(String(previousTaskId || "").trim());
+  if (!previous || previous.userId !== userId) return null;
+  const retryDigest = createHash("sha256").update(JSON.stringify(["retry", previous.taskId])).digest("hex");
+  return {
+    nextTaskId: `m3d_${retryDigest.slice(0, 24)}`,
+    status: previous.status,
+    detailedGeometry: Boolean(previous.multiviewImageUrls?.length) || normalizeStoredOptions(previous.options).geometryQuality === "detailed",
+  };
 }
 
 function idempotencyDigest(input: {
@@ -476,17 +534,43 @@ export function normalizeOptions(
     geometryQuality,
     textureAlignment: input.textureAlignment === "geometry" ? "geometry" : "original_image",
     orientation: input.orientation === "default" ? "default" : "align_image",
-    autoSize: input.autoSize === true,
+    // 2026-12-21：带纹理时默认按真实尺寸输出。显式值原样保留（含无纹理时显式 true），保证旧显式请求的摘要不变；
+    // 出站时 buildWavespeedTripo3dBody 仍按“仅带纹理有效”收口。
+    autoSize: input.autoSize === undefined ? texture : input.autoSize === true,
     // H3.5 无 quad：旧回执/旧调用方传 true 也忽略
     quad: false,
     faceLimit: clampTripoFaceLimit(input.faceLimit, geometryQuality),
-    delight: input.delight === true,
+    // 2026-12-21 站长裁定：去光影默认打开（带纹理时）。显式值原样保留，理由同 autoSize。
+    delight: input.delight === undefined ? texture : input.delight === true,
     generateParts,
     exportUv: input.exportUv !== false,
     enableImageAutofix: input.enableImageAutofix === true,
     ...(modelSeed === undefined ? {} : { modelSeed }),
     ...(textureSeed === undefined ? {} : { textureSeed }),
   };
+}
+
+/**
+ * 已落盘回执的 options 归一：H3.1 时期的回执没有 delight 字段（H3.5 起 normalizeOptions 总会写明 delight/autoSize），
+ * 缺省按当时的取值 false 读，不能套用 2026-12-21 翻转后的新默认——否则旧回执续提交 / 重试出站的参数与它的幂等摘要不符。
+ */
+export function normalizeStoredOptions(stored: Manhua3dTaskOptionsInput | undefined | null): Manhua3dTaskOptions {
+  const input = stored || {};
+  return normalizeOptions({
+    ...input,
+    delight: input.delight === true,
+    autoSize: input.autoSize === true,
+  });
+}
+
+/** 按真实尺寸输出的结果才量身高；量不出或不可信就不记（调用方退回 1.7 米） */
+export function measuredGlbHeightM(buffer: Buffer, options: Manhua3dTaskOptions): number | undefined {
+  if (!options.texture || !options.autoSize || options.generateParts) return undefined;
+  try {
+    return trustedModelHeightM(measureGlbBounds(buffer)?.heightM);
+  } catch {
+    return undefined;
+  }
 }
 
 export function assertGlbBuffer(buffer: Buffer): void {
@@ -607,6 +691,7 @@ function toView(record: Manhua3dTaskRecord): Manhua3dTaskView {
     glbUrlExpiresAt,
     glbBytes,
     glbSha256,
+    glbHeightM,
     errorZh,
     createdAt,
     updatedAt,
@@ -631,6 +716,7 @@ function toView(record: Manhua3dTaskRecord): Manhua3dTaskView {
     glbUrlExpiresAt,
     glbBytes,
     glbSha256,
+    ...(glbHeightM === undefined ? {} : { glbHeightM }),
     errorZh,
     createdAt,
     updatedAt,
@@ -802,7 +888,7 @@ export async function advanceManhua3dTask(
       record.errorZh = "提交结果正在确认，为避免重复生成不会自动重试";
       record.startedAt = record.startedAt || isoNow();
       // 旧回执（H3.1 形状、可能 quad=true）在这里统一成 H3.5 选项再出站
-      const submitOptions = normalizeOptions(record.options || {});
+      const submitOptions = normalizeStoredOptions(record.options);
       record.engine = WAVESPEED_TRIPO_ENGINE;
       record.upstreamCostUsdEstimate = estimateTripoH35UsdPerRequest(submitOptions);
       await writeRecord(record);
@@ -924,6 +1010,8 @@ export async function advanceManhua3dTask(
       record.glbGcsUri = uploaded.gcsUri;
       record.glbBytes = buffer.byteLength;
       record.glbSha256 = sha256;
+      const glbHeightM = measuredGlbHeightM(buffer, normalizeStoredOptions(record.options));
+      if (glbHeightM !== undefined) record.glbHeightM = glbHeightM;
       record.status = "succeeded";
       record.errorZh = undefined;
       record.finishedAt = isoNow();
@@ -1037,6 +1125,8 @@ export async function importExistingManhua3dAsset(input: {
   sourceImageUrl: string;
   glbGcsUri: string;
   previsProxy?: PrevisProxy;
+  /** 服务端内部用：绑骨采用时传绑骨身高（带骨 GLB 已按它归一，单位米）；用户上传导入不传 */
+  glbHeightM?: number;
 }): Promise<Manhua3dTaskView> {
   const assetRef = String(input.assetRef || "").trim();
   const sourceVersion = String(input.sourceVersion || "").trim();
@@ -1131,6 +1221,7 @@ export async function importExistingManhua3dAsset(input: {
         glbGcsUri: immutable.gcsUri,
         glbBytes: inspection.byteLength,
         glbSha256: inspection.sha256,
+        ...(trustedModelHeightM(input.glbHeightM) === undefined ? {} : { glbHeightM: trustedModelHeightM(input.glbHeightM) }),
         createdAt: now,
         updatedAt: now,
         finishedAt: now,
@@ -1201,9 +1292,10 @@ export async function retryManhua3dTask(
       : {}),
     status: "queued",
     // 旧 H3.1 回执的 options（可能 quad=true、缺 faceLimit）重试时转成 H3.5 形状；重试一律走 H3.5
-    options: normalizeOptions(previous.options || {}),
+    // 重试复现上一次请求：H3.1 回执缺 delight 时按当时的 false 读（normalizeStoredOptions），不套新默认
+    options: normalizeStoredOptions(previous.options),
     engine: WAVESPEED_TRIPO_ENGINE,
-    upstreamCostUsdEstimate: estimateTripoH35UsdPerRequest(normalizeOptions(previous.options || {})),
+    upstreamCostUsdEstimate: estimateTripoH35UsdPerRequest(normalizeStoredOptions(previous.options)),
     createdAt: now,
     updatedAt: now,
   };
@@ -1301,11 +1393,22 @@ export function resetManhua3dTaskDependenciesForTests(): void {
   activeImportedGlbInspections = 0;
 }
 
-/** 数字人复用单图建模时的只读恢复；不创建或重试上游任务。 */
+/** 2026-12-21 默认翻转前的默认请求（去光影、真实尺寸都关）；只用于查回升级前的成品 */
+const PRE_DELIGHT_DEFAULT_OPTIONS: Manhua3dTaskOptionsInput = { delight: false, autoSize: false };
+
+/**
+ * 数字人复用单图建模时的只读恢复；不创建或重试上游任务。
+ * 先查当前默认（去光影 + 真实尺寸）的任务，再退查翻转前的旧默认任务：已有成功的优先，其次任何存在的回执。
+ */
 export async function findExistingManhua3dImageTask(input: { userId: number; assetRef: string; sourceVersion: string }) {
   if (!Number.isSafeInteger(input.userId) || input.userId <= 0 || !input.assetRef.trim() || !input.sourceVersion.trim()) throw new Error("invalid_manhua_3d_task_input");
-  const digest = idempotencyDigest({ userId: input.userId, assetRef: input.assetRef.trim(), sourceVersion: input.sourceVersion.trim(), options: normalizeOptions({}) });
-  return readExistingManhua3dTask(`m3d_${digest.slice(0, 24)}`, input.userId);
+  const found: Manhua3dTaskView[] = [];
+  for (const options of [normalizeOptions({}), normalizeOptions(PRE_DELIGHT_DEFAULT_OPTIONS)]) {
+    const digest = idempotencyDigest({ userId: input.userId, assetRef: input.assetRef.trim(), sourceVersion: input.sourceVersion.trim(), options });
+    const view = await readExistingManhua3dTask(`m3d_${digest.slice(0, 24)}`, input.userId);
+    if (view) found.push(view);
+  }
+  return found.find(view => view.status === "succeeded") ?? found[0] ?? null;
 }
 
 /** 查询已存在的模型回执及续签链接，不启动worker或推进供应商任务。 */

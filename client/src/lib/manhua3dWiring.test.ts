@@ -1,5 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  MANHUA_3D_DETAILED_BUILD_CREDITS,
+  MANHUA_3D_STANDARD_BUILD_CREDITS,
+} from "@shared/manhua3dPricing";
 
 const CANVAS = readFileSync(
   new URL("../pages/OmniCanvas.tsx", import.meta.url),
@@ -21,15 +25,37 @@ describe("漫剧人物 3D 可选增强接线", () => {
     expect(WORKBENCH).not.toContain('id: "model3d"');
   });
 
-  it("前端只向管理员与监管角色暴露，提交前必须二次确认成本", () => {
+  it("人物建模对所有登录用户开放（其余 3D 仍限管理员与监管），提交前二次确认成本与积分", () => {
     expect(CANVAS).toContain(
       'user?.role === "admin" || user?.role === "supervisor"'
     );
+    expect(CANVAS).toContain("const canBuildManhua3d = Boolean(user?.id);");
+    expect(CANVAS).toContain("onGenerateAsset3d={canBuildManhua3d ? generateManhua3dAsset : undefined}");
+    expect(CANVAS).toContain("onSubmitAsset3dMultiview={canBuildManhua3d ? submitManhua3dMultiview : undefined}");
+    expect(CANVAS).toContain("onGenerateSceneWorld={canUseManhua3d ?");
     expect(CANVAS).toContain("外部生成服务并产生实际调用成本");
     expect(CANVAS).toContain("submitManhua3dMutation.mutateAsync");
     expect(CANVAS).toContain("sourceVersion: eligibility.sourceVersion");
     expect(CANVAS).toContain("retryManhua3dMutation.mutateAsync");
     expect(WORKBENCH).toContain("重试建立 3D 参考");
+  });
+
+  it("积分标示与服务端扣费同一常量：单图 18、多视角 24，视角图另计", () => {
+    const STUDIO = readFileSync(
+      new URL("../components/canvas/Manhua3dModelStudio.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(MANHUA_3D_STANDARD_BUILD_CREDITS).toBe(18);
+    expect(MANHUA_3D_DETAILED_BUILD_CREDITS).toBe(24);
+    const confirmLine = CANVAS.split("\n").find(line => line.includes("张视角图提交多视角建模"));
+    expect(confirmLine).toContain("视角图已在出图时按改图另行扣积分");
+    expect(confirmLine).toContain("${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分");
+    expect(CANVAS).toContain("本次扣 ${MANHUA_3D_STANDARD_BUILD_CREDITS} 积分");
+    expect(CANVAS).toContain('from "@shared/manhua3dPricing"');
+    expect(STUDIO).toContain('from "@shared/manhua3dPricing"');
+    expect(STUDIO).toContain("逐人扣 {MANHUA_3D_STANDARD_BUILD_CREDITS} 积分");
+    expect(STUDIO).toContain("扣 ${MANHUA_3D_DETAILED_BUILD_CREDITS} 积分");
+    expect(STUDIO).not.toContain("不扣用户积分");
   });
 
   it("任务完成后同时写入 GCS 身份和预览地址，并支持刷新后续查", () => {
@@ -50,7 +76,7 @@ describe("漫剧人物 3D 可选增强接线", () => {
     expect(CANVAS).toContain("glbGcsUri: signed.gcsUri");
   });
 
-  it("多视角重建的确认文案真实：不露供应商名，旧模型文件不覆盖，不谎称扣积分", () => {
+  it("多视角重建的确认文案真实：不露供应商名，旧模型文件不覆盖", () => {
     const STUDIO = readFileSync(
       new URL("../components/canvas/Manhua3dModelStudio.tsx", import.meta.url),
       "utf8"

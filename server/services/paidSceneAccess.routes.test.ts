@@ -3,13 +3,20 @@ import type { TrpcContext } from "../_core/context";
 
 const mocks = vi.hoisted(() => ({
   plan: vi.fn(), create: vi.fn(), retry: vi.fn(), get: vi.fn(), list: vi.fn(), remove: vi.fn(),
-  source: vi.fn(), sign: vi.fn(), object: vi.fn(), analyze: vi.fn(), find: vi.fn(),
+  source: vi.fn(), sign: vi.fn(), object: vi.fn(), analyze: vi.fn(), find: vi.fn(), deduct: vi.fn(), refund: vi.fn(),
 }));
-vi.mock("../credits", () => ({ getUserPlan: mocks.plan }));
+vi.mock("../credits", () => ({ getUserPlan: mocks.plan, deductCreditsAmount: mocks.deduct, refundChargeByKey: mocks.refund }));
 vi.mock("./manhuaWorldTask", () => ({ createManhuaWorldTask: mocks.create, retryManhuaWorldTask: mocks.retry, getManhuaWorldTask: mocks.get, listManhuaWorldTasks: mocks.list, deleteManhuaWorldTask: mocks.remove, findExistingManhuaWorldImageTask: mocks.find }));
 vi.mock("./postProdMediaSource", () => ({ resolveRegisteredPostProdMediaSource: mocks.source }));
 vi.mock("./gcs", () => ({ signGsUriV4ReadUrl: mocks.sign }));
-vi.mock("./manhua3dTask", () => ({ createManhua3dTask: mocks.object }));
+vi.mock("./manhua3dTask", () => ({
+  createManhua3dTask: mocks.object,
+  expectedManhua3dTaskId: () => "m3d_object_probe_000000000",
+  readExistingManhua3dTask: async () => null,
+  getManhua3dTask: async () => null,
+  retryManhua3dTask: async () => null,
+  readManhua3dRetryBillingPlan: async () => null,
+}));
 vi.mock("./imageWorldAnalysis", () => ({ analyzeImageWorld: mocks.analyze }));
 import { manhuaWorldRouter } from "../routers/manhuaWorld";
 import { imageWorldRouter } from "../routers/imageWorld";
@@ -42,15 +49,19 @@ it("两种内部角色三个入口仍沿原归属和任务链，会员查询不�
   }
   expect(mocks.create).toHaveBeenCalledTimes(4); expect(mocks.retry).toHaveBeenCalledTimes(2); expect(mocks.source).toHaveBeenCalledWith({ userId: "7", source: world.sourceUri }); expect(mocks.plan).not.toHaveBeenCalled();
 });
-it("旧任务查询删除不新增会员查询，物件和分析维持原权限", async () => {
+it("旧任务查询删除不新增会员查询；物件建模 2026-12-21 起普通用户可用并扣积分，分析维持原权限", async () => {
   const caller = manhuaWorldRouter.createCaller(ctx("supervisor"));
   expect(await caller.getStatus({ taskId: task.taskId })).toEqual(task);
   expect(await caller.listMine()).toEqual([task]);
   expect(await caller.remove({ taskId: task.taskId })).toEqual({ ok: true });
   const image = imageWorldRouter.createCaller(ctx("admin"));
   await image.object({ assetRef: "object", sourceUri: world.sourceUri });
+  expect(mocks.deduct).not.toHaveBeenCalled();
+  mocks.object.mockResolvedValue({ taskId: "m3d_object_probe_000000000", status: "running" });
+  await imageWorldRouter.createCaller(ctx("user")).object({ assetRef: "object", sourceUri: world.sourceUri });
+  expect(mocks.deduct).toHaveBeenCalledWith(7, 18, "manhua3dBuild", expect.any(String), { chargeKey: "manhua3d:m3d_object_probe_000000000" });
   await imageWorldRouter.createCaller(ctx("user")).analyze({ requestId: "existing-analysis", sourceUri: world.sourceUri });
-  expect(mocks.object).toHaveBeenCalledOnce(); expect(mocks.analyze).toHaveBeenCalledOnce(); expect(mocks.plan).not.toHaveBeenCalled();
+  expect(mocks.object).toHaveBeenCalledTimes(2); expect(mocks.analyze).toHaveBeenCalledOnce(); expect(mocks.plan).not.toHaveBeenCalled();
 });
 it("匿名账号不能查准入或提交场景", async () => {
   const caller = manhuaWorldRouter.createCaller({ user: null } as TrpcContext);

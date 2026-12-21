@@ -35,6 +35,7 @@ import {
   type StageCameraKind,
   type StageCameraRig,
 } from "@shared/manhuaWorldStage";
+import { MANHUA_MODEL_HEIGHT_FALLBACK_M } from "@shared/manhuaModelHeight";
 
 export type ManhuaStageCharacter = {
   id: string;
@@ -46,6 +47,7 @@ export type ManhuaStageCharacter = {
   modelIssue?: ManhuaStageModelIssue;
   /** 舞台点（米，Z 上） */
   stagePoint: readonly [number, number];
+  /** 摆放身高（米）。调用方按模型实际尺寸给（resolveManhuaModelHeightM）；缺省才退回 1.7 米 */
   heightM?: number;
   yawDeg?: number;
 };
@@ -101,7 +103,7 @@ export function buildStageSceneConfig(world: ManhuaWorld3dAssets, characters: re
     ...(isHttps(world.colliderGlbUrl) ? { colliderUrl: world.colliderGlbUrl } : {}),
     transform: { scale: t.scale, quaternionXYZW: t.quaternionXYZW, translationStage: t.translationStage },
     characters: characters
-      .map((c) => ({ id: c.id, glbUrl: c.glbUrl, stagePoint: c.stagePoint, heightM: c.heightM && c.heightM > 0 ? c.heightM : 1.7, yawDeg: c.yawDeg ?? 0 })),
+      .map((c) => ({ id: c.id, glbUrl: c.glbUrl, stagePoint: c.stagePoint, heightM: c.heightM && c.heightM > 0 ? c.heightM : MANHUA_MODEL_HEIGHT_FALLBACK_M, yawDeg: c.yawDeg ?? 0 })),
     initialCamera,
   };
 }
