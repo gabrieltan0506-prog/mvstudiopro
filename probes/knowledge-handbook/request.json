@@ -1,7 +1,7 @@
 {
-  "id": "tripo-h35-1221a",
+  "id": "tripo-h35-gate-1221b",
   "action": "start",
-  "script": "scripts/probe-tripo-h35-1221.mts",
+  "script": "scripts/probe-tripo-h35-gate-1221.mts",
   "machine": "7812595b294778",
   "config": {},
   "collect": ["live.json"]
