@@ -1,8 +1,8 @@
 {
-  "id": "marble-sources-1221a",
+  "id": "atlas-compare-1221a",
   "action": "start",
-  "script": "scripts/probe-marble-sources-1221.mts",
+  "script": "scripts/probe-atlas-compare-1221.mts",
   "machine": "d892541f602228",
-  "config": {},
-  "collect": ["live.json", "index.json", "sources.jpg"]
+  "config": { "mode": "submit", "sourceTaskId": "mw_2828b99d6dbc0a96ab83f51e" },
+  "collect": ["live.json"]
 }
