@@ -21,7 +21,7 @@ const live = (stage: string, summary: Record<string, unknown> = {}) =>
   writeFile(join(dir, "live.json"), JSON.stringify({ at: new Date().toISOString(), stage, summary }));
 const clean = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/(https?|gs):\/\/\S+/g, "[地址]").slice(0, 240);
 
-type Item = { kind: "world"; slug: string; src: string; file: string } | { kind: "video"; input: string; path: string };
+type Item = { kind: "world"; slug: string; src: string; file: string } | { kind: "video"; input?: string; url?: string; sha256?: string; path: string };
 await assertWorkerProbeLease();
 const config = JSON.parse(await readFile(configPath, "utf8")) as { items: Item[] };
 const bucket = getGcsBucketName();
@@ -40,8 +40,16 @@ async function setTemporaryHold(objectName: string, generation: string) {
 const entries: Array<Record<string, unknown>> = [];
 try {
   for (const item of config.items) {
-    const buffer = item.kind === "world" ? (await downloadGcsObject({ gcsUri: item.src })).buffer : await readFile(join(dir, item.input));
+    let buffer: Buffer;
+    if (item.kind === "world") buffer = (await downloadGcsObject({ gcsUri: item.src })).buffer;
+    else if (item.url) {
+      if (!/^https:\/\/raw\.githubusercontent\.com\/gabrieltan0506-prog\/mvstudiopro\//.test(item.url)) throw Error("样片来源只收本仓库公开分支");
+      const res = await fetch(item.url, { signal: AbortSignal.timeout(10 * 60_000) });
+      if (!res.ok) throw Error(`样片下载失败 ${res.status}`);
+      buffer = Buffer.from(await res.arrayBuffer());
+    } else buffer = await readFile(join(dir, String(item.input)));
     const digest = sha(buffer);
+    if (item.kind === "video" && item.sha256 && item.sha256 !== digest) throw Error(`样片 sha 不符 ${item.path}`);
     const file = item.kind === "world" ? item.file : item.path.split("/").at(-1)!;
     if (!/^[a-z0-9._-]+\.(spz|mp4)$/.test(file)) throw Error("文件名须为 ASCII");
     const objectName = `${item.kind === "world" ? "site-static-worlds" : "site-static-videos"}/sha256/${digest}/${file}`;
