@@ -1,7 +1,7 @@
 {
-  "id": "export-url2-1110a",
+  "id": "marble-archive-1221a",
   "action": "start",
-  "script": "scripts/probe-knowledge-handbook-export.mts",
-  "machine": "7812595b294778",
-  "config": { "owner": 1, "documentId": "503e8872-d5fa-4b7b-96f3-f5860421e167" }
+  "script": "scripts/probe-marble-archive-1221.mts",
+  "config": {},
+  "collect": ["live.json", "audit-before.json", "transfer.json", "audit-after.json"]
 }
