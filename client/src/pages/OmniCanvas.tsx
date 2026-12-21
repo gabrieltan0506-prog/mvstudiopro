@@ -1,3 +1,4 @@
+import { manhuaSegmentClipCredits } from "@/lib/manhuaSegmentClipCredits";
 import { canUseAdvisorPrevisFor, mvShotPrevisBridgeUnavailableZh } from "@/lib/mvShotPrevisAccess";
 import { isSeedanceFiveModeVideoModel } from "@shared/manhuaSeedanceLayout";
 import { ManhuaOverseasLibraryButton, ManhuaOverseasMethodReference } from "@/components/canvas/ManhuaOverseasLibrary";
@@ -12526,7 +12527,7 @@ async function runAdvisorWriterTrial() {
                     toast.message(pilotRun ? `生成首段 ${pilotDurationSec} 秒试片` : `生成第 ${pad} 段成片`, {
                       description: pilotRun
                         ? "可选试片只提交一次，不自动重试；不会替换正式成片。"
-                        : `本次 1 段 ${canvasVideoClipCredits({ isEpisodeSegment: true, videoModel: activePilotVideoModel })} 积分；缺静帧时只补本段。`,
+                        : `本次 1 段 ${manhuaSegmentClipCredits({ blocks: blocksRef.current, episodeIndex: writerFocusEpisode, segmentIndexes: [shotIndex], videoModel: activePilotVideoModel })} 积分；缺静帧时只补本段。`,
                     });
                     setFactoryRunScope("focus");
                     ensureStudioSpawned(factoryTopic);
@@ -12873,10 +12874,12 @@ async function runAdvisorWriterTrial() {
                       toast.message("本集段成片已齐，无需补跑");
                       return;
                     }
-                    const credits = canvasVideoClipCredits({
-                      isEpisodeSegment: true,
+                    const credits = manhuaSegmentClipCredits({
+                      blocks: blocksRef.current,
+                      episodeIndex: writerFocusEpisode,
+                      segmentIndexes: plannedSegments,
                       videoModel: activePilotVideoModel,
-                    }) * plannedSegments.length;
+                    });
                     if (
                       !window.confirm(
                         `将依次生成第${writerFocusEpisode}集 ${plannedSegments.length} 段：${plannedSegments

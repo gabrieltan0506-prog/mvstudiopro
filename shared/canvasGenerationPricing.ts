@@ -216,20 +216,18 @@ export function canvasVideoResolutionsForModel(
 }
 
 /**
- * 画质选单用：在引擎可选档之上再按「是不是漫剧整集段」收窄。
- * 2.6 / 2.6 Flash 的整集段只按 720p 段价收（346 / 168），服务端也把画质钳到 720p，
- * 所以整集段选单只列 720p；自由画布单段仍列 720p / 1080p。其他引擎不变。
+ * 画质选单用：按范围取可选档。站长 2026-12-21 起 2.6 / 2.6 Flash 的漫剧整集段
+ * 也保留 1080p（段价 866 / 337），所以现在与引擎可选档一致；保留 scope 入参以便日后再分。
  */
 export function canvasVideoResolutionsForScope(
   videoModel: string | null | undefined,
   scope: { isEpisodeSegment?: boolean } = {},
 ): readonly CanvasVideoResolution[] {
-  const k = canvasVideoModelPricingKey(videoModel);
-  if (scope.isEpisodeSegment && (k === "seedance-2.6" || k === "seedance-2.6-flash")) return ["720p"];
+  void scope;
   return canvasVideoResolutionsForModel(videoModel);
 }
 
-/** 选单显示值：按同一范围钳制（整集段 2.6 / Flash 一律 720p） */
+/** 选单显示值：按同一范围钳制 */
 export function resolveCanvasVideoResolutionForScope(
   videoModel: string | null | undefined,
   raw: unknown,
@@ -358,8 +356,10 @@ const CANVAS_VIDEO_CREDITS_BY_RESOLUTION: Record<CanvasVideoResolution, number> 
  * 备用通道（WaveSpeed）官网折后价 2.6 720p $0.342/s、1080p $0.855/s；Flash $0.144 / $0.288，
  * 走备用时 2.6 毛利约降 3 个百分点，Flash 反而略升；扣费不随通道变（售价按引擎定，不按通道）。
  *
- * 漫剧分段一律按 720p 段口径收费；服务端对 2.6 / Flash 的整集段把画质钳到 720p，
- * 不让 1080p 整集段按 720p 段价出片。
+ * 漫剧分段按画质取段价（站长 2026-12-21：整集段保留 1080p）：
+ * 2.6 720p 346 / 1080p 866；Flash 720p 168 / 1080p 337；2.5 只有 720p 172。
+ * 1080p 段价 = 该引擎加长 1080p 价（30 秒段成本 2.6 ≈259.4、Flash ≈101.0 积分，毛利约 70%）。
+ * 不传画质按 720p 段价。
  */
 export type SeedanceFiveModePriceKey = "seedance-2.5" | "seedance-2.6" | "seedance-2.6-flash";
 export const SEEDANCE_FIVE_MODE_PRICES: Readonly<
@@ -368,20 +368,20 @@ export const SEEDANCE_FIVE_MODE_PRICES: Readonly<
     {
       clip: Partial<Record<CanvasVideoResolution, number>>;
       long: Partial<Record<CanvasVideoResolution, number>>;
-      episodeSegment: number;
+      episodeSegment: Partial<Record<CanvasVideoResolution, number>>;
     }
   >
 > = {
-  "seedance-2.5": { clip: { "720p": 98 }, long: { "720p": 196 }, episodeSegment: 172 },
+  "seedance-2.5": { clip: { "720p": 98 }, long: { "720p": 196 }, episodeSegment: { "720p": 172 } },
   "seedance-2.6": {
     clip: { "720p": 173, "1080p": 433 },
     long: { "720p": 346, "1080p": 866 },
-    episodeSegment: 346,
+    episodeSegment: { "720p": 346, "1080p": 866 },
   },
   "seedance-2.6-flash": {
     clip: { "720p": 84, "1080p": 168 },
     long: { "720p": 168, "1080p": 337 },
-    episodeSegment: 168,
+    episodeSegment: { "720p": 168, "1080p": 337 },
   },
 };
 
@@ -391,7 +391,7 @@ export function seedanceFiveModePriceKey(videoModel?: string | null): SeedanceFi
   return k === "seedance-2.5" || k === "seedance-2.6" || k === "seedance-2.6-flash" ? k : null;
 }
 
-/** 2.6 / 2.6 Flash（不含 2.5）判定，供漫剧整集段画质钳制用 */
+/** 2.6 / 2.6 Flash（不含 2.5）判定 */
 export function isSeedance26PricedVideoModel(videoModel?: string | null): boolean {
   const k = seedanceFiveModePriceKey(videoModel);
   return k === "seedance-2.6" || k === "seedance-2.6-flash";
@@ -418,8 +418,12 @@ export function canvasVideoClipCredits(input: CanvasVideoPricingInput): number {
   const fiveModeKey = seedanceFiveModePriceKey(input.videoModel);
   if (fiveModeKey && !(fiveModeKey === "seedance-2.5" && input.freezeSeedance25LegacyPrice)) {
     const table = SEEDANCE_FIVE_MODE_PRICES[fiveModeKey];
-    if (input.isEpisodeSegment) return table.episodeSegment;
     const res = resolveCanvasVideoResolution(input.videoModel, input.resolution);
+    if (input.isEpisodeSegment) {
+      const segPrice = table.episodeSegment[res] ?? table.episodeSegment["720p"];
+      if (segPrice == null) throw new Error(`成片引擎 ${fiveModeKey} 没有漫剧段定价`);
+      return segPrice;
+    }
     const sec = Number(input.durationSec);
     const isLong = Number.isFinite(sec) && sec > CANVAS_VIDEO_LONG_CLIP_THRESHOLD_SEC;
     const price = (isLong ? table.long : table.clip)[res];

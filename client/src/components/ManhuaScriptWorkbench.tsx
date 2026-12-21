@@ -260,6 +260,7 @@ import {
   type ManhuaSegmentCapacityMode,
 } from "@shared/manhuaSegmentCapacity";
 import { canvasVideoClipCredits } from "@shared/canvasGenerationPricing";
+import { manhuaSegmentClipCredits } from "@/lib/manhuaSegmentClipCredits";
 import {
   canManhuaBurnVideo,
   type ManhuaProductionProgress,
@@ -1184,6 +1185,9 @@ export function resolveManhuaSegmentBatchCharge(input: {
   requestedSegmentIndexes: number[];
   segments: ManhuaWorkbenchSegment[];
   videoModel?: string | null;
+  /** 传入画布块与集号时，按各段成片块已选画质取段价（2.6 / Flash 的 1080p 段） */
+  blocks?: readonly CanvasBlock[];
+  episodeIndex?: number;
 }): { segmentIndexes: number[]; credits: number } {
   const available = new Set(input.segments.map((segment) => segment.index));
   const segmentIndexes = Array.from(new Set(input.requestedSegmentIndexes))
@@ -1191,10 +1195,9 @@ export function resolveManhuaSegmentBatchCharge(input: {
     .sort((a, b) => a - b);
   return {
     segmentIndexes,
-    credits: segmentIndexes.length * canvasVideoClipCredits({
-      isEpisodeSegment: true,
-      videoModel: input.videoModel,
-    }),
+    credits: input.blocks && input.episodeIndex
+      ? manhuaSegmentClipCredits({ blocks: input.blocks, episodeIndex: input.episodeIndex, segmentIndexes, videoModel: input.videoModel })
+      : segmentIndexes.length * canvasVideoClipCredits({ isEpisodeSegment: true, videoModel: input.videoModel }),
   };
 }
 
@@ -5340,7 +5343,7 @@ clipPromptReviewOpen ? (
                 title={`当前第 ${String(activeSegNo).padStart(2, "0")} 段（含镜 ${String(activeShotNo).padStart(2, "0")}）：缺静帧则只补本段再出片`
                 }
               >
-                {`生成第 ${String(activeSegNo).padStart(2, "0")} 段成片 · ${canvasVideoClipCredits({ isEpisodeSegment: true, videoModel: episodeVideoModel })} 积分`}
+                {`生成第 ${String(activeSegNo).padStart(2, "0")} 段成片 · ${manhuaSegmentClipCredits({ blocks, episodeIndex: focusEpisode, segmentIndexes: [activeSegNo], videoModel: episodeVideoModel })} 积分`}
               </button>
           {onLayoutReadableChain ? (
             <button
@@ -5382,10 +5385,12 @@ clipPromptReviewOpen ? (
               className="rounded-lg border border-cyan-300/35 bg-cyan-500/15 px-2.5 py-1.5 text-[10px] font-semibold text-cyan-50 hover:bg-cyan-500/25 disabled:opacity-45"
               title={`依次生成已勾选段：${selectedSorted.map((n) => String(n).padStart(2, "0")).join("、")}`}
             >
-              生成所选成片 {selectedSegmentCount} 段 · {canvasVideoClipCredits({
-                isEpisodeSegment: true,
+              生成所选成片 {selectedSegmentCount} 段 · {manhuaSegmentClipCredits({
+                blocks,
+                episodeIndex: focusEpisode,
+                segmentIndexes: selectedSorted,
                 videoModel: episodeVideoModel,
-              }) * selectedSegmentCount} 积分
+              })} 积分
             </button>
           ) : null}
           {onGenerateMissingFragments && (missingFragmentIndexes.length > 0 || stillsReadyEnough) ? (
@@ -5417,10 +5422,12 @@ clipPromptReviewOpen ? (
               className="rounded-lg border border-fuchsia-300/35 bg-fuchsia-500/15 px-2.5 py-1.5 text-[10px] font-semibold text-fuchsia-50 hover:bg-fuchsia-500/25 disabled:opacity-45"
               title={"静帧与导戏单锁定后批量出片"}
             >
-              确认静帧，生成 {missingFragmentIndexes.length || segments.length} 段成片 · {canvasVideoClipCredits({
-                isEpisodeSegment: true,
+              确认静帧，生成 {missingFragmentIndexes.length || segments.length} 段成片 · {manhuaSegmentClipCredits({
+                blocks,
+                episodeIndex: focusEpisode,
+                segmentIndexes: missingFragmentIndexes.length ? missingFragmentIndexes : segments.map((s) => s.index),
                 videoModel: episodeVideoModel,
-              }) * (missingFragmentIndexes.length || segments.length)} 积分
+              })} 积分
             </button>
           ) : null}
           {!onGenerateKeyartShot && onRerunKeyartsFromReverse ? (

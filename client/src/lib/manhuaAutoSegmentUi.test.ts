@@ -1,3 +1,4 @@
+import { manhuaSegmentClipCredits } from "./manhuaSegmentClipCredits";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
@@ -121,7 +122,7 @@ describe("漫剧自动分段 UI 消费", () => {
     const handler = productionHandler(omniSource, "onGenerateMissingFragments", {
       blocks, blocksRef: { current: blocks }, getBlockEpisodeIndex: () => 1, resolveClipLocalSegmentIndex: () => 1, writerFocusEpisode: 1, activePilotVideoModel: "seedance-2.0",
       groupShotsIntoSegments, resolveShotsForEpisodeKeyarts, manhuaSegmentSelectionIdentity,
-      canvasVideoClipCredits, toast: { message: vi.fn() }, window: { confirm },
+      canvasVideoClipCredits, manhuaSegmentClipCredits, toast: { message: vi.fn() }, window: { confirm },
       setFactoryRunScope: vi.fn(), ensureStudioSpawned: vi.fn(), factoryTopic: "墨菁传", runFactory,
     });
     handler([1, 2], "旧稿");
