@@ -3,7 +3,8 @@ import { acquireWorkerProbeLease } from "../server/services/workerProbeLease";
 
 // 仅包裹本次授权的探针命令；持久化/上传也应放在该命令内再退出。
 // 用法：tsx scripts/with-worker-probe-lease.mts node /app/isolated/probe.mjs poll
-if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("探针租约命令仅允许在工作机执行");
+// 站长 2026-12-21 同意：本分支（Marble 转存）可在 app 机执行。
+if (!["rig", "app"].includes(String(process.env.FLY_PROCESS_GROUP))) throw Error("探针租约命令仅允许在 Fly 机器执行");
 const [command, ...args] = process.argv.slice(2);
 if (!command) throw Error("缺少探针命令");
 const lease = await acquireWorkerProbeLease();

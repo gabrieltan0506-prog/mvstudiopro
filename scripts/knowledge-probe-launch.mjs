@@ -10,7 +10,8 @@ for (const line of readFileSync("/proc/1/environ", "utf8").split("\0")) {
   const i = line.indexOf("=");
   if (i > 0 && !(line.slice(0, i) in env)) env[line.slice(0, i)] = line.slice(i + 1);
 }
-if (env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机启动");
+// 站长 2026-12-21 同意：本分支（Marble 转存）可在 app 机执行，因世界任务记录只在 app 机 /data。
+if (!["rig", "app"].includes(env.FLY_PROCESS_GROUP)) throw Error("只能在 Fly 机器启动");
 const out = openSync(`${dir}/run.log`, "a");
 const child = spawn(process.execPath, [`${dir}/lease.mjs`, process.execPath, `${dir}/entry.mjs`, `${dir}/config.json`, mode], { cwd: "/app", env, detached: true, stdio: ["ignore", out, out] });
 child.unref();
