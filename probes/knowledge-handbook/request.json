@@ -1,5 +1,5 @@
 {
-  "id": "atlas-compare-1221a",
+  "id": "atlas-compare-1221b",
   "action": "start",
   "script": "scripts/probe-atlas-compare-1221.mts",
   "machine": "d892541f602228",
