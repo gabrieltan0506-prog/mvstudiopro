@@ -340,6 +340,6 @@ PR1444保留草稿；两批代码dd7a18ad/be0beec1已推。固定全仓5732过/2
 
 - 開關 `MANHUA_WORLD_PROVIDER`：未設或 marble＝Marble（2027-01-08 停用）；atlas 才切。截至本條 Fly 上為 marble。
 - Atlas SPZ 為 rub（y 上、z 後），Marble 為 OpenCV；載入一律走 `shared/manhuaWorldSplatFrame.ts`，不直接用 `marbleToStageTransform`。Atlas 原點在地板高度、場景最前緣（書房真檔 ground −0.017442、scale 1），不是拍攝機位。
-- 特效舞台點數上限 50 萬→400 萬（Atlas 書房 200 萬點）。Atlas 碰撞網格不帶法線，頁面補算；rub 網格只收影不投影，Marble 出圖位元組不變。
-- 實測（本機 2 核 swiftshader，960×540、4 採樣）：特效單格 Atlas 約 6 分、Marble 約 1.5 分；慢在反射貼圖 12 面。舞台動畫 720p Atlas 每格約 30 秒以上。線上 worker 未測。
+- 特效舞台點數上限 50 萬→400 萬（Atlas 書房 200 萬點）。Atlas 碰撞網格不帶法線，頁面補算；場景網格一律只收影不投影（12-22 站長裁定 Marble 一併修：原本房間牆頂擋住主光、整片壓暗；與舊片亮度會不同）。
+- 實測（本機 2 核 swiftshader，960×540、4 採樣）：特效單格 Atlas 約 6 分、Marble 約 1.5 分；慢在反射貼圖 12 面。舞台動畫 720p Atlas 每格約 30 秒以上。線上 worker 未測。站長裁定維持 200 萬點、接受慢。
 - 未驗／未做：漫劇白模與數字人的人物、鏡頭仍以 (0,0) 為中心，在 Atlas 會貼背牆；手動上傳的 Atlas SPZ 無座標標記仍按舊口徑；戶外場景未驗。

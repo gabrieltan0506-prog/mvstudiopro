@@ -5,8 +5,6 @@ export const VFX_STAGE_MAX_GAUSSIANS = 4_000_000;
 export function buildVfxStagePage(config: {
   origin: string; width: number; height: number; fps: number;
   transform: { scale: number; quaternionXYZW: readonly number[]; translationStage: readonly number[] };
-  /** 场景网格只接收人影、不向场景投影（新世界用）：封闭房间的墙和天花板会挡掉虚拟主光，把整个画面压暗。缺省维持旧世界行为 */
-  colliderReceiveOnly?: true;
   light: { samples: number; exposure: number; keyEnergy: number; fillRatio: number };
 }) {
   const payload = JSON.stringify(config).replace(/</g, "\\u003c");
@@ -51,7 +49,7 @@ try {
  const collider=collision.scene;collider.quaternion.fromArray(C.transform.quaternionXYZW);collider.scale.setScalar(C.transform.scale);collider.position.fromArray(C.transform.translationStage);
  let colliderVertices=0;
  collider.traverse(o=>{if(o.isMesh){colliderVertices+=o.geometry.attributes.position.count;/* 新世界网格不带法线：缺法线时阴影偏移算成NaN，地面接不到人影 */if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals();
-   o.material=new THREE.ShadowMaterial({opacity:.65,depthWrite:false});o.castShadow=!C.colliderReceiveOnly;o.receiveShadow=true;o.renderOrder=100;}});
+   o.material=new THREE.ShadowMaterial({opacity:.65,depthWrite:false});/* 只接人影、不投影：封闭房间的墙和天花板会挡掉虚拟主光，把整个画面压暗 */o.castShadow=false;o.receiveShadow=true;o.renderOrder=100;}});
  if(!colliderVertices||colliderVertices>2000000)throw Error('正式场景碰撞面为空或超限');scene.add(collider);
  const sun=new THREE.DirectionalLight(0xffffff,C.light.keyEnergy/1000);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.normalBias=.01;sun.shadow.bias=-.0001;scene.add(sun,sun.target);
  const fill=new THREE.HemisphereLight(0xffffff,0x384552,C.light.keyEnergy/1000*C.light.fillRatio);scene.add(fill);

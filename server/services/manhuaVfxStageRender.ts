@@ -88,8 +88,7 @@ export async function renderVfxStageEnvironment(dir: string, input: ManhuaVfxJob
   try {
     await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
     const origin=`http://127.0.0.1:${(server.address() as {port:number}).port}`,transform=worldStageTransform(environment);
-    html=buildVfxStagePage({origin,...meta,transform:{scale:transform.scale,quaternionXYZW:transform.quaternionXYZW,translationStage:transform.translationStage},
-      ...(transform.coordinateSystem==="rub"?{colliderReceiveOnly:true as const}:{}),light:effect.world.render});
+    html=buildVfxStagePage({origin,...meta,transform:{scale:transform.scale,quaternionXYZW:transform.quaternionXYZW,translationStage:transform.translationStage},light:effect.world.render});
     browser=await puppeteer.launch({headless:true,protocolTimeout:0,executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||undefined,
       env:{PATH:process.env.PATH,LANG:"C.UTF-8",TMPDIR:dir},args:["--no-sandbox","--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
     const page=await browser.newPage();await page.setViewport({width:meta.width,height:meta.height,deviceScaleFactor:1});

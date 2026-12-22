@@ -50,12 +50,10 @@ it("反射贴图逐面等GPU完成再报进度，画完即撤掉回调；高斯�
   expect(VFX_STAGE_MAX_GAUSSIANS).toBeGreaterThanOrEqual(2_000_000);
   expect(html).toContain(`numSplats>${VFX_STAGE_MAX_GAUSSIANS}`);
 });
-it("场景网格：缺法线时补算；只有新世界改为只收影，旧世界仍投影",()=>{
+it("场景网格：缺法线时补算；新旧世界都只收影、不投影",()=>{
   const base={origin:"http://127.0.0.1:1",width:360,height:640,fps:24,
     transform:{scale:1,quaternionXYZW:[0,0,0,1],translationStage:[0,0,0]},light:{samples:16,exposure:0,keyEnergy:1000,fillRatio:.35}};
-  const legacy=buildVfxStagePage(base),rub=buildVfxStagePage({...base,colliderReceiveOnly:true});
-  expect(legacy).toContain("if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals()");
-  expect(legacy).toContain("o.castShadow=!C.colliderReceiveOnly;o.receiveShadow=true");
-  expect(legacy).not.toContain('"colliderReceiveOnly":true');
-  expect(rub).toContain('"colliderReceiveOnly":true');
+  const page=buildVfxStagePage(base);
+  expect(page).toContain("if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals()");
+  expect(page).toContain("o.castShadow=false;o.receiveShadow=true");
 });
