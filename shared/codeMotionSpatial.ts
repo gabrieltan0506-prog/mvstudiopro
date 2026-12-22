@@ -15,6 +15,8 @@ export const codeMotionSpatialAssetSchema = z
       .max(2048),
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     bytes: z.number().int().positive().max(CODE_MOTION_SPATIAL_MAX_BYTES),
+    /** 场景高斯的原始坐标系；只在 rub 世界出现，缺省即旧世界口径（既有记录逐字节不变） */
+    splatCoordinateSystem: z.literal("rub").optional(),
   })
   .strict();
 const vector = z.tuple([

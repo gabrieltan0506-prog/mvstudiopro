@@ -3,7 +3,7 @@
  * 只从白名单清单载入；拖动旋转、滚轮/双指缩放；不提供下载入口，拦截右键。
  */
 import { staticWorldEndpoint, type StaticSiteWorld } from "@shared/staticSiteWorlds";
-import { embedViewFor, megabytes, progressLabel, readAllWithProgress, resolveEmbedWorld } from "@/lib/worldEmbedCore";
+import { embedViewFor, megabytes, progressLabel, readAllWithProgress, resolveEmbedWorld, walkStep } from "@/lib/worldEmbedCore";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const stage = $<HTMLDivElement>("stage");
@@ -81,22 +81,45 @@ async function start(world: StaticSiteWorld) {
     controls.target.set(...view.target);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = view.minDistance;
-    controls.maxDistance = view.maxDistance;
-    controls.zoomSpeed = 0.8;
-    controls.rotateSpeed = 0.6;
+    controls.enableZoom = false;
+    controls.enablePan = false;
+    controls.rotateSpeed = -0.35; // 原地环顾：画面跟着手指走
+    controls.minPolarAngle = Math.PI * 0.25;
+    controls.maxPolarAngle = Math.PI * 0.75;
     controls.autoRotate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     controls.autoRotateSpeed = 0.5;
     controls.update();
 
     const coarse = window.matchMedia("(pointer: coarse)").matches;
-    hint.textContent = coarse ? "单指拖动旋转 · 双指缩放" : "拖动旋转 · 滚轮缩放 · 右键平移";
+    hint.textContent = coarse ? "单指拖动环顾 · 双指开合走动" : "拖动环顾 · 滚轮前后走动";
     hint.hidden = false;
     let interacted = false;
     controls.addEventListener("start", () => {
       controls.autoRotate = false;
       if (!interacted) { interacted = true; hint.classList.add("fade"); }
     });
+
+    const walk = (distance: number) => {
+      const [x, y, z] = walkStep(camera.position.toArray(), controls.target.toArray(), distance);
+      const step = new THREE.Vector3(x, y, z);
+      camera.position.add(step);
+      controls.target.add(step);
+      controls.autoRotate = false;
+      if (!interacted) { interacted = true; hint.classList.add("fade"); }
+    };
+    renderer.domElement.addEventListener("wheel", (e: WheelEvent) => {
+      e.preventDefault();
+      walk(Math.max(-0.4, Math.min(0.4, -e.deltaY * 0.0025)));
+    }, { passive: false });
+    let pinch = 0;
+    const spread = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    renderer.domElement.addEventListener("touchstart", (e: TouchEvent) => { pinch = e.touches.length === 2 ? spread(e) : 0; }, { passive: true });
+    renderer.domElement.addEventListener("touchmove", (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !pinch) return;
+      const now = spread(e);
+      walk((now - pinch) * 0.01);
+      pinch = now;
+    }, { passive: true });
 
     const resize = () => {
       const w = stage.clientWidth || window.innerWidth;
@@ -132,14 +155,10 @@ function boot() {
   if (world.poster) stage.style.backgroundImage = `url("${world.poster}")`;
   if (!hasWebGL2()) { fail("此设备暂时无法显示 3D 场景，请换用电脑或其他浏览器", false); return; }
   retryBtn.onclick = () => void start(world);
-  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (conn?.saveData) {
-    gateText.textContent = `点击载入可旋转的 3D 场景（约 ${megabytes(world.bytes)}）`;
-    $<HTMLButtonElement>("gate-btn").onclick = () => void start(world);
-    show(gate);
-    return;
-  }
-  void start(world);
+  // 一个场景约 30 MB，一篇文章会放好几个：一律点了才载入，不替读者花流量。
+  gateText.textContent = `点击载入可旋转的 3D 场景（约 ${megabytes(world.bytes)}）`;
+  $<HTMLButtonElement>("gate-btn").onclick = () => void start(world);
+  show(gate);
 }
 
 boot();

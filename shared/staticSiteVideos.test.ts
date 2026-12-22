@@ -46,11 +46,12 @@ it('回源200但版本不匹配仍必须阻断发布', async () => {
   await expect(verifyVideoOrigin(asset)).rejects.toThrow('回源未就绪');
 });
 
-it('保留三片与退役25片清单覆盖全部静态视频，输出只保留允许发布项', async () => {
+it('保留五片与退役25片清单覆盖全部静态视频，输出只保留允许发布项', async () => {
   const { assertVideoInventory } = await import('../scripts/vite-static-site-video-offload');
   const retired = (await import('./staticSiteVideoRetired.json')).default;
   expect(staticVideoReceipt.assets.map(a => a.path).sort()).toEqual([
-    '/home-assets/digital-human-talk-20261020.mp4', '/home-assets/mojing-episode-01-20261007.mp4', '/home-assets/warship-2k-1.2x.mp4',
+    '/home-assets/digital-human-talk-20261020.mp4', '/home-assets/happywan-demo-20261221.mp4', '/home-assets/mojing-episode-01-20261007.mp4',
+    '/home-assets/seedance26-demo-20261221.mp4', '/home-assets/warship-2k-1.2x.mp4',
   ]);
   expect(retired.assets).toHaveLength(25);
   await assertVideoInventory(path.resolve('client/public'), [...staticVideoReceipt.assets, ...retired.assets]);
@@ -72,7 +73,7 @@ it('退役片不再出现在博客展示或代理路由，用户工具入口保�
   const retired = (await import('./staticSiteVideoRetired.json')).default;
   const vercel = JSON.parse(await fs.readFile('vercel.json','utf8'));
   const routes = vercel.rewrites.filter((r: {destination:string}) => r.destination.includes('/api/static-site-video/'));
-  expect(routes).toHaveLength(3);
+  expect(routes).toHaveLength(5);
   for (const row of retired.assets) expect(routes.some((r: {source:string}) => r.source === row.path)).toBe(false);
   for (const name of await fs.readdir('content/blog')) {
     if (!name.endsWith('.md')) continue;
@@ -86,7 +87,7 @@ it('后端已就绪直接放行，不固定等满窗口', async () => {
   vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']});
   const check = vi.fn(async () => {});
   await waitForVideoOrigins(staticVideoReceipt.assets, undefined, {check});
-  expect(check).toHaveBeenCalledTimes(3); expect(vi.getTimerCount()).toBe(0);
+  expect(check).toHaveBeenCalledTimes(5); expect(vi.getTimerCount()).toBe(0);
 });
 it('首次迁移旧SPA返回200，五分钟后全部真实元数据就绪才能通过', async () => {
   vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']}); const start=Date.now();
@@ -102,7 +103,7 @@ it('首次迁移旧SPA返回200，五分钟后全部真实元数据就绪才能�
   await vi.advanceTimersByTimeAsync(60_000); await done; expect(finished).toBe(true);
   expect(vi.getTimerCount()).toBe(0);
 });
-it('同轮验证全部三片，不能拿过期成功结果拼凑通过', async () => {
+it('同轮验证全部五片，不能拿过期成功结果拼凑通过', async () => {
   vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']}); let round=0;
   const check=vi.fn(async (a: typeof staticVideoReceipt.assets[number])=>{
     if(a===staticVideoReceipt.assets[0]) round++;
@@ -110,7 +111,7 @@ it('同轮验证全部三片，不能拿过期成功结果拼凑通过', async (
   });
   let finished=false;const done=waitForVideoOrigins(staticVideoReceipt.assets,undefined,{check,intervalMs:10,log:()=>{}}).then(()=>{finished=true});
   await vi.advanceTimersByTimeAsync(10);expect(finished).toBe(false);
-  await vi.advanceTimersByTimeAsync(10);await done;expect(round).toBe(3);expect(check).toHaveBeenCalledTimes(9);
+  await vi.advanceTimersByTimeAsync(10);await done;expect(round).toBe(3);expect(check).toHaveBeenCalledTimes(15);
 });
 it('持续版本错误到期失败，不能删除任何源或输出', async () => {
   const f=await fixture();vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']});
@@ -131,7 +132,7 @@ it('挂起请求受全局截止保护并取消，不在每片上重置窗口', a
     signals.push(signal!);await new Promise<void>((_resolve,reject)=>signal!.addEventListener('abort',()=>reject(Error('aborted')),{once:true}));
   },log:()=>{}});
   const rejected=expect(waiting).rejects.toThrow('等待超时');await vi.advanceTimersByTimeAsync(25);await rejected;
-  expect(signals).toHaveLength(3);expect(signals.every(s=>s.aborted)).toBe(true);expect(vi.getTimerCount()).toBe(0);
+  expect(signals).toHaveLength(5);expect(signals.every(s=>s.aborted)).toBe(true);expect(vi.getTimerCount()).toBe(0);
 });
 it('网络错误和404恢复后可继续，外层检查时限覆盖媒体等待与构建', async () => {
   vi.useFakeTimers({toFake:['setTimeout','clearTimeout','Date']});let calls=0;

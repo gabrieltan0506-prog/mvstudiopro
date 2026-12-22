@@ -1,12 +1,13 @@
 /**
  * 2026-12-21：Atlas 世界不给 Marble 的 metric_scale_factor / ground_plane_offset，这里从 splats2Mesh 网格 GLB 推算，
- * 输出与 Marble 同口径，下游（代码动画空间 adopt、VFX 舞台、shared/manhuaWorldStage 的 marbleToStageTransform）不用改。
+ * 输出与 Marble 同口径，下游经 shared/manhuaWorldSplatFrame 的 splatToStageTransform 按坐标系套用。
  *
  * 口径（对照 shared/manhuaWorldStage.ts）：
  *   - Marble：raw 是 OpenCV（Y 向下），先乘 metric_scale_factor 变米，再减 ground_plane_offset，地面到 0：y' = s·y_cv − g。
- *     所以 g = s · y_cv(地面)；相机在原点、地面在脚下时 g ≈ +相机高度（例：1.6）。
+ *     所以 g = s · y_cv(地面)；Marble 原点是采集机位，g ≈ +相机高度（例：1.6）。
  *   - Atlas 坐标系 `rub`（右、上、后），网格是 glTF（Y 向上）：y_cv = −y_up，于是 g = −s · y_up(地面)。
- *   - 前端载入 Atlas SPZ 时要先把 rub 翻成 OpenCV（Y、Z 取反）再走 marbleToStageTransform，这一步不在本文件。
+ *     Atlas 世界原点落在「地板高度、场景最前缘」，不是首帧相机位置（2026-12-22 真档实测 g ≈ −0.017），g 接近 0 是正常值。
+ *   - 前端载入 Atlas SPZ 时要先把 rub 翻成 OpenCV（Y、Z 取反）再走 marbleToStageTransform（splatToStageTransform 已含），这一步不在本文件。
  *
  * 推算方法：
  *   1. 读 GLB 二进制顶点（支持 KHR_mesh_quantization：BYTE/UBYTE/SHORT/USHORT，可 normalized；byteStride；
@@ -14,9 +15,10 @@
  *   2. 地面：取法线接近竖直（与 Y 轴夹角 ≤ 15°）的三角形，按面积做 Y 高度直方图（3 格平滑）；在高度范围下半段里
  *      取面积最大的峰，再用峰附近 ±1.5 格三角形的面积加权平均 Y 精修。水平面积太少（< 1%）时退回
  *      面积加权的第 2 百分位顶点高度。
- *   3. 尺度：Atlas 深度是「世界单位」，按约等于米处理，基准 s = 1；拿「首帧相机在原点」量相机离地高度 h 做合理性检查：
- *      h 在 [0.2, 30] 世界单位就保持 1；超出时按 1.6 m 典型机位高度换算 s = 1.6 / h；相机不在地面上方
- *      （原点不在场景水平范围内或 h ≤ 0）时退回用场景对角线检查（[1, 1000] 保持 1，否则缩到 30 m）。最后夹到 [0.01, 20]。
+ *   3. 尺度：Atlas 深度是「世界单位」，按约等于米处理，基准 s = 1；只用场景对角线检查：[1, 1000] 保持 1，
+ *      否则缩到 30 m。最后夹到 [0.01, 20]。
+ *      原点离地高度 h 只当诊断值回报，不参与换算：原点就在地板附近，h 是接近 0 的正负噪声，
+ *      拿它除 1.6 m 会把整个场景放大到上限 20 倍。
  *   4. boundsM：按顶点所属三角形面积加权的 0.5%–99.5% 分位包围盒（去掉飞点碎片）乘 s，按 glTF 轴（x 右、y 上、z 后）。
  */
 import { readFile, stat } from "node:fs/promises";
@@ -27,9 +29,9 @@ export type AtlasWorldScaleAnalysis = AtlasWorldScale & {
   /** 网格坐标（Y 向上，世界单位）里的地面高度 */
   groundYWorld: number;
   groundMethod: "horizontal_histogram" | "vertex_percentile";
-  scaleMethod: "unit" | "camera_height" | "extent";
-  /** 首帧相机（原点）离地高度，世界单位；原点不在场景上方时为 null */
-  cameraHeightWorld: number | null;
+  scaleMethod: "unit" | "extent";
+  /** 世界原点离地高度（世界单位，原点低于地面时为负）；仅供诊断，不参与尺度推算 */
+  originHeightWorld: number;
   vertexCount: number;
   triangleCount: number;
 };
@@ -38,8 +40,6 @@ export const ATLAS_WORLD_SCALE_LIMITS = {
   minScale: 0.01,
   maxScale: 20,
   maxGroundOffsetM: 100,
-  typicalCameraHeightM: 1.6,
-  cameraHeightRange: [0.2, 30] as const,
   extentRange: [1, 1000] as const,
   fallbackExtentM: 30,
   maxGlbBytes: 512 * 1024 * 1024,
@@ -345,22 +345,12 @@ export function analyzeWorldScaleFromGlb(bytes: Uint8Array): AtlasWorldScaleAnal
   const hi = [0, 1, 2].map(axis => weightedQuantile(axisValues(geometry.positions, axis), weights, 0.995));
   const { groundY, method: groundMethod } = estimateGround(geometry, lo[1]!, hi[1]!);
 
-  // 首帧相机在原点（images2PosedRGBD canonicalizeToFirstFrame）；原点要在场景水平范围内才拿来量机位高度
-  const originAbove = lo[0]! <= 0 && hi[0]! >= 0 && lo[2]! <= 0 && hi[2]! >= 0;
-  const cameraHeightWorld = originAbove && -groundY > 0 ? -groundY : null;
   let scale = 1;
   let scaleMethod: AtlasWorldScaleAnalysis["scaleMethod"] = "unit";
-  if (cameraHeightWorld !== null) {
-    if (cameraHeightWorld < L.cameraHeightRange[0] || cameraHeightWorld > L.cameraHeightRange[1]) {
-      scale = L.typicalCameraHeightM / cameraHeightWorld;
-      scaleMethod = "camera_height";
-    }
-  } else {
-    const diagonal = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
-    if (diagonal > 0 && (diagonal < L.extentRange[0] || diagonal > L.extentRange[1])) {
-      scale = L.fallbackExtentM / diagonal;
-      scaleMethod = "extent";
-    }
+  const diagonal = Math.hypot(hi[0]! - lo[0]!, hi[1]! - lo[1]!, hi[2]! - lo[2]!);
+  if (diagonal > 0 && (diagonal < L.extentRange[0] || diagonal > L.extentRange[1])) {
+    scale = L.fallbackExtentM / diagonal;
+    scaleMethod = "extent";
   }
   scale = round(clamp(scale, L.minScale, L.maxScale), 6);
   const groundOffsetM = round(clamp(-scale * groundY, -L.maxGroundOffsetM, L.maxGroundOffsetM), 6);
@@ -376,7 +366,7 @@ export function analyzeWorldScaleFromGlb(bytes: Uint8Array): AtlasWorldScaleAnal
     groundYWorld: round(groundY, 6),
     groundMethod,
     scaleMethod,
-    cameraHeightWorld: cameraHeightWorld === null ? null : round(cameraHeightWorld, 6),
+    originHeightWorld: round(-groundY, 6),
     vertexCount: geometry.vertexCount,
     triangleCount: geometry.triangleCount,
   };

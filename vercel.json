@@ -52,6 +52,14 @@
       "destination": "https://mvstudiopro.fly.dev/api/static-site-video/fb8ecd6c921bb06d72c41f000a185643f3368beea27a988b34af01f1c004067e"
     },
     {
+      "source": "/home-assets/seedance26-demo-20261221.mp4",
+      "destination": "https://mvstudiopro.fly.dev/api/static-site-video/b3a5517d4c6d6a9f8c66246fc28eb205598be084e2617bc33ea7d82e65a73095"
+    },
+    {
+      "source": "/home-assets/happywan-demo-20261221.mp4",
+      "destination": "https://mvstudiopro.fly.dev/api/static-site-video/de82504fdc7aeb915c51452c79046dcafdf0479413cf999fc2344cdebaf2beed"
+    },
+    {
       "source": "/api/oauth/callback",
       "destination": "https://mvstudiopro.fly.dev/api/oauth/callback"
     },

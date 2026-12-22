@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { gcsTransferUrl } from "@/lib/gcsTransfer";
 import { CodeMotionSpatialGenerator } from "./CodeMotionSpatialGenerator";
 import { ManhuaWorldStagePreview } from "@/components/canvas/ManhuaWorldStagePreview";
+import { defaultActorStageY } from "@shared/manhuaWorldSplatFrame";
 import { resolveManhuaModelHeightM } from "@shared/manhuaModelHeight";
 import type { CodeMotionAudioSource } from "@shared/codeMotionAudio";
 import type { CodeMotionProject } from "@shared/codeMotion";
@@ -166,7 +167,7 @@ export default function CodeMotionSpatialProduction({
               {
                 id: crypto.randomUUID(),
                 assetId: asset.id,
-                stagePoint: [0, 0] as [number, number],
+                stagePoint: [0, actorStageY] as [number, number],
                 heightM: 1.7,
                 yawDeg: 0,
               },
@@ -174,6 +175,10 @@ export default function CodeMotionSpatialProduction({
       );
     setMessage("已归档已有三维文件，没有购买或生成新资产。");
   }
+  // 新摆人物的默认前后位置跟着所选场景走：旧场景仍是 0
+  const actorStageY = defaultActorStageY(
+    spatial.assets.find(a => a.id === worldId)?.splatCoordinateSystem
+  );
   const world = previews.data?.assets.find(
     a => a.id === worldId && a.kind === "spz"
   );
@@ -239,7 +244,13 @@ export default function CodeMotionSpatialProduction({
             value.actorIds.map((assetId, i) => ({
               id: crypto.randomUUID(),
               assetId,
-              stagePoint: [(i - (value.actorIds.length - 1) / 2) * 1.25, 0],
+              stagePoint: [
+                (i - (value.actorIds.length - 1) / 2) * 1.25,
+                defaultActorStageY(
+                  value.assets.find(a => a.id === value.worldId)
+                    ?.splatCoordinateSystem
+                ),
+              ],
               // 2026-12-21：按模型实际尺寸摆人；旧模型无量测高度才 1.7 米
               heightM: resolveManhuaModelHeightM(value.actorHeightsM?.[i]),
               yawDeg: 0,
@@ -320,7 +331,7 @@ export default function CodeMotionSpatialProduction({
                   {
                     id: crypto.randomUUID(),
                     assetId,
-                    stagePoint: [0, 0] as [number, number],
+                    stagePoint: [0, actorStageY] as [number, number],
                     heightM: 1.7,
                     yawDeg: 0,
                   },
@@ -476,6 +487,9 @@ export default function CodeMotionSpatialProduction({
               spz500kUrl: world.url,
               metricScaleFactor: scale,
               groundPlaneOffset: ground,
+              ...(world.splatCoordinateSystem
+                ? { splatCoordinateSystem: world.splatCoordinateSystem }
+                : {}),
             }}
             characters={characters.filter((a): a is NonNullable<typeof a> =>
               Boolean(a)

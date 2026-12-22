@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { resolveSplatCoordinateSystem, rubToOpenCv, splatToStageTransform } from "./manhuaWorldSplatFrame";
-import { buildStageSceneConfig } from "@/components/canvas/ManhuaWorldStagePreview";
+import { defaultActorStageY, worldStageTransform } from "@shared/manhuaWorldSplatFrame";
+import { marbleToStageTransform } from "@shared/manhuaWorldStage";
+import { buildStageSceneConfig, stageCameraRigs } from "@/components/canvas/ManhuaWorldStagePreview";
 
 type V = [number, number, number];
 /** 舞台运行时口径：stage = T + R(q)·(s·p) */
@@ -57,5 +59,30 @@ describe("manhuaWorldSplatFrame", () => {
     expect(rub!.transform.quaternionXYZW[0]).toBeCloseTo(Math.sin(half), 9);
     const viaField = buildStageSceneConfig({ ...world, splatCoordinateSystem: "rub" } as never, [], cam, "r1");
     expect(viaField!.transform.quaternionXYZW).toEqual(rub!.transform.quaternionXYZW);
+  });
+
+  it("旧世界的变换与 marbleToStageTransform 逐字节一致（服务端渲染改走统一入口后输出不变）", () => {
+    const assets = { metricScaleFactor: 1.767553448677063, groundPlaneOffset: 1.0018951892852783 };
+    const old = marbleToStageTransform(assets), now = worldStageTransform({ assets, model: "marble-1.1" });
+    const pick = (t: { scale: number; quaternionXYZW: readonly number[]; translationStage: readonly number[] }) =>
+      JSON.stringify([t.scale, t.quaternionXYZW, t.translationStage]);
+    expect(pick(now)).toBe(pick(old));
+    expect(worldStageTransform({ assets, model: "atlas-draft" }).coordinateSystem).toBe("rub");
+  });
+
+  it("rub 世界：空场景机位在人眼高度、场景内；有人物时全景收进前缘之内；旧世界机位不变", () => {
+    const world = { metricScaleFactor: 1, groundPlaneOffset: -0.017442 };
+    const rub = { ...world, splatCoordinateSystem: "rub" as const };
+    const actor = (y: number) => [{ id: "a", labelZh: "甲", glbUrl: "", stagePoint: [0, y] as [number, number] }];
+    expect(stageCameraRigs([], undefined, rub).establish).toMatchObject({ position: [0, 1.2, 1.3], target: [0, 4.2, 1.2] });
+    expect(stageCameraRigs([], undefined, world, "rub").establish.position).toEqual([0, 1.2, 1.3]);
+    expect(stageCameraRigs([], undefined, world).establish.position).toEqual([0, 0, -0.017442]);
+    const placed = stageCameraRigs(actor(defaultActorStageY("rub")), undefined, rub).establish;
+    expect(placed.position[1]).toBeGreaterThan(0);
+    expect(placed.target[1]).toBeGreaterThan(placed.position[1]);
+    // 场景够深：沿用原全景；贴着前缘：没有可退空间，也沿用
+    expect(stageCameraRigs(actor(9), undefined, rub)).toEqual(stageCameraRigs(actor(9), undefined, world));
+    expect(stageCameraRigs(actor(0), undefined, rub)).toEqual(stageCameraRigs(actor(0), undefined, world));
+    expect(defaultActorStageY(undefined)).toBe(0);
   });
 });

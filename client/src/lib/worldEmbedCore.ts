@@ -2,7 +2,6 @@
  * Blog 内嵌 3D 世界页的纯逻辑（可测）：网址 → 白名单世界、初始机位、带进度整档读取。
  * 舞台坐标为 Z 轴朝上（与漫剧舞台一致）；Marble=OpenCV、Atlas=rub，经 splatToStageTransform 统一到舞台。
  */
-import { marbleToStageTransform } from "@shared/manhuaWorldStage";
 import {
   STATIC_WORLD_SLUG_RE, findStaticWorldBySlug, staticWorldReceipt, type StaticSiteWorld,
 } from "@shared/staticSiteWorlds";
@@ -26,21 +25,33 @@ export type EmbedView = {
   transform: SplatStageTransform;
   camera: Vec3;
   target: Vec3;
-  minDistance: number;
-  maxDistance: number;
 };
 
-/** 机位：站在拍摄原点略后方，看向前方 2 米处；绕该点旋转（米制，已含 metricScaleFactor）。 */
+/**
+ * 开场机位（米，舞台坐标 Z 朝上、+Y 朝场景内）：站在场景里、人眼高度，原地环顾。
+ * - 不用「拍摄原点高度」：Atlas 的原点落在地板、贴着场景最前缘，照原点摆会贴地并撞进背面残影。
+ * - 不绕远处的点公转：室内场景一转就会穿进墙里。目标点放在眼前几厘米，等于原地转头；走动另由 walkStep 处理。
+ */
 export function embedViewFor(world: Pick<StaticSiteWorld, "metricScaleFactor" | "groundPlaneOffset" | "splatCoordinateSystem">): EmbedView {
-  const transform = splatToStageTransform(world, world.splatCoordinateSystem);
-  // 两种坐标系在 transform 内都已先统一到 OpenCV，因此方向以 OpenCV（z 前、y 下）计算。
-  const cv = marbleToStageTransform(world);
-  const origin = cv.toStage([0, 0, 0]);
-  const ahead = cv.toStage([0, 0, 1]);
-  const len = Math.hypot(ahead[0] - origin[0], ahead[1] - origin[1], ahead[2] - origin[2]) || 1;
-  const fwd: Vec3 = [(ahead[0] - origin[0]) / len, (ahead[1] - origin[1]) / len, (ahead[2] - origin[2]) / len];
-  const at = (d: number): Vec3 => [origin[0] + fwd[0] * d, origin[1] + fwd[1] * d, origin[2] + fwd[2] * d];
-  return { transform, camera: at(-0.4), target: at(2), minDistance: 0.2, maxDistance: 10 };
+  const camera: Vec3 = [0, 1.8, 1.35];
+  return { transform: splatToStageTransform(world, world.splatCoordinateSystem), camera, target: [0, 1.8 + LOOK_RADIUS_M, 1.345] };
+}
+
+export const LOOK_RADIUS_M = 0.05;
+/** 走动范围（米）：限制在房间中段，避免走进墙或模型没补出来的地方 */
+export const WALK_BOUNDS = { x: [-2, 2], y: [1, 5.5] } as const;
+
+/** 沿水平视线走 distance 米（负数后退），高度不变，出界就停在边上。返回相机要加的位移。 */
+export function walkStep(camera: Vec3, target: Vec3, distance: number): Vec3 {
+  const dx = target[0] - camera[0], dy = target[1] - camera[1];
+  const len = Math.hypot(dx, dy);
+  if (!(len > 1e-9) || !Number.isFinite(distance)) return [0, 0, 0];
+  const to = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
+  return [
+    to(camera[0] + (dx / len) * distance, WALK_BOUNDS.x) - camera[0],
+    to(camera[1] + (dy / len) * distance, WALK_BOUNDS.y) - camera[1],
+    0,
+  ];
 }
 
 /** 整档读取并回报进度；字节数必须与清单一致，否则视为失败（不渲染残档）。 */

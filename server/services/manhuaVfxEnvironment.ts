@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { manhuaVfxJobSchema, type ManhuaVfxJob } from "../../shared/manhuaVfx";
 import { manhuaVfxEnvironmentSchema, type ManhuaVfxEnvironment } from "../../shared/manhuaVfxEnvironment";
+import { resolveSplatCoordinateSystem } from "../../shared/manhuaWorldSplatFrame";
 import { getManhuaWorldTask } from "./manhuaWorldTask";
 import { getGcsBucketName } from "./gcs";
 import { readArtMotionArchive, writeArtMotionArchive } from "./artMotionArchive";
@@ -17,6 +18,8 @@ export const vfxEnvironmentSourceSchema = z.object({
   taskId: z.string(), sceneRef: z.string(), sourceVersion: z.string(), status: z.literal("succeeded"),
   assets: z.object({ spz500kGcsUri: z.string(), colliderGlbGcsUri: z.string(),
     metricScaleFactor: z.number().finite().positive(), groundPlaneOffset: z.number().finite(),
+    // 只在 rub 世界出现；旧世界不写，既有快照与摘要逐字节不变
+    splatCoordinateSystem: z.literal("rub").optional(),
   }).strict(),
 }).strict();
 export type VfxEnvironmentSource = z.infer<typeof vfxEnvironmentSourceSchema>;
@@ -36,7 +39,8 @@ export async function resolveVfxEnvironment(userId: string, raw: unknown,
   const assets = world.assets;
   return checkSource({ taskId: world.taskId, sceneRef: world.sceneRef, sourceVersion: world.sourceVersion, status: world.status,
     assets: assets && { spz500kGcsUri: assets.spz500kGcsUri, colliderGlbGcsUri: assets.colliderGlbGcsUri,
-      metricScaleFactor: assets.metricScaleFactor, groundPlaneOffset: assets.groundPlaneOffset } }, binding, userId, deps.bucket());
+      metricScaleFactor: assets.metricScaleFactor, groundPlaneOffset: assets.groundPlaneOffset,
+      ...(resolveSplatCoordinateSystem({ assets, model: world.model }) === "rub" ? { splatCoordinateSystem: "rub" } : {}) } }, binding, userId, deps.bucket());
 }
 const envelope = z.object({ version: z.literal(1), userId: z.string(), requestId: z.string().uuid(), effectId: z.string(),
   inputSha256: z.string(), sourceSha256: z.string(), source: vfxEnvironmentSourceSchema }).strict();

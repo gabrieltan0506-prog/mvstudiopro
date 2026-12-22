@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少 · MV Studio Pro</title>
+<meta name="description" content="用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。">
+<meta name="keywords" content="World Labs Atlas,Marble,世界模型,图生3D场景,3D高斯,Gaussian Splatting,Marble停服,Atlas和Marble区别,AI漫剧场景">
+<link rel="canonical" href="https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="MV Studio Pro">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene">
+<meta property="og:title" content="World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少 · MV Studio Pro">
+<meta property="og:description" content="用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。">
+<meta property="og:image" content="https://www.mvstudiopro.com/blog-assets/atlas-vs-marble-3d-world/overview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少 · MV Studio Pro">
+<meta name="twitter:description" content="用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。">
+<meta name="twitter:image" content="https://www.mvstudiopro.com/blog-assets/atlas-vs-marble-3d-world/overview.jpg">
+<link rel="icon" type="image/svg+xml" href="/pwa-icon.svg">
+<link rel="alternate" type="application/rss+xml" title="MV Studio Pro 博客" href="https://www.mvstudiopro.com/blog/rss.xml">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg0: #141a22;
+    --bg1: #1a2430;
+    --surface: #1e2834;
+    --surface-2: #243041;
+    --line: #2c3848;
+    --text: #e8edf2;
+    --muted: #93a0b0;
+    --soft: #b7c2cf;
+    --accent: #6ec8ff;
+    --accent-soft: rgba(110, 200, 255, 0.14);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; color: var(--text);
+    font: 16px/1.85 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background-color: var(--bg0);
+    background-image:
+      radial-gradient(1200px 520px at 12% -8%, rgba(78, 140, 180, 0.22), transparent 60%),
+      radial-gradient(900px 480px at 92% 8%, rgba(56, 110, 150, 0.16), transparent 55%),
+      linear-gradient(180deg, var(--bg1) 0%, var(--bg0) 42%, #121820 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 40px 22px 96px; }
+  nav.top { font-size: 13px; color: var(--muted); margin-bottom: 32px; }
+  nav.top a { color: var(--accent); text-decoration: none; }
+  nav.top a:hover { text-decoration: underline; }
+  h1 { font-size: 30px; line-height: 1.35; margin: 0 0 12px; letter-spacing: -.01em; color: #f4f7fa; }
+  h2 { font-size: 21px; margin: 44px 0 14px; padding-top: 8px; border-top: 1px solid var(--line); color: #f1f5f8; }
+  h3 { font-size: 17px; margin: 28px 0 10px; color: #edf2f6; }
+  .meta { font-size: 13px; color: var(--muted); margin-bottom: 36px; }
+  p { margin: 0 0 18px; }
+  ul, ol { margin: 0 0 18px; padding-left: 24px; }
+  li { margin: 6px 0; }
+  strong { color: #fff; }
+  a { color: var(--accent); }
+  blockquote {
+    margin: 0 0 22px; padding: 12px 18px; border-left: 3px solid var(--accent);
+    background: var(--accent-soft); color: var(--soft); font-size: 15px;
+    border-radius: 0 8px 8px 0;
+  }
+  blockquote p { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 24px; font-size: 14.5px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: #fff; background: var(--surface); font-weight: 600; }
+  code {
+    background: var(--surface-2); padding: 2px 6px; border-radius: 4px;
+    font: 13.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  pre {
+    background: var(--surface); padding: 16px 18px; border-radius: 8px; overflow-x: auto;
+    margin: 0 0 22px; border: 1px solid var(--line);
+  }
+  pre code { background: none; padding: 0; }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
+  em { color: var(--soft); }
+
+  /* 图片与视频：不加 max-width 的话，一张成片截图就能把版面撑破 */
+  img, video { max-width: 100%; height: auto; display: block;
+               border-radius: 8px; border: 1px solid var(--line); margin: 0 0 8px; }
+  /* 自有样片：尽量藏下载按钮（非 DRM，只挡控件一键另存） */
+  video::-webkit-media-controls-download-button { display: none !important; }
+  video::-internal-media-controls-download-button { display: none !important; }
+  figure { margin: 24px 0; }
+  figure img, figure video { margin-bottom: 8px; }
+  figcaption { font-size: 13px; color: var(--muted); text-align: center; }
+  /* B 站 / YouTube 等外链视频：按 16:9 自适应，手机上也不会溢出 */
+  .video-embed { position: relative; padding-bottom: 56.25%; height: 0;
+                 margin: 24px 0; border-radius: 8px; overflow: hidden;
+                 border: 1px solid var(--line); }
+  .video-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+  /* 可旋转 3D 世界：桌面 16:9；手机加高，手指拖动更好操作 */
+  .world-embed { position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 24px 0 8px;
+                 border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0b1018; }
+  .world-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  @media (max-width: 640px) { .world-embed { aspect-ratio: 4 / 5; max-height: 78vh; } }
+  .world-embed + figcaption, figure .world-embed + figcaption { margin-top: 4px; }
+
+  footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
+           font-size: 13px; color: var(--muted); }
+  footer a { margin-right: 16px; }
+  .cards { display: grid; gap: 14px; margin: 28px 0 0; }
+  .card { display: block; padding: 18px 20px; background: var(--surface);
+          border: 1px solid var(--line);
+          border-radius: 10px; text-decoration: none; color: inherit; }
+  .card:hover { border-color: rgba(110, 200, 255, 0.45); background: var(--surface-2); }
+  .card h2 { margin: 0 0 8px; font-size: 18px; border: 0; padding: 0; color: #fff; }
+  .card p { margin: 0; font-size: 14px; color: var(--soft); }
+  .card .meta { margin: 10px 0 0; font-size: 12px; }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      "headline": "World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少",
+      "description": "用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。",
+      "datePublished": "2026-12-22",
+      "dateModified": "2026-12-22",
+      "inLanguage": "zh-CN",
+      "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": "https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene"
+      },
+      "author": {
+        "@type": "Organization",
+        "name": "MV Studio Pro",
+        "url": "https://www.mvstudiopro.com"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "MV Studio Pro",
+        "url": "https://www.mvstudiopro.com",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://www.mvstudiopro.com/pwa-icon-512.png"
+        }
+      },
+      "keywords": "World Labs Atlas,Marble,世界模型,图生3D场景,3D高斯,Gaussian Splatting,Marble停服,Atlas和Marble区别,AI漫剧场景",
+      "image": "https://www.mvstudiopro.com/blog-assets/atlas-vs-marble-3d-world/overview.jpg"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "首页",
+          "item": "https://www.mvstudiopro.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "文章",
+          "item": "https://www.mvstudiopro.com/blog/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少",
+          "item": "https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<nav class="top"><a href="/">首页</a> › <a href="/blog/">文章</a></nav>
+<article>
+<h1>World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少</h1>
+<p class="meta">2026-12-22 · 约 7 分钟</p>
+<blockquote>
+<p>先说结论：<strong>原图里看得见的地方，Atlas 赢得很明显</strong>，台灯、绿植、二楼栏杆都还在，凑近看也不糊。<strong>原图里看不见的地方，Marble 反而更干净</strong>，转身有完整的房间。代价是 Atlas 慢得多，这一单跑了约 20 分钟。</p>
+</blockquote>
+<p>Marble 要停了。<a href="https://radiancefields.com/world-labs-will-discontinue-marble-on-january-8-2027">2027 年 1 月 8 日起</a>，Marble 和它的 API 都不能再用，官方让大家改用 Atlas（新一代世界模型）。我们的漫剧场景一直用 Marble 搭，换之前得先弄清楚一件事：换过去，画面到底是变好还是变差？</p>
+<p>所以拿一个 10 月份用 Marble 建好的书房，把<strong>当时那张原图</strong>原封不动交给 Atlas，再建一次。</p>
+<h2>原图长这样</h2>
+<p><img src="/blog-assets/atlas-vs-marble-3d-world/source.jpg" alt="书房参考图：左侧高窗、整面书架、书桌、黄铜台灯和绿色椅子" oncontextmenu="return false" draggable="false"></p>
+<p>选它是因为难：整面书架全是小物件，木地板有光影，桌椅有前后遮挡。哪里糊了、哪里编了，一眼能看出来。</p>
+<h2>先自己转转看</h2>
+<p>点一下载入，拖动环顾四周，滚轮（手机双指开合）往前走。每个约 30 MB，手机上建议连 Wi-Fi。</p>
+<p><strong>Marble</strong></p>
+<div class="world-embed"><iframe src="/embed/world/marble-study-full-1018" title="Marble 生成的书房，可旋转 3D 场景" loading="lazy" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><p><strong>Atlas（新一代世界模型）</strong></p>
+<div class="world-embed"><iframe src="/embed/world/atlas-study-1221" title="Atlas 生成的书房，可旋转 3D 场景" loading="lazy" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div><h2>正面看：Atlas 更像原图</h2>
+<p><img src="/blog-assets/atlas-vs-marble-3d-world/overview.jpg" alt="同一视角对比：左 Marble，右 Atlas" oncontextmenu="return false" draggable="false"></p>
+<p>对着原图找不同，Marble 改了不少东西：</p>
+<ul>
+<li>桌上的黄铜台灯没了，只剩一根细细的东西立着</li>
+<li>窗边那盆橄榄树变成了棕榈</li>
+<li>头顶多出一片原图没有的白色天花板</li>
+</ul>
+<p>Atlas 这边，台灯、橄榄树、二楼栏杆、架子上垂下来的藤，都对得上。</p>
+<h2>走近书桌看：差距最大的一张</h2>
+<p><img src="/blog-assets/atlas-vs-marble-3d-world/desk.jpg" alt="书桌近景对比：左 Marble，右 Atlas" oncontextmenu="return false" draggable="false"></p>
+<p>Marble 的桌面是一片糊的棕色，桌上的东西认不出是什么。Atlas 能看清木纹、桌垫的边、笔筒里的笔，椅背的拉扣也在。</p>
+<p>不过 Atlas 也有破绽：换到侧面看，那盏台灯会出现重影，像两盏叠在一起。</p>
+<h2>绕到书桌后面：原图拍不到的地板</h2>
+<p><img src="/blog-assets/atlas-vs-marble-3d-world/back-shelf.jpg" alt="后排书架近景对比：左 Marble，右 Atlas" oncontextmenu="return false" draggable="false"></p>
+<p>被书桌挡住的那块地板，原图里没有。Marble 留下一片模糊，Atlas 补得比较完整，书脊也还能一本本分开。</p>
+<h2>转过身去：这一局 Marble 赢</h2>
+<p><img src="/blog-assets/atlas-vs-marble-3d-world/behind.jpg" alt="背面对比：左 Marble，右 Atlas" oncontextmenu="return false" draggable="false"></p>
+<p>身后完全是原图没拍到的地方，两边都是凭空补的。Marble 补出了另一扇门、一条走廊和一排摆件，干净完整。Atlas 补的书架有好几处糊成一团。</p>
+<p>这里要说句公道话：我们给 Atlas 设的补拍视角集中在正前方，没有专门让它往后看。多给几张不同方向的参考图，背面应该会好一些，这次没有测。</p>
+<h2>放在一起看</h2>
+<table>
+<thead>
+<tr>
+<th>看什么</th>
+<th>Marble</th>
+<th>Atlas（新一代世界模型）</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>和原图像不像</td>
+<td>大布局对，小物件会换掉</td>
+<td>明显更像</td>
+</tr>
+<tr>
+<td>凑近看</td>
+<td>桌面、摆件发糊</td>
+<td>木纹、书脊看得清</td>
+</tr>
+<tr>
+<td>被挡住的地方</td>
+<td>有模糊块</td>
+<td>补得较完整</td>
+</tr>
+<tr>
+<td>背后</td>
+<td>干净、完整</td>
+<td>有糊块</td>
+</tr>
+<tr>
+<td>窗外风景</td>
+<td>一般</td>
+<td>一般，像隔着磨砂玻璃</td>
+</tr>
+<tr>
+<td>点数</td>
+<td>192 万</td>
+<td>200 万</td>
+</tr>
+<tr>
+<td>建一个要多久</td>
+<td>通常几分钟</td>
+<td>这一单约 20 分钟</td>
+</tr>
+</tbody></table>
+<p>两边用的都是完整版点云，点数接近，差别不是压缩造成的。</p>
+<h2>那我们怎么用</h2>
+<ul>
+<li><strong>镜头朝着原图方向拍的戏</strong>，比如对话、走近、推镜，Atlas 更合适，人物凑近背景也不露馅。</li>
+<li><strong>要转一整圈的镜头</strong>，先准备多个方向的参考图，别指望一张图补出整个房间。</li>
+</ul>
+<p>还有一条提醒给正在用 Marble 的人：账号和场景都不会自动搬到 Atlas。官方说场景文件的直链只留到 2027 年 2 月 28 日，想留的趁早下载。</p>
+<h2>这次测试的边界</h2>
+<p>只测了一个室内场景。Atlas 只出了一次，没有挑片；Marble 用的是 10 月当时的成品。户外、夜景、有人物的画面，结果可能不一样。截图都在浏览器里实时渲染，两边是同一套播放器、同样的画幅；因为两个场景的原点和大小不同，机位是按画面内容对齐的，不是同一组坐标。</p>
+<h2>常见问题</h2>
+<p><strong>Marble 什么时候停止服务？</strong></p>
+<p>2027 年 1 月 8 日。之后不能再新建、打开或下载，API 也会失败；已有文件的直链保留到 2027 年 2 月 28 日。</p>
+<p><strong>Atlas 是 Marble 的升级版吗？</strong></p>
+<p>不是在 Marble 里点一下升级。Atlas 是 World Labs 的新一代世界模型，要另外开账号、用新的 API，Marble 的账号、场景和额度都不会转过去。</p>
+<p><strong>Atlas 生成的 3D 场景一定比 Marble 好吗？</strong></p>
+<p>不一定。我们这一组里，原图拍得到的部分 Atlas 明显更好；原图拍不到的背面，Marble 更干净。</p>
+<p><strong>只有一张图，能生成可以走动的 3D 场景吗？</strong></p>
+<p>可以，这篇里两个场景都只用了一张图。但离原图视角越远，内容越是模型自己补的，出错也越多。</p>
+<p><strong>用 Atlas 建一个 3D 场景要多久？</strong></p>
+<p>我们这一单正式档约 20 分钟，其中大部分时间花在重建点云上。</p>
+
+</article>
+<footer>
+  <a href="/">MV Studio Pro 首页</a>
+  <a href="/blog/">全部文章</a>
+  <a href="/pricing">定价</a>
+</footer>
+</div>
+<script>
+/* 博客样片均为站内自生成：挡右键菜单与拖拽另存；无法阻止抓包，只提高随手拿走成本 */
+(function () {
+  function isOwnedMedia(t) {
+    return t && (t.tagName === "VIDEO" || t.tagName === "IMG" || (t.closest && (t.closest("video") || t.closest("figure"))));
+  }
+  document.addEventListener("contextmenu", function (e) {
+    if (isOwnedMedia(e.target)) e.preventDefault();
+  }, true);
+  document.addEventListener("dragstart", function (e) {
+    if (isOwnedMedia(e.target)) e.preventDefault();
+  }, true);
+})();
+</script>
+</body>
+</html>

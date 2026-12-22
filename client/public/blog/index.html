@@ -94,6 +94,14 @@
                  margin: 24px 0; border-radius: 8px; overflow: hidden;
                  border: 1px solid var(--line); }
   .video-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+  /* 可旋转 3D 世界：桌面 16:9；手机加高，手指拖动更好操作 */
+  .world-embed { position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 24px 0 8px;
+                 border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0b1018; }
+  .world-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  @media (max-width: 640px) { .world-embed { aspect-ratio: 4 / 5; max-height: 78vh; } }
+  .world-embed + figcaption, figure .world-embed + figcaption { margin-top: 4px; }
+
   footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
            font-size: 13px; color: var(--muted); }
   footer a { margin-right: 16px; }
@@ -114,6 +122,13 @@
   "url": "https://www.mvstudiopro.com/blog/",
   "inLanguage": "zh-CN",
   "blogPost": [
+    {
+      "@type": "BlogPosting",
+      "headline": "World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少",
+      "description": "用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。",
+      "datePublished": "2026-12-22",
+      "url": "https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene"
+    },
     {
       "@type": "BlogPosting",
       "headline": "拉片是什么？怎么复刻一支爆款短视频：上传一支片，拿到分段拆解和可直接用的提示词",
@@ -271,6 +286,11 @@
 <h1>技术与实测</h1>
 <p class="meta">AI 视频与图文创作的一手数据。所有数字来自真实调用后的账单，不是官网标价。</p>
 <div class="cards">
+  <a class="card" href="/blog/world-labs-atlas-vs-marble-3d-scene">
+    <h2>World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少</h2>
+    <p>用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。</p>
+    <p class="meta">2026-12-22 · 约 7 分钟</p>
+  </a>
   <a class="card" href="/blog/video-breakdown-remix-viral-shorts">
     <h2>拉片是什么？怎么复刻一支爆款短视频：上传一支片，拿到分段拆解和可直接用的提示词</h2>
     <p>拉片就是把一支视频按段、按镜头拆开，看清它的钩子、镜头、口播和节奏。上传一支 5 分钟以内的短视频，几分钟拿到爆款策略、逐段镜头与口播拆解、按秒锁定的复刻提示词，可一键送进画布逐段生成。附 1 分 20 秒口播片实测与计价。</p>

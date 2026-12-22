@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StaticSiteWorld } from "@shared/staticSiteWorlds";
-import { embedViewFor, readAllWithProgress, resolveEmbedWorld, slugFromEmbedPath, progressLabel } from "./worldEmbedCore";
+import { embedViewFor, readAllWithProgress, resolveEmbedWorld, slugFromEmbedPath, progressLabel, walkStep } from "./worldEmbedCore";
 
 const sha = "e".repeat(64);
 const base: StaticSiteWorld = {
@@ -20,14 +20,21 @@ describe("3D 世界嵌入页逻辑", () => {
     expect(resolveEmbedWorld("/embed/world/marble-old", [base])?.sha256).toBe(sha);
     expect(resolveEmbedWorld("/embed/world/nope", [base])).toBeNull();
   });
-  it("Marble(opencv) 与 Atlas(rub) 同一实体点落到同一舞台位置；机位在原点后方、看向前方", () => {
+  it("Marble(opencv) 与 Atlas(rub) 同一实体点落到同一舞台位置；机位在人眼高度、往场景内看", () => {
     const cv = embedViewFor(base);
     const rub = embedViewFor({ ...base, splatCoordinateSystem: "rub" });
     // OpenCV (x,y,z) 对应 rub (x,-y,-z)
     close(cv.transform.toStage([1, 2, 3]), rub.transform.toStage([1, -2, -3]));
     close(cv.camera, rub.camera); close(cv.target, rub.target);
-    // 舞台 Z 朝上：前方是 +Y，地面偏移体现在 Z
-    close(cv.target, [0, 2, 0.5]); close(cv.camera, [0, -0.4, 0.5]);
+    // 与原点高度无关（Atlas 原点在地板上）：固定人眼高度，朝 +Y
+    close(cv.camera, [0, 1.8, 1.35]); expect(cv.target[1]).toBeGreaterThan(cv.camera[1]);
+    expect(Math.hypot(...cv.target.map((v, i) => v - cv.camera[i]))).toBeLessThan(0.1);
+  });
+  it("走动只在水平面、停在边界内", () => {
+    close(walkStep([0, 1.8, 1.35], [0, 1.85, 1.3], 0.4), [0, 0.4, 0]);
+    close(walkStep([0, 5.4, 1.35], [0, 5.45, 1.35], 1), [0, 0.1, 0]);
+    close(walkStep([0, 1.2, 1.35], [0, 1.25, 1.35], -1), [0, -0.2, 0]);
+    close(walkStep([0, 2, 1.35], [0, 2, 1.3], 1), [0, 0, 0]);
   });
   it("整档读取回报进度，字节数不符失败", async () => {
     const seen: number[] = [];

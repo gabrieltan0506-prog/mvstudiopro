@@ -8,10 +8,10 @@ import sharp from "sharp";
 import { z } from "zod";
 import type { ManhuaVfxJob, ManhuaVfxEffect } from "../../shared/manhuaVfx";
 import { assertValidGlb2 } from "../../shared/glbValidation";
-import { marbleToStageTransform } from "../../shared/manhuaWorldStage";
+import { worldStageTransform } from "../../shared/manhuaWorldSplatFrame";
 import { readVfxEnvironment } from "./manhuaVfxEnvironment";
 import { fetchPostProdSourceToFile } from "./postProduction";
-import { buildVfxStagePage } from "./manhuaVfxStagePage";
+import { buildVfxStagePage, VFX_STAGE_MAX_GAUSSIANS } from "./manhuaVfxStagePage";
 import { mediaRuntime } from "./postProdResources";
 
 const sha = (value: Buffer) => createHash("sha256").update(value).digest("hex");
@@ -87,8 +87,9 @@ export async function renderVfxStageEnvironment(dir: string, input: ManhuaVfxJob
   const heartbeat=setInterval(()=>{if(Date.now()-lastProgress>600_000){stall=new Error("正式场景渲染连续10分钟没有进度心跳，原任务保留");abort();}},5_000);
   try {
     await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
-    const origin=`http://127.0.0.1:${(server.address() as {port:number}).port}`,transform=marbleToStageTransform(environment.assets);
-    html=buildVfxStagePage({origin,...meta,transform:{scale:transform.scale,quaternionXYZW:transform.quaternionXYZW,translationStage:transform.translationStage},light:effect.world.render});
+    const origin=`http://127.0.0.1:${(server.address() as {port:number}).port}`,transform=worldStageTransform(environment);
+    html=buildVfxStagePage({origin,...meta,transform:{scale:transform.scale,quaternionXYZW:transform.quaternionXYZW,translationStage:transform.translationStage},
+      ...(transform.coordinateSystem==="rub"?{colliderReceiveOnly:true as const}:{}),light:effect.world.render});
     browser=await puppeteer.launch({headless:true,protocolTimeout:0,executablePath:process.env.PUPPETEER_EXECUTABLE_PATH||undefined,
       env:{PATH:process.env.PATH,LANG:"C.UTF-8",TMPDIR:dir},args:["--no-sandbox","--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
     const page=await browser.newPage();await page.setViewport({width:meta.width,height:meta.height,deviceScaleFactor:1});
@@ -106,7 +107,7 @@ export async function renderVfxStageEnvironment(dir: string, input: ManhuaVfxJob
       if(row.active){
         const actual=await page.evaluate(async i=>await (window as any).__VFX_STAGE__.frame(i),index);
         const receipt=z.object({png:z.string().startsWith("data:image/png;base64,"),frame:z.number(),timeSec:z.number(),position:vec3,quaternion:quat,vfovRad:z.number(),
-          visibleObjectIds:z.array(z.string()),samples:z.number(),gaussianCount:z.number().int().positive().max(500000),vertices:z.number().int().positive().max(2000000),
+          visibleObjectIds:z.array(z.string()),samples:z.number(),gaussianCount:z.number().int().positive().max(VFX_STAGE_MAX_GAUSSIANS),vertices:z.number().int().positive().max(2000000),
           colliderVertices:z.number().int().positive().max(2000000),dynamicReflectionMaps:z.literal(2),shadowMapSize:z.literal(2048)}).parse(actual);
         if(receipt.frame!==index+1||Math.abs(receipt.timeSec-row.timeSec)>1e-7||receipt.samples!==effect.world.render.samples||
           receipt.position.some((v,i)=>Math.abs(v-row.camera.position[i])>1e-5)||receipt.quaternion.some((v,i)=>Math.abs(v-row.camera.quaternionXYZW[i])>1e-5)||

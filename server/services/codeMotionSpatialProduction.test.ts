@@ -341,4 +341,22 @@ describe("网页三维生产与恢复", () => {
     expect(result.metricScaleFactor).toBe(1);
     expect(result.groundPlaneOffset).toBe(1.5);
   });
+  it("rub 世界把坐标系带进场景素材；旧世界与人物素材不带该字段", async () => {
+    const state = setup();
+    const prepared = await prepareCodeMotionSpatialProduction("1", input, state.deps);
+    await submitCodeMotionSpatialProduction("1", { ...input, confirmedFingerprint: prepared.fingerprint }, state.deps);
+    const adopt = async (extra: object, model: string) => {
+      vi.mocked(state.deps.importAsset).mockClear();
+      vi.mocked(state.deps.world).mockResolvedValue({
+        taskId: "world-task", status: "succeeded", model,
+        assets: { spz500kGcsUri: "gs://test/world.spz", metricScaleFactor: 1, groundPlaneOffset: 0, ...extra },
+      } as any);
+      await adoptCodeMotionSpatialProduction("1", projectId, state.deps);
+      return vi.mocked(state.deps.importAsset).mock.calls.map(call => call[1]);
+    };
+    const atlas = await adopt({ splatCoordinateSystem: "rub" }, "atlas-refined");
+    expect(atlas.filter(i => i.splatCoordinateSystem === "rub").map(i => i.kind)).toEqual(["spz"]);
+    const marble = await adopt({}, "marble-1.1");
+    expect(marble.some(i => "splatCoordinateSystem" in i)).toBe(false);
+  });
 });
