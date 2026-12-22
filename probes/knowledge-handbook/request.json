@@ -1,15 +1,19 @@
 {
-  "id": "blog-compare-assets-1222a",
+  "id": "home-seedance26-2k-1222a",
   "action": "start",
-  "script": "scripts/probe-publish-static-1221.mts",
+  "script": "scripts/probe-home-seedance26-2k-1222.mts",
   "config": {
-    "items": [{ "kind": "world", "slug": "marble-study-full-1018", "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_2828b99d6dbc0a96ab83f51e/scene-full.spz", "file": "marble-study-full-1018.spz" }],
-    "fetchOnly": [
-      { "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_2828b99d6dbc0a96ab83f51e/collider.glb", "name": "marble-collider.glb" },
-      { "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_165f3dd30cc8619405323742/collider.glb", "name": "atlas-collider.glb" },
-      { "src": "gs://mv-studio-pro-vertex-video-temp/uploads/u1/406b9752-c3ee-4328-8235-a133e973d3f0-A-.png", "name": "source.jpg", "jpegWidth": 1672 }
-    ],
-    "marbleWorldId": "da605225-6607-4bf1-aa1b-8909fa6fb616"
+    "src": "gs://mv-studio-pro-vertex-video-temp/post-prod/1/20261222/upscale-2k-1797917691008-s4xo6p.mp4",
+    "file": "seedance26-demo-2k-20261222.mp4",
+    "poster": "seedance26-demo-2k-20261222-poster.jpg",
+    "posterSec": 0.1,
+    "crf": 20,
+    "maxBytes": 48000000
   },
-  "collect": ["live.json", "entries.json", "marble-meta.json", "marble-study-full-1018.spz", "marble-collider.glb", "atlas-collider.glb", "source.jpg"]
+  "collect": [
+    "live.json",
+    "entries.json",
+    "seedance26-demo-2k-20261222.mp4",
+    "seedance26-demo-2k-20261222-poster.jpg"
+  ]
 }
