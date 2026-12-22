@@ -12,6 +12,8 @@ import { dirname, join } from "node:path";
 import { assertWorkerProbeLease } from "../server/services/workerProbeLease";
 import { downloadGcsObject, getGcsBucketName, statGcsObjectVersion, uploadBufferToGcs } from "../server/services/gcs";
 import { getVertexAccessToken } from "../server/utils/vertex";
+import { getMarbleWorld } from "../server/services/worldlabsMarble";
+import sharp from "sharp";
 
 if (process.env.FLY_PROCESS_GROUP !== "rig") throw Error("只能在工作机执行");
 const configPath = process.argv[2];
@@ -23,7 +25,7 @@ const clean = (e: unknown) => (e instanceof Error ? e.message : String(e)).repla
 
 type Item = { kind: "world"; slug: string; src: string; file: string } | { kind: "video"; input?: string; url?: string; sha256?: string; path: string };
 await assertWorkerProbeLease();
-const config = JSON.parse(await readFile(configPath, "utf8")) as { items: Item[] };
+const config = JSON.parse(await readFile(configPath, "utf8")) as { items: Item[]; fetchOnly?: Array<{ src: string; name: string; jpegWidth?: number }>; marbleWorldId?: string };
 const bucket = getGcsBucketName();
 if (bucket !== "mv-studio-pro-vertex-video-temp") throw Error("桶与清单约定不符");
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -72,6 +74,15 @@ try {
       sha256: digest, bytes: buffer.byteLength, objectName, generation, temporaryHold: true, contentType, verifiedAt: new Date().toISOString(),
     });
     await live("running", { done: entries.length, total: config.items.length });
+  }
+  // 只取回（加密），不登记公开路径
+  for (const f of config.fetchOnly || []) {
+    const raw = (await downloadGcsObject({ gcsUri: f.src })).buffer;
+    await writeFile(join(dir, f.name), f.jpegWidth ? await sharp(raw).resize({ width: f.jpegWidth, withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer() : raw);
+  }
+  if (config.marbleWorldId) {
+    const w = await getMarbleWorld(config.marbleWorldId); // 只读 GET，不计费
+    await writeFile(join(dir, "marble-meta.json"), JSON.stringify({ metricScaleFactor: w?.metricScaleFactor ?? null, groundPlaneOffset: w?.groundPlaneOffset ?? null }));
   }
   await writeFile(join(dir, "entries.json"), JSON.stringify(entries, null, 2));
   await live("diagnosed", { done: entries.length, total: config.items.length });

@@ -1,14 +1,15 @@
 {
-  "id": "publish-static-1221c",
+  "id": "blog-compare-assets-1222a",
   "action": "start",
   "script": "scripts/probe-publish-static-1221.mts",
   "config": {
-    "items": [
-      { "kind": "world", "slug": "marble-study-1018", "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_2828b99d6dbc0a96ab83f51e/scene-500k.spz", "file": "marble-study-1018.spz" },
-      { "kind": "world", "slug": "atlas-study-1221", "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_165f3dd30cc8619405323742/scene-500k.spz", "file": "atlas-study-1221.spz" },
-      { "kind": "video", "url": "https://raw.githubusercontent.com/gabrieltan0506-prog/mvstudiopro/fix/knowledge-handbook-marble-archive-1221/probes/publish-assets/happywan-demo-20261221.mp4", "sha256": "de82504fdc7aeb915c51452c79046dcafdf0479413cf999fc2344cdebaf2beed", "path": "/home-assets/happywan-demo-20261221.mp4" },
-      { "kind": "video", "url": "https://raw.githubusercontent.com/gabrieltan0506-prog/mvstudiopro/fix/knowledge-handbook-marble-archive-1221/probes/publish-assets/seedance26-demo-20261221.mp4", "sha256": "b3a5517d4c6d6a9f8c66246fc28eb205598be084e2617bc33ea7d82e65a73095", "path": "/home-assets/seedance26-demo-20261221.mp4" }
-    ]
+    "items": [{ "kind": "world", "slug": "marble-study-full-1018", "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_2828b99d6dbc0a96ab83f51e/scene-full.spz", "file": "marble-study-full-1018.spz" }],
+    "fetchOnly": [
+      { "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_2828b99d6dbc0a96ab83f51e/collider.glb", "name": "marble-collider.glb" },
+      { "src": "gs://mv-studio-pro-vertex-video-temp/manhua-world/u1/mw_165f3dd30cc8619405323742/collider.glb", "name": "atlas-collider.glb" },
+      { "src": "gs://mv-studio-pro-vertex-video-temp/uploads/u1/406b9752-c3ee-4328-8235-a133e973d3f0-A-.png", "name": "source.jpg", "jpegWidth": 1672 }
+    ],
+    "marbleWorldId": "da605225-6607-4bf1-aa1b-8909fa6fb616"
   },
-  "collect": ["live.json", "entries.json", "marble-study-1018.spz", "atlas-study-1221.spz"]
+  "collect": ["live.json", "entries.json", "marble-meta.json", "marble-study-full-1018.spz", "marble-collider.glb", "atlas-collider.glb", "source.jpg"]
 }
