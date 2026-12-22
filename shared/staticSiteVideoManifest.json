@@ -64,6 +64,21 @@
       }
     },
     {
+      "path": "/home-assets/seedance26-demo-2k-20261222.mp4",
+      "bytes": 39924974,
+      "sha256": "8c1599caa09bcbdf9bc1bbaa38ac9582cf0245a3d35e4cae0d5e429ddf9969ff",
+      "contentType": "video/mp4",
+      "objectName": "site-static-videos/sha256/8c1599caa09bcbdf9bc1bbaa38ac9582cf0245a3d35e4cae0d5e429ddf9969ff/seedance26-demo-2k-20261222.mp4",
+      "generation": "1797918407584170",
+      "temporaryHold": true,
+      "verifiedAt": "2026-12-22T05:46:53.605Z",
+      "media": {
+        "duration": 62.648,
+        "width": 2582,
+        "height": 1440
+      }
+    },
+    {
       "path": "/home-assets/happywan-demo-20261221.mp4",
       "bytes": 15895079,
       "sha256": "de82504fdc7aeb915c51452c79046dcafdf0479413cf999fc2344cdebaf2beed",

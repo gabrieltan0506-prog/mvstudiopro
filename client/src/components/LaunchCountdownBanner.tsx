@@ -1,13 +1,12 @@
 import React from "react";
 import { PartyPopper, ArrowRight, Clapperboard } from "lucide-react";
 import { Link } from "wouter";
-import { SEEDANCE_25_LAUNCHED_LABEL_ZH } from "@shared/seedance25Access";
 
 /**
- * 首页 Seedance 2.5 正式上线宣传区。
+ * 首页 Seedance 2.6 与 HappyWan 上线宣传区（2026-12-22 站长指定，取代 Seedance 2.5 文案）。
  *
- * 倒计时已下线；沿用既有上线文案，样片统一在 HomeHero 展示。
- * 本处按用户明文授权对外写出引擎名，属前台零技术泄漏规则的显式例外。
+ * 样片统一在 HomeHero 展示。本处按用户明文授权对外写出引擎名，属前台零技术泄漏规则的显式例外；
+ * 画布选单里 HappyWan 仍叫「全能参考引擎」，所以文案要点明对应关系，否则用户进去找不到。
  */
 
 export function LaunchCountdownBanner() {
@@ -19,13 +18,13 @@ export function LaunchCountdownBanner() {
             <PartyPopper size={14} className="text-[var(--hp-warning)]" /> 正式上线
           </div>
           <h2 className="mt-4 text-3xl font-black leading-tight text-[var(--hp-ink)] sm:text-4xl">
-            {SEEDANCE_25_LAUNCHED_LABEL_ZH}
+            Seedance 2.6 与 HappyWan 已经上线
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-7 text-[var(--hp-muted)]">
-            单段最长 30 秒，原生声画同步。文生视频、图生视频、多模态参考、视频编辑与视频延长，已经接入漫剧工厂和创作画布。
+            单段最长约 30 秒，可选 720p / 1080p。Seedance 2.6 带五种成片模式；HappyWan 支持多图、视频、音频参考，在画布里选「全能参考引擎」就是它。两款都已接入漫剧工厂和创作画布，正式会员可用。
           </p>
           <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold text-[var(--hp-muted)]">
-            {["文生视频", "图生视频", "多模态参考", "视频编辑", "视频延长"].map(label => (
+            {["文生视频", "图生视频", "多图参考", "视频参考", "音频参考", "视频编辑", "视频延长"].map(label => (
               <span key={label} className="rounded-full border border-[var(--hp-line)] bg-[var(--hp-card)] px-3 py-1.5">
                 {label}
               </span>

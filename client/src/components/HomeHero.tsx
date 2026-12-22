@@ -9,19 +9,18 @@ const FLAGSHIP: { href: string; label: string; desc: string }[] = [
   { href: "/canvas", label: "创作画布", desc: "节点式生图、分镜与成片编排。" },
 ];
 
-/** 用户指定的完整样片，标题和切换按钮放在播放器外。 */
+/** 用户指定的完整样片（2026-12-22 站长定序），标题和切换按钮放在播放器外。 */
 const slides = [
+  { title: "Seedance 2.6 · 样片", videoUrl: "/home-assets/seedance26-demo-2k-20261222.mp4", poster: "/home-assets/seedance26-demo-2k-20261222-poster.jpg" },
   { title: "数字人口播", videoUrl: "/home-assets/digital-human-talk-20261020.mp4", poster: "/home-assets/digital-human-talk-20261020-poster.jpg" },
   { title: "墨菁傳 · 第一集", videoUrl: "/home-assets/mojing-episode-01-20261007.mp4", poster: "/home-assets/mojing-episode-01-20261007-poster.jpg" },
-  { title: "战船", videoUrl: "/home-assets/warship-2k-1.2x.mp4", poster: "/home-assets/warship-2k-poster.jpg" },
-  { title: "Seedance 2.6 · 样片", videoUrl: "/home-assets/seedance26-demo-20261221.mp4", poster: "/home-assets/seedance26-demo-20261221-poster.jpg" },
   { title: "全能参考引擎 · 样片", videoUrl: "/home-assets/happywan-demo-20261221.mp4", poster: "/home-assets/happywan-demo-20261221-poster.jpg" },
 ];
 
 export default function HomeHero() {
   const [idx, setIdx] = useState(0);
   const video = useRef<HTMLVideoElement>(null);
-  const [portrait, setPortrait] = useState(true);
+  const [portrait, setPortrait] = useState(false); // 首支是横片；换片后按实际宽高改
   const [notice, setNotice] = useState("");
   const attempt = useRef(0);
 

@@ -22,7 +22,6 @@ export const SEEDANCE_25_LAUNCH_DATE_LABEL_ZH = "8 月 7 日";
 export const SEEDANCE_25_LAUNCH_DATE_LABEL_EN = "August 7";
 export const SEEDANCE_25_COUNTDOWN_TITLE_ZH = "Seedance 2.5 上线倒计时";
 export const SEEDANCE_25_COUNTDOWN_SUBTITLE_ZH = `Seedance 2.5 · 单段最长 30 秒 · ${SEEDANCE_25_LAUNCH_DATE_LABEL_ZH}开放，正式会员可用`;
-export const SEEDANCE_25_LAUNCHED_LABEL_ZH = "Seedance 2.5 正式上线 · 五种成片模式现已开放";
 
 export const SEEDANCE_25_PAID_ONLY_LABEL_ZH =
   "Seedance 2.5 仅正式会员可用；邀请码用户请使用其他成片引擎";
