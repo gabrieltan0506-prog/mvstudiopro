@@ -10,7 +10,7 @@ import type { AdvisorWorldControl } from "@/lib/manhuaAdvisorWorkflowControl";
  * 渲染器拉不下来时只显示占位「3D 世界预览需要加载渲染器」，绝不让工作台崩。
  *
  * 坐标：SPZ 按 shared/manhuaWorldStage.marbleToStageTransform 摆正到舞台（Z 上、米）；新世界服务的 SPZ 是 rub 坐标，
- * 先翻成 OpenCV（Y、Z 取反）再套同一变换（lib/manhuaWorldSplatFrame），否则舞台倒置；
+ * 先翻成 OpenCV（Y、Z 取反）再套同一变换（shared/manhuaWorldSplatFrame），否则舞台倒置；
  * 人物 GLB（Y 上）绕 X +90° 立起来，按 placeCharacterOnGround 贴地；碰撞网格只做显示开关。
  * 三机位（建立/过肩/单人）来自 threeCameraRigForKeyframe；「导出当前视角 PNG」由 iframe canvas.toDataURL 回传。
  *
@@ -37,7 +37,7 @@ import {
   type StageCameraRig,
 } from "@shared/manhuaWorldStage";
 import { MANHUA_MODEL_HEIGHT_FALLBACK_M } from "@shared/manhuaModelHeight";
-import { resolveSplatCoordinateSystem, splatToStageTransform, type SplatCoordinateSystem } from "@/lib/manhuaWorldSplatFrame";
+import { keepRubEstablishInside, resolveSplatCoordinateSystem, rubEmptySceneCamera, splatToStageTransform, type SplatCoordinateSystem } from "@/lib/manhuaWorldSplatFrame";
 
 export type ManhuaStageCharacter = {
   id: string;
@@ -141,17 +141,22 @@ function clearStageCamera(rig: StageCameraRig, characters: readonly ManhuaStageC
 }
 
 /** 过肩者可选；被拍主体为名单中另一人，没人则以原点为主体。 */
-export function stageCameraRigs(characters: readonly ManhuaStageCharacter[], shoulderActorId?: string, world?: ManhuaWorld3dAssets): Record<StageCameraKind, StageCameraRig> {
+export function stageCameraRigs(characters: readonly ManhuaStageCharacter[], shoulderActorId?: string, world?: ManhuaWorld3dAssets, splatCoordinateSystem?: SplatCoordinateSystem): Record<StageCameraKind, StageCameraRig> {
   const over = characters.find((actor) => actor.id === shoulderActorId) ?? characters[1];
   const subject = characters.find((actor) => actor.id !== over?.id) ?? characters[0];
   const subjectStage = [subject?.stagePoint[0] ?? 0, subject?.stagePoint[1] ?? 0, 0] as const;
   const overStage = over ? ([over.stagePoint[0], over.stagePoint[1], 0] as const) : undefined;
   const facingRad = ((subject?.yawDeg ?? 0) * Math.PI) / 180;
+  const rub = resolveSplatCoordinateSystem({ explicit: splatCoordinateSystem, assets: world }) === "rub";
+  const establish = threeCameraRigForKeyframe({ subjectStage, kind: "establish" });
   return {
     // 空场景没有角色中心，向后退七米可能进入墙后；从已知原始采集原点沿 +Z 前方查看。
-    establish: !characters.length && Number.isFinite(world?.groundPlaneOffset) && Number(world?.metricScaleFactor) > 0
+    // rub 世界的原点在地板、场景前缘，不是采集机位：改用人眼高度往场景里站。
+    establish: rub
+      ? characters.length ? keepRubEstablishInside(establish, subjectStage[1]) : rubEmptySceneCamera()
+      : !characters.length && Number.isFinite(world?.groundPlaneOffset) && Number(world?.metricScaleFactor) > 0
       ? { kind: "establish", position: marbleToStageTransform(world).toStage([0,0,0]), target: marbleToStageTransform(world).toStage([0,0,5]), lens: 28, labelZh: "建立·场景原点" }
-      : threeCameraRigForKeyframe({ subjectStage, kind: "establish" }),
+      : establish,
     ots: clearStageCamera(threeCameraRigForKeyframe({ subjectStage, kind: "ots", overStage }), characters, 1.2),
     single: clearStageCamera(threeCameraRigForKeyframe({ subjectStage, kind: "single", facingStage: [Math.sin(facingRad), -Math.cos(facingRad)] }), characters, 1.2),
   };
@@ -214,10 +219,10 @@ export function ManhuaWorldStagePreview(props: Props) {
   // 签名覆盖场景、人物和机位的实际输入；仅引用变化不应重载高斯和 iframe。
   const scene = useMemo(() => {
     revisionCounter.current += 1;
-    const next = buildStageSceneConfig(world, characters, props.cameraOverride ?? stageCameraRigs(characters, undefined, world).establish, `r${revisionCounter.current}`, props.splatCoordinateSystem);
+    const next = buildStageSceneConfig(world, characters, props.cameraOverride ?? stageCameraRigs(characters, undefined, world, props.splatCoordinateSystem).establish, `r${revisionCounter.current}`, props.splatCoordinateSystem);
     return next ? { ...next, ...(props.lockCamera ? { lockCamera: true } : {}) } : null;
   }, [sceneSignature, reloadNonce]);
-  const rigs = useMemo(() => ({ ...stageCameraRigs(characters, shoulderActorId, world), ...(props.cameraOverride ? { [props.cameraOverride.kind]: props.cameraOverride } : {}) }), [sceneSignature, shoulderActorId]);
+  const rigs = useMemo(() => ({ ...stageCameraRigs(characters, shoulderActorId, world, props.splatCoordinateSystem), ...(props.cameraOverride ? { [props.cameraOverride.kind]: props.cameraOverride } : {}) }), [sceneSignature, shoulderActorId]);
   const config = scene;
   const revision = config?.revision ?? "";
   const liveState = useRef({ revision, cameraKind });

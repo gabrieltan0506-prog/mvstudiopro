@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "bucket": "mv-studio-pro-vertex-video-temp",
+  "worlds": [
+    {
+      "slug": "marble-study-full-1018",
+      "sha256": "d7688b09121d1a08c7032999f86a10ad04a6a2c7c2f32550c55ad72e333a0fe2",
+      "bytes": 29957255,
+      "objectName": "site-static-worlds/sha256/d7688b09121d1a08c7032999f86a10ad04a6a2c7c2f32550c55ad72e333a0fe2/marble-study-full-1018.spz",
+      "generation": "1797899048308088",
+      "temporaryHold": true,
+      "splatCoordinateSystem": "opencv",
+      "metricScaleFactor": 1.767553448677063,
+      "groundPlaneOffset": 1.0018951892852783,
+      "verifiedAt": "2026-12-22T00:24:13.728Z",
+      "poster": "/blog-assets/atlas-vs-marble-3d-world/poster-marble.jpg"
+    },
+    {
+      "slug": "atlas-study-1221",
+      "sha256": "71cf00f26a76ca1681571eb120be7270de83535626fced4f7b40a6a2998597c3",
+      "bytes": 31684486,
+      "objectName": "site-static-worlds/sha256/71cf00f26a76ca1681571eb120be7270de83535626fced4f7b40a6a2998597c3/atlas-study-1221.spz",
+      "generation": "1797859401556839",
+      "temporaryHold": true,
+      "splatCoordinateSystem": "rub",
+      "metricScaleFactor": 1,
+      "groundPlaneOffset": -0.017442,
+      "verifiedAt": "2026-12-21T13:23:26.418Z",
+      "poster": "/blog-assets/atlas-vs-marble-3d-world/poster-atlas.jpg"
+    }
+  ]
+}

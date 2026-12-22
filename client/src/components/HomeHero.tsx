@@ -14,6 +14,8 @@ const slides = [
   { title: "数字人口播", videoUrl: "/home-assets/digital-human-talk-20261020.mp4", poster: "/home-assets/digital-human-talk-20261020-poster.jpg" },
   { title: "墨菁傳 · 第一集", videoUrl: "/home-assets/mojing-episode-01-20261007.mp4", poster: "/home-assets/mojing-episode-01-20261007-poster.jpg" },
   { title: "战船", videoUrl: "/home-assets/warship-2k-1.2x.mp4", poster: "/home-assets/warship-2k-poster.jpg" },
+  { title: "Seedance 2.6 · 样片", videoUrl: "/home-assets/seedance26-demo-20261221.mp4", poster: "/home-assets/seedance26-demo-20261221-poster.jpg" },
+  { title: "全能参考引擎 · 样片", videoUrl: "/home-assets/happywan-demo-20261221.mp4", poster: "/home-assets/happywan-demo-20261221-poster.jpg" },
 ];
 
 export default function HomeHero() {

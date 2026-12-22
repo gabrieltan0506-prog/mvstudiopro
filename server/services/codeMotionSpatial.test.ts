@@ -116,6 +116,30 @@ describe("三维参考归档", () => {
       )
     ).rejects.toThrow("改变");
   });
+  it("rub 场景素材带坐标系且身份独立；同文件先手动导入也不会沿用成倒置记录", async () => {
+    const st = storage();
+    const raw = Buffer.alloc(16);
+    raw.writeUInt32LE(0x5053474e, 0);
+    raw.writeUInt32LE(2, 4);
+    raw.writeUInt32LE(1, 8);
+    const deps = {
+      storage: st,
+      resolve: vi.fn(async () => "gs://test/w"),
+      read: vi.fn(async () => gzipSync(raw)),
+      archive: vi.fn(async (n: string) => `gs://test/${n}`),
+    } as unknown as typeof spatialImportDeps;
+    const base = { projectId, name: "场景", kind: "spz" as const, gcsUri: "gs://test/w" };
+    const manual = await importCodeMotionSpatialAsset("1", base, deps);
+    expect(manual.id).toBe(manual.sha256);
+    expect("splatCoordinateSystem" in manual).toBe(false);
+    const rub = await importCodeMotionSpatialAsset("1", { ...base, splatCoordinateSystem: "rub" }, deps);
+    expect(rub.splatCoordinateSystem).toBe("rub");
+    expect(rub.id).not.toBe(manual.id);
+    expect(rub.sha256).toBe(manual.sha256);
+    await expect(
+      assertCodeMotionSpatial("1", projectId, { assets: [manual, rub], frames: [] }, st)
+    ).resolves.toBeUndefined();
+  });
 });
 describe("既有模型视频导入", () => {
   function deps() {

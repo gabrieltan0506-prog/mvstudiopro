@@ -18,6 +18,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
+import { hardenWorldEmbedIframes, WORLD_EMBED_CSS } from "../shared/blogWorldEmbed";
+import { staticWorldReceipt } from "../shared/staticSiteWorlds";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SRC = path.join(ROOT, "content", "blog");
@@ -167,6 +169,7 @@ const CSS = `
                  margin: 24px 0; border-radius: 8px; overflow: hidden;
                  border: 1px solid var(--line); }
   .video-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+${WORLD_EMBED_CSS}
   footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
            font-size: 13px; color: var(--muted); }
   footer a { margin-right: 16px; }
@@ -301,9 +304,13 @@ async function main(): Promise<void> {
         .find((l) => l.trim() && !/^[#>|\-*]/.test(l.trim()))
         ?.slice(0, 150) ||
       "";
-    const html = hardenOwnedMediaHtml(
-      await marked.parse(body.replace(/^#\s+.+$/m, "").trimStart()),
+    const worldEmbed = hardenWorldEmbedIframes(
+      hardenOwnedMediaHtml(await marked.parse(body.replace(/^#\s+.+$/m, "").trimStart())),
+      new Set(staticWorldReceipt.worlds.map((w) => w.slug)),
     );
+    // 未登记的 3D 世界只警告不阻断（清单与文章可能分两次上线）。
+    for (const src of worldEmbed.unknownSlugs) console.warn(`[blog] ${file}: 3D 世界未在清单登记：${src}`);
+    const html = worldEmbed.html;
     // 中文按字数估阅读时长，每分钟约 400 字
     const plain = body.replace(/[#>*`|\-]/g, "");
     // 分享卡片图取正文第一张图。默认那个 PWA 图标做封面很难看，

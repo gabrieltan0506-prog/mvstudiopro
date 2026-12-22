@@ -6,7 +6,14 @@
     <atom:link href="https://www.mvstudiopro.com/blog/rss.xml" rel="self" type="application/rss+xml"/>
     <description>AI 漫剧与视频生成实测：模型对比、真实价格、工作流拆解</description>
     <language>zh-CN</language>
-    <lastBuildDate>Thu, 12 Nov 2026 00:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 22 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>World Labs Atlas（新一代世界模型）对比 Marble：同一张书房图，3D 场景细节差多少</title>
+      <link>https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene</link>
+      <guid isPermaLink="true">https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene</guid>
+      <pubDate>Tue, 22 Dec 2026 00:00:00 GMT</pubDate>
+      <description>用同一张书房参考图，分别用 World Labs Marble 和 Atlas（新一代世界模型）生成 3D 场景，同机位截图对照：还原度、近看细节、背面补全、耗时。文内两个场景都可以直接拖动旋转。</description>
+    </item>
     <item>
       <title>拉片是什么？怎么复刻一支爆款短视频：上传一支片，拿到分段拆解和可直接用的提示词</title>
       <link>https://www.mvstudiopro.com/blog/video-breakdown-remix-viral-shorts</link>

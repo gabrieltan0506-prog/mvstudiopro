@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { transform } from "esbuild";
 import { validateVfxStageTimeline } from "./manhuaVfxStageRender";
-import { buildVfxStagePage } from "./manhuaVfxStagePage";
+import { buildVfxStagePage, VFX_STAGE_MAX_GAUSSIANS } from "./manhuaVfxStagePage";
 
 function fixture(){
   const meta={width:360,height:640,fps:24,durationSec:2/24};
@@ -38,4 +38,22 @@ it("固定渲染页面可被JS解析器编译，不启动浏览器或媒体任�
     transform:{scale:1,quaternionXYZW:[0,0,0,1],translationStage:[0,0,0]},light:{samples:16,exposure:0,keyEnergy:1000,fillRatio:.35}});
   const code=html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1];expect(code).toBeTruthy();
   await expect(transform(code!,{loader:"js",target:"es2022"})).resolves.toHaveProperty("code");
+});
+it("反射贴图逐面等GPU完成再报进度，画完即撤掉回调；高斯上限容得下新世界最低档200万点",()=>{
+  const html=buildVfxStagePage({origin:"http://127.0.0.1:1",width:360,height:640,fps:24,
+    transform:{scale:1,quaternionXYZW:[0,0,0,1],translationStage:[0,0,0]},light:{samples:16,exposure:0,keyEnergy:1000,fillRatio:.35}});
+  const body=html.slice(html.indexOf("const reportFace"),html.indexOf("function setEnvironment"));
+  expect(body.indexOf("gl.readPixels")).toBeGreaterThan(0);
+  expect(body.indexOf("gl.readPixels")).toBeLessThan(body.indexOf("VFX_STAGE_PROGRESS reflection_face"));
+  expect(body.indexOf("scene.onAfterRender=reportFace")).toBeLessThan(body.indexOf("cubeCamera.update"));
+  expect(body).toContain("finally{scene.onAfterRender=()=>{}");
+  expect(VFX_STAGE_MAX_GAUSSIANS).toBeGreaterThanOrEqual(2_000_000);
+  expect(html).toContain(`numSplats>${VFX_STAGE_MAX_GAUSSIANS}`);
+});
+it("场景网格：缺法线时补算；新旧世界都只收影、不投影",()=>{
+  const base={origin:"http://127.0.0.1:1",width:360,height:640,fps:24,
+    transform:{scale:1,quaternionXYZW:[0,0,0,1],translationStage:[0,0,0]},light:{samples:16,exposure:0,keyEnergy:1000,fillRatio:.35}};
+  const page=buildVfxStagePage(base);
+  expect(page).toContain("if(!o.geometry.attributes.normal)o.geometry.computeVertexNormals()");
+  expect(page).toContain("o.castShadow=false;o.receiveShadow=true");
 });

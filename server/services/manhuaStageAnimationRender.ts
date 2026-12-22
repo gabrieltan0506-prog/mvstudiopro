@@ -13,7 +13,7 @@ import {once} from 'node:events';
 import puppeteer from 'puppeteer';
 import {type ArtMotionJob,artMotionJobSchema} from '../../shared/artMotion';
 import {buildSrcDoc,type StageSceneConfig} from '../../shared/manhuaStageRuntime';
-import {marbleToStageTransform} from '../../shared/manhuaWorldStage';
+import {worldStageTransform} from '../../shared/manhuaWorldSplatFrame';
 import {resolveManhuaStageAnimationSource} from './manhuaStageAnimationSource';
 import {validatePrevisAnimation} from './manhuaPrevisAnimation';
 import {fetchPostProdSourceToFile,runMediaTool,uploadResult} from './postProduction';
@@ -76,7 +76,7 @@ export async function renderManhuaStageAnimation(raw:ArtMotionJob,userId:string,
   });
   await new Promise<void>(resolve=>server!.listen(0,'127.0.0.1',resolve));
   const address=server.address() as {port:number},origin=`http://127.0.0.1:${address.port}`;
-  const transform=marbleToStageTransform(source.world.assets!);
+  const transform=worldStageTransform({assets:source.world.assets!,model:source.world.model});
   const config:StageSceneConfig={revision:input.requestId,spzUrl:origin+'/scene.spz',characters:[],transform:{scale:transform.scale,quaternionXYZW:transform.quaternionXYZW,translationStage:transform.translationStage},
    initialCamera:{kind:'establish',labelZh:'原动作镜头',position:[0,-8,3],target:[0,0,1],lens:35}};
   html=buildSrcDoc(config,{origin,threeUrl:origin+'/three/build/three.module.js',addonsUrl:origin+'/three/examples/jsm/',sparkUrl:origin+'/spark.module.js',captureOnly:true});

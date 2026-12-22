@@ -36,6 +36,18 @@ it("入队快照绑定完整不可变请求，数据库键重排可恢复，换�
   const bad=JSON.parse(saved!.toString());bad.source.assets.metricScaleFactor=2;saved=Buffer.from(JSON.stringify(bad));
   await expect(readVfxEnvironment("7",job,"market",deps)).rejects.toThrow("快照");
 });
+it("rub 世界把坐标系封进快照；旧世界快照不多出任何字段",async()=>{
+  const bucket=()=>"test-bucket",load=(world:object)=>async()=>world as ManhuaWorldTaskView;
+  const legacy=await resolveVfxEnvironment("7",binding,{bucket,load:load({...source,model:"marble-1.1",assets:{...source.assets,splatCoordinateSystem:"opencv"}})});
+  expect(JSON.stringify(legacy)).toBe(JSON.stringify(source));
+  for(const world of [{...source,assets:{...source.assets,splatCoordinateSystem:"rub"}},{...source,model:"atlas-refined"}]){
+    const resolved=await resolveVfxEnvironment("7",binding,{bucket,load:load(world)});
+    expect(resolved.assets.splatCoordinateSystem).toBe("rub");
+    let saved:Buffer|undefined;
+    await archiveVfxEnvironment("7",job,"market",{resolve:async()=>resolved,write:async(_k,b)=>{saved=b;}});
+    expect(await readVfxEnvironment("7",job,"market",{read:async()=>Buffer.from(saved!),bucket})).toEqual(resolved);
+  }
+});
 it("快照存储失败不宣称已封存，不改用可变网站记录",async()=>{
   await expect(archiveVfxEnvironment("7",job,"market",{resolve:async()=>source,write:async()=>{throw Error("TEST_ONLY storage unavailable");}})).rejects.toThrow("storage unavailable");
 });

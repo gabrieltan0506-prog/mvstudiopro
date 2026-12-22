@@ -89,13 +89,13 @@ function quantizedGlb(m: Mesh): Uint8Array {
 }
 
 describe("atlasWorldScale", () => {
-  it("房间网格：地面取最大水平面而非桌面、天花板、飞点；比例 1、偏移与 Marble 同口径（+相机高度）", () => {
+  it("房间网格：地面取最大水平面而非桌面、天花板、飞点；比例 1、偏移与 Marble 同口径", () => {
     const r = analyzeWorldScaleFromGlb(floatGlb(room()));
     expect(r.groundMethod).toBe("horizontal_histogram");
     expect(r.scaleMethod).toBe("unit");
     expect(r.scale).toBe(1);
     expect(r.groundOffsetM).toBeCloseTo(1.5, 3);
-    expect(r.cameraHeightWorld).toBeCloseTo(1.5, 3);
+    expect(r.originHeightWorld).toBeCloseTo(1.5, 3);
     expect(r.boundsM.x).toBeCloseTo(8, 1);
     expect(r.boundsM.y).toBeCloseTo(2.7, 1);
     expect(r.boundsM.z).toBeCloseTo(8, 1);
@@ -109,12 +109,28 @@ describe("atlasWorldScale", () => {
     expect(q.boundsM.y).toBeCloseTo(f.boundsM.y, 2);
   });
 
-  it("世界单位偏离米太多时按 1.6 m 机位高度换算，并受上下限保护", () => {
-    const big = analyzeWorldScaleFromGlb(floatGlb(room(40))); // 机位 60 单位高
-    expect(big.scaleMethod).toBe("camera_height");
-    expect(big.scale).toBeCloseTo(1.6 / 60, 5);
-    expect(big.groundOffsetM).toBeCloseTo(1.6, 3);
-    const tiny = analyzeWorldScaleFromGlb(floatGlb(room(0.001))); // 1.6/0.0015 ≈ 1067 → 夹到 20
+  it("原点贴着地板（Atlas 实况）：地面在 −0.02 / 0 / +0.02 都保持 1 倍，不按机位高度放大", () => {
+    for (const groundY of [-0.02, 0, 0.02]) {
+      const m = room();
+      for (const v of m.verts) v[1] += 1.5 + groundY; // 地面从 −1.5 移到 groundY
+      const r = analyzeWorldScaleFromGlb(floatGlb(m));
+      expect(r.scale).toBe(1);
+      expect(r.scaleMethod).toBe("unit");
+      expect(r.originHeightWorld).toBeCloseTo(-groundY, 4);
+      expect(r.groundOffsetM).toBeCloseTo(-groundY, 4);
+      expect(r.boundsM.x).toBeCloseTo(8, 1);
+    }
+  });
+
+  it("尺度只看场景范围：对角线在 [1, 1000] 保持 1，超出缩到 30 m，并受上下限保护", () => {
+    const large = analyzeWorldScaleFromGlb(floatGlb(room(40))); // 对角线约 465：大场景也不改
+    expect(large.scaleMethod).toBe("unit");
+    expect(large.scale).toBe(1);
+    const huge = analyzeWorldScaleFromGlb(floatGlb(room(200)));
+    expect(huge.scaleMethod).toBe("extent");
+    expect(Math.hypot(huge.boundsM.x, huge.boundsM.y, huge.boundsM.z)).toBeCloseTo(30, 1);
+    const tiny = analyzeWorldScaleFromGlb(floatGlb(room(0.001))); // 30/0.0116 → 夹到 20
+    expect(tiny.scaleMethod).toBe("extent");
     expect(tiny.scale).toBe(20);
     expect(tiny.groundOffsetM).toBeCloseTo(20 * 0.0015, 4);
   });

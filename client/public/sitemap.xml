@@ -20,9 +20,15 @@
   <!-- blog:start 由 scripts/build-blog.mts 生成，勿手改 -->
   <url>
     <loc>https://www.mvstudiopro.com/blog/</loc>
-    <lastmod>2026-11-12</lastmod>
+    <lastmod>2026-12-22</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://www.mvstudiopro.com/blog/world-labs-atlas-vs-marble-3d-scene</loc>
+    <lastmod>2026-12-22</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://www.mvstudiopro.com/blog/video-breakdown-remix-viral-shorts</loc>

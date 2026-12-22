@@ -335,3 +335,11 @@ PR1444保留草稿；两批代码dd7a18ad/be0beec1已推。固定全仓5732过/2
 - 先生A/+X正側面原UI42個關節投影校正，衣袍遮住髖膝屬估計；只提交一次nativebind request cd680b98-20ea-4096-8307-d7f2c1096b8a、job rig_3a2d83355dccc907f6e31498dd9e4a69b4a49bc84c54f219。15:56:54UTC查running、heartbeat15:56:25、errornull，不重提交、不停worker。
 - 原worker7812595b294778 performance4x/8GB、webd892541f602228 shared4x/8GB。worker自動停止後因已授權probe、最新全隊列空核對才復用啟動；沒有新機。現有nativebind在途不得停機/合併部署。
 - 用户本人合并。剩真墨屠綁骨、候選變形品質與采用、場景機位/動畫GS合成、白模與動畫預覽、BGM采用混音及正式工作流驗收；完整第二集沒有交付，不稱30分鐘全完工。新圖/模型/3DGS/BGM无需重購，不調視頻生成模型。
+
+## 2026-12-22 · Atlas 世界接入：座標、比例、舞台出片
+
+- 開關 `MANHUA_WORLD_PROVIDER`：未設或 marble＝Marble（2027-01-08 停用）；atlas 才切。截至本條 Fly 上為 marble。
+- Atlas SPZ 為 rub（y 上、z 後），Marble 為 OpenCV；載入一律走 `shared/manhuaWorldSplatFrame.ts`，不直接用 `marbleToStageTransform`。Atlas 原點在地板高度、場景最前緣（書房真檔 ground −0.017442、scale 1），不是拍攝機位。
+- 特效舞台點數上限 50 萬→400 萬（Atlas 書房 200 萬點）。Atlas 碰撞網格不帶法線，頁面補算；場景網格一律只收影不投影（12-22 站長裁定 Marble 一併修：原本房間牆頂擋住主光、整片壓暗；與舊片亮度會不同）。
+- 實測（本機 2 核 swiftshader，960×540、4 採樣）：特效單格 Atlas 約 6 分、Marble 約 1.5 分；慢在反射貼圖 12 面。舞台動畫 720p Atlas 每格約 30 秒以上。線上 worker 未測。站長裁定維持 200 萬點、接受慢。
+- 未驗／未做：漫劇白模與數字人的人物、鏡頭仍以 (0,0) 為中心，在 Atlas 會貼背牆；手動上傳的 Atlas SPZ 無座標標記仍按舊口徑；戶外場景未驗。

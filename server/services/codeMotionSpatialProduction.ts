@@ -16,6 +16,7 @@ import {
   MANHUA_WORLD_3D_MODELS,
   type ManhuaWorld3dModel,
 } from "../../shared/manhuaWorld3d";
+import { resolveSplatCoordinateSystem } from "../../shared/manhuaWorldSplatFrame";
 import { assertCodeMotionImageSource } from "./codeMotionImport";
 import { resolveRegisteredPostProdMediaSource } from "./postProdMediaSource";
 import { signGsUriV4ReadUrl } from "./gcs";
@@ -280,11 +281,18 @@ export async function adoptCodeMotionSpatialProduction(
   const importOwned = async (
     gcsUri: string,
     name: string,
-    kind: "glb" | "spz"
+    kind: "glb" | "spz",
+    splatCoordinateSystem?: "rub"
   ) =>
     deps.importAsset(
       userId,
-      { projectId, gcsUri, name, kind },
+      {
+        projectId,
+        gcsUri,
+        name,
+        kind,
+        ...(splatCoordinateSystem ? { splatCoordinateSystem } : {}),
+      },
       {
         ...deps.assetDeps,
         storage: deps.storage,
@@ -298,7 +306,13 @@ export async function adoptCodeMotionSpatialProduction(
   const world = await importOwned(
     status.world.assets.spz500kGcsUri,
     status.worldSource.name,
-    "spz"
+    "spz",
+    resolveSplatCoordinateSystem({
+      assets: status.world.assets,
+      model: status.world.model,
+    }) === "rub"
+      ? "rub"
+      : undefined
   );
   assets.push(world);
   const actorIds = [];

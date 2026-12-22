@@ -120,6 +120,8 @@ export async function importCodeMotionSpatialAsset(
     name: string;
     kind: "glb" | "spz";
     gcsUri: string;
+    /** 仅服务端采用世界任务时传入；手动上传不带 */
+    splatCoordinateSystem?: "rub";
   },
   deps = spatialImportDeps
 ) {
@@ -133,16 +135,22 @@ export async function importCodeMotionSpatialAsset(
     bytes,
     "application/octet-stream"
   );
+  // rub 世界用独立身份：同一文件先被手动导入（无坐标系）时，不沿用那份记录而倒置
+  const rub = input.kind === "spz" && input.splatCoordinateSystem === "rub";
+  const id = rub
+    ? createHash("sha256").update(`${sha256}:rub`).digest("hex")
+    : sha256;
   const asset = codeMotionSpatialAssetSchema.parse({
-    id: sha256,
+    id,
     kind: input.kind,
     name: input.name,
     gcsUri,
     sha256,
     bytes: bytes.length,
+    ...(rub ? { splatCoordinateSystem: "rub" } : {}),
   });
   // 同字节不同文件名沿用首份归档，重复上传不产生新的资产身份。
-  const record = `${prefix}assets/${sha256}.json`;
+  const record = `${prefix}assets/${id}.json`;
   const old = await deps.storage.read(record);
   if (old)
     return codeMotionSpatialAssetSchema.parse(JSON.parse(old.body.toString()));

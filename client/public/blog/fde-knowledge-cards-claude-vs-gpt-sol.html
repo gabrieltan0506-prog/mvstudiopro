@@ -94,6 +94,14 @@
                  margin: 24px 0; border-radius: 8px; overflow: hidden;
                  border: 1px solid var(--line); }
   .video-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+  /* 可旋转 3D 世界：桌面 16:9；手机加高，手指拖动更好操作 */
+  .world-embed { position: relative; width: 100%; aspect-ratio: 16 / 9; margin: 24px 0 8px;
+                 border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #0b1018; }
+  .world-embed iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  @media (max-width: 640px) { .world-embed { aspect-ratio: 4 / 5; max-height: 78vh; } }
+  .world-embed + figcaption, figure .world-embed + figcaption { margin-top: 4px; }
+
   footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
            font-size: 13px; color: var(--muted); }
   footer a { margin-right: 16px; }
