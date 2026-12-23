@@ -33,6 +33,11 @@ type Props = {
   onMonth?: (month?: number) => void;
   view: FullReportView;
   onAsk: (ref: Reference) => void;
+  weekly?: {
+    start: string;
+    endExclusive: string;
+    open: (date: string) => void;
+  };
 };
 type Section = "year" | "month" | "day" | "chart" | "agenda";
 const sections = [
@@ -569,7 +574,14 @@ function Gates({ view, year }: { view: FullReportView; year: number }) {
   );
 }
 
-export function Reader({ view, onAsk, today, initialMonth, onMonth }: Props) {
+export function Reader({
+  view,
+  onAsk,
+  today,
+  initialMonth,
+  onMonth,
+  weekly,
+}: Props) {
   if (!view.months.length || !view.years.length)
     return <p role="alert">这份命书缺少阅读日期，请重新载入。</p>;
   return (
@@ -579,6 +591,7 @@ export function Reader({ view, onAsk, today, initialMonth, onMonth }: Props) {
       initialMonth={initialMonth}
       onMonth={onMonth}
       onAsk={onAsk}
+      weekly={weekly}
       key={view.months[0].id + view.scope}
     />
   );
@@ -588,6 +601,7 @@ function Reading({
   view,
   onAsk,
   today: beijingDay,
+  weekly,
   initialMonth,
   onMonth,
 }: Props) {
@@ -1012,6 +1026,17 @@ function Reading({
                 <h4>本节月的安排</h4>
                 <p>{m.action}</p>
                 <h4>个性化养生</h4>
+                {weekly &&
+                  weekly.start <= date &&
+                  date < weekly.endExclusive && (
+                    <button
+                      type="button"
+                      className="rr-link"
+                      onClick={() => weekly.open(date)}
+                    >
+                      查看当天所在周的方案 <ArrowRight size={16} />
+                    </button>
+                  )}
                 {current.wellness.map(t => (
                   <div key={day.date}>
                     <p>

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -29,6 +29,8 @@ export type WeeklyPlanProps = {
   onEvent: (event: WeeklyEvent) => Promise<unknown>;
   busy?: boolean;
   today?: string;
+  target?: { date: string };
+  onAsk?: (week: number) => void;
 };
 type WithoutVersion<T> = T extends WeeklyEvent
   ? Omit<T, "revision" | "week">
@@ -249,6 +251,8 @@ export function WeeklyPlanPanel({
   onEvent,
   busy = false,
   today,
+  target,
+  onAsk,
 }: WeeklyPlanProps) {
   const now =
     today ??
@@ -261,6 +265,16 @@ export function WeeklyPlanPanel({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const locked = useRef(false);
+  const picker = useRef<HTMLSelectElement>(null);
+  const targetIndex = target
+    ? plan.weeks.findIndex(w => w.start <= target.date && target.date <= w.end)
+    : -1;
+  useEffect(() => {
+    if (targetIndex < 0) return;
+    setIdx(targetIndex);
+    picker.current?.focus({ preventScroll: true });
+    picker.current?.scrollIntoView({ block: "center" });
+  }, [target, targetIndex]);
   const w = plan.weeks[idx];
   const submit: WeeklySend = async action => {
     if (busy || locked.current) return false;
@@ -322,6 +336,7 @@ export function WeeklyPlanPanel({
             <ArrowLeft size={18} />
           </button>
           <select
+            ref={picker}
             aria-label="选择周次"
             value={idx}
             onChange={e => setIdx(Number(e.target.value))}
@@ -341,6 +356,11 @@ export function WeeklyPlanPanel({
             <ArrowRight size={18} />
           </button>
         </div>
+        {onAsk && (
+          <button type="button" onClick={() => onAsk(w.index)}>
+            向 AI 提问 · 第 {w.index} 周
+          </button>
+        )}
         {idx !== current && current >= 0 ? (
           <button type="button" onClick={() => setIdx(current)}>
             回到本周

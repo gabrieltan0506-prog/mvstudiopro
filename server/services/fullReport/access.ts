@@ -16,6 +16,7 @@ import {
   root,
   ReadingError,
 } from "./vault";
+import type { WeeklyMonth } from "./weekly";
 import type { ReportInput } from "./report";
 import type { ChatReply, ChatScope } from "../../../shared/fullReportChat";
 import {
@@ -28,6 +29,7 @@ export type RecordItem = LibraryItem & {
   key: string;
   fingerprint: string;
   input?: ReportInput;
+  schedule?: WeeklyMonth[];
   edition?: "personal" | "ordinary" | "commission";
   plan: WeeklyPlan;
   pdf?: string;
@@ -69,7 +71,10 @@ export interface Credits {
   ) => Promise<{ charged: number; settled: boolean }>;
   refund: (id: number, key: string, reverse: string) => Promise<void>;
 }
-export type Prepared = Pick<RecordItem, "plan" | "input" | "pdf" | "language">;
+export type Prepared = Pick<
+  RecordItem,
+  "plan" | "input" | "pdf" | "language" | "schedule"
+>;
 export type Prepare = (
   user: Member,
   input: Purchase,

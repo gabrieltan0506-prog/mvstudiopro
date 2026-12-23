@@ -175,6 +175,7 @@ export function workspace(member: Member, dep: Dependencies) {
     if (event.type === "clear") {
       // 清除同时撤销在途回写。即使年期已满也可清理。
       delete item.messages;
+      delete item.schedule;
       delete item.operation;
       item.plan = await updateWeeklyPlan({
         subjectId: id,
@@ -196,7 +197,7 @@ export function workspace(member: Member, dep: Dependencies) {
         plan: current.plan,
         lib: libraries(),
         event,
-        months: report(current)?.months,
+        months: report(current)?.months ?? current.schedule,
         advisor: dep.advisor,
       });
       await finish(id, key, fresh => {

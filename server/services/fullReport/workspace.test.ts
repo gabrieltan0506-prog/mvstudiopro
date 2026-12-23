@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { workspace } from "./workspace";
 import { issuer } from "./issue";
-import { type Vault, type Stored } from "./vault";
+import { root, type Vault, type Stored } from "./vault";
 import { type Credits, type Member } from "./access";
 import { type Purchase } from "../../../shared/fullReportOrder";
 import { reportRouter } from "../../routers/fullReport";
@@ -550,4 +550,58 @@ it("同一节气的相邻两周分别确认限制，月份、日历和周详情�
     }
   }
   expect(Array.from(x.charges.values())).toEqual([500]);
+});
+
+it("单购可自选命盘日程，不解锁命书；改问卷保留情境，清除后移除", async () => {
+  const x = fixture(),
+    app = x.open(),
+    { id, app: book } = await bookFixture();
+  const profile = {
+    gender: "female" as const,
+    bornInMainlandChina: true,
+    birth: { year: 1991, month: 8, day: 19, hour: 10, minute: 0 },
+  };
+  const input = { ...order(), product: "wellness" as const, profile };
+  const issued = await app.purchase(input);
+  expect(issued.amount).toBe(200);
+  expect(await app.purchase(input)).toEqual(issued);
+  await expect(
+    app.purchase({ ...input, profile: { ...profile, gender: "male" } })
+  ).rejects.toThrow(/订单内容已改变/);
+  const first = await app.read(issued.id);
+  expect(first.view).toBeNull();
+  expect(first.pages).toBe(0);
+  await expect(app.download(issued.id)).rejects.toThrow();
+  const labels = (p: typeof first.plan) => p!.weeks.map(w => w.focus);
+  expect(labels(first.plan)).toEqual(labels((await book.read(id)).plan));
+  const update = await app.week(issued.id, {
+    type: "preferences",
+    week: 1,
+    revision: 0,
+    values: { appointments: [{ kind: "visit", date: "2027-01-03" }] },
+  });
+  expect(labels(update)).toEqual(labels(first.plan));
+  expect(update!.weeks[0].caution).toContain("复诊");
+  const snapshot = async () =>
+    JSON.parse(
+      (await x.dep.vault.read(
+        root(member.id) + "account.json"
+      ))!.bytes.toString()
+    ).items[0];
+  const stored = await snapshot();
+  expect(stored.schedule.length).toBeGreaterThan(11);
+  for (const key of ["profile", "input", "pdf", "birth", "pillars", "luck"])
+    expect(JSON.stringify(stored)).not.toContain('"' + key + '":');
+  const reset = await app.week(issued.id, {
+    type: "clear",
+    week: 1,
+    revision: 1,
+  });
+  const plain = fixture().open();
+  expect(labels(reset)).toEqual(
+    labels((await plain.read((await plain.purchase(order())).id)).plan)
+  );
+  expect(labels(reset)).not.toEqual(labels(first.plan));
+  expect(await snapshot()).not.toHaveProperty("schedule");
+  expect(x.billing.charge).toHaveBeenCalledTimes(1);
 });

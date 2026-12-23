@@ -53,6 +53,7 @@ export function Desk({
     },
     [preview]
   );
+  const [useChart, setUseChart] = useState(false);
   const [product, setProduct] = useState<Product>();
   const [order, setOrder] = useState<Purchase>();
   const [edition, setEdition] = useState<
@@ -60,6 +61,7 @@ export function Desk({
   >("ordinary");
   const year = new Date().getFullYear();
   const [form, setForm] = useState(() => initialGuoxueForm(year));
+  const [weekTarget, setWeekTarget] = useState<{ date: string }>();
   const [chat, setChat] = useState<ChatReference>();
   const [loginLink, setLoginLink] = useState<string>();
   const [error, setError] = useState("");
@@ -104,6 +106,7 @@ export function Desk({
       const restored =
         month && data.view?.months[month - 1] ? month : undefined;
       setInitialMonth(restored);
+      setWeekTarget(undefined);
       setPreview(undefined);
       writeReadingPosition(id, restored);
     }
@@ -168,7 +171,7 @@ export function Desk({
       requestId: crypto.randomUUID(),
       confirmedPoints: library.prices[product],
     };
-    if (product === "wellness") {
+    if (product === "wellness" && !useChart) {
       setOrder({ ...common, product });
       return;
     }
@@ -188,7 +191,11 @@ export function Desk({
       setError("请完整填写性别、公历出生日期和时分。");
       return;
     }
-    setOrder({ ...common, product, edition, profile: profile.data });
+    setOrder(
+      product === "book"
+        ? { ...common, product, edition, profile: profile.data }
+        : { ...common, product, profile: profile.data }
+    );
   }
   const reload = () =>
     run("刷新中", async () => {
@@ -230,6 +237,7 @@ export function Desk({
     setChat(undefined);
     setProduct(undefined);
     setOrder(undefined);
+    setUseChart(false);
     setError("");
     setForm(initialGuoxueForm(year));
     setEdition("ordinary");
@@ -375,7 +383,25 @@ export function Desk({
       )}
       {product && library && !reading && (
         <div className="rd-card">
-          {product === "book" && (
+          {product === "wellness" && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={!!order || !!busy}
+                checked={useChart}
+                onChange={e => {
+                  setUseChart(e.target.checked);
+                  setForm(initialGuoxueForm(year));
+                  setError("");
+                }}
+              />
+              参考我的命盘安排每周日程（选填）
+              <p>
+                只用来安排工作、出行和休息，不用命盘判断疾病。方案保留节月主题，不保存生辰原文。不选也可按节气和生活问卷安排。
+              </p>
+            </label>
+          )}
+          {(product === "book" || useChart) && (
             <fieldset disabled={!!order || !!busy} className="space-y-4">
               <GuoxueBirthFields
                 value={form}
@@ -383,7 +409,7 @@ export function Desk({
                 onPatch={patch => setForm(prev => ({ ...prev, ...patch }))}
                 currentYear={year}
               />
-              {library.owner && (
+              {product === "book" && library.owner && (
                 <label>
                   本次命书语言{" "}
                   <select
@@ -407,7 +433,7 @@ export function Desk({
             独立 AI 问答每次成功回答{cost(library.chatPoints)}
             ，发送前单独确认。周方案回访不另扣积分。
           </p>
-          {order?.product === "book" && (
+          {order?.profile && (
             <p>
               请核对　{order.profile.gender === "male" ? "男" : "女"}　
               {order.profile.birth.year}年{order.profile.birth.month}月
@@ -523,6 +549,17 @@ export function Desk({
               key={"reader-" + reading.id}
               view={reading.view}
               initialMonth={initialMonth}
+              weekly={
+                reading.plan
+                  ? {
+                      start: reading.plan.start,
+                      endExclusive: reading.plan.endExclusive,
+                      open: date => {
+                        if (!lock.current) setWeekTarget({ date });
+                      },
+                    }
+                  : undefined
+              }
               onMonth={month => writeReadingPosition(reading.id, month)}
               today={reading.today}
               onAsk={ref => {
@@ -535,6 +572,10 @@ export function Desk({
               key={"weekly-" + reading.id}
               today={reading.today}
               plan={reading.plan}
+              target={weekTarget}
+              onAsk={week => {
+                if (!lock.current) setChat({ week });
+              }}
               busy={!!busy}
               onEvent={event =>
                 run(

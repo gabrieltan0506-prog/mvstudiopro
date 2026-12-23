@@ -70,6 +70,10 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
     const dishes = new Set<string>();
     for (const [i, m] of Array.from(months.entries())) {
       const body = dates[i];
+      expect(body).toContain('href="#year-' + m.year + '"');
+      expect(body).toContain(String(i + 1).padStart(2, "0") + " / 24");
+      if (i) expect(body).toContain('href="#m-' + months[i - 1].id + '"');
+      if (i < 23) expect(body).toContain('href="#m-' + months[i + 1].id + '"');
       const visit = "2027-03-05";
       const reservations = plain(
         body.match(/<div class="bc-visits">([\s\S]+?)<\/div>/)?.[1] ?? ""

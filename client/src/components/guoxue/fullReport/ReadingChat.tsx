@@ -30,7 +30,7 @@ export function ReadingChat({
   const box = useRef<HTMLDialogElement>(null);
   const feed = useRef<HTMLDivElement>(null);
   const [scope, setScope] = useState<ChatScope>(
-    reading.view ? "report" : "weekly"
+    initial.week && reading.plan ? "weekly" : reading.view ? "report" : "weekly"
   );
   const [question, setQuestion] = useState("");
   const [ref, setRef] = useState<ChatReference>(initial);

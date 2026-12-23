@@ -1,11 +1,11 @@
 import { buildBaziChart } from "../../../shared/bazi";
-import type { Purchase } from "../../../shared/fullReportOrder";
+import type { Purchase, ReportProfile } from "../../../shared/fullReportOrder";
 import { toBaziEngineInput } from "../baziDiagnosis/input";
 import { checkLibraries } from "./dossier";
 import seasons from "./seasons/seasons.json";
 import prevention from "./prevention/prevention.json";
 import { createFullReport, type ReportInput } from "./report";
-import { createWeeklyPlan } from "./weekly";
+import { createWeeklyPlan, scheduleMonths } from "./weekly";
 import { checkOrder } from "./book/sequence";
 import { currentSolarMonth } from "./solarMonth";
 import { exportBook } from "./book/export";
@@ -66,7 +66,7 @@ export function reportFor(
   );
 }
 function profile(
-  order: Extract<Purchase, { product: "book" }>,
+  order: { requestId: string; profile: ReportProfile },
   start: string
 ): ReportInput {
   const { birth } = order.profile;
@@ -91,11 +91,33 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
   return async (member, order, start, endExclusive) => {
     const subjectId = order.requestId,
       lib = libraries();
-    if (order.product === "wellness")
+    if (order.product === "wellness") {
+      const schedule = order.profile
+        ? scheduleMonths(
+            reportFor(member, {
+              id: subjectId,
+              input: profile(
+                { requestId: subjectId, profile: order.profile },
+                start
+              ),
+              edition: "ordinary",
+            }).months,
+            start,
+            endExclusive
+          )
+        : undefined;
       return {
         language: null,
-        plan: createWeeklyPlan({ subjectId, lib, start, endExclusive }),
+        ...(schedule ? { schedule } : {}),
+        plan: createWeeklyPlan({
+          subjectId,
+          lib,
+          start,
+          endExclusive,
+          months: schedule,
+        }),
       };
+    }
     const input = profile(order, start);
     const report = reportFor(member, {
       input,

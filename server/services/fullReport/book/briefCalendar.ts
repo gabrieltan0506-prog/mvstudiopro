@@ -65,6 +65,44 @@ function context(m: Month, reviewed?: string) {
     )
     .join("");
 }
+// 导航始终取实际节月顺序，立春前的公历一月仍指向上一流年。
+function monthBand(m: Month, months: Month[], index: number) {
+  const prev = months[index - 1],
+    next = months[index + 1];
+  const phases = m.phases
+    .map(
+      p =>
+        (m.phases.length > 1 ? short(p.start) + " 起 " : "") +
+        (p.early ? "提前看" : "") +
+        p.active
+    )
+    .join("、");
+  return (
+    '<div class="bc-period">' +
+    "<span>大運　" +
+    e(phases) +
+    "</span>" +
+    link("year-" + m.year, "流年　" + m.year + " " + m.yearPillar) +
+    "<span>工作　" +
+    e(m.work.label) +
+    "</span><span>收支　" +
+    e(m.money.label) +
+    "</span></div>" +
+    '<div class="bc-range"><b>' +
+    m.start +
+    "　至　" +
+    lastDay(m.endExclusive) +
+    "</b><span>" +
+    m.terms
+      .map(t => link("term-" + m.id + "-" + t.longitude, t.plan.name))
+      .join("　") +
+    "</span><span>" +
+    (prev ? link("m-" + prev.id, "上月") : "") +
+    link("months", String(index + 1).padStart(2, "0") + " / 24") +
+    (next ? link("m-" + next.id, "下月") : "") +
+    "</span></div>"
+  );
+}
 function panel(m: Month) {
   const start = Date.parse(m.start),
     shift = (new Date(start).getUTCDay() + 6) % 7;
@@ -189,7 +227,11 @@ function meals(
           (limited && /走|步|跑|活動|運動|鍛鍊|伸展|家務/.test(k.routine)) ||
           (suppressed && /食|餐|飯|吃|喝|飲|備菜/.test(k.routine));
         const entry = (title: string, v: string) =>
-          "<div><b>" + title + "</b>　" + measure(v) + "</div>";
+          '<div class="bc-entry"><b>' +
+          title +
+          "</b>　" +
+          measure(v) +
+          "</div>";
         return (
           '<div id="term-' +
           m.id +
@@ -206,7 +248,7 @@ function meals(
             ? ""
             : '<div class="bc-dish">' +
               e(k.dish) +
-              "</div><div>" +
+              '</div><div class="bc-ingredients">' +
               measure(k.ingredients) +
               "</div>" +
               entry("做法", k.method) +
@@ -239,17 +281,8 @@ export function briefCalendar(
     part: "Ⅳ",
     title: m.id.replace("-", ".") + "　" + m.pillar + "　·　" + m.tag,
     body:
-      '<div class="bc-range"><b>' +
-      m.start +
-      "　至　" +
-      lastDay(m.endExclusive) +
-      "</b><span>" +
-      link("months", "兩年總覽") +
-      "　／　" +
-      m.terms
-        .map(t => link("term-" + m.id + "-" + t.longitude, t.plan.name))
-        .join("　") +
-      '</span></div><div class="br-month">' +
+      monthBand(m, months, i) +
+      '<div class="br-month">' +
       context(m, triggers?.[m.id]) +
       "</div>" +
       panel(m) +
@@ -258,24 +291,36 @@ export function briefCalendar(
 }
 export const briefCalendarStyle = `
 .bc-range,.bc-heading,.bc-season,.bc-key{display:flex;align-items:center;justify-content:space-between}
-.bc-range{background:var(--ink);color:#fff9ef;padding:1.3mm 2.4mm;font-size:10.8pt}
+.bc-period{display:flex;justify-content:space-between;align-items:center;color:var(--dai);font-size:9.7pt;font-weight:600;line-height:1.3;padding:0 1mm 1.5mm;gap:2mm}
+.bc-period a{color:inherit;border-bottom:.2mm solid currentColor}
+.bc-range{background:var(--ink);color:#fff9ef;padding:1.2mm 2.4mm;font-size:10.4pt}
+.bc-range span:last-child{display:flex;gap:3.5mm;align-items:center}
+.bc-range span:last-child a{color:inherit;font-weight:600}
+.bc-range span:last-child a:not(:first-child){border-left:.2mm solid #fff7;padding-left:3.5mm}
 .bc-wrap,.bc-kitchen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5mm}
 .bc-heading{color:var(--dai);font-size:11.2pt;font-weight:700;border-bottom:.45mm solid var(--dai);padding-bottom:1mm}
 .bc-heading small{font-size:9pt;color:#594b45;font-weight:400}
 .bc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:5mm;grid-auto-rows:8.75mm;gap:.45mm;line-height:1;text-align:center}
 .bc-grid span{font-size:9pt;font-weight:600;color:#5f504c;align-self:center}
-.bc-grid div{display:grid;grid-template-rows:3.3mm 4.5mm;place-content:center;align-items:center;font-family:Georgia,serif}
+.bc-grid div{display:grid;grid-template-rows:3.3mm 4.5mm;place-content:center;align-items:center;font-family:"Times New Roman",serif}
 .bc-grid small{font-size:8.7pt;line-height:1}.bc-grid strong{font-size:11.6pt;line-height:1;font-weight:700}
 .bc-grid .bc-on{outline:.58mm solid #163440;outline-offset:-.4mm}
 .bc-key{gap:.55mm;margin-top:1.3mm}.bc-key span{flex:1;font-size:9pt;text-align:center;line-height:1.4}
 .bc-notes{display:grid;line-height:1.42;gap:1.3mm;margin-top:1.2mm;font-size:10.4pt}
+.bc-note:not(.bc-extra) b a{display:inline-block;background:var(--dai);color:white;padding:0 1.5mm;font-weight:600;font-size:10pt;line-height:1.35}
+.bc-note:not(.bc-extra) b{margin-bottom:.45mm}
 .bc-extra{background:#f6ecdf;padding:1mm 2mm}.bc-note b{color:var(--ink);display:block}.bc-note+.bc-note{border-top:.22mm solid #d2c4ac;padding-top:1mm}
 .bc-visits{display:flex;gap:2mm;flex-wrap:wrap;color:var(--dai)}
-.bc-cue{padding:1.3mm 2mm;background:#efe6d7;margin:3mm 0 2.2mm;font-size:10.5pt;line-height:1.4}
+.bc-cue{padding:1.15mm 2mm;background:#efe6d7;border-left:.85mm solid var(--dai);margin:2.2mm 0 1.9mm;font-size:10.5pt;line-height:1.4}
+.bc-cue b{color:var(--dai)}
+.bc-entry{padding-left:2.85em;text-indent:-2.85em}
+.bc-entry b{font-weight:700}
+.bc-ingredients{font-size:10.2pt;line-height:1.42;color:#4d413a}
 .bc-term{line-height:1.44;font-size:10.5pt;display:grid;align-content:start;gap:1mm}
 .bc-season{border-top:.6mm solid currentColor;font-weight:700;font-size:13.5pt;line-height:1.5}
 .bc-season span{font-size:10.4pt;font-weight:400}
-.bc-dish{font-weight:700;font-size:11.5pt;border-bottom:.23mm solid #ccbaa4;padding:1mm 0}
+.bc-dish{font-weight:700;font-size:11.5pt;background:#f0e4dc;padding:.55mm 1.6mm;line-height:1.28}
+.bc-term:nth-child(2) .bc-dish{background:#e5ece7}
 .bc-term :is(.bc-dish,.bc-season,b){color:var(--ink)}
 .bc-term:nth-child(2) :is(.bc-dish,.bc-season,b){color:var(--dai)}
 `;

@@ -33,10 +33,30 @@ import {
 } from "./weeklyAlternatives";
 import type { SeasonTerm } from "./seasons/verify";
 
+// 单购只保留年度内的日程主题，问卷重算时不需要原始出生资料或完整命书。
+export type WeeklyMonth = Pick<Reading, "start" | "endExclusive"> & {
+  events: Array<{ theme: Reading["events"][number]["theme"]; basis?: unknown }>;
+};
+export function scheduleMonths(
+  months: readonly Reading[],
+  start: string,
+  endExclusive: string
+): WeeklyMonth[] {
+  return months
+    .filter(m => m.start < endExclusive && start < m.endExclusive)
+    .map(m => {
+      const event = m.events.find(e => e.basis) ?? m.events[0];
+      return {
+        start: m.start,
+        endExclusive: m.endExclusive,
+        events: event ? [{ theme: event.theme }] : [],
+      };
+    });
+}
 type Context = {
   subjectId: string;
   lib: Libraries;
-  months?: readonly Reading[];
+  months?: readonly WeeklyMonth[];
 };
 export type WeeklyAdvisor = (input: {
   question: string;

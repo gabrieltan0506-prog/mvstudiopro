@@ -31,7 +31,11 @@ export const purchaseSchema = z.discriminatedUnion("product", [
     profile: reportProfile,
     edition: z.enum(["ordinary", "personal", "commission"]),
   }),
-  z.strictObject({ ...confirmation, product: z.literal("wellness") }),
+  z.strictObject({
+    ...confirmation,
+    product: z.literal("wellness"),
+    profile: reportProfile.optional(),
+  }),
 ]);
 export type Purchase = z.infer<typeof purchaseSchema>;
 export type Product = Purchase["product"];
