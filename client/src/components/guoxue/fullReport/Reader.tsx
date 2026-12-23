@@ -1,0 +1,977 @@
+import React, { useState, type CSSProperties } from "react";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircleQuestion,
+} from "lucide-react";
+import {
+  selectReportAxis,
+  basicScoreBands,
+  extendedScoreBands,
+  type ReportReminder,
+  type ReadingCitation,
+  type WellnessGuide,
+  type WellnessIndex,
+  type FullReportView,
+  type ReportPoint,
+  type ViewMonth,
+  type ViewYear,
+} from "@shared/fullReportView";
+import "./Reader.css";
+
+type Reference = {
+  year?: number;
+  month?: string;
+  date?: string;
+  page?: number;
+};
+type Props = {
+  today?: string;
+  initialMonth?: number;
+  onMonth?: (month?: number) => void;
+  view: FullReportView;
+  onAsk: (ref: Reference) => void;
+};
+type Section = "year" | "month" | "day" | "chart" | "agenda";
+const sections = [
+  ["year", "流年"],
+  ["month", "节月"],
+  ["day", "日历"],
+  ["chart", "命盘"],
+  ["agenda", "提醒"],
+] as const;
+const end = (s: string) =>
+  new Date(Date.parse(s) - 86400000).toISOString().slice(0, 10);
+const range = (x: { start: string; endExclusive: string }) =>
+  x.start + " 至 " + end(x.endExclusive);
+const short = (s: string) => s.slice(5).replace("-", "/");
+const yearChannels = ["work", "money", "home", "capacity"] as const;
+const monthChannels = ["work", "money"] as const;
+const names = { work: "工作", money: "收支", home: "家庭", capacity: "承载" };
+const dates = (r: ReportReminder) =>
+  r.start === end(r.endExclusive)
+    ? r.start
+    : r.start + " 至 " + end(r.endExclusive);
+
+function ReadingLinks({ items }: { items: ReadingCitation[] }) {
+  return (
+    <ul className="rr-citations">
+      {items.map(s => (
+        <li key={s.url + s.title}>
+          <a
+            href={s.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            referrerPolicy="no-referrer"
+          >
+            {s.publisher} · {s.title} ↗
+          </a>
+          <p>{s.locator}</p>
+          <p>
+            {s.region}　{s.version}　核查于 {s.checkedAt}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+function WellnessNotes({
+  term,
+  guide,
+}: {
+  term: WellnessIndex;
+  guide: WellnessGuide;
+}) {
+  const topic = guide.comparisons[term.comparison];
+  const excerpts = [
+    term.excerpt,
+    ...topic.readings.filter(i => i !== term.excerpt),
+  ].map(i => guide.excerpts[i]);
+  return (
+    <>
+      <details className="rr-practice">
+        <summary>替代安排与每周记录</summary>
+        <p>替代　{term.alternative}</p>
+        <p>记录　{term.track}</p>
+        {term.citations?.length ? (
+          <>
+            <h4>本期安排依据</h4>
+            <ReadingLinks items={term.citations} />
+          </>
+        ) : null}
+        <p className="rr-caption">{guide.safety}</p>
+      </details>
+      <details className="rr-comparison">
+        <summary>典籍与现代资料对照</summary>
+        <h4>{topic.title}</h4>
+        <p>
+          <b>适用对象</b>　{topic.audience}
+        </p>
+        <p>
+          <b>适用限制</b>　{topic.exceptions}
+        </p>
+        <p>
+          <b>就医提示</b>　{topic.seekCare}
+        </p>
+        <h4>传统观点</h4>
+        <p>{topic.traditional}</p>
+        {!topic.readings.includes(term.excerpt) && (
+          <p className="rr-caption">
+            本季节引仅说明时令背景。
+            {topic.readings.length
+              ? "同题引文另列。"
+              : "本题没有对应的古籍原文。"}
+          </p>
+        )}
+        {excerpts.map((p, i) => (
+          <details key={p.quote}>
+            <summary>
+              {i === 0 ? term.name + "所在季节的" : "同题"}原文与白话 · 《素问》
+              {p.chapter}
+            </summary>
+            <blockquote>「{p.quote}」</blockquote>
+            <p className="rr-caption">
+              节引自《黄帝内经·素问》，字形转为简体。
+            </p>
+            <p>
+              <b>白话</b>　{p.plain}
+            </p>
+            <p>{p.context}</p>
+            <ReadingLinks items={p.citations} />
+          </details>
+        ))}
+        <h4>现代指引与证据</h4>
+        <p>{topic.modern}</p>
+        <p>
+          <b>证据</b>　{topic.evidence}
+        </p>
+        <p>
+          <b>相通处</b>　{topic.agreement}
+        </p>
+        <p>
+          <b>差异</b>　{topic.difference}
+        </p>
+        <p>
+          <b>尚不确定</b>　{topic.uncertainty}
+        </p>
+        <details>
+          <summary>现代资料来源与核查日期</summary>
+          <ReadingLinks items={topic.citations} />
+        </details>
+        <details>
+          <summary>时令与地区适用范围</summary>
+          <p>{guide.scope}</p>
+          <ReadingLinks items={[guide.calendar]} />
+        </details>
+      </details>
+    </>
+  );
+}
+
+function Calendar({
+  month,
+  scales,
+  marks,
+  date,
+  table,
+  pick,
+}: {
+  month: ViewMonth;
+  scales: readonly number[];
+  marks: ReportReminder[];
+  date: string;
+  table: boolean;
+  pick: (d: string) => void;
+}) {
+  const shift = (new Date(month.start).getUTCDay() + 6) % 7;
+  const weekdays = Array.from("一二三四五六日");
+  const entries = month.days.map(({ date: d, score }, i) => {
+    const focus = marks.some(r => r.start <= d && d < r.endExclusive);
+    const level = scales.filter(n => score >= n).length - 1;
+    return (
+      <button
+        type="button"
+        key={d}
+        className={"rr-day rr-bin" + level}
+        aria-label={d + "，总分 " + score + (focus ? "，重点日" : "")}
+        data-focus={focus}
+        aria-pressed={date === d}
+        onClick={() => pick(d)}
+      >
+        <span>
+          {table ? d : !i || d.endsWith("-01") ? short(d) : d.slice(-2)}
+        </span>
+        {table && <span>周{weekdays[(shift + i) % 7]}</span>}
+        <b>{score}</b>
+      </button>
+    );
+  });
+  return (
+    <>
+      {table ? (
+        <div className="rr-dates">
+          <div className="rr-day">
+            <span>公历日期</span>
+            <span>星期</span>
+            <span>总分</span>
+          </div>
+          {entries}
+        </div>
+      ) : (
+        <>
+          <div className="rr-calendar">
+            {weekdays.map(w => (
+              <span key={w}>{w}</span>
+            ))}
+            {Array.from({ length: shift }, (_, i) => (
+              <i key={i} />
+            ))}
+            {entries}
+          </div>
+          <div className="rr-scale">
+            {scales.map((n, i) => (
+              <span key={n} className={"rr-bin" + i}>
+                {n}–{(scales[i + 1] ?? 101) - 1}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="rr-caption">
+        圆点标出文化提醒日。公历日期按北京时间标注，交节当天归入新节月。总分以
+        50 为中点，仅供安排日程参考。
+      </p>
+    </>
+  );
+}
+
+function Matrix({
+  rows,
+  selected,
+  pick,
+  table,
+}: {
+  rows: ViewYear[] | ViewMonth[];
+  selected: string;
+  pick: (id: string) => void;
+  table: boolean;
+}) {
+  const annual = !("id" in rows[0]);
+  const channels = annual ? yearChannels : monthChannels;
+  const label = (row: ViewMonth | ViewYear) =>
+    "id" in row ? row.id : String(row.year);
+  const cell = (
+    row: ViewYear | ViewMonth,
+    k: (typeof yearChannels)[number]
+  ): ReportPoint => (row as ViewYear)[k];
+  return (
+    <>
+      <table
+        className={
+          "rr-matrix " + (annual ? "rr-annual " : "") + (table ? "rr-list" : "")
+        }
+        aria-label={annual ? "逐年对照" : "逐月对照"}
+      >
+        <thead>
+          <tr>
+            <th scope="col">{annual ? "流年" : "节月"}</th>
+            {channels.map(k => (
+              <th scope="col" key={k}>
+                {names[k]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => {
+            const id = label(row),
+              active = selected === id;
+            return (
+              <tr key={id} data-current={active}>
+                <th scope="row">
+                  <button
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => pick(id)}
+                  >
+                    {id}
+                    <small>{row.pillar}</small>
+                  </button>
+                </th>
+                {channels.map(k => {
+                  const point = cell(row, k);
+                  return (
+                    <td key={k}>
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={id + " " + names[k] + " " + point.label}
+                        onClick={() => pick(id)}
+                        data-level={point.level}
+                      >
+                        {point.label}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {!table && (
+        <div className="rr-legend">
+          <span data-level="-1">先解牵制</span>
+          <span data-level="0">核对条件</span>
+          <span data-level="1">可谈落实</span>
+        </div>
+      )}
+      <p className="rr-caption">
+        {annual
+          ? "立春换年，首年从起算日开始。"
+          : "月份按交节所在的公历月命名。"}
+        选择一行查看对应安排。
+      </p>
+    </>
+  );
+}
+
+function Natal({ view, onAsk }: Props) {
+  const a = view.analysis;
+  return (
+    <div className="rr-split">
+      <div>
+        <h3>四柱与藏干</h3>
+        <div className="rr-pillars">
+          {a.cards.map(c => (
+            <div key={c.name}>
+              <span>
+                {c.name}柱 · {c.area}
+              </span>
+              <strong>{c.pillar}</strong>
+              <b>{c.god}</b>
+              {c.hidden.map(h => (
+                <small key={h.stem}>
+                  {h.stem} {h.god}
+                </small>
+              ))}
+            </div>
+          ))}
+        </div>
+        {view.pages && (
+          <button
+            type="button"
+            className="rr-link"
+            onClick={() => onAsk({ page: view.pages!.natal })}
+          >
+            <MessageCircleQuestion size={16} />
+            问四柱 · 第 {view.pages.natal} 页
+          </button>
+        )}
+        <h3>五行分量</h3>
+        <div className="rr-strength">
+          <span>五行</span>
+          <span>可用与受制</span>
+          <span>可用</span>
+          <span>受制</span>
+        </div>
+        {a.strengths.map(s => (
+          <div className="rr-strength" key={s.element}>
+            <b>{s.element}</b>
+            <div>
+              <i style={{ width: s.available + "%" }} />
+              <i style={{ width: s.constrained + "%" }} />
+            </div>
+            <strong>{s.available}</strong>
+            <span>{s.constrained}</span>
+          </div>
+        ))}
+        <p className="rr-caption">
+          实色为可用，斜纹为受制。藏干可重叠，各行分量不相加。
+        </p>
+        <p>
+          旺点　{a.power.join("、") || "分看各支"}　／　贵点　
+          {a.noble.join("、") || "没有单独贵点"}
+        </p>
+        {view.pages && (
+          <button
+            type="button"
+            className="rr-link"
+            onClick={() => onAsk({ page: view.pages!.strength })}
+          >
+            <MessageCircleQuestion size={16} />
+            问五行分量 · 第 {view.pages.strength} 页
+          </button>
+        )}
+      </div>
+      <div className="rr-detail">
+        <h3>三条工作线</h3>
+        {a.careerLines.map(l => (
+          <div className="rr-line" key={l.title}>
+            <h4>{l.title}</h4>
+            <p>{l.plan}</p>
+            <p>{l.review}</p>
+          </div>
+        ))}
+        {view.pages && (
+          <button
+            type="button"
+            className="rr-ask"
+            onClick={() => onAsk({ page: view.pages!.themes })}
+          >
+            <MessageCircleQuestion size={17} />
+            问问三条工作线 · 第 {view.pages.themes} 页
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Agenda({
+  view,
+  open,
+}: {
+  view: FullReportView;
+  open: (section: "day" | "month", key: string) => void;
+}) {
+  const [filter, setFilter] = useState("");
+  const options = Array.from(
+    new Set(
+      view.reminders.filter(r => r.kind === "conditional").map(r => r.title)
+    )
+  );
+  const appointments = view.reminders
+    .filter(r => r.kind === "appointment")
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const selected = view.reminders.filter(
+    r => r.kind === "conditional" && (!filter || r.title === filter)
+  );
+  return (
+    <div className="rr-split">
+      <div>
+        <div className="rr-heading">
+          <h3>按条件核对</h3>
+          <select
+            aria-label="提醒主题"
+            value={filter}
+            onChange={e => setFilter(e.target.value)}
+          >
+            <option value="">全部主题</option>
+            {options.map(x => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </div>
+        <p className="rr-caption">下列情况出现时再处理。点日期查看当月做法。</p>
+        <div className="rr-events">
+          {selected.map(r => (
+            <button
+              type="button"
+              key={r.month + r.title}
+              onClick={() => open("month", r.month)}
+            >
+              <span>
+                {r.month}
+                <small>{r.title}</small>
+              </span>
+              <span>{r.detail}</span>
+              <ArrowRight size={15} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="rr-detail">
+        <h3>重点日 · 文化提醒</h3>
+        <div className="rr-events">
+          {view.reminders
+            .filter(r => r.kind === "focus")
+            .map(r => (
+              <button
+                key={r.start + r.title}
+                type="button"
+                onClick={() => open("day", r.start)}
+              >
+                <span>{dates(r)}</span>
+                <span>
+                  {r.title} · {r.detail}
+                </span>
+                <ArrowRight size={15} />
+              </button>
+            ))}
+        </div>
+        <h3>已登记的日程</h3>
+        {appointments.length ? (
+          <div className="rr-events">
+            {appointments.map(r => (
+              <button
+                type="button"
+                key={r.start + r.title}
+                onClick={() => open("day", r.start)}
+              >
+                <span>{r.start}</span>
+                <span>{r.title}</span>
+                <ArrowRight size={15} />
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p>这段时间没有已登记的预约。</p>
+        )}
+        <p className="rr-caption">预约以实际通知为准，勿按日分改期。</p>
+      </div>
+    </div>
+  );
+}
+
+function Gates({ view, year }: { view: FullReportView; year: number }) {
+  const rows = view.analysis.gates.filter(g => g.year === year);
+  if (!rows.length) return null;
+  return (
+    <>
+      <h4>承载三关</h4>
+      <table className="rr-gates">
+        <thead>
+          <tr>
+            {["年份或交接", "留住", "帮谁", "护根印", "合计"].map(t => (
+              <th key={t}>{t}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(r => (
+            <tr key={r.title}>
+              <th scope="row">{r.title}</th>
+              {r.marks.map((x, i) => (
+                <td key={i}>
+                  {x === null
+                    ? "—"
+                    : x === 1
+                      ? "过"
+                      : x === 0.5
+                        ? "半过"
+                        : "不过"}
+                </td>
+              ))}
+              <td>
+                {r.total === null || r.marks.includes(null)
+                  ? "—"
+                  : r.total + " / 3"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="rr-caption">横线表示未判定，有缺项时不计总分。</p>
+    </>
+  );
+}
+
+export function Reader({ view, onAsk, today, initialMonth, onMonth }: Props) {
+  if (!view.months.length || !view.years.length)
+    return <p role="alert">这份命书缺少阅读日期，请重新载入。</p>;
+  return (
+    <Reading
+      view={view}
+      today={today}
+      initialMonth={initialMonth}
+      onMonth={onMonth}
+      onAsk={onAsk}
+      key={view.months[0].id + view.scope}
+    />
+  );
+}
+
+function Reading({
+  view,
+  onAsk,
+  today: beijingDay,
+  initialMonth,
+  onMonth,
+}: Props) {
+  const restored = initialMonth ? view.months[initialMonth - 1] : undefined;
+  const [section, setSection] = useState<Section>(restored ? "month" : "year");
+  const [table, setTable] = useState(false);
+  const pages = view.pages;
+  const [date, setDate] = useState(() => {
+    if (restored) return restored.start;
+    const today =
+      beijingDay ??
+      new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+    return view.months.some(m => m.start <= today && today < m.endExclusive)
+      ? today
+      : view.months[0].start;
+  });
+  const current = selectReportAxis(view, "day", date);
+  const [yearId, setYear] = useState(current.year.year);
+  const m = current.month!,
+    day = current.day!;
+  const y = view.years.find(v => v.year === yearId)!;
+  const idx = view.months.indexOf(m);
+  const marks = view.reminders.filter(
+    r => r.kind === "focus" && r.month === m.id
+  );
+  const annual = section === "year",
+    monthly = section === "month";
+  const ref: Reference = annual
+    ? selectReportAxis(view, "year", y.year).reference
+    : monthly
+      ? selectReportAxis(view, "month", m.id).reference
+      : current.reference;
+  const linked = view.months.filter(t => t.year === y.year);
+  const activate = (key: Section, value?: string) => {
+    if (key === "year" && value) {
+      setYear(Number(value));
+      const first = view.months.find(x => x.year === Number(value));
+      if (first && m.year !== Number(value)) setDate(first.start);
+    }
+    if (key === "month" || key === "day") {
+      const t = value ? selectReportAxis(view, key, value) : current;
+      onMonth?.(view.months.indexOf(t.month!) + 1);
+      setYear(t.year.year);
+      setDate(t.day?.date ?? (t.month!.id === m.id ? date : t.month!.start));
+    }
+    if (key !== "day" && key !== "month") onMonth?.();
+    setSection(key);
+  };
+  const period = annual ? y : m;
+  const palette = {
+    "--fr-main": view.palette.main,
+    "--fr-accent": view.palette.accent,
+    "--fr-paper": view.palette.paper,
+  } as CSSProperties;
+  return (
+    <section
+      className="fr-reader"
+      lang="zh-Hans"
+      aria-label="命书阅读"
+      style={palette}
+    >
+      <nav aria-label="命书章节">
+        {sections.map(([key, name]) => (
+          <button
+            type="button"
+            key={key}
+            aria-pressed={section === key}
+            onClick={() => activate(key)}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      {pages && (
+        <label className="rr-bookmark">
+          <span>原书对照</span>
+          <select
+            aria-label="按书页定位"
+            value={
+              annual
+                ? "y" + y.year
+                : section === "chart" || section === "agenda"
+                  ? section
+                  : "m" + m.id
+            }
+            onChange={e => {
+              const target = e.target.value;
+              if (target === "chart" || target === "agenda") activate(target);
+              else
+                activate(
+                  target.startsWith("y") ? "year" : "month",
+                  target.slice(1)
+                );
+            }}
+          >
+            <option value="chart">
+              第 {pages.natal}、{pages.strength}、{pages.themes} 页 ·
+              命盘与工作线
+            </option>
+            <optgroup label="流年">
+              {view.years.map(v => (
+                <option key={v.year} value={"y" + v.year}>
+                  第 {pages.annual}–{pages.actions} 页 · {v.year} {v.pillar}年
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="节月与日历">
+              {view.months.map(t => (
+                <option key={t.id} value={"m" + t.id}>
+                  第 {pages.months[t.id]} 页 · {t.id} {t.pillar}月
+                </option>
+              ))}
+            </optgroup>
+            <option value="agenda">第 {pages.alerts} 页 · 重大提醒</option>
+          </select>
+        </label>
+      )}
+      {section === "chart" ? (
+        <Natal view={view} onAsk={onAsk} />
+      ) : section === "agenda" ? (
+        <Agenda view={view} open={activate} />
+      ) : (
+        <div className="rr-split">
+          <div>
+            <div className="rr-heading">
+              <h3>
+                {annual
+                  ? view.years.length + "年大势"
+                  : monthly
+                    ? "逐月行动"
+                    : "每日总分"}
+              </h3>
+              <div className="rr-switch">
+                {["图表", "表格"].map((name, i) => (
+                  <button
+                    type="button"
+                    key={name}
+                    aria-pressed={table === !!i}
+                    onClick={() => setTable(!!i)}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {!annual && (
+              <div className="rr-picker">
+                <button
+                  type="button"
+                  aria-label="上一节月"
+                  disabled={!idx}
+                  onClick={() =>
+                    activate(
+                      section,
+                      monthly
+                        ? view.months[idx - 1].id
+                        : view.months[idx - 1].start
+                    )
+                  }
+                >
+                  <ChevronLeft size={18} />
+                </button>
+                <select
+                  aria-label="选择节月"
+                  value={m.id}
+                  onChange={e => {
+                    const t = view.months.find(x => x.id === e.target.value)!;
+                    activate(section, monthly ? t.id : t.start);
+                  }}
+                >
+                  {view.months.map(t => (
+                    <option key={t.id} value={t.id}>
+                      {t.id} · {t.pillar}　{short(t.start)}–
+                      {short(end(t.endExclusive))}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  aria-label="下一节月"
+                  disabled={idx === view.months.length - 1}
+                  onClick={() =>
+                    activate(
+                      section,
+                      monthly
+                        ? view.months[idx + 1].id
+                        : view.months[idx + 1].start
+                    )
+                  }
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            )}
+            {section === "day" ? (
+              <Calendar
+                month={m}
+                scales={
+                  view.scope === "basic" ? basicScoreBands : extendedScoreBands
+                }
+                marks={marks}
+                table={table}
+                date={date}
+                pick={d => activate("day", d)}
+              />
+            ) : (
+              <Matrix
+                rows={annual ? view.years : linked}
+                selected={annual ? String(y.year) : m.id}
+                table={table}
+                pick={id => activate(section, id)}
+              />
+            )}
+          </div>
+          <div className="rr-detail" aria-live="polite">
+            <div className="rr-heading">
+              <h3>
+                {annual
+                  ? y.year + " " + y.pillar
+                  : monthly
+                    ? m.id + " " + m.pillar
+                    : date}
+              </h3>
+              <button
+                type="button"
+                className="rr-ask"
+                onClick={() => onAsk(ref)}
+              >
+                <MessageCircleQuestion size={16} />
+                问一问{ref.page ? " · 第 " + ref.page + " 页" : ""}
+              </button>
+            </div>
+            {section !== "day" && <p className="rr-caption">{range(period)}</p>}
+            {annual ? (
+              <>
+                <p>{y.summary}</p>
+                <h4>年度提醒</h4>
+                <p>{y.remedy}</p>
+                <div className="rr-phase">
+                  {y.phases.map(t => (
+                    <span key={t.start}>
+                      {t.start} 起　{t.luck}运 · {t.early ? "提前看" : "看"}
+                      {t.active}
+                    </span>
+                  ))}
+                </div>
+                <Gates view={view} year={y.year} />
+                {pages && (
+                  <button
+                    type="button"
+                    className="rr-link"
+                    onClick={() => onAsk({ year: y.year, page: pages.annual })}
+                  >
+                    <MessageCircleQuestion size={16} />
+                    询问第 {pages.annual} 页的交接与承载
+                  </button>
+                )}
+                {linked.length ? (
+                  <>
+                    <h4>查阅节月</h4>
+                    <div className="rr-month-links">
+                      {linked.map(t => (
+                        <button
+                          type="button"
+                          key={t.id}
+                          onClick={() => activate("month", t.id)}
+                        >
+                          {t.id}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="rr-caption">
+                    本年只列年度安排。逐月范围为 {view.months[0].start} 至{" "}
+                    {end(view.months.at(-1)!.endExclusive)}。
+                  </p>
+                )}
+              </>
+            ) : monthly ? (
+              <>
+                <h4>{m.tag}</h4>
+                <p>{m.tendency}</p>
+                <h4>触发条件</h4>
+                <p>{m.check}</p>
+                <h4>做法</h4>
+                <p>{m.action}</p>
+                <h4>{view.scope === "basic" ? "化解与安排" : "复查"}</h4>
+                <p>{m.remedy}</p>
+                {marks.length > 0 && (
+                  <>
+                    <h4>重点日 · 文化提醒</h4>
+                    <div className="rr-events">
+                      {marks.map(r => (
+                        <button
+                          type="button"
+                          key={r.start + r.title}
+                          onClick={() => activate("day", r.start)}
+                        >
+                          <span>{dates(r)}</span>
+                          <span>
+                            {r.title} · {r.detail}
+                          </span>
+                          <ArrowRight size={15} />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {m.events.map(e => (
+                  <details key={e.theme}>
+                    <summary>{e.theme} · 准备与复查</summary>
+                    <p>{e.prepare}</p>
+                    <p>{e.review}</p>
+                  </details>
+                ))}
+                <button
+                  type="button"
+                  className="rr-link"
+                  onClick={() => activate("day")}
+                >
+                  查看本月日历 <ArrowRight size={16} />
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="rr-score">
+                  <strong>{day.score}</strong> / 100　当日总分
+                </p>
+                <p>
+                  {m.year} {m.yearPillar}年　{m.pillar}月 ·{" "}
+                  {current.wellness[0]?.name}
+                </p>
+                {current.reminders
+                  .filter(r => r.kind === "appointment")
+                  .map(r => (
+                    <p className="rr-appointment" key={r.title}>
+                      {r.title}　{r.detail}
+                    </p>
+                  ))}
+                {current.reminders
+                  .filter(r => r.kind === "focus")
+                  .map(r => (
+                    <p className="rr-appointment" key={r.title}>
+                      文化提醒 · {r.title}　{r.detail}
+                    </p>
+                  ))}
+                <h4>本节月的安排</h4>
+                <p>{m.action}</p>
+                <h4>个性化养生</h4>
+                {current.wellness.map(t => (
+                  <div key={day.date}>
+                    <p>
+                      {t.label}　{short(t.start)} 至{" "}
+                      {short(end(t.endExclusive))}
+                    </p>
+                    <p>{t.advice}</p>
+                    {t.clothing && <p>穿衣　{t.clothing}</p>}
+                    {t.menu && (
+                      <details className="rr-meal">
+                        <summary>菜汤做法 · {t.menu.dish}</summary>
+                        <p>{t.menu.ingredients}</p>
+                        <p>{t.menu.method}</p>
+                        <p>替换　{t.menu.alternative}</p>
+                      </details>
+                    )}
+                    <p className="rr-caption">{t.caution}</p>
+                    <WellnessNotes guide={view.guide} term={t} />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="rr-link"
+                  onClick={() => activate("month")}
+                >
+                  回看 {m.id} 的条件与做法 <ArrowRight size={16} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      <footer>
+        传统文化参考。分值不代表成功率、收益或健康风险，实际安排以已确认的条件为准。
+      </footer>
+    </section>
+  );
+}

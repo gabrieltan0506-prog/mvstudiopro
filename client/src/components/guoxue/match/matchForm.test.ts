@@ -251,7 +251,9 @@ describe("流式事件", () => {
 
 describe("分页与地址", () => {
   it("国学页分页顺序固定，地址可切换", () => {
-    expect(GUOXUE_SECTION_ORDER).toEqual(["diagnosis", "match"]);
+    expect(GUOXUE_SECTION_ORDER).toEqual(["diagnosis", "reading", "match"]);
+    expect(readGuoxueSection("?tab=reading")).toBe("reading");
+    expect(guoxueSectionSearch("?tab=match&match=abc123&job=abc123","reading")).toBe("?tab=reading");
     expect(readGuoxueSection("")).toBe("diagnosis");
     expect(readGuoxueSection("?tab=match")).toBe("match");
     expect(readGuoxueSection("?match=abc123")).toBe("match");

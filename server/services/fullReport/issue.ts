@@ -1,0 +1,181 @@
+import { buildBaziChart } from "../../../shared/bazi";
+import type { Purchase } from "../../../shared/fullReportOrder";
+import { toBaziEngineInput } from "../baziDiagnosis/input";
+import { checkLibraries } from "./dossier";
+import seasons from "./seasons/seasons.json";
+import prevention from "./prevention/prevention.json";
+import { createFullReport, type ReportInput } from "./report";
+import { createWeeklyPlan } from "./weekly";
+import { checkOrder } from "./book/sequence";
+import { currentSolarMonth } from "./solarMonth";
+import { exportBook } from "./book/export";
+import { authorizeBookCommission } from "./language";
+import { interactiveView } from "./interactive";
+import { denied, root, type Vault, ReadingError } from "./vault";
+import {
+  type Member,
+  type RecordItem,
+  type Prepare,
+  type Credits,
+  sha,
+} from "./access";
+
+let checked: ReturnType<typeof checkLibraries> | undefined;
+export function libraries() {
+  return (checked ??= checkLibraries(seasons, prevention));
+}
+type Edition = Extract<Purchase, { product: "book" }>["edition"];
+export function bookOptions(
+  member: Member,
+  subjectId: string,
+  edition: Edition
+) {
+  // 订单只能由已核实站长身份的账号在专用入口签发。普通订单永不继承上次委托。
+  if (edition === "ordinary") return { orderId: subjectId };
+  if (!member.owner) denied();
+  if (edition === "personal")
+    return { orderId: subjectId, privateBookOwner: subjectId };
+  const privateBookOwner = "account-" + member.id;
+  return {
+    orderId: subjectId,
+    privateBookOwner,
+    commission: authorizeBookCommission({
+      subjectId,
+      orderId: subjectId,
+      requestedBy: privateBookOwner,
+    }),
+  };
+}
+export function reportFor(
+  member: Member,
+  item: Pick<RecordItem, "id" | "input" | "edition">,
+  answers?: RecordItem["plan"]["answers"]
+) {
+  if (!item.input || !item.edition || item.id !== item.input.subjectId)
+    denied();
+  const opt = bookOptions(member, item.id, item.edition);
+  return createFullReport(
+    { role: "user", subjectId: item.id },
+    item.input,
+    libraries(),
+    answers ? { subjectId: item.id, values: answers } : undefined,
+    undefined,
+    opt.privateBookOwner,
+    "basic",
+    opt
+  );
+}
+function profile(
+  order: Extract<Purchase, { product: "book" }>,
+  start: string
+): ReportInput {
+  const { birth } = order.profile;
+  if (Date.UTC(birth.year, birth.month - 1, birth.day) > Date.parse(start))
+    throw new ReadingError("请核对出生日期。");
+  const chart = buildBaziChart(toBaziEngineInput(order.profile));
+  return {
+    subjectId: order.requestId,
+    pillars: Object.values(chart.pillars).map(p => p.ganzhi),
+    luck: chart.luck.steps.map(l => ({
+      start: l.startLocal.slice(0, 10),
+      pillar: l.ganzhi,
+    })),
+    startMonth: currentSolarMonth(start),
+  };
+}
+export const pdfKey = (id: number, digest: string) => {
+  if (!/^[a-f0-9]{64}$/.test(digest)) denied();
+  return root(id) + "books/" + digest + ".pdf";
+};
+export function issuer(vault: Vault, print = exportBook): Prepare {
+  return async (member, order, start, endExclusive) => {
+    const subjectId = order.requestId,
+      lib = libraries();
+    if (order.product === "wellness")
+      return {
+        language: null,
+        plan: createWeeklyPlan({ subjectId, lib, start, endExclusive }),
+      };
+    const input = profile(order, start);
+    const report = reportFor(member, {
+      input,
+      id: subjectId,
+      edition: order.edition,
+    });
+    const view = interactiveView(report);
+    if (view.months.length !== 24 || view.years.length !== 5)
+      throw new ReadingError("命书资料不全，未扣积分。");
+    const plan = createWeeklyPlan({
+      subjectId,
+      start,
+      endExclusive,
+      lib,
+      months: report.months,
+    });
+    const options = bookOptions(member, subjectId, order.edition);
+    const out = await print({ role: "user", subjectId }, input, lib, options);
+    if (
+      !checkOrder(report, out.order) ||
+      Buffer.from(out.pdf.subarray(0, 5)).toString() !== "%PDF-" ||
+      out.languages.book !== report.locale ||
+      out.pdf.length < 1024
+    )
+      throw new ReadingError("命书排印未通过，未扣积分。");
+    const bytes = Buffer.from(out.pdf),
+      digest = sha(bytes),
+      key = pdfKey(member.id, digest);
+    try {
+      await vault.put(key, bytes, "0");
+    } catch (error) {
+      const exists = await vault.read(key);
+      if (!exists || sha(exists.bytes) !== digest) throw error;
+    }
+    return { plan, input, pdf: digest, language: report.locale };
+  };
+}
+export const credits: Credits = {
+  async canPay(id, amount) {
+    // 扣費先用個人餘額，不足才查團隊，兩份餘額不能相加抵扣。
+    const { getCredits } = await import("../../credits");
+    const { balance, teamCredits } = await getCredits(id);
+    return balance >= amount || (teamCredits?.available ?? 0) >= amount;
+  },
+  async charge(id, amount, key) {
+    const billing = await import("../../credits");
+    try {
+      return await billing.deductCreditsAmount(
+        id,
+        amount,
+        "fullReport",
+        key.startsWith("fullReportAnswer/")
+          ? "独立阅读问答"
+          : "命书或年度个性化养生",
+        { chargeKey: key }
+      );
+    } catch (error) {
+      if (error instanceof billing.InsufficientCreditsError)
+        return { success: false, cost: 0 };
+      throw error;
+    }
+  },
+  async state(id, key, reverse) {
+    return (await import("../../credits")).readChargeRefundState(
+      id,
+      key,
+      reverse
+    );
+  },
+  async refund(id, key, reverse) {
+    await (
+      await import("../../credits")
+    ).refundChargeByKey({
+      userId: id,
+      chargeKey: key,
+      refundKey: reverse,
+      reason: key.startsWith("fullReportAnswer/")
+        ? "问答未交付"
+        : "命书或养生未成功开通",
+      actionForLog: "fullReportRefund",
+    });
+  },
+};

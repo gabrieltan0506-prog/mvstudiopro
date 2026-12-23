@@ -1,0 +1,819 @@
+import { weeklyAlternatives } from "./weeklyAlternatives";
+import { interfaceText } from "./language";
+import { interactiveView } from "./interactive";
+import { selectReportAxis } from "../../../shared/fullReportView";
+import { expect, it, vi } from "vitest";
+import { buildBaziChart } from "../../../shared/bazi";
+import {
+  chatRequestSchema,
+  type ChatRequest,
+} from "../../../shared/fullReportChat";
+import { createFullReport } from "./report";
+import { bookSequence, checkOrder } from "./book/sequence";
+import { periodFrom } from "./period";
+import { currentSolarMonth } from "./solarMonth";
+import { libraries } from "./issue";
+import { factsFor } from "./chatFacts";
+import { answerReportChat } from "./chat";
+import { KnowledgeHydrogenError } from "../knowledgeVertexHydrogen";
+import { createWeeklyPlan } from "./weekly";
+import { nextAnniversary } from "./access";
+const subjectId = "test-book-person";
+const chart = buildBaziChart({
+  year: 1986,
+  month: 9,
+  day: 16,
+  hour: 14,
+  minute: 20,
+  gender: "male",
+  timezoneOffsetMinutes: 480,
+  trueSolarTime: false,
+});
+const input = {
+  subjectId,
+  startMonth: "2026-12",
+  pillars: Object.values(chart.pillars).map(c => c.ganzhi),
+  luck: chart.luck.steps.map(l => ({
+    start: l.startLocal.slice(0, 10),
+    pillar: l.ganzhi,
+  })),
+};
+const reader = { subjectId, role: "user" as const };
+const report = createFullReport(reader, input, libraries());
+const ctx = { report, points: 0, allowDay: true };
+const request: ChatRequest = {
+  requestId: "test-req-a",
+  conversationId: "test-chat-a",
+  scope: "report",
+  reference: {},
+  question: "本页要留意什么？",
+  confirmedPoints: 0,
+};
+it("按实际交节日切换起算月，跨年与闰日不跳月", () => {
+  for (const m of periodFrom("2026-12")) {
+    expect(currentSolarMonth(m.start)).toBe(m.id);
+    expect(currentSolarMonth(m.days.at(-1)!.date)).toBe(m.id);
+  }
+});
+it("按页定位37页，逐月、跨年、错月和越界", () => {
+  const order = bookSequence(report);
+  expect(order).toHaveLength(37);
+  expect(checkOrder(report, order.slice(0, 24))).toBe(false);
+  expect(checkOrder(report, [...order].reverse())).toBe(false);
+  for (let page = 1; page <= 37; page++) {
+    const raw = chatRequestSchema.parse({ ...request, reference: { page } });
+    const facts = factsFor(raw, ctx, false);
+    expect(facts.length, "第" + page + "页").toBeGreaterThan(0);
+    if (page >= 12 && page <= 35) {
+      const month = report.months[page - 12];
+      expect(facts[0].sources[0].id).toBe("m-" + month.id);
+      expect(facts.slice(1)).toHaveLength(month.attention.length);
+      const wellness = factsFor({ ...raw, scope: "wellness" }, ctx, false);
+      expect(
+        wellness.filter(x => x.sources[0].id.startsWith("food-"))
+      ).toHaveLength(2);
+    }
+  }
+  for (const reference of [
+    { page: 38 },
+    { page: 13, date: "2027-01-01" },
+    { page: 35, month: "2026-12" },
+  ])
+    expect(factsFor({ ...request, reference }, ctx, true)).toEqual([]);
+});
+it("附表不把私人日程与输入送入问答", () => {
+  const appointments = report.months.slice(0, 3).flatMap(m =>
+    m.days.slice(0, 13).flatMap(d =>
+      ["checkup", "visit", "vaccination"].map(kind => ({
+        date: d.date,
+        kind,
+      }))
+    )
+  );
+  const d = createFullReport(reader, input, libraries(), {
+    subjectId,
+    values: { appointments, supplement: "test-only-hidden" },
+  });
+  expect(bookSequence(d)).toHaveLength(46);
+  for (let page = 38; page <= 46; page++) {
+    const facts = factsFor(
+      { ...request, reference: { page } },
+      { ...ctx, report: d },
+      true
+    );
+    expect(facts[0].text).toContain(d.months[Math.floor((page - 38) / 3)].id);
+    expect(JSON.stringify(facts)).not.toMatch(
+      /test-only-hidden|复诊|接种|体检|\d{4}-\d{2}-\d{2}/
+    );
+  }
+});
+it("主模型限流才切换，拒答与健康提醒不切换", async () => {
+  const hydrogen = vi.fn(async () => {
+    throw new KnowledgeHydrogenError("busy", 429, true);
+  });
+  const glm = vi.fn(async () => JSON.stringify({ citations: [0] }));
+  const models = { hydrogen, glm };
+  const r = { ...request, reference: { page: 36 } };
+  expect(await answerReportChat(r, ctx, models)).toMatchObject({
+    provider: "glm-5.4",
+    status: "answered",
+  });
+  hydrogen.mockRejectedValueOnce(
+    new KnowledgeHydrogenError("safety", 500, true)
+  );
+  expect((await answerReportChat(r, ctx, models)).status).toBe("refused");
+  expect(
+    (await answerReportChat({ ...r, question: "胸痛" }, ctx, models)).alert
+  ).toBe("emergency");
+  expect(glm).toHaveBeenCalledTimes(1);
+  expect(hydrogen).toHaveBeenCalledTimes(2);
+});
+it("全年每一天只出现一次，交节当周保留前后两段", () => {
+  for (const start of ["2027-03-01", "2028-02-29", "2026-12-31"]) {
+    const endExclusive = nextAnniversary(start);
+    const plan = createWeeklyPlan({
+      subjectId,
+      start,
+      endExclusive,
+      lib: libraries(),
+      months: report.months,
+    });
+    let ms = Date.parse(start);
+    for (const week of plan.weeks) {
+      expect(Date.parse(week.start)).toBe(ms);
+      for (const t of week.terms) {
+        expect(Date.parse(t.start)).toBe(ms);
+        ms = Date.parse(t.end) + 86400000;
+      }
+      expect(Date.parse(week.end) + 86400000).toBe(ms);
+    }
+    expect(ms).toBe(Date.parse(endExclusive));
+  }
+});
+it("重点提醒页与逐年清单和条件相符，月日查询按本次命书定位", () => {
+  const rows = factsFor({ ...request, reference: { page: 37 } }, ctx, false);
+  expect(
+    rows.filter(f => f.sources[0].id.startsWith("alert-year-"))
+  ).toHaveLength(5);
+  expect(rows).toHaveLength(11);
+  expect(rows.map(f => f.text)).toEqual(
+    expect.arrayContaining(
+      report.annualPeriods.map(p => expect.stringContaining(p.start))
+    )
+  );
+  const date = "2027-01-01";
+  for (const page of [9, 10, 37]) {
+    const year = factsFor(
+      { ...request, reference: { page, year: 2026 } },
+      ctx,
+      false
+    );
+    expect(year).toHaveLength(1);
+  }
+  const chosen = factsFor(
+    { ...request, reference: { page: 12, year: 2026, month: "2026-12", date } },
+    ctx,
+    false
+  );
+  expect(chosen[0].sources[0].id).toBe("day-" + date);
+  expect(chosen[1].sources[0].id).toBe("m-2026-12");
+  expect(
+    factsFor(
+      { ...request, scope: "wellness", reference: { date } },
+      { ...ctx, allowDay: false },
+      false
+    )
+  ).toEqual([]);
+  expect(
+    factsFor(
+      { ...request, scope: "wellness", reference: { year: 2030 } },
+      ctx,
+      false
+    )
+  ).toEqual([]);
+});
+it("两年48个交节按日期和主题带可核对的来源，典籍节引仅在追问时出现", () => {
+  const d = report.reference.seasons;
+  for (const [idx, m] of Array.from(report.months.entries()))
+    for (const t of m.terms) {
+      const q = {
+        ...request,
+        reference: { month: m.id, date: t.at.slice(0, 10), page: 12 + idx },
+        scope: "wellness" as const,
+      };
+      const actual = factsFor(q, ctx, false);
+      const term = actual.filter(a => a.sources[0].id.startsWith("term-"));
+      expect(term).toHaveLength(1);
+      expect(term[0].sources.map(v => v.url)).toContain(
+        d.sources[t.plan.focus].url
+      );
+      expect(actual.some(a => a.sources[0].id.startsWith("classic-"))).toBe(
+        false
+      );
+      const withWhy = factsFor(q, ctx, true);
+      const classic = withWhy.find(a => a.sources[0].id.startsWith("classic-"));
+      expect(classic?.sources[1].url).toEqual(d.sources.suwen2.url);
+      expect(classic?.text).toContain("《素问》");
+    }
+  expect(
+    factsFor({ ...request, reference: { page: 3 } }, ctx, false).some(f =>
+      f.sources[0].id.startsWith("chapter-")
+    )
+  ).toBe(false);
+  expect(
+    factsFor({ ...request, reference: { page: 3 } }, ctx, true).filter(f =>
+      f.sources[0].id.startsWith("chapter-natal")
+    )
+  ).toHaveLength(4);
+});
+it("两模型拒答即停，拒答包在 JSON 或 Markdown 也不返回已回答", async () => {
+  const glm = vi.fn(async () => "");
+  for (const answer of [
+    "抱歉，无法回答此问题",
+    "**很抱歉**，信息不足",
+    "根據現有資料，我無法提供詳細內容",
+    "I cannot answer this question.",
+  ]) {
+    const text = JSON.stringify({ answer, citations: [0] });
+    const result = await answerReportChat(request, ctx, {
+      hydrogen: async () => "```json\n" + text + "\n```",
+      glm,
+    });
+    expect(result.status).toBe("refused");
+    expect(
+      (
+        await answerReportChat(request, ctx, {
+          hydrogen: async () => text,
+          glm,
+        })
+      ).status
+    ).toBe("refused");
+  }
+  expect(glm).not.toHaveBeenCalled();
+  const hydrogen = vi.fn(async () => {
+    throw new KnowledgeHydrogenError("busy", 503, true);
+  });
+  glm
+    .mockResolvedValueOnce(
+      JSON.stringify({ answer: "抱歉，我不能协助", citations: [0] })
+    )
+    .mockRejectedValueOnce(Error("busy"));
+  expect((await answerReportChat(request, ctx, { hydrogen, glm })).status).toBe(
+    "refused"
+  );
+  expect((await answerReportChat(request, ctx, { hydrogen, glm })).status).toBe(
+    "unavailable"
+  );
+  expect(glm).toHaveBeenCalledTimes(2);
+});
+it("回执不明、越界引用和占位符不计成功，疾病和隐私提示不请求模型", async () => {
+  const hydrogen = vi.fn(async () => {
+    throw new KnowledgeHydrogenError("timeout", 0, true);
+  });
+  const glm = vi.fn(async () => "");
+  expect(
+    (
+      await answerReportChat({ ...request, question: "我叫测试" }, ctx, {
+        hydrogen,
+        glm,
+      })
+    ).status
+  ).toBe("refused");
+  expect(
+    (
+      await answerReportChat(
+        request,
+        { ...ctx, history: [{ question: "胸痛", answer: "" }] },
+        { hydrogen, glm }
+      )
+    ).alert
+  ).toBe("emergency");
+  expect(hydrogen).not.toHaveBeenCalled();
+  expect((await answerReportChat(request, ctx, { hydrogen, glm })).status).toBe(
+    "unavailable"
+  );
+  expect(glm).not.toHaveBeenCalled();
+  for (const response of [
+    { answer: "......", citations: [0] },
+    { answer: "不应交付的回复", citations: [9999] },
+  ]) {
+    expect(
+      (
+        await answerReportChat(request, ctx, {
+          hydrogen: async () => JSON.stringify(response),
+          glm,
+        })
+      ).status
+    ).not.toBe("answered");
+  }
+});
+it("第7至11页的引用直接取自对应数据，第36页的出处仅来自已核实服务端", async () => {
+  const facts = (page: number) =>
+    factsFor({ ...request, reference: { page } }, ctx, false);
+  expect(facts(7)[0].text).toContain("贵点");
+  expect(
+    facts(8)
+      .slice(0, 3)
+      .map(f => f.sources[0].title)
+  ).toEqual(["第8页 · 感情", "第8页 · 家庭", "第8页 · 出行"]);
+  expect(facts(9)[0].text).toContain(report.annualPeriods[0].phases[0].start);
+  expect(facts(10)[0].text).not.toBe(facts(9)[0].text);
+  expect(facts(11)).toHaveLength(24);
+  expect(facts(11)[0].text).toContain("收支");
+  const medical = await answerReportChat(
+    { ...request, reference: { page: 36 } },
+    ctx,
+    {
+      hydrogen: async ({ payload }) => {
+        expect(payload).not.toMatch(/https?:|test-book-person/);
+        return JSON.stringify({ citations: [0] });
+      },
+      glm: async () => {
+        throw Error("不应切换");
+      },
+    }
+  );
+  const lib = report.reference.prevention;
+  expect(medical.status).toBe("answered");
+  expect(medical.sources.filter(s => s.url).map(s => s.url)).toEqual(
+    lib.sources
+      .filter(s => lib.topics[0].sourceIds.includes(s.id))
+      .map(s => s.url)
+  );
+});
+it("周问答按题名选择，不转发问卷、预约、疾病背景及旧私密历史", async () => {
+  const plan = createWeeklyPlan({
+    subjectId,
+    lib: libraries(),
+    start: "2026-12-23",
+    endExclusive: "2027-12-23",
+    answers: {
+      subjectId,
+      values: {
+        supplement: "test-private-only",
+        appointments: [{ kind: "visit", date: "2026-12-25" }],
+        limitedActivity: "yes",
+      },
+    },
+  });
+  const input = {
+    ...request,
+    reference: { week: 1 },
+    scope: "weekly" as const,
+    question: "这周活动怎么做？",
+  };
+  const hydrogen = vi.fn(async ({ payload }: { payload: string }) => {
+    const { facts } = JSON.parse(payload);
+    return JSON.stringify({ citations: [facts.indexOf("本周 · 运动")] });
+  });
+  const models = {
+    hydrogen,
+    glm: async () => {
+      throw Error("意外切换");
+    },
+  };
+  for (const question of [
+    "我周二在测试医院复诊",
+    "我是测试甲，下周该做什么？",
+    "我的病历如下",
+    "我 叫 测 试 甲",
+  ]) {
+    const rejected = await answerReportChat(
+      { ...input, question },
+      { plan, points: 0 },
+      models
+    );
+    expect(["refused", "medical"]).toContain(rejected.status);
+  }
+  expect(hydrogen).not.toHaveBeenCalled();
+  const result = await answerReportChat(
+    input,
+    {
+      plan,
+      points: 0,
+      history: [
+        {
+          question: "我是测试甲，想问问周安排",
+          answer: "原有私密答复",
+        },
+      ],
+    },
+    models
+  );
+  expect(hydrogen.mock.calls[0][0].payload).not.toMatch(
+    /测试甲|测试医院|私密答复|已约|医嘱|复诊|test-private|2026-12/
+  );
+  expect(result.status).toBe("answered");
+  expect(result.answer).toContain("医嘱");
+  expect(result.sources[0].id).toEqual("week-1-activity");
+  const q = {
+    ...request,
+    reference: { month: "2026-12" },
+    scope: "wellness" as const,
+  };
+  plan.answers.supplement = "素食";
+  plan.weeks[0].actions.diet = "旧单中应隐藏的食材";
+  const restricted = factsFor(input, { plan, points: 0 }, false);
+  expect(JSON.stringify(restricted)).not.toContain("旧单中应隐藏的食材");
+  expect(restricted.some(f => f.text.includes("不推荐具体食材"))).toBe(true);
+  expect(
+    factsFor(q, { ...ctx, plan }, false).some(f =>
+      f.sources[0].id.startsWith("food-")
+    )
+  ).toBe(false);
+});
+it("同版来源被替换、主题错配或页序过期时不请求模型", async () => {
+  const hydrogen = vi.fn(async () => JSON.stringify({ citations: [0] }));
+  const glm = vi.fn(async () => "");
+  const q = { ...request, scope: "wellness" as const, reference: { page: 12 } };
+  const edits: Array<(d: typeof report) => void> = [
+    d => {
+      d.reference.seasons.sources.hko.url = "https://example.invalid/stale";
+    },
+    d => {
+      d.reference.prevention.topics[0].sourceIds = ["sleep"];
+    },
+    d => {
+      d.months[0].terms[0].plan.focus = "screening";
+    },
+    d => {
+      d.months[0].terms[0].plan.focus = "sun";
+    },
+    d => {
+      d.version.book = 2;
+    },
+    d => {
+      Object.assign(d.version, { seasons: "obsolete" });
+    },
+  ];
+  for (const edit of edits) {
+    const altered = structuredClone(report);
+    edit(altered);
+    const reply = await answerReportChat(
+      q,
+      { ...ctx, report: altered },
+      { hydrogen, glm }
+    );
+    expect(reply.status).toBe("refused");
+    expect(reply.sources).toEqual([]);
+  }
+  expect(hydrogen).not.toHaveBeenCalled();
+  expect(glm).not.toHaveBeenCalled();
+});
+it("冷暖附加提醒与个人选择分别带出处，引用附版本和查核日", async () => {
+  const per = createFullReport(reader, input, libraries(), {
+    subjectId,
+    values: { goal: "sleep", climate: "hot" },
+  });
+  const q = {
+    ...request,
+    scope: "wellness" as const,
+    reference: { month: "2026-12", date: per.months[0].start },
+  };
+  const reply = await answerReportChat(
+    q,
+    { ...ctx, report: per },
+    {
+      hydrogen: async ({ payload }) => {
+        const facts: string[] = JSON.parse(payload).facts;
+        return JSON.stringify({
+          citations: [facts.findIndex(s => s.includes("起居"))],
+        });
+      },
+      glm: async () => {
+        throw Error("意外切换");
+      },
+    }
+  );
+  expect(reply.status).toBe("answered");
+  for (const key of ["heat", "sleep"]) {
+    const src = per.reference.seasons.sources[key];
+    const found = reply.sources.find(s => s.url === src.url);
+    expect(found?.title).toContain(src.version);
+    expect(found?.title).toContain(src.checkedAt);
+  }
+  expect(reply.sources.some(s => s.id === "season-cold")).toBe(false);
+});
+it("节气专用来源跟随原有例外提示，不误配到已替换的建议", () => {
+  const changed = createFullReport(reader, input, libraries(), {
+    subjectId,
+    values: { goal: "stress" },
+  });
+  let count = 0;
+  for (const m of report.months)
+    for (const t of m.terms) {
+      const key =
+        t.plan.name === "大暑"
+          ? "heatAid"
+          : ["立夏", "小暑"].includes(t.plan.name)
+            ? "fluidLimit"
+            : undefined;
+      if (!key) continue;
+      count++;
+      const q = {
+        ...request,
+        scope: "wellness" as const,
+        reference: { date: t.at.slice(0, 10) },
+      };
+      const urls = (d: typeof report) =>
+        factsFor(q, { ...ctx, report: d }, false)
+          .find(f => f.sources[0].id.startsWith("term-"))!
+          .sources.map(s => s.url);
+      const url = report.reference.seasons.sources[key].url;
+      expect(urls(report)).toContain(url);
+      expect(urls(changed)).not.toContain(url);
+    }
+  expect(count).toBe(6);
+});
+it("年度养生只列当期计划主题，通用预防页仍覆盖所有议题", () => {
+  const q = { ...request, scope: "wellness" as const };
+  const topics = (reference: ChatRequest["reference"]) =>
+    factsFor({ ...q, reference }, ctx, false)
+      .map(f => f.sources[0].id)
+      .filter(id => id.startsWith("topic-"));
+  expect(new Set(topics({ year: 2026 }))).toEqual(
+    new Set(
+      report.months
+        .filter(m => m.year === 2026)
+        .flatMap(m => m.terms.map(t => "topic-" + t.plan.focus))
+    )
+  );
+  expect(topics({ page: 36 })).toHaveLength(
+    report.reference.prevention.topics.length
+  );
+});
+it("饮食和活动限制同时约束第36页与按月查询，保留例外及求助提醒", () => {
+  const values = {
+    goal: "diet" as const,
+    limitedActivity: "yes" as const,
+    supplement: "不吃蔬菜和水果",
+  };
+  const answers = { subjectId, values };
+  const plan = createWeeklyPlan({
+    subjectId,
+    start: "2026-12-23",
+    endExclusive: "2027-12-23",
+    lib: libraries(),
+    answers,
+  });
+  const per = createFullReport(reader, input, libraries(), answers);
+  for (const scope of ["report", "wellness"] as const) {
+    const context = { ...ctx, plan, report: scope === "report" ? report : per };
+    const facts = factsFor(
+      { ...request, reference: { page: 36 }, scope },
+      context,
+      true
+    );
+    for (const id of ["diet", "activity", "foodSafety"]) {
+      const topic = facts.find(f => f.sources[0].id === "topic-" + id)!;
+      expect(topic.text).not.toMatch(/蔬菜|完整水果|快走|肌力|步行|生肉/);
+      expect(topic.text).toMatch(/医|急救/);
+    }
+  }
+  const actual = factsFor(
+    { ...request, scope: "wellness", reference: { page: 12 } },
+    { ...ctx, plan, report: per },
+    true
+  );
+  expect(actual.some(f => f.sources[0].id.startsWith("food-"))).toBe(false);
+  expect(actual.find(f => f.sources[0].id === "topic-diet")!.text).not.toMatch(
+    /蔬菜|完整水果/
+  );
+});
+it("过期后原书第36页不再取用问卷，保留例外、求助和原有出处", () => {
+  const q = { ...request, reference: { page: 36 } };
+  const rows = factsFor(q, ctx, true);
+  expect(rows).toHaveLength(report.reference.prevention.topics.length);
+  for (const key of ["diet", "activity", "foodSafety"]) {
+    const fact = rows.find(f => f.sources[0].id === "topic-" + key)!;
+    const lib = report.reference.prevention;
+    const origin = lib.topics.find(t => t.id === key)!;
+    expect(fact.sources.slice(1).map(s => s.url)).toEqual(
+      lib.sources.filter(s => origin.sourceIds.includes(s.id)).map(s => s.url)
+    );
+    expect(fact.text).not.toMatch(/蔬菜|完整水果|快走|肌力|步行|生肉/);
+    expect(fact.text).toMatch(/医|急救/);
+  }
+});
+it("旧周单及节气追问遵守明确的文字活动限制，原始周单保持不变", () => {
+  const plan = createWeeklyPlan({
+    subjectId,
+    start: "2026-12-23",
+    endExclusive: "2027-12-23",
+    lib: libraries(),
+  });
+  plan.answers.supplement = "本週無法走路";
+  const old = plan.weeks[0];
+  old.actions.activity = "沿路散步。";
+  old.actions.stress = "心情紧张时去散步。";
+  old.review = "散步几次？";
+  const original = structuredClone(plan);
+  const weekly = factsFor(
+    { ...request, scope: "weekly", reference: { week: 1 } },
+    { plan, points: 0 },
+    true
+  );
+  expect(weekly).toHaveLength(5);
+  expect(weekly.map(x => x.text).join("")).not.toMatch(/散步|无法走路/);
+  expect(plan).toEqual(original);
+  const per = createFullReport(reader, input, libraries(), {
+    subjectId,
+    values: plan.answers,
+  });
+  const q = {
+    ...request,
+    scope: "wellness" as const,
+    reference: { month: "2027-02" },
+  };
+  const rows = factsFor(q, { ...ctx, report: per, plan }, true);
+  const terms = rows.filter(
+    f =>
+      f.sources[0].id.startsWith("term-") ||
+      f.sources[0].id === "topic-activity"
+  );
+  expect(terms).toHaveLength(3);
+  expect(terms.map(f => f.text).join("")).not.toMatch(
+    /散步|快走|慢走|肌力|步行半小时/
+  );
+});
+
+it("书页引用题名与选定页一致，封面、总览、做功与收支不挪用其他页", () => {
+  const byPage = (page: number) =>
+    factsFor({ ...request, reference: { page } }, ctx, false);
+  expect(byPage(1)[0].sources[0].title).toContain("封面");
+  expect(byPage(1)[0].text).toContain(report.months[0].start);
+  expect(byPage(1)[0].text).toContain(report.months.at(-1)!.days.at(-1)!.date);
+  expect(byPage(2)[0].sources[0].title).toContain("全书总览");
+  expect(
+    byPage(2)
+      .map(f => f.text)
+      .join("")
+  ).toContain("730");
+  expect(byPage(4).some(f => f.sources[0].id.startsWith("line-"))).toBe(false);
+  for (const y of report.years) {
+    const row = byPage(6).find(f => f.sources[0].id === "year-" + y.year)!;
+    expect(row.text).toContain(interfaceText(y.money.label));
+    expect(row.text).toContain(interfaceText(y.work.label));
+    expect(row.text).not.toBe(
+      byPage(10).find(f => f.sources[0].id === "year-" + y.year)!.text
+    );
+  }
+  for (const page of [6, 8]) {
+    for (const line of report.analysis.careerLines) {
+      const row = byPage(page).find(
+        f => f.sources[0].id === "line-" + line.id
+      )!;
+      expect(row.text).toBe(
+        interfaceText(
+          line.title + "：" + (page === 6 ? line.review : line.plan)
+        )
+      );
+    }
+  }
+  for (let page = 1; page <= 37; page++)
+    for (const why of [false, true]) {
+      for (const scope of (page >= 12 && page <= 36
+        ? ["report", "wellness"]
+        : ["report"]) as ChatRequest["scope"][]) {
+        const facts = factsFor(
+          { ...request, scope, reference: { page } },
+          ctx,
+          why
+        );
+        expect(facts.length).toBeGreaterThan(0);
+        for (const fact of facts)
+          expect(fact.sources[0].title).toMatch(
+            new RegExp("^第" + page + "页 · ")
+          );
+      }
+    }
+});
+it("五年与二十四节月从选择器、书页和阅读轴提问时对应同一条原文", () => {
+  const view = interactiveView(report);
+  const read = (reference: ChatRequest["reference"]) =>
+    factsFor({ ...request, reference }, ctx, false);
+  const byMonth = read({ page: 11 });
+  for (const y of report.years) {
+    const direct = read({ year: y.year });
+    const onAxis = read(selectReportAxis(view, "year", y.year).reference);
+    expect(onAxis.map(f => f.text)).toEqual(direct.map(f => f.text));
+    expect(onAxis[0].sources[0].title).toContain("第10页");
+    expect(onAxis[0].sources[0].id).toBe("year-" + y.year);
+  }
+  for (const [i, m] of Array.from(report.months.entries())) {
+    const direct = read({ month: m.id });
+    const onAxis = read(selectReportAxis(view, "month", m.id).reference);
+    const byPage = read({ page: 12 + i });
+    expect(onAxis).toEqual(byPage);
+    expect(byPage.map(f => f.text)).toEqual(direct.map(f => f.text));
+    expect(byMonth[i].text).toContain(m.id);
+    expect(byMonth[i].text).toContain(interfaceText(m.money.label));
+    expect(byMonth[i].sources[0].title).toContain("第11页");
+    expect(byPage[0].sources[0].title).toContain(interfaceText(m.tag));
+    for (const day of [m.days[0], m.days.at(-1)!]) {
+      const named = read(selectReportAxis(view, "day", day.date).reference);
+      expect(named[0].sources[0].id).toBe("day-" + day.date);
+      expect(named[0].sources[0].title).toContain("第" + (12 + i) + "页");
+      expect(named[1].sources[0].id).toBe("m-" + m.id);
+    }
+  }
+});
+it("做功引用保留官印到日干的完整路径", () => {
+  const c = buildBaziChart({
+    year: 1988,
+    month: 3,
+    day: 25,
+    hour: 5,
+    minute: 0,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+  });
+  const d = createFullReport(
+    reader,
+    {
+      ...input,
+      pillars: Object.values(c.pillars).map(t => t.ganzhi),
+      luck: c.luck.steps.map(t => ({
+        start: t.startLocal.slice(0, 10),
+        pillar: t.ganzhi,
+      })),
+    },
+    libraries()
+  );
+  const rows = factsFor(
+    { ...request, reference: { page: 4 } },
+    { ...ctx, report: d },
+    false
+  );
+  const i = d.analysis.routes.findIndex(t => t.path.includes("生日干"));
+  expect(i).toBeGreaterThanOrEqual(0);
+  expect(rows.find(f => f.sources[0].id === "route-" + i)?.text).toContain(
+    interfaceText(d.analysis.routes[i].path)
+  );
+});
+it("仅对已采用的周调整收起冲突答复，日期前后仍可查原菜单和活动", () => {
+  const plan = createWeeklyPlan({
+    subjectId,
+    start: "2027-02-05",
+    endExclusive: "2028-02-05",
+    lib: libraries(),
+  });
+  const w = plan.weeks[0];
+  w.actions.diet = weeklyAlternatives(
+    "diet",
+    "other",
+    "这周不能吃豆腐",
+    {},
+    ""
+  ).choices[0];
+  w.actions.activity = weeklyAlternatives(
+    "activity",
+    "other",
+    "这周无法走路",
+    {},
+    ""
+  ).choices[0];
+  const ask = (
+    reference: ChatRequest["reference"],
+    scope: ChatRequest["scope"] = "wellness"
+  ) => factsFor({ ...request, reference, scope }, { ...ctx, plan }, true);
+  const hasMenu = (date: string) =>
+    ask({ date }).some(f => f.sources[0].id.startsWith("food-"));
+  expect(hasMenu(w.start)).toBe(true);
+  w.adjusted = ["diet", "activity"];
+  const unchanged = structuredClone(plan);
+  for (const date of ["2027-02-04", "2027-02-12"])
+    expect(hasMenu(date)).toBe(true);
+  for (const reference of [
+    { date: w.start },
+    { date: w.end },
+    { month: "2027-02" },
+    { page: 14 },
+    { year: 2027 },
+    {},
+  ]) {
+    const rows = ask(reference);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some(f => f.sources[0].id.startsWith("food-"))).toBe(false);
+    expect(rows.map(t => t.text).join("")).not.toMatch(
+      /豆腐|快走|慢走|走一小圈|散步|肌力|完整水果/
+    );
+  }
+  for (const scope of ["wellness", "report"] as const)
+    expect(
+      ask({ page: 36 }, scope)
+        .map(t => t.text)
+        .join("")
+    ).not.toMatch(/快走|肌力|完整水果/);
+  for (const reference of [{ week: 1 }, { date: w.end }]) {
+    const result = ask(reference, "weekly")
+      .map(t => t.text)
+      .join("");
+    expect(result).toContain(w.actions.diet);
+    expect(result).toContain(w.actions.activity);
+    expect(result).not.toMatch(/同走|快走|散步/);
+  }
+  expect(plan).toEqual(unchanged);
+});

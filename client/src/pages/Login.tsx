@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 
+import { afterLogin } from "@/components/guoxue/fullReport/readingLink";
+
 type Mode = "otp" | "password";
 type OtpStep = "input" | "otp";
 
@@ -48,7 +50,10 @@ async function loginWithPassword(email: string, password: string) {
     const msg = item.error?.json?.message || item.error?.message || "登录失败，请检查邮箱和密码";
     throw new Error(msg);
   }
-  return item?.result?.data ?? item;
+  const data = item?.result?.data;
+  if (!r.ok || (data?.json ?? data)?.success !== true) {
+    throw new Error("未能确认登录，请重试");
+  }
 }
 
 const inputStyle: React.CSSProperties = {
@@ -149,9 +154,7 @@ function OtpFlow() {
     try {
       const res = await verifyEmailOtp(email.trim(), otp.trim());
       if (res.ok) {
-        // 登录成功后统一导回首页（原有设计是去充值中心/dashboard）
-        // 这里把 /dashboard 改成首页 /
-        window.location.href = "/";
+        window.location.href = afterLogin(window.location.hash);
       } else {
         setErr(res.error || "验证失败，请重试");
       }
@@ -289,8 +292,7 @@ function PasswordFlow() {
     setErr("");
     try {
       await loginWithPassword(email.trim(), password);
-      // 密码登录也统一回首页
-      window.location.href = "/";
+      window.location.href = afterLogin(window.location.hash);
     } catch (error: any) {
       setErr(error.message || "登录失败，请检查邮箱和密码");
     } finally {

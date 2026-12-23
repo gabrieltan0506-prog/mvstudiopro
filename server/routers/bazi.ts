@@ -8,6 +8,7 @@ import { TRPCError } from "@trpc/server";
 import { baziDiagnosisInputSchema, type BaziDiagnosisView, type BaziOutlookSpan } from "../../shared/baziDiagnosis";
 import { protectedProcedure, router } from "../_core/trpc";
 // PDF 导出由另一人实现（server/routers/baziReport.ts），按约定并入本路由。
+import { reportRouter } from "./fullReport";
 import { baziReportProcedures } from "./baziReport";
 import {
   BaziDiagnosisError,
@@ -28,6 +29,7 @@ function toTrpcError(error: unknown, scope: string): TRPCError {
 }
 
 export const baziRouter = router({
+  fullReport: reportRouter(),
   /** 报价：credits 为标价（契约函数，含逐月加购）；privileged=管理员 / supervisor，前台据此显示「本次不扣积分」；monthlyAddonCredits=null 表示逐月加购未开放。 */
   quote: protectedProcedure
     .input(baziQuoteInputSchema)

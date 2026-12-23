@@ -39,6 +39,7 @@ export function GuoxueBirthFields<T extends GuoxueBirthFieldsState>(props: {
   currentYear: number;
   /** 区分同页多份表单的 aria 前缀，如「第一位」 */
   ariaPrefixZh?: string;
+  hideName?: boolean;
   nameLabelZh?: string;
   namePlaceholderZh?: string;
   /** 出生地不填时是否大陆出生（合婚用）；不传则按出生地推断（八字诊断原行为） */
@@ -130,7 +131,7 @@ export function GuoxueBirthFields<T extends GuoxueBirthFieldsState>(props: {
         <BirthplacePicker value={form.place} onChange={(place) => patch({ place })} />
       </fieldset>
 
-      <label className="block space-y-2">
+      {!props.hideName && <label className="block space-y-2">
         <span className="text-sm text-white/75">{props.nameLabelZh ?? "姓名"}<span className="ml-1 text-xs text-white/40">选填</span></span>
         <input
           aria-label={`${p}${props.nameLabelZh ?? "姓名"}`}
@@ -140,7 +141,7 @@ export function GuoxueBirthFields<T extends GuoxueBirthFieldsState>(props: {
           placeholder={props.namePlaceholderZh ?? "报告里怎么称呼你"}
           className={`${guoxueInputClass} sm:max-w-sm`}
         />
-      </label>
+      </label>}
     </>
   );
 }

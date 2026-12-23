@@ -1,0 +1,142 @@
+import { denote } from "./engine/denote";
+import { reportLanguage, type BookOrder } from "./language";
+import {
+  buildEngine,
+  buildReaderEngine,
+  type EngineInput,
+  type EngineScope,
+} from "./engine";
+import {
+  compileMonths,
+  privateContext,
+  type Person,
+  type ReaderKey,
+  type Libraries,
+} from "./dossier";
+import { TIME_ZONE } from "./period";
+import { scoreWeights } from "./engine/indicators";
+
+export type ReportInput = EngineInput & Person;
+export function createFullReport(
+  reader: ReaderKey,
+  input: ReportInput,
+  lib: Libraries,
+  answers?: unknown,
+  notes?: unknown,
+  privateBookOwner?: string,
+  scope: EngineScope = "basic",
+  order?: BookOrder
+) {
+  const ctx = privateContext(reader, input, answers, notes);
+  // 在統一語言下核對書內索引與引用。僅在最後排版時按本人與指定委託轉字。
+  if (scope !== "basic" && scope !== "extended") throw Error("命書範圍無效");
+  const engine =
+    scope === "basic"
+      ? buildReaderEngine(input)
+      : buildEngine({ ...input, locale: "zh-Hant" }, scope);
+  if (engine.timezone !== TIME_ZONE) throw Error("時區不符");
+  const months = compileMonths(
+    input,
+    engine.months,
+    ctx,
+    lib,
+    scope === "basic" ? 24 : 73
+  );
+  const required = [
+    "natal",
+    "workings",
+    "capacity",
+    "strength",
+    "wealth",
+    "career",
+    "relationship",
+    "family",
+    "travel",
+    "remedy",
+  ];
+  if (
+    required.some(
+      id =>
+        !engine.analysis.chapters.some(
+          c => c.id === id && c.title.trim() && c.body.trim() && c.basis.length
+        )
+    )
+  )
+    throw Error("原局分析有缺漏");
+  const periods = engine.annualPeriods;
+  const years = periods.map(t => t.year);
+  if (scope === "basic" && years.length !== 5)
+    throw Error("基礎版須含五個流年");
+  if (
+    !periods.length ||
+    periods[0].start !== months[0].start ||
+    periods.some((p, i) => {
+      const parts = p.phases;
+      return (
+        p.year !== months[0].year + i ||
+        !parts.length ||
+        p.start !== parts[0].start ||
+        p.endExclusive !== parts.at(-1)!.endExclusive ||
+        (i > 0 && periods[i - 1].endExclusive !== p.start) ||
+        parts.some(
+          (v, j) =>
+            v.start >= v.endExclusive ||
+            (j > 0 && parts[j - 1].endExclusive !== v.start)
+        )
+      );
+    })
+  )
+    throw Error("大運年段未銜接");
+  if (
+    months.some(
+      m =>
+        !periods.some(
+          p =>
+            p.year === m.year &&
+            m.start >= p.start &&
+            m.endExclusive <= p.endExclusive
+        )
+    )
+  )
+    throw Error("逐月詳析未落在流年範圍");
+  if (
+    years.length !== engine.years.length ||
+    years.some(
+      (year, i) =>
+        year !== engine.years[i].year ||
+        months.some(
+          m => m.year === year && m.yearPillar !== engine.years[i].pillar
+        )
+    )
+  )
+    throw Error("運年與月份不一致");
+  const languages = reportLanguage(input.subjectId, privateBookOwner, order);
+  return {
+    scope,
+    annualPeriods: periods,
+    version: {
+      scope,
+      engine: engine.version,
+      seasons: lib.seasons.version,
+      prevention: lib.prevention.version,
+      book: 3,
+    },
+    timezone: engine.timezone,
+    languages,
+    locale: languages.book,
+    weights: { ...scoreWeights },
+    analysis: engine.analysis,
+    explanations: denote(engine),
+    years: engine.years,
+    months,
+    note: ctx.note,
+    appointmentsKnown: ctx.preferences.appointments !== undefined,
+    appointmentsOutside: ctx.preferences.appointments?.filter(
+      a =>
+        a.date < months[0].start ||
+        a.date >= months[months.length - 1].endExclusive
+    ).length,
+    reference: lib,
+  };
+}
+export type Report = ReturnType<typeof createFullReport>;

@@ -10,6 +10,8 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { GUOXUE_TAB_LABEL_ZH, type BaziDiagnosisView } from "@shared/baziDiagnosis";
 import { BAZI_MATCH_TEXT_ZH } from "@shared/baziMatch";
+import { readingLogin, readingPosition } from "@/components/guoxue/fullReport/readingLink";
+import { ReadingDesk } from "@/components/guoxue/fullReport/ReadingDesk";
 import { GuoxueInputForm } from "@/components/guoxue/GuoxueInputForm";
 import { GuoxueCustomService } from "@/components/guoxue/GuoxueCustomService";
 import { GuoxueReport, type GuoxueReportData } from "@/components/guoxue/GuoxueReport";
@@ -51,10 +53,11 @@ function writeParamToUrl(param: "job" | "match", value: string | null) {
 
 function writeSectionToUrl(section: GuoxueSection) {
   const url = new URL(window.location.href);
+  if (section !== "reading" && readingPosition(url.hash)) url.hash = "";
   window.history.replaceState(window.history.state, "", url.pathname + guoxueSectionSearch(url.search, section) + url.hash);
 }
 
-/** 国学传统页内分页：八字诊断 / 合婚（页内工具条，不加悬浮入口） */
+/** 国学传统页内分页：八字诊断 / 命书与养生 / 合婚（页内工具条，不加悬浮入口） */
 function SectionTabs({ value, onChange }: { value: GuoxueSection; onChange: (next: GuoxueSection) => void }) {
   return (
     <div role="tablist" aria-label="国学传统分页" className="mx-auto flex max-w-4xl gap-1 px-4 pb-3">
@@ -66,7 +69,7 @@ function SectionTabs({ value, onChange }: { value: GuoxueSection; onChange: (nex
           aria-selected={value === s}
           data-guoxue-section-tab={s}
           onClick={() => onChange(s)}
-          className={`h-9 rounded-full px-4 text-sm transition ${value === s ? "bg-violet-600 text-white" : "text-white/65 hover:bg-white/[0.06] hover:text-white"}`}
+          className={`min-h-10 rounded-full px-3 text-sm transition sm:px-4 ${value === s ? "bg-violet-600 text-white" : "text-white/65 hover:bg-white/[0.06] hover:text-white"}`}
         >
           {GUOXUE_SECTION_LABEL_ZH[s]}
         </button>
@@ -202,9 +205,16 @@ function ResultView({ jobId, onRestart }: { jobId: string; onRestart: () => void
 }
 
 export default function GuoxuePage() {
-  const { user, loading } = useAuth();
+  const { user: cachedUser, loading, refresh } = useAuth();
   const currentYear = useMemo(() => new Date().getFullYear(), []);
   const [section, setSectionState] = useState<GuoxueSection>(() => (typeof window === "undefined" ? "diagnosis" : readGuoxueSection(window.location.search)));
+  // 書架與後端共用 auth.me 身分，避免上次登入的本機快取先消耗閱讀位置。
+  const identity = trpc.auth.me.useQuery(undefined, {
+    enabled: section === "reading",
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const user = section === "reading" ? identity.data : cachedUser;
   const [jobId, setJobIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : readGuoxueJobId(window.location.search)));
   const [matchJobId, setMatchJobIdState] = useState<string | null>(() => (typeof window === "undefined" ? null : readMatchJobId(window.location.search)));
   const [form, setForm] = useState<GuoxueFormState>(() => initialGuoxueForm(currentYear));
@@ -234,8 +244,8 @@ export default function GuoxuePage() {
   const setSection = useCallback((next: GuoxueSection) => {
     setSectionState(next);
     writeSectionToUrl(next);
-    if (next === "match") setJobIdState(null);
-    else setMatchJobIdState(null);
+    if (next !== "diagnosis") setJobIdState(null);
+    if (next !== "match") setMatchJobIdState(null);
   }, []);
 
   useEffect(() => {
@@ -284,19 +294,21 @@ export default function GuoxuePage() {
   };
 
   let body: ReactNode;
-  if (loading) {
+  if (loading || (section === "reading" && identity.isPending)) {
     body = <div className="flex justify-center py-24"><Loader2 className="h-8 w-8 animate-spin text-violet-300" /></div>;
   } else if (!user) {
     body = (
       <div className={`${guoxueCardClass} space-y-6`}>
-        {section === "match" ? (
+        {section === "reading" ? <p>登录后可查看个人书架、阅读命书或安排本周生活。</p> : section === "match" ? (
           <p className="text-sm leading-7 text-white/75">两个人的盘合看：免费档看民间说法，深度档给一个总结论、合适的点与互补的点、要注意的地方（每条附怎么做）、什么时候定下来。{BAZI_MATCH_TEXT_ZH.loginRequired}。</p>
         ) : (
           <Intro />
         )}
-        <a href={getLoginUrl()} className="inline-flex items-center rounded-full bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500">{section === "match" ? "登录后开始合婚" : "登录后开始诊断"}</a>
+        <a href={section === "reading" ? readingLogin(window.location.hash) : getLoginUrl()} className="inline-flex items-center rounded-full bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500">{section==="reading"?"登录后查看书架":section === "match" ? "登录后开始合婚" : "登录后开始诊断"}</a>
       </div>
     );
+  } else if (section === "reading") {
+    body = <ReadingDesk key={user.id} refreshCredits={refresh} />;
   } else if (section === "match") {
     body = <GuoxueMatchPanel jobId={matchJobId} setJobId={setMatchJobId} />;
   } else if (jobId) {
