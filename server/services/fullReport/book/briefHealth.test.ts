@@ -61,6 +61,7 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
       ).map(m => [m[1], m[0]])
     );
     const months = periodFrom(person.startMonth).slice(0, 24);
+    const reading = createFullReport({ subjectId, role: "user" }, person, lib);
     const dates = months.map(m => sections.get("m-" + m.id) ?? "");
     const plain = (s: string) => s.replace(/<[^>]*>/g, "");
     expect(dates.filter(Boolean)).toHaveLength(24);
@@ -70,6 +71,17 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
     const dishes = new Set<string>();
     for (const [i, m] of Array.from(months.entries())) {
       const body = dates[i];
+      const band = plain(
+        body.split('class="bc-period"')[1].split('class="bc-range"')[0]
+      );
+      for (const [j, phase] of Array.from(reading.months[i].phases.entries())) {
+        expect(band).toContain(text(phase.luck));
+        expect(band).toContain(text("看" + phase.active));
+        if (j)
+          expect(band).toContain(
+            phase.start.slice(5).replace("-", "/") + " 起"
+          );
+      }
       expect(body).toContain('href="#year-' + m.year + '"');
       expect(body).toContain(String(i + 1).padStart(2, "0") + " / 24");
       if (i) expect(body).toContain('href="#m-' + months[i - 1].id + '"');

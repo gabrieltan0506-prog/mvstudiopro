@@ -71,9 +71,10 @@ function monthBand(m: Month, months: Month[], index: number) {
     next = months[index + 1];
   const phases = m.phases
     .map(
-      p =>
-        (m.phases.length > 1 ? short(p.start) + " 起 " : "") +
-        (p.early ? "提前看" : "") +
+      (p, i) =>
+        (i ? short(p.start) + " 起 " : "") +
+        (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
+        (p.early ? "提前看" : "看") +
         p.active
     )
     .join("、");
