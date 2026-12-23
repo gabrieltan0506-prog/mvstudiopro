@@ -9,6 +9,7 @@ import {
 import type { WeeklySend } from "./WeeklyPlan";
 
 const questions = {
+  restrictFood: "有食物过敏或医嘱忌口吗？选是将隐藏菜谱",
   nightShift: "需要轮班吗？",
   away: "经常在外用餐吗？",
   limitedActivity: "活动有医嘱限制吗？",
@@ -52,6 +53,24 @@ export function WeeklyQuestions({
         　留空时按时节安排。回答用于个人方案，补充内容不会原样发送给 AI。
       </p>
       <div className="wp-fields">
+        <label>
+          菜品偏好
+          <select
+            value={values.menuStyle ?? ""}
+            onChange={e =>
+              patch({
+                menuStyle: (e.target.value ||
+                  undefined) as WeeklyAnswers["menuStyle"],
+              })
+            }
+          >
+            <option value="">按命盘配色与时令安排</option>
+            <option value="quick">少步骤，方便做</option>
+            <option value="steam">偏爱蒸煮焖炖</option>
+            <option value="plant">偏好无蛋菜式（非过敏筛查）</option>
+            <option value="seasonal">只按时令</option>
+          </select>
+        </label>
         <label>
           优先改善
           <select

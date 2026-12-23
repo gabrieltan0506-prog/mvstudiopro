@@ -75,6 +75,13 @@ function profile(
   const chart = buildBaziChart(toBaziEngineInput(order.profile));
   return {
     subjectId: order.requestId,
+    ageAtIssue:
+      Number(start.slice(0, 4)) -
+      birth.year -
+      Number(
+        Number(start.slice(5, 7)) * 100 + Number(start.slice(8, 10)) <
+          birth.month * 100 + birth.day
+      ),
     pillars: Object.values(chart.pillars).map(p => p.ganzhi),
     luck: chart.luck.steps.map(l => ({
       start: l.startLocal.slice(0, 10),
@@ -92,19 +99,18 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
     const subjectId = order.requestId,
       lib = libraries();
     if (order.product === "wellness") {
-      const schedule = order.profile
-        ? scheduleMonths(
-            reportFor(member, {
-              id: subjectId,
-              input: profile(
-                { requestId: subjectId, profile: order.profile },
-                start
-              ),
-              edition: "ordinary",
-            }).months,
-            start,
-            endExclusive
-          )
+      const personal = order.profile
+        ? reportFor(member, {
+            id: subjectId,
+            input: profile(
+              { requestId: subjectId, profile: order.profile },
+              start
+            ),
+            edition: "ordinary",
+          })
+        : undefined;
+      const schedule = personal
+        ? scheduleMonths(personal.months, start, endExclusive)
         : undefined;
       return {
         language: null,
@@ -115,6 +121,7 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
           start,
           endExclusive,
           months: schedule,
+          kitchen: personal?.kitchen,
         }),
       };
     }
@@ -133,6 +140,7 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       endExclusive,
       lib,
       months: report.months,
+      kitchen: report.kitchen,
     });
     const options = bookOptions(member, subjectId, order.edition);
     const out = await print({ role: "user", subjectId }, input, lib, options);

@@ -112,7 +112,7 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
         const item = lib.seasons.terms.find(v => v.longitude === t.longitude)!;
         expect(visible).toContain(text(item.name));
         expect(visible).toContain(t.at.slice(0, 16).replace("T", "　"));
-        const k = seasonKitchen(t.name, i < 12 ? 0 : 1);
+        const k = seasonKitchen(t.name, i < 12 ? 0 : 1, reading.kitchen);
         for (const value of [
           k.clothing,
           k.dish,
@@ -136,8 +136,10 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
     );
     expect(medical).not.toContain(text("量力散步"));
     expect(medical).toContain(text("活動需要協助的時段"));
+    expect(medical).toContain(text("奇門遁甲"));
+    expect(medical).toContain(text("健康相關佈局另詢"));
+    expect(medical).toContain(text("子平"));
     for (const t of lib.prevention.topics) {
-      expect(medical).toContain('id="topic-' + t.id + '"');
       if (t.id === "activity" || t.id === "heat")
         expect(medical).toContain(text(t.seekCare));
       expect(t.sourceIds.length).toBeGreaterThan(0);

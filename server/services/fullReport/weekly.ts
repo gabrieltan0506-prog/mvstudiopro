@@ -1,3 +1,4 @@
+import { screening } from "./personalCare";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getSolarTermsOfYear } from "../../../shared/bazi/solarTerms";
@@ -24,7 +25,7 @@ import {
 import { privateContext, type Libraries, type Reading } from "./dossier";
 import { interfaceText as cn, validBookId } from "./language";
 import { applyWeekLimits } from "./weekRanges";
-import { seasonKitchen } from "./book/seasonKitchen";
+import { menuReason, seasonKitchen } from "./book/seasonKitchen";
 import { hideMenu, movementRestricted } from "./plans";
 import {
   weeklyAlternatives,
@@ -33,7 +34,7 @@ import {
 } from "./weeklyAlternatives";
 import type { SeasonTerm } from "./seasons/verify";
 
-// 单购只保留年度内的日程主题，问卷重算时不需要原始出生资料或完整命书。
+// 日程只保留主题。选菜用配色编号，预防提醒用开通年龄，不保存单购者生辰。
 export type WeeklyMonth = Pick<Reading, "start" | "endExclusive"> & {
   events: Array<{ theme: Reading["events"][number]["theme"]; basis?: unknown }>;
 };
@@ -165,11 +166,13 @@ export function createWeeklyPlan({
   endExclusive,
   lib,
   answers,
+  kitchen,
   months,
 }: Context & {
   start: string;
   endExclusive: string;
   answers?: unknown;
+  kitchen?: WeeklyPlan["kitchen"];
 }): WeeklyPlan {
   if (!validBookId(subjectId)) throw Error("找不到年度方案");
   checkYear(start, endExclusive);
@@ -302,6 +305,7 @@ export function createWeeklyPlan({
     subjectId,
     start,
     endExclusive,
+    ...(kitchen ? { kitchen } : {}),
     revision: 0,
     answers: a,
     weeks,
@@ -394,9 +398,40 @@ export function weekForReading(week: WeeklyWeek, answers: WeeklyAnswers) {
 }
 
 // 通过单购或赠送的权益校验后才投影。旧单沿用原有周次和版本，不向存储回写菜谱。
+// 按北京交节日起算，跨年周和跨节周使用各自实际菜式。
+export function weekMenu(plan: WeeklyPlan, week: WeeklyWeek) {
+  if (hideMenu(plan.answers) || confirmedWeekLimits(week).diet) return [];
+  const year = Number(plan.start.slice(0, 4));
+  const calendar = [year - 1, year, year + 1].flatMap(getSolarTermsOfYear);
+  const first = calendar.findLastIndex(
+    t => t.isJie && t.beijingTime.slice(0, 10) <= plan.start
+  );
+  if (first < 0) return [];
+  return week.terms.flatMap(t => {
+    const index = calendar.findLastIndex(
+      item => item.beijingTime.slice(0, 10) <= t.start
+    );
+    if (index < first || calendar[index].name !== t.name) return [];
+    return [
+      {
+        start: t.start,
+        end: t.end,
+        name: t.name,
+        meal: seasonKitchen(
+          t.name,
+          index - first >= 24 ? 1 : 0,
+          plan.kitchen,
+          plan.answers.menuStyle
+        ),
+      },
+    ];
+  });
+}
 export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
   const view = publicWeeklyPlan(plan);
   const { start, endExclusive, answers } = view;
+  if (plan.kitchen?.age !== undefined) view.ageAtIssue = plan.kitchen.age;
+  view.menuReason = cn(menuReason(plan.kitchen, answers.menuStyle));
   checkYear(start, endExclusive);
   const timeline = seasonTimeline(start, lib);
   checkWeeks(view, timeline);
@@ -434,7 +469,12 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
     const { date, data } = timeline[i];
     const until = timeline[i + 1]?.date;
     if (until && until <= start) continue;
-    const k = seasonKitchen(data.nameCN, i - first >= 24 ? 1 : 0);
+    const k = seasonKitchen(
+      data.nameCN,
+      i - first >= 24 ? 1 : 0,
+      plan.kitchen,
+      answers.menuStyle
+    );
     const routine =
       answers.nightShift === "yes"
         ? weeklyActions(data, answers, limited).sleep
@@ -483,6 +523,7 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
   return {
     ...view,
     guides,
+    checks: screening(view.ageAtIssue).map(cn),
     kitchenNote: caution
       ? "请按已确认的饮食要求安排。暂不推荐具体菜谱。"
       : cn(safety.action),
@@ -605,6 +646,7 @@ export async function updateWeeklyPlan({
       subjectId,
       lib,
       months,
+      kitchen: e.type === "clear" && !months ? undefined : next.kitchen,
       start: next.start,
       endExclusive: next.endExclusive,
       answers: values ? { subjectId, values } : undefined,

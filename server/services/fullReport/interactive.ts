@@ -416,7 +416,7 @@ export function interactiveView(
       const plan = v.plan;
       const meal =
         d.scope === "basic"
-          ? seasonKitchen(plan.name, i < 12 ? 0 : 1)
+          ? seasonKitchen(plan.name, i < 12 ? 0 : 1, d.kitchen, d.menuStyle)
           : undefined;
       return {
         ...locate(t.longitude, t.name, plan),

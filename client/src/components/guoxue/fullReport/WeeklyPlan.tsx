@@ -1,3 +1,4 @@
+import { PersonalCare } from "./PersonalCare";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -315,6 +316,11 @@ export function WeeklyPlanPanel({
             {questions ? "收起问卷" : "生活问卷"}
           </button>
         </div>
+        <PersonalCare
+          key={plan.revision}
+          plan={plan}
+          open={() => setQuestions(true)}
+        />
         {questions ? (
           <WeeklyQuestions
             key={plan.revision}

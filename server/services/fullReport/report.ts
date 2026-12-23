@@ -16,7 +16,20 @@ import {
 import { TIME_ZONE } from "./period";
 import { scoreWeights } from "./engine/indicators";
 
-export type ReportInput = EngineInput & Person;
+export type ReportInput = EngineInput & Person & { ageAtIssue?: number };
+export function kitchenProfile(input: ReportInput) {
+  const tone = Math.floor(
+    "甲乙丙丁戊己庚辛壬癸".indexOf(input.pillars[2][0]) / 2
+  );
+  const accent = ["寅卯", "巳午", "辰戌丑未", "申酉", "亥子"].findIndex(pair =>
+    pair.includes(input.pillars[1][1])
+  );
+  if (tone < 0 || accent < 0) throw Error("请核对日干与月支");
+  const age = input.ageAtIssue;
+  if (age !== undefined && (!Number.isInteger(age) || age < 0 || age > 130))
+    throw Error("请核对年龄");
+  return { tone, accent, age };
+}
 export function createFullReport(
   reader: ReaderKey,
   input: ReportInput,
@@ -125,6 +138,8 @@ export function createFullReport(
     languages,
     locale: languages.book,
     weights: { ...scoreWeights },
+    kitchen: kitchenProfile(input),
+    menuStyle: ctx.preferences.menuStyle,
     analysis: engine.analysis,
     explanations: denote(engine),
     years: engine.years,

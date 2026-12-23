@@ -32,7 +32,12 @@ const revision = z.int().nonnegative();
 const base = { week: index, revision };
 const id = text.max(64);
 const selection = z.enum(["yes", "no", "skip"]).optional();
+export const mealChoices = {
+  menuStyle: z.enum(["quick", "steam", "plant", "seasonal"]).optional(),
+  restrictFood: selection,
+};
 export const weeklyAnswers = z.strictObject({
+  ...mealChoices,
   goal: topic.optional(),
   nightShift: selection,
   away: selection,
@@ -111,6 +116,13 @@ export type WeeklyWeek = z.infer<typeof week>;
 export const weeklyPlanSchema = z.strictObject({
   subjectId: text.max(128).refine(s => s === s.trim()),
   answers: weeklyAnswers.default({}),
+  kitchen: z
+    .strictObject({
+      tone: z.int().min(0).max(4),
+      accent: z.int().min(0).max(4),
+      age: z.int().min(0).max(130).optional(),
+    })
+    .optional(),
   start: date,
   endExclusive: date,
   revision,
@@ -131,11 +143,17 @@ export type WeeklyGuide = {
     alternative: string;
   };
 };
-export type PublicWeeklyPlan = Omit<WeeklyPlan, "subjectId" | "answers"> & {
+export type PublicWeeklyPlan = Omit<
+  WeeklyPlan,
+  "subjectId" | "answers" | "kitchen"
+> & {
   answers: Omit<WeeklyAnswers, "supplement">;
   hasSupplement: boolean;
   guides?: WeeklyGuide[];
   kitchenNote?: string;
+  checks?: string[];
+  ageAtIssue?: number;
+  menuReason?: string;
 };
 export function publicWeeklyPlan(plan: WeeklyPlan): PublicWeeklyPlan {
   const {

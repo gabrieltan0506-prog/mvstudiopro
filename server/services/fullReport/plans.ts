@@ -1,3 +1,4 @@
+import { mealChoices } from "../../../shared/fullReportWeekly";
 import { healthAlert } from "../../../shared/fullReportChat";
 import { briefs } from "./briefs";
 import { z } from "zod";
@@ -9,6 +10,7 @@ type Topic = "diet" | "sleep" | "activity" | "stress";
 const question = z.enum(["yes", "no", "skip"]);
 const civilDate = z.iso.date();
 export const preferences = z.strictObject({
+  ...mealChoices,
   goal: z.enum(["diet", "sleep", "activity", "stress"]).optional(),
   climate: z.enum(["hot", "cold", "rain", "mild"]).optional(),
   nightShift: question.optional(),
@@ -28,6 +30,7 @@ export type Preferences = z.infer<typeof preferences>;
 
 // 僅在服務端識別明確限制。時間偏好不影響菜譜，補充原文不傳給模型。
 export function hideMenu(answers: Preferences): boolean {
+  if (answers.restrictFood === "yes") return true;
   if (!answers.supplement) return false;
   const text = toSimplifiedChinese(
     answers.supplement.normalize("NFKC")

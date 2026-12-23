@@ -163,7 +163,9 @@ export function weeklyAlternatives(
       limitedOption(current));
   const avoidMenu =
     topic === "diet" &&
-    (hideMenu({ supplement: raw }) || limitedDietOption(current));
+    (hideMenu(answers) ||
+      hideMenu({ supplement: raw }) ||
+      limitedDietOption(current));
   const primary = avoidMenu
     ? restrictedMeals
     : constrained

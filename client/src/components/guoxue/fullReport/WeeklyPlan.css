@@ -1,4 +1,8 @@
 .wp {
+  background: var(--fr-paper, #fffdf8);
+  padding: clamp(10px, 2vw, 22px);
+  border-radius: 12px;
+  color-scheme: light;
   --wp-strong: color-mix(in srgb, var(--fr-main, #853a2e) 76%, #211811);
   --wp-soft: color-mix(in srgb, var(--fr-accent, #37776b) 9%, #fffdf8);
   --wp-line: color-mix(in srgb, var(--fr-accent, #37776b) 24%, #f9f7ef);
@@ -296,4 +300,41 @@
   .wp button {
     min-height: 44px;
   }
+}
+.wp-personal {
+  margin: 1rem 0;
+  background: var(--wp-soft);
+  padding: clamp(10px, 2vw, 18px);
+  border-left: 3px solid var(--fr-accent, #37776b);
+  min-width: 0;
+}
+.wp-personal p {
+  margin: 0.5rem 0;
+}
+.wp-personal a {
+  text-decoration: underline;
+  color: var(--wp-strong);
+}
+.wp-personal label,
+.wp-personal :is(input, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.wp-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+.wp-levels button {
+  flex: 1;
+  padding: 0.3rem;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.wp-levels button[aria-pressed="true"] {
+  background: var(--wp-strong);
+  color: white;
 }

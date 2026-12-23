@@ -1,3 +1,4 @@
+import { careNotes, consultation } from "./personalCare";
 import { settlement, firstPayment, annualDecision } from "./readingNotes";
 import type {
   ChatRequest,
@@ -11,7 +12,7 @@ import {
 } from "../../../shared/fullReportWeekly";
 import { displayedEvents } from "./book/briefCalendar";
 import { checkLibraries, type Libraries } from "./dossier";
-import { confirmedWeekLimits, weekForReading } from "./weekly";
+import { confirmedWeekLimits, weekForReading, weekMenu } from "./weekly";
 import { lanes } from "./book/guardMap";
 import { lastDay } from "./book/month";
 import { bookSequence } from "./book/sequence";
@@ -98,6 +99,17 @@ export function factsFor(
     // 與週方案頁用同一份安全投影，舊單內容不回寫。
     const w = weekForReading(stored, plan.answers);
     const label = "第" + w.index + "周 · " + w.start + " 至 " + w.end;
+    if (/菜|做法|食材|湯|汤|食譜|食谱|吃什/.test(input.question)) {
+      for (const t of weekMenu(plan, w)) {
+        if (r.date && (r.date < t.start || r.date > t.end)) continue;
+        const k = t.meal;
+        add(
+          "menu-" + t.start,
+          label + " · " + t.name + " · " + k.dish,
+          [k.dish, k.ingredients, k.method, k.alternative].join(" ")
+        );
+      }
+    }
     for (const key of weeklyTopics)
       add(
         "week-" + w.index + "-" + key,
@@ -324,7 +336,12 @@ export function factsFor(
       seen.add(p.name);
       const passage = seasons.passages[term.passageId];
       if (month && d.scope === "basic" && !restrictedDiet && !p.suppressMenu) {
-        const k = seasonKitchen(p.name, d.months.indexOf(m) < 12 ? 0 : 1);
+        const k = seasonKitchen(
+          p.name,
+          d.months.indexOf(m) < 12 ? 0 : 1,
+          d.kitchen,
+          plan?.answers.menuStyle ?? d.menuStyle
+        );
         add(
           "food-" + m.id + "-" + t.longitude,
           m.id + " · " + p.name + " · " + k.dish,
@@ -394,6 +411,22 @@ export function factsFor(
           ]
         );
       }
+    }
+    if (
+      page === "medical" &&
+      scope === "report" &&
+      /佩戴|化解|摆放|擺放|奇[門门]|菜[谱譜]|菜[湯汤]|第一[個个]月/.test(
+        input.question
+      )
+    ) {
+      const notes = careNotes(d);
+      if (/佩戴|化解|摆放|擺放|奇[門门]/.test(input.question))
+        add(
+          "personal-practice",
+          "佩戴与摆放",
+          notes.change.map(v => v.join("年 ")).join(" ") + consultation
+        );
+      if (!restrictedDiet) add("personal-menu", "第一月菜汤", notes.food);
     }
     for (const t of lib.topics) {
       if (

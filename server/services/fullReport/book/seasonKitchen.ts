@@ -1,3 +1,7 @@
+import type {
+  WeeklyPlan,
+  WeeklyAnswers,
+} from "../../../../shared/fullReportWeekly";
 // 每一節月先菜後湯。食材為一人一道的示例用量，時間依切法和火力調整。
 // 資料只供伺服器查核。以下來源支持日常原則，不代表機構測試或背書本表菜譜。
 export const seasonKitchenSources = {
@@ -468,10 +472,92 @@ const aliases: Record<string, keyof typeof meals> = {
   芒种: "芒種",
   处暑: "處暑",
 };
-export function seasonKitchen(termName: string, occurrence: 0 | 1) {
+type Profile = WeeklyPlan["kitchen"];
+type Style = WeeklyAnswers["menuStyle"];
+const palettes = [
+  /菜心|蘆筍|菠菜|豌豆|絲瓜|毛豆|菜苗|西蘭花|蒜苗|空心菜|西葫蘆/,
+  /番茄|甜椒|彩椒|胡蘿蔔/,
+  /南瓜|玉米|栗子|番薯|小米|馬鈴薯/,
+  /豆腐|白菜|白蘿蔔|蓮藕|冬瓜|洋蔥|白豆/,
+  /菇|木耳|芝麻|茄子/,
+];
+export function menuReason(profile: Profile, style: Style) {
+  const choice =
+    style === "plant"
+      ? "優先選用不含蛋的菜式。"
+      : style === "quick"
+        ? "優先選步驟較少的菜式。"
+        : style === "steam"
+          ? "優先蒸煮燜燉。"
+          : "";
+  if (!profile || style === "seasonal") return choice + "按時令輪換菜湯。";
+  const colors = ["青綠", "紅", "黃", "白", "深"];
+  return (
+    choice +
+    "日干配" +
+    colors[profile.tone] +
+    "色食材，月令作輔。配色只取民俗意象，主菜與配菜都可以按喜好調整。"
+  );
+}
+export function seasonKitchen(
+  termName: string,
+  occurrence: 0 | 1,
+  profile?: Profile,
+  style?: Style
+) {
   if (!Object.hasOwn(meals, termName) && !Object.hasOwn(aliases, termName))
     throw Error("找不到該節氣的生活安排");
   if (occurrence !== 0 && occurrence !== 1) throw Error("節氣年份超出本冊範圍");
   const name = aliases[termName] ?? (termName as keyof typeof meals);
-  return { ...meals[name][occurrence] };
+  const pair = meals[name],
+    base = pair[occurrence];
+  // 命盘只用于色彩偏好，同一节气两年换菜；具体忌口在所有显示入口优先处理。
+  const score = (k: typeof base) => {
+    const color =
+      profile && style !== "seasonal"
+        ? 2 * Number(palettes[profile.tone].test(k.dish)) +
+          Number(palettes[profile.accent].test(k.dish))
+        : 0;
+    if (style === "quick") return color - 4 * k.method.split(/[。；，]/).length;
+    if (style === "steam")
+      return (
+        color +
+        4 * Number(/蒸|燜|煮|燉/.test(k.method) && !/煎|炒/.test(k.method))
+      );
+    return color;
+  };
+  const first = score(pair[1]) > score(pair[0]) ? 1 : 0;
+  let chosen = pair[occurrence ? 1 - first : first];
+  if (style === "plant" && /蛋/.test(chosen.ingredients)) {
+    const other = pair.find(k => !k.ingredients.includes("蛋"));
+    if (!other) throw Error("没有符合偏好的食谱");
+    chosen = other;
+  }
+  const selected = {
+    ...chosen,
+    clothing: base.clothing,
+    routine: base.routine,
+  };
+  // 配菜单独烹调，既不改变主菜用量，也不会把新食材藏在做法里。
+  if (
+    !profile ||
+    style === "seasonal" ||
+    style === "quick" ||
+    palettes[profile.tone].test(chosen.dish)
+  )
+    return selected;
+  const sides = [
+    ["小白菜", "切段焯熟瀝乾"],
+    ["紅甜椒", "去籽切條蒸熟"],
+    ["南瓜", "去皮切片蒸軟"],
+    ["白蘿蔔", "去皮切片煮軟"],
+    ["鮮香菇", "去蒂切片蒸熟"],
+  ];
+  const [side, how] = sides[profile.tone];
+  if (chosen.ingredients.includes(side)) return selected;
+  return {
+    ...selected,
+    ingredients: chosen.ingredients + "；另配" + side + "40克",
+    method: chosen.method + side + how + "，另碟佐餐。",
+  };
 }

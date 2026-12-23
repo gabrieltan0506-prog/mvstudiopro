@@ -204,6 +204,7 @@ function meals(
   m: Month,
   i: number,
   { limited, suppressed }: BookLimits,
+  d: Report,
   personal?: string,
   note?: string
 ) {
@@ -222,7 +223,7 @@ function meals(
     m.terms
       .map(t => {
         const p = t.plan,
-          k = seasonKitchen(p.name, i < 12 ? 0 : 1);
+          k = seasonKitchen(p.name, i < 12 ? 0 : 1, d.kitchen, d.menuStyle);
         // 保留當期作息，只有和選答衝突的安排改用已核對的班表。
         const adjust =
           (limited && /走|步|跑|活動|運動|鍛鍊|伸展|家務/.test(k.routine)) ||
@@ -287,7 +288,7 @@ export function briefCalendar(
       context(m, triggers?.[m.id]) +
       "</div>" +
       panel(m) +
-      meals(m, i, limits, custom?.[m.id], i ? undefined : d.note),
+      meals(m, i, limits, d, custom?.[m.id], i ? undefined : d.note),
   }));
 }
 export const briefCalendarStyle = `
