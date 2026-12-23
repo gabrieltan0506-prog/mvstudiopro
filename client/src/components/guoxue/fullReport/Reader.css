@@ -596,3 +596,76 @@
     flex-basis: 70px;
   }
 }
+
+.fr-reader .rr-week {
+  padding: 12px 16px;
+  background: var(--fr-paper);
+  border-bottom: 1px solid var(--rr-line);
+}
+.fr-reader .rr-week .rr-heading button,
+.fr-reader .rr-direct {
+  color: var(--fr-main);
+  font-size: 14px;
+}
+.rr-week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+.fr-reader .rr-week-days button {
+  display: grid;
+  gap: 2px;
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--fr-main);
+  background: white;
+}
+.rr-week-days strong {
+  font:
+    bold 22px/1.25 "Times New Roman",
+    serif;
+}
+.fr-reader .rr-week-days button[aria-pressed="true"] {
+  background: var(--fr-main);
+  color: white;
+}
+.fr-reader .rr-upcoming {
+  max-height: 9rem;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+.fr-reader .rr-upcoming button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  padding: 7px 3px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--rr-line);
+}
+.rr-upcoming time {
+  color: var(--fr-main);
+  font-weight: 600;
+}
+.rr-week small {
+  display: block;
+  margin-top: 6px;
+  color: var(--rr-hint);
+}
+.rr-direct {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.rr-direct input {
+  color: inherit;
+  background: white;
+  border: 1px solid var(--rr-line);
+  border-radius: 5px;
+  min-height: 40px;
+  padding: 4px 8px;
+  font: inherit;
+}

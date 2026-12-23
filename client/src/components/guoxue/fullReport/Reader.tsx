@@ -18,6 +18,7 @@ import {
   type ViewMonth,
   type ViewYear,
 } from "@shared/fullReportView";
+import { nearDays } from "./nearDays";
 import "./Reader.css";
 
 type Reference = {
@@ -594,15 +595,12 @@ function Reading({
   const [section, setSection] = useState<Section>(restored ? "month" : "year");
   const [table, setTable] = useState(false);
   const pages = view.pages;
-  const [date, setDate] = useState(() => {
-    if (restored) return restored.start;
-    const today =
-      beijingDay ??
-      new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-    return view.months.some(m => m.start <= today && today < m.endExclusive)
-      ? today
-      : view.months[0].start;
-  });
+  const today =
+    beijingDay ?? new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const week = nearDays(view, today);
+  const [date, setDate] = useState(
+    restored?.start ?? week[0]?.date ?? view.months[0].start
+  );
   const current = selectReportAxis(view, "day", date);
   const [yearId, setYear] = useState(current.year.year);
   const m = current.month!,
@@ -660,6 +658,63 @@ function Reading({
           </button>
         ))}
       </nav>
+      {week.length > 0 && section !== "chart" && (
+        <section aria-label="近期日程" className="rr-week">
+          <div className="rr-heading">
+            <h3>近期日程</h3>
+            <button type="button" onClick={() => activate("day", today)}>
+              回到今天 · {short(today)}
+            </button>
+          </div>
+          <div className="rr-week-days">
+            {week.map((d, i) => (
+              <button
+                type="button"
+                key={d.date}
+                aria-label={
+                  d.date +
+                  "，总分 " +
+                  d.score +
+                  "，" +
+                  d.reminders.length +
+                  " 项提醒"
+                }
+                aria-pressed={section === "day" && d.date === date}
+                onClick={() => activate("day", d.date)}
+              >
+                <span>{i ? short(d.date) : "今天"}</span>
+                <strong>{d.score}</strong>
+                <span>
+                  {d.reminders.length ? d.reminders.length + "项" : "—"}
+                </span>
+              </button>
+            ))}
+          </div>
+          {week.some(d => d.reminders.length) ? (
+            <div className="rr-upcoming">
+              {week.flatMap(d =>
+                d.reminders.map((r, i) => (
+                  <button
+                    type="button"
+                    key={d.date + "-" + i}
+                    onClick={() => activate("day", d.date)}
+                  >
+                    <time dateTime={d.date}>{short(d.date)}</time>
+                    <span>
+                      {r.kind === "focus" ? "文化提醒 · " : ""}
+                      {r.title}　{r.detail}
+                    </span>
+                    <ArrowRight size={15} />
+                  </button>
+                ))
+              )}
+            </div>
+          ) : (
+            <p className="rr-caption">这段时间没有重点日或已登记的预约。</p>
+          )}
+          <small>北京时间 · 分数仅供日程参考，预约以实际时间为准。</small>
+        </section>
+      )}
       {pages && (
         <label className="rr-bookmark">
           <span>原书对照</span>
@@ -782,16 +837,36 @@ function Reading({
               </div>
             )}
             {section === "day" ? (
-              <Calendar
-                month={m}
-                scales={
-                  view.scope === "basic" ? basicScoreBands : extendedScoreBands
-                }
-                marks={marks}
-                table={table}
-                date={date}
-                pick={d => activate("day", d)}
-              />
+              <>
+                <label className="rr-direct">
+                  跳到日期
+                  <input
+                    type="date"
+                    value={date}
+                    min={view.months[0].start}
+                    max={end(view.months[view.months.length - 1].endExclusive)}
+                    onChange={e => {
+                      const next = e.currentTarget.value;
+                      if (
+                        view.months.some(x => x.days.some(d => d.date === next))
+                      )
+                        activate("day", next);
+                    }}
+                  />
+                </label>
+                <Calendar
+                  month={m}
+                  scales={
+                    view.scope === "basic"
+                      ? basicScoreBands
+                      : extendedScoreBands
+                  }
+                  marks={marks}
+                  table={table}
+                  date={date}
+                  pick={d => activate("day", d)}
+                />
+              </>
             ) : (
               <Matrix
                 rows={annual ? view.years : linked}

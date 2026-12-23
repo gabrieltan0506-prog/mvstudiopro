@@ -50,12 +50,12 @@ export function ReadingChat({
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight;
   }, [lines, busy]);
-  function reset(next: ChatScope) {
+  function reset(next: ChatScope, target: ChatReference = {}) {
     setConversation(crypto.randomUUID());
     setQuestion("");
     setError("");
     setLines([]);
-    setRef({});
+    setRef(target);
     setScope(next);
     setPrior("none");
     setRequest(undefined);
@@ -64,6 +64,21 @@ export function ReadingChat({
     reading.plan?.weeks.find(
       w => w.start <= reading.today && w.end >= reading.today
     )?.index ?? 1;
+  // 切换范围只保留定位，不跨会话传递问题或问卷。
+  function changeScope(next: ChatScope) {
+    if (next === "weekly") {
+      const date = ref.date;
+      const week = date
+        ? reading.plan?.weeks.find(w => w.start <= date && date <= w.end)
+        : undefined;
+      reset(next, date ? { date, week: week?.index } : {});
+    } else if (ref.date) {
+      reset(next, { date: ref.date });
+    } else {
+      reset(next, ref.month ? { month: ref.month } : {});
+    }
+  }
+  const missingWeek = scope === "weekly" && !!ref.date && !ref.week;
   const reference =
     scope === "weekly" ? { week: ref.week ?? currentWeek } : ref;
   const position = ref.date ?? ref.month ?? (ref.year ? ref.year + " 年" : "");
@@ -91,7 +106,7 @@ export function ReadingChat({
     );
   }
   async function send() {
-    if (!question.trim() || sending.current) return;
+    if (missingWeek || !question.trim() || sending.current) return;
     if (alert !== "none") {
       setPrior(alert);
       return;
@@ -164,7 +179,7 @@ export function ReadingChat({
         <select
           aria-label="提问范围"
           value={scope}
-          onChange={e => reset(e.target.value as ChatScope)}
+          onChange={e => changeScope(e.target.value as ChatScope)}
         >
           {reading.view && <option value="report">命书</option>}
           {reading.view && reading.plan && (
@@ -175,9 +190,14 @@ export function ReadingChat({
         {scope === "weekly" ? (
           <select
             aria-label="周次"
-            value={reference.week}
+            value={missingWeek ? "" : reference.week}
             onChange={e => setRef({ week: Number(e.target.value) })}
           >
+            {missingWeek && (
+              <option value="" disabled>
+                该日期不在方案内，请选择周次
+              </option>
+            )}
             {reading.plan?.weeks.map(w => (
               <option key={w.index} value={w.index}>
                 第 {w.index} 周 · {w.start}
@@ -264,7 +284,7 @@ export function ReadingChat({
             <div className="rd-actions">
               <button
                 className="rd-btn primary"
-                disabled={!question.trim() || busy}
+                disabled={missingWeek || !question.trim() || busy}
                 onClick={send}
               >
                 <ArrowUp size={16} />
