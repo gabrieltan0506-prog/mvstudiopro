@@ -24,7 +24,16 @@ export type ViewYear = Period & {
   capacity: ReportPoint;
   summary: string;
 };
-export type ViewDay = { date: string; score: number };
+export type ViewDay = {
+  date: string;
+  score: number;
+  plan?: {
+    doLabel: string;
+    watchLabel: string;
+    action: string;
+    caution: string;
+  };
+};
 export type ViewEvent = {
   theme: string;
   trigger: string;

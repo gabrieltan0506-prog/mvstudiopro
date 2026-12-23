@@ -823,3 +823,25 @@ it("仅对已采用的周调整收起冲突答复，日期前后仍可查原菜�
   }
   expect(plan).toEqual(unchanged);
 });
+it("逐日展示宜做和留意，同分可以对应不同情境", () => {
+  const days = interactiveView(report).months.flatMap(m => m.days);
+  expect(days.length).toBeGreaterThanOrEqual(729);
+  for (const day of days) {
+    expect(day.plan?.doLabel).toHaveLength(2);
+    expect(day.plan?.watchLabel).toHaveLength(2);
+    expect(day.plan?.action).toBeTruthy();
+    expect(day.plan?.caution).toBeTruthy();
+  }
+  expect(
+    days.some((a, i) =>
+      days
+        .slice(0, i)
+        .some(
+          b =>
+            a.score === b.score &&
+            a.plan!.doLabel !== b.plan!.doLabel &&
+            a.plan!.watchLabel !== b.plan!.watchLabel
+        )
+    )
+  ).toBe(true);
+});

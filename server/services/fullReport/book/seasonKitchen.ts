@@ -538,23 +538,48 @@ export function seasonKitchen(
     clothing: base.clothing,
     routine: base.routine,
   };
-  // 配菜单独烹调，既不改变主菜用量，也不会把新食材藏在做法里。
-  if (
-    !profile ||
-    style === "seasonal" ||
-    style === "quick" ||
-    palettes[profile.tone].test(chosen.dish)
-  )
-    return selected;
-  const sides = [
-    ["小白菜", "切段焯熟瀝乾"],
-    ["紅甜椒", "去籽切條蒸熟"],
-    ["南瓜", "去皮切片蒸軟"],
-    ["白蘿蔔", "去皮切片煮軟"],
-    ["鮮香菇", "去蒂切片蒸熟"],
+  // 每月只搭一碟时蔬，第二年调换搭配日期。同一季六种食材轮换，避免连续重复。
+  if (!profile || style === "seasonal" || style === "quick") return selected;
+  const slot = Object.keys(meals).indexOf(name);
+  if (slot % 2 !== (profile.accent + occurrence) % 2) return selected;
+  const vegetables = [
+    [
+      ["小白菜", "切段焯熟瀝乾"],
+      ["豌豆苗", "焯熟瀝乾"],
+      ["蘆筍", "去老根蒸熟"],
+      ["菜心", "切段焯熟"],
+      ["菠菜", "焯熟瀝乾"],
+      ["胡蘿蔔", "切條蒸軟"],
+    ],
+    [
+      ["番茄", "切塊燜熟"],
+      ["絲瓜", "去皮切片蒸熟"],
+      ["紅甜椒", "去籽切條蒸熟"],
+      ["冬瓜", "去皮切片煮軟"],
+      ["西葫蘆", "切片蒸熟"],
+      ["空心菜", "切段焯熟"],
+    ],
+    [
+      ["山藥", "去皮切片蒸熟"],
+      ["蓮藕", "去皮切片煮熟"],
+      ["鮮香菇", "去蒂切片蒸熟"],
+      ["南瓜", "去皮切塊蒸軟"],
+      ["西蘭花", "切朵焯熟"],
+      ["茄子", "切條蒸熟"],
+    ],
+    [
+      ["白蘿蔔", "去皮切片煮軟"],
+      ["大白菜", "切段燜熟"],
+      ["番薯", "去皮切片蒸熟"],
+      ["芥藍", "去粗梗焯熟"],
+      ["杏鮑菇", "切片蒸熟"],
+      ["娃娃菜", "切段蒸熟"],
+    ],
   ];
-  const [side, how] = sides[profile.tone];
-  if (chosen.ingredients.includes(side)) return selected;
+  const options = vegetables[Math.floor(slot / 6)];
+  const [side, how] = options[(slot + profile.tone + profile.accent) % 6];
+  if (chosen.ingredients.includes(side) || chosen.alternative.includes(side))
+    return selected;
   return {
     ...selected,
     ingredients: chosen.ingredients + "；另配" + side + "40克",

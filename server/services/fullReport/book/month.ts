@@ -9,13 +9,10 @@ import {
   prose,
   type Page,
 } from "./page";
-const tint = ["#85362e", "#c98d7e", "#f1e6dc", "#d7ba78", "#805b20"];
+export const tint = ["#FF9085", "#FFE1C4", "#EDF4FF", "#83E5CF", "#007873"];
 export function swatch(n: number) {
   return (
-    "background:" +
-    tint[n] +
-    ";color:" +
-    (n === 0 || n === 4 ? "#fff9ef" : "#352522")
+    "background:" + tint[n] + ";color:" + (n === 4 ? "#ffffff" : "#102b4a")
   );
 }
 import { extendedScoreBands } from "../../../../shared/fullReportView";

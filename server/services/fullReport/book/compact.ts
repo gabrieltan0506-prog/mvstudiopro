@@ -570,6 +570,14 @@ export const compactStyle =
   briefCalendarStyle +
   briefHealthStyle +
   `
+
+.page.fr:not(#working-map){--gold:#12b7ab;--paper2:#eaf4ff;--ink:color-mix(in srgb,var(--personal-ink) 24%,#104bc0);--dai:color-mix(in srgb,var(--personal-accent) 24%,#007578);--zhu:#c43846;color:#142b48;background:white}
+.page.fr:not(#working-map) .frame{border:0}
+.page.fr:not(#working-map) .band{width:2.2mm}
+.page.fr:not(#working-map) header{border-bottom:.35mm solid #d6e6f9}
+.page.fr:not(#working-map) .fr-lead{background:#e9f2ff;color:#133970;border-left:1mm solid #246bff}
+.page.fr:not(#working-map) .br-row,.page.fr:not(#working-map) .bh-row{border-color:#d4e2f0}
+.page.fr:not(#working-map) .br-row>div+div{border-color:#d4e2f0}
 .br-dates{color:var(--dai);margin-top:1mm;font-size:9.8pt}
 .br-flow,.br-roots{display:flex;gap:1.5mm;align-items:center;justify-content:space-between}
 .br-flow b,.br-roots>div{flex:1;text-align:center;padding:3mm 1mm;background:var(--paper2)}
@@ -587,7 +595,7 @@ export const compactStyle =
 .br-meter{height:3mm;background:#ecdfd3;margin:1mm 0}.br-meter i{display:block;height:100%;background:var(--ink)}
 .br-row:nth-child(even) .br-meter i{background:var(--dai)}
 .br-cell{display:block;text-align:center;padding:1.1mm .4mm}
-.br-l0{background:#e1b6a8}.br-l1{background:#f1e5d6}.br-l2{background:#a8853f;color:#211a10}
+.br-l0{background:#ffb6a3}.br-l1{background:#edf4ff}.br-l2{background:#68dfc2;color:#10364e}
 .br-decision,.br-income{margin-bottom:3mm;break-inside:avoid}
 .br-decision>.br-row:first-child,.br-income>.br-row:first-child{background:var(--paper2)}
 .br-decision>.br-row:first-child>div+div{font-size:10pt;color:var(--dai)}
@@ -601,6 +609,6 @@ export const compactStyle =
 .br-heat a{text-decoration:none}
 .br-month{break-inside:avoid;margin-bottom:3.3mm}.br-month .br-row{font-size:10.15pt;line-height:1.43}
 .br-month .br-row>div{padding:.95mm 1.7mm}
-.br-month .br-row:last-child>div:last-child{background:#f5e6d9}
+.br-month .br-row:last-child>div:last-child{background:#fff3ee}
 .br-reminders .br-row{font-size:9.9pt;line-height:1.45}.br-reminders .br-row>div{padding:1.1mm 1.3mm}
 `;

@@ -79,7 +79,10 @@ export type Libraries = ReturnType<typeof checkLibraries>;
 
 type Marker = { label: string; level: number };
 type CalendarMonth = Parameters<typeof verifyPeriod>[1][number];
-type Month = Omit<CalendarMonth, "phases"> & {
+type Month = Omit<CalendarMonth, "phases" | "days"> & {
+  days: (CalendarMonth["days"][number] & {
+    plan: ReturnType<typeof import("./engine/dayAdvice").dayPlans>[number];
+  })[];
   attention: import("./engine/dayAdvice").Attention[];
   tag: string;
   tendency: string;
@@ -198,7 +201,11 @@ export function compileMonths(
         )
         .parse(m.attention),
       appointments: appointmentsFor(m, ans),
-      days: m.days.map(({ date, score }) => ({ date, score: score! })),
+      days: m.days.map(({ date, score, plan }) => ({
+        date,
+        score: score!,
+        plan,
+      })),
     };
   });
 }

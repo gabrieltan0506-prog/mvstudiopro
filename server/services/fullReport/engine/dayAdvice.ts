@@ -1,7 +1,7 @@
-import { tenGod, type TenGod } from "../../../../shared/bazi";
+import { HIDDEN_STEMS, tenGod, type TenGod } from "../../../../shared/bazi";
 import type { Natal } from "./structure";
 import type { MonthlyText } from "./reading";
-import type { Observation } from "./indicators";
+import { scoreWeights, type Observation } from "./indicators";
 
 type Area = keyof Observation["vector"];
 export type Attention = {
@@ -491,4 +491,120 @@ export function dayAdvice(
   return selected
     .sort((a, b) => a.entry.start.localeCompare(b.entry.start))
     .map(({ entry, basis }) => ({ entry, basis }));
+}
+
+// 每天都可查核日程。重点日沿用月表，普通日按岁运主次、月日方向及日干选情境。
+const labels: Record<string, [string, string]> = {
+  輪值: ["排班", "缺人"],
+  人手: ["補位", "超載"],
+  試做: ["打樣", "超時"],
+  返工: ["試改", "延期"],
+  排期: ["排程", "撞期"],
+  加單: ["估時", "過量"],
+  代辦: ["核證", "越權"],
+  趕工: ["分工", "倉促"],
+  備件: ["補件", "遺漏"],
+  求證: ["查證", "誤傳"],
+  交接: ["簽收", "漏交"],
+  合辦: ["分工", "攬責"],
+  試用: ["試用", "超期"],
+  改稿: ["定稿", "錯版"],
+  交付: ["交件", "漏項"],
+  加項: ["列項", "漏算"],
+  簽約: ["審約", "越權"],
+  期限: ["排序", "拖延"],
+  送審: ["送審", "缺件"],
+  口訊: ["求證", "誤傳"],
+  分帳: ["對帳", "混記"],
+  代墊: ["核款", "代付"],
+  試用費: ["估價", "倒貼"],
+  改動費: ["計費", "漏算"],
+  到帳: ["查帳", "少收"],
+  加項款: ["列帳", "漏收"],
+  付款: ["核名", "錯付"],
+  急件費: ["報價", "墊款"],
+  報帳: ["理票", "過期"],
+  核帳: ["查單", "重記"],
+  輪班: ["換班", "空班"],
+  家用: ["分攤", "超支"],
+  相聚: ["約見", "撞期"],
+  改期: ["通知", "遺漏"],
+  固定支出: ["查費", "重扣"],
+  採買: ["詢價", "多買"],
+  接送: ["約車", "誤點"],
+  陪同: ["備證", "缺件"],
+  家事: ["商量", "擅決"],
+  定價: ["核價", "低估"],
+  收款: ["對帳", "漏收"],
+  稿酬: ["核稿", "少算"],
+  退款: ["核單", "重退"],
+  推廣費: ["限額", "超支"],
+  墊款: ["核款", "倒貼"],
+  支出: ["記帳", "漏記"],
+  尾款: ["確認", "拖欠"],
+  次數: ["計次", "超額"],
+  成本: ["估算", "漏項"],
+  實收: ["核款", "少收"],
+  權限: ["核查", "越界"],
+  權責: ["分工", "攬責"],
+  授權: ["查驗", "越權"],
+  到場: ["確認", "誤時"],
+  報價: ["核價", "漏項"],
+  展示: ["試演", "外洩"],
+  驗收: ["驗收", "漏項"],
+  工時: ["計時", "超時"],
+};
+
+// 先为重点日保留月表原文。同一节月同分时，优先换用当天藏干所对应的核对事项。
+export function dayPlans(
+  chart: Natal,
+  traces: DayTrace[],
+  attention: Attention[]
+) {
+  const seen = new Set<string>();
+  const key = (t: DayTrace, topic: string) =>
+    t.score + "|" + labels[topic].join("|");
+  for (const t of traces) {
+    const focus = attention.find(a => a.start === t.date);
+    if (focus) seen.add(key(t, focus.topic));
+  }
+  return traces.map(t => {
+    const focus = attention.find(a => a.start === t.date);
+    if (focus) {
+      const [doLabel, watchLabel] = labels[focus.topic];
+      return {
+        doLabel,
+        watchLabel,
+        action: focus.condition + "，" + focus.action,
+        caution: "先核對「" + focus.topic + "」的約定，避免" + watchLabel,
+      };
+    }
+    const { luck, annual, month, day } = t.layers;
+    const strength = (k: Area) =>
+      Math.abs(
+        scoreWeights.luck * luck.vector[k] +
+          scoreWeights.annual * annual.vector[k] +
+          scoreWeights.month * month.vector[k] +
+          scoreWeights.day * day.vector[k]
+      );
+    const areas = (Object.keys(day.vector) as Area[]).sort(
+      (a, b) =>
+        strength(b) - strength(a) ||
+        Math.abs(day.vector[b]) - Math.abs(day.vector[a])
+    );
+    const stems = [day.external.stem, ...HIDDEN_STEMS[day.external.branch]];
+    const choices = areas.flatMap(a =>
+      stems.map(stem => prompts[a][tenGod(chart.dm, stem)])
+    );
+    const [topic, condition, check, proceed] =
+      choices.find(([topic]) => !seen.has(key(t, topic))) ?? choices[0];
+    seen.add(key(t, topic));
+    const [doLabel, watchLabel] = labels[topic];
+    return {
+      doLabel,
+      watchLabel,
+      action: condition + "，" + proceed,
+      caution: check,
+    };
+  });
 }

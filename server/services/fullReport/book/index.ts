@@ -189,7 +189,11 @@ function palette(d: Report) {
       cards[2].branch
   );
   return (
-    ":root{--ink:" +
+    ":root{--personal-ink:" +
+    colors[main][0] +
+    ";--personal-accent:" +
+    colors[accent][0] +
+    ";--ink:" +
     colors[main][0] +
     ";--dai:" +
     colors[accent][0] +

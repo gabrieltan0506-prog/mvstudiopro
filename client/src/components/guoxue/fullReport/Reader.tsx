@@ -192,7 +192,8 @@ function Calendar({
 }) {
   const shift = (new Date(month.start).getUTCDay() + 6) % 7;
   const weekdays = Array.from("一二三四五六日");
-  const entries = month.days.map(({ date: d, score }, i) => {
+  const extent = Math.max(10, ...month.days.map(d => Math.abs(d.score - 50)));
+  const entries = month.days.map(({ date: d, score, plan }, i) => {
     const focus = marks.some(r => r.start <= d && d < r.endExclusive);
     const level = scales.filter(n => score >= n).length - 1;
     return (
@@ -200,7 +201,13 @@ function Calendar({
         type="button"
         key={d}
         className={"rr-day rr-bin" + level}
-        aria-label={d + "，总分 " + score + (focus ? "，重点日" : "")}
+        aria-label={
+          d +
+          "，总分 " +
+          score +
+          (plan ? "，宜" + plan.doLabel + "，防" + plan.watchLabel : "") +
+          (focus ? "，重点日" : "")
+        }
         data-focus={focus}
         aria-pressed={date === d}
         onClick={() => pick(d)}
@@ -210,6 +217,11 @@ function Calendar({
         </span>
         {table && <span>周{weekdays[(shift + i) % 7]}</span>}
         <b>{score}</b>
+        {plan && (
+          <small>
+            宜{plan.doLabel} <wbr />防{plan.watchLabel}
+          </small>
+        )}
       </button>
     );
   });
@@ -226,6 +238,42 @@ function Calendar({
         </div>
       ) : (
         <>
+          <div className="rr-trend" aria-label="每日分数趋势，中线为50分">
+            {month.days.map(d => {
+              const h = Math.max(2, (48 * Math.abs(d.score - 50)) / extent);
+              const tip =
+                d.date +
+                " · " +
+                d.score +
+                "分" +
+                (d.plan
+                  ? " · 宜" + d.plan.doLabel + " 防" + d.plan.watchLabel
+                  : "");
+              return (
+                <button
+                  type="button"
+                  key={d.date}
+                  aria-label={tip}
+                  title={tip}
+                  aria-pressed={d.date === date}
+                  onClick={() => pick(d.date)}
+                >
+                  <i
+                    style={{
+                      height: h + "%",
+                      top: (d.score >= 50 ? 50 - h : 50) + "%",
+                      background:
+                        d.score === 50
+                          ? "#7994aa"
+                          : d.score > 50
+                            ? "#00a993"
+                            : "#ff705e",
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
           <div className="rr-calendar">
             {weekdays.map(w => (
               <span key={w}>{w}</span>
@@ -966,6 +1014,16 @@ function Reading({
                 <p className="rr-score">
                   <strong>{day.score}</strong> / 100　当日总分
                 </p>
+                {day.plan && (
+                  <div className="rr-advice">
+                    <p>
+                      <b>宜做</b> {day.plan.action}
+                    </p>
+                    <p>
+                      <b>留意</b> {day.plan.caution}
+                    </p>
+                  </div>
+                )}
                 <p>
                   {m.year} {m.yearPillar}年　{m.pillar}月 ·{" "}
                   {current.wellness[0]?.name}

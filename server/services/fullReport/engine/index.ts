@@ -9,7 +9,7 @@ import {
   type CalendarMonth,
   type LuckStep,
 } from "./calendar";
-import { dayAdvice, type DayTrace } from "./dayAdvice";
+import { dayAdvice, dayPlans, type DayTrace } from "./dayAdvice";
 import { capacityOf, type CapacityRow } from "./capacity";
 import { natalOf } from "./structure";
 import { chaptersOf, careerLinesOf, type CareerLine } from "./chapters";
@@ -289,11 +289,20 @@ function build(
       advice.push(...chosen);
     }
     const attention = chosen.map(c => c.entry);
+    const plans = dayPlans(chart, traces, attention);
     for (const { action } of attention)
       uses.set(action, (uses.get(action) ?? 0) + 1);
     recent.push(attention.map(a => a.action));
     if (recent.length > 3) recent.shift();
-    return { ...m, ...detail, days, attention };
+    return {
+      ...m,
+      ...detail,
+      days: days.map((d, i) => ({
+        ...d,
+        plan: plans[i],
+      })),
+      attention,
+    };
   });
   const output = {
     version: ENGINE_VERSION + "/full-report-2",

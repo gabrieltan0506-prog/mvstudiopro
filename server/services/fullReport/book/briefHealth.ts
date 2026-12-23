@@ -69,7 +69,9 @@ export function briefHealth(d: Report, limits = bookLimits()): Page[] {
         )
         .join("") +
       label("佩戴與擺放", "民俗參考，可自行選擇，不保證結果") +
+      '<div class="bh-path">' +
       personal.change.map(([year, body]) => line(year + " 年", body)).join("") +
+      "</div>" +
       note(e(consultation)) +
       '<div class="bh-alert">身體不適請儘早到正規醫療機構就醫。' +
       e(care("activity")) +
@@ -83,9 +85,14 @@ export const briefHealthStyle = `
 .fr .bh-table {margin-top:2mm; border-bottom:.3mm solid #b99770}
 .fr .bh-row {display:grid; align-items:center; gap:2.2mm; line-height:1.42; font-size:10.5pt; padding:2.15mm 1.8mm; border-top:.2mm solid #dcc9b6}
 .fr .bh-row>div:first-child{color:var(--ink);font-weight:600}
-.fr .bh-row:nth-child(even){background:#f8eee6}
-.fr .bh-table .bh-head{background:#e6eeeb;border-top:.6mm solid var(--dai);color:var(--dai);font-weight:600}
+.fr .bh-row:nth-child(even){background:#eff6ff}
+.fr .bh-table .bh-head{background:#dcfaf3;border-top:.6mm solid var(--dai);color:var(--dai);font-weight:600}
 .fr .bh-row{grid-template-columns:27mm 1fr}
-.fr .bh-alert{border-left:.8mm solid var(--ink);background:#faeee4;line-height:1.5;padding:2mm 3mm}
+.fr .bh-path{margin-left:2mm;border-left:.45mm solid #86dcd4}
+.fr .bh-path .bh-row{position:relative;border:none;padding-left:4mm;background:#f3faff}
+.fr .bh-path .bh-row:nth-child(even){background:#e3f9f4}
+.fr .bh-path .bh-row:before{content:"";position:absolute;left:-1.65mm;top:50%;transform:translateY(-50%);width:3mm;height:3mm;border-radius:50%;background:#087f79}
+.fr .bh-path .bh-row>div:first-child{color:#1457cc}
+.fr .bh-alert{border-left:.8mm solid var(--ink);background:#ffede7;line-height:1.5;padding:2mm 3mm}
 .fr .bh-note{margin:2mm 0;color:var(--dai);font-weight:700;font-size:11pt;line-height:1.55}
 `;

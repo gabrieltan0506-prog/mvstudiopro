@@ -335,7 +335,7 @@ export function interactiveView(
       m.days.length !== p.days.length
     )
       return invalid();
-    const days = m.days.map(({ date, score }, j) => {
+    const days = m.days.map(({ date, score, plan }, j) => {
       if (
         date !== p.days[j].date ||
         !Number.isInteger(score) ||
@@ -343,7 +343,18 @@ export function interactiveView(
         score > 100
       )
         return invalid();
-      return { date, score };
+      return {
+        date,
+        score,
+        plan: plan
+          ? {
+              doLabel: cn(plan.doLabel),
+              watchLabel: cn(plan.watchLabel),
+              action: cn(plan.action),
+              caution: cn(plan.caution),
+            }
+          : undefined,
+      };
     });
     // 与精简本的行动表相同，补注优先；无补注时只给当前情境对应的条件。
     const notes = m.events.filter(e => e.basis);

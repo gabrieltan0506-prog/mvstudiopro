@@ -324,23 +324,23 @@
   font-weight: 650;
 }
 .fr-reader .rr-bin0 {
-  background: #85362e;
-  color: white;
+  background: #ff9085;
+  color: #102b4a;
 }
 .fr-reader .rr-bin1 {
-  background: #c98d7e;
-  color: #39211e;
+  background: #ffe1c4;
+  color: #102b4a;
 }
 .fr-reader .rr-bin2 {
-  background: #f1e6dc;
-  color: #352522;
+  background: #edf4ff;
+  color: #102b4a;
 }
 .fr-reader .rr-bin3 {
-  background: #d7ba78;
-  color: #352522;
+  background: #83e5cf;
+  color: #102b4a;
 }
 .fr-reader .rr-bin4 {
-  background: #805b20;
+  background: #007873;
   color: white;
 }
 .fr-reader .rr-day[data-focus="true"] {
@@ -649,4 +649,55 @@
   min-height: 40px;
   padding: 4px 8px;
   font: inherit;
+}
+
+.fr-reader .rr-trend {
+  display: flex;
+  gap: 2px;
+  background: linear-gradient(
+    transparent 49%,
+    #92b5dd 49% 51%,
+    transparent 51%
+  );
+  margin: 10px 0;
+}
+.fr-reader .rr-trend button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 64px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.fr-reader .rr-trend button:is(:hover, [aria-pressed="true"]) {
+  outline: 2px solid #2456dc;
+}
+.rr-trend i {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: 2px;
+}
+.fr-reader .rr-day small {
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+.fr-reader .rr-calendar button {
+  padding: 4px 0;
+}
+.fr-reader .rr-dates small {
+  grid-column: 1/-1;
+}
+.fr-reader .rr-advice p {
+  background: #e0faf3;
+  color: #124d4c;
+  padding: 10px;
+  border-left: 3px solid #00a993;
+}
+.fr-reader .rr-advice p + p {
+  background: #ffede7;
+  color: #732e26;
+  border-color: #ff705e;
 }
