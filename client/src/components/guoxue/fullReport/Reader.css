@@ -298,25 +298,6 @@
   font-size: 14px;
   flex: 1 0 78px;
 }
-.fr-reader .rr-gates {
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.rr-gates th,
-.rr-gates td {
-  padding: 7px 1px;
-  border-bottom: 1px solid var(--rr-line);
-  text-align: center;
-}
-.rr-gates th:first-child {
-  width: 32%;
-  text-align: left;
-  font-weight: 500;
-}
-.rr-gates thead th {
-  color: var(--fr-accent);
-  font-weight: 600;
-}
 .fr-reader .rr-calendar {
   display: grid;
   grid-template-columns: repeat(7, 1fr);

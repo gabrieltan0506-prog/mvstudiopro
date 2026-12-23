@@ -1,3 +1,4 @@
+import { settlement, firstPayment, annualDecision } from "./readingNotes";
 import type {
   ChatRequest,
   ChatTurn,
@@ -491,34 +492,19 @@ export function factsFor(
           (t.early ? "提前看" : "看") +
           t.active
       );
-      const gates = d.analysis.capacity.rows
-        .filter(t => t.year === y.year)
-        .map(
-          t =>
-            t.title +
-            " 留住、帮谁、护根印依次为" +
-            t.marks
-              .map(mark =>
-                mark === null
-                  ? "未判定"
-                  : mark === 1
-                    ? "过"
-                    : mark === 0.5
-                      ? "半过"
-                      : "不过"
-              )
-              .join("、") +
-            "，" +
-            (t.total === null || t.marks.includes(null)
-              ? "不计总分"
-              : t.total + " / 3")
-        );
+      const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(
         "year-" + y.year,
         "第9页 · " + y.year + " " + y.pillar + "年",
-        [...phases, ...gates, y.work.label, y.money.label, y.home.label].join(
-          "。"
-        ) + (why ? "。传统取象：" + y.basis.slice(0, 3).join("、") : "")
+        [
+          ...phases,
+          advice.focus,
+          advice.action,
+          y.work.label,
+          y.money.label,
+          y.home.label,
+        ].join("。") +
+          (why ? "。传统取象：" + y.basis.slice(0, 3).join("、") : "")
       );
     }
     return facts;
@@ -597,7 +583,7 @@ export function factsFor(
         line.title +
           "：" +
           (page === "workings"
-            ? line.review
+            ? firstPayment(line) + settlement(line)
             : page === "themes"
               ? line.plan
               : line.plan + line.review)

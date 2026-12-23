@@ -1,9 +1,10 @@
+import { settlement, firstPayment, annualDecision } from "../readingNotes";
 import { bookLimits } from "./limits";
 import { checkOrder } from "./sequence";
 import type { Report } from "../report";
 
 import { themes, actionFor } from "../plans";
-import { pillars, relations, elements, matrix } from "./analysis";
+import { pillars, elements, matrix } from "./analysis";
 import type { Extras } from "./annotations";
 import { appointmentPages, lastDay } from "./month";
 import {
@@ -255,29 +256,30 @@ function analysis(d: Report) {
       "Ⅱ",
       "財路　·　交付與實收",
       lead(income) +
-        label("原局關係", "弧線為合，折線為沖，虛線為刑，點線為穿") +
-        relations(a) +
-        label("五年收支重點", "點年份查運段") +
+        label("第一筆收入怎麼談", "先看對方願意付費買甚麼") +
+        a.careerLines
+          .map(
+            t =>
+              '<div class="br-income">' +
+              row("47mm 1fr", [prose(t.title), prose(firstPayment(t))]) +
+              row("47mm 1fr", ["能留下多少", prose(settlement(t))]) +
+              "</div>"
+          )
+          .join("") +
+        note(
+          "未收的款項單獨記。收到款後，扣掉退款、分成和自己負擔的成本，餘下的才是可留用的錢。已由平台扣除的費用不要再扣一次。"
+        ) +
+        label("五年收支重點", "點年份查看當年的安排") +
+        row("26mm 1fr 1fr", ["年份", "工作機會", "收款與開支"], "br-head") +
         d.years
           .map(y =>
             row("26mm 1fr 1fr", [
               link("year-" + y.year, String(y.year)),
               e(y.work.label),
-              '<span class="br-cell br-l' +
-                (y.money.level + 1) +
-                '">' +
-                e(y.money.label) +
-                "</span>",
+              e(y.money.label),
             ])
           )
-          .join("") +
-        label("每次結算", "保留憑據，對照實收") +
-        a.careerLines
-          .map(t => row("45mm 1fr", [prose(t.title), prose(t.review)]))
-          .join("") +
-        note(
-          "收入先扣除退費、代墊及尚需履行的成本。分成尚未確定的款項，另記下次對帳日。"
-        )
+          .join("")
     ),
     page(
       "strength",
@@ -363,48 +365,34 @@ function analysis(d: Report) {
   ];
 }
 function annual(d: Report) {
-  const a = d.analysis;
-  const gates = a.capacity.rows
-    .map(r => {
-      const cells = r.marks.map(
-        m =>
-          '<span class="br-gate br-g' +
-          (m === null ? "x" : m * 2) +
-          '">' +
-          (m === 1 ? "過" : m === 0.5 ? "半過" : m === 0 ? "不過" : "—") +
-          "</span>"
-      );
-      return row("33mm repeat(3,17mm) 1fr", [
-        e(r.title),
-        ...cells,
-        r.total == null || r.marks.includes(null)
-          ? "不計總分"
-          : String(r.total) + " / 3" + band((r.total * 100) / 3),
-      ]);
-    })
-    .join("");
-  const ranges = d.annualPeriods
-    .map((p, i) => {
+  const decisions = d.annualPeriods
+    .map((period, i) => {
       const y = d.years[i];
-      return row("25mm 1fr 1fr", [
-        '<b id="year-' +
-          y.year +
-          '">' +
-          y.year +
-          " " +
-          glyphs(y.pillar) +
-          "</b>",
-        p.start + " 至 " + lastDay(p.endExclusive),
-        p.phases
-          .map(
-            (t, j) =>
-              (j ? t.start + " 起 " : "") +
-              glyphs(t.luck) +
-              (t.early ? " 提前看" : " 看") +
-              glyphs(t.active)
-          )
-          .join("<br>"),
-      ]);
+      const phases = period.phases
+        .map(
+          t =>
+            t.start +
+            " 至 " +
+            lastDay(t.endExclusive) +
+            "　" +
+            glyphs(t.luck) +
+            "運" +
+            (t.early ? "提前看" : "看") +
+            glyphs(t.active)
+        )
+        .join("<br>");
+      const advice = annualDecision(y, period.phases[1]?.start);
+      return (
+        '<div class="br-decision" id="year-' +
+        y.year +
+        '">' +
+        row("30mm 1fr", [
+          "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
+          phases,
+        ]) +
+        row("30mm 1fr", [e(advice.focus), prose(advice.action)]) +
+        "</div>"
+      );
     })
     .join("");
   const years = d.years
@@ -448,21 +436,10 @@ function annual(d: Report) {
     page(
       "annual",
       "Ⅲ",
-      "五年大運　·　交接與承載",
-      label("從哪一天換段", "每逢立春換年，段內遇交運另列") +
-        row("25mm 1fr 1fr", ["流年", "公曆起止", "大運與當令字"], "br-head") +
-        ranges +
-        label("承載三關", "每行單獨判讀，右條是三關合計") +
-        row(
-          "33mm repeat(3,17mm) 1fr",
-          ["年份或交接", "留住", "幫誰", "護根印", "合計"],
-          "br-head"
-        ) +
-        gates +
-        note(
-          "橫線表示該項未判定，當行不計總分。承載供衡量能否接手，不能用來估算收入。"
-        ) +
-        label("三條線合看", "點年份回查運段") +
+      "五年大運　·　機會與風險",
+      label("每年先決定一件事", "按立春換年，年內換段另列日期") +
+        decisions +
+        label("工作、收支與家庭", "點年份查看上方的具體做法") +
         matrix(d, ["work", "money", "home"])
     ),
     page(
@@ -609,9 +586,13 @@ export const compactStyle =
 .br-row.br-head>div{background:var(--ink);color:white;border:none}
 .br-meter{height:3mm;background:#ecdfd3;margin:1mm 0}.br-meter i{display:block;height:100%;background:var(--ink)}
 .br-row:nth-child(even) .br-meter i{background:var(--dai)}
-.br-gate,.br-cell{display:block;text-align:center;padding:1.1mm .4mm}
-.br-g0,.br-l0{background:#e1b6a8}.br-g1,.br-l1{background:#f1e5d6}.br-l2{background:#a8853f;color:#211a10}
-.br-g2{background:var(--dai);color:#fff}.br-gx{background:#e7e0de}
+.br-cell{display:block;text-align:center;padding:1.1mm .4mm}
+.br-l0{background:#e1b6a8}.br-l1{background:#f1e5d6}.br-l2{background:#a8853f;color:#211a10}
+.br-decision,.br-income{margin-bottom:3mm;break-inside:avoid}
+.br-decision>.br-row:first-child,.br-income>.br-row:first-child{background:var(--paper2)}
+.br-decision>.br-row:first-child>div+div{font-size:10pt;color:var(--dai)}
+.br-decision>.br-row:nth-child(2)>div:first-child,.br-income>.br-row:nth-child(2)>div:first-child{color:var(--dai)}
+.br-income>.br-row>div,.br-decision>.br-row>div{padding:2mm}
 .br-annual{margin-bottom:3mm}.br-annual>.br-row:first-child{background:var(--paper2)}
 .br-annual .br-row>div{padding:2.5mm 2mm}.br-annual>.br-row:nth-child(2){font-size:10.2pt}.br-annual b{color:var(--ink)}
 .br-key{gap:1mm}.br-key span{flex:1;text-align:center;padding:2mm}

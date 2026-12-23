@@ -141,12 +141,14 @@ describe("預設圖表版的時間邊界", () => {
         /通根|伏吟|若想取象|第二行看命理|推演|大運、流年、流月與流日分別|根與源頭|第一行看安排|[流][年月][甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥][沖冲合生穿刑剋克]/
       );
       expect(text).toMatch(/年度提醒/);
-      expect(text).toMatch(/不[計计][總总]分/);
-      for (const row of book.html.match(
-        /<div class="br-row [^"]*"[^>]*>(?:(?!<div class="br-row )[\s\S])*/g
-      ) ?? []) {
-        if (row.includes("br-gx")) expect(row).not.toMatch(/\d(\.5)? \/ 3/);
-      }
+      const section = (id: string) =>
+        book.html.split('id="' + id + '"')[1].split("</section>")[0];
+      expect(section("workings")).not.toMatch(/原局[關关][係系]|<svg/);
+      expect(section("workings")).toMatch(/第一筆|第一笔/);
+      expect(section("annual")).not.toMatch(
+        /三[關关]|[護护]根印|半[過过]|br-gate/
+      );
+      expect(section("annual").match(/class="br-decision"/g)).toHaveLength(5);
       expect(book.html.includes("2028-12-05")).toBe(true);
       expect(book.html.includes("2031-02-03")).toBe(true);
       expect(book.html.includes("m-2028-12")).toBe(false);

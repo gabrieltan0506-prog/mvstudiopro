@@ -531,49 +531,6 @@ function Agenda({
   );
 }
 
-function Gates({ view, year }: { view: FullReportView; year: number }) {
-  const rows = view.analysis.gates.filter(g => g.year === year);
-  if (!rows.length) return null;
-  return (
-    <>
-      <h4>承载三关</h4>
-      <table className="rr-gates">
-        <thead>
-          <tr>
-            {["年份或交接", "留住", "帮谁", "护根印", "合计"].map(t => (
-              <th key={t}>{t}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(r => (
-            <tr key={r.title}>
-              <th scope="row">{r.title}</th>
-              {r.marks.map((x, i) => (
-                <td key={i}>
-                  {x === null
-                    ? "—"
-                    : x === 1
-                      ? "过"
-                      : x === 0.5
-                        ? "半过"
-                        : "不过"}
-                </td>
-              ))}
-              <td>
-                {r.total === null || r.marks.includes(null)
-                  ? "—"
-                  : r.total + " / 3"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="rr-caption">横线表示未判定，有缺项时不计总分。</p>
-    </>
-  );
-}
-
 export function Reader({
   view,
   onAsk,
@@ -922,7 +879,11 @@ function Reading({
                     </span>
                   ))}
                 </div>
-                <Gates view={view} year={y.year} />
+                <h4>这一年要留意什么</h4>
+                <p>
+                  工作 · {y.work.label}　收支 · {y.money.label}　家庭 ·{" "}
+                  {y.home.label}
+                </p>
                 {pages && (
                   <button
                     type="button"
@@ -930,7 +891,7 @@ function Reading({
                     onClick={() => onAsk({ year: y.year, page: pages.annual })}
                   >
                     <MessageCircleQuestion size={16} />
-                    询问第 {pages.annual} 页的交接与承载
+                    询问第 {pages.annual} 页的机会与风险
                   </button>
                 )}
                 {linked.length ? (

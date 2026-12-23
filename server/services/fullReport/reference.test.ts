@@ -1,3 +1,4 @@
+import { settlement, firstPayment } from "./readingNotes";
 import { weeklyAlternatives } from "./weeklyAlternatives";
 import { interfaceText } from "./language";
 import { interactiveView } from "./interactive";
@@ -651,6 +652,9 @@ it("书页引用题名与选定页一致，封面、总览、做功与收支不�
   ).toContain("730");
   expect(byPage(4).some(f => f.sources[0].id.startsWith("line-"))).toBe(false);
   for (const y of report.years) {
+    const annual = byPage(9).find(f => f.sources[0].id === "year-" + y.year)!;
+    expect(annual.text).not.toMatch(/护根印|帮谁|不计总分/);
+    expect(annual.text).toContain(interfaceText(y.home.label));
     const row = byPage(6).find(f => f.sources[0].id === "year-" + y.year)!;
     expect(row.text).toContain(interfaceText(y.money.label));
     expect(row.text).toContain(interfaceText(y.work.label));
@@ -665,7 +669,9 @@ it("书页引用题名与选定页一致，封面、总览、做功与收支不�
       )!;
       expect(row.text).toBe(
         interfaceText(
-          line.title + "：" + (page === 6 ? line.review : line.plan)
+          line.title +
+            "：" +
+            (page === 6 ? firstPayment(line) + settlement(line) : line.plan)
         )
       );
     }
