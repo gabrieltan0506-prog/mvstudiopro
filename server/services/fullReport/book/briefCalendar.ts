@@ -113,7 +113,7 @@ function scoreStrip(m: Month) {
       const delta = (Math.abs(score - 50) / extent) * 48;
 
       const fill =
-        score === 50 ? "#a8afa8" : score >= 50 ? "#00a993" : "#ff705e";
+        score === 50 ? "#a8afa8" : score >= 50 ? "#34745e" : "#c54932";
       return (
         '<a href="#day-' +
         date +
@@ -297,7 +297,10 @@ function meals(
               measure(k.ingredients) +
               "</div>" +
               entry("做法", k.method) +
-              entry("替換", k.alternative)) +
+              entry(
+                /^\d+月\d+日起/.test(k.alternative) ? "換運" : "替換",
+                k.alternative
+              )) +
           "</div>"
         );
       })
@@ -355,7 +358,7 @@ export const briefCalendarStyle = `
 .bc-grid span{font-size:9pt;font-weight:600;color:#5f504c;align-self:center}
 .bc-grid div{display:grid;grid-template-columns:auto auto;grid-template-rows:5mm 4.5mm;place-content:center;column-gap:2mm;border-radius:1mm;align-items:center;font-family:"Times New Roman",serif}
 .bc-grid small{font-size:8.7pt;line-height:1}.bc-grid strong{font-size:11.6pt;line-height:1;font-weight:700}
-.bc-grid .bc-on{outline:.58mm solid #2456dc;outline-offset:-.4mm}
+.bc-grid .bc-on{outline:.58mm solid #872b23;outline-offset:-.4mm}
 .bc-key{gap:.55mm;margin-top:1.3mm}.bc-key span{flex:1;font-size:9pt;text-align:center;line-height:1.4}
 .bc-notes{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;line-height:1.38;gap:2mm;margin-top:1.2mm;font-size:9.8pt}
 .bc-note:not(.bc-extra) b a{display:inline-block;background:var(--dai);color:white;padding:0 1.5mm;font-weight:600;font-size:10pt;line-height:1.35}
@@ -375,23 +378,23 @@ export const briefCalendarStyle = `
 .bc-term :is(.bc-dish,.bc-season,b){color:var(--ink)}
 .bc-term:nth-child(2) :is(.bc-dish,.bc-season,b){color:var(--dai)}
 
-.bc-trend{display:grid;grid-template-columns:max-content 1fr max-content;gap:3mm;align-items:center;margin:1mm 0 2.2mm;padding:1mm 2mm;background:#f1f7ff;color:#274747}
+.bc-trend{display:grid;grid-template-columns:max-content 1fr max-content;gap:3mm;align-items:center;margin:1mm 0 2.2mm;padding:1mm 2mm;background:#f1eadf;color:#274747}
 .bc-trend b{font:700 14pt "Times New Roman",serif}.bc-trend small{font-size:9pt}
 .bc-bars{height:10mm;display:flex;gap:.55mm;background:linear-gradient(transparent 49%,#849c97 49% 51%,transparent 51%)}
 .bc-bars a{flex:1;position:relative}.bc-bars i{display:block;position:absolute;width:100%;min-height:.28mm}
-.bc-range{background:#184fc3;color:#fff;padding:1.4mm 2.8mm}
-.bc-period{font-size:10pt;color:#173962}
-.br-month .br-row>div:first-child{background:#e6efff;text-align:center}
-.br-month .br-row:nth-child(3)>div:first-child{background:#d8f8ef;color:#155e57}
-.br-month .br-row:last-child>div:first-child{background:#ffded4}
-.bc-heading{border-color:#9fb4b2;color:#184fc3}
-.bc-note:not(.bc-extra) b a{background:#e6efff;color:#134dbe;border-left:.75mm solid #246bff}
-.bc-note+.bc-note{border-top:0;border-left:.25mm solid #c2d8ee;padding:0 0 0 2mm}
-.bc-cue{background:#e4f8f5;color:#1f433f}
-.bc-term{padding:0 2.3mm 1.5mm;background:#ffffff;border:.23mm solid #d8ddda;gap:.7mm}
-.bc-season{background:#205bcb;color:#fff!important;margin:0 -2.3mm .6mm;padding:.6mm 2.3mm;border:0}
-.bc-season a{color:inherit}.bc-term:nth-child(2) .bc-season{background:#007e78}
+.bc-range{background:#832c26;color:#fff;padding:1.4mm 2.8mm}
+.bc-period{font-size:10pt;color:#223d4c}
+.br-month .br-row>div:first-child{background:#f2ded3;text-align:center}
+.br-month .br-row:nth-child(3)>div:first-child{background:#dcece3;color:#155e57}
+.br-month .br-row:last-child>div:first-child{background:#efccc0}
+.bc-heading{border-color:#9fb4b2;color:#832c26}
+.bc-note:not(.bc-extra) b a{background:#f2ded3;color:#8c3026;border-left:.75mm solid #b53d2c}
+.bc-note+.bc-note{border-top:0;border-left:.25mm solid #cfbeab;padding:0 0 0 2mm}
+.bc-cue{background:#e5eee7;color:#1f433f}
+.bc-term{padding:0 2.3mm 1.5mm;background:#ffffff;border:.23mm solid #cdc3b4;gap:.7mm}
+.bc-season{background:#993b30;color:#fff!important;margin:0 -2.3mm .6mm;padding:.6mm 2.3mm;border:0}
+.bc-season a{color:inherit}.bc-term:nth-child(2) .bc-season{background:#326854}
 .bc-season span{font:10pt "Times New Roman",serif}
-.bc-term .bc-dish{background:#e6efff;color:#1745ad}
-.bc-term:nth-child(2) .bc-dish{background:#d6f7ed;color:#00685d}
+.bc-term .bc-dish{background:#f2ded3;color:#73281e}
+.bc-term:nth-child(2) .bc-dish{background:#e3eee5;color:#244e42}
 `;

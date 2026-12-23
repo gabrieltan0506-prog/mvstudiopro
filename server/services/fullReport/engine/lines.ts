@@ -91,7 +91,7 @@ const contexts: Record<Role, Guidance> = {
     authority: "向原委託人再確認",
     work: "先核原始材料",
     check: "請熟手覆核疑點",
-    charge: "轉述的金額待核",
+    charge: "向付款人核實金額",
     due: "先找原始單據",
   },
 };

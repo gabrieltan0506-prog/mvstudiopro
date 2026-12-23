@@ -70,7 +70,7 @@ export function checkDirections(chart: Natal, phases: Observation[]) {
             ? branch + kind + contacts[0]
             : contacts[0] + kind + branch
           : branch + "與" + contacts.join("、") + kind) +
-        (r.conditionStatus === "pending" ? "待核" : "");
+        (r.conditionStatus === "pending" ? "須看條件" : "");
       if (
         [
           "sixClash",

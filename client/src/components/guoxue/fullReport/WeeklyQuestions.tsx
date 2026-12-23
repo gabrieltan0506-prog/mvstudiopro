@@ -64,7 +64,7 @@ export function WeeklyQuestions({
               })
             }
           >
-            <option value="">按命盘配色与时令安排</option>
+            <option value="">按岁运和节气搭配食材与衣色</option>
             <option value="quick">少步骤，方便做</option>
             <option value="steam">偏爱蒸煮焖炖</option>
             <option value="plant">偏好无蛋菜式（非过敏筛查）</option>

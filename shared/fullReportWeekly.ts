@@ -118,6 +118,26 @@ export const weeklyPlanSchema = z.strictObject({
   answers: weeklyAnswers.default({}),
   kitchen: z
     .strictObject({
+      // 只保留食衣搭配，原始四柱和运程不进周方案。
+      cycles: z
+        .array(
+          z.strictObject({
+            term: z.string().min(2).max(4),
+            year: z.union([z.literal(0), z.literal(1)]),
+            main: z.int().min(0).max(4),
+            partner: z.int().min(0).max(4),
+            use: z.enum(["補", "洩", "制", "平"]),
+            change: z
+              .strictObject({
+                date,
+                main: z.int().min(0).max(4),
+                partner: z.int().min(0).max(4),
+              })
+              .optional(),
+          })
+        )
+        .max(48)
+        .optional(),
       tone: z.int().min(0).max(4),
       accent: z.int().min(0).max(4),
       age: z.int().min(0).max(130).optional(),

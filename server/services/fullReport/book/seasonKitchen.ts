@@ -491,6 +491,11 @@ export function menuReason(profile: Profile, style: Style) {
           ? "優先蒸煮燜燉。"
           : "";
   if (!profile || style === "seasonal") return choice + "按時令輪換菜湯。";
+  if (profile.cycles?.length)
+    return (
+      choice +
+      "按大運、流年和節氣選主料、搭配食材與衣色。補、洩、制只指傳統五行取象，不代表療效，忌口優先。"
+    );
   const colors = ["青綠", "紅", "黃", "白", "深"];
   return (
     choice +
@@ -511,7 +516,29 @@ export function seasonKitchen(
   const name = aliases[termName] ?? (termName as keyof typeof meals);
   const pair = meals[name],
     base = pair[occurrence];
-  // 命盘只用于色彩偏好，同一节气两年换菜；具体忌口在所有显示入口优先处理。
+  const cycle = profile?.cycles?.find(
+    c => (aliases[c.term] ?? c.term) === name && c.year === occurrence
+  );
+  if (profile?.cycles?.length && !cycle && style !== "seasonal")
+    throw Error("缺少本節氣的食衣安排");
+  if (cycle && style !== "seasonal") {
+    // 依交节顺序挑选，单独查询任一天和整册排印得到同一份菜谱。
+    const seen = new Set<string>();
+    for (const item of profile?.cycles ?? []) {
+      const key = aliases[item.term] ?? (item.term as keyof typeof meals);
+      const slot = Object.keys(meals).indexOf(key);
+      if (slot < 0) throw Error("節氣名稱不符");
+      let offset = 0;
+      let meal = matchedMeal(meals[key][item.year], item, slot, style, offset);
+      while (seen.has(meal.dish) && offset < 35) {
+        meal = matchedMeal(meals[key][item.year], item, slot, style, ++offset);
+      }
+      if (item === cycle) return meal;
+      seen.add(meal.dish);
+    }
+    throw Error("缺少本節氣的食衣安排");
+  }
+  // 未提供命盘、用户主动只看时令或旧订单没有岁运数据，沿用原有选择。
   const score = (k: typeof base) => {
     const color =
       profile && style !== "seasonal"
@@ -585,4 +612,272 @@ export function seasonKitchen(
     ingredients: chosen.ingredients + "；另配" + side + "40克",
     method: chosen.method + side + how + "，另碟佐餐。",
   };
+}
+
+// 食材按可见颜色分组，仅用于民俗取象。分量为一人一道，熟豆按煮熟沥干后的重量计。
+type Cycle = NonNullable<NonNullable<Profile>["cycles"]>[number];
+const wardrobe = ["松綠", "磚紅", "米黃", "象牙白", "墨黑"];
+const vegetables = [
+  [
+    "菜心",
+    "豌豆苗",
+    "蘆筍",
+    "青梗菜",
+    "絲瓜",
+    "西葫蘆",
+    "西蘭花",
+    "豌豆尖",
+    "菠菜",
+    "芥藍",
+    "小白菜",
+    "青江菜",
+  ],
+  [
+    "番茄",
+    "紅甜椒",
+    "紅莧菜",
+    "紅蘿蔔",
+    "紅番茄",
+    "紅椒",
+    "番茄",
+    "紅甜椒",
+    "紅蘿蔔",
+    "紅菜頭",
+    "紅椒",
+    "番茄",
+  ],
+  [
+    "黃甜椒",
+    "黃肉薯",
+    "黃櫛瓜",
+    "南瓜",
+    "甜玉米粒",
+    "黃櫛瓜",
+    "南瓜",
+    "黃肉番薯",
+    "金瓜",
+    "黃薯",
+    "南瓜",
+    "黃肉番薯",
+  ],
+  [
+    "娃娃菜",
+    "白蘿蔔",
+    "白花椰菜",
+    "山藥",
+    "冬瓜",
+    "白玉菇",
+    "蓮藕",
+    "白蘿蔔",
+    "白菜",
+    "白花椰菜",
+    "娃娃菜",
+    "山藥",
+  ],
+  [
+    "鮮黑木耳",
+    "鮮香菇",
+    "鮮黑木耳",
+    "紫茄",
+    "鮮香菇",
+    "紫茄",
+    "鮮黑木耳",
+    "鮮香菇",
+    "紫茄",
+    "鮮黑木耳",
+    "鮮香菇",
+    "鮮黑木耳",
+  ],
+];
+const accents = [
+  ["毛豆仁", "豌豆仁", "青椒", "萵筍", "青花菜", "青豆仁"],
+  ["紅甜椒", "熟紅腰豆", "番茄", "紅蘿蔔", "紅椒", "紅菜頭"],
+  ["甜玉米粒", "熟鷹嘴豆", "栗子仁", "黃甜椒", "南瓜", "黃肉番薯"],
+  ["豆腐", "蓮藕", "白玉菇", "山藥", "熟白豆", "白蘿蔔"],
+  ["熟黑豆", "鮮黑木耳", "鮮香菇", "紫茄", "鮮舞菇", "鮮鴻喜菇"],
+];
+const flavors = [
+  ["薑絲", "3克"],
+  ["香蔥", "4克"],
+  ["蒜末", "3克"],
+  ["芹菜末", "6克"],
+  ["嫩薑絲", "4克"],
+  ["蔥白", "5克"],
+];
+function matchedMeal(
+  base: ReturnType<typeof menu>,
+  c: Cycle,
+  slot: number,
+  style: Style,
+  offset: number
+) {
+  const month = Math.floor(slot / 2),
+    soup = slot % 2 === 1;
+  const i = month + 3 * c.year + (soup ? 3 : 0);
+  const mains = vegetables[c.main];
+  const anchor = (month + 2 * c.year + Math.floor(offset / 6)) % 12;
+  const main = soup
+    ? ([3, 2, 4, 1]
+        .map(offset => mains[(anchor + offset) % 12])
+        .find(x => x !== mains[anchor]) ?? mains[anchor])
+    : mains[anchor];
+  const pool = accents[c.partner];
+  const sameFood = (x: string, y: string) =>
+    x.includes(y) ||
+    y.includes(x) ||
+    (/茄$/.test(x) && /茄$/.test(y)) ||
+    (/椒$/.test(x) && /椒$/.test(y)) ||
+    (/花椰菜|青花菜|西蘭花/.test(x) && /花椰菜|青花菜|西蘭花/.test(y));
+  const start = (i + offset) % pool.length;
+  const side = pool
+    .slice(start)
+    .concat(pool.slice(0, start))
+    .find(x => !sameFood(x, main))!;
+  const [flavor, qty] = flavors[(i + Math.floor(month / 3) + c.main) % 6];
+  const cut = (x: string) =>
+    /花椰菜|西蘭花|青花菜/.test(x)
+      ? "切小朵"
+      : /豆仁|熟.*豆|玉米|栗子|黑米/.test(x)
+        ? ""
+        : /菜$|苗|芥藍|蘆筍|尖|莧/.test(x)
+          ? "切段"
+          : /木耳/.test(x)
+            ? "撕小朵"
+            : /菇/.test(x)
+              ? "去蒂切片"
+              : /薯|瓜|蘿蔔|山藥|蓮藕|菜頭/.test(x)
+                ? "去皮切薄片"
+                : "切小塊";
+  const prep = [main, side]
+    .map(x => (cut(x) ? x + cut(x) : ""))
+    .filter(Boolean)
+    .join("，");
+  const finish = prep ? prep + "。" : "";
+  const soft = (x: string) =>
+    /菜心|菠菜|青江菜|小白菜|豌豆苗|豌豆尖|紅莧菜|青梗菜/.test(x);
+  const firm = (x: string) =>
+    /栗子|薯|南瓜|金瓜|蘿蔔|蓮藕|山藥|菜頭|毛豆仁|豌豆仁/.test(x)
+      ? 2
+      : soft(x) || x.startsWith("熟")
+        ? 0
+        : 1;
+  const first = firm(side) > firm(main) ? side : main,
+    last = first === main ? side : main;
+  const steam = style === "steam" || (!style && i % 3 === 0 && !soft(main));
+  const quick = style === "quick";
+  const kind = soup
+    ? i % 2
+      ? "清湯"
+      : "湯"
+    : steam
+      ? "蒸"
+      : quick
+        ? "快炒"
+        : i % 2
+          ? "燜"
+          : "炒";
+  const title = (s: string) =>
+    s
+      .replace(/^熟|^鮮/, "")
+      .replace("仁", "")
+      .replace("白花椰菜", "花椰菜");
+  const dish = soup
+    ? title(main) + title(side) + kind
+    : flavor + title(main) + kind + title(side);
+  const broth = soup ? 350 : steam ? 0 : kind === "燜" ? 80 : 30;
+  const amount = c.main === 4 ? 70 : 110;
+  const ingredients =
+    main +
+    amount +
+    "克、" +
+    side +
+    "50克、" +
+    flavor +
+    qty +
+    (broth ? "、水" + broth + "毫升" : "") +
+    (soup || steam ? "" : "、油5毫升");
+  const method = soup
+    ? "水滾後放" + flavor + "與" + first + "，煮至近熟，加入" + last + "煮透。"
+    : steam
+      ? "將" +
+        first +
+        "平鋪淺盤，水滾後蒸至近熟，加" +
+        last +
+        "與" +
+        flavor +
+        "續蒸至熟透。"
+      : kind === "燜"
+        ? "用油炒香" +
+          flavor +
+          "，下" +
+          first +
+          "加水燜至近熟，再放" +
+          last +
+          "燜熟。"
+        : "油熱下" +
+          flavor +
+          "與" +
+          first +
+          "，加水炒至近熟，放" +
+          last +
+          "炒透。";
+  const replacement = pool
+    .slice((i + 2) % 6)
+    .concat(pool.slice(0, (i + 2) % 6))
+    .find(x => !sameFood(side, x) && !sameFood(main, x))!;
+  const clothes =
+    wardrobe[c.main] + (c.main === c.partner ? "" : "配" + wardrobe[c.partner]);
+  const switchAt = c.change
+    ? Number(c.change.date.slice(5, 7)) +
+      "月" +
+      Number(c.change.date.slice(-2)) +
+      "日起"
+    : "";
+  const outfit = c.change
+    ? clothes +
+      "，" +
+      switchAt +
+      "改" +
+      wardrobe[c.change.main] +
+      "配" +
+      wardrobe[c.change.partner]
+    : clothes;
+  const garment = ["襯衫", "薄衫", "外套", "內搭"][Math.floor(slot / 6)];
+  const cue = c.use === "平" ? "雙色搭配" : c.use + "木火土金水"[c.main];
+  const color =
+    c.use === "洩"
+      ? "木火土金水"[c.main] + "洩" + "水木火土金"[c.main]
+      : c.use === "制"
+        ? "木火土金水"[c.main] + "制" + "土金水木火"[c.main]
+        : cue;
+  const change = c.change
+    ? switchAt +
+      "改用" +
+      vegetables[c.change.main][month] +
+      amount +
+      "克、" +
+      accents[c.change.partner][0] +
+      "50克，切小塊煮熟。"
+    : "";
+  const alt =
+    change ||
+    side +
+      "換" +
+      replacement +
+      "50克" +
+      (cut(replacement) ? "，" + cut(replacement) + "後" : "，") +
+      "煮熟。";
+  return menu(
+    base.routine,
+    (c.use === "平" ? "" : color + " · ") +
+      garment +
+      "選" +
+      outfit +
+      "。" +
+      base.clothing,
+    dish,
+    ingredients,
+    finish + method,
+    alt
+  );
 }

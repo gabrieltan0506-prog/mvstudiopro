@@ -260,3 +260,35 @@ it.each([
       );
   }
 );
+
+it("同節氣按歲運改食衣，換運日可見，缺段不能暗換通用菜", () => {
+  const { kitchen } = createFullReport(
+    { subjectId, role: "user" },
+    person,
+    lib
+  );
+  expect(kitchen.cycles).toHaveLength(48);
+  const cycle = kitchen.cycles![0];
+  const a = seasonKitchen(cycle.term, 0, {
+    ...kitchen,
+    cycles: [
+      {
+        ...cycle,
+        main: 0,
+        partner: 4,
+        change: { date: "2026-12-10", main: 3, partner: 4 },
+      },
+    ],
+  });
+  const b = seasonKitchen(cycle.term, 0, {
+    ...kitchen,
+    cycles: [{ ...cycle, main: 3, partner: 4, change: undefined }],
+  });
+  expect(a.dish).not.toBe(b.dish);
+  expect(a.ingredients).not.toBe(b.ingredients);
+  expect(a.clothing).toContain("12月10日起");
+  expect(a.alternative).toContain("12月10日起");
+  expect(() =>
+    seasonKitchen(cycle.term, 1, { ...kitchen, cycles: [cycle] })
+  ).toThrow("缺少本節氣");
+});

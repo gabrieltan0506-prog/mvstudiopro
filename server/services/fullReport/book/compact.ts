@@ -127,7 +127,7 @@ function overview(d: Report, v?: CoverVerse) {
     ["months", "11", "兩年逐月", "點選月份查安排與化解"],
     ["m-" + months[0].id, "12", "每日總分與重點日", "個性化養生、穿衣及菜湯"],
     ["medical", "36", "個人調養與化解", "飲食、預防、佩戴與擺放"],
-    ["alerts", "37", "重大提醒", "核對日期、條件與待確認事項"],
+    ["alerts", "37", "重大提醒", "佩戴、擺放與撤收日期"],
   ];
   return page(
     "index",
@@ -512,7 +512,7 @@ function reminders(d: Report, x: Extras) {
     '<div class="br-reminders">' +
       label(
         special ? "逐項核對起止" : "逐年核對清單",
-        special ? "有確切日子才列，未核定的不自行補做" : "按立春分年"
+        special ? "按日期看佩戴、擺放與撤收" : "按立春分年"
       ) +
       changes +
       timing +
@@ -560,6 +560,17 @@ export function compactPages(
     reminders(d, x),
     ...d.months.flatMap(appointmentPages),
   ];
+  for (const page of pages) {
+    const text = (page.title + page.body)
+      .replace(/<[^>]*>/g, "")
+      .replace(/\s+/g, "");
+    if (
+      /待核|未核定|待[審审]|待[補补]|待[確确][認认]|[補补]色未定|房[間间]未核|[暫暂]不安排|[編编]者[註注]|內部[審审]稿|内部审稿|TODO|TBD/.test(
+        text
+      )
+    )
+      throw Error("命书尚有编辑批注，请核对页面 " + page.id);
+  }
   if (!checkOrder(d, ["cover", ...pages.map(item => item.id)]))
     throw Error("精簡命書目錄未對齊");
   return pages;
@@ -571,13 +582,26 @@ export const compactStyle =
   briefHealthStyle +
   `
 
-.page.fr:not(#working-map){--gold:#12b7ab;--paper2:#eaf4ff;--ink:color-mix(in srgb,var(--personal-ink) 24%,#104bc0);--dai:color-mix(in srgb,var(--personal-accent) 24%,#007578);--zhu:#c43846;color:#142b48;background:white}
-.page.fr:not(#working-map) .frame{border:0}
-.page.fr:not(#working-map) .band{width:2.2mm}
-.page.fr:not(#working-map) header{border-bottom:.35mm solid #d6e6f9}
-.page.fr:not(#working-map) .fr-lead{background:#e9f2ff;color:#133970;border-left:1mm solid #246bff}
-.page.fr:not(#working-map) .br-row,.page.fr:not(#working-map) .bh-row{border-color:#d4e2f0}
-.page.fr:not(#working-map) .br-row>div+div{border-color:#d4e2f0}
+.page.fr:not(#working-map){--gold:#b08a45;--paper2:#f4e8df;--ink:color-mix(in srgb,var(--personal-ink) 20%,#822920);--dai:color-mix(in srgb,var(--personal-accent) 18%,#326454);--zhu:#b54030;color:#202c36;background:linear-gradient(145deg,#fffcf6,#f9f3e9)}
+.page.fr:not(#working-map) .frame{border:.22mm solid #b9a889;outline:.18mm solid #dbcdb6;outline-offset:.65mm}
+.page.fr:not(#working-map) .band{width:2.6mm}
+.page.fr:not(#working-map) header{border-bottom:.38mm solid #243c4b}
+.page.fr:not(#working-map) header h1{color:#1a364b;letter-spacing:.9pt}
+.page.fr:not(#working-map) header .rn{color:#b03b2e;font-weight:bold}
+.page.fr:not(#working-map) .br-annual{background:#fffdf8;border-bottom:.24mm solid #dacbb6}
+.page.fr .br-annual>.br-row>div:first-child{background:var(--ink);color:white;text-align:center}
+.page.fr .br-annual>.br-row:nth-child(2)>div:first-child{background:var(--dai)}
+.page.fr .br-annual>.br-row:first-child>div:last-child{background:#f6eee2}
+.page.fr .br-reminders .br-row:nth-child(odd){background:#efe8da}
+.page.fr .br-reminders .br-row>div:nth-child(2){color:var(--dai);font-weight:600}
+.page.fr .br-heat .br-row:first-child{background:#eee5d7}
+.page.fr .br-heat .br-row:first-child>div:first-child{background:#243c4b;color:white}
+.page.fr .br-heat .br-row:not(:first-child)>div:first-child{background:#fffbf5}
+.page.fr .br-key span{font-weight:600}
+
+.page.fr:not(#working-map) .fr-lead{background:#f4e4dd;color:#542a22;border-left:1mm solid #b43f32}
+.page.fr:not(#working-map) .br-row,.page.fr:not(#working-map) .bh-row{border-color:#dacbb6}
+.page.fr:not(#working-map) .br-row>div+div{border-color:#dacbb6}
 .br-dates{color:var(--dai);margin-top:1mm;font-size:9.8pt}
 .br-flow,.br-roots{display:flex;gap:1.5mm;align-items:center;justify-content:space-between}
 .br-flow b,.br-roots>div{flex:1;text-align:center;padding:3mm 1mm;background:var(--paper2)}
@@ -595,20 +619,20 @@ export const compactStyle =
 .br-meter{height:3mm;background:#ecdfd3;margin:1mm 0}.br-meter i{display:block;height:100%;background:var(--ink)}
 .br-row:nth-child(even) .br-meter i{background:var(--dai)}
 .br-cell{display:block;text-align:center;padding:1.1mm .4mm}
-.br-l0{background:#ffb6a3}.br-l1{background:#edf4ff}.br-l2{background:#68dfc2;color:#10364e}
+.br-l0{background:#e3b6a6}.br-l1{background:#f2e8d8}.br-l2{background:#8ec3ae;color:#123b33}
 .br-decision,.br-income{margin-bottom:3mm;break-inside:avoid}
 .br-decision>.br-row:first-child,.br-income>.br-row:first-child{background:var(--paper2)}
 .br-decision>.br-row:first-child>div+div{font-size:10pt;color:var(--dai)}
 .br-decision>.br-row:nth-child(2)>div:first-child,.br-income>.br-row:nth-child(2)>div:first-child{color:var(--dai)}
 .br-income>.br-row>div,.br-decision>.br-row>div{padding:2mm}
 .br-annual{margin-bottom:3mm}.br-annual>.br-row:first-child{background:var(--paper2)}
-.br-annual .br-row>div{padding:2.5mm 2mm}.br-annual>.br-row:nth-child(2){font-size:10.2pt}.br-annual b{color:var(--ink)}
+.br-annual .br-row>div{padding:2.5mm 2mm}.br-annual>.br-row:nth-child(2){font-size:10.2pt}.page.fr .br-annual .br-row>div:first-child b,.page.fr .br-annual .br-row>div:first-child b *{color:#fff9e9!important}
 .br-key{gap:1mm}.br-key span{flex:1;text-align:center;padding:2mm}
 .br-heat{margin-bottom:2.7mm}.br-heat .br-row{text-align:center;border:none;font-size:10pt}
 .br-heat .br-row>div{border:none;padding:.45mm}.br-heat .br-row:first-child{background:var(--paper2)}
 .br-heat a{text-decoration:none}
 .br-month{break-inside:avoid;margin-bottom:3.3mm}.br-month .br-row{font-size:10.15pt;line-height:1.43}
 .br-month .br-row>div{padding:.95mm 1.7mm}
-.br-month .br-row:last-child>div:last-child{background:#fff3ee}
+.br-month .br-row:last-child>div:last-child{background:#f5ebe2}
 .br-reminders .br-row{font-size:9.9pt;line-height:1.45}.br-reminders .br-row>div{padding:1.1mm 1.3mm}
 `;

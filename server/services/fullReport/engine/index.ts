@@ -231,6 +231,7 @@ function build(
       return { p, luck, annual, monthly };
     });
     const major = layers.flatMap(l => [l.luck, l.annual]);
+    const needsSupport = major.some(o => o.vector.capacity < 0);
     const detail = monthReading(
       m,
       chart,
@@ -297,6 +298,7 @@ function build(
     return {
       ...m,
       ...detail,
+      needsSupport,
       days: days.map((d, i) => ({
         ...d,
         plan: plans[i],

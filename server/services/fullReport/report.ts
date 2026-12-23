@@ -16,7 +16,91 @@ import {
 import { TIME_ZONE } from "./period";
 import { scoreWeights } from "./engine/indicators";
 
-export type ReportInput = EngineInput & Person & { ageAtIssue?: number };
+import type { WeeklyPlan } from "../../../shared/fullReportWeekly";
+type Cycle = NonNullable<NonNullable<WeeklyPlan["kitchen"]>["cycles"]>[number];
+type Match = Pick<Cycle, "main" | "partner" | "use">;
+export type ReportInput = EngineInput &
+  Person & {
+    ageAtIssue?: number;
+    // 仅供已核对四柱和大运的编者稿，按流年、当令字和流月指定取用。
+    foodNotes?: Record<string, Match>;
+  };
+function elements(c: string) {
+  const k = [
+    "甲乙寅卯",
+    "丙丁巳午",
+    "戊己辰戌丑未",
+    "庚辛申酉",
+    "壬癸亥子",
+  ].findIndex(pair => !!c && pair.includes(c));
+  if (k < 0) throw Error("歲運五行資料缺漏");
+  return k;
+}
+export function foodCycles(
+  input: ReportInput,
+  months: ReturnType<typeof compileMonths>,
+  needsSupport: readonly boolean[]
+): Cycle[] {
+  const dm = elements(input.pillars[2][0]);
+  return months.slice(0, 24).flatMap((m, i) =>
+    m.terms.map((term, j): Cycle => {
+      const start = term.at.slice(0, 10),
+        end = m.terms[j + 1]?.at.slice(0, 10) ?? m.endExclusive;
+      const phases = m.phases.filter(
+        p => p.start < end && start < p.endExclusive
+      );
+      function choose(p: (typeof phases)[number]): Match {
+        const reviewed =
+          input.editorial &&
+          input.foodNotes?.[
+            [m.yearPillar, p.luck, p.active, m.pillar].join("/")
+          ];
+        if (reviewed) return reviewed;
+        const luck = elements(p.active),
+          year = elements(m.yearPillar[0]),
+          month = elements(m.pillar[1]);
+        const support = (dm + 4) % 5;
+        // 大运和流年同向才加强。沿用原局月表已经选出的印色，流月只配辅色。
+        if (needsSupport[i])
+          return {
+            main: support,
+            partner: luck === year ? dm : month,
+            use: "補",
+          };
+        if (luck === year) {
+          if (luck === dm)
+            return { main: (dm + 1) % 5, partner: month, use: "洩" };
+          if ((luck + 2) % 5 === dm)
+            return { main: support, partner: dm, use: "補" };
+          if ((dm + 2) % 5 === luck)
+            return { main: dm, partner: support, use: "制" };
+        }
+        return {
+          main: month,
+          partner: luck === month ? year : luck,
+          use: "平",
+        };
+      }
+      const initial = choose(phases[0]);
+      const next = phases[1] && choose(phases[1]);
+      return {
+        term: term.plan.name,
+        year: i < 12 ? 0 : 1,
+        ...initial,
+        ...(next &&
+        (next.main !== initial.main || next.partner !== initial.partner)
+          ? {
+              change: {
+                date: phases[1].start,
+                main: next.main,
+                partner: next.partner,
+              },
+            }
+          : {}),
+      };
+    })
+  );
+}
 export function kitchenProfile(input: ReportInput) {
   const tone = Math.floor(
     "甲乙丙丁戊己庚辛壬癸".indexOf(input.pillars[2][0]) / 2
@@ -138,7 +222,14 @@ export function createFullReport(
     languages,
     locale: languages.book,
     weights: { ...scoreWeights },
-    kitchen: kitchenProfile(input),
+    kitchen: {
+      ...kitchenProfile(input),
+      cycles: foodCycles(
+        input,
+        months,
+        engine.months.map(m => m.needsSupport)
+      ),
+    },
     menuStyle: ctx.preferences.menuStyle,
     analysis: engine.analysis,
     explanations: denote(engine),
