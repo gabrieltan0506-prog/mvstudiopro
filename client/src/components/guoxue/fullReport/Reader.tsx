@@ -6,6 +6,7 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import {
+  ratingRange,
   selectReportAxis,
   basicScoreBands,
   extendedScoreBands,
@@ -192,8 +193,8 @@ function Calendar({
 }) {
   const shift = (new Date(month.start).getUTCDay() + 6) % 7;
   const weekdays = Array.from("一二三四五六日");
-  const extent = Math.max(10, ...month.days.map(d => Math.abs(d.score - 50)));
-  const entries = month.days.map(({ date: d, score, plan }, i) => {
+  const extent = 2;
+  const entries = month.days.map(({ date: d, score, signals, plan }, i) => {
     const focus = marks.some(r => r.start <= d && d < r.endExclusive);
     const level = scales.filter(n => score >= n).length - 1;
     return (
@@ -204,7 +205,8 @@ function Calendar({
         aria-label={
           d +
           "，总分 " +
-          score +
+          score.toFixed(1) +
+          signals.join("、") +
           (plan ? "，宜" + plan.doLabel + "，防" + plan.watchLabel : "") +
           (focus ? "，重点日" : "")
         }
@@ -216,10 +218,11 @@ function Calendar({
           {table ? d : !i || d.endsWith("-01") ? short(d) : d.slice(-2)}
         </span>
         {table && <span>周{weekdays[(shift + i) % 7]}</span>}
-        <b>{score}</b>
+        <b>{score.toFixed(1)}</b>
         {plan && (
           <small>
-            宜{plan.doLabel} <wbr />防{plan.watchLabel}
+            {signals.join("、") ||
+              "宜" + plan.doLabel + " 防" + plan.watchLabel}
           </small>
         )}
       </button>
@@ -238,13 +241,13 @@ function Calendar({
         </div>
       ) : (
         <>
-          <div className="rr-trend" aria-label="每日分数趋势，中线为50分">
+          <div className="rr-trend" aria-label="每日分数趋势，中线为3.0分">
             {month.days.map(d => {
-              const h = Math.max(2, (48 * Math.abs(d.score - 50)) / extent);
+              const h = Math.max(2, (48 * Math.abs(d.score - 3)) / extent);
               const tip =
                 d.date +
                 " · " +
-                d.score +
+                d.score.toFixed(1) +
                 "分" +
                 (d.plan
                   ? " · 宜" + d.plan.doLabel + " 防" + d.plan.watchLabel
@@ -261,13 +264,13 @@ function Calendar({
                   <i
                     style={{
                       height: h + "%",
-                      top: (d.score >= 50 ? 50 - h : 50) + "%",
+                      top: (d.score >= 3 ? 50 - h : 50) + "%",
                       background:
-                        d.score === 50
-                          ? "#7994aa"
-                          : d.score > 50
-                            ? "#00a993"
-                            : "#ff705e",
+                        d.score === 3
+                          ? "#919e9e"
+                          : d.score > 3
+                            ? "#26645c"
+                            : "#85464a",
                     }}
                   />
                 </button>
@@ -286,7 +289,7 @@ function Calendar({
           <div className="rr-scale">
             {scales.map((n, i) => (
               <span key={n} className={"rr-bin" + i}>
-                {n}–{(scales[i + 1] ?? 101) - 1}
+                {ratingRange(i)}
               </span>
             ))}
           </div>
@@ -294,7 +297,7 @@ function Calendar({
       )}
       <p className="rr-caption">
         圆点标出文化提醒日。公历日期按北京时间标注，交节当天归入新节月。总分以
-        50 为中点，仅供安排日程参考。
+        3.0 为中点，依次为缓行、留意、普通、顺利、把握。＋表示机会，－提醒核对。
       </p>
     </>
   );
@@ -758,7 +761,7 @@ function Reading({
                 aria-label={
                   d.date +
                   "，总分 " +
-                  d.score +
+                  d.score.toFixed(1) +
                   "，" +
                   d.reminders.length +
                   " 项提醒" +
@@ -770,7 +773,7 @@ function Reading({
                 onClick={() => activate("day", d.date)}
               >
                 <span>{i ? short(d.date) : "今天"}</span>
-                <strong>{d.score}</strong>
+                <strong>{d.score.toFixed(1)}</strong>
                 {d.plan && (
                   <span className="rr-week-plan">
                     宜{d.plan.doLabel}
@@ -957,7 +960,7 @@ function Reading({
                     {short(date)}　
                     {day.plan
                       ? "宜" + day.plan.doLabel + " · 防" + day.plan.watchLabel
-                      : day.score + " 分"}
+                      : day.score.toFixed(1) + " 分"}
                   </span>
                   <span>看当天安排 ↓</span>
                 </button>
@@ -1137,7 +1140,8 @@ function Reading({
                 )}
                 <Timing period={m} date={date} heading="本月提醒" />
                 <p className="rr-score">
-                  <strong>{day.score}</strong> / 100　当日总分
+                  <strong>{day.score.toFixed(1)}</strong> / 5　
+                  {day.signals.join("、") || "日程参考"}
                 </p>
                 {day.plan && (
                   <div className="rr-advice">

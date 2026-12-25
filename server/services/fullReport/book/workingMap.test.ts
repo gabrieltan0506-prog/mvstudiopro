@@ -55,7 +55,7 @@ it("官生印再生身，同一編號串起兩段並在表中完整讀回", () =
   const page = workingMap(report);
   expect(page.body.match(/>① 生<\/text>/g)).toHaveLength(2);
   expect(page.body).toContain("時支卯（七殺） → 時干丁（偏印） → 日干己");
-  expect(pageHtml(page, 4, "zh-Hans", true)).toContain(
+  expect(pageHtml(page, 4, "zh-Hans", true).replace(/<[^>]+>/g, "")).toContain(
     "时支卯（七杀） → 时干丁（偏印） → 日干己"
   );
 });
@@ -91,7 +91,9 @@ it("年日同支时自合只连年柱。图、正文和按页问答共用同一�
   expect(text).toContain("印合傷官，合則有情");
   expect(text).toContain("月干乙生年干丙");
   expect(text).not.toContain("化出水");
-  expect(pageHtml(page, 4, "zh-Hans", true)).toContain("印合伤官");
+  expect(pageHtml(page, 4, "zh-Hans", true).replace(/<[^>]+>/g, "")).toContain(
+    "印合伤官"
+  );
   const rel = d.analysis.chapters.find(c => c.id === "relationship")!;
   expect(rel.basis.join("")).not.toMatch(/年丙|年戌/);
   expect(rel.basis.join("")).toContain("日戌");

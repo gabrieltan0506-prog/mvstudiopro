@@ -9,6 +9,11 @@ export function escapeText(value: string) {
     .replaceAll("'", "&#39;");
 }
 const colors: Record<string, string> = {
+  木: "mu",
+  火: "huo",
+  土: "tu",
+  金: "jin",
+  水: "shui",
   甲: "mu",
   乙: "mu",
   寅: "mu",
@@ -121,6 +126,11 @@ export function pageHtml(
     "<span>" +
     String(index).padStart(2, "0") +
     "</span></footer></section>";
+  const detailed =
+    p.id === "guard-map" ||
+    p.id === "working-map" ||
+    p.id.startsWith("roots-") ||
+    p.id === "chapter-workings";
   const localized = page.replace(
     /(^|>)([^<>]+)(?=<|$)/g,
     (_, prefix, s: string) => {
@@ -149,7 +159,9 @@ export function pageHtml(
       return (
         prefix +
         language(locale)(text).replace(
-          /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/g,
+          detailed
+            ? /(?<!自)(?!申请|申請|未必|未见|未見|未來|未来|未能|金额|金額|金钱|金錢|水準|水平|子女|孩子)(?<!现)(?<!現)[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥木火土金水]/g
+            : /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/g,
           glyphs
         )
       );

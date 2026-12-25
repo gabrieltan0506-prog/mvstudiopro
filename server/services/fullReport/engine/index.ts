@@ -1,3 +1,4 @@
+import { dailyRating } from "./dailyRating";
 import { ENGINE_VERSION } from "../../../../shared/bazi";
 import { toSimplifiedChinese } from "../../simplifiedChinese";
 import { TIME_ZONE } from "../period";
@@ -213,6 +214,10 @@ function build(
     }
   }
   const daily = new Map<string, Observation>();
+  for (const { pillar } of visible.flatMap(m => m.days).slice(0, 60)) {
+    daily.set(pillar, observe(chart, "daily", pillar));
+  }
+  const cycle = Array.from(daily.values(), d => d.balance);
   const audit: DayTrace[] = [];
   const advice: ReturnType<typeof dayAdvice> = [];
   const months = visible.map((m, index) => {
@@ -292,12 +297,17 @@ function build(
       days: days.map((d, i) => ({
         ...d,
         plan: plans[i],
+        rating: dailyRating(
+          cycle,
+          traces[i].layers,
+          input.editorial?.audience === "student"
+        ),
       })),
       attention,
     };
   });
   const output = {
-    version: ENGINE_VERSION + "/full-report-2",
+    version: ENGINE_VERSION + "/full-report-3",
     timezone: TIME_ZONE,
     analysis: {
       ...chart.details,

@@ -1,3 +1,9 @@
+import {
+  ratingColors,
+  ratingRange,
+  ratingLabels,
+  ratingBand,
+} from "../../../../shared/fullReportView";
 import { relationshipAdvice } from "../engine/relationshipAdvice";
 import { agendaGroups } from "./sequence";
 import type { Reading } from "../dossier";
@@ -10,7 +16,7 @@ import {
   prose,
   type Page,
 } from "./page";
-export const tint = ["#BE4939", "#EBC0AD", "#F5EBDC", "#A8CEBD", "#366B5C"];
+export const tint = ratingColors;
 export function swatch(n: number) {
   return (
     "background:" +
@@ -19,9 +25,6 @@ export function swatch(n: number) {
     (n === 0 || n === 4 ? "#ffffff" : "#202C36")
   );
 }
-import { extendedScoreBands } from "../../../../shared/fullReportView";
-const scoreBin = (s: number) =>
-  extendedScoreBands.filter(n => n <= s).length - 1;
 const short = (d: string) => d.slice(5, 10).replace("-", "/");
 export const lastDay = (d: string) =>
   new Date(Date.parse(d) - 86400000).toISOString().slice(0, 10);
@@ -32,20 +35,25 @@ export function heat(m: Reading) {
     .join("");
   const cells = m.days
     .map(
-      ({ date, score }, i) =>
+      ({ date, score, signals }, i) =>
         '<div class="fr-day" data-date="' +
         date +
         '" style="' +
-        swatch(scoreBin(score)) +
+        swatch(ratingBand(score)) +
         '">' +
         "<small>" +
         (!i || date.endsWith("-01") ? short(date) : date.slice(-2)) +
         "</small><strong>" +
-        score +
-        "</strong></div>"
+        score.toFixed(1) +
+        "</strong>" +
+        (signals.length
+          ? '<small class="day-signal">' + e(signals.join(" ")) + "</small>"
+          : "") +
+        "</div>"
     )
     .join("");
-  const legend = ["0–34", "35–44", "45–54", "55–64", "65–100"]
+  const legend = ratingLabels
+    .map((n, i) => ratingRange(i) + " " + n)
     .map(
       (s, i) =>
         '<span class="fr-key" style="' + swatch(i) + '">' + s + "</span>"
@@ -57,7 +65,7 @@ export function heat(m: Reading) {
     "<div></div>".repeat(start) +
     cells +
     "</div>" +
-    '<div class="fr-axis"><span>左為日期，右為總分</span>' +
+    '<div class="fr-axis"><span>日期與日分</span>' +
     legend +
     "</div>"
   );
