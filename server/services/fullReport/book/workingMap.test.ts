@@ -1,3 +1,4 @@
+import { factsFor } from "../chatFacts";
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildBaziChart } from "../../../../shared/bazi";
@@ -71,3 +72,82 @@ it("十一條路逐條入表，保留自合的藏干及各項結果", () => {
   );
   expect(outcomes).toEqual(report.analysis.routes.map(r => r.result));
 });
+
+it("年日同支时自合只连年柱。图、正文和按页问答共用同一藏干", () => {
+  const d = chartOf(1946, 7, 23, 12);
+  expect(d.analysis.cards.map(c => c.pillar)).toEqual([
+    "丙戌",
+    "乙未",
+    "戊戌",
+    "戊午",
+  ]);
+  const before = JSON.stringify(d.analysis.routes);
+  const page = workingMap(d);
+  expect(page.body.match(/>丙合戌中辛<\/text>/g)).toHaveLength(1);
+  expect(page.body).toContain('d="M 109 176 L 109 310"');
+  const text = page.body.replace(/<[^>]*>/g, "");
+  expect(text).toContain("年柱丙戌自合");
+  expect(text).toContain("印合傷官，合則有情");
+  expect(text).toContain("月干乙生年干丙");
+  expect(text).not.toContain("化出水");
+  expect(pageHtml(page, 4, "zh-Hans", true)).toContain("印合伤官");
+  const rel = d.analysis.chapters.find(c => c.id === "relationship")!;
+  expect(rel.basis.join("")).not.toMatch(/年丙|年戌/);
+  expect(rel.basis.join("")).toContain("日戌");
+  const req = {
+    requestId: "working-test",
+    conversationId: "working-conv",
+    scope: "report" as const,
+    reference: { page: 5 },
+    question: "年柱如何自合？",
+    confirmedPoints: 0,
+  };
+  const facts = factsFor(req, { report: d, points: 0 }, false);
+  expect(facts.find(f => f.sources[0].id === "working-self-0")?.text).toContain(
+    "年干丙（偏印）合本柱戌中辛（伤官）"
+  );
+  expect(JSON.stringify(d.analysis.routes)).toBe(before);
+  const custom = {
+    conclusion: "原有解讀",
+    closing: "原有安排",
+    rows: [["刑", "兩支", "分看。"] as [string, string, string]],
+    captions: Array(8).fill("柱位"),
+    paths: [],
+    routines: {},
+  };
+  expect(workingMap(d, custom).body).toContain("丙合戌中辛");
+  expect(custom.paths).toHaveLength(0);
+  expect(custom.rows).toHaveLength(1);
+});
+
+it("同柱已经取财时沿用原行，不重计", () => {
+  const d = chartOf(1993, 9, 4, 2);
+  const { body } = workingMap(d);
+  expect(body.match(/>戊合子中癸<\/text>/g)).toHaveLength(1);
+  expect(body.match(/class="wm-row"/g)).toHaveLength(
+    1 + d.analysis.routes.length
+  );
+});
+
+it("课程九种自合都标出本柱实际相合的藏干，年柱不受财官行数限制", () => {
+  const samples = [
+    [1954, "甲午", "己"],
+    [1946, "丙戌", "辛"],
+    [1947, "丁亥", "壬"],
+    [1948, "戊子", "癸"],
+    [1959, "己亥", "甲"],
+    [1941, "辛巳", "丙"],
+    [1942, "壬午", "丁"],
+    [1982, "壬戌", "丁"],
+    [1953, "癸巳", "戊"],
+  ] as const;
+  for (const [year, pillar, hidden] of samples) {
+    const report = chartOf(year, 8, 16, 10);
+    expect(report.analysis.cards[0].pillar).toBe(pillar);
+    const { body } = workingMap(report);
+    expect(body).toContain(
+      ">" + pillar[0] + "合" + pillar[1] + "中" + hidden + "</text>"
+    );
+    expect(body.replace(/<[^>]*>/g, "")).toContain("年柱" + pillar + "自合");
+  }
+}, 30000);

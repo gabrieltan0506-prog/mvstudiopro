@@ -1,3 +1,4 @@
+import { selfNotes } from "./workingNotes";
 import { unique, type Natal } from "./structure";
 
 export type Chapter = {
@@ -25,9 +26,15 @@ export function chaptersOf({ details: d, dm, roleOf }: Natal): Chapter[] {
       l => l.chars.map((c, i) => l.positions[i] + c).join("、") + "相" + l.label
     )
     .map(s => s.replace(/相(暗合|自合|半合|三合|三刑)/, "$1"));
-  const matches = (i: string) => topics.filter(t => t.includes(i));
-  const relation = matches(self.branch);
-  const work = matches(office.branch);
+  // 年、日同支時也須按柱位區分，不把年柱自合寫入日支關係。
+  const matches = (card: typeof self) =>
+    topics.filter((_, i) =>
+      d.links[i].positions.some(
+        (p, k) => p === card.name && d.links[i].chars[k] === card.branch
+      )
+    );
+  const relation = matches(self);
+  const work = matches(office);
   const focus = d.strengths
     .filter(s => s.weight > 0)
     .sort((a, b) => b.weight - a.weight);
@@ -85,6 +92,9 @@ export function chaptersOf({ details: d, dm, roleOf }: Natal): Chapter[] {
         (career
           ? route(career) + "，可從職責和名分再看。"
           : "名義和實際權責要另外核實。") +
+        selfNotes(d)
+          .map(n => n.title + "。" + n.detail + n.meaning)
+          .join("") +
         (shift.length
           ? "原局另見" + list(shift) + "，相牽處先留替代安排。"
           : "先看已成立的連結，不把尚未出現的衝突寫成事件。"),

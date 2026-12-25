@@ -1,3 +1,4 @@
+import { selfNotes } from "../engine/workingNotes";
 import type { Report } from "../report";
 import { escapeText as e, prose, type Page } from "./page";
 type Route = [number, number, string, boolean, number];
@@ -17,17 +18,20 @@ function standard(d: Report) {
   const at = (s: string) =>
     cols.findIndex(c => c.name === s[0]) + (s[1] === "支" ? 4 : 0);
   const paths: Route[] = [];
+  const joined = (i: number, j: number) =>
+    paths.some(([u, v]) => (u === i && v === j) || (u === j && v === i));
   const connect = (i: number, j: number, way: string, index: number) => {
     if (
       (Math.floor(i / 4) === Math.floor(j / 4) || i % 4 === j % 4) &&
-      !paths.some(([u, v]) => (u === i && v === j) || (v === i && u === j))
+      !joined(i, j)
     )
       paths.push([i, j, way, way.includes("合"), index]);
   };
-  const rows = steps.map((t, index) => {
+  const rows: Working["rows"] = steps.map((t, index) => {
     const i = at(t.by),
       j = at(t.to);
-    connect(i, j, t.way, index);
+    const kind = t.way === "克" && t.target === "wealth" ? "克財" : t.way;
+    connect(i, j, kind, index);
     // 官生印後還要接回日干。多條路共用同一段時只畫一條線。
     const viaSeal = t.target === "officer" && t.way === "生";
     if (viaSeal) connect(j, 2, "生", index);
@@ -35,7 +39,7 @@ function standard(d: Report) {
     const place = (v: string) =>
       steps.length > 5 && !v.includes("庫") ? v.replace(/（[^）]*）/g, "") : v;
     return [
-      t.way,
+      kind,
       place(t.by) +
         " → " +
         place(t.to) +
@@ -43,12 +47,21 @@ function standard(d: Report) {
       t.result +
         "。" +
         (t.target === "wealth"
-          ? "核對交付、分成與到帳。"
+          ? kind === "克財" && i === 2
+            ? "自己出力爭取。先算花多少時間，能換回多少報酬。"
+            : kind === "克財" && i >= 4
+              ? "先把共同開支和自己能留下的部分分開記。"
+              : "核對交付、分成與到帳。"
           : "先確認誰能拍板、誰須到場。"),
     ];
   });
   for (const l of a.links) {
-    if (!l.label.includes("合") || l.positions.length !== 2) continue;
+    if (
+      l.label === "自合" ||
+      !l.label.includes("合") ||
+      l.positions.length !== 2
+    )
+      continue;
     const [i, j] = l.positions.map(
       (p, k) =>
         cols.findIndex(c => c.name === p) +
@@ -59,7 +72,7 @@ function standard(d: Report) {
       j < 0 ||
       i === j ||
       Math.floor(i / 4) !== Math.floor(j / 4) ||
-      paths.some(([u, v]) => (u === i && v === j) || (v === i && u === j))
+      joined(i, j)
     )
       continue;
     if (
@@ -84,7 +97,93 @@ function standard(d: Report) {
     ]);
     if (rows.length >= 5) break;
   }
-  if (!rows.length)
+  // 日主一方取財官的路和學習、約束等關係分開標。隔柱的源頭不畫成直接相生。
+  const seal = a.sources.find(
+    s => s.key === "seal" && s.location.endsWith("干")
+  );
+  if (seal?.source && rows.length < 6) {
+    const j = at(seal.location);
+    const i = cols.findIndex(
+      (c, k) =>
+        Math.abs(j - k) === 1 &&
+        c.pillar[0] === seal.source &&
+        /正官|七殺/.test(c.god)
+    );
+    if (i >= 0 && !joined(i, j)) {
+      connect(i, j, "生印", rows.length);
+      rows.push([
+        "生印",
+        cols[i].name +
+          "干" +
+          seal.source +
+          "生" +
+          seal.location +
+          seal.char +
+          "。",
+        "要求越具體，越容易找到學習的方向。先問清評分標準，再請人示範。",
+      ]);
+    }
+  }
+  const pressure = a.links.find(
+    l =>
+      l.label === "克" &&
+      l.positions[1] === cols[2].name &&
+      l.chars[1] === cols[2].pillar[0]
+  );
+  if (pressure && rows.length < 6) {
+    const i = cols.findIndex(
+      c => c.name === pressure.positions[0] && c.pillar[0] === pressure.chars[0]
+    );
+    if (Math.abs(i - 2) === 1 && !joined(i, 2)) {
+      connect(i, 2, "克身", rows.length);
+      rows.push([
+        "克身",
+        cols[i].name +
+          "干" +
+          pressure.chars[0] +
+          "克日干" +
+          pressure.chars[1] +
+          "。",
+        "這是外面的要求落到自己身上。先核對期限和資格，別把被交辦的事當成已到手的職位。",
+      ]);
+    }
+  }
+  // 同一個字可能在不同柱上，保留兩處刑的端點並共用一行說明。
+  for (const kind of ["刑", "穿"]) {
+    if (rows.length >= 7) break;
+    const names: string[] = [];
+    for (const l of a.links) {
+      if (!l.label.startsWith(kind) || l.positions.length !== 2) continue;
+      const [i, j] = l.positions.map((p, k) =>
+        cols.findIndex(c => c.name === p && c.branch === l.chars[k])
+      );
+      if (i < 0 || j < 0 || i === j || joined(i + 4, j + 4)) continue;
+      if (
+        Math.abs(i - j) > 1 &&
+        paths.some(([u, v]) => u >= 4 && v >= 4 && Math.abs(u - v) > 1)
+      )
+        continue;
+      paths.push([i + 4, j + 4, kind, true, rows.length]);
+      names.push(
+        cols[i].name +
+          "支" +
+          cols[i].branch +
+          "與" +
+          cols[j].name +
+          "支" +
+          cols[j].branch
+      );
+    }
+    if (names.length)
+      rows.push([
+        kind,
+        names.join("、") + "相" + kind + "。",
+        kind === "刑"
+          ? "兩邊的要求可能不一致。先核對哪一方要看原件，誰能簽字。"
+          : "原有的安排可能被臨時要求打斷。改期或代付之前，問清誰承擔額外開支。",
+      ]);
+  }
+  if (!rows.length && !selfNotes(a).length)
     rows.push([
       "分看",
       "未見單獨的取財或取官路線",
@@ -109,7 +208,35 @@ function standard(d: Report) {
   };
 }
 const number = (i: number) => "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯"[i] ?? String(i + 1);
-function chart(d: Report, paths: Route[], captions: string[]) {
+// 自合跨上下兩行，但只連本柱。即使財官路線已滿或有單獨編排，也不能漏掉。
+function includeSelf(d: Report, map: Pick<Working, "rows" | "paths">) {
+  const rows = map.rows.map(r => [...r] as Working["rows"][number]);
+  const paths = map.paths.map(p => [...p] as Route);
+  const notes = selfNotes(d.analysis);
+  for (const n of notes) {
+    const path = paths.find(
+      ([u, v]) => (u === n.i && v === n.i + 4) || (v === n.i && u === n.i + 4)
+    );
+    if (path && path[2].includes("自合")) continue;
+    if (path && path[2] === "合" && n.gain >= 0) {
+      path[2] = "自合";
+      const row = rows[path[4]];
+      row[0] = "自合";
+      if (!row[1].includes(n.detail)) row[1] = n.detail + row[1];
+    } else {
+      const index = rows.length;
+      rows.push(["自合", n.title + "。" + n.detail, n.meaning]);
+      paths.push([n.i, n.i + 4, "自合", true, index]);
+    }
+  }
+  return { rows, paths, notes };
+}
+function chart(
+  d: Report,
+  paths: Route[],
+  captions: string[],
+  notes: ReturnType<typeof selfNotes>
+) {
   const cards = d.analysis.cards,
     symbols = [...cards.map(c => c.pillar[0]), ...cards.map(c => c.branch)];
   if (captions.length !== 8 || symbols.length !== 8)
@@ -182,6 +309,15 @@ function chart(d: Report, paths: Route[], captions: string[]) {
         dy = Math.sign(y(b) - y(a)),
         arch = Math.abs(x(b) - x(a)) > 240;
       if (dx && dy) throw Error("做功圖連線跨行");
+      const self =
+        dy && name.includes("自合")
+          ? notes.find(t => t.i === a % 4)
+          : undefined;
+      // 同柱已有另一條線時分列兩側，右端時柱預留頁邊。
+      const shared =
+        dy &&
+        paths.some(p => p[4] !== n && p[0] % 4 === a % 4 && p[1] % 4 === a % 4);
+      const side = (a % 4 === 3 ? -1 : 1) * (shared && !self ? -1 : 1);
       const v = a < 4 ? -1 : 1,
         mid = (x(a) + x(b)) / 2;
       const line = arch
@@ -198,22 +334,24 @@ function chart(d: Report, paths: Route[], captions: string[]) {
           " " +
           (y(b) + 42 * v)
         : "M " +
-          (x(a) + 69 * dx) +
+          (x(a) + 69 * dx + (shared ? 13 * side : 0)) +
           " " +
           (y(a) + 42 * dy) +
           " L " +
-          (x(b) - 71 * dx) +
+          (x(b) - 71 * dx + (shared ? 13 * side : 0)) +
           " " +
           (y(b) - 44 * dy);
-      const tone = dashed
-          ? arch
-            ? 1
-            : name.includes("半")
-              ? 3
-              : 2
-          : a === 2 || a === 3
-            ? 1
-            : 0,
+      const tone = /刑|穿/.test(name)
+          ? 1
+          : dashed
+            ? arch
+              ? 1
+              : name.includes("半")
+                ? 3
+                : 2
+            : a === 2 || a === 3
+              ? 1
+              : 0,
         col = palette[tone];
       return (
         '<path d="' +
@@ -228,13 +366,32 @@ function chart(d: Report, paths: Route[], captions: string[]) {
           : 'marker-end="url(#wm-tip-' + tone + ')"') +
         "/>" +
         text(
-          mid + (dy ? 51 : 0),
-          arch ? y(a) + (v === 1 ? 112 : -100) : dy ? 244 : y(a) - 17,
+          mid + (dy ? side * ((shared ? 13 : 0) + (self ? 61 : 49)) : 0),
+          arch
+            ? y(a) + (v === 1 ? 112 : -100)
+            : self
+              ? 237
+              : dy
+                ? 244
+                : y(a) - 17,
           number(n) + " " + name,
           18,
           col,
           true
-        )
+        ) +
+        (self
+          ? text(
+              mid + side * ((shared ? 13 : 0) + 61),
+              263,
+              symbols[self.i] +
+                "合" +
+                symbols[self.i + 4] +
+                "中" +
+                self.partner,
+              17,
+              col
+            )
+          : "")
       );
     })
     .join("");
@@ -260,7 +417,9 @@ function chart(d: Report, paths: Route[], captions: string[]) {
   );
 }
 export function workingMap(d: Report, custom?: Working): Page {
-  const { rows, paths, captions, conclusion, closing } = custom ?? standard(d);
+  const base = custom ?? standard(d);
+  const { captions, conclusion, closing } = base;
+  const { rows, paths, notes } = includeSelf(d, base);
   if (!conclusion || !rows.length || paths.some(p => !rows[p[4]]))
     throw Error("做功圖缺結論或對應動作");
   const table = rows
@@ -286,10 +445,15 @@ export function workingMap(d: Report, custom?: Working): Page {
     title: "做功　·　路線圖",
     body:
       '<div class="wm-lead">' +
-      prose(conclusion) +
+      prose(
+        !custom && notes.length
+          ? notes.map(n => n.title).join("、") +
+              "。先看本柱哪兩個字相合，再看哪些事要靠自己爭取。"
+          : conclusion
+      ) +
       "</div>" +
-      chart(d, paths, captions) +
-      (rows.length > 5 && !custom
+      chart(d, paths, captions, notes) +
+      (rows.length > 5 && (!custom || rows.length > custom.rows.length)
         ? '<div class="wm-table wm-dense">'
         : '<div class="wm-table">') +
       '<div class="wm-row"><div>動作</div><div>你做什麼</div><div>得到什麼　／　難點在哪</div></div>' +

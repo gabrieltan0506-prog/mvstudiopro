@@ -1,3 +1,4 @@
+import { selfNotes } from "./engine/workingNotes";
 import { relationshipAdvice } from "./engine/relationshipAdvice";
 import { annualCare } from "./engine/annualCare";
 import { menuProfile } from "./menuTaste";
@@ -737,6 +738,12 @@ export function factsFor(
           row.available
       );
   if (page === "working-map") {
+    for (const n of selfNotes(d.analysis))
+      add(
+        "working-self-" + n.i,
+        n.title,
+        n.title + "。" + n.detail + n.meaning
+      );
     add(
       "working-month",
       "做功路线图 · 本月安排",
