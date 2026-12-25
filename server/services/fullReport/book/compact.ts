@@ -289,7 +289,7 @@ function analysis(d: Report) {
           .slice(0, 3)
           .map(r =>
             row("33mm 1fr", [
-              e(supportPeriods(d, r)),
+              e(supportPeriods(d, r)) + "<br>" + e(r.cause),
               prose(supportEffect(r) + r.action),
             ])
           )

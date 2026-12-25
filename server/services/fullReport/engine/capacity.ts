@@ -32,6 +32,19 @@ type Risk = {
   periods: string[];
   action: string;
 };
+// 两处表格的主语不同。风险行须以来字开头，供运段日期判断使用。
+function punishmentText(
+  first: string,
+  second: string,
+  from: string | undefined,
+  firstPosition: string
+) {
+  if (!from) return first + "與" + second + "相刑";
+  return from === firstPosition
+    ? first + "刑" + second
+    : first + "受" + second + "刑";
+}
+
 export function capacityOf(
   chart: Natal,
   calendar: CalendarMonth[],
@@ -115,7 +128,11 @@ export function capacityOf(
       for (const n of r.members.filter(n => n.position !== e.position)) {
         const c = columns.find(c => c.name === position[n.position]);
         if (!c || (!c.root && !c.helper)) continue;
-        const cause = e.branch + displayRelation(r) + c.name + "支" + c.branch;
+        const natal = c.name + "支" + c.branch;
+        const cause =
+          r.type === "punishment"
+            ? punishmentText(e.branch, natal, r.from, e.position)
+            : e.branch + displayRelation(r) + natal;
         addRisk(
           cause,
           c.root && (roots.length === 1 || c.rank === "本氣根") ? 3 : 2,
@@ -236,10 +253,11 @@ export function capacityOf(
     );
     const blocked = [...stops, ...hidden].map(r => {
       const n = r.members.find(m => m.position !== e.position)!;
+      const natal = position[n.position] + "支" + n.char;
+      if (r.type === "punishment")
+        return punishmentText(natal, e.branch, r.from, n.position);
       return (
-        position[n.position] +
-        "支" +
-        n.char +
+        natal +
         (r.type === "hiddenCombine" ? "暗合" : displayRelation(r)) +
         e.branch
       );
