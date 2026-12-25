@@ -1,3 +1,4 @@
+import { sealTalent } from "../engine/workingNotes";
 import { supportEffect, supportPeriods } from "./strengthReading";
 import type { Report } from "../report";
 import {
@@ -130,7 +131,7 @@ export function capacityPages(d: Report): Page[] {
     .reduce((sum, p) => sum + p.weight, 0);
   const noun = a.noble.length
     ? a.noble.join("、") + "在家裡單獨成一面。再看誰能生它、護它。"
-    : "無。未見在家裡單獨決定高度的字，回到做功與承載看。";
+    : sealTalent(a) || "無。未見在家裡單獨決定高度的字，回到做功與承載看。";
   const origin = (key: string) => a.sources.find(x => x.key === key)!;
   const lines = ordered
     .map(s =>

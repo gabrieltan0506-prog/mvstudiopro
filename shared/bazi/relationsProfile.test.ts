@@ -88,11 +88,15 @@ describe("关系口径 relationProfile", () => {
     expect(types(B2("丑", "未"))).toEqual(["sixClash"]);
     expect(types(B2("寅", "巳", "common"))).toEqual(["harm", "punishment"]);
   });
-  it("[V5] 丑戌、未戌 两两按刑，方向与 common 相同；带依据", () => {
+  it("[V5] 丑戌沿用原方向；未戌同力不设方向，通行口径仍按原表", () => {
     for (const [a, b] of [["丑", "戌"], ["戌", "丑"], ["未", "戌"], ["戌", "未"]] as Array<[Branch, Branch]>) {
       const c = B2(a, b, "common").filter((r) => r.type === "punishment").map((r) => `${r.from}>${r.to}`);
       const m = B2(a, b).filter((r) => r.type === "punishment");
-      expect(m.map((r) => `${r.from}>${r.to}`)).toEqual(c);
+      if (a === "未" || b === "未") {
+        expect(m[0].from).toBeUndefined();
+        expect(m[0].to).toBeUndefined();
+        expect(c).toEqual([a === "戌" ? "year>day" : "day>year"]);
+      } else expect(m.map((r) => `${r.from}>${r.to}`)).toEqual(c);
       expect(m).toHaveLength(1);
       expect(m[0].basis).toContain("主体系");
     }
@@ -319,4 +323,16 @@ describe("卯戌合（1.6.0，主体系，负责人确认）：不论化，卯�
     const r = sixMaoXu(detectBranchRelations(natal("癸卯", "壬戌", "丙辰", "甲午"), { profile: "common" }))[0];
     expect(r.combineEffect).toBeUndefined();
   });
+});
+
+it("未戌按库力定向，不按查表或传入顺序，年日同支分别保留", () => {
+  const edges = (ps: PositionedPillar[]) => detectBranchRelations(ps)
+    .filter(r => r.type === "punishment" && r.effective)
+    .map(r => [r.from, r.to].join(">")).sort();
+  const ps = natal("丙戌", "乙未", "戊戌", "壬子");
+  expect(edges(ps)).toEqual(["month>day", "month>year"]);
+  expect(edges([...ps].reverse())).toEqual(edges(ps));
+  expect(edges(natal("乙未", "丙戌", "壬子", "辛酉"))).toEqual(["month>year"]);
+  expect(edges([...ps, P("annual","丁未")])).toEqual(["annual>day","annual>year","month>day","month>year"]);
+  expect(edges([...ps, P("annual","庚戌")])).toContain("month>annual");
 });

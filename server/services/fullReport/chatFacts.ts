@@ -1,4 +1,5 @@
-import { selfNotes } from "./engine/workingNotes";
+import { tombReading, tombPeriod } from "./engine/tombReading";
+import { sealTalent, selfNotes } from "./engine/workingNotes";
 import { relationshipAdvice } from "./engine/relationshipAdvice";
 import { annualCare } from "./engine/annualCare";
 import { menuProfile } from "./menuTaste";
@@ -191,6 +192,13 @@ export function factsFor(
   if (scope === "wellness" && page && !bound && page !== "medical") return [];
   if (r.date && (!ctx.allowDay || !month?.days.some(t => t.date === r.date)))
     return [];
+  if (
+    scope === "report" &&
+    !page &&
+    !year &&
+    /格局|配印|佩印|自合/.test(input.question)
+  )
+    add("pattern", "格局与取用", patternSummary(d));
   if (page === "pattern") {
     add("pattern", "格局与取用", patternSummary(d));
     return facts;
@@ -547,7 +555,10 @@ export function factsFor(
       );
       const monthlyText = relationshipAdvice(m, m.phases, r.date);
       const annualText =
-        phase && year ? relationshipAdvice(year, annual.phases, r.date) : "";
+        phase && year
+          ? tombPeriod(d.analysis, year.pillar, annual.phases, r.date) +
+            relationshipAdvice(year, annual.phases, r.date)
+          : "";
       const context =
         phase && year
           ? phase.luck +
@@ -612,6 +623,9 @@ export function factsFor(
           ...phases,
           advice.focus,
           advice.action,
+          ...[
+            tombPeriod(d.analysis, y.pillar, d.annualPeriods[index].phases),
+          ].filter(Boolean),
           relationshipAdvice(y, d.annualPeriods[index].phases),
           y.work.label,
           y.money.label,
@@ -659,6 +673,11 @@ export function factsFor(
           "年：" +
           y.summary +
           y.remedy +
+          tombPeriod(
+            d.analysis,
+            y.pillar,
+            d.annualPeriods[d.years.indexOf(y)].phases
+          ) +
           relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases) +
           (why ? " 传统取象：" + y.basis.slice(0, 3).join("、") : "")
       );
@@ -720,7 +739,9 @@ export function factsFor(
       "旺点：" +
         (d.analysis.power.join("、") || "分看各支") +
         "。贵点：" +
-        (d.analysis.noble.join("、") || "没有单独贵点") +
+        (d.analysis.noble.join("、") ||
+          sealTalent(d.analysis).replace(/。$/, "") ||
+          "没有单独贵点") +
         "。"
     );
   }
@@ -738,6 +759,9 @@ export function factsFor(
           row.available
       );
   if (page === "working-map") {
+    const reading = tombReading(d.analysis);
+    if (reading)
+      add("working-punishment", "未戌相刑", reading.tip + reading.harm);
     for (const n of selfNotes(d.analysis))
       add(
         "working-self-" + n.i,

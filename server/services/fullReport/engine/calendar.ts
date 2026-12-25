@@ -30,7 +30,7 @@ const names: Record<string, string> = {
   芒种: "芒種",
   处暑: "處暑",
 };
-function shiftYear(date: string, n: number) {
+export function shiftYear(date: string, n: number) {
   const y = Number(date.slice(0, 4)) + n;
   const shifted = y + date.slice(4);
   return iso(Date.parse(shifted)) === shifted ? shifted : y + "-02-28";

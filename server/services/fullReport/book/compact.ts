@@ -1,3 +1,6 @@
+import type { LuckStep } from "../engine/calendar";
+import { sealTalent } from "../engine/workingNotes";
+import { tombPeriod } from "../engine/tombReading";
 import {
   strengthReading,
   supportEffect,
@@ -280,7 +283,7 @@ function analysis(d: Report) {
         elements(a) +
         note("實色是可用的部分，斜紋是受其他干支影響的部分。") +
         block("旺點", a.power.join("、") || "分看各支。") +
-        block("貴點", a.noble.join("、") || "沒有單獨貴點。") +
+        block("貴點", a.noble.join("、") || sealTalent(a) || "沒有單獨貴點。") +
         label("哪些事要提早安排", "按立春換年") +
         (c.risks
           .slice(0, 3)
@@ -362,6 +365,11 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
           "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
           prose(
             y.summary +
+              tombPeriod(
+                d.analysis,
+                y.pillar,
+                d.annualPeriods[d.years.indexOf(y)].phases
+              ) +
               relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases)
           ),
         ]) +
@@ -521,7 +529,8 @@ export function compactPages(
   d: Report,
   x: Extras,
   v?: CoverVerse,
-  limits = bookLimits()
+  limits = bookLimits(),
+  luck?: readonly LuckStep[]
 ) {
   // 舊手稿可能把推演混入行動欄，請編者改寫，不暗中裁掉整句或誤發。
   const reviewed = [
@@ -542,7 +551,7 @@ export function compactPages(
   const pages = [
     overview(d, v),
     natal,
-    page("pattern", "Ⅱ", "格局　·　取用與承載", pattern(d)),
+    page("pattern", "Ⅱ", "格局　·　取用與承載", pattern(d, luck)),
     workingMap(d, v?.working),
     guardMap(d),
     ...details,

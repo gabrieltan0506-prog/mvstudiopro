@@ -1,3 +1,4 @@
+import { tombReading } from "../engine/tombReading";
 import { selfNotes } from "../engine/workingNotes";
 import type { Report } from "../report";
 import { escapeText as e, prose, type Page } from "./page";
@@ -149,6 +150,7 @@ function standard(d: Report) {
     }
   }
   // 同一個字可能在不同柱上，保留兩處刑的端點並共用一行說明。
+  const reading = tombReading(a);
   for (const kind of ["刑", "穿"]) {
     if (rows.length >= 7) break;
     const names: string[] = [];
@@ -163,7 +165,14 @@ function standard(d: Report) {
         paths.some(([u, v]) => u >= 4 && v >= 4 && Math.abs(u - v) > 1)
       )
         continue;
-      paths.push([i + 4, j + 4, kind, true, rows.length]);
+      const pair =
+        kind === "刑" &&
+        reading?.pairs.find(
+          p => [i, j].includes(p.wei) && [i, j].includes(p.xu)
+        );
+      if (pair && pair.from >= 0)
+        paths.push([pair.from + 4, pair.to + 4, kind, false, rows.length]);
+      else paths.push([i + 4, j + 4, kind, true, rows.length]);
       names.push(
         cols[i].name +
           "支" +
@@ -179,8 +188,10 @@ function standard(d: Report) {
         kind,
         names.join("、") + "相" + kind + "。",
         kind === "刑"
-          ? "兩邊的要求可能不一致。先核對哪一方要看原件，誰能簽字。"
-          : "原有的安排可能被臨時要求打斷。改期或代付之前，問清誰承擔額外開支。",
+          ? (reading?.tip ??
+            "兩邊的要求可能不一致。先核對哪一方要看原件，誰能簽字。")
+          : reading?.harm ||
+            "原有的安排可能被臨時要求打斷。改期或代付之前，問清誰承擔額外開支。",
       ]);
   }
   if (!rows.length && !selfNotes(a).length)

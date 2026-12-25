@@ -424,7 +424,8 @@ export function renderBook(
       d,
       extra,
       x?.cover,
-      bookLimits(privateContext(reader, input, opt.answers).preferences)
+      bookLimits(privateContext(reader, input, opt.answers).preferences),
+      input.luck
     );
     return assembleOrder(all);
   }

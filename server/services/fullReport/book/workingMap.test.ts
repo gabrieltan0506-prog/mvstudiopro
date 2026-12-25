@@ -1,3 +1,4 @@
+import { tombPeriod } from "../engine/tombReading";
 import { factsFor } from "../chatFacts";
 import { expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -151,3 +152,64 @@ it("课程九种自合都标出本柱实际相合的藏干，年柱不受财官�
     expect(body.replace(/<[^>]*>/g, "")).toContain("年柱" + pillar + "自合");
   }
 }, 30000);
+
+it("两戌已开仍论刑，自合不解刑，隔位穿不机械减半", () => {
+  const d = chartOf(1946, 7, 23, 0);
+  expect(d.analysis.cards.map(c => c.pillar)).toEqual([
+    "丙戌",
+    "乙未",
+    "戊戌",
+    "壬子",
+  ]);
+  const before = JSON.stringify(d.analysis);
+  const body = workingMap(d).body;
+  expect(body).toContain("丙合戌中辛");
+  expect(body).toContain("未中丁火制戌中辛金");
+  expect(body).toContain("隔柱先看輕");
+  expect(body).toContain("子水強時");
+  expect(body).not.toMatch(/開庫|未開戌|戌開未|戌刑未/);
+  expect(d.analysis.chapters.find(c => c.id === "workings")?.body).toContain(
+    "仍與未相刑"
+  );
+  expect(
+    body.match(
+      /stroke="#[a-f0-9]+" stroke-width="2.7" marker-end="url\(#wm-tip-1\)"/g
+    )?.length
+  ).toBeGreaterThanOrEqual(2);
+  const chat = (reference: { page?: number; year?: number }) =>
+    factsFor(
+      {
+        requestId: "working-test",
+        conversationId: "working-conv",
+        scope: "report",
+        reference,
+        question: "未戌相刑，子未穿是否有影响？",
+        confirmedPoints: 0,
+      },
+      { report: d, points: 0 },
+      false
+    )
+      .map(f => f.text)
+      .join("");
+  expect(chat({ page: 5 })).toContain("未中丁火制戌中辛金");
+  expect(chat({ page: 4 })).toContain("伤官配印为主，兼时上偏财、魁罡日");
+  const phases = [
+    { start: "2031-02-04", active: "丁" },
+    { start: "2031-11-04", active: "子" },
+  ];
+  expect(tombPeriod(d.analysis, "辛亥", phases, "2031-11-03")).toBe("");
+  expect(tombPeriod(d.analysis, "辛亥", phases, "2031-11-04")).toContain(
+    "未中丁火受制"
+  );
+  expect(tombPeriod(d.analysis, "丁未", phases, "2031-05-04")).toContain(
+    "運看丁，流年丁未"
+  );
+  expect(chat({ page: 8 })).toContain("学问与谈吐");
+  expect(chat({ year: 2027 })).toContain("子未穿加重");
+  expect(JSON.stringify(d.analysis)).toEqual(before);
+  for (const l of d.analysis.links.filter(l => l.label === "刑")) {
+    l.chars.reverse();
+    l.positions.reverse();
+  }
+  expect(workingMap(d).body).toContain("未較強");
+});

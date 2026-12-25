@@ -1,3 +1,4 @@
+import { sealTalent } from "../engine/workingNotes";
 import {
   escapeText as e,
   block,
@@ -341,7 +342,12 @@ function graphic(d: Report, id: string) {
       label("五行分量", "實色可用，斜紋受制。各項按所在位置另計，不相加。") +
       elements(a) +
       block("旺點", a.power.join("、") || "分散，按各支查看。") +
-      block("貴點", a.noble.join("、") || "未見單獨貴點，回到做功和承載看。")
+      block(
+        "貴點",
+        a.noble.join("、") ||
+          sealTalent(a) ||
+          "未見單獨貴點，回到做功和承載看。"
+      )
     );
   if (id === "capacity")
     return (

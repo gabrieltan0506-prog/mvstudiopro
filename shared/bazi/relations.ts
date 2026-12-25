@@ -895,6 +895,25 @@ function markLuckFlow(r: { type: string; members: RelationMember[]; effective?: 
   return true;
 }
 
+// 第05课 13:46。未戌相刑两边都有耗，施力方向另比库力，不能照抄关系表的顺序。
+// 岁运重见原支时只引动已有力量，不额外给流年、流月分量。多柱结论相反时保留相刑，不画单向箭头。
+export function weiXuDirection(a: PositionedPillar, b: PositionedPillar, pillars: readonly PositionedPillar[]) {
+  const natal = pillars.filter(p => isNatalPosition(p.position));
+  const anchors = (p: PositionedPillar) => isNatalPosition(p.position)
+    ? [p] : natal.filter(q => q.branch === p.branch);
+  const results = new Set<string>();
+  for (const x of anchors(a)) {
+    for (const y of anchors(b)) {
+      results.add(compareForce(tombPartyForce(x, natal, [y.position]), tombPartyForce(y, natal, [x.position])));
+    }
+  }
+  if (results.size === 1) {
+    if (results.has("A")) return { from: a.position, to: b.position };
+    if (results.has("B")) return { from: b.position, to: a.position };
+  }
+  return {};
+}
+
 /** 地支关系（两两 + 三元组）；opts.profile 见 {@link RelationProfile}（默认 mangpai），opts.archMode 见 {@link ArchMode} */
 export function detectBranchRelations(all: readonly PositionedPillar[], opts: RelationOptions = {}): BranchRelation[] {
   const pillars = all.filter(branchActive);
@@ -961,7 +980,9 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
       if (mangpai) {
         for (const [x, y] of BRANCH_PAIR_PUNISHMENTS_MANGPAI) {
           const base = { type: "punishment" as const, name: "相刑", aliases: ["刑"], subtype: "恃势之刑", members, basis: BASIS_PUNISH };
-          if (A === x && B === y) out.push({ ...base, from: a.position, to: b.position });
+          if (x === "戌" && y === "未" && samePair(A, B, x, y)) {
+            out.push({ ...base, ...weiXuDirection(a, b, pillars) });
+          } else if (A === x && B === y) out.push({ ...base, from: a.position, to: b.position });
           else if (B === x && A === y) out.push({ ...base, from: b.position, to: a.position });
         }
       } else {

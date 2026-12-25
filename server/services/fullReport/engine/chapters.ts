@@ -1,4 +1,5 @@
-import { selfNotes } from "./workingNotes";
+import { tombReading } from "./tombReading";
+import { sealTalent, selfNotes } from "./workingNotes";
 import { unique, type Natal } from "./structure";
 
 export type Chapter = {
@@ -60,9 +61,12 @@ export function chaptersOf({ details: d, dm, roleOf }: Natal): Chapter[] {
         ? "虛透，協助能否落實要再確認"
         : "有根可循")
     : "印未在明處，先確認誰能提供支援";
+  const reading = tombReading(d);
   const shift = d.links
     .filter(l => ["沖", "穿", "穿（害）", "刑", "破", "三刑"].includes(l.label))
-    .map(l => l.chars.join(l.label));
+    .map(l =>
+      l.label === "刑" ? l.chars.join("、") + "相刑" : l.chars.join(l.label)
+    );
   return [
     {
       id: "natal",
@@ -95,6 +99,8 @@ export function chaptersOf({ details: d, dm, roleOf }: Natal): Chapter[] {
         selfNotes(d)
           .map(n => n.title + "。" + n.detail + n.meaning)
           .join("") +
+        (reading?.tip ?? "") +
+        (reading?.harm ?? "") +
         (shift.length
           ? "原局另見" + list(shift) + "，相牽處先留替代安排。"
           : "先看已成立的連結，不把尚未出現的衝突寫成事件。"),
@@ -128,7 +134,7 @@ export function chaptersOf({ details: d, dm, roleOf }: Natal): Chapter[] {
         "是兩個旺點。" +
         (d.noble.length
           ? "家裡另見孤字" + list(d.noble) + "，取作貴點。"
-          : "家裡未見單獨貴點。") +
+          : sealTalent(d) || "家裡未見單獨貴點。") +
         "從藏干看，" +
         list(strongest.map(s => s.element)) +
         "的底數最高。同一地支能藏幾個字，各行不能相加。",

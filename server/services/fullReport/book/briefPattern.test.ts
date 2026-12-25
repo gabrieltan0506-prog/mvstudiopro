@@ -53,3 +53,42 @@ describe("格局主兼分列，取官沿用原局引擎", () => {
     expect(text).toContain("官殺並透");
   });
 });
+
+it("印合本柱伤官且护官时，主格与两项兼格同时进入格局页和问答", () => {
+  const d = chart("丙戌 乙未 戊戌 壬子");
+  for (const text of [patternSummary(d), plain(pattern(d))]) {
+    expect(text).toContain("傷官配印為主，兼時上偏財、魁罡日");
+    expect(text).toContain("丙合戌中辛");
+    expect(text).not.toMatch(/建祿用官|化出水|財生官，官生印/);
+    expect(language("zh-Hans")(text)).toContain(
+      "伤官配印为主，兼时上偏财、魁罡日"
+    );
+  }
+  const independent = chart("丙戌 乙未 戊戌 壬子");
+  independent.analysis.links = independent.analysis.links.filter(
+    l => l.label !== "自合"
+  );
+  expect(patternSummary(independent)).not.toContain("傷官配印");
+  expect(patternSummary(chart("丙戌 壬辰 戊戌 壬子"))).not.toContain(
+    "傷官配印"
+  );
+});
+
+it("以交运和下一步大运的日期标全起讫，不能拿出书月当起点", () => {
+  const luck = [
+    { start: "2026-11-04", pillar: "丁酉" },
+    { start: "2036-11-04", pillar: "戊戌" },
+  ];
+  const d = {
+    ...chart("丙戌 乙未 戊戌 壬子"),
+    annualPeriods: annualPeriodsOf(
+      buildCalendar({ startMonth: "2026-12", luck }, "basic")
+    ),
+  };
+  expect(plain(pattern(d, luck))).toContain(
+    "丁酉大運　2026-11-04 至 2036-11-03"
+  );
+  expect(plain(pattern(d, luck))).toContain("2026-11-04 起　看丁");
+  expect(plain(pattern(d, luck))).toContain("2031-11-04 起　看酉");
+  expect(plain(pattern(d, luck))).not.toContain("2026-12-07 起　看丁");
+});
