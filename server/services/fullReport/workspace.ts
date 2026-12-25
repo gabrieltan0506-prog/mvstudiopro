@@ -30,6 +30,7 @@ import {
 } from "./weekly";
 import { applyWeekLimits } from "./weekRanges";
 import { bookSequence } from "./book/sequence";
+import { fromIssueDay } from "./book";
 import type { Report } from "./report";
 
 export type Dependencies = {
@@ -49,18 +50,44 @@ export type Dependencies = {
     }
   ) => Promise<ChatReply>;
 };
+const layouts = new Map<string, boolean>();
 export function workspace(member: Member, dep: Dependencies) {
   const clock = dep.clock ?? Date.now;
   const account = ledger(member, dep.vault, dep.billing, dep.prepare, clock);
   const active = (entry: RecordItem) => isActive(entry, account.today());
   const report = (entry: RecordItem) =>
     entry.product === "book" ? reportFor(member, entry) : undefined;
+  // 旧订单未单独保存页序。按原件中的目录目标区分版式，缓存只留散列和判定结果。
+  async function printedLayout(entry: RecordItem) {
+    if (!entry.pdf) denied();
+    const key = pdfKey(member.id, entry.pdf);
+    const cached = layouts.get(key);
+    if (cached !== undefined) return cached;
+    const file = await dep.vault.read(key);
+    if (
+      !file ||
+      sha(file.bytes) !== entry.pdf ||
+      !file.bytes.includes("/Dest /working-map")
+    )
+      throw new ReadingError("无法核对原书目录，请稍后重试。");
+    const legacy = !file.bytes.includes("/Dest /pattern");
+    if (layouts.size >= 256) layouts.clear();
+    layouts.set(key, legacy);
+    return legacy;
+  }
   async function read(id: string) {
     const { item } = await account.lookup(id);
     // 可變問卷與日程只影響線上安排。原單排印沒有後填的日程附頁。
     const data =
       item.product === "book"
-        ? reportFor(member, item, active(item) ? item.plan.answers : undefined)
+        ? {
+            ...reportFor(
+              member,
+              item,
+              active(item) ? item.plan.answers : undefined
+            ),
+            legacyPages: await printedLayout(item),
+          }
         : undefined;
     const plan = active(item) ? weeklyView(item.plan, libraries()) : null;
     const view = data ? interactiveView(data) : null;
@@ -333,6 +360,27 @@ export function workspace(member: Member, dep: Dependencies) {
         return seen.reply;
       }
       const hasPlan = active(current);
+      // 原书按页问答只读取有效期内的饮食选择，避免后填预约改变原书页序。
+      const { menuStyle, restrictFood, supplement } = current.plan.answers;
+      const preferences =
+        req.scope === "wellness"
+          ? current.plan.answers
+          : hasPlan && req.scope === "report" && req.reference.page
+            ? { menuStyle, restrictFood, supplement }
+            : undefined;
+      const data =
+        current.product === "book"
+          ? {
+              ...reportFor(member, current, preferences),
+              legacyPages: req.reference.page
+                ? await printedLayout(current)
+                : false,
+            }
+          : undefined;
+      const medical =
+        data &&
+        req.reference.page &&
+        bookSequence(data)[req.reference.page - 1] === "medical";
       // 原書回答仍可回看。問卷換版後不再轉送舊內容，預防對照也不能混進一般章節。
       const history = (current.messages ?? [])
         .filter(
@@ -342,15 +390,15 @@ export function workspace(member: Member, dep: Dependencies) {
             m.planRevision === current.plan.revision &&
             (req.scope !== "report" ||
               !m.reply.sources.some(s => s.id.startsWith("topic-") || s.url) ||
-              (hasPlan && req.reference.page === 36))
+              (hasPlan && medical))
         )
         .slice(-6)
         .map(m => ({ question: m.question, answer: m.reply.answer }));
       const reply = await dep.ask(req, {
         report:
-          current.product === "book" && req.scope === "wellness"
-            ? reportFor(member, current, current.plan.answers)
-            : report(current),
+          medical && !data.legacyPages
+            ? fromIssueDay(data, current.start)
+            : data,
         plan: hasPlan ? current.plan : undefined,
         history,
         points: answerPrice,

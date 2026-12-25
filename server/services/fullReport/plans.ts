@@ -1,3 +1,4 @@
+import { withoutTaste } from "./menuTaste";
 import { mealChoices } from "../../../shared/fullReportWeekly";
 import { healthAlert } from "../../../shared/fullReportChat";
 import { briefs } from "./briefs";
@@ -226,6 +227,7 @@ export function appointmentsFor(m: Month, a: Preferences) {
 }
 // 自填文字留在私有輸入，不回顯原文、不當成病史或指令。只採用清楚表達的安排偏好。
 export function scheduleNote(text?: string) {
+  text = withoutTaste(text ?? "");
   if (!text) return undefined;
   const v = toSimplifiedChinese(text);
   const preferred = v.match(

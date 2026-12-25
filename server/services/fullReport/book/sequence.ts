@@ -14,13 +14,14 @@ export function agendaGroups(m: Reading) {
     ),
   }));
 }
-export function bookSequence(d: Report) {
+export function bookSequence(d: Report & { legacyPages?: boolean }) {
   if (d.scope !== "basic" || d.months.length !== 24)
     throw Error("精簡命書範圍不符");
   return [
     "cover",
     "index",
     "natal",
+    ...(d.legacyPages ? [] : ["pattern"]),
     "working-map",
     "guard-map",
     "workings",

@@ -1,3 +1,5 @@
+import { studyDays } from "./engine/studyDays";
+import { menuProfile } from "./menuTaste";
 import { denote } from "./engine/denote";
 import { reportLanguage, type BookOrder } from "./language";
 import {
@@ -18,7 +20,7 @@ import { scoreWeights } from "./engine/indicators";
 
 import type { WeeklyPlan } from "../../../shared/fullReportWeekly";
 type Cycle = NonNullable<NonNullable<WeeklyPlan["kitchen"]>["cycles"]>[number];
-type Match = Pick<Cycle, "main" | "partner" | "use">;
+type Match = Pick<Cycle, "main" | "partner" | "use"> & { basis?: string };
 export type ReportInput = EngineInput &
   Person & {
     ageAtIssue?: number;
@@ -132,13 +134,17 @@ export function createFullReport(
       ? buildReaderEngine(input)
       : buildEngine({ ...input, locale: "zh-Hant" }, scope);
   if (engine.timezone !== TIME_ZONE) throw Error("時區不符");
-  const months = compileMonths(
+  const readings = compileMonths(
     input,
     engine.months,
     ctx,
     lib,
     scope === "basic" ? 24 : 73
   );
+  const months =
+    input.editorial?.audience === "student"
+      ? readings.map(studyDays)
+      : readings;
   const required = [
     "natal",
     "workings",
@@ -231,6 +237,7 @@ export function createFullReport(
       ),
     },
     menuStyle: ctx.preferences.menuStyle,
+    taste: menuProfile(ctx.preferences.supplement),
     analysis: engine.analysis,
     explanations: denote(engine),
     years: engine.years,

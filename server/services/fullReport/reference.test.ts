@@ -56,17 +56,17 @@ it("按实际交节日切换起算月，跨年与闰日不跳月", () => {
     expect(currentSolarMonth(m.days.at(-1)!.date)).toBe(m.id);
   }
 });
-it("按页定位37页，逐月、跨年、错月和越界", () => {
+it("按页定位38页，逐月、跨年、错月和越界", () => {
   const order = bookSequence(report);
-  expect(order).toHaveLength(37);
+  expect(order).toHaveLength(38);
   expect(checkOrder(report, order.slice(0, 24))).toBe(false);
   expect(checkOrder(report, [...order].reverse())).toBe(false);
-  for (let page = 1; page <= 37; page++) {
+  for (let page = 1; page <= 38; page++) {
     const raw = chatRequestSchema.parse({ ...request, reference: { page } });
     const facts = factsFor(raw, ctx, false);
     expect(facts.length, "第" + page + "页").toBeGreaterThan(0);
-    if (page >= 12 && page <= 35) {
-      const month = report.months[page - 12];
+    if (page >= 13 && page <= 36) {
+      const month = report.months[page - 13];
       expect(facts[0].sources[0].id).toBe("m-" + month.id);
       expect(facts.slice(1)).toHaveLength(month.attention.length);
       const wellness = factsFor({ ...raw, scope: "wellness" }, ctx, false);
@@ -76,9 +76,9 @@ it("按页定位37页，逐月、跨年、错月和越界", () => {
     }
   }
   for (const reference of [
-    { page: 38 },
-    { page: 13, date: "2027-01-01" },
-    { page: 35, month: "2026-12" },
+    { page: 39 },
+    { page: 14, date: "2027-01-01" },
+    { page: 36, month: "2026-12" },
   ])
     expect(factsFor({ ...request, reference }, ctx, true)).toEqual([]);
 });
@@ -95,14 +95,14 @@ it("附表不把私人日程与输入送入问答", () => {
     subjectId,
     values: { appointments, supplement: "test-only-hidden" },
   });
-  expect(bookSequence(d)).toHaveLength(46);
-  for (let page = 38; page <= 46; page++) {
+  expect(bookSequence(d)).toHaveLength(47);
+  for (let page = 39; page <= 47; page++) {
     const facts = factsFor(
       { ...request, reference: { page } },
       { ...ctx, report: d },
       true
     );
-    expect(facts[0].text).toContain(d.months[Math.floor((page - 38) / 3)].id);
+    expect(facts[0].text).toContain(d.months[Math.floor((page - 39) / 3)].id);
     expect(JSON.stringify(facts)).not.toMatch(
       /test-only-hidden|复诊|接种|体检|\d{4}-\d{2}-\d{2}/
     );
@@ -114,7 +114,7 @@ it("主模型限流才切换，拒答与健康提醒不切换", async () => {
   });
   const glm = vi.fn(async () => JSON.stringify({ citations: [0] }));
   const models = { hydrogen, glm };
-  const r = { ...request, reference: { page: 36 } };
+  const r = { ...request, reference: { page: 37 } };
   expect(await answerReportChat(r, ctx, models)).toMatchObject({
     provider: "glm-5.4",
     status: "answered",
@@ -152,7 +152,7 @@ it("全年每一天只出现一次，交节当周保留前后两段", () => {
   }
 });
 it("重点提醒页与逐年清单和条件相符，月日查询按本次命书定位", () => {
-  const rows = factsFor({ ...request, reference: { page: 37 } }, ctx, false);
+  const rows = factsFor({ ...request, reference: { page: 38 } }, ctx, false);
   expect(
     rows.filter(f => f.sources[0].id.startsWith("alert-year-"))
   ).toHaveLength(5);
@@ -163,7 +163,7 @@ it("重点提醒页与逐年清单和条件相符，月日查询按本次命书�
     )
   );
   const date = "2027-01-01";
-  for (const page of [9, 10, 37]) {
+  for (const page of [10, 11, 38]) {
     const year = factsFor(
       { ...request, reference: { page, year: 2026 } },
       ctx,
@@ -172,7 +172,7 @@ it("重点提醒页与逐年清单和条件相符，月日查询按本次命书�
     expect(year).toHaveLength(1);
   }
   const chosen = factsFor(
-    { ...request, reference: { page: 12, year: 2026, month: "2026-12", date } },
+    { ...request, reference: { page: 13, year: 2026, month: "2026-12", date } },
     ctx,
     false
   );
@@ -199,7 +199,7 @@ it("两年48个交节按日期和主题带可核对的来源，典籍节引仅�
     for (const t of m.terms) {
       const q = {
         ...request,
-        reference: { month: m.id, date: t.at.slice(0, 10), page: 12 + idx },
+        reference: { month: m.id, date: t.at.slice(0, 10), page: 13 + idx },
         scope: "wellness" as const,
       };
       const actual = factsFor(q, ctx, false);
@@ -308,21 +308,21 @@ it("回执不明、越界引用和占位符不计成功，疾病和隐私提示�
     ).not.toBe("answered");
   }
 });
-it("第7至11页的引用直接取自对应数据，第36页的出处仅来自已核实服务端", async () => {
+it("第8至12页的引用直接取自对应数据，第37页的出处仅来自已核实服务端", async () => {
   const facts = (page: number) =>
     factsFor({ ...request, reference: { page } }, ctx, false);
-  expect(facts(7)[0].text).toContain("贵点");
+  expect(facts(8)[0].text).toContain("贵点");
   expect(
-    facts(8)
+    facts(9)
       .slice(0, 3)
       .map(f => f.sources[0].title)
-  ).toEqual(["第8页 · 感情", "第8页 · 家庭", "第8页 · 出行"]);
-  expect(facts(9)[0].text).toContain(report.annualPeriods[0].phases[0].start);
-  expect(facts(10)[0].text).not.toBe(facts(9)[0].text);
-  expect(facts(11)).toHaveLength(24);
-  expect(facts(11)[0].text).toContain("收支");
+  ).toEqual(["第9页 · 感情", "第9页 · 家庭", "第9页 · 出行"]);
+  expect(facts(10)[0].text).toContain(report.annualPeriods[0].phases[0].start);
+  expect(facts(11)[0].text).not.toBe(facts(10)[0].text);
+  expect(facts(12)).toHaveLength(24);
+  expect(facts(12)[0].text).toContain("收支");
   const medical = await answerReportChat(
-    { ...request, reference: { page: 36 } },
+    { ...request, reference: { page: 37 } },
     ctx,
     {
       hydrogen: async ({ payload }) => {
@@ -426,7 +426,7 @@ it("周问答按题名选择，不转发问卷、预约、疾病背景及旧私�
 it("同版来源被替换、主题错配或页序过期时不请求模型", async () => {
   const hydrogen = vi.fn(async () => JSON.stringify({ citations: [0] }));
   const glm = vi.fn(async () => "");
-  const q = { ...request, scope: "wellness" as const, reference: { page: 12 } };
+  const q = { ...request, scope: "wellness" as const, reference: { page: 13 } };
   const edits: Array<(d: typeof report) => void> = [
     d => {
       d.reference.seasons.sources.hko.url = "https://example.invalid/stale";
@@ -539,11 +539,11 @@ it("年度养生只列当期计划主题，通用预防页仍覆盖所有议题"
         .flatMap(m => m.terms.map(t => "topic-" + t.plan.focus))
     )
   );
-  expect(topics({ page: 36 })).toHaveLength(
+  expect(topics({ page: 37 })).toHaveLength(
     report.reference.prevention.topics.length
   );
 });
-it("饮食和活动限制同时约束第36页与按月查询，保留例外及求助提醒", () => {
+it("饮食和活动限制同时约束第37页与按月查询，保留例外及求助提醒", () => {
   const values = {
     goal: "diet" as const,
     limitedActivity: "yes" as const,
@@ -561,7 +561,7 @@ it("饮食和活动限制同时约束第36页与按月查询，保留例外及�
   for (const scope of ["report", "wellness"] as const) {
     const context = { ...ctx, plan, report: scope === "report" ? report : per };
     const facts = factsFor(
-      { ...request, reference: { page: 36 }, scope },
+      { ...request, reference: { page: 37 }, scope },
       context,
       true
     );
@@ -572,7 +572,7 @@ it("饮食和活动限制同时约束第36页与按月查询，保留例外及�
     }
   }
   const actual = factsFor(
-    { ...request, scope: "wellness", reference: { page: 12 } },
+    { ...request, scope: "wellness", reference: { page: 13 } },
     { ...ctx, plan, report: per },
     true
   );
@@ -581,8 +581,8 @@ it("饮食和活动限制同时约束第36页与按月查询，保留例外及�
     /蔬菜|完整水果/
   );
 });
-it("过期后原书第36页不再取用问卷，保留例外、求助和原有出处", () => {
-  const q = { ...request, reference: { page: 36 } };
+it("过期后原书第37页不再取用问卷，保留例外、求助和原有出处", () => {
+  const q = { ...request, reference: { page: 37 } };
   const rows = factsFor(q, ctx, true);
   expect(rows).toHaveLength(report.reference.prevention.topics.length);
   for (const key of ["diet", "activity", "foodSafety"]) {
@@ -650,19 +650,19 @@ it("书页引用题名与选定页一致，封面、总览、做功与收支不�
       .map(f => f.text)
       .join("")
   ).toContain("730");
-  expect(byPage(4).some(f => f.sources[0].id.startsWith("line-"))).toBe(false);
+  expect(byPage(5).some(f => f.sources[0].id.startsWith("line-"))).toBe(false);
   for (const y of report.years) {
-    const annual = byPage(9).find(f => f.sources[0].id === "year-" + y.year)!;
+    const annual = byPage(10).find(f => f.sources[0].id === "year-" + y.year)!;
     expect(annual.text).not.toMatch(/护根印|帮谁|不计总分/);
     expect(annual.text).toContain(interfaceText(y.home.label));
-    const row = byPage(6).find(f => f.sources[0].id === "year-" + y.year)!;
+    const row = byPage(7).find(f => f.sources[0].id === "year-" + y.year)!;
     expect(row.text).toContain(interfaceText(y.money.label));
     expect(row.text).toContain(interfaceText(y.work.label));
     expect(row.text).not.toBe(
-      byPage(10).find(f => f.sources[0].id === "year-" + y.year)!.text
+      byPage(11).find(f => f.sources[0].id === "year-" + y.year)!.text
     );
   }
-  for (const page of [6, 8]) {
+  for (const page of [7, 9]) {
     for (const line of report.analysis.careerLines) {
       const row = byPage(page).find(
         f => f.sources[0].id === "line-" + line.id
@@ -671,14 +671,14 @@ it("书页引用题名与选定页一致，封面、总览、做功与收支不�
         interfaceText(
           line.title +
             "：" +
-            (page === 6 ? firstPayment(line) + settlement(line) : line.plan)
+            (page === 7 ? firstPayment(line) + settlement(line) : line.plan)
         )
       );
     }
   }
-  for (let page = 1; page <= 37; page++)
+  for (let page = 1; page <= 38; page++)
     for (const why of [false, true]) {
-      for (const scope of (page >= 12 && page <= 36
+      for (const scope of (page >= 13 && page <= 37
         ? ["report", "wellness"]
         : ["report"]) as ChatRequest["scope"][]) {
         const facts = factsFor(
@@ -698,28 +698,28 @@ it("五年与二十四节月从选择器、书页和阅读轴提问时对应同�
   const view = interactiveView(report);
   const read = (reference: ChatRequest["reference"]) =>
     factsFor({ ...request, reference }, ctx, false);
-  const byMonth = read({ page: 11 });
+  const byMonth = read({ page: 12 });
   for (const y of report.years) {
     const direct = read({ year: y.year });
     const onAxis = read(selectReportAxis(view, "year", y.year).reference);
     expect(onAxis.map(f => f.text)).toEqual(direct.map(f => f.text));
-    expect(onAxis[0].sources[0].title).toContain("第10页");
+    expect(onAxis[0].sources[0].title).toContain("第11页");
     expect(onAxis[0].sources[0].id).toBe("year-" + y.year);
   }
   for (const [i, m] of Array.from(report.months.entries())) {
     const direct = read({ month: m.id });
     const onAxis = read(selectReportAxis(view, "month", m.id).reference);
-    const byPage = read({ page: 12 + i });
+    const byPage = read({ page: 13 + i });
     expect(onAxis).toEqual(byPage);
     expect(byPage.map(f => f.text)).toEqual(direct.map(f => f.text));
     expect(byMonth[i].text).toContain(m.id);
     expect(byMonth[i].text).toContain(interfaceText(m.money.label));
-    expect(byMonth[i].sources[0].title).toContain("第11页");
+    expect(byMonth[i].sources[0].title).toContain("第12页");
     expect(byPage[0].sources[0].title).toContain(interfaceText(m.tag));
     for (const day of [m.days[0], m.days.at(-1)!]) {
       const named = read(selectReportAxis(view, "day", day.date).reference);
       expect(named[0].sources[0].id).toBe("day-" + day.date);
-      expect(named[0].sources[0].title).toContain("第" + (12 + i) + "页");
+      expect(named[0].sources[0].title).toContain("第" + (13 + i) + "页");
       expect(named[1].sources[0].id).toBe("m-" + m.id);
     }
   }
@@ -749,7 +749,7 @@ it("做功引用保留官印到日干的完整路径", () => {
     libraries()
   );
   const rows = factsFor(
-    { ...request, reference: { page: 4 } },
+    { ...request, reference: { page: 5 } },
     { ...ctx, report: d },
     false
   );
@@ -796,7 +796,7 @@ it("仅对已采用的周调整收起冲突答复，日期前后仍可查原菜�
     { date: w.start },
     { date: w.end },
     { month: "2027-02" },
-    { page: 14 },
+    { page: 15 },
     { year: 2027 },
     {},
   ]) {
@@ -809,7 +809,7 @@ it("仅对已采用的周调整收起冲突答复，日期前后仍可查原菜�
   }
   for (const scope of ["wellness", "report"] as const)
     expect(
-      ask({ page: 36 }, scope)
+      ask({ page: 37 }, scope)
         .map(t => t.text)
         .join("")
     ).not.toMatch(/快走|肌力|完整水果/);
@@ -844,4 +844,23 @@ it("逐日展示宜做和留意，同分可以对应不同情境", () => {
         )
     )
   ).toBe(true);
+});
+
+it("旧册无格局专页，仍按原目录提问", () => {
+  const legacy = { ...report, legacyPages: true };
+  const pages = bookSequence(legacy);
+  expect(pages[3]).toBe("working-map");
+  expect(pages.slice(35, 37)).toEqual(["medical", "alerts"]);
+  expect(interactiveView(legacy).pages?.months[report.months[0].id]).toBe(12);
+  expect(
+    factsFor(
+      { ...request, reference: { page: 2 } },
+      { ...ctx, report: legacy },
+      false
+    ).some(f => f.text.includes("第36页看日常调养"))
+  ).toBe(true);
+  expect(
+    factsFor({ ...request, reference: { page: 4 } }, ctx, false)[0].sources[0]
+      .id
+  ).toBe("pattern");
 });

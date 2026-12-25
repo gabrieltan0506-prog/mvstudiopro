@@ -6,7 +6,9 @@ import { workspace } from "./workspace";
 import { issuer } from "./issue";
 import { root, type Vault, type Stored } from "./vault";
 import { type Credits, type Member } from "./access";
-import { type Purchase } from "../../../shared/fullReportOrder";
+import { renderBook } from "./book";
+import { factsFor } from "./chatFacts";
+import { purchaseSchema, type Purchase } from "../../../shared/fullReportOrder";
 import { reportRouter } from "../../routers/fullReport";
 import type { TrpcContext } from "../../_core/context";
 const member: Member = { id: 12, owner: false, privileged: false };
@@ -452,7 +454,9 @@ async function bookFixture() {
         version: d.version,
         cacheKey: "test-only",
         report: { pages: [], missing: [], imgs: [] },
-        pdf: Buffer.from("%PDF-test-" + "x".repeat(1100)),
+        pdf: Buffer.from(
+          "%PDF-test-/Dest /working-map /Dest /pattern " + "x".repeat(1100)
+        ),
       };
     }),
   });
@@ -475,7 +479,7 @@ it("原书问答隔离旧问卷和过期饮食上下文，原答仍可查阅", a
   const req = {
     ...question(),
     scope: "report" as const,
-    reference: { page: 36 },
+    reference: { page: 37 },
   };
   const follow = () => app.chat(id, { ...req, requestId: randomUUID() });
   x.ask.mockResolvedValue({
@@ -605,3 +609,183 @@ it("单购可自选命盘日程，不解锁命书；改问卷保留情境，清�
   expect(await snapshot()).not.toHaveProperty("schedule");
   expect(x.billing.charge).toHaveBeenCalledTimes(1);
 });
+
+type BookPurchase = Extract<Purchase, { product: "book" }>;
+function firstOrder(meal?: BookPurchase["meal"]): BookPurchase {
+  return {
+    requestId: randomUUID(),
+    confirm: true,
+    confirmedPoints: 500,
+    product: "book",
+    edition: "ordinary",
+    profile: {
+      gender: "female",
+      bornInMainlandChina: true,
+      birth: { year: 1991, month: 8, day: 19, hour: 10, minute: 0 },
+    },
+    ...(meal ? { meal } : {}),
+  };
+}
+function mealFixture() {
+  const x = fixture();
+  const printed: string[] = [];
+  const dep = {
+    ...x.dep,
+    prepare: issuer(x.dep.vault, async (reader, input, lib, options) => {
+      // 真正运行排印模板；此处仅替代浏览器输出字节，另用实际 PDF 检查版面。
+      const result = renderBook(reader, input, lib, options);
+      printed.push(result.html);
+      return {
+        ...result,
+        report: { pages: [], missing: [], imgs: [] },
+        pdf: Buffer.from(
+          "%PDF-test-/Dest /working-map /Dest /pattern " + "y".repeat(1100)
+        ),
+      };
+    }),
+  };
+  const app = reportRouter(dep).createCaller({
+    user: { id: member.id, role: "user", openId: "test-reading" },
+  } as TrpcContext);
+  const stored = async () =>
+    (await dep.vault.read(root(member.id) + "account.json"))!.bytes.toString();
+  return { x, printed, dep, app, stored };
+}
+it("仅首购命书接受饮食子集，兼容原请求及跳过，不放宽其他字段", () => {
+  const o = firstOrder();
+  expect(purchaseSchema.parse(o)).toEqual(o);
+  const skipped = firstOrder({ restrictFood: "skip" });
+  expect(purchaseSchema.parse(skipped)).toEqual(skipped);
+  for (const meal of [
+    { goal: "sleep" },
+    { appointments: [] },
+    { subjectId: "test-other" },
+    { menuStyle: "invalid" },
+    { restrictFood: false },
+    { supplement: "甲".repeat(2001) },
+  ]) {
+    expect(purchaseSchema.safeParse({ ...o, meal }).success).toBe(false);
+  }
+  expect(
+    purchaseSchema.safeParse({ ...order(), meal: { restrictFood: "yes" } })
+      .success
+  ).toBe(false);
+});
+it("普通入口首购的偏好进入原书、问答、阅读页与周计划，同单同节月均不再印或扣费", async () => {
+  const { app, x, printed, stored } = mealFixture();
+  const o = firstOrder({
+    restrictFood: "no",
+    menuStyle: "steam",
+    supplement: "口味：清淡，喜爱食材：鱼，喜爱汤品：粤式汤",
+  });
+  const item = await app.purchase(o);
+  const { id } = item;
+  expect(await app.purchase(o)).toEqual(item);
+  expect(await app.purchase(firstOrder({ restrictFood: "yes" }))).toEqual(item);
+  await expect(
+    app.purchase({ ...o, meal: { restrictFood: "yes" } })
+  ).rejects.toThrow(/订单内容已改变/);
+  expect(printed).toHaveLength(1);
+  expect(x.billing.charge).toHaveBeenCalledTimes(1);
+  const state = await app.read({ id });
+  expect(state.plan!.answers).toEqual({
+    restrictFood: "no",
+    menuStyle: "steam",
+  });
+  expect(state.plan!.hasSupplement).toBe(true);
+  const dish = state.plan!.guides![0].meal!.dish;
+  expect(dish).toContain("鱼");
+  expect(printed[0]).toContain(dish);
+  expect(state.view!.wellness.some(t => t.menu?.dish === dish)).toBe(true);
+  expect(JSON.stringify(state) + printed[0]).not.toContain(o.meal!.supplement!);
+  expect((await stored()).split(o.meal!.supplement!)).toHaveLength(2);
+  const request = {
+    ...question(),
+    scope: "report" as const,
+    reference: { page: 37 },
+    question: "第一月的菜汤怎么选？",
+  };
+  x.ask.mockResolvedValueOnce(answer);
+  await app.chat({ id, request });
+  const c = x.ask.mock.calls[0][1];
+  expect(c.report?.months[0].start).toEqual(item.start);
+  expect(c.report?.taste?.fish).toBe(true);
+  const facts = factsFor(request, c, false);
+  expect(facts.find(f => f.sources[0].id === "personal-menu")?.text).toContain(
+    dish
+  );
+  expect(JSON.stringify(facts)).not.toContain(o.meal!.supplement!);
+}, 45000);
+it.each(["personal", "commission"] as const)(
+  "站长 %s 首购忌口先于偏好，清除只改问卷，原件可重读",
+  async edition => {
+    const { dep, x, printed, stored } = mealFixture();
+    const app = workspace({ ...member, owner: true, privileged: true }, dep);
+    const input = {
+      ...firstOrder({
+        restrictFood: "yes",
+        supplement: "喜爱食材：鱼，私密标记QZ",
+      }),
+      edition,
+      confirmedPoints: 0,
+    };
+    const item = await app.purchase(input);
+    const { id } = item;
+    expect(item.language).toBe("zh-Hant");
+    const before = await app.read(id);
+    expect(before.plan!.guides!.every(g => !g.meal)).toBe(true);
+    expect(before.view!.wellness.every(t => !t.menu)).toBe(true);
+    expect(printed[0]).not.toContain('class="bc-dish"');
+    expect(printed[0] + JSON.stringify(before)).not.toContain("私密标记QZ");
+    const original = await app.download(id);
+    x.ask.mockResolvedValueOnce(answer);
+    const request = {
+      ...question(),
+      confirmedPoints: 0,
+      scope: "report" as const,
+      reference: { page: 37 },
+      question: "第一月的菜汤怎么选？",
+    };
+    await app.chat(id, request);
+    const facts = factsFor(request, x.ask.mock.calls[0][1], false);
+    expect(facts.some(f => f.sources[0].id === "personal-menu")).toBe(false);
+    await app.week(id, { type: "clear", revision: 0, week: 1 });
+    expect(await stored()).not.toContain("私密标记QZ");
+    expect((await app.read(id)).plan?.hasSupplement).toBe(false);
+    expect(await app.download(id)).toEqual(original);
+    expect(printed).toHaveLength(1);
+    expect(x.billing.charge).not.toHaveBeenCalled();
+  },
+  45000
+);
+
+it("断线恢复只用原单饮食限制，改答、跳过和另开请求均不能覆盖或重扣", async () => {
+  const { x, printed, app, stored } = mealFixture();
+  const original = firstOrder({
+    restrictFood: "yes",
+    supplement: "口味：清淡\n喜爱食材：鱼",
+  });
+  const id = original.requestId;
+  x.fail("charged");
+  await expect(app.purchase(original)).rejects.toThrow();
+  expect((await app.library()).pending?.id).toBe(id);
+  await expect(
+    app.purchase({ ...original, meal: { restrictFood: "skip" } })
+  ).rejects.toThrow("订单内容已改变");
+  const changed = firstOrder({
+    restrictFood: "no",
+    supplement: "喜爱食材：牛肉",
+  });
+  await expect(app.purchase(changed)).rejects.toThrow("有订单待核对");
+  x.advance(121000);
+  const item = await app.resume({ id });
+  expect(await app.purchase(original)).toEqual(item);
+  expect(await app.purchase(changed)).toEqual(item);
+  const state = await app.read({ id });
+  expect(state.plan?.answers.restrictFood).toBe("yes");
+  expect(state.view?.wellness.some(t => t.menu)).toBe(false);
+  expect(await stored()).not.toContain("喜爱食材：牛肉");
+  expect(printed).toHaveLength(1);
+  expect(printed[0]).not.toContain('class="bc-dish"');
+  expect(x.billing.charge).toHaveBeenCalledTimes(1);
+}, 90000);

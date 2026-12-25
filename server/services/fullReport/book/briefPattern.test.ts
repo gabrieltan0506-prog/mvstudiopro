@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { natalOf } from "../engine/structure";
+import { annualPeriodsOf, buildCalendar } from "../engine/calendar";
+import { language } from "../dossier";
+import { pattern, patternSummary } from "./briefPattern";
+
+const annualPeriods = annualPeriodsOf(
+  buildCalendar(
+    {
+      startMonth: "2028-12",
+      luck: [{ start: "2024-05-05", pillar: "庚戌" }],
+    },
+    "basic"
+  )
+);
+const chart = (source: string) => ({
+  analysis: natalOf(source.split(" ")).details,
+  annualPeriods,
+});
+const plain = (s: string) => s.replace(/<[^>]*>/g, "");
+describe("格局主兼分列，取官沿用原局引擎", () => {
+  it("同一格名可來自不同月令，合官獨立列為取官法", () => {
+    const a = chart("丁酉 丙午 丁巳 壬寅");
+    const b = chart("壬申 乙巳 丁亥 戊申");
+    expect(patternSummary(a)).toContain("建祿用官為主。丁壬相合");
+    expect(patternSummary(a)).not.toContain("傷官生財");
+    expect(patternSummary(b)).toContain(
+      "建祿用官為主，兼傷官生財。丁壬相合，官來合身。"
+    );
+    const page = plain(pattern(b));
+    expect(page).toContain("取官法　官來合身");
+    expect(page).not.toMatch(/兼格.{0,5}官來合身|合官格|兼格二/);
+    expect(page).toContain("月干乙是偏印，虛透");
+    expect(page).toContain("2029-05-05 起　看戌");
+    expect(page).toContain("戌為燥土火庫");
+    expect(page).toContain("庚來合乙");
+    for (const name of ["李知府", "金狀元", "梁丞相"])
+      expect(page).toContain(name);
+    expect(language("zh-Hans")(page)).toContain("建禄用官为主，兼伤官生财");
+  });
+  it("正官格、食神格與印有根者不套用虛透和合官", () => {
+    const seal = patternSummary(chart("乙卯 丁亥 丁未 庚戌"));
+    expect(seal).toContain("正官格為主");
+    expect(seal).toContain("在地支有根");
+    expect(seal).not.toMatch(/虛透|合身/);
+    expect(patternSummary(chart("丁未 癸卯 癸亥 癸丑"))).toContain(
+      "食神格為主，兼食神生財"
+    );
+  });
+  it("官殺並透時不套用祿劫用官", () => {
+    const text = patternSummary(chart("癸酉 丁巳 丁亥 壬寅"));
+    expect(text).not.toContain("建祿用官");
+    expect(text).toContain("官殺並透");
+  });
+});

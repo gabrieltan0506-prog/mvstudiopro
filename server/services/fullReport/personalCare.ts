@@ -16,9 +16,11 @@ export function screening(age?: number) {
   const colon =
     age >= 45 && age <= 75
       ? "若無症狀且屬一般風險，找出上次大腸癌篩查的方式與日期；未做過可向醫師詢問糞便檢測或腸鏡。"
-      : age > 75
-        ? "是否繼續篩查取決於過往檢查與健康狀況，請與醫師個別商議。"
-        : "若直系親屬有大腸癌病史，記下親屬確診年齡，請醫師評估篩查時點。";
+      : age > 85
+        ? "一般風險且沒有症狀時，不再例行篩查大腸癌。若有血便或排便習慣改變，應及時就醫。"
+        : age > 75
+          ? "是否繼續篩查取決於過往檢查與健康狀況，請與醫師個別商議。"
+          : "若直系親屬有大腸癌病史，記下親屬確診年齡，請醫師評估篩查時點。";
   return [pressure, colon];
 }
 export const consultation = "奇門遁甲佈局：催官、催財、健康相關佈局另詢。";
@@ -26,7 +28,7 @@ export function careNotes(d: Report) {
   const [a, b] = d.years;
   const terms = d.months[0].terms;
   const dishes = terms.map(t =>
-    seasonKitchen(t.plan.name, 0, d.kitchen, d.menuStyle)
+    seasonKitchen(t.plan.name, 0, d.kitchen, d.menuStyle, d.taste)
   );
   const phase = d.annualPeriods.find(p => p.phases.length > 1)?.phases[1];
   const month = d.analysis.cards[1].pillar[1],
@@ -46,7 +48,10 @@ export function careNotes(d: Report) {
       occasion,
     food:
       terms.map((t, i) => t.plan.name + "做" + dishes[i].dish).join("，") +
-      "。詳見第12頁的一人份用量、做法與替換。",
+      "。",
+    reasons: terms
+      .map((t, i) => t.plan.name + "　" + dishes[i].reason)
+      .join(" "),
     clothes: terms[0].plan.name + "：" + dishes[0].clothing,
     change: [a, b].map(y => [String(y.year), y.remedy]),
   };

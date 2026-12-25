@@ -221,3 +221,42 @@
     padding: 7px;
   }
 }
+.rd-meal {
+  min-width: 0;
+  border: 0;
+  border-block: 1px solid var(--rd-line);
+  padding: 1rem 0;
+  margin: 0;
+}
+.rd-meal .mp-group > legend {
+  color: #f1d9af;
+  font-size: 1.1rem;
+}
+.rd-meal small {
+  color: var(--rd-muted);
+  font-size: 0.85rem;
+}
+.rd-meal .mp-options label {
+  border: 1px solid var(--rd-line);
+  border-radius: 8px;
+  padding-inline: 0.45rem;
+  cursor: pointer;
+}
+.rd-meal .mp-options label:has(input:checked) {
+  border-color: #f1d9af;
+  background: #47362a;
+}
+.rd-meal .mp-options input[type="checkbox"] {
+  accent-color: #f1d9af;
+}
+.rd-meal :is(input, select):focus-visible {
+  outline: 3px solid #61b8ca;
+  outline-offset: 2px;
+}
+.rd-meal-confirm {
+  overflow-wrap: anywhere;
+  color: #f1d9af;
+}
+.rd-meal-confirm span {
+  display: block;
+}

@@ -1,3 +1,5 @@
+import { relationshipAdvice } from "../engine/relationshipAdvice";
+import { pattern, patternCss } from "./briefPattern";
 import { settlement, firstPayment, annualDecision } from "../readingNotes";
 import { bookLimits } from "./limits";
 import { checkOrder } from "./sequence";
@@ -121,13 +123,15 @@ const phaseRows = (d: Report) => {
 function overview(d: Report, v?: CoverVerse) {
   const months = d.months;
   const links = [
-    ["natal", "03", "四柱與做功", "家內、家外與財路"],
-    ["guard-map", "05", "源頭與護衛", "出處、根與承載"],
-    ["annual", "09", "五年大運流年", "交運分段與逐年重點"],
-    ["months", "11", "兩年逐月", "點選月份查安排與化解"],
-    ["m-" + months[0].id, "12", "每日總分與重點日", "個性化養生、穿衣及菜湯"],
-    ["medical", "36", "個人調養與化解", "飲食、預防、佩戴與擺放"],
-    ["alerts", "37", "重大提醒", "佩戴、擺放與撤收日期"],
+    ["natal", "03", "四柱與大運", "藏干、分量與換運日期"],
+    ["pattern", "04", "格局與取用", "主格、財官與承載"],
+    ["working-map", "05", "原局做功", "從家外到家內的財路"],
+    ["guard-map", "06", "源頭與護衛", "出處、根與承載"],
+    ["annual", "10", "五年大運流年", "交運分段與逐年重點"],
+    ["months", "12", "兩年逐月", "點選月份查安排與化解"],
+    ["m-" + months[0].id, "13", "每日總分與重點日", "個性化養生、穿衣及菜湯"],
+    ["medical", "37", "個人調養與化解", "飲食、預防、佩戴與擺放"],
+    ["alerts", "38", "重大提醒", "佩戴、擺放與撤收日期"],
   ];
   return page(
     "index",
@@ -171,7 +175,7 @@ function overview(d: Report, v?: CoverVerse) {
       block("逐月", scopeLabel(d) + "。按交節換月，分數只列到這一天。") +
       block(
         "總分",
-        "50 為中點，偏低留餘地，偏高可排重點。框線標示有具體提醒的日子。分數不代表成功率、收益或健康風險。"
+        "50 為中點，偏低留餘地，偏高可排重點。框線標示有具體提醒的日子。"
       ) +
       note(
         "重點日看具體情況。當天若要交件、收款或出門，再按旁邊的提醒核對。已有預約照原定時間，毋須按分數改期。"
@@ -364,7 +368,7 @@ function analysis(d: Report) {
     ),
   ];
 }
-function annual(d: Report) {
+function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
   const decisions = d.annualPeriods
     .map((period, i) => {
       const y = d.years[i];
@@ -401,7 +405,7 @@ function annual(d: Report) {
         '<div class="br-annual">' +
         row("30mm 1fr", [
           "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
-          prose(y.summary),
+          prose(y.summary + relationshipAdvice(y)),
         ]) +
         row("30mm 1fr", ["年度提醒", prose(y.remedy)]) +
         "</div>"
@@ -446,18 +450,46 @@ function annual(d: Report) {
       "annual-actions",
       "Ⅲ",
       "五個流年　·　每年先做什麼",
-      label("逐年行動", "佩戴與擺放屬民俗，視環境及個人意願決定") + years
+      label("逐年行動", "先看當年要辦的事，再按日期換佩飾") + years
     ),
     page(
       "months",
       "Ⅲ",
       "兩年逐月　·　工作與收支",
       '<div class="br-key"><span class="br-l0">先解牽制</span><span class="br-l1">核對條件</span><span class="br-l2">可談落實</span></div>' +
-        label("從左往右讀", "點色格進入該月。年、月均按交節起日標記。") +
+        label(
+          "從左往右讀",
+          "點色格進入該月。首月從起算日讀起，之後按交節換月。"
+        ) +
         heat +
-        note(
-          "顏色表示傳統判讀下的辦事次序，沒有用歷史資料驗證預測力。款項以實收為準，交易風險另行評估。"
-        )
+        note("工作可推進、收支仍要核對的月份，先談清付款日期，再排交付。") +
+        (limits.suppressed
+          ? ""
+          : label("節氣菜湯", "《素問》五色五味　·　《滴天髓》寒暖燥濕") +
+            block(
+              "選材",
+              "青木、赤火、黃土、白金、黑水。每道菜依當月取象配色，寒暖看時節，火候看食材。"
+            ) +
+            block(
+              "調味",
+              d.taste?.taste
+                ? "依你偏好的" +
+                    d.taste.taste +
+                    "口味，" +
+                    (d.taste.foods
+                      ? "按每道菜的分量調味，湯底先嘗原味再決定是否添鹽。"
+                      : d.taste.cantonese
+                        ? d.taste.beef &&
+                          d.taste.fish &&
+                          d.taste.mushroom &&
+                          d.menuStyle !== "plant" &&
+                          d.menuStyle !== "quick" &&
+                          d.taste.taste === "清淡"
+                          ? "魚片和牛肉輪換，香菇提鮮。粵式湯以清滾為主，秋涼時用牛腱慢煲。"
+                          : "粵式滾湯先煮出菜底的清甜，最後才調味。"
+                        : "調味先放一半，嘗過再調。")
+                : "每份調味擇一。愛清鮮可省辛香料，喜酸可起鍋加米醋 3 毫升，喜辛可下鍋前加薑絲 3 克。"
+            ))
     ),
   ];
 }
@@ -465,6 +497,7 @@ function reminders(d: Report, x: Extras) {
   const special = x.custom;
   const changes = special
     ? x.changes
+        .filter(c => c.date >= d.months[0].start)
         .map(c => {
           const m = d.months.find(
             t => t.start <= c.date && c.date < t.endExclusive
@@ -489,7 +522,7 @@ function reminders(d: Report, x: Extras) {
         )
         .join("");
   const timing = special
-    ? label("放置與撤收", "傳統習俗，依實際環境安全決定") +
+    ? label("放置與撤收", "按房間核對方位與物件") +
       special.rooms
         .map(r => row("28mm 1fr", [e(r.name), prose(r.west + "　" + r.note)]))
         .join("")
@@ -522,7 +555,7 @@ function reminders(d: Report, x: Extras) {
             "另有 " + appointments.length + " 項已約日程，依本人預約單核對。"
           )
         : "") +
-      note("醫療日程不按總分調整。傳統佩戴與擺放不涉及治療，也不保證收益。") +
+      note("已約的門診與檢查，照原定日期前往。") +
       "</div>"
   );
 }
@@ -551,10 +584,11 @@ export function compactPages(
   const pages = [
     overview(d, v),
     natal,
+    page("pattern", "Ⅱ", "格局　·　取用與承載", pattern(d)),
     workingMap(d, v?.working),
     guardMap(d),
     ...details,
-    ...annual(d),
+    ...annual(d, limits),
     ...briefCalendar(d, v?.working?.routines, limits, v?.working?.triggers),
     ...briefHealth(d, limits),
     reminders(d, x),
@@ -576,6 +610,7 @@ export function compactPages(
   return pages;
 }
 export const compactStyle =
+  patternCss +
   workingStyle +
   guardStyle +
   briefCalendarStyle +

@@ -126,11 +126,17 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       };
     }
     const input = profile(order, start);
-    const report = reportFor(member, {
-      input,
-      id: subjectId,
-      edition: order.edition,
-    });
+    // 同一份订购偏好只存入原有私密问卷，原命盘、订单摘要及 PDF 地址不另存原文。
+    const answers = order.meal ? { subjectId, values: order.meal } : undefined;
+    const report = reportFor(
+      member,
+      {
+        input,
+        id: subjectId,
+        edition: order.edition,
+      },
+      order.meal
+    );
     const view = interactiveView(report);
     if (view.months.length !== 24 || view.years.length !== 5)
       throw new ReadingError("命书资料不全，未扣积分。");
@@ -139,11 +145,16 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       start,
       endExclusive,
       lib,
+      answers,
       months: report.months,
       kitchen: report.kitchen,
     });
     const options = bookOptions(member, subjectId, order.edition);
-    const out = await print({ role: "user", subjectId }, input, lib, options);
+    const out = await print({ role: "user", subjectId }, input, lib, {
+      ...options,
+      issueDay: start,
+      answers,
+    });
     if (
       !checkOrder(report, out.order) ||
       Buffer.from(out.pdf.subarray(0, 5)).toString() !== "%PDF-" ||

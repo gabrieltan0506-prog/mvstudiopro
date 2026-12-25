@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { weeklyAnswers } from "./fullReportWeekly";
 import { baziDiagnosisInputObjectSchema } from "./baziDiagnosis";
 
 export const readingDeniedMessage = "找不到这份记录，或当前账号没有查看权限。";
@@ -30,6 +31,9 @@ export const purchaseSchema = z.discriminatedUnion("product", [
     product: z.literal("book"),
     profile: reportProfile,
     edition: z.enum(["ordinary", "personal", "commission"]),
+    meal: weeklyAnswers
+      .pick({ menuStyle: true, restrictFood: true, supplement: true })
+      .optional(),
   }),
   z.strictObject({
     ...confirmation,

@@ -6,10 +6,15 @@ import {
   type WeeklyAnswers,
   type PublicWeeklyPlan,
 } from "@shared/fullReportWeekly";
+import {
+  MealPreferences,
+  type MealDraft,
+  mealAnswers,
+  mealError,
+} from "./MealPreferences";
 import type { WeeklySend } from "./WeeklyPlan";
 
 const questions = {
-  restrictFood: "有食物过敏或医嘱忌口吗？选是将隐藏菜谱",
   nightShift: "需要轮班吗？",
   away: "经常在外用餐吗？",
   limitedActivity: "活动有医嘱限制吗？",
@@ -22,13 +27,17 @@ export function WeeklyQuestions({
   plan: PublicWeeklyPlan;
   send: WeeklySend;
 }) {
-  const [values, setValues] = useState<WeeklyAnswers>(plan.answers);
+  const { menuStyle, restrictFood, ...other } = plan.answers;
+  const [values, setValues] = useState<WeeklyAnswers>(other);
+  const [meal, setMeal] = useState<MealDraft>({ menuStyle, restrictFood });
+  const [replaceNote, setReplaceNote] = useState(false);
+  const replacing = plan.hasSupplement && !!meal.note?.trim();
   const [review, setReview] = useState<"save" | "clear" | null>(null);
   const [removeNote, setRemoveNote] = useState(false);
   const [date, setDate] = useState("");
   const [kind, setKind] = useState<keyof typeof appointments>("visit");
   const [issue, setIssue] = useState("");
-  const note = healthNotice(healthAlert(values.supplement ?? ""));
+  const note = healthNotice(healthAlert(meal.note ?? ""));
   function patch(change: WeeklyAnswers) {
     setValues({ ...values, ...change });
     setReview(null);
@@ -52,25 +61,30 @@ export function WeeklyQuestions({
         <strong>按需要选填</strong>
         　留空时按时节安排。回答用于个人方案，补充内容不会原样发送给 AI。
       </p>
-      <div className="wp-fields">
-        <label>
-          菜品偏好
-          <select
-            value={values.menuStyle ?? ""}
-            onChange={e =>
-              patch({
-                menuStyle: (e.target.value ||
-                  undefined) as WeeklyAnswers["menuStyle"],
-              })
-            }
-          >
-            <option value="">按岁运和节气搭配食材与衣色</option>
-            <option value="quick">少步骤，方便做</option>
-            <option value="steam">偏爱蒸煮焖炖</option>
-            <option value="plant">偏好无蛋菜式（非过敏筛查）</option>
-            <option value="seasonal">只按时令</option>
-          </select>
+      <MealPreferences
+        draft={meal}
+        onChange={next => {
+          setMeal(next);
+          setReplaceNote(false);
+          patch({});
+        }}
+        hasSupplement={plan.hasSupplement}
+        removeNote={removeNote}
+      />
+      {replacing && !removeNote && (
+        <label className="wp-check">
+          <input
+            type="checkbox"
+            checked={replaceNote}
+            onChange={e => {
+              setReplaceNote(e.target.checked);
+              patch({});
+            }}
+          />
+          我已重填需要保留的内容，同意以本次填写替换原有全部补充
         </label>
+      )}
+      <div className="wp-fields">
         <label>
           优先改善
           <select
@@ -121,21 +135,6 @@ export function WeeklyQuestions({
             </select>
           </label>
         ))}
-        <label>
-          方便的时段
-          <textarea
-            value={values.supplement ?? ""}
-            disabled={removeNote}
-            onChange={e => patch({ supplement: e.target.value })}
-            placeholder={
-              plan.hasSupplement
-                ? "留空保留已有补充，输入新内容可替换"
-                : "例如，我只方便午休"
-            }
-            rows={2}
-            maxLength={2000}
-          />
-        </label>
       </div>
       {plan.hasSupplement && (
         <label className="wp-check">
@@ -144,10 +143,11 @@ export function WeeklyQuestions({
             checked={removeNote}
             onChange={e => {
               setRemoveNote(e.target.checked);
-              patch({ supplement: undefined });
+              setReplaceNote(false);
+              patch({});
             }}
           />
-          删除已保存的时段补充
+          删除已保存的全部补充（含口味、菜系、食材、汤品和时段）
         </label>
       )}
       {note ? (
@@ -217,7 +217,7 @@ export function WeeklyQuestions({
               ? "将清除本单的问卷、日程、回访、调整和全部问答记录，恢复全年默认安排。"
               : "将用当前回答替换原有问卷和日程，重新安排全年各周并清除原有调整记录。"}
             {review === "save" && removeNote
-              ? "已保存的时段补充也会删除。"
+              ? "已保存的全部补充也会删除。"
               : ""}
             请确认后继续。
           </p>
@@ -233,9 +233,8 @@ export function WeeklyQuestions({
                         type: "preferences",
                         values: {
                           ...values,
-                          supplement: removeNote
-                            ? ""
-                            : values.supplement?.trim() || undefined,
+                          ...mealAnswers(meal),
+                          ...(removeNote ? { supplement: "" } : {}),
                         },
                       }
                 )
@@ -256,6 +255,10 @@ export function WeeklyQuestions({
             onClick={() => {
               if (date)
                 return setIssue("日期尚未添加，请先添加预约或清空日期。");
+              if (!removeNote && mealError(meal))
+                return setIssue(mealError(meal));
+              if (!removeNote && replacing && !replaceNote)
+                return setIssue("请先确认是否替换全部补充，或清空新填的文字。");
               setReview("save");
             }}
           >

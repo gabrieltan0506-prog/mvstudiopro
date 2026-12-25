@@ -1,3 +1,4 @@
+import { elementTabs, elementStyle } from "./elementTabs";
 import { createHash } from "node:crypto";
 import { validBookId, type BookOrder } from "../language";
 import { bookLimits } from "./limits";
@@ -371,11 +372,48 @@ const style = `
 .fr .fr-lead{text-wrap:pretty}.fr .fr-card .fr-caption{text-wrap:balance}
 .cover2 .cv-meta{font-size:7.8pt}.cover2 .cv2-bot{height:33mm}.fr .fr-text{overflow-wrap:anywhere}
 `;
+export function fromIssueDay(d: Report, start: string): Report {
+  const m = d.months[0],
+    year = d.annualPeriods[0];
+  if (!m.days.some(day => day.date === start))
+    throw Error("出書日不在首個節月內");
+  if (start === m.start) return d;
+  const remaining = <T extends { start: string; endExclusive: string }>(
+    parts: T[]
+  ) =>
+    parts
+      .filter(p => p.endExclusive > start)
+      .map(p => (p.start < start ? { ...p, start } : p));
+  const current = {
+    ...m,
+    start,
+    phases: remaining(m.phases),
+    days: m.days.filter(t => t.date >= start),
+    attention: m.attention
+      .filter(a => a.end >= start)
+      .map(a => (a.start < start ? { ...a, start } : a)),
+    appointments: m.appointments?.filter(a => a.date >= start),
+    terms: m.terms.filter(
+      (_, i) => !m.terms[i + 1] || m.terms[i + 1].at.slice(0, 10) > start
+    ),
+  };
+  return {
+    ...d,
+    months: [current, ...d.months.slice(1)],
+    annualPeriods: [
+      { ...year, start, phases: remaining(year.phases) },
+      ...d.annualPeriods.slice(1),
+    ],
+  };
+}
+
 export function renderBook(
   reader: ReaderKey,
   input: ReportInput,
   lib: Libraries,
   opt: BookOrder & {
+    // 由出票时的北京时间确定，重读旧书不随系统时间移动。
+    issueDay?: string;
     edition?: Edition;
     answers?: unknown;
     privateBookOwner?: string;
@@ -384,7 +422,7 @@ export function renderBook(
 ) {
   const x = opt.edition;
   const { orderId, commission } = opt;
-  const d = createFullReport(
+  const full = createFullReport(
     reader,
     input,
     lib,
@@ -394,7 +432,12 @@ export function renderBook(
     opt.scope,
     { orderId, commission }
   );
-  const extra = annotations(input, d, d.explanations, x);
+  const extra = annotations(input, full, full.explanations, x);
+  // 校验和节气推算使用完整节月。只有新发的精简本按出书日截取。
+  const d =
+    opt.issueDay !== undefined && full.scope === "basic"
+      ? fromIssueDay(full, opt.issueDay)
+      : full;
   const opening = front(d, input, x?.cover);
   const assembleOrder = (pages: Page[]) => {
     const book = assemble(d, opening, pages);
@@ -536,6 +579,7 @@ function latin(css: string) {
 }
 function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
   const basic = d.scope === "basic";
+  const tabs = basic ? elementTabs(d, all) : undefined;
   const css =
     paper +
     printStyles +
@@ -551,11 +595,13 @@ function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
     '"><head><meta charset="UTF-8"><title>' +
     e(opening.title) +
     "</title><style>" +
-    (basic ? latin(css + compactStyle) : css) +
+    (basic ? latin(css + compactStyle + elementStyle) : css) +
     "</style></head><body>" +
     opening.front +
     all
-      .map((p, i) => pageHtml(p, i + (basic ? 2 : 3), d.locale, basic))
+      .map((p, i) =>
+        pageHtml(p, i + (basic ? 2 : 3), d.locale, basic, tabs?.(i))
+      )
       .join("") +
     "</body></html>";
   const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g)).map(m => m[1]);

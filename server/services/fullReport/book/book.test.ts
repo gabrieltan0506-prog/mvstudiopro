@@ -126,9 +126,13 @@ describe("預設圖表版的時間邊界", () => {
       });
       expect(book.html === admin.html).toBe(true);
       expect(book.version.scope).toBe("basic");
-      expect(book.order).toHaveLength(37);
-      expect(book.order.slice(3, 5)).toEqual(["working-map", "guard-map"]);
-      expect(book.order.slice(11, 35).every(id => id.startsWith("m-"))).toBe(
+      expect(book.order).toHaveLength(38);
+      expect(book.order.slice(3, 6)).toEqual([
+        "pattern",
+        "working-map",
+        "guard-map",
+      ]);
+      expect(book.order.slice(12, 36).every(id => id.startsWith("m-"))).toBe(
         true
       );
       expect(book.order.slice(-2)).toEqual(["medical", "alerts"]);
@@ -159,3 +163,62 @@ describe("預設圖表版的時間邊界", () => {
     }
   }, 20000);
 });
+it("普通读者与管理员都能按命盘跳转五行章节，目录和出书日起算一致", () => {
+  const input = record("rail-test", 21);
+  const settings = { issueDay: "2026-12-25" };
+  const one = renderBook(reader(input.subjectId, "user"), input, lib, settings);
+  const two = renderBook(
+    reader(input.subjectId, "admin"),
+    input,
+    lib,
+    settings
+  );
+  expect(one.html).toBe(two.html);
+  expect(one.html.match(/class="rail"/g)).toHaveLength(one.order.length - 1);
+  expect(one.html.match(/class="current"/g)).toHaveLength(one.order.length - 1);
+  expect(one.html).toContain('href="#m-2027-12"');
+  expect(one.html).not.toContain('data-date="2026-12-24"');
+  expect(one.html).toContain('data-date="2026-12-25"');
+  expect(
+    new Set(
+      Array.from(one.html.matchAll(/data-stage="([^"]+)"/g)).map(x =>
+        x[1].slice(-1)
+      )
+    ).size
+  ).toBe(5);
+  expect(one.html).toContain("轻重");
+}, 20000);
+it("学生编注绑定命主与节月，保留日分和重点日，不能用于另一读者", async () => {
+  const { createFullReport } = await import("../report");
+  const input = record("school-book", 21);
+  const who = reader(input.subjectId, "user");
+  const original = createFullReport(who, input, lib);
+  const reviewed = {
+    ...input,
+    editorial: {
+      ...input,
+      audience: "student" as const,
+      months: (await import("../engine")).buildReaderEngine(input).months,
+    },
+  };
+  const next = createFullReport(who, reviewed, lib);
+  const daily = (r: typeof next) =>
+    r.months.flatMap(m => m.days.map(d => [d.date, d.score]));
+  expect(daily(next)).toEqual(daily(original));
+  expect(next.months.map(m => m.attention.map(x => x.start))).toEqual(
+    original.months.map(m => m.attention.map(x => x.start))
+  );
+  expect(
+    next.months.flatMap(m => m.days.map(d => d.plan.action)).join("")
+  ).not.toMatch(/報價|客戶|稿酬|尾款/);
+  expect(() =>
+    createFullReport(
+      who,
+      {
+        ...reviewed,
+        editorial: { ...reviewed.editorial, subjectId: "wrong-owner" },
+      },
+      lib
+    )
+  ).toThrow();
+}, 20000);

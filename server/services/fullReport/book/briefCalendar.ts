@@ -1,3 +1,5 @@
+import { relationshipAdvice } from "../engine/relationshipAdvice";
+import { currentSolarMonth } from "../solarMonth";
 import { bookLimits, type BookLimits } from "./limits";
 import type { Report } from "../report";
 import { lastDay, swatch, practicalCheck } from "./month";
@@ -31,6 +33,7 @@ export function displayedEvents(m: Month) {
         .slice(0, 1);
 }
 function context(m: Month, reviewed?: string) {
+  const advice = relationshipAdvice(m);
   const events = displayedEvents(m);
   const trigger = events.length
     ? events
@@ -52,6 +55,7 @@ function context(m: Month, reviewed?: string) {
         ? reviewed + " " + trigger
         : (reviewed ?? trigger),
     ],
+    ...(advice ? [["輕重", advice]] : []),
     ["做法", m.action],
     ["化解", m.remedy],
   ]
@@ -132,7 +136,11 @@ function scoreStrip(m: Month) {
     })
     .join("");
   return (
-    '<div class="bc-trend"><div><small>月均</small> <b>' +
+    '<div class="bc-trend"><div><small>' +
+    (m.start > m.terms[0].at.slice(0, 10) || m.terms.length === 1
+      ? "期均"
+      : "月均") +
+    "</small> <b>" +
     mean +
     '</b></div><div class="bc-bars">' +
     columns +
@@ -143,13 +151,15 @@ function scoreStrip(m: Month) {
     "</b></div></div>"
   );
 }
-function panel(m: Month) {
+function panel(m: Month, first: boolean) {
   const start = Date.parse(m.start),
     shift = (new Date(start).getUTCDay() + 6) % 7;
   if (
     !/^\d{4}-\d{2}$/.test(m.id) ||
-    m.id !== m.start.slice(0, 7) ||
-    m.days.length < 29 ||
+    (first
+      ? currentSolarMonth(m.start) !== m.id
+      : m.id !== m.start.slice(0, 7)) ||
+    m.days.length < (first ? 1 : 29) ||
     m.days.length > 32 ||
     start + day * m.days.length !== Date.parse(m.endExclusive)
   )
@@ -231,7 +241,7 @@ function panel(m: Month) {
     cells +
     '</div><div class="bc-key">' +
     key +
-    '</div></div><div><div class="bc-heading">重點日<small>對應上方藍框日期</small></div><div class="bc-notes">' +
+    '</div></div><div><div class="bc-heading">重點日<small>對應上方紅框日期</small></div><div class="bc-notes">' +
     (notes || "本月沒有另列的重點日。") +
     review +
     "</div></div></div>" +
@@ -266,7 +276,13 @@ function meals(
     m.terms
       .map(t => {
         const p = t.plan,
-          k = seasonKitchen(p.name, i < 12 ? 0 : 1, d.kitchen, d.menuStyle);
+          k = seasonKitchen(
+            p.name,
+            i < 12 ? 0 : 1,
+            d.kitchen,
+            d.menuStyle,
+            d.taste
+          );
         // 保留當期作息，只有和選答衝突的安排改用已核對的班表。
         const adjust =
           (limited && /走|步|跑|活動|運動|鍛鍊|伸展|家務/.test(k.routine)) ||
@@ -283,9 +299,17 @@ function meals(
           "-" +
           t.longitude +
           '" class="bc-term"><div class="bc-season">' +
-          link("day-" + t.at.slice(0, 10), p.name) +
+          link(
+            "day-" +
+              (t.at.slice(0, 10) < m.start ? m.start : t.at.slice(0, 10)),
+            p.name
+          ) +
           "<span>" +
-          e(t.at.slice(0, 16).replace("T", "　")) +
+          e(
+            t.at.slice(0, 10) < m.start
+              ? m.start + " 起適用"
+              : t.at.slice(0, 16).replace("T", "　")
+          ) +
           "</span></div>" +
           entry("作息", adjust ? p.routine : k.routine) +
           entry("穿衣", k.clothing) +
@@ -296,6 +320,7 @@ function meals(
               '</div><div class="bc-ingredients">' +
               measure(k.ingredients) +
               "</div>" +
+              entry("選材", k.reason) +
               entry("做法", k.method) +
               entry(
                 /^\d+月\d+日起/.test(k.alternative) ? "換運" : "替換",
@@ -319,7 +344,13 @@ export function briefCalendar(
     months.length !== 24 ||
     months.some(
       (m, i) =>
-        m.terms.length !== 2 || (i && months[i - 1].endExclusive !== m.start)
+        (m.terms.length !== 2 &&
+          !(
+            i === 0 &&
+            m.terms.length === 1 &&
+            m.terms[0].at.slice(0, 10) <= m.start
+          )) ||
+        (i && months[i - 1].endExclusive !== m.start)
     ) ||
     new Set(months.map(m => m.id)).size !== 24
   )
@@ -334,11 +365,14 @@ export function briefCalendar(
       context(m, triggers?.[m.id]) +
       "</div>" +
       scoreStrip(m) +
-      panel(m) +
+      panel(m, i === 0) +
       meals(m, i, limits, d, custom?.[m.id], i ? undefined : d.note),
   }));
 }
 export const briefCalendarStyle = `
+.page.fr .br-month:has(>.br-row:nth-child(5)) .br-row>div{padding:.44mm 1.7mm}
+.page.fr .br-month:has(>.br-row:nth-child(5)) .br-row:nth-child(3){background:var(--mist);color:var(--after)}
+
 .bc-range,.bc-heading,.bc-season,.bc-key{display:flex;align-items:center;justify-content:space-between}
 .bc-period{display:flex;justify-content:space-between;align-items:center;color:var(--dai);font-size:9.7pt;font-weight:600;line-height:1.3;padding:0 1mm 1.5mm;gap:2mm}
 .bc-period a{color:inherit;border-bottom:.2mm solid currentColor}
@@ -346,6 +380,7 @@ export const briefCalendarStyle = `
 .bc-range span:last-child{display:flex;gap:3.5mm;align-items:center}
 .bc-range span:last-child a{color:inherit;font-weight:600}
 .bc-range span:last-child a:not(:first-child){border-left:.2mm solid #fff7;padding-left:3.5mm}
+.bc-kitchen>.bc-term:only-child{grid-column:1/-1;gap:2mm;font-size:11pt;line-height:1.55}
 .bc-kitchen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5mm}
 .bc-heading{color:var(--dai);font-size:11.2pt;font-weight:700;border-bottom:.45mm solid var(--dai);padding-bottom:1mm}
 .bc-heading small{font-size:9pt;color:#594b45;font-weight:400}
@@ -353,10 +388,10 @@ export const briefCalendarStyle = `
 .bc-wrap>div:first-child{position:relative}
 .bc-wrap>div:first-child .bc-heading{justify-content:flex-start;gap:3mm}
 .bc-wrap .bc-key{position:absolute;top:0;right:0;width:50%;margin:0}
-.bc-grid em{grid-column:1/-1;font-family:inherit;font-size:9pt;font-style:normal;white-space:nowrap}
+.bc-grid em{grid-column:1/-1;font-family:inherit;font-size:min(9pt,11.7cqi);font-style:normal;white-space:nowrap}
 .bc-wrap>div+div .bc-heading{margin-top:2mm;font-size:10pt;padding-bottom:.5mm}
 .bc-grid span{font-size:9pt;font-weight:600;color:#5f504c;align-self:center}
-.bc-grid div{display:grid;grid-template-columns:auto auto;grid-template-rows:5mm 4.5mm;place-content:center;column-gap:2mm;border-radius:1mm;align-items:center;font-family:"Times New Roman",serif}
+.bc-grid div{container-type:inline-size;display:grid;grid-template-columns:auto auto;grid-template-rows:5mm 4.5mm;place-content:center;column-gap:2mm;border-radius:1mm;align-items:center;font-family:"Times New Roman",serif}
 .bc-grid small{font-size:8.7pt;line-height:1}.bc-grid strong{font-size:11.6pt;line-height:1;font-weight:700}
 .bc-grid .bc-on{outline:.58mm solid #872b23;outline-offset:-.4mm}
 .bc-key{gap:.55mm;margin-top:1.3mm}.bc-key span{flex:1;font-size:9pt;text-align:center;line-height:1.4}
@@ -370,7 +405,7 @@ export const briefCalendarStyle = `
 .bc-entry{padding-left:2.85em;text-indent:-2.85em}
 .bc-entry b{font-weight:700}
 .bc-ingredients{font-size:10.2pt;line-height:1.42;color:#4d413a}
-.bc-term{line-height:1.44;font-size:10.5pt;display:grid;align-content:start;gap:1mm}
+.bc-term{line-height:1.36;font-size:10.25pt;display:grid;align-content:start;gap:1mm}
 .bc-season{border-top:.6mm solid currentColor;font-weight:700;font-size:13.5pt;line-height:1.5}
 .bc-season span{font-size:10.4pt;font-weight:400}
 .bc-dish{font-weight:700;font-size:11.5pt;background:#f0e4dc;padding:.55mm 1.6mm;line-height:1.28}
@@ -391,7 +426,7 @@ export const briefCalendarStyle = `
 .bc-note:not(.bc-extra) b a{background:#f2ded3;color:#8c3026;border-left:.75mm solid #b53d2c}
 .bc-note+.bc-note{border-top:0;border-left:.25mm solid #cfbeab;padding:0 0 0 2mm}
 .bc-cue{background:#e5eee7;color:#1f433f}
-.bc-term{padding:0 2.3mm 1.5mm;background:#ffffff;border:.23mm solid #cdc3b4;gap:.7mm}
+.bc-term{padding:0 2.3mm 1.5mm;background:#ffffff;border:.23mm solid #cdc3b4;gap:.5mm}
 .bc-season{background:#993b30;color:#fff!important;margin:0 -2.3mm .6mm;padding:.6mm 2.3mm;border:0}
 .bc-season a{color:inherit}.bc-term:nth-child(2) .bc-season{background:#326854}
 .bc-season span{font:10pt "Times New Roman",serif}

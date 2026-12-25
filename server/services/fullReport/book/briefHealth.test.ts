@@ -116,6 +116,7 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
         for (const value of [
           k.clothing,
           k.dish,
+          k.reason,
           k.ingredients,
           k.method,
           k.alternative,
@@ -138,7 +139,8 @@ it.each(["zh-Hant", "zh-Hans"] as const)(
     expect(medical).toContain(text("活動需要協助的時段"));
     expect(medical).toContain(text("奇門遁甲"));
     expect(medical).toContain(text("健康相關佈局另詢"));
-    expect(medical).toContain(text("子平"));
+    expect(medical).toContain(text("逐年調養"));
+    expect(medical).not.toMatch(/子平|素問|素问|NHS|USPSTF|滴天髓/);
     for (const t of lib.prevention.topics) {
       if (t.id === "activity" || t.id === "heat")
         expect(medical).toContain(text(t.seekCare));
@@ -180,7 +182,7 @@ it("精簡本的密集預約分頁，原有月曆和醫療頁碼不變，同月�
       values: { appointments: [...small, ...appointments.reverse()] },
     },
   });
-  expect(book.order.slice(35)).toEqual([
+  expect(book.order.slice(36)).toEqual([
     "medical",
     "alerts",
     "agenda-2027-01-0",
@@ -193,7 +195,7 @@ it("精簡本的密集預約分頁，原有月曆和醫療頁碼不變，同月�
   );
   expect(sections.get("m-2027-01")).toContain('href="#agenda-2027-01-0"');
   const entries = book.order
-    .slice(37)
+    .slice(38)
     .map(id => sections.get(id)!)
     .join("");
   expect(entries.match(/2027-01-\d\d/g)).toEqual(
@@ -291,4 +293,42 @@ it("同節氣按歲運改食衣，換運日可見，缺段不能暗換通用菜"
   expect(() =>
     seasonKitchen(cycle.term, 1, { ...kitchen, cycles: [cycle] })
   ).toThrow("缺少本節氣");
+});
+
+it.each([
+  ["2026-12-07", 29, 2],
+  ["2026-12-21", 15, 2],
+  ["2026-12-22", 14, 1],
+  ["2026-12-23", 13, 1],
+  ["2027-01-04", 1, 1],
+] as const)(
+  "按北京出书日 %s 截取首月，保留实际节月和当天",
+  (issueDay, count, terms) => {
+    const { html } = renderBook({ subjectId, role: "user" }, person, lib, {
+      issueDay,
+    });
+    const first =
+      html.match(/<section id="m-2026-12"[\s\S]*?<\/section>/)?.[0] ?? "";
+    const dates = Array.from(
+      first.matchAll(/data-date="([0-9-]+)"/g),
+      v => v[1]
+    );
+    expect(dates).toHaveLength(count);
+    expect(dates[0]).toBe(issueDay);
+    expect(dates.at(-1)).toBe("2027-01-04");
+    expect(first.match(/class="bc-term"/g)).toHaveLength(terms);
+    expect(
+      Array.from(html.matchAll(/href="#day-([0-9-]+)"/g), v => v[1]).every(
+        d => d >= issueDay
+      )
+    ).toBe(true);
+    if (issueDay > "2026-12-07") expect(html).not.toContain("2026-12-07");
+  }
+);
+it("不能以节月外日期排出空白首月", () => {
+  expect(() =>
+    renderBook({ subjectId, role: "user" }, person, lib, {
+      issueDay: "2027-01-05",
+    })
+  ).toThrow("出書日");
 });

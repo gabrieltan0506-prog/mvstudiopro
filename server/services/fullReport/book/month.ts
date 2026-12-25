@@ -1,3 +1,4 @@
+import { relationshipAdvice } from "../engine/relationshipAdvice";
 import { agendaGroups } from "./sequence";
 import type { Reading } from "../dossier";
 import {
@@ -206,7 +207,7 @@ export function monthPage(m: Reading): Page {
       times +
       "</div>" +
       '<div class="fr-lead onD">' +
-      prose(sentence(m.tendency)) +
+      prose(sentence(m.tendency) + relationshipAdvice(m)) +
       "</div>" +
       label(
         "歲運與流月",

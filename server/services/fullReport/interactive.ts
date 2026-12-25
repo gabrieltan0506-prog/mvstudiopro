@@ -427,7 +427,7 @@ export function interactiveView(
       const plan = v.plan;
       const meal =
         d.scope === "basic"
-          ? seasonKitchen(plan.name, i < 12 ? 0 : 1, d.kitchen, d.menuStyle)
+          ? seasonKitchen(plan.name, i < 12 ? 0 : 1, d.kitchen, d.menuStyle, d.taste)
           : undefined;
       return {
         ...locate(t.longitude, t.name, plan),
@@ -441,7 +441,7 @@ export function interactiveView(
               menu: {
                 dish: cn(meal.dish),
                 ingredients: cn(meal.ingredients),
-                method: cn(meal.method),
+                method: cn(meal.method + "　選菜理由　" + meal.reason),
                 alternative: cn(meal.alternative),
               },
             }

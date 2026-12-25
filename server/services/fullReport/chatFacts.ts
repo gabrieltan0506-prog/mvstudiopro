@@ -1,3 +1,6 @@
+import { relationshipAdvice } from "./engine/relationshipAdvice";
+import { annualCare } from "./engine/annualCare";
+import { menuProfile } from "./menuTaste";
 import { careNotes, consultation } from "./personalCare";
 import { settlement, firstPayment, annualDecision } from "./readingNotes";
 import type {
@@ -15,6 +18,7 @@ import { checkLibraries, type Libraries } from "./dossier";
 import { confirmedWeekLimits, weekForReading, weekMenu } from "./weekly";
 import { lanes } from "./book/guardMap";
 import { lastDay } from "./book/month";
+import { patternSummary } from "./book/briefPattern";
 import { bookSequence } from "./book/sequence";
 import { actionFor, hideMenu, movementRestricted, themes } from "./plans";
 import { seasonKitchen } from "./book/seasonKitchen";
@@ -99,14 +103,16 @@ export function factsFor(
     // 與週方案頁用同一份安全投影，舊單內容不回寫。
     const w = weekForReading(stored, plan.answers);
     const label = "第" + w.index + "周 · " + w.start + " 至 " + w.end;
-    if (/菜|做法|食材|湯|汤|食譜|食谱|吃什/.test(input.question)) {
+    if (
+      /菜|做法|食材|湯|汤|食譜|食谱|吃什|口味|選材|选材/.test(input.question)
+    ) {
       for (const t of weekMenu(plan, w)) {
         if (r.date && (r.date < t.start || r.date > t.end)) continue;
         const k = t.meal;
         add(
           "menu-" + t.start,
           label + " · " + t.name + " · " + k.dish,
-          [k.dish, k.ingredients, k.method, k.alternative].join(" ")
+          [k.dish, k.reason, k.ingredients, k.method, k.alternative].join(" ")
         );
       }
     }
@@ -132,7 +138,8 @@ export function factsFor(
     (r.page && (d.scope !== "basic" || d.months.length !== 24))
   )
     return [];
-  const page = r.page ? bookSequence(d)[r.page - 1] : undefined;
+  const order = d.scope === "basic" ? bookSequence(d) : [];
+  const page = r.page ? order[r.page - 1] : undefined;
   if (r.page && !page) return [];
   // 附表只核對頁次及所屬月份。預約日期與類別不送模型。
   const agenda = page?.startsWith("agenda-");
@@ -160,7 +167,14 @@ export function factsFor(
     page &&
     !bound &&
     year &&
-    !["annual", "annual-actions", "workings", "alerts", "months"].includes(page)
+    ![
+      "annual",
+      "annual-actions",
+      "workings",
+      "alerts",
+      "months",
+      "medical",
+    ].includes(page)
   )
     return [];
   if (agenda) {
@@ -176,6 +190,10 @@ export function factsFor(
   if (scope === "wellness" && page && !bound && page !== "medical") return [];
   if (r.date && (!ctx.allowDay || !month?.days.some(t => t.date === r.date)))
     return [];
+  if (page === "pattern") {
+    add("pattern", "格局与取用", patternSummary(d));
+    return facts;
+  }
   if (page === "cover" || page === "index") {
     // 封面只讀公開範圍與運段，總覽只讀本冊頁序，不帶入私人題款或逐年建議。
     const first = d.months[0],
@@ -238,7 +256,9 @@ export function factsFor(
       add(
         "index-pages",
         "全书总览 · 从哪里读起",
-        "第3页看四柱与做功，第5页看源头与护卫，第9页看五年大运流年，第11页看两年逐月，第12页起查每日总分与重点日，第36页看日常调养与预防，第37页看重大提醒。"
+        order.includes("pattern")
+          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。"
+          : "第3页看四柱与做功，第5页看源头与护卫，第9页看五年大运流年，第11页看两年逐月，第12页起查每日总分与重点日，第36页看日常调养与预防，第37页看重大提醒。"
       );
     }
     return facts;
@@ -248,7 +268,7 @@ export function factsFor(
       if (year && y.year !== year.year) continue;
       add(
         "alert-year-" + y.year,
-        "第37页 · " + y.year + "年",
+        y.year + "年",
         d.annualPeriods[index].start +
           " 起，" +
           [y.home.label, y.work.label, y.money.label].join("，") +
@@ -260,7 +280,7 @@ export function factsFor(
         const item = actionFor(theme);
         add(
           "alert-" + theme,
-          "第37页 · " + theme,
+          theme,
           "若" + item.trigger + "，" + item.act + item.review
         );
       }
@@ -276,6 +296,35 @@ export function factsFor(
     }
     const { prevention: lib, seasons } = checked;
     // 到期後可查原書，不能再靠舊問卷判斷飲食及活動是否合適。
+    if (
+      page === "medical" &&
+      order.includes("pattern") &&
+      (year || /流年|逐年|哪一年|調養|调养|[0-9]{4}年/.test(input.question))
+    ) {
+      const selected =
+        year?.year ?? Number(input.question.match(/[0-9]{4}(?=年)/)?.[0] ?? 0);
+      for (const a of annualCare(d)) {
+        if (selected && selected !== a.year) continue;
+        add(
+          "care-" + a.year,
+          a.year + "年 · " + a.focus,
+          a.windows
+            .map(
+              w =>
+                w.start +
+                " 起，傳統取象為" +
+                w.organ +
+                "。" +
+                w.focus +
+                "，" +
+                w.action +
+                w.safety
+            )
+            .join(" ")
+        );
+      }
+      if (selected) return facts;
+    }
     const originalOnly = page === "medical" && !plan;
     const periods = month
       ? [month]
@@ -340,7 +389,8 @@ export function factsFor(
           p.name,
           d.months.indexOf(m) < 12 ? 0 : 1,
           d.kitchen,
-          plan?.answers.menuStyle ?? d.menuStyle
+          plan?.answers.menuStyle ?? d.menuStyle,
+          plan ? menuProfile(plan.answers.supplement) : d.taste
         );
         add(
           "food-" + m.id + "-" + t.longitude,
@@ -349,6 +399,7 @@ export function factsFor(
             p.name,
             k.clothing,
             k.dish,
+            k.reason,
             k.ingredients,
             k.method,
             k.alternative,
@@ -426,7 +477,8 @@ export function factsFor(
           "佩戴与摆放",
           notes.change.map(v => v.join("年 ")).join(" ") + consultation
         );
-      if (!restrictedDiet) add("personal-menu", "第一月菜汤", notes.food);
+      if (!restrictedDiet)
+        add("personal-menu", "第一月菜汤", notes.food + notes.reasons);
     }
     for (const t of lib.topics) {
       if (
@@ -498,6 +550,7 @@ export function factsFor(
           m.tendency +
           m.action +
           m.remedy +
+          relationshipAdvice(m) +
           (why ? " 传统取象：" + m.basis.slice(0, 3).join("、") : "")
       );
       if (month)
@@ -534,7 +587,7 @@ export function factsFor(
       const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(
         "year-" + y.year,
-        "第9页 · " + y.year + " " + y.pillar + "年",
+        y.year + " " + y.pillar + "年",
         [
           ...phases,
           advice.focus,
@@ -556,7 +609,7 @@ export function factsFor(
       const advice = actionFor(theme);
       add(
         "home-" + theme,
-        "第8页 · " + theme,
+        theme,
         [
           theme,
           months.map(m => m.id).join("、"),
@@ -585,6 +638,7 @@ export function factsFor(
           "年：" +
           y.summary +
           y.remedy +
+          relationshipAdvice(y) +
           (why ? " 传统取象：" + y.basis.slice(0, 3).join("、") : "")
       );
   if (year) return facts;
@@ -641,7 +695,7 @@ export function factsFor(
   if (page === "strength") {
     add(
       "strength-key",
-      "第7页 · 旺点与贵点",
+      "旺点与贵点",
       "旺点：" +
         (d.analysis.power.join("、") || "分看各支") +
         "。贵点：" +

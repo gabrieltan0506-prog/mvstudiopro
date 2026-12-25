@@ -21,6 +21,8 @@ export type EngineInput = CalendarInput & {
   pillars: readonly string[];
   subjectId?: string;
   editorial?: {
+    // 仅供核对过命主、四柱、大运和逐月内容的编者稿。
+    audience?: "student";
     capacity?: readonly CapacityRow[];
     subjectId: string;
     pillars: readonly string[];

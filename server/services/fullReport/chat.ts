@@ -1,3 +1,4 @@
+import { bookSequence } from "./book/sequence";
 import { z } from "zod";
 import {
   chatLocalReply,
@@ -161,10 +162,14 @@ export async function answerReportChat(
       "refused",
       "当前参考范围没有可用内容，请检查页码、日期或阅读权限。"
     );
+  const selected =
+    input.reference.page && context.report
+      ? bookSequence(context.report)[input.reference.page - 1]
+      : "";
   const safeExtract =
     input.scope !== "report" ||
-    input.reference.page === 36 ||
-    (input.reference.page ?? 0) > 37;
+    selected === "medical" ||
+    selected?.startsWith("agenda-");
   const instructions = safeExtract
     ? '只按题名选择最符合用户问题的1至3个资料序号，按相关性排序，不改写健康建议。返回 {"citations":[0]}。'
     : "先回答用户当前的问题，再给一条可执行的建议。使用简体中文，少于300字，不得生成链接或自编来源。" +

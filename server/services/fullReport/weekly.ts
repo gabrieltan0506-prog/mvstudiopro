@@ -1,3 +1,4 @@
+import { menuProfile, mergeMenuChoices } from "./menuTaste";
 import { screening } from "./personalCare";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -421,7 +422,8 @@ export function weekMenu(plan: WeeklyPlan, week: WeeklyWeek) {
           t.name,
           index - first >= 24 ? 1 : 0,
           plan.kitchen,
-          plan.answers.menuStyle
+          plan.answers.menuStyle,
+          menuProfile(plan.answers.supplement)
         ),
       },
     ];
@@ -473,7 +475,8 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
       data.nameCN,
       i - first >= 24 ? 1 : 0,
       plan.kitchen,
-      answers.menuStyle
+      answers.menuStyle,
+      menuProfile(plan.answers.supplement)
     );
     const routine =
       answers.nightShift === "yes"
@@ -492,7 +495,7 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
             meal: {
               dish: cn(k.dish),
               ingredients: cn(k.ingredients),
-              method: cn(k.method),
+              method: cn(k.method + "　選菜理由　" + k.reason),
               alternative: cn(k.alternative),
             },
           }
@@ -638,8 +641,10 @@ export async function updateWeeklyPlan({
     // 未回传表示保留私有原文，显式空串表示单独移除。
     const values = e.type === "preferences" ? { ...e.values } : undefined;
     if (values) {
-      if (values.supplement === undefined)
-        values.supplement = next.answers.supplement;
+      values.supplement = mergeMenuChoices(
+        next.answers.supplement,
+        values.supplement
+      );
       if (!values.supplement) delete values.supplement;
     }
     const updated = createWeeklyPlan({

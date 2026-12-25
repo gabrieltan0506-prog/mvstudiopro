@@ -24,6 +24,11 @@ import {
   writeReadingPosition,
 } from "./readingLink";
 import { Reader } from "./Reader";
+import {
+  MealPreferences,
+  type MealDraft,
+  purchaseMeal,
+} from "./MealPreferences";
 import { WeeklyPlanPanel } from "./WeeklyPlan";
 import { ReadingChat } from "./ReadingChat";
 import "./ReadingDesk.css";
@@ -56,6 +61,12 @@ export function Desk({
   const [useChart, setUseChart] = useState(false);
   const [product, setProduct] = useState<Product>();
   const [order, setOrder] = useState<Purchase>();
+  const [mealDraft, setMealDraft] = useState<MealDraft>({});
+  const [mealIssue, setMealIssue] = useState("");
+  function resetMeal() {
+    setMealDraft({});
+    setMealIssue("");
+  }
   const [edition, setEdition] = useState<
     "ordinary" | "personal" | "commission"
   >("ordinary");
@@ -112,6 +123,7 @@ export function Desk({
     }
     setReading(data);
     setProduct(undefined);
+    resetMeal();
     setOrder(undefined);
     setChat(undefined);
     setForm(initialGuoxueForm(year));
@@ -163,9 +175,16 @@ export function Desk({
   const valid = library?.items.find(
     v => v.start <= library.today && library.today < v.endExclusive
   );
-  function prepare() {
+  function prepare(skipMeal = false) {
     if (!library || !product) return;
     setError("");
+    const meal =
+      product === "book" ? purchaseMeal(mealDraft, skipMeal) : undefined;
+    if (product === "book" && !meal) {
+      setMealIssue("请分别回答过敏和忌口问题，也可直接跳过饮食问卷。");
+      return;
+    }
+    setMealIssue("");
     const common = {
       confirm: true as const,
       requestId: crypto.randomUUID(),
@@ -193,7 +212,7 @@ export function Desk({
     }
     setOrder(
       product === "book"
-        ? { ...common, product, edition, profile: profile.data }
+        ? { ...common, product, edition, profile: profile.data, meal }
         : { ...common, product, profile: profile.data }
     );
   }
@@ -208,6 +227,7 @@ export function Desk({
     const result = await api.purchase.mutate(order).finally(refreshCredits);
     setOrder(undefined);
     setProduct(undefined);
+    resetMeal();
     await refresh();
     await open(result.id);
   }
@@ -236,6 +256,7 @@ export function Desk({
     setReading(undefined);
     setChat(undefined);
     setProduct(undefined);
+    resetMeal();
     setOrder(undefined);
     setUseChart(false);
     setError("");
@@ -424,9 +445,33 @@ export function Desk({
               )}
             </fieldset>
           )}
+          {product === "book" && !order && (
+            <fieldset className="rd-meal" disabled={!!busy || !!pending}>
+              <MealPreferences
+                draft={mealDraft}
+                purchase
+                onChange={next => {
+                  setMealDraft(next);
+                  setMealIssue("");
+                }}
+              />
+            </fieldset>
+          )}
+          {order?.product === "book" && (
+            <p className="rd-meal-confirm">
+              {order.meal?.restrictFood === "yes"
+                ? "已记录饮食限制，本单隐藏菜谱。"
+                : order.meal?.supplement || order.meal?.menuStyle
+                  ? "将按所选饮食偏好搭配。"
+                  : "未指定饮食偏好，将按节气搭配。"}
+              {order.meal?.restrictFood !== "yes" && order.meal?.supplement && (
+                <span>{order.meal.supplement.split("\n").join("　")}</span>
+              )}
+            </p>
+          )}
           <p>
             {product === "book"
-              ? "按当前节月起算，含五个流年、24 个节月及一年周方案。原单可重复下载。"
+              ? "从出书日开始，含五个流年、24 个节月及一年周方案。已有相同订单会打开原件，修改偏好不会重印原 PDF。"
               : "从开通日起一年，提供每周方案和执行回访。"}
           </p>
           <p>
@@ -440,6 +485,11 @@ export function Desk({
               {order.profile.birth.day}日 {order.profile.birth.hour}时
               {order.profile.birth.minute}分　
               {order.profile.birthplace?.label ?? "默认中国大陆时间"}
+            </p>
+          )}
+          {mealIssue && (
+            <p role="alert" className="rd-error">
+              {mealIssue}
             </p>
           )}
           <div className="rd-actions">
@@ -464,9 +514,19 @@ export function Desk({
               <button
                 className="rd-btn primary"
                 disabled={!!busy || !!pending}
-                onClick={prepare}
+                onClick={() => prepare()}
               >
                 核对订单 · {cost(library.prices[product])}
+              </button>
+            )}
+            {!order && product === "book" && (
+              <button
+                type="button"
+                className="rd-btn"
+                disabled={!!busy || !!pending}
+                onClick={() => prepare(true)}
+              >
+                跳过饮食问卷，核对订单
               </button>
             )}
           </div>

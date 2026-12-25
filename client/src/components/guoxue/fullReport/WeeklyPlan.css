@@ -338,3 +338,52 @@
   background: var(--wp-strong);
   color: white;
 }
+
+.mp-group,
+.mp-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+}
+.mp-group fieldset,
+fieldset.mp-group {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.mp-group > legend {
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+.mp-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.mp-group :is(select, textarea) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 0.3rem;
+  box-sizing: border-box;
+}
+.mp-note {
+  grid-column: 1 / -1;
+}
+.mp-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: 0.25rem 0.5rem;
+}
+.mp-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 42px;
+}
+.mp-options input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--wp-strong, #a26b34);
+}

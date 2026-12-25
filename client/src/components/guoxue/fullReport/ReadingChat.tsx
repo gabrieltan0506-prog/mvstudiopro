@@ -224,7 +224,13 @@ export function ReadingChat({
               </option>
             ))}
             {Array.from({ length: reading.pages }, (_, i) => i + 1)
-              .filter(n => scope === "report" || (n >= 12 && n <= 36))
+              .filter(
+                n =>
+                  scope === "report" ||
+                  (n >=
+                    reading.pages - (reading.view?.months.length ?? 0) - 1 &&
+                    n < reading.pages)
+              )
               .map(n => (
                 <option key={n} value={"p" + n}>
                   命书第 {n} 页

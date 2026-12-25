@@ -72,13 +72,18 @@ export function pageHtml(
   p: Page,
   index: number,
   locale?: Person["locale"],
-  basic = false
+  basic = false,
+  tabs?: { attrs: string; rail: string }
 ) {
   const level = /^(habit-|classic-|topic-|sources-)/.test(p.id) ? "h2" : "h1";
   const page =
     '<section id="' +
     p.id +
-    '" class="page fr"><div class="band"></div><div class="frame"></div>' +
+    '" class="page fr"' +
+    (tabs?.attrs ?? "") +
+    ">" +
+    (tabs?.rail ?? "") +
+    '<div class="band"></div><div class="frame"></div>' +
     '<header><span class="rn">' +
     escapeText(
       basic
