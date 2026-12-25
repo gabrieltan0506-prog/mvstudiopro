@@ -1,3 +1,8 @@
+import {
+  strengthReading,
+  supportEffect,
+  supportPeriods,
+} from "./strengthReading";
 import { relationshipAdvice } from "../engine/relationshipAdvice";
 import { pattern, patternCss } from "./briefPattern";
 import { settlement, firstPayment, annualDecision } from "../readingNotes";
@@ -49,12 +54,6 @@ const row = (cols: string, body: string[], style = "") =>
   '">' +
   body.map(t => "<div>" + t + "</div>").join("") +
   "</div>";
-const band = (n: number, flip = false) =>
-  '<div class="br-meter"><i style="width:' +
-  n +
-  "%;" +
-  (flip ? "margin-left:auto;background:var(--dai)" : "") +
-  '"></i></div>';
 const sentence = (s: string) => (/[。！？]$/.test(s) ? s : s + "。");
 function household(d: Report) {
   return (["感情", "家庭", "出行"] as const)
@@ -186,28 +185,10 @@ function overview(d: Report, v?: CoverVerse) {
 function analysis(d: Report) {
   const a = d.analysis,
     c = a.capacity;
-  const strength = (el: string) =>
-    a.strengths.find(s => s.element === el)?.available ?? 0;
-  const comparison = [
-    [c.me, c.wealth, "日主", "財"],
-    [c.seal, c.officer, "印", "官殺"],
-  ]
-    .map(([l, r, x, y]) =>
-      row("27mm 1fr 1fr 27mm", [
-        x + " " + l + " " + strength(l),
-        band(strength(l), true),
-        band(strength(r)),
-        y + " " + r + " " + strength(r),
-      ])
-    )
-    .join("");
-  const own = a.cards.some(card => card.root && card.area === "家裡");
+  const reading = strengthReading(a);
   const revenue = a.routes.filter(t => t.target === "wealth");
   const direct = revenue.some(t => t.by.startsWith("日干"));
   const indirect = revenue.some(t => !t.by.startsWith("日干"));
-  const support = own
-    ? "先排自己能做完的部分。需要他人協助的工作，約好交接日再答應期限。"
-    : "外部合作能否持續，會影響你手上能接的工作。答應長期安排前，先確認誰能持續提供人手和時間。";
   const income =
     direct && indirect
       ? "直接接單，先定價、分段驗收，再核實入帳。借平台接單，先談分成和退款，再看淨額。"
@@ -288,54 +269,28 @@ function analysis(d: Report) {
     page(
       "strength",
       "Ⅱ",
-      "承載　·　根與靠山",
-      lead(support) +
-        label("五行分量", "實色為可用，斜紋為受制。藏干可重疊，分量不相加。") +
+      "命局　·　優勢與注意事項",
+      block("優勢", reading.strength) +
+        block("短板", reading.weak) +
+        block("留意", reading.watch) +
+        label(
+          "五行分量",
+          "看各地支藏了哪些五行。同一支可以藏幾種，數字不能當百分比相加。"
+        ) +
         elements(a) +
+        note("實色是可用的部分，斜紋是受其他干支影響的部分。") +
         block("旺點", a.power.join("、") || "分看各支。") +
         block("貴點", a.noble.join("、") || "沒有單獨貴點。") +
-        label("承接與負擔", "左為自身、印，右為財、官殺，按可用分量分開看") +
-        comparison +
-        label("根落在哪裡", "條長表示地支分量") +
-        '<div class="br-roots">' +
-        c.columns
-          .map(
-            q =>
-              "<div>" +
-              e(q.name) +
-              "支 " +
-              glyphs(q.branch) +
-              "　" +
-              q.weight +
-              band(
-                (100 * q.weight) / Math.max(...c.columns.map(col => col.weight))
-              ) +
-              "<b>" +
-              e(
-                q.root
-                  ? q.rank
-                  : q.isSeal
-                    ? q.virtual
-                      ? "印虛透"
-                      : "有印"
-                    : q.baseGod
-              ) +
-              "</b></div>"
-          )
-          .join("") +
-        "</div>" +
-        label("優先留意的時間", "牽制分三級，數字越大越要預留時間") +
+        label("哪些事要提早安排", "按立春換年") +
         (c.risks
           .slice(0, 3)
           .map(r =>
-            row("35mm 24mm 1fr", [
-              e(r.periods.join("、")),
-              String(r.degree) + " / 3" + band((100 * r.degree) / 3),
-              prose(r.action),
+            row("33mm 1fr", [
+              e(supportPeriods(d, r)),
+              prose(supportEffect(r) + r.action),
             ])
           )
-          .join("") || note("目前沒有需要單獨列出的時段。")) +
-        note("若新增工作會擠掉原有約定，先列明可延後的事項，再確認交付日期。")
+          .join("") || note("目前沒有需要單獨列出的時段。"))
     ),
     page(
       "themes",
@@ -641,9 +596,9 @@ export const compactStyle =
 .page.fr:not(#working-map) .br-row,.page.fr:not(#working-map) .bh-row{border-color:#dacbb6}
 .page.fr:not(#working-map) .br-row>div+div{border-color:#dacbb6}
 .br-dates{color:var(--dai);margin-top:1mm;font-size:9.8pt}
-.br-flow,.br-roots{display:flex;gap:1.5mm;align-items:center;justify-content:space-between}
-.br-flow b,.br-roots>div{flex:1;text-align:center;padding:3mm 1mm;background:var(--paper2)}
-.br-flow b:nth-child(4n+1),.br-roots>div:nth-child(odd){background:#f3e2d4}
+.br-flow{display:flex;gap:1.5mm;align-items:center;justify-content:space-between}
+.br-flow b{flex:1;text-align:center;padding:3mm 1mm;background:var(--paper2)}
+.br-flow b:nth-child(4n+1){background:#f3e2d4}
 .br-verse{text-align:center;background:var(--ink);color:#fff4e1;letter-spacing:1pt;padding:7mm 2mm}
 .br-verse strong{display:block;font-size:24pt;letter-spacing:7pt;color:#f6d491;margin-bottom:3mm}
 .br-kpi,.br-key{display:flex;align-items:center;justify-content:space-between}

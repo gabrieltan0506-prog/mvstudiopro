@@ -147,6 +147,19 @@ describe("預設圖表版的時間邊界", () => {
       expect(text).toMatch(/年度提醒/);
       const section = (id: string) =>
         book.html.split('id="' + id + '"')[1].split("</section>")[0];
+      const strength = section("strength");
+      expect(strength).toMatch(/優勢|优势/);
+      expect(strength).toContain("短板");
+      expect(strength).toContain("留意");
+      expect(strength).not.toMatch(/牽制分|牵制分|[123] \/ 3|br-meter/);
+      const matrix = section("annual")
+        .split('<table class="fr-matrix">')[1]
+        .split("</table>")[0];
+      expect(matrix.match(/<th scope="col">/g)).toHaveLength(4);
+      expect(matrix.match(/<th scope="row">/g)).toHaveLength(5);
+      expect(matrix.match(/<td data-level="-?[01]">/g)).toHaveLength(15);
+      expect(matrix.match(/href="#year-/g)).toHaveLength(5);
+      expect(matrix).not.toContain("background:");
       expect(section("workings")).not.toMatch(/原局[關关][係系]|<svg/);
       expect(section("workings")).toMatch(/第一筆|第一笔/);
       expect(section("annual")).not.toMatch(

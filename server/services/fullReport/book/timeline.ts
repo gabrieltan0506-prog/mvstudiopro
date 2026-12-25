@@ -22,7 +22,6 @@ export function chunks<T>(items: T[], limit: number) {
     )
   );
 }
-const mark = (level: number) => ["#c98d7e", "#f1e6dc", "#a8853f"][level + 1];
 const row = (label: string, cells: string[]) =>
   '<div class="fr-line"><b>' + e(label) + "</b>" + cells.join("") + "</div>";
 const grid = (m: Reading[], k: "work" | "money") =>
@@ -30,15 +29,15 @@ const grid = (m: Reading[], k: "work" | "money") =>
     k === "work" ? "工作" : "收支",
     m.map(
       t =>
-        '<div style="background:' +
-        mark(t[k].level) +
+        '<div data-level="' +
+        t[k].level +
         '">' +
         link("m-" + t.id, t[k].label) +
         "</div>"
     )
   );
 const legend =
-  '<div class="fr-axis"><span>同色表示安排方向相近</span><span class="fr-key" style="background:#c98d7e">先解牽制</span><span class="fr-key" style="background:#f1e6dc">核對條件</span><span class="fr-key" style="background:#a8853f">可談落實</span></div>';
+  '<div class="fr-axis"><span>同色表示安排方向相近</span><span class="fr-key" data-level="-1">先解牽制</span><span class="fr-key" data-level="0">核對條件</span><span class="fr-key" data-level="1">可談落實</span></div>';
 const mini = (m: Reading) =>
   link("m-" + m.id, m.id.replace("-", ".") + "　" + m.pillar);
 const work = (d: Report, extra: Extras, m: Reading) => {

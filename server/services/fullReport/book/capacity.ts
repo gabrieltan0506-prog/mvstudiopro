@@ -1,3 +1,4 @@
+import { supportEffect, supportPeriods } from "./strengthReading";
 import type { Report } from "../report";
 import {
   type Page,
@@ -397,7 +398,7 @@ export function capacityPages(d: Report): Page[] {
           ? "先看根受沖，再看印被合、克時有沒有護衛。同一件事若只動到靠山，和一下子失去唯一的支點，要分開處理。"
           : "期間內未見可直接列出的根印衝突。仍按每年的根與印分開核對，保留原來可用的支援。"
       ) +
-        label("牽動根印的字", "條長依影響分三檔，並非事件機率") +
+        label("哪些安排可能有變", "按年份查看原因和做法") +
         part
           .map(r =>
             grid("47mm 1fr", [
@@ -405,10 +406,10 @@ export function capacityPages(d: Report): Page[] {
                 "<b>" +
                   e(r.cause) +
                   "</b>" +
-                  bar(r.degree, "var(--ink)", 3) +
-                  small(r.periods.join("、"))
+                  "<br>" +
+                  small(supportPeriods(d, r))
               ),
-              box(e(r.action), "#f3e9da"),
+              box(e(supportEffect(r) + r.action), "#f3e9da"),
             ])
           )
           .join("") +

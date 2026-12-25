@@ -155,36 +155,39 @@ export function matrix(
   series: ("work" | "money" | "home" | "capacity")[]
 ) {
   const labels = {
-    work: "事業",
+    work: "工作",
     money: "收支",
-    home: "家裡",
+    home: "家庭",
     capacity: "承載",
   };
-  const color = ["#c98d7e", "#f1e6dc", "#a8853f"];
+  const header = series
+    .map(key => '<th scope="col">' + labels[key] + "</th>")
+    .join("");
+  const rows = d.years
+    .map(
+      y =>
+        '<tr><th scope="row">' +
+        link("year-" + y.year, y.year + "　" + y.pillar) +
+        "</th>" +
+        series
+          .map(
+            key =>
+              '<td data-level="' +
+              y[key].level +
+              '">' +
+              e(y[key].label) +
+              "</td>"
+          )
+          .join("") +
+        "</tr>"
+    )
+    .join("");
   return (
-    '<div class="fr-matrix">' +
-    d.years
-      .map(
-        y =>
-          "<div><b>" +
-          link("year-" + y.year, y.year + " " + y.pillar) +
-          "</b>" +
-          series
-            .map(
-              key =>
-                '<span style="background:' +
-                color[y[key].level + 1] +
-                '">' +
-                labels[key] +
-                " · " +
-                e(y[key].label) +
-                "</span>"
-            )
-            .join("") +
-          "</div>"
-      )
-      .join("") +
-    "</div>"
+    '<table class="fr-matrix"><thead><tr><th scope="col">流年</th>' +
+    header +
+    "</tr></thead><tbody>" +
+    rows +
+    "</tbody></table>"
   );
 }
 function periods(d: Report) {
@@ -645,7 +648,23 @@ export function analysisPages(d: Report, extra: Extras) {
   }
   return pages;
 }
-export const analysisStyle = `
+export const matrixStyle = `
+.fr table.fr-matrix{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:.65mm .55mm;line-height:1.32;font-size:10.5pt}
+.fr .fr-matrix :is(th,td){text-align:center;vertical-align:middle;padding:.78mm .7mm;font-weight:600;overflow-wrap:anywhere}
+.fr .fr-matrix thead th{background:#223e54;color:#fff;font-size:10pt;letter-spacing:.7pt}
+.fr .fr-matrix thead th:first-child{width:27mm}
+.fr .fr-matrix tbody th{background:#eef2f5;color:#182d40;white-space:nowrap}
+.fr .fr-matrix tbody th a{display:block}
+.fr .fr-matrix tbody th :is(a,span),.fr .fr-matrix td span,.fr .fr-line [data-level] :is(a,span){color:inherit!important}
+.fr :is(.fr-matrix td,.fr-line>div,.fr-key)[data-level]{color:#162c3b;background:var(--cell-paper);border-left:1mm solid var(--cell-edge)}
+.fr [data-level="-1"]{--cell-paper:#ffebe5;--cell-edge:#ce5036}
+.fr [data-level="0"]{--cell-paper:#f2f4f7;--cell-edge:#8a9cac}
+.fr [data-level="1"]{--cell-paper:#def5ee;--cell-edge:#008469}
+`;
+
+export const analysisStyle =
+  matrixStyle +
+  `
 .fr-route,.fr-shift,.fr-year-count{display:grid;align-items:center;text-align:center;gap:1mm;grid-template-columns:1fr 16mm 1fr 28mm;font-size:9.7pt;padding:1.2mm 0;border-bottom:.2mm solid #dfcdc0}
 .fr-route b{background:var(--paper2);padding:1mm}.fr-route b:first-child{background:#efdfd3}
 .fr-shift{grid-template-columns:27mm 32mm 1fr auto}.fr-shift>div,.fr-year-count>div>div{height:4mm;background:#e9ddd5}
@@ -666,9 +685,8 @@ export const analysisStyle = `
 .fr-force .fr-held{background:repeating-linear-gradient(45deg,#a48247 0 1px,#ebd5a6 1px 3px)}
 .fr-force>span{text-align:left}.fr-chip{background:#e7edef;border-left:.8mm solid var(--dai);padding:2.4mm;font-size:10pt}
 .fr-chip:nth-child(even){background:#efddd1;border-color:var(--ink)}
-.fr-matrix>div,.fr-time-row{display:flex;align-items:center;gap:.75mm;margin:.8mm 0;font-size:9.3pt}
-.fr-matrix b,.fr-time-row b{min-width:25mm}
-.fr-matrix>div>span{flex:1;text-align:center;padding:1.2mm .1mm}
+.fr-time-row{display:flex;align-items:center;gap:.75mm;margin:.8mm 0;font-size:9.3pt}
+.fr-time-row b{min-width:25mm}
 .fr-time-row{padding:2mm 0;border-bottom:.25mm solid #e1caba;flex-wrap:wrap}
 .fr-time-row>a{background:#e1e9ec;padding:1mm 1.2mm}
 .fr-steps{grid-template-columns:repeat(auto-fit,minmax(26mm,1fr));gap:.9mm}
