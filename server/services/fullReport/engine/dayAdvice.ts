@@ -406,6 +406,21 @@ const checks: Record<Area, Check[]> = {
   ],
 };
 
+// 每条建议固定落在四个月中的一个位置。相邻三个月不重复，
+// 同一节月从任何窗口进入都不依赖之前印过哪些页。只筛选文案，不改评分和触发条件。
+const slots = new Map<string, number>();
+for (const area of Object.keys(prompts) as Area[]) {
+  for (const [i, [, , check, proceed]] of Array.from(
+    Object.values(prompts[area]).entries()
+  )) {
+    if (!slots.has(check)) slots.set(check, i % 4);
+    if (!slots.has(proceed)) slots.set(proceed, (i + 2) % 4);
+  }
+  checks[area].forEach(([, , , action], i) => {
+    if (!slots.has(action)) slots.set(action, i % 4);
+  });
+}
+
 export function dayAdvice(
   chart: Natal,
   days: DayTrace[],
@@ -413,11 +428,14 @@ export function dayAdvice(
   context?: Context,
   uses: ReadonlyMap<string, number> = new Map()
 ) {
+  const slot = Number(days[0]?.date.slice(5, 7)) % 4;
+  const available = (action: string) =>
+    !recent.has(action) && (days.length < 2 || slots.get(action) === slot);
   const matched = (area: Area) => {
     const key = area === "home" || area === "money" ? "money" : "work";
     return checks[area].find(
       ([term, , , action]) =>
-        context && term.test(context[key].label) && !recent.has(action)
+        context && term.test(context[key].label) && available(action)
     );
   };
   const choices = days.flatMap(({ date, score, layers }) => {
@@ -441,7 +459,7 @@ export function dayAdvice(
       const topic = specific?.[1] ?? fallbackTopic;
       const condition = specific?.[2] ?? fallbackCondition;
       const action = specific?.[3] ?? (sign < 0 ? check : proceed);
-      if (recent.has(action)) return [];
+      if (!available(action)) return [];
       const facts = (o: Observation) =>
         o.hits.filter(h => h.area === area && h.sign === sign).map(h => h.text);
       const matching = month.vector[area] === sign;
@@ -492,6 +510,49 @@ export function dayAdvice(
     .sort((a, b) => a.entry.start.localeCompare(b.entry.start))
     .map(({ entry, basis }) => ({ entry, basis }));
 }
+
+// 同一事项遇到当日阻力，日格突出先要核实的风险。任务名称保留给学生版转换。
+const watchFirst: Record<string, string> = {
+  輪值: "空班",
+  人手: "缺員",
+  試做: "誤期",
+  返工: "超時",
+  排期: "超載",
+  加單: "延誤",
+  代辦: "白跑",
+  趕工: "撞期",
+  備件: "誤時",
+  求證: "誤排",
+  交接: "重做",
+  合辦: "推諉",
+  試用: "越界",
+  改稿: "誤改",
+  交付: "漏附",
+  加項: "誤期",
+  簽約: "誤簽",
+  期限: "撞期",
+  送審: "錯版",
+  口訊: "誤工",
+  分帳: "多分",
+  代墊: "拖欠",
+  試用費: "漏算",
+  改動費: "漏收",
+  到帳: "短付",
+  加項款: "高估",
+  付款: "錯戶",
+  急件費: "低估",
+  報帳: "退件",
+  核帳: "錯帳",
+  輪班: "斷檔",
+  家用: "多付",
+  相聚: "漏人",
+  改期: "撞期",
+  固定支出: "重付",
+  採買: "買錯",
+  接送: "失約",
+  陪同: "白跑",
+  家事: "誤傳",
+};
 
 // 每天都可查核日程。重点日沿用月表，普通日按岁运主次、月日方向及日干选情境。
 const labels: Record<string, [string, string]> = {
@@ -594,17 +655,28 @@ export function dayPlans(
     );
     const stems = [day.external.stem, ...HIDDEN_STEMS[day.external.branch]];
     const choices = areas.flatMap(a =>
-      stems.map(stem => prompts[a][tenGod(chart.dm, stem)])
+      stems.map(stem => ({
+        area: a,
+        prompt: prompts[a][tenGod(chart.dm, stem)],
+      }))
     );
-    const [topic, condition, check, proceed] =
-      choices.find(([topic]) => !seen.has(key(t, topic))) ?? choices[0];
+    const {
+      area,
+      prompt: [topic, condition, check, proceed],
+    } =
+      choices.find(({ prompt: [topic] }) => !seen.has(key(t, topic))) ??
+      choices[0];
     seen.add(key(t, topic));
-    const [doLabel, watchLabel] = labels[topic];
+    const [doLabel, usualRisk] = labels[topic];
+    const verifyFirst = day.vector[area] < 0;
+    const watchLabel = verifyFirst
+      ? (watchFirst[topic] ?? usualRisk)
+      : usualRisk;
     return {
       doLabel,
       watchLabel,
-      action: condition + "，" + proceed,
-      caution: check,
+      action: condition + "，" + (verifyFirst ? check : proceed),
+      caution: verifyFirst ? "核實後再辦，避免" + watchLabel : check,
     };
   });
 }

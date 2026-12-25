@@ -215,8 +215,6 @@ function build(
   const daily = new Map<string, Observation>();
   const audit: DayTrace[] = [];
   const advice: ReturnType<typeof dayAdvice> = [];
-  const recent: string[][] = [];
-  const uses = new Map<string, number>();
   const months = visible.map((m, index) => {
     const { observations, annualBase } = years.get(m.year)!;
     const layers = m.phases.map(p => {
@@ -280,23 +278,13 @@ function build(
       });
       return { ...d, score };
     });
-    const chosen = dayAdvice(
-      chart,
-      traces,
-      new Set(recent.flat()),
-      detail,
-      uses
-    );
+    const chosen = dayAdvice(chart, traces, new Set(), detail);
     if (review) {
       audit.push(...traces);
       advice.push(...chosen);
     }
     const attention = chosen.map(c => c.entry);
     const plans = dayPlans(chart, traces, attention);
-    for (const { action } of attention)
-      uses.set(action, (uses.get(action) ?? 0) + 1);
-    recent.push(attention.map(a => a.action));
-    if (recent.length > 3) recent.shift();
     return {
       ...m,
       ...detail,
