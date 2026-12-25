@@ -340,17 +340,18 @@ export function interactiveView(
       m.days.length !== p.days.length
     )
       return invalid();
-    const days = m.days.map(({ date, score, plan }, j) => {
+    const days = m.days.map(({ date, score, signals, plan }, j) => {
       if (
         date !== p.days[j].date ||
-        !Number.isInteger(score) ||
-        score < 0 ||
-        score > 100
+        !Number.isInteger(score * 10) ||
+        score < 1 ||
+        score > 5
       )
         return invalid();
       return {
         date,
         score,
+        signals: signals.map(s => cn(s)),
         plan: plan
           ? {
               doLabel: cn(plan.doLabel),

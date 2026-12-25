@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { buildBaziChart } from "../../../../shared/bazi";
 import { checkLibraries } from "../dossier";
 import { authorizeBookCommission } from "../language";
-import { renderBook } from "./index";
+import JSZip from "jszip";
+import { tableau } from "./tableau";
+import { ratingBand, ratingRange } from "../../../../shared/fullReportView";
+import { prepareBook, renderBook } from "./index";
 
 const read = (name: string) =>
   JSON.parse(
@@ -81,7 +84,7 @@ describe("同命主的單份委託", () => {
       expect(book.html === designated.html).toBe(true);
       for (const word of [
         'lang="zh-Hant"',
-        "命理細斷",
+        "人生指引計劃",
         "個性化養生",
         "每日總分",
         "目錄",
@@ -97,7 +100,7 @@ describe("同命主的單份委託", () => {
       expect(book.html === ordinary.html).toBe(true);
       for (const word of [
         'lang="zh-Hans"',
-        "命理细断",
+        "人生指引计划",
         "个性化养生",
         "每日总分",
         "目录",
@@ -135,5 +138,54 @@ describe("同命主的單份委託", () => {
         authorized()
       )
     ).toThrow("找不到這份命書");
+  });
+});
+
+describe("人生指引计划的印本和工作簿", () => {
+  it("按同一个起算日输出逐日分数、事项和七张工作表", async () => {
+    const { report, html } = prepareBook(reader, person, lib, {
+      ...authorized(),
+      issueDay: "2026-12-25",
+    });
+    expect(html.match(/data-personal-closing="yes"/g)).toHaveLength(1);
+    expect(html.lastIndexOf("data-personal-closing")).toBeGreaterThan(
+      html.lastIndexOf("<section")
+    );
+    expect(html.includes("Songti TC")).toBe(true);
+    for (const id of ["working-map", "guard-map"]) {
+      const part = html.split('id="' + id + '"')[1].split("</section>")[0];
+      expect(part).toMatch(
+        /class="wx-\w+">[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]</
+      );
+    }
+    const zip = await JSZip.loadAsync(await tableau(report));
+    const xml = await zip.file("Guide.twb")!.async("string");
+    expect(xml.match(/<worksheet name=/g)).toHaveLength(7);
+    expect(zip.file(/\.csv$/)).toHaveLength(6);
+    const lines = (await zip.file("Data/daily.csv")!.async("string"))
+      .trim()
+      .split("\r\n")
+      .slice(1);
+    const days = report.months.flatMap(m => m.days);
+    expect(days[0].date).toBe("2026-12-25");
+    expect(lines.length).toBe(days.length);
+    expect(days.some(d => d.signals.length)).toBe(true);
+    expect(
+      lines.every(
+        (line, i) =>
+          line.startsWith('"' + days[i].date + '",') &&
+          line.split(",")[4] === days[i].score.toFixed(1) &&
+          line.includes('"' + (days[i].signals.join("、") || "常規") + '"')
+      )
+    ).toBe(true);
+    for (const file of zip.file(/\.csv$/))
+      expect((await file.async("string")).includes(subjectId)).toBe(false);
+  }, 15000);
+  it("五档边界一致，拒绝旧百分制和异常精度", () => {
+    expect(
+      [1, 1.4, 1.5, 2.4, 2.5, 3.4, 3.5, 4.4, 4.5, 5].map(ratingBand)
+    ).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
+    expect(ratingRange(2)).toBe("2.5–3.4");
+    for (const n of [0, 3.14, 50, NaN]) expect(() => ratingBand(n)).toThrow();
   });
 });

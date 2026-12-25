@@ -1,9 +1,10 @@
 import puppeteer from "puppeteer";
-import { renderBook } from "./index";
+import { attachWorkbook, tableau } from "./tableau";
+import { prepareBook } from "./index";
 
 // 只能從本地已驗證的資料產生，不接受傳入網頁、腳本或任意網址。
-export async function exportBook(...args: Parameters<typeof renderBook>) {
-  const book = renderBook(...args);
+export async function exportBook(...args: Parameters<typeof prepareBook>) {
+  const book = prepareBook(...args);
   const browser = await puppeteer.launch({
     headless: "shell",
     args: [
@@ -93,7 +94,10 @@ export async function exportBook(...args: Parameters<typeof renderBook>) {
     if (Buffer.from(pdf.subarray(0, 5)).toString() !== "%PDF-")
       throw Error("命書匯出格式不符");
     return {
-      pdf,
+      pdf: await attachWorkbook(
+        pdf,
+        await tableau(book.report, args[3]?.edition?.cover?.working)
+      ),
       report,
       order: book.order,
       version: book.version,

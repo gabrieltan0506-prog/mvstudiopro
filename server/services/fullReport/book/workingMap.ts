@@ -427,6 +427,9 @@ function chart(
     "</svg>"
   );
 }
+export function workingRows(d: Report, custom?: Working) {
+  return includeSelf(d, custom ?? standard(d)).rows;
+}
 export function workingMap(d: Report, custom?: Working): Page {
   const base = custom ?? standard(d);
   const { captions, conclusion, closing } = base;

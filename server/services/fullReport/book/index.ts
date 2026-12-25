@@ -1,3 +1,4 @@
+import { personalLetter, guideStyle } from "./standard";
 import { fromIssueDay } from "../issueRange";
 export { fromIssueDay } from "../issueRange";
 import { elementTabs, elementStyle } from "./elementTabs";
@@ -69,7 +70,7 @@ function front(d: Report, input: ReportInput, cover?: Cover) {
     throw Error("封面與命主不符");
   const txt = language(d.locale);
   const c = (s: string) => e(txt(s));
-  const title = cover?.title ?? input.pillars[2] + "日　命理細斷";
+  const title = cover?.title ?? "人生指引計劃";
   const sub = cover?.subtitle ?? "四 時 行 記";
   const verse = cover?.verse ?? d.analysis.chapters[0].title;
   const first = d.months[0],
@@ -97,7 +98,7 @@ function front(d: Report, input: ReportInput, cover?: Cover) {
     (cover ? '<img class="cv2-img" src="' + cover.image + '">' : "") +
     '<div class="cv2-top"></div><div class="cv2-bot"></div><div class="cv2-frame"></div>' +
     '<div class="cv-k">' +
-    c(cover?.heading ?? "命 理 細 斷　·　尊 享 版") +
+    c(cover?.heading ?? "人 生 指 引　·　尊 享 版") +
     '</div><div class="cv-t">' +
     c(title) +
     "</div>" +
@@ -255,10 +256,10 @@ function directories(d: Report, content: Page[]) {
       link("months", "七十三個節月　→") +
       "</div>",
   };
-  const w = d.weights;
+
   const guide: Page = {
     id: "guide",
-    title: "怎樣讀這份命書",
+    title: "怎樣讀這份人生指引計劃",
     part: "Ⅰ",
     body:
       '<div class="fr-lead">把已知的日期、傳統的推演與現實的決定分開看。</div>' +
@@ -275,29 +276,14 @@ function directories(d: Report, content: Page[]) {
         "事件",
         "大運與流年各看原局。再看流月如何牽動當年和本命。變化沒有現實條件承接，就不當作已發生。"
       ) +
-      label("流日只讀一個總分", "編者的日程對照尺度　／　0 至 100") +
-      '<div class="fr-weight">' +
-      [
-        ["大運", w.luck],
-        ["流年", w.annual],
-        ["流月", w.month],
-        ["流日", w.day],
-      ]
-        .map(
-          ([k, n]) =>
-            '<div style="flex:' +
-            n +
-            '">' +
-            k +
-            "<br>" +
-            Number(n) * 2 +
-            "%</div>"
-        )
-        .join("") +
-      "</div>" +
+      label("逐日五分制", "以個人六十日循環為參照") +
       block(
-        "讀法",
-        "以 50 為中間位置，綜合承載、工作、收支與家庭的支持和牽制。歲運為主，日的變動幅度很小。分數接近時，依手上的條件排先後。"
+        "日程",
+        "1.0–1.4 緩行，1.5–2.4 留意，2.5–3.4 普通，3.5–4.4 順利，4.5–5.0 把握。"
+      ) +
+      block(
+        "事項",
+        "＋表示機會，－提醒核對。須流日、流月同向，歲運有呼應，另有一層或另一項作用印證。"
       ) +
       block(
         "限度",
@@ -374,7 +360,7 @@ const style = `
 .fr .fr-lead{text-wrap:pretty}.fr .fr-card .fr-caption{text-wrap:balance}
 .cover2 .cv-meta{font-size:7.8pt}.cover2 .cv2-bot{height:33mm}.fr .fr-text{overflow-wrap:anywhere}
 `;
-export function renderBook(
+export function prepareBook(
   reader: ReaderKey,
   input: ReportInput,
   lib: Libraries,
@@ -407,6 +393,12 @@ export function renderBook(
       : full;
   const opening = front(d, input, x?.cover);
   const assembleOrder = (pages: Page[]) => {
+    const last = pages[pages.length - 1];
+    last.body += personalLetter(
+      d,
+      input.editorial?.audience === "student",
+      x?.cover?.name
+    );
     const book = assemble(d, opening, pages);
     // 無單號的舊稿不共用快取。鍵只供服務端使用，命書與預覽不含命主或訂單識別。
     const cacheKey = validBookId(orderId)
@@ -417,7 +409,7 @@ export function renderBook(
           .update(book.html)
           .digest("hex")
       : null;
-    return { ...book, languages: d.languages, cacheKey };
+    return { ...book, languages: d.languages, cacheKey, report: d };
   };
   if (d.scope === "basic") {
     const all = compactPages(
@@ -563,7 +555,8 @@ function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
     '"><head><meta charset="UTF-8"><title>' +
     e(opening.title) +
     "</title><style>" +
-    (basic ? latin(css + compactStyle + elementStyle) : css) +
+    latin(css + (basic ? compactStyle + elementStyle : "")) +
+    guideStyle +
     "</style></head><body>" +
     opening.front +
     all
@@ -584,4 +577,9 @@ function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
     order: ["cover", ...(basic ? [] : ["dedication"]), ...all.map(p => p.id)],
     version: d.version,
   };
+}
+
+export function renderBook(...args: Parameters<typeof prepareBook>) {
+  const { report: _, ...book } = prepareBook(...args);
+  return book;
 }

@@ -529,7 +529,9 @@ export function factsFor(
       day.date + " · 流日总分",
       day.date +
         " 总分 " +
-        day.score +
+        day.score.toFixed(1) +
+        " / 5 " +
+        day.signals.join("、") +
         "，供安排时间参考，不代表成功率。" +
         (day.plan
           ? "宜做：" + day.plan.action + "。留意：" + day.plan.caution + "。"

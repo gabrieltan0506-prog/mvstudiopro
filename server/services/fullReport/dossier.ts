@@ -81,6 +81,7 @@ type Marker = { label: string; level: number };
 type CalendarMonth = Parameters<typeof verifyPeriod>[1][number];
 type Month = Omit<CalendarMonth, "phases" | "days"> & {
   days: (CalendarMonth["days"][number] & {
+    rating: ReturnType<typeof import("./engine/dailyRating").dailyRating>;
     plan: ReturnType<typeof import("./engine/dayAdvice").dayPlans>[number];
   })[];
   attention: import("./engine/dayAdvice").Attention[];
@@ -201,9 +202,9 @@ export function compileMonths(
         )
         .parse(m.attention),
       appointments: appointmentsFor(m, ans),
-      days: m.days.map(({ date, score, plan }) => ({
+      days: m.days.map(({ date, rating, plan }) => ({
         date,
-        score: score!,
+        ...rating,
         plan,
       })),
     };

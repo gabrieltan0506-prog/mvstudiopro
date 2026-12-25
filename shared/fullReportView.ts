@@ -1,6 +1,34 @@
 // 网站与纸本共用节月日期和分值。浏览器只接收当前已授权的阅读内容。
-export const basicScoreBands = [0, 45, 50, 55, 60] as const;
-export const extendedScoreBands = [0, 35, 45, 55, 65] as const;
+export const basicScoreBands = [1, 1.5, 2.5, 3.5, 4.5] as const;
+export const extendedScoreBands = basicScoreBands;
+export const ratingLabels = ["緩行", "留意", "普通", "順利", "把握"] as const;
+export const ratingColors = [
+  "#85464a",
+  "#e7c9ad",
+  "#f2efe7",
+  "#bcdcd1",
+  "#26645c",
+] as const;
+export function ratingBand(score: number) {
+  if (!Number.isInteger(score * 10) || score < 1 || score > 5)
+    throw Error("日程分數異常");
+  return Math.round(score) - 1;
+}
+export function ratingMean(scores: number[]) {
+  if (!scores.length) throw Error("日程分數缺漏");
+  return (
+    Math.round(
+      scores.reduce((sum, n) => sum + Math.round(n * 10), 0) / scores.length
+    ) / 10
+  );
+}
+export function ratingRange(i: number) {
+  return (
+    basicScoreBands[i].toFixed(1) +
+    "–" +
+    ((basicScoreBands[i + 1] ?? 5.1) - 0.1).toFixed(1)
+  );
+}
 export type ReportAxis = "year" | "month" | "day";
 export type ReportPoint = { level: -1 | 0 | 1; label: string };
 export type ReportPhase = {
@@ -29,6 +57,7 @@ export type ViewYear = Period & {
 export type ViewDay = {
   date: string;
   score: number;
+  signals: string[];
   plan?: {
     doLabel: string;
     watchLabel: string;

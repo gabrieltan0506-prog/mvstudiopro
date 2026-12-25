@@ -6,7 +6,13 @@ import { lastDay, swatch, practicalCheck } from "./month";
 import { escapeText as e, link, prose, type Page } from "./page";
 import { seasonKitchen } from "./seasonKitchen";
 type Month = Report["months"][number];
-import { basicScoreBands as bands } from "../../../../shared/fullReportView";
+import {
+  basicScoreBands as bands,
+  ratingLabels,
+  ratingMean,
+  ratingBand,
+  ratingColors,
+} from "../../../../shared/fullReportView";
 const day = 86400000;
 const short = (d: string) => d.slice(5, 10).replace("-", "/");
 const weekday = Array.from("一二三四五六日")
@@ -14,13 +20,13 @@ const weekday = Array.from("一二三四五六日")
   .join("");
 const key = bands
   .map(
-    (min, i) =>
+    (_, i) =>
       '<span style="' +
       swatch(i) +
       '">' +
-      min +
-      "–" +
-      ((bands[i + 1] ?? 101) - 1) +
+      (i + 1).toFixed(1) +
+      " " +
+      ratingLabels[i] +
       "</span>"
   )
   .join("");
@@ -110,23 +116,23 @@ function monthBand(m: Month, months: Month[], index: number) {
 }
 function scoreStrip(m: Month) {
   const scores = m.days.map(d => d.score);
-  const mean = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
-  const extent = Math.max(10, ...scores.map(s => Math.abs(s - 50)));
+  const mean = ratingMean(scores).toFixed(1);
+  const extent = 2;
   const columns = m.days
     .map(({ date, score }) => {
-      const delta = (Math.abs(score - 50) / extent) * 48;
+      const delta = (Math.abs(score - 3) / extent) * 48;
 
       const fill =
-        score === 50 ? "#a8afa8" : score >= 50 ? "#34745e" : "#c54932";
+        ratingBand(score) === 2 ? "#919e9e" : ratingColors[ratingBand(score)];
       return (
         '<a href="#day-' +
         date +
         '" title="' +
         date +
         " · " +
-        score +
+        score.toFixed(1) +
         '"><i style="top:' +
-        (score >= 50 ? 50 - delta : 50) +
+        (score >= 3 ? 50 - delta : 50) +
         "%;height:" +
         Math.max(2, delta) +
         "%;background:" +
@@ -145,9 +151,9 @@ function scoreStrip(m: Month) {
     '</b></div><div class="bc-bars">' +
     columns +
     "</div><div><small>範圍</small> <b>" +
-    Math.min(...scores) +
+    Math.min(...scores).toFixed(1) +
     "–" +
-    Math.max(...scores) +
+    Math.max(...scores).toFixed(1) +
     "</b></div></div>"
   );
 }
@@ -165,12 +171,12 @@ function panel(m: Month, first: boolean) {
   )
     throw Error("節月日期範圍錯誤");
   const cells = m.days
-    .map(({ date, score, plan }, i) => {
+    .map(({ date, score, plan, signals }, i) => {
       if (
         date !== new Date(start + day * i).toISOString().slice(0, 10) ||
-        !Number.isInteger(score) ||
-        score < 0 ||
-        score > 100
+        !Number.isInteger(score * 10) ||
+        score < 1 ||
+        score > 5
       )
         throw Error("日格日期或總分異常");
       const stamp = !i || date.endsWith("-01") ? short(date) : date.slice(-2);
@@ -183,15 +189,19 @@ function panel(m: Month, first: boolean) {
         '" class="' +
         (focused ? "bc-on" : "") +
         '" style="' +
-        swatch(bands.filter(n => score >= n).length - 1) +
+        swatch(ratingBand(score)) +
         '"><small>' +
         stamp +
         "</small><strong>" +
-        score +
-        "</strong><em>宜" +
-        e(plan.doLabel) +
-        " · 防" +
-        e(plan.watchLabel) +
+        score.toFixed(1) +
+        "</strong><em>" +
+        e(
+          signals.length
+            ? signals.length === 1
+              ? signals[0] + " · " + plan.doLabel
+              : signals.slice(0, 2).join(" ")
+            : ratingLabels[ratingBand(score)] + " · " + plan.doLabel
+        ) +
         "</em></div>"
       );
     })
@@ -235,7 +245,7 @@ function panel(m: Month, first: boolean) {
   return (
     '<div class="bc-wrap" id="days-' +
     m.id +
-    '"><div><div class="bc-heading">每日總分<small>上圖以 50 分為中線</small></div><div class="bc-grid">' +
+    '"><div><div class="bc-heading">日程<small>＋機會　－留意</small></div><div class="bc-grid">' +
     weekday +
     "<i></i>".repeat(shift) +
     cells +
@@ -399,7 +409,7 @@ export const briefCalendarStyle = `
 .bc-grid div{container-type:inline-size;display:grid;grid-template-columns:auto auto;grid-template-rows:5mm 4.5mm;place-content:center;column-gap:2mm;border-radius:1mm;align-items:center;font-family:"Times New Roman",serif}
 .bc-grid small{font-size:8.7pt;line-height:1}.bc-grid strong{font-size:11.6pt;line-height:1;font-weight:700}
 .bc-grid .bc-on{outline:.58mm solid #872b23;outline-offset:-.4mm}
-.bc-key{gap:.55mm;margin-top:1.3mm}.bc-key span{flex:1;font-size:9pt;text-align:center;line-height:1.4}
+.bc-key{gap:.55mm;margin-top:1.3mm}.bc-key span{flex:1;white-space:nowrap;font-size:8pt;text-align:center;line-height:1.4}
 .bc-notes{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;line-height:1.38;gap:2mm;margin-top:1.2mm;font-size:9.8pt}
 .bc-note:not(.bc-extra) b a{display:inline-block;background:var(--dai);color:white;padding:0 1.5mm;font-weight:600;font-size:10pt;line-height:1.35}
 .bc-note:not(.bc-extra) b{margin-bottom:.45mm}

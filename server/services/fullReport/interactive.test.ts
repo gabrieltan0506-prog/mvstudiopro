@@ -192,7 +192,7 @@ describe("网页按纸本范围展示", () => {
     });
   });
   it("精简本分段一致，全期每日只显示交节对应的一份菜汤、起居和提示", () => {
-    expect(basicScoreBands).toEqual([0, 45, 50, 55, 60]);
+    expect(basicScoreBands).toEqual([1, 1.5, 2.5, 3.5, 4.5]);
     expect(new Set(view.wellness.map(t => t.menu?.dish)).size).toBe(48);
     for (const { id } of reportSeries(view, "day")) {
       const periods = selectReportAxis(view, "day", id).wellness;
