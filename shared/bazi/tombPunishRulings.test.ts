@@ -34,3 +34,12 @@ describe("岁运刑冲库的新口径", () => {
   });
 
 });
+
+it("两戌见丙、未见乙，岁运再刑只取牵动，不增加所得", () => {
+  for (const year of ["丁未", "庚戌"]) {
+    const hits = detectTombOpenings([...natal("丙戌","乙未","戊戌","壬子"), P("annual", year)],{dayMaster:"戊"})
+      .filter(o=>o.via==="punish");
+    expect(hits.map(o=>o.tomb.position).sort()).toEqual(year==="丁未"?["day","year"]:["month"]);
+    expect(hits.every(o=>o.stirOnly&&!o.counted)).toBe(true);
+  }
+});
