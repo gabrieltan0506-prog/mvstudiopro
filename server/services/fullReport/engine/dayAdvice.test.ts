@@ -1,6 +1,8 @@
+import { studyDays } from "./studyDays";
+import type { Reading } from "../dossier";
 import { describe, expect, it } from "vitest";
 import { buildBaziChart } from "../../../../shared/bazi";
-import { dayAdvice, type DayTrace } from "./dayAdvice";
+import { dayAdvice, dayPlans, type DayTrace } from "./dayAdvice";
 import { impact } from "./indicators";
 import { natalOf } from "./structure";
 import { auditEngine, buildEngine, buildReaderEngine } from "./index";
@@ -142,4 +144,57 @@ describe("流日分與條件式重點日", () => {
     expect(outputs[0].items).not.toEqual(outputs[1].items);
     expect(outputs[0].scores).not.toEqual(outputs[1].scores);
   });
+});
+
+it("平移起月后重叠节月的重点日、逐日提示与分数相同", () => {
+  const input = make(17);
+  const first = buildReaderEngine(input).months.slice(2);
+  const second = buildReaderEngine({
+    ...input,
+    startMonth: "2027-02",
+  }).months.slice(0, 22);
+  for (const [i, m] of Array.from(first.entries())) {
+    expect(second[i].id).toEqual(m.id);
+    expect(second[i].days).toEqual(m.days);
+    expect(second[i].attention).toEqual(m.attention);
+  }
+});
+
+it("学生异地通勤月不会因同分改成答题或校稿，重点与日格一致", () => {
+  const m = buildReaderEngine(make(19)).months[2];
+  const result = studyDays({
+    ...m,
+    tag: "异地见习预算",
+    work: { ...m.work, label: "通勤与住宿" },
+  } as unknown as Reading);
+  expect(result.days.map(d => d.score)).toEqual(m.days.map(d => d.score));
+  expect(result.attention.map(a => a.start)).toEqual(
+    m.attention.map(a => a.start)
+  );
+  expect(result.attention.length).toBeGreaterThan(0);
+  expect(result.days.map(d => d.plan.action).join("")).not.toMatch(
+    /題|稿|學費|作業/
+  );
+  for (const a of result.attention) {
+    const d = result.days.find(d => d.date === a.start)!;
+    expect([a.topic, a.condition, a.action]).toEqual([
+      d.plan.doLabel,
+      d.plan.action,
+      d.plan.caution,
+    ]);
+  }
+});
+
+it("普通日出现阻力时先核对风险，不直接照用推进动作", () => {
+  const input = make(17);
+  const chart = natalOf(input.pillars);
+  const row = structuredClone(auditEngine(input, "basic").days[0]);
+  for (const o of Object.values(row.layers))
+    o.vector = { money: 0, work: 1, capacity: 0, home: 0 };
+  const [positive] = dayPlans(chart, [row], []);
+  row.layers.day.vector.work = -1;
+  const [negative] = dayPlans(chart, [row], []);
+  expect(negative.doLabel).toBe(positive.doLabel);
+  expect(negative.action).toContain(positive.caution);
+  expect(negative.watchLabel).not.toBe(positive.watchLabel);
 });

@@ -59,28 +59,99 @@ const tasks: Record<string, [string, string, string, string]> = {
   試用: ["試學", "超期", "試聽一堂課再決定報名", "記下試用截止時間"],
   簽收: ["交接", "漏交", "離開前清點借用的教具", "查看歸還登記"],
 };
-export function studyDays(m: Reading): Reading {
-  const seen = new Set<string>();
-  const days = m.days.map(day => {
-    const variants = [
-      tasks[day.plan.doLabel],
-      tasks.查證,
-      tasks.核稿,
-      tasks.計時,
-      tasks.列題,
-      tasks.送審,
-      tasks.驗收,
-      tasks.試演,
-      ...Object.values(tasks),
-    ].filter(Boolean);
-    const task = variants.find(
-      t => !seen.has(day.score + "-" + t[0] + "-" + t[1])
-    );
-    if (!task) throw Error("學生稿缺少對應的日程提示");
-    const [doLabel, watchLabel, action, caution] = task;
-    const key = day.score + "-" + doLabel + "-" + watchLabel;
+type Task = (typeof tasks)[string];
+const travel: Task[] = [
+  ["查班", "誤車", "查首班車到站時間", "預留從車站走到集合點的時間"],
+  ["核址", "走錯", "核對院區和報到入口", "別把同名分院當作集合地點"],
+  ["比價", "漏算", "按見習天數比較短租和通勤", "把兩程車費都算進去"],
+  ["問退", "逾期", "問清改期能否退房", "把最遲取消日期記下來"],
+  ["查租", "超支", "把押金和首月房租分列", "先核實入住當天的付款總額"],
+  ["驗房", "爭議", "入住時一同清點設備", "把原有損壞記在交接單上"],
+  ["核票", "誤購", "對照輪轉通知查車票", "先確認報到日期再購票"],
+  ["查路", "遲到", "按早班時間試走一次路線", "留出換車時間"],
+  ["問費", "加價", "問清水電是否另計", "比較含雜費的租金"],
+  ["查期", "多付", "確認最後一次到崗日期", "核對退房時間和計費天數"],
+  tasks.估價,
+  tasks.理票,
+  tasks.核款,
+  tasks.約車,
+  ["分攤", "多付", "核對合住人數和房費", "分清每人應交的押金"],
+  ["查站", "誤乘", "確認上下車站與行車方向", "留意同名車站"],
+];
+function priorities(m: Reading): Task[] {
+  const theme = m.tag + " " + m.work.label;
+  if (/通勤|住宿|短租|院[区區]|返[鄉乡]|返程/.test(theme)) return travel;
+  const groups: [RegExp, string][] = [
+    [
+      /面[試试]|[匯汇][报報]|[試试][講讲]/,
+      "試演 打樣 計時 試改 核稿 查驗 約見 備證 確認 定稿 驗收 估時",
+    ],
+    [
+      /[讀读][圖图]|影像|切面|病理|[報报]告|定位/,
+      "核稿 試改 驗收 打樣 列帳 查驗 核查 約見 試演 定稿 計時 交件 計次",
+    ],
+    [
+      /考前|[複复][習习]|[備备]考/,
+      "列帳 計時 估時 排序 查證 試演 試改 驗收 試用 約見 計次 查驗 備證",
+    ],
+    [
+      /[費费]|[開开]支|分[攤摊]/,
+      "核款 對帳 分攤 理票 估價 查費 核單 報價 記帳 限額 詢價 計費 估算",
+    ],
+    [
+      /[輪轮][轉转]|排班|[換换]班|[見见][習习]|[課课]表/,
+      "排班 換班 排程 補位 簽收 查單 求證 確認 通知 分工 約見 核查 審約 核證",
+    ],
+    [
+      /[學学]分|申[請请]|[畢毕][業业]|[資资]格|招生|院校|成[績绩]|科室/,
+      "核名 核證 交件 送審 補件 查帳 列項 查證 查單 備證 求證 約見 排序 核稿",
+    ],
+  ];
+  const keys = groups.find(([pattern]) => pattern.test(theme))?.[1];
+  return keys ? keys.split(" ").map(k => tasks[k]) : [];
+}
 
-    seen.add(key);
+export function studyDays(m: Reading): Reading {
+  const pool = priorities(m);
+  const focus = new Set(m.attention.map(a => a.start));
+  const topics = new Set<string>();
+  const seen = new Set<string>();
+  const usage = new Map<Task, number>();
+  const assigned = new Map<string, Task>();
+  // 先为重点日分配任务，再按日期还原。优先使用本月情境，保留当天原动作的对应关系。
+  for (const day of [...m.days].sort(
+    (a, b) => Number(focus.has(b.date)) - Number(focus.has(a.date))
+  )) {
+    const primary = tasks[day.plan.doLabel];
+    const options = pool.length ? pool : Object.values(tasks);
+    const available = (t: Task) => !topics.has(t[0]) || !focus.has(day.date);
+    const fresh = (t: Task) => !seen.has(day.score + "-" + t[0] + "-" + t[1]);
+    const related = (t: Task) => {
+      if (t === primary) return 2;
+      if (!primary) return 0;
+      const stems = Array.from(primary[2]).filter(
+        c => !"的和一在有先".includes(c)
+      );
+      return Number(stems.some(c => t[2].includes(c)));
+    };
+    const ranked = options
+      .filter(available)
+      .sort(
+        (a, b) =>
+          (usage.get(a) ?? 0) - (usage.get(b) ?? 0) || related(b) - related(a)
+      );
+    const task =
+      !pool.length && primary && available(primary) && fresh(primary)
+        ? primary
+        : (ranked.find(fresh) ?? ranked[0]);
+    if (!task) throw Error("學生稿缺少對應的日程提示");
+    if (focus.has(day.date)) topics.add(task[0]);
+    usage.set(task, (usage.get(task) ?? 0) + 1);
+    seen.add(day.score + "-" + task[0] + "-" + task[1]);
+    assigned.set(day.date, task);
+  }
+  const days = m.days.map(day => {
+    const [doLabel, watchLabel, action, caution] = assigned.get(day.date)!;
     return { ...day, plan: { doLabel, watchLabel, action, caution } };
   });
   const attention = m.attention.map(a => {
