@@ -33,7 +33,7 @@ export function displayedEvents(m: Month) {
         .slice(0, 1);
 }
 function context(m: Month, reviewed?: string) {
-  const advice = relationshipAdvice(m);
+  const advice = relationshipAdvice(m, m.phases);
   const events = displayedEvents(m);
   const trigger = events.length
     ? events
@@ -361,7 +361,9 @@ export function briefCalendar(
     title: m.id.replace("-", ".") + "　" + m.pillar + "　·　" + m.tag,
     body:
       monthBand(m, months, i) +
-      '<div class="br-month">' +
+      (m.phases.length > 1
+        ? '<div class="br-month" data-transition>'
+        : '<div class="br-month">') +
       context(m, triggers?.[m.id]) +
       "</div>" +
       scoreStrip(m) +
@@ -370,6 +372,9 @@ export function briefCalendar(
   }));
 }
 export const briefCalendarStyle = `
+.page.fr .br-month[data-transition]~.bc-wrap .bc-grid{grid-auto-rows:10mm}
+.page.fr .br-month[data-transition]~.bc-trend{margin:1mm 0;padding:.6mm 2mm}
+.page.fr .br-month[data-transition]~.bc-kitchen .bc-term{gap:.65mm}
 .page.fr .br-month:has(>.br-row:nth-child(5)) .br-row>div{padding:.44mm 1.7mm}
 .page.fr .br-month:has(>.br-row:nth-child(5)) .br-row:nth-child(3){background:var(--mist);color:var(--after)}
 

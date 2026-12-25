@@ -527,8 +527,8 @@ it("同一节气的相邻两周分别确认限制，月份、日历和周详情�
   }
   const { plan, view } = await app.read(id);
   expect(view!.months.flatMap(m => m.terms)).toEqual(view!.wellness);
+  expect(view!.wellness.some(t => t.start < "2027-01-01")).toBe(false);
   for (const date of [
-    "2026-12-31",
     "2027-01-01",
     "2027-01-07",
     "2027-01-08",
@@ -789,3 +789,31 @@ it("断线恢复只用原单饮食限制，改答、跳过和另开请求均不�
   expect(printed[0]).not.toContain('class="bc-dish"');
   expect(x.billing.charge).toHaveBeenCalledTimes(1);
 }, 90000);
+
+it("新书阅读、日分、节气和问答都从同一北京出书日开始，越界不调用模型也不收费", async () => {
+  const { x, app, id } = await bookFixture();
+  const state = await app.read(id);
+  const view = state.view!;
+  expect(view.months[0].start).toBe("2027-01-01");
+  expect(view.months[0].days[0].date).toBe(view.months[0].start);
+  expect(view.years[0].start).toBe(view.months[0].start);
+  expect(view.wellness[0].start).toBe(view.months[0].start);
+  expect(view.wellness[0].name).toBe("冬至");
+  expect(view.reminders.every(r => r.start >= view.months[0].start)).toBe(true);
+  const ask = (date: string) =>
+    app.chat(id, {
+      ...question(),
+      scope: "report",
+      question: "当天适合先做什么？",
+      reference: { date },
+    });
+  await expect(ask("2026-12-31")).rejects.toThrow("早于命书");
+  expect(x.ask).not.toHaveBeenCalled();
+  expect(x.billing.charge).toHaveBeenCalledTimes(1);
+  x.ask.mockResolvedValueOnce(answer);
+  await ask("2027-01-01");
+  expect(x.ask.mock.calls[0][1].report?.months[0].days[0].date).toBe(
+    "2027-01-01"
+  );
+  expect(x.billing.charge).toHaveBeenCalledTimes(2);
+});

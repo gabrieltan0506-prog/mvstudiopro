@@ -405,7 +405,10 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
         '<div class="br-annual">' +
         row("30mm 1fr", [
           "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
-          prose(y.summary + relationshipAdvice(y)),
+          prose(
+            y.summary +
+              relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases)
+          ),
         ]) +
         row("30mm 1fr", ["年度提醒", prose(y.remedy)]) +
         "</div>"

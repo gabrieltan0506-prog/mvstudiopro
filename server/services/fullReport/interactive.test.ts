@@ -386,3 +386,26 @@ describe("节气与个人计划引用", () => {
     expect(() => interactiveView(other)).toThrow("命书内容或阅读范围不完整");
   });
 });
+
+it("按出书日截取新书，原书旧页序和节气时刻不变", () => {
+  const issueDay = "2026-12-25";
+  const v = interactiveView(report, { issueDay });
+  expect(v.months[0].terms).toHaveLength(1);
+  expect(v.wellness[0].at).toBe(view.wellness[1].at);
+  expect(v.wellness[0].start).toBe(issueDay);
+  expect(v.years[0].phases[0].start).toBe(issueDay);
+  expect(reportSeries(v, "day")[0].id).toBe(issueDay);
+  expect(() => selectReportAxis(v, "day", "2026-12-24")).toThrow();
+  expect(selectReportAxis(v, "day", issueDay).reference.page).toBe(13);
+  expect(
+    interactiveView({ ...report, legacyPages: true }, { issueDay }).months[0]
+      .start
+  ).toBe(report.months[0].start);
+  expect(() => interactiveView(report, { issueDay: "2027-03-01" })).toThrow();
+  expect(v.palette.cycle?.map(c => c.element).sort()).toEqual(
+    Array.from("木火土金水").sort()
+  );
+  expect(v.palette.cycle?.[0].ink).toBe(v.palette.main);
+  expect(v.years.some(y => y.timing?.length)).toBe(true);
+  expect(v.months.some(m => m.timing?.length)).toBe(true);
+});

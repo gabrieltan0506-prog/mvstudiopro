@@ -207,7 +207,7 @@ export function monthPage(m: Reading): Page {
       times +
       "</div>" +
       '<div class="fr-lead onD">' +
-      prose(sentence(m.tendency) + relationshipAdvice(m)) +
+      prose(sentence(m.tendency) + relationshipAdvice(m, m.phases)) +
       "</div>" +
       label(
         "歲運與流月",

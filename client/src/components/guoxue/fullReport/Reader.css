@@ -128,6 +128,7 @@
 .fr-reader .rr-detail {
   background: color-mix(in srgb, var(--fr-paper) 58%, white);
   padding: clamp(14px, 2.2cqi, 25px);
+  scroll-margin-top: 5rem;
   border-top: 3px solid var(--fr-accent);
   border-radius: 2px 2px 8px 8px;
 }
@@ -349,8 +350,8 @@
 .fr-reader .rr-day[data-focus="true"]::after {
   content: "";
   position: absolute;
-  bottom: 5px;
-  right: 5px;
+  top: 3px;
+  right: 3px;
   height: 5px;
   width: 5px;
   border-radius: 50%;
@@ -397,7 +398,7 @@
 }
 .rr-score strong {
   font:
-    600 52px/1.3 Georgia,
+    600 52px/1.3 "Times New Roman",
     serif;
 }
 .fr-reader .rr-appointment {
@@ -700,4 +701,63 @@
   background: #ffede7;
   color: #732e26;
   border-color: #ff705e;
+}
+
+.fr-reader .rr-week-days button {
+  align-content: start;
+}
+.fr-reader .rr-week-plan {
+  line-height: 1.55;
+  font-size: clamp(10px, 3cqi, 13px);
+}
+.fr-reader .rr-timing > div {
+  background: #fff;
+  padding: 10px 14px;
+  margin: 8px 0;
+  border-left: 3px solid var(--fr-main);
+}
+.fr-reader .rr-timing > div[data-weight="优先处理"] {
+  border-color: #bc4731;
+}
+.fr-reader .rr-timing > div[data-weight="优先处理"] b {
+  color: #9d3422;
+}
+.fr-reader .rr-timing > div > div,
+.fr-reader .rr-path {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--fr-main);
+  font-size: 14px;
+}
+.fr-reader .rr-timing p {
+  margin: 4px 0 0;
+}
+.fr-reader .rr-path button,
+.fr-reader .rr-timing button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.fr-reader .rr-day-jump {
+  display: none;
+}
+@container (max-width: 760px) {
+  .fr-reader .rr-day-jump {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    margin: 8px 0;
+    width: 100%;
+    color: var(--fr-main);
+    background: var(--fr-paper);
+    font-weight: 600;
+    font-size: 14px;
+  }
 }

@@ -24,3 +24,18 @@ it("子未按方向和位置提醒，不把运年直接相刑", () => {
   expect(month("庚戌", "流月戌刑月未")).toContain("出勤");
   expect(month("乙丑", "流月丑三刑月未")).toContain("交通");
 });
+
+it("分段前后各读当时有效的运支，不跨段合算，也不向当天带出下一段", () => {
+  const phases = [
+    { start: "2030-02-04", endExclusive: "2030-06-10", active: "庚" },
+    { start: "2030-06-10", endExclusive: "2031-02-04", active: "戌" },
+  ];
+  const y = { pillar: "丁未", basis: ["流年未穿（害）年子", "運戌克日酉"] };
+  expect(explain(y, phases)).toMatch(
+    /02\/04–06\/09.*子未穿.*06\/10–02\/03.*酉戌穿/
+  );
+  expect(explain(y, phases, "2030-06-09")).not.toContain("酉戌");
+  expect(explain(y, phases, "2030-06-10")).toContain("酉戌穿");
+  expect(explain(y, phases, "2031-02-04")).toBe("");
+  expect(explain({ ...y, basis: [y.basis[0]] }, phases)).not.toContain("06/10");
+});

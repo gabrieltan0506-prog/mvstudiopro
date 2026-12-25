@@ -864,3 +864,43 @@ it("旧册无格局专页，仍按原目录提问", () => {
       .id
   ).toBe("pattern");
 });
+
+it("按日问答与日历共用换运时点，同一天相同提醒只读一次", () => {
+  const d = structuredClone(report);
+  const month = d.months[6];
+  const index = d.years.findIndex(y => y.year === month.year);
+  const annual = d.annualPeriods[index];
+  const year = d.years[index];
+  const change = month.days[4].date;
+  const phases = (start: string, endExclusive: string) => [
+    {
+      ...month.phases[0],
+      luck: "庚戌",
+      start,
+      endExclusive: change,
+      active: "庚",
+    },
+    {
+      ...month.phases[0],
+      luck: "庚戌",
+      start: change,
+      endExclusive,
+      active: "戌",
+    },
+  ];
+  annual.phases = phases(annual.start, annual.endExclusive);
+  month.phases = phases(month.start, month.endExclusive);
+  year.basis = ["流年未穿（害）年子", "運戌克日酉"];
+  month.basis = [...year.basis, "流月午沖年子"];
+  const view = interactiveView(d);
+  const read = (date: string) => {
+    const { reference } = selectReportAxis(view, "day", date);
+    return factsFor({ ...request, reference }, { ...ctx, report: d }, false)
+      .map(f => f.text)
+      .join(" ");
+  };
+  expect(read(month.days[3].date)).toContain("子未穿");
+  expect(read(month.days[3].date)).not.toContain("酉戌穿");
+  expect(read(change).match(/酉戌穿/g)).toHaveLength(1);
+  expect(read(change)).toContain(view.months[6].timing!.at(-1)!.detail);
+});

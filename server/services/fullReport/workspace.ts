@@ -30,7 +30,7 @@ import {
 } from "./weekly";
 import { applyWeekLimits } from "./weekRanges";
 import { bookSequence } from "./book/sequence";
-import { fromIssueDay } from "./book";
+import { fromIssueDay } from "./issueRange";
 import type { Report } from "./report";
 
 export type Dependencies = {
@@ -90,7 +90,7 @@ export function workspace(member: Member, dep: Dependencies) {
           }
         : undefined;
     const plan = active(item) ? weeklyView(item.plan, libraries()) : null;
-    const view = data ? interactiveView(data) : null;
+    const view = data ? interactiveView(data, { issueDay: item.start }) : null;
     if (view) {
       // 同一份問卷對週方案和閱讀日曆生效，不把私密補充文字交給前端。
       const suppressed = hideMenu(item.plan.answers);
@@ -372,11 +372,17 @@ export function workspace(member: Member, dep: Dependencies) {
         current.product === "book"
           ? {
               ...reportFor(member, current, preferences),
-              legacyPages: req.reference.page
-                ? await printedLayout(current)
-                : false,
+              legacyPages:
+                req.scope !== "weekly" && (await printedLayout(current)),
             }
           : undefined;
+      if (
+        data &&
+        !data.legacyPages &&
+        req.reference.date &&
+        req.reference.date < current.start
+      )
+        throw new ReadingError("所选日期早于命书起始日，未扣积分。");
       const medical =
         data &&
         req.reference.page &&
@@ -396,7 +402,7 @@ export function workspace(member: Member, dep: Dependencies) {
         .map(m => ({ question: m.question, answer: m.reply.answer }));
       const reply = await dep.ask(req, {
         report:
-          medical && !data.legacyPages
+          data && !data.legacyPages && req.scope !== "weekly"
             ? fromIssueDay(data, current.start)
             : data,
         plan: hasPlan ? current.plan : undefined,

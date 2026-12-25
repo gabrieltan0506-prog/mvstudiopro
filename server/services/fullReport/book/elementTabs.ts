@@ -12,7 +12,7 @@ const inks = {
 };
 
 // 只使用已经核定的四柱与藏干。没有对应字时只标五行，不补造命盘。
-export function elementTabs(d: Report, pages: Page[]) {
+export function elementCycle(d: Report) {
   const { cards, noble, power } = d.analysis;
   const roots = cards.filter(c => c.root).sort((a, b) => b.weight - a.weight);
   const stems = cards.map(c => c.pillar[0]);
@@ -26,12 +26,15 @@ export function elementTabs(d: Report, pages: Page[]) {
   ];
   const anchor = roots[0]?.branch ?? noble[0] ?? power[0] ?? stems[2];
   const start = wheel.indexOf(elementOf(anchor));
-  const colors = wheel.map((_, i) => {
+  return wheel.map((_, i) => {
     const el = wheel[(start + i) % 5];
     const mark = i === 0 ? anchor : candidates.find(c => elementOf(c) === el);
     const [tone, fade, edge, deep] = inks[el];
     return { el, mark: mark ?? "", tone, fade, edge, deep };
   });
+}
+export function elementTabs(d: Report, pages: Page[]) {
+  const colors = elementCycle(d);
   // 以章節 ID 定位，不把紙本頁碼寫入鏈接。附加日程仍可回到正文。
   const chapters = [
     "index",

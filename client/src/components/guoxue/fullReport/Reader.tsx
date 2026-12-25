@@ -1,4 +1,4 @@
-import React, { useState, type CSSProperties } from "react";
+import React, { useRef, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   ChevronLeft,
@@ -297,6 +297,50 @@ function Calendar({
         50 为中点，仅供安排日程参考。
       </p>
     </>
+  );
+}
+
+function Timing({
+  period,
+  date,
+  jump,
+  heading,
+  through,
+}: {
+  period: ViewMonth | ViewYear;
+  date?: string;
+  jump?: (start: string) => void;
+  through?: string;
+  heading: string;
+}) {
+  const rows = period.timing?.filter(
+    t => !date || (t.start <= date && date < t.endExclusive)
+  );
+  if (!rows?.length) return null;
+  return (
+    <section className="rr-timing" aria-label={heading}>
+      <h4>{heading}</h4>
+      {rows.map(t => (
+        <div key={t.start} data-weight={t.weight}>
+          <div>
+            <b>{t.weight}</b>
+            {!date &&
+              (jump && through && t.start < through ? (
+                <button
+                  type="button"
+                  onClick={() => jump(t.start)}
+                  aria-label={"查看 " + t.start + " 的日历"}
+                >
+                  {range(t)} <ArrowRight size={14} />
+                </button>
+              ) : (
+                <span>{range(t)}</span>
+              ))}
+          </div>
+          <p>{t.detail}</p>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -610,6 +654,7 @@ function Reading({
   initialMonth,
   onMonth,
 }: Props) {
+  const detail = useRef<HTMLDivElement>(null);
   const restored = initialMonth ? view.months[initialMonth - 1] : undefined;
   const [section, setSection] = useState<Section>(restored ? "month" : "year");
   const [table, setTable] = useState(false);
@@ -653,10 +698,30 @@ function Reading({
     setSection(key);
   };
   const period = annual ? y : m;
+  const cycle = view.palette.cycle;
+  const stage = annual
+    ? 2
+    : monthly || section === "day"
+      ? idx < 12
+        ? 3
+        : 4
+      : 0;
+  const phase = m.phases.find(p => p.start <= date && date < p.endExclusive);
+  const annualDetail = current.year.timing?.find(
+    t => t.start <= date && date < t.endExclusive
+  );
+  const showAnnual =
+    annualDetail &&
+    !m.timing?.some(
+      t =>
+        t.start <= date &&
+        date < t.endExclusive &&
+        t.detail === annualDetail.detail
+    );
   const palette = {
-    "--fr-main": view.palette.main,
-    "--fr-accent": view.palette.accent,
-    "--fr-paper": view.palette.paper,
+    "--fr-main": cycle?.[stage]?.ink ?? view.palette.main,
+    "--fr-accent": cycle?.[(stage + 1) % 5]?.ink ?? view.palette.accent,
+    "--fr-paper": cycle?.[stage]?.paper ?? view.palette.paper,
   } as CSSProperties;
   return (
     <section
@@ -696,16 +761,23 @@ function Reading({
                   d.score +
                   "，" +
                   d.reminders.length +
-                  " 项提醒"
+                  " 项提醒" +
+                  (d.plan
+                    ? "，宜" + d.plan.doLabel + "，防" + d.plan.watchLabel
+                    : "")
                 }
                 aria-pressed={section === "day" && d.date === date}
                 onClick={() => activate("day", d.date)}
               >
                 <span>{i ? short(d.date) : "今天"}</span>
                 <strong>{d.score}</strong>
-                <span>
-                  {d.reminders.length ? d.reminders.length + "项" : "—"}
-                </span>
+                {d.plan && (
+                  <span className="rr-week-plan">
+                    宜{d.plan.doLabel}
+                    <br />防{d.plan.watchLabel}
+                  </span>
+                )}
+                {d.reminders.length > 0 && <span>{d.reminders.length}项</span>}
               </button>
             ))}
           </div>
@@ -873,6 +945,22 @@ function Reading({
                     }}
                   />
                 </label>
+                <button
+                  type="button"
+                  className="rr-day-jump"
+                  onClick={() => {
+                    detail.current?.focus({ preventScroll: true });
+                    detail.current?.scrollIntoView({ block: "start" });
+                  }}
+                >
+                  <span>
+                    {short(date)}　
+                    {day.plan
+                      ? "宜" + day.plan.doLabel + " · 防" + day.plan.watchLabel
+                      : day.score + " 分"}
+                  </span>
+                  <span>看当天安排 ↓</span>
+                </button>
                 <Calendar
                   month={m}
                   scales={
@@ -895,7 +983,12 @@ function Reading({
               />
             )}
           </div>
-          <div className="rr-detail" aria-live="polite">
+          <div
+            ref={detail}
+            tabIndex={-1}
+            className="rr-detail"
+            aria-live="polite"
+          >
             <div className="rr-heading">
               <h3>
                 {annual
@@ -917,6 +1010,12 @@ function Reading({
             {annual ? (
               <>
                 <p>{y.summary}</p>
+                <Timing
+                  period={y}
+                  heading="这一年，分时段看轻重"
+                  through={linked.at(-1)?.endExclusive}
+                  jump={start => activate("day", start)}
+                />
                 <h4>年度提醒</h4>
                 <p>{y.remedy}</p>
                 <div className="rr-phase">
@@ -968,6 +1067,7 @@ function Reading({
               <>
                 <h4>{m.tag}</h4>
                 <p>{m.tendency}</p>
+                <Timing period={m} heading="这个月，先处理什么" />
                 <h4>触发条件</h4>
                 <p>{m.check}</p>
                 <h4>做法</h4>
@@ -1011,6 +1111,31 @@ function Reading({
               </>
             ) : (
               <>
+                <div className="rr-path" aria-label="当日所属大运流年和节月">
+                  {phase && (
+                    <span>
+                      {phase.luck}运 · {phase.early ? "提前看" : "看"}
+                      {phase.active}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => activate("year", String(m.year))}
+                  >
+                    {m.year} {m.yearPillar}年
+                  </button>
+                  <button type="button" onClick={() => activate("month", m.id)}>
+                    {m.pillar}月 · {current.wellness[0]?.name}
+                  </button>
+                </div>
+                {showAnnual && (
+                  <Timing
+                    period={current.year}
+                    date={date}
+                    heading="流年提醒"
+                  />
+                )}
+                <Timing period={m} date={date} heading="本月提醒" />
                 <p className="rr-score">
                   <strong>{day.score}</strong> / 100　当日总分
                 </p>
@@ -1024,10 +1149,6 @@ function Reading({
                     </p>
                   </div>
                 )}
-                <p>
-                  {m.year} {m.yearPillar}年　{m.pillar}月 ·{" "}
-                  {current.wellness[0]?.name}
-                </p>
                 {current.reminders
                   .filter(r => r.kind === "appointment")
                   .map(r => (

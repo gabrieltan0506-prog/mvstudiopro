@@ -27,7 +27,18 @@ function evidence(text: string) {
   const collision =
     verb === "三刑" || verb === "刑" || verb === "沖" || verb.startsWith("穿");
   if (!collision && !(is("酉戌") && a === "戌")) return;
-  return { kind, a, b, verb, monthly, annual, luck, scope, is };
+  return {
+    kind,
+    a,
+    b,
+    verb,
+    monthly,
+    annual,
+    luck,
+    scope,
+    is,
+    active: left === "運" ? a : right === "運" ? b : undefined,
+  };
 }
 type Hit = NonNullable<ReturnType<typeof evidence>>;
 function example(h: Hit, hits: Hit[], branch: string) {
@@ -91,10 +102,9 @@ function example(h: Hit, hits: Hit[], branch: string) {
       : "穿。若答應幫忙的人臨時缺席，先確認替手，別讓整件事只靠一人。")
   );
 }
-export function relationshipAdvice(period: Period) {
-  const matches = period.basis.map(evidence).filter((h): h is Hit => !!h);
+function explain(period: Period, matches: Hit[], changed?: string) {
   // 月表只突出本月新增、重见或换段的作用，避免把全年同一句复制十二次。
-  const phase = period.phases?.[1];
+
   const month = !!period.phases;
   const branch = period.pillar[1];
   const important = matches.filter(
@@ -103,7 +113,7 @@ export function relationshipAdvice(period: Period) {
       !month ||
       h.a === branch ||
       h.b === branch ||
-      (h.luck && phase && [h.a, h.b].includes(phase.active))
+      (h.luck && changed === h.active)
   );
   const priority = (h: Hit) =>
     h.verb === "三刑"
@@ -121,7 +131,7 @@ export function relationshipAdvice(period: Period) {
     (a, b) => priority(b) - priority(a) || Number(b.monthly) - Number(a.monthly)
   );
   const focus = important[0];
-  if (!focus) return "";
+  if (!focus) return;
   const group = matches.filter(h => h.kind === focus.kind);
   const repeated =
     group.some(h => h.monthly) &&
@@ -132,20 +142,84 @@ export function relationshipAdvice(period: Period) {
     : repeated || focus.verb === "三刑"
       ? "優先處理"
       : "留意";
-  const shift =
-    phase && focus.luck && [focus.a, focus.b].includes(phase.active)
-      ? phase.start.slice(5).replace("-", "/") + " 起，"
-      : "";
   const extra = important.find(
     h => h.kind !== focus.kind && h.is("未戌") && h.verb === "刑" && h.monthly
   );
-  return (
-    shift +
-    weight +
-    "　" +
-    example(focus, group, branch) +
-    (extra && focus.is("酉戌")
-      ? "戌未刑也提醒你，口頭同意和書面條款要一致。"
-      : "")
-  );
+  return {
+    weight,
+    detail:
+      example(focus, group, branch) +
+      (extra && focus.is("酉戌")
+        ? "戌未刑也提醒你，口頭同意和書面條款要一致。"
+        : ""),
+  };
+}
+
+type Phase = { start: string; endExclusive: string; active: string };
+// 流年的依据汇总了各运段。按运支筛选后再定轻重，避免把下半年的事提前到年初。
+export function relationshipWindows(period: Period, phases: readonly Phase[]) {
+  const hits = period.basis.map(evidence).filter((v): v is Hit => !!v);
+  const windows: {
+    start: string;
+    endExclusive: string;
+    weight: string;
+    detail: string;
+  }[] = [];
+  for (const [index, phase] of Array.from(phases.entries())) {
+    const advice = explain(
+      period,
+      hits.filter(h => !h.luck || h.active === phase.active),
+      index ? phase.active : undefined
+    );
+    if (!advice) continue;
+    const last = windows.at(-1);
+    if (
+      last &&
+      last.endExclusive === phase.start &&
+      last.weight === advice.weight &&
+      last.detail === advice.detail
+    )
+      last.endExclusive = phase.endExclusive;
+    else
+      windows.push({
+        start: phase.start,
+        endExclusive: phase.endExclusive,
+        ...advice,
+      });
+  }
+  return windows;
+}
+
+export function relationshipAdvice(
+  period: Period,
+  phases?: readonly Phase[],
+  date?: string
+) {
+  if (!phases) {
+    const text = explain(
+      period,
+      period.basis.map(evidence).filter((v): v is Hit => !!v),
+      period.phases?.[1]?.active
+    );
+    return text ? text.weight + "　" + text.detail : "";
+  }
+  const windows = relationshipWindows(period, phases);
+  const stamp = (s: string) => s.slice(5, 10).replace("-", "/");
+  return windows
+    .filter(w => !date || (w.start <= date && date < w.endExclusive))
+    .map(w => {
+      const range =
+        !date &&
+        (w.start !== phases[0].start ||
+          w.endExclusive !== phases.at(-1)!.endExclusive)
+          ? stamp(w.start) +
+            "–" +
+            stamp(
+              new Date(Date.parse(w.endExclusive) - 86400000).toISOString()
+            ) +
+            "　"
+          : "";
+      return range + w.weight + "　" + w.detail;
+    })
+    .join(" ");
 }

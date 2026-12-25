@@ -137,7 +137,7 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       },
       order.meal
     );
-    const view = interactiveView(report);
+    const view = interactiveView(report, { issueDay: start });
     if (view.months.length !== 24 || view.years.length !== 5)
       throw new ReadingError("命书资料不全，未扣积分。");
     const plan = createWeeklyPlan({

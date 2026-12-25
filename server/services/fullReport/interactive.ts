@@ -12,7 +12,9 @@ import type {
 import { checkLibraries } from "./dossier";
 import { seasonKitchen } from "./book/seasonKitchen";
 import { practicalCheck } from "./book/month";
-import { elementOf } from "./engine/structure";
+import { elementCycle } from "./book/elementTabs";
+import { fromIssueDay } from "./issueRange";
+import { relationshipWindows } from "./engine/relationshipAdvice";
 import { interfaceText } from "./language";
 import { periodFrom, TIME_ZONE } from "./period";
 import type { Report } from "./report";
@@ -188,35 +190,30 @@ const phases = (rows: ReportPhase[]) =>
   }));
 
 // 颜色与纸本使用相同的根、贵点和印星。只传结果，不下发取色规则。
-function palette({
-  cards,
-  noble,
-}: Report["analysis"]): FullReportView["palette"] {
-  const colors = {
-    木: ["#24554a", "#e4eee7"],
-    火: ["#7a2320", "#faeee8"],
-    土: ["#734326", "#f1e6da"],
-    金: ["#36495a", "#e7edef"],
-    水: ["#203e59", "#e2edf1"],
-  };
-  const mainElement = elementOf(
-    cards.find(c => c.root)?.branch ?? cards[2].pillar[0]
-  );
-  const seal = ({ 木: "水", 火: "木", 土: "火", 金: "土", 水: "金" } as const)[
-    mainElement
-  ];
-  const accentElement = elementOf(
-    noble[0] ??
-      cards.find(c => elementOf(c.pillar[0]) === seal)?.pillar[0] ??
-      cards[2].branch
-  );
+function palette(d: Report): FullReportView["palette"] {
+  const cycle = elementCycle(d).map(c => ({
+    element: c.el,
+    ink: "#" + c.tone,
+    paper: "#" + c.fade,
+  }));
   return {
-    mainElement,
-    accentElement,
-    main: colors[mainElement][0],
-    accent: colors[accentElement][0],
-    paper: colors[accentElement][1],
+    cycle,
+    mainElement: cycle[0].element,
+    accentElement: cycle[1].element,
+    main: cycle[0].ink,
+    accent: cycle[1].ink,
+    paper: cycle[0].paper,
   };
+}
+function timing(
+  period: Report["years"][number] | Report["months"][number],
+  steps: ReportPhase[]
+) {
+  return relationshipWindows(period, steps).map(t => ({
+    ...t,
+    weight: cn(t.weight),
+    detail: cn(t.detail),
+  }));
 }
 // 逐项取出书内图表和可执行结论。分析原文、推导和问卷均不出服务端。
 function analysisOf({ analysis: a }: Report): ViewAnalysis {
@@ -266,8 +263,8 @@ function analysisOf({ analysis: a }: Report): ViewAnalysis {
 
 // 只能接收服务端完成归属校验后生成的报告。长版授权由调用端从已核实的权益提供。
 export function interactiveView(
-  d: Report,
-  options?: { extendedAuthorized?: boolean }
+  d: Report & { legacyPages?: boolean },
+  options?: { extendedAuthorized?: boolean; issueDay?: string }
 ): FullReportView {
   if (d.scope === "extended" && options?.extendedAuthorized !== true)
     throw Error("需要长版权益");
@@ -279,6 +276,11 @@ export function interactiveView(
     d.months.length !== (d.scope === "basic" ? 24 : 73)
   )
     return invalid();
+  // 先按完整节月验算，再取本单的可见范围。旧版原书的首月仍按原件显示。
+  const visible =
+    options?.issueDay !== undefined && !d.legacyPages && d.scope === "basic"
+      ? fromIssueDay(d, options.issueDay)
+      : d;
   const { guide, locate } = wellnessGuide(d);
   const periods = periodFrom(d.months[0].id);
   const annual = periods.filter(
@@ -302,12 +304,14 @@ export function interactiveView(
       t.endExclusive !== calendar.at(-1)!.endExclusive
     )
       return invalid();
+    const issued = visible.annualPeriods[i];
     return {
       year: y.year,
       pillar: y.pillar,
-      start: t.start,
+      start: issued.start,
       endExclusive: t.endExclusive,
-      phases: phases(t.phases),
+      phases: phases(issued.phases),
+      timing: timing(y, issued.phases),
       money: point(y.money),
       work: point(y.work),
       home: point(y.home),
@@ -323,6 +327,7 @@ export function interactiveView(
   const reminders: ReportReminder[] = [];
   const months = d.months.map((m, i): ViewMonth => {
     const p = periods[i];
+    const issued = visible.months[i];
     if (
       m.id !== p.id ||
       m.start !== p.start ||
@@ -375,12 +380,12 @@ export function interactiveView(
       reminders.push({
         kind: "conditional",
         month: m.id,
-        start: m.start,
+        start: issued.start,
         endExclusive: m.endExclusive,
         title: e.theme,
         detail: e.trigger,
       });
-    for (const item of m.attention) {
+    for (const item of issued.attention) {
       if (
         !days.some(d => d.date === item.start) ||
         !days.some(d => d.date === item.end) ||
@@ -398,7 +403,7 @@ export function interactiveView(
         detail: cn(item.condition) + "，" + cn(item.action),
       });
     }
-    for (const a of m.appointments ?? []) {
+    for (const a of issued.appointments ?? []) {
       if (
         !days.some(v => v.date === a.date) ||
         !["已约体检", "已约复诊", "已约接种"].includes(cn(a.title))
@@ -427,7 +432,13 @@ export function interactiveView(
       const plan = v.plan;
       const meal =
         d.scope === "basic"
-          ? seasonKitchen(plan.name, i < 12 ? 0 : 1, d.kitchen, d.menuStyle, d.taste)
+          ? seasonKitchen(
+              plan.name,
+              i < 12 ? 0 : 1,
+              d.kitchen,
+              d.menuStyle,
+              d.taste
+            )
           : undefined;
       return {
         ...locate(t.longitude, t.name, plan),
@@ -447,7 +458,8 @@ export function interactiveView(
             }
           : {}),
         month: m.id,
-        start: t.at.slice(0, 10),
+        start:
+          t.at.slice(0, 10) < issued.start ? issued.start : t.at.slice(0, 10),
         endExclusive: p.terms[j + 1]?.at.slice(0, 10) ?? p.endExclusive,
         at: t.at,
         longitude: t.longitude,
@@ -460,9 +472,10 @@ export function interactiveView(
       year: m.year,
       yearPillar: m.yearPillar,
       pillar: m.pillar,
-      start: m.start,
+      start: issued.start,
       endExclusive: m.endExclusive,
-      phases: phases(m.phases),
+      phases: phases(issued.phases),
+      timing: timing(issued, issued.phases),
       money: point(m.money),
       work: point(m.work),
       tag: cn(m.tag),
@@ -474,8 +487,8 @@ export function interactiveView(
           ? events.map(e => e.trigger + "，" + e.act).join(" ")
           : cn(practical.copy),
       events,
-      terms,
-      days,
+      terms: terms.filter(t => t.endExclusive > issued.start),
+      days: days.filter(day => day.date >= issued.start),
     };
   });
   return {
@@ -483,7 +496,7 @@ export function interactiveView(
     ...(d.scope === "basic" ? { pages: readingPages(d) } : {}),
     locale: "zh-Hans",
     timezone: TIME_ZONE,
-    palette: palette(d.analysis),
+    palette: palette(d),
     axes: [
       {
         id: "year",

@@ -540,6 +540,24 @@ export function factsFor(
         );
         continue;
       }
+      const annual = d.annualPeriods.find(p => p.year === m.year)!;
+      const phase = annual.phases.find(
+        p => r.date && p.start <= r.date && r.date < p.endExclusive
+      );
+      const monthlyText = relationshipAdvice(m, m.phases, r.date);
+      const annualText =
+        phase && year ? relationshipAdvice(year, annual.phases, r.date) : "";
+      const context =
+        phase && year
+          ? phase.luck +
+            (phase.early ? "运，提前看" : "运，看") +
+            phase.active +
+            "。" +
+            year.pillar +
+            "年，" +
+            year.summary +
+            (annualText === monthlyText ? "" : annualText)
+          : "";
       add(
         "m-" + m.id,
         label + " · " + m.tag,
@@ -550,7 +568,8 @@ export function factsFor(
           m.tendency +
           m.action +
           m.remedy +
-          relationshipAdvice(m) +
+          monthlyText +
+          context +
           (why ? " 传统取象：" + m.basis.slice(0, 3).join("、") : "")
       );
       if (month)
@@ -592,6 +611,7 @@ export function factsFor(
           ...phases,
           advice.focus,
           advice.action,
+          relationshipAdvice(y, d.annualPeriods[index].phases),
           y.work.label,
           y.money.label,
           y.home.label,
@@ -638,7 +658,7 @@ export function factsFor(
           "年：" +
           y.summary +
           y.remedy +
-          relationshipAdvice(y) +
+          relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases) +
           (why ? " 传统取象：" + y.basis.slice(0, 3).join("、") : "")
       );
   if (year) return facts;

@@ -11,7 +11,9 @@ export type ReportPhase = {
   early: boolean;
 };
 type Range = { start: string; endExclusive: string };
+export type TimingAdvice = Range & { weight: string; detail: string };
 type Period = Range & {
+  timing?: TimingAdvice[];
   year: number;
   pillar: string;
   phases: ReportPhase[];
@@ -158,6 +160,7 @@ export type FullReportView = {
     main: string;
     accent: string;
     paper: string;
+    cycle?: { element: string; ink: string; paper: string }[];
     mainElement: string;
     accentElement: string;
   };
