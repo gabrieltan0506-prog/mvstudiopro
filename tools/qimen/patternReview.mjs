@@ -178,7 +178,9 @@ export function patternReview(c, n) {
   if (c.chief === c.gate)
     variant(
       "暗干伏吟",
-      "值符、值使同宫。W21 另有求变排法，W09 亦有常排例，不改原盘。",
+      (c.chief === 2
+        ? "值符、值使盘面同见坤二，中五寄坤时须另核原宫。"
+        : "值符、值使同宫。") + "W21 另有求变排法，W09 亦有常排例，不改原盘。",
       "、W09 ¶3052–3070"
     );
   if (boardExclusions(c).includes("五不遇时"))

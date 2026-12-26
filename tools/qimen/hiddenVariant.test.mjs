@@ -1,4 +1,5 @@
 import A from "node:assert/strict";
+import { findNames, locatePattern } from "./patternView.mjs";
 import { chart } from "./chart.mjs";
 import { inspectPalace } from "./symbols.mjs";
 import { patternReview } from "./patternReview.mjs";
@@ -38,3 +39,33 @@ for (const [c, n, center, edges, hour, head] of [
   A.equal(JSON.stringify(c), before);
 }
 console.log("同盘异文与非全伏例通过，原盘和外围隐干不变");
+
+// W21 ¶29–30、1399、1021、735，W27 ¶1040。中五寄坤不等同原宫一致。
+const [entry] = findNames("暗干伏吟", "extra");
+for (const [time, edges] of [
+  ["2005-03-10T12:28", "乙 丁 己 庚 丙 戊辛 癸 壬"],
+  ["2006-03-04T09:34", "壬 庚 丁 丙 辛 癸乙 己 戊"],
+  [
+    "2005-11-18T09:50",
+    "戊／丁 庚／乙 丙／壬 丁／辛 己／丙 乙／癸 辛／戊 壬／己",
+  ],
+  ["2005-12-25T17:15", "乙 丁 己 庚 丙 戊辛 癸 壬"],
+  ["2007-06-18T21:17", "己 乙 辛 壬 戊 庚 丙 丁"],
+]) {
+  const c = chart(time);
+  A.deepEqual([c.chief, c.gate], [2, 2]);
+  const before = JSON.stringify(c);
+  const hit = locatePattern(c, entry);
+  A.deepEqual(hit.marks, []);
+  A.equal(hit.notes.length, 1);
+  A.match(hit.notes[0], /^异文待核 · .*坤二/);
+  A.doesNotMatch(inspectPalace(c, 2).hidden, /值使、值符同宫/);
+  A.equal(
+    outerStems(c)
+      .map(x => x.text)
+      .join(" "),
+    edges
+  );
+  A.equal(JSON.stringify(c), before);
+}
+console.log("五盘同见坤二，暗干异文不落宫，外围不变");

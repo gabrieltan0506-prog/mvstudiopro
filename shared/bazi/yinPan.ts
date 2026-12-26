@@ -173,6 +173,15 @@ function layout(pillars: readonly string[], dun: YinInput["dun"], ju: number) {
   };
   const marks = (n: number, g?: string) => marksAt(n, cells[n], g);
   const flags = [target, start, base].includes(5) ? ["中五按寄坤处理"] : [];
+  const chief = host(target),
+    gate = host(start);
+  if (chief === gate && (target === 5 || start === 5))
+    flags.push(
+      "寄坤前值符在" +
+        (target === 5 ? "中五" : "坤二") +
+        "，值使在" +
+        (start === 5 ? "中五" : "坤二")
+    );
   return {
     pillars,
     ju,
@@ -180,8 +189,8 @@ function layout(pillars: readonly string[], dun: YinInput["dun"], ju: number) {
     cells,
     center: earth[5],
     head,
-    chief: host(target),
-    gate: host(start),
+    chief,
+    gate,
     locate,
     marks,
     flags,

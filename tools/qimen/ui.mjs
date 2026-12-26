@@ -1050,12 +1050,12 @@ for (const el of document.querySelectorAll("input,select"))
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
     }
-    if (el.id === "target") {
+    if (["target", "relation"].includes(el.id)) {
+      $("#auxVal").value = "";
       $("#targetHere").value = "";
       // 换人后，伴侣也换了，不能继承前一个人的在场选项。
       $("input[name=partner][value=away]").checked = true;
     }
-    if (["target", "relation"].includes(el.id)) $("#auxVal").value = "";
     if (
       ["target", "relation", "targetHere"].includes(el.id) ||
       el.name === "presence"

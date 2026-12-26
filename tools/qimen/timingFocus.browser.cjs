@@ -157,6 +157,46 @@ const { pathToFileURL } = require("node:url");
         ),
         []
       );
+      // 普通来问和自占切换后，即使仍问儿子，也须重新核实到场情况。
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#love");
+      await setTime("2027-01-28T14:00");
+      const reset = async () => {
+        A.equal(await p.$eval("#targetHere", e => e.value), "");
+        A.equal(await p.$eval(near, e => e.checked), false);
+        A.equal(await p.$("#timingResult"), null);
+      };
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "here");
+      await p.click(near);
+      await jump(await p.$("#timingResult button.when-period"), "7");
+      await p.select("#relation", "solo");
+      await p.select("#anchor", "male");
+      await reset();
+      for (const [presence, turn] of [
+        ["away", "艮八"],
+        ["here", "离九"],
+      ]) {
+        await p.select("#targetHere", presence);
+        A.ok((await text("#roles")).includes("震三宫 → " + turn));
+        await jump(await p.$("#timingResult button.when-period"), "3");
+      }
+      await p.click(near);
+      await p.select("#relation", "ordinary");
+      await reset();
+      await p.click("[name=presence][value=away]");
+      await p.select("#anchor", "male");
+      await reset();
+      await p.select("#targetHere", "away");
+      A.match(await text("#roles"), /遥测/);
+      await p.select("#target", "self");
+      await p.click(near);
+      await p.select("#relation", "solo");
+      A.equal(await p.$eval(near, e => e.checked), false);
       A.deepEqual(errors, []);
       console.log(width, "六题候选、两人原宫、跨界换人及键鼠复焦通过");
     }
