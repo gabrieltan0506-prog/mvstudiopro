@@ -65,6 +65,9 @@ function project(c, source, delta, focus) {
 export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
   if (c?.method !== "yinpan") throw Error("移星换斗仅用于道家阴盘。");
   if (onSite !== true) throw Error("请先在实际使用的场所起问事盘。");
+  // 现场问事盘和自选局都带起问时刻，生时盘不能靠勾选现场替代。
+  if (typeof c.time !== "string" || !c.time.trim())
+    throw Error("请按现场起问时刻排局，不能直接用生时盘试转。");
   if (!["hour", "day"].includes(focus)) throw Error("请明确原用神宫。");
   // 现场原局和自选局均核本人及事情宫，不受普通择吉的单方规则与日期限制影响。
   const source = boardEvidence(c);

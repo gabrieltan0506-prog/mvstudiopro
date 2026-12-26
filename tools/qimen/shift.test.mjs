@@ -2,6 +2,9 @@ import A from "node:assert/strict";
 import { chart, ring, relation } from "./chart.mjs";
 import { shiftReview } from "./shift.mjs";
 
+import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
+
 const yes = { onSite: true, favorable: true };
 const check = (time, focus = "hour") =>
   shiftReview(chart(time), { ...yes, focus });
@@ -196,3 +199,24 @@ console.log(
     count +
     " 宫。丁日丁时、寄干同宫、事生人、联转、空缺与隔离均核对。"
 );
+
+// 同一时刻，生时盘不能代替问事盘。即使两项现场确认都勾选也不得放行。
+{
+  const b = buildBaziChart({
+    year: 1966,
+    month: 10,
+    day: 18,
+    hour: 22,
+    minute: 55,
+    gender: "female",
+    trueSolarTime: false,
+    timezoneOffsetMinutes: 480,
+    splitZiHour: true,
+    autoChinaDst: false,
+  });
+  const { pan } = getBirthQimenYears(b, { year: 2026 });
+  const current = chart("1966-10-18T22:55");
+  A.deepEqual(current.pillars, pan.pillars);
+  A.ok(shiftReview(current, yes).choices.length);
+  A.throws(() => shiftReview(pan, yes), /不能直接用生时盘/);
+}

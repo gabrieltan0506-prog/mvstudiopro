@@ -360,3 +360,42 @@ for (const time of [
   });
   A.doesNotMatch(z.analysis.join(""), /全[伏反]吟/);
 }
+
+// W09 ¶3477、3485。职级问的是当事人，不能借来问者、上级或岗位的空亡替代。
+for (const [time, clientEmpty, childEmpty] of [
+  ["2033-01-01T10:00", false, true],
+  ["2033-01-02T00:00", true, false],
+]) {
+  for (const target of ["self", "daughter"])
+    for (const targetPresent of [true, false]) {
+      const opts = { ...front, target, clientSex: "male", targetPresent };
+      const { data, roles } = consult(time, "rank", opts);
+      A.equal(roles.client.base.void, clientEmpty);
+      A.equal(
+        roles.focus.base.void,
+        target === "self" ? clientEmpty : childEmpty
+      );
+      for (const p of data.timing) {
+        const v = timingWindows(time, p, {
+          unit: "year",
+          direction: "future",
+          count: 2,
+        });
+        const active = p.kind === "self" && roles.focus.base.void;
+        A.equal(v.analysis.join("").includes("在职状态"), active);
+        if (active) {
+          A.equal(p.n, roles.focus.n);
+          A.match(v.analysis.join(""), /不能.*升职/);
+        }
+      }
+      const job = consult(time, "job", opts).data.timing[0];
+      A.doesNotMatch(
+        timingWindows(time, job, {
+          unit: "month",
+          direction: "future",
+          count: 2,
+        }).analysis.join(""),
+        /在职状态/
+      );
+    }
+}

@@ -185,3 +185,69 @@ for (const method of ["yinpan", "chaibu", "zhirun"]) {
   );
 }
 console.log("三法首运进气保留节月不列应期，已交运保留节月时刻通过");
+
+// 同一明印，分别列出八字取的月干和奇门核对的月支。运年同字只记一次。
+{
+  const chart = buildBaziChart({
+    year: 1961,
+    month: 3,
+    day: 1,
+    hour: 18,
+    minute: 12,
+    gender: "female",
+    trueSolarTime: false,
+    timezoneOffsetMinutes: 480,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  for (const method of ["yinpan", "chaibu", "zhirun"]) {
+    const { pan, years } = getBirthQimenYears(
+      chart,
+      { fromYear: 2026, toYear: 2027 },
+      method
+    );
+    const [a, b] = years.map(y =>
+      y.segments.map(s => birthTimingView(chart, y, s, pan, escape)).join("")
+    );
+    A.match(a, /运丁、年丙均克此字/);
+    A.match(a, /丙申月 · [^<]+<small>八字 · 流月干丙克原局月干庚。/);
+    A.match(b, /运、年同为丁，克此字，只记一条线索/);
+    if (method === "yinpan") {
+      A.match(
+        a,
+        /流月干丙克原局月干庚。<\/small><small>奇门 · 丙申月，月支申落坤二，生平台宫/
+      );
+      A.match(
+        b,
+        /奇门 · 丙午月，月支午落离九，克平台宫，月支原宫见门迫，不据此定落实时间/
+      );
+    } else A.doesNotMatch(a + b, /<small>奇门 · /);
+  }
+}
+
+// 异柱仅列八字原局作用，不能附上岗位月宫或布局操作。
+{
+  const b = buildBaziChart({
+    year: 1974,
+    month: 3,
+    day: 19,
+    hour: 22,
+    minute: 55,
+    gender: "male",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: 2028 });
+  A.notEqual(pan.pillars[2], b.pillars.day.ganzhi);
+  const html = y.segments
+    .map(s => birthTimingView(b, y, s, pan, escape))
+    .join("");
+  A.match(html, /四柱有别，本段只分看/);
+  A.match(html, /庚申月 · [^<]+<small>八字 · 流月支申冲原局年支寅。/);
+  A.doesNotMatch(html, /<small>奇门 · |试转|核物|才考虑拆|才考虑补/);
+}

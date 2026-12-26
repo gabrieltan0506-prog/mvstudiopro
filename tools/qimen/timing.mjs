@@ -178,6 +178,10 @@ function explain(point, c, unit, fill, opposite) {
   notes.push(
     `本宫填实的提示较强，对宫${cell.void ? "冲实" : "冲动"}的提示较弱。两组各按时间排列，先后不代表成败（W21 ¶84，W26 ¶451）。`
   );
+  if (point.topic === "rank" && point.kind === "self" && cell.void)
+    notes.push(
+      `本次看${point.role}的职级，原宫${point.palace}逢空。先核实在职状态，有无离任或退休安排。不能据此断定离职，也不能把冲实当成升职（W09 ¶3477、3485）。`
+    );
   if (point.topic === "job") {
     notes.push(
       "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。下列月份按本次求职者的原宫计算（W09 ¶4260、4264）。"

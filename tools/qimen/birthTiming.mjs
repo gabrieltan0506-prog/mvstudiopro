@@ -243,7 +243,18 @@ export function birthTimingView(chart, year, segment, pan, escape) {
                 "月" +
                 (trial ? " · 节月试算" : " · " + m.start + " 至 " + m.end)
             ) +
-            (m.work ? "<small>" + escape(m.work) + "</small>" : "") +
+            "<small>" +
+            escape(
+              "八字 · 流月" +
+                (row.annual.kind === "stem" ? "干" : "支") +
+                m.by +
+                row.annual.verb +
+                "原局" +
+                row.annual.title +
+                "。"
+            ) +
+            "</small>" +
+            (m.work ? "<small>奇门 · " + escape(m.work) + "</small>" : "") +
             "</li>"
         )
         .join("");
@@ -252,13 +263,19 @@ export function birthTimingView(chart, year, segment, pan, escape) {
         escape(row.annual.title + " · " + row.annual.star) +
         "</b>　" +
         escape(
-          "运" +
-            row.luck.by +
-            "、年" +
-            row.annual.by +
-            "均" +
-            row.annual.verb +
-            "此字。"
+          row.luck.by === row.annual.by
+            ? "运、年同为" +
+                row.luck.by +
+                "，" +
+                row.annual.verb +
+                "此字，只记一条线索。"
+            : "运" +
+                row.luck.by +
+                "、年" +
+                row.annual.by +
+                "均" +
+                row.annual.verb +
+                "此字。"
         ) +
         "</p>" +
         (months ? "<ul>" + months + "</ul>" : "<p>本段不另列月份。</p>")
