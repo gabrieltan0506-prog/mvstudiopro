@@ -362,3 +362,27 @@ export function timingWindows(time, point, options) {
     overlaps,
   };
 }
+
+// W09 ¶3661–3669、W21 ¶1184–1195。同批只核所属宫，不按日期给批次排序。
+export function shipmentMonths(time, point) {
+  if (
+    !isTimingPoint(time, point) ||
+    point.kind !== "goods" ||
+    point.topic !== "goods"
+  )
+    throw Error("请先选择本次阴盘的单项产品");
+  const c = chart(time, "yinpan");
+  const at = Date.parse(time + ":00+08:00");
+  const cycles = [];
+  for (const p of intervals(at, c.pillars, "month", 1)) {
+    cycles.push({
+      n: branchPalace(p.branch),
+      pillar: p.pillar,
+      current: p.current,
+      start: beijing(p.start),
+      endExclusive: beijing(p.end),
+    });
+    if (cycles.length === 12) break;
+  }
+  return { c, cycles };
+}

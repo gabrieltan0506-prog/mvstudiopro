@@ -66,7 +66,53 @@ const { pathToFileURL } = require("node:url");
       ]) {
         await p.click("#" + topic);
         await setTime(time);
-        if (topic === "goods") await p.select("#trade", "single");
+        if (topic === "goods") {
+          await p.select("#trade", "single");
+          await p.click("#shipment > summary");
+          await p.waitForSelector("#shipment [data-batch]");
+          A.match(
+            await text("#shipment"),
+            /乾六 → 离九 → 艮八 → 兑七.*戊子月 · 冲动.*12 月 5 日.*后三批未见回报/s
+          );
+          A.equal((await p.$$("#shipment [data-slot]")).length, 9);
+          for (const [i, n] of ["6", "9", "8", "7"].entries()) {
+            await p.click('#shipment [data-batch="' + (i + 1) + '"]');
+            A.equal(await current(), n);
+          }
+          A.ok(
+            await p.$eval("#shipment", e => e.scrollWidth <= e.clientWidth + 1)
+          );
+          await setTime("2026-01-01T18:00");
+          await p.click("#shipment > summary");
+          await p.waitForSelector("#shipment .when-pick button");
+          A.equal(await p.$("#shipment [data-batch]"), null);
+          A.doesNotMatch(await text("#shipment"), /12 月 5 日/);
+          const forks = await p.$$("#shipment .when-pick button");
+          A.equal(forks.length, 2);
+          for (const [i, stem] of ["丙", "己"].entries()) {
+            A.ok(
+              (await forks[i].evaluate(e => e.textContent)).includes(
+                stem + "坎一"
+              )
+            );
+            await forks[i].click();
+            A.ok(
+              (await text('#shipment [data-batch="2"]')).includes("地盘" + stem)
+            );
+            A.equal((await p.$$("#shipment [data-slot]")).length, 9);
+            A.ok(
+              await p.$eval(
+                "#shipment",
+                e => e.scrollWidth <= e.clientWidth + 1
+              )
+            );
+          }
+          await setTime(time);
+          await p.select("#trade", "competition");
+          A.equal(await p.$("#shipment"), null);
+          await p.select("#trade", "single");
+          A.equal(await p.$("#shipment [data-batch]"), null);
+        }
         if (topic === "money") await p.select("#moneyMode", "business");
         if (topic === "space") {
           await p.select("#seat", "右后");

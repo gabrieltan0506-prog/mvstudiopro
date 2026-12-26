@@ -1,3 +1,4 @@
+import { bindShipment } from "./shipmentReview.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
 import { bindInvestmentReview } from "./investmentReview.mjs";
@@ -702,6 +703,8 @@ function ask() {
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
+  if (r.data.timing?.[0]?.kind === "goods")
+    bindShipment($("#timingForm"), r.data.timing[0], c.time, jumpToPalace);
   bindInvestmentReview(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
   bindFamilyReview(
