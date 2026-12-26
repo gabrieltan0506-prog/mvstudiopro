@@ -105,7 +105,10 @@ const { pathToFileURL } = require("node:url");
         await p.click(button);
         const preview = await p.evaluate(() => window.preview);
         A.equal(preview.count, count);
-        A.doesNotMatch(preview.text, /原位|时宫未生|双宫复核|试排九局|可摆放/);
+        A.doesNotMatch(
+          preview.text,
+          /求学看开门|以表演谋生|原位|时宫未生|双宫复核|试排九局|可摆放/
+        );
       }
       await p.emulateMediaType("print");
       A.equal(

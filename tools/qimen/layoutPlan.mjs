@@ -268,6 +268,19 @@ function showPairs(panel, time, places, origin) {
               (geng.length ? geng.join("、") + "，保留限制。" : "") +
                 "另核开休，不计入日时双宫通过数。"
             );
+            // 现场口授只限这组主干、星门，不作普通择吉依据。
+            if (
+              open.star === "辅" &&
+              rest.star === "英" &&
+              open.sky[0] + open.ground[0] === "丁戊" &&
+              rest.sky[0] + rest.ground[0] === "庚乙"
+            ) {
+              add(
+                detail,
+                "p",
+                "求学看开门天辅，以表演谋生看休门天英。两项都可考虑，但过程较曲折。"
+              );
+            }
             add(detail, "strong", "日时原宫");
           }
           pair(detail, b);
