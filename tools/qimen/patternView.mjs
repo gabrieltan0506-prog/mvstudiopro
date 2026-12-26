@@ -295,6 +295,20 @@ export function locatePattern(c, row) {
       }
     }
   }
+  // 反查命中宫与点宫一致。兼格仅看原宫主干，其他寄干配对不套用。
+  if (!row.pair || row.pair === "乙辛") {
+    for (const n of new Set(marks.map(([n]) => n))) {
+      if (!patternConditions(c, n).some(hit => hit.name === "云遁")) continue;
+      notes.add(
+        compass[n] +
+          " · " +
+          c.cells[n].name +
+          "宫主干乙加辛，临" +
+          c.cells[n].door +
+          "门，兼见云遁与青龙逃走，又见木入金乡（W22 ¶1084、1131、1156）。本工具普通择吉不取此宫。"
+      );
+    }
+  }
   return { title, marks, notes: [...notes] };
 }
 

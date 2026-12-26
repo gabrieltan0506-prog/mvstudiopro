@@ -253,3 +253,37 @@ A.deepEqual(
   ),
   [[7], [6]]
 );
+
+// W22 ¶1084、1086–1087、1131、1156。乙辛主干遇三门才兼云遁。
+// 别名反查同看两说。四害另列，不用兼格增加命中宫数。
+const cloud = chart("2028-01-08T12:00");
+for (const word of [
+  "雲遁",
+  "乙加辛",
+  "青龍逃走",
+  "龙逃走",
+  "吉道清灵",
+  "木入金乡",
+]) {
+  const hit = locate(cloud, word, "all");
+  A.ok(hit.marks.some(([n]) => n === 6));
+  A.equal(
+    hit.notes.filter(v => /乾六.*云遁.*青龙逃走.*木入金乡/.test(v)).length,
+    1
+  );
+}
+A.match(
+  locate(chart("2028-01-12T08:00"), "虎遁").notes.join(""),
+  /云遁.*青龙逃走/
+);
+for (const [date, word] of [
+  ["09T12:00", "虎遁"], // 兑七主庚开门
+  ["01T08:00", "乙辛"], // 伤门
+  ["01T14:00", "龙逃走"], // 天寄乙
+  ["14T16:00", "青龙逃走"], // 地寄辛
+  ["01T02:00", "辛乙"], // 反向
+]) {
+  const hit = locate(chart("2028-01-" + date), word, "all");
+  A.equal(hit.marks.length, 1);
+  A.doesNotMatch(hit.notes.join(""), /云遁/);
+}

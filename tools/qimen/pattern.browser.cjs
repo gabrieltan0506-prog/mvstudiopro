@@ -143,6 +143,23 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$('#patternLocate [data-tone][data-slot="6"]'), null);
       await set("#patternQuery", "五不遇時");
       A.match(await text("#patternItems"), /五不遇时/);
+      await p.select("#patternBook select", "all");
+      await set("#time", "2028-01-08T12:00");
+      for (const word of ["雲遁", "龍逃走", "乙辛"]) {
+        await set("#patternQuery", word);
+        A.match(
+          await text("#patternLocate"),
+          /乾六宫主干乙加辛.*云遁.*青龙逃走.*木入金乡.*普通择吉不取/
+        );
+        A.equal(await p.$("#patternLocate .warn"), null);
+      }
+      await set("#time", "2028-01-05T12:00");
+      A.match(await text("#patternLocate .warn"), /震三宫.*门迫/);
+      A.match(await text("#patternLocate"), /震三宫主干乙加辛.*云遁.*青龙逃走/);
+      await fit();
+      await set("#time", "2028-01-14T16:00");
+      A.match(await text("#patternLocate"), /地寄/);
+      A.doesNotMatch(await text("#patternLocate"), /云遁/);
       await set("#patternQuery", "无此名称");
       A.equal(await text("#patternItems"), "");
       await p.click("#patternBook summary");
