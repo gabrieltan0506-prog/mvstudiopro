@@ -1022,15 +1022,23 @@ function now() {
   time.value = nowBJ().slice(0, 16);
   paint();
 }
+// 例盘另起一问，不沿用上一位来问者的亲属、在场情况或辅助定位。
+function askExample(stamp) {
+  $("#election").open = false;
+  $("#relation").value = "ordinary";
+  $("#target").value = "self";
+  $("input[name=presence][value=here]").checked = true;
+  $("input[name=partner][value=away]").checked = true;
+  for (const id of ["anchor", "targetHere", "seat", "auxSeat", "auxVal"])
+    $("#" + id).value = "";
+  time.value = stamp;
+  paint();
+}
 $("#example").onclick = () => {
-  time.value = "2006-05-23T19:45";
   method = "yinpan";
-  paint();
+  askExample("2006-05-23T19:45");
 };
-$("#compare").onclick = () => {
-  time.value = "2023-02-04T11:45";
-  paint();
-};
+$("#compare").onclick = () => askExample("2023-02-04T11:45");
 $("#now").onclick = now;
 $("#askMode").onclick = () => {
   $("#election").open = false;

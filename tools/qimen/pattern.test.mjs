@@ -224,3 +224,32 @@ for (const [time, yes, no] of [
   for (const key of yes) A.equal(locate(c, key).notes.length, 1, key);
   for (const key of no) A.deepEqual(locate(c, key).notes, [], key);
 }
+
+// 王氏合称只展开已有条目。其他出处的同名干对仍归干对。
+for (const [term, expected] of [
+  ["三奇受刑", ["火入水乡", "木入金乡"]],
+  ["三奇受制", ["火入水乡", "木入金乡"]],
+  ["三詐", ["真诈", "休诈", "重诈"]],
+  ["五假", ["天假", "地假", "人假", "神假", "鬼假"]],
+  ["奇儀相合", ["奇合", "仪合"]],
+  ["門宮和義", ["门宫和", "门宫义"]],
+]) {
+  A.deepEqual(
+    findNames(term, "extra").map(row => row.items[0][0]),
+    expected
+  );
+}
+A.deepEqual(
+  findNames("奇儀相合", "pairs").map(r => r.pair),
+  ["丁壬"]
+);
+A.equal(findNames("奇儀相合").length, 3);
+A.deepEqual(findNames("三奇受制", "pairs"), []);
+A.deepEqual(
+  findNames("三奇受制", "extra").map(row =>
+    locatePattern(chart("2026-01-03T12:00", "yinpan"), row).marks.map(
+      ([n]) => n
+    )
+  ),
+  [[7], [6]]
+);

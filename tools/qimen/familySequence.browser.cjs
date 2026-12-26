@@ -171,6 +171,32 @@ const { pathToFileURL } = require("node:url");
       await p.click("#askMode");
       await open(partner);
       A.deepEqual(await ids(partner), [7]);
+      // 例盘另起一问。未填完的代问不挡例盘，普通改时与换法仍保留现场位置。
+      for (const btn of ["#compare", "#example"]) {
+        await p.click("#love");
+        await p.select("#target", "son");
+        A.match(await text("#error"), /性别/);
+        await p.click("#zhirun");
+        await p.click(btn);
+        A.equal(await text("#error"), "");
+        A.equal(await p.$eval("#target", e => e.value), "self");
+        A.equal(
+          await p.$eval("#methods [aria-pressed=true]", e => e.id),
+          btn === "#example" ? "yinpan" : "zhirun"
+        );
+        await p.click("#yinpan");
+        await p.click("#space");
+        await p.select("#seat", "右后");
+        await setTime("2028-03-01T17:14");
+        await p.click("#chaibu");
+        A.equal(await p.$eval("#seat", e => e.value), "右后");
+        await p.click("#yinpan");
+        A.ok(await p.$("#timingResult"));
+        await p.click(btn);
+        A.equal(await p.$eval("#seat", e => e.value), "");
+        A.equal(await p.$("#timingResult"), null);
+        A.ok(await p.$("main .grid"));
+      }
       console.log(width, "同辈与婚恋连续回查、原宫定位、撤回及隔离通过");
     }
     A.deepEqual(errors, []);

@@ -87,6 +87,26 @@ const { pathToFileURL } = require("node:url");
       await set("#patternQuery", "");
       await p.select("#patternBook select", "extra");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 50);
+      await set("#time", "2026-01-03T20:00");
+      await set("#patternQuery", "三奇受制");
+      A.equal((await p.$$("#patternItems .pattern-item")).length, 2);
+      A.equal(await p.$("#patternLocate figure"), null);
+      for (const [choice, n] of [
+        ["0", "3"],
+        ["1", "7"],
+      ]) {
+        await p.select("#patternLocate select", choice);
+        A.deepEqual(
+          await p.$$eval("#patternLocate [data-tone][data-slot]", cells =>
+            cells.map(e => e.dataset.slot)
+          ),
+          [n]
+        );
+        if (n === "3")
+          A.match(await text("#patternLocate .warn"), /震三宫.*空亡.*门迫/);
+        else A.equal(await p.$("#patternLocate .warn"), null);
+        await fit();
+      }
       await set("#time", "2026-01-01T18:00");
       for (const [term, label, expected] of [
         [

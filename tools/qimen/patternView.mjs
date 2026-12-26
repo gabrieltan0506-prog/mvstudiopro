@@ -63,8 +63,20 @@ const forms = new Map(
 );
 const normalize = s =>
   s.replace(/[加+＋\s]/g, "").replace(/[一-鿿]/g, ch => forms.get(ch) ?? ch);
+// W22 ¶1109–1119、1126–1129、1155–1156，W15 ¶1941–1951、1958–1961、1987–1988。
+// 合称只展开子项，不另立判式。干对按原出处独立检索。
+const controlled = ["火入水乡", "木入金乡"];
+const groups = new Map([
+  ["三奇受刑", controlled],
+  ["三奇受制", controlled],
+  ["三诈", ["真诈", "休诈", "重诈"]],
+  ["五假", ["天假", "地假", "人假", "神假", "鬼假"]],
+  ["奇仪相合", ["奇合", "仪合"]],
+  ["门宫和义", ["门宫和", "门宫义"]],
+]);
 export function findNames(query, scope = "all") {
   const q = normalize(query);
+  const group = groups.get(q);
   // 单查合称中的一项时，仍显示原书条目，落宫只按所查子项。
   const part = /^(合格|贼格|破格|[星门全][伏反]吟?)$/.test(q)
     ? q.replace(/吟$/, "")
@@ -81,8 +93,12 @@ export function findNames(query, scope = "all") {
           items: [item],
           ...(part && item[0].includes(part) && { part }),
         }));
-  return [...pairs, ...extra].filter(({ pair, items }) =>
-    normalize([pair, ...items.flat()].join("｜")).includes(pair ? q : part || q)
+  return [...pairs, ...extra].filter(
+    ({ pair, items }) =>
+      (!pair && group?.includes(items[0][0])) ||
+      normalize([pair, ...items.flat()].join("｜")).includes(
+        pair ? q : part || q
+      )
   );
 }
 export function palacePairs(c, n) {
