@@ -1,12 +1,14 @@
-import { chosenDirections } from "./electionItems.mjs";
+import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
 import { electionTopics } from "./election.mjs";
 
 // 交给书页和打印的只有日历日期、钟点。逐段去重，不跨交节合并相邻时段。
 export function guideTimes(model) {
   const days = [];
-  for (const { date, periods } of model.rows) {
+  for (const row of model.rows) {
+    const { date, periods } = row;
     const times = new Set();
     for (const period of periods) {
+      verifyPeriod(row, period);
       if (
         Object.keys(electionTopics).some(
           topic => chosenDirections(period, topic).length

@@ -1,6 +1,19 @@
 import { compass } from "../../shared/qimenFace.ts";
 import { electionPatternIssue } from "./combinations.mjs";
 import { electionDirection } from "./doorDirections.mjs";
+export function verifyPeriod(row, period) {
+  const [, month, day, hour] = period.board.pillars;
+  if (
+    !row.periods.includes(period) ||
+    period.window !==
+      row.date + "T" + period.start + "/" + period.endExclusive ||
+    row.pillar !== day ||
+    period.hour !== hour ||
+    period.month !== month
+  )
+    throw Error("时段与原盘不符，请重新选择已入选的时段和方位");
+}
+
 export function eligibleTarget(board, item) {
   const cell = board.cells[item.n];
   return (

@@ -1,4 +1,4 @@
-import { activities, departurePlan } from "./electionItems.mjs";
+import { activities, departurePlan, verifyPeriod } from "./electionItems.mjs";
 import { electionScroll } from "./electionScroll.mjs";
 import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
 import { coloredStems, symbolCss } from "../../shared/qimenInk.ts";
@@ -17,6 +17,7 @@ export function coloredSymbol(name, star = false) {
 }
 
 export function electionSummary(row, period, item) {
+  verifyPeriod(row, period);
   const { cells } = period.board;
   const cell = cells[item.n];
   // 主干定读序，寄干在摘要中另列。九宫仍显示原盘。

@@ -399,6 +399,8 @@ export function electionCalendar(time, days = 9) {
         const hour = actual.pillars[3];
         const board = electionEvidence(actual);
         periods.push({
+          // 保留逐时起盘的原始边界，避免换行或拼册时把旧盘挂到别的日期。
+          window: actual.time + "/" + timeText(bounds[j + 1]),
           start: at,
           endExclusive: timeText(bounds[j + 1]),
           hour,
