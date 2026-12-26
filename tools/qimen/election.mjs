@@ -41,7 +41,7 @@ const approvals = [
     ground: "丙",
     star: "蓬",
     god: "玄武",
-    pattern: "青龙返首",
+    pattern: "青龙回首",
     topic: "business",
     name: "洽谈投资项目、核对出资条件",
   },

@@ -15,6 +15,7 @@ node_modules/.bin/tsx tools/qimen/cases.test.mjs
 node_modules/.bin/tsx tools/qimen/timingEvidence.test.mjs
 node_modules/.bin/tsx tools/qimen/timing.test.mjs
 node_modules/.bin/tsx tools/qimen/election.test.mjs
+node_modules/.bin/tsx tools/qimen/electionScroll.test.mjs
 node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/components/guoxue/fullReport
 ```
 
@@ -59,6 +60,12 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 - 生日与问事时刻分开。岁运投影为产品提供的辅助对照，沿用原有八字评分。疾病和治疗不从盘面判断。用户自填的日期和问题不用于联网请求。
 
 - 道家阴盘的升迁、感情、单项产品可展开应期对照，按每个对象的原宫查看本宫和对宫地支。是否到场只用于人物定位与转宫，不决定时间单位。未选现场座位时不预设正前方。
+
+## 择吉横卷
+
+在道家阴盘的本人自问或当面问事中打开“吉日、吉时与吉方”。选中已入选或逐盘审定的时方，查看简体横卷并展开九宫。页面可保存 3564 × 2520 的 PNG，也可调用浏览器打印为横向 A4。更改时间、事项或排法后须重选，旧结果不会继续导出。书法字形依设备已有字体而定。
+
+题字和上下联随取用宫变化。开门用金蓝，休门用蓝绿，生门用土金。九宫内门、星和盘干保留各自的五行色。上联取门与九星的象意，下联取门与八神的象意。天盘主干戊加地盘主干丙时，下联用“青龙回首”，与讲义异文“青龙返首”同指这一组合。寄干和丙加戊不套用。七言联是题辞，不改变择吉筛选，也不引入其他讲师的规则。
 
 ## 移星换斗的现场试转
 

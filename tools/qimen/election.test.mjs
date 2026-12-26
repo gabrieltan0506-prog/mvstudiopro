@@ -356,7 +356,7 @@ A.deepEqual(
     p.reviewed[0].direction,
     p.reviewed[0].pattern,
   ]),
-  [["12:55", "14:55", "乙未", "东北", "青龙返首"]]
+  [["12:55", "14:55", "乙未", "东北", "青龙回首"]]
 );
 A.equal(accepted[0].reviewed.length, 1);
 A.deepEqual(accepted[0].check, []);

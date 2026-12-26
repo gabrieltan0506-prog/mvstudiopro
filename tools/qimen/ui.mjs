@@ -1,3 +1,4 @@
+import { bindScrollExport } from "./scrollExport.mjs";
 import {
   faceCss,
   faceLines,
@@ -700,6 +701,16 @@ $("#electRun").onclick = () => {
               ?.setAttribute("aria-pressed", "false");
             hit.setAttribute("aria-pressed", "true");
             detail.innerHTML = electionView(row, period, item);
+            bindScrollExport(
+              detail,
+              row.date +
+                "-" +
+                period.hour +
+                "时-" +
+                item.direction +
+                period.board.cells[item.n].door +
+                "门"
+            );
           };
           hit.onclick = () => {
             choose();

@@ -1,3 +1,4 @@
+import { electionScroll } from "./electionScroll.mjs";
 import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
 import { coloredStems, symbolCss } from "../../shared/qimenInk.ts";
 const order = [4, 9, 2, 3, 5, 7, 8, 1, 6];
@@ -54,7 +55,14 @@ export function electionView(row, period, item) {
       <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activity(item))}</span></p>
       <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
-    ${boardGrid(board, item.n)}<small>本人　${esc(board.cells[board.day].direction)}　·　取用　${esc(item.direction)}</small>
+    <div class="scroll-sheet">${electionScroll(row, period, item)}</div>
+    <div class="scroll-actions">
+      <button type="button" data-save-scroll>保存高清图</button>
+      <button type="button" data-print-scroll>打印或保存 PDF</button>
+    </div>
+    <small role="status" class="scroll-status"></small>
+    <details class="scroll-closeup"><summary>放大查看九宫</summary>
+    ${boardGrid(board, item.n)}<small>本人　${esc(board.cells[board.day].direction)}　·　取用　${esc(item.direction)}</small></details>
   </section>`;
 }
 

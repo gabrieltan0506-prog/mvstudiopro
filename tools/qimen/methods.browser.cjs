@@ -207,6 +207,20 @@ const { launch } = require("puppeteer"),
             ),
             [n]
           );
+          const sheet = current + " .scroll-sheet svg";
+          A.deepEqual(
+            await p.$eval(sheet, svg => [
+              svg.dataset.theme,
+              +svg.querySelector("[data-target]").dataset.target,
+              svg.querySelectorAll("[data-palace]").length,
+              svg.querySelectorAll("[data-rim]").length,
+            ]),
+            [{ 开门: "金水", 生门: "土金", 休门: "水木" }[door], n, 9, 8]
+          );
+          await p.click(current + " .scroll-closeup summary");
+          A.ok(
+            await p.$eval(current + " .elec-board", el => el.offsetHeight > 0)
+          );
           const heading = await t(current + " .elec-heading");
           for (const piece of [date, start, end, direction, door, use])
             A.ok(heading.includes(piece), heading);
@@ -287,12 +301,18 @@ const { launch } = require("puppeteer"),
           A.equal((await p.$$(buttons)).length, 1);
           A.match(
             await t(buttons),
-            /2026-12-28.*乙未时.*12:55–14:55.*东北.*开门.*戊加丙.*青龙返首.*洽谈投资/s
+            /2026-12-28.*乙未时.*12:55–14:55.*东北.*开门.*戊加丙.*青龙回首.*洽谈投资/s
           );
           A.equal(
             await p.$eval("#electDetail .is-target", e => e.dataset.n),
             "8"
           );
+          const lines = await p.$$eval(current + " [data-line]", els =>
+            els.map(el => el.textContent)
+          );
+          A.deepEqual(lines, ["北斗垂光临玉户", "青龙回首启金门"]);
+          A.ok(await p.$(current + " [data-save-scroll]"));
+          A.ok(await p.$(current + " [data-print-scroll]"));
           A.doesNotMatch(
             await t("#electOutput"),
             /01-05|四害|悖格|门迫|击刑|入墓|空亡/
