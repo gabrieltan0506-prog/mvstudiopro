@@ -50,6 +50,17 @@ export const industries = {
   property: "不动产",
   finance: "金融财务",
 };
+export const sportRoles = { participant: "参赛一方", spectator: "旁观者" };
+export function canChooseSportRole(key, method, relation, target, present) {
+  return (
+    key === "sport" &&
+    method === "yinpan" &&
+    relation === "ordinary" &&
+    target === "self" &&
+    present
+  );
+}
+
 export const moneyModes = {
   business: "经营周转",
   investment: "投资复盘",
@@ -216,6 +227,7 @@ export function consult(
     industry = "general",
     trade = "single",
     moneyMode = "business",
+    sportRole = "participant",
     studyMode = "subject",
     seat = "",
   } = {}
@@ -237,6 +249,13 @@ export function consult(
     throw Error("请核对问事选项");
   if (!["yinpan", "zhirun", "chaibu"].includes(method))
     throw Error("请核对起局方法");
+  if (
+    typeof sportRole !== "string" ||
+    !Object.hasOwn(sportRoles, sportRole) ||
+    (sportRole === "spectator" &&
+      !canChooseSportRole(key, method, kinship, target, present))
+  )
+    throw Error("请核对竞赛来问身份");
   const c = chart(time, method),
     [year, month, day, hour] = c.pillars.map(s => s[0]);
   if (c.method !== method) throw Error("排盘方法与选择不符，请重新选择");
@@ -886,7 +905,12 @@ export function consult(
     }
   } else if (key === "study") {
     // W18 ¶717–719、958。孩子用时干定位（包括按阴阳换干），另取日干宫看平台。
-    if (child && method === "yinpan") data.studyYears = studyYears(c);
+    // 本人问考试时也可核对已知年份，年支不取代考生原宫。
+    if (
+      (child || (target === "self" && studyMode === "exam")) &&
+      method === "yinpan"
+    )
+      data.studyYears = studyYears(c);
     const course = subjects[subject] ? point(subject, subjects[subject]) : null;
     const tracks = course ? [] : studyPositions(c, subject, me.n);
     positions.push(...tracks);
@@ -1033,24 +1057,38 @@ export function consult(
     if (solo && !delegate) detail += "自占本人以自己为参照，不取相对座位。";
     else if (focusHere && seat !== "") {
       const spot = locateAux(c, { kind: "seat", value: seat });
-      data.seat = spot.n;
-      const seatPoint = directionTiming(c, {
-        present,
-        relation: kinship,
-        target,
-        seat,
-      });
-      if (seatPoint) timing(["seat", seatPoint]);
-      detail += spot.explanation + "这是相对座位，预测师转身后会改变。";
+      detail += spot.explanation;
+      if (spot.n === null) ref += "，" + spot.evidence;
+      else {
+        data.seat = spot.n;
+        const seatPoint = directionTiming(c, {
+          present,
+          relation: kinship,
+          target,
+          seat,
+        });
+        if (seatPoint) timing(["seat", seatPoint]);
+        detail += "这是相对座位，预测师转身后会改变。";
+      }
     } else if (focusHere) detail += "未指定可见座位，暂不推定相对位置。";
     else detail += "所问的人不在现场，不能用室内座位给其定位，可另看年命。";
     action =
       "确认实际方位，先在平面图上标出北方。室内座位以预测师面向为前，不能当作出行方位。";
   } else if (key === "sport") {
     title = "双方的准备情况，与比赛环境分开看";
-    if (!delegate && here && method === "yinpan")
+    const spectator = sportRole === "spectator";
+    if (!spectator && !delegate && here && method === "yinpan")
       data.contest = contestRoles(c, solo);
-    if (!delegate && here && !solo) {
+    if (spectator) {
+      data.spectator = true;
+      title = "旁观者来问，先分清观众与参赛双方";
+      detail =
+        "日干只标出来问者本人，不把旁观者当作主队，也不据此指定对手。时干" +
+        hour +
+        "看赛场与观众。";
+      ref =
+        "W09 ¶5468 分参赛一方来问与预测师自问。W21 ¶1239–1243 是球迷提问的原例，未给通用转折时刻。";
+    } else if (!delegate && here && !solo) {
       const opponent = point("对手（月干）", month, false);
       detail =
         "若来问者是参赛一方，以日干" +
@@ -1074,7 +1112,9 @@ export function consult(
           ? "远程来问不套用参赛一方在场的取法，也不按自占分主客。"
           : "双方均未到场、由预测师自问时，离赛场近的一方取日干，较远的一方取月干。当前条件不足以分主客，不推断胜负。";
     }
-    action = "分别核实赛场、旅程和恢复时间，再比较近期同级别比赛表现。";
+    action = spectator
+      ? "先核实比赛双方和开赛时间。旁观者的提问时间不能当作开赛时间。"
+      : "分别核实赛场、旅程和恢复时间，再比较近期同级别比赛表现。";
   }
   if (spouse) ref = "W09 ¶2790–2798、2801–2807，问事取法 " + ref;
   if (delegate && !(spouse && key === "love"))

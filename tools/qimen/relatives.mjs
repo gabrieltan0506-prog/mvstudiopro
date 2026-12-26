@@ -261,6 +261,12 @@ export function locateAux(c, { kind, value } = {}) {
     );
   }
   if (kind === "seat") {
+    if (v === "fixed")
+      return found(
+        null,
+        "现场只有一个固定座位，来人无法自行选位，不按座位定位或取期。",
+        "W27 ¶2049–2050"
+      );
     if (typeof v !== "string" || !Object.hasOwn(seats, v))
       throw Error("请按预测师面向选择可见座位");
     const n = seats[v];

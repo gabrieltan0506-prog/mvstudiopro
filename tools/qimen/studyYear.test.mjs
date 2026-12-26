@@ -1,7 +1,11 @@
 import A from "node:assert/strict";
 import { chart, manualChart } from "./chart.mjs";
 import { consult } from "./read.mjs";
-import { checkStudyYear, studyYearContext } from "./studyYear.mjs";
+import {
+  checkStudyDate,
+  checkStudyYear,
+  studyYearContext,
+} from "./studyYear.mjs";
 import { studyYears, checkStudyTime } from "./calendarReview.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
@@ -153,3 +157,59 @@ A.equal(JSON.stringify(pan), original);
 console.log(
   "通过：W09年支落宫、W14表外年、立春年与公历日期分离、六十干支及60组无效组合、同柱跨轮、边界与排法隔离"
 );
+
+// 只知道考试日时按公历日期查，不能按正午或当日零时替用户选择流年。
+const springDay = checkStudyDate(pan, "2008-02-04");
+const boundary = Date.parse("2008-02-04T19:00:27+08:00");
+A.deepEqual(springDay, [
+  {
+    pillar: "丁亥",
+    n: 6,
+    start: Date.parse("2008-02-04T00:00:00+08:00"),
+    endExclusive: boundary,
+  },
+  {
+    pillar: "戊子",
+    n: 1,
+    start: boundary,
+    endExclusive: Date.parse("2008-02-05T00:00:00+08:00"),
+  },
+]);
+for (const [date, g] of [
+  ["1901-01-01", "庚子"],
+  ["2008-02-29", "戊子"],
+  ["2099-12-31", "己未"],
+]) {
+  const periods = checkStudyDate(pan, date);
+  A.equal(periods.length, 1);
+  A.equal(periods[0].pillar, g);
+  A.equal(periods[0].endExclusive - periods[0].start, 86400000);
+}
+for (const bad of [
+  null,
+  "1900-12-31",
+  "2100-01-01",
+  "2007-02-29",
+  "2008-02-04T12:00",
+  "2024-5-1",
+  "2008-02-04 ",
+])
+  A.throws(() => checkStudyDate(pan, bad), /日期/);
+for (const invalid of [
+  manual,
+  chart(pan.time, "zhirun"),
+  chart(pan.time, "chaibu"),
+  { ...pan, time: undefined },
+]) {
+  A.throws(() => checkStudyDate(invalid, "2008-02-04"), /原盘/);
+  A.throws(() => checkStudyTime(invalid, "2008-02-04T12:00"), /原盘/);
+  A.throws(() => checkStudyYear(invalid, { lichunYear: 2008 }), /原盘/);
+  A.deepEqual(studyYears(invalid), []);
+}
+for (const present of [true, false]) {
+  const self = consult(pan.time, "study", { studyMode: "exam", present });
+  A.deepEqual(self.data.studyYears, studyYears(pan));
+  A.equal(self.data.timing, undefined);
+  A.equal(consult(pan.time, "study", { present }).data.studyYears, undefined);
+}
+A.equal(JSON.stringify(pan), original);

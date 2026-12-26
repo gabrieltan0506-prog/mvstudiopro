@@ -5,7 +5,7 @@ import { branchPalace, chart, relation } from "./chart.mjs";
 
 // W09 ¶1523、5297–5300、5367、5382。年支投问事原盘，不按学生宫反求考试年。
 export function studyYears(c) {
-  if (c.method !== "yinpan" || c.manual) return [];
+  if (c?.method !== "yinpan" || c.manual || !c.time) return [];
   const y = Number(c.time.slice(0, 4));
   const current = y - Number(Date.parse(c.time + "+08:00") < lichunOfYear(y));
   const [g, b] = c.pillars[0],
@@ -42,9 +42,10 @@ export function studySpans(years) {
   return spans;
 }
 
-// 仅提取已知时刻的年柱。点选时仍回到孩子原问事盘，不能用复核时刻的盘代替。
+// 仅提取已知时刻的年柱。点选时仍回到学生原问事盘，不能用复核时刻的盘代替。
 export function checkStudyTime(c, time) {
-  if (c.method !== "yinpan" || c.manual) throw Error("请先核对问事原盘");
+  if (c?.method !== "yinpan" || c.manual || !c.time)
+    throw Error("请先核对问事原盘");
   const pillar = chart(time).pillars[0];
   return { pillar, n: branchPalace(pillar[1]) };
 }
@@ -53,8 +54,9 @@ export function checkStudyTime(c, time) {
 // 只知日期时按日间日柱，不能用座位、问局时干或新盘的星门替代。
 export function checkMeetingDay(c, date, target, clock = "12:00") {
   if (
-    c.method !== "yinpan" ||
+    c?.method !== "yinpan" ||
     c.manual ||
+    !c.time ||
     !Number.isInteger(target) ||
     !c.cells[target] ||
     target === 5
@@ -114,7 +116,7 @@ export function contestLabels(contest, near = "unknown") {
 
 // W09 ¶5468。日月比双方，时干另作平台。同宫保留两个角色，不能据此判平局。
 export function contestRoles(c, solo) {
-  if (c.method !== "yinpan" || c.manual) return;
+  if (c?.method !== "yinpan" || c.manual || !c.time) return;
   const role = (label, i) => {
     const stem = c.pillars[i][0];
     return { label, stem, n: c.locate(stem) };

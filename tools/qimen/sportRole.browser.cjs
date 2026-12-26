@@ -1,0 +1,131 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const set = (id, v) =>
+      p.$eval(
+        "#" + id,
+        (n, v) => {
+          n.value = v;
+          n.dispatchEvent(new Event("input"));
+        },
+        v
+      );
+    const text = s => p.$eval(s, n => n.textContent);
+    const visible = () => p.$eval("#sportRole", e => e.checkVisibility());
+    const value = () => p.$eval("#sportRole", e => e.value);
+    const observe = () => p.select("#sportRole", "spectator");
+    const participant = async () => {
+      A.ok(await visible());
+      A.equal(await value(), "participant");
+      A.ok(await p.$("#contestRound"));
+      A.equal(await p.$("#contestNear"), null);
+      A.match(await text("#target option:checked"), /参赛一方/);
+      A.match(await text("#contestRound"), /来问一方.*对手/s);
+    };
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 880 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#sport");
+      await set("time", "2005-10-02T19:17");
+      await participant();
+      await observe();
+      A.match(await text("#target option:checked"), /旁观者/);
+      A.match(await text(".lead"), /不把旁观者当作主队/);
+      A.equal(await p.$("#contestNear,#contestRound,#timing"), null);
+      A.doesNotMatch(await text("#roles"), /自占|对手/);
+      await p.click("#sportCase summary");
+      const current = () => p.$eval(".grid .current", n => n.dataset.palace);
+      const original = await current();
+      await p.click("#sportCase [data-stage=late]");
+      A.ok(
+        await p.$eval(
+          "#sportCase [data-play=late]",
+          n => !n.hidden && n.innerText.includes("坤转至坎")
+        )
+      );
+      A.equal(await current(), original);
+      A.deepEqual(
+        await p.$$eval(
+          "body,#settings,#sportRole,#calendarReview,#sportCase",
+          els =>
+            els
+              .filter(n => n.scrollWidth > n.clientWidth + 1)
+              .map(n => n.id || n.tagName)
+        ),
+        []
+      );
+      await p.select("#relation", "solo");
+      A.ok(!(await visible()));
+      A.ok(await p.$("#contestNear"));
+      A.equal(await value(), "participant");
+      await p.select("#relation", "ordinary");
+      await participant();
+      await observe();
+      await p.click("input[name=presence][value=away]");
+      A.ok(!(await visible()));
+      A.equal(await p.$("#sportCase,#contestRound"), null);
+      await p.click("input[name=presence][value=here]");
+      await participant();
+      await observe();
+      await p.select("#target", "spouse");
+      A.equal(await p.$("#sportCase"), null);
+      A.ok(!(await visible()));
+      await p.select("#target", "self");
+      await participant();
+      await observe();
+      await p.click("#chaibu");
+      A.ok(!(await visible()));
+      A.equal(await p.$("#sportCase"), null);
+      await p.click("#yinpan");
+      await participant();
+      await observe();
+      await p.click("#money");
+      A.ok(!(await visible()));
+      A.equal(await p.$("#sportCase"), null);
+      await p.click("#sport");
+      await participant();
+      await observe();
+      await p.click("#lifeMode");
+      await p.click("#askMode");
+      await participant();
+      await observe();
+      await p.click("#compare");
+      await participant();
+      await observe();
+      await set("sportRole", "obsolete");
+      A.match(await text("#error"), /竞赛来问身份/);
+      A.equal(await text("main"), "");
+      await p.select("#sportRole", "participant");
+      await participant();
+      A.equal(await text("#error"), "");
+      A.deepEqual(errors, []);
+      console.log("sportRole OK", width);
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

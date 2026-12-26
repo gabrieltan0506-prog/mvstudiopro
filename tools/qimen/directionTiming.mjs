@@ -9,6 +9,7 @@ export function directionTiming(
   if (
     c?.method !== "yinpan" ||
     c.manual ||
+    !c.time ||
     present !== true ||
     !["ordinary", "junior", "senior", "peer"].includes(relation) ||
     target !== "self" ||
@@ -17,6 +18,7 @@ export function directionTiming(
   )
     return null;
   const { n } = locateAux(c, { kind: "seat", value: seat });
+  if (n === null) return null;
   return {
     n,
     base: c.cells[n],
@@ -30,6 +32,7 @@ export function directionAnalysis(c, point, unit) {
   if (
     c?.method !== "yinpan" ||
     c.manual ||
+    !c.time ||
     point?.topic !== "space" ||
     point.kind !== "seat" ||
     !c.cells[point.n] ||

@@ -202,6 +202,7 @@ for (const [t, n] of [
   A.throws(() => checkMeetingDay(r.c, t, n));
 for (const other of [
   manualChart(date, 7),
+  { ...r.c, time: undefined },
   chart(date, "chaibu"),
   chart(date, "zhirun"),
 ]) {

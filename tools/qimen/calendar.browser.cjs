@@ -63,6 +63,89 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2024-05-07T04:55");
       A.match(await text("main"), /马星.*巽四宫癸击刑/s);
       await fit();
+      // 同宫的两个年份分别可选。立春日未给时刻时，两段都保留，回看只标当前一行。
+      {
+        await set("#time", "2007-04-27T13:17");
+        await p.mouse.move(1, 1);
+        const picked = () =>
+          p.$$eval(".study-span button[aria-pressed=true]", ns =>
+            ns.map(n => n.textContent.slice(0, 4))
+          );
+        const latest = "#studyResult button[aria-current=true]";
+        const press = async (button, key, n) => {
+          await button.focus();
+          await p.keyboard.press(key);
+          A.equal(
+            await p.$eval(
+              ".grid .current",
+              el => document.activeElement === el && el.dataset.palace
+            ),
+            n
+          );
+          A.ok(
+            (await text("#palaceInfo h3")).startsWith(
+              n === "6" ? "乾六宫" : "坎一宫"
+            )
+          );
+        };
+        const years = await p.$$(".study-span button");
+        for (const [i, year, pillar] of [
+          [4, "2007", "丁亥"],
+          [3, "2006", "丙戌"],
+        ]) {
+          await press(years[i], i === 4 ? "Enter" : "Space", "6");
+          A.deepEqual(await picked(), [year]);
+          A.equal(await p.$eval("#studyYear", n => n.value), year);
+          A.ok((await text("#studyResult figcaption")).includes(pillar));
+          const styles = await p.$$eval(
+            ".study-span[data-selected] button",
+            ns =>
+              ns.map(n => {
+                const s = getComputedStyle(n);
+                return [
+                  s.backgroundColor,
+                  s.color,
+                  s.fontWeight,
+                  s.boxShadow,
+                  s.borderLeftColor,
+                ];
+              })
+          );
+          A.equal(styles.length, 2);
+          A.notDeepEqual(styles[0], styles[1]);
+        }
+        await p.select("#studyModePick", "date");
+        for (const [date, expected, palaces] of [
+          ["2007-04-28", ["2007"], ["6"]],
+          ["2007-02-04", ["2006", "2007"], ["6", "6"]],
+          ["2008-02-04", ["2007", "2008"], ["6", "1"]],
+        ]) {
+          await set("#studyDate", date);
+          A.deepEqual(await picked(), expected);
+          const rows = await p.$$("#studyResult button.review-row");
+          A.equal(rows.length, expected.length);
+          if (rows.length === 2) A.equal(await p.$(latest), null);
+          for (const i of rows.length === 1 ? [0] : [1, 0, 1]) {
+            await press(rows[i], i ? "Space" : "Enter", palaces[i]);
+            A.equal((await p.$$(latest)).length, 1);
+            A.equal(
+              await rows[i].evaluate(n => n.getAttribute("aria-current")),
+              "true"
+            );
+            A.deepEqual(await picked(), expected);
+            A.equal(
+              (await p.$$("#studyResult figcaption")).length,
+              expected.length
+            );
+          }
+          await fit();
+        }
+        await p.select("#studyMode", "subject");
+        A.equal(await p.$("#studyResult,.study-span"), null);
+        await p.select("#studyMode", "exam");
+        A.equal(await text("#studyResult"), "");
+        A.deepEqual(await picked(), []);
+      }
       await p.select("#studyMode", "subject");
       await set("#time", "2007-02-08T10:55");
       await p.select("#sub", "英语");
@@ -250,6 +333,29 @@ const { pathToFileURL } = require("node:url");
         A.equal(await p.$eval("#seat", e => e.value), "");
       };
       await noSeatTime();
+      await p.select("#seat", "右后");
+      await p.click("#auxBox summary");
+      await p.select("#kind", "seat");
+      await p.select("#auxSeat", "fixed");
+      const fixedSeat = async () => {
+        for (const id of ["#auxSeat", "#seat"])
+          A.equal(await p.$eval(id, e => e.value), "fixed");
+        A.match(await text("#auxResult"), /固定座位.*W27/);
+        A.match(await text("article .lead"), /固定座位/);
+        A.equal(await p.$("#timingResult"), null);
+        A.ok(await p.$("#meetingDate"));
+        await fit();
+      };
+      await fixedSeat();
+      await p.select("#seat", "前");
+      A.match(await text("#timingResult"), /预测师前方/);
+      A.equal(await text("#auxResult"), "");
+      await p.select("#seat", "fixed");
+      await fixedSeat();
+      await p.select("#auxSeat", "后");
+      await noSeatTime();
+      A.match(await text("#auxResult"), /后方看坎一宫/);
+      await p.click("#auxBox summary");
       await p.select("#seat", "右后");
       const seatMonth = await text("#timingResult");
       A.match(seatMonth, /预测师右后方.*乾六宫.*乙卯月/s);

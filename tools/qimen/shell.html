@@ -230,6 +230,8 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 #sportCase [data-stage][aria-pressed=true],#meetingCase [aria-pressed=true]{color:#fff;background:#20594e}
 #calendarReview .study-span{margin:10px 0;padding:10px 12px;border-left:3px solid #bca87a;background:#faf8f1}
 #calendarReview .study-span[data-selected]{border-color:#1c645c;background:#e7f4ef}
+#calendarReview .study-span .review-row[aria-pressed=true],#studyResult .review-row[aria-current=true]{color:#134e46;font-weight:700;box-shadow:inset 3px 0 #1c645c;padding-left:9px}
+#studyResult .review-row[aria-current=true] span:first-child:after{content:" · 正在回看";font-size:13px}
 #calendarReview .study-span>b{font-size:14px;color:#30534c}
 #calendarReview .study-variant{margin:12px 0;padding:10px 0}
 #calendarReview small{display:block;margin-top:10px}#calendarReview input{min-width:0;max-width:100%}:is(#sportCase,#meetingCase){margin-top:12px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;container-type:inline-size}:is(#sportCase,#meetingCase) .elec-board{margin:14px 0;font-size:clamp(11px,4.9cqi,19px)}
@@ -265,6 +267,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <label>所问人与来问者的关系<select id="target"></select></label>
 <label id="anchorLabel" hidden><span>来问者性别</span><select id="anchor"><option value="">请选择</option><option value="male">男</option><option value="female">女</option></select></label>
 <label hidden>所问亲属<select id="targetHere"><option value="">请选择是否在场</option><option value="here">在场</option><option value="away">不在场</option></select></label>
+<label hidden>竞赛来问身份<select id="sportRole"></select></label>
 <label hidden>财运事项<select id="moneyMode"></select></label><label hidden>行业<select id="industry"></select></label><label hidden>所问市场<select id="trade"></select></label>
 <label hidden>学业重点<select id="studyMode"></select></label><label hidden>科目<select id="sub"></select></label>
 <label hidden>室内无遮挡的座位（以预测师面向为前）<select id="seat"></select></label>

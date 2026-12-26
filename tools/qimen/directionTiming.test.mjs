@@ -94,6 +94,21 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
   }
 }
 const direct = { present: true, seat: "前" };
+A.equal(directionTiming({ ...chart(time), time: undefined }, direct), null);
+A.equal(directionTiming(chart(time), { ...direct, seat: "fixed" }), null);
+for (const person of [
+  {},
+  { target: "mother", targetPresent: true, clientSex: "female" },
+]) {
+  const r = ask({ ...person, seat: "fixed" });
+  A.equal(r.data.seat, undefined);
+  A.equal(r.data.timing, undefined);
+  A.equal(r.data.meeting, true);
+  A.match(r.detail, /固定座位.*不按座位定位或取期/);
+  A.doesNotMatch(r.detail, /方看.*宫|转身后会改变/);
+  A.match(r.ref, /W27 ¶2049–2050/);
+}
+A.doesNotMatch(ask({ present: false, seat: "fixed" }).detail, /固定座位/);
 A.equal(directionTiming(manualChart(time, 3), direct), null);
 A.throws(
   () => directionTiming(chart(time), { ...direct, seat: "正南" }),

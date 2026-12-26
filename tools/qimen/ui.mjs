@@ -50,6 +50,8 @@ import {
   industries,
   trades,
   moneyModes,
+  sportRoles,
+  canChooseSportRole,
   studyModes,
 } from "./read.mjs";
 import { locateAux, tracePalace } from "./relatives.mjs";
@@ -109,6 +111,7 @@ select("#industry", industries);
 select("#studyMode", studyModes);
 select("#trade", trades);
 select("#moneyMode", moneyModes);
+select("#sportRole", sportRoles);
 select("#relation", {
   ordinary: "一般来问者",
   solo: "预测师自占",
@@ -133,8 +136,12 @@ const seats = sameKeys([
   "左",
   "左前",
 ]);
-select("#seat", { "": "请选择可见座位", ...seats });
-select("#auxSeat", { "": "请选择可见座位", ...seats });
+for (const selector of ["#seat", "#auxSeat"])
+  select(selector, {
+    "": "请选择可见座位",
+    fixed: "只有一个固定座位",
+    ...seats,
+  });
 select("#group", {
   all: "全部类别",
   ...sameKeys([...new Set(symbols.map(s => s.group))]),
@@ -475,14 +482,25 @@ function ask() {
     delegate = target !== "self",
     sex = val("anchor") || undefined;
   const sport = key === "sport";
+  const chooseRole = canChooseSportRole(
+    key,
+    method,
+    val("relation"),
+    target,
+    present
+  );
+  if (!chooseRole) $("#sportRole").value = "participant";
   $('#target option[value="self"]').textContent =
-    sport && !solo && present ? "本人（参赛一方）" : "本人";
+    sport && !solo && present && Object.hasOwn(sportRoles, val("sportRole"))
+      ? "本人（" + sportRoles[val("sportRole")] + "）"
+      : "本人";
   $('#relation option[value="solo"]').textContent =
     sport && !delegate ? "预测师自占（双方均未到场）" : "预测师自占";
   const display = {
     industry: key === "job",
     trade: key === "goods",
     moneyMode: key === "money",
+    sportRole: chooseRole,
     sub: key === "study",
     studyMode: key === "study",
     seat:
@@ -521,6 +539,7 @@ function ask() {
     studyMode: val("studyMode"),
     trade: val("trade"),
     moneyMode: val("moneyMode"),
+    sportRole: val("sportRole"),
     seat: val("seat"),
     clientSex: present ? sex : undefined,
     readerSex: !present || solo ? sex : undefined,
@@ -622,7 +641,7 @@ function ask() {
     paths +
     "</article>" +
     panel(r);
-  if (key === "money" && electionAllowed()) bindOpeningReview(main, c);
+  if (key === "money" && electionAllowed(r)) bindOpeningReview(main, c);
   bindLoanReview(main, r, n => {
     if (live === r) focusCell(n);
   });
@@ -855,10 +874,13 @@ function clearElection() {
   $("#electError").textContent = "";
 }
 
-function electionAllowed() {
+function electionAllowed(question = live) {
   const relation = val("relation");
   return (
     !life &&
+    question?.c?.time === time.value &&
+    question.c.method === method &&
+    key !== "health" &&
     (key !== "money" || val("moneyMode") === "business") &&
     method === "yinpan" &&
     val("target") === "self" &&
@@ -1026,10 +1048,11 @@ $("#electRun").onclick = () => {
 };
 
 function paint() {
+  if (life) $("#sportRole").value = "participant";
   resetManual(life ? null : time.value, method);
   resetShift(null);
   clearElection();
-  $("#election").hidden = !electionAllowed();
+  $("#election").hidden = true;
   main.classList.toggle("birth-pan", life);
   live = null;
   $("#error").textContent = "";
@@ -1057,9 +1080,13 @@ function paint() {
       el.onclick = () => focusCell(+el.dataset.palace);
     focusCell(live.data?.timing?.[0]?.n ?? live.positions[0].n);
     if (!life) auxiliary();
-    if (electionAllowed()) resetShift(live.c);
+    if (electionAllowed()) {
+      resetShift(live.c);
+      $("#election").hidden = false;
+    }
   } catch (e) {
     live = null;
+    resetShift(null);
     main.replaceChildren();
     rolesBar.replaceChildren();
     $("#error").textContent = e.message;
@@ -1073,6 +1100,7 @@ function now() {
 }
 // 例盘另起一问，不沿用上一位来问者的亲属、在场情况或辅助定位。
 function askExample(stamp) {
+  $("#sportRole").value = "participant";
   $("#election").open = false;
   $("#relation").value = "ordinary";
   $("#target").value = "self";
@@ -1139,6 +1167,14 @@ for (const el of document.querySelectorAll("input,select"))
       return clearElection();
     }
     if (el.closest("#dictionary")) return dictionary();
+    if (el.id === "seat" || el.id === "auxSeat") {
+      // W27 ¶2050。唯一座位是现场条件，两入口都不能继续使用旧方向。
+      const other = el.id === "seat" ? $("#auxSeat") : $("#seat");
+      if (el.value === "fixed" || other.value === "fixed") {
+        other.value = el.value === "fixed" ? "fixed" : "";
+        if (el.id === "auxSeat" && key === "space") return paint();
+      }
+    }
     if (el.closest("#auxBox")) {
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
