@@ -26,7 +26,7 @@ const verbs = {
   destruction: "破",
   punishment: "刑",
 };
-const bj = ms => formatLocal(ms, 480);
+const firstSecond = ms => formatLocal(Math.ceil(ms / 1000) * 1000, 480);
 function direct(chart, natal, position, pillar, parts) {
   const [stem, branch] = pillar;
   const opts = relationOptionsOf(structureOptionsOf(chart));
@@ -123,10 +123,12 @@ export function birthTiming(chart, year, segment, pan) {
     segment.from &&
     segment.to
   ) {
+    const left = edge(year, segment, false);
+    const right = edge(year, segment, true);
     for (const no of segment.monthNos) {
       const m = monthSpanOf(year.year, no);
-      const start = [bj(m.start), segment.from].sort().at(-1),
-        end = [bj(m.end), segment.to].sort()[0];
+      const start = [firstSecond(m.start), left].sort().at(-1),
+        end = [firstSecond(m.end), right].sort()[0];
       if (start >= end) continue;
       const monthly = direct(chart, natal, "monthFlow", m.stem + m.branch);
       for (const row of overlap) {
@@ -162,6 +164,44 @@ export function birthTiming(chart, year, segment, pan) {
     relationship: relationshipTiming(chart, year, segment, pan, l, a),
   };
 }
+// 年界按立春后的首个整秒显示，交运时刻直接使用原分段。
+function edge(year, z, end) {
+  const raw = end ? z.to : z.from;
+  if (!raw || z.approximate || year.segments?.at(end ? -1 : 0) !== z)
+    return raw;
+  const ms = end
+    ? monthSpanOf(year.year, 12).end
+    : monthSpanOf(year.year, 1).start;
+  return raw === formatLocal(ms, 480) ? firstSecond(ms) : raw;
+}
+export function periodHeading(year, z, escape) {
+  const prev = year.segments[year.segments.indexOf(z) - 1];
+  const formal =
+    prev?.earlyEntry &&
+    !prev.approximate &&
+    z.from &&
+    z.luck &&
+    prev.to === z.from &&
+    prev.luck?.step === z.luck.step &&
+    prev.luck?.ganzhi === z.luck.ganzhi &&
+    !z.approximate;
+  const name = z.monthAsLuck
+    ? "未交运 · 月柱代运"
+    : z.luck
+      ? z.luck.ganzhi + "大运"
+      : "未到大运";
+  const label = z.earlyEntry ? " · 提前进气" : formal ? " · 正式交运" : "";
+  return (
+    "<b>" +
+    escape(name + label) +
+    "</b><small>" +
+    escape(edge(year, z, false) || "年初") +
+    " 至 " +
+    escape(edge(year, z, true) || "年末") +
+    "</small>"
+  );
+}
+
 export function birthTimingView(chart, year, segment, pan, escape) {
   const { luck, annual, overlap, work, relationship, cash } = birthTiming(
     chart,
@@ -220,7 +260,11 @@ export function birthTimingView(chart, year, segment, pan, escape) {
         ? "岁运同向"
         : "岁运分看") +
     "</summary><p><b>" +
-    (segment.monthAsLuck ? "月柱代运" : "当令大运") +
+    (segment.monthAsLuck
+      ? "月柱代运"
+      : segment.earlyEntry
+        ? "提前进气"
+        : "当令大运") +
     "</b>　" +
     escape(words(luck)) +
     "</p><p><b>流年</b>　" +
@@ -229,7 +273,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     board +
     "<p><b>八字节月复核</b></p>" +
     match +
-    "<small>盲派第 38、44 课。这里只核对直接合、冲、穿、刑、破及来干克原干。地支十神取本气。本工具另设筛选条件，正式行运且分段明确，运、年、节月须对原局同一字有相同作用，才列节月。北京时间，含起点、不含终点。候选时间供对照，不据此认定事件或吉凶。" +
+    "<small>盲派第 38、44 课。这里只核对直接合、冲、穿、刑、破及来干克原干。地支十神取本气。本工具另设筛选条件，月柱代运不列节月。运段明确且运、年、节月对原局同一字有相同作用，才列节月。北京时间，含起点、不含终点。候选时间供对照，不据此认定事件或吉凶。" +
     "</small></details>" +
     cashTimingView(cash, escape) +
     relationshipTimingView(relationship, escape)

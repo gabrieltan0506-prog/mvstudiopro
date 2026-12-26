@@ -203,10 +203,10 @@ for (let i = 0; i < size; i++) {
         for (const m of hit.months) {
           A.ok(!s.approximate && !s.monthAsLuck);
           const span = monthSpanOf(y.year, m.no);
-          const from = formatLocal(span.start, 480),
-            to = formatLocal(span.end, 480);
+          const from = formatLocal(Math.ceil(span.start / 1000) * 1000, 480),
+            to = formatLocal(Math.ceil(span.end / 1000) * 1000, 480);
           A.equal(m.start, from > s.from ? from : s.from);
-          A.equal(m.end, to < s.to ? to : s.to);
+          A.equal(m.end, s === y.segments.at(-1) || to < s.to ? to : s.to);
           A.ok(m.start < m.end);
           if (m.start !== from || m.end !== to) clipped++;
           if (m.work) A.ok(w.paired.some(x => x.key === hit.annual.key));

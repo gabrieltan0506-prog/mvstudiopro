@@ -196,6 +196,25 @@ const { pathToFileURL } = require("node:url");
       await fit();
     }
     await p.click("#yinpan");
+    await p.click("#patternBook summary");
+    for (const [time, n, queryWord, expected] of [
+      ["2027-09-06T15:23", 6, "青龍返首", /遇墓迫，投资例受限/],
+      ["2027-09-06T17:23", 7, "龍回首", /寄干配对，不套用投资例/],
+      ["2027-09-02T15:23", 2, "戊＋丙", /本宫受阻不取/],
+      ["2027-09-06T11:23", 4, "青龙回首", /仍需核实条件/],
+    ]) {
+      await set("#time", time);
+      await p.click('.grid [data-palace="' + n + '"]');
+      await query(queryWord);
+      A.equal(await p.$eval(".palace-names", e => e.open), false);
+      A.match(await text(".palace-names summary"), expected);
+      A.match(await text(view), expected);
+      A.equal(!!(await p.$("#patternLocate .warn")), n === 2);
+      await fit();
+    }
+    await query("丙戊");
+    A.doesNotMatch(await text(view), /投资例/);
+    await p.click("#patternBook summary");
     await set("#time", "2026-03-15T17:30");
     await p.click("#patternBook summary");
     await query("己庚");

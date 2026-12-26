@@ -3,7 +3,7 @@ import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
-import { birthTimingView } from "./birthTiming.mjs";
+import { birthTimingView, periodHeading } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { pairedStyle } from "./electionScroll.mjs";
@@ -723,18 +723,8 @@ function birth() {
       const segments = y.segments
         .map(
           z =>
-            '<div class="segment"><b>' +
-            (z.monthAsLuck
-              ? "未交运 · 月柱代运"
-              : z.luck
-                ? z.luck.ganzhi + "大运"
-                : "未到大运") +
-            (z.earlyEntry ? " · 提前进气" : "") +
-            "</b><small>" +
-            text(z.from || "年初") +
-            " 至 " +
-            text(z.to || "年末") +
-            "</small>" +
+            '<div class="segment">' +
+            periodHeading(y, z, text) +
             explain(pan, z) +
             birthTimingView(b, y, z, pan, text) +
             "</div>"

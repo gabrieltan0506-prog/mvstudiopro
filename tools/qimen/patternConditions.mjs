@@ -1,6 +1,32 @@
 import { doorPhase } from "../../shared/qimenInk.ts";
 import { generates } from "../../shared/bazi/constants.ts";
+import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { additional } from "./patternBook.mjs";
+
+// W22 ¶1077–1078 与 W15 ¶1909–1910 只核主干。地丙墓另判，不并入天盘四害。
+export function investmentCondition(c, n) {
+  const cell = c.cells[n];
+  if (
+    c.method !== "yinpan" ||
+    c.manual ||
+    !cell ||
+    n === 5 ||
+    cell.sky[0] + cell.ground[0] !== "戊丙"
+  )
+    return null;
+  const limited = cell.pressure || c.marks(n, "丙").includes("入墓");
+  const blocked = !limited && palaceHarms(n, cell, c.chief).length > 0;
+  return {
+    name: limited
+      ? "戊丙遇墓迫，投资例受限"
+      : blocked
+        ? "戊丙投资例，本宫受阻不取"
+        : "戊丙投资例，仍需核实条件",
+    ref:
+      "W22 ¶1077–1078、W15 ¶1909–1910" +
+      (blocked ? "（另按取用宫规则排除）" : ""),
+  };
+}
 
 // W22 ¶1080–1129 与 W15 ¶1912–1961 同文。仅对照主干，避免把寄干当成
 // 另一个独立格局。不依格名打分，不传给择日、试转和自选局。
@@ -18,14 +44,8 @@ export function patternConditions(c, n) {
   const hit = (name, test, ref = refs.get(name)) => {
     if (test) out.push({ name, ref });
   };
-  if (pair === "戊丙") {
-    const limited = cell.pressure || c.marks(n, ground).includes("入墓");
-    hit(
-      limited ? "戊丙遇墓迫，投资例受限" : "戊丙投资例，仍需核实条件",
-      true,
-      "W22 ¶1077–1078、W15 ¶1909–1910"
-    );
-  }
+  const example = investmentCondition(c, n);
+  if (example) out.push(example);
   hit("天遁", pair === "丙丁" && door === "生");
   hit("地遁", pair === "乙己" && door === "开");
   hit("人遁", sky === "丁" && door === "休" && god === "太阴");

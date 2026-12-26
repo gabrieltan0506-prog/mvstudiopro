@@ -3,7 +3,10 @@ import { ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { gengNames, patternReview } from "./patternReview.mjs";
-import { patternConditions } from "./patternConditions.mjs";
+import {
+  investmentCondition,
+  patternConditions,
+} from "./patternConditions.mjs";
 import { names, additional } from "./patternBook.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { coloredStems } from "../../shared/qimenInk.ts";
@@ -167,6 +170,10 @@ function patternWarning(c, n) {
   return c.cells[n].name + "宫 · 不以吉论（" + [...reasons].join("、") + "）";
 }
 
+function investmentNote(c, n) {
+  return investmentCondition(c, n)?.name ?? "戊丙为寄干配对，不套用投资例";
+}
+
 export function palaceNames(c, n, text, basis) {
   const rows = palacePairs(c, n);
   if (!rows.length) return "";
@@ -209,6 +216,9 @@ export function palaceNames(c, n, text, basis) {
     rows.length +
     " 组" +
     (warning ? '<br><strong class="warn">' + text(warning) + "</strong>" : "") +
+    (rows.some(r => r.pair === "戊丙")
+      ? "<br><small>" + text(investmentNote(c, n)) + "</small>"
+      : "") +
     "</summary>" +
     compared +
     reviewRows(c, n, text) +
@@ -231,7 +241,11 @@ export function locatePattern(c, row) {
   for (const n of ring) {
     if (row.pair) {
       for (const v of palacePairs(c, n))
-        if (v.pair === row.pair) marks.push([n, v.label, 5]);
+        if (v.pair === row.pair) {
+          marks.push([n, v.label, 5]);
+          if (row.pair === "戊丙")
+            notes.add(compass[n] + " · " + investmentNote(c, n));
+        }
       continue;
     }
     if (patternConditions(c, n).some(hit => hit.name === name))

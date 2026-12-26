@@ -152,3 +152,36 @@ for (const c of [
 console.log(
   "格名反查：主寄、双向干对、日格别名、全盘去重、异文及非原盘隔离通过"
 );
+
+for (const [time, n, message] of [
+  ["2027-09-02T15:23", 2, /甲入墓/],
+  ["2027-09-01T19:23", 3, /戊击刑/],
+  ["2027-09-14T05:23", 9, /空亡/],
+  ["2027-09-03T17:23", 4, /门迫/],
+  ["2027-09-06T15:23", 6, /遇墓迫/],
+  ["2027-09-06T11:23", 4, /仍需核实条件/],
+]) {
+  const html = palaceNames(chart(time), n, x => x, "问事原盘");
+  A.match(html, /青龙回首/);
+  A.match(html, message);
+  if (html.includes("不以吉论") || html.includes("遇墓迫"))
+    A.doesNotMatch(html, /仍需核实条件/);
+}
+
+for (const [time, n, expected] of [
+  ["2027-09-02T15:23", 2, /本宫受阻不取/],
+  ["2027-09-06T15:23", 6, /遇墓迫，投资例受限/],
+  ["2027-09-06T11:23", 4, /仍需核实条件/],
+  ["2027-09-02T03:23", 2, /寄干配对，不套用投资例/],
+  ["2027-09-06T17:23", 7, /寄干配对，不套用投资例/],
+]) {
+  const c = chart(time);
+  const summary = palaceNames(c, n, x => x, "问事原盘").split("</summary>")[0];
+  A.match(summary, expected);
+  for (const word of ["戊＋丙", "青龍回首", "青龙返首", "龍回首"]) {
+    const hit = locate(c, word, "pairs");
+    A.equal(hit.notes.length, 1);
+    A.match(hit.notes[0], expected);
+  }
+  A.doesNotMatch(locate(c, "丙戊", "pairs").notes.join(""), /投资例/);
+}
