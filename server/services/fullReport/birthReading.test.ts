@@ -79,8 +79,20 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
     expect(printed.html.match(/href="#birth-grid"/g)).toHaveLength(2);
     const gridPage = printed.html.split('id="birth-grid"')[1];
     expect(gridPage.match(/class="bg-cell/g)).toHaveLength(8);
-    expect(gridPage).toContain("中五");
-    expect(gridPage).toContain("乾六");
+    const board = gridPage
+      .split('class="bg-board"')[1]
+      .split('class="bg-key"')[0];
+    expect(board).toContain('data-slot="5" class="bg-center"');
+    expect(board).toContain('data-slot="6"');
+    expect(board.match(/data-plane="sky"/g)).toHaveLength(8);
+    expect(board.match(/data-plane="ground"/g)).toHaveLength(8);
+    expect(board.match(/data-stem=/g)).toHaveLength(19);
+    expect(board.match(/data-outer=/g) ?? []).toHaveLength(
+      method === "yinpan" ? 8 : 0
+    );
+    expect(board).not.toMatch(
+      /中五|乾六|干六|巽四|震三|坎一|离九|坤二|兑七|艮八/
+    );
     expect(gridPage).not.toContain("干六");
     expect(gridPage.includes("须到现场起局")).toBe(method === "yinpan");
     expect(gridPage).toContain(issueDay);

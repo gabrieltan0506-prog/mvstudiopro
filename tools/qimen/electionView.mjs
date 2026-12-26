@@ -1,4 +1,5 @@
-import { symbolInk } from "../../shared/qimenInk.ts";
+import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
+import { coloredStems, symbolCss } from "../../shared/qimenInk.ts";
 const order = [4, 9, 2, 3, 5, 7, 8, 1, 6];
 const esc = value =>
   String(value)
@@ -10,7 +11,7 @@ const esc = value =>
 
 // 盘面只接收排盘产生的单字，颜色从固定五行表取。
 export function coloredSymbol(name, star = false) {
-  return `<span data-symbol="${esc(name)}" style="color:${symbolInk(name)};font-weight:650">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
+  return `<span data-symbol="${esc(name)}" style="${symbolCss(name)}">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
 }
 
 const activity = item =>
@@ -19,7 +20,7 @@ const activity = item =>
 export function electionSummary(row, period, item) {
   const { cells, day } = period.board;
   const cell = cells[item.n];
-  const self = cells[day].name;
+  const self = cells[day].direction;
   // 主干定读序，寄干在摘要中另列。九宫仍显示原盘。
   const stems = [
     cell.sky[0] + "加" + cell.ground[0],
@@ -32,12 +33,12 @@ export function electionSummary(row, period, item) {
     {
       同宫: "与本人同宫",
       比和: `与本人（${self}）比和`,
-      生我: `${cell.name}生本人（${self}）`,
-      我生: `本人（${self}）生${cell.name}`,
+      生我: `${cell.direction}生本人（${self}）`,
+      我生: `本人（${self}）生${cell.direction}`,
     }[item.interaction] ?? item.interaction;
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
     <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
-    <span>${esc(cell.name)} · ${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems)}</span>
+    <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     <span>${esc(relation)}</span>
     <strong>宜${esc(activity(item))}</strong>`;
 }
@@ -51,16 +52,16 @@ export function electionView(row, period, item) {
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
       <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span><span>宜${esc(activity(item))}</span></p>
-      <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)}在${esc(chief.name)} · 值使${coloredSymbol(gate.door)}在${esc(gate.name)}</span></small>
+      <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
-    ${boardGrid(board, item.n)}
+    ${boardGrid(board, item.n)}<small>本人　${esc(board.cells[board.day].direction)}　·　取用　${esc(item.direction)}</small>
   </section>`;
 }
 
-export function boardGrid(board, target, shift = false) {
+export function boardGrid(board, target, shift = false, original = board) {
   const cells = order.map(n => {
     if (n === 5)
-      return `<div data-n="5"><b>中五</b><span>${esc(board.center)}寄${esc(board.host ? board.cells[board.host].name[0] : "坤")}</span><small>上南　下北</small></div>`;
+      return `<div data-slot="5" data-n="5">${coloredStems(board.center)}</div>`;
     const cell = board.cells[n];
     const role = [
       n === board.day ? "本人" : "",
@@ -68,11 +69,10 @@ export function boardGrid(board, target, shift = false) {
     ]
       .filter(Boolean)
       .join("·");
-    return `<div data-n="${n}"${n === target ? ' class="is-target"' : ""}>
-      <header><span>${esc(cell.name)} ${esc(cell.direction)}</span><span>${esc(cell.god)}${n === board.chief ? " · " + coloredSymbol("禽", true) : ""}</span></header>
-      <p><b>${coloredSymbol(cell.door)}</b><span>${coloredSymbol(cell.star, true)}</span></p>
-      <footer><span>${esc(cell.sky)} · ${esc(cell.ground)}</span><span>${role}</span></footer>
+    return `<div data-n="${n}" data-slot="${n}"${n === target ? ' class="is-target"' : ""}>
+      ${faceLines(cell, n === board.chief, esc, { marks: shift })}
+      ${role ? `<span class="qf-note">${role}</span>` : ""}
     </div>`;
   });
-  return `<div class="elec-board">${cells.join("")}</div>`;
+  return `<div class="elec-board" data-face="yinpan">${cells.join("")}${edgeLabels(original)}${horseLabel(Object.values(board.cells))}</div>`;
 }

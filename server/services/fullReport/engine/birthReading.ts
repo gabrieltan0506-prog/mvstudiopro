@@ -41,7 +41,8 @@ function phaseNote(
   projection: Projection,
   year: Year,
   student: boolean,
-  monthPair?: string
+  monthPair?: string,
+  early = false
 ) {
   const { yearStem: a, yearBranch: b, luck } = projection;
   if (!luck) throw Error("缺少大運當令字");
@@ -138,7 +139,9 @@ function phaseNote(
   const evidence = traditional(
     (monthPair
       ? "起運前以月柱代運，" + monthPair
-      : "大運以" + luck.symbol + "當令，落" + luck.name + "宮") +
+      : early
+        ? "尚未交運，先看下步大運的" + luck.symbol + "，落" + luck.name + "宮"
+        : "大運以" + luck.symbol + "當令，落" + luck.name + "宮") +
       "。流年" +
       direct(a) +
       "、" +
@@ -321,7 +324,9 @@ export function birthReader(input: {
       const note = phaseNote(
         point,
         year,
-        input.editorial?.audience === "student"
+        input.editorial?.audience === "student",
+        undefined,
+        early
       );
       return {
         start,

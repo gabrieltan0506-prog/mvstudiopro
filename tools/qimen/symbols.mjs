@@ -1,3 +1,4 @@
+import { normalHidden, hiddenVariants } from "../../shared/bazi/yinHidden.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
 // W09《阴盘遁甲风水现代预测学》。段号按原书非空段计，象意随所问的对象取舍。
 const entries = (group, rows) =>
@@ -170,7 +171,6 @@ export const symbols = Object.freeze([
 ]);
 
 // 各宫所辖地支按 W09 ¶917–945、1523，时旬所空的两支另依 ¶1030–1032。
-const ring = [1, 8, 3, 4, 9, 2, 7, 6];
 const branches = [
   "",
   "子",
@@ -189,26 +189,9 @@ const gaps = ["戌亥", "申酉", "午未", "辰巳", "寅卯", "子丑"];
 const printedTomb = { 2: "甲癸", 4: "辛壬", 6: "乙丙戊", 8: "丁己庚" };
 const otherTomb = { 2: "甲乙", 6: "丙戊", 8: "丁" };
 
-// W09 ¶1237、2919–2937、2960–2978。整宫移动，坤二的两个干同走。
-// 书图右侧的两字与左侧书写方向相反。坎宫值使时，见 ¶2960、3555，时干列在前。
-function normalHidden(c, n) {
-  if (n === 5) return "";
-  const source =
-    ring[
-      (ring.indexOf(c.chief) + ring.indexOf(n) - ring.indexOf(c.gate) + 8) % 8
-    ];
-  const pair = c.cells[source].ground;
-  if (pair.length === 1) return pair;
-  const reverse =
-    [2, 7, 6].includes(n) ||
-    (n === c.gate && n === 1 && pair[1] === c.pillars[3][0]);
-  return reverse ? pair[1] + pair[0] : pair;
-}
-
 // 时干入中见 W21 ¶20，时旬首入中见 W26 ¶387。这里的中宫干不是地盘寄干。
 function hiddenAt(c, n, full) {
   const hour = c.pillars[3][0];
-  const first = hour === "甲" ? c.head : hour;
   const normal = normalHidden(c, n);
   const ordinary =
     n === 5
@@ -228,10 +211,7 @@ function hiddenAt(c, n, full) {
         "门起排，按地盘外圈接续（W09 ¶1237–1238）。",
     };
   }
-  const fly = stem =>
-    cycle[(cycle.indexOf(stem) + (c.dun === "阳" ? 1 : -1) * (n - 5) + 9) % 9];
-  const a = fly(first),
-    b = fly(c.head);
+  const { first, a, b } = hiddenVariants(c, n, c.head);
   const plan =
     first === c.head
       ? "时干" +
@@ -307,7 +287,20 @@ function explainMarks(c, x) {
         "宫，原宫仍有信息，再按所问的人或物是否在场参看转宫（W09 ¶1030–1033、1268–1273、2028–2038、2068–2077）。"
     );
   }
-  // 王氏本书的判定取天盘干，寄干单列。以甲为用神时随值符，不能继承戊的击刑。
+  // 本页取用以天盘为主，地盘另依 W01 ¶45–46、W09 ¶4240–4260 对照。
+  for (const [i, g] of Array.from(x.ground).entries()) {
+    for (const mark of c.marks(n, g)) {
+      if (mark === "击刑" || mark === "入墓")
+        notes.push(
+          "地盘" +
+            (i ? "寄干" : "") +
+            g +
+            "见" +
+            mark +
+            "，只对照该干，不替代天盘用神。"
+        );
+    }
+  }
   for (const g of sky + (n === c.chief ? "甲" : "")) {
     const role =
       g === "甲" ? "若取值符甲" : g === sky[1] ? "天盘寄干" + g : "天盘" + g;

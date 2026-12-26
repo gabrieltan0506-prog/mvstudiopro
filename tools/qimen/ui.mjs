@@ -1,3 +1,11 @@
+import {
+  faceCss,
+  faceLines,
+  edgeLabels,
+  horseLabel,
+  compass,
+} from "../../shared/qimenFace.ts";
+import { coloredStems } from "../../shared/qimenInk.ts";
 import { bindShift } from "./shiftView.mjs";
 import { electionCalendar, electionTopics } from "./election.mjs";
 import {
@@ -22,6 +30,8 @@ import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { atTerm } from "../../shared/bazi/qimenCalendar.ts";
 
+document.head.appendChild(document.createElement("style")).textContent =
+  faceCss;
 const $ = s => document.querySelector(s),
   time = $("#time"),
   nav = $("nav"),
@@ -211,55 +221,22 @@ function renderRoles({ roles, positions }) {
 }
 function gridCell(n, { c, positions, roles }) {
   if (n === 5)
-    return (
-      '<div class="cell"><small>中五</small><b>' + c.center + "</b>寄坤</div>"
-    );
+    return `<div class="cell" data-slot="5">${coloredStems(c.center)}</div>`;
   const x = c.cells[n],
     me = positions[0],
     labels = positions.filter(q => q.n === n).map(q => q.role.split("（")[0]);
   const tag = me.n === n ? "main" : labels.length ? "other" : "";
-  const status = [
-    x.void ? "空亡" : "",
-    x.horse ? "马星" : "",
-    x.pressure ? "门迫" : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const reader =
     roles?.reader.n === n ? '<span class="reader">预测师</span>' : "";
   const ref =
     me.dest === n && me.n !== n
       ? '<span class="arrival">' + roles.focus.label + "转入</span>"
       : "";
-  return (
-    '<button class="cell ' +
-    tag +
-    '" data-palace="' +
-    n +
-    '" aria-controls="palaceInfo"><small>' +
-    x.name +
-    " · " +
-    x.god +
-    (c.method === "yinpan" && n === c.chief
-      ? " · " + coloredSymbol("禽", true)
-      : "") +
-    "</small><b>" +
-    x.sky +
-    "　" +
-    coloredSymbol(x.door) +
-    "</b>地" +
-    x.ground +
-    " · " +
-    coloredSymbol(x.star, true) +
-    "<br><em>" +
-    labels.map(text).join(" · ") +
-    "</em>" +
-    reader +
-    ref +
-    '<small class="marks">' +
-    status +
-    "</small></button>"
-  );
+  return `<button class="cell ${tag}" data-slot="${n}" data-palace="${n}" aria-controls="palaceInfo">
+    ${faceLines(x, c.method === "yinpan" && n === c.chief, text, { yin: c.method === "yinpan" })}
+    <span class="qf-note">${labels.length ? "<em>" + labels.map(text).join(" · ") + "</em>" : ""}${reader}${ref}
+</span>
+    </button>`;
 }
 function focusCell(n) {
   const { c } = live,
@@ -276,9 +253,9 @@ function focusCell(n) {
     "宫 · " +
     cell.phase +
     "</h3><p>天盘" +
-    cell.sky +
+    coloredStems(cell.sky) +
     "，地盘" +
-    cell.ground +
+    coloredStems(cell.ground) +
     "，" +
     cell.god +
     "、" +
@@ -326,31 +303,32 @@ function panel(r) {
   return (
     '<aside><div class="line"><h3>' +
     c.term +
-    " · " +
-    c.dun +
-    "遁" +
-    c.ju +
-    "局</h3><small>" +
+    "</h3><small>" +
     qimenLabels[c.method] +
     '</small></div><p class="kicker">' +
     c.pillars.join("　") +
     "</p><p>值符" +
     coloredSymbol(c.cells[c.chief].star, true) +
-    "在" +
-    c.cells[c.chief].name +
     "　值使" +
     coloredSymbol(c.cells[c.gate].door) +
-    "在" +
-    c.cells[c.gate].name +
     "　旬首遁" +
     c.head +
-    "</p><small>" +
+    "</p><details><summary>排法依据</summary><small>" +
+    c.dun +
+    "遁" +
+    c.ju +
+    "局 · " +
     methodLine(c) +
     text(c.flags.join("。")) +
-    '</small><div class="grid">' +
+    `</small></details><div class="grid" data-face="${c.method === "yinpan" ? "yinpan" : "plain"}">` +
     [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => gridCell(n, r)).join("") +
+    (c.method === "yinpan" ? edgeLabels(c) : "") +
+    horseLabel(Object.values(c.cells)) +
     "</div><small>上南下北。" +
-    (life ? "绿色为日干，杏色为时干。" : "绿色为所问者原宫，杏色为其他取用。") +
+    r.positions
+      .map(q => text(q.role.split("（")[0]) + "在" + compass[q.n])
+      .join("，") +
+    "。" +
     '点宫位查看细节。</small><div class="row"><h3>格局怎么读</h3><p>' +
     text(pattern) +
     '</p></div><div id="palaceInfo" aria-live="polite"></div></aside>'

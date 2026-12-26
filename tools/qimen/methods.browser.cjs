@@ -31,7 +31,7 @@ const { launch } = require("puppeteer"),
     async function check(method, n) {
       await p.click("#" + method);
       A.equal(await t("#error"), "");
-      A.match(await t("aside .line"), new RegExp("阳遁" + n + "局"));
+      A.match(await t("aside details"), new RegExp("阳遁" + n + "局"));
       A.equal(
         await p.$eval("#" + method, n => n.getAttribute("aria-pressed")),
         "true"
@@ -162,12 +162,12 @@ const { launch } = require("puppeteer"),
             .toISOString()
             .slice(0, 10);
           const label = await t(selector);
+          A.ok(!label.includes(palace));
           for (const piece of [
             date,
             start,
             end,
             direction,
-            palace,
             door,
             use,
             "宜",
@@ -221,28 +221,41 @@ const { launch } = require("puppeteer"),
                 nodes
                   .filter(
                     x =>
-                      !x.querySelector("header") ||
-                      !x.querySelector("p b") ||
-                      !x.querySelector("footer")
+                      !x.querySelector(".qf-god") ||
+                      !x.querySelector("[data-plane=sky] [data-stem]") ||
+                      !x.querySelector("[data-plane=ground] [data-stem]")
                   )
                   .map(x => x.dataset.n)
             ),
             []
           );
-          A.match(await t(current + " [data-n='5']"), /寄坤.*上南.*下北/s);
+          A.match(await t(current + " [data-n='5']"), /^[乙丙丁戊己庚辛壬癸]$/);
+          A.equal(
+            await p.$$eval(current + " [data-outer]", xs => xs.length),
+            8
+          );
+          A.doesNotMatch(
+            await t(current + " .elec-board"),
+            /坎一|坤二|震三|巽四|中五|乾六|兑七|艮八|离九/
+          );
           const person = await t(`${current} [data-n="${self}"]`);
           A.match(person, /本人/);
-          const stems = await t(
-            current + " .is-target footer span:first-child"
+          const stems = await p.$$eval(
+            current + " .is-target [data-plane=sky] [data-stem]",
+            els =>
+              els
+                .map(e => e.textContent)
+                .reverse()
+                .join("")
           );
           A.doesNotMatch(stems, /^庚/);
           if (topic === "work" && row === 0) A.match(stems, /^乙庚/);
           A.doesNotMatch(person + target, /[腾騰螣]蛇/);
           A.match(
-            await t(`${current} [data-n="${snake}"] header`),
+            await t(`${current} [data-n="${snake}"] .qf-god`),
             /[腾騰螣]蛇/
           );
-          for (const piece of [direction, palace, door, "取用"])
+          for (const piece of [door, "取用"])
             A.ok(target.includes(piece), target);
           await simplified();
           await fit();
@@ -256,8 +269,13 @@ const { launch } = require("puppeteer"),
       await run();
       A.equal(await p.$$eval(buttons, xs => xs.length), 1);
       A.ok(await p.$(`${buttons}[data-row="6"][data-period="9"][data-n="3"]`));
-      A.match(await t(current + " [data-n='1'] footer"), /庚.*本人/s);
-      A.match(await t(current + " .is-target footer"), /^乙/);
+      A.match(await t(current + " [data-n='1']"), /庚.*本人/s);
+      A.match(
+        await t(
+          current + " .is-target [data-plane=sky]>span:last-child [data-stem]"
+        ),
+        /^乙/
+      );
       await simplified();
       await fit();
       // 从有效盘回到旧两项所在的十一天，三个主题都不应遗留按钮或九宫。
@@ -317,6 +335,37 @@ const { launch } = require("puppeteer"),
       A.ok(await visible());
       await p.click("#election summary");
       A.ok(await p.$eval("main", el => el.offsetWidth > 0));
+    }
+    // 分栏刚生效和手机窄屏，东北杜门仍须独立标迫，值符甲只标墓。
+    await p.goto(
+      pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+    );
+    await set("#time", "2026-12-26T14:14");
+    const ne = 'main .grid [data-slot="8"]';
+    A.equal(await t(ne + ' [data-symbol="杜"]'), "杜门");
+    A.equal(await t(ne + ' [data-plane="ground"] .qf-harm'), "迫");
+    A.equal(await t("main .grid .qf-god .qf-harm"), "墓");
+    A.equal(await t("main .grid .qf-void"), "○");
+    for (const width of [320, 861]) {
+      await p.setViewport({ width, height: 920 });
+      A.deepEqual(
+        await p.$$eval("main .grid .qf-harm", nodes =>
+          nodes
+            .filter(n => {
+              const box = n.closest("[data-slot]").getBoundingClientRect(),
+                r = n.getBoundingClientRect();
+              return (
+                !r.width ||
+                !r.height ||
+                r.bottom > box.bottom + 0.5 ||
+                r.left < box.left - 0.5 ||
+                r.right > box.right + 0.5
+              );
+            })
+            .map(n => n.textContent)
+        ),
+        []
+      );
     }
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 920 });

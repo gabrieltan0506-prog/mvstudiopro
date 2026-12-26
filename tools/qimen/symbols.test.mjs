@@ -1,3 +1,5 @@
+import { stemMark, faceLines } from "../../shared/qimenFace.ts";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import assert from "node:assert/strict";
 import { chart } from "./chart.mjs";
 import { symbols, inspectPalace } from "./symbols.mjs";
@@ -71,6 +73,89 @@ for (const [date, para, expected] of examples) {
     "W09 ¶" + para
   );
 }
+// 第 43 图 W09 ¶3783–3802 只记戊午时，分钟未知。按 W01 ¶120 检查首末分钟。
+for (const minute of ["10:55", "12:54"]) {
+  const c = chart("2006-06-28T" + minute);
+  assert.deepEqual(c.pillars, ["丙戌", "甲午", "戊子", "戊午"]);
+  assert.deepEqual([c.dun, c.ju, c.chief, c.gate], ["阴", 9, 9, 9]);
+  assert.deepEqual(
+    ring.map(n => visible(c, n)),
+    "乙 己 丁 癸 戊 壬丙 庚 辛".split(" ")
+  );
+  // ¶3802 横读坤宫引干壬丙，右侧竖排时主干丙在上、寄干壬在下。
+  assert.deepEqual(
+    outerStems(c).map(x => x.text),
+    "乙 己 丁 癸 戊 丙壬 庚 辛".split(" ")
+  );
+}
+
+// 阳遁全伏吟推算例。W21 ¶20 时干入中，W26 ¶387 时旬首入中，按宫数顺飞。
+for (const [time, hour, head, expected] of [
+  ["2026-01-01T16:00", "甲申", "庚", "丙 癸 戊 己 丁 乙 壬 辛"],
+  ["2026-01-04T22:00", "癸亥", "癸", "己 乙 辛 壬 戊 庚 丙 丁"],
+  [
+    "2026-04-12T18:00",
+    "丁酉",
+    "辛",
+    "庚／乙 戊／丁 壬／己 癸／庚 己／丙 辛／戊 乙／癸 丙／壬",
+  ],
+]) {
+  const c = chart(time);
+  assert.deepEqual([c.dun, c.pillars[3], c.head], ["阳", hour, head]);
+  assert.deepEqual(c.patterns, ["星伏吟", "门伏吟"]);
+  assert.deepEqual(
+    outerStems(c).map(x => x.text),
+    expected.split(" "),
+    time
+  );
+}
+
+// 用户给出的 14:14 盘。右下方应由上到下显示辛、丁，横读次序不同。
+const sample = chart("2026-12-26T14:14");
+assert.deepEqual(
+  outerStems(sample).map(({ n, text }) => [n, text]),
+  [
+    [1, "乙"],
+    [8, "丙"],
+    [3, "庚"],
+    [4, "戊"],
+    [9, "壬"],
+    [2, "癸"],
+    [7, "己"],
+    [6, "辛丁"],
+  ]
+);
+assert.ok(
+  outerStems(chart("2005-11-18T09:10")).every(x => x.text.includes("／"))
+);
+for (const method of ["zhirun", "chaibu"])
+  assert.deepEqual(outerStems(chart("2026-12-26T14:14", method)), []);
+const faces = [4, 9, 2, 3, 7, 8, 1, 6].map(n => sample.cells[n]);
+assert.equal(stemMark(sample.cells[4], "癸"), "刑");
+assert.equal(stemMark(sample.cells[8], "丁"), "墓");
+assert.equal(stemMark(sample.cells[8], "辛"), "");
+assert.equal(stemMark(sample.cells[2], "甲"), "墓");
+assert.equal(stemMark(sample.cells[2], "戊"), "");
+assert.equal(sample.cells[8].door, "杜");
+assert.equal(sample.cells[8].pressure, true);
+for (const traditional of [false, true]) {
+  const html = faceLines(sample.cells[8], false, x => x, { traditional });
+  assert.ok(html.split('data-plane="ground"')[1].includes(">迫<"));
+}
+const draw = marks =>
+  faces
+    .map(c => faceLines(c, c.n === sample.chief, x => x, { marks }))
+    .join("");
+assert.deepEqual(
+  Array.from(draw(true).matchAll(/class="qf-harm">([^<]*)/g), m => m[1]),
+  ["刑", "墓", "墓", "迫", "墓"]
+);
+assert.equal(draw(true).match(/○/g).length, 1);
+assert.doesNotMatch(
+  draw(true).replace(/<[^>]+>/g, ""),
+  /空亡|沐|冠|养|衰|长生|月|旺|囚|废|甲墓|入墓|击刑/
+);
+assert.doesNotMatch(draw(false), /qf-harm|qf-void|○|墓|刑|迫/);
 const seven = chart("2006-05-23T19:45");
 assert.deepEqual(
   ring.filter(n => notes(seven, n).includes("门迫：")),
@@ -232,5 +317,5 @@ assert.deepEqual(
 );
 assert.ok(exceptions > 0 && alias > 0);
 console.log(
-  "王氏词典 54 项，42 张盘图、336 处隐干，720 盘逐宫复核通过。覆盖门迫 13、课堂入墓 4、击刑 6、旬空宫位 10、星门伏反吟 4 类。"
+  "王氏词典 54 项，43 张盘图、344 处隐干，720 盘逐宫复核通过。覆盖门迫 13、课堂入墓 4、击刑 6、旬空宫位 10、星门伏反吟 4 类。"
 );

@@ -45,7 +45,9 @@ export function phaseLabel(
 ) {
   return p.active === p.luck
     ? "月柱代运 " + p.luck
-    : p.luck + "运" + separator + (p.early ? "提前看" : "看") + p.active;
+    : p.early
+      ? "尚未交运" + (separator || "，") + "提前看" + p.luck + "运的" + p.active
+      : p.luck + "运" + separator + "看" + p.active;
 }
 type Range = { start: string; endExclusive: string };
 export type TimingAdvice = Range & { weight: string; detail: string };

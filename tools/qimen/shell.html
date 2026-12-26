@@ -98,6 +98,11 @@ select,input,button{max-width:100%;min-height:40px}
 #shift .before summary{color:var(--ink)}
 #shift .elec-board{margin:12px 0 8px}
 @media(max-width:620px){#shift{padding:10px}#shift .before{padding:8px 3px}#shift .elec-board footer{flex-direction:column;align-items:start;font-size:13px}}
+main aside,.elec-panel,#shiftResult,#shift .before{container-type:inline-size}
+[data-face].grid,[data-face].elec-board,#shift .elec-board[data-face]{font-size:min(4.16cqi,20px);max-width:490px;margin:8px auto}
+@media(max-width:440px){main aside{padding-inline:6px}.grid[data-face]{margin-inline:-4px;font-size:4.3cqi}}
+.grid[data-face]>.cell{cursor:pointer}
+.grid[data-face] .cell.current{z-index:1}
 </style>
 <header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">八字生时盘与岁运</button></div></header>
 <div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>

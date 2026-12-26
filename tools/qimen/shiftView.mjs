@@ -124,8 +124,8 @@ export function bindShift($) {
         <p>${heading(board)}。${board.day === board.hour ? "日、时两干随同一宫转动。" : "转后事情宫生本人宫。"}</p>
         <p>原物留在原处。试转只供现场复核，先核对实际使用的空间和所涉物件。</p>
         <details class="before"><summary>对照原盘　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
-        <h4>试转盘　·　${place(board, board[review.focus])}${dest.door}门</h4>
-        ${boardGrid(board, board[review.focus], true)}`;
+        <h4>试转盘　·　${dest.direction}${dest.door}门　<small>外沿为原盘暗干</small></h4>
+        ${boardGrid(board, board[review.focus], true, original)}`;
     };
     choices.forEach((b, i) => {
       const button = document.createElement("button");

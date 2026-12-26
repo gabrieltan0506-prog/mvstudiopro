@@ -1,4 +1,7 @@
-import { symbolInk } from "@shared/qimenInk";
+import { BRANCH_ELEMENT, type Branch } from "@shared/bazi/constants";
+import { outerStems } from "@shared/bazi/yinHidden";
+import { faceCss, stemMark, compass, horseCorner } from "@shared/qimenFace";
+import { stemChars, symbolStyle, godInk, phaseInk } from "@shared/qimenInk";
 import { yinPractice } from "@shared/qimenPractice";
 import React, { useState } from "react";
 import {
@@ -7,6 +10,14 @@ import {
   type ViewYear,
 } from "@shared/fullReportView";
 import { qimenLabels } from "@shared/qimenMethod";
+
+function stems(value: string) {
+  return stemChars(value).map((c, i) => (
+    <span key={i} data-stem={c} style={symbolStyle(c)}>
+      {c}
+    </span>
+  ));
+}
 
 type Birth = NonNullable<ViewYear["birthReading"]>;
 type Props = {
@@ -25,96 +36,120 @@ function NinePalaces({
   year: string;
   row: Birth["rows"][number];
 }) {
-  const positions = row.palaces;
+  const pos = row.palaces;
+  const horse = grid.cells.find(x => x.horse);
+  const yin = grid.method === "yinpan";
+  const showStem = (g: string, cell: BirthGrid["cells"][number]) => {
+    const harm = g && yin && stemMark(cell, g);
+    return g ? (
+      <span>
+        {stems(g)}
+        {harm && <span className="qf-harm">{harm}</span>}
+      </span>
+    ) : (
+      <span />
+    );
+  };
   return (
-    <div
-      className="rr-nine"
-      role="group"
-      aria-label="生时奇门九宫，上南下北，左东右西"
-    >
-      {grid.cells.map(cell => {
-        const { n } = cell;
-        const anchors = [
-          grid.day === n && "日干",
-          grid.hour === n && "时干",
-          grid.gate === n && "值使",
-        ].filter(Boolean);
-        const annual = [
-          positions?.yearStem === n && "年干" + year[0],
-          positions?.yearBranch === n && "年支" + year[1],
-        ].filter(Boolean);
-        const luck = positions?.luck
-          .map((palace, index) => (palace === n ? row.active[index] : ""))
-          .join("");
-        const marks = [
-          cell.void && "空亡",
-          cell.horse && "马星",
-          cell.pressure && "门迫",
-        ].filter(Boolean);
-        return (
-          <div key={n} data-qimen-palace={n} data-luck={!!luck}>
-            <div className="rr-palace-head">
-              <strong>{cell.name}</strong>
-              {n !== 5 && <span>{cell.god}</span>}
-            </div>
-            {n === 5 ? (
-              <div className="rr-center">
-                <strong>{cell.ground}</strong>
-                <span>寄坤二</span>
-                <small>上南 · 下北</small>
-              </div>
-            ) : (
-              <>
-                <div>
-                  <span
-                    data-symbol={cell.star}
-                    style={{ color: symbolInk(cell.star), fontWeight: 650 }}
-                  >
-                    天{cell.star}星
-                  </span>{" "}
-                  <span
-                    data-symbol={cell.door}
-                    style={{ color: symbolInk(cell.door), fontWeight: 650 }}
-                  >
-                    {cell.door}门
+    <>
+      <style>{faceCss}</style>
+      <div
+        className="rr-nine"
+        data-face={grid.method === "yinpan" ? "yinpan" : "plain"}
+        role="group"
+        aria-label="生时奇门九宫，上南下北，左东右西"
+      >
+        {grid.method === "yinpan" &&
+          outerStems(grid).map(({ n, text }) => (
+            <span key={"edge" + n} data-outer={n} aria-label={"暗干" + text}>
+              {text}
+            </span>
+          ))}
+        {horse && (
+          <span data-horse={horse.n} style={{ gridArea: horseCorner(horse.n) }}>
+            马
+          </span>
+        )}
+        {grid.cells.map(cell => {
+          const { n } = cell;
+          return (
+            <div
+              key={n}
+              data-slot={n}
+              data-qimen-palace={n}
+              data-luck={!!pos?.luck.includes(n)}
+            >
+              {n === 5 ? (
+                stems(cell.ground)
+              ) : (
+                <>
+                  <span className="qf-god" style={{ color: godInk[cell.god] }}>
+                    {cell.god}
+                    {grid.method === "yinpan" && grid.chief === n && (
+                      <span
+                        className="qf-bird"
+                        data-symbol="禽"
+                        style={symbolStyle("禽")}
+                      >
+                        禽
+                      </span>
+                    )}
+                    {yin && grid.chief === n && stemMark(cell, "甲") && (
+                      <span className="qf-harm">墓</span>
+                    )}
+                    {cell.void && (
+                      <span className="qf-void" aria-label="空亡">
+                        ○
+                      </span>
+                    )}
                   </span>
-                  {grid.method === "yinpan" && grid.chief === n && (
-                    <span
-                      data-symbol="禽"
-                      style={{ color: symbolInk("禽"), fontWeight: 650 }}
-                    >
-                      {" "}
-                      天禽
-                    </span>
-                  )}
-                </div>
-                <div className="rr-stems">
-                  <span>天 {cell.sky}</span>
-                  <span>地 {cell.ground}</span>
-                </div>
-                {marks.length > 0 && (
-                  <small className="rr-marks">{marks.join(" ")}</small>
-                )}
-                <div className="rr-locations">
-                  {anchors.map(s => (
-                    <b key={String(s)}>{s}</b>
-                  ))}
-                  {annual.map(s => (
-                    <b key={String(s)}>{s}</b>
-                  ))}
-                  {luck && (
-                    <b data-luck-tag>
-                      {row.active === row.luck ? "代运" : "运"}
-                      {luck}
-                    </b>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        );
-      })}
-    </div>
+                  {(["sky", "ground"] as const).map(plane => {
+                    const pair = cell[plane],
+                      sky = plane === "sky",
+                      k = sky ? cell.star : cell.door;
+                    return (
+                      <span className="qf-line" data-plane={plane} key={plane}>
+                        {showStem(pair[1], cell)}
+                        <span>
+                          <span data-symbol={k} style={symbolStyle(k)}>
+                            {sky ? "天" + k : k + "门"}
+                          </span>
+                          {!sky && cell.pressure && (
+                            <span className="qf-harm">迫</span>
+                          )}
+                        </span>
+                        {showStem(pair[0], cell)}
+                      </span>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="rr-locations">
+        <span>日干 {compass[grid.day]}</span>
+        <span>时干 {compass[grid.hour]}</span>
+        <span>值使 {compass[grid.gate]}</span>
+        {pos && (
+          <>
+            <span>
+              年干{year[0]} {compass[pos.yearStem]}
+            </span>
+            <span>
+              年支{year[1]} {compass[pos.yearBranch]}
+            </span>
+            {pos.luck.map((n, i) => (
+              <span data-luck-tag key={i}>
+                {row.active === row.luck ? "代运" : row.early ? "进气" : "运"}
+                {row.active[i]} {compass[n]}
+              </span>
+            ))}
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -128,18 +163,13 @@ export function BirthPan({ years, year, onYear, date }: Props) {
     rows.find(r => r.start === chosen) ??
     rows.find(r => r.start <= date && date < r.endExclusive) ??
     rows[0];
-  const name = (n: number) => grid?.cells.find(c => c.n === n)?.name;
-  const at = (n: number) => name(n) + "宫";
+  const at = (n: number) => compass[n];
   return (
     <section className="rr-birth-pan" aria-label="生时奇门与岁运">
       <div className="rr-heading">
         <h3>
           生时奇门
-          {grid && (
-            <small>
-              {qimenLabels[grid.method]} · {grid.dun}遁{grid.ju}局
-            </small>
-          )}
+          {grid && <small>{qimenLabels[grid.method]}</small>}
         </h3>
         <label>
           对照流年
@@ -161,13 +191,24 @@ export function BirthPan({ years, year, onYear, date }: Props) {
             <div className="rr-birth-pillars" aria-label="生时奇门四柱">
               {grid.pillars.map((pillar, i) => (
                 <span key={i}>
-                  {"年月日时"[i]}柱 <strong>{pillar}</strong>
+                  <strong>
+                    <span style={symbolStyle(pillar[0])}>{pillar[0]}</span>
+                    <span
+                      style={{
+                        color: phaseInk[BRANCH_ELEMENT[pillar[1] as Branch]],
+                      }}
+                    >
+                      {pillar[1]}
+                    </span>
+                  </strong>
+                  {"年月日时"[i]}
                 </span>
               ))}
             </div>
             <NinePalaces grid={grid} year={year.pillar} row={current} />
             <p className="rr-caption">
-              天、地分别表示天盘干和地盘干。日干、时干标出出生盘位置，年干、年支和运字随所选岁运变化。
+              星旁为天盘干，门旁为地盘干，左侧为寄干。
+              {grid.method === "yinpan" && "外沿为暗干。"}
             </p>
           </div>
         )}

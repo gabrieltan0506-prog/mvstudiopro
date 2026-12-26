@@ -32,7 +32,12 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(
         await p.evaluate(() =>
           Array.from(document.querySelectorAll("html,#shift,#shift *"))
-            .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 3)
+            .filter(
+              e =>
+                e.clientWidth &&
+                !e.closest(".qf-note") &&
+                e.scrollWidth > e.clientWidth + 3
+            )
             .map(e => e.id || e.tagName)
         ),
         []
@@ -63,12 +68,24 @@ const { pathToFileURL } = require("node:url");
         "对转四步 · 兑七（正西）",
       ]);
       const cell = "#shiftResult h4 + .elec-board .is-target";
-      A.match(await txt(cell), /乾六[\s\S]*本人·事情/);
+      A.equal(await p.$eval(cell, e => e.dataset.n), "6");
+      A.match(await txt(cell), /本人·事情/);
       await p.click("#shiftResult .before summary");
-      A.match(await txt("#shiftResult .before .is-target"), /震三[\s\S]*休门/);
+      A.equal(
+        await p.$eval("#shiftResult .before .is-target", e => e.dataset.n),
+        "3"
+      );
+      A.match(await txt("#shiftResult .before .is-target"), /休门/);
       await inside();
       await p.click("#shiftResult .shift-list button:last-child");
-      A.match(await txt(cell), /兑七[\s\S]*休门[\s\S]*丁 · 戊/);
+      A.equal(await p.$eval(cell, e => e.dataset.n), "7");
+      A.match(await txt(cell), /休门/);
+      A.deepEqual(
+        await p.$$eval(cell + " [data-stem]", els =>
+          els.map(e => e.textContent)
+        ),
+        ["丁", "戊"]
+      );
       await inside();
       await p.click("#shiftGood");
       await cleared();
