@@ -229,16 +229,31 @@ export function reviewCash(b, pan, years, date, time = "") {
     trace,
   };
 }
+// 事实与盈亏可以发生在同一分钟。只有已知盈亏才对照流日方向。
+const facts = {
+  family: ["家人支援", "单列家庭支持，不计入本人盈利。"],
+  loan: ["借款到账", "借入款项单列，不计入本人盈利。"],
+  promise: ["承诺未到账", "只记录承诺，不计入实收。"],
+  rent: ["支付房租", "记录实际支出，不当作投资亏损。"],
+  principal: ["收回本金", "本金与收益分开记录。"],
+  receipt: ["经营回款", "收款不等于利润，另核成本。"],
+};
+export function cashFact(actual) {
+  return Object.hasOwn(facts, actual) ? facts[actual][1] : "";
+}
 export const outcomes = {
   unknown: "未记录",
   gain: "盈利",
   loss: "亏损",
   liquidation: "爆仓",
   even: "持平",
+  ...Object.fromEntries(
+    Object.entries(facts).map(([k, [label]]) => [k, label])
+  ),
 };
 export function outcomeDirection(daily, actual) {
   if (!Object.hasOwn(outcomes, actual)) throw Error("请核对实际结果");
-  if (actual === "unknown") return "";
+  if (actual === "unknown" || cashFact(actual)) return "";
   const sign = actual === "gain" ? 1 : actual === "even" ? 0 : -1;
   return daily.opposed
     ? "正负并见"
@@ -250,6 +265,7 @@ export function outcomeDirection(daily, actual) {
 }
 export function compareOutcome(daily, actual) {
   const reason = outcomeDirection(daily, actual);
+  if (cashFact(actual)) return outcomes[actual] + "。" + cashFact(actual);
   if (!reason) return "";
   return (
     "实际" +

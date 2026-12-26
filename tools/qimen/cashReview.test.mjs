@@ -256,3 +256,21 @@ import { investmentReview, repaymentReview } from "./investmentReview.mjs";
     A.equal(repaymentReview(wrong), null);
   }
 }
+
+import { outcomeDirection } from "./cashReview.mjs";
+for (const event of [
+  "family",
+  "loan",
+  "promise",
+  "rent",
+  "principal",
+  "receipt",
+]) {
+  for (const level of [-1, 0, 1]) {
+    A.equal(outcomeDirection({ level }, event), "");
+    A.doesNotMatch(
+      compareOutcome({ level }, event),
+      /方向相合|方向不符|正负并见|流日财项/
+    );
+  }
+}

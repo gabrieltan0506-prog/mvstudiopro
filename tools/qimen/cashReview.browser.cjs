@@ -92,6 +92,55 @@ const A = require("node:assert/strict");
       await p.click(all + " .when-period button:last-child");
       A.doesNotMatch(await text(all), /爆仓/);
       A.match(await text(all), /共1笔。方向相合 1 笔/);
+      const unchanged = () =>
+        p.$$eval("#ledgerResult .cash-layer,#ledgerResult .review-board", ns =>
+          ns.map(n => n.textContent)
+        );
+      const original = await unchanged();
+      for (const event of [
+        "family",
+        "loan",
+        "rent",
+        "promise",
+        "principal",
+        "receipt",
+      ]) {
+        await p.select(actual, event);
+        A.match(await text(result), /资金事项 · /);
+        A.deepEqual(await unchanged(), original);
+        await p.click(add);
+        A.equal(await p.$eval(add, n => n.disabled), true);
+      }
+      A.match(
+        await text(all),
+        /共1笔。方向相合 1 笔。另记资金事项 6 笔.*家人支援.*借款到账.*支付房租.*承诺未到账.*收回本金.*经营回款/s
+      );
+      await fit();
+      const ledgerAction = (label, selector) =>
+        p.$$eval(
+          all + " .when-period",
+          (rows, label, selector) => {
+            const row = rows.find(n =>
+              n.querySelector("strong").textContent.startsWith(label)
+            );
+            row.querySelector(selector).click();
+          },
+          label,
+          selector
+        );
+      await ledgerAction("家人支援", "button");
+      A.equal(await p.$eval(actual, n => n.value), "family");
+      for (const label of [
+        "借款到账",
+        "家人支援",
+        "经营回款",
+        "承诺未到账",
+        "收回本金",
+        "支付房租",
+      ])
+        await ledgerAction(label, "button:last-child");
+      A.doesNotMatch(await text(all), /另记资金事项/);
+      A.match(await text(all), /共1笔。方向相合 1 笔.*实际盈利/s);
       await set(clock, "22:55");
       A.match(await text(result), /取次日/);
       await p.select(actual, "loss");

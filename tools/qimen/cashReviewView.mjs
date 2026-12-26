@@ -4,6 +4,7 @@ import { bindMonthReview, cashPalaceLimits } from "./monthReviewView.mjs";
 import { branchPalace } from "./chart.mjs";
 import {
   canReview,
+  cashFact,
   compareOutcome,
   outcomes,
   outcomeDirection,
@@ -91,7 +92,7 @@ export function bindCashReview(root, b, pan, years, show) {
   const box = document.createElement("details");
   box.id = "cashReview";
   box.innerHTML =
-    '<summary>收支复盘 · 按实际日期核对</summary><p>核对所列五年内已发生的事。未填时间按北京时间中午对读。实绩只作对照，不改变判读。</p><div class="when-pick"><label>公历日期<input id="ledgerDate" type="date"></label><label>时间（选填）<input id="ledgerClock" type="time" step="1"></label><label>实际结果<select id="ledgerOutcome"></select></label></div><div id="ledgerResult" aria-live="polite"></div><div id="ledgerRows"></div><small>仅在本页暂存。更改出生资料、起始年或排法，切回问事或刷新后清除。</small>';
+    '<summary>收支复盘 · 按实际日期核对</summary><p>核对所列五年内已发生的事。未填时间按北京时间中午对读。同一时刻可分别记盈亏、借款与付租等事项。同类只保留一条。实绩不改变判读。</p><div class="when-pick"><label>公历日期<input id="ledgerDate" type="date"></label><label>时间（选填）<input id="ledgerClock" type="time" step="1"></label><label>实际结果<select id="ledgerOutcome"></select></label></div><div id="ledgerResult" aria-live="polite"></div><div id="ledgerRows"></div><small>仅在本页暂存。更改出生资料、起始年或排法，切回问事或刷新后清除。</small>';
   root.querySelector("article .lead").after(box);
   bindMonthReview(box, b, pan, years, show, {
     moneyText,
@@ -109,8 +110,12 @@ export function bindCashReview(root, b, pan, years, show) {
   for (const [value, label] of Object.entries(outcomes))
     outcome.add(new Option(label, value));
   const entries = new Map();
-  const recordKey = r =>
-    r.date + " " + r.time.replace(/^(\d\d:\d\d):00$/, "$1");
+  const recordKey = (r, actual) =>
+    r.date +
+    " " +
+    r.time.replace(/^(\d\d:\d\d):00$/, "$1") +
+    "|" +
+    (cashFact(actual) ? actual : "result");
   let selected = false;
   const put = (parent, tag, s) => {
     const el = document.createElement(tag);
@@ -128,27 +133,35 @@ export function bindCashReview(root, b, pan, years, show) {
     list.replaceChildren();
     if (!entries.size) return;
     put(list, "h4", "已对照记录");
-    const counts = new Map();
+    const counts = new Map(),
+      facts = new Map();
+    let compared = 0;
     for (const { record, actual } of entries.values()) {
       const reason = outcomeDirection(record.layers.at(-1), actual);
-      counts.set(reason, 1 + (counts.get(reason) ?? 0));
+      if (reason) compared++;
+      const map = reason ? counts : facts;
+      const label = reason || outcomes[actual];
+      map.set(label, 1 + (map.get(label) ?? 0));
     }
-    put(
-      list,
-      "p",
-      "逐笔对照八字流日财项，共" +
-        entries.size +
-        "笔。" +
-        [...counts]
-          .map(([label, total]) => label + " " + total + " 笔")
-          .join("，") +
-        "。"
-    );
-    put(
-      list,
-      "small",
-      "按记录计数，同一流日可有多笔。只对照方向，不衡量损失幅度。"
-    );
+    const totals = map =>
+      [...map].map(([label, total]) => label + " " + total + " 笔").join("，");
+    if (compared)
+      put(
+        list,
+        "p",
+        "逐笔对照八字流日财项，共" + compared + "笔。" + totals(counts) + "。"
+      );
+    if (facts.size)
+      put(
+        list,
+        "p",
+        "另记资金事项 " +
+          (entries.size - compared) +
+          " 笔。" +
+          totals(facts) +
+          "。不参与方向统计。"
+      );
+    put(list, "small", "仅按笔数记录，不推算净额，不代填整月收支。");
     for (const key of [...entries.keys()].sort()) {
       const { record, actual } = entries.get(key);
       const daily = record.layers.at(-1);
@@ -177,9 +190,11 @@ export function bindCashReview(root, b, pan, years, show) {
       put(
         info,
         "strong",
-        "实际" + outcomes[actual] + " · " + outcomeDirection(daily, actual)
+        cashFact(actual)
+          ? compareOutcome(daily, actual)
+          : "实际" + outcomes[actual] + " · " + outcomeDirection(daily, actual)
       );
-      if (record.layers[0].firstTrial)
+      if (!cashFact(actual) && record.layers[0].firstTrial)
         put(info, "span", "首运前进气试算，仅对照流日财项。");
       put(info, "span", moneyText(daily));
       if (record.term) put(info, "span", termLabel(record.term));
@@ -297,7 +312,8 @@ export function bindCashReview(root, b, pan, years, show) {
         put(
           result,
           "p",
-          "八字单项 · " + compareOutcome(daily, actual)
+          (cashFact(actual) ? "资金事项 · " : "八字单项 · ") +
+            compareOutcome(daily, actual)
         ).className = "act";
       const support = layers.filter(l => l.capacity.length);
       if (support.length) {
@@ -378,7 +394,7 @@ export function bindCashReview(root, b, pan, years, show) {
         "按原局分层，正负不相加。落在同一宫只列一次。对照日支仅看位置，不能据此判断盈亏。"
       );
       if (actual !== "unknown") {
-        const key = recordKey(record);
+        const key = recordKey(record, actual);
         const previous = entries.get(key);
         const same = previous?.actual === actual;
         const action = button(
