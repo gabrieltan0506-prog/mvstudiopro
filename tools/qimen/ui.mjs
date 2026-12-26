@@ -1,3 +1,4 @@
+import { bindShift } from "./shiftView.mjs";
 import { electionCalendar, electionTopics } from "./election.mjs";
 import { electionSummary, electionView } from "./electionView.mjs";
 import { timingWindows } from "./timing.mjs";
@@ -678,6 +679,10 @@ function birth() {
     panel(r);
   return r;
 }
+const resetShift = bindShift($);
+$("#election").addEventListener("toggle", () => {
+  if ($("#election").open) $("#shift").open = false;
+});
 select("#electTopic", electionTopics);
 
 function clearElection() {
@@ -705,8 +710,14 @@ $("#electRun").onclick = () => {
     const model = electionCalendar(time.value, $("#electDays").valueAsNumber);
     $("#electOutput").innerHTML = `
       <h3 id="electCount" role="status"></h3>
+      <p id="electScope"></p>
       <div id="electMatches"></div>
       <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
+    // 大类下只列真正参与判定的用事，避免把空结果外推到所有签约或收款。
+    const scope = model.cycles[0].board.cases
+      .filter(v => v.topic === topic)
+      .map(v => v.name);
+    $("#electScope").textContent = "本次仅核对" + scope.join("、") + "。";
     const matches = $("#electMatches"),
       detail = $("#electDetail");
     let first;
@@ -742,7 +753,7 @@ $("#electRun").onclick = () => {
     const count = matches.childElementCount;
     $("#electCount").textContent = count
       ? `吉时与吉方 · ${count} 项`
-      : "所选日期内暂无适合这项事务的吉时";
+      : "按本次取法，暂无可推荐的吉时";
     first?.();
   } catch (error) {
     clearElection();
@@ -751,6 +762,7 @@ $("#electRun").onclick = () => {
 };
 
 function paint() {
+  resetShift(null);
   clearElection();
   $("#election").hidden = !electionAllowed();
   main.classList.toggle("birth-pan", life);
@@ -780,6 +792,7 @@ function paint() {
       el.onclick = () => focusCell(+el.dataset.palace);
     focusCell(live.positions[0].n);
     if (!life) auxiliary();
+    if (electionAllowed()) resetShift(live.c);
   } catch (e) {
     live = null;
     main.replaceChildren();
@@ -834,6 +847,7 @@ $("#clear").onclick = () => {
 $("#since").value = nowBJ().slice(0, 4);
 for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
+    if (el.closest("#shift")) return;
     if (el.closest("#election")) return clearElection();
     if (el.closest("#dictionary")) return dictionary();
     if (el.closest("#auxBox")) {

@@ -273,6 +273,14 @@ const { launch } = require("puppeteer"),
         A.equal(await t("#electDetail"), "");
         A.equal(await p.$("#electOutput .elec-board"), null);
         A.match(await t("#electOutput"), /暂无.*吉时/);
+        A.equal(
+          await t("#electScope"),
+          {
+            work: "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作。",
+            launch: "本次仅核对开店营业。",
+            business: "本次仅核对经营中的资本与利润。",
+          }[topic]
+        );
         await simplified();
         await fit();
       }

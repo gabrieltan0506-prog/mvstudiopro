@@ -1,3 +1,4 @@
+import { marksAt } from "../../shared/bazi/yinMarks.ts";
 import {
   controls,
   stemYinYang,
@@ -34,10 +35,10 @@ const zone = 480 * 60000;
 const civilDay = 86400000;
 
 // 取天盘干，含同宫寄干。值符甲另查，不把地盘或隐干当作天盘用神。
-function room(c, n) {
-  const v = c.cells[n];
-  const details = Array.from(v.sky + (n === c.chief ? "甲" : ""), stem =>
-    c.marks(n, stem).map(mark => ({ mark, stem }))
+export function room(v, chief) {
+  const n = v.n;
+  const details = Array.from(v.sky + (n === chief ? "甲" : ""), stem =>
+    marksAt(n, v, stem).map(mark => ({ mark, stem }))
   ).flat();
   const harms = [...new Set(details.map(item => item.mark))];
   const labels = [
@@ -83,7 +84,7 @@ export function electionEvidence(c) {
   )
     exclusions.push("五不遇时");
   const cells = Object.fromEntries(
-    Object.values(c.cells).map(v => [v.n, room(c, v.n)])
+    Object.values(c.cells).map(v => [v.n, room(v, c.chief)])
   );
   const [year, month, day, hour] = c.pillars.map(p => cells[c.locate(p[0])]);
   const doors = gates.map(door =>

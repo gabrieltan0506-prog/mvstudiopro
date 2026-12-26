@@ -6,6 +6,8 @@
 node tools/qimen/build.mjs
 node tools/qimen/browser.cjs
 node tools/qimen/methods.browser.cjs
+node tools/qimen/shift.browser.cjs
+node_modules/.bin/tsx tools/qimen/shift.test.mjs
 node_modules/.bin/tsx tools/qimen/test.mjs
 node_modules/.bin/tsx tools/qimen/relatives.test.mjs
 node_modules/.bin/tsx tools/qimen/symbols.test.mjs
@@ -52,3 +54,11 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 - 生日与问事时刻分开。岁运投影为产品提供的辅助对照，沿用原有八字评分。疾病和治疗不从盘面判断。用户自填的日期和问题不用于联网请求。
 
 - 道家阴盘的升迁、感情、单项产品可展开应期对照，按每个对象的原宫查看本宫和对宫地支。是否到场只用于人物定位与转宫，不决定时间单位。未选现场座位时不预设正前方。
+
+## 移星换斗的现场试转
+
+道家阴盘的本人面测或自占可以展开“移星换斗”。时间取现场起局时刻，选日干或时干为用神。用户先核实原宫的组合适合所问事项。当前不凭格名库自动断吉。切换时间、排法、角色或用神要重新确认。不保存试转结果，也不写入生时盘或择吉表。
+
+- 七月课 W03 第 174、251–254、280–283 段讲现场与同向等步、日时联动。十二月 W05 第 368–369 段是例子，不能固定转三步。远程只看拆或补。
+- 实务补充要求用神宫得休、生、开或合事的景门且受四害之一阻碍。门、星、神、天地盘干连寄干按外圈同转。原局旬空仍按方位，门迫随新宫重判，刑、墓重核天盘干、寄干、值符甲。日、时两宫都不能带害。原局禁项及转后星门伏反吟排除。
+- 用神宫转后，休只许兑、乾，生只许离、兑、乾，开只许坎、兑、艮。景门中性，只有合事时看震、巽，择吉仍不取景门。异宫还须事情宫生本人宫。丁日丁时或不同干因寄宫同落一宫时只查一宫。试转不代表现场已经实施。自选局没有独立算法。

@@ -112,6 +112,12 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
     expect(
       JSON.stringify(ask(visible, undefined, "如何拆补移")).includes("原物保留")
     ).toBe(method === "yinpan");
+    const shift = JSON.stringify(ask(visible, undefined, "移星换斗怎么取？"));
+    expect(shift.includes("事情宫生本人宫")).toBe(method === "yinpan");
+    expect(shift.includes("开取北、西、东北。景门中性，合事才取东、东南")).toBe(
+      method === "yinpan"
+    );
+    expect(ask(older, undefined, "移星换斗怎么取？")).toEqual([]);
     expect(ask(visible)).toHaveLength(5);
     const facts = ask(visible, 2027);
     expect(facts).toHaveLength(1);

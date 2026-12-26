@@ -1,0 +1,131 @@
+const { launch } = require("puppeteer");
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const browser = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking", "--disable-sync"],
+  });
+  try {
+    const p = await browser.newPage();
+    const errors = [];
+    p.on("request", r => {
+      if (!/^(file:|data:)/.test(r.url())) errors.push("external");
+    });
+    p.on("pageerror", e => errors.push(e.message));
+    const set = t =>
+      p.$eval(
+        "#time",
+        (node, time) => {
+          node.value = time;
+          node.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        t
+      );
+    const txt = sel => p.$eval(sel, e => e.innerText);
+    const disabled = id => p.$eval(id, e => e.disabled);
+    const cleared = async () => {
+      A.equal(await txt("#shiftResult"), "");
+      A.ok(await disabled("#shiftRun"));
+    };
+    const inside = async () =>
+      A.deepEqual(
+        await p.evaluate(() =>
+          Array.from(document.querySelectorAll("html,#shift,#shift *"))
+            .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 3)
+            .map(e => e.id || e.tagName)
+        ),
+        []
+      );
+    const run = async () => {
+      await p.click("#shiftSite");
+      A.ok(await disabled("#shiftRun"));
+      A.ok(!(await disabled("#shiftGood")));
+      await p.click("#shiftGood");
+      await p.click("#shiftRun");
+    };
+    const picks = () =>
+      p.$$eval("#shiftResult .shift-list button", xs =>
+        xs.map(x => x.textContent)
+      );
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 940 });
+      await p.goto(pathToFileURL("dist/qimen/index.html").href);
+      await set("2027-01-28T14:00");
+      await p.click("#shift > summary");
+      await cleared();
+      A.match(await txt("#shiftNote"), /丁未日.*丁未时.*只看一宫/);
+      A.equal(await p.$eval("#shiftFocus", e => e.offsetWidth), 0);
+      A.ok(await disabled("#shiftGood"));
+      await run();
+      A.deepEqual(await picks(), [
+        "逆转三步 · 乾六（西北）",
+        "对转四步 · 兑七（正西）",
+      ]);
+      const cell = "#shiftResult h4 + .elec-board .is-target";
+      A.match(await txt(cell), /乾六[\s\S]*本人·事情/);
+      await p.click("#shiftResult .before summary");
+      A.match(await txt("#shiftResult .before .is-target"), /震三[\s\S]*休门/);
+      await inside();
+      await p.click("#shiftResult .shift-list button:last-child");
+      A.match(await txt(cell), /兑七[\s\S]*休门[\s\S]*丁 · 戊/);
+      await inside();
+      await p.click("#shiftGood");
+      await cleared();
+      await set("2026-12-28T20:00");
+      await cleared();
+      await run();
+      A.deepEqual(await picks(), ["逆转二步 · 兑七（正西）"]);
+      A.match(await txt("#shiftResult"), /事情宫生本人宫/);
+      A.match(await txt(cell), /生门[\s\S]*事情/);
+      await inside();
+      await p.select("#shiftFocus", "day");
+      await cleared();
+      await set("2026-01-01T04:00");
+      await p.click("#shiftSite");
+      A.match(await txt("#shiftNote"), /腾蛇/);
+      await cleared();
+      await set("2026-01-03T04:00");
+      await p.select("#shiftFocus", "day");
+      await run();
+      A.match(await txt("#shiftResult"), /没有可取/);
+      await p.click("#shiftSite");
+      await cleared();
+      await set("2026-02-14T10:00");
+      await run();
+      A.deepEqual(await picks(), [
+        "顺转三步 · 坎一（正北）",
+        "对转四步 · 艮八（东北）",
+      ]);
+      await set("2026-08-11T14:00");
+      await cleared();
+      await p.click("#shiftSite");
+      A.match(await txt("#shiftNote"), /景门中性/);
+      A.ok(await disabled("#shiftRun"));
+      await p.click("#shiftGood");
+      await p.click("#shiftRun");
+      A.deepEqual(await picks(), ["顺转一步 · 巽四（东南）"]);
+      A.match(await txt(cell), /景门/);
+      await inside();
+      await p.click("#zhirun");
+      A.ok(await p.$eval("#shift", e => e.hidden));
+      await cleared();
+      await p.click("#yinpan");
+      await cleared();
+      await p.click("label:has(input[name=presence][value=away])");
+      A.ok(await p.$eval("#shift", e => e.hidden));
+      await cleared();
+      await p.click("label:has(input[name=presence][value=here])");
+      await p.click("#lifeMode");
+      A.ok(await p.$eval("#shift", e => e.hidden));
+      await cleared();
+      console.log(width, "同宫与双宫、限方、原盘、撤销、现场切换和空结果通过");
+    }
+    A.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

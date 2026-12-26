@@ -1,3 +1,4 @@
+import { doorPressure, marksAt } from "./yinMarks";
 import {
   termNumbers,
   type RotatingMethod,
@@ -131,18 +132,7 @@ function rotate(
       ],
       void: empty.includes(n),
       horse: n === horse,
-      pressure: [
-        "",
-        "生死",
-        "伤杜",
-        "开惊",
-        "开惊",
-        "",
-        "景",
-        "景",
-        "伤杜",
-        "休",
-      ][n].includes(door),
+      pressure: doorPressure(n, door),
     };
   }
   const locate = (g: string) => {
@@ -151,21 +141,7 @@ function rotate(
     if (!n || g.length !== 1) throw Error("无法定位天干");
     return n;
   };
-  const marks = (n: number, g?: string) => {
-    const result: string[] = [];
-    if (cells[n].void) result.push("空亡");
-    if (cells[n].pressure) result.push("门迫");
-    if (g && [3, 2, 8, 9, 4, 4]["戊己庚辛壬癸".indexOf(g)] === n)
-      result.push("击刑");
-    // 王氏第十讲 10:25–12:09、13:31–13:55，六仪论刑，三奇和值符甲论墓。
-    // 同干不能既算击刑又算入墓。不同天干分别判断，保留同宫不同取用。
-    else if (
-      g &&
-      ({ 甲: 2, 乙: 2, 丙: 6, 丁: 8 } as Record<string, number>)[g] === n
-    )
-      result.push("入墓");
-    return result;
-  };
+  const marks = (n: number, g?: string) => marksAt(n, cells[n], g);
   const flags = [target, start, base].includes(5) ? ["中五按寄坤处理"] : [];
   if (!timing && lunarBranch !== pillars[0][1])
     flags.push(

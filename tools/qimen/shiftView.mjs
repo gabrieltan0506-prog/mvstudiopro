@@ -1,0 +1,141 @@
+import { boardGrid } from "./electionView.mjs";
+import { shiftReview } from "./shift.mjs";
+
+const steps = delta =>
+  delta === 4
+    ? "对转四步"
+    : (delta > 0 ? "顺转" : "逆转") + "〇一二三"[Math.abs(delta)] + "步";
+const place = (board, n) =>
+  board.cells[n].name + "（" + board.cells[n].direction + "）";
+const heading = b =>
+  b.day === b.hour
+    ? "本人、事情同在" + place(b, b.day) + "，只看一宫"
+    : "本人在" + place(b, b.day) + "，事情在" + place(b, b.hour);
+
+export function bindShift($) {
+  const root = $("#shift"),
+    focus = $("#shiftFocus"),
+    site = $("#shiftSite"),
+    good = $("#shiftGood"),
+    run = $("#shiftRun"),
+    out = $("#shiftResult"),
+    note = $("#shiftNote");
+  let current;
+  function refresh() {
+    out.replaceChildren();
+    good.checked = false;
+    good.disabled = true;
+    run.disabled = true;
+    note.textContent = "";
+    if (!current) return;
+    const c = current;
+    const day = c.locate(c.pillars[2][0]),
+      hour = c.locate(c.pillars[3][0]);
+    const single = day === hour;
+    focus.parentNode.hidden = single;
+    if (single) focus.value = "hour";
+    const cell = c.cells[focus.value === "day" ? day : hour];
+    const text =
+      c.time.replace("T", " ") +
+      "　" +
+      c.pillars[2] +
+      "日　" +
+      c.pillars[3] +
+      "时　" +
+      (single
+        ? "本人和事情同在" + cell.name + "，只看一宫。"
+        : "本人在" +
+          c.cells[day].name +
+          "，事情在" +
+          c.cells[hour].name +
+          "。") +
+      "用神取" +
+      cell.name +
+      cell.door +
+      "门，" +
+      cell.sky[0] +
+      "加" +
+      cell.ground[0] +
+      "。";
+    if (!site.checked) {
+      note.textContent = text;
+      return;
+    }
+    const check = shiftReview(c, {
+      onSite: true,
+      focus: focus.value,
+    });
+    note.textContent =
+      text +
+      (check.awaitingReview
+        ? cell.door === "景"
+          ? "景门中性，须另核所办事项。"
+          : ""
+        : check.reason);
+    good.disabled = !check.awaitingReview;
+  }
+  function reset(c) {
+    current = c;
+    root.hidden = !c;
+    site.checked = false;
+    focus.value = "hour";
+    refresh();
+  }
+  root.addEventListener("input", e => {
+    if (e.target === good) {
+      out.replaceChildren();
+      run.disabled = !(good.checked && site.checked && !good.disabled);
+    } else refresh();
+  });
+  root.ontoggle = () => {
+    if (!root.open) reset(current);
+  };
+  run.onclick = () => {
+    out.replaceChildren();
+    if (
+      !current ||
+      root.hidden ||
+      !root.open ||
+      !site.checked ||
+      !good.checked ||
+      good.disabled
+    )
+      return;
+    const review = shiftReview(current, {
+      onSite: site.checked,
+      favorable: good.checked,
+      focus: focus.value,
+    });
+    const { original, choices, reason } = review;
+    if (reason || !choices.length) {
+      out.textContent =
+        reason || "各个方向复核后，没有可取的转法。保留原盘，不另作布置。";
+      return;
+    }
+    const list = document.createElement("div"),
+      detail = document.createElement("div");
+    list.className = "shift-list";
+    const show = (board, i) => {
+      const el = original.cells[original[review.focus]];
+      const dest = board.cells[board[review.focus]];
+      for (const [j, b] of [...list.children].entries())
+        b.setAttribute("aria-pressed", String(i === j));
+      detail.innerHTML = `<h3>${steps(board.delta)}　·　${el.name}至${dest.name}</h3>
+        <p>${heading(board)}。${board.day === board.hour ? "日、时两干随同一宫转动。" : "转后事情宫生本人宫。"}</p>
+        <p>原物留在原处。试转只供现场复核，先核对实际使用的空间和所涉物件。</p>
+        <details class="before"><summary>对照原盘　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
+        <h4>试转盘　·　${place(board, board[review.focus])}${dest.door}门</h4>
+        ${boardGrid(board, board[review.focus], true)}`;
+    };
+    choices.forEach((b, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = steps(b.delta) + " · " + place(b, b[review.focus]);
+      button.onclick = () => show(b, i);
+      list.append(button);
+    });
+    out.append(list, detail);
+    show(choices[0], 0);
+  };
+  return reset;
+}
