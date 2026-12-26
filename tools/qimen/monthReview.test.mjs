@@ -3,6 +3,7 @@ import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { manualChart, branchPalace } from "./chart.mjs";
+import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
 import { reviewCash } from "./cashReview.mjs";
 import {
   reviewMonths,
@@ -10,6 +11,8 @@ import {
   monthSummary,
   monthEvidence,
   monthEvidenceGroups,
+  monthBases,
+  wealthRoutes,
 } from "./monthReview.mjs";
 
 const b = buildBaziChart({
@@ -103,3 +106,58 @@ A.equal(check(0, 0, 0).state, "月内只有中性关系");
 A.equal(check(0, 0, 0, { hits: [] }).state, "月内无直接财项");
 A.equal(check(1, 0, 0, { opposed: true }).state, "月内正负并见");
 console.log("六类月层依据、跨段去重与未结束节月隔离通过");
+
+A.deepEqual(wealthRoutes(b), []);
+let total = 0;
+for (let day = 1; day <= 31; day++) {
+  const input = buildBaziChart({
+    year: 1980,
+    month: 12,
+    day,
+    hour: 12,
+    minute: 0,
+    gender: "male",
+    trueSolarTime: false,
+  });
+  const routes = wealthRoutes(input);
+  const expected = natalOf(
+    input.pillarNames.map(k => input.pillars[k].ganzhi)
+  ).tools.filter(t => t.target === "wealth");
+  total += expected.length;
+  A.equal(routes.length, expected.length);
+  for (const t of expected)
+    A.ok(
+      routes.some(
+        r =>
+          r.path.startsWith(t.byZh) &&
+          r.path.endsWith(t.toZh) &&
+          r.holds === t.holds
+      )
+    );
+  A.doesNotMatch(JSON.stringify(routes), /完整得到|收益减半/);
+}
+A.ok(total > 0);
+const bases = monthBases(rows);
+A.ok(bases.length >= 5 && bases.length < parts);
+for (const row of rows)
+  for (const part of row.phases) {
+    const [base, ...rest] = bases.filter(
+      g => g.from <= part.from && g.to >= part.to
+    );
+    A.deepEqual(rest, []);
+    A.deepEqual([base.luck, base.annual], part.layers.slice(0, 2));
+    A.equal(base.level, Math.sign(base.luck.level + base.annual.level));
+  }
+A.equal(monthBases([{ reason: "未覆盖完整运段" }]).length, 0);
+const period = rows.slice(0, 3);
+A.equal(monthBases(period).length, 1);
+A.equal(monthBases([period[0], period[2]]).length, 2);
+const changed = structuredClone(period);
+changed[1].phases[0].layers[0].capacity.push("跨段");
+A.equal(monthBases(changed).length, 3);
+A.equal(JSON.stringify(rows), original);
+console.log(
+  "原局取财核对，运年依据",
+  bases.length,
+  "段，分段、缺月及同向异因分离通过"
+);

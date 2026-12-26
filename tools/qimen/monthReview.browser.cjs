@@ -32,7 +32,7 @@ const A = require("node:assert/strict");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#monthReview,.month-entry,.month-entry details,.month-tools,.month-summary",
+          "body,#monthReview,.month-basis,.month-entry,.month-entry details,.month-tools,.month-summary",
           nodes =>
             nodes
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -68,6 +68,16 @@ const A = require("node:assert/strict");
       A.match(await text(report), /已核实 1 \/ 12.*净减 1.*已核实 1 \/ 60/s);
       A.match(await text(".month-source"), /运年|综合方向取自/);
       A.match(await text(report), /月内|月层/);
+      await p.click(".month-basis summary");
+      A.match(await text(".month-basis"), /原局做功.*大运.*流年.*合计/s);
+      const originalBasis = await text(".month-basis");
+      await p.select(".year-facts select", "赚到钱");
+      A.equal(await p.$(".month-discrepancy"), null);
+      A.equal(await text(".month-basis"), originalBasis);
+      A.ok(await p.$(".month-basis[open]"));
+      await p.select(".year-facts select", "没有赚到钱");
+      A.match(await text(report), /已核实 1 \/ 12.*净减 1/s);
+      await fit();
       const original = await text(".month-entry details");
       await p.select(first, "gain");
       A.equal(await text(".month-entry details"), original);
@@ -86,6 +96,7 @@ const A = require("node:assert/strict");
         ).screenshot({ path: process.argv[3] + "/month-" + width + ".png" });
       await p.select(yearly, "2019");
       A.equal(await text(".year-facts p"), "");
+      A.equal(await p.$(".month-basis,.month-discrepancy"), null);
       A.equal(await p.$(".month-entry details"), null);
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 12.*已核实 1 \/ 60/s);

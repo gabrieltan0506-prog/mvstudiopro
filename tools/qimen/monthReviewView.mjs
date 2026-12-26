@@ -5,6 +5,8 @@ import {
   monthSummary,
   monthEvidence,
   monthEvidenceGroups,
+  wealthRoutes,
+  monthBases,
 } from "./monthReview.mjs";
 
 const polarity = level => (level > 0 ? "偏正" : level < 0 ? "偏负" : "中性");
@@ -44,7 +46,7 @@ function stats(rows, results) {
 }
 
 // 年度口述单列，不参与整月分母，也不据此分摊各月损益。
-function yearlyFacts(box, year) {
+function yearlyFacts(box, year, onEdit) {
   const byYear = new Map();
   const facts = put(box, "details");
   facts.className = "year-facts";
@@ -90,8 +92,9 @@ function yearlyFacts(box, year) {
         fields.map(v => v.value)
       );
       showFacts();
+      onEdit();
     };
-  return () => {
+  const update = () => {
     heading.textContent = year.value + " 公历年 · 本人所得与资金来源";
     facts.hidden =
       Number(year.value) > new Date(Date.now() + 28800000).getUTCFullYear();
@@ -99,6 +102,10 @@ function yearlyFacts(box, year) {
       (v, i) => (v.value = byYear.get(year.value)?.[i] ?? "未记录")
     );
     showFacts();
+  };
+  return {
+    update,
+    income: () => (facts.hidden ? undefined : byYear.get(year.value)?.[0]),
   };
 }
 
@@ -127,7 +134,8 @@ export function bindMonthReview(
     year.add(new Option(y.year + " · " + y.annual + "年", String(y.year)));
   const reveal = put(controls, "button", "查看对照");
   reveal.type = "button";
-  const updateFacts = yearlyFacts(box, year);
+  const facts = yearlyFacts(box, year, summary);
+  const routes = wealthRoutes(b);
   const report = put(box, "div");
   report.className = "month-summary";
   report.setAttribute("aria-live", "polite");
@@ -142,7 +150,73 @@ export function bindMonthReview(
     rows = [],
     focused = false;
   const current = () => rows.filter(r => String(r.year) === year.value);
+  function showBasis(chosen, levels, expanded) {
+    const income = facts.income();
+    if (income === "没有赚到钱" && levels.includes(1)) {
+      put(
+        report,
+        "p",
+        "本人记录该公历年没有赚到钱。偏正的财项未能说明本人所得。公历年与节月范围不同，不能倒推每月盈亏。"
+      ).className = "month-discrepancy";
+    }
+    const sources = monthBases(chosen);
+    if (!sources.length) return;
+    const basis = put(report, "details");
+    basis.className = "month-basis";
+    basis.open = expanded;
+    put(basis, "summary", "原局怎样取财，综合方向从哪里来");
+    put(basis, "b", "原局做功");
+    for (const route of routes)
+      put(basis, "p", route.path + " · " + route.note);
+    if (!routes.some(r => r.holds))
+      put(basis, "p", "原局未识别到成立的得财途径。");
+    put(
+      basis,
+      "small",
+      "日柱和时柱代表本人这一方。家人支援另记，贷款即使到账也不计为本人赚取的收入。"
+    );
+    for (const s of sources) {
+      const range = put(basis, "b");
+      put(range, "time", s.from);
+      range.append(" 至 ");
+      put(range, "time", s.to);
+      for (const layer of [s.luck, s.annual]) {
+        put(
+          basis,
+          "p",
+          layer.label +
+            " " +
+            layer.value +
+            " · " +
+            levelText(layer) +
+            " · " +
+            moneyText(layer)
+        );
+        if (layer.capacity.length)
+          put(
+            basis,
+            "small",
+            "承载 · " + layer.capacity.map(simplified).join("、")
+          );
+      }
+      put(
+        basis,
+        "p",
+        s.level
+          ? "这段运年合计" +
+              polarity(s.level) +
+              "。同一依据沿用到各月，即使月层相反，也不改变本段综合方向。"
+          : "这段运年合计为零，本段方向取自流月。"
+      );
+    }
+    put(
+      basis,
+      "small",
+      "只列已经结束的完整节月。若月内换运，各段分列，整月综合仍按原命书合看。取法总则第20、31、68条。"
+    );
+  }
   function summary() {
+    const expanded = !!report.querySelector(".month-basis[open]");
     report.replaceChildren();
     if (!open) return;
     const chosen = current();
@@ -159,6 +233,7 @@ export function bindMonthReview(
           polarity(levels[0]) +
           "，无法凭它区分月份。"
       );
+    showBasis(chosen, levels, expanded);
     for (const [label, names] of monthEvidenceGroups(chosen))
       put(report, "small", label + " · " + names.join("、"));
     if (rows.some(r => !r.reason && String(r.year) !== year.value))
@@ -250,7 +325,7 @@ export function bindMonthReview(
       show(pan.locate(pan.pillars[2][0]));
       focused = false;
     }
-    updateFacts();
+    facts.update();
     reveal.textContent = open ? "收起对照" : "查看对照";
     reveal.setAttribute("aria-expanded", String(open));
     list.replaceChildren();

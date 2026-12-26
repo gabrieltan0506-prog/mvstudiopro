@@ -48,10 +48,11 @@ select,input,button{max-width:100%;min-height:40px}
 #monthReview .year-facts select{width:100%;font-size:15px}
 @media(max-width:460px){#monthReview .year-facts label{grid-template-columns:1fr}}
 #monthReview .month-entry>details{padding:7px 0;background:none;border:0}
-#monthReview .month-entry time{display:inline-block;font-family:"Times New Roman",serif;font-variant-numeric:tabular-nums}
+#monthReview .month-entry time,#monthReview .month-basis time{display:inline-block;font-family:"Times New Roman",serif;font-variant-numeric:tabular-nums}
 #monthReview .month-summary{padding:10px 12px;background:#f2f5ef;border-left:3px solid #397364;margin:12px 0}
 #monthReview .month-summary small{display:block;line-height:1.6;margin-top:5px}
-#monthReview .month-source{color:#795122;font-weight:600}
+#monthReview .month-basis{margin:12px 0;padding:8px 0;border:0;background:none}#monthReview .month-basis b{display:block;margin-top:12px}#monthReview .month-basis p{line-height:1.6;margin:.4em 0}
+#monthReview .month-discrepancy,#monthReview .month-source{color:#795122;font-weight:600}
 #monthReview .month-summary:empty{display:none}
 #monthReview .month-entry p{line-height:1.65;margin:.35em 0}
 #cashReview h4{margin:20px 0 8px;color:#164a43;font-size:17px}

@@ -1,3 +1,4 @@
+import { gainToolsOf } from "../../shared/bazi/gainTools.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
 import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
@@ -154,4 +155,56 @@ export function monthEvidenceGroups(rows) {
     groups.get(key).push(row.pillar);
   }
   return groups;
+}
+
+// 总则第20、31、68条。原局做功与岁运财项分开，不把途径强弱折算成到账比例。
+export function wealthRoutes(b) {
+  return gainToolsOf(b)
+    .filter(x => x.target === "wealth")
+    .map(x => {
+      const way = x.way === "合" && x.noteZh.includes("暗合") ? "暗合" : x.way;
+      const path = x.byZh + way + x.toZh;
+      const status = !x.holds
+        ? "不作本人得财的依据"
+        : x.gainZh === "完整得到"
+          ? "路径成立"
+          : "路径有条件";
+      const notes = [status];
+      if (x.force !== "不看力量") notes.push(x.force);
+      if (x.flags.includes("已生到家再制合主辛苦"))
+        notes.push("同一财星另有食伤来生");
+      if (x.flags.includes("外面的强取易有纠纷"))
+        notes.push("财在年月，日时缺少生财的字");
+      return { path, holds: x.holds, note: notes.join("，") };
+    })
+    .sort((a, b) => Number(b.holds) - Number(a.holds));
+}
+
+// 连续节月的同一组运年依据只展示一次。运段有别时不合并，同月实绩仍只记一次。
+export function monthBases(rows) {
+  const ranges = [];
+  for (const row of rows) {
+    if (row.reason) continue;
+    for (const p of row.phases) {
+      const [luck, annual] = p.layers;
+      const prev = ranges.at(-1);
+      if (
+        prev &&
+        prev.to === p.from &&
+        JSON.stringify([prev.luck, prev.annual]) ===
+          JSON.stringify([luck, annual])
+      ) {
+        prev.to = p.to;
+        continue;
+      }
+      ranges.push({
+        from: p.from,
+        to: p.to,
+        luck,
+        annual,
+        level: Math.sign(luck.level + annual.level),
+      });
+    }
+  }
+  return ranges;
 }
