@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { branchPalace, relation } from "./chart.mjs";
 import { tenGod } from "../../shared/bazi/constants.ts";
 
@@ -18,7 +19,7 @@ function workHits(chart, hits) {
 export function checkWorkMonth(pan, month) {
   const n = branchPalace(month.pillar[1]);
   const platform = pan.locate(pan.pillars[3][0]);
-  const marks = pan.marks(n);
+  const marks = palaceLabels(n, pan.cells[n], pan.chief);
   const relative =
     n + platform === 10 ? "与岗位宫相对" : relationWords[relation(platform, n)];
   return (
@@ -50,7 +51,7 @@ function platformReading(pan, segment) {
     label,
     symbol: p.symbol,
     place: p.name,
-    marks: p.marks,
+    marks: palaceLabels(p.n, pan.cells[p.n], pan.chief),
     relation: p.toPlatform,
     opposite: p.n + platform === 10,
   });

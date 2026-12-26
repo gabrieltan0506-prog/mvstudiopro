@@ -1,3 +1,5 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { directionTiming } from "./directionTiming.mjs";
 import { loanReview } from "./loanReview.mjs";
 import { studyPositions } from "./studyPositions.mjs";
 import {
@@ -319,13 +321,27 @@ export function consult(
     focus.stem
   );
   const rel = x => compare(me, x);
+  // 生克只是宫间关系，不能越过双方原宫或转入宫的四害。应期仍取原宫。
+  function limits(x) {
+    if (method !== "yinpan") return "";
+    const places = new Set([me.n, me.dest, x.n, x.dest]);
+    return [...places]
+      .flatMap(n => {
+        const cell = c.cells[n],
+          labels = palaceLabels(n, cell, c.chief);
+        return labels.length ? [cell.name + "宫" + labels.join("、")] : [];
+      })
+      .join("，");
+  }
   const describe = x =>
     rel(x) === "同宫"
       ? "双方同落" + me.cell.name + "宫，需另核角色分工。"
       : pairName(me, x) +
         "，" +
         byRel(rel(x), [
-          "对方支持当事人",
+          limits(x)
+            ? "两宫相生，但" + limits(x) + "，不计助力"
+            : "对方支持当事人",
           "当事人需要投入",
           "当事人主动推动",
           "对方带来压力",
@@ -405,7 +421,9 @@ export function consult(
       action = "让招聘方说清楚前三个月要交付什么、谁做考核，再核对已有经验。";
     } else {
       title = byRel(rel(platform), [
-        "岗位有助力，先确认资源能否兑现",
+        limits(platform)
+          ? "岗位条件受限，先核实可用资源"
+          : "岗位有助力，先确认资源能否兑现",
         "需要先投入，问清试用期的回报",
         "机会需要主动争取",
         "岗位要求带来压力，先找出差距",
@@ -421,7 +439,7 @@ export function consult(
         "比较两个岗位的实际决策权和交付责任。",
         "先拿到岗位说明，再逐项核对权限和考核。",
       ]);
-      if (me.marks.length || platform.marks.length)
+      if (limits(platform) || me.marks.length || platform.marks.length)
         detail +=
           "还有条件需要落实，不能单凭两宫关系判定" +
           (key === "rank" ? "晋升" : "录用") +
@@ -489,7 +507,9 @@ export function consult(
             "，可核实以往合作能否转为提名支持。";
         title =
           rel(lead) === "生我"
-            ? "上级有支持之象，再看岗位是否有空缺"
+            ? limits(lead)
+              ? "提名条件受限，先核实岗位空缺"
+              : "上级有支持之象，再看岗位是否有空缺"
             : rel(peer) === "克我"
               ? "先理顺协作分歧，再争取提名"
               : "先弄清提名权与实际岗位的差别";
@@ -863,10 +883,18 @@ export function consult(
     if (focusHere && seat !== "") {
       const spot = locateAux(c, { kind: "seat", value: seat });
       data.seat = spot.n;
+      const seatPoint = directionTiming(c, {
+        present,
+        relation: kinship,
+        target,
+        seat,
+      });
+      if (seatPoint) timing(["seat", seatPoint]);
       detail += spot.explanation + "这是相对座位，预测师转身后会改变。";
     } else if (focusHere) detail += "未指定可见座位，暂不推定相对位置。";
     else detail += "所问的人不在现场，不能用室内座位给其定位，可另看年命。";
-    action = "确认真实方向时，先在平面图标出北方。现场座位只用于分清同场的人。";
+    action =
+      "确认实际方位，先在平面图上标出北方。室内座位以预测师面向为前，不能当作出行方位。";
   } else if (key === "sport") {
     title = "双方的准备情况，与比赛环境分开看";
     if (!delegate && here && method === "yinpan")

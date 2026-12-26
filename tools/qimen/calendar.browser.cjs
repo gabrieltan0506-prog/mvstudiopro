@@ -32,7 +32,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#calendarReview,.study-span,.study-variant,#studyTime,.review-row,.when-pick,#sportCase,#meetingCase,.elec-board,[data-slot]",
+          "body,#calendarReview,#timingForm,.when-group,.when-period,.study-span,.study-variant,#studyTime,.review-row,.when-pick,#sportCase,#meetingCase,.elec-board,[data-slot]",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -186,6 +186,51 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "self");
       A.equal(await p.$("#calendarReview"), null);
       await p.click("#space");
+      await set("#time", "2028-04-04T11:30");
+      const noSeatTime = async () => {
+        A.equal(await p.$("#timingForm,#timingResult,#timing"), null);
+        A.equal(await p.$eval("#seat", e => e.value), "");
+      };
+      await noSeatTime();
+      await p.select("#seat", "右后");
+      const seatMonth = await text("#timingResult");
+      A.match(seatMonth, /预测师右后方.*乾六宫.*乙卯月/s);
+      A.match(seatMonth, /本宫填实.*壬戌.*2028-10-08 02:08:18\.926/s);
+      A.match(seatMonth, /对宫冲实.*丙辰.*2028-04-04 14:02:59\.066/s);
+      A.match(seatMonth, /不能当作会议实方/);
+      A.equal((await p.$$("#timingResult [data-slot]")).length, 9);
+      await fit();
+      await set("#meetingDate", "2028-04-04");
+      A.equal(await text("#meetingResult"), "");
+      await p.select("#meetingDirection", "2");
+      A.match(await text("#meetingResult"), /己未日 · 填实西南/);
+      A.equal(await text("#timingResult"), seatMonth);
+      await p.select("#timingUnit", "hour");
+      A.match(await text("#timingResult"), /当期为庚午时.*22:55/s);
+      A.match(await text("#meetingResult"), /己未日 · 填实西南/);
+      await fit();
+      await p.select("#seat", "");
+      await noSeatTime();
+      await p.select("#seat", "前");
+      A.match(await text("#timingResult"), /预测师前方.*离九宫/s);
+      await p.select("#relation", "solo");
+      await noSeatTime();
+      await p.select("#relation", "ordinary");
+      await p.select("#seat", "右后");
+      A.equal(await text("#timingResult"), seatMonth);
+      await p.click('[name="presence"][value="away"] + span');
+      await noSeatTime();
+      await p.click('[name="presence"][value="here"] + span');
+      await noSeatTime();
+      await p.select("#seat", "右后");
+      A.equal(await text("#timingResult"), seatMonth);
+      await p.select("#target", "mother");
+      await noSeatTime();
+      await p.select("#targetHere", "here");
+      await p.select("#seat", "右后");
+      A.equal(await p.$("#timingResult"), null);
+      await p.select("#target", "self");
+      await noSeatTime();
       await set("#time", "2007-04-24T18:55");
       await set("#meetingDate", "2007-05-15");
       A.equal(await text("#meetingResult"), "");
@@ -349,7 +394,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "学业分段、立春前后一秒、表外同支、异文隔离、会议换日换方、主客原盘、他法及健康清空通过"
+        "学业分段、立春前后一秒、表外同支、异文隔离、座位冲填与换人清空、会议换日换方、主客原盘、他法及健康清空通过"
       );
     }
   } finally {

@@ -73,9 +73,10 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
         expect(r.evidence).toContain(y.pillar[1]);
         expect(r.detail.length).toBeGreaterThan(15);
         expect(r.evidence).toMatch(/本人日干.+年干.+年支/);
-        expect(r.detail.includes("化解建议")).toBe(method === "yinpan");
-        if (method === "yinpan")
-          expect(r.detail).toMatch(/^[^。]+。化解建议.+。/);
+        expect(r.detail).toMatch(
+          /年干.+(宫，见.+门。年支.+|与年支.同在.+)宫，见.+门。/
+        );
+        expect(r.detail).not.toMatch(/化解建议|宜守|偏吉|偏凶/);
       });
       expect(JSON.stringify(y)).not.toMatch(
         /sourcePillars|utcMs|birthPan|lunarDay|reader-test-only|1991-08/
@@ -90,13 +91,12 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
     expect(annual.includes('class="br-annual br-yin"')).toBe(
       method === "yinpan"
     );
-    if (method === "yinpan") {
-      expect(annual).toMatch(
-        /亥落乾六宫。偏凶，宜守。交接时逐项签收.+年支申在坤二宫（西南）空亡，核实仅逢空且无碍才在原方补。4月26日起庚落艮八宫。偏凶，宜守。先结清上一项任务.+当令庚在艮八宫（东北）击刑，核实对应物确实碍事才移出原方。/
-      );
-    } else {
-      expect(annual).not.toMatch(/才在原方补|才移出原方|现场试转/);
-    }
+    expect(annual).not.toMatch(/才在原方补|才移出原方|现场试转|偏凶，宜守/);
+    if (method === "yinpan")
+      expect(annual).toMatch(/亥落乾六宫，4月26日起庚落艮八宫/);
+    expect(
+      printed.html.split('id="birth-grid"')[1].split("</section>")[0]
+    ).not.toMatch(/王氏|诸葛亮像/);
     expect(printed.html.match(/href="#birth-grid"/g)).toHaveLength(2);
     const gridPage = printed.html.split('id="birth-grid"')[1];
     expect(gridPage.match(/class="bg-cell/g)).toHaveLength(8);
@@ -134,7 +134,7 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
           );
         }
     }
-    expect(gridPage.includes("须到现场起局")).toBe(method === "yinpan");
+    expect(gridPage).not.toContain("须到现场起局");
     expect(gridPage).toContain(issueDay);
     expect(gridPage).toContain('data-personal-closing="yes"');
     const visible = fromIssueDay(report, issueDay);
@@ -185,13 +185,11 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
     if (method === "yinpan") {
       const rows = view.years.find(y => y.year === 2028)!.birthReading!.rows;
       expect(rows).toHaveLength(2);
-      expect(rows[0].detail).toMatch(
-        /年支申在坤二宫（西南）空亡.+才考虑补.+原方.+新物/
-      );
-      expect(rows[1].detail).toMatch(
-        /当令庚在艮八宫（东北）击刑.+才考虑拆.+拿出原方/
-      );
-      expect(rows[1].detail).not.toContain("才考虑补");
+      expect(rows[0].evidence).toContain("空亡");
+      expect(rows[1].evidence).toContain("击刑");
+      for (const row of rows)
+        expect(row.detail).not.toMatch(/才考虑补|才考虑拆|化解建议/);
+      expect(shift).not.toMatch(/王氏/);
       const yearFacts = ask(visible, 2028);
       for (const row of rows) expect(yearFacts[0].text).toContain(row.detail);
     }
@@ -351,7 +349,7 @@ it("童限月柱干支同看一次，交运当日切换，残表不能补作童�
   }
 });
 
-it("通用年度页童限转首运，门迫兼空只列现场试转条件，无盘旧单不新增提示", () => {
+it("通用年度页童限转首运，不凭门迫兼空自动给出调理，无盘旧单不新增提示", () => {
   const c = buildBaziChart({
     year: 2026,
     month: 1,
@@ -385,10 +383,8 @@ it("通用年度页童限转首运，门迫兼空只列现场试转条件，无�
     .replace(/<[^>]+>/g, "")
     .split("2027 丁未")[1]
     ?.split("2028 戊申")[0];
-  expect(year).toMatch(
-    /月柱代运.+3月14日起己落巽四宫.+年支未在坤二宫（西南）门迫，现场试转通过才另放，原物不动。/
-  );
-  expect(year).not.toContain("才在原方补");
+  expect(year).toMatch(/月柱代运.+3月14日起己落巽四宫/);
+  expect(year).not.toMatch(/才在原方补|现场试转|化解建议/);
   const oldBook = renderBook(owner, data, lib, { issueDay });
   expect(oldBook.order).not.toContain("birth-grid");
   expect(oldBook.html).not.toMatch(

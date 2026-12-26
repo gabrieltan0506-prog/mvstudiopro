@@ -75,6 +75,27 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
   return rows;
 }
 
+// 月层与综合分列。财项正负并见时，不能以合计方向代替原始两向。
+export function monthComparison(row) {
+  if (!row.phases?.length) return null;
+  const layers = row.phases.map(({ layers: [, , m] }) =>
+    m.opposed
+      ? "正负并见"
+      : !m.hits.length
+        ? "无直接财项"
+        : m.level > 0
+          ? "偏正"
+          : m.level < 0
+            ? "偏负"
+            : "中性"
+  );
+  return {
+    monthly: new Set(layers).size === 1 ? layers[0] : layers.join(" → "),
+    capital: row.capital ?? "非同宫也非对宫",
+    sales: row.sales ?? "非同宫也非对宫",
+  };
+}
+
 export const monthOutcomes = {
   unknown: "未核实",
   gain: "净增",

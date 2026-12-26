@@ -605,8 +605,8 @@ export function factsFor(
     ) {
       add(
         "birth-practice",
-        "王氏调理的操作条件",
-        yinPractice["zh-Hans"].join(" ")
+        "通用操作条件，不能据此判断某年需要调理",
+        yinPractice["zh-Hans"].join(" ").replaceAll("王氏", "")
       );
       if (!year) return facts;
     }

@@ -1,5 +1,6 @@
 import { reviewBoard } from "./reviewBoard.mjs";
 import { ring } from "./chart.mjs";
+import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { patternReview } from "./patternReview.mjs";
 import { patternConditions } from "./patternConditions.mjs";
@@ -121,9 +122,22 @@ function reviewRows(c, n, text) {
     })
     .join("");
 }
+// 只对命中的原宫作提示。空亡、门迫属于宫位，主寄干并见时也只写一次。
+function patternWarning(c, n) {
+  const harms = palaceHarms(n, c.cells[n], c.chief);
+  if (!harms.length) return "";
+  const reasons = new Set(
+    harms.map(({ mark, stem }) =>
+      mark === "空亡" || mark === "门迫" ? mark : stem + mark
+    )
+  );
+  return c.cells[n].name + "宫 · 不以吉论（" + [...reasons].join("、") + "）";
+}
+
 export function palaceNames(c, n, text, basis) {
   const rows = palacePairs(c, n);
   if (!rows.length) return "";
+  const warning = patternWarning(c, n);
   const hits = patternConditions(c, n);
   const cell = c.cells[n];
   const compared = hits.length
@@ -160,7 +174,9 @@ export function palaceNames(c, n, text, basis) {
     basis +
     " · 天地盘格名 · " +
     rows.length +
-    " 组</summary>" +
+    " 组" +
+    (warning ? '<br><strong class="warn">' + text(warning) + "</strong>" : "") +
+    "</summary>" +
     compared +
     reviewRows(c, n, text) +
     rows.map(row => entry(row, text)).join("") +
@@ -237,6 +253,16 @@ export function bindPatternBook(root, text, current) {
         result.append(reviewBoard(c, caption, hit.marks));
       else
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
+      for (const n of new Set(hit.marks.map(([n]) => n))) {
+        const warning = patternWarning(c, n);
+        if (!warning) continue;
+        const line = document.createElement("p");
+        line.className = "warn";
+        const strong = document.createElement("strong");
+        strong.textContent = warning;
+        line.append(strong);
+        result.append(line);
+      }
       for (const note of hit.notes) {
         const line = document.createElement("p");
         line.textContent = note;

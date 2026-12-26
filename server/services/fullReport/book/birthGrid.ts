@@ -6,7 +6,6 @@ import {
   compass,
 } from "../../../../shared/qimenFace";
 import { coloredStems } from "../../../../shared/qimenInk";
-import { yinPractice } from "../../../../shared/qimenPractice";
 import type { Report } from "../report";
 import { escapeText as e, glyphs, type Page } from "./page";
 import { lastDay } from "./month";
@@ -67,14 +66,6 @@ export function birthPages(d: Report): Page[] {
   const same = natal.join() === g.pillars.join();
   // 第一段的四柱与符使已画在盘中。余段沿用签发文字，勿按裁切后的运段重算。
   const trade = birth.natal.split("\n").slice(1).join(" ");
-  const guide =
-    g.method === "yinpan"
-      ? '<div class="bg-guide">' +
-        yinPractice["zh-Hant"]
-          .map(line => "<div>" + e(line) + "</div>")
-          .join("") +
-        "</div>"
-      : "";
   const body = `<div class="birth-sheet">
   <div class="bg-head"><b>八字四柱　${natal.map(glyphs).join("　")}</b><span>${e(birth.name)}</span></div>
   <div>奇門四柱　${g.pillars.map(glyphs).join("　")}　${same ? "與八字同柱" : "交時或換日規則不同，兩組分列"}</div>
@@ -82,7 +73,7 @@ export function birthPages(d: Report): Page[] {
   <div class="bg-board" data-face="${g.method === "yinpan" ? "yinpan" : "plain"}">${board}${g.method === "yinpan" ? edgeLabels(g) : ""}${horseLabel(g.cells, "馬")}</div>
   <div class="bg-key">星旁為天盤干，門旁為地盤干，左側為寄干。${g.method === "yinpan" ? "外沿為暗干。" : ""}</div>
   <table><thead><tr><th>流年</th><th>起訖日期</th><th>運段與當令字</th><th>流年干支落宮</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-  <div class="bg-key">固定出生局，按八字交運日期分段。流年按立春換年，同年兩行表示年內換段。落宮供對照，不改八字評分。</div>${trade ? '<div class="bg-key">' + e(trade) + "</div>" : ""}${guide}</div>`;
+  <div class="bg-key">固定出生局，按八字交運日期分段。流年按立春換年，同年兩行表示年內換段。落宮供對照，不改八字評分。</div>${trade ? '<div class="bg-key">' + e(trade) + "</div>" : ""}</div>`;
   return [
     { id: "birth-grid", part: "Ⅲ", title: "生時奇門九宮　·　八字與歲運", body },
   ];
@@ -90,8 +81,6 @@ export function birthPages(d: Report): Page[] {
 
 export const birthStyle = `
 .birth-sheet{font-size:10.4pt;line-height:1.52;color:var(--ink,#253631);font-variant-numeric:tabular-nums}
-.bg-guide{margin-top:2mm;border-top:1px solid var(--main,#765232);padding:1.7mm 0 0;font-size:9.9pt;line-height:1.49}
-.bg-guide div:first-child{color:var(--deep,#374d45);font-weight:600}
 .bg-head{display:flex;align-items:baseline;justify-content:space-between}
 .bg-head{font-size:12.2pt;color:var(--deep,#374d45);border-bottom:1px solid var(--main,#806a42);margin-bottom:1.3mm;padding-bottom:1.4mm}
 ${faceCss}

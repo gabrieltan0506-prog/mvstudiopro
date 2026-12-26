@@ -2,7 +2,6 @@ import { BRANCH_ELEMENT, type Branch } from "@shared/bazi/constants";
 import { outerStems } from "@shared/bazi/yinHidden";
 import { faceCss, stemMark, compass, horseCorner } from "@shared/qimenFace";
 import { stemChars, symbolStyle, godInk, phaseInk } from "@shared/qimenInk";
-import { yinPractice } from "@shared/qimenPractice";
 import React, { useId, useState } from "react";
 import {
   phaseLabel,
@@ -220,7 +219,7 @@ export function BirthPan({ years, year, onYear, date }: Props) {
             {year.year} {year.pillar}年 · 大运与流年对照
           </h4>
           {grid && rows.length > 1 && (
-            <p className="rr-caption">选择时段，对照当令字、落宫和建议。</p>
+            <p className="rr-caption">选择时段，查看当令字与落宫。</p>
           )}
           {rows.map(row => {
             const end = new Date(Date.parse(row.endExclusive) - 86400000)
@@ -274,9 +273,7 @@ export function BirthPan({ years, year, onYear, date }: Props) {
               <h4>本段落宫依据</h4>
               <p>{current.evidence}</p>
               <div className="rr-pan-advice">
-                <h4>
-                  {grid.method === "yinpan" ? "本段吉凶与应对" : "本段建议"}
-                </h4>
+                <h4>本段岁运对照</h4>
                 <p>{current.detail}</p>
               </div>
             </div>
@@ -286,17 +283,6 @@ export function BirthPan({ years, year, onYear, date }: Props) {
           </p>
         </div>
       </div>
-      {grid?.method === "yinpan" && (
-        <details className="rr-practice">
-          <summary>王氏调理取法 · 拆、补与移星换斗</summary>
-          {yinPractice["zh-Hans"].map(line => (
-            <p key={line}>{line}</p>
-          ))}
-          <p className="rr-caption">
-            这里的拆与补是两种不同动作。排盘选项里的「拆补法」用来定局，含义不同。
-          </p>
-        </details>
-      )}
     </section>
   );
 }

@@ -1,0 +1,154 @@
+import { expect, it } from "vitest";
+import { buildBaziChart } from "../../../shared/bazi/chart";
+import { getBirthQimenYears } from "../../../shared/bazi/qimenYears";
+import { birthYinSeed } from "../../../shared/bazi/yinBirth";
+import { replayPan } from "../../../shared/bazi/yinPan";
+import { birthReader, shortBirthNote } from "./engine/birthReading";
+import { annualPeriodsOf, buildCalendar } from "./engine/calendar";
+import { jointWork } from "./engine/jointWork";
+
+function sample(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  gender: "male" | "female"
+) {
+  return buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    gender,
+    minute: 30,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+}
+
+const example = sample(1982, 3, 3, 4, "male");
+
+it.each([
+  ["同字同一压力，转由运支当令后不能沿用", example, 2038, [true, false]],
+  ["运年不同财星制同一明印", sample(1988, 5, 26, 16, "male"), 2055, [true]],
+  ["进气有同源依据", sample(1985, 4, 1, 10, "female"), 2035, [true]],
+  ["只有流年作用", example, 2028, [false, false]],
+  ["只有八字提示", example, 2048, [false, false]],
+  ["平台得助", sample(1981, 2, 2, 3, "female"), 2025, [false, false]],
+  ["本人和岗位同宫", sample(1987, 7, 19, 20, "male"), 2023, [false]],
+  ["平台助阻同见", sample(1986, 2, 8, 6, "female"), 2016, [false]],
+] as const)("%s", (_label, b, year, expected) => {
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { fromYear: year, toYear: year });
+  const pillars = b.pillarNames.map(k => b.pillars[k].ganzhi);
+  expect(
+    y.segments.map(s =>
+      jointWork(
+        pillars,
+        pan,
+        y.annual,
+        s.luck!.ganzhi,
+        s.luck![s.half as "branch" | "stem"],
+        !!s.earlyEntry
+      )
+    )
+  ).toEqual(expected);
+});
+
+it("只认同源的阴盘与单个当令干，拒绝异盘和缺证", () => {
+  const query = { fromYear: 2038, toYear: 2038 };
+  const { pan } = getBirthQimenYears(example, query);
+  const p = pan.pillars;
+  expect(jointWork(p, pan, "戊午", "戊申", "戊", false)).toBe(true);
+  for (const method of ["zhirun", "chaibu"] as const) {
+    const other = getBirthQimenYears(example, query, method).pan;
+    expect(jointWork(p, other, "戊午", "戊申", "戊", false)).toBe(false);
+  }
+  expect(
+    jointWork(p, replayPan(pan, pan.ju), "戊午", "戊申", "戊", false)
+  ).toBe(false);
+  expect(
+    jointWork([...p.slice(0, 3), "己卯"], pan, "戊午", "戊申", "戊", false)
+  ).toBe(false);
+  for (const [year, luck, active] of [
+    ["戊午", "戊申", "戊申"],
+    ["戊午", "戊申", "申"],
+    ["戊午", "戊申", "己"],
+    ["戊午", "戊申", ""],
+    ["戊午", "戊酉", "戊"],
+    ["戊未", "戊申", "戊"],
+  ])
+    expect(jointWork(p, pan, year, luck, active, false)).toBe(false);
+});
+
+it("命书只在同向的岗位运段写提示，短评不跨运段或挪用收支、家事", () => {
+  const seed = birthYinSeed(example, "yinpan");
+  const subjectId = "joint-work-test";
+  const calendar = buildCalendar(
+    {
+      startMonth: "2038-02",
+      pillars: seed.sourcePillars,
+      luck: example.luck.steps.map(s => ({
+        step: s.step,
+        start: s.startLocal.slice(0, 10),
+        pillar: s.ganzhi,
+      })),
+    },
+    "basic"
+  );
+  const [{ phases }] = annualPeriodsOf(calendar);
+  expect(phases.map(p => [p.start, p.active])).toEqual([
+    ["2038-02-04", "戊"],
+    ["2038-03-10", "申"],
+  ]);
+  const read = birthReader(
+    { subjectId, pillars: seed.sourcePillars, birthPan: { subjectId, seed } },
+    phases[0]
+  )!;
+  // 固定同一命盘、同一年度，只切换传入的八字分项方向。
+  const compare = (work: number, money = 0, home = 0) =>
+    read(
+      {
+        pillar: calendar[0].yearPillar,
+        work: { level: work },
+        money: { level: money },
+        home: { level: home },
+      },
+      phases
+    );
+  const target = /[岗崗]位交接/;
+  const forbidden = /[岗崗]位|化解建[议議]|偏吉|偏凶|宜[进進]|宜守|[运運]有助/;
+  const hit = compare(-1);
+  const [first, next] = hit.rows;
+  expect(first.detail).toMatch(target);
+  expect(first.short).toMatch(target);
+  expect(shortBirthNote(hit)).toMatch(/[岗崗]位交接.*3月10日起申落/);
+  expect(next.short).toBe("");
+  expect(next.detail).toMatch(/年干戊.*年支午/);
+  expect(next.detail + next.short).not.toMatch(forbidden);
+  expect(shortBirthNote({ ...hit, rows: [next] })).not.toMatch(forbidden);
+  for (const miss of [
+    compare(1),
+    compare(0),
+    compare(0, -1),
+    compare(0, 0, -1),
+  ]) {
+    expect(miss.rows.map(r => r.palaces)).toEqual(hit.rows.map(r => r.palaces));
+    expect(miss.rows.map(r => r.evidence)).toEqual(
+      hit.rows.map(r => r.evidence)
+    );
+    expect(miss.rows).toHaveLength(2);
+    for (const r of miss.rows) {
+      expect(r.short).toBe("");
+      expect(r.detail).toMatch(/年干戊.*年支午/);
+      expect(r.evidence).toContain(r.active);
+      expect(r.evidence).toContain("午");
+      expect(r.evidence + r.detail + r.short).not.toMatch(forbidden);
+    }
+    expect(shortBirthNote(miss)).toMatch(/戊落.*3月10日起申落/);
+    expect(shortBirthNote(miss)).not.toMatch(forbidden);
+  }
+});

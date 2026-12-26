@@ -1,6 +1,11 @@
 import A from "node:assert/strict";
 import { chart, ring, manualChart } from "./chart.mjs";
-import { findNames, locatePattern, palacePairs } from "./patternView.mjs";
+import {
+  findNames,
+  locatePattern,
+  palaceNames,
+  palacePairs,
+} from "./patternView.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { additional, names } from "./patternBook.mjs";
 import { electionEvidence } from "./election.mjs";
@@ -105,6 +110,23 @@ for (const [c, word, n, label] of [
   [mixed, "癸丁", 6, "天寄 · 地盘"],
 ]) {
   A.deepEqual(locate(c, word, "pairs").marks, [[n, label, 5]]);
+}
+// 核对原宫，不把别宫的四害或地寄干的刑墓移过来。
+for (const [c, n, reasons] of [
+  [real, 2, ["空亡", "己击刑", "甲入墓"]],
+  [reverse, 1, ["空亡"]],
+  [reverse, 4, ["门迫"]],
+  [reverse, 6, ["丙入墓"]],
+  [chart("2026-03-15T17:30"), 2, ["己击刑"]],
+  [reverse, 2, []],
+  [reverse, 7, []],
+]) {
+  const html = palaceNames(c, n, s => s, "问事原盘");
+  const title = html.split("</summary>")[0];
+  A.equal((html.match(/不以吉论/g) ?? []).length, reasons.length ? 1 : 0);
+  for (const reason of reasons) A.equal(title.split(reason).length, 2);
+  for (const pair of palacePairs(c, n))
+    A.ok(html.includes('data-pair="' + pair.pair + '"'));
 }
 A.deepEqual(locate(reverse, "伏干格").marks, [[2, "日格", 5]]);
 for (const [c, word, match] of [

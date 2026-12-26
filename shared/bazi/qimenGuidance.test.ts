@@ -97,3 +97,23 @@ describe("生时投影按当令与流年分别对照本人", () => {
     expect(periodPractice(["入墓"])).toContain("搁置");
   });
 });
+
+it("年支定位不代替查宫，丙墓不安在亥上，也不牵连无害宫", () => {
+  const pan = questionChart("1983-10-22T06:30");
+  const reading = projectYinPeriod(pan, "癸亥", "戊");
+  expect(reading.yearBranch.marks).toEqual([]);
+  const note = periodGuidance(pan, [reading]);
+  expect(note.verdict).toBe("取用受阻，不以吉论");
+  expect(note.reason).toContain("年支亥落乾六宫，原宫受限");
+  expect(note.reason).toContain("乾六宫丙入墓");
+  expect(note.reason).toContain("戊落坤二宫，生助本人");
+  expect(note.action).toContain("搁置的资源");
+  expect(note.reason + note.action).not.toMatch(/亥入墓|才考虑补/);
+});
+it("只空亡也不作助力，同一宫的四害不重复", () => {
+  const pan = questionChart("1982-03-03T04:30");
+  const note = periodGuidance(pan, [projectYinPeriod(pan, "辛卯", "辛")]);
+  expect(note.reason.match(/坤二宫空亡/g)).toHaveLength(1);
+  expect(note.reason).not.toContain("生助本人");
+  expect(note.verdict).not.toMatch(/偏吉|吉中|有助|宜进/);
+});

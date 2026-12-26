@@ -8,6 +8,7 @@ import { reviewCash } from "./cashReview.mjs";
 import {
   reviewMonths,
   monthResult,
+  monthComparison,
   monthSummary,
   monthEvidence,
   monthEvidenceGroups,
@@ -161,3 +162,41 @@ console.log(
   bases.length,
   "段，分段、缺月及同向异因分离通过"
 );
+
+const relations = new Set();
+for (const row of rows) {
+  const summary = monthComparison(row);
+  for (const key of ["capital", "sales"]) {
+    A.equal(summary[key], row[key] ?? "非同宫也非对宫");
+    relations.add(summary[key]);
+  }
+  for (const phase of row.phases) {
+    const m = phase.layers[2];
+    const signs = m.hits.map(h => h.sign);
+    if (signs.includes(1) && signs.includes(-1))
+      A.ok(summary.monthly.includes("正负并见"));
+    else if (!signs.length) A.ok(summary.monthly.includes("无直接财项"));
+    else A.ok(summary.monthly.includes(["偏负", "中性", "偏正"][m.level + 1]));
+  }
+}
+A.deepEqual(relations, new Set(["同宫", "对宫", "非同宫也非对宫"]));
+const phaseOf = (level, opposed = false) => ({
+  layers: [
+    layer("大运", 1),
+    layer("流年", 0),
+    { ...layer("流月", level), opposed },
+  ],
+});
+const mixed = {
+  level: 1,
+  capital: "对宫",
+  sales: "同宫",
+  phases: [phaseOf(-1, true)],
+};
+A.equal(monthComparison(mixed).monthly, "正负并见");
+A.equal(monthResult(mixed, "gain"), "方向相合");
+mixed.phases.push(phaseOf(-1));
+A.equal(monthComparison(mixed).monthly, "正负并见 → 偏负");
+A.equal(monthComparison({ reason: "未覆盖完整运段" }), null);
+A.equal(JSON.stringify(rows), original);
+console.log("逐月月层、宫位、正负并见、跨段与原命书实绩独立通过");

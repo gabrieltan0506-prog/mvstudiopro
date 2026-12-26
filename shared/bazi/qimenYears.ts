@@ -1,3 +1,4 @@
+import { palaceHarms } from "./yinMarks";
 import { projectedPractice } from "../qimenPractice";
 import type { YinPan } from "./yinPan";
 import { getYearsContext, type BaziChart, type YearQuery } from "./chart";
@@ -71,6 +72,22 @@ export function periodGuidance(
   const { self, yearStem, yearBranch } = first;
   const luck = readings.flatMap(r => (r.luck ? [r.luck] : []));
   const points = [...luck, yearStem, yearBranch];
+  // 保留各字自己的标记。支只定位，不能把同宫天干的刑墓写在支上。
+  const obstacles = new Set<string>();
+  const affected = new Set<number>();
+  const extra = new Map<number, string>();
+  if (pan.method === "yinpan") {
+    for (const { n, name } of points) {
+      if (affected.has(n)) continue;
+      for (const { stem, mark } of palaceHarms(n, pan.cells[n], pan.chief)) {
+        affected.add(n);
+        const specific = mark === "入墓" || mark === "击刑";
+        obstacles.add(name + "宫" + (specific ? stem : "") + mark);
+        if (specific && !points.some(p => p.n === n && p.symbol === stem))
+          extra.set(n, mark);
+      }
+    }
+  }
   const relationText: Record<string, string> = {
     同宫: "与本人同宫",
     比和: "与本人比和",
@@ -80,7 +97,11 @@ export function periodGuidance(
     我克: "本人克此宫，需主动掌握进度",
   };
   const describe = (p: Projection["yearStem"]) =>
-    p.symbol + "落" + p.name + "宫，" + relationText[p.toSelf];
+    p.symbol +
+    "落" +
+    p.name +
+    "宫，" +
+    (affected.has(p.n) ? "原宫受限" : relationText[p.toSelf]);
   const reason =
     [
       "本人日干" + pan.pillars[2][0] + "在" + pan.cells[self].name + "宫",
@@ -112,22 +133,13 @@ export function periodGuidance(
       reason,
       action: "先核实当年的实际条件，再定进退。",
     };
-  // 同一宫可同时有门迫、旬空和不同取用干的刑墓。宫级状态不重复列举。
-  const marks = Array.from(new Set(points.flatMap(p => p.marks)));
-  const obstacles = new Set<string>();
-  for (const p of points)
-    for (const mark of p.marks)
-      obstacles.add(
-        p.name +
-          "宫" +
-          (mark === "入墓" || mark === "击刑" ? p.symbol : "") +
-          mark
-      );
-  const help = points.some(p => p.toSelf === "生我" || p.toSelf === "比和");
+  const help = points.some(
+    p => !affected.has(p.n) && (p.toSelf === "生我" || p.toSelf === "比和")
+  );
   const pressure = points.some(p => p.toSelf === "克我");
   const effort = points.some(p => p.toSelf === "我生");
-  const blocked = pressure || marks.length > 0;
-  const support = luck.find(p => p.toSelf === "生我" && !p.marks.length);
+
+  const support = luck.find(p => p.toSelf === "生我" && !affected.has(p.n));
   const mixed =
     !early &&
     luck.length === 1 &&
@@ -136,7 +148,8 @@ export function periodGuidance(
       ? "运有助，年有阻"
       : "吉中有阻";
   function judgment() {
-    if (blocked) return help ? mixed : "偏凶，宜守";
+    if (affected.size) return !help ? "偏凶，宜守" : "取用受阻，不以吉论";
+    if (pressure) return help ? mixed : "偏凶，宜守";
     if (yearBranch.opposesSelf) return "有变，宜稳";
     if (effort) return help ? "有助，量力而行" : "耗力，宜缓";
     if (!help) return "平稳，宜守成";
@@ -155,6 +168,18 @@ export function periodGuidance(
   const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
   const obstacle = projectedPractice(readings, early, monthAsLuck).action;
   function advice() {
+    // 同宫其他干的刑墓足以否决吉判，不据此替当令字指定拆补。
+    const empty = points.find(p => p.marks.includes("空亡"));
+    const onlyVoid = points.every(p => p.marks.every(m => m === "空亡"));
+    if (extra.size && onlyVoid && (!empty || extra.has(empty.n))) {
+      const reason = empty ? "原宫兼有空亡与刑墓，不能只按空亡处理。" : "";
+      return (
+        reason +
+        ([...extra.values()].includes("入墓")
+          ? "先确认搁置的资源能否启用，另备替代方案。"
+          : "先小范围试做，查清容易返工的环节。")
+      );
+    }
     if (obstacle) return obstacle;
     if (pressure) {
       if (
@@ -179,9 +204,9 @@ export function periodGuidance(
   }
   const warning = Array.from(obstacles).join("、");
   const change =
-    yearBranch.opposesSelf && blocked
+    yearBranch.opposesSelf && (pressure || affected.size > 0)
       ? "同时留出可调整的日期。"
-      : marks.length > 1
+      : obstacles.size > 1 && !affected.has(yearBranch.n)
         ? helpByDoor[yearBranch.door]
         : "";
   return {

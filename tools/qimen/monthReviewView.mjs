@@ -1,8 +1,10 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 import {
   reviewMonths,
   monthResult,
+  monthComparison,
   monthOutcomes,
   monthSummary,
   monthEvidence,
@@ -244,21 +246,40 @@ export function bindMonthReview(
     put(
       report,
       "small",
-      "按原命书综合财项对照。中性不等同持平，分段不同和无方向仍计入已核实月份。以下为历史回看，不能代表未来准确率。"
+      "实绩只与原命书综合财项对照。奇门只核月支与资金宫、生门的位置，不能独立判定净收支。中性不等同持平，分段不同和无方向仍计入已核实月份。以下为历史回看，不能代表未来准确率。"
     );
   }
   function explain(parent, r) {
-    const detail = put(parent, "details");
-    const levels = [...new Set(r.phases.map(p => levelText(p.layers[2])))];
+    const comparison = monthComparison(r);
+    if (!comparison) return;
+    const c = pan.cells[r.n];
     put(
-      detail,
-      "summary",
-      "综合" +
+      parent,
+      "p",
+      "八字月层财项 · " +
+        comparison.monthly +
+        " ｜ 原命书综合" +
         polarity(r.level) +
-        " · 流月" +
-        levels.join("、") +
-        (r.split ? " · 分段不同" : "")
+        (r.split ? "（分段不同）" : "")
+    ).className = "month-bazi";
+    const qimen = put(
+      parent,
+      "p",
+      "奇门月支" +
+        r.pillar[1] +
+        "落" +
+        c.name +
+        "宫 · 与资金宫" +
+        comparison.capital +
+        " · 与生门" +
+        comparison.sales
     );
+    qimen.className = "month-qimen";
+    const marks = palaceLabels(r.n, c, pan.chief);
+    if (marks.length)
+      put(qimen, "strong", " · " + marks.join("、") + "，不以吉论");
+    const detail = put(parent, "details");
+    put(detail, "summary", "查看生时原盘与分层依据");
     detail.append(
       reviewBoard(pan, r.year + " · " + r.pillar + "月 · 生时原盘", [
         [r.n, "月支" + r.pillar[1]],
@@ -301,7 +322,6 @@ export function bindMonthReview(
       }
       for (const line of p.trace) put(detail, "p", traceLine(line));
     }
-    const c = pan.cells[r.n];
     const button = put(
       detail,
       "button",
@@ -361,8 +381,9 @@ export function bindMonthReview(
       put(time, "time", r.end);
       const note = put(row, "p");
       const refresh = () => {
+        const outcome = open ? monthResult(r, select.value) : "";
         note.textContent =
-          r.reason || (open ? monthResult(r, select.value) : "");
+          r.reason || (outcome ? "实绩与原命书综合 · " + outcome : "");
         note.hidden = !note.textContent;
       };
       refresh();

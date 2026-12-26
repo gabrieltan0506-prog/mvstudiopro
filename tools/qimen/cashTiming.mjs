@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import {
   foodWealthArrivals,
   natalHasWealth,
@@ -51,7 +52,7 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
   const marketStem = pan.pillars[3][0];
   const product = pan.cells[pan.locate(productStem)];
   const market = pan.cells[pan.locate(marketStem)];
-  const marks = pan.marks(capital, "戊");
+  const marks = palaceLabels(capital, pan.cells[capital], pan.chief);
   const together = comparison.link === "同宫";
   const branch = segment.readings[0].yearBranch;
   const link = branchMatch(branch.n, capital);

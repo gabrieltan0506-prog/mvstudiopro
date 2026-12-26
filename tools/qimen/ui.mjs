@@ -373,7 +373,7 @@ function timingPanel(points, c) {
     : `
   <label>取期对象<select id="timingRole">${points.map(p => `<option value="${p.id}">${text(p.role.split("（")[0])} · ${text(p.palace)}宫</option>`).join("")}</select></label>
   <label>时间尺度<select id="timingUnit"><option value="month">节月</option><option value="year">流年</option><option value="day">日</option><option value="hour">时辰</option></select></label>`;
-  const controls = `<h3>${job ? "求职应期 · 节月" : money ? "财运应期 · 资金动向" : "应期候选 · 先定对象与时间范围"}</h3><div class="when-pick">${selectors}
+  const controls = `<h3>${points[0].kind === "seat" ? "面测应期 · 座位宫冲填" : job ? "求职应期 · 节月" : money ? "财运应期 · 资金动向" : "应期候选 · 先定对象与时间范围"}</h3><div class="when-pick">${selectors}
   <label>方向<select id="timingDirection"><option value="future">往后看</option><option value="past">往前查</option></select></label></div><div id="timingResult" aria-live="polite"></div>`;
   $("#timingForm").innerHTML = controls;
   function update() {
@@ -403,6 +403,12 @@ function timingPanel(points, c) {
           [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
         ])
       );
+      if (p.kind === "seat") {
+        const note = document.createElement("p");
+        note.textContent =
+          "图上方是预测师正前方。宫内方位只作定位，不代表现场罗盘方向。";
+        output.prepend(note);
+      }
       if (live?.c === c) focusCell(p.n);
     } catch (e) {
       output.textContent = e.message;
@@ -541,11 +547,13 @@ function ask() {
               "。</p>"
           )
           .join("") +
-        (key === "job"
-          ? "<p>求职只查当事人原宫的节月。时干另看岗位，不另定录用日期。</p><small>W09 ¶3466、3472、4260、4264</small></details>"
-          : key === "money"
-            ? "<p>戊与生门同宫才合看冲填，这是本工具的保守取法。应收、应付与实收分开核对。</p><small>W21 ¶560–573、W22 ¶948–961（同文）</small></details>"
-            : "<p>按原宫分别查对。先确定所问的时间范围，再看年月或日时。仅凭地支不能确定过去或将来，也不能断定具体日期或结果。</p><small>W03 ¶19–21，W09 ¶3152、3518、3634–3669、3942–3961、3985–4014</small></details>")
+        (key === "space"
+          ? "<p>取来问者相对预测师的座位，近事看日时，远事看年月。另查会议日期时只用实际方向。</p><small>W02 ¶41–42、119–125，W09 ¶1977–1992</small></details>"
+          : key === "job"
+            ? "<p>求职只查当事人原宫的节月。时干另看岗位，不另定录用日期。</p><small>W09 ¶3466、3472、4260、4264</small></details>"
+            : key === "money"
+              ? "<p>戊与生门同宫才合看冲填，这是本工具的保守取法。应收、应付与实收分开核对。</p><small>W21 ¶560–573、W22 ¶948–961（同文）</small></details>"
+              : "<p>按原宫分别查对。先确定所问的时间范围，再看年月或日时。仅凭地支不能确定过去或将来，也不能断定具体日期或结果。</p><small>W03 ¶19–21，W09 ¶3152、3518、3634–3669、3942–3961、3985–4014</small></details>")
       : "") +
     practice +
     paths +

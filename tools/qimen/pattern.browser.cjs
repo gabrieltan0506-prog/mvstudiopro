@@ -56,9 +56,23 @@ const { pathToFileURL } = require("node:url");
       );
       A.match(await text('[data-review="本宫"]'), /天寄己、地寄己.*悖格/s);
       A.match(await text('[data-review="全盘"]'), /星伏吟/);
+      A.match(
+        await text(".palace-names summary .warn"),
+        /不以吉论.*空亡.*己击刑.*甲入墓/
+      );
+      A.equal((await p.$$(".palace-names .warn")).length, 1);
       await p.click("#patternBook summary");
       await p.waitForSelector("#patternItems .pattern-item");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 131);
+      await set("#patternQuery", "丙己");
+      A.match(
+        await text("#patternLocate .warn"),
+        /坤二宫.*不以吉论.*空亡.*己击刑/
+      );
+      A.equal((await p.$$("#patternLocate .warn")).length, 1);
+      A.doesNotMatch(await text("#patternLocate figure"), /不以吉论/);
+      await set("#patternQuery", "丁丁");
+      A.equal(await p.$("#patternLocate .warn"), null);
       await fit();
       for (const [term, exp] of [
         ["辛＋戊", /困龙被伤/],
@@ -102,6 +116,8 @@ const { pathToFileURL } = require("node:url");
       await p.click('[data-palace="3"]');
       A.ok((await text(".palace-names")).includes("天盘"));
       A.ok((await p.$$(".palace-names [data-review]")).length);
+      await p.click('[data-palace="8"]');
+      A.match(await text(".palace-names summary"), /艮八宫.*不以吉论.*丁入墓/);
       await p.click("#chaibu");
       A.equal(await p.$(".palace-names"), null);
       A.deepEqual(errors, []);
@@ -117,7 +133,8 @@ const { pathToFileURL } = require("node:url");
     );
     const query = word => set("#patternQuery", word);
     const view = "#patternLocate";
-    const noBoard = async () => A.equal(await p.$(view + " figure"), null);
+    const noBoard = async () =>
+      A.equal(await p.$("#patternLocate figure,#patternLocate .warn"), null);
     async function marked(title, n, label) {
       A.equal(await text(view + " figcaption"), title);
       A.equal((await p.$$(view + " [data-slot]")).length, 9);
@@ -149,6 +166,7 @@ const { pathToFileURL } = require("node:url");
     await p.click("#patternBook summary");
     await query("己庚");
     await marked("问事原盘 · 己加庚", 2, "天盘 · 地盘 · 西南");
+    A.match(await text("#patternLocate .warn"), /坤二宫.*不以吉论.*己击刑/);
     await query("己");
     await noBoard();
     const picker = view + " select";
@@ -185,6 +203,13 @@ const { pathToFileURL } = require("node:url");
     await p.click("#lifeCompare");
     await query("乙己");
     await marked("生时原盘 · 乙加己", 9, "天盘 · 地盘 · 正南");
+    A.equal(await p.$("#patternLocate .warn"), null);
+    await query("辛癸");
+    await marked("生时原盘 · 辛加癸", 4, "天盘 · 地盘 · 东南");
+    A.equal(await p.$("#patternLocate .warn"), null);
+    await query("癸戊");
+    await marked("生时原盘 · 癸加戊", 8, "天盘 · 地盘 · 东北");
+    A.match(await text("#patternLocate .warn"), /艮八宫.*不以吉论.*空亡.*门迫/);
     await p.click("#clear");
     await noBoard();
     A.deepEqual(errors, []);

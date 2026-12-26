@@ -4,7 +4,7 @@ import {
   capitalAndSales,
 } from "../../../../shared/bazi/yinBusiness";
 import { Converter } from "opencc-js";
-import { projectedPractice } from "../../../../shared/qimenPractice";
+import { jointWork } from "./jointWork";
 import { periodGuidance } from "../../../../shared/bazi/qimenYears";
 import type {
   BirthGrid,
@@ -55,90 +55,12 @@ function phaseNote(
   student: boolean,
   cash: ReturnType<typeof capitalAndSales>,
   monthPair?: string,
-  early = false
+  early = false,
+  workPressure = false
 ) {
   const { yearStem: a, yearBranch: b, luck } = points[0];
   if (!luck) throw Error("缺少大運當令字");
-  const same = luck.n === a.n || luck.n === b.n;
-  const key =
-    points.map(p => p.luck!).find(p => p.marks.length) ??
-    (b.marks.length ? b : a.marks.length ? a : same ? luck : a);
-  const theme = student
-    ? "學業"
-    : year.money.level < 0
-      ? "收支"
-      : year.work.level < 0
-        ? "工作"
-        : year.home.level < 0
-          ? "家中安排"
-          : ((
-              {
-                生: "收支",
-                开: "工作",
-                景: "文書",
-                休: "日程",
-                杜: "流程",
-                死: "日程",
-                惊: "溝通",
-                伤: "日程",
-              } as Record<string, string>
-            )[key.door] ?? "工作");
-  // 年支所落的门提示当年要核对的场景。先看岁运条件，再把建议落到原八字的主题。
-  const checks: Record<string, Record<string, string>> = {
-    學業: {
-      休: "把一週的課表排開，給薄弱科目留固定的複習時間。",
-      生: "選一個能累積作品的課題，先確認資料能否取得。",
-      伤: "用限時練習找出最容易失分的一步。",
-      杜: "先向院系核對先修要求和報名資格。",
-      景: "提交申請前，逐份核對成績、證明和截止日。",
-      死: "先補齊未結的課程，再決定是否加修。",
-      惊: "面試前練習用一分鐘講清選題和自己的貢獻。",
-      开: "把目標院校的招生條件和自己的準備逐項對照。",
-    },
-    收支: {
-      休: "把近期能推遲的支出和固定開銷分開列。",
-      生: "先核對一筆實際回款能否覆蓋交付成本。",
-      伤: "重新估算返工和運輸費用由誰承擔。",
-      杜: "對照付款條件，查清哪一筆還差驗收文件。",
-      景: "把報價單和最終結算逐項對照。",
-      死: "清點積壓庫存和未結尾款。",
-      惊: "有爭議的費用逐筆留存確認記錄。",
-      开: "接新單前先核實首款和交貨日。",
-    },
-    工作: {
-      休: "先排好交接日期，留出接手人熟悉業務的時間。",
-      生: "談新增業務時，把相應人手和預算一併談清。",
-      伤: "先用一件樣品確認規格，再排整批工期。",
-      杜: "把審批卡在哪一關、誰能簽字問清楚。",
-      景: "向外發布前，先核對署名、數據和使用範圍。",
-      死: same
-        ? "交接時逐項簽收，記下未結事項的負責人和日期。"
-        : "先結清上一項任務，再承諾下一個期限。",
-      惊: "會後把爭議與已決事項分開記，請對方核對。",
-      开: "換崗前確認職責、權限和考核方式。",
-    },
-  };
-  const check =
-    (early && pan.method === "yinpan" && theme === "溝通"
-      ? "先把待確認的分歧列成清單，交接時逐項確認。"
-      : undefined) ??
-    checks[theme]?.[b.door] ??
-    (
-      {
-        家中安排: "排定外出日期前，先問清家人哪天能接手。",
-        文書: "送件前核對版本、署名與收件人。",
-        日程: "給最容易延後的環節多留一天。",
-        流程: "先試做一件，再定整批交付日期。",
-        溝通: "會後把雙方承諾寫下來，請對方核對。",
-      } as Record<string, string>
-    )[theme];
-  if (!check) throw Error("缺少流年對照内容");
-  const { verdict, reason, action } = periodGuidance(
-    pan,
-    points,
-    early,
-    !!monthPair
-  );
+  const { reason } = periodGuidance(pan, points, early, !!monthPair);
   const stage = monthPair
     ? "起運前以月柱代運，" + monthPair + "。"
     : early
@@ -149,18 +71,31 @@ function phaseNote(
     stage +
     guidanceText(reason) +
     (contact ? "若有經營，" + guidanceText(contact) : "");
-  const judgment = guidanceText(verdict) + "。";
-  const yin = pan.method === "yinpan";
+  // 只把同一运段、同一事项的共同判断写入长短两版。宫位定位不推导收支。
+  if (workPressure && !student && !monthPair && year.work.level === -1) {
+    return {
+      evidence,
+      detail:
+        "本段崗位交接需要留意。化解建議　交接前請接手人獨立試做一次，先補齊所缺的資料與權限。",
+      short: "崗位交接前請接手人獨立試做一次，確認資料和權限齊備。",
+      theme: "工作",
+    };
+  }
+  const at = (p: Projection["yearStem"]) =>
+    p.symbol + "在" + traditional(p.name + "宮，見" + p.door + "門");
   return {
     evidence,
-    detail: judgment + (yin ? "化解建議　" + guidanceText(action) : "") + check,
-    short:
-      (yin ? judgment : "") +
-      check +
-      (yin
-        ? guidanceText(projectedPractice(points, early, !!monthPair).short)
-        : ""),
-    theme,
+    detail:
+      a.n === b.n
+        ? "年干" +
+          a.symbol +
+          "與年支" +
+          b.symbol +
+          "同在" +
+          traditional(a.name + "宮，見" + a.door + "門。")
+        : "年干" + at(a) + "。年支" + at(b) + "。",
+    short: "",
+    theme: "歲運對照",
   };
 }
 
@@ -337,7 +272,8 @@ export function birthReader(
         student,
         cash,
         undefined,
-        early
+        early,
+        jointWork(input.pillars, pan, year.pillar, luck, active, early)
       );
       return {
         start,

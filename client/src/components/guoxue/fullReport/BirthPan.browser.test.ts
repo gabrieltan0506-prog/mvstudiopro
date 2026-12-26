@@ -4,7 +4,6 @@ import { build } from "esbuild";
 import { launch } from "puppeteer";
 import { expect, it } from "vitest";
 import { buildBaziChart, birthYinSeed } from "@shared/bazi";
-import { yinPractice } from "@shared/qimenPractice";
 import type { QimenMethod } from "@shared/qimenMethod";
 import { checkLibraries } from "../../../../../server/services/fullReport/dossier";
 import { createFullReport } from "../../../../../server/services/fullReport/report";
@@ -48,7 +47,7 @@ function issue(method: QimenMethod) {
   return interactiveView(report, { issueDay: "2026-12-26" });
 }
 
-it("会员年页按签发时段切换依据和应对，童限不漏支，旧档不补盘", async () => {
+it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不补盘", async () => {
   const bundle = await build({
     stdin: {
       resolveDir: process.cwd(),
@@ -117,6 +116,7 @@ it("会员年页按签发时段切换依据和应对，童限不漏支，旧档�
               pan
                 .querySelector('[aria-pressed="true"]')
                 ?.getAttribute("aria-controls") === reading.id,
+            heading: reading.querySelector(".rr-pan-advice h4")?.textContent,
             evidence: reading.querySelector("p")?.textContent,
             detail: reading.querySelector(".rr-pan-advice p")?.textContent,
             positions: pan.querySelectorAll("[data-luck-tag]").length,
@@ -127,6 +127,7 @@ it("会员年页按签发时段切换依据和应对，童限不漏支，旧档�
         });
         expect(result).toEqual({
           connected: true,
+          heading: "本段岁运对照",
           evidence: row.evidence,
           detail: row.detail,
           positions: row.active.length,
@@ -134,20 +135,10 @@ it("会员年页按签发时段切换依据和应对，童限不漏支，旧档�
           outer: yin ? 8 : 0,
           overflow: false,
         });
-        expect(result.detail?.includes("化解建议")).toBe(yin);
+        expect(result.detail?.trim()).toBeTruthy();
       }
-      expect(Boolean(await page.$(".rr-birth-pan .rr-practice"))).toBe(yin);
+      expect(await page.$(".rr-birth-pan .rr-practice")).toBeNull();
       if (yin) {
-        await page.click(".rr-birth-pan .rr-practice summary");
-        const practice = await page.$eval(
-          ".rr-birth-pan .rr-practice",
-          el => (el as HTMLElement).innerText
-        );
-        for (const line of yinPractice["zh-Hans"])
-          expect(practice).toContain(line);
-        expect(practice).toMatch(/滴水观音.*不必丢弃/);
-        expect(practice).toMatch(/原方.*诸葛亮像/);
-        expect(practice).toMatch(/现场起局.*原物保留.*新物/);
         await page.click(".fr-reader nav button:nth-child(4)");
         expect(await page.$eval(".rr-pan-advice p", p => p.textContent)).toBe(
           rows[0].detail
@@ -155,6 +146,17 @@ it("会员年页按签发时段切换依据和应对，童限不漏支，旧档�
         await page.click(".fr-reader nav button:nth-child(2)");
         await page.click(".rr-birth-jump");
         expect(await page.$(".rr-nine")).not.toBeNull();
+        // 只签发落宫事实时，阅读器不能从排法或四害自行补断。
+        const plain = structuredClone(view);
+        const first = plain.years[0].birthReading!.rows[0];
+        first.detail = "本段仅列当令字及年干、年支的落宫。";
+        await mount(plain, 320);
+        expect(await page.$eval(".rr-pan-advice p", p => p.textContent)).toBe(
+          first.detail
+        );
+        expect(
+          await page.$eval(".rr-birth-pan", el => el.textContent)
+        ).not.toMatch(/本段吉凶与应对|王氏调理取法|化解建议/);
         for (const y of view.years) {
           delete y.birthReading!.grid;
           for (const r of y.birthReading!.rows) delete r.palaces;
@@ -164,6 +166,9 @@ it("会员年页按签发时段切换依据和应对，童限不漏支，旧档�
         expect(
           await page.$eval(".rr-birth-pan", el => el.textContent)
         ).toContain(view.years[0].birthReading!.rows[0].detail);
+        for (const y of view.years) delete y.birthReading;
+        await mount(view, 390);
+        expect(await page.$(".rr-birth-pan,.rr-birth-jump")).toBeNull();
       }
     }
     expect(errors).toEqual([]);

@@ -32,7 +32,7 @@ const A = require("node:assert/strict");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#monthReview,.month-basis,.month-entry,.month-entry details,.month-tools,.month-summary",
+          "body,#monthReview,.month-basis,.month-entry,.month-bazi,.month-qimen,.month-entry details,.month-tools,.month-summary",
           nodes =>
             nodes
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -57,7 +57,7 @@ const A = require("node:assert/strict");
       await p.select(yearly, "2020");
       A.equal((await p.$$(".month-entry")).length, 12);
       A.equal(await text(report), "");
-      A.equal(await p.$(".month-entry details"), null);
+      A.equal(await p.$(".month-entry details,.month-bazi,.month-qimen"), null);
       await p.click(".year-facts summary");
       await p.select(".year-facts select", "没有赚到钱");
       await p.select(".year-facts label:nth-of-type(3) select", "均未办成");
@@ -68,6 +68,55 @@ const A = require("node:assert/strict");
       A.match(await text(report), /已核实 1 \/ 12.*净减 1.*已核实 1 \/ 60/s);
       A.match(await text(".month-source"), /运年|综合方向取自/);
       A.match(await text(report), /月内|月层/);
+      A.match(
+        await text(report),
+        /实绩只与原命书综合财项对照.*不能独立判定净收支/
+      );
+      const readRows = () =>
+        p.$$eval(".month-entry", rows => rows.map(r => r.innerText));
+      const visible = await readRows();
+      A.equal(await p.$(".month-entry details[open]"), null);
+      for (const line of visible) {
+        A.match(
+          line,
+          /八字月层财项 · (正负并见|无直接财项|偏正|偏负|中性).*原命书综合/
+        );
+        A.match(
+          line,
+          /奇门月支.落.+宫 · 与资金宫(同宫|对宫|非同宫也非对宫) · 与生门(同宫|对宫|非同宫也非对宫)/
+        );
+      }
+      A.match(visible[0], /实绩与原命书综合/);
+      A.doesNotMatch(visible[1], /实绩与原命书综合/);
+      const pairs = () =>
+        p.$$eval(".month-bazi,.month-qimen", els =>
+          els.map(el => el.innerText)
+        );
+      const initial = await pairs();
+      A.equal(initial.length, 24);
+      const warnings = await p.$$eval(".month-qimen", rows =>
+        rows.map(r => r.querySelector("strong")?.textContent ?? "")
+      );
+      A.deepEqual(warnings, [
+        " · 丁入墓，不以吉论",
+        "",
+        " · 空亡、门迫，不以吉论",
+        " · 空亡、门迫，不以吉论",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        " · 丁入墓，不以吉论",
+      ]);
+      A.doesNotMatch(initial.join(""), /[子丑寅卯辰巳午未申酉戌亥](入墓|击刑)/);
+      A.doesNotMatch(await text(".month-bazi"), /不以吉论/);
+      await p.click(trigger);
+      A.equal(await p.$(".month-bazi,.month-qimen"), null);
+      await p.click(trigger);
+      A.deepEqual(await pairs(), initial);
       await p.click(".month-basis summary");
       A.match(await text(".month-basis"), /原局做功.*大运.*流年.*合计/s);
       const originalBasis = await text(".month-basis");
@@ -81,6 +130,7 @@ const A = require("node:assert/strict");
       const original = await text(".month-entry details");
       await p.select(first, "gain");
       A.equal(await text(".month-entry details"), original);
+      A.deepEqual(await pairs(), initial);
       A.match(await text(report), /净增 1，净减 0/);
       await p.click(".month-entry details summary");
       A.equal(
@@ -106,7 +156,7 @@ const A = require("node:assert/strict");
       await p.select(yearly, "2019");
       A.equal(await text(".year-facts p"), "");
       A.equal(await p.$(".month-basis,.month-discrepancy"), null);
-      A.equal(await p.$(".month-entry details"), null);
+      A.equal(await p.$(".month-entry details,.month-bazi,.month-qimen"), null);
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 12.*已核实 1 \/ 60/s);
       await p.select(yearly, "2020");

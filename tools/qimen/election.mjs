@@ -1,7 +1,7 @@
 import { electionDirection } from "./doorDirections.mjs";
 import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
 import { combinationBlocks, electionPatternIssue } from "./combinations.mjs";
-import { marksAt } from "../../shared/bazi/yinMarks.ts";
+import { marksAt, palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import {
   controls,
   generates,
@@ -94,9 +94,7 @@ export function room(v, board) {
   const { chief } = board;
   const blocks = combinationBlocks(v, board);
   const n = v.n;
-  const details = Array.from(v.sky + (n === chief ? "甲" : ""), stem =>
-    marksAt(n, v, stem).map(mark => ({ mark, stem }))
-  ).flat();
+  const details = palaceHarms(n, v, chief);
   const harms = [...new Set(details.map(item => item.mark))];
   const labels = [
     ...new Set(

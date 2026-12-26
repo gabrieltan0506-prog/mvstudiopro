@@ -1,3 +1,4 @@
+import { directionAnalysis } from "./directionTiming.mjs";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import {
   findSurroundingJie,
@@ -121,6 +122,7 @@ function compareLoveYears(at, pillars, step, count, { self, moved, partner }) {
 
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
 function explain(point, c, unit, fill, opposite) {
+  if (point.kind === "seat") return directionAnalysis(c, point, unit);
   const cell = c.cells[point.n];
   if (point.topic === "money") {
     const flow = moneyTiming(c);

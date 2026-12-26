@@ -15,6 +15,20 @@ const seen = (out, ...words) => {
   const text = [out.title, out.detail, out.action].join(" ");
   for (const w of words) A(text.includes(w), w + " 应出现于 " + text);
 };
+// 两个比较对象的取用干都无独立标记，同宫另一干入墓仍不能判助力。
+for (const [key, when, mark] of [
+  ["job", "2027-01-07T20:00", "艮八宫丁入墓"],
+  ["rank", "2027-04-03T10:00", "乾六宫丙入墓"],
+]) {
+  const result = ask(key, {}, when);
+  seen(result, mark, "不计助力");
+  A.doesNotMatch(
+    result.title + result.detail,
+    /岗位有助力|上级有支持之象|对方支持当事人/
+  );
+  A.deepEqual(result.positions[0].marks, []);
+  A.equal(result.data.timing[0].n, result.positions[0].n);
+}
 const index = (r, i = 0) => [
   r.positions[i].stem,
   r.positions[i].n,

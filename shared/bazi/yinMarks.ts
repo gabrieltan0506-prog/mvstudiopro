@@ -24,3 +24,28 @@ export function marksAt(
     result.push("入墓");
   return result;
 }
+
+// 宫位取用需查天盘主干、寄干与值符甲。地支仅定位，刑墓归在对应的干上。
+export function palaceHarms(
+  n: number,
+  cell: { sky: string; void: boolean; pressure: boolean },
+  chief: number
+) {
+  return Array.from(cell.sky + (n === chief ? "甲" : ""), stem =>
+    marksAt(n, cell, stem).map(mark => ({ mark, stem }))
+  ).flat();
+}
+
+export function palaceLabels(
+  n: number,
+  cell: Parameters<typeof palaceHarms>[1],
+  chief: number
+) {
+  return [
+    ...new Set(
+      palaceHarms(n, cell, chief).map(({ mark, stem }) =>
+        mark === "击刑" || mark === "入墓" ? stem + mark : mark
+      )
+    ),
+  ];
+}
