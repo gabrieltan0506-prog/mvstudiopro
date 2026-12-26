@@ -261,3 +261,28 @@ console.log("六亲与配偶面遥测、到场组合28组，感情同形异人�
 console.log(
   "王氏应期七例盘面通过，含升迁多对象、感情、北方选址和外贸。仅核取用与冲填条件。"
 );
+
+// 原宫空马并见时，取期说明与候选都看冲实。同宫角色不重复计证。
+for (const [key, time] of [
+  ["rank", "2025-05-01T03:44"],
+  ["love", "2025-05-01T03:44"],
+  ["goods", "2025-05-02T03:44"],
+  ["space", "2025-05-05T01:44"],
+  ["job", "2025-05-01T03:44"],
+]) {
+  const { c, data } = consult(time, key, {
+    ...front,
+    seat: key === "space" ? "右后" : "",
+  });
+  const [p] = data.timing;
+  A.ok(c.cells[p.n].void && c.cells[p.n].horse);
+  const r = timingWindows(time, p, {
+    unit: key === "job" ? "month" : "hour",
+    direction: "past",
+    count: 2,
+  });
+  A.doesNotMatch(r.analysis.join(""), /冲动/);
+  A.match(r.analysis.join(""), /冲实/);
+  A.ok(r.opposite.every(row => row.trigger.includes("冲实" + p.palace)));
+  if (key === "rank") A.match(r.analysis.join(""), /多个角色同宫/);
+}

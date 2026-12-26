@@ -36,6 +36,7 @@ function placement(original, board) {
     prompt.append(document.createElement("br"), cite);
     node.append(prompt);
   }
+  const objects = [];
   for (const role of same ? ["day"] : ["day", "hour"]) {
     const from = original.cells[original[role]];
     const to = board.cells[board[role]];
@@ -61,17 +62,24 @@ function placement(original, board) {
     input.maxLength = 36;
     input.autocomplete = "off";
     result.setAttribute("aria-live", "polite");
-    const render = () => {
-      const item = input.value.trim();
-      result.textContent = item
-        ? `${from.direction}的「${item}」留在原处。若现场复核通过，另取同类的「${item}」放在${to.direction}。`
-        : "对应物未核实，先不摆放。";
-    };
-    input.oninput = render;
-    render();
+    objects.push({ input, result, from, to });
     label.append(input);
     node.append(label, result);
   }
+  // W03 第 280–283 段。两宫联动，未核齐实物不单列一处摆放动作。
+  function render() {
+    const ready = objects.every(o => o.input.value.trim());
+    for (const { input, result, from, to } of objects) {
+      const item = input.value.trim();
+      result.textContent = ready
+        ? `${from.direction}的「${item}」留在原处。若现场复核通过，另取同类的「${item}」放在${to.direction}。`
+        : item
+          ? "另一宫的对应物尚未核实，两宫先不摆放。"
+          : "对应物未核实，先不摆放。";
+    }
+  }
+  node.oninput = render;
+  render();
   return node;
 }
 
