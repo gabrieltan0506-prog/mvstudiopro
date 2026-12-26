@@ -57,7 +57,7 @@ const accepted = new Set();
 for (const [t, door, targets] of [
   [ding, "休", [6, 7]],
   ["2026-02-13T10:00", "开", [7]],
-  ["2026-02-14T10:00", "开", [1, 8]],
+  ["2026-05-01T18:00", "开", [1, 8]],
   ["2026-07-11T16:00", "景", [3]],
   ["2026-08-11T14:00", "景", [4]],
   ["2026-10-02T10:00", "生", [7, 9]],
@@ -88,18 +88,34 @@ A.deepEqual(
   limited.choices.map(v => v.hour),
   [7]
 );
-const twin = check("2026-12-28T20:00");
-A.deepEqual(twin.involved, [3, 1]);
+// 原宫受阻不等于可以转宫，勾选过格局也不能让主干、寄干冲突过关。
+for (const [t, focus, why] of [
+  ["2026-02-14T10:00", "hour", /己加乙/],
+  ["2026-02-09T22:00", "day", /己加乙/],
+  ["2026-12-28T20:00", "hour", /己加乙/],
+  ["2026-06-08T08:00", "day", /悖格/],
+  ["2026-01-20T04:00", "day", /悖格/],
+  ["2026-06-29T04:00", "day", /悖格/],
+  ["2027-01-05T22:46", "day", /己加乙.*悖格/],
+]) {
+  const r = check(t, focus);
+  A.match(r.reason, why);
+  A.equal(r.awaitingReview, false);
+  A.deepEqual(r.trials, []);
+  A.deepEqual(r.choices, []);
+}
+const twin = check("2026-07-31T00:00");
+A.equal(twin.involved.length, 2);
 A.deepEqual(
   twin.choices.map(v => [v.delta, v.day, v.hour]),
-  [[-2, 1, 7]]
+  [[-1, 1, 6]]
 );
-const no = twin.trials.find(t => t.delta === 2);
+const no = check("2026-01-06T22:00").trials.find(t => t.delta === 3);
 A.equal(no.supports, true);
-A.deepEqual(no.cells[no.day].harms, []);
-A.deepEqual(no.cells[no.hour].labels, ["戊击刑"]);
+A.deepEqual(no.cells[no.day].harms, ["空亡"]);
+A.deepEqual(no.cells[no.hour].labels, []);
 A.equal(no.pass, false);
-const peer = check("2026-06-08T08:00").trials.find(x => x.delta === -1);
+const peer = check("2026-01-04T20:00", "day").trials.find(x => x.delta === -2);
 A.equal(relation(peer.day, peer.hour), "比和");
 A.ok(peer.clear && !peer.pass && !peer.repeated);
 const empty = check("2026-01-03T04:00", "day");
@@ -112,11 +128,11 @@ const seen = new Set();
 for (const [t, focus] of [
   [ding],
   ["2026-02-13T10:00"],
-  ["2026-12-28T20:00"],
-  ["2026-06-08T08:00", "day"],
+  ["2026-07-31T00:00"],
+  ["2026-01-04T20:00", "day"],
   ["2026-02-09T16:00"],
-  ["2026-06-29T04:00", "day"],
-  ["2026-01-20T04:00", "day"],
+  ["2026-01-06T22:00"],
+  ["2026-05-01T18:00"],
   ["2026-01-03T04:00", "day"],
 ]) {
   const r = check(t, focus),
@@ -133,6 +149,7 @@ for (const [t, focus] of [
         A.equal(x[k], u[k]);
       for (const k of ["name", "phase", "direction", "void", "horse"])
         A.equal(x[k], o.cells[d][k]);
+      A.deepEqual(x.blocks, u.blocks);
       A.equal(x.pressure, relation(ring[doors.indexOf(u.door)], d) === "我克");
       if (n === o.chief) A.equal(v.chief, d);
       if (n === o.gate) A.equal(v.gate, d);

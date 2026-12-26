@@ -68,6 +68,10 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
         expect(r.start).toBe(y.phases[i].start);
         expect(r.evidence).toContain(y.pillar[1]);
         expect(r.detail.length).toBeGreaterThan(15);
+        expect(r.evidence).toMatch(/本人日干.+年干.+年支/);
+        expect(r.detail.includes("化解建议")).toBe(method === "yinpan");
+        if (method === "yinpan")
+          expect(r.detail).toMatch(/^[^。]+。化解建议.+。/);
       });
       expect(JSON.stringify(y)).not.toMatch(
         /sourcePillars|utcMs|birthPan|lunarDay|reader-test-only|1991-08/
@@ -125,6 +129,17 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
       JSON.stringify(ask(visible, undefined, "如何拆补移")).includes("原物保留")
     ).toBe(method === "yinpan");
     const shift = JSON.stringify(ask(visible, undefined, "移星换斗怎么取？"));
+    for (const part of [
+      "白色滴水观音",
+      "不必丢弃",
+      "诸葛亮像",
+      "先移开东北的电脑",
+      "一盏灯或一只水晶球",
+      "原物保留",
+      "同向等步转",
+    ]) {
+      expect(shift.includes(part)).toBe(method === "yinpan");
+    }
     expect(shift.includes("事情宫生本人宫")).toBe(method === "yinpan");
     expect(shift.includes("开取北、西、东北。景门中性，合事才取东、东南")).toBe(
       method === "yinpan"

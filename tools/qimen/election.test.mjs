@@ -104,10 +104,19 @@ for (const [i, row] of rows.entries()) {
     for (const r of Object.values(raw.cells)) {
       const cell = b.cells[r.n];
       const { labels, harms, pass } = cell;
+      const bad =
+        (r.sky.includes("己") && r.ground.includes("乙")) ||
+        (r.sky.includes("丙") &&
+          [raw.head, ...raw.pillars.map(p => p[0])].some(g =>
+            r.ground.includes(g)
+          )) ||
+        (r.n === raw.chief && r.ground.includes("丙"));
+      A.equal(cell.blocks.length > 0, bad);
+      A.ok(harms.every(x => !x.includes("悖格") && x !== "己加乙"));
       for (const [key, value] of Object.entries(r)) A.equal(cell[key], value);
       A.equal(
         pass,
-        "休生开".includes(r.door) && !harms.length && r.god !== "腾蛇"
+        "休生开".includes(r.door) && !harms.length && r.god !== "腾蛇" && !bad
       );
       A.ok(![...harms, ...labels].some(label => label.includes("腾蛇")));
       A.equal(labels.length, new Set(labels).size);
@@ -115,7 +124,11 @@ for (const [i, row] of rows.entries()) {
       if ("伤杜死惊".includes(r.door)) A.equal(cell.status, "不取");
       else if (r.door === "景") A.equal(cell.status, "中性");
       else if (r.god === "腾蛇") A.equal(cell.status, "腾蛇不取");
-      else A.equal(cell.status, harms.length ? "有四害" : "三门无害");
+      else
+        A.equal(
+          cell.status,
+          harms.length ? "有四害" : bad ? "格局不取" : "三门无害"
+        );
     }
   }
   A.equal(next, "22:55");
@@ -179,7 +192,7 @@ for (const [period, palace, door] of [
   const item = checkPeer(board);
   const target = board.cells[item.n];
   A.deepEqual(board.exclusions, []);
-  A.equal(board.cells[board.day].pass, true);
+  A.equal(board.cells[board.day].pass, period !== after);
   A.deepEqual([item.n, item.fit, item.pass], [palace, true, false]);
   A.deepEqual(
     [target.door, target.god, target.status, target.harms, target.labels],
@@ -250,8 +263,8 @@ A.deepEqual(at("2026-11-12T20:00").exclusions, ["星反吟", "五不遇时"]);
 A.deepEqual(at("2026-06-13T08:00").exclusions, ["星反吟", "门反吟"]);
 A.deepEqual(rows[4].periods[0].check, []);
 
-// 原问局坤二临腾蛇，未、申均不取，但同一局的兑七仍可用于经营。
-// 9月29日未时另起局，腾蛇移到无关的震三，主管沟通可入选。
+// 原问局坤二临腾蛇，未、申均不取，兑七另见悖格也不取。
+// 9月29日未时另起局，腾蛇虽移到无关的震三，本人宫寄丙临地盘值符仍不取。
 const autumn = electionCalendar("2024-09-27T04:00");
 const sample = autumn.rows[2];
 const pair = sample.periods.filter(p => ["12:55", "14:55"].includes(p.start));
@@ -262,16 +275,19 @@ A.deepEqual(
   pair.map(p => p.candidates),
   [[], []]
 );
-const unaffected = autumn.rows[3];
+A.deepEqual(autumn.rows[3].candidates, []);
+A.deepEqual(autumn.cycles[0].board.cells[7].blocks, ["悖格（天盘值符加丙）"]);
+const unaffected = electionCalendar("2026-07-16T00:00").rows[6];
 A.deepEqual(
   unaffected.candidates.map(v => [v.topic, v.direction]),
-  [["business", "正西"]]
+  [["work", "正西"]]
 );
 A.deepEqual(
   unaffected.periods.find(p => p.start === "16:55").candidates,
   unaffected.candidates
 );
-A.deepEqual(pair.map(names), [[peer], []]);
+A.deepEqual(pair.map(names), [[], []]);
+A.deepEqual(pair[0].board.cells[9].blocks, ["悖格（丙加地盘值符）"]);
 const b = pair[0].board;
 A.deepEqual(
   [b.dun, b.ju, b.center, b.chief, b.gate, b.day, b.month],
@@ -297,7 +313,84 @@ A.equal(pair[1].board.cells[pair[1].board.day].door, "死");
 
 // W24 ¶3565 与 W09 ¶3617 限定开店及经营，不能据此推及签约或回款。
 const testCase = (t, topic) => at(t).cases.find(v => v.topic === topic);
-A.equal(testCase("2026-02-12T18:00", "launch").pass, true);
+// 开门比和不能覆盖己加乙，原局候选和逐时正例均须过滤。
+const shop = testCase("2026-02-12T18:00", "launch");
+A.equal(shop.fit, true);
+A.equal(shop.pass, false);
+A.match(shop.reason, /己加乙/);
+const shopDays = electionCalendar("2026-02-12T18:00");
+A.ok(
+  shopDays.rows.every(
+    r =>
+      !r.candidates.some(x => x.topic === "launch") &&
+      r.periods.every(p => !p.candidates.some(x => x.topic === "launch"))
+  )
+);
+A.deepEqual(shopDays.rows[0].periods[0].check, []);
+for (const time of [
+  "2027-01-05T20:55",
+  "2027-01-05T22:09",
+  "2027-01-05T22:10",
+  "2027-01-05T22:46",
+]) {
+  const b = at(time),
+    east = b.cells[3];
+  A.deepEqual(
+    [b.day, east.sky, east.ground, east.door, east.harms, east.pass],
+    [3, "丙己", "乙", "休", [], false]
+  );
+  A.deepEqual(east.blocks, ["己加乙", "悖格（丙加时干乙）"]);
+  A.ok(b.cases.every(x => !x.pass));
+}
+const dec = at("2026-12-28T12:55");
+A.deepEqual(dec.cells[3].blocks, ["悖格（丙加月干庚）"]);
+A.equal(dec.cells[8].pass, true);
+A.ok(dec.cases.every(x => !x.pass));
+// 审定结果与王氏原局、逐时自动命中分开。截去已经过去的分钟，不跨时复用。
+const accepted = periods.filter(p => p.reviewed.length);
+A.deepEqual(
+  accepted.map(p => [
+    p.start,
+    p.endExclusive,
+    p.hour,
+    p.reviewed[0].direction,
+    p.reviewed[0].pattern,
+  ]),
+  [["12:55", "14:55", "乙未", "东北", "青龙返首"]]
+);
+A.equal(accepted[0].reviewed.length, 1);
+A.deepEqual(accepted[0].check, []);
+A.deepEqual(accepted[0].board, dec);
+A.ok(rows[10].periods.every(p => !p.reviewed.length && !p.check.length));
+const cut = electionCalendar("2026-12-28T14:54", 1).rows[0].periods;
+A.equal(cut[0].start, "14:54");
+A.equal(cut[0].reviewed.length, 1);
+A.ok(cut.slice(1).every(p => !p.reviewed.length));
+A.ok(
+  electionCalendar("2026-12-28T14:55", 1).rows[0].periods.every(
+    p => !p.reviewed.length
+  )
+);
+for (const [t, n, block] of [
+  ["2027-07-02T00:00", 7, "己加乙"],
+  ["2027-09-25T00:00", 7, "己加乙"],
+  ["2026-01-02T22:00", 7, "悖格（丙加月干戊）"],
+  ["2026-06-28T08:00", 6, "悖格（天盘值符加丙）"],
+  ["2026-11-27T04:00", 3, "悖格（丙加时干戊）"],
+  ["2027-01-30T04:00", 1, "悖格（丙加日干己）"],
+  ["2027-08-15T16:00", 2, "悖格（丙加年干丁）"],
+  ["2028-11-27T14:00", 9, "悖格（丙加地盘值符）"],
+]) {
+  const b = at(t);
+  A.ok(b.cells[n].blocks.includes(block), t);
+  const involved = b.cases.filter(x => x.fit && (b.day === n || x.n === n));
+  A.ok(involved.length && involved.every(x => !x.pass), t);
+}
+const reverse = at("2026-07-16T00:00");
+A.ok(
+  reverse.cells[7].sky.includes("乙") && reverse.cells[7].ground.includes("己")
+);
+A.ok(reverse.cases.some(x => x.n === 7 && x.pass));
 A.equal(testCase("2026-12-29T16:00", "launch").pass, false);
 A.equal(testCase("2026-12-30T00:00", "launch").pass, false);
 A.equal(testCase("2026-01-04T10:00", "business").pass, false);
@@ -322,5 +415,5 @@ for (const method of ["chaibu", "zhirun"])
 console.log(
   "择吉九宫通过：3 轮 19 日，前 11 天 " +
     periods.length +
-    " 段，入选0项，含腾蛇分宫、天盘主干庚、伏反吟、五不遇时、小寒、子初、寄干及分项正反例"
+    " 段，自动0项，单独审定1项，含腾蛇分宫、天盘主干庚、伏反吟、五不遇时、小寒、子初、寄干及分项正反例"
 );

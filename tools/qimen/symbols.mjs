@@ -1,3 +1,4 @@
+import { combinationBlocks } from "./combinations.mjs";
 import { normalHidden, hiddenVariants } from "../../shared/bazi/yinHidden.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
 // W09《阴盘遁甲风水现代预测学》。段号按原书非空段计，象意随所问的对象取舍。
@@ -459,6 +460,8 @@ export function inspectPalace(c, n) {
     x.god,
   ]);
   const notes = [...explainMarks(c, x), ...patternNotes(c, x, full)];
+  const blocks = combinationBlocks(x, c);
+  if (blocks.length) notes.push("择吉与试转不取：" + blocks.join("、") + "。");
   notes.push(
     "隐干只供对照。课堂笔记不以隐干判四害，原书个案另有暗干论刑的说法（W05 ¶314、W09 ¶2575）。"
   );

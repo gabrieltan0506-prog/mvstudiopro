@@ -325,16 +325,20 @@ export function consult(
   const by = (field, value) =>
     Object.values(c.cells).find(v => v[field] === value);
   const data = { target, subject, industry, trade, studyMode };
-  // W09 ¶3514–3519、3950、3985–4014。取期对象随问法变动，使用原宫，不能按转入宫代替。
+  // W09 ¶3514–3519、3961、3985–4014。取期对象随问法变动，使用原宫，不能按转入宫代替。
   function timing(...points) {
     if (method !== "yinpan") return;
     const branches = n =>
       Array.from("子丑寅卯辰巳午未申酉戌亥")
         .filter(b => branchPalace(b) === n)
         .join("、");
-    data.timing = points.map(({ role, n, base }, index) => {
+    data.timing = points.map(([kind, { role, n, base, stem }], index) => {
       const point = Object.freeze({
         id: String(index),
+        topic: key,
+        kind,
+        stem,
+        shared: points.filter(([, p]) => p.n === n).length > 1,
         role,
         n,
         palace: base.name,
@@ -353,8 +357,11 @@ export function consult(
     ref = topics[key][2];
   if (key === "job" || key === "rank") {
     const platform = conflict ? null : point("岗位与平台（时干）", hour);
+    const targets = [["self", me]];
+    if (platform) targets.push(["post", platform]);
     if (!platform) {
-      if (spouse) point("岗位与平台（时干，另列）", hour);
+      if (spouse)
+        targets.push(["post", point("岗位与平台（时干，另列）", hour)]);
       title = "先核实岗位内容和任职条件";
       detail = spouse
         ? "配偶按合干取用，岗位看时干" +
@@ -436,6 +443,7 @@ export function consult(
           describe(lead) +
           "同级或直属主管方面，" +
           describe(peer);
+        targets.push(["boss", lead], ["peer", peer]);
         const common = links(me, lead);
         if (common.length)
           detail +=
@@ -480,7 +488,7 @@ export function consult(
         if (positions.some(p => p !== platform && p.n === platform.n))
           detail += "岗位与其他角色同宫，不重复计算支持。";
       }
-      timing(...positions);
+      timing(...targets);
       ref += "、3514–3519、3942–3961、3985–4014";
       action =
         "分别确认汇报对象、职责和职级是否变化，再问谁提名、谁审批、按什么业绩评定。";
@@ -489,7 +497,7 @@ export function consult(
     const other = spouse
       ? point("来问者（配偶的另一方）", client.stem, here)
       : point("伴侣（当事人原干的合干）", partnerStem(me.stem), partnerPresent);
-    timing(me, other);
+    timing(["self", me], ["partner", other]);
     if (spouse) roles.clientRoute = other;
     const shared = links(me, other),
       r = relation(me.n, other.n);
@@ -611,7 +619,7 @@ export function consult(
         "将到期应收与应付逐笔对齐，单列库存占款。再用销售收入扣除成本与费用核算实际利润。";
     } else if (trade === "single") {
       const product = point("单项产品（时干）", hour);
-      timing(product);
+      timing(["goods", product]);
       title = product.marks.length
         ? "先复核交付卡点"
         : product.base.god === "腾蛇"

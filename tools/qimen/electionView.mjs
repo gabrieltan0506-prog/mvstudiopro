@@ -39,7 +39,7 @@ export function electionSummary(row, period, item) {
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
     <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
     <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
-    <span>${esc(relation)}</span>
+    <span>${esc(item.pattern || relation)}</span>
     <strong>宜${esc(activity(item))}</strong>`;
 }
 
@@ -51,7 +51,7 @@ export function electionView(row, period, item) {
   return `<section class="elec-panel" data-board="period">
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
-      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span><span>宜${esc(activity(item))}</span></p>
+      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activity(item))}</span></p>
       <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     ${boardGrid(board, item.n)}<small>本人　${esc(board.cells[board.day].direction)}　·　取用　${esc(item.direction)}</small>

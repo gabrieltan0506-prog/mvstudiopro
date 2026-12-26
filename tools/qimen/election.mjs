@@ -1,3 +1,4 @@
+import { combinationBlocks } from "./combinations.mjs";
 import { marksAt } from "../../shared/bazi/yinMarks.ts";
 import {
   controls,
@@ -26,6 +27,56 @@ const directions = [
   "东北",
   "正南",
 ];
+// 本次逐盘审定独立留档。只确认这一盘的时、方，事项按 W15 ¶1909 / W22 ¶1077 限于投资洽谈。
+// 不据此放宽其他问局的本人宫条件，也不倒推开业、收款或王氏自动命中。
+const approvals = [
+  {
+    date: "2026-12-28",
+    start: "12:55",
+    end: "14:55",
+    pillars: "丙午 庚子 丙子 乙未",
+    n: 8,
+    door: "开",
+    sky: "戊",
+    ground: "丙",
+    star: "蓬",
+    god: "玄武",
+    pattern: "青龙返首",
+    topic: "business",
+    name: "洽谈投资项目、核对出资条件",
+  },
+];
+function reviewedFor(date, start, end, board) {
+  if (board.exclusions.length) return [];
+  return approvals.flatMap(a => {
+    if (
+      a.date !== date ||
+      start < a.start ||
+      end > a.end ||
+      a.pillars !== board.pillars.join(" ")
+    )
+      return [];
+    const cell = board.cells[a.n];
+    if (
+      !cell?.pass ||
+      cell.sky.startsWith("庚") ||
+      !["door", "sky", "ground", "star", "god"].every(k => cell[k] === a[k])
+    )
+      return [];
+    return [
+      {
+        topic: a.topic,
+        n: a.n,
+        name: a.name,
+        direction: cell.direction,
+        pattern: a.pattern,
+        source: "逐盘审定",
+        interaction: relation(board.day, a.n),
+      },
+    ];
+  });
+}
+
 const gates = ["休", "生", "开"];
 const timeText = m =>
   String(Math.floor(m / 60)).padStart(2, "0") +
@@ -35,7 +86,9 @@ const zone = 480 * 60000;
 const civilDay = 86400000;
 
 // 取天盘干，含同宫寄干。值符甲另查，不把地盘或隐干当作天盘用神。
-export function room(v, chief) {
+export function room(v, board) {
+  const { chief } = board;
+  const blocks = combinationBlocks(v, board);
   const n = v.n;
   const details = Array.from(v.sky + (n === chief ? "甲" : ""), stem =>
     marksAt(n, v, stem).map(mark => ({ mark, stem }))
@@ -59,14 +112,17 @@ export function room(v, chief) {
           ? "腾蛇不取"
           : harms.length
             ? "有四害"
-            : "三门无害";
+            : blocks.length
+              ? "格局不取"
+              : "三门无害";
   return {
     ...v,
     harms,
     labels,
+    blocks,
     direction: directions[n],
     status,
-    pass: gates.includes(v.door) && !harms.length && !snake,
+    pass: gates.includes(v.door) && !harms.length && !snake && !blocks.length,
   };
 }
 
@@ -84,7 +140,7 @@ export function electionEvidence(c) {
   )
     exclusions.push("五不遇时");
   const cells = Object.fromEntries(
-    Object.values(c.cells).map(v => [v.n, room(v, c.chief)])
+    Object.values(c.cells).map(v => [v.n, room(v, c)])
   );
   const [year, month, day, hour] = c.pillars.map(p => cells[c.locate(p[0])]);
   const doors = gates.map(door =>
@@ -103,7 +159,9 @@ export function electionEvidence(c) {
       v.name +
       v.door +
       "门" +
-      (v.status === "腾蛇不取" ? "临腾蛇" : v.labels.join("、"));
+      (v.status === "腾蛇不取"
+        ? "临腾蛇"
+        : [...v.labels, ...v.blocks].join("、"));
     cases.push({
       topic,
       name,
@@ -265,6 +323,7 @@ export function electionCalendar(time, days = 9) {
           room: slot(hour[1]),
           board,
           check: board.cases.filter(v => v.pass),
+          reviewed: reviewedFor(date, at, timeText(bounds[j + 1]), board),
         });
       }
     }

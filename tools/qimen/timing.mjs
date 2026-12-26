@@ -3,7 +3,7 @@ import {
   findSurroundingJie,
   lichunOfYear,
 } from "../../shared/bazi/solarTerms.ts";
-import { branchPalace, chart } from "./chart.mjs";
+import { branchPalace, chart, palace } from "./chart.mjs";
 import { isTimingPoint } from "./read.mjs";
 
 const zone = 8 * 3600000;
@@ -31,15 +31,99 @@ function bounds(at, unit) {
   return [start, start + span];
 }
 
+const units = ["year", "month", "day", "hour"];
+
+// 每个尺度都从问时原柱开始，按相同边界前后走。保留毫秒计算交集。
+function* intervals(at, pillars, unit, step) {
+  const pillar = pillars[units.indexOf(unit)];
+  const origin = ganzhiIndex(pillar[0], pillar[1]);
+  for (let i = 0; ; i++) {
+    const [start, end] = bounds(at, unit);
+    if (start < first || end > limit) return;
+    const { stem, branch } = ganzhiFromIndex(origin + step * i);
+    yield { pillar: stem + branch, branch, start, end, current: i === 0 };
+    at = step === 1 ? end : start - 1;
+  }
+}
+
+// W09 ¶3668–3669 第一批货回报为亥月亥日。只取本宫同一地支的
+// 交集，保留问时所在的交集，不把亥月戌日或整段交节日算作同支。
+function sameBranchPeriods(at, pillars, unit, step, fills) {
+  const other = unit === "month" ? "day" : "month";
+  const matches = [];
+  if (!fills.length) return matches;
+  const last = fills[fills.length - 1];
+  for (const p of intervals(at, pillars, other, step)) {
+    if (step === 1 ? p.start >= last.end : p.end <= last.start) break;
+    for (const f of fills) {
+      if (f.branch !== p.branch) continue;
+      const start = Math.max(f.start, p.start);
+      const end = Math.min(f.end, p.end);
+      if (start >= end) continue;
+      matches.push({
+        month: unit === "month" ? f.pillar : p.pillar,
+        day: unit === "day" ? f.pillar : p.pillar,
+        start: beijing(start),
+        endExclusive: beijing(end),
+        current: start <= at && at < end,
+      });
+    }
+  }
+  return matches;
+}
+
+// 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
+function explain(point, cell, unit) {
+  const reason = {
+    self:
+      point.topic === "love"
+        ? "问当事人何时有变化，按当事人原宫取期。若专问另一方，请切换对象（W02 ¶136、149）。"
+        : "问当事人职级，看当事人原宫。原书用子年填坎看本人，另论岗位（W09 ¶3961）。",
+    post: "问岗位何时变动，取时干原宫。原书以坤宫填实看调动，升职另核（W09 ¶3517–3518）。",
+    boss: "年干代表上级，冲填只对照上级的动向，不能替代本人的职级变化（W09 ¶3483、3517）。",
+    peer: "月干对照同级或直属主管。原书以酉月填兑看接替者，须先核实此人是否参与竞争（W09 ¶4014）。",
+    partner:
+      "专问另一方的动向，按另一方原宫取期。问双方何时能成，不能只凭某一方的日期（W02 ¶136、149）。",
+    goods:
+      "按时干原宫看这一批货的动静。后续批次另查翻宫，不能按候选先后给每批货排日期（W09 ¶3664–3669）。",
+  };
+  const notes = [
+    "取" +
+      point.stem +
+      (point.stem === "甲" ? "随值符" : "") +
+      "。" +
+      reason[point.kind],
+    "填实的提示较强，冲动也可应事。两组各按时间排列，先后不代表成败（W21 ¶84，W26 ¶451）。",
+  ];
+  if (point.shared)
+    notes.push("多个角色同宫，冲填时段相同，只算一组时间线索。");
+  if (cell.void && cell.horse)
+    notes.push(
+      "原宫既逢空亡又临马星。空亡有迟象，马星主动、主快，两者并见不推算固定提前或延期天数（W21 ¶84，W02 ¶42）。"
+    );
+  else if (cell.void)
+    notes.push(
+      "原宫空亡，本宫支到为填实，对宫支到可看冲实。另有迟象，不能把转宫步数当作推迟的天数（W09 ¶4157，W21 ¶82–84）。"
+    );
+  else if (cell.horse)
+    notes.push(
+      "原宫临马星，有动得较快的提示，仍按所问跨度选年月或日时（W02 ¶42）。"
+    );
+  if (point.kind === "goods" && ["month", "day"].includes(unit))
+    notes.push(
+      "另查所列填实段中节月与日同支的部分。原书有亥月亥日启运的回报，仅供核对，不限定只有同支日才会动（W09 ¶3668）。"
+    );
+  return notes;
+}
+
 // W02 ¶42、149，W03 ¶19–21。问事对象由调用者明确选择。
 // 两个方向都包含查询当期，同宫填和对宫冲分别取最近的 count 段。
 export function timingWindows(time, point, options) {
   if (typeof time !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(time))
     throw Error("请提供精确到分钟的北京时间");
   const { unit, direction, count } = options ?? {};
-  const index = ["year", "month", "day", "hour"].indexOf(unit);
   if (
-    index < 0 ||
+    !units.includes(unit) ||
     !["future", "past"].includes(direction) ||
     !Number.isInteger(count) ||
     count < 1 ||
@@ -48,35 +132,60 @@ export function timingWindows(time, point, options) {
     throw Error("请选择年、节月、日或时辰，过去或将来，每项查看一至六段");
   if (!isTimingPoint(time, point)) throw Error("请重新选择本次阴盘的应期对象");
 
-  const pillar = chart(time, "yinpan").pillars[index];
-  const origin = ganzhiIndex(pillar[0], pillar[1]);
+  const c = chart(time, "yinpan");
+  const cell = c.cells[point.n];
   const step = direction === "future" ? 1 : -1;
+  const at = Date.parse(time + ":00+08:00");
   const fill = [],
-    opposite = [];
-  let current,
-    warning = "";
-  let at = Date.parse(time + ":00+08:00");
-  for (let i = 0; fill.length < count || opposite.length < count; i++) {
-    const [start, end] = bounds(at, unit);
-    if (start < first || end > limit) {
-      if (!current)
-        throw Error("查询当期跨出 1901 至 2099 年，无法给出完整区间");
-      warning = "已到历法边界，仅列出 1901 至 2099 年内的完整区间。";
-      break;
-    }
-    const { stem, branch } = ganzhiFromIndex(origin + step * i);
+    opposite = [],
+    fills = [];
+  let current;
+  for (const p of intervals(at, c.pillars, unit, step)) {
+    const n = branchPalace(p.branch);
     const row = {
-      pillar: stem + branch,
-      branch,
-      start: beijing(start),
-      endExclusive: beijing(end),
-      current: i === 0,
+      pillar: p.pillar,
+      branch: p.branch,
+      start: beijing(p.start),
+      endExclusive: beijing(p.end),
+      current: p.current,
+      trigger: "",
     };
-    if (row.current) current = row;
-    const n = branchPalace(branch);
-    if (n === point.n && fill.length < count) fill.push(row);
-    if (n === 10 - point.n && opposite.length < count) opposite.push(row);
-    at = step === 1 ? end : start - 1;
+    if (p.current) current = row;
+    if (n === point.n && fill.length < count) {
+      row.trigger = p.branch + "填实" + point.palace + "宫";
+      fill.push(row);
+      fills.push(p);
+    }
+    if (n === 10 - point.n && opposite.length < count) {
+      row.trigger =
+        p.branch +
+        "临" +
+        palace(n) +
+        "，" +
+        (cell.void ? "冲实" : "冲动") +
+        point.palace +
+        "宫";
+      opposite.push(row);
+    }
+    if (fill.length === count && opposite.length === count) break;
   }
-  return { unit, direction, current, fill, opposite, warning };
+  if (!current) throw Error("查询当期跨出 1901 至 2099 年，无法给出完整区间");
+  const warning =
+    fill.length < count || opposite.length < count
+      ? "已到历法边界，仅列出 1901 至 2099 年内的完整区间。"
+      : "";
+  const overlaps =
+    point.kind === "goods" && ["month", "day"].includes(unit)
+      ? sameBranchPeriods(at, c.pillars, unit, step, fills)
+      : [];
+  return {
+    unit,
+    direction,
+    current,
+    fill,
+    opposite,
+    warning,
+    analysis: explain(point, cell, unit),
+    overlaps,
+  };
 }

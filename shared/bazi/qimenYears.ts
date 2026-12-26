@@ -1,3 +1,5 @@
+import { periodPractice } from "../qimenPractice";
+import type { YinPan } from "./yinPan";
 import { getYearsContext, type BaziChart, type YearQuery } from "./chart";
 import { luckEarlyEntryOf, type LuckSegmentInfo } from "./timing";
 import type { QimenMethod } from "../qimenMethod";
@@ -52,4 +54,132 @@ export function getBirthQimenYears(
   if (years.some(y => y.year > last.endYear))
     throw Error("流年超出已排大运，请调整起始年");
   return { pan, years };
+}
+
+type Projection = ReturnType<typeof projectYinPeriod>;
+
+// W09 ¶3419、3841、3921 分看流年对人及事情的阻力。这里是分段趋避提示，
+// 不把生克直接等同成败，也不给当令字和年干支分配分数。
+export function periodGuidance(
+  pan: YinPan,
+  readings: readonly Projection[],
+  early = false
+) {
+  const first = readings[0];
+  if (!first) throw Error("缺少生时岁运对照");
+  const { self, yearStem, yearBranch } = first;
+  const luck = readings.flatMap(r => (r.luck ? [r.luck] : []));
+  const points = [...luck, yearStem, yearBranch];
+  const relationText: Record<string, string> = {
+    同宫: "与本人同宫",
+    比和: "与本人比和",
+    生我: "生助本人",
+    克我: "克本人宫",
+    我生: "需要本人多投入",
+    我克: "本人克此宫，需主动掌握进度",
+  };
+  const describe = (p: Projection["yearStem"]) =>
+    p.symbol + "落" + p.name + "宫，" + relationText[p.toSelf];
+  const reason =
+    [
+      "本人日干" + pan.pillars[2][0] + "在" + pan.cells[self].name + "宫",
+      ...luck.map(
+        p =>
+          (early ? "提前看" : luck.length > 1 ? "月柱" : "当令") +
+          describe(p) +
+          "，见" +
+          p.door +
+          "门"
+      ),
+      "年干" + describe(yearStem),
+      "年支" +
+        describe(yearBranch) +
+        "，见" +
+        yearBranch.door +
+        "门" +
+        (yearBranch.opposesSelf ? "，与本人宫相对" : ""),
+    ].join("。") + "。";
+  if (pan.method !== "yinpan")
+    return {
+      verdict: "按所选时家盘对照",
+      reason,
+      action: "先核实当年的实际条件，再定进退。",
+    };
+  // 同一宫可同时有门迫、旬空和不同取用干的刑墓。宫级状态不重复列举。
+  const marks = Array.from(new Set(points.flatMap(p => p.marks)));
+  const obstacles = new Set<string>();
+  for (const p of points)
+    for (const mark of p.marks)
+      obstacles.add(
+        p.name +
+          "宫" +
+          (mark === "入墓" || mark === "击刑" ? p.symbol : "") +
+          mark
+      );
+  const help = points.some(p => p.toSelf === "生我" || p.toSelf === "比和");
+  const pressure = points.some(p => p.toSelf === "克我");
+  const effort = points.some(p => p.toSelf === "我生");
+  const blocked = pressure || marks.length > 0;
+  const support = luck.find(p => p.toSelf === "生我" && !p.marks.length);
+  const mixed =
+    !early &&
+    luck.length === 1 &&
+    support &&
+    [yearStem, yearBranch].some(p => p.toSelf === "克我")
+      ? "运有助，年有阻"
+      : "吉中有阻";
+  function judgment() {
+    if (blocked) return help ? mixed : "偏凶，宜守";
+    if (yearBranch.opposesSelf) return "有变，宜稳";
+    if (effort) return help ? "有助，量力而行" : "耗力，宜缓";
+    if (!help) return "平稳，宜守成";
+    return early ? "偏吉，宜先准备" : "偏吉，宜进";
+  }
+  const helpByDoor: Record<string, string> = {
+    休: "请能协助的人先协调时间，留出替补时段。",
+    生: "先确认可调动的人手和预算，再承诺交付。",
+    开: "先争取授权，再敲定分工与期限。",
+    景: "请熟悉手续的人核对书面要求。",
+    杜: "请熟悉流程的人先查准入条件。",
+    伤: "请有经验的人协助试做，找出易出错的步骤。",
+    惊: "请能协调的人出面，先谈妥分歧最大的一项。",
+    死: "请原负责人协助收尾，再接新任务。",
+  };
+  const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
+  const obstacle = periodPractice(marks);
+  function advice() {
+    if (obstacle) return obstacle;
+    if (pressure) {
+      if (
+        [yearStem, yearBranch].some(p => p.toSelf === "克我") &&
+        yearStem.n === yearBranch.n
+      )
+        return "年干支同宫，先把受限的那件事谈清，确认谁能决定、何时能办。";
+      return support
+        ? helpByDoor[support.door]
+        : "先核实限制来自谁，谈妥调整期限再承诺。";
+    }
+    if (yearBranch.opposesSelf) return "把可能变动的日期和替代人选提前定好。";
+    if (effort && help)
+      return "先请愿意协助的人接手一项工作，再核算自己还要投入多少时间。";
+    if (effort)
+      return early
+        ? "先列出能腾出的时间，等交接落实再排期。"
+        : "先约定自己能承担的工时与费用，超出时重新分工。";
+    return help
+      ? "先请能协助的人确认分工，小范围做成后再扩大。"
+      : "维持现有安排，等人手与时间都确认后再加任务。";
+  }
+  const warning = Array.from(obstacles).join("、");
+  const change =
+    yearBranch.opposesSelf && blocked
+      ? "同时留出可调整的日期。"
+      : marks.length > 1
+        ? helpByDoor[yearBranch.door]
+        : "";
+  return {
+    verdict: judgment(),
+    reason: reason + (warning ? warning + "。" : ""),
+    action: prep + advice() + change,
+  };
 }

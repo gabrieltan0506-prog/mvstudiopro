@@ -1,3 +1,5 @@
+import { Converter } from "opencc-js";
+import { periodGuidance } from "../../../../shared/bazi/qimenYears";
 import type {
   BirthGrid,
   BirthPalaces,
@@ -19,7 +21,10 @@ type Year = {
   home: { level: number };
 };
 type Projection = ReturnType<typeof projectYinPeriod>;
-type Place = Projection["yearStem"];
+const toTraditional = Converter({ from: "cn", to: "tw" });
+function guidanceText(text: string) {
+  return toTraditional(text).replaceAll("幹", "干").replaceAll("偏兇", "偏凶");
+}
 
 // 只补充条件，不改动原有分值、结论、应期或大运交接。
 function traditional(s: string) {
@@ -38,36 +43,19 @@ function traditional(s: string) {
     .replaceAll("阴", "陰");
 }
 function phaseNote(
-  projection: Projection,
+  pan: YinPan,
+  points: Projection[],
   year: Year,
   student: boolean,
   monthPair?: string,
   early = false
 ) {
-  const { yearStem: a, yearBranch: b, luck } = projection;
+  const { yearStem: a, yearBranch: b, luck } = points[0];
   if (!luck) throw Error("缺少大運當令字");
   const same = luck.n === a.n || luck.n === b.n;
-  const pressure =
-    luck.toSelf === "克我" || a.toSelf === "克我" || b.opposesSelf;
-  const observe = [luck, b, a].find(p => p.marks.length);
-  const key = observe ?? (same ? luck : a);
-  const focus = key.marks.includes("空亡")
-    ? "承諾還要等實際通知"
-    : key.marks.includes("门迫")
-      ? "做法和環境不合，先確認限制"
-      : key.marks.includes("击刑")
-        ? "執行容易反覆，先做小範圍核對"
-        : key.marks.includes("入墓")
-          ? "條件雖有，眼下未必用得上"
-          : pressure
-            ? "外部條件有變，別把行程排滿"
-            : same
-              ? "歲運指向同一處，宜集中精力"
-              : key.toSelf === "我生"
-                ? "這一步要自己多投入"
-                : key.toSelf === "生我"
-                  ? "可先爭取他人支持"
-                  : "先核對手上的資源";
+  const key =
+    points.map(p => p.luck!).find(p => p.marks.length) ??
+    (b.marks.length ? b : a.marks.length ? a : same ? luck : a);
   const theme = student
     ? "學業"
     : year.money.level < 0
@@ -124,6 +112,9 @@ function phaseNote(
     },
   };
   const check =
+    (early && pan.method === "yinpan" && theme === "溝通"
+      ? "先把待確認的分歧列成清單，交接時逐項確認。"
+      : undefined) ??
     checks[theme]?.[b.door] ??
     (
       {
@@ -135,35 +126,19 @@ function phaseNote(
       } as Record<string, string>
     )[theme];
   if (!check) throw Error("缺少流年對照内容");
-  const direct = (p: Place) => p.symbol + "在" + p.name + "宮";
-  const evidence = traditional(
-    (monthPair
-      ? "起運前以月柱代運，" + monthPair
-      : early
-        ? "尚未交運，先看下步大運的" + luck.symbol + "，落" + luck.name + "宮"
-        : "大運以" + luck.symbol + "當令，落" + luck.name + "宮") +
-      "。流年" +
-      direct(a) +
-      "、" +
-      direct(b) +
-      "，見" +
-      b.door +
-      "門。"
-  );
-  const hit = key.marks.length
-    ? key.symbol + "所落的" + key.name + "宮見" + key.marks.join("、") + "，"
-    : b.opposesSelf
-      ? "年支正對日干所在的宮位，"
-      : same
-        ? "大運與流年" + (luck.n === a.n ? "天干" : "地支") + "落在同一宮，"
-        : key.symbol + "落" + key.name + "宮，";
-  const link =
-    luck.n === b.n && luck.n === a.n ? "歲運三字同宮，只看作一處提示。" : "";
-
+  const { verdict, reason, action } = periodGuidance(pan, points, early);
+  const stage = monthPair
+    ? "起運前以月柱代運，" + monthPair + "。"
+    : early
+      ? "尚未交運，先看下步大運。"
+      : "大運以" + luck.symbol + "當令。";
+  const evidence = stage + guidanceText(reason);
+  const judgment = guidanceText(verdict) + "。";
+  const yin = pan.method === "yinpan";
   return {
     evidence,
-    detail: traditional(hit) + focus + "。" + link + (monthPair ? "" : check),
-    short: check,
+    detail: judgment + (yin ? "化解建議　" + guidanceText(action) : "") + check,
+    short: (yin ? judgment : "") + check,
     theme,
   };
 }
@@ -300,10 +275,13 @@ export function birthReader(input: {
         const pair = places
           .map((name, i) => active[i] + "落" + name + "宮")
           .join("、");
-        const notes = points.map(point =>
-          phaseNote(point, year, input.editorial?.audience === "student", pair)
+        const note = phaseNote(
+          pan,
+          points,
+          year,
+          input.editorial?.audience === "student",
+          pair
         );
-        const short = Array.from(new Set(notes.map(n => n.short))).join("");
         return {
           start,
           endExclusive,
@@ -311,10 +289,7 @@ export function birthReader(input: {
           active,
           early,
           palaces: rowPalaces(points),
-          ...notes[0],
-          detail:
-            Array.from(new Set(notes.map(n => n.detail))).join("") + short,
-          short,
+          ...note,
           luckPalace: places.join("、"),
         };
       }
@@ -322,7 +297,8 @@ export function birthReader(input: {
         throw Error("流年與當令字不符");
       const point = projectYinPeriod(pan, year.pillar, active);
       const note = phaseNote(
-        point,
+        pan,
+        [point],
         year,
         input.editorial?.audience === "student",
         undefined,
@@ -347,7 +323,7 @@ export type BirthReading = ReturnType<
 >;
 export function shortBirthNote(p?: BirthReading) {
   if (!p?.rows.length) return "";
-  const checks = p.rows.map(x => x.short);
+  const common = p.rows.every(x => x.short === p.rows[0].short);
   const steps = p.rows.map(
     (x, i) =>
       (i
@@ -365,8 +341,17 @@ export function shortBirthNote(p?: BirthReading) {
             .split("、")
             .map((n, j) => x.active[j] + "落" + n + "宮")
             .join("、")
-        : x.active + "落" + x.luckPalace + "宮")
+        : (x.early ? "未交運先看" : "") +
+          x.active +
+          "落" +
+          x.luckPalace +
+          "宮") +
+      (common ? "" : "。" + x.short)
   );
-  const summary = Array.from(new Set(checks)).join("其後，");
-  return " " + p.name + " · " + steps.join("，") + "。" + summary;
+  return (
+    " " +
+    p.name +
+    " · " +
+    (common ? steps.join("，") + "。" + p.rows[0].short : steps.join(""))
+  );
 }

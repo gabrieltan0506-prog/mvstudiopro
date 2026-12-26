@@ -1,5 +1,6 @@
 import A from "node:assert/strict";
 import { branchPalace, chart, relation } from "./chart.mjs";
+import { timingWindows } from "./timing.mjs";
 import { consult } from "./read.mjs";
 import { tracePalace } from "./relatives.mjs";
 
@@ -128,6 +129,55 @@ const byRole = (result, name) => {
   A(!self.marks.includes("入墓"));
   for (const b of ["辰", "巳"]) A.equal(branchPalace(b) + self.n, 10);
   for (const b of ["戌", "亥"]) A.equal(branchPalace(b), self.n);
+}
+// 角色来自本次问事登记，不从展示用的角色名猜身份。
+{
+  const evidence = (t, key, kind, unit = "month", extra = {}) => {
+    const ps = consult(t, key, { ...front, ...extra }).data.timing;
+    const p = ps.find(v => v.kind === kind);
+    A.equal(p.topic, key);
+    const result = timingWindows(t, p, { unit, direction: "future", count: 2 });
+    return { ...result, notes: result.analysis.join(" ") };
+  };
+  const rankTime = "2006-03-17T20:45";
+  const post = evidence(rankTime, "rank", "post");
+  const boss = evidence(rankTime, "rank", "boss");
+  A.deepEqual(post.fill, boss.fill);
+  A.match(post.notes, /岗位.*同宫.*空亡.*马星/);
+  A.match(boss.notes, /年干代表上级/);
+  A.notEqual(post.notes, boss.notes);
+  const self = evidence(rankTime, "rank", "self");
+  A.doesNotMatch(self.notes, /岗位与平台|多个角色同宫|空亡|马星/);
+  A.match(self.opposite[0].trigger, /冲动乾六宫/);
+  const vacancy = evidence("2007-04-15T15:41", "rank", "self");
+  A.deepEqual(
+    vacancy.opposite.map(o => o.trigger),
+    ["辰临巽四，冲实乾六宫", "巳临巽四，冲实乾六宫"]
+  );
+  A.deepEqual(
+    vacancy.fill.map(o => o.trigger),
+    ["戌填实乾六宫", "亥填实乾六宫"]
+  );
+  A.match(vacancy.notes, /原宫空亡/);
+  A.doesNotMatch(vacancy.notes, /入墓/);
+  const peer = evidence("2007-05-14T09:36", "rank", "peer");
+  A.match(peer.notes, /接替者/);
+  A.equal(peer.fill[0].trigger, "酉填实兑七宫");
+  const loveTime = "2005-11-18T09:10";
+  A.equal(
+    evidence(loveTime, "love", "self", "year").opposite[0].trigger,
+    "子临坎一，冲实离九宫"
+  );
+  A.match(evidence(loveTime, "love", "partner").notes, /另一方原宫/);
+  const product = evidence("2005-11-17T09:51", "goods", "goods");
+  A.match(product.notes, /原宫临马星.*亥月亥日/);
+  A.doesNotMatch(product.notes, /空亡/);
+  A.equal(
+    consult(rankTime, "rank", { present: false }).data.timing.some(p =>
+      ["peer", "boss"].includes(p.kind)
+    ),
+    false
+  );
 }
 console.log(
   "王氏应期七例盘面通过，含升迁多对象、感情、北方选址和外贸。仅核取用与冲填条件。"

@@ -793,6 +793,7 @@
   background: var(--fr-paper);
   padding: 0 8px;
   font-weight: 650;
+  font-family: inherit;
 }
 .rr-practice {
   margin-top: 16px;
@@ -851,8 +852,24 @@
   color: var(--fr-main);
   font-weight: 600;
 }
-.rr-pan-reading p:first-child {
+.rr-pan-reading p {
+  white-space: pre-line;
+}
+.rr-pan-advice {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--fr-accent);
+  background: var(--fr-paper);
+}
+.fr-reader .rr-pan-advice h4 {
+  margin-top: 0;
   color: var(--fr-main);
+}
+.fr-reader .rr-pan-advice p {
+  margin-bottom: 0;
+}
+.fr-reader .rr-birth-pan .rr-practice summary {
+  padding: 0;
   font-weight: 600;
 }
 .rr-pan-row {

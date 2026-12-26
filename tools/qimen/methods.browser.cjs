@@ -92,20 +92,17 @@ const { launch } = require("puppeteer"),
       await p.click("#election summary");
       A.equal(await value("#electDays"), "11");
       const buttons = "#electMatches button";
-      // 二月样本覆盖五种用途，2月11日申时目标主干庚不取，2月6日戌时寄庚仍取。
+      // 二月样本含己加乙与丙加月干两处撤回，2月11日申时目标主干庚不取，2月6日戌时寄庚仍取。
       await set("#time", "2026-02-06T00:00");
       await set("#electDays", "23");
       const hits = {
         work: [
           [0, 10, 1, 3, 4, "18:55", "20:55", "正北", "坎一", "开门", "主管"],
           [11, 11, 7, 6, 1, "20:55", "22:55", "正西", "兑七", "开门", "主管"],
-          [12, 10, 2, 7, 6, "18:55", "20:55", "西南", "坤二", "休门", "上级"],
           [16, 6, 6, 7, 8, "10:55", "12:55", "西北", "乾六", "生门", "主管"],
           [22, 9, 2, 6, 1, "16:55", "18:55", "西南", "坤二", "开门", "下属"],
         ],
-        launch: [
-          [6, 9, 7, 6, 2, "16:55", "18:55", "正西", "兑七", "开门", "开店营业"],
-        ],
+        launch: [],
         business: [
           [
             0,
@@ -286,6 +283,23 @@ const { launch } = require("puppeteer"),
         await p.select("#electTopic", topic);
         await cleared();
         await run();
+        if (topic === "business") {
+          A.equal((await p.$$(buttons)).length, 1);
+          A.match(
+            await t(buttons),
+            /2026-12-28.*乙未时.*12:55–14:55.*东北.*开门.*戊加丙.*青龙返首.*洽谈投资/s
+          );
+          A.equal(
+            await p.$eval("#electDetail .is-target", e => e.dataset.n),
+            "8"
+          );
+          A.doesNotMatch(
+            await t("#electOutput"),
+            /01-05|四害|悖格|门迫|击刑|入墓|空亡/
+          );
+          await fit();
+          continue;
+        }
         A.equal(await t("#electMatches"), "");
         A.equal(await p.$(buttons), null);
         A.equal(await t("#electDetail"), "");
@@ -296,7 +310,6 @@ const { launch } = require("puppeteer"),
           {
             work: "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作。",
             launch: "本次仅核对开店营业。",
-            business: "本次仅核对经营中的资本与利润。",
           }[topic]
         );
         await simplified();
@@ -486,7 +499,14 @@ const { launch } = require("puppeteer"),
       A.match(await t("#readerRole"), /不另定位/);
       await p.select("#relation", "ordinary");
       await p.click("#goods");
+      await p.select("#trade", "single");
+      A.match(await t("#timingResult .when-analysis"), /时干原宫/);
+      A.match(await t("#timingResult .when-overlap"), /月日同支对照.*月.*日/s);
+      A.match(await t("#timingResult .when-period small"), /填实/);
+      await p.select("#timingUnit", "year");
+      A.equal(await p.$(".when-overlap"), null);
       await p.select("#trade", "competition");
+      A.equal(await p.$("#timingResult"), null);
       A.match(await t("article"), /竞争|两家/);
       await p.click("#job");
       await p.select("#industry", "property");
@@ -501,6 +521,17 @@ const { launch } = require("puppeteer"),
       A.match(await t("aside"), /阳遁4局/);
       A.equal(await p.$$eval(".period", xs => xs.length), 5);
       A.match(await t("article"), /日干壬在震三宫/);
+      A.match(await t(".year-guidance"), /年干.*年支.*趋避与化解/s);
+      A.equal(
+        await p.$$eval(
+          ".segment",
+          nodes =>
+            nodes.filter(
+              n => !n.querySelector(".year-guidance strong")?.textContent
+            ).length
+        ),
+        0
+      );
       if (width < 860)
         A.ok(
           await p.evaluate(
@@ -516,6 +547,12 @@ const { launch } = require("puppeteer"),
           path: process.env.QIMEN_PREVIEW + "/natal-" + width + ".png",
         });
       }
+      await p.click("article .practice summary");
+      A.match(
+        await t("article .practice"),
+        /不必丢弃.*诸葛亮像.*电脑.*水晶球.*原物保留/s
+      );
+      await fit();
       await set("#birthday", "2024-02-07T12:00");
       A.match(await t("aside"), /阳遁6局/);
       await set("#birthday", "2025-02-01T12:00");
@@ -523,6 +560,7 @@ const { launch } = require("puppeteer"),
       await set("#birthday", "2024-12-22T18:00");
       await p.click("#zhirun");
       A.match(await t("aside"), /闰大雪下元/);
+      A.equal(await p.$("article .practice"), null);
       await p.click("#chaibu");
       A.match(await t("aside"), /冬至下元/);
       await p.select("#solar", "true");

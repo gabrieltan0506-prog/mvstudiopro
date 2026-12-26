@@ -6,6 +6,7 @@ import {
   compass,
 } from "../../shared/qimenFace.ts";
 import { coloredStems } from "../../shared/qimenInk.ts";
+import { yinPractice } from "../../shared/qimenPractice.ts";
 import { bindShift } from "./shiftView.mjs";
 import { electionCalendar, electionTopics } from "./election.mjs";
 import {
@@ -27,7 +28,10 @@ import { locateAux, tracePalace } from "./relatives.mjs";
 import { inspectPalace, symbols } from "./symbols.mjs";
 import { qimenMethods, qimenLabels } from "./chart.mjs";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
-import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
+import {
+  getBirthQimenYears,
+  periodGuidance,
+} from "../../shared/bazi/qimenYears.ts";
 import { atTerm } from "../../shared/bazi/qimenCalendar.ts";
 
 document.head.appendChild(document.createElement("style")).textContent =
@@ -352,9 +356,11 @@ function timingPanel(points) {
       });
       const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
       const line = (name, branches, periods) =>
-        `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => `<div class="when-period"><strong>${z.pillar}${z.current ? " · 当期" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
+        `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => `<div class="when-period"><strong>${text(z.pillar)}${z.current ? " · 当期" : ""}<small>${text(z.trigger)}</small></strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
       output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，两组各列最近两段，包含符合条件的当期。</p>
+      <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
       ${line("本宫填实", p.fill, result.fill)}${line("对宫冲动", p.opposite, result.opposite)}
+      ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => `<div class="when-period"><strong>${text(z.month)}月 · ${text(z.day)}日${z.current ? " · 当期" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("")}</div>` : ""}
       ${result.warning ? messages([result.warning]) : ""}
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
     } catch (e) {
@@ -480,54 +486,10 @@ function ask() {
   return r;
 }
 
-const describe = p => p.symbol + "落" + p.name + "宫，见" + p.door + "门";
-const tasks = {
-  开: "先问清新岗位的权限和交接时间。",
-  休: "答应新安排前，先排好休息和交接时间。",
-  生: "把已到账的款项和口头约定分开核对。",
-  伤: "交付前留一轮试用，记录需要返工的地方。",
-  杜: "查清还有哪项资格、文件或签字没办妥。",
-  景: "递交资料前，逐项核对日期、署名与版本。",
-  死: "先收尾已开始的事情，再决定是否扩大范围。",
-  惊: "遇到分歧，先把双方已经同意的内容写下来。",
-};
-function explain({ yearStem: a, yearBranch: b, luck: l }) {
-  const join = l && (l.n === a.n || l.n === b.n);
-  const reason = b.opposesSelf
-    ? "年支正对日干所在宫，安排变化时，先给自己留出调整时间。"
-    : join
-      ? "岁运落在同一宫，相关的事可以一起梳理。"
-      : a.n === b.n
-        ? "流年干支同宫，两处线索要合在一起看。"
-        : "流年干支分别落宫，先分清谁能拍板，再看实施条件。";
-  const obstacle = [l, b, a].find(x => x?.marks.length);
-  const clue = obstacle
-    ? obstacle.name +
-      "宫见" +
-      obstacle.marks.join("、") +
-      "，" +
-      (obstacle.marks.includes("空亡")
-        ? "对方的承诺还要等实际通知。"
-        : obstacle.marks.includes("门迫")
-          ? "原计划可能受现场条件限制。"
-          : obstacle.marks.includes("击刑")
-            ? "执行中要留意反复修改。"
-            : "原本有的条件暂时未必用得上。")
-    : "";
-  return (
-    "<p>" +
-    (l ? "大运" + describe(l) + "。" : "") +
-    "流年" +
-    describe(a) +
-    "，" +
-    describe(b) +
-    "。</p><p>" +
-    reason +
-    clue +
-    "</p><b>" +
-    tasks[b.door] +
-    "</b>"
-  );
+function explain(pan, segment) {
+  const result = periodGuidance(pan, segment.readings, !!segment.earlyEntry);
+  const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
+  return `<div class="year-guidance"><strong>${text(result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p></div>`;
 }
 function birth() {
   const fixed = val("zone") === "fixed",
@@ -641,7 +603,7 @@ function birth() {
             " 至 " +
             text(z.to || "年末") +
             "</small>" +
-            z.readings.map(explain).join("") +
+            explain(pan, z) +
             "</div>"
         )
         .join("");
@@ -659,6 +621,13 @@ function birth() {
   main.innerHTML =
     "<article>" +
     intro +
+    (method === "yinpan"
+      ? '<details class="practice"><summary>拆什么、用什么补、怎样移</summary>' +
+        yinPractice["zh-Hans"]
+          .map(line => "<p>" + text(line) + "</p>")
+          .join("") +
+        "</details>"
+      : "") +
     rows +
     "<small>分段按北京时间，终点为下一段开始时刻。年月以交节为界。</small></article>" +
     panel(r);
@@ -702,13 +671,20 @@ $("#electRun").onclick = () => {
     const scope = model.cycles[0].board.cases
       .filter(v => v.topic === topic)
       .map(v => v.name);
-    $("#electScope").textContent = "本次仅核对" + scope.join("、") + "。";
+    const reviewed = model.rows.flatMap(row =>
+      row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
+    );
+    $("#electScope").textContent = reviewed.length
+      ? "本次仅核对" +
+        [...new Set([...scope, ...reviewed.map(v => v.name)])].join("、") +
+        "。"
+      : "本次仅核对" + scope.join("、") + "。";
     const matches = $("#electMatches"),
       detail = $("#electDetail");
     let first;
     model.rows.forEach((row, i) => {
       row.periods.forEach((period, j) => {
-        for (const item of period.check) {
+        for (const item of [...period.check, ...period.reviewed]) {
           if (item.topic !== topic) continue;
           const hit = document.createElement("button");
           hit.type = "button";

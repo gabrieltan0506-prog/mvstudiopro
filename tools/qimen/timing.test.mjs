@@ -66,6 +66,52 @@ A.equal(reported.start, "2005-12-04T22:55:00.000");
 A.equal(reported.endExclusive, "2005-12-05T22:55:00.000");
 A.notDeepEqual(reported, shippingDays.fill[0]);
 
+// W09 ¶3668，亥月内同一支仍有多日。原书回报是其中一天，不能只取头一个。
+const shipmentWindows = (time, unit, direction, count) =>
+  timingWindows(time, points(time, "goods")[0], { unit, direction, count })
+    .overlaps;
+const same = shipmentWindows(shipment, "month", "future", 1);
+A.deepEqual(
+  same.map(w => w.day),
+  ["辛亥", "癸亥"]
+);
+A.deepEqual(same, shippingDays.overlaps);
+A.equal(same[1].month, "丁亥");
+A.equal(same[1].start, reported.start);
+A.equal(same[1].endExclusive, reported.endExclusive);
+A.deepEqual(
+  shipmentWindows(shipment, "month", "past", 1).map(w => w.day),
+  ["己亥"]
+);
+for (const unit of ["hour", "year"])
+  A.deepEqual(shipmentWindows(shipment, unit, "future", 2), []);
+for (const direction of ["past", "future"])
+  for (const unit of ["day", "month"]) {
+    const overlapping = shipmentWindows("2026-01-15T10:00", unit, direction, 1);
+    A.deepEqual(overlapping[0], {
+      month: "己丑",
+      day: "己丑",
+      start: "2026-01-14T22:55:00.000",
+      endExclusive: "2026-01-15T22:55:00.000",
+      current: true,
+    });
+  }
+
+// 交节会切开阴盘日。惊蛰前一段仍属寅月，大雪后一段才属子月。
+const split = shipmentWindows("2026-01-30T02:00", "month", "future", 2);
+A.deepEqual(split, shipmentWindows("2026-01-30T02:00", "day", "future", 6));
+A.equal(split.length, 3);
+A.equal(ms(split[2].endExclusive), getSolarTermsOfYear(2026)[4].utcMs);
+A.equal(split[2].start, "2026-03-04T22:55:00.000");
+const snow = shipmentWindows("2026-01-01T04:00", "month", "future", 6).find(w =>
+  w.start.startsWith("2030-12-07")
+);
+A.equal(ms(snow.start), getSolarTermsOfYear(2030)[22].utcMs);
+A.equal(snow.endExclusive, "2030-12-07T22:55:00.000");
+A.deepEqual(shipmentWindows(shipment, "day", "future", 1), []);
+A.deepEqual(months.overlaps, []);
+A.deepEqual(years.overlaps, []);
+
 // 立春前后同一分钟不可提前交节，含春节错位、闰日和子初。
 for (const unit of ["year", "month"]) {
   const spring = getSolarTermsOfYear(2024)[2].utcMs;

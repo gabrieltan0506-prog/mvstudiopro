@@ -70,6 +70,14 @@ const { pathToFileURL } = require("node:url");
       const cell = "#shiftResult h4 + .elec-board .is-target";
       A.equal(await p.$eval(cell, e => e.dataset.n), "6");
       A.match(await txt(cell), /本人·事情/);
+      const item = "#shiftResult .shift-place textarea";
+      A.equal((await p.$$(item)).length, 1);
+      await p.type(item, "test<em>");
+      A.match(
+        await txt(".shift-place"),
+        /正东的「test<em>」留在原处。.*放在西北/
+      );
+      A.equal(await p.$(".shift-place em"), null);
       await p.click("#shiftResult .before summary");
       A.equal(
         await p.$eval("#shiftResult .before .is-target", e => e.dataset.n),
@@ -79,6 +87,8 @@ const { pathToFileURL } = require("node:url");
       await inside();
       await p.click("#shiftResult .shift-list button:last-child");
       A.equal(await p.$eval(cell, e => e.dataset.n), "7");
+      A.equal(await p.$eval(item, e => e.value), "");
+      A.match(await txt(".shift-place"), /正东 → 正西/);
       A.match(await txt(cell), /休门/);
       A.deepEqual(
         await p.$$eval(cell + " [data-stem]", els =>
@@ -90,10 +100,17 @@ const { pathToFileURL } = require("node:url");
       await p.click("#shiftGood");
       await cleared();
       await set("2026-12-28T20:00");
+      await p.click("#shiftSite");
+      A.match(await txt("#shiftNote"), /己加乙/);
+      A.ok(await disabled("#shiftGood"));
+      await cleared();
+      await set("2026-07-31T00:00");
       await cleared();
       await run();
-      A.deepEqual(await picks(), ["逆转二步 · 兑七（正西）"]);
+      A.deepEqual(await picks(), ["逆转一步 · 乾六（西北）"]);
       A.match(await txt("#shiftResult"), /事情宫生本人宫/);
+      A.equal((await p.$$(item)).length, 2);
+      A.doesNotMatch(await txt(".shift-place"), /undefined|object Object/);
       A.match(await txt(cell), /生门[\s\S]*事情/);
       await inside();
       await p.select("#shiftFocus", "day");
@@ -109,10 +126,14 @@ const { pathToFileURL } = require("node:url");
       await p.click("#shiftSite");
       await cleared();
       await set("2026-02-14T10:00");
+      await p.click("#shiftSite");
+      A.match(await txt("#shiftNote"), /己加乙/);
+      await cleared();
+      await set("2026-05-01T18:00");
       await run();
       A.deepEqual(await picks(), [
-        "顺转三步 · 坎一（正北）",
-        "对转四步 · 艮八（东北）",
+        "逆转三步 · 艮八（东北）",
+        "对转四步 · 坎一（正北）",
       ]);
       await set("2026-08-11T14:00");
       await cleared();

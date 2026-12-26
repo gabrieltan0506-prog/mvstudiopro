@@ -32,7 +32,7 @@ function project(c, source, delta, focus) {
         ground,
         pressure: doorPressure(dest, door),
       },
-      chief
+      { chief, head: c.head, pillars: c.pillars }
     );
   }
   const day = to(source.day),
@@ -44,6 +44,7 @@ function project(c, source, delta, focus) {
     n => cells[n].star === "蓬" || cells[n].door === "休"
   );
   const clear = affected.every(n => cells[n].harms.length === 0);
+  const eligible = affected.every(n => !cells[n].blocks.length);
   const supports = concentrated || relation(day, hour) === "生我";
   const selected = focus === "day" ? day : hour;
   const inRange = allowedDirections[cells[selected].door].includes(selected);
@@ -61,7 +62,7 @@ function project(c, source, delta, focus) {
     supports,
     inRange,
     repeated,
-    pass: inRange && clear && supports && !repeated,
+    pass: inRange && clear && eligible && supports && !repeated,
   };
 }
 
@@ -75,17 +76,27 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
   const n = source[focus],
     main = source.cells[n];
   const involved = [...new Set([source.day, source.hour])];
+  const blockedRoom = involved
+    .map(i => source.cells[i])
+    .find(cell => cell.blocks.length);
   const blocked = source.exclusions.length
     ? "原局不符合取用条件。"
-    : involved.some(i => ["腾蛇", "螣蛇", "騰蛇"].includes(source.cells[i].god))
-      ? "相关宫临腾蛇，本次不取。"
-      : !Object.hasOwn(allowedDirections, main.door)
-        ? "原用神宫未得休、生、开或可取的景门。"
-        : main.sky.startsWith("庚")
-          ? "用神宫天盘主干为庚，默认不荐。"
-          : !main.harms.length
-            ? "原用神宫未受阻，无须以此法转宫。"
-            : "";
+    : blockedRoom
+      ? blockedRoom.direction +
+        "见" +
+        blockedRoom.blocks.join("、") +
+        "，本次不取。"
+      : involved.some(i =>
+            ["腾蛇", "螣蛇", "騰蛇"].includes(source.cells[i].god)
+          )
+        ? "相关宫临腾蛇，本次不取。"
+        : !Object.hasOwn(allowedDirections, main.door)
+          ? "原用神宫未得休、生、开或可取的景门。"
+          : main.sky.startsWith("庚")
+            ? "用神宫天盘主干为庚，默认不荐。"
+            : !main.harms.length
+              ? "原用神宫未受阻，无须以此法转宫。"
+              : "";
   const awaitingReview = !blocked && favorable !== true;
   const reason = awaitingReview
     ? "请先核实原用神宫的格局适合所问之事。"
