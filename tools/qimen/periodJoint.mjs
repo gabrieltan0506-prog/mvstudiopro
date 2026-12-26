@@ -1,4 +1,9 @@
-import { pairedReview, tombReview } from "./tombReview.mjs";
+import {
+  pairedReview,
+  tombReview,
+  renRemoval,
+  stemRoles,
+} from "./tombReview.mjs";
 import { names } from "./patternBook.mjs";
 import { separateBirthReason } from "./sameBirthPillars.mjs";
 import { workText } from "./workTiming.mjs";
@@ -27,14 +32,18 @@ function combination(c) {
     "。"
   );
 }
-function checkAt(pan, n) {
+function checkAt(chart, pan, n) {
   const cell = pan.cells[n];
   const marks = palaceLabels(n, cell, pan.chief);
   if (!marks.length) return "";
   const notes = [cell.name + "宫见" + marks.join("、") + "。"];
   const pairNote = pairedReview(pan, n);
   for (const g of punishedStems(n, cell)) {
-    if (pairNote && g === "壬") continue;
+    notes.push(stemRoles(chart, pan, n, g));
+    if (n === 4 && g === "壬") {
+      if (!pairNote) notes.push(renRemoval);
+      continue;
+    }
     const p = punishmentPractice(n, g);
     notes.push(p.check, p.remove, p.absent, p.clear, p.add);
   }
@@ -43,7 +52,10 @@ function checkAt(pan, n) {
       "先核实搁置的资源由谁启用，未落实前另备方案。",
       tombReview(pan, n)
     );
-  if (pairNote) notes.push(pairNote);
+  if (pairNote) {
+    if (n === 6) notes.push(stemRoles(chart, pan, 4, "壬"));
+    notes.push(pairNote);
+  }
   if (marks.includes("空亡")) notes.push("口头承诺先等书面确认。");
   if (marks.includes("门迫"))
     notes.push(
@@ -177,7 +189,10 @@ export function periodJoint(chart, pan, s, timing) {
             : qmDir > 0
               ? "确认谁能协调人手与权限。岗位有支持不代表项目已有收入。"
               : check + "把新旧职责和交接日期列在一起，请双方确认。",
-        site: qmDir < 0 ? involved.map(n => checkAt(pan, n)).find(Boolean) : "",
+        site:
+          qmDir < 0
+            ? involved.map(n => checkAt(chart, pan, n)).find(Boolean)
+            : "",
       });
     }
   }
@@ -198,7 +213,7 @@ export function periodJoint(chart, pan, s, timing) {
         c.n === yearBranch.n ||
         s.readings.some(q => q.luck?.n === c.n)
     );
-    const site = cells.map(c => checkAt(pan, c.n)).find(Boolean);
+    const site = cells.map(c => checkAt(chart, pan, c.n)).find(Boolean);
     const qm =
       cash.together && cash.link && !cash.limitation
         ? "资金戊与生门同在" +
@@ -241,7 +256,7 @@ export function periodJoint(chart, pan, s, timing) {
         : "";
     const site = b.linked
       ? [b.self.n, b.other.n, b.yearBranch.n]
-          .map(n => checkAt(pan, n))
+          .map(n => checkAt(chart, pan, n))
           .find(Boolean)
       : "";
     if (bz || b.linked)

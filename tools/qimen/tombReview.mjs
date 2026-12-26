@@ -13,7 +13,10 @@ export function pairedReview(pan, n) {
   if (pan.method !== "yinpan" || (n !== 4 && n !== 6)) return "";
   const marks = i => palaceLabels(i, pan.cells[i], pan.chief).join("、");
   if (marks(4) !== "壬击刑" || marks(6) !== "丙入墓") return "";
-  return "实务补充 · 现场核实方位与原有物件后，东南同摆一只鸡和一尊龙。鸡取酉象，以辰酉合应巽宫壬击刑；龙取辰象，以辰戌冲应乾宫丙入墓。原盘仍标刑、墓，另行复验。";
+  return (
+    renRemoval +
+    "另选补法（实务补充） · 现场核实方位与原有物件后，东南同摆一只鸡和一尊龙。鸡取酉象，以辰酉合应巽宫壬击刑；龙取辰象，以辰戌冲应乾宫丙入墓。原盘仍标刑、墓，另行复验。"
+  );
 }
 
 export function tombReview(pan, n) {
@@ -55,5 +58,48 @@ export function tombReview(pan, n) {
     review +
     example +
     "原盘仍标墓，冲动不等于转吉。"
+  );
+}
+
+// W03 ¶169–171 原例是癸，W09 ¶1501、1505–1506 给壬的象意。仅列可逆的类推，不拆固定设施。
+export const renRemoval =
+  "不添摆件可单选拆法。先看东南有无闲置的流水装饰、鱼形或荷花摆件。确有对应且碍事的，先将一件移出东南收好，不必丢弃。没有就不动，不拆管线，不动活物。这是按壬象类推，拆与补不同时做。";
+
+export function stemRoles(chart, pan, n, stem) {
+  if (
+    !chart ||
+    pan.method !== "yinpan" ||
+    pan.manual ||
+    !palaceLabels(n, pan.cells[n], pan.chief).includes(stem + "击刑")
+  )
+    return "";
+  const roles = chart.pillarNames
+    .map(k => chart.pillars[k])
+    .filter(p => p.stem === stem && p.name !== "day")
+    .map(p => p.label + stem + "为" + p.stemTenGod);
+  if (!roles.length) return "";
+  const locations = [];
+  for (const [key, label] of [
+    ["sky", "天盘"],
+    ["ground", "地盘"],
+  ]) {
+    const c = Object.values(pan.cells).find(x => x?.[key]?.includes(stem));
+    if (!c) continue;
+    const marks = palaceLabels(c.n, c, pan.chief);
+    locations.push(
+      label +
+        stem +
+        "在" +
+        c.name +
+        "宫" +
+        (marks.length ? "，本宫见" + marks.join("、") : "，本宫未见四害")
+    );
+  }
+  return (
+    "八字" +
+    roles.join("、") +
+    "。" +
+    locations.join("。") +
+    "。击刑只记在实际落宫，不能据此认定八字十神受损。"
   );
 }

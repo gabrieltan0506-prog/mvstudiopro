@@ -99,6 +99,11 @@ const { pathToFileURL } = require("node:url");
           stems
         );
         for (const stem of stems) {
+          if (stem === "壬") {
+            const info = await read("#palaceInfo");
+            A.match(info, /单选拆法.*移出东南.*不拆管线.*拆与补不同时做/);
+            A.doesNotMatch(info, /八字年柱|东南同摆/);
+          }
           const scope = '[data-punishment="' + stem + '"]';
           await p.click(scope + " summary");
           A.equal(await read(scope + " [aria-live]"), "");

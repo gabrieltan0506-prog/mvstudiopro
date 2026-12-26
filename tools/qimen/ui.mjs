@@ -1,3 +1,4 @@
+import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
 import { bindInvestmentReview } from "./investmentReview.mjs";
 import { bindFamilyReview } from "./familyView.mjs";
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
@@ -368,8 +369,17 @@ function focusCell(n) {
         "</details>"
       : "");
   if (c.method === "yinpan" && (life || key !== "health")) {
-    for (const stem of punishedStems(n, cell))
+    for (const stem of punishedStems(n, cell)) {
+      const context = life ? stemRoles(live.birthChart, c, n, stem) : "";
+      const removal =
+        n === 4 && stem === "壬" && !pairedReview(c, n) ? renRemoval : "";
+      if (context || removal) {
+        const note = document.createElement("p");
+        note.textContent = context + removal;
+        $("#palaceInfo").append(note);
+      }
       $("#palaceInfo").append(punishmentSteps(n, stem, cell.name));
+    }
   }
 }
 function methodLine(c) {
@@ -805,6 +815,7 @@ function birth() {
     " " +
     [local.hour, local.minute].map(x => String(x).padStart(2, "0")).join(":");
   const same = sameBirthPillars(b, c);
+  if (same) r.birthChart = b;
   const methodName = method === "yinpan" ? "阴盘" : qimenLabels[method];
   const differences = four.flatMap((value, i) =>
     value === c.pillars[i]
