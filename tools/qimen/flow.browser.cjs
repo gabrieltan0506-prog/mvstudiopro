@@ -48,6 +48,33 @@ const A = require("node:assert/strict");
       await p.click("#yinpan");
       await p.click("#money");
       await set("time", "2005-08-03T15:34");
+      await p.select("#moneyMode", "loan");
+      A.match(
+        await text(".lead"),
+        /问事时间 2005-08-03 15:34.*借款复盘.*实际到账/s
+      );
+      A.equal(await p.$("#timing"), null);
+      A.equal(await p.$eval("#election", el => el.hidden), true);
+      for (const selector of [
+        "#loanReview button:first-child",
+        "#loanReview button:last-child",
+      ]) {
+        const palace = (await text(selector)).split(" · ").at(-1);
+        await p.click(selector);
+        A.ok((await text("#palaceInfo")).includes(palace));
+      }
+      await fit();
+      for (const m of ["zhirun", "chaibu"]) {
+        await p.click("#" + m);
+        A.equal(await p.$("#loanReview"), null);
+        A.match(await text(".lead"), /不套用阴盘借款例/);
+      }
+      await p.click("#yinpan");
+      await p.click("#goods");
+      A.equal(await p.$("#loanReview"), null);
+      await p.click("#money");
+      await p.select("#moneyMode", "business");
+      A.equal(await p.$("#loanReview"), null);
       A.match(await text("#timing"), /W21.*W22/);
       A.match(await text("main"), /资金与生门同宫。天英属火，星生门/);
       A.match(await text("#timingResult"), /坤二.*戊加丙.*未记录实际到账日期/s);
@@ -233,7 +260,7 @@ const A = require("node:assert/strict");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "财运四尺度、过期清空、西南休门剔除、按日起点、双格换版及混排合印通过"
+        "借款双方原宫、财运四尺度、过期清空、西南休门剔除、按日起点、双格换版及混排合印通过"
       );
     }
   } finally {

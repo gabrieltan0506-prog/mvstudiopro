@@ -1,3 +1,4 @@
+import { loanReview } from "./loanReview.mjs";
 import { studyPositions } from "./studyPositions.mjs";
 import {
   capitalAndSales,
@@ -44,6 +45,7 @@ export const industries = {
   property: "不动产",
   finance: "金融财务",
 };
+export const moneyModes = { business: "经营周转", loan: "借款复盘" };
 export const trades = { single: "单项产品", competition: "两家产品竞争" };
 export const studyModes = { subject: "学科复习", exam: "考试表现" };
 export const subjects = {
@@ -203,6 +205,7 @@ export function consult(
     targetPresent = false,
     industry = "general",
     trade = "single",
+    moneyMode = "business",
     studyMode = "subject",
     seat = "",
   } = {}
@@ -217,6 +220,7 @@ export function consult(
       [subjectName, target],
       [industries, industry],
       [trades, trade],
+      [moneyModes, moneyMode],
       [studyModes, studyMode],
     ].every(([map, k]) => typeof k === "string" && Object.hasOwn(map, k))
   )
@@ -597,6 +601,15 @@ export function consult(
     if (me.reason || other.reason)
       detail += "转宫只补看处境变化，不重新选伴侣。";
     action = "挑最近一次分歧，各说一件希望对方做的具体事，约好下一次怎么处理。";
+  } else if (key === "money" && moneyMode === "loan") {
+    data.loanMode = true;
+    data.loan = loanReview(c);
+    title = data.loan?.title ?? "此项只对照原问事阴盘";
+    detail = data.loan?.detail ?? "保留所选排法，不套用阴盘借款例。";
+    action =
+      "分开核实口头承诺、书面审批和实际到账。盘面不能验证机构身份或判断真伪，不作借款依据。";
+    ref =
+      "W21 ¶634–639、W22 ¶1022–1027（同文）。按原问事时刻核对，双方原宫不随个人转宫。未给出到账日期。";
   } else if (key === "money" || key === "goods") {
     const own = here ? day : month,
       rival = here ? month : day;

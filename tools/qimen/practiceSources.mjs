@@ -78,6 +78,7 @@ export function practiceSources(r, key) {
   // 求助是另问的情形，时干在原财运题中仍表示市场。回避同宫和需转宫的情况。
   if (
     key === "money" &&
+    !data.loanMode &&
     self &&
     focus.pillar === "日干" &&
     !cell.void &&

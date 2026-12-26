@@ -1,3 +1,4 @@
+import { bindLoanReview } from "./loanReview.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
 import { birthTimingView } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
@@ -36,6 +37,7 @@ import {
   subjectName,
   industries,
   trades,
+  moneyModes,
   studyModes,
 } from "./read.mjs";
 import { locateAux, tracePalace } from "./relatives.mjs";
@@ -93,6 +95,7 @@ select("#sub", sameKeys(Object.keys(studySubjects)));
 select("#industry", industries);
 select("#studyMode", studyModes);
 select("#trade", trades);
+select("#moneyMode", moneyModes);
 select("#relation", {
   ordinary: "一般来问者",
   solo: "预测师自占",
@@ -402,6 +405,7 @@ function ask() {
   const display = {
     industry: key === "job",
     trade: key === "goods",
+    moneyMode: key === "money",
     sub: key === "study",
     studyMode: key === "study",
     seat:
@@ -434,6 +438,7 @@ function ask() {
     industry: val("industry"),
     studyMode: val("studyMode"),
     trade: val("trade"),
+    moneyMode: val("moneyMode"),
     seat: val("seat"),
     clientSex: present ? sex : undefined,
     readerSex: !present || solo ? sex : undefined,
@@ -478,7 +483,13 @@ function ask() {
     "</small></details>";
   main.innerHTML =
     '<article><section class="lead"><small>' +
-    text(topics[key][1]) +
+    text(
+      r.data.loanMode
+        ? "问事时间 " +
+            c.time.replace("T", " ") +
+            "。复盘须核对最初问借款的时间。"
+        : topics[key][1]
+    ) +
     "</small><h2>" +
     text(title) +
     "</h2><p>" +
@@ -524,6 +535,9 @@ function ask() {
     paths +
     "</article>" +
     panel(r);
+  bindLoanReview(main, r, n => {
+    if (live === r) focusCell(n);
+  });
   if (r.data.timing) timingPanel(r.data.timing);
   bindCalendarReview(r, main, text, n => {
     if (live !== r) return;
@@ -718,6 +732,7 @@ function electionAllowed() {
   const relation = val("relation");
   return (
     !life &&
+    !(key === "money" && val("moneyMode") === "loan") &&
     method === "yinpan" &&
     val("target") === "self" &&
     (relation === "solo" ||
