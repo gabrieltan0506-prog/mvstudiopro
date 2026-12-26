@@ -9,6 +9,8 @@ node tools/qimen/methods.browser.cjs
 node tools/qimen/shift.browser.cjs
 node tools/qimen/manual.browser.cjs
 node tools/qimen/flow.browser.cjs
+node tools/qimen/calendar.browser.cjs
+node_modules/.bin/tsx tools/qimen/calendarReview.test.mjs
 node_modules/.bin/tsx tools/qimen/moneyTiming.test.mjs
 node_modules/.bin/tsx tools/qimen/moneyFlow.test.mjs
 node_modules/.bin/tsx tools/qimen/visit.test.mjs
@@ -53,6 +55,9 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 
 ## 从哪里看
 
+- 学业代问儿女时，学生取用与流年落宫分列。按立春换年，用年支对照问事原盘，列前四年、当年和次年（W09 第 5297–5300、5367、5382 段）。点年份会高亮原宫，不能推算录取日期。
+- 方位只复核已知的会议日期与实方。W09 第 5510 段的兑宫图为丁加戊，文为戊加戊。只核日支，不能作为自动择吉的依据。
+- 竞赛对照日、月、时原宫。近远仅用于双方均未到场、预测师自问且距离可辨时（W09 第 5468 段）。W21 第 1239–1261 段复盘单列，保留主队原宫与客队空转，不从伏吟推出胜负和转折分钟。
 - 财运只在天盘戊（含寄干）与生门同处原宫时合查冲填，依据 W21 第 560–573 段与 W22 第 948–961 段同文。分宫不代定先后，资金动向不能当作到账证明。
 - 问事盘选道家阴盘，升迁、感情和货物相关案例在取得明确对象时显示应期候选。选择本次问事的对象，按流年、节月、日或时辰向前查、向后看。原宫填实、对宫冲动各列最近两段，含命中条件的当期，左闭右开。立春换年，交节换月，阴盘按北京时间 22:55 换日，每两小时换时辰（W03 ¶20、W09 ¶723）。W09 ¶3514–3519、3950、3985–4014 提供原例依据。日历区间是程序推算，不判定必然发生、成败或唯一应时。
 - 道家阴盘问求职只看求职者原宫的节月，原例以本宫填实回查离职、以对宫冲动对照求职（W09 第 3466、3472、4260、4264 段）。遥测、自占与六亲代问采用各自的人物定位，再合用面测原例的取期方法。岗位与行业不另取期，不据此判定录用。

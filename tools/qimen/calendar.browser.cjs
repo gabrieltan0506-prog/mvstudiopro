@@ -1,0 +1,125 @@
+const { launch } = require("puppeteer");
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const text = s => p.$eval(s, n => n.textContent);
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const fit = async () =>
+      A.deepEqual(
+        await p.$$eval(
+          "body,#calendarReview,.review-row,.when-pick,#sportCase,.elec-board,[data-slot]",
+          ns =>
+            ns
+              .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map(n => [
+                n.id || n.className || n.tagName,
+                n.scrollWidth,
+                n.clientWidth,
+              ])
+        ),
+        []
+      );
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 930 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#study");
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "away");
+      await set("#time", "2007-03-20T16:55");
+      A.match(
+        await text("#calendarReview"),
+        /孩子取庚.*2003 癸未.*2004 甲申.*2005 乙酉.*2006 丙戌/s
+      );
+      A.deepEqual(
+        await p.$$eval(".review-row", ns => ns.map(n => n.dataset.review)),
+        ["2", "2", "7", "6", "6", "1"]
+      );
+      await p.click('[data-review="7"]');
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "7");
+      await fit();
+      await p.select("#target", "daughter");
+      await p.select("#targetHere", "away");
+      await set("#time", "2007-04-27T12:55");
+      A.match(await text("#calendarReview"), /孩子取乙.*2008 戊子 · 次年正北/s);
+      await p.select("#target", "self");
+      A.equal(await p.$("#calendarReview"), null);
+      await p.click("#space");
+      await set("#time", "2007-04-24T18:55");
+      await set("#meetingDate", "2007-05-15");
+      A.equal(await text("#meetingResult"), "");
+      await p.select("#meetingDirection", "7");
+      A.match(await text("#meetingResult"), /己酉日 · 填实正西/);
+      await set("#meetingDate", "2007-05-12");
+      A.match(await text("#meetingResult"), /丙午日 · 未填实正西/);
+      await p.select("#meetingDirection", "9");
+      A.match(await text("#meetingResult"), /丙午日 · 填实正南/);
+      await p.click("#meetingResult button");
+      A.match(await text("#palaceInfo"), /离九/);
+      await fit();
+      await set("#meetingDate", "");
+      A.equal(await text("#meetingResult"), "");
+      await p.click("#sport");
+      await p.select("#relation", "solo");
+      await set("#time", "2005-10-02T19:17");
+      A.match(
+        await text("#calendarReview"),
+        /近场一方 · 日己.*远场一方 · 月乙.*观众 · 时甲/s
+      );
+      await p.click("#sportCase summary");
+      A.equal((await p.$$("#sportCase [data-slot]")).length, 9);
+      A.match(await text('#sportCase [data-n="3"]'), /主队 · 观众/);
+      A.match(await text('#sportCase [data-n="1"]'), /客转入/);
+      await fit();
+      if (process.argv[3])
+        await p
+          .$("#sportCase")
+          .then(n =>
+            n.screenshot({ path: process.argv[3] + "/sport-" + width + ".png" })
+          );
+      await p.click("#chaibu");
+      A.equal(await p.$("#calendarReview"), null);
+      await p.click("#yinpan");
+      await p.click("#health");
+      A.equal(await p.$("#calendarReview,#timingResult"), null);
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "学业逐年定位、会议换日换方、主客原盘、他法及健康清空通过"
+      );
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

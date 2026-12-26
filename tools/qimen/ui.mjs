@@ -1,3 +1,4 @@
+import { bindCalendarReview } from "./calendarView.mjs";
 import { chosenDirections } from "./electionItems.mjs";
 import { bindScrollExport, printScrollBook } from "./scrollExport.mjs";
 import {
@@ -514,6 +515,11 @@ function ask() {
     "</article>" +
     panel(r);
   if (r.data.timing) timingPanel(r.data.timing);
+  bindCalendarReview(r, main, text, n => {
+    if (live !== r) return;
+    focusCell(n);
+    main.querySelector('[data-palace="' + n + '"]').focus();
+  });
   return r;
 }
 

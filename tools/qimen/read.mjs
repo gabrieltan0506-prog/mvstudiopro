@@ -1,3 +1,4 @@
+import { studyYears, contestRoles } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
 import { chart, relation, branchPalace } from "./chart.mjs";
@@ -729,6 +730,7 @@ export function consult(
     }
   } else if (key === "study") {
     // W18 ¶717–719、958。孩子用时干定位（包括按阴阳换干），另取日干宫看平台。
+    if (child && method === "yinpan") data.studyYears = studyYears(c);
     const course = point(subject, subjects[subject]);
     const platform = child
       ? point("学习环境（日干）", day, here)
@@ -810,6 +812,7 @@ export function consult(
         : "回想最近一次不适出现的时间，记下当时在做什么、持续多久，以及近期作息有无变化。") +
       "已有不适请尽早就医，不要等待排盘结果。";
   } else if (key === "space") {
+    if (method === "yinpan") data.meeting = true;
     const direction = directions[me.n];
     title = "先分清房间里的相对位置与实际方位";
     detail = "按实际方位，" + me.base.name + "宫对应" + direction + "方。";
@@ -822,6 +825,8 @@ export function consult(
     action = "确认真实方向时，先在平面图标出北方。现场座位只用于分清同场的人。";
   } else if (key === "sport") {
     title = "双方的准备情况，与比赛环境分开看";
+    if (!delegate && here && method === "yinpan")
+      data.contest = contestRoles(c, solo);
     if (!delegate && here && !solo) {
       const opponent = point("对手（月干）", month, false);
       detail =
@@ -835,6 +840,9 @@ export function consult(
         hour +
         "看比赛环境。";
       if (me.n === opponent.n) detail += "双方同宫，不能据此断平局。";
+    } else if (data.contest) {
+      detail =
+        "双方均未到场时，离赛场近的一方取日干，较远的一方取月干。距离不明或相同时先不分主客。";
     } else {
       detail =
         "双方均未到场、由预测师自问时，离赛场近的一方取日干，较远的一方取月干。当前条件不足以分主客，不推断胜负。";

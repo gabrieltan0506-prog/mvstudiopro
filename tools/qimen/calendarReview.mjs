@@ -1,0 +1,56 @@
+import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
+import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
+import { branchPalace, chart, relation } from "./chart.mjs";
+
+// W09 ¶1523、5297–5300、5367、5382。年支投问事原盘，不按学生宫反求考试年。
+export function studyYears(c) {
+  if (c.method !== "yinpan" || c.manual) return [];
+  const y = Number(c.time.slice(0, 4));
+  const current = y - Number(Date.parse(c.time + "+08:00") < lichunOfYear(y));
+  const [g, b] = c.pillars[0],
+    idx = ganzhiIndex(g, b);
+  const years = [];
+  for (let offset = -4; offset <= 1; offset++) {
+    const year = current + offset;
+    if (year < 1901 || year > 2099) continue;
+    const { stem, branch } = ganzhiFromIndex(idx + offset);
+    years.push({
+      year,
+      pillar: stem + branch,
+      n: branchPalace(branch),
+      offset,
+    });
+  }
+  return years;
+}
+
+// W09 ¶5510 的会议例只用于复核已经给出的公历日期和已选实方。
+// 日期按日间日柱，不能用座位、问局时干或新盘的星门替代。
+export function checkMeetingDay(c, date, target) {
+  if (
+    c.method !== "yinpan" ||
+    c.manual ||
+    !Number.isInteger(target) ||
+    !c.cells[target] ||
+    target === 5
+  )
+    throw Error("请先在原盘选择实际方位");
+  if (typeof date !== "string" || !/^\d{4}-\d\d-\d\d$/.test(date))
+    throw Error("请填完整的会议日期");
+  const pillar = chart(date + "T12:00").pillars[2],
+    n = branchPalace(pillar[1]);
+  return { pillar, n, target, match: n === target };
+}
+
+// W09 ¶5468。日月比双方，时干另作平台。同宫保留两个角色，不能据此判平局。
+export function contestRoles(c, solo) {
+  if (c.method !== "yinpan" || c.manual) return;
+  const role = (label, i) => {
+    const stem = c.pillars[i][0];
+    return { label, stem, n: c.locate(stem) };
+  };
+  const a = role(solo ? "近场一方" : "来问一方", 2),
+    b = role(solo ? "远场一方" : "对手", 1),
+    crowd = role("赛场与观众", 3);
+  return { a, b, crowd, interaction: relation(a.n, b.n) };
+}
