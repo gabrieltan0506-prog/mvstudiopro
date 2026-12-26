@@ -1,3 +1,4 @@
+import { bindFamilyReview } from "./familyView.mjs";
 import { sameBirthPillars } from "./sameBirthPillars.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview } from "./openingView.mjs";
@@ -596,11 +597,18 @@ function ask() {
     if (live === r) focusCell(n);
   });
   if (r.data.timing) timingPanel(r.data.timing, c);
-  bindCalendarReview(r, main, text, n => {
+  const jumpToPalace = n => {
     if (live !== r) return;
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
-  });
+  };
+  bindCalendarReview(r, main, text, jumpToPalace);
+  bindFamilyReview(
+    main.querySelector("article"),
+    c,
+    { key, present, relation: val("relation"), target },
+    jumpToPalace
+  );
   return r;
 }
 

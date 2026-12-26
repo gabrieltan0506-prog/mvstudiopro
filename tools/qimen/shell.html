@@ -236,6 +236,11 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 #patternLocate select{max-width:100%}#patternLocate p{margin:4px auto;max-width:460px;font-size:15px}
 #patternBook{margin-bottom:14px}#patternItems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:12px;margin-top:12px}.pattern-item{overflow-wrap:anywhere}.pattern-item p{font-size:15px;margin:6px 0}.pattern-item small{display:inline-block;line-height:1.45}#patternQuery{max-width:100%;min-width:0}
 #ask:has(#election[open]:not([hidden]))~#patternBook{display:none}
+[data-family]>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+[data-family] button{min-height:44px;white-space:normal}
+[data-family-palace]{font-variant-numeric:tabular-nums;background:#eef6f3;color:#13564e;border-color:#a4c5bb}
+[data-family] button:disabled{cursor:default;opacity:.6}
+@media print{[data-family]{display:none!important}}
 </style>
 <header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">八字生时盘与岁运</button></div></header>
 <div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>
