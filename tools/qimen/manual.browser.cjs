@@ -203,6 +203,19 @@ const { pathToFileURL } = require("node:url");
         await text("#pairDetail"),
         /丁加戊.*青龙转光.*辛加丁.*狱神得奇.*日宫克时宫.*金生水.*两宫相克/s
       );
+      A.match(
+        await text("#pairDetail"),
+        /开休备选.*财星均不强.*正西开门.*天辅.*西北休门.*天英.*休门庚居首.*日时原宫/s
+      );
+      const north = '#pairDetail details[data-pressure="1"]';
+      A.equal(await page.$(north + " select"), null);
+      A.match(await text(north), /门窗关不严.*红小豆.*不作通关/s);
+      await page.click('.plan-directions input[value="1"]');
+      await page.click("#pairRun");
+      await page.click("#pairResult .pair-tabs button:nth-child(7)");
+      await page.click(north + " summary");
+      await page.select(north + " select", "固定设施或不能拆");
+      A.match(await text(north), /不拆设施.*门迫仍在/);
       A.equal((await page.$$("#pairDetail [data-slot]")).length, 9);
       A.ok(
         await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
@@ -211,6 +224,7 @@ const { pathToFileURL } = require("node:url");
         "#pairResult .pair-tabs + .pair-tabs button:nth-child(7)"
       );
       A.match(await text("#pairDetail"), /逆3宫.*日宫门迫/s);
+      await page.click('.plan-directions input[value="1"]');
       await page.click("#manual > summary");
       await time("2026-10-01T07:48");
       await page.click("#manual > summary");

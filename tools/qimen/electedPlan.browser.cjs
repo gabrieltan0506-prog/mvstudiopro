@@ -72,8 +72,19 @@ const { pathToFileURL } = require("node:url");
       if (ju === 7)
         A.match(
           await text("#electLayout .pair-detail"),
-          /青龙转光.*狱神得奇.*日宫克时宫.*壬加辛.*腾蛇相缠.*丙加辛.*奇仪相合.*先解门迫.*未计入双宫通过数.*两宫相克/s
+          /青龙转光.*狱神得奇.*日宫克时宫.*壬加辛.*腾蛇相缠.*丙加辛.*奇仪相合.*此方不可用.*不作通关.*门窗关不严.*红小豆.*未计入双宫通过数.*两宫相克/s
         );
+      if (ju === 7) {
+        await p.click('#electLayout input[value="1"]');
+        A.equal(await p.$("#electLayout .pair-detail"), null);
+        await p.click("#electLayout button[data-run]");
+        await p.click("#electLayout .pair-tabs button:nth-child(7)");
+        const north = '#electLayout .pair-detail details[data-pressure="1"]';
+        await p.click(north + " summary");
+        await p.select(north + " select", "没有对应物");
+        A.match(await text(north), /无物可拆.*保留门迫/);
+        A.equal(await text("#electOutput"), before);
+      }
       for (const width of [1280, 390, 320]) {
         await p.setViewport({ width, height: 950 });
         A.ok(

@@ -205,6 +205,29 @@ export function layoutOptions(c, { places, withLife }) {
   return { home, life, options };
 }
 
+// 现场另看兑开、乾休原位。仅列对照，不把庚居首的个案变成自动放行。
+function westPair(v, places) {
+  const open = v.cells[7],
+    rest = v.cells[6];
+  if (
+    open.door !== "开" ||
+    rest.door !== "休" ||
+    ![open, rest].every(
+      cell =>
+        (!places.length || places.includes(cell.n)) &&
+        cell.pass &&
+        !cell.labels.length &&
+        !cell.blocks.length
+    )
+  )
+    return null;
+  const weak = [open, rest].every(cell => ["英", "辅"].includes(cell.star));
+  const geng = [open, rest]
+    .filter(cell => cell.sky.startsWith("庚"))
+    .map(cell => cell.door + "门庚居首");
+  return { open, rest, weak, geng };
+}
+
 // 布局前先看日时干的组合，再核原位和七个转向。保留原位四害以供前后对照。
 // 这里只验证位置和禁项，不代替格局及所办事项的人工审定。
 export function pairedTrials(c, places = []) {
@@ -294,6 +317,8 @@ export function pairedTrials(c, places = []) {
       clear: v.clear,
       supports,
       pairText,
+      westPair:
+        !delta && !source.exclusions.length ? westPair(v, places) : null,
       bridge,
     };
   });

@@ -47,6 +47,17 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#money");
+      await set("time", "2020-01-19T22:00");
+      const press = await p.$('main [data-palace][aria-label*="门迫"]');
+      A.ok(press);
+      await press.click();
+      const form = "#palaceInfo [data-pressure]";
+      await p.click(form + " summary");
+      await p.select(form + " select", "固定设施或不能拆");
+      A.match(await text(form), /保留原状.*门迫仍在/);
+      await p.click("#chaibu");
+      A.equal(await p.$(form), null);
+      await p.click("#yinpan");
       const opening = "#openingCase select",
         marks = "#openingCase .review-key";
       await set("time", "2026-01-02T20:00");

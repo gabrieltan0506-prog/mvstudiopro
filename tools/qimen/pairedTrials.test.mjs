@@ -90,3 +90,11 @@ for (const [i, t] of times.entries()) {
   );
 }
 A.throws(() => pairedTrials(manualChart(times[1], 7), [5]), /方位/);
+
+const west = pairedTrials(manualChart(times[1], 7), [6, 7]);
+A.ok(west[0].westPair.weak);
+A.deepEqual(west[0].westPair.geng, ["休门庚居首"]);
+A.ok(west[0].issues.includes("超出可摆放方位"));
+A.ok(west.slice(1).every(v => !v.westPair));
+for (const places of [[6], [7], [3, 4]])
+  A.equal(pairedTrials(manualChart(times[1], 7), places)[0].westPair, null);

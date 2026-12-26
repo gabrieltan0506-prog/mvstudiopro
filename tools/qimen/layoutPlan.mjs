@@ -1,3 +1,4 @@
+import { appendPressure } from "./pressureReview.mjs";
 import { manualChart, ring } from "./chart.mjs";
 import { layoutOptions, pairedTrials } from "./shift.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -249,6 +250,26 @@ function showPairs(panel, time, places, origin) {
               "局 · " +
               describe(v)
           );
+          if (v.westPair) {
+            const { open, rest, weak, geng } = v.westPair;
+            add(detail, "br", "");
+            add(
+              detail,
+              "strong",
+              weak
+                ? "开休备选 · 两宫比合，财星均不强，不列求财上选"
+                : "开休另核 · 两宫比合"
+            );
+            for (const cell of [open, rest])
+              add(detail, "p", describeLayout(cell));
+            add(
+              detail,
+              "p",
+              (geng.length ? geng.join("、") + "，保留限制。" : "") +
+                "另核开休，不计入日时双宫通过数。"
+            );
+            add(detail, "strong", "日时原宫");
+          }
           pair(detail, b);
           add(detail, "p", v.pairText);
           if (v.bridge) {
@@ -264,13 +285,23 @@ function showPairs(panel, time, places, origin) {
                   : "",
                 ...cell.labels,
                 ...cell.blocks,
-                cell.pressure ? "须先解门迫，再复核" : "通关另审",
+                !fits
+                  ? "此方不可用，不作通关"
+                  : cell.pressure
+                    ? "须先解门迫，再复核"
+                    : "通关另审",
                 fits ? "" : "正北不在所选方位",
               ]
                 .filter(Boolean)
                 .join(" · ")
             );
           }
+          for (const n of new Set([b.day, b.hour, ...(v.bridge ? [1] : [])]))
+            appendPressure(
+              detail,
+              b.cells[n],
+              !places.length || places.includes(n)
+            );
           const picture = add(detail, "div", "");
           picture.innerHTML = boardGrid(b, b.day, true);
           if (b.day !== b.hour)

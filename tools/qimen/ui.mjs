@@ -1,3 +1,4 @@
+import { appendPressure } from "./pressureReview.mjs";
 import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
 import { bindInvestmentReview } from "./investmentReview.mjs";
 import { bindFamilyReview } from "./familyView.mjs";
@@ -373,6 +374,13 @@ function focusCell(n) {
         symbolRows(card.symbols) +
         "</details>"
       : "");
+  if (
+    !life &&
+    key !== "health" &&
+    c.method === "yinpan" &&
+    c.purpose === "question"
+  )
+    appendPressure($("#palaceInfo"), cell);
   if (c.method === "yinpan" && (life || key !== "health")) {
     for (const stem of punishedStems(n, cell)) {
       const context = life ? stemRoles(live.birthChart, c, n, stem) : "";
