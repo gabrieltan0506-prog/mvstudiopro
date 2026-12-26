@@ -1,3 +1,4 @@
+import { coversLuckThrough } from "./luckCoverage";
 import { palaceHarms, palaceLabels } from "./yinMarks";
 import { projectedPractice } from "../qimenPractice";
 import type { YinPan } from "./yinPan";
@@ -52,7 +53,7 @@ export function getBirthQimenYears(
       };
     }),
   }));
-  if (years.some(y => y.year > last.endYear))
+  if (years.some(y => !coversLuckThrough(chart, y.year)))
     throw Error("流年超出已排大运，请调整起始年");
   return { pan, years };
 }

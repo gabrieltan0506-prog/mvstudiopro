@@ -2,7 +2,10 @@
  * 输入 → 排盘入参、时段 → 年份、盘面 → 摘要。纯函数，不碰存储与模型。
  */
 import { gainToolLinesZh, gainToolsFactsOf } from "./workingChecks";
+import { chartWithLuckReserve, coversLuckThrough } from "../../../shared/bazi/luckCoverage";
 import { buildBaziChart, getYearsContext, luckPartsInEffect, type BaziChart, type BaziInput, type TimingOptions, type YearContext } from "../../../shared/bazi";
+import { outlookRanges } from "./outlookRanges";
+import { baziOutlookPlan, baziOutlookSteps } from "../../../shared/baziDiagnosis";
 import type { BaziChartSummary, BaziDiagnosisInput, BaziSpan } from "../../../shared/baziDiagnosis";
 import { BAZI_SCHOOL_OPTIONS } from "./constants";
 import { buildNatalStructure } from "./structure";
@@ -74,8 +77,25 @@ export type BaziPrepared = {
 
 /** 排盘 + 取时段流年上下文（引擎报错原样抛出，由调用方映射为业务句）。 */
 export function prepareBaziChart(input: BaziDiagnosisInput, nowMs: number): BaziPrepared {
-  const chart = buildBaziChart(toBaziEngineInput(input));
   const startYear = input.startYear ?? beijingYearAt(nowMs);
+  const engineInput = toBaziEngineInput(input);
+  let chart = chartWithLuckReserve(engineInput, (base) => resolveSpanYears(base, input.span, startYear).toYear);
+  if (!chart) throw new BaziSpanError("起算年份超出可推算范围");
+  // 仅新单预检实际加购或在学附送的段数。旧表的范围函数仍可截短，不以短表接新单。
+  const { span } = baziOutlookPlan(input);
+  if (span) {
+    const count = baziOutlookSteps(span);
+    const complete = (candidate: BaziChart) => {
+      const ranges = outlookRanges(candidate, startYear, span);
+      return ranges.length === count * 2 && coversLuckThrough(candidate, ranges[ranges.length - 1]!.toYear);
+    };
+    if (!complete(chart)) {
+      // 起算年所在步已由主时段覆盖。半步可能跨到下步，末年还要查后运进气。
+      const luckSteps = Math.min(20, chart.luck.steps.length + Math.ceil(count) + 1);
+      chart = buildBaziChart({ ...engineInput, luckSteps });
+      if (!complete(chart)) throw new BaziSpanError("往后大势超出可推算范围");
+    }
+  }
   const range = resolveSpanYears(chart, input.span, startYear);
   const years = getYearsContext(chart, { fromYear: range.fromYear, toYear: range.toYear });
   return { chart, years, spanYears: years.map((y) => y.year), startYear, ...(range.luckStep ? { luckStep: range.luckStep } : {}) };

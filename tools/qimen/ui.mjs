@@ -51,7 +51,7 @@ import {
 import { locateAux, tracePalace } from "./relatives.mjs";
 import { inspectPalace, symbols } from "./symbols.mjs";
 import { qimenMethods, qimenLabels } from "./chart.mjs";
-import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { chartWithLuckReserve } from "../../shared/bazi/luckCoverage.ts";
 import {
   getBirthQimenYears,
   periodGuidance,
@@ -650,19 +650,23 @@ function birth() {
     fromYear > 2093
   )
     throw Error("请核对出生日期及流年起始年，起始年须在出生年到 2093 年之间。");
-  const b = buildBaziChart({
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    gender: val("gender"),
-    trueSolarTime: solar,
-    longitude: solar ? Number(val("longitude")) : undefined,
-    autoChinaDst: !fixed,
-    timezoneOffsetMinutes: fixed ? Number(val("offset")) : undefined,
-    splitZiHour: true,
-  });
+  const b = chartWithLuckReserve(
+    {
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      gender: val("gender"),
+      trueSolarTime: solar,
+      longitude: solar ? Number(val("longitude")) : undefined,
+      autoChinaDst: !fixed,
+      timezoneOffsetMinutes: fixed ? Number(val("offset")) : undefined,
+      splitZiHour: true,
+    },
+    fromYear + 4
+  );
+  if (!b) throw Error("流年超出可排大运范围，请调整起始年。");
   if (b.timeBasis.chinaDst?.nonexistent || b.timeBasis.chinaDst?.ambiguous)
     throw Error(
       "这个时间处在夏令时跳时或重复区间，请核实时差后选择指定 UTC 时差。"
