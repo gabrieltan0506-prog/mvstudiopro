@@ -206,6 +206,7 @@ const { pathToFileURL } = require("node:url");
       A.ok(
         await page.$eval("#layoutPlan", e => e.scrollWidth <= e.clientWidth + 1)
       );
+      A.match(await text("#planBoard"), /戊加丙.*青龙回首.*壬加庚.*太白擒蛇/s);
       await page.click("#planBoard button");
       await page.waitForSelector("#shift[open]");
       A.equal(await value("#time"), "2026-10-01T09:48");

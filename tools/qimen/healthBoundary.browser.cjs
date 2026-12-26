@@ -40,7 +40,7 @@ const A = require("node:assert/strict");
         await p.$("#timing, #timingResult, #electMatches, #guidePrint"),
         null
       );
-      for (const s of ["#shift", "#election", "#useManual"])
+      for (const s of ["#shift", "#election", "#useManual", "#layoutPlan"])
         A.equal(await hidden(s), true, s);
       for (const s of [
         "#shiftBoard",

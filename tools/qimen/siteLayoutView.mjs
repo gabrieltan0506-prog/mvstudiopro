@@ -3,7 +3,10 @@ import { boardGrid } from "./electionView.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { stemPairs } from "./combinations.mjs";
 
-function describe(cell) {
+import { names } from "./patternBook.mjs";
+
+// 格名只供核对。寄干配对不代替主格，也不据名称判断可取。
+export function describeLayout(cell) {
   return (
     cell.direction +
     cell.door +
@@ -13,7 +16,16 @@ function describe(cell) {
     cell.star +
     " · " +
     stemPairs(cell)
-      .map(pair => pair[0] + "加" + pair[1])
+      .map(
+        (pair, i) =>
+          (i ? "寄干" : "主格") +
+          pair[0] +
+          "加" +
+          pair[1] +
+          "（" +
+          names[pair][0][0] +
+          "）"
+      )
       .join("、")
   );
 }
@@ -86,7 +98,7 @@ export function showSiteLayout(root, c, steps) {
       Array.from(list.children).forEach((b, j) =>
         b.setAttribute("aria-pressed", String(i === j))
       );
-      detail.innerHTML = `<p>${describe(rest)}</p>${second ? `<p>${describe(second)}</p>` : ""}
+      detail.innerHTML = `<p>${describeLayout(rest)}</p>${second ? `<p>${describeLayout(second)}</p>` : ""}
         ${caution ? `<strong>${caution}</strong>` : ""}
         ${boardGrid(board, rest.n, true)}`;
       if (second)

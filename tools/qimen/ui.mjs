@@ -1099,7 +1099,6 @@ function paint() {
   if (life) $("#sportRole").value = "participant";
   $("#manual").hidden = life;
   if (life) $("#manual").open = false;
-  resetManual(life ? null : time.value, method);
   resetShift(null);
   clearElection();
   $("#election").hidden = true;
@@ -1141,6 +1140,7 @@ function paint() {
     rolesBar.replaceChildren();
     $("#error").textContent = e.message;
   }
+  resetManual(life ? null : time.value, method);
   refreshPatterns();
 }
 const nowBJ = () => new Date(Date.now() + 28800000).toISOString();

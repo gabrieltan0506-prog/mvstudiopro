@@ -1,6 +1,7 @@
 import { manualChart, ring } from "./chart.mjs";
 import { layoutOptions } from "./shift.mjs";
 import { compass } from "../../shared/qimenFace.ts";
+import { describeLayout } from "./siteLayoutView.mjs";
 import { boardGrid } from "./electionView.mjs";
 
 export function plans(start, count, places, withLife = false) {
@@ -48,7 +49,8 @@ export function bindPlan($, pick) {
   root.addEventListener("input", clear);
   $("#planRun").onclick = () => {
     clear();
-    if (!base || root.hidden) return;
+    if (!base || root.hidden || $("#shift").hidden || !$("#manual").open)
+      return;
     try {
       const count = Number($("#planSpan").value);
       const places = Array.from(
@@ -86,7 +88,12 @@ export function bindPlan($, pick) {
               .classList.add("site-life");
           const note = document.createElement("p");
           note.textContent = button.textContent + "。" + o.caution;
-          view.prepend(note);
+          const descriptions = [o.rest, o.second].filter(Boolean).map(cell => {
+            const p = document.createElement("p");
+            p.textContent = describeLayout(cell);
+            return p;
+          });
+          view.prepend(note, ...descriptions);
           const use = document.createElement("button");
           use.type = "button";
           use.textContent = "带入时间与局数，到场复核";
@@ -104,7 +111,10 @@ export function bindPlan($, pick) {
   };
   return c => {
     clear();
-    base = c?.method === "yinpan" && c.purpose === "question" ? c : null;
+    base =
+      !$("#shift").hidden && c?.method === "yinpan" && c.purpose === "question"
+        ? c
+        : null;
     root.hidden = !base;
   };
 }

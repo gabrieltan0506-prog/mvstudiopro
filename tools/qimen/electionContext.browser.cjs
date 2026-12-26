@@ -48,7 +48,12 @@ const A = require("node:assert/strict");
     const invalid = async () => {
       A.ok(await text("#error"));
       A.equal(await p.$("main .grid"), null);
-      for (const selector of ["#election", "#shift", "#useManual"])
+      for (const selector of [
+        "#election",
+        "#shift",
+        "#useManual",
+        "#layoutPlan",
+      ])
         A.ok(await hidden(selector), selector);
       await p.$eval("#electRun", e => e.click());
       for (const selector of [
