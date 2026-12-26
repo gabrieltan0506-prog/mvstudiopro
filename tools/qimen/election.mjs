@@ -193,6 +193,9 @@ function goodPattern(c, target) {
 export function electionEvidence(c) {
   if (c.manual === true) throw Error("择吉不能使用自选局");
   if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
+  // 问事盘、九日续盘与逐时盘都带起问或复核时刻，生时盘不能当择吉盘。
+  if (typeof c.time !== "string" || !c.time.trim())
+    throw Error("择吉需要起问或复核时刻，不能直接用生时盘。");
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
   if (excludedDates.has(c.time?.slice(0, 10)))

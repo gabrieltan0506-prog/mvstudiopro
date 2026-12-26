@@ -1,3 +1,5 @@
+import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import A from "node:assert/strict";
 import { chart, branchPalace } from "./chart.mjs";
 import { electionCalendar, electionEvidence } from "./election.mjs";
@@ -519,3 +521,25 @@ console.log(
     periods.length +
     " 段，自动4项，单独审定1项，含腾蛇分宫、天盘主干庚、伏反吟、五不遇时、小寒、子初、寄干及分项正反例"
 );
+
+// 以同一时刻作对照。四柱相同也不能把生时盘当成择吉依据。
+{
+  const b = buildBaziChart({
+    year: 1999,
+    month: 3,
+    day: 28,
+    hour: 12,
+    minute: 34,
+    gender: "male",
+    trueSolarTime: false,
+    timezoneOffsetMinutes: 480,
+    splitZiHour: true,
+    autoChinaDst: false,
+  });
+  const { pan } = getBirthQimenYears(b, { year: 2026 });
+  const asked = chart("1999-03-28T12:34");
+  A.deepEqual(asked.pillars, pan.pillars);
+  A.ok(electionEvidence(asked).cases.some(v => v.pass));
+  A.throws(() => electionEvidence(pan), /不能直接用生时盘/);
+  A.throws(() => electionEvidence({ ...asked, time: " " }), /起问或复核时刻/);
+}

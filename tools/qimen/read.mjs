@@ -380,6 +380,17 @@ export function consult(
         id: String(index),
         topic: key,
         ...(loveContrast && { loveContrast }),
+        // W09 ¶4546–4571。只标记与原例同为普通面问、日干太阴在离且无四害的本人。
+        ...(key === "rank" &&
+          kind === "self" &&
+          !delegate &&
+          here &&
+          kinship === "ordinary" &&
+          n === 9 &&
+          base.god === "太阴" &&
+          !palaceLabels(n, base, c.chief).length && {
+            rankTaiyinExample: true,
+          }),
         ...(key === "job" && {
           jobSource: delegate
             ? "delegate"

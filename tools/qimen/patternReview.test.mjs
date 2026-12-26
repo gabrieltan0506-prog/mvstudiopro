@@ -43,6 +43,7 @@ for (let i = 0; i < 4320; i++) {
     else A.deepEqual(board, seen);
     for (const { name, ref, why, scope } of rows) {
       A.ok(why && refs.has(name) && ref.startsWith(refs.get(name)));
+      if (scope === "地盘对照") continue;
       if (scope === "异文待核") variants.add(name);
       else hit.add(name);
     }
@@ -114,6 +115,21 @@ A.equal(guest.cells[2].sky, "乙庚");
 A.deepEqual(locatePattern(guest, title("庚格")).marks, []);
 A.deepEqual(locatePattern(guest, title("暗干伏吟")).marks, []);
 A.equal(locatePattern(guest, title("暗干伏吟")).notes.length, 1);
+for (const [time, n, name, side] of [
+  ["2026-01-01T04:00", 9, "六仪击刑", "地盘辛"],
+  ["2026-01-01T14:00", 8, "三奇入墓", "地盘丁"],
+  ["2026-01-02T20:00", 2, "三奇入墓", "地寄乙"],
+  ["2026-01-03T14:00", 2, "六仪击刑", "地寄己"],
+]) {
+  const pan = chart(time);
+  const result = locatePattern(pan, title(name));
+  A.ok(!result.marks.some(([palace]) => palace === n));
+  A.ok(
+    result.notes.some(
+      note => note.startsWith("地盘对照") && note.includes(side)
+    )
+  );
+}
 const dry = chart("2026-01-01T06:00");
 A.equal(dry.cells[6].sky, "乙");
 A.ok(!dry.marks(6, "乙").includes("入墓"));
@@ -155,7 +171,11 @@ for (const sky of pairs)
         "时格",
       ].entries())
         A.equal(has(name), official === "庚" + "乙戊辛庚"[i]);
-      A.equal(has("三奇入墓"), sky.includes("丙") || ground.includes("丙"));
+      A.equal(has("三奇入墓"), sky.includes("丙"));
+      A.equal(
+        has("三奇入墓", "地盘对照"),
+        !sky.includes("丙") && ground.includes("丙")
+      );
       A.equal(has("三奇入墓", "异文待核"), sky.includes("乙"));
       A.equal(
         has("悖格"),

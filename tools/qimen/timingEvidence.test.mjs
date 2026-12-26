@@ -399,3 +399,42 @@ for (const [time, clientEmpty, childEmpty] of [
       );
     }
 }
+
+// W09 ¶4546–4571，问当年，另提次年职权。原例未指明哪次冲，也没有升职回访。
+{
+  const time = "2007-04-01T11:57";
+  const q = { unit: "year", direction: "future", count: 2 };
+  const hit = (t, opts = {}, key = "rank") =>
+    consult(t, key, { ...front, ...opts });
+  const { c, data } = hit(time);
+  A.deepEqual(c.pillars, ["丁亥", "癸卯", "乙丑", "壬午"]);
+  A.deepEqual(
+    [c.cells[9].god, data.timing[0].n, data.timing[1].n],
+    ["太阴", 9, 1]
+  );
+  const [self, ...others] = data.timing;
+  const y = timingWindows(time, self, q);
+  A.deepEqual(
+    y.opposite.map(p => p.pillar),
+    ["戊子", "庚子"]
+  );
+  A.match(y.analysis.join(""), /太阴被冲.*2007.*2008.*未指明/);
+  A.doesNotMatch(JSON.stringify(y.opposite), /提职|升职|权力/);
+  for (const p of others)
+    A.doesNotMatch(timingWindows(time, p, q).analysis.join(""), /太阴被冲/);
+  for (const unit of ["month", "day", "hour"])
+    A.doesNotMatch(
+      timingWindows(time, self, { ...q, unit }).analysis.join(""),
+      /太阴被冲/
+    );
+  for (const [t, opts] of [
+    [time, { relation: "solo" }],
+    [time, { present: false }],
+    ["2033-01-24T16:00", {}],
+    ["2033-01-08T12:00", { target: "daughter", clientSex: "male" }],
+    ["2033-01-04T20:00", {}],
+  ]) {
+    const p = hit(t, opts).data.timing[0];
+    A.doesNotMatch(timingWindows(t, p, q).analysis.join(""), /太阴被冲/);
+  }
+}

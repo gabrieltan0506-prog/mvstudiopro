@@ -106,6 +106,7 @@ export function patternReview(c, n) {
         "，与门迫分判。"
     );
   if (cell.void) here("空亡", hour + "时，本宫落时旬空。");
+  // W15 ¶471–482 的“地盘乾六宫”指方位。地盘干保留小标，不单独点亮本宫。
   const stems = [...sky]
     .map((g, i) => [i ? "天寄" : "天盘", g])
     .concat([...ground].map((g, i) => [i ? "地寄" : "地盘", g]));
@@ -116,8 +117,20 @@ export function patternReview(c, n) {
     const marked = stems
       .filter(([, g]) => group.includes(g) && c.marks(n, g).includes(mark))
       .map(([side, g]) => side + g);
-    if (marked.length)
-      here(name, marked.join("、") + "在" + cell.name + "宫" + mark + "。");
+    if (!marked.length) continue;
+    const skyHit = marked.some(label => label.startsWith("天"));
+    const groundHit = marked.some(label => label.startsWith("地"));
+    hit(
+      skyHit ? "本宫" : "地盘对照",
+      name,
+      marked.join("、") +
+        "在" +
+        cell.name +
+        "宫" +
+        mark +
+        "。" +
+        (groundHit ? "地盘干仅作位置对照，判格只取天盘。" : "")
+    );
   }
   // 同一宫内可以既有丙入墓，又有乙的异文。后者不写入盘面四害。
   if (n === 6 && sky.includes("乙"))
