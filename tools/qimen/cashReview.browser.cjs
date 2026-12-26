@@ -1,0 +1,132 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push("外部请求");
+    });
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (el, value) => {
+          el.value = value;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const text = s => p.$eval(s, n => n.textContent);
+    const fit = async () =>
+      A.deepEqual(
+        await p.$$eval(
+          "body,#cashReview,#cashReview .when-pick,#cashReview .when-period,#ledgerResult,#ledgerRows",
+          nodes =>
+            nodes
+              .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map(n => n.id || n.className || n.tagName)
+        ),
+        []
+      );
+    const date = "#ledgerDate",
+      clock = "#ledgerClock",
+      actual = "#ledgerOutcome",
+      result = "#ledgerResult",
+      add = "#ledgerResult>button",
+      all = "#ledgerRows";
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 950 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#lifeMode");
+      await p.click("#natalExample");
+      await set("#since", "2018");
+      await p.click("#cashReview summary");
+      await set(date, "2020-07-11");
+      await p.select(actual, "gain");
+      A.match(await text(result), /流日.*偏正.*实际盈利。流日财项方向相合/s);
+      await p.click(add);
+      await set(date, "2020-07-01");
+      A.equal(await p.$eval(actual, n => n.value), "unknown");
+      await p.select(actual, "liquidation");
+      A.match(await text(result), /实际爆仓。流日财项没有明确方向/);
+      await p.click(add);
+      A.equal(await p.$eval(add, n => n.disabled), true);
+      await p.select(actual, "loss");
+      A.equal(await text(add), "更新这条记录");
+      await p.click(add);
+      A.doesNotMatch(await text(all), /爆仓/);
+      A.match(await text(all), /实际亏损/);
+      A.equal((await p.$$(all + " .when-period")).length, 2);
+      A.match(await text(all), /07-01.*07-11/s);
+      await p.click(all + " .when-period:last-child button");
+      A.equal(await p.$eval(date, n => n.value), "2020-07-11");
+      A.equal(await p.$eval(actual, n => n.value), "gain");
+      await p.click(all + " .when-period button:last-child");
+      A.doesNotMatch(await text(all), /爆仓/);
+      await set(clock, "22:55");
+      A.match(await text(result), /取次日/);
+      await p.click(result + " details summary");
+      await fit();
+      const btn = result + " .when-period button";
+      const name = await text(btn);
+      await p.click(btn);
+      A.ok((await text("#palaceInfo")).includes(name.split(" · ").at(-1)));
+      await set(clock, "");
+      await set(date, "2020-02-04");
+      A.match(await text(result), /立春.*交界前后/s);
+      await set(clock, "17:03:18");
+      A.match(await text(result), /流年.*己亥/);
+      await set(clock, "17:03:20");
+      A.match(await text(result), /流年.*庚子/);
+      await set(date, "2017-01-01");
+      A.match(await text(result), /调整起始年/);
+      A.equal(await p.$(add), null);
+      await set(date, "");
+      A.equal(await text(result), "");
+      await set("#birthday", "1981-12-24T23:26");
+      A.equal(await text(all), "");
+      await p.click("#cashReview summary");
+      await set(date, "2020-08-09");
+      await p.select(actual, "loss");
+      A.match(await text(result), /流日财项正负并见/);
+      await p.click(add);
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#cashReview")
+        ).screenshot({ path: process.argv[3] + "/cash-" + width + ".png" });
+      await p.click("#zhirun");
+      A.equal(await p.$("#cashReview"), null);
+      await p.click("#chaibu");
+      A.equal(await p.$("#cashReview"), null);
+      await p.click("#yinpan");
+      A.equal(await text(all), "");
+      await p.click("#askMode");
+      A.equal(await p.$("#cashReview"), null);
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "录入、时刻、对照、回查、去重、移除、宫位、切人切法与无外联通过"
+      );
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

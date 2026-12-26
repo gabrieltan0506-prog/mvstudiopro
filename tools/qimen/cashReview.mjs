@@ -1,0 +1,174 @@
+// 与命书共用纯计算函数。实绩只交给 compareOutcome，不参与任何一层的计算。
+import { observe } from "../../server/services/fullReport/engine/indicators.ts";
+import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
+import {
+  computeFourPillars,
+  computeTimeBasis,
+} from "../../shared/bazi/pillars.ts";
+import { formatLocal } from "../../shared/bazi/solarTerms.ts";
+import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
+import { chart as question, branchPalace } from "./chart.mjs";
+
+const pillar = p => p.stem + p.branch;
+const supported = s =>
+  s.luck &&
+  !s.approximate &&
+  !s.monthAsLuck &&
+  s.from &&
+  s.to &&
+  ["stem", "branch"].includes(s.half);
+export function canReview(pan, years) {
+  return (
+    pan.method === "yinpan" &&
+    !pan.manual &&
+    years.some(y => y.segments.some(supported))
+  );
+}
+function moneyLayer(label, value, o) {
+  const hits = o.hits.filter(h => h.area === "money");
+  const signs = new Set(hits.map(h => h.sign));
+  return {
+    label,
+    value,
+    capacity: o.hits.filter(h => h.area === "capacity").map(h => h.text),
+    level: o.vector.money,
+    opposed: signs.has(-1) && signs.has(1),
+    hits,
+  };
+}
+
+// 总则第 11、12、20、51、140 条。依命书的年运上下文复查流月，流日只对原局。
+export function reviewCash(b, pan, years, date, time = "") {
+  if (!canReview(pan, years)) throw Error("请先选用有明确大运分段的阴盘生时盘");
+  if (typeof date !== "string" || typeof time !== "string")
+    throw Error("请核对日期与时间");
+  const stamp = date + "T" + (time || "12:00");
+  // 复用问事历法的完整日期校验，阴盘只借日柱，不以这个时刻的盘代替生时盘。
+  const q = question(stamp);
+  const [year, month, day, hour, minute, second = 0] = stamp
+    .split(/[-T:]/)
+    .map(Number);
+  const basis = computeTimeBasis({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    second,
+    timezoneOffsetMinutes: 480,
+    trueSolar: false,
+  });
+  const { ganzhiYear, pillars, prevJie, nextJie } = computeFourPillars(
+    basis,
+    true
+  );
+  const y = years.find(v => v.year === ganzhiYear);
+  if (!y) throw Error("记录不在所列流年内，请调整起始年");
+  if (basis.utcMs < b.timeBasis.utcMs) throw Error("记录早于出生时刻");
+  if (
+    y.annual !== pillar(pillars.year) ||
+    q.pillars[1] !== pillar(pillars.month)
+  )
+    throw Error("年柱或月柱不一致，请核对出生资料");
+  // 立春按实际交节毫秒划年，不能用格式化后的年首、年末秒数截掉边界。
+  const local = formatLocal(basis.utcMs, 480);
+  const s = y.segments.find(
+    (v, i, a) => (!i || v.from <= local) && (i === a.length - 1 || v.to > local)
+  );
+  if (!s || !supported(s))
+    throw Error("本段尚未交运或当令字未确定，暂不核对收支");
+  const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
+  const base = observe(natal, "annual", y.annual);
+  const active = s.luck[s.half];
+  const luck = observe(natal, "luck", s.luck.ganzhi, [base.external], active);
+  const annual = observe(natal, "annual", y.annual, [luck.external]);
+  const monthly = observe(
+    natal,
+    "monthFlow",
+    pillar(pillars.month),
+    [base.external],
+    undefined,
+    luck.external
+  );
+  const daily = observe(natal, "daily", pillar(pillars.day));
+  const layers = [
+    moneyLayer(
+      s.earlyEntry ? "提前进气" : "大运",
+      s.luck.ganzhi + " · 看" + active,
+      luck
+    ),
+    moneyLayer("流年", y.annual, annual),
+    moneyLayer("流月", pillar(pillars.month), monthly),
+    moneyLayer("流日", pillar(pillars.day), daily),
+  ];
+  const { capital, sales } = capitalAndSales(pan);
+  const groups = [];
+  for (const [label, value] of [
+    ["年", y.annual],
+    ["月", pillar(pillars.month)],
+    ["日", q.pillars[2]],
+  ]) {
+    const branch = value[1],
+      n = branchPalace(branch);
+    let g = groups.find(v => v.n === n);
+    if (!g) {
+      g = {
+        n,
+        labels: [],
+        capital: branchMatch(n, capital.n),
+        sales: branchMatch(n, sales.n),
+      };
+      groups.push(g);
+    }
+    g.labels.push(label + branch);
+  }
+  const changes = [prevJie, nextJie]
+    .filter(v => v.beijingTime.startsWith(date))
+    .map(
+      v =>
+        v.name +
+        " " +
+        formatLocal(Math.ceil(v.utcMs / 1000) * 1000, 480).slice(11) +
+        " 起按新月柱"
+    );
+  for (const part of y.segments.slice(1))
+    if (part.from?.startsWith(date))
+      changes.push(part.from.slice(11) + " 起换运段");
+  return {
+    date,
+    time,
+    layers,
+    changes,
+    groups,
+    capital: capital.n,
+    sales: sales.n,
+    qDay: q.pillars[2],
+  };
+}
+export const outcomes = {
+  unknown: "未记录",
+  gain: "盈利",
+  loss: "亏损",
+  liquidation: "爆仓",
+  even: "持平",
+};
+export function compareOutcome(daily, actual) {
+  if (!Object.hasOwn(outcomes, actual)) throw Error("请核对实际结果");
+  if (actual === "unknown") return "";
+  const sign = actual === "gain" ? 1 : actual === "even" ? 0 : -1;
+  const reason = daily.opposed
+    ? "正负并见"
+    : daily.level === 0
+      ? "没有明确方向"
+      : daily.level === sign
+        ? "方向相合"
+        : "方向不符";
+  return (
+    "实际" +
+    outcomes[actual] +
+    "。流日财项" +
+    reason +
+    "。" +
+    (actual === "liquidation" ? "财项不判断爆仓或损失幅度。" : "")
+  );
+}

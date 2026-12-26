@@ -1,0 +1,196 @@
+import {
+  canReview,
+  compareOutcome,
+  outcomes,
+  reviewCash,
+} from "./cashReview.mjs";
+import { formatLocal } from "../../shared/bazi/solarTerms.ts";
+
+// 命书财项的固定关系词，保留干支与判向。不能把中性穿害再判为负项。
+const chars = {
+  運: "运",
+  時: "时",
+  財: "财",
+  與: "与",
+  沖: "冲",
+  帶: "带",
+  見: "见",
+  會: "会",
+  擋: "挡",
+  響: "响",
+  較: "较",
+  輕: "轻",
+  牽: "牵",
+  爭: "争",
+  當: "当",
+  為: "为",
+  動: "动",
+  護: "护",
+};
+const simplified = s => Array.from(s, x => chars[x] ?? x).join("");
+const levelText = x =>
+  x.opposed ? "正负并见" : x.level > 0 ? "偏正" : x.level < 0 ? "偏负" : "中性";
+export function bindCashReview(root, b, pan, years, show) {
+  if (!canReview(pan, years)) return;
+  const box = document.createElement("details");
+  box.id = "cashReview";
+  box.innerHTML =
+    '<summary>收支复盘 · 按实际日期核对</summary><p>核对所列五年内已发生的事。未填时间按北京时间中午对读。实绩只作对照，不改变判读。</p><div class="when-pick"><label>公历日期<input id="ledgerDate" type="date"></label><label>时间（选填）<input id="ledgerClock" type="time" step="1"></label><label>实际结果<select id="ledgerOutcome"></select></label></div><div id="ledgerResult" aria-live="polite"></div><div id="ledgerRows"></div><small>仅在本页暂存。更改出生资料、起始年或排法，切回问事或刷新后清除。</small>';
+  root.querySelector("article .lead").after(box);
+  const get = id => box.querySelector("#ledger" + id);
+  const date = get("Date"),
+    clock = get("Clock"),
+    outcome = get("Outcome"),
+    result = get("Result"),
+    list = get("Rows");
+  date.max = formatLocal(Date.now(), 480).slice(0, 10);
+  for (const [value, label] of Object.entries(outcomes))
+    outcome.add(new Option(label, value));
+  const entries = new Map();
+  const recordKey = r =>
+    r.date + " " + r.time.replace(/^(\d\d:\d\d):00$/, "$1");
+  let selected = false;
+  const put = (parent, tag, s) => {
+    const el = document.createElement(tag);
+    el.textContent = s;
+    parent.append(el);
+    return el;
+  };
+  const button = (parent, s, action) => {
+    const el = put(parent, "button", s);
+    el.type = "button";
+    el.onclick = action;
+    return el;
+  };
+  function renderList() {
+    list.replaceChildren();
+    if (!entries.size) return;
+    put(list, "h4", "已对照记录");
+    for (const key of [...entries.keys()].sort()) {
+      const { record, actual } = entries.get(key);
+      const daily = record.layers.at(-1);
+      const row = put(list, "div", "");
+      row.className = "when-period";
+      button(row, record.date + " " + (record.time || "时间未填"), () => {
+        date.value = record.date;
+        clock.value = record.time;
+        outcome.value = actual;
+        render();
+      });
+      put(
+        row,
+        "span",
+        daily.value + "日 · " + levelText(daily) + " ／ 实际" + outcomes[actual]
+      );
+      button(row, "移除", () => {
+        entries.delete(key);
+        renderList();
+        render();
+      });
+    }
+  }
+  function render() {
+    if (selected) {
+      show(pan.locate(pan.pillars[2][0]));
+      selected = false;
+    }
+    result.replaceChildren();
+    if (!date.value) return;
+    try {
+      if (clock.validity.badInput) throw Error("请填完整的时间或留空");
+      const now = formatLocal(Date.now(), 480);
+      if (date.value > now.slice(0, 10) || date.value + " " + clock.value > now)
+        throw Error("请选择已发生的记录");
+      const record = reviewCash(b, pan, years, date.value, clock.value);
+      const { layers, groups, changes, qDay } = record;
+      const daily = layers.at(-1);
+      const actual = outcome.value;
+      put(
+        result,
+        "h4",
+        date.value + " · " + (clock.value || "正午参照") + " · 北京时间"
+      );
+      if (changes.length)
+        put(
+          result,
+          "p",
+          changes.join("。") +
+            "。" +
+            (!clock.value ? "时间未知，交界前后请分开核对。" : "")
+        );
+      if (daily.value !== qDay)
+        put(
+          result,
+          "p",
+          "阴盘从 22:55 起取次日" + qDay + "，八字仍取当日" + daily.value + "。"
+        );
+      for (const l of layers) {
+        const row = put(result, "div", "");
+        row.className = "when-period cash-layer";
+        put(row, "b", l.label + "　" + l.value + " · " + levelText(l));
+        put(
+          row,
+          "span",
+          l.hits.map(h => simplified(h.text)).join("、") || "无直接财项"
+        );
+      }
+      if (actual !== "unknown")
+        put(result, "p", compareOutcome(daily, actual)).className = "act";
+      const support = layers.filter(l => l.capacity.length);
+      if (support.length) {
+        const detail = put(result, "details", "");
+        put(detail, "summary", "另看承载与根气");
+        for (const l of support)
+          put(
+            detail,
+            "p",
+            l.label + " · " + l.capacity.map(simplified).join("、")
+          );
+        put(detail, "small", "这里保留命书的承载线索，不拿它补算财项。");
+      }
+      put(result, "h4", "生时原盘 · 年月日支落宫");
+      for (const g of groups) {
+        const c = pan.cells[g.n];
+        const paired = [
+          g.capital && "与资金宫" + g.capital,
+          g.sales && "与生门" + g.sales,
+        ].filter(Boolean);
+        const row = put(result, "div", "");
+        row.className = "when-period";
+        button(row, g.labels.join("、") + " · " + c.name + "宫", () => {
+          show(g.n);
+          selected = true;
+        }).setAttribute("aria-controls", "palaceInfo");
+        put(row, "span", c.god + " · 天" + c.star + " · " + c.door + "门");
+        if (paired.length) put(row, "span", paired.join("，"));
+      }
+      put(
+        result,
+        "small",
+        "按原局分层，正负不相加。落在同一宫只列一次。对照日支仅看位置，不能据此判断盈亏。"
+      );
+      if (actual !== "unknown") {
+        const key = recordKey(record);
+        const previous = entries.get(key);
+        const same = previous?.actual === actual;
+        const action = button(
+          result,
+          same ? "已加入本页对照" : previous ? "更新这条记录" : "加入本页对照",
+          () => {
+            entries.set(key, { record, actual });
+            renderList();
+            action.textContent = "已加入本页对照";
+            action.disabled = true;
+          }
+        );
+        action.disabled = same;
+      }
+    } catch (e) {
+      result.textContent = e.message;
+    }
+  }
+  box.oninput = e => {
+    if (e.target !== outcome) outcome.value = "unknown";
+    render();
+  };
+}

@@ -1,0 +1,120 @@
+import A from "node:assert/strict";
+import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
+import {
+  getSolarTermsOfYear,
+  formatLocal,
+} from "../../shared/bazi/solarTerms.ts";
+import { manualChart } from "./chart.mjs";
+import { canReview, reviewCash, compareOutcome } from "./cashReview.mjs";
+import { observe } from "../../server/services/fullReport/engine/indicators.ts";
+import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
+
+const b = buildBaziChart({
+  year: 1980,
+  month: 12,
+  day: 24,
+  hour: 23,
+  minute: 26,
+  gender: "male",
+  trueSolarTime: false,
+});
+const query = { fromYear: 2018, toYear: 2022 };
+const { pan, years } = getBirthQimenYears(b, query);
+const read = (date, t) => reviewCash(b, pan, years, date, t);
+const before = JSON.stringify({ pan, years });
+A.equal(canReview(pan, years), true);
+for (const method of ["zhirun", "chaibu"]) {
+  const r = getBirthQimenYears(b, query, method);
+  A.equal(canReview(r.pan, r.years), false);
+  A.throws(() => reviewCash(b, r.pan, r.years, "2018-05-01"));
+}
+A.equal(canReview(manualChart("2018-08-23T12:00", 6), years), false);
+const young = getBirthQimenYears(b, { fromYear: 1981, toYear: 1981 });
+A.throws(() => reviewCash(b, young.pan, young.years, "1981-08-23"));
+for (const [date, time] of [
+  ["2018-01-01"],
+  ["2023-02-08"],
+  ["2019-02-29"],
+  ["2020-02-29", "25:00"],
+  ["2020-02-29", "12:60"],
+  ["2020-02-29", null],
+])
+  A.throws(() => read(date, time));
+const at = ms => {
+  const [d, t] = formatLocal(ms, 480).split(" ");
+  return read(d, t);
+};
+for (const term of getSolarTermsOfYear(2020).filter(t => t.isJie)) {
+  const after = Math.ceil(term.utcMs / 1000) * 1000;
+  const l = at(after - 1000),
+    r = at(after);
+  A.notEqual(l.layers[2].value, r.layers[2].value);
+  A.equal(l.layers[1].value !== r.layers[1].value, term.name === "立春");
+  A.ok(r.changes.some(s => s.startsWith(term.name)));
+}
+A.match(read("2019-11-28", "19:25:59").layers[0].value, /看壬/);
+A.match(read("2019-11-28", "19:26").layers[0].value, /看辰/);
+const last = read("2020-02-29", "22:54:59"),
+  next = read("2020-02-29", "22:55");
+A.deepEqual(last.layers, next.layers);
+A.equal(last.qDay, last.layers[3].value);
+A.notEqual(last.qDay, next.qDay);
+A.equal(next.qDay, read("2020-03-01").layers[3].value);
+const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
+const flags = new Set();
+for (let i = 0; i < 366; i++) {
+  const date = new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10);
+  const r = read(date),
+    day = r.layers[3];
+  const expected = observe(natal, "daily", day.value);
+  A.deepEqual(
+    day.hits,
+    expected.hits.filter(h => h.area === "money")
+  );
+  A.equal(day.level, expected.vector.money);
+  A.equal(new Set(r.groups.map(g => g.n)).size, r.groups.length);
+  A.equal(r.groups.flatMap(g => g.labels).length, 3);
+  const raw = JSON.stringify(r);
+  for (const actual of ["gain", "loss", "liquidation", "even", "unknown"]) {
+    const text = compareOutcome(day, actual);
+    if (actual === "unknown") A.equal(text, "");
+    if (actual === "liquidation") A.match(text, /不判断爆仓/);
+  }
+  A.equal(JSON.stringify(r), raw);
+  flags.add(day.level);
+  if (day.opposed) flags.add("both");
+  if (r.groups.length < 3) flags.add("repeat");
+}
+A.equal(JSON.stringify({ pan, years }), before);
+// 原例全年未出现单独负项，用另盘同时覆盖负项与正负抵消。
+const second = buildBaziChart({
+  year: 1981,
+  month: 12,
+  day: 24,
+  hour: 23,
+  minute: 26,
+  gender: "male",
+  trueSolarTime: false,
+});
+const other = getBirthQimenYears(second, query);
+for (const [date, key] of [
+  ["2020-07-01", -1],
+  ["2020-08-09", "both"],
+]) {
+  const day = reviewCash(second, other.pan, other.years, date).layers.at(-1);
+  const k = day.opposed ? "both" : day.level;
+  A.equal(k, key);
+  flags.add(k);
+}
+for (const level of [-1, 0, 1, "repeat", "both"])
+  A.ok(flags.has(level), String(level));
+A.match(compareOutcome({ level: 0, opposed: true }, "loss"), /正负并见/);
+A.match(compareOutcome({ level: -1 }, "gain"), /方向不符/);
+A.match(compareOutcome({ level: 0 }, "gain"), /没有明确方向/);
+A.match(compareOutcome({ level: 1 }, "gain"), /方向相合/);
+A.throws(() => compareOutcome({ level: 0 }, "bad"));
+console.log(
+  "逐日财项366天、交节12组、换运换日、实绩分离、童限与他法隔离通过",
+  flags
+);
