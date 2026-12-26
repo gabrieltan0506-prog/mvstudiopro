@@ -261,3 +261,63 @@ for (const q of [
 ])
   A.throws(() => studyTransition(q, {}), /原盘/);
 console.log("199个立春年、换宫前后整秒、原宫固定与历法边界通过");
+
+import { studyFamilyReview, studyPalaceLine } from "./studyYear.mjs";
+const askStudy = (time, opts = {}) =>
+  consult(time, "study", {
+    readerSex: "male",
+    target: "son",
+    present: true,
+    targetPresent: false,
+    clientSex: "female",
+    ...opts,
+  });
+for (const clock of ["16:55", "18:54"]) {
+  const r = askStudy("2007-03-20T" + clock);
+  const family = studyFamilyReview(r);
+  A.deepEqual([family.child, family.parent, family.link], [3, 2, "我克"]);
+  A.deepEqual(
+    family.recent.map(v => [v.year, v.pillar, v.n]),
+    [
+      [2006, "丙戌", 6],
+      [2007, "丁亥", 6],
+    ]
+  );
+  A.match(
+    studyPalaceLine(r.c, 6),
+    /太阴、天芮、死门.*辛丁加丙.*临马星.*丙入墓/
+  );
+  A.match(studyPalaceLine(r.c, 3), /玄武、天蓬、休门.*庚加壬/);
+  A.match(studyPalaceLine(r.c, 7), /腾蛇、天英、景门.*己加乙/);
+  A.match(studyPalaceLine(r.c, 2), /值符、天辅、杜门.*癸加辛丁/);
+  A.match(family.text, /孩子宫克来问者宫.*门迫/);
+  r.data.studyYears.at(-2).n = 3;
+  A.throws(() => studyFamilyReview(r));
+}
+for (const opts of [
+  { present: false },
+  { target: "self", studyMode: "exam" },
+  { method: "chaibu" },
+  { method: "zhirun" },
+])
+  A.equal(studyFamilyReview(askStudy("2007-03-20T16:55", opts)), null);
+let familySame = 0;
+for (let i = 0; i < 120; i++) {
+  const t = new Date(Date.UTC(2008, 1, 1, i * 2)).toISOString().slice(0, 16);
+  const r = askStudy(t),
+    v = studyFamilyReview(r);
+  A.equal(
+    v.recent[1].year,
+    Date.parse(t + "+08:00") < lichunOfYear(2008) ? 2007 : 2008
+  );
+  if (v.child === v.parent) {
+    familySame++;
+    A.match(v.text, /同宫，不能以宫位分辨双方/);
+  }
+}
+A.ok(familySame);
+console.log("原例酉时首末、120盘跨立春，亲子同宫", familySame);
+
+A.throws(() =>
+  checkStudyYear({ ...pan, purpose: "birth" }, { lichunYear: 2006 })
+);

@@ -6,7 +6,13 @@ import { branchPalace, relation } from "./chart.mjs";
 
 // W09 ¶1523、5240、5367。年支回看问事原宫。仅知干支时，不从相近年份猜轮次。
 export function checkStudyYear(c, input) {
-  if (c?.method !== "yinpan" || c.manual || !c.time || !c.cells)
+  if (
+    c?.purpose !== "question" ||
+    c.method !== "yinpan" ||
+    c.manual ||
+    !c.time ||
+    !c.cells
+  )
     throw Error("请先核对问事原盘");
   if (!input || typeof input !== "object" || Object.keys(input).length !== 1)
     throw Error("请单独指定干支年或立春年");
@@ -218,4 +224,85 @@ export function classTeacher(c, student) {
     (cell.star === "辅" ? "年干与天辅同宫，只取一处。" : "") +
     "可核对老师反馈和自己的理解有无出入。";
   return { n, stem, text };
+}
+
+// W09 ¶5367、5377–5383。历年回顾以已经走完的立春年为限。
+// “去年和今年”另核，不把当年并入前四年，不用亲子关系倒推年份。
+export function studyFamilyReview({ c, roles, data, positions }) {
+  if (
+    !data?.studyYears ||
+    !["son", "daughter"].includes(data.target) ||
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    !c.time ||
+    !roles?.present ||
+    roles.client?.pillar !== "日干"
+  )
+    return null;
+  const child = positions[0],
+    parent = roles.client;
+  if (
+    child.n !== roles.focus.n ||
+    child.stem !== roles.focus.stem ||
+    child.n !== c.locate(child.stem) ||
+    parent.stem !== c.pillars[2][0] ||
+    parent.n !== c.locate(parent.stem)
+  )
+    throw Error("请重新核对来问者与孩子原宫");
+  const a = c.cells[child.n],
+    b = c.cells[parent.n];
+  const student = "孩子" + child.stem + "在" + a.name + "宫" + a.phase,
+    client = "来问者" + parent.stem + "在" + b.name + "宫" + b.phase;
+  const link = relation(child.n, parent.n);
+  const label = {
+    同宫: "两人同宫，不能以宫位分辨双方",
+    比和: "两宫比和",
+    我克: "孩子宫克来问者宫",
+    克我: "来问者宫克孩子宫",
+    生我: "来问者宫生孩子宫",
+    我生: "孩子宫生来问者宫",
+  }[link];
+  const recent = data.studyYears.filter(v => v.offset === -1 || v.offset === 0);
+  const current = studyTransition(c, child)?.current;
+  if (!current || recent.length !== 2) return null;
+  for (const v of recent) {
+    const check = checkStudyYear(c, { lichunYear: current.year + v.offset });
+    if (v.n !== check.n || v.year !== check.year || v.pillar !== check.pillar)
+      throw Error("请重新核对年支和学业原盘");
+  }
+  const marks = [...new Set([child.n, parent.n])].flatMap(n =>
+    palaceLabels(n, c.cells[n], c.chief).map(m => c.cells[n].name + "宫" + m)
+  );
+  return {
+    recent,
+    child: child.n,
+    parent: parent.n,
+    link,
+    text:
+      student +
+      "，" +
+      client +
+      "。" +
+      label +
+      "。" +
+      (marks.length ? marks.join("、") + "，不以吉论。" : "") +
+      (link === "我克"
+        ? "可回顾亲子意见不合时，谁在决定学习安排。"
+        : "请对照双方实际讨论过的学习安排。"),
+  };
+}
+
+export function studyPalaceLine(c, n) {
+  const x = c.cells[n];
+  const limits = palaceLabels(n, x, c.chief);
+  return [
+    x.name + "宫",
+    x.god + "、天" + x.star + "、" + x.door + "门",
+    x.sky + "加" + x.ground,
+    x.horse ? "临马星" : "",
+    limits.length ? limits.join("、") + "，不以吉论" : "未见四害",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -121,3 +121,11 @@ A.throws(() => timingWindows("2026-03-15T17:31", point, options), /本次阴盘/
 console.log(
   "可见座位八方、四种尺度双向冲填、空亡原宫与代问遥测自占他法隔离通过"
 );
+
+A.equal(
+  directionTiming(
+    { ...chart(time), purpose: "birth" },
+    { present: true, seat: "前" }
+  ),
+  null
+);

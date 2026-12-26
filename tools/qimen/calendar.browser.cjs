@@ -270,6 +270,20 @@ const { pathToFileURL } = require("node:url");
         /坤二.*门迫.*兑七.*门迫.*乾六.*丙入墓/s
       );
       A.doesNotMatch(await text("#studyHistory"), /2007|2008/);
+      await p.click('#studyHistory [data-year="2004"]');
+      A.match(await text("#studyResult"), /甲申年/);
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "2");
+      await p.click("#studyFamily summary");
+      A.equal((await p.$$("#studyFamily [data-slot]")).length, 9);
+      A.match(
+        await text("#studyFamily"),
+        /孩子宫克来问者宫.*2006 丙戌、2007 丁亥.*乾六宫.*天芮、死门.*临马星.*丙入墓/s
+      );
+      await p.click('#studyFamily [data-year="2007"]');
+      A.match(await text("#studyResult"), /丁亥年/);
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "6");
+      await fit();
+      await p.click("#studyFamily summary");
       await p.click('[data-review="7"]');
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "7");
       await fit();

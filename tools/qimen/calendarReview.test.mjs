@@ -203,6 +203,7 @@ for (const [t, n] of [
 for (const other of [
   manualChart(date, 7),
   { ...r.c, time: undefined },
+  { ...r.c, purpose: "birth" },
   chart(date, "chaibu"),
   chart(date, "zhirun"),
 ]) {

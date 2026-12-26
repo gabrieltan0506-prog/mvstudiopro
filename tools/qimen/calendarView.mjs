@@ -8,6 +8,8 @@ import {
   studyYearContext,
   studyReading,
   studyTransition,
+  studyFamilyReview,
+  studyPalaceLine,
 } from "./studyYear.mjs";
 import { bindSeatCases } from "./seatCases.mjs";
 import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
@@ -263,6 +265,19 @@ export function bindCalendarReview(r, root, text, show) {
       '<div id="studyResult" aria-live="polite"></div>' +
       "<small>可核对转学、学习节奏和考试记录，不由年支推断录取日期或分数。W09 ¶1523、5240、5297–5300、5367、5382。</small>";
     // W09 ¶5367 的四年回顾只使用已经走完的立春年。
+    function historyButton(v) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.year = String(v.year);
+      button.setAttribute("aria-controls", "studyResult palaceInfo");
+      button.textContent = "核对 " + v.year + " " + v.pillar;
+      button.onclick = () => {
+        if (!box.isConnected) return;
+        chooseYear(v.year);
+        result.querySelector(".review-row")?.click();
+      };
+      return button;
+    }
     const past = data.studyYears.filter(r => r.offset < 0);
     if (past.length >= 2) {
       const groups = studySpans(past);
@@ -284,17 +299,16 @@ export function bindCalendarReview(r, root, text, show) {
       const marks = [[child.n, learner]];
       for (const group of groups) {
         const { n, rows } = group;
-        const spot = studyYearContext(c, child, rows[0]).annual;
+
         marks.push([n, rows.map(v => v.pillar[1]).join("、")]);
         const line = document.createElement("p");
         line.textContent =
           rows.map(v => v.year + " " + v.pillar).join("、") +
           " · " +
-          spot.name +
-          "宫" +
-          (spot.marks.length ? "见" + spot.marks.join("、") : "未见四害") +
+          studyPalaceLine(c, n) +
           "。";
         lines.append(line);
+        for (const v of rows) lines.append(historyButton(v));
       }
       const note = document.createElement("small");
       note.textContent =
@@ -306,6 +320,38 @@ export function bindCalendarReview(r, root, text, show) {
         note
       );
       box.append(history);
+    }
+    const family = studyFamilyReview(r);
+    if (family) {
+      const check = document.createElement("details");
+      check.id = "studyFamily";
+      const summary = document.createElement("summary");
+      summary.textContent = "亲子与学业 · 上一立春年和当年";
+      const note = document.createElement("p");
+      note.textContent = family.text;
+      const groups = studySpans(family.recent);
+      check.append(
+        summary,
+        reviewBoard(c, "亲子原宫与近两年", [
+          [family.child, "孩子"],
+          [family.parent, "来问者"],
+          ...groups.map(g => [g.n, g.rows.map(v => v.pillar[1]).join("、")]),
+        ]),
+        note
+      );
+      for (const group of groups) {
+        const line = document.createElement("p");
+        line.textContent =
+          group.rows.map(v => v.year + " " + v.pillar).join("、") +
+          " · " +
+          studyPalaceLine(c, group.n);
+        check.append(line, ...group.rows.map(historyButton));
+      }
+      const source = document.createElement("p");
+      source.textContent =
+        "此处含问事当年，与上方回顾有重叠。年支同宫只看一次。王氏原例按未申酉戌回顾四年，另以戌亥看近两年。家长回述了学习分心的情况，未给出考试成绩或录取时间（W09 ¶5367–5383）。";
+      check.append(source);
+      box.append(check);
     }
     const mode = box.querySelector("#studyModePick"),
       result = box.querySelector("#studyResult");

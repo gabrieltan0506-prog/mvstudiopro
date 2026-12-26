@@ -7,7 +7,8 @@ export function directionTiming(
   { present, relation = "ordinary", target = "self", seat } = {}
 ) {
   if (
-    c?.method !== "yinpan" ||
+    c?.purpose !== "question" ||
+    c.method !== "yinpan" ||
     c.manual ||
     !c.time ||
     present !== true ||
@@ -30,7 +31,8 @@ export function directionTiming(
 export function directionAnalysis(c, point, unit) {
   const label = { year: "流年", month: "节月", day: "日", hour: "时辰" };
   if (
-    c?.method !== "yinpan" ||
+    c?.purpose !== "question" ||
+    c.method !== "yinpan" ||
     c.manual ||
     !c.time ||
     point?.topic !== "space" ||
