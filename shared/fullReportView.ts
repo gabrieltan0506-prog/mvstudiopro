@@ -200,6 +200,17 @@ export type ReportReminder = Range & {
   title: string;
   detail: string;
 };
+// 只比较同一份签发记录的两个盘。旧档缺盘时不推算。
+export function birthPillarDifferences(
+  cards: readonly { pillar: string }[] | undefined,
+  pillars: readonly string[] | undefined
+) {
+  if (cards?.length !== 4 || pillars?.length !== 4) return [];
+  return ["年柱", "月柱", "日柱", "时柱"].flatMap((name, i) =>
+    cards[i].pillar === pillars[i] ? [] : [{ name, index: i }]
+  );
+}
+
 export type ViewAnalysis = {
   cards: {
     name: string;

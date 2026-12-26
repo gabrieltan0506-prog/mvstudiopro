@@ -402,6 +402,7 @@ export function consult(
         }),
         kind,
         stem,
+        ...(points.some(([, p]) => p.n + n === 10) && { opposed: true }),
         shared: points.filter(([, p]) => p.n === n).length > 1,
         role,
         n,

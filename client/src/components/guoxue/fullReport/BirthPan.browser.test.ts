@@ -101,11 +101,21 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       const view = issue(method);
       await mount(view, width);
       const yin = method === "yinpan";
+      const compare = ".rr-birth-pan [data-pillar-difference]";
+      const readDifference = () =>
+        page.$$eval(compare, nodes => nodes.map(n => n.textContent));
+      const expected = yin
+        ? [
+            "日柱、时柱不同，以下按奇门分项核对。八字日柱己亥、时柱乙亥，奇门日柱庚子、时柱丙子。",
+          ]
+        : [];
+      expect(await readDifference()).toEqual(expected);
       const rows = view.years.find(y => y.year === 2027)!.birthReading!.rows;
       expect(rows.map(r => r.start)).toEqual(["2027-02-04", "2027-11-24"]);
       await page.select(".rr-birth-pan select", "2027");
       const controls = ".rr-pan-row button";
       await page.waitForSelector(controls, { timeout: 3000 });
+      expect(await readDifference()).toEqual(expected);
       for (const i of [0, 1, 0]) {
         const row = rows[i];
         await (await page.$$(controls))[i].click();
@@ -162,6 +172,7 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           for (const r of y.birthReading!.rows) delete r.palaces;
         }
         await mount(view, 390);
+        expect(await readDifference()).toEqual([]);
         expect(await page.$(".rr-nine")).toBeNull();
         expect(
           await page.$eval(".rr-birth-pan", el => el.textContent)

@@ -294,6 +294,15 @@ const { launch } = require("puppeteer"),
           await fit();
         }
       }
+      A.deepEqual(
+        await p.$$eval("#electTopic option", ns => ns.map(n => n.textContent)),
+        [
+          "人生指引 · 吉日吉时",
+          "工作、休闲、贵人缘与姻缘",
+          "开店营业",
+          "经营与出资核对",
+        ]
+      );
       // 7月29日卯时目标临蛇，8月4日酉时正东木克生门土，均不取。8月12日未时他宫临蛇不妨碍取正西。
       await p.select("#electTopic", "work");
       await set("#time", "2026-07-29T04:55");
@@ -493,6 +502,13 @@ const { launch } = require("puppeteer"),
       ]) {
         await p.select("#electTopic", topic);
         await run();
+        A.equal(await t("#electTopic option:checked"), label);
+        if (topic === "business")
+          A.match(await t("#electScope"), /不选收款或实际到账时间/);
+        A.doesNotMatch(
+          await t("#electMatches"),
+          /签约|项目启动|收款|到账|开业/
+        );
         const title = await p.title();
         // 打印预览取消后也须恢复原标题、撤掉印版，下一张不能沿用上一册。
         const [single, book] = await p.evaluate(() => {

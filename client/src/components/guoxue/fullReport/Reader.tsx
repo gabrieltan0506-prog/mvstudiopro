@@ -751,6 +751,7 @@ function Reading({
         (annual || section === "chart" ? (
           <BirthPan
             key={y.year}
+            cards={view.analysis.cards}
             years={view.years}
             year={y}
             date={date}

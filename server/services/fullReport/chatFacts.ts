@@ -1,5 +1,8 @@
 import { yinPractice } from "../../../shared/qimenPractice";
-import { phaseLabel } from "../../../shared/fullReportView";
+import {
+  birthPillarDifferences,
+  phaseLabel,
+} from "../../../shared/fullReportView";
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
 import { relationshipAdvice } from "./engine/relationshipAdvice";
@@ -615,14 +618,10 @@ export function factsFor(
     for (const y of d.years) {
       if (!y.birthReading || (year && year.year !== y.year)) continue;
       // 只说明哪些柱不同，不把两盘原柱或生时资料带入问答。
-      const cards = d.analysis?.cards;
-      const pillars = y.birthReading.grid?.pillars;
-      const different =
-        cards?.length === 4 && pillars?.length === 4
-          ? ["年柱", "月柱", "日柱", "时柱"].filter(
-              (_, i) => cards[i].pillar !== pillars[i]
-            )
-          : [];
+      const different = birthPillarDifferences(
+        d.analysis?.cards,
+        y.birthReading.grid?.pillars
+      ).map(difference => difference.name);
       const boundary = different.length
         ? "奇门与八字的" +
           different.join("、") +

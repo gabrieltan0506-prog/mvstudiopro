@@ -438,3 +438,56 @@ for (const [time, clientEmpty, childEmpty] of [
     A.doesNotMatch(timingWindows(t, p, q).analysis.join(""), /太阴被冲/);
   }
 }
+
+// 同盘两原宫相对，一边的填与另一边的冲是同一段，角色与回查位置仍分开。
+for (const [time, key, a, b] of [
+  ["2007-04-01T11:57", "rank", "self", "post"],
+  ["2035-01-01T18:00", "rank", "post", "peer"],
+  ["2035-01-01T16:00", "love", "self", "partner"],
+]) {
+  const pts = consult(time, key, front).data.timing;
+  const [first, second] = [a, b].map(k => pts.find(p => p.kind === k));
+  A.equal(first.n + second.n, 10);
+  for (const unit of ["year", "month", "day", "hour"]) {
+    const q = { unit, direction: "future", count: 2 };
+    const [r, s] = [first, second].map(p => timingWindows(time, p, q));
+    const spans = rows => rows.map(z => [z.start, z.endExclusive, z.current]);
+    A.deepEqual(spans(r.fill), spans(s.opposite));
+    A.deepEqual(spans(r.opposite), spans(s.fill));
+    for (const z of [r, s]) A.match(z.analysis.join(""), /对宫另有.*同一时段/);
+  }
+}
+{
+  const t = "2005-11-18T09:10";
+  for (const p of consult(t, "love", front).data.timing) {
+    const v = timingWindows(t, p, {
+      unit: "year",
+      direction: "future",
+      count: 2,
+    });
+    A.ok(v.opposite.every(x => v.contrast.some(y => x.start === y.start)));
+    A.match(v.analysis.join(""), /两人流年对照.*重复/);
+    A.doesNotMatch(v.analysis.join(""), /对宫另有/);
+  }
+}
+// 岗位宫受限只提示该角色，天寄、值符甲参与，地盘丙墓仅另作对照。
+for (const [time, expected] of [
+  ["2035-01-01T00:00", "庚击刑"],
+  ["2035-01-01T02:00", "甲入墓"],
+  ["2035-01-02T18:00", "辛击刑"],
+  ["2035-01-02T12:00", ""],
+]) {
+  const pts = consult(time, "rank", front).data.timing;
+  const p = pts.find(x => x.kind === "post");
+  const read = x =>
+    timingWindows(time, x, {
+      unit: "month",
+      direction: "past",
+      count: 1,
+    }).analysis.join("");
+  A.equal(read(p).includes("岗位原宫受限"), !!expected);
+  if (expected) A.ok(read(p).includes(expected));
+  else A.doesNotMatch(read(p), /丙入墓/);
+  for (const q of pts.filter(x => x !== p))
+    A.doesNotMatch(read(q), /岗位原宫受限/);
+}

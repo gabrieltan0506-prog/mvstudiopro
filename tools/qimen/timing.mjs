@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { directionAnalysis } from "./directionTiming.mjs";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import {
@@ -157,7 +158,7 @@ function explain(point, c, unit, fill, opposite) {
         : point.topic === "love"
           ? "问当事人何时有变化，按当事人原宫取期。若专问另一方，请切换对象（W02 ¶136、149）。"
           : point.rankTaiyinExample && unit === "year"
-            ? "当事人原宫在离九，临太阴。原书另有太阴被冲的职级例（W09 ¶3478、4546–4571）。例中问的是2007年工作变化，答复另谈2008年职权。按盘复核，次年立春后子支冲离，时干岗位也在对宫坎一。原文未指明是哪一次冲，也未记录实际晋升结果。不能把下列子年当作升职年份。"
+            ? "当事人原宫在离九，临太阴。原书另有太阴被冲的职级例（W09 ¶3478、4546–4571）。例中问的是2007年工作变化，答复另谈2008年职权。按盘复核，次年立春后子支冲离，时干岗位也在对宫坎一。原文未指明是哪一次冲，也未记录实际晋升结果。不能把子年当作升职年份。"
             : "问当事人职级，看当事人原宫。原书用子年填坎看本人，另论岗位（W09 ¶3961）。",
     post: "问岗位何时变动，取时干原宫。原书以坤宫填实看调动，升职另核（W09 ¶3517–3518）。",
     boss: "年干代表上级，冲填只对照上级的动向，不能替代本人的职级变化（W09 ¶3483、3517）。",
@@ -186,7 +187,7 @@ function explain(point, c, unit, fill, opposite) {
     );
   if (point.topic === "job") {
     notes.push(
-      "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。下列月份按本次求职者的原宫计算（W09 ¶4260、4264）。"
+      "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。本次按求职者的原宫推算节月（W09 ¶4260、4264）。"
     );
     if (point.jobSource !== "present")
       notes.push(
@@ -200,6 +201,17 @@ function explain(point, c, unit, fill, opposite) {
       "合看两人的年份时，先分清年支冲实本人原宫，还是年支到了转入宫。两者不能互换，也不能用来断定分合（W09 ¶3163）。"
     );
   }
+  if (point.topic === "rank" && point.kind === "post") {
+    const marks = palaceLabels(point.n, cell, c.chief);
+    if (marks.length)
+      notes.push(
+        `岗位原宫受限，${point.palace}宫见${marks.join("、")}。冲填只核对岗位动向，不据此判定调任顺利或职级提高。`
+      );
+  }
+  if (point.opposed && (fill.length || opposite.length))
+    notes.push(
+      "对宫另有取期对象。一方填实，另一方逢冲，同一时段只算一条时间线索，分别回看各自原宫。"
+    );
   if (point.shared)
     notes.push("多个角色同宫，冲填时段相同，只算一组时间线索。");
   if (cell.void && cell.horse)
@@ -286,6 +298,16 @@ export function timingWindows(time, point, options) {
       ? compareLoveYears(at, c.pillars, step, count, point.loveContrast)
       : null;
   const analysis = explain(point, c, unit, fill, opposite);
+  if (
+    contrast?.some(a =>
+      opposite.some(
+        b => a.start === b.start && a.endExclusive === b.endExclusive
+      )
+    )
+  )
+    analysis.push(
+      "两人流年对照与当前对象的对宫年份有重合，重复列出只为方便回查，不另计一次。"
+    );
   // W21 ¶77 分整局与单星、单门。仅星门同伏或同反时补充全局快慢。
   const pattern = ["伏吟", "反吟"].find(
     label =>

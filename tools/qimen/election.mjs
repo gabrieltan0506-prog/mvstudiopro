@@ -14,9 +14,9 @@ import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 
 // 限本人自问。日、时按发问局的地支定位，不能用后排的时局替换（W01 ¶117–120，W09 ¶1523、5510）。
 export const electionTopics = {
-  work: "工作、会面与合作",
-  launch: "开业、签约与项目启动",
-  business: "收款与经营",
+  work: "工作、休闲、贵人缘与姻缘",
+  launch: "开店营业",
+  business: "经营与出资核对",
 };
 // 王氏原书 W09 ¶516、917、1523，后天方位。用事取其目标宫方位，不把图上的左、右当作东西方向的现场坐标。
 const directions = [

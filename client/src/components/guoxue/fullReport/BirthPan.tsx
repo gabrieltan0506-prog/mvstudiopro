@@ -4,7 +4,9 @@ import { faceCss, stemMark, compass, horseCorner } from "@shared/qimenFace";
 import { stemChars, symbolStyle, godInk, phaseInk } from "@shared/qimenInk";
 import React, { useId, useState } from "react";
 import {
+  birthPillarDifferences,
   phaseLabel,
+  type ViewAnalysis,
   type BirthGrid,
   type ViewYear,
 } from "@shared/fullReportView";
@@ -20,6 +22,7 @@ function stems(value: string) {
 
 type Birth = NonNullable<ViewYear["birthReading"]>;
 type Props = {
+  cards: ViewAnalysis["cards"];
   years: ViewYear[];
   year: ViewYear;
   onYear: (year: number) => void;
@@ -153,12 +156,13 @@ function NinePalaces({
 }
 
 // 仅读取已签发的盘面与服务期内运段，不依据阅读日期重新排盘。
-export function BirthPan({ years, year, onYear, date }: Props) {
+export function BirthPan({ cards, years, year, onYear, date }: Props) {
   const birth = year.birthReading;
   const [chosen, setChosen] = useState<string>();
   const readingId = useId();
   if (!birth?.rows.length) return null;
   const { grid, rows } = birth;
+  const differences = birthPillarDifferences(cards, grid?.pillars);
   const current =
     rows.find(r => r.start === chosen) ??
     rows.find(r => r.start <= date && date < r.endExclusive) ??
@@ -205,6 +209,22 @@ export function BirthPan({ years, year, onYear, date }: Props) {
                 </span>
               ))}
             </div>
+            {differences.length > 0 && (
+              <p className="rr-caption" data-pillar-difference>
+                {differences.map(d => d.name).join("、")}
+                不同，以下按奇门分项核对。
+                <br />
+                八字
+                {differences
+                  .map(({ name, index }) => name + cards[index].pillar)
+                  .join("、")}
+                ，奇门
+                {differences
+                  .map(({ name, index }) => name + grid.pillars[index])
+                  .join("、")}
+                。
+              </p>
+            )}
             <NinePalaces grid={grid} year={year.pillar} row={current} />
             <p className="rr-caption">
               星旁为天盘干，门旁为地盘干，左侧为寄干。

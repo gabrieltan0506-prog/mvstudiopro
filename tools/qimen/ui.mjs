@@ -406,9 +406,9 @@ function timingPanel(points, c) {
         points.find(v => v.opposite.split("、").includes(z.pillar[1]));
       const line = (name, branches, periods, target = () => p) =>
         `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => period(z, target(z))).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
-      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，两组各列最近两段，包含符合条件的当期。</p>
+      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，每组最多列两段，包含符合条件的当期。</p>
       <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
-      ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "两种情况各取最近两段", result.contrast, contrast) + "</div>" : ""}
+      ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "每种情况最多列两段", result.contrast, contrast) + "</div>" : ""}
       ${line("本宫填实", p.fill, result.fill)}${line(result.oppositeLabel, p.opposite, result.opposite)}
       ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => period(z, p)).join("")}</div>` : ""}
       ${result.warning ? messages([result.warning]) : ""}
@@ -888,6 +888,8 @@ $("#electRun").onclick = () => {
     if (topic === "launch")
       $("#electScope").textContent +=
         "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";
+    if (topic === "business")
+      $("#electScope").textContent += "本次不选收款或实际到账时间。";
     const matches = $("#electMatches"),
       detail = $("#electDetail");
     const style = $("#electStyle");
@@ -963,16 +965,9 @@ $("#electRun").onclick = () => {
         const range = month
           ? model.time.slice(0, 7)
           : model.rows[0].date + "至" + model.rows.at(-1).date;
-        // 合册标题只写已核事项，避免把下拉大类中的签约、启动或收款带入文件名。
-        const subject =
-          topic === "launch"
-            ? "开店营业"
-            : topic === "business"
-              ? "经营与出资核对"
-              : electionTopics[topic];
         printScrollBook(
           entries,
-          range + "-" + subject + "-吉时吉方",
+          range + "-" + electionTopics[topic] + "-吉时吉方",
           style.value,
           fromTime
         );
