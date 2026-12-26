@@ -31,7 +31,7 @@ const A = require("node:assert/strict");
     const text = s => p.$eval(s, n => n.textContent);
     const risk = /破财风险偏高/;
     const absent = async () => {
-      A.equal(await p.$("#investmentReview"), null);
+      A.equal(await p.$("#investmentReview, #repaymentReview"), null);
       A.doesNotMatch(await text("main"), risk);
     };
     const check = async (fund, door, pair, flag) => {
@@ -78,6 +78,9 @@ const A = require("node:assert/strict");
       await p.click("#money");
       await p.select("#moneyMode", "investment");
       for (const [date, fund, door, pair, flag] of [
+        ["07-01T08:17", 6, 6, "值符飞宫", true],
+        ["02-24T02:17", 4, 9, "天乙伏宫", true],
+        ["01-01T00:17", 1, 1, "青龙折足", true],
         ["06-29T08:17", 8, 4, "丙加庚", true],
         ["01-04T18:17", 6, 8, "庚加丙", false],
         ["01-05T10:17", 2, 6, "辛加乙", false],
@@ -115,7 +118,7 @@ const A = require("node:assert/strict");
         await absent();
         A.doesNotMatch(
           await text("main article"),
-          /资本看天盘戊|投资提醒取自实务口授/
+          /资本看天盘戊|按实务口授|两宫主干/
         );
         A.match(await text(".lead"), /不套用阴盘投资取法/);
       }
@@ -134,6 +137,48 @@ const A = require("node:assert/strict");
         await p.select("#moneyMode", "investment");
         await check(6, 4, "乙加辛", true);
       }
+      await p.select("#moneyMode", "repayment");
+      for (const [date, lender, debtor, description] of [
+        ["09-02T00:17", 1, 6, /债主在坎一宫.*天乙伏宫.*本金可能被占住/],
+        ["01-04T12:17", 9, 3, /债主在离九宫.*值符飞宫.*周转可能受阻/],
+        ["07-23T04:17", 9, 6, /欠款人在乾六宫.*青龙折足/],
+        ["01-02T02:17", 3, 3, /债主、欠款人在震三宫/],
+      ]) {
+        await set("time", "2032-" + date);
+        A.match(await text(".lead"), description);
+        A.equal(
+          await p.$("#loanReview,#investmentReview,#openingCase,#timing"),
+          null
+        );
+        A.equal(await p.$eval("#election", el => el.hidden), true);
+        const buttons = await p.$$("#repaymentReview button");
+        A.equal(buttons.length, 2);
+        for (const [i, n] of [lender, debtor].entries()) {
+          await buttons[i].click();
+          A.equal(
+            await p.$eval(".grid button:focus", b => +b.dataset.palace),
+            n
+          );
+        }
+      }
+      for (const m of ["zhirun", "chaibu"]) {
+        await p.click("#" + m);
+        await absent();
+        A.doesNotMatch(await text("main article"), /两宫主干|欠款人取天乙/);
+      }
+      await p.click("#yinpan");
+      await p.select("#moneyMode", "loan");
+      await absent();
+      A.match(await text(".lead"), /借款复盘/);
+      await p.click("#job");
+      await set("time", "2027-04-17T17:31");
+      A.match(await text(".lead"), /全反吟.*白忙一场/);
+      await set("time", "2027-04-01T01:31");
+      A.doesNotMatch(await text(".lead"), /白忙一场/);
+      await set("time", "2026-01-01T16:00");
+      A.match(await text(".lead"), /全伏吟.*白忙一场.*天显时/);
+      await p.click("#money");
+      await set("time", "2032-02-06T10:17");
       await set("moneyMode", "legacy");
       await absent();
       A.match(await text("#error"), /核对问事选项/);

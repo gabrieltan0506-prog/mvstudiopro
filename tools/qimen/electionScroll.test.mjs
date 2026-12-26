@@ -103,7 +103,11 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   A.throws(() => electionScroll(row, p, v), /重新选择/);
 }
 // 七月旧例地盘辛带刑，乙辛又兼云遁和青龙逃走。一月正例仍检验地盘刑与角纹。
-for (const [time, n, name] of [
+for (const [time, n, name, topic = "work"] of [
+  ["2026-01-03T00:00", 9, "青龙折足", "business"],
+  ["2026-02-22T00:00", 9, "青龙折足", "business"],
+  ["2027-03-29T00:00", 9, "青龙折足", "business"],
+  ["2027-04-18T00:00", 9, "青龙折足", "business"],
   ["2026-10-21T12:55", 7, "木入金乡"],
   ["2027-01-03T02:55", 7, "火入水乡"],
   ["2026-07-09T00:55", 9, "青龙逃走"],
@@ -116,7 +120,7 @@ for (const [time, n, name] of [
   const row = cal.rows[0],
     period = row.periods[0],
     board = period.board;
-  const item = board.cases.find(v => v.topic === "work" && v.n === n && v.fit);
+  const item = board.cases.find(v => v.topic === topic && v.n === n && v.fit);
   A.ok(board.cells[n].pass);
   A.ok(!item.pass && item.reason.includes(name));
   A.ok(!cal.cycles[0].board.cases.some(v => v.pass && v.n === n));
@@ -135,6 +139,9 @@ const blocked = (sky, ground) =>
   electionPatternIssue({ sky, ground }, ["丙午", "戊戌", "乙酉", "辛巳"]);
 A.match(blocked("丁", "癸"), /朱雀投江/);
 A.match(blocked("丙", "庚"), /荧入太白/);
+A.match(blocked("戊", "辛"), /青龙折足/);
+A.equal(blocked("辛", "戊"), "");
+A.equal(blocked("戊", "丙辛"), "");
 A.match(blocked("乙", "庚"), /飞干格/);
 A.equal(blocked("癸", "庚"), "");
 A.equal(blocked("乙庚", "丙"), "");
@@ -143,7 +150,7 @@ A.equal(blocked("戊", "丙庚"), "");
 for (const [start, day, time, n, occupied, mark] of [
   ["2026-07-01T00:00", 4, "14:55", 8, ["192 192"], "墓"],
   ["2026-07-01T00:00", 29, "04:55", 9, ["8 8"], "禽"],
-  ["2026-01-01T00:00", 3, "00:00", 9, ["192 192"], "刑"],
+  ["2027-01-01T00:00", 13, "12:55", 9, ["192 192"], "刑"],
 ]) {
   const r = electionCalendar(start, day).rows[day - 1];
   const p = r.periods.find(x => x.start === time);

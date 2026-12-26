@@ -475,7 +475,13 @@ A.equal(testCase("2026-01-04T10:00", "business").pass, false);
 A.match(testCase("2026-01-10T02:00", "business").reason, /东南木克生门土/);
 A.match(testCase("2026-01-17T00:00", "business").reason, /缺少同宫好格局/);
 const funds = testCase("2027-03-29T00:00", "business");
-A.deepEqual([funds.n, funds.pattern, funds.pass], [9, "星门相生", true]);
+A.deepEqual([funds.n, funds.pattern, funds.pass], [9, "星门相生", false]);
+A.match(funds.reason, /青龙折足/);
+const supported = testCase("2027-06-29T04:55", "business");
+A.deepEqual(
+  [supported.n, supported.pattern, supported.pass],
+  [9, "星门相生", true]
+);
 // 寄戊也可与生门同宫，另有重诈时不冒称星门相生。
 const guestFunds = testCase("2027-05-01T06:55", "business");
 A.deepEqual(
@@ -484,11 +490,11 @@ A.deepEqual(
 );
 A.ok(guestFunds.fit);
 A.match(guestFunds.reason, /火入水乡/);
-const midnight = electionCalendar("2027-03-29T00:00", 1).rows[0].periods[0];
+const midnight = electionCalendar("2027-08-20T00:00", 1).rows[0].periods[0];
 const prep = departurePlan(midnight, midnight.check[0]);
 A.deepEqual(
   [prep.ready, prep.opposite, prep.direction],
-  ["前一日 23:30", "正北", "正南"]
+  ["前一日 23:30", "东南", "西北"]
 );
 const launch = testCase("2027-01-13T10:55", "launch");
 A.deepEqual([launch.n, launch.pattern, launch.pass], [1, "重诈", false]);

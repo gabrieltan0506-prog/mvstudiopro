@@ -8,11 +8,12 @@ const ask = (t, options = {}) =>
   consult(t, "money", { moneyMode: "investment", present: true, ...options });
 const sample = "2032-06-29T08:17";
 for (const [date, pair, risk, match] of [
+  ["01-01T00:17", "戊辛", true, /青龙折足.*资金接续/],
   ["06-29T08:17", "丙庚", true, /荧入太白/],
   ["02-06T10:17", "乙辛", true, /青龙逃走.*兼见云遁/],
   ["03-01T22:17", "乙辛", true, /兼见云遁.*生门宫见门迫/],
-  ["07-01T08:17", "戊庚", false, /资金、生门在乾六宫.*值符飞宫/],
-  ["02-24T02:17", "庚戊", false, /天乙伏宫/],
+  ["07-01T08:17", "戊庚", true, /资金、生门在乾六宫.*值符飞宫/],
+  ["02-24T02:17", "庚戊", true, /天乙伏宫/],
   ["01-04T18:17", "庚丙", false, /太白入荧/],
   ["01-05T10:17", "辛乙", false, /白虎猖狂/],
   ["03-09T22:17", "癸辛", false, /癸加辛/],
@@ -44,14 +45,16 @@ for (let i = 0; i < 720; i++) {
     v.rows.map(row => row.n),
     [...new Set([fund.n, sales.n])]
   );
-  const pair = sales.sky[0] + sales.ground[0];
-  A.equal(v.risk, pair === "乙辛" || pair === "丙庚");
-  if (v.risk) seen.add(pair);
+  const hits = [fund, sales]
+    .map(cell => cell.sky[0] + cell.ground[0])
+    .filter(pair => ["乙辛", "丙庚", "戊辛", "戊庚", "庚戊"].includes(pair));
+  A.equal(v.risk, hits.length > 0);
+  for (const hit of hits) seen.add(hit);
   A.equal(r.data.timing, undefined);
   A.equal(r.data.loan, undefined);
   A.ok(!practiceSources(r, "money").some(n => n.id === "马2"));
 }
-A.deepEqual(seen, new Set(["乙辛", "丙庚"]));
+A.deepEqual(seen, new Set(["乙辛", "丙庚", "戊辛", "戊庚", "庚戊"]));
 for (const method of ["zhirun", "chaibu"]) {
   const r = ask(sample, { method });
   A.equal(r.data.investment, null);

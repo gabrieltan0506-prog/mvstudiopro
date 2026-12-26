@@ -133,7 +133,6 @@ const { launch } = require("puppeteer"),
         business: [
           [0, 4, 7, 8, "06:55", "08:55", "正西", "兑七", "生门", "核算经营中的资本与利润", "星门相生"],
           [10, 7, 8, 2, "12:55", "14:55", "东北", "艮八", "开门", "核对投资项目与出资条件", "青龙回首"],
-          [16, 0, 9, 3, "00:00", "00:55", "正南", "离九", "生门", "核算经营中的资本与利润", "星门相生"],
         ],
       };
       for (const [topic, expected] of Object.entries(hits)) {
@@ -142,6 +141,11 @@ const { launch } = require("puppeteer"),
         await run();
         A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
+        // 2 月 22 日零时戊加辛，不能靠星门相生重新进入候选。
+        A.equal(
+          await p.$(`${buttons}[data-row="16"][data-period="0"][data-n="9"]`),
+          null
+        );
         // 2月22日巳时乙加辛，虽有生门与云遁之名也不自动取用。
         A.doesNotMatch(
           await t("#electMatches"),
@@ -541,7 +545,9 @@ const { launch } = require("puppeteer"),
         }
         A.equal(single.pages, 1);
         A.match(single.name, /2027-03-\d{2}-/);
-        A.equal(book.pages, 3);
+        A.equal(book.pages, topic === "business" ? 2 : 3);
+        if (topic === "business")
+          A.doesNotMatch(await t("#electMatches"), /2027-03-29/);
         A.ok(book.name.startsWith("2027-03-" + label + "-吉时吉方"));
       }
       await p.select("#electTopic", "work");

@@ -1,3 +1,4 @@
+import { wholePattern } from "./wholePattern.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { directionAnalysis } from "./directionTiming.mjs";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
@@ -314,17 +315,14 @@ export function timingWindows(time, point, options) {
       "两人流年对照与当前对象的对宫年份有重合，重复列出只为方便回查，不另计一次。"
     );
   // W21 ¶77 分整局与单星、单门。仅星门同伏或同反时补充全局快慢。
-  const pattern = ["伏吟", "反吟"].find(
-    label =>
-      c.patterns.includes("星" + label) && c.patterns.includes("门" + label)
-  );
+  const pattern = wholePattern(c);
   if (pattern)
     analysis.push(
       `星门全${pattern}，事情进展偏${pattern === "伏吟" ? "慢" : "快"}（W22 ¶1168–1169、W15 ¶2000–2001 同文）。` +
         ((cell.horse && pattern === "伏吟") || (cell.void && pattern === "反吟")
           ? "原宫与全局快慢并见，不能据此定谁先谁后。"
           : "") +
-        "快慢只作参考，不改原宫冲填，也不换算具体天数。"
+        "快慢只作参考，不代表事情能办成，不改原宫冲填，也不换算具体天数。"
     );
   if (cell.void)
     analysis.push(

@@ -64,10 +64,10 @@ west("20:24", /预留/);
 west("20:25", /提前/);
 west("20:45", /提前/);
 west();
-const south = (time, pattern) =>
-  check(time, "2027-03-29", "business", "正南", "前一日 23:30", pattern);
-south("2027-03-28T23:29");
-south("2027-03-28T23:31", /预留/);
-south("2027-03-29T00:25", /提前/);
-south();
+const northwest = (time, pattern) =>
+  check(time, "2027-08-20", "work", "西北", "前一日 23:30", pattern);
+northwest("2027-08-19T23:29");
+northwest("2027-08-19T23:31", /预留/);
+northwest("2027-08-20T00:25", /提前/);
+northwest();
 console.log("逐日出发、预留、已提前到场与跨日及整月隔离均通过");

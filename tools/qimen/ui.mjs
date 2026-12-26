@@ -566,7 +566,7 @@ function ask() {
   main.innerHTML =
     '<article><section class="lead"><small>' +
     text(
-      "investment" in r.data
+      "investment" in r.data || "repayment" in r.data
         ? "问事时间 " +
             c.time.replace("T", " ") +
             (r.data.investment ? " · 资本看天盘戊，利润看生门。" : "")

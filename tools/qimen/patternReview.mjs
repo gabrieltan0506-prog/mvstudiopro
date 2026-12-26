@@ -1,3 +1,4 @@
+import { isVisibleHour } from "./wholePattern.mjs";
 import { controls } from "../../shared/bazi/constants.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
 import { additional } from "./patternBook.mjs";
@@ -7,7 +8,6 @@ import { combinationBlocks, wonderControl } from "./combinations.mjs";
 const refs = new Map(additional);
 const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
 const guardHours = new Set(["庚午", "己卯", "戊子", "丁酉", "丙午", "乙卯"]);
-const visibleHours = [["甲子", "甲戌"], ["甲申"], ["甲午"], ["甲辰"], ["甲寅"]];
 const timeTombs = { 丙戌: 6, 壬辰: 4, 癸未: 2, 戊戌: 6, 己丑: 8, 丁丑: 8 };
 export const gengNames = Object.freeze([
   "岁格（年格）",
@@ -157,11 +157,10 @@ export function patternReview(c, n) {
       "悖格",
       "主寄同查，" + conflicts.map(s => s.slice(3, -1)).join("、") + "。"
     );
-  const visible = visibleHours["甲乙丙丁戊己庚辛壬癸".indexOf(day) % 5];
-  if (visible.includes(hour))
+  if (isVisibleHour(c))
     board(
       "天显时格",
-      c.pillars[2] + "日" + hour + "时，按日干和时柱核对。仍按原规排除伏吟。"
+      c.pillars[2] + "日" + hour + "时，按日干和时柱核对。普通择吉仍排除伏吟。"
     );
   for (const type of ["伏", "反"]) {
     const matched = c.patterns.filter(s => s.endsWith(type + "吟"));

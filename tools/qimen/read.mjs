@@ -1,4 +1,5 @@
-import { investmentReview } from "./investmentReview.mjs";
+import { questionOutlook, wholePattern } from "./wholePattern.mjs";
+import { investmentReview, repaymentReview } from "./investmentReview.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { directionTiming } from "./directionTiming.mjs";
 import { loanReview } from "./loanReview.mjs";
@@ -52,7 +53,8 @@ export const industries = {
 export const moneyModes = {
   business: "经营周转",
   investment: "投资复盘",
-  loan: "借款复盘",
+  loan: "借款复盘（借入）",
+  repayment: "借出款回收",
 };
 export const trades = { single: "单项产品", competition: "两家产品竞争" };
 export const studyModes = { subject: "学科复习", exam: "考试表现" };
@@ -131,7 +133,7 @@ export function route(c, n, present) {
   if (typeof present !== "boolean" || !c.cells[n])
     throw Error("请核对在场情况与原宫");
   const empty = c.cells[n].void;
-  const repeat = c.patterns.includes("星伏吟") && c.patterns.includes("门伏吟");
+  const repeat = wholePattern(c) === "伏吟";
   const reason = empty ? "空亡" : repeat ? "伏吟" : "";
   const dest = reason ? (present ? near : far)[n] : n;
   const method = empty
@@ -276,6 +278,7 @@ export function consult(
     warnings.push(
       "本页按所选方法起局，问事说明沿用王氏材料，原书盘例仅供阴盘核对。"
     );
+  const outlook = questionOutlook(c, key);
   const positions = [],
     p = c.patterns;
   function point(role, stem, onSite = focusHere) {
@@ -298,7 +301,7 @@ export function consult(
       base.name +
       "宫。" +
       (facts ? facts + "。" : "") +
-      (reason ? "按" + turn + "转到" + cell.name + "宫参看，原宫仍保留。" : "");
+      (reason ? "按" + turn + "，到" + cell.name + "宫参看，原宫仍保留。" : "");
     const image =
       key === "health"
         ? "这里的星门仅供传统文化研习，不能用来判断病情。"
@@ -349,7 +352,9 @@ export function consult(
         byRel(rel(x), [
           limits(x)
             ? "两宫相生，但" + limits(x) + "，不计助力"
-            : "对方支持当事人",
+            : outlook
+              ? "两宫相生，实际支持仍需确认"
+              : "对方支持当事人",
           "当事人需要投入",
           "当事人主动推动",
           "对方带来压力",
@@ -479,7 +484,9 @@ export function consult(
       title = byRel(rel(platform), [
         limits(platform)
           ? "岗位条件受限，先核实可用资源"
-          : "岗位有助力，先确认资源能否兑现",
+          : outlook
+            ? "先确认岗位资源能否兑现"
+            : "岗位有助力，先确认资源能否兑现",
         "需要先投入，问清试用期的回报",
         "机会需要主动争取",
         "岗位要求带来压力，先找出差距",
@@ -565,7 +572,9 @@ export function consult(
           rel(lead) === "生我"
             ? limits(lead)
               ? "提名条件受限，先核实岗位空缺"
-              : "上级有支持之象，再看岗位是否有空缺"
+              : outlook
+                ? "先核实提名和岗位空缺"
+                : "上级有支持之象，再看岗位是否有空缺"
             : rel(peer) === "克我"
               ? "先理顺协作分歧，再争取提名"
               : "先弄清提名权与实际岗位的差别";
@@ -689,8 +698,17 @@ export function consult(
     action =
       "分别记录投入和实际收回的金额。传统取象不代表实测概率，不作买卖依据。";
     ref = data.investment
-      ? "天盘戊看资本，生门看利润（W22 ¶960–965）。格名按同宫主干，乙辛、丙庚的投资提醒取自实务口授。W27 ¶1035 与 ¶1957 语境不同，分开留存。"
+      ? "天盘戊看资本，生门看利润（W22 ¶960–965）。格名按同宫主干，乙辛、丙庚、庚戊、戊庚、戊辛按实务口授不以吉论。W27 ¶1035 为住宅例，¶1957 股票专论对丙庚另有取法，分开留存。"
       : "本排法只展示原盘，不作投资判断。";
+  } else if (key === "money" && moneyMode === "repayment") {
+    data.repayment = repaymentReview(c);
+    title = data.repayment?.title ?? "借出款回收仅核对原问事阴盘";
+    detail = data.repayment?.detail ?? "保留所选排法，不套用阴盘回收取法。";
+    action =
+      "分开记录借出本金、实际已还和未还余额。盘面不能证明偿付能力或确定还款日期。";
+    ref = data.repayment
+      ? "本次用值符、天乙（W22 ¶1028–1031、W27 ¶1271–1273）。W02 ¶223 另取日、月、时干，分列不混用。两宫主干按实务口授核乙辛、丙庚、庚戊、戊庚、戊辛。"
+      : "本排法只展示原盘，不作回收判断。";
   } else if (key === "money" && moneyMode === "loan") {
     data.loanMode = true;
     data.loan = loanReview(c);
@@ -1074,7 +1092,7 @@ export function consult(
   return {
     c,
     title,
-    detail,
+    detail: outlook + detail,
     action,
     positions,
     roles,
