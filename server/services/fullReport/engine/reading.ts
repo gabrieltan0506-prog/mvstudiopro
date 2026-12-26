@@ -5,7 +5,8 @@ import { monthlyGuidance } from "./monthlyGuidance";
 import { monthlySteps } from "./actions";
 import { checkDirections } from "./remedies";
 import { type CalendarMonth } from "./calendar";
-import { type Level, type Observation, type Marker } from "./indicators";
+import type { Observation, Marker } from "./indicators";
+import { marker } from "./markers";
 import { bookRoot as rootOf, unique, type Natal } from "./structure";
 import {
   HIDDEN_STEMS,
@@ -14,18 +15,6 @@ import {
   type Element,
 } from "../../../../shared/bazi";
 
-type Area = keyof Observation["vector"];
-const levels: Record<Area, [string, string, string]> = {
-  work: ["先穩交付", "確認權責", "書面定約"],
-  money: ["核實支出", "分筆對帳", "落實收款"],
-  capacity: ["預留替手", "核對工時", "善用支援"],
-  home: ["留意家務", "確認行程", "共同安排"],
-};
-function marker(area: Area, main: Observation[], sub?: Observation): Marker {
-  const base = main.reduce((sum, p) => sum + p.vector[area], 0);
-  const level = Math.sign(base || sub?.vector[area] || 0) as Level;
-  return { level, label: levels[area][level + 1] };
-}
 const lines = (obs: Observation[]) =>
   unique(obs.flatMap(o => o.hits.map(h => h.text)));
 const wear: Record<Element, string> = {

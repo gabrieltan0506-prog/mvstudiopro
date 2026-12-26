@@ -11,7 +11,7 @@ import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
 import { chart as question, branchPalace } from "./chart.mjs";
 
 const pillar = p => p.stem + p.branch;
-const supported = s =>
+export const supported = s =>
   s.luck &&
   !s.approximate &&
   !s.monthAsLuck &&
@@ -36,6 +36,57 @@ function moneyLayer(label, value, o) {
     opposed: signs.has(-1) && signs.has(1),
     hits,
   };
+}
+
+export function cashLayers(b, s, yearName, monthName, dayName) {
+  const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
+  const base = observe(natal, "annual", yearName);
+  const active = s.luck[s.half];
+  const trace = [];
+  function inspect(layer, value, context = [], activeStemOrBranch, climate) {
+    const o = observe(
+      natal,
+      layer,
+      value,
+      context,
+      activeStemOrBranch,
+      climate
+    );
+    const label =
+      layer === "luck" && s.earlyEntry
+        ? "提前进气"
+        : { luck: "大运", annual: "流年", monthFlow: "流月", daily: "流日" }[
+            layer
+          ];
+    trace.push(
+      ...branchTrace(natal, o.external, context).map(row => ({
+        ...row,
+        layer: label,
+      }))
+    );
+    return o;
+  }
+  const luck = inspect("luck", s.luck.ganzhi, [base.external], active);
+  const annual = inspect("annual", yearName, [luck.external]);
+  const monthly = inspect(
+    "monthFlow",
+    monthName,
+    [base.external],
+    undefined,
+    luck.external
+  );
+  const layers = [
+    moneyLayer(
+      s.earlyEntry ? "提前进气" : "大运",
+      s.luck.ganzhi + " · 看" + active,
+      luck
+    ),
+    moneyLayer("流年", yearName, annual),
+    moneyLayer("流月", monthName, monthly),
+  ];
+  if (dayName)
+    layers.push(moneyLayer("流日", dayName, inspect("daily", dayName)));
+  return { layers, trace, luck, annual, monthly };
 }
 
 // 总则第 11、12、20、51、140 条。依命书的年运上下文复查流月，流日只对原局。
@@ -78,53 +129,13 @@ export function reviewCash(b, pan, years, date, time = "") {
   );
   if (!s || !supported(s))
     throw Error("本段尚未交运或当令字未确定，暂不核对收支");
-  const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
-  const base = observe(natal, "annual", y.annual);
-  const active = s.luck[s.half];
-  const trace = [];
-  function inspect(layer, value, context = [], activeStemOrBranch, climate) {
-    const o = observe(
-      natal,
-      layer,
-      value,
-      context,
-      activeStemOrBranch,
-      climate
-    );
-    const label =
-      layer === "luck" && s.earlyEntry
-        ? "提前进气"
-        : { luck: "大运", annual: "流年", monthFlow: "流月", daily: "流日" }[
-            layer
-          ];
-    trace.push(
-      ...branchTrace(natal, o.external, context).map(row => ({
-        ...row,
-        layer: label,
-      }))
-    );
-    return o;
-  }
-  const luck = inspect("luck", s.luck.ganzhi, [base.external], active);
-  const annual = inspect("annual", y.annual, [luck.external]);
-  const monthly = inspect(
-    "monthFlow",
+  const { layers, trace } = cashLayers(
+    b,
+    s,
+    y.annual,
     pillar(pillars.month),
-    [base.external],
-    undefined,
-    luck.external
+    pillar(pillars.day)
   );
-  const daily = inspect("daily", pillar(pillars.day));
-  const layers = [
-    moneyLayer(
-      s.earlyEntry ? "提前进气" : "大运",
-      s.luck.ganzhi + " · 看" + active,
-      luck
-    ),
-    moneyLayer("流年", y.annual, annual),
-    moneyLayer("流月", pillar(pillars.month), monthly),
-    moneyLayer("流日", pillar(pillars.day), daily),
-  ];
   const { capital, sales } = capitalAndSales(pan);
   const groups = [];
   for (const [label, value] of [

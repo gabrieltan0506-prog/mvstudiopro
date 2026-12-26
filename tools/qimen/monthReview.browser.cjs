@@ -1,0 +1,117 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push("外部请求");
+    });
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (el, value) => {
+          el.value = value;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const text = s => p.$eval(s, n => n.textContent);
+    const fit = async () =>
+      A.deepEqual(
+        await p.$$eval(
+          "body,#monthReview,.month-entry,.month-entry details,.month-tools,.month-summary",
+          nodes =>
+            nodes
+              .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map(n => n.id || n.className || n.tagName)
+        ),
+        []
+      );
+    const yearly = ".month-tools select",
+      trigger = ".month-tools button",
+      first = ".month-entry select",
+      report = ".month-summary";
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 950 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#lifeMode");
+      await p.click("#natalExample");
+      await set("#since", "2018");
+      await p.click("#monthReview summary");
+      await p.waitForSelector(first);
+      await p.select(yearly, "2020");
+      A.equal((await p.$$(".month-entry")).length, 12);
+      A.equal(await text(report), "");
+      A.equal(await p.$(".month-entry details"), null);
+      await p.click(".year-facts summary");
+      await p.select(".year-facts select", "没有赚到钱");
+      await p.select(".year-facts label:nth-of-type(3) select", "均未办成");
+      A.match(await text(".year-facts p"), /没有赚到钱.*均未办成/);
+      A.equal(await p.$eval(first, n => n.value), "unknown");
+      await p.select(first, "loss");
+      await p.click(trigger);
+      A.match(await text(report), /已核实 1 \/ 12.*净减 1.*已核实 1 \/ 60/s);
+      const original = await text(".month-entry details");
+      await p.select(first, "gain");
+      A.equal(await text(".month-entry details"), original);
+      A.match(await text(report), /净增 1，净减 0/);
+      await p.click(".month-entry details summary");
+      await p.click(".month-entry details button");
+      A.ok(
+        (await text("#palaceInfo")).includes(
+          (await text(".month-entry details button")).split(" · ")[1]
+        )
+      );
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$(".month-entry")
+        ).screenshot({ path: process.argv[3] + "/month-" + width + ".png" });
+      await p.select(yearly, "2019");
+      A.equal(await text(".year-facts p"), "");
+      A.equal(await p.$(".month-entry details"), null);
+      await p.click(trigger);
+      A.match(await text(report), /已核实 0 \/ 12.*已核实 1 \/ 60/s);
+      await p.select(yearly, "2020");
+      A.match(await text(".year-facts p"), /均未办成/);
+      A.equal(await p.$eval(first, n => n.value), "gain");
+      await p.select(first, "unknown");
+      await p.click(trigger);
+      A.match(await text(report), /暂无相合比例/);
+      await p.select(first, "even");
+      await p.click("#cashReview summary");
+      A.equal(await text("#ledgerRows"), "");
+      await p.click("#zhirun");
+      A.equal(await p.$("#monthReview"), null);
+      await p.click("#yinpan");
+      await p.click("#monthReview summary");
+      await p.waitForSelector(first);
+      await p.click(trigger);
+      A.match(await text(report), /已核实 0 \/ 60/);
+      await p.click("#askMode");
+      A.equal(await p.$("#monthReview"), null);
+      A.deepEqual(errors, []);
+      console.log(width, "整月录入、盲填、跨年、复查宫位、清除、未外联通过");
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

@@ -1,3 +1,4 @@
+import { bindMonthReview } from "./monthReviewView.mjs";
 import { branchPalace } from "./chart.mjs";
 import {
   canReview,
@@ -81,6 +82,12 @@ export function bindCashReview(root, b, pan, years, show) {
   box.innerHTML =
     '<summary>收支复盘 · 按实际日期核对</summary><p>核对所列五年内已发生的事。未填时间按北京时间中午对读。实绩只作对照，不改变判读。</p><div class="when-pick"><label>公历日期<input id="ledgerDate" type="date"></label><label>时间（选填）<input id="ledgerClock" type="time" step="1"></label><label>实际结果<select id="ledgerOutcome"></select></label></div><div id="ledgerResult" aria-live="polite"></div><div id="ledgerRows"></div><small>仅在本页暂存。更改出生资料、起始年或排法，切回问事或刷新后清除。</small>';
   root.querySelector("article .lead").after(box);
+  bindMonthReview(box, b, pan, years, show, {
+    moneyText,
+    levelText,
+    traceLine,
+    simplified,
+  });
   const get = id => box.querySelector("#ledger" + id);
   const date = get("Date"),
     clock = get("Clock"),

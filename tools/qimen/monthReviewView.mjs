@@ -1,0 +1,305 @@
+import {
+  reviewMonths,
+  monthResult,
+  monthOutcomes,
+  monthSummary,
+} from "./monthReview.mjs";
+
+const polarity = level => (level > 0 ? "偏正" : level < 0 ? "偏负" : "中性");
+function put(parent, tag, text = "") {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function stats(rows, results) {
+  const t = monthSummary(rows, results);
+  const coverage = "已核实 " + t.known + " / " + t.available + " 个完整节月。";
+  if (!t.known) return coverage + "未录入整月实绩，暂无相合比例。";
+  const net = ["gain", "loss", "even"].map(
+    k => rows.filter(r => !r.reason && results.get(r.id) === k).length
+  );
+  return (
+    coverage +
+    "实际净增 " +
+    net[0] +
+    "，净减 " +
+    net[1] +
+    "，持平 " +
+    net[2] +
+    "。方向相合 " +
+    t.match +
+    " / " +
+    t.known +
+    "，不符 " +
+    t.miss +
+    "，无明确方向 " +
+    t.neutral +
+    "，分段不同 " +
+    t.split +
+    "。"
+  );
+}
+
+// 年度口述单列，不参与整月分母，也不据此分摊各月损益。
+function yearlyFacts(box, year) {
+  const byYear = new Map();
+  const facts = put(box, "details");
+  facts.className = "year-facts";
+  const heading = put(facts, "summary");
+  put(
+    facts,
+    "small",
+    "按所选公历年实际情况记录，本年只记至今。与立春起算的流年分开，不代填任何一个月。"
+  );
+  const fields = [
+    ["本人所得", ["赚到钱", "没有赚到钱"]],
+    ["家庭支援", ["没有", "有", "持续依靠家里"]],
+    [
+      "借款进度",
+      ["未申请", "对方承诺，尚未到账", "均未办成", "部分到账", "全部到账"],
+    ],
+    ["借款过程", ["未发现异常", "有疑虑", "本人反映受骗"]],
+  ].map(([label, choices]) => {
+    const row = put(facts, "label", label);
+    const el = put(row, "select");
+    for (const choice of ["未记录", ...choices])
+      el.add(new Option(choice, choice));
+    el.setAttribute("aria-label", label);
+    return el;
+  });
+  const note = put(facts, "p");
+  function showFacts() {
+    const values = byYear.get(year.value);
+    note.textContent = values
+      ? values
+          .flatMap((v, i) =>
+            v === "未记录"
+              ? []
+              : [fields[i].getAttribute("aria-label") + " " + v]
+          )
+          .join(" · ")
+      : "";
+  }
+  for (const el of fields)
+    el.onchange = () => {
+      byYear.set(
+        year.value,
+        fields.map(v => v.value)
+      );
+      showFacts();
+    };
+  return () => {
+    heading.textContent = year.value + " 公历年 · 本人所得与资金来源";
+    facts.hidden =
+      Number(year.value) > new Date(Date.now() + 28800000).getUTCFullYear();
+    fields.forEach(
+      (v, i) => (v.value = byYear.get(year.value)?.[i] ?? "未记录")
+    );
+    showFacts();
+  };
+}
+
+export function bindMonthReview(
+  before,
+  b,
+  pan,
+  years,
+  show,
+  { moneyText, levelText, traceLine, simplified }
+) {
+  const box = document.createElement("details");
+  box.id = "monthReview";
+  before.before(box);
+  put(box, "summary", "整月收支 · 按节气核对");
+  put(
+    box,
+    "p",
+    "用同一口径填各节月本人净收支，单笔盈亏不代填。家庭支援与借款单列，不作自赚所得。"
+  );
+  const controls = put(box, "div");
+  controls.className = "month-tools";
+  const year = put(controls, "select");
+  year.setAttribute("aria-label", "选择流年");
+  for (const y of years)
+    year.add(new Option(y.year + " · " + y.annual + "年", String(y.year)));
+  const reveal = put(controls, "button", "查看对照");
+  reveal.type = "button";
+  const updateFacts = yearlyFacts(box, year);
+  const report = put(box, "div");
+  report.className = "month-summary";
+  report.setAttribute("aria-live", "polite");
+  const list = put(box, "div");
+  put(
+    box,
+    "small",
+    "以北京时间列交节后的首个整秒。只统计已经结束且运段完整的月份。结果仅在本页暂存，切换出生资料、排法、起始年或刷新即清除。"
+  );
+  const results = new Map();
+  let open = false,
+    rows = [],
+    focused = false;
+  const current = () => rows.filter(r => String(r.year) === year.value);
+  function summary() {
+    report.replaceChildren();
+    if (!open) return;
+    const chosen = current();
+    put(report, "b", "当年对照");
+    put(report, "p", stats(chosen, results));
+    const levels = chosen.filter(r => !r.reason && !r.split).map(r => r.level);
+    if (levels.length > 1 && new Set(levels).size === 1)
+      put(
+        report,
+        "p",
+        "这 " +
+          levels.length +
+          " 个月的综合财项均为" +
+          polarity(levels[0]) +
+          "，无法凭它区分月份。"
+      );
+    if (rows.length > chosen.length)
+      put(report, "p", "所列流年合计 · " + stats(rows, results));
+    put(
+      report,
+      "small",
+      "按原命书综合财项对照。中性不等同持平，分段不同和无方向仍计入已核实月份。以下为历史回看，不能代表未来准确率。"
+    );
+  }
+  function explain(parent, r) {
+    const detail = put(parent, "details");
+    const levels = [...new Set(r.phases.map(p => levelText(p.layers[2])))];
+    put(
+      detail,
+      "summary",
+      "综合" +
+        polarity(r.level) +
+        " · 流月" +
+        levels.join("、") +
+        (r.split ? " · 分段不同" : "")
+    );
+    put(
+      detail,
+      "small",
+      "命书先看大运和流年，两者合计为零时再看月层。月层单列，日项不计入。"
+    );
+    for (const p of r.phases) {
+      if (r.phases.length > 1)
+        put(detail, "p", p.from + " 至 " + p.to + " · " + polarity(p.level));
+      for (const layer of p.layers) {
+        put(
+          detail,
+          "b",
+          layer.label + " " + layer.value + " · " + levelText(layer)
+        );
+        put(detail, "p", moneyText(layer));
+        if (layer.capacity.length)
+          put(
+            detail,
+            "small",
+            "承载 · " + layer.capacity.map(simplified).join("、")
+          );
+      }
+      for (const line of p.trace) put(detail, "p", traceLine(line));
+    }
+    const c = pan.cells[r.n];
+    const button = put(
+      detail,
+      "button",
+      "月支" + r.pillar[1] + " · " + c.name + "宫"
+    );
+    button.type = "button";
+    button.setAttribute("aria-controls", "palaceInfo");
+    button.onclick = () => {
+      show(r.n);
+      focused = true;
+    };
+    const paired = [
+      r.capital && "与资金宫" + r.capital,
+      r.sales && "与生门" + r.sales,
+    ].filter(Boolean);
+    put(
+      detail,
+      "p",
+      [
+        c.god,
+        "天" + c.star,
+        c.door + "门",
+        c.sky + "加" + c.ground,
+        ...paired,
+      ].join(" · ")
+    );
+    put(detail, "small", "只标生时原盘所落宫位，不据此再判一次收支。");
+  }
+  function render() {
+    if (focused) {
+      show(pan.locate(pan.pillars[2][0]));
+      focused = false;
+    }
+    updateFacts();
+    reveal.textContent = open ? "收起对照" : "查看对照";
+    reveal.setAttribute("aria-expanded", String(open));
+    list.replaceChildren();
+    summary();
+    for (const r of current()) {
+      const row = put(list, "div");
+      row.className = "month-entry";
+      const title = r.pillar + "月 · " + r.startJie;
+      put(row, "b", title);
+      const select = put(row, "select");
+      select.setAttribute("aria-label", r.year + "年" + title + "实绩");
+      if (r.reason) {
+        select.add(new Option("不计入", "unknown"));
+        select.disabled = true;
+      } else {
+        for (const [key, label] of Object.entries(monthOutcomes))
+          select.add(new Option(label, key));
+        select.value = results.get(r.id) ?? "unknown";
+      }
+      const time = put(row, "small");
+      put(time, "time", r.start);
+      time.append(" 至 ");
+      put(time, "time", r.end);
+      const note = put(row, "p");
+      const refresh = () => {
+        note.textContent =
+          r.reason || (open ? monthResult(r, select.value) : "");
+        note.hidden = !note.textContent;
+      };
+      refresh();
+      select.onchange = () => {
+        if (r.reason) return;
+        if (select.value === "unknown") results.delete(r.id);
+        else results.set(r.id, select.value);
+        refresh();
+        summary();
+      };
+      if (open && r.phases) explain(row, r);
+    }
+  }
+  year.onchange = () => {
+    open = false;
+    render();
+  };
+  reveal.onclick = () => {
+    open = !open;
+    render();
+  };
+  box.ontoggle = () => {
+    if (!box.open) return;
+    try {
+      rows = reviewMonths(b, pan, years);
+      if (!year.dataset.ready) {
+        const latest = rows.filter(r => !r.reason).at(-1);
+        if (latest) year.value = String(latest.year);
+        year.dataset.ready = "1";
+      }
+      reveal.disabled = false;
+      render();
+    } catch (e) {
+      rows = [];
+      list.replaceChildren();
+      report.textContent = e.message;
+      reveal.disabled = true;
+    }
+  };
+}
