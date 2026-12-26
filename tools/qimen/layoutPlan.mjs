@@ -1,28 +1,32 @@
 import { wonderControl } from "./combinations.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { manualChart, ring } from "./chart.mjs";
-import { layoutOptions, pairedTrials, trialDirection } from "./shift.mjs";
+import { layoutOptions, pairedTrials } from "./shift.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { describeLayout } from "./siteLayoutView.mjs";
 import { boardGrid } from "./electionView.mjs";
 
-export function plans(start, count, places, withLife = false) {
+function planTimes(start, count) {
   if (
     ![1, 12, 36].includes(count) ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(start)
   )
     throw Error("请核对起始时间与范围。");
-  if (new Set(places).size < (withLife ? 2 : 1))
-    throw Error(withLife ? "请至少选两个可摆放方位。" : "请选择可摆放的方位。");
   const first = Date.parse(start + "Z");
   if (
     !Number.isFinite(first) ||
     new Date(first).toISOString().slice(0, 16) !== start
   )
     throw Error("请核对起始日期。");
+  return Array.from({ length: count }, (_, i) =>
+    new Date(first + i * 7200000).toISOString().slice(0, 16)
+  );
+}
+export function plans(start, count, places, withLife = false) {
+  if (new Set(places).size < (withLife ? 2 : 1))
+    throw Error(withLife ? "请至少选两个可摆放方位。" : "请选择可摆放的方位。");
   const rows = [];
-  for (let i = 0; i < count; i++) {
-    const time = new Date(first + i * 7200000).toISOString().slice(0, 16);
+  for (const time of planTimes(start, count)) {
     for (let ju = 1; ju <= 9; ju++) {
       const c = manualChart(time, ju);
       const result = layoutOptions(c, { places, withLife });
@@ -63,7 +67,10 @@ export function bindPlan($, pick) {
       return;
     const panel = $("#pairResult");
     try {
-      showPairs(panel, base.time, placesChosen());
+      const count = Number($("#planSpan").value);
+      const places = placesChosen();
+      if (count === 1) showPairs(panel, base.time, places);
+      else showSpan(panel, base.time, count, places);
     } catch (e) {
       panel.textContent = e.message;
     }
@@ -137,8 +144,8 @@ export function bindPlan($, pick) {
   };
 }
 
-function showPairs(panel, time, places, origin) {
-  const rows = Array.from({ length: 9 }, (_, i) => {
+function nine(time, places, origin) {
+  return Array.from({ length: 9 }, (_, i) => {
     const c = manualChart(time, i + 1);
     if (
       origin &&
@@ -148,7 +155,98 @@ function showPairs(panel, time, places, origin) {
     const trials = pairedTrials(c, places);
     return { c, trials, options: trials.filter(v => !v.issues.length) };
   });
-
+}
+// 多时仅保存索引。点选后仍用该时刻原四柱、原遁重排，不回写问时。
+export function pairSpan(start, count, places) {
+  return planTimes(start, count).map(time => {
+    const rows = nine(time, places);
+    const matches = rows.flatMap(({ c, options }) =>
+      options.map(({ delta, board }) => {
+        const cells = [...new Set([board.day, board.hour])].map(
+          n => board.cells[n]
+        );
+        return {
+          ju: c.ju,
+          delta,
+          positions: cells.map(x => x.direction + x.door + "门"),
+          controls: cells
+            .map(wonderControl)
+            .filter(Boolean)
+            .map(x => x.name),
+        };
+      })
+    );
+    const { dun, pillars } = rows[0].c;
+    return { time, dun, pillars, matches };
+  });
+}
+function showSpan(panel, start, count, places) {
+  const span = pairSpan(start, count, places);
+  const info = document.createElement("p"),
+    list = document.createElement("div"),
+    view = document.createElement("div");
+  list.className = "span-times";
+  const found = span.filter(x => x.matches.length);
+  info.textContent =
+    "每隔两小时取一个时点，共 " +
+    count +
+    " 个时点、" +
+    count * 72 +
+    " 个位置。" +
+    found.length +
+    " 个时点有日时位置待审。只核位置及禁项，三奇受制、格局与用途另审。";
+  panel.append(info, list, view);
+  for (const entry of span) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.trialTime = entry.time;
+    btn.textContent =
+      entry.time.replace("T", " ") +
+      " · " +
+      entry.pillars[3] +
+      "时 · " +
+      entry.dun +
+      "遁 · " +
+      (entry.matches.length ? entry.matches.length + " 处待审" : "无双宫候选");
+    btn.onclick = () => {
+      if (!panel.contains(list) || !panel.isConnected) return;
+      for (const el of list.children)
+        el.setAttribute("aria-pressed", String(el === btn));
+      view.replaceChildren();
+      const links = document.createElement("div"),
+        board = document.createElement("div");
+      view.append(links, board);
+      showPairs(board, entry.time, places);
+      for (const match of entry.matches) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.dataset.trialChoice = match.ju + "/" + match.delta;
+        link.textContent = [
+          match.ju + "局",
+          describe(match),
+          ...match.positions,
+          ...match.controls,
+        ].join(" · ");
+        link.onclick = () => {
+          if (!panel.contains(link)) return;
+          board.querySelector('[data-ju="' + match.ju + '"]').click();
+          board.querySelector('[data-delta="' + match.delta + '"]').click();
+        };
+        links.append(link);
+      }
+      links.firstElementChild?.click();
+    };
+    list.append(btn);
+  }
+  list.children[found.length ? span.indexOf(found[0]) : 0].click();
+}
+function describe(v) {
+  return v.delta === 0
+    ? "原位"
+    : (v.delta > 0 ? "顺" : "逆") + Math.abs(v.delta) + "宫";
+}
+function showPairs(panel, time, places, origin) {
+  const rows = nine(time, places, origin);
   function add(parent, tag, content) {
     const el = document.createElement(tag);
     el.textContent = content;
@@ -161,6 +259,8 @@ function showPairs(panel, time, places, origin) {
     return items.map(item => {
       const button = add(bar, "button", title(item));
       button.type = "button";
+      if (item.c) button.dataset.ju = item.c.ju;
+      else button.dataset.delta = item.delta;
       button.onclick = () => {
         for (const other of bar.children)
           other.setAttribute("aria-pressed", String(other === button));
@@ -169,7 +269,7 @@ function showPairs(panel, time, places, origin) {
       return button;
     });
   }
-  const overview = add(
+  add(
     panel,
     "div",
     time.replace("T", " ") +
@@ -183,7 +283,7 @@ function showPairs(panel, time, places, origin) {
           rows.flatMap(r => r.trials).filter(v => v.fits && v.clear).length +
           " 个。"
         : "") +
-      "仅供原位分看 " +
+      "原位相克待核 " +
       rows.filter(r => r.trials[0].originReview).length +
       " 个。原位 " +
       rows.filter(r => !r.trials[0].issues.length).length +
@@ -191,20 +291,6 @@ function showPairs(panel, time, places, origin) {
       rows.flatMap(r => r.options).filter(v => v.delta).length +
       " 个通过双宫复核。格局与用途另审，景门须结合事项。"
   );
-  const describe = v =>
-    v.delta === 0
-      ? "原位"
-      : (v.delta > 0 ? "顺" : "逆") + Math.abs(v.delta) + "宫";
-  // 只索引时干宫所在方位。原局和转后禁项仍由双宫复核显示。
-  const index = add(overview, "details", "");
-  index.className = "hour-index";
-  const title = add(index, "summary", "");
-  add(
-    index,
-    "p",
-    "只按可摆放方位和休、生、开门限方查盘。保留有四害或整局受限的位置，不作推荐。"
-  );
-  let trialButtons;
   const juButtons = tabs(
     rows,
     r =>
@@ -212,7 +298,7 @@ function showPairs(panel, time, places, origin) {
       "遁" +
       r.c.ju +
       "局" +
-      (r.trials[0].originReview ? " · 原位分看" : "") +
+      (r.trials[0].originReview ? " · 原位相克" : "") +
       (r.options.length ? " · " + r.options.length + "处" : ""),
     r => {
       while (panel.children.length > 2) panel.lastElementChild.remove();
@@ -222,18 +308,33 @@ function showPairs(panel, time, places, origin) {
           const cell = board.cells[n];
           const role =
             board.day === board.hour
-              ? "日时同宫"
+              ? "日时同宫 · 日干为用神"
               : n === board.day
-                ? "日干"
-                : "时干";
-          add(
+                ? "日干 · 用神"
+                : "时干 · 事情";
+          const control = wonderControl(cell);
+          const line = add(
             el,
             "p",
-            role +
-              " · " +
-              describeLayout(cell) +
-              (cell.labels.length ? " · " + cell.labels.join("、") : "")
+            [
+              role,
+              describeLayout(cell),
+              "暗干" + cell.shiftedOuter,
+              places.length && !places.includes(n) ? "不在可摆放方位" : "",
+              cell.labels.length ? cell.labels.join("、") : "无四害",
+              ...cell.blocks,
+              control
+                ? "三奇受制 · " +
+                  control.name +
+                  "（" +
+                  control.why.replace(/。$/, "") +
+                  "，W22 ¶1155–1156）"
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")
           );
+          line.dataset.rolePalace = String(n);
         }
       }
 
@@ -295,31 +396,6 @@ function showPairs(panel, time, places, origin) {
             add(detail, "strong", "日时原宫");
           }
           pair(detail, b);
-          const hour = b.cells[b.hour];
-          const control = wonderControl(hour);
-          const line = add(
-            detail,
-            "p",
-            [
-              (b.day === b.hour ? "日时同宫" : "时干宫") + "单看",
-              hour.direction + hour.door + "门",
-              "暗干" + hour.shiftedOuter,
-              places.length && !places.includes(b.hour) ? "不在可摆放方位" : "",
-              hour.labels.length ? hour.labels.join("、") : "无四害",
-              ...hour.blocks,
-              control
-                ? "三奇受制 · " +
-                  control.name +
-                  "（" +
-                  control.why.replace(/。$/, "") +
-                  "，W22 ¶1155–1156）"
-                : "",
-              "单宫不代替双宫复核",
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          );
-          line.dataset.hourReview = String(b.hour);
           add(detail, "p", v.pairText);
           if (v.bridge) {
             const { cell, fits } = v.bridge;
@@ -327,25 +403,40 @@ function showPairs(panel, time, places, origin) {
               detail,
               "p",
               [
-                "金克木，通关须金生水、水生木",
+                cell.n === 2
+                  ? "火克金，另核西南坤土通关，火生土、土生金"
+                  : "金克木，通关须金生水、水生木",
+
                 describeLayout(cell),
                 cell.sky.includes("丙") && cell.ground.includes("辛")
                   ? "丙辛为奇仪相合中的奇合"
+                  : "",
+                cell.n === 2 && cell.sky[0] === "戊" && cell.ground[0] === "壬"
+                  ? "主格戊加壬，王氏讲义另记花费较大（W22 ¶474、W15 ¶1316 同文）。寄干不替代主格"
+                  : "",
+                cell.n === 2 && cell.door === "休"
+                  ? "坤土克休门水，虽非门迫，仍不取"
                   : "",
                 ...cell.labels,
                 ...cell.blocks,
                 !fits
                   ? "此方不可用，不作通关"
-                  : cell.pressure
-                    ? "须先解门迫，再复核"
-                    : "通关另审",
-                fits ? "" : "正北不在所选方位",
+                  : cell.n === 2
+                    ? "仅作通关对照，不改变日时相克的判断"
+                    : cell.pressure
+                      ? "须先解门迫，再复核"
+                      : "通关另审",
+                fits ? "" : cell.direction + "不在所选方位",
               ]
                 .filter(Boolean)
                 .join(" · ")
             );
           }
-          for (const n of new Set([b.day, b.hour, ...(v.bridge ? [1] : [])]))
+          for (const n of new Set([
+            b.day,
+            b.hour,
+            ...(v.bridge ? [v.bridge.cell.n] : []),
+          ]))
             appendPressure(
               detail,
               b.cells[n],
@@ -362,50 +453,15 @@ function showPairs(panel, time, places, origin) {
             "p",
             v.issues.length
               ? (v.originReview
-                  ? "原位可分看两宫，未计入双宫通过数 · "
+                  ? "原位两宫相克，未计入双宫通过数 · "
                   : "复核 · ") + v.issues.join("；")
               : "位置与禁项已核，须另审格局。"
           );
         }
       );
-      trialButtons = controls;
       controls[0].click();
     }
   );
-  let jumpCount = 0;
-  rows.forEach(({ c, trials }, j) =>
-    trials.forEach((v, k) => {
-      const b = v.board,
-        x = b.cells[b.hour];
-      if (places.length && !places.includes(b.hour)) return;
-      if (!["休", "生", "开"].includes(x.door)) return;
-      if (!trialDirection(b, b.hour, v.delta)) return;
-      const control = wonderControl(x);
-      const label = [
-        c.ju + "局 " + describe(v),
-        x.direction + x.door + "门",
-        "天" + x.star,
-        x.sky + "加" + x.ground,
-        ...v.whole,
-        ...v.hourLimits,
-        ...(control ? [control.name] : []),
-      ].join(" · ");
-      const button = add(index, "button", label);
-      button.type = "button";
-      button.dataset.hourJump = c.ju + "/" + v.delta;
-      jumpCount++;
-      button.onclick = () => {
-        if (!panel.isConnected || !panel.contains(index)) return;
-        juButtons[j].click();
-        if (k) trialButtons[k].click();
-        index.open = false;
-        const detail = panel.querySelector(".pair-detail");
-        detail.tabIndex = -1;
-        detail.focus();
-      };
-    })
-  );
-  title.textContent = "时干宫单看 · " + jumpCount + " 处符合门与方位";
   juButtons[
     origin
       ? origin.ju - 1

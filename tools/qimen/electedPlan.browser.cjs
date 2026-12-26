@@ -71,41 +71,15 @@ const { pathToFileURL } = require("node:url");
       A.equal((await p.$$("#electLayout [data-slot]")).length, 9);
       await p.click("#electLayout .pair-tabs button:nth-child(7)");
       if (date === "2026-12-28") {
-        const root = "#electLayout ";
-        for (const [jump, detail] of [
-          ["9/-2", /逆2宫.*时干宫单看 · 正西开门 · 暗干丙/s],
-          [
-            "7/1",
-            /顺1宫.*时干宫单看 · 西北生门 · 暗干辛.*木入金乡.*转后星伏吟/s,
-          ],
-          [
-            "7/0",
-            /阳遁7局.*乙加戊.*时干宫单看 · 正西生门 · 暗干辛 · 无四害 · 三奇受制 · 木入金乡.*日宫克时宫/s,
-          ],
-        ]) {
-          await p.click(root + ".hour-index summary");
-          A.deepEqual(
-            await p.$$eval(root + "[data-hour-jump]", els =>
-              els.map(x => x.dataset.hourJump)
-            ),
-            ["2/3", "2/4", "7/0", "7/1", "9/-2"]
-          );
-          A.equal(
-            await p.$$eval(
-              root + "[data-hour-jump]",
-              els =>
-                els.filter(el => el.textContent.includes("木入金乡")).length
-            ),
-            5
-          );
-          A.match(await text(root + '[data-hour-jump="7/1"]'), /转后星伏吟/);
-          A.doesNotMatch(
-            await text(root + '[data-hour-jump="7/0"]'),
-            /伏吟|反吟/
-          );
-          await p.click(root + '[data-hour-jump="' + jump + '"]');
-          A.match(await text(root + ".pair-detail"), detail);
-        }
+        const root = "#electLayout .pair-detail";
+        A.equal(await p.$("#electLayout .hour-index"), null);
+        A.equal((await p.$$(root + " [data-role-palace]")).length, 2);
+        A.match(
+          await text(root),
+          /日干 · 用神.*正南开门.*时干 · 事情.*正西生门.*乙加戊.*暗干辛.*无四害.*木入金乡.*日宫克时宫.*火生土、土生金.*西南休门.*戊加壬.*青龙入天牢.*寄干戊加丙.*花费较大.*坤土克休门水.*西南不在所选方位.*两宫相克/s
+        );
+        await p.click('#electLayout [data-delta="1"]');
+        A.match(await text(root), /西北生门.*木入金乡.*转后星伏吟/s);
       }
       if (ju === 7)
         A.match(

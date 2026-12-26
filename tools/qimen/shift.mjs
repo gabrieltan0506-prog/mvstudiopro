@@ -236,7 +236,7 @@ function westPair(v, places) {
 }
 
 // 仅日时同宫的休门原位另容东南。转动后仍按门的限方。
-export function trialDirection(board, n, delta) {
+function trialDirection(board, n, delta) {
   const door = board.cells[n].door;
   return (
     !!allowedDirections[door]?.includes(n) ||
@@ -264,7 +264,6 @@ export function pairedTrials(c, places = []) {
     if (delta) whole.push(...v.patterns.map(name => "转后" + name));
     const issues = [...whole];
     if (!fits) issues.push("超出可摆放方位");
-    const hourLimits = [];
     for (const n of v.affected) {
       const cell = v.cells[n];
       const role = v.day === v.hour ? "日时" : n === v.day ? "日" : "时";
@@ -274,7 +273,6 @@ export function pairedTrials(c, places = []) {
       const dirs = allowedDirections[cell.door];
       if (!dirs) why.push(cell.door + "门不取");
       else if (!trialDirection(v, n, delta)) why.push(cell.door + "门方位不合");
-      if (n === v.hour) hourLimits.push(...why);
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
     // 自选双宫允许双向相生、比合。移星换斗仍按事生人。
@@ -294,8 +292,17 @@ export function pairedTrials(c, places = []) {
               : rel === "我克"
                 ? "日宫克时宫"
                 : "时宫克日宫";
-    const bridge = ["金木", "木金"].includes(dayPhase + hourPhase)
-      ? { cell: v.cells[1], fits: !places.length || places.includes(1) }
+    // 口授仅对照离火克兑金时另加坤土，不推广到其他土宫，也不放行相克。
+    const middle = ["金木", "木金"].includes(dayPhase + hourPhase)
+      ? 1
+      : v.day === 9 && v.hour === 7
+        ? 2
+        : null;
+    const bridge = middle
+      ? {
+          cell: v.cells[middle],
+          fits: !places.length || places.includes(middle),
+        }
       : null;
     const originReview = delta === 0 && !supports && !issues.length;
     if (!supports) issues.unshift("两宫相克，不直接合布");
@@ -315,7 +322,6 @@ export function pairedTrials(c, places = []) {
       delta,
       issues,
       whole,
-      hourLimits,
       board: {
         manual: true,
         cells,

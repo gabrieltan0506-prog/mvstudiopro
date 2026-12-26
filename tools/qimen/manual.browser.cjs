@@ -192,6 +192,36 @@ const { pathToFileURL } = require("node:url");
         "2"
       );
       await page.click("#manual > summary");
+      await time("2026-12-28T12:55");
+      await page.click("#manual > summary");
+      for (const n of [3, 4, 6, 7])
+        await page.click('.plan-directions input[value="' + n + '"]');
+      await page.select("#planSpan", "36");
+      await page.click("#pairRun");
+      A.equal((await page.$$("[data-trial-time]")).length, 36);
+      await page.click('[data-trial-time="2026-12-28T12:55"]');
+      A.equal(await page.$("[data-trial-choice]"), null);
+      await page.click('#pairResult [data-ju="7"]');
+      A.match(
+        await text("#pairDetail"),
+        /用神.*日宫克时宫.*西南休门.*青龙入天牢.*两宫相克/s
+      );
+      await page.click('[data-trial-time="2026-12-30T10:55"]');
+      await page.click('[data-trial-choice="8/-1"]');
+      A.match(
+        await text("#pairDetail"),
+        /阳遁8局.*逆1宫.*日时同宫.*正西生门.*天任.*戊加丙/s
+      );
+      A.equal((await page.$$("#pairDetail [data-role-palace]")).length, 1);
+      A.equal(await page.$eval("#time", e => e.value), "2026-12-28T12:55");
+      A.ok(
+        await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
+      );
+      await page.select("#planSpan", "1");
+      A.equal(await text("#pairResult"), "");
+      for (const n of [3, 4, 6, 7])
+        await page.click('.plan-directions input[value="' + n + '"]');
+      await page.click("#manual > summary");
       await time("2027-01-28T20:55");
       await page.click("#manual > summary");
       for (const n of [3, 4, 6, 7])

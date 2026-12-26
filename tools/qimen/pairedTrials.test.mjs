@@ -17,15 +17,7 @@ for (const t of times) {
     A.equal(trials.length, 8);
     A.equal(new Set(trials.map(v => v.board.day)).size, 8);
     const rim = new Map(outerStems(c).map(o => [o.n, o.text]));
-    for (const {
-      board: b,
-      delta,
-      clear,
-      supports,
-      issues,
-      whole,
-      hourLimits,
-    } of trials) {
+    for (const { board: b, delta, clear, supports, issues, whole } of trials) {
       const expected = excluded
         .filter(x => x === "五不遇时")
         .concat(c.patterns)
@@ -50,7 +42,7 @@ for (const t of times) {
       }
       A.deepEqual([...whole].sort(), expected.sort());
       A.ok(whole.every(x => issues.includes(x)));
-      A.ok(b.cells[b.hour].labels.every(x => hourLimits.includes(x)));
+
       const move = n => ring[(ring.indexOf(n) + 8 + delta) % 8];
       A.equal(b.day, move(c.locate(c.pillars[2][0])));
       A.equal(b.hour, move(c.locate(c.pillars[3][0])));
@@ -132,3 +124,16 @@ A.ok(west[0].issues.includes("超出可摆放方位"));
 A.ok(west.slice(1).every(v => !v.westPair));
 for (const places of [[6], [7], [3, 4]])
   A.equal(pairedTrials(manualChart(times[1], 7), places)[0].westPair, null);
+
+const fire = pairedTrials(manualChart("2026-12-28T12:55", 7), [3, 4, 6, 7])[0];
+A.deepEqual(
+  [fire.board.day, fire.board.hour, fire.supports, fire.bridge.fits],
+  [9, 7, false, false]
+);
+const sw = fire.bridge.cell;
+A.deepEqual(
+  [sw.n, sw.god, sw.star, sw.door, sw.sky, sw.ground],
+  [2, "九地", "柱", "休", "戊", "壬丙"]
+);
+const full = pairedTrials(manualChart("2026-12-28T12:55", 7), [2, 7, 9])[0];
+A.ok(full.bridge.fits && full.issues.includes("两宫相克，不直接合布"));

@@ -1,5 +1,5 @@
 import A from "node:assert/strict";
-import { plans } from "./layoutPlan.mjs";
+import { plans, pairSpan } from "./layoutPlan.mjs";
 import { manualChart, chart, qimenMethods } from "./chart.mjs";
 import { electionEvidence } from "./election.mjs";
 import { siteLayouts } from "./shift.mjs";
@@ -40,3 +40,22 @@ A.deepEqual(
 A.throws(() => plans(t, 1, [7], true), /两个/);
 A.throws(() => plans("2026-02-30T09:48", 1, [7]), /日期/);
 console.log("三法54盘锁遁拒绝择吉，二至36盘，预选与到场同盘通过");
+
+for (const start of ["2026-12-21T10:55", "2026-12-31T22:55"]) {
+  const span = pairSpan(start, 36, [3, 4, 6, 7]);
+  A.equal(span.length, 36);
+  for (const [i, v] of span.entries()) {
+    const time = new Date(Date.parse(start + "Z") + 7200000 * i)
+      .toISOString()
+      .slice(0, 16);
+    const c = chart(time);
+    A.equal(v.time, time);
+    A.equal(v.dun, c.dun);
+    A.deepEqual(v.pillars, c.pillars);
+  }
+  if (start.startsWith("2026-12-21"))
+    A.deepEqual([...new Set(span.map(x => x.dun))], ["阴", "阳"]);
+  else A.ok(span.at(-1).time.startsWith("2027-01"));
+}
+A.throws(() => pairSpan("2026-12-28T12:55", 48, []), /范围/);
+A.throws(() => pairSpan("2099-12-31T20:55", 12, []));
