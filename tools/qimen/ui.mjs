@@ -1,3 +1,4 @@
+import { bindTransfer } from "./transferReview.mjs";
 import { appendVoidExample } from "./voidExample.mjs";
 import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
 import { bindShipment } from "./shipmentReview.mjs";
@@ -627,6 +628,10 @@ function ask() {
     "<details><summary>从" +
     roles.focus.stem +
     "看前因与后续</summary><p>" +
+    (c.method === "yinpan"
+      ? "一盘多测不按提问次数翻宫。同一人从婚姻改问事业，可重看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W21 ¶356，W09 ¶1977、3661–3664）。</p><p>" +
+        (r.data.transfer ? "此处追本人，酒店转让另从正财宫追后续。" : "")
+      : "") +
     text(trace.explanation) +
     "</p><b>前因</b><p>" +
     trace.past.map(text).join("<br>") +
@@ -640,7 +645,7 @@ function ask() {
   main.innerHTML =
     '<article><section class="lead"><small>' +
     text(
-      "investment" in r.data || "repayment" in r.data
+      "transfer" in r.data || "investment" in r.data || "repayment" in r.data
         ? "问事时间 " +
             c.time.replace("T", " ") +
             (r.data.investment ? " · 资本看天盘戊，利润看生门。" : "")
@@ -709,6 +714,7 @@ function ask() {
   if (r.data.timing?.[0]?.kind === "goods")
     bindShipment($("#timingForm"), r.data.timing[0], c.time, jumpToPalace);
   bindInvestmentReview(main, r, jumpToPalace);
+  bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
   bindFamilyReview(
     main.querySelector("article"),

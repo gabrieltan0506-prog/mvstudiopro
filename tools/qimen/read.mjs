@@ -1,3 +1,4 @@
+import { transferReview } from "./transferReview.mjs";
 import { questionOutlook, wholePattern } from "./wholePattern.mjs";
 import {
   investmentReview,
@@ -71,6 +72,7 @@ export const moneyModes = {
   investment: "投资复盘",
   loan: "借款复盘（借入）",
   repayment: "借出款回收",
+  transfer: "酒店转让",
 };
 export const trades = { single: "单项产品", competition: "两家产品竞争" };
 export const studyModes = { subject: "学科复习", exam: "考试表现" };
@@ -743,6 +745,19 @@ export function consult(
     if (me.reason || other.reason)
       detail += "转宫只补看处境变化，不重新选伴侣。";
     action = "挑最近一次分歧，各说一件希望对方做的具体事，约好下一次怎么处理。";
+  } else if (key === "money" && moneyMode === "transfer") {
+    data.transfer =
+      !delegate && here && client.pillar === "日干" ? transferReview(c) : null;
+    title = data.transfer
+      ? "酒店转让 · 正财与本人"
+      : "酒店转让仅核本人面测或自占的原问事阴盘";
+    detail =
+      data.transfer?.detail ??
+      "保留当前盘，不借用他人的日干或其他排法推转让条件。";
+    action =
+      "按实际洽谈、签约、交接分别记录进度。翻宫步数不换算成天数或月份，不能据此确定成交或收款日期。";
+    ref =
+      "W21 ¶381、W23 ¶381 同文，W09 ¶863、2081、2111。只核酒店转让，不外推到一般回款。";
   } else if (key === "money" && moneyMode === "investment") {
     data.investment = investmentReview(c);
     title = data.investment?.title ?? "投资复盘仅核对原问事阴盘";
@@ -1167,7 +1182,8 @@ export function consult(
   }
   // 击刑只归所查宫内受刑之干，不转给其他干，也不从转入宫反推原宫。
   if (method === "yinpan" && key !== "health") {
-    const seats = data.investment?.seats ?? data.repayment?.seats;
+    const seats =
+      data.transfer?.seats ?? data.investment?.seats ?? data.repayment?.seats;
     const origins = seats
       ? seats.map(([, n]) => n)
       : data.loan

@@ -79,7 +79,37 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#money");
+      await p.select("#moneyMode", "transfer");
+      await set("time", "2031-05-03T14:00");
+      A.equal((await p.$$("#transferReview [data-slot]")).length, 9);
+      A.match(
+        await text("main"),
+        /一盘多测不按提问次数翻宫.*多批货物先编号.*酒店转让另从正财宫/s
+      );
+      A.match(await text("#transferReview"), /第2步.*四害.*不以吉论/);
+      A.equal(await p.$("#timing,#openingCase,#loanReview"), null);
+      const turns = await p.$$("#transferReview button");
+      A.equal(turns.length, 4);
+      for (const [i, n] of [9, 1, 8, 3].entries()) {
+        await turns[i].click();
+        A.equal(
+          await p.$eval(".grid [aria-current=true]", el => +el.dataset.palace),
+          n
+        );
+      }
+      await set("time", "2031-05-02T04:00");
+      A.match(await text("#transferReview"), /第1路.*第2路/s);
+      A.ok(
+        await p.$eval(
+          "#transferReview",
+          el => el.scrollWidth <= el.clientWidth + 1
+        )
+      );
+      await p.click("input[name=presence][value=away]");
+      A.equal(await p.$("#transferReview"), null);
+      await p.click("input[name=presence][value=here]");
       await p.select("#moneyMode", "investment");
+      A.equal(await p.$("#transferReview"), null);
       for (const [date, fund, door, pair, flag] of [
         ["07-01T08:17", 6, 6, "值符飞宫", true],
         ["02-24T02:17", 4, 9, "天乙伏宫", true],
