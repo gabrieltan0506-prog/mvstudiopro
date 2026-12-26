@@ -1,7 +1,8 @@
 import A from "node:assert/strict";
-import { monthTrials } from "./layoutMonth.mjs";
+import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 import {
   auditTrial,
+  gateMatch,
   baseNames,
   extraNames,
   traditionalUses,
@@ -107,3 +108,25 @@ for (const values of Object.values(meanings)) {
   A.equal(values.length, 5);
   A.ok(values.every(x => x.trim()));
 }
+
+const selected = all.filter(gateMatch);
+A.equal(selected.length, 167);
+A.equal(selected.filter(x => x.roles.some(v => v.marks.length)).length, 76);
+A.equal(all.filter(x => x.fits && x.names.length && !gateMatch(x)).length, 845);
+A.equal(selected.filter(x => x.names.length >= 3).length, 49);
+for (const x of selected) {
+  A.ok(x.roles.every(v => v.names.length && "休生开".includes(v.door)));
+  A.equal(verifySiteTime(x, places, x.time.slice(11)).day, x.roles[0].n);
+}
+const pending = selected.find(x => x.status === "四害待解");
+A.ok(verifySiteTime(pending, places, pending.time.slice(11)));
+for (const r of [
+  ready.find(x => !x.names.length),
+  { ...pending, endExclusive: "23:59" },
+  { ...pending, status: "组合待审" },
+  { ...pending, compareOnly: true },
+])
+  A.throws(() => verifySiteTime(r, places, r.time.slice(11)));
+console.log(
+  "三吉门配吉格167盘，含本宫四害76盘，单宫845盘另列，逐盘到场复核通过"
+);

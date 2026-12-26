@@ -104,6 +104,12 @@ export function starReason(x) {
   }
   return reasons.join("、");
 }
+// 同宫只算一次，四害与其他限制供复核，不删盘。
+export const gateMatch = r =>
+  !r.compareOnly &&
+  r.fits &&
+  r.roles.length > 0 &&
+  r.roles.every(x => ["休", "生", "开"].includes(x.door) && x.names.length > 0);
 export function auditTrial(
   c,
   t,

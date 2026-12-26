@@ -59,20 +59,21 @@ const A = require("node:assert/strict"),
           window.parts.push(document.querySelector("#print-scroll").innerHTML);
         };
       });
-      await button("选印待核");
+      await button("选印吉格");
+      await filter(4, "single");
+      await button("打印单宫索引");
+      await filter(4, "old");
+      await button("打印旧选对照");
       A.equal(await p.$("#print-scroll"), null);
-      A.match(await text(panel + "summary"), /33 盘/);
+      A.match(await text(panel + "summary"), /167 盘/);
       await filter(4, "ready");
       await filter(5, "raw");
-      A.match(await text(page), /01-17 04:55.*原局阳遁6局.*戊击刑.*壬击刑/s);
+      A.match(await text(page), /原局阳遁3局/s);
       await filter(5, "turn");
-      A.match(await text(page), /01-28 12:55.*顺转4宫/s);
+      A.match(await text(page), /原局阳遁.*顺转/s);
       await filter(5, "");
       await filter(6, "many");
-      A.match(
-        await text(page),
-        /取用4格.*青龙转光.*三奇贵人升殿.*重诈.*三奇之灵/s
-      );
+      A.match(await text(page), /取用[3-9]格/);
       await filter(6, "two");
       A.match(await text(page), /取用2格/);
       await filter(6, "");
@@ -122,9 +123,12 @@ const A = require("node:assert/strict"),
         await p.evaluate(() =>
           window.parts.map(s => (s.match(/<article/g) || []).length)
         ),
-        [33, 3]
+        [167, 0, 12, 3]
       );
       if (width === 1280 && process.argv[3]) {
+        await p.evaluate(() => {
+          window.single = window.parts.splice(1, 1)[0];
+        });
         for (const [at, ju, delta] of [
           ["2026-12-28T12:55", 1, 0],
           ["2026-12-28T12:55", 7, 0],
@@ -175,12 +179,53 @@ const A = require("node:assert/strict"),
           printBackground: true,
           preferCSSPageSize: true,
         });
+        if (process.argv[4]) {
+          await p.evaluate(
+            () =>
+              (document.querySelector("#print-scroll").innerHTML =
+                window.single)
+          );
+          A.ok(
+            await p.$$eval("#print-scroll .layout-sheet", rs =>
+              rs.every(
+                x =>
+                  x.scrollHeight <= x.clientHeight &&
+                  x.scrollWidth <= x.clientWidth
+              )
+            )
+          );
+          await p.pdf({
+            path: process.argv[4],
+            printBackground: true,
+            preferCSSPageSize: true,
+          });
+        }
         await p.evaluate(() =>
           document.querySelector("#print-scroll").remove()
         );
         await p.emulateMediaType("screen");
       }
-      await p.click('.plan-directions input[value="3"]');
+      if (width !== 1280) {
+        await filter(1, "");
+        await filter(3, "2027-01-08");
+        await filter(4, "ready");
+        const id = panel + "select[aria-label]";
+        const val = await p.$eval(
+          id,
+          s => [...s.options].find(o => o.text.includes("四害待解")).value
+        );
+        await p.select(id, val);
+        await set(panel + "input[type=time]", "23:59");
+        await p.click(panel + ".audit-use");
+        A.match(await text(panel), /不含结束时刻/);
+        const minute = await p.$eval(panel + "input[type=time]", n => n.min);
+        await set(panel + "input[type=time]", minute);
+        await p.click(panel + ".audit-use");
+        await p.waitForSelector("#shift[open]");
+        A.match(await text("#siteLayout"), /四害待解/);
+        await p.click("#shiftSite");
+        A.ok(await p.$("#siteLayout textarea"));
+      } else await p.click('.plan-directions input[value="3"]');
       A.equal(await p.$(page), null);
       A.deepEqual(errors, []);
       console.log(width, "星格并列、通关、选印与换向清除通过");

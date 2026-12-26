@@ -1,7 +1,7 @@
-import { auditTrial, wealth } from "./layoutAudit.mjs";
-import { showAudit } from "./layoutAuditView.mjs";
+import { auditTrial, wealth, gateMatch } from "./layoutAudit.mjs";
+import { showAudit, auditPage } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
-import { electionMonth } from "./election.mjs";
+import { electionMonth, electionCalendar } from "./election.mjs";
 import { manualChart, chart } from "./chart.mjs";
 import { pairedTrials, clockwise, turnLabel } from "./shift.mjs";
 import { layoutHits } from "./favorableLayout.mjs";
@@ -71,11 +71,38 @@ function siteMatch(c, entry, places) {
     c.time < entry.time ||
     c.time >= entry.time.slice(0, 11) + entry.endExclusive ||
     c.dun !== entry.dun ||
-    c.pillars.join("") !== entry.pillars.join("") ||
-    entry.state !== "无四害待审"
+    !electionCalendar(
+      entry.time.slice(0, 11) + "00:00",
+      1
+    ).rows[0].periods.some(
+      p =>
+        p.start === entry.time.slice(11) &&
+        p.endExclusive === entry.endExclusive
+    )
   )
     throw Error("所选时间或局数已变，请重新筛选。");
   const trials = pairedTrials(c, places);
+  if (entry.status !== undefined) {
+    const trial = trials.find(t => t.delta === entry.delta);
+    const fresh = trial && auditTrial(c, trial, places);
+    if (
+      !fresh ||
+      !gateMatch(fresh) ||
+      chart(entry.time).pillars.join("") !== c.pillars.join("") ||
+      JSON.stringify({
+        ...fresh,
+        time: entry.time,
+        endExclusive: entry.endExclusive,
+      }) !== JSON.stringify(entry)
+    )
+      throw Error("全格对照条件已变或尚待处理，请重新筛选。");
+    return trial.board;
+  }
+  if (
+    entry.state !== "无四害待审" ||
+    c.pillars.join("") !== entry.pillars.join("")
+  )
+    throw Error("所选时间或局数已变，请重新筛选。");
   const hit = layoutHits([{ c, trials }]).find(h => h.delta === entry.delta);
   if (
     hit?.state !== "无四害待审" ||
@@ -87,6 +114,10 @@ function siteMatch(c, entry, places) {
 }
 export function sitePlanView(c, { entry, places }) {
   const board = siteMatch(c, entry, places);
+  if (entry.status !== undefined) {
+    const bridge = entry.middle.find(m => m.state === "通关待审");
+    return { board, page: auditPage(entry, places), bridge: bridge?.n };
+  }
   return { board, page: sheet(entry, places, c) };
 }
 function sheet(entry, places, actual) {
@@ -184,12 +215,50 @@ export function bindLayoutMonth($, active, chosen, pick) {
         await new Promise(resolve => setTimeout(resolve, 0));
         if (!valid()) return;
       }
-      showAudit($("#layoutAudit"), all, places);
+      function offerSite(host, entry, isOpen) {
+        const label = document.createElement("label"),
+          clock = document.createElement("input"),
+          apply = document.createElement("button"),
+          message = document.createElement("p");
+        label.textContent = "现场北京时间 ";
+        clock.type = "time";
+        clock.value = entry.time.slice(11);
+        clock.min = clock.value;
+        clock.oninput = event => {
+          event.stopPropagation();
+          message.textContent = "";
+        };
+        label.append(clock);
+        apply.type = "button";
+        apply.textContent = "更新问时与局数，到现场复核";
+        apply.className = entry.status ? "audit-use" : "layout-use";
+        message.setAttribute("role", "alert");
+        apply.onclick = () => {
+          if (
+            !valid() ||
+            !isOpen() ||
+            !host.contains(apply) ||
+            !host.isConnected
+          )
+            return;
+          try {
+            verifySiteTime(entry, places, clock.value);
+            pick(entry.time.slice(0, 11) + clock.value, entry.ju, {
+              entry,
+              places,
+            });
+          } catch (e) {
+            message.textContent = e.message;
+          }
+        };
+        host.append(label, apply, message);
+      }
+      showAudit($("#layoutAudit"), all, places, offerSite);
       const ready = entries.filter(e => e.state === "无四害待审");
       status.textContent =
         "已核 " +
         count +
-        " 个时段，" +
+        " 个时段，六格对照 " +
         new Set(ready.map(e => e.time)).size +
         " 个时段共 " +
         ready.length +
@@ -245,36 +314,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
           try {
             details.append(sheet(entry, places));
             if (entry.state !== "无四害待审") return;
-            const label = document.createElement("label"),
-              clock = document.createElement("input"),
-              apply = document.createElement("button"),
-              message = document.createElement("p");
-            label.textContent = "现场北京时间 ";
-            clock.type = "time";
-            clock.value = entry.time.slice(11);
-            clock.min = clock.value;
-            clock.oninput = event => {
-              event.stopPropagation();
-              message.textContent = "";
-            };
-            label.append(clock);
-            apply.type = "button";
-            apply.textContent = "更新问时与局数，到现场复核";
-            apply.className = "layout-use";
-            message.setAttribute("role", "alert");
-            apply.onclick = () => {
-              if (!valid() || !details.open || !result.contains(apply)) return;
-              try {
-                verifySiteTime(entry, places, clock.value);
-                pick(entry.time.slice(0, 11) + clock.value, entry.ju, {
-                  entry,
-                  places,
-                });
-              } catch (e) {
-                message.textContent = e.message;
-              }
-            };
-            details.append(label, apply, message);
+            offerSite(details, entry, () => details.open);
           } catch (e) {
             details.append(e.message);
           }

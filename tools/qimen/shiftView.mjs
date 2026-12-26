@@ -139,7 +139,7 @@ export function bindShift($, escape) {
     layout.hidden = false;
     layout.append(cancel);
     try {
-      const { board, page } = sitePlanView(current, plan);
+      const { board, page, bridge } = sitePlanView(current, plan);
       note.textContent =
         "整月预选 · " +
         current.time.replace("T", " ") +
@@ -152,6 +152,11 @@ export function bindShift($, escape) {
       notes.className = "shift-place";
       for (const n of new Set([board.day, board.hour]))
         notes.append(noteFor(board.cells[n]));
+      if (bridge) {
+        const title = document.createElement("strong");
+        title.textContent = "通关宫 · 另核现场位置及对宫";
+        notes.append(title, noteFor(board.cells[bridge]));
+      }
       layout.append(notes);
     } catch (e) {
       note.textContent = e.message;

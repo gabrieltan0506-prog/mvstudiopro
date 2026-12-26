@@ -1,6 +1,7 @@
 import { meanings } from "./layoutMeanings.mjs";
 import {
   auditTrial,
+  gateMatch,
   baseNames,
   extraNames,
   traditionalUses,
@@ -30,7 +31,8 @@ const stamp = r =>
   r.ju +
   "局　" +
   turnLabel(r.delta);
-const eligible = r => ["组合待审", "通关待审", "四害待解"].includes(r.status);
+const eligible = gateMatch;
+const legacy = r => ["组合待审", "通关待审", "四害待解"].includes(r.status);
 const conditions = {
   天遁: "丙加丁，生门",
   地遁: "乙加己，开门",
@@ -42,25 +44,35 @@ const conditions = {
   神遁: "丙、生门、九天",
   "鬼遁（原记鬼盾）": "丁、九地、杜门或开门",
 };
-function indexPages(rows) {
-  if (rows.length < 6) return [];
+function indexPages(rows, mode) {
+  if (rows.length < 6 && !mode) return [];
+  const label =
+    mode === "single"
+      ? "仅一宫成格"
+      : mode === "old"
+        ? "旧选对照"
+        : rows.every(eligible)
+          ? "吉格临休生开"
+          : "自选对照";
   const pages = [];
-  for (let i = 0; i < rows.length; i += 11) {
+  for (let i = 0; i < rows.length; i += 8) {
     const page = document.createElement("div");
     page.className = "layout-sheet audit-index";
     add(
       page,
       "strong",
       rows[0].time.slice(0, 7) +
-        "　原局与自选局　／　星格复核　" +
+        "　原局与自选局　／　" +
+        label +
+        "　" +
         (pages.length + 1) +
         " · " +
-        Math.ceil(rows.length / 11)
+        Math.ceil(rows.length / 8)
     );
     add(
       page,
       "p",
-      "北京时间　｜　遁类取天遁、人遁。星格任一符合即列，兼格按格名去重。景门中性，辛戊为困龙被伤，天英、天辅求财非上选。"
+      "北京时间　｜　遁类取天遁、人遁。刑、迫、墓、空保留。兼格按格名去重。受限盘须另核，不以成格推定可用。"
     );
     const table = add(page, "table");
     const header = add(table, "tr");
@@ -72,7 +84,7 @@ function indexPages(rows) {
       "复核 · 取用 / 全盘",
     ])
       add(header, "th", title);
-    for (const r of rows.slice(i, i + 11)) {
+    for (const r of rows.slice(i, i + 8)) {
       const tr = add(table, "tr");
       const lines = values => {
         const td = add(tr, "td");
@@ -91,11 +103,7 @@ function indexPages(rows) {
       lines(
         r.roles.map(x => x.direction + x.door + "门 天" + x.star + " " + x.pair)
       );
-      lines(
-        r.roles.map(
-          x => [...x.names, x.reason].filter(Boolean).join("、") || "另核"
-        )
-      );
+      lines(r.roles.map(x => x.names.join("、") || "未成格"));
       const alerts = [
         ...new Set([
           ...r.roles.flatMap(x => x.marks),
@@ -112,6 +120,7 @@ function indexPages(rows) {
     }
     pages.push(page);
   }
+  if (mode === "old") return pages;
   for (const [i, names] of [
     [0, [...baseNames, "天遁", "人遁"]],
     [1, extraNames.filter(x => !traditionalUses[x])],
@@ -322,7 +331,7 @@ export function auditPage(r, places) {
   }
   return page;
 }
-export function showAudit(root, all, places) {
+export function showAudit(root, all, places, offerSite) {
   root.replaceChildren();
   if (!all.length) return;
   const sorted = [...all].sort(
@@ -339,12 +348,12 @@ export function showAudit(root, all, places) {
     "summary",
     "自选局全格对照 · " +
       sorted.filter(eligible).length +
-      " 盘待核，含待解　／　展开查单宫、伤门、悖格与通关"
+      " 盘吉格临休生开，含待解　／　展开查单宫、伤门、悖格与通关"
   );
   add(
     panel,
     "p",
-    "日、时分宫各查，星格任一命中即列，同宫只查一次。天心不限门，生门另查星门相生。天英求财非上选。伤门、悖格及其他限制原样保留，通关只核两段相生，不抵消其他限制。每个局数与转向计一盘。"
+    "日时分宫须各有吉格临休、生、开，同宫只查一次。刑迫墓空均保留，九星仅供参考。伤门、悖格及其他限制原样保留，通关只核两段相生，不抵消其他限制。每个局数与转向计一盘。"
   );
   add(
     panel,
@@ -406,7 +415,9 @@ export function showAudit(root, all, places) {
   ]);
   const scope = filter("范围", [
     ["", "全部命中"],
-    ["ready", "待核与待解"],
+    ["ready", "吉格临休生开 · 含四害"],
+    ["single", "仅一宫吉格临三吉门"],
+    ["old", "旧选未入主表"],
     ["starOnly", "仅凭九星入列"],
     ["both", "方位内日时齐备"],
     ["fits", "所选方位内"],
@@ -418,6 +429,7 @@ export function showAudit(root, all, places) {
     ["heart", "生门天心在日时宫"],
     ["heartAll", "生门天心全盘"],
   ]);
+  scope.value = "ready";
   const source = filter("起局", [
     ["", "原局与自选局"],
     ["raw", "原局原位"],
@@ -469,7 +481,12 @@ export function showAudit(root, all, places) {
     pick.value = String(index);
     print.disabled = !list.length;
     view.replaceChildren();
-    if (list.length) view.append(auditPage(list[index], places));
+    if (list.length) {
+      const entry = list[index];
+      view.append(auditPage(entry, places));
+      if (offerSite && eligible(entry))
+        offerSite(view, entry, () => panel.open);
+    }
   }
   function draw() {
     const rows = sorted.filter(
@@ -493,6 +510,10 @@ export function showAudit(root, all, places) {
     );
     list = rows.filter(r => {
       switch (scope.value) {
+        case "single":
+          return r.fits && r.names.length && !eligible(r);
+        case "old":
+          return legacy(r) && !eligible(r);
         case "starOnly":
           return !r.names.length;
         case "both":
@@ -524,7 +545,7 @@ export function showAudit(root, all, places) {
       rows.length +
       " 盘，所选方位内 " +
       rows.filter(r => r.fits).length +
-      " 盘，其中日时齐备 " +
+      " 盘，其中星格齐备 " +
       rows.filter(r => r.fits && r.paired).length +
       " 盘。当前显示 " +
       list.length +
@@ -572,9 +593,14 @@ export function showAudit(root, all, places) {
         display();
       }
     };
-    batch.disabled = !list.some(eligible);
-    batch.textContent =
-      "选印待核与待解 · " + list.filter(eligible).length + " 盘";
+    const special = ["single", "old"].includes(scope.value);
+    batch.disabled = special ? !list.length : !list.some(eligible);
+    batch.textContent = special
+      ? (scope.value === "single" ? "打印单宫索引" : "打印旧选对照") +
+        " · " +
+        list.length +
+        " 盘"
+      : "选印吉格与三吉门 · " + list.filter(eligible).length + " 盘";
     display();
   }
   for (const btn of [prev, next, print, batch, keep, chosen])
@@ -584,12 +610,15 @@ export function showAudit(root, all, places) {
     index = Number(pick.value);
     display();
   };
-  function output(rows) {
+  function output(rows, mode) {
     if (!panel.isConnected || !panel.open || !rows.length) return;
     try {
       const ordered = [...rows].sort((a, b) => a.time.localeCompare(b.time));
       printSheets(
-        [...indexPages(ordered), ...ordered.map(r => auditPage(r, places))],
+        [
+          ...indexPages(ordered, mode),
+          ...(mode === "single" ? [] : ordered.map(r => auditPage(r, places))),
+        ],
         "自选局-全格复核"
       );
     } catch (e) {
@@ -597,7 +626,10 @@ export function showAudit(root, all, places) {
     }
   }
   print.onclick = () => output(list.slice(index, index + 1));
-  batch.onclick = () => output(list.filter(eligible));
+  batch.onclick = () =>
+    ["single", "old"].includes(scope.value)
+      ? output(list, scope.value)
+      : output(list.filter(eligible));
   panel.ontoggle = () => {
     if (panel.open && !view.childElementCount) draw();
   };
