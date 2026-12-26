@@ -1,3 +1,4 @@
+import { doorPhase } from "../../shared/qimenInk.ts";
 // W09《阴盘遁甲风水现代预测学》。段号按原书非空段计，象意随所问的对象取舍。
 const entries = (group, rows) =>
   rows.map(([name, text, source]) =>
@@ -185,16 +186,6 @@ const branches = [
 const cycle = "戊己庚辛壬癸丁丙乙";
 const heads = ["甲子", "甲戌", "甲申", "甲午", "甲辰", "甲寅"];
 const gaps = ["戌亥", "申酉", "午未", "辰巳", "寅卯", "子丑"];
-const doorPhase = {
-  休: "水",
-  生: "土",
-  伤: "木",
-  杜: "木",
-  景: "火",
-  死: "土",
-  惊: "金",
-  开: "金",
-};
 const printedTomb = { 2: "甲癸", 4: "辛壬", 6: "乙丙戊", 8: "丁己庚" };
 const otherTomb = { 2: "甲乙", 6: "丙戊", 8: "丁" };
 

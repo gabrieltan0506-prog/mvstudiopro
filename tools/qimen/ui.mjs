@@ -1,6 +1,10 @@
 import { bindShift } from "./shiftView.mjs";
 import { electionCalendar, electionTopics } from "./election.mjs";
-import { electionSummary, electionView } from "./electionView.mjs";
+import {
+  coloredSymbol,
+  electionSummary,
+  electionView,
+} from "./electionView.mjs";
 import { timingWindows } from "./timing.mjs";
 import {
   consult,
@@ -236,14 +240,17 @@ function gridCell(n, { c, positions, roles }) {
     x.name +
     " · " +
     x.god +
+    (c.method === "yinpan" && n === c.chief
+      ? " · " + coloredSymbol("禽", true)
+      : "") +
     "</small><b>" +
     x.sky +
     "　" +
-    x.door +
-    "门</b>地" +
+    coloredSymbol(x.door) +
+    "</b>地" +
     x.ground +
-    " · 天" +
-    x.star +
+    " · " +
+    coloredSymbol(x.star, true) +
     "<br><em>" +
     labels.map(text).join(" · ") +
     "</em>" +
@@ -274,11 +281,11 @@ function focusCell(n) {
     cell.ground +
     "，" +
     cell.god +
-    "、天" +
-    cell.star +
     "、" +
-    cell.door +
-    "门。</p>" +
+    coloredSymbol(cell.star, true) +
+    "、" +
+    coloredSymbol(cell.door) +
+    "。</p>" +
     (card.hidden ? "<p>" + text(card.hidden) + "</p>" : "") +
     card.notes.map(s => "<p>" + text(s) + "</p>").join("") +
     (card.symbols.length
@@ -327,13 +334,13 @@ function panel(r) {
     qimenLabels[c.method] +
     '</small></div><p class="kicker">' +
     c.pillars.join("　") +
-    "</p><p>值符天" +
-    c.cells[c.chief].star +
+    "</p><p>值符" +
+    coloredSymbol(c.cells[c.chief].star, true) +
     "在" +
     c.cells[c.chief].name +
     "　值使" +
-    c.cells[c.gate].door +
-    "门在" +
+    coloredSymbol(c.cells[c.gate].door) +
+    "在" +
     c.cells[c.gate].name +
     "　旬首遁" +
     c.head +

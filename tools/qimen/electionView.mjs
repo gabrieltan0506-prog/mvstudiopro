@@ -1,3 +1,4 @@
+import { symbolInk } from "../../shared/qimenInk.ts";
 const order = [4, 9, 2, 3, 5, 7, 8, 1, 6];
 const esc = value =>
   String(value)
@@ -6,6 +7,11 @@ const esc = value =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
+
+// 盘面只接收排盘产生的单字，颜色从固定五行表取。
+export function coloredSymbol(name, star = false) {
+  return `<span data-symbol="${esc(name)}" style="color:${symbolInk(name)};font-weight:650">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
+}
 
 const activity = item =>
   item.name === "经营中的资本与利润" ? "核算经营中的资本与利润" : item.name;
@@ -30,8 +36,8 @@ export function electionSummary(row, period, item) {
       我生: `本人（${self}）生${cell.name}`,
     }[item.interaction] ?? item.interaction;
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
-    <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${esc(cell.door)}门</b>
-    <span>${esc(cell.name)} · ${esc(cell.god)} · 天${esc(cell.star)} · ${esc(stems)}</span>
+    <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
+    <span>${esc(cell.name)} · ${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems)}</span>
     <span>${esc(relation)}</span>
     <strong>宜${esc(activity(item))}</strong>`;
 }
@@ -44,8 +50,8 @@ export function electionView(row, period, item) {
   return `<section class="elec-panel" data-board="period">
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
-      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${esc(board.cells[item.n].door)}门</span><span>宜${esc(activity(item))}</span></p>
-      <small><span>${esc(board.pillars.join("　"))}</span><span>值符天${esc(chief.star)}在${esc(chief.name)} · 值使${esc(gate.door)}门在${esc(gate.name)}</span></small>
+      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span><span>宜${esc(activity(item))}</span></p>
+      <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)}在${esc(chief.name)} · 值使${coloredSymbol(gate.door)}在${esc(gate.name)}</span></small>
     </div>
     ${boardGrid(board, item.n)}
   </section>`;
@@ -63,8 +69,8 @@ export function boardGrid(board, target, shift = false) {
       .filter(Boolean)
       .join("·");
     return `<div data-n="${n}"${n === target ? ' class="is-target"' : ""}>
-      <header><span>${esc(cell.name)} ${esc(cell.direction)}</span><span>${esc(cell.god)}</span></header>
-      <p><b>${esc(cell.door)}门</b><span>天${esc(cell.star)}</span></p>
+      <header><span>${esc(cell.name)} ${esc(cell.direction)}</span><span>${esc(cell.god)}${n === board.chief ? " · " + coloredSymbol("禽", true) : ""}</span></header>
+      <p><b>${coloredSymbol(cell.door)}</b><span>${coloredSymbol(cell.star, true)}</span></p>
       <footer><span>${esc(cell.sky)} · ${esc(cell.ground)}</span><span>${role}</span></footer>
     </div>`;
   });

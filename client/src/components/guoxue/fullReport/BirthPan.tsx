@@ -1,3 +1,4 @@
+import { symbolInk } from "@shared/qimenInk";
 import { yinPractice } from "@shared/qimenPractice";
 import React, { useState } from "react";
 import {
@@ -65,7 +66,27 @@ function NinePalaces({
             ) : (
               <>
                 <div>
-                  <span>天{cell.star}星</span> <span>{cell.door}门</span>
+                  <span
+                    data-symbol={cell.star}
+                    style={{ color: symbolInk(cell.star), fontWeight: 650 }}
+                  >
+                    天{cell.star}星
+                  </span>{" "}
+                  <span
+                    data-symbol={cell.door}
+                    style={{ color: symbolInk(cell.door), fontWeight: 650 }}
+                  >
+                    {cell.door}门
+                  </span>
+                  {grid.method === "yinpan" && grid.chief === n && (
+                    <span
+                      data-symbol="禽"
+                      style={{ color: symbolInk("禽"), fontWeight: 650 }}
+                    >
+                      {" "}
+                      天禽
+                    </span>
+                  )}
                 </div>
                 <div className="rr-stems">
                   <span>天 {cell.sky}</span>

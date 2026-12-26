@@ -1,3 +1,4 @@
+import { symbolInk } from "../../../../shared/qimenInk";
 import { yinPractice } from "../../../../shared/qimenPractice";
 import type { Report } from "../report";
 import { escapeText as e, glyphs, type Page } from "./page";
@@ -9,6 +10,8 @@ const symbols = (s: string) =>
     c => "離兌陰陽沖輔開傷驚騰"["离兑阴阳冲辅开伤惊腾".indexOf(c)]
   );
 
+const colored = (name: string, star = false) =>
+  `<span data-symbol="${e(name)}" style="color:${symbolInk(name)};font-weight:650">${star ? "天" : ""}${symbols(name)}${star ? "" : "門"}</span>`;
 // 与会员阅读共用签发时的生时局和运段。年柱两个字分别标宫，不用问事盘覆盖原局。
 export function birthPages(d: Report): Page[] {
   const birth = d.years[0]?.birthReading;
@@ -33,7 +36,7 @@ export function birthPages(d: Report): Page[] {
         .join(" ");
       if (c.n === 5)
         return `<div class="bg-center"><b>${symbols(g.dun)}遁${g.ju}局</b><div>中五　${e(c.ground)}寄坤</div><div>上南　下北</div></div>`;
-      return `<div class="bg-cell${flags ? " bg-focus" : ""}"><div><b>${at(c.n)}</b><span>${flags}</span></div><div>${symbols(c.god)}　天${symbols(c.star)}　${symbols(c.door)}門</div><div><span>天 ${glyphs(c.sky)}　地 ${glyphs(c.ground)}</span><strong>${marks}</strong></div></div>`;
+      return `<div class="bg-cell${flags ? " bg-focus" : ""}"><div><b>${at(c.n)}</b><span>${flags}</span></div><div>${symbols(c.god)}　${colored(c.star, true)}${g.method === "yinpan" && c.n === g.chief ? " " + colored("禽", true) : ""}　${colored(c.door)}</div><div><span>天 ${glyphs(c.sky)}　地 ${glyphs(c.ground)}</span><strong>${marks}</strong></div></div>`;
     })
     .join("");
   const rows = d.years.flatMap(y => {
