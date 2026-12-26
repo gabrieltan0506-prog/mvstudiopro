@@ -121,6 +121,10 @@ const { pathToFileURL } = require("node:url");
       await p.click("#shiftResult .shift-list button:last-child");
       A.equal(await p.$eval(cell, e => e.dataset.n), "7");
       A.equal(await p.$eval(item, e => e.value), "");
+      await p.type(item, "现场乙物");
+      await p.click("#shiftRun");
+      A.equal(await p.$eval(cell, e => e.dataset.n), "7");
+      A.equal(await p.$eval(item, e => e.value), "现场乙物");
       A.match(await txt(".shift-place"), /正东 → 正西/);
       A.match(await txt(cell), /休门/);
       A.deepEqual(
@@ -149,6 +153,11 @@ const { pathToFileURL } = require("node:url");
       await task.type("  ");
       A.doesNotMatch(await txt(".shift-place"), /另取同类/);
       await task.type("乙物");
+      await p.click("#shiftRun");
+      A.deepEqual(await p.$$eval(item, es => es.map(e => e.value.trim())), [
+        "甲物",
+        "乙物",
+      ]);
       await p.click(active);
       A.equal((await txt(".shift-place")).split("另取同类").length, 3);
       await person.press("End");

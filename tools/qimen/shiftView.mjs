@@ -209,7 +209,6 @@ export function bindShift($, escape) {
     if (!root.open) reset(originalTimeBoard);
   };
   run.onclick = () => {
-    out.replaceChildren();
     if (
       !current ||
       root.hidden ||
@@ -217,8 +216,13 @@ export function bindShift($, escape) {
       !site.checked ||
       !good.checked ||
       good.disabled
-    )
+    ) {
+      out.replaceChildren();
       return;
+    }
+    // 换盘、换用神或撤回确认时已清空。重复查看不要重置所选方位和实物。
+    if (out.querySelector(".shift-list")) return;
+    out.replaceChildren();
     const review = shiftReview(current, {
       onSite: site.checked,
       favorable: good.checked,
