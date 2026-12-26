@@ -128,3 +128,74 @@ it("长版范围独立授权，按交运年逐段显示，切换年不改出生�
   expect(years.some(y => y.birthReading!.rows.length > 1)).toBe(true);
   expect(new Set(years.map(y => y.birthReading!.natal)).size).toBe(1);
 });
+
+it("童限月柱干支同看一次，交运当日切换，残表不能补作童限", async () => {
+  const { auditEngine } = await import("./engine");
+  const { buildCalendar } = await import("./engine/calendar");
+  const chart = buildBaziChart({
+    year: 2021,
+    month: 8,
+    day: 19,
+    hour: 10,
+    minute: 0,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: true,
+  });
+  const child = {
+    ...input,
+    pillars: Object.values(chart.pillars).map(p => p.ganzhi),
+    luck: chart.luck.steps.map(l => ({
+      step: l.step,
+      start: l.startLocal.slice(0, 10),
+      pillar: l.ganzhi,
+    })),
+  };
+  expect(child.luck[0].start).toBe("2028-01-28");
+  for (const luck of [
+    [],
+    child.luck.slice(1),
+    child.luck.map(({ start, pillar }) => ({ start, pillar })),
+    child.luck.map(l => ({
+      ...l,
+      start: String(+l.start.slice(0, 4) + 20) + l.start.slice(4),
+    })),
+  ])
+    expect(() => buildCalendar({ ...child, luck })).toThrow();
+  const { dailyRating } = await import("./engine/dailyRating");
+  const audit = auditEngine(child, "basic");
+  const cycle = audit.days.slice(0, 60).map(d => d.layers.day.balance);
+  const ratings = audit.days
+    .filter(d => d.date >= issueDay)
+    .map(d => [d.date, dailyRating(cycle, d.layers, false).score]);
+  const day = (date: string) => audit.days.find(d => d.date === date)!.layers;
+  expect(day("2028-01-27").luck.external).toMatchObject({
+    stem: "丙",
+    branch: "申",
+  });
+  expect(day("2028-01-27").luck.external.only).toBeUndefined();
+  expect(day("2028-01-28").luck.external).toMatchObject({
+    stem: "丁",
+    branch: "酉",
+    only: "stem",
+  });
+  expect(day("2028-01-28").annual.external).toEqual(
+    day("2028-01-27").annual.external
+  );
+  for (const method of qimenMethods) {
+    const report = createFullReport(
+      owner,
+      { ...child, birthPan: { subjectId, seed: birthYinSeed(chart, method) } },
+      lib
+    );
+    const view = interactiveView(report, { issueDay });
+    const rows = view.years.flatMap(y => y.birthReading!.rows);
+    expect(rows[0].detail).not.toMatch(/(.{7,}。).*\1/);
+    expect(rows[0].evidence).toMatch(/月柱代运，丙落.+申落/);
+    expect(rows.find(r => r.start === "2028-01-28")?.active).toBe("丁");
+    expect(
+      view.months.flatMap(m => m.days).map(d => [d.date, d.score])
+    ).toEqual(ratings);
+  }
+});

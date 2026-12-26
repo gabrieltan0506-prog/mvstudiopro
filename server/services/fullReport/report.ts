@@ -58,7 +58,10 @@ export function foodCycles(
             [m.yearPillar, p.luck, p.active, m.pillar].join("/")
           ];
         if (reviewed) return reviewed;
-        const luck = elements(p.active),
+        // 童限不强选干或支。两字五行不同时，沿用流月主色、流年辅色。
+        const [first, second] = Array.from(p.active, elements);
+        const luck =
+            second !== undefined && second !== first ? undefined : first,
           year = elements(m.yearPillar[0]),
           month = elements(m.pillar[1]);
         const support = (dm + 4) % 5;
@@ -79,7 +82,7 @@ export function foodCycles(
         }
         return {
           main: month,
-          partner: luck === month ? year : luck,
+          partner: luck === undefined || luck === month ? year : luck,
           use: "平",
         };
       }

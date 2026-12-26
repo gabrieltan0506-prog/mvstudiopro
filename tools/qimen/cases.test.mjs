@@ -77,6 +77,13 @@ seen(love, "共见丙", "平时相处", "争执", "不重新选伴侣");
 const hidden = ask("love", {}, "2006-06-27T16:40");
 A.deepEqual(hidden.data.shared, []);
 seen(hidden, "隐干", "口径不一");
+A.match(hidden.data.clues[0], /离九宫.*隐干壬.*天辅星、惊门/);
+A.match(hidden.data.clues[1], /坎一宫.*隐干丁.*天心星、伤门/);
+A.match(
+  ask("love", {}, "2006-06-27T10:00").data.clues[0],
+  /乾六宫.*隐干辛.*天蓬星、景门/
+);
+A(!ask("love", { method: "chaibu" }).data.clues?.some(s => s.includes("隐干")));
 A.deepEqual(
   index(
     ask("love", { target: "sister", present: false }, "2005-06-15T10:35"),
@@ -165,6 +172,7 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
         "sister",
         "son",
         "daughter",
+        "spouse",
       ]) {
         const r = ask(key, { method, present, target }, "2005-12-26T16:53");
         A.equal(r.c.method, method);
@@ -178,9 +186,9 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
         tested.add([method, key, present, target].join("/"));
       }
 }
-A.equal(tested.size, 378);
+A.equal(tested.size, 432);
 console.log(
-  "通过问事案例与边界，含时干占位、两方产品互换、隐干争议、三法 × 九题 × 面遥测 × 七身份，共 " +
+  "通过问事案例与边界，含时干占位、两方产品互换、隐干争议、三法 × 九题 × 面遥测 × 八身份，共 " +
     tested.size +
     " 种组合"
 );
@@ -203,3 +211,92 @@ console.log(
   );
   A.deepEqual([positions[0].n, positions[1].n, positions[1].dest], [6, 8, 6]);
 }
+
+// 交接双盘。来问者与配偶独立定位，感情题不能再取第三个人。
+for (const [date, present, client, partner] of [
+  ["03", true, ["辛", 8, 8], ["丙", 1, 1]],
+  ["03", false, ["丁", 4, 2], ["壬", 9, 9]],
+  ["08", true, ["丙", 2, 2], ["辛", 4, 2]],
+  ["08", false, ["戊", 6, 6], ["癸", 8, 8]],
+]) {
+  for (const key of Object.keys(topics)) {
+    const r = consult("2005-12-" + date + "T16:00", key, {
+      present,
+      target: "spouse",
+      partnerPresent: !present,
+    });
+    A.deepEqual(index(r), partner);
+    A.deepEqual(index(r, r.positions.length - 1), client);
+    A.equal(r.roles.reader.pillar, present ? "月干" : "日干");
+    A.equal(r.roles.clientRoute.present, present);
+    A.equal(r.positions.at(-1), r.roles.clientRoute);
+    if (key === "love") A.equal(r.positions.length, 2);
+    if (key === "job" && date === "03" && present)
+      A.match(r.warnings.join(""), /时干同干/);
+  }
+}
+A.deepEqual(
+  index(
+    ask("job", { target: "spouse", targetPresent: true }, "2005-12-08T16:00")
+  ),
+  ["辛", 4, 7]
+);
+A.notEqual(ask("job", { target: "father" }).roles.focus.pillar, "日干");
+const doubleVoid = ask("job", { target: "spouse" }, "2005-01-03T10:00");
+A.deepEqual(
+  doubleVoid.positions
+    .filter(p => p.reason === "空亡" && /配偶|来问者/.test(p.role))
+    .map(p => [p.n, p.dest, p.method]),
+  [
+    [3, 8, "远空"],
+    [8, 3, "近空"],
+  ]
+);
+const samePalace = ask("love", { target: "spouse" }, "2005-01-01T12:00");
+A.equal(samePalace.positions.length, 2);
+A.match(samePalace.warnings.join(""), /配偶与来问者同宫/);
+const roleConflict = ask("job", { target: "spouse" }, "2005-12-03T16:00");
+A.equal(roleConflict.positions[1].stem, roleConflict.positions[0].stem);
+A.match(roleConflict.positions[1].role, /岗位/);
+
+// 换成孩子问自己的父亲，不能沿用母亲的配偶位置；遥测辨亲属以预测师为准。
+const remoteFather = consult("2005-12-03T16:00", "job", {
+  target: "father",
+  present: false,
+  readerSex: "male",
+});
+A.equal(remoteFather.roles.focus.pillar, "年干");
+A.equal(remoteFather.roles.focus.stem, "乙");
+A.equal(
+  consult("2005-12-03T16:00", "job", {
+    target: "father",
+    present: false,
+    readerSex: "female",
+  }).roles.focus.stem,
+  "庚"
+);
+const ten = new Set();
+for (let i = 1; i <= 10; i++) {
+  const t = "2005-12-" + String(i).padStart(2, "0") + "T16:00";
+  const { roles } = consult(t, "money", { present: true, target: "spouse" });
+  ten.add(roles.client.stem);
+  A.equal(
+    roles.focus.stem,
+    "己庚辛壬癸甲乙丙丁戊"["甲乙丙丁戊己庚辛壬癸".indexOf(roles.client.stem)]
+  );
+}
+A.equal(ten.size, 10);
+
+const postCase = ask("rank", {}, "2006-03-17T20:45");
+A(postCase.data.postMovement.includes("马星"));
+A(!postCase.data.movement.includes("马星"));
+A.deepEqual(
+  postCase.data.timing.map(t => t.n),
+  [6, 2, 2, 7]
+);
+A.equal(postCase.data.timing[1].fill, "未、申");
+A.equal(postCase.data.timing[1].opposite, "丑、寅");
+for (const method of ["zhirun", "chaibu"])
+  A.equal(ask("rank", { method }).data.timing, undefined);
+A.equal(ask("health").data.timing, undefined);
+A.equal(ask("space").data.seat, undefined);

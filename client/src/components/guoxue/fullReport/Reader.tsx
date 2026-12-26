@@ -6,6 +6,7 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import {
+  phaseLabel,
   ratingRange,
   selectReportAxis,
   basicScoreBands,
@@ -1020,7 +1021,10 @@ function Reading({
                     {y.birthReading.rows.map(row => (
                       <section key={row.start}>
                         <strong>
-                          {range(row)} · {row.luck}运
+                          {range(row)} ·{" "}
+                          {row.active === row.luck
+                            ? phaseLabel(row)
+                            : row.luck + "运"}
                           {row.early ? "（提前进气）" : ""}
                         </strong>
                         <p>{row.evidence}</p>
@@ -1044,8 +1048,7 @@ function Reading({
                 <div className="rr-phase">
                   {y.phases.map(t => (
                     <span key={t.start}>
-                      {t.start} 起　{t.luck}运 · {t.early ? "提前看" : "看"}
-                      {t.active}
+                      {t.start} 起　{phaseLabel(t, " · ")}
                     </span>
                   ))}
                 </div>
@@ -1135,12 +1138,7 @@ function Reading({
             ) : (
               <>
                 <div className="rr-path" aria-label="当日所属大运流年和节月">
-                  {phase && (
-                    <span>
-                      {phase.luck}运 · {phase.early ? "提前看" : "看"}
-                      {phase.active}
-                    </span>
-                  )}
+                  {phase && <span>{phaseLabel(phase, " · ")}</span>}
                   <button
                     type="button"
                     onClick={() => activate("year", String(m.year))}

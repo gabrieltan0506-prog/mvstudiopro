@@ -10,6 +10,7 @@ const kin = {
   son: ["儿子", 3, "male"],
   daughter: ["女儿", 3, "female"],
 };
+export const partnerStem = g => stems[(stems.indexOf(g) + 5) % 10];
 const pillar = i => "年月日时"[i] + "干";
 const parity = g => stems.indexOf(g) % 2;
 const same = (a, b) => parity(a) === parity(b);
@@ -28,7 +29,7 @@ function locate(c, g) {
 // 长晚辈是来问者相对预测师的关系，不按两人的年龄差猜测。
 function positions(present, relation) {
   if (relation === "solo")
-    return [2, null, "自己起局问自己的事，取日干。", "W02 ¶208"];
+    return [2, null, "自己起局，自占者取日干。", "W02 ¶208"];
   if (relation === "junior")
     return [
       present ? 2 : 3,
@@ -59,7 +60,7 @@ export function findPerson(
   )
     throw Error("请核对来问者的在场情况与辈分");
   if (
-    !["self", "reader"].includes(target) &&
+    !["self", "reader", "spouse"].includes(target) &&
     !(typeof target === "string" && Object.hasOwn(kin, target))
   )
     throw Error("请核对所问的人");
@@ -109,10 +110,42 @@ export function findPerson(
     );
   }
 
+  // 来问者和预测师按辈分定位后，亲属仍单独辨认。同宫不能替代身份核对。
+  function distinguish(name, stem) {
+    const n = locate(c, stem);
+    if (n === locate(c, gs[client]))
+      warnings.push(name + "与来问者同宫，保留两人身份。");
+    if (reader !== null && n === locate(c, gs[reader])) {
+      const match = stem === gs[reader] ? "同干" : "同宫";
+      warnings.push(name + "与预测师" + match + "，分别看待两个身份。");
+    }
+    if (stem === hour)
+      warnings.push(name + "与时干同干，人物和所问的事要分开看。");
+  }
+
+  if (target === "spouse") {
+    const base = gs[client],
+      stem = partnerStem(base);
+    if (client === 0 || client === 3)
+      warnings.push(
+        "此处先按辈分定位来问者，再取合干看配偶。属于两条规则的合用，建议用年命复核。"
+      );
+    distinguish("配偶", stem);
+    return result(
+      client,
+      stem,
+      "来问者原" + pillar(client) + base + "，取合干" + stem + "看配偶。",
+      "W09 ¶2790–2798、2801–2807",
+      { base }
+    );
+  }
+
   // W09 ¶1970–1974、5094–5095。阴阳相对日干辨别，父母换合干，同辈晚辈换同五行。
   const [name, i, sex] = kin[target],
     base = gs[i],
     solo = relation === "solo";
+  if (solo && clientSex && readerSex && clientSex !== readerSex)
+    throw Error("自占者只有一人，请核对性别后再代问亲属。");
   const anchor = solo ? "自占者" : present ? "来问者" : "预测师";
   const ref = solo ? (readerSex ?? clientSex) : present ? clientSex : readerSex;
   const evidence = "W09 ¶1970–1974、5094–5095，W02 ¶167";
@@ -126,7 +159,7 @@ export function findPerson(
   const stem = !change
     ? base
     : i === 0
-      ? stems[(stems.indexOf(base) + 5) % 10]
+      ? partnerStem(base)
       : stems[stems.indexOf(base) ^ 1];
   const rule = !change
     ? "直接用" + base
@@ -172,10 +205,7 @@ export function findPerson(
     warnings.push(
       "已知辈分与代问亲属同时出现，以下只按单次代问取用，需另外核实亲属关系。"
     );
-  if (locate(c, stem) === locate(c, gs[client]))
-    warnings.push(name + "与来问者同宫，保留两人身份。");
-  if (stem === hour)
-    warnings.push(name + "与时干同干，人物和所问的事要分开看。");
+  distinguish(name, stem);
   return result(i, stem, explanation, evidence, {
     base,
     changed: change,

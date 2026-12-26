@@ -1,5 +1,6 @@
-import { chart, relation } from "./chart.mjs";
-import { findPerson, locateAux } from "./relatives.mjs";
+import { relationshipClues } from "./symbols.mjs";
+import { chart, relation, branchPalace } from "./chart.mjs";
+import { findPerson, locateAux, partnerStem } from "./relatives.mjs";
 
 export const topics = {
   job: ["事业", "该怎么判断一个岗位是否合适？", "3368–3371、3466–3472"],
@@ -48,8 +49,9 @@ export const subjects = {
   美术: "乙",
 };
 const stems = "甲乙丙丁戊己庚辛壬癸";
-const subjectName = {
+export const subjectName = {
   self: "求测人",
+  spouse: "配偶",
   father: "父亲",
   mother: "母亲",
   brother: "兄弟",
@@ -67,7 +69,7 @@ const directions = {
   8: "东北",
   9: "南",
 };
-const pair = "己庚辛壬癸甲乙丙丁戊";
+
 const doors = {
   开: "对外接洽、打开渠道",
   生: "生长、新机会",
@@ -191,7 +193,7 @@ export function consult(
     industry = "general",
     trade = "single",
     studyMode = "subject",
-    seat = "前",
+    seat = "",
   } = {}
 ) {
   if (
@@ -216,6 +218,7 @@ export function consult(
   const solo = kinship === "solo",
     here = solo || present,
     delegate = target !== "self";
+  const spouse = target === "spouse";
   const focusHere = delegate ? targetPresent : here,
     who = subjectName[target];
   const options = { present: here, clientSex, readerSex, relation: kinship };
@@ -293,7 +296,11 @@ export function consult(
     return rec;
   }
   const me = point(
-    who + "（" + focus.pillar + (focus.changed ? "换干" : "") + "）",
+    who +
+      "（" +
+      focus.pillar +
+      (spouse ? "合干" : focus.changed ? "换干" : "") +
+      "）",
     focus.stem
   );
   const rel = x => compare(me, x);
@@ -314,6 +321,21 @@ export function consult(
   const by = (field, value) =>
     Object.values(c.cells).find(v => v[field] === value);
   const data = { target, subject, industry, trade, studyMode };
+  // W09 ¶3514–3519、3950、3985–4014。取期对象随问法变动，使用原宫，不能按转入宫代替。
+  function timing(...points) {
+    if (method !== "yinpan") return;
+    const branches = n =>
+      Array.from("子丑寅卯辰巳午未申酉戌亥")
+        .filter(b => branchPalace(b) === n)
+        .join("、");
+    data.timing = points.map(({ role, n, base }) => ({
+      role,
+      n,
+      palace: base.name,
+      fill: branches(n),
+      opposite: branches(10 - n),
+    }));
+  }
   const child = target === "son" || target === "daughter";
   const conflict = child || me.stem === hour;
   let title,
@@ -323,8 +345,13 @@ export function consult(
   if (key === "job" || key === "rank") {
     const platform = conflict ? null : point("岗位与平台（时干）", hour);
     if (!platform) {
+      if (spouse) point("岗位与平台（时干，另列）", hour);
       title = "先核实岗位内容和任职条件";
-      detail = "时干已经用于定位" + who + "，不拿同一个位置证明人岗相配。";
+      detail = spouse
+        ? "配偶按合干取用，岗位看时干" +
+          hour +
+          "。两者同干，不能据此认定人岗相配。"
+        : "时干已经用于定位" + who + "，不拿同一个位置证明人岗相配。";
       action = "让招聘方说清楚前三个月要交付什么、谁做考核，再核对已有经验。";
     } else {
       title = byRel(rel(platform), [
@@ -380,11 +407,13 @@ export function consult(
         }[industry];
       }
     } else {
-      const moves = [
-        me.base.horse && "马星",
-        me.base.god === "九天" && "九天",
-        ...[..."壬癸"].filter(g => (me.base.sky + me.base.ground).includes(g)),
-      ].filter(Boolean);
+      const movement = base =>
+        [
+          base.horse && "马星",
+          base.god === "九天" && "九天",
+          ...[..."壬癸"].filter(g => (base.sky + base.ground).includes(g)),
+        ].filter(Boolean);
+      const moves = movement(me.base);
       data.movement = moves;
       if (focus.pillar !== "日干" || delegate) {
         title = "先核实晋升条件，暂不判断上下级关系";
@@ -417,26 +446,58 @@ export function consult(
           moves.join("、") +
           "，调动值得留意，但调岗不等于升职。"
         : "调岗与升职要分开问，现有盘面不能证明职级会变。";
+      if (platform) {
+        const signs = movement(platform.base);
+        data.postMovement = signs;
+        if (signs.length)
+          detail +=
+            "岗位原宫" +
+            platform.base.name +
+            "见" +
+            signs.join("、") +
+            "，单看岗位有无变动。";
+        if (platform.n !== platform.dest || me.n !== me.dest)
+          detail +=
+            "原宫对照，" +
+            (platform.n === me.n
+              ? "人岗同宫"
+              : platform.base.name +
+                "宫对" +
+                me.base.name +
+                "宫为“" +
+                relation(me.n, platform.n) +
+                "”") +
+            "。转宫另作参看。";
+        if (positions.some(p => p !== platform && p.n === platform.n))
+          detail += "岗位与其他角色同宫，不重复计算支持。";
+      }
+      timing(...positions);
+      ref += "、3514–3519、3942–3961、3985–4014";
       action =
         "分别确认汇报对象、职责和职级是否变化，再问谁提名、谁审批、按什么业绩评定。";
     }
   } else if (key === "love") {
-    const other = point(
-      "伴侣（当事人原干的合干）",
-      pair[stems.indexOf(me.stem)],
-      partnerPresent
-    );
+    const other = spouse
+      ? point("来问者（配偶的另一方）", client.stem, here)
+      : point("伴侣（当事人原干的合干）", partnerStem(me.stem), partnerPresent);
+    timing(me, other);
+    if (spouse) roles.clientRoute = other;
     const shared = links(me, other),
       r = relation(me.n, other.n);
     data.shared = shared;
     const same = me.n === other.n;
+    if (!same) {
+      data.clues = [relationshipClues(c, me.n), relationshipClues(c, other.n)];
+    }
     const tie = same
       ? "两人原来同宫，不能据此替双方决定感情好坏。"
       : shared.length
         ? "两人原宫的天盘、地盘共见" +
           shared.join("、") +
           "，说明有联系，不等于相处合拍。"
-        : "两人原宫的天盘、地盘未见同干。隐干是否也算连接，案例口径不一，不能据此说感情淡。";
+        : "两人原宫的天盘、地盘未见同干。" +
+          (method === "yinpan" ? "隐干是否也算连接，案例口径不一。" : "") +
+          "不能据此说感情淡。";
     title = byRel(r, [
       "先看对方的付出是否切合需要",
       "先确认自己的付出被对方接住没有",
@@ -462,20 +523,27 @@ export function consult(
       "宜分开说清各自希望改变的事",
     ]);
     detail =
-      "从" +
-      who +
-      "原干" +
-      me.stem +
-      "取合干" +
-      other.stem +
-      "看伴侣，伴侣" +
-      (partnerPresent ? "在场。" : "不在场。") +
+      (spouse
+        ? "以配偶为当事人，另一方是来问者本人。"
+        : "从" +
+          who +
+          "原干" +
+          me.stem +
+          "取合干" +
+          other.stem +
+          "看伴侣，伴侣" +
+          (partnerPresent ? "在场。" : "不在场。")) +
       tie +
       "平时相处，" +
       daily +
       "。发生争执时，" +
       quarrel +
       "。";
+    if (data.clues)
+      detail +=
+        "原宫对照：" +
+        data.clues.join("；") +
+        "。这些符号只供核对，不能据此判断是否相爱。";
     if (me.reason || other.reason)
       detail += "转宫只补看处境变化，不重新选伴侣。";
     action = "挑最近一次分歧，各说一件希望对方做的具体事，约好下一次怎么处理。";
@@ -534,6 +602,7 @@ export function consult(
         "将到期应收与应付逐笔对齐，单列库存占款。再用销售收入扣除成本与费用核算实际利润。";
     } else if (trade === "single") {
       const product = point("单项产品（时干）", hour);
+      timing(product);
       title = product.marks.length
         ? "先复核交付卡点"
         : product.base.god === "腾蛇"
@@ -695,11 +764,12 @@ export function consult(
     const direction = directions[me.n];
     title = "先分清房间里的相对位置与实际方位";
     detail = "按实际方位，" + me.base.name + "宫对应" + direction + "方。";
-    if (focusHere) {
+    if (focusHere && seat !== "") {
       const spot = locateAux(c, { kind: "seat", value: seat });
       data.seat = spot.n;
       detail += spot.explanation + "这是相对座位，预测师转身后会改变。";
-    } else detail += "所问的人不在现场，不能用室内座位给其定位，可另看年命。";
+    } else if (focusHere) detail += "未指定可见座位，暂不推定相对位置。";
+    else detail += "所问的人不在现场，不能用室内座位给其定位，可另看年命。";
     action = "确认真实方向时，先在平面图标出北方。现场座位只用于分清同场的人。";
   } else if (key === "sport") {
     title = "双方的准备情况，与比赛环境分开看";
@@ -722,6 +792,9 @@ export function consult(
     }
     action = "分别核实赛场、旅程和恢复时间，再比较近期同级别比赛表现。";
   }
+  if (spouse) ref = "W09 ¶2790–2798、2801–2807，问事取法 " + ref;
+  if (delegate && !(spouse && key === "love"))
+    roles.clientRoute = point("来问者（本人）", client.stem, here);
   const pattern = p.length
     ? p.join("、") +
       "。" +

@@ -161,7 +161,7 @@ export function monthPage(m: Reading): Page {
     .map(
       p =>
         (m.phases.length > 1 ? short(p.start) + " 起 " : "") +
-        (p.early ? "提前看" : "看") +
+        (p.active === p.luck ? "月柱代運 " : p.early ? "提前看" : "看") +
         glyphs(p.active)
     )
     .join("，");

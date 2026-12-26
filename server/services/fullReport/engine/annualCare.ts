@@ -46,7 +46,9 @@ export function annualCare(d: Report) {
         change.active
       : first.early
         ? "交運前"
-        : first.luck + "運看" + first.active;
+        : first.active === first.luck
+          ? "月柱代運" + first.luck
+          : first.luck + "運看" + first.active;
     const scene = y.summary;
     function advice(): [string, string] {
       const watch = guards.some(

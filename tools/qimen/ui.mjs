@@ -2,6 +2,7 @@ import {
   consult,
   topics,
   subjects,
+  subjectName,
   industries,
   trades,
   studyModes,
@@ -63,15 +64,7 @@ select("#relation", {
   senior: "来问者是长辈",
   peer: "同辈熟人",
 });
-select("#target", {
-  self: "本人",
-  father: "父亲",
-  mother: "母亲",
-  brother: "兄弟",
-  sister: "姐妹",
-  son: "儿子",
-  daughter: "女儿",
-});
+select("#target", { ...subjectName, self: "本人" });
 select("#kind", {
   year: "出生年命",
   seat: "现场座位",
@@ -88,8 +81,8 @@ const seats = sameKeys([
   "左",
   "左前",
 ]);
-select("#seat", seats);
-select("#auxSeat", seats);
+select("#seat", { "": "请选择可见座位", ...seats });
+select("#auxSeat", { "": "请选择可见座位", ...seats });
 select("#group", {
   all: "全部类别",
   ...sameKeys([...new Set(symbols.map(s => s.group))]),
@@ -136,11 +129,15 @@ function auxiliary() {
   const value = seat ? val("auxSeat") : val("auxVal");
   const r = $("#auxResult");
   r.textContent = "";
-  if (!live || !value) return;
-  if (seat && !live.roles.present) {
-    r.textContent = "遥测时看不到实际座位，请改用年命等其他线索。";
+  if (!live) return;
+  const person = live.roles.focus;
+  $("#auxWho").textContent = "辅助定位对象为" + person.label + "。";
+  if (seat && !person.present) {
+    r.textContent =
+      person.label + "不在场，不能用现场座位定位，请改用年命等线索。";
     return;
   }
+  if (!value) return;
   try {
     const x = locateAux(live.c, { kind, value });
     r.textContent = x.explanation + " " + (x.evidence || "");
@@ -199,6 +196,7 @@ function renderRoles({ roles, positions }) {
     "</b><small>" +
     intro +
     routeLine(positions[0]) +
+    (roles.clientRoute ? "来问者本人：" + routeLine(roles.clientRoute) : "") +
     (client.n === reader.n ? "双方原宫相同，各按自己的身份取用。" : "") +
     "</small></div>"
   );
@@ -358,8 +356,9 @@ function ask() {
     trade: key === "goods",
     sub: key === "study",
     studyMode: key === "study",
-    seat: key === "space",
-    anchor: delegate,
+    seat:
+      key === "space" && (delegate ? val("targetHere") === "here" : present),
+    anchor: delegate && target !== "spouse",
     targetHere: delegate,
   };
   for (const [id, on] of Object.entries(display))
@@ -370,8 +369,8 @@ function ask() {
     : present
       ? "来问者性别"
       : "预测师性别";
-  $("#partner").hidden = key !== "love";
-  if (delegate && !sex)
+  $("#partner").hidden = key !== "love" || target === "spouse";
+  if (display.anchor && !sex)
     throw Error(
       "代问亲属时，请选择" + $("#anchorLabel span").textContent + "。"
     );
@@ -436,6 +435,24 @@ function ask() {
     (/W[0-9]/.test(ref) ? "" : "W09 ¶") +
     text(ref) +
     "</small></div></section>" +
+    (r.data.timing
+      ? '<details id="timing"><summary>应期对照 · 先分清问谁、问什么</summary>' +
+        r.data.timing
+          .map(
+            t =>
+              "<p><b>" +
+              text(t.role) +
+              " · " +
+              text(t.palace) +
+              "宫</b><br>本宫填实看" +
+              text(t.fill) +
+              "，对宫冲动看" +
+              text(t.opposite) +
+              "。</p>"
+          )
+          .join("") +
+        "<p>按原宫分别查对。先确定所问的时间范围，再看年月或日时。仅凭地支不能确定过去或将来，也不能断定具体日期或结果。</p><small>W03 ¶19–21，W09 ¶3152、3518、3634–3669、3942–3961、3985–4014</small></details>"
+      : "") +
     paths +
     "</article>" +
     panel(r);
@@ -632,6 +649,7 @@ function paint() {
   main.replaceChildren();
   rolesBar.replaceChildren();
   $("#auxResult").textContent = "";
+  $("#auxWho").textContent = "";
   $("#ask").hidden = life;
   $("#auxBox").hidden = life;
   $("#birth").hidden = !life;
@@ -710,6 +728,15 @@ for (const el of document.querySelectorAll("input,select"))
     if (el.closest("#auxBox")) {
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
+    }
+    if (el.id === "target") $("#targetHere").value = "";
+    if (["target", "relation"].includes(el.id)) $("#auxVal").value = "";
+    if (
+      ["target", "relation", "targetHere"].includes(el.id) ||
+      el.name === "presence"
+    ) {
+      $("#seat").value = "";
+      $("#auxSeat").value = "";
     }
     if (el.name === "presence" || el.id === "relation") $("#anchor").value = "";
     paint();

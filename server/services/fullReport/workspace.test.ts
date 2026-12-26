@@ -841,3 +841,24 @@ it("命书订单选择排法后从私库重读，切换排法不重复扣款", a
   );
   expect(Array.from(x.charges.values())).toEqual([500]);
 });
+
+it("童限订单签发、重读、同单重试与开通前失败退款", async () => {
+  for (const fail of [false, true]) {
+    const { x, app, printed } = mealFixture();
+    const o = firstOrder();
+    o.profile.birth.year = 2021;
+    if (fail) {
+      x.fail("before");
+      await expect(app.purchase(o)).rejects.toThrow();
+      expect(x.refunds.size).toBe(1);
+      await expect(app.purchase(o)).rejects.toThrow(/关闭/);
+    } else {
+      const item = await app.purchase(o);
+      expect(await app.purchase(o)).toEqual(item);
+      const state = await app.read({ id: item.id });
+      expect(state.view!.years[0].birthReading!.rows[0].active).toBe("丙申");
+      expect(printed[0]).toContain("月柱代运");
+    }
+    expect(x.billing.charge).toHaveBeenCalledTimes(1);
+  }
+});

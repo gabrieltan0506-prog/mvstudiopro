@@ -38,6 +38,15 @@ export type ReportPhase = {
   active: string;
   early: boolean;
 };
+// 童限同一段使用月干、月支两字，普通运段只用一个当令字。
+export function phaseLabel(
+  p: Pick<ReportPhase, "luck" | "active" | "early">,
+  separator = ""
+) {
+  return p.active === p.luck
+    ? "月柱代运 " + p.luck
+    : p.luck + "运" + separator + (p.early ? "提前看" : "看") + p.active;
+}
 type Range = { start: string; endExclusive: string };
 export type TimingAdvice = Range & { weight: string; detail: string };
 type Period = Range & {

@@ -413,6 +413,26 @@ function patternNotes(c, x, full) {
   return notes;
 }
 
+// 王氏第31卷和 W09 ¶2942、3219 口径不同，仅列原宫可核对的符号。
+export function relationshipClues(c, n) {
+  const x = c.cells[n];
+  const full = c.patterns.includes("星伏吟") && c.patterns.includes("门伏吟");
+  const hidden = c.method === "yinpan" ? hiddenAt(c, n, full).stems : null;
+  return (
+    x.name +
+    "宫天盘" +
+    x.sky +
+    "、地盘" +
+    x.ground +
+    (hidden === null ? "" : hidden ? "、隐干" + hidden : "、隐干有异文") +
+    "，天" +
+    x.star +
+    "星、" +
+    x.door +
+    "门"
+  );
+}
+
 export function inspectPalace(c, n) {
   if (
     !Number.isInteger(n) ||

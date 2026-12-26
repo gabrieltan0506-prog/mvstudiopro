@@ -1,3 +1,4 @@
+import { phaseLabel } from "../../../shared/fullReportView";
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
 import { relationshipAdvice } from "./engine/relationshipAdvice";
@@ -232,17 +233,7 @@ export function factsFor(
       add(
         "cover-luck",
         "封面 · 现运",
-        steps
-          .map(
-            p =>
-              p.start +
-              " 起，" +
-              p.luck +
-              "运" +
-              (p.early ? "提前看" : "看") +
-              p.active
-          )
-          .join("。")
+        steps.map(p => p.start + " 起，" + phaseLabel(p)).join("。")
       );
     } else {
       add(
@@ -563,9 +554,7 @@ export function factsFor(
           : "";
       const context =
         phase && year
-          ? phase.luck +
-            (phase.early ? "运，提前看" : "运，看") +
-            phase.active +
+          ? phaseLabel(phase, "，") +
             "。" +
             year.pillar +
             "年，" +
@@ -609,13 +598,7 @@ export function factsFor(
     for (const [index, y] of Array.from(d.years.entries())) {
       if (year && y.year !== year.year) continue;
       const phases = d.annualPeriods[index].phases.map(
-        t =>
-          t.start +
-          " 起 " +
-          t.luck +
-          "运" +
-          (t.early ? "提前看" : "看") +
-          t.active
+        t => t.start + " 起 " + phaseLabel(t)
       );
       const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(

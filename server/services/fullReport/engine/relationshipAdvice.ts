@@ -168,7 +168,9 @@ export function relationshipWindows(period: Period, phases: readonly Phase[]) {
   for (const [index, phase] of Array.from(phases.entries())) {
     const advice = explain(
       period,
-      hits.filter(h => !h.luck || h.active === phase.active),
+      hits.filter(
+        h => !h.luck || (!!h.active && phase.active.includes(h.active))
+      ),
       index ? phase.active : undefined
     );
     if (!advice) continue;

@@ -10,6 +10,7 @@ node_modules/.bin/tsx tools/qimen/test.mjs
 node_modules/.bin/tsx tools/qimen/relatives.test.mjs
 node_modules/.bin/tsx tools/qimen/symbols.test.mjs
 node_modules/.bin/tsx tools/qimen/cases.test.mjs
+node_modules/.bin/tsx tools/qimen/timingEvidence.test.mjs
 node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/components/guoxue/fullReport
 ```
 
@@ -27,6 +28,9 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 
 ## 数据与边界
 
-- 调用 `getBirthQimenYears(chart, query, method)` 可查看固定生时盘和对应岁运。例盘性别用于演示八字顺逆，交运时刻沿用八字引擎。交运前一年进气延续到实际交运，未起运的独立生时盘按月柱两字看。命书仍使用既有按日期分段的交运表和适用范围。
+- 调用 `getBirthQimenYears(chart, query, method)` 可查看固定生时盘和对应岁运。例盘性别用于演示八字顺逆，交运时刻沿用八字引擎。交运前一年进气延续到实际交运，未起运时按月柱两字看。正式命书依原盘首步序号、月柱和运表核对童限，月柱干支同看一次，流年照常，交运日切入首运。截断或缺少首步证据的运表不能回填。
+- 从实际来问者的角度选择亲属。普通面测按原日干取配偶，遥测按原月干取配偶。来问者和配偶分别判断在场与空亡。感情题选配偶时，另一方就是来问者。其他亲属按面测来问者、遥测预测师的性别辨阴阳。
 - 新命书在购买确认前选择，未选择时用阴盘。只在订单原有私有输入保存复算所需字段，不在阅读投影和工作簿传送出生时分、地址、经度或排盘参数。原始档案只有四柱时不猜生日。旧命书按原件阅读。相同订单重试用原指纹，同一节月已有不同排法的书时提示原书，不加收费用。
 - 生日与问事时刻分开。岁运投影为产品提供的辅助对照，沿用原有八字评分。疾病和治疗不从盘面判断。用户自填的日期和问题不用于联网请求。
+
+- 道家阴盘的升迁、感情、单项产品可展开应期对照，按每个对象的原宫查看本宫和对宫地支。是否到场只用于人物定位与转宫，不决定时间单位。未选现场座位时不预设正前方。

@@ -33,7 +33,12 @@ function traditional(s: string) {
     .replaceAll("阳", "陽")
     .replaceAll("阴", "陰");
 }
-function phaseNote(projection: Projection, year: Year, student: boolean) {
+function phaseNote(
+  projection: Projection,
+  year: Year,
+  student: boolean,
+  monthPair?: string
+) {
   const { yearStem: a, yearBranch: b, luck } = projection;
   if (!luck) throw Error("缺少大運當令字");
   const same = luck.n === a.n || luck.n === b.n;
@@ -127,11 +132,10 @@ function phaseNote(projection: Projection, year: Year, student: boolean) {
   if (!check) throw Error("缺少流年對照内容");
   const direct = (p: Place) => p.symbol + "在" + p.name + "宮";
   const evidence = traditional(
-    "大運以" +
-      luck.symbol +
-      "當令，落" +
-      luck.name +
-      "宮。流年" +
+    (monthPair
+      ? "起運前以月柱代運，" + monthPair
+      : "大運以" + luck.symbol + "當令，落" + luck.name + "宮") +
+      "。流年" +
       direct(a) +
       "、" +
       direct(b) +
@@ -151,7 +155,7 @@ function phaseNote(projection: Projection, year: Year, student: boolean) {
 
   return {
     evidence,
-    detail: traditional(hit) + focus + "。" + link + check,
+    detail: traditional(hit) + focus + "。" + link + (monthPair ? "" : check),
     short: check,
     theme,
   };
@@ -228,6 +232,31 @@ export function birthReader(input: {
       .join("，") + "。";
   return (year: Year, phases: readonly Phase[]) => {
     const rows = phases.map(({ luck, active, start, endExclusive, early }) => {
+      if (active === luck && luck === input.pillars[1] && !early) {
+        const points = Array.from(active, symbol =>
+          projectYinPeriod(pan, year.pillar, symbol)
+        );
+        const places = points.map(p => traditional(palace(p.luck!.n)));
+        const pair = places
+          .map((name, i) => active[i] + "落" + name + "宮")
+          .join("、");
+        const notes = points.map(point =>
+          phaseNote(point, year, input.editorial?.audience === "student", pair)
+        );
+        const short = Array.from(new Set(notes.map(n => n.short))).join("");
+        return {
+          start,
+          endExclusive,
+          luck,
+          active,
+          early,
+          ...notes[0],
+          detail:
+            Array.from(new Set(notes.map(n => n.detail))).join("") + short,
+          short,
+          luckPalace: places.join("、"),
+        };
+      }
       if (!luck.includes(active) || active.length !== 1)
         throw Error("流年與當令字不符");
       const point = projectYinPeriod(pan, year.pillar, active);
@@ -258,15 +287,21 @@ export function shortBirthNote(p?: BirthReading) {
   const steps = p.rows.map(
     (x, i) =>
       (i
-        ? Number(x.start.slice(5, 7)) +
+        ? (x.start.slice(0, 4) !== p.rows[0].start.slice(0, 4)
+            ? x.start.slice(0, 4) + "年"
+            : "") +
+          Number(x.start.slice(5, 7)) +
           "月" +
           Number(x.start.slice(8, 10)) +
           "日起"
         : "") +
-      x.active +
-      "落" +
-      x.luckPalace +
-      "宮"
+      (x.active === x.luck
+        ? "月柱代運，" +
+          x.luckPalace
+            .split("、")
+            .map((n, j) => x.active[j] + "落" + n + "宮")
+            .join("、")
+        : x.active + "落" + x.luckPalace + "宮")
   );
   const summary = Array.from(new Set(checks)).join("其後，");
   return " " + p.name + " · " + steps.join("，") + "。" + summary;

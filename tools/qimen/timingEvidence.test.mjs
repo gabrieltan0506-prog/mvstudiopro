@@ -1,0 +1,134 @@
+import A from "node:assert/strict";
+import { branchPalace, chart, relation } from "./chart.mjs";
+import { consult } from "./read.mjs";
+import { tracePalace } from "./relatives.mjs";
+
+// 只核盘上可复算的条件。W02 ¶42、149 需先定人或事，W03 ¶19–21
+// 未解决过去和将来的区分。不能以到场与否决定年月或日时。
+const front = { present: true, method: "yinpan" };
+const byRole = (result, name) => {
+  const matches = result.positions.filter(p => p.role.startsWith(name));
+  A.equal(matches.length, 1, name);
+  return matches[0];
+};
+
+// W09 ¶3494–3519。动象在时干岗位宫。原书所说的七八月仅属本例，
+// 定位坤宫时保留未申两支，不凭公历月序把数字月份硬换成干支。
+{
+  const rank = consult("2006-03-17T20:45", "rank", front);
+  const { c } = rank;
+  A.deepEqual(c.pillars, ["丙戌", "辛卯", "乙巳", "丙戌"]);
+  A.deepEqual([c.dun, c.ju], ["阳", 6]);
+  const self = byRole(rank, "求测人");
+  const post = byRole(rank, "岗位");
+  const boss = byRole(rank, "上级");
+  A.deepEqual([self.stem, self.n, self.base.horse], ["乙", 6, false]);
+  A.deepEqual([post.stem, post.n, post.base.horse], ["丙", 2, true]);
+  A.deepEqual([post.reason, post.dest, c.chief], ["空亡", 4, 4]);
+  A.deepEqual([boss.stem, boss.n], [post.stem, post.n]);
+  A.equal(relation(post.n, self.n), "我生");
+  A.equal(branchPalace("未"), post.n);
+  A.equal(branchPalace("申"), post.n);
+  A.notEqual(relation(post.dest, self.n), "我生");
+}
+
+// W09 ¶3121–3123、3139–3141、3152、3163、3174。题头 09:10 和
+// 叙述 09:45 同巳时。原宫离九应午、对宫坎一应子，不能改取转入的乾六。
+// 2008 年年中仅用来确认年支，书中对未来的推断没有在此做结果验真。
+{
+  const yearBranch = chart("2008-06-01T12:00").pillars[0][1];
+  A.equal(yearBranch, "子");
+  for (const clock of ["09:10", "09:45"]) {
+    const love = consult("2005-11-18T" + clock, "love", front);
+    A.deepEqual(love.c.pillars, ["乙酉", "丁亥", "丙午", "癸巳"]);
+    const self = byRole(love, "求测人");
+    const partner = byRole(love, "伴侣");
+    A.deepEqual(
+      [self.stem, self.n, self.reason, self.dest],
+      ["丙", 9, "空亡", 6]
+    );
+    A.deepEqual([partner.stem, partner.n], ["辛", 4]);
+    A.equal(branchPalace("午"), self.n);
+    A.equal(branchPalace(yearBranch) + self.n, 10);
+    A.notEqual(branchPalace(yearBranch) + self.dest, 10);
+  }
+
+  // W09 ¶4587–4608。另一局同看子年，原书针对北方选址的坎宫，
+  // 年干所在坤宫克坎。不能将填实一律视为好转，也不能只看空亡宫。
+  const site = chart("2007-04-15T09:41");
+  A.deepEqual(site.pillars, ["丁亥", "甲辰", "己卯", "己巳"]);
+  const north = branchPalace(yearBranch);
+  A.equal(north, 1);
+  A.equal(site.cells[north].void, false);
+  A.equal(site.cells[north].pressure, true);
+  A.equal(site.locate("丁"), 2);
+  A.equal(relation(site.locate("丁"), north), "我克");
+}
+
+// W09 ¶3634–3669。问货物取时干，不是问夫妻哪一方。第一批有回报，
+// 其余三批仅核后续翻宫路径，不把三次翻宫当作三个时间单位。
+{
+  const shipping = consult("2005-11-17T09:51", "goods", {
+    ...front,
+    trade: "single",
+  });
+  const { c } = shipping;
+  A.deepEqual(c.pillars, ["乙酉", "丁亥", "乙巳", "辛巳"]);
+  const goods = byRole(shipping, "单项产品");
+  A.deepEqual(
+    [goods.stem, goods.n, goods.base.void, goods.base.horse],
+    ["辛", 6, false, true]
+  );
+  A.equal(byRole(shipping, "求测人").n, 4);
+  // 原文 12 月 6 日来电称前一天启运，用正午核日支，不推定启运时辰。
+  const [, month, day] = chart("2005-12-05T12:00").pillars;
+  A.deepEqual([month[1], day[1]], ["亥", "亥"]);
+  A.equal(branchPalace(day[1]), goods.n);
+  const { future } = tracePalace(c, goods.stem).paths;
+  A.deepEqual(
+    future.map(path => path.map(move => move.n)),
+    [[9, 8, 7]]
+  );
+  A.equal(branchPalace("子") + future[0][0].n, 10);
+}
+// W09 ¶3942–3961。此例的子年填实看本人，岗位虽空却不是本句的取期对象。
+// 同为坎宫门迫，不能照搬另一例的北方选址结论。
+{
+  const rank = consult("2007-02-27T09:34", "rank", front);
+  A.deepEqual(rank.c.pillars, ["丁亥", "壬寅", "壬辰", "乙巳"]);
+  const self = byRole(rank, "求测人");
+  const post = byRole(rank, "岗位");
+  A.deepEqual(
+    [self.stem, self.n, self.base.pressure, self.base.void],
+    ["壬", 1, true, false]
+  );
+  A.deepEqual([post.stem, post.n, post.base.void], ["乙", 8, true]);
+  A.equal(branchPalace("子"), self.n);
+}
+
+// W09 ¶3985–4014。原书另问接替者，按月干乙所在兑宫对照酉月。
+// 只核月干落点，不把所有同级人员一律当作竞争者。
+{
+  const rank = consult("2007-05-14T09:36", "rank", front);
+  A.deepEqual(rank.c.pillars, ["丁亥", "乙巳", "戊申", "丁巳"]);
+  const peer = byRole(rank, "同级");
+  A.deepEqual([peer.stem, peer.n], ["乙", 7]);
+  A.equal(branchPalace("酉"), peer.n);
+  A.notEqual(peer.n, byRole(rank, "求测人").n);
+  A.notEqual(peer.n, byRole(rank, "岗位").n);
+}
+
+// W09 ¶4138–4158。与选址例同一天，不同时间和局。原文明列辰巳冲、戌亥填。
+// 个案另称己落乾入墓，与第十讲现行口径不一致，不据此增设入墓规则。
+{
+  const rank = consult("2007-04-15T15:41", "rank", front);
+  A.deepEqual(rank.c.pillars, ["丁亥", "甲辰", "己卯", "壬申"]);
+  const self = byRole(rank, "求测人");
+  A.deepEqual([self.stem, self.n, self.base.void], ["己", 6, true]);
+  A(!self.marks.includes("入墓"));
+  for (const b of ["辰", "巳"]) A.equal(branchPalace(b) + self.n, 10);
+  for (const b of ["戌", "亥"]) A.equal(branchPalace(b), self.n);
+}
+console.log(
+  "王氏应期七例盘面通过，含升迁多对象、感情、北方选址和外贸。仅核取用与冲填条件。"
+);

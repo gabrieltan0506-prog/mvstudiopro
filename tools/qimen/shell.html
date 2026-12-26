@@ -45,7 +45,7 @@ select,input,button{max-width:100%;min-height:40px}
 <nav aria-label="问事类别"></nav>
 <div class="controls"><label for="time">北京时间</label><input id="time" type="datetime-local" min="1901-01-01T00:00" max="2099-12-31T23:59"><button id="now">此刻</button><button id="example">原书例盘</button><button id="compare">三法对照例</button></div>
 <div class="who">
-<fieldset id="mode"><legend>来问者是否在场？</legend>
+<fieldset id="mode"><legend>实际来问者是否在场？</legend>
 <div class="choice">
 <label><input type="radio" name="presence" value="here" checked><span>在场 · 面测</span></label>
 <label><input type="radio" name="presence" value="away"><span>不在场 · 遥测</span></label>
@@ -59,7 +59,7 @@ select,input,button{max-width:100%;min-height:40px}
 
 <div id="settings" class="wrap">
 <label>来问者与预测师<select id="relation"></select></label>
-<label>这次问谁<select id="target"></select></label>
+<label>所问人与来问者的关系<select id="target"></select></label>
 <label id="anchorLabel" hidden><span>来问者性别</span><select id="anchor"><option value="">请选择</option><option value="male">男</option><option value="female">女</option></select></label>
 <label hidden>所问亲属<select id="targetHere"><option value="">请选择是否在场</option><option value="here">在场</option><option value="away">不在场</option></select></label>
 <label hidden>行业<select id="industry"></select></label><label hidden>所问市场<select id="trade"></select></label>
@@ -80,7 +80,7 @@ select,input,button{max-width:100%;min-height:40px}
 </div>
 <div id="error" role="alert"></div><div id="roles" role="status" aria-atomic="true"></div><main aria-live="polite"></main>
 <details id="auxBox"><summary>辅助定位 · 年命、可见座位与报数</summary>
-<div class="wrap"><label>方式 <select id="kind"></select></label><label id="auxValueLabel"><span>出生年干或干支</span> <input id="auxVal" maxlength="2" size="6" placeholder="戊午"></label><select hidden id="auxSeat" aria-label="可见座位"></select></div><p id="auxResult"></p></details>
+<div class="wrap"><label>方式 <select id="kind"></select></label><label id="auxValueLabel"><span>出生年干或干支</span> <input id="auxVal" maxlength="2" size="6" placeholder="戊午"></label><select hidden id="auxSeat" aria-label="可见座位"></select></div><p id="auxWho"></p><p id="auxResult"></p></details>
 <details id="dictionary"><summary>王氏象意速查 · 54 个符号</summary><div class="wrap"><select id="group" aria-label="分类"></select><input id="search" type="search" aria-label="查象意" placeholder="查符号、场景或原书段号"><small id="count"></small></div><div id="symbolList"></div></details>
 <details><summary>定局依据与本地计算</summary>
 <p>道家阴盘按《阴盘遁甲风水现代预测学》四数法。四柱年界用立春。阴盘四数另以春节换年，农历月、日取数（第七讲 42:13–43:21），子时为一，除九整除取九。交时提前五分钟，子初换日。闰月沿用同名月数。22:55 起同步换农历日是本工具对边界的取法。冬夏至取实际时刻。</p>

@@ -54,6 +54,48 @@ for (const bad of [
   { present: true, target: "__proto__" },
 ])
   A.throws(() => findPerson(c, bad));
+// 同四干对照。已知辈分先定位来问者，取配偶仍从其原干出发。
+for (const method of ["yinpan", "zhirun", "chaibu"]) {
+  const q = chart("1945-05-09T10:00", method);
+  for (const [relation, present, base, spouse] of [
+    ["ordinary", false, "辛", "丙"],
+    ["peer", false, "辛", "丙"],
+    ["junior", false, "丁", "壬"],
+    ["senior", false, "乙", "庚"],
+    ["junior", true, "戊", "癸"],
+    ["senior", true, "戊", "癸"],
+    ["solo", true, "戊", "癸"],
+  ]) {
+    const r = person(q, "spouse", { relation, present });
+    A.equal(r.base, base);
+    at(r, spouse, q.locate(spouse));
+    A.equal(
+      r.warnings.join("").includes("规则的合用"),
+      ["丁", "乙"].includes(base)
+    );
+  }
+  const junior = person(q, "mother", { ...male, relation: "junior" });
+  at(junior, "乙", q.locate("乙"));
+  A.match(junior.warnings.join(""), /母亲与预测师同干/);
+  // 自占时两种旧传参都可用，但不能把同一人解释成两个不同性别。
+  for (const key of ["readerSex", "clientSex"]) {
+    const r = person(q, "father", {
+      relation: "solo",
+      present: true,
+      [key]: "male",
+    });
+    at(r, "庚", q.locate("庚"));
+    A.doesNotMatch(r.warnings.join(""), /与预测师/);
+  }
+  A.throws(
+    () => person(q, "father", { ...male, relation: "solo" }),
+    /自占者只有一人/
+  );
+}
+// 时干丁与月干辛同宫，人物仍分开。不把同宫写成同干。
+const samePalace = person(chart("1945-05-09T10:00", "zhirun"), "daughter");
+A.match(samePalace.warnings.join(""), /女儿与预测师同宫/);
+A.doesNotMatch(samePalace.warnings.join(""), /女儿与预测师同干/);
 const aux = (kind, value) => locateAux(c, { kind, value });
 for (const [i, seat] of [
   "前",

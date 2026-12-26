@@ -106,6 +106,10 @@ function profile(
       : {}),
     pillars: Object.values(chart.pillars).map(p => p.ganzhi),
     luck: chart.luck.steps.map(l => ({
+      // 首步序号来自原盘。旧档或截取后的运表不能仅凭第一行推定童限。
+      ...(l.step === 1 && l.startLocal === chart.luck.startLocal
+        ? { step: l.step }
+        : {}),
       start: l.startLocal.slice(0, 10),
       pillar: l.ganzhi,
     })),

@@ -113,7 +113,9 @@ const phaseRows = (d: Report) => {
         to = periods[i + 1]?.start ?? end;
       return row("32mm 28mm 1fr", [
         p.start,
-        glyphs(p.luck) + (p.early ? " 提前看" : " 看") + glyphs(p.active),
+        p.active === p.luck
+          ? "月柱代運 " + glyphs(p.luck)
+          : glyphs(p.luck) + (p.early ? " 提前看" : " 看") + glyphs(p.active),
         '<div class="br-meter"><i style="margin-left:' +
           start +
           "%;width:" +
@@ -338,10 +340,12 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
             " 至 " +
             lastDay(t.endExclusive) +
             "　" +
-            glyphs(t.luck) +
-            "運" +
-            (t.early ? "提前看" : "看") +
-            glyphs(t.active)
+            (t.active === t.luck
+              ? "月柱代運 " + glyphs(t.luck)
+              : glyphs(t.luck) +
+                "運" +
+                (t.early ? "提前看" : "看") +
+                glyphs(t.active))
         )
         .join("<br>");
       const advice = annualDecision(y, period.phases[1]?.start);

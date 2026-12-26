@@ -88,9 +88,9 @@ function front(d: Report, input: ReportInput, cover?: Cover) {
     .map(
       (p, i) =>
         (i ? p.start + " 起 " : "") +
-        p.luck +
-        (p.early ? " 提前看" : " 看") +
-        p.active
+        (p.active === p.luck
+          ? "月柱代運 " + p.luck
+          : p.luck + (p.early ? " 提前看" : " 看") + p.active)
     )
     .join("　→　");
   const front =

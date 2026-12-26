@@ -43,14 +43,18 @@ export function observe(
     )
   )
     throw new Error("不能直接混用運月、運日或歲日");
+  const month = chart.pillars.month;
+  const natalMonth = month.stem + month.branch;
   if (
     climate &&
-    (layer !== "monthFlow" || climate.position !== "luck" || !climate.only)
+    (layer !== "monthFlow" ||
+      climate.position !== "luck" ||
+      (!climate.only && climate.stem + climate.branch !== natalMonth))
   )
     throw new Error("燥濕背景只取月內當令運字");
   const { stem, branch } = parseGanzhi(value);
   const external: PositionedPillar = { position: layer, stem, branch };
-  if (layer === "luck") {
+  if (layer === "luck" && !(value === natalMonth && active === value)) {
     if (active !== stem && active !== branch) throw new Error("未指定當令字");
     external.only = active === stem ? "stem" : "branch";
   }

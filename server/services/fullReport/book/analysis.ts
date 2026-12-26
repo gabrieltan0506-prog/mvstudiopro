@@ -213,9 +213,11 @@ function periods(d: Report) {
           '<div class="fr-shift"><b>' +
           p.start +
           "</b><span>" +
-          glyphs(p.luck) +
-          (p.early ? " 提前看" : " 看") +
-          glyphs(p.active) +
+          (p.active === p.luck
+            ? "月柱代運 " + glyphs(p.luck)
+            : glyphs(p.luck) +
+              (p.early ? " 提前看" : " 看") +
+              glyphs(p.active)) +
           '</span><div><i style="margin-left:' +
           x +
           "%;width:" +

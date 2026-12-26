@@ -83,9 +83,11 @@ function monthBand(m: Month, months: Month[], index: number) {
     .map(
       (p, i) =>
         (i ? short(p.start) + " 起 " : "") +
-        (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
-        (p.early ? "提前看" : "看") +
-        p.active
+        (p.active === p.luck
+          ? "月柱代運 " + p.luck
+          : (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
+            (p.early ? "提前看" : "看") +
+            p.active)
     )
     .join("、");
   return (

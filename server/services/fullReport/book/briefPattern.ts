@@ -1,4 +1,4 @@
-import { shiftYear, type LuckStep } from "../engine/calendar";
+import { luckEnd, shiftYear, type LuckStep } from "../engine/calendar";
 import { lastDay } from "./month";
 import {
   judgeYinFood,
@@ -366,7 +366,7 @@ export function pattern(d: Reading, luck: readonly LuckStep[] = []): string {
     const i = luck.findIndex(t => t.pillar === pillar);
     if (i < 0) return "";
     const step = luck[i];
-    const end = luck[i + 1]?.start ?? shiftYear(step.start, 10);
+    const end = luckEnd(luck, i);
     return step.pillar + "大運　" + step.start + " 至 " + lastDay(end);
   };
   const spans = Array.from(
@@ -400,24 +400,27 @@ export function pattern(d: Reading, luck: readonly LuckStep[] = []): string {
         ([a, b]) =>
           (p.active === a && seal === b) || (p.active === b && seal === a)
       );
-    const text = r.paired
-      ? elementOf(p.active) === elementOf(r.seal!.pillar[0])
-        ? "印得助。選老師時，看他是否願意講清楚每一步怎麼做、為什麼這樣做。"
-        : "把實際觀察和自己的推斷分開寫，先說清楚哪一步還需要複核。"
-      : binds
-        ? p.active +
-          "來合" +
-          seal +
-          "，靠山容易有變。借平台的名義接案，先取得書面授權，再答應交期。"
-        : p.active === "戌" && elementOf(r.dm) === "火"
-          ? "戌為燥土火庫。火旺時，同伴也可能要分一份。開工前先談清出資、分工與分成。"
-          : i
-            ? r.route
-              ? "舊約結清後再談續約。若對方增加內容，把追加費用與新期限一起寫明。"
-              : "換人接手時，請新負責人確認原有承諾，免得兩頭都要你負責。"
-            : r.route
-              ? "先約好每一段交甚麼、由誰驗收，再按驗收結果分段收款。"
-              : "接新責任前，核對可用人手與簽字權；交接時留下雙方確認的紀錄。";
+    const text =
+      p.active === p.luck
+        ? "起運前以月柱代運，干支合看，流年照常。交運當日起改看首步大運。"
+        : r.paired
+          ? elementOf(p.active) === elementOf(r.seal!.pillar[0])
+            ? "印得助。選老師時，看他是否願意講清楚每一步怎麼做、為什麼這樣做。"
+            : "把實際觀察和自己的推斷分開寫，先說清楚哪一步還需要複核。"
+          : binds
+            ? p.active +
+              "來合" +
+              seal +
+              "，靠山容易有變。借平台的名義接案，先取得書面授權，再答應交期。"
+            : p.active === "戌" && elementOf(r.dm) === "火"
+              ? "戌為燥土火庫。火旺時，同伴也可能要分一份。開工前先談清出資、分工與分成。"
+              : i
+                ? r.route
+                  ? "舊約結清後再談續約。若對方增加內容，把追加費用與新期限一起寫明。"
+                  : "換人接手時，請新負責人確認原有承諾，免得兩頭都要你負責。"
+                : r.route
+                  ? "先約好每一段交甚麼、由誰驗收，再按驗收結果分段收款。"
+                  : "接新責任前，核對可用人手與簽字權；交接時留下雙方確認的紀錄。";
     return (
       '<div class="br-row" style="grid-template-columns:47mm 1fr"><div>' +
       prose(start + (p.early ? " 起　提前看" : " 起　看") + p.active) +
