@@ -1,3 +1,4 @@
+import { sameBirthPillars } from "./sameBirthPillars.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
@@ -716,11 +717,11 @@ function birth() {
     " 起生时盘。" +
     (basis.chinaDst?.applied ? "已校正夏令时。" : "") +
     "</p>" +
-    (four.join() === c.pillars.join()
+    (sameBirthPillars(b, c)
       ? ""
       : '<p class="note">八字保留早晚子时，奇门按子初换日。' +
         (method === "yinpan" ? "阴盘交时提前五分钟。" : "") +
-        "两组四柱已分开列出。</p>") +
+        "两组四柱已分开列出。工作、经营与感情只分项核对，不作共同判断。</p>") +
     '<p class="act">以下固定出生盘，按八字分运和流年逐段对照，不改变原来的八字评分。</p></section>';
   const rows = years
     .map(y => {

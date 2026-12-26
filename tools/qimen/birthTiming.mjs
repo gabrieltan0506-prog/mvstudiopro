@@ -251,7 +251,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
       Object.values(workText(work, early))
         .map(v => "<p>" + escape(v) + "</p>")
         .join("") +
-      "<small>盲派第 9 课有单位未变的反例，第 40 课有换工作例。王氏 W09 第 3419、3841 段分看人与事。这里按生时盘交叉核对，运年同字不重复计证，不估发生概率。</small></section>"
+      "<small>盲派第 9 课有单位未变的反例，第 40 课有换工作例。王氏 W09 第 3419、3841 段分看人与事。四柱一致时才交叉核对。运年同字不重复计证，不估发生概率。</small></section>"
     : "";
   return (
     '<details class="birth-timing"><summary>可能事件应期 · ' +

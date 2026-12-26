@@ -39,6 +39,9 @@ for (let i = 0; i < size; i++) {
   const start = year + (i % 4 === 0 ? 0 : 18 + pick(32));
   const query = { fromYear: start, toYear: start + 7 };
   const { pan, years } = getBirthQimenYears(b, query);
+  const same = b.pillarNames.every(
+    (k, i) => b.pillars[k].ganzhi === pan.pillars[i]
+  );
   const saved = JSON.stringify(years);
   const seenLayers = new Map();
   const matches = {
@@ -91,6 +94,7 @@ for (let i = 0; i < size; i++) {
           seenLayers.set(key, list);
         }
         if (cash.joint) {
+          A.ok(same);
           cashJoint++;
           matches.cash.add(y.year);
           A.ok(cash.together && cash.link && !cash.marks.length);
@@ -150,7 +154,7 @@ for (let i = 0; i < size; i++) {
         // 年支触及只核位置，原宫受限不抹掉同段线索。
         A.equal(
           love.joint,
-          !!(love.original.length && love.result.length && board.linked)
+          !!(same && love.original.length && love.result.length && board.linked)
         );
         const text = relationshipTimingView(love, x => x);
         const points = board.shared ? [board.self] : [board.self, board.other];
@@ -184,6 +188,7 @@ for (let i = 0; i < size; i++) {
         }
       }
       const w = t.work;
+      if (w.comparable) A.ok(same);
       flags.add(w.board.state);
       A.equal(w.board.place, pan.cells[pan.locate(pan.pillars[3][0])].name);
       const platform = s.readings[0].platform;
@@ -345,3 +350,55 @@ function reviewCashYear(year, month, day, hour, minute, target) {
   A.equal(clear.limitation, "");
 }
 console.log("年支与目标分别受限、同宫不重复、填实冲实冲动和无阻正例通过");
+
+// 晚子换日、提前换时均能保留双方位置和八字各层线索，不列为合判或岗位合参月份。
+for (const [year, month, day, hour, minute, gender, target, topic] of [
+  [1986, 6, 21, 23, 0, "female", 2021, "work"],
+  [1988, 12, 7, 20, 55, "female", 2020, "work"],
+  [1986, 1, 16, 12, 55, "female", 2022, "cash"],
+  [1988, 4, 19, 2, 55, "male", 2018, "relationship"],
+]) {
+  const b = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    gender,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+    timezoneOffsetMinutes: 480,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: target });
+  A.notDeepEqual(
+    pan.pillars,
+    b.pillarNames.map(k => b.pillars[k].ganzhi)
+  );
+  const t = birthTiming(
+    b,
+    y,
+    topic === "cash" ? y.segments.at(-1) : y.segments[0],
+    pan
+  );
+  A.ok(!t.work.comparable);
+  A.equal(t.cash.joint, false);
+  A.equal(t.relationship.joint, false);
+  for (const row of [t.work, t.cash, t.relationship])
+    A.match(row.verdict, /四柱有别.*分看/);
+  A.ok(t.overlap.every(r => r.months.every(m => !m.work)));
+  if (topic === "work")
+    A.ok(t.work.paired.length && t.work.board.state === "pressure");
+  if (topic === "cash")
+    A.ok(t.cash.both && t.cash.together && t.cash.link && !t.cash.marks.length);
+  if (topic === "relationship") A.match(t.relationship.verdict, /受限不以吉论/);
+  if (topic === "relationship")
+    A.ok(
+      t.relationship.original.length &&
+        t.relationship.result.length &&
+        t.relationship.board.linked
+    );
+}

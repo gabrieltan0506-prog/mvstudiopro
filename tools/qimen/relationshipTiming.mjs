@@ -1,3 +1,4 @@
+import { sameBirthPillars } from "./sameBirthPillars.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { HIDDEN_STEMS, tenGod } from "../../shared/bazi/constants.ts";
 import { isCourseHiddenCombine } from "../../shared/bazi/extras.ts";
@@ -144,20 +145,25 @@ export function relationshipTiming(
   const repeat = luck.stars.some(s =>
     annual.stars.some(a => s.symbol === a.symbol)
   );
-  const joint = original.length > 0 && !!result.length && board.linked;
-  const verdict = !original.length
-    ? "明干、本气未见夫妻星，另核藏干"
-    : joint
-      ? board.branchLimits.length ||
-        board.self.limits.length ||
-        board.other.limits.length
-        ? "同段有线索，宫位受限不以吉论"
-        : "八字和奇门同段有线索"
-      : result.length
-        ? "八字有线索，年支未及双方"
-        : board.linked
-          ? "年支触及原宫，八字条件不足"
-          : "两边未见共同线索";
+  const same = sameBirthPillars(chart, pan);
+  const joint = same && original.length > 0 && !!result.length && board.linked;
+  const limited =
+    board.branchLimits.length ||
+    board.self.limits.length ||
+    board.other.limits.length;
+  const verdict = !same
+    ? "四柱有别，本段只分看" + (limited ? "，宫位受限不以吉论" : "")
+    : !original.length
+      ? "明干、本气未见夫妻星，另核藏干"
+      : joint
+        ? limited
+          ? "同段有线索，宫位受限不以吉论"
+          : "八字和奇门同段有线索"
+        : result.length
+          ? "八字有线索，年支未及双方"
+          : board.linked
+            ? "年支触及原宫，八字条件不足"
+            : "两边未见共同线索";
   return { original, luck, annual, result, board, joint, repeat, verdict };
 }
 

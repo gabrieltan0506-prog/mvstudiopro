@@ -1,3 +1,4 @@
+import { sameBirthPillars } from "./sameBirthPillars.mjs";
 import {
   foodWealthArrivals,
   natalHasWealth,
@@ -86,22 +87,25 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
       x.layer === "luck" &&
       rows.some(y => y.layer === "annual" && x.char === y.char)
   );
-  const joint = both && touched && !marks.length && !branchMarks.length;
-  const verdict = !together
-    ? "资金与生门分宫"
-    : !touched
-      ? "年支未及资金宫"
-      : marks.length
-        ? "资金宫有阻，先核账"
-        : branchMarks.length
-          ? "年支原宫有阻，分看"
-          : opposed || uncertain
-            ? "八字财源另核"
-            : !both
-              ? "岁运未齐"
-              : repeated
-                ? "运年同字，合看一次"
-                : "两边同段有线索";
+  const same = sameBirthPillars(chart, pan);
+  const joint = same && both && touched && !marks.length && !branchMarks.length;
+  const verdict = !same
+    ? "四柱有别，本段只分看"
+    : !together
+      ? "资金与生门分宫"
+      : !touched
+        ? "年支未及资金宫"
+        : marks.length
+          ? "资金宫有阻，先核账"
+          : branchMarks.length
+            ? "年支原宫有阻，分看"
+            : opposed || uncertain
+              ? "八字财源另核"
+              : !both
+                ? "岁运未齐"
+                : repeated
+                  ? "运年同字，合看一次"
+                  : "两边同段有线索";
   return {
     rows,
     hasWealth: natalHasWealth(chart),
