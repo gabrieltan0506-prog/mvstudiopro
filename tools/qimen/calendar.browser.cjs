@@ -32,7 +32,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#calendarReview,.study-span,.study-variant,#studyTime,.review-row,.when-pick,#sportCase,.elec-board,[data-slot]",
+          "body,#calendarReview,.study-span,.study-variant,#studyTime,.review-row,.when-pick,#sportCase,#meetingCase,.elec-board,[data-slot]",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -135,6 +135,35 @@ const { pathToFileURL } = require("node:url");
       await set("#meetingClock", "22:54");
       A.match(await text("#meetingResult"), /己酉日 · 填实正西/);
       await p.click("#meetingResult button");
+      const beforeCase = await text("#meetingResult");
+      await p.click("#meetingCase summary");
+      const selected = () =>
+        p.$$eval("#meetingCase [data-playing]", els =>
+          els.map(x => x.dataset.slot)
+        );
+      A.equal((await p.$$("#meetingCase [data-slot]")).length, 9);
+      A.deepEqual(await selected(), ["9"]);
+      A.match(
+        await text("[data-meeting-note]"),
+        /丙午日 · 午填实正南.*2007-05-11 22:55 至 2007-05-12 22:55.*地盘庚/
+      );
+      await fit();
+      await p.click('[data-purpose="7"]');
+      A.deepEqual(await selected(), ["7"]);
+      A.match(
+        await text("[data-meeting-note]"),
+        /己酉日 · 酉填实正西.*图为丁加戊，正文为戊加戊.*杜门、腾蛇/
+      );
+      A.equal(await text("#meetingResult"), beforeCase);
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "7");
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#meetingCase")
+        ).screenshot({ path: process.argv[3] + "/meeting-" + width + ".png" });
+      await p.click('[data-purpose="9"]');
+      A.deepEqual(await selected(), ["9"]);
+      await p.click("#meetingCase summary");
       await set("#meetingClock", "22:55");
       A.match(
         await text("#meetingResult"),
@@ -156,7 +185,11 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$(".grid .current"), null);
       await p.click("#meetingCycle summary");
       A.match(await text("#meetingCycle"), /2007-05-14 · 己酉日/);
-      A.doesNotMatch(await text("#meetingCycle"), /2007-05-15/);
+      A.doesNotMatch(await text("#meetingCycle button"), /2007-05-15/);
+      A.match(
+        await text("#meetingCycle small"),
+        /2007-05-14 22:55 至 2007-05-15 22:55/
+      );
       await fit();
       await set("#meetingClock", "");
       await p.select("#meetingDirection", "6");
@@ -165,7 +198,7 @@ const { pathToFileURL } = require("node:url");
         await text("#meetingCycle"),
         /2007-05-16 · 庚戌日.*2007-05-17 · 辛亥日/s
       );
-      await p.click("#meetingCycle button:last-child");
+      await p.click("#meetingCycle button:last-of-type");
       A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "6");
       await fit();
       await p.select("#meetingDirection", "");
@@ -178,6 +211,7 @@ const { pathToFileURL } = require("node:url");
       await set("#meetingDate", "");
       A.equal(await text("#meetingResult"), "");
       await p.click("#sport");
+      A.equal(await p.$("#meetingCase"), null);
       await set("#time", "2005-10-02T19:17");
       A.equal(await p.$("#contestNear"), null);
       A.match(await text("article .lead"), /震三宫木克坤二宫土/);

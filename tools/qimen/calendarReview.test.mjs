@@ -1,4 +1,5 @@
 import A from "node:assert/strict";
+import { yinpanDaySpan } from "./timing.mjs";
 import { chart } from "./chart.mjs";
 import { consult, route } from "./read.mjs";
 import {
@@ -118,6 +119,43 @@ const date = "2007-04-24T18:55";
 const r = consult(date, "space", { present: true, seat: "左前" });
 A.equal(r.data.meeting, true);
 A.deepEqual([r.c.cells[7].sky, r.c.cells[7].ground], ["丁", "戊"]);
+// W09 会议原图未记分钟，整个戌时复原八宫。中宫寄干并列。
+for (const clock of ["18:55", "20:54"]) {
+  const c = chart("2007-04-24T" + clock);
+  A.deepEqual(
+    [c.ju, c.chief, c.gate, c.head, c.pillars.join("")],
+    [7, 2, 2, "癸", "丁亥甲辰戊子壬戌"]
+  );
+  A.deepEqual(
+    [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+      const v = c.cells[n];
+      return [v.god, v.star, v.sky, v.door, v.ground].join("");
+    }),
+    [
+      "九地蓬辛休丁",
+      "九天任己生庚",
+      "值符冲癸伤壬丙",
+      "玄武心乙开癸",
+      "腾蛇辅丁杜戊",
+      "白虎柱戊惊己",
+      "六合芮壬丙死辛",
+      "太阴英庚景乙",
+    ]
+  );
+}
+A.equal(chart("2007-04-24T20:55").pillars[3], "癸亥");
+const span = t => yinpanDaySpan(Date.parse(t + "+08:00"));
+A.deepEqual(span("2007-05-14T22:55"), {
+  start: "2007-05-14 22:55",
+  endExclusive: "2007-05-15 22:55",
+});
+A.deepEqual(span("2007-05-15T22:54"), span("2007-05-14T22:55"));
+A.equal(span("2007-05-15T22:55").start, "2007-05-15 22:55");
+A.equal(span("2008-02-29T22:55").endExclusive, "2008-03-01 22:55");
+A.equal(span("1901-01-01T00:00").start, null);
+A.equal(span("2099-12-31T23:59").endExclusive, null);
+for (const t of ["1900-12-31T23:59", "2100-01-01T00:00", ""])
+  A.throws(() => span(t));
 for (const [day, pillar, n] of [
   ["12", "丙午", 9],
   ["15", "己酉", 7],

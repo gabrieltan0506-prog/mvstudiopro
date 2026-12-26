@@ -32,6 +32,18 @@ function bounds(at, unit) {
   return [start, start + span];
 }
 
+// 会议查历与问事应期共用同一日界。输入为已经校验的北京时间戳。
+export function yinpanDaySpan(at) {
+  if (!Number.isFinite(at) || at < first || at >= limit)
+    throw Error("超出历法范围");
+  const [start, end] = bounds(at, "day");
+  const label = t => beijing(t).slice(0, 16).replace("T", " ");
+  return {
+    start: start < first ? null : label(start),
+    endExclusive: end >= limit ? null : label(end),
+  };
+}
+
 const units = ["year", "month", "day", "hour"];
 
 // 每个尺度都从问时原柱开始，按相同边界前后走。保留毫秒计算交集。

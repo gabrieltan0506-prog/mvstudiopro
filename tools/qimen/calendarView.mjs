@@ -7,8 +7,10 @@ import {
 import { coloredStems } from "../../shared/qimenInk.ts";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
+import { yinpanDaySpan } from "./timing.mjs";
 import { route } from "./read.mjs";
 import {
+  checkMeetingDay,
   meetingCycle,
   checkStudyTime,
   studySpans,
@@ -16,6 +18,124 @@ import {
   contestLabels,
   contestPair,
 } from "./calendarReview.mjs";
+
+function caseBoard(c, text, role) {
+  const cells = [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => {
+    if (n === 5)
+      return (
+        '<div data-n="5" data-slot="5">' + coloredStems(c.center) + "</div>"
+      );
+    return (
+      '<div data-n="' +
+      n +
+      '" data-slot="' +
+      n +
+      '">' +
+      faceLines(c.cells[n], n === c.chief, text) +
+      '<span class="qf-note">' +
+      role(n) +
+      "</span></div>"
+    );
+  });
+  return (
+    '<div class="elec-board" data-face="yinpan">' +
+    cells.join("") +
+    edgeLabels(c) +
+    horseLabel(Object.values(c.cells)) +
+    "</div>"
+  );
+}
+
+function dayLabel(date, clock) {
+  const { start, endExclusive } = yinpanDaySpan(
+    Date.parse(date + "T" + (clock || "12:00") + ":00+08:00")
+  );
+  return (
+    (start || "起点超出历法范围") +
+    " 至 " +
+    (endExclusive || "终点超出历法范围")
+  );
+}
+
+// W09 ¶5509–5511 只载戌时，取其首分钟复原盘面。原例不参与当前问事或择吉。
+function bindMeetingCase(box, text) {
+  const c = chart("2007-04-24T18:55");
+  const options = [
+    {
+      date: "2007-05-12",
+      target: 9,
+      title: "明确目标",
+      note: "九天取长远目标，地盘庚取语气坚定。",
+    },
+    {
+      date: "2007-05-15",
+      target: 7,
+      title: "安抚沟通",
+      note: "天辅取安抚，原例选了这天谈经济问题。图为丁加戊，正文为戊加戊。此宫临杜门、腾蛇，不取作普通择吉。",
+    },
+  ].map(v => ({ ...v, ...checkMeetingDay(c, v.date, v.target) }));
+  if (
+    c.pillars.join("") !== "丁亥甲辰戊子壬戌" ||
+    c.cells[7].sky !== "丁" ||
+    c.cells[7].ground !== "戊" ||
+    c.cells[7].god !== "腾蛇" ||
+    c.cells[7].door !== "杜" ||
+    c.cells[7].star !== "辅" ||
+    c.cells[9].god !== "九天" ||
+    c.cells[9].ground !== "庚" ||
+    options.some(v => !v.match)
+  ) {
+    box.insertAdjacentHTML("beforeend", "<p>会议原例盘面待复核。</p>");
+    return;
+  }
+  const replay = document.createElement("details");
+  replay.id = "meetingCase";
+  replay.innerHTML =
+    "<summary>王氏原例 · 同一张盘，两种会议目的</summary><p>2007 年 4 月 24 日 · 戌时<br>" +
+    c.pillars.join("　") +
+    '</p><div class="when-pick" role="group" aria-label="会议目的">' +
+    options
+      .map(
+        v =>
+          '<button type="button" data-purpose="' +
+          v.target +
+          '">' +
+          v.title +
+          " · 5月" +
+          v.date.slice(-2) +
+          "日</button>"
+      )
+      .join("") +
+    "</div>" +
+    caseBoard(c, text, () => "") +
+    '<div aria-live="polite" data-meeting-note></div><small>北京时间，含起点、不含终点。原图未记起局分钟。日界按现用阴盘推算，原例未记开会时刻或成效。两日距起局都超过九天，仅供复盘。W09 ¶5509–5511。</small>';
+  const select = v => {
+    for (const btn of replay.querySelectorAll("[data-purpose]"))
+      btn.setAttribute(
+        "aria-pressed",
+        String(+btn.dataset.purpose === v.target)
+      );
+    for (const cell of replay.querySelectorAll("[data-slot]"))
+      cell.toggleAttribute("data-playing", +cell.dataset.slot === v.target);
+    replay.querySelector("[data-meeting-note]").innerHTML =
+      "<b>" +
+      v.pillar +
+      "日 · " +
+      v.pillar[1] +
+      "填实" +
+      compass[v.target] +
+      "</b><br>" +
+      dayLabel(v.date) +
+      "<p>" +
+      v.note +
+      "</p>";
+  };
+  for (const btn of replay.querySelectorAll("[data-purpose]"))
+    btn.onclick = () =>
+      select(options.find(v => v.target === +btn.dataset.purpose));
+  select(options[0]);
+  box.append(replay);
+}
 
 // W21 ¶1239–1261 是一场有明确盘头的比赛。原案保留日干原宫，
 // 客方逢空远转，只在独立案盘标记，不能改掉当前盘的通用伏吟走法。
@@ -32,39 +152,20 @@ function sportCase(text) {
     transfer.dest !== 1
   )
     return "<p>原例盘面待复核。</p>";
-  const cells = [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => {
-    if (n === 5)
-      return (
-        '<div data-n="5" data-slot="5">' + coloredStems(c.center) + "</div>"
-      );
-    const label =
-      n === a.n
-        ? "主队 · 观众"
-        : n === b.n
-          ? "客队"
-          : n === transfer.dest
-            ? "客转入"
-            : "";
-    return (
-      '<div data-n="' +
-      n +
-      '" data-slot="' +
-      n +
-      '">' +
-      faceLines(c.cells[n], n === c.chief, text) +
-      '<span class="qf-note">' +
-      label +
-      "</span></div>"
-    );
-  });
+  const label = n =>
+    n === a.n
+      ? "主队 · 观众"
+      : n === b.n
+        ? "客队"
+        : n === transfer.dest
+          ? "客转入"
+          : "";
   return (
     '<details id="sportCase"><summary>原案复盘 · 2005 年 10 月 2 日 19:17</summary><p>' +
     c.pillars.join("　") +
-    '</p><div class="elec-board" data-face="yinpan">' +
-    cells.join("") +
-    edgeLabels(c) +
-    horseLabel(Object.values(c.cells)) +
-    '</div><div class="case-legend"><span>主队与观众 · ' +
+    "</p>" +
+    caseBoard(c, text, label) +
+    '<div class="case-legend"><span>主队与观众 · ' +
     compass[a.n] +
     '</span><span data-guest data-start="' +
     compass[b.n] +
@@ -196,6 +297,7 @@ export function bindCalendarReview(r, root, text, show) {
         .map(n => '<option value="' + n + '">' + compass[n] + "</option>")
         .join("") +
       '</select></label></div><div id="meetingResult" aria-live="polite"></div><small>未填时间按当日中午核对。22:55 起交次日。仅核对日支，不作吉日推荐。W09 ¶5510。</small>';
+    bindMeetingCase(box, text);
     const date = box.querySelector("#meetingDate"),
       clock = box.querySelector("#meetingClock"),
       direction = box.querySelector("#meetingDirection"),
@@ -233,13 +335,16 @@ export function bindCalendarReview(r, root, text, show) {
           "从所填日期起查最多十二天，每天按北京时间 " +
           (clock.value || "12:00") +
           (clock.value >= "22:55" ? " 取次日日柱。" : " 取当日日柱。") +
-          "仅对照原盘方位。";
+          "下列日界含起点、不含终点，仅对照原盘方位。";
         cycle.append(summary, note);
         if (!matches.length) cycle.append("已到历法上限，范围内没有填实日。");
         for (const m of matches)
           cycle.insertAdjacentHTML(
             "beforeend",
-            row(v.target, m.date + " · " + m.pillar + "日")
+            row(v.target, m.date + " · " + m.pillar + "日") +
+              "<small>" +
+              dayLabel(m.date, clock.value) +
+              "</small>"
           );
         result.append(cycle);
       } catch (e) {
