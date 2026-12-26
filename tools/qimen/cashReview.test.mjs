@@ -5,6 +5,7 @@ import {
   getSolarTermsOfYear,
   formatLocal,
 } from "../../shared/bazi/solarTerms.ts";
+import { nearTerm } from "./cashContext.mjs";
 import { manualChart } from "./chart.mjs";
 import { canReview, reviewCash, compareOutcome } from "./cashReview.mjs";
 import { observe } from "../../server/services/fullReport/engine/indicators.ts";
@@ -55,6 +56,29 @@ for (const term of getSolarTermsOfYear(2020).filter(t => t.isJie)) {
 }
 A.match(read("2019-11-28", "19:25:59").layers[0].value, /看壬/);
 A.match(read("2019-11-28", "19:26").layers[0].value, /看辰/);
+for (const t of getSolarTermsOfYear(2020)) {
+  const after = Math.ceil(t.utcMs / 1000) * 1000;
+  const left = at(after - 1000),
+    right = at(after);
+  A.equal(left.layers[2].value !== right.layers[2].value, t.isJie);
+  A.equal(
+    right.changes.some(v => v.startsWith(t.name)),
+    t.isJie
+  );
+  for (let delta = -4; delta <= 4; delta++) {
+    const date = formatLocal(t.utcMs + delta * 86400000, 480).slice(0, 10);
+    const expected =
+      Math.abs(delta) > 3
+        ? null
+        : {
+            date: t.beijingTime.slice(0, 10),
+            name: t.name,
+            isJie: t.isJie,
+            delta,
+          };
+    A.deepEqual(nearTerm(date), expected);
+  }
+}
 const last = read("2020-02-29", "22:54:59"),
   next = read("2020-02-29", "22:55");
 A.deepEqual(last.layers, next.layers);
@@ -75,6 +99,14 @@ for (let i = 0; i < 366; i++) {
   A.equal(day.level, expected.vector.money);
   A.equal(new Set(r.groups.map(g => g.n)).size, r.groups.length);
   A.equal(r.groups.flatMap(g => g.labels).length, 3);
+  A.equal(
+    r.repeatedBranch,
+    r.layers[2].value[1] === day.value[1] ? day.value[1] : null
+  );
+  for (const line of r.trace) {
+    if (line.kind === "root") A.ok(natal.details.roots.includes(line.root));
+    if (line.kind === "harm") A.equal(Boolean(line.target), line.holds);
+  }
   const raw = JSON.stringify(r);
   for (const actual of ["gain", "loss", "liquidation", "even", "unknown"]) {
     const text = compareOutcome(day, actual);
@@ -109,12 +141,39 @@ for (const [date, key] of [
 }
 for (const level of [-1, 0, 1, "repeat", "both"])
   A.ok(flags.has(level), String(level));
+for (const [month, date, from, to, holds] of [
+  [1, "2020-01-09", "申", "亥", true],
+  [9, "2020-01-09", "申", "亥", false],
+  [11, "2020-01-06", "申", "亥", false],
+  [2, "2020-01-02", "卯", "辰", true],
+  [4, "2020-01-01", "卯", "辰", false],
+]) {
+  const seed = buildBaziChart({
+    year: 1980,
+    month,
+    day: 24,
+    hour: 15,
+    minute: 26,
+    gender: "male",
+    trueSolarTime: false,
+  });
+  const study = getBirthQimenYears(seed, query);
+  const r = reviewCash(seed, study.pan, study.years, date);
+  const row = r.trace.find(
+    v => v.layer === "流日" && v.kind === "harm" && v.from === from
+  );
+  A.ok(row?.note);
+  A.equal(row.to, to);
+  A.equal(row.holds, holds);
+  if (holds) A.equal(row.target.stem, to === "亥" ? "壬" : "戊");
+  else A.equal(row.target, null);
+}
 A.match(compareOutcome({ level: 0, opposed: true }, "loss"), /正负并见/);
 A.match(compareOutcome({ level: -1 }, "gain"), /方向不符/);
 A.match(compareOutcome({ level: 0 }, "gain"), /没有明确方向/);
 A.match(compareOutcome({ level: 1 }, "gain"), /方向相合/);
 A.throws(() => compareOutcome({ level: 0 }, "bad"));
 console.log(
-  "逐日财项366天、交节12组、换运换日、实绩分离、童限与他法隔离通过",
+  "逐日财项366天、24节气前后216日次、申亥卯辰方向及条件、换运换日、实绩分离、童限与他法隔离通过",
   flags
 );

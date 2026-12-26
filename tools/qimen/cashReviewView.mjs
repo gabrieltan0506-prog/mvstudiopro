@@ -36,6 +36,44 @@ const dateWithWeek = d =>
   d + " 周" + "日一二三四五六"[new Date(d + "T00:00:00Z").getUTCDay()];
 const moneyText = l =>
   l.hits.map(h => simplified(h.text)).join("、") || "无直接财项";
+function termLabel(term) {
+  const { name, delta } = term;
+  return (
+    name +
+    (delta === 0 ? "当天" : (delta < 0 ? "前" : "后") + Math.abs(delta) + "天")
+  );
+}
+// 完全相同的依据合列，条件或力量不同的同支仍分列。
+function groupTrace(rows) {
+  const grouped = new Map();
+  for (const { layer, ...row } of rows) {
+    const key = JSON.stringify(row);
+    if (grouped.has(key)) grouped.get(key).layer += "、" + layer;
+    else grouped.set(key, { layer, ...row });
+  }
+  return [...grouped.values()];
+}
+function traceLine(row) {
+  const lead = row.layer + (row.layer.includes("、") ? "的" : "") + row.branch;
+  if (row.kind === "root")
+    return lead + "冲原局" + simplified(row.root) + "，牵动日主的根。";
+  const pair = lead + "与原局" + simplified(row.original);
+  if (!row.holds) return pair + "的力量条件未满足，不按穿论。";
+  return (
+    pair +
+    "，" +
+    row.from +
+    "穿" +
+    row.to +
+    "。受穿方为" +
+    row.to +
+    "，本气" +
+    row.target.stem +
+    "为" +
+    row.target.god +
+    "。"
+  );
+}
 export function bindCashReview(root, b, pan, years, show) {
   if (!canReview(pan, years)) return;
   const box = document.createElement("details");
@@ -124,6 +162,7 @@ export function bindCashReview(root, b, pan, years, show) {
         "实际" + outcomes[actual] + " · " + outcomeDirection(daily, actual)
       );
       put(info, "span", moneyText(daily));
+      if (record.term) put(info, "span", termLabel(record.term));
       const dayGroup = record.groups.find(
         g => g.n === branchPalace(record.qDay[1])
       );
@@ -174,6 +213,24 @@ export function bindCashReview(root, b, pan, years, show) {
             "。" +
             (!clock.value ? "时间未知，交界前后请分开核对。" : "")
         );
+      if (record.term) {
+        const t = record.term;
+        put(
+          result,
+          "p",
+          termLabel(t) +
+            " · " +
+            t.date +
+            " " +
+            t.name +
+            (t.isJie ? "交节，月柱按交节时刻划分。" : "为中气，当天不换月柱。")
+        );
+        put(
+          result,
+          "small",
+          "第44课 25:30–26:36。前后三天按北京公历日期计，仅对照时点，不据此判断盈亏。"
+        );
+      }
       if (daily.value !== qDay)
         put(
           result,
@@ -199,6 +256,43 @@ export function bindCashReview(root, b, pan, years, show) {
             l.label + " · " + l.capacity.map(simplified).join("、")
           );
         put(detail, "small", "这里保留命书的承载线索，不拿它补算财项。");
+      }
+      if (record.trace.length || record.repeatedBranch) {
+        const audit = put(result, "div", "");
+        audit.className = "cash-trace";
+        put(audit, "h4", "原局对照");
+        if (record.repeatedBranch)
+          put(
+            audit,
+            "p",
+            "流月、流日同见" +
+              record.repeatedBranch +
+              "，分别对照原局，不重复加分。"
+          );
+        const evidence = groupTrace(record.trace);
+        for (const row of evidence) put(audit, "p", traceLine(row));
+        const harms = evidence.filter(v => v.kind === "harm");
+        if (harms.length) {
+          const detail = put(audit, "details", "");
+          put(detail, "summary", "核对穿的方向与条件");
+          for (const h of harms)
+            put(
+              detail,
+              "p",
+              h.layer + " · " + h.note.replace(/\b(\d+)–\1\b/g, "$1")
+            );
+          put(
+            detail,
+            "small",
+            "取法总则第40、49条。力量数值只供两方比较，穿的方向不等于财项的正负。"
+          );
+          if (harms.some(h => h.from === "申"))
+            put(
+              detail,
+              "small",
+              "第4课 36:32 与第11课 46:21。申亥须先核条件，成立时由申穿亥。"
+            );
+        }
       }
       put(result, "h4", "生时原盘 · 年月日支落宫");
       for (const g of groups) {

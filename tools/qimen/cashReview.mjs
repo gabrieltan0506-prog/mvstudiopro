@@ -1,4 +1,5 @@
 // 与命书共用纯计算函数。实绩只交给 compareOutcome，不参与任何一层的计算。
+import { branchTrace, nearTerm } from "./cashContext.mjs";
 import { observe } from "../../server/services/fullReport/engine/indicators.ts";
 import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
 import {
@@ -80,17 +81,40 @@ export function reviewCash(b, pan, years, date, time = "") {
   const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
   const base = observe(natal, "annual", y.annual);
   const active = s.luck[s.half];
-  const luck = observe(natal, "luck", s.luck.ganzhi, [base.external], active);
-  const annual = observe(natal, "annual", y.annual, [luck.external]);
-  const monthly = observe(
-    natal,
+  const trace = [];
+  function inspect(layer, value, context = [], activeStemOrBranch, climate) {
+    const o = observe(
+      natal,
+      layer,
+      value,
+      context,
+      activeStemOrBranch,
+      climate
+    );
+    const label =
+      layer === "luck" && s.earlyEntry
+        ? "提前进气"
+        : { luck: "大运", annual: "流年", monthFlow: "流月", daily: "流日" }[
+            layer
+          ];
+    trace.push(
+      ...branchTrace(natal, o.external, context).map(row => ({
+        ...row,
+        layer: label,
+      }))
+    );
+    return o;
+  }
+  const luck = inspect("luck", s.luck.ganzhi, [base.external], active);
+  const annual = inspect("annual", y.annual, [luck.external]);
+  const monthly = inspect(
     "monthFlow",
     pillar(pillars.month),
     [base.external],
     undefined,
     luck.external
   );
-  const daily = observe(natal, "daily", pillar(pillars.day));
+  const daily = inspect("daily", pillar(pillars.day));
   const layers = [
     moneyLayer(
       s.earlyEntry ? "提前进气" : "大运",
@@ -143,6 +167,10 @@ export function reviewCash(b, pan, years, date, time = "") {
     capital: capital.n,
     sales: sales.n,
     qDay: q.pillars[2],
+    term: nearTerm(date),
+    repeatedBranch:
+      pillars.month.branch === pillars.day.branch ? pillars.day.branch : null,
+    trace,
   };
 }
 export const outcomes = {
