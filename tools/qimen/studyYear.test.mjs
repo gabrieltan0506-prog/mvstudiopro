@@ -1,7 +1,8 @@
 import A from "node:assert/strict";
-import { chart, manualChart } from "./chart.mjs";
+import { chart, manualChart, branchPalace } from "./chart.mjs";
 import { consult } from "./read.mjs";
 import {
+  studyTransition,
   checkStudyDate,
   checkStudyYear,
   studyYearContext,
@@ -213,3 +214,50 @@ for (const present of [true, false]) {
   A.equal(consult(pan.time, "study", { present }).data.studyYears, undefined);
 }
 A.equal(JSON.stringify(pan), original);
+
+// 仅核年支和换宫时刻，这些抽样时间不冒充书中实际问时。
+for (let year = 1901; year <= 2099; year++) {
+  const time = year + "-06-01T12:00";
+  const r = consult(time, "study", { present: true, studyMode: "exam" });
+  const student = r.positions[0],
+    snapshot = JSON.stringify(r.c);
+  const transition = studyTransition(r.c, student);
+  const { current, span, next, before, after } = transition;
+  A.equal(current.year, year);
+  A.equal(current.pillar, r.c.pillars[0]);
+  const palaceAt = y => branchPalace(chart(y + "-06-01T12:00").pillars[0][1]);
+  const all = [year - 1, year, year + 1].filter(
+    y => y >= 1901 && y <= 2099 && palaceAt(y) === current.n
+  );
+  A.deepEqual(
+    span.map(v => v.year),
+    all
+  );
+  A.equal(before.student.n, student.n);
+  const firstDifferent = all.at(-1) + 1;
+  if (firstDifferent <= 2099) {
+    A.equal(next.year, firstDifferent);
+    A.equal(next.n, palaceAt(firstDifferent));
+    A.equal(next.start, lichunOfYear(firstDifferent));
+    A.equal(after.student.n, before.student.n);
+    A.notEqual(after.annual.n, before.annual.n);
+  } else A.equal(next, null);
+  A.equal(JSON.stringify(r.c), snapshot);
+}
+for (const [time, expected] of [
+  ["2008-02-04T19:00:26", 2007],
+  ["2008-02-04T19:00:27", 2008],
+]) {
+  const q = chart(time);
+  A.equal(
+    studyTransition(q, { stem: "乙", n: q.locate("乙") }).current.year,
+    expected
+  );
+}
+for (const q of [
+  manualChart("2007-04-27T12:55", 2),
+  chart("2007-04-27T12:55", "chaibu"),
+  { ...pan, purpose: "birth" },
+])
+  A.throws(() => studyTransition(q, {}), /原盘/);
+console.log("199个立春年、换宫前后整秒、原宫固定与历法边界通过");

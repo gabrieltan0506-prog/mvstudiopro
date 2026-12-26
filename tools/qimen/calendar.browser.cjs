@@ -247,8 +247,28 @@ const { pathToFileURL } = require("node:url");
       await fit();
       await p.select("#target", "daughter");
       await p.select("#targetHere", "away");
+      await set("#time", "2006-05-14T14:00");
+      await p.click("#studyTransition summary");
+      await p.click("#studyTransition button");
+      A.equal(await p.$eval("#studyYear", e => e.value), "2008");
+      A.equal(await p.$(".study-span[data-selected]"), null);
+      A.match(await text("#studyResult"), /戊子年.*正北/);
+      await set("#time", "2099-06-01T12:00");
+      A.match(await text("#studyTransition"), /超出历法范围/);
+      A.equal(await p.$("#studyTransition button"), null);
       await set("#time", "2007-04-27T12:55");
       A.match(await text("#calendarReview"), /孩子取乙.*2008 戊子 · 次年正北/s);
+      await p.click("#studyTransition summary");
+      A.match(
+        await text("#studyTransition"),
+        /2006 丙戌、2007 丁亥.*乾六.*2008-02-04 19:00:27.*坎一.*三个月后/s
+      );
+      A.equal((await p.$$("#studyTransition [data-slot]")).length, 9);
+      await p.click("#studyTransition button");
+      A.match(await text("#studyResult"), /戊子年.*正北/);
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "1");
+      await fit();
+      await p.select("#studyModePick", "time");
       await p.click(".study-variant summary");
       A.match(
         await text(".study-variant"),

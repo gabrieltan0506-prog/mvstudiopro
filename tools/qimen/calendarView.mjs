@@ -6,6 +6,7 @@ import {
   checkStudyYear,
   studyYearContext,
   studyReading,
+  studyTransition,
 } from "./studyYear.mjs";
 import { bindSeatCases } from "./seatCases.mjs";
 import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
@@ -428,17 +429,96 @@ export function bindCalendarReview(r, root, text, show) {
         result.textContent = e.message;
       }
     }
+    function chooseYear(year) {
+      if (!box.isConnected) return;
+      mode.value = "year";
+      pickMode();
+      fields.year.value = String(year);
+      render(fields.year);
+    }
     buttons.forEach((button, i) => {
       button.setAttribute("aria-controls", "studyResult palaceInfo");
       button.setAttribute("aria-pressed", "false");
-      button.onclick = () => {
-        if (!box.isConnected) return;
-        mode.value = "year";
-        pickMode();
-        fields.year.value = String(data.studyYears[i].year);
-        render(fields.year);
-      };
+      button.onclick = () => chooseYear(data.studyYears[i].year);
     });
+    const change = studyTransition(c, child);
+    if (change) {
+      const { span, next, before, after } = change;
+      const review = document.createElement("details");
+      review.id = "studyTransition";
+      const line = (tag, str) => {
+        const el = document.createElement(tag);
+        el.textContent = str;
+        review.append(el);
+        return el;
+      };
+      line("summary", "学习节奏 · 从问时看下一次年支换宫");
+      const marks = [
+        [child.n, learner],
+        [before.annual.n, span.map(v => v.pillar[1]).join("、")],
+      ];
+      if (next) marks.push([next.n, next.pillar[1]]);
+      review.append(reviewBoard(c, "学生原宫与年支落点", marks));
+      if (before.student.marks.length && !before.same && !after?.same)
+        line(
+          "p",
+          learner +
+            "原宫在" +
+            before.student.name +
+            "，见" +
+            before.student.marks.join("、") +
+            "，不以吉论。"
+        );
+      const describe = (years, context) => {
+        const { annual, same } = context;
+        const cell = c.cells[annual.n];
+        const parts = [
+          years.map(v => v.year + " " + v.pillar).join("、"),
+          cell.name + "宫",
+          cell.god + "、天" + cell.star + "、" + cell.door + "门",
+        ];
+        if (same) parts.push("与学生同宫");
+        else if (annual.n + child.n === 10) parts.push("在学生对宫");
+        if (annual.marks.length)
+          parts.push(annual.marks.join("、") + "，不以吉论");
+        line("p", parts.join(" · "));
+      };
+      describe(span, before);
+      if (span.length > 1)
+        line("small", "连续两个立春年落在同一宫，宫内组合只看一次。");
+      if (next) {
+        line(
+          "p",
+          "北京时间 " +
+            stamp(next.start) +
+            " 起，年支改入" +
+            after.annual.name +
+            "宫。"
+        );
+        describe([next], after);
+        const pick = line(
+          "button",
+          "查看 " + next.year + " " + next.pillar + " 年原盘"
+        );
+        pick.type = "button";
+        pick.setAttribute("aria-controls", "studyResult palaceInfo");
+        pick.onclick = () => {
+          if (!box.isConnected) return;
+          chooseYear(next.year);
+          result.querySelector(".review-row")?.click();
+        };
+      } else line("p", "下一次换宫超出历法范围。");
+      line(
+        "small",
+        "这是年支位置的变化，可对照学习记录，不能据此确定转学或录取时间。"
+      );
+      if (child.stem === "乙" && before.annual.n === 6 && next?.n === 1)
+        line(
+          "small",
+          "原例对照 · W09 ¶5297–5300 记戌亥同乾，亥年之后子入坎，原断 2008 年趋稳。第 5318 段是三个月后的回访，当时仍在办理转学，不能据此验证全年。原例年份不代入本盘。"
+        );
+      box.append(review);
+    }
     box.oninput = event => {
       if (event.target === mode) {
         reset();

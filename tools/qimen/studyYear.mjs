@@ -148,3 +148,34 @@ export function studyReading(c, child, match, fu) {
   }
   return notes.join("");
 }
+
+// W09 ¶5297–5300、5367。戌亥同乾、未申同坤，到下一座宫才另看。
+// 年支只标记问事原盘，不移动学生，也不把换宫解释为成绩改变。
+export function studyTransition(c, student) {
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
+    throw Error("请先核对问事原盘");
+  const time = Date.parse(c.time + "+08:00");
+  const y = Number(c.time.slice(0, 4));
+  const year = y - Number(time < lichunOfYear(y));
+  if (year < 1901) return null;
+  const at = lichunYear => checkStudyYear(c, { lichunYear });
+  const current = at(year);
+  if (current.pillar !== c.pillars[0]) throw Error("请核对问时年柱");
+  const span = [current];
+  if (year > 1901) {
+    const prev = at(year - 1);
+    if (prev.n === current.n) span.unshift(prev);
+  }
+  let next = null;
+  for (let i = year + 1; i <= Math.min(2099, year + 2); i++) {
+    const row = at(i);
+    if (row.n !== current.n) {
+      next = row;
+      break;
+    }
+    span.push(row);
+  }
+  const before = studyYearContext(c, student, current);
+  const after = next ? studyYearContext(c, student, next) : null;
+  return { span, current, next, before, after };
+}
