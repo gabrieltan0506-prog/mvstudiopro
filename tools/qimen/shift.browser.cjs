@@ -120,8 +120,8 @@ const { pathToFileURL } = require("node:url");
       A.ok(await disabled("#shiftGood"));
       await run();
       A.deepEqual(await picks(), [
-        "逆转三步 · 乾六（西北）",
-        "对转四步 · 兑七（正西）",
+        "顺转5宫 · 乾六（西北）",
+        "顺转4宫 · 兑七（正西）",
       ]);
       const cell = "#shiftResult h4 + .elec-board .is-target";
       A.equal(await p.$eval(cell, e => e.dataset.n), "6");
@@ -194,7 +194,7 @@ const { pathToFileURL } = require("node:url");
       await set("2026-07-31T00:00");
       await cleared();
       await run();
-      A.deepEqual(await picks(), ["逆转一步 · 乾六（西北）"]);
+      A.deepEqual(await picks(), ["顺转7宫 · 乾六（西北）"]);
       A.match(await txt("#shiftResult"), /事情宫生本人宫/);
       // 值使随转入坎一时，不能再按新起局的坎一取法颠倒这组暗干。
       A.equal(
@@ -251,8 +251,8 @@ const { pathToFileURL } = require("node:url");
       await set("2026-05-01T18:00");
       await run();
       A.deepEqual(await picks(), [
-        "逆转三步 · 艮八（东北）",
-        "对转四步 · 坎一（正北）",
+        "顺转5宫 · 艮八（东北）",
+        "顺转4宫 · 坎一（正北）",
       ]);
       await set("2026-08-11T14:00");
       await cleared();
@@ -261,7 +261,7 @@ const { pathToFileURL } = require("node:url");
       A.ok(await disabled("#shiftRun"));
       await p.click("#shiftGood");
       await p.click("#shiftRun");
-      A.deepEqual(await picks(), ["顺转一步 · 巽四（东南）"]);
+      A.deepEqual(await picks(), ["顺转1宫 · 巽四（东南）"]);
       A.match(await txt(cell), /景门/);
       await inside();
       await p.click("#zhirun");

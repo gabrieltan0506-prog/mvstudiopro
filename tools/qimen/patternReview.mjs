@@ -1,3 +1,4 @@
+import { jadeGuard } from "./favorableLayout.mjs";
 import { hiddenOrigin } from "./hiddenOrigin.mjs";
 import { isVisibleHour } from "./wholePattern.mjs";
 import { controls } from "../../shared/bazi/constants.ts";
@@ -8,7 +9,6 @@ import { combinationBlocks, wonderControl } from "./combinations.mjs";
 
 const refs = new Map(additional);
 const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
-const guardHours = new Set(["庚午", "己卯", "戊子", "丁酉", "丙午", "乙卯"]);
 const timeTombs = { 丙戌: 6, 壬辰: 4, 癸未: 2, 戊戌: 6, 己丑: 8, 丁丑: 8 };
 export const gengNames = Object.freeze([
   "岁格（年格）",
@@ -61,7 +61,7 @@ export function patternReview(c, n) {
         "、另参 W36 ¶725"
       );
   }
-  if (c.gate === n && bottom === "丁" && guardHours.has(hour))
+  if (jadeGuard(c, n))
     here("玉女守门", hour + "时，值使" + door + "门临地盘主干丁。");
   else if (c.gate === n && ground.includes("丁"))
     variant(

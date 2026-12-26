@@ -52,6 +52,10 @@ export function wonderControl({ sky, ground, n, name }) {
   };
 }
 
+export function adversePair(cell) {
+  return adverse[cell.sky[0] + cell.ground[0]];
+}
+
 export function electionPatternIssue(cell, pillars) {
   const upper = cell?.sky?.[0],
     lower = cell?.ground?.[0];
@@ -59,7 +63,7 @@ export function electionPatternIssue(cell, pillars) {
   if (!upper || !lower || !day) return "主干或日柱缺失";
   if (upper === "庚") return "目标宫天盘主干为庚，暂不推荐";
   const name =
-    adverse[upper + lower] || (upper === day && lower === "庚" && "飞干格");
+    adversePair(cell) || (upper === day && lower === "庚" && "飞干格");
   if (name) return upper + "加" + lower + "，" + name + "不取";
   const conflict = wonderControl(cell);
   return conflict ? "三奇受制，" + conflict.name + "不取" : "";

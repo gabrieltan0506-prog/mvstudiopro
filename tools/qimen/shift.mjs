@@ -11,6 +11,10 @@ import { boardEvidence, room } from "./election.mjs";
 export const noSiteChoice =
   "不强行转宫。可另核拆法或补法，也可先预选其他时间和局数，到时再到现场开局。";
 const steps = [1, -1, 2, -2, 3, -3, 4];
+// 外圈共八宫。保留内部有向偏移，用户侧统一读顺转宫数。
+export const clockwise = delta => (delta + 8) % 8;
+export const turnLabel = delta =>
+  clockwise(delta) ? "顺转" + clockwise(delta) + "宫" : "原位";
 function project(c, source, delta, focus) {
   const to = n => ring[(ring.indexOf(n) + delta + 8) % 8];
   const chief = to(c.chief);
@@ -264,16 +268,19 @@ export function pairedTrials(c, places = []) {
     if (delta) whole.push(...v.patterns.map(name => "转后" + name));
     const issues = [...whole];
     if (!fits) issues.push("超出可摆放方位");
+    const otherLimits = [...issues];
     for (const n of v.affected) {
       const cell = v.cells[n];
       const role = v.day === v.hour ? "日时" : n === v.day ? "日" : "时";
-      const why = [...cell.labels, ...cell.blocks];
+      const why = [...cell.blocks];
       if (["腾蛇", "螣蛇", "騰蛇"].includes(cell.god)) why.push("腾蛇");
       if (cell.sky.startsWith("庚")) why.push("庚居首");
       const dirs = allowedDirections[cell.door];
       if (!dirs) why.push(cell.door + "门不取");
       else if (!trialDirection(v, n, delta))
         why.push(restRestriction(cell) || cell.door + "门方位不合");
+      if (why.length) otherLimits.push(role + "宫" + why.join("、"));
+      why.unshift(...cell.labels);
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
     // 自选双宫允许双向相生、比合。移星换斗仍按事生人。
@@ -322,6 +329,7 @@ export function pairedTrials(c, places = []) {
     return {
       delta,
       issues,
+      otherLimits: supports ? otherLimits : ["两宫相克", ...otherLimits],
       whole,
       board: {
         manual: true,

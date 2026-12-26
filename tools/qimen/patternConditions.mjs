@@ -1,6 +1,7 @@
 import { doorPhase } from "../../shared/qimenInk.ts";
 import { generates } from "../../shared/bazi/constants.ts";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
+import { fortuneSeat } from "./favorableLayout.mjs";
 import { additional } from "./patternBook.mjs";
 
 // W22 ¶1077–1078 与 W15 ¶1909–1910 只核主干。地丙墓另核专格，宫级四害仍查天地盘。
@@ -70,7 +71,7 @@ export function patternConditions(c, n) {
     hit("休诈", god === "六合");
     hit("重诈", god === "九地");
     hit("三奇之灵（吉道清灵）", ["太阴", "六合", "九地", "九天"].includes(god));
-    hit("奇游禄位", { 乙: 3, 丙: 4, 丁: 9 }[sky] === n);
+    hit("奇游禄位", fortuneSeat(sky, n));
   }
   const other = "丁己癸".includes(sky);
   hit("天假", door === "景" && wonder && god === "九天");

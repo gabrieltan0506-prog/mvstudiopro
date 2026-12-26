@@ -1,5 +1,5 @@
 import { turnComparison } from "./turnComparison.mjs";
-import { noSiteChoice } from "./shift.mjs";
+import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
 import { replayBoard } from "./manualView.mjs";
 import { siteNotes } from "./siteNotes.mjs";
@@ -8,10 +8,6 @@ import { boardGrid } from "./electionView.mjs";
 import { showSiteLayout } from "./siteLayoutView.mjs";
 import { shiftReview } from "./shift.mjs";
 
-const steps = delta =>
-  delta === 4
-    ? "对转四步"
-    : (delta > 0 ? "顺转" : "逆转") + "〇一二三"[Math.abs(delta)] + "步";
 const place = (board, n) =>
   board.cells[n].name + "（" + board.cells[n].direction + "）";
 const heading = b =>

@@ -1,10 +1,15 @@
+import {
+  layoutHits,
+  layoutCatalog,
+  favorableNames,
+} from "./favorableLayout.mjs";
 import { turnComparison } from "./turnComparison.mjs";
 import { restRestriction } from "./doorDirections.mjs";
 import { wonderControl } from "./combinations.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { roleTable } from "./rolePosition.mjs";
 import { chart, manualChart, ring } from "./chart.mjs";
-import { layoutOptions, pairedTrials } from "./shift.mjs";
+import { layoutOptions, pairedTrials, clockwise, turnLabel } from "./shift.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { describeLayout } from "./siteLayoutView.mjs";
 import { boardGrid } from "./electionView.mjs";
@@ -99,9 +104,7 @@ export function bindPlan($, pick) {
         button.textContent = [
           o.time.replace("T", " "),
           o.dun + "遁" + o.ju + "局",
-          o.delta
-            ? (o.delta > 0 ? "顺转" : "逆转") + Math.abs(o.delta) + "宫"
-            : "原位",
+          turnLabel(o.delta),
           o.rest.direction + "休门",
           o.second ? o.second.direction + "生门" : "",
           o.caution ? "通常不取" : "",
@@ -250,9 +253,70 @@ export function pairSpan(start, count, places) {
       dun,
       pillars,
       matches,
+      favorable: layoutHits(rows),
       remaining: breakdown(rows).map(x => x.left),
     };
   });
+}
+function addHits(parent, hits, choose) {
+  const box = document.createElement("details");
+  box.className = "layout-hits";
+  const append = (tag, text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    box.append(el);
+    return el;
+  };
+  const states = ["无四害待审", "四害待解", "另有限制", "仅一宫命中"];
+  const groups = states.map(state => hits.filter(h => h.state === state));
+  append(
+    "summary",
+    "休生开 · 六格复核　" +
+      states.map((s, i) => s + " " + groups[i].length).join(" · ")
+  );
+  append(
+    "p",
+    "按天、地盘主干查同宫吉门。日时同宫只查一次，分宫须两边都合。四害待解不计为可直接布置。"
+  );
+  append(
+    "p",
+    layoutCatalog.map(([name, rule]) => name + "（" + rule + "）").join("、")
+  );
+  for (const group of groups)
+    for (const h of group.sort(
+      (a, b) =>
+        Number(b.roles.some(r => r.patterns.includes("青龙转光"))) -
+        Number(a.roles.some(r => r.patterns.includes("青龙转光")))
+    )) {
+      const btn = append(
+        "button",
+        [
+          h.state,
+          h.ju + "局",
+          describe(h),
+          ...h.roles.map(r =>
+            [
+              r.role + "宫" + r.direction + r.door + "门",
+              r.patterns.join("、") || "未中六格",
+              ...r.harms,
+              r.control,
+            ]
+              .filter(Boolean)
+              .join(" ")
+          ),
+          ...h.limits,
+        ].join(" · ")
+      );
+      btn.type = "button";
+      btn.dataset.layoutHit = h.ju + "/" + h.delta;
+      btn.onclick = () => {
+        choose(h);
+        parent.parentElement
+          ?.querySelector(".pair-detail")
+          ?.scrollIntoView({ block: "start" });
+      };
+    }
+  parent.append(box);
 }
 function showSpan(panel, start, count, places) {
   const span = pairSpan(start, count, places);
@@ -282,6 +346,15 @@ function showSpan(panel, start, count, places) {
     line.textContent = label + " · " + totals[i];
     summary.append(line);
   }
+  const totalsByTime = span.flatMap(e =>
+    e.favorable.filter(h => ["无四害待审", "四害待解"].includes(h.state))
+  );
+  info.textContent +=
+    " 六格配吉门另查 " +
+    totalsByTime.length +
+    " 处，其中四害待解 " +
+    totalsByTime.filter(h => h.state === "四害待解").length +
+    " 处。";
   panel.append(info, summary, list, view);
   for (const entry of span) {
     const btn = document.createElement("button");
@@ -294,7 +367,13 @@ function showSpan(panel, start, count, places) {
       "时 · " +
       entry.dun +
       "遁 · " +
-      (entry.matches.length ? entry.matches.length + " 处待审" : "无双宫候选");
+      (entry.matches.length
+        ? entry.matches.length + " 处待审"
+        : "无原筛选结果") +
+      " · 六格无害 " +
+      entry.favorable.filter(h => h.state === "无四害待审").length +
+      " · 四害待解 " +
+      entry.favorable.filter(h => h.state === "四害待解").length;
     btn.onclick = () => {
       if (!panel.contains(list) || !panel.isConnected) return;
       for (const el of list.children)
@@ -327,9 +406,7 @@ function showSpan(panel, start, count, places) {
   list.children[found.length ? span.indexOf(found[0]) : 0].click();
 }
 function describe(v) {
-  return v.delta === 0
-    ? "原位"
-    : (v.delta > 0 ? "顺" : "逆") + Math.abs(v.delta) + "宫";
+  return turnLabel(v.delta);
 }
 function showPairs(panel, time, places, origin) {
   const rows = nine(time, places, origin);
@@ -380,6 +457,7 @@ function showPairs(panel, time, places, origin) {
       rows.flatMap(r => r.options).filter(v => v.delta).length +
       " 个通过双宫复核。格局与用途另审，景门须结合事项。"
   );
+  addHits(overview, layoutHits(rows), h => openTrial(panel, h.ju, h.delta));
   addBreakdown(overview, rows, panel, add);
   const juButtons = tabs(
     rows,
@@ -411,6 +489,7 @@ function showPairs(panel, time, places, origin) {
               describeLayout(cell),
               "暗干" + cell.shiftedOuter,
               places.length && !places.includes(n) ? "不在可摆放方位" : "",
+              ...favorableNames(board, n).map(name => "六格复核 · " + name),
               cell.labels.length ? cell.labels.join("、") : "无四害",
               ...cell.blocks,
               control
@@ -429,7 +508,7 @@ function showPairs(panel, time, places, origin) {
       }
 
       const controls = tabs(
-        r.trials,
+        [...r.trials].sort((a, b) => clockwise(a.delta) - clockwise(b.delta)),
         v => describe(v) + (v.issues.length ? "" : " · 待审"),
         v => {
           panel.querySelector(".pair-detail")?.remove();

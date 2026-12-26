@@ -89,7 +89,7 @@ const { pathToFileURL } = require("node:url");
       await pick(9);
       await pick(7);
       await pick(6);
-      A.deepEqual(await buttons(), ["顺转三步 · 正西休门 · 西北生门"]);
+      A.deepEqual(await buttons(), ["顺转3宫 · 正西休门 · 西北生门"]);
       await checkRim(panel + " .elec-board", 3);
       const notes = panel + " .shift-place label",
         secondNote = notes + ":last-child textarea";
@@ -216,7 +216,7 @@ const { pathToFileURL } = require("node:url");
       await page.click('[data-excluded="5/2"]');
       A.match(
         await text("#pairDetail"),
-        /阳遁5局.*顺2宫.*转后星反吟.*日宫腾蛇.*时宫伤门不取/s
+        /阳遁5局.*顺转2宫.*转后星反吟.*日宫腾蛇.*时宫伤门不取/s
       );
       await page.click('#pairResult [data-ju="7"]');
       A.match(
@@ -228,14 +228,22 @@ const { pathToFileURL } = require("node:url");
         /原局 1震三宫 · 休门丙 · 主干.*自选 7离九宫 · 开门丙 · 寄干兑七宫 · 生门乙 · 主干/s
       );
       await page.click('[data-trial-time="2026-12-30T10:55"]');
+      await page.click(".layout-hits summary");
+      const pending = '[data-layout-hit="8/0"]';
+      A.match(await text(pending), /四害待解.*西北生门.*青龙回首.*丙入墓/);
+      await page.click(pending);
+      A.match(await text("#pairDetail"), /阳遁8局.*原位.*西北生门.*丙入墓/s);
+      A.ok(
+        await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
+      );
       await page.click('[data-trial-choice="8/-1"]');
       A.match(
         await text("#pairDetail"),
-        /阳遁8局.*逆1宫.*日时同宫.*正西生门.*天任.*戊加丙/s
+        /阳遁8局.*顺转7宫.*日时同宫.*正西生门.*天任.*戊加丙/s
       );
       A.match(
         await text("#pairDetail .role-positions"),
-        /原局 2.*自选 8乾六宫 · 生门.*逆1宫兑七宫 · 生门/s
+        /原局 2.*自选 8乾六宫 · 生门.*顺转7宫兑七宫 · 生门/s
       );
       await page.click("#pairDetail .turn-compare summary");
       A.match(
@@ -281,9 +289,9 @@ const { pathToFileURL } = require("node:url");
         await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
       );
       await page.click(
-        "#pairResult .pair-tabs + .pair-tabs button:nth-child(7)"
+        "#pairResult .pair-tabs + .pair-tabs button:nth-child(6)"
       );
-      A.match(await text("#pairDetail"), /逆3宫.*日宫门迫/s);
+      A.match(await text("#pairDetail"), /顺转5宫.*日宫门迫/s);
       await page.click('.plan-directions input[value="1"]');
       await page.click("#manual > summary");
       await time("2026-10-01T07:48");
@@ -352,7 +360,7 @@ const { pathToFileURL } = require("node:url");
       await page.click("#shiftSite");
       await page.click("#shiftGood");
       await page.click("#shiftRun");
-      A.match(await text("#shiftResult"), /对转四步.*正北/s);
+      A.match(await text("#shiftResult"), /顺转4宫.*正北/s);
       await page.type(".shift-place textarea", "现场核对");
       await page.select("#shiftJu", "1");
       await empty();

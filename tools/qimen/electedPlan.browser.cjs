@@ -78,6 +78,11 @@ const { pathToFileURL } = require("node:url");
           await text(root),
           /日干 · 用神.*正南开门.*时干 · 事情.*正西生门.*乙加戊.*暗干辛.*无四害.*木入金乡.*日宫克时宫.*火生土、土生金.*西南休门.*戊加壬.*青龙入天牢.*寄干戊加丙.*花费较大.*坤土克休门水，休门受制，力量难以发挥，不取.*西南不在所选方位.*两宫相克/s
         );
+        await p.click("#electLayout .layout-hits summary");
+        await p.click('#electLayout [data-layout-hit="1/1"]');
+        A.match(await text(root), /阳遁1局.*顺转1宫.*奇游禄位.*空亡/s);
+        A.equal(await text("#electOutput"), before);
+        await p.click('#electLayout [data-ju="7"]');
         await p.click('#electLayout [data-delta="1"]');
         const compare = root + " .turn-compare";
         await p.click(compare + " summary");
