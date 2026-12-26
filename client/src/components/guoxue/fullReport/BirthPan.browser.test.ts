@@ -65,7 +65,17 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       import React from "react";
       import { createRoot } from "react-dom/client";
       import { Reader } from "./client/src/components/guoxue/fullReport/Reader";
-      createRoot(document.querySelector("main")).render(<Reader view={window.sample} today="2026-12-26" onAsk={()=>{}}/>);
+      import { ReadingChat } from "./client/src/components/guoxue/fullReport/ReadingChat";
+      function Preview() {
+        const [ref, ask] = React.useState();
+        return <>
+          <Reader view={window.sample} printedPages={window.pages} today="2026-12-26" onAsk={ask}/>
+          {ref && <ReadingChat
+            reading={{view:window.sample,pages:window.pages,recent:[],plan:{weeks:[]},today:"2026-12-26"}}
+            initial={ref} points={0} close={()=>ask(undefined)} />}
+        </>;
+      }
+      createRoot(document.querySelector("main")).render(<Preview/>);
     `,
     },
     outdir: "dist",
@@ -86,14 +96,23 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
     page.on("request", req => {
       if (/^https?:/.test(req.url())) errors.push(req.url());
     });
-    const mount = async (view: ReturnType<typeof issue>, width: number) => {
+    const mount = async (
+      view: ReturnType<typeof issue>,
+      width: number,
+      birthPage = true
+    ) => {
       await page.setViewport({ width, height: 900 });
       await page.setContent(
         '<!doctype html><meta charset="utf-8"><main></main>'
       );
-      await page.evaluate(sample => {
-        Object.assign(window, { sample });
-      }, view);
+      await page.evaluate(
+        (sample, pages) => {
+          crypto.randomUUID ??= () => "00000000-0000-4000-8000-000000000001";
+          Object.assign(window, { sample, pages });
+        },
+        view,
+        view.pages ? view.pages.alerts + Number(birthPage) : 0
+      );
       await page.addStyleTag({
         content: bundle.outputFiles.find(f => f.path.endsWith(".css"))!.text,
       });
@@ -251,12 +270,31 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
     }
     // 2028年末段落在基本版逐月范围之外，仍可看年度原盘，不能跳到前段日历。
     for (const scope of ["basic", "extended"] as const) {
-      await mount(issue("yinpan", scope, true), 320);
+      const sample = issue("yinpan", scope, true);
+      const askPhase = ".rr-pan-advice button";
+      await mount(sample, 390, false);
+      expect(await page.$(askPhase)).toBeNull();
+      await mount(sample, 320);
       await page.select(".rr-birth-pan select", "2028");
       await (await page.$$(".rr-pan-row button"))[1].click();
       await nav(4);
       expect(await active()).toContain("2029-01-22");
+      if (scope === "extended") expect(await page.$(askPhase)).toBeNull();
       if (scope === "basic") {
+        await page.click(askPhase);
+        const source = 'dialog select[aria-label="引用页或月份"]';
+        expect(
+          await page.$eval(source, el => el.selectedOptions[0].textContent)
+        ).toContain("2028 年生时奇门 · 2029-01-22 起");
+        await page.select('dialog select[aria-label="提问范围"]', "wellness");
+        expect(await page.$eval(source, el => el.value)).toBe("");
+        const pages = sample.pages!;
+        expect(
+          await page.$$eval(source + ' option[value^="p"]', options =>
+            options.map(el => Number(el.getAttribute("value")!.slice(1)))
+          )
+        ).toEqual([...Object.values(pages.months), pages.alerts - 1]);
+        await page.click('[aria-label="关闭问答"]');
         expect(
           await page.$$eval(".fr-reader nav button:disabled", nodes =>
             nodes.map(n => n.textContent)

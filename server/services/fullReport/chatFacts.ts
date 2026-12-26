@@ -76,7 +76,8 @@ export function factsFor(
   ctx: ChatContext,
   why: boolean
 ): Fact[] {
-  const { reference: r, scope } = input;
+  const { scope, reference } = input;
+  let r = reference;
   const facts: Fact[] = [];
   const add = (
     id: string,
@@ -147,6 +148,20 @@ export function factsFor(
   const order = d.scope === "basic" ? bookSequence(d) : [];
   const page = r.page ? order[r.page - 1] : undefined;
   if (r.page && !page) return [];
+  // 生时页日期只标识已签发的运段首日，不能用它读取流日或节月。
+  const phaseStart = page === "birth-grid" ? r.date : undefined;
+  if (phaseStart) {
+    const birth = d.years.find(y => y.year === r.year)?.birthReading;
+    if (
+      scope !== "report" ||
+      !ctx.allowDay ||
+      r.month ||
+      !birth?.grid ||
+      !birth.rows.some(row => row.start === phaseStart)
+    )
+      return [];
+    r = { year: r.year, page: r.page };
+  }
   // 附表只核對頁次及所屬月份。預約日期與類別不送模型。
   const agenda = page?.startsWith("agenda-");
   const bound = agenda
@@ -633,6 +648,7 @@ export function factsFor(
         boundary +
           y.birthReading.natal +
           y.birthReading.rows
+            .filter(row => !phaseStart || row.start === phaseStart)
             .map(
               row =>
                 row.start +

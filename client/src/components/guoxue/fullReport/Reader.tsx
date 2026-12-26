@@ -33,6 +33,7 @@ type Reference = {
 type Props = {
   today?: string;
   initialMonth?: number;
+  printedPages?: number;
   onMonth?: (month?: number) => void;
   view: FullReportView;
   onAsk: (ref: Reference) => void;
@@ -633,6 +634,7 @@ export function Reader({
   onAsk,
   today,
   initialMonth,
+  printedPages,
   onMonth,
   weekly,
 }: Props) {
@@ -643,6 +645,7 @@ export function Reader({
       view={view}
       today={today}
       initialMonth={initialMonth}
+      printedPages={printedPages}
       onMonth={onMonth}
       onAsk={onAsk}
       weekly={weekly}
@@ -657,6 +660,7 @@ function Reading({
   today: beijingDay,
   weekly,
   initialMonth,
+  printedPages,
   onMonth,
 }: Props) {
   const detail = useRef<HTMLDivElement>(null);
@@ -776,6 +780,15 @@ function Reading({
             years={view.years}
             year={y}
             date={outsidePhase ?? date}
+            // 服务端按原印本排除日程附表，年度提醒之后仅可能多一页生时盘。
+            onAskPhase={
+              pages &&
+              view.scope === "basic" &&
+              printedPages === pages.alerts + 1
+                ? start =>
+                    onAsk({ year: y.year, page: printedPages, date: start })
+                : undefined
+            }
             onPhase={row => {
               const month = linked.find(
                 t => t.start < row.endExclusive && t.endExclusive > row.start

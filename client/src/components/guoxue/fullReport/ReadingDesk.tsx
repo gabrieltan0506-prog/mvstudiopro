@@ -650,6 +650,7 @@ export function Desk({
               key={"reader-" + reading.id}
               view={reading.view}
               initialMonth={initialMonth}
+              printedPages={reading.pages}
               weekly={
                 reading.plan
                   ? {

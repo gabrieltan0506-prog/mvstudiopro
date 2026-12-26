@@ -25,6 +25,7 @@ type Props = {
   cards: ViewAnalysis["cards"];
   years: ViewYear[];
   year: ViewYear;
+  onAskPhase?: (start: string) => void;
   onPhase: (row: Birth["rows"][number]) => void;
   onYear: (year: number) => void;
   date: string;
@@ -157,7 +158,15 @@ function NinePalaces({
 }
 
 // 仅读取已签发的盘面与服务期内运段，不依据阅读日期重新排盘。
-export function BirthPan({ cards, years, year, onYear, onPhase, date }: Props) {
+export function BirthPan({
+  cards,
+  years,
+  year,
+  onYear,
+  onPhase,
+  onAskPhase,
+  date,
+}: Props) {
   const birth = year.birthReading;
   const readingId = useId();
   if (!birth?.rows.length) return null;
@@ -293,6 +302,15 @@ export function BirthPan({ cards, years, year, onYear, onPhase, date }: Props) {
               <div className="rr-pan-advice">
                 <h4>本段岁运对照</h4>
                 <p>{current.detail}</p>
+                {onAskPhase && (
+                  <button
+                    type="button"
+                    className="rr-link"
+                    onClick={() => onAskPhase(current.start)}
+                  >
+                    问这一段生时奇门
+                  </button>
+                )}
               </div>
             </div>
           )}
