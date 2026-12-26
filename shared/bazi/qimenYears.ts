@@ -63,7 +63,8 @@ type Projection = ReturnType<typeof projectYinPeriod>;
 export function periodGuidance(
   pan: YinPan,
   readings: readonly Projection[],
-  early = false
+  early = false,
+  monthAsLuck = false
 ) {
   const first = readings[0];
   if (!first) throw Error("缺少生时岁运对照");
@@ -85,7 +86,13 @@ export function periodGuidance(
       "本人日干" + pan.pillars[2][0] + "在" + pan.cells[self].name + "宫",
       ...luck.map(
         p =>
-          (early ? "提前看" : luck.length > 1 ? "月柱" : "当令") +
+          (early
+            ? "提前看"
+            : monthAsLuck
+              ? "月柱"
+              : luck.length > 1
+                ? "大运"
+                : "当令") +
           describe(p) +
           "，见" +
           p.door +
@@ -146,7 +153,7 @@ export function periodGuidance(
     死: "请原负责人协助收尾，再接新任务。",
   };
   const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
-  const obstacle = projectedPractice(readings, early).action;
+  const obstacle = projectedPractice(readings, early, monthAsLuck).action;
   function advice() {
     if (obstacle) return obstacle;
     if (pressure) {

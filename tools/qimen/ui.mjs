@@ -551,7 +551,12 @@ function ask() {
 }
 
 function explain(pan, segment) {
-  const result = periodGuidance(pan, segment.readings, !!segment.earlyEntry);
+  const result = periodGuidance(
+    pan,
+    segment.readings,
+    !!segment.earlyEntry,
+    !!segment.monthAsLuck
+  );
   const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
   const affected = segment.readings
     .flatMap(r => [r.luck, r.yearStem, r.yearBranch])

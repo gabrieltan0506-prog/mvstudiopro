@@ -133,7 +133,12 @@ function phaseNote(
       } as Record<string, string>
     )[theme];
   if (!check) throw Error("缺少流年對照内容");
-  const { verdict, reason, action } = periodGuidance(pan, points, early);
+  const { verdict, reason, action } = periodGuidance(
+    pan,
+    points,
+    early,
+    !!monthPair
+  );
   const stage = monthPair
     ? "起運前以月柱代運，" + monthPair + "。"
     : early
@@ -152,7 +157,9 @@ function phaseNote(
     short:
       (yin ? judgment : "") +
       check +
-      (yin ? guidanceText(projectedPractice(points, early).short) : ""),
+      (yin
+        ? guidanceText(projectedPractice(points, early, !!monthPair).short)
+        : ""),
     theme,
   };
 }

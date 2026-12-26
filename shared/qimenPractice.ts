@@ -53,10 +53,17 @@ export function projectedPractice(
     yearStem: Point;
     yearBranch: Point;
   }[],
-  early: boolean
+  early: boolean,
+  monthAsLuck = false
 ) {
   if (!readings.length) throw Error("缺少生时岁运对照");
-  const role = early ? "提前看" : readings.length > 1 ? "月柱" : "当令";
+  const role = early
+    ? "提前看"
+    : monthAsLuck
+      ? "月柱"
+      : readings.length > 1
+        ? "大运"
+        : "当令";
   const points = [
     ...readings.flatMap(r => (r.luck ? [{ role, point: r.luck }] : [])),
     { role: "年干", point: readings[0].yearStem },

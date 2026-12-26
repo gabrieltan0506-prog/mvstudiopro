@@ -51,12 +51,25 @@ describe("生时投影按当令与流年分别对照本人", () => {
   });
   it("月柱的两个字按实际标记择取，不把位置提前套在交运前", () => {
     const readings = Array.from("癸酉", s => projectYinPeriod(pan, "乙巳", s));
-    expect(projectedPractice(readings, false).short).toContain(
+    expect(projectedPractice(readings, false, true).short).toContain(
       "月柱癸在坤二宫（西南）空亡"
     );
     expect(at("乙巳", "癸", true).action).toContain(
       "提前看癸在坤二宫（西南）空亡"
     );
+  });
+  it("整步大运与月柱代运均有两字，长短文按来源区分", () => {
+    const readings = Array.from("癸酉", s => projectYinPeriod(pan, "乙巳", s));
+    const whole = periodGuidance(pan, readings);
+    const before = periodGuidance(pan, readings, false, true);
+    expect(whole.reason).toMatch(/大运癸落.+大运酉落/);
+    expect(whole.action).toContain("大运癸在坤二宫");
+    expect(projectedPractice(readings, false).short).toContain(
+      "大运癸在坤二宫"
+    );
+    expect(before.reason).toMatch(/月柱癸落.+月柱酉落/);
+    expect(before.action).toContain("月柱癸在坤二宫");
+    expect(whole.verdict).toBe(before.verdict);
   });
   it("同段重合不重复列害，年支对宫保留调整余地", () => {
     expect(at("庚戌", "庚").reason.match(/庚击刑/g)).toHaveLength(1);
@@ -72,7 +85,7 @@ describe("生时投影按当令与流年分别对照本人", () => {
       const readings = Array.from("丙申", s =>
         projectYinPeriod(chart, "丙午", s)
       );
-      const note = periodGuidance(chart, readings);
+      const note = periodGuidance(chart, readings, false, true);
       expect(note.reason.match(/年干丙/g)).toHaveLength(1);
       expect(note.reason).toMatch(/月柱丙落.+月柱申落/);
       if (method !== "yinpan")
