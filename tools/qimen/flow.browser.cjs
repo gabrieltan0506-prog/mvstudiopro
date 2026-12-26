@@ -32,7 +32,7 @@ const A = require("node:assert/strict");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#timingForm,.when-pick,.when-group,#electMatches button,.elec-panel",
+          "body,#openingCase,#openingTime,#openingResult,.schedule-pair,#timingForm,.when-pick,.when-group,#electMatches button,.elec-panel",
           nodes =>
             nodes
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -60,9 +60,27 @@ const A = require("node:assert/strict");
       );
       A.match(await text(marks), /年命戊午 · 正东/);
       A.equal((await p.$$("#openingCase [data-slot]")).length, 9);
+      await set("openingTime", "2026-01-02T19:59");
+      A.equal(await p.$(marks), null);
+      A.match(await text("#openingResult"), /早于问事/);
+      await set("openingTime", "2026-01-14T22:54");
+      A.match(await text(marks), /拟日戊子/);
+      await set("openingTime", "2026-01-14T22:55");
+      A.match(await text(marks), /拟日己丑/);
+      A.match(await text(marks), /拟时甲子/);
+      await set("openingTime", "2026-01-15T00:55");
+      A.match(await text(marks), /拟日己丑、拟时乙丑 · 东北/);
+      A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
+      A.match(await text("#openingResult h4"), / · 五不遇时$/);
+      A.match(await text("#openingResult"), /乙克戊/);
       await fit();
       await p.select(opening, "乙亥");
       A.match(await text("#openingCase"), /开门宫生年命宫/);
+      A.doesNotMatch(await text("#openingResult"), /乙克戊/);
+      await set("openingTime", "");
+      A.equal(await p.$("#openingResult h4"), null);
+      A.doesNotMatch(await text(marks), /拟时|拟日/);
+      A.match(await text(marks), /年命乙亥/);
       A.doesNotMatch(await text(marks), /戊午/);
       await p.select(opening, "");
       A.equal(await p.$(marks), null);

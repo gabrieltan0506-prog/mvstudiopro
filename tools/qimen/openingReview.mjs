@@ -1,5 +1,11 @@
-import { chart, relation, ring } from "./chart.mjs";
-import { boardEvidence } from "./election.mjs";
+import {
+  controls,
+  STEM_ELEMENT,
+  stemYinYang,
+} from "../../shared/bazi/constants.ts";
+import { BRANCH_CLASHES, STEM_CLASHES } from "../../shared/bazi/relations.ts";
+import { branchPalace, chart, relation, ring } from "./chart.mjs";
+import { boardEvidence, boardExclusions } from "./election.mjs";
 import { locateAux } from "./relatives.mjs";
 
 function question(c) {
@@ -34,8 +40,50 @@ function describe(a, b, link) {
   }[link];
 }
 
+// W09 ¶499、524。四冲和六冲不分方向，干克只看拟办日时对原问日或年命。
+function clash(pairs, a, b) {
+  return pairs.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+}
+
+function compare(source, target, from, to) {
+  const [a, b] = source,
+    [x, y] = target;
+  return {
+    source,
+    target,
+    from,
+    to,
+    stemClash: clash(STEM_CLASHES, a, x),
+    branchClash: clash(BRANCH_CLASHES, b, y),
+    controlsTarget: controls(STEM_ELEMENT[a], STEM_ELEMENT[x]),
+    samePolarity: stemYinYang(a) === stemYinYang(x),
+  };
+}
+
+// W27 ¶1857–1859。把原问日与年命分开列事实，不替“生帮”选定层次或判吉。
+function checkTime(original, year, time) {
+  const planned = chart(time);
+  if (Date.parse(time + "+08:00") < Date.parse(original.time + "+08:00"))
+    throw Error("拟办时间早于问事时间，请核对两个时间。");
+  const [day, hour] = planned.pillars.slice(2);
+  const rows = [day, hour].flatMap((pillar, i) => {
+    const from = i ? "拟时" : "拟日";
+    return [
+      compare(pillar, original.pillars[2], from, "问事日"),
+      compare(pillar, year, from, "年命"),
+    ];
+  });
+  return {
+    time,
+    day,
+    hour,
+    five: boardExclusions(planned).includes("五不遇时"),
+    rows,
+  };
+}
+
 // W27 ¶1855、1857–1860。只读本人问开业的原盘，婚例的取人顺序不套到合伙开业。
-export function openingReview(c, year) {
+export function openingReview(c, year, time) {
   const original = question(c);
   if (typeof year !== "string" || year.length !== 2 || year.trim() !== year)
     throw Error("请填本人出生年完整干支，如戊午");
@@ -56,6 +104,15 @@ export function openingReview(c, year) {
     [life, "生门"],
     [rest, "休门"],
   ];
+  const schedule =
+    time === undefined ? undefined : checkTime(original, year, time);
+  if (schedule) {
+    // W09 ¶5459–5460 原例按日支、时支查原盘，未用该例选吉时。
+    marks.push(
+      [branchPalace(schedule.day[1]), "拟日" + schedule.day, 6],
+      [branchPalace(schedule.hour[1]), "拟时" + schedule.hour, 7]
+    );
+  }
   const notes = [];
   if (chain)
     notes.push("开门经生门连生年命，与开门直克年命两条并存，笔记未交代先后。");
@@ -65,8 +122,7 @@ export function openingReview(c, year) {
     );
   if (links.openBirth === "我克")
     notes.push("开门宫克年命宫，笔记另提休门可供复核，不能直接改取休门。");
-  else
-    notes.push("笔记另提没有吉时可看休门，本次未排候选日时，不能判断这一项。");
+  else notes.push("笔记另提没有吉时可看休门，单看原盘不能定取舍。");
   const guidance = notes.slice();
   if (exclusions.length)
     notes.push("原问局另见" + exclusions.join("、") + "。");
@@ -77,9 +133,12 @@ export function openingReview(c, year) {
     if (limits.length) notes.push(p.name + "宫" + limits.join("、") + "。");
   }
   notes.push(
-    "只读原问局。拟办日时与日柱、出生年干支的冲克尚未核对，不据此定开业时间或方位。"
+    schedule
+      ? "拟办日时只核干支与五不遇时，不据此定开业时间或方位。"
+      : "只读原问局。选择拟办时间后再查干支冲克。"
   );
   return {
+    ...(schedule && { schedule }),
     year,
     day,
     birth,

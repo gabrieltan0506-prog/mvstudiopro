@@ -109,3 +109,73 @@ for (const bad of [
 console.log(
   "开业年命原问局 96 盘，六类关系、四害、连生兼克、休门反例及非法输入通过"
 );
+
+// W09 ¶5452–5460，巳时中段仅用于复核原宫。原例未载具体分钟或年命。
+const original = chart("2006-06-20T10:00");
+const checkPlan = t => openingReview(original, "甲子", "2006-06-26T" + t);
+const plan = checkPlan("11:00");
+A.deepEqual(plan.marks.slice(-2), [
+  [6, "拟日丙戌", 6],
+  [9, "拟时甲午", 7],
+]);
+A.equal(original.cells[6].door, "生");
+A.equal(original.cells[9].star, "任");
+A.equal(plan.schedule.rows.length, 4);
+A.ok(!("pass" in plan) && !("candidates" in plan));
+for (const [clock, ids] of [
+  ["10:54", [6, 4]],
+  ["10:55", [6, 9]],
+  ["12:54", [6, 9]],
+  ["12:55", [6, 2]],
+  ["22:54", [6, 6]],
+  ["22:55", [6, 1]],
+])
+  A.deepEqual(
+    checkPlan(clock)
+      .marks.slice(-2)
+      .map(([n]) => n),
+    ids
+  );
+const ask = chart("2026-02-19T00:00");
+const when = stamp => openingReview(ask, "戊午", stamp).schedule;
+const first = when("2026-02-20T08:00");
+A.deepEqual(
+  first.rows.map(x => [
+    x.source,
+    x.target,
+    x.stemClash,
+    x.controlsTarget,
+    x.samePolarity,
+  ]),
+  [
+    ["乙丑", "甲子", false, false, false],
+    ["乙丑", "戊午", false, true, false],
+    ["庚辰", "甲子", true, true, true],
+    ["庚辰", "戊午", false, false, true],
+  ]
+);
+A.equal(first.five, false);
+const second = when("2026-02-25T00:00");
+A.equal(second.five, true);
+A.deepEqual(
+  second.rows.map(x => x.branchClash),
+  [true, false, false, true]
+);
+A.equal(second.rows[0].stemClash, true);
+A.equal(second.rows[0].controlsTarget, true);
+A.equal(
+  openingReview(ask, "庚申", "2026-02-20T08:00").schedule.rows[1].branchClash,
+  false
+);
+A.throws(() => openingReview(manualChart(time, c.ju), "甲子", time));
+A.throws(() => when("2026-02-18T23:59"), /早于/);
+A.equal(when(ask.time).time, ask.time);
+for (const bad of [
+  null,
+  "",
+  "2026-02-31T12:00",
+  "2100-01-01T00:00",
+  "2026-02-23",
+])
+  A.throws(() => when(bad));
+console.log("开业拟办日时原宫、六个交界、干冲与阴阳克、支冲、五不遇和越界通过");
