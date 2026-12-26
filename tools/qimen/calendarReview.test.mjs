@@ -3,6 +3,7 @@ import { chart } from "./chart.mjs";
 import { consult, route } from "./read.mjs";
 import {
   checkMeetingDay,
+  meetingCycle,
   checkStudyTime,
   studyYears,
   studySpans,
@@ -164,11 +165,51 @@ for (const other of [
   chart(date, "chaibu"),
   chart(date, "zhirun"),
 ]) {
+  A.throws(() => meetingCycle(other, "2007-05-12", 9));
   A.throws(() => checkMeetingDay(other, "2007-05-12", 9));
   A.deepEqual(studyYears(other), []);
   A.throws(() => checkStudyTime(other, "2008-02-04T19:01"));
   A.equal(contestRoles(other, true), undefined);
 }
+for (const start of ["2007-05-12", "2024-02-24", "2026-12-26"]) {
+  for (const clock of ["12:00", "22:54", "22:55"]) {
+    const days = Array.from({ length: 12 }, (_, i) =>
+      new Date(Date.parse(start) + i * 86400000).toISOString().slice(0, 10)
+    );
+    for (const n of [1, 2, 3, 4, 6, 7, 8, 9]) {
+      const v = meetingCycle(r.c, start, n, clock);
+      A.deepEqual(v.first, checkMeetingDay(r.c, start, n, clock));
+      A.equal(v.last, days.at(-1));
+      A.equal(v.matches.length, n % 2 ? 1 : 2);
+      A.deepEqual(
+        v.matches,
+        days.flatMap(date => {
+          const d = checkMeetingDay(r.c, date, n, clock);
+          return d.match ? [{ date, pillar: d.pillar }] : [];
+        })
+      );
+    }
+  }
+}
+A.deepEqual(meetingCycle(r.c, "2007-05-12", 7).matches, [
+  { date: "2007-05-15", pillar: "己酉" },
+]);
+A.deepEqual(meetingCycle(r.c, "2007-05-12", 7, "22:55").matches, [
+  { date: "2007-05-14", pillar: "己酉" },
+]);
+A.deepEqual(meetingCycle(r.c, "2007-05-12", 6).matches, [
+  { date: "2007-05-16", pillar: "庚戌" },
+  { date: "2007-05-17", pillar: "辛亥" },
+]);
+for (const n of [1, 3, 7, 9]) {
+  const x = meetingCycle(r.c, "2099-12-31", n, "22:55");
+  A.equal(x.last, "2099-12-31");
+  A.equal(x.matches.length, Number(x.first.match));
+}
+A.throws(() => meetingCycle(r.c, "2007-02-29", 9));
+A.throws(() => meetingCycle(r.c, "2007-05-15", 5));
+A.throws(() => meetingCycle(r.c, "2007-05-15", 7, "24:07"));
+A.equal(JSON.stringify(r.c), original);
 const time = "2005-10-02T19:17";
 const sport = consult(time, "sport", { present: true, relation: "solo" });
 const { a, b, crowd, interaction } = sport.data.contest;

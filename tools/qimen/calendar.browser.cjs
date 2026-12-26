@@ -128,6 +128,28 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#meetingResult"), /己酉日 · 填实正西/);
       await set("#meetingDate", "2007-05-12");
       A.match(await text("#meetingResult"), /丙午日 · 未填实正西/);
+      await p.click("#meetingCycle summary");
+      A.match(await text("#meetingCycle"), /2007-05-15 · 己酉日/);
+      await p.click("#meetingCycle button");
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "7");
+      await set("#meetingClock", "22:55");
+      A.equal(await p.$(".grid .current"), null);
+      await p.click("#meetingCycle summary");
+      A.match(await text("#meetingCycle"), /2007-05-14 · 己酉日/);
+      A.doesNotMatch(await text("#meetingCycle"), /2007-05-15/);
+      await fit();
+      await set("#meetingClock", "");
+      await p.select("#meetingDirection", "6");
+      await p.click("#meetingCycle summary");
+      A.match(
+        await text("#meetingCycle"),
+        /2007-05-16 · 庚戌日.*2007-05-17 · 辛亥日/s
+      );
+      await p.click("#meetingCycle button:last-child");
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "6");
+      await fit();
+      await p.select("#meetingDirection", "");
+      A.equal(await p.$("#meetingCycle,.grid .current"), null);
       await p.select("#meetingDirection", "9");
       A.match(await text("#meetingResult"), /丙午日 · 填实正南/);
       await p.click("#meetingResult button");

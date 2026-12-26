@@ -9,7 +9,7 @@ import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
 import { route } from "./read.mjs";
 import {
-  checkMeetingDay,
+  meetingCycle,
   checkStudyTime,
   studySpans,
   contestRoles,
@@ -189,7 +189,11 @@ export function bindCalendarReview(r, root, text, show) {
       if (!date.value || !direction.value) return;
       try {
         if (clock.validity.badInput) throw Error("请填完整的会议时间");
-        const v = checkMeetingDay(
+        const {
+          first: v,
+          last,
+          matches,
+        } = meetingCycle(
           c,
           date.value,
           Number(direction.value),
@@ -203,6 +207,25 @@ export function bindCalendarReview(r, root, text, show) {
             (v.match ? "填实" : "未填实") +
             compass[v.target]
         );
+        const cycle = document.createElement("details");
+        cycle.id = "meetingCycle";
+        const summary = document.createElement("summary");
+        summary.textContent =
+          compass[v.target] + "填实日 · " + date.value + " 至 " + last;
+        const note = document.createElement("p");
+        note.textContent =
+          "从所填日期起查最多十二天，每天按北京时间 " +
+          (clock.value || "12:00") +
+          (clock.value >= "22:55" ? " 取次日日柱。" : " 取当日日柱。") +
+          "仅对照原盘方位。";
+        cycle.append(summary, note);
+        if (!matches.length) cycle.append("已到历法上限，范围内没有填实日。");
+        for (const m of matches)
+          cycle.insertAdjacentHTML(
+            "beforeend",
+            row(v.target, m.date + " · " + m.pillar + "日")
+          );
+        result.append(cycle);
       } catch (e) {
         result.textContent = e.message;
       }

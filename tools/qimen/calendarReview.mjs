@@ -68,6 +68,22 @@ export function checkMeetingDay(c, date, target, clock = "12:00") {
   return { pillar, n, target, match: n === target };
 }
 
+// W09 ¶1523、5510。一个地支周期只作查历范围，不据日支推定会议吉凶。
+export function meetingCycle(c, date, target, clock = "12:00") {
+  const first = checkMeetingDay(c, date, target, clock);
+  const start = Date.parse(date + "T00:00:00Z"),
+    matches = [];
+  let last = date;
+  for (let i = 0; i < 12; i++) {
+    const day = new Date(start + i * 86400000).toISOString().slice(0, 10);
+    if (day > "2099-12-31") break;
+    const v = i === 0 ? first : checkMeetingDay(c, day, target, clock);
+    if (v.match) matches.push({ date: day, pillar: v.pillar });
+    last = day;
+  }
+  return { first, last, matches };
+}
+
 // W09 ¶5468。日月比双方，时干另作平台。同宫保留两个角色，不能据此判平局。
 export function contestRoles(c, solo) {
   if (c.method !== "yinpan" || c.manual) return;
