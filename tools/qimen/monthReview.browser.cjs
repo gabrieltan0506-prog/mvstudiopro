@@ -83,6 +83,15 @@ const A = require("node:assert/strict");
       A.equal(await text(".month-entry details"), original);
       A.match(await text(report), /净增 1，净减 0/);
       await p.click(".month-entry details summary");
+      A.equal(
+        (await p.$$(".month-entry:first-child .review-board [data-slot]"))
+          .length,
+        9
+      );
+      A.match(
+        await text(".month-entry:first-child .review-key"),
+        /月支.*资金戊.*生门|月支.*生门.*资金戊/
+      );
       await p.click(".month-entry details button");
       A.ok(
         (await text("#palaceInfo")).includes(

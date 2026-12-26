@@ -186,6 +186,17 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  #print-scroll>svg[data-orientation=portrait]{width:210mm;height:296.9mm}
  #print-scroll>svg+svg{break-before:page}
 }
+.review-board{margin:14px auto;max-width:460px;container-type:inline-size;break-inside:avoid;background:white;padding:8px 2px 12px;border:1px solid #e1e2de}
+.review-board figcaption{text-align:center;font-size:15px;line-height:1.55;font-weight:600;color:#183f47}
+.review-board .elec-board{margin:4px 0;font-size:clamp(10px,4.9cqi,21px)}
+.review-board [data-tone="1"]{--edge:#116868;--tint:#edf9f8}
+.review-board [data-tone="2"]{--edge:#af7824;--tint:#fff8df}
+.review-board [data-tone="3"]{--edge:#76619e;--tint:#f5f2fe}
+.review-board [data-tone="4"]{--edge:#b25847;--tint:#fff1ec}
+.review-board [data-tone="5"]{--edge:#486baf;--tint:#f1f6fe}
+.review-board [data-face][data-face]>[data-slot][data-tone]{box-shadow:inset 0 0 0 1.5px var(--edge);background:var(--tint)}
+.review-key{display:flex;justify-content:center;gap:4px 12px;flex-wrap:wrap;font-size:14px;color:#294749;line-height:1.45}
+.review-key span:before{content:"";display:inline-block;width:9px;height:9px;background:var(--edge);margin-right:5px}
 #calendarReview .review-row{display:flex;align-items:center;justify-content:space-between;gap:2px 10px;flex-wrap:wrap;width:100%;padding:10px 0;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font:inherit;cursor:pointer}
 #calendarReview .review-row:hover,#calendarReview .review-row:focus-visible{background:#f6f0df}
 :is(#sportCase,#meetingCase) [data-playing]{background:#fff5d9;box-shadow:inset 0 0 0 1px #bc9143}#sportCase [data-playing][data-n="3"]{background:#e6f5f5;box-shadow:inset 0 0 0 1px #447b80}

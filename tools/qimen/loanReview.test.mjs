@@ -35,6 +35,20 @@ for (let i = 0; i < 720; i++) {
               ? "符克使"
               : "使克符";
   A.equal(loan.label, label);
+  A.equal(loan.dead, a.door === "死");
+  A.equal(
+    loan.conflict,
+    !a.void &&
+      !b.void &&
+      (label === "使克符" || (label === "符生使" && a.door === "死"))
+  );
+  A.equal(r.detail.includes("待审定"), loan.conflict);
+  A.match(r.detail, /W21、W22 同文.*W27 第九期笔记/);
+  A.equal(r.detail.includes("值符临死门"), loan.dead);
+  A.equal(r.detail.includes("另看出空"), a.void || b.void);
+  if (label === "符使比和") A.match(r.detail, /排除比和/);
+  if (label === "符生使") A.match(r.detail, /仍要核对/);
+
   A.deepEqual(
     loan.vacant,
     [a.void && "值符", b.void && "值使"].filter(Boolean)

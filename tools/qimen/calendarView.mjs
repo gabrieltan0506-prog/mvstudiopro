@@ -1,10 +1,5 @@
-import {
-  compass,
-  faceLines,
-  edgeLabels,
-  horseLabel,
-} from "../../shared/qimenFace.ts";
-import { coloredStems } from "../../shared/qimenInk.ts";
+import { compass } from "../../shared/qimenFace.ts";
+import { caseBoard } from "./reviewBoard.mjs";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
 import { yinpanDaySpan } from "./timing.mjs";
@@ -18,33 +13,6 @@ import {
   contestLabels,
   contestPair,
 } from "./calendarReview.mjs";
-
-function caseBoard(c, text, role) {
-  const cells = [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => {
-    if (n === 5)
-      return (
-        '<div data-n="5" data-slot="5">' + coloredStems(c.center) + "</div>"
-      );
-    return (
-      '<div data-n="' +
-      n +
-      '" data-slot="' +
-      n +
-      '">' +
-      faceLines(c.cells[n], n === c.chief, text) +
-      '<span class="qf-note">' +
-      role(n) +
-      "</span></div>"
-    );
-  });
-  return (
-    '<div class="elec-board" data-face="yinpan">' +
-    cells.join("") +
-    edgeLabels(c) +
-    horseLabel(Object.values(c.cells)) +
-    "</div>"
-  );
-}
 
 function dayLabel(date, clock) {
   const { start, endExclusive } = yinpanDaySpan(

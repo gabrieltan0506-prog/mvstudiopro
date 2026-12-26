@@ -1,3 +1,4 @@
+import { reviewBoard } from "./reviewBoard.mjs";
 import { relation } from "./chart.mjs";
 
 // W21 ¶634–639、W22 ¶1022–1027 为同一段讲义。回看原问事盘，不把到款与否转成财项。
@@ -15,18 +16,33 @@ export function loanReview(c) {
     b = c.cells[c.gate];
   const label = pairs[relation(a.n, b.n)];
   const vacant = [a.void && "值符", b.void && "值使"].filter(Boolean);
-  const note = vacant.length
-    ? vacant.join("、") + "落空，讲义按受阻看，不能只读生克。"
-    : ["符使同宫", "符使比和"].includes(label)
+  const first = vacant.length
+    ? vacant.join("、") + "落空，按受阻看。"
+    : label.startsWith("符使")
       ? "本段没有给出这种关系的结论。"
       : ["符生使", "使克符"].includes(label)
-        ? "讲义把这一组列为顺象，不能据此认定已经获批或到账。"
-        : "讲义把这一组列为受阻，不能据此认定对方行骗。";
+        ? "本段列为顺象。"
+        : "本段列为受阻。";
+  // W27 ¶1262–1268。只读能核实的条件，不把背格改写成悖格。
+  const dead = a.door === "死";
+  const second = [
+    label === "符生使"
+      ? "符合符生使，仍要核对符使两宫是否旺。"
+      : label === "符使比和"
+        ? "本段明确排除比和。"
+        : "本段只取符生使，本盘不符合。",
+    vacant.length ? "有空亡须另看出空。" : "",
+    dead ? "值符临死门，本段另列为受阻。" : "",
+  ].join("");
+  const conflict =
+    !vacant.length && (label === "使克符" || (label === "符生使" && dead));
   return {
     lender: a.n,
     borrower: b.n,
     label,
     vacant,
+    conflict,
+    dead,
     title: "借款复盘 · " + label,
     detail:
       "值符在" +
@@ -36,7 +52,11 @@ export function loanReview(c) {
       "门在" +
       b.name +
       "宫，代表借款方。" +
-      note,
+      (conflict ? "两份材料取舍不同，待审定。" : "") +
+      "W21、W22 同文，" +
+      first +
+      "W27 第九期笔记，" +
+      second,
   };
 }
 
@@ -57,5 +77,12 @@ export function bindLoanReview(root, r, focus) {
     button.onclick = () => focus(n);
     box.append(button);
   }
-  root.querySelector(".lead .act").before(box);
+  const lead = root.querySelector(".lead");
+  lead.querySelector("p").before(
+    reviewBoard(r.c, "借款复盘 · 原问事盘", [
+      [v.lender, "出借方"],
+      [v.borrower, "借款方"],
+    ])
+  );
+  lead.querySelector(".act").before(box);
 }

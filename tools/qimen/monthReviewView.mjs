@@ -1,3 +1,5 @@
+import { reviewBoard } from "./reviewBoard.mjs";
+import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 import {
   reviewMonths,
   monthResult,
@@ -136,6 +138,7 @@ export function bindMonthReview(
   reveal.type = "button";
   const facts = yearlyFacts(box, year, summary);
   const routes = wealthRoutes(b);
+  const { capital, sales } = capitalAndSales(pan);
   const report = put(box, "div");
   report.className = "month-summary";
   report.setAttribute("aria-live", "polite");
@@ -255,6 +258,13 @@ export function bindMonthReview(
         " · 流月" +
         levels.join("、") +
         (r.split ? " · 分段不同" : "")
+    );
+    detail.append(
+      reviewBoard(pan, r.year + " · " + r.pillar + "月 · 生时原盘", [
+        [r.n, "月支" + r.pillar[1]],
+        [capital.n, "资金戊", 2],
+        [sales.n, "生门", 3],
+      ])
     );
     put(
       detail,

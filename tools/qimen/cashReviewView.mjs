@@ -1,3 +1,4 @@
+import { reviewBoard } from "./reviewBoard.mjs";
 import { bindMonthReview } from "./monthReviewView.mjs";
 import { branchPalace } from "./chart.mjs";
 import {
@@ -244,6 +245,28 @@ export function bindCashReview(root, b, pan, years, show) {
           "p",
           "阴盘从 22:55 起取次日" + qDay + "，八字仍取当日" + daily.value + "。"
         );
+      result.append(
+        reviewBoard(
+          pan,
+          dateWithWeek(date.value) +
+            " · " +
+            (clock.value || "正午参照") +
+            " · 生时原盘",
+          [
+            ...groups.map(g => [
+              g.n,
+              g.labels.join("、"),
+              g.labels.some(t => t.startsWith("月"))
+                ? 1
+                : g.labels[0].startsWith("年")
+                  ? 4
+                  : 5,
+            ]),
+            [record.capital, "资金戊", 2],
+            [record.sales, "生门", 3],
+          ]
+        )
+      );
       for (const l of layers) {
         const row = put(result, "div", "");
         row.className = "when-period cash-layer";
@@ -301,7 +324,7 @@ export function bindCashReview(root, b, pan, years, show) {
             );
         }
       }
-      put(result, "h4", "生时原盘 · 年月日支落宫");
+
       for (const g of groups) {
         const c = pan.cells[g.n];
         const paired = [

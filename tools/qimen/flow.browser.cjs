@@ -63,10 +63,24 @@ const A = require("node:assert/strict");
         await p.click(selector);
         A.ok((await text("#palaceInfo")).includes(palace));
       }
+      for (const [time, match] of [
+        ["2026-01-01T06:00", /使克符.*待审定.*W27/s],
+        ["2026-01-17T16:00", /符生使.*待审定.*值符临死门/s],
+        ["2026-01-02T14:00", /符生使.*仍要核对/s],
+        ["2026-01-03T18:00", /比和.*排除比和/s],
+      ]) {
+        await set("time", time);
+        A.match(await text(".lead"), match);
+        A.equal((await p.$$(".lead .review-board [data-slot]")).length, 9);
+        A.match(await text(".lead .review-key"), /出借方.*借款方/);
+        A.equal(await p.$("#timing"), null);
+        await fit();
+      }
+      await set("time", "2005-08-03T15:34");
       await fit();
       for (const m of ["zhirun", "chaibu"]) {
         await p.click("#" + m);
-        A.equal(await p.$("#loanReview"), null);
+        A.equal(await p.$("#loanReview,.lead .review-board"), null);
         A.match(await text(".lead"), /不套用阴盘借款例/);
       }
       await p.click("#yinpan");

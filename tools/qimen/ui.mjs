@@ -801,6 +801,10 @@ $("#electRun").onclick = () => {
                 "-" +
                 period.hour +
                 "时-" +
+                period.start.replace(":", "") +
+                "-" +
+                period.endExclusive.replace(":", "") +
+                "-" +
                 item.direction +
                 period.board.cells[item.n].door +
                 "门"

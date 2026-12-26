@@ -63,6 +63,11 @@ const A = require("node:assert/strict");
       await set(date, "2020-06-21");
       A.match(await text(result), /夏至当天.*为中气，当天不换月柱/s);
       await set(date, "2020-07-11");
+      A.equal(
+        (await p.$$("#ledgerResult .review-board [data-slot]")).length,
+        9
+      );
+      A.match(await text("#ledgerResult .review-key"), /资金戊|生门/);
       await p.select(actual, "gain");
       A.match(await text(result), /流日.*偏正.*实际盈利。流日财项方向相合/s);
       await p.click(add);

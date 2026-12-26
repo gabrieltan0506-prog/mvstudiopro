@@ -7,6 +7,50 @@ import { launch } from "puppeteer";
 import { electionCalendar } from "./election.mjs";
 import { electionView } from "./electionView.mjs";
 
+// 白露切开同一时辰。月柱不同，但日期、时柱、方位和横批均相同。
+async function checkSplitNames(browser) {
+  const app = await build({
+    entryPoints: [fileURLToPath(new URL("./ui.mjs", import.meta.url))],
+    bundle: true,
+    write: false,
+  });
+  const page = await browser.newPage();
+  await page.setOfflineMode(true);
+  const html = readFileSync(new URL("./shell.html", import.meta.url), "utf8");
+  await page.setContent(
+    html.replace("APP_HERE", () => app.outputFiles[0].text)
+  );
+  await page.click("#election summary");
+  await page.select("#electRange", "month");
+  await page.select("#electTopic", "work");
+  await page.$eval("#electMonth", el => {
+    el.value = "2034-09";
+    el.dispatchEvent(new Event("input"));
+  });
+  await page.click("#electRun");
+  const hits = await page.$$('#electMatches button[data-row="6"]');
+  A.equal(hits.length, 2);
+  for (const [i, range] of ["2055-2114", "2114-2255"].entries()) {
+    await hits[i].click();
+    const result = await page.evaluate(async () => {
+      let image, title;
+      HTMLAnchorElement.prototype.click = function () {
+        image = this.download;
+      };
+      window.print = () => {
+        title = document.title;
+      };
+      await document.querySelector("[data-save-scroll]").onclick();
+      document.querySelector("[data-print-scroll]").click();
+      return { image, title };
+    });
+    A.ok(result.title.includes("2034-09-07-己亥时-" + range + "-正北开门"));
+    A.equal(result.image, result.title + ".png");
+  }
+  await page.close();
+  console.log("白露同宫两段的高清图及单张打印题名各自带起止时分");
+}
+
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL("./scrollExport.mjs", import.meta.url))],
   bundle: true,
@@ -25,6 +69,7 @@ const browser = await launch({
   args: ["--disable-background-networking"],
 });
 try {
+  await checkSplitNames(browser);
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
