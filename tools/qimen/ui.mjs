@@ -1,4 +1,4 @@
-import { bindScrollExport } from "./scrollExport.mjs";
+import { bindScrollExport, printScrollBook } from "./scrollExport.mjs";
 import {
   faceCss,
   faceLines,
@@ -8,8 +8,15 @@ import {
 } from "../../shared/qimenFace.ts";
 import { coloredStems } from "../../shared/qimenInk.ts";
 import { yinPractice } from "../../shared/qimenPractice.ts";
+import { siteNotes } from "./siteNotes.mjs";
+import { bindManual } from "./manualView.mjs";
+import { practiceSources } from "./practiceSources.mjs";
 import { bindShift } from "./shiftView.mjs";
-import { electionCalendar, electionTopics } from "./election.mjs";
+import {
+  electionCalendar,
+  electionMonth,
+  electionTopics,
+} from "./election.mjs";
 import {
   coloredSymbol,
   electionSummary,
@@ -340,15 +347,20 @@ function panel(r) {
   );
 }
 function timingPanel(points) {
-  const controls = `<h3>应期候选 · 先定对象与时间范围</h3><div class="when-pick">
-  <label>取期对象<select id="timingRole">${points.map(p => `<option value="${p.id}">${text(p.role)} · ${text(p.palace)}宫</option>`).join("")}</select></label>
-  <label>时间尺度<select id="timingUnit"><option value="month">节月</option><option value="year">流年</option><option value="day">日</option><option value="hour">时辰</option></select></label>
+  // 窄屏选项只列对象和原宫。合干、换干等完整取用依据保留在结果首行。
+  const job = points[0].topic === "job";
+  const selectors = job
+    ? ""
+    : `
+  <label>取期对象<select id="timingRole">${points.map(p => `<option value="${p.id}">${text(p.role.split("（")[0])} · ${text(p.palace)}宫</option>`).join("")}</select></label>
+  <label>时间尺度<select id="timingUnit"><option value="month">节月</option><option value="year">流年</option><option value="day">日</option><option value="hour">时辰</option></select></label>`;
+  const controls = `<h3>${job ? "求职应期 · 节月" : "应期候选 · 先定对象与时间范围"}</h3><div class="when-pick">${selectors}
   <label>方向<select id="timingDirection"><option value="future">往后看</option><option value="past">往前查</option></select></label></div><div id="timingResult" aria-live="polite"></div>`;
   $("#timingForm").innerHTML = controls;
   function update() {
     const output = $("#timingResult");
-    const p = points.find(v => v.id === val("timingRole"));
-    const unit = val("timingUnit");
+    const p = job ? points[0] : points.find(v => v.id === val("timingRole"));
+    const unit = job ? "month" : val("timingUnit");
     try {
       const result = timingWindows(time.value, p, {
         unit,
@@ -428,6 +440,17 @@ function ask() {
         "</p></div>"
     )
     .join("");
+  const supplements = practiceSources(r, key);
+  const practice = supplements.length
+    ? '<details class="source-notes"><summary>实战取用补充</summary>' +
+      supplements
+        .map(
+          v =>
+            `<p data-source="${text(v.id)}">${text(v.text)}<br><small>${text(v.source)}　${text(v.reference)}</small></p>`
+        )
+        .join("") +
+      "</details>"
+    : "";
   rolesBar.innerHTML = renderRoles(r);
   const trace = tracePalace(c, roles.focus.stem);
   const paths =
@@ -478,8 +501,11 @@ function ask() {
               "。</p>"
           )
           .join("") +
-        "<p>按原宫分别查对。先确定所问的时间范围，再看年月或日时。仅凭地支不能确定过去或将来，也不能断定具体日期或结果。</p><small>W03 ¶19–21，W09 ¶3152、3518、3634–3669、3942–3961、3985–4014</small></details>"
+        (key === "job"
+          ? "<p>求职只查当事人原宫的节月。时干另看岗位，不另定录用日期。</p><small>W09 ¶3466、3472、4260、4264</small></details>"
+          : "<p>按原宫分别查对。先确定所问的时间范围，再看年月或日时。仅凭地支不能确定过去或将来，也不能断定具体日期或结果。</p><small>W03 ¶19–21，W09 ¶3152、3518、3634–3669、3942–3961、3985–4014</small></details>")
       : "") +
+    practice +
     paths +
     "</article>" +
     panel(r);
@@ -490,7 +516,21 @@ function ask() {
 function explain(pan, segment) {
   const result = periodGuidance(pan, segment.readings, !!segment.earlyEntry);
   const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
-  return `<div class="year-guidance"><strong>${text(result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p></div>`;
+  const affected = segment.readings
+    .flatMap(r => [r.luck, r.yearStem, r.yearBranch])
+    .filter(p => p?.marks.some(m => ["空亡", "击刑", "门迫"].includes(m)));
+  const notes =
+    pan.method === "yinpan" && affected.length
+      ? '<details class="site-notes"><summary>现场要核对什么</summary>' +
+        siteNotes(affected.map(p => p.symbol))
+          .map(
+            n =>
+              `<p data-source="${text(n.id)}">${text(n.text)}<br><small>马氏　${text(n.reference)}</small></p>`
+          )
+          .join("") +
+        "</details>"
+      : "";
+  return `<div class="year-guidance"><strong>${text(result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}</div>`;
 }
 function birth() {
   const fixed = val("zone") === "fixed",
@@ -634,7 +674,14 @@ function birth() {
     panel(r);
   return r;
 }
-const resetShift = bindShift($);
+const resetShift = bindShift($, text);
+const resetManual = bindManual($, text);
+for (const name of ["shift", "election"]) {
+  const el = $("#" + name);
+  el.addEventListener("toggle", () => {
+    if (el.open) $("#manual").open = false;
+  });
+}
 $("#election").addEventListener("toggle", () => {
   if ($("#election").open) $("#shift").open = false;
 });
@@ -662,10 +709,15 @@ $("#electRun").onclick = () => {
   if (!electionAllowed()) return;
   try {
     const topic = val("electTopic");
-    const model = electionCalendar(time.value, $("#electDays").valueAsNumber);
+    const month = val("electRange") === "month";
+    const model = month
+      ? electionMonth(val("electMonth"))
+      : electionCalendar(time.value, $("#electDays").valueAsNumber);
+    const entries = [];
     $("#electOutput").innerHTML = `
       <h3 id="electCount" role="status"></h3>
       <p id="electScope"></p>
+      <button id="electPrint" type="button" hidden>打印全部入选横卷</button>
       <div id="electMatches"></div>
       <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
     // 大类下只列真正参与判定的用事，避免把空结果外推到所有签约或收款。
@@ -717,12 +769,30 @@ $("#electRun").onclick = () => {
             detail.focus({ preventScroll: true });
             detail.scrollIntoView({ block: "nearest" });
           };
+          entries.push({ row, period, item });
           matches.append(hit);
           first ??= choose;
         }
       });
     });
-    const count = matches.childElementCount;
+    const count = entries.length;
+    const print = $("#electPrint");
+    print.hidden = count === 0;
+    print.onclick = () => {
+      if (!print.isConnected || !electionAllowed() || !count) return;
+      $("#electError").textContent = "";
+      try {
+        const range = month
+          ? model.time.slice(0, 7)
+          : model.rows[0].date + "至" + model.rows.at(-1).date;
+        printScrollBook(
+          entries,
+          range + "-" + electionTopics[topic] + "-吉时吉方"
+        );
+      } catch {
+        $("#electError").textContent = "合册未能打印，请重新查询后再试。";
+      }
+    };
     $("#electCount").textContent = count
       ? `吉时与吉方 · ${count} 项`
       : "按本次取法，暂无可推荐的吉时";
@@ -734,6 +804,7 @@ $("#electRun").onclick = () => {
 };
 
 function paint() {
+  resetManual(life ? null : time.value, method);
   resetShift(null);
   clearElection();
   $("#election").hidden = !electionAllowed();
@@ -819,8 +890,17 @@ $("#clear").onclick = () => {
 $("#since").value = nowBJ().slice(0, 4);
 for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
-    if (el.closest("#shift")) return;
-    if (el.closest("#election")) return clearElection();
+    if (el.closest("#shift,#manual")) return;
+    if (el.closest("#election")) {
+      if (el.id === "electRange") {
+        const month = el.value === "month";
+        $("#electMonthLabel").hidden = !month;
+        $("#electDaysLabel").hidden = month;
+        if (month && !val("electMonth"))
+          $("#electMonth").value = time.value.slice(0, 7);
+      }
+      return clearElection();
+    }
     if (el.closest("#dictionary")) return dictionary();
     if (el.closest("#auxBox")) {
       if (el.id === "kind") $("#auxVal").value = "";

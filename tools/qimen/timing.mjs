@@ -74,11 +74,19 @@ function sameBranchPeriods(at, pillars, unit, step, fills) {
 
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
 function explain(point, cell, unit) {
+  const jobSource = {
+    delegate: "六亲代问",
+    solo: "自占",
+    present: "面测",
+    remote: "遥测",
+  };
   const reason = {
     self:
-      point.topic === "love"
-        ? "问当事人何时有变化，按当事人原宫取期。若专问另一方，请切换对象（W02 ¶136、149）。"
-        : "问当事人职级，看当事人原宫。原书用子年填坎看本人，另论岗位（W09 ¶3961）。",
+      point.topic === "job"
+        ? `本次按${jobSource[point.jobSource]}确定求职者，只看求职者原宫的节月冲填，不能据此定下录用日期（W09 ¶3466、3472）。`
+        : point.topic === "love"
+          ? "问当事人何时有变化，按当事人原宫取期。若专问另一方，请切换对象（W02 ¶136、149）。"
+          : "问当事人职级，看当事人原宫。原书用子年填坎看本人，另论岗位（W09 ¶3961）。",
     post: "问岗位何时变动，取时干原宫。原书以坤宫填实看调动，升职另核（W09 ¶3517–3518）。",
     boss: "年干代表上级，冲填只对照上级的动向，不能替代本人的职级变化（W09 ¶3483、3517）。",
     peer: "月干对照同级或直属主管。原书以酉月填兑看接替者，须先核实此人是否参与竞争（W09 ¶4014）。",
@@ -95,6 +103,24 @@ function explain(point, cell, unit) {
       reason[point.kind],
     "填实的提示较强，冲动也可应事。两组各按时间排列，先后不代表成败（W21 ¶84，W26 ¶451）。",
   ];
+  if (point.topic === "job") {
+    notes.push(
+      "原书面测例以本宫填实回看离职，以对宫冲动看求职。下列月份按本次求职者的原宫计算（W09 ¶4260、4264）。"
+    );
+    if (point.jobSource !== "present")
+      notes.push(
+        "这里合用人物定位和面测例的取期方法，原书此例没有直接验证这种问法。"
+      );
+  }
+  if (unit === "year" && point.loveContrast) {
+    const { self, moved, partner } = point.loveContrast;
+    notes.push(
+      `对方原在${palace(partner)}宫，生本人${palace(self)}宫。本人逢空转入${palace(moved)}宫，转后与对方原宫相冲（W09 ¶3152）。`,
+      point.kind === "self"
+        ? `下方对宫一栏列出冲实本人原宫的年份。要查本人转后与对方原宫对冲的年份，请切换到伴侣，看${palace(moved)}宫对应的年份（W09 ¶3163）。`
+        : `对宫年份落在本人转入的${palace(moved)}宫，可核对双方的分歧。冲实本人原宫另查本人，不凭这两种冲断分合（W09 ¶3163）。`
+    );
+  }
   if (point.shared)
     notes.push("多个角色同宫，冲填时段相同，只算一组时间线索。");
   if (cell.void && cell.horse)
@@ -107,7 +133,9 @@ function explain(point, cell, unit) {
     );
   else if (cell.horse)
     notes.push(
-      "原宫临马星，有动得较快的提示，仍按所问跨度选年月或日时（W02 ¶42）。"
+      point.topic === "job"
+        ? "原宫临马星，有动得较快的提示，不换算具体天数（W02 ¶42）。"
+        : "原宫临马星，有动得较快的提示，仍按所问跨度选年月或日时（W02 ¶42）。"
     );
   if (point.kind === "goods" && ["month", "day"].includes(unit))
     notes.push(
@@ -132,6 +160,8 @@ export function timingWindows(time, point, options) {
     throw Error("请选择年、节月、日或时辰，过去或将来，每项查看一至六段");
   if (!isTimingPoint(time, point)) throw Error("请重新选择本次阴盘的应期对象");
 
+  if (point.topic === "job" && unit !== "month")
+    throw Error("求职应期只按节月查看");
   const c = chart(time, "yinpan");
   const cell = c.cells[point.n];
   const step = direction === "future" ? 1 : -1;
@@ -165,6 +195,8 @@ export function timingWindows(time, point, options) {
         (cell.void ? "冲实" : "冲动") +
         point.palace +
         "宫";
+      if (unit === "year" && point.kind === "partner" && point.loveContrast)
+        row.trigger += "（本人因空亡转宫后与对方原宫对冲）";
       opposite.push(row);
     }
     if (fill.length === count && opposite.length === count) break;

@@ -332,10 +332,33 @@ export function consult(
       Array.from("子丑寅卯辰巳午未申酉戌亥")
         .filter(b => branchPalace(b) === n)
         .join("、");
+    // W09 ¶3152、3163。以对方原宫为准，即使对方也有伏吟转宫。
+    // ¶3201 也有空转对冲，但两原宫比和，不能套用前例的相生条件。
+    const partner = points.find(([kind]) => kind === "partner")?.[1];
+    const loveContrast =
+      partner &&
+      !delegate &&
+      focus.pillar === "日干" &&
+      me.reason === "空亡" &&
+      !partner.base.void &&
+      me.dest + partner.n === 10 &&
+      relation(me.n, partner.n) === "生我"
+        ? Object.freeze({ self: me.n, moved: me.dest, partner: partner.n })
+        : undefined;
     data.timing = points.map(([kind, { role, n, base, stem }], index) => {
       const point = Object.freeze({
         id: String(index),
         topic: key,
+        ...(loveContrast && { loveContrast }),
+        ...(key === "job" && {
+          jobSource: delegate
+            ? "delegate"
+            : solo
+              ? "solo"
+              : here
+                ? "present"
+                : "remote",
+        }),
         kind,
         stem,
         shared: points.filter(([, p]) => p.n === n).length > 1,
@@ -394,6 +417,9 @@ export function consult(
           "。";
     }
     if (key === "job") {
+      // W09 ¶3466、3472、4260、4264。只看求职人，岗位与行业不另取期。
+      timing(["self", me]);
+      ref += "、4260、4264";
       if (industry === "finance") {
         const tracks = [..."庚辛戊"].map(g => point("金融财务", g));
         data.industryPalaces = tracks.map(o => o.n);

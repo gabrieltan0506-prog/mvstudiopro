@@ -42,13 +42,33 @@ const deityLines = {
   九地: ["厚土承基筑华堂", "大地无声纳百川", "厚土含春育嘉禾"],
   九天: ["长风万里送云帆", "长天映水洗尘心", "甘霖遍野润桑麻"],
 };
+// 横批沿用题联的开、休、生次序。上题取本宫星象，下题取神意，不随预览时间改变。
+const starTitles = {
+  蓬: ["奇门开泰", "星河入梦", "北斗回春"],
+  任: ["群山开道", "云归远岫", "山川毓秀"],
+  冲: ["春雷启户", "雷收云静", "春雷动地"],
+  辅: ["文星照户", "书窗听雨", "文星化雨"],
+  英: ["朝霞映户", "晚照含山", "朝晖满谷"],
+  芮: ["芳庭迎客", "芳庭雨霁", "沃野含春"],
+  柱: ["玉柱承天", "玉柱凝辉", "栋梁挺秀"],
+  心: ["天心开朗", "天心映月", "天心布暖"],
+};
+const deityTitles = {
+  值符: ["紫气盈庭", "紫气凝香", "紫气新生"],
+  太阴: ["明月临门", "清辉满院", "月露滋兰"],
+  六合: ["和气致祥", "和风入怀", "百谷丰登"],
+  白虎: ["雄关迎瑞", "清风护院", "五谷盈仓"],
+  玄武: ["万象呈祥", "静水流深", "甘泉润物"],
+  九地: ["厚土承福", "大地安宁", "万物丰成"],
+  九天: ["长风送帆", "碧空如洗", "甘霖遍野"],
+};
 const dragonLines = ["青龙回首启金门", "青龙回首卧清波", "青龙回首布甘霖"];
 export function scrollTheme(cell) {
   const { door, star, god, sky, ground } = cell;
   if (
     !["开", "休", "生"].includes(door) ||
-    !starLines[star] ||
-    !deityLines[god]
+    !Object.hasOwn(starLines, star) ||
+    !Object.hasOwn(deityLines, god)
   )
     throw Error("横卷需要三吉门及完整的本宫星神");
   const primary = doorPhase[door],
@@ -58,7 +78,8 @@ export function scrollTheme(cell) {
   const index = "开休生".indexOf(door);
   const upper = starLines[star][index];
   const lower = (dragon ? dragonLines : deityLines[god])[index];
-  return { primary, secondary, upper, lower, dragon };
+  const title = [starTitles[star][index], deityTitles[god][index]];
+  return { primary, secondary, upper, lower, dragon, title };
 }
 
 const clean = s =>
@@ -69,20 +90,29 @@ const clean = s =>
 const brush = "STXingkai,Xingkai SC,KaiTi";
 const kai = "KaiTi,STKaiti,Kaiti SC";
 const song = "Songti SC,SimSun,Noto Serif CJK SC";
-function text(x, y, value, size, ink, font = kai, spacing = 0) {
-  return `<text x="${x}" y="${y}" fill="${ink}" text-anchor="middle" font-family="Times New Roman,${font},${song},serif" font-size="${size}" letter-spacing="${spacing}">${clean(value)}</text>`;
+function text(x, y, value, size, ink, font = kai, spacing = 0, weight = 0) {
+  const stroke = weight
+    ? ` stroke="${ink}" stroke-width="${(size * weight).toFixed(3)}" stroke-linejoin="round"`
+    : "";
+  const content = Array.isArray(value)
+    ? value
+        .map(([part, color]) => `<tspan fill="${color}">${clean(part)}</tspan>`)
+        .join("")
+    : clean(value);
+  return `<text x="${x}" y="${y}" fill="${ink}" text-anchor="middle" font-family="Times New Roman,${font},${song},serif" font-size="${size}" letter-spacing="${spacing}"${stroke}>${content}</text>`;
 }
 const column = (x, y, word, size, color, gap, font) =>
   Array.from(word, (ch, i) => text(x, y + i * gap, ch, size, color, font)).join(
     ""
   );
-function corners(x, y, w, h, color, k = 1) {
+function corners(x, y, w, h, color, k = 1, occupied = []) {
   return [
     [x, y, 1, 1],
     [x + w, y, -1, 1],
     [x, y + h, 1, -1],
     [x + w, y + h, -1, -1],
   ]
+    .filter((_, i) => !occupied[i])
     .map(
       ([a, b, s, t]) =>
         `<path transform="translate(${a} ${b}) scale(${s * k} ${t * k})" stroke="${color}" stroke-width="2.4" fill="none" d="M0 82V0H82 M10 55V10H55 V21H34V34H21V55Z M0 34H22V22H0 M34 0V21H22V0 M64 0v10h17"/>`
@@ -105,8 +135,17 @@ function palaceContent(board, n, selected, primary) {
   if (n === 5) return text(149, 168, board.center, 30, symbolInk(board.center));
   const c = board.cells[n],
     chief = n === board.chief;
+  // 四角依次为左上禽、右上空、左下寄干与右下主干的刑墓。角纹让位给盘面文字。
+  const occupied = selected
+    ? [
+        chief,
+        c.void,
+        c.ground[1] && stemMark(c, c.ground[1]),
+        stemMark(c, c.ground[0]),
+      ]
+    : [];
   let content = selected
-    ? `<rect x="2" y="2" width="196" height="196" fill="${primary.pale}" stroke="${primary.deep}" stroke-width="4"/>${corners(8, 8, 184, 184, primary.deep, 0.39)}<rect x="55" y="129" width="90" height="48" rx="5" fill="#fffdf5" stroke="${primary.deep}" stroke-width="1.5"/>`
+    ? `<rect x="2" y="2" width="196" height="196" fill="${primary.pale}" stroke="${primary.deep}" stroke-width="4"/>${corners(8, 8, 184, 184, primary.deep, 0.39, occupied)}<rect x="55" y="129" width="90" height="48" rx="5" fill="#fffdf5" stroke="${primary.deep}" stroke-width="1.5"/>`
     : "";
   const mark = (x, y, glyph) =>
     glyph ? "\n" + text(x, y, glyph, 21, "#bd2526") : "";
@@ -216,7 +255,7 @@ export function electionScroll(row, period, item) {
     c.direction !== item.direction
   )
     throw Error("请重新选择已入选的时段和方位");
-  const { primary, secondary, upper, lower, dragon } = scrollTheme(c);
+  const { primary, secondary, upper, lower, dragon, title } = scrollTheme(c);
   const main = tones[primary],
     next = tones[secondary],
     ink = next.deep;
@@ -224,12 +263,16 @@ export function electionScroll(row, period, item) {
   const date = year + " 年 " + Number(month) + " 月 " + Number(day) + " 日";
   const pillars = board.pillars.map((p, i) => p + "年月日时"[i]).join("　");
   const direction = compass[c.n];
-  const pair = c.sky[0] + "加" + c.ground[0];
-  const pattern = dragon ? "青龙回首" : item.pattern;
+  const pair = [
+    [c.sky[0], symbolInk(c.sky[0])],
+    ["加", ink],
+    [c.ground[0], symbolInk(c.ground[0])],
+  ];
+  const pattern = item.pattern || (dragon ? "青龙回首" : "");
   const line = pattern || c.god + " · 天" + c.star;
-  const key = pattern ? c.god + "　天" + c.star + "　" + pair : pair;
+  const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
   const label = direction + c.door + "门";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1697 1200" width="1697" height="1200" role="img" aria-label="奇门开泰 · 万象呈祥　${label}" data-theme="${primary}${secondary}" lang="zh-CN">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1697 1200" width="1697" height="1200" role="img" aria-label="${title.join(" · ")}　${label}" data-scroll-title="${title.join("-")}" data-theme="${primary}${secondary}" lang="zh-CN">
  <rect width="1697" height="1200" fill="#f2f1e6"/>${mountains}
  <g fill="none" stroke="#ad842b"><rect x="36" y="36" width="1625" height="1128" stroke-width="2"/><rect x="45" y="45" width="1607" height="1110"/></g>
  ${corners(47, 47, 1603, 1106, "#ad842b")}
@@ -237,16 +280,16 @@ export function electionScroll(row, period, item) {
  ${text(493, 203, pillars, 30, main.deep, kai, 3)}
  ${boardArt(board, item.n, main)}
  <path d="M1033 123h71m382 0h71" stroke="#bf942e" stroke-width="2"/><path d="M1105 123l7 -5 7 5 -7 5zm366 0l7 -5 7 5 -7 5z" fill="#bf942e"/>
- ${text(1302, 147, "奇门开泰", 68, main.ink, brush, 14)}
- ${text(1303.5, 284, "万象呈祥", 115, next.ink, brush, 17)}
+ ${text(1302, 147, title[0], 68, main.ink, brush, 14, 0.014)}
+ ${text(1303.5, 284, title[1], 115, next.ink, brush, 17, 0.014)}
  <rect x="1562" y="191" width="42" height="76" fill="#ad392e" rx="6"/><rect x="1566" y="195" width="34" height="68" fill="none" stroke="#fdf3d3" stroke-width="1.6" rx="4"/>
  ${column(1583, 224, c.name[0] + "吉", 26, "#fff7de", 31, "STLiti,LiSu,SimSun")}
  ${cloud(1078, 350, 0.47)}${cloud(1513, 914, 0.49)}
  <g data-line="upper">${column(1600, 461, upper, 52, ink, 74)}</g><g data-line="lower">${column(1001, 461, lower, 52, ink, 74)}</g>
  <circle cx="1325" cy="628" r="250" fill="${next.pale}"/>
  <circle cx="1325" cy="628" r="241" stroke="#b9913b" stroke-width="2.2" fill="none"/>
- ${text(1325, 495, direction.split("").join(" ") + " 方", 32, ink, song, 7)}
- ${text(1325, 655, c.door + "门", 164, main.ink, brush)}
+ ${text(1325, 495, direction.split("").join(" ") + " 方", 32, tones[c.phase].ink, song, 7)}
+ ${text(1325, 655, c.door + "门", 164, main.ink, brush, 0, 0.018)}
  ${text(1325, 740, key, 31, ink)}
  ${text(1325, 797, line, 37, main.deep, song, 5)}
  </svg>`;

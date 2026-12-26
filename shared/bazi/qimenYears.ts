@@ -1,4 +1,4 @@
-import { periodPractice } from "../qimenPractice";
+import { projectedPractice } from "../qimenPractice";
 import type { YinPan } from "./yinPan";
 import { getYearsContext, type BaziChart, type YearQuery } from "./chart";
 import { luckEarlyEntryOf, type LuckSegmentInfo } from "./timing";
@@ -146,7 +146,7 @@ export function periodGuidance(
     死: "请原负责人协助收尾，再接新任务。",
   };
   const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
-  const obstacle = periodPractice(marks);
+  const obstacle = projectedPractice(readings, early).action;
   function advice() {
     if (obstacle) return obstacle;
     if (pressure) {

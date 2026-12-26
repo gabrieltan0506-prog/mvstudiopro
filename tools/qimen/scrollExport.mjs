@@ -1,3 +1,5 @@
+import { electionScroll } from "./electionScroll.mjs";
+
 // 导出直接使用屏幕上的当次横卷，避免按当前时间重排或复用上一次的结果。
 async function savePicture(svg, name) {
   const source = new XMLSerializer().serializeToString(svg);
@@ -19,7 +21,7 @@ async function savePicture(svg, name) {
     if (!blob) throw Error("未生成横卷");
     if (!svg.isConnected) return;
     const a = document.createElement("a");
-    a.download = "奇门开泰-万象呈祥-" + name + ".png";
+    a.download = name + ".png";
     a.href = URL.createObjectURL(blob);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -30,13 +32,14 @@ async function savePicture(svg, name) {
 
 export function bindScrollExport(detail, name) {
   const svg = detail.querySelector(".scroll-sheet svg");
+  const filename = svg.dataset.scrollTitle + "-" + name;
   const status = detail.querySelector(".scroll-status");
   const save = detail.querySelector("[data-save-scroll]");
   save.onclick = async () => {
     save.disabled = true;
     status.textContent = "";
     try {
-      await savePicture(svg, name);
+      await savePicture(svg, filename);
     } catch {
       status.textContent = "图片未能导出，请重试或改用打印保存。";
     } finally {
@@ -44,14 +47,33 @@ export function bindScrollExport(detail, name) {
     }
   };
   detail.querySelector("[data-print-scroll]").onclick = () => {
-    const sheet = document.createElement("div");
-    sheet.id = "print-scroll";
-    sheet.append(svg.cloneNode(true));
-    document.body.append(sheet);
-    try {
-      window.print();
-    } finally {
-      sheet.remove();
-    }
+    if (!svg.isConnected) return;
+    printSheets([svg.cloneNode(true)], filename);
   };
+}
+
+function printSheets(pages, name) {
+  if (!pages.length || document.getElementById("print-scroll")) return;
+  const previous = document.title;
+  const sheet = document.createElement("div");
+  sheet.id = "print-scroll";
+  sheet.append(...pages);
+  document.body.append(sheet);
+  try {
+    document.title = name;
+    window.print();
+  } finally {
+    document.title = previous;
+    sheet.remove();
+  }
+}
+
+// 先用所选时段逐张核验，任一项失效就不打印残缺的分册。
+export function printScrollBook(entries, name) {
+  const pages = entries.map(({ row, period, item }) => {
+    const template = document.createElement("template");
+    template.innerHTML = electionScroll(row, period, item);
+    return template.content.firstElementChild;
+  });
+  printSheets(pages, name);
 }

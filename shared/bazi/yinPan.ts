@@ -4,7 +4,7 @@ import {
   type RotatingMethod,
   type TermRule,
 } from "./qimenCalendar";
-/** 三种定局分别计算，九宫转盘共用。不得直接传入局数。 */
+/** 三种自动定局与手动复盘共用九宫转盘。复盘只替换局数。 */
 export const ring = [1, 8, 3, 4, 9, 2, 7, 6] as const;
 const stems = "甲乙丙丁戊己庚辛壬癸",
   branches = "子丑寅卯辰巳午未申酉戌亥";
@@ -85,9 +85,7 @@ function rotate(
     (dun !== "阳" && dun !== "阴")
   )
     throw Error("阴盘四柱或农历月日不完整");
-  const dir = dun === "阳" ? 1 : -1;
-  const hour = branches.indexOf(pillars[3][1]),
-    step = stems.indexOf(pillars[3][0]);
+  const hour = branches.indexOf(pillars[3][1]);
   const four = [
     branches.indexOf(lunarBranch) + 1,
     lunarMonth,
@@ -100,6 +98,38 @@ function rotate(
     : undefined;
   if (timing && timing.dun !== dun) throw Error("用局节气与阴阳遁不符");
   const ju = timing ? timing.ju : sum % 9 || 9;
+  const board = layout(pillars, dun, ju);
+  if (!timing && lunarBranch !== pillars[0][1])
+    board.flags.push(
+      "四柱按立春取" + pillars[0][1] + "年，四数按春节取" + lunarBranch + "年"
+    );
+  return {
+    method: period?.method ?? ("yinpan" as const),
+    timing: timing && period ? { ...period.rule, ...timing } : undefined,
+    four: timing ? [] : four,
+    sum: timing ? null : sum,
+    ...board,
+  };
+}
+
+// 复盘沿用原法的四柱与遁，不继承原局的定局依据或中五寄宫提示。
+export function replayPan(original: YinPan, ju: number) {
+  if (!Number.isInteger(ju) || ju < 1 || ju > 9)
+    throw Error("自选局数必须是 1 至 9 的整数");
+  return {
+    method: original.method,
+    manual: true as const,
+    timing: undefined,
+    four: [],
+    sum: null,
+    ...layout(original.pillars, original.dun, ju),
+  };
+}
+
+function layout(pillars: readonly string[], dun: YinInput["dun"], ju: number) {
+  const dir = dun === "阳" ? 1 : -1;
+  const hour = branches.indexOf(pillars[3][1]),
+    step = stems.indexOf(pillars[3][0]);
   const fly = (n: number, d: number) => mod(n - 1 + dir * d, 9) + 1,
     earth: Record<number, string> = {};
   Array.from("戊己庚辛壬癸丁丙乙").forEach((g, j) => (earth[fly(ju, j)] = g));
@@ -143,16 +173,8 @@ function rotate(
   };
   const marks = (n: number, g?: string) => marksAt(n, cells[n], g);
   const flags = [target, start, base].includes(5) ? ["中五按寄坤处理"] : [];
-  if (!timing && lunarBranch !== pillars[0][1])
-    flags.push(
-      "四柱按立春取" + pillars[0][1] + "年，四数按春节取" + lunarBranch + "年"
-    );
   return {
-    method: period?.method ?? ("yinpan" as const),
-    timing: timing && period ? { ...period.rule, ...timing } : undefined,
     pillars,
-    four: timing ? [] : four,
-    sum: timing ? null : sum,
     ju,
     dun,
     cells,

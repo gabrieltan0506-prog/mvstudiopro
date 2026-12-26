@@ -25,6 +25,60 @@ A.equal(ms(years.opposite[0].start), getSolarTermsOfYear(2008)[2].utcMs);
 A.equal(ms(years.opposite[0].endExclusive), getSolarTermsOfYear(2009)[2].utcMs);
 A.equal(years.fill[0].pillar, "甲午");
 
+// W09 ¶3152、3163。问关系时，先看两原宫，再分本人空亡转宫后的对冲
+// 与本人原宫的冲实。对方因伏吟另转，不把转入宫当作对方原宫。
+{
+  const [, partner] = points(love, "love");
+  A.deepEqual(partner.loveContrast, { self: 9, moved: 6, partner: 4 });
+  A(Object.isFrozen(partner.loveContrast));
+  A.match(
+    years.analysis.join(" "),
+    /巽四宫，生本人离九宫.*转入乾六宫.*切换到伴侣/
+  );
+  const pair = timingWindows(love, partner, options);
+  A.deepEqual(
+    pair.opposite.map(w => w.pillar),
+    ["丙戌", "丁亥"]
+  );
+  A.equal(ms(pair.opposite[0].start), getSolarTermsOfYear(2006)[2].utcMs);
+  A.equal(pair.opposite[0].endExclusive, pair.opposite[1].start);
+  A.equal(pair.opposite[1].endExclusive, years.opposite[0].start);
+  for (const row of pair.opposite)
+    A.match(row.trigger, /临乾六，冲动巽四宫.*本人因空亡转宫后/);
+  A.match(pair.analysis.join(" "), /冲实本人原宫另查本人/);
+  for (const unit of ["month", "day", "hour"]) {
+    const result = timingWindows(love, partner, { ...options, unit });
+    A.doesNotMatch(result.analysis.join(" "), /¶3152|¶3163/);
+    A.doesNotMatch(result.opposite[0].trigger, /转宫后/);
+  }
+  // 丙戌年内同类实盘，前查与后查均保留当期。另一方到场也不换原宫。
+  const t = "2006-03-28T09:10";
+  for (const direction of ["past", "future"]) {
+    const [, p] = points(t, "love", { partnerPresent: true });
+    const result = timingWindows(t, p, { ...options, direction, count: 1 });
+    A.deepEqual(result.opposite, [{ ...pair.opposite[0], current: true }]);
+    A.deepEqual(result.current, result.opposite[0]);
+  }
+  // W09 ¶3201。同样是本人逢空转宫与对方相冲，但巽震比和。
+  const other = consult("2007-06-01T15:12", "love", { present: true });
+  A.deepEqual(
+    other.positions.map(p => [p.n, p.dest]),
+    [
+      [4, 7],
+      [3, 3],
+    ]
+  );
+  for (const ps of [
+    other.data.timing,
+    points(love, "love", { present: false }),
+    points(love, "love", { target: "spouse", clientSex: "female" }),
+    points(love, "rank"),
+  ])
+    for (const p of ps) A.equal(p.loveContrast, undefined);
+  for (const method of ["zhirun", "chaibu"])
+    A.equal(points(love, "love", { method }), undefined);
+}
+
 // W09 ¶3514–3519。本例岗位坤二未申，在小暑、立秋、白露的实际时刻切换。
 const rank = "2006-03-17T20:45";
 const post = points(rank).find(p => p.role.startsWith("岗位"));
@@ -38,6 +92,83 @@ A.equal(ms(months.fill[0].start), terms[12].utcMs);
 A.equal(months.fill[0].endExclusive, months.fill[1].start);
 A.equal(ms(months.fill[1].start), terms[14].utcMs);
 A.equal(ms(months.fill[1].endExclusive), terms[16].utcMs);
+
+// W09 ¶3466、3472、4240–4264。问求职只查当事人原宫的节月。
+// 坤二的值符甲、地盘己不能当作天盘壬的墓刑，¶4266 年支异文不取。
+{
+  const t = "2007-01-08T11:52";
+  const query = { ...options, unit: "month" };
+  const job = (extra = {}) => {
+    const ps = points(t, "job", extra);
+    A.equal(ps.length, 1);
+    const [p] = ps;
+    A.deepEqual([p.kind, p.topic], ["self", "job"]);
+    return p;
+  };
+  const p = job();
+  A.deepEqual([p.stem, p.n, p.fill, p.opposite], ["壬", 2, "未、申", "丑、寅"]);
+  const forward = timingWindows(t, p, query);
+  const past = timingWindows(t, p, { ...query, direction: "past" });
+  A.deepEqual(
+    past.fill.map(x => x.branch),
+    ["申", "未"]
+  );
+  A.deepEqual(
+    forward.opposite.map(x => x.branch),
+    ["丑", "寅"]
+  );
+  A.deepEqual(past.opposite[0], forward.opposite[0]);
+  A.equal(forward.opposite[0].current, true);
+  A.equal(forward.opposite[0].trigger, "丑临艮八，冲动坤二宫");
+  const jie = getSolarTermsOfYear(2007);
+  for (const [period, yearTerms, index] of [
+    [past.fill[1], terms, 12],
+    [past.fill[0], terms, 14],
+    [forward.opposite[0], jie, 0],
+    [forward.opposite[1], jie, 2],
+  ]) {
+    A.equal(ms(period.start), yearTerms[index].utcMs);
+    A.equal(ms(period.endExclusive), yearTerms[index + 2].utcMs);
+  }
+  A.match(forward.analysis.join(" "), /面测.*求职者原宫.*离职.*求职.*马星/);
+  A.doesNotMatch(forward.analysis.join(" "), /职级|入墓|击刑|年月或日时|合用/);
+  for (const unit of ["year", "day", "hour"])
+    A.throws(() => timingWindows(t, p, { ...query, unit }), /求职应期只按节月/);
+  A.throws(
+    () => timingWindows(t, { ...p, topic: "rank" }, options),
+    /应期对象/
+  );
+
+  // 同一时间改普通遥测，月干辛震三逢空转艮八，仍取原宫卯酉。
+  const remote = consult(t, "job", { present: false });
+  A.equal(remote.positions[0].dest, 8);
+  const [caller] = remote.data.timing;
+  A.deepEqual([caller.stem, caller.n], ["辛", 3]);
+  const result = timingWindows(t, caller, query);
+  A.equal(result.fill[0].trigger, "卯填实震三宫");
+  A.equal(result.opposite[0].trigger, "酉临兑七，冲实震三宫");
+  A.match(result.analysis.join(" "), /遥测.*合用/);
+
+  const solo = job({ present: false, relation: "solo" });
+  A.equal(solo.n, p.n);
+  A.match(timingWindows(t, solo, query).analysis.join(" "), /自占.*合用/);
+  // 母亲问儿子，时干丙换丁，不能改取母亲、时干丙或行业宫。
+  for (const targetPresent of [true, false]) {
+    const son = job({
+      target: "son",
+      clientSex: "female",
+      targetPresent,
+      industry: "finance",
+    });
+    A.deepEqual(
+      [son.stem, son.n, son.fill, son.opposite],
+      ["丁", 9, "午", "子"]
+    );
+    A.match(timingWindows(t, son, query).analysis.join(" "), /六亲代问.*合用/);
+  }
+  for (const method of ["zhirun", "chaibu"])
+    A.equal(points(t, "job", { method }), undefined);
+}
 
 // W09 ¶3634–3669。回报日落在亥月亥日内，不能算法自动认定为第一候选。
 const shipment = "2005-11-17T09:51";
@@ -232,7 +363,7 @@ A(Object.isFrozen(self));
 for (const method of ["zhirun", "chaibu"])
   A.equal(points(love, "love", { method }), undefined);
 console.log(
-  "王氏应期通过：三组原例、八宫双向年节月日时共" +
+  "王氏应期通过：四组原例（含求职节月）、八宫双向年节月日时共" +
     checked +
     "段，边界、当期、对象校验。"
 );

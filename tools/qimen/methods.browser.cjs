@@ -335,6 +335,51 @@ const { launch } = require("puppeteer"),
         await simplified();
         await fit();
       }
+      await p.select("#electRange", "month");
+      await cleared();
+      A.equal(await value("#electMonth"), "2026-12");
+      await set("#electMonth", "2027-01");
+      await p.select("#electTopic", "work");
+      await run();
+      A.equal(await p.$(buttons), null);
+      A.ok(await p.$eval("#electPrint", n => n.hidden));
+      await set("#electMonth", "2026-02");
+      await cleared();
+      await run();
+      A.ok(
+        await p.$$eval(
+          buttons,
+          nodes =>
+            nodes.length > 1 &&
+            nodes.every(n => n.textContent.includes("2026-02-"))
+        )
+      );
+      await fit();
+      await p.evaluate(() => {
+        const print = window.print;
+        window.print = () => {
+          window.printedBook = {
+            title: document.title,
+            count: document.querySelectorAll("#print-scroll svg").length,
+          };
+        };
+        try {
+          document.querySelector("#electPrint").click();
+        } finally {
+          window.print = print;
+        }
+      });
+      const printed = await p.evaluate(() => window.printedBook);
+      A.match(printed.title, /^2026-02-工作/);
+      A.equal(printed.count, await p.$$eval(buttons, nodes => nodes.length));
+      A.equal(await p.$("#print-scroll"), null);
+      await set("#electMonth", "");
+      await cleared();
+      await p.click("#electRun");
+      A.match(await t("#electError"), /有效月份/);
+      await p.select("#electRange", "days");
+      await cleared();
+      A.equal(await value("#electDays"), "11");
       await set("#electDays", "32");
       await cleared();
       await p.click("#electRun");
@@ -432,6 +477,36 @@ const { launch } = require("puppeteer"),
       await verify();
       await fit();
       await p.click("#yinpan");
+      await p.click("#job");
+      await set("#time", "2007-01-08T11:52");
+      A.equal(await p.$("#timingUnit, #timingRole"), null);
+      A.match(await t("#timing"), /求职只查当事人原宫的节月/);
+      A.match(
+        await t("#timingResult"),
+        /取坤二宫.*面测确定求职者.*未、申.*丑、寅.*辛丑 · 当期.*2007-03-06 07:17:59.506/s
+      );
+      await p.select("#timingDirection", "past");
+      A.match(await t("#timingResult"), /2006-07-07 13:51/);
+      await p.click("input[name=presence][value=away]");
+      A.match(
+        await t("#timingResult"),
+        /取震三宫.*遥测.*合用.*卯填实震三宫.*酉临兑七/s
+      );
+      await p.click("input[name=presence][value=here]");
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      A.equal(await p.$("#timingResult"), null);
+      await p.select("#targetHere", "away");
+      A.match(
+        await t("#timingResult"),
+        /取离九宫.*六亲代问.*合用.*午填实离九宫/s
+      );
+      await fit();
+      await p.select("#target", "self");
+      await p.select("#anchor", "");
+      await p.click("#chaibu");
+      A.equal(await p.$("#timingResult"), null);
+      await p.click("#yinpan");
       await set("#time", "2006-03-17T20:45");
       await p.click("#rank");
       await p.select("#timingRole", "1");
@@ -462,6 +537,22 @@ const { launch } = require("puppeteer"),
       await p.click("#chaibu");
       A.equal(await p.$("#timing"), null);
       await p.click("#yinpan");
+      await set("#time", "2005-11-18T09:10");
+      await p.click("#love");
+      await p.select("#timingUnit", "year");
+      A.match(await t("#timingResult"), /冲实离九宫/);
+      await p.select("#timingRole", "1");
+      A.equal(await t("#timingRole option:checked"), "伴侣 · 巽四宫");
+      A.ok(await p.$eval("#timingRole", n => n.scrollWidth <= n.clientWidth));
+      A.match(
+        await t("#timingResult"),
+        /伴侣（当事人原干的合干）取巽四宫.*本人因空亡转宫后与对方原宫对冲/s
+      );
+      await p.select("#timingUnit", "month");
+      A.doesNotMatch(await t("#timingResult"), /与对方原宫对冲/);
+      await fit();
+      await set("#time", "2006-03-17T20:46");
+      await p.click("#rank");
       await p.click("#dictionary summary");
       await set("#search", "天蓬");
       A.match(await t("#symbolList"), /天蓬/);
@@ -497,6 +588,9 @@ const { launch } = require("puppeteer"),
       await p.click("#auxBox summary");
       await p.click("#love");
       A(await p.$eval("#partner", el => el.hidden));
+      await p.select("#timingRole", "1");
+      A.match(await t("#timingRole option:checked"), /^来问者 · .+宫$/);
+      A.match(await t("#timingResult"), /来问者（配偶的另一方）取/);
       A(await p.$eval("#anchorLabel", el => el.hidden));
       A.match(await t("#roles"), /原日干/);
       await p.click("input[name=presence][value=away]");

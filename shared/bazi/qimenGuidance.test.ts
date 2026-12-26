@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { periodGuidance } from "./qimenYears";
 import { projectYinPeriod, questionChart } from "./yinBirth";
-import { periodPractice } from "../qimenPractice";
+import { periodPractice, projectedPractice } from "../qimenPractice";
 
 describe("生时投影按当令与流年分别对照本人", () => {
   const pan = questionChart("1991-08-19T10:00");
@@ -13,12 +13,50 @@ describe("生时投影按当令与流年分别对照本人", () => {
     expect(before.reason).toContain("当令亥落乾六宫");
     expect(before.verdict).toBe("偏凶，宜守");
     expect(before.reason).toContain("年支申落坤二宫");
-    expect(before.action).toContain("才考虑补");
+    expect(before.action).toMatch(/才考虑补.+原方.+相符的新物/);
+    expect(before.action).not.toMatch(/移星换斗|才考虑拆/);
     expect(after.reason).toContain("艮八宫庚击刑");
     expect(after.reason).toContain("坤二宫空亡");
     expect(after.action).toContain("返工");
     expect(after.action).toContain("书面确认");
-    expect(after.action).not.toContain("才考虑补");
+    expect(after.action).toMatch(/核实.+才考虑拆.+拿出原方.+不必丢弃/);
+    expect(after.action).not.toMatch(/才考虑补|移星换斗/);
+  });
+  it("坤二门迫兼空，移须另核现场与日时两宫，不据出生盘补物或指定新方", () => {
+    const real = questionChart("2026-01-02T02:00");
+    const point = projectYinPeriod(real, "丁未", "申");
+    expect(point.yearBranch.marks).toEqual(["空亡", "门迫"]);
+    const { reason, action } = periodGuidance(real, [point]);
+    expect(reason).toContain("坤二宫门迫");
+    expect(action).toMatch(
+      /现场另起局.+同向等步.+同宫只核一处.+转后任一宫受阻就停/
+    );
+    expect(action).toMatch(/原物不动.+新方另放.+相符的新物/);
+    expect(action).toContain("当令申在坤二宫（西南）门迫，这是盘上受阻的位置");
+    expect(action).not.toMatch(
+      /才考虑补|诸葛亮|滴水观音|水晶球|在西南另放|东北/
+    );
+  });
+  it("年干单独入墓只查资源，不凭方位置物；无害不推住宅", () => {
+    const noon = questionChart("1991-08-19T12:00");
+    const readings = [projectYinPeriod(noon, "丁未", "乙")];
+    const { action } = periodGuidance(noon, readings);
+    const { short } = projectedPractice(readings, false);
+    for (const text of [action, short]) {
+      expect(text).toContain("年干丁在艮八宫（东北）入墓");
+      expect(text).toContain("替代方案");
+      expect(text).not.toMatch(/物|住宅|原方|拆|补|试转/);
+    }
+    expect(at("乙巳", "甲").action).not.toMatch(/原方|物件|常用空间/);
+  });
+  it("月柱的两个字按实际标记择取，不把位置提前套在交运前", () => {
+    const readings = Array.from("癸酉", s => projectYinPeriod(pan, "乙巳", s));
+    expect(projectedPractice(readings, false).short).toContain(
+      "月柱癸在坤二宫（西南）空亡"
+    );
+    expect(at("乙巳", "癸", true).action).toContain(
+      "提前看癸在坤二宫（西南）空亡"
+    );
   });
   it("同段重合不重复列害，年支对宫保留调整余地", () => {
     expect(at("庚戌", "庚").reason.match(/庚击刑/g)).toHaveLength(1);

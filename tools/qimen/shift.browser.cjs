@@ -55,7 +55,9 @@ const { pathToFileURL } = require("node:url");
       );
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 940 });
-      await p.goto(pathToFileURL("dist/qimen/index.html").href);
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
       await set("2027-01-28T14:00");
       await p.click("#shift > summary");
       await cleared();
@@ -72,6 +74,8 @@ const { pathToFileURL } = require("node:url");
       A.match(await txt(cell), /本人·事情/);
       const item = "#shiftResult .shift-place textarea";
       A.equal((await p.$$(item)).length, 1);
+      A.match(await txt('.shift-place [data-source="马5"]'), /谁常用.*M-V21/s);
+      A.equal(await p.$('.shift-place [data-source="马4"]'), null);
       await p.type(item, "test<em>");
       A.match(
         await txt(".shift-place"),

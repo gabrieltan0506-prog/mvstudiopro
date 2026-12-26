@@ -1,0 +1,107 @@
+import { relation } from "./chart.mjs";
+
+// 只补充当前问事的核实方法。人物、原宫、转宫及应期均沿用问事结果。
+export function practiceSources(r, key) {
+  const { c, roles, data, method } = r;
+  if (method !== "yinpan" || c.method !== "yinpan") return [];
+  const notes = [];
+  const add = (id, reference, text) =>
+    notes.push({ id, source: id[0] + "氏", reference, text });
+  const { focus } = roles;
+  const cell = focus.base;
+  const self = data.target === "self";
+  if (!self)
+    add(
+      "马1",
+      "M-V26 33:32–34:14，M-V27 28:54–29:18",
+      `这次代问${focus.label}，取${cell.name}宫。先核实当事人的情况，来问者自己的感受另记。`
+    );
+  if (roles.mode === "遥测")
+    add(
+      "周1",
+      "Z-V14 17:19–18:28、19:24–19:48",
+      `先确认是求测人起好盘发来，还是请人代起。本盘仍按${roles.client.pillar}定位来问者。`
+    );
+  if (key === "health") return notes;
+  if (cell.void && ["job", "rank", "goods"].includes(key))
+    add(
+      "周2",
+      "Z-V15 06:41–07:49，Z-V11 01:04–01:57",
+      `${focus.label}${focus.present ? "在场" : "不在场"}，${cell.name}宫空亡。先用原宫核对现况，问后续发展时再参看转宫。`
+    );
+  if (key === "goods") {
+    if (data.competition)
+      add(
+        "周5",
+        "Z-V30 00:00–01:09、01:56–02:19、03:16–03:39、04:01–04:47",
+        "先各写一项能区分两家产品的特征。像区分变电站和维护业务，要分清设备、工序与服务，不能只看共同的时干。"
+      );
+    else if (data.trade === "single")
+      add(
+        "周5",
+        "Z-V30 35:27–35:51",
+        "先说清产品处在哪个环节。比如种植看生长，加工看离土后的工序，不能把死门直接读作经营失败。"
+      );
+  }
+  if (key === "rank" && (cell.star === "心" || cell.god === "值符"))
+    add(
+      "马6",
+      "M-V25 28:35–28:57",
+      `${cell.name}宫见${cell.god === "值符" ? "值符，先核正式职务" : "天心，先核谁在协调工作"}。任命写给谁、同事遇事找谁，可以分别核实。`
+    );
+  if (key === "space") {
+    if (cell.god === "玄武")
+      add(
+        "周6",
+        "W-R09 20:37–21:58、28:10–28:33",
+        `${cell.name}宫见玄武。先分室外与室内，室外可查河道，室内可查水墨画，都要看现场是否真有。`
+      );
+    if (cell.door === "杜")
+      add(
+        "马3",
+        "M-V19 27:25 起",
+        `${cell.name}宫见杜门。问窗边遮挡时，先看窗帘和堆物，遮光未必是关了窗。`
+      );
+    else if (cell.god === "六合")
+      add(
+        "马3",
+        "M-V21 06:36 附近",
+        `${cell.name}宫见六合。问窗户开合时，直接看窗扇是否合拢，别用明暗代替。`
+      );
+    else if (cell.sky.includes("丙"))
+      add(
+        "马3",
+        "M-V18 22:00–22:21",
+        `${cell.name}宫见丙。问采光时，在同一时段比较窗边进光量，另查开合状态。`
+      );
+  }
+  // 求助是另问的情形，时干在原财运题中仍表示市场。回避同宫和需转宫的情况。
+  if (
+    key === "money" &&
+    self &&
+    focus.pillar === "日干" &&
+    !cell.void &&
+    !c.patterns.length
+  ) {
+    const hour = c.cells[c.locate(c.pillars[3][0])];
+    const hint = {
+      生我: "时干宫生日干宫，先问对方是否已主动提出帮助",
+      比和: "两宫比和，可以先开口说清需要什么帮助",
+      我生: "日干宫生时干宫，先估算自己还要花多少精力",
+    }[relation(cell.n, hour.n)];
+    if (hint && !hour.void)
+      add(
+        "马2",
+        "M-V26 37:14–37:35，M-V27 00:00–00:20",
+        `若另问周转求助，${hint}。是否到账仍以实际记录为准。`
+      );
+  }
+  const empty = data.timing?.find(p => p.topic === key && c.cells[p.n].void);
+  if (empty)
+    add(
+      "周3",
+      "Z-V12 09:08–09:54，Z-V11 02:23–02:47",
+      `遇到${empty.palace}宫冲填，先记有没有新消息，再核对事情是否发生、结果是否落实。三者可能在不同时间。`
+    );
+  return notes.slice(0, 3);
+}

@@ -15,6 +15,7 @@ import {
   branchPalace,
   makeTermPan,
   makeYinPan,
+  replayPan,
   relation,
   validPillar,
   type YinInput,
@@ -169,8 +170,11 @@ function panFromSeed(seed: Omit<BirthSeed, "sourcePillars">) {
     return makeTermPan(seed, seed.method, seed.rule);
   throw Error("排法与参数不一致");
 }
-export function questionChart(time: string, method: QimenMethod = "yinpan") {
-  if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(time))
+function questionTime(time: string, method: QimenMethod) {
+  if (
+    typeof time !== "string" ||
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(time)
+  )
     throw Error("请填完整的北京时间");
   const [year, month, day, hour, minute, second = 0] = time
     .split(/[-T:]/)
@@ -198,13 +202,35 @@ export function questionChart(time: string, method: QimenMethod = "yinpan") {
     trueSolar: false,
   });
   const seed = yinAt(basis, method);
-  const pan = panFromSeed(seed);
   const term = atTerm(basis.utcMs);
-  const flags = [...pan.flags];
-  if (seed.leap && method === "yinpan") flags.push("闰月按同名月份取数");
+  const flags: string[] = [];
   if (seed.advanced) flags.push("按原书提前五分钟交时");
   if (seed.zi) flags.push("子初换日");
-  return { ...pan, time, flags, term };
+  return { seed, term, flags };
+}
+
+export function questionChart(time: string, method: QimenMethod = "yinpan") {
+  const { seed, term, flags } = questionTime(time, method);
+  const pan = panFromSeed(seed);
+  if (seed.leap && method === "yinpan") pan.flags.push("闰月按同名月份取数");
+  return { ...pan, time, flags: [...pan.flags, ...flags], term };
+}
+
+export function manualChart(
+  time: string,
+  ju: number,
+  method: QimenMethod = "yinpan"
+) {
+  if (arguments.length > 3) throw Error("自选局不能指定阴阳遁");
+  const { seed, term, flags } = questionTime(time, method);
+  const pan = replayPan(panFromSeed(seed), ju);
+  return Object.freeze({
+    ...pan,
+    pillars: Object.freeze(pan.pillars),
+    time,
+    flags: [...pan.flags, ...flags],
+    term,
+  });
 }
 
 // 岁运只投到同一生时盘。大运取八字已算好的当令字。对照层不回写八字权重。

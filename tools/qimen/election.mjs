@@ -126,10 +126,10 @@ export function room(v, board) {
   };
 }
 
-// 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
-export function electionEvidence(c) {
-  if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
-  // 本次择吉整局禁用，星、门有一种伏吟或反吟即止。不能改动问事、应期和生时盘的读法。
+// 现场布局与按时择吉共用整局禁项、宫位和门方，不在这里评定择吉事项。
+export function boardEvidence(c) {
+  if (c.method !== "yinpan") throw Error("宫位复核仅用于道家阴盘");
+  // 整局禁用，星、门有一种伏吟或反吟即止。不能改动问事、应期和生时盘的读法。
   const exclusions = c.patterns.filter(x => /伏吟|反吟/.test(x));
   // 《遁甲演义》五不遇时，时干克日干且阴阳相同。按实际干支判断，不只列十个示例。
   const dayStem = c.pillars[2][0],
@@ -142,19 +142,54 @@ export function electionEvidence(c) {
   const cells = Object.fromEntries(
     Object.values(c.cells).map(v => [v.n, room(v, c)])
   );
-  const [year, month, day, hour] = c.pillars.map(p => cells[c.locate(p[0])]);
+  const [year, month, day, hour] = c.pillars.map(p => c.locate(p[0]));
   const doors = gates.map(door =>
     Object.values(cells).find(v => v.door === door)
   );
+  return {
+    pillars: c.pillars,
+    ju: c.ju,
+    dun: c.dun,
+    center: c.center,
+    chief: c.chief,
+    gate: c.gate,
+    patterns: c.patterns,
+    exclusions,
+    day,
+    hour,
+    year,
+    month,
+    doors,
+    cells,
+  };
+}
+
+// 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
+export function electionEvidence(c) {
+  if (c.manual === true) throw Error("择吉不能使用自选局");
+  if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
+  const { cells, ...board } = boardEvidence(c);
+  const { exclusions, doors } = board;
+  const [year, month, day, hour] = [
+    board.year,
+    board.month,
+    board.day,
+    board.hour,
+  ].map(n => cells[n]);
   const [, profit, open] = doors;
   const cases = [];
-  function note(topic, name, target, source, fit, reason) {
+  function note(topic, name, target, source, fit, reason, pending = "") {
     const interaction = relation(day.n, target.n);
     // 两个参与宫都取三门无害是本工具的保守筛查，不排除其他原书取法。
     // 自动取方不推荐天盘主干为庚的目标宫。寄干、地盘庚和其他宫不代替主干。
     const leadingGeng = target.sky.startsWith("庚");
     const pass =
-      !exclusions.length && day.pass && target.pass && !leadingGeng && fit;
+      !exclusions.length &&
+      day.pass &&
+      target.pass &&
+      !leadingGeng &&
+      fit &&
+      !pending;
     const describe = v =>
       v.name +
       v.door +
@@ -179,7 +214,7 @@ export function electionEvidence(c) {
             ? "本人宫" + describe(day)
             : leadingGeng
               ? "目标宫天盘主干为庚，暂不推荐"
-              : reason,
+              : pending || reason,
     });
   }
   const between = other => relation(day.n, other.n);
@@ -193,13 +228,17 @@ export function electionEvidence(c) {
       year.name +
       (between(year) === "生我" ? "生本人宫" : "未生本人宫")
   );
+  // W09 ¶3483 的日月关系不能直接证明辛加戊适合沟通。
+  // W21 ¶214、W26 ¶532 是同一安葬问例。只暂缓此项，不判辛戊一概为凶。
+  const peerPending = month.sky[0] === "辛" && month.ground[0] === "戊";
   note(
     "work",
     "与直属主管或同事沟通",
     month,
     "W09 ¶3483",
     ["生我", "我生", "比和"].includes(between(month)),
-    "月干宫与本人宫" + between(month)
+    "月干宫与本人宫" + between(month),
+    peerPending ? "辛加戊的同事沟通取法待核" : ""
   );
   note(
     "work",
@@ -238,23 +277,7 @@ export function electionEvidence(c) {
         ? "本人与戊、生门同宫，须再看行业和市场"
         : "戊临生门，未与本人同宫"
   );
-  return {
-    pillars: c.pillars,
-    ju: c.ju,
-    dun: c.dun,
-    center: c.center,
-    chief: c.chief,
-    gate: c.gate,
-    patterns: c.patterns,
-    exclusions,
-    day: day.n,
-    hour: hour.n,
-    year: year.n,
-    month: month.n,
-    doors,
-    cases,
-    cells,
-  };
+  return { ...board, cases, cells };
 }
 
 export function electionCalendar(time, days = 9) {
@@ -350,4 +373,17 @@ export function electionCalendar(time, days = 9) {
     cycles,
     rows,
   };
+}
+
+export function electionMonth(month) {
+  if (
+    typeof month !== "string" ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+    month < "1901-01" ||
+    month > "2099-12"
+  )
+    throw Error("请选择 1901 年至 2099 年的有效月份（YYYY-MM）");
+  const [year, number] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  return electionCalendar(month + "-01T00:00", days);
 }

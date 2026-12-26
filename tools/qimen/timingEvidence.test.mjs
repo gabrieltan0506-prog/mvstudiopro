@@ -179,6 +179,84 @@ const byRole = (result, name) => {
     false
   );
 }
+// W09 ¶1970–1974 的末支原文作“己”。此处仅找四干相符的实盘，
+// 不认定为原例日期。男来问者、女预测师，面测与普通遥测的性别基准相反。
+// 遥测和伴侣列依 ¶2794–2798、5094–5095 复算，非原例的直接回报。
+{
+  const time = "1945-05-09T09:10";
+  const options = { unit: "year", direction: "future", count: 1 };
+  A.equal(
+    chart(time)
+      .pillars.map(p => p[0])
+      .join(""),
+    "乙辛戊丁"
+  );
+  for (const [target, name, local, remote] of [
+    ["father", "父亲", "庚乙", "乙庚"],
+    ["mother", "母亲", "乙庚", "庚乙"],
+    ["brother", "兄弟", "庚乙", "辛丙"],
+    ["sister", "姐妹", "辛丙", "庚乙"],
+    ["son", "儿子", "丙辛", "丁壬"],
+    ["daughter", "女儿", "丁壬", "丙辛"],
+    ["spouse", "配偶", "癸戊", "丙辛"],
+  ])
+    for (const present of [true, false])
+      for (const targetPresent of [true, false]) {
+        const {
+          c,
+          data: { timing },
+          roles,
+        } = consult(time, "love", {
+          target,
+          present,
+          targetPresent,
+          clientSex: "male",
+          readerSex: "female",
+        });
+        A.deepEqual(
+          timing.map(p => p.kind),
+          ["self", "partner"]
+        );
+        A(timing[0].role.startsWith(name));
+        A.equal(timing.map(p => p.stem).join(""), present ? local : remote);
+        A.equal(timing[0].n, roles.focus.n);
+        if (target === "spouse") A.equal(timing[1].stem, roles.client.stem);
+        for (const p of timing) {
+          const { fill, opposite } = timingWindows(time, p, options);
+          A.equal(branchPalace(fill[0].branch), c.locate(p.stem));
+          A.equal(branchPalace(opposite[0].branch), 10 - c.locate(p.stem));
+        }
+      }
+  // 与 ¶3152 本人例同样满足原宫受生、空亡转宫与对方对冲。
+  // 配偶代问仍以日干为取合起点，普通遥测本人仍为月干，两者均不套用。
+  for (const [t, target, pillar] of [
+    ["2005-02-07T09:10", "spouse", "日干"],
+    ["2005-03-31T09:10", "sister", "月干"],
+    ["2005-03-31T09:10", "daughter", "时干"],
+    ["2005-07-25T09:10", "self", "月干"],
+  ]) {
+    const x = consult(t, "love", {
+      target,
+      present: target !== "self",
+      targetPresent: true,
+      clientSex: "male",
+      readerSex: "male",
+    });
+    const [me, partner] = x.positions;
+    A.equal(x.roles.focus.pillar, pillar);
+    A.equal(me.reason, "空亡");
+    A.equal(partner.base.void, false);
+    A.equal(relation(me.n, partner.n), "生我");
+    A.equal(me.dest + partner.n, 10);
+    for (const p of x.data.timing) {
+      const result = timingWindows(t, p, options);
+      A.equal(p.loveContrast, undefined);
+      A.doesNotMatch(result.analysis.join(" "), /¶3152|¶3163/);
+      A.doesNotMatch(result.opposite[0].trigger, /转宫后/);
+    }
+  }
+}
+console.log("六亲与配偶面遥测、到场组合28组，感情同形异人反例4组通过。");
 console.log(
   "王氏应期七例盘面通过，含升迁多对象、感情、北方选址和外贸。仅核取用与冲填条件。"
 );

@@ -1,4 +1,5 @@
 import { Converter } from "opencc-js";
+import { projectedPractice } from "../../../../shared/qimenPractice";
 import { periodGuidance } from "../../../../shared/bazi/qimenYears";
 import type {
   BirthGrid,
@@ -138,7 +139,10 @@ function phaseNote(
   return {
     evidence,
     detail: judgment + (yin ? "化解建議　" + guidanceText(action) : "") + check,
-    short: (yin ? judgment : "") + check,
+    short:
+      (yin ? judgment : "") +
+      check +
+      (yin ? guidanceText(projectedPractice(points, early).short) : ""),
     theme,
   };
 }

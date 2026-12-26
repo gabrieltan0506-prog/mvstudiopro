@@ -1,3 +1,6 @@
+import { manualChart } from "./chart.mjs";
+import { replayBoard } from "./manualView.mjs";
+import { siteNotes } from "./siteNotes.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { shiftReview } from "./shift.mjs";
@@ -18,6 +21,20 @@ function placement(original, board) {
   const node = document.createElement("div");
   node.className = "shift-place";
   const same = board.day === board.hour;
+  const sourceCells = [
+    original.cells[original.day],
+    original.cells[original.hour],
+  ];
+  const symbols = sourceCells.map(c => c.sky + c.ground).join("");
+  for (const note of siteNotes(symbols)) {
+    const prompt = document.createElement("p");
+    prompt.dataset.source = note.id;
+    prompt.textContent = note.text;
+    const cite = document.createElement("small");
+    cite.textContent = "马氏　" + note.reference;
+    prompt.append(document.createElement("br"), cite);
+    node.append(prompt);
+  }
   for (const role of same ? ["day"] : ["day", "hour"]) {
     const from = original.cells[original[role]];
     const to = board.cells[board[role]];
@@ -57,15 +74,17 @@ function placement(original, board) {
   return node;
 }
 
-export function bindShift($) {
+export function bindShift($, escape) {
   const root = $("#shift"),
+    ju = $("#shiftJu"),
+    preview = $("#shiftBoard"),
     focus = $("#shiftFocus"),
     site = $("#shiftSite"),
     good = $("#shiftGood"),
     run = $("#shiftRun"),
     out = $("#shiftResult"),
     note = $("#shiftNote");
-  let current;
+  let current, originalTimeBoard;
   function refresh() {
     out.replaceChildren();
     good.checked = false;
@@ -81,6 +100,11 @@ export function bindShift($) {
     if (single) focus.value = "hour";
     const cell = c.cells[focus.value === "day" ? day : hour];
     const text =
+      (c.manual ? "自选局　" : "按时原局　") +
+      c.dun +
+      "遁" +
+      c.ju +
+      "局　" +
       c.time.replace("T", " ") +
       "　" +
       c.pillars[2] +
@@ -119,22 +143,49 @@ export function bindShift($) {
         : check.reason);
     good.disabled = !check.awaitingReview;
   }
-  function reset(c) {
-    current = c;
-    root.hidden = !c;
+  function switchBoard() {
+    const original = originalTimeBoard;
+    current = null;
+    preview.replaceChildren();
     site.checked = false;
     focus.value = "hour";
+    try {
+      if (original) {
+        current = ju.value
+          ? manualChart(original.time, Number(ju.value), original.method)
+          : original;
+        if (current.manual)
+          preview.innerHTML = replayBoard(current, "布局用盘", escape);
+      }
+    } catch (e) {
+      current = null;
+      refresh();
+      note.textContent = e.message;
+      return;
+    }
     refresh();
+  }
+  function reset(c) {
+    originalTimeBoard = c;
+    ju.replaceChildren();
+    if (c) {
+      ju.add(new Option("按时原局 · " + c.dun + "遁" + c.ju + "局", ""));
+      for (let i = 1; i <= 9; i++)
+        ju.add(new Option("自选 · " + c.dun + "遁" + i + "局", String(i)));
+    }
+    root.hidden = !c;
+    switchBoard();
   }
   root.addEventListener("input", e => {
     if (out.contains(e.target)) return;
+    if (e.target === ju) return switchBoard();
     if (e.target === good) {
       out.replaceChildren();
       run.disabled = !(good.checked && site.checked && !good.disabled);
     } else refresh();
   });
   root.ontoggle = () => {
-    if (!root.open) reset(current);
+    if (!root.open) reset(originalTimeBoard);
   };
   run.onclick = () => {
     out.replaceChildren();
@@ -169,7 +220,7 @@ export function bindShift($) {
       detail.innerHTML = `<h3>${steps(board.delta)}　·　${el.name}至${dest.name}</h3>
         <p>${heading(board)}。${board.day === board.hour ? "日、时两干随同一宫转动。" : "转后事情宫生本人宫。"}</p>
         <p>原物留在原处。从常用空间中心量方位，按原宫符号核对实物。下面只做试转，切换方案会清空物件。</p>
-        <details class="before"><summary>对照原盘　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
+        <details class="before"><summary>对照${current.manual ? "自选局" : "原盘"}　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
         <h4>试转盘　·　${dest.direction}${dest.door}门　<small>外沿为原盘暗干</small></h4>
         ${boardGrid(board, board[review.focus], true, original)}`;
       detail.append(placement(original, board));

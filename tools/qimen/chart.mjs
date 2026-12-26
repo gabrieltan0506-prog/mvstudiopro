@@ -1,5 +1,6 @@
 export {
   questionChart as chart,
+  manualChart,
   palace,
   relation,
   branchPalace,

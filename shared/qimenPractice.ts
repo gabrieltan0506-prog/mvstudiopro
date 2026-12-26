@@ -25,21 +25,106 @@ export const yinPractice = {
   ],
 } as const;
 
-// W03 ¶167–174、W05 ¶325–328。生时投影只能提示复核条件，不直接指定物件或方位。
+// W02 ¶315、317–319；W03 ¶247–254、269–275、280–283；W05 ¶325–328。
+// 只列一种有条件的处理路径。生时落宫不能代替实际场所、对象和方位的复核。
+type Point = {
+  symbol: string;
+  name: string;
+  n: number;
+  marks: readonly string[];
+};
+// W09 ¶516、917、1523。这里只标盘上的方位，不指定移星换斗的新方。
+const directions = [
+  "",
+  "正北",
+  "西南",
+  "正东",
+  "东南",
+  "中宫",
+  "西北",
+  "正西",
+  "东北",
+  "正南",
+];
+
+export function projectedPractice(
+  readings: readonly {
+    luck: Point | null;
+    yearStem: Point;
+    yearBranch: Point;
+  }[],
+  early: boolean
+) {
+  if (!readings.length) throw Error("缺少生时岁运对照");
+  const role = early ? "提前看" : readings.length > 1 ? "月柱" : "当令";
+  const points = [
+    ...readings.flatMap(r => (r.luck ? [{ role, point: r.luck }] : [])),
+    { role: "年干", point: readings[0].yearStem },
+    { role: "年支", point: readings[0].yearBranch },
+  ];
+  const marks = Array.from(new Set(points.flatMap(p => p.point.marks)));
+  return practice(marks, mark => {
+    const hit = points.find(p => p.point.marks.includes(mark));
+    if (!hit) return "";
+    const { symbol, name, n } = hit.point;
+    return (
+      hit.role +
+      symbol +
+      "在" +
+      name +
+      "宫（" +
+      directions[n] +
+      "）" +
+      mark +
+      "，"
+    );
+  });
+}
+
 export function periodPractice(marks: readonly string[]) {
-  if (!marks.length) return "";
+  return practice(marks, () => "").action;
+}
+
+function practice(marks: readonly string[], label: (mark: string) => string) {
+  if (!marks.length) return { action: "", short: "" };
+  // 同段只选一种现场处理。仅入墓或兼空时，在落宫之后交代资源核对步骤。
+  const hasSite = marks.includes("击刑") || marks.includes("门迫");
   const steps = [
     marks.includes("空亡") && "口头约定等书面确认",
     marks.includes("门迫") && "先查清受限条件，再改做法",
     marks.includes("击刑") && "先试做一次，找出返工的环节",
-    marks.includes("入墓") && "查清谁能启用搁置的资源，另备替代方案",
-  ].filter(Boolean);
-  const site = marks.includes("击刑")
-    ? "核实原物确有妨碍，才考虑拆。"
-    : marks.includes("门迫")
-      ? "若要移星换斗，须到现场另起局。"
-      : marks.length === 1 && marks.includes("空亡")
-        ? "核实原方只逢空且无其他阻碍，才考虑补。"
-        : "";
-  return steps.join("。") + "。" + site;
+    hasSite && marks.includes("入墓") && "查清谁能启用搁置的资源，另备替代方案",
+  ]
+    .filter(Boolean)
+    .map(s => s + "。")
+    .join("");
+  const focus = (mark: string, detail: string, short: string) => {
+    const where = label(mark);
+    return { action: steps + where + detail, short: where + short };
+  };
+  if (marks.includes("击刑"))
+    return focus(
+      "击刑",
+      "从常用空间中心核对该方。核实与本宫符号相应的旧物确实碍事，才考虑拆。把这件物品拿出原方即可，不必丢弃。找不到对应物就不动。",
+      "核实对应物确实碍事才移出原方。"
+    );
+  if (marks.includes("门迫"))
+    return focus(
+      "门迫",
+      "这是盘上受阻的位置。若要移星换斗，须到现场另起局。原局适合所问之事却受阻，才同向等步试转日、时两宫。两干同宫只核一处，转后任一宫受阻就停。复核通过后，原物不动，在新方另放与原宫符号相符的新物。",
+      "现场试转通过才另放，原物不动。"
+    );
+  if (marks.length === 1 && marks.includes("空亡"))
+    return focus(
+      "空亡",
+      "从常用空间中心核对该方。核实原方只逢空且无其他阻碍，才考虑补。在原方添与本宫符号相符的新物，方位或物件未核实就先不放。",
+      "核实仅逢空且无碍才在原方补。"
+    );
+  if (marks.includes("入墓"))
+    return focus(
+      "入墓",
+      "向经办人确认搁置的资源何时能启用，未确认前不计入可用清单，另备替代方案。",
+      "未确认可用前先备替代方案。"
+    );
+  return { action: steps, short: "" };
 }

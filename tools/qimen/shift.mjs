@@ -1,6 +1,6 @@
 import { doorPressure } from "../../shared/bazi/yinMarks.ts";
 import { ring, relation } from "./chart.mjs";
-import { electionEvidence, room } from "./election.mjs";
+import { boardEvidence, electionEvidence, room } from "./election.mjs";
 
 // 只在现场问事盘上试转。顺逆两条路径到达同一位置时只列一次。
 // W03 ¶174、251–254、280–283，W05 ¶368–369。转后事生人及同宫例外按本次实务口径。
@@ -71,8 +71,13 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
   if (c?.method !== "yinpan") throw Error("移星换斗仅用于道家阴盘。");
   if (onSite !== true) throw Error("请先在实际使用的场所起问事盘。");
   if (!["hour", "day"].includes(focus)) throw Error("请明确原用神宫。");
-  const source = electionEvidence(c);
-  const original = { ...source, host: 2 };
+  // 旧原盘保留完整证据。手动布局仅复核宫位，不生成任何择吉事项。
+  const source = c.manual === true ? boardEvidence(c) : electionEvidence(c);
+  const original = {
+    ...source,
+    host: 2,
+    ...(c.manual === true && { manual: true }),
+  };
   const n = source[focus],
     main = source.cells[n];
   const involved = [...new Set([source.day, source.hour])];

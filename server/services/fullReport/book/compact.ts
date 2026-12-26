@@ -369,7 +369,9 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
   const years = d.years
     .map(
       y =>
-        '<div class="br-annual">' +
+        (y.birthReading?.grid?.method === "yinpan"
+          ? '<div class="br-annual br-yin">'
+          : '<div class="br-annual">') +
         row("30mm 1fr", [
           "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
           prose(
@@ -644,6 +646,7 @@ export const compactStyle =
 .br-decision>.br-row:first-child>div+div{font-size:10pt;color:var(--dai)}
 .br-decision>.br-row:nth-child(2)>div:first-child,.br-income>.br-row:nth-child(2)>div:first-child{color:var(--dai)}
 .br-income>.br-row>div,.br-decision>.br-row>div{padding:2mm}
+.br-annual.br-yin .br-row>div{padding-block:1.75mm}
 .br-annual{margin-bottom:3mm}.br-annual>.br-row:first-child{background:var(--paper2)}
 .br-annual .br-row>div{padding:2.5mm 2mm}.br-annual>.br-row:nth-child(2){font-size:10.2pt}.page.fr .br-annual .br-row>div:first-child b,.page.fr .br-annual .br-row>div:first-child b *{color:#fff9e9!important}
 .br-key{gap:1mm}.br-key span{flex:1;text-align:center;padding:2mm}
