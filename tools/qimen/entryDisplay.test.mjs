@@ -139,3 +139,49 @@ for (const change of [{ startLocal: null }, { startYearUncertain: true }]) {
   A.match(periodHeading(y, y.segments[1], escape), /交运后/);
 }
 console.log("估算交运保留两步，交接前后均不当作完整年度");
+
+// 首步进气还未正式交运，保留节月名称和运段边界，不给该月应期时刻。
+for (const method of ["yinpan", "chaibu", "zhirun"]) {
+  const b = buildBaziChart({
+    year: 2021,
+    month: 10,
+    day: 13,
+    hour: 8,
+    minute: 42,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: 2029 }, method);
+  const s = y.segments[0];
+  A.ok(s.earlyEntry && s.luck.step === 1);
+  const trial = birthTimingView(b, y, s, pan, escape);
+  A.match(trial, /首运前进气试算.*只核节月，不定应期/);
+  A.match(trial, /己巳月 · 节月试算/);
+  A.doesNotMatch(trial, /岁运同向|可能事件应期|\d\d:\d\d:\d\d/);
+  A.match(periodHeading(y, s, escape), /2029-02-03 21:20:38/);
+  const adult = buildBaziChart({
+    year: 1974,
+    month: 12,
+    day: 19,
+    hour: 22,
+    minute: 55,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+  });
+  const other = getBirthQimenYears(adult, { year: 2027 }, method);
+  A.ok(
+    other.years[0].segments.some(z =>
+      /月 · 2027-/.test(
+        birthTimingView(adult, other.years[0], z, other.pan, escape)
+      )
+    )
+  );
+}
+console.log("三法首运进气保留节月不列应期，已交运保留节月时刻通过");

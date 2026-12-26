@@ -1,5 +1,5 @@
 import { bindFamilyReview } from "./familyView.mjs";
-import { sameBirthPillars } from "./sameBirthPillars.mjs";
+import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
@@ -612,13 +612,19 @@ function ask() {
   return r;
 }
 
-function explain(pan, segment) {
+function explain(pan, segment, same) {
   const result = periodGuidance(
     pan,
     segment.readings,
     !!segment.earlyEntry,
     !!segment.monthAsLuck
   );
+  if (firstEntryTrial(segment))
+    return (
+      '<div class="year-guidance"><strong>奇门分项 · 首运前进气试算</strong><p>' +
+      text(result.reason) +
+      "</p><p>进气与月柱代运的取法未定，仅核对宫位，不据此定吉凶或应期。</p></div>"
+    );
   const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
   const notes =
     pan.method === "yinpan" && result.site
@@ -631,7 +637,7 @@ function explain(pan, segment) {
           .join("") +
         "</details>"
       : "";
-  return `<div class="year-guidance"><strong>${text(result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}</div>`;
+  return `<div class="year-guidance"><strong>${text((same ? "" : "奇门分项 · ") + result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}</div>`;
 }
 function birth() {
   const fixed = val("zone") === "fixed",
@@ -708,6 +714,7 @@ function birth() {
     [local.year, local.month, local.day].join("-") +
     " " +
     [local.hour, local.minute].map(x => String(x).padStart(2, "0")).join(":");
+  const same = sameBirthPillars(b, c);
   const methodName = method === "yinpan" ? "阴盘" : qimenLabels[method];
   const differences = four.flatMap((value, i) =>
     value === c.pillars[i]
@@ -736,7 +743,7 @@ function birth() {
     " 起生时盘。" +
     (basis.chinaDst?.applied ? "已校正夏令时。" : "") +
     "</p>" +
-    (sameBirthPillars(b, c)
+    (same
       ? ""
       : '<p class="note"><b>' +
         differences.join("<br>") +
@@ -757,7 +764,7 @@ function birth() {
           z =>
             '<div class="segment">' +
             periodHeading(y, z, text) +
-            explain(pan, z) +
+            explain(pan, z, same) +
             birthTimingView(b, y, z, pan, text) +
             "</div>"
         )

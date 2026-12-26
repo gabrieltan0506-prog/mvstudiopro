@@ -1,3 +1,4 @@
+import { firstEntryTrial } from "./sameBirthPillars.mjs";
 import { cashTiming, cashTimingView } from "./cashTiming.mjs";
 import {
   relationshipTiming,
@@ -227,6 +228,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     pan
   );
   const early = !!segment.earlyEntry;
+  const trial = firstEntryTrial(segment);
   const words = list =>
     list.map(h => h.by + h.verb + h.title + "（" + h.star + "）").join("、") ||
     "未见本项直接作用";
@@ -236,7 +238,11 @@ export function birthTimingView(chart, year, segment, pan, escape) {
         .map(
           m =>
             "<li>" +
-            escape(m.pillar + "月 · " + m.start + " 至 " + m.end) +
+            escape(
+              m.pillar +
+                "月" +
+                (trial ? " · 节月试算" : " · " + m.start + " 至 " + m.end)
+            ) +
             (m.work ? "<small>" + escape(m.work) + "</small>" : "") +
             "</li>"
         )
@@ -271,12 +277,15 @@ export function birthTimingView(chart, year, segment, pan, escape) {
       "<small>盲派第 9 课有单位未变的反例，第 40 课有换工作例。王氏 W09 第 3419、3841 段分看人与事。四柱一致时才交叉核对。运年同字不重复计证，不估发生概率。</small></section>"
     : "";
   return (
-    '<details class="birth-timing"><summary>可能事件应期 · ' +
-    (work
-      ? "工作与岗位 · " + work.verdict
-      : overlap.length
-        ? "岁运同向"
-        : "岁运分看") +
+    '<details class="birth-timing"><summary>' +
+    (trial
+      ? "首运前进气试算 · 只核节月，不定应期"
+      : "可能事件应期 · " +
+        (work
+          ? "工作与岗位 · " + work.verdict
+          : overlap.length
+            ? "八字内部岁运同向"
+            : "岁运分看")) +
     "</summary><p><b>" +
     (segment.monthAsLuck
       ? "月柱代运"

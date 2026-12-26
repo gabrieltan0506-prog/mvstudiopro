@@ -507,7 +507,11 @@ export function bindMonthReview(
       );
     showBasis(chosen, levels, expanded);
     for (const [label, names] of monthEvidenceGroups(chosen))
-      put(report, "small", label + " · " + names.join("、"));
+      put(
+        report,
+        "small",
+        "八字内部对照 · " + label + " · " + names.join("、")
+      );
     if (rows.some(r => !r.reason && String(r.year) !== year.value))
       put(report, "p", "所列流年合计 · " + stats(rows, results));
     put(
@@ -595,8 +599,11 @@ export function bindMonthReview(
             polarity(p.level)
         );
       const e = monthEvidence(p.layers);
-      put(detail, "p", e.source + "，" + e.state + "。").className =
-        "month-source";
+      put(
+        detail,
+        "p",
+        "八字内部对照 · " + e.source + "，" + e.state + "。"
+      ).className = "month-source";
       for (const layer of p.layers) {
         put(
           detail,

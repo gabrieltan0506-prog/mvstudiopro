@@ -134,7 +134,7 @@ export function bindCashReview(root, b, pan, years, show) {
     put(
       list,
       "p",
-      "逐笔对照流日财项，共" +
+      "逐笔对照八字流日财项，共" +
         entries.size +
         "笔。" +
         [...counts]
@@ -292,7 +292,11 @@ export function bindCashReview(root, b, pan, years, show) {
           put(result, "p", l.constraint).className = "cash-constraint";
       }
       if (actual !== "unknown")
-        put(result, "p", compareOutcome(daily, actual)).className = "act";
+        put(
+          result,
+          "p",
+          "八字单项 · " + compareOutcome(daily, actual)
+        ).className = "act";
       const support = layers.filter(l => l.capacity.length);
       if (support.length) {
         const detail = put(result, "details", "");
