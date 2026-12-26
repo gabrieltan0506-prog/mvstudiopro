@@ -1,3 +1,4 @@
+import { compareRoles } from "./turnComparison.mjs";
 import { rolePositions } from "./rolePosition.mjs";
 import A from "node:assert/strict";
 import { chart, manualChart, ring, relation } from "./chart.mjs";
@@ -44,6 +45,22 @@ for (const t of times) {
       A.deepEqual([...whole].sort(), expected.sort());
       A.ok(whole.every(x => issues.includes(x)));
 
+      const comparisons = compareRoles(trials[0].board, b);
+      A.equal(comparisons.length, b.day === b.hour ? 1 : 2);
+      for (const [i, row] of comparisons.entries()) {
+        const cell = b.cells[i ? b.hour : b.day];
+        A.ok(row.symbols.includes("暗干" + rim.get(cell.from)));
+        A.ok(
+          row.symbols.includes("主格" + cell.sky[0] + "加" + cell.ground[0])
+        );
+        A.equal(row.symbols.includes("天寄"), cell.sky.length > 1);
+        A.equal(row.symbols.includes("地寄"), cell.ground.length > 1);
+        A.equal(
+          row.symbols.includes("双寄"),
+          cell.sky.length * cell.ground.length === 4
+        );
+        A.ok(row.to.includes(cell.labels.join("、") || "无四害"));
+      }
       const move = n => ring[(ring.indexOf(n) + 8 + delta) % 8];
       for (const [i, x] of rolePositions(b).entries()) {
         const orig = rolePositions(c)[i];

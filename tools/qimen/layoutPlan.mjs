@@ -1,3 +1,4 @@
+import { turnComparison } from "./turnComparison.mjs";
 import { restRestriction } from "./doorDirections.mjs";
 import { wonderControl } from "./combinations.mjs";
 import { appendPressure } from "./pressureReview.mjs";
@@ -454,6 +455,7 @@ function showPairs(panel, time, places, origin) {
           detail.append(
             roleTable(automatic, r.c, b, v.delta ? describe(v) : "")
           );
+          if (v.delta) detail.append(turnComparison(r.trials[0].board, b));
           if (v.westPair) {
             const { open, rest, weak, geng } = v.westPair;
             add(detail, "br", "");

@@ -79,6 +79,12 @@ const { pathToFileURL } = require("node:url");
           /日干 · 用神.*正南开门.*时干 · 事情.*正西生门.*乙加戊.*暗干辛.*无四害.*木入金乡.*日宫克时宫.*火生土、土生金.*西南休门.*戊加壬.*青龙入天牢.*寄干戊加丙.*花费较大.*坤土克休门水，休门受制，力量难以发挥，不取.*西南不在所选方位.*两宫相克/s
         );
         await p.click('#electLayout [data-delta="1"]');
+        const compare = root + " .turn-compare";
+        await p.click(compare + " summary");
+        A.match(
+          await text(compare),
+          /日干.*主格壬加庚（太白擒蛇）.*天寄丙加庚（荧入太白）.*暗干戊.*正南离九.*西南坤二.*悖格.*时干.*主格乙加戊.*正西兑七.*西北乾六.*木入金乡/s
+        );
         A.match(await text(root), /西北生门.*木入金乡.*转后星伏吟/s);
       }
       if (ju === 7)

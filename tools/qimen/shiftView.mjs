@@ -1,3 +1,4 @@
+import { turnComparison } from "./turnComparison.mjs";
 import { noSiteChoice } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
 import { replayBoard } from "./manualView.mjs";
@@ -267,6 +268,7 @@ export function bindShift($, escape) {
         <details class="before"><summary>对照${current.manual ? "自选局" : "原盘"}　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
         <h4>试转盘　·　${dest.direction}${dest.door}门　<small>暗干随转，空亡与马星留在原方</small></h4>
         ${boardGrid(board, board[review.focus], true)}`;
+      detail.append(turnComparison(original, board));
       detail.append(placement(original, board));
     };
     choices.forEach((b, i) => {

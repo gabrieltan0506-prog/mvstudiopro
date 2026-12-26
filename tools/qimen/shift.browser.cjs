@@ -126,6 +126,11 @@ const { pathToFileURL } = require("node:url");
       const cell = "#shiftResult h4 + .elec-board .is-target";
       A.equal(await p.$eval(cell, e => e.dataset.n), "6");
       A.match(await txt(cell), /本人·事情/);
+      await p.click("#shiftResult .turn-compare summary");
+      A.match(
+        await txt("#shiftResult .turn-compare"),
+        /日时同宫.*休门.*转前.*正东震三.*转后.*西北乾六/s
+      );
       const item = "#shiftResult .shift-place textarea";
       A.equal((await p.$$(item)).length, 1);
       A.match(await txt('.shift-place [data-source="马5"]'), /谁常用.*M-V21/s);

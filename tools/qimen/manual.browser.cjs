@@ -237,6 +237,11 @@ const { pathToFileURL } = require("node:url");
         await text("#pairDetail .role-positions"),
         /原局 2.*自选 8乾六宫 · 生门.*逆1宫兑七宫 · 生门/s
       );
+      await page.click("#pairDetail .turn-compare summary");
+      A.match(
+        await text("#pairDetail .turn-compare"),
+        /日时同宫.*主格戊加丙.*西北乾六.*丙入墓.*正西兑七.*无四害/s
+      );
       A.equal((await page.$$("#pairDetail [data-role-palace]")).length, 1);
       A.equal(await page.$eval("#time", e => e.value), "2026-12-28T12:55");
       A.ok(
