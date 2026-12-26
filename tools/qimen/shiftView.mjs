@@ -1,3 +1,4 @@
+import { afterOpposite } from "./opposite.mjs";
 import { transferSchedule, transferRefs } from "./periodEnvironment.mjs";
 import { turnComparison } from "./turnComparison.mjs";
 import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
@@ -6,7 +7,8 @@ import { replayBoard } from "./manualView.mjs";
 import { siteNotes } from "./siteNotes.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { boardGrid } from "./electionView.mjs";
-import { showSiteLayout } from "./siteLayoutView.mjs";
+import { sitePlanView } from "./layoutMonth.mjs";
+import { showSiteLayout, noteFor } from "./siteLayoutView.mjs";
 import { shiftReview } from "./shift.mjs";
 
 const place = (board, n) =>
@@ -117,7 +119,45 @@ export function bindShift($, escape) {
     run = $("#shiftRun"),
     out = $("#shiftResult"),
     note = $("#shiftNote");
-  let current, originalTimeBoard;
+  let current, originalTimeBoard, plan;
+  function reviewPlan(selection) {
+    if (!current || root.hidden || !root.open) return;
+    plan = selection;
+    site.checked = false;
+    refresh();
+  }
+  function planned() {
+    focus.parentNode.hidden = true;
+    good.parentNode.hidden = true;
+    run.hidden = true;
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "退出整月预选，恢复原用神复核";
+    cancel.onclick = () => {
+      if (layout.contains(cancel)) switchBoard();
+    };
+    layout.hidden = false;
+    layout.append(cancel);
+    try {
+      const { board, page } = sitePlanView(current, plan);
+      note.textContent =
+        "整月预选 · " +
+        current.time.replace("T", " ") +
+        "　" +
+        steps(plan.entry.delta) +
+        "。请核对现场时间和可摆放位置。";
+      layout.append(page);
+      if (!site.checked) return;
+      const notes = document.createElement("div");
+      notes.className = "shift-place";
+      for (const n of new Set([board.day, board.hour]))
+        notes.append(noteFor(board.cells[n]));
+      layout.append(notes);
+    } catch (e) {
+      note.textContent = e.message;
+      site.checked = false;
+    }
+  }
   function refresh() {
     out.replaceChildren();
     good.checked = false;
@@ -126,12 +166,13 @@ export function bindShift($, escape) {
     note.textContent = "";
     const showLayout = showSiteLayout(
       layout,
-      site.checked ? current : null,
+      site.checked && !plan ? current : null,
       steps
     );
     good.parentNode.hidden = showLayout;
     run.hidden = showLayout;
     if (!current) return;
+    if (plan) return planned();
     const c = current;
     const day = c.locate(c.pillars[2][0]),
       hour = c.locate(c.pillars[3][0]);
@@ -184,6 +225,7 @@ export function bindShift($, escape) {
     good.disabled = !check.awaitingReview;
   }
   function switchBoard() {
+    plan = null;
     const original = originalTimeBoard;
     current = null;
     preview.replaceChildren();
@@ -270,17 +312,21 @@ export function bindShift($, escape) {
         <h4>试转盘　·　${dest.direction}${dest.door}门　<small>暗干随转，空亡与马星留在原方</small></h4>
         ${boardGrid(board, board[review.focus], true)}`;
       detail.append(turnComparison(original, board));
-      detail.append(placement(original, board));
+      afterOpposite(detail, board.opposite, () => placement(original, board));
     };
     choices.forEach((b, i) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = steps(b.delta) + " · " + place(b, b[review.focus]);
+      button.textContent =
+        steps(b.delta) +
+        " · " +
+        place(b, b[review.focus]) +
+        (b.opposite.pending ? " · 先解对宫" : "");
       button.onclick = () => show(b, i);
       list.append(button);
     });
     out.append(list, detail);
     show(choices[0], 0);
   };
-  return reset;
+  return { reset, reviewPlan };
 }

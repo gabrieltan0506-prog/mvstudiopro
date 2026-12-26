@@ -56,13 +56,14 @@ export function layoutHits(rows) {
         ? "仅一宫命中"
         : v.otherLimits.length || roles.some(r => r.control)
           ? "另有限制"
-          : v.clear
+          : v.clear && !v.opposite.pending
             ? "无四害待审"
             : "四害待解";
       hits.push({
         ju: c.ju,
         delta: v.delta,
         state,
+        opposite: v.opposite,
         roles,
         limits: v.otherLimits,
       });

@@ -1,3 +1,4 @@
+import { oppositeReview } from "./opposite.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { allowedDirections, restRestriction } from "./doorDirections.mjs";
 import { doorPressure } from "../../shared/bazi/yinMarks.ts";
@@ -73,6 +74,7 @@ function project(c, source, delta, focus) {
     day,
     hour,
     affected,
+    opposite: oppositeReview({ cells }, affected),
     clear,
     supports,
     inRange,
@@ -194,6 +196,7 @@ export function layoutOptions(c, { places, withLife }) {
         ? "生门临" + second.god + "，通常不取。现场另作取舍时，请记录依据。"
         : "";
     options.push({
+      opposite: oppositeReview(board, second ? [rest.n, second.n] : [rest.n]),
       delta,
       rest,
       second,
@@ -329,6 +332,7 @@ export function pairedTrials(c, places = []) {
     return {
       delta,
       issues,
+      opposite: v.opposite,
       otherLimits: supports ? otherLimits : ["两宫相克", ...otherLimits],
       whole,
       board: {

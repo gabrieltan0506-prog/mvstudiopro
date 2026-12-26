@@ -1,3 +1,4 @@
+import { oppositeReview } from "./opposite.mjs";
 import { bindLayoutMonth } from "./layoutMonth.mjs";
 import {
   layoutHits,
@@ -74,7 +75,8 @@ export function bindPlan($, pick) {
   const resetMonth = bindLayoutMonth(
     $,
     () => !!base && !root.hidden && !$("#shift").hidden && $("#manual").open,
-    placesChosen
+    placesChosen,
+    pick
   );
   $("#pairRun").onclick = () => {
     clear();
@@ -114,6 +116,7 @@ export function bindPlan($, pick) {
           turnLabel(o.delta),
           o.rest.direction + "休门",
           o.second ? o.second.direction + "生门" : "",
+          o.opposite.pending ? "先解对宫" : "",
           o.caution ? "通常不取" : "",
         ]
           .filter(Boolean)
@@ -125,7 +128,8 @@ export function bindPlan($, pick) {
               .querySelector('[data-slot="' + o.second.n + '"]')
               .classList.add("site-life");
           const note = document.createElement("p");
-          note.textContent = button.textContent + "。" + o.caution;
+          note.textContent =
+            button.textContent + "。" + o.caution + o.opposite.text;
           const descriptions = [o.rest, o.second].filter(Boolean).map(cell => {
             const p = document.createElement("p");
             p.textContent = describeLayout(cell);
@@ -167,7 +171,11 @@ function nine(time, places, origin) {
     )
       throw Error("原局与当前时间不符，请重新选时。");
     const trials = pairedTrials(c, places);
-    return { c, trials, options: trials.filter(v => !v.issues.length) };
+    return {
+      c,
+      trials,
+      options: trials.filter(v => !v.issues.length && !v.opposite.pending),
+    };
   });
 }
 // 同一盘可能有多项限制。只归到首个未过条件，详情保留所有原因。
@@ -176,7 +184,7 @@ const steps = [
   ["日时宫无四害", v => v.clear],
   ["同宫、相生或比合", v => v.supports],
   ["无伏反吟及五不遇时", v => !v.whole.length],
-  ["门向与其他禁项", v => !v.issues.length],
+  ["门向与其他禁项", v => !v.issues.length && !v.opposite.pending],
 ];
 function breakdown(rows) {
   const buckets = steps.map(() => []);
@@ -312,6 +320,7 @@ function addHits(parent, hits, choose) {
               .filter(Boolean)
               .join(" ")
           ),
+          h.opposite.text,
           ...h.limits,
         ].join(" · ")
       );
@@ -460,7 +469,9 @@ function showPairs(panel, time, places, origin) {
       "原位相克待核 " +
       rows.filter(r => r.trials[0].originReview).length +
       " 个。原位 " +
-      rows.filter(r => !r.trials[0].issues.length).length +
+      rows.filter(
+        r => !r.trials[0].issues.length && !r.trials[0].opposite.pending
+      ).length +
       " 个、转后 " +
       rows.flatMap(r => r.options).filter(v => v.delta).length +
       " 个通过双宫复核。格局与用途另审，景门须结合事项。"
@@ -517,7 +528,13 @@ function showPairs(panel, time, places, origin) {
 
       const controls = tabs(
         [...r.trials].sort((a, b) => clockwise(a.delta) - clockwise(b.delta)),
-        v => describe(v) + (v.issues.length ? "" : " · 待审"),
+        v =>
+          describe(v) +
+          (v.issues.length
+            ? ""
+            : v.opposite.pending
+              ? " · 先解对宫"
+              : " · 待审"),
         v => {
           panel.querySelector(".pair-detail")?.remove();
           const detail = add(panel, "div", "");
@@ -553,6 +570,7 @@ function showPairs(panel, time, places, origin) {
                 ? "开休备选 · 两宫比合，财星均不强，不列求财上选"
                 : "开休另核 · 两宫比合"
             );
+            add(detail, "p", oppositeReview(b, [open.n, rest.n]).text);
             for (const cell of [open, rest])
               add(detail, "p", describeLayout(cell));
             add(
@@ -578,8 +596,10 @@ function showPairs(panel, time, places, origin) {
           }
           pair(detail, b);
           add(detail, "p", v.pairText);
+          add(detail, "p", v.opposite.text);
           if (v.bridge) {
             const { cell, fits } = v.bridge;
+            add(detail, "p", oppositeReview(b, [cell.n]).text);
             add(
               detail,
               "p",
@@ -634,7 +654,9 @@ function showPairs(panel, time, places, origin) {
               ? (v.originReview
                   ? "原位两宫相克，未计入双宫通过数 · "
                   : "复核 · ") + v.issues.join("；")
-              : "位置与禁项已核，须另审格局。"
+              : v.opposite.pending
+                ? "对宫尚待处理，先不布局。"
+                : "位置与禁项已核，须另审格局。"
           );
         }
       );

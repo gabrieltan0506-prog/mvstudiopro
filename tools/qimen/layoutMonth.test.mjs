@@ -1,5 +1,5 @@
 import A from "node:assert/strict";
-import { monthTrials } from "./layoutMonth.mjs";
+import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 import { chart } from "./chart.mjs";
 import { clockwise } from "./shift.mjs";
 
@@ -26,7 +26,7 @@ A.deepEqual(
       "14:55",
       3,
       delta,
-      "无四害待审",
+      delta === 4 ? "无四害待审" : "四害待解",
       "青龙转光",
     ]),
     ...[0, 7].map(delta => [
@@ -56,10 +56,21 @@ for (const month of ["2028-02", "2027-06", "2026-12"]) {
         A.deepEqual(c.pillars, h.pillars);
       }
       A.equal(
-        h.roles.some(r => r.harms.length),
+        h.roles.some(r => r.harms.length) || h.opposite.pending,
         h.state === "四害待解"
       );
     }
 }
 A.throws(() => monthTrials("2027-13", places).next(), /有效月份/);
 A.throws(() => monthTrials("2027-01", [5]).next(), /方位/);
+
+A.match(all[0].opposite.text, /正东.*空亡只标不解/);
+A.match(all[1].opposite.text, /东南.*壬击刑/);
+A.match(all[2].opposite.text, /东南.*癸击刑/);
+A.match(all[3].opposite.text, /正东.*无四害/);
+A.equal(verifySiteTime(all[0], places, "13:08").day, 7);
+A.equal(verifySiteTime(all[3], places, "12:54").hour, 7);
+for (const t of ["10:54", "12:55", "", "13:22"])
+  A.throws(() => verifySiteTime(all[3], places, t));
+A.throws(() => verifySiteTime(all[1], places, "13:00"));
+A.throws(() => verifySiteTime(all[3], [6], "12:00"));

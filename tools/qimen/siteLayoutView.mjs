@@ -1,3 +1,4 @@
+import { afterOpposite } from "./opposite.mjs";
 import { siteLayouts, noSiteChoice } from "./shift.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -31,7 +32,7 @@ export function describeLayout(cell) {
 }
 
 // 用户口授的现场举例。原盘符号不变，例子不自动填入本次记录。
-function noteFor(cell) {
+export function noteFor(cell) {
   const examples = [];
   if (["腾蛇", "螣蛇", "騰蛇"].includes(cell.god))
     examples.push("有用玉如意取象化腾蛇的做法。");
@@ -105,11 +106,13 @@ export function showSiteLayout(root, c, steps) {
         detail
           .querySelector(`[data-slot="${second.n}"]`)
           .classList.add("site-life");
-      const notes = document.createElement("div");
-      notes.className = "shift-place";
-      notes.append(noteFor(rest));
-      if (second) notes.append(noteFor(second));
-      detail.append(notes);
+      afterOpposite(detail, options[i].opposite, () => {
+        const notes = document.createElement("div");
+        notes.className = "shift-place";
+        notes.append(noteFor(rest));
+        if (second) notes.append(noteFor(second));
+        return notes;
+      });
     };
     options.forEach(({ delta, rest, second }, i) => {
       const b = document.createElement("button");

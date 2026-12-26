@@ -34,21 +34,24 @@ export function replayBoard(c, label, text) {
   </div>`;
 }
 
-export function bindManual($, text) {
+export function bindManual($, text, reviewPlan) {
   const root = $("#manual"),
     ju = $("#manualJu"),
     use = $("#useManual"),
     status = $("#manualBasis"),
     out = $("#manualResult");
   let original;
-  const resetPlan = bindPlan($, (time, n) => {
+  const resetPlan = bindPlan($, (time, n, plan) => {
     if (!root.open || original?.method !== "yinpan") return;
     $("#time").value = time;
     $("#time").dispatchEvent(new Event("input", { bubbles: true }));
     if (original?.time !== time || original.method !== "yinpan") return;
     ju.value = String(n);
     render();
-    if (!use.hidden) use.click();
+    if (!use.hidden) {
+      use.click();
+      if (plan) reviewPlan(plan);
+    }
   });
   for (let n = 1; n <= 9; n++) ju.add(new Option(n + " 局", String(n)));
   function clear() {

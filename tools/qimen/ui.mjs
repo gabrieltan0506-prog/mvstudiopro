@@ -918,8 +918,8 @@ function birth() {
   bindCashReview(main, b, pan, years, focusCell);
   return r;
 }
-const resetShift = bindShift($, text);
-const resetManual = bindManual($, text);
+const { reset: resetShift, reviewPlan } = bindShift($, text);
+const resetManual = bindManual($, text, reviewPlan);
 for (const name of ["shift", "election"]) {
   const el = $("#" + name);
   el.addEventListener("toggle", () => {

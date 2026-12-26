@@ -1,3 +1,4 @@
+import { oppositeReview } from "./opposite.mjs";
 import { electionMonth } from "./election.mjs";
 import { manualChart } from "./chart.mjs";
 import { pairedTrials, clockwise, turnLabel } from "./shift.mjs";
@@ -42,8 +43,46 @@ function caption(entry) {
     ),
   ].join("　");
 }
-function sheet(entry, places) {
-  const c = manualChart(entry.time, entry.ju),
+// 到场分钟必须在选中的半开区间内，并重新核对日时两宫。
+export function verifySiteTime(entry, places, clock) {
+  const time = entry.time.slice(0, 11) + clock;
+  if (
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock) ||
+    time < entry.time ||
+    clock >= entry.endExclusive
+  )
+    throw Error("请填入所选时段内的北京时间，不含结束时刻。");
+  const c = manualChart(time, entry.ju);
+  return siteMatch(c, entry, places);
+}
+function siteMatch(c, entry, places) {
+  if (
+    !c?.manual ||
+    c.method !== "yinpan" ||
+    c.ju !== entry.ju ||
+    c.time < entry.time ||
+    c.time >= entry.time.slice(0, 11) + entry.endExclusive ||
+    c.dun !== entry.dun ||
+    c.pillars.join("") !== entry.pillars.join("") ||
+    entry.state !== "无四害待审"
+  )
+    throw Error("所选时间或局数已变，请重新筛选。");
+  const trials = pairedTrials(c, places);
+  const hit = layoutHits([{ c, trials }]).find(h => h.delta === entry.delta);
+  if (
+    hit?.state !== "无四害待审" ||
+    hit.opposite.pending ||
+    JSON.stringify(hit.roles) !== JSON.stringify(entry.roles)
+  )
+    throw Error("取用宫或格局已变，请重新筛选。");
+  return trials.find(t => t.delta === entry.delta).board;
+}
+export function sitePlanView(c, { entry, places }) {
+  const board = siteMatch(c, entry, places);
+  return { board, page: sheet(entry, places, c) };
+}
+function sheet(entry, places, actual) {
+  const c = actual ?? manualChart(entry.time, entry.ju),
     trials = pairedTrials(c, places);
   const hit = layoutHits([{ c, trials }]).find(h => h.delta === entry.delta);
   if (
@@ -85,13 +124,16 @@ function sheet(entry, places) {
       ].join(" · ");
       half.append(line);
     }
+    const opposite = document.createElement("p");
+    opposite.textContent = oppositeReview(b).text;
+    half.append(opposite);
     pair.append(half);
   }
   article.append(pair);
   return article;
 }
 
-export function bindLayoutMonth($, active, chosen) {
+export function bindLayoutMonth($, active, chosen, pick) {
   const run = $("#layoutMonthRun"),
     result = $("#layoutMonthResult"),
     month = $("#layoutMonth"),
@@ -179,13 +221,45 @@ export function bindLayoutMonth($, active, chosen) {
           label.append(check, " 选印");
           row.append(label);
         }
-        summary.textContent = entry.state + "　" + caption(entry);
+        summary.textContent =
+          entry.state + "　" + caption(entry) + "　" + entry.opposite.text;
         details.append(summary);
         details.ontoggle = () => {
           if (!valid() || !details.open || details.childElementCount > 1)
             return;
           try {
             details.append(sheet(entry, places));
+            if (entry.state !== "无四害待审") return;
+            const label = document.createElement("label"),
+              clock = document.createElement("input"),
+              apply = document.createElement("button"),
+              message = document.createElement("p");
+            label.textContent = "现场北京时间 ";
+            clock.type = "time";
+            clock.value = entry.time.slice(11);
+            clock.min = clock.value;
+            clock.oninput = event => {
+              event.stopPropagation();
+              message.textContent = "";
+            };
+            label.append(clock);
+            apply.type = "button";
+            apply.textContent = "更新问时与局数，到现场复核";
+            apply.className = "layout-use";
+            message.setAttribute("role", "alert");
+            apply.onclick = () => {
+              if (!valid() || !details.open || !result.contains(apply)) return;
+              try {
+                verifySiteTime(entry, places, clock.value);
+                pick(entry.time.slice(0, 11) + clock.value, entry.ju, {
+                  entry,
+                  places,
+                });
+              } catch (e) {
+                message.textContent = e.message;
+              }
+            };
+            details.append(label, apply, message);
           } catch (e) {
             details.append(e.message);
           }
