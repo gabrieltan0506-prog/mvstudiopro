@@ -62,6 +62,8 @@ const A = require("node:assert/strict"),
       A.equal((await p.$$(page + " .pair-face [data-slot]")).length, 9);
       A.match(await text(page + " .pair-name"), /星奇朱雀|青龙转光|青龙回首/);
       await button("选印吉格");
+      await filter(4, "short");
+      A.match(await text(panel), /打印单宫九宫盘 · 6 盘/);
       await filter(4, "single");
       await button("打印单宫九宫盘");
       await filter(4, "old");
@@ -125,7 +127,7 @@ const A = require("node:assert/strict"),
         await p.evaluate(() =>
           window.parts.map(s => (s.match(/<article/g) || []).length)
         ),
-        [48, 424, 18, 3]
+        [48, 84, 18, 3]
       );
       if (width === 1280 && process.argv[3]) {
         await p.evaluate(() => {

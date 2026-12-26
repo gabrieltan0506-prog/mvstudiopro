@@ -4,7 +4,8 @@ import { meanings } from "./layoutMeanings.mjs";
 import {
   auditTrial,
   gateMatch,
-  roleMatch,
+  singleMatch,
+  shortMatch,
   baseNames,
   extraNames,
   traditionalUses,
@@ -69,7 +70,7 @@ export function auditPage(r, places, printOnly = false) {
         ? r.status + "　／　" + countLabel(r)
         : r.compareOnly
           ? "单盘对照"
-          : r.fits && r.roles.some(roleMatch)
+          : singleMatch(r)
             ? "单宫对照"
             : "仅作对照")
   );
@@ -283,7 +284,8 @@ export function showAudit(root, all, places, offerSite) {
   const scope = filter("范围", [
     ["", "全部命中"],
     ["ready", "吉格临休生开 · 含四害"],
-    ["single", "仅一宫吉格临三吉门"],
+    ["short", "双吉门精简 · 日宫成格且门向合，无另限"],
+    ["single", "双吉门 · 仅一宫成格，排除壬加丙、丙加壬"],
     ["old", "旧选未入主表"],
     ["starOnly", "仅凭九星入列"],
     ["both", "方位内日时齐备"],
@@ -377,8 +379,10 @@ export function showAudit(root, all, places, offerSite) {
     );
     list = rows.filter(r => {
       switch (scope.value) {
+        case "short":
+          return shortMatch(r);
         case "single":
-          return r.fits && r.roles.some(roleMatch) && !eligible(r);
+          return singleMatch(r);
         case "old":
           return legacy(r) && !eligible(r);
         case "starOnly":
@@ -460,10 +464,10 @@ export function showAudit(root, all, places, offerSite) {
         display();
       }
     };
-    const special = ["single", "old"].includes(scope.value);
+    const special = ["short", "single", "old"].includes(scope.value);
     batch.disabled = special ? !list.length : !list.some(eligible);
     batch.textContent = special
-      ? (scope.value === "single" ? "打印单宫九宫盘" : "打印旧选对照") +
+      ? (scope.value === "old" ? "打印旧选对照" : "打印单宫九宫盘") +
         " · " +
         list.length +
         " 盘"
@@ -491,7 +495,7 @@ export function showAudit(root, all, places, offerSite) {
   }
   print.onclick = () => output(list.slice(index, index + 1));
   batch.onclick = () =>
-    ["single", "old"].includes(scope.value)
+    ["short", "single", "old"].includes(scope.value)
       ? output(list)
       : output(list.filter(eligible));
   panel.ontoggle = () => {

@@ -114,6 +114,20 @@ export const roleMatch = x =>
   x.names.includes(pairUses[x.pair]?.[0]);
 export const gateMatch = r =>
   !r.compareOnly && r.fits && r.roles.length > 0 && r.roles.every(roleMatch);
+// 单宫对照只放宽成格宫数，日时均须吉门。壬丙双向排除，四害另标。
+export const singleMatch = r =>
+  !r.compareOnly &&
+  r.fits &&
+  r.roles.length === 2 &&
+  r.roles.every(
+    x => ["休", "生", "开"].includes(x.door) && !["壬丙", "丙壬"].includes(x.pair)
+  ) &&
+  r.roles.filter(roleMatch).length === 1;
+export const shortMatch = r =>
+  singleMatch(r) &&
+  roleMatch(r.roles[0]) &&
+  r.roles.every(electionDirection) &&
+  !r.limits.length;
 export function auditTrial(
   c,
   t,

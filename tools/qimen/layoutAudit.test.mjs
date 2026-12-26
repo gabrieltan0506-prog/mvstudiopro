@@ -3,6 +3,8 @@ import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 import {
   auditTrial,
   gateMatch,
+  singleMatch,
+  shortMatch,
   roleMatch,
   baseNames,
   extraNames,
@@ -120,6 +122,17 @@ A.equal(
   all.filter(x => x.fits && x.roles.some(roleMatch) && !gateMatch(x)).length,
   424
 );
+const singles = all.filter(singleMatch);
+A.equal(singles.length, 84);
+A.equal(singles.filter(x => roleMatch(x.roles[0])).length, 44);
+A.equal(all.filter(shortMatch).length, 6);
+for (const x of singles) {
+  A.ok(x.roles.every(v => ["休", "生", "开"].includes(v.door)));
+  for (const pair of ["壬丙", "丙壬"]) {
+    const roles = x.roles.map(v => (roleMatch(v) ? v : { ...v, pair }));
+    A.ok(!singleMatch({ ...x, roles }));
+  }
+}
 A.equal(selected.filter(x => x.names.length >= 3).length, 15);
 for (const x of selected) {
   A.ok(x.roles.every(v => v.names.length && "休生开".includes(v.door)));
@@ -135,7 +148,7 @@ for (const r of [
 ])
   A.throws(() => verifySiteTime(r, places, r.time.slice(11)));
 console.log(
-  "三吉门配吉格48盘，含本宫四害21盘，单宫424盘另列，逐盘到场复核通过"
+  "三吉门配吉格48盘，含本宫四害21盘，双吉门单宫84盘，精简6盘，逐盘到场复核通过"
 );
 
 import { pairUses, mainPair } from "./layoutPairs.mjs";
