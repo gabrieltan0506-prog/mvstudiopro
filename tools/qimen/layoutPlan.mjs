@@ -682,7 +682,7 @@ function showPairs(panel, time, places, origin) {
                 1
               ).rows[0].periods.find(x => x.start === time.slice(11, 16));
               if (period) entry.endExclusive = period.endExclusive;
-              printSheets([auditPage(entry, places)], "自选局-单盘对照");
+              printSheets([auditPage(entry, places, true)], "自选局-单盘对照");
             } catch (e) {
               print.textContent = e.message;
             }

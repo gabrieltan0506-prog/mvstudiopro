@@ -3,6 +3,7 @@ import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 import {
   auditTrial,
   gateMatch,
+  roleMatch,
   baseNames,
   extraNames,
   traditionalUses,
@@ -17,7 +18,7 @@ const basic = [...monthTrials("2027-01", places, x => all.push(x))].flatMap(
   d => d.hits
 );
 A.equal(basic.length, 12);
-A.equal(new Set([...baseNames, ...extraNames]).size, 15);
+A.equal(new Set([...baseNames, ...extraNames]).size, 18);
 A.equal(Object.keys(traditionalUses).length, 9);
 for (const [name, count] of [
   ["玉女守门", 42],
@@ -39,7 +40,11 @@ A.deepEqual(
   ["戊击刑", "壬击刑"]
 );
 A.ok(ready.some(x => x.roles.some(y => y.reason && y.door === "景")));
-A.ok(ready.some(x => x.roles.some(y => !y.reason && y.names.length >= 4)));
+A.deepEqual(
+  ready.find(x => x.time === "2027-01-08T12:55" && x.ju === 3 && x.delta === 4)
+    .names,
+  ["青龙转光", "三奇贵人升殿", "三奇之灵（吉道清灵）"]
+);
 A.equal(starReason({ star: "辅", door: "休" }), "");
 A.equal(starReason({ star: "任", door: "生" }), "");
 A.ok(starReason({ star: "柱", door: "生" }));
@@ -84,8 +89,7 @@ console.log("一月原局与自选局分列，33盘，五行通关及受限旁�
 
 A.equal(ready.filter(x => x.names.length === 2).length, 9);
 A.equal(ready.filter(x => x.names.length >= 3).length, 6);
-A.equal(ready.filter(x => x.total === 2).length, 15);
-A.equal(ready.filter(x => x.total >= 3).length, 12);
+
 A.deepEqual(
   extraNames.filter(n => traditionalUses[n]),
   ["天遁", "人遁"]
@@ -110,10 +114,13 @@ for (const values of Object.values(meanings)) {
 }
 
 const selected = all.filter(gateMatch);
-A.equal(selected.length, 167);
-A.equal(selected.filter(x => x.roles.some(v => v.marks.length)).length, 76);
-A.equal(all.filter(x => x.fits && x.names.length && !gateMatch(x)).length, 845);
-A.equal(selected.filter(x => x.names.length >= 3).length, 49);
+A.equal(selected.length, 48);
+A.equal(selected.filter(x => x.roles.some(v => v.marks.length)).length, 21);
+A.equal(
+  all.filter(x => x.fits && x.roles.some(roleMatch) && !gateMatch(x)).length,
+  424
+);
+A.equal(selected.filter(x => x.names.length >= 3).length, 15);
 for (const x of selected) {
   A.ok(x.roles.every(v => v.names.length && "休生开".includes(v.door)));
   A.equal(verifySiteTime(x, places, x.time.slice(11)).day, x.roles[0].n);
@@ -128,5 +135,34 @@ for (const r of [
 ])
   A.throws(() => verifySiteTime(r, places, r.time.slice(11)));
 console.log(
-  "三吉门配吉格167盘，含本宫四害76盘，单宫845盘另列，逐盘到场复核通过"
+  "三吉门配吉格48盘，含本宫四害21盘，单宫424盘另列，逐盘到场复核通过"
 );
+
+import { pairUses, mainPair } from "./layoutPairs.mjs";
+A.deepEqual(Object.keys(pairUses), [
+  "丁戊",
+  "戊丁",
+  "丙戊",
+  "戊丙",
+  "乙丙",
+  "丙乙",
+  "乙丁",
+  "丁乙",
+  "丙丁",
+]);
+for (const pair of ["壬戊", "壬乙", "丙辛", "辛丁", "丁壬", "己乙"]) {
+  for (const door of "休生开")
+    A.equal(
+      mainPair({ door, sky: pair[0] + "丁", ground: pair[1] + "戊" }),
+      undefined
+    );
+}
+A.ok(
+  all.every(r =>
+    [...r.names, ...r.other.flatMap(x => x.names)].every(
+      n => !["重诈", "三奇得使"].includes(n)
+    )
+  )
+);
+A.equal(new Set(selected.map(r => r.time)).size, 9);
+A.ok(selected.every(r => r.roles.length === 1));

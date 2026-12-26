@@ -1,3 +1,4 @@
+import { mainPair } from "./layoutPairs.mjs";
 import { names } from "./patternBook.mjs";
 import { adversePair, wonderControl } from "./combinations.mjs";
 
@@ -52,9 +53,12 @@ export function layoutHits(rows) {
       });
       if (!roles.some(r => r.patterns.length)) continue;
       const full = roles.every(r => r.patterns.length);
+      const validPair = [...new Set([b.day, b.hour])].every(n =>
+        mainPair(b.cells[n])
+      );
       const state = !full
         ? "仅一宫命中"
-        : v.otherLimits.length || roles.some(r => r.control)
+        : !validPair || v.otherLimits.length || roles.some(r => r.control)
           ? "另有限制"
           : v.clear && !v.opposite.pending
             ? "无四害待审"

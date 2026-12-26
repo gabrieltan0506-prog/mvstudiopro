@@ -59,13 +59,15 @@ const A = require("node:assert/strict"),
           window.parts.push(document.querySelector("#print-scroll").innerHTML);
         };
       });
+      A.equal((await p.$$(page + " .pair-face [data-slot]")).length, 9);
+      A.match(await text(page + " .pair-name"), /星奇朱雀|青龙转光|青龙回首/);
       await button("选印吉格");
       await filter(4, "single");
-      await button("打印单宫索引");
+      await button("打印单宫九宫盘");
       await filter(4, "old");
       await button("打印旧选对照");
       A.equal(await p.$("#print-scroll"), null);
-      A.match(await text(panel + "summary"), /167 盘/);
+      A.match(await text(panel + "summary"), /48 盘/);
       await filter(4, "ready");
       await filter(5, "raw");
       A.match(await text(page), /原局阳遁3局/s);
@@ -123,11 +125,12 @@ const A = require("node:assert/strict"),
         await p.evaluate(() =>
           window.parts.map(s => (s.match(/<article/g) || []).length)
         ),
-        [167, 0, 12, 3]
+        [48, 424, 18, 3]
       );
       if (width === 1280 && process.argv[3]) {
         await p.evaluate(() => {
           window.single = window.parts.splice(1, 1)[0];
+          window.previous = window.parts.splice(1);
         });
         for (const [at, ju, delta] of [
           ["2026-12-28T12:55", 1, 0],
@@ -158,6 +161,7 @@ const A = require("node:assert/strict"),
         await p.evaluate(() => {
           const book = document.createElement("div");
           book.id = "print-scroll";
+          window.previous.push(...window.parts.splice(1));
           book.innerHTML = window.parts.join("");
           document.body.append(book);
         });
@@ -196,6 +200,17 @@ const A = require("node:assert/strict"),
           );
           await p.pdf({
             path: process.argv[4],
+            printBackground: true,
+            preferCSSPageSize: true,
+          });
+        }
+        if (process.argv[5]) {
+          await p.evaluate(() => {
+            document.querySelector("#print-scroll").innerHTML =
+              window.previous.join("");
+          });
+          await p.pdf({
+            path: process.argv[5],
             printBackground: true,
             preferCSSPageSize: true,
           });

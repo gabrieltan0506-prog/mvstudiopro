@@ -214,6 +214,17 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 #print-scroll .audit-notes{font-size:11pt}#print-scroll .audit-notes p{margin:1mm 0}
 #layoutMonthResult details{padding:8px 0;overflow-wrap:anywhere}
 #layoutMonthResult>div{border-bottom:1px solid #cbb895;margin:10px 0}
+.pair-face{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:1em;min-width:0}
+@media screen{.pair-face .elec-board[data-face][data-face]{width:100%;max-width:480px;font-size:min(4cqi,18px);justify-self:center}}
+
+.pair-face [data-face][data-face]>[data-slot].is-target{grid-template-rows:24% 28% 30% 18%}
+.pair-face [data-face] .pair-name{display:block;font-weight:600;white-space:nowrap;letter-spacing:.08em;line-height:1.3;font-size:.92em;color:#124962;background:#e0eee9;align-self:end}
+.pair-explain{min-width:0;overflow-wrap:anywhere}
+.pair-role{padding:.75em 0;border-top:1px solid #bea56f}
+.pair-role h3{color:#123c56;margin:.25em 0;font-size:1.38em}
+.pair-role small{color:#7a5528}
+.pair-explain .pair-limit{color:#89432c}
+@container (min-width:780px){.pair-face{grid-template-columns:1fr 1fr}}
 .layout-sheet{color:#15374b;background:#fcfaf4;padding:6px;line-height:1.45}
 .layout-sheet>strong{font-size:1.18em;color:#144e6a}
 .layout-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:15px}
@@ -235,6 +246,12 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  #print-scroll>svg+svg{break-before:page}
  #print-scroll>.layout-sheet{page:scroll;width:297mm;height:209.9mm;break-inside:avoid;padding:10mm 14mm;outline:1px solid #ba9e64;outline-offset:-5mm;font:13pt/1.35 "Times New Roman","Songti SC",serif}
  #print-scroll>.layout-sheet+.layout-sheet{break-before:page}
+ #print-scroll .pair-face{grid-template-columns:152mm 1fr;gap:8mm}
+ #print-scroll .pair-face [data-face].elec-board{width:150mm;max-width:none;margin:0;font-size:15pt}
+ #print-scroll .pair-explain{font-size:12pt;line-height:1.46}
+ #print-scroll .pair-role small{font-size:12pt}
+ #print-scroll .pair-role h3{font-size:19pt}
+ #print-scroll .pair-role p{margin:1.5mm 0}
  #print-scroll .layout-compare{grid-template-columns:1fr 1fr;gap:9mm}
  #print-scroll .layout-compare>div:only-child{grid-column:1/-1}
  #print-scroll .layout-compare .elec-board[data-face]{width:121mm;font-size:13pt;margin:3mm auto}

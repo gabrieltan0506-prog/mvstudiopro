@@ -1,6 +1,7 @@
+import { mainPair, pairUses } from "./layoutPairs.mjs";
 import { starPhase, doorPhase } from "../../shared/qimenInk.ts";
 import { generates, controls } from "../../shared/bazi/constants.ts";
-import { localCombinations, wonderPair } from "./patternConditions.mjs";
+import { localCombinations } from "./patternConditions.mjs";
 import { favorableNames, layoutCatalog } from "./favorableLayout.mjs";
 import { adversePair, wonderControl } from "./combinations.mjs";
 import { electionDirection, restRestriction } from "./doorDirections.mjs";
@@ -8,26 +9,29 @@ import { oppositeReview } from "./opposite.mjs";
 import { ring, chart } from "./chart.mjs";
 
 // W22 1080–1125。扩展格供审阅，未核定的格不能绕过六格选印。
-export const baseNames = layoutCatalog.map(([name]) => name);
+export const baseNames = [
+  ...new Set([
+    ...Object.values(pairUses).map(row => row[0]),
+    ...layoutCatalog.map(([name]) => name),
+  ]),
+];
 export const extraNames = [
   "天遁",
   "人遁",
   "三奇贵人升殿",
   "真诈",
   "休诈",
-  "重诈",
   "三奇之灵（吉道清灵）",
-  "三奇得使",
   "欢仪",
 ];
 export function combinations(b, n) {
   const cell = b.cells[n];
   if (!["休", "生", "开"].includes(cell.door)) return [];
   const names = favorableNames(b, n);
+  const match = mainPair(cell);
+  if (match && !names.includes(match)) names.unshift(match);
   for (const { name } of localCombinations(cell, n))
     if (extraNames.includes(name)) names.push(name);
-  if (b.gate === n && wonderPair(cell.sky[0] + cell.ground[0]))
-    names.push("三奇得使");
   if (b.chief === n && "乙丙丁".includes(cell.sky[0])) names.push("欢仪");
   return names;
 }
@@ -105,11 +109,11 @@ export function starReason(x) {
   return reasons.join("、");
 }
 // 同宫只算一次，四害与其他限制供复核，不删盘。
+export const roleMatch = x =>
+  ["休", "生", "开"].includes(x.door) &&
+  x.names.includes(pairUses[x.pair]?.[0]);
 export const gateMatch = r =>
-  !r.compareOnly &&
-  r.fits &&
-  r.roles.length > 0 &&
-  r.roles.every(x => ["休", "生", "开"].includes(x.door) && x.names.length > 0);
+  !r.compareOnly && r.fits && r.roles.length > 0 && r.roles.every(roleMatch);
 export function auditTrial(
   c,
   t,
