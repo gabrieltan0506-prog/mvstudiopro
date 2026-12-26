@@ -367,7 +367,8 @@ const { launch } = require("puppeteer"),
           await t("#electScope"),
           {
             work: "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导。",
-            launch: "本次仅核对开店营业。",
+            launch:
+              "本次仅核对开店营业。开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。",
           }[topic]
         );
         await simplified();

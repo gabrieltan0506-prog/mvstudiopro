@@ -1,3 +1,4 @@
+import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
@@ -536,6 +537,7 @@ function ask() {
     paths +
     "</article>" +
     panel(r);
+  if (key === "money" && electionAllowed()) bindOpeningReview(main, c);
   bindLoanReview(main, r, n => {
     if (live === r) focusCell(n);
   });
@@ -772,6 +774,9 @@ $("#electRun").onclick = () => {
         [...new Set([...scope, ...reviewed.map(v => v.name)])].join("、") +
         "。"
       : "本次仅核对" + scope.join("、") + "。";
+    if (topic === "launch")
+      $("#electScope").textContent +=
+        "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";
     const matches = $("#electMatches"),
       detail = $("#electDetail");
     const style = $("#electStyle");

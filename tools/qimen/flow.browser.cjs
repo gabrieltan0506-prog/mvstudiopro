@@ -47,8 +47,38 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#money");
+      const opening = "#openingCase select",
+        marks = "#openingCase .review-key";
+      await set("time", "2026-01-02T20:00");
+      await p.click("#openingCase summary");
+      A.equal((await p.$$(opening + " option")).length, 61);
+      A.equal(await p.$(marks), null);
+      await p.select(opening, "戊午");
+      A.match(
+        await text("#openingCase"),
+        /开门宫克年命宫.*生门宫生年命宫.*并存/s
+      );
+      A.match(await text(marks), /年命戊午 · 正东/);
+      A.equal((await p.$$("#openingCase [data-slot]")).length, 9);
+      await fit();
+      await p.select(opening, "乙亥");
+      A.match(await text("#openingCase"), /开门宫生年命宫/);
+      A.doesNotMatch(await text(marks), /戊午/);
+      await p.select(opening, "");
+      A.equal(await p.$(marks), null);
+      await set("time", "2026-01-03T12:00");
+      await p.click("#openingCase summary");
+      await p.select(opening, "甲子");
+      A.match(await text("#openingCase"), /甲随值符.*休门宫生年命宫/);
+      await set("time", "2026-01-07T14:00");
+      A.equal(await p.$(marks), null);
+      A.equal(await p.$eval(opening, n => n.value), "");
+      await p.click("#zhirun");
+      A.equal(await p.$("#openingCase"), null);
+      await p.click("#yinpan");
       await set("time", "2005-08-03T15:34");
       await p.select("#moneyMode", "loan");
+      A.equal(await p.$("#openingCase"), null);
       A.match(
         await text(".lead"),
         /问事时间 2005-08-03 15:34.*借款复盘.*实际到账/s
