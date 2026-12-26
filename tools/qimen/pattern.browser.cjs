@@ -104,6 +104,13 @@ const { pathToFileURL } = require("node:url");
       await set("#patternQuery", "");
       await p.select("#patternBook select", "extra");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 50);
+      await set("#time", "2006-03-04T09:34");
+      await set("#patternQuery", "暗幹伏吟");
+      A.match(
+        await text("#patternLocate"),
+        /寄坤前值符在中五，值使在坤二，寄后才同宫/
+      );
+      await fit();
       await set("#time", "2026-01-03T20:00");
       await set("#patternQuery", "三奇受制");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 2);

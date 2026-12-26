@@ -1,3 +1,4 @@
+import { hiddenOrigin } from "./hiddenOrigin.mjs";
 import { pairedReview, tombReview } from "./tombReview.mjs";
 import { supportSigns } from "../../shared/bazi/yinBusiness.ts";
 import { punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
@@ -244,6 +245,7 @@ function hiddenAt(c, n, full) {
       stems: a === b ? a : "",
       text:
         "星门全伏吟。" +
+        hiddenOrigin(c) +
         plan +
         (a === b
           ? ""
@@ -255,9 +257,7 @@ function hiddenAt(c, n, full) {
     stems: normal,
     text:
       ordinary +
-      (c.chief === 2
-        ? "。值使、值符盘面同见坤二，中五寄坤时须另核原宫。"
-        : "。值使、值符同宫，") +
+      (c.chief === 2 ? "。" + hiddenOrigin(c) : "。值使、值符同宫，") +
       "原书有按常法排的例子（W09 ¶3052–3070）。若另按暗干伏吟求变（W21 ¶27–30），" +
       plan,
   };
