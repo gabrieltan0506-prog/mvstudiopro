@@ -1,0 +1,118 @@
+import { guideTable } from "./guideTimes.mjs";
+import { electionScroll } from "./electionScroll.mjs";
+
+const formatSuffix = format =>
+  format === "paired"
+    ? "-按格局配版"
+    : format === "fan"
+      ? "-青花折扇"
+      : format === "red"
+        ? "-朱联金门"
+        : "";
+
+// 导出直接使用屏幕上的当次图稿，避免按当前时间重排或复用上一次的结果。
+async function savePicture(svg, name) {
+  const source = new XMLSerializer().serializeToString(svg);
+  const url = URL.createObjectURL(
+    new Blob([source], { type: "image/svg+xml;charset=utf-8" })
+  );
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (!svg.isConnected) return;
+    const canvas = document.createElement("canvas");
+    const portrait = svg.dataset.orientation === "portrait";
+    canvas.width = portrait ? 2520 : 3564;
+    canvas.height = portrait ? 3564 : 2520;
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve =>
+      canvas.toBlob(resolve, "image/png")
+    );
+    if (!blob) throw Error("未生成图片");
+    if (!svg.isConnected) return;
+    const a = document.createElement("a");
+    a.download = name + ".png";
+    a.href = URL.createObjectURL(blob);
+    try {
+      a.click();
+    } catch (error) {
+      URL.revokeObjectURL(a.href);
+      throw error;
+    }
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function bindScrollExport(detail, name) {
+  const svg = detail.querySelector(".scroll-sheet svg");
+  const format = svg.dataset.format;
+  const filename = svg.dataset.scrollTitle + "-" + name + formatSuffix(format);
+  const status = detail.querySelector(".scroll-status");
+  const save = detail.querySelector("[data-save-scroll]");
+  save.onclick = async () => {
+    if (!svg.isConnected || save.disabled) return;
+    save.disabled = true;
+    status.textContent = "";
+    try {
+      await savePicture(svg, filename);
+    } catch {
+      status.textContent = "图片未能导出，请重试或改用打印保存。";
+    } finally {
+      save.disabled = false;
+    }
+  };
+  detail.querySelector("[data-print-scroll]").onclick = () => {
+    if (!svg.isConnected) return;
+    status.textContent = "";
+    try {
+      printSheets([svg.cloneNode(true)], filename);
+    } catch {
+      status.textContent = "单张未能打印，请重试或改用保存高清图。";
+    }
+  };
+}
+
+export function printSheets(pages, name) {
+  if (!pages.length || document.getElementById("print-scroll")) return;
+  const previous = document.title;
+  const sheet = document.createElement("div");
+  sheet.id = "print-scroll";
+  sheet.append(...pages);
+  document.body.append(sheet);
+  try {
+    document.title = name;
+    window.print();
+  } finally {
+    document.title = previous;
+    sheet.remove();
+  }
+}
+
+// 先用所选时段逐张核验，任一项失效就不打印残缺的分册。
+export function printScrollBook(entries, name, style, fromTime) {
+  const pages = entries.map(({ row, period, item, sheetStyle }) => {
+    const template = document.createElement("template");
+    template.innerHTML = electionScroll(
+      row,
+      period,
+      item,
+      sheetStyle || style,
+      fromTime
+    );
+    return template.content.firstElementChild;
+  });
+  printSheets(
+    pages,
+    name + (entries.some(e => e.sheetStyle) ? "-逐张配版" : formatSuffix(style))
+  );
+}
+
+export function printGuideTimes(days) {
+  const template = document.createElement("template");
+  template.innerHTML = guideTable(days);
+  if (template.content.firstElementChild)
+    printSheets([template.content.firstElementChild], "吉日吉时");
+}

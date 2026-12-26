@@ -1,0 +1,733 @@
+const { launch } = require("puppeteer");
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const text = s => p.$eval(s, n => n.textContent);
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const fit = async () =>
+      A.deepEqual(
+        await p.$$eval(
+          "body,#calendarReview,#timingForm,.when-group,.when-period,.study-span,.study-variant,#studyTime,.review-row,.when-pick,#sportCase,#meetingCase,.elec-board,[data-slot]",
+          ns =>
+            ns
+              .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map(n => [
+                n.id || n.className || n.tagName,
+                n.scrollWidth,
+                n.clientWidth,
+              ])
+        ),
+        []
+      );
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 930 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#study");
+      A.equal((await p.$$("#sub option")).length, 12);
+      await p.select("#sub", "数学");
+      await set("#time", "2024-05-03T12:55");
+      A.match(await text("main"), /任务同干.*学科对照见坤二宫甲入墓/s);
+      A.doesNotMatch(await text("main"), /有基础|壬入墓/);
+      await p.select("#studyMode", "exam");
+      await set("#time", "2024-05-01T00:55");
+      A.match(
+        await text("main"),
+        /学科对照见艮八宫庚击刑，离九宫辛击刑，不据生克判为强项.*考试对照见艮八宫庚击刑，兑七宫空亡、门迫/s
+      );
+      A.doesNotMatch(await text("main"), /有基础|壬击刑/);
+      // 同样数学壬在离九，学生与学科无害，考试宫的限制只归考试。
+      await set("#time", "2024-05-24T12:55");
+      A.match(
+        await text("main"),
+        /数学取壬，原在离九宫。有基础.*考试对照见坎一宫空亡、门迫/s
+      );
+      A.doesNotMatch(await text("main"), /学科对照见|离九宫辛击刑/);
+      await p.select("#sub", "体育");
+      await set("#time", "2024-05-07T04:55");
+      A.match(await text("main"), /马星.*巽四宫癸击刑/s);
+      await fit();
+      // 同结构测试时间，仅核日癸在乾、年丁在离，并非原案问时。
+      await set("#time", "2007-02-08T11:00");
+      await p.select("#studyModePick", "year");
+      await set("#studyYear", "2007");
+      A.equal(await p.$(".teacher-reading"), null);
+      await p.click("#studyTeacher");
+      A.match(await text("#studyResult .review-key"), /班主任·年干丁.*正南/);
+      A.match(await text(".teacher-reading"), /离九宫火克乾六宫金.*辛击刑/);
+      await set("#studyYear", "2014");
+      A.match(await text(".teacher-reading"), /问时年干丁.*年支与问时年干同宫/);
+      A.match(
+        await text("#studyResult .review-key"),
+        /年支午.*班主任·年干丁.*正南/
+      );
+      await fit();
+      await p.click("#studyTeacher");
+      A.doesNotMatch(await text("#studyResult"), /班主任/);
+      await p.click('[name="presence"][value="away"] + span');
+      A.equal(await p.$("#studyTeacher"), null);
+      await p.click('[name="presence"][value="here"] + span');
+      // 同宫的两个年份分别可选。立春日未给时刻时，两段都保留，回看只标当前一行。
+      {
+        await set("#time", "2007-04-27T13:17");
+        await p.mouse.move(1, 1);
+        const picked = () =>
+          p.$$eval(".study-span button[aria-pressed=true]", ns =>
+            ns.map(n => n.textContent.slice(0, 4))
+          );
+        const latest = "#studyResult button[aria-current=true]";
+        const press = async (button, key, n) => {
+          await button.focus();
+          await p.keyboard.press(key);
+          A.equal(
+            await p.$eval(
+              ".grid .current",
+              el => document.activeElement === el && el.dataset.palace
+            ),
+            n
+          );
+          A.ok(
+            (await text("#palaceInfo h3")).startsWith(
+              n === "6" ? "乾六宫" : "坎一宫"
+            )
+          );
+        };
+        const years = await p.$$(".study-span button");
+        for (const [i, year, pillar] of [
+          [4, "2007", "丁亥"],
+          [3, "2006", "丙戌"],
+        ]) {
+          await press(years[i], i === 4 ? "Enter" : "Space", "6");
+          A.deepEqual(await picked(), [year]);
+          A.equal(await p.$eval("#studyYear", n => n.value), year);
+          A.ok((await text("#studyResult figcaption")).includes(pillar));
+          const styles = await p.$$eval(
+            ".study-span[data-selected] button",
+            ns =>
+              ns.map(n => {
+                const s = getComputedStyle(n);
+                return [
+                  s.backgroundColor,
+                  s.color,
+                  s.fontWeight,
+                  s.boxShadow,
+                  s.borderLeftColor,
+                ];
+              })
+          );
+          A.equal(styles.length, 2);
+          A.notDeepEqual(styles[0], styles[1]);
+        }
+        await p.select("#studyModePick", "date");
+        for (const [date, expected, palaces] of [
+          ["2007-04-28", ["2007"], ["6"]],
+          ["2007-02-04", ["2006", "2007"], ["6", "6"]],
+          ["2008-02-04", ["2007", "2008"], ["6", "1"]],
+        ]) {
+          await set("#studyDate", date);
+          A.deepEqual(await picked(), expected);
+          const rows = await p.$$("#studyResult button.review-row");
+          A.equal(rows.length, expected.length);
+          if (rows.length === 2) A.equal(await p.$(latest), null);
+          for (const i of rows.length === 1 ? [0] : [1, 0, 1]) {
+            await press(rows[i], i ? "Space" : "Enter", palaces[i]);
+            A.equal((await p.$$(latest)).length, 1);
+            A.equal(
+              await rows[i].evaluate(n => n.getAttribute("aria-current")),
+              "true"
+            );
+            A.deepEqual(await picked(), expected);
+            A.equal(
+              (await p.$$("#studyResult figcaption")).length,
+              expected.length
+            );
+          }
+          await fit();
+        }
+        await p.select("#studyMode", "subject");
+        A.equal(await p.$("#studyResult,.study-span"), null);
+        await p.select("#studyMode", "exam");
+        A.equal(await text("#studyResult"), "");
+        A.deepEqual(await picked(), []);
+      }
+      await p.select("#studyMode", "subject");
+      await set("#time", "2007-02-08T10:55");
+      await p.select("#sub", "英语");
+      A.match(
+        await text("main"),
+        /英语取天英星、外盘辛，落兑七宫。门迫。同宫只作一条线索/
+      );
+      A.match(await text('[data-palace="7"]'), /英语/);
+      await p.click("#zhirun");
+      A.doesNotMatch(await text("main"), /外盘辛|外盘庚/);
+      await p.click("#yinpan");
+      await p.select("#sub", "政治");
+      A.match(await text("main"), /甲随值符在乾六宫，丙在坤二宫/);
+      await fit();
+      await p.select("#sub", "体育");
+      A.match(await text("main"), /马星在坤二宫/);
+      await p.select("#sub", "经济");
+      A.match(await text("main"), /经济取戊/);
+      A.doesNotMatch(await text("main"), /政治取甲|体育取马星/);
+      await p.select("#sub", "数学");
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "away");
+      await set("#time", "2027-02-05T17:33");
+      A.match(
+        await text("article .lead"),
+        /数学取壬，原在离九宫。学生原在震三宫，转宫后两者同参震三宫/
+      );
+      A.match(await text("article"), /取法依据\s+W09 ¶5218.*W18/);
+      await p.select("#targetHere", "here");
+      A.doesNotMatch(await text("article .lead"), /两者同参/);
+      await p.select("#targetHere", "away");
+      await p.select("#anchor", "male");
+      await set("#time", "2006-05-14T14:00");
+      A.equal(await p.$("#studyChoice"), null);
+      await p.select("#studyMode", "exam");
+      await p.click("#studyChoice summary");
+      A.equal((await p.$$("#studyChoice [data-slot]")).length, 18);
+      A.match(
+        await text("#studyChoice"),
+        /考生.*正西.*教材原例.*考生壬.*正东.*天盘乙.*东南.*未记最终录取结果/s
+      );
+      await fit();
+      A.match(await text("article"), /考生原宫兑七，天辅在离九宫/);
+      A.match(await text("#calendarReview"), /年支与天辅同宫.*2002 壬午/s);
+      await p.select("#studyModePick", "year");
+      await set("#studyYear", "2002");
+      A.match(
+        await text("#studyResult .study-reading"),
+        /午填实离九宫.*九天.*天辅.*杜门.*技术.*离九宫火克兑七宫金/s
+      );
+      A.doesNotMatch(
+        await text("#studyResult .study-reading"),
+        /录取|考上|必然/
+      );
+      A.match(
+        await text("#studyResult .review-key"),
+        /孩子.*正西.*年支午、天辅参考.*正南/s
+      );
+      A.equal((await p.$$("#studyResult .review-key span")).length, 2);
+      await set("#studyYear", "2003");
+      A.doesNotMatch(await text("#studyResult .study-reading"), /技术/);
+      A.match(await text("#studyResult .study-reading"), /不以吉论/);
+      A.equal((await p.$$("#studyResult .review-key span")).length, 3);
+      await fit();
+      await p.select("#studyMode", "subject");
+      A.doesNotMatch(await text("#calendarReview"), /年支与天辅同宫/);
+      await p.select("#anchor", "female");
+      await set("#time", "2007-03-20T16:55");
+      A.match(
+        await text("#calendarReview"),
+        /孩子取庚.*2003 癸未.*2004 甲申.*2005 乙酉.*2006 丙戌/s
+      );
+      A.deepEqual(
+        await p.$$eval(".review-row", ns => ns.map(n => n.dataset.review)),
+        ["2", "2", "7", "6", "6", "1"]
+      );
+      A.equal(await p.$(".study-variant"), null);
+      A.match(
+        await text(".study-span"),
+        /未、申连续两年同宫.*2003 癸未.*2004 甲申/s
+      );
+      await p.click("#studyHistory summary");
+      A.match(
+        await text("#studyHistory"),
+        /2003.*2006.*4 年.*3 宫.*未、申.*西南.*酉.*正西.*戌.*西北/s
+      );
+      A.equal((await p.$$("#studyHistory [data-slot]")).length, 9);
+      A.match(
+        await text("#studyHistory .history-lines"),
+        /坤二.*门迫.*兑七.*门迫.*乾六.*丙入墓/s
+      );
+      A.doesNotMatch(await text("#studyHistory"), /2007|2008/);
+      await p.click('#studyHistory [data-year="2004"]');
+      A.match(await text("#studyResult"), /甲申年/);
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "2");
+      await p.click("#studyFamily summary");
+      A.equal((await p.$$("#studyFamily [data-slot]")).length, 9);
+      A.match(
+        await text("#studyFamily"),
+        /孩子宫克来问者宫.*2006 丙戌、2007 丁亥.*乾六宫.*天芮、死门.*临马星.*丙入墓/s
+      );
+      await p.click('#studyFamily [data-year="2007"]');
+      A.match(await text("#studyResult"), /丁亥年/);
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "6");
+      await fit();
+      await p.click("#studyFamily summary");
+      await p.click('[data-review="7"]');
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "7");
+      await fit();
+      await p.select("#target", "daughter");
+      await p.select("#targetHere", "away");
+      await set("#time", "2006-05-14T14:00");
+      await p.click("#studyTransition summary");
+      await p.click("#studyTransition button");
+      A.equal(await p.$eval("#studyYear", e => e.value), "2008");
+      A.equal(await p.$(".study-span[data-selected]"), null);
+      A.match(await text("#studyResult"), /戊子年.*正北/);
+      await set("#time", "2099-06-01T12:00");
+      A.match(await text("#studyTransition"), /超出历法范围/);
+      A.equal(await p.$("#studyTransition button"), null);
+      await set("#time", "2007-04-27T12:55");
+      A.match(await text("#calendarReview"), /孩子取乙.*2008 戊子 · 次年正北/s);
+      await p.click("#studyTransition summary");
+      A.match(
+        await text("#studyTransition"),
+        /2006 丙戌、2007 丁亥.*乾六.*2008-02-04 19:00:27.*坎一.*三个月后/s
+      );
+      A.equal((await p.$$("#studyTransition [data-slot]")).length, 9);
+      await p.click("#studyTransition button");
+      A.match(await text("#studyResult"), /戊子年.*正北/);
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "1");
+      await fit();
+      await p.select("#studyModePick", "time");
+      await p.click(".study-variant summary");
+      A.match(
+        await text(".study-variant"),
+        /5297.*乙入乾墓.*第十讲.*乙入坤墓/s
+      );
+      A.equal((await p.$$(".study-span")).length, 4);
+      const chosen = ".study-span[data-selected]";
+      await set("#studyTime", "2008-02-04T19:00:26");
+      A.match(
+        await text(chosen),
+        /戌、亥连续两年同宫.*2006 丙戌.*2007 丁亥.*至 2008-02-04 19:00:27/s
+      );
+      A.match(await text("#studyResult"), /丁亥年.*分宫.*西北/);
+      await p.click("#studyResult button");
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "6");
+      await set("#studyTime", "2008-02-04T19:00:27");
+      A.equal((await p.$$(chosen)).length, 1);
+      A.match(await text(chosen), /2008 戊子.*2008-02-04 19:00:27 至/s);
+      A.equal(await p.$(".grid .current"), null);
+      A.equal(await text("#palaceInfo"), "");
+      A.match(await text("#studyResult"), /戊子年.*正北/);
+      await set("#studyTime", "2005-08-10T17:22");
+      A.match(await text("#studyResult"), /乙酉年.*同宫.*正西/);
+      await fit();
+      await set("#studyTime", "1993-08-01T17:30");
+      A.equal(await p.$(chosen), null);
+      A.match(await text("#studyResult"), /癸酉年.*同宫.*时段之外/s);
+      await set("#studyTime", "");
+      A.equal(await text("#studyResult"), "");
+      const pick = v => p.select("#studyModePick", v);
+      const key = "#studyResult .review-key";
+      const board = () =>
+        p.$$eval("#studyResult [data-slot]", slots =>
+          slots.map(cell => {
+            const copy = cell.cloneNode(true);
+            copy.querySelector(".qf-note")?.remove();
+            return [cell.dataset.slot, copy.innerHTML];
+          })
+        );
+      await pick("year");
+      A.equal(await p.$eval("#studyTime", n => n.parentElement.hidden), true);
+      await set("#studyYear", "2008");
+      A.match(await text(chosen), /2008 戊子/);
+      A.match(await text("#studyResult"), /2008-02-04 19:00:27 至/);
+      A.match(await text(key), /孩子.*正西.*年支子.*正北/s);
+      const original = await board();
+      A.equal(original.length, 9);
+      await fit();
+      await p.click("#studyResult button");
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "1");
+      await set("#studyYear", "2002");
+      A.match(
+        await text("#studyResult .study-reading"),
+        /午填实离九宫，玄武、天芮、开门/
+      );
+      A.doesNotMatch(await text("#studyResult .study-reading"), /技术|天辅/);
+      A.equal(await p.$(chosen), null);
+      A.equal(await p.$(".grid .current"), null);
+      A.match(await text("#studyResult"), /壬午年.*时段之外.*年支午.*正南/s);
+      A.deepEqual(await board(), original);
+      await set("#studyYear", "2100");
+      A.match(await text("#studyResult"), /1901 至 2099/);
+      A.equal(await p.$(key), null);
+      await set("#studyYear", "");
+      A.equal(await text("#studyResult"), "");
+      await set("#studyYear", "2005");
+      A.equal((await p.$$(key + " span")).length, 1);
+      await pick("pillar");
+      A.equal(await p.$eval("#studyYear", n => n.value), "");
+      A.equal(await p.$(chosen), null);
+      A.equal(await text("#studyResult"), "");
+      A.equal((await p.$$("#studyPillar option")).length, 61);
+      await p.select("#studyPillar", "乙酉");
+      A.match(await text(key), /孩子、年支酉.*正西/);
+      A.equal((await p.$$(key + " span")).length, 1);
+      A.equal(await p.$(chosen), null);
+      A.match(await text("#studyResult"), /不指定年份/);
+      A.doesNotMatch(await text("#studyResult"), /2005|时段之外/);
+      A.deepEqual(await board(), original);
+      await fit();
+      await p.select("#studyPillar", "");
+      A.equal(await text("#studyResult"), "");
+      await p.select("#studyPillar", "甲午");
+      await pick("time");
+      A.equal(await p.$eval("#studyPillar", n => n.value), "");
+      A.equal(await text("#studyResult"), "");
+      await set("#studyTime", "2008-02-04T19:00:26");
+      A.deepEqual(await board(), original);
+      A.match(await text(key), /年支亥.*西北/);
+      await pick("year");
+      A.equal(await p.$eval("#studyTime", n => n.value), "");
+      await set("#studyYear", "2008");
+      await fit();
+      await set("#time", "2024-05-27T12:55");
+      A.equal(await p.$(".study-variant"), null);
+      await pick("year");
+      await set("#studyYear", "2030");
+      A.match(
+        await text("#studyResult"),
+        /庚戌年.*时段之外.*孩子原宫坤二宫见门迫、乙入墓.*乙入乾墓/s
+      );
+      await p.click("#studyResult .study-variant summary");
+      await fit();
+      await set("#studyYear", "2024");
+      A.equal(await p.$(".study-variant"), null);
+      A.match(
+        await text("#studyResult"),
+        /孩子原宫坤二宫见门迫、乙入墓.*年支所到的巽四宫见空亡/s
+      );
+      await set("#studyYear", "2027");
+      A.equal((await text("#studyResult")).match(/乙入墓/g)?.length, 1);
+      A.match(await text(key), /孩子、年支未.*西南/);
+      await p.select("#target", "self");
+      A.equal(await p.$("#studyChoice"), null);
+      A.equal(await p.$("#calendarReview"), null);
+      await p.click("#space");
+      await set("#time", "2028-04-04T11:30");
+      const noSeatTime = async () => {
+        A.equal(await p.$("#timingForm,#timingResult,#timing"), null);
+        A.equal(await p.$eval("#seat", e => e.value), "");
+      };
+      await noSeatTime();
+      await p.select("#seat", "右后");
+      await p.click("#auxBox summary");
+      await p.select("#kind", "seat");
+      await p.select("#auxSeat", "fixed");
+      const fixedSeat = async () => {
+        for (const id of ["#auxSeat", "#seat"])
+          A.equal(await p.$eval(id, e => e.value), "fixed");
+        A.match(await text("#auxResult"), /固定座位.*W27/);
+        A.match(await text("article .lead"), /固定座位/);
+        A.equal(await p.$("#timingResult"), null);
+        A.ok(await p.$("#meetingDate"));
+        await fit();
+      };
+      await fixedSeat();
+      await p.select("#seat", "前");
+      A.match(await text("#timingResult"), /预测师前方/);
+      A.equal(await text("#auxResult"), "");
+      await p.select("#seat", "fixed");
+      await fixedSeat();
+      await p.select("#auxSeat", "后");
+      await noSeatTime();
+      A.match(await text("#auxResult"), /后方看坎一宫/);
+      await p.click("#auxBox summary");
+      await p.select("#seat", "右后");
+      const seatMonth = await text("#timingResult");
+      A.match(seatMonth, /预测师右后方.*乾六宫.*乙卯月/s);
+      A.match(seatMonth, /本宫填实.*壬戌.*2028-10-08 02:08:18\.926/s);
+      A.match(seatMonth, /对宫冲实.*丙辰.*2028-04-04 14:02:59\.066/s);
+      A.match(seatMonth, /不能当作会议实方/);
+      A.equal((await p.$$("#timingResult [data-slot]")).length, 9);
+      await fit();
+      await set("#meetingDate", "2028-04-04");
+      A.equal(await text("#meetingResult"), "");
+      await p.select("#meetingDirection", "2");
+      A.match(await text("#meetingResult"), /己未日 · 填实西南/);
+      A.equal(await text("#timingResult"), seatMonth);
+      await p.select("#timingUnit", "hour");
+      A.match(await text("#timingResult"), /当期为庚午时.*22:55/s);
+      A.match(await text("#meetingResult"), /己未日 · 填实西南/);
+      await fit();
+      await p.select("#seat", "");
+      await noSeatTime();
+      await p.select("#seat", "前");
+      A.match(await text("#timingResult"), /预测师前方.*离九宫/s);
+      await p.select("#relation", "solo");
+      await noSeatTime();
+      await p.select("#relation", "ordinary");
+      await p.select("#seat", "右后");
+      A.equal(await text("#timingResult"), seatMonth);
+      await p.click('[name="presence"][value="away"] + span');
+      await noSeatTime();
+      await p.click('[name="presence"][value="here"] + span');
+      await noSeatTime();
+      await p.select("#seat", "右后");
+      A.equal(await text("#timingResult"), seatMonth);
+      await p.select("#target", "mother");
+      await noSeatTime();
+      await p.select("#targetHere", "here");
+      await p.select("#seat", "右后");
+      A.equal(await p.$("#timingResult"), null);
+      await p.select("#target", "self");
+      await noSeatTime();
+      await set("#time", "2007-04-24T18:55");
+      await set("#meetingDate", "2007-05-15");
+      A.equal(await text("#meetingResult"), "");
+      await p.select("#meetingDirection", "7");
+      A.match(await text("#meetingResult"), /己酉日 · 填实正西/);
+      await set("#meetingClock", "22:54");
+      A.match(await text("#meetingResult"), /己酉日 · 填实正西/);
+      await p.click("#meetingResult button");
+      A.match(await text("#meetingResult .review-key"), /实方、日支酉 · 正西/);
+      const beforeCase = await text("#meetingResult");
+      const currentChart = await text(".grid");
+      A.equal(await p.$eval("#seatCases", el => el.open), false);
+      await p.click("#seatCases summary");
+      const boards = await p.$$eval("#seatCases figure", figs =>
+        figs.map(fig => [
+          fig.querySelectorAll("[data-slot]").length,
+          ...Array.from(
+            fig.querySelectorAll("[data-slot][data-tone]"),
+            el =>
+              el.dataset.slot +
+              ":" +
+              el.querySelector(".qf-note").textContent.split(" · ")[0]
+          ).sort(),
+        ])
+      );
+      A.deepEqual(boards, [
+        [9, "2:本人乙", "3:姐姐丙", "4:月干丁", "8:另看"],
+        [9, "6:姐姐甲", "8:来问者乙", "9:另看"],
+        [9, "3:先看", "6:来问者癸", "8:再看", "9:朋友壬"],
+      ]);
+      A.match(
+        await text("#seatCases"),
+        /星门全伏吟.*14:00 仅为未时试排.*16:00 仅为申时试排/s
+      );
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#seatCases", e => getComputedStyle(e).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      await p.click("#seatCases summary");
+      A.equal(await text("#meetingResult"), beforeCase);
+      A.equal(await text(".grid"), currentChart);
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "7");
+      await p.click("#meetingCase summary");
+      const selected = () =>
+        p.$$eval("#meetingCase [data-playing]", els =>
+          els.map(x => x.dataset.slot)
+        );
+      A.equal((await p.$$("#meetingCase [data-slot]")).length, 9);
+      A.deepEqual(await selected(), ["9"]);
+      A.match(
+        await text("[data-meeting-note]"),
+        /丙午日 · 午填实正南.*2007-05-11 22:55 至 2007-05-12 22:55.*地盘庚/
+      );
+      await fit();
+      await p.click('[data-purpose="7"]');
+      A.deepEqual(await selected(), ["7"]);
+      A.match(
+        await text("[data-meeting-note]"),
+        /己酉日 · 酉填实正西.*图为丁加戊，正文为戊加戊.*杜门、腾蛇/
+      );
+      A.equal(await text("#meetingResult"), beforeCase);
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "7");
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#meetingCase")
+        ).screenshot({ path: process.argv[3] + "/meeting-" + width + ".png" });
+      await p.click('[data-purpose="9"]');
+      A.deepEqual(await selected(), ["9"]);
+      await p.click("#meetingCase summary");
+      await set("#meetingClock", "22:55");
+      A.match(
+        await text("#meetingResult"),
+        /已换次日日柱.*庚戌日 · 未填实正西/
+      );
+      A.equal(await p.$(".grid .current"), null);
+      await p.click("#meetingResult button");
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "6");
+      await fit();
+      await set("#meetingClock", "");
+      A.match(await text("#meetingResult"), /己酉日 · 填实正西/);
+      await set("#meetingDate", "2007-05-12");
+      A.match(await text("#meetingResult"), /丙午日 · 未填实正西/);
+      await p.click("#meetingCycle summary");
+      A.match(await text("#meetingCycle"), /2007-05-15 · 己酉日/);
+      await p.click("#meetingCycle button");
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "7");
+      await set("#meetingClock", "22:55");
+      A.equal(await p.$(".grid .current"), null);
+      await p.click("#meetingCycle summary");
+      A.match(await text("#meetingCycle"), /2007-05-14 · 己酉日/);
+      A.doesNotMatch(await text("#meetingCycle button"), /2007-05-15/);
+      A.match(
+        await text("#meetingCycle small"),
+        /2007-05-14 22:55 至 2007-05-15 22:55/
+      );
+      await fit();
+      await set("#meetingClock", "");
+      await p.select("#meetingDirection", "6");
+      await p.click("#meetingCycle summary");
+      A.match(
+        await text("#meetingCycle"),
+        /2007-05-16 · 庚戌日.*2007-05-17 · 辛亥日/s
+      );
+      await p.click("#meetingCycle button:last-of-type");
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "6");
+      await fit();
+      await p.select("#meetingDirection", "");
+      A.equal(await p.$("#meetingCycle,.grid .current"), null);
+      await p.select("#meetingDirection", "9");
+      A.match(await text("#meetingResult"), /丙午日 · 填实正南/);
+      await p.click("#meetingResult button");
+      A.match(await text("#palaceInfo"), /离九/);
+      await fit();
+      await set("#meetingDate", "");
+      A.equal(await text("#meetingResult"), "");
+      await set("#time", "2031-09-15T00:02");
+      await set("#meetingDate", "2031-09-15");
+      await p.select("#meetingDirection", "9");
+      A.match(await text("#meetingResult"), /填实正南.*离九宫门迫，不以吉论/s);
+      await p.select("#meetingDirection", "");
+      A.equal(await text("#meetingResult"), "");
+      await p.click("#sport");
+      A.equal(await p.$("#meetingCase,#seatCases"), null);
+      await set("#time", "2031-09-13T18:02");
+      A.equal(await text("#target option:checked"), "本人（参赛一方）");
+      A.match(
+        await text("#contestRound"),
+        /乾六宫丙入墓，艮八宫丁入墓。原宫受限，不计助力/
+      );
+      await p.select("#relation", "solo");
+      A.equal(
+        await text("#relation option:checked"),
+        "预测师自占（双方均未到场）"
+      );
+      A.doesNotMatch(await text("#contestRound"), /原宫受限|乾六宫丙入墓/);
+      await p.select("#contestNear", "second");
+      A.match(await text("#contestRound"), /原宫受限/);
+      await p.select("#contestNear", "equal");
+      A.doesNotMatch(await text("#contestRound"), /原宫受限/);
+      await fit();
+      await p.select("#relation", "ordinary");
+      await set("#time", "2005-10-02T19:17");
+      A.equal(await p.$("#contestNear"), null);
+      A.match(await text("article .lead"), /震三宫木克坤二宫土/);
+      A.doesNotMatch(await text("article .lead"), /离九|坎一/);
+      A.match(await text("#contestRound"), /震三宫木克坤二宫土/);
+      A.equal((await p.$$("#contestRound [data-slot]")).length, 9);
+      A.equal((await p.$$("#contestRound .review-key span")).length, 2);
+      await p.select("#relation", "solo");
+      A.equal((await p.$$("#contestRound button")).length, 1);
+      A.match(await text("#contestRound"), /暂不分主客/);
+      A.equal((await p.$$("#contestRound .review-key span")).length, 1);
+      await p.select("#contestNear", "first");
+      A.match(
+        await text("#contestRound"),
+        /第一方（近场一方） · 日己.*第二方（远场一方） · 月乙.*观众 · 时甲.*赛场与日干同宫/s
+      );
+      await p.click("#contestRound button");
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "3");
+      await p.select("#contestNear", "equal");
+      A.equal(await p.$(".grid .current"), null);
+      A.equal((await p.$$("#contestRound button")).length, 1);
+      await p.select("#contestNear", "second");
+      A.match(
+        await text("#contestRound"),
+        /第二方（近场一方） · 日己.*第一方（远场一方） · 月乙/s
+      );
+      await p.click("#contestRound button:nth-child(2)");
+      const current = () => p.$eval(".grid .current", n => n.dataset.palace);
+      A.equal(await current(), "2");
+      await p.click("#sportCase summary");
+      A.match(await text("#sportCase summary"), /19:17.*时间冲突/);
+      A.match(await text("#sportCase [data-case-time]"), /不计入赛前应期验证/);
+      const active = () =>
+        p.$$eval("#sportCase [data-playing]", els =>
+          els.map(n => n.dataset.n).sort()
+        );
+      A.equal((await p.$$("#sportCase [data-slot]")).length, 9);
+      A.match(await text('#sportCase [data-n="3"]'), /主队 · 观众/);
+      A.doesNotMatch(await text('#sportCase [data-n="1"]'), /客转入/);
+      A.deepEqual(await active(), ["2", "3"]);
+      A.match(await text("#sportCase .case-legend"), /客队 · 西南/);
+      await p.click('[data-stage="late"]');
+      A.deepEqual(await active(), ["1", "3"]);
+      A.match(
+        await text("#sportCase .case-legend"),
+        /主队与观众 · 正东.*客队转入 · 正北/
+      );
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#sportCase")
+        ).screenshot({ path: process.argv[3] + "/late-" + width + ".png" });
+      A.equal(await current(), "2");
+      A.match(await text('#sportCase [data-n="1"]'), /客转入/);
+      A.match(
+        await text("#sportCase [data-play]:not([hidden])"),
+        /坎一宫水生震三宫木/
+      );
+      await p.click('[data-stage="open"]');
+      A.deepEqual(await active(), ["2", "3"]);
+      A.equal(await current(), "2");
+      await fit();
+      if (process.argv[3])
+        await p
+          .$("#sportCase")
+          .then(n =>
+            n.screenshot({ path: process.argv[3] + "/sport-" + width + ".png" })
+          );
+      await set("#time", "2005-10-02T19:18");
+      A.equal(await p.$eval("#contestNear", n => n.value), "unknown");
+      A.equal(await p.$("#sportCase[open]"), null);
+      await p.click("#chaibu");
+      A.equal(await p.$("#calendarReview"), null);
+      await p.click("#yinpan");
+      await p.click("#health");
+      A.equal(await text("#relation option:checked"), "预测师自占");
+      A.equal(await text("#target option:checked"), "本人");
+      A.equal(await p.$("#calendarReview,#timingResult"), null);
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "学业分段、立春前后一秒、表外同支、异文隔离、座位冲填与换人清空、会议换日换方、主客原盘、他法及健康清空通过"
+      );
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

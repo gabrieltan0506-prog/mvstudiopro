@@ -585,6 +585,10 @@ function luckWhenZh(ms: readonly { position: string; char: string }[], kind: "st
   if (!m) return "";
   const seg = segs.find((g) => g.luck && (kind === "stem" ? g.luck.stem : g.luck.branch) === m.char && (g.half === kind || g.half === "whole"));
   if (!seg) return "";
+  // 已进气的同一步运跨过实交时刻，两段同字当令，不把实交日写成关系的截止日。
+  if (segs.length === 2 && seg === segs[0] && seg.earlyEntry && !segs[1].earlyEntry &&
+      !seg.approximate && !segs[1].approximate && seg.to && seg.to === segs[1].from &&
+      seg.luck && seg.luck.step === segs[1].luck?.step && seg.half === segs[1].half) return "";
   const day = (t: string | null) => (t ? t.slice(0, 10) : null);
   const range = seg.from && seg.to
     ? (segs[0] === seg ? `至 ${day(seg.to)}` : segs[segs.length - 1] === seg ? `${day(seg.from)} 起` : `${day(seg.from)} 至 ${day(seg.to)}`)

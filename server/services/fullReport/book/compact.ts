@@ -1,3 +1,5 @@
+import { birthPages } from "./birthGrid";
+import { shortBirthNote } from "../engine/birthReading";
 import type { LuckStep } from "../engine/calendar";
 import { sealTalent } from "../engine/workingNotes";
 import { tombPeriod } from "../engine/tombReading";
@@ -16,7 +18,7 @@ import type { Report } from "../report";
 import { themes, actionFor } from "../plans";
 import { pillars, elements, matrix } from "./analysis";
 import type { Extras } from "./annotations";
-import { appointmentPages, lastDay } from "./month";
+import { appointmentPages, lastDay, displayedEvents } from "./month";
 import {
   block,
   label,
@@ -28,11 +30,7 @@ import {
 } from "./page";
 import { guardMap, guardStyle } from "./guardMap";
 import { workingMap, workingStyle, type Working } from "./workingMap";
-import {
-  displayedEvents,
-  briefCalendar,
-  briefCalendarStyle,
-} from "./briefCalendar";
+import { briefCalendar, briefCalendarStyle } from "./briefCalendar";
 import { briefHealth, briefHealthStyle } from "./briefHealth";
 
 type CoverVerse = {
@@ -112,7 +110,9 @@ const phaseRows = (d: Report) => {
         to = periods[i + 1]?.start ?? end;
       return row("32mm 28mm 1fr", [
         p.start,
-        glyphs(p.luck) + (p.early ? " 提前看" : " 看") + glyphs(p.active),
+        p.active === p.luck
+          ? "月柱代運 " + glyphs(p.luck)
+          : glyphs(p.luck) + (p.early ? " 提前看" : " 看") + glyphs(p.active),
         '<div class="br-meter"><i style="margin-left:' +
           start +
           "%;width:" +
@@ -122,6 +122,9 @@ const phaseRows = (d: Report) => {
     })
     .join("");
 };
+export const phaseDayNote =
+  "換段當天的日分按新段列示，逐筆核對以實際交接時刻為準。";
+
 function overview(d: Report, v?: CoverVerse) {
   const months = d.months;
   const links = [
@@ -134,6 +137,9 @@ function overview(d: Report, v?: CoverVerse) {
     ["m-" + months[0].id, "13", "每日總分與重點日", "個性化養生、穿衣及菜湯"],
     ["medical", "37", "個人調養與化解", "飲食、預防、佩戴與擺放"],
     ["alerts", "38", "重大提醒", "佩戴、擺放與撤收日期"],
+    ...(d.years[0]?.birthReading?.grid
+      ? [["birth-grid", "39", "生時奇門九宮", "八字、當令字與流年落宮"]]
+      : []),
   ];
   return page(
     "index",
@@ -174,7 +180,10 @@ function overview(d: Report, v?: CoverVerse) {
           lastDay(d.annualPeriods.at(-1)!.endExclusive) +
           "。首年從起算日讀起，之後每逢立春換年。"
       ) +
-      block("逐月", scopeLabel(d) + "。按交節換月，分數只列到這一天。") +
+      block(
+        "逐月",
+        scopeLabel(d) + "。按交節換月，分數只列到這一天。" + phaseDayNote
+      ) +
       block(
         "總分",
         "依個人六十日循環比較。1.0–1.4 緩行，1.5–2.4 留意，2.5–3.4 普通，3.5–4.4 順利，4.5–5.0 把握。＋是機會，－提示核對。框線對應重點日。"
@@ -337,10 +346,12 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
             " 至 " +
             lastDay(t.endExclusive) +
             "　" +
-            glyphs(t.luck) +
-            "運" +
-            (t.early ? "提前看" : "看") +
-            glyphs(t.active)
+            (t.active === t.luck
+              ? "月柱代運 " + glyphs(t.luck)
+              : glyphs(t.luck) +
+                "運" +
+                (t.early ? "提前看" : "看") +
+                glyphs(t.active))
         )
         .join("<br>");
       const advice = annualDecision(y, period.phases[1]?.start);
@@ -360,7 +371,9 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
   const years = d.years
     .map(
       y =>
-        '<div class="br-annual">' +
+        (y.birthReading?.grid?.method === "yinpan"
+          ? '<div class="br-annual br-yin">'
+          : '<div class="br-annual">') +
         row("30mm 1fr", [
           "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
           prose(
@@ -373,7 +386,10 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
               relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases)
           ),
         ]) +
-        row("30mm 1fr", ["年度提醒", prose(y.remedy)]) +
+        row("30mm 1fr", [
+          "年度提醒",
+          prose(y.remedy + shortBirthNote(y.birthReading)),
+        ]) +
         "</div>"
     )
     .join("");
@@ -416,7 +432,11 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
       "annual-actions",
       "Ⅲ",
       "五個流年　·　每年先做什麼",
-      label("逐年行動", "先看當年要辦的事，再按日期換佩飾") + years
+      label("逐年行動", "先看當年要辦的事，再按日期換佩飾") +
+        (d.years[0]?.birthReading?.grid
+          ? link("birth-grid", "查看生時九宮與歲運落宮　→")
+          : "") +
+        years
     ),
     page(
       "months",
@@ -559,6 +579,7 @@ export function compactPages(
     ...briefCalendar(d, v?.working?.routines, limits, v?.working?.triggers),
     ...briefHealth(d, limits),
     reminders(d, x),
+    ...birthPages(d),
     ...d.months.flatMap(appointmentPages),
   ];
   for (const page of pages) {
@@ -627,6 +648,7 @@ export const compactStyle =
 .br-decision>.br-row:first-child>div+div{font-size:10pt;color:var(--dai)}
 .br-decision>.br-row:nth-child(2)>div:first-child,.br-income>.br-row:nth-child(2)>div:first-child{color:var(--dai)}
 .br-income>.br-row>div,.br-decision>.br-row>div{padding:2mm}
+.br-annual.br-yin .br-row>div{padding-block:1.75mm}
 .br-annual{margin-bottom:3mm}.br-annual>.br-row:first-child{background:var(--paper2)}
 .br-annual .br-row>div{padding:2.5mm 2mm}.br-annual>.br-row:nth-child(2){font-size:10.2pt}.page.fr .br-annual .br-row>div:first-child b,.page.fr .br-annual .br-row>div:first-child b *{color:#fff9e9!important}
 .br-key{gap:1mm}.br-key span{flex:1;text-align:center;padding:2mm}

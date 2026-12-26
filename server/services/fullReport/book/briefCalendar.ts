@@ -2,7 +2,7 @@ import { relationshipAdvice } from "../engine/relationshipAdvice";
 import { currentSolarMonth } from "../solarMonth";
 import { bookLimits, type BookLimits } from "./limits";
 import type { Report } from "../report";
-import { lastDay, swatch, practicalCheck } from "./month";
+import { lastDay, swatch, practicalCheck, displayedEvents } from "./month";
 import { escapeText as e, link, prose, type Page } from "./page";
 import { seasonKitchen } from "./seasonKitchen";
 type Month = Report["months"][number];
@@ -30,14 +30,6 @@ const key = bands
       "</span>"
   )
   .join("");
-export function displayedEvents(m: Month) {
-  const notes = m.events.filter(v => v.basis);
-  return notes.length || !m.tendency.startsWith("若")
-    ? notes
-    : m.events
-        .filter(v => ["家庭", "感情", "出行"].includes(v.theme))
-        .slice(0, 1);
-}
 function context(m: Month, reviewed?: string) {
   const advice = relationshipAdvice(m, m.phases);
   const events = displayedEvents(m);
@@ -83,9 +75,11 @@ function monthBand(m: Month, months: Month[], index: number) {
     .map(
       (p, i) =>
         (i ? short(p.start) + " 起 " : "") +
-        (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
-        (p.early ? "提前看" : "看") +
-        p.active
+        (p.active === p.luck
+          ? "月柱代運 " + p.luck
+          : (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
+            (p.early ? "提前看" : "看") +
+            p.active)
     )
     .join("、");
   return (

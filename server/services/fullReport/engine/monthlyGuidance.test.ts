@@ -1,9 +1,15 @@
+import { monthContrast } from "./monthContrast";
 import { travelCheck } from "./monthlyGuidance";
 import { describe, it, expect } from "vitest";
 import { buildBaziChart, tenGod } from "../../../../shared/bazi";
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
 import { monthlySteps } from "./actions";
-import { buildEngine, type EngineInput } from "./index";
+import {
+  auditEngine,
+  buildReaderEngine,
+  buildEngine,
+  type EngineInput,
+} from "./index";
 import { natalOf } from "./structure";
 import { observe } from "./indicators";
 
@@ -47,6 +53,105 @@ const first = example(3),
 const a = buildEngine(first).months,
   b = buildEngine(second).months;
 describe("流月依據、行動和化解", () => {
+  it("運年和月層相反，保留原色階，另列收支與工作的具體落差", () => {
+    const input = example(1);
+    const long = buildEngine(input).months;
+    const short = buildReaderEngine(input).months;
+    const audit = auditEngine(input);
+    const m = long.find(x => x.id === "2028-03")!;
+    const day = audit.days.find(d => d.date === m.start)!;
+    const { luck, annual, month } = day.layers;
+    expect(luck.vector.money + annual.vector.money).toBeGreaterThan(0);
+    expect(month.vector.money).toBe(-1);
+    expect(m.money).toEqual({ level: 1, label: "核算淨額" });
+    expect(m.tendency).toContain("額外成本");
+    expect(m.action + m.remedy).toContain("扣除代墊");
+    expect(m.basis).toContain(m.tendency.split("。")[0]);
+    const brief = short.find(x => x.id === m.id)!;
+    expect(brief.money).toEqual(m.money);
+    expect(brief.tendency).toContain("額外成本");
+    expect(brief.tendency.startsWith("若")).toBe(true);
+    expect(b.find(x => x.id === "2029-06")!.work).toEqual({
+      level: -1,
+      label: "先定一項",
+    });
+    for (const x of long) {
+      const parts = x.phases.map(
+        p => audit.days.find(d => d.date === p.start)!.layers
+      );
+      for (const k of ["money", "work"] as const) {
+        const base = parts.reduce(
+          (n, l) => n + l.annual.vector[k] + l.luck.vector[k],
+          0
+        );
+        expect(x[k].level).toBe(
+          Math.sign(base || parts[0].month.vector[k] || 0)
+        );
+      }
+    }
+  });
+  it("按同一段判斷，跨段不拼接，運年相抵時不判相反", () => {
+    const chart = natalOf(first.pillars);
+    const annual = observe(chart, "annual", "壬子");
+    const l = observe(chart, "luck", "丙申", [annual.external], "丙");
+    const monthly = observe(
+      chart,
+      "monthFlow",
+      "乙巳",
+      [annual.external],
+      undefined,
+      l.external
+    );
+    const set = (o: typeof l, money: -1 | 0 | 1) => ({
+      ...o,
+      vector: { ...o.vector, money },
+    });
+    const part = (major: -1 | 0 | 1, minor: -1 | 0 | 1) => ({
+      luck: set(l, major),
+      annual: set(annual, 0),
+      monthly: set(monthly, minor),
+    });
+    expect(monthContrast([part(1, 0), part(0, -1)], "money")).toBeUndefined();
+    expect(
+      monthContrast([{ ...part(1, -1), annual: set(annual, -1) }], "money")
+    ).toBeUndefined();
+    expect(monthContrast([part(1, 1)], "money")).toBeUndefined();
+    expect(monthContrast([part(-1, 1)], "money")?.label).toBe("分筆查收");
+    expect(monthContrast([part(1, 1), part(1, -1)], "money")?.label).toBe(
+      "分段對帳"
+    );
+    expect(monthContrast([part(-1, 1), part(1, -1)], "money")?.label).toBe(
+      "分段對帳"
+    );
+  });
+  it("同一流月正負財象並見，不能與無財象混為一談", () => {
+    let seen = 0;
+    for (const input of [example(1), example(9)]) {
+      const audit = auditEngine(input);
+      for (const m of buildEngine(input).months) {
+        if (m.phases.length !== 1) continue;
+        const { month } = audit.days.find(d => d.date === m.start)!.layers;
+        if (month.vector.money !== 0) continue;
+        const hits = month.hits.filter(h => h.area === "money" && h.sign);
+        if (!hits.length) {
+          expect(m.money.label).not.toBe("收支並看");
+          continue;
+        }
+        seen++;
+        expect(new Set(hits.map(h => h.sign))).toEqual(new Set([-1, 1]));
+        expect(m.money.label).toBe("收支並看");
+        for (const h of hits) expect(m.basis).toContain(h.text);
+        if (m.tag === "收支並看") {
+          expect(m.topics[0]).toBe("收支");
+          expect(m.tendency).toContain("留不住");
+          expect(
+            hits.some(h => h.sign === -1 && m.tendency.startsWith(h.text))
+          ).toBe(true);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
   it("逐月依月干與日主取情境，做法和回看對應同一件事，提到的依據可查", () => {
     for (const [input, months] of [
       [first, a],

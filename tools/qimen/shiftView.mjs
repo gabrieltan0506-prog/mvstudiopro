@@ -1,0 +1,337 @@
+import { afterOpposite } from "./opposite.mjs";
+import { transferSchedule, transferRefs } from "./periodEnvironment.mjs";
+import { turnComparison } from "./turnComparison.mjs";
+import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
+import { manualChart } from "./chart.mjs";
+import { replayBoard } from "./manualView.mjs";
+import { siteNotes } from "./siteNotes.mjs";
+import { stemPairs } from "./combinations.mjs";
+import { boardGrid } from "./electionView.mjs";
+import { sitePlanView } from "./layoutMonth.mjs";
+import { showSiteLayout, noteFor } from "./siteLayoutView.mjs";
+import { shiftReview } from "./shift.mjs";
+
+const place = (board, n) =>
+  board.cells[n].name + "（" + board.cells[n].direction + "）";
+const heading = b =>
+  b.day === b.hour
+    ? "本人、事情同在" + place(b, b.day) + "，只看一宫"
+    : "本人在" + place(b, b.day) + "，事情在" + place(b, b.hour);
+
+// 仅记录本次现场核对的物件，不从出生盘猜物，也不写入存储。
+function placement(original, board) {
+  const node = document.createElement("div");
+  node.className = "shift-place";
+  const same = board.day === board.hour;
+  const sourceCells = [...new Set([original.day, original.hour])].map(
+    n => original.cells[n]
+  );
+  const xin = sourceCells
+    .filter(c => (c.sky + c.ground).includes("辛"))
+    .map(c => c.direction);
+  const symbols = sourceCells.map(c => c.sky + c.ground).join("");
+  for (const note of siteNotes(symbols)) {
+    const prompt = document.createElement("p");
+    prompt.dataset.source = note.id;
+    prompt.textContent =
+      (note.id === "马4" ? "原宫见辛的方位为" + xin.join("、") + "。" : "") +
+      note.text;
+    const cite = document.createElement("small");
+    cite.textContent = "马氏　" + note.reference;
+    prompt.append(document.createElement("br"), cite);
+    node.append(prompt);
+  }
+  const schedule = document.createElement("p");
+  schedule.className = "transfer-schedule";
+  schedule.textContent = transferSchedule + " " + transferRefs;
+  node.append(schedule);
+  const objects = [];
+  for (const role of same ? ["day"] : ["day", "hour"]) {
+    const from = original.cells[original[role]];
+    const to = board.cells[board[role]];
+    const label = document.createElement("label");
+    const input = document.createElement("textarea");
+    const result = document.createElement("p");
+    label.textContent =
+      (same ? "本人和事情" : role === "day" ? "本人" : "事情") +
+      "　" +
+      from.direction +
+      " → " +
+      to.direction +
+      "　" +
+      from.door +
+      "门 · " +
+      from.star +
+      " · " +
+      from.god +
+      " · " +
+      stemPairs(from).join("、");
+    input.placeholder = "现场核实的物件";
+    input.rows = 2;
+    input.maxLength = 36;
+    input.autocomplete = "off";
+    result.setAttribute("aria-live", "polite");
+    objects.push({ input, result, from, to });
+    label.append(input);
+    node.append(label, result);
+  }
+  // W03 第 280–283 段。两宫联动，未核齐实物不单列一处摆放动作。
+  const label = document.createElement("label");
+  const verified = document.createElement("input");
+  verified.type = "checkbox";
+  verified.autocomplete = "off";
+  label.append(
+    verified,
+    same ? "已在原方核实这件物品" : "已在两个原方分别核实对应物品"
+  );
+  node.append(label);
+  function render() {
+    const filled = objects.every(o => o.input.value.trim());
+    verified.disabled = !filled;
+    const ready = filled && verified.checked;
+    for (const { input, result, from, to } of objects) {
+      const item = input.value.trim();
+      result.textContent = ready
+        ? `${from.direction}的「${item}」留在原处。若现场复核通过，另取同类的「${item}」放在${to.direction}。`
+        : filled
+          ? "请先确认已在现场核实，未确认前不摆放。"
+          : item
+            ? "另一宫的对应物尚未核实，两宫先不摆放。"
+            : "对应物未核实，先不摆放。";
+    }
+  }
+  node.oninput = event => {
+    if (event.target !== verified) verified.checked = false;
+    render();
+  };
+  render();
+  return node;
+}
+
+export function bindShift($, escape) {
+  const root = $("#shift"),
+    ju = $("#shiftJu"),
+    preview = $("#shiftBoard"),
+    focus = $("#shiftFocus"),
+    site = $("#shiftSite"),
+    layout = $("#siteLayout"),
+    good = $("#shiftGood"),
+    run = $("#shiftRun"),
+    out = $("#shiftResult"),
+    note = $("#shiftNote");
+  let current, originalTimeBoard, plan;
+  function reviewPlan(selection) {
+    if (!current || root.hidden || !root.open) return;
+    plan = selection;
+    site.checked = false;
+    refresh();
+  }
+  function planned() {
+    focus.parentNode.hidden = true;
+    good.parentNode.hidden = true;
+    run.hidden = true;
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "退出整月预选，恢复原用神复核";
+    cancel.onclick = () => {
+      if (layout.contains(cancel)) switchBoard();
+    };
+    layout.hidden = false;
+    layout.append(cancel);
+    try {
+      const { board, page, bridge } = sitePlanView(current, plan);
+      note.textContent =
+        "整月预选 · " +
+        current.time.replace("T", " ") +
+        "　" +
+        steps(plan.entry.delta) +
+        "。请核对现场时间和可摆放位置。";
+      layout.append(page);
+      if (!site.checked) return;
+      const notes = document.createElement("div");
+      notes.className = "shift-place";
+      for (const n of new Set([board.day, board.hour]))
+        notes.append(noteFor(board.cells[n]));
+      if (bridge) {
+        const title = document.createElement("strong");
+        title.textContent = "通关宫 · 另核现场位置及对宫";
+        notes.append(title, noteFor(board.cells[bridge]));
+      }
+      layout.append(notes);
+    } catch (e) {
+      note.textContent = e.message;
+      site.checked = false;
+    }
+  }
+  function refresh() {
+    out.replaceChildren();
+    good.checked = false;
+    good.disabled = true;
+    run.disabled = true;
+    note.textContent = "";
+    const showLayout = showSiteLayout(
+      layout,
+      site.checked && !plan ? current : null,
+      steps
+    );
+    good.parentNode.hidden = showLayout;
+    run.hidden = showLayout;
+    if (!current) return;
+    if (plan) return planned();
+    const c = current;
+    const day = c.locate(c.pillars[2][0]),
+      hour = c.locate(c.pillars[3][0]);
+    const single = day === hour;
+    focus.parentNode.hidden = single;
+    if (single) focus.value = "hour";
+    const cell = c.cells[focus.value === "day" ? day : hour];
+    const text =
+      (c.manual ? "自选局　" : "按时原局　") +
+      c.dun +
+      "遁" +
+      c.ju +
+      "局　" +
+      c.time.replace("T", " ") +
+      "　" +
+      c.pillars[2] +
+      "日　" +
+      c.pillars[3] +
+      "时　" +
+      (single
+        ? "本人和事情同在" + cell.name + "，只看一宫。"
+        : "本人在" +
+          c.cells[day].name +
+          "，事情在" +
+          c.cells[hour].name +
+          "。") +
+      "用神取" +
+      cell.name +
+      cell.door +
+      "门，" +
+      stemPairs(cell)
+        .map(pair => pair[0] + "加" + pair[1])
+        .join("、") +
+      "。";
+    if (!site.checked || showLayout) {
+      note.textContent = text;
+      return;
+    }
+    const check = shiftReview(c, {
+      onSite: true,
+      focus: focus.value,
+    });
+    note.textContent =
+      text +
+      (check.awaitingReview
+        ? cell.door === "景"
+          ? "景门中性，须另核所办事项。"
+          : ""
+        : check.reason);
+    good.disabled = !check.awaitingReview;
+  }
+  function switchBoard() {
+    plan = null;
+    const original = originalTimeBoard;
+    current = null;
+    preview.replaceChildren();
+    site.checked = false;
+    focus.value = "hour";
+    try {
+      if (original) {
+        current = ju.value
+          ? manualChart(original.time, Number(ju.value), original.method)
+          : original;
+        if (current.manual)
+          preview.innerHTML = replayBoard(current, "布局用盘", escape);
+      }
+    } catch (e) {
+      current = null;
+      refresh();
+      note.textContent = e.message;
+      return;
+    }
+    refresh();
+  }
+  function reset(c) {
+    originalTimeBoard = c;
+    ju.replaceChildren();
+    if (c) {
+      ju.add(new Option("按时原局 · " + c.dun + "遁" + c.ju + "局", ""));
+      for (let i = 1; i <= 9; i++)
+        ju.add(new Option("自选 · " + c.dun + "遁" + i + "局", String(i)));
+    }
+    root.hidden = !c;
+    switchBoard();
+  }
+  root.addEventListener("input", e => {
+    if (out.contains(e.target) || layout.contains(e.target)) return;
+    if (e.target === ju) return switchBoard();
+    if (e.target === good) {
+      out.replaceChildren();
+      run.disabled = !(good.checked && site.checked && !good.disabled);
+    } else refresh();
+  });
+  root.ontoggle = () => {
+    if (!root.open) reset(originalTimeBoard);
+  };
+  run.onclick = () => {
+    if (
+      !current ||
+      root.hidden ||
+      !root.open ||
+      !site.checked ||
+      !good.checked ||
+      good.disabled
+    ) {
+      out.replaceChildren();
+      return;
+    }
+    // 换盘、换用神或撤回确认时已清空。重复查看不要重置所选方位和实物。
+    if (out.querySelector(".shift-list")) return;
+    out.replaceChildren();
+    const review = shiftReview(current, {
+      onSite: site.checked,
+      favorable: good.checked,
+      focus: focus.value,
+    });
+    const { original, choices, reason } = review;
+    if (reason || !choices.length) {
+      out.textContent =
+        reason ||
+        "各个方向复核后，没有可取的转法。保留原盘，不另作布置。" + noSiteChoice;
+      return;
+    }
+    const list = document.createElement("div"),
+      detail = document.createElement("div");
+    list.className = "shift-list";
+    const show = (board, i) => {
+      if (list.children[i].getAttribute("aria-pressed") === "true") return;
+      const el = original.cells[original[review.focus]];
+      const dest = board.cells[board[review.focus]];
+      for (const [j, b] of [...list.children].entries())
+        b.setAttribute("aria-pressed", String(i === j));
+      detail.innerHTML = `<h3>${steps(board.delta)}　·　${el.name}至${dest.name}</h3>
+        <p>${heading(board)}。${board.day === board.hour ? "日、时两干随同一宫转动。" : "转后事情宫生本人宫。"}</p>
+        <p>原物留在原处。从常用空间中心量方位，按原宫符号核对实物。下面只做试转，切换方案会清空物件。</p>
+        <details class="before"><summary>对照${current.manual ? "自选局" : "原盘"}　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
+        <h4>试转盘　·　${dest.direction}${dest.door}门　<small>暗干随转，空亡与马星留在原方</small></h4>
+        ${boardGrid(board, board[review.focus], true)}`;
+      detail.append(turnComparison(original, board));
+      afterOpposite(detail, board.opposite, () => placement(original, board));
+    };
+    choices.forEach((b, i) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent =
+        steps(b.delta) +
+        " · " +
+        place(b, b[review.focus]) +
+        (b.opposite.pending ? " · 先解对宫" : "");
+      button.onclick = () => show(b, i);
+      list.append(button);
+    });
+    out.append(list, detail);
+    show(choices[0], 0);
+  };
+  return { reset, reviewPlan };
+}

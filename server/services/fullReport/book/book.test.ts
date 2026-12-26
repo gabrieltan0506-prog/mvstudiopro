@@ -41,6 +41,17 @@ const reader = (subjectId: string, role: "admin" | "user") => ({
   subjectId,
   role,
 });
+function checkPhaseNote(html: string, page: string) {
+  const text = html
+    .split('id="' + page + '"')[1]
+    .split("</section>")[0]
+    .replace(/<[^>]+>/g, "");
+  expect(text).toContain(
+    html.includes('<html lang="zh-Hant"')
+      ? "換段當天的日分按新段列示，逐筆核對以實際交接時刻為準。"
+      : "换段当天的日分按新段列示，逐笔核对以实际交接时刻为准。"
+  );
+}
 const opt = { privateBookOwner: owner.subjectId, scope: "extended" as const };
 describe("完整命書從個人資料到匯出", () => {
   it("按命主選語言，兩種讀者使用同一頁序及全文", () => {
@@ -48,8 +59,11 @@ describe("完整命書從個人資料到匯出", () => {
       const u = renderBook(reader(input.subjectId, "user"), input, lib, opt);
       const a = renderBook(reader(input.subjectId, "admin"), input, lib, opt);
       expect(u.html === a.html).toBe(true);
+      checkPhaseNote(u.html, "guide");
       expect(
-        u.html.includes(input === owner ? 'lang="zh-Hant"' : 'lang="zh-Hans"')
+        u.html.includes(
+          input === owner ? '<html lang="zh-Hant"' : '<html lang="zh-Hans"'
+        )
       ).toBe(true);
       expect(u.html.includes(input.subjectId)).toBe(false);
       expect(u.order.filter(k => k.startsWith("m-"))).toHaveLength(73);
@@ -126,6 +140,7 @@ describe("預設圖表版的時間邊界", () => {
       });
       expect(book.html === admin.html).toBe(true);
       expect(book.version.scope).toBe("basic");
+      checkPhaseNote(book.html, "index");
       expect(book.order).toHaveLength(38);
       expect(book.order.slice(3, 6)).toEqual([
         "pattern",

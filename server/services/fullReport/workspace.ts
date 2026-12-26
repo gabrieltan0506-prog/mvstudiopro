@@ -19,6 +19,7 @@ import {
   type RecordItem,
 } from "./access";
 import { type Vault, denied, encode, ReadingError } from "./vault";
+import { MissingScoreError } from "./period";
 import { interactiveView } from "./interactive";
 import { libraries, reportFor, pdfKey } from "./issue";
 import {
@@ -30,7 +31,7 @@ import {
 } from "./weekly";
 import { applyWeekLimits } from "./weekRanges";
 import { bookSequence } from "./book/sequence";
-import { fromIssueDay } from "./issueRange";
+import { readingFromIssueDay } from "./issueRange";
 import type { Report } from "./report";
 
 export type Dependencies = {
@@ -50,7 +51,10 @@ export type Dependencies = {
     }
   ) => Promise<ChatReply>;
 };
-const layouts = new Map<string, boolean>();
+const layouts = new Map<
+  string,
+  { legacyPages: boolean; printedBirthPage: boolean }
+>();
 export function workspace(member: Member, dep: Dependencies) {
   const clock = dep.clock ?? Date.now;
   const account = ledger(member, dep.vault, dep.billing, dep.prepare, clock);
@@ -70,26 +74,37 @@ export function workspace(member: Member, dep: Dependencies) {
       !file.bytes.includes("/Dest /working-map")
     )
       throw new ReadingError("无法核对原书目录，请稍后重试。");
-    const legacy = !file.bytes.includes("/Dest /pattern");
+    const layout = {
+      legacyPages: !file.bytes.includes("/Dest /pattern"),
+      printedBirthPage: file.bytes.includes("/Dest /birth-grid"),
+    };
     if (layouts.size >= 256) layouts.clear();
-    layouts.set(key, legacy);
-    return legacy;
+    layouts.set(key, layout);
+    return layout;
   }
   async function read(id: string) {
     const { item } = await account.lookup(id);
     // 可變問卷與日程只影響線上安排。原單排印沒有後填的日程附頁。
-    const data =
-      item.product === "book"
-        ? {
-            ...reportFor(
-              member,
-              item,
-              active(item) ? item.plan.answers : undefined
-            ),
-            legacyPages: await printedLayout(item),
-          }
-        : undefined;
-    const plan = active(item) ? weeklyView(item.plan, libraries()) : null;
+    let data: (Report & Awaited<ReturnType<typeof printedLayout>>) | undefined;
+    if (item.product === "book") {
+      try {
+        data = {
+          ...reportFor(
+            member,
+            item,
+            active(item) ? item.plan.answers : undefined
+          ),
+          ...(await printedLayout(item)),
+        };
+      } catch (error) {
+        // 旧单仅在确实缺分时保留原件和已有记录，不展示未经核对的新版。
+        if (!(error instanceof MissingScoreError)) throw error;
+        await printedLayout(item);
+      }
+    }
+    const originalOnly = item.product === "book" && !data;
+    const plan =
+      !originalOnly && active(item) ? weeklyView(item.plan, libraries()) : null;
     const view = data ? interactiveView(data, { issueDay: item.start }) : null;
     if (view) {
       // 同一份問卷對週方案和閱讀日曆生效，不把私密補充文字交給前端。
@@ -201,6 +216,15 @@ export function workspace(member: Member, dep: Dependencies) {
     if (item.pendingAnswer) throw new ReadingError("请先核对上次问答。");
     if (event.type === "clear") {
       // 清除同时撤销在途回写。即使年期已满也可清理。
+      let months: Report["months"] | undefined;
+      try {
+        months = report(item)?.months;
+      } catch (error) {
+        if (!(error instanceof MissingScoreError) || item.product !== "book")
+          throw error;
+        // 只允许已核原件的旧单清除。缺分时不复用旧问卷、日程或厨房资料。
+        await printedLayout(item);
+      }
       delete item.messages;
       delete item.schedule;
       delete item.operation;
@@ -209,9 +233,10 @@ export function workspace(member: Member, dep: Dependencies) {
         plan: item.plan,
         lib: libraries(),
         event,
-        months: report(item)?.months,
+        months,
       });
       await account.save(state, version);
+      if (item.product === "book" && !months) return null;
       return active(item) ? weeklyView(item.plan, libraries()) : null;
     }
     if (!active(item)) denied();
@@ -372,8 +397,9 @@ export function workspace(member: Member, dep: Dependencies) {
         current.product === "book"
           ? {
               ...reportFor(member, current, preferences),
-              legacyPages:
-                req.scope !== "weekly" && (await printedLayout(current)),
+              ...(req.scope !== "weekly"
+                ? await printedLayout(current)
+                : { legacyPages: false }),
             }
           : undefined;
       if (
@@ -403,7 +429,7 @@ export function workspace(member: Member, dep: Dependencies) {
       const reply = await dep.ask(req, {
         report:
           data && !data.legacyPages && req.scope !== "weekly"
-            ? fromIssueDay(data, current.start)
+            ? readingFromIssueDay(data, current.start)
             : data,
         plan: hasPlan ? current.plan : undefined,
         history,

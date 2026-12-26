@@ -606,8 +606,16 @@ export function luckEarlyEntryOf(chart: TimingChart, ganzhiYear: number, options
 function segmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan, ctx?: { mode: YearBoundaryMode; tz: number }): LuckSegment[] {
   const raw = rawSegmentsOf(steps, precise, sp);
   if (!ctx || !steps.length) return raw;
-  // 进气：这一干支年内各段一律按下步运的前五年（运干当令）；交运年（含切换点）本身不改
+  // 进气当年按下步运干当令。次年只续用精准立春盘已经进气的相邻非首运，仍保留正式交运切点。
   const e = earlyEntryStep(steps, precise, sp.ganzhiYear, ctx.mode, ctx.tz);
+  if (!e && precise && ctx.mode === "lichun") {
+    const carry = earlyEntryStep(steps, true, sp.ganzhiYear - 1, ctx.mode, ctx.tz);
+    if (carry && carry.step.step > 1) {
+      return raw.map((g) => g.luck && !g.luck.startYearUncertain && g.luck.step + 1 === carry.step.step && g.from!.utcMs < carry.step.startUtcMs!
+        ? { ...g, luck: brief(carry.step), positionalHalf: "stem", earlyEntry: carry.entry }
+        : g);
+    }
+  }
   if (!e) return raw;
   if (!precise && sp.approxYear > sp.ganzhiYear) return raw; // 近似：年末子丑月已落在交运所在公历年，照原分段
   if (precise && sp.t0 >= e.step.startUtcMs!) return raw;

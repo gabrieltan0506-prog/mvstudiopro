@@ -1,0 +1,439 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>奇门研习 · 问事与生时盘</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1200px;background:#f6f5ee;color:#163635;font:16px/1.7 "Times New Roman",system-ui;padding:32px}header,nav,.controls,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}header{border-bottom:1px solid #ced9d1;padding-bottom:16px}h1,h2,h3,b{font-family:"Times New Roman",Songti SC,serif}h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:2px}h2{line-height:1.35;font-size:clamp(24px,3vw,35px);margin:14px 0}h3{font-size:21px}small,summary,label{font-size:14px;color:#46605e}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d0dcd5;border-radius:8px;padding:7px 12px;min-width:0}button,select,summary{cursor:pointer}button:hover{border-color:#08776e}nav{margin:20px 0 12px}nav button{flex:1;white-space:nowrap}button[aria-pressed=true]{background:#12635c;color:white}.controls{margin:0 0 22px}.controls>*{max-width:100%}main{display:grid;grid-template-columns:1.05fr 1fr;gap:24px}article,aside{min-width:0}section,aside,details{background:#fff;border-radius:15px;border:1px solid #e3e5da;padding:22px}section+section,details{margin-top:16px}aside{align-self:start}.lead{background:#103f40;color:#f8f7ec}.lead small{color:#a2e4cd}.lead p{color:#edf7f4}.act{border-top:1px solid #40716e;padding-top:14px;margin-top:14px}.act b{color:#ffd090;margin-right:12px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}.cell{padding:10px;background:#f4f7f3;border-radius:9px;min-width:0}.cell em{font-style:normal;font-weight:600;color:#a04923}.cell b{display:block;font-size:21px}.cell.main{background:#dbf3e9;box-shadow:inset 0 0 0 2px #16705c}.cell.other{background:#fff1d9;box-shadow:inset 0 0 0 1px #d69b56}.row{padding-top:12px}.row+.row{margin-top:14px;border-top:1px solid #dde5e1}.row b{color:#12635c}details p,aside p{margin:.55em 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}#error{color:#95371b}
+@media(max-width:860px){body{padding:14px}main{grid-template-columns:1fr;gap:14px}section,aside,details{padding:16px}.cell{padding:7px;font-size:14px}.cell small{font-size:12px}.cell b{font-size:18px}nav{gap:5px}nav button{padding:6px 10px}.controls{gap:7px}input{font-size:14px}.grid{gap:4px}h1{font-size:22px}}
+
+[hidden]{display:none!important}
+.controls{margin-bottom:14px}
+.who{display:flex;align-items:center;flex-wrap:wrap;gap:12px 30px;padding-bottom:16px}
+fieldset{display:flex;align-items:center;gap:12px;border:0;min-inline-size:0;margin:0;padding:0}
+legend{float:left;padding:0;font-weight:600}
+.choice{display:flex;gap:4px;background:#e5e9e2;border-radius:10px;padding:4px}
+.choice label{cursor:pointer;position:relative}
+.choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.choice span{display:block;border-radius:7px;padding:6px 15px;white-space:nowrap;font-size:15px}
+.choice input:checked+span{background:#fff;color:#0b5e52;box-shadow:0 1px 4px #193b3926;font-weight:700}
+.choice input:focus-visible+span{outline:3px solid #b8540b;outline-offset:1px}
+#roles{display:grid;grid-template-columns:auto auto 1fr;gap:14px 24px;margin-bottom:22px;align-items:center;background:#fff;padding:16px 22px;border-radius:14px;border:1px solid #dce1d6}
+#roles:empty{display:none}#roles .empty{color:#994817}#clientRole,#readerRole{align-self:start}
+#roles strong{display:block;font-size:19px;line-height:1.5}
+#roles .route{border-left:1px solid #dce1d6;padding-left:22px}
+#roles .route b{color:#0b665a;font-size:18px}
+#roles .route small{display:block}
+.cell .reader{color:#365398;font-weight:600;display:block}
+.cell .arrival{color:#12635c;display:block;font-weight:600}
+.cell .marks{display:block;color:#8d5015}
+.cell{overflow-wrap:anywhere}
+@media(max-width:860px){#roles{grid-template-columns:1fr 1fr;padding:13px 15px;gap:10px}#roles .route{grid-column:1/-1;padding:10px 0 0;border-left:0;border-top:1px solid #dce1d6}#roles strong{font-size:16px}#roles small{font-size:13px}.choice span{padding:6px 10px;font-size:14px}.who{gap:10px}fieldset{flex-wrap:wrap;gap:6px 12px}legend{font-size:15px}.who fieldset:first-child{width:100%;justify-content:space-between}}
+@media(max-width:520px){.who fieldset:first-child .choice{width:100%}.who fieldset:first-child label{flex:1;text-align:center}}
+
+body{--green:#12635c;min-width:280px}h1{font-weight:700}.wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:8px 0 16px}.muted{color:#526c69}header{margin-bottom:16px}header .choice{font-weight:600}
+#methods{background:#e8ede5;border-radius:13px;padding:12px;display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap}
+#methods button{font-size:15px;padding:6px 16px}#methods small{flex:1;min-width:195px}.switch{display:flex;gap:4px;flex-wrap:wrap}
+select,input,button{max-width:100%;min-height:40px}
+#settings label,#birth label,.field{display:flex;flex-direction:column;gap:4px}#settings select{font-size:15px}.sep{border-top:1px solid #cfd9cd;padding-top:12px}
+#auxBox,#dictionary{margin-bottom:14px}#symbolList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:12px;margin-top:12px}
+.entry{padding:12px 16px;background:#eff4ed;border-radius:9px}small{line-height:1.6}.entry small,.row small{display:block;margin-top:5px}
+.grid button{border:0;color:#143e38;text-align:left;cursor:pointer;font-size:15px}button.current{outline:2px solid #316cbe;outline-offset:1px}.grid .cell b{font-size:clamp(15px,2vw,20px)}.grid .cell small{display:block;font-size:13px}#palaceInfo{border-top:1px solid #dbe3da;padding-top:12px;margin-top:12px}#palaceInfo details{margin-top:12px;padding:12px}
+.choices{display:flex;flex-wrap:wrap;gap:8px}.choices button{padding:4px 9px;min-height:32px}summary{font-weight:600;color:var(--green)}.warn{border-left:3px solid #d09251;padding-left:12px;margin:10px 0;color:#7f4521}
+#monthReview .month-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#monthReview .month-tools button{background:var(--green);color:white;padding:8px 14px}
+#monthReview .month-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 8px;border-top:1px solid #dce1d6;padding:14px 0}
+#monthReview .month-entry>select{max-width:110px;min-width:0;font-size:15px}
+#monthReview .month-entry>small,#monthReview .month-entry>details,#monthReview .month-entry>p{grid-column:1/-1;margin:0}
+#monthReview .month-entry small{display:block;font-size:14px;line-height:1.65;color:#465950}
+#monthReview .month-entry details>b{display:block;border-top:1px solid #dce1d6;padding-top:9px;margin-top:10px}
+#monthReview .year-facts{margin:12px 0;background:#f7f7f1}
+#monthReview .year-facts label{display:grid;grid-template-columns:1fr minmax(0,64%);align-items:center;gap:6px;margin:9px 0}
+#monthReview .year-facts label[hidden]{display:none}
+#monthReview .quarterly-rent{border-top:1px solid #ced5cd;margin:14px 0;padding:12px 0 0}
+#monthReview .quarterly-rent details{padding:9px 12px;margin:7px 0;background:#fff}
+#monthReview .quarterly-rent .rent-conditional summary{color:#825b29}
+#monthReview .year-facts input,#monthReview .year-facts select{min-width:0;box-sizing:border-box;width:100%;font-size:15px}
+@media(max-width:460px){#monthReview .year-facts label{grid-template-columns:1fr}}
+#monthReview .month-entry>details{padding:7px 0;background:none;border:0}
+#monthReview .month-entry time,#monthReview .month-basis time{display:inline-block;font-family:"Times New Roman",serif;font-variant-numeric:tabular-nums}
+#monthReview .month-summary{padding:10px 12px;background:#f2f5ef;border-left:3px solid #397364;margin:12px 0}
+#monthReview .month-summary small{display:block;line-height:1.6;margin-top:5px}
+#monthReview .month-basis{margin:12px 0;padding:8px 0;border:0;background:none}#monthReview .month-basis b{display:block;margin-top:12px}#monthReview .month-basis p{line-height:1.6;margin:.4em 0}
+#monthReview .month-discrepancy,#monthReview .month-source{color:#795122;font-weight:600}
+#monthReview .month-summary:empty{display:none}
+#monthReview .month-entry p{line-height:1.65;margin:.35em 0}
+#cashReview h4{margin:20px 0 8px;color:#164a43;font-size:17px}
+#cashReview small{display:block;margin:10px 0 0}#cashReview details{margin:12px 0;padding:10px 12px;border-radius:8px}
+#ledgerResult .cash-layer{display:grid;justify-content:stretch;gap:2px;padding:9px 0 3px}
+#ledgerResult .cash-layer span{color:#485a53;font-size:15px}
+#ledgerResult .act{border-top:0;border-left:3px solid #b99050;padding:9px 12px;background:#faf6e9}
+#ledgerResult>button{margin-top:12px;background:#19534a;color:#fff;border:1px solid #19534a;padding:8px 16px}
+#ledgerRows .when-period{justify-content:flex-start;padding:8px 0}
+#ledgerResult h4 span{display:inline-block;white-space:nowrap}
+#ledgerRows .when-period>div{display:grid;gap:2px;flex-basis:100%;min-width:0}
+#ledgerRows .when-period strong{font-weight:500;color:#174f48}
+#ledgerRows .when-period button:last-child{order:-1}
+#ledgerRows .when-period button:first-child{order:-2}
+@media(max-width:460px){#ledgerRows .when-period button{font-size:15px;padding:6px}}
+#ledgerRows .when-period span{font-size:15px;color:#485a53}
+#ledgerRows .when-period button:last-child{margin-left:auto;font-size:14px;border-color:transparent;text-decoration:underline}
+.birth-timing{margin-top:12px;overflow-wrap:anywhere}
+.birth-timing summary{padding-block:6px}
+.birth-timing .work-check{background:#f5f6ef;border-left:3px solid #9f782d;padding:12px}
+.birth-timing li{font-family:"Times New Roman","Songti SC",serif;font-variant-numeric:tabular-nums}
+#birth{margin:15px 0}#birth .wrap{align-items:flex-end}#birth input[type=number]{width:114px}.segment{padding:16px 0;border-bottom:1px solid #d4dfd2}.segment:last-child{border:0;padding-bottom:0}.segment b{color:#12635c;font-size:18px}.segment small{display:block;margin:6px 0}.kicker{letter-spacing:.1em;font-weight:600}.lead .note{color:#ffdda1}.accent{background:#12635c;color:#fff}
+@media(max-width:610px){header{gap:8px}#methods .switch{flex-wrap:nowrap;width:100%}#methods button{flex:auto;white-space:nowrap;padding:6px 4px;font-size:14px}#methods{padding:9px;gap:7px}select,input{font-size:16px}#settings{gap:10px}#settings label{flex:auto}.wrap{gap:8px 12px}.grid button{font-size:13px;padding:6px}.grid{gap:5px}.grid .cell small{font-size:12px}.controls{gap:6px}details,aside,section{padding:13px}#birth .field{flex:auto}.line{gap:4px}h1{font-size:23px}}
+.when-pick{display:flex;flex-wrap:wrap;gap:10px}.when-pick label{display:grid;gap:4px;min-width:0;max-width:100%}.when-pick select{width:100%;min-width:0}.when-group{background:#eff4ed;padding:12px 16px;border-radius:10px;margin:12px 0}.when-period{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px solid #dce1d6;margin-top:6px;padding-top:6px;font-variant-numeric:tabular-nums}.when-period span{font-size:14px}
+@media(max-width:860px){.birth-pan article{display:contents}.birth-pan .lead{order:-2}.birth-pan aside{order:-1;position:static}.birth-pan .period{margin:0}}
+#ask:has(#election[open]:not([hidden]))~:is(#roles,main,#auxBox,#error){display:none}
+#shift,#election{--ink:#192e4a;--gold:#c4a570;--ivory:#fffdf6;--light:#faecc9;--line:#d9c49b;background:var(--ivory);border:1px solid var(--gold);color:var(--ink);margin:0 0 18px;padding:16px 24px;overflow-wrap:anywhere}
+#shift>summary,#election summary{color:var(--ink);font:bold 21px/1.6 "Times New Roman","Songti SC",serif;letter-spacing:.06em}
+#election h3{font-size:22px;line-height:1.45}
+#election :focus-visible{outline:3px solid #966416;outline-offset:3px}
+.elec-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:15px 0 6px}
+.elec-controls label{display:grid;gap:4px;min-width:0;color:var(--ink);font-size:16px}
+.elec-controls select,.elec-controls input,.elec-controls button{border-color:var(--gold);color:var(--ink);background:white;width:100%;font-size:17px;min-height:44px}
+.elec-controls input{max-width:10em}.elec-controls label[hidden]{display:none}
+.elec-controls #electMonth{max-width:min(100%,14em);min-width:0}
+.elec-controls button{width:auto;background:var(--light);font-weight:650}
+.elec-controls button:hover{background:#f2db9f}
+#electError{color:#913417}
+#electOutput:not(:empty){border-top:1px solid var(--gold);margin-top:18px;padding-top:18px}
+#electMatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,292px),1fr));gap:14px;margin:14px 0}
+#electMatches button{border:1px solid var(--line);text-align:left;color:var(--ink);background:var(--ivory);padding:0 16px 12px;line-height:1.55;font-variant-numeric:tabular-nums}
+#electMatches button:hover,#electMatches button[aria-pressed=true]{border-color:#ae853d;background:#fff7e3;box-shadow:inset 0 0 0 1px var(--gold)}
+#electMatches span{display:block;font-size:16px}
+#electMatches span:first-child{font-weight:600;margin:1px -15px 8px;padding:7px 15px;background:#f6f0df;border-radius:7px 7px 0 0}
+#electMatches [aria-pressed=true] span:first-child{background:#f4e3b8}
+#electMatches b{font-size:21px}
+#electMatches strong{display:block;font-size:17px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+#electDetail:empty,#electMatches:empty{display:none}
+#electDetail{max-width:850px;margin:22px auto 0;scroll-margin:12px}
+.elec-panel{margin:0;padding:24px;min-width:0;background:var(--ivory);border-radius:4px;color:var(--ink);border:3px double var(--gold)}
+.elec-heading h3{border-bottom:1px solid var(--ink);padding-bottom:8px}
+.departure{padding:12px 16px;margin:12px 0;background:#f1f5f5;border-left:3px solid #356278;color:#17364a}.departure p{margin:2px 0;font-size:16px}
+.elec-heading p,.elec-heading small,.elec-board header,.elec-board p,.elec-board footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px 5px;margin:0;padding:0;border:0}
+.elec-heading p{background:#f6f0df;font-size:19px;padding:8px 12px;margin:12px 0 8px}
+.elec-heading small,.elec-board header,.elec-board footer{font-size:16px;color:var(--ink)}
+.elec-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--gold);outline:1px solid var(--gold);outline-offset:2px;border:1px solid var(--gold);margin:15px 3px 3px;font-size:19px;line-height:1.45}
+.elec-board>div{background:var(--ivory);padding:12px 15px;display:grid;align-content:space-between;gap:9px}
+.elec-board b{font-size:25px}
+.elec-board .is-target{background:var(--light);box-shadow:inset 0 0 0 2px #ad8743}
+.elec-board [data-n="5"]{background:#f4efdf;align-content:center;text-align:center}
+.elec-board [data-n="5"] small{color:var(--ink);font-size:16px}
+@media(max-width:860px){.elec-panel{padding:14px}#election{padding:13px}.elec-board>div{padding:8px}.elec-board b{font-size:21px}}
+@media(max-width:620px){
+.elec-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.elec-controls input{max-width:none}
+#election{padding:10px}#election h3{font-size:19px}.elec-panel{padding:10px 6px}.elec-heading p{font-size:17px;padding:6px}.elec-heading small{font-size:14px}
+.elec-board{font-size:16px}.elec-board>div{padding:8px 4px;gap:6px}.elec-board header,.elec-board footer{font-size:14px}.elec-board header{flex-direction:column;align-items:start}.elec-board>div{grid-template-rows:auto auto 1fr}.elec-board footer{align-self:start}.elec-board [data-n="5"]{grid-template-rows:auto auto auto}
+.elec-board b{font-size:18px}.elec-board [data-n="5"] small{font-size:14px}
+}
+@media(max-width:400px){
+#electMatches b{font-size:19px}.elec-board>div{padding:8px 3px}.elec-board p{font-size:15px}.elec-board footer{align-items:start;flex-direction:column}.elec-board b{font-size:17px}
+}
+#ask:has(#election[open]:not([hidden])) #shift{display:none}
+#shift label{display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap;margin:8px 0}
+#shift label:has(input){align-items:flex-start;flex-wrap:nowrap}
+#shift input{width:18px;height:18px;margin:5px 0 0;flex:none;accent-color:var(--ink)}
+#shift select{max-width:100%}
+#shiftNote{background:#f1efe5;padding:10px 14px}
+#shift button:disabled{background:#eeede6;color:#575957;border-color:#c6c4b7;cursor:default}
+#shift .shift-list{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--gold);padding-top:15px;margin-top:16px}
+#shift .shift-list button{background:var(--ivory);color:var(--ink);border:1px solid var(--gold)}
+#shift .shift-list button[aria-pressed=true]{background:var(--light);box-shadow:inset 0 0 0 1px #997236}
+:is(#pairResult,#electLayout) .pair-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+:is(#pairResult,#electLayout) button[aria-pressed=false]{color:#21485b;background:#faf8ef;border:1px solid #baa176}
+.pair-detail{overflow-wrap:anywhere;background:#fffdf8;padding:12px;border-block:1px solid #ccb992;container-type:inline-size}
+.pair-detail p{margin:8px 0;font-size:15px;line-height:1.6}.pair-detail>b{color:#1c4757;font: bold 17px/1.6 "Times New Roman","Songti SC",serif}
+.pair-detail [data-role-palace]{border-left:2px solid #ad8743;padding-left:10px;color:#21485b}
+.trial-breakdown details>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:5px;max-height:240px;overflow:auto}
+.layout-hits{margin:12px 0;padding:10px;border:1px solid #ccb992;background:#fffdf8;color:#21485b}
+.layout-hits button{display:block;text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.6;margin:5px 0;padding:8px}
+.layout-hits summary,.trial-breakdown summary,.span-summary summary{white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.trial-breakdown button{line-height:1.5;padding:6px 8px}
+.span-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:5px;max-height:240px;overflow:auto;margin-bottom:10px}
+.span-times button,[data-trial-choice]{line-height:1.5;padding:6px 9px}
+#layoutPlan .plan-list{display:grid;gap:6px}
+:is(#layoutPlan,#electLayout) button{max-width:100%;white-space:normal;height:auto}
+:is(#layoutPlan,#electLayout) fieldset{min-width:0;border:1px solid var(--gold)}
+:is(#layoutPlan,#electLayout) .plan-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr))}
+#layoutPlan,#siteLayout{container-type:inline-size}
+#siteLayout fieldset{margin:8px 0 12px;border:1px solid var(--gold);min-width:0;padding:4px 12px}
+#siteLayout .site-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));column-gap:5px}
+#siteLayout .site-options strong{color:#8b3e12}
+:is(#siteLayout,#layoutPlan,#electLayout) [data-face]>[data-slot].site-life{box-shadow:inset 0 0 0 1.5px #447b83;background:#f0f9fa}
+:is(#siteLayout,#layoutPlan,#electLayout) [data-face]>[data-slot].is-target{background:#fff8e6}
+#shift .before{background:#f5f3ea;padding:10px 6px}
+#shift .before summary{color:var(--ink)}
+#shift .elec-board{margin:12px 0 8px}
+@media(max-width:620px){#shift{padding:10px}#shift .before{padding:8px 3px}#shift .elec-board footer{flex-direction:column;align-items:start;font-size:13px}}
+main aside,.elec-panel,#shiftResult,#shift .before{container-type:inline-size}
+[data-face].grid,[data-face].elec-board,#shift .elec-board[data-face]{font-size:min(4.16cqi,20px);max-width:490px;margin:8px auto}
+@media(max-width:440px){main aside{padding-inline:6px}.grid[data-face]{margin-inline:-4px;font-size:4.3cqi}}
+.grid[data-face]>.cell{cursor:pointer}
+.grid[data-face] .cell.current{z-index:1}
+#timingResult button.when-period{width:100%;text-align:left;padding:8px 10px;overflow-wrap:anywhere}
+#timingResult button.when-period em{width:100%;font:inherit;font-size:14px;color:#19534a;text-decoration:underline;text-underline-offset:3px}
+#timingResult button.when-period:focus-visible{outline:2px solid #316cbe;outline-offset:1px}
+.when-analysis{color:#41585b;font-size:15px}.when-analysis p{margin:.35em 0}.when-period strong small{display:block;font-weight:400;line-height:1.45}.when-overlap{background:#f6f1e6}.year-guidance{margin-top:.55em}.year-guidance p{margin:.4em 0}.year-guidance>strong{color:#1d5449;font-size:1.1em}
+.shift-place{overflow-wrap:anywhere}.shift-place label{display:block;line-height:1.7}.shift-place textarea{font:inherit;resize:vertical;border:1px solid #d0dcd5;border-radius:8px;padding:7px 12px;display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:6px}
+.scroll-sheet svg{display:block;width:100%;height:auto}
+.scroll-sheet{margin:16px auto 0}
+.scroll-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:12px auto}
+.scroll-actions button{font-size:15px;min-height:40px;padding:6px 12px}
+.scroll-actions button[data-save-scroll]{background:#193f71;color:#fff}
+.scroll-status:empty{display:none}
+#election .scroll-closeup{padding:8px;border:none;background:transparent;margin:8px auto}
+#election .scroll-closeup summary{font-size:16px;text-align:center;cursor:pointer}
+#election .scroll-closeup summary:after{content:none}
+@media(max-width:390px){.scroll-actions button{padding:6px 8px;font-size:14px}}
+@media(max-width:720px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}nav button{min-height:40px;padding:5px 7px}}
+#shiftBoard{max-width:520px;margin:auto}
+#manual{margin:0 0 16px;background:#fffdf6;color:#192e4a;border:1px solid #d9c49b}
+#manual>summary{color:#192e4a;font:bold 21px/1.6 "Times New Roman","Songti SC",serif;letter-spacing:.06em}
+summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roman","Songti SC",serif;letter-spacing:.08em}
+@media(max-width:620px){summary>.inscription{float:none;display:block;margin-left:1.5em;font-size:15px;line-height:1.7}}
+#manualBasis{font:17px/1.65 "Times New Roman","Songti SC",serif}
+#manualResult{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.replay-sheet{container-type:inline-size;text-align:center;background:#fff;border-block:1px solid #dfcfa7}
+.replay-sheet h3{font:600 19px/1.5 "Times New Roman","Songti SC",serif;margin:10px 0;color:#74501d}
+.replay-grid{font-size:min(4.15cqi,20px);max-width:480px;margin:auto}
+.role-positions{table-layout:fixed;width:100%;border-collapse:collapse;margin:10px 0;font:15px/1.5 "Times New Roman","Songti SC",serif;color:#173d50}
+.role-positions th,.role-positions td{text-align:center;padding:5px 1px;border-bottom:1px solid #d8c9ac;overflow-wrap:anywhere}
+.role-positions th:first-child{width:23%}.role-positions thead{background:#ede8db}.role-positions small{display:block;color:#705529}
+.replay-sheet p{margin:6px;font-size:15px}
+@media(max-width:860px){#manualResult{grid-template-columns:minmax(0,1fr)}#manual{padding:10px}}
+.guide-times{width:100%;margin:18px auto;border-collapse:collapse;color:#213c55;font:17px/1.6 "Times New Roman","Songti SC",serif;font-variant-numeric:tabular-nums}
+.guide-times th,.guide-times td{padding:.58em .8em;text-align:left;border:0;border-bottom:1px solid #d6c7ac;background:none;color:inherit}
+.guide-times thead th{background:#203b54;color:#fffaf0;letter-spacing:.1em}
+.guide-times tbody th{width:41%;font-weight:500}
+.guide-times tbody tr:nth-child(even){background:#f8f4eb}
+.guide-times span{display:inline-block;margin-right:1.5em;white-space:nowrap}
+@media(max-width:500px){.guide-times{font-size:15px}.guide-times th,.guide-times td{padding:.6em .2em}.guide-times span{margin-right:0}.guide-times tbody th{width:50%}}
+.layout-audit{padding:10px 0;min-width:0;overflow-wrap:anywhere}
+.audit-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.audit-filters label,.audit-filters select{min-width:0;max-width:100%}.audit-filters>select{flex:1 1 200px;width:100px}
+.audit-notes{margin-top:8px;border-top:1px solid #bda475;color:#163b54}
+#print-scroll .audit-notes{font-size:11pt}#print-scroll .audit-notes p{margin:1mm 0}
+#layoutMonthResult details{padding:8px 0;overflow-wrap:anywhere}
+#layoutMonthResult>div{border-bottom:1px solid #cbb895;margin:10px 0}
+.pair-face{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:1em;min-width:0}
+@media screen{.pair-face .elec-board[data-face][data-face]{width:100%;max-width:480px;font-size:min(4cqi,18px);justify-self:center}}
+
+.pair-face [data-face][data-face]>[data-slot].is-target{grid-template-rows:24% 28% 30% 18%}
+.pair-face [data-face] .pair-name{display:block;font-weight:600;white-space:nowrap;letter-spacing:.08em;line-height:1.3;font-size:.92em;color:#124962;background:#e0eee9;align-self:end}
+.pair-explain{min-width:0;overflow-wrap:anywhere}
+.pair-role{padding:.75em 0;border-top:1px solid #bea56f}
+.pair-role h3{color:#123c56;margin:.25em 0;font-size:1.38em}
+.pair-role small{color:#7a5528}
+.pair-explain .pair-limit{color:#89432c}
+@container (min-width:780px){.pair-face{grid-template-columns:1fr 1fr}}
+.layout-sheet{color:#15374b;background:#fcfaf4;padding:6px;line-height:1.45}
+.layout-sheet>strong{font-size:1.18em;color:#144e6a}
+.layout-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:15px}
+.layout-compare>div{min-width:0;text-align:center}
+.layout-sheet p{margin:.5em 0}
+.layout-sheet [data-face]>[data-slot].is-target{box-shadow:inset 0 0 0 2px #956331;background:#f6ead2}
+#print-scroll{display:none}
+.scroll-sheet svg[data-orientation=portrait]{max-width:640px;margin:auto}
+@page guideTimes{size:A4 portrait;margin:18mm}
+@page scroll{size:A4 landscape;margin:0}
+@page portraitScroll{size:A4 portrait;margin:0}
+@media print{
+ #electLayout,#monthReview,#cashReview,#seatCases,#shift .shift-place{display:none!important}
+ body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
+ body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
+ #print-scroll{display:block;print-color-adjust:exact}
+ #print-scroll>svg{page:scroll;display:block;width:297mm;height:209.9mm;break-inside:avoid}
+ #print-scroll>svg[data-orientation=portrait]{page:portraitScroll;width:210mm;height:296.9mm}
+ #print-scroll>svg+svg{break-before:page}
+ #print-scroll>.layout-sheet{page:scroll;width:297mm;height:209.9mm;break-inside:avoid;padding:10mm 14mm;outline:1px solid #ba9e64;outline-offset:-5mm;font:13pt/1.35 "Times New Roman","Songti SC",serif}
+ #print-scroll>.layout-sheet+.layout-sheet{break-before:page}
+ #print-scroll .pair-face{grid-template-columns:152mm 1fr;gap:8mm}
+ #print-scroll .pair-face [data-face].elec-board{width:150mm;max-width:none;margin:0;font-size:15pt}
+ #print-scroll .pair-explain{font-size:12pt;line-height:1.46}
+ #print-scroll .pair-role small{font-size:12pt}
+ #print-scroll .pair-role h3{font-size:19pt}
+ #print-scroll .pair-role p{margin:1.5mm 0}
+ #print-scroll .layout-compare{grid-template-columns:1fr 1fr;gap:9mm}
+ #print-scroll .layout-compare>div:only-child{grid-column:1/-1}
+ #print-scroll .layout-compare .elec-board[data-face]{width:121mm;font-size:13pt;margin:3mm auto}
+ #print-scroll .audit-sheet .layout-compare[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm}
+ #print-scroll .audit-sheet .layout-compare .elec-board[data-face]{width:102mm;font-size:11pt;margin:2mm auto}
+ #print-scroll .audit-sheet .layout-compare[data-count="3"] .elec-board[data-face]{width:85mm;font-size:9.6pt}
+ #print-scroll .audit-sheet .layout-compare p{font-size:10.5pt}
+ #print-scroll .audit-index table{width:100%;border-collapse:collapse;font-size:11pt;line-height:1.25}
+ #print-scroll .audit-index :is(td,th){padding:1.3mm 2mm;text-align:left;border-bottom:1px solid #d3c8ad}
+ #print-scroll .audit-index th{background:#183b53;color:white}
+ #print-scroll .audit-index td:nth-child(-n+3){white-space:nowrap}
+ #print-scroll{counter-reset:folio}
+ #print-scroll>.audit-sheet,#print-scroll>.audit-index{position:relative;counter-increment:folio}
+ #print-scroll>.audit-sheet:after,#print-scroll>.audit-index:after{content:counter(folio,decimal-leading-zero);position:absolute;right:9mm;bottom:6mm;color:#906b33;font:10pt 'Times New Roman',serif}
+ #print-scroll .audit-meaning td:nth-child(n+2){white-space:normal} #print-scroll .audit-meaning td{padding:2.1mm;font-size:11.5pt} #print-scroll .audit-meaning td b{color:#87521e}
+ #print-scroll .audit-index tr:nth-child(odd){background:#f0ede4}
+ #print-scroll .audit-dense .layout-compare:not([data-count="3"]) .elec-board[data-face]{width:91mm;font-size:10pt}
+ #print-scroll .audit-dense .layout-compare p{font-size:10pt;line-height:1.2}
+ #print-scroll .audit-dense .audit-notes{font-size:10pt;line-height:1.25}
+ #print-scroll .layout-sheet>strong{display:block;font-size:17pt;letter-spacing:.04em;border-bottom:1px solid #bda475;padding-bottom:2mm}
+ #print-scroll .layout-sheet>p{margin:2mm 0 4mm;color:#79552f}
+ #print-scroll .layout-compare p{font-size:11pt;margin:1mm 0}
+ body:has(>#print-scroll>.guide-times){page:guideTimes}
+ #print-scroll>.guide-times{margin:0;font-size:12pt}
+ #print-scroll>.guide-times tr{break-inside:avoid}
+}
+.void-check{padding:12px;background:#f1f6f5;color:#19374a;min-width:0}.void-check label{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:15px;line-height:1.6}.void-check input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;accent-color:#176154}.void-check input[type=text]{min-width:0;flex:1;width:100%}.void-example{padding:10px;min-width:0;overflow-wrap:anywhere}.void-example table{width:100%;border-collapse:collapse;text-align:center;font-size:15px}.void-example :is(td,th){padding:4px 2px;border-bottom:1px solid #c8b997}.void-example tr:first-child{background:#e6f1f1;color:#163b54}
+.review-board{margin:14px auto;max-width:460px;container-type:inline-size;break-inside:avoid;background:white;padding:8px 2px 12px;border:1px solid #e1e2de}
+.review-board figcaption{text-align:center;font-size:15px;line-height:1.55;font-weight:600;color:#183f47}
+.review-board .elec-board{margin:4px 0;font-size:clamp(10px,4.9cqi,21px)}
+.review-board [data-tone="1"]{--edge:#116868;--tint:#edf9f8}
+.review-board [data-tone="2"]{--edge:#af7824;--tint:#fff8df}
+.review-board [data-tone="3"]{--edge:#76619e;--tint:#f5f2fe}
+.review-board [data-tone="4"]{--edge:#b25847;--tint:#fff1ec}
+.review-board [data-tone="5"]{--edge:#486baf;--tint:#f1f6fe}
+#openingCase .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
+#openingCase .review-board [data-tone="7"]{--edge:#994470;--tint:#fcf0f6}
+#openingTime{width:100%;min-width:0}
+#openingResult .schedule-pair{display:flex;gap:2px 14px;flex-wrap:wrap;justify-content:space-between;padding:5px 0;border-bottom:1px solid #dedfd6}
+.review-board [data-face][data-face]>[data-slot][data-tone]{box-shadow:inset 0 0 0 1.5px var(--edge);background:var(--tint)}
+.review-key{display:flex;justify-content:center;gap:4px 12px;flex-wrap:wrap;font-size:14px;color:#294749;line-height:1.45}
+.review-key span:before{content:"";display:inline-block;width:9px;height:9px;background:var(--edge);margin-right:5px}
+#calendarReview .review-row{display:flex;align-items:center;justify-content:space-between;gap:2px 10px;flex-wrap:wrap;width:100%;padding:10px 0;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font:inherit;cursor:pointer}
+#calendarReview .review-row:hover,#calendarReview .review-row:focus-visible{background:#f6f0df}
+:is(#sportCase,#meetingCase) [data-playing]{background:#fff5d9;box-shadow:inset 0 0 0 1px #bc9143}#sportCase [data-playing][data-n="3"]{background:#e6f5f5;box-shadow:inset 0 0 0 1px #447b80}
+.case-legend{display:flex;gap:6px 14px;flex-wrap:wrap;margin:0 0 14px;align-items:center;font-size:15px}
+.case-legend span:before{content:"";display:inline-block;vertical-align:middle;width:9px;height:9px;margin-right:5px;background:#447b80}
+.case-legend [data-guest]:before{background:#bc9143}
+#sportCase [data-stage][aria-pressed=true],#meetingCase [aria-pressed=true]{color:#fff;background:#20594e}
+#calendarReview .study-span{margin:10px 0;padding:10px 12px;border-left:3px solid #bca87a;background:#faf8f1}
+#calendarReview .study-span[data-selected]{border-color:#1c645c;background:#e7f4ef}
+#calendarReview .study-span .review-row[aria-pressed=true],#studyResult .review-row[aria-current=true]{color:#134e46;font-weight:700;box-shadow:inset 3px 0 #1c645c;padding-left:9px}
+#studyResult .review-row[aria-current=true] span:first-child:after{content:" · 正在回看";font-size:13px}
+#calendarReview .study-span>b{font-size:14px;color:#30534c}
+#calendarReview .study-variant{margin:12px 0;padding:10px 0}
+#calendarReview small{display:block;margin-top:10px}#calendarReview input{min-width:0;max-width:100%}:is(#sportCase,#meetingCase){margin-top:12px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;container-type:inline-size}:is(#sportCase,#meetingCase) .elec-board{margin:14px 0;font-size:clamp(11px,4.9cqi,19px)}
+#patternLocate select{max-width:100%}#patternLocate p{margin:4px auto;max-width:460px;font-size:15px}
+#patternBook{margin-bottom:14px}#patternItems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:12px;margin-top:12px}.pattern-item{overflow-wrap:anywhere}.pattern-item p{font-size:15px;margin:6px 0}.pattern-item small{display:inline-block;line-height:1.45}#patternQuery{max-width:100%;min-width:0}
+#ask:has(#election[open]:not([hidden]))~#patternBook{display:none}
+[data-family]>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+[data-family] button{min-height:44px;white-space:normal}
+[data-family-palace]{font-variant-numeric:tabular-nums;background:#eef6f3;color:#13564e;border-color:#a4c5bb}
+[data-family] button:disabled{cursor:default;opacity:.6}
+@media print{[data-family]{display:none!important}}
+.period-environment{padding:10px 12px;margin:12px 0;background:#f5f6ef;border-left:3px solid #97743e;overflow-wrap:anywhere}
+.period-environment select{display:block;max-width:100%;margin:6px 0}
+.period-environment small{display:block;color:#4b626b;line-height:1.5}
+.period-environment ul{padding-left:1.3em}
+.joint-topic{border-top:1px solid #d8c9ae;padding:.6em 0}.joint-topic h4{font-size:1.1em;color:#204666;margin:.3em 0}.joint-topic b{color:#80561b}.joint-empty{color:#505f67}.single-pan summary{cursor:pointer;color:#405c72}
+.monthly-outlook{margin:14px 0;background:#faf8f1;overflow-wrap:anywhere}
+.monthly-outlook label{display:block;margin:12px 0}
+.monthly-outlook select{display:block;max-width:100%;margin-top:5px;font:inherit}
+.monthly-part{border-top:1px solid #d6c6a4;margin:12px 0;padding-top:12px}
+.monthly-part b,.monthly-outlook select{font-family:"Times New Roman","Songti SC",serif}
+</style>
+<header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">八字生时盘与岁运</button></div></header>
+<div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>
+<div id="ask">
+<nav aria-label="问事类别"></nav>
+<div class="controls"><label for="time">北京时间</label><input id="time" type="datetime-local" min="1901-01-01T00:00" max="2099-12-31T23:59"><button id="now">此刻</button><button id="example">原书例盘</button><button id="compare">三法对照例</button></div>
+<div class="who">
+<fieldset id="mode"><legend>实际来问者是否在场？</legend>
+<div class="choice">
+<label><input type="radio" name="presence" value="here" checked><span>在场 · 面测</span></label>
+<label><input type="radio" name="presence" value="away"><span>不在场 · 遥测</span></label>
+</div></fieldset>
+<fieldset id="partner" hidden><legend>伴侣是否在场？</legend>
+<div class="choice">
+<label><input type="radio" name="partner" value="here"><span>在场</span></label>
+<label><input type="radio" name="partner" value="away" checked><span>不在场</span></label>
+</div></fieldset>
+</div>
+
+<div id="settings" class="wrap">
+<label>来问者与预测师<select id="relation"></select></label>
+<label>所问人与来问者的关系<select id="target"></select></label>
+<label id="anchorLabel" hidden><span>来问者性别</span><select id="anchor"><option value="">请选择</option><option value="male">男</option><option value="female">女</option></select></label>
+<label hidden>所问亲属<select id="targetHere"><option value="">请选择是否在场</option><option value="here">在场</option><option value="away">不在场</option></select></label>
+<label hidden>竞赛来问身份<select id="sportRole"></select></label>
+<label hidden>财运事项<select id="moneyMode"></select></label><label hidden>行业<select id="industry"></select></label><label hidden>所问市场<select id="trade"></select></label>
+<label hidden>学业重点<select id="studyMode"></select></label><label hidden>科目<select id="sub"></select></label>
+<label hidden>室内无遮挡的座位（以预测师面向为前）<select id="seat"></select></label>
+</div>
+<small id="presenceNote" hidden>两人同来，若一人离开后才问起他，即使他随后回来，这一问仍按他不在场处理（W02 ¶121）。</small>
+<details id="manual">
+<summary>自选局　·　原盘对照<small class="inscription">自选局象征事在人为</small></summary>
+<p id="manualBasis"></p>
+<div class="wrap"><label>局数 <select id="manualJu"><option value="">请选择</option></select></label>
+<button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>时间、四柱与阴阳遁沿用原盘，只选局数。</small></div>
+<div id="manualResult" aria-live="polite"></div>
+<section id="layoutPlan" hidden>
+<fieldset><legend>可摆放方位</legend><div class="plan-directions"></div></fieldset>
+<h3>自选布局 · 整月吉格与三吉门</h3>
+<p>沿用上方可摆放方位。每天从零时核到亥时结束，交节分段。原位与顺转分列，全格表保留四害，日时同宫只看一宫。下方六格另作对照。</p>
+<div class="wrap"><label>月份 <input id="layoutMonth" type="month" min="1901-01" max="2099-12"></label><button id="layoutMonthRun" type="button">筛选整月布局</button></div>
+<div id="layoutMonthStatus" role="status"></div><div id="layoutAudit"></div><div id="layoutMonthResult"></div>
+<label>范围 <select id="planSpan"><option value="1">只看所填时间</option><option value="12">连续十二个时辰</option><option value="36">连续三十六个时辰</option></select></label>
+<h3>日时两宫 · 逐时试排九局</h3>
+<p>两个筛选共用上方范围。按北京时间每隔两小时取样，每次独立定遁，比较原位与七个转向。日干为用神，日时同宫只看一宫，分宫须合看两宫。再核转后的四害、门向及生克。双宫都要落在勾选的方位，未勾选时查全部方位。</p>
+<button type="button" id="pairRun">对照九局与转向</button>
+<div id="pairResult"></div>
+<h3>日时同宫 · 按可摆放位置取休门</h3>
+<p>从上方北京时间开始，每隔两小时试排一至九局。到时在现场按所选时间和局数开局，核对方位及实物。</p>
+
+<div class="wrap"><label><input type="checkbox" id="planLife">兼看生门</label>
+
+<button type="button" id="planRun">筛选布局候选</button></div>
+<p role="status"></p><div class="plan-list"></div><div id="planBoard"></div>
+</section>
+
+</details>
+<details id="shift" hidden>
+<summary>现场布局　·　移星换斗</summary>
+<label>布局用盘<select id="shiftJu"></select></label>
+<div id="shiftBoard"></div>
+<p>自选局日时同在休门，可按现场位置布局。若为化解四害，须先核对原用神宫。转后事情宫须生本人宫，日时同宫按一宫看。</p>
+<p>转后限方　休门取正西、西北。生门取正南、正西、西北。开门取正北、正西、东北。景门中性，仅在合事时取正东、东南。</p>
+<label>原用神<select id="shiftFocus"><option value="hour">事情 · 时干宫</option><option value="day">本人 · 日干宫</option></select></label>
+<p id="shiftNote" role="status"></p>
+<label><input type="checkbox" id="shiftSite">已按实际使用场所的现场时间起局</label>
+<div id="siteLayout" hidden></div>
+<label><input type="checkbox" id="shiftGood" disabled>我已核对原用神宫，格局适合本次所问</label>
+<button type="button" id="shiftRun" disabled>查看转后方位</button>
+<div id="shiftResult" aria-live="polite"></div>
+</details>
+<details id="election" hidden>
+<summary>吉日、吉时与吉方<small class="inscription">择吉则是顺天应人之时</small></summary>
+<div class="elec-controls">
+<label>查看内容<select id="electTopic"></select></label>
+<label>查询范围<select id="electRange"><option value="days">从问时起</option><option value="month">整月</option></select></label>
+<label id="electMonthLabel" hidden>公历月份<input type="month" id="electMonth" min="1901-01" max="2099-12" placeholder="YYYY-MM"></label>
+<label id="electDaysLabel">天数（1–31）<input type="number" min="1" max="31" step="1" id="electDays" value="11"></label>
+<button type="button" id="electRun">查看吉日吉时</button>
+</div>
+<div id="electError" role="alert"></div>
+<div id="electOutput"></div>
+<details hidden id="electLayout"></details>
+</details>
+</div>
+<div id="birth" hidden>
+<div class="wrap">
+<label>出生日期与时分<input id="birthday" type="datetime-local" min="1901-01-01T00:00" max="2093-12-31T23:59"></label>
+<label>性别<select id="gender"><option value="">请选择</option><option value="female">女</option><option value="male">男</option></select></label>
+<label>出生时制<select id="zone"><option value="china">中国大陆 · 校正夏令时</option><option value="fixed">指定 UTC 时差</option></select></label>
+<label hidden>时差（分钟）<input id="offset" type="number" min="-720" max="840" value="480"></label>
+<label>时辰依据<select id="solar"><option value="clock">标准时间</option><option value="true">真太阳时</option></select></label>
+<label hidden>出生地经度（东正西负）<input id="longitude" type="number" min="-180" max="180" step="any"></label>
+<label>流年起始年<input id="since" type="number" min="1901" max="2093"></label>
+<button id="natalExample">子初换日例</button><button id="lifeCompare">三法对照例</button><button id="clear">清空生辰</button></div>
+<small id="birthIntro">按当地公历钟表时间输入，立春换年。出生日期只在本页计算，关页不保存。</small>
+</div>
+<div id="error" role="alert"></div><div id="roles" role="status" aria-atomic="true"></div><main aria-live="polite"></main>
+<details id="auxBox"><summary>辅助定位 · 年命、可见座位与报数</summary>
+<div class="wrap"><label>方式 <select id="kind"></select></label><label id="auxValueLabel"><span>出生年干或干支</span> <input id="auxVal" maxlength="2" size="6" placeholder="戊午"></label><select hidden id="auxSeat" aria-label="可见座位"></select></div><p id="auxWho"></p><p id="auxResult"></p></details>
+<details id="dictionary"><summary>王氏象意速查 · 54 个符号</summary><div class="wrap"><select id="group" aria-label="分类"></select><input id="search" type="search" aria-label="查象意" placeholder="查符号、场景或原书段号"><small id="count"></small></div><div id="symbolList"></div></details>
+<details id="patternBook"><summary>格名校读 · 81 组干对与 50 项附格及状态</summary>
+<p>按天盘加地盘查名。同名可见于不同组合，各家异名分列。格名供校读，择吉另按所办事项判断。</p>
+<div class="wrap"><select aria-label="查名范围"><option value="all">全部条目</option><option value="pairs">天地盘干对</option><option value="extra">附格与状态</option></select>
+<input id="patternQuery" type="search" aria-label="查干对、格名或出处" placeholder="辛加戊、青龙回首、W22"><small role="status"></small></div><small class="books"></small><div id="patternItems"></div></details>
+<details><summary>定局依据与本地计算</summary>
+<p>道家阴盘按《阴盘遁甲风水现代预测学》四数法。四柱年界用立春。阴盘四数另以春节换年，农历月、日取数（第七讲 42:13–43:21），子时为一，除九整除取九。交时提前五分钟，子初换日。闰月沿用同名月数。22:55 起同步换农历日是本工具对边界的取法。冬夏至取实际时刻。</p>
+<p>置闰法按《演义》一系，依北京时间的天文定气日，芒种或大雪上元符头早于交节日满十天，就把这一节的三元再用一次。拆补法则按实际交节时刻换局。两法均在子初换日，不提前五分钟。三法共用转盘，中五寄坤。各法的判断示例用于传统文化研习。</p>
+<p>面测与遥测参照王氏课堂笔记及原书。年命用于辅助分辨人物。用固定生时盘对照八字大运当令字、流年干支，是本工具的辅助读法。天干取天盘，年支按方位。八字采用早晚子时，和奇门日界可能不同。</p>
+<p>宫位与日期不能用于诊病、排除疾病或决定投资。如有身体不适，请尽早就医。</p>
+<pre>LICENSE_HERE</pre></details><script>APP_HERE</script></html>

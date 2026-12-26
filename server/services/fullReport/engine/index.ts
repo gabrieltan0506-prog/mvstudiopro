@@ -1,3 +1,4 @@
+import { birthReader, type BirthInput } from "./birthReading";
 import { dailyRating } from "./dailyRating";
 import { ENGINE_VERSION } from "../../../../shared/bazi";
 import { toSimplifiedChinese } from "../../simplifiedChinese";
@@ -15,12 +16,14 @@ import { capacityOf, type CapacityRow } from "./capacity";
 import { natalOf } from "./structure";
 import { chaptersOf, careerLinesOf, type CareerLine } from "./chapters";
 import { combine, observe, scoreWeights, type Observation } from "./indicators";
+import { marker } from "./markers";
 import { monthReading, yearReading, type MonthlyText } from "./reading";
 
 type YearReview = Omit<ReturnType<typeof yearReading>, "basis">;
 export type EngineInput = CalendarInput & {
   pillars: readonly string[];
   subjectId?: string;
+  birthPan?: BirthInput;
   editorial?: {
     // 仅供核对过命主、四柱、大运和逐月内容的编者稿。
     audience?: "student";
@@ -110,6 +113,8 @@ function build(
           .trim();
   const limited = calendar.filter(m => m.year <= last);
   const chart = natalOf(input.pillars);
+  // 运年两层按本段取工作项，只约束合参，不更改年度总分。
+  const workPressureStarts = new Set<string>();
   const years = new Map(
     annualPeriods.map(period => {
       const pillar = calendar.find(m => m.year === period.year)!.yearPillar;
@@ -124,6 +129,8 @@ function build(
           p.active
         );
         const annual = observe(chart, "annual", pillar, [luck.external]);
+        if (marker("work", [luck, annual]).level === -1)
+          workPressureStarts.add(p.start);
         observations.set(p.active + "-luck", luck);
         observations.set(p.active + "-year", annual);
       }
@@ -172,7 +179,8 @@ function build(
       pillar,
       chart,
       Array.from(observations.values()),
-      actionsOnly
+      actionsOnly,
+      input.editorial?.audience === "student"
     )
   );
   const notes = input.editorial?.years;
@@ -235,15 +243,17 @@ function build(
       );
       return { p, luck, annual, monthly };
     });
-    const major = layers.flatMap(l => [l.luck, l.annual]);
-    const needsSupport = major.some(o => o.vector.capacity < 0);
+    const needsSupport = layers.some(
+      ({ luck, annual }) =>
+        luck.vector.capacity < 0 || annual.vector.capacity < 0
+    );
     const detail = monthReading(
       m,
       chart,
-      major,
-      layers[0].monthly,
+      layers,
       input.editorial?.months[index],
-      actionsOnly
+      actionsOnly,
+      input.editorial?.audience === "student"
     );
     if (
       input.editorial &&
@@ -289,25 +299,36 @@ function build(
       advice.push(...chosen);
     }
     const attention = chosen.map(c => c.entry);
-    const plans = dayPlans(chart, traces, attention);
+    // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
+    const scored = traces.filter(t => t.score !== null);
+    const plans = dayPlans(chart, scored, attention);
+    const byDate = new Map(scored.map((t, i) => [t.date, plans[i]]));
     return {
       ...m,
       ...detail,
       needsSupport,
       days: days.map((d, i) => ({
         ...d,
-        plan: plans[i],
-        rating: dailyRating(
-          cycle,
-          traces[i].layers,
-          input.editorial?.audience === "student"
-        ),
+        plan: byDate.get(d.date) ?? null,
+        rating:
+          d.score === null
+            ? null
+            : dailyRating(
+                cycle,
+                traces[i].layers,
+                input.editorial?.audience === "student"
+              ),
       })),
       attention,
     };
   });
+  const compareBirth = birthReader(
+    input,
+    annualPeriods[0].phases[0],
+    workPressureStarts
+  );
   const output = {
-    version: ENGINE_VERSION + "/full-report-3",
+    version: ENGINE_VERSION + "/full-report-5",
     timezone: TIME_ZONE,
     analysis: {
       ...chart.details,
@@ -317,7 +338,12 @@ function build(
     },
     scope,
     annualPeriods,
-    years: readings,
+    years: readings.map((y, i) => ({
+      ...y,
+      ...(compareBirth
+        ? { birthReading: compareBirth(y, annualPeriods[i].phases) }
+        : {}),
+    })),
     months,
   };
   return { output, audit, advice };

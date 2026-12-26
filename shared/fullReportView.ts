@@ -38,6 +38,17 @@ export type ReportPhase = {
   active: string;
   early: boolean;
 };
+// 童限同一段使用月干、月支两字，普通运段只用一个当令字。
+export function phaseLabel(
+  p: Pick<ReportPhase, "luck" | "active" | "early">,
+  separator = ""
+) {
+  return p.active === p.luck
+    ? "月柱代运 " + p.luck
+    : p.early
+      ? "尚未交运" + (separator || "，") + "提前看" + p.luck + "运的" + p.active
+      : p.luck + "运" + separator + "看" + p.active;
+}
 type Range = { start: string; endExclusive: string };
 export type TimingAdvice = Range & { weight: string; detail: string };
 type Period = Range & {
@@ -49,7 +60,51 @@ type Period = Range & {
   work: ReportPoint;
   remedy: string;
 };
+// 只含盘面。奇门的子初与提前交时可能使日、时柱不同于八字原柱。
+export type BirthGridCell = {
+  n: number;
+  name: string;
+  sky: string;
+  ground: string;
+  star: string;
+  door: string;
+  god: string;
+  void: boolean;
+  horse: boolean;
+  pressure: boolean;
+};
+export type BirthGrid = {
+  method: import("./qimenMethod").QimenMethod;
+  pillars: string[];
+  dun: "阴" | "阳";
+  ju: number;
+  chief: number;
+  gate: number;
+  day: number;
+  hour: number;
+  cells: BirthGridCell[];
+};
+export type BirthPalaces = {
+  // 按 active 逐字对应。童限干支合看，不能把两字挤成一个宫。
+  luck: number[];
+  yearStem: number;
+  yearBranch: number;
+};
+
 export type ViewYear = Period & {
+  birthReading?: {
+    grid?: BirthGrid;
+    natal: string;
+    rules: string;
+    rows: (Range & {
+      palaces?: BirthPalaces;
+      luck: string;
+      active: string;
+      early: boolean;
+      evidence: string;
+      detail: string;
+    })[];
+  };
   home: ReportPoint;
   capacity: ReportPoint;
   summary: string;
@@ -145,6 +200,17 @@ export type ReportReminder = Range & {
   title: string;
   detail: string;
 };
+// 只比较同一份签发记录的两个盘。旧档缺盘时不推算。
+export function birthPillarDifferences(
+  cards: readonly { pillar: string }[] | undefined,
+  pillars: readonly string[] | undefined
+) {
+  if (cards?.length !== 4 || pillars?.length !== 4) return [];
+  return ["年柱", "月柱", "日柱", "时柱"].flatMap((name, i) =>
+    cards[i].pillar === pillars[i] ? [] : [{ name, index: i }]
+  );
+}
+
 export type ViewAnalysis = {
   cards: {
     name: string;

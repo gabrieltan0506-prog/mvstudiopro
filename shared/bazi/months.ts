@@ -81,7 +81,7 @@ export interface MonthContext {
   beforeFirstLuck: boolean;
   /** 起运之前以月柱当大运（1.9.0 起，同 YearContext.monthAsLuck） */
   monthAsLuck: LuckPillar | null;
-  /** 进气（1.9.0 起，同 YearContext.luckEarlyEntry）：本干支年为交运前一年且流年带来下步运的字时为下步运 */
+  /** 进气（1.9.0 起，同 YearContext.luckEarlyEntry）：本干支年引动下步运，或跨立春延用至实际交运前 */
   luckEarlyEntry: LuckPillar | null;
   /**
    * 原局 + 大运 + 流年 + 流月 中涉及流月的关系。1.8.1 起按本月分运：只用当令那一半的大运柱（见 luckLayers），
@@ -231,10 +231,6 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
       after = transition;
       isTransitionMonth = transition ? null : false;
     }
-    const earlyHere = !after && early && early !== luck ? early : null;
-    const monthAsLuck = !luck && !after && !earlyHere && steps.length ? monthAsLuckPillar(chart) : null;
-    const current = after ?? earlyHere ?? luck; // 关系检测按交运后的大运（与 getYearsContext 一致）
-
     // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本月内每段只放当令那一半的大运柱；
     // 交运月 / 干转支之月两段的大运柱都参与（各管一段，见 luckSegments）
     let lk: ReturnType<typeof luckLayersOf> | null = null;
@@ -243,6 +239,13 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
     } catch {
       lk = null;
     }
+    // 实际交运月仍以交运后为准。前几月若承接上年进气，规则层也要与当令字同步。
+    const head = lk?.segments[0];
+    const effective = early ?? (head?.earlyEntry && !head.approximate && head.luck && head.luck.step > 1
+      ? steps.find((s) => s.step === head.luck!.step) ?? null : null);
+    const earlyHere = !after && effective && effective !== luck ? effective : null;
+    const monthAsLuck = !luck && !after && !earlyHere && steps.length ? monthAsLuckPillar(chart) : null;
+    const current = after ?? earlyHere ?? luck;
     const luckLayers: PositionedPillar[] = lk ? lk.layers : current ? [{ position: "luck", stem: current.stem, branch: current.branch }] : [];
     const context: PositionedPillar[] = natal.concat(luckLayers);
     context.push({ position: "annual", stem: annual.stem, branch: annual.branch });

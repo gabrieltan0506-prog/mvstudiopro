@@ -1,3 +1,4 @@
+import { visibleBasis, relevantAction } from "./issueRange";
 import { createFullReport } from "./report";
 import { bookSequence } from "./book/sequence";
 import { expect, it, vi } from "vitest";
@@ -7,6 +8,7 @@ import { issuer } from "./issue";
 import { root, type Vault, type Stored } from "./vault";
 import { type Credits, type Member } from "./access";
 import { renderBook } from "./book";
+import { answerReportChat } from "./chat";
 import { factsFor } from "./chatFacts";
 import { purchaseSchema, type Purchase } from "../../../shared/fullReportOrder";
 import { reportRouter } from "../../routers/fullReport";
@@ -433,7 +435,17 @@ it("复诊、挂号和明确求医问题在本地处理，未先读账或询问�
   expect(x.billing.charge).not.toHaveBeenCalled();
 });
 
-async function bookFixture() {
+async function bookFixture(
+  qimenMethod?: "yinpan" | "zhirun" | "chaibu",
+  printedBirth = false,
+  birth: BookPurchase["profile"]["birth"] = {
+    year: 1991,
+    month: 8,
+    day: 19,
+    hour: 10,
+    minute: 0,
+  }
+) {
   const x = fixture();
   const app = workspace(member, {
     ...x.dep,
@@ -455,7 +467,9 @@ async function bookFixture() {
         cacheKey: "test-only",
         report: { pages: [], missing: [], imgs: [] },
         pdf: Buffer.from(
-          "%PDF-test-/Dest /working-map /Dest /pattern " + "x".repeat(1100)
+          "%PDF-test-/Dest /working-map /Dest /pattern " +
+            (printedBirth ? "/Dest /birth-grid " : "") +
+            "x".repeat(1100)
         ),
       };
     }),
@@ -465,10 +479,11 @@ async function bookFixture() {
     product: "book",
     edition: "ordinary",
     confirmedPoints: 500,
+    ...(qimenMethod ? { qimenMethod } : {}),
     profile: {
       gender: "female",
       bornInMainlandChina: true,
-      birth: { year: 1991, month: 8, day: 19, hour: 10, minute: 0 },
+      birth,
     },
   });
   return { x, app, id };
@@ -611,6 +626,28 @@ it("单购可自选命盘日程，不解锁命书；改问卷保留情境，清�
 });
 
 type BookPurchase = Extract<Purchase, { product: "book" }>;
+it("童限缺分时在新单准备阶段停止，重试不留待扣或已购记录", async () => {
+  const x = fixture();
+  const app = reportRouter(x.dep).createCaller({
+    user: { id: member.id, role: "user", openId: "test-user-12" },
+  } as TrpcContext);
+  const request = firstOrder();
+  request.profile.birth = {
+    year: 2024,
+    month: 12,
+    day: 6,
+    hour: 20,
+    minute: 16,
+  };
+  for (let i = 0; i < 2; i++)
+    await expect(app.purchase(request)).rejects.toThrow(/评分依据.*未扣积分/);
+  const library = await app.library();
+  expect(library.items).toEqual([]);
+  expect(library.pending).toBeFalsy();
+  expect(x.billing.charge).not.toHaveBeenCalled();
+  expect(x.billing.refund).not.toHaveBeenCalled();
+});
+
 function firstOrder(meal?: BookPurchase["meal"]): BookPurchase {
   return {
     requestId: randomUUID(),
@@ -790,6 +827,94 @@ it("断线恢复只用原单饮食限制，改答、跳过和另开请求均不�
   expect(x.billing.charge).toHaveBeenCalledTimes(1);
 }, 90000);
 
+it("原印本问生时段按开书日裁切，失败不扣、重试及断线恢复只交付一次", async () => {
+  // 12月31日换运，次日开书。旧运段与新段的原起点都不属于可问范围。
+  const { x, app, id } = await bookFixture("yinpan", true, {
+    year: 1974,
+    month: 8,
+    day: 15,
+    hour: 9,
+    minute: 16,
+  });
+  const { view, pages } = await app.read(id);
+  expect(pages).toBe(view!.pages!.alerts + 1);
+  const first = view!.years[0];
+  const start = first.birthReading!.rows[0].start;
+  expect(start).toBe("2027-01-01");
+  expect(first.year).toBe(2026);
+  expect(first.birthReading!.rows.map(r => r.active)).toEqual(["丙"]);
+  const request = {
+    ...question(),
+    scope: "report" as const,
+    question: "本段要调理吗？",
+    reference: { page: pages, year: first.year, date: start },
+  };
+  const send = (date: string) =>
+    app.chat(id, { ...request, reference: { ...request.reference, date } });
+  const capture = vi.fn(async ({ payload }: { payload: string }) => {
+    const facts = JSON.parse(payload).facts as string[];
+    expect(facts).toHaveLength(2);
+    expect(facts[0]).toContain("不能据此判断某年需要调理");
+    expect(facts[1]).toContain(start);
+    expect(facts[1]).not.toMatch(/2026-12-(07|31)/);
+    return JSON.stringify({ answer: "核对原段。", citations: [1] });
+  });
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  await expect(send("2026-12-31")).rejects.toThrow("早于命书");
+  expect(x.ask).not.toHaveBeenCalled();
+  expect((await send("2027-01-02")).status).toBe("refused");
+  expect(capture).not.toHaveBeenCalled();
+  capture.mockRejectedValueOnce(Error("test-offline"));
+  expect((await send(start)).status).toBe("unavailable");
+  expect((await app.read(id)).pendingAnswer).toBeUndefined();
+  expect(Array.from(x.charges.values())).toEqual([500]);
+  x.fail("charged");
+  await expect(send(start)).rejects.toThrow("disconnected");
+  const reopened = x.open();
+  const pending = await reopened.read(id);
+  expect(pending.pendingAnswer?.requestId).toBe(request.requestId);
+  expect(pending.recent).toHaveLength(0);
+  await expect(
+    reopened.chat(id, {
+      ...request,
+      reference: { ...request.reference, date: "2027-01-02" },
+    })
+  ).rejects.toThrow(/权限/);
+  const reply = await reopened.chat(id, request);
+  expect(reply.sources.map(s => s.id)).toEqual(["birth-2026"]);
+  expect(await send(start)).toEqual(reply);
+  await expect(send("2027-01-02")).rejects.toThrow(/权限/);
+  expect(capture).toHaveBeenCalledTimes(2);
+  expect(x.billing.charge).toHaveBeenCalledTimes(2);
+  expect(Array.from(x.charges.values())).toEqual([500, 18]);
+  expect((await app.read(id)).recent).toHaveLength(1);
+}, 30000);
+
+it("旧订单重读仍有盘但未印生时页，不能用新页码提问", async () => {
+  const { x, app, id } = await bookFixture("yinpan");
+  const { view, pages } = await app.read(id);
+  expect(pages).toBe(view!.pages!.alerts);
+  const y = view!.years[0];
+  const date = y.birthReading!.rows[0].start;
+  const capture = vi.fn(async () => {
+    throw Error("禁止调用");
+  });
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const response = await app.chat(id, {
+    ...question(),
+    scope: "report",
+    question: "本段如何调理？",
+    reference: { year: y.year, date, page: pages + 1 },
+  });
+  expect(response.status).toBe("refused");
+  expect(capture).not.toHaveBeenCalled();
+  expect(Array.from(x.charges.values())).toEqual([500]);
+}, 30000);
+
 it("新书阅读、日分、节气和问答都从同一北京出书日开始，越界不调用模型也不收费", async () => {
   const { x, app, id } = await bookFixture();
   const state = await app.read(id);
@@ -816,4 +941,259 @@ it("新书阅读、日分、节气和问答都从同一北京出书日开始，�
     "2027-01-01"
   );
   expect(x.billing.charge).toHaveBeenCalledTimes(2);
+});
+
+it("命书订单选择排法后从私库重读，切换排法不重复扣款", async () => {
+  const { x, app, id } = await bookFixture("zhirun");
+  const { view } = await app.read(id);
+  expect(view!.years[0].birthReading!.natal).toContain("置闰法");
+  expect(view!.years[0].birthReading!.rules).toContain("夏令时");
+  const req = {
+    ...order(),
+    product: "book" as const,
+    edition: "ordinary" as const,
+    confirmedPoints: 500,
+    profile: {
+      gender: "female" as const,
+      bornInMainlandChina: true,
+      birth: { year: 1991, month: 8, day: 19, hour: 10, minute: 0 },
+    },
+  };
+  expect((await app.purchase({ ...req, qimenMethod: "zhirun" })).id).toBe(id);
+  await expect(app.purchase({ ...req, qimenMethod: "chaibu" })).rejects.toThrow(
+    "未扣积分"
+  );
+  expect(Array.from(x.charges.values())).toEqual([500]);
+});
+
+it("童限订单签发、重读、同单重试与开通前失败退款", async () => {
+  for (const fail of [false, true]) {
+    const { x, app, printed } = mealFixture();
+    const o = firstOrder();
+    o.profile.birth.year = 2021;
+    if (fail) {
+      x.fail("before");
+      await expect(app.purchase(o)).rejects.toThrow();
+      expect(x.refunds.size).toBe(1);
+      await expect(app.purchase(o)).rejects.toThrow(/关闭/);
+    } else {
+      const item = await app.purchase(o);
+      expect(await app.purchase(o)).toEqual(item);
+      const state = await app.read({ id: item.id });
+      expect(state.view!.years[0].birthReading!.rows[0].active).toBe("丙申");
+      expect(printed[0]).toContain("月柱代运");
+    }
+    expect(x.billing.charge).toHaveBeenCalledTimes(1);
+  }
+});
+it("旧单童限总分缺据时仍能清除，其他操作不绕过校验", async () => {
+  const { createWeeklyPlan } = await import("./weekly");
+  const { libraries, pdfKey } = await import("./issue");
+  const { sha } = await import("./access");
+  const x = fixture();
+  const app = x.open();
+  const id = randomUUID();
+  const file = Buffer.from("%PDF-test /Dest /working-map /Dest /pattern");
+  const start = "2026-12-26",
+    endExclusive = "2027-12-26";
+  const input = {
+    subjectId: id,
+    startMonth: "2026-12",
+    pillars: ["甲辰", "乙亥", "甲辰", "甲戌"],
+    luck: [{ step: 1, start: "2034-10-16", pillar: "甲戌" }],
+  };
+  const item = {
+    id,
+    start,
+    endExclusive,
+    input,
+    pdf: sha(file),
+    edition: "ordinary",
+    product: "book",
+    language: "zh-Hans",
+    amount: 0,
+    plan: createWeeklyPlan({
+      subjectId: id,
+      start,
+      endExclusive,
+      lib: libraries(),
+      answers: { subjectId: id, values: { away: "yes" } },
+    }),
+    messages: [
+      {
+        requestId: randomUUID(),
+        scope: "report",
+        question: "test-history",
+        reply: { answer: "test-answer", sources: [] },
+      },
+    ],
+  };
+  const key = root(member.id) + "account.json",
+    vault = x.dep.vault;
+  await vault.put(pdfKey(member.id, item.pdf), file, "0");
+  await vault.put(
+    key,
+    Buffer.from(
+      JSON.stringify({ account: member.id, items: [item], closed: [] })
+    ),
+    "0"
+  );
+  const read = async () =>
+    JSON.parse((await vault.read(key))!.bytes.toString()).items[0];
+  const clear = { type: "clear", revision: 0, week: 1 } as const;
+  await expect(
+    x.open({ ...member, id: member.id + 1 }).week(id, clear)
+  ).rejects.toThrow();
+  await expect(app.week(id, { ...clear, revision: 1 })).rejects.toThrow();
+  await expect(
+    app.week(id, { ...clear, type: "preferences", values: { away: "no" } })
+  ).rejects.toThrow();
+  await expect(app.chat(id, question())).rejects.toThrow();
+  expect((await read()).messages).toEqual(item.messages);
+  async function putRecord(row: unknown) {
+    await vault.put(
+      key,
+      Buffer.from(
+        JSON.stringify({ account: member.id, items: [row], closed: [] })
+      ),
+      (await vault.read(key))!.generation
+    );
+  }
+  for (const bad of [
+    { ...item, pendingAnswer: { amount: 18 } },
+    { ...item, pdf: sha(Buffer.from("test-absent")) },
+    { ...item, edition: "personal" },
+    { ...item, input: { ...input, luck: [{ ...input.luck[0], step: 2 }] } },
+  ]) {
+    await putRecord(bad);
+    await expect(app.week(id, clear)).rejects.toThrow();
+    expect((await read()).messages).toEqual(item.messages);
+    expect((await read()).plan.revision).toBe(0);
+  }
+  await putRecord(item);
+  await expect(x.open({ ...member, id: 13 }).download(id)).rejects.toThrow(
+    /权限/
+  );
+  const before = await app.read(id);
+  expect(before.view).toBeNull();
+  expect(before.plan).toBeNull();
+  expect(before.recent).toHaveLength(1);
+  expect(await app.week(id, clear)).toBeNull();
+  const after = await x.open().read(id);
+  expect(after).toMatchObject({
+    id,
+    view: null,
+    plan: null,
+    pages: 0,
+    revision: 1,
+    recent: [],
+  });
+  expect((await app.download(id)).file).toBe(file.toString("base64"));
+  const saved = await read();
+  expect(saved.plan.revision).toBe(1);
+  expect(saved.plan.answers.away).not.toBe("yes");
+  expect(saved.messages).toBeUndefined();
+  expect(saved.input).toEqual(input);
+  expect(saved.pdf).toBe(item.pdf);
+  await expect(app.week(id, clear)).rejects.toThrow();
+  x.advance(370 * 86400000);
+  expect(await app.week(id, { ...clear, revision: 1 })).toBeNull();
+  expect((await read()).plan.revision).toBe(2);
+  expect(x.ask).not.toHaveBeenCalled();
+  expect(x.billing.charge).not.toHaveBeenCalled();
+});
+
+it("开书后年、月、日追问不借已裁运字，原局同字仍在", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true, {
+    year: 1974,
+    month: 8,
+    day: 15,
+    hour: 9,
+    minute: 16,
+  });
+  const { view } = await app.read(id);
+  const pages = view!.pages!,
+    month = view!.months[0],
+    year = 2026;
+  expect(month.action).not.toContain("换段时");
+  expect(month.phases.map(p => p.active)).toEqual(["丙"]);
+  const seen: string[] = [];
+  const capture = async ({ payload }: { payload: string }) => {
+    seen.push(JSON.parse(payload).facts.join(" "));
+    return JSON.stringify({ answer: "核实当令依据。", citations: [0] });
+  };
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  for (const reference of [
+    { year, page: pages.annual },
+    { year, page: pages.actions },
+    { year, month: month.id, page: pages.months[month.id] },
+    { year, date: month.start, month: month.id, page: pages.months[month.id] },
+  ]) {
+    const res = await app.chat(id, {
+      ...question(),
+      scope: "report",
+      question: "为什么要这样安排？",
+      reference,
+    });
+    expect(res.status).toBe("answered");
+  }
+  expect(seen).toHaveLength(4);
+  for (const facts of seen) {
+    expect(facts).not.toMatch(/当令卯|运卯|换段时/);
+    expect(facts).toContain("流年午");
+  }
+  expect(seen[2]).toContain("当令丙");
+}, 30000);
+
+it("同日换段保留日历提示，同字分清原局、早入和当令", () => {
+  const p = {
+    start: "2026-12-07",
+    endExclusive: "2026-12-31",
+    luck: "丁卯",
+    active: "卯",
+    early: false,
+  };
+  const q = {
+    start: p.endExclusive,
+    endExclusive: "2027-01-05",
+    luck: "丙寅",
+    active: "丙",
+    early: false,
+  };
+  const kept = ["流年卯沖日酉", "大運卯", "年卯與運丙", "當令丙"];
+  expect(
+    visibleBasis(["運卯合日戌", "當令卯", "月酉沖運卯", ...kept], [p, q], [q])
+  ).toEqual(kept);
+  expect(
+    visibleBasis(
+      ["提前見丙", "當令丙", "運丙沖月壬"],
+      [{ ...p, early: true, active: "丙", luck: "丙寅" }, q],
+      [q]
+    )
+  ).toEqual(["當令丙", "運丙沖月壬"]);
+  const month = {
+    phases: [p, q],
+    action: "仍须核对。12 月 31 日換段時，重排還沒做完的事。",
+  };
+  expect(
+    visibleBasis(
+      ["运卯合日戌", "当令卯", "流年卯冲日酉", "当令丙"],
+      [p, q],
+      [q]
+    )
+  ).toEqual(["流年卯冲日酉", "当令丙"]);
+  const issued = { ...month, phases: [q] };
+  expect(
+    relevantAction(
+      { ...issued, action: "仍须核对。12 月 31 日换段时，重排还没做完的事。" },
+      "2027-01-01"
+    )
+  ).toBe("仍须核对。");
+  expect(relevantAction(issued, q.start)).toBe(month.action);
+  expect(relevantAction(issued, "2027-01-01")).toBe("仍须核对。");
+  expect(relevantAction(month, p.start)).toBe(month.action);
+  expect(relevantAction(month, q.start)).toBe(month.action);
+  expect(relevantAction(month, "2027-01-01")).toBe("仍须核对。");
 });

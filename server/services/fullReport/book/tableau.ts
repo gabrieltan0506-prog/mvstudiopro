@@ -1,3 +1,4 @@
+import { shortBirthNote } from "../engine/birthReading";
 import JSZip from "jszip";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -121,7 +122,7 @@ function data(d: Report, custom?: Working): Data[] {
         y.money.label,
         y.work.label,
         y.home.label,
-        y.summary,
+        y.summary + shortBirthNote(y.birthReading),
       ]),
       views: [
         {

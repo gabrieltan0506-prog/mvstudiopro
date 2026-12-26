@@ -1,0 +1,308 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
+import { yearGanzhiIndex } from "../../shared/bazi/pillars.ts";
+import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
+import { branchPalace, relation } from "./chart.mjs";
+
+// W09 ¶1523、5240、5367。年支回看问事原宫。仅知干支时，不从相近年份猜轮次。
+export function checkStudyYear(c, input) {
+  if (
+    c?.purpose !== "question" ||
+    c.method !== "yinpan" ||
+    c.manual ||
+    !c.time ||
+    !c.cells
+  )
+    throw Error("请先核对问事原盘");
+  if (!input || typeof input !== "object" || Object.keys(input).length !== 1)
+    throw Error("请单独指定干支年或立春年");
+  if (Object.hasOwn(input, "pillar")) {
+    const { pillar } = input;
+    if (
+      typeof pillar !== "string" ||
+      pillar.length !== 2 ||
+      ganzhiIndex(pillar[0], pillar[1]) < 0
+    )
+      throw Error("请核对干支年，例如甲午");
+    return {
+      pillar,
+      n: branchPalace(pillar[1]),
+      year: null,
+      start: null,
+      end: null,
+    };
+  }
+  const year = input.lichunYear;
+  if (
+    !Object.hasOwn(input, "lichunYear") ||
+    !Number.isInteger(year) ||
+    year < 1901 ||
+    year > 2099
+  )
+    throw Error("请明确指定 1901 至 2099 的立春年");
+  const { stem, branch } = ganzhiFromIndex(yearGanzhiIndex(year));
+  return {
+    pillar: stem + branch,
+    n: branchPalace(branch),
+    year,
+    start: lichunOfYear(year),
+    end: year === 2099 ? null : lichunOfYear(year + 1),
+  };
+}
+
+// W09 ¶5297–5300、5367。年支回到原盘，孩子转宫后的去处不替代其原宫。
+// 刑墓标出实际天盘干，不能转嫁给年支或另一同宫用神。
+export function studyYearContext(c, child, match) {
+  const { n } = checkStudyYear(c, { pillar: match?.pillar });
+  if (match.n !== n || !child?.stem || c.locate(child.stem) !== child.n)
+    throw Error("请核对学生和年支的原宫");
+  const at = i => ({
+    n: i,
+    name: c.cells[i].name,
+    marks: palaceLabels(i, c.cells[i], c.chief),
+  });
+  const student = at(child.n);
+  return {
+    student,
+    annual: n === child.n ? student : at(n),
+    same: n === child.n,
+    variant: child.stem === "乙" && n === 6,
+  };
+}
+
+// 仅知公历日期时，不能把交立春的整天指定为某一年。沿用北京时间整秒输入。
+export function checkStudyDate(c, date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw Error("请填完整的公历日期");
+  const year = Number(date.slice(0, 4));
+  const midnight = Date.parse(date + "T00:00:00Z");
+  if (
+    !Number.isFinite(midnight) ||
+    new Date(midnight).toISOString().slice(0, 10) !== date ||
+    year < 1901 ||
+    year > 2099
+  )
+    throw Error("请核对公历日期，支持 1901 至 2099 年");
+  const start = midnight - 8 * 3600000,
+    end = start + 86400000;
+  const spring = Math.ceil(lichunOfYear(year) / 1000) * 1000;
+  const boundaries =
+    spring > start && spring < end ? [start, spring, end] : [start, end];
+  return boundaries.slice(0, -1).map((from, i) => {
+    const { stem, branch } = ganzhiFromIndex(
+      yearGanzhiIndex(from < spring ? year - 1 : year)
+    );
+    const { pillar, n } = checkStudyYear(c, { pillar: stem + branch });
+    return { pillar, n, start: from, endExclusive: boundaries[i + 1] };
+  });
+}
+
+// W09 ¶5240 只取午年离宫的三项完整组合。天辅所在宫与学生原宫的
+// 生克是师生关系的旁证，不能从一次回顾推定录取或老师的态度。
+export function studyReading(c, child, match, fu) {
+  const { student, annual, same } = studyYearContext(c, child, match);
+  const cell = c.cells[annual.n];
+  const notes = [
+    match.pillar[1] +
+      "填实" +
+      cell.name +
+      "宫，" +
+      cell.god +
+      "、天" +
+      cell.star +
+      "、" +
+      cell.door +
+      "门。",
+  ];
+  if (same) notes.push("年支与学生同宫，只看一次。");
+  else if (annual.n + student.n === 10)
+    notes.push("年支落在学生原宫的对宫，可回看当年学习节奏有无变化。");
+  const affected = student.marks.length || annual.marks.length;
+  if (affected) notes.push("学生原宫或年支所在宫见四害，不以吉论。");
+  if (fu === undefined) return notes.join("");
+  if (c.cells[fu]?.star !== "辅") throw Error("请核对原盘天辅位置");
+  if (fu === annual.n) {
+    if (!affected && fu === 9 && cell.god === "九天" && cell.door === "杜") {
+      notes.push(
+        "王氏原例以九天取上升、天辅看学业、杜门看技术。可对照这一年的实作与考试表现。"
+      );
+    } else notes.push("天辅与年支重合，只作一处旁证。");
+  }
+  if (fu === student.n) notes.push("天辅与学生同宫，不再分别比较。");
+  else {
+    const a = c.cells[fu],
+      b = c.cells[student.n];
+    const label = x => x.name + "宫" + x.phase;
+    const rel = relation(fu, student.n);
+    const reverse = rel === "生我" || rel === "克我";
+    const verb = rel === "比和" ? "与" : rel.includes("生") ? "生" : "克";
+    notes.push(
+      "天辅与学生分看，" +
+        label(reverse ? b : a) +
+        verb +
+        label(reverse ? a : b) +
+        (rel === "比和" ? "比和" : "") +
+        "。"
+    );
+    if (rel === "我克")
+      notes.push("可核对师生沟通是否顺畅，不能据此认定老师有偏见。");
+    if (fu !== annual.n) {
+      const limits = palaceLabels(fu, a, c.chief);
+      if (limits.length)
+        notes.push("天辅所在宫见" + limits.join("、") + "，不凭此星判吉。");
+    }
+  }
+  return notes.join("");
+}
+
+// W09 ¶5297–5300、5367。戌亥同乾、未申同坤，到下一座宫才另看。
+// 年支只标记问事原盘，不移动学生，也不把换宫解释为成绩改变。
+export function studyTransition(c, student) {
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
+    throw Error("请先核对问事原盘");
+  const time = Date.parse(c.time + "+08:00");
+  const y = Number(c.time.slice(0, 4));
+  const year = y - Number(time < lichunOfYear(y));
+  if (year < 1901) return null;
+  const at = lichunYear => checkStudyYear(c, { lichunYear });
+  const current = at(year);
+  if (current.pillar !== c.pillars[0]) throw Error("请核对问时年柱");
+  const span = [current];
+  if (year > 1901) {
+    const prev = at(year - 1);
+    if (prev.n === current.n) span.unshift(prev);
+  }
+  let next = null;
+  for (let i = year + 1; i <= Math.min(2099, year + 2); i++) {
+    const row = at(i);
+    if (row.n !== current.n) {
+      next = row;
+      break;
+    }
+    span.push(row);
+  }
+  const before = studyYearContext(c, student, current);
+  const after = next ? studyYearContext(c, student, next) : null;
+  return { span, current, next, before, after };
+}
+
+// W09 ¶5273–5278 是考生本人面问。用问时年干，不取所选记录的流年干。
+// 天辅为另一条旁证。年干与天辅、年支或学生重合时不重复归因。
+export function classTeacher(c, student) {
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    student.stem !== c.pillars[2][0] ||
+    student.n !== c.locate(student.stem)
+  )
+    throw Error("请核对考生面测原盘");
+  const stem = c.pillars[0][0],
+    n = c.locate(stem);
+  const cell = c.cells[n],
+    self = c.cells[student.n];
+  const pos = x => x.name + "宫" + x.phase;
+  const link = {
+    同宫: "与考生同宫，只看一次",
+    我生: pos(cell) + "生" + pos(self),
+    生我: pos(self) + "生" + pos(cell),
+    我克: pos(cell) + "克" + pos(self),
+    克我: pos(self) + "克" + pos(cell),
+    比和: pos(cell) + "与" + pos(self) + "比和",
+  }[relation(n, student.n)];
+  const marks = palaceLabels(n, cell, c.chief);
+  const text =
+    "问时年干" +
+    stem +
+    (stem === "甲" ? "随值符" : "") +
+    "在" +
+    cell.name +
+    "宫，" +
+    link +
+    "。" +
+    (marks.length ? "该宫见" + marks.join("、") + "，不以吉论。" : "") +
+    (cell.star === "辅" ? "年干与天辅同宫，只取一处。" : "") +
+    "可核对老师反馈和自己的理解有无出入。";
+  return { n, stem, text };
+}
+
+// W09 ¶5367、5377–5383。历年回顾以已经走完的立春年为限。
+// “去年和今年”另核，不把当年并入前四年，不用亲子关系倒推年份。
+export function studyFamilyReview({ c, roles, data, positions }) {
+  if (
+    !data?.studyYears ||
+    !["son", "daughter"].includes(data.target) ||
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    !c.time ||
+    !roles?.present ||
+    roles.client?.pillar !== "日干"
+  )
+    return null;
+  const child = positions[0],
+    parent = roles.client;
+  if (
+    child.n !== roles.focus.n ||
+    child.stem !== roles.focus.stem ||
+    child.n !== c.locate(child.stem) ||
+    parent.stem !== c.pillars[2][0] ||
+    parent.n !== c.locate(parent.stem)
+  )
+    throw Error("请重新核对来问者与孩子原宫");
+  const a = c.cells[child.n],
+    b = c.cells[parent.n];
+  const student = "孩子" + child.stem + "在" + a.name + "宫" + a.phase,
+    client = "来问者" + parent.stem + "在" + b.name + "宫" + b.phase;
+  const link = relation(child.n, parent.n);
+  const label = {
+    同宫: "两人同宫，不能以宫位分辨双方",
+    比和: "两宫比和",
+    我克: "孩子宫克来问者宫",
+    克我: "来问者宫克孩子宫",
+    生我: "来问者宫生孩子宫",
+    我生: "孩子宫生来问者宫",
+  }[link];
+  const recent = data.studyYears.filter(v => v.offset === -1 || v.offset === 0);
+  const current = studyTransition(c, child)?.current;
+  if (!current || recent.length !== 2) return null;
+  for (const v of recent) {
+    const check = checkStudyYear(c, { lichunYear: current.year + v.offset });
+    if (v.n !== check.n || v.year !== check.year || v.pillar !== check.pillar)
+      throw Error("请重新核对年支和学业原盘");
+  }
+  const marks = [...new Set([child.n, parent.n])].flatMap(n =>
+    palaceLabels(n, c.cells[n], c.chief).map(m => c.cells[n].name + "宫" + m)
+  );
+  return {
+    recent,
+    child: child.n,
+    parent: parent.n,
+    link,
+    text:
+      student +
+      "，" +
+      client +
+      "。" +
+      label +
+      "。" +
+      (marks.length ? marks.join("、") + "，不以吉论。" : "") +
+      (link === "我克"
+        ? "可回顾亲子意见不合时，谁在决定学习安排。"
+        : "请对照双方实际讨论过的学习安排。"),
+  };
+}
+
+export function studyPalaceLine(c, n) {
+  const x = c.cells[n];
+  const limits = palaceLabels(n, x, c.chief);
+  return [
+    x.name + "宫",
+    x.god + "、天" + x.star + "、" + x.door + "门",
+    x.sky + "加" + x.ground,
+    x.horse ? "临马星" : "",
+    limits.length ? limits.join("、") + "，不以吉论" : "未见四害",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

@@ -1,0 +1,388 @@
+import { wholePattern } from "./wholePattern.mjs";
+import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
+import { directionAnalysis } from "./directionTiming.mjs";
+import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
+import {
+  findSurroundingJie,
+  lichunOfYear,
+} from "../../shared/bazi/solarTerms.ts";
+import { branchPalace, chart, palace } from "./chart.mjs";
+import { tombBranch } from "./tombReview.mjs";
+import { moneyTiming } from "./moneyTiming.mjs";
+import { isTimingPoint } from "./read.mjs";
+
+const zone = 8 * 3600000;
+const day = 86400000;
+const first = Date.UTC(1901, 0, 1) - zone;
+const limit = Date.UTC(2100, 0, 1) - zone;
+const beijing = ms => new Date(ms + zone).toISOString().slice(0, -1);
+
+// W09 ¶730、733–738、761。沿用阴盘四柱的时间界线，
+// 不按定局的春节切年，不按中气切月，不把交节瞬间提前五分钟。
+function bounds(at, unit) {
+  if (unit === "year") {
+    const y = new Date(at).getUTCFullYear();
+    const year = at < lichunOfYear(y) ? y - 1 : y;
+    return [lichunOfYear(year), lichunOfYear(year + 1)];
+  }
+  if (unit === "month") {
+    const { prev, next } = findSurroundingJie(at);
+    return [prev.utcMs, next.utcMs];
+  }
+  // W09 ¶723、761。阴盘子初 22:55，每两小时换时辰，固定北京时。
+  const zi = (22 * 60 + 55) * 60000 - zone;
+  const span = unit === "hour" ? day / 12 : day;
+  const start = Math.floor((at - zi) / span) * span + zi;
+  return [start, start + span];
+}
+
+// 会议查历与问事应期共用同一日界。输入为已经校验的北京时间戳。
+export function yinpanDaySpan(at) {
+  if (!Number.isFinite(at) || at < first || at >= limit)
+    throw Error("超出历法范围");
+  const [start, end] = bounds(at, "day");
+  const label = t => beijing(t).slice(0, 16).replace("T", " ");
+  return {
+    start: start < first ? null : label(start),
+    endExclusive: end >= limit ? null : label(end),
+  };
+}
+
+const units = ["year", "month", "day", "hour"];
+
+// 每个尺度都从问时原柱开始，按相同边界前后走。保留毫秒计算交集。
+function* intervals(at, pillars, unit, step, forOverlap = false) {
+  const pillar = pillars[units.indexOf(unit)];
+  const origin = ganzhiIndex(pillar[0], pillar[1]);
+  for (let i = 0; at >= first && at < limit; i++) {
+    const [start, end] = bounds(at, unit);
+    // 只有辅助交集可遍历跨界段，最终范围由界内完整的主区间裁定。
+    if (!forOverlap && (start < first || end > limit)) return;
+    const { stem, branch } = ganzhiFromIndex(origin + step * i);
+    yield { pillar: stem + branch, branch, start, end, current: i === 0 };
+    at = step === 1 ? end : start - 1;
+  }
+}
+
+// W09 ¶3668–3669 第一批货回报为亥月亥日。只取本宫同一地支的
+// 交集，保留问时所在的交集，不把亥月戌日或整段交节日算作同支。
+function sameBranchPeriods(at, pillars, unit, step, fills) {
+  const other = unit === "month" ? "day" : "month";
+  const matches = [];
+  if (!fills.length) return matches;
+  const last = fills[fills.length - 1];
+  for (const p of intervals(at, pillars, other, step, true)) {
+    if (step === 1 ? p.start >= last.end : p.end <= last.start) break;
+    for (const f of fills) {
+      if (f.branch !== p.branch) continue;
+      const start = Math.max(f.start, p.start);
+      const end = Math.min(f.end, p.end);
+      if (start >= end) continue;
+      matches.push({
+        month: unit === "month" ? f.pillar : p.pillar,
+        day: unit === "day" ? f.pillar : p.pillar,
+        start: beijing(start),
+        endExclusive: beijing(end),
+        current: start <= at && at < end,
+      });
+    }
+  }
+  return matches;
+}
+
+// W09 ¶3152、3163。巽生离而离空，转乾后与巽相对。
+// 两组各取最近数段，年支冲实原宫和转后两宫相对不能互换。
+function compareLoveYears(at, pillars, step, count, { self, moved, partner }) {
+  const rows = [];
+  let original = 0,
+    turned = 0;
+  for (const p of intervals(at, pillars, "year", step)) {
+    const n = branchPalace(p.branch);
+    let trigger;
+    if (n === 10 - self && original < count) {
+      original++;
+      trigger = p.branch + "冲实本人原宫" + palace(self);
+    } else if (n === moved && turned < count) {
+      turned++;
+      trigger =
+        p.branch +
+        "临转入宫" +
+        palace(moved) +
+        "，与伴侣原宫" +
+        palace(partner) +
+        "相对";
+    } else continue;
+    rows.push({
+      pillar: p.pillar,
+      current: p.current,
+      start: beijing(p.start),
+      endExclusive: beijing(p.end),
+      trigger,
+    });
+    if (original === count && turned === count) break;
+  }
+  return rows;
+}
+
+// 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
+function explain(point, c, unit, fill, opposite) {
+  const cell = c.cells[point.n];
+  if (point.topic === "money") {
+    const flow = moneyTiming(c);
+    if (!flow.eligible || point.n !== flow.n)
+      throw Error("请重新核对资金与生门所在宫");
+    // 每组各取最近一段。回看时仍按公历先后排列，避免把查询方向读成事件顺序。
+    if (fill.length && opposite.length) {
+      const a = fill[0],
+        b = opposite[0];
+      const suffix = { year: "年", month: "月", day: "日", hour: "时" }[unit];
+      const describe = (z, kind) =>
+        z.pillar + suffix + (z.current ? "（当期）" : "") + kind;
+      const filled = describe(a, "填实"),
+        moved = describe(b, cell.void ? "冲实" : "冲动");
+      const pair = a.start < b.start ? [filled, moved] : [moved, filled];
+      flow.analysis.push(
+        `两组各取最近一段，按日历先后为${pair[0]}、${pair[1]}。王氏认为填实的力量较强，冲的力量较弱（W21 ¶84）。不能据此认定哪一段收款。`
+      );
+    }
+    if (opposite.some(z => tombBranch(c, point.n, z.branch)))
+      flow.analysis.push(
+        "另参《神奇之门》第952段，按地支区别对宫与冲墓。只作对照，不增收款时段，也不解除原宫限制。"
+      );
+    return flow.analysis;
+  }
+  const jobSource = {
+    delegate: "六亲代问",
+    solo: "自占",
+    present: "面测",
+    remote: "遥测",
+  };
+  const reason = {
+    self:
+      point.topic === "job"
+        ? `本次按${jobSource[point.jobSource]}确定求职者，只看求职者原宫的节月冲填，不能据此定下录用日期（W09 ¶3466、3472）。`
+        : point.topic === "love"
+          ? "问当事人何时有变化，按当事人原宫取期。若专问另一方，请切换对象（W02 ¶136、149）。"
+          : point.rankTaiyinExample && unit === "year"
+            ? "当事人原宫在离九，临太阴。原书另有太阴被冲的职级例（W09 ¶3478、4546–4571）。例中问的是2007年工作变化，答复另谈2008年职权。按盘复核，次年立春后子支冲离，时干岗位也在对宫坎一。原文未指明是哪一次冲，也未记录实际晋升结果。不能把子年当作升职年份。"
+            : `问当事人职级，本次看${point.palace}宫，${point.fill}填实，${point.opposite}${cell.void ? "冲实" : "冲动"}。原书的子年填坎只指该例（W09 ¶3961）。`,
+    post: "问岗位何时变动，取时干原宫。原书举坤宫填实的调动例，升职另核（W09 ¶3517–3518）。",
+    boss: "年干代表上级，冲填只对照上级的动向，不能替代本人的职级变化（W09 ¶3483、3517）。",
+    peer: "月干对照同级或直属主管。原书例中以酉月填兑看接替者，本次须先核实此人是否参与竞争（W09 ¶4014）。",
+    partner:
+      "专问另一方的动向，按另一方原宫取期。问双方何时能成，不能只凭某一方的日期（W02 ¶136、149）。",
+    goods:
+      "按时干原宫看这一批货的动静。后续批次另查翻宫，不能按候选先后给每批货排日期（W09 ¶3664–3669）。",
+  };
+  const notes =
+    point.kind === "seat"
+      ? directionAnalysis(c, point, unit)
+      : [
+          "取" +
+            point.stem +
+            (point.stem === "甲" ? "随值符" : "") +
+            "。" +
+            reason[point.kind],
+        ];
+  notes.push(
+    `本宫填实的提示较强，对宫${cell.void ? "冲实" : "冲动"}的提示较弱。时段先后不代表成败（W21 ¶84，W26 ¶451）。`
+  );
+  if (point.topic === "rank" && point.kind === "self" && cell.void)
+    notes.push(
+      `本次看${point.role}的职级，原宫${point.palace}逢空。先核实在职状态，有无离任或退休安排。不能据此断定离职，也不能把冲实当成升职（W09 ¶3477、3485）。`
+    );
+  if (point.topic === "job") {
+    notes.push(
+      "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。本次按求职者的原宫推算节月（W09 ¶4260、4264）。"
+    );
+    if (point.jobSource !== "present")
+      notes.push(
+        "这里合用人物定位和面测例的取期方法，原书此例没有直接验证这种问法。"
+      );
+  }
+  // W21 ¶1285–1306 另谈子、丑、寅，未说明取法。原宫冲填不能穷尽所有月份。
+  if (unit === "month" && point.topic === "love")
+    notes.push(
+      "这里只列所选对象原宫的冲填，不能排除其他月份，也不能据此断定分合。"
+    );
+  if (unit === "year" && point.loveContrast) {
+    const { self, moved, partner } = point.loveContrast;
+    notes.push(
+      `对方原在${palace(partner)}宫，生本人${palace(self)}宫。本人逢空转入${palace(moved)}宫，转后与对方原宫相冲（W09 ¶3152）。`,
+      "合看两人的年份时，先分清年支冲实本人原宫，还是年支到了转入宫。两者不能互换，也不能用来断定分合（W09 ¶3163）。"
+    );
+  }
+  if (point.topic === "rank" && point.kind === "post") {
+    const marks = palaceLabels(point.n, cell, c.chief);
+    if (marks.length)
+      notes.push(
+        `岗位原宫受限，${point.palace}宫见${marks.join("、")}。冲填只核对岗位动向，不据此判定调任顺利或职级提高。`
+      );
+  }
+  if (point.opposed && (fill.length || opposite.length))
+    notes.push(
+      "对宫另有取期对象。一方填实，另一方逢冲，同一时段只算一条时间线索，分别回看各自原宫。"
+    );
+  if (point.shared)
+    notes.push("多个角色同宫，冲填时段相同，只算一组时间线索。");
+  if (cell.void && cell.horse)
+    notes.push(
+      "原宫既逢空亡又临马星。空亡有迟象，马星主动、主快，两者并见不推算固定提前或延期天数（W21 ¶84，W02 ¶42）。"
+    );
+  else if (cell.void)
+    notes.push(
+      "原宫空亡，本宫支到为填实，对宫支到可看冲实。另有迟象，不能把转宫步数当作推迟的天数（W09 ¶4157，W21 ¶82–84）。"
+    );
+  else if (cell.horse)
+    notes.push(
+      point.topic === "job"
+        ? "原宫临马星，有动得较快的提示，不换算具体天数（W02 ¶42）。"
+        : "原宫临马星，有动得较快的提示，仍按所问跨度选年月或日时（W02 ¶42）。"
+    );
+  if (point.kind === "goods" && ["month", "day"].includes(unit))
+    notes.push(
+      "另查所列填实段中节月与日同支的部分。原书有亥月亥日启运的回报，仅供核对，不限定只有同支日才会动（W09 ¶3668）。"
+    );
+  return notes;
+}
+
+// W02 ¶42、149，W03 ¶19–21。问事对象由调用者明确选择。
+// 两个方向都包含查询当期，同宫填和对宫冲分别取最近的 count 段。
+export function timingWindows(time, point, options) {
+  if (typeof time !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(time))
+    throw Error("请提供精确到分钟的北京时间");
+  const { unit, direction, count } = options ?? {};
+  if (
+    !units.includes(unit) ||
+    !["future", "past"].includes(direction) ||
+    !Number.isInteger(count) ||
+    count < 1 ||
+    count > 6
+  )
+    throw Error("请选择年、节月、日或时辰，过去或将来，每项查看一至六段");
+  if (!isTimingPoint(time, point)) throw Error("请重新选择本次阴盘的应期对象");
+
+  if (point.topic === "job" && unit !== "month")
+    throw Error("求职应期只按节月查看");
+  const c = chart(time, "yinpan");
+  const cell = c.cells[point.n];
+  const step = direction === "future" ? 1 : -1;
+  const at = Date.parse(time + ":00+08:00");
+  const fill = [],
+    opposite = [],
+    fills = [];
+  let current;
+  for (const p of intervals(at, c.pillars, unit, step)) {
+    const n = branchPalace(p.branch);
+    const row = {
+      pillar: p.pillar,
+      branch: p.branch,
+      start: beijing(p.start),
+      endExclusive: beijing(p.end),
+      current: p.current,
+      trigger: "",
+    };
+    if (p.current) current = row;
+    if (n === point.n && fill.length < count) {
+      row.trigger = p.branch + "填实" + point.palace + "宫";
+      fill.push(row);
+      fills.push(p);
+    }
+    if (n === 10 - point.n && opposite.length < count) {
+      row.trigger =
+        p.branch +
+        "临" +
+        palace(n) +
+        "，" +
+        (cell.void ? "冲实" : "冲动") +
+        point.palace +
+        "宫";
+      if (unit === "year" && point.kind === "partner" && point.loveContrast)
+        row.trigger += "（本人因空亡转宫后与对方原宫对冲）";
+      if (point.topic === "money") {
+        const note = tombBranch(c, point.n, p.branch);
+        if (note) row.trigger += " · " + note;
+      }
+      opposite.push(row);
+    }
+    if (fill.length === count && opposite.length === count) break;
+  }
+  if (!current) throw Error("查询当期跨出 1901 至 2099 年，无法给出完整区间");
+  const contrast =
+    unit === "year" && point.loveContrast
+      ? compareLoveYears(at, c.pillars, step, count, point.loveContrast)
+      : null;
+  const analysis = explain(point, c, unit, fill, opposite);
+  const meaning = punishmentMeaning(point.n, cell);
+  if (meaning) analysis.push(meaning);
+  if (
+    contrast?.some(a =>
+      opposite.some(
+        b => a.start === b.start && a.endExclusive === b.endExclusive
+      )
+    )
+  )
+    analysis.push(
+      "两人流年对照与当前对象的对宫年份有重合，重复列出只为方便回查，不另计一次。"
+    );
+  // W21 ¶77 分整局与单星、单门。仅星门同伏或同反时补充全局快慢。
+  const pattern = wholePattern(c);
+  if (pattern)
+    analysis.push(
+      `星门全${pattern}，事情进展偏${pattern === "伏吟" ? "慢" : "快"}（W22 ¶1168–1169、W15 ¶2000–2001 同文）。` +
+        ((cell.horse && pattern === "伏吟") || (cell.void && pattern === "反吟")
+          ? "原宫与全局快慢并见，不能据此定谁先谁后。"
+          : "") +
+        "快慢只作参考，不代表事情能办成，不改原宫冲填，也不换算具体天数。"
+    );
+  if (cell.void)
+    analysis.push(
+      `这里看时间地支怎样冲实${point.palace}宫。原宫还在空亡时，不能反过来断它主动冲对方（王氏收课，Z-V34 27:03–27:48）。`
+    );
+  const warning =
+    fill.length < count ||
+    opposite.length < count ||
+    (contrast && contrast.length < 2 * count)
+      ? "已到历法边界，仅列出 1901 至 2099 年内的完整区间。"
+      : "";
+  const overlaps =
+    point.kind === "goods" && ["month", "day"].includes(unit)
+      ? sameBranchPeriods(at, c.pillars, unit, step, fills)
+      : [];
+  return {
+    unit,
+    direction,
+    current,
+    fill,
+    opposite,
+    warning,
+    analysis,
+    contrast,
+    oppositeLabel: cell.void ? "对宫冲实" : "对宫冲动",
+    overlaps,
+  };
+}
+
+// W09 ¶3661–3669、W21 ¶1184–1195。同批只核所属宫，不按日期给批次排序。
+export function shipmentMonths(time, point) {
+  if (
+    !isTimingPoint(time, point) ||
+    point.kind !== "goods" ||
+    point.topic !== "goods"
+  )
+    throw Error("请先选择本次阴盘的单项产品");
+  const c = chart(time, "yinpan");
+  const at = Date.parse(time + ":00+08:00");
+  const cycles = [];
+  for (const p of intervals(at, c.pillars, "month", 1)) {
+    cycles.push({
+      n: branchPalace(p.branch),
+      pillar: p.pillar,
+      current: p.current,
+      start: beijing(p.start),
+      endExclusive: beijing(p.end),
+    });
+    if (cycles.length === 12) break;
+  }
+  return { c, cycles };
+}

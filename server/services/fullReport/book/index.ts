@@ -1,3 +1,4 @@
+import { birthPages, birthStyle } from "./birthGrid";
 import { personalLetter, guideStyle } from "./standard";
 import { fromIssueDay } from "../issueRange";
 export { fromIssueDay } from "../issueRange";
@@ -5,7 +6,7 @@ import { elementTabs, elementStyle } from "./elementTabs";
 import { createHash } from "node:crypto";
 import { validBookId, type BookOrder } from "../language";
 import { bookLimits } from "./limits";
-import { compactPages, compactStyle } from "./compact";
+import { compactPages, compactStyle, phaseDayNote } from "./compact";
 import { capacityPages } from "./capacity";
 import { arrangementPages, arrangementStyle } from "./arrangements";
 import { paper } from "./paper";
@@ -88,9 +89,9 @@ function front(d: Report, input: ReportInput, cover?: Cover) {
     .map(
       (p, i) =>
         (i ? p.start + " 起 " : "") +
-        p.luck +
-        (p.early ? " 提前看" : " 看") +
-        p.active
+        (p.active === p.luck
+          ? "月柱代運 " + p.luck
+          : p.luck + (p.early ? " 提前看" : " 看") + p.active)
     )
     .join("　→　");
   const front =
@@ -234,6 +235,9 @@ function directories(d: Report, content: Page[]) {
       section("action-index", "重要安排檢查表") +
       section("durations", "佩戴與擺放日曆") +
       section("annual-chart", "七年對照") +
+      (d.years[0]?.birthReading?.grid
+        ? section("birth-grid", "生時奇門九宮")
+        : "") +
       section("follow-up", "期後跟進") +
       d.years
         .map(y =>
@@ -266,7 +270,8 @@ function directories(d: Report, content: Page[]) {
       label("日期怎樣分", "東八區　／　公曆日期") +
       block(
         "年份",
-        "由立春起算。一月小寒仍屬上一個干支年。年內換運的月份，先看各段生效日期。"
+        "由立春起算。一月小寒仍屬上一個干支年。年內換運的月份，先看各段生效日期。" +
+          phaseDayNote
       ) +
       block(
         "月份",
@@ -436,6 +441,7 @@ export function prepareBook(
     ...capacityPages(d),
     overview(d),
     ...chronological,
+    ...birthPages(d),
     ...d.months.flatMap(monthBundle),
     ...healthPages(d),
   ];
@@ -548,7 +554,8 @@ function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
     arrangementStyle +
     healthStyle +
     style +
-    palette(d);
+    palette(d) +
+    birthStyle;
   const html =
     '<!doctype html><html lang="' +
     d.locale +

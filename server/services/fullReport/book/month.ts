@@ -1,3 +1,4 @@
+import { contrastFor } from "../engine/monthContrast";
 import {
   ratingColors,
   ratingRange,
@@ -70,12 +71,27 @@ export function heat(m: Reading) {
     "</div>"
   );
 }
+export function displayedEvents(m: Reading) {
+  const notes = m.events.filter(v => v.basis);
+  return notes.length || contrastFor(m) || !m.tendency.startsWith("若")
+    ? notes
+    : m.events
+        .filter(v => ["家庭", "感情", "出行"].includes(v.theme))
+        .slice(0, 1);
+}
 export function practicalCheck(m: Reading) {
   const extra = m.events.find(t => t.basis);
   if (extra)
     return {
       event: extra,
       copy: "若" + extra.trigger.replace(/^若/, "") + "，" + extra.review,
+    };
+  const focus = contrastFor(m);
+  const selected = focus && m.events.find(t => t.theme === focus.theme);
+  if (selected)
+    return {
+      event: selected,
+      copy: "若" + selected.trigger + "，" + selected.act,
     };
   const rules: [RegExp, string, string][] = [
     [
@@ -161,7 +177,7 @@ export function monthPage(m: Reading): Page {
     .map(
       p =>
         (m.phases.length > 1 ? short(p.start) + " 起 " : "") +
-        (p.early ? "提前看" : "看") +
+        (p.active === p.luck ? "月柱代運 " : p.early ? "提前看" : "看") +
         glyphs(p.active)
     )
     .join("，");

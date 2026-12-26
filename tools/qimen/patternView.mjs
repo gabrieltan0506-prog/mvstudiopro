@@ -1,0 +1,406 @@
+import { reviewBoard } from "./reviewBoard.mjs";
+import { ring } from "./chart.mjs";
+import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
+import { compass } from "../../shared/qimenFace.ts";
+import { gengParts, patternReview } from "./patternReview.mjs";
+import {
+  investmentCondition,
+  patternConditions,
+} from "./patternConditions.mjs";
+import { names, additional } from "./patternBook.mjs";
+import { stemPairs } from "./combinations.mjs";
+import { coloredStems } from "../../shared/qimenInk.ts";
+
+const sources =
+  "W35《开悟之门》、W36《神奇之门》为他书。秘指《奇门遁甲秘笈大全》卷二，旨四、旨五指《奇门旨归》卷四、卷五。W15 与 W22 同文，W27 含课堂讨论。";
+const context = {
+  戊丙: "卷面采用“青龙回首”。原讲义在投资语境下谈此组合，仍须另核事项、门方与全盘。W22 ¶1077、W15 ¶1909。",
+  丙戊: "天盘丙、地盘戊。与戊加丙分向，参照 W27 ¶932。W15 ¶1911 与 W22 ¶1079 次序有异。",
+  庚丁: "“金屋藏娇”是 W35 ¶530 的拟名。择吉另查取用宫天盘主干庚，寄干与主干分开。",
+  庚庚: "干对同字。星伏吟、门伏吟另按全盘核对，本次择吉任一伏吟均不取。",
+  辛戊: "戊加辛才叫青龙折足。W21 ¶214、W26 ¶532 是同一安葬例，不能据此选沟通吉时。",
+  己乙: "本次择吉不取，天盘寄己与地盘乙也要查。",
+  壬癸: "另有一条异名仅留校勘稿。",
+};
+// 只在选中该条时展开来源，不把合称、别名或异文计作另一格。
+const readingNotes = new Map([
+  [
+    "庚格",
+    [
+      "合称 · 只合看本宫已有的岁、月、日、时格。同宫多项只标一次，不另计一格。",
+      "W22 ¶1143–1146、W15 ¶1975–1978 同文，分别列天盘庚加地盘年、月、日、时干。",
+      "W12 ¶408–409 弟子整理，以庚临年月日时为庚格。W36 ¶950 为他书对照。",
+      "W27 ¶2360 提醒单用庚不一定准。此处只查主干，不推应期。",
+    ],
+  ],
+  [
+    "伏干格",
+    [
+      "别名 · 与日格同一条件，天盘主干庚加地盘主干日干，不重复计格。",
+      "W22 ¶1145、W15 ¶1977 原记日干。W36 ¶782–783 为他书，明列伏干格为日格别名。",
+    ],
+  ],
+  [
+    "暗干伏吟",
+    [
+      "异文 · 只在盘面上值符、值使同宫时提示。寄后同宫不等于原宫相同，也不等于星门全伏吟。",
+      "W21 ¶20、27–30 有求变入中例。W09 ¶3052–3070 有同宫常排例，保留原盘。",
+    ],
+  ],
+  [
+    "背格（原字）",
+    [
+      "条件未明 · 保留原字，不按悖格落宫。",
+      "W27 ¶1267、1952 写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。",
+    ],
+  ],
+]);
+// 仅归一查表用字，保留原条目、别名及出处。背格与悖格不互换。
+const forms = new Map(
+  "並并 來来 傷伤 儀仪 兇凶 動动 勢势 嬌娇 宮宫 師师 幹干 張张 復复 戰战 戶户 擊击 時时 書书 會会 歡欢 歲岁 熒荧 獄狱 矯矫 祿禄 網网 纏缠 羅罗 義义 華华 蓋盖 蕩荡 見见 記记 詐诈 貴贵 賊贼 轉转 遊游 鄉乡 門门 陰阴 陳陈 陽阳 隨随 雲云 霧雾 靈灵 順顺 顯显 風风 飛飞 騰腾 鳥鸟 龍龙 頭头 鳳凤 臨临"
+    .split(" ")
+    .map(([from, to]) => [from, to])
+);
+const normalize = s =>
+  s.replace(/[加+＋\s]/g, "").replace(/[一-鿿]/g, ch => forms.get(ch) ?? ch);
+// W22 ¶1109–1119、1126–1129、1155–1156，W15 ¶1941–1951、1958–1961、1987–1988。
+// 合称只展开子项，不另立判式。干对按原出处独立检索。
+const controlled = ["火入水乡", "木入金乡"];
+const groups = new Map([
+  ["三奇受刑", controlled],
+  ["三奇受制", controlled],
+  ["三诈", ["真诈", "休诈", "重诈"]],
+  ["五假", ["天假", "地假", "人假", "神假", "鬼假"]],
+  ["奇仪相合", ["奇合", "仪合"]],
+  ["门宫和义", ["门宫和", "门宫义"]],
+]);
+// 原注供整词反查，仍按天盘、地盘顺序回到原干对，不增格名。
+const pairNotes = {
+  丙庚: { word: "贼必去", source: "W22 ¶1135、W15 ¶1967、W27 ¶1035" },
+  庚丙: { word: "贼必来", source: "W22 ¶1136、W15 ¶1968、W27 ¶1034" },
+};
+export function findNames(query, scope = "all") {
+  const q = normalize(query);
+  const group = groups.get(q);
+  // 单查合称中的一项时，仍显示原书条目，落宫只按所查子项。
+  const part = /^(合格|贼格|破格|[星门全][伏反]吟?)$/.test(q)
+    ? q.replace(/吟$/, "")
+    : "";
+  const pairs =
+    scope === "extra"
+      ? []
+      : Object.entries(names).map(([pair, items]) => ({ pair, items }));
+  const extra =
+    scope === "pairs"
+      ? []
+      : additional.map(item => ({
+          pair: "",
+          items: [item],
+          ...(part && item[0].includes(part) && { part }),
+        }));
+  return [...pairs, ...extra].filter(
+    ({ pair, items }) =>
+      pairNotes[pair]?.word === q ||
+      (!pair && group?.includes(items[0][0])) ||
+      normalize([pair, ...items.flat()].join("｜")).includes(
+        pair ? q : part || q
+      )
+  );
+}
+export function palacePairs(c, n) {
+  if (c.method !== "yinpan" || c.manual || !c.cells[n] || n === 5) return [];
+  const cell = c.cells[n];
+  return stemPairs(cell).map((pair, i) => {
+    const a = Math.floor(i / cell.ground.length),
+      b = i % cell.ground.length;
+    return {
+      pair,
+      items: names[pair],
+      label: (a ? "天寄" : "天盘") + " · " + (b ? "地寄" : "地盘"),
+    };
+  });
+}
+function entry({ pair, items, label }, text) {
+  const [primary, ...other] = items;
+  const note = pairNotes[pair];
+  return (
+    '<div class="row pattern-item" data-pair="' +
+    pair +
+    '">' +
+    (label ? "<small>" + label + "</small><br>" : "") +
+    "<b>" +
+    (pair ? coloredStems(pair[0]) + "加" + coloredStems(pair[1]) + "　" : "") +
+    text(primary[0]) +
+    "</b><br><small>" +
+    text(primary[1]) +
+    "</small>" +
+    other
+      .map(
+        ([alias, ref]) =>
+          "<div>又名 " +
+          text(alias) +
+          "<br><small>" +
+          text(ref) +
+          "</small></div>"
+      )
+      .join("") +
+    (note
+      ? "<p>原注「" +
+        text(note.word) +
+        "」<br><small>" +
+        text(note.source) +
+        "</small></p>"
+      : "") +
+    (context[pair] ? "<p>" + text(context[pair]) + "</p>" : "") +
+    "</div>"
+  );
+}
+function reviewRows(c, n, text) {
+  const review = patternReview(c, n);
+  return ["本宫", "全盘", "异文待核"]
+    .map(scope => {
+      const rows = review.filter(v => v.scope === scope);
+      if (!rows.length) return "";
+      return (
+        '<div class="row" data-review="' +
+        scope +
+        '"><b>' +
+        scope +
+        "</b>" +
+        rows
+          .map(
+            v =>
+              "<p><strong>" +
+              text(v.name) +
+              "</strong><br>" +
+              text(v.why) +
+              "<br><small>" +
+              text(v.ref) +
+              "</small></p>"
+          )
+          .join("") +
+        "</div>"
+      );
+    })
+    .join("");
+}
+// 只对命中的原宫作提示。空亡、门迫属于宫位，主寄干并见时也只写一次。
+function patternWarning(c, n) {
+  const harms = palaceHarms(n, c.cells[n], c.chief);
+  if (!harms.length) return "";
+  const reasons = new Set(
+    harms.map(({ mark, stem }) =>
+      mark === "空亡" || mark === "门迫" ? mark : stem + mark
+    )
+  );
+  return c.cells[n].name + "宫 · 不以吉论（" + [...reasons].join("、") + "）";
+}
+
+function investmentNote(c, n) {
+  return investmentCondition(c, n)?.name ?? "戊丙为寄干配对，不套用投资例";
+}
+
+export function palaceNames(c, n, text, basis) {
+  const rows = palacePairs(c, n);
+  if (!rows.length) return "";
+  const warning = patternWarning(c, n);
+  const hits = patternConditions(c, n);
+  const cell = c.cells[n];
+  const compared = hits.length
+    ? '<div class="row"><b>同宫对照 · 主干</b><p>' +
+      text(
+        cell.sky[0] +
+          "加" +
+          cell.ground[0] +
+          " · " +
+          cell.door +
+          "门 · " +
+          cell.god +
+          " · " +
+          cell.name +
+          "宫"
+      ) +
+      "</p>" +
+      hits
+        .map(
+          v =>
+            '<div data-condition="' +
+            text(v.name) +
+            '">' +
+            text(v.name) +
+            "　<small>" +
+            text(v.ref) +
+            "</small></div>"
+        )
+        .join("") +
+      "<small>按讲义逐项比对，只列吻合条件，不替代问事判断。</small></div>"
+    : "";
+  return (
+    '<details class="palace-names"><summary>' +
+    basis +
+    " · 天地盘格名 · " +
+    rows.length +
+    " 组" +
+    (warning ? '<br><strong class="warn">' + text(warning) + "</strong>" : "") +
+    (rows.some(r => r.pair === "戊丙")
+      ? "<br><small>" + text(investmentNote(c, n)) + "</small>"
+      : "") +
+    "</summary>" +
+    compared +
+    reviewRows(c, n, text) +
+    rows.map(row => entry(row, text)).join("") +
+    "<small>天盘在前，地盘在后。暗干不配对。" +
+    sources +
+    "按王氏 W09 ¶189–190，不能单凭格名断吉凶。</small></details>"
+  );
+}
+
+// 从格名反查同一张主盘，不按暗干配对。全盘状态与版本异文只各列一次。
+export function locatePattern(c, row) {
+  if (c?.method !== "yinpan" || c.manual || !row) return null;
+  const marks = [],
+    notes = new Set();
+  const group = row.pair ? row.pair[0] + "加" + row.pair[1] : row.items[0][0];
+  const title = row.part || group;
+  const name = group === "伏干格" ? "日格（原记日干）" : group;
+  if (!row.pair && name === "背格（原字）")
+    return { title, marks, notes: ["仅供查名，未按此名称自动落宫。"] };
+  for (const n of ring) {
+    if (row.pair) {
+      for (const v of palacePairs(c, n))
+        if (v.pair === row.pair) {
+          marks.push([n, v.label, 5]);
+          if (row.pair === "戊丙")
+            notes.add(compass[n] + " · " + investmentNote(c, n));
+        }
+      continue;
+    }
+    if (patternConditions(c, n).some(hit => hit.name === name))
+      marks.push([n, "主干同宫", 5]);
+    const review = patternReview(c, n);
+    if (name === "庚格") {
+      const grouped = gengParts(review);
+      if (grouped.length) {
+        const label = grouped.join("、");
+        marks.push([n, label, 5]);
+        notes.add(
+          compass[n] +
+            " · 天盘庚加地盘" +
+            c.cells[n].ground[0] +
+            "，对应" +
+            label +
+            "。"
+        );
+      }
+      continue;
+    }
+    for (const v of review) {
+      if (v.name !== name || (row.part && !v.parts?.includes(row.part)))
+        continue;
+      if (v.scope === "本宫") {
+        marks.push([n, title === "伏干格" ? "日格" : "本宫", 5]);
+        notes.add(compass[n] + " · " + v.why);
+      } else {
+        const place =
+          v.scope === "全盘" || name === "暗干伏吟" ? "" : compass[n] + " · ";
+        notes.add(v.scope + " · " + place + v.why);
+      }
+    }
+  }
+  // 反查命中宫与点宫一致。兼格仅看原宫主干，其他寄干配对不套用。
+  if (!row.pair || row.pair === "乙辛") {
+    for (const n of new Set(marks.map(([n]) => n))) {
+      if (!patternConditions(c, n).some(hit => hit.name === "云遁")) continue;
+      notes.add(
+        compass[n] +
+          " · " +
+          c.cells[n].name +
+          "宫主干乙加辛，临" +
+          c.cells[n].door +
+          "门，兼见云遁与青龙逃走，又见木入金乡（W22 ¶1084、1131、1156）。本工具普通择吉不取此宫。"
+      );
+    }
+  }
+  return { title, marks, notes: [...notes] };
+}
+
+export function bindPatternBook(root, text, current) {
+  const input = root.querySelector("input"),
+    scope = root.querySelector("select");
+  const info = root.querySelector("[role=status]"),
+    list = root.querySelector("#patternItems");
+  const view = document.createElement("div");
+  view.id = "patternLocate";
+  list.before(view);
+  function show() {
+    view.replaceChildren();
+    if (!root.open) return;
+    const rows = findNames(input.value, scope.value);
+    info.textContent = rows.length
+      ? rows.length + " 条"
+      : "未找到，请换一个干对或格名";
+    list.innerHTML = rows.map(row => entry(row, text)).join("");
+    if (!normalize(input.value) || !rows.length) return;
+    const { c, basis } = current();
+    if (!c) {
+      view.textContent = "当前只查格名和出处。请在问事或生时阴盘查看原宫。";
+      return;
+    }
+    const result = document.createElement("div");
+    function draw(row) {
+      result.replaceChildren();
+      const hit = locatePattern(c, row);
+      if (!hit) return;
+      const caption = basis + " · " + hit.title;
+      if (
+        hit.marks.length ||
+        hit.notes.some(line => line.startsWith("全盘 · "))
+      )
+        result.append(reviewBoard(c, caption, hit.marks));
+      else
+        result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
+      for (const n of new Set(hit.marks.map(([n]) => n))) {
+        const warning = patternWarning(c, n);
+        if (!warning) continue;
+        const line = document.createElement("p");
+        line.className = "warn";
+        const strong = document.createElement("strong");
+        strong.textContent = warning;
+        line.append(strong);
+        result.append(line);
+      }
+      for (const note of [
+        ...hit.notes,
+        ...(readingNotes.get(hit.title) ?? []),
+      ]) {
+        const line = document.createElement("p");
+        line.textContent = note;
+        result.append(line);
+      }
+    }
+    if (rows.length === 1) draw(rows[0]);
+    else {
+      const pick = document.createElement("select");
+      pick.setAttribute("aria-label", "选择要在原盘核对的格名");
+      pick.add(new Option("选择格名，查看" + basis, ""));
+      rows.forEach(({ pair, items }, i) =>
+        pick.add(
+          new Option(
+            (pair ? pair[0] + "加" + pair[1] + " · " : "") + items[0][0],
+            String(i)
+          )
+        )
+      );
+      pick.oninput = e => {
+        e.stopPropagation();
+        draw(rows[pick.value]);
+      };
+      view.append(pick);
+    }
+    view.append(result);
+  }
+  root.querySelector(".books").textContent = sources;
+  root.ontoggle = show;
+  root.oninput = show;
+  return show;
+}

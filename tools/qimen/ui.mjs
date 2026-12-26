@@ -1,0 +1,1327 @@
+import { bindTransfer } from "./transferReview.mjs";
+import { appendVoidExample } from "./voidExample.mjs";
+import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
+import { bindShipment } from "./shipmentReview.mjs";
+import { appendPressure } from "./pressureReview.mjs";
+import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
+import { bindInvestmentReview } from "./investmentReview.mjs";
+import { bindFamilyReview } from "./familyView.mjs";
+import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
+import { reviewBoard } from "./reviewBoard.mjs";
+import { bindOpeningReview } from "./openingView.mjs";
+import { bindPeriodBoards } from "./periodBoards.mjs";
+import { bindLoanReview } from "./loanReview.mjs";
+import { bindCashReview } from "./cashReviewView.mjs";
+import { periodJoint, jointView } from "./periodJoint.mjs";
+import { birthTiming, birthTimingView, periodHeading } from "./birthTiming.mjs";
+import { bindPatternBook, palaceNames } from "./patternView.mjs";
+import { bindCalendarReview } from "./calendarView.mjs";
+import { pairedStyle } from "./electionScroll.mjs";
+import { activityLabel, chosenDirections } from "./electionItems.mjs";
+import { guideTimes, guideTable } from "./guideTimes.mjs";
+import {
+  bindScrollExport,
+  printScrollBook,
+  printGuideTimes,
+} from "./scrollExport.mjs";
+import {
+  faceCss,
+  faceLines,
+  stemMark,
+  edgeLabels,
+  horseLabel,
+  compass,
+} from "../../shared/qimenFace.ts";
+import { coloredStems } from "../../shared/qimenInk.ts";
+import { punishedStems } from "../../shared/bazi/yinMarks.ts";
+import { punishmentPractice, yinPractice } from "../../shared/qimenPractice.ts";
+import { siteNotes } from "./siteNotes.mjs";
+import { bindElectedPlan } from "./layoutPlan.mjs";
+import { bindManual } from "./manualView.mjs";
+import { practiceSources } from "./practiceSources.mjs";
+import { bindShift } from "./shiftView.mjs";
+import {
+  electionCalendar,
+  electionMonth,
+  electionTopics,
+} from "./election.mjs";
+import {
+  coloredSymbol,
+  electionSummary,
+  electionView,
+} from "./electionView.mjs";
+import { timingWindows } from "./timing.mjs";
+import {
+  consult,
+  topics,
+  studySubjects,
+  subjectName,
+  industries,
+  trades,
+  moneyModes,
+  sportRoles,
+  canChooseSportRole,
+  studyModes,
+} from "./read.mjs";
+import { locateAux, tracePalace } from "./relatives.mjs";
+import { inspectPalace, symbols } from "./symbols.mjs";
+import { qimenMethods, qimenLabels } from "./chart.mjs";
+import { chartWithLuckReserve } from "../../shared/bazi/luckCoverage.ts";
+import {
+  getBirthQimenYears,
+  periodGuidance,
+} from "../../shared/bazi/qimenYears.ts";
+import { atTerm } from "../../shared/bazi/qimenCalendar.ts";
+
+document.head.appendChild(document.createElement("style")).textContent =
+  faceCss;
+const $ = s => document.querySelector(s),
+  time = $("#time"),
+  nav = $("nav"),
+  main = $("main"),
+  rolesBar = $("#roles");
+const text = v =>
+  String(v)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const messages = items =>
+  items.map(s => '<p class="warn">' + text(s) + "</p>").join("");
+const select = (id, dict) =>
+  Object.entries(dict).forEach(([k, v]) => $(id).add(new Option(v, k)));
+const val = id => $("#" + id).value;
+let key = "job",
+  method = "yinpan",
+  life = false,
+  live;
+function button(box, id, label, fn) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = label;
+  b.id = id;
+  b.onclick = fn;
+  box.append(b);
+}
+for (const k of Object.keys(topics))
+  button(nav, k, topics[k][0], () => {
+    $("#election").open = false;
+    key = k;
+    paint();
+  });
+for (const m of qimenMethods)
+  button($("#methods .switch"), m, qimenLabels[m], () => {
+    method = m;
+    paint();
+  });
+const sameKeys = list => Object.fromEntries(list.map(name => [name, name]));
+select("#sub", sameKeys(Object.keys(studySubjects)));
+select("#industry", industries);
+select("#studyMode", studyModes);
+select("#trade", trades);
+select("#moneyMode", moneyModes);
+select("#sportRole", sportRoles);
+select("#relation", {
+  ordinary: "一般来问者",
+  solo: "预测师自占",
+  junior: "来问者是晚辈",
+  senior: "来问者是长辈",
+  peer: "同辈熟人",
+});
+select("#target", { ...subjectName, self: "本人" });
+select("#kind", {
+  year: "出生年命",
+  seat: "现场座位",
+  number: "报数",
+  index: "多人编号",
+});
+const seats = sameKeys([
+  "前",
+  "右前",
+  "右",
+  "右后",
+  "后",
+  "左后",
+  "左",
+  "左前",
+]);
+for (const selector of ["#seat", "#auxSeat"])
+  select(selector, {
+    "": "请选择可见座位",
+    fixed: "只有一个固定座位",
+    ...seats,
+  });
+select("#group", {
+  all: "全部类别",
+  ...sameKeys([...new Set(symbols.map(s => s.group))]),
+});
+const symbolRows = entries =>
+  entries
+    .map(
+      s =>
+        '<div class="entry"><b>' +
+        text(s.name) +
+        "</b>　" +
+        text(s.group) +
+        "<p>" +
+        text(s.text) +
+        "</p><small>" +
+        text(s.ref) +
+        "</small></div>"
+    )
+    .join("");
+function dictionary() {
+  const word = val("search").trim();
+  const matches = symbols.filter(
+    s =>
+      (val("group") === "all" || s.group === val("group")) &&
+      Object.values(s).join("").includes(word)
+  );
+  $("#count").textContent = matches.length + " / " + symbols.length + " 条";
+  $("#symbolList").innerHTML = matches.length
+    ? symbolRows(matches)
+    : "没有匹配项，请换一个关键词。";
+}
+function auxiliary() {
+  const kind = val("kind"),
+    seat = kind === "seat";
+  const selfReading = val("relation") === "solo" && val("target") === "self";
+  $("#auxSeat").hidden = !seat || selfReading;
+  $("#auxValueLabel").hidden = seat;
+  $("#auxValueLabel span").textContent =
+    kind === "year"
+      ? "出生年干或干支"
+      : kind === "index"
+        ? "现场编号"
+        : "两位以内的数字";
+  $("#auxVal").placeholder = kind === "year" ? "戊午" : "示例 3";
+  const value = seat ? val("auxSeat") : val("auxVal");
+  const r = $("#auxResult");
+  r.textContent = "";
+  if (!live) return;
+  const person = live.roles.focus;
+  $("#auxWho").textContent = "辅助定位对象为" + person.label + "。";
+  if (seat && selfReading) {
+    r.textContent = "自占本人以自己为参照，不能用相对座位定位自己。";
+    return;
+  }
+  if (seat && !person.present) {
+    r.textContent =
+      person.label + "不在场，不能用现场座位定位，请改用年命等线索。";
+    return;
+  }
+  if (!value) return;
+  try {
+    const x = locateAux(live.c, { kind, value });
+    r.textContent = x.explanation + " " + (x.evidence || "");
+  } catch (e) {
+    r.textContent = e.message;
+  }
+}
+function person(id, label, r) {
+  if (!r.base)
+    return (
+      '<div id="' +
+      id +
+      '"><small>' +
+      label +
+      "</small><strong>不另定位</strong></div>"
+    );
+  return (
+    '<div id="' +
+    id +
+    '"><small>' +
+    label +
+    " · " +
+    r.pillar +
+    "</small><strong>" +
+    r.stem +
+    (r.stem === "甲" ? "随值符" : "") +
+    " · " +
+    r.base.name +
+    "宫</strong>" +
+    (r.base.void ? '<small class="empty">原宫空亡</small>' : "") +
+    "</div>"
+  );
+}
+function routeLine(me) {
+  const origin = me.base.name + "宫";
+  if (!me.reason) return origin + "未逢空亡，直接看原宫。";
+  const why =
+    me.reason === "空亡"
+      ? "逢空，按" + me.method + "参看"
+      : "未逢空亡，按" + me.method + "参看";
+  return why + "。" + origin + " → " + me.cell.name + "宫，原宫信息保留。";
+}
+function renderRoles({ roles, positions }) {
+  const { mode, client, reader, focus } = roles;
+  const who = focus.label;
+  const intro = who === "求测人" ? "" : text(focus.explanation);
+  return (
+    person("clientRole", who === "求测人" ? "求测人" : "来问者", client) +
+    person("readerRole", "预测师", reader) +
+    '<div class="route"><b>' +
+    mode +
+    " · " +
+    who +
+    "逢空用" +
+    (focus.present ? "近空" : "远空") +
+    "</b><small>" +
+    intro +
+    routeLine(positions[0]) +
+    (roles.clientRoute ? "来问者本人：" + routeLine(roles.clientRoute) : "") +
+    (client.n === reader.n ? "双方原宫相同，各按自己的身份取用。" : "") +
+    "</small></div>"
+  );
+}
+function gridCell(n, { c, positions, roles }) {
+  if (n === 5)
+    return `<div class="cell" data-slot="5">${coloredStems(c.center)}</div>`;
+  const x = c.cells[n],
+    me = positions[0],
+    labels = positions.filter(q => q.n === n).map(q => q.role.split("（")[0]);
+  const tag = me.n === n ? "main" : labels.length ? "other" : "";
+  const reader =
+    roles?.reader.n === n ? '<span class="reader">预测师</span>' : "";
+  const ref =
+    me.dest === n && me.n !== n
+      ? '<span class="arrival">' + roles.focus.label + "转入</span>"
+      : "";
+  // 盘面左寄右主，辅助名称按天地主干、寄干分别读，避免把寄干配成主格。
+  const yin = c.method === "yinpan";
+  const chief = yin && n === c.chief;
+  const stem = g => g + (yin ? stemMark(x, g) : "");
+  const plane = pair =>
+    "主干" + stem(pair[0]) + (pair[1] ? "，寄干" + stem(pair[1]) : "");
+  const name = [
+    x.name + "宫",
+    compass[n],
+    x.god,
+    chief && stemMark(x, "甲") && "甲入墓",
+    chief && "天禽",
+    x.void && "空亡",
+    "天" + x.star,
+    "天盘" + plane(x.sky),
+    x.door + "门",
+    x.pressure && "门迫",
+    "地盘" + plane(x.ground),
+    ...labels,
+    reader && "预测师",
+    ref && roles.focus.label + "转入",
+  ]
+    .filter(Boolean)
+    .join("，");
+  return `<button aria-label="${text(name)}" class="cell ${tag}" data-slot="${n}" data-palace="${n}" aria-controls="palaceInfo">
+    ${faceLines(x, chief, text, { yin })}
+    <span class="qf-note">${labels.length ? "<em>" + labels.map(text).join(" · ") + "</em>" : ""}${reader}${ref}
+</span>
+    </button>`;
+}
+function punishmentSteps(n, stem, name) {
+  const steps = punishmentPractice(n, stem);
+  const panel = document.createElement("details");
+  panel.dataset.punishment = stem;
+  panel.innerHTML = `<summary>${text(name)}宫${text(stem)}击刑 · 先拆，复核后再定</summary>
+    <p>${steps.check}</p>
+    <label>现场核对<select >
+    <option value="">尚未核对</option><option value="absent">没有找到对应物</option>
+    <option value="remove">确认有对应物，尚未拆</option>
+    <option value="clear">已拆干净</option><option value="add">已拆过，仍拆不干净</option>
+    </select></label><p aria-live="polite"></p><small>${life ? "如需现场布局，须到实际场所另起问事盘。" : steps.move}</small>`;
+  // W09 ¶3036–3037、W27 ¶228 的电器取象随事而异。
+  if (n === 4 && stem === "壬")
+    steps.absent +=
+      "冰箱可按厚重取戊，不能仅凭制冷认定为壬。保留原位，无须添物。饮料取癸，不计入壬击刑；瓶装清水另核。";
+  const status = panel.querySelector("select");
+  status.oninput = () => {
+    const result = panel.querySelector("[aria-live]");
+    result.textContent = ["absent", "remove", "clear", "add"].includes(
+      status.value
+    )
+      ? steps[status.value]
+      : "";
+  };
+  return panel;
+}
+function focusCell(n) {
+  const { c } = live,
+    card = inspectPalace(c, n);
+  for (const el of main.querySelectorAll("[data-palace]")) {
+    const on = +el.dataset.palace === n;
+    el.classList.toggle("current", on);
+    el.setAttribute("aria-current", String(on));
+  }
+  const cell = c.cells[n];
+  $("#palaceInfo").innerHTML =
+    "<h3>" +
+    cell.name +
+    "宫 · " +
+    cell.phase +
+    "</h3><p>天盘" +
+    coloredStems(cell.sky) +
+    "，地盘" +
+    coloredStems(cell.ground) +
+    "，" +
+    cell.god +
+    "、" +
+    coloredSymbol(cell.star, true) +
+    "、" +
+    coloredSymbol(cell.door) +
+    "。</p>" +
+    (card.hidden ? "<p>" + text(card.hidden) + "</p>" : "") +
+    card.notes.map(s => "<p>" + text(s) + "</p>").join("") +
+    palaceNames(c, n, text, life ? "生时原盘" : "问事原盘") +
+    (card.symbols.length
+      ? "<details><summary>本宫象意 · " +
+        card.symbols.length +
+        " 条</summary>" +
+        symbolRows(card.symbols) +
+        "</details>"
+      : "");
+  if (
+    !life &&
+    key !== "health" &&
+    c.method === "yinpan" &&
+    c.purpose === "question"
+  )
+    appendPressure($("#palaceInfo"), cell);
+  if (c.method === "yinpan" && (life || key !== "health")) {
+    appendVoidExample($("#palaceInfo"), c, n);
+    for (const stem of punishedStems(n, cell)) {
+      const context = life ? stemRoles(live.birthChart, c, n, stem) : "";
+      const removal =
+        n === 4 && stem === "壬" && !pairedReview(c, n) ? renRemoval : "";
+      if (context || removal) {
+        const note = document.createElement("p");
+        note.textContent = context + removal;
+        $("#palaceInfo").append(note);
+      }
+      $("#palaceInfo").append(punishmentSteps(n, stem, cell.name));
+    }
+  }
+}
+function methodLine(c) {
+  const t = c.timing;
+  if (!t)
+    return (
+      "年支、农历月日、时支合计 " +
+      c.four.join(" + ") +
+      " = " +
+      c.sum +
+      "，除九" +
+      (c.sum % 9 ? "余 " + c.ju : "整除取九") +
+      "。"
+    );
+  return (
+    "实际节气为" +
+    t.current +
+    "，用" +
+    (t.repeat ? "闰" : "") +
+    t.chosen +
+    t.yuan +
+    "，符头" +
+    t.fuTou +
+    "。" +
+    (t.repeat ? "本节重复三元，满十五天再换局。" : "")
+  );
+}
+function panel(r) {
+  const { c, pattern } = r;
+  return (
+    '<aside><div class="line"><h3>' +
+    c.term +
+    "</h3><small>" +
+    qimenLabels[c.method] +
+    '</small></div><p class="kicker">' +
+    c.pillars.join("　") +
+    "</p><p>值符" +
+    coloredSymbol(c.cells[c.chief].star, true) +
+    "　值使" +
+    coloredSymbol(c.cells[c.gate].door) +
+    "　旬首遁" +
+    c.head +
+    "</p><details><summary>排法依据</summary><small>" +
+    c.dun +
+    "遁" +
+    c.ju +
+    "局 · " +
+    methodLine(c) +
+    text(c.flags.join("。")) +
+    `</small></details><div class="grid" data-face="${c.method === "yinpan" ? "yinpan" : "plain"}">` +
+    [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => gridCell(n, r)).join("") +
+    (c.method === "yinpan" ? edgeLabels(c) : "") +
+    horseLabel(Object.values(c.cells)) +
+    "</div><small>上南下北。" +
+    r.positions
+      .map(q => text(q.role.split("（")[0]) + "在" + compass[q.n])
+      .join("，") +
+    "。" +
+    '点宫位查看细节。</small><div class="row"><h3>格局怎么读</h3><p>' +
+    text(pattern) +
+    '</p></div><div id="palaceInfo" aria-live="polite"></div></aside>'
+  );
+}
+function timingPanel(points, c) {
+  // 窄屏选项只列对象和原宫。合干、换干等完整取用依据保留在结果首行。
+  const job = points[0].topic === "job",
+    money = points[0].topic === "money";
+  const selectors = job
+    ? ""
+    : `
+  <label>取期对象<select id="timingRole">${points.map(p => `<option value="${p.id}">${text(p.role.split("（")[0])} · ${text(p.palace)}宫</option>`).join("")}</select></label>
+  <label>时间尺度<select id="timingUnit"><option value="month">节月</option><option value="year">流年</option><option value="day">日</option><option value="hour">时辰</option></select></label>`;
+  const controls = `<h3>${points[0].kind === "seat" ? "面测应期 · 座位宫冲填" : job ? "求职应期 · 节月" : money ? "财运应期 · 资金动向" : "应期候选 · 先定对象与时间范围"}</h3><div class="when-pick">${selectors}
+  <label>方向<select id="timingDirection"><option value="future">往后看</option><option value="past">往前查</option></select></label></div><div id="timingResult" aria-live="polite"></div>`;
+  $("#timingForm").innerHTML = controls;
+  function update() {
+    const output = $("#timingResult");
+    const p = job ? points[0] : points.find(v => v.id === val("timingRole"));
+    const unit = job ? "month" : val("timingUnit");
+    try {
+      if (p && live?.c === c) focusCell(p.n);
+      const result = timingWindows(time.value, p, {
+        unit,
+        direction: val("timingDirection"),
+        count: 2,
+      });
+      const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
+      const period = (z, target) => {
+        const title = z.month ? z.month + "月 · " + z.day + "日" : z.pillar;
+        const name = target.role.split("（")[0];
+        return `<button type="button" class="when-period" data-return="${target.n}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
+      };
+      // 两人对照可从任一角色打开。按年支冲到谁的原宫回查，不回到转入宫。
+      const contrast = z =>
+        points.find(v => v.opposite.split("、").includes(z.pillar[1]));
+      const line = (name, branches, periods, target = () => p) =>
+        `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => period(z, target(z))).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
+      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，若符合条件，前后查到的是同一整段。冲、填各从问时由近到远，最多列两段。</p>
+      <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
+      ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "每种情况最多列两段", result.contrast, contrast) + "</div>" : ""}
+      ${line("本宫填实", p.fill, result.fill)}${line(result.oppositeLabel, p.opposite, result.opposite)}
+      ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => period(z, p)).join("")}</div>` : ""}
+      ${result.warning ? messages([result.warning]) : ""}
+      <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
+      // 标的是问事原宫。候选年月、日时与转宫均不替换此盘。
+      output.prepend(
+        reviewBoard(c, p.role.split("（")[0] + " · 问事原盘", [
+          [p.n, "填实 " + p.fill, 5],
+          [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
+        ])
+      );
+      if (p.kind === "seat") {
+        const note = document.createElement("p");
+        note.textContent =
+          "图上方是预测师正前方。宫内方位只作定位，不代表现场罗盘方向。";
+        output.prepend(note);
+      }
+      for (const button of output.querySelectorAll("button[data-return]")) {
+        button.onclick = () => {
+          if (live?.c !== c || !output.contains(button)) return;
+          const n = Number(button.dataset.return);
+          focusCell(n);
+          main.querySelector('.grid [data-palace="' + n + '"]').focus();
+        };
+      }
+    } catch (e) {
+      output.textContent = e.message;
+    }
+  }
+  $("#timingForm").onchange = update;
+  update();
+}
+
+function ask() {
+  const solo = val("relation") === "solo";
+  const present = solo || $("input[name=presence]:checked").value === "here";
+  const target = val("target"),
+    delegate = target !== "self",
+    sex = val("anchor") || undefined;
+  const sport = key === "sport";
+  const chooseRole = canChooseSportRole(
+    key,
+    method,
+    val("relation"),
+    target,
+    present
+  );
+  if (!chooseRole) $("#sportRole").value = "participant";
+  $('#target option[value="self"]').textContent =
+    sport && !solo && present && Object.hasOwn(sportRoles, val("sportRole"))
+      ? "本人（" + sportRoles[val("sportRole")] + "）"
+      : "本人";
+  $('#relation option[value="solo"]').textContent =
+    sport && !delegate ? "预测师自占（双方均未到场）" : "预测师自占";
+  const display = {
+    industry: key === "job",
+    trade: key === "goods",
+    moneyMode: key === "money",
+    sportRole: chooseRole,
+    sub: key === "study",
+    studyMode: key === "study",
+    seat:
+      key === "space" &&
+      (delegate ? val("targetHere") === "here" : !solo && present),
+    anchor: delegate && target !== "spouse",
+    targetHere: delegate,
+  };
+  for (const [id, on] of Object.entries(display))
+    $("#" + id).parentNode.hidden = !on;
+  $("#mode").hidden = solo;
+  $("#anchorLabel span").textContent = solo
+    ? "自占者性别"
+    : present
+      ? "来问者性别"
+      : "预测师性别";
+  $("#partner").hidden = key !== "love" || target === "spouse";
+  $("#presenceNote").hidden =
+    method !== "yinpan" || !present || solo || (!delegate && key !== "love");
+  $("#partner legend").textContent =
+    (delegate ? subjectName[target] + "的" : "") + "伴侣是否在场？";
+  if (display.anchor && !sex)
+    throw Error(
+      "代问亲属时，请选择" + $("#anchorLabel span").textContent + "。"
+    );
+  if (delegate && !val("targetHere")) throw Error("请确认所问亲属是否在场。");
+  const r = consult(time.value, key, {
+    present,
+    partnerPresent: $("input[name=partner]:checked").value === "here",
+    subject: val("sub"),
+    relation: val("relation"),
+    method,
+    target,
+    targetPresent: val("targetHere") === "here",
+    industry: val("industry"),
+    studyMode: val("studyMode"),
+    trade: val("trade"),
+    moneyMode: val("moneyMode"),
+    sportRole: val("sportRole"),
+    seat: val("seat"),
+    clientSex: present ? sex : undefined,
+    readerSex: !present || solo ? sex : undefined,
+  });
+  const { c, title, detail, action, positions, ref, roles, warnings } = r;
+  const cards = positions
+    .map(
+      v =>
+        '<div class="row"><b>' +
+        text(v.text) +
+        "</b><p>" +
+        text(v.image) +
+        "</p></div>"
+    )
+    .join("");
+  const supplements = practiceSources(r, key);
+  const practice = supplements.length
+    ? '<details class="source-notes"><summary>实战取用补充</summary>' +
+      supplements
+        .map(
+          v =>
+            `<p data-source="${text(v.id)}">${text(v.text)}<br><small>${text(v.source)}　${text(v.reference)}</small></p>`
+        )
+        .join("") +
+      "</details>"
+    : "";
+  rolesBar.innerHTML = renderRoles(r);
+  const trace = tracePalace(c, roles.focus.stem);
+  const paths =
+    "<details><summary>从" +
+    roles.focus.stem +
+    "看前因与后续</summary><p>" +
+    (c.method === "yinpan"
+      ? "一盘多测不按提问次数翻宫。同一人从婚姻改问事业，可重看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W21 ¶356，W09 ¶1977、3661–3664）。</p><p>" +
+        (r.data.transfer ? "此处追本人，酒店转让另从正财宫追后续。" : "")
+      : "") +
+    text(trace.explanation) +
+    "</p><b>前因</b><p>" +
+    trace.past.map(text).join("<br>") +
+    "</p><b>后续</b><p>" +
+    trace.future.map(text).join("<br>") +
+    "</p>" +
+    messages(trace.warnings) +
+    "<small>" +
+    text(trace.evidence) +
+    "</small></details>";
+  main.innerHTML =
+    '<article><section class="lead"><small>' +
+    text(
+      "transfer" in r.data || "investment" in r.data || "repayment" in r.data
+        ? "问事时间 " +
+            c.time.replace("T", " ") +
+            (r.data.investment ? " · 资本看天盘戊，利润看生门。" : "")
+        : r.data.loanMode
+          ? "问事时间 " +
+            c.time.replace("T", " ") +
+            "。复盘须核对最初问借款的时间。"
+          : topics[key][1]
+    ) +
+    "</small><h2>" +
+    text(title) +
+    "</h2><p>" +
+    text(detail) +
+    '</p><p class="act"><b>下一步</b>' +
+    text(action) +
+    "</p></section><section>" +
+    (key === "sport" && !delegate && present
+      ? "<h3>问事者与个人转宫</h3><p>以下看个人状态。预测师与参赛者分开取用，个人转宫不替代比赛双方的原宫。</p>"
+      : "<h3>判断与象意</h3>") +
+    "<p>" +
+    text(roles.explanation) +
+    "</p>" +
+    messages(warnings) +
+    cards +
+    '<div class="row"><small>取法依据　' +
+    text(ref) +
+    "</small></div></section>" +
+    (r.data.timing
+      ? '<section id="timingForm"></section><details id="timing"><summary>应期对照 · 先分清问谁、问什么</summary>' +
+        r.data.timing
+          .map(
+            t =>
+              "<p><b>" +
+              text(t.role) +
+              " · " +
+              text(t.palace) +
+              "宫</b><br>本宫填实看" +
+              text(t.fill) +
+              (c.cells[t.n].void ? "，对宫冲实看" : "，对宫冲动看") +
+              text(t.opposite) +
+              "。</p>"
+          )
+          .join("") +
+        (key === "space"
+          ? "<p>取来问者相对预测师的座位，近事看日时，远事看年月。另查会议日期时只用实际方向。</p><small>W02 ¶41–42、119–125，W09 ¶1977–1992</small></details>"
+          : key === "job"
+            ? "<p>求职只查当事人原宫的节月。时干另看岗位，不另定录用日期。</p><small>W09 ¶3466、3472、4260、4264</small></details>"
+            : key === "money"
+              ? "<p>戊与生门同宫才合看冲填，这是本工具的保守取法。应收、应付与实收分开核对。</p><small>W21 ¶560–573、W22 ¶948–961（同文）</small></details>"
+              : "<p>按原宫分别查对。先确定所问的时间范围，再看年月或日时。仅凭地支不能确定过去或将来，也不能断定具体日期或结果。</p><small>W03 ¶19–21，W09 ¶3152、3518、3634–3669、3942–3961、3985–4014</small></details>")
+      : "") +
+    practice +
+    paths +
+    "</article>" +
+    panel(r);
+  if (key === "money" && electionAllowed(r)) bindOpeningReview(main, c);
+  bindLoanReview(main, r, n => {
+    if (live === r) focusCell(n);
+  });
+  if (r.data.timing) timingPanel(r.data.timing, c);
+  const jumpToPalace = n => {
+    if (live !== r) return;
+    focusCell(n);
+    main.querySelector('[data-palace="' + n + '"]').focus();
+  };
+  if (r.data.timing?.[0]?.kind === "goods")
+    bindShipment($("#timingForm"), r.data.timing[0], c.time, jumpToPalace);
+  bindInvestmentReview(main, r, jumpToPalace);
+  bindTransfer(main, r, jumpToPalace);
+  bindCalendarReview(r, main, text, jumpToPalace);
+  bindFamilyReview(
+    main.querySelector("article"),
+    c,
+    { key, present, relation: val("relation"), target },
+    jumpToPalace
+  );
+  return r;
+}
+
+function explain(pan, segment, same, joint) {
+  const result = periodGuidance(
+    pan,
+    segment.readings,
+    !!segment.earlyEntry,
+    !!segment.monthAsLuck
+  );
+  if (firstEntryTrial(segment))
+    return (
+      '<div class="year-guidance"><strong>奇门分项 · 首运前进气试算</strong><p>' +
+      text(result.reason) +
+      "</p><p>进气与月柱代运的取法未定，仅核对宫位，不据此定吉凶或应期。</p></div>"
+    );
+  const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
+  // 门迫试转的核物要等现场局。若同字兼击刑，本段仍按击刑取拆。
+  const siteMarks = result.site
+    ? pan.marks(result.site.n, result.site.symbol)
+    : [];
+  const onsite = siteMarks.includes("门迫") && !siteMarks.includes("击刑");
+  const notes =
+    pan.method === "yinpan" && result.site
+      ? '<details class="site-notes"><summary>现场要核对什么</summary>' +
+        siteNotes(onsite ? [] : [result.site.symbol])
+          .map(
+            n =>
+              `<p data-source="${text(n.id)}">${text(n.text)}<br><small>马氏　${text(n.reference)}</small></p>`
+          )
+          .join("") +
+        "</details>"
+      : "";
+  const inner = `<p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}`;
+  if (pan.method !== "yinpan")
+    return `<div class="year-guidance"><strong>${text(result.verdict)}</strong>${inner}</div>`;
+  return `<div class="year-guidance"><strong>${same ? "八字与奇门 · 岁运合参" : "四柱有别 · 分项核对"}</strong>${environmentView(pan, segment, same, result, text)}${jointView(joint, text)}<details class="single-pan"><summary>奇门单盘复核</summary><p>奇门分项 · ${text(result.verdict)}</p>${inner}</details></div>`;
+}
+function birth() {
+  const zone = val("zone"),
+    clock = val("solar"),
+    fixed = zone === "fixed",
+    solar = clock === "true";
+  $("#offset").parentNode.hidden = !fixed;
+  $("#longitude").parentNode.hidden = !solar;
+  if ((!fixed && zone !== "china") || (!solar && clock !== "clock"))
+    throw Error("请重新选择出生时制与时辰依据。");
+  if (!val("birthday") || !val("gender"))
+    throw Error("请填写出生日期、时间和性别，或打开例盘。");
+  if (
+    (fixed && (!val("offset") || !$("#offset").checkValidity())) ||
+    (solar && (!val("longitude") || !$("#longitude").checkValidity()))
+  )
+    throw Error("请填写对应的时差或经度。");
+  const [year, month, day, hour, minute] = val("birthday")
+    .split(/[-T:]/)
+    .map(Number);
+  const fromYear = Number(val("since"));
+  if (
+    !$("#birthday").checkValidity() ||
+    !Number.isInteger(fromYear) ||
+    fromYear < year ||
+    fromYear > 2093
+  )
+    throw Error("请核对出生日期及流年起始年，起始年须在出生年到 2093 年之间。");
+  const b = chartWithLuckReserve(
+    {
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      gender: val("gender"),
+      trueSolarTime: solar,
+      longitude: solar ? Number(val("longitude")) : undefined,
+      autoChinaDst: !fixed,
+      timezoneOffsetMinutes: fixed ? Number(val("offset")) : undefined,
+      splitZiHour: true,
+    },
+    fromYear + 4
+  );
+  if (!b) throw Error("流年超出可排大运范围，请调整起始年。");
+  if (b.timeBasis.chinaDst?.nonexistent || b.timeBasis.chinaDst?.ambiguous)
+    throw Error(
+      "这个时间处在夏令时跳时或重复区间，请核实时差后选择指定 UTC 时差。"
+    );
+  const { pan, years } = getBirthQimenYears(
+    b,
+    { fromYear, toYear: fromYear + 4 },
+    method
+  );
+  const term = atTerm(b.timeBasis.utcMs);
+  const c = { ...pan, term };
+  const dayN = c.locate(c.pillars[2][0]),
+    hourN = c.locate(c.pillars[3][0]);
+  const positions = [
+    { role: "日干", n: dayN, dest: dayN },
+    { role: "时干", n: hourN },
+  ];
+  const pattern = c.patterns.length
+    ? c.patterns.join("、") +
+      "。" +
+      (c.patterns.some(p => p.includes("伏"))
+        ? "回到本位的星或门，先核对哪些事一直没动。"
+        : "") +
+      (c.patterns.some(p => p.includes("反"))
+        ? "落在对宫的星或门，留意反复调整。"
+        : "")
+    : "星和门均未整盘回到本位或对宫，结合具体宫位来看。";
+  const r = { c, positions, pattern };
+  const four = b.pillarNames.map(k => b.pillars[k].ganzhi);
+  const basis = b.timeBasis;
+  const local = basis.effectiveLocal;
+  const showTime =
+    [local.year, local.month, local.day].join("-") +
+    " " +
+    [local.hour, local.minute].map(x => String(x).padStart(2, "0")).join(":");
+  const same = sameBirthPillars(b, c);
+  if (same) r.birthChart = b;
+  const methodName = method === "yinpan" ? "阴盘" : qimenLabels[method];
+  const differences = four.flatMap((value, i) =>
+    value === c.pillars[i]
+      ? []
+      : [
+          text(
+            `${"年月日时"[i]}柱　八字${value}，${methodName}${c.pillars[i]}。`
+          ),
+        ]
+  );
+  const intro =
+    '<section class="lead"><small>八字四柱　' +
+    four.join("　") +
+    "</small><h2>日干" +
+    c.pillars[2][0] +
+    "在" +
+    c.cells[dayN].name +
+    "宫</h2><p>时干" +
+    c.pillars[3][0] +
+    "在" +
+    c.cells[hourN].name +
+    "宫。按" +
+    (solar ? "真太阳时" : "当地标准时") +
+    " " +
+    showTime +
+    " 起生时盘。生时原盘固定，不转宫、不自选局。" +
+    (basis.chinaDst?.applied ? "已校正夏令时。" : "") +
+    "</p>" +
+    (same
+      ? ""
+      : '<p class="note"><b>' +
+        differences.join("<br>") +
+        "</b><br>" +
+        (four[2] !== c.pillars[2] ? "八字保留早晚子时，奇门按子初换日。" : "") +
+        (method === "yinpan" && four[3] !== c.pillars[3]
+          ? "阴盘交时提前五分钟。"
+          : "") +
+        (method === "yinpan"
+          ? "工作、经营与感情只分项核对，不作共同判断。"
+          : "") +
+        "</p>") +
+    '<p class="act">以下固定出生盘，按八字分运和流年逐段对照，不改变原来的八字评分。</p></section>';
+  const rows = years
+    .map(y => {
+      const segments = y.segments
+        .map(z => {
+          const timing = birthTiming(b, y, z, pan);
+          return (
+            '<div class="segment">' +
+            periodHeading(y, z, text) +
+            explain(pan, z, same, periodJoint(b, pan, z, timing)) +
+            birthTimingView(b, y, z, pan, text, timing) +
+            "</div>"
+          );
+        })
+        .join("");
+      return (
+        '<section class="period"><h3>' +
+        y.year +
+        " 年 · " +
+        y.annual +
+        "</h3>" +
+        (segments || "<p>所选年份超出已排大运，请调整起始年。</p>") +
+        "</section>"
+      );
+    })
+    .join("");
+  main.innerHTML =
+    "<article>" +
+    intro +
+    (method === "yinpan"
+      ? '<details class="practice"><summary>拆补与另起现场局的条件</summary>' +
+        yinPractice["zh-Hans"]
+          .map(line => "<p>" + text(line) + "</p>")
+          .join("") +
+        "</details>"
+      : "") +
+    rows +
+    "<small>分段按北京时间，终点为下一段开始时刻。年月以交节为界。</small></article>" +
+    panel(r);
+  bindPeriodBoards(main, pan, years);
+  bindEnvironment(main, pan);
+  bindCashReview(main, b, pan, years, focusCell);
+  return r;
+}
+const { reset: resetShift, reviewPlan } = bindShift($, text);
+const resetManual = bindManual($, text, reviewPlan);
+for (const name of ["shift", "election"]) {
+  const el = $("#" + name);
+  el.addEventListener("toggle", () => {
+    if (el.open) $("#manual").open = false;
+  });
+}
+$("#election").addEventListener("toggle", () => {
+  if ($("#election").open) $("#shift").open = false;
+});
+select("#electTopic", { guide: "人生指引 · 吉日吉时", ...electionTopics });
+
+function clearElection() {
+  $("#electLayout").hidden = true;
+  $("#electLayout").open = false;
+  $("#electLayout").replaceChildren();
+  $("#electOutput").replaceChildren();
+  $("#electError").textContent = "";
+}
+
+function electionAllowed(question = live) {
+  const relation = val("relation");
+  return (
+    !life &&
+    question?.c?.time === time.value &&
+    question.c.method === method &&
+    key !== "health" &&
+    (key !== "money" || val("moneyMode") === "business") &&
+    method === "yinpan" &&
+    val("target") === "self" &&
+    (relation === "solo" ||
+      (relation === "ordinary" &&
+        $("input[name=presence]:checked").value === "here"))
+  );
+}
+
+$("#electRun").onclick = () => {
+  clearElection();
+  if (!electionAllowed()) return;
+  try {
+    const topic = val("electTopic");
+    if (topic !== "guide" && !Object.hasOwn(electionTopics, topic))
+      throw Error("请重新选择查看内容。");
+    const range = val("electRange");
+    if (range !== "month" && range !== "days")
+      throw Error("请重新选择查询范围。");
+    const month = range === "month";
+    const model = month
+      ? electionMonth(val("electMonth"))
+      : electionCalendar(time.value, $("#electDays").valueAsNumber);
+    const entries = [];
+    const fromTime = month ? undefined : model.time;
+    if (topic === "guide") {
+      const days = guideTimes(model);
+      const output = $("#electOutput");
+      if (!days.length) {
+        output.textContent = "这段时间暂无可列的吉日吉时";
+        return;
+      }
+      output.innerHTML =
+        guideTable(days) +
+        '<button type="button" id="guidePrint">打印或保存 PDF</button>';
+      const print = $("#guidePrint");
+      print.onclick = () => {
+        if (
+          !print.isConnected ||
+          !electionAllowed() ||
+          val("electTopic") !== "guide"
+        )
+          return;
+        $("#electError").textContent = "";
+        try {
+          printGuideTimes(days);
+        } catch {
+          $("#electError").textContent = "择吉表未能打印，请重新查询后再试。";
+        }
+      };
+      return;
+    }
+    $("#electOutput").innerHTML = `
+      <h3 id="electCount" role="status"></h3>
+      <p id="electScope"></p>
+      <label id="electStyleLabel" hidden>整册版式 <select id="electStyle"><option value="landscape">山水横卷</option><option value="red">朱联金门</option><option value="fan">青花折扇</option></select></label>
+      <label id="sheetStyleLabel" hidden>只改这张 <select id="sheetStyle"><option value="">跟随整册</option></select></label>
+      <button id="resetSheets" type="button" hidden></button>
+      <button id="electPrint" type="button" hidden>打印全部入选时方</button>
+      <div id="electMatches"></div>
+      <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
+    // 大类下只列真正参与判定的用事，避免把空结果外推到所有签约或收款。
+    const scope = model.cycles[0].board.cases.filter(v => v.topic === topic);
+    const reviewed = model.rows.flatMap(row =>
+      row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
+    );
+    const labels = new Set([...scope, ...reviewed].map(activityLabel));
+    $("#electScope").textContent = "本次只查" + [...labels].join("、") + "。";
+    if (topic === "launch")
+      $("#electScope").textContent +=
+        "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";
+    if (topic === "business")
+      $("#electScope").textContent += "本次不选收款或实际到账时间。";
+    const matches = $("#electMatches"),
+      detail = $("#electDetail");
+    const style = $("#electStyle");
+    const single = $("#sheetStyle"),
+      reset = $("#resetSheets");
+    for (const option of style.options)
+      single.add(new Option(option.text, option.value));
+    let first, selected, active;
+    function refreshCount() {
+      const count = entries.filter(e => e.sheetStyle).length;
+      reset.hidden = !count;
+      reset.textContent = "恢复整册版式（" + count + " 张）";
+    }
+    single.onchange = () => {
+      if (!single.isConnected || !active || !electionAllowed()) return;
+      active.sheetStyle = single.value;
+      refreshCount();
+      selected();
+    };
+    reset.onclick = () => {
+      if (!reset.isConnected || !electionAllowed()) return;
+      for (const entry of entries) entry.sheetStyle = "";
+      refreshCount();
+      selected?.();
+    };
+    style.onchange = () => {
+      if (!style.isConnected) return;
+      $("#electError").textContent = "";
+      selected?.();
+    };
+    model.rows.forEach((row, i) => {
+      row.periods.forEach((period, j) => {
+        for (const item of chosenDirections(period, topic)) {
+          const hit = document.createElement("button");
+          hit.type = "button";
+          hit.dataset.row = String(i);
+          hit.dataset.period = String(j);
+          hit.dataset.n = String(item.n);
+          hit.setAttribute("aria-controls", "electDetail");
+          hit.setAttribute("aria-pressed", "false");
+          hit.innerHTML = electionSummary(row, period, item);
+          const entry = { row, period, item, sheetStyle: "" };
+          const choose = () => {
+            if (!hit.isConnected || !electionAllowed()) return;
+            selected = choose;
+            active = entry;
+            single.value = entry.sheetStyle;
+            $("#electError").textContent = "";
+            matches
+              .querySelector('[aria-pressed="true"]')
+              ?.setAttribute("aria-pressed", "false");
+            hit.setAttribute("aria-pressed", "true");
+            detail.innerHTML = electionView(
+              row,
+              period,
+              item,
+              entry.sheetStyle || style.value,
+              fromTime
+            );
+            bindElectedPlan(
+              $("#electLayout"),
+              row.date,
+              period,
+              () =>
+                hit.isConnected &&
+                selected === choose &&
+                electionAllowed() &&
+                $("#election").open
+            );
+            bindScrollExport(
+              detail,
+              row.date +
+                "-" +
+                period.hour +
+                "时-" +
+                period.start.replace(":", "") +
+                "-" +
+                period.endExclusive.replace(":", "") +
+                "-" +
+                item.direction +
+                period.board.cells[item.n].door +
+                "门"
+            );
+          };
+          hit.onclick = () => {
+            choose();
+            detail.focus({ preventScroll: true });
+            detail.scrollIntoView({ block: "nearest" });
+          };
+          entries.push(entry);
+          matches.append(hit);
+          first ??= choose;
+        }
+      });
+    });
+    const count = entries.length;
+    // 同册两种对应格局各按自己的竖版出图。没有对应版式时保留原来的三种手选。
+    const formats = new Set(entries.map(e => pairedStyle(e.item)));
+    if (month && !formats.has(undefined) && formats.size > 1) {
+      style.add(new Option("按格局配版", "paired", true, true));
+    }
+    const print = $("#electPrint");
+    $("#electStyleLabel").hidden = count === 0;
+    $("#sheetStyleLabel").hidden = count < 2;
+    print.hidden = count === 0;
+    print.onclick = () => {
+      if (!print.isConnected || !electionAllowed() || !count) return;
+      $("#electError").textContent = "";
+      try {
+        const range = month
+          ? model.time.slice(0, 7)
+          : model.rows[0].date + "至" + model.rows.at(-1).date;
+        printScrollBook(
+          entries,
+          range + "-" + electionTopics[topic] + "-吉时吉方",
+          style.value,
+          fromTime
+        );
+      } catch {
+        $("#electError").textContent = "合册未能打印，请重新查询后再试。";
+      }
+    };
+    $("#electCount").textContent = count
+      ? `吉时与吉方 · ${count} 项`
+      : "按本次取法，暂无可推荐的吉时";
+    first?.();
+  } catch (error) {
+    clearElection();
+    $("#electError").textContent = error.message;
+  }
+};
+
+function paint() {
+  if (life) $("#sportRole").value = "participant";
+  $("#manual").hidden = life;
+  if (life) $("#manual").open = false;
+  resetShift(null);
+  clearElection();
+  $("#election").hidden = true;
+  main.classList.toggle("birth-pan", life);
+  live = null;
+  $("#error").textContent = "";
+  main.replaceChildren();
+  rolesBar.replaceChildren();
+  $("#auxResult").textContent = "";
+  $("#auxWho").textContent = "";
+  $("#ask").hidden = life;
+  $("#auxBox").hidden = life;
+  $("#birth").hidden = !life;
+  $("#lifeMode").setAttribute("aria-pressed", String(life));
+  $("#askMode").setAttribute("aria-pressed", String(!life));
+  for (const el of $("#methods .switch").children)
+    el.setAttribute("aria-pressed", String(el.id === method));
+  $("#why").textContent = {
+    yinpan: "年支随春节，农历月日、时支四数定局，交时提前五分钟。",
+    zhirun: "连续三元，芒种、大雪超九日置闰。",
+    chaibu: "按实际节气和当日符头分上、中、下元。",
+  }[method];
+  for (const el of nav.children)
+    el.setAttribute("aria-pressed", String(el.id === key));
+  try {
+    live = life ? birth() : ask();
+    for (const el of main.querySelectorAll("[data-palace]"))
+      el.onclick = () => focusCell(+el.dataset.palace);
+    focusCell(live.data?.timing?.[0]?.n ?? live.positions[0].n);
+    if (!life) auxiliary();
+    if (electionAllowed()) {
+      resetShift(live.c);
+      $("#election").hidden = false;
+    }
+  } catch (e) {
+    live = null;
+    resetShift(null);
+    main.replaceChildren();
+    rolesBar.replaceChildren();
+    $("#error").textContent = e.message;
+  }
+  resetManual(life ? null : time.value, method);
+  refreshPatterns();
+}
+const nowBJ = () => new Date(Date.now() + 28800000).toISOString();
+function now() {
+  time.value = nowBJ().slice(0, 16);
+  paint();
+}
+// 例盘另起一问，不沿用上一位来问者的亲属、在场情况或辅助定位。
+function askExample(stamp) {
+  $("#sportRole").value = "participant";
+  $("#election").open = false;
+  $("#relation").value = "ordinary";
+  $("#target").value = "self";
+  $("input[name=presence][value=here]").checked = true;
+  $("input[name=partner][value=away]").checked = true;
+  for (const id of ["anchor", "targetHere", "seat", "auxSeat", "auxVal"])
+    $("#" + id).value = "";
+  time.value = stamp;
+  paint();
+}
+$("#example").onclick = () => {
+  method = "yinpan";
+  askExample("2006-05-23T19:45");
+};
+$("#compare").onclick = () => askExample("2023-02-04T11:45");
+$("#now").onclick = now;
+$("#askMode").onclick = () => {
+  $("#election").open = false;
+  life = false;
+  paint();
+};
+$("#lifeMode").onclick = () => {
+  life = true;
+  paint();
+};
+function example(birthday) {
+  $("#birthday").value = birthday;
+  $("#gender").value = "male";
+  $("#offset").value = "480";
+  $("#longitude").value = "";
+  $("#zone").value = "china";
+  $("#solar").value = "clock";
+  $("#since").value = "2026";
+  paint();
+}
+$("#natalExample").onclick = () => {
+  method = "yinpan";
+  example("1980-12-24T23:26");
+};
+$("#lifeCompare").onclick = () => example("2023-02-04T11:45");
+$("#clear").onclick = () => {
+  for (const id of ["birthday", "gender", "longitude"]) $("#" + id).value = "";
+  $("#offset").value = "480";
+  $("#zone").value = "china";
+  $("#solar").value = "clock";
+  $("#since").value = nowBJ().slice(0, 4);
+  paint();
+};
+$("#since").value = nowBJ().slice(0, 4);
+for (const el of document.querySelectorAll("input,select"))
+  el.oninput = () => {
+    if (el.closest("#shift,#manual,#patternBook")) return;
+    if (el.closest("#election")) {
+      if (el.id === "electTopic")
+        $("#electRun").textContent =
+          el.value === "guide" ? "查看吉日吉时" : "查看吉时与吉方";
+      if (el.id === "electRange") {
+        const month = el.value === "month";
+        $("#electMonthLabel").hidden = !month;
+        $("#electDaysLabel").hidden = month;
+        if (month && !val("electMonth"))
+          $("#electMonth").value = time.value.slice(0, 7);
+      }
+      return clearElection();
+    }
+    if (el.closest("#dictionary")) return dictionary();
+    if (el.id === "seat" || el.id === "auxSeat") {
+      // W27 ¶2050。唯一座位是现场条件，两入口都不能继续使用旧方向。
+      const other = el.id === "seat" ? $("#auxSeat") : $("#seat");
+      if (el.value === "fixed" || other.value === "fixed") {
+        other.value = el.value === "fixed" ? "fixed" : "";
+        if (el.id === "auxSeat" && key === "space") return paint();
+      }
+    }
+    if (el.closest("#auxBox")) {
+      if (el.id === "kind") $("#auxVal").value = "";
+      return auxiliary();
+    }
+    if (["target", "relation"].includes(el.id)) {
+      $("#auxVal").value = "";
+      $("#targetHere").value = "";
+      // 换人后，伴侣也换了，不能继承前一个人的在场选项。
+      $("input[name=partner][value=away]").checked = true;
+    }
+    if (
+      ["target", "relation", "targetHere"].includes(el.id) ||
+      el.name === "presence"
+    ) {
+      $("#seat").value = "";
+      $("#auxSeat").value = "";
+    }
+    if (el.name === "presence" || el.id === "relation") $("#anchor").value = "";
+    paint();
+  };
+const refreshPatterns = bindPatternBook($("#patternBook"), text, () => {
+  const other =
+    !life &&
+    ["manual", "shift", "election"].some(id => {
+      const box = $("#" + id);
+      return box.open && !box.hidden;
+    });
+  return {
+    c: !other && live?.c.method === "yinpan" ? live.c : null,
+    basis: life ? "生时原盘" : "问事原盘",
+  };
+});
+for (const id of ["manual", "shift", "election"])
+  $("#" + id).addEventListener("toggle", refreshPatterns);
+dictionary();
+now();

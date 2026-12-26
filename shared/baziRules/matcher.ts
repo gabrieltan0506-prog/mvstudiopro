@@ -27,6 +27,7 @@
  *   大运只看当令的那一半（1.6.0 起，引擎 luckPartsInEffect）：分运时前五年只看运干（到位与天干关系）、后五年只看运支（到位与地支关系），
  *   干转支的那一年两半各管一段、两半都看（无交运时刻时切换点不定，同样两半都看）；统看档两半都看。
  */
+import { crossYearTransitionZh } from "../bazi/transitionText";
 import {
   BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_CLASHES, STEM_COMBINES, annualPillar, detectArrivals, detectExtrasWithExternal,
   detectRelationsWithExternal, detectTimingSignals, findTriggerDays, generates, getDaysOfMonth, getMonthsContext, getYearsContext,
@@ -1164,7 +1165,7 @@ export function collectTimingCandidates(table: BaziRuleTable, result: BaziMatchR
       if (w.state === true) {
         const c = w.checks.find((x) => x.state === true)!;
         layers.push("luckShift");
-        ev.push(luckTransitionZh(c));
+        ev.push(crossYearTransitionZh(chart, c, opts.timing) ?? luckTransitionZh(c));
       }
     }
     // 岁运引动

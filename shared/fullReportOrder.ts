@@ -1,3 +1,4 @@
+import { qimenMethods } from "./qimenMethod";
 import { z } from "zod";
 import { weeklyAnswers } from "./fullReportWeekly";
 import { baziDiagnosisInputObjectSchema } from "./baziDiagnosis";
@@ -30,6 +31,7 @@ export const purchaseSchema = z.discriminatedUnion("product", [
     ...confirmation,
     product: z.literal("book"),
     profile: reportProfile,
+    qimenMethod: z.enum(qimenMethods).optional(),
     edition: z.enum(["ordinary", "personal", "commission"]),
     meal: weeklyAnswers
       .pick({ menuStyle: true, restrictFood: true, supplement: true })

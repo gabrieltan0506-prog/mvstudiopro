@@ -1,3 +1,9 @@
+import { visibleBasis, relevantAction } from "./issueRange";
+import { yinPractice } from "../../../shared/qimenPractice";
+import {
+  birthPillarDifferences,
+  phaseLabel,
+} from "../../../shared/fullReportView";
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
 import { relationshipAdvice } from "./engine/relationshipAdvice";
@@ -15,11 +21,10 @@ import {
   weeklyTopics,
   type WeeklyPlan,
 } from "../../../shared/fullReportWeekly";
-import { displayedEvents } from "./book/briefCalendar";
 import { checkLibraries, type Libraries } from "./dossier";
 import { confirmedWeekLimits, weekForReading, weekMenu } from "./weekly";
 import { lanes } from "./book/guardMap";
-import { lastDay } from "./book/month";
+import { displayedEvents, lastDay } from "./book/month";
 import { patternSummary } from "./book/briefPattern";
 import { bookSequence } from "./book/sequence";
 import { actionFor, hideMenu, movementRestricted, themes } from "./plans";
@@ -72,7 +77,8 @@ export function factsFor(
   ctx: ChatContext,
   why: boolean
 ): Fact[] {
-  const { reference: r, scope } = input;
+  const { scope, reference } = input;
+  let r = reference;
   const facts: Fact[] = [];
   const add = (
     id: string,
@@ -143,6 +149,20 @@ export function factsFor(
   const order = d.scope === "basic" ? bookSequence(d) : [];
   const page = r.page ? order[r.page - 1] : undefined;
   if (r.page && !page) return [];
+  // 生时页日期只标识已签发的运段首日，不能用它读取流日或节月。
+  const phaseStart = page === "birth-grid" ? r.date : undefined;
+  if (phaseStart) {
+    const birth = d.years.find(y => y.year === r.year)?.birthReading;
+    if (
+      scope !== "report" ||
+      !ctx.allowDay ||
+      r.month ||
+      !birth?.grid ||
+      !birth.rows.some(row => row.start === phaseStart)
+    )
+      return [];
+    r = { year: r.year, page: r.page };
+  }
   // 附表只核對頁次及所屬月份。預約日期與類別不送模型。
   const agenda = page?.startsWith("agenda-");
   const bound = agenda
@@ -172,6 +192,7 @@ export function factsFor(
     ![
       "annual",
       "annual-actions",
+      "birth-grid",
       "workings",
       "alerts",
       "months",
@@ -232,17 +253,7 @@ export function factsFor(
       add(
         "cover-luck",
         "封面 · 现运",
-        steps
-          .map(
-            p =>
-              p.start +
-              " 起，" +
-              p.luck +
-              "运" +
-              (p.early ? "提前看" : "看") +
-              p.active
-          )
-          .join("。")
+        steps.map(p => p.start + " 起，" + phaseLabel(p)).join("。")
       );
     } else {
       add(
@@ -266,7 +277,10 @@ export function factsFor(
         "index-pages",
         "全书总览 · 从哪里读起",
         order.includes("pattern")
-          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。"
+          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。" +
+              (order.includes("birth-grid")
+                ? "第39页看生时奇门九宫与岁运。"
+                : "")
           : "第3页看四柱与做功，第5页看源头与护卫，第9页看五年大运流年，第11页看两年逐月，第12页起查每日总分与重点日，第36页看日常调养与预防，第37页看重大提醒。"
       );
     }
@@ -555,6 +569,10 @@ export function factsFor(
       const phase = annual.phases.find(
         p => r.date && p.start <= r.date && r.date < p.endExclusive
       );
+      const dayInView =
+        phase && d.scope === "basic" && !("legacyPages" in d && d.legacyPages);
+      const basis =
+        why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
       const monthlyText = relationshipAdvice(m, m.phases, r.date);
       const annualText =
         phase && year
@@ -563,9 +581,7 @@ export function factsFor(
           : "";
       const context =
         phase && year
-          ? phase.luck +
-            (phase.early ? "运，提前看" : "运，看") +
-            phase.active +
+          ? phaseLabel(phase, "，") +
             "。" +
             year.pillar +
             "年，" +
@@ -580,11 +596,11 @@ export function factsFor(
           m.start +
           " 起）" +
           m.tendency +
-          m.action +
+          (dayInView && r.date ? relevantAction(m, r.date) : m.action) +
           m.remedy +
           monthlyText +
           context +
-          (why ? " 传统取象：" + m.basis.slice(0, 3).join("、") : "")
+          (why ? " 传统取象：" + basis.slice(0, 3).join("、") : "")
       );
       if (month)
         for (const a of m.attention) {
@@ -605,17 +621,60 @@ export function factsFor(
     }
     return facts;
   }
+  if (page === "birth-grid") {
+    if (
+      d.years[0]?.birthReading?.grid?.method === "yinpan" &&
+      /自选局|自選局|转宫|轉宮|拆|補|补|移|調理|调理|化解|增運|增运|擺放|摆放/.test(
+        input.question
+      )
+    ) {
+      add(
+        "birth-practice",
+        "通用操作条件，不能据此判断某年需要调理",
+        // 问答合成只传正文，不传来源标题。
+        "以下是通用操作条件，不能据此判断某年需要调理。" +
+          yinPractice["zh-Hans"].join(" ").replaceAll("王氏", "")
+      );
+      if (!year) return facts;
+    }
+    for (const y of d.years) {
+      if (!y.birthReading || (year && year.year !== y.year)) continue;
+      // 只说明哪些柱不同，不把两盘原柱或生时资料带入问答。
+      const different = birthPillarDifferences(
+        d.analysis?.cards,
+        y.birthReading.grid?.pillars
+      ).map(difference => difference.name);
+      const boundary = different.length
+        ? "奇门与八字的" +
+          different.join("、") +
+          "不同。以下为奇门分项，不作两盘共同判断。"
+        : "";
+      add(
+        "birth-" + y.year,
+        y.year + " " + y.pillar + "年 · 生时奇门",
+        boundary +
+          y.birthReading.natal +
+          y.birthReading.rows
+            .filter(row => !phaseStart || row.start === phaseStart)
+            .map(
+              row =>
+                row.start +
+                " 至 " +
+                lastDay(row.endExclusive) +
+                "，" +
+                row.evidence +
+                row.detail
+            )
+            .join(" ")
+      );
+    }
+    return facts;
+  }
   if (page === "annual") {
     for (const [index, y] of Array.from(d.years.entries())) {
       if (year && y.year !== year.year) continue;
       const phases = d.annualPeriods[index].phases.map(
-        t =>
-          t.start +
-          " 起 " +
-          t.luck +
-          "运" +
-          (t.early ? "提前看" : "看") +
-          t.active
+        t => t.start + " 起 " + phaseLabel(t)
       );
       const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(

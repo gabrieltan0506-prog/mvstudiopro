@@ -1,0 +1,79 @@
+import { activities, departurePlan, verifyPeriod } from "./electionItems.mjs";
+import { electionScroll } from "./electionScroll.mjs";
+import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
+import { coloredStems, symbolCss } from "../../shared/qimenInk.ts";
+const order = [4, 9, 2, 3, 5, 7, 8, 1, 6];
+const esc = value =>
+  String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+
+// 盘面只接收排盘产生的单字，颜色从固定五行表取。
+export function coloredSymbol(name, star = false) {
+  return `<span data-symbol="${esc(name)}" style="${symbolCss(name)}">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
+}
+
+export function electionSummary(row, period, item) {
+  verifyPeriod(row, period);
+  const { cells } = period.board;
+  const cell = cells[item.n];
+  // 主干定读序，寄干在摘要中另列。九宫仍显示原盘。
+  const stems = [
+    cell.sky[0] + "加" + cell.ground[0],
+    cell.sky.length > 1 && "天盘寄" + cell.sky.slice(1),
+    cell.ground.length > 1 && "地盘寄" + cell.ground.slice(1),
+  ]
+    .filter(Boolean)
+    .join("，");
+  return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
+    <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
+    <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
+    <span>${esc(item.pattern)}</span>
+    <strong>宜${esc(activities(period, item))}</strong>`;
+}
+
+// 只显示已选中的一项。同一时段可能有多个不同方位。
+export function electionView(row, period, item, style, fromTime) {
+  const { board } = period;
+  const route = departurePlan(period, item, row.date, fromTime);
+  const chief = board.cells[board.chief];
+  const gate = board.cells[board.gate];
+  return `<section class="elec-panel" data-board="period">
+    <div class="elec-heading">
+      <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
+      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
+      <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
+    </div>
+    <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>
+    <div class="scroll-sheet">${electionScroll(row, period, item, style, fromTime)}</div>
+    <div class="scroll-actions">
+      <button type="button" data-save-scroll>保存高清图</button>
+      <button type="button" data-print-scroll>打印或保存 PDF</button>
+    </div>
+    <small role="status" class="scroll-status"></small>
+    <details class="scroll-closeup"><summary>放大查看九宫</summary>
+    ${boardGrid(board, item.n)}<small>取用　${esc(item.direction)}</small></details>
+  </section>`;
+}
+
+export function boardGrid(board, target, shift = false) {
+  const cells = order.map(n => {
+    if (n === 5)
+      return `<div data-slot="5" data-n="5">${coloredStems(board.center)}</div>`;
+    const cell = board.cells[n];
+    const role = [
+      shift && n === board.day ? "本人" : "",
+      n === (shift ? board.hour : target) ? (shift ? "事情" : "取用") : "",
+    ]
+      .filter(Boolean)
+      .join("·");
+    return `<div data-n="${n}" data-slot="${n}"${n === target ? ' class="is-target"' : ""}>
+      ${faceLines(cell, n === board.chief, esc, { marks: shift })}
+      ${role ? `<span class="qf-note">${role}</span>` : ""}
+    </div>`;
+  });
+  return `<div class="elec-board" data-face="yinpan">${cells.join("")}${edgeLabels(board)}${horseLabel(Object.values(board.cells))}</div>`;
+}

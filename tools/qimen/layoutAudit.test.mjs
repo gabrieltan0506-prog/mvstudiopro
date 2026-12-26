@@ -1,0 +1,181 @@
+import A from "node:assert/strict";
+import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
+import {
+  auditTrial,
+  gateMatch,
+  singleMatch,
+  shortMatch,
+  roleMatch,
+  baseNames,
+  extraNames,
+  traditionalUses,
+  bridges,
+  starReason,
+} from "./layoutAudit.mjs";
+import { manualChart, chart, ring } from "./chart.mjs";
+import { pairedTrials } from "./shift.mjs";
+const places = [3, 4, 6, 7],
+  all = [];
+const basic = [...monthTrials("2027-01", places, x => all.push(x))].flatMap(
+  d => d.hits
+);
+A.equal(basic.length, 12);
+A.equal(new Set([...baseNames, ...extraNames]).size, 18);
+A.equal(Object.keys(traditionalUses).length, 9);
+for (const [name, count] of [
+  ["玉女守门", 42],
+  ["奇游禄位", 207],
+  ["飞鸟跌穴", 32],
+])
+  A.equal(all.filter(x => x.fits && x.names.includes(name)).length, count);
+const ready = all.filter(x =>
+  ["组合待审", "通关待审", "四害待解"].includes(x.status)
+);
+A.equal(ready.length, 33);
+A.equal(ready.filter(x => x.status === "组合待审").length, 15);
+A.equal(ready.filter(x => !x.names.length).length, 9);
+const raw = ready.filter(x => x.original === x.ju && !x.delta);
+A.equal(raw.length, 1);
+A.equal(raw[0].time, "2027-01-17T04:55");
+A.deepEqual(
+  raw[0].opposite.flatMap(x => x.required),
+  ["戊击刑", "壬击刑"]
+);
+A.ok(ready.some(x => x.roles.some(y => y.reason && y.door === "景")));
+A.deepEqual(
+  ready.find(x => x.time === "2027-01-08T12:55" && x.ju === 3 && x.delta === 4)
+    .names,
+  ["青龙转光", "三奇贵人升殿", "三奇之灵（吉道清灵）"]
+);
+A.equal(starReason({ star: "辅", door: "休" }), "");
+A.equal(starReason({ star: "任", door: "生" }), "");
+A.ok(starReason({ star: "柱", door: "生" }));
+for (const x of ready) {
+  const c = chart(x.time),
+    m = manualChart(x.time, x.ju);
+  A.equal(x.original, c.ju);
+  A.equal(m.dun, c.dun);
+  A.deepEqual(m.pillars, c.pillars);
+  const t = pairedTrials(m, places).find(v => v.delta === x.delta);
+  A.deepEqual({ ...auditTrial(m, t, places), endExclusive: x.endExclusive }, x);
+  A.ok(
+    x.roles.every(r => places.includes(r.n) && (r.reason || r.names.length))
+  );
+  A.equal(x.status === "四害待解", !t.clear || t.opposite.pending);
+}
+const b = pairedTrials(manualChart("2027-01-06T18:55", 4))[0].board;
+const paths = new Set();
+for (const day of ring)
+  for (const hour of ring) {
+    const rows = bridges({ ...b, day, hour }, []);
+    for (const r of rows) {
+      paths.add(r.path);
+      A.ok(![day, hour].includes(r.n));
+      A.equal(r.opposite.rows[0].opposite, 10 - r.n);
+    }
+  }
+A.equal(paths.size, 5);
+for (const [date, ju, delta, field] of [
+  ["02T00:00", 6, -3, "hurt"],
+  ["06T18:55", 4, 3, "conflict"],
+]) {
+  const hit = all.find(
+    x => x.time === "2027-01-" + date && x.ju === ju && x.delta === delta
+  );
+  A.ok(hit[field]);
+  A.equal(hit.middle[0].n, 1);
+  A.equal(hit.middle[0].state, "不取");
+  A.ok(!ready.includes(hit));
+}
+console.log("一月原局与自选局分列，33盘，五行通关及受限旁列通过");
+
+A.equal(ready.filter(x => x.names.length === 2).length, 9);
+A.equal(ready.filter(x => x.names.length >= 3).length, 6);
+
+A.deepEqual(
+  extraNames.filter(n => traditionalUses[n]),
+  ["天遁", "人遁"]
+);
+for (const x of all) {
+  A.equal(
+    x.total,
+    new Set([...x.names, ...x.other.flatMap(o => o.names)]).size
+  );
+  A.ok(x.other.every(o => x.roles.every(v => v.n !== o.n)));
+  A.ok(x.names.every(n => !traditionalUses[n] || ["天遁", "人遁"].includes(n)));
+}
+
+import { meanings } from "./layoutMeanings.mjs";
+A.deepEqual(
+  new Set(Object.keys(meanings)),
+  new Set([...baseNames, ...extraNames])
+);
+for (const values of Object.values(meanings)) {
+  A.equal(values.length, 5);
+  A.ok(values.every(x => x.trim()));
+}
+
+const selected = all.filter(gateMatch);
+A.equal(selected.length, 48);
+A.equal(selected.filter(x => x.roles.some(v => v.marks.length)).length, 21);
+A.equal(
+  all.filter(x => x.fits && x.roles.some(roleMatch) && !gateMatch(x)).length,
+  424
+);
+const singles = all.filter(singleMatch);
+A.equal(singles.length, 84);
+A.equal(singles.filter(x => roleMatch(x.roles[0])).length, 44);
+A.equal(all.filter(shortMatch).length, 6);
+for (const x of singles) {
+  A.ok(x.roles.every(v => ["休", "生", "开"].includes(v.door)));
+  for (const pair of ["壬丙", "丙壬"]) {
+    const roles = x.roles.map(v => (roleMatch(v) ? v : { ...v, pair }));
+    A.ok(!singleMatch({ ...x, roles }));
+  }
+}
+A.equal(selected.filter(x => x.names.length >= 3).length, 15);
+for (const x of selected) {
+  A.ok(x.roles.every(v => v.names.length && "休生开".includes(v.door)));
+  A.equal(verifySiteTime(x, places, x.time.slice(11)).day, x.roles[0].n);
+}
+const pending = selected.find(x => x.status === "四害待解");
+A.ok(verifySiteTime(pending, places, pending.time.slice(11)));
+for (const r of [
+  ready.find(x => !x.names.length),
+  { ...pending, endExclusive: "23:59" },
+  { ...pending, status: "组合待审" },
+  { ...pending, compareOnly: true },
+])
+  A.throws(() => verifySiteTime(r, places, r.time.slice(11)));
+console.log(
+  "三吉门配吉格48盘，含本宫四害21盘，双吉门单宫84盘，精简6盘，逐盘到场复核通过"
+);
+
+import { pairUses, mainPair } from "./layoutPairs.mjs";
+A.deepEqual(Object.keys(pairUses), [
+  "丁戊",
+  "戊丁",
+  "丙戊",
+  "戊丙",
+  "乙丙",
+  "丙乙",
+  "乙丁",
+  "丁乙",
+  "丙丁",
+]);
+for (const pair of ["壬戊", "壬乙", "丙辛", "辛丁", "丁壬", "己乙"]) {
+  for (const door of "休生开")
+    A.equal(
+      mainPair({ door, sky: pair[0] + "丁", ground: pair[1] + "戊" }),
+      undefined
+    );
+}
+A.ok(
+  all.every(r =>
+    [...r.names, ...r.other.flatMap(x => x.names)].every(
+      n => !["重诈", "三奇得使"].includes(n)
+    )
+  )
+);
+A.equal(new Set(selected.map(r => r.time)).size, 9);
+A.ok(selected.every(r => r.roles.length === 1));

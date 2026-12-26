@@ -1,3 +1,4 @@
+import { contrastFor } from "./engine/monthContrast";
 import { withoutTaste } from "./menuTaste";
 import { mealChoices } from "../../../shared/fullReportWeekly";
 import { healthAlert } from "../../../shared/fullReportChat";
@@ -298,8 +299,12 @@ export function eventsFor(m: Month) {
   }
   if (!chosen.size || !m.basis.length)
     throw Error(m.id + " 缺事件主題或推演依據");
+  const focus = contrastFor(m);
   return Array.from(chosen).map(theme => ({
     ...actionFor(theme),
+    ...(focus?.theme === theme
+      ? { trigger: focus.trigger, act: focus.act }
+      : {}),
     scenario: m.tendency,
     action: m.action,
   }));

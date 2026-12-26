@@ -43,14 +43,20 @@ export function observe(
     )
   )
     throw new Error("不能直接混用運月、運日或歲日");
+  const month = chart.pillars.month;
+  const natalMonth = month.stem + month.branch;
   if (
     climate &&
-    (layer !== "monthFlow" || climate.position !== "luck" || !climate.only)
+    (layer !== "monthFlow" ||
+      climate.position !== "luck" ||
+      (!climate.only && climate.stem + climate.branch !== natalMonth))
   )
     throw new Error("燥濕背景只取月內當令運字");
   const { stem, branch } = parseGanzhi(value);
   const external: PositionedPillar = { position: layer, stem, branch };
-  if (layer === "luck") {
+  const monthAsLuck =
+    layer === "luck" && value === natalMonth && active === value;
+  if (layer === "luck" && !monthAsLuck) {
     if (active !== stem && active !== branch) throw new Error("未指定當令字");
     external.only = active === stem ? "stem" : "branch";
   }
@@ -304,11 +310,17 @@ export function observe(
     if (STEM_ELEMENT[stem] === roleOf(2))
       add("money", 0, state + stem + "透財星");
   }
-  if (!external.only && SELF_COMBINES_COURSE.includes(value))
+  // 与八字 extras、withoutMonthSelfEcho 一致。代运不重复计本柱自合和自身伏吟。
+  if (
+    layer !== "luck" &&
+    !external.only &&
+    SELF_COMBINES_COURSE.includes(value)
+  )
     add("work", 0, state + value + "自合");
   for (const p of members) {
     if (p.position === "luck" || (layer === "luck" && p.position === "annual"))
       continue;
+    if (monthAsLuck && p.position === "month") continue;
     if (external.only !== "stem" && p.branch === branch)
       add(
         areaFor(elementOf(branch)),

@@ -1,0 +1,289 @@
+const { launch } = require("puppeteer");
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+
+(async () => {
+  const browser = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await browser.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const setTime = t =>
+      p.$eval(
+        "#time",
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        t
+      );
+    const current = () => p.$eval(".grid .current", e => e.dataset.palace);
+    const text = s => p.$eval(s, e => e.textContent);
+    const jump = async (button, n, key) => {
+      A.ok(button);
+      const old = String(10 - Number(n));
+      await p.click('.grid [data-palace="' + old + '"]');
+      A.equal(await current(), old);
+      const before = await p.$eval("#time", e => e.value);
+      A.equal(await button.evaluate(e => e.dataset.return), n);
+      A.match(await button.evaluate(e => e.textContent), /回看.+原宫 · .+宫/);
+      if (key) {
+        await button.focus();
+        await p.keyboard.press(key);
+      } else await button.click();
+      A.equal(await current(), n);
+      A.equal(
+        await p.$eval(".grid .current", e => document.activeElement === e),
+        true
+      );
+      A.equal(await p.$eval("#time", e => e.value), before);
+    };
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 930 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      for (const [topic, time] of [
+        ["rank", "2000-02-29T22:54"],
+        ["love", "1986-12-31T22:55"],
+        ["money", "2005-08-03T15:34"],
+        ["goods", "2005-11-17T09:51"],
+        ["space", "1904-12-31T11:14"],
+        ["space", "2025-05-05T01:44"],
+        ["job", "2096-02-29T10:55"],
+      ]) {
+        await p.click("#" + topic);
+        await setTime(time);
+        if (topic === "goods") {
+          await p.select("#trade", "single");
+          await p.click("#shipment > summary");
+          await p.waitForSelector("#shipment [data-batch]");
+          A.match(
+            await text("#shipment"),
+            /乾六 → 离九 → 艮八 → 兑七.*戊子月 · 冲动.*12 月 5 日.*后三批未见回报/s
+          );
+          A.equal((await p.$$("#shipment [data-slot]")).length, 9);
+          for (const [i, n] of ["6", "9", "8", "7"].entries()) {
+            await p.click('#shipment [data-batch="' + (i + 1) + '"]');
+            A.equal(await current(), n);
+          }
+          A.ok(
+            await p.$eval("#shipment", e => e.scrollWidth <= e.clientWidth + 1)
+          );
+          await setTime("2026-01-01T18:00");
+          await p.click("#shipment > summary");
+          await p.waitForSelector("#shipment .when-pick button");
+          A.equal(await p.$("#shipment [data-batch]"), null);
+          A.doesNotMatch(await text("#shipment"), /12 月 5 日/);
+          const forks = await p.$$("#shipment .when-pick button");
+          A.equal(forks.length, 2);
+          for (const [i, stem] of ["丙", "己"].entries()) {
+            A.ok(
+              (await forks[i].evaluate(e => e.textContent)).includes(
+                stem + "坎一"
+              )
+            );
+            await forks[i].click();
+            A.ok(
+              (await text('#shipment [data-batch="2"]')).includes("地盘" + stem)
+            );
+            A.equal((await p.$$("#shipment [data-slot]")).length, 9);
+            A.ok(
+              await p.$eval(
+                "#shipment",
+                e => e.scrollWidth <= e.clientWidth + 1
+              )
+            );
+          }
+          await setTime(time);
+          await p.select("#trade", "competition");
+          A.equal(await p.$("#shipment"), null);
+          await p.select("#trade", "single");
+          A.equal(await p.$("#shipment [data-batch]"), null);
+        }
+        if (topic === "money") await p.select("#moneyMode", "business");
+        if (topic === "space") {
+          await p.select("#seat", "右后");
+          if (time === "2025-05-05T01:44") {
+            const notes = await text(".when-analysis");
+            A.match(notes, /填实的提示较强，对宫冲实的提示较弱/);
+            A.match(notes, /迟象.*马星/);
+          }
+        }
+        const n = await p.$eval(
+          '#timingResult [data-tone="5"][data-slot]',
+          e => e.dataset.slot
+        );
+        const groups = await p.$$("#timingResult > .when-group");
+        A.equal(groups.length, topic === "goods" ? 3 : 2);
+        for (const [i, g] of groups.entries()) {
+          const button = await g.$("button.when-period");
+          A.ok(button);
+          const trigger = await button.evaluate(e => e.textContent);
+          A.match(trigger, [/填实/, /冲实|冲动/, /月 · .+日/][i]);
+          await jump(button, n, [null, "Enter", "Space"][i]);
+        }
+        A.deepEqual(
+          await p.$$eval("body,#timingResult,#timingResult .when-period", els =>
+            els
+              .filter(e => e.scrollWidth > e.clientWidth + 1)
+              .map(e => e.className)
+          ),
+          []
+        );
+      }
+      // W21 ¶1591 和 W09 ¶3634、3942。问时落在填实期内，两方向共用当期。
+      for (const [topic, t, id, next, previous] of [
+        ["money", "2005-08-03T15:34", "0", "甲申", "壬申"],
+        ["goods", "2005-11-17T09:51", "0", "戊戌", "丙戌"],
+        ["rank", "2007-02-27T09:34", "1", "癸丑", "辛丑"],
+      ]) {
+        await p.click("#" + topic);
+        await setTime(t);
+        await p.select("#timingRole", id);
+        const fills = () =>
+          p.$$eval("#timingResult > .when-group", xs =>
+            Array.from(xs[0].querySelectorAll("button"), x => x.textContent)
+          );
+        const currentRows = await fills();
+        A.match(currentRows[0], /当期/);
+        A.ok(currentRows[1].startsWith(next));
+        await p.select("#timingDirection", "past");
+        const pastRows = await fills();
+        A.equal(pastRows[0], currentRows[0]);
+        A.ok(pastRows[1].startsWith(previous));
+        if (topic === "money")
+          A.match(
+            await text(".when-analysis"),
+            /戊寅月冲动、癸未月（当期）填实/
+          );
+        A.match(await text("#timingResult"), /前后.*同一整段.*由近到远/);
+        await p.select("#timingDirection", "future");
+        A.deepEqual(await fills(), currentRows);
+      }
+      await p.click("#love");
+      await setTime("2005-11-18T09:10");
+      await p.select("#timingUnit", "year");
+      for (const id of ["0", "1"]) {
+        await p.select("#timingRole", id);
+        await jump(
+          await p.$('.love-years button[data-return="4"]'),
+          "4",
+          "Space"
+        );
+        await jump(
+          await p.$('.love-years button[data-return="9"]'),
+          "9",
+          "Enter"
+        );
+      }
+      await p.click("#rank");
+      await setTime("1901-01-18T09:35");
+      await p.select("#timingRole", "1");
+      A.equal(await current(), "9");
+      await p.select("#timingUnit", "year");
+      await p.select("#timingRole", "0");
+      A.match(await text("#timingResult"), /跨出/);
+      A.equal(await p.$("#timingResult button"), null);
+      A.equal(await current(), "7");
+      A.match(await text("#palaceInfo h3"), /兑七/);
+      await p.select("#timingUnit", "hour");
+      await jump(await p.$("#timingResult button"), "7", "Space");
+      // 本人的伴侣在场，不能替新对象的伴侣回答。近空、远空均回原宫。
+      await p.click("#love");
+      await setTime("2025-08-01T13:41");
+      const near = "input[name=partner][value=here]";
+      await p.click(near);
+      await p.select("#target", "son");
+      await p.select("#anchor", "male");
+      await p.select("#targetHere", "away");
+      A.equal(await p.$eval(near, e => e.checked), false);
+      A.match(await text("#partner legend"), /儿子的伴侣/);
+      A.match(await text("#presenceNote"), /同来.*离开.*回来.*不在场/);
+      A.equal(await p.$eval("#presenceNote", e => e.hidden), false);
+      for (const turn of ["远空转到艮八", "近空转到离九"]) {
+        if (turn.startsWith("近")) await p.click(near);
+        A.match(
+          await text("article"),
+          new RegExp("伴侣（当事人原干的合干）取辛，落震三宫.*?" + turn)
+        );
+        await p.select("#timingRole", "1");
+        await jump(await p.$("#timingResult button.when-period"), "3", "Enter");
+      }
+      await p.select("#target", "spouse");
+      A.equal(await p.$("#timingResult"), null);
+      await p.select("#target", "self");
+      A.equal(await p.$eval(near, e => e.checked), false);
+      A.equal(await text("#partner legend"), "伴侣是否在场？");
+      await p.click("#space");
+      A.equal(await p.$eval("#presenceNote", e => e.hidden), true);
+      await p.select("#seat", "右后");
+      A.ok(await p.$('#timingResult button[data-return="6"]'));
+      await p.click("input[name=presence][value=away]");
+      await p.click("input[name=presence][value=here]");
+      A.equal(await p.$("#timingResult"), null);
+      A.deepEqual(
+        await p.$$eval("body,#settings", els =>
+          els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.id)
+        ),
+        []
+      );
+      // 普通来问和自占切换后，即使仍问儿子，也须重新核实到场情况。
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#love");
+      await setTime("2027-01-28T14:00");
+      const reset = async () => {
+        A.equal(await p.$eval("#targetHere", e => e.value), "");
+        A.equal(await p.$eval(near, e => e.checked), false);
+        A.equal(await p.$("#timingResult"), null);
+      };
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "here");
+      await p.click(near);
+      await jump(await p.$("#timingResult button.when-period"), "7");
+      await p.select("#relation", "solo");
+      await p.select("#anchor", "male");
+      await reset();
+      for (const [presence, turn] of [
+        ["away", "艮八"],
+        ["here", "离九"],
+      ]) {
+        await p.select("#targetHere", presence);
+        A.ok((await text("#roles")).includes("震三宫 → " + turn));
+        await jump(await p.$("#timingResult button.when-period"), "3");
+      }
+      await p.click(near);
+      await p.select("#relation", "ordinary");
+      await reset();
+      await p.click("[name=presence][value=away]");
+      await p.select("#anchor", "male");
+      await reset();
+      await p.select("#targetHere", "away");
+      A.match(await text("#roles"), /遥测/);
+      await p.select("#target", "self");
+      await p.click(near);
+      await p.select("#relation", "solo");
+      A.equal(await p.$eval(near, e => e.checked), false);
+      A.deepEqual(errors, []);
+      console.log(width, "六题候选、两人原宫、跨界换人及键鼠复焦通过");
+    }
+  } finally {
+    await browser.close();
+  }
+})();

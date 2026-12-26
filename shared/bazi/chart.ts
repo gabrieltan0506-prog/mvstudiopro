@@ -349,7 +349,7 @@ export interface YearContext {
   monthAsLuck: LuckPillar | null;
   /**
    * 进气（1.9.0 起，站长 2026-12-04 定案）：交运前一年的流年带来下步运的字（干或支）时为下步运，这一年按提前进入下步运
-   * （前五年，运干当令）处理；否则 null。交运前后（交运前一年）的应期信号照旧只算一次。
+   * （前五年，运干当令）处理。精确非首运可延用至实际交运，未进气为 null。交运前后（交运前一年）的应期信号照旧只算一次。
    */
   luckEarlyEntry: LuckPillar | null;
   /**
@@ -449,8 +449,6 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
         early = null;
       }
     }
-    const monthAsLuck = !luck && !transition && !early && steps.length ? monthAsLuckPillar(chart) : null;
-    const current = transition ?? early ?? luck;
     // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本干支年内每段只放当令那一半的大运柱（luckLayersOf）
     let lk: ReturnType<typeof luckLayersOf> | null = null;
     try {
@@ -458,6 +456,12 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
     } catch {
       lk = null; // 超出历表范围：退回整柱
     }
+    // 次年立春前交运时，公历年表没有当年交运记录。有效运取首段的延续进气，不改实际运表。
+    const head = lk?.segments[0];
+    if (!transition && !early && head?.earlyEntry && !head.approximate && head.luck && head.luck.step > 1)
+      early = steps.find((s) => s.step === head.luck!.step) ?? null;
+    const monthAsLuck = !luck && !transition && !early && steps.length ? monthAsLuckPillar(chart) : null;
+    const current = transition ?? early ?? luck;
     const luckLayers: PositionedPillar[] = lk ? lk.layers : current ? [{ position: "luck", stem: current.stem, branch: current.branch }] : [];
     const external: PositionedPillar[] = luckLayers.slice();
     external.push({ position: "annual", stem: annual.stem, branch: annual.branch });

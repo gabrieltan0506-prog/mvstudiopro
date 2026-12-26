@@ -1,0 +1,256 @@
+const A = require("node:assert/strict"),
+  { launch } = require("puppeteer"),
+  { pathToFileURL } = require("node:url");
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking"],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    await p.setOfflineMode(true);
+    const set = (id, value) =>
+      p.$eval(
+        id,
+        (el, value) => {
+          el.value = value;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        value
+      );
+    const root = "#layoutAudit ",
+      panel = root + ".layout-audit ",
+      page = panel + ".audit-sheet",
+      text = sel => p.$eval(sel, n => n.textContent);
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 980 });
+      await p.goto(pathToFileURL(process.argv[2]).href);
+      await set("#time", "2027-01-09T10:55");
+      await p.click("#manual > summary");
+      await p.waitForSelector("#layoutMonthRun", { visible: true });
+      for (const n of [3, 4, 6, 7])
+        await p.click('.plan-directions input[value="' + n + '"]');
+      await p.click("#layoutMonthRun");
+      await p.waitForSelector(panel + "summary");
+      await p.click(panel + "summary");
+      await p.waitForSelector(page);
+      const filter = async (i, value) =>
+        p.select(
+          panel +
+            ".audit-filters:first-of-type label:nth-child(" +
+            i +
+            ") select",
+          value
+        );
+      const button = label =>
+        p.$eval(
+          panel,
+          (el, s) =>
+            [...el.querySelectorAll("button")]
+              .find(x => x.textContent.startsWith(s))
+              .click(),
+          label
+        );
+      await p.evaluate(() => {
+        window.parts = [];
+        window.print = () => {
+          window.parts.push(document.querySelector("#print-scroll").innerHTML);
+        };
+      });
+      A.equal((await p.$$(page + " .pair-face [data-slot]")).length, 9);
+      A.match(await text(page + " .pair-name"), /星奇朱雀|青龙转光|青龙回首/);
+      await button("选印吉格");
+      await filter(4, "short");
+      A.match(await text(panel), /打印单宫九宫盘 · 6 盘/);
+      await filter(4, "single");
+      await button("打印单宫九宫盘");
+      await filter(4, "old");
+      await button("打印旧选对照");
+      A.equal(await p.$("#print-scroll"), null);
+      A.match(await text(panel + "summary"), /48 盘/);
+      await filter(4, "ready");
+      await filter(5, "raw");
+      A.match(await text(page), /原局阳遁3局/s);
+      await filter(5, "turn");
+      A.match(await text(page), /原局阳遁.*顺转/s);
+      await filter(5, "");
+      await filter(6, "many");
+      A.match(await text(page), /取用[3-9]格/);
+      await filter(6, "two");
+      A.match(await text(page), /取用2格/);
+      await filter(6, "");
+      await filter(4, "starOnly");
+      A.match(await text(page), /天心临用神|生助生门|生门生天/);
+      await filter(4, "");
+      const focus = async (name, date, scope, re, expect) => {
+        await filter(1, name);
+        await filter(3, date);
+        await filter(4, scope);
+        const selector = panel + "select[aria-label]";
+        const value = await p.$eval(
+          selector,
+          (s, re) =>
+            [...s.options].find(o => new RegExp(re).test(o.text))?.value,
+          re
+        );
+        A.notEqual(value, undefined, await text(selector));
+        await p.select(selector, value);
+        A.match(await text(page), expect);
+        A.ok(await p.$eval(panel, e => e.scrollWidth <= e.clientWidth + 1));
+        await button("加入选印");
+      };
+      await focus(
+        "玉女守门",
+        "2027-01-02",
+        "hurt",
+        "00:00.*6局.*顺转5宫",
+        /玉女守门.*金生水、水生木.*正北伤门/s
+      );
+      await focus(
+        "飞鸟跌穴",
+        "2027-01-06",
+        "conflict",
+        "18:55.*4局.*顺转3宫",
+        /飞鸟跌穴.*正北杜门.*悖格/s
+      );
+      await focus(
+        "奇游禄位",
+        "2027-01-08",
+        "out",
+        "12:55.*6局.*原位",
+        /正南生门.*辛击刑.*正北.*门迫.*奇游禄位/s
+      );
+      await button("打印自选");
+      A.deepEqual(
+        await p.evaluate(() =>
+          window.parts.map(s => (s.match(/<article/g) || []).length)
+        ),
+        [48, 84, 18, 3]
+      );
+      if (width === 1280 && process.argv[3]) {
+        await p.evaluate(() => {
+          window.single = window.parts.splice(1, 1)[0];
+          window.previous = window.parts.splice(1);
+        });
+        for (const [at, ju, delta] of [
+          ["2026-12-28T12:55", 1, 0],
+          ["2026-12-28T12:55", 7, 0],
+          ["2026-12-29T12:55", 3, 4],
+          ["2026-12-30T10:55", 8, -1],
+          ["2027-01-17T12:55", 7, 0],
+          ["2027-01-28T20:55", 7, 0],
+          ["2027-02-01T18:55", 1, 0],
+        ]) {
+          await set("#time", at);
+          await p.evaluate(() => {
+            for (const x of document.querySelectorAll(".plan-directions input"))
+              if (x.checked !== ["3", "4", "6", "7"].includes(x.value))
+                x.click();
+          });
+          await p.click("#pairRun");
+          await p.click('#pairResult [data-ju="' + ju + '"]');
+          await p.click('#pairResult [data-delta="' + delta + '"]');
+          await p.click("#pairResult .print-trial");
+          A.ok(
+            await p.evaluate(
+              at => window.parts.at(-1).includes(at.replace("T", " ")),
+              at
+            )
+          );
+        }
+        await p.evaluate(() => {
+          const book = document.createElement("div");
+          book.id = "print-scroll";
+          window.previous.push(...window.parts.splice(1));
+          book.innerHTML = window.parts.join("");
+          document.body.append(book);
+        });
+        await p.emulateMediaType("print");
+        A.deepEqual(
+          await p.$$eval("#print-scroll .layout-sheet", rows =>
+            rows
+              .map((x, i) => [
+                i,
+                x.scrollHeight - x.clientHeight,
+                x.scrollWidth - x.clientWidth,
+              ])
+              .filter(x => x[1] > 0 || x[2] > 0)
+          ),
+          []
+        );
+        await p.pdf({
+          path: process.argv[3],
+          printBackground: true,
+          preferCSSPageSize: true,
+        });
+        if (process.argv[4]) {
+          await p.evaluate(
+            () =>
+              (document.querySelector("#print-scroll").innerHTML =
+                window.single)
+          );
+          A.ok(
+            await p.$$eval("#print-scroll .layout-sheet", rs =>
+              rs.every(
+                x =>
+                  x.scrollHeight <= x.clientHeight &&
+                  x.scrollWidth <= x.clientWidth
+              )
+            )
+          );
+          await p.pdf({
+            path: process.argv[4],
+            printBackground: true,
+            preferCSSPageSize: true,
+          });
+        }
+        if (process.argv[5]) {
+          await p.evaluate(() => {
+            document.querySelector("#print-scroll").innerHTML =
+              window.previous.join("");
+          });
+          await p.pdf({
+            path: process.argv[5],
+            printBackground: true,
+            preferCSSPageSize: true,
+          });
+        }
+        await p.evaluate(() =>
+          document.querySelector("#print-scroll").remove()
+        );
+        await p.emulateMediaType("screen");
+      }
+      if (width !== 1280) {
+        await filter(1, "");
+        await filter(3, "2027-01-08");
+        await filter(4, "ready");
+        const id = panel + "select[aria-label]";
+        const val = await p.$eval(
+          id,
+          s => [...s.options].find(o => o.text.includes("四害待解")).value
+        );
+        await p.select(id, val);
+        await set(panel + "input[type=time]", "23:59");
+        await p.click(panel + ".audit-use");
+        A.match(await text(panel), /不含结束时刻/);
+        const minute = await p.$eval(panel + "input[type=time]", n => n.min);
+        await set(panel + "input[type=time]", minute);
+        await p.click(panel + ".audit-use");
+        await p.waitForSelector("#shift[open]");
+        A.match(await text("#siteLayout"), /四害待解/);
+        await p.click("#shiftSite");
+        A.ok(await p.$("#siteLayout textarea"));
+      } else await p.click('.plan-directions input[value="3"]');
+      A.equal(await p.$(page), null);
+      A.deepEqual(errors, []);
+      console.log(width, "星格并列、通关、选印与换向清除通过");
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

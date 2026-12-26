@@ -1,4 +1,9 @@
+import { z } from "zod";
+import { qimenLabels, qimenMethods } from "../../../shared/qimenMethod";
+import { branchPalace, palace, validPillar } from "../../../shared/bazi/yinPan";
 import type {
+  BirthGrid,
+  BirthPalaces,
   FullReportView,
   ReportPoint,
   ReportReminder,
@@ -11,9 +16,9 @@ import type {
 } from "../../../shared/fullReportView";
 import { checkLibraries } from "./dossier";
 import { seasonKitchen } from "./book/seasonKitchen";
-import { practicalCheck } from "./book/month";
+import { practicalCheck, displayedEvents } from "./book/month";
 import { elementCycle } from "./book/elementTabs";
-import { fromIssueDay } from "./issueRange";
+import { readingFromIssueDay } from "./issueRange";
 import { relationshipWindows } from "./engine/relationshipAdvice";
 import { interfaceText } from "./language";
 import { periodFrom, TIME_ZONE } from "./period";
@@ -261,6 +266,109 @@ function analysisOf({ analysis: a }: Report): ViewAnalysis {
   };
 }
 
+// 服务端只投影可读宫位，显式过滤以后可能附带的私库字段。
+const outer = z
+  .number()
+  .int()
+  .min(1)
+  .max(9)
+  .refine(n => n !== 5);
+const gridSchema = z.object({
+  method: z.enum(qimenMethods),
+  pillars: z.array(z.string().refine(validPillar)).length(4),
+  dun: z.enum(["阴", "阳"]),
+  ju: z.number().int().min(1).max(9),
+  chief: outer,
+  gate: outer,
+  day: outer,
+  hour: outer,
+  cells: z
+    .array(
+      z.object({
+        n: z.number().int(),
+        name: z.string(),
+        sky: z.string().regex(/^[乙丙丁戊己庚辛壬癸]{0,2}$/),
+        ground: z.string().regex(/^[乙丙丁戊己庚辛壬癸]{1,2}$/),
+        star: z.string().regex(/^[蓬任冲辅英芮柱心]?$/),
+        door: z.string().regex(/^[休生伤杜景死惊开]?$/),
+        god: z.enum([
+          "",
+          "值符",
+          "腾蛇",
+          "太阴",
+          "六合",
+          "白虎",
+          "玄武",
+          "九地",
+          "九天",
+        ]),
+        void: z.boolean(),
+        horse: z.boolean(),
+        pressure: z.boolean(),
+      })
+    )
+    .length(9),
+});
+
+function locateSymbol(grid: BirthGrid, symbol: string): number {
+  if (symbol === "甲") return grid.chief;
+  if ("子丑寅卯辰巳午未申酉戌亥".includes(symbol)) return branchPalace(symbol);
+  return grid.cells.find(c => c.sky.includes(symbol))?.n ?? invalid();
+}
+
+function readGrid(value: unknown, name: string): BirthGrid {
+  const parsed = gridSchema.safeParse(value);
+  if (!parsed.success) return invalid();
+  const g = parsed.data;
+  if (
+    qimenLabels[g.method] !== cn(name) ||
+    g.cells.some(
+      (c, i) =>
+        c.n !== [4, 9, 2, 3, 5, 7, 8, 1, 6][i] ||
+        c.name !== palace(c.n) ||
+        (c.n === 5
+          ? c.sky ||
+            c.star ||
+            c.door ||
+            c.god ||
+            c.void ||
+            c.horse ||
+            c.pressure
+          : !c.sky ||
+            !c.star ||
+            !c.door ||
+            !c.god ||
+            (c.n === g.chief) !== (c.god === "值符"))
+    ) ||
+    !g.cells[2].ground.endsWith(g.cells[4].ground) ||
+    g.day !== locateSymbol(g, g.pillars[2][0]) ||
+    g.hour !== locateSymbol(g, g.pillars[3][0])
+  )
+    return invalid();
+  return g;
+}
+
+function readPalaces(
+  grid: BirthGrid,
+  year: string,
+  active: string,
+  value?: BirthPalaces
+): BirthPalaces {
+  const luck = Array.from(active, c => locateSymbol(grid, c));
+  const yearStem = locateSymbol(grid, year[0]),
+    yearBranch = locateSymbol(grid, year[1]);
+  if (
+    !value ||
+    !Array.isArray(value.luck) ||
+    value.luck.length !== luck.length ||
+    luck.some((n, i) => n !== value.luck[i]) ||
+    value.yearStem !== yearStem ||
+    value.yearBranch !== yearBranch
+  )
+    return invalid();
+  return { luck, yearStem, yearBranch };
+}
+
 // 只能接收服务端完成归属校验后生成的报告。长版授权由调用端从已核实的权益提供。
 export function interactiveView(
   d: Report & { legacyPages?: boolean },
@@ -279,7 +387,7 @@ export function interactiveView(
   // 先按完整节月验算，再取本单的可见范围。旧版原书的首月仍按原件显示。
   const visible =
     options?.issueDay !== undefined && !d.legacyPages && d.scope === "basic"
-      ? fromIssueDay(d, options.issueDay)
+      ? readingFromIssueDay(d, options.issueDay)
       : d;
   const { guide, locate } = wellnessGuide(d);
   const periods = periodFrom(d.months[0].id);
@@ -293,6 +401,28 @@ export function interactiveView(
     d.analysis.capacity.rows.some(r => !yearIds.includes(r.year))
   )
     return invalid();
+  // 出生盘固定，旧书允许整册未排，新书不得缺年或在不同年份混入别的排法。
+  const firstBirth = d.years[0]?.birthReading;
+  if (
+    d.years.some(({ birthReading: b }) =>
+      firstBirth === undefined
+        ? b !== undefined
+        : !b ||
+          !firstBirth ||
+          !Array.isArray(b.rows) ||
+          !b.rows.length ||
+          !b.name ||
+          b.name !== firstBirth.name ||
+          b.natal !== firstBirth.natal ||
+          !b.natal.startsWith(b.name) ||
+          b.rules !== firstBirth.rules
+    )
+  )
+    return invalid();
+  const grid =
+    firstBirth?.grid === undefined
+      ? undefined
+      : readGrid(firstBirth.grid, firstBirth.name);
   const years = d.years.map((y, i) => {
     const t = d.annualPeriods[i],
       calendar = annual.filter(m => m.year === y.year);
@@ -305,6 +435,36 @@ export function interactiveView(
     )
       return invalid();
     const issued = visible.annualPeriods[i];
+    const birth = visible.years[i].birthReading;
+    if (birth) {
+      if (grid) {
+        if (
+          i &&
+          JSON.stringify(readGrid(birth.grid, birth.name)) !==
+            JSON.stringify(grid)
+        )
+          return invalid();
+      } else if (
+        birth.grid !== undefined ||
+        birth.rows.some(r => r.palaces !== undefined)
+      )
+        return invalid();
+    }
+    if (
+      birth &&
+      (birth.rows.length !== issued.phases.length ||
+        birth.rows.some((r, j) => {
+          const phase = issued.phases[j];
+          return (
+            r.start !== phase.start ||
+            r.endExclusive !== phase.endExclusive ||
+            r.luck !== phase.luck ||
+            r.active !== phase.active ||
+            r.early !== phase.early
+          );
+        }))
+    )
+      return invalid();
     return {
       year: y.year,
       pillar: y.pillar,
@@ -312,6 +472,38 @@ export function interactiveView(
       endExclusive: t.endExclusive,
       phases: phases(issued.phases),
       timing: timing(y, issued.phases),
+      ...(birth
+        ? {
+            birthReading: {
+              ...(grid ? { grid } : {}),
+              natal: cn(birth.natal),
+              rules: cn(birth.rules),
+              rows: birth.rows.map(
+                ({
+                  start,
+                  endExclusive,
+                  luck,
+                  active,
+                  early,
+                  evidence,
+                  detail,
+                  palaces,
+                }) => ({
+                  start,
+                  endExclusive,
+                  luck,
+                  active,
+                  early,
+                  ...(grid
+                    ? { palaces: readPalaces(grid, y.pillar, active, palaces) }
+                    : {}),
+                  evidence: cn(evidence),
+                  detail: cn(detail),
+                })
+              ),
+            },
+          }
+        : {}),
       money: point(y.money),
       work: point(y.work),
       home: point(y.home),
@@ -363,13 +555,9 @@ export function interactiveView(
       };
     });
     // 与精简本的行动表相同，补注优先；无补注时只给当前情境对应的条件。
-    const notes = m.events.filter(e => e.basis);
-    const household =
-      !notes.length && m.tendency.startsWith("若")
-        ? m.events.find(e => ["感情", "家庭", "出行"].includes(e.theme))
-        : undefined;
+    const notes = displayedEvents(m);
     const practical = practicalCheck(m);
-    const selected = notes.length ? notes : [household ?? practical.event];
+    const selected = notes.length ? notes : [practical.event];
     const events = selected.map(e => ({
       theme: cn(e.theme),
       trigger: cn(e.trigger),
@@ -481,12 +669,11 @@ export function interactiveView(
       work: point(m.work),
       tag: cn(m.tag),
       tendency: d.scope === "basic" ? cn(m.tendency) : events[0].trigger,
-      action: d.scope === "basic" ? cn(m.action) : events[0].act,
+      action: d.scope === "basic" ? cn(issued.action) : events[0].act,
       remedy: d.scope === "basic" ? cn(m.remedy) : events[0].review,
-      check:
-        notes.length || household
-          ? events.map(e => e.trigger + "，" + e.act).join(" ")
-          : cn(practical.copy),
+      check: notes.length
+        ? events.map(e => e.trigger + "，" + e.act).join(" ")
+        : cn(practical.copy),
       events,
       terms: terms.filter(t => t.endExclusive > issued.start),
       days: days.filter(day => day.date >= issued.start),

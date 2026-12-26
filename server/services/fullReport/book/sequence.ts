@@ -14,7 +14,9 @@ export function agendaGroups(m: Reading) {
     ),
   }));
 }
-export function bookSequence(d: Report & { legacyPages?: boolean }) {
+export function bookSequence(
+  d: Report & { legacyPages?: boolean; printedBirthPage?: boolean }
+) {
   if (d.scope !== "basic" || d.months.length !== 24)
     throw Error("精簡命書範圍不符");
   return [
@@ -33,6 +35,11 @@ export function bookSequence(d: Report & { legacyPages?: boolean }) {
     ...d.months.map(m => "m-" + m.id),
     "medical",
     "alerts",
+    ...(!d.legacyPages &&
+    d.printedBirthPage !== false &&
+    d.years[0]?.birthReading?.grid
+      ? ["birth-grid"]
+      : []),
     ...d.months.flatMap(m => agendaGroups(m).map(group => group.id)),
   ];
 }

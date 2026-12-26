@@ -6,6 +6,7 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import {
+  phaseLabel,
   ratingRange,
   selectReportAxis,
   basicScoreBands,
@@ -20,6 +21,7 @@ import {
   type ViewYear,
 } from "@shared/fullReportView";
 import { nearDays } from "./nearDays";
+import { BirthPan } from "./BirthPan";
 import "./Reader.css";
 
 type Reference = {
@@ -31,6 +33,7 @@ type Reference = {
 type Props = {
   today?: string;
   initialMonth?: number;
+  printedPages?: number;
   onMonth?: (month?: number) => void;
   view: FullReportView;
   onAsk: (ref: Reference) => void;
@@ -631,6 +634,7 @@ export function Reader({
   onAsk,
   today,
   initialMonth,
+  printedPages,
   onMonth,
   weekly,
 }: Props) {
@@ -641,6 +645,7 @@ export function Reader({
       view={view}
       today={today}
       initialMonth={initialMonth}
+      printedPages={printedPages}
       onMonth={onMonth}
       onAsk={onAsk}
       weekly={weekly}
@@ -655,6 +660,7 @@ function Reading({
   today: beijingDay,
   weekly,
   initialMonth,
+  printedPages,
   onMonth,
 }: Props) {
   const detail = useRef<HTMLDivElement>(null);
@@ -669,6 +675,8 @@ function Reading({
     restored?.start ?? week[0]?.date ?? view.months[0].start
   );
   const current = selectReportAxis(view, "day", date);
+  // 年度覆盖可能长于节月。范围外的运段只切换命盘，不伪造日历日期。
+  const [outsidePhase, setOutsidePhase] = useState<string>();
   const [yearId, setYear] = useState(current.year.year);
   const m = current.month!,
     day = current.day!;
@@ -685,15 +693,20 @@ function Reading({
       ? selectReportAxis(view, "month", m.id).reference
       : current.reference;
   const linked = view.months.filter(t => t.year === y.year);
+  const outsideCalendar = outsidePhase !== undefined || m.year !== y.year;
+  // 命盘与年度切换同一流年。跨年才换节月，同年保留已选日期。
+  const selectYear = (year: number) => {
+    if (year !== yearId) setOutsidePhase(undefined);
+    setYear(year);
+    const first = view.months.find(x => x.year === year);
+    if (first && m.year !== year) setDate(first.start);
+  };
   const activate = (key: Section, value?: string) => {
-    if (key === "year" && value) {
-      setYear(Number(value));
-      const first = view.months.find(x => x.year === Number(value));
-      if (first && m.year !== Number(value)) setDate(first.start);
-    }
+    if (key === "year" && value) selectYear(Number(value));
     if (key === "month" || key === "day") {
       const t = value ? selectReportAxis(view, key, value) : current;
       onMonth?.(view.months.indexOf(t.month!) + 1);
+      setOutsidePhase(undefined);
       setYear(t.year.year);
       setDate(t.day?.date ?? (t.month!.id === m.id ? date : t.month!.start));
     }
@@ -739,12 +752,64 @@ function Reading({
             type="button"
             key={key}
             aria-pressed={section === key}
+            disabled={outsideCalendar && (key === "month" || key === "day")}
             onClick={() => activate(key)}
           >
             {name}
           </button>
         ))}
       </nav>
+      {outsideCalendar && (
+        <p role="status" className="rr-caption">
+          所选时段仅提供年度内容。节月和日历范围为 {view.months[0].start} 至{" "}
+          {end(view.months.at(-1)!.endExclusive)}。
+          <button
+            type="button"
+            className="rr-link"
+            onClick={() => activate("month", view.months.at(-1)!.id)}
+          >
+            查看最后一个节月 {view.months.at(-1)!.id}
+          </button>
+        </p>
+      )}
+      {y.birthReading &&
+        (annual || section === "chart" ? (
+          <BirthPan
+            key={y.year}
+            cards={view.analysis.cards}
+            years={view.years}
+            year={y}
+            date={outsidePhase ?? date}
+            // 服务端按原印本排除日程附表，年度提醒之后仅可能多一页生时盘。
+            onAskPhase={
+              pages &&
+              view.scope === "basic" &&
+              printedPages === pages.alerts + 1
+                ? start =>
+                    onAsk({ year: y.year, page: printedPages, date: start })
+                : undefined
+            }
+            onPhase={row => {
+              const month = linked.find(
+                t => t.start < row.endExclusive && t.endExclusive > row.start
+              );
+              setOutsidePhase(month ? undefined : row.start);
+              if (month && !(row.start <= date && date < row.endExclusive))
+                setDate(month.start > row.start ? month.start : row.start);
+            }}
+            onYear={v =>
+              section === "chart" ? selectYear(v) : activate("year", String(v))
+            }
+          />
+        ) : (
+          <button
+            type="button"
+            className="rr-link rr-birth-jump"
+            onClick={() => activate("year", String(y.year))}
+          >
+            查看生时奇门与{y.year}年岁运 <ArrowRight size={16} />
+          </button>
+        ))}
       {week.length > 0 && section !== "chart" && (
         <section aria-label="近期日程" className="rr-week">
           <div className="rr-heading">
@@ -1024,8 +1089,7 @@ function Reading({
                 <div className="rr-phase">
                   {y.phases.map(t => (
                     <span key={t.start}>
-                      {t.start} 起　{t.luck}运 · {t.early ? "提前看" : "看"}
-                      {t.active}
+                      {t.start} 起　{phaseLabel(t, " · ")}
                     </span>
                   ))}
                 </div>
@@ -1115,12 +1179,7 @@ function Reading({
             ) : (
               <>
                 <div className="rr-path" aria-label="当日所属大运流年和节月">
-                  {phase && (
-                    <span>
-                      {phase.luck}运 · {phase.early ? "提前看" : "看"}
-                      {phase.active}
-                    </span>
-                  )}
+                  {phase && <span>{phaseLabel(phase, " · ")}</span>}
                   <button
                     type="button"
                     onClick={() => activate("year", String(m.year))}

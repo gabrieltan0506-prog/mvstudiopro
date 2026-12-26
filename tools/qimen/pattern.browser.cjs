@@ -1,0 +1,371 @@
+const { launch } = require("puppeteer");
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const text = s => p.$eval(s, n => n.textContent);
+    const fit = async () =>
+      A.deepEqual(
+        await p.$$eval(
+          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key",
+          ns =>
+            ns
+              .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map(n => [n.className, n.scrollWidth, n.clientWidth])
+        ),
+        []
+      );
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 920 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await set("#time", "2026-01-01T00:00");
+      await p.click('[data-palace="2"]');
+      await p.click(".palace-names summary");
+      A.deepEqual(
+        await p.$$eval(".palace-names .pattern-item", ns =>
+          ns.map(n => n.dataset.pair)
+        ),
+        ["丙丙", "丙己", "己丙", "己己"]
+      );
+      A.match(await text('[data-review="本宫"]'), /天寄己、地寄己.*悖格/s);
+      A.match(await text('[data-review="全盘"]'), /星伏吟/);
+      A.match(
+        await text(".palace-names summary .warn"),
+        /不以吉论.*空亡.*己击刑.*甲入墓/
+      );
+      A.equal((await p.$$(".palace-names .warn")).length, 1);
+      await p.click("#patternBook summary");
+      await p.waitForSelector("#patternItems .pattern-item");
+      A.equal((await p.$$("#patternItems .pattern-item")).length, 131);
+      for (const [word, pair, excerpt] of [
+        ["賊必去", "丙庚", /荧入太白.*原注「贼必去」.*W27 ¶1035/s],
+        ["賊必來", "庚丙", /太白入荧.*原注「贼必来」.*W27 ¶1034/s],
+      ]) {
+        await set("#patternQuery", word);
+        A.equal((await p.$$("#patternItems .pattern-item")).length, 1);
+        A.match(
+          await text('#patternItems [data-pair="' + pair + '"]'),
+          excerpt
+        );
+        A.match(
+          await text("#patternLocate"),
+          new RegExp(pair[0] + "加" + pair[1])
+        );
+        A.doesNotMatch(await text("#patternItems"), /又名 贼必/);
+        await fit();
+      }
+      await set("#patternQuery", "丙己");
+      A.match(
+        await text("#patternLocate .warn"),
+        /坤二宫.*不以吉论.*空亡.*己击刑/
+      );
+      A.equal((await p.$$("#patternLocate .warn")).length, 1);
+      A.doesNotMatch(await text("#patternLocate figure"), /不以吉论/);
+      await set("#patternQuery", "丁丁");
+      A.equal(await p.$("#patternLocate .warn"), null);
+      await fit();
+      for (const [term, exp] of [
+        ["辛＋戊", /困龙被伤/],
+        ["庚加丁", /亭亭之格.*破格.*W36 ¶773/s],
+        ["青龍回首", /戊加丙.*青龙返首/s],
+      ]) {
+        await set("#patternQuery", term);
+        A.match(await text("#patternItems"), exp);
+        A.equal((await p.$$("#patternItems .pattern-item")).length, 1);
+        A.equal(await p.$eval(".palace-names", n => n.open), true);
+      }
+      await set("#patternQuery", "");
+      await p.select("#patternBook select", "extra");
+      A.equal((await p.$$("#patternItems .pattern-item")).length, 50);
+      await set("#time", "2006-03-04T09:34");
+      await set("#patternQuery", "暗幹伏吟");
+      A.match(
+        await text("#patternLocate"),
+        /寄坤前值符在中五，值使在坤二，寄后才同宫/
+      );
+      await fit();
+      await set("#time", "2026-01-03T20:00");
+      await set("#patternQuery", "三奇受制");
+      A.equal((await p.$$("#patternItems .pattern-item")).length, 2);
+      A.equal(await p.$("#patternLocate figure"), null);
+      for (const [choice, n] of [
+        ["0", "3"],
+        ["1", "7"],
+      ]) {
+        await p.select("#patternLocate select", choice);
+        A.deepEqual(
+          await p.$$eval("#patternLocate [data-tone][data-slot]", cells =>
+            cells.map(e => e.dataset.slot)
+          ),
+          [n]
+        );
+        if (n === "3")
+          A.match(await text("#patternLocate .warn"), /震三宫.*空亡.*门迫/);
+        else A.equal(await p.$("#patternLocate .warn"), null);
+        await fit();
+      }
+      await set("#time", "2026-01-01T18:00");
+      for (const [term, label, expected] of [
+        [
+          "庚格",
+          "岁格、日格、时格",
+          /合称.*W22.*W12.*弟子整理.*W36.*他书.*W27/s,
+        ],
+        ["伏幹格", "日格", /别名.*W22.*W36/s],
+        ["背格", "", /条件未明.*不按悖格.*W27/s],
+        ["暗幹伏吟", "", /异文.*W21.*W09/s],
+      ]) {
+        await set("#patternQuery", term);
+        A.match(await text("#patternLocate"), expected);
+        const marks = await p.$$eval(
+          "#patternLocate [data-tone][data-slot]",
+          els =>
+            els.map(e => [
+              e.dataset.slot,
+              e.querySelector(".qf-note").textContent,
+            ])
+        );
+        A.deepEqual(marks, label ? [["3", label + " · 正东"]] : []);
+        await fit();
+      }
+      await set("#patternQuery", "庚格");
+      await set("#time", "2026-01-01T16:00");
+      A.match(await text("#patternLocate"), /原盘未见/);
+      A.equal(await p.$("#patternLocate figure"), null);
+      await set("#patternQuery", "暗干伏吟");
+      A.match(await text("#patternLocate"), /异文待核.*值符、值使同宫/s);
+      await set("#time", "2026-01-01T06:00");
+      await set("#patternQuery", "三奇入墓");
+      A.match(await text("#patternLocate"), /异文待核.*乾六.*乙在乾不入墓/s);
+      A.equal(await p.$('#patternLocate [data-tone][data-slot="6"]'), null);
+      await set("#patternQuery", "五不遇時");
+      A.match(await text("#patternItems"), /五不遇时/);
+      await p.select("#patternBook select", "all");
+      await set("#time", "2028-01-08T12:00");
+      for (const word of ["雲遁", "龍逃走", "乙辛"]) {
+        await set("#patternQuery", word);
+        A.match(
+          await text("#patternLocate"),
+          /乾六宫主干乙加辛.*云遁.*青龙逃走.*木入金乡.*普通择吉不取/
+        );
+        A.equal(await p.$("#patternLocate .warn"), null);
+      }
+      await set("#time", "2028-01-05T12:00");
+      A.match(await text("#patternLocate .warn"), /震三宫.*门迫/);
+      A.match(await text("#patternLocate"), /震三宫主干乙加辛.*云遁.*青龙逃走/);
+      await fit();
+      await set("#time", "2028-01-14T16:00");
+      A.match(await text("#patternLocate"), /地寄/);
+      A.doesNotMatch(await text("#patternLocate"), /云遁/);
+      await set("#patternQuery", "无此名称");
+      A.equal(await text("#patternItems"), "");
+      await p.click("#patternBook summary");
+      await set("#time", "2026-01-02T22:00");
+      await p.click('[data-palace="1"]');
+      await p.click(".palace-names summary");
+      A.match(await text(".palace-names"), /云遁.*青龙逃走/s);
+      await fit();
+      for (const [when, room, scope, expected] of [
+        ["2026-01-01T04:00", 3, "本宫", /庚加丁，本宫为破格/],
+        ["2026-01-01T10:00", 1, "全盘", /五不遇时.*辛克日干乙/s],
+        ["2026-01-07T02:00", 8, "异文待核", /时干入墓.*盘面不加墓/s],
+        ["2026-01-05T04:00", 3, "本宫", /三奇得使.*值使休门同宫/s],
+      ]) {
+        await set("#time", when);
+        await p.click('[data-palace="' + room + '"]');
+        await p.click(".palace-names summary");
+        A.match(await text('[data-review="' + scope + '"]'), expected);
+        await fit();
+      }
+      await p.click("#zhirun");
+      A.equal(await p.$(".palace-names"), null);
+      await p.click("#lifeMode");
+      await p.click("#natalExample");
+      await p.click('[data-palace="3"]');
+      A.ok((await text(".palace-names")).includes("天盘"));
+      A.ok((await p.$$(".palace-names [data-review]")).length);
+      await p.click('[data-palace="8"]');
+      A.match(await text(".palace-names summary"), /艮八宫.*不以吉论.*丁入墓/);
+      await p.click("#chaibu");
+      A.equal(await p.$(".palace-names"), null);
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "131 条查名，主寄四组、本宫全盘与异文、同宫两说、生时问事切换和三法隔离通过"
+      );
+    }
+
+    // 沿用最后的窄屏视口，用全新页面检查格名是否始终对应当前原盘。
+    await p.goto(
+      pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+    );
+    const query = word => set("#patternQuery", word);
+    const view = "#patternLocate";
+    const noBoard = async () =>
+      A.equal(await p.$("#patternLocate figure,#patternLocate .warn"), null);
+    async function marked(title, n, label) {
+      A.equal(await text(view + " figcaption"), title);
+      A.equal((await p.$$(view + " [data-slot]")).length, 9);
+      const labels = await p.$$eval(view + " [data-slot][data-tone]", cells =>
+        cells.map(c => [
+          Number(c.dataset.slot),
+          c.querySelector(".qf-note").textContent,
+        ])
+      );
+      A.deepEqual(labels, [[n, label]]);
+      const faces = selector =>
+        p.$$eval(selector, cells =>
+          cells.map(c => [
+            c.dataset.slot,
+            ...Array.from(
+              c.querySelectorAll(".qf-god,.qf-line"),
+              x => x.textContent
+            ),
+          ])
+        );
+      A.deepEqual(
+        await faces(view + ' [data-slot]:not([data-slot="5"])'),
+        await faces(".grid [data-palace]")
+      );
+      await fit();
+    }
+    await p.click("#yinpan");
+    await p.click("#patternBook summary");
+    for (const [time, n, queryWord, expected] of [
+      ["2027-09-06T15:23", 6, "青龍返首", /遇墓迫，投资例受限/],
+      ["2027-09-06T17:23", 7, "龍回首", /寄干配对，不套用投资例/],
+      ["2027-09-02T15:23", 2, "戊＋丙", /本宫受阻不取/],
+      ["2027-09-06T11:23", 4, "青龙回首", /仍需核实条件/],
+    ]) {
+      await set("#time", time);
+      await p.click('.grid [data-palace="' + n + '"]');
+      await query(queryWord);
+      A.equal(await p.$eval(".palace-names", e => e.open), false);
+      A.match(await text(".palace-names summary"), expected);
+      A.match(await text(view), expected);
+      A.equal(!!(await p.$("#patternLocate .warn")), n === 2 || n === 6);
+      await fit();
+    }
+    await query("丙戊");
+    A.doesNotMatch(await text(view), /投资例/);
+    for (const [time, term, warning] of [
+      ["2027-04-01T03:31", "吉道清靈", /巽四宫.*不以吉论.*门迫/],
+      ["2027-04-01T07:31", "歡儀", /乾六宫.*不以吉论.*丙入墓/],
+      ["2027-04-01T09:31", "休詐", /离九宫.*不以吉论.*门迫/],
+      ["2027-04-15T11:31", "雲遁", /震三宫.*不以吉论.*门迫/],
+    ]) {
+      await set("#time", time);
+      await query(term);
+      A.match(await text("#patternLocate .warn"), warning);
+      await fit();
+    }
+    await p.select("#patternBook select", "extra");
+    await set("#time", "2027-04-01T11:31");
+    await query("破格");
+    await noBoard();
+    A.match(await text(view), /破格 · 原盘未见/);
+    await query("賊格");
+    A.match(await text(view), /主干庚加丙，本宫为贼格/);
+    await set("#time", "2027-04-01T01:31");
+    await query("全伏吟");
+    await noBoard();
+    A.match(await text(view), /全伏 · 原盘未见/);
+    await query("門伏吟");
+    A.match(await text(view), /全盘 · 门伏吟/);
+    await p.select("#patternBook select", "all");
+    await p.click("#patternBook summary");
+    await set("#time", "2026-03-15T17:30");
+    await p.click("#patternBook summary");
+    await query("己庚");
+    await marked("问事原盘 · 己加庚", 2, "天盘 · 地盘 · 西南");
+    A.match(await text("#patternLocate .warn"), /坤二宫.*不以吉论.*己击刑/);
+    await query("己");
+    await noBoard();
+    const picker = view + " select";
+    const choice = await p.$eval(
+      picker,
+      el =>
+        Array.from(el.options).find(o => o.textContent.startsWith("己加癸"))
+          .value
+    );
+    await p.select(picker, choice);
+    await marked("问事原盘 · 己加癸", 2, "天盘 · 地寄 · 西南");
+    await p.select(picker, "");
+    await noBoard();
+    await query("己庚");
+    for (const id of ["manual", "shift", "election"]) {
+      await p.click("#" + id + " summary");
+      // 择吉打开后先隐藏整区，等待 toggle 真正撤图。
+      await p.waitForFunction(
+        () => !document.querySelector("#patternLocate figure")
+      );
+      await noBoard();
+      await p.click("#" + id + " summary");
+      await p.waitForSelector(view + " figure", { visible: true });
+    }
+    for (const id of ["zhirun", "chaibu"]) {
+      await p.click("#" + id);
+      await noBoard();
+    }
+    await p.click("#yinpan");
+    await marked("问事原盘 · 己加庚", 2, "天盘 · 地盘 · 西南");
+    await set("#time", "");
+    await noBoard();
+    await p.click("#lifeMode");
+    // 两种例盘均不得沿用上一位使用者隐藏的时差与出生地经度。
+    for (const sample of ["#natalExample", "#lifeCompare"]) {
+      await set("#zone", "fixed");
+      await set("#offset", "345");
+      await set("#solar", "true");
+      await set("#longitude", "87.123465");
+      await p.click(sample);
+      A.equal(await p.$eval("#offset", el => el.value), "480");
+      A.equal(await p.$eval("#longitude", el => el.value), "");
+    }
+    await query("乙己");
+    await marked("生时原盘 · 乙加己", 9, "天盘 · 地盘 · 正南");
+    A.equal(await p.$("#patternLocate .warn"), null);
+    await query("辛癸");
+    await marked("生时原盘 · 辛加癸", 4, "天盘 · 地盘 · 东南");
+    A.match(await text("#patternLocate .warn"), /巽四宫.*不以吉论.*癸击刑/);
+    await query("癸戊");
+    await marked("生时原盘 · 癸加戊", 8, "天盘 · 地盘 · 东北");
+    A.match(await text("#patternLocate .warn"), /艮八宫.*不以吉论.*空亡.*门迫/);
+    await p.click("#clear");
+    await noBoard();
+    A.deepEqual(errors, []);
+    console.log("格名反查：窄屏多选、原盘逐宫对照、换法与空值撤图通过");
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

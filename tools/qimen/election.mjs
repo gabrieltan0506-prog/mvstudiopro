@@ -1,0 +1,455 @@
+import { electionDirection, restRestriction } from "./doorDirections.mjs";
+import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
+import { combinationBlocks, electionPatternIssue } from "./combinations.mjs";
+import { marksAt, palaceHarms } from "../../shared/bazi/yinMarks.ts";
+import {
+  controls,
+  generates,
+  stemYinYang,
+  STEM_ELEMENT,
+} from "../../shared/bazi/constants.ts";
+import { patternConditions } from "./patternConditions.mjs";
+import { chart, branchPalace } from "./chart.mjs";
+import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
+
+// 限本人自问。日、时按发问局的地支定位，不能用后排的时局替换（W01 ¶117–120，W09 ¶1523、5510）。
+export const electionTopics = {
+  work: "工作、休闲、贵人缘与姻缘",
+  launch: "开店营业",
+  business: "经营与出资核对",
+};
+// 王氏原书 W09 ¶516、917、1523，后天方位。用事取其目标宫方位，不把图上的左、右当作东西方向的现场坐标。
+const directions = [
+  "",
+  "正北",
+  "西南",
+  "正东",
+  "东南",
+  "中央",
+  "西北",
+  "正西",
+  "东北",
+  "正南",
+];
+// 本次逐盘审定独立留档。只确认这一盘的时、方，事项按 W15 ¶1909 / W22 ¶1077 限于投资洽谈。
+// 逐盘审定独立于按规则入选，不能倒推为开业或收款。
+const approvals = [
+  {
+    date: "2026-12-28",
+    start: "12:55",
+    end: "14:55",
+    pillars: "丙午 庚子 丙子 乙未",
+    n: 8,
+    door: "开",
+    sky: "戊",
+    ground: "丙",
+    star: "蓬",
+    god: "玄武",
+    pattern: "青龙回首",
+    topic: "business",
+    name: "洽谈投资项目、核对出资条件",
+  },
+];
+function reviewedFor(date, start, end, board) {
+  if (board.exclusions.length) return [];
+  return approvals.flatMap(a => {
+    if (
+      a.date !== date ||
+      start < a.start ||
+      end > a.end ||
+      a.pillars !== board.pillars.join(" ")
+    )
+      return [];
+    const cell = board.cells[a.n];
+    if (
+      !cell?.pass ||
+      !electionDirection(cell) ||
+      electionPatternIssue(cell, board.pillars) ||
+      !["door", "sky", "ground", "star", "god"].every(k => cell[k] === a[k])
+    )
+      return [];
+    return [
+      {
+        topic: a.topic,
+        n: a.n,
+        name: a.name,
+        direction: cell.direction,
+        pattern: a.pattern,
+        source: "逐盘审定",
+      },
+    ];
+  });
+}
+
+const gates = ["休", "生", "开"];
+const timeText = m =>
+  String(Math.floor(m / 60)).padStart(2, "0") +
+  ":" +
+  String(m % 60).padStart(2, "0");
+const zone = 480 * 60000;
+const civilDay = 86400000;
+
+// 天地盘主干和寄干同查刑墓，值符甲另查。格局配对仍按天地盘次序。
+export function room(v, board) {
+  const { chief } = board;
+  const blocks = combinationBlocks(v, board);
+  const n = v.n;
+  const details = palaceHarms(n, v, chief);
+  const harms = [...new Set(details.map(item => item.mark))];
+  const labels = [
+    ...new Set(
+      details.map(({ mark, stem }) =>
+        ["击刑", "入墓"].includes(mark) ? stem + mark : mark
+      )
+    ),
+  ];
+  // 腾蛇只影响它所在的宫，不作整局禁用，也不把八神计入四害。
+  const snake = ["腾蛇", "螣蛇", "騰蛇"].includes(v.god);
+  const status =
+    v.door === "景"
+      ? "中性"
+      : !gates.includes(v.door)
+        ? "不取"
+        : snake
+          ? "腾蛇不取"
+          : harms.length
+            ? "有四害"
+            : blocks.length
+              ? "格局不取"
+              : "三门无害";
+  return {
+    ...v,
+    harms,
+    labels,
+    blocks,
+    direction: directions[n],
+    status,
+    pass: gates.includes(v.door) && !harms.length && !snake && !blocks.length,
+  };
+}
+
+// 现场布局与按时择吉共用整局禁项、宫位和门方，不在这里评定择吉事项。
+export function boardExclusions(c) {
+  if (c.method !== "yinpan") throw Error("宫位复核仅用于道家阴盘");
+  // 整局禁用，星、门有一种伏吟或反吟即止。不能改动问事、应期和生时盘的读法。
+  const exclusions = c.patterns.filter(x => /伏吟|反吟/.test(x));
+  // 《遁甲演义》五不遇时，时干克日干且阴阳相同。按实际干支判断，不只列十个示例。
+  const dayStem = c.pillars[2][0],
+    hourStem = c.pillars[3][0];
+  if (
+    stemYinYang(hourStem) === stemYinYang(dayStem) &&
+    controls(STEM_ELEMENT[hourStem], STEM_ELEMENT[dayStem])
+  )
+    exclusions.push("五不遇时");
+  return exclusions;
+}
+
+export function boardEvidence(c) {
+  const exclusions = boardExclusions(c);
+  const cells = Object.fromEntries(
+    Object.values(c.cells).map(v => [v.n, room(v, c)])
+  );
+  const [year, month, day, hour] = c.pillars.map(p => c.locate(p[0]));
+  const doors = gates.map(door =>
+    Object.values(cells).find(v => v.door === door)
+  );
+  return {
+    pillars: c.pillars,
+    ju: c.ju,
+    dun: c.dun,
+    center: c.center,
+    chief: c.chief,
+    gate: c.gate,
+    patterns: c.patterns,
+    exclusions,
+    day,
+    hour,
+    year,
+    month,
+    doors,
+    cells,
+  };
+}
+
+// 逐日审定的例外仅用于普通择吉，不能污染问事、现场或其他年份。
+const excludedDates = new Set(["2027-01-05"]);
+
+// 在同类事项定位后，另核取用宫的正向组合。只临吉门或门宫相生不够。
+const favorable = [
+  "天遁",
+  "地遁",
+  "人遁",
+  "真诈",
+  "休诈",
+  "重诈",
+  "三奇之灵（吉道清灵）",
+];
+function goodPattern(c, target) {
+  const hits = patternConditions(c, target.n);
+  return favorable.map(name => hits.find(v => v.name === name)).find(Boolean);
+}
+
+// 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
+export function electionEvidence(c) {
+  if (c.manual === true) throw Error("择吉不能使用自选局");
+  if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
+  // 问事盘、九日续盘与逐时盘都带起问或复核时刻，生时盘不能当择吉盘。
+  if (typeof c.time !== "string" || !c.time.trim())
+    throw Error("择吉需要起问或复核时刻，不能直接用生时盘。");
+  const { cells, ...board } = boardEvidence(c);
+  const { exclusions, doors } = board;
+  if (excludedDates.has(c.time?.slice(0, 10)))
+    exclusions.push("此日已审定不取");
+  const [year, month, hour] = [board.year, board.month, board.hour].map(
+    n => cells[n]
+  );
+  const [rest, profit, open] = doors;
+  const cases = [];
+  function note(
+    topic,
+    name,
+    target,
+    source,
+    fit,
+    reason,
+    pending = "",
+    pattern = ""
+  ) {
+    // 普通择吉只查所往方。日干仍参加五不遇时、悖格等，不以本人宫作第二道筛选。
+    const positive = pattern ? null : goodPattern(c, target);
+    const selectedPattern = pattern || positive?.name;
+    const inRange = electionDirection(target);
+    const blockedDirection =
+      !inRange && target.pass && fit
+        ? restRestriction(target) ||
+          (controls(target.phase, doorPhase[target.door])
+            ? target.direction +
+              target.phase +
+              "克" +
+              target.door +
+              "门" +
+              doorPhase[target.door] +
+              "，宫克门不取"
+            : target.door + "门不取" + target.direction)
+        : "";
+    const issue = electionPatternIssue(target, board.pillars);
+    const pass =
+      !exclusions.length &&
+      target.pass &&
+      inRange &&
+      !issue &&
+      fit &&
+      !pending &&
+      !!selectedPattern;
+    const describe = v =>
+      v.name +
+      v.door +
+      "门" +
+      (v.status === "腾蛇不取"
+        ? "临腾蛇"
+        : [...v.labels, ...v.blocks].join("、"));
+    cases.push({
+      topic,
+      name,
+      n: target.n,
+      direction: target.direction,
+      source: positive ? source + "、" + positive.ref : source,
+      ...(selectedPattern && fit && { pattern: selectedPattern }),
+      pass,
+      fit,
+      reason: exclusions.length
+        ? exclusions.join("、")
+        : !target.pass
+          ? describe(target)
+          : blockedDirection ||
+            issue ||
+            pending ||
+            (fit && !selectedPattern ? "缺少同宫好格局" : reason),
+    });
+  }
+  // W09 ¶3483 只用于区分年、月、时所代表的人，不把问事时的支持关系移入择吉。
+  note("work", "向上级汇报", year, "W09 ¶3483", true, "年干宫取上级");
+  const peerPending = month.sky[0] === "辛" && month.ground[0] === "戊";
+  note(
+    "work",
+    "与直属主管或同事沟通",
+    month,
+    "W09 ¶3483",
+    true,
+    "月干宫取直属主管或同事",
+    peerPending ? "辛加戊的同事沟通取法待核" : ""
+  );
+  note("work", "安排下属工作", hour, "W09 ¶3483", true, "时干宫取下属");
+  note(
+    "launch",
+    "开店营业",
+    open,
+    "W24 ¶3565",
+    hour.n === open.n,
+    hour.n === open.n ? "时干临开门" : "时干未临开门"
+  );
+  const hasCapital = profit.sky.includes("戊");
+  const star = starPhase[profit.star];
+  const starHelps =
+    generates(star, doorPhase.生) || generates(doorPhase.生, star);
+  note(
+    "business",
+    "经营中的资本与利润",
+    profit,
+    "W09 ¶3617",
+    hasCapital,
+    !hasCapital ? "戊与生门不同宫" : "戊与生门同宫，只作经营核算",
+    "",
+    hasCapital && starHelps ? "星门相生" : ""
+  );
+  // 此处求见直接取休门，与按年干定位上级汇报分开。
+  note("work", "预约拜见领导", rest, "W06 ¶58", true, "求见取休门");
+  // 沿用逐盘核对的开门取方。两个用途都不据日期、海报或人工审定入选。
+  // W22 ¶1078 的墓迫另外核地盘丙。只取主干，寄干仍参与全宫禁项。
+  const headBack = open.sky[0] === "戊" && open.ground[0] === "丙";
+  const buried = marksAt(open.n, open, "丙").includes("入墓");
+  note(
+    "business",
+    "核对投资项目与出资条件",
+    open,
+    "W22 ¶1077–1078、974，W15 ¶1909–1910、1811（同文）",
+    headBack && !open.pressure && !buried,
+    !headBack
+      ? "开门主干不合戊加丙"
+      : buried || open.pressure
+        ? "戊丙遇墓迫"
+        : open.god === "玄武"
+          ? "开门临玄武，只核出资条件，另查资料真伪"
+          : "开门戊加丙，只核出资条件",
+    "",
+    "青龙回首"
+  );
+  // 开门临九地偏向缓进，同宫见天辅才取经营规划，不能泛用所有重诈。
+  const plan =
+    open.god === "九地" && open.star === "辅" && open.sky[0] === "丁";
+  note(
+    "business",
+    "细定经营方案、安排长期分工",
+    open,
+    "W09 ¶3454，W22 ¶980、1113，W15 ¶1817、1945",
+    plan,
+    !plan
+      ? "未同时见开门、天辅、九地及丁奇"
+      : "天辅临开门，丁奇乘九地，只看稳步经营",
+    "",
+    "重诈"
+  );
+  return { ...board, cases, cells };
+}
+
+export function electionCalendar(time, days = 9) {
+  if (
+    typeof time !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 31
+  )
+    throw Error("请提供北京时间和一至三十一天的日历范围");
+  const base = chart(time, "yinpan");
+  const source = electionEvidence(base);
+  const start = Date.parse(time + "Z");
+  const midnight = Math.floor(start / civilDay) * civilDay;
+  const minute = (start - midnight) / 60000;
+  const cycles = [{ time, preview: false, board: source }];
+  const rows = [];
+  for (let i = 0; i < days; i++) {
+    const dayMs = midnight + i * civilDay;
+    const date = new Date(dayMs).toISOString().slice(0, 10);
+    if (date > "2099-12-31") throw Error("日期超出支持范围");
+    // 当天日柱用于地支定位，不以单个时辰的盘面代表整天。
+    const pillar = chart(date + "T00:00", "yinpan").pillars[2];
+    // 含问局所在的阴盘日。22:55 后已交下一日，当晚不另列子时。
+    const offset = i - Number(minute >= 1375);
+    const cycle = Math.max(0, Math.floor(offset / 9));
+    // 各轮独立定局。首轮以问时起局，后续按用户约定每九日重排，以首日零点子时作预排。
+    if (!cycles[cycle]) {
+      const next = date + "T00:00";
+      cycles.push({
+        time: next,
+        preview: true,
+        board: electionEvidence(chart(next, "yinpan")),
+      });
+    }
+    const origin = cycles[cycle].board;
+    const slot = branch => origin.cells[branchPalace(branch)];
+    const terms = getSolarTermsOfYear(Number(date.slice(0, 4)))
+      .map(t => ({
+        name: t.name,
+        minute: Math.ceil((t.utcMs + zone - dayMs) / 60000),
+      }))
+      .filter(t => t.minute > 0 && t.minute < 1375);
+    const periods = [];
+    for (let h = 0; h < 12; h++) {
+      const from = Math.max(h * 120 - 65, i === 0 ? minute : 0);
+      const end = h * 120 + 55;
+      if (from >= end) continue;
+      const bounds = [
+        from,
+        ...terms.map(t => t.minute).filter(t => t > from && t < end),
+        end,
+      ];
+      for (let j = 0; j < bounds.length - 1; j++) {
+        const at = timeText(bounds[j]);
+        const actual = chart(date + "T" + at, "yinpan");
+        const hour = actual.pillars[3];
+        const board = electionEvidence(actual);
+        periods.push({
+          // 保留逐时起盘的原始边界，避免换行或拼册时把旧盘挂到别的日期。
+          window: actual.time + "/" + timeText(bounds[j + 1]),
+          start: at,
+          endExclusive: timeText(bounds[j + 1]),
+          hour,
+          month: actual.pillars[1],
+          term: actual.term,
+          room: slot(hour[1]),
+          board,
+          check: board.cases.filter(v => v.pass),
+          reviewed: reviewedFor(date, at, timeText(bounds[j + 1]), board),
+        });
+      }
+    }
+    const n = slot(pillar[1]).n;
+    // 逐时盘只是复查。日期、时辰分别回查原局，不要求日时同支。
+    const matches = palace =>
+      excludedDates.has(date)
+        ? []
+        : origin.cases.filter(v => v.pass && v.n === palace);
+    const candidates = periods.length ? matches(n) : [];
+    rows.push({
+      date,
+      pillar,
+      cycle,
+      dayInCycle: offset < 0 ? 0 : (offset % 9) + 1,
+      room: origin.cells[n],
+      candidates,
+      periods: periods.map(p => ({ ...p, candidates: matches(p.room.n) })),
+    });
+  }
+  return {
+    time,
+    pillars: base.pillars,
+    dun: base.dun,
+    ju: base.ju,
+    cycles,
+    rows,
+  };
+}
+
+export function electionMonth(month) {
+  if (
+    typeof month !== "string" ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+    month < "1901-01" ||
+    month > "2099-12"
+  )
+    throw Error("请选择 1901 年至 2099 年的有效月份（YYYY-MM）");
+  const [year, number] = month.split("-").map(Number);
+  const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
+  return electionCalendar(month + "-01T00:00", days);
+}

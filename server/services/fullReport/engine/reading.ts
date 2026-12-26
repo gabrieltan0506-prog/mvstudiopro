@@ -1,10 +1,13 @@
+import { wealthConstraint } from "./wealthConstraint";
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
 import { rolePlan } from "./lines";
+import { contrastFor, monthContrast, type MonthLayer } from "./monthContrast";
 import { monthlyGuidance } from "./monthlyGuidance";
 import { monthlySteps } from "./actions";
 import { checkDirections } from "./remedies";
 import { type CalendarMonth } from "./calendar";
-import { type Level, type Observation, type Marker } from "./indicators";
+import type { Observation, Marker } from "./indicators";
+import { marker } from "./markers";
 import { bookRoot as rootOf, unique, type Natal } from "./structure";
 import {
   HIDDEN_STEMS,
@@ -13,18 +16,6 @@ import {
   type Element,
 } from "../../../../shared/bazi";
 
-type Area = keyof Observation["vector"];
-const levels: Record<Area, [string, string, string]> = {
-  work: ["先穩交付", "確認權責", "書面定約"],
-  money: ["核實支出", "分筆對帳", "落實收款"],
-  capacity: ["預留替手", "核對工時", "善用支援"],
-  home: ["留意家務", "確認行程", "共同安排"],
-};
-function marker(area: Area, main: Observation[], sub?: Observation): Marker {
-  const base = main.reduce((sum, p) => sum + p.vector[area], 0);
-  const level = Math.sign(base || sub?.vector[area] || 0) as Level;
-  return { level, label: levels[area][level + 1] };
-}
 const lines = (obs: Observation[]) =>
   unique(obs.flatMap(o => o.hits.map(h => h.text)));
 const wear: Record<Element, string> = {
@@ -100,12 +91,23 @@ function planFor(chart: Natal, pillar: string) {
 }
 const displayGod = (g: Role) =>
   g.replace("财", "財").replace("伤", "傷").replace("杀", "殺");
+// 只提示当令运干所辖的时段。跨交运的年份或节月不能整段沿用。
+function wealthNote(chart: Natal, observations: Observation[]) {
+  const luck = observations.filter(o => o.external.position === "luck");
+  const constrained = luck.filter(o => wealthConstraint(chart, o));
+  if (!constrained.length) return "";
+  const when =
+    constrained.length === luck.length ? "運庚合乙印" : "僅庚當令時，庚合乙印";
+  return when + "，財路受牽制。進帳不等於結餘。";
+}
+
 export function yearReading(
   year: number,
   pillar: string,
   chart: Natal,
   observations: Observation[],
-  actionsOnly = false
+  actionsOnly = false,
+  student = false
 ) {
   const basis = lines(observations);
   const [money, work, home, capacity] = (
@@ -186,6 +188,8 @@ export function yearReading(
   const plan = planFor(chart, pillar);
   const a = rolePlan(plan.above),
     b = rolePlan(plan.below);
+  const note = actionsOnly || student ? "" : wealthNote(chart, observations);
+  if (note && money.level > 0) money.label = "核對結餘";
   if (!work.level) work.label = plan.work;
   if (!money.level) money.label = plan.money;
   if (!home.level) home.label = plan.home;
@@ -259,7 +263,7 @@ export function yearReading(
     capacity,
     roots,
     seal,
-    wealth,
+    wealth: note ? wealth + "。" + note : wealth,
     officer,
     basis,
     summary,
@@ -279,32 +283,45 @@ export type MonthlyText = {
 export function monthReading(
   m: CalendarMonth,
   chart: Natal,
-  major: Observation[],
-  minor: Observation,
+  layers: MonthLayer[],
   reviewed?: MonthlyText,
-  actionsOnly = false
+  actionsOnly = false,
+  student = false
 ) {
-  const money = marker("money", major, minor),
-    work = marker("work", major, minor);
+  const major = layers.flatMap(l => [l.luck, l.annual]);
+  const minor = layers[0].monthly;
+  const note =
+    reviewed || actionsOnly || student ? "" : wealthNote(chart, major);
   const plan = planFor(chart, m.pillar);
-  if (!money.level) money.label = plan.money;
-  if (!work.level) work.label = plan.work;
   const choices = (["capacity", "work", "money", "home"] as const)
     .map(key => {
       const level = marker(key, major, minor);
+      const contrast = monthContrast(layers, key);
+      if (contrast) level.label = contrast.label;
+      else if (note && key === "money" && level.level > 0)
+        level.label = "核對結餘";
+
       const aligned = major.some(
         o => o.vector[key] !== 0 && o.vector[key] === minor.vector[key]
       );
       return {
         key,
         level,
+        contrast,
         weight:
           Number(aligned) * 4 +
           Math.abs(minor.vector[key]) * 2 +
           Number(minor.hits.some(h => h.area === key)),
       };
     })
-    .sort((a, b) => b.weight - a.weight);
+    .sort(
+      (a, b) =>
+        Number(!!b.contrast) - Number(!!a.contrast) || b.weight - a.weight
+    );
+  const channel = (key: "money" | "work") => {
+    const { level, contrast } = choices.find(c => c.key === key)!;
+    return contrast || level.level ? level : { ...level, label: plan[key] };
+  };
   const [primary] = choices;
   const focus = primary.key;
   const local = lines([minor]);
@@ -319,12 +336,19 @@ export function monthReading(
     id: m.id,
     pillar: m.pillar,
     tag: primary.level.label,
-    money,
-    work,
+    money: channel("money"),
+    work: channel("work"),
     ...monthlyGuidance(m, chart, major, minor, primary, steps, actionsOnly),
   };
+  // 月内正负并见、运月相反和交运分段已有专门提示，保持原句。
+  const tendency =
+    primary.contrast || choices.some(c => c.key === "money" && c.contrast)
+      ? item.tendency
+      : item.tendency + note;
   const themes: string[] = [];
-  const story = item.tendency + item.action + item.tag;
+  const event = contrastFor(item);
+  if (event) themes.push(event.theme);
+  const story = tendency + item.action + item.tag;
   for (const [name, test] of [
     ["事業", /工作|交付|授權|顧問|FDE|IP|App|責任|任務|委託|工時/],
     ["合約", /合約|合同|書面|簽|署名|授權|責任|憑據|落紙|委託/],
@@ -348,7 +372,7 @@ export function monthReading(
   return {
     tag: item.tag,
     action: item.action,
-    tendency: item.tendency,
+    tendency,
     remedy: item.remedy,
     money: { level: item.money.level, label: item.money.label },
     work: { level: item.work.level, label: item.work.label },

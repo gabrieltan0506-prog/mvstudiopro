@@ -1,4 +1,5 @@
-import { buildBaziChart } from "../../../shared/bazi";
+import type { QimenMethod } from "../../../shared/qimenMethod";
+import { buildBaziChart, birthYinSeed } from "../../../shared/bazi";
 import type { Purchase, ReportProfile } from "../../../shared/fullReportOrder";
 import { toBaziEngineInput } from "../baziDiagnosis/input";
 import { checkLibraries } from "./dossier";
@@ -66,13 +67,26 @@ export function reportFor(
   );
 }
 function profile(
-  order: { requestId: string; profile: ReportProfile },
-  start: string
+  order: {
+    requestId: string;
+    profile: ReportProfile;
+    qimenMethod?: QimenMethod;
+  },
+  start: string,
+  includeBirth = true
 ): ReportInput {
   const { birth } = order.profile;
   if (Date.UTC(birth.year, birth.month - 1, birth.day) > Date.parse(start))
     throw new ReadingError("请核对出生日期。");
   const chart = buildBaziChart(toBaziEngineInput(order.profile));
+  if (
+    includeBirth &&
+    (chart.timeBasis.chinaDst?.ambiguous ||
+      chart.timeBasis.chinaDst?.nonexistent)
+  )
+    throw new ReadingError(
+      "出生时刻在夏令时跳时或重复区间，请先核对出生时分与时差。"
+    );
   return {
     subjectId: order.requestId,
     ageAtIssue:
@@ -82,8 +96,20 @@ function profile(
         Number(start.slice(5, 7)) * 100 + Number(start.slice(8, 10)) <
           birth.month * 100 + birth.day
       ),
+    ...(includeBirth
+      ? {
+          birthPan: {
+            subjectId: order.requestId,
+            seed: birthYinSeed(chart, order.qimenMethod),
+          },
+        }
+      : {}),
     pillars: Object.values(chart.pillars).map(p => p.ganzhi),
     luck: chart.luck.steps.map(l => ({
+      // 首步序号来自原盘。旧档或截取后的运表不能仅凭第一行推定童限。
+      ...(l.step === 1 && l.startLocal === chart.luck.startLocal
+        ? { step: l.step }
+        : {}),
       start: l.startLocal.slice(0, 10),
       pillar: l.ganzhi,
     })),
@@ -104,7 +130,8 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
             id: subjectId,
             input: profile(
               { requestId: subjectId, profile: order.profile },
-              start
+              start,
+              false
             ),
             edition: "ordinary",
           })

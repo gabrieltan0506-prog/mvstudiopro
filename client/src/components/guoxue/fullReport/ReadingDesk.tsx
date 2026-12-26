@@ -1,3 +1,8 @@
+import {
+  qimenMethods,
+  qimenLabels,
+  type QimenMethod,
+} from "@shared/qimenMethod";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -30,7 +35,7 @@ import {
   purchaseMeal,
 } from "./MealPreferences";
 import { WeeklyPlanPanel } from "./WeeklyPlan";
-import { ReadingChat } from "./ReadingChat";
+import { Exchange, ReadingChat } from "./ReadingChat";
 import "./ReadingDesk.css";
 
 export type DeskClient = ReturnType<
@@ -60,6 +65,7 @@ export function Desk({
   );
   const [useChart, setUseChart] = useState(false);
   const [product, setProduct] = useState<Product>();
+  const [qimenMethod, setQimenMethod] = useState<QimenMethod>("yinpan");
   const [order, setOrder] = useState<Purchase>();
   const [mealDraft, setMealDraft] = useState<MealDraft>({});
   const [mealIssue, setMealIssue] = useState("");
@@ -171,6 +177,7 @@ export function Desk({
     });
   }, []);
   const item = library?.items.find(v => v.id === reading?.id);
+  const originalOnly = item?.product === "book" && !reading?.view;
   const pending = library?.pending;
   const valid = library?.items.find(
     v => v.start <= library.today && library.today < v.endExclusive
@@ -212,7 +219,14 @@ export function Desk({
     }
     setOrder(
       product === "book"
-        ? { ...common, product, edition, profile: profile.data, meal }
+        ? {
+            ...common,
+            product,
+            edition,
+            qimenMethod,
+            profile: profile.data,
+            meal,
+          }
         : { ...common, product, profile: profile.data }
     );
   }
@@ -430,6 +444,31 @@ export function Desk({
                 onPatch={patch => setForm(prev => ({ ...prev, ...patch }))}
                 currentYear={year}
               />
+              {product === "book" && (
+                <label>
+                  生时奇门排法{" "}
+                  <select
+                    value={qimenMethod}
+                    onChange={e =>
+                      setQimenMethod(e.target.value as QimenMethod)
+                    }
+                  >
+                    {qimenMethods.map(method => (
+                      <option key={method} value={method}>
+                        {qimenLabels[method]}
+                      </option>
+                    ))}
+                  </select>
+                  <small className="block">
+                    {qimenMethod === "yinpan"
+                      ? "取年支、农历月日和时支定局，提前五分钟换时辰。"
+                      : qimenMethod === "zhirun"
+                        ? "按符头排连续三元，芒种或大雪超九日置闰。"
+                        : "按实际交节时刻换局，依当天符头定三元。"}
+                    仅作大运、流年补充，不改变八字分数。
+                  </small>
+                </label>
+              )}
               {product === "book" && library.owner && (
                 <label>
                   本次命书语言{" "}
@@ -485,6 +524,8 @@ export function Desk({
               {order.profile.birth.day}日 {order.profile.birth.hour}时
               {order.profile.birth.minute}分　
               {order.profile.birthplace?.label ?? "默认中国大陆时间"}
+              {order.product === "book" &&
+                "　生时奇门 · " + qimenLabels[order.qimenMethod ?? "yinpan"]}
             </p>
           )}
           {mealIssue && (
@@ -535,7 +576,7 @@ export function Desk({
       {reading && library && item && (
         <>
           <div className="rd-actions">
-            {reading.view && (
+            {item.product === "book" && (
               <button
                 className="rd-btn"
                 disabled={!!busy}
@@ -549,7 +590,7 @@ export function Desk({
                 {preview ? "收起原件" : "预览原件"}
               </button>
             )}
-            {reading.view && (
+            {item.product === "book" && (
               <button
                 className="rd-btn"
                 disabled={!!busy}
@@ -570,7 +611,7 @@ export function Desk({
               </button>
             )}
           </div>
-          {preview && reading.view && (
+          {preview && item.product === "book" && (
             <div>
               <object
                 aria-label="命书原件"
@@ -597,7 +638,7 @@ export function Desk({
                     })
                     .finally(refreshCredits);
                   await open(reading.id);
-                  setChat({});
+                  if (!originalOnly) setChat({});
                 })
               }
             >
@@ -609,6 +650,7 @@ export function Desk({
               key={"reader-" + reading.id}
               view={reading.view}
               initialMonth={initialMonth}
+              printedPages={reading.pages}
               weekly={
                 reading.plan
                   ? {
@@ -650,7 +692,23 @@ export function Desk({
             />
           ) : (
             <div className="rd-card">
-              养生权益已到期。
+              {originalOnly ? (
+                <>
+                  <p role="status">
+                    部分日期缺少评分依据，在线重算和新问答暂不可用。您可以预览或下载购买时的原件。
+                  </p>
+                  {reading.recent.length > 0 && (
+                    <details>
+                      <summary>查看已有问答</summary>
+                      {reading.recent.map((line, i) => (
+                        <Exchange key={i} line={line} />
+                      ))}
+                    </details>
+                  )}
+                </>
+              ) : (
+                "养生权益已到期。"
+              )}
               <button
                 className="rd-btn"
                 disabled={!!busy}
@@ -673,7 +731,7 @@ export function Desk({
               </button>
             </div>
           )}
-          {chat && (
+          {chat && !originalOnly && (
             <ReadingChat
               api={api}
               handleDenied={handleDenied}

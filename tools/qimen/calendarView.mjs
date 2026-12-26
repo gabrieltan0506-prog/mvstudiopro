@@ -1,0 +1,805 @@
+import { schoolReview } from "./studyChoice.mjs";
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { compass } from "../../shared/qimenFace.ts";
+import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
+import {
+  checkStudyDate,
+  checkStudyYear,
+  studyYearContext,
+  studyReading,
+  studyTransition,
+  studyFamilyReview,
+  studyPalaceLine,
+} from "./studyYear.mjs";
+import { bindSeatCases } from "./seatCases.mjs";
+import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
+import { coloredSymbol } from "./electionView.mjs";
+import { chart, ring } from "./chart.mjs";
+import { yinpanDaySpan } from "./timing.mjs";
+import { route } from "./read.mjs";
+import {
+  checkMeetingDay,
+  meetingCycle,
+  checkStudyTime,
+  studySpans,
+  contestStage,
+  contestRoles,
+  contestLabels,
+  contestPair,
+} from "./calendarReview.mjs";
+
+function dayLabel(date, clock) {
+  const { start, endExclusive } = yinpanDaySpan(
+    Date.parse(date + "T" + (clock || "12:00") + ":00+08:00")
+  );
+  return (
+    (start || "起点超出历法范围") +
+    " 至 " +
+    (endExclusive || "终点超出历法范围")
+  );
+}
+
+// W09 ¶5509–5511 只载戌时，取其首分钟复原盘面。原例不参与当前问事或择吉。
+function bindMeetingCase(box, text) {
+  const c = chart("2007-04-24T18:55");
+  const options = [
+    {
+      date: "2007-05-12",
+      target: 9,
+      title: "明确目标",
+      note: "九天取长远目标，地盘庚取语气坚定。",
+    },
+    {
+      date: "2007-05-15",
+      target: 7,
+      title: "安抚沟通",
+      note: "天辅取安抚，原例选了这天谈经济问题。图为丁加戊，正文为戊加戊。此宫临杜门、腾蛇，不取作普通择吉。",
+    },
+  ].map(v => ({ ...v, ...checkMeetingDay(c, v.date, v.target) }));
+  if (
+    c.pillars.join("") !== "丁亥甲辰戊子壬戌" ||
+    c.cells[7].sky !== "丁" ||
+    c.cells[7].ground !== "戊" ||
+    c.cells[7].god !== "腾蛇" ||
+    c.cells[7].door !== "杜" ||
+    c.cells[7].star !== "辅" ||
+    c.cells[9].god !== "九天" ||
+    c.cells[9].ground !== "庚" ||
+    options.some(v => !v.match)
+  ) {
+    box.insertAdjacentHTML("beforeend", "<p>会议原例盘面待复核。</p>");
+    return;
+  }
+  const replay = document.createElement("details");
+  replay.id = "meetingCase";
+  replay.innerHTML =
+    "<summary>王氏原例 · 同一张盘，两种会议目的</summary><p>2007 年 4 月 24 日 · 戌时<br>" +
+    c.pillars.join("　") +
+    '</p><div class="when-pick" role="group" aria-label="会议目的">' +
+    options
+      .map(
+        v =>
+          '<button type="button" data-purpose="' +
+          v.target +
+          '">' +
+          v.title +
+          " · 5月" +
+          v.date.slice(-2) +
+          "日</button>"
+      )
+      .join("") +
+    "</div>" +
+    caseBoard(c, text, () => "") +
+    '<div aria-live="polite" data-meeting-note></div><small>北京时间，含起点、不含终点。原图未记起局分钟。日界按现用阴盘推算，原例未记开会时刻或成效。两日距起局都超过九天，仅供复盘。W09 ¶5509–5511。</small>';
+  const select = v => {
+    for (const btn of replay.querySelectorAll("[data-purpose]"))
+      btn.setAttribute(
+        "aria-pressed",
+        String(+btn.dataset.purpose === v.target)
+      );
+    for (const cell of replay.querySelectorAll("[data-slot]"))
+      cell.toggleAttribute("data-playing", +cell.dataset.slot === v.target);
+    replay.querySelector("[data-meeting-note]").innerHTML =
+      "<b>" +
+      v.pillar +
+      "日 · " +
+      v.pillar[1] +
+      "填实" +
+      compass[v.target] +
+      "</b><br>" +
+      dayLabel(v.date) +
+      "<p>" +
+      v.note +
+      "</p>";
+  };
+  for (const btn of replay.querySelectorAll("[data-purpose]"))
+    btn.onclick = () =>
+      select(options.find(v => v.target === +btn.dataset.purpose));
+  select(options[0]);
+  box.append(replay);
+}
+
+// W21 ¶1239–1261 是一场有明确盘头的比赛。原案保留日干原宫，
+// 客方逢空远转，只在独立案盘标记，不能改掉当前盘的通用伏吟走法。
+function sportCase(text) {
+  const c = chart("2005-10-02T19:17");
+  const { a, b, crowd, comparison } = contestRoles(c, true);
+  const transfer = route(c, b.n, false);
+  if (
+    c.pillars.join("") !== "乙酉乙酉己未甲戌" ||
+    a.n !== 3 ||
+    crowd.n !== 3 ||
+    b.n !== 2 ||
+    transfer.reason !== "空亡" ||
+    transfer.dest !== 1
+  )
+    return "<p>原例盘面待复核。</p>";
+  const label = n =>
+    n === a.n
+      ? "主队 · 观众"
+      : n === b.n
+        ? "客队"
+        : n === transfer.dest
+          ? "客转入"
+          : "";
+  return (
+    '<details id="sportCase"><summary>教材盘 · 2005 年 10 月 2 日 19:17 · 时间冲突</summary><p data-case-time><strong>不计入赛前应期验证。</strong>当天足协杯半决赛首回合，新浪体育在 17:31 已刊出全场战报，早于教材问时。下列时刻均为北京时间，战报发布时间不作开球或终场时间。</p><p>' +
+    c.pillars.join("　") +
+    "</p>" +
+    caseBoard(c, text, label) +
+    '<div class="case-legend"><span>主队与观众 · ' +
+    compass[a.n] +
+    '</span><span data-guest data-start="' +
+    compass[b.n] +
+    '" data-end="' +
+    compass[transfer.dest] +
+    '"></span></div><div class="when-pick" role="group" aria-label="复盘阶段"><button type="button" data-stage="open" aria-pressed="true">开局</button><button type="button" data-stage="late" aria-pressed="false">后段</button></div>' +
+    '<div aria-live="polite"><p data-play="open">开局按原宫，' +
+    text(comparison) +
+    "。日干己为主队，月干乙为客队。时干甲随值符，观众与主队同宫。<br><strong>半场战报 · 16:22</strong>　北京现代 0 比 1 山东鲁能。教材说主队开局占优，不能解读为主队先得分。</p>" +
+    '<p data-play="late" hidden>后段只将客队从空宫坤转至坎，主队仍取震。' +
+    text(contestPair(c, a.n, transfer.dest)) +
+    "。原文另论子卯相刑，记客队后来居上。<br><strong>全场战报 · 17:31</strong>　北京现代 1 比 3 山东鲁能。客队先入两球，主队随后追回一球。教材与战报的终场比分相符，比分没有发生逆转。</p></div>" +
+    "<small>W21 ¶1239–1261 与 W12 ¶840–863 为同一案例，仅供复盘。原述的刑与通用干刑标记有别，此处不套用个人伏吟转宫。</small></details>"
+  );
+}
+export function bindCalendarReview(r, root, text, show) {
+  const { data, c, positions } = r;
+  if (!data.studyYears && !data.meeting && !data.contest && !data.spectator)
+    return;
+  const box = document.createElement("section");
+  box.id = "calendarReview";
+  root.querySelector("article .lead").after(box);
+  const row = (n, label) => {
+    const cell = c.cells[n];
+    return (
+      '<button type="button" class="review-row" data-review="' +
+      n +
+      '" aria-controls="palaceInfo"><span>' +
+      text(label) +
+      "</span><span>" +
+      compass[n] +
+      " · " +
+      coloredSymbol(cell.door) +
+      " · " +
+      coloredSymbol(cell.star, true) +
+      " · " +
+      cell.god +
+      "</span></button>"
+    );
+  };
+  const clear = result => {
+    result.replaceChildren();
+    const old = root.querySelector("[data-palace].current");
+    if (old) {
+      old.classList.remove("current");
+      old.setAttribute("aria-current", "false");
+      root.querySelector("#palaceInfo").replaceChildren();
+    }
+  };
+  if (data.studyYears) {
+    const spans = studySpans(data.studyYears);
+    const child = positions[0];
+    const learner = data.target === "self" ? "考生" : "孩子";
+    const stamp = ms =>
+      new Date(Math.ceil(ms / 1000) * 1000 + 8 * 3600000)
+        .toISOString()
+        .slice(0, 19)
+        .replace("T", " ");
+    const label = v =>
+      v.year +
+      " " +
+      v.pillar +
+      (v.offset === 0 ? " · 当年" : v.offset === 1 ? " · 次年" : "");
+    const limits = (label, spot) =>
+      spot.marks.length
+        ? "<small>" +
+          text(label + spot.name + "宫见" + spot.marks.join("、") + "。") +
+          "</small>"
+        : "";
+    const interval = ({ n, start, end, rows }) => {
+      const view = studyYearContext(c, child, rows[0]);
+      const shared = rows.length > 1;
+      const name = shared
+        ? rows.map(v => v.pillar[1]).join("、") + "连续两年同宫"
+        : "";
+      const match = n === child.n ? "与" + learner + "原宫相同" : "";
+      const head = [name, match, n === data.studyFu ? "年支与天辅同宫" : ""]
+        .filter(Boolean)
+        .join("，");
+      const range =
+        stamp(start) +
+        (end === null ? " 起，终点超出历法范围" : " 至 " + stamp(end));
+      return (
+        '<section class="study-span">' +
+        (head ? "<b>" + text(head) + "</b>" : "") +
+        rows.map(v => row(n, label(v))).join("") +
+        "<small>" +
+        range +
+        "</small>" +
+        (view.same ? "" : limits("年支所到的", view.annual)) +
+        "</section>"
+      );
+    };
+    // W09 女儿例与第十讲分列，只提示材料差异，不把异文写回四害。
+    const first = studyYearContext(c, child, data.studyYears[0]);
+    const hasVariant = child.stem === "乙" && spans.some(v => v.n === 6);
+    const variant =
+      '<details class="study-variant"><summary>乙与西北方的两种说法</summary><p>王氏原书第 5297 段在这例中按乙入乾墓解读。第十讲 10:36–11:30 取乙入坤墓。本盘沿用第十讲，年支到西北不据此判学生入墓。</p></details>';
+    box.innerHTML =
+      "<h3>学业 · 逐年对照</h3><p>" +
+      learner +
+      "取" +
+      text(child.stem) +
+      "，原宫在" +
+      compass[child.n] +
+      "。每年另看年支落在这张问事盘的哪一宫。点一行查看原盘。</p>" +
+      limits(learner + "原宫", first.student) +
+      "<small>刑、墓只指所标天干。宫内有四害时，不凭吉格判好。</small><p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
+      spans.map(interval).join("") +
+      (hasVariant ? variant : "") +
+      '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知日期和时间</option><option value="date">只知公历日期</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
+      '<label>北京时间<input id="studyTime" type="datetime-local" step="1" min="1901-01-01T00:00" max="2099-12-31T23:59:59"></label>' +
+      '<label hidden>公历日期<input id="studyDate" type="date" min="1901-01-01" max="2099-12-31"></label>' +
+      '<label hidden>立春年（1901–2099）<input id="studyYear" inputmode="numeric" placeholder="例如 2008"></label>' +
+      '<label hidden>干支年<select id="studyPillar"><option value="">请选择</option></select></label></div>' +
+      '<div id="studyResult" aria-live="polite"></div>' +
+      "<small>可核对转学、学习节奏和考试记录，不由年支推断录取日期或分数。W09 ¶1523、5240、5297–5300、5367、5382。</small>";
+    // W09 ¶5367 的四年回顾只使用已经走完的立春年。
+    function historyButton(v) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.year = String(v.year);
+      button.setAttribute("aria-controls", "studyResult palaceInfo");
+      button.textContent = "核对 " + v.year + " " + v.pillar;
+      button.onclick = () => {
+        if (!box.isConnected) return;
+        chooseYear(v.year);
+        result.querySelector(".review-row")?.click();
+      };
+      return button;
+    }
+    const past = data.studyYears.filter(r => r.offset < 0);
+    if (past.length >= 2) {
+      const groups = studySpans(past);
+      const history = document.createElement("details");
+      history.id = "studyHistory";
+      const summary = document.createElement("summary");
+      summary.textContent =
+        "回看 " +
+        past[0].year +
+        " 至 " +
+        past.at(-1).year +
+        " · " +
+        past.length +
+        " 年落入 " +
+        groups.length +
+        " 宫";
+      const lines = document.createElement("div");
+      lines.className = "history-lines";
+      const marks = [[child.n, learner]];
+      for (const group of groups) {
+        const { n, rows } = group;
+
+        marks.push([n, rows.map(v => v.pillar[1]).join("、")]);
+        const line = document.createElement("p");
+        line.textContent =
+          rows.map(v => v.year + " " + v.pillar).join("、") +
+          " · " +
+          studyPalaceLine(c, n) +
+          "。";
+        lines.append(line);
+        for (const v of rows) lines.append(historyButton(v));
+      }
+      const note = document.createElement("small");
+      note.textContent =
+        "按立春年对照历年学习记录。相邻两年同宫，宫内组合只看一次。年支落宫不能代替实际成绩。";
+      history.append(
+        summary,
+        reviewBoard(c, "历年年支与学生原宫", marks),
+        lines,
+        note
+      );
+      box.append(history);
+    }
+    const family = studyFamilyReview(r);
+    if (family) {
+      const check = document.createElement("details");
+      check.id = "studyFamily";
+      const summary = document.createElement("summary");
+      summary.textContent = "亲子与学业 · 上一立春年和当年";
+      const note = document.createElement("p");
+      note.textContent = family.text;
+      const groups = studySpans(family.recent);
+      check.append(
+        summary,
+        reviewBoard(c, "亲子原宫与近两年", [
+          [family.child, "孩子"],
+          [family.parent, "来问者"],
+          ...groups.map(g => [g.n, g.rows.map(v => v.pillar[1]).join("、")]),
+        ]),
+        note
+      );
+      for (const group of groups) {
+        const line = document.createElement("p");
+        line.textContent =
+          group.rows.map(v => v.year + " " + v.pillar).join("、") +
+          " · " +
+          studyPalaceLine(c, group.n);
+        check.append(line, ...group.rows.map(historyButton));
+      }
+      const source = document.createElement("p");
+      source.textContent =
+        "此处含问事当年，与上方回顾有重叠。年支同宫只看一次。王氏原例按未申酉戌回顾四年，另以戌亥看近两年。家长回述了学习分心的情况，未给出考试成绩或录取时间（W09 ¶5367–5383）。";
+      check.append(source);
+      box.append(check);
+    }
+    const mode = box.querySelector("#studyModePick"),
+      result = box.querySelector("#studyResult");
+    const teacher = data.classTeacher;
+    let teacherPick;
+    if (teacher) {
+      const label = document.createElement("label");
+      teacherPick = document.createElement("input");
+      teacherPick.type = "checkbox";
+      teacherPick.id = "studyTeacher";
+      label.append(
+        teacherPick,
+        "对照班主任 · 固定问时年干" + teacher.stem + "（W09 ¶5278）"
+      );
+      result.before(label);
+    }
+    const fields = {
+      time: box.querySelector("#studyTime"),
+      date: box.querySelector("#studyDate"),
+      year: box.querySelector("#studyYear"),
+      pillar: box.querySelector("#studyPillar"),
+    };
+    for (let i = 0; i < 60; i++) {
+      const { stem, branch } = ganzhiFromIndex(i);
+      fields.pillar.add(new Option(stem + branch, stem + branch));
+    }
+    const reset = () => {
+      clear(result);
+      for (const el of box.querySelectorAll(".study-span[data-selected]"))
+        el.removeAttribute("data-selected");
+      for (const el of box.querySelectorAll(".study-span [aria-pressed=true]"))
+        el.setAttribute("aria-pressed", "false");
+    };
+    function pickMode() {
+      for (const el of Object.values(fields)) {
+        el.value = "";
+        el.parentElement.hidden = el !== fields[mode.value];
+      }
+    }
+    const buttons = Array.from(box.querySelectorAll(".study-span .review-row"));
+    result.onclick = e => {
+      const current = e.target.closest(".review-row");
+      if (!current) return;
+      result.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      current.setAttribute("aria-current", "true");
+    };
+    function renderMatch(match, index, caption) {
+      const { pillar, n } = match;
+      const view = studyYearContext(c, child, match);
+      if (index >= 0) {
+        box.querySelectorAll(".study-span")[index].dataset.selected = "true";
+        const i = data.studyYears.findIndex(v => v.pillar === pillar);
+        if (i >= 0) buttons[i].setAttribute("aria-pressed", "true");
+      }
+      const section = document.createElement("div");
+      section.innerHTML =
+        row(n, pillar + "年 · 与" + learner + (view.same ? "同宫" : "分宫")) +
+        (caption ? "<small>" + text(caption) + "</small>" : "") +
+        limits(
+          view.same ? learner + "与年支同在" : learner + "原宫",
+          view.student
+        ) +
+        (view.same ? "" : limits("年支所到的", view.annual)) +
+        (view.variant && !hasVariant && !result.querySelector(".study-variant")
+          ? variant
+          : "");
+      section.append(
+        reviewBoard(c, "学业原局 · " + pillar + "年", [
+          [child.n, learner],
+          [n, "年支" + pillar[1]],
+          ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
+          ...(teacherPick?.checked
+            ? [[teacher.n, "班主任·年干" + teacher.stem]]
+            : []),
+        ])
+      );
+      const reading = document.createElement("p");
+      reading.className = "study-reading";
+      reading.textContent = studyReading(c, child, match, data.studyFu);
+      section.append(reading);
+      if (teacherPick?.checked) {
+        const note = document.createElement("p");
+        note.className = "teacher-reading";
+        note.textContent =
+          teacher.text +
+          (n === teacher.n ? "所查年支与问时年干同宫，不重复计算。" : "");
+        section.append(note);
+      }
+      result.append(section);
+    }
+    function render(field) {
+      reset();
+      const value = field.value.trim();
+      if (!value) return;
+      const at = ms =>
+        spans.findIndex(v => ms >= v.start && (v.end === null || ms < v.end));
+      const outside = i =>
+        i < 0 ? "记录在上表时段之外，仅核对年支落宫。" : "";
+      try {
+        if (field === fields.date) {
+          const parts = checkStudyDate(c, value);
+          if (parts.length === 2) {
+            const hint = document.createElement("p");
+            hint.textContent =
+              "当日交立春。时刻未定，分别核对交节前后，不能只取其中一年。";
+            result.append(hint);
+          }
+          for (const part of parts) {
+            const i = at(part.start);
+            renderMatch(
+              part,
+              i,
+              stamp(part.start) +
+                " 至 " +
+                stamp(part.endExclusive) +
+                "。" +
+                outside(i)
+            );
+          }
+        } else if (field === fields.time) {
+          const i = at(Date.parse(value + "+08:00"));
+          renderMatch(checkStudyTime(c, value), i, outside(i));
+        } else if (field === fields.year) {
+          if (!/^\d{4}$/.test(value)) throw Error("请填写四位立春年份");
+          const match = checkStudyYear(c, { lichunYear: Number(value) });
+          const i = at(match.start);
+          renderMatch(
+            match,
+            i,
+            stamp(match.start) +
+              (match.end === null
+                ? " 起，终点超出历法范围"
+                : " 至 " + stamp(match.end)) +
+              "。" +
+              outside(i)
+          );
+        } else {
+          renderMatch(
+            checkStudyYear(c, { pillar: value }),
+            -1,
+            "同一干支每六十年重复一次，仅核对年支落宫，不指定年份。"
+          );
+        }
+      } catch (e) {
+        reset();
+        result.textContent = e.message;
+      }
+    }
+    function chooseYear(year) {
+      if (!box.isConnected) return;
+      mode.value = "year";
+      pickMode();
+      fields.year.value = String(year);
+      render(fields.year);
+    }
+    buttons.forEach((button, i) => {
+      button.setAttribute("aria-controls", "studyResult palaceInfo");
+      button.setAttribute("aria-pressed", "false");
+      button.onclick = () => chooseYear(data.studyYears[i].year);
+    });
+    const change = studyTransition(c, child);
+    if (change) {
+      const { span, next, before, after } = change;
+      const review = document.createElement("details");
+      review.id = "studyTransition";
+      const line = (tag, str) => {
+        const el = document.createElement(tag);
+        el.textContent = str;
+        review.append(el);
+        return el;
+      };
+      line("summary", "学习节奏 · 从问时看下一次年支换宫");
+      const marks = [
+        [child.n, learner],
+        [before.annual.n, span.map(v => v.pillar[1]).join("、")],
+      ];
+      if (next) marks.push([next.n, next.pillar[1]]);
+      review.append(reviewBoard(c, "学生原宫与年支落点", marks));
+      if (before.student.marks.length && !before.same && !after?.same)
+        line(
+          "p",
+          learner +
+            "原宫在" +
+            before.student.name +
+            "，见" +
+            before.student.marks.join("、") +
+            "，不以吉论。"
+        );
+      const describe = (years, context) => {
+        const { annual, same } = context;
+        const cell = c.cells[annual.n];
+        const parts = [
+          years.map(v => v.year + " " + v.pillar).join("、"),
+          cell.name + "宫",
+          cell.god + "、天" + cell.star + "、" + cell.door + "门",
+        ];
+        if (same) parts.push("与学生同宫");
+        else if (annual.n + child.n === 10) parts.push("在学生对宫");
+        if (annual.marks.length)
+          parts.push(annual.marks.join("、") + "，不以吉论");
+        line("p", parts.join(" · "));
+      };
+      describe(span, before);
+      if (span.length > 1)
+        line("small", "连续两个立春年落在同一宫，宫内组合只看一次。");
+      if (next) {
+        line(
+          "p",
+          "北京时间 " +
+            stamp(next.start) +
+            " 起，年支改入" +
+            after.annual.name +
+            "宫。"
+        );
+        describe([next], after);
+        const pick = line(
+          "button",
+          "查看 " + next.year + " " + next.pillar + " 年原盘"
+        );
+        pick.type = "button";
+        pick.setAttribute("aria-controls", "studyResult palaceInfo");
+        pick.onclick = () => {
+          if (!box.isConnected) return;
+          chooseYear(next.year);
+          result.querySelector(".review-row")?.click();
+        };
+      } else line("p", "下一次换宫超出历法范围。");
+      line(
+        "small",
+        "这是年支位置的变化，可对照学习记录，不能据此确定转学或录取时间。"
+      );
+      if (child.stem === "乙" && before.annual.n === 6 && next?.n === 1)
+        line(
+          "small",
+          "原例对照 · W09 ¶5297–5300 记戌亥同乾，亥年之后子入坎，原断 2008 年趋稳。第 5318 段是三个月后的回访，当时仍在办理转学，不能据此验证全年。原例年份不代入本盘。"
+        );
+      box.append(review);
+    }
+    if (data.studyMode === "exam" && ["son", "daughter"].includes(data.target))
+      box.append(schoolReview(c, child));
+    box.oninput = event => {
+      if (event.target === mode) {
+        reset();
+        pickMode();
+        return;
+      }
+      if (event.target === teacherPick) render(fields[mode.value]);
+      else if (event.target === fields[mode.value]) render(event.target);
+    };
+  } else if (data.meeting) {
+    box.innerHTML =
+      '<h3>会议 · 日期与实方</h3><p>已知会议日期和实际方向时，可核对日支是否填实该方。座位不代入。</p><div class="when-pick"><label>会议日期<input type="date" min="1901-01-01" max="2099-12-31" id="meetingDate"></label><label>北京时间（选填）<input type="time" id="meetingClock"></label><label>实际方位<select id="meetingDirection"><option value="">请选择</option>' +
+      ring
+        .map(n => '<option value="' + n + '">' + compass[n] + "</option>")
+        .join("") +
+      '</select></label></div><div id="meetingResult" aria-live="polite"></div><small>未填时间按当日中午核对。22:55 起交次日。仅核对日支，不作吉日推荐。W09 ¶5510。</small>';
+    bindMeetingCase(box, text);
+    bindSeatCases(box);
+    const date = box.querySelector("#meetingDate"),
+      clock = box.querySelector("#meetingClock"),
+      direction = box.querySelector("#meetingDirection"),
+      result = box.querySelector("#meetingResult");
+    box.oninput = () => {
+      clear(result);
+      if (!date.value || !direction.value) return;
+      try {
+        if (clock.validity.badInput) throw Error("请填完整的会议时间");
+        const {
+          first: v,
+          last,
+          matches,
+        } = meetingCycle(
+          c,
+          date.value,
+          Number(direction.value),
+          clock.value || undefined
+        );
+        result.innerHTML = row(
+          v.n,
+          (clock.value >= "22:55" ? "已换次日日柱 · " : "") +
+            v.pillar +
+            "日 · " +
+            (v.match ? "填实" : "未填实") +
+            compass[v.target]
+        );
+        const place = c.cells[v.target];
+        const marks = palaceLabels(v.target, place, c.chief);
+        if (marks.length) {
+          const limit = document.createElement("small");
+          limit.textContent =
+            "填实只表示日支落在实方。" +
+            place.name +
+            "宫" +
+            marks.join("、") +
+            "，不以吉论。";
+          result.append(limit);
+        }
+        const cycle = document.createElement("details");
+        cycle.id = "meetingCycle";
+        const summary = document.createElement("summary");
+        summary.textContent =
+          compass[v.target] + "填实日 · " + date.value + " 至 " + last;
+        const note = document.createElement("p");
+        note.textContent =
+          "从所填日期起查最多十二天，每天按北京时间 " +
+          (clock.value || "12:00") +
+          (clock.value >= "22:55" ? " 取次日日柱。" : " 取当日日柱。") +
+          "下列日界含起点、不含终点，仅对照原盘方位。";
+        cycle.append(summary, note);
+        if (!matches.length) cycle.append("已到历法上限，范围内没有填实日。");
+        for (const m of matches)
+          cycle.insertAdjacentHTML(
+            "beforeend",
+            row(v.target, m.date + " · " + m.pillar + "日") +
+              "<small>" +
+              dayLabel(m.date, clock.value) +
+              "</small>"
+          );
+        result.append(
+          reviewBoard(c, "会议 · 当前问事盘", [
+            [v.target, "实方"],
+            [v.n, "日支" + v.pillar[1]],
+          ]),
+          cycle
+        );
+      } catch (e) {
+        result.textContent = e.message;
+      }
+    };
+  } else if (data.spectator) {
+    box.innerHTML =
+      "<h3>球迷提问原案</h3><p>只回看原案的开局和后段，不套用到当前问事盘。</p>" +
+      sportCase(text);
+  } else {
+    const { a, b, crowd, comparison, solo } = data.contest;
+    box.innerHTML =
+      "<h3>竞赛 · 原宫对照</h3>" +
+      (solo
+        ? '<div class="when-pick"><label>哪一方离赛场较近？<select id="contestNear"><option value="unknown">场地或距离未核实</option><option value="first">第一方较近</option><option value="second">第二方较近</option><option value="equal">双方等距</option></select></label></div>'
+        : "") +
+      '<div id="contestRound" aria-live="polite"></div><small>W09 ¶5468。点一行回看问事原盘。不能据此判定胜负或转折时间。</small>' +
+      sportCase(text);
+    const result = box.querySelector("#contestRound");
+    const select = box.querySelector("#contestNear");
+    const update = () => {
+      const labels = contestLabels(data.contest, select?.value);
+      const audience = row(crowd.n, crowd.label + " · 时" + crowd.stem);
+      if (!labels) {
+        result.innerHTML =
+          "<p>距离不明或相等，暂不分主客。近场一方取日干，远场一方取月干。</p>" +
+          audience;
+        result.append(
+          reviewBoard(c, "竞赛 · 当前问事盘", [[crowd.n, crowd.label]])
+        );
+        return;
+      }
+      const shared = [a, b].filter(x => x.n === crowd.n);
+      const note =
+        shared.length === 2
+          ? "赛场与双方同宫，仍保留三个角色。"
+          : shared.length
+            ? "赛场与" + (shared[0] === a ? "日" : "月") + "干同宫。"
+            : "赛场另看。";
+      result.innerHTML =
+        row(a.n, labels[0] + " · 日" + a.stem) +
+        row(b.n, labels[1] + " · 月" + b.stem) +
+        audience +
+        "<p>" +
+        text(comparison) +
+        "。" +
+        note +
+        "</p>" +
+        (data.contest.limits.length
+          ? "<small>" +
+            text(data.contest.limits.join("，")) +
+            "。原宫受限，不计助力。</small>"
+          : "");
+      result.append(
+        reviewBoard(c, "竞赛 · 当前问事盘", [
+          [a.n, labels[0]],
+          [b.n, labels[1]],
+          [crowd.n, crowd.label],
+        ])
+      );
+    };
+    if (select)
+      select.oninput = () => {
+        clear(result);
+        update();
+      };
+    update();
+  }
+  if (data.contest || data.spectator) {
+    box.insertAdjacentHTML(
+      "beforeend",
+      '<div id="contestClock"><h3>当前问事 · 赛程核对</h3><p>问时 ' +
+        text(c.time.replace("T", " ")) +
+        '（北京时间）。请填实际赛程，勿填预告或报道时间。</p><div class="when-pick"><label>实际开赛<input type="datetime-local" id="contestStart"></label><label>实际终场（选填）<input type="datetime-local" id="contestEnd"></label></div><p id="contestPhase" aria-live="polite"></p></div>'
+    );
+    const start = box.querySelector("#contestStart");
+    const end = box.querySelector("#contestEnd");
+    const phase = box.querySelector("#contestPhase");
+    start.oninput = end.oninput = () => {
+      try {
+        if (end.validity.badInput || start.validity.badInput)
+          throw Error("请填写完整的北京时间");
+        phase.textContent = start.value
+          ? contestStage(c, start.value, end.value)
+          : "请先核实开赛时间。";
+      } catch (error) {
+        phase.textContent = error.message;
+      }
+    };
+    const replay = box.querySelector("#sportCase");
+    if (replay) {
+      const stage = late => {
+        const guest = replay.querySelector("[data-guest]");
+        guest.textContent = late
+          ? "客队转入 · " + guest.dataset.end
+          : "客队 · " + guest.dataset.start;
+        for (const btn of replay.querySelectorAll("[data-stage]"))
+          btn.setAttribute(
+            "aria-pressed",
+            String((btn.dataset.stage === "late") === late)
+          );
+        for (const note of replay.querySelectorAll("[data-play]"))
+          note.hidden = (note.dataset.play === "late") !== late;
+        for (const cell of replay.querySelectorAll("[data-n]")) {
+          const n = Number(cell.dataset.n);
+          cell.toggleAttribute("data-playing", n === 3 || n === (late ? 1 : 2));
+          if (n === 1)
+            cell.querySelector(".qf-note").textContent = late ? "客转入" : "";
+          if (n === 2)
+            cell.querySelector(".qf-note").textContent = late
+              ? "客原宫"
+              : "客队";
+        }
+      };
+      replay.onclick = e => {
+        const button = e.target.closest("[data-stage]");
+        if (button) stage(button.dataset.stage === "late");
+      };
+      stage(false);
+    }
+  }
+  box.onclick = e => {
+    const item = e.target.closest("[data-review]");
+    if (item && box.isConnected) show(Number(item.dataset.review));
+  };
+}
