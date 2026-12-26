@@ -207,6 +207,11 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .guide-times tbody tr:nth-child(even){background:#f8f4eb}
 .guide-times span{display:inline-block;margin-right:1.5em;white-space:nowrap}
 @media(max-width:500px){.guide-times{font-size:15px}.guide-times th,.guide-times td{padding:.6em .2em}.guide-times span{margin-right:0}.guide-times tbody th{width:50%}}
+.layout-audit{padding:10px 0;min-width:0;overflow-wrap:anywhere}
+.audit-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.audit-filters label,.audit-filters select{min-width:0;max-width:100%}.audit-filters>select{flex:1 1 200px;width:100px}
+.audit-notes{margin-top:8px;border-top:1px solid #bda475;color:#163b54}
+#print-scroll .audit-notes{font-size:11pt}#print-scroll .audit-notes p{margin:1mm 0}
 #layoutMonthResult details{padding:8px 0;overflow-wrap:anywhere}
 #layoutMonthResult>div{border-bottom:1px solid #cbb895;margin:10px 0}
 .layout-sheet{color:#15374b;background:#fcfaf4;padding:6px;line-height:1.45}
@@ -233,6 +238,18 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  #print-scroll .layout-compare{grid-template-columns:1fr 1fr;gap:9mm}
  #print-scroll .layout-compare>div:only-child{grid-column:1/-1}
  #print-scroll .layout-compare .elec-board[data-face]{width:121mm;font-size:13pt;margin:3mm auto}
+ #print-scroll .audit-sheet .layout-compare[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr));gap:5mm}
+ #print-scroll .audit-sheet .layout-compare .elec-board[data-face]{width:102mm;font-size:11pt;margin:2mm auto}
+ #print-scroll .audit-sheet .layout-compare[data-count="3"] .elec-board[data-face]{width:85mm;font-size:9.6pt}
+ #print-scroll .audit-sheet .layout-compare p{font-size:10.5pt}
+ #print-scroll .audit-index table{width:100%;border-collapse:collapse;font-size:11pt;line-height:1.25}
+ #print-scroll .audit-index :is(td,th){padding:1.3mm 2mm;text-align:left;border-bottom:1px solid #d3c8ad}
+ #print-scroll .audit-index th{background:#183b53;color:white}
+ #print-scroll .audit-index td:nth-child(-n+3){white-space:nowrap}
+ #print-scroll .audit-index tr:nth-child(odd){background:#f0ede4}
+ #print-scroll .audit-dense .layout-compare:not([data-count="3"]) .elec-board[data-face]{width:91mm;font-size:10pt}
+ #print-scroll .audit-dense .layout-compare p{font-size:10pt;line-height:1.2}
+ #print-scroll .audit-dense .audit-notes{font-size:10pt;line-height:1.25}
  #print-scroll .layout-sheet>strong{display:block;font-size:17pt;letter-spacing:.04em;border-bottom:1px solid #bda475;padding-bottom:2mm}
  #print-scroll .layout-sheet>p{margin:2mm 0 4mm;color:#79552f}
  #print-scroll .layout-compare p{font-size:11pt;margin:1mm 0}
@@ -329,7 +346,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <h3>自选布局 · 整月六格复核</h3>
 <p>沿用上方可摆放方位。每天从零时核到亥时结束，交节分段。原位与顺转分列，四害待解只供对照。勾选要打印的盘，到场再核。</p>
 <div class="wrap"><label>月份 <input id="layoutMonth" type="month" min="1901-01" max="2099-12"></label><button id="layoutMonthRun" type="button">筛选整月布局</button></div>
-<div id="layoutMonthStatus" role="status"></div><div id="layoutMonthResult"></div>
+<div id="layoutMonthStatus" role="status"></div><div id="layoutAudit"></div><div id="layoutMonthResult"></div>
 <label>范围 <select id="planSpan"><option value="1">只看所填时间</option><option value="12">连续十二个时辰</option><option value="36">连续三十六个时辰</option></select></label>
 <h3>日时两宫 · 逐时试排九局</h3>
 <p>两个筛选共用上方范围。按北京时间每隔两小时取样，每次独立定遁，比较原位与七个转向。日干为用神，日时同宫只看一宫，分宫须合看两宫。再核转后的四害、门向及生克。双宫都要落在勾选的方位，未勾选时查全部方位。</p>

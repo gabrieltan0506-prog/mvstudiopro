@@ -1,20 +1,28 @@
+import { auditTrial, wealth } from "./layoutAudit.mjs";
+import { showAudit } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { electionMonth } from "./election.mjs";
-import { manualChart } from "./chart.mjs";
+import { manualChart, chart } from "./chart.mjs";
 import { pairedTrials, clockwise, turnLabel } from "./shift.mjs";
 import { layoutHits } from "./favorableLayout.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { printSheets } from "./scrollExport.mjs";
 
 // 仅复用逐时日历边界。普通择吉的入选、审定或淘汰不参与自选局。
-export function* monthTrials(month, places) {
+export function* monthTrials(month, places, review) {
   for (const { date, periods } of electionMonth(month).rows) {
     const hits = [];
     for (const { start, endExclusive } of periods) {
       const time = date + "T" + start;
+      const original = review ? chart(time).ju : null;
       for (let ju = 1; ju <= 9; ju++) {
         const c = manualChart(time, ju),
           trials = pairedTrials(c, places);
+        if (review)
+          for (const t of trials) {
+            const h = auditTrial(c, t, places, original);
+            if (h) review({ ...h, endExclusive });
+          }
         for (const hit of layoutHits([{ c, trials }]).sort(
           (a, b) => clockwise(a.delta) - clockwise(b.delta)
         )) {
@@ -98,7 +106,11 @@ function sheet(entry, places, actual) {
   title.textContent = caption(entry);
   const meta = document.createElement("p");
   meta.textContent =
-    c.pillars.join("　") + "　／　" + hit.state + "　·　北京时间";
+    c.pillars.join("　") +
+    "　／　" +
+    hit.state +
+    "　·　北京时间　／　" +
+    wealth(trials.find(v => v.delta === entry.delta).board).text;
   article.append(title, meta);
   const pair = document.createElement("div");
   pair.className = "layout-compare";
@@ -142,6 +154,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
   function reset() {
     ++serial;
     result.replaceChildren();
+    $("#layoutAudit").replaceChildren();
     status.textContent = "";
     run.disabled = false;
   }
@@ -158,18 +171,20 @@ export function bindLayoutMonth($, active, chosen, pick) {
       chosen().join() === places.join();
     run.disabled = true;
     try {
-      const entries = [];
+      const entries = [],
+        all = [];
       let count = 0;
       status.textContent = "正在核对时段…";
       await new Promise(resolve => setTimeout(resolve, 0));
       if (!valid()) return;
-      for (const day of monthTrials(value, places)) {
+      for (const day of monthTrials(value, places, h => all.push(h))) {
         count += day.count;
         entries.push(...day.hits);
         status.textContent = "已核至 " + day.date;
         await new Promise(resolve => setTimeout(resolve, 0));
         if (!valid()) return;
       }
+      showAudit($("#layoutAudit"), all, places);
       const ready = entries.filter(e => e.state === "无四害待审");
       status.textContent =
         "已核 " +

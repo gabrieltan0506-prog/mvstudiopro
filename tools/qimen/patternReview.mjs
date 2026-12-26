@@ -8,7 +8,7 @@ import { boardExclusions } from "./election.mjs";
 import { combinationBlocks, wonderControl } from "./combinations.mjs";
 
 const refs = new Map(additional);
-const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
+import { wonderPair } from "./patternConditions.mjs";
 const timeTombs = { 丙戌: 6, 壬辰: 4, 癸未: 2, 戊戌: 6, 己丑: 8, 丁丑: 8 };
 export const gengNames = Object.freeze([
   "岁格（年格）",
@@ -47,7 +47,7 @@ export function patternReview(c, n) {
   const board = (name, why, extra) => hit("全盘", name, why, extra);
   const variant = (name, why, extra) => hit("异文待核", name, why, extra);
   const main = "主干" + top + "加" + bottom;
-  if (wonderPairs.has(pair)) {
+  if (wonderPair(pair)) {
     if (c.gate === n)
       here(
         "三奇得使",

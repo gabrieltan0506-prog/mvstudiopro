@@ -1,3 +1,5 @@
+import { auditTrial } from "./layoutAudit.mjs";
+import { showAudit } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { bindLayoutMonth } from "./layoutMonth.mjs";
 import {
@@ -477,6 +479,14 @@ function showPairs(panel, time, places, origin) {
       " 个通过双宫复核。格局与用途另审，景门须结合事项。"
   );
   addHits(overview, layoutHits(rows), h => openTrial(panel, h.ju, h.delta));
+  const audit = add(overview, "div", "");
+  showAudit(
+    audit,
+    rows.flatMap(({ c, trials }) =>
+      trials.map(t => auditTrial(c, t, places, automatic.ju)).filter(Boolean)
+    ),
+    places
+  );
   addBreakdown(overview, rows, panel, add);
   const juButtons = tabs(
     rows,

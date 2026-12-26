@@ -39,14 +39,40 @@ export function patternConditions(c, n) {
     sky = cell.sky[0],
     ground = cell.ground[0],
     pair = sky + ground;
-  const good = "休生开".includes(door),
-    wonder = "乙丙丁".includes(sky);
+  const wonder = "乙丙丁".includes(sky);
   const out = [];
   const hit = (name, test, ref = refs.get(name)) => {
     if (test) out.push({ name, ref });
   };
   const example = investmentCondition(c, n);
   if (example) out.push(example);
+  out.push(...localCombinations(cell, n));
+  const other = "丁己癸".includes(sky);
+  hit("天假", door === "景" && wonder && god === "九天");
+  hit("地假", door === "杜" && other && ["九地", "太阴", "六合"].includes(god));
+  hit("人假", door === "惊" && sky === "壬" && god === "九天");
+  hit("神假", door === "伤" && other && god === "九地");
+  hit("鬼假", door === "死" && other && god === "九地");
+  hit("欢仪", wonder && n === c.chief);
+  hit("奇合", ["乙庚", "丙辛", "丁壬"].includes(pair));
+  hit("仪合", pair === "戊癸");
+  hit("门宫和", generates(doorPhase[door], phase));
+  hit("门宫义", generates(phase, doorPhase[door]));
+  return out;
+}
+
+// 共用宫内组合，问事和自选布局分别决定用途。转宫后必须传入新方位。
+export function localCombinations(cell, n) {
+  const { door, god } = cell,
+    sky = cell.sky[0],
+    ground = cell.ground[0],
+    pair = sky + ground;
+  const good = "休生开".includes(door),
+    wonder = "乙丙丁".includes(sky);
+  const out = [];
+  const hit = (name, test, ref = refs.get(name)) => {
+    if (test) out.push({ name, ref });
+  };
   hit("天遁", pair === "丙丁" && door === "生");
   hit("地遁", pair === "乙己" && door === "开");
   hit("人遁", sky === "丁" && door === "休" && god === "太阴");
@@ -73,16 +99,8 @@ export function patternConditions(c, n) {
     hit("三奇之灵（吉道清灵）", ["太阴", "六合", "九地", "九天"].includes(god));
     hit("奇游禄位", fortuneSeat(sky, n));
   }
-  const other = "丁己癸".includes(sky);
-  hit("天假", door === "景" && wonder && god === "九天");
-  hit("地假", door === "杜" && other && ["九地", "太阴", "六合"].includes(god));
-  hit("人假", door === "惊" && sky === "壬" && god === "九天");
-  hit("神假", door === "伤" && other && god === "九地");
-  hit("鬼假", door === "死" && other && god === "九地");
-  hit("欢仪", wonder && n === c.chief);
-  hit("奇合", ["乙庚", "丙辛", "丁壬"].includes(pair));
-  hit("仪合", pair === "戊癸");
-  hit("门宫和", generates(doorPhase[door], phase));
-  hit("门宫义", generates(phase, doorPhase[door]));
   return out;
 }
+
+const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
+export const wonderPair = pair => wonderPairs.has(pair);
