@@ -211,6 +211,8 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
         A.equal(r.roles.focus.present, r.positions[0].present);
         A(!/undefined|NaN|\[object Object\]/.test(JSON.stringify(r)));
         A(r.title && r.detail && r.action && r.ref);
+        A.match(r.ref, /^W09 ¶\d/);
+        if (target === "spouse") A.match(r.ref, /问事取法 W09 ¶\d/);
         if (method !== "yinpan")
           A.match(r.warnings.join(""), /原书盘例仅供阴盘核对/);
         tested.add([method, key, present, target].join("/"));

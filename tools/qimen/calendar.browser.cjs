@@ -86,6 +86,15 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "son");
       await p.select("#anchor", "female");
       await p.select("#targetHere", "away");
+      await set("#time", "2027-02-05T17:33");
+      A.match(
+        await text("article .lead"),
+        /数学取壬，原在离九宫。学生原在震三宫，转宫后两者同参震三宫/
+      );
+      A.match(await text("article"), /取法依据\s+W09 ¶5218.*W18/);
+      await p.select("#targetHere", "here");
+      A.doesNotMatch(await text("article .lead"), /两者同参/);
+      await p.select("#targetHere", "away");
       await p.select("#anchor", "male");
       await set("#time", "2006-05-14T14:00");
       await p.select("#studyMode", "exam");

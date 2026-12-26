@@ -98,3 +98,21 @@ for (const method of ["yinpan", "zhirun", "chaibu"])
 for (const state of ["政治1", "政治2", "阴1", "阳1", "阴2", "阳2"])
   A.ok(states.has(state), state);
 console.log(count, "组学科、面遥测、代问、三法、同宫及分宫通过", states);
+
+// 原宫不同，空亡转后同看。更换孩子在场条件后仍保留两处原宫。
+for (const targetPresent of [false, true]) {
+  const r = consult("2027-02-05T17:33", "study", {
+    present: true,
+    target: "son",
+    clientSex: "female",
+    targetPresent,
+    subject: "数学",
+    studyMode: "exam",
+  });
+  const [child, course] = r.positions;
+  A.deepEqual([child.n, course.n], [3, 9]);
+  A.match(r.detail, /数学取壬，原在离九宫/);
+  A.equal(r.detail.includes("转宫后两者同参震三宫"), !targetPresent);
+  A.match(r.ref, /^W09 ¶5218.*W18.*W24/);
+  A.doesNotMatch(r.detail, /有基础|与学生同落/);
+}

@@ -559,7 +559,6 @@ function ask() {
     messages(warnings) +
     cards +
     '<div class="row"><small>取法依据　' +
-    (/W[0-9]/.test(ref) ? "" : "W09 ¶") +
     text(ref) +
     "</small></div></section>" +
     (r.data.timing

@@ -407,7 +407,7 @@ export function consult(
   let title,
     action,
     detail,
-    ref = topics[key][2];
+    ref = "W09 ¶" + topics[key][2];
   if (key === "job" || key === "rank") {
     const platform = conflict ? null : point("岗位与平台（时干）", hour);
     const targets = [["self", me]];
@@ -849,11 +849,19 @@ export function consult(
         subject +
         "取" +
         course.stem +
-        "，" +
-        (course.dest === me.dest
-          ? "与学生同落" + course.cell.name + "宫"
-          : "参看" + course.cell.name + "宫") +
-        "。" +
+        "，原在" +
+        course.base.name +
+        "宫。" +
+        (course.n !== me.n && course.dest === me.dest
+          ? "学生原在" +
+            me.base.name +
+            "宫，转宫后两者同参" +
+            course.cell.name +
+            "宫。"
+          : (course.n === me.n ? "与学生原宫相同。" : "") +
+            (course.n !== course.dest
+              ? "学科转至" + course.cell.name + "宫参看。"
+              : "")) +
         (studyMode === "exam" ? strength + "。" : "")
       : task +
         tracks
