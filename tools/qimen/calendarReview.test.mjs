@@ -265,6 +265,15 @@ A.equal(contestLabels(sport.data.contest, "equal"), null);
 A.throws(() => contestLabels(sport.data.contest, "home"));
 A.equal(sport.data.contest.comparison, "震三宫木克坤二宫土");
 A.equal(contestPair(sport.c, 3, 1), "坎一宫水生震三宫木");
+const sampleTime = "2031-09-13T18:02";
+const restricted = consult(sampleTime, "sport", { present: true });
+A.deepEqual(restricted.data.contest.limits, ["乾六宫丙入墓", "艮八宫丁入墓"]);
+A.match(restricted.detail, /原宫受限/);
+A.match(consult(sampleTime, "sport", { present: false }).detail, /远程来问/);
+A.match(
+  consult(sampleTime, "sport", { ...mother, target: "daughter" }).detail,
+  /代问亲属/
+);
 const face = consult(time, "sport", { present: true });
 A.deepEqual(contestLabels(face.data.contest), ["来问一方", "对手"]);
 A.deepEqual(

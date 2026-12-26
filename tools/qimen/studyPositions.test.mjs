@@ -21,6 +21,25 @@ for (const t of ["10:55", "12:54"]) {
   A.equal(read("经济").positions[1].n, read("地理").positions[1].n);
   A.notEqual(read("经济").action, read("地理").action);
 }
+const lesson = (time, subject = "数学", studyMode = "subject") =>
+  consult(time, "study", { present: true, subject, studyMode });
+const math = lesson("2024-05-03T12:55");
+A.deepEqual(math.positions[1].marks, []);
+A.doesNotMatch(math.title, /有基础/);
+A.match(math.detail, /任务同干.*坤二宫甲入墓.*不据生克判为强项/);
+A.doesNotMatch(math.detail, /壬入墓/);
+A.match(lesson("2024-05-01T14:55").detail, /学科对照见.*空亡/);
+A.match(lesson("2024-05-02T04:55").detail, /学科对照见.*门迫/);
+const exam = lesson("2024-05-01T00:55", "数学", "exam");
+A.match(exam.detail, /有基础.*考试对照见.*空亡、门迫/);
+A.doesNotMatch(exam.detail, /学科对照见/);
+const horse = lesson("2024-05-07T04:55", "体育").data.studyTracks[0];
+A.deepEqual(horse.marks, []);
+A.match(horse.image, /巽四宫癸击刑/);
+A.doesNotMatch(horse.image, /马星击刑|熟悉的题型/);
+const politics = lesson("2024-05-05T02:55", "政治").data.studyTracks[0];
+A.deepEqual(politics.marks, []);
+A.match(politics.image, /离九宫辛击刑/);
 const states = new Set();
 let count = 0;
 for (const method of ["yinpan", "zhirun", "chaibu"])

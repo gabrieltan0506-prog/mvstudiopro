@@ -31,7 +31,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#patternBook,#patternItems,.pattern-item,.palace-names",
+          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -87,6 +87,40 @@ const { pathToFileURL } = require("node:url");
       await set("#patternQuery", "");
       await p.select("#patternBook select", "extra");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 50);
+      await set("#time", "2026-01-01T18:00");
+      for (const [term, label, expected] of [
+        [
+          "庚格",
+          "岁格、日格、时格",
+          /合称.*W22.*W12.*弟子整理.*W36.*他书.*W27/s,
+        ],
+        ["伏幹格", "日格", /别名.*W22.*W36/s],
+        ["背格", "", /条件未明.*不按悖格.*W27/s],
+        ["暗幹伏吟", "", /异文.*W21.*W09/s],
+      ]) {
+        await set("#patternQuery", term);
+        A.match(await text("#patternLocate"), expected);
+        const marks = await p.$$eval(
+          "#patternLocate [data-tone][data-slot]",
+          els =>
+            els.map(e => [
+              e.dataset.slot,
+              e.querySelector(".qf-note").textContent,
+            ])
+        );
+        A.deepEqual(marks, label ? [["3", label + " · 正东"]] : []);
+        await fit();
+      }
+      await set("#patternQuery", "庚格");
+      await set("#time", "2026-01-01T16:00");
+      A.match(await text("#patternLocate"), /原盘未见/);
+      A.equal(await p.$("#patternLocate figure"), null);
+      await set("#patternQuery", "暗干伏吟");
+      A.match(await text("#patternLocate"), /异文待核.*值符、值使同宫/s);
+      await set("#time", "2026-01-01T06:00");
+      await set("#patternQuery", "三奇入墓");
+      A.match(await text("#patternLocate"), /异文待核.*乾六.*乙在乾不入墓/s);
+      A.equal(await p.$('#patternLocate [data-tone][data-slot="6"]'), null);
       await set("#patternQuery", "五不遇時");
       A.match(await text("#patternItems"), /五不遇时/);
       await set("#patternQuery", "无此名称");

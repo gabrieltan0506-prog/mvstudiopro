@@ -1,6 +1,7 @@
 import A from "node:assert/strict";
 import { chart, manualChart } from "./chart.mjs";
-import { checkStudyYear } from "./studyYear.mjs";
+import { consult } from "./read.mjs";
+import { checkStudyYear, studyYearContext } from "./studyYear.mjs";
 import { studyYears, checkStudyTime } from "./calendarReview.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
@@ -93,6 +94,61 @@ for (const method of ["chaibu", "zhirun"])
   );
 const manual = manualChart(pan.time, 2);
 A.throws(() => checkStudyYear(manual, { pillar: "壬午" }), /原盘/);
+
+const daughter = time =>
+  consult(time, "study", {
+    present: true,
+    clientSex: "female",
+    target: "daughter",
+    targetPresent: false,
+    subject: "数学",
+  });
+const {
+  c,
+  positions: [girl],
+  data,
+} = daughter("2024-05-27T12:55");
+const compare = pillar =>
+  studyYearContext(c, girl, checkStudyYear(c, { pillar }));
+A.equal(
+  data.studyYears.some(v => v.n === 6),
+  false
+);
+A.equal(compare("庚戌").variant, true);
+A.equal(compare("辛亥").variant, true);
+A.deepEqual(compare("庚戌").annual.marks, []);
+A.deepEqual(compare("甲辰").student.marks, ["门迫", "乙入墓"]);
+A.deepEqual(compare("甲辰").annual.marks, ["空亡"]);
+const same = compare("丁未");
+A.equal(same.same, true);
+A.equal(same.student, same.annual);
+const {
+  c: away,
+  positions: [child],
+} = daughter("2024-05-06T14:55");
+A.deepEqual([child.n, child.dest], [2, 1]);
+const split = studyYearContext(
+  away,
+  child,
+  checkStudyYear(away, { lichunYear: 2024 })
+);
+A.equal(split.student.n, 2);
+A.deepEqual(split.student.marks, ["空亡", "甲入墓"]);
+A.deepEqual(split.annual.marks, ["壬击刑"]);
+A.throws(
+  () =>
+    studyYearContext(
+      away,
+      { ...child, n: child.dest },
+      { pillar: "甲辰", n: 4 }
+    ),
+  /原宫/
+);
+A.throws(() => studyYearContext(c, girl, { pillar: "甲辰", n: 2 }), /原宫/);
+A.throws(
+  () => studyYearContext(manual, girl, { pillar: "甲辰", n: 4 }),
+  /原盘/
+);
 A.equal(JSON.stringify(pan), original);
 console.log(
   "通过：W09年支落宫、W14表外年、立春年与公历日期分离、六十干支及60组无效组合、同柱跨轮、边界与排法隔离"

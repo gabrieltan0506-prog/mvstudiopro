@@ -3,6 +3,7 @@ import { chart, manualChart, ring } from "./chart.mjs";
 import { patternReview } from "./patternReview.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { additional } from "./patternBook.mjs";
+import { findNames, locatePattern } from "./patternView.mjs";
 import { electionEvidence } from "./election.mjs";
 
 const base = "2026-01-01T00:00";
@@ -76,7 +77,7 @@ A.deepEqual(
 );
 A.deepEqual(
   variants,
-  new Set(["三奇得使", "玉女守门", "暗干伏吟", "时干入墓"])
+  new Set(["三奇得使", "玉女守门", "暗干伏吟", "时干入墓", "三奇入墓"])
 );
 for (const [time, n, scope, expected] of [
   [base, 2, "本宫", /天寄己、地寄己.*丙加地盘值符/s],
@@ -97,5 +98,80 @@ for (const [time, n, scope, expected] of [
   );
 }
 console.log(
-  "4320 盘 34560 宫，46 项独立对照，四种异文、日格别名、两处杜门迫、择吉隔离通过"
+  "4320 盘 34560 宫，46 项独立对照，五种异文、日格别名、两处杜门迫、择吉隔离通过"
 );
+
+// 一宫实盘可同时是岁、日、时格，合称只标一次。不能把另一宫的庚或寄干算进来。
+const title = name => findNames(name, "extra")[0];
+const same = chart("2026-01-01T18:00");
+const markers = name => locatePattern(same, title(name)).marks;
+A.deepEqual(markers("庚格"), [[3, "岁格、日格、时格", 5]]);
+A.deepEqual(markers("伏干格"), [[3, "日格", 5]]);
+A.deepEqual(markers("背格"), []);
+A.deepEqual(markers("暗干伏吟"), []);
+const guest = chart("2026-01-01T16:00");
+A.equal(guest.cells[2].sky, "乙庚");
+A.deepEqual(locatePattern(guest, title("庚格")).marks, []);
+A.deepEqual(locatePattern(guest, title("暗干伏吟")).marks, []);
+A.equal(locatePattern(guest, title("暗干伏吟")).notes.length, 1);
+const dry = chart("2026-01-01T06:00");
+A.equal(dry.cells[6].sky, "乙");
+A.ok(!dry.marks(6, "乙").includes("入墓"));
+A.deepEqual(
+  patternReview(dry, 6)
+    .filter(x => x.name === "三奇入墓")
+    .map(x => x.scope),
+  ["异文待核"]
+);
+
+// 穷举四个干位可组成的双干排列，主、寄不得相同。只测试局部搭配，不把合成宫当作实盘。
+const stems = Array.from("乙丙丁戊己庚辛壬癸");
+const pairs = stems.flatMap(a => stems.filter(b => b !== a).map(b => a + b));
+const wonder = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
+const synthetic = chart("2026-01-01T08:00");
+synthetic.pillars = ["乙巳", "戊子", "辛未", "庚午"];
+synthetic.head = "戊";
+synthetic.chief = 6;
+let count = 0;
+for (const sky of pairs)
+  for (const ground of pairs)
+    for (const gate of [6, 8]) {
+      synthetic.gate = gate;
+      const cell = synthetic.cells[6];
+      cell.sky = sky;
+      cell.ground = ground;
+      const rows = patternReview(synthetic, 6);
+      const has = (name, scope = "本宫") =>
+        rows.some(x => x.scope === scope && x.name === name);
+      const official = sky[0] + ground[0];
+      A.equal(has("三奇得使"), gate === 6 && wonder.has(official));
+      A.equal(has("玉女守门"), gate === 6 && ground[0] === "丁");
+      A.equal(has("玉女守门", "异文待核"), gate === 6 && ground[1] === "丁");
+      A.equal(has("飞干格"), official === "辛庚");
+      for (const [i, name] of [
+        "岁格（年格）",
+        "月格",
+        "日格（原记日干）",
+        "时格",
+      ].entries())
+        A.equal(has(name), official === "庚" + "乙戊辛庚"[i]);
+      A.equal(has("三奇入墓"), sky.includes("丙") || ground.includes("丙"));
+      A.equal(has("三奇入墓", "异文待核"), sky.includes("乙"));
+      A.equal(
+        has("悖格"),
+        ground.includes("丙") ||
+          (sky.includes("丙") && /[乙戊辛庚]/.test(ground))
+      );
+      A.ok(
+        !rows.some(x => ["庚格", "背格（原字）", "伏干格"].includes(x.name))
+      );
+      const hits = patternConditions(synthetic, 6).map(x => x.name);
+      A.equal(
+        hits.includes("奇合"),
+        ["乙庚", "丙辛", "丁壬"].includes(official)
+      );
+      A.equal(hits.includes("仪合"), official === "戊癸");
+      count++;
+    }
+A.equal(count, 10368);
+console.log("10368 组合，主寄干与值使同异宫、庚格合称、乙乾异文和主寄悖格通过");

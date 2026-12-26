@@ -4,6 +4,7 @@ import { loanReview } from "./loanReview.mjs";
 import { studyPositions } from "./studyPositions.mjs";
 import {
   capitalAndSales,
+  businessBlocked,
   marketHint,
   productOf,
 } from "../../shared/bazi/yinBusiness.ts";
@@ -322,9 +323,11 @@ export function consult(
   );
   const rel = x => compare(me, x);
   // 生克只是宫间关系，不能越过双方原宫或转入宫的四害。应期仍取原宫。
-  function limits(x) {
+  function limits(x, originalOnly = false) {
     if (method !== "yinpan") return "";
-    const places = new Set([me.n, me.dest, x.n, x.dest]);
+    const places = new Set(
+      originalOnly ? [me.n, x.n] : [me.n, me.dest, x.n, x.dest]
+    );
     return [...places]
       .flatMap(n => {
         const cell = c.cells[n],
@@ -580,6 +583,9 @@ export function consult(
       "节奏相近，也要给彼此留余地",
       "先分清两人各自的期待",
     ]);
+    // W09 ¶2893–2912、3201。两人按原宫核对，平时付出与争执让步分别看。
+    const blocked = limits(other, true);
+    if (blocked) title = "先核对彼此答应的事有没有做到";
     const daily = byRel(r, [
       "伴侣较常付出",
       "当事人较常付出",
@@ -608,11 +614,10 @@ export function consult(
           "看伴侣，伴侣" +
           (partnerPresent ? "在场。" : "不在场。")) +
       tie +
-      "平时相处，" +
-      daily +
-      "。发生争执时，" +
-      quarrel +
-      "。";
+      (blocked
+        ? blocked +
+          "，不据两宫生克判断感情好坏。平时相处，先核对双方答应的事是否做到。发生争执时，另看谁愿意沟通、怎样处理分歧。"
+        : "平时相处，" + daily + "。发生争执时，" + quarrel + "。");
     if (data.clues)
       detail +=
         "原宫对照：" +
@@ -682,7 +687,9 @@ export function consult(
         const product = point("主营产品（食神）", productOf(own)),
           market = point("市场与客户（时干）", hour);
         const stock = byRel(relation(me.n, product.n), [
-          "核实畅销的品种能否及时补货",
+          businessBlocked(c, me, product)
+            ? "原宫有阻，先比对现货、订单和补货周期"
+            : "核实畅销的品种能否及时补货",
           "检查是否生产过多、资金压在存货里",
           "先核对生产安排与现有订单",
           "先查返工是否拖慢出货",
@@ -699,7 +706,7 @@ export function consult(
           "。利润看产品与市场" +
           hour +
           "，" +
-          marketHint(product, market) +
+          marketHint(product, market, c) +
           "。";
         if (!here) detail += "远程按月干代表企业，库存按这层对应作参照。";
       } else
@@ -770,13 +777,13 @@ export function consult(
           "在" +
           ours.base.name +
           "宫，" +
-          marketHint(ours, market) +
+          marketHint(ours, market, c) +
           "。对方" +
           theirs.stem +
           "在" +
           theirs.base.name +
           "宫，" +
-          marketHint(theirs, market) +
+          marketHint(theirs, market, c) +
           "。";
       if (relation(theirs.n, market.n) === "克我")
         warnings.push(
@@ -808,19 +815,22 @@ export function consult(
       : conflict
         ? "当事人与任务同干，不能用自己和自己比较来判断发挥。"
         : "时干" + hour + "另看考试任务。";
+    // W09 ¶5274 分看学生、学科与发挥。考年另看年支，不反推学科强弱。
+    const courseLimit = course && limits(course);
+    const examLimit = platform && limits(platform);
     const strength = course
       ? byRel(rel(course), [
-          "有基础，试着换一种题型",
+          courseLimit ? "先用变式题核对掌握程度" : "有基础，试着换一种题型",
           "投入较多，检查练习是否对症",
           "要靠主动练习突破",
           "先补最早出现的知识缺口",
-          "适合先稳住熟悉的题型",
+          courseLimit ? "用同类题核对掌握程度" : "适合先稳住熟悉的题型",
           "同宫不能证明已经掌握，先独立做一题",
         ])
       : "";
     const performance = platform
       ? byRel(rel(platform), [
-          "可利用现有条件做一次模拟",
+          examLimit ? "先做一次限时模拟" : "可利用现有条件做一次模拟",
           "准备耗时较多，先给每部分限定时间",
           "需要主动安排练习节奏",
           "先找出影响发挥的外在压力",
@@ -850,6 +860,8 @@ export function consult(
           .map(x => x.labels.join("、") + "在" + x.base.name + "宫")
           .join("，") +
         "。以学生原宫为准，逐宫对照。";
+    if (courseLimit)
+      detail += "学科对照见" + courseLimit + "，不据生克判为强项。";
     if (
       me.n === platform?.n ||
       (course ? [course] : tracks).some(
@@ -859,6 +871,8 @@ export function consult(
     )
       detail += "几个角色共用同一位置，只算一条线索。";
     if (studyMode === "exam") {
+      if (examLimit && examLimit !== courseLimit)
+        detail += "考试对照见" + examLimit + "，不据此判发挥顺利。";
       detail += "考试方面，" + performance + "。不能由此换算分数或录取概率。";
       action =
         "挑一套同难度卷限时完成，把失分分成不会、算错、没做完三类，再选占比最高的一类复练。";
@@ -891,7 +905,9 @@ export function consult(
     const direction = directions[me.n];
     title = "先分清房间里的相对位置与实际方位";
     detail = "按实际方位，" + me.base.name + "宫对应" + direction + "方。";
-    if (focusHere && seat !== "") {
+    // W09 ¶1977–1990。自占者是相对座位的参照，代问在场亲属仍可取其座位。
+    if (solo && !delegate) detail += "自占本人以自己为参照，不取相对座位。";
+    else if (focusHere && seat !== "") {
       const spot = locateAux(c, { kind: "seat", value: seat });
       data.seat = spot.n;
       const seatPoint = directionTiming(c, {
@@ -913,7 +929,7 @@ export function consult(
     if (!delegate && here && !solo) {
       const opponent = point("对手（月干）", month, false);
       detail =
-        "参赛一方当面来问，以日干" +
+        "若来问者是参赛一方，以日干" +
         day +
         "为己方，月干" +
         month +
@@ -922,13 +938,17 @@ export function consult(
         contestPair(c, me.n, opponent.n) +
         "。时干" +
         hour +
-        "看比赛环境。";
+        "看比赛环境。" +
+        (data.contest?.limits.length ? "参赛方原宫受限，不据生克判胜负。" : "");
     } else if (data.contest) {
       detail =
         "双方均未到场时，离赛场近的一方取日干，较远的一方取月干。距离不明或相同时先不分主客。";
     } else {
-      detail =
-        "双方均未到场、由预测师自问时，离赛场近的一方取日干，较远的一方取月干。当前条件不足以分主客，不推断胜负。";
+      detail = delegate
+        ? "代问亲属只核人物位置，不能把来问者和亲属直接当成比赛双方。"
+        : !here
+          ? "远程来问不套用参赛一方在场的取法，也不按自占分主客。"
+          : "双方均未到场、由预测师自问时，离赛场近的一方取日干，较远的一方取月干。当前条件不足以分主客，不推断胜负。";
     }
     action = "分别核实赛场、旅程和恢复时间，再比较近期同级别比赛表现。";
   }

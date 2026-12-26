@@ -1,3 +1,6 @@
+import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
+import { birthTiming } from "./birthTiming.mjs";
 import {
   capitalAndSales,
   birthBusiness,
@@ -164,3 +167,64 @@ for (const [t, restriction] of [
     if (restriction.startsWith("生门宫")) A.match(r.title, /先查订单/);
   }
 }
+
+// 同一市场生两家产品。艮八无阻，坤二门迫，面测与遥测只交换企业身份。
+for (const present of [true, false]) {
+  const r = consult("1994-03-02T04:27", "goods", {
+    present,
+    trade: "competition",
+  });
+  A.ok(
+    r.detail.includes(
+      (present ? "我方" : "对方") + "己在艮八宫，需求可能走在供货前面"
+    )
+  );
+  A.ok(
+    r.detail.includes(
+      (present ? "对方" : "我方") + "戊在坤二宫，原宫有阻，先核实订单和交付"
+    )
+  );
+}
+for (const time of ["1994-03-01T08:27", "1994-03-02T00:27"]) {
+  const r = consult(time, "money", { present: true });
+  A.match(r.detail, /库存看经营者.*原宫有阻，先比对现货/);
+  A.doesNotMatch(r.detail, /畅销/);
+}
+// 遥测月干取经营者。时干空亡兼击刑只限市场，不能连带改写库存。
+const remote = "1994-03-02T06:27";
+const report = consult(remote, "money", { present: false });
+A.match(report.detail, /经营者丙与产品戊，核实畅销.*市场癸，原宫有阻/);
+for (const method of ["zhirun", "chaibu"])
+  A.match(
+    consult(remote, "money", { present: false, method }).detail,
+    /市场癸，需求可能走在供货前面/
+  );
+const hosted = consult("1994-03-04T04:27", "money", { present: false });
+A.equal(hosted.c.cells[9].sky, "戊辛");
+A.match(hosted.detail, /产品戊.*市场丙，原宫有阻/);
+
+// 生时盘资金与产品分开。产品层有阻时，原本无阻的资金与生门文字不变。
+const owner = buildBaziChart({
+  year: 1994,
+  month: 3,
+  day: 2,
+  hour: 22,
+  minute: 27,
+  gender: "female",
+  trueSolarTime: false,
+  autoChinaDst: false,
+  timezoneOffsetMinutes: 480,
+});
+const { pan, years } = getBirthQimenYears(owner, { year: 2029 });
+const cash = birthTiming(owner, years[0], years[0].segments[0], pan).cash;
+A.equal(cash.limitation, "");
+A.equal(pan.cells[8].void, true);
+A.match(cash.goods, /食神己在乾六，时干辛在艮八，原宫有阻/);
+const note = birthBusiness({
+  ...pan,
+  hour: pan.locate("辛"),
+  cells: Object.values(pan.cells),
+});
+A.match(note, /周转看戊在巽四宫，交易看生门在巽四宫.*时干辛落艮八宫。原宫有阻/);
+A.doesNotMatch(note, /需求可能走在供货前面/);
+console.log("产品分宫、市场空刑、寄辛击刑、库存隔离与生时对照通过");

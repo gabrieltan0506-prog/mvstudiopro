@@ -1,3 +1,4 @@
+import { quarterlyRent } from "./quarterlyRent.mjs";
 import A from "node:assert/strict";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
@@ -288,3 +289,26 @@ A.deepEqual(months, saved);
 console.log(
   "财印牵制跨入、跨出和整月正项均不计方向相合，负项与未受制原值保留，五个节月实绩合计2相合3中性"
 );
+
+// 仅核固定缴租日所在的当令段。换段当天未填时分，保留两个结果。
+for (const [yr, flags] of [
+  [2050, [false, true]],
+  [2055, [true, false]],
+]) {
+  for (const [day, expected] of [
+    ["14", flags.slice(0, 1)],
+    ["15", flags],
+    ["16", flags.slice(1)],
+  ]) {
+    const start = yr + "-05-" + day;
+    const [period] = quarterlyRent(months, start);
+    A.equal(period.parts.length, 1);
+    A.deepEqual(
+      period.parts[0].phases.map(p => !!p.layers[0].constraint),
+      expected,
+      start
+    );
+  }
+}
+A.deepEqual(months, saved);
+console.log("缴租日期与当令段交集、同日保留两段及原实绩隔离通过");

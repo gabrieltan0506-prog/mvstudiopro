@@ -19,7 +19,15 @@ function matchingRows(rows, date) {
     parts.every(
       (r, j) => r.phases?.length && (!j || parts[j - 1].end === r.start)
     );
-  return complete ? parts : [];
+  if (!complete) return [];
+  // 缴租日可能在同一个节月的换运之前。仅截取实际相交的运段，不回写原月。
+  return parts
+    .map(row => {
+      if (row.phases.length === 1) return row;
+      const phases = row.phases.filter(p => p.from < after && p.to > first);
+      return { ...row, phases };
+    })
+    .filter(row => row.phases.length);
 }
 
 // 未填期限列四期。已填期限时最多展示五年，只多列到期后第一期，供续租时核对。

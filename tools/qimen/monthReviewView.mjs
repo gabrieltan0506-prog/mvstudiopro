@@ -400,13 +400,22 @@ export function bindMonthReview(
             "门" +
             (limits.length ? " · " + limits.join("、") + "，不以吉论" : "")
         );
-        put(
-          line,
-          "small",
-          "八字月层 · " +
-            monthComparison(r).monthly +
-            (constrainedMonth(r) ? "，运庚合印，不能推定有结余" : "")
-        );
+        for (const [index, phase] of r.phases.entries()) {
+          const period =
+            r.phases.length === 1
+              ? ""
+              : index
+                ? phase.from.slice(5) + " 起 · "
+                : "换段前 · ";
+          put(
+            line,
+            "small",
+            period +
+              "八字月层 · " +
+              monthComparison({ ...r, phases: [phase] }).monthly +
+              (phase.layers[0].constraint ? "，运庚合印，不能推定有结余" : "")
+          );
+        }
       }
     }
   }

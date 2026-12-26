@@ -74,6 +74,25 @@ for (const target of Object.keys(subjectName).filter(k => k !== "self"))
       A.equal(data.timing, undefined);
       A.equal(data.meeting, true);
     }
+// 自占者在相对坐标中心，不能用自己的前后左右定位自己。
+for (const method of ["yinpan", "zhirun", "chaibu"]) {
+  const solo = { relation: "solo", method, readerSex: "female" };
+  for (const seat of ["前", "右前", "右", "右后", "后", "左后", "左", "左前"]) {
+    const r = ask({ ...solo, seat });
+    A.equal(r.data.seat, undefined);
+    A.equal(r.data.timing, undefined);
+    A.match(r.detail, /自占本人.*参照/);
+    A.doesNotMatch(r.detail, /方看.*宫/);
+    A.equal(!!r.data.meeting, method === "yinpan");
+  }
+  for (const target of Object.keys(subjectName).filter(k => k !== "self")) {
+    for (const targetPresent of [true, false]) {
+      const r = ask({ ...solo, target, targetPresent });
+      A.equal(r.data.seat, targetPresent ? 9 : undefined);
+      A.equal(r.data.timing, undefined);
+    }
+  }
+}
 const direct = { present: true, seat: "前" };
 A.equal(directionTiming(manualChart(time, 3), direct), null);
 A.throws(

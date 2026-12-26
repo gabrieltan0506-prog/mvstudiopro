@@ -1,0 +1,127 @@
+const { launch } = require("puppeteer");
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+
+(async () => {
+  const browser = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await browser.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const setTime = t =>
+      p.$eval(
+        "#time",
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        t
+      );
+    const current = () => p.$eval(".grid .current", e => e.dataset.palace);
+    const text = s => p.$eval(s, e => e.textContent);
+    const jump = async (button, n, key) => {
+      A.ok(button);
+      const old = String(10 - Number(n));
+      await p.click('.grid [data-palace="' + old + '"]');
+      A.equal(await current(), old);
+      const before = await p.$eval("#time", e => e.value);
+      A.equal(await button.evaluate(e => e.dataset.return), n);
+      A.match(await button.evaluate(e => e.textContent), /回看.+原宫 · .+宫/);
+      if (key) {
+        await button.focus();
+        await p.keyboard.press(key);
+      } else await button.click();
+      A.equal(await current(), n);
+      A.equal(
+        await p.$eval(".grid .current", e => document.activeElement === e),
+        true
+      );
+      A.equal(await p.$eval("#time", e => e.value), before);
+    };
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 930 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      for (const [topic, time] of [
+        ["rank", "2000-02-29T22:54"],
+        ["love", "1986-12-31T22:55"],
+        ["money", "2005-08-03T15:34"],
+        ["goods", "2005-11-17T09:51"],
+        ["space", "1904-12-31T11:14"],
+        ["job", "2096-02-29T10:55"],
+      ]) {
+        await p.click("#" + topic);
+        await setTime(time);
+        if (topic === "goods") await p.select("#trade", "single");
+        if (topic === "money") await p.select("#moneyMode", "business");
+        if (topic === "space") await p.select("#seat", "右后");
+        const n = await p.$eval(
+          '#timingResult [data-tone="5"][data-slot]',
+          e => e.dataset.slot
+        );
+        const groups = await p.$$("#timingResult > .when-group");
+        A.equal(groups.length, topic === "goods" ? 3 : 2);
+        for (const [i, g] of groups.entries()) {
+          const button = await g.$("button.when-period");
+          A.ok(button);
+          const trigger = await button.evaluate(e => e.textContent);
+          A.match(trigger, [/填实/, /冲实|冲动/, /月 · .+日/][i]);
+          await jump(button, n, [null, "Enter", "Space"][i]);
+        }
+        A.deepEqual(
+          await p.$$eval("body,#timingResult,#timingResult .when-period", els =>
+            els
+              .filter(e => e.scrollWidth > e.clientWidth + 1)
+              .map(e => e.className)
+          ),
+          []
+        );
+      }
+      await p.click("#love");
+      await setTime("2005-11-18T09:10");
+      await p.select("#timingUnit", "year");
+      for (const id of ["0", "1"]) {
+        await p.select("#timingRole", id);
+        await jump(
+          await p.$('.love-years button[data-return="4"]'),
+          "4",
+          "Space"
+        );
+        await jump(
+          await p.$('.love-years button[data-return="9"]'),
+          "9",
+          "Enter"
+        );
+      }
+      await p.click("#rank");
+      await setTime("1901-01-18T09:35");
+      await p.select("#timingRole", "1");
+      A.equal(await current(), "9");
+      await p.select("#timingUnit", "year");
+      await p.select("#timingRole", "0");
+      A.match(await text("#timingResult"), /跨出/);
+      A.equal(await p.$("#timingResult button"), null);
+      A.equal(await current(), "7");
+      A.match(await text("#palaceInfo h3"), /兑七/);
+      await p.select("#timingUnit", "hour");
+      await jump(await p.$("#timingResult button"), "7", "Space");
+      A.deepEqual(errors, []);
+      console.log(width, "六题候选、两人原宫、跨界换人及键鼠复焦通过");
+    }
+  } finally {
+    await browser.close();
+  }
+})();

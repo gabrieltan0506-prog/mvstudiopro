@@ -9,7 +9,12 @@ const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "
 const guardHours = new Set(["庚午", "己卯", "戊子", "丁酉", "丙午", "乙卯"]);
 const visibleHours = [["甲子", "甲戌"], ["甲申"], ["甲午"], ["甲辰"], ["甲寅"]];
 const timeTombs = { 丙戌: 6, 壬辰: 4, 癸未: 2, 戊戌: 6, 己丑: 8, 丁丑: 8 };
-const gengNames = ["岁格（年格）", "月格", "日格（原记日干）", "时格"];
+export const gengNames = Object.freeze([
+  "岁格（年格）",
+  "月格",
+  "日格（原记日干）",
+  "时格",
+]);
 
 // 仅供点宫校读。单宫与全盘分开，异文不构成第二次命中。
 export function patternReview(c, n) {
@@ -112,6 +117,14 @@ export function patternReview(c, n) {
     if (marked.length)
       here(name, marked.join("、") + "在" + cell.name + "宫" + mark + "。");
   }
+  // 同一宫内可以既有丙入墓，又有乙的异文。后者不写入盘面四害。
+  if (n === 6 && sky.includes("乙"))
+    variant(
+      "三奇入墓",
+      (top === "乙" ? "天盘乙" : "天寄乙") +
+        "在乾六。W09、W22 列乙入乾墓，第十讲明确乙在乾不入墓，原盘从课堂。",
+      "、W-R10 13:40–13:58"
+    );
   if (hour[0] === top && timeTombs[hour] === n) {
     if (c.marks(n, top).includes("入墓"))
       here("时干入墓", hour + "时，天盘" + top + "在" + cell.name + "宫入墓。");

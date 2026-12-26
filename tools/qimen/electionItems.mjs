@@ -27,6 +27,12 @@ export function chosenDirections(period, topic) {
   }
   return [...seen.values()];
 }
+// 核对范围和入选用途共用名称。休门四用同取一方，不拆成四条独立判定。
+export function activityLabel({ name }) {
+  if (name === "预约拜见领导") return name + "、休闲、求贵人缘、求姻缘";
+  if (name === "经营中的资本与利润") return "核算" + name;
+  return name;
+}
 export function activities(period, item) {
   const matches = inTopic(period, item.topic).filter(v => v.n === item.n);
   // 逐盘确认的洽谈已涵盖自动核资，不能隐藏同方的其他不同事项。
@@ -35,13 +41,7 @@ export function activities(period, item) {
   );
   const names = matches
     .filter(v => !(reviewed && v.name === "核对投资项目与出资条件"))
-    .map(v =>
-      v.name === "预约拜见领导"
-        ? "预约拜见领导、休闲、求贵人缘、求姻缘"
-        : v.name === "经营中的资本与利润"
-          ? "核算经营中的资本与利润"
-          : v.name
-    );
+    .map(activityLabel);
   return [...new Set(names)].join("、");
 }
 

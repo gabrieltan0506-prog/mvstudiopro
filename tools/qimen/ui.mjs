@@ -7,7 +7,7 @@ import { birthTimingView } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { pairedStyle } from "./electionScroll.mjs";
-import { chosenDirections } from "./electionItems.mjs";
+import { activityLabel, chosenDirections } from "./electionItems.mjs";
 import { guideTimes, guideTable } from "./guideTimes.mjs";
 import {
   bindScrollExport,
@@ -164,7 +164,8 @@ function dictionary() {
 function auxiliary() {
   const kind = val("kind"),
     seat = kind === "seat";
-  $("#auxSeat").hidden = !seat;
+  const selfReading = val("relation") === "solo" && val("target") === "self";
+  $("#auxSeat").hidden = !seat || selfReading;
   $("#auxValueLabel").hidden = seat;
   $("#auxValueLabel span").textContent =
     kind === "year"
@@ -179,6 +180,10 @@ function auxiliary() {
   if (!live) return;
   const person = live.roles.focus;
   $("#auxWho").textContent = "辅助定位对象为" + person.label + "。";
+  if (seat && selfReading) {
+    r.textContent = "自占本人以自己为参照，不能用相对座位定位自己。";
+    return;
+  }
   if (seat && !person.present) {
     r.textContent =
       person.label + "不在场，不能用现场座位定位，请改用年命等线索。";
@@ -381,19 +386,28 @@ function timingPanel(points, c) {
     const p = job ? points[0] : points.find(v => v.id === val("timingRole"));
     const unit = job ? "month" : val("timingUnit");
     try {
+      if (p && live?.c === c) focusCell(p.n);
       const result = timingWindows(time.value, p, {
         unit,
         direction: val("timingDirection"),
         count: 2,
       });
       const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
-      const line = (name, branches, periods) =>
-        `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => `<div class="when-period"><strong>${text(z.pillar)}${z.current ? " · 当期" : ""}<small>${text(z.trigger)}</small></strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
+      const period = (z, target) => {
+        const title = z.month ? z.month + "月 · " + z.day + "日" : z.pillar;
+        const name = target.role.split("（")[0];
+        return `<button type="button" class="when-period" data-return="${target.n}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
+      };
+      // 两人对照可从任一角色打开。按年支冲到谁的原宫回查，不回到转入宫。
+      const contrast = z =>
+        points.find(v => v.opposite.split("、").includes(z.pillar[1]));
+      const line = (name, branches, periods, target = () => p) =>
+        `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => period(z, target(z))).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
       output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，两组各列最近两段，包含符合条件的当期。</p>
       <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
-      ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "两种情况各取最近两段", result.contrast) + "</div>" : ""}
+      ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "两种情况各取最近两段", result.contrast, contrast) + "</div>" : ""}
       ${line("本宫填实", p.fill, result.fill)}${line(result.oppositeLabel, p.opposite, result.opposite)}
-      ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => `<div class="when-period"><strong>${text(z.month)}月 · ${text(z.day)}日${z.current ? " · 当期" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("")}</div>` : ""}
+      ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => period(z, p)).join("")}</div>` : ""}
       ${result.warning ? messages([result.warning]) : ""}
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
       // 标的是问事原宫。候选年月、日时与转宫均不替换此盘。
@@ -409,7 +423,14 @@ function timingPanel(points, c) {
           "图上方是预测师正前方。宫内方位只作定位，不代表现场罗盘方向。";
         output.prepend(note);
       }
-      if (live?.c === c) focusCell(p.n);
+      for (const button of output.querySelectorAll("button[data-return]")) {
+        button.onclick = () => {
+          if (live?.c !== c || !output.contains(button)) return;
+          const n = Number(button.dataset.return);
+          focusCell(n);
+          main.querySelector('.grid [data-palace="' + n + '"]').focus();
+        };
+      }
     } catch (e) {
       output.textContent = e.message;
     }
@@ -424,6 +445,11 @@ function ask() {
   const target = val("target"),
     delegate = target !== "self",
     sex = val("anchor") || undefined;
+  const sport = key === "sport";
+  $('#target option[value="self"]').textContent =
+    sport && !solo && present ? "本人（参赛一方）" : "本人";
+  $('#relation option[value="solo"]').textContent =
+    sport && !delegate ? "预测师自占（双方均未到场）" : "预测师自占";
   const display = {
     industry: key === "job",
     trade: key === "goods",
@@ -431,7 +457,8 @@ function ask() {
     sub: key === "study",
     studyMode: key === "study",
     seat:
-      key === "space" && (delegate ? val("targetHere") === "here" : present),
+      key === "space" &&
+      (delegate ? val("targetHere") === "here" : !solo && present),
     anchor: delegate && target !== "spouse",
     targetHere: delegate,
   };
@@ -817,17 +844,12 @@ $("#electRun").onclick = () => {
       <div id="electMatches"></div>
       <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
     // 大类下只列真正参与判定的用事，避免把空结果外推到所有签约或收款。
-    const scope = model.cycles[0].board.cases
-      .filter(v => v.topic === topic)
-      .map(v => v.name);
+    const scope = model.cycles[0].board.cases.filter(v => v.topic === topic);
     const reviewed = model.rows.flatMap(row =>
       row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
     );
-    $("#electScope").textContent = reviewed.length
-      ? "本次仅核对" +
-        [...new Set([...scope, ...reviewed.map(v => v.name)])].join("、") +
-        "。"
-      : "本次仅核对" + scope.join("、") + "。";
+    const labels = new Set([...scope, ...reviewed].map(activityLabel));
+    $("#electScope").textContent = "本次只查" + [...labels].join("、") + "。";
     if (topic === "launch")
       $("#electScope").textContent +=
         "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";

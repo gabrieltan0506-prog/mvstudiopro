@@ -2,7 +2,7 @@ import { reviewBoard } from "./reviewBoard.mjs";
 import { ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
-import { patternReview } from "./patternReview.mjs";
+import { gengNames, patternReview } from "./patternReview.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { names, additional } from "./patternBook.mjs";
 import { stemPairs } from "./combinations.mjs";
@@ -19,6 +19,39 @@ const context = {
   己乙: "本次择吉不取，天盘寄己与地盘乙也要查。",
   壬癸: "另有一条异名仅留校勘稿。",
 };
+// 只在选中该条时展开来源，不把合称、别名或异文计作另一格。
+const readingNotes = new Map([
+  [
+    "庚格",
+    [
+      "合称 · 只合看本宫已有的岁、月、日、时格。同宫多项只标一次，不另计一格。",
+      "W22 ¶1143–1146、W15 ¶1975–1978 同文，分别列天盘庚加地盘年、月、日、时干。",
+      "W12 ¶408–409 弟子整理，以庚临年月日时为庚格。W36 ¶950 为他书对照。",
+      "W27 ¶2360 提醒单用庚不一定准。此处只查主干，不推应期。",
+    ],
+  ],
+  [
+    "伏干格",
+    [
+      "别名 · 与日格同一条件，天盘主干庚加地盘主干日干，不重复计格。",
+      "W22 ¶1145、W15 ¶1977 原记日干。W36 ¶782–783 为他书，明列伏干格为日格别名。",
+    ],
+  ],
+  [
+    "暗干伏吟",
+    [
+      "异文 · 只在值符、值使同宫时提示，不等于星门全伏吟。",
+      "W21 ¶20、27–30 有求变入中例。W09 ¶3052–3070 有同宫常排例，保留原盘。",
+    ],
+  ],
+  [
+    "背格（原字）",
+    [
+      "条件未明 · 保留原字，不按悖格落宫。",
+      "W27 ¶1267、1952 写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。",
+    ],
+  ],
+]);
 const normalize = s =>
   s
     .replaceAll("幹", "干")
@@ -193,7 +226,7 @@ export function locatePattern(c, row) {
     notes = new Set();
   const title = row.pair ? row.pair[0] + "加" + row.pair[1] : row.items[0][0];
   const name = title === "伏干格" ? "日格（原记日干）" : title;
-  if (!row.pair && ["庚格", "背格（原字）"].includes(name))
+  if (!row.pair && name === "背格（原字）")
     return { title, marks, notes: ["仅供查名，未按此名称自动落宫。"] };
   for (const n of ring) {
     if (row.pair) {
@@ -203,7 +236,26 @@ export function locatePattern(c, row) {
     }
     if (patternConditions(c, n).some(hit => hit.name === name))
       marks.push([n, "主干同宫", 5]);
-    for (const v of patternReview(c, n)) {
+    const review = patternReview(c, n);
+    if (name === "庚格") {
+      const grouped = review.filter(
+        v => v.scope === "本宫" && gengNames.includes(v.name)
+      );
+      if (grouped.length) {
+        const label = grouped.map(v => v.name.split("（")[0]).join("、");
+        marks.push([n, label, 5]);
+        notes.add(
+          compass[n] +
+            " · 天盘庚加地盘" +
+            c.cells[n].ground[0] +
+            "，对应" +
+            label +
+            "。"
+        );
+      }
+      continue;
+    }
+    for (const v of review) {
       if (v.name !== name) continue;
       if (v.scope === "本宫") {
         marks.push([n, title === "伏干格" ? "日格" : "本宫", 5]);
@@ -263,7 +315,10 @@ export function bindPatternBook(root, text, current) {
         line.append(strong);
         result.append(line);
       }
-      for (const note of hit.notes) {
+      for (const note of [
+        ...hit.notes,
+        ...(readingNotes.get(hit.title) ?? []),
+      ]) {
         const line = document.createElement("p");
         line.textContent = note;
         result.append(line);

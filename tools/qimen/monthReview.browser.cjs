@@ -244,6 +244,19 @@ const A = require("node:assert/strict");
       A.equal(await p.$(".month-entry details,.month-bazi,.month-qimen"), null);
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 12.*已核实 1 \/ 60/s);
+      // 合成盘在节月中途换段，只有当天应同时显示两个当令段。
+      await p.select(cycle, "按季");
+      await p.select(start, "11");
+      for (const date of ["27", "28", "29"]) {
+        await p.select(day, date);
+        const detail = await text(".quarterly-rent details");
+        A.equal(detail.includes("换段前"), date === "28");
+        A.equal(detail.includes("11-28 19:26:00 起"), date === "28");
+        A.equal(
+          (detail.match(/八字月层/g) || []).length,
+          date === "28" ? 2 : 1
+        );
+      }
       await p.select(yearly, "2020");
       A.match(await text(".year-facts p"), /均未办成.*年度积蓄 没存下钱/);
       A.equal(await p.$eval(first, n => n.value), "gain");

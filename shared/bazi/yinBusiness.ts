@@ -11,8 +11,33 @@ export function productOf(owner: string) {
   return STEMS[(i + 2) % STEMS.length];
 }
 
+// W09 第 4311–4316、4323–4334 段。库存看经营者和产品，需求看产品和市场。
+// 只核本次比较的两处原宫，另一家产品受阻不影响本方。
+export function businessBlocked(
+  pan: YinPan | BirthGrid,
+  a: { n: number },
+  b: { n: number }
+) {
+  return (
+    pan.method === "yinpan" &&
+    !("manual" in pan && pan.manual) &&
+    Object.values(pan.cells).some(
+      c =>
+        (c.n === a.n || c.n === b.n) &&
+        palaceLabels(c.n, c, pan.chief).length > 0
+    )
+  );
+}
+
 // W09 第 4410、4451–4455 段。以下为核实事项，不由宫位关系推算利润率。
-export function marketHint(product: { n: number }, market: { n: number }) {
+export function marketHint(
+  product: { n: number },
+  market: { n: number },
+  pan: YinPan | BirthGrid
+) {
+  const link = relation(product.n, market.n);
+  if (link === "生我" && businessBlocked(pan, product, market))
+    return "原宫有阻，先核实订单和交付";
   return {
     生我: "需求可能走在供货前面，核对候补与缺货记录",
     我生: "成交可能靠让价，核对折扣后的毛利",
@@ -20,7 +45,7 @@ export function marketHint(product: { n: number }, market: { n: number }) {
     克我: "客户接受度要核实，先看退货原因",
     比和: "同类选择较多，核对复购与库存",
     同宫: "两者同宫，另看实际订单和复购",
-  }[relation(product.n, market.n)];
+  }[link];
 }
 
 // W21 第 560–577 段、W22 第 948–965 段同文。宫与宫、星与门是两组比较。
@@ -105,8 +130,8 @@ export function birthBusiness(grid: BirthGrid) {
   );
   const market = grid.cells.find(v => v.n === grid.hour);
   if (!product || !market) throw Error("生时盘缺食神或时干宫");
-  // 旧单按生时种子重建，无阻时保留原书整句。
-  const hint = marketHint(product, market);
+  // 旧单按生时种子重建。资金和生门无阻时保留原句，商品与市场另核。
+  const hint = marketHint(product, market, grid);
   if (!c.limitation)
     return (
       `若有经营，周转看戊在${c.capital.name}宫，交易看生门在${c.sales.name}宫。` +

@@ -341,13 +341,15 @@ const { launch } = require("puppeteer"),
         A.doesNotMatch(await t("#electMatches"), /2027-01-05|本人/);
         if (topic === "work") {
           A.equal((await p.$$(buttons)).length, 4);
-          A.match(
-            await t(buttons + '[data-row="4"][data-n="6"]'),
-            /2026-12-30.*西北.*休门.*预约拜见领导/s
-          );
+          const rest = buttons + '[data-row="4"][data-n="6"]';
+          A.match(await t(rest), /2026-12-30.*西北.*休门.*预约拜见领导/s);
+          const use = await t(rest + " strong");
+          A.equal(use, "宜预约拜见领导、休闲、求贵人缘、求姻缘");
           A.equal(
             await t("#electScope"),
-            "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导。"
+            "本次只查向上级汇报、与直属主管或同事沟通、安排下属工作、" +
+              use.slice(1) +
+              "。"
           );
           await simplified();
           await fit();
@@ -425,7 +427,7 @@ const { launch } = require("puppeteer"),
         A.match(await t("#electOutput"), /暂无.*吉时/);
         A.equal(
           await t("#electScope"),
-          "本次仅核对开店营业。开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。"
+          "本次只查开店营业。开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。"
         );
         A.ok(await p.$eval("#electPrint", n => n.hidden));
         A.equal(await p.$eval("#electStyle", n => n.offsetWidth), 0);
@@ -701,6 +703,41 @@ const { launch } = require("puppeteer"),
       A.match(await t("article"), /未指定可见座位/);
       await p.select("#seat", "左后");
       A.match(await t("article"), /左后/);
+      await p.click("#auxBox summary");
+      await p.select("#kind", "seat");
+      await p.select("#auxSeat", "左前");
+      A.match(await t("#auxResult"), /巽四/);
+      const clearedSeats = async () => {
+        for (const sel of ["#seat", "#auxSeat"])
+          A.equal(await p.$eval(sel, e => e.value), "");
+        A.equal(await p.$("#timingResult"), null);
+      };
+      await p.select("#relation", "solo");
+      await clearedSeats();
+      A.match(await t("article .lead"), /自占本人/);
+      A.match(await t("#auxResult"), /自占本人/);
+      A.equal(await p.$eval("#seat", e => e.parentNode.hidden), true);
+      A.equal(await p.$eval("#auxSeat", e => e.hidden), true);
+      await p.select("#target", "spouse");
+      await p.select("#targetHere", "here");
+      await clearedSeats();
+      A.equal(await p.$eval("#seat", e => e.parentNode.hidden), false);
+      A.equal(await p.$eval("#auxSeat", e => e.hidden), false);
+      await p.select("#seat", "右后");
+      await p.select("#auxSeat", "前");
+      A.match(await t("article .lead"), /右后方看乾六宫/);
+      A.match(await t("#auxResult"), /前方看离九宫/);
+      A.equal(await p.$("#timingResult"), null);
+      await p.select("#targetHere", "away");
+      await clearedSeats();
+      A.match(await t("#auxResult"), /配偶不在场/);
+      await p.select("#target", "self");
+      await p.select("#relation", "ordinary");
+      await clearedSeats();
+      A.equal(await t("#auxResult"), "");
+      A.match(await t("article .lead"), /未指定可见座位/);
+      await p.select("#kind", "number");
+      await p.click("#auxBox summary");
       await p.click("#sport");
       A.equal(await t("#error"), "");
       await p.click("#study");

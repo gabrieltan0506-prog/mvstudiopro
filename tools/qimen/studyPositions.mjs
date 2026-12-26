@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { relation } from "./chart.mjs";
 
 // W09 ¶5226–5231、5274，W02 ¶218、278。甲丙是两个取象，天英、马星不借同宫干的刑墓。
@@ -39,12 +40,12 @@ export function studyPositions(c, subject, student) {
     add(cells.find(x => x.horse)?.n, "马星");
   } else throw Error("请核对学科");
   const description = {
-    生我: "学科宫生学生宫，可从熟悉的题型切入",
-    我生: "学生宫生学科宫，留意投入和耗时",
-    我克: "学生宫克学科宫，先找可主动突破的一项",
-    克我: "学科宫克学生宫，先找最吃力的环节",
-    比和: "两宫比和，先按平常节奏练习",
-    同宫: "与学生同宫，另查练习记录",
+    生我: ["学科宫生学生宫", "可从熟悉的题型切入"],
+    我生: ["学生宫生学科宫", "留意投入和耗时"],
+    我克: ["学生宫克学科宫", "先找可主动突破的一项"],
+    克我: ["学科宫克学生宫", "先找最吃力的环节"],
+    比和: ["两宫比和", "先按平常节奏练习"],
+    同宫: ["与学生同宫", "另查练习记录"],
   };
   return [...groups.values()].map(g => {
     const name = g.base.name + "宫";
@@ -57,7 +58,20 @@ export function studyPositions(c, subject, student) {
       "。" +
       (g.marks.length ? g.marks.join("、") + "。" : "") +
       (g.labels.length > 1 ? "同宫只作一条线索。" : "");
-    const image = description[g.ties] + "。";
+    // 宫内其他干的刑墓限制整宫取吉，但不计入星或马自身的 marks。
+    const limits =
+      c.method === "yinpan"
+        ? [...new Set([student, g.n])].flatMap(n => {
+            const marks = palaceLabels(n, c.cells[n], c.chief);
+            return marks.length
+              ? [c.cells[n].name + "宫" + marks.join("、")]
+              : [];
+          })
+        : [];
+    const [tie, practice] = description[g.ties];
+    const image = limits.length
+      ? tie + "。" + limits.join("，") + "，请用实际练习核对，不据此判为强项。"
+      : tie + "，" + practice + "。";
     return {
       ...g,
       role: subject,

@@ -52,6 +52,18 @@ const { pathToFileURL } = require("node:url");
       await p.click("#yinpan");
       await p.click("#study");
       A.equal((await p.$$("#sub option")).length, 12);
+      await p.select("#sub", "数学");
+      await set("#time", "2024-05-03T12:55");
+      A.match(await text("main"), /任务同干.*学科对照见坤二宫甲入墓/s);
+      A.doesNotMatch(await text("main"), /有基础|壬入墓/);
+      await p.select("#studyMode", "exam");
+      await set("#time", "2024-05-01T00:55");
+      A.match(await text("main"), /有基础.*考试对照见.*空亡、门迫/s);
+      await p.select("#sub", "体育");
+      await set("#time", "2024-05-07T04:55");
+      A.match(await text("main"), /马星.*巽四宫癸击刑/s);
+      await fit();
+      await p.select("#studyMode", "subject");
       await set("#time", "2007-02-08T10:55");
       await p.select("#sub", "英语");
       A.match(
@@ -183,6 +195,25 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval("#studyTime", n => n.value), "");
       await set("#studyYear", "2008");
       await fit();
+      await set("#time", "2024-05-27T12:55");
+      A.equal(await p.$(".study-variant"), null);
+      await pick("year");
+      await set("#studyYear", "2030");
+      A.match(
+        await text("#studyResult"),
+        /庚戌年.*时段之外.*孩子原宫坤二宫见门迫、乙入墓.*乙入乾墓/s
+      );
+      await p.click("#studyResult .study-variant summary");
+      await fit();
+      await set("#studyYear", "2024");
+      A.equal(await p.$(".study-variant"), null);
+      A.match(
+        await text("#studyResult"),
+        /孩子原宫坤二宫见门迫、乙入墓.*年支所到的巽四宫见空亡/s
+      );
+      await set("#studyYear", "2027");
+      A.equal((await text("#studyResult")).match(/乙入墓/g)?.length, 1);
+      A.match(await text(key), /孩子、年支未.*西南/);
       await p.select("#target", "self");
       A.equal(await p.$("#calendarReview"), null);
       await p.click("#space");
@@ -315,8 +346,32 @@ const { pathToFileURL } = require("node:url");
       await fit();
       await set("#meetingDate", "");
       A.equal(await text("#meetingResult"), "");
+      await set("#time", "2031-09-15T00:02");
+      await set("#meetingDate", "2031-09-15");
+      await p.select("#meetingDirection", "9");
+      A.match(await text("#meetingResult"), /填实正南.*离九宫门迫，不以吉论/s);
+      await p.select("#meetingDirection", "");
+      A.equal(await text("#meetingResult"), "");
       await p.click("#sport");
       A.equal(await p.$("#meetingCase"), null);
+      await set("#time", "2031-09-13T18:02");
+      A.equal(await text("#target option:checked"), "本人（参赛一方）");
+      A.match(
+        await text("#contestRound"),
+        /乾六宫丙入墓，艮八宫丁入墓。原宫受限，不计助力/
+      );
+      await p.select("#relation", "solo");
+      A.equal(
+        await text("#relation option:checked"),
+        "预测师自占（双方均未到场）"
+      );
+      A.doesNotMatch(await text("#contestRound"), /原宫受限|乾六宫丙入墓/);
+      await p.select("#contestNear", "second");
+      A.match(await text("#contestRound"), /原宫受限/);
+      await p.select("#contestNear", "equal");
+      A.doesNotMatch(await text("#contestRound"), /原宫受限/);
+      await fit();
+      await p.select("#relation", "ordinary");
       await set("#time", "2005-10-02T19:17");
       A.equal(await p.$("#contestNear"), null);
       A.match(await text("article .lead"), /震三宫木克坤二宫土/);
@@ -390,6 +445,8 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$("#calendarReview"), null);
       await p.click("#yinpan");
       await p.click("#health");
+      A.equal(await text("#relation option:checked"), "预测师自占");
+      A.equal(await text("#target option:checked"), "本人");
       A.equal(await p.$("#calendarReview,#timingResult"), null);
       A.deepEqual(errors, []);
       console.log(

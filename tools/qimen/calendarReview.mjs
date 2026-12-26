@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import { branchPalace, chart, relation } from "./chart.mjs";
@@ -128,5 +129,11 @@ export function contestRoles(c, solo) {
     solo,
     interaction: relation(a.n, b.n),
     comparison: contestPair(c, a.n, b.n),
+    // 赛场不是第三位参赛者，原例的后段转宫也不进入当前双方的比较。
+    limits: [...new Set([a.n, b.n])].flatMap(n => {
+      const cell = c.cells[n],
+        marks = palaceLabels(n, cell, c.chief);
+      return marks.length ? [cell.name + "宫" + marks.join("、")] : [];
+    }),
   };
 }

@@ -1,6 +1,7 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
-import { checkStudyYear } from "./studyYear.mjs";
+import { checkStudyYear, studyYearContext } from "./studyYear.mjs";
 import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
@@ -197,7 +198,14 @@ export function bindCalendarReview(r, root, text, show) {
       " " +
       v.pillar +
       (v.offset === 0 ? " · 当年" : v.offset === 1 ? " · 次年" : "");
+    const limits = (label, spot) =>
+      spot.marks.length
+        ? "<small>" +
+          text(label + spot.name + "宫见" + spot.marks.join("、") + "。") +
+          "</small>"
+        : "";
     const interval = ({ n, start, end, rows }) => {
+      const view = studyYearContext(c, child, rows[0]);
       const shared = rows.length > 1;
       const name = shared
         ? rows.map(v => v.pillar[1]).join("、") + "连续两年同宫"
@@ -213,23 +221,26 @@ export function bindCalendarReview(r, root, text, show) {
         rows.map(v => row(n, label(v))).join("") +
         "<small>" +
         range +
-        "</small></section>"
+        "</small>" +
+        (view.same ? "" : limits("年支所到的", view.annual)) +
+        "</section>"
       );
     };
     // W09 女儿例与第十讲分列，只提示材料差异，不把异文写回四害。
+    const first = studyYearContext(c, child, data.studyYears[0]);
+    const hasVariant = child.stem === "乙" && spans.some(v => v.n === 6);
     const variant =
-      child.stem === "乙" && spans.some(v => v.n === 6)
-        ? '<details class="study-variant"><summary>乙与西北方的两种说法</summary><p>王氏原书第 5297 段在这例中按乙入乾墓解读。第十讲 10:36–11:30 取乙入坤墓。本盘沿用第十讲，年支到西北不据此判孩子入墓。</p></details>'
-        : "";
+      '<details class="study-variant"><summary>乙与西北方的两种说法</summary><p>王氏原书第 5297 段在这例中按乙入乾墓解读。第十讲 10:36–11:30 取乙入坤墓。本盘沿用第十讲，年支到西北不据此判孩子入墓。</p></details>';
     box.innerHTML =
       "<h3>学业 · 逐年对照</h3><p>孩子取" +
       text(child.stem) +
       "，原宫在" +
       compass[child.n] +
       "。每年另看年支落在这张问事盘的哪一宫。点一行查看原盘。</p>" +
-      "<p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
+      limits("孩子原宫", first.student) +
+      "<small>刑、墓只指所标天干。宫内有四害时，不凭吉格判好。</small><p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
       spans.map(interval).join("") +
-      variant +
+      (hasVariant ? variant : "") +
       '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知日期和时间</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
       '<label>北京时间<input id="studyTime" type="datetime-local" step="1" min="1901-01-01T00:00" max="2099-12-31T23:59:59"></label>' +
       '<label hidden>立春年（1901–2099）<input id="studyYear" inputmode="numeric" placeholder="例如 2008"></label>' +
@@ -291,11 +302,16 @@ export function bindCalendarReview(r, root, text, show) {
         else if (field !== fields.pillar)
           caption += "记录在上表时段之外，仅核对年支落宫。";
         const { pillar, n } = match;
+        const view = studyYearContext(c, child, match);
         result.innerHTML =
           row(
             n,
             pillar + "年 · " + (n === child.n ? "与孩子同宫" : "与孩子分宫")
-          ) + (caption ? "<small>" + text(caption) + "</small>" : "");
+          ) +
+          (caption ? "<small>" + text(caption) + "</small>" : "") +
+          limits(view.same ? "孩子与年支同在" : "孩子原宫", view.student) +
+          (view.same ? "" : limits("年支所到的", view.annual)) +
+          (view.variant && !hasVariant ? variant : "");
         result.append(
           reviewBoard(c, "学业原局 · " + pillar + "年", [
             [child.n, "孩子"],
@@ -341,6 +357,18 @@ export function bindCalendarReview(r, root, text, show) {
             (v.match ? "填实" : "未填实") +
             compass[v.target]
         );
+        const place = c.cells[v.target];
+        const marks = palaceLabels(v.target, place, c.chief);
+        if (marks.length) {
+          const limit = document.createElement("small");
+          limit.textContent =
+            "填实只表示日支落在实方。" +
+            place.name +
+            "宫" +
+            marks.join("、") +
+            "，不以吉论。";
+          result.append(limit);
+        }
         const cycle = document.createElement("details");
         cycle.id = "meetingCycle";
         const summary = document.createElement("summary");
@@ -411,7 +439,12 @@ export function bindCalendarReview(r, root, text, show) {
         text(comparison) +
         "。" +
         note +
-        "</p>";
+        "</p>" +
+        (data.contest.limits.length
+          ? "<small>" +
+            text(data.contest.limits.join("，")) +
+            "。原宫受限，不计助力。</small>"
+          : "");
       result.append(
         reviewBoard(c, "竞赛 · 当前问事盘", [
           [a.n, labels[0]],

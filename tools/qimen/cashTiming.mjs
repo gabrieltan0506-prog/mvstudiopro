@@ -107,7 +107,7 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
       "在" +
       market.name +
       "，" +
-      marketHint(product, market) +
+      marketHint(product, market, pan) +
       "。",
     both,
     repeated,
