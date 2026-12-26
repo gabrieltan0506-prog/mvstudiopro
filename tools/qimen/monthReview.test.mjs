@@ -4,7 +4,13 @@ import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { manualChart, branchPalace } from "./chart.mjs";
 import { reviewCash } from "./cashReview.mjs";
-import { reviewMonths, monthResult, monthSummary } from "./monthReview.mjs";
+import {
+  reviewMonths,
+  monthResult,
+  monthSummary,
+  monthEvidence,
+  monthEvidenceGroups,
+} from "./monthReview.mjs";
 
 const b = buildBaziChart({
   year: 1980,
@@ -73,3 +79,27 @@ console.log(
   "个运段与原逐笔入口各层一致，结束瞬间、清除、无方向和分法隔离通过",
   t
 );
+
+A.equal([...monthEvidenceGroups(rows).values()].flat().length, 60);
+A.equal(
+  [...monthEvidenceGroups(reviewMonths(b, pan, years, end - 1)).values()].flat()
+    .length,
+  59
+);
+const layer = (label, level) => ({ label, level, hits: [{ sign: level }] });
+const check = (a, b, c, extra) =>
+  monthEvidence([
+    layer("大运", a),
+    layer("流年", b),
+    { ...layer("流月", c), ...extra },
+  ]);
+A.deepEqual(check(1, 0, -1), {
+  source: "综合方向取自大运",
+  state: "月层方向相反",
+});
+A.equal(check(1, -1, 1).state, "仅月层给出方向");
+A.equal(check(0, -1, -1).state, "月层方向一致");
+A.equal(check(0, 0, 0).state, "月内只有中性关系");
+A.equal(check(0, 0, 0, { hits: [] }).state, "月内无直接财项");
+A.equal(check(1, 0, 0, { opposed: true }).state, "月内正负并见");
+console.log("六类月层依据、跨段去重与未结束节月隔离通过");

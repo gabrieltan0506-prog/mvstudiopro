@@ -118,3 +118,40 @@ export function monthSummary(rows, results) {
   }
   return totals;
 }
+
+// 解释原有色阶的来源，不添加权重。先看月层本身，再与该段当令运及年比较。
+export function monthEvidence([luck, annual, month]) {
+  const base = Math.sign(luck.level + annual.level);
+  const source = base
+    ? "综合方向取自" +
+      [luck, annual]
+        .filter(l => l.level === base)
+        .map(l => l.label)
+        .join("、")
+    : luck.level
+      ? "运年方向相反"
+      : "运年均无明确方向";
+  const state = month.opposed
+    ? "月内正负并见"
+    : !month.hits.length
+      ? "月内无直接财项"
+      : !month.level
+        ? "月内只有中性关系"
+        : !base
+          ? "仅月层给出方向"
+          : month.level === base
+            ? "月层方向一致"
+            : "月层方向相反";
+  return { source, state };
+}
+export function monthEvidenceGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.reason) continue;
+    const types = new Set(row.phases.map(p => monthEvidence(p.layers).state));
+    const key = types.size > 1 ? "各段依据不同" : [...types][0];
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row.pillar);
+  }
+  return groups;
+}

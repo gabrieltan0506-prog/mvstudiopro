@@ -3,6 +3,8 @@ import {
   monthResult,
   monthOutcomes,
   monthSummary,
+  monthEvidence,
+  monthEvidenceGroups,
 } from "./monthReview.mjs";
 
 const polarity = level => (level > 0 ? "偏正" : level < 0 ? "偏负" : "中性");
@@ -157,7 +159,9 @@ export function bindMonthReview(
           polarity(levels[0]) +
           "，无法凭它区分月份。"
       );
-    if (rows.length > chosen.length)
+    for (const [label, names] of monthEvidenceGroups(chosen))
+      put(report, "small", label + " · " + names.join("、"));
+    if (rows.some(r => !r.reason && String(r.year) !== year.value))
       put(report, "p", "所列流年合计 · " + stats(rows, results));
     put(
       report,
@@ -185,13 +189,24 @@ export function bindMonthReview(
     for (const p of r.phases) {
       if (r.phases.length > 1)
         put(detail, "p", p.from + " 至 " + p.to + " · " + polarity(p.level));
+      const e = monthEvidence(p.layers);
+      put(detail, "p", e.source + "，" + e.state + "。").className =
+        "month-source";
       for (const layer of p.layers) {
         put(
           detail,
           "b",
           layer.label + " " + layer.value + " · " + levelText(layer)
         );
-        put(detail, "p", moneyText(layer));
+        if (!layer.hits.length) put(detail, "p", moneyText(layer));
+        for (const h of layer.hits)
+          put(
+            detail,
+            "p",
+            (h.sign === 1 ? "正项" : h.sign === -1 ? "负项" : "中性") +
+              " · " +
+              simplified(h.text)
+          );
         if (layer.capacity.length)
           put(
             detail,

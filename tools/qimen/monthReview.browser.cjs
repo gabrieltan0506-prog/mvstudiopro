@@ -66,6 +66,8 @@ const A = require("node:assert/strict");
       await p.select(first, "loss");
       await p.click(trigger);
       A.match(await text(report), /已核实 1 \/ 12.*净减 1.*已核实 1 \/ 60/s);
+      A.match(await text(".month-source"), /运年|综合方向取自/);
+      A.match(await text(report), /月内|月层/);
       const original = await text(".month-entry details");
       await p.select(first, "gain");
       A.equal(await text(".month-entry details"), original);
