@@ -95,3 +95,47 @@ for (const [year, month, day, hour, minute, fromYear] of [
     A.match(later, /relationship-check[^]*<b>当令运<\/b>/);
   }
 }
+
+// 缺交运时刻的旧表按交接前后对照，不将上一年的进气延续成第二个全年段。
+const base = buildBaziChart({
+  year: 1961,
+  month: 6,
+  day: 28,
+  hour: 16,
+  minute: 17,
+  gender: "male",
+  trueSolarTime: false,
+  timezoneOffsetMinutes: 480,
+  splitZiHour: true,
+  autoChinaDst: false,
+});
+for (const change of [{ startLocal: null }, { startYearUncertain: true }]) {
+  const chart = {
+    ...base,
+    luck: {
+      ...base.luck,
+      steps: base.luck.steps.map(s => (s.step === 7 ? { ...s, ...change } : s)),
+    },
+  };
+  const query = { fromYear: 2027, toYear: 2029 };
+  const { years, pan } = getBirthQimenYears(chart, query);
+  const [, y, next] = years;
+  A.deepEqual(
+    y.segments.map(s => s.luck.step),
+    [6, 7]
+  );
+  A.ok(y.segments.every(s => s.approximate && !s.earlyEntry));
+  for (const year of [y, next])
+    for (const s of year.segments) {
+      const label = periodHeading(year, s, escape);
+      A.match(label, /估算/);
+      A.doesNotMatch(label, /年初 至 年末|正式交运/);
+      A.doesNotMatch(
+        birthTimingView(chart, year, s, pan, escape),
+        /cash-check|relationship-check|岗位压力有同源线索/
+      );
+    }
+  A.match(periodHeading(y, y.segments[0], escape), /交运前/);
+  A.match(periodHeading(y, y.segments[1], escape), /交运后/);
+}
+console.log("估算交运保留两步，交接前后均不当作完整年度");

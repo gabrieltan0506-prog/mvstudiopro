@@ -175,7 +175,8 @@ function edge(year, z, end) {
   return raw === formatLocal(ms, 480) ? firstSecond(ms) : raw;
 }
 export function periodHeading(year, z, escape) {
-  const prev = year.segments[year.segments.indexOf(z) - 1];
+  const index = year.segments.indexOf(z);
+  const prev = year.segments[index - 1];
   const formal =
     prev?.earlyEntry &&
     !prev.approximate &&
@@ -190,14 +191,30 @@ export function periodHeading(year, z, escape) {
     : z.luck
       ? z.luck.ganzhi + "大运"
       : "未到大运";
+  if (z.approximate || !z.from || !z.to) {
+    const split = year.segments.length > 1;
+    const switchHalf =
+      split && year.segments[0].luck?.step === year.segments[1].luck?.step;
+    const phase = split
+      ? (switchHalf ? "换令" : "交运") + (index ? "后" : "前")
+      : "";
+    const range =
+      z.from && z.to
+        ? "原表估算范围 " + z.from + " 至 " + z.to
+        : "按年份估算，交接时刻待核";
+    const title = [name, phase, z.earlyEntry ? "提前进气" : ""]
+      .filter(Boolean)
+      .join(" · ");
+    return "<b>" + escape(title) + "</b><small>" + escape(range) + "</small>";
+  }
   const label = z.earlyEntry ? " · 提前进气" : formal ? " · 正式交运" : "";
   return (
     "<b>" +
     escape(name + label) +
     "</b><small>" +
-    escape(edge(year, z, false) || "年初") +
+    escape(edge(year, z, false)) +
     " 至 " +
-    escape(edge(year, z, true) || "年末") +
+    escape(edge(year, z, true)) +
     "</small>"
   );
 }

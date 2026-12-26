@@ -19,6 +19,8 @@ export function getBirthQimenYears(
   const pan = restoreYinPan(seed, seed.sourcePillars);
   // 命书进气延续到实际交运。跨过立春但仍未到交运日时，不退回上步运。
   function forBook(year: number, part: LuckSegmentInfo): LuckSegmentInfo {
+    // 年份估算只能保留原运表的交接顺序，不能推定提前进气延续到哪一刻。
+    if (part.approximate) return part;
     const previous = luckEarlyEntryOf(chart, year - 1);
     if (!previous || part.earlyEntry || (part.luck?.step ?? 0) >= previous.step)
       return part;
@@ -36,8 +38,13 @@ export function getBirthQimenYears(
   const years = getYearsContext(chart, query).map(y => ({
     year: y.year,
     annual: y.annual.ganzhi,
-    segments: y.luckSegments.map(part => {
-      const s = forBook(y.year, part);
+    segments: y.luckSegments.map((part, i, parts) => {
+      // 交接时刻同时是前段终点和后段起点。相邻段未定时，两边都不能细断。
+      const next = parts[i + 1];
+      const s =
+        next?.approximate && part.to === next.from
+          ? { ...part, approximate: true }
+          : forBook(y.year, part);
       const symbols = s.monthAsLuck
         ? Array.from(chart.pillars.month.ganzhi)
         : !s.luck
