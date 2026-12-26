@@ -17,6 +17,7 @@
  *   除非显式写「日主」，日干不算任何十神。
  * - 地支关系成员的十神按本气；天干关系成员按天干十神。
  */
+import { crossYearTransitionZh } from "../bazi/transitionText";
 import { z } from "zod";
 import {
   BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
@@ -1833,7 +1834,7 @@ const timingSignal = def({
       if (w.state === true) {
         const c = w.checks.find((x) => x.state === true)!;
         n++;
-        ev.push(luckTransitionZh(c));
+        ev.push(crossYearTransitionZh(ctx.chart, c, ctx.timing) ?? luckTransitionZh(c));
       } else if (w.state === "undetermined") unknown++;
     }
     const ok = decideCount(n, unknown, a.min, undefined, "交运年判不了：起运年可能差一年");

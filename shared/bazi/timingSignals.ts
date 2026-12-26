@@ -17,6 +17,7 @@
  * - 大运整十年到位不再单独当应期信号，只作阶段门条件（本模块不产出大运到位信号）。
  * - 交运时刻维持现有精确折算（luck.ts / getAnnualSpans）；无交运时刻的盘按公历年近似，起运年可能差一年时判不了。
  */
+import { crossYearTransitionZh } from "./transitionText";
 import { BRANCHES, HIDDEN_STEMS, STEMS, STEM_ELEMENT, tenGod, type Branch, type Element, type Stem, type TenGod } from "./constants";
 import { detectFanyin, type FanyinStemMode } from "./extras";
 import {
@@ -489,7 +490,7 @@ export function timingSignalsOf(
       }
       signals.push({
         id: "luckTransition", category: "luckShift", flowLayer: "annual", targets: [],
-        evidenceZh: luckTransitionZh(c) + (early ? `；流年带来下步运的${early.by === "stem" ? "干" : "支"}${early.char}，按提前进运` : ""),
+        evidenceZh: (crossYearTransitionZh(chart, c, opts.timing) ?? luckTransitionZh(c)) + (early ? `；流年带来下步运的${early.by === "stem" ? "干" : "支"}${early.char}，按提前进运` : ""),
         basis: TIMING_SIGNAL_BASIS.luckTransition, approximate: c.basis !== "precise",
         ...(early ? { earlyEntry: { by: early.by, char: early.char } } : {}),
       });
