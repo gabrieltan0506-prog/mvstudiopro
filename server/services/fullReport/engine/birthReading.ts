@@ -1,3 +1,8 @@
+import {
+  birthBusiness,
+  businessYear,
+  capitalAndSales,
+} from "../../../../shared/bazi/yinBusiness";
 import { Converter } from "opencc-js";
 import { projectedPractice } from "../../../../shared/qimenPractice";
 import { periodGuidance } from "../../../../shared/bazi/qimenYears";
@@ -48,6 +53,7 @@ function phaseNote(
   points: Projection[],
   year: Year,
   student: boolean,
+  cash: ReturnType<typeof capitalAndSales>,
   monthPair?: string,
   early = false
 ) {
@@ -133,7 +139,11 @@ function phaseNote(
     : early
       ? "尚未交運，先看下步大運。"
       : "大運以" + luck.symbol + "當令。";
-  const evidence = stage + guidanceText(reason);
+  const contact = cash && !monthPair && businessYear(cash, b.n);
+  const evidence =
+    stage +
+    guidanceText(reason) +
+    (contact ? "若有經營，" + guidanceText(contact) : "");
   const judgment = guidanceText(verdict) + "。";
   const yin = pan.method === "yinpan";
   return {
@@ -199,12 +209,28 @@ function rowPalaces(points: Projection[]): BirthPalaces {
   };
 }
 
-export function birthReader(input: {
-  subjectId?: string;
-  pillars: readonly string[];
-  birthPan?: BirthInput;
-  editorial?: { audience?: string };
-}) {
+// 全书仅按首段决定是否出现经营对照，跨首运不会改写出生盘说明。
+function businessNote(
+  grid: BirthGrid,
+  first: Pick<Phase, "active" | "luck">,
+  student: boolean,
+  age?: number
+) {
+  if (student || first.active === first.luck || (age !== undefined && age < 18))
+    return "";
+  return guidanceText(birthBusiness(grid));
+}
+
+export function birthReader(
+  input: {
+    subjectId?: string;
+    pillars: readonly string[];
+    birthPan?: BirthInput;
+    ageAtIssue?: number;
+    editorial?: { audience?: string };
+  },
+  first: Phase
+) {
   if (input.birthPan === undefined) return;
   if (
     !input.birthPan ||
@@ -215,6 +241,9 @@ export function birthReader(input: {
   const { seed } = input.birthPan;
   const pan = restoreYinPan(seed, input.pillars);
   const grid = birthGrid(pan);
+  const student = input.editorial?.audience === "student";
+  const trade = businessNote(grid, first, student, input.ageAtIssue);
+  const cash = trade ? capitalAndSales(pan) : null;
   const signs = (c: YinPan["cells"][number]) => c.name + "宮" + c.door + "門";
   const name = traditional(qimenLabels[pan.method]);
   const how = pan.timing
@@ -279,13 +308,7 @@ export function birthReader(input: {
         const pair = places
           .map((name, i) => active[i] + "落" + name + "宮")
           .join("、");
-        const note = phaseNote(
-          pan,
-          points,
-          year,
-          input.editorial?.audience === "student",
-          pair
-        );
+        const note = phaseNote(pan, points, year, student, cash, pair);
         return {
           start,
           endExclusive,
@@ -304,7 +327,8 @@ export function birthReader(input: {
         pan,
         [point],
         year,
-        input.editorial?.audience === "student",
+        student,
+        cash,
         undefined,
         early
       );
@@ -319,7 +343,13 @@ export function birthReader(input: {
         luckPalace: traditional(palace(point.luck!.n)),
       };
     });
-    return { name, natal, rules, grid, rows };
+    return {
+      name,
+      natal: [natal, trade].filter(Boolean).join("\n"),
+      rules,
+      grid,
+      rows,
+    };
   };
 }
 export type BirthReading = ReturnType<

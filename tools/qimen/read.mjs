@@ -1,3 +1,8 @@
+import {
+  capitalAndSales,
+  marketHint,
+  productOf,
+} from "../../shared/bazi/yinBusiness.ts";
 import { studyYears, contestRoles } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
@@ -50,7 +55,6 @@ export const subjects = {
   历史: "己",
   美术: "乙",
 };
-const stems = "甲乙丙丁戊己庚辛壬癸";
 export const subjectName = {
   self: "求测人",
   spouse: "配偶",
@@ -152,17 +156,6 @@ const links = (a, b) =>
           )
         ),
       ];
-// W09 ¶868、877–886。食神取自身所生、阴阳相同的干。
-const productOf = g => stems[(stems.indexOf(g) + 2) % 10];
-const marketHint = (product, market) =>
-  byRel(relation(product.n, market.n), [
-    "需求可能走在供货前面，核对候补与缺货记录",
-    "成交可能靠让价，核对折扣后的毛利",
-    "需要主动推广，核算获客成本",
-    "客户接受度要核实，先看退货原因",
-    "同类选择较多，核对复购与库存",
-    "两者同宫，另看实际订单和复购",
-  ]);
 const drills = {
   数学: "把一道错题拆成列式、运算、验算，找出第一处偏差。",
   语文: "把阅读题的每个得分点对应到原文，再用自己的话复述。",
@@ -619,6 +612,14 @@ export function consult(
           : cash.marks.length
             ? "检查是否有受限款项或临时支出。"
             : "仍要核实实际可用余额。");
+      const comparison = capitalAndSales(c);
+      if (comparison) {
+        detail += comparison.flow + "。" + comparison.starLink + "。";
+        if (comparison.link === "我生")
+          detail += "核对成交前还需垫付多少，已付的钱何时结清。";
+        if (comparison.link === "克我")
+          detail += "仅凭宫位相克不能断亏本，还要另核神与格局。";
+      }
       if (method === "yinpan" && !flow.eligible)
         detail += "天盘戊与生门分宫，原文未定取期先后，本次不合推收款日期。";
       if (enterprise) {

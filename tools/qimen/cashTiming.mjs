@@ -3,7 +3,13 @@ import {
   natalHasWealth,
 } from "../../shared/bazi/foodWealth.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
-import { moneyTiming } from "./moneyTiming.mjs";
+import {
+  capitalAndSales,
+  branchMatch,
+  businessYear,
+  productOf,
+  marketHint,
+} from "../../shared/bazi/yinBusiness.ts";
 
 // 单段用实际当令的一半，不合并交运前后的两步运。总则 11、12、20、68、73。
 function arrivals(chart, natal, yearData, luckData) {
@@ -38,13 +44,18 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
   )
     return null;
   const rows = arrivals(chart, natal, yearData, luckData);
-  const capital = pan.locate("戊");
-  const sale = Object.values(pan.cells).find(c => c.door === "生");
+  const comparison = capitalAndSales(pan);
+  const capital = comparison.capital.n;
+  const sale = comparison.sales;
+  const productStem = productOf(pan.pillars[2][0]);
+  const marketStem = pan.pillars[3][0];
+  const product = pan.cells[pan.locate(productStem)];
+  const market = pan.cells[pan.locate(marketStem)];
   const marks = pan.marks(capital, "戊");
-  const together = moneyTiming(pan).eligible;
+  const together = comparison.link === "同宫";
   const branch = segment.readings[0].yearBranch;
-  const link =
-    branch.n === capital ? "同宫" : branch.n + capital === 10 ? "对宫" : null;
+  const link = branchMatch(branch.n, capital);
+  const saleLink = branchMatch(branch.n, sale.n);
   const touched = together && !!link;
   const levels = new Set(
     rows.filter(r => r.status === "counts").map(r => r.layer)
@@ -80,6 +91,22 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
     together,
     branch,
     link,
+    saleLink,
+    flow: comparison.flow,
+    starLink: comparison.starLink,
+    annual: businessYear(comparison, branch.n),
+    goods:
+      "食神" +
+      productStem +
+      "在" +
+      product.name +
+      "，时干" +
+      marketStem +
+      "在" +
+      market.name +
+      "，" +
+      marketHint(product, market) +
+      "。",
     both,
     repeated,
     joint,
@@ -146,20 +173,19 @@ export function cashTimingView(c, escape) {
     c.branch.symbol +
     "落" +
     c.branch.name +
-    "，" +
-    (c.link ? "与资金宫" + c.link : "与资金宫不同宫也不相对") +
     "。" +
+    (c.annual || "年支与两项均不同宫也不相对。") +
     (c.marks.length ? "资金宫见" + c.marks.join("、") + "。" : "");
-  const check = c.together
-    ? "成交和到账分开看。"
-    : "两宫分开看，不能合推回款时间。";
+  const check = c.together ? "" : "不能合推回款时间。";
   return (
     '<details class="birth-timing cash-check"><summary>经营与回款 · ' +
     escape(c.verdict) +
     "</summary><p><b>食伤生财</b>　" +
     escape(report + (c.repeated ? "运年同字不重复计证。" : "")) +
     "</p><p><b>交易与资金</b>　" +
-    escape(board + check) +
-    "</p><p>已有订单时，分开核对交付、验收和实际入账。未到账的部分单列。</p><small>盲派第 9 课 39:02、第 37 课 64:22。王氏 W09 第 4436 段、W21 第 560–573 段。这里只核对一种财源及资金宫的动静，不推算收益或到账日。</small></details>"
+    escape(board + check + c.flow + "。" + c.starLink + "。") +
+    "</p><p><b>商品利润</b>　" +
+    escape(c.goods) +
+    "</p><p>已有订单时，分开核对交付、验收和实际入账。未到账的部分单列。</p><small>盲派第 9 课 39:02、第 37 课 64:22。王氏 W09 第 4410、4436 段、W21 第 560–577 段。只比较原宫与星门，未定旺衰，不推算收益或到账日。</small></details>"
   );
 }

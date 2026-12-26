@@ -309,9 +309,9 @@ function build(
       attention,
     };
   });
-  const compareBirth = birthReader(input);
+  const compareBirth = birthReader(input, annualPeriods[0].phases[0]);
   const output = {
-    version: ENGINE_VERSION + "/full-report-4",
+    version: ENGINE_VERSION + "/full-report-5",
     timezone: TIME_ZONE,
     analysis: {
       ...chart.details,

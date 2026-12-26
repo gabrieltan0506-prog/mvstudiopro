@@ -63,6 +63,10 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
     expect(view.years[0].birthReading!.rows[0].start).toBe(issueDay);
     for (const y of view.years) {
       expect(y.birthReading?.natal).toContain(qimenLabels[method]);
+      expect(y.birthReading?.natal.includes("核对商品利润")).toBe(
+        method === "yinpan"
+      );
+      expect(y.birthReading?.natal).not.toContain("干六宫");
       expect(y.birthReading!.rows.length).toBe(y.phases.length);
       y.birthReading!.rows.forEach((r, i) => {
         expect(r.start).toBe(y.phases[i].start);
@@ -111,6 +115,25 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
       /中五|乾六|干六|巽四|震三|坎一|离九|坤二|兑七|艮八/
     );
     expect(gridPage).not.toContain("干六");
+    expect(gridPage.includes("核对商品利润")).toBe(method === "yinpan");
+    if (method === "yinpan") {
+      const birth = view.years[0].birthReading!;
+      const text = birth.natal.split("\n")[1];
+      expect(text).toContain("若有经营");
+      expect(gridPage).toContain(text);
+      expect(birth.natal).toContain("食神");
+      const g = birth.grid!;
+      const fund = g.cells.find(c => c.sky.includes("戊"))!.n;
+      const sale = g.cells.find(c => c.door === "生")!.n;
+      for (const year of view.years)
+        for (const row of year.birthReading!.rows) {
+          const n = row.palaces!.yearBranch;
+          const touched = (v: number) => v === n || v + n === 10;
+          expect(row.evidence.includes("若有经营")).toBe(
+            touched(fund) || touched(sale)
+          );
+        }
+    }
     expect(gridPage.includes("须到现场起局")).toBe(method === "yinpan");
     expect(gridPage).toContain(issueDay);
     expect(gridPage).toContain('data-personal-closing="yes"');
@@ -235,6 +258,26 @@ it("长版范围独立授权，按交运年逐段显示，切换年不改出生�
   expect(new Set(years.map(y => y.birthReading!.natal)).size).toBe(1);
 });
 
+it("学业和未成年读本不套用经营情境，旧单不补入新段落", async () => {
+  const { birthPages } = await import("./book/birthGrid");
+  const { birthReader } = await import("./engine/birthReading");
+  const full = createFullReport(owner, withPan("yinpan"), lib);
+  const first = full.annualPeriods[0].phases[0];
+  const testYear = full.years[0];
+  for (const extra of [
+    { ageAtIssue: 13 },
+    { editorial: { audience: "student" } },
+  ] as const) {
+    const reader = birthReader({ ...withPan("yinpan"), ...extra }, first)!;
+    const b = reader(testYear, [first]);
+    expect(b.natal).not.toContain("若有經營");
+    expect(b.rows[0].evidence).not.toContain("若有經營");
+  }
+  for (const y of full.years)
+    y.birthReading!.natal = y.birthReading!.natal.split("\n")[0];
+  expect(birthPages(full)[0].body).not.toContain("若有經營");
+});
+
 it("童限月柱干支同看一次，交运当日切换，残表不能补作童限", async () => {
   const { auditEngine } = await import("./engine");
   const { buildCalendar } = await import("./engine/calendar");
@@ -297,6 +340,8 @@ it("童限月柱干支同看一次，交运当日切换，残表不能补作童�
     );
     const view = interactiveView(report, { issueDay });
     const rows = view.years.flatMap(y => y.birthReading!.rows);
+    expect(new Set(view.years.map(y => y.birthReading!.natal)).size).toBe(1);
+    expect(JSON.stringify(view.years)).not.toContain("若有经营");
     expect(rows[0].detail).not.toMatch(/(.{7,}。).*\1/);
     expect(rows[0].evidence).toMatch(/月柱代运，丙落.+申落/);
     expect(rows.find(r => r.start === "2028-01-28")?.active).toBe("丁");

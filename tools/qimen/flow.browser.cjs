@@ -49,6 +49,7 @@ const A = require("node:assert/strict");
       await p.click("#money");
       await set("time", "2005-08-03T15:34");
       A.match(await text("#timing"), /W21.*W22/);
+      A.match(await text("main"), /资金与生门同宫。天英属火，星生门/);
       A.match(await text("#timingResult"), /坤二.*戊加丙.*未记录实际到账日期/s);
       for (const [unit, first] of [
         ["year", "乙未"],
@@ -78,7 +79,7 @@ const A = require("node:assert/strict");
       await p.click("#yinpan");
       await set("time", "2027-01-03T10:00");
       A.equal(await p.$("#timingResult"), null);
-      A.match(await text("main"), /分宫.*不合推/);
+      A.match(await text("main"), /天柱属金，门生星.*分宫.*不合推/);
       await p.click("#election summary");
       await p.select("#electTopic", "work");
       // 旧版本会把这两张西南休门列为正例，按日与整月均须撤回。
