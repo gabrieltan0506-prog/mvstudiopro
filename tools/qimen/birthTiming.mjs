@@ -296,9 +296,15 @@ export function periodHeading(year, z, escape) {
   );
 }
 
-export function birthTimingView(chart, year, segment, pan, escape) {
-  const { luck, annual, overlap, work, relationship, cash, child } =
-    birthTiming(chart, year, segment, pan);
+export function birthTimingView(
+  chart,
+  year,
+  segment,
+  pan,
+  escape,
+  timing = birthTiming(chart, year, segment, pan)
+) {
+  const { luck, annual, overlap, work, relationship, cash, child } = timing;
   const early = !!segment.earlyEntry;
   const trial = firstEntryTrial(segment);
   // 与读本按起日核周岁一致。逐段看北京时间起日，月日取原公历生日。

@@ -81,8 +81,12 @@ type Marker = { label: string; level: number };
 type CalendarMonth = Parameters<typeof verifyPeriod>[1][number];
 type Month = Omit<CalendarMonth, "phases" | "days"> & {
   days: (CalendarMonth["days"][number] & {
-    rating: ReturnType<typeof import("./engine/dailyRating").dailyRating>;
-    plan: ReturnType<typeof import("./engine/dayAdvice").dayPlans>[number];
+    rating: ReturnType<
+      typeof import("./engine/dailyRating").dailyRating
+    > | null;
+    plan:
+      | ReturnType<typeof import("./engine/dayAdvice").dayPlans>[number]
+      | null;
   })[];
   attention: import("./engine/dayAdvice").Attention[];
   tag: string;
@@ -202,11 +206,11 @@ export function compileMonths(
         )
         .parse(m.attention),
       appointments: appointmentsFor(m, ans),
-      days: m.days.map(({ date, rating, plan }) => ({
-        date,
-        ...rating,
-        plan,
-      })),
+      days: m.days.map(({ date, rating, plan }) => {
+        // 缺总分已由 verifyPeriod 单独处理。已计分日缺明细不允许回退为旧单。
+        if (!rating || !plan) throw Error(date + " 缺少日程或星級");
+        return { date, ...rating, plan };
+      }),
     };
   });
 }

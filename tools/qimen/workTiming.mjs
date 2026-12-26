@@ -63,6 +63,7 @@ function platformReading(pan, segment) {
   const point = (label, p) => ({
     label,
     symbol: p.symbol,
+    n: p.n,
     place: p.name,
     marks: palaceLabels(p.n, pan.cells[p.n], pan.chief),
     relation: p.toPlatform,

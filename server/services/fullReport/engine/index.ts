@@ -299,19 +299,25 @@ function build(
       advice.push(...chosen);
     }
     const attention = chosen.map(c => c.entry);
-    const plans = dayPlans(chart, traces, attention);
+    // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
+    const scored = traces.filter(t => t.score !== null);
+    const plans = dayPlans(chart, scored, attention);
+    const byDate = new Map(scored.map((t, i) => [t.date, plans[i]]));
     return {
       ...m,
       ...detail,
       needsSupport,
       days: days.map((d, i) => ({
         ...d,
-        plan: plans[i],
-        rating: dailyRating(
-          cycle,
-          traces[i].layers,
-          input.editorial?.audience === "student"
-        ),
+        plan: byDate.get(d.date) ?? null,
+        rating:
+          d.score === null
+            ? null
+            : dailyRating(
+                cycle,
+                traces[i].layers,
+                input.editorial?.audience === "student"
+              ),
       })),
       attention,
     };

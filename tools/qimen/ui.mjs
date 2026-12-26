@@ -6,7 +6,8 @@ import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
-import { birthTimingView, periodHeading } from "./birthTiming.mjs";
+import { periodJoint, jointView } from "./periodJoint.mjs";
+import { birthTiming, birthTimingView, periodHeading } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { pairedStyle } from "./electionScroll.mjs";
@@ -689,7 +690,7 @@ function ask() {
   return r;
 }
 
-function explain(pan, segment, same) {
+function explain(pan, segment, same, joint) {
   const result = periodGuidance(
     pan,
     segment.readings,
@@ -719,7 +720,10 @@ function explain(pan, segment, same) {
           .join("") +
         "</details>"
       : "";
-  return `<div class="year-guidance"><strong>${text((same ? "" : "奇门分项 · ") + result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}</div>`;
+  const inner = `<p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}`;
+  if (pan.method !== "yinpan")
+    return `<div class="year-guidance"><strong>${text(result.verdict)}</strong>${inner}</div>`;
+  return `<div class="year-guidance"><strong>${same ? "八字与奇门 · 岁运合参" : "四柱有别 · 分项核对"}</strong>${jointView(joint, text)}<details class="single-pan"><summary>奇门单盘复核</summary><p>奇门分项 · ${text(result.verdict)}</p>${inner}</details></div>`;
 }
 function birth() {
   const zone = val("zone"),
@@ -846,14 +850,16 @@ function birth() {
   const rows = years
     .map(y => {
       const segments = y.segments
-        .map(
-          z =>
+        .map(z => {
+          const timing = birthTiming(b, y, z, pan);
+          return (
             '<div class="segment">' +
             periodHeading(y, z, text) +
-            explain(pan, z, same) +
-            birthTimingView(b, y, z, pan, text) +
+            explain(pan, z, same, periodJoint(b, pan, z, timing)) +
+            birthTimingView(b, y, z, pan, text, timing) +
             "</div>"
-        )
+          );
+        })
         .join("");
       return (
         '<section class="period"><h3>' +

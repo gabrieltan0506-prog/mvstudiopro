@@ -9,6 +9,13 @@ import { formatLocal } from "../../shared/bazi/solarTerms.ts";
 import { workText, checkWorkMonth } from "./workTiming.mjs";
 import { birthTiming } from "./birthTiming.mjs";
 
+import { agreement, periodJoint, jointView } from "./periodJoint.mjs";
+for (const a of [-1, 0, 1])
+  for (const b of [-1, 0, 1]) {
+    A.equal(agreement(a, b) === "分歧", a * b < 0);
+    A.equal(Boolean(agreement(a, b)), Boolean(a || b));
+  }
+const seenJoint = new Set();
 const flags = new Set();
 let seed = 177,
   segments = 0,
@@ -56,6 +63,31 @@ for (let i = 0; i < size; i++) {
   for (const y of years)
     for (const s of y.segments) {
       const t = birthTiming(b, y, s, pan);
+      const rows = periodJoint(b, pan, s, t);
+      A.doesNotMatch(
+        jointView(rows, x => x),
+        /undefined|NaN|必然/
+      );
+      if (
+        !same ||
+        s.monthAsLuck ||
+        s.approximate ||
+        (s.earlyEntry && s.luck?.step === 1)
+      )
+        A.deepEqual(rows, []);
+      const job = rows.find(r => r.topic.startsWith("岗位"));
+      if (t.work?.paired.length && t.work.board.state === "help")
+        A.equal(job, undefined);
+      for (const r of rows) {
+        A.ok(r.action && (r.bz || r.qm));
+        seenJoint.add(r.bz ? (r.qm ? "both" : "bz") : "qm");
+        if (r.site) A.ok(r.qm);
+        if (r.action.includes("家人支援")) {
+          A.equal(s.readings[0].platform, pan.locate("戊"));
+          A.ok(r.qm.includes("来源待核"));
+          A.ok(r.qm.includes(pan.cells[s.readings[0].platform].god));
+        }
+      }
       segments++;
       flags.add(s.monthAsLuck ? "代运" : s.half);
       if (s.earlyEntry) flags.add("进气");
@@ -490,3 +522,5 @@ for (const [year, month, day, hour, minute, gender, target, topic] of [
   A.ok(s.earlyEntry && s.luck.step > 1);
   A.ok(birthTiming(b, y, s, pan).work.comparable);
 }
+
+A.deepEqual(seenJoint, new Set(["both", "bz", "qm"]));

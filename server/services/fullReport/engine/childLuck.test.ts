@@ -3,7 +3,7 @@ import { buildBaziChart } from "../../../../shared/bazi";
 import { buildCalendar, luckEnd, type LuckStep } from "./calendar";
 import { observe, combine } from "./indicators";
 import { natalOf } from "./structure";
-import { auditEngine } from "./index";
+import { auditEngine, buildEngine, buildReaderEngine } from "./index";
 
 // 合成逆排盘。首运日恰在闰日，20 年后须保留原盘给出的 2 月 29 日。
 const chart = buildBaziChart({
@@ -160,4 +160,51 @@ describe("末运日期与混合表", () => {
       "交運表不連續"
     );
   });
+});
+
+it("童限缺据日保留日期，不用流月流日生成星分和行动，跨年恢复不串日", () => {
+  const c = buildBaziChart({
+    year: 2011,
+    month: 4,
+    day: 16,
+    hour: 6,
+    minute: 45,
+    gender: "male",
+    trueSolarTime: false,
+    timezoneOffsetMinutes: 480,
+  });
+  const input = {
+    pillars: c.pillarNames.map(k => c.pillars[k].ganzhi),
+    luck: c.luck.steps.map(s => ({
+      step: s.step,
+      start: s.startLocal.slice(0, 10),
+      pillar: s.ganzhi,
+    })),
+    startMonth: "2012-03",
+  };
+  const audit = auditEngine(input, "basic").days;
+  expect(audit[0].score).toBeNull();
+  expect(audit.some(d => d.score !== null)).toBe(true);
+  for (const result of [
+    buildEngine(input, "basic"),
+    buildReaderEngine(input),
+  ]) {
+    const days = result.months.flatMap(m => m.days);
+    expect(days.map(d => [d.date, d.score])).toEqual(
+      audit.map(d => [d.date, d.score])
+    );
+    const focus = new Set(
+      result.months.flatMap(m => m.attention.map(a => a.start))
+    );
+    for (const d of days) {
+      if (d.score === null) {
+        expect(d.rating).toBeNull();
+        expect(d.plan).toBeNull();
+        expect(focus.has(d.date)).toBe(false);
+      } else {
+        expect(d.rating?.score).toBeGreaterThan(0);
+        expect(d.plan?.action).toBeTruthy();
+      }
+    }
+  }
 });
