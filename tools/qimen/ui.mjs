@@ -1,3 +1,4 @@
+import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
 import { bindShipment } from "./shipmentReview.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
@@ -749,7 +750,7 @@ function explain(pan, segment, same, joint) {
   const inner = `<p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}`;
   if (pan.method !== "yinpan")
     return `<div class="year-guidance"><strong>${text(result.verdict)}</strong>${inner}</div>`;
-  return `<div class="year-guidance"><strong>${same ? "八字与奇门 · 岁运合参" : "四柱有别 · 分项核对"}</strong>${jointView(joint, text)}<details class="single-pan"><summary>奇门单盘复核</summary><p>奇门分项 · ${text(result.verdict)}</p>${inner}</details></div>`;
+  return `<div class="year-guidance"><strong>${same ? "八字与奇门 · 岁运合参" : "四柱有别 · 分项核对"}</strong>${environmentView(pan, segment, same, result, text)}${jointView(joint, text)}<details class="single-pan"><summary>奇门单盘复核</summary><p>奇门分项 · ${text(result.verdict)}</p>${inner}</details></div>`;
 }
 function birth() {
   const zone = val("zone"),
@@ -913,6 +914,7 @@ function birth() {
     "<small>分段按北京时间，终点为下一段开始时刻。年月以交节为界。</small></article>" +
     panel(r);
   bindPeriodBoards(main, pan, years);
+  bindEnvironment(main);
   bindCashReview(main, b, pan, years, focusCell);
   return r;
 }

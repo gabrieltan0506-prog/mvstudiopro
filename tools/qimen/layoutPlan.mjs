@@ -649,9 +649,9 @@ export function bindElectedPlan(root, date, period, current) {
   root.hidden = false;
   root.open = false;
   root.innerHTML =
-    '<summary></summary><fieldset><legend>可摆放方位（不选时查全部）</legend><div class="plan-directions"></div></fieldset><button type="button" data-run>试排九局</button><div data-trials></div>';
+    '<summary></summary><fieldset><legend>可摆放方位（不选时查全部）</legend><div class="plan-directions"></div></fieldset><button type="button" data-run>查看布局</button><div data-trials></div>';
   root.querySelector("summary").textContent =
-    "布局复核 · " + date + " " + period.start + " · " + period.hour + "时";
+    "布局试排 · " + date + " " + period.start + " · " + period.hour + "时";
   fillDirections(root);
   const panel = root.querySelector("[data-trials]");
   root.oninput = () => panel.replaceChildren();

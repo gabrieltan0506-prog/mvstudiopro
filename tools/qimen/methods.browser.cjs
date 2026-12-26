@@ -963,6 +963,36 @@ const { launch } = require("puppeteer"),
           path: process.env.QIMEN_PREVIEW + "/natal-" + width + ".png",
         });
       }
+      const env = ".period-environment";
+      A.equal(await p.$(env), null);
+      await set("#birthday", "1980-12-24T13:26");
+      await p.click(env + " summary");
+      A.match(
+        await t(env),
+        /本段先核正南.*马氏.*年支.*辛击刑.*王氏.*九天内办妥.*一百天内不动/s
+      );
+      const changeSite = async (label, expected) => {
+        const val = await p.$eval(
+          env + " select",
+          (el, label) =>
+            [...el.options].find(o => o.textContent === label).value,
+          label
+        );
+        await p.select(env + " select", val);
+        A.match(await t(env + " [aria-live]"), expected);
+      };
+      await changeSite("没有对应物", /先不动/);
+      await changeSite("固定设施", /不拆改/);
+      await changeSite("已拆净", /不再补物/);
+      await changeSite("拆后复核仍有残留", /正南放羊摆件/);
+      A.equal(
+        await p.$eval(
+          ".period:nth-of-type(3) .period-environment select",
+          el => el.selectedIndex
+        ),
+        0
+      );
+      await fit();
       await p.click("article .practice summary");
       A.match(
         await t("article .practice"),
@@ -971,6 +1001,7 @@ const { launch } = require("puppeteer"),
       await fit();
       await set("#birthday", "1993-01-01T06:17");
       await set("#since", "2021");
+      A.equal(await p.$eval(env, el => el.open), false);
       A.match(await t(".year-guidance"), /本人宫受限，不以吉论.*乾六宫丙入墓/);
       A.doesNotMatch(await t(".year-guidance"), /壬入墓|生助本人|偏吉/);
       await set("#birthday", "1985-07-07T18:27");
@@ -990,7 +1021,7 @@ const { launch } = require("puppeteer"),
       A.match(await t("aside"), /闰大雪下元/);
       A.equal(await p.$(".work-check,.cash-check,.relationship-check"), null);
       A.ok(await p.$(".birth-timing"));
-      A.equal(await p.$("article .practice"), null);
+      A.equal(await p.$("article .practice,.period-environment"), null);
       await p.click("#chaibu");
       A.match(await t("aside"), /冬至下元/);
       A.equal(await p.$(".work-check,.cash-check,.relationship-check"), null);

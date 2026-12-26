@@ -1,3 +1,4 @@
+import { transferSchedule, transferRefs } from "./periodEnvironment.mjs";
 import { turnComparison } from "./turnComparison.mjs";
 import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
@@ -38,6 +39,10 @@ function placement(original, board) {
     prompt.append(document.createElement("br"), cite);
     node.append(prompt);
   }
+  const schedule = document.createElement("p");
+  schedule.className = "transfer-schedule";
+  schedule.textContent = transferSchedule + " " + transferRefs;
+  node.append(schedule);
   const objects = [];
   for (const role of same ? ["day"] : ["day", "hour"]) {
     const from = original.cells[original[role]];
