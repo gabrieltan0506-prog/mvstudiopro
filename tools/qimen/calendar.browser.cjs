@@ -211,7 +211,15 @@ const { pathToFileURL } = require("node:url");
       await p.select("#targetHere", "away");
       await p.select("#anchor", "male");
       await set("#time", "2006-05-14T14:00");
+      A.equal(await p.$("#studyChoice"), null);
       await p.select("#studyMode", "exam");
+      await p.click("#studyChoice summary");
+      A.equal((await p.$$("#studyChoice [data-slot]")).length, 18);
+      A.match(
+        await text("#studyChoice"),
+        /考生.*正西.*教材原例.*考生壬.*正东.*天盘乙.*东南.*未记最终录取结果/s
+      );
+      await fit();
       A.match(await text("article"), /考生原宫兑七，天辅在离九宫/);
       A.match(await text("#calendarReview"), /年支与天辅同宫.*2002 壬午/s);
       await p.select("#studyModePick", "year");
@@ -402,6 +410,7 @@ const { pathToFileURL } = require("node:url");
       A.equal((await text("#studyResult")).match(/乙入墓/g)?.length, 1);
       A.match(await text(key), /孩子、年支未.*西南/);
       await p.select("#target", "self");
+      A.equal(await p.$("#studyChoice"), null);
       A.equal(await p.$("#calendarReview"), null);
       await p.click("#space");
       await set("#time", "2028-04-04T11:30");

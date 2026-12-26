@@ -1,3 +1,4 @@
+import { schoolReview } from "./studyChoice.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
@@ -543,6 +544,8 @@ export function bindCalendarReview(r, root, text, show) {
         );
       box.append(review);
     }
+    if (data.studyMode === "exam" && ["son", "daughter"].includes(data.target))
+      box.append(schoolReview(c, child));
     box.oninput = event => {
       if (event.target === mode) {
         reset();
