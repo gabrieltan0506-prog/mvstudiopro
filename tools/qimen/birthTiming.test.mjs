@@ -1,3 +1,5 @@
+import { cashTimingView } from "./cashTiming.mjs";
+import { relationshipTimingView } from "./relationshipTiming.mjs";
 import A from "node:assert/strict";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
@@ -14,7 +16,11 @@ let seed = 177,
 const pick = n =>
   ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) % n;
 const size = 120;
-const counts = { same: [], month: [], work: [] };
+const counts = { same: [], month: [], work: [], relationship: [], cash: [] };
+const linked = new Set();
+const cashStates = new Set();
+let cashJoint = 0;
+
 for (let i = 0; i < size; i++) {
   const year = 1960 + pick(45);
   const b = buildBaziChart({
@@ -32,13 +38,104 @@ for (let i = 0; i < size; i++) {
   const query = { fromYear: start, toYear: start + 7 };
   const { pan, years } = getBirthQimenYears(b, query);
   const saved = JSON.stringify(years);
-  const matches = { same: new Set(), month: new Set(), work: new Set() };
+  const seenLayers = new Map();
+  const matches = {
+    same: new Set(),
+    month: new Set(),
+    work: new Set(),
+    relationship: new Set(),
+    cash: new Set(),
+  };
   for (const y of years)
     for (const s of y.segments) {
       const t = birthTiming(b, y, s, pan);
       segments++;
       flags.add(s.monthAsLuck ? "代运" : s.half);
       if (s.earlyEntry) flags.add("进气");
+      const cash = t.cash;
+      if (cash) {
+        A.equal(cash.together, pan.cells[pan.locate("戊")].door === "生");
+        A.equal(cash.capital, pan.cells[pan.locate("戊")].name);
+        A.doesNotMatch(
+          cashTimingView(cash, x => x),
+          /undefined|NaN|必得|一定|定会/
+        );
+        cashStates.add(cash.together ? "同宫" : "分宫");
+        for (const row of cash.rows) {
+          cashStates.add(row.status);
+          if (row.layer === "luck") {
+            A.ok(s.readings.some(r => r.luck?.symbol === row.char));
+          } else A.ok(y.annual.includes(row.char));
+        }
+        for (const layer of ["luck", "annual"]) {
+          const key = layer === "luck" ? s.luck.ganzhi + s.half : y.annual;
+          const list = cash.rows.filter(r => r.layer === layer);
+          if (seenLayers.has(key)) A.deepEqual(list, seenLayers.get(key));
+          seenLayers.set(key, list);
+        }
+        if (cash.joint) {
+          cashJoint++;
+          matches.cash.add(y.year);
+          A.ok(cash.together && cash.link && !cash.marks.length);
+          A.deepEqual(
+            new Set(cash.rows.map(r => r.layer)),
+            new Set(["annual", "luck"])
+          );
+          A.ok(cash.rows.every(r => r.status === "counts"));
+        }
+      } else
+        A.ok(s.monthAsLuck || !s.luck || s.approximate || !s.from || !s.to);
+      const love = t.relationship;
+      A.doesNotMatch(
+        relationshipTimingView(love, x => x),
+        /undefined|NaN|必然|一定|分手|离婚|月份/
+      );
+
+      if (!love)
+        A.ok(
+          s.approximate ||
+            s.monthAsLuck ||
+            !s.luck ||
+            !s.from ||
+            !s.to ||
+            y.year - year <= 22
+        );
+      else {
+        A.ok(y.year - year >= 22);
+        const { board, luck, annual } = love;
+        A.equal(board.self.n, pan.locate(pan.pillars[2][0]));
+        A.equal(board.other.n, pan.locate(board.other.stem));
+        if (board.self.empty) linked.add("原宫空");
+        if (board.shared) linked.add("同宫");
+        for (const point of [board.self, board.other]) {
+          A.equal(
+            !!point.link,
+            [point.n, 10 - point.n].includes(board.yearBranch.n)
+          );
+          if (point.link) linked.add(point.link);
+        }
+        for (const section of [luck, annual]) {
+          for (const effect of section.links) {
+            A.doesNotMatch(effect, /穿|破|刑/);
+            linked.add(
+              effect.includes("暗合")
+                ? "暗合"
+                : effect.includes("冲")
+                  ? "冲"
+                  : "合"
+            );
+          }
+          for (const star of section.stars) {
+            A.ok(star.effects.length);
+            A.ok(!star.effects.some(e => e.startsWith("穿日支")));
+          }
+        }
+        if (love.joint) {
+          linked.add(b.input.gender);
+          A.ok(love.original.length && love.result.length && board.linked);
+          matches.relationship.add(y.year);
+        }
+      }
       const w = t.work;
       flags.add(w.board.state);
       A.equal(w.board.place, pan.cells[pan.locate(pan.pillars[3][0])].name);
@@ -78,6 +175,8 @@ for (let i = 0; i < size; i++) {
         const approx = birthTiming(b, y, { ...s, approximate: true }, pan);
         A.ok(approx.overlap.every(h => !h.months.length));
         A.ok(!approx.work.comparable);
+        A.equal(approx.relationship, null);
+        A.equal(approx.cash, null);
         flags.add("近似");
       }
     }
@@ -94,6 +193,11 @@ for (let i = 0; i < size; i++) {
       );
     }
 }
+console.log(linked, cashStates, cashJoint);
+A.ok(cashJoint > 0);
+for (const cat of ["同宫", "分宫", "counts", "blocked", "undetermined"])
+  A.ok(cashStates.has(cat), cat);
+
 console.log({ size, segments, flags, withMonth, repeated, clipped });
 for (const [key, rows] of Object.entries(counts)) {
   const avg = rows.reduce((n, x) => n + x, 0) / rows.length;
@@ -115,3 +219,17 @@ for (const flag of [
   "branch",
 ])
   A.ok(flags.has(flag), flag);
+
+for (const name of [
+  "合",
+  "冲",
+  "暗合",
+  "填实",
+  "冲实",
+  "同宫",
+  "原宫空",
+  "对宫",
+  "male",
+  "female",
+])
+  A.ok(linked.has(name), name);

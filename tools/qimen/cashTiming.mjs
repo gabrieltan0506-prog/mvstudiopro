@@ -1,0 +1,165 @@
+import {
+  foodWealthArrivals,
+  natalHasWealth,
+} from "../../shared/bazi/foodWealth.ts";
+import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
+import { moneyTiming } from "./moneyTiming.mjs";
+
+// 单段用实际当令的一半，不合并交运前后的两步运。总则 11、12、20、68、73。
+function arrivals(chart, natal, yearData, luckData) {
+  // 复用分开查出的两组关系，避免流年干支改变当令运与原局的穿、刑条件。
+  const layers = [yearData, luckData];
+  return foodWealthArrivals(chart, {
+    annual: yearData.layer,
+    luckLayers: [luckData.layer],
+    relations: {
+      stems: layers.flatMap(x => x.rel.stems),
+      branches: layers.flatMap(x => x.rel.branches),
+    },
+    hiddenCombines: layers.flatMap(({ layer }) =>
+      detectHiddenCombines([...natal, layer], "course").filter(h =>
+        h.members.some(m => m.position === layer.position)
+      )
+    ),
+  });
+}
+
+// W09 第 4436、4438 段分看资金和产品。W21 第 560–573 段、W22 第 948–961 段为同文。
+// 核的是同段有没有相关线索，不用交易量推到账，更不把生时盘当问款的现场局。
+export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
+  if (
+    pan.method !== "yinpan" ||
+    pan.manual ||
+    !luckData ||
+    segment.monthAsLuck ||
+    segment.approximate ||
+    !segment.from ||
+    !segment.to
+  )
+    return null;
+  const rows = arrivals(chart, natal, yearData, luckData);
+  const capital = pan.locate("戊");
+  const sale = Object.values(pan.cells).find(c => c.door === "生");
+  const marks = pan.marks(capital, "戊");
+  const together = moneyTiming(pan).eligible;
+  const branch = segment.readings[0].yearBranch;
+  const link =
+    branch.n === capital ? "同宫" : branch.n + capital === 10 ? "对宫" : null;
+  const touched = together && !!link;
+  const levels = new Set(
+    rows.filter(r => r.status === "counts").map(r => r.layer)
+  );
+  const opposed = rows.some(r => r.status === "blocked");
+  const uncertain = rows.some(r => r.status === "undetermined");
+  const both = levels.size === 2 && !opposed && !uncertain;
+  const repeated = rows.some(
+    x =>
+      x.layer === "luck" &&
+      rows.some(y => y.layer === "annual" && x.char === y.char)
+  );
+  const joint = both && touched && !marks.length;
+  const verdict = !together
+    ? "资金与生门分宫"
+    : !touched
+      ? "年支未及资金宫"
+      : marks.length
+        ? "资金宫有阻，先核账"
+        : opposed || uncertain
+          ? "八字财源另核"
+          : !both
+            ? "岁运未齐"
+            : repeated
+              ? "运年同字，合看一次"
+              : "两边同段有线索";
+  return {
+    rows,
+    hasWealth: natalHasWealth(chart),
+    capital: pan.cells[capital].name,
+    sale: sale.name,
+    marks,
+    together,
+    branch,
+    link,
+    both,
+    repeated,
+    joint,
+    verdict,
+  };
+}
+const reason = {
+  clear: "本项未见阻隔",
+  combinesOfficer: "食伤合官",
+  combinedBySeal: "被印合住",
+  harmed: "相穿",
+  clashed: "相冲",
+  punished: "相刑",
+  hurtLight: "有牵制",
+  harmPending: "相穿条件待核",
+  otherRelation: "另有合制",
+};
+const status = {
+  counts: "有生财线索",
+  blocked: "这条财路受阻",
+  undetermined: "尚待复核",
+};
+const names = { year: "年", month: "月", day: "日", hour: "时" };
+export function cashTimingView(c, escape) {
+  if (!c) return "";
+  const describe = r => {
+    const target = r.partner
+      ? "，涉及" +
+        names[r.partner.position] +
+        (r.kind === "stem" ? "干" : "支") +
+        r.partner.char
+      : "";
+    return (
+      (r.layer === "annual"
+        ? r.kind === "stem"
+          ? "流年天干"
+          : "流年地支"
+        : "当令运") +
+      r.char +
+      "（" +
+      r.tenGod +
+      "）" +
+      reason[r.reason] +
+      target +
+      "，" +
+      status[r.status] +
+      "。"
+    );
+  };
+  const byLayer = layer =>
+    c.rows
+      .filter(r => r.layer === layer)
+      .map(describe)
+      .join("") || (layer === "annual" ? "流年" : "当令运") + "未见食伤到位。";
+  const report = c.hasWealth
+    ? byLayer("luck") + byLayer("annual")
+    : "原局未见财星，本项不作食伤生财判断。";
+  const board =
+    "天盘戊在" +
+    c.capital +
+    "，生门在" +
+    c.sale +
+    "。年支" +
+    c.branch.symbol +
+    "落" +
+    c.branch.name +
+    "，" +
+    (c.link ? "与资金宫" + c.link : "与资金宫不同宫也不相对") +
+    "。" +
+    (c.marks.length ? "资金宫见" + c.marks.join("、") + "。" : "");
+  const check = c.together
+    ? "成交和到账分开看。"
+    : "两宫分开看，不能合推回款时间。";
+  return (
+    '<details class="birth-timing cash-check"><summary>经营与回款 · ' +
+    escape(c.verdict) +
+    "</summary><p><b>食伤生财</b>　" +
+    escape(report + (c.repeated ? "运年同字不重复计证。" : "")) +
+    "</p><p><b>交易与资金</b>　" +
+    escape(board + check) +
+    "</p><p>已有订单时，分开核对交付、验收和实际入账。未到账的部分单列。</p><small>盲派第 9 课 39:02、第 37 课 64:22。王氏 W09 第 4436 段、W21 第 560–573 段。这里只核对一种财源及资金宫的动静，不推算收益或到账日。</small></details>"
+  );
+}

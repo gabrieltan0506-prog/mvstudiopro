@@ -1,3 +1,8 @@
+import { cashTiming, cashTimingView } from "./cashTiming.mjs";
+import {
+  relationshipTiming,
+  relationshipTimingView,
+} from "./relationshipTiming.mjs";
 import { detectRelationsWithExternal } from "../../shared/bazi/relations.ts";
 import {
   structureOptionsOf,
@@ -25,7 +30,13 @@ const bj = ms => formatLocal(ms, 480);
 function direct(chart, natal, position, pillar, parts) {
   const [stem, branch] = pillar;
   const opts = relationOptionsOf(structureOptionsOf(chart));
-  const rel = detectRelationsWithExternal(natal, [{ position, stem, branch }], {
+  const layer = {
+    position,
+    stem,
+    branch,
+    ...(parts?.length === 1 ? { only: parts[0] } : {}),
+  };
+  const rel = detectRelationsWithExternal(natal, [layer], {
     ...opts,
     luckAnnualInteraction: false,
     luckParts: parts,
@@ -73,7 +84,7 @@ function direct(chart, natal, position, pillar, parts) {
       });
     }
   }
-  return hits;
+  return { hits, rel, layer };
 }
 
 // 本工具的收窄条件：命局同一位置、同一字、同一关系才细看节月。
@@ -91,8 +102,10 @@ export function birthTiming(chart, year, segment, pan) {
   const pillar = segment.monthAsLuck
     ? chart.pillars.month.ganzhi
     : segment.luck?.ganzhi;
-  const annual = direct(chart, natal, "annual", year.annual);
-  const luck = pillar ? direct(chart, natal, "luck", pillar, parts) : new Map();
+  const yearData = direct(chart, natal, "annual", year.annual);
+  const annual = yearData.hits;
+  const luckData = pillar ? direct(chart, natal, "luck", pillar, parts) : null;
+  const luck = luckData?.hits ?? new Map();
   if (segment.monthAsLuck) {
     luck.delete("month-stem");
     luck.delete("month-branch");
@@ -117,7 +130,7 @@ export function birthTiming(chart, year, segment, pan) {
       if (start >= end) continue;
       const monthly = direct(chart, natal, "monthFlow", m.stem + m.branch);
       for (const row of overlap) {
-        const hit = monthly.get(row.annual.key);
+        const hit = monthly.hits.get(row.annual.key);
         if (hit?.type === row.annual.type)
           row.months.push({
             no,
@@ -145,10 +158,12 @@ export function birthTiming(chart, year, segment, pan) {
     annual: a,
     overlap,
     work,
+    cash: cashTiming(chart, segment, pan, natal, yearData, luckData),
+    relationship: relationshipTiming(chart, year, segment, pan, l, a),
   };
 }
 export function birthTimingView(chart, year, segment, pan, escape) {
-  const { luck, annual, overlap, work } = birthTiming(
+  const { luck, annual, overlap, work, relationship, cash } = birthTiming(
     chart,
     year,
     segment,
@@ -215,6 +230,8 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     "<p><b>八字节月复核</b></p>" +
     match +
     "<small>盲派第 38、44 课。这里只核对直接合、冲、穿、刑、破及来干克原干。地支十神取本气。本工具另设筛选条件，正式行运且分段明确，运、年、节月须对原局同一字有相同作用，才列节月。北京时间，含起点、不含终点。候选时间供对照，不据此认定事件或吉凶。" +
-    "</small></details>"
+    "</small></details>" +
+    cashTimingView(cash, escape) +
+    relationshipTimingView(relationship, escape)
   );
 }

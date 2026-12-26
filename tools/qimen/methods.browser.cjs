@@ -639,6 +639,17 @@ const { launch } = require("puppeteer"),
         (await p.$$(".segment")).length,
         (await p.$$(".work-check")).length
       );
+      await p.click(".cash-check summary");
+      await p.click(".relationship-check summary");
+      A.match(await t(".cash-check"), /食伤生财.*天盘戊.*生门.*交付.*入账/s);
+      A.match(
+        await t(".relationship-check"),
+        /原局夫妻星.*当令运.*流年.*奇门原宫.*合干/s
+      );
+      A.doesNotMatch(
+        await t(".relationship-check"),
+        /undefined|NaN|必然|大概率/
+      );
       await p.click(".birth-timing summary");
       A.match(
         await t(".birth-timing"),
@@ -680,17 +691,18 @@ const { launch } = require("puppeteer"),
       await fit();
       await set("#birthday", "2024-02-07T12:00");
       A.match(await t("aside"), /阳遁6局/);
+      A.equal(await p.$(".relationship-check"), null);
       await set("#birthday", "2025-02-01T12:00");
       A.match(await t("aside"), /阳遁9局/);
       await set("#birthday", "2024-12-22T18:00");
       await p.click("#zhirun");
       A.match(await t("aside"), /闰大雪下元/);
-      A.equal(await p.$(".work-check"), null);
+      A.equal(await p.$(".work-check,.cash-check,.relationship-check"), null);
       A.ok(await p.$(".birth-timing"));
       A.equal(await p.$("article .practice"), null);
       await p.click("#chaibu");
       A.match(await t("aside"), /冬至下元/);
-      A.equal(await p.$(".work-check"), null);
+      A.equal(await p.$(".work-check,.cash-check,.relationship-check"), null);
       await p.select("#solar", "true");
       A(await t("#error"));
       await set("#longitude", "87.6");
