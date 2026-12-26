@@ -13,3 +13,10 @@ export function electionDirection(cell) {
     allowedDirections[cell.door].includes(cell.n)
   );
 }
+
+// 西南宫克门与门迫分开，不改变四害或现场原盘。
+export function restRestriction(cell) {
+  return cell.n === 2 && cell.door === "休"
+    ? "西南坤土克休门水，休门受制，力量难以发挥，不取"
+    : "";
+}

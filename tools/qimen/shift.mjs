@@ -1,5 +1,5 @@
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
-import { allowedDirections } from "./doorDirections.mjs";
+import { allowedDirections, restRestriction } from "./doorDirections.mjs";
 import { doorPressure } from "../../shared/bazi/yinMarks.ts";
 import { ring, relation } from "./chart.mjs";
 import { boardEvidence, room } from "./election.mjs";
@@ -272,7 +272,8 @@ export function pairedTrials(c, places = []) {
       if (cell.sky.startsWith("庚")) why.push("庚居首");
       const dirs = allowedDirections[cell.door];
       if (!dirs) why.push(cell.door + "门不取");
-      else if (!trialDirection(v, n, delta)) why.push(cell.door + "门方位不合");
+      else if (!trialDirection(v, n, delta))
+        why.push(restRestriction(cell) || cell.door + "门方位不合");
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
     // 自选双宫允许双向相生、比合。移星换斗仍按事生人。

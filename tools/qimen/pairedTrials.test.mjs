@@ -137,3 +137,6 @@ A.deepEqual(
 );
 const full = pairedTrials(manualChart("2026-12-28T12:55", 7), [2, 7, 9])[0];
 A.ok(full.bridge.fits && full.issues.includes("两宫相克，不直接合布"));
+
+A.equal(sw.pressure, false);
+A.deepEqual(sw.harms, []);

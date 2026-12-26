@@ -1,3 +1,4 @@
+import { restRestriction } from "./doorDirections.mjs";
 import { wonderControl } from "./combinations.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { manualChart, ring } from "./chart.mjs";
@@ -414,9 +415,7 @@ function showPairs(panel, time, places, origin) {
                 cell.n === 2 && cell.sky[0] === "戊" && cell.ground[0] === "壬"
                   ? "主格戊加壬，王氏讲义另记花费较大（W22 ¶474、W15 ¶1316 同文）。寄干不替代主格"
                   : "",
-                cell.n === 2 && cell.door === "休"
-                  ? "坤土克休门水，虽非门迫，仍不取"
-                  : "",
+                restRestriction(cell),
                 ...cell.labels,
                 ...cell.blocks,
                 !fits

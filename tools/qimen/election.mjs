@@ -1,4 +1,4 @@
-import { electionDirection } from "./doorDirections.mjs";
+import { electionDirection, restRestriction } from "./doorDirections.mjs";
 import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
 import { combinationBlocks, electionPatternIssue } from "./combinations.mjs";
 import { marksAt, palaceHarms } from "../../shared/bazi/yinMarks.ts";
@@ -221,15 +221,16 @@ export function electionEvidence(c) {
     const inRange = electionDirection(target);
     const blockedDirection =
       !inRange && target.pass && fit
-        ? controls(target.phase, doorPhase[target.door])
-          ? target.direction +
-            target.phase +
-            "克" +
-            target.door +
-            "门" +
-            doorPhase[target.door] +
-            "，宫克门不取"
-          : target.door + "门不取" + target.direction
+        ? restRestriction(target) ||
+          (controls(target.phase, doorPhase[target.door])
+            ? target.direction +
+              target.phase +
+              "克" +
+              target.door +
+              "门" +
+              doorPhase[target.door] +
+              "，宫克门不取"
+            : target.door + "门不取" + target.direction)
         : "";
     const issue = electionPatternIssue(target, board.pillars);
     const pass =
