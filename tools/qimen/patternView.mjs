@@ -2,7 +2,7 @@ import { reviewBoard } from "./reviewBoard.mjs";
 import { ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
-import { gengNames, patternReview } from "./patternReview.mjs";
+import { gengParts, patternReview } from "./patternReview.mjs";
 import {
   investmentCondition,
   patternConditions,
@@ -279,11 +279,9 @@ export function locatePattern(c, row) {
       marks.push([n, "主干同宫", 5]);
     const review = patternReview(c, n);
     if (name === "庚格") {
-      const grouped = review.filter(
-        v => v.scope === "本宫" && gengNames.includes(v.name)
-      );
+      const grouped = gengParts(review);
       if (grouped.length) {
-        const label = grouped.map(v => v.name.split("（")[0]).join("、");
+        const label = grouped.join("、");
         marks.push([n, label, 5]);
         notes.add(
           compass[n] +

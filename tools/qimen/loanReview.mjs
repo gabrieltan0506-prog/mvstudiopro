@@ -1,6 +1,41 @@
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
-import { relation } from "./chart.mjs";
+import { relation, ring } from "./chart.mjs";
+import { gengParts, patternReview } from "./patternReview.mjs";
+import { compass } from "../../shared/qimenFace.ts";
+import { STEM_ELEMENT, generates } from "../../shared/bazi/constants.ts";
+
+function original(c) {
+  return (
+    c?.method === "yinpan" && c.purpose === "question" && !c.manual && c.time
+  );
+}
+
+// W22 ¶1027 仅核实已去的方位，不从座位推算，不遍历推荐。
+export function loanDirection(c, n) {
+  if (!original(c) || !ring.includes(n)) return null;
+  const cell = c.cells[n],
+    { sky, ground } = cell;
+  const feeds = generates(STEM_ELEMENT[ground[0]], STEM_ELEMENT[sky[0]]);
+  const harms = palaceLabels(n, cell, c.chief);
+  return {
+    feeds,
+    harms,
+    detail:
+      compass[n] +
+      " · 地盘" +
+      ground[0] +
+      "为主，天盘" +
+      sky[0] +
+      "为客。" +
+      (feeds ? "主干地生天。" : "主干不构成地生天。") +
+      (sky.length + ground.length > 2
+        ? "同宫有寄干，讲义未明主寄取舍，此处只核主干。"
+        : "") +
+      (harms.length ? harms.join("、") + "，不以吉论。" : "") +
+      "方位另看，不据此断到账。",
+  };
+}
 
 // W21 ¶634–639、W22 ¶1022–1027 为同一段讲义。回看原问事盘，不把到款与否转成财项。
 const pairs = {
@@ -12,7 +47,7 @@ const pairs = {
   比和: "符使比和",
 };
 export function loanReview(c) {
-  if (c?.method !== "yinpan" || c.manual || !c.time) return null;
+  if (!original(c)) return null;
   const a = c.cells[c.chief],
     b = c.cells[c.gate];
   const label = pairs[relation(a.n, b.n)];
@@ -35,6 +70,7 @@ export function loanReview(c) {
         : "本段列为受阻。";
   // W27 ¶1262–1268。只读能核实的条件，不把背格改写成悖格。
   const dead = a.door === "死";
+  const geng = gengParts(patternReview(c, c.chief));
   const second = [
     label === "符生使"
       ? "本段只取符生使，仍要核对符使两宫是否旺。"
@@ -43,15 +79,24 @@ export function loanReview(c) {
         : "本段只取符生使，本盘不符合。",
     vacant.length ? "有空亡须另看出空。" : "",
     dead ? "值符临死门，本段另列为受阻。" : "",
+    geng.length
+      ? "值符宫主干庚加" +
+        a.ground[0] +
+        "，对应" +
+        geng.join("、") +
+        "，合看一处庚格候选。值符临庚格是本段限制，口头答应不能当作到账。"
+      : "",
   ].join("");
   const conflict =
-    !vacant.length && (label === "使克符" || (label === "符生使" && dead));
+    !vacant.length &&
+    (label === "使克符" || (label === "符生使" && (dead || geng.length > 0)));
   return {
     lender: a.n,
     borrower: b.n,
     label,
     vacant,
     conflict,
+    geng,
     dead,
     title: "借款复盘 · " + label,
     detail:
@@ -89,11 +134,34 @@ export function bindLoanReview(root, r, focus) {
     box.append(button);
   }
   const lead = root.querySelector(".lead");
-  lead.querySelector("p").before(
+  const board = n =>
     reviewBoard(r.c, "借款复盘 · 原问事盘", [
       [v.lender, "出借方"],
       [v.borrower, "借款方"],
-    ])
-  );
-  lead.querySelector(".act").before(box);
+      ...(n ? [[n, "实方"]] : []),
+    ]);
+  let figure = board();
+  lead.querySelector("p").before(figure);
+  const label = document.createElement("label"),
+    select = document.createElement("select"),
+    detail = document.createElement("p");
+  label.textContent = "已去的实际方位（选填） ";
+  select.id = "loanDirection";
+  select.add(new Option("未记录", ""));
+  for (const n of ring) select.add(new Option(compass[n], String(n)));
+  detail.setAttribute("aria-live", "polite");
+  detail.hidden = true;
+  select.onchange = () => {
+    if (!select.isConnected) return;
+    const n = Number(select.value),
+      check = loanDirection(r.c, n);
+    detail.textContent = check?.detail ?? "";
+    detail.hidden = !check;
+    const next = board(check ? n : null);
+    figure.replaceWith(next);
+    figure = next;
+    focus(check ? n : v.lender);
+  };
+  label.append(select);
+  lead.querySelector(".act").before(box, label, detail);
 }

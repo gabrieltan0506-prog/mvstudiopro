@@ -136,14 +136,36 @@ const A = require("node:assert/strict");
         A.doesNotMatch(loan, /顺象/);
         await fit();
       }
+      await set("time", "2020-01-03T18:00");
+      A.match(await text(".lead"), /待审定.*庚加乙.*日格、时格.*一处庚格候选/s);
+      A.equal(await p.$eval("#loanDirection", e => e.value), "");
+      await p.select("#loanDirection", "1");
+      A.match(
+        await text(".lead"),
+        /地盘辛为主，天盘壬为客。主干地生天。.*寄干/s
+      );
+      A.match(await text(".lead .review-key"), /借款方、实方 · 正北/);
+      A.match(await text("#palaceInfo"), /坎一宫/);
+      await p.select("#loanDirection", "2");
+      A.match(await text(".lead"), /西南 · 地盘壬.*空亡.*不以吉论/s);
+      A.equal((await p.$$(".lead .review-board [data-slot]")).length, 9);
+      await fit();
+      await p.select("#loanDirection", "");
+      A.doesNotMatch(await text(".lead .review-key"), /实方/);
+      await p.select("#loanDirection", "3");
       await set("time", "2020-01-03T08:00");
+      A.equal(await p.$eval("#loanDirection", e => e.value), "");
+      A.doesNotMatch(await text(".lead .review-key"), /实方/);
       A.match(await text(".lead"), /符生使.*本段列为顺象/s);
       A.doesNotMatch(await text(".lead"), /不以吉论/);
       await set("time", "2005-08-03T15:34");
       await fit();
       for (const m of ["zhirun", "chaibu"]) {
         await p.click("#" + m);
-        A.equal(await p.$("#loanReview,.lead .review-board"), null);
+        A.equal(
+          await p.$("#loanReview,#loanDirection,.lead .review-board"),
+          null
+        );
         A.match(await text(".lead"), /不套用阴盘借款例/);
       }
       await p.click("#yinpan");

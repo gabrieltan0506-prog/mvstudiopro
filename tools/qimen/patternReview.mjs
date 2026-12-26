@@ -16,6 +16,13 @@ export const gengNames = Object.freeze([
   "时格",
 ]);
 
+// 主干对应多柱时仍是一宫，不计全盘和别宫的格。
+export function gengParts(review) {
+  return review
+    .filter(v => v.scope === "本宫" && gengNames.includes(v.name))
+    .map(v => v.name.split("（")[0]);
+}
+
 // 仅供点宫校读。单宫与全盘分开，异文不构成第二次命中。
 export function patternReview(c, n) {
   const cell = c.cells[n];
