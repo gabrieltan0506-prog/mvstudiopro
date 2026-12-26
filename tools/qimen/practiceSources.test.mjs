@@ -13,7 +13,7 @@ function notes(key, stamp, opts = {}) {
   const list = practiceSources(r, key);
   A.equal(JSON.stringify(r), snapshot);
   r.positions.forEach((p, i) => A.equal(p.base, refs[i]));
-  A.ok(list.length <= 3);
+  A.ok(list.length <= 5);
   A.equal(new Set(list.map(x => x.id)).size, list.length);
   for (const { id, source, reference, text } of list) {
     seen.add(id);

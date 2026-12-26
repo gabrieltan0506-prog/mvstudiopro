@@ -47,7 +47,7 @@ export function practiceSources(r, key) {
     add(
       "马6",
       "M-V25 28:35–28:57",
-      `${cell.name}宫见${cell.god === "值符" ? "值符，先核正式职务" : "天心，先核谁在协调工作"}。任命写给谁、同事遇事找谁，可以分别核实。`
+      `${cell.name}宫见${cell.god === "值符" && cell.star === "心" ? "值符与天心，分开看职务和实际分工" : cell.god === "值符" ? "值符，先核正式职务" : "天心，先核谁在协调工作"}。任命写给谁、同事遇事找谁，可以分别核实。`
     );
   if (key === "space") {
     if (cell.god === "玄武")
@@ -56,23 +56,28 @@ export function practiceSources(r, key) {
         "W-R09 20:37–21:58、28:10–28:33",
         `${cell.name}宫见玄武。先分室外与室内，室外可查河道，室内可查水墨画，都要看现场是否真有。`
       );
+    // 三段讲的是同一事物的不同特征。按盘面分别列出，不推断窗户实况。
+    const windowChecks = [];
     if (cell.door === "杜")
-      add(
-        "马3",
-        "M-V19 27:25 起",
-        `${cell.name}宫见杜门。问窗边遮挡时，先看窗帘和堆物，遮光未必是关了窗。`
-      );
-    else if (cell.god === "六合")
-      add(
-        "马3",
+      windowChecks.push(["M-V19 27:25 起", "杜门看遮挡，先查窗帘和堆物。"]);
+    if (cell.god === "六合")
+      windowChecks.push([
         "M-V21 06:36 附近",
-        `${cell.name}宫见六合。问窗户开合时，直接看窗扇是否合拢，别用明暗代替。`
-      );
-    else if (cell.sky.includes("丙"))
+        "六合看开合，直接核对窗扇是否合拢。",
+      ]);
+    if (cell.sky.includes("丙"))
+      windowChecks.push([
+        "M-V18 22:00–22:21",
+        "丙看采光，在同一时段比较窗边进光量。",
+      ]);
+    if (windowChecks.length)
       add(
         "马3",
-        "M-V18 22:00–22:21",
-        `${cell.name}宫见丙。问采光时，在同一时段比较窗边进光量，另查开合状态。`
+        windowChecks.map(([ref]) => ref).join("，"),
+        cell.name +
+          "宫若问窗户，" +
+          windowChecks.map(([, line]) => line).join("") +
+          "遮光不等于关窗。"
       );
   }
   // 求助是另问的情形，时干在原财运题中仍表示市场。回避同宫和需转宫的情况。
@@ -111,5 +116,6 @@ export function practiceSources(r, key) {
       "Z-V12 09:08–09:54，Z-V11 02:23–02:47",
       `本盘中，${[...empty].map(([name, roles]) => roles.join("、") + "在" + name + "宫落空").join("，")}。查空宫的冲填时，先记有没有新消息，再核对事情是否发生、结果是否落实。三者可能在不同时间。`
     );
-  return notes.slice(0, 3);
+  // 代问、遥测、取用和应期可能同时出现，不能按条数截去末尾的原宫提示。
+  return notes;
 }

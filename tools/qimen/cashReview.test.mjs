@@ -56,6 +56,17 @@ for (const term of getSolarTermsOfYear(2020).filter(t => t.isJie)) {
 }
 A.match(read("2019-11-28", "19:25:59").layers[0].value, /看壬/);
 A.match(read("2019-11-28", "19:26").layers[0].value, /看辰/);
+// 残缺年份不可把剩余首尾段扩展到整年。交运那秒只归新段。
+const splitYear = years.find(y => y.year === 2019);
+for (const [i, wrong, valid, stem] of [
+  [0, "19:26:00", "19:25:59", "壬"],
+  [1, "19:25:59", "19:26:00", "辰"],
+]) {
+  const truncated = [{ ...splitYear, segments: [splitYear.segments[i]] }];
+  const review = t => reviewCash(b, pan, truncated, "2019-11-28", t);
+  A.throws(() => review(wrong), /本段尚未交运/);
+  A.ok(review(valid).layers[0].value.endsWith(stem));
+}
 for (const t of getSolarTermsOfYear(2020)) {
   const after = Math.ceil(t.utcMs / 1000) * 1000;
   const left = at(after - 1000),

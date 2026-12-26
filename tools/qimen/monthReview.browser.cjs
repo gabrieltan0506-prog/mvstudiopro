@@ -50,6 +50,27 @@ const A = require("node:assert/strict");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await p.click("#lifeMode");
+      // 月支所在宫无害，实际相对的是资金、生门或其共用宫。
+      for (const [birth, sex, year, month, warning] of [
+        ["1967-07-16T18:07", "female", "1994", 9, "生门宫见空亡"],
+        ["1974-12-11T23:14", "male", "2001", 5, "资金宫见门迫"],
+        ["1975-05-03T04:11", "female", "2002", 8, "资金与生门共用宫见戊击刑"],
+      ]) {
+        await set("#birthday", birth);
+        await p.select("#gender", sex);
+        await set("#since", year);
+        await p.click("#monthReview summary");
+        await p.waitForSelector(first);
+        await p.select(yearly, year);
+        await p.click(trigger);
+        const row = (await p.$$(".month-entry"))[month - 1];
+        A.match(await row.$eval(".month-bazi", e => e.textContent), /综合偏正/);
+        A.equal(
+          await row.$eval(".month-qimen strong", e => e.textContent),
+          " · 对宫的" + warning + "，不以吉论"
+        );
+        await fit();
+      }
       await set("#birthday", "2002-01-11T10:17");
       await p.select("#gender", "female");
       await set("#since", "2009");

@@ -54,3 +54,32 @@ A.deepEqual(
   ["马5", "马4"]
 );
 console.log("取用原宫、共讲分段、墓位及核物提示隔离通过");
+
+// 六亲、来问者和应期各核原宫。同宫分项核物，各留出处。
+function remote(stamp, key, target = "son") {
+  const r = consult("2027-07-" + stamp + ":29", key, {
+    present: false,
+    readerSex: "female",
+    target,
+  });
+  const notes = practiceSources(r, key);
+  A.equal(new Set(notes.map(x => x.id)).size, notes.length);
+  return Object.fromEntries(notes.map(x => [x.id, x]));
+}
+const rank = remote("01T05", "rank");
+A.deepEqual(
+  Object.keys(rank).sort(),
+  ["马1", "马6", "周1", "周2", "周3"].sort()
+);
+A.match(rank.马6.text, /值符.*天心/);
+A.match(rank.周3.text, /儿子在坤二宫落空/);
+A.match(
+  remote("01T07", "rank", "self").周3.text,
+  /求测人、岗位与平台在离九宫落空/
+);
+A.match(remote("01T03", "goods", "self").周3.text, /单项产品在坤二宫落空/);
+A.match(remote("03T15", "space").马3.text, /杜门/);
+const windowNote = remote("17T11", "space").马3;
+A.match(windowNote.text, /杜门.*六合.*采光/);
+for (const id of ["M-V19", "M-V21", "M-V18"])
+  A.ok(windowNote.reference.includes(id));

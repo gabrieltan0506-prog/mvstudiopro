@@ -1,6 +1,5 @@
-import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { reviewBoard } from "./reviewBoard.mjs";
-import { bindMonthReview } from "./monthReviewView.mjs";
+import { bindMonthReview, cashPalaceLimits } from "./monthReviewView.mjs";
 import { branchPalace } from "./chart.mjs";
 import {
   canReview,
@@ -350,7 +349,7 @@ export function bindCashReview(root, b, pan, years, show) {
         }).setAttribute("aria-controls", "palaceInfo");
         put(row, "span", c.god + " · 天" + c.star + " · " + c.door + "门");
         if (paired.length) put(row, "span", paired.join("，"));
-        const marks = palaceLabels(g.n, c, pan.chief);
+        const marks = cashPalaceLimits(pan, g.n, record.capital, record.sales);
         if (marks.length) put(row, "span", marks.join("、") + "，不以吉论");
       }
       put(

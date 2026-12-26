@@ -16,6 +16,22 @@ import {
   monthBases,
 } from "./monthReview.mjs";
 
+// 月支、逐笔与缴租日均只提示本宫和实际相对的资金或生门宫，不改变财项或统计。
+export function cashPalaceLimits(pan, n, capital, sales) {
+  const marks = palaceLabels(n, pan.cells[n], pan.chief);
+  const other = 10 - n;
+  if (other !== capital && other !== sales) return marks;
+  const limits = palaceLabels(other, pan.cells[other], pan.chief);
+  if (!limits.length) return marks;
+  const role =
+    capital === sales
+      ? "资金与生门共用宫"
+      : other === capital
+        ? "资金宫"
+        : "生门宫";
+  return [...marks, "对宫的" + role + "见" + limits.join("、")];
+}
+
 const polarity = level => (level > 0 ? "偏正" : level < 0 ? "偏负" : "中性");
 function put(parent, tag, text = "") {
   const el = document.createElement(tag);
@@ -379,7 +395,7 @@ export function bindMonthReview(
       );
       for (const [i, r] of parts.entries()) {
         const c = pan.cells[r.n];
-        const limits = palaceLabels(r.n, c, pan.chief);
+        const limits = cashPalaceLimits(pan, r.n, capital.n, sales.n);
         const at = i
           ? r.start.slice(5) + " " + r.startJie + "起"
           : day
@@ -520,7 +536,7 @@ export function bindMonthReview(
         comparison.sales
     );
     qimen.className = "month-qimen";
-    const marks = palaceLabels(r.n, c, pan.chief);
+    const marks = cashPalaceLimits(pan, r.n, capital.n, sales.n);
     if (marks.length)
       put(qimen, "strong", " · " + marks.join("、") + "，不以吉论");
     const detail = put(parent, "details");

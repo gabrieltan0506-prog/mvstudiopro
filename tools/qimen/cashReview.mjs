@@ -131,7 +131,13 @@ export function reviewCash(b, pan, years, date, time = "") {
   // 立春按实际交节毫秒划年，不能用格式化后的年首、年末秒数截掉边界。
   const local = formatLocal(basis.utcMs, 480);
   const s = y.segments.find(
-    (v, i, a) => (!i || v.from <= local) && (i === a.length - 1 || v.to > local)
+    (v, i, a) =>
+      v.from <= local &&
+      (v.to > local ||
+        (i === a.length - 1 &&
+          v.to === local &&
+          nextJie.name === "立春" &&
+          nextJie.beijingTime === local))
   );
   if (!s || !supported(s))
     throw Error("本段尚未交运或当令字未确定，暂不核对收支");
