@@ -59,3 +59,39 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
   }
 }
 console.log("三法同日交运前后、原始切点与近似段通过");
+
+// 提前段的专题标题与主段一致，双方同宫只标一次原宫限制。
+for (const [year, month, day, hour, minute, fromYear] of [
+  [1989, 1, 5, 5, 16, 2019],
+  [1983, 4, 27, 22, 2, 2009],
+]) {
+  const chart = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    gender: "male",
+    trueSolarTime: false,
+    autoChinaDst: true,
+    splitZiHour: true,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(chart, { fromYear, toYear: fromYear });
+  const [a, b] = y.segments;
+  A.ok(a.earlyEntry);
+  const h = birthTimingView(chart, y, a, pan, escape);
+  A.doesNotMatch(h, /当令运/);
+  A.match(h, /cash-check[^]*食伤生财[^]*提前进气/);
+  A.match(h, /relationship-check[^]*<b>提前进气<\/b>/);
+  if (b) {
+    A.ok(!b.earlyEntry);
+    A.equal(a.to, b.from);
+    A.equal(h.split("双方共用宫受限：空亡、乙入墓").length, 2);
+    const later = birthTimingView(chart, y, b, pan, escape);
+    A.doesNotMatch(later, /提前进气/);
+    A.match(later, /relationship-check[^]*<b>当令运<\/b>/);
+  }
+}

@@ -9,8 +9,9 @@ export function moneyTiming(c) {
   const cash = c.cells[n];
   if (cash.door !== "生") return skip;
 
+  const capital = cash.sky[0] === "戊" ? "天盘戊" : "天盘寄戊";
   const analysis = [
-    `天盘戊与生门同在${cash.name}宫。戊看周转资金，生门看交易机会。这里只按两者共用的原宫查填实与对宫冲动。`,
+    `${capital}与生门同在${cash.name}宫。戊看周转资金，生门看交易机会。这里只按两者共用的原宫查填实与对宫${cash.void ? "冲实" : "冲动"}。`,
     "远事看流年、节月，近事看日、时辰。按所问事情的跨度选择，面测或遥测不决定远近（W21 ¶560–573、W22 ¶948–961，同文）。",
     "候选时段只提示资金可能有动静。对方答复、承诺付款和实际到账要分开核实，以收款记录为准。",
   ];

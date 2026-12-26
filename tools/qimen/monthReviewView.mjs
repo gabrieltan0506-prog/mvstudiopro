@@ -537,6 +537,14 @@ export function bindMonthReview(
       "small",
       "命书先看大运和流年，两者合计为零时再看月层。月层单列，日项不计入。"
     );
+    if (r.subsecond) {
+      put(
+        detail,
+        "small",
+        "交节后不足一秒即换运。保留原综合，明细从换运时刻起列。"
+      );
+      if (r.subsecond.constraint) put(detail, "p", r.subsecond.constraint);
+    }
     if (constrained)
       put(detail, "p", aggregate + polarity(r.level) + "，仅供回查。");
     for (const p of r.phases) {

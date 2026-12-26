@@ -130,7 +130,8 @@ export function workTiming(chart, pan, segment, luck, annual) {
   return { verdict, board, paired, repeat, annual: a, luck: l, comparable };
 }
 
-export function workText(work) {
+export function workText(work, early = false) {
+  const phase = early ? "提前进气的运干" : "当令运";
   const { board: b, annual, paired } = work;
   const hit = h => h.by + h.verb + h.title + "（" + h.star + "）";
   const bz = annual.length
@@ -140,8 +141,8 @@ export function workText(work) {
       (paired.length
         ? work.repeat
           ? "运年同字，仅作一条线索。"
-          : "当令运也作用于同一明印。"
-        : "当令运未见财星冲克同一明印。")
+          : phase + "也作用于同一明印。"
+        : phase + "未见财星冲克同一明印。")
     : "流年未见财星直接冲克年月明印。这一条不足以推断换岗。";
   const fmt = p =>
     p.label +

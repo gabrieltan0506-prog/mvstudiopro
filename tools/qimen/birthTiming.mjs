@@ -209,6 +209,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     segment,
     pan
   );
+  const early = !!segment.earlyEntry;
   const words = list =>
     list.map(h => h.by + h.verb + h.title + "（" + h.star + "）").join("、") ||
     "未见本项直接作用";
@@ -247,7 +248,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     ? '<section class="work-check"><b>工作与岗位 · ' +
       escape(work.verdict) +
       "</b>" +
-      Object.values(workText(work))
+      Object.values(workText(work, early))
         .map(v => "<p>" + escape(v) + "</p>")
         .join("") +
       "<small>盲派第 9 课有单位未变的反例，第 40 课有换工作例。王氏 W09 第 3419、3841 段分看人与事。这里按生时盘交叉核对，运年同字不重复计证，不估发生概率。</small></section>"
@@ -275,7 +276,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     match +
     "<small>盲派第 38、44 课。这里只核对直接合、冲、穿、刑、破及来干克原干。地支十神取本气。本工具另设筛选条件，月柱代运不列节月。运段明确且运、年、节月对原局同一字有相同作用，才列节月。北京时间，含起点、不含终点。候选时间供对照，不据此认定事件或吉凶。" +
     "</small></details>" +
-    cashTimingView(cash, escape) +
-    relationshipTimingView(relationship, escape)
+    cashTimingView(cash, escape, early) +
+    relationshipTimingView(relationship, escape, early)
   );
 }

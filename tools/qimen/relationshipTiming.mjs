@@ -150,7 +150,7 @@ export function relationshipTiming(
   return { original, luck, annual, result, board, joint, repeat, verdict };
 }
 
-export function relationshipTimingView(row, escape) {
+export function relationshipTimingView(row, escape, early = false) {
   if (!row) return "";
   function describe(section) {
     const list = [
@@ -211,7 +211,9 @@ export function relationshipTimingView(row, escape) {
     escape(row.verdict) +
     "</summary><p><b>原局夫妻星</b>　" +
     escape(row.original.join("、") || "明干、本气未见，暂不合断") +
-    "</p><p><b>当令运</b>　" +
+    "</p><p><b>" +
+    (early ? "提前进气" : "当令运") +
+    "</b>　" +
     escape(describe(row.luck)) +
     "。</p><p><b>流年</b>　" +
     escape(describe(row.annual)) +

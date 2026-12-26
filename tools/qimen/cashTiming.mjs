@@ -132,7 +132,8 @@ const status = {
   undetermined: "尚待复核",
 };
 const names = { year: "年", month: "月", day: "日", hour: "时" };
-export function cashTimingView(c, escape) {
+export function cashTimingView(c, escape, early = false) {
+  const phase = early ? "提前进气" : "当令运";
   if (!c) return "";
   const describe = r => {
     const target = r.partner
@@ -146,7 +147,7 @@ export function cashTimingView(c, escape) {
         ? r.kind === "stem"
           ? "流年天干"
           : "流年地支"
-        : "当令运") +
+        : phase) +
       r.char +
       "（" +
       r.tenGod +
@@ -162,7 +163,7 @@ export function cashTimingView(c, escape) {
     c.rows
       .filter(r => r.layer === layer)
       .map(describe)
-      .join("") || (layer === "annual" ? "流年" : "当令运") + "未见食伤到位。";
+      .join("") || (layer === "annual" ? "流年" : phase) + "未见食伤到位。";
   const report = c.hasWealth
     ? byLayer("luck") + byLayer("annual")
     : "原局未见财星，本项不作食伤生财判断。";

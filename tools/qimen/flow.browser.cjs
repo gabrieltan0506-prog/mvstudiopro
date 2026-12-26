@@ -167,7 +167,10 @@ const A = require("node:assert/strict");
       }
       await p.select("#timingDirection", "past");
       A.match(await text("#timingResult"), /2005-08-03 12:55/);
+      await set("time", "2027-01-05T06:00");
+      A.match(await text("#timingResult"), /天盘寄戊与生门/);
       await set("time", "2027-01-17T22:00");
+      A.doesNotMatch(await text("#timing"), /对宫冲动/);
       await p.select("#timingUnit", "hour");
       A.match(
         await text("#timingResult"),

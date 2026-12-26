@@ -42,6 +42,7 @@ A.deepEqual(moneyTiming(split), skip);
 const host = chart("2027-01-05T06:00");
 A.equal(host.cells[2].sky, "丁戊");
 A.equal(moneyTiming(host).n, 2);
+A.match(moneyTiming(host).analysis[0], /^天盘寄戊与生门/);
 A.doesNotMatch(moneyTiming(host).analysis.join(" "), /戊加丙/);
 const empty = chart("2027-01-02T16:00");
 A.equal(empty.cells[4].void, true);
@@ -83,6 +84,8 @@ for (const [t, horse, empty] of [
       A.equal(dates.length, 1);
       const [text] = dates;
       A.equal(r.oppositeLabel, empty ? "对宫冲实" : "对宫冲动");
+      A.ok(r.analysis[0].includes(r.oppositeLabel));
+      A.doesNotMatch(notes, empty ? /对宫冲动/ : /对宫冲实/);
       A.equal(notes.includes("主动冲对方"), empty);
       A.ok(
         text.includes(a.pillar + suffix) &&

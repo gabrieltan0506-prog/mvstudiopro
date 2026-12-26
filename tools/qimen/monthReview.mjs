@@ -95,11 +95,16 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
         };
       });
       const split = phases.some(p => p.level !== level);
+      // 交节后不足一秒即换运时，原综合和分段判定保留，明细只列可核的整秒区间。
+      const short = phases.find(p => p.from === p.to);
       rows.push({
         ...base,
         level,
         ...(partial ? { partial: true } : {}),
-        phases,
+        ...(short
+          ? { subsecond: { constraint: short.layers[0].constraint } }
+          : {}),
+        phases: short ? phases.filter(p => p.from < p.to) : phases,
         split,
         reason: partial
           ? "仅核交运后 " + first.from + " 起，不计整月实绩"
@@ -141,7 +146,11 @@ export const monthOutcomes = {
 };
 // 展示层保留原命书分数，受牵制的正项不作为净增判断。跨运段只记一份实绩。
 export function constrainedMonth(row) {
-  return row.level > 0 && row.phases?.some(p => p.layers[0].constraint);
+  return (
+    row.level > 0 &&
+    (!!row.subsecond?.constraint ||
+      row.phases?.some(p => p.layers[0].constraint))
+  );
 }
 export function monthResult(row, actual) {
   if (!Object.hasOwn(monthOutcomes, actual)) throw Error("请核对整月实绩");
