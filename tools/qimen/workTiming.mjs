@@ -134,7 +134,7 @@ export function workTiming(chart, pan, segment, luck, annual) {
   return { verdict, board, paired, repeat, annual: a, luck: l, comparable };
 }
 
-export function workText(work, early = false) {
+export function workText(work, early = false, monthAsLuck = false) {
   const phase = early ? "提前进气的运干" : "当令运";
   const { board: b, annual, paired } = work;
   const hit = h => h.by + h.verb + h.title + "（" + h.star + "）";
@@ -142,11 +142,13 @@ export function workText(work, early = false) {
     ? "流年财星" +
       annual.map(hit).join("、") +
       "。" +
-      (paired.length
-        ? work.repeat
-          ? "运年同字，仅作一条线索。"
-          : phase + "也作用于同一明印。"
-        : phase + "未见财星冲克同一明印。")
+      (monthAsLuck
+        ? "月柱代运，不作大运比对。"
+        : paired.length
+          ? work.repeat
+            ? "运年同字，仅作一条线索。"
+            : phase + "也作用于同一明印。"
+          : phase + "未见财星冲克同一明印。")
     : "流年未见财星直接冲克年月明印。这一条不足以推断换岗。";
   const fmt = p =>
     p.label +
@@ -168,8 +170,9 @@ export function workText(work, early = false) {
     "。" +
     [...b.luck, ...b.annual].map(fmt).join("。") +
     "。";
-  const observe =
-    annual.length || ["pressure", "mixed"].includes(b.state)
+  const observe = monthAsLuck
+    ? "首运前保留月柱与流年的对照，不据此推断调岗。"
+    : annual.length || ["pressure", "mixed"].includes(b.state)
       ? "先核实汇报对象、职责范围或所在单位有无调整。工作量增加与正式调岗分开记录。"
       : "只看本项，不能推定岗位不变。";
   return { bz, qm, observe };

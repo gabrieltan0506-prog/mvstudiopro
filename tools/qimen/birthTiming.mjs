@@ -368,7 +368,7 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     ? '<section class="work-check"><b>工作与岗位 · ' +
       escape(work.verdict) +
       "</b>" +
-      Object.values(workText(work, early))
+      Object.values(workText(work, early, segment.monthAsLuck))
         .map(v => "<p>" + escape(v) + "</p>")
         .join("") +
       "<small>盲派第 9 课有单位未变的反例，第 40 课有换工作例。王氏 W09 第 3419、3841 段分看人与事。四柱一致时才交叉核对。运年同字不重复计证，不估发生概率。</small></section>"

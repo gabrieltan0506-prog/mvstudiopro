@@ -342,3 +342,39 @@ A.match(
     A.doesNotMatch(rows.at(-1).h, /relationship-check/);
   }
 }
+
+// 月柱代运保留原局与流年，不借首运岗位提示。正式换字后只读本段。
+for (const [year, month, day, hour, minute, gender, fromYear] of [
+  [1978, 1, 2, 0, 8, "female", 1979],
+  [1982, 3, 3, 4, 30, "male", 2038],
+]) {
+  const b = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    gender,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { fromYear, toYear: fromYear });
+  const [left, right] = y.segments.map(s =>
+    birthTimingView(b, y, s, pan, escape)
+  );
+  if (y.segments[0].monthAsLuck) {
+    A.equal(year, 1978);
+    A.match(left, /流年财星己克月干壬.*月柱代运.*年支/);
+    A.doesNotMatch(left, /当令运|汇报对象|运年同字，仅作/);
+    A.match(right, /当令运未见财星冲克同一明印/);
+  } else {
+    A.equal(year, 1982);
+    A.match(left, /<summary>.*岗位压力有同源线索.*运年同字，仅作一条线索/);
+    A.match(right, /<summary>.*大运未见同一明印受制.*当令运未见财星/);
+    A.doesNotMatch(right, /岗位压力有同源线索/);
+  }
+}

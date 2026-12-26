@@ -982,6 +982,16 @@ const { launch } = require("puppeteer"),
       A(await t("#error"));
       await set("#longitude", "87.6");
       A.match(await t("article"), /真太阳时/);
+      for (const [id, valid] of [
+        ["#zone", "china"],
+        ["#solar", "true"],
+      ]) {
+        await set(id, "legacy");
+        A.match(await t("#error"), /出生时制与时辰依据/);
+        A.equal(await t("main"), "");
+        await p.select(id, valid);
+        A.match(await t("article"), /真太阳时/);
+      }
       await p.click("#clear");
       A.equal(await t("main"), "");
       await p.click("#askMode");

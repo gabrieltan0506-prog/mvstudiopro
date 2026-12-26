@@ -645,10 +645,14 @@ function explain(pan, segment, same) {
   return `<div class="year-guidance"><strong>${text((same ? "" : "奇门分项 · ") + result.verdict)}</strong><p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}</div>`;
 }
 function birth() {
-  const fixed = val("zone") === "fixed",
-    solar = val("solar") === "true";
+  const zone = val("zone"),
+    clock = val("solar"),
+    fixed = zone === "fixed",
+    solar = clock === "true";
   $("#offset").parentNode.hidden = !fixed;
   $("#longitude").parentNode.hidden = !solar;
+  if ((!fixed && zone !== "china") || (!solar && clock !== "clock"))
+    throw Error("请重新选择出生时制与时辰依据。");
   if (!val("birthday") || !val("gender"))
     throw Error("请填写出生日期、时间和性别，或打开例盘。");
   if (
