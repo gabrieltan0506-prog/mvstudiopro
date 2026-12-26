@@ -1,3 +1,8 @@
+import {
+  controls,
+  stemYinYang,
+  STEM_ELEMENT,
+} from "../../shared/bazi/constants.ts";
 import { chart, relation, branchPalace } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 
@@ -63,6 +68,16 @@ function room(c, n) {
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
 export function electionEvidence(c) {
   if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
+  // 本次择吉整局禁用，星、门有一种伏吟或反吟即止。不能改动问事、应期和生时盘的读法。
+  const exclusions = c.patterns.filter(x => /伏吟|反吟/.test(x));
+  // 《遁甲演义》五不遇时，时干克日干且阴阳相同。按实际干支判断，不只列十个示例。
+  const dayStem = c.pillars[2][0],
+    hourStem = c.pillars[3][0];
+  if (
+    stemYinYang(hourStem) === stemYinYang(dayStem) &&
+    controls(STEM_ELEMENT[hourStem], STEM_ELEMENT[dayStem])
+  )
+    exclusions.push("五不遇时");
   const cells = Object.fromEntries(
     Object.values(c.cells).map(v => [v.n, room(c, v.n)])
   );
@@ -75,7 +90,7 @@ export function electionEvidence(c) {
   function note(topic, name, target, source, fit, reason) {
     const interaction = relation(day.n, target.n);
     // 两个参与宫都取三门无害是本工具的保守筛查，不排除其他原书取法。
-    const pass = day.pass && target.pass && fit;
+    const pass = !exclusions.length && day.pass && target.pass && fit;
     cases.push({
       topic,
       name,
@@ -85,11 +100,13 @@ export function electionEvidence(c) {
       interaction,
       pass,
       fit,
-      reason: !target.pass
-        ? target.name + target.door + "门" + target.labels.join("、")
-        : !day.pass
-          ? "本人宫" + day.name + day.door + "门" + day.labels.join("、")
-          : reason,
+      reason: exclusions.length
+        ? exclusions.join("、")
+        : !target.pass
+          ? target.name + target.door + "门" + target.labels.join("、")
+          : !day.pass
+            ? "本人宫" + day.name + day.door + "门" + day.labels.join("、")
+            : reason,
     });
   }
   const between = other => relation(day.n, other.n);
@@ -121,23 +138,20 @@ export function electionEvidence(c) {
       hour.name +
       (between(hour) === "生我" ? "生本人宫" : "未生本人宫")
   );
-  const reverse = c.patterns.some(v => v.includes("反吟"));
   const same = between(hour) === "比和";
   note(
     "launch",
     "开店营业",
     open,
     "W24 ¶3565",
-    hour.n === open.n && same && !reverse,
+    hour.n === open.n && same,
     hour.n !== open.n
       ? "时干未临开门"
-      : reverse
-        ? "有反吟"
-        : same
-          ? "时干临开，与本人宫比和"
-          : between(hour) === "生我"
-            ? "仍须核实开门旺气"
-            : "缺少生助或比和"
+      : same
+        ? "时干临开，与本人宫比和"
+        : between(hour) === "生我"
+          ? "仍须核实开门旺气"
+          : "缺少生助或比和"
   );
   note(
     "business",
@@ -159,6 +173,7 @@ export function electionEvidence(c) {
     chief: c.chief,
     gate: c.gate,
     patterns: c.patterns,
+    exclusions,
     day: day.n,
     hour: hour.n,
     year: year.n,

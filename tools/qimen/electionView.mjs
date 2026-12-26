@@ -31,22 +31,26 @@ export function electionSummary(row, period, item) {
 // 只显示已选中的一项。同一时段可能有多个不同方位。
 export function electionView(row, period, item) {
   const { board } = period;
+  const chief = board.cells[board.chief];
+  const gate = board.cells[board.gate];
   const cells = order.map(n => {
     if (n === 5)
-      return `<div data-n="5"><b>中五</b><span>${esc(board.center)}</span><small>寄坤</small></div>`;
+      return `<div data-n="5"><b>中五</b><span>${esc(board.center)}寄坤</span><small>上南　下北</small></div>`;
     const cell = board.cells[n];
+    const role = [n === board.day ? "本人" : "", n === item.n ? "取用" : ""]
+      .filter(Boolean)
+      .join("·");
     return `<div data-n="${n}"${n === item.n ? ' class="is-target"' : ""}>
-      <b>${esc(cell.name)}·${esc(cell.direction)}</b>
-      <span>${esc(cell.god)}·天${esc(cell.star)}</span>
-      <span>${esc(cell.door)}门</span>
-      <span>${esc(cell.sky)}加${esc(cell.ground)}</span>
+      <header><span>${esc(cell.name)} ${esc(cell.direction)}</span><span>${esc(cell.god)}</span></header>
+      <p><b>${esc(cell.door)}门</b><span>天${esc(cell.star)}</span></p>
+      <footer><span>${esc(cell.sky)} · ${esc(cell.ground)}</span><span>${role}</span></footer>
     </div>`;
   });
   return `<section class="elec-panel" data-board="period">
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
-      <p>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${esc(board.cells[item.n].door)}门</p>
-      <p>宜${esc(activity(item))}</p>
+      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${esc(board.cells[item.n].door)}门</span><span>宜${esc(activity(item))}</span></p>
+      <small><span>${esc(board.pillars.join("　"))}</span><span>值符天${esc(chief.star)}在${esc(chief.name)} · 值使${esc(gate.door)}门在${esc(gate.name)}</span></small>
     </div>
     <div class="elec-board">${cells.join("")}</div>
   </section>`;

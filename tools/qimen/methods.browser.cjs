@@ -80,7 +80,7 @@ const { launch } = require("puppeteer"),
         );
         A.doesNotMatch(
           await t("#election"),
-          /四害|空亡|击刑|入墓|门迫|未通过|不取|中性|问时局|预排局|原局|复核|未判定|W[0-9]{2}|¶|undefined|NaN/
+          /伏吟|反吟|五不遇|阴遁|阳遁|[0-9一二三四五六七八九]局|庚加庚|四害|空亡|击刑|入墓|门迫|未通过|不取|中性|问时局|预排局|原局|复核|未判定|W[0-9]{2}|¶|undefined|NaN/
         );
       };
       const run = async () => {
@@ -93,18 +93,15 @@ const { launch } = require("puppeteer"),
       A.equal(await value("#electDays"), "11");
       await p.select("#electTopic", "work");
       await run();
-      // 同时段两种用途分别指向不同宫位。交小寒后的亥时只从22:10列出。
+      // 剔除整局不合的时段。小寒前后同为亥时，只显示交节后的一段。
       const hits = [
-        [3, 1, 7, "00:55", "02:55", "正西", "兑七", "休门", "主管"],
-        [3, 2, 2, "02:55", "04:55", "西南", "坤二", "休门", "主管"],
-        [4, 0, 7, "00:00", "00:55", "正西", "兑七", "生门", "主管"],
-        [4, 0, 9, "00:00", "00:55", "正南", "离九", "开门", "下属"],
         [5, 8, 2, "14:55", "16:55", "西南", "坤二", "开门", "主管"],
-        [6, 7, 8, "12:55", "14:55", "东北", "艮八", "生门", "下属"],
-        [7, 2, 3, "02:55", "04:55", "正东", "震三", "休门", "主管"],
-        [8, 3, 6, "04:55", "06:55", "西北", "乾六", "开门", "主管"],
         [10, 12, 4, "22:10", "22:55", "东南", "巽四", "生门", "主管"],
       ];
+      A.doesNotMatch(
+        await t("#electMatches"),
+        /12-29|12-30|01-01|01-02|01-03|20:55/
+      );
       const buttons = "#electMatches button";
       A.equal(await p.$$eval(buttons, xs => xs.length), hits.length);
       for (const [
@@ -140,7 +137,7 @@ const { launch } = require("puppeteer"),
         if (row === 5)
           for (const piece of ["腾蛇", "天柱", "庚", "丁戊"])
             A.ok(label.includes(piece), label);
-        if (row !== 3 || period !== 1) await p.click(selector);
+        if (row === 10) await p.click(selector);
         A.equal(
           await p.$eval(selector, el => el.getAttribute("aria-pressed")),
           "true"
@@ -165,7 +162,24 @@ const { launch } = require("puppeteer"),
         for (const piece of [date, start, end, direction, door, use])
           A.ok(heading.includes(piece), heading);
         const target = await t(current + " .is-target");
-        for (const piece of [direction, palace, door])
+        A.deepEqual(
+          await p.$$eval(
+            current + " .elec-board > div:not([data-n='5'])",
+            nodes =>
+              nodes
+                .filter(
+                  x =>
+                    !x.querySelector("header") ||
+                    !x.querySelector("p b") ||
+                    !x.querySelector("footer")
+                )
+                .map(x => x.dataset.n)
+          ),
+          []
+        );
+        A.match(await t(current + " [data-n='5']"), /寄坤.*上南.*下北/s);
+        A.match(await t(current + " .elec-board"), /本人/);
+        for (const piece of [direction, palace, door, "取用"])
           A.ok(target.includes(piece), target);
         await simplified();
         await fit();
@@ -178,6 +192,22 @@ const { launch } = require("puppeteer"),
         A.equal(await p.$("#electOutput .elec-board"), null);
         A.match(await t("#electOutput"), /暂无.*吉时/);
         await simplified();
+      }
+      // 另取真实公历时段，确保营业与经营不会一律返回空。
+      for (const [topic, date, purpose] of [
+        ["work", "2026-01-09T18:00", "安排下属工作"],
+        ["work", "2026-01-17T20:00", "向上级汇报"],
+        ["launch", "2026-02-12T18:00", "开店营业"],
+        ["business", "2026-01-10T02:00", "资本与利润"],
+      ]) {
+        await p.select("#electTopic", topic);
+        await set("#time", date);
+        await set("#electDays", "1");
+        await run();
+        A.ok((await t("#electMatches")).includes(purpose));
+        A.ok(await p.$(current + " .is-target"));
+        await simplified();
+        await fit();
       }
       await set("#electDays", "32");
       await cleared();
