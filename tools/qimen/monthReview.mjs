@@ -96,21 +96,27 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
       });
       const split = phases.some(p => p.level !== level);
       // 交节后不足一秒即换运时，原综合和分段判定保留，明细只列可核的整秒区间。
+      // 整月只要含首运前进气试算，就不拿综合方向与实绩比对。按日查租金仍逐段取用。
+      const firstTrial = phases.some(p => p.layers[0].firstTrial);
       const short = phases.find(p => p.from === p.to);
       rows.push({
         ...base,
         level,
+        ...(firstTrial ? { firstTrial: true } : {}),
         ...(partial ? { partial: true } : {}),
         ...(short
           ? { subsecond: { constraint: short.layers[0].constraint } }
           : {}),
         phases: short ? phases.filter(p => p.from < p.to) : phases,
         split,
-        reason: partial
-          ? "仅核交运后 " + first.from + " 起，不计整月实绩"
-          : m.end > now
-            ? "节月尚未结束"
-            : "",
+        reason: firstTrial
+          ? "含首运前进气试算，不计整月实绩" +
+            (m.end > now ? "，节月尚未结束" : "")
+          : partial
+            ? "仅核交运后 " + first.from + " 起，不计整月实绩"
+            : m.end > now
+              ? "节月尚未结束"
+              : "",
       });
     }
   }

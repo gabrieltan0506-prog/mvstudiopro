@@ -111,3 +111,78 @@ for (const [chart, set, index] of [
   }
 }
 console.log("第12节月立春半秒、首运同秒与缺段退回通过");
+
+// 首步进气有两种取法。即使整月层分数存在，也不作为可核实绩；缴租取当天实际覆盖段。
+{
+  const chart = buildBaziChart({
+    year: 1970,
+    month: 9,
+    day: 19,
+    hour: 13,
+    minute: 50,
+    gender: "male",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    splitZiHour: true,
+  });
+  const { pan, years } = getBirthQimenYears(chart, {
+    fromYear: 1976,
+    toYear: 1977,
+  });
+  const rows = reviewMonths(chart, pan, years);
+  const trial = rows.slice(0, 14);
+  A.ok(
+    trial.every(
+      r =>
+        r.firstTrial &&
+        r.reason.includes("首运前进气试算") &&
+        Number.isFinite(r.level)
+    )
+  );
+  A.ok(rows.slice(14).every(r => !r.firstTrial && !r.reason));
+  const actual = new Map(rows.map(r => [r.id, "gain"]));
+  A.equal(monthResult(trial[0], "gain"), "");
+  A.equal(monthSummary(rows, actual).available, 10);
+  A.equal(monthSummary(rows, actual).known, 10);
+  A.equal(monthBases(rows)[0].from, rows[14].start);
+  A.equal(monthEvidenceGroups(trial).size, 0);
+  const cut = "1977-03-17";
+  const day = t => reviewCash(chart, pan, years, cut, t);
+  const before = day("11:49:59"),
+    after = day("11:50:00");
+  A.match(day("").changes.join("。"), /11:50:00 起换运段.*试算/);
+  A.ok(before.layers[0].firstTrial);
+  A.match(before.layers[0].label, /首运前进气试算/);
+  A.ok(!after.layers[0].firstTrial);
+  A.equal(after.layers[0].label, "大运");
+  A.deepEqual(before.layers.at(-1), after.layers.at(-1));
+  const rent = date =>
+    quarterlyRent(rows, date)[0].parts.flatMap(r =>
+      r.phases.map(p => !!p.layers[0].firstTrial)
+    );
+  A.deepEqual(rent("1977-03-16"), [true]);
+  A.deepEqual(rent(cut), [true, false]);
+  A.deepEqual(rent("1977-03-18"), [false]);
+  A.deepEqual(rent("1977-03"), [true, true, false]);
+  A.equal(rows[13].phases.length, 2);
+  A.ok(!reviewMonths(chart, pan, years, 0).some(r => !r.reason));
+}
+{
+  const chart = buildBaziChart({
+    year: 1986,
+    month: 6,
+    day: 21,
+    hour: 22,
+    minute: 54,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    splitZiHour: true,
+  });
+  const { pan, years } = getBirthQimenYears(chart, { year: 2021 });
+  const rows = reviewMonths(chart, pan, years);
+  A.ok(years[0].segments[0].earlyEntry && years[0].segments[0].luck.step > 1);
+  A.ok(rows.every(r => !r.firstTrial && !r.reason));
+  A.equal(rows[0].phases[0].layers[0].label, "提前进气");
+}
+console.log("首步进气、正式交运、月日实绩、季租三日和后步进气通过");

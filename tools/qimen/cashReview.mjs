@@ -1,3 +1,4 @@
+import { firstEntryTrial } from "./sameBirthPillars.mjs";
 import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
 // 与命书共用纯计算函数。实绩只交给 compareOutcome，不参与任何一层的计算。
 import { branchTrace, nearTerm } from "./cashContext.mjs";
@@ -44,6 +45,12 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
   const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
   const base = observe(natal, "annual", yearName);
   const active = s.luck[s.half];
+  const firstTrial = firstEntryTrial(s);
+  const luckLabel = firstTrial
+    ? "首运前进气试算"
+    : s.earlyEntry
+      ? "提前进气"
+      : "大运";
   const trace = [];
   function inspect(layer, value, context = [], activeStemOrBranch, climate) {
     const o = observe(
@@ -54,12 +61,12 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
       activeStemOrBranch,
       climate
     );
-    const label =
-      layer === "luck" && s.earlyEntry
-        ? "提前进气"
-        : { luck: "大运", annual: "流年", monthFlow: "流月", daily: "流日" }[
-            layer
-          ];
+    const label = {
+      luck: luckLabel,
+      annual: "流年",
+      monthFlow: "流月",
+      daily: "流日",
+    }[layer];
     trace.push(
       ...branchTrace(natal, o.external, context).map(row => ({
         ...row,
@@ -78,14 +85,11 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
     luck.external
   );
   const layers = [
-    moneyLayer(
-      s.earlyEntry ? "提前进气" : "大运",
-      s.luck.ganzhi + " · 看" + active,
-      luck
-    ),
+    moneyLayer(luckLabel, s.luck.ganzhi + " · 看" + active, luck),
     moneyLayer("流年", yearName, annual),
     moneyLayer("流月", monthName, monthly),
   ];
+  if (firstTrial) layers[0].firstTrial = true;
   // 这是当令运与原局之间的关系，不受后录的实际盈亏、房租或借款影响。
   if (wealthConstraint(natal, luck))
     layers[0].constraint =
@@ -186,8 +190,17 @@ export function reviewCash(b, pan, years, date, time = "") {
   }
   for (const cut of new Set(cuts)) {
     if (!cut?.startsWith(date)) continue;
-    const time = cut.slice(11);
-    events.push({ time, text: time + " 起换运段" });
+    const unknownAtFirst =
+      !time &&
+      years.some(v => v.segments.some(p => firstEntryTrial(p) && p.to === cut));
+    const clock = cut.slice(11);
+    events.push({
+      time: clock,
+      text:
+        clock +
+        " 起换运段" +
+        (unknownAtFirst ? "，交运前仅作首运前进气试算" : ""),
+    });
   }
   const changes = events
     .sort((a, b) => a.time.localeCompare(b.time))

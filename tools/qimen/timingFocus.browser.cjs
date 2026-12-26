@@ -61,13 +61,21 @@ const { pathToFileURL } = require("node:url");
         ["money", "2005-08-03T15:34"],
         ["goods", "2005-11-17T09:51"],
         ["space", "1904-12-31T11:14"],
+        ["space", "2025-05-05T01:44"],
         ["job", "2096-02-29T10:55"],
       ]) {
         await p.click("#" + topic);
         await setTime(time);
         if (topic === "goods") await p.select("#trade", "single");
         if (topic === "money") await p.select("#moneyMode", "business");
-        if (topic === "space") await p.select("#seat", "右后");
+        if (topic === "space") {
+          await p.select("#seat", "右后");
+          if (time === "2025-05-05T01:44") {
+            const notes = await text(".when-analysis");
+            A.match(notes, /填实的提示较强，对宫冲实的提示较弱/);
+            A.match(notes, /迟象.*马星/);
+          }
+        }
         const n = await p.$eval(
           '#timingResult [data-tone="5"][data-slot]',
           e => e.dataset.slot

@@ -13,10 +13,11 @@ export function sameBirthPillars(chart, pan) {
   );
 }
 
-// 首步进气与交运前按月柱代运尚有两种取法。只隔离专题合判，不改原运段和评分。
+// 首步进气与交运前按月柱代运尚有两种取法。试算不参与专题合判和整月统计，保留运段和原分。
+export const firstEntryTrial = s => !!s.earlyEntry && s.luck?.step === 1;
 export function separateBirthReason(chart, pan, segment) {
   if (!sameBirthPillars(chart, pan)) return "四柱有别，本段只分看";
-  return segment.earlyEntry && segment.luck?.step === 1
+  return firstEntryTrial(segment)
     ? "首运未交，进气与代运取法未定，本段只分看"
     : "";
 }

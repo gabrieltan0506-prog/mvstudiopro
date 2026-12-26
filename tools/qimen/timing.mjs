@@ -123,7 +123,6 @@ function compareLoveYears(at, pillars, step, count, { self, moved, partner }) {
 
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
 function explain(point, c, unit, fill, opposite) {
-  if (point.kind === "seat") return directionAnalysis(c, point, unit);
   const cell = c.cells[point.n];
   if (point.topic === "money") {
     const flow = moneyTiming(c);
@@ -166,14 +165,19 @@ function explain(point, c, unit, fill, opposite) {
     goods:
       "按时干原宫看这一批货的动静。后续批次另查翻宫，不能按候选先后给每批货排日期（W09 ¶3664–3669）。",
   };
-  const notes = [
-    "取" +
-      point.stem +
-      (point.stem === "甲" ? "随值符" : "") +
-      "。" +
-      reason[point.kind],
-    `本宫填实的提示较强，对宫${cell.void ? "冲实" : "冲动"}的提示较弱。两组各按时间排列，先后不代表成败（W21 ¶84，W26 ¶451）。`,
-  ];
+  const notes =
+    point.kind === "seat"
+      ? directionAnalysis(c, point, unit)
+      : [
+          "取" +
+            point.stem +
+            (point.stem === "甲" ? "随值符" : "") +
+            "。" +
+            reason[point.kind],
+        ];
+  notes.push(
+    `本宫填实的提示较强，对宫${cell.void ? "冲实" : "冲动"}的提示较弱。两组各按时间排列，先后不代表成败（W21 ¶84，W26 ¶451）。`
+  );
   if (point.topic === "job") {
     notes.push(
       "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。下列月份按本次求职者的原宫计算（W09 ¶4260、4264）。"

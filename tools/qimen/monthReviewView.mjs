@@ -41,6 +41,8 @@ function put(parent, tag, text = "") {
 }
 function stats(rows, results) {
   const t = monthSummary(rows, results);
+  if (!t.available && rows.some(r => r.firstTrial))
+    return "暂无可核实的完整节月，不计算相合比例。";
   const coverage = "已核实 " + t.known + " / " + t.available + " 个完整节月。";
   if (!t.known) return coverage + "未录入整月实绩，暂无相合比例。";
   const net = ["gain", "loss", "even"].map(
@@ -427,6 +429,7 @@ export function bindMonthReview(
             line,
             "small",
             period +
+              (phase.layers[0].firstTrial ? "首运前进气试算 · " : "") +
               "八字月层 · " +
               monthComparison({ ...r, phases: [phase] }).monthly +
               (phase.layers[0].constraint ? "，运庚合印，不能推定有结余" : "")
@@ -480,12 +483,18 @@ export function bindMonthReview(
     }
     showRent(actual, rentExpanded);
     put(report, "b", "整月收支核对");
+    if (chosen.some(r => r.firstTrial))
+      put(
+        report,
+        "p",
+        "首运未交时，进气与月柱代运的取法未定。含试算的节月只列分层依据，不计入相合比例。"
+      );
     put(report, "p", stats(chosen, results));
     const levels = chosen.filter(r => !r.reason && !r.split).map(r => r.level);
     if (
       levels.length > 1 &&
       new Set(levels).size === 1 &&
-      !chosen.some(constrainedMonth)
+      !chosen.some(r => !r.reason && constrainedMonth(r))
     )
       put(
         report,
@@ -512,7 +521,11 @@ export function bindMonthReview(
     if (!comparison) return;
     const c = pan.cells[r.n];
     const constrained = constrainedMonth(r);
-    const aggregate = r.partial ? "交运后综合" : "原命书综合";
+    const aggregate = r.firstTrial
+      ? "试算综合"
+      : r.partial
+        ? "交运后综合"
+        : "原命书综合";
     put(
       parent,
       "p",
@@ -551,7 +564,9 @@ export function bindMonthReview(
     put(
       detail,
       "small",
-      "命书先看大运和流年，两者合计为零时再看月层。月层单列，日项不计入。"
+      r.firstTrial
+        ? "交运前按提前进气试算，所列综合仅供对照。"
+        : "命书先看大运和流年，两者合计为零时再看月层。月层单列，日项不计入。"
     );
     if (r.subsecond) {
       put(
@@ -565,7 +580,20 @@ export function bindMonthReview(
       put(detail, "p", aggregate + polarity(r.level) + "，仅供回查。");
     for (const p of r.phases) {
       if (r.phases.length > 1 || r.partial)
-        put(detail, "p", p.from + " 至 " + p.to + " · " + polarity(p.level));
+        put(
+          detail,
+          "p",
+          p.from +
+            " 至 " +
+            p.to +
+            " · " +
+            (r.firstTrial
+              ? p.layers[0].firstTrial
+                ? "交运前试算"
+                : "正式交运后"
+              : "") +
+            polarity(p.level)
+        );
       const e = monthEvidence(p.layers);
       put(detail, "p", e.source + "，" + e.state + "。").className =
         "month-source";

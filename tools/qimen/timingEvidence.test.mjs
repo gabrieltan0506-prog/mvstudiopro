@@ -286,3 +286,32 @@ for (const [key, time] of [
   A.ok(r.opposite.every(row => row.trigger.includes("冲实" + p.palace)));
   if (key === "rank") A.match(r.analysis.join(""), /多个角色同宫/);
 }
+
+// 面测座位另取原宫，冲填强弱、迟快仍看该宫，不借日干或转入宫。
+for (const [time, seat, n, empty, horse] of [
+  ["2025-05-05T01:44", "右后", 6, true, true],
+  ["2028-04-04T11:30", "右后", 6, true, false],
+  ["2028-04-04T11:30", "右前", 2, false, true],
+  ["2028-04-04T11:30", "前", 9, false, false],
+]) {
+  const { c, data } = consult(time, "space", { ...front, seat });
+  const [point] = data.timing;
+  A.deepEqual([point.n, c.cells[n].void, c.cells[n].horse], [n, empty, horse]);
+  const result = timingWindows(time, point, {
+    unit: "hour",
+    direction: "future",
+    count: 2,
+  });
+  const text = result.analysis.join("");
+  A.match(text, /填实的提示较强，对宫冲[实动]的提示较弱/);
+  A.equal(text.includes("迟象"), empty);
+  A.equal(text.includes("马星"), horse);
+  A.equal(text.includes("冲实"), empty);
+  A.equal(text.includes("冲动"), !empty);
+  A.doesNotMatch(text, /undefined|null|会议实方为/);
+  A.ok(
+    result.opposite.every(x =>
+      x.trigger.endsWith((empty ? "冲实" : "冲动") + point.palace + "宫")
+    )
+  );
+}

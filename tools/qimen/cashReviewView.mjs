@@ -177,6 +177,8 @@ export function bindCashReview(root, b, pan, years, show) {
         "strong",
         "实际" + outcomes[actual] + " · " + outcomeDirection(daily, actual)
       );
+      if (record.layers[0].firstTrial)
+        put(info, "span", "首运前进气试算，仅对照流日财项。");
       put(info, "span", moneyText(daily));
       if (record.term) put(info, "span", termLabel(record.term));
       const dayGroup = record.groups.find(
@@ -275,6 +277,12 @@ export function bindCashReview(root, b, pan, years, show) {
           ]
         )
       );
+      if (layers[0].firstTrial)
+        put(
+          result,
+          "p",
+          "首运未交，进气与月柱代运的取法未定。运、年、月仅作试算。逐笔只核流日与原局，不计试算结果。"
+        );
       for (const l of layers) {
         const row = put(result, "div", "");
         row.className = "when-period cash-layer";
