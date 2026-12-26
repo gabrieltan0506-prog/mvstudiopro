@@ -1,3 +1,4 @@
+import { bindInvestmentReview } from "./investmentReview.mjs";
 import { bindFamilyReview } from "./familyView.mjs";
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -19,6 +20,7 @@ import {
 import {
   faceCss,
   faceLines,
+  stemMark,
   edgeLabels,
   horseLabel,
   compass,
@@ -269,8 +271,32 @@ function gridCell(n, { c, positions, roles }) {
     me.dest === n && me.n !== n
       ? '<span class="arrival">' + roles.focus.label + "转入</span>"
       : "";
-  return `<button class="cell ${tag}" data-slot="${n}" data-palace="${n}" aria-controls="palaceInfo">
-    ${faceLines(x, c.method === "yinpan" && n === c.chief, text, { yin: c.method === "yinpan" })}
+  // 盘面左寄右主，辅助名称按天地主干、寄干分别读，避免把寄干配成主格。
+  const yin = c.method === "yinpan";
+  const chief = yin && n === c.chief;
+  const stem = g => g + (yin ? stemMark(x, g) : "");
+  const plane = pair =>
+    "主干" + stem(pair[0]) + (pair[1] ? "，寄干" + stem(pair[1]) : "");
+  const name = [
+    x.name + "宫",
+    compass[n],
+    x.god,
+    chief && stemMark(x, "甲") && "甲入墓",
+    chief && "天禽",
+    x.void && "空亡",
+    "天" + x.star,
+    "天盘" + plane(x.sky),
+    x.door + "门",
+    x.pressure && "门迫",
+    "地盘" + plane(x.ground),
+    ...labels,
+    reader && "预测师",
+    ref && roles.focus.label + "转入",
+  ]
+    .filter(Boolean)
+    .join("，");
+  return `<button aria-label="${text(name)}" class="cell ${tag}" data-slot="${n}" data-palace="${n}" aria-controls="palaceInfo">
+    ${faceLines(x, chief, text, { yin })}
     <span class="qf-note">${labels.length ? "<em>" + labels.map(text).join(" · ") + "</em>" : ""}${reader}${ref}
 </span>
     </button>`;
@@ -540,11 +566,15 @@ function ask() {
   main.innerHTML =
     '<article><section class="lead"><small>' +
     text(
-      r.data.loanMode
+      "investment" in r.data
         ? "问事时间 " +
             c.time.replace("T", " ") +
+            (r.data.investment ? " · 资本看天盘戊，利润看生门。" : "")
+        : r.data.loanMode
+          ? "问事时间 " +
+            c.time.replace("T", " ") +
             "。复盘须核对最初问借款的时间。"
-        : topics[key][1]
+          : topics[key][1]
     ) +
     "</small><h2>" +
     text(title) +
@@ -602,6 +632,7 @@ function ask() {
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
+  bindInvestmentReview(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
   bindFamilyReview(
     main.querySelector("article"),
@@ -828,7 +859,7 @@ function electionAllowed() {
   const relation = val("relation");
   return (
     !life &&
-    !(key === "money" && val("moneyMode") === "loan") &&
+    (key !== "money" || val("moneyMode") === "business") &&
     method === "yinpan" &&
     val("target") === "self" &&
     (relation === "solo" ||

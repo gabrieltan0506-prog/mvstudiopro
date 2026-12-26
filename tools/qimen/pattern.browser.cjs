@@ -64,6 +64,23 @@ const { pathToFileURL } = require("node:url");
       await p.click("#patternBook summary");
       await p.waitForSelector("#patternItems .pattern-item");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 131);
+      for (const [word, pair, excerpt] of [
+        ["賊必去", "丙庚", /荧入太白.*原注「贼必去」.*W27 ¶1035/s],
+        ["賊必來", "庚丙", /太白入荧.*原注「贼必来」.*W27 ¶1034/s],
+      ]) {
+        await set("#patternQuery", word);
+        A.equal((await p.$$("#patternItems .pattern-item")).length, 1);
+        A.match(
+          await text('#patternItems [data-pair="' + pair + '"]'),
+          excerpt
+        );
+        A.match(
+          await text("#patternLocate"),
+          new RegExp(pair[0] + "加" + pair[1])
+        );
+        A.doesNotMatch(await text("#patternItems"), /又名 贼必/);
+        await fit();
+      }
       await set("#patternQuery", "丙己");
       A.match(
         await text("#patternLocate .warn"),

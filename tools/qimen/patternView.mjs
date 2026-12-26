@@ -74,6 +74,11 @@ const groups = new Map([
   ["奇仪相合", ["奇合", "仪合"]],
   ["门宫和义", ["门宫和", "门宫义"]],
 ]);
+// 原注供整词反查，仍按天盘、地盘顺序回到原干对，不增格名。
+const pairNotes = {
+  丙庚: { word: "贼必去", source: "W22 ¶1135、W15 ¶1967、W27 ¶1035" },
+  庚丙: { word: "贼必来", source: "W22 ¶1136、W15 ¶1968、W27 ¶1034" },
+};
 export function findNames(query, scope = "all") {
   const q = normalize(query);
   const group = groups.get(q);
@@ -95,6 +100,7 @@ export function findNames(query, scope = "all") {
         }));
   return [...pairs, ...extra].filter(
     ({ pair, items }) =>
+      pairNotes[pair]?.word === q ||
       (!pair && group?.includes(items[0][0])) ||
       normalize([pair, ...items.flat()].join("｜")).includes(
         pair ? q : part || q
@@ -116,6 +122,7 @@ export function palacePairs(c, n) {
 }
 function entry({ pair, items, label }, text) {
   const [primary, ...other] = items;
+  const note = pairNotes[pair];
   return (
     '<div class="row pattern-item" data-pair="' +
     pair +
@@ -137,6 +144,13 @@ function entry({ pair, items, label }, text) {
           "</small></div>"
       )
       .join("") +
+    (note
+      ? "<p>原注「" +
+        text(note.word) +
+        "」<br><small>" +
+        text(note.source) +
+        "</small></p>"
+      : "") +
     (context[pair] ? "<p>" + text(context[pair]) + "</p>" : "") +
     "</div>"
   );

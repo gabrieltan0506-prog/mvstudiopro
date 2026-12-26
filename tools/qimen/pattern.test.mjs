@@ -23,6 +23,25 @@ A.deepEqual(
 A.equal(findNames("人遁", "extra").length, 1);
 A.ok(findNames("刑格", "pairs").length > 1);
 A.equal(findNames("虚构格名").length, 0);
+// 讲义注语只反查原干对，不与奇格下的贼格混查。
+for (const [pair, words, time, n] of [
+  ["丙庚", ["贼必去", "賊必去"], "2036-02-01T12:00", 2],
+  ["庚丙", ["贼必来", "賊必來"], "2036-02-03T20:00", 4],
+]) {
+  const c = chart(time);
+  for (const word of words) {
+    A.deepEqual(
+      findNames(word).map(r => r.pair),
+      [pair]
+    );
+    A.deepEqual(findNames(word, "pairs"), findNames(pair));
+    A.deepEqual(findNames(word, "extra"), []);
+    A.deepEqual(
+      locatePattern(c, findNames(word)[0]).marks.map(([p]) => p),
+      [n]
+    );
+  }
+}
 const stems = "乙丙丁戊己庚辛壬癸";
 for (const sky of stems)
   for (const ground of stems) {

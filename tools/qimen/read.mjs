@@ -1,3 +1,4 @@
+import { investmentReview } from "./investmentReview.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { directionTiming } from "./directionTiming.mjs";
 import { loanReview } from "./loanReview.mjs";
@@ -48,7 +49,11 @@ export const industries = {
   property: "不动产",
   finance: "金融财务",
 };
-export const moneyModes = { business: "经营周转", loan: "借款复盘" };
+export const moneyModes = {
+  business: "经营周转",
+  investment: "投资复盘",
+  loan: "借款复盘",
+};
 export const trades = { single: "单项产品", competition: "两家产品竞争" };
 export const studyModes = { subject: "学科复习", exam: "考试表现" };
 export const subjects = {
@@ -677,6 +682,15 @@ export function consult(
     if (me.reason || other.reason)
       detail += "转宫只补看处境变化，不重新选伴侣。";
     action = "挑最近一次分歧，各说一件希望对方做的具体事，约好下一次怎么处理。";
+  } else if (key === "money" && moneyMode === "investment") {
+    data.investment = investmentReview(c);
+    title = data.investment?.title ?? "投资复盘仅核对原问事阴盘";
+    detail = data.investment?.detail ?? "保留所选排法，不套用阴盘投资取法。";
+    action =
+      "分别记录投入和实际收回的金额。传统取象不代表实测概率，不作买卖依据。";
+    ref = data.investment
+      ? "天盘戊看资本，生门看利润（W22 ¶960–965）。格名按同宫主干，乙辛、丙庚的投资提醒取自实务口授。W27 ¶1035 与 ¶1957 语境不同，分开留存。"
+      : "本排法只展示原盘，不作投资判断。";
   } else if (key === "money" && moneyMode === "loan") {
     data.loanMode = true;
     data.loan = loanReview(c);

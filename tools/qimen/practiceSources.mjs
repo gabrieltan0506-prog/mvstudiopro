@@ -89,6 +89,7 @@ export function practiceSources(r, key) {
   if (
     key === "money" &&
     !data.loanMode &&
+    !data.investment &&
     self &&
     focus.pillar === "日干" &&
     !cell.void &&
