@@ -416,11 +416,39 @@ export function consult(
       if (spouse)
         targets.push(["post", point("岗位与平台（时干，另列）", hour)]);
       title = "先核实岗位内容和任职条件";
-      detail = spouse
-        ? "配偶按合干取用，岗位看时干" +
+      if (spouse)
+        detail =
+          "配偶按合干取用，岗位看时干" +
           hour +
-          "。两者同干，不能据此认定人岗相配。"
-        : "时干已经用于定位" + who + "，不拿同一个位置证明人岗相配。";
+          "。两者同干，不能据此认定人岗相配。";
+      else {
+        // W09 ¶1971–1974、3466–3472。共用时干起点，不代表换干后的原宫仍相同。
+        const post = c.locate(hour);
+        const origin = focus.changed
+          ? "由" + focus.pillar + focus.base + "换取"
+          : "取" + focus.pillar;
+        const place =
+          me.stem === hour
+            ? "人岗同干"
+            : me.n === post
+              ? "异干同宫"
+              : "原宫不同，但都从时干起取";
+        detail =
+          who +
+          origin +
+          me.stem +
+          (me.stem === "甲" ? "随值符" : "") +
+          "，原在" +
+          me.base.name +
+          "宫。岗位看时干" +
+          hour +
+          (hour === "甲" ? "随值符" : "") +
+          "，原在" +
+          c.cells[post].name +
+          "宫。" +
+          place +
+          "，不能据此认定人岗相配。";
+      }
       action = "让招聘方说清楚前三个月要交付什么、谁做考核，再核对已有经验。";
     } else {
       title = byRel(rel(platform), [

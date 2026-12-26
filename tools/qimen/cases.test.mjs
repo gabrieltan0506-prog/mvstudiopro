@@ -332,3 +332,47 @@ for (const method of ["zhirun", "chaibu"])
   A.equal(ask("rank", { method }).data.timing, undefined);
 A.equal(ask("health").data.timing, undefined);
 A.equal(ask("space").data.seat, undefined);
+
+// W09 ¶1971–1974、2038、3466–3472。时干起换干不等于人岗同宫。
+for (const key of ["job", "rank"]) {
+  const t = "2031-01-01T00:00";
+  const child = ask(key, { target: "son" }, t);
+  seen(
+    child,
+    "儿子由时干戊换取己",
+    "兑七宫",
+    "岗位看时干戊",
+    "离九宫",
+    "原宫不同"
+  );
+  A.deepEqual(
+    child.data.timing.map(p => [p.kind, p.n]),
+    [["self", 7]]
+  );
+  seen(ask(key, { target: "daughter" }, t), "女儿取时干戊", "人岗同干");
+  seen(
+    ask(key, {}, "2031-01-01T06:00"),
+    "求测人取日干辛",
+    "岗位看时干辛",
+    "人岗同干"
+  );
+  for (const [targetPresent, dest] of [
+    [true, 4],
+    [false, 1],
+  ]) {
+    const same = ask(
+      key,
+      { target: "daughter", targetPresent },
+      "2031-01-30T16:00"
+    );
+    A.deepEqual(
+      [same.positions[0].n, same.positions[0].dest, same.c.cells[2].sky],
+      [2, dest, "乙庚"]
+    );
+    seen(same, "女儿由时干甲换取乙", "岗位看时干甲随值符", "异干同宫");
+    A.deepEqual(
+      same.data.timing.map(p => [p.kind, p.n]),
+      [["self", 2]]
+    );
+  }
+}
