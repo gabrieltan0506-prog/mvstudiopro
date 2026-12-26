@@ -5,6 +5,7 @@ import {
   checkMeetingDay,
   checkStudyTime,
   studyYears,
+  studySpans,
   contestRoles,
 } from "./calendarReview.mjs";
 import { manualChart } from "./chart.mjs";
@@ -66,6 +67,50 @@ for (const [t, y] of [
     A.equal(chart(v.year + "-06-01T12:00").pillars[0], v.pillar);
 }
 A.ok(studyYears(chart("1901-01-01T00:00")).every(v => v.year >= 1901));
+// 按北京时间核对每个跨度首尾两个整秒和相邻宫。覆盖末段无结束时刻。
+const local = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 19);
+let boundaries = 0;
+for (let year = 1901; year <= 2099; year++) {
+  const pan = chart(year + "-06-01T12:00");
+  const rows = studyYears(pan),
+    groups = studySpans(rows);
+  A.deepEqual(
+    groups.flatMap(g => g.rows),
+    rows
+  );
+  for (const [i, g] of groups.entries()) {
+    A.ok(g.rows.length === 1 || g.rows.length === 2);
+    A.ok(g.rows.every(v => v.n === g.n));
+    if (i) {
+      A.equal(groups[i - 1].end, g.start);
+      A.notEqual(groups[i - 1].n, g.n);
+    }
+    if (!g.end) A.equal(g.rows.at(-1).year, 2099);
+    if (!g.rows.some(r => r.year === year)) continue;
+    const start = Math.ceil(g.start / 1000) * 1000;
+    const clock = ms => checkStudyTime(pan, local(ms));
+    A.equal(clock(start).n, g.n);
+    A.equal(clock(start).pillar, g.rows[0].pillar);
+    if (g.end) {
+      const next = Math.ceil(g.end / 1000) * 1000;
+      A.equal(clock(next - 1000).pillar, g.rows.at(-1).pillar);
+      A.notEqual(clock(next).n, g.n);
+    }
+    boundaries++;
+  }
+}
+A.equal(boundaries, 199);
+const pair = studySpans(studyYears(chart("2007-04-27T12:55")));
+A.deepEqual(
+  pair.map(g => [g.n, g.rows.map(v => v.year)]),
+  [
+    [2, [2003, 2004]],
+    [7, [2005]],
+    [6, [2006, 2007]],
+    [1, [2008]],
+  ]
+);
+A.deepEqual(studySpans([]), []);
 const date = "2007-04-24T18:55";
 const r = consult(date, "space", { present: true, seat: "左前" });
 A.equal(r.data.meeting, true);

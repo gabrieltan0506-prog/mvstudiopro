@@ -24,6 +24,23 @@ export function studyYears(c) {
   return years;
 }
 
+// 只分组当前窗口内相邻且落宫相同的流年。窗口边缘绝不外推。
+// W09 ¶5297–5300 的戌亥同乾和 ¶5367 的未申同坤，均保留各年干支。
+export function studySpans(years) {
+  const spans = [];
+  for (const row of years) {
+    const last = spans.at(-1);
+    const end = row.year < 2099 ? lichunOfYear(row.year + 1) : null;
+    if (last?.n === row.n && last.rows.at(-1).year + 1 === row.year) {
+      last.rows.push(row);
+      last.end = end;
+    } else {
+      spans.push({ n: row.n, start: lichunOfYear(row.year), end, rows: [row] });
+    }
+  }
+  return spans;
+}
+
 // 仅提取已知时刻的年柱。点选时仍回到孩子原问事盘，不能用复核时刻的盘代替。
 export function checkStudyTime(c, time) {
   if (c.method !== "yinpan" || c.manual) throw Error("请先核对问事原盘");

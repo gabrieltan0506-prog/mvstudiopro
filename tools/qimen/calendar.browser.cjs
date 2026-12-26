@@ -32,7 +32,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#calendarReview,.review-row,.when-pick,#sportCase,.elec-board,[data-slot]",
+          "body,#calendarReview,.study-span,.study-variant,#studyTime,.review-row,.when-pick,#sportCase,.elec-board,[data-slot]",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -63,6 +63,11 @@ const { pathToFileURL } = require("node:url");
         await p.$$eval(".review-row", ns => ns.map(n => n.dataset.review)),
         ["2", "2", "7", "6", "6", "1"]
       );
+      A.equal(await p.$(".study-variant"), null);
+      A.match(
+        await text(".study-span"),
+        /未、申连续两年同宫.*2003 癸未.*2004 甲申/s
+      );
       await p.click('[data-review="7"]');
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "7");
       await fit();
@@ -70,17 +75,33 @@ const { pathToFileURL } = require("node:url");
       await p.select("#targetHere", "away");
       await set("#time", "2007-04-27T12:55");
       A.match(await text("#calendarReview"), /孩子取乙.*2008 戊子 · 次年正北/s);
-      await set("#studyTime", "2008-02-04T19:00");
+      await p.click(".study-variant summary");
+      A.match(
+        await text(".study-variant"),
+        /5297.*乙入乾墓.*第十讲.*乙入坤墓/s
+      );
+      A.equal((await p.$$(".study-span")).length, 4);
+      const chosen = ".study-span[data-selected]";
+      await set("#studyTime", "2008-02-04T19:00:26");
+      A.match(
+        await text(chosen),
+        /戌、亥连续两年同宫.*2006 丙戌.*2007 丁亥.*至 2008-02-04 19:00:27/s
+      );
       A.match(await text("#studyResult"), /丁亥年.*分宫.*西北/);
       await p.click("#studyResult button");
       A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "6");
-      await set("#studyTime", "2008-02-04T19:01");
+      await set("#studyTime", "2008-02-04T19:00:27");
+      A.equal((await p.$$(chosen)).length, 1);
+      A.match(await text(chosen), /2008 戊子.*2008-02-04 19:00:27 至/s);
       A.equal(await p.$(".grid .current"), null);
       A.equal(await text("#palaceInfo"), "");
       A.match(await text("#studyResult"), /戊子年.*正北/);
       await set("#studyTime", "2005-08-10T17:22");
       A.match(await text("#studyResult"), /乙酉年.*同宫.*正西/);
       await fit();
+      await set("#studyTime", "1993-08-01T17:30");
+      A.equal(await p.$(chosen), null);
+      A.match(await text("#studyResult"), /癸酉年.*同宫.*时段之外/s);
       await set("#studyTime", "");
       A.equal(await text("#studyResult"), "");
       await p.select("#target", "self");
@@ -140,7 +161,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "学业逐年定位、会议换日换方、主客原盘、他法及健康清空通过"
+        "学业分段、立春前后一秒、表外同支、异文隔离、会议换日换方、主客原盘、他法及健康清空通过"
       );
     }
   } finally {
