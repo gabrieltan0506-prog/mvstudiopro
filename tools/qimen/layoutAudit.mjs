@@ -104,7 +104,13 @@ export function starReason(x) {
   }
   return reasons.join("、");
 }
-export function auditTrial(c, t, places, original = chart(c.time).ju) {
+export function auditTrial(
+  c,
+  t,
+  places,
+  original = chart(c.time).ju,
+  compareOnly = false
+) {
   const b = t.board,
     ns = [...new Set([b.day, b.hour])];
   const roles = ns.map(n => ({
@@ -118,7 +124,7 @@ export function auditTrial(c, t, places, original = chart(c.time).ju) {
     reason: starReason(b.cells[n]),
   }));
   const names = [...new Set(roles.flatMap(r => r.names))];
-  if (!names.length && !roles.some(r => r.reason)) return null;
+  if (!compareOnly && !names.length && !roles.some(r => r.reason)) return null;
   // 兼格只列不同格名，其他宫不借给日时。四害、受制等仍须逐宫另核。
   const other = ring
     .filter(n => !ns.includes(n))
@@ -159,24 +165,27 @@ export function auditTrial(c, t, places, original = chart(c.time).ju) {
     middle.find(x => x.state === "通关待审") ??
     middle.find(x => x.state === "先解再核");
   const pending = !t.clear || t.opposite.pending || way?.state === "先解再核";
-  const status = !t.fits
-    ? "方位外"
-    : missing.length
-      ? "仅一宫命中"
-      : limits.length
-        ? "另有限制"
-        : !t.supports && !way
-          ? "无合适通关宫"
-          : pending
-            ? "四害待解"
-            : way
-              ? "通关待审"
-              : "组合待审";
+  const status = compareOnly
+    ? "单盘对照"
+    : !t.fits
+      ? "方位外"
+      : missing.length
+        ? "仅一宫命中"
+        : limits.length
+          ? "另有限制"
+          : !t.supports && !way
+            ? "无合适通关宫"
+            : pending
+              ? "四害待解"
+              : way
+                ? "通关待审"
+                : "组合待审";
   const money = wealth(b);
   const checked = [...ns, ...middle.map(m => m.n)].map(n => b.cells[n]);
   const hurt = checked.some(x => x.door === "伤"),
     conflict = checked.some(x => x.blocks.some(y => y.includes("悖格")));
   return {
+    compareOnly,
     original,
     other,
     total,

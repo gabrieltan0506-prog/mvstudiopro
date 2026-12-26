@@ -97,3 +97,13 @@ for (const x of all) {
   A.ok(x.other.every(o => x.roles.every(v => v.n !== o.n)));
   A.ok(x.names.every(n => !traditionalUses[n] || ["天遁", "人遁"].includes(n)));
 }
+
+import { meanings } from "./layoutMeanings.mjs";
+A.deepEqual(
+  new Set(Object.keys(meanings)),
+  new Set([...baseNames, ...extraNames])
+);
+for (const values of Object.values(meanings)) {
+  A.equal(values.length, 5);
+  A.ok(values.every(x => x.trim()));
+}

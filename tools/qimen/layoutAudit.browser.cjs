@@ -125,6 +125,32 @@ const A = require("node:assert/strict"),
         [33, 3]
       );
       if (width === 1280 && process.argv[3]) {
+        for (const [at, ju, delta] of [
+          ["2026-12-28T12:55", 1, 0],
+          ["2026-12-28T12:55", 7, 0],
+          ["2026-12-29T12:55", 3, 4],
+          ["2026-12-30T10:55", 8, -1],
+          ["2027-01-17T12:55", 7, 0],
+          ["2027-01-28T20:55", 7, 0],
+          ["2027-02-01T18:55", 1, 0],
+        ]) {
+          await set("#time", at);
+          await p.evaluate(() => {
+            for (const x of document.querySelectorAll(".plan-directions input"))
+              if (x.checked !== ["3", "4", "6", "7"].includes(x.value))
+                x.click();
+          });
+          await p.click("#pairRun");
+          await p.click('#pairResult [data-ju="' + ju + '"]');
+          await p.click('#pairResult [data-delta="' + delta + '"]');
+          await p.click("#pairResult .print-trial");
+          A.ok(
+            await p.evaluate(
+              at => window.parts.at(-1).includes(at.replace("T", " ")),
+              at
+            )
+          );
+        }
         await p.evaluate(() => {
           const book = document.createElement("div");
           book.id = "print-scroll";

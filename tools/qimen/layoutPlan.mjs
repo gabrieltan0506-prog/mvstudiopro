@@ -1,5 +1,7 @@
+import { electionCalendar } from "./election.mjs";
+import { printSheets } from "./scrollExport.mjs";
 import { auditTrial } from "./layoutAudit.mjs";
-import { showAudit } from "./layoutAuditView.mjs";
+import { showAudit, auditPage } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { bindLayoutMonth } from "./layoutMonth.mjs";
 import {
@@ -668,6 +670,23 @@ function showPairs(panel, time, places, origin) {
                 ? "对宫尚待处理，先不布局。"
                 : "位置与禁项已核，须另审格局。"
           );
+          const print = add(detail, "button", "打印此盘作对照");
+          print.type = "button";
+          print.className = "print-trial";
+          print.onclick = () => {
+            if (!print.isConnected || !panel.contains(print)) return;
+            try {
+              const entry = auditTrial(r.c, v, places, automatic.ju, true);
+              const period = electionCalendar(
+                time.slice(0, 16),
+                1
+              ).rows[0].periods.find(x => x.start === time.slice(11, 16));
+              if (period) entry.endExclusive = period.endExclusive;
+              printSheets([auditPage(entry, places)], "自选局-单盘对照");
+            } catch (e) {
+              print.textContent = e.message;
+            }
+          };
         }
       );
       controls[0].click();

@@ -246,6 +246,10 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  #print-scroll .audit-index :is(td,th){padding:1.3mm 2mm;text-align:left;border-bottom:1px solid #d3c8ad}
  #print-scroll .audit-index th{background:#183b53;color:white}
  #print-scroll .audit-index td:nth-child(-n+3){white-space:nowrap}
+ #print-scroll{counter-reset:folio}
+ #print-scroll>.audit-sheet,#print-scroll>.audit-index{position:relative;counter-increment:folio}
+ #print-scroll>.audit-sheet:after,#print-scroll>.audit-index:after{content:counter(folio,decimal-leading-zero);position:absolute;right:9mm;bottom:6mm;color:#906b33;font:10pt 'Times New Roman',serif}
+ #print-scroll .audit-meaning td:nth-child(n+2){white-space:normal} #print-scroll .audit-meaning td{padding:2.1mm;font-size:11.5pt} #print-scroll .audit-meaning td b{color:#87521e}
  #print-scroll .audit-index tr:nth-child(odd){background:#f0ede4}
  #print-scroll .audit-dense .layout-compare:not([data-count="3"]) .elec-board[data-face]{width:91mm;font-size:10pt}
  #print-scroll .audit-dense .layout-compare p{font-size:10pt;line-height:1.2}

@@ -1,3 +1,4 @@
+import { meanings } from "./layoutMeanings.mjs";
 import {
   auditTrial,
   baseNames,
@@ -5,7 +6,7 @@ import {
   traditionalUses,
   combinations,
 } from "./layoutAudit.mjs";
-import { manualChart } from "./chart.mjs";
+import { manualChart, chart } from "./chart.mjs";
 import { pairedTrials, turnLabel } from "./shift.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { boardGrid } from "./electionView.mjs";
@@ -111,62 +112,86 @@ function indexPages(rows) {
     }
     pages.push(page);
   }
-  const guide = document.createElement("div");
-  guide.className = "layout-sheet audit-index";
-  add(guide, "strong", "天遁与人遁　／　成格与传统用途");
-  add(
-    guide,
-    "p",
-    "成格依王氏课堂笔记，传统用途另据《神奇之门》。同宫兼格并列，受限之处需另外核实。"
-  );
-  const table = add(guide, "table"),
-    header = add(table, "tr");
-  for (const title of ["格名", "同宫条件", "传统用途与限制"])
-    add(header, "th", title);
-  for (const [name, use] of Object.entries(traditionalUses)) {
-    if (!extraNames.includes(name)) continue;
-    const tr = add(table, "tr");
-    for (const value of [name, conditions[name], use]) add(tr, "td", value);
-  }
-  add(
-    guide,
-    "p",
-    "休、生、开为三吉门。天心临用神与生门所临财星分看，星门相生仅供复核。四害不以吉论，对宫空亡只标不解。"
-  );
-  add(
-    guide,
-    "p",
-    "兼格核对　｜　同一宫可以兼有多格。取用栏只统计日、时宫；全盘栏另含其他宫，按不同格名计数。格数不是强度分数。"
-  );
-  const counts = add(guide, "table");
-  for (const [label, get] of [
-    ["日时取用", r => r.names.length],
-    ["全盘", r => r.total],
+  for (const [i, names] of [
+    [0, [...baseNames, "天遁", "人遁"]],
+    [1, extraNames.filter(x => !traditionalUses[x])],
   ]) {
-    const tr = add(counts, "tr");
-    add(tr, "th", label);
-    for (const n of [0, 1, 2, 3]) {
-      const group = rows.filter(r => Math.min(3, get(r)) === n);
-      add(
-        tr,
-        "td",
-        (n === 3 ? "三格及以上" : n + " 格") + "　" + group.length + " 盘"
-      );
+    const guide = document.createElement("div");
+    guide.className = "layout-sheet audit-index audit-meaning";
+    add(
+      guide,
+      "strong",
+      i
+        ? "兼格与取象　／　三奇、三诈及值符"
+        : "吉格与用途　／　六格、天遁与人遁"
+    );
+    add(
+      guide,
+      "p",
+      i
+        ? "三诈的诈指筹划。三格在原书中共用一组用途，下面按所临八神区分举例。四吉神为太阴、六合、九地、九天。"
+        : "本次仅取天遁、人遁。各格均须配休、生、开之一。盘数只统计前表的日时取用宫，含待解，不计附录。未出现的格也列出供查阅。"
+    );
+    const table = add(guide, "table"),
+      header = add(table, "tr");
+    for (const h of ["格名与盘数", "同宫条件", "象意", "传统用途", "现代举例"])
+      add(header, "th", h);
+    for (const name of names) {
+      const tr = add(table, "tr"),
+        cell = add(tr, "td");
+      add(cell, "b", name.replace("（吉道清灵）", ""));
+      add(cell, "div", rows.filter(x => x.names.includes(name)).length + " 盘");
+      for (const value of meanings[name].slice(0, 4)) add(tr, "td", value);
     }
+    if (!i) {
+      add(
+        guide,
+        "p",
+        "玉女守门另核庚午、己卯、戊子、丁酉、丙午、乙卯。奇游禄位与贵人升殿要分清，丁到正南是禄位，丁到正西是升殿。"
+      );
+      add(
+        guide,
+        "p",
+        "例　丙加丁遇生门为天遁。若又临九天，兼三奇之灵。遇刑、迫、墓、空仍须另核，不由格名推定结果。"
+      );
+      pages.push(guide);
+      continue;
+    }
+    add(
+      guide,
+      "p",
+      "三奇得使取干对与值使同宫，兼凶仍保留。兼格按不同格名计数。其他宫不替代用神，格数不作强弱分。"
+    );
+    const counts = add(guide, "table");
+    for (const [label, get] of [
+      ["日时取用", r => r.names.length],
+      ["全盘", r => r.total],
+    ]) {
+      const tr = add(counts, "tr");
+      add(tr, "th", label);
+      for (const n of [0, 1, 2, 3]) {
+        const group = rows.filter(r => Math.min(3, get(r)) === n);
+        add(
+          tr,
+          "td",
+          (n === 3 ? "三格及以上" : n + " 格") + "　" + group.length + " 盘"
+        );
+      }
+    }
+    add(
+      guide,
+      "p",
+      "三奇之灵又名吉道清灵。三奇是乙、丙、丁。日时同宫只核一处，相克另核通关宫及其对宫。"
+    );
+    pages.push(guide);
   }
-  add(
-    guide,
-    "p",
-    "日时同宫只看一处。不同宫位若分属相克，通关须另看第三宫与其对宫。其他宫位出现的格名仅供对照，不改变取用判断。"
-  );
-  pages.push(guide);
   return pages;
 }
-function auditPage(r, places) {
+export function auditPage(r, places) {
   const c = manualChart(r.time, r.ju),
     trials = pairedTrials(c, places),
     t = trials.find(v => v.delta === r.delta);
-  const check = auditTrial(c, t, places);
+  const check = auditTrial(c, t, places, chart(r.time).ju, r.compareOnly);
   if (
     !check ||
     JSON.stringify({ ...check, endExclusive: r.endExclusive }) !==
@@ -266,10 +291,16 @@ function auditPage(r, places) {
           )
           .join("。")
     );
-  const uses = r.names
-    .filter(n => traditionalUses[n])
-    .map(n => n + " · " + traditionalUses[n]);
-  if (uses.length) add(notes, "p", "传统用途　" + uses.join("。"));
+  if (r.names.length && !r.middle.length) {
+    add(
+      notes,
+      "p",
+      "用途举例　" +
+        r.names
+          .map(n => n.replace("（吉道清灵）", "") + " · " + meanings[n][3])
+          .join("。")
+    );
+  }
   if (r.limits.length) add(notes, "p", "限制　" + r.limits.join("。"));
   for (const m of r.middle) {
     const x = t.board.cells[m.n];
@@ -320,6 +351,16 @@ export function showAudit(root, all, places) {
     "small",
     "遁类只取天遁、人遁。兼格按不同格名列出，受限只作记录，不以数量断吉。"
   );
+  const book = add(panel, "details");
+  add(book, "summary", "十五格 · 象意与用途");
+  for (const name of [...baseNames, ...extraNames]) {
+    const [rule, meaning, use, example, ref] = meanings[name];
+    const card = add(book, "details");
+    add(card, "summary", name + " · " + rule);
+    add(card, "p", meaning + "。传统用途为" + use + "。");
+    add(card, "p", "现代举例　" + example + "。");
+    add(card, "small", ref);
+  }
   const guide = add(panel, "details");
   add(guide, "summary", "九遁用途对照 · 只取天遁和人遁");
   add(
