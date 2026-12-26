@@ -50,7 +50,10 @@ export type Dependencies = {
     }
   ) => Promise<ChatReply>;
 };
-const layouts = new Map<string, boolean>();
+const layouts = new Map<
+  string,
+  { legacyPages: boolean; printedBirthPage: boolean }
+>();
 export function workspace(member: Member, dep: Dependencies) {
   const clock = dep.clock ?? Date.now;
   const account = ledger(member, dep.vault, dep.billing, dep.prepare, clock);
@@ -70,10 +73,13 @@ export function workspace(member: Member, dep: Dependencies) {
       !file.bytes.includes("/Dest /working-map")
     )
       throw new ReadingError("无法核对原书目录，请稍后重试。");
-    const legacy = !file.bytes.includes("/Dest /pattern");
+    const layout = {
+      legacyPages: !file.bytes.includes("/Dest /pattern"),
+      printedBirthPage: file.bytes.includes("/Dest /birth-grid"),
+    };
     if (layouts.size >= 256) layouts.clear();
-    layouts.set(key, legacy);
-    return legacy;
+    layouts.set(key, layout);
+    return layout;
   }
   async function read(id: string) {
     const { item } = await account.lookup(id);
@@ -86,7 +92,7 @@ export function workspace(member: Member, dep: Dependencies) {
               item,
               active(item) ? item.plan.answers : undefined
             ),
-            legacyPages: await printedLayout(item),
+            ...(await printedLayout(item)),
           }
         : undefined;
     const plan = active(item) ? weeklyView(item.plan, libraries()) : null;
@@ -372,8 +378,9 @@ export function workspace(member: Member, dep: Dependencies) {
         current.product === "book"
           ? {
               ...reportFor(member, current, preferences),
-              legacyPages:
-                req.scope !== "weekly" && (await printedLayout(current)),
+              ...(req.scope !== "weekly"
+                ? await printedLayout(current)
+                : { legacyPages: false }),
             }
           : undefined;
       if (

@@ -177,6 +177,10 @@ export function read(time, key, remote = false, subject = "数学") {
   return consult(time, key, { present: !remote, subject });
 }
 
+const timingSources = new WeakMap();
+export const isTimingPoint = (time, point) =>
+  typeof time === "string" && timingSources.get(point) === time;
+
 export function consult(
   time,
   key,
@@ -328,13 +332,18 @@ export function consult(
       Array.from("子丑寅卯辰巳午未申酉戌亥")
         .filter(b => branchPalace(b) === n)
         .join("、");
-    data.timing = points.map(({ role, n, base }) => ({
-      role,
-      n,
-      palace: base.name,
-      fill: branches(n),
-      opposite: branches(10 - n),
-    }));
+    data.timing = points.map(({ role, n, base }, index) => {
+      const point = Object.freeze({
+        id: String(index),
+        role,
+        n,
+        palace: base.name,
+        fill: branches(n),
+        opposite: branches(10 - n),
+      });
+      timingSources.set(point, time);
+      return point;
+    });
   }
   const child = target === "son" || target === "daughter";
   const conflict = child || me.stem === hour;

@@ -1,0 +1,218 @@
+import A from "node:assert/strict";
+import { chart, branchPalace } from "./chart.mjs";
+import { electionCalendar, electionEvidence } from "./election.mjs";
+
+const at = time => electionEvidence(chart(time));
+const time = "2026-12-26T11:30";
+const { cycles, rows } = electionCalendar(time, 19);
+const periods = rows.slice(0, 11).flatMap(row => row.periods);
+const names = p => p.check.map(v => v.name);
+const peer = "与直属主管或同事沟通";
+const staff = "安排下属工作";
+// 九宫图上南下北，吉方取事项所在宫，不能按屏幕左右或日支代替。
+const bearings = {
+  巽四: "东南",
+  离九: "正南",
+  坤二: "西南",
+  震三: "正东",
+  兑七: "正西",
+  艮八: "东北",
+  坎一: "正北",
+  乾六: "西北",
+};
+
+// 含问日计九天，后续每轮首日零点用独立预排，不冒充再次发问。
+A.deepEqual(
+  cycles.map(({ time, preview, board: b }) => [
+    time,
+    preview,
+    b.ju,
+    b.chief,
+    b.gate,
+  ]),
+  [
+    [time, false, 7, 9, 4],
+    ["2027-01-04T00:00", true, 1, 2, 4],
+    ["2027-01-13T00:00", true, 8, 1, 8],
+  ]
+);
+A.equal(rows.length, 19);
+A.equal(periods.length, 127);
+A.equal(periods[0].start, "11:30");
+A.deepEqual(cycles[0].board.pillars, ["丙午", "庚子", "甲戌", "庚午"]);
+A.equal(cycles[0].board.day, 9);
+A.equal(cycles[0].board.hour, 3);
+A.ok(!cycles[0].board.cases.some(x => x.pass));
+// 同一宫的己击刑与值符甲入墓须同时保留，不能将己同时标成入墓。
+A.deepEqual(cycles[1].board.cells[2].labels, ["己击刑", "甲入墓"]);
+A.equal(cycles[1].board.cells[2].pass, false);
+for (const cycle of cycles) A.deepEqual(cycle.board, at(cycle.time));
+for (const [i, row] of rows.entries()) {
+  A.equal(row.cycle, Math.floor(i / 9));
+  A.equal(row.dayInCycle, (i % 9) + 1);
+  const base = cycles[row.cycle].board;
+  const matches = n => base.cases.filter(v => v.pass && v.n === n);
+  A.deepEqual(row.room, base.cells[branchPalace(row.pillar[1])]);
+  A.deepEqual(row.candidates, matches(row.room.n));
+  let next = i === 0 ? "11:30" : "00:00";
+  for (const p of row.periods) {
+    A.equal(p.start, next);
+    A.ok(p.endExclusive > p.start);
+    next = p.endExclusive;
+    const raw = chart(row.date + "T" + p.start);
+    const b = p.board;
+    A.deepEqual(b.pillars, raw.pillars);
+    A.deepEqual(b.pillars.slice(1), [p.month, row.pillar, p.hour]);
+    A.deepEqual(p.room, base.cells[branchPalace(p.hour[1])]);
+    A.deepEqual(p.candidates, matches(p.room.n));
+    A.deepEqual(
+      p.check,
+      b.cases.filter(v => v.pass)
+    );
+    A.deepEqual(
+      b.doors.map(v => v.door),
+      ["休", "生", "开"]
+    );
+    for (const item of b.cases) {
+      const target = b.cells[item.n];
+      A.equal(item.direction, bearings[target.name]);
+      if (item.pass) {
+        A.equal(target.status, "三门无害");
+        A.equal(b.cells[b.day].status, "三门无害");
+        A.equal(item.fit, true);
+      }
+    }
+    A.equal(b.center, raw.center);
+    A.equal(b.cells[2].ground.at(-1), b.center);
+    A.equal(Object.keys(b.cells).length, 8);
+    for (const r of Object.values(raw.cells)) {
+      const cell = b.cells[r.n];
+      const { labels, harms, pass } = cell;
+      for (const [key, value] of Object.entries(r)) A.equal(cell[key], value);
+      A.equal(pass, "休生开".includes(r.door) && !harms.length);
+      A.equal(labels.length, new Set(labels).size);
+      A.equal(cell.direction, bearings[r.name]);
+      if ("伤杜死惊".includes(r.door)) A.equal(cell.status, "不取");
+      else if (r.door === "景") A.equal(cell.status, "中性");
+      else A.equal(cell.status, harms.length ? "有四害" : "三门无害");
+    }
+  }
+  A.equal(next, "22:55");
+}
+
+// 亥末不再追加当晚的子时。问时已入次日时，下一行才是第一天。
+const late = electionCalendar("2026-12-26T22:55", 11);
+A.deepEqual(late.rows[0].periods, []);
+A.deepEqual(late.rows[0].candidates, []);
+A.equal(late.rows[0].dayInCycle, 0);
+A.equal(late.rows[1].dayInCycle, 1);
+A.equal(late.cycles[1].time, "2027-01-05T00:00");
+const zi = late.rows[1].periods[0];
+A.deepEqual([zi.start, zi.endExclusive, zi.hour], ["00:00", "00:55", "丙子"]);
+A.deepEqual(zi.board, late.cycles[0].board);
+A.deepEqual(zi.board, at("2026-12-27T00:54"));
+A.equal(late.rows[1].periods[1].hour, "丁丑");
+A.equal(
+  electionCalendar("2026-12-26T22:54", 1).rows[0].periods[0].hour,
+  "乙亥"
+);
+
+// 小寒交接只换月柱，保留两片相同九宫与不同的工作取用。
+const [before, after] = rows[10].periods.slice(-2);
+A.deepEqual(
+  [before, after].map(p => [p.start, p.endExclusive, p.term, p.month, p.hour]),
+  [
+    ["20:55", "22:10", "冬至", "庚子", "乙亥"],
+    ["22:10", "22:55", "小寒", "辛丑", "乙亥"],
+  ]
+);
+A.deepEqual(before.board.cells, after.board.cells);
+A.deepEqual(names(before), []);
+A.deepEqual(names(after), [peer]);
+
+// 值符甲与寄干分别查。天盘主干无害不能代替全宫核查。
+const chief = at("2026-12-26T14:00").cells[2];
+const guest = at("2026-12-29T06:00").cells[6];
+A.deepEqual(
+  [chief.sky, chief.door, chief.labels, chief.pass],
+  ["戊", "开", ["甲入墓"], false]
+);
+A.deepEqual(
+  [guest.sky, guest.door, guest.labels, guest.pass],
+  ["壬丙", "开", ["丙入墓"], false]
+);
+A.deepEqual(names(rows[5].periods.find(p => p.start === "14:55")), [peer]);
+A.deepEqual(names(rows[6].periods.find(p => p.start === "12:55")), [staff]);
+
+// 原问局无匹配时仍可按当时盘列出同一时段的两种事项和各自方位。
+A.deepEqual(
+  rows[4].periods[0].check.map(x => [x.name, x.direction]),
+  [
+    [peer, "正西"],
+    [staff, "正南"],
+  ]
+);
+A.deepEqual(rows[4].periods[0].candidates, []);
+
+// 同一原局，申日未时与申日申时都定位坤，逐时盘却不同。
+const sample = electionCalendar("2024-09-27T12:00").rows[2];
+const pair = sample.periods.filter(p => ["12:55", "14:55"].includes(p.start));
+A.equal(sample.pillar, "丙申");
+A.deepEqual(
+  sample.candidates.map(v => v.name),
+  [peer]
+);
+A.deepEqual(
+  pair.map(p => p.candidates.map(v => v.name)),
+  [[peer], [peer]]
+);
+A.deepEqual(pair.map(names), [[peer], []]);
+const b = pair[0].board;
+A.deepEqual(
+  [b.dun, b.ju, b.center, b.chief, b.gate, b.day, b.month],
+  ["阴", 3, "丙", 4, 8, 9, 2]
+);
+A.deepEqual(
+  [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+    const v = b.cells[n];
+    return [v.sky, v.ground, v.god, v.star, v.door, v.horse, v.labels];
+  }),
+  [
+    ["辛", "乙", "值符", "英", "惊", true, ["空亡", "门迫"]],
+    ["己丙", "辛", "九天", "芮", "开", false, []],
+    ["癸", "己丙", "九地", "柱", "休", false, []],
+    ["乙", "戊", "腾蛇", "辅", "死", false, []],
+    ["丁", "癸", "玄武", "心", "生", false, []],
+    ["戊", "壬", "太阴", "冲", "景", false, []],
+    ["壬", "庚", "六合", "任", "杜", false, []],
+    ["庚", "丁", "白虎", "蓬", "伤", false, []],
+  ]
+);
+A.equal(pair[1].board.cells[pair[1].board.day].door, "死");
+
+// W24 ¶3565 与 W09 ¶3617 限定开店及经营，不能据此推及签约或回款。
+const testCase = (t, topic) => at(t).cases.find(v => v.topic === topic);
+A.equal(testCase("2026-02-12T18:00", "launch").pass, true);
+A.equal(testCase("2026-12-29T16:00", "launch").pass, false);
+A.equal(testCase("2026-12-30T00:00", "launch").pass, false);
+A.equal(testCase("2026-01-04T10:00", "business").pass, true);
+A.equal(testCase("2025-02-20T12:55", "business").pass, false);
+for (const bad of [
+  null,
+  42,
+  "2026-02-29T12:00",
+  "2026-01-01T24:00",
+  time + "Z",
+  "1900-12-31T23:59",
+])
+  A.throws(() => electionCalendar(bad));
+for (const days of [0, -1, 32, 1.5, "9", NaN])
+  A.throws(() => electionCalendar(time, days));
+A.throws(() => electionCalendar("2099-12-31T12:00", 2), /范围/);
+for (const method of ["chaibu", "zhirun"])
+  A.throws(() => electionEvidence(chart(time, method)), /道家阴盘/);
+console.log(
+  "择吉九宫通过：3 轮 19 日，前 11 天 " +
+    periods.length +
+    " 段，含小寒、子初、寄干及分项正反例"
+);

@@ -57,7 +57,7 @@ const { launch } = require("puppeteer"),
         await p.evaluate(() =>
           [
             ...document.querySelectorAll(
-              "body,main,header,.grid,.cell,.switch,#roles,.choice,#settings,.period,.wrap"
+              "body,main,header,.grid,.cell,.switch,#roles,.choice,#settings,.period,.wrap,#election,#electMatches button,.elec-panel,.elec-board,.elec-board>div"
             ),
           ]
             .filter(el => el.offsetWidth && el.scrollWidth > el.clientWidth + 1)
@@ -65,17 +65,187 @@ const { launch } = require("puppeteer"),
         ),
         []
       );
+    async function checkElection() {
+      const visible = () => p.$eval("#election", el => !!el.offsetWidth);
+      const value = sel => p.$eval(sel, el => el.value);
+      const cleared = async () => A.equal(await t("#electOutput"), "");
+      const current = '#electDetail [data-board="period"]';
+      const simplified = async () => {
+        A.equal(await p.$eval("main", el => el.offsetWidth), 0);
+        A.equal(
+          await p.$(
+            '#electDay,#electPeriod,#electOutput [data-board="origin"],#electOutput .harm'
+          ),
+          null
+        );
+        A.doesNotMatch(
+          await t("#election"),
+          /四害|空亡|击刑|入墓|门迫|未通过|不取|中性|问时局|预排局|原局|复核|未判定|W[0-9]{2}|¶|undefined|NaN/
+        );
+      };
+      const run = async () => {
+        await p.click("#electRun");
+        A.equal(await t("#electError"), "");
+      };
+      await set("#time", "2026-12-26T11:30");
+      A.ok(await visible());
+      await p.click("#election summary");
+      A.equal(await value("#electDays"), "11");
+      await p.select("#electTopic", "work");
+      await run();
+      // 同时段两种用途分别指向不同宫位。交小寒后的亥时只从22:10列出。
+      const hits = [
+        [3, 1, 7, "00:55", "02:55", "正西", "兑七", "休门", "主管"],
+        [3, 2, 2, "02:55", "04:55", "西南", "坤二", "休门", "主管"],
+        [4, 0, 7, "00:00", "00:55", "正西", "兑七", "生门", "主管"],
+        [4, 0, 9, "00:00", "00:55", "正南", "离九", "开门", "下属"],
+        [5, 8, 2, "14:55", "16:55", "西南", "坤二", "开门", "主管"],
+        [6, 7, 8, "12:55", "14:55", "东北", "艮八", "生门", "下属"],
+        [7, 2, 3, "02:55", "04:55", "正东", "震三", "休门", "主管"],
+        [8, 3, 6, "04:55", "06:55", "西北", "乾六", "开门", "主管"],
+        [10, 12, 4, "22:10", "22:55", "东南", "巽四", "生门", "主管"],
+      ];
+      const buttons = "#electMatches button";
+      A.equal(await p.$$eval(buttons, xs => xs.length), hits.length);
+      for (const [
+        row,
+        period,
+        n,
+        start,
+        end,
+        direction,
+        palace,
+        door,
+        use,
+      ] of hits) {
+        const selector = `${buttons}[data-row="${row}"][data-period="${period}"][data-n="${n}"]`;
+        const date = new Date(Date.UTC(2026, 11, 26 + row))
+          .toISOString()
+          .slice(0, 10);
+        const label = await t(selector);
+        for (const piece of [
+          date,
+          start,
+          end,
+          direction,
+          palace,
+          door,
+          use,
+          "宜",
+          "加",
+          "本人",
+        ])
+          A.ok(label.includes(piece), label);
+        A.doesNotMatch(label, /伤门|杜门|死门|惊门|景门/);
+        if (row === 5)
+          for (const piece of ["腾蛇", "天柱", "庚", "丁戊"])
+            A.ok(label.includes(piece), label);
+        if (row !== 3 || period !== 1) await p.click(selector);
+        A.equal(
+          await p.$eval(selector, el => el.getAttribute("aria-pressed")),
+          "true"
+        );
+        A.equal(
+          await p.$$eval(buttons + '[aria-pressed="true"]', els => els.length),
+          1
+        );
+        A.deepEqual(
+          await p.$$eval("#electDetail .elec-board > [data-n]", xs =>
+            xs.map(e => +e.dataset.n)
+          ),
+          [4, 9, 2, 3, 5, 7, 8, 1, 6]
+        );
+        A.deepEqual(
+          await p.$$eval(current + " .is-target", xs =>
+            xs.map(e => +e.dataset.n)
+          ),
+          [n]
+        );
+        const heading = await t(current + " .elec-heading");
+        for (const piece of [date, start, end, direction, door, use])
+          A.ok(heading.includes(piece), heading);
+        const target = await t(current + " .is-target");
+        for (const piece of [direction, palace, door])
+          A.ok(target.includes(piece), target);
+        await simplified();
+        await fit();
+      }
+      for (const topic of ["launch", "business"]) {
+        await p.select("#electTopic", topic);
+        await cleared();
+        await run();
+        A.equal(await p.$("#electMatches button"), null);
+        A.equal(await p.$("#electOutput .elec-board"), null);
+        A.match(await t("#electOutput"), /暂无.*吉时/);
+        await simplified();
+      }
+      await set("#electDays", "32");
+      await cleared();
+      await p.click("#electRun");
+      A.ok(await t("#electError"));
+      await set("#electDays", "1");
+      await run();
+      await set("#time", "2026-12-26T22:55");
+      await cleared();
+      await run();
+      A.equal(await p.$("#electOutput .elec-board"), null);
+      await simplified();
+      await p.click("input[name=presence][value=away]");
+      A.ok(!(await visible()));
+      await cleared();
+      await p.select("#relation", "solo");
+      A.ok(await visible());
+      await run();
+      await p.select("#target", "son");
+      A.ok(!(await visible()));
+      await cleared();
+      await p.select("#target", "self");
+      await p.select("#relation", "ordinary");
+      await p.click("input[name=presence][value=here]");
+      await run();
+      await p.click("#chaibu");
+      A.ok(!(await visible()));
+      await cleared();
+      await p.click("#zhirun");
+      A.ok(!(await visible()));
+      await p.click("#yinpan");
+      A.ok(await visible());
+      await p.click("#election summary");
+      A.ok(await p.$eval("main", el => el.offsetWidth > 0));
+    }
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 920 });
       await p.goto(
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
+      await checkElection();
       await p.click("#compare");
       await verify();
       await fit();
       await p.click("#yinpan");
       await set("#time", "2006-03-17T20:45");
       await p.click("#rank");
+      await p.select("#timingRole", "1");
+      A.match(
+        await t("#timingResult"),
+        /岗位与平台.*坤二宫.*本宫填实 · 未、申.*对宫冲动 · 丑、寅/s
+      );
+      A.equal(await p.$$eval(".when-period", nodes => nodes.length), 4);
+      A.match(await t("#timingResult"), /2006-07-/);
+      await p.select("#timingDirection", "past");
+      A.match(await t("#timingResult"), /2005-07-/);
+      await p.select("#timingUnit", "year");
+      A.match(await t("#timingResult"), /2003-02-/);
+      await p.select("#timingUnit", "day");
+      A.match(await t("#timingResult"), /22:55/);
+      await p.select("#timingUnit", "hour");
+      A.match(await t("#timingResult"), /当期为.戌时/);
+      A.match(await t("#timingResult"), /00:55/);
+      await p.select("#timingRole", "0");
+      A.doesNotMatch(await t("#timingResult"), /岗位与平台/);
+      await fit();
+      await set("#time", "2006-03-17T20:46");
+      A.equal(await p.$eval("#timingDirection", n => n.value), "future");
       await p.click("#timing summary");
       A.match(await t("#timing"), /岗位与平台.*坤二宫.*未、申.*丑、寅/);
       A.match(await t("article"), /岗位原宫坤二见马星/);
@@ -155,6 +325,14 @@ const { launch } = require("puppeteer"),
       A.match(await t("aside"), /阳遁4局/);
       A.equal(await p.$$eval(".period", xs => xs.length), 5);
       A.match(await t("article"), /日干壬在震三宫/);
+      if (width < 860)
+        A.ok(
+          await p.evaluate(
+            () =>
+              document.querySelector("aside").getBoundingClientRect().top <
+              document.querySelector(".period").getBoundingClientRect().top
+          )
+        );
       await fit();
       if (process.env.QIMEN_PREVIEW) {
         await p.evaluate(() => window.scrollTo(0, 0));
@@ -182,7 +360,7 @@ const { launch } = require("puppeteer"),
       await fit();
       console.log(
         width,
-        "问事和生时三法、亲属、词典、方位、年命、交节、闰节、真太阳时和错误恢复通过"
+        "入选吉时、方位与九宫、问事和生时三法、亲属、词典、方位、年命、交节、闰节、真太阳时和错误恢复通过"
       );
     }
     A.deepEqual(errors, []);

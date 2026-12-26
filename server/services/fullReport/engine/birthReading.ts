@@ -1,3 +1,7 @@
+import type {
+  BirthGrid,
+  BirthPalaces,
+} from "../../../../shared/fullReportView";
 import { qimenLabels } from "../../../../shared/qimenMethod";
 import {
   projectYinPeriod,
@@ -161,6 +165,58 @@ function phaseNote(
   };
 }
 
+// 从签发用的同一张盘取值，不用阅读日重排。中五的地盘干寄坤，不另造星门。
+function birthGrid(pan: YinPan): BirthGrid {
+  const { method, pillars, dun, ju, chief, gate } = pan;
+  return {
+    method,
+    pillars: [...pillars],
+    dun,
+    ju,
+    chief,
+    gate,
+    day: pan.locate(pillars[2][0]),
+    hour: pan.locate(pillars[3][0]),
+    cells: [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => {
+      if (n === 5)
+        return {
+          n,
+          name: palace(n),
+          sky: "",
+          ground: pan.center,
+          star: "",
+          door: "",
+          god: "",
+          void: false,
+          horse: false,
+          pressure: false,
+        };
+      const { name, sky, ground, star, door, god, horse, pressure } =
+        pan.cells[n];
+      return {
+        n,
+        name,
+        sky,
+        ground,
+        star,
+        door,
+        god,
+        void: pan.cells[n].void,
+        horse,
+        pressure,
+      };
+    }),
+  };
+}
+
+function rowPalaces(points: Projection[]): BirthPalaces {
+  return {
+    luck: points.map(p => p.luck!.n),
+    yearStem: points[0].yearStem.n,
+    yearBranch: points[0].yearBranch.n,
+  };
+}
+
 export function birthReader(input: {
   subjectId?: string;
   pillars: readonly string[];
@@ -176,6 +232,7 @@ export function birthReader(input: {
     throw Error("生時盤與命主不符");
   const { seed } = input.birthPan;
   const pan = restoreYinPan(seed, input.pillars);
+  const grid = birthGrid(pan);
   const signs = (c: YinPan["cells"][number]) => c.name + "宮" + c.door + "門";
   const name = traditional(qimenLabels[pan.method]);
   const how = pan.timing
@@ -250,6 +307,7 @@ export function birthReader(input: {
           luck,
           active,
           early,
+          palaces: rowPalaces(points),
           ...notes[0],
           detail:
             Array.from(new Set(notes.map(n => n.detail))).join("") + short,
@@ -271,11 +329,12 @@ export function birthReader(input: {
         luck,
         active,
         early,
+        palaces: rowPalaces([point]),
         ...note,
         luckPalace: traditional(palace(point.luck!.n)),
       };
     });
-    return { name, natal, rules, rows };
+    return { name, natal, rules, grid, rows };
   };
 }
 export type BirthReading = ReturnType<

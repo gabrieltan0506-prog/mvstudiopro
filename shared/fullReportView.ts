@@ -58,11 +58,44 @@ type Period = Range & {
   work: ReportPoint;
   remedy: string;
 };
+// 只含盘面。奇门的子初与提前交时可能使日、时柱不同于八字原柱。
+export type BirthGridCell = {
+  n: number;
+  name: string;
+  sky: string;
+  ground: string;
+  star: string;
+  door: string;
+  god: string;
+  void: boolean;
+  horse: boolean;
+  pressure: boolean;
+};
+export type BirthGrid = {
+  method: import("./qimenMethod").QimenMethod;
+  pillars: string[];
+  dun: "阴" | "阳";
+  ju: number;
+  chief: number;
+  gate: number;
+  day: number;
+  hour: number;
+  cells: BirthGridCell[];
+};
+export type BirthPalaces = {
+  // 按 active 逐字对应。童限干支合看，不能把两字挤成一个宫。
+  luck: number[];
+  yearStem: number;
+  yearBranch: number;
+};
+
 export type ViewYear = Period & {
   birthReading?: {
+    grid?: BirthGrid;
     natal: string;
     rules: string;
     rows: (Range & {
+      palaces?: BirthPalaces;
       luck: string;
       active: string;
       early: boolean;

@@ -156,9 +156,15 @@ export function pageHtml(
         .replaceAll("精神較好", "精神好")
         .replaceAll("較舒服", "舒服")
         .replaceAll("半合較穩", "半合穩些");
+      const translated = language(locale)(text);
+      // 九宫图格和落宫表使用不带“宫”字的简称，避免转字时把卦名当成干支。
+      const content =
+        p.id === "birth-grid"
+          ? translated.replaceAll("干六", "乾六")
+          : translated;
       return (
         prefix +
-        language(locale)(text).replace(
+        content.replace(
           detailed
             ? /(?<!自)(?!申请|申請|未必|未见|未見|未來|未来|未能|金额|金額|金钱|金錢|水準|水平|子女|孩子)(?<!现)(?<!現)[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥木火土金水]/g
             : /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/g,

@@ -1,3 +1,6 @@
+import { electionCalendar, electionTopics } from "./election.mjs";
+import { electionSummary, electionView } from "./electionView.mjs";
+import { timingWindows } from "./timing.mjs";
 import {
   consult,
   topics,
@@ -345,6 +348,37 @@ function panel(r) {
     '</p></div><div id="palaceInfo" aria-live="polite"></div></aside>'
   );
 }
+function timingPanel(points) {
+  const controls = `<h3>应期候选 · 先定对象与时间范围</h3><div class="when-pick">
+  <label>取期对象<select id="timingRole">${points.map(p => `<option value="${p.id}">${text(p.role)} · ${text(p.palace)}宫</option>`).join("")}</select></label>
+  <label>时间尺度<select id="timingUnit"><option value="month">节月</option><option value="year">流年</option><option value="day">日</option><option value="hour">时辰</option></select></label>
+  <label>方向<select id="timingDirection"><option value="future">往后看</option><option value="past">往前查</option></select></label></div><div id="timingResult" aria-live="polite"></div>`;
+  $("#timingForm").innerHTML = controls;
+  function update() {
+    const output = $("#timingResult");
+    const p = points.find(v => v.id === val("timingRole"));
+    const unit = val("timingUnit");
+    try {
+      const result = timingWindows(time.value, p, {
+        unit,
+        direction: val("timingDirection"),
+        count: 2,
+      });
+      const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
+      const line = (name, branches, periods) =>
+        `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => `<div class="when-period"><strong>${z.pillar}${z.current ? " · 当期" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
+      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，两组各列最近两段，包含符合条件的当期。</p>
+      ${line("本宫填实", p.fill, result.fill)}${line("对宫冲动", p.opposite, result.opposite)}
+      ${result.warning ? messages([result.warning]) : ""}
+      <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
+    } catch (e) {
+      output.textContent = e.message;
+    }
+  }
+  $("#timingForm").onchange = update;
+  update();
+}
+
 function ask() {
   const solo = val("relation") === "solo";
   const present = solo || $("input[name=presence]:checked").value === "here";
@@ -436,7 +470,7 @@ function ask() {
     text(ref) +
     "</small></div></section>" +
     (r.data.timing
-      ? '<details id="timing"><summary>应期对照 · 先分清问谁、问什么</summary>' +
+      ? '<section id="timingForm"></section><details id="timing"><summary>应期对照 · 先分清问谁、问什么</summary>' +
         r.data.timing
           .map(
             t =>
@@ -456,6 +490,7 @@ function ask() {
     paths +
     "</article>" +
     panel(r);
+  if (r.data.timing) timingPanel(r.data.timing);
   return r;
 }
 
@@ -643,7 +678,82 @@ function birth() {
     panel(r);
   return r;
 }
+select("#electTopic", electionTopics);
+
+function clearElection() {
+  $("#electOutput").replaceChildren();
+  $("#electError").textContent = "";
+}
+
+function electionAllowed() {
+  const relation = val("relation");
+  return (
+    !life &&
+    method === "yinpan" &&
+    val("target") === "self" &&
+    (relation === "solo" ||
+      (relation === "ordinary" &&
+        $("input[name=presence]:checked").value === "here"))
+  );
+}
+
+$("#electRun").onclick = () => {
+  clearElection();
+  if (!electionAllowed()) return;
+  try {
+    const topic = val("electTopic");
+    const model = electionCalendar(time.value, $("#electDays").valueAsNumber);
+    $("#electOutput").innerHTML = `
+      <h3 id="electCount" role="status"></h3>
+      <div id="electMatches"></div>
+      <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
+    const matches = $("#electMatches"),
+      detail = $("#electDetail");
+    let first;
+    model.rows.forEach((row, i) => {
+      row.periods.forEach((period, j) => {
+        for (const item of period.check) {
+          if (item.topic !== topic) continue;
+          const hit = document.createElement("button");
+          hit.type = "button";
+          hit.dataset.row = String(i);
+          hit.dataset.period = String(j);
+          hit.dataset.n = String(item.n);
+          hit.setAttribute("aria-controls", "electDetail");
+          hit.setAttribute("aria-pressed", "false");
+          hit.innerHTML = electionSummary(row, period, item);
+          const choose = () => {
+            matches
+              .querySelector('[aria-pressed="true"]')
+              ?.setAttribute("aria-pressed", "false");
+            hit.setAttribute("aria-pressed", "true");
+            detail.innerHTML = electionView(row, period, item);
+          };
+          hit.onclick = () => {
+            choose();
+            detail.focus({ preventScroll: true });
+            detail.scrollIntoView({ block: "nearest" });
+          };
+          matches.append(hit);
+          first ??= choose;
+        }
+      });
+    });
+    const count = matches.childElementCount;
+    $("#electCount").textContent = count
+      ? `吉时与吉方 · ${count} 项`
+      : "所选日期内暂无适合这项事务的吉时";
+    first?.();
+  } catch (error) {
+    clearElection();
+    $("#electError").textContent = error.message;
+  }
+};
+
 function paint() {
+  clearElection();
+  $("#election").hidden = !electionAllowed();
+  main.classList.toggle("birth-pan", life);
   live = null;
   $("#error").textContent = "";
   main.replaceChildren();
@@ -724,6 +834,7 @@ $("#clear").onclick = () => {
 $("#since").value = nowBJ().slice(0, 4);
 for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
+    if (el.closest("#election")) return clearElection();
     if (el.closest("#dictionary")) return dictionary();
     if (el.closest("#auxBox")) {
       if (el.id === "kind") $("#auxVal").value = "";

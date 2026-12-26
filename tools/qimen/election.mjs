@@ -1,0 +1,264 @@
+import { chart, relation, branchPalace } from "./chart.mjs";
+import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
+
+// 限本人自问。日、时按发问局的地支定位，不能用后排的时局替换（W01 ¶117–120，W09 ¶1523、5510）。
+export const electionTopics = {
+  work: "工作、会面与合作",
+  launch: "开业、签约与项目启动",
+  business: "收款与经营",
+};
+// 王氏原书 W09 ¶516、917、1523，后天方位。用事取其目标宫方位，不把图上的左、右当作东西方向的现场坐标。
+const directions = [
+  "",
+  "正北",
+  "西南",
+  "正东",
+  "东南",
+  "中央",
+  "西北",
+  "正西",
+  "东北",
+  "正南",
+];
+const gates = ["休", "生", "开"];
+const timeText = m =>
+  String(Math.floor(m / 60)).padStart(2, "0") +
+  ":" +
+  String(m % 60).padStart(2, "0");
+const zone = 480 * 60000;
+const civilDay = 86400000;
+
+// 取天盘干，含同宫寄干。值符甲另查，不把地盘或隐干当作天盘用神。
+function room(c, n) {
+  const v = c.cells[n];
+  const details = Array.from(v.sky + (n === c.chief ? "甲" : ""), stem =>
+    c.marks(n, stem).map(mark => ({ mark, stem }))
+  ).flat();
+  const harms = [...new Set(details.map(item => item.mark))];
+  const labels = [
+    ...new Set(
+      details.map(({ mark, stem }) =>
+        ["击刑", "入墓"].includes(mark) ? stem + mark : mark
+      )
+    ),
+  ];
+  const status =
+    v.door === "景"
+      ? "中性"
+      : !gates.includes(v.door)
+        ? "不取"
+        : harms.length
+          ? "有四害"
+          : "三门无害";
+  return {
+    ...v,
+    harms,
+    labels,
+    direction: directions[n],
+    status,
+    pass: gates.includes(v.door) && !harms.length,
+  };
+}
+
+// 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
+export function electionEvidence(c) {
+  if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
+  const cells = Object.fromEntries(
+    Object.values(c.cells).map(v => [v.n, room(c, v.n)])
+  );
+  const [year, month, day, hour] = c.pillars.map(p => cells[c.locate(p[0])]);
+  const doors = gates.map(door =>
+    Object.values(cells).find(v => v.door === door)
+  );
+  const [, profit, open] = doors;
+  const cases = [];
+  function note(topic, name, target, source, fit, reason) {
+    const interaction = relation(day.n, target.n);
+    // 两个参与宫都取三门无害是本工具的保守筛查，不排除其他原书取法。
+    const pass = day.pass && target.pass && fit;
+    cases.push({
+      topic,
+      name,
+      n: target.n,
+      direction: target.direction,
+      source,
+      interaction,
+      pass,
+      fit,
+      reason: !target.pass
+        ? target.name + target.door + "门" + target.labels.join("、")
+        : !day.pass
+          ? "本人宫" + day.name + day.door + "门" + day.labels.join("、")
+          : reason,
+    });
+  }
+  const between = other => relation(day.n, other.n);
+  note(
+    "work",
+    "向上级汇报",
+    year,
+    "W09 ¶3483",
+    between(year) === "生我",
+    "年干宫" +
+      year.name +
+      (between(year) === "生我" ? "生本人宫" : "未生本人宫")
+  );
+  note(
+    "work",
+    "与直属主管或同事沟通",
+    month,
+    "W09 ¶3483",
+    ["生我", "我生", "比和"].includes(between(month)),
+    "月干宫与本人宫" + between(month)
+  );
+  note(
+    "work",
+    "安排下属工作",
+    hour,
+    "W09 ¶3483",
+    between(hour) === "生我",
+    "时干宫" +
+      hour.name +
+      (between(hour) === "生我" ? "生本人宫" : "未生本人宫")
+  );
+  const reverse = c.patterns.some(v => v.includes("反吟"));
+  const same = between(hour) === "比和";
+  note(
+    "launch",
+    "开店营业",
+    open,
+    "W24 ¶3565",
+    hour.n === open.n && same && !reverse,
+    hour.n !== open.n
+      ? "时干未临开门"
+      : reverse
+        ? "有反吟"
+        : same
+          ? "时干临开，与本人宫比和"
+          : between(hour) === "生我"
+            ? "仍须核实开门旺气"
+            : "缺少生助或比和"
+  );
+  note(
+    "business",
+    "经营中的资本与利润",
+    profit,
+    "W09 ¶3617",
+    profit.n === day.n && profit.sky.includes("戊"),
+    !profit.sky.includes("戊")
+      ? "戊与生门不同宫"
+      : profit.n === day.n
+        ? "本人与戊、生门同宫，须再看行业和市场"
+        : "戊临生门，未与本人同宫"
+  );
+  return {
+    pillars: c.pillars,
+    ju: c.ju,
+    dun: c.dun,
+    center: c.center,
+    chief: c.chief,
+    gate: c.gate,
+    patterns: c.patterns,
+    day: day.n,
+    hour: hour.n,
+    year: year.n,
+    month: month.n,
+    doors,
+    cases,
+    cells,
+  };
+}
+
+export function electionCalendar(time, days = 9) {
+  if (
+    typeof time !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 31
+  )
+    throw Error("请提供北京时间和一至三十一天的日历范围");
+  const base = chart(time, "yinpan");
+  const source = electionEvidence(base);
+  const start = Date.parse(time + "Z");
+  const midnight = Math.floor(start / civilDay) * civilDay;
+  const minute = (start - midnight) / 60000;
+  const cycles = [{ time, preview: false, board: source }];
+  const rows = [];
+  for (let i = 0; i < days; i++) {
+    const dayMs = midnight + i * civilDay;
+    const date = new Date(dayMs).toISOString().slice(0, 10);
+    if (date > "2099-12-31") throw Error("日期超出支持范围");
+    // 当天日柱用于地支定位，不以单个时辰的盘面代表整天。
+    const pillar = chart(date + "T00:00", "yinpan").pillars[2];
+    // 含问局所在的阴盘日。22:55 后已交下一日，当晚不另列子时。
+    const offset = i - Number(minute >= 1375);
+    const cycle = Math.max(0, Math.floor(offset / 9));
+    // 各轮独立定局。首轮以问时起局，后续按用户约定每九日重排，以首日零点子时作预排。
+    if (!cycles[cycle]) {
+      const next = date + "T00:00";
+      cycles.push({
+        time: next,
+        preview: true,
+        board: electionEvidence(chart(next, "yinpan")),
+      });
+    }
+    const origin = cycles[cycle].board;
+    const slot = branch => origin.cells[branchPalace(branch)];
+    const terms = getSolarTermsOfYear(Number(date.slice(0, 4)))
+      .map(t => ({
+        name: t.name,
+        minute: Math.ceil((t.utcMs + zone - dayMs) / 60000),
+      }))
+      .filter(t => t.minute > 0 && t.minute < 1375);
+    const periods = [];
+    for (let h = 0; h < 12; h++) {
+      const from = Math.max(h * 120 - 65, i === 0 ? minute : 0);
+      const end = h * 120 + 55;
+      if (from >= end) continue;
+      const bounds = [
+        from,
+        ...terms.map(t => t.minute).filter(t => t > from && t < end),
+        end,
+      ];
+      for (let j = 0; j < bounds.length - 1; j++) {
+        const at = timeText(bounds[j]);
+        const actual = chart(date + "T" + at, "yinpan");
+        const hour = actual.pillars[3];
+        const board = electionEvidence(actual);
+        periods.push({
+          start: at,
+          endExclusive: timeText(bounds[j + 1]),
+          hour,
+          month: actual.pillars[1],
+          term: actual.term,
+          room: slot(hour[1]),
+          board,
+          check: board.cases.filter(v => v.pass),
+        });
+      }
+    }
+    const n = slot(pillar[1]).n;
+    // 逐时盘只是复查。日期、时辰分别回查原局，不要求日时同支。
+    const matches = palace =>
+      origin.cases.filter(v => v.pass && v.n === palace);
+    const candidates = periods.length ? matches(n) : [];
+    rows.push({
+      date,
+      pillar,
+      cycle,
+      dayInCycle: offset < 0 ? 0 : (offset % 9) + 1,
+      room: origin.cells[n],
+      candidates,
+      periods: periods.map(p => ({ ...p, candidates: matches(p.room.n) })),
+    });
+  }
+  return {
+    time,
+    pillars: base.pillars,
+    dun: base.dun,
+    ju: base.ju,
+    cycles,
+    rows,
+  };
+}

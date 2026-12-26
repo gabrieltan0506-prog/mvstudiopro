@@ -1,3 +1,4 @@
+import { birthPages } from "./birthGrid";
 import { shortBirthNote } from "../engine/birthReading";
 import type { LuckStep } from "../engine/calendar";
 import { sealTalent } from "../engine/workingNotes";
@@ -137,6 +138,9 @@ function overview(d: Report, v?: CoverVerse) {
     ["m-" + months[0].id, "13", "每日總分與重點日", "個性化養生、穿衣及菜湯"],
     ["medical", "37", "個人調養與化解", "飲食、預防、佩戴與擺放"],
     ["alerts", "38", "重大提醒", "佩戴、擺放與撤收日期"],
+    ...(d.years[0]?.birthReading?.grid
+      ? [["birth-grid", "39", "生時奇門九宮", "八字、當令字與流年落宮"]]
+      : []),
   ];
   return page(
     "index",
@@ -424,7 +428,11 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
       "annual-actions",
       "Ⅲ",
       "五個流年　·　每年先做什麼",
-      label("逐年行動", "先看當年要辦的事，再按日期換佩飾") + years
+      label("逐年行動", "先看當年要辦的事，再按日期換佩飾") +
+        (d.years[0]?.birthReading?.grid
+          ? link("birth-grid", "查看生時九宮與歲運落宮　→")
+          : "") +
+        years
     ),
     page(
       "months",
@@ -567,6 +575,7 @@ export function compactPages(
     ...briefCalendar(d, v?.working?.routines, limits, v?.working?.triggers),
     ...briefHealth(d, limits),
     reminders(d, x),
+    ...birthPages(d),
     ...d.months.flatMap(appointmentPages),
   ];
   for (const page of pages) {

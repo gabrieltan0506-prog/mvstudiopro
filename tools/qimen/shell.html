@@ -38,8 +38,44 @@ select,input,button{max-width:100%;min-height:40px}
 .choices{display:flex;flex-wrap:wrap;gap:8px}.choices button{padding:4px 9px;min-height:32px}summary{font-weight:600;color:var(--green)}.warn{border-left:3px solid #d09251;padding-left:12px;margin:10px 0;color:#7f4521}
 #birth{margin:15px 0}#birth .wrap{align-items:flex-end}#birth input[type=number]{width:114px}.segment{padding:16px 0;border-bottom:1px solid #d4dfd2}.segment:last-child{border:0;padding-bottom:0}.segment b{color:#12635c;font-size:18px}.segment small{display:block;margin:6px 0}.kicker{letter-spacing:.1em;font-weight:600}.lead .note{color:#ffdda1}.accent{background:#12635c;color:#fff}
 @media(max-width:610px){header{gap:8px}#methods .switch{flex-wrap:nowrap;width:100%}#methods button{flex:auto;white-space:nowrap;padding:6px 4px;font-size:14px}#methods{padding:9px;gap:7px}select,input{font-size:16px}#settings{gap:10px}#settings label{flex:auto}.wrap{gap:8px 12px}.grid button{font-size:13px;padding:6px}.grid{gap:5px}.grid .cell small{font-size:12px}.controls{gap:6px}details,aside,section{padding:13px}#birth .field{flex:auto}.line{gap:4px}h1{font-size:23px}}
+.when-pick{display:flex;flex-wrap:wrap;gap:10px}.when-pick label{display:grid;gap:4px;min-width:0;max-width:100%}.when-pick select{width:100%;min-width:0}.when-group{background:#eff4ed;padding:12px 16px;border-radius:10px;margin:12px 0}.when-period{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px solid #dce1d6;margin-top:6px;padding-top:6px;font-variant-numeric:tabular-nums}.when-period span{font-size:14px}
+@media(max-width:860px){.birth-pan article{display:contents}.birth-pan .lead{order:-2}.birth-pan aside{order:-1;position:static}.birth-pan .period{margin:0}}
+#ask:has(#election[open]:not([hidden]))~:is(#roles,main,#auxBox,#error){display:none}
+#election{--ink:#192341;--gold:#cfb786;--ivory:#fffbf0;background:var(--ink);border:1px solid var(--gold);color:var(--ivory);margin:0 0 18px;padding:15px 22px;overflow-wrap:anywhere}
+#election summary{color:#edd5a4;font:bold 19px/1.6 "Songti SC",serif;letter-spacing:.06em}
+#election p{margin:.4em 0;font-size:14px}
+#election h3{font-size:20px;line-height:1.5}
+#election :focus-visible{outline:3px solid #cb9137;outline-offset:3px}
+.elec-controls{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:15px 0 6px;scroll-margin-top:12px}
+.elec-controls label{display:grid;gap:4px;min-width:0;color:#ebddbf}
+.elec-controls select,.elec-controls input,.elec-controls button{border-color:var(--gold);color:var(--ink);background:var(--ivory);width:100%;font-size:16px;min-height:44px}
+.elec-controls input{max-width:10em}
+.elec-controls button{width:auto;background:#e1c792;font-weight:650}
+.elec-controls button:hover{background:#ffe4af}
+#electError{color:#ffbb9c}
+#electOutput:not(:empty){border-top:1px solid #887c65;margin-top:18px;padding-top:18px}
+#electMatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,252px),1fr));gap:9px;margin:14px 0}
+#electMatches button{border:1px solid #6a7084;text-align:left;color:var(--ivory);background:#233052;padding:11px 14px;line-height:1.55;font-variant-numeric:tabular-nums}
+#electMatches button:hover,#electMatches button[aria-pressed=true]{border-color:var(--gold);background:#334468;box-shadow:inset 3px 0 var(--gold)}
+#electMatches span,.elec-board span,.elec-board small{display:block}
+#electMatches span{font-size:14px}
+#electMatches b{color:#f7dda3;font-size:19px}
+#electMatches strong{display:block;font-size:15px;margin-top:6px;padding-top:6px;border-top:1px solid #646a7e}
+#electDetail:empty,#electMatches:empty{display:none}
+#electDetail{max-width:680px;margin:16px auto 0;scroll-margin:12px}
+.elec-panel{margin:0;padding:20px;min-width:0;background:var(--ivory);border-radius:10px;color:var(--ink);border-color:var(--gold)}
+.elec-panel small{color:#55576a}
+.elec-heading h3{color:#705522}
+.elec-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--gold);border:1px solid var(--gold);margin:14px 0 0;font-size:15px;line-height:1.55;text-align:center}
+.elec-board>div{background:var(--ivory);padding:9px 2px}
+.elec-board b{font-size:18px}
+.elec-board .is-target{background:#f2e2bc;box-shadow:inset 0 0 0 2px #946c20}
+.elec-board [data-n="5"]{display:grid;align-content:center;background:#283759;color:var(--ivory)}
+.elec-board [data-n="5"] small{color:#f4d597}
+@media(max-width:860px){.elec-panel{padding:14px}#election{padding:13px}}
+@media(max-width:520px){.elec-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}.elec-controls input{max-width:none}.elec-panel{padding:10px}.elec-board{font-size:13px}.elec-board>div{padding:9px 1px}.elec-board b{font-size:14px}.elec-board small{font-size:12px}#election h3{font-size:18px}}
 </style>
-<header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">生时盘与岁运</button></div></header>
+<header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">八字生时盘与岁运</button></div></header>
 <div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>
 <div id="ask">
 <nav aria-label="问事类别"></nav>
@@ -65,7 +101,18 @@ select,input,button{max-width:100%;min-height:40px}
 <label hidden>行业<select id="industry"></select></label><label hidden>所问市场<select id="trade"></select></label>
 <label hidden>学业重点<select id="studyMode"></select></label><label hidden>科目<select id="sub"></select></label>
 <label hidden>现场可见座位<select id="seat"></select></label>
-</div></div>
+</div>
+<details id="election" hidden>
+<summary>吉日、吉时与吉方</summary>
+<div class="elec-controls">
+<label>择吉事项<select id="electTopic"></select></label>
+<label>天数（1–31）<input type="number" min="1" max="31" step="1" id="electDays" value="11"></label>
+<button type="button" id="electRun">查看吉时与吉方</button>
+</div>
+<div id="electError" role="alert"></div>
+<div id="electOutput"></div>
+</details>
+</div>
 <div id="birth" hidden>
 <div class="wrap">
 <label>出生日期与时分<input id="birthday" type="datetime-local" min="1901-01-01T00:00" max="2093-12-31T23:59"></label>

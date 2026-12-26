@@ -1,3 +1,4 @@
+import { birthPages, birthStyle } from "./birthGrid";
 import { personalLetter, guideStyle } from "./standard";
 import { fromIssueDay } from "../issueRange";
 export { fromIssueDay } from "../issueRange";
@@ -234,6 +235,9 @@ function directories(d: Report, content: Page[]) {
       section("action-index", "重要安排檢查表") +
       section("durations", "佩戴與擺放日曆") +
       section("annual-chart", "七年對照") +
+      (d.years[0]?.birthReading?.grid
+        ? section("birth-grid", "生時奇門九宮")
+        : "") +
       section("follow-up", "期後跟進") +
       d.years
         .map(y =>
@@ -436,6 +440,7 @@ export function prepareBook(
     ...capacityPages(d),
     overview(d),
     ...chronological,
+    ...birthPages(d),
     ...d.months.flatMap(monthBundle),
     ...healthPages(d),
   ];
@@ -548,7 +553,8 @@ function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
     arrangementStyle +
     healthStyle +
     style +
-    palette(d);
+    palette(d) +
+    birthStyle;
   const html =
     '<!doctype html><html lang="' +
     d.locale +

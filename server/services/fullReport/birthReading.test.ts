@@ -1,3 +1,6 @@
+import { bookSequence } from "./book/sequence";
+import { factsFor } from "./chatFacts";
+import { fromIssueDay } from "./issueRange";
 import { it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { buildBaziChart, birthYinSeed } from "../../../shared/bazi";
@@ -70,9 +73,53 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
         /sourcePillars|utcMs|birthPan|lunarDay|reader-test-only|1991-08/
       );
     }
+    const printed = renderBook(owner, withPan(method), lib, { issueDay });
+    expect(printed.html).toContain(qimenLabels[method]);
+    expect(printed.order[38]).toBe("birth-grid");
+    expect(printed.html.match(/href="#birth-grid"/g)).toHaveLength(2);
+    const gridPage = printed.html.split('id="birth-grid"')[1];
+    expect(gridPage.match(/class="bg-cell/g)).toHaveLength(8);
+    expect(gridPage).toContain("中五");
+    expect(gridPage).toContain("乾六");
+    expect(gridPage).not.toContain("干六");
+    expect(gridPage.includes("须到现场起局")).toBe(method === "yinpan");
+    expect(gridPage).toContain(issueDay);
+    expect(gridPage).toContain('data-personal-closing="yes"');
+    const visible = fromIssueDay(report, issueDay);
+    expect(bookSequence(visible)).toEqual(printed.order);
+    const older = { ...visible, printedBirthPage: false };
+    expect(bookSequence(older)).toEqual(bookSequence(old));
+    expect(bookSequence({ ...visible, legacyPages: true })).toHaveLength(37);
+    const ask = (
+      d: typeof visible,
+      year?: number,
+      question = "怎么看当年的生时盘？"
+    ) =>
+      factsFor(
+        {
+          scope: "report",
+          reference: { page: 39, year },
+          requestId: "test-grid",
+          conversationId: "test-grid",
+          confirmedPoints: 0,
+          question,
+        },
+        { report: d, points: 0 },
+        true
+      );
+    expect(ask(older)).toEqual([]);
+    expect(ask(older, undefined, "如何拆补移")).toEqual([]);
     expect(
-      renderBook(owner, withPan(method), lib, { issueDay }).html
-    ).toContain(qimenLabels[method]);
+      JSON.stringify(ask(visible, undefined, "如何拆补移")).includes("原物保留")
+    ).toBe(method === "yinpan");
+    expect(ask(visible)).toHaveLength(5);
+    const facts = ask(visible, 2027);
+    expect(facts).toHaveLength(1);
+    expect(facts[0].text).toContain(view.years[1].birthReading!.rows[0].start);
+    expect(facts[0].text).toContain(qimenLabels[method]);
+    expect(JSON.stringify(facts)).not.toMatch(
+      /sourcePillars|birthPan|reader-test-only|1991-08|utcMs/
+    );
   }
 });
 it("旧档、跨人、残缺分段、伪造排法不得静默重算", () => {

@@ -1,3 +1,4 @@
+import { yinPractice } from "../../../shared/qimenPractice";
 import { phaseLabel } from "../../../shared/fullReportView";
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
@@ -173,6 +174,7 @@ export function factsFor(
     ![
       "annual",
       "annual-actions",
+      "birth-grid",
       "workings",
       "alerts",
       "months",
@@ -257,7 +259,10 @@ export function factsFor(
         "index-pages",
         "全书总览 · 从哪里读起",
         order.includes("pattern")
-          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。"
+          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。" +
+              (order.includes("birth-grid")
+                ? "第39页看生时奇门九宫与岁运。"
+                : "")
           : "第3页看四柱与做功，第5页看源头与护卫，第9页看五年大运流年，第11页看两年逐月，第12页起查每日总分与重点日，第36页看日常调养与预防，第37页看重大提醒。"
       );
     }
@@ -591,6 +596,39 @@ export function factsFor(
               a.action
           );
         }
+    }
+    return facts;
+  }
+  if (page === "birth-grid") {
+    if (
+      d.years[0]?.birthReading?.grid?.method === "yinpan" &&
+      /拆|補|补|移|調理|调理|化解|增運|增运|擺放|摆放/.test(input.question)
+    ) {
+      add(
+        "birth-practice",
+        "王氏调理的操作条件",
+        yinPractice["zh-Hans"].join(" ")
+      );
+      if (!year) return facts;
+    }
+    for (const y of d.years) {
+      if (!y.birthReading || (year && year.year !== y.year)) continue;
+      add(
+        "birth-" + y.year,
+        y.year + " " + y.pillar + "年 · 生时奇门",
+        y.birthReading.natal +
+          y.birthReading.rows
+            .map(
+              row =>
+                row.start +
+                " 至 " +
+                lastDay(row.endExclusive) +
+                "，" +
+                row.evidence +
+                row.detail
+            )
+            .join(" ")
+      );
     }
     return facts;
   }
