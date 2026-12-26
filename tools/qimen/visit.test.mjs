@@ -6,6 +6,8 @@ import {
   electionMonth,
 } from "./election.mjs";
 
+import { chosenDirections } from "./electionItems.mjs";
+import { electionScroll } from "./electionScroll.mjs";
 const name = "预约拜见领导";
 const at = time => electionEvidence(chart(time, "yinpan"));
 const visit = b => b.cases.find(x => x.name === name);
@@ -21,28 +23,44 @@ A.deepEqual(
   [b.year, b.day, b.cells[b.year].door, b.cells[b.day].door],
   [2, 7, "休", "生"]
 );
-A.deepEqual(first.check, [report(b), visit(b)]);
+A.deepEqual(first.check, []);
+A.deepEqual(b.cells[2].harms, []);
+A.equal(b.cells[2].pressure, false);
+A.equal(b.cells[2].pass, true);
 A.deepEqual(first.reviewed, []);
 const item = visit(b);
 A.deepEqual(
   [item.topic, item.n, item.direction, item.interaction, item.pass],
-  ["work", 2, "西南", "生我", true]
+  ["work", 2, "西南", "生我", false]
 );
 A.match(item.source, /W06 ¶58.*W09 ¶3483/);
 A.equal(report(b).source, "W09 ¶3483");
-A.ok(visit(at("2027-02-03T20:54")).pass);
+for (const v of [visit(b), report(b), visit(at("2027-02-03T20:54"))]) {
+  A.ok(v.fit && !v.pass);
+  A.match(v.reason, /西南土克休门水，宫克门不取/);
+}
+// 旧结果误入自动或审定清单也不能生成海报。
+for (const key of ["check", "reviewed"]) {
+  const stale = { ...first, [key]: [{ ...item, pass: true }] };
+  A.deepEqual(chosenDirections(stale, "work"), []);
+  A.throws(
+    () => electionScroll({ ...feb, periods: [stale] }, stale, stale[key][0]),
+    /已入选/
+  );
+}
 A.ok(!visit(at("2027-02-03T20:55")).pass);
-
-// 年、时同宫时各自的用途仍可单独查询，同一盘不借用审定名单。
-const cal = electionCalendar("2027-05-24T08:55", 1);
+const cal = electionCalendar("2027-05-24T08:55", 9);
 const slot = cal.rows[0].periods[0];
 A.deepEqual(
-  slot.check.map(v => v.name),
+  slot.board.cases.filter(v => v.fit && v.n === 2).map(v => v.name),
   ["向上级汇报", "安排下属工作", name]
 );
-A.ok(slot.check.every(v => v.n === 2 && v.topic === "work"));
-A.ok(visit(cal.cycles[0].board).pass);
-A.ok(slot.check.includes(visit(slot.board)));
+A.deepEqual(slot.check, []);
+A.ok(!visit(cal.cycles[0].board).pass);
+for (const row of cal.rows) {
+  A.ok(!row.candidates.some(v => v.n === 2));
+  A.ok(row.periods.every(p => !p.candidates.some(v => v.n === 2)));
+}
 
 const open = at("2026-01-17T19:00");
 A.ok(report(open).pass);
@@ -62,5 +80,5 @@ for (const [t, reason] of [
   A.match(v.reason, reason);
 }
 console.log(
-  "预约拜见领导：休门与年干生本人双条件、起止、同宫多事项及五类反例通过"
+  "预约拜见领导：休门与年干生本人仍须限方，西南无迫不取、九日回查与旧单张保护通过"
 );

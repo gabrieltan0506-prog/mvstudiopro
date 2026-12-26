@@ -1,6 +1,7 @@
 import { birthTimingView } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
+import { pairedStyle } from "./electionScroll.mjs";
 import { chosenDirections } from "./electionItems.mjs";
 import { bindScrollExport, printScrollBook } from "./scrollExport.mjs";
 import {
@@ -796,6 +797,11 @@ $("#electRun").onclick = () => {
       });
     });
     const count = entries.length;
+    // 同册两种对应格局各按自己的竖版出图。没有对应版式时保留原来的三种手选。
+    const formats = new Set(entries.map(e => pairedStyle(e.item)));
+    if (month && !formats.has(undefined) && formats.size > 1) {
+      style.add(new Option("按格局配版", "paired", true, true));
+    }
     const print = $("#electPrint");
     $("#electStyleLabel").hidden = count === 0;
     print.hidden = count === 0;

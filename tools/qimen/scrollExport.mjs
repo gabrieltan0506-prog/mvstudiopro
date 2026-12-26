@@ -1,7 +1,13 @@
 import { electionScroll } from "./electionScroll.mjs";
 
 const formatSuffix = format =>
-  format === "fan" ? "-青花折扇" : format === "red" ? "-朱联金门" : "";
+  format === "paired"
+    ? "-按格局配版"
+    : format === "fan"
+      ? "-青花折扇"
+      : format === "red"
+        ? "-朱联金门"
+        : "";
 
 // 导出直接使用屏幕上的当次图稿，避免按当前时间重排或复用上一次的结果。
 async function savePicture(svg, name) {

@@ -1,3 +1,4 @@
+import { electionDirection } from "./doorDirections.mjs";
 import { portrait } from "./portrait.mjs";
 import { activities } from "./electionItems.mjs";
 import { ELEMENTS, generates } from "../../shared/bazi/constants.ts";
@@ -251,7 +252,13 @@ function cloud(x, y, k) {
   return `<path transform="translate(${x} ${y}) scale(${k})" stroke="#b78b29" stroke-width="1.7" stroke-linecap="round" fill="none" d="M-140 6H8c31 0 32-35 8-35C2-29-5-10 9-9C21-7 21-20 14-20 M-193 16H72c22 0 23-29 6-29C67-13 63 1 74 1 M-93-6H-43c-13-23 22-41 32-20 5 13-10 18-14 8 M-55 27H152 M-70 40H58 M-106 40H-87 M111 16H156"/>`;
 }
 
+export function pairedStyle(item) {
+  if (item.pattern === "青龙回首") return "red";
+  if (item.pattern === "重诈") return "fan";
+}
+
 export function electionScroll(row, period, item, style = "landscape") {
+  if (style === "paired") style = pairedStyle(item);
   if (!["landscape", "red", "fan"].includes(style))
     throw Error("请重新选择版式");
   const board = period.board,
@@ -261,6 +268,7 @@ export function electionScroll(row, period, item, style = "landscape") {
     ![...period.check, ...period.reviewed].includes(item) ||
     board.exclusions.length ||
     !c?.pass ||
+    !electionDirection(c) ||
     c.direction !== item.direction
   )
     throw Error("请重新选择已入选的时段和方位");

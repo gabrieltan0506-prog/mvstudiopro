@@ -103,7 +103,6 @@ const { launch } = require("puppeteer"),
           [0, 10, 1, 3, 4, "18:55", "20:55", "正北", "坎一", "开门", "主管"],
           [11, 11, 7, 6, 1, "20:55", "22:55", "正西", "兑七", "开门", "主管"],
           [16, 6, 6, 7, 8, "10:55", "12:55", "西北", "乾六", "生门", "主管"],
-          [22, 9, 2, 6, 1, "16:55", "18:55", "西南", "坤二", "开门", "下属"],
         ],
         launch: [],
         business: [
@@ -275,21 +274,14 @@ const { launch } = require("puppeteer"),
           await fit();
         }
       }
-      // 7月29日卯时目标临蛇，8月12日申时本人临蛇。8月4日酉时本人临庚不牵连目标。
+      // 7月29日卯时目标临蛇，8月12日申时本人临蛇。8月4日酉时正东木克生门土，均不取。
       await p.select("#electTopic", "work");
       await set("#time", "2026-07-29T04:55");
       await set("#electDays", "15");
       await cleared();
       await run();
-      A.equal(await p.$$eval(buttons, xs => xs.length), 1);
-      A.ok(await p.$(`${buttons}[data-row="6"][data-period="9"][data-n="3"]`));
-      A.match(await t(current + " [data-n='1']"), /庚.*本人/s);
-      A.match(
-        await t(
-          current + " .is-target [data-plane=sky]>span:last-child [data-stem]"
-        ),
-        /^乙/
-      );
+      A.equal(await p.$(buttons), null);
+      A.equal(await t("#electDetail"), "");
       await simplified();
       await fit();
       // 从有效盘回到旧两项所在的十一天，三个主题都不应遗留按钮或九宫。

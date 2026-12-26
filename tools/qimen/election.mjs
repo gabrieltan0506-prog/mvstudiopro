@@ -1,3 +1,5 @@
+import { electionDirection } from "./doorDirections.mjs";
+import { doorPhase } from "../../shared/qimenInk.ts";
 import { combinationBlocks } from "./combinations.mjs";
 import { marksAt } from "../../shared/bazi/yinMarks.ts";
 import {
@@ -59,6 +61,7 @@ function reviewedFor(date, start, end, board) {
     const cell = board.cells[a.n];
     if (
       !cell?.pass ||
+      !electionDirection(cell) ||
       cell.sky.startsWith("庚") ||
       !["door", "sky", "ground", "star", "god"].every(k => cell[k] === a[k])
     )
@@ -178,15 +181,39 @@ export function electionEvidence(c) {
   ].map(n => cells[n]);
   const [, profit, open] = doors;
   const cases = [];
-  function note(topic, name, target, source, fit, reason, pending = "") {
+  function note(
+    topic,
+    name,
+    target,
+    source,
+    fit,
+    reason,
+    pending = "",
+    pattern = ""
+  ) {
     const interaction = relation(day.n, target.n);
     // 两个参与宫都取三门无害是本工具的保守筛查，不排除其他原书取法。
     // 自动取方不推荐天盘主干为庚的目标宫。寄干、地盘庚和其他宫不代替主干。
+    // 宫克门与门迫方向相反，不向盘面四害添标记，也不对本人另加取用方限制。
+    const inRange = electionDirection(target);
+    const blockedDirection =
+      !inRange && target.pass && fit
+        ? controls(target.phase, doorPhase[target.door])
+          ? target.direction +
+            target.phase +
+            "克" +
+            target.door +
+            "门" +
+            doorPhase[target.door] +
+            "，宫克门不取"
+          : target.door + "门不取" + target.direction
+        : "";
     const leadingGeng = target.sky.startsWith("庚");
     const pass =
       !exclusions.length &&
       day.pass &&
       target.pass &&
+      inRange &&
       !leadingGeng &&
       fit &&
       !pending;
@@ -203,6 +230,7 @@ export function electionEvidence(c) {
       n: target.n,
       direction: target.direction,
       source,
+      ...(pattern && fit && { pattern }),
       interaction,
       pass,
       fit,
@@ -214,7 +242,7 @@ export function electionEvidence(c) {
             ? "本人宫" + describe(day)
             : leadingGeng
               ? "目标宫天盘主干为庚，暂不推荐"
-              : pending || reason,
+              : pending || blockedDirection || reason,
     });
   }
   const between = other => relation(day.n, other.n);
@@ -291,6 +319,44 @@ export function electionEvidence(c) {
       : supports
         ? "年干宫临休门且生本人宫"
         : "年干宫临休门但未生本人宫"
+  );
+  // 沿用逐盘核对的开门取方。两个用途都不据日期、海报或人工审定入选。
+  // W22 ¶1078 的墓迫另外核地盘丙。只取主干，寄干仍参与全宫禁项。
+  const headBack = open.sky[0] === "戊" && open.ground[0] === "丙";
+  const buried = marksAt(open.n, open, "丙").includes("入墓");
+  note(
+    "business",
+    "核对投资项目与出资条件",
+    open,
+    "W22 ¶1077–1078、974，W15 ¶1909–1910、1811（同文）",
+    headBack && !open.pressure && !buried,
+    !headBack
+      ? "开门主干不合戊加丙"
+      : buried || open.pressure
+        ? "戊丙遇墓迫"
+        : open.god === "玄武"
+          ? "开门临玄武，只核出资条件，另查资料真伪"
+          : "开门戊加丙，只核出资条件",
+    "",
+    "青龙回首"
+  );
+  // 开门临九地偏向缓进，日干同宫见天辅才取经营规划，不能泛用所有重诈。
+  const plan =
+    open.n === day.n &&
+    open.god === "九地" &&
+    open.star === "辅" &&
+    open.sky[0] === "丁";
+  note(
+    "business",
+    "细定经营方案、安排长期分工",
+    open,
+    "W09 ¶3454，W22 ¶924、980、1113，W15 ¶1817、1945",
+    plan,
+    !plan
+      ? "未同时见本人、开门、天辅、九地及丁奇"
+      : "天辅临本人，开门丁奇乘九地，只看稳步经营",
+    "",
+    "重诈"
   );
   return { ...board, cases, cells };
 }

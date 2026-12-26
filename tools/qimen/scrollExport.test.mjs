@@ -45,7 +45,7 @@ try {
     const entries = [];
     for (const [time, originalTitle] of [
       ["2026-12-28T12:55", "奇门开泰-万象呈祥"],
-      ["2026-04-09T08:55", "玉柱凝辉-碧空如洗"],
+      ["2026-05-04T06:55", "星河入梦-和风入怀"],
       ["2026-02-13T14:55", "山川毓秀-万物丰成"],
     ]) {
       const row = electionCalendar(time, 1).rows[0],

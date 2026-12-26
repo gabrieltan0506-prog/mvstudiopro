@@ -235,10 +235,10 @@ const ziDay = lead.rows[8];
 A.equal(ziDay.room.n, 1);
 A.deepEqual(ziDay.candidates, []);
 A.deepEqual(ziDay.periods[0].candidates, []);
-for (const [t, sky, ground, self] of [
-  ["2026-05-07T06:00", "癸", "庚", "辛丁"],
-  ["2026-02-06T20:00", "乙庚", "丙", "辛"],
-  ["2026-08-04T18:00", "乙", "丁", "庚"],
+for (const [t, sky, ground, self, pass] of [
+  ["2026-05-07T06:00", "癸", "庚", "辛丁", true],
+  ["2026-02-06T20:00", "乙庚", "丙", "辛", true],
+  ["2026-08-04T18:00", "乙", "丁", "庚", false],
 ]) {
   const board = at(t);
   const target = board.cells[board.month];
@@ -246,7 +246,8 @@ for (const [t, sky, ground, self] of [
     [target.sky, target.ground, board.cells[board.day].sky],
     [sky, ground, self]
   );
-  A.equal(checkPeer(board).pass, true);
+  A.equal(checkPeer(board).pass, pass);
+  if (!pass) A.match(checkPeer(board).reason, /正东木克生门土/);
 }
 
 // 原先的庚加庚虽过门与宫的条件，仍须识别星伏吟。
@@ -394,7 +395,8 @@ A.ok(reverse.cases.some(x => x.n === 7 && x.pass));
 A.equal(testCase("2026-12-29T16:00", "launch").pass, false);
 A.equal(testCase("2026-12-30T00:00", "launch").pass, false);
 A.equal(testCase("2026-01-04T10:00", "business").pass, false);
-A.equal(testCase("2026-01-10T02:00", "business").pass, true);
+A.match(testCase("2026-01-10T02:00", "business").reason, /东南木克生门土/);
+A.equal(testCase("2026-01-17T00:00", "business").pass, true);
 A.equal(testCase("2026-05-09T14:00", "launch").pass, false);
 A.deepEqual(at("2026-05-09T14:00").exclusions, ["五不遇时"]);
 A.equal(testCase("2025-02-20T12:55", "business").pass, false);

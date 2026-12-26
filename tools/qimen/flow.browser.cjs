@@ -81,14 +81,56 @@ const A = require("node:assert/strict");
       A.match(await text("main"), /分宫.*不合推/);
       await p.click("#election summary");
       await p.select("#electTopic", "work");
-      for (const [range, date, time, what] of [
+      // 旧版本会把这两张西南休门列为正例，按日与整月均须撤回。
+      for (const [range, date, time] of [
+        ["days", "2027-05-24", "08:55"],
+        ["month", "2027-02-03", "18:55"],
+      ]) {
+        await p.select("#electRange", range);
+        if (range === "days") {
+          await set("time", date + "T" + time);
+          await set("electDays", "1");
+        } else await set("electMonth", date.slice(0, 7));
+        await p.click("#electRun");
+        A.equal(await text("#electError"), "");
+        const list = await text("#electMatches");
+        A.ok(
+          !(
+            await p.$$eval("#electMatches button b", ns =>
+              ns.map(n => n.textContent)
+            )
+          ).some(t => t.includes("西南"))
+        );
+        A.ok(
+          !(
+            await p.$$eval("#electMatches button", ns =>
+              ns.map(n => n.textContent)
+            )
+          ).some(t => t.includes(date) && t.includes(time))
+        );
+        if (range === "month") {
+          A.match(list, /2027-02-02.*正西.*休门/s);
+          A.match(list, /2027-02-28.*西北.*休门/s);
+        }
+      }
+      await p.select("#electTopic", "business");
+      for (const [range, date, time, what, direction, pattern] of [
         [
           "days",
-          "2027-05-24",
-          "08:55",
-          "向上级汇报、安排下属工作、预约拜见领导",
+          "2027-01-17",
+          "13:47",
+          "核对投资项目与出资条件",
+          "东北",
+          "青龙回首",
         ],
-        ["month", "2027-02-03", "18:55", "向上级汇报、预约拜见领导"],
+        [
+          "month",
+          "2027-01-28",
+          "20:55",
+          "细定经营方案、安排长期分工",
+          "正西",
+          "重诈",
+        ],
       ]) {
         await p.select("#electRange", range);
         if (range === "days") {
@@ -98,13 +140,37 @@ const A = require("node:assert/strict");
         await p.click("#electRun");
         A.equal(await text("#electError"), "");
         const buttons = await p.$$("#electMatches button");
+        A.equal(buttons.length, range === "days" ? 1 : 2);
+        const style = () =>
+          p.$eval("#electDetail svg[data-scroll-title]", s => [
+            s.dataset.format || "landscape",
+            s.querySelector("[data-target]").dataset.target,
+            s.querySelectorAll("[data-palace]").length,
+            s.querySelectorAll("[data-rim]").length,
+          ]);
+        if (range === "month") {
+          A.equal(await p.$eval("#electStyle", n => n.value), "paired");
+          A.deepEqual(await style(), ["red", "8", 9, 8]);
+          A.match(
+            await text("#electDetail .elec-heading"),
+            /01-17.*12:55.*14:55.*青龙回首/s
+          );
+        }
         const matches = [];
         for (const hit of buttons) {
           const t = await hit.evaluate(n => n.textContent);
-          if ([date, time, "西南"].every(x => t.includes(x))) matches.push(hit);
+          if ([date, time, direction, pattern].every(x => t.includes(x)))
+            matches.push(hit);
         }
         A.equal(matches.length, 1);
         await matches[0].click();
+        if (range === "month") {
+          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          await p.select("#electStyle", "landscape");
+          A.deepEqual(await style(), ["landscape", "7", 9, 8]);
+          await p.select("#electStyle", "paired");
+          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+        }
         const purpose = "宜" + what;
         A.equal(
           await text("#electMatches [aria-pressed=true] strong"),
@@ -124,7 +190,7 @@ const A = require("node:assert/strict");
           window.print = () => {
             out = Array.from(
               document.querySelectorAll("#print-scroll svg"),
-              svg => svg.textContent
+              svg => [svg.dataset.format || "landscape", svg.textContent]
             );
           };
           try {
@@ -135,20 +201,30 @@ const A = require("node:assert/strict");
           }
         });
         A.equal(print.length, buttons.length);
+        A.deepEqual(
+          print.map(x => x[0]),
+          range === "month" ? ["red", "fan"] : ["landscape"]
+        );
+        if (range === "month") {
+          A.match(print[0][1], /青龙回首/);
+          A.match(print[1][1], /重诈/);
+        }
         A.equal(
-          print.filter(
-            t =>
-              t.includes(time) &&
-              t.includes(purpose) &&
-              t.includes(
-                date.slice(0, 4) +
-                  " 年 " +
-                  Number(date.slice(5, 7)) +
-                  " 月 " +
-                  Number(date.slice(8)) +
-                  " 日"
-              )
-          ).length,
+          print
+            .map(x => x[1])
+            .filter(
+              t =>
+                t.includes(time) &&
+                t.includes(purpose) &&
+                t.includes(
+                  date.slice(0, 4) +
+                    " 年 " +
+                    Number(date.slice(5, 7)) +
+                    " 月 " +
+                    Number(date.slice(8)) +
+                    " 日"
+                )
+            ).length,
           1
         );
         A.equal(await p.$("#print-scroll"), null);
@@ -156,7 +232,7 @@ const A = require("node:assert/strict");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "财运四尺度、过期清空、按日三项、整月两项合卷与打印内容通过"
+        "财运四尺度、过期清空、西南休门剔除、按日起点、双格换版及混排合印通过"
       );
     }
   } finally {

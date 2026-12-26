@@ -1,3 +1,4 @@
+import { allowedDirections } from "./doorDirections.mjs";
 import { doorPressure } from "../../shared/bazi/yinMarks.ts";
 import { ring, relation } from "./chart.mjs";
 import { boardEvidence, electionEvidence, room } from "./election.mjs";
@@ -5,12 +6,6 @@ import { boardEvidence, electionEvidence, room } from "./election.mjs";
 // 只在现场问事盘上试转。顺逆两条路径到达同一位置时只列一次。
 // W03 ¶174、251–254、280–283，W05 ¶368–369。转后事生人及同宫例外按本次实务口径。
 // 只取实务指定的十个门方。即使事生人或同宫，其余方位也不纳入。
-const allowedDirections = {
-  休: [7, 6],
-  生: [9, 7, 6],
-  开: [1, 7, 8],
-  景: [3, 4],
-};
 const steps = [1, -1, 2, -2, 3, -3, 4];
 function project(c, source, delta, focus) {
   const to = n => ring[(ring.indexOf(n) + delta + 8) % 8];

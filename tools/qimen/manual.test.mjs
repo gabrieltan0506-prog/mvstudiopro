@@ -157,7 +157,7 @@ console.log(
   const automatic = chart(time);
   A.equal(automatic.ju, 7);
   const evidence = electionEvidence(automatic);
-  A.equal(evidence.cases.length, 6);
+  A.equal(evidence.cases.length, 8);
   A.deepEqual(shiftReview(automatic, yes).original, { ...evidence, host: 2 });
   for (const method of qimenMethods) {
     const c = manualChart(time, 8, method);
