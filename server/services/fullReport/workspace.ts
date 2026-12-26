@@ -31,7 +31,7 @@ import {
 } from "./weekly";
 import { applyWeekLimits } from "./weekRanges";
 import { bookSequence } from "./book/sequence";
-import { fromIssueDay } from "./issueRange";
+import { readingFromIssueDay } from "./issueRange";
 import type { Report } from "./report";
 
 export type Dependencies = {
@@ -429,7 +429,7 @@ export function workspace(member: Member, dep: Dependencies) {
       const reply = await dep.ask(req, {
         report:
           data && !data.legacyPages && req.scope !== "weekly"
-            ? fromIssueDay(data, current.start)
+            ? readingFromIssueDay(data, current.start)
             : data,
         plan: hasPlan ? current.plan : undefined,
         history,

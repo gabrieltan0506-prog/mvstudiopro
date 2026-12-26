@@ -176,6 +176,13 @@ export function travelCheck(
   );
 }
 
+export function monthlyHandoff(changes: readonly { start: string }[]) {
+  const dates = changes.map(
+    p => Number(p.start.slice(5, 7)) + " 月 " + Number(p.start.slice(8)) + " 日"
+  );
+  return dates.length ? dates.join("、") + "換段時，重排還沒做完的事。" : "";
+}
+
 export function monthlyGuidance(
   m: CalendarMonth,
   chart: Natal,
@@ -212,17 +219,9 @@ export function monthlyGuidance(
     hits.find(h => h.sign === signal) ??
     hits[0];
   const point = evidence?.text ?? steps.reason;
-  const dates = m.phases
-    .slice(1)
-    .map(
-      p =>
-        Number(p.start.slice(5, 7)) + " 月 " + Number(p.start.slice(8)) + " 日"
-    );
   const condition =
     stemRole === branchRole ? target.step : conditions[branchRole];
-  const handoff = dates.length
-    ? dates.join("、") + "換段時，重排還沒做完的事。"
-    : "";
+  const handoff = monthlyHandoff(m.phases.slice(1));
   const tendency =
     (actionsOnly ? "" : point + "。") +
     (primary.contrast?.mixed

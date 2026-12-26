@@ -1,3 +1,4 @@
+import { visibleBasis, relevantAction } from "./issueRange";
 import { createFullReport } from "./report";
 import { bookSequence } from "./book/sequence";
 import { expect, it, vi } from "vitest";
@@ -1100,4 +1101,99 @@ it("旧单童限总分缺据时仍能清除，其他操作不绕过校验", asyn
   expect((await read()).plan.revision).toBe(2);
   expect(x.ask).not.toHaveBeenCalled();
   expect(x.billing.charge).not.toHaveBeenCalled();
+});
+
+it("开书后年、月、日追问不借已裁运字，原局同字仍在", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true, {
+    year: 1974,
+    month: 8,
+    day: 15,
+    hour: 9,
+    minute: 16,
+  });
+  const { view } = await app.read(id);
+  const pages = view!.pages!,
+    month = view!.months[0],
+    year = 2026;
+  expect(month.action).not.toContain("换段时");
+  expect(month.phases.map(p => p.active)).toEqual(["丙"]);
+  const seen: string[] = [];
+  const capture = async ({ payload }: { payload: string }) => {
+    seen.push(JSON.parse(payload).facts.join(" "));
+    return JSON.stringify({ answer: "核实当令依据。", citations: [0] });
+  };
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  for (const reference of [
+    { year, page: pages.annual },
+    { year, page: pages.actions },
+    { year, month: month.id, page: pages.months[month.id] },
+    { year, date: month.start, month: month.id, page: pages.months[month.id] },
+  ]) {
+    const res = await app.chat(id, {
+      ...question(),
+      scope: "report",
+      question: "为什么要这样安排？",
+      reference,
+    });
+    expect(res.status).toBe("answered");
+  }
+  expect(seen).toHaveLength(4);
+  for (const facts of seen) {
+    expect(facts).not.toMatch(/当令卯|运卯|换段时/);
+    expect(facts).toContain("流年午");
+  }
+  expect(seen[2]).toContain("当令丙");
+}, 30000);
+
+it("同日换段保留日历提示，同字分清原局、早入和当令", () => {
+  const p = {
+    start: "2026-12-07",
+    endExclusive: "2026-12-31",
+    luck: "丁卯",
+    active: "卯",
+    early: false,
+  };
+  const q = {
+    start: p.endExclusive,
+    endExclusive: "2027-01-05",
+    luck: "丙寅",
+    active: "丙",
+    early: false,
+  };
+  const kept = ["流年卯沖日酉", "大運卯", "年卯與運丙", "當令丙"];
+  expect(
+    visibleBasis(["運卯合日戌", "當令卯", "月酉沖運卯", ...kept], [p, q], [q])
+  ).toEqual(kept);
+  expect(
+    visibleBasis(
+      ["提前見丙", "當令丙", "運丙沖月壬"],
+      [{ ...p, early: true, active: "丙", luck: "丙寅" }, q],
+      [q]
+    )
+  ).toEqual(["當令丙", "運丙沖月壬"]);
+  const month = {
+    phases: [p, q],
+    action: "仍须核对。12 月 31 日換段時，重排還沒做完的事。",
+  };
+  expect(
+    visibleBasis(
+      ["运卯合日戌", "当令卯", "流年卯冲日酉", "当令丙"],
+      [p, q],
+      [q]
+    )
+  ).toEqual(["流年卯冲日酉", "当令丙"]);
+  const issued = { ...month, phases: [q] };
+  expect(
+    relevantAction(
+      { ...issued, action: "仍须核对。12 月 31 日换段时，重排还没做完的事。" },
+      "2027-01-01"
+    )
+  ).toBe("仍须核对。");
+  expect(relevantAction(issued, q.start)).toBe(month.action);
+  expect(relevantAction(issued, "2027-01-01")).toBe("仍须核对。");
+  expect(relevantAction(month, p.start)).toBe(month.action);
+  expect(relevantAction(month, q.start)).toBe(month.action);
+  expect(relevantAction(month, "2027-01-01")).toBe("仍须核对。");
 });

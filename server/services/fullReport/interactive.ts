@@ -18,7 +18,7 @@ import { checkLibraries } from "./dossier";
 import { seasonKitchen } from "./book/seasonKitchen";
 import { practicalCheck, displayedEvents } from "./book/month";
 import { elementCycle } from "./book/elementTabs";
-import { fromIssueDay } from "./issueRange";
+import { readingFromIssueDay } from "./issueRange";
 import { relationshipWindows } from "./engine/relationshipAdvice";
 import { interfaceText } from "./language";
 import { periodFrom, TIME_ZONE } from "./period";
@@ -387,7 +387,7 @@ export function interactiveView(
   // 先按完整节月验算，再取本单的可见范围。旧版原书的首月仍按原件显示。
   const visible =
     options?.issueDay !== undefined && !d.legacyPages && d.scope === "basic"
-      ? fromIssueDay(d, options.issueDay)
+      ? readingFromIssueDay(d, options.issueDay)
       : d;
   const { guide, locate } = wellnessGuide(d);
   const periods = periodFrom(d.months[0].id);
@@ -669,7 +669,7 @@ export function interactiveView(
       work: point(m.work),
       tag: cn(m.tag),
       tendency: d.scope === "basic" ? cn(m.tendency) : events[0].trigger,
-      action: d.scope === "basic" ? cn(m.action) : events[0].act,
+      action: d.scope === "basic" ? cn(issued.action) : events[0].act,
       remedy: d.scope === "basic" ? cn(m.remedy) : events[0].review,
       check: notes.length
         ? events.map(e => e.trigger + "，" + e.act).join(" ")
