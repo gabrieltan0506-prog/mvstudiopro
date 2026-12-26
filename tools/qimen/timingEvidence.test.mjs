@@ -491,3 +491,35 @@ for (const [time, expected] of [
   for (const q of pts.filter(x => x !== p))
     A.doesNotMatch(read(q), /岗位原宫受限/);
 }
+
+// W21 ¶1285–1306（W12 ¶908 同文）。子月只确认当时的状况，丑寅月未见回访记录。
+// 双方原宫冲填不含这三支。不可从选定结果反推取期对象，或另加三个月。
+{
+  const t = "2005-12-27T09:17";
+  const r = consult(t, "love", front);
+  A.deepEqual(
+    r.positions.map(p => [p.n, p.dest]),
+    [
+      [4, 4],
+      [6, 6],
+    ]
+  );
+  for (const p of r.data.timing) {
+    const options = { direction: "future", count: 2 };
+    const z = timingWindows(t, p, { unit: "month", ...options });
+    A.equal(z.current.pillar, "戊子");
+    A.deepEqual(
+      z.fill.map(v => v.branch),
+      p.n === 4 ? ["辰", "巳"] : ["戌", "亥"]
+    );
+    A.deepEqual(
+      z.opposite.map(v => v.branch),
+      p.n === 4 ? ["戌", "亥"] : ["辰", "巳"]
+    );
+    A.match(z.analysis.join(""), /不能排除其他月份/);
+    A.doesNotMatch(
+      timingWindows(t, p, { unit: "year", ...options }).analysis.join(""),
+      /不能排除其他月份/
+    );
+  }
+}

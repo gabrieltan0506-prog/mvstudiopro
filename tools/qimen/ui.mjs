@@ -1061,6 +1061,8 @@ $("#lifeMode").onclick = () => {
 function example(birthday) {
   $("#birthday").value = birthday;
   $("#gender").value = "male";
+  $("#offset").value = "480";
+  $("#longitude").value = "";
   $("#zone").value = "china";
   $("#solar").value = "clock";
   $("#since").value = "2026";

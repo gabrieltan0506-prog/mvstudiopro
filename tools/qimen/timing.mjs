@@ -194,6 +194,11 @@ function explain(point, c, unit, fill, opposite) {
         "这里合用人物定位和面测例的取期方法，原书此例没有直接验证这种问法。"
       );
   }
+  // W21 ¶1285–1306 另谈子、丑、寅，未说明取法。原宫冲填不能穷尽所有月份。
+  if (unit === "month" && point.topic === "love")
+    notes.push(
+      "这里只列所选对象原宫的冲填，不能排除其他月份，也不能据此断定分合。"
+    );
   if (unit === "year" && point.loveContrast) {
     const { self, moved, partner } = point.loveContrast;
     notes.push(

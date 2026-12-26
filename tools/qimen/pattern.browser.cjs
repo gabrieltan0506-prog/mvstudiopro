@@ -298,7 +298,16 @@ const { pathToFileURL } = require("node:url");
     await set("#time", "");
     await noBoard();
     await p.click("#lifeMode");
-    await p.click("#lifeCompare");
+    // 两种例盘均不得沿用上一位使用者隐藏的时差与出生地经度。
+    for (const sample of ["#natalExample", "#lifeCompare"]) {
+      await set("#zone", "fixed");
+      await set("#offset", "345");
+      await set("#solar", "true");
+      await set("#longitude", "87.123465");
+      await p.click(sample);
+      A.equal(await p.$eval("#offset", el => el.value), "480");
+      A.equal(await p.$eval("#longitude", el => el.value), "");
+    }
     await query("乙己");
     await marked("生时原盘 · 乙加己", 9, "天盘 · 地盘 · 正南");
     A.equal(await p.$("#patternLocate .warn"), null);
