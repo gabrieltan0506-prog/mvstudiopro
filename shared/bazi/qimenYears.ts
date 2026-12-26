@@ -110,12 +110,18 @@ export function periodGuidance(
     我生: "需要本人多投入",
     我克: "本人克此宫，需主动掌握进度",
   };
+  // 当令与年干只标相对位置，不借用年支取期。同宫只标一次，年支已有说明时不重复。
+  const opposite =
+    pan.method === "yinpan" && !yearBranch.opposesSelf
+      ? [yearStem, ...luck].find(p => p.opposesSelf)
+      : undefined;
   const describe = (p: Projection["yearStem"]) =>
     p.symbol +
     "落" +
     p.name +
     "宫，" +
-    (affected.has(p.n) ? "原宫受限" : relationText[p.toSelf]);
+    (affected.has(p.n) ? "原宫受限" : relationText[p.toSelf]) +
+    (p === opposite ? "，与本人宫相对" : "");
   const reason =
     [
       "本人日干" + pan.pillars[2][0] + "在" + pan.cells[self].name + "宫",

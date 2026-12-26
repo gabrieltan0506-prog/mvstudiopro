@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { periodGuidance } from "./qimenYears";
+import { buildBaziChart } from "./chart";
+import { getBirthQimenYears, periodGuidance } from "./qimenYears";
 import { projectYinPeriod, questionChart } from "./yinBirth";
 import { periodPractice, projectedPractice } from "../qimenPractice";
 
@@ -146,4 +147,57 @@ it("核物只跟当段采用的原宫原字，不混入其他受限宫", () => {
   const tomb = at("01", "丁未");
   expect(tomb.action).toContain("搁置的资源");
   expect(tomb).not.toHaveProperty("site");
+});
+
+it("当令和年干只标方位相对，不套年支触发或问事应期", () => {
+  const annual = (
+    year: number,
+    month: number,
+    day: number,
+    hour: number,
+    gender: "male" | "female",
+    target: number
+  ) => {
+    const b = buildBaziChart({
+      year,
+      month,
+      day,
+      hour,
+      gender,
+      minute: 8,
+      trueSolarTime: false,
+      autoChinaDst: false,
+      splitZiHour: true,
+    });
+    const { pan, years } = getBirthQimenYears(b, {
+      fromYear: target,
+      toYear: target,
+    });
+    return years[0].segments.map(s => periodGuidance(pan, s.readings));
+  };
+  const [before, after] = annual(1979, 10, 5, 9, "male", 2033);
+  expect(before.reason).not.toContain("与本人宫相对");
+  expect(after.reason).toMatch(/当令辰落巽四宫[^。]*与本人宫相对/);
+  expect(after.reason + after.action).not.toMatch(/冲实|冲动|变动的日期/);
+  const [stem] = annual(1978, 5, 18, 16, "female", 2036);
+  expect(stem.reason).toMatch(/年干丙落震三宫[^。]*与本人宫相对/);
+  expect(stem.reason).not.toMatch(/年支辰[^。]*与本人宫相对/);
+  for (const limited of annual(1982, 5, 6, 4, "female", 2027)) {
+    expect(limited.reason).toContain("坤二宫甲入墓");
+    expect(limited.reason).toContain("乾六宫丙入墓");
+    expect(limited.reason).not.toMatch(/戊入墓|未入墓|坤二宫丙入墓/);
+    expect(limited.verdict).not.toMatch(/偏吉|宜进/);
+  }
+});
+
+// W09 ¶4096、4624 同盘异时。子年冲本人离九，不是冲时干辛所在的震三。
+it("同一对宫只标一次，年支与当令重合时保留年支", () => {
+  for (const time of ["13:59", "14:39"]) {
+    const pan = questionChart("2007-07-04T" + time);
+    const p = projectYinPeriod(pan, "戊子", "子");
+    expect([p.self, p.platform, p.yearBranch.n]).toEqual([9, 3, 1]);
+    const note = periodGuidance(pan, [p]);
+    expect(note.reason.match(/与本人宫相对/g)).toHaveLength(1);
+    expect(note.reason).toMatch(/年支子落坎一宫[^。]*与本人宫相对/);
+  }
 });
