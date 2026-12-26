@@ -7,6 +7,7 @@ import {
   lichunOfYear,
 } from "../../shared/bazi/solarTerms.ts";
 import { branchPalace, chart, palace } from "./chart.mjs";
+import { tombBranch } from "./tombReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { isTimingPoint } from "./read.mjs";
 
@@ -144,6 +145,10 @@ function explain(point, c, unit, fill, opposite) {
         `两组各取最近一段，按日历先后为${pair[0]}、${pair[1]}。王氏认为填实的力量较强，冲的力量较弱（W21 ¶84）。不能据此认定哪一段收款。`
       );
     }
+    if (opposite.some(z => tombBranch(c, point.n, z.branch)))
+      flow.analysis.push(
+        "另参《神奇之门》第952段，按地支区别对宫与冲墓。只作对照，不增收款时段，也不解除原宫限制。"
+      );
     return flow.analysis;
   }
   const jobSource = {
@@ -294,6 +299,10 @@ export function timingWindows(time, point, options) {
         "宫";
       if (unit === "year" && point.kind === "partner" && point.loveContrast)
         row.trigger += "（本人因空亡转宫后与对方原宫对冲）";
+      if (point.topic === "money") {
+        const note = tombBranch(c, point.n, p.branch);
+        if (note) row.trigger += " · " + note;
+      }
       opposite.push(row);
     }
     if (fill.length === count && opposite.length === count) break;

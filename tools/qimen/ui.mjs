@@ -322,6 +322,10 @@ function punishmentSteps(n, stem, name) {
     <option value="remove">确认有对应物，尚未拆</option>
     <option value="clear">已拆干净</option><option value="add">已拆过，仍拆不干净</option>
     </select></label><p aria-live="polite"></p><small>${steps.move}</small>`;
+  // W09 ¶3036–3037、W27 ¶228 的电器取象随事而异。
+  if (n === 4 && stem === "壬")
+    steps.absent +=
+      "冰箱可按厚重取戊，不能仅凭制冷认定为壬。保留原位，无须添物。饮料取癸，不计入壬击刑；瓶装清水另核。";
   const status = panel.querySelector("select");
   status.oninput = () => {
     const result = panel.querySelector("[aria-live]");

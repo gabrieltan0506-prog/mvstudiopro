@@ -361,6 +361,12 @@ export function bindCashReview(root, b, pan, years, show) {
         }).setAttribute("aria-controls", "palaceInfo");
         put(row, "span", c.god + " · 天" + c.star + " · " + c.door + "门");
         if (paired.length) put(row, "span", paired.join("，"));
+        if (g.tombNotes.length)
+          put(
+            row,
+            "span",
+            g.tombNotes.join("。") + "。仅对照墓支，不据此定到账。"
+          );
         const marks = cashPalaceLimits(pan, g.n, record.capital, record.sales);
         if (marks.length) put(row, "span", marks.join("、") + "，不以吉论");
       }

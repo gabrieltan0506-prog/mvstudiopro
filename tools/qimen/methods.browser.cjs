@@ -769,6 +769,16 @@ const { launch } = require("puppeteer"),
       await set("#time", "2006-03-17T20:46");
       await p.click("#rank");
       await p.click("#dictionary summary");
+      for (const word of ["大件物品", "大象", "冰箱", "资金"]) {
+        await set("#search", word);
+        A.match(
+          await p.$eval("#symbolList", n => n.textContent),
+          /戊.*资金.*冰箱.*W27.*实务补充.*大件物品、大象/s
+        );
+      }
+      await set("#search", "饮料");
+      A.match(await t("#symbolList"), /癸.*饮料.*不取壬/s);
+      A.doesNotMatch(await t("#symbolList"), /壬　天干/);
       await set("#search", "天蓬");
       A.match(await t("#symbolList"), /天蓬/);
       await set("#search", "");

@@ -111,6 +111,11 @@ const { pathToFileURL } = require("node:url");
             await p.select(scope + " select", state);
             const result = await read(scope + " [aria-live]");
             A.doesNotMatch(result, /羊摆件|小首饰|转看犯错/);
+            if (state === "absent")
+              A.equal(
+                result.includes("保留原位，无须添物。饮料取癸，不计入壬击刑"),
+                stem === "壬"
+              );
             if (state === "add")
               A.ok(result.includes("按" + stem + "的刑位取合"));
             else A.doesNotMatch(result, /取合/);

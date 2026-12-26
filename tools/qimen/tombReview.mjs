@@ -8,6 +8,33 @@ const pairs = {
   8: ["西南", "未冲丑"],
 };
 
+// 《神奇之门》¶952 是通则。分开对宫到支和墓支六冲，不参与取期、评分或到账判定。
+export function tombBranch(pan, n, branch) {
+  if (
+    pan.method !== "yinpan" ||
+    pan.manual ||
+    !Number.isInteger(n) ||
+    !pairs[n]
+  )
+    return "";
+  const opposite = { 2: "丑寅", 6: "辰巳", 8: "未申" }[n];
+  if (![...opposite].includes(branch)) return "";
+  const affected = palaceLabels(n, pan.cells[n], pan.chief).filter(m =>
+    m.endsWith("入墓")
+  );
+  if (!affected.length) return "";
+  const clash = pairs[n][1];
+  return (
+    pan.cells[n].name +
+    "宫" +
+    affected.join("、") +
+    "，" +
+    (branch === clash[0]
+      ? clash + "，可对照冲墓"
+      : branch + "到对宫，未冲墓支" + clash[2])
+  );
+}
+
 // 东南双物是实务补充。只在两宫分别单见该刑、墓时展示，不能借其他干、暗干或异文触发。
 export function pairedReview(pan, n) {
   if (pan.method !== "yinpan" || (n !== 4 && n !== 6)) return "";
@@ -63,7 +90,7 @@ export function tombReview(pan, n) {
 
 // W03 ¶169–171 原例是癸，W09 ¶1501、1505–1506 给壬的象意。仅列可逆的类推，不拆固定设施。
 export const renRemoval =
-  "不添摆件可单选拆法。先看东南有无闲置的流水装饰、鱼形或荷花摆件。确有对应且碍事的，先将一件移出东南收好，不必丢弃。没有就不动，不拆管线，不动活物。这是按壬象类推，拆与补不同时做。";
+  "不添摆件可单选拆法。先看东南有无闲置的流水装饰、鱼形或荷花摆件。确有对应且碍事的，先将一件移出东南收好，不必丢弃。没有就不动，不拆管线，不动活物。不能仅凭冰箱制冷就取壬，不据此搬动家电。饮料可取癸，不作为壬击刑的拆除对象。这是按壬象类推，拆与补不同时做。";
 
 export function stemRoles(chart, pan, n, stem) {
   if (

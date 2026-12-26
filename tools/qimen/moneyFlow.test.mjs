@@ -239,3 +239,28 @@ A.match(
 );
 A.doesNotMatch(note, /需求可能走在供货前面/);
 console.log("产品分宫、市场空刑、寄辛击刑、库存隔离与生时对照通过");
+
+for (const [date, stem, hit, miss] of [
+  ["2027-01-05T04:00", "甲", "丑", "寅"],
+  ["2027-03-30T10:00", "乙", "丑", "寅"],
+  ["2027-02-03T12:00", "丙", "辰", "巳"],
+  ["2027-01-09T02:00", "丁", "未", "申"],
+]) {
+  const [point] = consult(date, "money", { present: true }).data.timing;
+  for (const unit of ["year", "month", "day", "hour"])
+    for (const direction of ["past", "future"]) {
+      const r = timingWindows(date, point, { unit, direction, count: 2 });
+      A.equal(r.opposite.length, 2);
+      A.ok(
+        r.opposite.find(x => x.branch === hit).trigger.includes(stem + "入墓")
+      );
+      A.ok(
+        r.opposite.find(x => x.branch === hit).trigger.includes("可对照冲墓")
+      );
+      A.ok(
+        r.opposite.find(x => x.branch === miss).trigger.includes("未冲墓支")
+      );
+      A.ok(r.fill.every(x => !x.trigger.includes("冲墓")));
+      A.match(r.analysis.join(""), /神奇之门.*不增收款时段/);
+    }
+}

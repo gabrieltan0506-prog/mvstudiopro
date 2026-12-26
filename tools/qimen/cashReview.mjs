@@ -1,3 +1,4 @@
+import { tombBranch } from "./tombReview.mjs";
 import { firstEntryTrial } from "./sameBirthPillars.mjs";
 import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
 // 与命书共用纯计算函数。实绩只交给 compareOutcome，不参与任何一层的计算。
@@ -166,12 +167,17 @@ export function reviewCash(b, pan, years, date, time = "") {
       g = {
         n,
         labels: [],
+        tombNotes: [],
         capital: branchMatch(n, capital.n),
         sales: branchMatch(n, sales.n),
       };
       groups.push(g);
     }
     g.labels.push(label + branch);
+    for (const target of new Set([capital.n, sales.n])) {
+      const note = tombBranch(pan, target, branch);
+      if (note) g.tombNotes.push(label + branch + " · " + note);
+    }
   }
   const terms = [prevJie, nextJie].filter(v => v.beijingTime.startsWith(date));
   const events = terms.map(v => {
