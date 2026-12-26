@@ -71,3 +71,18 @@ assert.deepEqual(
   ]
 );
 console.log("固定日期、交节前后、同日双段、到期当日、短月不滚动通过");
+
+for (const changed of [
+  { partial: true },
+  { phases: [{ from: sample[0].start }] },
+  { phases: [{ to: sample[0].end }] },
+  {
+    phases: [
+      { from: sample[0].start, to: "2021-01-01 10:00:00" },
+      { from: "2021-01-01 10:00:01", to: sample[0].end },
+    ],
+  },
+]) {
+  const row = { ...sample[0], ...changed };
+  assert.deepEqual(quarterlyRent([row], "2021-01-01", "", now)[0].parts, []);
+}

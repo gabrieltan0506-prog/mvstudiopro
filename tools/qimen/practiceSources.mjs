@@ -97,12 +97,19 @@ export function practiceSources(r, key) {
         `若另问周转求助，${hint}。是否到账仍以实际记录为准。`
       );
   }
-  const empty = data.timing?.find(p => p.topic === key && c.cells[p.n].void);
-  if (empty)
+  // 补充说明属于整张问盘，不随当前选中的应期对象切换。
+  const empty = new Map();
+  for (const p of data.timing ?? []) {
+    if (p.topic !== key || !c.cells[p.n].void) continue;
+    const names = empty.get(p.palace) ?? [];
+    names.push(p.role.split("（")[0]);
+    empty.set(p.palace, names);
+  }
+  if (empty.size)
     add(
       "周3",
       "Z-V12 09:08–09:54，Z-V11 02:23–02:47",
-      `遇到${empty.palace}宫冲填，先记有没有新消息，再核对事情是否发生、结果是否落实。三者可能在不同时间。`
+      `本盘中，${[...empty].map(([name, roles]) => roles.join("、") + "在" + name + "宫落空").join("，")}。查空宫的冲填时，先记有没有新消息，再核对事情是否发生、结果是否落实。三者可能在不同时间。`
     );
   return notes.slice(0, 3);
 }

@@ -6,6 +6,23 @@ function validDay(date) {
     Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === date
   );
 }
+function covers(row, start, end) {
+  const phases = row.phases;
+  if (!phases?.length) return false;
+  // 旧的完整节月只有一项综合值，起止沿用节月。部分月与多段不能这样补齐。
+  if (
+    !row.partial &&
+    phases.length === 1 &&
+    !("from" in phases[0]) &&
+    !("to" in phases[0])
+  )
+    return true;
+  return (
+    phases[0].from <= start &&
+    phases.at(-1).to >= end &&
+    phases.every((p, i) => p.from < p.to && (!i || phases[i - 1].to === p.from))
+  );
+}
 function matchingRows(rows, date) {
   const first = (date.length === 7 ? date + "-01" : date) + " 00:00:00";
   const next = new Date(first.slice(0, 10) + "T00:00:00Z");
@@ -18,8 +35,11 @@ function matchingRows(rows, date) {
     parts.at(-1)?.end >= after &&
     parts.every(
       (r, j) =>
-        r.phases?.length &&
-        r.phases[0].from <= (j ? r.start : first) &&
+        covers(
+          r,
+          j ? r.start : first,
+          j === parts.length - 1 ? after : r.end
+        ) &&
         (!j || parts[j - 1].end === r.start)
     );
   if (!complete) return [];
