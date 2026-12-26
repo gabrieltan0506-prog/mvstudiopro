@@ -157,7 +157,7 @@ export function restoreYinPan(seed: BirthSeed, pillars: readonly string[]) {
     )
       throw Error("用局节气与月柱不符");
   }
-  return panFromSeed(seed);
+  return { ...panFromSeed(seed), purpose: "birth" as const };
 }
 
 function panFromSeed(seed: Omit<BirthSeed, "sourcePillars">) {
@@ -213,7 +213,13 @@ export function questionChart(time: string, method: QimenMethod = "yinpan") {
   const { seed, term, flags } = questionTime(time, method);
   const pan = panFromSeed(seed);
   if (seed.leap && method === "yinpan") pan.flags.push("闰月按同名月份取数");
-  return { ...pan, time, flags: [...pan.flags, ...flags], term };
+  return {
+    ...pan,
+    purpose: "question" as const,
+    time,
+    flags: [...pan.flags, ...flags],
+    term,
+  };
 }
 
 export function manualChart(
@@ -223,7 +229,10 @@ export function manualChart(
 ) {
   if (arguments.length > 3) throw Error("自选局不能指定阴阳遁");
   const { seed, term, flags } = questionTime(time, method);
-  const pan = replayPan(panFromSeed(seed), ju);
+  const pan = replayPan(
+    { ...panFromSeed(seed), purpose: "question", time },
+    ju
+  );
   return Object.freeze({
     ...pan,
     pillars: Object.freeze(pan.pillars),
@@ -239,6 +248,7 @@ export function projectYinPeriod(
   annual: string,
   active: string | null
 ) {
+  if ("manual" in pan) throw Error("自选局不能代入生时岁运");
   if (!validPillar(annual)) throw Error("流年干支不完整");
   const self = pan.locate(pan.pillars[2][0]),
     platform = pan.locate(pan.pillars[3][0]);

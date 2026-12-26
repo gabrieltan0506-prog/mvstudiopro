@@ -68,9 +68,9 @@ it("只认同源的阴盘与单个当令干，拒绝异盘和缺证", () => {
     const other = getBirthQimenYears(example, query, method).pan;
     expect(jointWork(p, other, "戊午", "戊申", "戊", false)).toBe(false);
   }
-  expect(
-    jointWork(p, replayPan(pan, pan.ju), "戊午", "戊申", "戊", false)
-  ).toBe(false);
+  expect(() => replayPan(pan, pan.ju)).toThrow(/生时原盘/);
+  const altered = { ...pan, manual: true };
+  expect(jointWork(p, altered, "戊午", "戊申", "戊", false)).toBe(false);
   expect(
     jointWork([...p.slice(0, 3), "己卯"], pan, "戊午", "戊申", "戊", false)
   ).toBe(false);

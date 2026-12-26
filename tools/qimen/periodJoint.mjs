@@ -59,7 +59,7 @@ function checkAt(chart, pan, n) {
   if (marks.includes("空亡")) notes.push("口头承诺先等书面确认。");
   if (marks.includes("门迫"))
     notes.push(
-      "先查清受限条件。若考虑移星换斗，须在现场另起局，按原宫核物，转后重查四害。"
+      "先查清受限条件。生时原盘不变。若考虑现场布局，须在实际场所另起问事盘。"
     );
   return notes.join("");
 }

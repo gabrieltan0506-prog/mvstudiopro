@@ -1,3 +1,5 @@
+import { route } from "./read.mjs";
+import { projectYinPeriod } from "../../shared/bazi/yinBirth.ts";
 import A from "node:assert/strict";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
@@ -106,11 +108,25 @@ const natal = buildBaziChart({
 });
 const { pan } = getBirthQimenYears(natal, { year: 2048 });
 const onsite = manualChart("2026-10-01T09:39", 2);
-const replay = replayPan(pan, 2);
-A.deepEqual(onsite.pillars, replay.pillars);
+A.deepEqual(onsite.pillars, pan.pillars);
 const request = { onSite: true, places: [7, 6], withLife: true };
 const option = siteLayouts(onsite, request).options[0];
 A.equal(option.delta, 3);
-A.equal(siteLayouts(replay, request), null);
+for (const method of ["yinpan", "zhirun", "chaibu"]) {
+  const birth = getBirthQimenYears(natal, { year: 2048 }, method).pan;
+  const stamped = { ...birth, time: onsite.time };
+  for (const v of [birth, stamped]) {
+    A.throws(() => replayPan(v, 2), /生时原盘/);
+    A.throws(() => route(v, 4, true), /生时原盘/);
+    A.equal(siteLayouts({ ...v, manual: true }, request), null);
+    if (method === "yinpan")
+      A.throws(
+        () => shiftReview(v, { onSite: true, favorable: true }),
+        /不能直接用生时盘/
+      );
+  }
+  A.equal(manualChart(onsite.time, 2, method).ju, 2);
+}
+A.throws(() => projectYinPeriod(onsite, "戊辰", "戊"), /自选局/);
 A.equal(siteLayouts(option.board, request), null);
 A.equal(siteLayouts({ ...onsite, time: " " }, request), null);

@@ -321,7 +321,7 @@ function punishmentSteps(n, stem, name) {
     <option value="">尚未核对</option><option value="absent">没有找到对应物</option>
     <option value="remove">确认有对应物，尚未拆</option>
     <option value="clear">已拆干净</option><option value="add">已拆过，仍拆不干净</option>
-    </select></label><p aria-live="polite"></p><small>${steps.move}</small>`;
+    </select></label><p aria-live="polite"></p><small>${life ? "如需现场布局，须到实际场所另起问事盘。" : steps.move}</small>`;
   // W09 ¶3036–3037、W27 ¶228 的电器取象随事而异。
   if (n === 4 && stem === "壬")
     steps.absent +=
@@ -845,7 +845,7 @@ function birth() {
     (solar ? "真太阳时" : "当地标准时") +
     " " +
     showTime +
-    " 起生时盘。" +
+    " 起生时盘。生时原盘固定，不转宫、不自选局。" +
     (basis.chinaDst?.applied ? "已校正夏令时。" : "") +
     "</p>" +
     (same
@@ -891,7 +891,7 @@ function birth() {
     "<article>" +
     intro +
     (method === "yinpan"
-      ? '<details class="practice"><summary>拆什么、用什么补、怎样移</summary>' +
+      ? '<details class="practice"><summary>拆补与另起现场局的条件</summary>' +
         yinPractice["zh-Hans"]
           .map(line => "<p>" + text(line) + "</p>")
           .join("") +
@@ -1097,6 +1097,8 @@ $("#electRun").onclick = () => {
 
 function paint() {
   if (life) $("#sportRole").value = "participant";
+  $("#manual").hidden = life;
+  if (life) $("#manual").open = false;
   resetManual(life ? null : time.value, method);
   resetShift(null);
   clearElection();

@@ -624,7 +624,9 @@ export function factsFor(
   if (page === "birth-grid") {
     if (
       d.years[0]?.birthReading?.grid?.method === "yinpan" &&
-      /拆|補|补|移|調理|调理|化解|增運|增运|擺放|摆放/.test(input.question)
+      /自选局|自選局|转宫|轉宮|拆|補|补|移|調理|调理|化解|增運|增运|擺放|摆放/.test(
+        input.question
+      )
     ) {
       add(
         "birth-practice",

@@ -166,6 +166,11 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
       JSON.stringify(ask(visible, undefined, "如何拆补移")).includes("原物保留")
     ).toBe(method === "yinpan");
     const shift = JSON.stringify(ask(visible, undefined, "移星换斗怎么取？"));
+    expect(
+      JSON.stringify(ask(visible, undefined, "生辰盘能自选局吗？")).includes(
+        "生时原盘固定，不转宫、不自选局"
+      )
+    ).toBe(method === "yinpan");
     for (const part of [
       "白色滴水观音",
       "不必丢弃",

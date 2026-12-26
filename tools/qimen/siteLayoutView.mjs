@@ -1,4 +1,4 @@
-import { siteLayouts } from "./shift.mjs";
+import { siteLayouts, noSiteChoice } from "./shift.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { stemPairs } from "./combinations.mjs";
@@ -73,7 +73,7 @@ export function showSiteLayout(root, c, steps) {
     }
     const { options } = siteLayouts(c, { onSite: true, places, withLife });
     if (!options.length) {
-      status.textContent = "所选位置没有符合条件的排法。";
+      status.textContent = "所选位置没有符合条件的排法。" + noSiteChoice;
       return;
     }
     status.textContent = "以下只对照位置，格局与物件须现场核实。";

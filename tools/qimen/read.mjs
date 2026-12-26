@@ -141,6 +141,7 @@ const gods = {
 const near = { 1: 2, 8: 3, 3: 9, 4: 7, 9: 6, 2: 4, 7: 1, 6: 8 };
 const far = { 1: 7, 8: 6, 3: 8, 4: 2, 9: 3, 2: 1, 7: 4, 6: 9 };
 export function route(c, n, present) {
+  if (c.purpose === "birth") throw Error("生时原盘固定，不转宫");
   if (typeof present !== "boolean" || !c.cells[n])
     throw Error("请核对在场情况与原宫");
   const empty = c.cells[n].void;

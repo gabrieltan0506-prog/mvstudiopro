@@ -299,6 +299,15 @@ const { pathToFileURL } = require("node:url");
       await page.click("#lifeMode");
       await page.click("#natalExample");
       A.ok(await page.$('.year-guidance [data-source="马5"]'));
+      for (const method of ["yinpan", "zhirun", "chaibu"]) {
+        await page.click("#" + method);
+        A.match(await text("main"), /生时原盘固定，不转宫、不自选局/);
+        A.equal(
+          await page.$("#manual:not([hidden]),#shift:not([hidden])"),
+          null
+        );
+        A.equal(await text("#manualResult"), "");
+      }
       await page.click("#chaibu");
       A.equal(await page.$("main [data-source]"), null);
       console.log(

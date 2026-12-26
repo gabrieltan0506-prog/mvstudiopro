@@ -7,6 +7,9 @@ import { boardEvidence, room } from "./election.mjs";
 // 只在现场问事盘上试转。顺逆两条路径到达同一位置时只列一次。
 // W03 ¶174、251–254、280–283，W05 ¶368–369。转后事生人及同宫例外按本次实务口径。
 // 只取实务指定的十个门方。即使事生人或同宫，其余方位也不纳入。
+// W02 ¶297、W39 ¶2517–2518。九天不限制普通择吉。
+export const noSiteChoice =
+  "不强行转宫。可另核拆法或补法，也可九天后回到现场，按当时的时间重新起局。";
 const steps = [1, -1, 2, -2, 3, -3, 4];
 function project(c, source, delta, focus) {
   const to = n => ring[(ring.indexOf(n) + delta + 8) % 8];
@@ -72,7 +75,7 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
   if (c?.method !== "yinpan") throw Error("移星换斗仅用于道家阴盘。");
   if (onSite !== true) throw Error("请先在实际使用的场所起问事盘。");
   // 现场问事盘和自选局都带起问时刻，生时盘不能靠勾选现场替代。
-  if (typeof c.time !== "string" || !c.time.trim())
+  if (c.purpose !== "question" || typeof c.time !== "string" || !c.time.trim())
     throw Error("请按现场起问时刻排局，不能直接用生时盘试转。");
   if (!["hour", "day"].includes(focus)) throw Error("请明确原用神宫。");
   // 现场原局和自选局均核本人及事情宫，不受普通择吉的单方规则与日期限制影响。
@@ -125,7 +128,12 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
 
 // 日时同在休门的自选局，可按现场可放物的位置核对。只看空间，不改化解和择吉判定。
 export function siteLayouts(c, { onSite, places = [], withLife = false } = {}) {
-  if (onSite !== true || c?.method !== "yinpan" || c.manual !== true)
+  if (
+    onSite !== true ||
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual !== true
+  )
     return null;
   // 生时复盘和已转出的布局图都不是现场起问的自选局。
   if (typeof c.time !== "string" || !c.time.trim()) return null;

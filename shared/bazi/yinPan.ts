@@ -113,11 +113,21 @@ function rotate(
 }
 
 // 复盘沿用原法的四柱与遁，不继承原局的定局依据或中五寄宫提示。
-export function replayPan(original: YinPan, ju: number) {
+export function replayPan(
+  original: YinPan & { purpose?: "question" | "birth"; time?: string },
+  ju: number
+) {
+  if (
+    original.purpose !== "question" ||
+    !original.time?.trim() ||
+    "manual" in original
+  )
+    throw Error("生时原盘固定，只有问事原盘可自选局");
   if (!Number.isInteger(ju) || ju < 1 || ju > 9)
     throw Error("自选局数必须是 1 至 9 的整数");
   return {
     method: original.method,
+    purpose: "question" as const,
     manual: true as const,
     timing: undefined,
     four: [],

@@ -90,7 +90,7 @@ const { pathToFileURL } = require("node:url");
       await p.select("#shiftFocus", "day");
       await run();
       A.deepEqual(await picks(), []);
-      A.match(await txt("#shiftResult"), /没有可取/);
+      A.match(await txt("#shiftResult"), /没有可取.*九天后.*重新起局/);
       A.equal(await p.$(".shift-place"), null);
       for (const [when, focus, directions] of [
         ["2029-07-08T06", "day", "正西"],
@@ -236,7 +236,7 @@ const { pathToFileURL } = require("node:url");
       await set("2026-01-03T04:00");
       await p.select("#shiftFocus", "day");
       await run();
-      A.match(await txt("#shiftResult"), /没有可取/);
+      A.match(await txt("#shiftResult"), /没有可取.*九天后.*重新起局/);
       await p.click("#shiftSite");
       await cleared();
       await set("2026-02-14T10:00");

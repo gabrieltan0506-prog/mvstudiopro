@@ -1,3 +1,4 @@
+import { noSiteChoice } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
 import { replayBoard } from "./manualView.mjs";
 import { siteNotes } from "./siteNotes.mjs";
@@ -247,7 +248,8 @@ export function bindShift($, escape) {
     const { original, choices, reason } = review;
     if (reason || !choices.length) {
       out.textContent =
-        reason || "各个方向复核后，没有可取的转法。保留原盘，不另作布置。";
+        reason ||
+        "各个方向复核后，没有可取的转法。保留原盘，不另作布置。" + noSiteChoice;
       return;
     }
     const list = document.createElement("div"),
