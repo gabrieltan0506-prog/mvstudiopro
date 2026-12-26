@@ -1,3 +1,4 @@
+import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
 import { birthTimingView } from "./birthTiming.mjs";
@@ -707,6 +708,7 @@ function birth() {
     rows +
     "<small>分段按北京时间，终点为下一段开始时刻。年月以交节为界。</small></article>" +
     panel(r);
+  bindPeriodBoards(main, pan, years);
   bindCashReview(main, b, pan, years, focusCell);
   return r;
 }

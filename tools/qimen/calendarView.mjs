@@ -1,5 +1,7 @@
 import { compass } from "../../shared/qimenFace.ts";
-import { caseBoard } from "./reviewBoard.mjs";
+import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
+import { checkStudyYear } from "./studyYear.mjs";
+import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
 import { yinpanDaySpan } from "./timing.mjs";
@@ -228,32 +230,78 @@ export function bindCalendarReview(r, root, text, show) {
       "<p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
       spans.map(interval).join("") +
       variant +
-      '<div class="when-pick"><label>核对已知记录（北京时间）<input id="studyTime" type="datetime-local" step="1" min="1901-01-01T00:00" max="2099-12-31T23:59:59"></label></div><div id="studyResult" aria-live="polite"></div>' +
-      "<small>可核对转学、学习节奏和考试记录，不由年支推断录取日期或分数。W09 ¶1523、5297–5300、5367、5382。</small>";
-    const time = box.querySelector("#studyTime"),
+      '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知日期和时间</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
+      '<label>北京时间<input id="studyTime" type="datetime-local" step="1" min="1901-01-01T00:00" max="2099-12-31T23:59:59"></label>' +
+      '<label hidden>立春年（1901–2099）<input id="studyYear" inputmode="numeric" placeholder="例如 2008"></label>' +
+      '<label hidden>干支年<select id="studyPillar"><option value="">请选择</option></select></label></div>' +
+      '<div id="studyResult" aria-live="polite"></div>' +
+      "<small>可核对转学、学习节奏和考试记录，不由年支推断录取日期或分数。W09 ¶1523、5240、5297–5300、5367、5382。</small>";
+    const mode = box.querySelector("#studyModePick"),
       result = box.querySelector("#studyResult");
-    box.oninput = () => {
+    const fields = {
+      time: box.querySelector("#studyTime"),
+      year: box.querySelector("#studyYear"),
+      pillar: box.querySelector("#studyPillar"),
+    };
+    for (let i = 0; i < 60; i++) {
+      const { stem, branch } = ganzhiFromIndex(i);
+      fields.pillar.add(new Option(stem + branch, stem + branch));
+    }
+    box.oninput = event => {
       clear(result);
       box
         .querySelector(".study-span[data-selected]")
         ?.removeAttribute("data-selected");
-      if (!time.value) return;
+      const field = fields[mode.value];
+      if (event.target === mode) {
+        for (const el of Object.values(fields)) {
+          el.value = "";
+          el.parentElement.hidden = el !== field;
+        }
+        return;
+      }
+      const value = field.value.trim();
+      if (!value || event.target !== field) return;
       try {
-        const { pillar, n } = checkStudyTime(c, time.value);
-        const at = Date.parse(time.value + "+08:00");
-        const index = spans.findIndex(
-          v => at >= v.start && (v.end === null || at < v.end)
-        );
+        let match,
+          index = -1,
+          caption = "";
+        if (field === fields.time) {
+          match = checkStudyTime(c, value);
+          const at = Date.parse(value + "+08:00");
+          index = spans.findIndex(
+            v => at >= v.start && (v.end === null || at < v.end)
+          );
+        } else if (field === fields.year) {
+          if (!/^\d{4}$/.test(value)) throw Error("请填写四位立春年份");
+          match = checkStudyYear(c, { lichunYear: Number(value) });
+          index = spans.findIndex(v => v.rows.some(r => r.year === match.year));
+          caption =
+            stamp(match.start) +
+            (match.end === null
+              ? " 起，终点超出历法范围"
+              : " 至 " + stamp(match.end)) +
+            "。";
+        } else {
+          match = checkStudyYear(c, { pillar: value });
+          caption = "同一干支每六十年重复一次，仅核对年支落宫，不指定年份。";
+        }
         if (index >= 0)
           box.querySelectorAll(".study-span")[index].dataset.selected = "true";
+        else if (field !== fields.pillar)
+          caption += "记录在上表时段之外，仅核对年支落宫。";
+        const { pillar, n } = match;
         result.innerHTML =
           row(
             n,
             pillar + "年 · " + (n === child.n ? "与孩子同宫" : "与孩子分宫")
-          ) +
-          (index < 0
-            ? "<small>记录在上表时段之外，仅核对年支落宫。</small>"
-            : "");
+          ) + (caption ? "<small>" + text(caption) + "</small>" : "");
+        result.append(
+          reviewBoard(c, "学业原局 · " + pillar + "年", [
+            [child.n, "孩子"],
+            [n, "年支" + pillar[1]],
+          ])
+        );
       } catch (e) {
         result.textContent = e.message;
       }
@@ -314,7 +362,13 @@ export function bindCalendarReview(r, root, text, show) {
               dayLabel(m.date, clock.value) +
               "</small>"
           );
-        result.append(cycle);
+        result.append(
+          reviewBoard(c, "会议 · 当前问事盘", [
+            [v.target, "实方"],
+            [v.n, "日支" + v.pillar[1]],
+          ]),
+          cycle
+        );
       } catch (e) {
         result.textContent = e.message;
       }
@@ -337,6 +391,9 @@ export function bindCalendarReview(r, root, text, show) {
         result.innerHTML =
           "<p>距离不明或相等，暂不分主客。近场一方取日干，远场一方取月干。</p>" +
           audience;
+        result.append(
+          reviewBoard(c, "竞赛 · 当前问事盘", [[crowd.n, crowd.label]])
+        );
         return;
       }
       const shared = [a, b].filter(x => x.n === crowd.n);
@@ -355,6 +412,13 @@ export function bindCalendarReview(r, root, text, show) {
         "。" +
         note +
         "</p>";
+      result.append(
+        reviewBoard(c, "竞赛 · 当前问事盘", [
+          [a.n, labels[0]],
+          [b.n, labels[1]],
+          [crowd.n, crowd.label],
+        ])
+      );
     };
     if (select)
       select.oninput = () => {

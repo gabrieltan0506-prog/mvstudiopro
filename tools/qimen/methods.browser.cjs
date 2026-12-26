@@ -706,6 +706,26 @@ const { launch } = require("puppeteer"),
         (await p.$$(".segment")).length,
         (await p.$$(".work-check")).length
       );
+      for (const [area, expected] of [
+        ["year-guidance", ["本人", "事情", "运", "年干", "年支"]],
+        ["work-check", ["本人", "岗位", "年支"]],
+        ["cash-check", ["资金戊", "生门", "年支"]],
+        ["relationship-check", ["本人", "合干", "年支"]],
+      ]) {
+        const groups = await p.$$eval(
+          ".segment ." + area + " .review-board",
+          els =>
+            els.map(e => [
+              e.querySelectorAll("[data-slot]").length,
+              e.querySelector(".review-key").textContent,
+            ])
+        );
+        A.equal(groups.length, (await p.$$(".segment")).length);
+        for (const [count, key] of groups) {
+          A.equal(count, 9);
+          for (const label of expected) A.ok(key.includes(label), key);
+        }
+      }
       await p.click(".cash-check summary");
       await p.click(".relationship-check summary");
       A.match(await t(".cash-check"), /食伤生财.*天盘戊.*生门.*交付.*入账/s);
