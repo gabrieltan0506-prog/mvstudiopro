@@ -18,7 +18,7 @@ const result = await build({
 // 内部执法咨询案例不进入通用离线包。检查实际模块依赖，不能靠隐藏按钮隔离。
 if (
   Object.keys(result.metafile.inputs).some(file =>
-    /(?:^|[\\/])specialDoor\.mjs$/.test(file)
+    /(?:^|[\\/])special[-_]?door(?:[.\\/?#]|$)/i.test(file)
   )
 )
   throw Error("普通研习页不可包含内部专项取门模块");
@@ -31,6 +31,9 @@ if (/<\/script/i.test(source)) throw Error("非法脚本结束标记");
 const html = (await open("shell.html"))
   .replace("LICENSE_HERE", () => license)
   .replace("APP_HERE", () => source);
+// 模板不经过打包器，旧入口也可能直接出现在内联脚本中。写文件前检查合成结果。
+if (/shiftPurpose|data-special-door/i.test(html))
+  throw Error("普通研习页不可包含内部专项取门入口");
 await mkdir(dirname(dest), { recursive: true });
 await writeFile(dest, html);
 console.log(

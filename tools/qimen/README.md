@@ -4,6 +4,7 @@
 
 ```sh
 node tools/qimen/build.mjs
+node tools/qimen/publicBuild.test.mjs
 node tools/qimen/browser.cjs
 node tools/qimen/methods.browser.cjs
 node tools/qimen/shift.browser.cjs
