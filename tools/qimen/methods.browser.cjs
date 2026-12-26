@@ -65,6 +65,19 @@ const { launch } = require("puppeteer"),
         ),
         []
       );
+    async function timingBoard(n, palace, label) {
+      const fig = "#timingResult figure";
+      A.equal((await p.$$(fig)).length, 1);
+      A.equal((await p.$$(fig + " [data-slot]")).length, 9);
+      A.equal((await p.$$(fig + " [data-slot][data-tone]")).length, 2);
+      A.match(await t(fig + ' [data-slot="' + n + '"] .qf-note'), /填实/);
+      A.match(await t(fig + ' [data-slot="' + (10 - n) + '"] .qf-note'), label);
+      A.equal(
+        await p.$eval('.grid [aria-current="true"]', el => el.dataset.palace),
+        String(n)
+      );
+      A.ok((await t("#palaceInfo h3")).startsWith(palace));
+    }
     async function checkElection() {
       const visible = () => p.$eval("#election", el => !!el.offsetWidth);
       const value = sel => p.$eval(sel, el => el.value);
@@ -538,6 +551,7 @@ const { launch } = require("puppeteer"),
       await set("#time", "2007-01-08T11:52");
       A.equal(await p.$("#timingUnit, #timingRole"), null);
       A.match(await t("#timing"), /求职只查当事人原宫的节月/);
+      await timingBoard(2, "坤二", /对宫冲动 丑、寅/);
       A.match(
         await t("#timingResult"),
         /取坤二宫.*面测确定求职者.*未、申.*丑、寅.*辛丑 · 当期.*2007-03-06 07:17:59.506/s
@@ -572,6 +586,7 @@ const { launch } = require("puppeteer"),
         /岗位与平台.*坤二宫.*本宫填实 · 未、申.*对宫冲实 · 丑、寅.*冲实坤二宫/s
       );
       A.equal(await p.$$eval(".when-period", nodes => nodes.length), 4);
+      await timingBoard(2, "坤二", /对宫冲实 丑、寅/);
       A.match(await t("#timingResult"), /2006-07-/);
       await p.select("#timingDirection", "past");
       A.match(await t("#timingResult"), /2005-07-/);
@@ -581,9 +596,11 @@ const { launch } = require("puppeteer"),
       A.match(await t("#timingResult"), /22:55/);
       await p.select("#timingUnit", "hour");
       A.match(await t("#timingResult"), /当期为.戌时/);
+      await timingBoard(2, "坤二", /对宫冲实 丑、寅/);
       A.match(await t("#timingResult"), /00:55/);
       await p.select("#timingRole", "0");
       A.doesNotMatch(await t("#timingResult"), /岗位与平台/);
+      await timingBoard(6, "乾六", /对宫冲动 辰、巳/);
       await fit();
       await set("#time", "2006-03-17T20:46");
       A.equal(await p.$eval("#timingDirection", n => n.value), "future");
@@ -607,6 +624,7 @@ const { launch } = require("puppeteer"),
       A.equal(await t("#timingRole option:checked"), "伴侣 · 巽四宫");
       A.equal(await t(".love-years"), joined);
       A.match(await t("#timingResult"), /对宫冲动 · 戌、亥/);
+      await timingBoard(4, "巽四", /对宫冲动 戌、亥/);
       A.ok(await p.$eval("#timingRole", n => n.scrollWidth <= n.clientWidth));
       A.match(
         await t("#timingResult"),

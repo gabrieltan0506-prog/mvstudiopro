@@ -1,3 +1,4 @@
+import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
@@ -358,7 +359,7 @@ function panel(r) {
     '</p></div><div id="palaceInfo" aria-live="polite"></div></aside>'
   );
 }
-function timingPanel(points) {
+function timingPanel(points, c) {
   // 窄屏选项只列对象和原宫。合干、换干等完整取用依据保留在结果首行。
   const job = points[0].topic === "job",
     money = points[0].topic === "money";
@@ -390,6 +391,14 @@ function timingPanel(points) {
       ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => `<div class="when-period"><strong>${text(z.month)}月 · ${text(z.day)}日${z.current ? " · 当期" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("")}</div>` : ""}
       ${result.warning ? messages([result.warning]) : ""}
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
+      // 标的是问事原宫。候选年月、日时与转宫均不替换此盘。
+      output.prepend(
+        reviewBoard(c, p.role.split("（")[0] + " · 问事原盘", [
+          [p.n, "填实 " + p.fill, 5],
+          [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
+        ])
+      );
+      if (live?.c === c) focusCell(p.n);
     } catch (e) {
       output.textContent = e.message;
     }
@@ -541,7 +550,7 @@ function ask() {
   bindLoanReview(main, r, n => {
     if (live === r) focusCell(n);
   });
-  if (r.data.timing) timingPanel(r.data.timing);
+  if (r.data.timing) timingPanel(r.data.timing, c);
   bindCalendarReview(r, main, text, n => {
     if (live !== r) return;
     focusCell(n);
@@ -898,7 +907,7 @@ function paint() {
     live = life ? birth() : ask();
     for (const el of main.querySelectorAll("[data-palace]"))
       el.onclick = () => focusCell(+el.dataset.palace);
-    focusCell(live.positions[0].n);
+    focusCell(live.data?.timing?.[0]?.n ?? live.positions[0].n);
     if (!life) auxiliary();
     if (electionAllowed()) resetShift(live.c);
   } catch (e) {
