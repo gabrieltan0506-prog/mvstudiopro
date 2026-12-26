@@ -178,16 +178,62 @@ const { pathToFileURL } = require("node:url");
       await set("#meetingDate", "");
       A.equal(await text("#meetingResult"), "");
       await p.click("#sport");
-      await p.select("#relation", "solo");
       await set("#time", "2005-10-02T19:17");
+      A.equal(await p.$("#contestNear"), null);
+      A.match(await text("article .lead"), /震三宫木克坤二宫土/);
+      A.doesNotMatch(await text("article .lead"), /离九|坎一/);
+      A.match(await text("#contestRound"), /震三宫木克坤二宫土/);
+      await p.select("#relation", "solo");
+      A.equal((await p.$$("#contestRound button")).length, 1);
+      A.match(await text("#contestRound"), /暂不分主客/);
+      await p.select("#contestNear", "first");
       A.match(
-        await text("#calendarReview"),
-        /近场一方 · 日己.*远场一方 · 月乙.*观众 · 时甲/s
+        await text("#contestRound"),
+        /第一方（近场一方） · 日己.*第二方（远场一方） · 月乙.*观众 · 时甲.*赛场与日干同宫/s
       );
+      await p.click("#contestRound button");
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "3");
+      await p.select("#contestNear", "equal");
+      A.equal(await p.$(".grid .current"), null);
+      A.equal((await p.$$("#contestRound button")).length, 1);
+      await p.select("#contestNear", "second");
+      A.match(
+        await text("#contestRound"),
+        /第二方（近场一方） · 日己.*第一方（远场一方） · 月乙/s
+      );
+      await p.click("#contestRound button:nth-child(2)");
+      const current = () => p.$eval(".grid .current", n => n.dataset.palace);
+      A.equal(await current(), "2");
       await p.click("#sportCase summary");
+      const active = () =>
+        p.$$eval("#sportCase [data-playing]", els =>
+          els.map(n => n.dataset.n).sort()
+        );
       A.equal((await p.$$("#sportCase [data-slot]")).length, 9);
       A.match(await text('#sportCase [data-n="3"]'), /主队 · 观众/);
+      A.doesNotMatch(await text('#sportCase [data-n="1"]'), /客转入/);
+      A.deepEqual(await active(), ["2", "3"]);
+      A.match(await text("#sportCase .case-legend"), /客队 · 西南/);
+      await p.click('[data-stage="late"]');
+      A.deepEqual(await active(), ["1", "3"]);
+      A.match(
+        await text("#sportCase .case-legend"),
+        /主队与观众 · 正东.*客队转入 · 正北/
+      );
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#sportCase")
+        ).screenshot({ path: process.argv[3] + "/late-" + width + ".png" });
+      A.equal(await current(), "2");
       A.match(await text('#sportCase [data-n="1"]'), /客转入/);
+      A.match(
+        await text("#sportCase [data-play]:not([hidden])"),
+        /坎一宫水生震三宫木/
+      );
+      await p.click('[data-stage="open"]');
+      A.deepEqual(await active(), ["2", "3"]);
+      A.equal(await current(), "2");
       await fit();
       if (process.argv[3])
         await p
@@ -195,6 +241,9 @@ const { pathToFileURL } = require("node:url");
           .then(n =>
             n.screenshot({ path: process.argv[3] + "/sport-" + width + ".png" })
           );
+      await set("#time", "2005-10-02T19:18");
+      A.equal(await p.$eval("#contestNear", n => n.value), "unknown");
+      A.equal(await p.$("#sportCase[open]"), null);
       await p.click("#chaibu");
       A.equal(await p.$("#calendarReview"), null);
       await p.click("#yinpan");

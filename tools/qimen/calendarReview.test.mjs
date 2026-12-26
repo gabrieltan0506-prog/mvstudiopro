@@ -8,6 +8,8 @@ import {
   studyYears,
   studySpans,
   contestRoles,
+  contestLabels,
+  contestPair,
 } from "./calendarReview.mjs";
 import { manualChart } from "./chart.mjs";
 const mother = {
@@ -220,6 +222,38 @@ A.deepEqual(
 A.equal(route(sport.c, b.n, false).dest, 1);
 A.equal(route(sport.c, a.n, false).dest, 8);
 A.equal(sport.data.timing, undefined);
+A.equal(contestLabels(sport.data.contest), null);
+A.equal(contestLabels(sport.data.contest, "equal"), null);
+A.throws(() => contestLabels(sport.data.contest, "home"));
+A.equal(sport.data.contest.comparison, "震三宫木克坤二宫土");
+A.equal(contestPair(sport.c, 3, 1), "坎一宫水生震三宫木");
+const face = consult(time, "sport", { present: true });
+A.deepEqual(contestLabels(face.data.contest), ["来问一方", "对手"]);
+A.deepEqual(
+  face.positions.map(x => [x.n, x.dest]),
+  [
+    [3, 9],
+    [2, 1],
+  ]
+);
+A.match(face.detail, /震三宫木克坤二宫土/);
+A.doesNotMatch(face.detail, /离九|坎一|对方带来压力/);
+const states = new Set();
+for (let i = 0; i < 180; i++) {
+  const d =
+    new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10) + "T13:45";
+  const { c, detail, data } = consult(d, "sport", { present: true });
+  const now = data.contest;
+  states.add(now.interaction);
+  A.ok(detail.includes(now.comparison));
+  A.equal(
+    now.comparison,
+    contestPair(c, now.b.n, now.a.n).replace(/^(.+?)与(.+?)比和$/, "$2与$1比和")
+  );
+  if (now.a.n === now.b.n) A.match(detail, /不能据此断平局/);
+  A.equal(data.timing, undefined);
+}
+A.equal(states.size, 6);
 A.equal(
   consult(time, "sport", { present: true }).data.contest.a.label,
   "来问一方"

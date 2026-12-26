@@ -162,6 +162,11 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 }
 #calendarReview .review-row{display:flex;align-items:center;justify-content:space-between;gap:2px 10px;flex-wrap:wrap;width:100%;padding:10px 0;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font:inherit;cursor:pointer}
 #calendarReview .review-row:hover,#calendarReview .review-row:focus-visible{background:#f6f0df}
+#sportCase [data-playing]{background:#fff5d9;box-shadow:inset 0 0 0 1px #bc9143}#sportCase [data-playing][data-n="3"]{background:#e6f5f5;box-shadow:inset 0 0 0 1px #447b80}
+.case-legend{display:flex;gap:6px 14px;flex-wrap:wrap;margin:0 0 14px;align-items:center;font-size:15px}
+.case-legend span:before{content:"";display:inline-block;vertical-align:middle;width:9px;height:9px;margin-right:5px;background:#447b80}
+.case-legend [data-guest]:before{background:#bc9143}
+#sportCase [data-stage][aria-pressed=true]{color:#fff;background:#20594e}
 #calendarReview .study-span{margin:10px 0;padding:10px 12px;border-left:3px solid #bca87a;background:#faf8f1}
 #calendarReview .study-span[data-selected]{border-color:#1c645c;background:#e7f4ef}
 #calendarReview .study-span>b{font-size:14px;color:#30534c}

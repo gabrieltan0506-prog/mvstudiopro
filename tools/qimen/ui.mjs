@@ -485,7 +485,11 @@ function ask() {
     text(detail) +
     '</p><p class="act"><b>下一步</b>' +
     text(action) +
-    "</p></section><section><h3>判断与象意</h3><p>" +
+    "</p></section><section>" +
+    (key === "sport" && !delegate && present
+      ? "<h3>问事者与个人转宫</h3><p>以下看个人状态。预测师与参赛者分开取用，个人转宫不替代比赛双方的原宫。</p>"
+      : "<h3>判断与象意</h3>") +
+    "<p>" +
     text(roles.explanation) +
     "</p>" +
     messages(warnings) +

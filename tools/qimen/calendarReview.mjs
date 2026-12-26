@@ -84,6 +84,33 @@ export function meetingCycle(c, date, target, clock = "12:00") {
   return { first, last, matches };
 }
 
+// 比赛双方始终在同一层比较，不能拿个人转宫的落点替代日、月原宫。
+export function contestPair(c, first, second) {
+  const a = c.cells[first],
+    b = c.cells[second];
+  if (first === second) return "双方同在" + a.name + "宫，不能据此断平局";
+  const label = cell => cell.name + "宫" + cell.phase;
+  const verb = relation(first, second);
+  if (verb === "比和") return label(a) + "与" + label(b) + "比和";
+  const swap = verb === "生我" || verb === "克我";
+  return (
+    label(swap ? b : a) +
+    (verb.includes("生") ? "生" : "克") +
+    label(swap ? a : b)
+  );
+}
+
+export function contestLabels(contest, near = "unknown") {
+  const { a, b, solo } = contest;
+  if (!solo) return [a.label, b.label];
+  if (near === "unknown" || near === "equal") return null;
+  if (near !== "first" && near !== "second")
+    throw Error("请核对双方与赛场的距离");
+  const [host, away] =
+    near === "first" ? ["第一方", "第二方"] : ["第二方", "第一方"];
+  return [host + "（" + a.label + "）", away + "（" + b.label + "）"];
+}
+
 // W09 ¶5468。日月比双方，时干另作平台。同宫保留两个角色，不能据此判平局。
 export function contestRoles(c, solo) {
   if (c.method !== "yinpan" || c.manual) return;
@@ -94,5 +121,12 @@ export function contestRoles(c, solo) {
   const a = role(solo ? "近场一方" : "来问一方", 2),
     b = role(solo ? "远场一方" : "对手", 1),
     crowd = role("赛场与观众", 3);
-  return { a, b, crowd, interaction: relation(a.n, b.n) };
+  return {
+    a,
+    b,
+    crowd,
+    solo,
+    interaction: relation(a.n, b.n),
+    comparison: contestPair(c, a.n, b.n),
+  };
 }

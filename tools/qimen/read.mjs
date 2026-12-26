@@ -4,7 +4,7 @@ import {
   marketHint,
   productOf,
 } from "../../shared/bazi/yinBusiness.ts";
-import { studyYears, contestRoles } from "./calendarReview.mjs";
+import { studyYears, contestRoles, contestPair } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
 import { chart, relation, branchPalace } from "./chart.mjs";
@@ -866,11 +866,11 @@ export function consult(
         "为己方，月干" +
         month +
         "为另一方。" +
-        describe(opponent) +
-        "时干" +
+        "两方按原宫比较，" +
+        contestPair(c, me.n, opponent.n) +
+        "。时干" +
         hour +
         "看比赛环境。";
-      if (me.n === opponent.n) detail += "双方同宫，不能据此断平局。";
     } else if (data.contest) {
       detail =
         "双方均未到场时，离赛场近的一方取日干，较远的一方取月干。距离不明或相同时先不分主客。";

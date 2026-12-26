@@ -13,15 +13,18 @@ import {
   checkStudyTime,
   studySpans,
   contestRoles,
+  contestLabels,
+  contestPair,
 } from "./calendarReview.mjs";
 
 // W21 ¶1239–1261 是一场有明确盘头的比赛。原案保留日干原宫，
 // 客方逢空远转，只在独立案盘标记，不能改掉当前盘的通用伏吟走法。
 function sportCase(text) {
   const c = chart("2005-10-02T19:17");
-  const { a, b, crowd } = contestRoles(c, true);
+  const { a, b, crowd, comparison } = contestRoles(c, true);
   const transfer = route(c, b.n, false);
   if (
+    c.pillars.join("") !== "乙酉乙酉己未甲戌" ||
     a.n !== 3 ||
     crowd.n !== 3 ||
     b.n !== 2 ||
@@ -61,7 +64,20 @@ function sportCase(text) {
     cells.join("") +
     edgeLabels(c) +
     horseLabel(Object.values(c.cells)) +
-    "</div><p>开局看日干己与月干乙，主队震木克客队坤土。时干甲随值符，观众也在震。</p><p>后段只将客队由空宫坤转到坎。坎水生震木，子卯又相刑。书中记客队后来居上，没有给出转折分钟。</p><small>W21 ¶1239–1261。此例保留主队原宫，原述的刑与通用干刑标记有别。只复盘本场。</small></details>"
+    '</div><div class="case-legend"><span>主队与观众 · ' +
+    compass[a.n] +
+    '</span><span data-guest data-start="' +
+    compass[b.n] +
+    '" data-end="' +
+    compass[transfer.dest] +
+    '"></span></div><div class="when-pick" role="group" aria-label="复盘阶段"><button type="button" data-stage="open" aria-pressed="true">开局</button><button type="button" data-stage="late" aria-pressed="false">后段</button></div>' +
+    '<div aria-live="polite"><p data-play="open">开局按原宫，' +
+    text(comparison) +
+    "。日干己为主队，月干乙为客队。时干甲随值符，观众与主队同宫。</p>" +
+    '<p data-play="late" hidden>后段只将客队从空宫坤转至坎，主队仍取震。' +
+    text(contestPair(c, a.n, transfer.dest)) +
+    "。原文另论子卯相刑，记客队后来居上。</p></div>" +
+    "<small>19:17 是起局时间。W21 ¶1239–1261、W12 ¶840–863 同例，未给转折分钟。原述的刑与通用干刑标记有别，此处不套用个人伏吟转宫。</small>"
   );
 }
 export function bindCalendarReview(r, root, text, show) {
@@ -231,24 +247,79 @@ export function bindCalendarReview(r, root, text, show) {
       }
     };
   } else {
-    const { a, b, crowd, interaction } = data.contest;
-    const note = {
-      我克: "前者克后者",
-      克我: "后者克前者",
-      我生: "前者生后者",
-      生我: "后者生前者",
-      同宫: "双方同宫",
-      比和: "两宫比和",
-    }[interaction];
+    const { a, b, crowd, comparison, solo } = data.contest;
     box.innerHTML =
       "<h3>竞赛 · 原宫对照</h3>" +
-      [a, b, crowd]
-        .map((v, i) => row(v.n, v.label + " · " + "日月时"[i] + v.stem))
-        .join("") +
-      "<p>先对照前两行，" +
-      note +
-      "。赛场和观众另看，不据此判胜负或转折时间。</p><small>W09 ¶5468。点一行查看本次问事盘。</small>" +
+      (solo
+        ? '<div class="when-pick"><label>哪一方离赛场较近？<select id="contestNear"><option value="unknown">场地或距离未核实</option><option value="first">第一方较近</option><option value="second">第二方较近</option><option value="equal">双方等距</option></select></label></div>'
+        : "") +
+      '<div id="contestRound" aria-live="polite"></div><small>W09 ¶5468。点一行回看问事原盘。不能据此判定胜负或转折时间。</small>' +
       sportCase(text);
+    const result = box.querySelector("#contestRound");
+    const select = box.querySelector("#contestNear");
+    const update = () => {
+      const labels = contestLabels(data.contest, select?.value);
+      const audience = row(crowd.n, crowd.label + " · 时" + crowd.stem);
+      if (!labels) {
+        result.innerHTML =
+          "<p>距离不明或相等，暂不分主客。近场一方取日干，远场一方取月干。</p>" +
+          audience;
+        return;
+      }
+      const shared = [a, b].filter(x => x.n === crowd.n);
+      const note =
+        shared.length === 2
+          ? "赛场与双方同宫，仍保留三个角色。"
+          : shared.length
+            ? "赛场与" + (shared[0] === a ? "日" : "月") + "干同宫。"
+            : "赛场另看。";
+      result.innerHTML =
+        row(a.n, labels[0] + " · 日" + a.stem) +
+        row(b.n, labels[1] + " · 月" + b.stem) +
+        audience +
+        "<p>" +
+        text(comparison) +
+        "。" +
+        note +
+        "</p>";
+    };
+    if (select)
+      select.oninput = () => {
+        clear(result);
+        update();
+      };
+    update();
+    const replay = box.querySelector("#sportCase");
+    if (replay) {
+      const stage = late => {
+        const guest = replay.querySelector("[data-guest]");
+        guest.textContent = late
+          ? "客队转入 · " + guest.dataset.end
+          : "客队 · " + guest.dataset.start;
+        for (const btn of replay.querySelectorAll("[data-stage]"))
+          btn.setAttribute(
+            "aria-pressed",
+            String((btn.dataset.stage === "late") === late)
+          );
+        for (const note of replay.querySelectorAll("[data-play]"))
+          note.hidden = (note.dataset.play === "late") !== late;
+        for (const cell of replay.querySelectorAll("[data-n]")) {
+          const n = Number(cell.dataset.n);
+          cell.toggleAttribute("data-playing", n === 3 || n === (late ? 1 : 2));
+          if (n === 1)
+            cell.querySelector(".qf-note").textContent = late ? "客转入" : "";
+          if (n === 2)
+            cell.querySelector(".qf-note").textContent = late
+              ? "客原宫"
+              : "客队";
+        }
+      };
+      replay.onclick = e => {
+        const button = e.target.closest("[data-stage]");
+        if (button) stage(button.dataset.stage === "late");
+      };
+      stage(false);
+    }
   }
   box.onclick = e => {
     const item = e.target.closest("[data-review]");
