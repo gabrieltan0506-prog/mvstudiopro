@@ -1,0 +1,220 @@
+import { detectRelationsWithExternal } from "../../shared/bazi/relations.ts";
+import {
+  structureOptionsOf,
+  relationOptionsOf,
+} from "../../shared/bazi/pending.ts";
+import { monthSpanOf } from "../../shared/bazi/timing.ts";
+import { HIDDEN_STEMS, tenGod } from "../../shared/bazi/constants.ts";
+import { formatLocal } from "../../shared/bazi/solarTerms.ts";
+import { workTiming, workText, checkWorkMonth } from "./workTiming.mjs";
+
+// 盲派第38课 20:00–23:18、第44课 26:14–27:38。取法总则 11、12、20、32、51。
+// 这里只核明干、原支的直接关系。合、冲另有克时只记一次，不按关系数量评分。
+const labels = { year: "年", month: "月", day: "日", hour: "时" };
+const verbs = {
+  stemCombine: "合",
+  stemClash: "冲",
+  stemControl: "克",
+  sixCombine: "合",
+  sixClash: "冲",
+  harm: "穿",
+  destruction: "破",
+  punishment: "刑",
+};
+const bj = ms => formatLocal(ms, 480);
+function direct(chart, natal, position, pillar, parts) {
+  const [stem, branch] = pillar;
+  const opts = relationOptionsOf(structureOptionsOf(chart));
+  const rel = detectRelationsWithExternal(natal, [{ position, stem, branch }], {
+    ...opts,
+    luckAnnualInteraction: false,
+    luckParts: parts,
+  });
+  const hits = new Map();
+  for (const [kind, rows] of [
+    ["stem", rel.stems],
+    ["branch", rel.branches],
+  ]) {
+    for (const row of rows) {
+      const verb = verbs[row.type];
+      if (
+        !verb ||
+        row.members.length !== 2 ||
+        row.effective === false ||
+        (row.conditionStatus && row.conditionStatus !== "holds")
+      )
+        continue;
+      const from = row.members.find(m => m.position === position);
+      const target = row.members.find(m => Object.hasOwn(labels, m.position));
+      if (!from || !target || (parts && !parts.includes(kind))) continue;
+      if (row.type === "stemControl" && row.controller !== position) continue;
+      if (row.from && row.from !== position) continue;
+      const key = target.position + "-" + kind;
+      if (row.type === "stemControl" && hits.has(key)) continue;
+      const title =
+        labels[target.position] + (kind === "stem" ? "干" : "支") + target.char;
+      const star =
+        kind === "stem" && target.position === "day"
+          ? "日主"
+          : tenGod(
+              chart.dayMaster.stem,
+              kind === "stem" ? target.char : HIDDEN_STEMS[target.char][0]
+            );
+      hits.set(key, {
+        key,
+        title,
+        star,
+        verb,
+        by: from.char,
+        kind,
+        position: target.position,
+        char: target.char,
+        type: row.type,
+      });
+    }
+  }
+  return hits;
+}
+
+// 本工具的收窄条件：命局同一位置、同一字、同一关系才细看节月。
+// 两层分别计算，禁止运年互冲成事。节月只复核原局，不能反推事件。
+export function birthTiming(chart, year, segment, pan) {
+  const natal = chart.pillarNames.map(position => ({
+    position,
+    stem: chart.pillars[position].stem,
+    branch: chart.pillars[position].branch,
+  }));
+  const parts =
+    segment.monthAsLuck || segment.half === "whole"
+      ? ["stem", "branch"]
+      : [segment.half];
+  const pillar = segment.monthAsLuck
+    ? chart.pillars.month.ganzhi
+    : segment.luck?.ganzhi;
+  const annual = direct(chart, natal, "annual", year.annual);
+  const luck = pillar ? direct(chart, natal, "luck", pillar, parts) : new Map();
+  if (segment.monthAsLuck) {
+    luck.delete("month-stem");
+    luck.delete("month-branch");
+  }
+  const overlap = [];
+  for (const [key, a] of annual) {
+    const l = luck.get(key);
+    if (l && l.type === a.type && a.verb === l.verb)
+      overlap.push({ luck: l, annual: a, months: [] });
+  }
+  if (
+    overlap.length &&
+    !segment.monthAsLuck &&
+    !segment.approximate &&
+    segment.from &&
+    segment.to
+  ) {
+    for (const no of segment.monthNos) {
+      const m = monthSpanOf(year.year, no);
+      const start = [bj(m.start), segment.from].sort().at(-1),
+        end = [bj(m.end), segment.to].sort()[0];
+      if (start >= end) continue;
+      const monthly = direct(chart, natal, "monthFlow", m.stem + m.branch);
+      for (const row of overlap) {
+        const hit = monthly.get(row.annual.key);
+        if (hit?.type === row.annual.type)
+          row.months.push({
+            no,
+            pillar: m.stem + m.branch,
+            term: m.startJie,
+            start,
+            end,
+            by: hit.by,
+          });
+      }
+    }
+  }
+  const l = [...luck.values()],
+    a = [...annual.values()];
+  const work = workTiming(chart, pan, segment, l, a);
+  if (work?.comparable && work.board.state !== "shared") {
+    for (const row of overlap) {
+      if (work.paired.some(h => h.key === row.annual.key)) {
+        for (const m of row.months) m.work = checkWorkMonth(pan, m);
+      }
+    }
+  }
+  return {
+    luck: l,
+    annual: a,
+    overlap,
+    work,
+  };
+}
+export function birthTimingView(chart, year, segment, pan, escape) {
+  const { luck, annual, overlap, work } = birthTiming(
+    chart,
+    year,
+    segment,
+    pan
+  );
+  const words = list =>
+    list.map(h => h.by + h.verb + h.title + "（" + h.star + "）").join("、") ||
+    "未见本项直接作用";
+  const when = overlap
+    .map(row => {
+      const months = row.months
+        .map(
+          m =>
+            "<li>" +
+            escape(m.pillar + "月 · " + m.start + " 至 " + m.end) +
+            (m.work ? "<small>" + escape(m.work) + "</small>" : "") +
+            "</li>"
+        )
+        .join("");
+      return (
+        "<p><b>" +
+        escape(row.annual.title + " · " + row.annual.star) +
+        "</b>　" +
+        escape(
+          "运" +
+            row.luck.by +
+            "、年" +
+            row.annual.by +
+            "均" +
+            row.annual.verb +
+            "此字。"
+        ) +
+        "</p>" +
+        (months ? "<ul>" + months + "</ul>" : "<p>本段不另列月份。</p>")
+      );
+    })
+    .join("");
+  const match =
+    when || "<p>本段没有运、年同向作用于同一原局字的记录，不下推月份。</p>";
+  const board = work
+    ? '<section class="work-check"><b>工作与岗位 · ' +
+      escape(work.verdict) +
+      "</b>" +
+      Object.values(workText(work))
+        .map(v => "<p>" + escape(v) + "</p>")
+        .join("") +
+      "<small>盲派第 9 课有单位未变的反例，第 40 课有换工作例。王氏 W09 第 3419、3841 段分看人与事。这里按生时盘交叉核对，运年同字不重复计证，不估发生概率。</small></section>"
+    : "";
+  return (
+    '<details class="birth-timing"><summary>可能事件应期 · ' +
+    (work
+      ? "工作与岗位 · " + work.verdict
+      : overlap.length
+        ? "岁运同向"
+        : "岁运分看") +
+    "</summary><p><b>" +
+    (segment.monthAsLuck ? "月柱代运" : "当令大运") +
+    "</b>　" +
+    escape(words(luck)) +
+    "</p><p><b>流年</b>　" +
+    escape(words(annual)) +
+    "</p>" +
+    board +
+    "<p><b>八字节月复核</b></p>" +
+    match +
+    "<small>盲派第 38、44 课。这里只核对直接合、冲、穿、刑、破及来干克原干。地支十神取本气。本工具另设筛选条件，正式行运且分段明确，运、年、节月须对原局同一字有相同作用，才列节月。北京时间，含起点、不含终点。候选时间供对照，不据此认定事件或吉凶。" +
+    "</small></details>"
+  );
+}

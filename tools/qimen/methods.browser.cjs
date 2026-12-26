@@ -635,6 +635,17 @@ const { launch } = require("puppeteer"),
       A.match(await t("aside"), /阳遁4局/);
       A.equal(await p.$$eval(".period", xs => xs.length), 5);
       A.match(await t("article"), /日干壬在震三宫/);
+      A.equal(
+        (await p.$$(".segment")).length,
+        (await p.$$(".work-check")).length
+      );
+      await p.click(".birth-timing summary");
+      A.match(
+        await t(".birth-timing"),
+        /工作与岗位.*明印.*时干.*八字节月复核/s
+      );
+      A.doesNotMatch(await t(".birth-timing"), /NaN|undefined|大概率|必然/);
+      await fit();
       A.match(await t(".year-guidance"), /年干.*年支.*趋避与化解/s);
       A.equal(
         await p.$$eval(
@@ -674,9 +685,12 @@ const { launch } = require("puppeteer"),
       await set("#birthday", "2024-12-22T18:00");
       await p.click("#zhirun");
       A.match(await t("aside"), /闰大雪下元/);
+      A.equal(await p.$(".work-check"), null);
+      A.ok(await p.$(".birth-timing"));
       A.equal(await p.$("article .practice"), null);
       await p.click("#chaibu");
       A.match(await t("aside"), /冬至下元/);
+      A.equal(await p.$(".work-check"), null);
       await p.select("#solar", "true");
       A(await t("#error"));
       await set("#longitude", "87.6");

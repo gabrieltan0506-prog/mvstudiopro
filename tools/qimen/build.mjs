@@ -15,6 +15,13 @@ const result = await build({
   legalComments: "inline",
   metafile: true,
 });
+// 内部执法咨询案例不进入通用离线包。检查实际模块依赖，不能靠隐藏按钮隔离。
+if (
+  Object.keys(result.metafile.inputs).some(file =>
+    /(?:^|[\\/])specialDoor\.mjs$/.test(file)
+  )
+)
+  throw Error("普通研习页不可包含内部专项取门模块");
 const source = result.outputFiles[0].text;
 const open = path => readFile(resolve(folder, path), "utf8");
 const license = (await open("../../node_modules/lunar-typescript/LICENSE"))

@@ -1,3 +1,4 @@
+import { birthTimingView } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { chosenDirections } from "./electionItems.mjs";
@@ -657,6 +658,7 @@ function birth() {
             text(z.to || "年末") +
             "</small>" +
             explain(pan, z) +
+            birthTimingView(b, y, z, pan, text) +
             "</div>"
         )
         .join("");

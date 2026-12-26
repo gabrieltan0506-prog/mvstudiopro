@@ -60,6 +60,8 @@ const { pathToFileURL } = require("node:url");
       );
       await set("2027-01-28T14:00");
       await p.click("#shift > summary");
+      A.equal(await p.$("#shiftPurpose,[data-special-door]"), null);
+      A.doesNotMatch(await txt("#shift"), /讨债|抓贼|躲人|诉讼/);
       await cleared();
       A.match(await txt("#shiftNote"), /丁未日.*丁未时.*只看一宫/);
       A.equal(await p.$eval("#shiftFocus", e => e.offsetWidth), 0);
