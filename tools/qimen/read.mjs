@@ -612,7 +612,10 @@ export function consult(
     data.shared = shared;
     const same = me.n === other.n;
     if (!same) {
-      data.clues = [relationshipClues(c, me.n), relationshipClues(c, other.n)];
+      data.clues = [
+        relationshipClues(c, me.n, other.n),
+        relationshipClues(c, other.n, me.n),
+      ];
     }
     const tie = same
       ? "两人原来同宫，不能据此替双方决定感情好坏。"
@@ -663,11 +666,14 @@ export function consult(
         ? blocked +
           "，不据两宫生克判断感情好坏。平时相处，先核对双方答应的事是否做到。发生争执时，另看谁愿意沟通、怎样处理分歧。"
         : "平时相处，" + daily + "。发生争执时，" + quarrel + "。");
+    if (data.clues && method === "yinpan")
+      ref += "、2942、3219，W-V31 16:22–16:43";
     if (data.clues)
       detail +=
         "原宫对照：" +
         data.clues.join("；") +
-        "。这些符号只供核对，不能据此判断是否相爱。";
+        "。这些符号只供核对，不能据此判断是否相爱。" +
+        (method === "yinpan" ? "不据隐干判定关系或应期。" : "");
     if (me.reason || other.reason)
       detail += "转宫只补看处境变化，不重新选伴侣。";
     action = "挑最近一次分歧，各说一件希望对方做的具体事，约好下一次怎么处理。";

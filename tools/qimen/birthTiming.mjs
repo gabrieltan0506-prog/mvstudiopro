@@ -1,3 +1,5 @@
+import { foodWealthArrivals } from "../../shared/bazi/foodWealth.ts";
+import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
 import { firstEntryTrial } from "./sameBirthPillars.mjs";
 import { cashTiming, cashTimingView } from "./cashTiming.mjs";
 import {
@@ -88,6 +90,78 @@ function direct(chart, natal, position, pillar, parts) {
   return { hits, rel, layer };
 }
 
+// 总则43、68、144。童限只列流年字与原局的关系，不把月柱当作外来运字再计一次。
+function childAnnual(chart, segment, natal, yearData) {
+  if (
+    !segment.monthAsLuck ||
+    segment.approximate ||
+    segment.earlyEntry ||
+    !segment.from ||
+    !segment.to
+  )
+    return "";
+
+  const annual = yearData.layer;
+  const hiddenCombines = detectHiddenCombines([...natal, annual], "course");
+  const rows = foodWealthArrivals(chart, {
+    annual,
+    relations: yearData.rel,
+    hiddenCombines,
+  });
+  if (!rows.length) return "";
+
+  // 月柱代运只作条件核对（如酉戌燥湿）。不把交运后的新运字带回本段。
+  const { stem, branch } = chart.pillars.month;
+  const month = { position: "luck", stem, branch };
+  const context = foodWealthArrivals(chart, {
+    annual,
+    monthAsLuck: true,
+    luckLayers: [month],
+    hiddenCombines,
+    relations: detectRelationsWithExternal(natal, [month, annual], {
+      ...relationOptionsOf(structureOptionsOf(chart)),
+      luckAnnualInteraction: false,
+    }),
+  });
+  return rows
+    .map(r => {
+      const part = r.kind === "stem" ? "干" : "支";
+      const root = r.kind === "branch" ? "本气" + HIDDEN_STEMS[r.char][0] : "";
+      const start = `日干${chart.dayMaster.stem}生年${part}${r.char}${root}（${r.tenGod}），`;
+      const other = context.find(
+        v => v.layer === "annual" && v.kind === r.kind
+      );
+      if (
+        other?.status !== r.status ||
+        other.reason !== r.reason ||
+        other.partner?.position !== r.partner?.position
+      )
+        return start + "计入月柱代运背景后条件有别，尚待核实";
+      const peer = r.partner;
+      const link = peer
+        ? `涉及原局${labels[peer.position]}${part}${peer.char}，`
+        : "";
+      const reason = {
+        combinesOfficer: "合官杀",
+        combinedBySeal: "被印合住",
+        harmed: "相穿",
+        clashed: "相冲",
+        punished: "相刑",
+        hurtLight: "有轻微牵制",
+        harmPending: "相穿条件未明",
+        otherRelation: "另有合制",
+      }[r.reason];
+      const state =
+        r.status === "counts"
+          ? "保留线索"
+          : r.status === "blocked"
+            ? "本项受限"
+            : "尚待核实";
+      return start + link + (reason ? reason + "，" : "") + state;
+    })
+    .join("。");
+}
+
 // 本工具的收窄条件：命局同一位置、同一字、同一关系才细看节月。
 // 两层分别计算，禁止运年互冲成事。节月只复核原局，不能反推事件。
 export function birthTiming(chart, year, segment, pan) {
@@ -156,11 +230,13 @@ export function birthTiming(chart, year, segment, pan) {
       }
     }
   }
+  const child = childAnnual(chart, segment, natal, yearData);
   return {
     luck: l,
     annual: a,
     overlap,
     work,
+    ...(child ? { child } : {}),
     cash: cashTiming(chart, segment, pan, natal, yearData, luckData),
     relationship: relationshipTiming(chart, year, segment, pan, l, a),
   };
@@ -221,14 +297,18 @@ export function periodHeading(year, z, escape) {
 }
 
 export function birthTimingView(chart, year, segment, pan, escape) {
-  const { luck, annual, overlap, work, relationship, cash } = birthTiming(
-    chart,
-    year,
-    segment,
-    pan
-  );
+  const { luck, annual, overlap, work, relationship, cash, child } =
+    birthTiming(chart, year, segment, pan);
   const early = !!segment.earlyEntry;
   const trial = firstEntryTrial(segment);
+  // 与读本按起日核周岁一致。逐段看北京时间起日，月日取原公历生日。
+  const { year: born, month, day } = chart.input.gregorian;
+  const adultFrom = [
+    born + 18,
+    String(month).padStart(2, "0"),
+    String(day).padStart(2, "0"),
+  ].join("-");
+  const showCash = cash && segment.from.slice(0, 10) >= adultFrom;
   const words = list =>
     list.map(h => h.by + h.verb + h.title + "（" + h.star + "）").join("、") ||
     "未见本项直接作用";
@@ -314,12 +394,17 @@ export function birthTimingView(chart, year, segment, pan, escape) {
     "</p><p><b>流年</b>　" +
     escape(words(annual)) +
     "</p>" +
+    (child
+      ? "<p><b>八字 · 流年食伤单看</b>　" +
+        escape(child) +
+        "。月柱代运不重复计入，不据此定吉凶或应期。</p>"
+      : "") +
     board +
     "<p><b>八字节月复核</b></p>" +
     match +
     "<small>盲派第 38、44 课。这里只核对直接合、冲、穿、刑、破及来干克原干。地支十神取本气。本工具另设筛选条件，月柱代运不列节月。运段明确且运、年、节月对原局同一字有相同作用，才列节月。北京时间，含起点、不含终点。候选时间供对照，不据此认定事件或吉凶。" +
     "</small></details>" +
-    cashTimingView(cash, escape, early) +
+    (showCash ? cashTimingView(cash, escape, early) : "") +
     relationshipTimingView(relationship, escape, early)
   );
 }

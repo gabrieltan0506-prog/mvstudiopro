@@ -121,6 +121,8 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
 export function siteLayouts(c, { onSite, places = [], withLife = false } = {}) {
   if (onSite !== true || c?.method !== "yinpan" || c.manual !== true)
     return null;
+  // 生时复盘和已转出的布局图都不是现场起问的自选局。
+  if (typeof c.time !== "string" || !c.time.trim()) return null;
   if (
     !Array.isArray(places) ||
     places.some(n => !ring.includes(n)) ||

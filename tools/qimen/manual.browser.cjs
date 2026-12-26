@@ -217,14 +217,22 @@ const { pathToFileURL } = require("node:url");
       A.equal(await value("#shiftJu"), "");
       A.equal(await value("#electTopic"), "guide");
       await page.click("#electRun");
+      // 1 月 3 日和 6 日均见火入水乡，退出自选局也不得恢复为吉时。
       const guide = "#electOutput .guide-times";
+      A.equal(await text("#electOutput"), "这段时间暂无可列的吉日吉时");
+      A.equal(await page.$("#guidePrint"), null);
+      await page.$eval("#electDays", el => {
+        el.value = "19";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.click("#electRun");
       A.deepEqual(
         await page.$$eval(guide + " tbody tr", rows =>
           rows.map(row => [...row.cells].map(c => c.textContent))
         ),
         [
-          ["2027 年 1 月 3 日", "02:55–04:55"],
-          ["2027 年 1 月 6 日", "02:55–04:55"],
+          ["2027 年 1 月 13 日", "12:55–14:55"],
+          ["2027 年 1 月 17 日", "04:55–06:55 12:55–14:55"],
         ]
       );
       A.equal(

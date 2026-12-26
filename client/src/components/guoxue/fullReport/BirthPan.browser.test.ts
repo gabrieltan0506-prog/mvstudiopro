@@ -9,7 +9,7 @@ import { checkLibraries } from "../../../../../server/services/fullReport/dossie
 import { createFullReport } from "../../../../../server/services/fullReport/report";
 import { interactiveView } from "../../../../../server/services/fullReport/interactive";
 
-function issue(method: QimenMethod) {
+function issue(method: QimenMethod, scope: "basic" | "extended" = "basic") {
   const library = (key: string) =>
     JSON.parse(
       readFileSync(
@@ -42,9 +42,16 @@ function issue(method: QimenMethod) {
         pillar: l.ganzhi,
       })),
     },
-    checkLibraries(library("seasons"), library("prevention"))
+    checkLibraries(library("seasons"), library("prevention")),
+    undefined,
+    undefined,
+    undefined,
+    scope
   );
-  return interactiveView(report, { issueDay: "2026-12-26" });
+  return interactiveView(report, {
+    issueDay: "2026-12-26",
+    extendedAuthorized: scope === "extended",
+  });
 }
 
 it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不补盘", async () => {
@@ -153,8 +160,41 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
         expect(await page.$eval(".rr-pan-advice p", p => p.textContent)).toBe(
           rows[0].detail
         );
-        await page.click(".fr-reader nav button:nth-child(2)");
-        await page.click(".rr-birth-jump");
+        // 命盘与年度都能更换流年。转去节月时须沿用同一流年。
+        for (const [sample, width] of [
+          [view, 320],
+          [issue("yinpan", "extended"), 1100],
+        ] as const) {
+          if (sample !== view) {
+            await mount(sample, width);
+            await page.click(".fr-reader nav button:nth-child(4)");
+          }
+          for (const year of [2028, 2029, 2028]) {
+            await page.select(".rr-birth-pan select", String(year));
+            const target = sample.months.find(m => m.year === year);
+            if (year === 2029 && sample.scope === "basic") {
+              // 24 个节月之外仍有流年页，不得借用其他年份的节月。
+              expect(target).toBeUndefined();
+              await page.click(".fr-reader nav button:nth-child(1)");
+              expect(
+                await page.$eval(".rr-detail", el => el.textContent)
+              ).toContain("本年只列年度安排");
+              expect(await page.$(".rr-month-links")).toBeNull();
+            } else {
+              expect(target).toBeDefined();
+              await page.click(".fr-reader nav button:nth-child(2)");
+              expect(
+                await page.$eval(".rr-picker select", el => el.value)
+              ).toBe(target!.id);
+              await page.click(".rr-birth-jump");
+            }
+            expect(
+              await page.$eval(".rr-birth-pan select", el => el.value)
+            ).toBe(String(year));
+            expect(await readDifference()).toEqual(expected);
+            await page.click(".fr-reader nav button:nth-child(4)");
+          }
+        }
         expect(await page.$(".rr-nine")).not.toBeNull();
         // 只签发落宫事实时，阅读器不能从排法或四害自行补断。
         const plain = structuredClone(view);

@@ -687,12 +687,14 @@ function Reading({
       ? selectReportAxis(view, "month", m.id).reference
       : current.reference;
   const linked = view.months.filter(t => t.year === y.year);
+  // 命盘与年度切换同一流年。跨年才换节月，同年保留已选日期。
+  const selectYear = (year: number) => {
+    setYear(year);
+    const first = view.months.find(x => x.year === year);
+    if (first && m.year !== year) setDate(first.start);
+  };
   const activate = (key: Section, value?: string) => {
-    if (key === "year" && value) {
-      setYear(Number(value));
-      const first = view.months.find(x => x.year === Number(value));
-      if (first && m.year !== Number(value)) setDate(first.start);
-    }
+    if (key === "year" && value) selectYear(Number(value));
     if (key === "month" || key === "day") {
       const t = value ? selectReportAxis(view, key, value) : current;
       onMonth?.(view.months.indexOf(t.month!) + 1);
@@ -756,7 +758,7 @@ function Reading({
             year={y}
             date={date}
             onYear={v =>
-              section === "chart" ? setYear(v) : activate("year", String(v))
+              section === "chart" ? selectYear(v) : activate("year", String(v))
             }
           />
         ) : (

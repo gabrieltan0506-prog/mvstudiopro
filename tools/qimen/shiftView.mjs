@@ -71,18 +71,34 @@ function placement(original, board) {
     node.append(label, result);
   }
   // W03 第 280–283 段。两宫联动，未核齐实物不单列一处摆放动作。
+  const label = document.createElement("label");
+  const verified = document.createElement("input");
+  verified.type = "checkbox";
+  verified.autocomplete = "off";
+  label.append(
+    verified,
+    same ? "已在原方核实这件物品" : "已在两个原方分别核实对应物品"
+  );
+  node.append(label);
   function render() {
-    const ready = objects.every(o => o.input.value.trim());
+    const filled = objects.every(o => o.input.value.trim());
+    verified.disabled = !filled;
+    const ready = filled && verified.checked;
     for (const { input, result, from, to } of objects) {
       const item = input.value.trim();
       result.textContent = ready
         ? `${from.direction}的「${item}」留在原处。若现场复核通过，另取同类的「${item}」放在${to.direction}。`
-        : item
-          ? "另一宫的对应物尚未核实，两宫先不摆放。"
-          : "对应物未核实，先不摆放。";
+        : filled
+          ? "请先确认已在现场核实，未确认前不摆放。"
+          : item
+            ? "另一宫的对应物尚未核实，两宫先不摆放。"
+            : "对应物未核实，先不摆放。";
     }
   }
-  node.oninput = render;
+  node.oninput = event => {
+    if (event.target !== verified) verified.checked = false;
+    render();
+  };
   render();
   return node;
 }

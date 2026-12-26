@@ -1,4 +1,7 @@
 import A from "node:assert/strict";
+import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
+import { replayPan } from "../../shared/bazi/yinPan.ts";
 import { manualChart, chart, ring } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { siteLayouts, shiftReview } from "./shift.mjs";
@@ -84,3 +87,27 @@ for (const minute of ["28", "48"]) {
 console.log(
   "十月一日两时刻，原位单布、兼看生门、双位顺三、八方暗干及择吉隔离通过"
 );
+
+// 同一四柱可用于生时复盘，但没有本次现场问时，不能据此再试摆。
+const natal = buildBaziChart({
+  year: 2026,
+  month: 10,
+  day: 1,
+  hour: 9,
+  minute: 39,
+  gender: "male",
+  trueSolarTime: false,
+  timezoneOffsetMinutes: 480,
+  splitZiHour: true,
+  autoChinaDst: false,
+});
+const { pan } = getBirthQimenYears(natal, { year: 2048 });
+const onsite = manualChart("2026-10-01T09:39", 2);
+const replay = replayPan(pan, 2);
+A.deepEqual(onsite.pillars, replay.pillars);
+const request = { onSite: true, places: [7, 6], withLife: true };
+const option = siteLayouts(onsite, request).options[0];
+A.equal(option.delta, 3);
+A.equal(siteLayouts(replay, request), null);
+A.equal(siteLayouts(option.board, request), null);
+A.equal(siteLayouts({ ...onsite, time: " " }, request), null);

@@ -107,6 +107,43 @@ A.match(
   ask("love", {}, "2006-06-27T10:00").data.clues[0],
   /乾六宫.*隐干辛.*天蓬星、景门/
 );
+// W-V31 巳时与 W09 ¶2942 申时分盘。引干只对照原宫，不入天地同干或取期。
+A.match(hidden.data.clues[0], /隐干壬与坎一宫天盘同字/);
+A.match(hidden.data.clues[1], /隐干丁与离九宫天盘同字/);
+A.match(hidden.detail, /不据隐干判定关系或应期/);
+A.deepEqual(hidden.data.shared, []);
+A.deepEqual(
+  hidden.data.timing.map(p => p.n),
+  [9, 1]
+);
+const reversed = ask("love", { target: "spouse" }, "2006-06-27T16:40");
+A.deepEqual(reversed.data.clues, [...hidden.data.clues].reverse());
+A.deepEqual(
+  reversed.data.timing.map(p => p.n),
+  [1, 9]
+);
+const morning = ask("love", {}, "2006-06-27T10:00");
+A.match(morning.data.clues[1], /艮八宫.*天冲星、惊门/);
+A.doesNotMatch(morning.detail, /同字/);
+A.deepEqual(
+  morning.data.timing.map(p => p.n),
+  [6, 8]
+);
+A.deepEqual(
+  morning.positions.map(p => p.dest),
+  [6, 6]
+);
+const guestPair = ask("love", {}, "2006-06-01T04:00");
+A.match(guestPair.detail, /隐干丙与坤二宫天盘、地盘同字/);
+A.deepEqual(guestPair.data.shared, []);
+A.deepEqual(ask("love", {}, "2007-06-03T08:00").data.shared, ["癸"]);
+for (const t of ["2007-06-04T20:00", "2008-06-22T16:00"])
+  A.doesNotMatch(ask("love", {}, t).detail, /同字/);
+for (const method of ["chaibu", "zhirun"])
+  A.doesNotMatch(
+    ask("love", { method }, "2006-06-27T16:40").detail,
+    /隐干|同字/
+  );
 A(!ask("love", { method: "chaibu" }).data.clues?.some(s => s.includes("隐干")));
 A.deepEqual(
   index(

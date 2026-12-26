@@ -251,3 +251,94 @@ console.log("三法首运进气保留节月不列应期，已交运保留节月�
   A.match(html, /庚申月 · [^<]+<small>八字 · 流月支申冲原局年支寅。/);
   A.doesNotMatch(html, /<small>奇门 · |试转|核物|才考虑拆|才考虑补/);
 }
+
+// 童限的流年线索与经营分开。同年一字受限不得覆盖另一字，也不倒推得失。
+function childView(
+  [year, month, day, hour, minute, gender],
+  target,
+  method = "yinpan"
+) {
+  const chart = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    gender,
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(chart, { year: target }, method);
+  const s = y.segments[0];
+  A.ok(s.monthAsLuck);
+  const view = z => birthTimingView(chart, y, z, pan, escape);
+  const h = view(s);
+  A.doesNotMatch(h, /cash-check|经营|回款|收入|生财|破财/);
+  A.doesNotMatch(view({ ...s, approximate: true }), /流年食伤单看/);
+  return h;
+}
+for (const method of ["yinpan", "chaibu", "zhirun"]) {
+  const basic = childView([2011, 4, 16, 6, 45, "male"], 2012, method);
+  A.match(basic, /八字 · 流年食伤单看.*日干辛生年干壬（伤官），保留线索/);
+  A.equal(basic.split("日干辛生年干壬").length, 2);
+  const both = childView([2026, 10, 7, 21, 12, "female"], 2026, method);
+  A.match(
+    both,
+    /年干丙（食神），保留线索。日干甲生年支午本气丁（伤官），涉及原局时支亥，被印合住，本项受限/
+  );
+}
+A.doesNotMatch(childView([2014, 3, 9, 2, 36, "male"], 2015), /流年食伤单看/);
+A.match(
+  childView([2016, 6, 15, 4, 16, "female"], 2017),
+  /日支辰，另有合制，尚待核实/
+);
+A.match(
+  childView([2010, 12, 14, 14, 27, "male"], 2017),
+  /年支酉本气辛（伤官），计入月柱代运背景后条件有别，尚待核实/
+);
+
+// 经营仅限段首已满18岁。逐段判，保留已有的岗位和流月对照。
+{
+  const segments = ([year, month, day, hour, minute, gender], fromYear) => {
+    const b = buildBaziChart({
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      gender,
+      trueSolarTime: false,
+      timezoneOffsetMinutes: 480,
+      autoChinaDst: false,
+      splitZiHour: true,
+    });
+    const { pan, years } = getBirthQimenYears(b, {
+      fromYear,
+      toYear: fromYear + 1,
+    });
+    return years.flatMap(y =>
+      y.segments.map(s => ({ s, h: birthTimingView(b, y, s, pan, escape) }))
+    );
+  };
+  const first = segments([2021, 10, 13, 8, 42, "female"], 2029);
+  A.ok(
+    first.some(r => r.s.earlyEntry) &&
+      first.some(r => !r.s.earlyEntry && r.s.luck?.step === 1)
+  );
+  for (const { h } of first) {
+    A.doesNotMatch(h, /cash-check|经营与回款|relationship-check/);
+    A.match(h, /work-check.*八字节月复核/);
+  }
+  for (const day of [4, 5]) {
+    const rows = segments([2010, 2, day, 19, 23, "male"], 2028);
+    A.equal(rows[0].s.from.slice(0, 10), "2028-02-04");
+    A.equal(rows[0].h.includes("cash-check"), day === 4);
+    A.match(rows.at(-1).h, /cash-check/);
+    A.doesNotMatch(rows.at(-1).h, /relationship-check/);
+  }
+}
