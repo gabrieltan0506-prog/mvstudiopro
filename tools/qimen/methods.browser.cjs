@@ -68,7 +68,10 @@ const { launch } = require("puppeteer"),
     async function checkElection() {
       const visible = () => p.$eval("#election", el => !!el.offsetWidth);
       const value = sel => p.$eval(sel, el => el.value);
-      const cleared = async () => A.equal(await t("#electOutput"), "");
+      const cleared = async () => {
+        A.equal(await t("#electOutput"), "");
+        A.equal(await p.$("#electStyle, #electPrint, #electDetail"), null);
+      };
       const current = '#electDetail [data-board="period"]';
       const simplified = async () => {
         A.equal(await p.$eval("main", el => el.offsetWidth), 0);
@@ -311,6 +314,48 @@ const { launch } = require("puppeteer"),
             els.map(el => el.textContent)
           );
           A.deepEqual(lines, ["北斗垂光临玉户", "青龙回首启金门"]);
+          const heading = await t(current + " .elec-heading");
+          A.ok(await p.$eval("#electStyle", n => n.offsetWidth > 0));
+          for (const format of ["red", "fan", "landscape"]) {
+            await p.select("#electStyle", format);
+            A.equal(await t(current + " .elec-heading"), heading);
+            A.deepEqual(
+              await p.$eval(current + " .scroll-sheet svg", svg => {
+                const box = svg.getBoundingClientRect();
+                return [
+                  svg.dataset.format || "landscape",
+                  svg.dataset.scrollTitle,
+                  svg.querySelector("[data-target]").dataset.target,
+                  svg.querySelectorAll("[data-palace]").length,
+                  svg.querySelectorAll("[data-rim]").length,
+                  [...svg.querySelectorAll("[data-line]")].map(
+                    e => e.textContent
+                  ),
+                  [...svg.querySelectorAll("text")]
+                    .filter(e => {
+                      const r = e.getBoundingClientRect();
+                      return (
+                        r.left < box.left - 1 ||
+                        r.top < box.top - 1 ||
+                        r.right > box.right + 1 ||
+                        r.bottom > box.bottom + 1
+                      );
+                    })
+                    .map(e => e.textContent),
+                ];
+              }),
+              [
+                format,
+                format === "fan" ? "一扇春光-万里前程" : "奇门开泰-万象呈祥",
+                "8",
+                9,
+                8,
+                lines,
+                [],
+              ]
+            );
+            await fit();
+          }
           A.ok(await p.$(current + " [data-save-scroll]"));
           A.ok(await p.$(current + " [data-print-scroll]"));
           A.doesNotMatch(
@@ -343,6 +388,7 @@ const { launch } = require("puppeteer"),
       await run();
       A.equal(await p.$(buttons), null);
       A.ok(await p.$eval("#electPrint", n => n.hidden));
+      A.equal(await p.$eval("#electStyle", n => n.offsetWidth), 0);
       await set("#electMonth", "2026-02");
       await cleared();
       await run();
@@ -355,12 +401,23 @@ const { launch } = require("puppeteer"),
         )
       );
       await fit();
+      const second = buttons + ":nth-of-type(2)";
+      await p.click(second);
+      const picked = await t(current + " .elec-heading");
+      await p.select("#electStyle", "fan");
+      A.equal(await t(current + " .elec-heading"), picked);
+      A.equal(
+        await p.$eval(second, b => b.getAttribute("aria-pressed")),
+        "true"
+      );
       await p.evaluate(() => {
         const print = window.print;
         window.print = () => {
           window.printedBook = {
             title: document.title,
-            count: document.querySelectorAll("#print-scroll svg").length,
+            formats: [...document.querySelectorAll("#print-scroll svg")].map(
+              svg => svg.dataset.format
+            ),
           };
         };
         try {
@@ -371,7 +428,11 @@ const { launch } = require("puppeteer"),
       });
       const printed = await p.evaluate(() => window.printedBook);
       A.match(printed.title, /^2026-02-工作/);
-      A.equal(printed.count, await p.$$eval(buttons, nodes => nodes.length));
+      A.match(printed.title, /青花折扇$/);
+      A.deepEqual(
+        printed.formats,
+        await p.$$eval(buttons, nodes => nodes.map(() => "fan"))
+      );
       A.equal(await p.$("#print-scroll"), null);
       await set("#electMonth", "");
       await cleared();

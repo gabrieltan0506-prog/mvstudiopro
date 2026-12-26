@@ -731,7 +731,8 @@ $("#electRun").onclick = () => {
     $("#electOutput").innerHTML = `
       <h3 id="electCount" role="status"></h3>
       <p id="electScope"></p>
-      <button id="electPrint" type="button" hidden>打印全部入选横卷</button>
+      <label id="electStyleLabel" hidden>版式 <select id="electStyle"><option value="landscape">山水横卷</option><option value="red">朱联金门</option><option value="fan">青花折扇</option></select></label>
+      <button id="electPrint" type="button" hidden>打印全部入选时方</button>
       <div id="electMatches"></div>
       <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
     // 大类下只列真正参与判定的用事，避免把空结果外推到所有签约或收款。
@@ -748,7 +749,11 @@ $("#electRun").onclick = () => {
       : "本次仅核对" + scope.join("、") + "。";
     const matches = $("#electMatches"),
       detail = $("#electDetail");
-    let first;
+    const style = $("#electStyle");
+    let first, selected;
+    style.onchange = () => {
+      if (style.isConnected) selected?.();
+    };
     model.rows.forEach((row, i) => {
       row.periods.forEach((period, j) => {
         for (const item of chosenDirections(period, topic)) {
@@ -761,11 +766,12 @@ $("#electRun").onclick = () => {
           hit.setAttribute("aria-pressed", "false");
           hit.innerHTML = electionSummary(row, period, item);
           const choose = () => {
+            selected = choose;
             matches
               .querySelector('[aria-pressed="true"]')
               ?.setAttribute("aria-pressed", "false");
             hit.setAttribute("aria-pressed", "true");
-            detail.innerHTML = electionView(row, period, item);
+            detail.innerHTML = electionView(row, period, item, style.value);
             bindScrollExport(
               detail,
               row.date +
@@ -790,6 +796,7 @@ $("#electRun").onclick = () => {
     });
     const count = entries.length;
     const print = $("#electPrint");
+    $("#electStyleLabel").hidden = count === 0;
     print.hidden = count === 0;
     print.onclick = () => {
       if (!print.isConnected || !electionAllowed() || !count) return;
@@ -800,7 +807,8 @@ $("#electRun").onclick = () => {
           : model.rows[0].date + "至" + model.rows.at(-1).date;
         printScrollBook(
           entries,
-          range + "-" + electionTopics[topic] + "-吉时吉方"
+          range + "-" + electionTopics[topic] + "-吉时吉方",
+          style.value
         );
       } catch {
         $("#electError").textContent = "合册未能打印，请重新查询后再试。";

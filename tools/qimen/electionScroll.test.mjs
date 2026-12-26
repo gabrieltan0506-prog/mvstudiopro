@@ -41,6 +41,16 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     p = row.periods[0];
   const v = p.check[0] ?? p.reviewed[0];
   A.equal(v.n, target);
+  A.throws(() => electionScroll(row, p, v, "old"), /重新选择版式/);
+  for (const style of ["red", "fan"]) {
+    const poster = electionScroll(row, p, v, style);
+    A.ok(poster.includes(`data-format="${style}"`));
+    A.ok(poster.includes(`data-theme="${colors}"`));
+    A.ok(poster.includes(`data-target="${target}"`));
+    A.equal(poster.match(/data-palace=/g).length, 9);
+    A.equal(poster.match(/data-rim=/g).length, 8);
+    A.throws(() => electionScroll(row, p, { ...v }, style), /已入选/);
+  }
   const svg = electionScroll(row, p, v);
   A.ok(svg.includes(`data-theme="${colors}"`));
   A.ok(svg.includes(`data-target="${target}"`));

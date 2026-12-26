@@ -43,7 +43,7 @@ export function electionSummary(row, period, item) {
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。
-export function electionView(row, period, item) {
+export function electionView(row, period, item, style) {
   const { board } = period;
   const chief = board.cells[board.chief];
   const gate = board.cells[board.gate];
@@ -53,7 +53,7 @@ export function electionView(row, period, item) {
       <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
       <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
-    <div class="scroll-sheet">${electionScroll(row, period, item)}</div>
+    <div class="scroll-sheet">${electionScroll(row, period, item, style)}</div>
     <div class="scroll-actions">
       <button type="button" data-save-scroll>保存高清图</button>
       <button type="button" data-print-scroll>打印或保存 PDF</button>

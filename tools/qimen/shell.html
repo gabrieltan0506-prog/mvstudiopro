@@ -140,12 +140,16 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .replay-sheet p{margin:6px;font-size:15px}
 @media(max-width:860px){#manualResult{grid-template-columns:minmax(0,1fr)}#manual{padding:10px}}
 #print-scroll{display:none}
+.scroll-sheet svg[data-orientation=portrait]{max-width:640px;margin:auto}
 @page scroll{size:A4 landscape;margin:0}
+@page portraitScroll{size:A4 portrait;margin:0}
 @media print{
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}
  #print-scroll>svg{display:block;width:297mm;height:209.9mm;break-inside:avoid}
+ body:has(>#print-scroll>svg[data-orientation=portrait]){page:portraitScroll}
+ #print-scroll>svg[data-orientation=portrait]{width:210mm;height:296.9mm}
  #print-scroll>svg+svg{break-before:page}
 }
 #calendarReview .review-row{display:flex;align-items:center;justify-content:space-between;gap:2px 10px;flex-wrap:wrap;width:100%;padding:10px 0;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font:inherit;cursor:pointer}

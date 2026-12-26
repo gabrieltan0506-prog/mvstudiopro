@@ -1,6 +1,9 @@
 import { electionScroll } from "./electionScroll.mjs";
 
-// 导出直接使用屏幕上的当次横卷，避免按当前时间重排或复用上一次的结果。
+const formatSuffix = format =>
+  format === "fan" ? "-青花折扇" : format === "red" ? "-朱联金门" : "";
+
+// 导出直接使用屏幕上的当次图稿，避免按当前时间重排或复用上一次的结果。
 async function savePicture(svg, name) {
   const source = new XMLSerializer().serializeToString(svg);
   const url = URL.createObjectURL(
@@ -12,13 +15,14 @@ async function savePicture(svg, name) {
     await image.decode();
     if (!svg.isConnected) return;
     const canvas = document.createElement("canvas");
-    canvas.width = 3564;
-    canvas.height = 2520;
+    const portrait = svg.dataset.orientation === "portrait";
+    canvas.width = portrait ? 2520 : 3564;
+    canvas.height = portrait ? 3564 : 2520;
     canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(resolve =>
       canvas.toBlob(resolve, "image/png")
     );
-    if (!blob) throw Error("未生成横卷");
+    if (!blob) throw Error("未生成图片");
     if (!svg.isConnected) return;
     const a = document.createElement("a");
     a.download = name + ".png";
@@ -32,7 +36,8 @@ async function savePicture(svg, name) {
 
 export function bindScrollExport(detail, name) {
   const svg = detail.querySelector(".scroll-sheet svg");
-  const filename = svg.dataset.scrollTitle + "-" + name;
+  const format = svg.dataset.format;
+  const filename = svg.dataset.scrollTitle + "-" + name + formatSuffix(format);
   const status = detail.querySelector(".scroll-status");
   const save = detail.querySelector("[data-save-scroll]");
   save.onclick = async () => {
@@ -69,11 +74,11 @@ function printSheets(pages, name) {
 }
 
 // 先用所选时段逐张核验，任一项失效就不打印残缺的分册。
-export function printScrollBook(entries, name) {
+export function printScrollBook(entries, name, style) {
   const pages = entries.map(({ row, period, item }) => {
     const template = document.createElement("template");
-    template.innerHTML = electionScroll(row, period, item);
+    template.innerHTML = electionScroll(row, period, item, style);
     return template.content.firstElementChild;
   });
-  printSheets(pages, name);
+  printSheets(pages, name + formatSuffix(style));
 }

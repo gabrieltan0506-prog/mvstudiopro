@@ -1,3 +1,4 @@
+import { portrait } from "./portrait.mjs";
 import { activities } from "./electionItems.mjs";
 import { ELEMENTS, generates } from "../../shared/bazi/constants.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
@@ -180,7 +181,12 @@ function palaceContent(board, n, selected, primary) {
   return content;
 }
 
-function boardArt(board, target, primary) {
+function boardArt(
+  board,
+  target,
+  primary,
+  transform = "translate(161 308) scale(1.10666667)"
+) {
   const inner = order
     .map(
       (n, i) =>
@@ -198,7 +204,7 @@ function boardArt(board, target, primary) {
   const corner = { 4: [-22, -12], 2: [622, -12], 8: [-22, 629], 6: [622, 629] }[
     horse?.n
   ];
-  return `<g transform="translate(161 308) scale(1.10666667)" data-target="${target}">
+  return `<g transform="${transform}" data-target="${target}">
   <g stroke="#ab976c" fill="#fffdf5"><rect x="-49" y="-49" height="698" width="698" stroke-width="1.55"/>
   <rect x="-43" y="-43" height="686" width="686" stroke-width=".7"/><rect width="600" height="600" stroke-width="1.7"/>
   <path d="M200 0v600M400 0v600M0 200h600M0 400h600"/></g>
@@ -245,7 +251,9 @@ function cloud(x, y, k) {
   return `<path transform="translate(${x} ${y}) scale(${k})" stroke="#b78b29" stroke-width="1.7" stroke-linecap="round" fill="none" d="M-140 6H8c31 0 32-35 8-35C2-29-5-10 9-9C21-7 21-20 14-20 M-193 16H72c22 0 23-29 6-29C67-13 63 1 74 1 M-93-6H-43c-13-23 22-41 32-20 5 13-10 18-14 8 M-55 27H152 M-70 40H58 M-106 40H-87 M111 16H156"/>`;
 }
 
-export function electionScroll(row, period, item) {
+export function electionScroll(row, period, item, style = "landscape") {
+  if (!["landscape", "red", "fan"].includes(style))
+    throw Error("请重新选择版式");
   const board = period.board,
     c = board.cells[item.n];
   if (
@@ -256,7 +264,8 @@ export function electionScroll(row, period, item) {
     c.direction !== item.direction
   )
     throw Error("请重新选择已入选的时段和方位");
-  const { primary, secondary, upper, lower, dragon, title } = scrollTheme(c);
+  const theme = scrollTheme(c);
+  const { primary, secondary, upper, lower, dragon, title } = theme;
   const main = tones[primary],
     next = tones[secondary],
     ink = next.deep;
@@ -274,6 +283,34 @@ export function electionScroll(row, period, item) {
   const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
   const label = direction + c.door + "门";
   const purpose = "宜" + activities(period, item);
+  if (style !== "landscape")
+    return portrait({
+      style,
+      cell: c,
+      theme,
+      main,
+      next,
+      day: date + "　 ·　 " + period.start + " – " + period.endExclusive,
+      pillars,
+      direction,
+      dirColor: tones[c.phase].ink,
+      pattern,
+      purpose,
+      stems: pair,
+      drawBoard: (x, y, width) =>
+        boardArt(
+          board,
+          item.n,
+          main,
+          `translate(${x} ${y}) scale(${width / 698}) translate(-300 -300)`
+        ),
+      text,
+      column,
+      corners,
+      kai,
+      song,
+      brush,
+    });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1697 1200" width="1697" height="1200" role="img" aria-label="${title.join(" · ")}　${label}" data-scroll-title="${title.join("-")}" data-theme="${primary}${secondary}" lang="zh-CN">
  <rect width="1697" height="1200" fill="#f2f1e6"/>${mountains}
  <g fill="none" stroke="#ad842b"><rect x="36" y="36" width="1625" height="1128" stroke-width="2"/><rect x="45" y="45" width="1607" height="1110"/></g>
