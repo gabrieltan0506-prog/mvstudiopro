@@ -47,14 +47,14 @@ for (const [month, days] of [
     if (dayInCycle === 1) A.deepEqual(periods[0].board, cycles[cycle].board);
   });
   if (month === "2027-02") {
-    // 同日西南休门不能用，正西生门的地盘庚却不等于天盘主干庚。
+    // 同日西南休门不能用，正西地盘庚不按天盘庚判，乙奇入兑受制。
     const early = rows[2].periods.find(p => p.start === "04:55");
     const west = early.board.cells[7];
     A.deepEqual([west.door, west.sky, west.ground], ["生", "乙", "庚"]);
-    A.deepEqual(
-      early.check.map(v => [v.name, v.n, v.pattern]),
-      [["安排下属工作", 7, "休诈"]]
-    );
+    const match = early.board.cases.find(x => x.name === "安排下属工作");
+    A.deepEqual([match.n, match.pattern, match.pass], [7, "休诈", false]);
+    A.match(match.reason, /木入金乡/);
+    A.deepEqual(early.check, []);
     // 放开本人宫限制后，仍须剔除旧表中缺正格的两个时段。
     for (const [day, start] of [
       [2, "02:55"],
@@ -115,7 +115,7 @@ A.deepEqual(
   ["work", "launch", "business"].map(
     topic => hits.filter(v => v.topic === topic).length
   ),
-  [15, 2, 2]
+  [5, 1, 2]
 );
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [
@@ -185,10 +185,27 @@ A.ok(
   )
 );
 // 前轮有可用休门，跨入禁日也不能借原问局恢复时段。
-const across = electionCalendar("2027-01-03T02:55", 3).rows;
+const across = electionCalendar("2026-12-28T04:55", 9).rows;
 A.ok(across[0].periods[0].check.length);
-A.ok(across[2].periods.some(p => p.room.n === 7));
-A.ok(across[2].periods.every(p => !p.candidates.length));
+A.ok(across[8].periods.some(p => p.room.n === 7));
+A.ok(across[8].periods.every(p => !p.candidates.length));
 console.log(
   "八门九位、1月374段两项经营、二月重排、起止、争议组合及样张不作开业依据通过"
 );
+
+// 仍保留原盘吉格，只在普通择吉中排除同宫主干的三奇受制。
+for (const [time, n, pattern, issue] of [
+  ["2026-12-30T10:55", 6, "真诈", "木入金乡"],
+  ["2027-01-03T02:55", 7, "三奇之灵（吉道清灵）", "火入水乡"],
+  ["2028-01-02T02:00", 6, "真诈", "木入金乡"],
+  ["2028-01-02T06:00", 7, "三奇之灵（吉道清灵）", "火入水乡"],
+  ["2026-12-24T10:55", 1, "重诈", "火入水乡"],
+]) {
+  const period = electionCalendar(time, 1).rows[0].periods[0];
+  const target = period.board.cases.find(
+    x => x.n === n && x.pattern === pattern
+  );
+  A.equal(target.pass, false);
+  A.ok(target.reason.includes(issue));
+  A.ok(!period.check.some(x => x.n === n));
+}

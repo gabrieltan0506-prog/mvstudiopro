@@ -31,6 +31,25 @@ const adverse = {
   丙庚: "荧入太白",
   戊庚: "飞宫格",
 };
+// W22 ¶1155–1156、W15 ¶1987–1988。按天盘主奇、落宫与地盘主干，
+// 不把三奇受制算作六仪击刑。保留原宫兼格，普通择吉不自动取用。
+export function wonderControl({ sky, ground, n, name }) {
+  const top = sky[0],
+    bottom = ground[0];
+  const fire = "丙丁".includes(top);
+  if (!fire && top !== "乙") return null;
+  const place = fire ? n === 1 : n === 6 || n === 7;
+  const stem = (fire ? "壬癸" : "庚辛").includes(bottom);
+  if (!place && !stem) return null;
+  const cause = [place && (fire ? "坎" : name) + "宫", stem && "地盘" + bottom]
+    .filter(Boolean)
+    .join("、");
+  return {
+    name: fire ? "火入水乡" : "木入金乡",
+    why: "天盘" + top + "临" + cause + "。",
+  };
+}
+
 export function electionPatternIssue(cell, pillars) {
   const upper = cell?.sky?.[0],
     lower = cell?.ground?.[0];
@@ -39,5 +58,7 @@ export function electionPatternIssue(cell, pillars) {
   if (upper === "庚") return "目标宫天盘主干为庚，暂不推荐";
   const name =
     adverse[upper + lower] || (upper === day && lower === "庚" && "飞干格");
-  return name ? upper + "加" + lower + "，" + name + "不取" : "";
+  if (name) return upper + "加" + lower + "，" + name + "不取";
+  const conflict = wonderControl(cell);
+  return conflict ? "三奇受制，" + conflict.name + "不取" : "";
 }

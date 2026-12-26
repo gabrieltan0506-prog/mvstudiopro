@@ -2,7 +2,7 @@ import { controls } from "../../shared/bazi/constants.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
 import { additional } from "./patternBook.mjs";
 import { boardExclusions } from "./election.mjs";
-import { combinationBlocks } from "./combinations.mjs";
+import { combinationBlocks, wonderControl } from "./combinations.mjs";
 
 const refs = new Map(additional);
 const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
@@ -89,18 +89,8 @@ export function patternReview(c, n) {
   }
   if (top === day && bottom === "庚")
     here("飞干格", main + "，天盘日干在上。", "、另参 W36 ¶784–785");
-  const water = [
-    n === 1 ? "坎宫" : "",
-    "壬癸".includes(bottom) ? "地盘" + bottom : "",
-  ].filter(Boolean);
-  const metal = [
-    [6, 7].includes(n) ? cell.name + "宫" : "",
-    "庚辛".includes(bottom) ? "地盘" + bottom : "",
-  ].filter(Boolean);
-  if ("丙丁".includes(top) && water.length)
-    here("火入水乡", "天盘" + top + "临" + water.join("、") + "。");
-  if (top === "乙" && metal.length)
-    here("木入金乡", "天盘乙临" + metal.join("、") + "。");
+  const constrained = wonderControl(cell);
+  if (constrained) here(constrained.name, constrained.why);
   if (cell.pressure)
     here("门迫", door + "门属" + doorPhase[door] + "，门克宫" + phase + "。");
   if (controls(phase, doorPhase[door]))

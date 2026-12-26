@@ -105,8 +105,20 @@ A.deepEqual(
 );
 A.match(route.via, /东侧.*30 分钟.*正西.*路程/);
 A.equal(departurePlan(whole, visit(whole.board)).ready, "18:25");
-// 年干在离，另取乾六休门。日宫生门受迫，不会否决求见。
-const other = at("2027-01-12T20:55");
+const conflict = at("2027-01-12T20:55");
+A.deepEqual(
+  [
+    conflict.year,
+    conflict.cells[conflict.day].pressure,
+    visit(conflict).n,
+    visit(conflict).pattern,
+    visit(conflict).pass,
+  ],
+  [9, true, 6, "三奇之灵（吉道清灵）", false]
+);
+A.match(visit(conflict).reason, /木入金乡/);
+// 年干在离，另取乾六休门。日宫伤门受迫，不会否决求见。
+const other = at("2026-09-08T16:55");
 A.deepEqual(
   [
     other.year,

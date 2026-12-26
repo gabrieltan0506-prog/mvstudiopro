@@ -202,7 +202,7 @@ const A = require("node:assert/strict");
         await p.click("#electRun");
         A.equal(await text("#electError"), "");
         const list = await text("#electMatches");
-        // 2月3日西北休门在18:55结束，核撤回项要比起时，不能误杀前一时。
+        // 按起时核对撤回项，不能用某一时段的结束时刻代替。
         A.ok(
           !(
             await p.$$eval("#electMatches button b", ns =>
@@ -219,16 +219,31 @@ const A = require("node:assert/strict");
         );
         if (range === "month") {
           A.doesNotMatch(list, /本人|比和|同宫|我生|生我|interaction/);
-          // 2月1日丑时年干在离九，休门在乾六，求见不受年干限制。戌时两项同方合列。
-          for (const [period, n, label] of [
-            [1, 6, /2027-02-01.*00:55.*西北.*休门.*真诈.*宜预约拜见领导/s],
+          // 2月1日丑时乙癸在乾六，虽见休门真诈也撤回。3日两项乙奇受制同理。
+          for (const [row, period] of [
+            [0, 1],
+            [0, 7],
+            [2, 3],
+            [2, 9],
+          ]) {
+            A.equal(
+              await p.$(
+                `#electMatches button[data-row="${row}"][data-period="${period}"]`
+              ),
+              null
+            );
+          }
+          // 16日卯时年干在坤二，休门在兑七，独立求见仍可。1日戌时两项同方合列。
+          for (const [row, period, n, label] of [
+            [15, 3, 7, /2027-02-16.*04:55.*正西.*休门.*真诈.*宜预约拜见领导/s],
             [
+              0,
               10,
               7,
               /2027-02-01.*18:55.*正西.*休门.*丙加丁.*重诈.*宜向上级汇报、预约拜见领导/s,
             ],
           ]) {
-            const sel = `#electMatches button[data-row="0"][data-period="${period}"][data-n="${n}"]`;
+            const sel = `#electMatches button[data-row="${row}"][data-period="${period}"][data-n="${n}"]`;
             A.match(await text(sel), label);
             await p.click(sel);
             A.equal(
