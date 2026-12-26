@@ -70,10 +70,13 @@ export function projectedPractice(
     { role: "年支", point: readings[0].yearBranch },
   ];
   const marks = Array.from(new Set(points.flatMap(p => p.point.marks)));
-  return practice(marks, mark => {
+  let site: { n: number; symbol: string } | undefined;
+  const guidance = practice(marks, mark => {
     const hit = points.find(p => p.point.marks.includes(mark));
     if (!hit) return "";
     const { symbol, name, n } = hit.point;
+    // 核物只跟本次取用的原宫与原字，单论入墓只查资源。
+    if (mark !== "入墓") site = { n, symbol };
     return (
       hit.role +
       symbol +
@@ -86,6 +89,7 @@ export function projectedPractice(
       "，"
     );
   });
+  return { ...guidance, site };
 }
 
 export function periodPractice(marks: readonly string[]) {

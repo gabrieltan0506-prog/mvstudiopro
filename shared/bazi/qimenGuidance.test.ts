@@ -132,3 +132,15 @@ it("本人宫独有寄干入墓，年支生本人宫仍不作助力，不据此�
     /壬入墓|生助本人|才考虑拆|才考虑补|扩大/
   );
 });
+
+it("核物只跟当段采用的原宫原字，不混入其他受限宫", () => {
+  const at = (hour: string, annual: string) => {
+    const pan = questionChart("1992-01-18T" + hour + ":11");
+    return periodGuidance(pan, [projectYinPeriod(pan, annual, "乙")]);
+  };
+  expect(at("01", "辛亥")).toMatchObject({ site: { n: 9, symbol: "辛" } });
+  expect(at("05", "辛亥")).toMatchObject({ site: { n: 3, symbol: "乙" } });
+  const tomb = at("01", "丁未");
+  expect(tomb.action).toContain("搁置的资源");
+  expect(tomb).not.toHaveProperty("site");
+});

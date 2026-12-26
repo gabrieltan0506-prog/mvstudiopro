@@ -610,13 +610,10 @@ function explain(pan, segment) {
     !!segment.monthAsLuck
   );
   const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
-  const affected = segment.readings
-    .flatMap(r => [r.luck, r.yearStem, r.yearBranch])
-    .filter(p => p?.marks.some(m => ["空亡", "击刑", "门迫"].includes(m)));
   const notes =
-    pan.method === "yinpan" && affected.length
+    pan.method === "yinpan" && result.site
       ? '<details class="site-notes"><summary>现场要核对什么</summary>' +
-        siteNotes(affected.map(p => p.symbol))
+        siteNotes([result.site.symbol])
           .map(
             n =>
               `<p data-source="${text(n.id)}">${text(n.text)}<br><small>马氏　${text(n.reference)}</small></p>`

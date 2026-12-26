@@ -174,7 +174,8 @@ export function periodGuidance(
     死: "请原负责人协助收尾，再接新任务。",
   };
   const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
-  const obstacle = projectedPractice(readings, early, monthAsLuck).action;
+  const obstacle = projectedPractice(readings, early, monthAsLuck);
+  let site: typeof obstacle.site;
   function advice() {
     // 同宫其他干的刑墓足以否决吉判，不据此替当令字指定拆补。
     const empty = points.find(p => p.marks.includes("空亡"));
@@ -188,7 +189,10 @@ export function periodGuidance(
           : "先小范围试做，查清容易返工的环节。")
       );
     }
-    if (obstacle) return obstacle;
+    if (obstacle.action) {
+      site = obstacle.site;
+      return obstacle.action;
+    }
     if (selfBlocked) return "先核实自己能承担的时间与责任，再确认安排。";
     if (pressure) {
       if (
@@ -223,9 +227,11 @@ export function periodGuidance(
       : obstacles.size > 1 && !affected.has(yearBranch.n)
         ? helpByDoor[yearBranch.door]
         : "";
+  const action = prep + advice() + change;
   return {
     verdict: judgment(),
     reason: reason + (warning ? warning + "。" : ""),
-    action: prep + advice() + change,
+    action,
+    ...(site ? { site } : {}),
   };
 }
