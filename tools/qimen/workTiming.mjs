@@ -18,7 +18,7 @@ function workHits(chart, hits) {
 }
 
 // W09 第 3518、4117、4645 段可见节月对宫位的复核。只取月支，避免重复计入月干。
-export function checkWorkMonth(pan, month) {
+export function monthPlatform(pan, month) {
   const n = branchPalace(month.pillar[1]);
   const platform = pan.locate(pan.pillars[3][0]);
   const marks = palaceLabels(n, pan.cells[n], pan.chief);
@@ -27,7 +27,18 @@ export function checkWorkMonth(pan, month) {
     n + platform === 10
       ? "与岗位宫相对"
       : platformRelation(relation(platform, n), marks, limits);
-  return (
+  // 对宫只表示冲动，不默认利弊。人岗同宫不分配独立岗位方向。
+  const rel = relation(platform, n);
+  const shared = platform === pan.locate(pan.pillars[2][0]);
+  const direction =
+    shared || n + platform === 10
+      ? 0
+      : rel === "克我"
+        ? -1
+        : rel === "生我" && !marks.length && !limits.length
+          ? 1
+          : 0;
+  const text =
     month.pillar +
     "月，月支" +
     month.pillar[1] +
@@ -37,8 +48,11 @@ export function checkWorkMonth(pan, month) {
     relative +
     (marks.length && n !== platform ? "，月支原宫见" + marks.join("、") : "") +
     (limits.length ? "，岗位宫受限：" + limits.join("、") : "") +
-    (marks.length || limits.length ? "，不据此定落实时间。" : "。")
-  );
+    (marks.length || limits.length ? "，不据此定落实时间。" : "。");
+  return { direction, shared, text };
+}
+export function checkWorkMonth(pan, month) {
+  return monthPlatform(pan, month).text;
 }
 
 const relationWords = {

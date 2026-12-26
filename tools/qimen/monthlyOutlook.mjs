@@ -1,3 +1,5 @@
+import { monthPlatform } from "./workTiming.mjs";
+import { agreement } from "./periodJoint.mjs";
 import { sameBirthPillars } from "./sameBirthPillars.mjs";
 import { reviewMonths, monthComparison } from "./monthReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -17,7 +19,18 @@ export function outlookRows(b, pan, y) {
     return [];
   return reviewMonths(b, pan, [y]).map(r => {
     const parts = (r.phases ?? []).filter(p => !p.layers[0].firstTrial);
-    return { ...r, parts };
+    const platform = monthPlatform(pan, r);
+    return {
+      ...r,
+      platform,
+      parts: parts.map(part => ({
+        ...part,
+        work: {
+          ...part.work,
+          source: agreement(part.work.month, platform.direction),
+        },
+      })),
+    };
   });
 }
 function put(node, tag, text) {
@@ -111,6 +124,13 @@ export function bindOutlook(root, b, pan, years, simplify) {
               (note ? note + "。" : "")
           );
         }
+        put(
+          body,
+          "p",
+          "岗位对照 · " +
+            r.platform.text +
+            (r.platform.shared ? "人岗同宫，不另判岗位方向。" : "")
+        );
         for (const part of r.parts) {
           const group = put(body, "section");
           group.className = "monthly-part";
@@ -124,17 +144,26 @@ export function bindOutlook(root, b, pan, years, simplify) {
             part.from + " 至 " + part.to + " · " + luck.label + " " + luck.value
           );
           put(group, "p", "当令" + part.active + "落" + describe(n));
-          const work = ["先稳交付", "确认权责", "书面定约"][
-            part.work.level + 1
-          ];
+          const { background, month, source, hits } = part.work;
+          const statement =
+            source === "分歧"
+              ? "当月工作线索相反，暂不合断。"
+              : !source
+                ? "当月工作未见明确方向。"
+                : (source === "同向" ? "两边同向" : "仅" + source + "有方向") +
+                  ((month || r.platform.direction) < 0
+                    ? "，先核对交付阻力。"
+                    : "，核对能否取得实际支持。");
+          const line = put(group, "p", "事业 · " + statement);
+          line.dataset.workSource = source || "未定";
           put(
             group,
-            "p",
-            "事业 · " +
-              work +
+            "small",
+            "八字运年背景 · " +
+              ["偏负", "中性", "偏正"][background + 1] +
               "。" +
-              (part.work.hits.length
-                ? part.work.hits.map(simplify).join("、") + "。"
+              (hits.length
+                ? hits.map(simplify).join("、") + "。"
                 : "本段未见直接的工作关系。")
           );
           const cash = monthComparison({ phases: [part] }).monthly;
@@ -166,7 +195,7 @@ export function bindOutlook(root, b, pan, years, simplify) {
         put(
           body,
           "small",
-          "八字按运年为主、月层补看。奇门核原宫与对宫，同宫不重复计分，不据此断定盈亏。"
+          "事业只对照当月工作线索，运年另列。收支以八字运年为主、月层补看。奇门同宫与对宫只作位置核对，不据此断定盈亏。"
         );
       }
       select.onchange = render;

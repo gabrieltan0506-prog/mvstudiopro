@@ -95,6 +95,8 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
           level: marker("money", [p.luck, p.annual], p.monthly).level,
           active: p.active,
           work: {
+            background: marker("work", [p.luck, p.annual]).level,
+            month: p.monthly.vector.work,
             level: marker("work", [p.luck, p.annual], p.monthly).level,
             hits: [
               ...new Set(

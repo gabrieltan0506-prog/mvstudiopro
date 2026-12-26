@@ -50,6 +50,35 @@ const A = require("node:assert/strict");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await p.click("#lifeMode");
+      await set("#birthday", "1975-02-20T12:00");
+      await p.select("#gender", "male");
+      await set("#since", "2050");
+      const outlook = ".period .monthly-outlook";
+      await p.click(outlook + " summary");
+      await p.waitForSelector(outlook + " select");
+      const selectMonth = async (i, index) => {
+        const panels = await p.$$(outlook);
+        const panel = panels[i];
+        if (!(await panel.evaluate(e => e.open)))
+          await (await panel.$("summary")).click();
+        const choice = await panel.waitForSelector("select");
+        await choice.select(String(index));
+        A.equal((await panel.$$("[data-slot]")).length, 9);
+        A.equal(
+          await panel.evaluate(n => n.scrollWidth > n.clientWidth + 1),
+          false
+        );
+        return panel.$$eval("[data-work-source]", els =>
+          els.map(e => e.dataset.workSource)
+        );
+      };
+      A.deepEqual(await selectMonth(0, 1), ["同向"]);
+      A.deepEqual(await selectMonth(0, 3), ["奇门", "奇门"]);
+      A.deepEqual(await selectMonth(0, 4), ["八字"]);
+      A.deepEqual(await selectMonth(1, 2), ["分歧"]);
+      A.match(await text('[data-work-source="分歧"]'), /暂不合断/);
+      await selectMonth(1, 0);
+      A.equal(await p.$('[data-work-source="分歧"]'), null);
       // 月支所在宫无害，实际相对的是资金、生门或其共用宫。
       for (const [birth, sex, year, month, warning] of [
         ["1967-07-16T18:07", "female", "1994", 9, "生门宫见空亡"],

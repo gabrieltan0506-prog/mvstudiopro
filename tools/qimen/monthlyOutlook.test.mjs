@@ -33,3 +33,22 @@ for (const change of [
   A.deepEqual(outlookRows(b, { ...pan, ...change }, years[0]), []);
 A.equal(JSON.stringify(pan), initial);
 console.log("72节月、换运分段、原盘隔离通过");
+const sources = new Set();
+for (const row of rows) {
+  for (const { work } of row.parts) {
+    const a = work.month,
+      b = row.platform.direction;
+    sources.add(work.source);
+    A.equal(work.source === "分歧", a * b < 0);
+    A.equal(work.source === "同向", a * b > 0);
+    A.equal(work.source === "八字", !!a && !b);
+    A.equal(work.source === "奇门", !a && !!b);
+    if (
+      row.platform.shared ||
+      /岗位宫受限|不作助力|与岗位宫相对/.test(row.platform.text)
+    )
+      A.notEqual(b, 1);
+  }
+}
+A.deepEqual(sources, new Set(["", "同向", "分歧", "八字", "奇门"]));
+A.equal(rows[14].parts[0].work.source, "分歧");
