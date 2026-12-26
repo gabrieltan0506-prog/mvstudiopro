@@ -1,3 +1,4 @@
+import { tombReview } from "./tombReview.mjs";
 import { stemMark, faceLines } from "../../shared/qimenFace.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import assert from "node:assert/strict";
@@ -236,6 +237,42 @@ for (let i = 0; i < 720; i++) {
     const x = c.cells[n],
       o = inspectPalace(c, n),
       text = o.notes.join(" ");
+    const d = c.cells[6],
+      xun = c.cells[4];
+    const joint =
+      [4, 6].includes(n) &&
+      (d.sky + d.ground).includes("丙") &&
+      (xun.sky + xun.ground).includes("壬") &&
+      !(xun.sky + xun.ground).includes("癸") &&
+      !d.void &&
+      !d.pressure &&
+      !xun.void &&
+      !xun.pressure;
+    assert.equal(text.includes("东南同摆"), joint);
+    if (joint)
+      assert.match(text, /鸡取酉象.*辰酉合.*龙取辰象.*辰戌冲.*仍标刑、墓/);
+    const review = tombReview(c, n);
+    const stems = x.sky + x.ground + (n === c.chief ? "甲" : "");
+    const expected =
+      (n === 2 && /[甲乙]/.test(stems)) ||
+      (n === 6 && stems.includes("丙")) ||
+      (n === 8 && stems.includes("丁"));
+    assert.equal(!!review, expected);
+    if (review) {
+      assert.ok(o.notes.includes(review));
+      assert.ok(review.includes(c.cells[10 - n].name + "宫"));
+      assert.ok(review.includes({ 2: "丑冲未", 6: "辰冲戌", 8: "未冲丑" }[n]));
+      assert.equal(review.includes("一尊龙"), n === 6);
+      const opposite = c.cells[10 - n];
+      const penalty = { 2: /己/, 4: /壬|癸/, 8: /庚/ }[10 - n].test(
+        opposite.sky + opposite.ground
+      );
+      assert.equal(
+        review.includes("暂不建议直接冲墓"),
+        !joint && (opposite.pressure || penalty)
+      );
+      assert.equal(review.includes("空亡"), opposite.void);
+    }
     const names = o.symbols.map(s => s.name);
     assert.equal(new Set(names).size, names.length);
     for (const name of names) hit.add(name);

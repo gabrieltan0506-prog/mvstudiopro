@@ -1,3 +1,4 @@
+import { pairedReview, tombReview } from "./tombReview.mjs";
 import { supportSigns } from "../../shared/bazi/yinBusiness.ts";
 import { punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { combinationBlocks } from "./combinations.mjs";
@@ -488,6 +489,10 @@ export function inspectPalace(c, n) {
     x.god,
   ]);
   const notes = [...explainMarks(c, x), ...patternNotes(c, x, full)];
+  const tomb = tombReview(c, n);
+  if (tomb) notes.push(tomb);
+  const pairNote = pairedReview(c, n);
+  if (pairNote) notes.push(pairNote);
   const signs = supportSigns(c, n, true);
   if (signs) notes.push("实务取象 · " + signs);
   const blocks = combinationBlocks(x, c);

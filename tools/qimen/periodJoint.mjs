@@ -1,3 +1,4 @@
+import { pairedReview, tombReview } from "./tombReview.mjs";
 import { names } from "./patternBook.mjs";
 import { separateBirthReason } from "./sameBirthPillars.mjs";
 import { workText } from "./workTiming.mjs";
@@ -31,12 +32,18 @@ function checkAt(pan, n) {
   const marks = palaceLabels(n, cell, pan.chief);
   if (!marks.length) return "";
   const notes = [cell.name + "宫见" + marks.join("、") + "。"];
+  const pairNote = pairedReview(pan, n);
   for (const g of punishedStems(n, cell)) {
+    if (pairNote && g === "壬") continue;
     const p = punishmentPractice(n, g);
     notes.push(p.check, p.remove, p.absent, p.clear, p.add);
   }
   if (marks.some(m => m.endsWith("入墓")))
-    notes.push("先核实搁置的资源由谁启用，未落实前另备方案。");
+    notes.push(
+      "先核实搁置的资源由谁启用，未落实前另备方案。",
+      tombReview(pan, n)
+    );
+  if (pairNote) notes.push(pairNote);
   if (marks.includes("空亡")) notes.push("口头承诺先等书面确认。");
   if (marks.includes("门迫"))
     notes.push(
