@@ -5,6 +5,16 @@ import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
 
 // 只合并同一运段、同一事项已有的证据。核物取本项受阻的原宫，不借全年总评指定物件。
+// 实务补充。只在核实资金来源时读此象，不把八神九星改列四害。
+export function fundingNote(cell) {
+  return (
+    (cell.god === "腾蛇" ? "腾蛇临资金，口头承诺可能落空。" : "") +
+    (cell.star === "英"
+      ? "天英重外在表现，条件看似优厚，实际可用的资金可能有限。"
+      : "")
+  );
+}
+
 function combination(c) {
   const pair = c.sky[0] + c.ground[0];
   const main = names[pair]?.[0]?.[0];
@@ -141,21 +151,29 @@ export function periodJoint(chart, pan, s, timing) {
         qmDir > 0 &&
         platform === pan.locate("戊") &&
         work.board.annual.some(p => p.relation === "生我" && !p.marks.length);
+      const uncertainty = funded ? fundingNote(pan.cells[platform]) : "";
       rows.push({
-        topic: qmDir > 0 ? "岗位支持" : "岗位压力",
+        topic: uncertainty
+          ? "资金有支援之象，兑现待核"
+          : qmDir > 0
+            ? "岗位支持"
+            : "岗位压力",
         bz: l ? "运" + l.by + l.verb + l.title + "。" + bz : "",
         qm: qmDir
           ? qm +
             combination(pan.cells[platform]) +
             (funded
-              ? "岗位与资金戊同宫，年有生助。可查外部支援，来源待核。"
+              ? "岗位与资金戊同宫，年有生助。可查外部支援，来源待核。" +
+                uncertainty
               : "")
           : "",
-        action: funded
-          ? "将家人支援、借入款和经营到账分开核对，不能把支援算作营业收入。"
-          : qmDir > 0
-            ? "确认谁能协调人手与权限。岗位有支持不代表项目已有收入。"
-            : check + "把新旧职责和交接日期列在一起，请双方确认。",
+        action: uncertainty
+          ? "先核对实际到账日期和金额。尚在洽谈的款项单独列出，家人支援、借入款与经营到账分开记录。"
+          : funded
+            ? "将家人支援、借入款和经营到账分开核对，不能把支援算作营业收入。"
+            : qmDir > 0
+              ? "确认谁能协调人手与权限。岗位有支持不代表项目已有收入。"
+              : check + "把新旧职责和交接日期列在一起，请双方确认。",
         site: qmDir < 0 ? involved.map(n => checkAt(pan, n)).find(Boolean) : "",
       });
     }

@@ -9,7 +9,12 @@ import { formatLocal } from "../../shared/bazi/solarTerms.ts";
 import { workText, checkWorkMonth } from "./workTiming.mjs";
 import { birthTiming } from "./birthTiming.mjs";
 
-import { agreement, periodJoint, jointView } from "./periodJoint.mjs";
+import {
+  fundingNote,
+  agreement,
+  periodJoint,
+  jointView,
+} from "./periodJoint.mjs";
 for (const a of [-1, 0, 1])
   for (const b of [-1, 0, 1]) {
     A.equal(agreement(a, b) === "分歧", a * b < 0);
@@ -524,3 +529,8 @@ for (const [year, month, day, hour, minute, gender, target, topic] of [
 }
 
 A.deepEqual(seenJoint, new Set(["both", "bz", "qm"]));
+
+A.equal(fundingNote({ god: "六合", star: "任" }), "");
+A.doesNotMatch(fundingNote({ god: "腾蛇", star: "任" }), /天英/);
+A.doesNotMatch(fundingNote({ god: "六合", star: "英" }), /腾蛇/);
+A.match(fundingNote({ god: "腾蛇", star: "英" }), /腾蛇.*落空.*天英.*实际可用/);
