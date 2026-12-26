@@ -1,0 +1,70 @@
+import A from "node:assert/strict";
+import { chart, manualChart, ring, relation } from "./chart.mjs";
+import { pairedTrials } from "./shift.mjs";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { electionEvidence } from "./election.mjs";
+const times = ["2027-01-17T12:55", "2027-01-28T20:55", "2027-02-01T18:55"];
+for (const t of times) {
+  const source = chart(t);
+  for (let j = 1; j <= 9; j++) {
+    const c = manualChart(t, j);
+    const original = JSON.stringify(c);
+    A.deepEqual(c.pillars, source.pillars);
+    A.equal(c.dun, "阳");
+    const trials = pairedTrials(c);
+    A.equal(trials.length, 8);
+    A.equal(new Set(trials.map(v => v.board.day)).size, 8);
+    const rim = new Map(outerStems(c).map(o => [o.n, o.text]));
+    for (const { board: b, delta, clear, supports, issues } of trials) {
+      const move = n => ring[(ring.indexOf(n) + 8 + delta) % 8];
+      A.equal(b.day, move(c.locate(c.pillars[2][0])));
+      A.equal(b.hour, move(c.locate(c.pillars[3][0])));
+      A.equal(b.chief, move(c.chief));
+      A.equal(supports, b.day === b.hour || relation(b.hour, b.day) === "我生");
+      A.equal(
+        clear,
+        [b.day, b.hour].every(n => !palaceLabels(n, b.cells[n], b.chief).length)
+      );
+      for (const n of ring) {
+        const to = b.cells[move(n)];
+        for (const k of ["door", "god", "star", "sky", "ground"])
+          A.equal(to[k], c.cells[n][k]);
+        for (const k of ["horse", "void"]) A.equal(to[k], c.cells[move(n)][k]);
+        A.equal(to.shiftedOuter, rim.get(n));
+      }
+      A.throws(() => electionEvidence(b), /自选局/);
+      A.ok(issues.length);
+    }
+    A.equal(JSON.stringify(c), original);
+  }
+}
+const jan = pairedTrials(manualChart(times[1], 7));
+A.deepEqual(jan[0].issues, ["时宫未生日宫"]);
+A.equal(jan[0].clear, true);
+A.equal(jan.find(v => v.delta === -3).supports, true);
+A.equal(jan.find(v => v.delta === -3).clear, false);
+const feb = pairedTrials(manualChart(times[2], 7));
+A.deepEqual(feb[1].issues, ["时宫开门方位不合"]);
+for (const other of [
+  chart(times[0]),
+  manualChart(times[0], 2, "chaibu"),
+  { ...manualChart(times[0], 3), purpose: "birth" },
+])
+  A.throws(() => pairedTrials(other), /自选布局/);
+const good = pairedTrials(manualChart("2026-10-01T09:48", 2));
+A.deepEqual(good[0].issues, []);
+A.deepEqual(good.find(t => t.delta === 3).issues, []);
+console.log(
+  "三时九局八方共216盘，1728宫主寄暗干、马空固定、星门神同步和转后四害核对通过"
+);
+for (const [i, t] of times.entries()) {
+  const rows = Array.from({ length: 9 }, (_, j) =>
+    pairedTrials(manualChart(t, j + 1), [3, 4, 6, 7])
+  ).flat();
+  const placed = rows.filter(v => v.fits);
+  A.equal(placed.length, [16, 20, 20][i]);
+  A.equal(placed.filter(v => v.clear).length, [3, 6, 2][i]);
+  A.ok(placed.every(v => v.board.day === v.board.hour || !v.supports));
+}
+A.throws(() => pairedTrials(manualChart(times[1], 7), [5]), /方位/);

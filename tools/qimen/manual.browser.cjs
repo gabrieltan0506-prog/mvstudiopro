@@ -192,10 +192,30 @@ const { pathToFileURL } = require("node:url");
         "2"
       );
       await page.click("#manual > summary");
+      await time("2027-01-28T20:55");
+      await page.click("#manual > summary");
+      for (const n of [3, 4, 6, 7])
+        await page.click('.plan-directions input[value="' + n + '"]');
+      await page.click("#pairRun");
+      A.match(await text("#pairResult"), /两宫均可摆放 20 个，其中无四害 6 个/);
+      await page.click("#pairResult .pair-tabs button:nth-child(7)");
+      A.match(
+        await text("#pairDetail"),
+        /丁加戊.*青龙转光.*辛加丁.*狱神得奇.*时宫未生日宫/s
+      );
+      A.equal((await page.$$("#pairDetail [data-slot]")).length, 9);
+      A.ok(
+        await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
+      );
+      await page.click(
+        "#pairResult .pair-tabs + .pair-tabs button:nth-child(7)"
+      );
+      A.match(await text("#pairDetail"), /逆3宫.*日宫门迫/s);
+      await page.click("#manual > summary");
       await time("2026-10-01T07:48");
       await page.click("#manual > summary");
       await page.select("#planSpan", "12");
-      for (const n of [7, 6])
+      for (const n of [3, 4])
         await page.click('.plan-directions input[value="' + n + '"]');
       await page.click("#planLife");
       await page.click("#planRun");

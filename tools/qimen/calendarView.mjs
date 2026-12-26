@@ -5,6 +5,7 @@ import {
   checkStudyDate,
   checkStudyYear,
   studyYearContext,
+  studyReading,
 } from "./studyYear.mjs";
 import { bindSeatCases } from "./seatCases.mjs";
 import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
@@ -259,6 +260,51 @@ export function bindCalendarReview(r, root, text, show) {
       '<label hidden>干支年<select id="studyPillar"><option value="">请选择</option></select></label></div>' +
       '<div id="studyResult" aria-live="polite"></div>' +
       "<small>可核对转学、学习节奏和考试记录，不由年支推断录取日期或分数。W09 ¶1523、5240、5297–5300、5367、5382。</small>";
+    // W09 ¶5367 的四年回顾只使用已经走完的立春年。
+    const past = data.studyYears.filter(r => r.offset < 0);
+    if (past.length >= 2) {
+      const groups = studySpans(past);
+      const history = document.createElement("details");
+      history.id = "studyHistory";
+      const summary = document.createElement("summary");
+      summary.textContent =
+        "回看 " +
+        past[0].year +
+        " 至 " +
+        past.at(-1).year +
+        " · " +
+        past.length +
+        " 年落入 " +
+        groups.length +
+        " 宫";
+      const lines = document.createElement("div");
+      lines.className = "history-lines";
+      const marks = [[child.n, learner]];
+      for (const group of groups) {
+        const { n, rows } = group;
+        const spot = studyYearContext(c, child, rows[0]).annual;
+        marks.push([n, rows.map(v => v.pillar[1]).join("、")]);
+        const line = document.createElement("p");
+        line.textContent =
+          rows.map(v => v.year + " " + v.pillar).join("、") +
+          " · " +
+          spot.name +
+          "宫" +
+          (spot.marks.length ? "见" + spot.marks.join("、") : "未见四害") +
+          "。";
+        lines.append(line);
+      }
+      const note = document.createElement("small");
+      note.textContent =
+        "按立春年对照历年学习记录。相邻两年同宫，宫内组合只看一次。年支落宫不能代替实际成绩。";
+      history.append(
+        summary,
+        reviewBoard(c, "历年年支与学生原宫", marks),
+        lines,
+        note
+      );
+      box.append(history);
+    }
     const mode = box.querySelector("#studyModePick"),
       result = box.querySelector("#studyResult");
     const fields = {
@@ -318,6 +364,10 @@ export function bindCalendarReview(r, root, text, show) {
           ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
         ])
       );
+      const reading = document.createElement("p");
+      reading.className = "study-reading";
+      reading.textContent = studyReading(c, child, match, data.studyFu);
+      section.append(reading);
       result.append(section);
     }
     function render(field) {

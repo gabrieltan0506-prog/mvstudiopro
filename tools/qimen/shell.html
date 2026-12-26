@@ -138,6 +138,10 @@ select,input,button{max-width:100%;min-height:40px}
 #shift .shift-list{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--gold);padding-top:15px;margin-top:16px}
 #shift .shift-list button{background:var(--ivory);color:var(--ink);border:1px solid var(--gold)}
 #shift .shift-list button[aria-pressed=true]{background:var(--light);box-shadow:inset 0 0 0 1px #997236}
+#pairResult .pair-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+#pairResult button[aria-pressed=false]{color:#21485b;background:#faf8ef;border:1px solid #baa176}
+#pairDetail{overflow-wrap:anywhere;background:#fffdf8;padding:12px;border-block:1px solid #ccb992;container-type:inline-size}
+#pairDetail p{margin:8px 0;font-size:15px;line-height:1.6}#pairDetail>b{color:#1c4757;font: bold 17px/1.6 "Times New Roman","Songti SC",serif}
 #layoutPlan .plan-list{display:grid;gap:6px}
 #layoutPlan button{max-width:100%;white-space:normal;height:auto}
 #layoutPlan fieldset{min-width:0;border:1px solid var(--gold)}
@@ -290,9 +294,14 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>时间、四柱与阴阳遁沿用原盘，只选局数。</small></div>
 <div id="manualResult" aria-live="polite"></div>
 <section id="layoutPlan" hidden>
-<h3>提前选局 · 日时同宫取休门</h3>
-<p>从上方北京时间开始，每隔两小时试排一至九局。到时在现场按所选时间和局数开局，核对方位及实物。</p>
 <fieldset><legend>可摆放方位</legend><div class="plan-directions"></div></fieldset>
+<h3>日时两宫 · 固定时间试排九局</h3>
+<p>按上方时间，原位与七个转向逐一对照。先核日时格局，再看转后的四害、门向和时宫能否生日宫。双宫都要落在勾选的方位，未勾选时查全部方位。</p>
+<button type="button" id="pairRun">对照九局与转向</button>
+<div id="pairResult"></div>
+<h3>日时同宫 · 按可摆放位置取休门</h3>
+<p>从上方北京时间开始，每隔两小时试排一至九局。到时在现场按所选时间和局数开局，核对方位及实物。</p>
+
 <div class="wrap"><label><input type="checkbox" id="planLife">兼看生门</label>
 <label>范围 <select id="planSpan"><option value="1">只看所填时间</option><option value="12">连续十二个时辰</option><option value="36">连续三十六个时辰</option></select></label>
 <button type="button" id="planRun">筛选布局候选</button></div>

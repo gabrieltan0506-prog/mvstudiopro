@@ -2,7 +2,7 @@ import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import { yearGanzhiIndex } from "../../shared/bazi/pillars.ts";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
-import { branchPalace } from "./chart.mjs";
+import { branchPalace, relation } from "./chart.mjs";
 
 // W09 ¶1523、5240、5367。年支回看问事原宫。仅知干支时，不从相近年份猜轮次。
 export function checkStudyYear(c, input) {
@@ -89,4 +89,62 @@ export function checkStudyDate(c, date) {
     const { pillar, n } = checkStudyYear(c, { pillar: stem + branch });
     return { pillar, n, start: from, endExclusive: boundaries[i + 1] };
   });
+}
+
+// W09 ¶5240 只取午年离宫的三项完整组合。天辅所在宫与学生原宫的
+// 生克是师生关系的旁证，不能从一次回顾推定录取或老师的态度。
+export function studyReading(c, child, match, fu) {
+  const { student, annual, same } = studyYearContext(c, child, match);
+  const cell = c.cells[annual.n];
+  const notes = [
+    match.pillar[1] +
+      "填实" +
+      cell.name +
+      "宫，" +
+      cell.god +
+      "、天" +
+      cell.star +
+      "、" +
+      cell.door +
+      "门。",
+  ];
+  if (same) notes.push("年支与学生同宫，只看一次。");
+  else if (annual.n + student.n === 10)
+    notes.push("年支落在学生原宫的对宫，可回看当年学习节奏有无变化。");
+  const affected = student.marks.length || annual.marks.length;
+  if (affected) notes.push("学生原宫或年支所在宫见四害，不以吉论。");
+  if (fu === undefined) return notes.join("");
+  if (c.cells[fu]?.star !== "辅") throw Error("请核对原盘天辅位置");
+  if (fu === annual.n) {
+    if (!affected && fu === 9 && cell.god === "九天" && cell.door === "杜") {
+      notes.push(
+        "王氏原例以九天取上升、天辅看学业、杜门看技术。可对照这一年的实作与考试表现。"
+      );
+    } else notes.push("天辅与年支重合，只作一处旁证。");
+  }
+  if (fu === student.n) notes.push("天辅与学生同宫，不再分别比较。");
+  else {
+    const a = c.cells[fu],
+      b = c.cells[student.n];
+    const label = x => x.name + "宫" + x.phase;
+    const rel = relation(fu, student.n);
+    const reverse = rel === "生我" || rel === "克我";
+    const verb = rel === "比和" ? "与" : rel.includes("生") ? "生" : "克";
+    notes.push(
+      "天辅与学生分看，" +
+        label(reverse ? b : a) +
+        verb +
+        label(reverse ? a : b) +
+        (rel === "比和" ? "比和" : "") +
+        "。"
+    );
+    if (rel === "我克")
+      notes.push("可核对师生沟通是否顺畅，不能据此认定老师有偏见。");
+    if (fu !== annual.n) {
+      const limits = palaceLabels(fu, a, c.chief);
+      if (limits.length)
+        notes.push("天辅所在宫见" + limits.join("、") + "，不凭此星判吉。");
+    }
+  }
+  return notes.join("");
 }

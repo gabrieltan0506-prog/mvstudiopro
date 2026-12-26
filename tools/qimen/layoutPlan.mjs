@@ -1,5 +1,5 @@
 import { manualChart, ring } from "./chart.mjs";
-import { layoutOptions } from "./shift.mjs";
+import { layoutOptions, pairedTrials } from "./shift.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { describeLayout } from "./siteLayoutView.mjs";
 import { boardGrid } from "./electionView.mjs";
@@ -42,21 +42,34 @@ export function bindPlan($, pick) {
     .join("");
   let base;
   function clear() {
+    $("#pairResult").replaceChildren();
     list.replaceChildren();
     view.replaceChildren();
     status.textContent = "";
   }
   root.addEventListener("input", clear);
+  const placesChosen = () =>
+    Array.from(root.querySelectorAll("fieldset input:checked"), e =>
+      Number(e.value)
+    );
+  $("#pairRun").onclick = () => {
+    clear();
+    if (!base || root.hidden || $("#shift").hidden || !$("#manual").open)
+      return;
+    const panel = $("#pairResult");
+    try {
+      showPairs(panel, base.time, placesChosen());
+    } catch (e) {
+      panel.textContent = e.message;
+    }
+  };
   $("#planRun").onclick = () => {
     clear();
     if (!base || root.hidden || $("#shift").hidden || !$("#manual").open)
       return;
     try {
       const count = Number($("#planSpan").value);
-      const places = Array.from(
-        root.querySelectorAll("fieldset input:checked"),
-        e => Number(e.value)
-      );
+      const places = placesChosen();
       const rows = plans(base.time, count, places, $("#planLife").checked);
       status.textContent =
         "已查 " +
@@ -117,4 +130,133 @@ export function bindPlan($, pick) {
         : null;
     root.hidden = !base;
   };
+}
+
+function showPairs(panel, time, places) {
+  const rows = Array.from({ length: 9 }, (_, i) => {
+    const c = manualChart(time, i + 1);
+    const trials = pairedTrials(c, places);
+    return { c, trials, options: trials.filter(v => !v.issues.length) };
+  });
+  const count = rows.reduce((sum, r) => sum + r.options.length, 0);
+  function add(parent, tag, content) {
+    const el = document.createElement(tag);
+    el.textContent = content;
+    parent.append(el);
+    return el;
+  }
+  function tabs(items, title, change) {
+    const bar = add(panel, "div", "");
+    bar.className = "pair-tabs";
+    return items.map(item => {
+      const button = add(bar, "button", title(item));
+      button.type = "button";
+      button.onclick = () => {
+        for (const other of bar.children)
+          other.setAttribute("aria-pressed", String(other === button));
+        change(item);
+      };
+      return button;
+    });
+  }
+  add(
+    panel,
+    "p",
+    time.replace("T", " ") +
+      " · " +
+      rows[0].c.pillars.join(" ") +
+      "。九局共 72 个位置，" +
+      (places.length
+        ? "两宫均可摆放 " +
+          rows.flatMap(r => r.trials).filter(v => v.fits).length +
+          " 个，其中无四害 " +
+          rows.flatMap(r => r.trials).filter(v => v.fits && v.clear).length +
+          " 个。"
+        : "") +
+      count +
+      " 个通过位置及禁项复核。格局与用途另审，景门须结合事项。"
+  );
+  const describe = v =>
+    v.delta === 0
+      ? "原位"
+      : (v.delta > 0 ? "顺" : "逆") + Math.abs(v.delta) + "宫";
+  const juButtons = tabs(
+    rows,
+    r =>
+      r.c.dun +
+      "遁" +
+      r.c.ju +
+      "局" +
+      (r.options.length ? " · " + r.options.length + "处" : ""),
+    r => {
+      while (panel.children.length > 2) panel.lastElementChild.remove();
+
+      function pair(el, board) {
+        for (const n of new Set([board.day, board.hour])) {
+          const cell = board.cells[n];
+          const role =
+            board.day === board.hour
+              ? "日时同宫"
+              : n === board.day
+                ? "日干"
+                : "时干";
+          add(
+            el,
+            "p",
+            role +
+              " · " +
+              describeLayout(cell) +
+              (cell.labels.length ? " · " + cell.labels.join("、") : "")
+          );
+        }
+      }
+
+      const controls = tabs(
+        r.trials,
+        v => describe(v) + (v.issues.length ? "" : " · 待审"),
+        v => {
+          panel.querySelector("#pairDetail")?.remove();
+          const detail = add(panel, "div", "");
+          detail.id = "pairDetail";
+          const b = v.board;
+          add(
+            detail,
+            "b",
+            time.replace("T", " ") +
+              "　" +
+              r.c.pillars[2] +
+              "日 " +
+              r.c.pillars[3] +
+              "时 · " +
+              r.c.dun +
+              "遁" +
+              r.c.ju +
+              "局 · " +
+              describe(v)
+          );
+          pair(detail, b);
+          const picture = add(detail, "div", "");
+          picture.innerHTML = boardGrid(b, b.day, true);
+          if (b.day !== b.hour)
+            picture
+              .querySelector('[data-slot="' + b.hour + '"]')
+              .classList.add("site-life");
+          add(
+            detail,
+            "p",
+            v.issues.length
+              ? "复核 · " + v.issues.join("；")
+              : "位置与禁项已核，须另审格局。"
+          );
+        }
+      );
+      controls[0].click();
+    }
+  );
+  juButtons[
+    Math.max(
+      0,
+      rows.findIndex(r => r.options.length)
+    )
+  ].click();
 }

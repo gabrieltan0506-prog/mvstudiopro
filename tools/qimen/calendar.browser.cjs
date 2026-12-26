@@ -197,11 +197,21 @@ const { pathToFileURL } = require("node:url");
       await p.select("#studyModePick", "year");
       await set("#studyYear", "2002");
       A.match(
+        await text("#studyResult .study-reading"),
+        /午填实离九宫.*九天.*天辅.*杜门.*技术.*离九宫火克兑七宫金/s
+      );
+      A.doesNotMatch(
+        await text("#studyResult .study-reading"),
+        /录取|考上|必然/
+      );
+      A.match(
         await text("#studyResult .review-key"),
         /孩子.*正西.*年支午、天辅参考.*正南/s
       );
       A.equal((await p.$$("#studyResult .review-key span")).length, 2);
       await set("#studyYear", "2003");
+      A.doesNotMatch(await text("#studyResult .study-reading"), /技术/);
+      A.match(await text("#studyResult .study-reading"), /不以吉论/);
       A.equal((await p.$$("#studyResult .review-key span")).length, 3);
       await fit();
       await p.select("#studyMode", "subject");
@@ -221,6 +231,17 @@ const { pathToFileURL } = require("node:url");
         await text(".study-span"),
         /未、申连续两年同宫.*2003 癸未.*2004 甲申/s
       );
+      await p.click("#studyHistory summary");
+      A.match(
+        await text("#studyHistory"),
+        /2003.*2006.*4 年.*3 宫.*未、申.*西南.*酉.*正西.*戌.*西北/s
+      );
+      A.equal((await p.$$("#studyHistory [data-slot]")).length, 9);
+      A.match(
+        await text("#studyHistory .history-lines"),
+        /坤二.*门迫.*兑七.*门迫.*乾六.*丙入墓/s
+      );
+      A.doesNotMatch(await text("#studyHistory"), /2007|2008/);
       await p.click('[data-review="7"]');
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "7");
       await fit();
@@ -279,6 +300,11 @@ const { pathToFileURL } = require("node:url");
       await p.click("#studyResult button");
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "1");
       await set("#studyYear", "2002");
+      A.match(
+        await text("#studyResult .study-reading"),
+        /午填实离九宫，玄武、天芮、开门/
+      );
+      A.doesNotMatch(await text("#studyResult .study-reading"), /技术|天辅/);
       A.equal(await p.$(chosen), null);
       A.equal(await p.$(".grid .current"), null);
       A.match(await text("#studyResult"), /壬午年.*时段之外.*年支午.*正南/s);

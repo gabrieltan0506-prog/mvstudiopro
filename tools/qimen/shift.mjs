@@ -48,7 +48,8 @@ function project(c, source, delta, focus) {
   const eligible = affected.every(n => !cells[n].blocks.length);
   const supports = concentrated || relation(day, hour) === "生我";
   const selected = focus === "day" ? day : hour;
-  const inRange = allowedDirections[cells[selected].door].includes(selected);
+  const inRange =
+    allowedDirections[cells[selected].door]?.includes(selected) ?? false;
   return {
     delta,
     method: c.method,
@@ -202,4 +203,74 @@ export function layoutOptions(c, { places, withLife }) {
     });
   }
   return { home, life, options };
+}
+
+// 布局前先看日时干的组合，再核原位和七个转向。保留原位四害以供前后对照。
+// 这里只验证位置和禁项，不代替格局及所办事项的人工审定。
+export function pairedTrials(c, places = []) {
+  if (!Array.isArray(places) || places.some(n => !ring.includes(n)))
+    throw Error("请核对可摆放方位");
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual !== true ||
+    !c.time
+  )
+    throw Error("仅供问事阴盘自选布局复核");
+  const source = boardEvidence(c);
+  return [0, ...steps].map(delta => {
+    const v = project(c, source, delta, "hour");
+    const fits = !places.length || v.affected.every(n => places.includes(n));
+    const issues = [...source.exclusions];
+    if (!fits) issues.push("超出可摆放方位");
+    if (delta && v.repeated) issues.push("转后伏吟或反吟");
+    if (!v.supports) issues.push("时宫未生日宫");
+    for (const n of v.affected) {
+      const cell = v.cells[n];
+      const role = v.day === v.hour ? "日时" : n === v.day ? "日" : "时";
+      const why = [...cell.labels, ...cell.blocks];
+      if (["腾蛇", "螣蛇", "騰蛇"].includes(cell.god)) why.push("腾蛇");
+      if (cell.sky.startsWith("庚")) why.push("庚居首");
+      const dirs = allowedDirections[cell.door];
+      if (!dirs) why.push(cell.door + "门不取");
+      else if (
+        !dirs.includes(n) &&
+        !(v.day === v.hour && !delta && cell.door === "休" && n === 4)
+      )
+        why.push(cell.door + "门方位不合");
+      if (why.length) issues.push(role + "宫" + why.join("、"));
+    }
+    const {
+      cells,
+      chief,
+      gate,
+      center,
+      day,
+      hour,
+      pillars,
+      dun,
+      method,
+      host,
+    } = v;
+    return {
+      delta,
+      issues,
+      board: {
+        manual: true,
+        cells,
+        chief,
+        gate,
+        center,
+        day,
+        hour,
+        pillars,
+        dun,
+        method,
+        host,
+      },
+      fits,
+      clear: v.clear,
+      supports: v.supports,
+    };
+  });
 }
