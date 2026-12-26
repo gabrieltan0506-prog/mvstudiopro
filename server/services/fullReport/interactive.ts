@@ -293,6 +293,24 @@ export function interactiveView(
     d.analysis.capacity.rows.some(r => !yearIds.includes(r.year))
   )
     return invalid();
+  // 出生盘固定，旧书允许整册未排，新书不得缺年或在不同年份混入别的排法。
+  const firstBirth = d.years[0]?.birthReading;
+  if (
+    d.years.some(({ birthReading: b }) =>
+      firstBirth === undefined
+        ? b !== undefined
+        : !b ||
+          !firstBirth ||
+          !Array.isArray(b.rows) ||
+          !b.rows.length ||
+          !b.name ||
+          b.name !== firstBirth.name ||
+          b.natal !== firstBirth.natal ||
+          !b.natal.startsWith(b.name) ||
+          b.rules !== firstBirth.rules
+    )
+  )
+    return invalid();
   const years = d.years.map((y, i) => {
     const t = d.annualPeriods[i],
       calendar = annual.filter(m => m.year === y.year);
@@ -305,6 +323,22 @@ export function interactiveView(
     )
       return invalid();
     const issued = visible.annualPeriods[i];
+    const birth = visible.years[i].birthReading;
+    if (
+      birth &&
+      (birth.rows.length !== issued.phases.length ||
+        birth.rows.some((r, j) => {
+          const phase = issued.phases[j];
+          return (
+            r.start !== phase.start ||
+            r.endExclusive !== phase.endExclusive ||
+            r.luck !== phase.luck ||
+            r.active !== phase.active ||
+            r.early !== phase.early
+          );
+        }))
+    )
+      return invalid();
     return {
       year: y.year,
       pillar: y.pillar,
@@ -312,6 +346,33 @@ export function interactiveView(
       endExclusive: t.endExclusive,
       phases: phases(issued.phases),
       timing: timing(y, issued.phases),
+      ...(birth
+        ? {
+            birthReading: {
+              natal: cn(birth.natal),
+              rules: cn(birth.rules),
+              rows: birth.rows.map(
+                ({
+                  start,
+                  endExclusive,
+                  luck,
+                  active,
+                  early,
+                  evidence,
+                  detail,
+                }) => ({
+                  start,
+                  endExclusive,
+                  luck,
+                  active,
+                  early,
+                  evidence: cn(evidence),
+                  detail: cn(detail),
+                })
+              ),
+            },
+          }
+        : {}),
       money: point(y.money),
       work: point(y.work),
       home: point(y.home),

@@ -1,3 +1,8 @@
+import {
+  qimenMethods,
+  qimenLabels,
+  type QimenMethod,
+} from "@shared/qimenMethod";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -60,6 +65,7 @@ export function Desk({
   );
   const [useChart, setUseChart] = useState(false);
   const [product, setProduct] = useState<Product>();
+  const [qimenMethod, setQimenMethod] = useState<QimenMethod>("yinpan");
   const [order, setOrder] = useState<Purchase>();
   const [mealDraft, setMealDraft] = useState<MealDraft>({});
   const [mealIssue, setMealIssue] = useState("");
@@ -212,7 +218,14 @@ export function Desk({
     }
     setOrder(
       product === "book"
-        ? { ...common, product, edition, profile: profile.data, meal }
+        ? {
+            ...common,
+            product,
+            edition,
+            qimenMethod,
+            profile: profile.data,
+            meal,
+          }
         : { ...common, product, profile: profile.data }
     );
   }
@@ -430,6 +443,31 @@ export function Desk({
                 onPatch={patch => setForm(prev => ({ ...prev, ...patch }))}
                 currentYear={year}
               />
+              {product === "book" && (
+                <label>
+                  生时奇门排法{" "}
+                  <select
+                    value={qimenMethod}
+                    onChange={e =>
+                      setQimenMethod(e.target.value as QimenMethod)
+                    }
+                  >
+                    {qimenMethods.map(method => (
+                      <option key={method} value={method}>
+                        {qimenLabels[method]}
+                      </option>
+                    ))}
+                  </select>
+                  <small className="block">
+                    {qimenMethod === "yinpan"
+                      ? "取年支、农历月日和时支定局，提前五分钟换时辰。"
+                      : qimenMethod === "zhirun"
+                        ? "按符头排连续三元，芒种或大雪超九日置闰。"
+                        : "按实际交节时刻换局，依当天符头定三元。"}
+                    仅作大运、流年补充，不改变八字分数。
+                  </small>
+                </label>
+              )}
               {product === "book" && library.owner && (
                 <label>
                   本次命书语言{" "}
@@ -485,6 +523,8 @@ export function Desk({
               {order.profile.birth.day}日 {order.profile.birth.hour}时
               {order.profile.birth.minute}分　
               {order.profile.birthplace?.label ?? "默认中国大陆时间"}
+              {order.product === "book" &&
+                "　生时奇门 · " + qimenLabels[order.qimenMethod ?? "yinpan"]}
             </p>
           )}
           {mealIssue && (

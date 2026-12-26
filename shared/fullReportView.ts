@@ -50,6 +50,17 @@ type Period = Range & {
   remedy: string;
 };
 export type ViewYear = Period & {
+  birthReading?: {
+    natal: string;
+    rules: string;
+    rows: (Range & {
+      luck: string;
+      active: string;
+      early: boolean;
+      evidence: string;
+      detail: string;
+    })[];
+  };
   home: ReportPoint;
   capacity: ReportPoint;
   summary: string;

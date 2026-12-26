@@ -29,6 +29,17 @@ export function fromIssueDay(d: Report, start: string): Report {
   return {
     ...d,
     months: [current, ...d.months.slice(1)],
+    years: d.years.map((y, i) =>
+      i === 0 && y.birthReading
+        ? {
+            ...y,
+            birthReading: {
+              ...y.birthReading,
+              rows: remaining(y.birthReading.rows),
+            },
+          }
+        : y
+    ),
     annualPeriods: [
       { ...year, start, phases: remaining(year.phases) },
       ...d.annualPeriods.slice(1),

@@ -1013,6 +1013,26 @@ function Reading({
             {annual ? (
               <>
                 <p>{y.summary}</p>
+                {y.birthReading && (
+                  <details className="rr-birth-pan">
+                    <summary>生时奇门与{y.year}年</summary>
+                    <p>{y.birthReading.natal}</p>
+                    {y.birthReading.rows.map(row => (
+                      <section key={row.start}>
+                        <strong>
+                          {range(row)} · {row.luck}运
+                          {row.early ? "（提前进气）" : ""}
+                        </strong>
+                        <p>{row.evidence}</p>
+                        <p>{row.detail}</p>
+                      </section>
+                    ))}
+                    <p className="rr-caption">
+                      {y.birthReading.rules}
+                      固定出生盘，按八字交运日期分段对照。原有八字评分保持不变。
+                    </p>
+                  </details>
+                )}
                 <Timing
                   period={y}
                   heading="这一年，分时段看轻重"

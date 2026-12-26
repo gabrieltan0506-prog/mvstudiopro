@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { chart } from "./chart.mjs";
+import { symbols, inspectPalace } from "./symbols.mjs";
+
+const ring = [1, 8, 3, 4, 9, 2, 7, 6];
+const groups = { 天干: 10, 地支: 12, 八宫: 8, 八门: 8, 九星: 8, 八神: 8 };
+assert.equal(symbols.length, 54);
+assert.equal(new Set(symbols.map(x => x.name)).size, 54);
+for (const [group, count] of Object.entries(groups))
+  assert.equal(symbols.filter(x => x.group === group).length, count);
+for (const item of symbols) {
+  assert.match(item.ref, /^W09 ¶\d+(?:[、–]\d+)*$/);
+  assert.ok(item.text.length > 9);
+}
+
+// W09 印刷图外围八宫按坎艮震巽离坤兑乾记录。传入时刻、书中起始段号和原图干字。
+const examples = [
+  ["2006-12-26T16:30", 2465, "壬 乙 丁 己 庚 丙 辛戊 癸"],
+  ["2005-07-30T17:32", 2505, "丁 壬己 乙 戊 癸 丙 辛 庚"],
+  ["2006-03-13T16:40", 2549, "乙 辛 壬 戊 庚癸 丙 丁 己"],
+  ["2007-07-07T16:14", 2591, "丁 丙 辛 癸 己 戊 壬 乙庚"],
+  ["2006-12-22T19:44", 2628, "壬 戊 庚癸 丙 丁 己 乙 辛"],
+  ["2007-03-17T11:48", 2666, "丁 乙庚 壬 辛 丙 癸 戊 己"],
+  ["2007-08-02T10:50", 2710, "戊 癸 壬 乙 丁辛 己 庚 丙"],
+  ["2006-08-02T13:52", 2750, "丙 戊 癸 壬 乙 辛丁 己 庚"],
+  ["2006-06-27T16:40", 2919, "丁 己 乙癸 辛 壬 戊 庚 丙"],
+  ["2007-03-17T10:00", 2960, "辛戊 癸 壬 乙 丁 己 庚 丙"],
+  ["2006-02-06T13:02", 3003, "丁 己 庚 丙 戊辛 癸 壬 乙"],
+  ["2006-01-09T16:05", 3052, "癸 辛 丙 乙 壬 戊丁 庚 己"],
+  ["2007-06-01T15:12", 3181, "丙 乙 壬 丁戊 庚 己 癸 辛"],
+  ["2006-07-27T11:14", 3250, "壬 戊 庚 丙 丁 己 癸乙 辛"],
+  ["2006-08-21T07:17", 3277, "乙 己 丁 癸 戊 丙 庚 辛"],
+  ["2006-08-21T13:22", 3313, "丙壬 庚 辛 乙 己 丁 癸 戊"],
+  ["2005-11-10T16:25", 3374, "己 辛 乙 丙 庚 丁戊 壬 癸"],
+  ["2005-12-17T16:43", 3398, "丁 乙 壬 辛 丙 癸 戊 己"],
+  ["2006-03-17T20:45", 3494, "丙 辛 癸乙 己 戊 壬 庚 丁"],
+  ["2005-12-13T11:46", 3524, "丙 戊 癸 壬 乙 丁 己 庚"],
+  ["2006-01-16T11:47", 3555, "壬己 丁 癸 戊 丙 庚 辛 乙"],
+  ["2006-01-15T17:49", 3596, "辛 丙 癸 戊 己 丁 庚乙 壬"],
+  ["2005-11-17T09:51", 3634, "丁 壬己 乙 戊 癸 丙 辛 庚"],
+  ["2005-12-26T16:53", 3676, "壬 乙 丁 己 庚 丙 辛戊 癸"],
+  ["2007-04-15T09:41", 3743, "戊 己 丁 乙庚 壬 辛 丙 癸"],
+  ["2007-01-08T09:55", 3821, "丁 乙庚 壬 辛 丙 癸 戊 己"],
+  ["2007-03-05T11:56", 3861, "己 乙 辛 壬 戊 癸庚 丙 丁"],
+  ["2007-07-20T09:01", 3893, "戊 壬 庚乙 丁 丙 辛 癸 己"],
+  ["2007-02-27T09:34", 3942, "己 庚 丙 戊辛 癸 壬 乙 丁"],
+  ["2007-05-14T09:36", 3985, "辛 庚 丁 壬 乙 戊 癸 己丙"],
+  ["2007-06-19T09:37", 4042, "丁 癸 戊 丙 庚 辛 乙 壬己"],
+  ["2007-07-04T14:39", 4096, "丁 癸 戊 丙壬 庚 辛 乙 己"],
+  ["2007-04-15T15:41", 4138, "丙 辛 癸乙 己 戊 壬 庚 丁"],
+  ["2007-04-08T15:43", 4171, "癸 己 辛丁 乙 丙 庚 戊 壬"],
+  ["2007-04-19T09:49", 4204, "癸乙 己 戊 壬 庚 丁 丙 辛"],
+  ["2007-01-08T11:52", 4240, "丙己 辛 庚 丁 壬 乙 戊 癸"],
+  ["2007-04-13T11:56", 4509, "庚 丙 戊辛 癸 壬 乙 丁 己"],
+  ["2007-04-01T11:57", 4546, "戊 壬 癸 己 辛丁 乙 丙 庚"],
+  ["2007-04-15T09:41", 4587, "戊 己 丁 乙庚 壬 辛 丙 癸"],
+  ["2007-07-04T13:59", 4624, "丁 癸 戊 丙壬 庚 辛 乙 己"],
+  ["2007-03-04T09:03", 5122, "壬丙 戊 乙 辛 己 癸 丁 庚"],
+  // W09 ¶3121 的原图只列农历，¶3139 正文补明 11 月 18 日。
+  ["2005-11-18T09:10", 3121, "戊 庚 丙 丁 己 乙 辛 壬"],
+];
+const visible = (c, n) =>
+  inspectPalace(c, n).hidden.match(/隐干(?:为)?([甲乙丙丁戊己庚辛壬癸]+)/)?.[1];
+const notes = (c, n) => inspectPalace(c, n).notes.join(" ");
+assert.equal(examples.length, 42);
+for (const [date, para, expected] of examples) {
+  const c = chart(date);
+  assert.deepEqual(
+    ring.map(n => visible(c, n)),
+    expected.split(" "),
+    "W09 ¶" + para
+  );
+}
+const seven = chart("2006-05-23T19:45");
+assert.deepEqual(
+  ring.filter(n => notes(seven, n).includes("门迫：")),
+  [3, 4, 9]
+);
+assert.deepEqual(
+  ring.filter(n => notes(seven, n).includes("空亡：")),
+  [8, 3]
+);
+assert.match(notes(seven, 8), /甲辰旬，寅卯空。寅在艮八宫/);
+assert.match(notes(seven, 3), /惊门属金，克震三宫的木/);
+assert.doesNotMatch(notes(seven, 8), /击刑：/);
+assert.match(notes(seven, 9), /门反吟：休门由本位坎一宫转到对宫离九宫/);
+assert.match(inspectPalace(seven, 5).notes[0], /中五为丙，寄在坤二/);
+assert.deepEqual(
+  inspectPalace(seven, 9)
+    .symbols.map(x => x.name)
+    .sort(),
+  ["壬", "丙", "庚", "甲", "午", "离九", "休门", "天芮", "值符", "乙"].sort()
+);
+assert.deepEqual(
+  [8, 3, 4, 9, 2, 7, 6, 1].map(n => visible(seven, n)[0]).join(""),
+  "庚壬戊乙辛己癸丁"
+);
+const agree = chart("2006-08-21T07:17");
+assert.match(notes(agree, 2), /击刑：天盘寄干己对应甲戌己/);
+assert.match(inspectPalace(agree, 5).hidden, /壬入中后此宫隐干为壬/);
+assert.match(notes(agree, 2), /星与门都在原位/);
+const vary = chart("2005-11-18T09:10");
+assert.match(inspectPalace(vary, 5).hidden, /时干癸入中.*旬首所遁的庚入中/);
+assert.match(inspectPalace(vary, 2).hidden, /隐干为乙.*则为癸/);
+const overlap = chart("2005-03-10T12:28");
+assert.deepEqual(overlap.patterns, []);
+assert.match(inspectPalace(overlap, 2).hidden, /常排隐干.*另按暗干伏吟/);
+assert.doesNotMatch(notes(overlap, 2), /星伏吟|门伏吟/);
+assert.match(
+  inspectPalace(chart("2006-01-16T11:47"), 1).hidden,
+  /常排隐干壬己/
+);
+assert.match(notes(chart("2006-01-16T11:47"), 1), /星伏吟/);
+for (const method of ["chaibu", "zhirun"]) {
+  const c = chart("2006-05-23T19:45", method);
+  for (const n of [...ring, 5]) {
+    const v = inspectPalace(c, n);
+    assert.deepEqual(v.symbols, []);
+    assert.doesNotMatch(JSON.stringify(v), /W09|W21|W24|W26|常排|星门全伏吟/);
+  }
+}
+for (const n of [0, 10, -1, 1.2, "1", null])
+  assert.throws(() => inspectPalace(seven, n));
+assert.throws(() => inspectPalace({ ...seven, method: "unknown" }, 1));
+
+const hit = new Set(),
+  press = new Set(),
+  tombs = new Set(),
+  penalties = new Set(),
+  patterns = new Set(),
+  empty = new Set();
+let exceptions = 0,
+  alias = 0;
+const offices = {
+  坎: "休蓬",
+  艮: "生任",
+  震: "伤冲",
+  巽: "杜辅",
+  离: "景英",
+  坤: "死芮",
+  兑: "惊柱",
+  乾: "开心",
+};
+for (let i = 0; i < 720; i++) {
+  const time = new Date(Date.UTC(2026, 0, 1, 0, i * 731))
+    .toISOString()
+    .slice(0, 16);
+  const c = chart(time);
+  const before = JSON.stringify(c);
+  for (const n of ring) {
+    const x = c.cells[n],
+      o = inspectPalace(c, n),
+      text = o.notes.join(" ");
+    const names = o.symbols.map(s => s.name);
+    assert.equal(new Set(names).size, names.length);
+    for (const name of names) hit.add(name);
+    assert.doesNotMatch(JSON.stringify(o), /undefined|null|NaN/);
+    for (const name of [
+      ...x.sky,
+      ...x.ground,
+      x.name,
+      x.door + "门",
+      "天" + x.star,
+      x.god,
+    ])
+      assert.ok(names.includes(name));
+    assert.equal(names.includes("甲"), n === c.chief);
+    const pressure = {
+      休: [9],
+      生: [1],
+      伤: [2, 8],
+      杜: [2, 8],
+      景: [6, 7],
+      死: [1],
+      惊: [3, 4],
+      开: [3, 4],
+    }[x.door].includes(n);
+    assert.equal(text.includes("门迫："), pressure);
+    if (pressure) press.add(n + x.door);
+    const isVoid = {
+      戊: [6],
+      己: [2, 7],
+      庚: [9, 2],
+      辛: [4],
+      壬: [3, 8],
+      癸: [1, 8],
+    }[c.head].includes(n);
+    assert.equal(text.includes("空亡："), isVoid);
+    if (isVoid) empty.add(c.head + n);
+    const gs = [...x.sky, ...(c.chief === n ? "甲" : "")];
+    const matchTomb = gs.filter(g => ({ 甲: 2, 乙: 2, 丙: 6, 丁: 8 })[g] === n);
+    const matchPenalty = gs.filter(
+      g => ({ 戊: 3, 己: 2, 庚: 8, 辛: 9, 壬: 4, 癸: 4 })[g] === n
+    );
+    assert.equal(
+      o.notes.filter(y => y.startsWith("入墓：")).length,
+      matchTomb.length
+    );
+    assert.equal(
+      o.notes.filter(y => y.startsWith("击刑：")).length,
+      matchPenalty.length
+    );
+    matchTomb.forEach(g => tombs.add(g));
+    matchPenalty.forEach(g => penalties.add(g));
+    if (n === 2 && gs.includes("乙")) {
+      assert.match(text, /异文：.*乙入坤/);
+      exceptions++;
+    }
+    if (n === 3 && c.chief === n && gs.includes("戊")) {
+      assert.match(text, /甲不随戊论刑/);
+      alias++;
+    }
+    for (const [role, name, j] of [
+      ["门", x.door, 0],
+      ["星", x.star, 1],
+    ]) {
+      for (const [label, m] of [
+        ["伏吟", n],
+        ["反吟", 10 - n],
+      ]) {
+        const expected = offices[c.cells[m].name[0]][j] === name;
+        assert.equal(text.includes(role + label + "："), expected);
+        if (expected) patterns.add(role + label);
+      }
+    }
+  }
+  assert.equal(JSON.stringify(c), before);
+}
+assert.deepEqual(
+  [hit.size, press.size, tombs.size, penalties.size, empty.size, patterns.size],
+  [54, 13, 4, 6, 10, 4]
+);
+assert.ok(exceptions > 0 && alias > 0);
+console.log(
+  "王氏词典 54 项，42 张盘图、336 处隐干，720 盘逐宫复核通过。覆盖门迫 13、课堂入墓 4、击刑 6、旬空宫位 10、星门伏反吟 4 类。"
+);

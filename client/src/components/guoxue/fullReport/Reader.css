@@ -761,3 +761,21 @@
     font-size: 14px;
   }
 }
+
+.rr-birth-pan {
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--rr-line);
+  border-left: 3px solid var(--fr-accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fr-accent) 4%, white);
+}
+.rr-birth-pan summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--fr-accent);
+}
+.rr-birth-pan section {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--rr-line);
+}

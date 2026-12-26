@@ -1,3 +1,4 @@
+import { shortBirthNote } from "../engine/birthReading";
 import type { LuckStep } from "../engine/calendar";
 import { sealTalent } from "../engine/workingNotes";
 import { tombPeriod } from "../engine/tombReading";
@@ -373,7 +374,10 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
               relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases)
           ),
         ]) +
-        row("30mm 1fr", ["年度提醒", prose(y.remedy)]) +
+        row("30mm 1fr", [
+          "年度提醒",
+          prose(y.remedy + shortBirthNote(y.birthReading)),
+        ]) +
         "</div>"
     )
     .join("");

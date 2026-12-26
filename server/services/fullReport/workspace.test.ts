@@ -433,7 +433,7 @@ it("复诊、挂号和明确求医问题在本地处理，未先读账或询问�
   expect(x.billing.charge).not.toHaveBeenCalled();
 });
 
-async function bookFixture() {
+async function bookFixture(qimenMethod?: "yinpan" | "zhirun" | "chaibu") {
   const x = fixture();
   const app = workspace(member, {
     ...x.dep,
@@ -465,6 +465,7 @@ async function bookFixture() {
     product: "book",
     edition: "ordinary",
     confirmedPoints: 500,
+    ...(qimenMethod ? { qimenMethod } : {}),
     profile: {
       gender: "female",
       bornInMainlandChina: true,
@@ -816,4 +817,27 @@ it("新书阅读、日分、节气和问答都从同一北京出书日开始，�
     "2027-01-01"
   );
   expect(x.billing.charge).toHaveBeenCalledTimes(2);
+});
+
+it("命书订单选择排法后从私库重读，切换排法不重复扣款", async () => {
+  const { x, app, id } = await bookFixture("zhirun");
+  const { view } = await app.read(id);
+  expect(view!.years[0].birthReading!.natal).toContain("置闰法");
+  expect(view!.years[0].birthReading!.rules).toContain("夏令时");
+  const req = {
+    ...order(),
+    product: "book" as const,
+    edition: "ordinary" as const,
+    confirmedPoints: 500,
+    profile: {
+      gender: "female" as const,
+      bornInMainlandChina: true,
+      birth: { year: 1991, month: 8, day: 19, hour: 10, minute: 0 },
+    },
+  };
+  expect((await app.purchase({ ...req, qimenMethod: "zhirun" })).id).toBe(id);
+  await expect(app.purchase({ ...req, qimenMethod: "chaibu" })).rejects.toThrow(
+    "未扣积分"
+  );
+  expect(Array.from(x.charges.values())).toEqual([500]);
 });

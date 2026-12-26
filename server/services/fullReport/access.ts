@@ -1,3 +1,4 @@
+import { YIN_METHOD } from "../../../shared/bazi/yinBirth";
 import { createHash } from "node:crypto";
 import { currentSolarMonth } from "./solarMonth";
 import {
@@ -306,7 +307,22 @@ export function ledger(
     const included = state.items.find(i =>
       order.product === "book" ? i.key === key : isActive(i, start)
     );
-    if (included) return itemInfo((await lookup(included.id)).item);
+    if (included) {
+      const saved = (await lookup(included.id)).item;
+      // 排法不另计价。同一节月重复下单沿用已购命书，不用旧书冒充重排结果。
+      if (order.product === "book" && order.qimenMethod) {
+        const method = saved.input?.birthPan?.seed.method;
+        if (!method)
+          throw new ReadingError(
+            "本节月已有旧版命书，未保存生时奇门。请从书架查看原书，本次未扣积分。"
+          );
+        if ((method === YIN_METHOD ? "yinpan" : method) !== order.qimenMethod)
+          throw new ReadingError(
+            "本节月已有另一排法的命书。请从书架查看原书，本次未扣积分。"
+          );
+      }
+      return itemInfo(saved);
+    }
     if (amount && !(await billing.canPay(uid, amount)))
       throw new ReadingError("积分不足，未开通或扣费。");
     const ready = await prepare(user, order, start, endExclusive);

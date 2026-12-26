@@ -1,3 +1,4 @@
+import { shortBirthNote } from "../engine/birthReading";
 import type { Report } from "../report";
 import type { Reading } from "../dossier";
 import { themes, actionFor } from "../plans";
@@ -117,7 +118,7 @@ function years(d: Report, extra: Extras) {
         title: title + "　·　" + y.work.label,
         body:
           '<div class="fr-lead onD">' +
-          prose(y.summary) +
+          prose(y.summary + shortBirthNote(y.birthReading)) +
           "</div>" +
           label(
             "先看大運與流年",

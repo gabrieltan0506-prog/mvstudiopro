@@ -1,3 +1,4 @@
+import { birthReader, type BirthInput } from "./birthReading";
 import { dailyRating } from "./dailyRating";
 import { ENGINE_VERSION } from "../../../../shared/bazi";
 import { toSimplifiedChinese } from "../../simplifiedChinese";
@@ -21,6 +22,7 @@ type YearReview = Omit<ReturnType<typeof yearReading>, "basis">;
 export type EngineInput = CalendarInput & {
   pillars: readonly string[];
   subjectId?: string;
+  birthPan?: BirthInput;
   editorial?: {
     // 仅供核对过命主、四柱、大运和逐月内容的编者稿。
     audience?: "student";
@@ -306,6 +308,7 @@ function build(
       attention,
     };
   });
+  const compareBirth = birthReader(input);
   const output = {
     version: ENGINE_VERSION + "/full-report-3",
     timezone: TIME_ZONE,
@@ -317,7 +320,12 @@ function build(
     },
     scope,
     annualPeriods,
-    years: readings,
+    years: readings.map((y, i) => ({
+      ...y,
+      ...(compareBirth
+        ? { birthReading: compareBirth(y, annualPeriods[i].phases) }
+        : {}),
+    })),
     months,
   };
   return { output, audit, advice };

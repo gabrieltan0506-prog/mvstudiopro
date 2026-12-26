@@ -1,0 +1,90 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>奇门研习 · 问事与生时盘</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1200px;background:#f6f5ee;color:#163635;font:16px/1.7 system-ui;padding:32px}header,nav,.controls,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.line{justify-content:space-between}header{border-bottom:1px solid #ced9d1;padding-bottom:16px}h1,h2,h3,b{font-family:Songti SC,serif}h1,h2,h3,p{margin:0}h1{font-size:27px;letter-spacing:2px}h2{line-height:1.35;font-size:clamp(24px,3vw,35px);margin:14px 0}h3{font-size:21px}small,summary,label{font-size:14px;color:#46605e}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d0dcd5;border-radius:8px;padding:7px 12px;min-width:0}button,select,summary{cursor:pointer}button:hover{border-color:#08776e}nav{margin:20px 0 12px}nav button{flex:1;white-space:nowrap}button[aria-pressed=true]{background:#12635c;color:white}.controls{margin:0 0 22px}.controls>*{max-width:100%}main{display:grid;grid-template-columns:1.05fr 1fr;gap:24px}article,aside{min-width:0}section,aside,details{background:#fff;border-radius:15px;border:1px solid #e3e5da;padding:22px}section+section,details{margin-top:16px}aside{align-self:start}.lead{background:#103f40;color:#f8f7ec}.lead small{color:#a2e4cd}.lead p{color:#edf7f4}.act{border-top:1px solid #40716e;padding-top:14px;margin-top:14px}.act b{color:#ffd090;margin-right:12px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}.cell{padding:10px;background:#f4f7f3;border-radius:9px;min-width:0}.cell em{font-style:normal;font-weight:600;color:#a04923}.cell b{display:block;font-size:21px}.cell.main{background:#dbf3e9;box-shadow:inset 0 0 0 2px #16705c}.cell.other{background:#fff1d9;box-shadow:inset 0 0 0 1px #d69b56}.row{padding-top:12px}.row+.row{margin-top:14px;border-top:1px solid #dde5e1}.row b{color:#12635c}details p,aside p{margin:.55em 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}#error{color:#95371b}
+@media(max-width:860px){body{padding:14px}main{grid-template-columns:1fr;gap:14px}section,aside,details{padding:16px}.cell{padding:7px;font-size:14px}.cell small{font-size:12px}.cell b{font-size:18px}nav{gap:5px}nav button{padding:6px 10px}.controls{gap:7px}input{font-size:14px}.grid{gap:4px}h1{font-size:22px}}
+
+[hidden]{display:none!important}
+.controls{margin-bottom:14px}
+.who{display:flex;align-items:center;flex-wrap:wrap;gap:12px 30px;padding-bottom:16px}
+fieldset{display:flex;align-items:center;gap:12px;border:0;min-inline-size:0;margin:0;padding:0}
+legend{float:left;padding:0;font-weight:600}
+.choice{display:flex;gap:4px;background:#e5e9e2;border-radius:10px;padding:4px}
+.choice label{cursor:pointer;position:relative}
+.choice input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.choice span{display:block;border-radius:7px;padding:6px 15px;white-space:nowrap;font-size:15px}
+.choice input:checked+span{background:#fff;color:#0b5e52;box-shadow:0 1px 4px #193b3926;font-weight:700}
+.choice input:focus-visible+span{outline:3px solid #b8540b;outline-offset:1px}
+#roles{display:grid;grid-template-columns:auto auto 1fr;gap:14px 24px;margin-bottom:22px;align-items:center;background:#fff;padding:16px 22px;border-radius:14px;border:1px solid #dce1d6}
+#roles:empty{display:none}#roles .empty{color:#994817}#clientRole,#readerRole{align-self:start}
+#roles strong{display:block;font-size:19px;line-height:1.5}
+#roles .route{border-left:1px solid #dce1d6;padding-left:22px}
+#roles .route b{color:#0b665a;font-size:18px}
+#roles .route small{display:block}
+.cell .reader{color:#365398;font-weight:600;display:block}
+.cell .arrival{color:#12635c;display:block;font-weight:600}
+.cell .marks{display:block;color:#8d5015}
+.cell{overflow-wrap:anywhere}
+@media(max-width:860px){#roles{grid-template-columns:1fr 1fr;padding:13px 15px;gap:10px}#roles .route{grid-column:1/-1;padding:10px 0 0;border-left:0;border-top:1px solid #dce1d6}#roles strong{font-size:16px}#roles small{font-size:13px}.choice span{padding:6px 10px;font-size:14px}.who{gap:10px}fieldset{flex-wrap:wrap;gap:6px 12px}legend{font-size:15px}.who fieldset:first-child{width:100%;justify-content:space-between}}
+@media(max-width:520px){.who fieldset:first-child .choice{width:100%}.who fieldset:first-child label{flex:1;text-align:center}}
+
+body{--green:#12635c;min-width:280px}h1{font-weight:700}.wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:8px 0 16px}.muted{color:#526c69}header{margin-bottom:16px}header .choice{font-weight:600}
+#methods{background:#e8ede5;border-radius:13px;padding:12px;display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap}
+#methods button{font-size:15px;padding:6px 16px}#methods small{flex:1;min-width:195px}.switch{display:flex;gap:4px;flex-wrap:wrap}
+select,input,button{max-width:100%;min-height:40px}
+#settings label,#birth label,.field{display:flex;flex-direction:column;gap:4px}#settings select{font-size:15px}.sep{border-top:1px solid #cfd9cd;padding-top:12px}
+#auxBox,#dictionary{margin-bottom:14px}#symbolList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:12px;margin-top:12px}
+.entry{padding:12px 16px;background:#eff4ed;border-radius:9px}small{line-height:1.6}.entry small,.row small{display:block;margin-top:5px}
+.grid button{border:0;color:#143e38;text-align:left;cursor:pointer;font-size:15px}button.current{outline:2px solid #316cbe;outline-offset:1px}.grid .cell b{font-size:clamp(15px,2vw,20px)}.grid .cell small{display:block;font-size:13px}#palaceInfo{border-top:1px solid #dbe3da;padding-top:12px;margin-top:12px}#palaceInfo details{margin-top:12px;padding:12px}
+.choices{display:flex;flex-wrap:wrap;gap:8px}.choices button{padding:4px 9px;min-height:32px}summary{font-weight:600;color:var(--green)}.warn{border-left:3px solid #d09251;padding-left:12px;margin:10px 0;color:#7f4521}
+#birth{margin:15px 0}#birth .wrap{align-items:flex-end}#birth input[type=number]{width:114px}.segment{padding:16px 0;border-bottom:1px solid #d4dfd2}.segment:last-child{border:0;padding-bottom:0}.segment b{color:#12635c;font-size:18px}.segment small{display:block;margin:6px 0}.kicker{letter-spacing:.1em;font-weight:600}.lead .note{color:#ffdda1}.accent{background:#12635c;color:#fff}
+@media(max-width:610px){header{gap:8px}#methods .switch{flex-wrap:nowrap;width:100%}#methods button{flex:auto;white-space:nowrap;padding:6px 4px;font-size:14px}#methods{padding:9px;gap:7px}select,input{font-size:16px}#settings{gap:10px}#settings label{flex:auto}.wrap{gap:8px 12px}.grid button{font-size:13px;padding:6px}.grid{gap:5px}.grid .cell small{font-size:12px}.controls{gap:6px}details,aside,section{padding:13px}#birth .field{flex:auto}.line{gap:4px}h1{font-size:23px}}
+</style>
+<header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">生时盘与岁运</button></div></header>
+<div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>
+<div id="ask">
+<nav aria-label="问事类别"></nav>
+<div class="controls"><label for="time">北京时间</label><input id="time" type="datetime-local" min="1901-01-01T00:00" max="2099-12-31T23:59"><button id="now">此刻</button><button id="example">原书例盘</button><button id="compare">三法对照例</button></div>
+<div class="who">
+<fieldset id="mode"><legend>来问者是否在场？</legend>
+<div class="choice">
+<label><input type="radio" name="presence" value="here" checked><span>在场 · 面测</span></label>
+<label><input type="radio" name="presence" value="away"><span>不在场 · 遥测</span></label>
+</div></fieldset>
+<fieldset id="partner" hidden><legend>伴侣是否在场？</legend>
+<div class="choice">
+<label><input type="radio" name="partner" value="here"><span>在场</span></label>
+<label><input type="radio" name="partner" value="away" checked><span>不在场</span></label>
+</div></fieldset>
+</div>
+
+<div id="settings" class="wrap">
+<label>来问者与预测师<select id="relation"></select></label>
+<label>这次问谁<select id="target"></select></label>
+<label id="anchorLabel" hidden><span>来问者性别</span><select id="anchor"><option value="">请选择</option><option value="male">男</option><option value="female">女</option></select></label>
+<label hidden>所问亲属<select id="targetHere"><option value="">请选择是否在场</option><option value="here">在场</option><option value="away">不在场</option></select></label>
+<label hidden>行业<select id="industry"></select></label><label hidden>所问市场<select id="trade"></select></label>
+<label hidden>学业重点<select id="studyMode"></select></label><label hidden>科目<select id="sub"></select></label>
+<label hidden>现场可见座位<select id="seat"></select></label>
+</div></div>
+<div id="birth" hidden>
+<div class="wrap">
+<label>出生日期与时分<input id="birthday" type="datetime-local" min="1901-01-01T00:00" max="2093-12-31T23:59"></label>
+<label>性别<select id="gender"><option value="">请选择</option><option value="female">女</option><option value="male">男</option></select></label>
+<label>出生时制<select id="zone"><option value="china">中国大陆 · 校正夏令时</option><option value="fixed">指定 UTC 时差</option></select></label>
+<label hidden>时差（分钟）<input id="offset" type="number" min="-720" max="840" value="480"></label>
+<label>时辰依据<select id="solar"><option value="clock">标准时间</option><option value="true">真太阳时</option></select></label>
+<label hidden>出生地经度（东正西负）<input id="longitude" type="number" min="-180" max="180" step="any"></label>
+<label>流年起始年<input id="since" type="number" min="1901" max="2093"></label>
+<button id="natalExample">子初换日例</button><button id="lifeCompare">三法对照例</button><button id="clear">清空生辰</button></div>
+<small id="birthIntro">按当地公历钟表时间输入，立春换年。出生日期只在本页计算，关页不保存。</small>
+</div>
+<div id="error" role="alert"></div><div id="roles" role="status" aria-atomic="true"></div><main aria-live="polite"></main>
+<details id="auxBox"><summary>辅助定位 · 年命、可见座位与报数</summary>
+<div class="wrap"><label>方式 <select id="kind"></select></label><label id="auxValueLabel"><span>出生年干或干支</span> <input id="auxVal" maxlength="2" size="6" placeholder="戊午"></label><select hidden id="auxSeat" aria-label="可见座位"></select></div><p id="auxResult"></p></details>
+<details id="dictionary"><summary>王氏象意速查 · 54 个符号</summary><div class="wrap"><select id="group" aria-label="分类"></select><input id="search" type="search" aria-label="查象意" placeholder="查符号、场景或原书段号"><small id="count"></small></div><div id="symbolList"></div></details>
+<details><summary>定局依据与本地计算</summary>
+<p>道家阴盘按《阴盘遁甲风水现代预测学》四数法。四柱年界用立春。阴盘四数另以春节换年，农历月、日取数（第七讲 42:13–43:21），子时为一，除九整除取九。交时提前五分钟，子初换日。闰月沿用同名月数。22:55 起同步换农历日是本工具对边界的取法。冬夏至取实际时刻。</p>
+<p>置闰法按《演义》一系，依北京时间的天文定气日，芒种或大雪上元符头早于交节日满十天，就把这一节的三元再用一次。拆补法则按实际交节时刻换局。两法均在子初换日，不提前五分钟。三法共用转盘，中五寄坤。各法的判断示例用于传统文化研习。</p>
+<p>面测与遥测参照王氏课堂笔记及原书。年命用于辅助分辨人物。用固定生时盘对照八字大运当令字、流年干支，是本工具的辅助读法。天干取天盘，年支按方位。八字采用早晚子时，和奇门日界可能不同。</p>
+<p>宫位与日期不能用于诊病、排除疾病或决定投资。如有身体不适，请尽早就医。</p>
+<pre>LICENSE_HERE</pre></details><script>APP_HERE</script></html>

@@ -1,0 +1,205 @@
+import A from "node:assert/strict";
+import { consult, topics, industries, subjects } from "./read.mjs";
+
+const time = "2006-05-23T19:45";
+const front = { present: true, clientSex: "male", readerSex: "male" };
+const ask = (key, options = {}, when = time) =>
+  consult(when, key, { ...front, ...options });
+const seen = (out, ...words) => {
+  const text = [out.title, out.detail, out.action].join(" ");
+  for (const w of words) A(text.includes(w), w + " 应出现于 " + text);
+};
+const index = (r, i = 0) => [
+  r.positions[i].stem,
+  r.positions[i].n,
+  r.positions[i].dest,
+];
+// W09 ¶2028、2068。来问者与代问者独立转宫。
+const brother = ask(
+  "job",
+  { target: "brother", targetPresent: true },
+  "2005-03-10T12:28"
+);
+A.deepEqual(index(brother), ["己", 8, 3]);
+A.equal(brother.roles.client.stem, "癸");
+const sister = ask(
+  "job",
+  { target: "sister", present: false },
+  "2005-06-15T10:35"
+);
+A.deepEqual(index(sister), ["癸", 2, 1]);
+A.match(sister.warnings.join(""), /月干/);
+A.deepEqual(
+  index(
+    ask(
+      "job",
+      { target: "sister", targetPresent: true, present: false },
+      "2005-06-15T10:35"
+    )
+  ),
+  ["癸", 2, 4]
+);
+A.equal(ask("job", { relation: "solo", present: false }).roles.reader.n, null);
+A.equal(
+  ask("job", { relation: "senior", present: false }).roles.client.pillar,
+  "年干"
+);
+A.equal(
+  ask("job", { relation: "junior", present: false }).roles.client.pillar,
+  "时干"
+);
+A.equal(
+  ask("job", { relation: "junior", present: true }).roles.reader.pillar,
+  "年干"
+);
+// W09 ¶3370、3479–3486
+for (const industry of Object.keys(industries)) {
+  const r = ask("job", { industry });
+  seen(r, "岗位");
+  if (industry === "finance")
+    A.deepEqual(r.data.industryPalaces, ["庚", "辛", "戊"].map(r.c.locate));
+  else if (industry !== "general") {
+    const sector = r.c.cells[r.data.industryPalaces[0]];
+    A(industry === "property" ? sector.door === "死" : sector.star === "芮");
+  }
+}
+const rank = ask("rank");
+A(rank.data.movement.includes("壬"));
+seen(rank, "调岗不等于升职", "职级");
+A(!rank.detail.includes("录用"));
+seen(ask("rank", { present: false }), "暂不判断上下级关系");
+// W09 ¶3201、2942。原干相合与转宫分开，不能把隐干同干当统一结论。
+const love = ask("love", {}, "2007-06-01T15:12");
+A.deepEqual(index(love), ["丙", 4, 7]);
+A.deepEqual(index(love, 1), ["辛", 3, 3]);
+A.deepEqual(love.data.shared, ["丙"]);
+seen(love, "共见丙", "平时相处", "争执", "不重新选伴侣");
+const hidden = ask("love", {}, "2006-06-27T16:40");
+A.deepEqual(hidden.data.shared, []);
+seen(hidden, "隐干", "口径不一");
+A.deepEqual(
+  index(
+    ask("love", { target: "sister", present: false }, "2005-06-15T10:35"),
+    1
+  ).slice(0, 2),
+  ["戊", 7]
+);
+// W09 ¶4311–4316、4410–4413、4451。¶4121 例中己的食神辛与时干辛同宫。
+const sale = "2007-07-04T14:39";
+const money = ask("money", {}, sale);
+seen(money, "周转资金", "库存", "利润", "成本");
+A(!/[0-9]+(%|％|元|万)/.test(money.detail));
+const single = ask("goods", {}, sale);
+A.equal(single.positions[1].stem, "辛");
+A.equal(single.data.competition, undefined);
+const dual = ask("goods", { trade: "competition" }, sale);
+A.deepEqual(dual.data.competition, {
+  own: "己",
+  rival: "丙",
+  ours: "辛",
+  theirs: "戊",
+  market: "辛",
+});
+A.deepEqual(index(dual, 1), ["辛", 3, 3]);
+A.deepEqual(
+  ask("goods", { trade: "competition", present: false }, sale).data.competition,
+  { own: "丙", rival: "己", ours: "戊", theirs: "辛", market: "辛" }
+);
+seen(
+  ask("goods", { trade: "competition", target: "son" }),
+  "无法把日干、月干直接分给两家企业"
+);
+// W09 ¶2687，核身份，不复制病名与断病
+const mother = ask(
+  "health",
+  { clientSex: "female", target: "mother" },
+  "2007-03-17T11:48"
+);
+A.equal(mother.positions[0].stem, "壬");
+A.equal(mother.positions[0].n, 8);
+seen(mother, "母亲", "不能用来诊断或排除疾病", "尽早就医", "经同意");
+A(!/癌|手术|处方|肺部|体检项目|没病/.test(JSON.stringify(mother)));
+// W18 ¶717–719、958。时干丁以丙看儿子，日癸另看学习环境。
+const student = ask(
+  "study",
+  { target: "son", clientSex: "female", studyMode: "exam" },
+  "2009-04-18T10:01"
+);
+A.deepEqual(index(student), ["丙", 7, 7]);
+A.deepEqual(index(student, 2).slice(0, 2), ["癸", 4]);
+seen(student, "时干已用于定位孩子", "日干癸", "数学", "限时", "录取概率");
+A(!student.positions.some(x => x.role.startsWith("考试任务")));
+const drills = new Set();
+for (const [subject, g] of Object.entries(subjects)) {
+  const r = ask("study", { subject });
+  A.equal(r.positions[1].stem, g);
+  drills.add(r.action);
+}
+A.equal(drills.size, 8);
+seen(ask("space", { seat: "左前" }), "巽四宫", "相对座位", "实际方位");
+seen(ask("space", { present: false }), "不在现场");
+seen(ask("sport"), "比赛环境");
+seen(ask("sport", { relation: "solo" }), "离赛场近");
+for (const x of [
+  { method: "bad" },
+  { target: "reader" },
+  { subject: "__proto__" },
+  { industry: "bad" },
+  { studyMode: "bad" },
+  { trade: "bad" },
+  { target: "daughter", clientSex: undefined },
+  { target: "son", readerSex: undefined, present: false },
+  { targetPresent: "false" },
+])
+  A.throws(() => ask("job", x));
+// 三法从询问入口重算盘面，真实差异不能只检查名称。检查防止空词、空宫与非法角色。
+const tested = new Set();
+for (const method of ["yinpan", "zhirun", "chaibu"]) {
+  for (const key of Object.keys(topics))
+    for (const present of [true, false])
+      for (const target of [
+        "self",
+        "father",
+        "mother",
+        "brother",
+        "sister",
+        "son",
+        "daughter",
+      ]) {
+        const r = ask(key, { method, present, target }, "2005-12-26T16:53");
+        A.equal(r.c.method, method);
+        A.equal(r.c.ju, method === "yinpan" ? 2 : 7);
+        A.equal(r.roles.focus.n, r.positions[0].n);
+        A.equal(r.roles.focus.present, r.positions[0].present);
+        A(!/undefined|NaN|\[object Object\]/.test(JSON.stringify(r)));
+        A(r.title && r.detail && r.action && r.ref);
+        if (method !== "yinpan")
+          A.match(r.warnings.join(""), /原书盘例仅供阴盘核对/);
+        tested.add([method, key, present, target].join("/"));
+      }
+}
+A.equal(tested.size, 378);
+console.log(
+  "通过问事案例与边界，含时干占位、两方产品互换、隐干争议、三法 × 九题 × 面遥测 × 七身份，共 " +
+    tested.size +
+    " 种组合"
+);
+
+// 王氏录像板书 08:10，巳时内取 10:00 作复盘，女方未到场。
+{
+  const { c, positions } = consult("2006-06-27T10:00", "love", {
+    present: true,
+    partnerPresent: false,
+  });
+  A.deepEqual(c.four, [11, 6, 2, 6]);
+  A.deepEqual(
+    [c.dun, c.ju, c.head, c.cells[c.chief].star, c.cells[c.gate].door],
+    ["阴", 7, "壬", "冲", "伤"]
+  );
+  const x = c.cells[6];
+  A.deepEqual(
+    [x.sky, x.ground, x.god, x.star, x.door],
+    ["丁", "己", "太阴", "蓬", "景"]
+  );
+  A.deepEqual([positions[0].n, positions[1].n, positions[1].dest], [6, 8, 6]);
+}
