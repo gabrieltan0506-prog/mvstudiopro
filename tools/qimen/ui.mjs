@@ -1,3 +1,4 @@
+import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { chosenDirections } from "./electionItems.mjs";
 import { bindScrollExport, printScrollBook } from "./scrollExport.mjs";
@@ -279,6 +280,7 @@ function focusCell(n) {
     "。</p>" +
     (card.hidden ? "<p>" + text(card.hidden) + "</p>" : "") +
     card.notes.map(s => "<p>" + text(s) + "</p>").join("") +
+    palaceNames(c, n, text) +
     (card.symbols.length
       ? "<details><summary>本宫象意 · " +
         card.symbols.length +
@@ -899,7 +901,7 @@ $("#clear").onclick = () => {
 $("#since").value = nowBJ().slice(0, 4);
 for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
-    if (el.closest("#shift,#manual")) return;
+    if (el.closest("#shift,#manual,#patternBook")) return;
     if (el.closest("#election")) {
       if (el.id === "electRange") {
         const month = el.value === "month";
@@ -927,5 +929,6 @@ for (const el of document.querySelectorAll("input,select"))
     if (el.name === "presence" || el.id === "relation") $("#anchor").value = "";
     paint();
   };
+bindPatternBook($("#patternBook"), text);
 dictionary();
 now();

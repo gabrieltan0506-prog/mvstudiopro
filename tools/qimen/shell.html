@@ -147,6 +147,8 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 #calendarReview .review-row{display:flex;align-items:center;justify-content:space-between;gap:2px 10px;flex-wrap:wrap;width:100%;padding:10px 0;color:var(--ink);background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:left;font:inherit;cursor:pointer}
 #calendarReview .review-row:hover,#calendarReview .review-row:focus-visible{background:#f6f0df}
 #calendarReview small{display:block;margin-top:10px}#meetingDate{min-width:0;max-width:100%}#sportCase{margin-top:12px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;container-type:inline-size}#sportCase .elec-board{margin:14px 0;font-size:clamp(11px,4.9cqi,19px)}
+#patternBook{margin-bottom:14px}#patternItems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:12px;margin-top:12px}.pattern-item{overflow-wrap:anywhere}.pattern-item p{font-size:15px;margin:6px 0}.pattern-item small{display:inline-block;line-height:1.45}#patternQuery{max-width:100%;min-width:0}
+#ask:has(#election[open]:not([hidden]))~#patternBook{display:none}
 </style>
 <header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">八字生时盘与岁运</button></div></header>
 <div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>
@@ -225,6 +227,10 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <details id="auxBox"><summary>辅助定位 · 年命、可见座位与报数</summary>
 <div class="wrap"><label>方式 <select id="kind"></select></label><label id="auxValueLabel"><span>出生年干或干支</span> <input id="auxVal" maxlength="2" size="6" placeholder="戊午"></label><select hidden id="auxSeat" aria-label="可见座位"></select></div><p id="auxWho"></p><p id="auxResult"></p></details>
 <details id="dictionary"><summary>王氏象意速查 · 54 个符号</summary><div class="wrap"><select id="group" aria-label="分类"></select><input id="search" type="search" aria-label="查象意" placeholder="查符号、场景或原书段号"><small id="count"></small></div><div id="symbolList"></div></details>
+<details id="patternBook"><summary>格名校读 · 81 组干对与 50 项附格及状态</summary>
+<p>按天盘加地盘查名。同名可见于不同组合，各家异名分列。格名供校读，择吉另按所办事项判断。</p>
+<div class="wrap"><select aria-label="查名范围"><option value="all">全部条目</option><option value="pairs">天地盘干对</option><option value="extra">附格与状态</option></select>
+<input id="patternQuery" type="search" aria-label="查干对、格名或出处" placeholder="辛加戊、青龙回首、W22"><small role="status"></small></div><small class="books"></small><div id="patternItems"></div></details>
 <details><summary>定局依据与本地计算</summary>
 <p>道家阴盘按《阴盘遁甲风水现代预测学》四数法。四柱年界用立春。阴盘四数另以春节换年，农历月、日取数（第七讲 42:13–43:21），子时为一，除九整除取九。交时提前五分钟，子初换日。闰月沿用同名月数。22:55 起同步换农历日是本工具对边界的取法。冬夏至取实际时刻。</p>
 <p>置闰法按《演义》一系，依北京时间的天文定气日，芒种或大雪上元符头早于交节日满十天，就把这一节的三元再用一次。拆补法则按实际交节时刻换局。两法均在子初换日，不提前五分钟。三法共用转盘，中五寄坤。各法的判断示例用于传统文化研习。</p>

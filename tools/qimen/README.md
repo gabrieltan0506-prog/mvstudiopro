@@ -10,6 +10,8 @@ node tools/qimen/shift.browser.cjs
 node tools/qimen/manual.browser.cjs
 node tools/qimen/flow.browser.cjs
 node tools/qimen/calendar.browser.cjs
+node tools/qimen/pattern.browser.cjs
+node_modules/.bin/tsx tools/qimen/pattern.test.mjs
 node_modules/.bin/tsx tools/qimen/calendarReview.test.mjs
 node_modules/.bin/tsx tools/qimen/moneyTiming.test.mjs
 node_modules/.bin/tsx tools/qimen/moneyFlow.test.mjs
@@ -55,6 +57,7 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 
 ## 从哪里看
 
+- “格名校读”收录天盘在前的 81 组干对和 50 项附格、状态。阴盘点宫可查主干与寄干的交叉组合。附格只按主干与门、神、宫逐项核对，25 项有同宫条件分支。乙辛遇三吉门同时列云遁和青龙逃走。W15 与 W22 同文，六合依 W22。格名不改变取用、评分或应期。
 - 学业代问儿女时，学生取用与流年落宫分列。按立春换年，用年支对照问事原盘，列前四年、当年和次年（W09 第 5297–5300、5367、5382 段）。点年份会高亮原宫，不能推算录取日期。
 - 方位只复核已知的会议日期与实方。W09 第 5510 段的兑宫图为丁加戊，文为戊加戊。只核日支，不能作为自动择吉的依据。
 - 竞赛对照日、月、时原宫。近远仅用于双方均未到场、预测师自问且距离可辨时（W09 第 5468 段）。W21 第 1239–1261 段复盘单列，保留主队原宫与客队空转，不从伏吟推出胜负和转折分钟。
