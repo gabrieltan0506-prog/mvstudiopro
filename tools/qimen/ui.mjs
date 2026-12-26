@@ -626,10 +626,15 @@ function explain(pan, segment, same) {
       "</p><p>进气与月柱代运的取法未定，仅核对宫位，不据此定吉凶或应期。</p></div>"
     );
   const steps = pan.method === "yinpan" ? "趋避与化解" : "行动参考";
+  // 门迫试转的核物要等现场局。若同字兼击刑，本段仍按击刑取拆。
+  const siteMarks = result.site
+    ? pan.marks(result.site.n, result.site.symbol)
+    : [];
+  const onsite = siteMarks.includes("门迫") && !siteMarks.includes("击刑");
   const notes =
     pan.method === "yinpan" && result.site
       ? '<details class="site-notes"><summary>现场要核对什么</summary>' +
-        siteNotes([result.site.symbol])
+        siteNotes(onsite ? [] : [result.site.symbol])
           .map(
             n =>
               `<p data-source="${text(n.id)}">${text(n.text)}<br><small>马氏　${text(n.reference)}</small></p>`

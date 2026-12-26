@@ -33,6 +33,21 @@ function check(time, date, topic, direction, arrival, expected) {
     /停留|目的地|方向|正西|转向|提前/
   );
 }
+// 末分钟仍可直达。到达结束分钟后，旧时段和跨节前段均不再适用。
+for (const [time, topic, end] of [
+  ["2026-12-28T14:54", "business", "14:55"],
+  ["2075-01-05T13:57", "work", "13:58"],
+]) {
+  const row = electionCalendar(time, 1).rows[0];
+  const period = row.periods[0];
+  const item = chosenDirections(period, topic)[0];
+  A.equal(period.endExclusive, end);
+  A.match(electionView(row, period, item, "fan", time), /已提前到/);
+  A.throws(
+    () => electionView(row, period, item, "fan", row.date + "T" + end),
+    /未结束/
+  );
+}
 const west = (clock, pattern) =>
   check(
     clock ? "2027-02-01T" + clock : undefined,

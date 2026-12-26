@@ -31,6 +31,9 @@ describe("生时投影按当令与流年分别对照本人", () => {
     expect(action).toMatch(
       /现场另起局.+同向等步.+同宫只核一处.+转后任一宫受阻就停/
     );
+    expect(action).toMatch(
+      /现场局转前.+不按生时盘选物.+找不到对应物或未核齐就不摆放/
+    );
     expect(action).toMatch(/原物不动.+新方另放.+相符的新物/);
     expect(action).toContain("当令申在坤二宫（西南）门迫，这是盘上受阻的位置");
     expect(action).not.toMatch(

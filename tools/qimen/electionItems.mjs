@@ -69,9 +69,13 @@ export function departurePlan(period, item, date, fromTime) {
   // 只有从问时起查才比较准备时间。整月按完整时段举例，不以查询月初作问时。
   if (fromTime) {
     const at = clock => Date.parse(date + "T" + clock + "+08:00");
-    const prepared = Date.parse(fromTime + "+08:00") + 30 * 60000;
+    const asked = Date.parse(fromTime + "+08:00");
+    const end = at(period.endExclusive);
+    // 交节或换时后，旧段不能再用“已提前到场”保留。
+    if (!(asked < end)) throw Error("请按问时重新选择未结束的时段");
+    const prepared = asked + 30 * 60000;
     if (prepared > at(period.start)) {
-      const tight = prepared >= at(period.endExclusive);
+      const tight = prepared >= end;
       return {
         opposite,
         direction,
