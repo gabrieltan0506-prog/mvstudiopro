@@ -60,6 +60,20 @@ const report = createFullReport(
 const view = interactiveView(report);
 
 describe("网页按纸本范围展示", () => {
+  it("工作交付和感情同月出现时，网页和提醒跟随交付主题", () => {
+    const m = report.months.find(m => m.id === "2027-05")!;
+    expect(m.events.some(e => e.theme === "感情")).toBe(true);
+    const row = view.months.find(x => x.id === m.id)!;
+    expect(row.tag).toBe("先定一项");
+    expect(row.events.map(e => e.theme)).toEqual(["事业"]);
+    expect(row.check).toContain(row.events[0].act);
+    expect(row.action + row.remedy).not.toContain(row.events[0].act);
+    expect(
+      view.reminders
+        .filter(r => r.kind === "conditional" && r.month === m.id)
+        .map(r => r.detail)
+    ).toEqual([row.events[0].trigger]);
+  });
   it("当期养生只采用同一时令的引文和对应主题的公开证据，跨交节日正确切换", () => {
     const { guide } = view;
     expect(guide.excerpts).toHaveLength(5);

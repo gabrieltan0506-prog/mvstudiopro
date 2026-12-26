@@ -17,11 +17,10 @@ import {
   weeklyTopics,
   type WeeklyPlan,
 } from "../../../shared/fullReportWeekly";
-import { displayedEvents } from "./book/briefCalendar";
 import { checkLibraries, type Libraries } from "./dossier";
 import { confirmedWeekLimits, weekForReading, weekMenu } from "./weekly";
 import { lanes } from "./book/guardMap";
-import { lastDay } from "./book/month";
+import { displayedEvents, lastDay } from "./book/month";
 import { patternSummary } from "./book/briefPattern";
 import { bookSequence } from "./book/sequence";
 import { actionFor, hideMenu, movementRestricted, themes } from "./plans";

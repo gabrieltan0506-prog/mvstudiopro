@@ -237,13 +237,14 @@ function build(
       );
       return { p, luck, annual, monthly };
     });
-    const major = layers.flatMap(l => [l.luck, l.annual]);
-    const needsSupport = major.some(o => o.vector.capacity < 0);
+    const needsSupport = layers.some(
+      ({ luck, annual }) =>
+        luck.vector.capacity < 0 || annual.vector.capacity < 0
+    );
     const detail = monthReading(
       m,
       chart,
-      major,
-      layers[0].monthly,
+      layers,
       input.editorial?.months[index],
       actionsOnly
     );
@@ -310,7 +311,7 @@ function build(
   });
   const compareBirth = birthReader(input);
   const output = {
-    version: ENGINE_VERSION + "/full-report-3",
+    version: ENGINE_VERSION + "/full-report-4",
     timezone: TIME_ZONE,
     analysis: {
       ...chart.details,

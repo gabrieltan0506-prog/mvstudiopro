@@ -16,7 +16,7 @@ import type {
 } from "../../../shared/fullReportView";
 import { checkLibraries } from "./dossier";
 import { seasonKitchen } from "./book/seasonKitchen";
-import { practicalCheck } from "./book/month";
+import { practicalCheck, displayedEvents } from "./book/month";
 import { elementCycle } from "./book/elementTabs";
 import { fromIssueDay } from "./issueRange";
 import { relationshipWindows } from "./engine/relationshipAdvice";
@@ -555,13 +555,9 @@ export function interactiveView(
       };
     });
     // 与精简本的行动表相同，补注优先；无补注时只给当前情境对应的条件。
-    const notes = m.events.filter(e => e.basis);
-    const household =
-      !notes.length && m.tendency.startsWith("若")
-        ? m.events.find(e => ["感情", "家庭", "出行"].includes(e.theme))
-        : undefined;
+    const notes = displayedEvents(m);
     const practical = practicalCheck(m);
-    const selected = notes.length ? notes : [household ?? practical.event];
+    const selected = notes.length ? notes : [practical.event];
     const events = selected.map(e => ({
       theme: cn(e.theme),
       trigger: cn(e.trigger),
@@ -675,10 +671,9 @@ export function interactiveView(
       tendency: d.scope === "basic" ? cn(m.tendency) : events[0].trigger,
       action: d.scope === "basic" ? cn(m.action) : events[0].act,
       remedy: d.scope === "basic" ? cn(m.remedy) : events[0].review,
-      check:
-        notes.length || household
-          ? events.map(e => e.trigger + "，" + e.act).join(" ")
-          : cn(practical.copy),
+      check: notes.length
+        ? events.map(e => e.trigger + "，" + e.act).join(" ")
+        : cn(practical.copy),
       events,
       terms: terms.filter(t => t.endExclusive > issued.start),
       days: days.filter(day => day.date >= issued.start),

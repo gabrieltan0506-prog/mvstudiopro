@@ -1,3 +1,4 @@
+import type { Contrast } from "./monthContrast";
 import { detectLuRen, HIDDEN_STEMS, tenGod } from "../../../../shared/bazi";
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
 import type { CalendarMonth } from "./calendar";
@@ -8,7 +9,7 @@ import { remedyReading } from "./remedies";
 
 type Area = keyof Observation["vector"];
 type Role = ReturnType<typeof tenGod>;
-type Focus = { key: Area; level: { level: Level } };
+type Focus = { key: Area; level: { level: Level }; contrast?: Contrast };
 type Decision = { question: string; review: string };
 
 // 月干對日主取十神，落到需要作決定的情境。月支本氣用來選另一項可能影響安排的條件，不據此增減分數。
@@ -190,7 +191,7 @@ export function monthlyGuidance(
   const job = situations[stemRole];
   const area = primary.key;
   const level = primary.level.level;
-  const target = approach[area][level + 1];
+  const target = primary.contrast ?? approach[area][level + 1];
   // 同一領域同時出現幾條關係時，先說出真正落在原局上的一條。
   const hits = minor.hits.filter(h => h.area === area);
   const touchesNatal = (t: string) =>
@@ -201,9 +202,14 @@ export function monthlyGuidance(
         personal.includes(c.name + c.pillar[0])
       );
     });
+  const signal = primary.contrast?.mixed
+    ? -1
+    : primary.contrast
+      ? minor.vector[area]
+      : level;
   const evidence =
-    hits.find(h => h.sign === level && touchesNatal(h.text)) ??
-    hits.find(h => h.sign === level) ??
+    hits.find(h => h.sign === signal && touchesNatal(h.text)) ??
+    hits.find(h => h.sign === signal) ??
     hits[0];
   const point = evidence?.text ?? steps.reason;
   const dates = m.phases
@@ -219,10 +225,9 @@ export function monthlyGuidance(
     : "";
   const tendency =
     (actionsOnly ? "" : point + "。") +
-    job.question +
-    "，" +
-    target.signal +
-    "。";
+    (primary.contrast?.mixed
+      ? target.signal + "。" + job.question + "，先算清淨額。"
+      : job.question + "，" + target.signal + "。");
   const action =
     steps.primary +
     "。" +

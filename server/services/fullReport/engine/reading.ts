@@ -1,5 +1,6 @@
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
 import { rolePlan } from "./lines";
+import { contrastFor, monthContrast, type MonthLayer } from "./monthContrast";
 import { monthlyGuidance } from "./monthlyGuidance";
 import { monthlySteps } from "./actions";
 import { checkDirections } from "./remedies";
@@ -279,32 +280,40 @@ export type MonthlyText = {
 export function monthReading(
   m: CalendarMonth,
   chart: Natal,
-  major: Observation[],
-  minor: Observation,
+  layers: MonthLayer[],
   reviewed?: MonthlyText,
   actionsOnly = false
 ) {
-  const money = marker("money", major, minor),
-    work = marker("work", major, minor);
+  const major = layers.flatMap(l => [l.luck, l.annual]);
+  const minor = layers[0].monthly;
   const plan = planFor(chart, m.pillar);
-  if (!money.level) money.label = plan.money;
-  if (!work.level) work.label = plan.work;
   const choices = (["capacity", "work", "money", "home"] as const)
     .map(key => {
       const level = marker(key, major, minor);
+      const contrast = monthContrast(layers, key);
+      if (contrast) level.label = contrast.label;
+
       const aligned = major.some(
         o => o.vector[key] !== 0 && o.vector[key] === minor.vector[key]
       );
       return {
         key,
         level,
+        contrast,
         weight:
           Number(aligned) * 4 +
           Math.abs(minor.vector[key]) * 2 +
           Number(minor.hits.some(h => h.area === key)),
       };
     })
-    .sort((a, b) => b.weight - a.weight);
+    .sort(
+      (a, b) =>
+        Number(!!b.contrast) - Number(!!a.contrast) || b.weight - a.weight
+    );
+  const channel = (key: "money" | "work") => {
+    const { level, contrast } = choices.find(c => c.key === key)!;
+    return contrast || level.level ? level : { ...level, label: plan[key] };
+  };
   const [primary] = choices;
   const focus = primary.key;
   const local = lines([minor]);
@@ -319,11 +328,13 @@ export function monthReading(
     id: m.id,
     pillar: m.pillar,
     tag: primary.level.label,
-    money,
-    work,
+    money: channel("money"),
+    work: channel("work"),
     ...monthlyGuidance(m, chart, major, minor, primary, steps, actionsOnly),
   };
   const themes: string[] = [];
+  const event = contrastFor(item);
+  if (event) themes.push(event.theme);
   const story = item.tendency + item.action + item.tag;
   for (const [name, test] of [
     ["事業", /工作|交付|授權|顧問|FDE|IP|App|責任|任務|委託|工時/],

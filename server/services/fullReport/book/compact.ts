@@ -18,7 +18,7 @@ import type { Report } from "../report";
 import { themes, actionFor } from "../plans";
 import { pillars, elements, matrix } from "./analysis";
 import type { Extras } from "./annotations";
-import { appointmentPages, lastDay } from "./month";
+import { appointmentPages, lastDay, displayedEvents } from "./month";
 import {
   block,
   label,
@@ -30,11 +30,7 @@ import {
 } from "./page";
 import { guardMap, guardStyle } from "./guardMap";
 import { workingMap, workingStyle, type Working } from "./workingMap";
-import {
-  displayedEvents,
-  briefCalendar,
-  briefCalendarStyle,
-} from "./briefCalendar";
+import { briefCalendar, briefCalendarStyle } from "./briefCalendar";
 import { briefHealth, briefHealthStyle } from "./briefHealth";
 
 type CoverVerse = {
