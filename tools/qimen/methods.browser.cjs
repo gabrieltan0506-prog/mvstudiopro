@@ -573,7 +573,7 @@ const { launch } = require("puppeteer"),
       await p.select("#timingRole", "1");
       A.match(
         await t("#timingResult"),
-        /岗位与平台.*坤二宫.*本宫填实 · 未、申.*对宫冲动 · 丑、寅/s
+        /岗位与平台.*坤二宫.*本宫填实 · 未、申.*对宫冲实 · 丑、寅.*冲实坤二宫/s
       );
       A.equal(await p.$$eval(".when-period", nodes => nodes.length), 4);
       A.match(await t("#timingResult"), /2006-07-/);
@@ -602,8 +602,15 @@ const { launch } = require("puppeteer"),
       await p.click("#love");
       await p.select("#timingUnit", "year");
       A.match(await t("#timingResult"), /冲实离九宫/);
+      const joined = await t(".love-years");
+      A.match(joined, /丙戌.*乾六.*巽四.*丁亥.*戊子.*冲实本人原宫离九/s);
+      A.match(await t("#timingResult"), /对宫冲实 · 子/);
+      A.match(await t("#timing"), /对宫冲实看子/);
+      await fit();
       await p.select("#timingRole", "1");
       A.equal(await t("#timingRole option:checked"), "伴侣 · 巽四宫");
+      A.equal(await t(".love-years"), joined);
+      A.match(await t("#timingResult"), /对宫冲动 · 戌、亥/);
       A.ok(await p.$eval("#timingRole", n => n.scrollWidth <= n.clientWidth));
       A.match(
         await t("#timingResult"),
@@ -611,6 +618,10 @@ const { launch } = require("puppeteer"),
       );
       await p.select("#timingUnit", "month");
       A.doesNotMatch(await t("#timingResult"), /与对方原宫对冲/);
+      A.equal(await p.$(".love-years"), null);
+      await set("#time", "2007-06-01T15:12");
+      await p.select("#timingUnit", "year");
+      A.equal(await p.$(".love-years"), null);
       await fit();
       await set("#time", "2006-03-17T20:46");
       await p.click("#rank");

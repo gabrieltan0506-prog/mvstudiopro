@@ -251,6 +251,7 @@ const byRole = (result, name) => {
     for (const p of x.data.timing) {
       const result = timingWindows(t, p, options);
       A.equal(p.loveContrast, undefined);
+      A.equal(result.contrast, null);
       A.doesNotMatch(result.analysis.join(" "), /¶3152|¶3163/);
       A.doesNotMatch(result.opposite[0].trigger, /转宫后/);
     }

@@ -73,6 +73,40 @@ function sameBranchPeriods(at, pillars, unit, step, fills) {
   return matches;
 }
 
+// W09 ¶3152、3163。巽生离而离空，转乾后与巽相对。
+// 两组各取最近数段，年支冲实原宫和转后两宫相对不能互换。
+function compareLoveYears(at, pillars, step, count, { self, moved, partner }) {
+  const rows = [];
+  let original = 0,
+    turned = 0;
+  for (const p of intervals(at, pillars, "year", step)) {
+    const n = branchPalace(p.branch);
+    let trigger;
+    if (n === 10 - self && original < count) {
+      original++;
+      trigger = p.branch + "冲实本人原宫" + palace(self);
+    } else if (n === moved && turned < count) {
+      turned++;
+      trigger =
+        p.branch +
+        "临转入宫" +
+        palace(moved) +
+        "，与伴侣原宫" +
+        palace(partner) +
+        "相对";
+    } else continue;
+    rows.push({
+      pillar: p.pillar,
+      current: p.current,
+      start: beijing(p.start),
+      endExclusive: beijing(p.end),
+      trigger,
+    });
+    if (original === count && turned === count) break;
+  }
+  return rows;
+}
+
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
 function explain(point, c, unit, fill, opposite) {
   const cell = c.cells[point.n];
@@ -138,9 +172,7 @@ function explain(point, c, unit, fill, opposite) {
     const { self, moved, partner } = point.loveContrast;
     notes.push(
       `对方原在${palace(partner)}宫，生本人${palace(self)}宫。本人逢空转入${palace(moved)}宫，转后与对方原宫相冲（W09 ¶3152）。`,
-      point.kind === "self"
-        ? `下方对宫一栏列出冲实本人原宫的年份。要查本人转后与对方原宫对冲的年份，请切换到伴侣，看${palace(moved)}宫对应的年份（W09 ¶3163）。`
-        : `对宫年份落在本人转入的${palace(moved)}宫，可核对双方的分歧。冲实本人原宫另查本人，不凭这两种冲断分合（W09 ¶3163）。`
+      "合看两人的年份时，先分清年支冲实本人原宫，还是年支到了转入宫。两者不能互换，也不能用来断定分合（W09 ¶3163）。"
     );
   }
   if (point.shared)
@@ -224,8 +256,19 @@ export function timingWindows(time, point, options) {
     if (fill.length === count && opposite.length === count) break;
   }
   if (!current) throw Error("查询当期跨出 1901 至 2099 年，无法给出完整区间");
+  const contrast =
+    unit === "year" && point.loveContrast
+      ? compareLoveYears(at, c.pillars, step, count, point.loveContrast)
+      : null;
+  const analysis = explain(point, c, unit, fill, opposite);
+  if (cell.void)
+    analysis.push(
+      `这里看时间地支怎样冲实${point.palace}宫。原宫还在空亡时，不能反过来断它主动冲对方（王氏收课，Z-V34 27:03–27:48）。`
+    );
   const warning =
-    fill.length < count || opposite.length < count
+    fill.length < count ||
+    opposite.length < count ||
+    (contrast && contrast.length < 2 * count)
       ? "已到历法边界，仅列出 1901 至 2099 年内的完整区间。"
       : "";
   const overlaps =
@@ -239,7 +282,9 @@ export function timingWindows(time, point, options) {
     fill,
     opposite,
     warning,
-    analysis: explain(point, c, unit, fill, opposite),
+    analysis,
+    contrast,
+    oppositeLabel: cell.void ? "对宫冲实" : "对宫冲动",
     overlaps,
   };
 }

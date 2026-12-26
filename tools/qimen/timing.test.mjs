@@ -33,7 +33,7 @@ A.equal(years.fill[0].pillar, "甲午");
   A(Object.isFrozen(partner.loveContrast));
   A.match(
     years.analysis.join(" "),
-    /巽四宫，生本人离九宫.*转入乾六宫.*切换到伴侣/
+    /巽四宫，生本人离九宫.*转入乾六宫.*年支冲实本人原宫.*主动冲对方/
   );
   const pair = timingWindows(love, partner, options);
   A.deepEqual(
@@ -45,11 +45,35 @@ A.equal(years.fill[0].pillar, "甲午");
   A.equal(pair.opposite[1].endExclusive, years.opposite[0].start);
   for (const row of pair.opposite)
     A.match(row.trigger, /临乾六，冲动巽四宫.*本人因空亡转宫后/);
-  A.match(pair.analysis.join(" "), /冲实本人原宫另查本人/);
+  A.match(pair.analysis.join(" "), /年支冲实本人原宫/);
+  A.doesNotMatch(pair.analysis.join(" "), /主动冲对方/);
+  A.equal(pair.oppositeLabel, "对宫冲动");
+  A.equal(years.oppositeLabel, "对宫冲实");
+  A.deepEqual(pair.contrast, years.contrast);
+  A.deepEqual(
+    years.contrast.map(x => x.pillar),
+    ["丙戌", "丁亥", "戊子", "庚子"]
+  );
+  for (const [i, v] of years.contrast.entries()) {
+    const actual = i < 2 ? pair.opposite[i] : years.opposite[i - 2];
+    A.deepEqual(
+      [v.current, v.start, v.endExclusive],
+      [actual.current, actual.start, actual.endExclusive]
+    );
+    A.match(
+      v.trigger,
+      i < 2 ? /临转入宫乾六.*伴侣原宫巽四相对/ : /冲实本人原宫离九/
+    );
+  }
+  const back = timingWindows(love, self, { ...options, direction: "past" });
+  A.ok(
+    back.contrast.every((r, i) => !i || r.start < back.contrast[i - 1].start)
+  );
   for (const unit of ["month", "day", "hour"]) {
     const result = timingWindows(love, partner, { ...options, unit });
     A.doesNotMatch(result.analysis.join(" "), /¶3152|¶3163/);
     A.doesNotMatch(result.opposite[0].trigger, /转宫后/);
+    A.equal(result.contrast, null);
   }
   // 丙戌年内同类实盘，前查与后查均保留当期。另一方到场也不换原宫。
   const t = "2006-03-28T09:10";
@@ -58,6 +82,21 @@ A.equal(years.fill[0].pillar, "甲午");
     const result = timingWindows(t, p, { ...options, direction, count: 1 });
     A.deepEqual(result.opposite, [{ ...pair.opposite[0], current: true }]);
     A.deepEqual(result.current, result.opposite[0]);
+    A.equal(result.contrast.length, 2);
+    A.equal(result.contrast[0].current, true);
+  }
+  for (const [t, direction, size] of [
+    ["1901-03-10T10:00", "past", 0],
+    ["2098-03-16T10:00", "future", 1],
+  ]) {
+    const [person, other] = points(t, "love");
+    const result = timingWindows(t, person, { ...options, direction });
+    A.equal(result.contrast.length, size);
+    A.deepEqual(
+      result.contrast,
+      timingWindows(t, other, { ...options, direction }).contrast
+    );
+    A.match(result.warning, /历法边界/);
   }
   // W09 ¶3201。同样是本人逢空转宫与对方相冲，但巽震比和。
   const other = consult("2007-06-01T15:12", "love", { present: true });

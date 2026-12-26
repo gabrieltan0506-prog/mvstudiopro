@@ -378,7 +378,8 @@ function timingPanel(points) {
         `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => `<div class="when-period"><strong>${text(z.pillar)}${z.current ? " · 当期" : ""}<small>${text(z.trigger)}</small></strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
       output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，两组各列最近两段，包含符合条件的当期。</p>
       <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
-      ${line("本宫填实", p.fill, result.fill)}${line("对宫冲动", p.opposite, result.opposite)}
+      ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "两种情况各取最近两段", result.contrast) + "</div>" : ""}
+      ${line("本宫填实", p.fill, result.fill)}${line(result.oppositeLabel, p.opposite, result.opposite)}
       ${result.overlaps.length ? `<div class="when-group when-overlap"><b>月日同支对照</b>${result.overlaps.map(z => `<div class="when-period"><strong>${text(z.month)}月 · ${text(z.day)}日${z.current ? " · 当期" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span></div>`).join("")}</div>` : ""}
       ${result.warning ? messages([result.warning]) : ""}
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
@@ -502,7 +503,7 @@ function ask() {
               text(t.palace) +
               "宫</b><br>本宫填实看" +
               text(t.fill) +
-              "，对宫冲动看" +
+              (c.cells[t.n].void ? "，对宫冲实看" : "，对宫冲动看") +
               text(t.opposite) +
               "。</p>"
           )

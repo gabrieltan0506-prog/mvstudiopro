@@ -76,7 +76,11 @@ for (const [t, horse, empty] of [
         (x, y) =>
           Date.parse(x.start + "+08:00") - Date.parse(y.start + "+08:00")
       );
-      const text = r.analysis.at(-1);
+      const dates = r.analysis.filter(v => v.startsWith("两组各取最近一段"));
+      A.equal(dates.length, 1);
+      const [text] = dates;
+      A.equal(r.oppositeLabel, empty ? "对宫冲实" : "对宫冲动");
+      A.equal(notes.includes("主动冲对方"), empty);
       A.ok(
         text.includes(a.pillar + suffix) &&
           text.indexOf(a.pillar + suffix) < text.indexOf(b.pillar + suffix),
