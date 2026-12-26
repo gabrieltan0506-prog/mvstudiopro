@@ -1,3 +1,4 @@
+import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
 import { chart, relation, branchPalace } from "./chart.mjs";
 import { findPerson, locateAux, partnerStem } from "./relatives.mjs";
@@ -598,6 +599,9 @@ export function consult(
     if (key === "money") {
       const cash = point("资金（戊）", "戊"),
         sales = by("door", "生");
+      const flow = moneyTiming(c);
+      if (flow.eligible)
+        timing(["money", { ...cash, role: "资金与生门（天盘戊）" }]);
       title = cash.marks.length
         ? "先核实周转资金，再看订单规模"
         : sales.pressure || sales.void
@@ -614,6 +618,8 @@ export function consult(
           : cash.marks.length
             ? "检查是否有受限款项或临时支出。"
             : "仍要核实实际可用余额。");
+      if (method === "yinpan" && !flow.eligible)
+        detail += "天盘戊与生门分宫，原文未定取期先后，本次不合推收款日期。";
       if (enterprise) {
         const product = point("主营产品（食神）", productOf(own)),
           market = point("市场与客户（时干）", hour);

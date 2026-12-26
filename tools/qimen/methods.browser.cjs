@@ -328,7 +328,7 @@ const { launch } = require("puppeteer"),
         A.equal(
           await t("#electScope"),
           {
-            work: "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作。",
+            work: "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导。",
             launch: "本次仅核对开店营业。",
           }[topic]
         );

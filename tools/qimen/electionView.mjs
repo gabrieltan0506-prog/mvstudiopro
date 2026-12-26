@@ -1,3 +1,4 @@
+import { activities } from "./electionItems.mjs";
 import { electionScroll } from "./electionScroll.mjs";
 import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
 import { coloredStems, symbolCss } from "../../shared/qimenInk.ts";
@@ -14,9 +15,6 @@ const esc = value =>
 export function coloredSymbol(name, star = false) {
   return `<span data-symbol="${esc(name)}" style="${symbolCss(name)}">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
 }
-
-const activity = item =>
-  item.name === "经营中的资本与利润" ? "核算经营中的资本与利润" : item.name;
 
 export function electionSummary(row, period, item) {
   const { cells, day } = period.board;
@@ -41,7 +39,7 @@ export function electionSummary(row, period, item) {
     <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
     <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     <span>${esc(item.pattern || relation)}</span>
-    <strong>宜${esc(activity(item))}</strong>`;
+    <strong>宜${esc(activities(period, item))}</strong>`;
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。
@@ -52,7 +50,7 @@ export function electionView(row, period, item) {
   return `<section class="elec-panel" data-board="period">
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
-      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activity(item))}</span></p>
+      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
       <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="scroll-sheet">${electionScroll(row, period, item)}</div>

@@ -4,6 +4,7 @@ import {
   lichunOfYear,
 } from "../../shared/bazi/solarTerms.ts";
 import { branchPalace, chart, palace } from "./chart.mjs";
+import { moneyTiming } from "./moneyTiming.mjs";
 import { isTimingPoint } from "./read.mjs";
 
 const zone = 8 * 3600000;
@@ -73,7 +74,14 @@ function sameBranchPeriods(at, pillars, unit, step, fills) {
 }
 
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
-function explain(point, cell, unit) {
+function explain(point, c, unit) {
+  const cell = c.cells[point.n];
+  if (point.topic === "money") {
+    const flow = moneyTiming(c);
+    if (!flow.eligible || point.n !== flow.n)
+      throw Error("请重新核对资金与生门所在宫");
+    return flow.analysis;
+  }
   const jobSource = {
     delegate: "六亲代问",
     solo: "自占",
@@ -217,7 +225,7 @@ export function timingWindows(time, point, options) {
     fill,
     opposite,
     warning,
-    analysis: explain(point, cell, unit),
+    analysis: explain(point, c, unit),
     overlaps,
   };
 }

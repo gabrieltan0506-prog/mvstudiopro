@@ -277,6 +277,21 @@ export function electionEvidence(c) {
         ? "本人与戊、生门同宫，须再看行业和市场"
         : "戊临生门，未与本人同宫"
   );
+  // W06 ¶58 为求见领导选休门。年干宫生本人取自 W09 ¶3483，
+  // 两者取交集是本工具的保守筛法。与汇报同宫时仍保留各自的用途和出处。
+  const supports = between(year) === "生我";
+  note(
+    "work",
+    "预约拜见领导",
+    year,
+    "W06 ¶58（休门）、W09 ¶3483（年干生本人）",
+    year.door === "休" && supports,
+    year.door !== "休"
+      ? "年干宫未临休门"
+      : supports
+        ? "年干宫临休门且生本人宫"
+        : "年干宫临休门但未生本人宫"
+  );
   return { ...board, cases, cells };
 }
 

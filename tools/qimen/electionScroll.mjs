@@ -1,3 +1,4 @@
+import { activities } from "./electionItems.mjs";
 import { ELEMENTS, generates } from "../../shared/bazi/constants.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { compass, stemMark } from "../../shared/qimenFace.ts";
@@ -272,6 +273,7 @@ export function electionScroll(row, period, item) {
   const line = pattern || c.god + " · 天" + c.star;
   const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
   const label = direction + c.door + "门";
+  const purpose = "宜" + activities(period, item);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1697 1200" width="1697" height="1200" role="img" aria-label="${title.join(" · ")}　${label}" data-scroll-title="${title.join("-")}" data-theme="${primary}${secondary}" lang="zh-CN">
  <rect width="1697" height="1200" fill="#f2f1e6"/>${mountains}
  <g fill="none" stroke="#ad842b"><rect x="36" y="36" width="1625" height="1128" stroke-width="2"/><rect x="45" y="45" width="1607" height="1110"/></g>
@@ -292,5 +294,6 @@ export function electionScroll(row, period, item) {
  ${text(1325, 655, c.door + "门", 164, main.ink, brush, 0, 0.018)}
  ${text(1325, 740, key, 31, ink)}
  ${text(1325, 797, line, 37, main.deep, song, 5)}
+ <g data-purpose="true">${text(1325, 1015, purpose, Math.min(29, Math.floor(505 / purpose.length) - 1), ink, song, 1)}</g>
  </svg>`;
 }
