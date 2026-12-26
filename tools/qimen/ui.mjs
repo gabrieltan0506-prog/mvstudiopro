@@ -91,6 +91,7 @@ function button(box, id, label, fn) {
 }
 for (const k of Object.keys(topics))
   button(nav, k, topics[k][0], () => {
+    $("#election").open = false;
     key = k;
     paint();
   });
@@ -699,6 +700,16 @@ function birth() {
     [local.year, local.month, local.day].join("-") +
     " " +
     [local.hour, local.minute].map(x => String(x).padStart(2, "0")).join(":");
+  const methodName = method === "yinpan" ? "阴盘" : qimenLabels[method];
+  const differences = four.flatMap((value, i) =>
+    value === c.pillars[i]
+      ? []
+      : [
+          text(
+            `${"年月日时"[i]}柱　八字${value}，${methodName}${c.pillars[i]}。`
+          ),
+        ]
+  );
   const intro =
     '<section class="lead"><small>八字四柱　' +
     four.join("　") +
@@ -719,9 +730,17 @@ function birth() {
     "</p>" +
     (sameBirthPillars(b, c)
       ? ""
-      : '<p class="note">八字保留早晚子时，奇门按子初换日。' +
-        (method === "yinpan" ? "阴盘交时提前五分钟。" : "") +
-        "两组四柱已分开列出。工作、经营与感情只分项核对，不作共同判断。</p>") +
+      : '<p class="note"><b>' +
+        differences.join("<br>") +
+        "</b><br>" +
+        (four[2] !== c.pillars[2] ? "八字保留早晚子时，奇门按子初换日。" : "") +
+        (method === "yinpan" && four[3] !== c.pillars[3]
+          ? "阴盘交时提前五分钟。"
+          : "") +
+        (method === "yinpan"
+          ? "工作、经营与感情只分项核对，不作共同判断。"
+          : "") +
+        "</p>") +
     '<p class="act">以下固定出生盘，按八字分运和流年逐段对照，不改变原来的八字评分。</p></section>';
   const rows = years
     .map(y => {
@@ -804,6 +823,7 @@ $("#electRun").onclick = () => {
       ? electionMonth(val("electMonth"))
       : electionCalendar(time.value, $("#electDays").valueAsNumber);
     const entries = [];
+    const fromTime = month ? undefined : model.time;
     if (topic === "guide") {
       const days = guideTimes(model);
       const output = $("#electOutput");
@@ -872,7 +892,13 @@ $("#electRun").onclick = () => {
               .querySelector('[aria-pressed="true"]')
               ?.setAttribute("aria-pressed", "false");
             hit.setAttribute("aria-pressed", "true");
-            detail.innerHTML = electionView(row, period, item, style.value);
+            detail.innerHTML = electionView(
+              row,
+              period,
+              item,
+              style.value,
+              fromTime
+            );
             bindScrollExport(
               detail,
               row.date +
@@ -925,7 +951,8 @@ $("#electRun").onclick = () => {
         printScrollBook(
           entries,
           range + "-" + subject + "-吉时吉方",
-          style.value
+          style.value,
+          fromTime
         );
       } catch {
         $("#electError").textContent = "合册未能打印，请重新查询后再试。";
@@ -998,6 +1025,7 @@ $("#compare").onclick = () => {
 };
 $("#now").onclick = now;
 $("#askMode").onclick = () => {
+  $("#election").open = false;
   life = false;
   paint();
 };

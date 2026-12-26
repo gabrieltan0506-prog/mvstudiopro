@@ -46,7 +46,7 @@ export function activities(period, item) {
 }
 
 // 出发时段按北京民用钟。提前约半小时指在对向停留，不包含到达该处的路程。
-export function departurePlan(period, item) {
+export function departurePlan(period, item, date, fromTime) {
   const direction = compass[item.n],
     opposite = compass[10 - item.n];
   if (
@@ -65,11 +65,53 @@ export function departurePlan(period, item) {
     ":" +
     String(minutes % 60).padStart(2, "0");
   const side = opposite.replace(/^正/, "") + "侧";
+  const direct = "可直接向" + direction + "出发时，在所选时段内动身。";
+  // 只有从问时起查才比较准备时间。整月按完整时段举例，不以查询月初作问时。
+  if (fromTime) {
+    const at = clock => Date.parse(date + "T" + clock + "+08:00");
+    const prepared = Date.parse(fromTime + "+08:00") + 30 * 60000;
+    if (prepared > at(period.start)) {
+      const tight = prepared >= at(period.endExclusive);
+      return {
+        opposite,
+        direction,
+        direct,
+        via:
+          "若需转向，" +
+          (tight
+            ? "仅适合已提前到目的地" +
+              side +
+              "的人。停留约 30 分钟后，须在 " +
+              period.endExclusive +
+              " 前向" +
+              direction +
+              "出发。若来不及，请另选时段。"
+            : "请预留到目的地" +
+              side +
+              "的路程时间，停留约 30 分钟后，在 " +
+              period.start +
+              " 至 " +
+              period.endExclusive +
+              " 之间向" +
+              direction +
+              "出发，不含结束时刻。若来不及，请另选时段。"),
+        short: tight
+          ? "转向须提前到目的地" +
+            side +
+            "，停约 30 分钟后在时段内往" +
+            direction
+          : "转向请预留路程，到目的地" +
+            side +
+            "停约 30 分钟后在时段内往" +
+            direction,
+      };
+    }
+  }
   return {
     ready,
     opposite,
     direction,
-    direct: "可直接向" + direction + "出发时，在所选时段内动身。",
+    direct,
     via:
       "若不能直达，以 " +
       period.start +

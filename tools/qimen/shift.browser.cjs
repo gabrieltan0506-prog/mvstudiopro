@@ -58,8 +58,28 @@ const { pathToFileURL } = require("node:url");
       await p.goto(
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
-      await set("2027-01-28T14:00");
       await p.click("#shift > summary");
+      // 现场核物只看转前的宫，兼查寄干，日时同宫不重复。
+      for (const [when, focus, directions] of [
+        ["07-08T06", "day", "正西"],
+        ["07-26T04", "day", "东南"],
+        ["05-12T22", "day", "正东、东北"],
+        ["10-28T00", "day", "正北"],
+        ["01-04T02", "hour", ""],
+      ]) {
+        await set("2029-" + when + ":37");
+        await p.select("#shiftFocus", focus);
+        await run();
+        const labels = await p.$$eval('.shift-place [data-source="马4"]', es =>
+          es.map(e => e.textContent.split("。")[0])
+        );
+        A.deepEqual(
+          labels,
+          directions ? ["原宫见辛的方位为" + directions] : []
+        );
+        await inside();
+      }
+      await set("2027-01-28T14:00");
       A.equal(await p.$("#shiftPurpose,[data-special-door]"), null);
       A.doesNotMatch(await txt("#shift"), /讨债|抓贼|躲人|诉讼/);
       await cleared();

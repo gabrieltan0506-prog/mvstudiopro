@@ -35,9 +35,9 @@ export function electionSummary(row, period, item) {
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。
-export function electionView(row, period, item, style) {
+export function electionView(row, period, item, style, fromTime) {
   const { board } = period;
-  const route = departurePlan(period, item);
+  const route = departurePlan(period, item, row.date, fromTime);
   const chief = board.cells[board.chief];
   const gate = board.cells[board.gate];
   return `<section class="elec-panel" data-board="period">
@@ -47,7 +47,7 @@ export function electionView(row, period, item, style) {
       <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>
-    <div class="scroll-sheet">${electionScroll(row, period, item, style)}</div>
+    <div class="scroll-sheet">${electionScroll(row, period, item, style, fromTime)}</div>
     <div class="scroll-actions">
       <button type="button" data-save-scroll>保存高清图</button>
       <button type="button" data-print-scroll>打印或保存 PDF</button>

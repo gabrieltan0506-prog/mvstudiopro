@@ -570,7 +570,16 @@ const { launch } = require("puppeteer"),
       A.ok(!(await visible()));
       await p.click("#yinpan");
       A.ok(await visible());
-      await p.click("#election summary");
+      // 题目及问事入口不能被仍展开的择吉页挡住。
+      for (const action of ["#love", "#love", "#askMode"]) {
+        await p.click(action);
+        A.equal(await p.$eval("#election", el => el.open), false);
+        A.ok(await p.$eval("main", el => el.offsetWidth > 0));
+        await p.click("#election summary");
+      }
+      await p.click("#lifeMode");
+      await p.click("#askMode");
+      A.equal(await p.$eval("#election", el => el.open), false);
       A.ok(await p.$eval("main", el => el.offsetWidth > 0));
     }
     // 分栏刚生效和手机窄屏，东北杜门仍须独立标迫，值符甲只标墓。

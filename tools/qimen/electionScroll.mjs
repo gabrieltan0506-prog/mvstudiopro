@@ -256,7 +256,13 @@ export function pairedStyle(item) {
   if (item.pattern === "重诈") return "fan";
 }
 
-export function electionScroll(row, period, item, style = "landscape") {
+export function electionScroll(
+  row,
+  period,
+  item,
+  style = "landscape",
+  fromTime
+) {
   if (style === "paired") style = pairedStyle(item);
   if (!["landscape", "red", "fan"].includes(style))
     throw Error("请重新选择版式");
@@ -287,7 +293,7 @@ export function electionScroll(row, period, item, style = "landscape") {
   const line = pattern || c.god + " · 天" + c.star;
   const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
   const label = direction + c.door + "门";
-  const route = departurePlan(period, item).short;
+  const route = departurePlan(period, item, row.date, fromTime).short;
   const purpose = "宜" + activities(period, item);
   if (style !== "landscape")
     return portrait({

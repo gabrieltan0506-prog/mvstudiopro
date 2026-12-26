@@ -22,15 +22,19 @@ function placement(original, board) {
   const node = document.createElement("div");
   node.className = "shift-place";
   const same = board.day === board.hour;
-  const sourceCells = [
-    original.cells[original.day],
-    original.cells[original.hour],
-  ];
+  const sourceCells = [...new Set([original.day, original.hour])].map(
+    n => original.cells[n]
+  );
+  const xin = sourceCells
+    .filter(c => (c.sky + c.ground).includes("辛"))
+    .map(c => c.direction);
   const symbols = sourceCells.map(c => c.sky + c.ground).join("");
   for (const note of siteNotes(symbols)) {
     const prompt = document.createElement("p");
     prompt.dataset.source = note.id;
-    prompt.textContent = note.text;
+    prompt.textContent =
+      (note.id === "马4" ? "原宫见辛的方位为" + xin.join("、") + "。" : "") +
+      note.text;
     const cite = document.createElement("small");
     cite.textContent = "马氏　" + note.reference;
     prompt.append(document.createElement("br"), cite);
