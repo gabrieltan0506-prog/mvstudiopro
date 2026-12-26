@@ -138,20 +138,20 @@ select,input,button{max-width:100%;min-height:40px}
 #shift .shift-list{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--gold);padding-top:15px;margin-top:16px}
 #shift .shift-list button{background:var(--ivory);color:var(--ink);border:1px solid var(--gold)}
 #shift .shift-list button[aria-pressed=true]{background:var(--light);box-shadow:inset 0 0 0 1px #997236}
-#pairResult .pair-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
-#pairResult button[aria-pressed=false]{color:#21485b;background:#faf8ef;border:1px solid #baa176}
-#pairDetail{overflow-wrap:anywhere;background:#fffdf8;padding:12px;border-block:1px solid #ccb992;container-type:inline-size}
-#pairDetail p{margin:8px 0;font-size:15px;line-height:1.6}#pairDetail>b{color:#1c4757;font: bold 17px/1.6 "Times New Roman","Songti SC",serif}
+:is(#pairResult,#electLayout) .pair-tabs{display:flex;gap:5px;flex-wrap:wrap;margin:12px 0}
+:is(#pairResult,#electLayout) button[aria-pressed=false]{color:#21485b;background:#faf8ef;border:1px solid #baa176}
+.pair-detail{overflow-wrap:anywhere;background:#fffdf8;padding:12px;border-block:1px solid #ccb992;container-type:inline-size}
+.pair-detail p{margin:8px 0;font-size:15px;line-height:1.6}.pair-detail>b{color:#1c4757;font: bold 17px/1.6 "Times New Roman","Songti SC",serif}
 #layoutPlan .plan-list{display:grid;gap:6px}
-#layoutPlan button{max-width:100%;white-space:normal;height:auto}
-#layoutPlan fieldset{min-width:0;border:1px solid var(--gold)}
-#layoutPlan .plan-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr))}
+:is(#layoutPlan,#electLayout) button{max-width:100%;white-space:normal;height:auto}
+:is(#layoutPlan,#electLayout) fieldset{min-width:0;border:1px solid var(--gold)}
+:is(#layoutPlan,#electLayout) .plan-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr))}
 #layoutPlan,#siteLayout{container-type:inline-size}
 #siteLayout fieldset{margin:8px 0 12px;border:1px solid var(--gold);min-width:0;padding:4px 12px}
 #siteLayout .site-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));column-gap:5px}
 #siteLayout .site-options strong{color:#8b3e12}
-:is(#siteLayout,#layoutPlan) [data-face]>[data-slot].site-life{box-shadow:inset 0 0 0 1.5px #447b83;background:#f0f9fa}
-:is(#siteLayout,#layoutPlan) [data-face]>[data-slot].is-target{background:#fff8e6}
+:is(#siteLayout,#layoutPlan,#electLayout) [data-face]>[data-slot].site-life{box-shadow:inset 0 0 0 1.5px #447b83;background:#f0f9fa}
+:is(#siteLayout,#layoutPlan,#electLayout) [data-face]>[data-slot].is-target{background:#fff8e6}
 #shift .before{background:#f5f3ea;padding:10px 6px}
 #shift .before summary{color:var(--ink)}
 #shift .elec-board{margin:12px 0 8px}
@@ -202,7 +202,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 @page scroll{size:A4 landscape;margin:0}
 @page portraitScroll{size:A4 portrait;margin:0}
 @media print{
- #monthReview,#cashReview,#seatCases,#shift .shift-place{display:none!important}
+ #electLayout,#monthReview,#cashReview,#seatCases,#shift .shift-place{display:none!important}
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}
@@ -334,6 +334,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 </div>
 <div id="electError" role="alert"></div>
 <div id="electOutput"></div>
+<details hidden id="electLayout"></details>
 </details>
 </div>
 <div id="birth" hidden>

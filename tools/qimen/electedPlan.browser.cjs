@@ -1,0 +1,126 @@
+const A = require("node:assert/strict");
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const b = await launch({ headless: "shell" });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    await p.setOfflineMode(true);
+    await p.goto(
+      pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+    );
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const text = s => p.$eval(s, e => e.textContent);
+    await p.click("#yinpan");
+    await p.click("#job");
+    await set("#time", "2026-12-26T14:47");
+    const original = await text("main aside .grid");
+    await p.click("#election > summary");
+    await p.select("#electRange", "month");
+    await p.evaluate(() => {
+      window.print = () => {
+        const sheet = document.querySelector("#print-scroll");
+        window.preview = {
+          count: sheet.querySelectorAll("svg").length,
+          text: sheet.textContent,
+        };
+      };
+    });
+    for (const [topic, date, start, ju] of [
+      ["business", "2027-01-17", "12:55", 1],
+      ["business", "2027-01-28", "20:55", 7],
+      ["work", "2027-02-01", "18:55", 1],
+      ["launch", "2027-01-25", "00:55", 3],
+    ]) {
+      await set("#electMonth", date.slice(0, 7));
+      await p.select("#electTopic", topic);
+      await p.click("#electRun");
+      const hit = await p.$$("#electMatches button");
+      let found = false;
+      for (const button of hit) {
+        const label = await button.evaluate(e => e.textContent);
+        if (label.includes(date) && label.includes(start)) {
+          await button.click();
+          found = true;
+          break;
+        }
+      }
+      A.ok(found, date);
+      const before = await text("#electOutput");
+      await p.click("#electLayout summary");
+      for (const n of [3, 4, 6, 7])
+        await p.click('#electLayout input[value="' + n + '"]');
+      await p.click("#electLayout button[data-run]");
+      A.ok(
+        (await text("#electLayout .pair-detail")).includes(date + " " + start)
+      );
+      A.ok(
+        (await text("#electLayout .pair-detail")).includes("阳遁" + ju + "局")
+      );
+      A.equal((await p.$$("#electLayout [data-slot]")).length, 9);
+      await p.click("#electLayout .pair-tabs button:nth-child(7)");
+      if (ju === 7)
+        A.match(
+          await text("#electLayout .pair-detail"),
+          /青龙转光.*狱神得奇.*未计入双宫通过数.*时宫未生日宫/s
+        );
+      for (const width of [1280, 390, 320]) {
+        await p.setViewport({ width, height: 950 });
+        A.ok(
+          await p.$eval("#electLayout", e => e.scrollWidth <= e.clientWidth + 1)
+        );
+      }
+      await p.click("#electLayout .pair-tabs + .pair-tabs button:nth-child(2)");
+      A.equal(await text("#electOutput"), before);
+      A.equal(await text("main aside .grid"), original);
+      A.equal(await p.$eval("#time", e => e.value), "2026-12-26T14:47");
+      for (const [button, count] of [
+        ["#electDetail [data-print-scroll]", 1],
+        ["#electPrint", hit.length],
+      ]) {
+        await p.evaluate(() => {
+          window.preview = null;
+        });
+        await p.click(button);
+        const preview = await p.evaluate(() => window.preview);
+        A.equal(preview.count, count);
+        A.doesNotMatch(preview.text, /原位|时宫未生|双宫复核|试排九局|可摆放/);
+      }
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#electLayout", e => getComputedStyle(e).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      const old = await p.$("#electLayout [data-run]");
+      await p.select("#electTopic", "guide");
+      await p.click("#electRun");
+      await old.evaluate(e => e.click());
+      A.equal(await text("#electLayout"), "");
+      A.doesNotMatch(await text("#electOutput"), /自选|入墓|布局|转宫|天辅/);
+      console.log(date, start, "独立试排、三宽、原问盘和吉时表隔离通过");
+    }
+    await p.select("#electRange", "days");
+    await set("#time", "2027-02-01T19:17");
+    await p.select("#electTopic", "work");
+    await p.click("#electRun");
+    await p.click("#electLayout summary");
+    await p.click("#electLayout button[data-run]");
+    A.match(await text("#electLayout .pair-detail"), /2027-02-01 19:17/);
+    await p.click("#health");
+    A.equal(await text("#electLayout"), "");
+    A.deepEqual(errors, []);
+  } finally {
+    await b.close();
+  }
+})();

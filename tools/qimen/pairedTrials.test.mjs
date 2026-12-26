@@ -42,6 +42,13 @@ for (const t of times) {
 const jan = pairedTrials(manualChart(times[1], 7));
 A.deepEqual(jan[0].issues, ["时宫未生日宫"]);
 A.equal(jan[0].clear, true);
+A.equal(jan[0].originReview, true);
+A.ok(jan.slice(1).every(v => !v.originReview));
+A.equal(pairedTrials(manualChart(times[1], 7), [6, 7])[0].originReview, false);
+A.equal(
+  pairedTrials(manualChart(times[1], 7), [3, 4, 6, 7])[0].originReview,
+  true
+);
 A.equal(jan.find(v => v.delta === -3).supports, true);
 A.equal(jan.find(v => v.delta === -3).clear, false);
 const feb = pairedTrials(manualChart(times[2], 7));

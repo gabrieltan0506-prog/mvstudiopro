@@ -224,7 +224,6 @@ export function pairedTrials(c, places = []) {
     const issues = [...source.exclusions];
     if (!fits) issues.push("超出可摆放方位");
     if (delta && v.repeated) issues.push("转后伏吟或反吟");
-    if (!v.supports) issues.push("时宫未生日宫");
     for (const n of v.affected) {
       const cell = v.cells[n];
       const role = v.day === v.hour ? "日时" : n === v.day ? "日" : "时";
@@ -240,6 +239,9 @@ export function pairedTrials(c, places = []) {
         why.push(cell.door + "门方位不合");
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
+    // 未转时只差时生日，保留两宫原位以逐宫校读，不列入双宫通过数。
+    const originReview = delta === 0 && !v.supports && !issues.length;
+    if (!v.supports) issues.unshift("时宫未生日宫");
     const {
       cells,
       chief,
@@ -269,6 +271,7 @@ export function pairedTrials(c, places = []) {
         host,
       },
       fits,
+      originReview,
       clear: v.clear,
       supports: v.supports,
     };

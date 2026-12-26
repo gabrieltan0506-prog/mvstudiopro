@@ -30,16 +30,19 @@ export function plans(start, count, places, withLife = false) {
   }
   return rows;
 }
-export function bindPlan($, pick) {
-  const root = $("#layoutPlan"),
-    status = root.querySelector("p[role]"),
-    list = root.querySelector(".plan-list"),
-    view = $("#planBoard");
+function fillDirections(root) {
   root.querySelector(".plan-directions").innerHTML = ring
     .map(
       n => `<label><input type="checkbox" value="${n}">${compass[n]}</label>`
     )
     .join("");
+}
+export function bindPlan($, pick) {
+  const root = $("#layoutPlan"),
+    status = root.querySelector("p[role]"),
+    list = root.querySelector(".plan-list"),
+    view = $("#planBoard");
+  fillDirections(root);
   let base;
   function clear() {
     $("#pairResult").replaceChildren();
@@ -132,13 +135,18 @@ export function bindPlan($, pick) {
   };
 }
 
-function showPairs(panel, time, places) {
+function showPairs(panel, time, places, origin) {
   const rows = Array.from({ length: 9 }, (_, i) => {
     const c = manualChart(time, i + 1);
+    if (
+      origin &&
+      (c.dun !== origin.dun || c.pillars.join("") !== origin.pillars.join(""))
+    )
+      throw Error("原局与当前时间不符，请重新选时。");
     const trials = pairedTrials(c, places);
     return { c, trials, options: trials.filter(v => !v.issues.length) };
   });
-  const count = rows.reduce((sum, r) => sum + r.options.length, 0);
+
   function add(parent, tag, content) {
     const el = document.createElement(tag);
     el.textContent = content;
@@ -173,8 +181,13 @@ function showPairs(panel, time, places) {
           rows.flatMap(r => r.trials).filter(v => v.fits && v.clear).length +
           " 个。"
         : "") +
-      count +
-      " 个通过位置及禁项复核。格局与用途另审，景门须结合事项。"
+      "仅供原位分看 " +
+      rows.filter(r => r.trials[0].originReview).length +
+      " 个。原位 " +
+      rows.filter(r => !r.trials[0].issues.length).length +
+      " 个、转后 " +
+      rows.flatMap(r => r.options).filter(v => v.delta).length +
+      " 个通过双宫复核。格局与用途另审，景门须结合事项。"
   );
   const describe = v =>
     v.delta === 0
@@ -187,6 +200,7 @@ function showPairs(panel, time, places) {
       "遁" +
       r.c.ju +
       "局" +
+      (r.trials[0].originReview ? " · 原位分看" : "") +
       (r.options.length ? " · " + r.options.length + "处" : ""),
     r => {
       while (panel.children.length > 2) panel.lastElementChild.remove();
@@ -215,9 +229,10 @@ function showPairs(panel, time, places) {
         r.trials,
         v => describe(v) + (v.issues.length ? "" : " · 待审"),
         v => {
-          panel.querySelector("#pairDetail")?.remove();
+          panel.querySelector(".pair-detail")?.remove();
           const detail = add(panel, "div", "");
-          detail.id = "pairDetail";
+          detail.className = "pair-detail";
+          if (!origin) detail.id = "pairDetail";
           const b = v.board;
           add(
             detail,
@@ -245,7 +260,9 @@ function showPairs(panel, time, places) {
             detail,
             "p",
             v.issues.length
-              ? "复核 · " + v.issues.join("；")
+              ? (v.originReview
+                  ? "原位可分看两宫，未计入双宫通过数 · "
+                  : "复核 · ") + v.issues.join("；")
               : "位置与禁项已核，须另审格局。"
           );
         }
@@ -254,9 +271,39 @@ function showPairs(panel, time, places) {
     }
   );
   juButtons[
-    Math.max(
-      0,
-      rows.findIndex(r => r.options.length)
-    )
+    origin
+      ? origin.ju - 1
+      : Math.max(
+          0,
+          rows.findIndex(r => r.options.length)
+        )
   ].click();
+}
+
+// 仅借用已选时段的起点，独立试排；不写回择吉表、问事盘或导出用的条目。
+export function bindElectedPlan(root, date, period, current) {
+  const time = date + "T" + period.start;
+  root.hidden = false;
+  root.open = false;
+  root.innerHTML =
+    '<summary></summary><fieldset><legend>可摆放方位（不选时查全部）</legend><div class="plan-directions"></div></fieldset><button type="button" data-run>试排九局</button><div data-trials></div>';
+  root.querySelector("summary").textContent =
+    "布局复核 · " + date + " " + period.start + " · " + period.hour + "时";
+  fillDirections(root);
+  const panel = root.querySelector("[data-trials]");
+  root.oninput = () => panel.replaceChildren();
+  root.querySelector("[data-run]").onclick = () => {
+    if (!current() || root.hidden || !root.open || !root.contains(panel))
+      return;
+    panel.replaceChildren();
+    try {
+      const places = Array.from(
+        root.querySelectorAll("fieldset input:checked"),
+        el => Number(el.value)
+      );
+      showPairs(panel, time, places, period.board);
+    } catch (e) {
+      panel.textContent = e.message;
+    }
+  };
 }

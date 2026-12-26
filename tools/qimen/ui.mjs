@@ -31,6 +31,7 @@ import { coloredStems } from "../../shared/qimenInk.ts";
 import { punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { punishmentPractice, yinPractice } from "../../shared/qimenPractice.ts";
 import { siteNotes } from "./siteNotes.mjs";
+import { bindElectedPlan } from "./layoutPlan.mjs";
 import { bindManual } from "./manualView.mjs";
 import { practiceSources } from "./practiceSources.mjs";
 import { bindShift } from "./shiftView.mjs";
@@ -918,6 +919,9 @@ $("#election").addEventListener("toggle", () => {
 select("#electTopic", { guide: "人生指引 · 吉日吉时", ...electionTopics });
 
 function clearElection() {
+  $("#electLayout").hidden = true;
+  $("#electLayout").open = false;
+  $("#electLayout").replaceChildren();
   $("#electOutput").replaceChildren();
   $("#electError").textContent = "";
 }
@@ -1021,6 +1025,7 @@ $("#electRun").onclick = () => {
           hit.setAttribute("aria-pressed", "false");
           hit.innerHTML = electionSummary(row, period, item);
           const choose = () => {
+            if (!hit.isConnected || !electionAllowed()) return;
             selected = choose;
             matches
               .querySelector('[aria-pressed="true"]')
@@ -1032,6 +1037,16 @@ $("#electRun").onclick = () => {
               item,
               style.value,
               fromTime
+            );
+            bindElectedPlan(
+              $("#electLayout"),
+              row.date,
+              period,
+              () =>
+                hit.isConnected &&
+                selected === choose &&
+                electionAllowed() &&
+                $("#election").open
             );
             bindScrollExport(
               detail,
