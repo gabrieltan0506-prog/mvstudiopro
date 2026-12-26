@@ -72,15 +72,21 @@ export function quarterlyRent(rows, start, leaseEnd = "", now = Date.now()) {
       .slice(0, 7);
     const date = ym + start.slice(7);
     if (exact && !validDay(date)) {
+      // 短月不能补造缴租日。只有整个月在租期之后，才确定属于续租。
+      const conditional = !!leaseEnd && ym > leaseEnd.slice(0, 7);
       periods.push({
         ym,
         date: ym,
-        state: "本月没有" + day + "日，核对租约",
+        state:
+          (conditional ? "续租才缴 · " : "") +
+          "本月没有" +
+          day +
+          "日，核对租约",
         parts: [],
-        conditional: false,
+        conditional,
         invalid: true,
       });
-      if (leaseEnd && ym > leaseEnd.slice(0, 7)) break;
+      if (conditional) break;
       continue;
     }
     const conditional = !!leaseEnd && date > leaseEnd;

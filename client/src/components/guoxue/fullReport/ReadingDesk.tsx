@@ -35,7 +35,7 @@ import {
   purchaseMeal,
 } from "./MealPreferences";
 import { WeeklyPlanPanel } from "./WeeklyPlan";
-import { ReadingChat } from "./ReadingChat";
+import { Exchange, ReadingChat } from "./ReadingChat";
 import "./ReadingDesk.css";
 
 export type DeskClient = ReturnType<
@@ -177,6 +177,7 @@ export function Desk({
     });
   }, []);
   const item = library?.items.find(v => v.id === reading?.id);
+  const originalOnly = item?.product === "book" && !reading?.view;
   const pending = library?.pending;
   const valid = library?.items.find(
     v => v.start <= library.today && library.today < v.endExclusive
@@ -575,7 +576,7 @@ export function Desk({
       {reading && library && item && (
         <>
           <div className="rd-actions">
-            {reading.view && (
+            {item.product === "book" && (
               <button
                 className="rd-btn"
                 disabled={!!busy}
@@ -589,7 +590,7 @@ export function Desk({
                 {preview ? "收起原件" : "预览原件"}
               </button>
             )}
-            {reading.view && (
+            {item.product === "book" && (
               <button
                 className="rd-btn"
                 disabled={!!busy}
@@ -610,7 +611,7 @@ export function Desk({
               </button>
             )}
           </div>
-          {preview && reading.view && (
+          {preview && item.product === "book" && (
             <div>
               <object
                 aria-label="命书原件"
@@ -637,7 +638,7 @@ export function Desk({
                     })
                     .finally(refreshCredits);
                   await open(reading.id);
-                  setChat({});
+                  if (!originalOnly) setChat({});
                 })
               }
             >
@@ -690,7 +691,23 @@ export function Desk({
             />
           ) : (
             <div className="rd-card">
-              养生权益已到期。
+              {originalOnly ? (
+                <>
+                  <p role="status">
+                    部分日期缺少评分依据，在线重算和新问答暂不可用。您可以预览或下载购买时的原件。
+                  </p>
+                  {reading.recent.length > 0 && (
+                    <details>
+                      <summary>查看已有问答</summary>
+                      {reading.recent.map((line, i) => (
+                        <Exchange key={i} line={line} />
+                      ))}
+                    </details>
+                  )}
+                </>
+              ) : (
+                "养生权益已到期。"
+              )}
               <button
                 className="rd-btn"
                 disabled={!!busy}
@@ -713,7 +730,7 @@ export function Desk({
               </button>
             </div>
           )}
-          {chat && (
+          {chat && !originalOnly && (
             <ReadingChat
               api={api}
               handleDenied={handleDenied}

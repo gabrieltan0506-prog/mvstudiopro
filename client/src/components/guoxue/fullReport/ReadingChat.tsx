@@ -319,7 +319,7 @@ export function ReadingChat({
     </dialog>
   );
 }
-function Exchange({ line: { question, reply } }: { line: Line }) {
+export function Exchange({ line: { question, reply } }: { line: Line }) {
   return (
     <article>
       <strong>{question}</strong>

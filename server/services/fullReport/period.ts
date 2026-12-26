@@ -76,6 +76,8 @@ type MonthForCheck = Omit<Period, "year" | "terms" | "days"> & {
   phases: { start: string; endExclusive: string }[];
 };
 
+export class MissingScoreError extends Error {}
+
 // 不猜補、截短或用零代替未得分。個別缺項保留在內部審稿，禁止匯出完整本。
 export function verifyPeriod(
   startMonth: string,
@@ -83,6 +85,7 @@ export function verifyPeriod(
   count: 24 | 73 = MONTH_COUNT
 ) {
   const expected = periodFrom(startMonth).slice(0, count);
+  let missing: string | undefined;
   if (months.length !== expected.length) throw Error("流月數目不符");
   for (const [i, m] of Array.from(months.entries())) {
     const p = expected[i];
@@ -122,8 +125,11 @@ export function verifyPeriod(
       const actual = m.days[j];
       if (d.date !== actual.date || d.pillar !== actual.pillar)
         throw Error(d.date + " 流日錯位");
+      if (actual.score === null) {
+        missing ??= d.date;
+        return;
+      }
       if (
-        actual.score === null ||
         !Number.isInteger(actual.score) ||
         actual.score < 0 ||
         actual.score > 100
@@ -131,5 +137,7 @@ export function verifyPeriod(
         throw Error(d.date + " 缺少可核對的總分");
     });
   }
+  // 只有整段日期、干支和其余分数都通过校验，旧单才可转到原件阅读。
+  if (missing) throw new MissingScoreError(missing + " 缺少可核對的總分");
   return expected;
 }

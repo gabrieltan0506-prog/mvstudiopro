@@ -612,6 +612,28 @@ it("单购可自选命盘日程，不解锁命书；改问卷保留情境，清�
 });
 
 type BookPurchase = Extract<Purchase, { product: "book" }>;
+it("童限缺分时在新单准备阶段停止，重试不留待扣或已购记录", async () => {
+  const x = fixture();
+  const app = reportRouter(x.dep).createCaller({
+    user: { id: member.id, role: "user", openId: "test-user-12" },
+  } as TrpcContext);
+  const request = firstOrder();
+  request.profile.birth = {
+    year: 2024,
+    month: 12,
+    day: 6,
+    hour: 20,
+    minute: 16,
+  };
+  for (let i = 0; i < 2; i++)
+    await expect(app.purchase(request)).rejects.toThrow(/评分依据.*未扣积分/);
+  const library = await app.library();
+  expect(library.items).toEqual([]);
+  expect(library.pending).toBeFalsy();
+  expect(x.billing.charge).not.toHaveBeenCalled();
+  expect(x.billing.refund).not.toHaveBeenCalled();
+});
+
 function firstOrder(meal?: BookPurchase["meal"]): BookPurchase {
   return {
     requestId: randomUUID(),
@@ -861,4 +883,120 @@ it("童限订单签发、重读、同单重试与开通前失败退款", async (
     }
     expect(x.billing.charge).toHaveBeenCalledTimes(1);
   }
+});
+it("旧单童限总分缺据时仍能清除，其他操作不绕过校验", async () => {
+  const { createWeeklyPlan } = await import("./weekly");
+  const { libraries, pdfKey } = await import("./issue");
+  const { sha } = await import("./access");
+  const x = fixture();
+  const app = x.open();
+  const id = randomUUID();
+  const file = Buffer.from("%PDF-test /Dest /working-map /Dest /pattern");
+  const start = "2026-12-26",
+    endExclusive = "2027-12-26";
+  const input = {
+    subjectId: id,
+    startMonth: "2026-12",
+    pillars: ["甲辰", "乙亥", "甲辰", "甲戌"],
+    luck: [{ step: 1, start: "2034-10-16", pillar: "甲戌" }],
+  };
+  const item = {
+    id,
+    start,
+    endExclusive,
+    input,
+    pdf: sha(file),
+    edition: "ordinary",
+    product: "book",
+    language: "zh-Hans",
+    amount: 0,
+    plan: createWeeklyPlan({
+      subjectId: id,
+      start,
+      endExclusive,
+      lib: libraries(),
+      answers: { subjectId: id, values: { away: "yes" } },
+    }),
+    messages: [
+      {
+        requestId: randomUUID(),
+        scope: "report",
+        question: "test-history",
+        reply: { answer: "test-answer", sources: [] },
+      },
+    ],
+  };
+  const key = root(member.id) + "account.json",
+    vault = x.dep.vault;
+  await vault.put(pdfKey(member.id, item.pdf), file, "0");
+  await vault.put(
+    key,
+    Buffer.from(
+      JSON.stringify({ account: member.id, items: [item], closed: [] })
+    ),
+    "0"
+  );
+  const read = async () =>
+    JSON.parse((await vault.read(key))!.bytes.toString()).items[0];
+  const clear = { type: "clear", revision: 0, week: 1 } as const;
+  await expect(
+    x.open({ ...member, id: member.id + 1 }).week(id, clear)
+  ).rejects.toThrow();
+  await expect(app.week(id, { ...clear, revision: 1 })).rejects.toThrow();
+  await expect(
+    app.week(id, { ...clear, type: "preferences", values: { away: "no" } })
+  ).rejects.toThrow();
+  await expect(app.chat(id, question())).rejects.toThrow();
+  expect((await read()).messages).toEqual(item.messages);
+  async function putRecord(row: unknown) {
+    await vault.put(
+      key,
+      Buffer.from(
+        JSON.stringify({ account: member.id, items: [row], closed: [] })
+      ),
+      (await vault.read(key))!.generation
+    );
+  }
+  for (const bad of [
+    { ...item, pendingAnswer: { amount: 18 } },
+    { ...item, pdf: sha(Buffer.from("test-absent")) },
+    { ...item, edition: "personal" },
+    { ...item, input: { ...input, luck: [{ ...input.luck[0], step: 2 }] } },
+  ]) {
+    await putRecord(bad);
+    await expect(app.week(id, clear)).rejects.toThrow();
+    expect((await read()).messages).toEqual(item.messages);
+    expect((await read()).plan.revision).toBe(0);
+  }
+  await putRecord(item);
+  await expect(x.open({ ...member, id: 13 }).download(id)).rejects.toThrow(
+    /权限/
+  );
+  const before = await app.read(id);
+  expect(before.view).toBeNull();
+  expect(before.plan).toBeNull();
+  expect(before.recent).toHaveLength(1);
+  expect(await app.week(id, clear)).toBeNull();
+  const after = await x.open().read(id);
+  expect(after).toMatchObject({
+    id,
+    view: null,
+    plan: null,
+    pages: 0,
+    revision: 1,
+    recent: [],
+  });
+  expect((await app.download(id)).file).toBe(file.toString("base64"));
+  const saved = await read();
+  expect(saved.plan.revision).toBe(1);
+  expect(saved.plan.answers.away).not.toBe("yes");
+  expect(saved.messages).toBeUndefined();
+  expect(saved.input).toEqual(input);
+  expect(saved.pdf).toBe(item.pdf);
+  await expect(app.week(id, clear)).rejects.toThrow();
+  x.advance(370 * 86400000);
+  expect(await app.week(id, { ...clear, revision: 1 })).toBeNull();
+  expect((await read()).plan.revision).toBe(2);
+  expect(x.ask).not.toHaveBeenCalled();
+  expect(x.billing.charge).not.toHaveBeenCalled();
 });

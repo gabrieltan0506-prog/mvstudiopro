@@ -86,3 +86,18 @@ for (const changed of [
   const row = { ...sample[0], ...changed };
   assert.deepEqual(quarterlyRent([row], "2021-01-01", "", now)[0].parts, []);
 }
+
+// 续租期遇短月，保留两项提醒，不把不存在的缴租日列入当前租期。
+for (const [start, end, ym] of [
+  ["2022-11-29", "2023-01-31", "2023-02"],
+  ["2022-10-31", "2023-03-31", "2023-04"],
+]) {
+  const last = fixed(start, end).at(-1);
+  assert.equal(last.ym, ym);
+  assert.equal(last.conditional, true);
+  assert.equal(last.invalid, true);
+  assert.match(last.state, /续租才缴.*本月没有/);
+  assert.deepEqual(last.parts, []);
+}
+assert.equal(fixed("2022-11-29", "2023-02-28")[1].conditional, false);
+assert.equal(fixed("2022-11-29")[1].conditional, false);

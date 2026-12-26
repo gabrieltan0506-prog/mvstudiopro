@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { buildBaziChart } from "../../../../shared/bazi";
 import { buildCalendar, luckEnd, type LuckStep } from "./calendar";
+import { observe, combine } from "./indicators";
+import { natalOf } from "./structure";
 import { auditEngine } from "./index";
 
 // 合成逆排盘。首运日恰在闰日，20 年后须保留原盘给出的 2 月 29 日。
@@ -25,6 +27,26 @@ const calendar = (luck: LuckStep[], startMonth = "2019-05") =>
   buildCalendar({ startMonth, pillars, luck }, "basic");
 
 describe("童限证据与运层计分", () => {
+  it("月柱代运不能与自身伏吟或靠代运身份补中性证据", () => {
+    const n = natalOf(["辛卯", "壬辰", "辛丑", "甲午"]);
+    const annual = observe(n, "annual", "壬辰");
+    const luck = observe(n, "luck", "壬辰", [annual.external], "壬辰");
+    expect(luck.hits).toEqual([]);
+    expect(annual.hits.some(h => h.text.includes("與月支伏吟"))).toBe(true);
+    const month = observe(n, "monthFlow", "癸卯", [annual.external]);
+    const day = observe(n, "daily", "乙丑");
+    expect(combine(luck, annual, month, day)).toBeNull();
+  });
+
+  it("原局月柱自合不能重复算成运自合，流年自合仍保留", () => {
+    const n = natalOf(["乙未", "戊子", "戊午", "戊午"]);
+    const luck = observe(n, "luck", "戊子", [], "戊子");
+    expect(luck.hits.some(h => h.text.includes("自合"))).toBe(false);
+    expect(luck.hits.some(h => h.text.includes("與日干伏吟"))).toBe(true);
+    const annual = observe(n, "annual", "戊子");
+    expect(annual.hits.some(h => h.text.includes("自合"))).toBe(true);
+  });
+
   it("月柱两字各有实际作用，合在一个运层计分，闰日交运只换运层", () => {
     const audit = auditEngine(
       { startMonth: "2019-05", pillars, luck: steps.slice(0, 2) },
