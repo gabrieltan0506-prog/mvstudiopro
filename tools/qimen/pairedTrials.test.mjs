@@ -21,7 +21,7 @@ for (const t of times) {
       A.equal(b.day, move(c.locate(c.pillars[2][0])));
       A.equal(b.hour, move(c.locate(c.pillars[3][0])));
       A.equal(b.chief, move(c.chief));
-      A.equal(supports, b.day === b.hour || relation(b.hour, b.day) === "我生");
+      A.equal(supports, !["我克", "克我"].includes(relation(b.hour, b.day)));
       A.equal(
         clear,
         [b.day, b.hour].every(n => !palaceLabels(n, b.cells[n], b.chief).length)
@@ -34,13 +34,21 @@ for (const t of times) {
         A.equal(to.shiftedOuter, rim.get(n));
       }
       A.throws(() => electionEvidence(b), /自选局/);
-      A.ok(issues.length);
+      if (!issues.length) A.ok(clear && supports);
     }
     A.equal(JSON.stringify(c), original);
   }
 }
 const jan = pairedTrials(manualChart(times[1], 7));
-A.deepEqual(jan[0].issues, ["时宫未生日宫"]);
+A.deepEqual(jan[0].issues, ["两宫相克，不直接合布"]);
+A.equal(jan[0].pairText, "日宫克时宫");
+A.equal(jan[0].bridge.cell.sky, "壬丙");
+A.equal(jan[0].bridge.cell.ground, "辛");
+A.deepEqual(jan[0].bridge.cell.labels, ["门迫"]);
+A.equal(
+  pairedTrials(manualChart(times[1], 7), [3, 4, 6, 7])[0].bridge.fits,
+  false
+);
 A.equal(jan[0].clear, true);
 A.equal(jan[0].originReview, true);
 A.ok(jan.slice(1).every(v => !v.originReview));
@@ -72,6 +80,13 @@ for (const [i, t] of times.entries()) {
   const placed = rows.filter(v => v.fits);
   A.equal(placed.length, [16, 20, 20][i]);
   A.equal(placed.filter(v => v.clear).length, [3, 6, 2][i]);
-  A.ok(placed.every(v => v.board.day === v.board.hour || !v.supports));
+  A.ok(
+    placed.every(
+      v =>
+        (v.board.cells[v.board.day].phase ===
+          v.board.cells[v.board.hour].phase) ===
+        v.supports
+    )
+  );
 }
 A.throws(() => pairedTrials(manualChart(times[1], 7), [5]), /方位/);

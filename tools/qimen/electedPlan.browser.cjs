@@ -72,7 +72,7 @@ const { pathToFileURL } = require("node:url");
       if (ju === 7)
         A.match(
           await text("#electLayout .pair-detail"),
-          /青龙转光.*狱神得奇.*未计入双宫通过数.*时宫未生日宫/s
+          /青龙转光.*狱神得奇.*日宫克时宫.*壬加辛.*腾蛇相缠.*丙加辛.*奇仪相合.*先解门迫.*未计入双宫通过数.*两宫相克/s
         );
       for (const width of [1280, 390, 320]) {
         await p.setViewport({ width, height: 950 });

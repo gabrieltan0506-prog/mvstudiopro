@@ -201,7 +201,7 @@ const { pathToFileURL } = require("node:url");
       await page.click("#pairResult .pair-tabs button:nth-child(7)");
       A.match(
         await text("#pairDetail"),
-        /丁加戊.*青龙转光.*辛加丁.*狱神得奇.*时宫未生日宫/s
+        /丁加戊.*青龙转光.*辛加丁.*狱神得奇.*日宫克时宫.*金生水.*两宫相克/s
       );
       A.equal((await page.$$("#pairDetail [data-slot]")).length, 9);
       A.ok(

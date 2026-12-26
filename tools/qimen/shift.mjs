@@ -239,9 +239,28 @@ export function pairedTrials(c, places = []) {
         why.push(cell.door + "门方位不合");
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
-    // 未转时只差时生日，保留两宫原位以逐宫校读，不列入双宫通过数。
-    const originReview = delta === 0 && !v.supports && !issues.length;
-    if (!v.supports) issues.unshift("时宫未生日宫");
+    // 自选双宫允许双向相生、比合。移星换斗仍按事生人。
+    const rel = relation(v.day, v.hour);
+    const supports = ["同宫", "生我", "我生", "比和"].includes(rel);
+    const dayPhase = v.cells[v.day].phase;
+    const hourPhase = v.cells[v.hour].phase;
+    const pairText =
+      v.day === v.hour
+        ? "日时同宫"
+        : rel === "比和"
+          ? "两宫比合"
+          : rel === "生我"
+            ? "时宫生日宫"
+            : rel === "我生"
+              ? "日宫生时宫"
+              : rel === "我克"
+                ? "日宫克时宫"
+                : "时宫克日宫";
+    const bridge = ["金木", "木金"].includes(dayPhase + hourPhase)
+      ? { cell: v.cells[1], fits: !places.length || places.includes(1) }
+      : null;
+    const originReview = delta === 0 && !supports && !issues.length;
+    if (!supports) issues.unshift("两宫相克，不直接合布");
     const {
       cells,
       chief,
@@ -273,7 +292,9 @@ export function pairedTrials(c, places = []) {
       fits,
       originReview,
       clear: v.clear,
-      supports: v.supports,
+      supports,
+      pairText,
+      bridge,
     };
   });
 }

@@ -250,6 +250,27 @@ function showPairs(panel, time, places, origin) {
               describe(v)
           );
           pair(detail, b);
+          add(detail, "p", v.pairText);
+          if (v.bridge) {
+            const { cell, fits } = v.bridge;
+            add(
+              detail,
+              "p",
+              [
+                "金克木，通关须金生水、水生木",
+                describeLayout(cell),
+                cell.sky.includes("丙") && cell.ground.includes("辛")
+                  ? "丙辛为奇仪相合中的奇合"
+                  : "",
+                ...cell.labels,
+                ...cell.blocks,
+                cell.pressure ? "须先解门迫，再复核" : "通关另审",
+                fits ? "" : "正北不在所选方位",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            );
+          }
           const picture = add(detail, "div", "");
           picture.innerHTML = boardGrid(b, b.day, true);
           if (b.day !== b.hour)
