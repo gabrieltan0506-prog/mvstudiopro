@@ -1,4 +1,4 @@
-import { appendPractice } from "./voidPractice.mjs";
+import { appendPractice, voidPlan } from "./voidPractice.mjs";
 import { chart } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
@@ -38,11 +38,24 @@ export function voidExample(c, n) {
     ref.join("") !== "正东太阴天蓬景门丁壬戊"
   )
     throw Error("课堂附图与重排有异，暂不比较。");
+  // W05 第39集第2图在第405段前，取巳时中点。第408段未明说沿用哪张图。
+  const second = chart("2007-12-06T10:00");
+  const west = symbols(second, 6);
+  const check = voidPlan(second, 6);
+  if (
+    second.pillars.join("") !== "丁亥辛亥甲戌己巳" ||
+    second.dun !== "阴" ||
+    second.ju !== 1 ||
+    west.join("") !== "西北玄武天辅伤门丁壬辛" ||
+    !check ||
+    !second.cells[6].horse
+  )
+    throw Error("十二月附图与重排有异，暂不比较。");
   const current = symbols(c, n);
   const rows = ["方向", "八神", "九星", "八门", "天盘", "地盘", "暗干"].map(
-    (field, i) => [field, ref[i], current[i]]
+    (field, i) => [field, ref[i], west[i], current[i]]
   );
-  return { example, rows };
+  return { example, second, check, rows };
 }
 
 export function appendVoidExample(parent, c, n) {
@@ -52,7 +65,7 @@ export function appendVoidExample(parent, c, n) {
   const box = document.createElement("details");
   box.className = "void-example";
   const title = document.createElement("summary");
-  title.textContent = "本宫单空 · 核对实物与莲蓬灯例";
+  title.textContent = "本宫单空 · 核物与两张课例盘";
   box.append(title);
   parent.append(box);
   box.ontoggle = () => {
@@ -60,7 +73,7 @@ export function appendVoidExample(parent, c, n) {
     try {
       const data = voidExample(c, n);
       if (!data) return;
-      const { example, rows } = data;
+      const { example, second, check, rows } = data;
       const note = (tag, s) => {
         const line = document.createElement(tag);
         line.textContent = s;
@@ -76,10 +89,28 @@ export function appendVoidExample(parent, c, n) {
           [3, "震宫空亡"],
         ])
       );
+      note(
+        "p",
+        "十二月课讲到西北补诸葛亮像。下图是这段话之前最近的一张附图，笔记没有明说沿用此盘。"
+      );
+      box.append(
+        reviewBoard(second, "十二月附图复排 · 丁亥年辛亥月甲戌日己巳时", [
+          [6, "乾宫空亡"],
+          [4, "对宫复核"],
+        ])
+      );
+      note(
+        "p",
+        "按当前布局规则复查十二月图 · " +
+          check.opposite +
+          "。" +
+          check.blocks.join("。") +
+          "。"
+      );
       const table = document.createElement("table");
       table.setAttribute("aria-label", "课堂例与所选原宫");
       for (const [i, row] of [
-        ["项目", "课堂例", "本次原宫"],
+        ["项目", "十月", "十二月", "本次"],
         ...rows,
       ].entries()) {
         const tr = table.insertRow();
@@ -91,6 +122,14 @@ export function appendVoidExample(parent, c, n) {
         }
       }
       box.append(table);
+      note(
+        "p",
+        "两宫同为丁加壬，九星与暗干各异。诸葛亮在讲义中既可取天辅，也可取天心。十二月图乾宫见天辅，对宫见天心，不能凭一尊像反推用神或照搬方位。"
+      );
+      note(
+        "small",
+        "W05 第三十九集第 405 段前附图、第 408–409 段。W06 第 87、90 段。两图按时辰中点复排，右缘双暗干按竖排主干在上。"
+      );
       note(
         "p",
         "实务取象 · 天蓬可取莲蓬造型或香菇等菌类。丁可取灯。金属材质对应哪个符号，笔记未说清。"

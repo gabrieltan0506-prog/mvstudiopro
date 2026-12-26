@@ -54,9 +54,9 @@ const A = require("node:assert/strict");
       await p.waitForSelector(voidPanel + " table");
       A.match(
         await text(voidPanel),
-        /九星天蓬天蓬.*天盘丁丁.*地盘壬壬.*暗干戊戊.*实务取象/s
+        /九星天蓬天辅天蓬.*天盘丁丁丁.*地盘壬壬壬.*暗干戊辛戊.*实务取象/s
       );
-      A.equal((await p.$$(voidPanel + " [data-slot]")).length, 9);
+      A.equal((await p.$$(voidPanel + " [data-slot]")).length, 18);
       A.ok(await p.$eval(voidPanel, n => n.scrollWidth <= n.clientWidth + 1));
       const review = voidPanel + " .void-check";
       const item = review + " input[type=text]";
@@ -82,6 +82,15 @@ const A = require("node:assert/strict");
       A.equal((await p.$$(review + " input:checked")).length, 0);
       A.doesNotMatch(await text(review), /原方候选/);
       await fit();
+      await set("time", "2007-12-06T10:00");
+      await p.click('main [data-palace="6"]');
+      await p.click(voidPanel + " summary");
+      await p.waitForSelector(review);
+      A.match(await text(review), /对宫东南.*门迫、壬击刑.*保留原状/s);
+      A.equal(await p.$(review + " input"), null);
+      A.match(await text(voidPanel), /九星天蓬天辅天辅.*暗干戊辛辛/s);
+      await fit();
+      await set("time", "2007-10-05T12:00");
       await p.click('main [data-palace="8"]');
       A.equal(await p.$(voidPanel), null);
       await p.click("#health");

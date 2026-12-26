@@ -68,6 +68,8 @@ export function voidPlan(c, n) {
     ])) {
       for (const name of clues[symbol]?.split(" ") || [])
         features.push({ symbol, name });
+      if (symbol === "天辅" || symbol === "天心")
+        features.push({ symbol, name: "诸葛亮像", person: true });
       if (symbol === "天蓬")
         for (const name of ["莲蓬造型", "香菇等菌类"])
           features.push({ symbol, name, practice: true });
@@ -117,7 +119,12 @@ export function appendPractice(box, c, n) {
     return input;
   }
   const choices = plan.features.map(f =>
-    check(f.symbol + " · " + f.name + (f.practice ? "（实务）" : ""))
+    check(
+      f.symbol +
+        " · " +
+        f.name +
+        (f.practice ? "（实务）" : f.person ? "（人物取象 W06）" : "")
+    )
   );
   add(
     "small",
