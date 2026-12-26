@@ -3,6 +3,7 @@ import { chart } from "./chart.mjs";
 import { consult, route } from "./read.mjs";
 import {
   checkMeetingDay,
+  checkStudyTime,
   studyYears,
   contestRoles,
 } from "./calendarReview.mjs";
@@ -82,6 +83,30 @@ for (const [day, pillar, n] of [
   });
   A.equal(checkMeetingDay(r.c, t, r.data.seat).match, false);
 }
+// 2008 立春在北京时间 19:00:26，交时提前五分钟不影响年柱。
+const original = JSON.stringify(r.c);
+for (const [time, pillar, n] of [
+  ["19:00", "丁亥", 6],
+  ["19:01", "戊子", 1],
+])
+  A.deepEqual(checkStudyTime(r.c, "2008-02-04T" + time), { pillar, n });
+for (const time of ["2008-02-30T10:00", "2008-02-04", "2100-01-01T01:00"])
+  A.throws(() => checkStudyTime(r.c, time));
+for (const [clock, pillar, n] of [
+  ["22:54", "己酉", 7],
+  ["22:55", "庚戌", 6],
+  ["23:59", "庚戌", 6],
+]) {
+  A.deepEqual(checkMeetingDay(r.c, "2007-05-15", 7, clock), {
+    pillar,
+    n,
+    target: 7,
+    match: n === 7,
+  });
+}
+for (const clock of ["25:00", "12:60", "5:30", "", null])
+  A.throws(() => checkMeetingDay(r.c, "2007-05-15", 7, clock));
+A.equal(JSON.stringify(r.c), original);
 for (const [t, n] of [
   ["2007-02-29", 7],
   ["2007-05-12", 5],
@@ -96,6 +121,7 @@ for (const other of [
 ]) {
   A.throws(() => checkMeetingDay(other, "2007-05-12", 9));
   A.deepEqual(studyYears(other), []);
+  A.throws(() => checkStudyTime(other, "2008-02-04T19:01"));
   A.equal(contestRoles(other, true), undefined);
 }
 const time = "2005-10-02T19:17";

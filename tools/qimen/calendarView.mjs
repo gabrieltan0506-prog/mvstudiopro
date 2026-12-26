@@ -8,7 +8,11 @@ import { coloredStems } from "../../shared/qimenInk.ts";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
 import { route } from "./read.mjs";
-import { checkMeetingDay, contestRoles } from "./calendarReview.mjs";
+import {
+  checkMeetingDay,
+  checkStudyTime,
+  contestRoles,
+} from "./calendarReview.mjs";
 
 // W21 ¶1239–1261 是一场有明确盘头的比赛。原案保留日干原宫，
 // 客方逢空远转，只在独立案盘标记，不能改掉当前盘的通用伏吟走法。
@@ -83,6 +87,15 @@ export function bindCalendarReview(r, root, text, show) {
       "</span></button>"
     );
   };
+  const clear = result => {
+    result.replaceChildren();
+    const old = root.querySelector("[data-palace].current");
+    if (old) {
+      old.classList.remove("current");
+      old.setAttribute("aria-current", "false");
+      root.querySelector("#palaceInfo").replaceChildren();
+    }
+  };
   if (data.studyYears) {
     box.innerHTML =
       "<h3>学业 · 逐年对照</h3><p>孩子取" +
@@ -101,25 +114,54 @@ export function bindCalendarReview(r, root, text, show) {
           )
         )
         .join("") +
+      '<div class="when-pick"><label>核对已知记录（北京时间）<input id="studyTime" type="datetime-local" min="1901-01-01T00:00" max="2099-12-31T23:59"></label></div><div id="studyResult" aria-live="polite"></div>' +
       "<small>立春换年。可核对转学、学习节奏和考试记录，不由年支推断录取日期或分数。W09 ¶1523、5297–5300、5367、5382。</small>";
+    const time = box.querySelector("#studyTime"),
+      result = box.querySelector("#studyResult");
+    box.oninput = () => {
+      clear(result);
+      if (!time.value) return;
+      try {
+        const { pillar, n } = checkStudyTime(c, time.value);
+        result.innerHTML = row(
+          n,
+          pillar +
+            "年 · " +
+            (n === positions[0].n ? "与孩子同宫" : "与孩子分宫")
+        );
+      } catch (e) {
+        result.textContent = e.message;
+      }
+    };
   } else if (data.meeting) {
     box.innerHTML =
-      '<h3>会议 · 日期与实方</h3><p>已知会议日期和实际方向时，可核对日支是否填实该方。座位不代入。</p><div class="when-pick"><label>会议日期<input type="date" min="1901-01-01" max="2099-12-31" id="meetingDate"></label><label>实际方位<select id="meetingDirection"><option value="">请选择</option>' +
+      '<h3>会议 · 日期与实方</h3><p>已知会议日期和实际方向时，可核对日支是否填实该方。座位不代入。</p><div class="when-pick"><label>会议日期<input type="date" min="1901-01-01" max="2099-12-31" id="meetingDate"></label><label>北京时间（选填）<input type="time" id="meetingClock"></label><label>实际方位<select id="meetingDirection"><option value="">请选择</option>' +
       ring
         .map(n => '<option value="' + n + '">' + compass[n] + "</option>")
         .join("") +
-      '</select></label></div><div id="meetingResult" aria-live="polite"></div><small>按北京时间当日日间核对，不作吉日推荐。22:55 起交次日。W09 ¶5510。</small>';
+      '</select></label></div><div id="meetingResult" aria-live="polite"></div><small>未填时间按当日中午核对。22:55 起交次日。仅核对日支，不作吉日推荐。W09 ¶5510。</small>';
     const date = box.querySelector("#meetingDate"),
+      clock = box.querySelector("#meetingClock"),
       direction = box.querySelector("#meetingDirection"),
       result = box.querySelector("#meetingResult");
     box.oninput = () => {
-      result.replaceChildren();
+      clear(result);
       if (!date.value || !direction.value) return;
       try {
-        const v = checkMeetingDay(c, date.value, Number(direction.value));
+        if (clock.validity.badInput) throw Error("请填完整的会议时间");
+        const v = checkMeetingDay(
+          c,
+          date.value,
+          Number(direction.value),
+          clock.value || undefined
+        );
         result.innerHTML = row(
           v.n,
-          v.pillar + "日 · " + (v.match ? "填实" : "未填实") + compass[v.target]
+          (clock.value >= "22:55" ? "已换次日日柱 · " : "") +
+            v.pillar +
+            "日 · " +
+            (v.match ? "填实" : "未填实") +
+            compass[v.target]
         );
       } catch (e) {
         result.textContent = e.message;

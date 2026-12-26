@@ -24,9 +24,16 @@ export function studyYears(c) {
   return years;
 }
 
+// 仅提取已知时刻的年柱。点选时仍回到孩子原问事盘，不能用复核时刻的盘代替。
+export function checkStudyTime(c, time) {
+  if (c.method !== "yinpan" || c.manual) throw Error("请先核对问事原盘");
+  const pillar = chart(time).pillars[0];
+  return { pillar, n: branchPalace(pillar[1]) };
+}
+
 // W09 ¶5510 的会议例只用于复核已经给出的公历日期和已选实方。
-// 日期按日间日柱，不能用座位、问局时干或新盘的星门替代。
-export function checkMeetingDay(c, date, target) {
+// 只知日期时按日间日柱，不能用座位、问局时干或新盘的星门替代。
+export function checkMeetingDay(c, date, target, clock = "12:00") {
   if (
     c.method !== "yinpan" ||
     c.manual ||
@@ -37,7 +44,9 @@ export function checkMeetingDay(c, date, target) {
     throw Error("请先在原盘选择实际方位");
   if (typeof date !== "string" || !/^\d{4}-\d\d-\d\d$/.test(date))
     throw Error("请填完整的会议日期");
-  const pillar = chart(date + "T12:00").pillars[2],
+  if (typeof clock !== "string" || !/^\d\d:\d\d$/.test(clock))
+    throw Error("请填完整的会议时间");
+  const pillar = chart(date + "T" + clock).pillars[2],
     n = branchPalace(pillar[1]);
   return { pillar, n, target, match: n === target };
 }
