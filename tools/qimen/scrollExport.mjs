@@ -1,3 +1,4 @@
+import { guideTable } from "./guideTimes.mjs";
 import { electionScroll } from "./electionScroll.mjs";
 
 const formatSuffix = format =>
@@ -87,4 +88,11 @@ export function printScrollBook(entries, name, style) {
     return template.content.firstElementChild;
   });
   printSheets(pages, name + formatSuffix(style));
+}
+
+export function printGuideTimes(days) {
+  const template = document.createElement("template");
+  template.innerHTML = guideTable(days);
+  if (template.content.firstElementChild)
+    printSheets([template.content.firstElementChild], "吉日吉时");
 }

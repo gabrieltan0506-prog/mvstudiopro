@@ -1,5 +1,9 @@
 import A from "node:assert/strict";
-import { chosenDirections, activities } from "./electionItems.mjs";
+import {
+  chosenDirections,
+  activities,
+  departurePlan,
+} from "./electionItems.mjs";
 import { electionPatternIssue } from "./combinations.mjs";
 import { electionCalendar } from "./election.mjs";
 import { electionScroll, scrollTheme } from "./electionScroll.mjs";
@@ -17,7 +21,7 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     ["#a45228", "#163f78", "#c22e22"],
   ],
   [
-    "2026-05-04T06:55",
+    "2026-10-21T12:55",
     7,
     "水木",
     "北斗垂光澄夜水",
@@ -25,18 +29,18 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     "星河入梦-和风入怀",
     "#ab7b00",
     "#154b91",
-    ["#154b91", "#14563e", "#a45228"],
+    ["#167354", "#14563e", "#ab7b00"],
   ],
   [
-    "2026-02-13T14:55",
-    7,
+    "2026-05-12T16:55",
+    9,
     "土金",
     "青山凝露滋新笋",
     "厚土含春育嘉禾",
     "山川毓秀-万物丰成",
-    "#ab7b00",
+    "#c22e22",
     "#a45228",
-    ["#a45228", "#926806", "#167354"],
+    ["#c22e22", "#926806", "#167354"],
   ],
 ]) {
   const row = electionCalendar(time, 1).rows[0],
@@ -98,7 +102,7 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   p.board.exclusions.push("反吟");
   A.throws(() => electionScroll(row, p, v), /重新选择/);
 }
-// 七月旧例地盘辛带刑，乙辛又兼云遁和青龙逃走。九月正例仍检验地盘刑与角纹。
+// 七月旧例地盘辛带刑，乙辛又兼云遁和青龙逃走。一月正例仍检验地盘刑与角纹。
 for (const [time, n, name] of [
   ["2026-07-09T00:55", 9, "青龙逃走"],
   ["2026-02-22T10:55", 6, "青龙逃走"],
@@ -135,9 +139,9 @@ A.equal(blocked("乙庚", "丙"), "");
 A.equal(blocked("戊", "丙庚"), "");
 // 从实际入选时段复核地盘主干标记、值符禽星及其同宫。
 for (const [start, day, time, n, occupied, mark] of [
-  ["2026-05-01T00:00", 4, "10:55", 6, ["192 192"], "墓"],
-  ["2026-06-01T00:00", 29, "04:55", 7, ["8 8"], "禽"],
-  ["2026-09-01T00:00", 7, "12:55", 9, ["8 8", "192 192"], "刑"],
+  ["2026-07-01T00:00", 4, "14:55", 8, ["192 192"], "墓"],
+  ["2026-07-01T00:00", 29, "04:55", 9, ["8 8"], "禽"],
+  ["2026-01-01T00:00", 3, "00:00", 9, ["192 192"], "刑"],
 ]) {
   const r = electionCalendar(start, day).rows[day - 1];
   const p = r.periods.find(x => x.start === time);
@@ -199,3 +203,34 @@ A.equal(titles.size, 168);
 console.log(
   "三门实盘、168 组八字横批与星神题联、主干与寄干、非入选及过期结果拦截通过"
 );
+
+for (const [n, direction, opposite, side] of [
+  [7, "正西", "正东", "东侧"],
+  [6, "西北", "东南", "东南侧"],
+  [9, "正南", "正北", "北侧"],
+  [1, "正北", "正南", "南侧"],
+  [8, "东北", "西南", "西南侧"],
+]) {
+  for (const [start, ready] of [
+    ["00:00", "前一日 23:30"],
+    ["00:29", "前一日 23:59"],
+    ["00:30", "00:00"],
+    ["18:55", "18:25"],
+  ]) {
+    const v = departurePlan({ start }, { n, direction });
+    A.equal(v.opposite, opposite);
+    A.equal(v.ready, ready);
+    A.ok(v.via.includes("目的地" + side));
+    A.ok(v.short.includes(ready) && v.short.endsWith("往" + direction));
+  }
+}
+const west = electionCalendar("2027-02-01T18:55", 1).rows[0],
+  p = west.periods[0];
+const [item] = chosenDirections(p, "work");
+A.equal(item.n, 7);
+for (const style of ["landscape", "fan", "red"]) {
+  const svg = electionScroll(west, p, item, style);
+  A.match(svg, /18:25 到目的地东侧，停约 30 分钟再往正西/);
+  A.match(svg, /预约拜见领导/);
+  A.doesNotMatch(svg, /本人|undefined|NaN/);
+}

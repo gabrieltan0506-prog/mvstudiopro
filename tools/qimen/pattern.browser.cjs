@@ -110,6 +110,85 @@ const { pathToFileURL } = require("node:url");
         "131 条查名，主寄四组、本宫全盘与异文、同宫两说、生时问事切换和三法隔离通过"
       );
     }
+
+    // 沿用最后的窄屏视口，用全新页面检查格名是否始终对应当前原盘。
+    await p.goto(
+      pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+    );
+    const query = word => set("#patternQuery", word);
+    const view = "#patternLocate";
+    const noBoard = async () => A.equal(await p.$(view + " figure"), null);
+    async function marked(title, n, label) {
+      A.equal(await text(view + " figcaption"), title);
+      A.equal((await p.$$(view + " [data-slot]")).length, 9);
+      const labels = await p.$$eval(view + " [data-slot][data-tone]", cells =>
+        cells.map(c => [
+          Number(c.dataset.slot),
+          c.querySelector(".qf-note").textContent,
+        ])
+      );
+      A.deepEqual(labels, [[n, label]]);
+      const faces = selector =>
+        p.$$eval(selector, cells =>
+          cells.map(c => [
+            c.dataset.slot,
+            ...Array.from(
+              c.querySelectorAll(".qf-god,.qf-line"),
+              x => x.textContent
+            ),
+          ])
+        );
+      A.deepEqual(
+        await faces(view + ' [data-slot]:not([data-slot="5"])'),
+        await faces(".grid [data-palace]")
+      );
+      await fit();
+    }
+    await p.click("#yinpan");
+    await set("#time", "2026-03-15T17:30");
+    await p.click("#patternBook summary");
+    await query("己庚");
+    await marked("问事原盘 · 己加庚", 2, "天盘 · 地盘 · 西南");
+    await query("己");
+    await noBoard();
+    const picker = view + " select";
+    const choice = await p.$eval(
+      picker,
+      el =>
+        Array.from(el.options).find(o => o.textContent.startsWith("己加癸"))
+          .value
+    );
+    await p.select(picker, choice);
+    await marked("问事原盘 · 己加癸", 2, "天盘 · 地寄 · 西南");
+    await p.select(picker, "");
+    await noBoard();
+    await query("己庚");
+    for (const id of ["manual", "shift", "election"]) {
+      await p.click("#" + id + " summary");
+      // 择吉打开后先隐藏整区，等待 toggle 真正撤图。
+      await p.waitForFunction(
+        () => !document.querySelector("#patternLocate figure")
+      );
+      await noBoard();
+      await p.click("#" + id + " summary");
+      await p.waitForSelector(view + " figure", { visible: true });
+    }
+    for (const id of ["zhirun", "chaibu"]) {
+      await p.click("#" + id);
+      await noBoard();
+    }
+    await p.click("#yinpan");
+    await marked("问事原盘 · 己加庚", 2, "天盘 · 地盘 · 西南");
+    await set("#time", "");
+    await noBoard();
+    await p.click("#lifeMode");
+    await p.click("#lifeCompare");
+    await query("乙己");
+    await marked("生时原盘 · 乙加己", 9, "天盘 · 地盘 · 正南");
+    await p.click("#clear");
+    await noBoard();
+    A.deepEqual(errors, []);
+    console.log("格名反查：窄屏多选、原盘逐宫对照、换法与空值撤图通过");
   } finally {
     await b.close();
   }

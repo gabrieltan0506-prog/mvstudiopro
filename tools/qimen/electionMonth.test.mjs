@@ -47,11 +47,33 @@ for (const [month, days] of [
     if (dayInCycle === 1) A.deepEqual(periods[0].board, cycles[cycle].board);
   });
   if (month === "2027-02") {
+    // 同日西南休门不能用，正西生门的地盘庚却不等于天盘主干庚。
+    const early = rows[2].periods.find(p => p.start === "04:55");
+    const west = early.board.cells[7];
+    A.deepEqual([west.door, west.sky, west.ground], ["生", "乙", "庚"]);
+    A.deepEqual(
+      early.check.map(v => [v.name, v.n, v.pattern]),
+      [["安排下属工作", 7, "休诈"]]
+    );
+    // 放开本人宫限制后，仍须剔除旧表中缺正格的两个时段。
+    for (const [day, start] of [
+      [2, "02:55"],
+      [28, "16:55"],
+    ]) {
+      const slot = rows[day - 1].periods.find(p => p.start === start);
+      const peer = slot.board.cases.find(
+        v => v.name === "与直属主管或同事沟通"
+      );
+      A.equal(peer.pass, false);
+      A.match(peer.reason, /缺少同宫好格局/);
+    }
     // 换月仍按相同组合入选，不能只认样张日期。
     A.deepEqual(
       rows.flatMap(r =>
         r.periods.flatMap(p =>
-          p.check.filter(i => i.pattern).map(i => [r.date, i.pattern])
+          p.check
+            .filter(i => i.topic === "business")
+            .map(i => [r.date, i.pattern])
         )
       ),
       [
@@ -74,14 +96,14 @@ for (const [month, days] of [
 }
 console.log("自然月择吉通过：平闰月、大小月、日期上下限、九日轮与立春分段");
 
-// 不因日月比和就把有争议的辛加戊列为适合同事沟通。
+// 辛加戊的同事沟通仍待核，不能因取消本人宫限制而直接采用。
 // 所选版式与人工审定是两件事，不能据此增加自动命中或逐盘审定。
 const january = electionMonth("2027-01");
 const periods = january.rows.flatMap(r => r.periods);
 A.equal(periods.length, 374);
 const dawn = january.rows[16].periods.find(p => p.start === "04:55");
 const peer = dawn.board.cases.find(c => c.name === "与直属主管或同事沟通");
-A.equal(peer.interaction, "比和");
+A.ok(!Object.hasOwn(peer, "interaction"));
 A.equal(peer.fit, true);
 A.equal(peer.pass, false);
 A.match(peer.reason, /辛加戊.+待核/);
@@ -89,7 +111,12 @@ A.equal(dawn.board.cells[peer.n].pass, true);
 A.ok(!dawn.check.includes(peer));
 A.ok(periods.every(p => !p.reviewed.length));
 const hits = periods.flatMap(p => p.check);
-A.equal(hits.length, 2);
+A.deepEqual(
+  ["work", "launch", "business"].map(
+    topic => hits.filter(v => v.topic === topic).length
+  ),
+  [15, 2, 2]
+);
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [
     17,
@@ -121,8 +148,9 @@ for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   const date = "2027-01-" + day;
   const p = january.rows[day - 1].periods.find(p => p.start === start);
   A.equal(p.endExclusive, end);
-  A.equal(p.check.length, 1);
-  const [item] = p.check;
+  const selected = p.check.filter(v => v.name === name);
+  A.equal(selected.length, 1);
+  const [item] = selected;
   A.deepEqual(
     [item.n, item.topic, item.pattern, item.name],
     [n, "business", pattern, name]
@@ -139,12 +167,28 @@ for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   A.deepEqual(clipped.check, p.check);
   A.equal(clipped.endExclusive, end);
   A.deepEqual(
-    electionCalendar(date + "T" + end, 1).rows[0].periods.flatMap(x => x.check),
+    electionCalendar(date + "T" + end, 1)
+      .rows[0].periods.flatMap(x => x.check)
+      .filter(v => v.name === name && v.n === n),
     []
   );
 }
 A.ok(periods.every(p => p.board.cases.every(c => !c.pattern || c.fit)));
-A.ok(january.rows[4].periods.every(p => !p.check.length));
+A.deepEqual(january.rows[4].candidates, []);
+A.ok(
+  january.rows[4].periods.every(
+    p =>
+      p.board.exclusions.includes("此日已审定不取") &&
+      !p.check.length &&
+      !p.candidates.length &&
+      !p.reviewed.length
+  )
+);
+// 前轮有可用休门，跨入禁日也不能借原问局恢复时段。
+const across = electionCalendar("2027-01-03T02:55", 3).rows;
+A.ok(across[0].periods[0].check.length);
+A.ok(across[2].periods.some(p => p.room.n === 7));
+A.ok(across[2].periods.every(p => !p.candidates.length));
 console.log(
   "八门九位、1月374段两项经营、二月重排、起止、争议组合及样张不作开业依据通过"
 );

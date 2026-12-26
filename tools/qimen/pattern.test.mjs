@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { chart, ring, manualChart } from "./chart.mjs";
-import { findNames, palacePairs } from "./patternView.mjs";
+import { findNames, locatePattern, palacePairs } from "./patternView.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { additional, names } from "./patternBook.mjs";
 import { electionEvidence } from "./election.mjs";
@@ -85,4 +85,48 @@ for (const [t, n, expected] of [
 }
 console.log(
   "360 盘 2880 宫查齐 81 干对，50 项附格及状态可查，25 项同宫条件，异名、墓迫和择吉隔离通过"
+);
+
+// 同一问事盘双向干对落宫不同，主寄和异文不能混作同一类命中。
+const reverse = chart("2033-01-02T16:22");
+const mixed = chart("2033-01-12T02:22");
+const full = chart("2033-01-07T04:22");
+function locate(c, word, scope = "extra") {
+  const rows = findNames(word, scope);
+  A.equal(rows.length, 1, word);
+  return locatePattern(c, rows[0]);
+}
+for (const [c, word, n, label] of [
+  [reverse, "青龍回首", 4, "天盘 · 地盘"],
+  [reverse, "丙戊", 6, "天盘 · 地盘"],
+  [reverse, "庚乙", 2, "天盘 · 地寄"],
+  [mixed, "辛戊", 9, "天盘 · 地盘"],
+  [mixed, "庚丁", 6, "天盘 · 地盘"],
+  [mixed, "癸丁", 6, "天寄 · 地盘"],
+]) {
+  A.deepEqual(locate(c, word, "pairs").marks, [[n, label, 5]]);
+}
+A.deepEqual(locate(reverse, "伏干格").marks, [[2, "日格", 5]]);
+for (const [c, word, match] of [
+  [reverse, "暗干伏吟", /^异文待核 · 值符、值使同宫/],
+  [reverse, "星反、门反", /^全盘 · .*全反吟/],
+  [mixed, "星伏、门伏", /^全盘 · 门伏吟。$/],
+  [full, "星伏、门伏", /^全盘 · .*全伏吟/],
+  [full, "天显时格", /^全盘 · 戊午日甲寅时/],
+  [full, "五不遇时", /^全盘 · 时干甲克日干戊/],
+]) {
+  const hit = locate(c, word);
+  A.deepEqual(hit.marks, []);
+  A.equal(hit.notes.length, 1);
+  A.match(hit.notes[0], match);
+}
+for (const c of [
+  manualChart(reverse.time, 3),
+  chart(reverse.time, "zhirun"),
+  chart(reverse.time, "chaibu"),
+  null,
+])
+  A.equal(locate(c, "戊丙", "pairs"), null);
+console.log(
+  "格名反查：主寄、双向干对、日格别名、全盘去重、异文及非原盘隔离通过"
 );

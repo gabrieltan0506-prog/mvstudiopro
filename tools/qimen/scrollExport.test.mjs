@@ -7,7 +7,7 @@ import { launch } from "puppeteer";
 import { electionCalendar } from "./election.mjs";
 import { electionView } from "./electionView.mjs";
 
-// 白露切开同一时辰。月柱不同，但日期、时柱、方位和横批均相同。
+// 小寒切开同一时辰。月柱不同，但日期、时柱、方位和横批均相同。
 async function checkSplitNames(browser) {
   const app = await build({
     entryPoints: [fileURLToPath(new URL("./ui.mjs", import.meta.url))],
@@ -24,13 +24,17 @@ async function checkSplitNames(browser) {
   await page.select("#electRange", "month");
   await page.select("#electTopic", "work");
   await page.$eval("#electMonth", el => {
-    el.value = "2034-09";
+    el.value = "2075-01";
     el.dispatchEvent(new Event("input"));
   });
   await page.click("#electRun");
-  const hits = await page.$$('#electMatches button[data-row="6"]');
+  const hits = await page.$$('#electMatches button[data-row="4"]');
   A.equal(hits.length, 2);
-  for (const [i, range] of ["2055-2114", "2114-2255"].entries()) {
+  const names = new Set();
+  for (const [i, [range, month, ready]] of [
+    ["1255-1358", "丙子", "12:25"],
+    ["1358-1455", "丁丑", "13:28"],
+  ].entries()) {
     await hits[i].click();
     const result = await page.evaluate(async () => {
       let image, title;
@@ -42,13 +46,28 @@ async function checkSplitNames(browser) {
       };
       await document.querySelector("[data-save-scroll]").onclick();
       document.querySelector("[data-print-scroll]").click();
-      return { image, title };
+      const svg = document.querySelector("#electDetail .scroll-sheet svg");
+      return {
+        image,
+        title,
+        heading: svg.dataset.scrollTitle,
+        text: svg.textContent.replace(/\s/g, ""),
+        route: svg.querySelector("[data-departure]").textContent,
+      };
     });
-    A.ok(result.title.includes("2034-09-07-己亥时-" + range + "-正北开门"));
+    A.equal(result.heading, "群山开道-长风送帆");
+    A.ok(result.text.includes("甲午年" + month + "月丙申日乙未时"));
+    A.ok(result.route.includes(ready + " 到目的地南侧"));
+    A.equal(
+      result.title,
+      result.heading + "-2075-01-05-乙未时-" + range + "-正北开门"
+    );
+    names.add(result.image);
     A.equal(result.image, result.title + ".png");
   }
+  A.equal(names.size, 2);
   await page.close();
-  console.log("白露同宫两段的高清图及单张打印题名各自带起止时分");
+  console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
 }
 
 const bundle = await build({
@@ -88,10 +107,22 @@ try {
     );
     const vertical = layout !== "landscape";
     const entries = [];
-    for (const [time, originalTitle] of [
-      ["2026-12-28T12:55", "奇门开泰-万象呈祥"],
-      ["2026-05-04T06:55", "星河入梦-和风入怀"],
-      ["2026-02-13T14:55", "山川毓秀-万物丰成"],
+    for (const [time, originalTitle, route] of [
+      [
+        "2026-12-28T12:55",
+        "奇门开泰-万象呈祥",
+        "12:25 到目的地西南侧，停约 30 分钟再往东北",
+      ],
+      [
+        "2026-10-21T12:55",
+        "星河入梦-和风入怀",
+        "12:25 到目的地东侧，停约 30 分钟再往正西",
+      ],
+      [
+        "2026-05-12T16:55",
+        "山川毓秀-万物丰成",
+        "16:25 到目的地北侧，停约 30 分钟再往正南",
+      ],
     ]) {
       const row = electionCalendar(time, 1).rows[0],
         period = row.periods[0];
@@ -101,7 +132,7 @@ try {
         layout === "fan" && cell.door === "开"
           ? "一扇春光-万里前程"
           : originalTitle;
-      entries.push({ row, index: period.check.indexOf(item), title });
+      entries.push({ row, index: period.check.indexOf(item), title, route });
       const suffix = [
         row.date,
         period.hour + "时",
@@ -118,6 +149,7 @@ try {
             print = root.querySelector("[data-print-scroll]");
           const result = {
             label: svg.getAttribute("aria-label"),
+            departure: svg.querySelector("[data-departure]").textContent,
             downloads: 0,
           };
           // 只截住浏览器的落盘和打印对话框，SVG 解码、画布及 PNG 编码走实际导出。
@@ -161,6 +193,7 @@ try {
         result.label,
         title.replace("-", " · ") + "　" + item.direction + cell.door + "门"
       );
+      A.ok(result.departure.includes(route), result.departure);
       A.equal(result.palaces, 9);
       A.equal(result.rim, 8);
       A.equal(result.ids, 0);
@@ -254,7 +287,7 @@ try {
     }).promise;
     try {
       A.equal(pdf.numPages, entries.length);
-      for (const [i, { row, title }] of entries.entries()) {
+      for (const [i, { row, title, route }] of entries.entries()) {
         const printed = await pdf.getPage(i + 1);
         A.ok(
           Math.abs(printed.view[2] - (vertical ? 595 : 842)) < 2 &&
@@ -270,6 +303,13 @@ try {
           row.periods[0].start,
         ])
           A.ok(text.includes(word), word + " " + text);
+        // 部分 PDF 字体把“目”映射成康熙部首“⽬”。统一兼容字形后核对整段路线。
+        A.ok(
+          text
+            .normalize("NFKC")
+            .includes(route.replace(/\s/g, "").normalize("NFKC")),
+          text
+        );
         A.ok(!text.includes("不应入册"));
       }
     } finally {

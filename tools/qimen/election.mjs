@@ -1,13 +1,15 @@
 import { electionDirection } from "./doorDirections.mjs";
-import { doorPhase } from "../../shared/qimenInk.ts";
+import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
 import { combinationBlocks, electionPatternIssue } from "./combinations.mjs";
 import { marksAt } from "../../shared/bazi/yinMarks.ts";
 import {
   controls,
+  generates,
   stemYinYang,
   STEM_ELEMENT,
 } from "../../shared/bazi/constants.ts";
-import { chart, relation, branchPalace } from "./chart.mjs";
+import { patternConditions } from "./patternConditions.mjs";
+import { chart, branchPalace } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 
 // 限本人自问。日、时按发问局的地支定位，不能用后排的时局替换（W01 ¶117–120，W09 ¶1523、5510）。
@@ -30,7 +32,7 @@ const directions = [
   "正南",
 ];
 // 本次逐盘审定独立留档。只确认这一盘的时、方，事项按 W15 ¶1909 / W22 ¶1077 限于投资洽谈。
-// 不据此放宽其他问局的本人宫条件，也不倒推开业、收款或王氏自动命中。
+// 逐盘审定独立于按规则入选，不能倒推为开业或收款。
 const approvals = [
   {
     date: "2026-12-28",
@@ -74,7 +76,6 @@ function reviewedFor(date, start, end, board) {
         direction: cell.direction,
         pattern: a.pattern,
         source: "逐盘审定",
-        interaction: relation(board.day, a.n),
       },
     ];
   });
@@ -172,19 +173,36 @@ export function boardEvidence(c) {
   };
 }
 
+// 逐日审定的例外仅用于普通择吉，不能污染问事、现场或其他年份。
+const excludedDates = new Set(["2027-01-05"]);
+
+// 在同类事项定位后，另核取用宫的正向组合。只临吉门或门宫相生不够。
+const favorable = [
+  "天遁",
+  "地遁",
+  "人遁",
+  "真诈",
+  "休诈",
+  "重诈",
+  "三奇之灵（吉道清灵）",
+];
+function goodPattern(c, target) {
+  const hits = patternConditions(c, target.n);
+  return favorable.map(name => hits.find(v => v.name === name)).find(Boolean);
+}
+
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
 export function electionEvidence(c) {
   if (c.manual === true) throw Error("择吉不能使用自选局");
   if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
-  const [year, month, day, hour] = [
-    board.year,
-    board.month,
-    board.day,
-    board.hour,
-  ].map(n => cells[n]);
-  const [, profit, open] = doors;
+  if (excludedDates.has(c.time?.slice(0, 10)))
+    exclusions.push("此日已审定不取");
+  const [year, month, hour] = [board.year, board.month, board.hour].map(
+    n => cells[n]
+  );
+  const [rest, profit, open] = doors;
   const cases = [];
   function note(
     topic,
@@ -196,10 +214,9 @@ export function electionEvidence(c) {
     pending = "",
     pattern = ""
   ) {
-    const interaction = relation(day.n, target.n);
-    // 两个参与宫都取三门无害是本工具的保守筛查，不排除其他原书取法。
-    // 自动取方不推荐天盘主干为庚的目标宫。寄干、地盘庚和其他宫不代替主干。
-    // 宫克门与门迫方向相反，不向盘面四害添标记，也不对本人另加取用方限制。
+    // 普通择吉只查所往方。日干仍参加五不遇时、悖格等，不以本人宫作第二道筛选。
+    const positive = pattern ? null : goodPattern(c, target);
+    const selectedPattern = pattern || positive?.name;
     const inRange = electionDirection(target);
     const blockedDirection =
       !inRange && target.pass && fit
@@ -216,12 +233,12 @@ export function electionEvidence(c) {
     const issue = electionPatternIssue(target, board.pillars);
     const pass =
       !exclusions.length &&
-      day.pass &&
       target.pass &&
       inRange &&
       !issue &&
       fit &&
-      !pending;
+      !pending &&
+      !!selectedPattern;
     const describe = v =>
       v.name +
       v.door +
@@ -234,95 +251,57 @@ export function electionEvidence(c) {
       name,
       n: target.n,
       direction: target.direction,
-      source,
-      ...(pattern && fit && { pattern }),
-      interaction,
+      source: positive ? source + "、" + positive.ref : source,
+      ...(selectedPattern && fit && { pattern: selectedPattern }),
       pass,
       fit,
       reason: exclusions.length
         ? exclusions.join("、")
         : !target.pass
           ? describe(target)
-          : !day.pass
-            ? "本人宫" + describe(day)
-            : blockedDirection || issue || pending || reason,
+          : blockedDirection ||
+            issue ||
+            pending ||
+            (fit && !selectedPattern ? "缺少同宫好格局" : reason),
     });
   }
-  const between = other => relation(day.n, other.n);
-  note(
-    "work",
-    "向上级汇报",
-    year,
-    "W09 ¶3483",
-    between(year) === "生我",
-    "年干宫" +
-      year.name +
-      (between(year) === "生我" ? "生本人宫" : "未生本人宫")
-  );
-  // W09 ¶3483 的日月关系不能直接证明辛加戊适合沟通。
-  // W21 ¶214、W26 ¶532 是同一安葬问例。只暂缓此项，不判辛戊一概为凶。
+  // W09 ¶3483 只用于区分年、月、时所代表的人，不把问事时的支持关系移入择吉。
+  note("work", "向上级汇报", year, "W09 ¶3483", true, "年干宫取上级");
   const peerPending = month.sky[0] === "辛" && month.ground[0] === "戊";
   note(
     "work",
     "与直属主管或同事沟通",
     month,
     "W09 ¶3483",
-    ["生我", "我生", "比和"].includes(between(month)),
-    "月干宫与本人宫" + between(month),
+    true,
+    "月干宫取直属主管或同事",
     peerPending ? "辛加戊的同事沟通取法待核" : ""
   );
-  note(
-    "work",
-    "安排下属工作",
-    hour,
-    "W09 ¶3483",
-    between(hour) === "生我",
-    "时干宫" +
-      hour.name +
-      (between(hour) === "生我" ? "生本人宫" : "未生本人宫")
-  );
-  const same = between(hour) === "比和";
+  note("work", "安排下属工作", hour, "W09 ¶3483", true, "时干宫取下属");
   note(
     "launch",
     "开店营业",
     open,
     "W24 ¶3565",
-    hour.n === open.n && same,
-    hour.n !== open.n
-      ? "时干未临开门"
-      : same
-        ? "时干临开，与本人宫比和"
-        : between(hour) === "生我"
-          ? "仍须核实开门旺气"
-          : "缺少生助或比和"
+    hour.n === open.n,
+    hour.n === open.n ? "时干临开门" : "时干未临开门"
   );
+  const hasCapital = profit.sky.includes("戊");
+  const star = starPhase[profit.star];
+  const starHelps =
+    generates(star, doorPhase.生) || generates(doorPhase.生, star);
   note(
     "business",
     "经营中的资本与利润",
     profit,
     "W09 ¶3617",
-    profit.n === day.n && profit.sky.includes("戊"),
-    !profit.sky.includes("戊")
-      ? "戊与生门不同宫"
-      : profit.n === day.n
-        ? "本人与戊、生门同宫，须再看行业和市场"
-        : "戊临生门，未与本人同宫"
+    hasCapital,
+    !hasCapital ? "戊与生门不同宫" : "戊与生门同宫，只作经营核算",
+    "",
+    hasCapital && starHelps ? "星门相生" : ""
   );
-  // W06 ¶58 为求见领导选休门。年干宫生本人取自 W09 ¶3483，
-  // 两者取交集是本工具的保守筛法。与汇报同宫时仍保留各自的用途和出处。
-  const supports = between(year) === "生我";
-  note(
-    "work",
-    "预约拜见领导",
-    year,
-    "W06 ¶58（休门）、W09 ¶3483（年干生本人）",
-    year.door === "休" && supports,
-    year.door !== "休"
-      ? "年干宫未临休门"
-      : supports
-        ? "年干宫临休门且生本人宫"
-        : "年干宫临休门但未生本人宫"
-  );
+  // 此处求见直接取休门，与按年干定位上级汇报分开。
+  note("work", "预约拜见领导", rest, "W06 ¶58", true, "求见取休门");
   // 沿用逐盘核对的开门取方。两个用途都不据日期、海报或人工审定入选。
   // W22 ¶1078 的墓迫另外核地盘丙。只取主干，寄干仍参与全宫禁项。
   const headBack = open.sky[0] === "戊" && open.ground[0] === "丙";
@@ -343,21 +322,18 @@ export function electionEvidence(c) {
     "",
     "青龙回首"
   );
-  // 开门临九地偏向缓进，日干同宫见天辅才取经营规划，不能泛用所有重诈。
+  // 开门临九地偏向缓进，同宫见天辅才取经营规划，不能泛用所有重诈。
   const plan =
-    open.n === day.n &&
-    open.god === "九地" &&
-    open.star === "辅" &&
-    open.sky[0] === "丁";
+    open.god === "九地" && open.star === "辅" && open.sky[0] === "丁";
   note(
     "business",
     "细定经营方案、安排长期分工",
     open,
-    "W09 ¶3454，W22 ¶924、980、1113，W15 ¶1817、1945",
+    "W09 ¶3454，W22 ¶980、1113，W15 ¶1817、1945",
     plan,
     !plan
-      ? "未同时见本人、开门、天辅、九地及丁奇"
-      : "天辅临本人，开门丁奇乘九地，只看稳步经营",
+      ? "未同时见开门、天辅、九地及丁奇"
+      : "天辅临开门，丁奇乘九地，只看稳步经营",
     "",
     "重诈"
   );
@@ -437,7 +413,9 @@ export function electionCalendar(time, days = 9) {
     const n = slot(pillar[1]).n;
     // 逐时盘只是复查。日期、时辰分别回查原局，不要求日时同支。
     const matches = palace =>
-      origin.cases.filter(v => v.pass && v.n === palace);
+      excludedDates.has(date)
+        ? []
+        : origin.cases.filter(v => v.pass && v.n === palace);
     const candidates = periods.length ? matches(n) : [];
     rows.push({
       date,

@@ -184,6 +184,7 @@ const A = require("node:assert/strict");
         await p.click("#electRun");
         A.equal(await text("#electError"), "");
         const list = await text("#electMatches");
+        // 2月3日西北休门在18:55结束，核撤回项要比起时，不能误杀前一时。
         A.ok(
           !(
             await p.$$eval("#electMatches button b", ns =>
@@ -196,11 +197,29 @@ const A = require("node:assert/strict");
             await p.$$eval("#electMatches button", ns =>
               ns.map(n => n.textContent)
             )
-          ).some(t => t.includes(date) && t.includes(time))
+          ).some(t => t.includes(date) && t.includes(time + "–"))
         );
         if (range === "month") {
-          A.match(list, /2027-02-02.*正西.*休门/s);
-          A.match(list, /2027-02-28.*西北.*休门/s);
+          A.doesNotMatch(list, /本人|比和|同宫|我生|生我|interaction/);
+          // 2月1日丑时年干在离九，休门在乾六，求见不受年干限制。戌时两项同方合列。
+          for (const [period, n, label] of [
+            [1, 6, /2027-02-01.*00:55.*西北.*休门.*真诈.*宜预约拜见领导/s],
+            [
+              10,
+              7,
+              /2027-02-01.*18:55.*正西.*休门.*丙加丁.*重诈.*宜向上级汇报、预约拜见领导/s,
+            ],
+          ]) {
+            const sel = `#electMatches button[data-row="0"][data-period="${period}"][data-n="${n}"]`;
+            A.match(await text(sel), label);
+            await p.click(sel);
+            A.equal(
+              await p.$eval("#electDetail .is-target", e => +e.dataset.n),
+              n
+            );
+            A.match(await text("#electDetail .is-target"), /取用/);
+            A.doesNotMatch(await text("#electDetail .scroll-closeup"), /本人/);
+          }
         }
       }
       await p.select("#electTopic", "business");
@@ -231,6 +250,7 @@ const A = require("node:assert/strict");
         A.equal(await text("#electError"), "");
         const buttons = await p.$$("#electMatches button");
         A.equal(buttons.length, range === "days" ? 1 : 2);
+        A.doesNotMatch(await text("#electMatches"), /2027-01-05|本人/);
         const style = () =>
           p.$eval("#electDetail svg[data-scroll-title]", s => [
             s.dataset.format || "landscape",

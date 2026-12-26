@@ -210,8 +210,32 @@ const { pathToFileURL } = require("node:url");
       await page.click("#election > summary");
       await page.waitForSelector("#shift:not([open])");
       A.equal(await value("#shiftJu"), "");
+      A.equal(await value("#electTopic"), "guide");
       await page.click("#electRun");
-      A.match(await text("#electCount"), /暂无/);
+      const guide = "#electOutput .guide-times";
+      A.deepEqual(
+        await page.$$eval(guide + " tbody tr", rows =>
+          rows.map(row => [...row.cells].map(c => c.textContent))
+        ),
+        [
+          ["2027 年 1 月 3 日", "02:55–04:55"],
+          ["2027 年 1 月 6 日", "02:55–04:55"],
+        ]
+      );
+      A.equal(
+        await page.$("#electOutput svg,#electDetail,#electOutput [data-n]"),
+        null
+      );
+      A.ok(
+        await page.$eval(
+          "#electOutput",
+          el => el.scrollWidth <= el.clientWidth + 1
+        )
+      );
+      await page.select("#electTopic", "work");
+      A.equal(await page.$("#guidePrint"), null);
+      await page.click("#electRun");
+      A.equal(await text("#electCount"), "吉时与吉方 · 2 项");
       await page.click("#election > summary");
       await time("2026-07-05T09:30");
       await page.click("#manual > summary");

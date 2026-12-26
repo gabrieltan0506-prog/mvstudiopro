@@ -8,7 +8,12 @@ import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { pairedStyle } from "./electionScroll.mjs";
 import { chosenDirections } from "./electionItems.mjs";
-import { bindScrollExport, printScrollBook } from "./scrollExport.mjs";
+import { guideTimes, guideTable } from "./guideTimes.mjs";
+import {
+  bindScrollExport,
+  printScrollBook,
+  printGuideTimes,
+} from "./scrollExport.mjs";
 import {
   faceCss,
   faceLines,
@@ -289,7 +294,7 @@ function focusCell(n) {
     "。</p>" +
     (card.hidden ? "<p>" + text(card.hidden) + "</p>" : "") +
     card.notes.map(s => "<p>" + text(s) + "</p>").join("") +
-    palaceNames(c, n, text) +
+    palaceNames(c, n, text, life ? "生时原盘" : "问事原盘") +
     (card.symbols.length
       ? "<details><summary>本宫象意 · " +
         card.symbols.length +
@@ -739,7 +744,7 @@ for (const name of ["shift", "election"]) {
 $("#election").addEventListener("toggle", () => {
   if ($("#election").open) $("#shift").open = false;
 });
-select("#electTopic", electionTopics);
+select("#electTopic", { guide: "人生指引 · 吉日吉时", ...electionTopics });
 
 function clearElection() {
   $("#electOutput").replaceChildren();
@@ -769,6 +774,33 @@ $("#electRun").onclick = () => {
       ? electionMonth(val("electMonth"))
       : electionCalendar(time.value, $("#electDays").valueAsNumber);
     const entries = [];
+    if (topic === "guide") {
+      const days = guideTimes(model);
+      const output = $("#electOutput");
+      if (!days.length) {
+        output.textContent = "这段时间暂无可列的吉日吉时";
+        return;
+      }
+      output.innerHTML =
+        guideTable(days) +
+        '<button type="button" id="guidePrint">打印或保存 PDF</button>';
+      const print = $("#guidePrint");
+      print.onclick = () => {
+        if (
+          !print.isConnected ||
+          !electionAllowed() ||
+          val("electTopic") !== "guide"
+        )
+          return;
+        $("#electError").textContent = "";
+        try {
+          printGuideTimes(days);
+        } catch {
+          $("#electError").textContent = "择吉表未能打印，请重新查询后再试。";
+        }
+      };
+      return;
+    }
     $("#electOutput").innerHTML = `
       <h3 id="electCount" role="status"></h3>
       <p id="electScope"></p>
@@ -916,6 +948,7 @@ function paint() {
     rolesBar.replaceChildren();
     $("#error").textContent = e.message;
   }
+  refreshPatterns();
 }
 const nowBJ = () => new Date(Date.now() + 28800000).toISOString();
 function now() {
@@ -966,6 +999,9 @@ for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
     if (el.closest("#shift,#manual,#patternBook")) return;
     if (el.closest("#election")) {
+      if (el.id === "electTopic")
+        $("#electRun").textContent =
+          el.value === "guide" ? "查看吉日吉时" : "查看吉时与吉方";
       if (el.id === "electRange") {
         const month = el.value === "month";
         $("#electMonthLabel").hidden = !month;
@@ -992,6 +1028,19 @@ for (const el of document.querySelectorAll("input,select"))
     if (el.name === "presence" || el.id === "relation") $("#anchor").value = "";
     paint();
   };
-bindPatternBook($("#patternBook"), text);
+const refreshPatterns = bindPatternBook($("#patternBook"), text, () => {
+  const other =
+    !life &&
+    ["manual", "shift", "election"].some(id => {
+      const box = $("#" + id);
+      return box.open && !box.hidden;
+    });
+  return {
+    c: !other && live?.c.method === "yinpan" ? live.c : null,
+    basis: life ? "生时原盘" : "问事原盘",
+  };
+});
+for (const id of ["manual", "shift", "election"])
+  $("#" + id).addEventListener("toggle", refreshPatterns);
 dictionary();
 now();

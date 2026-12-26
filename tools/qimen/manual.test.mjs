@@ -158,7 +158,14 @@ console.log(
   A.equal(automatic.ju, 7);
   const evidence = electionEvidence(automatic);
   A.equal(evidence.cases.length, 8);
-  A.deepEqual(shiftReview(automatic, yes).original, { ...evidence, host: 2 });
+  // 现场布局保留原盘字段，不继承普通择吉的推荐与逐日否决。
+  const { cases, ...common } = evidence;
+  A.deepEqual(shiftReview(automatic, yes).original, { ...common, host: 2 });
+  const excluded = chart("2027-01-05T22:46");
+  A.ok(electionEvidence(excluded).exclusions.includes("此日已审定不取"));
+  A.ok(
+    !shiftReview(excluded, yes).original.exclusions.includes("此日已审定不取")
+  );
   for (const method of qimenMethods) {
     const c = manualChart(time, 8, method);
     A.throws(() => electionEvidence(c), { message: "择吉不能使用自选局" });
@@ -166,7 +173,6 @@ console.log(
   }
   const same = manualChart(time, automatic.ju);
   A.throws(() => electionEvidence(same), /择吉不能使用自选局/);
-  const { cases, ...common } = evidence;
   A.deepEqual(shiftReview(same, yes).original, {
     ...common,
     host: 2,

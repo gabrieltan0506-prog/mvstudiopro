@@ -111,39 +111,39 @@ const { launch } = require("puppeteer"),
       // 二月样本含己加乙与丙加月干两处撤回，2月11日申时目标主干庚不取，2月6日戌时寄庚仍取。
       await set("#time", "2026-02-06T00:00");
       await set("#electDays", "23");
+      // 固定三类实际时方、目标格局和其他宫腾蛇的位置，避免同日多项互相替代。
+      // prettier-ignore
       const hits = {
         work: [
-          [0, 10, 1, 3, 4, "18:55", "20:55", "正北", "坎一", "开门", "主管"],
-          [11, 11, 7, 6, 1, "20:55", "22:55", "正西", "兑七", "开门", "主管"],
+          [0, 7, 1, 3, "12:55", "14:55", "正北", "坎一", "开门", "安排下属工作", "地遁"],
+          [0, 10, 1, 4, "18:55", "20:55", "正北", "坎一", "开门", "与直属主管或同事沟通", "重诈"],
+          [5, 11, 6, 8, "20:55", "22:55", "西北", "乾六", "休门", "预约拜见领导", "三奇之灵（吉道清灵）"],
+          [6, 6, 1, 4, "10:55", "12:55", "正北", "坎一", "开门", "向上级汇报、安排下属工作", "重诈"],
+          [6, 7, 9, 4, "12:55", "14:55", "正南", "离九", "生门", "安排下属工作", "真诈"],
+          [9, 11, 7, 8, "20:55", "22:55", "正西", "兑七", "生门", "向上级汇报", "重诈"],
+          [10, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "休门", "向上级汇报、预约拜见领导", "真诈"],
+          [11, 11, 7, 1, "20:55", "22:55", "正西", "兑七", "开门", "与直属主管或同事沟通", "三奇之灵（吉道清灵）"],
+          [12, 3, 7, 9, "04:55", "06:55", "正西", "兑七", "生门", "安排下属工作", "休诈"],
+          [12, 8, 9, 4, "14:55", "16:55", "正南", "离九", "生门", "向上级汇报", "真诈"],
+          [12, 9, 6, 7, "16:55", "18:55", "西北", "乾六", "休门", "预约拜见领导", "真诈"],
+          [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "安排下属工作", "三奇之灵（吉道清灵）"],
+          [15, 10, 7, 1, "18:55", "20:55", "正西", "兑七", "开门", "向上级汇报", "三奇之灵（吉道清灵）"],
+          [16, 2, 9, 4, "02:55", "04:55", "正南", "离九", "生门", "向上级汇报", "真诈"],
+          [16, 6, 7, 8, "10:55", "12:55", "正西", "兑七", "休门", "预约拜见领导", "重诈"],
+          [17, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "开门", "向上级汇报", "真诈"],
+          [17, 4, 7, 2, "06:55", "08:55", "正西", "兑七", "休门", "预约拜见领导", "真诈"],
+          [21, 2, 1, 3, "02:55", "04:55", "正北", "坎一", "开门", "向上级汇报", "三奇之灵（吉道清灵）"],
+          [22, 9, 7, 1, "16:55", "18:55", "正西", "兑七", "休门", "向上级汇报、预约拜见领导", "三奇之灵（吉道清灵）"],
         ],
-        launch: [],
+        launch: [
+          [0, 7, 1, 3, "12:55", "14:55", "正北", "坎一", "开门", "开店营业", "地遁"],
+          [6, 6, 1, 4, "10:55", "12:55", "正北", "坎一", "开门", "开店营业", "重诈"],
+          [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "开店营业", "三奇之灵（吉道清灵）"],
+        ],
         business: [
-          [
-            0,
-            0,
-            6,
-            6,
-            7,
-            "00:00",
-            "00:55",
-            "西北",
-            "乾六",
-            "生门",
-            "资本与利润",
-          ],
-          [
-            7,
-            8,
-            7,
-            7,
-            8,
-            "14:55",
-            "16:55",
-            "正西",
-            "兑七",
-            "生门",
-            "资本与利润",
-          ],
+          [0, 4, 7, 8, "06:55", "08:55", "正西", "兑七", "生门", "核算经营中的资本与利润", "星门相生"],
+          [10, 7, 8, 2, "12:55", "14:55", "东北", "艮八", "开门", "核对投资项目与出资条件", "青龙回首"],
+          [16, 0, 9, 3, "00:00", "00:55", "正南", "离九", "生门", "核算经营中的资本与利润", "星门相生"],
         ],
       };
       for (const [topic, expected] of Object.entries(hits)) {
@@ -153,14 +153,20 @@ const { launch } = require("puppeteer"),
         A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
         // 2月22日巳时乙加辛，虽有生门与云遁之名也不自动取用。
-        A.equal(await p.$(`${buttons}[data-row="16"][data-period="6"]`), null);
+        A.doesNotMatch(
+          await t("#electMatches"),
+          /本人|比和|生我|我生|同宫|interaction/
+        );
+        A.equal(
+          await p.$(`${buttons}[data-row="16"][data-period="6"][data-n="6"]`),
+          null
+        );
         for (const [
           index,
           [
             row,
             period,
             n,
-            self,
             snake,
             start,
             end,
@@ -168,6 +174,7 @@ const { launch } = require("puppeteer"),
             palace,
             door,
             use,
+            pattern,
           ],
         ] of expected.entries()) {
           const selector = `${buttons}:nth-child(${index + 1})[data-row="${row}"][data-period="${period}"][data-n="${n}"]`;
@@ -185,7 +192,7 @@ const { launch } = require("puppeteer"),
             use,
             "宜",
             "加",
-            "本人",
+            pattern,
           ])
             A.ok(label.includes(piece), label);
           A.doesNotMatch(label, /伤门|杜门|死门|惊门|景门|[腾騰螣]蛇/);
@@ -193,7 +200,8 @@ const { launch } = require("puppeteer"),
             label,
             /[乙丙丁戊己庚辛壬癸]{2}加|加[乙丙丁戊己庚辛壬癸]{2}/
           );
-          if (topic === "work" && row === 0) A.match(label, /乙加丙，天盘寄庚/);
+          if (topic === "work" && row === 0 && period === 10)
+            A.match(label, /乙加丙，天盘寄庚/);
           if (index === 0)
             A.equal(
               await p.$eval(selector, el => el.getAttribute("aria-pressed")),
@@ -241,6 +249,14 @@ const { launch } = require("puppeteer"),
           for (const piece of [date, start, end, direction, door, use])
             A.ok(heading.includes(piece), heading);
           const target = await t(current + " .is-target");
+          const departure = await t(current + " .departure");
+          for (const piece of [
+            "出发安排",
+            start,
+            "向" + direction + "出发",
+            "30 分钟",
+          ])
+            A.ok(departure.includes(piece), departure);
           A.deepEqual(
             await p.$$eval(
               current + " .elec-board > div:not([data-n='5'])",
@@ -265,8 +281,7 @@ const { launch } = require("puppeteer"),
             await t(current + " .elec-board"),
             /坎一|坤二|震三|巽四|中五|乾六|兑七|艮八|离九/
           );
-          const person = await t(`${current} [data-n="${self}"]`);
-          A.match(person, /本人/);
+          A.doesNotMatch(await t(current + " .scroll-closeup"), /本人/);
           const stems = await p.$$eval(
             current + " .is-target [data-plane=sky] [data-stem]",
             els =>
@@ -276,8 +291,9 @@ const { launch } = require("puppeteer"),
                 .join("")
           );
           A.doesNotMatch(stems, /^庚/);
-          if (topic === "work" && row === 0) A.match(stems, /^乙庚/);
-          A.doesNotMatch(person + target, /[腾騰螣]蛇/);
+          if (topic === "work" && row === 0 && period === 10)
+            A.match(stems, /^乙庚/);
+          A.doesNotMatch(target, /[腾騰螣]蛇/);
           A.match(
             await t(`${current} [data-n="${snake}"] .qf-god`),
             /[腾騰螣]蛇/
@@ -288,17 +304,33 @@ const { launch } = require("puppeteer"),
           await fit();
         }
       }
-      // 7月29日卯时目标临蛇，8月12日申时本人临蛇。8月4日酉时正东木克生门土，均不取。
+      // 7月29日卯时目标临蛇，8月4日酉时正东木克生门土，均不取。8月12日未时他宫临蛇不妨碍取正西。
       await p.select("#electTopic", "work");
       await set("#time", "2026-07-29T04:55");
       await set("#electDays", "15");
       await cleared();
       await run();
-      A.equal(await p.$(buttons), null);
-      A.equal(await t("#electDetail"), "");
+      A.deepEqual(
+        await p.$$eval(buttons, nodes =>
+          nodes.map(n => [+n.dataset.row, +n.dataset.period, +n.dataset.n])
+        ),
+        [
+          [1, 4, 8],
+          [2, 1, 7],
+          [4, 8, 9],
+          [6, 1, 9],
+          [6, 2, 6],
+          [10, 11, 6],
+          [14, 7, 7],
+        ]
+      );
+      A.match(
+        await t(buttons + ":last-child"),
+        /2026-08-12.*12:55.*正西.*生门.*向上级汇报/s
+      );
       await simplified();
       await fit();
-      // 从有效盘回到旧两项所在的十一天，三个主题都不应遗留按钮或九宫。
+      // 跨年十一天，工作有新项，开店不留旧盘，12月28日经营同一时方只列一张。
       await set("#time", "2026-12-26T11:30");
       await cleared();
       await set("#electDays", "11");
@@ -306,6 +338,21 @@ const { launch } = require("puppeteer"),
         await p.select("#electTopic", topic);
         await cleared();
         await run();
+        A.doesNotMatch(await t("#electMatches"), /2027-01-05|本人/);
+        if (topic === "work") {
+          A.equal((await p.$$(buttons)).length, 4);
+          A.match(
+            await t(buttons + '[data-row="4"][data-n="6"]'),
+            /2026-12-30.*西北.*休门.*预约拜见领导/s
+          );
+          A.equal(
+            await t("#electScope"),
+            "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导。"
+          );
+          await simplified();
+          await fit();
+          continue;
+        }
         if (topic === "business") {
           A.equal((await p.$$(buttons)).length, 1);
           A.match(
@@ -378,12 +425,10 @@ const { launch } = require("puppeteer"),
         A.match(await t("#electOutput"), /暂无.*吉时/);
         A.equal(
           await t("#electScope"),
-          {
-            work: "本次仅核对向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导。",
-            launch:
-              "本次仅核对开店营业。开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。",
-          }[topic]
+          "本次仅核对开店营业。开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。"
         );
+        A.ok(await p.$eval("#electPrint", n => n.hidden));
+        A.equal(await p.$eval("#electStyle", n => n.offsetWidth), 0);
         await simplified();
         await fit();
       }
@@ -393,9 +438,8 @@ const { launch } = require("puppeteer"),
       await set("#electMonth", "2027-01");
       await p.select("#electTopic", "work");
       await run();
-      A.equal(await p.$(buttons), null);
-      A.ok(await p.$eval("#electPrint", n => n.hidden));
-      A.equal(await p.$eval("#electStyle", n => n.offsetWidth), 0);
+      A.equal((await p.$$(buttons)).length, 11);
+      A.doesNotMatch(await t("#electMatches"), /2027-01-05|本人/);
       await set("#electMonth", "2026-02");
       await cleared();
       await run();
@@ -403,14 +447,14 @@ const { launch } = require("puppeteer"),
         await p.$$eval(
           buttons,
           nodes =>
-            nodes.length === 2 &&
-            nodes.every((n, i) =>
-              n.textContent.includes(["2026-02-06", "2026-02-17"][i])
+            nodes.length === 21 &&
+            ["2026-02-06", "2026-02-17"].every(date =>
+              nodes.some(n => n.textContent.includes(date))
             )
         )
       );
       await fit();
-      const second = buttons + ":nth-of-type(2)";
+      const second = buttons + '[data-row="16"][data-period="11"][data-n="7"]';
       await p.click(second);
       const picked = await t(current + " .elec-heading");
       await p.select("#electStyle", "fan");

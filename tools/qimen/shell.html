@@ -104,6 +104,7 @@ select,input,button{max-width:100%;min-height:40px}
 #electDetail{max-width:850px;margin:22px auto 0;scroll-margin:12px}
 .elec-panel{margin:0;padding:24px;min-width:0;background:var(--ivory);border-radius:4px;color:var(--ink);border:3px double var(--gold)}
 .elec-heading h3{border-bottom:1px solid var(--ink);padding-bottom:8px}
+.departure{padding:12px 16px;margin:12px 0;background:#f1f5f5;border-left:3px solid #356278;color:#17364a}.departure p{margin:2px 0;font-size:16px}
 .elec-heading p,.elec-heading small,.elec-board header,.elec-board p,.elec-board footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:2px 5px;margin:0;padding:0;border:0}
 .elec-heading p{background:#f6f0df;font-size:19px;padding:8px 12px;margin:12px 0 8px}
 .elec-heading small,.elec-board header,.elec-board footer{font-size:16px;color:var(--ink)}
@@ -173,8 +174,16 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .replay-grid{font-size:min(4.15cqi,20px);max-width:480px;margin:auto}
 .replay-sheet p{margin:6px;font-size:15px}
 @media(max-width:860px){#manualResult{grid-template-columns:minmax(0,1fr)}#manual{padding:10px}}
+.guide-times{width:100%;margin:18px auto;border-collapse:collapse;color:#213c55;font:17px/1.6 "Times New Roman","Songti SC",serif;font-variant-numeric:tabular-nums}
+.guide-times th,.guide-times td{padding:.58em .8em;text-align:left;border:0;border-bottom:1px solid #d6c7ac;background:none;color:inherit}
+.guide-times thead th{background:#203b54;color:#fffaf0;letter-spacing:.1em}
+.guide-times tbody th{width:41%;font-weight:500}
+.guide-times tbody tr:nth-child(even){background:#f8f4eb}
+.guide-times span{display:inline-block;margin-right:1.5em;white-space:nowrap}
+@media(max-width:500px){.guide-times{font-size:15px}.guide-times th,.guide-times td{padding:.6em .2em}.guide-times span{margin-right:0}.guide-times tbody th{width:50%}}
 #print-scroll{display:none}
 .scroll-sheet svg[data-orientation=portrait]{max-width:640px;margin:auto}
+@page guideTimes{size:A4 portrait;margin:18mm}
 @page scroll{size:A4 landscape;margin:0}
 @page portraitScroll{size:A4 portrait;margin:0}
 @media print{
@@ -185,6 +194,9 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  body:has(>#print-scroll>svg[data-orientation=portrait]){page:portraitScroll}
  #print-scroll>svg[data-orientation=portrait]{width:210mm;height:296.9mm}
  #print-scroll>svg+svg{break-before:page}
+ body:has(>#print-scroll>.guide-times){page:guideTimes}
+ #print-scroll>.guide-times{margin:0;font-size:12pt}
+ #print-scroll>.guide-times tr{break-inside:avoid}
 }
 .review-board{margin:14px auto;max-width:460px;container-type:inline-size;break-inside:avoid;background:white;padding:8px 2px 12px;border:1px solid #e1e2de}
 .review-board figcaption{text-align:center;font-size:15px;line-height:1.55;font-weight:600;color:#183f47}
@@ -213,6 +225,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 #calendarReview .study-span>b{font-size:14px;color:#30534c}
 #calendarReview .study-variant{margin:12px 0;padding:10px 0}
 #calendarReview small{display:block;margin-top:10px}#calendarReview input{min-width:0;max-width:100%}:is(#sportCase,#meetingCase){margin-top:12px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;container-type:inline-size}:is(#sportCase,#meetingCase) .elec-board{margin:14px 0;font-size:clamp(11px,4.9cqi,19px)}
+#patternLocate select{max-width:100%}#patternLocate p{margin:4px auto;max-width:460px;font-size:15px}
 #patternBook{margin-bottom:14px}#patternItems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));gap:12px;margin-top:12px}.pattern-item{overflow-wrap:anywhere}.pattern-item p{font-size:15px;margin:6px 0}.pattern-item small{display:inline-block;line-height:1.45}#patternQuery{max-width:100%;min-width:0}
 #ask:has(#election[open]:not([hidden]))~#patternBook{display:none}
 </style>
@@ -267,11 +280,11 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <details id="election" hidden>
 <summary>吉日、吉时与吉方<small class="inscription">择吉则是顺天应人之时</small></summary>
 <div class="elec-controls">
-<label>择吉事项<select id="electTopic"></select></label>
+<label>查看内容<select id="electTopic"></select></label>
 <label>查询范围<select id="electRange"><option value="days">从问时起</option><option value="month">整月</option></select></label>
 <label id="electMonthLabel" hidden>公历月份<input type="month" id="electMonth" min="1901-01" max="2099-12" placeholder="YYYY-MM"></label>
 <label id="electDaysLabel">天数（1–31）<input type="number" min="1" max="31" step="1" id="electDays" value="11"></label>
-<button type="button" id="electRun">查看吉时与吉方</button>
+<button type="button" id="electRun">查看吉日吉时</button>
 </div>
 <div id="electError" role="alert"></div>
 <div id="electOutput"></div>

@@ -1,5 +1,5 @@
 import { portrait } from "./portrait.mjs";
-import { activities, eligibleTarget } from "./electionItems.mjs";
+import { activities, departurePlan, eligibleTarget } from "./electionItems.mjs";
 import { ELEMENTS, generates } from "../../shared/bazi/constants.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { compass, stemMark } from "../../shared/qimenFace.ts";
@@ -287,6 +287,7 @@ export function electionScroll(row, period, item, style = "landscape") {
   const line = pattern || c.god + " · 天" + c.star;
   const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
   const label = direction + c.door + "门";
+  const route = departurePlan(period, item).short;
   const purpose = "宜" + activities(period, item);
   if (style !== "landscape")
     return portrait({
@@ -301,6 +302,7 @@ export function electionScroll(row, period, item, style = "landscape") {
       dirColor: tones[c.phase].ink,
       pattern,
       purpose,
+      route,
       stems: pair,
       drawBoard: (x, y, width) =>
         boardArt(
@@ -335,7 +337,9 @@ export function electionScroll(row, period, item, style = "landscape") {
  ${text(1325, 495, direction.split("").join(" ") + " 方", 32, tones[c.phase].ink, song, 7)}
  ${text(1325, 655, c.door + "门", 164, main.ink, brush, 0, 0.018)}
  ${text(1325, 740, key, 31, ink)}
- ${text(1325, 797, line, 37, main.deep, song, 5)}
+ ${text(1325, 797, line, Math.min(37, Math.floor(395 / line.length) - 2), main.deep, song, 2)}
  <g data-purpose="true">${text(1325, 1015, purpose, Math.min(29, Math.floor(505 / purpose.length) - 1), ink, song, 1)}</g>
+ <rect x="316" y="1060" width="1068" height="66" rx="6" fill="#fffaf0" stroke="#ba9a5e"/>
+ <g data-departure="true">${text(850, 1104, route, 29, ink, song, 1)}</g>
  </svg>`;
 }

@@ -1,3 +1,6 @@
+import { reviewBoard } from "./reviewBoard.mjs";
+import { ring } from "./chart.mjs";
+import { compass } from "../../shared/qimenFace.ts";
 import { patternReview } from "./patternReview.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { names, additional } from "./patternBook.mjs";
@@ -17,6 +20,12 @@ const context = {
 };
 const normalize = s =>
   s
+    .replaceAll("幹", "干")
+    .replaceAll("儀", "仪")
+    .replaceAll("擊", "击")
+    .replaceAll("賊", "贼")
+    .replaceAll("歲", "岁")
+    .replaceAll("宮", "宫")
     .replace(/[加+＋\s]/g, "")
     .replaceAll("龍", "龙")
     .replaceAll("頭", "头")
@@ -44,7 +53,7 @@ export function findNames(query, scope = "all") {
   );
 }
 export function palacePairs(c, n) {
-  if (c.method !== "yinpan" || !c.cells[n] || n === 5) return [];
+  if (c.method !== "yinpan" || c.manual || !c.cells[n] || n === 5) return [];
   const cell = c.cells[n];
   return stemPairs(cell).map((pair, i) => {
     const a = Math.floor(i / cell.ground.length),
@@ -112,7 +121,7 @@ function reviewRows(c, n, text) {
     })
     .join("");
 }
-export function palaceNames(c, n, text) {
+export function palaceNames(c, n, text, basis) {
   const rows = palacePairs(c, n);
   if (!rows.length) return "";
   const hits = patternConditions(c, n);
@@ -147,7 +156,9 @@ export function palaceNames(c, n, text) {
       "<small>按讲义逐项比对，只列吻合条件，不替代问事判断。</small></div>"
     : "";
   return (
-    '<details class="palace-names"><summary>天地盘格名 · ' +
+    '<details class="palace-names"><summary>' +
+    basis +
+    " · 天地盘格名 · " +
     rows.length +
     " 组</summary>" +
     compared +
@@ -158,20 +169,103 @@ export function palaceNames(c, n, text) {
     "按王氏 W09 ¶189–190，不能单凭格名断吉凶。</small></details>"
   );
 }
-export function bindPatternBook(root, text) {
+
+// 从格名反查同一张主盘，不按暗干配对。全盘状态与版本异文只各列一次。
+export function locatePattern(c, row) {
+  if (c?.method !== "yinpan" || c.manual || !row) return null;
+  const marks = [],
+    notes = new Set();
+  const title = row.pair ? row.pair[0] + "加" + row.pair[1] : row.items[0][0];
+  const name = title === "伏干格" ? "日格（原记日干）" : title;
+  if (!row.pair && ["庚格", "背格（原字）"].includes(name))
+    return { title, marks, notes: ["仅供查名，未按此名称自动落宫。"] };
+  for (const n of ring) {
+    if (row.pair) {
+      for (const v of palacePairs(c, n))
+        if (v.pair === row.pair) marks.push([n, v.label, 5]);
+      continue;
+    }
+    if (patternConditions(c, n).some(hit => hit.name === name))
+      marks.push([n, "主干同宫", 5]);
+    for (const v of patternReview(c, n)) {
+      if (v.name !== name) continue;
+      if (v.scope === "本宫") {
+        marks.push([n, title === "伏干格" ? "日格" : "本宫", 5]);
+        notes.add(compass[n] + " · " + v.why);
+      } else {
+        const place =
+          v.scope === "全盘" || name === "暗干伏吟" ? "" : compass[n] + " · ";
+        notes.add(v.scope + " · " + place + v.why);
+      }
+    }
+  }
+  return { title, marks, notes: [...notes] };
+}
+
+export function bindPatternBook(root, text, current) {
   const input = root.querySelector("input"),
     scope = root.querySelector("select");
   const info = root.querySelector("[role=status]"),
     list = root.querySelector("#patternItems");
+  const view = document.createElement("div");
+  view.id = "patternLocate";
+  list.before(view);
   function show() {
+    view.replaceChildren();
     if (!root.open) return;
     const rows = findNames(input.value, scope.value);
     info.textContent = rows.length
       ? rows.length + " 条"
       : "未找到，请换一个干对或格名";
     list.innerHTML = rows.map(row => entry(row, text)).join("");
+    if (!normalize(input.value) || !rows.length) return;
+    const { c, basis } = current();
+    if (!c) {
+      view.textContent = "当前只查格名和出处。请在问事或生时阴盘查看原宫。";
+      return;
+    }
+    const result = document.createElement("div");
+    function draw(row) {
+      result.replaceChildren();
+      const hit = locatePattern(c, row);
+      if (!hit) return;
+      const caption = basis + " · " + hit.title;
+      if (
+        hit.marks.length ||
+        hit.notes.some(line => line.startsWith("全盘 · "))
+      )
+        result.append(reviewBoard(c, caption, hit.marks));
+      else
+        result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
+      for (const note of hit.notes) {
+        const line = document.createElement("p");
+        line.textContent = note;
+        result.append(line);
+      }
+    }
+    if (rows.length === 1) draw(rows[0]);
+    else {
+      const pick = document.createElement("select");
+      pick.setAttribute("aria-label", "选择要在原盘核对的格名");
+      pick.add(new Option("选择格名，查看" + basis, ""));
+      rows.forEach(({ pair, items }, i) =>
+        pick.add(
+          new Option(
+            (pair ? pair[0] + "加" + pair[1] + " · " : "") + items[0][0],
+            String(i)
+          )
+        )
+      );
+      pick.oninput = e => {
+        e.stopPropagation();
+        draw(rows[pick.value]);
+      };
+      view.append(pick);
+    }
+    view.append(result);
   }
   root.querySelector(".books").textContent = sources;
   root.ontoggle = show;
   root.oninput = show;
+  return show;
 }

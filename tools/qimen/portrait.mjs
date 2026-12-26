@@ -167,24 +167,26 @@ function foldingFan(theme) {
       ) + crest(0, 0, 18, B, 8, p),
       s
     );
-  const edge = rep(11, i => {
-    let x = 85 + i * 103;
-    return (
-      path(
-        "M" +
-          [x - 48, 0] +
-          "q24 -39 48 0t48 0M" +
-          [x - 48, 4] +
-          "q24 39 48 0t48 0",
-        "none",
-        B,
-        1
-      ) + crest(x, 2, 16, B, 7, p)
-    );
-  });
+  const edge = bottom =>
+    rep(11, i => {
+      if (bottom && i > 1 && i < 9) return "";
+      let x = 85 + i * 103;
+      return (
+        path(
+          "M" +
+            [x - 48, 0] +
+            "q24 -39 48 0t48 0M" +
+            [x - 48, 4] +
+            "q24 39 48 0t48 0",
+          "none",
+          B,
+          1
+        ) + crest(x, 2, 16, B, 7, p)
+      );
+    });
   b +=
-    at(0, 47, edge) +
-    at(0, 1646, edge) +
+    at(0, 47, edge(false)) +
+    at(0, 1646, edge(true)) +
     frame(1200, 1697, 19, B, 3) +
     frame(1200, 1697, 26, C, 1);
   for (const x of [34, 1166]) b += line(x, 84, x, 1613, C, 1.1);
@@ -273,6 +275,7 @@ export function portrait({
   dirColor,
   pattern,
   purpose,
+  route,
   stems,
   drawBoard,
   text,
@@ -322,7 +325,15 @@ export function portrait({
       couplets(145, 1030, 54, 77, ink);
     b +=
       text(226, 634, info, 31, ink, kai, 1) +
-      text(976, 634, detail, 34, main.deep, song, 4);
+      text(
+        976,
+        634,
+        detail,
+        Math.min(34, Math.floor(310 / detail.length) - 1),
+        main.deep,
+        song,
+        1
+      );
   } else {
     b =
       rect(0, 0, 1200, 1697, "#fbf3de") +
@@ -363,13 +374,17 @@ export function portrait({
     '<g data-purpose="true">' +
     text(
       600,
-      fan ? 1621 : 1595,
+      fan ? 1615 : 1583,
       purpose,
       Math.min(27, Math.floor(716 / purpose.length) - 1),
       ink,
       song,
       1
     ) +
+    "</g>";
+  b +=
+    '<g data-departure="true">' +
+    text(600, fan ? 1657 : 1628, route, 23, ink, song, 0) +
     "</g>";
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1697" width="1200" height="1697" data-format="' +
