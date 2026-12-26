@@ -1,0 +1,73 @@
+// 公历缴租日只确定要核对的时间范围。未给时分，交节当天两段都保留。
+function validDay(date) {
+  if (!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) return false;
+  const ms = Date.parse(date + "T00:00:00Z");
+  return (
+    Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === date
+  );
+}
+function matchingRows(rows, date) {
+  const first = (date.length === 7 ? date + "-01" : date) + " 00:00:00";
+  const next = new Date(first.slice(0, 10) + "T00:00:00Z");
+  if (date.length === 7) next.setUTCMonth(next.getUTCMonth() + 1);
+  else next.setUTCDate(next.getUTCDate() + 1);
+  const after = next.toISOString().slice(0, 10) + " 00:00:00";
+  const parts = rows.filter(r => r.start < after && r.end > first);
+  const complete =
+    parts[0]?.start <= first &&
+    parts.at(-1)?.end >= after &&
+    parts.every(
+      (r, j) => r.phases?.length && (!j || parts[j - 1].end === r.start)
+    );
+  return complete ? parts : [];
+}
+
+// 未填期限列四期。已填期限时最多展示五年，只多列到期后第一期，供续租时核对。
+export function quarterlyRent(rows, start, leaseEnd = "", now = Date.now()) {
+  if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])(-\d{2})?$/.test(start))
+    throw Error("请选择本轮首个缴租月");
+  const exact = start.length === 10;
+  if (exact && !validDay(start)) throw Error("首月没有该缴租日，请核对");
+  if (leaseEnd) {
+    if (!validDay(leaseEnd)) throw Error("请核对租约到期日");
+    if (leaseEnd < start) throw Error("到期日早于首期，请核对租期");
+  }
+  const [year, month, day] = start.split("-").map(Number);
+  const today = new Date(now + 28800000).toISOString().slice(0, start.length);
+  const periods = [];
+  for (let i = 0; i < (leaseEnd ? 20 : 4); i++) {
+    const ym = new Date(Date.UTC(year, month - 1 + i * 3, 1))
+      .toISOString()
+      .slice(0, 7);
+    const date = ym + start.slice(7);
+    if (exact && !validDay(date)) {
+      periods.push({
+        ym,
+        date: ym,
+        state: "本月没有" + day + "日，核对租约",
+        parts: [],
+        conditional: false,
+        invalid: true,
+      });
+      if (leaseEnd && ym > leaseEnd.slice(0, 7)) break;
+      continue;
+    }
+    const conditional = !!leaseEnd && date > leaseEnd;
+    let state;
+    if (conditional) state = "续租才缴";
+    else if (!exact && ym === leaseEnd.slice(0, 7))
+      state = "到期当月，核对缴租日";
+    else if (date < today) state = "回看";
+    else if (date === today) state = exact ? "今日核对" : "本月核对";
+    else state = leaseEnd ? "租期内待缴" : "按周期推列";
+    periods.push({
+      ym,
+      date,
+      state,
+      conditional,
+      parts: matchingRows(rows, date),
+    });
+    if (conditional) break;
+  }
+  return periods;
+}

@@ -21,7 +21,9 @@ A.equal(result.n, 2);
 const notes = result.analysis.join(" ");
 A.match(notes, /坤二宫.*远事看流年、节月.*近事看日、时辰.*同文/);
 A.match(notes, /承诺付款.*实际到账.*临值符.*戊加丙.*环境.*未记录实际到账日期/);
-A.doesNotMatch(notes, /8月8|两个月|一定到账|必得|入墓/);
+// 值符甲在坤二入墓，不能算成戊或丙入墓，也不改取期的原宫。
+A.match(notes, /共用宫见甲入墓，受阻不计助力。仍按原宫查冲填/);
+A.doesNotMatch(notes, /8月8|两个月|一定到账|必得|戊入墓|丙入墓/);
 A.equal(JSON.stringify(c), before);
 
 const skip = { eligible: false, n: null, analysis: [] };
@@ -49,6 +51,7 @@ A.match(moneyTiming(empty).analysis.join(" "), /逢空.*冲实.*不能认定/);
 // W21 ¶563 有震三戊击刑的个案比例，不折算成可收金额。
 const east = moneyTiming(chart("2027-01-02T22:00"));
 A.equal(east.n, 3);
+A.match(east.analysis.join(" "), /共用宫见戊击刑，受阻不计助力/);
 A.doesNotMatch(east.analysis.join(" "), /一半|50%|保证/);
 // 财运四种组合按原宫分开，不从查询方向推导事件先后。
 for (const [t, horse, empty] of [

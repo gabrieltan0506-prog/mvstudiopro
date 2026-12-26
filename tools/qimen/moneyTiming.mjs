@@ -1,3 +1,5 @@
+import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
+
 // W21 ¶560–573 与 W22 ¶948–961 为同文。材料没有给出分宫取期先后，
 // 因此只在资金与生门指向同一原宫时对照冲填，不能倒推分宫就收不到款。
 export function moneyTiming(c) {
@@ -12,6 +14,8 @@ export function moneyTiming(c) {
     "远事看流年、节月，近事看日、时辰。按所问事情的跨度选择，面测或遥测不决定远近（W21 ¶560–573、W22 ¶948–961，同文）。",
     "候选时段只提示资金可能有动静。对方答复、承诺付款和实际到账要分开核实，以收款记录为准。",
   ];
+  const { limitation } = capitalAndSales(c);
+  if (limitation) analysis.push(limitation + "仍按原宫查冲填。");
   if (cash.void)
     analysis.push(
       "资金宫逢空，先核对未结款项。即便遇到冲实，也不能认定款项已经到账。"

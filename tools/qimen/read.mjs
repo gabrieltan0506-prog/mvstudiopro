@@ -638,12 +638,19 @@ export function consult(
     if (key === "money") {
       const cash = point("资金（戊）", "戊"),
         sales = by("door", "生");
+      const comparison = capitalAndSales(c);
+      const capitalBlocked = comparison
+        ? comparison.capitalMarks.length
+        : cash.marks.length;
+      const salesBlocked = comparison
+        ? comparison.salesMarks.length
+        : sales.pressure || sales.void;
       const flow = moneyTiming(c);
       if (flow.eligible)
         timing(["money", { ...cash, role: "资金与生门（天盘戊）" }]);
-      title = cash.marks.length
+      title = capitalBlocked
         ? "先核实周转资金，再看订单规模"
-        : sales.pressure || sales.void
+        : salesBlocked
           ? "先查订单条件，别把意向当成回款"
           : "把成交、回款和利润分开核对";
       detail =
@@ -654,12 +661,16 @@ export function consult(
         "宫，看能调动的周转资金。" +
         (cash.base.void
           ? "先核对哪些款项还没到账。"
-          : cash.marks.length
+          : capitalBlocked
             ? "检查是否有受限款项或临时支出。"
             : "仍要核实实际可用余额。");
-      const comparison = capitalAndSales(c);
       if (comparison) {
-        detail += comparison.flow + "。" + comparison.starLink + "。";
+        detail +=
+          comparison.flow +
+          "。" +
+          comparison.starLink +
+          "。" +
+          comparison.limitation;
         if (comparison.link === "我生")
           detail += "核对成交前还需垫付多少，已付的钱何时结清。";
         if (comparison.link === "克我")

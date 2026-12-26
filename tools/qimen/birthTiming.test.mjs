@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { cashTimingView } from "./cashTiming.mjs";
 import { relationshipTimingView } from "./relationshipTiming.mjs";
 import A from "node:assert/strict";
@@ -60,6 +61,21 @@ for (let i = 0; i < size; i++) {
           cashTimingView(cash, x => x),
           /undefined|NaN|必得|一定|定会/
         );
+        const sale = Object.values(pan.cells).find(cell => cell.door === "生");
+        A.deepEqual(cash.salesMarks, palaceLabels(sale.n, sale, pan.chief));
+        const blocked = cash.marks.length || cash.salesMarks.length;
+        const text = cashTimingView(cash, x => x);
+        A.doesNotMatch(text, /生助/);
+        A.equal(text.includes("受阻不计助力"), !!blocked);
+        if (blocked) {
+          A.equal(cash.joint, false);
+          A.equal(text.split(cash.limitation).length, 2);
+          if (cash.together) A.match(cash.limitation, /^共用宫见/);
+          else if (cash.salesMarks.length)
+            A.ok(
+              cash.limitation.includes("生门宫见" + cash.salesMarks.join("、"))
+            );
+        }
         cashStates.add(cash.together ? "同宫" : "分宫");
         for (const row of cash.rows) {
           cashStates.add(row.status);

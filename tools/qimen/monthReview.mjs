@@ -102,11 +102,15 @@ export const monthOutcomes = {
   loss: "净减",
   even: "持平",
 };
+// 展示层保留原命书分数，受牵制的正项不作为净增判断。跨运段只记一份实绩。
+export function constrainedMonth(row) {
+  return row.level > 0 && row.phases?.some(p => p.layers[0].constraint);
+}
 export function monthResult(row, actual) {
   if (!Object.hasOwn(monthOutcomes, actual)) throw Error("请核对整月实绩");
   if (row.reason || actual === "unknown") return "";
   if (row.split) return "分段不同";
-  if (!row.level) return "无明确方向";
+  if (!row.level || constrainedMonth(row)) return "无明确方向";
   return (row.level === 1 && actual === "gain") ||
     (row.level === -1 && actual === "loss")
     ? "方向相合"

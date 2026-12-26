@@ -1,4 +1,3 @@
-import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import {
   foodWealthArrivals,
   natalHasWealth,
@@ -52,7 +51,7 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
   const marketStem = pan.pillars[3][0];
   const product = pan.cells[pan.locate(productStem)];
   const market = pan.cells[pan.locate(marketStem)];
-  const marks = palaceLabels(capital, pan.cells[capital], pan.chief);
+  const marks = comparison.capitalMarks;
   const together = comparison.link === "同宫";
   const branch = segment.readings[0].yearBranch;
   const link = branchMatch(branch.n, capital);
@@ -89,6 +88,8 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
     capital: pan.cells[capital].name,
     sale: sale.name,
     marks,
+    salesMarks: comparison.salesMarks,
+    limitation: comparison.limitation,
     together,
     branch,
     link,
@@ -176,7 +177,7 @@ export function cashTimingView(c, escape) {
     c.branch.name +
     "。" +
     (c.annual || "年支与两项均不同宫也不相对。") +
-    (c.marks.length ? "资金宫见" + c.marks.join("、") + "。" : "");
+    c.limitation;
   const check = c.together ? "" : "不能合推回款时间。";
   return (
     '<details class="birth-timing cash-check"><summary>经营与回款 · ' +

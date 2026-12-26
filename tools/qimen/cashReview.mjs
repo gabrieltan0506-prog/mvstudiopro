@@ -1,3 +1,4 @@
+import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
 // 与命书共用纯计算函数。实绩只交给 compareOutcome，不参与任何一层的计算。
 import { branchTrace, nearTerm } from "./cashContext.mjs";
 import { observe } from "../../server/services/fullReport/engine/indicators.ts";
@@ -84,6 +85,10 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
     moneyLayer("流年", yearName, annual),
     moneyLayer("流月", monthName, monthly),
   ];
+  // 这是当令运与原局之间的关系，不受后录的实际盈亏、房租或借款影响。
+  if (wealthConstraint(natal, luck))
+    layers[0].constraint =
+      "日干制运庚为财，同一庚又合住原局的乙印。财路受牵制，不能由此推定有结余。";
   if (dayName)
     layers.push(moneyLayer("流日", dayName, inspect("daily", dayName)));
   return { layers, trace, luck, annual, monthly };

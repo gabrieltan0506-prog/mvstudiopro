@@ -1,4 +1,5 @@
 import { reviewBoard } from "./reviewBoard.mjs";
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { relation } from "./chart.mjs";
 
 // W21 ¶634–639、W22 ¶1022–1027 为同一段讲义。回看原问事盘，不把到款与否转成财项。
@@ -16,18 +17,27 @@ export function loanReview(c) {
     b = c.cells[c.gate];
   const label = pairs[relation(a.n, b.n)];
   const vacant = [a.void && "值符", b.void && "值使"].filter(Boolean);
+  // 原宫同位只列一次。四害限制与两份材料的关系判断分开，保留分歧。
+  const harms = [];
+  for (const cell of new Set([a, b])) {
+    const labels = palaceLabels(cell.n, cell, c.chief);
+    if (labels.length) harms.push(cell.name + "宫" + labels.join("、"));
+  }
+  const limit = harms.length ? harms.join("；") + "，本盘不以吉论。" : "";
   const first = vacant.length
     ? vacant.join("、") + "落空，按受阻看。"
     : label.startsWith("符使")
       ? "本段没有给出这种关系的结论。"
       : ["符生使", "使克符"].includes(label)
-        ? "本段列为顺象。"
+        ? harms.length
+          ? "本段取" + label + "，本盘另有受阻条件。"
+          : "本段列为顺象。"
         : "本段列为受阻。";
   // W27 ¶1262–1268。只读能核实的条件，不把背格改写成悖格。
   const dead = a.door === "死";
   const second = [
     label === "符生使"
-      ? "符合符生使，仍要核对符使两宫是否旺。"
+      ? "本段只取符生使，仍要核对符使两宫是否旺。"
       : label === "符使比和"
         ? "本段明确排除比和。"
         : "本段只取符生使，本盘不符合。",
@@ -52,6 +62,7 @@ export function loanReview(c) {
       "门在" +
       b.name +
       "宫，代表借款方。" +
+      limit +
       (conflict ? "两份材料取舍不同，待审定。" : "") +
       "W21、W22 同文，" +
       first +

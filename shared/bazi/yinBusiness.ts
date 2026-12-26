@@ -1,6 +1,7 @@
 import type { BirthGrid } from "../fullReportView";
 import { doorPhase, starPhase } from "../qimenInk";
 import { generates, controls, STEMS, type Stem } from "./constants";
+import { palaceLabels } from "./yinMarks";
 import { relation, type YinPan } from "./yinPan";
 
 // W09 第 868、877–886 段。与经营者同阴阳、由其所生的天干。
@@ -48,12 +49,32 @@ export function capitalAndSales(pan: YinPan | BirthGrid) {
   const flow = {
     同宫: "资金与生门同宫",
     比和: "资金宫与生门宫比和",
-    我生: "戊所在宫生助生门所在宫",
-    生我: "生门所在宫生资金宫",
+    我生: "按五行，资金宫生交易宫",
+    生我: "按五行，交易宫生资金宫",
     我克: "资金宫克生门所在宫",
     克我: "生门所在宫克资金宫",
   }[link];
-  return { capital, sales, link, flow, starLink };
+  const capitalMarks = palaceLabels(capital.n, capital, pan.chief);
+  const salesMarks =
+    link === "同宫" ? capitalMarks : palaceLabels(sales.n, sales, pan.chief);
+  const constraints = [
+    capitalMarks.length &&
+      (link === "同宫" ? "共用宫" : "资金宫") + "见" + capitalMarks.join("、"),
+    link !== "同宫" && salesMarks.length && "生门宫见" + salesMarks.join("、"),
+  ].filter(Boolean);
+  const limitation = constraints.length
+    ? constraints.join("，") + "，受阻不计助力。"
+    : "";
+  return {
+    capital,
+    sales,
+    link,
+    flow,
+    starLink,
+    capitalMarks,
+    salesMarks,
+    limitation,
+  };
 }
 
 type Comparison = NonNullable<ReturnType<typeof capitalAndSales>>;
@@ -84,21 +105,25 @@ export function birthBusiness(grid: BirthGrid) {
   );
   const market = grid.cells.find(v => v.n === grid.hour);
   if (!product || !market) throw Error("生时盘缺食神或时干宫");
+  // 旧单按生时种子重建，无阻时保留原书整句。
+  const hint = marketHint(product, market);
+  if (!c.limitation)
+    return (
+      `若有经营，周转看戊在${c.capital.name}宫，交易看生门在${c.sales.name}宫。` +
+      `核对商品利润时，食神${stem}落${product.name}宫，时干${grid.pillars[3][0]}落${market.name}宫。${hint}。`
+    );
+  const position = (name: string, marks: string[]) =>
+    name + "宫" + (marks.length ? "（" + marks.join("、") + "）" : "");
+  const capital = position(c.capital.name, c.capitalMarks);
+  const trade =
+    c.link === "同宫"
+      ? "资金戊与生门同在" + capital
+      : "资金戊在" +
+        capital +
+        "，生门在" +
+        position(c.sales.name, c.salesMarks);
   return (
-    "若有经营，周转看戊在" +
-    c.capital.name +
-    "宫，交易看生门在" +
-    c.sales.name +
-    "宫。核对商品利润时，食神" +
-    stem +
-    "落" +
-    product.name +
-    "宫，时干" +
-    grid.pillars[3][0] +
-    "落" +
-    market.name +
-    "宫。" +
-    marketHint(product, market) +
-    "。"
+    `若有经营，${trade}，受阻不计助力。` +
+    `核对商品利润，食神${stem}在${product.name}，时干${grid.pillars[3][0]}在${market.name}。${hint}。`
   );
 }

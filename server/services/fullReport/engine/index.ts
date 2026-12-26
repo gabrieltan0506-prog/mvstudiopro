@@ -174,7 +174,8 @@ function build(
       pillar,
       chart,
       Array.from(observations.values()),
-      actionsOnly
+      actionsOnly,
+      input.editorial?.audience === "student"
     )
   );
   const notes = input.editorial?.years;
@@ -246,7 +247,8 @@ function build(
       chart,
       layers,
       input.editorial?.months[index],
-      actionsOnly
+      actionsOnly,
+      input.editorial?.audience === "student"
     );
     if (
       input.editorial &&

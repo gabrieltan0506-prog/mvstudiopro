@@ -122,6 +122,9 @@ const phaseRows = (d: Report) => {
     })
     .join("");
 };
+export const phaseDayNote =
+  "換段當天的日分按新段列示，逐筆核對以實際交接時刻為準。";
+
 function overview(d: Report, v?: CoverVerse) {
   const months = d.months;
   const links = [
@@ -177,7 +180,10 @@ function overview(d: Report, v?: CoverVerse) {
           lastDay(d.annualPeriods.at(-1)!.endExclusive) +
           "。首年從起算日讀起，之後每逢立春換年。"
       ) +
-      block("逐月", scopeLabel(d) + "。按交節換月，分數只列到這一天。") +
+      block(
+        "逐月",
+        scopeLabel(d) + "。按交節換月，分數只列到這一天。" + phaseDayNote
+      ) +
       block(
         "總分",
         "依個人六十日循環比較。1.0–1.4 緩行，1.5–2.4 留意，2.5–3.4 普通，3.5–4.4 順利，4.5–5.0 把握。＋是機會，－提示核對。框線對應重點日。"

@@ -6,7 +6,7 @@ import { elementTabs, elementStyle } from "./elementTabs";
 import { createHash } from "node:crypto";
 import { validBookId, type BookOrder } from "../language";
 import { bookLimits } from "./limits";
-import { compactPages, compactStyle } from "./compact";
+import { compactPages, compactStyle, phaseDayNote } from "./compact";
 import { capacityPages } from "./capacity";
 import { arrangementPages, arrangementStyle } from "./arrangements";
 import { paper } from "./paper";
@@ -270,7 +270,8 @@ function directories(d: Report, content: Page[]) {
       label("日期怎樣分", "東八區　／　公曆日期") +
       block(
         "年份",
-        "由立春起算。一月小寒仍屬上一個干支年。年內換運的月份，先看各段生效日期。"
+        "由立春起算。一月小寒仍屬上一個干支年。年內換運的月份，先看各段生效日期。" +
+          phaseDayNote
       ) +
       block(
         "月份",

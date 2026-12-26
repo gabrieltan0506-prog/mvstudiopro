@@ -124,6 +124,21 @@ const A = require("node:assert/strict");
         A.equal(await p.$("#timing"), null);
         await fit();
       }
+      for (const [time, harm] of [
+        ["2020-01-02T08:00", "己击刑"],
+        ["2020-01-15T14:00", "甲入墓"],
+        ["2020-01-19T22:00", "门迫"],
+      ]) {
+        await set("time", time);
+        const loan = await text(".lead");
+        A.ok(loan.includes(harm));
+        A.match(loan, /不以吉论.*W21、W22 同文.*W27 第九期笔记/s);
+        A.doesNotMatch(loan, /顺象/);
+        await fit();
+      }
+      await set("time", "2020-01-03T08:00");
+      A.match(await text(".lead"), /符生使.*本段列为顺象/s);
+      A.doesNotMatch(await text(".lead"), /不以吉论/);
       await set("time", "2005-08-03T15:34");
       await fit();
       for (const m of ["zhirun", "chaibu"]) {

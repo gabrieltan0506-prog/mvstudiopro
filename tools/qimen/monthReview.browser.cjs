@@ -63,11 +63,75 @@ const A = require("node:assert/strict");
       await p.select(".year-facts label:nth-of-type(3) select", "均未办成");
       A.match(await text(".year-facts p"), /没有赚到钱.*均未办成/);
       A.equal(await p.$eval(first, n => n.value), "unknown");
+      const cycle = '.year-facts select[aria-label="房租缴付周期"]';
+      const rent = '.year-facts select[aria-label="房租资金"]';
+      const start = '.year-facts select[aria-label="本轮首个缴租月"]';
+      const day = '.year-facts select[aria-label="固定缴租日"]';
+      const expiry = '.year-facts input[aria-label="租约到期日"]';
+      const ends = value =>
+        p.$eval(
+          expiry,
+          (el, date) => {
+            el.value = date;
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+          },
+          value
+        );
+      await p.select(cycle, "按季");
+      await p.select(start, "03");
+      await ends("2021-05-31");
+      await p.select(rent, "每次都要借钱");
       const savings = '.year-facts select[aria-label="年度积蓄"]';
       await p.select(savings, "没存下钱");
       A.equal(await text(report), "");
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 12.*暂无相合比例/s);
+      A.match(
+        await text(".rent-review"),
+        /2020 年实际周转持续吃紧.*按季付房租.*每次都需要借款.*没有存下钱/s
+      );
+      A.match(await text(".year-facts p"), /贷款申请 均未办成/);
+      const summaries = () =>
+        p.$$eval(".quarterly-rent summary", nodes =>
+          nodes.map(n => n.textContent)
+        );
+      A.deepEqual(await summaries(), [
+        ...["03", "06", "09", "12"].map(
+          m => "2020-" + m + " · 回看 · 借款缴租"
+        ),
+        "2021-03 · 回看",
+        "2021-06 · 续租才缴",
+      ]);
+      A.equal(
+        (await p.$$(".quarterly-rent .review-board [data-slot]")).length,
+        54
+      );
+      await p.select(day, "01");
+      A.deepEqual(await summaries(), [
+        ...["03", "06", "09", "12"].map(
+          m => "2020-" + m + "-01 · 回看 · 借款缴租"
+        ),
+        "2021-03-01 · 回看",
+        "2021-06-01 · 续租才缴",
+      ]);
+      A.equal((await p.$$(".quarterly-rent details small")).length, 6);
+      A.match(await text(".quarterly-rent details"), /缴租日 · 戊寅月/);
+      await p.select(day, "31");
+      A.match(await text(".quarterly-rent"), /没有31日/);
+      await p.select(day, "01");
+      await p.click(".quarterly-rent summary");
+      await fit();
+      await p.select(rent, "偶尔要借钱");
+      A.ok(await p.$(".quarterly-rent details[open]"));
+      A.doesNotMatch((await summaries()).join(""), /借款缴租/);
+      await ends("2019-01-01");
+      A.match(await text(".quarterly-rent"), /早于/);
+      A.deepEqual(await summaries(), []);
+      await ends("2021-05-31");
+      A.match(await text(".rent-review"), /有过房租周转缺口/);
+      await p.select(rent, "自行支付");
+      A.equal(await p.$(".rent-review"), null);
+      await p.select(rent, "每次都要借钱");
       A.match(
         await text(".year-savings"),
         /2020 年没有存下钱.*不计入任何一个月/
@@ -174,6 +238,8 @@ const A = require("node:assert/strict");
       await p.select(yearly, "2019");
       A.equal(await text(".year-facts p"), "");
       A.equal(await p.$eval(savings, n => n.value), "未记录");
+      A.equal(await p.$eval(rent, n => n.value), "未记录");
+      A.equal(await p.$(".rent-review"), null);
       A.equal(await p.$(".month-basis,.month-discrepancy"), null);
       A.equal(await p.$(".month-entry details,.month-bazi,.month-qimen"), null);
       await p.click(trigger);
@@ -184,9 +250,25 @@ const A = require("node:assert/strict");
       await p.select(first, "unknown");
       await p.click(trigger);
       A.match(await text(report), /暂无相合比例/);
+      A.equal((await summaries()).length, 6);
+      await p.select(cycle, "按月");
+      A.equal(await p.$(".quarterly-rent"), null);
+      A.equal(await p.$eval(start, n => n.value), "");
+      A.equal(await p.$eval(expiry, n => n.value), "");
+      A.equal(await p.$eval(day, n => n.value), "");
       await p.select(first, "even");
       await p.click("#cashReview summary");
       A.equal(await text("#ledgerRows"), "");
+      const visibleReviews = () =>
+        p.$$eval("#cashReview, #monthReview", els =>
+          els.map(el => el.offsetWidth > 0)
+        );
+      await p.emulateMediaType("print");
+      A.deepEqual(await visibleReviews(), [false, false]);
+      A.ok(await p.$eval("#palaceInfo", el => el.offsetWidth > 0));
+      await p.emulateMediaType("screen");
+      A.deepEqual(await visibleReviews(), [true, true]);
+      A.equal(await p.$eval(first, n => n.value), "even");
       await p.click("#zhirun");
       A.equal(await p.$("#monthReview"), null);
       await p.click("#yinpan");
@@ -195,6 +277,14 @@ const A = require("node:assert/strict");
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 60/);
       A.equal(await p.$eval(savings, n => n.value), "未记录");
+      A.equal(await p.$eval(rent, n => n.value), "未记录");
+      A.equal(await p.$(".rent-review"), null);
+      await p.select(yearly, "2018");
+      await p.select(cycle, "按季");
+      await p.select(start, "01");
+      await p.click(trigger);
+      A.equal((await p.$$(".quarterly-rent .review-board")).length, 4);
+      A.match(await text(report), /已核实 0 \/ 60/);
       await p.click("#askMode");
       A.equal(await p.$("#monthReview"), null);
       A.deepEqual(errors, []);

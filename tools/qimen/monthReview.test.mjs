@@ -7,6 +7,7 @@ import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
 import { reviewCash } from "./cashReview.mjs";
 import {
   reviewMonths,
+  constrainedMonth,
   monthResult,
   monthComparison,
   monthSummary,
@@ -200,3 +201,90 @@ A.equal(monthComparison(mixed).monthly, "正负并见 → 偏负");
 A.equal(monthComparison({ reason: "未覆盖完整运段" }), null);
 A.equal(JSON.stringify(rows), original);
 console.log("逐月月层、宫位、正负并见、跨段与原命书实绩独立通过");
+
+// 合成盘，丁日制庚财，运庚同时合原局乙印。前后半运交界均在节月中途。
+const sample = buildBaziChart({
+  year: 1975,
+  month: 2,
+  day: 20,
+  hour: 12,
+  minute: 0,
+  gender: "male",
+  trueSolarTime: false,
+  autoChinaDst: false,
+  timezoneOffsetMinutes: 480,
+});
+const cycle = getBirthQimenYears(sample, { fromYear: 2050, toYear: 2055 });
+const months = reviewMonths(
+  sample,
+  cycle.pan,
+  cycle.years,
+  monthSpanOf(2055, 12).end
+);
+const saved = structuredClone(months);
+const at = id => months.find(r => r.id === id);
+const before = at("2050-03"),
+  enter = at("2050-04"),
+  positive = at("2050-05"),
+  negative = at("2054-02"),
+  leave = at("2055-04"),
+  after = at("2055-05");
+for (const [row, boundary, flags] of [
+  [enter, "2050-05-15 12:00:00", [false, true]],
+  [leave, "2055-05-15 12:00:00", [true, false]],
+]) {
+  A.equal(row.phases[0].to, boundary);
+  A.equal(row.phases[1].from, boundary);
+  A.deepEqual(
+    row.phases.map(p => !!p.layers[0].constraint),
+    flags
+  );
+  A.deepEqual(
+    row.phases.map(p => p.level),
+    [1, 1]
+  );
+  A.equal(row.split, false);
+}
+for (const row of [enter, positive, leave]) {
+  A.equal(row.level, 1);
+  A.equal(constrainedMonth(row), true);
+  for (const outcome of ["gain", "loss", "even"])
+    A.equal(monthResult(row, outcome), "无明确方向");
+  A.equal(monthResult(row, "unknown"), "");
+}
+A.deepEqual(
+  positive.phases[0].layers.map(l => l.level),
+  [1, 1, 0]
+);
+A.match(negative.phases[0].layers[0].constraint, /庚.*乙印/);
+A.deepEqual(
+  negative.phases[0].layers.map(l => l.level),
+  [1, -1, -1]
+);
+A.equal(negative.level, -1);
+A.equal(monthResult(negative, "loss"), "方向相合");
+A.equal(monthResult(negative, "gain"), "方向不符");
+for (const row of [before, after])
+  A.equal(row.phases[0].layers[0].constraint, undefined);
+A.equal(before.level, 1);
+A.equal(monthResult(before, "gain"), "方向相合");
+A.equal(monthResult(before, "loss"), "方向不符");
+const chosen = [before, enter, positive, negative, leave];
+A.deepEqual(
+  monthSummary(
+    chosen,
+    new Map(chosen.map(r => [r.id, r === negative ? "loss" : "gain"]))
+  ),
+  {
+    available: 5,
+    known: 5,
+    match: 2,
+    miss: 0,
+    neutral: 3,
+    split: 0,
+  }
+);
+A.deepEqual(months, saved);
+console.log(
+  "财印牵制跨入、跨出和整月正项均不计方向相合，负项与未受制原值保留，五个节月实绩合计2相合3中性"
+);

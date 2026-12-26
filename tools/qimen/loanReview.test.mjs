@@ -8,6 +8,9 @@ import { generates, controls } from "../../shared/bazi/constants.ts";
 const sample = "2005-08-03T15:34";
 const ask = (t, options = {}) =>
   consult(t, "money", { moneyMode: "loan", present: true, ...options });
+const denied = new Set();
+let suppressed = 0,
+  retained = 0;
 const seen = new Set(),
   voids = new Set();
 for (let i = 0; i < 720; i++) {
@@ -53,11 +56,36 @@ for (let i = 0; i < 720; i++) {
     loan.vacant,
     [a.void && "值符", b.void && "值使"].filter(Boolean)
   );
+  // 独立按符使原宫查天盘主寄、值符甲，不能拿另一宫或地盘干代替。
+  const harms = [];
+  for (const cell of new Set([a, b])) {
+    const labels = [];
+    const { n, sky } = cell;
+    if (cell.void) labels.push("空亡");
+    if (cell.pressure) labels.push("门迫");
+    for (const g of sky + (n === c.chief ? "甲" : "")) {
+      if ({ 戊: 3, 己: 2, 庚: 8, 辛: 9, 壬: 4, 癸: 4 }[g] === n)
+        labels.push(g + "击刑");
+      if ({ 甲: 2, 乙: 2, 丙: 6, 丁: 8 }[g] === n) labels.push(g + "入墓");
+    }
+    if (labels.length) harms.push(cell.name + "宫" + labels.join("、"));
+  }
+  const accepted = ["符生使", "使克符"].includes(label);
+  A.equal(r.detail.includes("顺象"), accepted && !harms.length, time);
+  A.equal(r.detail.includes("不以吉论"), Boolean(harms.length), time);
+  for (const h of harms) A.equal(r.detail.split(h).length, 2, time);
+  if (accepted && !harms.length) retained++;
   if (a.void || b.void) {
     A.match(r.detail, /落空.*受阻/);
     A.doesNotMatch(r.detail, /顺象/);
     voids.add(loan.vacant.join(""));
   } else {
+    if (harms.length && accepted) {
+      suppressed++;
+      denied.add(label);
+      A.match(r.detail, /W21、W22 同文.*受阻/);
+      continue;
+    }
     seen.add(label);
     A.match(
       r.detail,
@@ -70,6 +98,9 @@ for (let i = 0; i < 720; i++) {
   }
 }
 A.equal(seen.size, 6);
+A.deepEqual(denied, new Set(["符生使", "使克符"]));
+A.equal(suppressed, 81);
+A.equal(retained, 45);
 A.deepEqual(voids, new Set(["值符", "值使", "值符值使"]));
 for (const present of [true, false])
   for (const target of ["self", "father", "daughter", "spouse"]) {
@@ -91,4 +122,6 @@ A.equal(
   consult(sample, "goods", { moneyMode: "loan", present: true }).data.loan,
   undefined
 );
-console.log("720盘、六类宫间关系、三种空亡、面遥与代问、三法与自选隔离通过");
+console.log(
+  "720盘、非空刑墓迫拦截81盘、原文顺象保留45盘、六类宫间关系、三种空亡、面遥与代问、三法与自选隔离通过"
+);

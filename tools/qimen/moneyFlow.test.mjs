@@ -1,5 +1,6 @@
 import {
   capitalAndSales,
+  birthBusiness,
   businessYear,
 } from "../../shared/bazi/yinBusiness.ts";
 import { chart, manualChart } from "./chart.mjs";
@@ -112,3 +113,54 @@ A.equal(capitalAndSales(chart("2027-01-03T10:00")).capital.n, 9);
 console.log(
   "资金与生门六种宫位关系、五类星门关系、年支分别对照和非阴盘隔离通过"
 );
+
+// 天盘主干、寄干、值符甲均按原宫核查。同一宫的阻碍只列一次。
+for (const [t, restriction] of [
+  ["1993-01-01T16:15", "生门宫见门迫"],
+  ["1993-01-02T14:15", "生门宫见癸击刑"],
+  ["1993-01-02T20:15", "资金宫见门迫、戊击刑"],
+  ["1993-01-03T04:15", "资金宫见空亡，生门宫见门迫"],
+  ["1993-01-04T22:15", "生门宫见丁入墓"],
+  ["2027-01-05T06:00", "共用宫见甲入墓"],
+  ["2028-02-01T00:00", ""],
+  ["2028-02-01T10:00", ""],
+]) {
+  const pan = chart(t);
+  const c = capitalAndSales(pan);
+  A.equal(c.limitation, restriction ? restriction + "，受阻不计助力。" : "");
+  const note = birthBusiness({
+    ...pan,
+    hour: pan.locate(pan.pillars[3][0]),
+    cells: Object.values(pan.cells),
+  });
+  for (const label of new Set([...c.capitalMarks, ...c.salesMarks]))
+    A.equal(
+      note.split(label).length - 1,
+      c.link !== "同宫" &&
+        c.capitalMarks.includes(label) &&
+        c.salesMarks.includes(label)
+        ? 2
+        : 1
+    );
+  A.equal(note.includes("受阻不计助力"), !!restriction);
+  if (restriction) {
+    A.match(note, /若有经营.*资金戊.*生门.*核对商品利润.*食神.*时干/);
+    if (c.link === "同宫")
+      A.match(note, /资金戊与生门同在坤二宫（甲入墓），受阻不计助力/);
+  } else {
+    A.equal(
+      note,
+      c.link === "同宫"
+        ? "若有经营，周转看戊在巽四宫，交易看生门在巽四宫。核对商品利润时，食神戊落巽四宫，时干戊落巽四宫。两者同宫，另看实际订单和复购。"
+        : "若有经营，周转看戊在乾六宫，交易看生门在艮八宫。核对商品利润时，食神戊落乾六宫，时干癸落震三宫。需要主动推广，核算获客成本。"
+    );
+  }
+  for (const present of [true, false]) {
+    const r = consult(t, "money", { present });
+    A.doesNotMatch(r.detail, /生助/);
+    A.equal(r.detail.includes("受阻不计助力"), !!restriction);
+    if (restriction) A.equal(r.detail.split(c.limitation).length, 2);
+    A.equal(!!r.data.timing, c.link === "同宫");
+    if (restriction.startsWith("生门宫")) A.match(r.title, /先查订单/);
+  }
+}

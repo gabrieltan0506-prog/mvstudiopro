@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindMonthReview } from "./monthReviewView.mjs";
 import { branchPalace } from "./chart.mjs";
@@ -33,7 +34,15 @@ const chars = {
 };
 const simplified = s => Array.from(s, x => chars[x] ?? x).join("");
 const levelText = x =>
-  x.opposed ? "正负并见" : x.level > 0 ? "偏正" : x.level < 0 ? "偏负" : "中性";
+  x.constraint
+    ? "财路受牵制"
+    : x.opposed
+      ? "正负并见"
+      : x.level > 0
+        ? "偏正"
+        : x.level < 0
+          ? "偏负"
+          : "中性";
 const dateWithWeek = d =>
   d + " 周" + "日一二三四五六"[new Date(d + "T00:00:00Z").getUTCDay()];
 const moneyText = l =>
@@ -272,6 +281,8 @@ export function bindCashReview(root, b, pan, years, show) {
         row.className = "when-period cash-layer";
         put(row, "b", l.label + "　" + l.value + " · " + levelText(l));
         put(row, "span", moneyText(l));
+        if (l.constraint)
+          put(result, "p", l.constraint).className = "cash-constraint";
       }
       if (actual !== "unknown")
         put(result, "p", compareOutcome(daily, actual)).className = "act";
@@ -339,6 +350,8 @@ export function bindCashReview(root, b, pan, years, show) {
         }).setAttribute("aria-controls", "palaceInfo");
         put(row, "span", c.god + " · 天" + c.star + " · " + c.door + "门");
         if (paired.length) put(row, "span", paired.join("，"));
+        const marks = palaceLabels(g.n, c, pan.chief);
+        if (marks.length) put(row, "span", marks.join("、") + "，不以吉论");
       }
       put(
         result,

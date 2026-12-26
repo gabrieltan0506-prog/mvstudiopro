@@ -1,3 +1,4 @@
+import { wealthConstraint } from "./wealthConstraint";
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
 import { rolePlan } from "./lines";
 import { contrastFor, monthContrast, type MonthLayer } from "./monthContrast";
@@ -90,12 +91,23 @@ function planFor(chart: Natal, pillar: string) {
 }
 const displayGod = (g: Role) =>
   g.replace("财", "財").replace("伤", "傷").replace("杀", "殺");
+// 只提示当令运干所辖的时段。跨交运的年份或节月不能整段沿用。
+function wealthNote(chart: Natal, observations: Observation[]) {
+  const luck = observations.filter(o => o.external.position === "luck");
+  const constrained = luck.filter(o => wealthConstraint(chart, o));
+  if (!constrained.length) return "";
+  const when =
+    constrained.length === luck.length ? "運庚合乙印" : "僅庚當令時，庚合乙印";
+  return when + "，財路受牽制。進帳不等於結餘。";
+}
+
 export function yearReading(
   year: number,
   pillar: string,
   chart: Natal,
   observations: Observation[],
-  actionsOnly = false
+  actionsOnly = false,
+  student = false
 ) {
   const basis = lines(observations);
   const [money, work, home, capacity] = (
@@ -176,6 +188,8 @@ export function yearReading(
   const plan = planFor(chart, pillar);
   const a = rolePlan(plan.above),
     b = rolePlan(plan.below);
+  const note = actionsOnly || student ? "" : wealthNote(chart, observations);
+  if (note && money.level > 0) money.label = "核對結餘";
   if (!work.level) work.label = plan.work;
   if (!money.level) money.label = plan.money;
   if (!home.level) home.label = plan.home;
@@ -249,7 +263,7 @@ export function yearReading(
     capacity,
     roots,
     seal,
-    wealth,
+    wealth: note ? wealth + "。" + note : wealth,
     officer,
     basis,
     summary,
@@ -271,16 +285,21 @@ export function monthReading(
   chart: Natal,
   layers: MonthLayer[],
   reviewed?: MonthlyText,
-  actionsOnly = false
+  actionsOnly = false,
+  student = false
 ) {
   const major = layers.flatMap(l => [l.luck, l.annual]);
   const minor = layers[0].monthly;
+  const note =
+    reviewed || actionsOnly || student ? "" : wealthNote(chart, major);
   const plan = planFor(chart, m.pillar);
   const choices = (["capacity", "work", "money", "home"] as const)
     .map(key => {
       const level = marker(key, major, minor);
       const contrast = monthContrast(layers, key);
       if (contrast) level.label = contrast.label;
+      else if (note && key === "money" && level.level > 0)
+        level.label = "核對結餘";
 
       const aligned = major.some(
         o => o.vector[key] !== 0 && o.vector[key] === minor.vector[key]
@@ -321,10 +340,15 @@ export function monthReading(
     work: channel("work"),
     ...monthlyGuidance(m, chart, major, minor, primary, steps, actionsOnly),
   };
+  // 月内正负并见、运月相反和交运分段已有专门提示，保持原句。
+  const tendency =
+    primary.contrast || choices.some(c => c.key === "money" && c.contrast)
+      ? item.tendency
+      : item.tendency + note;
   const themes: string[] = [];
   const event = contrastFor(item);
   if (event) themes.push(event.theme);
-  const story = item.tendency + item.action + item.tag;
+  const story = tendency + item.action + item.tag;
   for (const [name, test] of [
     ["事業", /工作|交付|授權|顧問|FDE|IP|App|責任|任務|委託|工時/],
     ["合約", /合約|合同|書面|簽|署名|授權|責任|憑據|落紙|委託/],
@@ -348,7 +372,7 @@ export function monthReading(
   return {
     tag: item.tag,
     action: item.action,
-    tendency: item.tendency,
+    tendency,
     remedy: item.remedy,
     money: { level: item.money.level, label: item.money.label },
     work: { level: item.work.level, label: item.work.label },

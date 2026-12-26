@@ -45,7 +45,11 @@ select,input,button{max-width:100%;min-height:40px}
 #monthReview .month-entry details>b{display:block;border-top:1px solid #dce1d6;padding-top:9px;margin-top:10px}
 #monthReview .year-facts{margin:12px 0;background:#f7f7f1}
 #monthReview .year-facts label{display:grid;grid-template-columns:1fr minmax(0,64%);align-items:center;gap:6px;margin:9px 0}
-#monthReview .year-facts select{width:100%;font-size:15px}
+#monthReview .year-facts label[hidden]{display:none}
+#monthReview .quarterly-rent{border-top:1px solid #ced5cd;margin:14px 0;padding:12px 0 0}
+#monthReview .quarterly-rent details{padding:9px 12px;margin:7px 0;background:#fff}
+#monthReview .quarterly-rent .rent-conditional summary{color:#825b29}
+#monthReview .year-facts input,#monthReview .year-facts select{min-width:0;box-sizing:border-box;width:100%;font-size:15px}
 @media(max-width:460px){#monthReview .year-facts label{grid-template-columns:1fr}}
 #monthReview .month-entry>details{padding:7px 0;background:none;border:0}
 #monthReview .month-entry time,#monthReview .month-basis time{display:inline-block;font-family:"Times New Roman",serif;font-variant-numeric:tabular-nums}
@@ -187,6 +191,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 @page scroll{size:A4 landscape;margin:0}
 @page portraitScroll{size:A4 portrait;margin:0}
 @media print{
+ #monthReview,#cashReview{display:none!important}
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}
