@@ -55,28 +55,20 @@ const readingNotes = new Map([
     ],
   ],
 ]);
+// 仅归一查表用字，保留原条目、别名及出处。背格与悖格不互换。
+const forms = new Map(
+  "並并 來来 傷伤 儀仪 兇凶 動动 勢势 嬌娇 宮宫 師师 幹干 張张 復复 戰战 戶户 擊击 時时 書书 會会 歡欢 歲岁 熒荧 獄狱 矯矫 祿禄 網网 纏缠 羅罗 義义 華华 蓋盖 蕩荡 見见 記记 詐诈 貴贵 賊贼 轉转 遊游 鄉乡 門门 陰阴 陳陈 陽阳 隨随 雲云 霧雾 靈灵 順顺 顯显 風风 飛飞 騰腾 鳥鸟 龍龙 頭头 鳳凤 臨临"
+    .split(" ")
+    .map(([from, to]) => [from, to])
+);
 const normalize = s =>
-  s
-    .replaceAll("幹", "干")
-    .replaceAll("儀", "仪")
-    .replaceAll("擊", "击")
-    .replaceAll("賊", "贼")
-    .replaceAll("歲", "岁")
-    .replaceAll("宮", "宫")
-    .replace(/[加+＋\s]/g, "")
-    .replaceAll("龍", "龙")
-    .replaceAll("頭", "头")
-    .replaceAll("門", "门")
-    .replaceAll("傷", "伤")
-    .replaceAll("飛", "飞")
-    .replaceAll("鳥", "鸟")
-    .replaceAll("時", "时")
-    .replaceAll("轉", "转")
-    .replaceAll("隨", "随")
-    .replaceAll("鳳", "凤")
-    .replaceAll("臨", "临");
+  s.replace(/[加+＋\s]/g, "").replace(/[一-鿿]/g, ch => forms.get(ch) ?? ch);
 export function findNames(query, scope = "all") {
   const q = normalize(query);
+  // 单查合称中的一项时，仍显示原书条目，落宫只按所查子项。
+  const part = /^(合格|贼格|破格|[星门全][伏反]吟?)$/.test(q)
+    ? q.replace(/吟$/, "")
+    : "";
   const pairs =
     scope === "extra"
       ? []
@@ -84,9 +76,13 @@ export function findNames(query, scope = "all") {
   const extra =
     scope === "pairs"
       ? []
-      : additional.map(item => ({ pair: "", items: [item] }));
+      : additional.map(item => ({
+          pair: "",
+          items: [item],
+          ...(part && item[0].includes(part) && { part }),
+        }));
   return [...pairs, ...extra].filter(({ pair, items }) =>
-    normalize([pair, ...items.flat()].join("｜")).includes(q)
+    normalize([pair, ...items.flat()].join("｜")).includes(pair ? q : part || q)
   );
 }
 export function palacePairs(c, n) {
@@ -234,8 +230,9 @@ export function locatePattern(c, row) {
   if (c?.method !== "yinpan" || c.manual || !row) return null;
   const marks = [],
     notes = new Set();
-  const title = row.pair ? row.pair[0] + "加" + row.pair[1] : row.items[0][0];
-  const name = title === "伏干格" ? "日格（原记日干）" : title;
+  const group = row.pair ? row.pair[0] + "加" + row.pair[1] : row.items[0][0];
+  const title = row.part || group;
+  const name = group === "伏干格" ? "日格（原记日干）" : group;
   if (!row.pair && name === "背格（原字）")
     return { title, marks, notes: ["仅供查名，未按此名称自动落宫。"] };
   for (const n of ring) {
@@ -270,7 +267,8 @@ export function locatePattern(c, row) {
       continue;
     }
     for (const v of review) {
-      if (v.name !== name) continue;
+      if (v.name !== name || (row.part && !v.parts?.includes(row.part)))
+        continue;
       if (v.scope === "本宫") {
         marks.push([n, title === "伏干格" ? "日格" : "本宫", 5]);
         notes.add(compass[n] + " · " + v.why);

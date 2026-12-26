@@ -185,3 +185,42 @@ for (const [time, n, expected] of [
   }
   A.doesNotMatch(locate(c, "丙戊", "pairs").notes.join(""), /投资例/);
 }
+
+// 同名异体只变查询字形，不另加格名、条件或异文。
+for (const [word, original] of [
+  ["天顯時格", "天显时格"],
+  ["吉道清靈", "吉道清灵"],
+  ["歡儀", "欢仪"],
+  ["休詐", "休诈"],
+  ["雲遁", "云遁"],
+  ["日奇入霧", "日奇入雾"],
+  ["伏幹格", "伏干格"],
+  ["暗幹伏吟", "暗干伏吟"],
+]) {
+  const rows = findNames(original);
+  A.ok(rows.length);
+  A.deepEqual(findNames(word), rows);
+}
+
+// 按附格子名反查时，只圈出所查一项。查合称仍展示原有分类。
+for (const [time, present, absent] of [
+  ["2027-04-01T11:31", "贼格", "破格"],
+  ["2027-04-01T17:31", "合格", "贼格"],
+  ["2027-04-01T21:31", "破格", "合格"],
+]) {
+  const c = chart(time);
+  A.deepEqual(locate(c, present).marks, locate(c, "奇格").marks);
+  A.equal(locate(c, present).marks.length, 1);
+  A.deepEqual(locate(c, absent).marks, []);
+  A.deepEqual(locate(c, absent).notes, []);
+}
+for (const [time, yes, no] of [
+  ["2027-04-01T01:31", ["门伏", "門伏吟"], ["星伏", "全伏吟"]],
+  ["2027-04-02T09:31", ["星反吟", "门伏"], ["门反", "星伏", "全伏", "全反"]],
+  ["2027-04-01T15:31", ["全伏", "全伏吟", "星伏", "门伏"], ["全反"]],
+  ["2027-04-17T17:31", ["全反", "全反吟", "门反"], ["全伏"]],
+]) {
+  const c = chart(time);
+  for (const key of yes) A.equal(locate(c, key).notes.length, 1, key);
+  for (const key of no) A.deepEqual(locate(c, key).notes, [], key);
+}

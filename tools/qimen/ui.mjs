@@ -910,9 +910,16 @@ $("#electRun").onclick = () => {
         const range = month
           ? model.time.slice(0, 7)
           : model.rows[0].date + "至" + model.rows.at(-1).date;
+        // 合册标题只写已核事项，避免把下拉大类中的签约、启动或收款带入文件名。
+        const subject =
+          topic === "launch"
+            ? "开店营业"
+            : topic === "business"
+              ? "经营与出资核对"
+              : electionTopics[topic];
         printScrollBook(
           entries,
-          range + "-" + electionTopics[topic] + "-吉时吉方",
+          range + "-" + subject + "-吉时吉方",
           style.value
         );
       } catch {

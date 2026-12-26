@@ -214,6 +214,31 @@ const { pathToFileURL } = require("node:url");
     }
     await query("丙戊");
     A.doesNotMatch(await text(view), /投资例/);
+    for (const [time, term, warning] of [
+      ["2027-04-01T03:31", "吉道清靈", /巽四宫.*不以吉论.*门迫/],
+      ["2027-04-01T07:31", "歡儀", /乾六宫.*不以吉论.*丙入墓/],
+      ["2027-04-01T09:31", "休詐", /离九宫.*不以吉论.*门迫/],
+      ["2027-04-15T11:31", "雲遁", /震三宫.*不以吉论.*门迫/],
+    ]) {
+      await set("#time", time);
+      await query(term);
+      A.match(await text("#patternLocate .warn"), warning);
+      await fit();
+    }
+    await p.select("#patternBook select", "extra");
+    await set("#time", "2027-04-01T11:31");
+    await query("破格");
+    await noBoard();
+    A.match(await text(view), /破格 · 原盘未见/);
+    await query("賊格");
+    A.match(await text(view), /主干庚加丙，本宫为贼格/);
+    await set("#time", "2027-04-01T01:31");
+    await query("全伏吟");
+    await noBoard();
+    A.match(await text(view), /全伏 · 原盘未见/);
+    await query("門伏吟");
+    A.match(await text(view), /全盘 · 门伏吟/);
+    await p.select("#patternBook select", "all");
     await p.click("#patternBook summary");
     await set("#time", "2026-03-15T17:30");
     await p.click("#patternBook summary");

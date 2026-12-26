@@ -27,8 +27,14 @@ export function patternReview(c, n) {
   const day = c.pillars[2][0],
     hour = c.pillars[3];
   const out = [];
-  const hit = (scope, name, why, extra = "") =>
-    out.push({ scope, name, why, ref: refs.get(name) + extra });
+  const hit = (scope, name, why, extra = "", parts) =>
+    out.push({
+      scope,
+      name,
+      why,
+      ref: refs.get(name) + extra,
+      ...(parts && { parts }),
+    });
   const here = (name, why, extra) => hit("本宫", name, why, extra);
   const board = (name, why, extra) => hit("全盘", name, why, extra);
   const variant = (name, why, extra) => hit("异文待核", name, why, extra);
@@ -61,7 +67,13 @@ export function patternReview(c, n) {
   if (top === "庚") {
     const label = { 乙: "合格", 丙: "贼格", 丁: "破格" }[bottom];
     if (label)
-      here("奇格（合格、贼格、破格）", main + "，本宫为" + label + "。");
+      hit(
+        "本宫",
+        "奇格（合格、贼格、破格）",
+        main + "，本宫为" + label + "。",
+        "",
+        [label]
+      );
     c.pillars.forEach((p, i) => {
       if (p[0] === bottom)
         here(
@@ -151,10 +163,16 @@ export function patternReview(c, n) {
   for (const type of ["伏", "反"]) {
     const matched = c.patterns.filter(s => s.endsWith(type + "吟"));
     if (matched.length)
-      board(
+      hit(
+        "全盘",
         type + "吟（星" + type + "、门" + type + "、全" + type + "）",
         matched.join("、") +
-          (matched.length === 2 ? "，全" + type + "吟。" : "。")
+          (matched.length === 2 ? "，全" + type + "吟。" : "。"),
+        "",
+        [
+          ...matched.map(v => v.slice(0, -1)),
+          ...(matched.length === 2 ? ["全" + type] : []),
+        ]
       );
   }
   if (c.chief === c.gate)

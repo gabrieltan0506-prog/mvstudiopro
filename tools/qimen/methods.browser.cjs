@@ -489,6 +489,49 @@ const { launch } = require("puppeteer"),
         await p.$$eval(buttons, nodes => nodes.map(() => "fan"))
       );
       A.equal(await p.$("#print-scroll"), null);
+      await set("#electMonth", "2034-03");
+      for (const [topic, label] of [
+        ["launch", "开店营业"],
+        ["business", "经营与出资核对"],
+      ]) {
+        await p.select("#electTopic", topic);
+        await run();
+        const title = await p.title();
+        // 打印预览取消后也须恢复原标题、撤掉印版，下一张不能沿用上一册。
+        const [single, book] = await p.evaluate(() => {
+          const previous = window.print;
+          let result;
+          window.print = () => {
+            result = {
+              name: document.title,
+              pages: document.querySelectorAll("#print-scroll svg").length,
+            };
+          };
+          try {
+            return ["[data-print-scroll]", "#electPrint"].map(selector => {
+              result = null;
+              document.querySelector(selector).click();
+              return {
+                ...result,
+                restored: document.title,
+                cleared: !document.querySelector("#print-scroll"),
+              };
+            });
+          } finally {
+            window.print = previous;
+          }
+        });
+        for (const entry of [single, book]) {
+          A.equal(entry.restored, title);
+          A.ok(entry.cleared);
+          A.doesNotMatch(entry.name, /签约|项目启动|收款/);
+        }
+        A.equal(single.pages, 1);
+        A.match(single.name, /2034-03-\d{2}-/);
+        A.equal(book.pages, 3);
+        A.ok(book.name.startsWith("2034-03-" + label + "-吉时吉方"));
+      }
+      await p.select("#electTopic", "work");
       await set("#electMonth", "");
       await cleared();
       await p.click("#electRun");
