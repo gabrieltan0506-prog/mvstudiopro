@@ -98,7 +98,7 @@ ${faceCss}
 .bg-cell.bg-focus{background:var(--wash,#f4e9d0)}
 .bg-center{background:#f4efdf;color:#1c3547;text-align:center}
 .bg-key{font-size:9.8pt;line-height:1.55}
-.birth-sheet table{border-collapse:collapse;margin:2.6mm 0 1.8mm;width:100%;font-size:9.6pt;text-align:center}
+.birth-sheet table{font-family:"Times New Roman","Songti SC","Songti TC","Source Han Serif SC","Noto Serif CJK SC",serif;border-collapse:collapse;margin:2.6mm 0 1.8mm;width:100%;font-size:9.6pt;text-align:center}
 .birth-sheet th{color:white;background:var(--deep,#374d45);font-weight:500}
 .birth-sheet td,.birth-sheet th{padding:1.1mm .5mm}
 .birth-sheet tr:nth-child(even){background:var(--wash,#f4e9d0)}

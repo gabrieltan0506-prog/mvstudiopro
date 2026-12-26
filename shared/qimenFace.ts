@@ -98,7 +98,7 @@ ${order
   })
   .join("\n")}
 [data-face][data-face]>[data-slot]{
- min-width:0;border-radius:0;display:grid;grid-template-rows:39% 30% 31%;grid-template-columns:100%;
+ min-width:0;border-radius:0;display:grid;grid-template-rows:34% 32% 34%;grid-template-columns:100%;
  align-items:center;justify-content:center;align-content:center;box-sizing:border-box;
  padding:0;gap:0;text-align:center;position:relative;
  border:0;box-shadow:inset 0 0 0 .5px #dedede;background:white;line-height:1.2;letter-spacing:0;
@@ -109,10 +109,9 @@ ${order
 [data-face] .qf-god{display:block;position:relative;font-size:1em;white-space:nowrap;font-weight:400}
 [data-face] .qf-void,[data-face] .qf-bird{position:absolute;right:12%;top:0;color:#787878}
 [data-face] .qf-bird{left:9%;right:auto;top:12%;font-size:.76em}
-[data-face] .qf-line{min-height:1.89em}
-[data-face] .qf-harm{font-size:.65em;line-height:1.05;color:#c32920;font-weight:500;display:block}
-[data-face] .qf-line>span:first-child:empty+span .qf-harm{position:absolute;left:0;width:31%;top:0;line-height:1.75;font-size:.68em;font-weight:600}
-[data-face] .qf-god .qf-harm{font-size:.55em;position:absolute;top:100%;left:0;width:100%}
+[data-face] .qf-line{min-height:2.02em}
+[data-face] .qf-harm{display:block;font-size:.76em;font-weight:600;line-height:1.08;color:#c32920;text-align:center;letter-spacing:0}
+[data-face] .qf-god .qf-harm{font-size:.65em}
 [data-face] .qf-note{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 [data-face]>[data-outer]{font-family:inherit}
 [data-face] .qf-line>span,[data-face] .qf-god{letter-spacing:0;text-indent:0}

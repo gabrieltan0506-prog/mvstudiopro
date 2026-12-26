@@ -767,6 +767,10 @@
   background: var(--fr-paper);
 }
 .rr-birth-pan {
+  --rr-display:
+    "Times New Roman", "Songti SC", "STSong", "Noto Serif SC", serif;
+  font-family:
+    "Times New Roman", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   padding: clamp(10px, 2.4cqi, 28px);
   border-bottom: 1px solid var(--rr-line);
 }

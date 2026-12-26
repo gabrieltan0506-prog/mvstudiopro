@@ -346,26 +346,48 @@ const { launch } = require("puppeteer"),
     A.equal(await t(ne + ' [data-plane="ground"] .qf-harm'), "迫");
     A.equal(await t("main .grid .qf-god .qf-harm"), "墓");
     A.equal(await t("main .grid .qf-void"), "○");
-    for (const width of [320, 861]) {
-      await p.setViewport({ width, height: 920 });
-      A.deepEqual(
-        await p.$$eval("main .grid .qf-harm", nodes =>
-          nodes
-            .filter(n => {
-              const box = n.closest("[data-slot]").getBoundingClientRect(),
-                r = n.getBoundingClientRect();
-              return (
-                !r.width ||
-                !r.height ||
-                r.bottom > box.bottom + 0.5 ||
-                r.left < box.left - 0.5 ||
-                r.right > box.right + 0.5
-              );
-            })
-            .map(n => n.textContent)
-        ),
-        []
-      );
+    // 杜门在西南遇到地盘寄干时，迫贴杜门，刑贴己干，互不覆盖。
+    for (const [dt, slot] of [
+      ["2026-12-26T14:14", 8],
+      ["2026-12-28T12:55", 2],
+      ["2027-01-05T20:55", 2],
+      ["2027-01-05T22:10", 2],
+    ]) {
+      await set("#time", dt);
+      const target = 'main .grid [data-slot="' + slot + '"]';
+      A.equal(await t(target + ' [data-symbol="杜"]+.qf-harm'), "迫");
+      if (slot === 2) {
+        A.equal(await t(target + ' [data-stem="己"]+.qf-harm'), "刑");
+        A.equal(
+          await t('main .grid [data-slot="7"] [data-symbol="景"]+.qf-harm'),
+          "迫"
+        );
+      }
+      for (const width of [320, 390, 861]) {
+        await p.setViewport({ width, height: 920 });
+        A.deepEqual(
+          await p.$$eval("main .grid .qf-harm", nodes =>
+            nodes
+              .filter(n => {
+                const box = n.closest("[data-slot]").getBoundingClientRect(),
+                  r = n.getBoundingClientRect();
+                return (
+                  !r.width ||
+                  (n.previousElementSibling?.hasAttribute("data-symbol") &&
+                    r.top <
+                      n.previousElementSibling.getBoundingClientRect().bottom -
+                        2) ||
+                  !r.height ||
+                  r.bottom > box.bottom + 0.5 ||
+                  r.left < box.left - 0.5 ||
+                  r.right > box.right + 0.5
+                );
+              })
+              .map(n => n.textContent)
+          ),
+          []
+        );
+      }
     }
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 920 });
