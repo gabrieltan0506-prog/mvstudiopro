@@ -320,7 +320,13 @@ export function consult(
       base.name +
       "宫。" +
       (facts ? facts + "。" : "") +
-      (reason ? "按" + turn + "，到" + cell.name + "宫参看，原宫仍保留。" : "");
+      (reason
+        ? "按" +
+          turn +
+          (reason === "空亡" ? "转到" : "，到") +
+          cell.name +
+          "宫参看，原宫仍保留。"
+        : "");
     const image =
       key === "health"
         ? "这里的星门仅供传统文化研习，不能用来判断病情。"
@@ -363,24 +369,39 @@ export function consult(
       })
       .join("，");
   }
-  const describe = x =>
-    rel(x) === "同宫"
-      ? "双方同落" + me.cell.name + "宫，需另核角色分工。"
-      : pairName(me, x) +
-        "，" +
-        byRel(rel(x), [
-          limits(x)
-            ? "两宫相生，但" + limits(x) + "，不计助力"
-            : outlook
-              ? "两宫相生，实际支持仍需确认"
-              : "对方支持当事人",
-          "当事人需要投入",
-          "当事人主动推动",
-          "对方带来压力",
-          "两宫五行相同",
-          "两者落在一起",
-        ]) +
-        "。";
+  // 求职、升迁的生克按转后宫参看，先交代原宫和转向，不能拿转入宫查应期。
+  function describe(x, role) {
+    const move = (label, point) =>
+      point.n === point.dest
+        ? ""
+        : label +
+          "由" +
+          point.base.name +
+          "宫转到" +
+          point.cell.name +
+          "宫参看。";
+    const path = (role === "岗位" ? move("当事人", me) : "") + move(role, x);
+    const blocked = limits(x);
+    const relationText =
+      rel(x) === "同宫"
+        ? "双方同落" + me.cell.name + "宫，需另核角色分工。"
+        : pairName(me, x) +
+          "，" +
+          byRel(rel(x), [
+            blocked
+              ? "两宫相生"
+              : outlook
+                ? "两宫相生，实际支持仍需确认"
+                : "对方支持当事人",
+            "当事人需要投入",
+            "当事人主动推动",
+            "对方带来压力",
+            "两宫五行相同",
+            "两者落在一起",
+          ]) +
+          "。";
+    return path + relationText + (blocked ? blocked + "，不计助力。" : "");
+  }
   const by = (field, value) =>
     Object.values(c.cells).find(v => v[field] === value);
   const data = { target, subject, industry, trade, studyMode };
@@ -512,7 +533,7 @@ export function consult(
         "比较实际分工，再选岗位",
         "人与岗位同宫，先拆开职责和资源看",
       ]);
-      detail = "岗位与平台看时干" + hour + "。" + describe(platform);
+      detail = "岗位与平台看时干" + hour + "。" + describe(platform, "岗位");
       action = byRel(rel(platform), [
         "请对方明确由谁提供支持、能调动哪些资源。",
         "把试用目标、考核时间和薪酬变化写进确认邮件。",
@@ -577,9 +598,9 @@ export function consult(
           peer = point("同级或直属主管（月干）", month);
         detail +=
           "上级方面，" +
-          describe(lead) +
+          describe(lead, "上级") +
           "同级或直属主管方面，" +
-          describe(peer);
+          describe(peer, "同级或直属主管");
         targets.push(["boss", lead], ["peer", peer]);
         const common = links(me, lead);
         if (common.length)
@@ -625,7 +646,7 @@ export function consult(
                 "宫为“" +
                 relation(me.n, platform.n) +
                 "”") +
-            "。转宫另作参看。";
+            "。转宫另作参看，应期仍查各自原宫。";
         if (positions.some(p => p !== platform && p.n === platform.n))
           detail += "岗位与其他角色同宫，不重复计算支持。";
       }

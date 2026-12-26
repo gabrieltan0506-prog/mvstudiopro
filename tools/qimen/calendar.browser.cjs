@@ -405,6 +405,41 @@ const { pathToFileURL } = require("node:url");
       await p.click("#meetingResult button");
       A.match(await text("#meetingResult .review-key"), /实方、日支酉 · 正西/);
       const beforeCase = await text("#meetingResult");
+      const currentChart = await text(".grid");
+      A.equal(await p.$eval("#seatCases", el => el.open), false);
+      await p.click("#seatCases summary");
+      const boards = await p.$$eval("#seatCases figure", figs =>
+        figs.map(fig => [
+          fig.querySelectorAll("[data-slot]").length,
+          ...Array.from(
+            fig.querySelectorAll("[data-slot][data-tone]"),
+            el =>
+              el.dataset.slot +
+              ":" +
+              el.querySelector(".qf-note").textContent.split(" · ")[0]
+          ).sort(),
+        ])
+      );
+      A.deepEqual(boards, [
+        [9, "2:本人乙", "3:姐姐丙", "4:月干丁", "8:另看"],
+        [9, "6:姐姐甲", "8:来问者乙", "9:另看"],
+        [9, "3:先看", "6:来问者癸", "8:再看", "9:朋友壬"],
+      ]);
+      A.match(
+        await text("#seatCases"),
+        /星门全伏吟.*14:00 仅为未时试排.*16:00 仅为申时试排/s
+      );
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#seatCases", e => getComputedStyle(e).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      await p.click("#seatCases summary");
+      A.equal(await text("#meetingResult"), beforeCase);
+      A.equal(await text(".grid"), currentChart);
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "7");
       await p.click("#meetingCase summary");
       const selected = () =>
         p.$$eval("#meetingCase [data-playing]", els =>
@@ -486,7 +521,7 @@ const { pathToFileURL } = require("node:url");
       await p.select("#meetingDirection", "");
       A.equal(await text("#meetingResult"), "");
       await p.click("#sport");
-      A.equal(await p.$("#meetingCase"), null);
+      A.equal(await p.$("#meetingCase,#seatCases"), null);
       await set("#time", "2031-09-13T18:02");
       A.equal(await text("#target option:checked"), "本人（参赛一方）");
       A.match(
