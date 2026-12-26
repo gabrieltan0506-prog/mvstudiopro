@@ -78,7 +78,14 @@ const { pathToFileURL } = require("node:url");
       A.equal((await p.$$(item)).length, 1);
       A.match(await txt('.shift-place [data-source="马5"]'), /谁常用.*M-V21/s);
       A.equal(await p.$('.shift-place [data-source="马4"]'), null);
+      const active = '#shiftResult .shift-list button[aria-pressed="true"]';
       await p.type(item, "test<em>");
+      await p.click(active);
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(".shift-place", e => e.offsetWidth), 0);
+      A.ok(await p.$eval(cell, e => e.offsetWidth));
+      await p.emulateMediaType("screen");
+      A.equal(await p.$eval(item, e => e.value), "test<em>");
       A.match(
         await txt(".shift-place"),
         /正东的「test<em>」留在原处。.*放在西北/
@@ -122,6 +129,7 @@ const { pathToFileURL } = require("node:url");
       await task.type("  ");
       A.doesNotMatch(await txt(".shift-place"), /另取同类/);
       await task.type("乙物");
+      await p.click(active);
       A.equal((await txt(".shift-place")).split("另取同类").length, 3);
       await person.press("End");
       await person.press("Backspace");

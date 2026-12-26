@@ -194,7 +194,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 @page scroll{size:A4 landscape;margin:0}
 @page portraitScroll{size:A4 portrait;margin:0}
 @media print{
- #monthReview,#cashReview{display:none!important}
+ #monthReview,#cashReview,#shift .shift-place{display:none!important}
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}
@@ -264,6 +264,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <label hidden>学业重点<select id="studyMode"></select></label><label hidden>科目<select id="sub"></select></label>
 <label hidden>室内无遮挡的座位（以预测师面向为前）<select id="seat"></select></label>
 </div>
+<small id="presenceNote" hidden>两人同来，若一人离开后才问起他，即使他随后回来，这一问仍按他不在场处理（W02 ¶121）。</small>
 <details id="manual">
 <summary>自选局　·　原盘对照<small class="inscription">自选局象征事在人为</small></summary>
 <p id="manualBasis"></p>

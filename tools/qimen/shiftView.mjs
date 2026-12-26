@@ -230,6 +230,7 @@ export function bindShift($, escape) {
       detail = document.createElement("div");
     list.className = "shift-list";
     const show = (board, i) => {
+      if (list.children[i].getAttribute("aria-pressed") === "true") return;
       const el = original.cells[original[review.focus]];
       const dest = board.cells[board[review.focus]];
       for (const [j, b] of [...list.children].entries())

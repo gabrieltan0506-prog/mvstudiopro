@@ -471,6 +471,10 @@ function ask() {
       ? "来问者性别"
       : "预测师性别";
   $("#partner").hidden = key !== "love" || target === "spouse";
+  $("#presenceNote").hidden =
+    method !== "yinpan" || !present || solo || (!delegate && key !== "love");
+  $("#partner legend").textContent =
+    (delegate ? subjectName[target] + "的" : "") + "伴侣是否在场？";
   if (display.anchor && !sex)
     throw Error(
       "代问亲属时，请选择" + $("#anchorLabel span").textContent + "。"
@@ -1043,7 +1047,11 @@ for (const el of document.querySelectorAll("input,select"))
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
     }
-    if (el.id === "target") $("#targetHere").value = "";
+    if (el.id === "target") {
+      $("#targetHere").value = "";
+      // 换人后，伴侣也换了，不能继承前一个人的在场选项。
+      $("input[name=partner][value=away]").checked = true;
+    }
     if (["target", "relation"].includes(el.id)) $("#auxVal").value = "";
     if (
       ["target", "relation", "targetHere"].includes(el.id) ||

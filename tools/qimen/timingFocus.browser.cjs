@@ -118,6 +118,45 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#palaceInfo h3"), /兑七/);
       await p.select("#timingUnit", "hour");
       await jump(await p.$("#timingResult button"), "7", "Space");
+      // 本人的伴侣在场，不能替新对象的伴侣回答。近空、远空均回原宫。
+      await p.click("#love");
+      await setTime("2025-08-01T13:41");
+      const near = "input[name=partner][value=here]";
+      await p.click(near);
+      await p.select("#target", "son");
+      await p.select("#anchor", "male");
+      await p.select("#targetHere", "away");
+      A.equal(await p.$eval(near, e => e.checked), false);
+      A.match(await text("#partner legend"), /儿子的伴侣/);
+      A.match(await text("#presenceNote"), /同来.*离开.*回来.*不在场/);
+      A.equal(await p.$eval("#presenceNote", e => e.hidden), false);
+      for (const turn of ["远空转到艮八", "近空转到离九"]) {
+        if (turn.startsWith("近")) await p.click(near);
+        A.match(
+          await text("article"),
+          new RegExp("伴侣（当事人原干的合干）取辛，落震三宫.*?" + turn)
+        );
+        await p.select("#timingRole", "1");
+        await jump(await p.$("#timingResult button.when-period"), "3", "Enter");
+      }
+      await p.select("#target", "spouse");
+      A.equal(await p.$("#timingResult"), null);
+      await p.select("#target", "self");
+      A.equal(await p.$eval(near, e => e.checked), false);
+      A.equal(await text("#partner legend"), "伴侣是否在场？");
+      await p.click("#space");
+      A.equal(await p.$eval("#presenceNote", e => e.hidden), true);
+      await p.select("#seat", "右后");
+      A.ok(await p.$('#timingResult button[data-return="6"]'));
+      await p.click("input[name=presence][value=away]");
+      await p.click("input[name=presence][value=here]");
+      A.equal(await p.$("#timingResult"), null);
+      A.deepEqual(
+        await p.$$eval("body,#settings", els =>
+          els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.id)
+        ),
+        []
+      );
       A.deepEqual(errors, []);
       console.log(width, "六题候选、两人原宫、跨界换人及键鼠复焦通过");
     }
