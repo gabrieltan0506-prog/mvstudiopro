@@ -23,12 +23,17 @@ export function practiceSources(r, key) {
       `先确认是求测人起好盘发来，还是请人代起。本盘仍按${roles.client.pillar}定位来问者。`
     );
   if (key === "health") return notes;
-  if (cell.void && ["job", "rank", "goods"].includes(key))
+  if (cell.void && ["job", "rank", "goods"].includes(key)) {
+    const target = r.positions[0].cell;
+    const stop = target.void;
     add(
       "周2",
-      "Z-V15 06:41–07:49，Z-V11 01:04–01:57",
-      `${focus.label}${focus.present ? "在场" : "不在场"}，${cell.name}宫空亡。先用原宫核对现况，问后续发展时再参看转宫。`
+      "Z-V15 06:41–07:49，Z-V11 01:04–01:57" +
+        (stop ? "，Z-V15 37:13至卷末，Z-V11 00:00–00:19" : ""),
+      `${focus.label}${focus.present ? "在场" : "不在场"}，${cell.name}宫空亡。先用原宫核对现况，问后续发展时再参看转宫。` +
+        (stop ? `转到${target.name}宫仍空，至此停止，不再转宫。` : "")
     );
+  }
   if (key === "goods") {
     if (data.competition)
       add(

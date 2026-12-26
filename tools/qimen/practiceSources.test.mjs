@@ -60,4 +60,33 @@ A.deepEqual(
   [...seen].sort(),
   ["周1", "周2", "周3", "周5", "周6", "马1", "马2", "马3", "马6"].sort()
 );
-console.log("问事相容释义 9 项、三法边界、代问、原盘与应期不变通过");
+
+// 双空只在原来的转宫提示内补足止点，不另取第三宫。
+for (const key of ["job", "rank", "goods"]) {
+  for (const [at, present, from, to] of [
+    ["2025-01-03T10:00", true, 8, 3],
+    ["2025-01-04T00:00", false, 3, 8],
+  ]) {
+    const r = consult(at, key, { present });
+    const p = r.positions[0];
+    A.deepEqual(
+      [p.n, p.dest, p.base.void, p.cell.void],
+      [from, to, true, true]
+    );
+    const hint = practiceSources(r, key).find(v => v.id === "周2");
+    A.ok(hint.text.includes(`转到${p.cell.name}宫仍空，至此停止，不再转宫`));
+    A.match(hint.reference, /Z-V11 00:00–00:19/);
+  }
+}
+// 同一问时儿子不在场，艮八转乾六不空，不沿用本人近空。
+const away = consult("2025-01-03T10:00", "rank", {
+  present: true,
+  clientSex: "male",
+  target: "son",
+});
+A.equal(away.positions[0].dest, 6);
+A.doesNotMatch(
+  practiceSources(away, "rank").find(v => v.id === "周2").text,
+  /仍空/
+);
+console.log("问事相容释义 9 项、三法边界、代问、双空止转、原盘与应期不变通过");

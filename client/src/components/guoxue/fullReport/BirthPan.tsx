@@ -2,7 +2,7 @@ import { BRANCH_ELEMENT, type Branch } from "@shared/bazi/constants";
 import { outerStems } from "@shared/bazi/yinHidden";
 import { faceCss, stemMark, compass, horseCorner } from "@shared/qimenFace";
 import { stemChars, symbolStyle, godInk, phaseInk } from "@shared/qimenInk";
-import React, { useId, useState } from "react";
+import React, { useId } from "react";
 import {
   birthPillarDifferences,
   phaseLabel,
@@ -25,6 +25,7 @@ type Props = {
   cards: ViewAnalysis["cards"];
   years: ViewYear[];
   year: ViewYear;
+  onPhase: (row: Birth["rows"][number]) => void;
   onYear: (year: number) => void;
   date: string;
 };
@@ -156,17 +157,14 @@ function NinePalaces({
 }
 
 // 仅读取已签发的盘面与服务期内运段，不依据阅读日期重新排盘。
-export function BirthPan({ cards, years, year, onYear, date }: Props) {
+export function BirthPan({ cards, years, year, onYear, onPhase, date }: Props) {
   const birth = year.birthReading;
-  const [chosen, setChosen] = useState<string>();
   const readingId = useId();
   if (!birth?.rows.length) return null;
   const { grid, rows } = birth;
   const differences = birthPillarDifferences(cards, grid?.pillars);
   const current =
-    rows.find(r => r.start === chosen) ??
-    rows.find(r => r.start <= date && date < r.endExclusive) ??
-    rows[0];
+    rows.find(r => r.start <= date && date < r.endExclusive) ?? rows[0];
   const at = (n: number) => compass[n];
   return (
     <section className="rr-birth-pan" aria-label="生时奇门与岁运">
@@ -267,7 +265,7 @@ export function BirthPan({ cards, years, year, onYear, date }: Props) {
                     type="button"
                     aria-controls={readingId}
                     aria-pressed={row === current}
-                    onClick={() => setChosen(row.start)}
+                    onClick={() => onPhase(row)}
                   >
                     {title}
                   </button>

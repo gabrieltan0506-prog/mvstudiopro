@@ -9,7 +9,11 @@ import { checkLibraries } from "../../../../../server/services/fullReport/dossie
 import { createFullReport } from "../../../../../server/services/fullReport/report";
 import { interactiveView } from "../../../../../server/services/fullReport/interactive";
 
-function issue(method: QimenMethod, scope: "basic" | "extended" = "basic") {
+function issue(
+  method: QimenMethod,
+  scope: "basic" | "extended" = "basic",
+  late = false
+) {
   const library = (key: string) =>
     JSON.parse(
       readFileSync(
@@ -18,11 +22,9 @@ function issue(method: QimenMethod, scope: "basic" | "extended" = "basic") {
       )
     );
   const chart = buildBaziChart({
-    year: 2021,
-    month: 8,
-    day: 19,
-    hour: 22,
-    minute: 56,
+    ...(late
+      ? { year: 1971, month: 1, day: 15, hour: 9, minute: 16 }
+      : { year: 2021, month: 8, day: 19, hour: 22, minute: 56 }),
     gender: "female",
     timezoneOffsetMinutes: 480,
     trueSolarTime: false,
@@ -100,6 +102,11 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       });
       await page.waitForSelector(".fr-reader nav", { timeout: 4000 });
     };
+    const nav = (n: number) =>
+      page.click(".fr-reader nav button:nth-child(" + n + ")");
+    const readDay = () => page.$eval(".rr-direct input", el => el.value);
+    const active = () =>
+      page.$eval(".rr-pan-row [aria-pressed=true] span", el => el.textContent);
     for (const [method, width] of [
       ["yinpan", 320],
       ["zhirun", 800],
@@ -194,6 +201,26 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
             expect(await readDifference()).toEqual(expected);
             await page.click(".fr-reader nav button:nth-child(4)");
           }
+          await page.select(".rr-birth-pan select", "2027");
+          await (await page.$$(controls))[1].click();
+          await nav(2);
+          expect(await page.$eval(".rr-picker select", el => el.value)).toBe(
+            "2027-11"
+          );
+          await nav(3);
+          expect(await readDay()).toBe("2027-11-24");
+          await page.$eval(".rr-direct input", el => {
+            Object.getOwnPropertyDescriptor(
+              HTMLInputElement.prototype,
+              "value"
+            )!.set!.call(el, "2028-01-03");
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          });
+          await page.click(".rr-birth-jump");
+          expect(await active()).toContain("2027-11-24");
+          await nav(3);
+          expect(await readDay()).toBe("2028-01-03");
+          await nav(4);
         }
         expect(await page.$(".rr-nine")).not.toBeNull();
         // 只签发落宫事实时，阅读器不能从排法或四害自行补断。
@@ -221,6 +248,40 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
         await mount(view, 390);
         expect(await page.$(".rr-birth-pan,.rr-birth-jump")).toBeNull();
       }
+    }
+    // 2028年末段落在基本版逐月范围之外，仍可看年度原盘，不能跳到前段日历。
+    for (const scope of ["basic", "extended"] as const) {
+      await mount(issue("yinpan", scope, true), 320);
+      await page.select(".rr-birth-pan select", "2028");
+      await (await page.$$(".rr-pan-row button"))[1].click();
+      await nav(4);
+      expect(await active()).toContain("2029-01-22");
+      if (scope === "basic") {
+        expect(
+          await page.$$eval(".fr-reader nav button:disabled", nodes =>
+            nodes.map(n => n.textContent)
+          )
+        ).toEqual(["节月", "日历"]);
+        expect(
+          await page.$eval(".fr-reader [role=status]", el => el.textContent)
+        ).toContain("节月和日历范围");
+        await nav(1);
+        expect(await active()).toContain("2029-01-22");
+        await (await page.$$(".rr-pan-row button"))[0].click();
+        expect(await page.$(".fr-reader nav button:disabled")).toBeNull();
+        await (await page.$$(".rr-pan-row button"))[1].click();
+        await page.click(".fr-reader [role=status] button");
+        expect(await page.$eval(".rr-picker select", el => el.value)).toBe(
+          "2028-11"
+        );
+        expect(await page.$(".fr-reader nav button:disabled")).toBeNull();
+      } else {
+        await nav(3);
+        expect(await readDay()).toBe("2029-01-22");
+      }
+      await page.click(".rr-week .rr-heading button");
+      expect(await readDay()).toBe("2026-12-26");
+      expect(await page.$(".fr-reader nav button:disabled")).toBeNull();
     }
     expect(errors).toEqual([]);
   } finally {
