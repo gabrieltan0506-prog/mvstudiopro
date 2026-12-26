@@ -3,6 +3,7 @@ import { replayBoard } from "./manualView.mjs";
 import { siteNotes } from "./siteNotes.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { boardGrid } from "./electionView.mjs";
+import { showSiteLayout } from "./siteLayoutView.mjs";
 import { shiftReview } from "./shift.mjs";
 
 const steps = delta =>
@@ -80,6 +81,7 @@ export function bindShift($, escape) {
     preview = $("#shiftBoard"),
     focus = $("#shiftFocus"),
     site = $("#shiftSite"),
+    layout = $("#siteLayout"),
     good = $("#shiftGood"),
     run = $("#shiftRun"),
     out = $("#shiftResult"),
@@ -91,6 +93,13 @@ export function bindShift($, escape) {
     good.disabled = true;
     run.disabled = true;
     note.textContent = "";
+    const showLayout = showSiteLayout(
+      layout,
+      site.checked ? current : null,
+      steps
+    );
+    good.parentNode.hidden = showLayout;
+    run.hidden = showLayout;
     if (!current) return;
     const c = current;
     const day = c.locate(c.pillars[2][0]),
@@ -126,7 +135,7 @@ export function bindShift($, escape) {
         .map(pair => pair[0] + "加" + pair[1])
         .join("、") +
       "。";
-    if (!site.checked) {
+    if (!site.checked || showLayout) {
       note.textContent = text;
       return;
     }
@@ -177,7 +186,7 @@ export function bindShift($, escape) {
     switchBoard();
   }
   root.addEventListener("input", e => {
-    if (out.contains(e.target)) return;
+    if (out.contains(e.target) || layout.contains(e.target)) return;
     if (e.target === ju) return switchBoard();
     if (e.target === good) {
       out.replaceChildren();

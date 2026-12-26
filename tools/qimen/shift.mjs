@@ -118,3 +118,72 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
     choices: trials.filter(t => t.pass),
   };
 }
+
+// 日时同在休门的自选局，可按现场可放物的位置核对。只看空间，不改化解和择吉判定。
+export function siteLayouts(c, { onSite, places = [], withLife = false } = {}) {
+  if (onSite !== true || c?.method !== "yinpan" || c.manual !== true)
+    return null;
+  if (
+    !Array.isArray(places) ||
+    places.some(n => !ring.includes(n)) ||
+    typeof withLife !== "boolean"
+  )
+    throw Error("请核对可摆放的方位和用门。");
+  const source = boardEvidence(c);
+  const home = source.cells[source.day];
+  if (
+    source.day !== source.hour ||
+    source.exclusions.length ||
+    home.door !== "休" ||
+    !home.pass ||
+    home.sky.startsWith("庚")
+  )
+    return null;
+  const life = source.doors.find(cell => cell.door === "生");
+  const options = [];
+  for (const delta of [0, ...steps]) {
+    // 东南休门可原位使用。转动以后仍按转后限方，不为凑齐两个位置而放宽。
+    if (delta === 0 && home.n !== 4 && !allowedDirections.休.includes(home.n))
+      continue;
+    const board = delta === 0 ? source : project(c, source, delta, "hour");
+    if (delta !== 0 && !board.pass) continue;
+    const rest = board.cells[board.day];
+    const second = withLife
+      ? Object.values(board.cells).find(cell => cell.door === "生")
+      : null;
+    if (!places.includes(rest.n)) continue;
+    if (
+      second &&
+      (!places.includes(second.n) ||
+        !allowedDirections.生.includes(second.n) ||
+        second.harms.length ||
+        second.blocks.length ||
+        second.sky.startsWith("庚"))
+    )
+      continue;
+    // 位置符合与格局可用分开。辅助门保留原盘八神，不把腾蛇计为四害。
+    const caution =
+      second && !second.pass
+        ? "生门临" + second.god + "，通常不取。现场另作取舍时，请记录依据。"
+        : "";
+    options.push({
+      delta,
+      rest,
+      second,
+      caution,
+      // 仅传盘面，避免把单宫试转的通过标志当成两门取用结论。
+      board: {
+        manual: true,
+        method: c.method,
+        pillars: c.pillars,
+        cells: board.cells,
+        chief: board.chief,
+        gate: board.gate,
+        center: board.center,
+        day: board.day,
+        hour: board.hour,
+      },
+    });
+  }
+  return { home, life, options };
+}

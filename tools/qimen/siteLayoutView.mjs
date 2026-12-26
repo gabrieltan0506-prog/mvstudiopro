@@ -1,0 +1,122 @@
+import { siteLayouts } from "./shift.mjs";
+import { boardGrid } from "./electionView.mjs";
+import { compass } from "../../shared/qimenFace.ts";
+import { stemPairs } from "./combinations.mjs";
+
+function describe(cell) {
+  return (
+    cell.direction +
+    cell.door +
+    "门　" +
+    cell.god +
+    " · 天" +
+    cell.star +
+    " · " +
+    stemPairs(cell)
+      .map(pair => pair[0] + "加" + pair[1])
+      .join("、")
+  );
+}
+
+// 用户口授的现场举例。原盘符号不变，例子不自动填入本次记录。
+function noteFor(cell) {
+  const examples = [];
+  if (["腾蛇", "螣蛇", "騰蛇"].includes(cell.god))
+    examples.push("有用玉如意取象化腾蛇的做法。");
+  if ((cell.sky + cell.ground).includes("庚"))
+    examples.push("另有借《金刚经》取象化庚的做法。");
+  const label = document.createElement("label");
+  label.textContent = cell.direction + cell.door + "门 · 现场用物与取用理由";
+  if (examples.length) {
+    const small = document.createElement("small");
+    small.textContent = "现场个案　" + examples.join("");
+    label.append(small);
+  }
+  const box = document.createElement("textarea");
+  box.rows = 2;
+  box.maxLength = 160;
+  box.autocomplete = "off";
+  box.placeholder = "仅记本次。切换方案或关页即清空。";
+  label.append(box);
+  return label;
+}
+
+// 只在手选局的现场对照中显示，换盘后释放本次选项。
+export function showSiteLayout(root, c, steps) {
+  root.oninput = null;
+  root.replaceChildren();
+  root.hidden = true;
+  if (!c) return false;
+  const initial = siteLayouts(c, { onSite: true });
+  if (!initial) return false;
+  root.hidden = false;
+  root.innerHTML = `<h3>按现场位置布局</h3>
+    <p>休门在${initial.home.direction}，生门在${initial.life.direction}。可只看休门，也可兼看生门。两个门按同一方向、相同步数转动。</p>
+    <label><input type="checkbox" class="with-life">兼看生门</label>
+    <fieldset><legend>勾选有橱柜等可摆放位置的方位</legend>
+    <div class="site-directions">${[1, 8, 3, 4, 9, 2, 7, 6].map(n => `<label><input type="checkbox" value="${n}">${compass[n]}</label>`).join("")}</div></fieldset>
+    <div role="status"></div><div class="site-options"></div>`;
+  const status = root.querySelector('[role="status"]'),
+    out = root.querySelector(".site-options");
+  function render() {
+    out.replaceChildren();
+    const places = Array.from(
+      root.querySelectorAll("fieldset input:checked"),
+      el => Number(el.value)
+    );
+    const withLife = root.querySelector(".with-life").checked;
+    if (places.length < (withLife ? 2 : 1)) {
+      status.textContent = withLife
+        ? "兼看生门须有两个可摆放的位置。"
+        : "请选择现场可摆放的方位。";
+      return;
+    }
+    const { options } = siteLayouts(c, { onSite: true, places, withLife });
+    if (!options.length) {
+      status.textContent = "所选位置没有符合条件的排法。";
+      return;
+    }
+    status.textContent = "以下只对照位置，格局与物件须现场核实。";
+    const list = document.createElement("div"),
+      detail = document.createElement("div");
+    list.className = "shift-list";
+    const view = i => {
+      const { board, rest, second, caution } = options[i];
+      if (list.children[i].getAttribute("aria-pressed") === "true") return;
+      Array.from(list.children).forEach((b, j) =>
+        b.setAttribute("aria-pressed", String(i === j))
+      );
+      detail.innerHTML = `<p>${describe(rest)}</p>${second ? `<p>${describe(second)}</p>` : ""}
+        ${caution ? `<strong>${caution}</strong>` : ""}
+        ${boardGrid(board, rest.n, true, board)}`;
+      if (second)
+        detail
+          .querySelector(`[data-slot="${second.n}"]`)
+          .classList.add("site-life");
+      const notes = document.createElement("div");
+      notes.className = "shift-place";
+      notes.append(noteFor(rest));
+      if (second) notes.append(noteFor(second));
+      detail.append(notes);
+    };
+    options.forEach(({ delta, rest, second }, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent =
+        (delta ? steps(delta) : "原位") +
+        " · " +
+        rest.direction +
+        "休门" +
+        (second ? " · " + second.direction + "生门" : "");
+      b.onclick = () => view(i);
+      list.append(b);
+    });
+    out.append(list, detail);
+    view(0);
+  }
+  root.oninput = e => {
+    if (e.target.matches("input[type=checkbox]")) render();
+  };
+  render();
+  return true;
+}

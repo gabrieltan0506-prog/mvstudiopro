@@ -14,6 +14,7 @@ node_modules/.bin/tsx tools/qimen/relatives.test.mjs
 node_modules/.bin/tsx tools/qimen/symbols.test.mjs
 node_modules/.bin/tsx tools/qimen/cases.test.mjs
 node_modules/.bin/tsx tools/qimen/manual.test.mjs
+node_modules/.bin/tsx tools/qimen/siteLayout.test.mjs
 node_modules/.bin/tsx tools/qimen/practiceSources.test.mjs
 node_modules/.bin/tsx tools/qimen/timingEvidence.test.mjs
 node_modules/.bin/tsx tools/qimen/timing.test.mjs
@@ -84,6 +85,12 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 在道家阴盘的本人自问或当面问事中打开“吉日、吉时与吉方”。选中已入选或逐盘审定的时方，查看简体横卷并展开九宫。页面可保存 3564 × 2520 的 PNG，也可调用浏览器打印为横向 A4。更改时间、事项或排法后须重选，旧结果不会继续导出。书法字形依设备已有字体而定。
 
 横批和上下联随取用宫的门、星、神变化，保存图片和打印使用当前横批。方位按宫五行着色，放大的天地盘主干按各自五行着色。开门用金蓝，休门用蓝绿，生门用土金。九宫内门、星和盘干保留各自的五行色。上联取门与九星的象意，下联取门与八神的象意。天盘主干戊加地盘主干丙时，下联用“青龙回首”，与讲义异文“青龙返首”同指这一组合。寄干和丙加戊不套用。七言联是题辞，不改变择吉筛选，也不引入其他讲师的规则。
+
+## 自选局的现场摆位
+
+道家阴盘本人面测或自占，选择自选局后点“用于现场布局”，也可从现场布局直接选局。确认现场起局后，若日时同在无四害的休门且通过原盘筛选，可勾选可摆物的实际方位，单看休门或兼看生门。东南休门可以在原位单布。兼看生门时两处须同时有位置，两门同向等步转动，按落点各查四害。休门转后只取正西、西北，生门只取正南、正西、西北。此处暗干随盘转动，天禽随值符。
+
+现场位置合适不代表自动取用。生门临腾蛇时保留提醒，仅供人工复核。玉如意对应腾蛇、《金刚经》对应庚，分别来自现场口述个案。只在对应宫显示举例，既不自动填入所用物件，也不更改取舍、消除盘面标记或影响择吉。记录只保留在当前方案中，切换方位、时间、局数、排法、方案或关闭布局页时清空。
 
 ## 移星换斗的现场试转
 

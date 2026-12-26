@@ -42,6 +42,77 @@ const { pathToFileURL } = require("node:url");
       await page.goto(
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
+      await time("2026-10-01T09:48");
+      await page.click("#manual > summary");
+      await page.select("#manualJu", "2");
+      await page.click("#useManual");
+      await page.waitForSelector("#shift[open]");
+      const panel = "#siteLayout",
+        pick = n => page.click(panel + ' fieldset input[value="' + n + '"]');
+      const buttons = () =>
+        page.$$eval(panel + " button", els => els.map(e => e.textContent));
+      A.equal(await page.$(panel + " input"), null);
+      await page.click("#shiftSite");
+      await pick(4);
+      A.deepEqual(await buttons(), ["原位 · 东南休门"]);
+      await page.click(panel + " .with-life");
+      A.deepEqual(await buttons(), []);
+      await pick(9);
+      A.deepEqual(await buttons(), ["原位 · 东南休门 · 正南生门"]);
+      await pick(4);
+      await pick(9);
+      await pick(7);
+      await pick(6);
+      A.deepEqual(await buttons(), ["顺转三步 · 正西休门 · 西北生门"]);
+      const notes = panel + " .shift-place label",
+        secondNote = notes + ":last-child textarea";
+      A.doesNotMatch(await text(notes), /玉如意|金刚经/);
+      A.match(
+        await text(notes + ":last-child"),
+        /西北生门.*玉如意.*腾蛇.*金刚经.*庚/
+      );
+      A.match(await text(panel + " strong"), /生门临腾蛇，通常不取/);
+      A.equal(await value(secondNote), "");
+      await page.type(secondNote, "test<em>");
+      await page.click(panel + " button");
+      A.equal(await value(secondNote), "test<em>");
+      A.equal(await page.$(panel + " em"), null);
+      await pick(6);
+      A.equal(await page.$(secondNote), null);
+      await pick(6);
+      A.equal(await value(secondNote), "");
+      A.match(await text(panel + " .site-life"), /腾蛇.*天柱.*壬.*生门.*庚/s);
+      A.equal(await text(panel + ' [data-outer="7"]'), "壬");
+      A.equal(
+        await page.$eval(
+          panel + " .qf-bird",
+          n => n.closest("[data-slot]").dataset.slot
+        ),
+        "1"
+      );
+      A.equal(
+        await page.$eval(panel, n => n.scrollWidth <= n.clientWidth + 1),
+        true
+      );
+      await page.click("#shiftSite");
+      A.equal(await page.$(panel + " input"), null);
+      await page.click("#shiftSite");
+      await pick(4);
+      await page.select("#shiftJu", "6");
+      A.equal(await page.$(panel + " input"), null);
+      await page.select("#shiftJu", "2");
+      await page.click("#shiftSite");
+      await pick(7);
+      await time("2026-10-01T09:28");
+      A.equal(await page.$(panel + " input"), null);
+      await page.select("#shiftJu", "2");
+      await page.click("#shiftSite");
+      await pick(4);
+      await page.click("#election > summary");
+      await page.waitForSelector("#shift:not([open])");
+      A.equal(await page.$(panel + " input"), null);
+      await page.click("#election > summary");
+      console.log(width, "原位单布、两门同转、换时换局和切择吉清空通过");
       await time("2026-12-26T14:47");
       for (const [id, title] of [
         ["manual", "自选局象征事在人为"],
