@@ -171,7 +171,8 @@ export function birthReader(
     ageAtIssue?: number;
     editorial?: { audience?: string };
   },
-  first: Phase
+  first: Phase,
+  workPressureStarts?: ReadonlySet<string>
 ) {
   if (input.birthPan === undefined) return;
   if (
@@ -273,7 +274,8 @@ export function birthReader(
         cash,
         undefined,
         early,
-        jointWork(input.pillars, pan, year.pillar, luck, active, early)
+        workPressureStarts?.has(start) === true &&
+          jointWork(input.pillars, pan, year.pillar, luck, active, early)
       );
       return {
         start,

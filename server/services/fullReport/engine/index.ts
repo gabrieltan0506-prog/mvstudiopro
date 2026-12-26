@@ -16,6 +16,7 @@ import { capacityOf, type CapacityRow } from "./capacity";
 import { natalOf } from "./structure";
 import { chaptersOf, careerLinesOf, type CareerLine } from "./chapters";
 import { combine, observe, scoreWeights, type Observation } from "./indicators";
+import { marker } from "./markers";
 import { monthReading, yearReading, type MonthlyText } from "./reading";
 
 type YearReview = Omit<ReturnType<typeof yearReading>, "basis">;
@@ -112,6 +113,8 @@ function build(
           .trim();
   const limited = calendar.filter(m => m.year <= last);
   const chart = natalOf(input.pillars);
+  // 运年两层按本段取工作项，只约束合参，不更改年度总分。
+  const workPressureStarts = new Set<string>();
   const years = new Map(
     annualPeriods.map(period => {
       const pillar = calendar.find(m => m.year === period.year)!.yearPillar;
@@ -126,6 +129,8 @@ function build(
           p.active
         );
         const annual = observe(chart, "annual", pillar, [luck.external]);
+        if (marker("work", [luck, annual]).level === -1)
+          workPressureStarts.add(p.start);
         observations.set(p.active + "-luck", luck);
         observations.set(p.active + "-year", annual);
       }
@@ -311,7 +316,11 @@ function build(
       attention,
     };
   });
-  const compareBirth = birthReader(input, annualPeriods[0].phases[0]);
+  const compareBirth = birthReader(
+    input,
+    annualPeriods[0].phases[0],
+    workPressureStarts
+  );
   const output = {
     version: ENGINE_VERSION + "/full-report-5",
     timezone: TIME_ZONE,

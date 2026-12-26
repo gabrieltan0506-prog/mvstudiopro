@@ -1,3 +1,4 @@
+import { buildReaderEngine } from "./engine";
 import { expect, it } from "vitest";
 import { buildBaziChart } from "../../../shared/bazi/chart";
 import { getBirthQimenYears } from "../../../shared/bazi/qimenYears";
@@ -106,7 +107,8 @@ it("命书只在同向的岗位运段写提示，短评不跨运段或挪用收�
   ]);
   const read = birthReader(
     { subjectId, pillars: seed.sourcePillars, birthPan: { subjectId, seed } },
-    phases[0]
+    phases[0],
+    new Set(phases.map(p => p.start))
   )!;
   // 固定同一命盘、同一年度，只切换传入的八字分项方向。
   const compare = (work: number, money = 0, home = 0) =>
@@ -121,6 +123,21 @@ it("命书只在同向的岗位运段写提示，短评不跨运段或挪用收�
     );
   const target = /[岗崗]位交接/;
   const forbidden = /[岗崗]位|化解建[议議]|偏吉|偏凶|宜[进進]|宜守|[运運]有助/;
+  // 只有全年方向，未提供同段依据时不能写共同判断。
+  const unconfirmed = birthReader(
+    { subjectId, pillars: seed.sourcePillars, birthPan: { subjectId, seed } },
+    phases[0]
+  )!(
+    {
+      pillar: calendar[0].yearPillar,
+      work: { level: -1 },
+      money: { level: 0 },
+      home: { level: 0 },
+    },
+    phases
+  );
+  expect(unconfirmed.rows.every(row => !row.short)).toBe(true);
+  expect(shortBirthNote(unconfirmed)).not.toMatch(forbidden);
   const hit = compare(-1);
   const [first, next] = hit.rows;
   expect(first.detail).toMatch(target);
@@ -152,3 +169,34 @@ it("命书只在同向的岗位运段写提示，短评不跨运段或挪用收�
     expect(shortBirthNote(miss)).not.toMatch(forbidden);
   }
 });
+
+it.each([
+  [sample(1966, 12, 20, 6, "male"), 2037, ["丁", "未"], [false, false]],
+  [sample(1987, 2, 2, 5, "male"), 2037, ["午", "丁"], [false, false]],
+  [sample(2000, 9, 1, 0, "male"), 2027, ["丁", "亥"], [true, false]],
+] as const)(
+  "全年工作承压时也不得借另一段的工作项 %#",
+  (b, year, active, expected) => {
+    const seed = birthYinSeed(b, "yinpan");
+    const subjectId = "phase-work-test";
+    const result = buildReaderEngine({
+      subjectId,
+      pillars: seed.sourcePillars,
+      birthPan: { subjectId, seed },
+      startMonth: year + "-02",
+      luck: b.luck.steps.map(s => ({
+        step: s.step,
+        start: s.startLocal.slice(0, 10),
+        pillar: s.ganzhi,
+      })),
+    });
+    const y = result.years[0],
+      data = y.birthReading!;
+    expect(y.work.level).toBe(-1);
+    expect(data.rows.map(r => r.active)).toEqual(active);
+    const target = /[岗崗]位交接/;
+    expect(data.rows.map(r => target.test(r.detail))).toEqual(expected);
+    expect(data.rows.map(r => target.test(r.short))).toEqual(expected);
+    expect(target.test(shortBirthNote(data))).toBe(expected.some(Boolean));
+  }
+);
