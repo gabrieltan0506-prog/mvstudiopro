@@ -20,8 +20,11 @@ export function checkWorkMonth(pan, month) {
   const n = branchPalace(month.pillar[1]);
   const platform = pan.locate(pan.pillars[3][0]);
   const marks = palaceLabels(n, pan.cells[n], pan.chief);
+  const limits = palaceLabels(platform, pan.cells[platform], pan.chief);
   const relative =
-    n + platform === 10 ? "与岗位宫相对" : relationWords[relation(platform, n)];
+    n + platform === 10
+      ? "与岗位宫相对"
+      : platformRelation(relation(platform, n), marks, limits);
   return (
     month.pillar +
     "月，月支" +
@@ -30,7 +33,9 @@ export function checkWorkMonth(pan, month) {
     pan.cells[n].name +
     "，" +
     relative +
-    (marks.length ? "，见" + marks.join("、") + "，不据此定落实时间。" : "。")
+    (marks.length && n !== platform ? "，月支原宫见" + marks.join("、") : "") +
+    (limits.length ? "，岗位宫受限：" + limits.join("、") : "") +
+    (marks.length || limits.length ? "，不据此定落实时间。" : "。")
   );
 }
 
@@ -43,10 +48,17 @@ const relationWords = {
   比和: "与平台比和",
 };
 
+function platformRelation(value, source, target) {
+  return value === "生我" && (source.length || target.length)
+    ? "虽相生，不作助力"
+    : relationWords[value];
+}
+
 // W09 第 3397–3419、3841 段把人与事情分看。以下交叉核对是本工具的筛选条件。
 // 不读八字判断，不用年支冲本人替代冲岗位，不把运和年重复出现的同字算成两票。
 function platformReading(pan, segment) {
   const { self, platform, yearStem, yearBranch } = segment.readings[0];
+  const limits = palaceLabels(platform, pan.cells[platform], pan.chief);
   const point = (label, p) => ({
     label,
     symbol: p.symbol,
@@ -62,19 +74,24 @@ function platformReading(pan, segment) {
   const all = [...luck, ...annual];
   const push = p => p.opposite || p.relation === "克我";
   const help = p => p.relation === "生我" && !p.marks.length;
+  // 有生有克但岗位受限时，保留分歧，不把原先的分看改判成共同压力。
   const mixed = all.some(push) && all.some(help);
+  const limited = limits.length && (mixed || annual.some(help));
   const state =
     self === platform
       ? "shared"
-      : mixed
-        ? "mixed"
-        : annual.some(push)
-          ? "pressure"
-          : annual.some(help)
-            ? "help"
-            : "silent";
+      : limited
+        ? "limited"
+        : mixed
+          ? "mixed"
+          : annual.some(push)
+            ? "pressure"
+            : annual.some(help)
+              ? "help"
+              : "silent";
   return {
     state,
+    limits,
     luck,
     annual,
     place: pan.cells[platform].name,
@@ -101,6 +118,7 @@ export function workTiming(chart, pan, segment, luck, annual) {
   let verdict;
   if (!comparable) verdict = "本段只分看";
   else if (board.state === "shared") verdict = "人岗同宫，分看";
+  else if (board.state === "limited") verdict = "岗位宫受限，分看";
   else if (board.state === "mixed") verdict = "奇门有助有阻";
   else if (!a.length)
     verdict = board.state === "pressure" ? "仅奇门见压力" : "未见共同线索";
@@ -131,7 +149,7 @@ export function workText(work) {
     "落" +
     p.place +
     "，" +
-    relationWords[p.relation] +
+    platformRelation(p.relation, p.marks, b.limits) +
     (p.opposite ? "，且两宫相对" : "") +
     (p.marks.length ? "（" + p.marks.join("、") + "）" : "");
   const qm =
@@ -141,6 +159,7 @@ export function workText(work) {
     b.stem +
     "所示岗位在" +
     b.place +
+    (b.limits.length ? "（岗位宫受限：" + b.limits.join("、") + "）" : "") +
     "。" +
     [...b.luck, ...b.annual].map(fmt).join("。") +
     "。";

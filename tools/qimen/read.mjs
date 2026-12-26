@@ -871,6 +871,24 @@ export function consult(
     )
       detail += "几个角色共用同一位置，只算一条线索。";
     if (studyMode === "exam") {
+      // W24 ¶106 先看考生，天辅只作旁证。W09 ¶5240 年支另回问事原盘。
+      if (method === "yinpan") {
+        const fu = by("star", "辅");
+        data.studyFu = fu.n;
+        const marks = palaceLabels(fu.n, fu, c.chief);
+        detail +=
+          "若问升学，先看考生原宫" +
+          me.base.name +
+          "，天辅在" +
+          fu.name +
+          "宫" +
+          (fu.n === me.n ? "，同宫只看一次" : "，只作参考") +
+          "。" +
+          (marks.length
+            ? "天辅所在宫见" + marks.join("、") + "，不凭此星判吉。"
+            : "");
+        ref += "，W24 第 106、W09 第 5240";
+      }
       if (examLimit && examLimit !== courseLimit)
         detail += "考试对照见" + examLimit + "，不据此判发挥顺利。";
       detail += "考试方面，" + performance + "。不能由此换算分数或录取概率。";

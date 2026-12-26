@@ -86,6 +86,24 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "son");
       await p.select("#anchor", "female");
       await p.select("#targetHere", "away");
+      await p.select("#anchor", "male");
+      await set("#time", "2006-05-14T14:00");
+      await p.select("#studyMode", "exam");
+      A.match(await text("article"), /考生原宫兑七，天辅在离九宫/);
+      A.match(await text("#calendarReview"), /年支与天辅同宫.*2002 壬午/s);
+      await p.select("#studyModePick", "year");
+      await set("#studyYear", "2002");
+      A.match(
+        await text("#studyResult .review-key"),
+        /孩子.*正西.*年支午、天辅参考.*正南/s
+      );
+      A.equal((await p.$$("#studyResult .review-key span")).length, 2);
+      await set("#studyYear", "2003");
+      A.equal((await p.$$("#studyResult .review-key span")).length, 3);
+      await fit();
+      await p.select("#studyMode", "subject");
+      A.doesNotMatch(await text("#calendarReview"), /年支与天辅同宫/);
+      await p.select("#anchor", "female");
       await set("#time", "2007-03-20T16:55");
       A.match(
         await text("#calendarReview"),

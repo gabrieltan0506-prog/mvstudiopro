@@ -117,3 +117,18 @@ it("只空亡也不作助力，同一宫的四害不重复", () => {
   expect(note.reason).not.toContain("生助本人");
   expect(note.verdict).not.toMatch(/偏吉|吉中|有助|宜进/);
 });
+
+it("本人宫独有寄干入墓，年支生本人宫仍不作助力，不据此替当令字拆补", () => {
+  const pan = questionChart("1993-01-01T06:17");
+  const reading = projectYinPeriod(pan, "辛丑", "卯");
+  expect(reading.self).toBe(6);
+  expect(reading.yearBranch.toSelf).toBe("生我");
+  const note = periodGuidance(pan, [reading]);
+  expect(note.reason).toContain("本人日干壬在乾六宫");
+  expect(note.reason).toContain("乾六宫丙入墓");
+  expect(note.reason).toContain("年支丑落艮八宫，生本人宫，不计助力");
+  expect(note.verdict).toBe("本人宫受限，不以吉论");
+  expect(note.reason + note.action).not.toMatch(
+    /壬入墓|生助本人|才考虑拆|才考虑补|扩大/
+  );
+});

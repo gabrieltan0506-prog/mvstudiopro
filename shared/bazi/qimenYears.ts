@@ -1,4 +1,4 @@
-import { palaceHarms } from "./yinMarks";
+import { palaceHarms, palaceLabels } from "./yinMarks";
 import { projectedPractice } from "../qimenPractice";
 import type { YinPan } from "./yinPan";
 import { getYearsContext, type BaziChart, type YearQuery } from "./chart";
@@ -88,10 +88,16 @@ export function periodGuidance(
       }
     }
   }
+  // 本人宫也要核四害。本人宫独有的标记不转给运年字作拆补。
+  const selfLabels =
+    pan.method === "yinpan"
+      ? palaceLabels(self, pan.cells[self], pan.chief)
+      : [];
+  const selfBlocked = selfLabels.length > 0;
   const relationText: Record<string, string> = {
     同宫: "与本人同宫",
     比和: "与本人比和",
-    生我: "生助本人",
+    生我: selfBlocked ? "生本人宫，不计助力" : "生助本人",
     克我: "克本人宫",
     我生: "需要本人多投入",
     我克: "本人克此宫，需主动掌握进度",
@@ -149,6 +155,7 @@ export function periodGuidance(
       : "吉中有阻";
   function judgment() {
     if (affected.size) return !help ? "偏凶，宜守" : "取用受阻，不以吉论";
+    if (selfBlocked) return "本人宫受限，不以吉论";
     if (pressure) return help ? mixed : "偏凶，宜守";
     if (yearBranch.opposesSelf) return "有变，宜稳";
     if (effort) return help ? "有助，量力而行" : "耗力，宜缓";
@@ -181,6 +188,7 @@ export function periodGuidance(
       );
     }
     if (obstacle) return obstacle;
+    if (selfBlocked) return "先核实自己能承担的时间与责任，再确认安排。";
     if (pressure) {
       if (
         [yearStem, yearBranch].some(p => p.toSelf === "克我") &&
@@ -202,7 +210,12 @@ export function periodGuidance(
       ? "先请能协助的人确认分工，小范围做成后再扩大。"
       : "维持现有安排，等人手与时间都确认后再加任务。";
   }
-  const warning = Array.from(obstacles).join("、");
+  const warning = [
+    ...obstacles,
+    ...(affected.has(self)
+      ? []
+      : selfLabels.map(mark => pan.cells[self].name + "宫" + mark)),
+  ].join("、");
   const change =
     yearBranch.opposesSelf && (pressure || affected.size > 0)
       ? "同时留出可调整的日期。"

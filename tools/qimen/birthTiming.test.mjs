@@ -6,6 +6,7 @@ import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
+import { workText, checkWorkMonth } from "./workTiming.mjs";
 import { birthTiming } from "./birthTiming.mjs";
 
 const flags = new Set();
@@ -155,6 +156,16 @@ for (let i = 0; i < size; i++) {
       const w = t.work;
       flags.add(w.board.state);
       A.equal(w.board.place, pan.cells[pan.locate(pan.pillars[3][0])].name);
+      const platform = s.readings[0].platform;
+      const limits = palaceLabels(platform, pan.cells[platform], pan.chief);
+      if (limits.length) {
+        A.ok(!["help", "mixed"].includes(w.board.state));
+        A.ok(workText(w).qm.includes("岗位宫受限：" + limits.join("、")));
+        A.doesNotMatch(workText(w).qm, /，生平台宫/);
+        const month = checkWorkMonth(pan, { pillar: "丙午" });
+        A.match(month, /岗位宫受限/);
+        A.doesNotMatch(month, /，生平台宫/);
+      } else A.notEqual(w.board.state, "limited");
       if (w.repeat) repeated++;
       if (w.comparable && w.paired.length && w.board.state === "pressure")
         matches.work.add(y.year);
@@ -225,6 +236,7 @@ A.ok(clipped && repeated);
 for (const flag of [
   "help",
   "mixed",
+  "limited",
   "pressure",
   "shared",
   "silent",

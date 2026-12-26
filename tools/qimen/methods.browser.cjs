@@ -876,6 +876,17 @@ const { launch } = require("puppeteer"),
         /不必丢弃.*诸葛亮像.*电脑.*水晶球.*原物保留/s
       );
       await fit();
+      await set("#birthday", "1993-01-01T06:17");
+      await set("#since", "2021");
+      A.match(await t(".year-guidance"), /本人宫受限，不以吉论.*乾六宫丙入墓/);
+      A.doesNotMatch(await t(".year-guidance"), /壬入墓|生助本人|偏吉/);
+      await set("#birthday", "1985-07-07T18:27");
+      await set("#since", "2022");
+      A.match(await t(".work-check"), /岗位宫受限，分看.*岗位宫受限：空亡/);
+      A.doesNotMatch(await t(".work-check"), /有助有阻|，生平台宫/);
+      await p.click(".birth-timing summary");
+      await fit();
+      await p.click("#natalExample");
       await set("#birthday", "2024-02-07T12:00");
       A.match(await t("aside"), /阳遁6局/);
       A.equal(await p.$(".relationship-check"), null);

@@ -211,7 +211,9 @@ export function bindCalendarReview(r, root, text, show) {
         ? rows.map(v => v.pillar[1]).join("、") + "连续两年同宫"
         : "";
       const match = n === child.n ? "与孩子原宫相同" : "";
-      const head = [name, match].filter(Boolean).join("，");
+      const head = [name, match, n === data.studyFu ? "年支与天辅同宫" : ""]
+        .filter(Boolean)
+        .join("，");
       const range =
         stamp(start) +
         (end === null ? " 起，终点超出历法范围" : " 至 " + stamp(end));
@@ -316,6 +318,7 @@ export function bindCalendarReview(r, root, text, show) {
           reviewBoard(c, "学业原局 · " + pillar + "年", [
             [child.n, "孩子"],
             [n, "年支" + pillar[1]],
+            ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
           ])
         );
       } catch (e) {
