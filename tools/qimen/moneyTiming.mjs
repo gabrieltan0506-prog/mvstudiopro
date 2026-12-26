@@ -4,7 +4,8 @@ import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 // 因此只在资金与生门指向同一原宫时对照冲填，不能倒推分宫就收不到款。
 export function moneyTiming(c) {
   const skip = { eligible: false, n: null, analysis: [] };
-  if (c?.method !== "yinpan" || c.manual === true) return skip;
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
+    return skip;
   const n = c.locate("戊");
   const cash = c.cells[n];
   if (cash.door !== "生") return skip;

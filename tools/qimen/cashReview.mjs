@@ -1,5 +1,5 @@
 import { tombBranch } from "./tombReview.mjs";
-import { firstEntryTrial } from "./sameBirthPillars.mjs";
+import { matchesCashBirth, firstEntryTrial } from "./sameBirthPillars.mjs";
 import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
 // 与命书共用纯计算函数。实绩只交给 compareOutcome，不参与任何一层的计算。
 import { branchTrace, nearTerm } from "./cashContext.mjs";
@@ -22,11 +22,13 @@ export const supported = s =>
   s.from &&
   s.to &&
   ["stem", "branch"].includes(s.half);
-export function canReview(pan, years) {
+export function canReview(pan, years, b) {
   return (
+    pan?.purpose === "birth" &&
     pan.method === "yinpan" &&
     !pan.manual &&
-    years.some(y => y.segments.some(supported))
+    years.some(y => y.segments.some(supported)) &&
+    (b === undefined || matchesCashBirth(b, pan))
   );
 }
 function moneyLayer(label, value, o) {
@@ -102,7 +104,8 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
 
 // 总则第 11、12、20、51、140 条。依命书的年运上下文复查流月，流日只对原局。
 export function reviewCash(b, pan, years, date, time = "") {
-  if (!canReview(pan, years)) throw Error("请先选用有明确大运分段的阴盘生时盘");
+  if (!canReview(pan, years, b))
+    throw Error("请先选用有明确大运分段的阴盘生时盘");
   if (typeof date !== "string" || typeof time !== "string")
     throw Error("请核对日期与时间");
   const stamp = date + "T" + (time || "12:00");

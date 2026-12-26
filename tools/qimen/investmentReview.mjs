@@ -14,7 +14,8 @@ const caution = {
   戊庚: "钱已付出，周转可能受阻。",
   戊辛: "留意资金接续受阻。",
 };
-const original = c => c?.method === "yinpan" && !c.manual && c.time;
+const original = c =>
+  c?.purpose === "question" && c.method === "yinpan" && !c.manual && c.time;
 function readSeats(c, seats) {
   return [...new Set(seats.map(([, n]) => n))].map(n => {
     const cell = c.cells[n];

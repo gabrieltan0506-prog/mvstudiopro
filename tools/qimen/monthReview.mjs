@@ -9,7 +9,7 @@ import { cashLayers, supported, canReview } from "./cashReview.mjs";
 // 起点取交节后首个整秒。运段由原引擎按实际区间标出覆盖月份，不能按公历月归组。
 const instant = ms => formatLocal(Math.ceil(ms / 1000) * 1000, 480);
 export function reviewMonths(b, pan, years, now = Date.now()) {
-  if (!canReview(pan, years)) return [];
+  if (!canReview(pan, years, b)) return [];
   const rows = [];
   const { capital, sales } = capitalAndSales(pan);
   for (const y of years) {

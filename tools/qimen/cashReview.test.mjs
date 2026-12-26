@@ -220,3 +220,39 @@ console.log(
     } else A.throws(() => probe("10:42:32"), /调整起始年/);
   }
 }
+
+import { chart as askChart } from "./chart.mjs";
+import { reviewMonths } from "./monthReview.mjs";
+import { moneyTiming } from "./moneyTiming.mjs";
+import { investmentReview, repaymentReview } from "./investmentReview.mjs";
+{
+  const caseStamp = "2005-08-03T15:34";
+  const question = askChart(caseStamp);
+  const other = buildBaziChart({
+    year: 2005,
+    month: 8,
+    day: 3,
+    hour: 15,
+    minute: 34,
+    gender: "male",
+    trueSolarTime: false,
+  });
+  const born = getBirthQimenYears(other, query).pan;
+  A.deepEqual(born.pillars, question.pillars);
+  A.equal(moneyTiming(question).eligible, true);
+  A.equal(canReview(question, years), false);
+  A.equal(canReview(pan, years, b), true);
+  for (const wrong of [question, born, { ...pan, cells: question.cells }]) {
+    A.throws(() => reviewCash(b, wrong, years, "2018-08-23"), /生时盘/);
+    A.deepEqual(reviewMonths(b, wrong, years), []);
+  }
+  for (const wrong of [
+    born,
+    { ...born, time: caseStamp },
+    { ...question, purpose: undefined },
+  ]) {
+    A.equal(moneyTiming(wrong).eligible, false);
+    A.equal(investmentReview(wrong), null);
+    A.equal(repaymentReview(wrong), null);
+  }
+}

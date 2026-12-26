@@ -1,4 +1,4 @@
-import { separateBirthReason } from "./sameBirthPillars.mjs";
+import { matchesCashBirth, separateBirthReason } from "./sameBirthPillars.mjs";
 import {
   foodWealthArrivals,
   natalHasWealth,
@@ -42,7 +42,8 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
     segment.monthAsLuck ||
     segment.approximate ||
     !segment.from ||
-    !segment.to
+    !segment.to ||
+    !matchesCashBirth(chart, pan)
   )
     return null;
   const rows = arrivals(chart, natal, yearData, luckData);

@@ -86,7 +86,7 @@ function traceLine(row) {
   );
 }
 export function bindCashReview(root, b, pan, years, show) {
-  if (!canReview(pan, years)) return;
+  if (!canReview(pan, years, b)) return;
   bindOutlook(root, b, pan, years, simplified);
   const box = document.createElement("details");
   box.id = "cashReview";
