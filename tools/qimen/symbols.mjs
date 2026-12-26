@@ -1,3 +1,4 @@
+import { supportSigns } from "../../shared/bazi/yinBusiness.ts";
 import { punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { combinationBlocks } from "./combinations.mjs";
 import { normalHidden, hiddenVariants } from "../../shared/bazi/yinHidden.ts";
@@ -118,25 +119,29 @@ export const symbols = Object.freeze([
     ["天蓬", "看思考和应变能力，也有敢冒险的意味。", "1659、3439"],
     ["天任", "看目标是否清楚，能否持续承担责任。", "1673"],
     ["天冲", "看执行速度。行动干脆，也可能因抢先而发生冲突。", "1687"],
-    ["天辅", "看谁提供指导、协助或居中协调。", "1701"],
-    ["天英", "看交往、表现与出众之处。", "1715、3443"],
+    ["天辅", "看谁讲信用、愿意关照他人，能提供指导、协助或居中协调。", "1701"],
+    ["天英", "看社交能力、外在表现与出众之处。", "1715、3443"],
     [
       "天芮",
       "可指需要处理的问题。问教育时也可指学校、老师或学生。",
       "1729、3444、3548",
     ],
-    ["天柱", "看谁能撑住局面、独当一面，也有支撑受损的含义。", "1743"],
-    ["天心", "看心里的想法。问工作时可指管理、组织和谋划。", "1757、3446"],
+    ["天柱", "看逆境中谁能挽回局面、独当一面，也有支撑受损的含义。", "1743"],
+    [
+      "天心",
+      "看心态与内在想法。问工作看管理与谋划。用神临天心，求财能力强。",
+      "1757、3446",
+    ],
   ]),
   ...entries("八神", [
     [
       "值符",
-      "看谁能组织众人、承担主导角色。谈产品时可看品牌与档次。",
+      "看谁有威望、能服众、能组织众人并作主。谈产品时可看品牌与档次。",
       "1873、3448",
     ],
     [
       "腾蛇",
-      "看事情是否反复变化。问产品时，先核对各批质量是否稳定。",
+      "看事情是否虚幻不实、反复变化。问产品时，先核对各批质量是否稳定。",
       "1885、4438",
     ],
     [
@@ -483,6 +488,8 @@ export function inspectPalace(c, n) {
     x.god,
   ]);
   const notes = [...explainMarks(c, x), ...patternNotes(c, x, full)];
+  const signs = supportSigns(c, n, true);
+  if (signs) notes.push("实务取象 · " + signs);
   const blocks = combinationBlocks(x, c);
   if (blocks.length) notes.push("择吉与试转不取：" + blocks.join("、") + "。");
   notes.push(

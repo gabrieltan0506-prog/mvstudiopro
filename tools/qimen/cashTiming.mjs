@@ -121,6 +121,7 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
     saleLink,
     flow: comparison.flow,
     starLink: comparison.starLink,
+    financeStar: comparison.financeStar,
     annual: businessYear(comparison, branch.n) + cue,
     goods:
       "食神" +
@@ -211,9 +212,9 @@ export function cashTimingView(c, escape, early = false) {
     "</summary><p><b>食伤生财</b>　" +
     escape(report + (c.repeated ? "运年同字不重复计证。" : "")) +
     "</p><p><b>交易与资金</b>　" +
-    escape(board + check + c.flow + "。" + c.starLink + "。") +
+    escape(board + check + c.flow + "。" + c.starLink + "。" + c.financeStar) +
     "</p><p><b>商品利润</b>　" +
     escape(c.goods) +
-    "</p><p>已有订单时，分开核对交付、验收和实际入账。未到账的部分单列。</p><small>盲派第 9 课 39:02、第 37 课 64:22。王氏 W09 第 4410、4436 段、W21 第 560–577 段。只比较原宫与星门，未定旺衰，不推算收益或到账日。</small></details>"
+    "</p><p>已有订单时，分开核对交付、验收和实际入账。未到账的部分单列。</p><small>盲派第 9 课 39:02、第 37 课 64:22。王氏 W09 第 4410、4436 段、W21 第 504、514、560–577 段。天心居首按实务。只比较原宫与星门，未定旺衰，不推算收益或到账日。</small></details>"
   );
 }

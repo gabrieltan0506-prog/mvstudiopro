@@ -3,10 +3,10 @@ import {
   businessYear,
   capitalAndSales,
   fundingNote,
-  fundingSupport,
+  fundingSources,
 } from "../../../../shared/bazi/yinBusiness";
 import { Converter } from "opencc-js";
-import { jointWork } from "./jointWork";
+import { workEvidence } from "./jointWork";
 import { periodGuidance } from "../../../../shared/bazi/qimenYears";
 import type {
   BirthGrid,
@@ -71,8 +71,11 @@ function phaseNote(
       : "大運以" + luck.symbol + "當令。";
   const contact = cash && !monthPair && businessYear(cash, b.n);
   const cell = pan.cells[points[0].platform];
-  const funding =
-    aligned && cash && !monthPair && !student && fundingSupport(pan, points);
+  const sources =
+    aligned && cash && !monthPair && !student
+      ? fundingSources(pan, points)
+      : [];
+  const funding = sources.length > 0;
   const warning = funding ? fundingNote(cell) : "";
   const evidence =
     stage +
@@ -90,7 +93,8 @@ function phaseNote(
             cell.sky[0] +
             "加" +
             cell.ground[0] +
-            "。"
+            "。" +
+            sources.map(x => x.text).join("")
         )
       : "");
   // 只把同一运段、同一事项的共同判断写入长短两版。宫位定位不推导收支。
@@ -109,7 +113,9 @@ function phaseNote(
       detail:
         guidanceText(warning) +
         "支援來源待核，先看實際到帳日期與金額。未兌現的款項先不列入可用資金。",
-      short: "支援與借款另記，營業收入只計實收。",
+      short:
+        (sources.some(x => x.limited) ? "臨時支援只作應急。" : "") +
+        "支援與借款另記，營業收入只計實收。",
       theme: "資金核對",
     };
   }
@@ -298,6 +304,14 @@ export function birthReader(
       if (!luck.includes(active) || active.length !== 1)
         throw Error("流年與當令字不符");
       const point = projectYinPeriod(pan, year.pillar, active);
+      const work = workEvidence(
+        input.pillars,
+        pan,
+        year.pillar,
+        luck,
+        active,
+        early
+      );
       const note = phaseNote(
         pan,
         [point],
@@ -307,9 +321,43 @@ export function birthReader(
         undefined,
         early,
         workPressureStarts?.has(start) === true &&
-          jointWork(input.pillars, pan, year.pillar, luck, active, early),
-        input.pillars.every((v, i) => v === pan.pillars[i])
+          !!work?.paired &&
+          work.state === "pressure",
+        !!work
       );
+      // 一方无明确方向仍保留另一方的线索。同题相反不写入，单项不改全年分。
+      if (work && !student && (input.ageAtIssue ?? 18) >= 18 && !note.short) {
+        if (work.paired && work.state !== "help" && work.state !== "pressure") {
+          const source = work.paired === "year" ? "年" : "月";
+          note.evidence +=
+            "八字運干" +
+            active +
+            "與流年干" +
+            year.pillar[0] +
+            "同制原局" +
+            source +
+            "干明印。";
+          note.detail += "先核對授權與分工是否有變，不據此認定已調職。";
+          note.short = "核對現有授權及分工。";
+        } else if (!work.paired && work.state === "pressure") {
+          const trigger = [point.yearStem, point.yearBranch].find(
+            x => x.toPlatform === "克我" || x.n + point.platform === 10
+          )!;
+          note.evidence +=
+            "奇門" +
+            trigger.symbol +
+            "落" +
+            traditional(trigger.name) +
+            "宮，" +
+            (trigger.toPlatform === "克我"
+              ? "克時干所在的"
+              : "對沖時干所在的") +
+            traditional(pan.cells[point.platform].name) +
+            "宮。";
+          note.detail += "工作安排可能受限，先確認由誰審批、誰能代辦。";
+          note.short = "先確認審批與代辦人。";
+        }
+      }
       return {
         start,
         endExclusive,

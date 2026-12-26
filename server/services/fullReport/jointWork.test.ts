@@ -136,14 +136,17 @@ it("命书只在同向的岗位运段写提示，短评不跨运段或挪用收�
     },
     phases
   );
-  expect(unconfirmed.rows.every(row => !row.short)).toBe(true);
+  expect(unconfirmed.rows.map(row => row.short)).toEqual([
+    "",
+    "先確認審批與代辦人。",
+  ]);
   expect(shortBirthNote(unconfirmed)).not.toMatch(forbidden);
   const hit = compare(-1);
   const [first, next] = hit.rows;
   expect(first.detail).toMatch(target);
   expect(first.short).toMatch(target);
   expect(shortBirthNote(hit)).toMatch(/[岗崗]位交接.*3月10日起申落/);
-  expect(next.short).toBe("");
+  expect(next.short).toBe("先確認審批與代辦人。");
   expect(next.detail).toMatch(/年干戊.*年支午/);
   expect(next.detail + next.short).not.toMatch(forbidden);
   expect(shortBirthNote({ ...hit, rows: [next] })).not.toMatch(forbidden);
@@ -159,7 +162,7 @@ it("命书只在同向的岗位运段写提示，短评不跨运段或挪用收�
     );
     expect(miss.rows).toHaveLength(2);
     for (const r of miss.rows) {
-      expect(r.short).toBe("");
+      expect(r.short).toBe(r.active === "申" ? "先確認審批與代辦人。" : "");
       expect(r.detail).toMatch(/年干戊.*年支午/);
       expect(r.evidence).toContain(r.active);
       expect(r.evidence).toContain("午");
@@ -242,4 +245,24 @@ it("资金与岗位同宫受生时，长短文区分援助、借款与营业回�
     const read = birthReader({ ...input, ...opts }, phases[0])!;
     expect(shortBirthNote(read(yr, phases))).not.toContain("支援與借款");
   }
+});
+
+it("同年仅八字制印，转入运支不再沿用", () => {
+  const seed = birthYinSeed(example, "yinpan");
+  const input = {
+    subjectId: "test-one",
+    birthPan: { subjectId: "test-one", seed },
+    pillars: seed.sourcePillars,
+    startMonth: "2048-02",
+    luck: example.luck.steps.map(s => ({
+      step: s.step,
+      start: s.startLocal.slice(0, 10),
+      pillar: s.ganzhi,
+    })),
+  };
+  const [a, b] = buildReaderEngine(input).years[0].birthReading!.rows;
+  expect(a.short).toContain("現有授權");
+  expect(a.evidence).toContain("明印");
+  expect(b.short).toBe("");
+  expect(b.evidence).not.toContain("明印");
 });

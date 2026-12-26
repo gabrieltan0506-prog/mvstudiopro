@@ -5,7 +5,7 @@ import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
 
 // 只合并同一运段、同一事项已有的证据。核物取本项受阻的原宫，不借全年总评指定物件。
-import { fundingSupport, fundingNote } from "../../shared/bazi/yinBusiness.ts";
+import { fundingSources, fundingNote } from "../../shared/bazi/yinBusiness.ts";
 export { fundingNote };
 
 function combination(c) {
@@ -140,7 +140,9 @@ export function periodJoint(chart, pan, s, timing) {
           .filter(p => p.opposite || p.relation === "克我")
           .map(p => p.n),
       ];
-      const funded = qmDir > 0 && fundingSupport(pan, s.readings);
+      const sources = qmDir > 0 ? fundingSources(pan, s.readings, true) : [];
+      const funded = sources.length > 0;
+      const ability = pan.cells[s.readings[0].self];
       const uncertainty = funded ? fundingNote(pan.cells[platform]) : "";
       rows.push({
         topic: uncertainty
@@ -153,7 +155,11 @@ export function periodJoint(chart, pan, s, timing) {
           ? qm +
             combination(pan.cells[platform]) +
             (funded
-              ? "岗位与资金戊同宫，年有生助。可查外部支援，来源待核。" +
+              ? (ability.star === "心"
+                  ? "日干临天心，按实务求财能力居首，不能代替生门判断实收。"
+                  : "") +
+                sources.map(x => x.text).join("") +
+                "岗位与资金戊同宫，年有生助。可查外部支援，来源待核。" +
                 uncertainty
               : "")
           : "",
@@ -169,7 +175,7 @@ export function periodJoint(chart, pan, s, timing) {
     }
   }
   if (cash) {
-    const { capital, sales } = capitalAndSales(pan);
+    const { capital, sales, financeStar } = capitalAndSales(pan);
     const evidence = cash.rows
       .filter(x => x.status === "counts")
       .map(x => (x.layer === "luck" ? "运" : "年") + x.char + "为" + x.tenGod);
@@ -212,7 +218,8 @@ export function periodJoint(chart, pan, s, timing) {
           "宫，生门在" +
           cash.sale +
           "宫。" +
-          cash.limitation,
+          cash.limitation +
+          financeStar,
         site,
         action:
           "对照已经交付却未结清的项目，逐笔核对验收和回款进度。未到账的部分不计入可用资金。",

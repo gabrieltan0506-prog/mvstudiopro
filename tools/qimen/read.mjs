@@ -809,7 +809,8 @@ export function consult(
           "。" +
           comparison.starLink +
           "。" +
-          comparison.limitation;
+          comparison.limitation +
+          comparison.financeStar;
         if (comparison.link === "我生")
           detail += "核对成交前还需垫付多少，已付的钱何时结清。";
         if (comparison.link === "克我")

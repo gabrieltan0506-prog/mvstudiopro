@@ -1,3 +1,5 @@
+import { outerStems } from "./yinHidden";
+import { platformState } from "./yinPlatform";
 import type { BirthGrid } from "../fullReportView";
 import { doorPhase, starPhase } from "../qimenInk";
 import { generates, controls, STEMS, type Stem } from "./constants";
@@ -82,6 +84,21 @@ export function capitalAndSales(pan: YinPan | BirthGrid) {
   const capitalMarks = palaceLabels(capital.n, capital, pan.chief);
   const salesMarks =
     link === "同宫" ? capitalMarks : palaceLabels(sales.n, sales, pan.chief);
+  // W21 ¶504、514、564–566。求财能力与生门所临的财星分开，天心居首按实务。
+  const financeStar =
+    "生门临天" +
+    sales.star +
+    "，本盘取天" +
+    sales.star +
+    "为财星。" +
+    (sales.star === "心" ? "按实务，天心在求财能力上居首。" : "") +
+    (salesMarks.length
+      ? "生门受限，不能只凭星门组合论吉。"
+      : generates(from, to)
+        ? "星生生门，仍须核星力和资金条件。"
+        : generates(to, from)
+          ? "生门生星，不能倒作星生生门。"
+          : "");
   const constraints = [
     capitalMarks.length &&
       (link === "同宫" ? "共用宫" : "资金宫") + "见" + capitalMarks.join("、"),
@@ -96,6 +113,7 @@ export function capitalAndSales(pan: YinPan | BirthGrid) {
     link,
     flow,
     starLink,
+    financeStar,
     capitalMarks,
     salesMarks,
     limitation,
@@ -169,21 +187,71 @@ export function fundingSupport(
   points: readonly ReturnType<typeof import("./yinBirth").projectYinPeriod>[]
 ) {
   const first = points[0];
-  if (
-    !first ||
-    pan.method !== "yinpan" ||
-    "manual" in pan ||
-    first.platform === first.self ||
-    first.platform !== pan.locate("戊")
-  )
-    return false;
-  const annual = [first.yearStem, first.yearBranch];
-  const blocked = (n: number) =>
-    palaceLabels(n, pan.cells[n], pan.chief).length > 0;
-  if (blocked(first.platform)) return false;
-  const all = [...annual, ...points.flatMap(p => (p.luck ? [p.luck] : []))];
   return (
-    annual.some(p => p.toPlatform === "生我" && !blocked(p.n)) &&
-    !all.some(p => p.toPlatform === "克我" || p.n + first.platform === 10)
+    !!first &&
+    platformState(pan, points) === "help" &&
+    first.platform === pan.locate("戊")
   );
+}
+
+// 用户实务取象。只核实际提供生助的一宫，不改变四害、格名准入或原始评分。
+export function supportSigns(pan: YinPan, n: number, study = false) {
+  const c = pan.cells[n];
+  if (!c || n === 5 || pan.method !== "yinpan") return "";
+  const clear = !palaceLabels(n, c, pan.chief).length;
+  const notes: string[] = [];
+  if (c.god === "值符")
+    notes.push(
+      clear
+        ? "值符临宫，可查能作主、出面解困的人。"
+        : "值符临宫，仍须先核本宫限制。"
+    );
+  if (c.sky[0] === "壬" && c.ground[0] === "戊")
+    notes.push(
+      "壬加戊为小蛇化龙，" + (clear ? "本宫可取其吉意。" : "本宫受限不以吉论。")
+    );
+  const hidden = outerStems(pan).find(r => r.n === n)?.text;
+  if (study && hidden?.includes("丁") && !hidden.includes("／"))
+    notes.push(
+      "暗干丁为星奇，三奇中取象尤显。可指文字，取人时亦可由九天玄女取女性象，或由男丁取男性象，不据此定人。"
+    );
+  return notes.join("");
+}
+
+export function fundingSources(
+  pan: YinPan,
+  points: Parameters<typeof fundingSupport>[1],
+  study = false
+) {
+  if (!fundingSupport(pan, points)) return [];
+  const first = points[0];
+  const byPalace = new Map<number, string[]>();
+  for (const p of [first.yearStem, first.yearBranch]) {
+    if (
+      p.toPlatform !== "生我" ||
+      palaceLabels(p.n, pan.cells[p.n], pan.chief).length
+    )
+      continue;
+    const labels = byPalace.get(p.n) ?? [];
+    labels.push((p === first.yearStem ? "年干" : "年支") + p.symbol);
+    byPalace.set(p.n, labels);
+  }
+  return [...byPalace].map(([n, labels]) => {
+    const c = pan.cells[n];
+    return {
+      n,
+      limited: c.star === "辅",
+      text:
+        labels.join("、") +
+        "落" +
+        c.name +
+        "宫，生" +
+        pan.cells[first.platform].name +
+        "宫。" +
+        supportSigns(pan, n, study) +
+        (c.star === "辅"
+          ? "天辅在此取财象，援助力度有限，可能暂补眼前缺口，不能当作稳定收入。"
+          : ""),
+    };
+  });
 }

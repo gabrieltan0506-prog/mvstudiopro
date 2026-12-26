@@ -12,7 +12,7 @@ type Board = {
   method?: string;
   chief: number;
   gate: number;
-  pillars: string[];
+  pillars: readonly string[];
   dun: string;
   cells: Record<number, Cell> | Cell[];
 };

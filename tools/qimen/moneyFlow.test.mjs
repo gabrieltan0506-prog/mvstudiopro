@@ -91,6 +91,9 @@ for (const [when, n, target, link, star] of [
   for (const present of [true, false]) {
     const { detail, data } = consult(t, "money", { present });
     A.ok(detail.includes(star) && detail.includes(c.flow));
+    A.ok(detail.includes("本盘取天" + c.sales.star + "为财星"));
+    A.equal(c.financeStar.includes("居首"), c.sales.star === "心");
+    if (c.salesMarks.length) A.match(c.financeStar, /受限.*不能/);
     A.equal(!!data.timing, n === target);
     if (link === "克我") A.match(detail, /不能断亏本/);
   }

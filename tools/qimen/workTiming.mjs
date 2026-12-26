@@ -1,3 +1,4 @@
+import { platformState } from "../../shared/bazi/yinPlatform.ts";
 import { separateBirthReason } from "./sameBirthPillars.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { branchPalace, relation } from "./chart.mjs";
@@ -73,24 +74,7 @@ function platformReading(pan, segment) {
     r.luck ? [point(segment.monthAsLuck ? "代运" : "运", r.luck)] : []
   );
   const annual = [point("年干", yearStem), point("年支", yearBranch)];
-  const all = [...luck, ...annual];
-  const push = p => p.opposite || p.relation === "克我";
-  const help = p => p.relation === "生我" && !p.marks.length;
-  // 有生有克但岗位受限时，保留分歧，不把原先的分看改判成共同压力。
-  const mixed = all.some(push) && all.some(help);
-  const limited = limits.length && (mixed || annual.some(help));
-  const state =
-    self === platform
-      ? "shared"
-      : limited
-        ? "limited"
-        : mixed
-          ? "mixed"
-          : annual.some(push)
-            ? "pressure"
-            : annual.some(help)
-              ? "help"
-              : "silent";
+  const state = platformState(pan, segment.readings);
   return {
     state,
     limits,
