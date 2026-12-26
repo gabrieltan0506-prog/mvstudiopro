@@ -315,3 +315,48 @@ for (const [time, seat, n, empty, horse] of [
     )
   );
 }
+
+// W22 ¶1168–1169、W15 ¶2000–2001。全局快慢与原宫空马并列，不换原宫或尺度。
+for (const [key, time, pace, signal] of [
+  ["rank", "2029-12-30T20:00", "全伏吟，事情进展偏慢", "马星"],
+  ["love", "2030-05-28T16:00", "全反吟，事情进展偏快", "空亡"],
+  ["goods", "2030-03-29T16:00", "全反吟，事情进展偏快", "空亡"],
+  ["job", "2029-12-30T20:00", "全伏吟，事情进展偏慢", "马星"],
+  ["money", "2030-02-03T06:00", "全反吟，事情进展偏快", "资金"],
+  ["space", "2030-01-06T18:00", "全伏吟，事情进展偏慢", "马星"],
+]) {
+  const { data } = consult(time, key, {
+    ...front,
+    moneyMode: "business",
+    seat: "右后",
+    trade: "single",
+  });
+  const [p] = data.timing;
+  for (const direction of ["past", "future"]) {
+    const unit = key === "job" ? "month" : "year";
+    const z = timingWindows(time, p, { unit, direction, count: 1 });
+    const notes = z.analysis.join("");
+    A.equal(notes.split(pace).length, 2);
+    A.ok(notes.includes(signal));
+    A.equal(z.unit, unit);
+    A.equal(branchPalace(z.fill[0].branch), p.n);
+    A.equal(branchPalace(z.opposite[0].branch), 10 - p.n);
+  }
+}
+// 单星、单门及星门相反时不套用整局判断。
+for (const time of [
+  "2029-12-27T04:00",
+  "2029-12-27T10:00",
+  "2029-12-28T20:00",
+  "2029-12-31T22:00",
+  "2029-12-31T14:00",
+  "2030-01-09T06:00",
+]) {
+  const p = consult(time, "rank", front).data.timing[0];
+  const z = timingWindows(time, p, {
+    unit: "year",
+    direction: "future",
+    count: 1,
+  });
+  A.doesNotMatch(z.analysis.join(""), /全[伏反]吟/);
+}

@@ -280,6 +280,19 @@ export function timingWindows(time, point, options) {
       ? compareLoveYears(at, c.pillars, step, count, point.loveContrast)
       : null;
   const analysis = explain(point, c, unit, fill, opposite);
+  // W21 ¶77 分整局与单星、单门。仅星门同伏或同反时补充全局快慢。
+  const pattern = ["伏吟", "反吟"].find(
+    label =>
+      c.patterns.includes("星" + label) && c.patterns.includes("门" + label)
+  );
+  if (pattern)
+    analysis.push(
+      `星门全${pattern}，事情进展偏${pattern === "伏吟" ? "慢" : "快"}（W22 ¶1168–1169、W15 ¶2000–2001 同文）。` +
+        ((cell.horse && pattern === "伏吟") || (cell.void && pattern === "反吟")
+          ? "原宫与全局快慢并见，不能据此定谁先谁后。"
+          : "") +
+        "快慢只作参考，不改原宫冲填，也不换算具体天数。"
+    );
   if (cell.void)
     analysis.push(
       `这里看时间地支怎样冲实${point.palace}宫。原宫还在空亡时，不能反过来断它主动冲对方（王氏收课，Z-V34 27:03–27:48）。`
