@@ -1,0 +1,156 @@
+import { controls } from "../../shared/bazi/constants.ts";
+import { doorPhase } from "../../shared/qimenInk.ts";
+import { additional } from "./patternBook.mjs";
+import { boardExclusions } from "./election.mjs";
+import { combinationBlocks } from "./combinations.mjs";
+
+const refs = new Map(additional);
+const wonderPairs = new Set(["乙己", "乙辛", "丙戊", "丙庚", "丁壬", "丁癸"]);
+const guardHours = new Set(["庚午", "己卯", "戊子", "丁酉", "丙午", "乙卯"]);
+const visibleHours = [["甲子", "甲戌"], ["甲申"], ["甲午"], ["甲辰"], ["甲寅"]];
+const timeTombs = { 丙戌: 6, 壬辰: 4, 癸未: 2, 戊戌: 6, 己丑: 8, 丁丑: 8 };
+const gengNames = ["岁格（年格）", "月格", "日格（原记日干）", "时格"];
+
+// 仅供点宫校读。单宫与全盘分开，异文不构成第二次命中。
+export function patternReview(c, n) {
+  const cell = c.cells[n];
+  if (c.method !== "yinpan" || c.manual || !cell || n === 5) return [];
+  const { sky, ground, door, phase } = cell,
+    top = sky[0],
+    bottom = ground[0],
+    pair = top + bottom;
+  const day = c.pillars[2][0],
+    hour = c.pillars[3];
+  const out = [];
+  const hit = (scope, name, why, extra = "") =>
+    out.push({ scope, name, why, ref: refs.get(name) + extra });
+  const here = (name, why, extra) => hit("本宫", name, why, extra);
+  const board = (name, why, extra) => hit("全盘", name, why, extra);
+  const variant = (name, why, extra) => hit("异文待核", name, why, extra);
+  const main = "主干" + top + "加" + bottom;
+  if (wonderPairs.has(pair)) {
+    if (c.gate === n)
+      here(
+        "三奇得使",
+        main + "，值使" + door + "门同宫。两项均合，不据此解除其他限制。",
+        "、另参 W36 ¶721、725"
+      );
+    else
+      variant(
+        "三奇得使",
+        main + "合讲义干对，值使门在别宫。按同宫条件不取。",
+        "、另参 W36 ¶725"
+      );
+  }
+  if (c.gate === n && bottom === "丁" && guardHours.has(hour))
+    here("玉女守门", hour + "时，值使" + door + "门临地盘主干丁。");
+  else if (c.gate === n && ground.includes("丁"))
+    variant(
+      "玉女守门",
+      hour +
+        "时，" +
+        (bottom === "丁"
+          ? "时柱不在讲义六例内。"
+          : "丁为地盘寄干，未按主干判入。")
+    );
+  if (top === "庚") {
+    const label = { 乙: "合格", 丙: "贼格", 丁: "破格" }[bottom];
+    if (label)
+      here("奇格（合格、贼格、破格）", main + "，本宫为" + label + "。");
+    c.pillars.forEach((p, i) => {
+      if (p[0] === bottom)
+        here(
+          gengNames[i],
+          main +
+            "，地盘为" +
+            "年月日时"[i] +
+            "干。" +
+            (i === 2 ? "又称伏干格，同一条件。" : ""),
+          i === 2 ? "、另参 W36 ¶782–783" : ""
+        );
+    });
+  }
+  if (top === day && bottom === "庚")
+    here("飞干格", main + "，天盘日干在上。", "、另参 W36 ¶784–785");
+  const water = [
+    n === 1 ? "坎宫" : "",
+    "壬癸".includes(bottom) ? "地盘" + bottom : "",
+  ].filter(Boolean);
+  const metal = [
+    [6, 7].includes(n) ? cell.name + "宫" : "",
+    "庚辛".includes(bottom) ? "地盘" + bottom : "",
+  ].filter(Boolean);
+  if ("丙丁".includes(top) && water.length)
+    here("火入水乡", "天盘" + top + "临" + water.join("、") + "。");
+  if (top === "乙" && metal.length)
+    here("木入金乡", "天盘乙临" + metal.join("、") + "。");
+  if (cell.pressure)
+    here("门迫", door + "门属" + doorPhase[door] + "，门克宫" + phase + "。");
+  if (controls(phase, doorPhase[door]))
+    here(
+      "门制",
+      cell.name +
+        "宫属" +
+        phase +
+        "，克" +
+        door +
+        "门" +
+        doorPhase[door] +
+        "，与门迫分判。"
+    );
+  if (cell.void) here("空亡", hour + "时，本宫落时旬空。");
+  const stems = [...sky]
+    .map((g, i) => [i ? "天寄" : "天盘", g])
+    .concat([...ground].map((g, i) => [i ? "地寄" : "地盘", g]));
+  for (const [name, mark, group] of [
+    ["六仪击刑", "击刑", "戊己庚辛壬癸"],
+    ["三奇入墓", "入墓", "乙丙丁"],
+  ]) {
+    const marked = stems
+      .filter(([, g]) => group.includes(g) && c.marks(n, g).includes(mark))
+      .map(([side, g]) => side + g);
+    if (marked.length)
+      here(name, marked.join("、") + "在" + cell.name + "宫" + mark + "。");
+  }
+  if (hour[0] === top && timeTombs[hour] === n) {
+    if (c.marks(n, top).includes("入墓"))
+      here("时干入墓", hour + "时，天盘" + top + "在" + cell.name + "宫入墓。");
+    else
+      variant(
+        "时干入墓",
+        hour + "时，讲义列此宫，第十讲六仪不另论墓，盘面不加墓。"
+      );
+  }
+  const conflicts = combinationBlocks(cell, c).filter(v =>
+    v.startsWith("悖格")
+  );
+  if (conflicts.length)
+    here(
+      "悖格",
+      "主寄同查，" + conflicts.map(s => s.slice(3, -1)).join("、") + "。"
+    );
+  const visible = visibleHours["甲乙丙丁戊己庚辛壬癸".indexOf(day) % 5];
+  if (visible.includes(hour))
+    board(
+      "天显时格",
+      c.pillars[2] + "日" + hour + "时，按日干和时柱核对。仍按原规排除伏吟。"
+    );
+  for (const type of ["伏", "反"]) {
+    const matched = c.patterns.filter(s => s.endsWith(type + "吟"));
+    if (matched.length)
+      board(
+        type + "吟（星" + type + "、门" + type + "、全" + type + "）",
+        matched.join("、") +
+          (matched.length === 2 ? "，全" + type + "吟。" : "。")
+      );
+  }
+  if (c.chief === c.gate)
+    variant(
+      "暗干伏吟",
+      "值符、值使同宫。W21 另有求变排法，W09 亦有常排例，不改原盘。",
+      "、W09 ¶3052–3070"
+    );
+  if (boardExclusions(c).includes("五不遇时"))
+    board("五不遇时", "时干" + hour[0] + "克日干" + day + "，阴阳相同。");
+  return out;
+}

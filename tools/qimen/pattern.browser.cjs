@@ -54,6 +54,8 @@ const { pathToFileURL } = require("node:url");
         ),
         ["丙丙", "丙己", "己丙", "己己"]
       );
+      A.match(await text('[data-review="本宫"]'), /天寄己、地寄己.*悖格/s);
+      A.match(await text('[data-review="全盘"]'), /星伏吟/);
       await p.click("#patternBook summary");
       await p.waitForSelector("#patternItems .pattern-item");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 131);
@@ -81,18 +83,31 @@ const { pathToFileURL } = require("node:url");
       await p.click(".palace-names summary");
       A.match(await text(".palace-names"), /云遁.*青龙逃走/s);
       await fit();
+      for (const [when, room, scope, expected] of [
+        ["2026-01-01T04:00", 3, "本宫", /庚加丁，本宫为破格/],
+        ["2026-01-01T10:00", 1, "全盘", /五不遇时.*辛克日干乙/s],
+        ["2026-01-07T02:00", 8, "异文待核", /时干入墓.*盘面不加墓/s],
+        ["2026-01-05T04:00", 3, "本宫", /三奇得使.*值使休门同宫/s],
+      ]) {
+        await set("#time", when);
+        await p.click('[data-palace="' + room + '"]');
+        await p.click(".palace-names summary");
+        A.match(await text('[data-review="' + scope + '"]'), expected);
+        await fit();
+      }
       await p.click("#zhirun");
       A.equal(await p.$(".palace-names"), null);
       await p.click("#lifeMode");
       await p.click("#natalExample");
       await p.click('[data-palace="3"]');
       A.ok((await text(".palace-names")).includes("天盘"));
+      A.ok((await p.$$(".palace-names [data-review]")).length);
       await p.click("#chaibu");
       A.equal(await p.$(".palace-names"), null);
       A.deepEqual(errors, []);
       console.log(
         width,
-        "131 条查名，主寄四组、异名来源、同宫两说、生时问事切换和三法隔离通过"
+        "131 条查名，主寄四组、本宫全盘与异文、同宫两说、生时问事切换和三法隔离通过"
       );
     }
   } finally {

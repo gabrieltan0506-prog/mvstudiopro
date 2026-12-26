@@ -1,3 +1,4 @@
+import { patternReview } from "./patternReview.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { names, additional } from "./patternBook.mjs";
 import { stemPairs } from "./combinations.mjs";
@@ -82,6 +83,35 @@ function entry({ pair, items, label }, text) {
     "</div>"
   );
 }
+function reviewRows(c, n, text) {
+  const review = patternReview(c, n);
+  return ["本宫", "全盘", "异文待核"]
+    .map(scope => {
+      const rows = review.filter(v => v.scope === scope);
+      if (!rows.length) return "";
+      return (
+        '<div class="row" data-review="' +
+        scope +
+        '"><b>' +
+        scope +
+        "</b>" +
+        rows
+          .map(
+            v =>
+              "<p><strong>" +
+              text(v.name) +
+              "</strong><br>" +
+              text(v.why) +
+              "<br><small>" +
+              text(v.ref) +
+              "</small></p>"
+          )
+          .join("") +
+        "</div>"
+      );
+    })
+    .join("");
+}
 export function palaceNames(c, n, text) {
   const rows = palacePairs(c, n);
   if (!rows.length) return "";
@@ -121,6 +151,7 @@ export function palaceNames(c, n, text) {
     rows.length +
     " 组</summary>" +
     compared +
+    reviewRows(c, n, text) +
     rows.map(row => entry(row, text)).join("") +
     "<small>天盘在前，地盘在后。暗干不配对。" +
     sources +

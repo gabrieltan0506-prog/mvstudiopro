@@ -130,7 +130,7 @@ export function room(v, board) {
 }
 
 // 现场布局与按时择吉共用整局禁项、宫位和门方，不在这里评定择吉事项。
-export function boardEvidence(c) {
+export function boardExclusions(c) {
   if (c.method !== "yinpan") throw Error("宫位复核仅用于道家阴盘");
   // 整局禁用，星、门有一种伏吟或反吟即止。不能改动问事、应期和生时盘的读法。
   const exclusions = c.patterns.filter(x => /伏吟|反吟/.test(x));
@@ -142,6 +142,11 @@ export function boardEvidence(c) {
     controls(STEM_ELEMENT[hourStem], STEM_ELEMENT[dayStem])
   )
     exclusions.push("五不遇时");
+  return exclusions;
+}
+
+export function boardEvidence(c) {
+  const exclusions = boardExclusions(c);
   const cells = Object.fromEntries(
     Object.values(c.cells).map(v => [v.n, room(v, c)])
   );
