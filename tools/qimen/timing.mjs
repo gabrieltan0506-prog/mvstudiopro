@@ -140,7 +140,7 @@ function explain(point, c, unit, fill, opposite) {
         moved = describe(b, cell.void ? "冲实" : "冲动");
       const pair = a.start < b.start ? [filled, moved] : [moved, filled];
       flow.analysis.push(
-        `两组各取最近一段，按时间先后为${pair[0]}、${pair[1]}。王氏认为填实的力量较强，冲的力量较弱（W21 ¶84）。这只是两段的日历顺序，不能据此认定哪一段收款。`
+        `两组各取最近一段，按日历先后为${pair[0]}、${pair[1]}。王氏认为填实的力量较强，冲的力量较弱（W21 ¶84）。不能据此认定哪一段收款。`
       );
     }
     return flow.analysis;
@@ -179,7 +179,7 @@ function explain(point, c, unit, fill, opposite) {
             reason[point.kind],
         ];
   notes.push(
-    `本宫填实的提示较强，对宫${cell.void ? "冲实" : "冲动"}的提示较弱。两组各按时间排列，先后不代表成败（W21 ¶84，W26 ¶451）。`
+    `本宫填实的提示较强，对宫${cell.void ? "冲实" : "冲动"}的提示较弱。时段先后不代表成败（W21 ¶84，W26 ¶451）。`
   );
   if (point.topic === "rank" && point.kind === "self" && cell.void)
     notes.push(

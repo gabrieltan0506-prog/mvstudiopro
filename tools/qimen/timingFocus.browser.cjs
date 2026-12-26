@@ -98,6 +98,35 @@ const { pathToFileURL } = require("node:url");
           []
         );
       }
+      // W21 ¶1591 和 W09 ¶3634、3942。问时落在填实期内，两方向共用当期。
+      for (const [topic, t, id, next, previous] of [
+        ["money", "2005-08-03T15:34", "0", "甲申", "壬申"],
+        ["goods", "2005-11-17T09:51", "0", "戊戌", "丙戌"],
+        ["rank", "2007-02-27T09:34", "1", "癸丑", "辛丑"],
+      ]) {
+        await p.click("#" + topic);
+        await setTime(t);
+        await p.select("#timingRole", id);
+        const fills = () =>
+          p.$$eval("#timingResult > .when-group", xs =>
+            Array.from(xs[0].querySelectorAll("button"), x => x.textContent)
+          );
+        const currentRows = await fills();
+        A.match(currentRows[0], /当期/);
+        A.ok(currentRows[1].startsWith(next));
+        await p.select("#timingDirection", "past");
+        const pastRows = await fills();
+        A.equal(pastRows[0], currentRows[0]);
+        A.ok(pastRows[1].startsWith(previous));
+        if (topic === "money")
+          A.match(
+            await text(".when-analysis"),
+            /戊寅月冲动、癸未月（当期）填实/
+          );
+        A.match(await text("#timingResult"), /前后.*同一整段.*由近到远/);
+        await p.select("#timingDirection", "future");
+        A.deepEqual(await fills(), currentRows);
+      }
       await p.click("#love");
       await setTime("2005-11-18T09:10");
       await p.select("#timingUnit", "year");

@@ -552,6 +552,18 @@ const { launch } = require("puppeteer"),
       await p.select("#electRange", "days");
       await cleared();
       A.equal(await value("#electDays"), "11");
+      // 旧控件值无法匹配现行选项时，不回落到其他题目或默认日历。
+      for (const [field, invalid, valid, cue] of [
+        ["#electTopic", "开业、签约与项目启动", "work", /查看内容/],
+        ["#electRange", "obsolete", "days", /查询范围/],
+      ]) {
+        await set(field, invalid);
+        await p.click("#electRun");
+        A.match(await t("#electError"), cue);
+        A.equal(await t("#electOutput"), "");
+        await p.select(field, valid);
+        await cleared();
+      }
       await set("#electDays", "32");
       await cleared();
       await p.click("#electRun");

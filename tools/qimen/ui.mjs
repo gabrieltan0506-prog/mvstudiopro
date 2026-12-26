@@ -406,7 +406,7 @@ function timingPanel(points, c) {
         points.find(v => v.opposite.split("、").includes(z.pillar[1]));
       const line = (name, branches, periods, target = () => p) =>
         `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => period(z, target(z))).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
-      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，每组最多列两段，包含符合条件的当期。</p>
+      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，若符合条件，前后查到的是同一整段。冲、填各从问时由近到远，最多列两段。</p>
       <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
       ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "每种情况最多列两段", result.contrast, contrast) + "</div>" : ""}
       ${line("本宫填实", p.fill, result.fill)}${line(result.oppositeLabel, p.opposite, result.opposite)}
@@ -838,7 +838,12 @@ $("#electRun").onclick = () => {
   if (!electionAllowed()) return;
   try {
     const topic = val("electTopic");
-    const month = val("electRange") === "month";
+    if (topic !== "guide" && !Object.hasOwn(electionTopics, topic))
+      throw Error("请重新选择查看内容。");
+    const range = val("electRange");
+    if (range !== "month" && range !== "days")
+      throw Error("请重新选择查询范围。");
+    const month = range === "month";
     const model = month
       ? electionMonth(val("electMonth"))
       : electionCalendar(time.value, $("#electDays").valueAsNumber);
