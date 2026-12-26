@@ -68,6 +68,7 @@ function yearlyFacts(box, year, onEdit) {
       ["未申请", "对方承诺，尚未到账", "均未办成", "部分到账", "全部到账"],
     ],
     ["借款过程", ["未发现异常", "有疑虑", "本人反映受骗"]],
+    ["年度积蓄", ["存下了钱", "没存下钱", "记不清"]],
   ].map(([label, choices]) => {
     const row = put(facts, "label", label);
     const el = put(row, "select");
@@ -99,7 +100,7 @@ function yearlyFacts(box, year, onEdit) {
       onEdit();
     };
   const update = () => {
-    heading.textContent = year.value + " 公历年 · 本人所得与资金来源";
+    heading.textContent = year.value + " 公历年 · 本人所得、资金来源与积蓄";
     facts.hidden =
       Number(year.value) > new Date(Date.now() + 28800000).getUTCFullYear();
     fields.forEach(
@@ -110,6 +111,7 @@ function yearlyFacts(box, year, onEdit) {
   return {
     update,
     income: () => (facts.hidden ? undefined : byYear.get(year.value)?.[0]),
+    savings: () => (facts.hidden ? undefined : byYear.get(year.value)?.[4]),
   };
 }
 
@@ -163,6 +165,16 @@ export function bindMonthReview(
         "p",
         "本人记录该公历年没有赚到钱。偏正的财项未能说明本人所得。公历年与节月范围不同，不能倒推每月盈亏。"
       ).className = "month-discrepancy";
+    }
+    if (facts.savings() === "没存下钱") {
+      put(
+        report,
+        "p",
+        year.value +
+          " 年没有存下钱。进账和最后能留下的钱要分开看。" +
+          (levels.includes(1) ? "财项偏正不能说明积蓄增加。" : "") +
+          "这条记录不计入任何一个月的净收支。"
+      ).className = "year-savings";
     }
     const sources = monthBases(chosen);
     if (!sources.length) return;

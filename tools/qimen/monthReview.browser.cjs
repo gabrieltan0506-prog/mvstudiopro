@@ -63,6 +63,17 @@ const A = require("node:assert/strict");
       await p.select(".year-facts label:nth-of-type(3) select", "均未办成");
       A.match(await text(".year-facts p"), /没有赚到钱.*均未办成/);
       A.equal(await p.$eval(first, n => n.value), "unknown");
+      const savings = '.year-facts select[aria-label="年度积蓄"]';
+      await p.select(savings, "没存下钱");
+      A.equal(await text(report), "");
+      await p.click(trigger);
+      A.match(await text(report), /已核实 0 \/ 12.*暂无相合比例/s);
+      A.match(
+        await text(".year-savings"),
+        /2020 年没有存下钱.*不计入任何一个月/
+      );
+      A.equal(await p.$eval(first, n => n.value), "unknown");
+      await p.click(trigger);
       await p.select(first, "loss");
       await p.click(trigger);
       A.match(await text(report), /已核实 1 \/ 12.*净减 1.*已核实 1 \/ 60/s);
@@ -122,6 +133,13 @@ const A = require("node:assert/strict");
       const originalBasis = await text(".month-basis");
       await p.select(".year-facts select", "赚到钱");
       A.equal(await p.$(".month-discrepancy"), null);
+      A.match(await text(".year-savings"), /财项偏正不能说明积蓄增加/);
+      for (const value of ["存下了钱", "记不清", "未记录"]) {
+        await p.select(savings, value);
+        A.equal(await p.$(".year-savings"), null);
+        A.match(await text(report), /已核实 1 \/ 12.*净减 1/s);
+      }
+      await p.select(savings, "没存下钱");
       A.equal(await text(".month-basis"), originalBasis);
       A.ok(await p.$(".month-basis[open]"));
       await p.select(".year-facts select", "没有赚到钱");
@@ -155,12 +173,13 @@ const A = require("node:assert/strict");
         ).screenshot({ path: process.argv[3] + "/month-" + width + ".png" });
       await p.select(yearly, "2019");
       A.equal(await text(".year-facts p"), "");
+      A.equal(await p.$eval(savings, n => n.value), "未记录");
       A.equal(await p.$(".month-basis,.month-discrepancy"), null);
       A.equal(await p.$(".month-entry details,.month-bazi,.month-qimen"), null);
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 12.*已核实 1 \/ 60/s);
       await p.select(yearly, "2020");
-      A.match(await text(".year-facts p"), /均未办成/);
+      A.match(await text(".year-facts p"), /均未办成.*年度积蓄 没存下钱/);
       A.equal(await p.$eval(first, n => n.value), "gain");
       await p.select(first, "unknown");
       await p.click(trigger);
@@ -175,6 +194,7 @@ const A = require("node:assert/strict");
       await p.waitForSelector(first);
       await p.click(trigger);
       A.match(await text(report), /已核实 0 \/ 60/);
+      A.equal(await p.$eval(savings, n => n.value), "未记录");
       await p.click("#askMode");
       A.equal(await p.$("#monthReview"), null);
       A.deepEqual(errors, []);
