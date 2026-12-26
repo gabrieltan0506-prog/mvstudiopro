@@ -2,6 +2,8 @@ import {
   birthBusiness,
   businessYear,
   capitalAndSales,
+  fundingNote,
+  fundingSupport,
 } from "../../../../shared/bazi/yinBusiness";
 import { Converter } from "opencc-js";
 import { jointWork } from "./jointWork";
@@ -56,7 +58,8 @@ function phaseNote(
   cash: ReturnType<typeof capitalAndSales>,
   monthPair?: string,
   early = false,
-  workPressure = false
+  workPressure = false,
+  aligned = false
 ) {
   const { yearStem: a, yearBranch: b, luck } = points[0];
   if (!luck) throw Error("缺少大運當令字");
@@ -67,10 +70,29 @@ function phaseNote(
       ? "尚未交運，先看下步大運。"
       : "大運以" + luck.symbol + "當令。";
   const contact = cash && !monthPair && businessYear(cash, b.n);
+  const cell = pan.cells[points[0].platform];
+  const funding =
+    aligned && cash && !monthPair && !student && fundingSupport(pan, points);
+  const warning = funding ? fundingNote(cell) : "";
   const evidence =
     stage +
     guidanceText(reason) +
-    (contact ? "若有經營，" + guidanceText(contact) : "");
+    (contact ? "若有經營，" + guidanceText(contact) : "") +
+    (funding
+      ? guidanceText(
+          "资金与岗位同宫，流年有生助。" +
+            cell.god +
+            "、天" +
+            cell.star +
+            "星、" +
+            cell.door +
+            "门，" +
+            cell.sky[0] +
+            "加" +
+            cell.ground[0] +
+            "。"
+        )
+      : "");
   // 只把同一运段、同一事项的共同判断写入长短两版。宫位定位不推导收支。
   if (workPressure && !student && !monthPair && year.work.level === -1) {
     return {
@@ -79,6 +101,16 @@ function phaseNote(
         "本段崗位交接需要留意。化解建議　交接前請接手人獨立試做一次，先補齊所缺的資料與權限。",
       short: "崗位交接前請接手人獨立試做一次，確認資料和權限齊備。",
       theme: "工作",
+    };
+  }
+  if (funding) {
+    return {
+      evidence,
+      detail:
+        guidanceText(warning) +
+        "支援來源待核，先看實際到帳日期與金額。未兌現的款項先不列入可用資金。",
+      short: "支援與借款另記，營業收入只計實收。",
+      theme: "資金核對",
     };
   }
   const at = (p: Projection["yearStem"]) =>
@@ -275,7 +307,8 @@ export function birthReader(
         undefined,
         early,
         workPressureStarts?.has(start) === true &&
-          jointWork(input.pillars, pan, year.pillar, luck, active, early)
+          jointWork(input.pillars, pan, year.pillar, luck, active, early),
+        input.pillars.every((v, i) => v === pan.pillars[i])
       );
       return {
         start,

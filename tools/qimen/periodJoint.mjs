@@ -5,15 +5,8 @@ import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
 
 // 只合并同一运段、同一事项已有的证据。核物取本项受阻的原宫，不借全年总评指定物件。
-// 实务补充。只在核实资金来源时读此象，不把八神九星改列四害。
-export function fundingNote(cell) {
-  return (
-    (cell.god === "腾蛇" ? "腾蛇临资金，口头承诺可能落空。" : "") +
-    (cell.star === "英"
-      ? "天英重外在表现，条件看似优厚，实际可用的资金可能有限。"
-      : "")
-  );
-}
+import { fundingSupport, fundingNote } from "../../shared/bazi/yinBusiness.ts";
+export { fundingNote };
 
 function combination(c) {
   const pair = c.sky[0] + c.ground[0];
@@ -147,10 +140,7 @@ export function periodJoint(chart, pan, s, timing) {
           .filter(p => p.opposite || p.relation === "克我")
           .map(p => p.n),
       ];
-      const funded =
-        qmDir > 0 &&
-        platform === pan.locate("戊") &&
-        work.board.annual.some(p => p.relation === "生我" && !p.marks.length);
+      const funded = qmDir > 0 && fundingSupport(pan, s.readings);
       const uncertainty = funded ? fundingNote(pan.cells[platform]) : "";
       rows.push({
         topic: uncertainty

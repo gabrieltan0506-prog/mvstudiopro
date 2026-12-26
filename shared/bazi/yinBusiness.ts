@@ -152,3 +152,38 @@ export function birthBusiness(grid: BirthGrid) {
     `核对商品利润，食神${stem}在${product.name}，时干${grid.pillars[3][0]}在${market.name}。${hint}。`
   );
 }
+
+// 实务补充。只在核实资金来源时读此象，不把八神九星改列四害。
+export function fundingNote(cell: { god: string; star: string }) {
+  return (
+    (cell.god === "腾蛇" ? "腾蛇临资金，口头承诺可能落空。" : "") +
+    (cell.star === "英"
+      ? "天英重外在表现，条件看似优厚，实际可用的资金可能有限。"
+      : "")
+  );
+}
+
+// 岗位、资金同宫，仅取本段流年生助。本人同宫、有克冲或生受阻，均不当作明确支持。
+export function fundingSupport(
+  pan: YinPan,
+  points: readonly ReturnType<typeof import("./yinBirth").projectYinPeriod>[]
+) {
+  const first = points[0];
+  if (
+    !first ||
+    pan.method !== "yinpan" ||
+    "manual" in pan ||
+    first.platform === first.self ||
+    first.platform !== pan.locate("戊")
+  )
+    return false;
+  const annual = [first.yearStem, first.yearBranch];
+  const blocked = (n: number) =>
+    palaceLabels(n, pan.cells[n], pan.chief).length > 0;
+  if (blocked(first.platform)) return false;
+  const all = [...annual, ...points.flatMap(p => (p.luck ? [p.luck] : []))];
+  return (
+    annual.some(p => p.toPlatform === "生我" && !blocked(p.n)) &&
+    !all.some(p => p.toPlatform === "克我" || p.n + first.platform === 10)
+  );
+}

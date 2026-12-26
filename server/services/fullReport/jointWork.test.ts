@@ -200,3 +200,46 @@ it.each([
     expect(target.test(shortBirthNote(data))).toBe(expected.some(Boolean));
   }
 );
+
+it("资金与岗位同宫受生时，长短文区分援助、借款与营业回款", () => {
+  const c = sample(1981, 3, 20, 16, "male");
+  const seed = birthYinSeed(c, "yinpan");
+  const subjectId = "test-fund";
+  const input = {
+    subjectId,
+    pillars: seed.sourcePillars,
+    birthPan: { subjectId, seed },
+    ageAtIssue: 51,
+    startMonth: "2032-02",
+    luck: c.luck.steps.map(s => ({
+      step: s.step,
+      start: s.startLocal.slice(0, 10),
+      pillar: s.ganzhi,
+    })),
+  };
+  const report = buildReaderEngine(input);
+  const target = report.years.find(y => y.year === 2032)!.birthReading!;
+  expect(target.grid.pillars).toEqual(seed.sourcePillars);
+  expect(target.rows[0].evidence).toMatch(/騰蛇.*天英/);
+  expect(target.rows[0].detail).toMatch(/口頭承諾.*到帳/);
+  expect(shortBirthNote(target)).toContain("支援與借款另記");
+  for (const y of report.years.filter(y => y.year !== 2032)) {
+    for (const r of y.birthReading!.rows)
+      if (!r.evidence.includes("資金與崗位同宮"))
+        expect(r.short).not.toContain("支援與借款");
+  }
+  const [{ phases }] = annualPeriodsOf(buildCalendar(input, "basic"));
+  const yr = {
+    pillar: report.years[0].pillar,
+    work: { level: 0 },
+    money: { level: 0 },
+    home: { level: 0 },
+  };
+  for (const opts of [
+    { ageAtIssue: 17 },
+    { editorial: { audience: "student" } },
+  ]) {
+    const read = birthReader({ ...input, ...opts }, phases[0])!;
+    expect(shortBirthNote(read(yr, phases))).not.toContain("支援與借款");
+  }
+});
