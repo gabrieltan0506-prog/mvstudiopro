@@ -207,6 +207,14 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .guide-times tbody tr:nth-child(even){background:#f8f4eb}
 .guide-times span{display:inline-block;margin-right:1.5em;white-space:nowrap}
 @media(max-width:500px){.guide-times{font-size:15px}.guide-times th,.guide-times td{padding:.6em .2em}.guide-times span{margin-right:0}.guide-times tbody th{width:50%}}
+#layoutMonthResult details{padding:8px 0;overflow-wrap:anywhere}
+#layoutMonthResult>div{border-bottom:1px solid #cbb895;margin:10px 0}
+.layout-sheet{color:#15374b;background:#fcfaf4;padding:6px;line-height:1.45}
+.layout-sheet>strong{font-size:1.18em;color:#144e6a}
+.layout-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:15px}
+.layout-compare>div{min-width:0;text-align:center}
+.layout-sheet p{margin:.5em 0}
+.layout-sheet [data-face]>[data-slot].is-target{box-shadow:inset 0 0 0 2px #956331;background:#f6ead2}
 #print-scroll{display:none}
 .scroll-sheet svg[data-orientation=portrait]{max-width:640px;margin:auto}
 @page guideTimes{size:A4 portrait;margin:18mm}
@@ -220,6 +228,14 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  #print-scroll>svg{page:scroll;display:block;width:297mm;height:209.9mm;break-inside:avoid}
  #print-scroll>svg[data-orientation=portrait]{page:portraitScroll;width:210mm;height:296.9mm}
  #print-scroll>svg+svg{break-before:page}
+ #print-scroll>.layout-sheet{page:scroll;width:297mm;height:209.9mm;break-inside:avoid;padding:10mm 14mm;outline:1px solid #ba9e64;outline-offset:-5mm;font:13pt/1.35 "Times New Roman","Songti SC",serif}
+ #print-scroll>.layout-sheet+.layout-sheet{break-before:page}
+ #print-scroll .layout-compare{grid-template-columns:1fr 1fr;gap:9mm}
+ #print-scroll .layout-compare>div:only-child{grid-column:1/-1}
+ #print-scroll .layout-compare .elec-board[data-face]{width:121mm;font-size:13pt;margin:3mm auto}
+ #print-scroll .layout-sheet>strong{display:block;font-size:17pt;letter-spacing:.04em;border-bottom:1px solid #bda475;padding-bottom:2mm}
+ #print-scroll .layout-sheet>p{margin:2mm 0 4mm;color:#79552f}
+ #print-scroll .layout-compare p{font-size:11pt;margin:1mm 0}
  body:has(>#print-scroll>.guide-times){page:guideTimes}
  #print-scroll>.guide-times{margin:0;font-size:12pt}
  #print-scroll>.guide-times tr{break-inside:avoid}
@@ -309,6 +325,10 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <div id="manualResult" aria-live="polite"></div>
 <section id="layoutPlan" hidden>
 <fieldset><legend>可摆放方位</legend><div class="plan-directions"></div></fieldset>
+<h3>自选布局 · 整月六格复核</h3>
+<p>沿用上方可摆放方位。每天从零时核到亥时结束，交节分段。原位与顺转分列，四害待解只供对照。勾选要打印的盘，到场再核。</p>
+<div class="wrap"><label>月份 <input id="layoutMonth" type="month" min="1901-01" max="2099-12"></label><button id="layoutMonthRun" type="button">筛选整月布局</button></div>
+<div id="layoutMonthStatus" role="status"></div><div id="layoutMonthResult"></div>
 <label>范围 <select id="planSpan"><option value="1">只看所填时间</option><option value="12">连续十二个时辰</option><option value="36">连续三十六个时辰</option></select></label>
 <h3>日时两宫 · 逐时试排九局</h3>
 <p>两个筛选共用上方范围。按北京时间每隔两小时取样，每次独立定遁，比较原位与七个转向。日干为用神，日时同宫只看一宫，分宫须合看两宫。再核转后的四害、门向及生克。双宫都要落在勾选的方位，未勾选时查全部方位。</p>

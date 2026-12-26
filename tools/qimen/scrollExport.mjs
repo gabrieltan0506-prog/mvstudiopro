@@ -75,7 +75,7 @@ export function bindScrollExport(detail, name) {
   };
 }
 
-function printSheets(pages, name) {
+export function printSheets(pages, name) {
   if (!pages.length || document.getElementById("print-scroll")) return;
   const previous = document.title;
   const sheet = document.createElement("div");

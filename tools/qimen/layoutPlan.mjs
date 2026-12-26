@@ -1,3 +1,4 @@
+import { bindLayoutMonth } from "./layoutMonth.mjs";
 import {
   layoutHits,
   layoutCatalog,
@@ -59,6 +60,7 @@ export function bindPlan($, pick) {
   fillDirections(root);
   let base;
   function clear() {
+    resetMonth();
     $("#pairResult").replaceChildren();
     list.replaceChildren();
     view.replaceChildren();
@@ -69,6 +71,11 @@ export function bindPlan($, pick) {
     Array.from(root.querySelectorAll("fieldset input:checked"), e =>
       Number(e.value)
     );
+  const resetMonth = bindLayoutMonth(
+    $,
+    () => !!base && !root.hidden && !$("#shift").hidden && $("#manual").open,
+    placesChosen
+  );
   $("#pairRun").onclick = () => {
     clear();
     if (!base || root.hidden || $("#shift").hidden || !$("#manual").open)
@@ -147,6 +154,7 @@ export function bindPlan($, pick) {
         ? c
         : null;
     root.hidden = !base;
+    if (base) $("#layoutMonth").value = base.time.slice(0, 7);
   };
 }
 
