@@ -62,6 +62,17 @@ const A = require("node:assert/strict");
       }
       await p.select("#timingDirection", "past");
       A.match(await text("#timingResult"), /2005-08-03 12:55/);
+      await set("time", "2027-01-17T22:00");
+      await p.select("#timingUnit", "hour");
+      A.match(
+        await text("#timingResult"),
+        /马星.*迟象.*己亥时（当期）冲实、甲辰时填实/s
+      );
+      await p.select("#timingDirection", "past");
+      A.match(await text("#timingResult"), /癸巳时填实、己亥时（当期）冲实/);
+      await fit();
+      await set("time", "2027-01-01T12:00");
+      A.doesNotMatch(await text("#timingResult"), /马星|迟象|冲实/);
       await p.click("#zhirun");
       A.equal(await p.$("#timingResult"), null);
       await p.click("#yinpan");

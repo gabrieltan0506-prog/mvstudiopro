@@ -16,6 +16,16 @@ export function moneyTiming(c) {
     analysis.push(
       "资金宫逢空，先核对未结款项。即便遇到冲实，也不能认定款项已经到账。"
     );
+  if (cash.horse && cash.void)
+    analysis.push(
+      "资金宫同时临马星和空亡。马星有快象，空亡有迟象，不能据此折算到账天数（W02 ¶42、W21 ¶84）。"
+    );
+  else if (cash.horse)
+    analysis.push(
+      "资金宫临马星，有消息来得快的意思。仍按所问跨度查冲填，不把它换算成到账天数（W02 ¶42）。"
+    );
+  else if (cash.void)
+    analysis.push("空亡有迟象，转宫步数不能换算成逾期天数（W21 ¶84）。");
   // W21 ¶1591–1597、1645–1654 另有调理前提，未记录其后确切到账日。
   if (
     n === 2 &&

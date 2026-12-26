@@ -74,12 +74,26 @@ function sameBranchPeriods(at, pillars, unit, step, fills) {
 }
 
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
-function explain(point, c, unit) {
+function explain(point, c, unit, fill, opposite) {
   const cell = c.cells[point.n];
   if (point.topic === "money") {
     const flow = moneyTiming(c);
     if (!flow.eligible || point.n !== flow.n)
       throw Error("请重新核对资金与生门所在宫");
+    // 每组各取最近一段。回看时仍按公历先后排列，避免把查询方向读成事件顺序。
+    if (fill.length && opposite.length) {
+      const a = fill[0],
+        b = opposite[0];
+      const suffix = { year: "年", month: "月", day: "日", hour: "时" }[unit];
+      const describe = (z, kind) =>
+        z.pillar + suffix + (z.current ? "（当期）" : "") + kind;
+      const filled = describe(a, "填实"),
+        moved = describe(b, cell.void ? "冲实" : "冲动");
+      const pair = a.start < b.start ? [filled, moved] : [moved, filled];
+      flow.analysis.push(
+        `两组各取最近一段，按时间先后为${pair[0]}、${pair[1]}。王氏认为填实的力量较强，冲的力量较弱（W21 ¶84）。这只是两段的日历顺序，不能据此认定哪一段收款。`
+      );
+    }
     return flow.analysis;
   }
   const jobSource = {
@@ -225,7 +239,7 @@ export function timingWindows(time, point, options) {
     fill,
     opposite,
     warning,
-    analysis: explain(point, c, unit),
+    analysis: explain(point, c, unit, fill, opposite),
     overlaps,
   };
 }

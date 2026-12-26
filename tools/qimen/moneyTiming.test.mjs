@@ -1,5 +1,7 @@
 import A from "node:assert/strict";
 import { chart, manualChart } from "./chart.mjs";
+import { consult } from "./read.mjs";
+import { timingWindows } from "./timing.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 
 // W21 ¶1591–1597、1645–1654。盘头中五寄坤，原例谈好转时间，没有事后实收凭据。
@@ -48,6 +50,53 @@ A.match(moneyTiming(empty).analysis.join(" "), /逢空.*冲实.*不能认定/);
 const east = moneyTiming(chart("2027-01-02T22:00"));
 A.equal(east.n, 3);
 A.doesNotMatch(east.analysis.join(" "), /一半|50%|保证/);
+// 财运四种组合按原宫分开，不从查询方向推导事件先后。
+for (const [t, horse, empty] of [
+  ["2027-01-01T12:00", false, false],
+  ["2027-01-02T16:00", false, true],
+  ["2027-01-05T04:00", true, false],
+  ["2027-01-17T22:00", true, true],
+]) {
+  const [point] = consult(t, "money", { present: true }).data.timing;
+  const cell = chart(t).cells[point.n];
+  A.deepEqual([cell.horse, cell.void], [horse, empty]);
+  for (const [unit, suffix] of Object.entries({
+    year: "年",
+    month: "月",
+    day: "日",
+    hour: "时",
+  }))
+    for (const direction of ["future", "past"]) {
+      const r = timingWindows(t, point, { unit, direction, count: 2 });
+      const notes = r.analysis.join(" ");
+      A.equal(notes.includes("马星"), horse);
+      A.equal(notes.includes("迟象"), empty);
+      A.equal(notes.includes("同时临"), horse && empty);
+      const [a, b] = [r.fill[0], r.opposite[0]].sort(
+        (x, y) =>
+          Date.parse(x.start + "+08:00") - Date.parse(y.start + "+08:00")
+      );
+      const text = r.analysis.at(-1);
+      A.ok(
+        text.includes(a.pillar + suffix) &&
+          text.indexOf(a.pillar + suffix) < text.indexOf(b.pillar + suffix),
+        text
+      );
+      A.equal(text.includes("当期"), a.current || b.current);
+      A.ok(text.includes(empty ? "冲实" : "冲动"));
+      A.match(text, /填实的力量较强.*不能据此认定/);
+    }
+}
+// 立春换年。仅一组有值时不补造另一组，不能覆盖末年的区间错误。
+function limits(time, direction) {
+  const [p] = consult(time, "money", { present: true }).data.timing;
+  return timingWindows(time, p, { unit: "year", direction, count: 2 });
+}
+const first = limits("1901-03-01T04:10", "past");
+A.deepEqual([first.fill.length, first.opposite.length], [1, 0]);
+A.match(first.warning, /历法边界/);
+A.doesNotMatch(first.analysis.join(" "), /各取最近/);
+A.throws(() => limits("2099-09-01T02:10", "future"), /完整区间/);
 console.log(
-  "财运应期通过：王氏回款原盘、异宫地盘戊、寄干、空亡、震三及三法与自选隔离。"
+  "财运应期通过：王氏回款原盘、异宫地盘戊、寄干、空亡、震三、空马四组合双向四尺度32组、两端历法边界及三法与自选隔离。"
 );
