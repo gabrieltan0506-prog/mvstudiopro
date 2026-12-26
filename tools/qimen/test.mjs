@@ -80,7 +80,9 @@ for (let i = 0; i < 720; i++) {
 A.equal(seen.size, 18);
 A.equal(patterns.size, 4);
 console.log(
-  "通过：5 道定局、阳七逐宫、两种问法、8 学科、日期校验、720 盘结构（18 局、4 类星门格局）"
+  "通过：5 道定局、阳七逐宫、两种问法、" +
+    Object.keys(subjects).length +
+    " 个单干学科、日期校验、720 盘结构（18 局、4 类星门格局）"
 );
 import { consult, route } from "./read.mjs";
 // W09 2029–2037、2069–2077，逐对按原书顺序列出。

@@ -51,6 +51,26 @@ const { pathToFileURL } = require("node:url");
       );
       await p.click("#yinpan");
       await p.click("#study");
+      A.equal((await p.$$("#sub option")).length, 12);
+      await set("#time", "2007-02-08T10:55");
+      await p.select("#sub", "英语");
+      A.match(
+        await text("main"),
+        /英语取天英星、外盘辛，落兑七宫。门迫。同宫只作一条线索/
+      );
+      A.match(await text('[data-palace="7"]'), /英语/);
+      await p.click("#zhirun");
+      A.doesNotMatch(await text("main"), /外盘辛|外盘庚/);
+      await p.click("#yinpan");
+      await p.select("#sub", "政治");
+      A.match(await text("main"), /甲随值符在乾六宫，丙在坤二宫/);
+      await fit();
+      await p.select("#sub", "体育");
+      A.match(await text("main"), /马星在坤二宫/);
+      await p.select("#sub", "经济");
+      A.match(await text("main"), /经济取戊/);
+      A.doesNotMatch(await text("main"), /政治取甲|体育取马星/);
+      await p.select("#sub", "数学");
       await p.select("#target", "son");
       await p.select("#anchor", "female");
       await p.select("#targetHere", "away");

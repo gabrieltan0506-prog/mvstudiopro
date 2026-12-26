@@ -1,3 +1,4 @@
+import { studyPositions } from "./studyPositions.mjs";
 import {
   capitalAndSales,
   marketHint,
@@ -51,9 +52,16 @@ export const subjects = {
   物理: "庚",
   化学: "辛",
   地理: "戊",
+  经济: "戊",
   生物: "癸",
   历史: "己",
   美术: "乙",
+};
+export const studySubjects = {
+  ...subjects,
+  政治: "甲、丙",
+  英语: "天英星",
+  体育: "马星",
 };
 export const subjectName = {
   self: "求测人",
@@ -157,6 +165,10 @@ const links = (a, b) =>
         ),
       ];
 const drills = {
+  经济: "用一件日常商品说明价格变化与需求量变化的关系。",
+  政治: "先圈出材料中的主张，再逐条标出论据和适用条件。",
+  英语: "重听一段听力材料，把漏听的词和没听懂的句式分开整理。",
+  体育: "按课堂评分表回看一次动作，找出最先偏离要求的环节。",
   数学: "把一道错题拆成列式、运算、验算，找出第一处偏差。",
   语文: "把阅读题的每个得分点对应到原文，再用自己的话复述。",
   物理: "先画受力图或过程图，再核对公式的适用条件。",
@@ -201,7 +213,7 @@ export function consult(
     ) ||
     ![
       [topics, key],
-      [subjects, subject],
+      [studySubjects, subject],
       [subjectName, target],
       [industries, industry],
       [trades, trade],
@@ -732,7 +744,15 @@ export function consult(
   } else if (key === "study") {
     // W18 ¶717–719、958。孩子用时干定位（包括按阴阳换干），另取日干宫看平台。
     if (child && method === "yinpan") data.studyYears = studyYears(c);
-    const course = point(subject, subjects[subject]);
+    const course = subjects[subject] ? point(subject, subjects[subject]) : null;
+    const tracks = course ? [] : studyPositions(c, subject, me.n);
+    positions.push(...tracks);
+    if (tracks.length) {
+      data.studyTracks = tracks;
+      ref += "，W02 第 218、278";
+      if (subject === "英语" && method === "yinpan")
+        ref += "，外盘分区参考弟子整理 W12 第 262–263";
+    }
     const platform = child
       ? point("学习环境（日干）", day, here)
       : conflict
@@ -744,14 +764,16 @@ export function consult(
       : conflict
         ? "当事人与任务同干，不能用自己和自己比较来判断发挥。"
         : "时干" + hour + "另看考试任务。";
-    const strength = byRel(rel(course), [
-      "有基础，试着换一种题型",
-      "投入较多，检查练习是否对症",
-      "要靠主动练习突破",
-      "先补最早出现的知识缺口",
-      "适合先稳住熟悉的题型",
-      "同宫不能证明已经掌握，先独立做一题",
-    ]);
+    const strength = course
+      ? byRel(rel(course), [
+          "有基础，试着换一种题型",
+          "投入较多，检查练习是否对症",
+          "要靠主动练习突破",
+          "先补最早出现的知识缺口",
+          "适合先稳住熟悉的题型",
+          "同宫不能证明已经掌握，先独立做一题",
+        ])
+      : "";
     const performance = platform
       ? byRel(rel(platform), [
           "可利用现有条件做一次模拟",
@@ -765,23 +787,31 @@ export function consult(
     title =
       studyMode === "exam"
         ? "会做的题，考场上能否按时做完？"
-        : subject + "复习，" + strength;
-    detail =
-      task +
-      subject +
-      "取" +
-      course.stem +
-      "，" +
-      (course.dest === me.dest
-        ? "与学生同落" + course.cell.name + "宫"
-        : "参看" + course.cell.name + "宫") +
-      "。" +
-      (studyMode === "exam" ? strength + "。" : "");
+        : course
+          ? subject + "复习，" + strength
+          : subject + "复习 · " + tracks.map(x => x.base.name).join("、");
+    detail = course
+      ? task +
+        subject +
+        "取" +
+        course.stem +
+        "，" +
+        (course.dest === me.dest
+          ? "与学生同落" + course.cell.name + "宫"
+          : "参看" + course.cell.name + "宫") +
+        "。" +
+        (studyMode === "exam" ? strength + "。" : "")
+      : task +
+        tracks
+          .map(x => x.labels.join("、") + "在" + x.base.name + "宫")
+          .join("，") +
+        "。以学生原宫为准，逐宫对照。";
     if (
-      me.n === course.n ||
-      course.n === platform?.n ||
       me.n === platform?.n ||
-      me.dest === course.dest
+      (course ? [course] : tracks).some(
+        x =>
+          x.n === me.n || x.n === platform?.n || (course && x.dest === me.dest)
+      )
     )
       detail += "几个角色共用同一位置，只算一条线索。";
     if (studyMode === "exam") {

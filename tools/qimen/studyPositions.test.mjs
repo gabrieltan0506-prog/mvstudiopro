@@ -1,0 +1,81 @@
+import A from "node:assert/strict";
+import { consult, studySubjects } from "./read.mjs";
+import { relation } from "./chart.mjs";
+// W09 ¶5273–5282 只给午时，用阴盘午时两端核验。
+for (const t of ["10:55", "12:54"]) {
+  const read = subject =>
+    consult("2007-02-08T" + t, "study", { subject, present: true });
+  const en = read("英语");
+  A.equal(en.positions[0].n, 6);
+  A.equal(en.data.studyTracks.length, 1);
+  const [r] = en.data.studyTracks;
+  A.deepEqual([r.n, r.labels, r.marks], [7, ["天英星", "外盘辛"], ["门迫"]]);
+  A.match(r.text, /同宫只作一条/);
+  A.equal(read("数学").positions[1].n, 3);
+  A.equal(read("语文").positions[1].n, 9);
+  A.equal(read("体育").positions[1].n, 2);
+  A.deepEqual(
+    read("政治").data.studyTracks.map(p => p.n),
+    [6, 2]
+  );
+  A.equal(read("经济").positions[1].n, read("地理").positions[1].n);
+  A.notEqual(read("经济").action, read("地理").action);
+}
+const states = new Set();
+let count = 0;
+for (const method of ["yinpan", "zhirun", "chaibu"])
+  for (const month of ["02", "08"])
+    for (let day = 1; day <= 24; day++)
+      for (const subject of ["英语", "政治", "体育", "经济"]) {
+        const time =
+          "2024-" + month + "-" + String(day).padStart(2, "0") + "T13:25";
+        const r = consult(time, "study", {
+          subject,
+          method,
+          studyMode: "exam",
+          present: day % 2 === 0,
+          target: day % 3 ? "self" : "daughter",
+          clientSex: "female",
+          readerSex: "male",
+        });
+        const { c, positions } = r;
+        count++;
+        A.match(r.detail, /不能由此换算分数/);
+        A.equal(r.data.timing, undefined);
+        if (day % 3 === 0)
+          A.equal(
+            positions.filter(p => p.role === "学习环境（日干）").length,
+            1
+          );
+        if (subject === "经济") {
+          A.equal(positions[1].stem, "戊");
+          continue;
+        }
+        const tracks = r.data.studyTracks;
+        A.equal(new Set(tracks.map(x => x.n)).size, tracks.length);
+        for (const t of tracks) A.equal(t.ties, relation(positions[0].n, t.n));
+        const find = label => tracks.find(x => x.labels.includes(label));
+        if (subject === "政治") {
+          A.equal(find("甲随值符").n, c.chief);
+          A.equal(find("丙").n, c.locate("丙"));
+          states.add("政治" + tracks.length);
+        } else if (subject === "体育") {
+          A.equal(tracks.length, 1);
+          const horse = find("马星");
+          A.equal(horse.base.horse, true);
+          A.deepEqual(horse.marks, c.marks(horse.n));
+        } else {
+          A.equal(find("天英星").base.star, "英");
+          for (const g of ["庚", "辛"]) {
+            const n = c.locate(g);
+            const outside =
+              method === "yinpan" &&
+              (c.dun === "阴") === [1, 8, 3, 4].includes(n);
+            A.equal(find("外盘" + g)?.n, outside ? n : undefined);
+          }
+          if (method === "yinpan") states.add(c.dun + tracks.length);
+        }
+      }
+for (const state of ["政治1", "政治2", "阴1", "阳1", "阴2", "阳2"])
+  A.ok(states.has(state), state);
+console.log(count, "组学科、面遥测、代问、三法、同宫及分宫通过", states);

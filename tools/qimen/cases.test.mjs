@@ -1,5 +1,11 @@
 import A from "node:assert/strict";
-import { consult, topics, industries, subjects } from "./read.mjs";
+import {
+  consult,
+  topics,
+  industries,
+  subjects,
+  studySubjects,
+} from "./read.mjs";
 
 const time = "2006-05-23T19:45";
 const front = { present: true, clientSex: "male", readerSex: "male" };
@@ -142,7 +148,13 @@ for (const [subject, g] of Object.entries(subjects)) {
   A.equal(r.positions[1].stem, g);
   drills.add(r.action);
 }
-A.equal(drills.size, 8);
+for (const subject of ["政治", "英语", "体育"]) {
+  const r = ask("study", { subject });
+  A.ok(r.data.studyTracks.length);
+  drills.add(r.action);
+}
+A.equal(Object.keys(studySubjects).length, 12);
+A.equal(drills.size, 12);
 seen(ask("space", { seat: "左前" }), "巽四宫", "相对座位", "实际方位");
 seen(ask("space", { present: false }), "不在现场");
 seen(ask("sport"), "比赛环境");

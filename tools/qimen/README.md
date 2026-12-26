@@ -17,6 +17,7 @@ node tools/qimen/pattern.browser.cjs
 node_modules/.bin/tsx tools/qimen/birthTiming.test.mjs
 node_modules/.bin/tsx tools/qimen/pattern.test.mjs
 node_modules/.bin/tsx tools/qimen/calendarReview.test.mjs
+node_modules/.bin/tsx tools/qimen/studyPositions.test.mjs
 node_modules/.bin/tsx tools/qimen/moneyTiming.test.mjs
 node_modules/.bin/tsx tools/qimen/moneyFlow.test.mjs
 node_modules/.bin/tsx tools/qimen/visit.test.mjs
@@ -83,6 +84,7 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 
 - “格名校读”收录天盘在前的 81 组干对和 50 项附格、状态。阴盘点宫可查主干与寄干的交叉组合。附格只按主干与门、神、宫逐项核对，25 项有同宫条件分支。乙辛遇三吉门同时列云遁和青龙逃走。W15 与 W22 同文，六合依 W22。格名不改变取用、评分或应期。
 - 感情问事符合 W09 第 3152、3163 段的原宫相生、本人空转与伴侣原宫相对条件时，按流年合看两种情况。年支冲实本人的原宫和到达转入宫分开列。第 3201 段原宫比和，不能照套。空宫可以被冲实，不能因此断空宫主动冲对方（王氏收课，Z-V34 27:03–27:48）。
+- 学业有十二科。经济与地理同取戊，分别给出复习方法。政治分看甲、丙，体育取马星，英语取天英星，阴盘另看落在外盘的庚、辛。按学生原宫逐项对照，多个符号同宫只列一行。星、马不借同宫天干的击刑或入墓。依据 W09 第 5223–5231、5274 段和 W02 第 218、278 段。外盘分区参考弟子整理 W12 第 262–263 段，不引入其快慢断法。W09 第 5273、5275 段的考期由当事人提供，第 5282 段八月收通知为事后回访。
 - 学业代问儿女时，学生取用与流年落宫分列。按立春换年，用年支对照问事原盘，列前四年、当年和次年（W09 第 5297–5300、5367、5382 段）。将表内连续落在同一宫的年份合为一段，保留各年干支和立春起止。点年份会高亮原宫。输入已知记录的北京时间，同时标出所属时段。表外只查年支，不能推算录取日期。W09 第 5297 段以乙入乾墓解读该例，和第十讲分列，计算仍依第十讲。
 - 会议方位核对所填日期与实方，可展开查看从这天起最多十二天内同一时刻日支填实该方的日期。查历范围取一个地支周期，止于 2099 年底。点日期回看问事原宫，不代入座位。未填时间按正午核对，填入北京时间后从 22:55 起取次日日柱。W09 第 5510 段的兑宫图为丁加戊，文为戊加戊。只核日支，不能作为自动择吉的依据。
 - 竞赛对照日、月、时原宫。近远仅用于双方均未到场、预测师自问且距离可辨时（W09 第 5468 段）。W21 第 1239–1261 段复盘单列，保留主队原宫与客队空转，不从伏吟推出胜负和转折分钟。

@@ -32,7 +32,7 @@ import { timingWindows } from "./timing.mjs";
 import {
   consult,
   topics,
-  subjects,
+  studySubjects,
   subjectName,
   industries,
   trades,
@@ -89,7 +89,7 @@ for (const m of qimenMethods)
     paint();
   });
 const sameKeys = list => Object.fromEntries(list.map(name => [name, name]));
-select("#sub", sameKeys(Object.keys(subjects)));
+select("#sub", sameKeys(Object.keys(studySubjects)));
 select("#industry", industries);
 select("#studyMode", studyModes);
 select("#trade", trades);
