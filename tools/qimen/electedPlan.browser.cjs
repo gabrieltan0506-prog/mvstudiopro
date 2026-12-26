@@ -76,7 +76,7 @@ const { pathToFileURL } = require("node:url");
           ["9/-2", /逆2宫.*时干宫单看 · 正西开门 · 暗干丙/s],
           [
             "7/1",
-            /顺1宫.*时干宫单看 · 西北生门 · 暗干辛.*木入金乡.*转后伏吟或反吟/s,
+            /顺1宫.*时干宫单看 · 西北生门 · 暗干辛.*木入金乡.*转后星伏吟/s,
           ],
           [
             "7/0",
@@ -89,6 +89,19 @@ const { pathToFileURL } = require("node:url");
               els.map(x => x.dataset.hourJump)
             ),
             ["2/3", "2/4", "7/0", "7/1", "9/-2"]
+          );
+          A.equal(
+            await p.$$eval(
+              root + "[data-hour-jump]",
+              els =>
+                els.filter(el => el.textContent.includes("木入金乡")).length
+            ),
+            5
+          );
+          A.match(await text(root + '[data-hour-jump="7/1"]'), /转后星伏吟/);
+          A.doesNotMatch(
+            await text(root + '[data-hour-jump="7/0"]'),
+            /伏吟|反吟/
           );
           await p.click(root + '[data-hour-jump="' + jump + '"]');
           A.match(await text(root + ".pair-detail"), detail);

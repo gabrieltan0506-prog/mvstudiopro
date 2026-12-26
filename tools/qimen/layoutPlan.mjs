@@ -380,11 +380,15 @@ function showPairs(panel, time, places, origin) {
       if (places.length && !places.includes(b.hour)) return;
       if (!["休", "生", "开"].includes(x.door)) return;
       if (!trialDirection(b, b.hour, v.delta)) return;
+      const control = wonderControl(x);
       const label = [
         c.ju + "局 " + describe(v),
         x.direction + x.door + "门",
         "天" + x.star,
         x.sky + "加" + x.ground,
+        ...v.whole,
+        ...v.hourLimits,
+        ...(control ? [control.name] : []),
       ].join(" · ");
       const button = add(index, "button", label);
       button.type = "button";

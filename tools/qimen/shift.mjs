@@ -41,9 +41,15 @@ function project(c, source, delta, focus) {
   const affected = [...new Set([day, hour])];
   const concentrated = day === hour;
   // 坎一为天蓬、休门本位，离九为其对宫。星盘与门盘各自整圈同步。
-  const repeated = [1, 9].some(
-    n => cells[n].star === "蓬" || cells[n].door === "休"
-  );
+  const patterns = [];
+  for (const [field, symbol, label] of [
+    ["star", "蓬", "星"],
+    ["door", "休", "门"],
+  ]) {
+    if (cells[1][field] === symbol) patterns.push(label + "伏吟");
+    if (cells[9][field] === symbol) patterns.push(label + "反吟");
+  }
+  const repeated = patterns.length > 0;
   const clear = affected.every(n => cells[n].harms.length === 0);
   const eligible = affected.every(n => !cells[n].blocks.length);
   const supports = concentrated || relation(day, hour) === "生我";
@@ -66,6 +72,7 @@ function project(c, source, delta, focus) {
     clear,
     supports,
     inRange,
+    patterns,
     repeated,
     pass: inRange && clear && eligible && supports && !repeated,
   };
@@ -253,9 +260,11 @@ export function pairedTrials(c, places = []) {
   return [0, ...steps].map(delta => {
     const v = project(c, source, delta, "hour");
     const fits = !places.length || v.affected.every(n => places.includes(n));
-    const issues = [...source.exclusions];
+    const whole = source.exclusions.map(name => "原局" + name);
+    if (delta) whole.push(...v.patterns.map(name => "转后" + name));
+    const issues = [...whole];
     if (!fits) issues.push("超出可摆放方位");
-    if (delta && v.repeated) issues.push("转后伏吟或反吟");
+    const hourLimits = [];
     for (const n of v.affected) {
       const cell = v.cells[n];
       const role = v.day === v.hour ? "日时" : n === v.day ? "日" : "时";
@@ -265,6 +274,7 @@ export function pairedTrials(c, places = []) {
       const dirs = allowedDirections[cell.door];
       if (!dirs) why.push(cell.door + "门不取");
       else if (!trialDirection(v, n, delta)) why.push(cell.door + "门方位不合");
+      if (n === v.hour) hourLimits.push(...why);
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
     // 自选双宫允许双向相生、比合。移星换斗仍按事生人。
@@ -304,6 +314,8 @@ export function pairedTrials(c, places = []) {
     return {
       delta,
       issues,
+      whole,
+      hourLimits,
       board: {
         manual: true,
         cells,

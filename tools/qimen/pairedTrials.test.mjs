@@ -7,6 +7,7 @@ import { electionEvidence } from "./election.mjs";
 const times = ["2027-01-17T12:55", "2027-01-28T20:55", "2027-02-01T18:55"];
 for (const t of times) {
   const source = chart(t);
+  const excluded = electionEvidence(source).exclusions;
   for (let j = 1; j <= 9; j++) {
     const c = manualChart(t, j);
     const original = JSON.stringify(c);
@@ -16,7 +17,40 @@ for (const t of times) {
     A.equal(trials.length, 8);
     A.equal(new Set(trials.map(v => v.board.day)).size, 8);
     const rim = new Map(outerStems(c).map(o => [o.n, o.text]));
-    for (const { board: b, delta, clear, supports, issues } of trials) {
+    for (const {
+      board: b,
+      delta,
+      clear,
+      supports,
+      issues,
+      whole,
+      hourLimits,
+    } of trials) {
+      const expected = excluded
+        .filter(x => x === "五不遇时")
+        .concat(c.patterns)
+        .map(x => "原局" + x);
+      if (delta) {
+        for (const [key, symbols, label] of [
+          ["door", "休生伤杜景死惊开", "门"],
+          ["star", "蓬任冲辅英芮柱心", "星"],
+        ]) {
+          for (const [offset, name] of [
+            [0, "伏吟"],
+            [4, "反吟"],
+          ]) {
+            if (
+              ring.every(
+                (n, i) => b.cells[n][key] === symbols[(i + offset) % 8]
+              )
+            )
+              expected.push("转后" + label + name);
+          }
+        }
+      }
+      A.deepEqual([...whole].sort(), expected.sort());
+      A.ok(whole.every(x => issues.includes(x)));
+      A.ok(b.cells[b.hour].labels.every(x => hourLimits.includes(x)));
       const move = n => ring[(ring.indexOf(n) + 8 + delta) % 8];
       A.equal(b.day, move(c.locate(c.pillars[2][0])));
       A.equal(b.hour, move(c.locate(c.pillars[3][0])));
