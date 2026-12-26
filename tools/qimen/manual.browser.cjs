@@ -201,6 +201,18 @@ const { pathToFileURL } = require("node:url");
       A.equal((await page.$$("[data-trial-time]")).length, 36);
       await page.click('[data-trial-time="2026-12-28T12:55"]');
       A.equal(await page.$("[data-trial-choice]"), null);
+      await page.click(".trial-breakdown > summary");
+      A.match(await text(".trial-breakdown > summary"), /16 → 3 → 1 → 0 → 0/);
+      const removed = await page.$$eval("[data-excluded]", els =>
+        els.map(el => el.dataset.excluded)
+      );
+      A.equal(new Set(removed).size, 72);
+      await page.click(".trial-breakdown details:nth-of-type(4) summary");
+      await page.click('[data-excluded="5/2"]');
+      A.match(
+        await text("#pairDetail"),
+        /阳遁5局.*顺2宫.*转后星反吟.*日宫腾蛇.*时宫伤门不取/s
+      );
       await page.click('#pairResult [data-ju="7"]');
       A.match(
         await text("#pairDetail"),

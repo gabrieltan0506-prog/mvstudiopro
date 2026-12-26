@@ -157,6 +157,71 @@ function nine(time, places, origin) {
     return { c, trials, options: trials.filter(v => !v.issues.length) };
   });
 }
+// 同一盘可能有多项限制。只归到首个未过条件，详情保留所有原因。
+const steps = [
+  ["可摆放方位", v => v.fits],
+  ["日时宫无四害", v => v.clear],
+  ["同宫、相生或比合", v => v.supports],
+  ["无伏反吟及五不遇时", v => !v.whole.length],
+  ["门向与其他禁项", v => !v.issues.length],
+];
+function breakdown(rows) {
+  const buckets = steps.map(() => []);
+  let left = 0;
+  for (const { c, trials } of rows)
+    for (const v of trials) {
+      left++;
+      const stop = steps.findIndex(([, pass]) => !pass(v));
+      if (stop >= 0) buckets[stop].push({ ju: c.ju, v });
+    }
+  return buckets.map((removed, i) => {
+    left -= removed.length;
+    return { label: steps[i][0], removed, left };
+  });
+}
+function addBreakdown(parent, rows, panel, add) {
+  const box = add(parent, "details", "");
+  box.className = "trial-breakdown";
+  const groups = breakdown(rows);
+  add(box, "summary", "逐项复核 · " + groups.map(x => x.left).join(" → "));
+  add(
+    box,
+    "small",
+    "按首次未过的条件分组。点开局数可核对全部原因。余下位置仍须审格局。"
+  );
+  for (const { label, left, removed } of groups) {
+    const caption = label + " · 余 " + left + " · 排除 " + removed.length;
+    if (!removed.length) {
+      add(box, "p", caption);
+      continue;
+    }
+    const group = add(box, "details", "");
+    add(group, "summary", caption);
+    const list = add(group, "div", "");
+    for (const { ju, v } of removed) {
+      const { day, hour, cells } = v.board;
+      const place =
+        day === hour
+          ? "日时同在" + cells[day].direction
+          : "日" + cells[day].direction + "、时" + cells[hour].direction;
+      const btn = add(list, "button", ju + "局 " + describe(v) + " · " + place);
+      btn.type = "button";
+      btn.dataset.excluded = ju + "/" + v.delta;
+      btn.onclick = () => {
+        if (!panel.isConnected || !panel.contains(btn)) return;
+        openTrial(panel, ju, v.delta);
+        box.open = false;
+        const detail = panel.querySelector(".pair-detail");
+        detail.tabIndex = -1;
+        detail.focus();
+      };
+    }
+  }
+}
+function openTrial(panel, ju, delta) {
+  panel.querySelector('[data-ju="' + ju + '"]').click();
+  panel.querySelector('[data-delta="' + delta + '"]').click();
+}
 // 多时仅保存索引。点选后仍用该时刻原四柱、原遁重排，不回写问时。
 export function pairSpan(start, count, places) {
   return planTimes(start, count).map(time => {
@@ -178,7 +243,13 @@ export function pairSpan(start, count, places) {
       })
     );
     const { dun, pillars } = rows[0].c;
-    return { time, dun, pillars, matches };
+    return {
+      time,
+      dun,
+      pillars,
+      matches,
+      remaining: breakdown(rows).map(x => x.left),
+    };
   });
 }
 function showSpan(panel, start, count, places) {
@@ -196,7 +267,20 @@ function showSpan(panel, start, count, places) {
     " 个位置。" +
     found.length +
     " 个时点有日时位置待审。只核位置及禁项，三奇受制、格局与用途另审。";
-  panel.append(info, list, view);
+  const totals = steps.map((_, i) =>
+    span.reduce((sum, entry) => sum + entry.remaining[i], 0)
+  );
+  const summary = document.createElement("details");
+  summary.className = "span-summary";
+  const heading = document.createElement("summary");
+  heading.textContent = "全部时点 · 逐项余数";
+  summary.append(heading);
+  for (const [i, [label]] of steps.entries()) {
+    const line = document.createElement("p");
+    line.textContent = label + " · " + totals[i];
+    summary.append(line);
+  }
+  panel.append(info, summary, list, view);
   for (const entry of span) {
     const btn = document.createElement("button");
     btn.type = "button";
@@ -230,8 +314,7 @@ function showSpan(panel, start, count, places) {
         ].join(" · ");
         link.onclick = () => {
           if (!panel.contains(link)) return;
-          board.querySelector('[data-ju="' + match.ju + '"]').click();
-          board.querySelector('[data-delta="' + match.delta + '"]').click();
+          openTrial(board, match.ju, match.delta);
         };
         links.append(link);
       }
@@ -270,7 +353,7 @@ function showPairs(panel, time, places, origin) {
       return button;
     });
   }
-  add(
+  const overview = add(
     panel,
     "div",
     time.replace("T", " ") +
@@ -292,6 +375,7 @@ function showPairs(panel, time, places, origin) {
       rows.flatMap(r => r.options).filter(v => v.delta).length +
       " 个通过双宫复核。格局与用途另审，景门须结合事项。"
   );
+  addBreakdown(overview, rows, panel, add);
   const juButtons = tabs(
     rows,
     r =>

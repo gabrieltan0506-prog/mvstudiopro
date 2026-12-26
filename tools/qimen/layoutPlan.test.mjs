@@ -50,6 +50,8 @@ for (const start of ["2026-12-21T10:55", "2026-12-31T22:55"]) {
       .slice(0, 16);
     const c = chart(time);
     A.equal(v.time, time);
+    A.equal(v.remaining.at(-1), v.matches.length);
+    A.ok(v.remaining.every((n, j, a) => n >= 0 && n <= (j ? a[j - 1] : 72)));
     A.equal(v.dun, c.dun);
     A.deepEqual(v.pillars, c.pillars);
   }
@@ -59,3 +61,8 @@ for (const start of ["2026-12-21T10:55", "2026-12-31T22:55"]) {
 }
 A.throws(() => pairSpan("2026-12-28T12:55", 48, []), /范围/);
 A.throws(() => pairSpan("2099-12-31T20:55", 12, []));
+
+A.deepEqual(
+  pairSpan("2026-12-28T12:55", 1, [3, 4, 6, 7])[0].remaining,
+  [16, 3, 1, 0, 0]
+);
