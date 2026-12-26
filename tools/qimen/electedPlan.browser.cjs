@@ -37,6 +37,7 @@ const { pathToFileURL } = require("node:url");
       };
     });
     for (const [topic, date, start, ju] of [
+      ["business", "2026-12-28", "12:55", 1],
       ["business", "2027-01-17", "12:55", 1],
       ["business", "2027-01-28", "20:55", 7],
       ["work", "2027-02-01", "18:55", 1],
@@ -69,6 +70,30 @@ const { pathToFileURL } = require("node:url");
       );
       A.equal((await p.$$("#electLayout [data-slot]")).length, 9);
       await p.click("#electLayout .pair-tabs button:nth-child(7)");
+      if (date === "2026-12-28") {
+        const root = "#electLayout ";
+        for (const [jump, detail] of [
+          ["9/-2", /逆2宫.*时干宫单看 · 正西开门 · 暗干丙/s],
+          [
+            "7/1",
+            /顺1宫.*时干宫单看 · 西北生门 · 暗干辛.*木入金乡.*转后伏吟或反吟/s,
+          ],
+          [
+            "7/0",
+            /阳遁7局.*乙加戊.*时干宫单看 · 正西生门 · 暗干辛 · 无四害 · 三奇受制 · 木入金乡.*日宫克时宫/s,
+          ],
+        ]) {
+          await p.click(root + ".hour-index summary");
+          A.deepEqual(
+            await p.$$eval(root + "[data-hour-jump]", els =>
+              els.map(x => x.dataset.hourJump)
+            ),
+            ["2/3", "2/4", "7/0", "7/1", "9/-2"]
+          );
+          await p.click(root + '[data-hour-jump="' + jump + '"]');
+          A.match(await text(root + ".pair-detail"), detail);
+        }
+      }
       if (ju === 7)
         A.match(
           await text("#electLayout .pair-detail"),
@@ -107,7 +132,7 @@ const { pathToFileURL } = require("node:url");
         A.equal(preview.count, count);
         A.doesNotMatch(
           preview.text,
-          /求学看开门|以表演谋生|原位|时宫未生|双宫复核|试排九局|可摆放/
+          /求学看开门|以表演谋生|时干宫单看|三奇受制|原位|时宫未生|双宫复核|试排九局|可摆放/
         );
       }
       await p.emulateMediaType("print");

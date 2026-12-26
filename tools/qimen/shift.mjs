@@ -228,6 +228,15 @@ function westPair(v, places) {
   return { open, rest, weak, geng };
 }
 
+// 仅日时同宫的休门原位另容东南。转动后仍按门的限方。
+export function trialDirection(board, n, delta) {
+  const door = board.cells[n].door;
+  return (
+    !!allowedDirections[door]?.includes(n) ||
+    (board.day === board.hour && !delta && door === "休" && n === 4)
+  );
+}
+
 // 布局前先看日时干的组合，再核原位和七个转向。保留原位四害以供前后对照。
 // 这里只验证位置和禁项，不代替格局及所办事项的人工审定。
 export function pairedTrials(c, places = []) {
@@ -255,11 +264,7 @@ export function pairedTrials(c, places = []) {
       if (cell.sky.startsWith("庚")) why.push("庚居首");
       const dirs = allowedDirections[cell.door];
       if (!dirs) why.push(cell.door + "门不取");
-      else if (
-        !dirs.includes(n) &&
-        !(v.day === v.hour && !delta && cell.door === "休" && n === 4)
-      )
-        why.push(cell.door + "门方位不合");
+      else if (!trialDirection(v, n, delta)) why.push(cell.door + "门方位不合");
       if (why.length) issues.push(role + "宫" + why.join("、"));
     }
     // 自选双宫允许双向相生、比合。移星换斗仍按事生人。
