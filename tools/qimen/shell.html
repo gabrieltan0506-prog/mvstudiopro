@@ -217,9 +217,8 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}
- #print-scroll>svg{display:block;width:297mm;height:209.9mm;break-inside:avoid}
- body:has(>#print-scroll>svg[data-orientation=portrait]){page:portraitScroll}
- #print-scroll>svg[data-orientation=portrait]{width:210mm;height:296.9mm}
+ #print-scroll>svg{page:scroll;display:block;width:297mm;height:209.9mm;break-inside:avoid}
+ #print-scroll>svg[data-orientation=portrait]{page:portraitScroll;width:210mm;height:296.9mm}
  #print-scroll>svg+svg{break-before:page}
  body:has(>#print-scroll>.guide-times){page:guideTimes}
  #print-scroll>.guide-times{margin:0;font-size:12pt}

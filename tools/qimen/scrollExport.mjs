@@ -93,12 +93,21 @@ function printSheets(pages, name) {
 
 // 先用所选时段逐张核验，任一项失效就不打印残缺的分册。
 export function printScrollBook(entries, name, style, fromTime) {
-  const pages = entries.map(({ row, period, item }) => {
+  const pages = entries.map(({ row, period, item, sheetStyle }) => {
     const template = document.createElement("template");
-    template.innerHTML = electionScroll(row, period, item, style, fromTime);
+    template.innerHTML = electionScroll(
+      row,
+      period,
+      item,
+      sheetStyle || style,
+      fromTime
+    );
     return template.content.firstElementChild;
   });
-  printSheets(pages, name + formatSuffix(style));
+  printSheets(
+    pages,
+    name + (entries.some(e => e.sheetStyle) ? "-逐张配版" : formatSuffix(style))
+  );
 }
 
 export function printGuideTimes(days) {

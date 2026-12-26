@@ -1001,7 +1001,9 @@ $("#electRun").onclick = () => {
     $("#electOutput").innerHTML = `
       <h3 id="electCount" role="status"></h3>
       <p id="electScope"></p>
-      <label id="electStyleLabel" hidden>版式 <select id="electStyle"><option value="landscape">山水横卷</option><option value="red">朱联金门</option><option value="fan">青花折扇</option></select></label>
+      <label id="electStyleLabel" hidden>整册版式 <select id="electStyle"><option value="landscape">山水横卷</option><option value="red">朱联金门</option><option value="fan">青花折扇</option></select></label>
+      <label id="sheetStyleLabel" hidden>只改这张 <select id="sheetStyle"><option value="">跟随整册</option></select></label>
+      <button id="resetSheets" type="button" hidden></button>
       <button id="electPrint" type="button" hidden>打印全部入选时方</button>
       <div id="electMatches"></div>
       <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
@@ -1020,7 +1022,28 @@ $("#electRun").onclick = () => {
     const matches = $("#electMatches"),
       detail = $("#electDetail");
     const style = $("#electStyle");
-    let first, selected;
+    const single = $("#sheetStyle"),
+      reset = $("#resetSheets");
+    for (const option of style.options)
+      single.add(new Option(option.text, option.value));
+    let first, selected, active;
+    function refreshCount() {
+      const count = entries.filter(e => e.sheetStyle).length;
+      reset.hidden = !count;
+      reset.textContent = "恢复整册版式（" + count + " 张）";
+    }
+    single.onchange = () => {
+      if (!single.isConnected || !active || !electionAllowed()) return;
+      active.sheetStyle = single.value;
+      refreshCount();
+      selected();
+    };
+    reset.onclick = () => {
+      if (!reset.isConnected || !electionAllowed()) return;
+      for (const entry of entries) entry.sheetStyle = "";
+      refreshCount();
+      selected?.();
+    };
     style.onchange = () => {
       if (!style.isConnected) return;
       $("#electError").textContent = "";
@@ -1037,9 +1060,13 @@ $("#electRun").onclick = () => {
           hit.setAttribute("aria-controls", "electDetail");
           hit.setAttribute("aria-pressed", "false");
           hit.innerHTML = electionSummary(row, period, item);
+          const entry = { row, period, item, sheetStyle: "" };
           const choose = () => {
             if (!hit.isConnected || !electionAllowed()) return;
             selected = choose;
+            active = entry;
+            single.value = entry.sheetStyle;
+            $("#electError").textContent = "";
             matches
               .querySelector('[aria-pressed="true"]')
               ?.setAttribute("aria-pressed", "false");
@@ -1048,7 +1075,7 @@ $("#electRun").onclick = () => {
               row,
               period,
               item,
-              style.value,
+              entry.sheetStyle || style.value,
               fromTime
             );
             bindElectedPlan(
@@ -1081,7 +1108,7 @@ $("#electRun").onclick = () => {
             detail.focus({ preventScroll: true });
             detail.scrollIntoView({ block: "nearest" });
           };
-          entries.push({ row, period, item });
+          entries.push(entry);
           matches.append(hit);
           first ??= choose;
         }
@@ -1095,6 +1122,7 @@ $("#electRun").onclick = () => {
     }
     const print = $("#electPrint");
     $("#electStyleLabel").hidden = count === 0;
+    $("#sheetStyleLabel").hidden = count < 2;
     print.hidden = count === 0;
     print.onclick = () => {
       if (!print.isConnected || !electionAllowed() || !count) return;

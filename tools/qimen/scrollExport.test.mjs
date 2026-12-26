@@ -245,113 +245,124 @@ try {
       A.ok(result.same && result.clean);
       A.equal(result.restored, "奇门研习");
     }
-    await page.setContent(
-      "<!doctype html><title>奇门研习</title>" + style + "<main>不应入册</main>"
-    );
-    const book = await page.evaluate(
-      async (url, rows, layout) => {
-        const { printScrollBook } = await import(url);
-        const items = rows.map(({ row, index }) => {
-          const period = row.periods[0];
-          return {
-            row,
-            period,
-            item: index < 0 ? period.reviewed[0] : period.check[index],
+    for (const mixed of [false, true]) {
+      await page.setContent(
+        "<!doctype html><title>奇门研习</title>" +
+          style +
+          "<main>不应入册</main>"
+      );
+      const book = await page.evaluate(
+        async (url, rows, layout, mixed) => {
+          const { printScrollBook } = await import(url);
+          const items = rows.map(({ row, index }) => {
+            const period = row.periods[0];
+            return {
+              row,
+              period,
+              item: index < 0 ? period.reviewed[0] : period.check[index],
+            };
+          });
+          const name = "三门时方分册";
+          let calls = 0,
+            sheet,
+            title;
+          window.print = () => {
+            calls++;
+            sheet = document.querySelector("#print-scroll");
+            title = document.title;
+            printScrollBook(items, name, layout);
           };
-        });
-        const name = "三门时方分册";
-        let calls = 0,
-          sheet,
-          title;
-        window.print = () => {
-          calls++;
-          sheet = document.querySelector("#print-scroll");
-          title = document.title;
+          printScrollBook([], name, layout);
+          let rejected = false;
+          try {
+            printScrollBook(
+              [items[0], { ...items[1], item: items[2].item }],
+              name,
+              layout
+            );
+          } catch {
+            rejected = true;
+          }
+          if (mixed)
+            items[1].sheetStyle = layout === "landscape" ? "red" : "landscape";
           printScrollBook(items, name, layout);
-        };
-        printScrollBook([], name, layout);
-        let rejected = false;
-        try {
-          printScrollBook(
-            [items[0], { ...items[1], item: items[2].item }],
-            name,
-            layout
+          const restored = () =>
+            document.title === "奇门研习" &&
+            !document.querySelector("#print-scroll");
+          const clean = restored();
+          window.print = () => {
+            throw Error("模拟打印失败");
+          };
+          let recovered = false;
+          try {
+            printScrollBook(items, name, layout);
+          } catch (e) {
+            recovered = e.message === "模拟打印失败" && restored();
+          }
+          // 复用实际打印时截取的矢量节点，在无头浏览器里交给 PDF 打印后端。
+          document.body.append(sheet);
+          return {
+            rejected,
+            recovered,
+            calls,
+            title,
+            clean,
+            ids: sheet.querySelectorAll("[id]").length,
+            titles: [...sheet.children].map(svg => svg.dataset.scrollTitle),
+          };
+        },
+        moduleUrl,
+        entries,
+        layout,
+        mixed
+      );
+      A.deepEqual(book, {
+        rejected: true,
+        recovered: true,
+        calls: 1,
+        title: "三门时方分册" + (mixed ? "-逐张配版" : tag),
+        clean: true,
+        ids: 0,
+        titles: entries.map(e => e.title),
+      });
+      const pdf = await getDocument({
+        data: await page.pdf({
+          preferCSSPageSize: true,
+          printBackground: true,
+        }),
+        useSystemFonts: true,
+      }).promise;
+      try {
+        A.equal(pdf.numPages, entries.length);
+        for (const [i, { row, title, route }] of entries.entries()) {
+          const printed = await pdf.getPage(i + 1);
+          const portrait = mixed && i === 1 ? !vertical : vertical;
+          A.ok(
+            Math.abs(printed.view[2] - (portrait ? 595 : 842)) < 2 &&
+              Math.abs(printed.view[3] - (portrait ? 842 : 595)) < 2
           );
-        } catch {
-          rejected = true;
+          const text = (await printed.getTextContent()).items
+            .map(t => t.str)
+            .join("")
+            .replace(/\s/g, "");
+          for (const word of [
+            ...title.split("-"),
+            row.periods[0].hour + "时",
+            row.periods[0].start,
+          ])
+            A.ok(text.includes(word), word + " " + text);
+          // 部分 PDF 字体把“目”映射成康熙部首“⽬”。统一兼容字形后核对整段路线。
+          A.ok(
+            text
+              .normalize("NFKC")
+              .includes(route.replace(/\s/g, "").normalize("NFKC")),
+            text
+          );
+          A.ok(!text.includes("不应入册"));
         }
-        printScrollBook(items, name, layout);
-        const restored = () =>
-          document.title === "奇门研习" &&
-          !document.querySelector("#print-scroll");
-        const clean = restored();
-        window.print = () => {
-          throw Error("模拟打印失败");
-        };
-        let recovered = false;
-        try {
-          printScrollBook(items, name, layout);
-        } catch (e) {
-          recovered = e.message === "模拟打印失败" && restored();
-        }
-        // 复用实际打印时截取的矢量节点，在无头浏览器里交给 PDF 打印后端。
-        document.body.append(sheet);
-        return {
-          rejected,
-          recovered,
-          calls,
-          title,
-          clean,
-          ids: sheet.querySelectorAll("[id]").length,
-          titles: [...sheet.children].map(svg => svg.dataset.scrollTitle),
-        };
-      },
-      moduleUrl,
-      entries,
-      layout
-    );
-    A.deepEqual(book, {
-      rejected: true,
-      recovered: true,
-      calls: 1,
-      title: "三门时方分册" + tag,
-      clean: true,
-      ids: 0,
-      titles: entries.map(e => e.title),
-    });
-    const pdf = await getDocument({
-      data: await page.pdf({ preferCSSPageSize: true, printBackground: true }),
-      useSystemFonts: true,
-    }).promise;
-    try {
-      A.equal(pdf.numPages, entries.length);
-      for (const [i, { row, title, route }] of entries.entries()) {
-        const printed = await pdf.getPage(i + 1);
-        A.ok(
-          Math.abs(printed.view[2] - (vertical ? 595 : 842)) < 2 &&
-            Math.abs(printed.view[3] - (vertical ? 842 : 595)) < 2
-        );
-        const text = (await printed.getTextContent()).items
-          .map(t => t.str)
-          .join("")
-          .replace(/\s/g, "");
-        for (const word of [
-          ...title.split("-"),
-          row.periods[0].hour + "时",
-          row.periods[0].start,
-        ])
-          A.ok(text.includes(word), word + " " + text);
-        // 部分 PDF 字体把“目”映射成康熙部首“⽬”。统一兼容字形后核对整段路线。
-        A.ok(
-          text
-            .normalize("NFKC")
-            .includes(route.replace(/\s/g, "").normalize("NFKC")),
-          text
-        );
-        A.ok(!text.includes("不应入册"));
+      } finally {
+        await pdf.destroy();
       }
-    } finally {
-      await pdf.destroy();
     }
     A.deepEqual(errors, []);
     console.log(

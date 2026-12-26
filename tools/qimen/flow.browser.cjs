@@ -342,6 +342,31 @@ const A = require("node:assert/strict");
         await matches[0].click();
         if (range === "month") {
           A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          await p.select("#sheetStyle", "landscape");
+          A.deepEqual(await style(), ["landscape", "7", 9, 8]);
+          await buttons[0].click();
+          A.deepEqual(await style(), ["red", "8", 9, 8]);
+          const pages = await p.evaluate(() => {
+            const print = window.print;
+            let data;
+            try {
+              window.print = () => {
+                data = [...document.querySelectorAll("#print-scroll svg")].map(
+                  s => s.dataset.format || "landscape"
+                );
+              };
+              document.querySelector("#electPrint").click();
+            } finally {
+              window.print = print;
+            }
+            return data;
+          });
+          A.deepEqual(pages, ["red", "landscape"]);
+          await matches[0].click();
+          A.equal(await p.$eval("#sheetStyle", n => n.value), "landscape");
+          await fit();
+          await p.click("#resetSheets");
+          A.deepEqual(await style(), ["fan", "7", 9, 8]);
           await p.select("#electStyle", "landscape");
           A.deepEqual(await style(), ["landscape", "7", 9, 8]);
           await p.select("#electStyle", "paired");
