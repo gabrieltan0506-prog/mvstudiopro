@@ -1,3 +1,4 @@
+import { rolePositions } from "./rolePosition.mjs";
 import { bindPlan } from "./layoutPlan.mjs";
 import { chart, manualChart, qimenLabels } from "./chart.mjs";
 import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
@@ -16,9 +17,19 @@ export function replayBoard(c, label, text) {
           });
     return `<div data-slot="${n}">${content}</div>`;
   });
+  const roles = yin
+    ? rolePositions(c)
+        .map((r, i) =>
+          text(
+            (i ? "时干" : "日干") + r.stem + "（" + r.via + "）" + r.position
+          )
+        )
+        .join("<br>")
+    : "";
   return `<div class="replay-sheet">
     <h3>${label}　${c.dun}遁${c.ju}局</h3>
     <div class="replay-grid" data-face="${yin ? "yinpan" : "plain"}">${squares.join("")}${yin ? edgeLabels(c) : ""}${horseLabel(Object.values(c.cells))}</div>
+    ${roles ? `<p class="replay-roles">${roles}</p>` : ""}
     <p>值符${coloredSymbol(c.cells[c.chief].star, true)}　值使${coloredSymbol(c.cells[c.gate].door)}${c.patterns.length ? "　" + text(c.patterns.join("、")) : ""}</p>
   </div>`;
 }

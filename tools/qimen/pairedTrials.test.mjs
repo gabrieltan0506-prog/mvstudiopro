@@ -1,3 +1,4 @@
+import { rolePositions } from "./rolePosition.mjs";
 import A from "node:assert/strict";
 import { chart, manualChart, ring, relation } from "./chart.mjs";
 import { pairedTrials } from "./shift.mjs";
@@ -44,6 +45,11 @@ for (const t of times) {
       A.ok(whole.every(x => issues.includes(x)));
 
       const move = n => ring[(ring.indexOf(n) + 8 + delta) % 8];
+      for (const [i, x] of rolePositions(b).entries()) {
+        const orig = rolePositions(c)[i];
+        A.equal(x.n, move(orig.n));
+        A.equal(x.via, orig.via);
+      }
       A.equal(b.day, move(c.locate(c.pillars[2][0])));
       A.equal(b.hour, move(c.locate(c.pillars[3][0])));
       A.equal(b.chief, move(c.chief));
@@ -140,3 +146,9 @@ A.ok(full.bridge.fits && full.issues.includes("两宫相克，不直接合布"))
 
 A.equal(sw.pressure, false);
 A.deepEqual(sw.harms, []);
+
+const jia = manualChart("2005-10-02T19:17", 4);
+for (const t of pairedTrials(jia)) {
+  const h = rolePositions(t.board)[1];
+  A.deepEqual([h.stem, h.n, h.via], ["甲", t.board.chief, "随值符"]);
+}

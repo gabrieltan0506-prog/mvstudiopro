@@ -1,7 +1,8 @@
 import { restRestriction } from "./doorDirections.mjs";
 import { wonderControl } from "./combinations.mjs";
 import { appendPressure } from "./pressureReview.mjs";
-import { manualChart, ring } from "./chart.mjs";
+import { roleTable } from "./rolePosition.mjs";
+import { chart, manualChart, ring } from "./chart.mjs";
 import { layoutOptions, pairedTrials } from "./shift.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { describeLayout } from "./siteLayoutView.mjs";
@@ -331,6 +332,9 @@ function describe(v) {
 }
 function showPairs(panel, time, places, origin) {
   const rows = nine(time, places, origin);
+  const automatic = chart(time);
+  if (origin && origin.ju !== automatic.ju)
+    throw Error("原局局数不符，请重新选时。");
   function add(parent, tag, content) {
     const el = document.createElement(tag);
     el.textContent = content;
@@ -446,6 +450,9 @@ function showPairs(panel, time, places, origin) {
               r.c.ju +
               "局 · " +
               describe(v)
+          );
+          detail.append(
+            roleTable(automatic, r.c, b, v.delta ? describe(v) : "")
           );
           if (v.westPair) {
             const { open, rest, weak, geng } = v.westPair;
