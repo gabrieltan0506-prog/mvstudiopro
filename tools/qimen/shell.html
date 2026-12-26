@@ -119,7 +119,9 @@ main aside,.elec-panel,#shiftResult,#shift .before{container-type:inline-size}
 @media(max-width:720px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}nav button{min-height:40px;padding:5px 7px}}
 #shiftBoard{max-width:520px;margin:auto}
 #manual{margin:0 0 16px;background:#fffdf6;color:#192e4a;border:1px solid #d9c49b}
-#manual>summary{color:#192e4a}
+#manual>summary{color:#192e4a;font:bold 21px/1.6 "Times New Roman","Songti SC",serif;letter-spacing:.06em}
+summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roman","Songti SC",serif;letter-spacing:.08em}
+@media(max-width:620px){summary>.inscription{float:none;display:block;margin-left:1.5em;font-size:15px;line-height:1.7}}
 #manualBasis{font:17px/1.65 "Times New Roman","Songti SC",serif}
 #manualResult{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .replay-sheet{container-type:inline-size;text-align:center;background:#fff;border-block:1px solid #dfcfa7}
@@ -165,10 +167,10 @@ main aside,.elec-panel,#shiftResult,#shift .before{container-type:inline-size}
 <label hidden>现场可见座位<select id="seat"></select></label>
 </div>
 <details id="manual">
-<summary>自选局　·　原盘对照</summary>
+<summary>自选局　·　原盘对照<small class="inscription">自选局象征事在人为</small></summary>
 <p id="manualBasis"></p>
 <div class="wrap"><label>局数 <select id="manualJu"><option value="">请选择</option></select></label>
-<button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>固定原盘时间、四柱与阴阳遁。择吉始终按时起局。</small></div>
+<button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>时间、四柱与阴阳遁沿用原盘，只选局数。</small></div>
 <div id="manualResult" aria-live="polite"></div>
 </details>
 <details id="shift" hidden>
@@ -185,7 +187,7 @@ main aside,.elec-panel,#shiftResult,#shift .before{container-type:inline-size}
 <div id="shiftResult" aria-live="polite"></div>
 </details>
 <details id="election" hidden>
-<summary>吉日、吉时与吉方</summary>
+<summary>吉日、吉时与吉方<small class="inscription">择吉则是顺天应人之时</small></summary>
 <div class="elec-controls">
 <label>择吉事项<select id="electTopic"></select></label>
 <label>查询范围<select id="electRange"><option value="days">从问时起</option><option value="month">整月</option></select></label>

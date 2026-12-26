@@ -43,6 +43,24 @@ const { pathToFileURL } = require("node:url");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await time("2026-12-26T14:47");
+      for (const [id, title] of [
+        ["manual", "自选局象征事在人为"],
+        ["election", "择吉则是顺天应人之时"],
+      ]) {
+        const sel = "#" + id + " > summary .inscription";
+        A.equal(await text(sel), title);
+        A.ok(
+          await page.$eval(sel, el => {
+            const box = el.getBoundingClientRect();
+            return (
+              box.width > 0 &&
+              box.left >= 0 &&
+              box.right <= innerWidth &&
+              el.scrollWidth <= el.clientWidth + 1
+            );
+          })
+        );
+      }
       await page.click("#manual > summary");
       await page.select("#manualJu", "1");
       A.match(
