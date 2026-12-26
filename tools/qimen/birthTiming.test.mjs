@@ -165,6 +165,16 @@ for (let i = 0; i < size; i++) {
           if (p.link === "冲实" || p.link === "填实")
             A.ok(text.includes(p.link));
         }
+        const n = board.yearBranch.n;
+        const extra =
+          !points.some(p => p.n + n === 10) || points.some(p => p.n === n)
+            ? []
+            : palaceLabels(n, pan.cells[n], pan.chief);
+        if (extra.length) {
+          limited++;
+          A.ok(text.includes("年支原宫受限：" + extra.join("、")));
+        } else A.doesNotMatch(text, /年支原宫受限/);
+        if (love.joint) A.equal(love.verdict.includes("不以吉论"), !!limited);
         A.equal(text.split("受限：").length - 1, limited);
         A.equal(text.includes("不据此断感情吉凶"), !!limited);
         if (love.joint) {
@@ -281,3 +291,57 @@ for (const name of [
   "female",
 ])
   A.ok(linked.has(name), name);
+
+function reviewCashYear(year, month, day, hour, minute, target) {
+  const b = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    gender: "female",
+    trueSolarTime: false,
+    timezoneOffsetMinutes: 480,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: target });
+  const c = birthTiming(b, y, y.segments.at(-1), pan).cash;
+  return { ...c, text: cashTimingView(c, x => x) };
+}
+
+// 年支空，资金和生门共用宫不空。八字有线索，不能漏掉年支的限制。
+{
+  const c = reviewCashYear(1963, 6, 8, 21, 19, 2023);
+  A.ok(c.both && !c.marks.length);
+  A.equal(c.link, "对宫");
+  A.equal(c.joint, false);
+  A.match(c.text, /年支原宫见空亡，不以吉论/);
+  A.match(c.text, /对宫冲动/);
+  A.doesNotMatch(c.text, /冲实|两边同段有线索/);
+}
+// 目标空才称冲实。同宫填实只标一次空亡，均不当成到账日。
+{
+  const opposite = reviewCashYear(1980, 3, 8, 7, 22, 2021);
+  A.equal(opposite.joint, false);
+  A.match(opposite.text, /共用宫见空亡/);
+  A.match(opposite.text, /对宫冲实/);
+  A.doesNotMatch(opposite.text, /年支原宫见/);
+  const same = reviewCashYear(1980, 3, 8, 7, 22, 2027);
+  A.equal(same.link, "同宫");
+  A.equal(same.text.match(/空亡/g)?.length, 1);
+  A.match(same.text, /本宫填实/);
+  A.doesNotMatch(same.text, /对宫冲/);
+}
+// 两端受限分别写全。无害、同段两边都有依据时保留原判。
+{
+  const both = reviewCashYear(1980, 3, 7, 6, 22, 2021);
+  A.match(both.text, /共用宫见甲入墓.*年支原宫见丁入墓/);
+  A.equal(both.joint, false);
+  const clear = reviewCashYear(1995, 4, 19, 1, 46, 2022);
+  A.ok(clear.joint);
+  A.equal(clear.verdict, "两边同段有线索");
+  A.equal(clear.limitation, "");
+}
+console.log("年支与目标分别受限、同宫不重复、填实冲实冲动和无阻正例通过");

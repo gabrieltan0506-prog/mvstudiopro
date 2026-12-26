@@ -2,6 +2,7 @@ import {
   foodWealthArrivals,
   natalHasWealth,
 } from "../../shared/bazi/foodWealth.ts";
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
 import {
   capitalAndSales,
@@ -57,6 +58,23 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
   const link = branchMatch(branch.n, capital);
   const saleLink = branchMatch(branch.n, sale.n);
   const touched = together && !!link;
+  // 共宫已标过限制。对宫另核年支原宫，保留冲填线索，不用来源宫的空亡代替目标宫的空亡。
+  const branchMarks =
+    (!link && !saleLink) || branch.n === capital || branch.n === sale.n
+      ? []
+      : palaceLabels(branch.n, pan.cells[branch.n], pan.chief);
+  const limitation =
+    comparison.limitation +
+    (branchMarks.length
+      ? "年支原宫见" + branchMarks.join("、") + "，不以吉论。"
+      : "");
+  const cue = !touched
+    ? ""
+    : (link === "同宫"
+        ? "本宫填实"
+        : comparison.capital.void
+          ? "对宫冲实"
+          : "对宫冲动") + "只作对照，不据此定到账时间。";
   const levels = new Set(
     rows.filter(r => r.status === "counts").map(r => r.layer)
   );
@@ -68,20 +86,22 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
       x.layer === "luck" &&
       rows.some(y => y.layer === "annual" && x.char === y.char)
   );
-  const joint = both && touched && !marks.length;
+  const joint = both && touched && !marks.length && !branchMarks.length;
   const verdict = !together
     ? "资金与生门分宫"
     : !touched
       ? "年支未及资金宫"
       : marks.length
         ? "资金宫有阻，先核账"
-        : opposed || uncertain
-          ? "八字财源另核"
-          : !both
-            ? "岁运未齐"
-            : repeated
-              ? "运年同字，合看一次"
-              : "两边同段有线索";
+        : branchMarks.length
+          ? "年支原宫有阻，分看"
+          : opposed || uncertain
+            ? "八字财源另核"
+            : !both
+              ? "岁运未齐"
+              : repeated
+                ? "运年同字，合看一次"
+                : "两边同段有线索";
   return {
     rows,
     hasWealth: natalHasWealth(chart),
@@ -89,14 +109,14 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
     sale: sale.name,
     marks,
     salesMarks: comparison.salesMarks,
-    limitation: comparison.limitation,
+    limitation,
     together,
     branch,
     link,
     saleLink,
     flow: comparison.flow,
     starLink: comparison.starLink,
-    annual: businessYear(comparison, branch.n),
+    annual: businessYear(comparison, branch.n) + cue,
     goods:
       "食神" +
       productStem +

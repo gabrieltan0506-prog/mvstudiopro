@@ -91,6 +91,13 @@ function positions(pan, segment) {
     other,
     shared,
     yearBranch,
+    // 与双方共宫时已核过该宫，另宫须按天盘主寄干与值符再查。
+    branchLimits:
+      (!self.link && !other.link) ||
+      yearBranch.n === self.n ||
+      yearBranch.n === other.n
+        ? []
+        : palaceLabels(yearBranch.n, pan.cells[yearBranch.n], pan.chief),
     linked: !!(self.link || other.link),
   };
 }
@@ -141,7 +148,11 @@ export function relationshipTiming(
   const verdict = !original.length
     ? "明干、本气未见夫妻星，另核藏干"
     : joint
-      ? "八字和奇门同段有线索"
+      ? board.branchLimits.length ||
+        board.self.limits.length ||
+        board.other.limits.length
+        ? "同段有线索，宫位受限不以吉论"
+        : "八字和奇门同段有线索"
       : result.length
         ? "八字有线索，年支未及双方"
         : board.linked
@@ -171,6 +182,8 @@ export function relationshipTimingView(row, escape, early = false) {
       p =>
         (shared ? "双方共用宫" : p.who + "宫") + "受限：" + p.limits.join("、")
     );
+  if (row.board.branchLimits.length)
+    limits.push("年支原宫受限：" + row.board.branchLimits.join("、"));
   const links = (shared ? [self] : [self, other])
     .filter(p => p.link)
     .map(p => {
