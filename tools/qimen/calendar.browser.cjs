@@ -627,6 +627,8 @@ const { pathToFileURL } = require("node:url");
       const current = () => p.$eval(".grid .current", n => n.dataset.palace);
       A.equal(await current(), "2");
       await p.click("#sportCase summary");
+      A.match(await text("#sportCase summary"), /19:17.*时间冲突/);
+      A.match(await text("#sportCase [data-case-time]"), /不计入赛前应期验证/);
       const active = () =>
         p.$$eval("#sportCase [data-playing]", els =>
           els.map(n => n.dataset.n).sort()

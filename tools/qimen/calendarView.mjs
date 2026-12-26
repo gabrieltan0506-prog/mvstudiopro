@@ -139,7 +139,7 @@ function sportCase(text) {
           ? "客转入"
           : "";
   return (
-    '<details id="sportCase"><summary>原案复盘 · 2005 年 10 月 2 日 19:17</summary><p>' +
+    '<details id="sportCase"><summary>教材盘 · 2005 年 10 月 2 日 19:17 · 时间冲突</summary><p data-case-time><strong>不计入赛前应期验证。</strong>当天足协杯半决赛首回合，新浪体育在 17:31 已刊出全场战报，早于教材问时。下列时刻均为北京时间，战报发布时间不作开球或终场时间。</p><p>' +
     c.pillars.join("　") +
     "</p>" +
     caseBoard(c, text, label) +
@@ -152,11 +152,11 @@ function sportCase(text) {
     '"></span></div><div class="when-pick" role="group" aria-label="复盘阶段"><button type="button" data-stage="open" aria-pressed="true">开局</button><button type="button" data-stage="late" aria-pressed="false">后段</button></div>' +
     '<div aria-live="polite"><p data-play="open">开局按原宫，' +
     text(comparison) +
-    "。日干己为主队，月干乙为客队。时干甲随值符，观众与主队同宫。</p>" +
+    "。日干己为主队，月干乙为客队。时干甲随值符，观众与主队同宫。<br><strong>半场战报 · 16:22</strong>　北京现代 0 比 1 山东鲁能。教材说主队开局占优，不能解读为主队先得分。</p>" +
     '<p data-play="late" hidden>后段只将客队从空宫坤转至坎，主队仍取震。' +
     text(contestPair(c, a.n, transfer.dest)) +
-    "。原文另论子卯相刑，记客队后来居上。</p></div>" +
-    "<small>19:17 是起局时间。W21 ¶1239–1261、W12 ¶840–863 同例，未给转折分钟。原述的刑与通用干刑标记有别，此处不套用个人伏吟转宫。</small>"
+    "。原文另论子卯相刑，记客队后来居上。<br><strong>全场战报 · 17:31</strong>　北京现代 1 比 3 山东鲁能。客队先入两球，主队随后追回一球。教材与战报的终场比分相符，比分没有发生逆转。</p></div>" +
+    "<small>W21 ¶1239–1261 与 W12 ¶840–863 为同一案例，仅供复盘。原述的刑与通用干刑标记有别，此处不套用个人伏吟转宫。</small></details>"
   );
 }
 export function bindCalendarReview(r, root, text, show) {

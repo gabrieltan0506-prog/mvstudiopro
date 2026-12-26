@@ -1116,7 +1116,7 @@ export function consult(
         hour +
         "看赛场与观众。";
       ref =
-        "W09 ¶5468 分参赛一方来问与预测师自问。W21 ¶1239–1243 是球迷提问的原例，未给通用转折时刻。";
+        "W09 ¶5468 分参赛一方来问与预测师自问。W21 ¶1239–1243 所记问时晚于当日全场战报，仅供复盘，不据此推断转折时刻。";
     } else if (!delegate && here && !solo) {
       const opponent = point("对手（月干）", month, false);
       detail =

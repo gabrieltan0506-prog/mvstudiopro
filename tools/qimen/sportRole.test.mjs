@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
 
-// W21 ¶1239–1243 球迷在开赛前发问，19:17 是问时。
+// W21 ¶1239–1243 记录的19:17晚于全场战报，保留原盘。
 const time = "2005-10-02T19:17";
 const ask = (options = {}, key = "sport") =>
   consult(time, key, { present: true, ...options });

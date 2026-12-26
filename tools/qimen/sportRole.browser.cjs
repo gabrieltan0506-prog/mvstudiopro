@@ -55,6 +55,14 @@ const A = require("node:assert/strict");
       A.equal(await p.$("#contestNear,#contestRound,#timing"), null);
       A.doesNotMatch(await text("#roles"), /自占|对手/);
       await p.click("#sportCase summary");
+      const stageText = () =>
+        p.$eval("#sportCase [data-play]:not([hidden])", n => n.innerText);
+      A.match(
+        await text("#sportCase [data-case-time]"),
+        /不计入赛前应期验证.*17:31.*早于教材问时/
+      );
+      A.match(await stageText(), /16:22.*0 比 1/s);
+      A.doesNotMatch(await stageText(), /1 比 3/);
       const current = () => p.$eval(".grid .current", n => n.dataset.palace);
       const original = await current();
       await p.click("#sportCase [data-stage=late]");
@@ -64,6 +72,8 @@ const A = require("node:assert/strict");
           n => !n.hidden && n.innerText.includes("坤转至坎")
         )
       );
+      A.match(await stageText(), /17:31.*1 比 3.*没有发生逆转/s);
+      A.doesNotMatch(await stageText(), /0 比 1/);
       A.equal(await current(), original);
       A.deepEqual(
         await p.$$eval(
