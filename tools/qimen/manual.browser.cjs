@@ -175,7 +175,10 @@ const { pathToFileURL } = require("node:url");
           els.map(el => el.closest("[data-slot]").dataset.slot)
         );
       A.deepEqual(await bird(), ["2", "4"]);
-      A.equal(await page.$("#manual input[type=checkbox]"), null);
+      A.equal(
+        await page.$("#manual input[type=checkbox]:not(#layoutPlan *)"),
+        null
+      );
       A.ok(
         await page.$$eval("#manualResult .qf-bird", els =>
           els.every(el => el.closest(".qf-god").textContent.includes("值符"))
@@ -189,6 +192,26 @@ const { pathToFileURL } = require("node:url");
         "2"
       );
       await page.click("#manual > summary");
+      await time("2026-10-01T07:48");
+      await page.click("#manual > summary");
+      await page.select("#planSpan", "12");
+      for (const n of [7, 6])
+        await page.click('.plan-directions input[value="' + n + '"]');
+      await page.click("#planLife");
+      await page.click("#planRun");
+      A.match(
+        await text("#planBoard"),
+        /09:48.*阴遁2局.*顺转3宫.*正西休门.*西北生门.*腾蛇/s
+      );
+      A.ok(
+        await page.$eval("#layoutPlan", e => e.scrollWidth <= e.clientWidth + 1)
+      );
+      await page.click("#planBoard button");
+      await page.waitForSelector("#shift[open]");
+      A.equal(await value("#time"), "2026-10-01T09:48");
+      A.equal(await value("#shiftJu"), "2");
+      A.equal(await page.$eval("#shiftSite", e => e.checked), false);
+      await page.click("#shift > summary");
       await time("2027-01-01T18:00");
       const original = await text("main aside .grid");
       await page.click("#manual > summary");
@@ -196,7 +219,7 @@ const { pathToFileURL } = require("node:url");
         await page.$$eval("#manual select", nodes =>
           nodes.map(n => n.id).join()
         ),
-        "manualJu"
+        "manualJu,planSpan"
       );
       A.match(await text("#manualBasis"), /阳遁7局/);
       await page.select("#manualJu", "8");

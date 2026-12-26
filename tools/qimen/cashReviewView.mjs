@@ -1,3 +1,4 @@
+import { bindOutlook } from "./monthlyOutlook.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindMonthReview, cashPalaceLimits } from "./monthReviewView.mjs";
 import { branchPalace } from "./chart.mjs";
@@ -86,6 +87,7 @@ function traceLine(row) {
 }
 export function bindCashReview(root, b, pan, years, show) {
   if (!canReview(pan, years)) return;
+  bindOutlook(root, b, pan, years, simplified);
   const box = document.createElement("details");
   box.id = "cashReview";
   box.innerHTML =

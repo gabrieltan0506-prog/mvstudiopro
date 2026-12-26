@@ -75,6 +75,7 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
       const active = partial ? [first] : segments;
       const parts = active.map((s, i) => ({
         ...cashLayers(b, s, y.annual, pillar),
+        active: s.luck[s.half],
         from: !partial && i === 0 ? start : s.from,
         to: i === active.length - 1 ? end : s.to,
       }));
@@ -92,6 +93,17 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
           layers,
           trace,
           level: marker("money", [p.luck, p.annual], p.monthly).level,
+          active: p.active,
+          work: {
+            level: marker("work", [p.luck, p.annual], p.monthly).level,
+            hits: [
+              ...new Set(
+                [p.luck, p.annual, p.monthly].flatMap(x =>
+                  x.hits.filter(h => h.area === "work").map(h => h.text)
+                )
+              ),
+            ],
+          },
         };
       });
       const split = phases.some(p => p.level !== level);

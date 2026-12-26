@@ -1,0 +1,42 @@
+import A from "node:assert/strict";
+import { plans } from "./layoutPlan.mjs";
+import { manualChart, chart, qimenMethods } from "./chart.mjs";
+import { electionEvidence } from "./election.mjs";
+import { siteLayouts } from "./shift.mjs";
+import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
+for (const time of ["2026-12-26T14:47", "2026-10-01T09:48"])
+  for (const method of qimenMethods)
+    for (let j = 1; j <= 9; j++) {
+      const c = manualChart(time, j, method);
+      A.equal(c.dun, chart(time, method).dun);
+      A.throws(() => electionEvidence(c), /择吉不能使用自选局/);
+    }
+for (const term of getSolarTermsOfYear(2026).filter(t =>
+  ["冬至", "夏至"].includes(t.name)
+)) {
+  const after = term.name === "冬至" ? "阳" : "阴";
+  for (const delta of [-1000, 1000])
+    for (let j = 1; j <= 9; j++) {
+      const time = new Date(term.utcMs + delta + 28800000)
+        .toISOString()
+        .slice(0, 19);
+      A.equal(manualChart(time, j).dun === after, delta > 0);
+    }
+}
+const t = "2026-10-01T09:48";
+A.ok(plans(t, 1, [4]).some(o => o.ju === 2 && o.delta === 0 && !o.second));
+const results = plans("2026-10-01T07:48", 12, [7, 6], true);
+const x = results.find(o => o.time === t && o.ju === 2);
+A.deepEqual([x.dun, x.delta, x.rest.n, x.second.n], ["阴", 3, 7, 6]);
+A.match(x.caution, /腾蛇/);
+A.deepEqual(
+  x.board,
+  siteLayouts(manualChart(t, 2), {
+    onSite: true,
+    places: [7, 6],
+    withLife: true,
+  }).options[0].board
+);
+A.throws(() => plans(t, 1, [7], true), /两个/);
+A.throws(() => plans("2026-02-30T09:48", 1, [7]), /日期/);
+console.log("三法54盘锁遁拒绝择吉，二至36盘，预选与到场同盘通过");

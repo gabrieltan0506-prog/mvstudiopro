@@ -1,3 +1,4 @@
+import { bindPlan } from "./layoutPlan.mjs";
 import { chart, manualChart, qimenLabels } from "./chart.mjs";
 import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
 import { coloredStems } from "../../shared/qimenInk.ts";
@@ -29,8 +30,18 @@ export function bindManual($, text) {
     status = $("#manualBasis"),
     out = $("#manualResult");
   let original;
+  const resetPlan = bindPlan($, (time, n) => {
+    if (!root.open || original?.method !== "yinpan") return;
+    $("#time").value = time;
+    $("#time").dispatchEvent(new Event("input", { bubbles: true }));
+    if (original?.time !== time || original.method !== "yinpan") return;
+    ju.value = String(n);
+    render();
+    if (!use.hidden) use.click();
+  });
   for (let n = 1; n <= 9; n++) ju.add(new Option(n + " 局", String(n)));
   function clear() {
+    resetPlan(null);
     ju.value = "";
     use.hidden = true;
     out.replaceChildren();
@@ -67,11 +78,13 @@ export function bindManual($, text) {
   ju.addEventListener("change", render);
   $("#manualReset").onclick = () => {
     clear();
+    resetPlan(original);
     ju.focus();
   };
   root.ontoggle = () => {
     if (!root.open) clear();
     else {
+      resetPlan(original);
       $("#shift").open = false;
       $("#election").open = false;
     }
@@ -91,6 +104,7 @@ export function bindManual($, text) {
         original.pillars.join(" "),
       ].join("　");
       ju.disabled = false;
+      resetPlan(original);
     } catch (e) {
       status.textContent = e.message;
     }

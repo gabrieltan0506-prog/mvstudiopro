@@ -9,7 +9,7 @@ import { boardEvidence, room } from "./election.mjs";
 // 只取实务指定的十个门方。即使事生人或同宫，其余方位也不纳入。
 // W02 ¶297、W39 ¶2517–2518。九天不限制普通择吉。
 export const noSiteChoice =
-  "不强行转宫。可另核拆法或补法，也可九天后回到现场，按当时的时间重新起局。";
+  "不强行转宫。可另核拆法或补法，也可先预选其他时间和局数，到时再到现场开局。";
 const steps = [1, -1, 2, -2, 3, -3, 4];
 function project(c, source, delta, focus) {
   const to = n => ring[(ring.indexOf(n) + delta + 8) % 8];
@@ -128,12 +128,13 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
 
 // 日时同在休门的自选局，可按现场可放物的位置核对。只看空间，不改化解和择吉判定。
 export function siteLayouts(c, { onSite, places = [], withLife = false } = {}) {
-  if (
-    onSite !== true ||
-    c?.method !== "yinpan" ||
-    c.purpose !== "question" ||
-    c.manual !== true
-  )
+  if (onSite !== true) return null;
+  return layoutOptions(c, { places, withLife });
+}
+
+// 预选和到场复核共用同一套方位条件。预选不代表已到场。
+export function layoutOptions(c, { places, withLife }) {
+  if (c?.method !== "yinpan" || c.purpose !== "question" || c.manual !== true)
     return null;
   // 生时复盘和已转出的布局图都不是现场起问的自选局。
   if (typeof c.time !== "string" || !c.time.trim()) return null;

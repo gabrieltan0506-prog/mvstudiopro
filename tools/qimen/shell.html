@@ -138,12 +138,16 @@ select,input,button{max-width:100%;min-height:40px}
 #shift .shift-list{display:flex;flex-wrap:wrap;gap:8px;border-top:1px solid var(--gold);padding-top:15px;margin-top:16px}
 #shift .shift-list button{background:var(--ivory);color:var(--ink);border:1px solid var(--gold)}
 #shift .shift-list button[aria-pressed=true]{background:var(--light);box-shadow:inset 0 0 0 1px #997236}
-#siteLayout{container-type:inline-size}
+#layoutPlan .plan-list{display:grid;gap:6px}
+#layoutPlan button{max-width:100%;white-space:normal;height:auto}
+#layoutPlan fieldset{min-width:0;border:1px solid var(--gold)}
+#layoutPlan .plan-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr))}
+#layoutPlan,#siteLayout{container-type:inline-size}
 #siteLayout fieldset{margin:8px 0 12px;border:1px solid var(--gold);min-width:0;padding:4px 12px}
 #siteLayout .site-directions{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));column-gap:5px}
 #siteLayout .site-options strong{color:#8b3e12}
-#siteLayout [data-face]>[data-slot].site-life{box-shadow:inset 0 0 0 1.5px #447b83;background:#f0f9fa}
-#siteLayout [data-face]>[data-slot].is-target{background:#fff8e6}
+:is(#siteLayout,#layoutPlan) [data-face]>[data-slot].site-life{box-shadow:inset 0 0 0 1.5px #447b83;background:#f0f9fa}
+:is(#siteLayout,#layoutPlan) [data-face]>[data-slot].is-target{background:#fff8e6}
 #shift .before{background:#f5f3ea;padding:10px 6px}
 #shift .before summary{color:var(--ink)}
 #shift .elec-board{margin:12px 0 8px}
@@ -244,6 +248,11 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 [data-family] button:disabled{cursor:default;opacity:.6}
 @media print{[data-family]{display:none!important}}
 .joint-topic{border-top:1px solid #d8c9ae;padding:.6em 0}.joint-topic h4{font-size:1.1em;color:#204666;margin:.3em 0}.joint-topic b{color:#80561b}.joint-empty{color:#505f67}.single-pan summary{cursor:pointer;color:#405c72}
+.monthly-outlook{margin:14px 0;background:#faf8f1;overflow-wrap:anywhere}
+.monthly-outlook label{display:block;margin:12px 0}
+.monthly-outlook select{display:block;max-width:100%;margin-top:5px;font:inherit}
+.monthly-part{border-top:1px solid #d6c6a4;margin:12px 0;padding-top:12px}
+.monthly-part b,.monthly-outlook select{font-family:"Times New Roman","Songti SC",serif}
 </style>
 <header><h1>奇门研习</h1><div class="switch"><button id="askMode" aria-pressed="true">问事盘</button><button id="lifeMode" aria-pressed="false">八字生时盘与岁运</button></div></header>
 <div id="methods"><div class="switch" aria-label="选择排法"></div><small id="why"></small></div>
@@ -280,6 +289,16 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <div class="wrap"><label>局数 <select id="manualJu"><option value="">请选择</option></select></label>
 <button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>时间、四柱与阴阳遁沿用原盘，只选局数。</small></div>
 <div id="manualResult" aria-live="polite"></div>
+<section id="layoutPlan" hidden>
+<h3>提前选局 · 日时同宫取休门</h3>
+<p>从上方北京时间开始，每隔两小时试排一至九局。到时在现场按所选时间和局数开局，核对方位及实物。</p>
+<fieldset><legend>可摆放方位</legend><div class="plan-directions"></div></fieldset>
+<div class="wrap"><label><input type="checkbox" id="planLife">兼看生门</label>
+<label>范围 <select id="planSpan"><option value="1">只看所填时间</option><option value="12">连续十二个时辰</option><option value="36">连续三十六个时辰</option></select></label>
+<button type="button" id="planRun">筛选布局候选</button></div>
+<p role="status"></p><div class="plan-list"></div><div id="planBoard"></div>
+</section>
+
 </details>
 <details id="shift" hidden>
 <summary>现场布局　·　移星换斗</summary>
