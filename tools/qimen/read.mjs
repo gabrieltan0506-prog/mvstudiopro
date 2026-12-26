@@ -1,6 +1,6 @@
 import { questionOutlook, wholePattern } from "./wholePattern.mjs";
 import { investmentReview, repaymentReview } from "./investmentReview.mjs";
-import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { directionTiming } from "./directionTiming.mjs";
 import { loanReview } from "./loanReview.mjs";
 import { studyPositions } from "./studyPositions.mjs";
@@ -310,7 +310,13 @@ export function consult(
     const facts =
       key === "health"
         ? marks.join("、")
-        : marks.map(x => x + "指" + why[x]).join("。");
+        : marks
+            .map(x =>
+              x === "击刑" && method === "yinpan"
+                ? stem + "击刑"
+                : x + "指" + why[x]
+            )
+            .join("。");
     const text =
       role +
       "取" +
@@ -1136,6 +1142,30 @@ export function consult(
     action = spectator
       ? "先核实比赛双方和开赛时间。旁观者的提问时间不能当作开赛时间。"
       : "分别核实赛场、旅程和恢复时间，再比较近期同级别比赛表现。";
+  }
+  // 击刑只归所查宫内受刑之干，不转给其他干，也不从转入宫反推原宫。
+  if (method === "yinpan" && key !== "health") {
+    const seats = data.investment?.seats ?? data.repayment?.seats;
+    const origins = seats
+      ? seats.map(([, n]) => n)
+      : data.loan
+        ? [data.loan.lender, data.loan.borrower]
+        : [
+            ...positions.map(p => p.n),
+            data.seat,
+            data.studyFu,
+            ...(data.studyTracks ?? []).map(p => p.n),
+          ];
+    if (key === "money" && moneyMode === "business")
+      origins.push(by("door", "生").n);
+    const meaning = [...new Set(origins)]
+      .filter(n => c.cells[n])
+      .map(n => punishmentMeaning(n, c.cells[n]))
+      .join("");
+    if (meaning) {
+      detail += meaning;
+      ref += "，六仪击刑按实务取象";
+    }
   }
   if (spouse) ref = "W09 ¶2790–2798、2801–2807，问事取法 " + ref;
   if (delegate && !(spouse && key === "love"))

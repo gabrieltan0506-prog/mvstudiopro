@@ -470,15 +470,21 @@ for (const [time, key, a, b] of [
     A.doesNotMatch(v.analysis.join(""), /对宫另有/);
   }
 }
-// 岗位宫受限只提示该角色，天寄、值符甲参与，地盘丙墓仅另作对照。
-for (const [time, expected] of [
+// 岗位宫受限只提示该角色，天地主寄与值符甲同查。乾六地丙入墓，天地壬不入墓。
+for (const [time, expected, layers] of [
   ["2035-01-01T00:00", "庚击刑"],
   ["2035-01-01T02:00", "甲入墓"],
   ["2035-01-02T18:00", "辛击刑"],
-  ["2035-01-02T12:00", ""],
+  ["2035-01-02T12:00", "丙入墓", ["戊", "丙"]],
+  ["2035-01-02T00:00", "", ["壬", "壬"]],
 ]) {
-  const pts = consult(time, "rank", front).data.timing;
+  const { c, data } = consult(time, "rank", front);
+  const pts = data.timing;
   const p = pts.find(x => x.kind === "post");
+  if (layers) {
+    A.equal(p.n, 6);
+    A.deepEqual([c.cells[p.n].sky, c.cells[p.n].ground], layers);
+  }
   const read = x =>
     timingWindows(time, x, {
       unit: "month",

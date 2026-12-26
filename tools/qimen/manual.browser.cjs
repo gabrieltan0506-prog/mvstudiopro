@@ -37,6 +37,31 @@ const { pathToFileURL } = require("node:url");
         null
       );
     };
+    // 按坎、艮、震、巽、离、坤、兑、乾读外沿。暗干连同寄干转动，空亡和马星守原方。
+    const checkRim = async (selector, delta) => {
+      const ring = [1, 8, 3, 4, 9, 2, 7, 6];
+      const stems = ["丙", "庚", "戊丁", "壬", "癸", "己", "辛", "乙"];
+      const state = await page.$eval(
+        selector,
+        (el, order) => ({
+          rim: order.map(
+            n => el.querySelector('[data-outer="' + n + '"]').textContent
+          ),
+          voids: [...el.querySelectorAll(".qf-void")]
+            .map(v => Number(v.closest("[data-slot]").dataset.slot))
+            .sort(),
+          horse: [...el.querySelectorAll("[data-horse]")].map(v =>
+            Number(v.dataset.horse)
+          ),
+        }),
+        ring
+      );
+      A.deepEqual(state, {
+        rim: ring.map((_, i) => stems[(i - delta + 8) % 8]),
+        voids: [1, 8],
+        horse: [6],
+      });
+    };
     for (const width of [1280, 390, 320]) {
       await page.setViewport({ width, height: 940 });
       await page.goto(
@@ -55,6 +80,7 @@ const { pathToFileURL } = require("node:url");
       await page.click("#shiftSite");
       await pick(4);
       A.deepEqual(await buttons(), ["原位 · 东南休门"]);
+      await checkRim(panel + " .elec-board", 0);
       await page.click(panel + " .with-life");
       A.deepEqual(await buttons(), []);
       await pick(9);
@@ -64,6 +90,7 @@ const { pathToFileURL } = require("node:url");
       await pick(7);
       await pick(6);
       A.deepEqual(await buttons(), ["顺转三步 · 正西休门 · 西北生门"]);
+      await checkRim(panel + " .elec-board", 3);
       const notes = panel + " .shift-place label",
         secondNote = notes + ":last-child textarea";
       A.doesNotMatch(await text(notes), /玉如意|金刚经/);
@@ -230,10 +257,7 @@ const { pathToFileURL } = require("node:url");
         await page.$$eval(guide + " tbody tr", rows =>
           rows.map(row => [...row.cells].map(c => c.textContent))
         ),
-        [
-          ["2027 年 1 月 13 日", "12:55–14:55"],
-          ["2027 年 1 月 17 日", "04:55–06:55 12:55–14:55"],
-        ]
+        [["2027 年 1 月 17 日", "04:55–06:55 12:55–14:55"]]
       );
       A.equal(
         await page.$("#electOutput svg,#electDetail,#electOutput [data-n]"),
@@ -248,7 +272,10 @@ const { pathToFileURL } = require("node:url");
       await page.select("#electTopic", "work");
       A.equal(await page.$("#guidePrint"), null);
       await page.click("#electRun");
-      A.equal(await text("#electCount"), "吉时与吉方 · 2 项");
+      // 十三日午后离九地盘辛击刑，工作单项与总表均不能保留该段。
+      A.equal(await text("#electCount"), "吉时与吉方 · 1 项");
+      A.doesNotMatch(await text("#electMatches"), /1 月 13 日|12:55/);
+      A.match(await text("#electMatches"), /04:55.*06:55.*正西/s);
       await page.click("#election > summary");
       await time("2026-07-05T09:30");
       await page.click("#manual > summary");

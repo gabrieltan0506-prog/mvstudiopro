@@ -1,7 +1,13 @@
 import { ring } from "./yinPan";
 import { BRANCHES, STEMS, type Branch, type Stem } from "./constants";
 
-type Cell = { n: number; ground: string; star: string; door: string };
+type Cell = {
+  shiftedOuter?: string;
+  n: number;
+  ground: string;
+  star: string;
+  door: string;
+};
 type Board = {
   method?: string;
   chief: number;
@@ -45,6 +51,13 @@ export function hiddenVariants(c: Board, n: number, head: string) {
 export function outerStems(c: Board) {
   if (c.method && c.method !== "yinpan") return [];
   const north = room(c, 1);
+  // 布局试转直接带走原宫暗干，包括寄干顺序，不按转后值使重新排。
+  if (north.shiftedOuter !== undefined)
+    return ring.map(n => {
+      const text = room(c, n).shiftedOuter;
+      if (!text) throw Error("试转暗干不完整");
+      return { n, text };
+    });
   const full = north.star === "蓬" && north.door === "休";
   const [hour, branch] = Array.from(c.pillars[3]);
   const ix = STEMS.indexOf(hour as Stem),

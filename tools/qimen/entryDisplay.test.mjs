@@ -188,18 +188,32 @@ console.log("三法首运进气保留节月不列应期，已交运保留节月�
 
 // 同一明印，分别列出八字取的月干和奇门核对的月支。运年同字只记一次。
 {
-  const chart = buildBaziChart({
-    year: 1961,
-    month: 3,
-    day: 1,
-    hour: 18,
-    minute: 12,
-    gender: "female",
-    trueSolarTime: false,
-    timezoneOffsetMinutes: 480,
-    autoChinaDst: false,
-    splitZiHour: true,
-  });
+  const at = (month, day, hour) =>
+    buildBaziChart({
+      year: 1961,
+      month,
+      day,
+      hour,
+      minute: 12,
+      gender: "female",
+      trueSolarTime: false,
+      timezoneOffsetMinutes: 480,
+      autoChinaDst: false,
+      splitZiHour: true,
+    });
+  const chart = at(3, 1, 18);
+  // 对照同一个丙申月，无刑墓门迫空亡时仍按相生读。
+  const clear = at(2, 18, 5);
+  const {
+    pan: other,
+    years: [year],
+  } = getBirthQimenYears(clear, { year: 2026 });
+  A.match(
+    year.segments
+      .map(s => birthTimingView(clear, year, s, other, escape))
+      .join(""),
+    /流月干丙克原局月干庚。<\/small><small>奇门 · 丙申月，月支申落坤二，生平台宫。/
+  );
   for (const method of ["yinpan", "chaibu", "zhirun"]) {
     const { pan, years } = getBirthQimenYears(
       chart,
@@ -215,8 +229,9 @@ console.log("三法首运进气保留节月不列应期，已交运保留节月�
     if (method === "yinpan") {
       A.match(
         a,
-        /流月干丙克原局月干庚。<\/small><small>奇门 · 丙申月，月支申落坤二，生平台宫/
+        /流月干丙克原局月干庚。<\/small><small>奇门 · 丙申月，月支申落坤二，虽相生，不作助力，月支原宫见己击刑，不据此定落实时间/
       );
+      A.doesNotMatch(a, /月支申落坤二，生平台宫/);
       A.match(
         b,
         /奇门 · 丙午月，月支午落离九，克平台宫，月支原宫见门迫，不据此定落实时间/

@@ -102,7 +102,7 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   p.board.exclusions.push("反吟");
   A.throws(() => electionScroll(row, p, v), /重新选择/);
 }
-// 七月旧例地盘辛带刑，乙辛又兼云遁和青龙逃走。一月正例仍检验地盘刑与角纹。
+// 离九地盘辛击刑时先拦四害，并独立复核原有的格局限制。
 for (const [time, n, name, topic = "work"] of [
   ["2026-01-03T00:00", 9, "青龙折足", "business"],
   ["2026-02-22T00:00", 9, "青龙折足", "business"],
@@ -121,8 +121,18 @@ for (const [time, n, name, topic = "work"] of [
     period = row.periods[0],
     board = period.board;
   const item = board.cases.find(v => v.topic === topic && v.n === n && v.fit);
-  A.ok(board.cells[n].pass);
-  A.ok(!item.pass && item.reason.includes(name));
+  const cell = board.cells[n];
+  A.equal(item.pass, false);
+  A.ok(electionPatternIssue(cell, board.pillars).includes(name));
+  if (n === 9) {
+    A.equal(cell.ground[0], "辛");
+    A.deepEqual(cell.labels, ["辛击刑"]);
+    A.equal(cell.pass, false);
+    A.match(item.reason, /辛击刑/);
+  } else {
+    A.ok(cell.pass);
+    A.ok(item.reason.includes(name));
+  }
   A.ok(!cal.cycles[0].board.cases.some(v => v.pass && v.n === n));
   A.ok(!period.check.some(v => v.n === n));
   A.throws(() => electionScroll(row, period, undefined), /重新选择/);
@@ -146,21 +156,43 @@ A.match(blocked("乙", "庚"), /飞干格/);
 A.equal(blocked("癸", "庚"), "");
 A.equal(blocked("乙庚", "丙"), "");
 A.equal(blocked("戊", "丙庚"), "");
-// 从实际入选时段复核地盘主干标记、值符禽星及其同宫。
-for (const [start, day, time, n, occupied, mark] of [
-  ["2026-07-01T00:00", 4, "14:55", 8, ["192 192"], "墓"],
-  ["2026-07-01T00:00", 29, "04:55", 9, ["8 8"], "禽"],
-  ["2027-01-01T00:00", 13, "12:55", 9, ["192 192"], "刑"],
+// 原来用于验角纹的目标宫带地盘刑墓，不能再作为可导出的时方。
+for (const [time, n, label] of [
+  ["2026-07-04T14:55", 8, "丁入墓"],
+  ["2027-01-13T12:55", 9, "辛击刑"],
 ]) {
-  const r = electionCalendar(start, day).rows[day - 1];
-  const p = r.periods.find(x => x.start === time);
-  const item = p.check.find(x => x.n === n);
-  const target = electionScroll(r, p, item)
-    .split(`data-palace="${n}">`)[1]
-    .split("</g>")[0];
-  A.ok(target.includes(`>${mark}</text>`));
+  const row = electionCalendar(time, 1).rows[0],
+    p = row.periods[0];
+  A.deepEqual(p.board.cells[n].labels, [label]);
+  A.equal(p.board.cells[n].pass, false);
+  A.deepEqual(p.check, []);
+  A.throws(() => electionScroll(row, p, undefined), /重新选择/);
+}
+// 实际入选时方可在其余宫显示地盘刑墓。角纹只标目标宫，仍应避让禽星。
+for (const [time, n, other, mark] of [
+  ["2026-07-26T06:55", 7, 6, "墓"],
+  ["2027-01-17T04:55", 7, 9, "刑"],
+  ["2026-07-29T04:55", 9, null, "禽"],
+]) {
+  const row = electionCalendar(time, 1).rows[0],
+    p = row.periods[0];
+  const item = p.check.find(v => v.n === n);
+  const svg = electionScroll(row, p, item);
+  const part = palace =>
+    svg.split(`data-palace="${palace}">`)[1].split("</g>")[0];
+  const target = part(n);
+  if (other) {
+    A.match(
+      part(other),
+      new RegExp(`<text x="170" y="188"[^>]*>${mark}</text>`)
+    );
+    A.doesNotMatch(target, />[刑墓]<\/text>/);
+  } else A.ok(target.includes(">禽</text>"));
   for (const xy of ["8 8", "192 8", "8 192", "192 192"])
-    A.equal(target.includes("translate(" + xy + ")"), !occupied.includes(xy));
+    A.equal(
+      target.includes("translate(" + xy + ")"),
+      other !== null || xy !== "8 8"
+    );
 }
 
 const sample = { door: "开", star: "蓬", god: "玄武", sky: "戊", ground: "丙" };

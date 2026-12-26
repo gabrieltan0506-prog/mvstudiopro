@@ -53,6 +53,31 @@ const { pathToFileURL } = require("node:url");
       p.$$eval("#shiftResult .shift-list button", xs =>
         xs.map(x => x.textContent)
       );
+    // 按坎、艮、震、巽、离、坤、兑、乾读外沿。暗干连同寄干转动，空亡和马星守原方。
+    const checkRim = async (selector, delta) => {
+      const ring = [1, 8, 3, 4, 9, 2, 7, 6];
+      const stems = ["丁", "乙庚", "壬", "辛", "丙", "癸", "戊", "己"];
+      const state = await p.$eval(
+        selector,
+        (el, order) => ({
+          rim: order.map(
+            n => el.querySelector('[data-outer="' + n + '"]').textContent
+          ),
+          voids: [...el.querySelectorAll(".qf-void")]
+            .map(v => Number(v.closest("[data-slot]").dataset.slot))
+            .sort(),
+          horse: [...el.querySelectorAll("[data-horse]")].map(v =>
+            Number(v.dataset.horse)
+          ),
+        }),
+        ring
+      );
+      A.deepEqual(state, {
+        rim: ring.map((_, i) => stems[(i - delta + 8) % 8]),
+        voids: [3, 8],
+        horse: [4],
+      });
+    };
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 940 });
       await p.goto(
@@ -60,14 +85,21 @@ const { pathToFileURL } = require("node:url");
       );
       await p.click("#shift > summary");
       // 现场核物只看转前的宫，兼查寄干，日时同宫不重复。
+      // 原正东、东北同见辛的旧例，对转后地盘乙落坤入墓，不能再给布置建议。
+      await set("2029-05-12T22:37");
+      await p.select("#shiftFocus", "day");
+      await run();
+      A.deepEqual(await picks(), []);
+      A.match(await txt("#shiftResult"), /没有可取/);
+      A.equal(await p.$(".shift-place"), null);
       for (const [when, focus, directions] of [
-        ["07-08T06", "day", "正西"],
-        ["07-26T04", "day", "东南"],
-        ["05-12T22", "day", "正东、东北"],
-        ["10-28T00", "day", "正北"],
-        ["01-04T02", "hour", ""],
+        ["2029-07-08T06", "day", "正西"],
+        ["2029-07-26T04", "day", "东南"],
+        ["2026-06-25T22", "hour", "西南、东南"],
+        ["2029-10-28T00", "day", "正北"],
+        ["2029-01-04T02", "hour", ""],
       ]) {
-        await set("2029-" + when + ":37");
+        await set(when + ":37");
         await p.select("#shiftFocus", focus);
         await run();
         const labels = await p.$$eval('.shift-place [data-source="马4"]', es =>
@@ -121,8 +153,13 @@ const { pathToFileURL } = require("node:url");
         "3"
       );
       A.match(await txt("#shiftResult .before .is-target"), /休门/);
+      const trial = "#shiftResult h4 + .elec-board";
+      await checkRim("#shiftResult .before .elec-board", 0);
+      await checkRim(trial, -3);
       await inside();
       await p.click("#shiftResult .shift-list button:last-child");
+      await checkRim(trial, 4);
+      await checkRim("#shiftResult .before .elec-board", 0);
       A.equal(await p.$eval(cell, e => e.dataset.n), "7");
       A.equal(await p.$eval(item, e => e.value), "");
       A.ok(await disabled(verified));
@@ -154,6 +191,15 @@ const { pathToFileURL } = require("node:url");
       await run();
       A.deepEqual(await picks(), ["逆转一步 · 乾六（西北）"]);
       A.match(await txt("#shiftResult"), /事情宫生本人宫/);
+      // 值使随转入坎一时，不能再按新起局的坎一取法颠倒这组暗干。
+      A.equal(
+        await p.$eval(
+          '#shiftResult .before [data-outer="8"]',
+          n => n.textContent
+        ),
+        "辛戊"
+      );
+      A.equal(await txt(trial + ' [data-outer="1"]'), "辛戊");
       A.equal((await p.$$(item)).length, 2);
       const [person, task] = await p.$$(item);
       await person.type("甲物");

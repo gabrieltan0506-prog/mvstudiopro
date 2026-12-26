@@ -21,6 +21,7 @@ node_modules/.bin/tsx tools/qimen/hiddenVariant.test.mjs
 node tools/qimen/calendar.browser.cjs
 node_modules/.bin/tsx --test tools/qimen/{visibleHours,wholeMoneyTiming,wholeRankTiming,w26Seat}.test.mjs
 node tools/qimen/wholeRankTiming.browser.cjs
+node tools/qimen/punishment.browser.cjs
 node tools/qimen/healthBoundary.browser.cjs
 node tools/qimen/electionContext.browser.cjs
 node tools/qimen/sportRole.browser.cjs
@@ -180,5 +181,6 @@ node_modules/.bin/vitest run shared/bazi server/services/fullReport client/src/c
 
 - 现场试转通过后，每个相关宫显示原方和新方，可填写在原方核对的物件。输入仅在当前方案内显示，换方向即清空。填齐后勾选已在原方核实，才显示相应的摆放文字。修改物件或取消勾选会撤回提示。原物保留，新方另置。W05 第 325–328、408–409 段分别有移出原方与本方添物的例子。W09 第 3718–3720 段先撤后补是特例，不从生日自动指定物件。
 - 七月课 W03 第 174、251–254、280–283 段讲现场与同向等步、日时联动。十二月 W05 第 368–369 段是例子，不能固定转三步。远程只看拆或补。
-- 实务补充要求用神宫得休、生、开或合事的景门且受四害之一阻碍。门、星、神、天地盘干连寄干按外圈同转。原局旬空仍按方位，门迫随新宫重判，刑、墓重核天盘干、寄干、值符甲。日、时两宫都不能带害。原局禁项及转后星门伏反吟排除。
+- 天地盘同宫同论刑墓，天地同字分别标记、解释一次。暗干不判四害。六仪击刑按受刑字查不利象，现场先核物，确认才拆，已拆净就停。仅拆过仍未净才考虑补合。移另按现场转宫。辛在离九由变革转看犯错，查小首饰、珠串，补合才用羊摆件，此例物件不套其他干。刑位和本象参看 W09 第 1013–1022、1457–1512 段，处置次序按实务补充。本人宫独见只释义，不替每段运年指定动作。
+- 实务补充要求用神宫得休、生、开或合事的景门且受四害之一阻碍。门、星、神、天地盘干连寄干和外圈暗干同向同转，双暗干原序不变。空亡和马星固定在原方，门迫按新宫重判，刑、墓重核天地盘主干、寄干和值符甲。日、时两宫都不能带害。原局禁项及转后星门伏反吟排除。
 - 用神宫转后，休只许兑、乾，生只许离、兑、乾，开只许坎、兑、艮。景门中性，只有合事时看震、巽，择吉仍不取景门。异宫还须事情宫生本人宫。丁日丁时或不同干因寄宫同落一宫时只查一宫。试转不代表现场已经实施。布局采用自选局时，按原时刻与原遁重排九宫，再以重排后的盘核对用神与方位。

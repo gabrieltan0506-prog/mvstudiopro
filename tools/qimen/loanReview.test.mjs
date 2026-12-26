@@ -56,14 +56,14 @@ for (let i = 0; i < 720; i++) {
     loan.vacant,
     [a.void && "值符", b.void && "值使"].filter(Boolean)
   );
-  // 独立按符使原宫查天盘主寄、值符甲，不能拿另一宫或地盘干代替。
+  // 独立按符使原宫查天地主寄和值符甲，同一干不重复，不借别宫。
   const harms = [];
   for (const cell of new Set([a, b])) {
     const labels = [];
-    const { n, sky } = cell;
+    const { n, sky, ground } = cell;
     if (cell.void) labels.push("空亡");
     if (cell.pressure) labels.push("门迫");
-    for (const g of sky + (n === c.chief ? "甲" : "")) {
+    for (const g of new Set(sky + ground + (n === c.chief ? "甲" : ""))) {
       if ({ 戊: 3, 己: 2, 庚: 8, 辛: 9, 壬: 4, 癸: 4 }[g] === n)
         labels.push(g + "击刑");
       if ({ 甲: 2, 乙: 2, 丙: 6, 丁: 8 }[g] === n) labels.push(g + "入墓");
@@ -99,8 +99,8 @@ for (let i = 0; i < 720; i++) {
 }
 A.equal(seen.size, 6);
 A.deepEqual(denied, new Set(["符生使", "使克符"]));
-A.equal(suppressed, 81);
-A.equal(retained, 45);
+A.equal(suppressed, 89);
+A.equal(retained, 37);
 A.deepEqual(voids, new Set(["值符", "值使", "值符值使"]));
 for (const present of [true, false])
   for (const target of ["self", "father", "daughter", "spouse"]) {
@@ -123,5 +123,5 @@ A.equal(
   undefined
 );
 console.log(
-  "720盘、非空刑墓迫拦截81盘、原文顺象保留45盘、六类宫间关系、三种空亡、面遥与代问、三法与自选隔离通过"
+  "720盘、非空刑墓迫拦截89盘、原文顺象保留37盘、六类宫间关系、三种空亡、面遥与代问、三法与自选隔离通过"
 );

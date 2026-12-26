@@ -263,7 +263,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval(".palace-names", e => e.open), false);
       A.match(await text(".palace-names summary"), expected);
       A.match(await text(view), expected);
-      A.equal(!!(await p.$("#patternLocate .warn")), n === 2);
+      A.equal(!!(await p.$("#patternLocate .warn")), n === 2 || n === 6);
       await fit();
     }
     await query("丙戊");
@@ -347,7 +347,7 @@ const { pathToFileURL } = require("node:url");
     A.equal(await p.$("#patternLocate .warn"), null);
     await query("辛癸");
     await marked("生时原盘 · 辛加癸", 4, "天盘 · 地盘 · 东南");
-    A.equal(await p.$("#patternLocate .warn"), null);
+    A.match(await text("#patternLocate .warn"), /巽四宫.*不以吉论.*癸击刑/);
     await query("癸戊");
     await marked("生时原盘 · 癸加戊", 8, "天盘 · 地盘 · 东北");
     A.match(await text("#patternLocate .warn"), /艮八宫.*不以吉论.*空亡.*门迫/);

@@ -60,7 +60,7 @@ for (let i = 0; i < 96; i++) {
       A.ok(
         row.notes.some(x => x.startsWith(p.name + "宫") && x.includes("临腾蛇"))
       );
-    for (const g of p.sky + (n === b.chief ? "甲" : ""))
+    for (const g of new Set(p.sky + p.ground + (n === b.chief ? "甲" : "")))
       for (const mark of b.marks(n, g)) {
         restrictions.add(mark);
         const name = ["击刑", "入墓"].includes(mark) ? g + mark : mark;

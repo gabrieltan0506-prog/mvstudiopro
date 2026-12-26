@@ -14,7 +14,19 @@ describe("生时投影按当令与流年分别对照本人", () => {
     expect(before.reason).toContain("当令亥落乾六宫");
     expect(before.verdict).toBe("偏凶，宜守");
     expect(before.reason).toContain("年支申落坤二宫");
-    expect(before.action).toMatch(/才考虑补.+原方.+相符的新物/);
+    expect(pan.cells[2].ground).toBe("庚乙");
+    expect(before.reason).toContain("坤二宫空亡、坤二宫乙入墓");
+    expect(before.action).toContain("不能只按空亡处理");
+    expect(before.action).not.toContain("才考虑补");
+    expect(before).not.toHaveProperty("site");
+    const clear = questionChart("1983-10-04T14:00");
+    const onlyVoid = periodGuidance(clear, [
+      projectYinPeriod(clear, "戊申", "亥"),
+    ]);
+    expect(onlyVoid.action).toMatch(
+      /年支申在坤二宫.+才考虑补.+原方.+相符的新物/
+    );
+    expect(onlyVoid.action).not.toMatch(/移星换斗|才考虑拆/);
     expect(before.action).not.toMatch(/移星换斗|才考虑拆/);
     expect(after.reason).toContain("艮八宫庚击刑");
     expect(after.reason).toContain("坤二宫空亡");
@@ -51,26 +63,42 @@ describe("生时投影按当令与流年分别对照本人", () => {
       expect(text).toContain("替代方案");
       expect(text).not.toMatch(/物|住宅|原方|拆|补|试转/);
     }
-    expect(at("乙巳", "甲").action).not.toMatch(/原方|物件|常用空间/);
+    expect(at("乙巳", "甲").site).toEqual({ n: 8, symbol: "庚" });
+    const clean = questionChart("1991-08-01T04:00");
+    expect(
+      periodGuidance(clean, [projectYinPeriod(clean, "乙巳", "甲")]).action
+    ).not.toMatch(/原方|物件|常用空间/);
   });
   it("月柱的两个字按实际标记择取，不把位置提前套在交运前", () => {
     const readings = Array.from("癸酉", s => projectYinPeriod(pan, "乙巳", s));
     expect(projectedPractice(readings, false, true).short).toContain(
       "月柱癸在坤二宫（西南）空亡"
     );
-    expect(at("乙巳", "癸", true).action).toContain(
-      "提前看癸在坤二宫（西南）空亡"
-    );
+    const blocked = at("乙巳", "癸", true);
+    expect(blocked.reason).toContain("提前看癸落坤二宫");
+    expect(blocked.action).toContain("不能只按空亡处理");
+    expect(blocked.site).toEqual({ n: 8, symbol: "庚" });
+    const clear = questionChart("1991-08-07T20:00");
+    expect(
+      periodGuidance(clear, [projectYinPeriod(clear, "乙巳", "癸")], true)
+        .action
+    ).toContain("提前看癸在坤二宫（西南）空亡");
   });
   it("整步大运与月柱代运均有两字，长短文按来源区分", () => {
     const readings = Array.from("癸酉", s => projectYinPeriod(pan, "乙巳", s));
-    const whole = periodGuidance(pan, readings);
-    const before = periodGuidance(pan, readings, false, true);
+    for (const month of [false, true]) {
+      const blocked = periodGuidance(pan, readings, false, month);
+      expect(blocked.reason).toContain("坤二宫乙入墓");
+      expect(blocked.action).toContain("不能只按空亡处理");
+      expect(blocked.site).toEqual({ n: 8, symbol: "庚" });
+    }
+    const clear = questionChart("1991-08-07T20:00");
+    const points = Array.from("癸酉", s => projectYinPeriod(clear, "乙巳", s));
+    const whole = periodGuidance(clear, points);
+    const before = periodGuidance(clear, points, false, true);
     expect(whole.reason).toMatch(/大运癸落.+大运酉落/);
     expect(whole.action).toContain("大运癸在坤二宫");
-    expect(projectedPractice(readings, false).short).toContain(
-      "大运癸在坤二宫"
-    );
+    expect(projectedPractice(points, false).short).toContain("大运癸在坤二宫");
     expect(before.reason).toMatch(/月柱癸落.+月柱酉落/);
     expect(before.action).toContain("月柱癸在坤二宫");
     expect(whole.verdict).toBe(before.verdict);
@@ -107,10 +135,18 @@ it("年支定位不代替查宫，丙墓不安在亥上，也不牵连无害宫"
   const reading = projectYinPeriod(pan, "癸亥", "戊");
   expect(reading.yearBranch.marks).toEqual([]);
   const note = periodGuidance(pan, [reading]);
-  expect(note.verdict).toBe("取用受阻，不以吉论");
+  expect(note.verdict).toBe("偏凶，宜守");
+  expect(pan.cells[2].ground).toBe("壬己");
+  expect(note.reason).toContain("坤二宫己击刑");
   expect(note.reason).toContain("年支亥落乾六宫，原宫受限");
   expect(note.reason).toContain("乾六宫丙入墓");
-  expect(note.reason).toContain("戊落坤二宫，生助本人");
+  expect(note.reason).toContain("戊落坤二宫，原宫受限");
+  expect(note.reason).not.toMatch(/戊击刑|生助本人/);
+  const clear = questionChart("1991-08-07T02:00");
+  const mixed = periodGuidance(clear, [projectYinPeriod(clear, "癸亥", "戊")]);
+  expect(mixed.verdict).toBe("取用受阻，不以吉论");
+  expect(mixed.reason).toContain("乾六宫丙入墓");
+  expect(mixed.reason).toContain("年干癸落坎一宫，生助本人");
   expect(note.action).toContain("搁置的资源");
   expect(note.reason + note.action).not.toMatch(/亥入墓|才考虑补/);
 });
@@ -146,7 +182,8 @@ it("核物只跟当段采用的原宫原字，不混入其他受限宫", () => {
   expect(at("05", "辛亥")).toMatchObject({ site: { n: 3, symbol: "乙" } });
   const tomb = at("01", "丁未");
   expect(tomb.action).toContain("搁置的资源");
-  expect(tomb).not.toHaveProperty("site");
+  expect(tomb.reason).toContain("巽四宫壬击刑");
+  expect(tomb.site).toEqual({ n: 4, symbol: "壬" });
 });
 
 it("当令和年干只标方位相对，不套年支触发或问事应期", () => {
@@ -200,4 +237,141 @@ it("同一对宫只标一次，年支与当令重合时保留年支", () => {
     expect(note.reason.match(/与本人宫相对/g)).toHaveLength(1);
     expect(note.reason).toMatch(/年支子落坎一宫[^。]*与本人宫相对/);
   }
+});
+
+it("同宫地盘辛击刑与地寄乙入墓均受限，不借给当令丁或年支午", () => {
+  const b = buildBaziChart({
+    year: 1982,
+    month: 2,
+    day: 2,
+    hour: 22,
+    minute: 0,
+    gender: "male",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  const {
+    pan,
+    years: [year],
+  } = getBirthQimenYears(b, { year: 2026 });
+  expect(pan.cells[9]).toMatchObject({ sky: "丁", ground: "辛" });
+  expect(pan.cells[2]).toMatchObject({ sky: "丙", ground: "癸乙" });
+  const note = periodGuidance(pan, year.segments[0].readings);
+  expect(note.verdict).toBe("偏凶，宜守");
+  expect(note.reason.match(/离九宫辛击刑/g)).toHaveLength(1);
+  expect(note.reason).toContain("坤二宫乙入墓");
+  expect(note.reason).toMatch(/辛主变革.+犯错/);
+  expect(note.reason).not.toMatch(/丁击刑|午击刑|丙入墓|生助本人/);
+  expect(note.site).toEqual({ n: 9, symbol: "辛" });
+});
+
+describe("生时岁运只在受查原宫解释离九辛刑", () => {
+  const chart = (month: number, day: number, hour: number) =>
+    buildBaziChart({
+      year: 1982,
+      month,
+      day,
+      hour,
+      minute: 0,
+      gender: "male",
+      timezoneOffsetMinutes: 480,
+      trueSolarTime: false,
+      autoChinaDst: false,
+      splitZiHour: true,
+    });
+  const actions = /小首饰|珠串|羊摆件|先核对改动/;
+  it.each([
+    [2, 2, 22, 2026, "丁", "辛"],
+    [1, 2, 10, 2026, "辛", "戊"],
+    [1, 9, 8, 2026, "辛", "辛"],
+    [1, 8, 2, 2025, "戊辛", "丙"],
+    [1, 8, 2, 2026, "戊辛", "丙"],
+  ] as const)(
+    "%i月%i日%i时，%i年天%s地%s只说一次",
+    (month, day, hour, year, sky, ground) => {
+      const {
+        pan,
+        years: [y],
+      } = getBirthQimenYears(chart(month, day, hour), { year });
+      expect(pan.cells[9]).toMatchObject({ sky, ground });
+      const readings = y.segments[0].readings;
+      const first = readings[0];
+      if (year === 2025) {
+        expect(first.self).toBe(9);
+        expect([
+          first.yearStem.n,
+          first.yearBranch.n,
+          ...readings.map(r => r.luck?.n),
+        ]).not.toContain(9);
+      } else {
+        expect(first.yearBranch.symbol).toBe("午");
+        expect(first.yearBranch.n).toBe(9);
+      }
+      const note = periodGuidance(pan, readings);
+      expect(note.reason.match(/转看犯错/g)).toHaveLength(1);
+      expect(note.reason.match(/离九宫辛击刑/g)).toHaveLength(1);
+      expect(note.reason).not.toMatch(actions);
+      expect(note.reason + note.action).not.toMatch(/午击刑|午犯错/);
+      // 本人原宫独有，不能替当年指定核物。次年午到同宫才触发。
+      if (year === 2025) {
+        expect(note.site).not.toEqual({ n: 9, symbol: "辛" });
+        expect(note.action).not.toMatch(actions);
+        return;
+      }
+      expect(note.site).toEqual({ n: 9, symbol: "辛" });
+      expect(note.action).toMatch(/正南.*查看有无小首饰、珠串.*拆.*拿出正南/);
+      expect(note.action).toMatch(
+        /找不到对应物就先不动.*已拿干净就停.*拆不干净.*才可考虑.*羊摆件/
+      );
+      expect(note.action.match(/羊摆件/g)).toHaveLength(1);
+    }
+  );
+  it("离九地辛未被本人或运年取到时不套用", () => {
+    const {
+      pan,
+      years: [y],
+    } = getBirthQimenYears(chart(1, 1, 6), { year: 2025 });
+    expect(pan.cells[9].ground).toBe("辛");
+    const note = periodGuidance(pan, y.segments[0].readings);
+    expect(note.reason + note.action).not.toMatch(
+      /转看犯错|小首饰|珠串|羊摆件/
+    );
+  });
+  it.each(["chaibu", "zhirun"] as const)(
+    "时家%s即使见天辛和年支午也不套用",
+    method => {
+      const {
+        pan,
+        years: [y],
+      } = getBirthQimenYears(chart(1, 1, 18), { year: 2026 }, method);
+      expect(pan.cells[9].sky).toBe("辛");
+      const readings = y.segments[0].readings;
+      expect(readings[0].yearBranch.n).toBe(9);
+      const note = periodGuidance(pan, readings);
+      expect(note.reason + note.action).not.toMatch(
+        /转看犯错|小首饰|珠串|羊摆件/
+      );
+    }
+  );
+  it("首运前进气试算只展示依据，不能把动作写在依据里", () => {
+    const {
+      pan,
+      years: [y],
+    } = getBirthQimenYears(chart(1, 1, 6), { year: 1990 });
+    const trial = y.segments.find(s => s.earlyEntry && s.luck?.step === 1);
+    expect(trial).toBeDefined();
+    const { reason } = periodGuidance(pan, trial!.readings, true);
+    expect(reason.match(/转看犯错/g)).toHaveLength(1);
+    expect(reason).not.toMatch(actions);
+  });
+});
+
+it("巳定位巽宫，按同宫癸核物，不能误补同段坤二的空亡", () => {
+  const pan = questionChart("1991-08-03T14:00");
+  const note = periodGuidance(pan, [projectYinPeriod(pan, "乙巳", "癸")], true);
+  expect(note.site).toEqual({ n: 4, symbol: "癸" });
+  expect(note.action).toMatch(/东南癸击刑.+拆不干净.+按癸的刑位取合/);
+  expect(note.action + note.reason).not.toMatch(/巳击刑|羊摆件|原方添/);
 });

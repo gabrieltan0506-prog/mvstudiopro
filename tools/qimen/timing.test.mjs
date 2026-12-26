@@ -170,7 +170,11 @@ A.equal(ms(months.fill[1].endExclusive), terms[16].utcMs);
     A.equal(ms(period.endExclusive), yearTerms[index + 2].utcMs);
   }
   A.match(forward.analysis.join(" "), /面测.*求职者原宫.*离职.*求职.*马星/);
-  A.doesNotMatch(forward.analysis.join(" "), /职级|入墓|击刑|年月或日时|合用/);
+  A.match(forward.analysis.join(" "), /己主策划，在坤二宫击刑/);
+  A.doesNotMatch(
+    forward.analysis.join(" "),
+    /职级|入墓|壬击刑|年月或日时|合用/
+  );
   for (const unit of ["year", "day", "hour"])
     A.throws(() => timingWindows(t, p, { ...query, unit }), /求职应期只按节月/);
   A.throws(

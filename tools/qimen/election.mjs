@@ -89,7 +89,7 @@ const timeText = m =>
 const zone = 480 * 60000;
 const civilDay = 86400000;
 
-// 取天盘干，含同宫寄干。值符甲另查，不把地盘或隐干当作天盘用神。
+// 天地盘主干和寄干同查刑墓，值符甲另查。格局配对仍按天地盘次序。
 export function room(v, board) {
   const { chief } = board;
   const blocks = combinationBlocks(v, board);

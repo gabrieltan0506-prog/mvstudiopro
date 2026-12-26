@@ -88,7 +88,7 @@ export function showSiteLayout(root, c, steps) {
       );
       detail.innerHTML = `<p>${describe(rest)}</p>${second ? `<p>${describe(second)}</p>` : ""}
         ${caution ? `<strong>${caution}</strong>` : ""}
-        ${boardGrid(board, rest.n, true, board)}`;
+        ${boardGrid(board, rest.n, true)}`;
       if (second)
         detail
           .querySelector(`[data-slot="${second.n}"]`)

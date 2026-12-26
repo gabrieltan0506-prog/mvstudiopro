@@ -1,5 +1,10 @@
 import { coversLuckThrough } from "./luckCoverage";
-import { palaceHarms, palaceLabels } from "./yinMarks";
+import {
+  palaceHarms,
+  palaceLabels,
+  punishedStems,
+  punishmentMeaning,
+} from "./yinMarks";
 import { projectedPractice } from "../qimenPractice";
 import type { YinPan } from "./yinPan";
 import { getYearsContext, type BaziChart, type YearQuery } from "./chart";
@@ -187,10 +192,27 @@ export function periodGuidance(
     死: "请原负责人协助收尾，再接新任务。",
   };
   const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
-  const obstacle = projectedPractice(readings, early, monthAsLuck);
+  const hits = [...affected].flatMap(n =>
+    punishedStems(n, pan.cells[n]).map(symbol => ({ n, symbol }))
+  );
+  const obstacle = projectedPractice(readings, early, monthAsLuck, hits);
   let site: typeof obstacle.site;
   function advice() {
-    // 同宫其他干的刑墓足以否决吉判，不据此替当令字指定拆补。
+    // 同宫击刑按实际受刑字核物，不将该刑转给当令字。
+    if (hits.length) {
+      site = obstacle.site;
+      const mixedVoid = [...affected].some(
+        n => pan.cells[n].void && (extra.has(n) || hits.some(h => h.n === n))
+      );
+      const tomb =
+        [...extra.values()].includes("入墓") &&
+        !points.some(p => p.marks.includes("入墓"));
+      return (
+        (mixedVoid ? "原宫兼有空亡与刑墓，不能只按空亡处理。" : "") +
+        (tomb ? "先确认搁置的资源能否启用，另备替代方案。" : "") +
+        obstacle.action
+      );
+    }
     const empty = points.find(p => p.marks.includes("空亡"));
     const onlyVoid = points.every(p => p.marks.every(m => m === "空亡"));
     if (extra.size && onlyVoid && (!empty || extra.has(empty.n))) {
@@ -240,10 +262,13 @@ export function periodGuidance(
       : obstacles.size > 1 && !affected.has(yearBranch.n)
         ? helpByDoor[yearBranch.door]
         : "";
+  const meaning = [...new Set([self, ...affected])]
+    .map(n => punishmentMeaning(n, pan.cells[n]))
+    .join("");
   const action = prep + advice() + change;
   return {
     verdict: judgment(),
-    reason: reason + (warning ? warning + "。" : ""),
+    reason: reason + (warning ? warning + "。" : "") + meaning,
     action,
     ...(site ? { site } : {}),
   };

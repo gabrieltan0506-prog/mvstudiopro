@@ -28,9 +28,10 @@ A.deepEqual(
   [2, 7, "休", "生"]
 );
 A.deepEqual(first.check, []);
-A.deepEqual(b.cells[2].harms, []);
+A.deepEqual(b.cells[2].harms, ["入墓"]);
+A.deepEqual(b.cells[2].labels, ["乙入墓"]);
 A.equal(b.cells[2].pressure, false);
-A.equal(b.cells[2].pass, true);
+A.equal(b.cells[2].pass, false);
 A.deepEqual(first.reviewed, []);
 const item = visit(b);
 A.deepEqual(
@@ -43,7 +44,7 @@ A.match(item.pattern, /诈|遁|三奇/);
 A.match(report(b).source, /^W09 ¶3483、W22 ¶1120–1121/);
 for (const v of [visit(b), report(b), visit(at("2027-02-03T20:54"))]) {
   A.ok(v.fit && !v.pass);
-  A.match(v.reason, /西南土克休门水，宫克门不取/);
+  A.match(v.reason, /坤二休门乙入墓/);
 }
 // 旧结果误入自动或审定清单也不能生成海报。
 for (const key of ["check", "reviewed"]) {

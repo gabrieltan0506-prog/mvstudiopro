@@ -157,7 +157,7 @@ function entry({ pair, items, label }, text) {
 }
 function reviewRows(c, n, text) {
   const review = patternReview(c, n);
-  return ["本宫", "地盘对照", "全盘", "异文待核"]
+  return ["本宫", "全盘", "异文待核"]
     .map(scope => {
       const rows = review.filter(v => v.scope === scope);
       if (!rows.length) return "";

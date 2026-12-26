@@ -63,7 +63,20 @@ const A = require("node:assert/strict");
         await p.waitForSelector(first);
         await p.select(yearly, year);
         await p.click(trigger);
-        const row = (await p.$$(".month-entry"))[month - 1];
+        const rows = await p.$$(".month-entry");
+        // 地盘丁寄戊的坤二无刑墓，未申两月不借用其他宫位的警示。
+        if (birth === "1975-05-03T04:11") {
+          for (const i of [5, 6]) {
+            const line = await rows[i].$(".month-qimen");
+            A.ok(
+              (await line.evaluate(el => el.innerText)).includes(
+                "月支" + (i === 5 ? "未" : "申") + "落坤二宫"
+              )
+            );
+            A.equal(await line.$("strong"), null);
+          }
+        }
+        const row = rows[month - 1];
         A.match(await row.$eval(".month-bazi", e => e.textContent), /综合偏正/);
         A.equal(
           await row.$eval(".month-qimen strong", e => e.textContent),
@@ -223,14 +236,16 @@ const A = require("node:assert/strict");
         " · 空亡、门迫，不以吉论",
         " · 空亡、门迫，不以吉论",
         "",
-        "",
-        "",
+        " · 己击刑，不以吉论",
+        " · 己击刑，不以吉论",
         "",
         "",
         "",
         "",
         " · 丁入墓，不以吉论",
       ]);
+      A.match(initial[11], /月支未落坤二宫.*己击刑/);
+      A.match(initial[13], /月支申落坤二宫.*己击刑/);
       A.doesNotMatch(initial.join(""), /[子丑寅卯辰巳午未申酉戌亥](入墓|击刑)/);
       A.doesNotMatch(await text(".month-bazi"), /不以吉论/);
       await p.click(trigger);

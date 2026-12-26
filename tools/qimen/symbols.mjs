@@ -1,3 +1,4 @@
+import { punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { combinationBlocks } from "./combinations.mjs";
 import { normalHidden, hiddenVariants } from "../../shared/bazi/yinHidden.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
@@ -31,11 +32,7 @@ export const symbols = Object.freeze([
       "1468、4432–4433",
     ],
     ["庚", "推进时可指一道阻碍，谈能力则可指果断或技术过硬。", "1479"],
-    [
-      "辛",
-      "既可指改动，也可指偏差。先问哪里变了，再核对是否真的出错。",
-      "1490",
-    ],
+    ["辛", "辛主变革，也有错误、问题之象。", "1490"],
     [
       "壬",
       "可看流动、迁移和变通。问电力工程时，书里用它表示电流。",
@@ -291,8 +288,11 @@ function explainMarks(c, x) {
         "宫，原宫仍有信息，再按所问的人或物是否在场参看转宫（W09 ¶1030–1033、1268–1273、2028–2038、2068–2077）。"
     );
   }
-  // 本页取用以天盘为主，地盘另依 W01 ¶45–46、W09 ¶4240–4260 对照。
+  // 同宫各层按字标明。天地同字不重复解释。
+  const meaning = punishmentMeaning(n, x);
+  if (meaning) notes.push("实务取象 · " + meaning);
   for (const [i, g] of Array.from(x.ground).entries()) {
+    if (sky.includes(g)) continue;
     for (const mark of c.marks(n, g)) {
       if (mark === "击刑" || mark === "入墓")
         notes.push(
@@ -301,7 +301,7 @@ function explainMarks(c, x) {
             g +
             "见" +
             mark +
-            "，只对照该干，不替代天盘用神。"
+            "，与天盘同论，归在该干。"
         );
     }
   }
@@ -322,7 +322,8 @@ function explainMarks(c, x) {
           g +
           "，到" +
           name +
-          "宫合六仪击刑表。做起来容易别扭，先找具体阻力（W09 ¶1013–1022）。" +
+          "宫合六仪击刑表（W09 ¶1013–1022）。" +
+          (g === "辛" ? "" : "做起来容易别扭，先找具体阻力。") +
           suffix +
           "另本总述写“时干”，这里按本书逐干核对（W24 ¶740–741）。"
       );
@@ -370,7 +371,7 @@ function explainMarks(c, x) {
   if (!notes.length)
     notes.push(
       name +
-        "宫的门、天盘干和旬空未触发本表四害。仍须结合具体问题判断（W09 ¶990–1033）。"
+        "宫的门、天地盘干和旬空未触发本表四害。仍须结合具体问题判断（W09 ¶990–1033）。"
     );
   return notes;
 }

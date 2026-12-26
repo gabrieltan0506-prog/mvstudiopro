@@ -58,7 +58,7 @@ export function electionView(row, period, item, style, fromTime) {
   </section>`;
 }
 
-export function boardGrid(board, target, shift = false, original = board) {
+export function boardGrid(board, target, shift = false) {
   const cells = order.map(n => {
     if (n === 5)
       return `<div data-slot="5" data-n="5">${coloredStems(board.center)}</div>`;
@@ -74,5 +74,5 @@ export function boardGrid(board, target, shift = false, original = board) {
       ${role ? `<span class="qf-note">${role}</span>` : ""}
     </div>`;
   });
-  return `<div class="elec-board" data-face="yinpan">${cells.join("")}${edgeLabels(original)}${horseLabel(Object.values(board.cells))}</div>`;
+  return `<div class="elec-board" data-face="yinpan">${cells.join("")}${edgeLabels(board)}${horseLabel(Object.values(board.cells))}</div>`;
 }

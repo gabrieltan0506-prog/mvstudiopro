@@ -117,7 +117,6 @@ const { launch } = require("puppeteer"),
         work: [
           [0, 7, 1, 3, "12:55", "14:55", "正北", "坎一", "开门", "安排下属工作", "地遁"],
           [0, 10, 1, 4, "18:55", "20:55", "正北", "坎一", "开门", "与直属主管或同事沟通", "重诈"],
-          [6, 7, 9, 4, "12:55", "14:55", "正南", "离九", "生门", "安排下属工作", "真诈"],
           [9, 11, 7, 8, "20:55", "22:55", "正西", "兑七", "生门", "向上级汇报", "重诈"],
           [10, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "休门", "向上级汇报、预约拜见领导", "真诈"],
           [12, 8, 9, 4, "14:55", "16:55", "正南", "离九", "生门", "向上级汇报", "真诈"],
@@ -443,7 +442,8 @@ const { launch } = require("puppeteer"),
       await set("#electMonth", "2027-01");
       await p.select("#electTopic", "work");
       await run();
-      A.equal((await p.$$(buttons)).length, 4);
+      A.equal((await p.$$(buttons)).length, 3);
+      A.doesNotMatch(await t("#electMatches"), /2027-01-13/);
       A.doesNotMatch(await t("#electMatches"), /2027-01-05|本人/);
       await set("#electMonth", "2026-02");
       await cleared();
@@ -452,7 +452,7 @@ const { launch } = require("puppeteer"),
         await p.$$eval(
           buttons,
           nodes =>
-            nodes.length === 11 &&
+            nodes.length === 10 &&
             ["2026-02-06", "2026-02-16"].every(date =>
               nodes.some(n => n.textContent.includes(date))
             )

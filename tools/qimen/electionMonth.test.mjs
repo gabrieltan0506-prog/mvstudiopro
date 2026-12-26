@@ -110,12 +110,18 @@ A.match(peer.reason, /辛加戊.+待核/);
 A.equal(dawn.board.cells[peer.n].pass, true);
 A.ok(!dawn.check.includes(peer));
 A.ok(periods.every(p => !p.reviewed.length));
+// 一月十三日午后，离九生门虽有真诈，地盘辛击刑仍须剔除。
+const removed = january.rows[12].periods.find(p => p.start === "12:55");
+const former = removed.board.cases.find(v => v.name === "安排下属工作");
+A.deepEqual([former.n, former.pattern, former.pass], [9, "真诈", false]);
+A.match(former.reason, /辛击刑/);
+A.ok(!removed.check.includes(former));
 const hits = periods.flatMap(p => p.check);
 A.deepEqual(
   ["work", "launch", "business"].map(
     topic => hits.filter(v => v.topic === topic).length
   ),
-  [5, 1, 2]
+  [4, 1, 2]
 );
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [

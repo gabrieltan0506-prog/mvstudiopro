@@ -2,6 +2,7 @@ import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import A from "node:assert/strict";
 import { chart, branchPalace } from "./chart.mjs";
+import { electionPatternIssue } from "./combinations.mjs";
 import { electionCalendar, electionEvidence } from "./election.mjs";
 import {
   chosenDirections,
@@ -363,9 +364,9 @@ A.deepEqual(
   }),
   [
     ["辛", "乙", "值符", "英", "惊", true, ["空亡", "门迫"]],
-    ["己丙", "辛", "九天", "芮", "开", false, []],
-    ["癸", "己丙", "九地", "柱", "休", false, []],
-    ["乙", "戊", "腾蛇", "辅", "死", false, []],
+    ["己丙", "辛", "九天", "芮", "开", false, ["辛击刑"]],
+    ["癸", "己丙", "九地", "柱", "休", false, ["己击刑"]],
+    ["乙", "戊", "腾蛇", "辅", "死", false, ["戊击刑"]],
     ["丁", "癸", "玄武", "心", "生", false, []],
     ["戊", "壬", "太阴", "冲", "景", false, []],
     ["壬", "庚", "六合", "任", "杜", false, []],
@@ -476,7 +477,12 @@ A.match(testCase("2026-01-10T02:00", "business").reason, /东南木克生门土/
 A.match(testCase("2026-01-17T00:00", "business").reason, /缺少同宫好格局/);
 const funds = testCase("2027-03-29T00:00", "business");
 A.deepEqual([funds.n, funds.pattern, funds.pass], [9, "星门相生", false]);
-A.match(funds.reason, /青龙折足/);
+A.match(funds.reason, /辛击刑/);
+const fundsBoard = at("2027-03-29T00:00");
+A.match(
+  electionPatternIssue(fundsBoard.cells[9], fundsBoard.pillars),
+  /青龙折足/
+);
 const supported = testCase("2027-06-29T04:55", "business");
 A.deepEqual(
   [supported.n, supported.pattern, supported.pass],
@@ -530,11 +536,23 @@ console.log(
 
 // 以同一时刻作对照。四柱相同也不能把生时盘当成择吉依据。
 {
+  // 地盘寄乙入墓与天盘己击刑分别保留。上下同辛只标一次。
+  const host = at("2032-01-01T16:29").cells[2];
+  A.deepEqual(
+    [host.sky, host.ground, host.labels],
+    ["己", "癸乙", ["己击刑", "乙入墓"]]
+  );
+  // 旧正例地盘辛在离九受刑，不再入选。
+  const old = at("1999-03-28T12:34");
+  A.deepEqual(old.cells[9].labels, ["辛击刑"]);
+  A.ok(!old.cases.some(v => v.pass));
+  const same = at("2032-03-12T02:29").cells[9];
+  A.deepEqual([same.sky, same.ground, same.labels], ["辛", "辛", ["辛击刑"]]);
   const b = buildBaziChart({
     year: 1999,
     month: 3,
-    day: 28,
-    hour: 12,
+    day: 30,
+    hour: 13,
     minute: 34,
     gender: "male",
     trueSolarTime: false,
@@ -543,7 +561,7 @@ console.log(
     autoChinaDst: false,
   });
   const { pan } = getBirthQimenYears(b, { year: 2026 });
-  const asked = chart("1999-03-28T12:34");
+  const asked = chart("1999-03-30T13:34");
   A.deepEqual(asked.pillars, pan.pillars);
   A.ok(electionEvidence(asked).cases.some(v => v.pass));
   A.throws(() => electionEvidence(pan), /不能直接用生时盘/);

@@ -1,5 +1,5 @@
 import { wholePattern } from "./wholePattern.mjs";
-import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { directionAnalysis } from "./directionTiming.mjs";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import {
@@ -304,6 +304,8 @@ export function timingWindows(time, point, options) {
       ? compareLoveYears(at, c.pillars, step, count, point.loveContrast)
       : null;
   const analysis = explain(point, c, unit, fill, opposite);
+  const meaning = punishmentMeaning(point.n, cell);
+  if (meaning) analysis.push(meaning);
   if (
     contrast?.some(a =>
       opposite.some(

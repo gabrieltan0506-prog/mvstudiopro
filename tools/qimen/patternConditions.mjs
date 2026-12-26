@@ -3,7 +3,7 @@ import { generates } from "../../shared/bazi/constants.ts";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { additional } from "./patternBook.mjs";
 
-// W22 ¶1077–1078 与 W15 ¶1909–1910 只核主干。地丙墓另判，不并入天盘四害。
+// W22 ¶1077–1078 与 W15 ¶1909–1910 只核主干。地丙墓另核专格，宫级四害仍查天地盘。
 export function investmentCondition(c, n) {
   const cell = c.cells[n];
   if (

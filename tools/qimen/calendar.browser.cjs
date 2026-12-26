@@ -58,7 +58,18 @@ const { pathToFileURL } = require("node:url");
       A.doesNotMatch(await text("main"), /有基础|壬入墓/);
       await p.select("#studyMode", "exam");
       await set("#time", "2024-05-01T00:55");
-      A.match(await text("main"), /有基础.*考试对照见.*空亡、门迫/s);
+      A.match(
+        await text("main"),
+        /学科对照见艮八宫庚击刑，离九宫辛击刑，不据生克判为强项.*考试对照见艮八宫庚击刑，兑七宫空亡、门迫/s
+      );
+      A.doesNotMatch(await text("main"), /有基础|壬击刑/);
+      // 同样数学壬在离九，学生与学科无害，考试宫的限制只归考试。
+      await set("#time", "2024-05-24T12:55");
+      A.match(
+        await text("main"),
+        /数学取壬，原在离九宫。有基础.*考试对照见坎一宫空亡、门迫/s
+      );
+      A.doesNotMatch(await text("main"), /学科对照见|离九宫辛击刑/);
       await p.select("#sub", "体育");
       await set("#time", "2024-05-07T04:55");
       A.match(await text("main"), /马星.*巽四宫癸击刑/s);

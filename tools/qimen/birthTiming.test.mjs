@@ -17,26 +17,28 @@ let seed = 177,
   clipped = 0;
 const pick = n =>
   ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) % n;
-const size = 120;
+// 原120盘的合参正例因地盘己击刑转为反例，另加一盘无害的运年同字正例。
+const size = 121;
 const counts = { same: [], month: [], work: [], relationship: [], cash: [] };
 const linked = new Set();
 const cashStates = new Set();
 let cashJoint = 0;
 
 for (let i = 0; i < size; i++) {
-  const year = 1960 + pick(45);
+  const control = i === 120;
+  const year = control ? 1998 : 1960 + pick(45);
   const b = buildBaziChart({
     gender: i % 2 ? "female" : "male",
     year,
-    month: 1 + pick(12),
-    day: 1 + pick(28),
-    hour: pick(24),
-    minute: pick(60),
+    month: control ? 11 : 1 + pick(12),
+    day: control ? 2 : 1 + pick(28),
+    hour: control ? 15 : pick(24),
+    minute: control ? 32 : pick(60),
     trueSolarTime: false,
     autoChinaDst: false,
     splitZiHour: true,
   });
-  const start = year + (i % 4 === 0 ? 0 : 18 + pick(32));
+  const start = control ? 2044 : year + (i % 4 === 0 ? 0 : 18 + pick(32));
   const query = { fromYear: start, toYear: start + 7 };
   const { pan, years } = getBirthQimenYears(b, query);
   const same = b.pillarNames.every(
@@ -58,6 +60,10 @@ for (let i = 0; i < size; i++) {
       flags.add(s.monthAsLuck ? "代运" : s.half);
       if (s.earlyEntry) flags.add("进气");
       const cash = t.cash;
+      if (control && y.year === 2047) {
+        A.ok(cash.joint && cash.repeated);
+        A.equal(cash.verdict, "运年同字，合看一次");
+      }
       if (cash) {
         A.equal(cash.together, pan.cells[pan.locate("戊")].door === "生");
         A.equal(cash.capital, pan.cells[pan.locate("戊")].name);
@@ -316,6 +322,14 @@ function reviewCashYear(year, month, day, hour, minute, target) {
   return { ...c, text: cashTimingView(c, x => x) };
 }
 
+// 年支申、天盘戊与生门同在坤二，地盘己击刑，不因本宫填实而作相合。
+{
+  const c = reviewCashYear(1980, 8, 23, 6, 41, 2016);
+  A.ok(c.both && c.together && !c.joint);
+  A.equal(c.link, "同宫");
+  A.deepEqual(c.marks, ["己击刑"]);
+  A.match(c.text, /共用宫见己击刑，受阻不计助力/);
+}
 // 年支空，资金和生门共用宫不空。八字有线索，不能漏掉年支的限制。
 {
   const c = reviewCashYear(1963, 6, 8, 21, 19, 2023);
@@ -356,6 +370,7 @@ for (const [year, month, day, hour, minute, gender, target, topic] of [
   [1986, 6, 21, 23, 0, "female", 2021, "work"],
   [1988, 12, 7, 20, 55, "female", 2020, "work"],
   [1986, 1, 16, 12, 55, "female", 2022, "cash"],
+  [1998, 10, 5, 14, 55, "female", 2046, "cash"],
   [1988, 4, 19, 2, 55, "male", 2018, "relationship"],
 ]) {
   const b = buildBaziChart({
@@ -392,8 +407,11 @@ for (const [year, month, day, hour, minute, gender, target, topic] of [
   A.ok(t.overlap.every(r => r.months.every(m => !m.work)));
   if (topic === "work")
     A.ok(t.work.paired.length && t.work.board.state === "pressure");
-  if (topic === "cash")
-    A.ok(t.cash.both && t.cash.together && t.cash.link && !t.cash.marks.length);
+  if (topic === "cash") {
+    A.ok(t.cash.both && t.cash.together);
+    A.equal(t.cash.link, "同宫");
+    A.deepEqual(t.cash.marks, year === 1986 ? ["丁入墓"] : []);
+  }
   if (topic === "relationship") A.match(t.relationship.verdict, /受限不以吉论/);
   if (topic === "relationship")
     A.ok(

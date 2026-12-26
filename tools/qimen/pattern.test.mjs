@@ -130,14 +130,17 @@ for (const [c, word, n, label] of [
 ]) {
   A.deepEqual(locate(c, word, "pairs").marks, [[n, label, 5]]);
 }
-// 核对原宫，不把别宫的四害或地寄干的刑墓移过来。
+// 核对原宫，天地主寄同查，同干不重复，不借别宫的四害。
 for (const [c, n, reasons] of [
   [real, 2, ["空亡", "己击刑", "甲入墓"]],
   [reverse, 1, ["空亡"]],
   [reverse, 4, ["门迫"]],
   [reverse, 6, ["丙入墓"]],
   [chart("2026-03-15T17:30"), 2, ["己击刑"]],
-  [reverse, 2, []],
+  [reverse, 2, ["乙入墓"]],
+  [chart("2028-01-01T14:00"), 9, ["辛击刑"]],
+  [chart("2028-01-02T12:00"), 9, ["辛击刑"]],
+  [chart("2028-01-01T06:00"), 9, []],
   [reverse, 7, []],
 ]) {
   const html = palaceNames(c, n, s => s, "问事原盘");

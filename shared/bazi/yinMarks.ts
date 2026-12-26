@@ -25,13 +25,15 @@ export function marksAt(
   return result;
 }
 
-// 宫位取用需查天盘主干、寄干与值符甲。地支仅定位，刑墓归在对应的干上。
+// 实务口径：天、地盘主干和寄干在同一宫同论，暗干不混入。
+// 上下同字只计一次。刑墓仍归该干，不转写给同宫的其他干支。
 export function palaceHarms(
   n: number,
-  cell: { sky: string; void: boolean; pressure: boolean },
+  cell: { sky: string; ground: string; void: boolean; pressure: boolean },
   chief: number
 ) {
-  return Array.from(cell.sky + (n === chief ? "甲" : ""), stem =>
+  const stems = new Set(cell.sky + cell.ground + (n === chief ? "甲" : ""));
+  return Array.from(stems, stem =>
     marksAt(n, cell, stem).map(mark => ({ mark, stem }))
   ).flat();
 }
@@ -48,4 +50,32 @@ export function palaceLabels(
       )
     ),
   ];
+}
+
+// W09 ¶1013–1022、1457–1512。由本象转查受阻之处，辛的变革转犯错为实务原例。
+const punishmentNotes: Record<string, string> = {
+  戊: "戊主资金与信用，在震三宫击刑，涉及钱款时先查资金能否调动、承诺能否兑现。",
+  己: "己主策划，在坤二宫击刑，先查计划是否杂乱、先后次序是否弄反。",
+  庚: "庚有果断、阻隔之象，在艮八宫击刑，先查是否强行推进反而受阻。",
+  辛: "辛主变革，在离九宫击刑，转看犯错。",
+  壬: "壬主流动，在巽四宫击刑，先查流转在哪一步受阻。",
+  癸: "癸有变动、约束之象，在巽四宫击刑，先查是否因限制而来回折腾。",
+};
+
+export function punishedStems(
+  n: number,
+  cell: Parameters<typeof palaceHarms>[1]
+) {
+  return Array.from(new Set(cell.sky + cell.ground)).filter(g =>
+    marksAt(n, cell, g).includes("击刑")
+  );
+}
+
+export function punishmentMeaning(
+  n: number,
+  cell: Parameters<typeof palaceHarms>[1]
+) {
+  return punishedStems(n, cell)
+    .map(g => punishmentNotes[g])
+    .join("");
 }

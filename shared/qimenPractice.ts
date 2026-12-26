@@ -2,24 +2,63 @@
 // 移星换斗的事生人、用神限方采用实务补充。仅解释阴盘调理动作，不从生日推定现场物件或处置方位。
 // 署名书 W09 ¶3718–3720 与 W24 ¶2941–2943 的置换是特例，不自动触发。
 // 课堂个案 W05 ¶325–328、408–409 限于原局，W03 ¶167–174、282–283 区分撤物与另放。
+// 正南辛刑的后续补合为实务个案，不把羊当成其他宫、其他干的通用补物。
+const xinPractice = {
+  check:
+    "先核对改动前后哪里容易出错。从常用空间中心确认正南，查看有无小首饰、珠串等对应物。",
+  remove: "拆　把核实的小首饰或珠串拿出正南范围，另行收好。不必拆散或丢弃。",
+  absent: "找不到对应物就先不动，不能把没找到当作拆不干净。",
+  clear: "已拿干净就停，不再补物。",
+  add: "补　已经拆过，复查仍拆不干净时，才可考虑在正南放羊摆件，取午未相合之意。原盘仍标击刑。",
+  move: "移　另按现场局试转宫。空亡和马星不动，转后重查四害。不是把原物搬到新方。",
+} as const;
+export function punishmentPractice(n: number, stem: string) {
+  if (n === 9 && stem === "辛") return xinPractice;
+  const where = directions[n];
+  return {
+    ...xinPractice,
+    check:
+      "从常用空间中心确认" +
+      where +
+      "，核对与" +
+      stem +
+      "对应的现有物件，先查它是否确实碍事。",
+    remove:
+      "拆　核实对应物确实碍事才考虑拆。把它拿出原方，另行收好，不必丢弃。",
+    add:
+      "补　已经拆过，复查仍拆不干净时，才可考虑在" +
+      where +
+      "按" +
+      stem +
+      "的刑位取合。合支和对应物未核实就先不放。原盘仍标击刑。",
+  };
+}
+
+function punishmentAction(p: ReturnType<typeof punishmentPractice>) {
+  return [p.check, p.remove, p.absent, p.clear, p.add].join("");
+}
+
 export const yinPractice = {
   "zh-Hans": [
     "拆补移 · 从常用空间中心定方向，核实物件。通常只选一种。",
     "拆　王氏例中时干在东北击刑。把该处白色滴水观音拿出东北范围即可，不必丢弃，也不接着补。",
-    "补　原方有利或仅逢空才考虑。按该宫符号选物，放在原方。王氏曾在西北空亡处添一尊诸葛亮像。",
+    "补　一般在原方有利或仅逢空时考虑。按该宫符号选物，放在原方。王氏曾在西北空亡处添一尊诸葛亮像。",
+    "六仪击刑先拆，已拆净即停。拆过仍未净才考虑补合。以离九宫辛为例，" +
+      punishmentAction(xinPractice),
     "置换特例　王氏另有一例，先移开东北的电脑，再在原位补一盏灯或一只水晶球，二选一以留丁象。不可照搬。",
     "移星换斗　须到现场起局。原格合事却受阻才试转。按现场局转前的日、时两宫核对实物，同宫只核一处。未核齐就不摆放。原物保留，在新方另放与原宫符号相符的新物。",
-    "实务取法　门、星、神、天地盘干同向等步转。转后两宫无碍，事情宫生本人宫。日时同宫只看一宫。",
+    "实务取法　移是转宫，门、星、神、天地盘干和暗干同向等步转，空亡和马星不动。转后两宫无碍，事情宫生本人宫。日时同宫只看一宫。",
     "用神限方　休取西、西北，生取南、西、西北，开取北、西、东北。景门中性，合事才取东、东南。伏吟、反吟均舍。",
     "远程只讨论拆或补。例中物件只用于原例，生时盘不能代替现场勘查。",
   ],
   "zh-Hant": [
     "拆補移 · 從常用空間中心定方向，核實物件。通常只選一種。",
     "拆　王氏例中時干在東北擊刑。把該處白色滴水觀音拿出東北範圍即可，不必丟棄，也不接著補。",
-    "補　原方有利或僅逢空才考慮。按該宮符號選物，放在原方。王氏曾在西北空亡處添一尊諸葛亮像。",
+    "補　一般在原方有利或僅逢空時考慮。按該宮符號選物，放在原方。王氏曾在西北空亡處添一尊諸葛亮像。",
+    "六儀擊刑先拆，已拆淨即停。拆過仍未淨才考慮補合。以離九宮辛為例，先核對正南的小首飾、珠串，拿出正南範圍收好。找不到就不動，已拿乾淨就停。拆過仍拆不乾淨時，才可考慮在正南放羊擺件，取午未相合之意。原盤仍標擊刑。",
     "置換特例　王氏另有一例，先移開東北的電腦，再在原位補一盞燈或一只水晶球，二選一以留丁象。不可照搬。",
     "移星換斗　須到現場起局。原格合事卻受阻才試轉。按現場局轉前的日、時兩宮核對實物，同宮只核一處。未核齊就不擺放。原物保留，在新方另放與原宮符號相符的新物。",
-    "實務取法　門、星、神、天地盤干同向等步轉。轉後兩宮無礙，事情宮生本人宮。日時同宮只看一宮。",
+    "實務取法　移是轉宮，門、星、神、天地盤干和暗干同向等步轉，空亡和馬星不動。轉後兩宮無礙，事情宮生本人宮。日時同宮只看一宮。",
     "用神限方　休取西、西北，生取南、西、西北，開取北、西、東北。景門中性，合事才取東、東南。伏吟、反吟均捨。",
     "遠程只討論拆或補。例中物件只用於原例，生時盤不能代替現場勘查。",
   ],
@@ -54,7 +93,8 @@ export function projectedPractice(
     yearBranch: Point;
   }[],
   early: boolean,
-  monthAsLuck = false
+  monthAsLuck = false,
+  hits: readonly { n: number; symbol: string }[] = []
 ) {
   if (!readings.length) throw Error("缺少生时岁运对照");
   const role = early
@@ -70,25 +110,41 @@ export function projectedPractice(
     { role: "年支", point: readings[0].yearBranch },
   ];
   const marks = Array.from(new Set(points.flatMap(p => p.point.marks)));
+  // 首先核对本次用到的受刑字，再查同宫其他干。一次只核一处。
+  const hit =
+    points.find(p => p.point.marks.includes("击刑"))?.point ?? hits[0];
+  if (hit && !marks.includes("击刑")) marks.push("击刑");
   let site: { n: number; symbol: string } | undefined;
-  const guidance = practice(marks, mark => {
-    const hit = points.find(p => p.point.marks.includes(mark));
-    if (!hit) return "";
-    const { symbol, name, n } = hit.point;
-    // 核物只跟本次取用的原宫与原字，单论入墓只查资源。
-    if (mark !== "入墓") site = { n, symbol };
-    return (
-      hit.role +
-      symbol +
-      "在" +
-      name +
-      "宫（" +
-      directions[n] +
-      "）" +
-      mark +
-      "，"
-    );
-  });
+  const guidance = practice(
+    marks,
+    mark => {
+      if (
+        mark === "击刑" &&
+        hit &&
+        !points.some(p => p.point.marks.includes(mark))
+      ) {
+        site = { n: hit.n, symbol: hit.symbol };
+        return directions[hit.n] + hit.symbol + "击刑，";
+      }
+      const selected = points.find(p => p.point.marks.includes(mark));
+      if (!selected) return "";
+      const { symbol, name, n } = selected.point;
+      // 核物只跟本次取用的原宫与原字，单论入墓只查资源。
+      if (mark !== "入墓") site = { n, symbol };
+      return (
+        selected.role +
+        symbol +
+        "在" +
+        name +
+        "宫（" +
+        directions[n] +
+        "）" +
+        mark +
+        "，"
+      );
+    },
+    hit
+  );
   return { ...guidance, site };
 }
 
@@ -96,7 +152,11 @@ export function periodPractice(marks: readonly string[]) {
   return practice(marks, () => "").action;
 }
 
-function practice(marks: readonly string[], label: (mark: string) => string) {
+function practice(
+  marks: readonly string[],
+  label: (mark: string) => string,
+  hit?: { n: number; symbol: string }
+) {
   if (!marks.length) return { action: "", short: "" };
   // 同段只选一种现场处理。仅入墓或兼空时，在落宫之后交代资源核对步骤。
   const hasSite = marks.includes("击刑") || marks.includes("门迫");
@@ -116,8 +176,10 @@ function practice(marks: readonly string[], label: (mark: string) => string) {
   if (marks.includes("击刑"))
     return focus(
       "击刑",
-      "从常用空间中心核对该方。核实与本宫符号相应的旧物确实碍事，才考虑拆。把这件物品拿出原方即可，不必丢弃。找不到对应物就不动。",
-      "核实对应物确实碍事才移出原方。"
+      hit
+        ? punishmentAction(punishmentPractice(hit.n, hit.symbol))
+        : "先核实对应物，再拆。已拆净就停，拆过仍拆不干净才考虑补合。",
+      "核实对应物确实碍事才移出原方，拆过仍未净才考虑补合。"
     );
   if (marks.includes("门迫"))
     return focus(

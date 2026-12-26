@@ -31,8 +31,11 @@ A.doesNotMatch(math.detail, /壬入墓/);
 A.match(lesson("2024-05-01T14:55").detail, /学科对照见.*空亡/);
 A.match(lesson("2024-05-02T04:55").detail, /学科对照见.*门迫/);
 const exam = lesson("2024-05-01T00:55", "数学", "exam");
-A.match(exam.detail, /有基础.*考试对照见.*空亡、门迫/);
-A.doesNotMatch(exam.detail, /学科对照见/);
+A.match(
+  exam.detail,
+  /艮八宫庚击刑，离九宫辛击刑.*不据生克判为强项.*考试对照见.*空亡、门迫/
+);
+A.doesNotMatch(exam.detail, /有基础|壬击刑/);
 const horse = lesson("2024-05-07T04:55", "体育").data.studyTracks[0];
 A.deepEqual(horse.marks, []);
 A.match(horse.image, /巽四宫癸击刑/);

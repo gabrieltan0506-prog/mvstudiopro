@@ -36,7 +36,8 @@ const before = JSON.stringify(c);
 const one = shiftReview(c, yes);
 A.deepEqual(one.original.pillars.slice(2), ["丁未", "丁未"]);
 A.deepEqual(one.involved, [3]);
-A.deepEqual(one.original.cells[3].harms, ["空亡"]);
+A.deepEqual(one.original.cells[3].harms, ["空亡", "击刑"]);
+A.deepEqual(one.original.cells[3].labels, ["空亡", "戊击刑"]);
 A.deepEqual(
   one.choices.map(v => v.affected),
   [[6], [7]]
@@ -107,6 +108,12 @@ for (const [t, focus, why] of [
   A.deepEqual(r.trials, []);
   A.deepEqual(r.choices, []);
 }
+// 转后条件另查地盘。原盘在艮八的地盘乙随转到坤二入墓，事生人也不取。
+const moved = check("2026-06-07T22:00", "day").trials.find(t => t.day === 7);
+A.equal(moved.hour, 2);
+A.equal(moved.cells[2].ground, "乙");
+A.deepEqual(moved.cells[2].labels, ["乙入墓"]);
+A.ok(moved.supports && moved.inRange && !moved.clear && !moved.pass);
 const twin = check("2026-07-31T00:00");
 A.equal(twin.involved.length, 2);
 A.deepEqual(

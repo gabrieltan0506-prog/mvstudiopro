@@ -263,8 +263,8 @@ export function bindShift($, escape) {
         <p>${heading(board)}。${board.day === board.hour ? "日、时两干随同一宫转动。" : "转后事情宫生本人宫。"}</p>
         <p>原物留在原处。从常用空间中心量方位，按原宫符号核对实物。下面只做试转，切换方案会清空物件。</p>
         <details class="before"><summary>对照${current.manual ? "自选局" : "原盘"}　·　${heading(original)}</summary>${boardGrid(original, review.n, true)}</details>
-        <h4>试转盘　·　${dest.direction}${dest.door}门　<small>外沿为原盘暗干</small></h4>
-        ${boardGrid(board, board[review.focus], true, original)}`;
+        <h4>试转盘　·　${dest.direction}${dest.door}门　<small>暗干随转，空亡与马星留在原方</small></h4>
+        ${boardGrid(board, board[review.focus], true)}`;
       detail.append(placement(original, board));
     };
     choices.forEach((b, i) => {

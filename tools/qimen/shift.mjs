@@ -1,3 +1,4 @@
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { allowedDirections } from "./doorDirections.mjs";
 import { doorPressure } from "../../shared/bazi/yinMarks.ts";
 import { ring, relation } from "./chart.mjs";
@@ -11,6 +12,7 @@ function project(c, source, delta, focus) {
   const to = n => ring[(ring.indexOf(n) + delta + 8) % 8];
   const chief = to(c.chief);
   const cells = {};
+  const rim = new Map(outerStems(c).map(({ n, text }) => [n, text]));
   for (const n of ring) {
     const dest = to(n);
     const place = c.cells[dest];
@@ -20,6 +22,7 @@ function project(c, source, delta, focus) {
       {
         ...place,
         from: n,
+        shiftedOuter: rim.get(n),
         door,
         star,
         god,
@@ -45,6 +48,9 @@ function project(c, source, delta, focus) {
   const inRange = allowedDirections[cells[selected].door].includes(selected);
   return {
     delta,
+    method: c.method,
+    pillars: c.pillars,
+    dun: c.dun,
     cells,
     chief,
     gate: to(c.gate),
@@ -175,6 +181,7 @@ export function siteLayouts(c, { onSite, places = [], withLife = false } = {}) {
       board: {
         manual: true,
         method: c.method,
+        dun: c.dun,
         pillars: c.pillars,
         cells: board.cells,
         chief: board.chief,

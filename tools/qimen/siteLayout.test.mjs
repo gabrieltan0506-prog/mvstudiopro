@@ -33,8 +33,11 @@ for (const minute of ["28", "48"]) {
     A.deepEqual(choices(places), []);
   A.deepEqual(
     choices([7, 6], false).map(x => x.delta),
-    [3, 4]
+    [3]
   );
+  // 原休门地盘丙一起转入乾六会入墓，不能单布。
+  A.equal(c.cells[4].ground, "丙");
+  A.deepEqual(choices([6], false), []);
   const pairs = choices([6, 7]);
   A.equal(pairs.length, 1);
   const { board, rest, second, delta, caution } = pairs[0];

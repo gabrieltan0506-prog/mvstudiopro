@@ -121,7 +121,7 @@ A.equal(
 A.equal(compare("庚戌").variant, true);
 A.equal(compare("辛亥").variant, true);
 A.deepEqual(compare("庚戌").annual.marks, []);
-A.deepEqual(compare("甲辰").student.marks, ["门迫", "乙入墓"]);
+A.deepEqual(compare("甲辰").student.marks, ["门迫", "乙入墓", "己击刑"]);
 A.deepEqual(compare("甲辰").annual.marks, ["空亡"]);
 const same = compare("丁未");
 A.equal(same.same, true);

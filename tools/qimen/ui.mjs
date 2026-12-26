@@ -26,7 +26,8 @@ import {
   compass,
 } from "../../shared/qimenFace.ts";
 import { coloredStems } from "../../shared/qimenInk.ts";
-import { yinPractice } from "../../shared/qimenPractice.ts";
+import { punishedStems } from "../../shared/bazi/yinMarks.ts";
+import { punishmentPractice, yinPractice } from "../../shared/qimenPractice.ts";
 import { siteNotes } from "./siteNotes.mjs";
 import { bindManual } from "./manualView.mjs";
 import { practiceSources } from "./practiceSources.mjs";
@@ -308,6 +309,28 @@ function gridCell(n, { c, positions, roles }) {
 </span>
     </button>`;
 }
+function punishmentSteps(n, stem, name) {
+  const steps = punishmentPractice(n, stem);
+  const panel = document.createElement("details");
+  panel.dataset.punishment = stem;
+  panel.innerHTML = `<summary>${text(name)}宫${text(stem)}击刑 · 先拆，复核后再定</summary>
+    <p>${steps.check}</p>
+    <label>现场核对<select >
+    <option value="">尚未核对</option><option value="absent">没有找到对应物</option>
+    <option value="remove">确认有对应物，尚未拆</option>
+    <option value="clear">已拆干净</option><option value="add">已拆过，仍拆不干净</option>
+    </select></label><p aria-live="polite"></p><small>${steps.move}</small>`;
+  const status = panel.querySelector("select");
+  status.oninput = () => {
+    const result = panel.querySelector("[aria-live]");
+    result.textContent = ["absent", "remove", "clear", "add"].includes(
+      status.value
+    )
+      ? steps[status.value]
+      : "";
+  };
+  return panel;
+}
 function focusCell(n) {
   const { c } = live,
     card = inspectPalace(c, n);
@@ -343,6 +366,10 @@ function focusCell(n) {
         symbolRows(card.symbols) +
         "</details>"
       : "");
+  if (c.method === "yinpan" && (life || key !== "health")) {
+    for (const stem of punishedStems(n, cell))
+      $("#palaceInfo").append(punishmentSteps(n, stem, cell.name));
+  }
 }
 function methodLine(c) {
   const t = c.timing;
