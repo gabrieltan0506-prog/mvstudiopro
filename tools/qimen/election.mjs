@@ -47,21 +47,25 @@ function room(c, n) {
       )
     ),
   ];
+  // 腾蛇只影响它所在的宫，不作整局禁用，也不把八神计入四害。
+  const snake = ["腾蛇", "螣蛇", "騰蛇"].includes(v.god);
   const status =
     v.door === "景"
       ? "中性"
       : !gates.includes(v.door)
         ? "不取"
-        : harms.length
-          ? "有四害"
-          : "三门无害";
+        : snake
+          ? "腾蛇不取"
+          : harms.length
+            ? "有四害"
+            : "三门无害";
   return {
     ...v,
     harms,
     labels,
     direction: directions[n],
     status,
-    pass: gates.includes(v.door) && !harms.length,
+    pass: gates.includes(v.door) && !harms.length && !snake,
   };
 }
 
@@ -90,7 +94,15 @@ export function electionEvidence(c) {
   function note(topic, name, target, source, fit, reason) {
     const interaction = relation(day.n, target.n);
     // 两个参与宫都取三门无害是本工具的保守筛查，不排除其他原书取法。
-    const pass = !exclusions.length && day.pass && target.pass && fit;
+    // 自动取方不推荐天盘主干为庚的目标宫。寄干、地盘庚和其他宫不代替主干。
+    const leadingGeng = target.sky.startsWith("庚");
+    const pass =
+      !exclusions.length && day.pass && target.pass && !leadingGeng && fit;
+    const describe = v =>
+      v.name +
+      v.door +
+      "门" +
+      (v.status === "腾蛇不取" ? "临腾蛇" : v.labels.join("、"));
     cases.push({
       topic,
       name,
@@ -103,10 +115,12 @@ export function electionEvidence(c) {
       reason: exclusions.length
         ? exclusions.join("、")
         : !target.pass
-          ? target.name + target.door + "门" + target.labels.join("、")
+          ? describe(target)
           : !day.pass
-            ? "本人宫" + day.name + day.door + "门" + day.labels.join("、")
-            : reason,
+            ? "本人宫" + describe(day)
+            : leadingGeng
+              ? "目标宫天盘主干为庚，暂不推荐"
+              : reason,
     });
   }
   const between = other => relation(day.n, other.n);

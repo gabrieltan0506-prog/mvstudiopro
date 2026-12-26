@@ -14,6 +14,14 @@ export function electionSummary(row, period, item) {
   const { cells, day } = period.board;
   const cell = cells[item.n];
   const self = cells[day].name;
+  // 主干定读序，寄干在摘要中另列。九宫仍显示原盘。
+  const stems = [
+    cell.sky[0] + "加" + cell.ground[0],
+    cell.sky.length > 1 && "天盘寄" + cell.sky.slice(1),
+    cell.ground.length > 1 && "地盘寄" + cell.ground.slice(1),
+  ]
+    .filter(Boolean)
+    .join("，");
   const relation =
     {
       同宫: "与本人同宫",
@@ -23,7 +31,7 @@ export function electionSummary(row, period, item) {
     }[item.interaction] ?? item.interaction;
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
     <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${esc(cell.door)}门</b>
-    <span>${esc(cell.name)} · ${esc(cell.god)} · 天${esc(cell.star)} · ${esc(cell.sky)}加${esc(cell.ground)}</span>
+    <span>${esc(cell.name)} · ${esc(cell.god)} · 天${esc(cell.star)} · ${esc(stems)}</span>
     <span>${esc(relation)}</span>
     <strong>宜${esc(activity(item))}</strong>`;
 }

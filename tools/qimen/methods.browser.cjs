@@ -80,7 +80,7 @@ const { launch } = require("puppeteer"),
         );
         A.doesNotMatch(
           await t("#election"),
-          /伏吟|反吟|五不遇|阴遁|阳遁|[0-9一二三四五六七八九]局|庚加庚|四害|空亡|击刑|入墓|门迫|未通过|不取|中性|问时局|预排局|原局|复核|未判定|W[0-9]{2}|¶|undefined|NaN/
+          /伏吟|反吟|五不遇|筛查|临[腾螣]蛇|[腾螣]蛇不取|阴遁|阳遁|[0-9一二三四五六七八九]局|庚加庚|四害|空亡|击刑|入墓|门迫|未通过|不取|中性|问时局|预排局|原局|复核|未判定|W[0-9]{2}|¶|undefined|NaN/
         );
       };
       const run = async () => {
@@ -91,121 +91,188 @@ const { launch } = require("puppeteer"),
       A.ok(await visible());
       await p.click("#election summary");
       A.equal(await value("#electDays"), "11");
-      await p.select("#electTopic", "work");
-      await run();
-      // 剔除整局不合的时段。小寒前后同为亥时，只显示交节后的一段。
-      const hits = [
-        [5, 8, 2, "14:55", "16:55", "西南", "坤二", "开门", "主管"],
-        [10, 12, 4, "22:10", "22:55", "东南", "巽四", "生门", "主管"],
-      ];
-      A.doesNotMatch(
-        await t("#electMatches"),
-        /12-29|12-30|01-01|01-02|01-03|20:55/
-      );
       const buttons = "#electMatches button";
-      A.equal(await p.$$eval(buttons, xs => xs.length), hits.length);
-      for (const [
-        row,
-        period,
-        n,
-        start,
-        end,
-        direction,
-        palace,
-        door,
-        use,
-      ] of hits) {
-        const selector = `${buttons}[data-row="${row}"][data-period="${period}"][data-n="${n}"]`;
-        const date = new Date(Date.UTC(2026, 11, 26 + row))
-          .toISOString()
-          .slice(0, 10);
-        const label = await t(selector);
-        for (const piece of [
-          date,
-          start,
-          end,
-          direction,
-          palace,
-          door,
-          use,
-          "宜",
-          "加",
-          "本人",
-        ])
-          A.ok(label.includes(piece), label);
-        A.doesNotMatch(label, /伤门|杜门|死门|惊门|景门/);
-        if (row === 5)
-          for (const piece of ["腾蛇", "天柱", "庚", "丁戊"])
-            A.ok(label.includes(piece), label);
-        if (row === 10) await p.click(selector);
-        A.equal(
-          await p.$eval(selector, el => el.getAttribute("aria-pressed")),
-          "true"
-        );
-        A.equal(
-          await p.$$eval(buttons + '[aria-pressed="true"]', els => els.length),
-          1
-        );
-        A.deepEqual(
-          await p.$$eval("#electDetail .elec-board > [data-n]", xs =>
-            xs.map(e => +e.dataset.n)
-          ),
-          [4, 9, 2, 3, 5, 7, 8, 1, 6]
-        );
-        A.deepEqual(
-          await p.$$eval(current + " .is-target", xs =>
-            xs.map(e => +e.dataset.n)
-          ),
-          [n]
-        );
-        const heading = await t(current + " .elec-heading");
-        for (const piece of [date, start, end, direction, door, use])
-          A.ok(heading.includes(piece), heading);
-        const target = await t(current + " .is-target");
-        A.deepEqual(
-          await p.$$eval(
-            current + " .elec-board > div:not([data-n='5'])",
-            nodes =>
-              nodes
-                .filter(
-                  x =>
-                    !x.querySelector("header") ||
-                    !x.querySelector("p b") ||
-                    !x.querySelector("footer")
-                )
-                .map(x => x.dataset.n)
-          ),
-          []
-        );
-        A.match(await t(current + " [data-n='5']"), /寄坤.*上南.*下北/s);
-        A.match(await t(current + " .elec-board"), /本人/);
-        for (const piece of [direction, palace, door, "取用"])
-          A.ok(target.includes(piece), target);
-        await simplified();
-        await fit();
-      }
-      for (const topic of ["launch", "business"]) {
+      // 二月样本覆盖五种用途，2月11日申时目标主干庚不取，2月6日戌时寄庚仍取。
+      await set("#time", "2026-02-06T00:00");
+      await set("#electDays", "23");
+      const hits = {
+        work: [
+          [0, 10, 1, 3, 4, "18:55", "20:55", "正北", "坎一", "开门", "主管"],
+          [11, 11, 7, 6, 1, "20:55", "22:55", "正西", "兑七", "开门", "主管"],
+          [12, 10, 2, 7, 6, "18:55", "20:55", "西南", "坤二", "休门", "上级"],
+          [16, 6, 6, 7, 8, "10:55", "12:55", "西北", "乾六", "生门", "主管"],
+          [22, 9, 2, 6, 1, "16:55", "18:55", "西南", "坤二", "开门", "下属"],
+        ],
+        launch: [
+          [6, 9, 7, 6, 2, "16:55", "18:55", "正西", "兑七", "开门", "开店营业"],
+        ],
+        business: [
+          [
+            0,
+            0,
+            6,
+            6,
+            7,
+            "00:00",
+            "00:55",
+            "西北",
+            "乾六",
+            "生门",
+            "资本与利润",
+          ],
+          [
+            7,
+            8,
+            7,
+            7,
+            8,
+            "14:55",
+            "16:55",
+            "正西",
+            "兑七",
+            "生门",
+            "资本与利润",
+          ],
+        ],
+      };
+      for (const [topic, expected] of Object.entries(hits)) {
         await p.select("#electTopic", topic);
         await cleared();
         await run();
-        A.equal(await p.$("#electMatches button"), null);
+        A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
+        A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
+        for (const [
+          index,
+          [
+            row,
+            period,
+            n,
+            self,
+            snake,
+            start,
+            end,
+            direction,
+            palace,
+            door,
+            use,
+          ],
+        ] of expected.entries()) {
+          const selector = `${buttons}:nth-child(${index + 1})[data-row="${row}"][data-period="${period}"][data-n="${n}"]`;
+          const date = new Date(Date.UTC(2026, 1, 6 + row))
+            .toISOString()
+            .slice(0, 10);
+          const label = await t(selector);
+          for (const piece of [
+            date,
+            start,
+            end,
+            direction,
+            palace,
+            door,
+            use,
+            "宜",
+            "加",
+            "本人",
+          ])
+            A.ok(label.includes(piece), label);
+          A.doesNotMatch(label, /伤门|杜门|死门|惊门|景门|[腾騰螣]蛇/);
+          A.doesNotMatch(
+            label,
+            /[乙丙丁戊己庚辛壬癸]{2}加|加[乙丙丁戊己庚辛壬癸]{2}/
+          );
+          if (topic === "work" && row === 0) A.match(label, /乙加丙，天盘寄庚/);
+          if (index === 0)
+            A.equal(
+              await p.$eval(selector, el => el.getAttribute("aria-pressed")),
+              "true"
+            );
+          await p.click(selector);
+          A.equal(
+            await p.$eval(selector, el => el.getAttribute("aria-pressed")),
+            "true"
+          );
+          A.equal(
+            await p.$$eval(
+              buttons + '[aria-pressed="true"]',
+              els => els.length
+            ),
+            1
+          );
+          A.deepEqual(
+            await p.$$eval("#electDetail .elec-board > [data-n]", xs =>
+              xs.map(e => +e.dataset.n)
+            ),
+            [4, 9, 2, 3, 5, 7, 8, 1, 6]
+          );
+          A.deepEqual(
+            await p.$$eval(current + " .is-target", xs =>
+              xs.map(e => +e.dataset.n)
+            ),
+            [n]
+          );
+          const heading = await t(current + " .elec-heading");
+          for (const piece of [date, start, end, direction, door, use])
+            A.ok(heading.includes(piece), heading);
+          const target = await t(current + " .is-target");
+          A.deepEqual(
+            await p.$$eval(
+              current + " .elec-board > div:not([data-n='5'])",
+              nodes =>
+                nodes
+                  .filter(
+                    x =>
+                      !x.querySelector("header") ||
+                      !x.querySelector("p b") ||
+                      !x.querySelector("footer")
+                  )
+                  .map(x => x.dataset.n)
+            ),
+            []
+          );
+          A.match(await t(current + " [data-n='5']"), /寄坤.*上南.*下北/s);
+          const person = await t(`${current} [data-n="${self}"]`);
+          A.match(person, /本人/);
+          const stems = await t(
+            current + " .is-target footer span:first-child"
+          );
+          A.doesNotMatch(stems, /^庚/);
+          if (topic === "work" && row === 0) A.match(stems, /^乙庚/);
+          A.doesNotMatch(person + target, /[腾騰螣]蛇/);
+          A.match(
+            await t(`${current} [data-n="${snake}"] header`),
+            /[腾騰螣]蛇/
+          );
+          for (const piece of [direction, palace, door, "取用"])
+            A.ok(target.includes(piece), target);
+          await simplified();
+          await fit();
+        }
+      }
+      // 7月29日卯时目标临蛇，8月12日申时本人临蛇。8月4日酉时本人临庚不牵连目标。
+      await p.select("#electTopic", "work");
+      await set("#time", "2026-07-29T04:55");
+      await set("#electDays", "15");
+      await cleared();
+      await run();
+      A.equal(await p.$$eval(buttons, xs => xs.length), 1);
+      A.ok(await p.$(`${buttons}[data-row="6"][data-period="9"][data-n="3"]`));
+      A.match(await t(current + " [data-n='1'] footer"), /庚.*本人/s);
+      A.match(await t(current + " .is-target footer"), /^乙/);
+      await simplified();
+      await fit();
+      // 从有效盘回到旧两项所在的十一天，三个主题都不应遗留按钮或九宫。
+      await set("#time", "2026-12-26T11:30");
+      await cleared();
+      await set("#electDays", "11");
+      for (const topic of Object.keys(hits)) {
+        await p.select("#electTopic", topic);
+        await cleared();
+        await run();
+        A.equal(await t("#electMatches"), "");
+        A.equal(await p.$(buttons), null);
+        A.equal(await t("#electDetail"), "");
         A.equal(await p.$("#electOutput .elec-board"), null);
         A.match(await t("#electOutput"), /暂无.*吉时/);
-        await simplified();
-      }
-      // 另取真实公历时段，确保营业与经营不会一律返回空。
-      for (const [topic, date, purpose] of [
-        ["work", "2026-01-09T18:00", "安排下属工作"],
-        ["work", "2026-01-17T20:00", "向上级汇报"],
-        ["launch", "2026-02-12T18:00", "开店营业"],
-        ["business", "2026-01-10T02:00", "资本与利润"],
-      ]) {
-        await p.select("#electTopic", topic);
-        await set("#time", date);
-        await set("#electDays", "1");
-        await run();
-        A.ok((await t("#electMatches")).includes(purpose));
-        A.ok(await p.$(current + " .is-target"));
         await simplified();
         await fit();
       }

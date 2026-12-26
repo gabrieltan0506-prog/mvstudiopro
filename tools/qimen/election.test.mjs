@@ -95,6 +95,7 @@ for (const [i, row] of rows.entries()) {
         A.equal(target.status, "三门无害");
         A.equal(b.cells[b.day].status, "三门无害");
         A.equal(item.fit, true);
+        A.notEqual(target.sky[0], "庚");
       }
     }
     A.equal(b.center, raw.center);
@@ -104,11 +105,16 @@ for (const [i, row] of rows.entries()) {
       const cell = b.cells[r.n];
       const { labels, harms, pass } = cell;
       for (const [key, value] of Object.entries(r)) A.equal(cell[key], value);
-      A.equal(pass, "休生开".includes(r.door) && !harms.length);
+      A.equal(
+        pass,
+        "休生开".includes(r.door) && !harms.length && r.god !== "腾蛇"
+      );
+      A.ok(![...harms, ...labels].some(label => label.includes("腾蛇")));
       A.equal(labels.length, new Set(labels).size);
       A.equal(cell.direction, bearings[r.name]);
       if ("伤杜死惊".includes(r.door)) A.equal(cell.status, "不取");
       else if (r.door === "景") A.equal(cell.status, "中性");
+      else if (r.god === "腾蛇") A.equal(cell.status, "腾蛇不取");
       else A.equal(cell.status, harms.length ? "有四害" : "三门无害");
     }
   }
@@ -143,7 +149,8 @@ A.deepEqual(
 );
 A.deepEqual(before.board.cells, after.board.cells);
 A.deepEqual(names(before), []);
-A.deepEqual(names(after), [peer]);
+A.deepEqual(names(after), []);
+A.deepEqual([before.board.month, after.board.month], [9, 4]);
 
 // 值符甲与寄干分别查。天盘主干无害不能代替全宫核查。
 const chief = at("2026-12-26T14:00").cells[2];
@@ -157,22 +164,79 @@ A.deepEqual(
   ["壬丙", "开", ["丙入墓"], false]
 );
 A.deepEqual(seen, forbiddenPairs);
-// 11日的所有事项和时段，仅这两项保留。原问局被排除不影响另起的实际时盘。
+// 整局排除与取用宫限制分开核。原有两项均满足事项关系，但目标宫临腾蛇。
 A.deepEqual(cycles[0].board.exclusions, ["五不遇时"]);
 A.deepEqual(
-  rows
-    .slice(0, 11)
-    .flatMap(r =>
-      r.periods.flatMap(p =>
-        p.check.map(x => [r.date, p.start, p.endExclusive, x.name, x.direction])
-      )
-    ),
-  [
-    ["2026-12-31", "14:55", "16:55", peer, "西南"],
-    ["2027-01-05", "22:10", "22:55", peer, "东南"],
-  ]
+  periods.flatMap(p => p.check),
+  []
 );
-// 原先的庚加庚虽过门与宫的条件，单独星伏吟就须排除。
+const checkPeer = board => board.cases.find(v => v.name === peer);
+for (const [period, palace, door] of [
+  [rows[5].periods.find(p => p.start === "14:55"), 2, "开"],
+  [after, 4, "生"],
+]) {
+  const board = period.board;
+  const item = checkPeer(board);
+  const target = board.cells[item.n];
+  A.deepEqual(board.exclusions, []);
+  A.equal(board.cells[board.day].pass, true);
+  A.deepEqual([item.n, item.fit, item.pass], [palace, true, false]);
+  A.deepEqual(
+    [target.door, target.god, target.status, target.harms, target.labels],
+    [door, "腾蛇", "腾蛇不取", [], []]
+  );
+}
+// 本人宫临腾蛇也禁用。日、时定位到未受损的主管宫时，原局候选同样排除。
+const personal = electionCalendar("2025-07-08T12:00");
+const initial = personal.cycles[0].board;
+A.deepEqual(initial.exclusions, []);
+A.equal(initial.cells[initial.day].status, "腾蛇不取");
+A.equal(initial.cells[initial.month].pass, true);
+A.deepEqual([checkPeer(initial).fit, checkPeer(initial).pass], [true, false]);
+A.deepEqual(personal.rows[0].periods[0].check, []);
+const aligned = personal.rows[8];
+A.equal(aligned.room.n, initial.month);
+A.deepEqual(aligned.candidates, []);
+A.deepEqual(
+  aligned.periods.find(p => p.room.n === initial.month).candidates,
+  []
+);
+
+// 只有目标宫天盘第一干为庚才排除该项，地盘、寄干及其他宫位不受牵连。
+const lead = electionCalendar("2026-02-11T16:00");
+const leadBoard = lead.cycles[0].board;
+const leadTarget = leadBoard.cells[leadBoard.month];
+A.deepEqual(leadBoard.exclusions, []);
+A.deepEqual(
+  [leadTarget.sky, leadTarget.ground, leadTarget.pass],
+  ["庚", "壬", true]
+);
+A.equal(leadBoard.cells[leadBoard.day].pass, true);
+A.deepEqual(
+  [checkPeer(leadBoard).fit, checkPeer(leadBoard).pass],
+  [true, false]
+);
+A.match(checkPeer(leadBoard).reason, /庚/);
+A.deepEqual(names(lead.rows[0].periods[0]), []);
+const ziDay = lead.rows[8];
+A.equal(ziDay.room.n, 1);
+A.deepEqual(ziDay.candidates, []);
+A.deepEqual(ziDay.periods[0].candidates, []);
+for (const [t, sky, ground, self] of [
+  ["2026-05-07T06:00", "癸", "庚", "辛丁"],
+  ["2026-02-06T20:00", "乙庚", "丙", "辛"],
+  ["2026-08-04T18:00", "乙", "丁", "庚"],
+]) {
+  const board = at(t);
+  const target = board.cells[board.month];
+  A.deepEqual(
+    [target.sky, target.ground, board.cells[board.day].sky],
+    [sky, ground, self]
+  );
+  A.equal(checkPeer(board).pass, true);
+}
+
+// 原先的庚加庚虽过门与宫的条件，仍须识别星伏吟。
 const repeated = rows[3].periods[1].board;
 A.deepEqual(
   [repeated.cells[7].sky, repeated.cells[7].ground, repeated.cells[7].pass],
@@ -186,17 +250,26 @@ A.deepEqual(at("2026-11-12T20:00").exclusions, ["星反吟", "五不遇时"]);
 A.deepEqual(at("2026-06-13T08:00").exclusions, ["星反吟", "门反吟"]);
 A.deepEqual(rows[4].periods[0].check, []);
 
-// 同一原局，申日未时与申日申时都定位坤，逐时盘却不同。
-const sample = electionCalendar("2024-09-27T04:00").rows[2];
+// 原问局坤二临腾蛇，未、申均不取，但同一局的兑七仍可用于经营。
+// 9月29日未时另起局，腾蛇移到无关的震三，主管沟通可入选。
+const autumn = electionCalendar("2024-09-27T04:00");
+const sample = autumn.rows[2];
 const pair = sample.periods.filter(p => ["12:55", "14:55"].includes(p.start));
 A.equal(sample.pillar, "丙申");
+A.equal(sample.room.status, "腾蛇不取");
+A.deepEqual(sample.candidates, []);
 A.deepEqual(
-  sample.candidates.map(v => v.name),
-  [peer]
+  pair.map(p => p.candidates),
+  [[], []]
+);
+const unaffected = autumn.rows[3];
+A.deepEqual(
+  unaffected.candidates.map(v => [v.topic, v.direction]),
+  [["business", "正西"]]
 );
 A.deepEqual(
-  pair.map(p => p.candidates.map(v => v.name)),
-  [[peer], [peer]]
+  unaffected.periods.find(p => p.start === "16:55").candidates,
+  unaffected.candidates
 );
 A.deepEqual(pair.map(names), [[peer], []]);
 const b = pair[0].board;
@@ -249,5 +322,5 @@ for (const method of ["chaibu", "zhirun"])
 console.log(
   "择吉九宫通过：3 轮 19 日，前 11 天 " +
     periods.length +
-    " 段，入选2项，含伏反吟、五不遇时、小寒、子初、寄干及分项正反例"
+    " 段，入选0项，含腾蛇分宫、天盘主干庚、伏反吟、五不遇时、小寒、子初、寄干及分项正反例"
 );
