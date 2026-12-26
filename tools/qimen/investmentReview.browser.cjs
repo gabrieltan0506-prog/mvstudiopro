@@ -31,7 +31,10 @@ const A = require("node:assert/strict");
     const text = s => p.$eval(s, n => n.textContent);
     const risk = /破财风险偏高/;
     const absent = async () => {
-      A.equal(await p.$("#investmentReview, #repaymentReview"), null);
+      A.equal(
+        await p.$("#investmentReview, #repaymentReview, #repaymentPillars"),
+        null
+      );
       A.doesNotMatch(await text("main"), risk);
     };
     const check = async (fund, door, pair, flag) => {
@@ -161,6 +164,29 @@ const A = require("node:assert/strict");
           );
         }
       }
+      await set("time", "2032-02-08T10:17");
+      await p.click("#repaymentPillars summary");
+      A.match(
+        await text("#repaymentPillars"),
+        /月干落空.*月干宫克日干宫且临白虎.*实际到账/
+      );
+      A.equal((await p.$$("#repaymentPillars [data-slot]")).length, 9);
+      await set("time", "2032-01-05T08:17");
+      await p.click("#repaymentPillars summary");
+      A.match(await text("#repaymentPillars .review-key"), /日干、月干、时干/);
+      A.ok(
+        await p.$eval(
+          "#repaymentPillars",
+          n => n.scrollWidth <= n.clientWidth + 1
+        )
+      );
+      await p.click("input[name=presence][value=away]");
+      A.equal(await p.$("#repaymentPillars"), null);
+      await p.click("input[name=presence][value=here]");
+      await p.select("#target", "spouse");
+      A.equal(await p.$("#repaymentPillars"), null);
+      await p.select("#target", "self");
+      A.ok(await p.$("#repaymentPillars"));
       for (const m of ["zhirun", "chaibu"]) {
         await p.click("#" + m);
         await absent();

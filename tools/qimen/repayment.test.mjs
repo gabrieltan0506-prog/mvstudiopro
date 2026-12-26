@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { manualChart } from "./chart.mjs";
-import { repaymentReview } from "./investmentReview.mjs";
+import { repaymentReview, repaymentPillars } from "./investmentReview.mjs";
 import { practiceSources } from "./practiceSources.mjs";
 import { consult } from "./read.mjs";
 
@@ -98,6 +98,27 @@ for (let i = 0; i < 720; ++i) {
   const owner = cells.find(x => x.god === "值符"),
     debtor = cells.find(x => x.star === stars[owner.n]);
   seen.add(owner.n);
+  const [m, d, h] = r.c.pillars.slice(1).map(p => r.c.locate(p[0]));
+  const aux = r.data.repaymentPillars;
+  A.deepEqual(
+    aux.rows,
+    [
+      ["日干", d],
+      ["月干", m],
+      ["时干", h],
+    ],
+    t
+  );
+  const phase = ["", "水", "土", "木", "木", "", "金", "金", "土", "火"];
+  A.equal(aux.vacant, r.c.cells[m].void, t);
+  A.equal(
+    aux.resistance,
+    r.c.cells[m].god === "白虎" &&
+      ["木土", "土水", "水火", "火金", "金木"].includes(phase[m] + phase[d]),
+    t
+  );
+  A.equal(aux.detail.includes("回应是否强硬"), aux.resistance, t);
+  A.equal(aux.detail.includes("是否已联系"), aux.vacant, t);
   A.deepEqual(
     v.seats,
     [
@@ -147,6 +168,18 @@ for (const [time, expected] of [
   ]) {
     const r = ask(time, variant);
     A.deepEqual(r.data.repayment, baseline.data.repayment);
+    A.equal(r.data.repaymentPillars, undefined);
     A.ok(!practiceSources(r, "money").some(x => x.id === "马2"));
   }
 }
+
+for (const opts of [
+  { method: "chaibu" },
+  { method: "zhirun" },
+  { relation: "solo" },
+  { moneyMode: "investment" },
+  { moneyMode: "loan" },
+])
+  A.equal(ask(sample, opts).data.repaymentPillars, undefined);
+A.equal(repaymentPillars(manualChart(sample, 1)), null);
+A.equal(repaymentPillars({ ...ask(sample).c, purpose: "birth" }), null);

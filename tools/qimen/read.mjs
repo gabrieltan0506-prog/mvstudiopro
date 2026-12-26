@@ -1,5 +1,9 @@
 import { questionOutlook, wholePattern } from "./wholePattern.mjs";
-import { investmentReview, repaymentReview } from "./investmentReview.mjs";
+import {
+  investmentReview,
+  repaymentReview,
+  repaymentPillars,
+} from "./investmentReview.mjs";
 import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { directionTiming } from "./directionTiming.mjs";
 import { loanReview } from "./loanReview.mjs";
@@ -750,6 +754,14 @@ export function consult(
       : "本排法只展示原盘，不作投资判断。";
   } else if (key === "money" && moneyMode === "repayment") {
     data.repayment = repaymentReview(c);
+    if (
+      data.repayment &&
+      !delegate &&
+      present &&
+      kinship === "ordinary" &&
+      client.pillar === "日干"
+    )
+      data.repaymentPillars = repaymentPillars(c);
     title = data.repayment?.title ?? "借出款回收仅核对原问事阴盘";
     detail = data.repayment?.detail ?? "保留所选排法，不套用阴盘回收取法。";
     action =

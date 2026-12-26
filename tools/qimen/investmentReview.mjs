@@ -1,3 +1,4 @@
+import { relation } from "./chart.mjs";
 import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { names } from "./patternBook.mjs";
@@ -103,6 +104,36 @@ export function repaymentReview(c) {
   };
 }
 
+// W02 第223段单独读日、月、时，不借用值符、天乙的落宫或断语。
+export function repaymentPillars(c) {
+  if (!original(c) || c.purpose !== "question") return null;
+  const [month, day, hour] = c.pillars.slice(1).map(p => c.locate(p[0]));
+  const debtor = c.cells[month];
+  const resistance = relation(month, day) === "我克" && debtor.god === "白虎";
+  const rows = [
+    ["日干", day],
+    ["月干", month],
+    ["时干", hour],
+  ];
+  const marks = [...new Set([day, month, hour])].flatMap(n => {
+    const cell = c.cells[n],
+      limits = palaceLabels(n, cell, c.chief);
+    return limits.length ? [cell.name + "宫见" + limits.join("、")] : [];
+  });
+  return {
+    rows,
+    resistance,
+    vacant: debtor.void,
+    detail: [
+      "日干看借出方，月干看欠款方，时干看还款事项。",
+      marks.length ? marks.join("，") + "。" : "",
+      debtor.void ? "月干落空，先核对是否已联系上对方。" : "",
+      resistance ? "月干宫克日干宫且临白虎，留意对方回应是否强硬。" : "",
+      "分别核对对方回复、约定还款日和实际到账记录。盘面不能确定对方去向、偿付能力或到账日期。",
+    ].join(""),
+  };
+}
+
 export function bindInvestmentReview(root, r, focus) {
   const repayment = r.data.repayment;
   const v = repayment ?? r.data.investment;
@@ -127,4 +158,22 @@ export function bindInvestmentReview(root, r, focus) {
     )
   );
   lead.querySelector(".act").before(box);
+  const extra = r.data.repaymentPillars;
+  if (!repayment || !extra) return;
+  const panel = document.createElement("details"),
+    heading = document.createElement("summary"),
+    body = document.createElement("p");
+  panel.id = "repaymentPillars";
+  heading.textContent = "面测自问 · 另看日、月、时干";
+  body.textContent = extra.detail;
+  panel.append(
+    heading,
+    reviewBoard(
+      r.c,
+      "借出方、欠款方与还款事项",
+      extra.rows.map(([label, n]) => [n, label])
+    ),
+    body
+  );
+  box.after(panel);
 }
