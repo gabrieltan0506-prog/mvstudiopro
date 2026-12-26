@@ -404,6 +404,28 @@ export function consult(
   }
   const child = target === "son" || target === "daughter";
   const conflict = child || me.stem === hour;
+  // W09 ¶1971–1974、2790–2798。换干后按人物实取干回查原宫，另一个角色不跟着换。
+  function personOrigin() {
+    const source =
+      spouse || focus.changed
+        ? "由" + focus.pillar + focus.base + (spouse ? "取合干" : "换取")
+        : "取" + focus.pillar;
+    return (
+      who +
+      source +
+      me.stem +
+      (me.stem === "甲" ? "随值符" : "") +
+      "，原在" +
+      me.base.name +
+      "宫。"
+    );
+  }
+  const hourLink = (n, label) =>
+    me.stem === hour
+      ? label + "同干"
+      : me.n === n
+        ? "异干同宫"
+        : "原宫不同，但都从时干起取";
   let title,
     action,
     detail,
@@ -424,29 +446,15 @@ export function consult(
       else {
         // W09 ¶1971–1974、3466–3472。共用时干起点，不代表换干后的原宫仍相同。
         const post = c.locate(hour);
-        const origin = focus.changed
-          ? "由" + focus.pillar + focus.base + "换取"
-          : "取" + focus.pillar;
-        const place =
-          me.stem === hour
-            ? "人岗同干"
-            : me.n === post
-              ? "异干同宫"
-              : "原宫不同，但都从时干起取";
         detail =
-          who +
-          origin +
-          me.stem +
-          (me.stem === "甲" ? "随值符" : "") +
-          "，原在" +
-          me.base.name +
-          "宫。岗位看时干" +
+          personOrigin() +
+          "岗位看时干" +
           hour +
           (hour === "甲" ? "随值符" : "") +
           "，原在" +
           c.cells[post].name +
           "宫。" +
-          place +
+          hourLink(post, "人岗") +
           "，不能据此认定人岗相配。";
       }
       action = "让招聘方说清楚前三个月要交付什么、谁做考核，再核对已有经验。";
@@ -633,10 +641,7 @@ export function consult(
     detail =
       (spouse
         ? "以配偶为当事人，另一方是来问者本人。"
-        : "从" +
-          who +
-          "原干" +
-          me.stem +
+        : (focus.changed ? personOrigin() : "从" + who + "原干" + me.stem) +
           "取合干" +
           other.stem +
           "看伴侣，伴侣" +
@@ -697,6 +702,11 @@ export function consult(
           : capitalBlocked
             ? "检查是否有受限款项或临时支出。"
             : "仍要核实实际可用余额。");
+      if (me.n === cash.n)
+        detail +=
+          personOrigin() +
+          (me.stem === "戊" ? "当事人与资金同干" : "当事人与资金异干同宫") +
+          "，不能据此判断资金归属或是否到账。";
       if (comparison) {
         detail +=
           comparison.flow +
@@ -768,7 +778,11 @@ export function consult(
         "。";
       if (product.base.pressure || product.marks.includes("击刑"))
         detail += "复查容易漏检的工序。";
-      if (conflict) detail += "人物和产品都用到了时干，不根据重合判断质量。";
+      if (conflict || me.n === product.n)
+        detail +=
+          personOrigin() +
+          hourLink(product.n, "人物和产品") +
+          "，不能据此判断产品质量。";
       action =
         "从最近三批各取一件，用同一张验收表复查，再核对返工费用由谁承担。";
     } else if (!enterprise) {
@@ -856,16 +870,22 @@ export function consult(
           "同宫不能证明已经掌握，先独立做一题",
         ])
       : "";
-    const performance = platform
-      ? byRel(rel(platform), [
-          examLimit ? "先做一次限时模拟" : "可利用现有条件做一次模拟",
-          "准备耗时较多，先给每部分限定时间",
-          "需要主动安排练习节奏",
-          "先找出影响发挥的外在压力",
-          "照平时的节奏做一次限时练习",
-          "人与环境重合，另看实际完成时间",
-        ])
-      : "先用最近两次考试的记录比较";
+    // W18 ¶719、958。学生与平台原宫相同，不拿分开转宫当成独立的发挥依据。
+    const performance =
+      me.n === platform?.n
+        ? "学生与" +
+          (child ? "学习环境" : "考试任务") +
+          "原宫相同，请另核实际作答时间"
+        : platform
+          ? byRel(rel(platform), [
+              examLimit ? "先做一次限时模拟" : "可利用现有条件做一次模拟",
+              "准备耗时较多，先给每部分限定时间",
+              "需要主动安排练习节奏",
+              "先找出影响发挥的外在压力",
+              "照平时的节奏做一次限时练习",
+              "人与环境重合，另看实际完成时间",
+            ])
+          : "先用最近两次考试的记录比较";
     title =
       studyMode === "exam"
         ? "会做的题，考场上能否按时做完？"

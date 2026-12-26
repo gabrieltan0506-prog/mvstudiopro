@@ -606,16 +606,33 @@ export function factsFor(
       add(
         "birth-practice",
         "通用操作条件，不能据此判断某年需要调理",
-        yinPractice["zh-Hans"].join(" ").replaceAll("王氏", "")
+        // 问答合成只传正文，不传来源标题。
+        "以下是通用操作条件，不能据此判断某年需要调理。" +
+          yinPractice["zh-Hans"].join(" ").replaceAll("王氏", "")
       );
       if (!year) return facts;
     }
     for (const y of d.years) {
       if (!y.birthReading || (year && year.year !== y.year)) continue;
+      // 只说明哪些柱不同，不把两盘原柱或生时资料带入问答。
+      const cards = d.analysis?.cards;
+      const pillars = y.birthReading.grid?.pillars;
+      const different =
+        cards?.length === 4 && pillars?.length === 4
+          ? ["年柱", "月柱", "日柱", "时柱"].filter(
+              (_, i) => cards[i].pillar !== pillars[i]
+            )
+          : [];
+      const boundary = different.length
+        ? "奇门与八字的" +
+          different.join("、") +
+          "不同。以下为奇门分项，不作两盘共同判断。"
+        : "";
       add(
         "birth-" + y.year,
         y.year + " " + y.pillar + "年 · 生时奇门",
-        y.birthReading.natal +
+        boundary +
+          y.birthReading.natal +
           y.birthReading.rows
             .map(
               row =>

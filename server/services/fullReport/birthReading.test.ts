@@ -1,3 +1,4 @@
+import { answerReportChat } from "./chat";
 import { bookSequence } from "./book/sequence";
 import { factsFor } from "./chatFacts";
 import { fromIssueDay } from "./issueRange";
@@ -192,6 +193,9 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
       for (const row of rows)
         expect(row.detail).not.toMatch(/才考虑补|才考虑拆|化解建议/);
       expect(shift).not.toMatch(/王氏/);
+      const material = ask(visible, 2028, "2028年要不要调理？");
+      expect(material[0].text).toContain("不能据此判断某年需要调理");
+      expect(material[1].text).not.toContain("不作两盘共同判断");
       const yearFacts = ask(visible, 2028);
       for (const row of rows) expect(yearFacts[0].text).toContain(row.detail);
     }
@@ -392,4 +396,68 @@ it("通用年度页童限转首运，不凭门迫兼空自动给出调理，无�
   expect(oldBook.html).not.toMatch(
     /class="br-annual br-yin"|才在原方补|才移出原方|现场试转/
   );
+});
+
+it("生时页问答把通用条件及异柱限制传到正文，不发送个人资料", async () => {
+  const chart = buildBaziChart({
+    year: 1974,
+    month: 1,
+    day: 25,
+    hour: 22,
+    minute: 55,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  const report = fromIssueDay(
+    createFullReport(
+      owner,
+      {
+        ...input,
+        pillars: Object.values(chart.pillars).map(p => p.ganzhi),
+        luck: chart.luck.steps.map(l => ({
+          start: l.startLocal.slice(0, 10),
+          pillar: l.ganzhi,
+        })),
+        birthPan: { subjectId, seed: birthYinSeed(chart, "yinpan") },
+      },
+      lib
+    ),
+    issueDay
+  );
+  const request = {
+    scope: "report" as const,
+    reference: { page: 39, year: 2028 },
+    requestId: "test-birth-grid",
+    conversationId: "test-birth-grid",
+    question: "2028年要不要调理？",
+    confirmedPoints: 0,
+  };
+  const sent: string[] = [];
+  const capture = async ({ payload }: { payload: string }) => {
+    sent.push(payload);
+    return JSON.stringify({ answer: "先确认现场条件。", citations: [0, 1] });
+  };
+  const models = { hydrogen: capture, glm: capture };
+  const older = { ...report, printedBirthPage: false };
+  const oldReply = await answerReportChat(
+    request,
+    { report: older, points: 0 },
+    models
+  );
+  expect(oldReply.status).toBe("refused");
+  expect(sent).toHaveLength(0);
+  const reply = await answerReportChat(request, { report, points: 0 }, models);
+  expect(reply.status).toBe("answered");
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).not.toMatch(
+    /reader-test-only|1974-01|22:55|sourcePillars|birthPan|utcMs|王氏|马氏|周氏/
+  );
+  const facts = JSON.parse(sent[0]).facts;
+  expect(facts).toHaveLength(2);
+  expect(facts[0]).toContain("不能据此判断某年需要调理");
+  expect(facts[0]).toContain("未核齐就不摆放");
+  expect(facts[1]).toMatch(/日柱、时柱不同.*不作两盘共同判断/);
 });

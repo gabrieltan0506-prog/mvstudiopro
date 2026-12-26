@@ -893,7 +893,9 @@ $("#electRun").onclick = () => {
     const style = $("#electStyle");
     let first, selected;
     style.onchange = () => {
-      if (style.isConnected) selected?.();
+      if (!style.isConnected) return;
+      $("#electError").textContent = "";
+      selected?.();
     };
     model.rows.forEach((row, i) => {
       row.periods.forEach((period, j) => {

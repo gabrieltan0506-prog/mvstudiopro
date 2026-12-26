@@ -116,3 +116,30 @@ for (const targetPresent of [false, true]) {
   A.match(r.ref, /^W09 ¶5218.*W18.*W24/);
   A.doesNotMatch(r.detail, /有基础|与学生同落/);
 }
+
+// W18 ¶719、958。按日干看学习环境。原宫相同，不靠两条转宫路径推算考试表现。
+for (const [time, target, student, day, n, near, far] of [
+  ["2031-01-01T12:00", "daughter", "甲", "辛", 2, 4, 1],
+  ["2031-01-03T00:00", "son", "癸", "癸", 3, 9, 8],
+]) {
+  for (const targetPresent of [true, false]) {
+    const get = studyMode =>
+      consult(time, "study", {
+        present: true,
+        clientSex: "male",
+        target,
+        targetPresent,
+        studyMode,
+      });
+    const r = get("exam");
+    const [a, , b] = r.positions;
+    A.deepEqual(
+      [a.stem, b.stem, a.n, b.n, a.dest, b.dest],
+      [student, day, n, n, targetPresent ? near : far, near]
+    );
+    A.match(r.detail, /考试方面，学生与学习环境原宫相同.*实际作答时间/);
+    A.doesNotMatch(r.detail, /准备耗时较多|可利用现有条件|有基础/);
+    A.doesNotMatch(get("subject").detail, /考试方面/);
+    A.equal(r.data.timing, undefined);
+  }
+}

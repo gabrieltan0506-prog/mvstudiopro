@@ -376,3 +376,42 @@ for (const key of ["job", "rank"]) {
     );
   }
 }
+
+// W09 ¶1971–1974、2790–2798、4438。人物换干不挪动商品或资金原宫。
+{
+  const t = "2031-01-01T00:00";
+  const item = ask("goods", { target: "son" }, t);
+  seen(item, "儿子由时干戊换取己", "兑七宫", "原宫不同");
+  A.deepEqual(
+    item.data.timing.map(p => [p.kind, p.n]),
+    [["goods", 9]]
+  );
+  const love = ask("love", { target: "son" }, t);
+  seen(love, "儿子由时干戊换取己", "取合干甲看伴侣");
+  A.deepEqual(
+    love.data.timing.map(p => [p.kind, p.stem]),
+    [
+      ["self", "己"],
+      ["partner", "甲"],
+    ]
+  );
+  for (const relation of ["ordinary", "solo"]) {
+    const own = ask("goods", { relation }, "2031-01-01T06:00");
+    seen(own, "求测人取日干辛", "人物和产品同干");
+    A.doesNotMatch(own.detail, /都用到了时干|null|undefined/);
+  }
+  const same = ask("goods", { target: "daughter" }, "2031-01-30T16:00");
+  seen(same, "女儿由时干甲换取乙", "异干同宫");
+  for (const [time, options, n, words] of [
+    ["2031-01-01T14:00", { present: false }, 1, "求测人取月干戊"],
+    ["2031-01-03T10:00", { target: "spouse" }, 2, "配偶由日干癸取合干戊"],
+    ["2031-01-09T02:00", { target: "daughter" }, 4, "女儿由时干乙换取甲随值符"],
+  ]) {
+    const funds = ask("money", options, time);
+    seen(funds, words, "资金归属");
+    A.deepEqual(
+      funds.data.timing.map(p => [p.kind, p.n]),
+      [["money", n]]
+    );
+  }
+}

@@ -34,7 +34,12 @@ async function savePicture(svg, name) {
     const a = document.createElement("a");
     a.download = name + ".png";
     a.href = URL.createObjectURL(blob);
-    a.click();
+    try {
+      a.click();
+    } catch (error) {
+      URL.revokeObjectURL(a.href);
+      throw error;
+    }
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   } finally {
     URL.revokeObjectURL(url);
@@ -48,6 +53,7 @@ export function bindScrollExport(detail, name) {
   const status = detail.querySelector(".scroll-status");
   const save = detail.querySelector("[data-save-scroll]");
   save.onclick = async () => {
+    if (!svg.isConnected || save.disabled) return;
     save.disabled = true;
     status.textContent = "";
     try {
@@ -60,7 +66,12 @@ export function bindScrollExport(detail, name) {
   };
   detail.querySelector("[data-print-scroll]").onclick = () => {
     if (!svg.isConnected) return;
-    printSheets([svg.cloneNode(true)], filename);
+    status.textContent = "";
+    try {
+      printSheets([svg.cloneNode(true)], filename);
+    } catch {
+      status.textContent = "单张未能打印，请重试或改用保存高清图。";
+    }
   };
 }
 

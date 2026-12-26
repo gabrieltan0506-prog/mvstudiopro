@@ -66,6 +66,44 @@ async function checkSplitNames(browser) {
     A.equal(result.image, result.title + ".png");
   }
   A.equal(names.size, 2);
+  const failure = await page.evaluate(async () => {
+    const save = document.querySelector("[data-save-scroll]");
+    const print = document.querySelector("[data-print-scroll]");
+    const message = () => document.querySelector(".scroll-status").textContent;
+    const title = document.title;
+    let url;
+    HTMLAnchorElement.prototype.click = function () {
+      url = this.href;
+      throw Error("模拟下载中断");
+    };
+    await save.onclick();
+    const download = message();
+    const released =
+      !!url &&
+      (await fetch(url).then(
+        () => false,
+        () => true
+      ));
+    window.print = () => {
+      throw Error("模拟打印中断");
+    };
+    print.click();
+    const single = message();
+    const clean =
+      !document.querySelector("#print-scroll") && document.title === title;
+    document.querySelector("#electPrint").click();
+    const batch = document.querySelector("#electError").textContent;
+    window.print = () => {};
+    print.click();
+    return { download, released, single, batch, clean, retried: message() };
+  });
+  A.match(failure.download, /图片未能导出/);
+  A.match(failure.single, /单张未能打印/);
+  A.match(failure.batch, /合册未能打印/);
+  A.ok(failure.released && failure.clean);
+  A.equal(failure.retried, "");
+  await page.select("#electStyle", "fan");
+  A.equal(await page.$eval("#electError", e => e.textContent), "");
   await page.close();
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
 }
