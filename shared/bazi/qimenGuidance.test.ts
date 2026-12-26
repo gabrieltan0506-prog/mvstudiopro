@@ -24,7 +24,7 @@ describe("生时投影按当令与流年分别对照本人", () => {
       projectYinPeriod(clear, "戊申", "亥"),
     ]);
     expect(onlyVoid.action).toMatch(
-      /年支申在坤二宫.+才考虑补.+原方.+相符的新物/
+      /年支申在坤二宫.+才考虑补.+对宫.+空亡只标不解.+原方.+暗干.+同一件现有实物/
     );
     expect(onlyVoid.action).not.toMatch(/移星换斗|才考虑拆/);
     expect(before.action).not.toMatch(/移星换斗|才考虑拆/);

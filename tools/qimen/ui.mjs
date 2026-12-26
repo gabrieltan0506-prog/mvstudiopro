@@ -1,3 +1,4 @@
+import { appendVoidExample } from "./voidExample.mjs";
 import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
 import { bindShipment } from "./shipmentReview.mjs";
 import { appendPressure } from "./pressureReview.mjs";
@@ -384,6 +385,7 @@ function focusCell(n) {
   )
     appendPressure($("#palaceInfo"), cell);
   if (c.method === "yinpan" && (life || key !== "health")) {
+    appendVoidExample($("#palaceInfo"), c, n);
     for (const stem of punishedStems(n, cell)) {
       const context = life ? stemRoles(live.birthChart, c, n, stem) : "";
       const removal =
@@ -914,7 +916,7 @@ function birth() {
     "<small>分段按北京时间，终点为下一段开始时刻。年月以交节为界。</small></article>" +
     panel(r);
   bindPeriodBoards(main, pan, years);
-  bindEnvironment(main);
+  bindEnvironment(main, pan);
   bindCashReview(main, b, pan, years, focusCell);
   return r;
 }

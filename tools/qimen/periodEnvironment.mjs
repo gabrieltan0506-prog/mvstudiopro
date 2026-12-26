@@ -1,3 +1,4 @@
+import { appendVoidExample } from "./voidExample.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
@@ -83,16 +84,7 @@ export function environmentView(pan, segment, same, result, text) {
         ["已拆净", item.clear],
         ["拆后复核仍有残留", item.add],
       ]
-    : kind === "空"
-      ? [
-          ["未核实", "方位、对应物或其他限制没有核清，先不补。"],
-          ["未找到合适物件", "保留原状，不凭空指定补物。"],
-          [
-            "原方仅空且物件已核实",
-            "只考虑在原方补一件与该宫符号相符的现有物件，不改原盘。",
-          ],
-        ]
-      : [];
+    : [];
   const instruction = item
     ? "实务 · " + item.check
     : kind === "迫"
@@ -114,6 +106,7 @@ export function environmentView(pan, segment, same, result, text) {
     "</ul><p>" +
     text(where + instruction) +
     "</p>" +
+    (kind === "空" ? '<div data-void-example="' + site.n + '"></div>' : "") +
     (options.length
       ? "<label>现场核对<select>" +
         options
@@ -139,7 +132,11 @@ export function environmentView(pan, segment, same, result, text) {
     "<p>复查 · 记下调整前后的使用情况，例如同一工作是否减少返工。未改善时先核对原因，不追加摆件。</p></details>"
   );
 }
-export function bindEnvironment(root) {
+export function bindEnvironment(root, pan) {
+  for (const holder of root.querySelectorAll(
+    ".period-environment [data-void-example]"
+  ))
+    appendVoidExample(holder, pan, Number(holder.dataset.voidExample));
   for (const select of root.querySelectorAll(".period-environment select")) {
     const report = select.parentElement.nextElementSibling;
     select.onchange = () => {

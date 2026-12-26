@@ -47,6 +47,47 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#money");
+      await set("time", "2007-10-05T12:00");
+      await p.click('main [data-palace="3"]');
+      const voidPanel = "#palaceInfo .void-example";
+      await p.click(voidPanel + " summary");
+      await p.waitForSelector(voidPanel + " table");
+      A.match(
+        await text(voidPanel),
+        /九星天蓬天蓬.*天盘丁丁.*地盘壬壬.*暗干戊戊.*实务取象/s
+      );
+      A.equal((await p.$$(voidPanel + " [data-slot]")).length, 9);
+      A.ok(await p.$eval(voidPanel, n => n.scrollWidth <= n.clientWidth + 1));
+      const review = voidPanel + " .void-check";
+      const item = review + " input[type=text]";
+      await p.type(item, "灯具");
+      const tick = async label =>
+        p.$eval(
+          review,
+          (node, s) =>
+            Array.from(node.querySelectorAll("label"))
+              .find(el => el.textContent.includes(s))
+              .querySelector("input")
+              .click(),
+          label
+        );
+      await tick("莲蓬造型");
+      await tick("香菇等菌类");
+      A.match(await text(review), /取象不足/);
+      await tick("香菇等菌类");
+      await tick("丁 · 灯");
+      await tick("已在现场");
+      A.match(await text(review), /正东原方候选/);
+      await p.type(item, "甲");
+      A.equal((await p.$$(review + " input:checked")).length, 0);
+      A.doesNotMatch(await text(review), /原方候选/);
+      await fit();
+      await p.click('main [data-palace="8"]');
+      A.equal(await p.$(voidPanel), null);
+      await p.click("#health");
+      await p.click('main [data-palace="3"]');
+      A.equal(await p.$(voidPanel), null);
+      await p.click("#money");
       await set("time", "2020-01-19T22:00");
       const press = await p.$('main [data-palace][aria-label*="门迫"]');
       A.ok(press);

@@ -1,3 +1,4 @@
+import { voidPlan } from "./voidPractice.mjs";
 import A from "node:assert/strict";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import {
@@ -61,6 +62,7 @@ for (let i = 0; i < 84; i++) {
       const view = environmentView(pan, z, same, result, x => x);
       A.match(view, /M-V17.*W03.*一百天内不动/);
       A.doesNotMatch(view, /undefined|NaN|保证见效/);
+      A.equal(view.includes("data-void-example"), plan.kind === "空");
       counts.set(plan.kind, (counts.get(plan.kind) || 0) + 1);
       if (plan.kind === "刑") {
         stems.add(plan.site.symbol);
@@ -75,11 +77,14 @@ for (let i = 0; i < 84; i++) {
           plan.site.symbol === "辛" && plan.site.n === 9
         );
       }
-      if (plan.kind === "空")
+      if (plan.kind === "空") {
+        A.doesNotMatch(view, /<select/);
+        A.ok(voidPlan(pan, plan.site.n)?.hidden);
         A.deepEqual(
           palaceLabels(plan.site.n, pan.cells[plan.site.n], pan.chief),
           ["空亡"]
         );
+      }
       if (plan.kind === "迫") A.doesNotMatch(view, /<select/);
     }
   A.equal(JSON.stringify([pan, years]), original);
