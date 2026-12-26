@@ -22,6 +22,7 @@ import {
   meetingCycle,
   checkStudyTime,
   studySpans,
+  contestStage,
   contestRoles,
   contestLabels,
   contestPair,
@@ -745,6 +746,26 @@ export function bindCalendarReview(r, root, text, show) {
     update();
   }
   if (data.contest || data.spectator) {
+    box.insertAdjacentHTML(
+      "beforeend",
+      '<div id="contestClock"><h3>当前问事 · 赛程核对</h3><p>问时 ' +
+        text(c.time.replace("T", " ")) +
+        '（北京时间）。请填实际赛程，勿填预告或报道时间。</p><div class="when-pick"><label>实际开赛<input type="datetime-local" id="contestStart"></label><label>实际终场（选填）<input type="datetime-local" id="contestEnd"></label></div><p id="contestPhase" aria-live="polite"></p></div>'
+    );
+    const start = box.querySelector("#contestStart");
+    const end = box.querySelector("#contestEnd");
+    const phase = box.querySelector("#contestPhase");
+    start.oninput = end.oninput = () => {
+      try {
+        if (end.validity.badInput || start.validity.badInput)
+          throw Error("请填写完整的北京时间");
+        phase.textContent = start.value
+          ? contestStage(c, start.value, end.value)
+          : "请先核实开赛时间。";
+      } catch (error) {
+        phase.textContent = error.message;
+      }
+    };
     const replay = box.querySelector("#sportCase");
     if (replay) {
       const stage = late => {

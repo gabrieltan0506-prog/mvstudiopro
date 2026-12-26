@@ -142,3 +142,34 @@ export function contestRoles(c, solo) {
     }),
   };
 }
+
+// 实际赛程只核对原问时先后，不把预告、报道或当前问时用作开赛时间。
+export function contestStage(c, start, end = "") {
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
+    throw Error("请使用阴盘问事原盘");
+  const stamp = value => {
+    if (
+      typeof value !== "string" ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(value)
+    )
+      throw Error("请填写完整的北京时间");
+    const ms = Date.parse(value + "Z");
+    if (
+      !Number.isFinite(ms) ||
+      new Date(ms).toISOString().slice(0, 19) !==
+        (value.length === 16 ? value + ":00" : value)
+    )
+      throw Error("请核对实际比赛日期与时间");
+    return ms;
+  };
+  const ask = stamp(c.time),
+    open = stamp(start),
+    close = end === "" ? null : stamp(end);
+  if (close !== null && close <= open)
+    throw Error("终场必须晚于开赛，跨日请填次日日期");
+  if (ask < open) return "赛前提问。只核对时间顺序，不据此判定预测命中。";
+  if (close === null) return "已到开赛时间，终场未核实。不能计作赛前提问。";
+  return ask < close
+    ? "赛中提问，只供过程复盘。"
+    : "终场或赛后提问，只供赛后复盘。";
+}

@@ -38,3 +38,17 @@ for (const options of [
 for (const value of ["", "unknown", "constructor", null, 1])
   A.throws(() => ask({ sportRole: value }), /竞赛来问身份/);
 A.throws(() => ask({ sportRole: "spectator" }, "money"), /竞赛来问身份/);
+
+import { contestStage } from "./calendarReview.mjs";
+import { chart, manualChart } from "./chart.mjs";
+const clock = chart("2027-01-01T00:00:01");
+const start = "2026-12-31T23:00";
+A.match(contestStage(clock, start, clock.time), /赛后/);
+A.match(contestStage(clock, start, "2027-01-01T00:01"), /赛中/);
+A.match(contestStage(clock, clock.time), /终场未核实/);
+A.match(contestStage(clock, "2027-01-01T00:00:02"), /赛前提问/);
+A.throws(() => contestStage(clock, start, start));
+A.throws(() => contestStage(clock, "2027-02-29T18:00"));
+A.throws(() => contestStage(clock, ""));
+A.throws(() => contestStage(manualChart(time, 1), start));
+A.throws(() => contestStage({ ...clock, purpose: "birth" }, start));
