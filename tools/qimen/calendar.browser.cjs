@@ -74,6 +74,26 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2024-05-07T04:55");
       A.match(await text("main"), /马星.*巽四宫癸击刑/s);
       await fit();
+      // 同结构测试时间，仅核日癸在乾、年丁在离，并非原案问时。
+      await set("#time", "2007-02-08T11:00");
+      await p.select("#studyModePick", "year");
+      await set("#studyYear", "2007");
+      A.equal(await p.$(".teacher-reading"), null);
+      await p.click("#studyTeacher");
+      A.match(await text("#studyResult .review-key"), /班主任·年干丁.*正南/);
+      A.match(await text(".teacher-reading"), /离九宫火克乾六宫金.*辛击刑/);
+      await set("#studyYear", "2014");
+      A.match(await text(".teacher-reading"), /问时年干丁.*年支与问时年干同宫/);
+      A.match(
+        await text("#studyResult .review-key"),
+        /年支午.*班主任·年干丁.*正南/
+      );
+      await fit();
+      await p.click("#studyTeacher");
+      A.doesNotMatch(await text("#studyResult"), /班主任/);
+      await p.click('[name="presence"][value="away"] + span');
+      A.equal(await p.$("#studyTeacher"), null);
+      await p.click('[name="presence"][value="here"] + span');
       // 同宫的两个年份分别可选。立春日未给时刻时，两段都保留，回看只标当前一行。
       {
         await set("#time", "2007-04-27T13:17");

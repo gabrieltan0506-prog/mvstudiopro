@@ -10,6 +10,7 @@ import {
   marketHint,
   productOf,
 } from "../../shared/bazi/yinBusiness.ts";
+import { classTeacher } from "./studyYear.mjs";
 import { studyYears, contestRoles, contestPair } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
@@ -1034,6 +1035,13 @@ export function consult(
       if (method === "yinpan") {
         const fu = by("star", "辅");
         data.studyFu = fu.n;
+        if (
+          !delegate &&
+          present &&
+          kinship === "ordinary" &&
+          client.pillar === "日干"
+        )
+          data.classTeacher = classTeacher(c, me);
         const marks = palaceLabels(fu.n, fu, c.chief);
         detail +=
           "若问升学，先看考生原宫" +

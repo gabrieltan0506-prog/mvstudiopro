@@ -308,6 +308,19 @@ export function bindCalendarReview(r, root, text, show) {
     }
     const mode = box.querySelector("#studyModePick"),
       result = box.querySelector("#studyResult");
+    const teacher = data.classTeacher;
+    let teacherPick;
+    if (teacher) {
+      const label = document.createElement("label");
+      teacherPick = document.createElement("input");
+      teacherPick.type = "checkbox";
+      teacherPick.id = "studyTeacher";
+      label.append(
+        teacherPick,
+        "对照班主任 · 固定问时年干" + teacher.stem + "（W09 ¶5278）"
+      );
+      result.before(label);
+    }
     const fields = {
       time: box.querySelector("#studyTime"),
       date: box.querySelector("#studyDate"),
@@ -363,12 +376,23 @@ export function bindCalendarReview(r, root, text, show) {
           [child.n, learner],
           [n, "年支" + pillar[1]],
           ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
+          ...(teacherPick?.checked
+            ? [[teacher.n, "班主任·年干" + teacher.stem]]
+            : []),
         ])
       );
       const reading = document.createElement("p");
       reading.className = "study-reading";
       reading.textContent = studyReading(c, child, match, data.studyFu);
       section.append(reading);
+      if (teacherPick?.checked) {
+        const note = document.createElement("p");
+        note.className = "teacher-reading";
+        note.textContent =
+          teacher.text +
+          (n === teacher.n ? "所查年支与问时年干同宫，不重复计算。" : "");
+        section.append(note);
+      }
       result.append(section);
     }
     function render(field) {
@@ -525,7 +549,8 @@ export function bindCalendarReview(r, root, text, show) {
         pickMode();
         return;
       }
-      if (event.target === fields[mode.value]) render(event.target);
+      if (event.target === teacherPick) render(fields[mode.value]);
+      else if (event.target === fields[mode.value]) render(event.target);
     };
   } else if (data.meeting) {
     box.innerHTML =

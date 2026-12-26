@@ -179,3 +179,43 @@ export function studyTransition(c, student) {
   const after = next ? studyYearContext(c, student, next) : null;
   return { span, current, next, before, after };
 }
+
+// W09 ¶5273–5278 是考生本人面问。用问时年干，不取所选记录的流年干。
+// 天辅为另一条旁证。年干与天辅、年支或学生重合时不重复归因。
+export function classTeacher(c, student) {
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    student.stem !== c.pillars[2][0] ||
+    student.n !== c.locate(student.stem)
+  )
+    throw Error("请核对考生面测原盘");
+  const stem = c.pillars[0][0],
+    n = c.locate(stem);
+  const cell = c.cells[n],
+    self = c.cells[student.n];
+  const pos = x => x.name + "宫" + x.phase;
+  const link = {
+    同宫: "与考生同宫，只看一次",
+    我生: pos(cell) + "生" + pos(self),
+    生我: pos(self) + "生" + pos(cell),
+    我克: pos(cell) + "克" + pos(self),
+    克我: pos(self) + "克" + pos(cell),
+    比和: pos(cell) + "与" + pos(self) + "比和",
+  }[relation(n, student.n)];
+  const marks = palaceLabels(n, cell, c.chief);
+  const text =
+    "问时年干" +
+    stem +
+    (stem === "甲" ? "随值符" : "") +
+    "在" +
+    cell.name +
+    "宫，" +
+    link +
+    "。" +
+    (marks.length ? "该宫见" + marks.join("、") + "，不以吉论。" : "") +
+    (cell.star === "辅" ? "年干与天辅同宫，只取一处。" : "") +
+    "可核对老师反馈和自己的理解有无出入。";
+  return { n, stem, text };
+}

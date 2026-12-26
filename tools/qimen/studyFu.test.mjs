@@ -40,3 +40,23 @@ for (const changes of [
   A.equal(d.data.timing, undefined);
 }
 console.log("升学天辅与原宫、指定流年分层及六亲、面遥、三法隔离通过");
+// 同结构测试盘，不用组合反推原书时间。
+const sample = "2007-02-08T11:00";
+const face = ask(sample, { target: "self" });
+A.equal(face.positions[0].n, 6);
+A.equal(face.data.classTeacher.n, 9);
+A.match(face.data.classTeacher.text, /年干丁.*离九宫火克乾六宫金.*辛击刑/);
+A.doesNotMatch(face.data.classTeacher.text, /丁击刑|不喜欢|考上/);
+for (const change of [
+  {},
+  { target: "self", present: false, readerSex: "male" },
+  { target: "self", relation: "solo" },
+  { target: "self", studyMode: "subject" },
+  { target: "self", method: "zhirun" },
+  { target: "self", method: "chaibu" },
+]) {
+  A.equal(ask(sample, change).data.classTeacher, undefined);
+}
+const jia = ask("2024-05-06T14:55", { target: "self" });
+A.equal(jia.data.classTeacher.n, jia.c.chief);
+A.match(jia.data.classTeacher.text, /年干甲随值符/);
