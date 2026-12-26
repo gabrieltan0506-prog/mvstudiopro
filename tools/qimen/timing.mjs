@@ -48,12 +48,13 @@ export function yinpanDaySpan(at) {
 const units = ["year", "month", "day", "hour"];
 
 // 每个尺度都从问时原柱开始，按相同边界前后走。保留毫秒计算交集。
-function* intervals(at, pillars, unit, step) {
+function* intervals(at, pillars, unit, step, forOverlap = false) {
   const pillar = pillars[units.indexOf(unit)];
   const origin = ganzhiIndex(pillar[0], pillar[1]);
-  for (let i = 0; ; i++) {
+  for (let i = 0; at >= first && at < limit; i++) {
     const [start, end] = bounds(at, unit);
-    if (start < first || end > limit) return;
+    // 只有辅助交集可遍历跨界段，最终范围由界内完整的主区间裁定。
+    if (!forOverlap && (start < first || end > limit)) return;
     const { stem, branch } = ganzhiFromIndex(origin + step * i);
     yield { pillar: stem + branch, branch, start, end, current: i === 0 };
     at = step === 1 ? end : start - 1;
@@ -67,7 +68,7 @@ function sameBranchPeriods(at, pillars, unit, step, fills) {
   const matches = [];
   if (!fills.length) return matches;
   const last = fills[fills.length - 1];
-  for (const p of intervals(at, pillars, other, step)) {
+  for (const p of intervals(at, pillars, other, step, true)) {
     if (step === 1 ? p.start >= last.end : p.end <= last.start) break;
     for (const f of fills) {
       if (f.branch !== p.branch) continue;

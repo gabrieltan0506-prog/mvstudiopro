@@ -267,6 +267,25 @@ for (const direction of ["past", "future"])
     });
   }
 
+// 按日查货物时，首末节月虽不完整，界内的同支交集仍要列出。
+// 直接按月查同一时刻仍须拒绝，不能截短主查询的区间。
+for (const [time, direction, count, month, day, start, end] of [
+  ["1901-01-02T00:36", "future", 2, "己丑", "己丑", "1901-01-10", "1901-01-11"],
+  ["2099-12-09T00:36", "past", 6, "癸酉", "癸酉", "2099-10-02", "2099-10-03"],
+  ["2099-12-28T00:36", "past", 2, "丙子", "戊子", "2099-12-16", "2099-12-17"],
+]) {
+  A.deepEqual(shipmentWindows(time, "day", direction, count), [
+    {
+      month,
+      day,
+      start: start + "T22:55:00.000",
+      endExclusive: end + "T22:55:00.000",
+      current: false,
+    },
+  ]);
+  A.throws(() => shipmentWindows(time, "month", direction, count), /跨出/);
+}
+
 // 交节会切开阴盘日。惊蛰前一段仍属寅月，大雪后一段才属子月。
 const split = shipmentWindows("2026-01-30T02:00", "month", "future", 2);
 A.deepEqual(split, shipmentWindows("2026-01-30T02:00", "day", "future", 6));
