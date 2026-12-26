@@ -1,4 +1,4 @@
-import { sameBirthPillars } from "./sameBirthPillars.mjs";
+import { separateBirthReason } from "./sameBirthPillars.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { HIDDEN_STEMS, tenGod } from "../../shared/bazi/constants.ts";
 import { isCourseHiddenCombine } from "../../shared/bazi/extras.ts";
@@ -145,14 +145,15 @@ export function relationshipTiming(
   const repeat = luck.stars.some(s =>
     annual.stars.some(a => s.symbol === a.symbol)
   );
-  const same = sameBirthPillars(chart, pan);
-  const joint = same && original.length > 0 && !!result.length && board.linked;
+  const separate = separateBirthReason(chart, pan, segment);
+  const joint =
+    !separate && original.length > 0 && !!result.length && board.linked;
   const limited =
     board.branchLimits.length ||
     board.self.limits.length ||
     board.other.limits.length;
-  const verdict = !same
-    ? "四柱有别，本段只分看" + (limited ? "，宫位受限不以吉论" : "")
+  const verdict = separate
+    ? separate + (limited ? "，宫位受限不以吉论" : "")
     : !original.length
       ? "明干、本气未见夫妻星，另核藏干"
       : joint

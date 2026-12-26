@@ -1,4 +1,4 @@
-import { sameBirthPillars } from "./sameBirthPillars.mjs";
+import { separateBirthReason } from "./sameBirthPillars.mjs";
 import {
   foodWealthArrivals,
   natalHasWealth,
@@ -87,10 +87,11 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
       x.layer === "luck" &&
       rows.some(y => y.layer === "annual" && x.char === y.char)
   );
-  const same = sameBirthPillars(chart, pan);
-  const joint = same && both && touched && !marks.length && !branchMarks.length;
-  const verdict = !same
-    ? "四柱有别，本段只分看"
+  const separate = separateBirthReason(chart, pan, segment);
+  const joint =
+    !separate && both && touched && !marks.length && !branchMarks.length;
+  const verdict = separate
+    ? separate
     : !together
       ? "资金与生门分宫"
       : !touched

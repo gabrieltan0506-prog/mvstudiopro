@@ -402,3 +402,73 @@ for (const [year, month, day, hour, minute, gender, target, topic] of [
         t.relationship.board.linked
     );
 }
+
+// 首步提前进气与跨立春续用均只分看。保留同层证据，实际交运后恢复原规则。
+for (const [year, month, day, hour, minute, gender, target, topic] of [
+  [1977, 2, 10, 13, 47, "female", 1983, "work"],
+  [1970, 9, 19, 13, 50, "male", 1977, "work"],
+  [1986, 9, 10, 20, 46, "male", 1994, "cash"],
+  [2010, 11, 12, 7, 25, "male", 2019, "cash"],
+]) {
+  const b = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    minute,
+    gender,
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+    timezoneOffsetMinutes: 480,
+  });
+  const { pan, years } = getBirthQimenYears(b, {
+    fromYear: target,
+    toYear: target + 1,
+  });
+  const s = years[0].segments[0];
+  A.ok(s.earlyEntry && s.luck.step === 1);
+  A.deepEqual(
+    pan.pillars,
+    b.pillarNames.map(k => b.pillars[k].ganzhi)
+  );
+  const t = birthTiming(b, years[0], s, pan);
+  A.equal(t.relationship, null);
+  A.ok(!t.work.comparable && !t.cash.joint);
+  A.match(t.work.verdict, /首运未交.*只分看/);
+  A.match(t.cash.verdict, /首运未交.*只分看/);
+  A.ok(t.overlap.every(r => r.months.every(m => !m.work)));
+  if (topic === "work")
+    A.ok(t.work.paired.length && t.work.board.state === "pressure");
+  else
+    A.ok(t.cash.both && t.cash.together && t.cash.link && !t.cash.marks.length);
+  const y = years.find(y =>
+    y.segments.some(v => v.luck?.step === 1 && !v.earlyEntry)
+  );
+  const after = y.segments.find(v => !v.earlyEntry && v.luck?.step === 1);
+  const actual = birthTiming(b, y, after, pan);
+  A.ok(actual.work.comparable);
+  A.doesNotMatch(actual.cash.verdict, /首运未交/);
+}
+// 第二步及以后已有正式前运，仍按同柱且有双方依据的进气段核对。
+{
+  const b = buildBaziChart({
+    year: 1986,
+    month: 6,
+    day: 21,
+    hour: 22,
+    minute: 54,
+    gender: "female",
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+    timezoneOffsetMinutes: 480,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: 2021 });
+  const s = y.segments[0];
+  A.ok(s.earlyEntry && s.luck.step > 1);
+  A.ok(birthTiming(b, y, s, pan).work.comparable);
+}

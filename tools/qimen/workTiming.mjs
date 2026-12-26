@@ -1,4 +1,4 @@
-import { sameBirthPillars } from "./sameBirthPillars.mjs";
+import { separateBirthReason } from "./sameBirthPillars.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { branchPalace, relation } from "./chart.mjs";
 import { tenGod } from "../../shared/bazi/constants.ts";
@@ -107,9 +107,9 @@ export function workTiming(chart, pan, segment, luck, annual) {
   const a = workHits(chart, annual);
   const l = workHits(chart, luck);
   const paired = a.filter(x => l.some(y => y.key === x.key));
-  const same = sameBirthPillars(chart, pan);
+  const separate = separateBirthReason(chart, pan, segment);
   const comparable =
-    same &&
+    !separate &&
     !segment.approximate &&
     !segment.monthAsLuck &&
     !!segment.luck &&
@@ -119,7 +119,7 @@ export function workTiming(chart, pan, segment, luck, annual) {
     paired.length > 0 &&
     paired.every(x => l.some(y => y.key === x.key && y.by === x.by));
   let verdict;
-  if (!same) verdict = "四柱有别，本段只分看";
+  if (separate) verdict = separate;
   else if (!comparable) verdict = "本段只分看";
   else if (board.state === "shared") verdict = "人岗同宫，分看";
   else if (board.state === "limited") verdict = "岗位宫受限，分看";
