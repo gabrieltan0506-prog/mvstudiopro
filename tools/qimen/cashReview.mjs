@@ -152,17 +152,21 @@ export const outcomes = {
   liquidation: "爆仓",
   even: "持平",
 };
-export function compareOutcome(daily, actual) {
+export function outcomeDirection(daily, actual) {
   if (!Object.hasOwn(outcomes, actual)) throw Error("请核对实际结果");
   if (actual === "unknown") return "";
   const sign = actual === "gain" ? 1 : actual === "even" ? 0 : -1;
-  const reason = daily.opposed
+  return daily.opposed
     ? "正负并见"
     : daily.level === 0
       ? "没有明确方向"
       : daily.level === sign
         ? "方向相合"
         : "方向不符";
+}
+export function compareOutcome(daily, actual) {
+  const reason = outcomeDirection(daily, actual);
+  if (!reason) return "";
   return (
     "实际" +
     outcomes[actual] +

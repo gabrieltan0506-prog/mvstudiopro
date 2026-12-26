@@ -43,6 +43,13 @@ select,input,button{max-width:100%;min-height:40px}
 #ledgerResult .act{border-top:0;border-left:3px solid #b99050;padding:9px 12px;background:#faf6e9}
 #ledgerResult>button{margin-top:12px;background:#19534a;color:#fff;border:1px solid #19534a;padding:8px 16px}
 #ledgerRows .when-period{justify-content:flex-start;padding:8px 0}
+#ledgerResult h4 span{display:inline-block;white-space:nowrap}
+#ledgerRows .when-period>div{display:grid;gap:2px;flex-basis:100%;min-width:0}
+#ledgerRows .when-period strong{font-weight:500;color:#174f48}
+#ledgerRows .when-period button:last-child{order:-1}
+#ledgerRows .when-period button:first-child{order:-2}
+@media(max-width:460px){#ledgerRows .when-period button{font-size:15px;padding:6px}}
+#ledgerRows .when-period span{font-size:15px;color:#485a53}
 #ledgerRows .when-period button:last-child{margin-left:auto;font-size:14px;border-color:transparent;text-decoration:underline}
 .birth-timing{margin-top:12px;overflow-wrap:anywhere}
 .birth-timing summary{padding-block:6px}

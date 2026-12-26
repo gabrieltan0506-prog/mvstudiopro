@@ -1,7 +1,9 @@
+import { branchPalace } from "./chart.mjs";
 import {
   canReview,
   compareOutcome,
   outcomes,
+  outcomeDirection,
   reviewCash,
 } from "./cashReview.mjs";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
@@ -30,6 +32,10 @@ const chars = {
 const simplified = s => Array.from(s, x => chars[x] ?? x).join("");
 const levelText = x =>
   x.opposed ? "正负并见" : x.level > 0 ? "偏正" : x.level < 0 ? "偏负" : "中性";
+const dateWithWeek = d =>
+  d + " 周" + "日一二三四五六"[new Date(d + "T00:00:00Z").getUTCDay()];
+const moneyText = l =>
+  l.hits.map(h => simplified(h.text)).join("、") || "无直接财项";
 export function bindCashReview(root, b, pan, years, show) {
   if (!canReview(pan, years)) return;
   const box = document.createElement("details");
@@ -66,22 +72,75 @@ export function bindCashReview(root, b, pan, years, show) {
     list.replaceChildren();
     if (!entries.size) return;
     put(list, "h4", "已对照记录");
+    const counts = new Map();
+    for (const { record, actual } of entries.values()) {
+      const reason = outcomeDirection(record.layers.at(-1), actual);
+      counts.set(reason, 1 + (counts.get(reason) ?? 0));
+    }
+    put(
+      list,
+      "p",
+      "逐笔对照流日财项，共" +
+        entries.size +
+        "笔。" +
+        [...counts]
+          .map(([label, total]) => label + " " + total + " 笔")
+          .join("，") +
+        "。"
+    );
+    put(
+      list,
+      "small",
+      "按记录计数，同一流日可有多笔。只对照方向，不衡量损失幅度。"
+    );
     for (const key of [...entries.keys()].sort()) {
       const { record, actual } = entries.get(key);
       const daily = record.layers.at(-1);
       const row = put(list, "div", "");
       row.className = "when-period";
-      button(row, record.date + " " + (record.time || "时间未填"), () => {
-        date.value = record.date;
-        clock.value = record.time;
-        outcome.value = actual;
-        render();
-      });
-      put(
+      button(
         row,
-        "span",
-        daily.value + "日 · " + levelText(daily) + " ／ 实际" + outcomes[actual]
+        dateWithWeek(record.date) + " " + (record.time || "正午参照"),
+        () => {
+          date.value = record.date;
+          clock.value = record.time;
+          outcome.value = actual;
+          render();
+        }
       );
+      const info = put(row, "div", "");
+      put(
+        info,
+        "b",
+        record.layers[2].value +
+          "月 · " +
+          daily.value +
+          "日 · " +
+          levelText(daily)
+      );
+      put(
+        info,
+        "strong",
+        "实际" + outcomes[actual] + " · " + outcomeDirection(daily, actual)
+      );
+      put(info, "span", moneyText(daily));
+      const dayGroup = record.groups.find(
+        g => g.n === branchPalace(record.qDay[1])
+      );
+      put(
+        info,
+        "span",
+        "生时盘 · " +
+          dayGroup.labels.join("、") +
+          (dayGroup.labels.length > 1 ? "同在" : "在") +
+          pan.cells[dayGroup.n].name +
+          "宫" +
+          (record.qDay !== daily.value
+            ? "（阴盘取次日" + record.qDay + "）"
+            : "")
+      );
+      if (!record.time && record.changes.length)
+        put(info, "span", record.changes.join("。") + "，交界前后请分开核对。");
       button(row, "移除", () => {
         entries.delete(key);
         renderList();
@@ -105,11 +164,8 @@ export function bindCashReview(root, b, pan, years, show) {
       const { layers, groups, changes, qDay } = record;
       const daily = layers.at(-1);
       const actual = outcome.value;
-      put(
-        result,
-        "h4",
-        date.value + " · " + (clock.value || "正午参照") + " · 北京时间"
-      );
+      const stamp = put(result, "h4", dateWithWeek(date.value) + " ");
+      put(stamp, "span", (clock.value || "正午参照") + " · 北京时间");
       if (changes.length)
         put(
           result,
@@ -128,11 +184,7 @@ export function bindCashReview(root, b, pan, years, show) {
         const row = put(result, "div", "");
         row.className = "when-period cash-layer";
         put(row, "b", l.label + "　" + l.value + " · " + levelText(l));
-        put(
-          row,
-          "span",
-          l.hits.map(h => simplified(h.text)).join("、") || "无直接财项"
-        );
+        put(row, "span", moneyText(l));
       }
       if (actual !== "unknown")
         put(result, "p", compareOutcome(daily, actual)).className = "act";
