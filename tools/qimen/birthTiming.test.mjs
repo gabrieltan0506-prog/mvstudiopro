@@ -147,6 +147,26 @@ for (let i = 0; i < size; i++) {
             A.ok(!star.effects.some(e => e.startsWith("穿日支")));
           }
         }
+        // 年支触及只核位置，原宫受限不抹掉同段线索。
+        A.equal(
+          love.joint,
+          !!(love.original.length && love.result.length && board.linked)
+        );
+        const text = relationshipTimingView(love, x => x);
+        const points = board.shared ? [board.self] : [board.self, board.other];
+        let limited = 0;
+        for (const p of points) {
+          const marks = palaceLabels(p.n, pan.cells[p.n], pan.chief);
+          if (marks.length) {
+            limited++;
+            const where = board.shared ? "双方共用宫" : p.who + "宫";
+            A.ok(text.includes(where + "受限：" + marks.join("、")));
+          }
+          if (p.link === "冲实" || p.link === "填实")
+            A.ok(text.includes(p.link));
+        }
+        A.equal(text.split("受限：").length - 1, limited);
+        A.equal(text.includes("不据此断感情吉凶"), !!limited);
         if (love.joint) {
           linked.add(b.input.gender);
           A.ok(love.original.length && love.result.length && board.linked);

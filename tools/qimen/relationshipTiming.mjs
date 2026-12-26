@@ -1,3 +1,4 @@
+import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { HIDDEN_STEMS, tenGod } from "../../shared/bazi/constants.ts";
 import { isCourseHiddenCombine } from "../../shared/bazi/extras.ts";
 import { partnerStem } from "./relatives.mjs";
@@ -69,6 +70,7 @@ function positions(pan, segment) {
       n,
       name: pan.cells[n].name,
       empty: pan.cells[n].void,
+      limits: palaceLabels(n, pan.cells[n], pan.chief),
       link:
         yearBranch.n === n
           ? pan.cells[n].void
@@ -162,7 +164,13 @@ export function relationshipTimingView(row, escape) {
     return list.join("。") || "本项未见合冲引动或星印直接作用";
   }
   const { self, other, shared, yearBranch } = row.board;
-  const who = p => p.who + p.stem + "在" + p.name + (p.empty ? "（空）" : "");
+  const who = p => p.who + p.stem + "在" + p.name;
+  const limits = (shared ? [self] : [self, other])
+    .filter(p => p.limits.length)
+    .map(
+      p =>
+        (shared ? "双方共用宫" : p.who + "宫") + "受限：" + p.limits.join("、")
+    );
   const links = (shared ? [self] : [self, other])
     .filter(p => p.link)
     .map(p => {
@@ -178,6 +186,11 @@ export function relationshipTimingView(row, escape) {
     who(self) +
     "，" +
     who(other) +
+    (limits.length
+      ? "。" +
+        limits.join("，") +
+        "。受限只标原宫，不据此断感情吉凶或认定事情会发生"
+      : "") +
     "。年支" +
     yearBranch.symbol +
     "落" +

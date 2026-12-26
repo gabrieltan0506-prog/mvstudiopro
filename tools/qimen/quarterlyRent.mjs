@@ -17,7 +17,10 @@ function matchingRows(rows, date) {
     parts[0]?.start <= first &&
     parts.at(-1)?.end >= after &&
     parts.every(
-      (r, j) => r.phases?.length && (!j || parts[j - 1].end === r.start)
+      (r, j) =>
+        r.phases?.length &&
+        r.phases[0].from <= (j ? r.start : first) &&
+        (!j || parts[j - 1].end === r.start)
     );
   if (!complete) return [];
   // 缴租日可能在同一个节月的换运之前。仅截取实际相交的运段，不回写原月。

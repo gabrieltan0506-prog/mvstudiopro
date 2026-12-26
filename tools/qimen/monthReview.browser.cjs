@@ -50,6 +50,30 @@ const A = require("node:assert/strict");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await p.click("#lifeMode");
+      await set("#birthday", "2002-01-11T10:17");
+      await p.select("#gender", "female");
+      await set("#since", "2009");
+      await p.click("#monthReview summary");
+      await p.waitForSelector(first);
+      await p.select(yearly, "2009");
+      await p.click(trigger);
+      const crossed = await p.$$eval(".month-entry", rows =>
+        rows.map(row => ({
+          disabled: row.querySelector("select").disabled,
+          summary: row.querySelector(".month-bazi")?.textContent,
+          text: row.textContent,
+        }))
+      );
+      A.equal(crossed.length, 12);
+      A.ok(crossed.slice(0, 10).every(x => x.disabled && !x.summary));
+      A.ok(crossed[10].disabled);
+      A.match(
+        crossed[10].text,
+        /仅核交运后 2010-01-01 00:17:00 起，不计整月实绩/
+      );
+      A.match(crossed[10].summary, /交运后综合/);
+      A.equal(crossed[11].disabled, false);
+      await fit();
       await p.click("#natalExample");
       await set("#since", "2018");
       await p.click("#monthReview summary");

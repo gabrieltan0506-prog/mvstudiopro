@@ -33,18 +33,50 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
         capital: branchMatch(n, capital.n),
         sales: branchMatch(n, sales.n),
       };
+      // 年界的运段由 luckSegmentInfos 按最近秒表示。其余交节按毫秒核覆盖，
+      // 不能把缺少首尾段的月份自动延长为整月。
+      const left =
+        no === 1
+          ? formatLocal(m.start, 480)
+          : formatLocal(Math.floor(m.start / 1000) * 1000, 480);
+      const right = no === 12 ? formatLocal(m.end, 480) : end;
+      const complete =
+        segments[0]?.from <= left &&
+        segments.at(-1)?.to >= right &&
+        segments.every(
+          (s, i) =>
+            s.from &&
+            s.to &&
+            s.from < s.to &&
+            (!i || segments[i - 1].to === s.from)
+        );
+      // 首运跨节月只列交运后的分层依据。童限、估算段、缺失区间均不补算。
+      const [child, first] = segments;
+      const partial =
+        segments.length === 2 &&
+        child.monthAsLuck &&
+        !child.luck &&
+        !child.approximate &&
+        child.to === first.from &&
+        supported(first) &&
+        first.luck.step === 1 &&
+        first.half === "stem" &&
+        !first.earlyEntry &&
+        first.from >= start &&
+        first.from < end;
       if (
         m.start < b.timeBasis.utcMs ||
-        !segments.length ||
-        !segments.every(supported)
+        !complete ||
+        (!partial && !segments.every(supported))
       ) {
         rows.push({ ...base, reason: "未覆盖完整运段" });
         continue;
       }
-      const parts = segments.map((s, i) => ({
+      const active = partial ? [first] : segments;
+      const parts = active.map((s, i) => ({
         ...cashLayers(b, s, y.annual, pillar),
-        from: i === 0 ? start : s.from,
-        to: i === segments.length - 1 ? end : s.to,
+        from: !partial && i === 0 ? start : s.from,
+        to: i === active.length - 1 ? end : s.to,
       }));
       // 与 monthReading 共用命书原始色阶。另列月层及运段差异，不把奇门同宫计成第二票。
       const level = marker(
@@ -66,9 +98,14 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
       rows.push({
         ...base,
         level,
+        ...(partial ? { partial: true } : {}),
         phases,
         split,
-        reason: m.end > now ? "节月尚未结束" : "",
+        reason: partial
+          ? "仅核交运后 " + first.from + " 起，不计整月实绩"
+          : m.end > now
+            ? "节月尚未结束"
+            : "",
       });
     }
   }

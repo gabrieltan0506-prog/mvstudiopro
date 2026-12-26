@@ -496,6 +496,7 @@ export function bindMonthReview(
     if (!comparison) return;
     const c = pan.cells[r.n];
     const constrained = constrainedMonth(r);
+    const aggregate = r.partial ? "交运后综合" : "原命书综合";
     put(
       parent,
       "p",
@@ -503,7 +504,7 @@ export function bindMonthReview(
         comparison.monthly +
         (constrained
           ? " ｜ 财路受牵制，结余未定"
-          : " ｜ 原命书综合" + polarity(r.level)) +
+          : " ｜ " + aggregate + polarity(r.level)) +
         (r.split ? "（分段不同）" : "")
     ).className = "month-bazi";
     const qimen = put(
@@ -537,9 +538,9 @@ export function bindMonthReview(
       "命书先看大运和流年，两者合计为零时再看月层。月层单列，日项不计入。"
     );
     if (constrained)
-      put(detail, "p", "原命书综合" + polarity(r.level) + "，仅供回查。");
+      put(detail, "p", aggregate + polarity(r.level) + "，仅供回查。");
     for (const p of r.phases) {
-      if (r.phases.length > 1)
+      if (r.phases.length > 1 || r.partial)
         put(detail, "p", p.from + " 至 " + p.to + " · " + polarity(p.level));
       const e = monthEvidence(p.layers);
       put(detail, "p", e.source + "，" + e.state + "。").className =

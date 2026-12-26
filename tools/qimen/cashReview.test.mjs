@@ -177,3 +177,35 @@ console.log(
   "逐日财项366天、24节气前后216日次、申亥卯辰方向及条件、换运换日、实绩分离、童限与他法隔离通过",
   flags
 );
+
+// 同一天先换运后立春。只展示新流年也须提示当天较早的切点，不开放表外记录。
+{
+  const chart = buildBaziChart({
+    year: 2004,
+    month: 11,
+    day: 12,
+    hour: 10,
+    minute: 17,
+    gender: "male",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+  });
+  const d = "2023-02-04";
+  for (const fromYear of [2022, 2023]) {
+    const { pan, years } = getBirthQimenYears(chart, {
+      fromYear,
+      toYear: 2023,
+    });
+    const probe = t => reviewCash(chart, pan, years, d, t);
+    const transitions = ["00:17:00 起换运段", "立春 10:42:33 起按新月柱"];
+    A.deepEqual(probe("10:42:33").changes, transitions);
+    A.deepEqual(probe("").changes, transitions);
+    if (fromYear === 2022) {
+      A.deepEqual(probe("10:42:32").changes, transitions);
+      A.notEqual(
+        probe("10:42:32").layers[1].value,
+        probe("10:42:33").layers[1].value
+      );
+    } else A.throws(() => probe("10:42:32"), /调整起始年/);
+  }
+}

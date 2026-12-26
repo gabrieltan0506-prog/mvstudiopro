@@ -7,6 +7,7 @@ import {
   computeFourPillars,
   computeTimeBasis,
 } from "../../shared/bazi/pillars.ts";
+import { getAnnualSpans } from "../../shared/bazi/timing.ts";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
 import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
 import { chart as question, branchPalace } from "./chart.mjs";
@@ -162,18 +163,29 @@ export function reviewCash(b, pan, years, date, time = "") {
     }
     g.labels.push(label + branch);
   }
-  const changes = [prevJie, nextJie]
-    .filter(v => v.beijingTime.startsWith(date))
-    .map(
-      v =>
-        v.name +
-        " " +
-        formatLocal(Math.ceil(v.utcMs / 1000) * 1000, 480).slice(11) +
-        " 起按新月柱"
-    );
-  for (const part of y.segments.slice(1))
-    if (part.from?.startsWith(date))
-      changes.push(part.from.slice(11) + " 起换运段");
+  const terms = [prevJie, nextJie].filter(v => v.beijingTime.startsWith(date));
+  const events = terms.map(v => {
+    const time = formatLocal(Math.ceil(v.utcMs / 1000) * 1000, 480).slice(11);
+    return { time, text: v.name + " " + time + " 起按新月柱" };
+  });
+  // 立春当天跨两个干支年，只补日内交运提示。核对资格与取字仍限上面选定的时段。
+  const cuts = y.segments.slice(1).map(p => p.from);
+  if (terms.some(v => v.name === "立春")) {
+    const adjacent = ganzhiYear === year ? year - 1 : year;
+    if (adjacent >= 1900 && adjacent <= 2099) {
+      const [other] = getAnnualSpans(b, { year: adjacent });
+      for (const part of other.segments.slice(1))
+        cuts.push(part.from?.beijingTime);
+    }
+  }
+  for (const cut of new Set(cuts)) {
+    if (!cut?.startsWith(date)) continue;
+    const time = cut.slice(11);
+    events.push({ time, text: time + " 起换运段" });
+  }
+  const changes = events
+    .sort((a, b) => a.time.localeCompare(b.time))
+    .map(e => e.text);
   return {
     date,
     time,

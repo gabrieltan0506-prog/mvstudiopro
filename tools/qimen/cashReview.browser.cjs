@@ -136,6 +136,22 @@ const A = require("node:assert/strict");
       A.equal(await p.$("#cashReview"), null);
       await p.click("#yinpan");
       A.equal(await text(all), "");
+      await set("#birthday", "2004-11-12T10:17");
+      await set("#since", "2023");
+      await p.click("#cashReview summary");
+      await set(date, "2023-02-04");
+      A.match(
+        await text(result),
+        /00:17:00 起换运段。立春 10:42:33 起按新月柱/
+      );
+      await set(clock, "10:42:32");
+      A.match(await text(result), /调整起始年/);
+      await set(clock, "10:42:33");
+      A.match(
+        await text(result),
+        /00:17:00 起换运段。立春 10:42:33 起按新月柱/
+      );
+      await fit();
       await p.click("#askMode");
       A.equal(await p.$("#cashReview"), null);
       A.deepEqual(errors, []);
