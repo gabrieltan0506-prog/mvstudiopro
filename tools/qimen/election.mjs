@@ -1,6 +1,6 @@
 import { electionDirection } from "./doorDirections.mjs";
 import { doorPhase } from "../../shared/qimenInk.ts";
-import { combinationBlocks } from "./combinations.mjs";
+import { combinationBlocks, electionPatternIssue } from "./combinations.mjs";
 import { marksAt } from "../../shared/bazi/yinMarks.ts";
 import {
   controls,
@@ -62,7 +62,7 @@ function reviewedFor(date, start, end, board) {
     if (
       !cell?.pass ||
       !electionDirection(cell) ||
-      cell.sky.startsWith("庚") ||
+      electionPatternIssue(cell, board.pillars) ||
       !["door", "sky", "ground", "star", "god"].every(k => cell[k] === a[k])
     )
       return [];
@@ -208,13 +208,13 @@ export function electionEvidence(c) {
             "，宫克门不取"
           : target.door + "门不取" + target.direction
         : "";
-    const leadingGeng = target.sky.startsWith("庚");
+    const issue = electionPatternIssue(target, board.pillars);
     const pass =
       !exclusions.length &&
       day.pass &&
       target.pass &&
       inRange &&
-      !leadingGeng &&
+      !issue &&
       fit &&
       !pending;
     const describe = v =>
@@ -240,9 +240,7 @@ export function electionEvidence(c) {
           ? describe(target)
           : !day.pass
             ? "本人宫" + describe(day)
-            : leadingGeng
-              ? "目标宫天盘主干为庚，暂不推荐"
-              : pending || blockedDirection || reason,
+            : blockedDirection || issue || pending || reason,
     });
   }
   const between = other => relation(day.n, other.n);

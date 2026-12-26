@@ -20,3 +20,24 @@ export function combinationBlocks(cell, { pillars, head, chief }) {
   });
   return blocks;
 }
+
+// W22 ¶1130–1147、W15 ¶1962–1979 同列凶格。仅核普通择吉的取用宫主干。
+// 乙辛兼有云遁条件时仍保留两说，待审期间不自动取用。现场布局另按原规则。
+const adverse = {
+  乙辛: "青龙逃走",
+  辛乙: "白虎猖狂",
+  丁癸: "朱雀投江",
+  癸丁: "螣蛇夭矫",
+  丙庚: "荧入太白",
+  戊庚: "飞宫格",
+};
+export function electionPatternIssue(cell, pillars) {
+  const upper = cell?.sky?.[0],
+    lower = cell?.ground?.[0];
+  const day = pillars?.[2]?.[0];
+  if (!upper || !lower || !day) return "主干或日柱缺失";
+  if (upper === "庚") return "目标宫天盘主干为庚，暂不推荐";
+  const name =
+    adverse[upper + lower] || (upper === day && lower === "庚" && "飞干格");
+  return name ? upper + "加" + lower + "，" + name + "不取" : "";
+}

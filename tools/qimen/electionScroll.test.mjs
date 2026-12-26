@@ -1,4 +1,6 @@
 import A from "node:assert/strict";
+import { chosenDirections, activities } from "./electionItems.mjs";
+import { electionPatternIssue } from "./combinations.mjs";
 import { electionCalendar } from "./election.mjs";
 import { electionScroll, scrollTheme } from "./electionScroll.mjs";
 
@@ -96,9 +98,43 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   p.board.exclusions.push("反吟");
   A.throws(() => electionScroll(row, p, v), /重新选择/);
 }
+// 七月旧例地盘辛带刑，乙辛又兼云遁和青龙逃走。九月正例仍检验地盘刑与角纹。
+for (const [time, n, name] of [
+  ["2026-07-09T00:55", 9, "青龙逃走"],
+  ["2026-02-22T10:55", 6, "青龙逃走"],
+  ["2026-03-22T20:55", 6, "白虎猖狂"],
+  ["2026-05-23T00:00", 7, "螣蛇夭矫"],
+  ["2026-09-04T18:55", 1, "飞宫格"],
+]) {
+  const cal = electionCalendar(time, 1);
+  const row = cal.rows[0],
+    period = row.periods[0],
+    board = period.board;
+  const item = board.cases.find(v => v.topic === "work" && v.n === n && v.fit);
+  A.ok(board.cells[n].pass);
+  A.ok(!item.pass && item.reason.includes(name));
+  A.ok(!cal.cycles[0].board.cases.some(v => v.pass && v.n === n));
+  A.ok(!period.check.some(v => v.n === n));
+  A.throws(() => electionScroll(row, period, undefined), /重新选择/);
+  for (const channel of ["reviewed", "check"]) {
+    const old = { ...item, pass: true };
+    period[channel].push(old);
+    A.ok(!chosenDirections(period, item.topic).includes(old));
+    A.equal(activities(period, old), "");
+    A.throws(() => electionScroll(row, period, old), /已入选/);
+    period[channel].pop();
+  }
+}
+const blocked = (sky, ground) =>
+  electionPatternIssue({ sky, ground }, ["丙午", "戊戌", "乙酉", "辛巳"]);
+A.match(blocked("丁", "癸"), /朱雀投江/);
+A.match(blocked("丙", "庚"), /荧入太白/);
+A.match(blocked("乙", "庚"), /飞干格/);
+A.equal(blocked("癸", "庚"), "");
+A.equal(blocked("乙庚", "丙"), "");
+A.equal(blocked("戊", "丙庚"), "");
 // 从实际入选时段复核地盘主干标记、值符禽星及其同宫。
 for (const [start, day, time, n, occupied, mark] of [
-  ["2026-07-01T00:00", 9, "00:55", 9, ["192 192"], "刑"],
   ["2026-05-01T00:00", 4, "10:55", 6, ["192 192"], "墓"],
   ["2026-06-01T00:00", 29, "04:55", 7, ["8 8"], "禽"],
   ["2026-09-01T00:00", 7, "12:55", 9, ["8 8", "192 192"], "刑"],

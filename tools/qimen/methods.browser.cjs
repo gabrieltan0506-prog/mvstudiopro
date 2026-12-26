@@ -102,7 +102,6 @@ const { launch } = require("puppeteer"),
         work: [
           [0, 10, 1, 3, 4, "18:55", "20:55", "正北", "坎一", "开门", "主管"],
           [11, 11, 7, 6, 1, "20:55", "22:55", "正西", "兑七", "开门", "主管"],
-          [16, 6, 6, 7, 8, "10:55", "12:55", "西北", "乾六", "生门", "主管"],
         ],
         launch: [],
         business: [
@@ -140,6 +139,8 @@ const { launch } = require("puppeteer"),
         await run();
         A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
+        // 2月22日巳时乙加辛，虽有生门与云遁之名也不自动取用。
+        A.equal(await p.$(`${buttons}[data-row="16"][data-period="6"]`), null);
         for (const [
           index,
           [
@@ -388,8 +389,10 @@ const { launch } = require("puppeteer"),
         await p.$$eval(
           buttons,
           nodes =>
-            nodes.length > 1 &&
-            nodes.every(n => n.textContent.includes("2026-02-"))
+            nodes.length === 2 &&
+            nodes.every((n, i) =>
+              n.textContent.includes(["2026-02-06", "2026-02-17"][i])
+            )
         )
       );
       await fit();

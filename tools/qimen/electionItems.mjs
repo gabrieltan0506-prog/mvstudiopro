@@ -1,8 +1,19 @@
+import { electionPatternIssue } from "./combinations.mjs";
 import { electionDirection } from "./doorDirections.mjs";
+export function eligibleTarget(board, item) {
+  const cell = board.cells[item.n];
+  return (
+    !board.exclusions.length &&
+    cell?.pass &&
+    electionDirection(cell) &&
+    !electionPatternIssue(cell, board.pillars) &&
+    cell.direction === item.direction
+  );
+}
 // 同题、同时、同方只排一张。保留入选原对象，逐盘核定的格名优先。
 function inTopic(period, topic) {
   return [...period.reviewed, ...period.check].filter(
-    v => v.topic === topic && electionDirection(period.board.cells[v.n])
+    v => v.topic === topic && eligibleTarget(period.board, v)
   );
 }
 export function chosenDirections(period, topic) {
