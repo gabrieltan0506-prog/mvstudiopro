@@ -2,6 +2,7 @@ import A from "node:assert/strict";
 import { test } from "node:test";
 import { consult } from "./read.mjs";
 import { projectTiming } from "./projectTiming.mjs";
+import { shipmentMonths, timingWindows } from "./timing.mjs";
 import { chart, branchPalace, manualChart } from "./chart.mjs";
 
 const sample = "2006-03-17T22:00";
@@ -109,4 +110,57 @@ test("开门与戊同宫，仅给开工标出门象参照，保留原宫取期",
     }
   A.equal(get().opening.reference, null);
   A.equal(get("2027-01-02T18:00").opening.reference, null);
+});
+
+test("历法首月不完整仍占一段，项目与分批货物只取余下十一月", () => {
+  const before = "1901-01-06T07:53:28";
+  const after = "1901-01-06T07:53:29";
+  const { opening, funds } = get(before);
+  const pillars = rows => rows.map(row => row.pillar);
+  A.deepEqual(pillars(opening.origin), ["甲午"]);
+  A.deepEqual(pillars(funds.origin), ["壬辰", "癸巳", "戊戌", "己亥"]);
+  A.deepEqual(pillars(funds.moved), ["己丑", "庚寅", "乙未", "丙申"]);
+  A.deepEqual(pillars(get(after).opening.origin), ["甲午", "庚子"]);
+
+  const goods = time =>
+    consult(time, "goods", { present: true, trade: "single" }).data.timing[0];
+  const point = goods(before);
+  const { cycles } = shipmentMonths(before, point);
+  const next = shipmentMonths(after, goods(after)).cycles;
+  A.equal(cycles.length, 11);
+  A.ok(cycles.every(row => !row.current));
+  A.deepEqual(pillars(cycles), pillars(next.slice(0, 11)));
+  A.equal(cycles[0].start, next[0].start);
+  A.equal(cycles.at(-1).endExclusive, next[11].start);
+  A.throws(
+    () =>
+      timingWindows(before, point, {
+        unit: "month",
+        direction: "future",
+        count: 1,
+      }),
+    /跨出/
+  );
+});
+
+test("W06 ¶140 开门近空与资金远空分别转入另一空宫，原宫冲实不重复套用", () => {
+  const time = "2028-10-09T22:13:54";
+  for (const present of [true, false]) {
+    const { c, opening, funds } = get(time, { present });
+    A.deepEqual(
+      [opening.n, funds.n, c.cells[8].void, c.cells[3].void],
+      [8, 3, true, true]
+    );
+    const [twice, once] = present ? [opening, funds] : [funds, opening];
+    A.equal(twice.dest, once.n);
+    A.ok(twice.origin.some(m => m.action === "冲实"));
+    A.ok(once.moved.some(m => m.action === "冲动"));
+    A.deepEqual(
+      twice.moved.map(m => m.pillar),
+      once.origin.map(m => m.pillar)
+    );
+    A.ok(once.origin.some(m => m.action === "冲实"));
+    for (const m of twice.moved)
+      A.equal(m.action, m.n === once.n ? "填实" : "对宫相冲");
+  }
 });

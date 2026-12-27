@@ -42,21 +42,31 @@ export function projectTiming(r) {
         },
   };
   const cycles = forwardMonths(c);
-  const windows = n =>
+  const windows = (n, ignoreVoid = false) =>
     cycles
       .filter(m => m.n === n || m.n + n === 10)
       .map(m => ({
         ...m,
         start: m.current ? stamp(at) : m.start,
-        action: m.n === n ? "填实" : c.cells[n].void ? "冲实" : "冲动",
+        action:
+          m.n === n
+            ? "填实"
+            : ignoreVoid
+              ? "对宫相冲"
+              : c.cells[n].void
+                ? "冲实"
+                : "冲动",
       }));
   function track(n) {
     const move = route(c, n, present);
+    // W06 ¶140 转入又空，不再以空亡论这一次转入。原图、原位与冲填月份保留。
+    const ignoreVoid = move.reason === "空亡" && c.cells[move.dest].void;
     return {
       n,
       ...move,
+      ignoreVoid,
       origin: windows(n),
-      moved: move.dest === n ? [] : windows(move.dest),
+      moved: move.dest === n ? [] : windows(move.dest, ignoreVoid),
     };
   }
   const gate = ring.find(n => c.cells[n].door === "开");
@@ -186,6 +196,13 @@ export function projectPanel(r, focus) {
           ? "开工看开门。原例开门落空，转宫定时。开工与投产分开核实。"
           : "资金看天盘戊，先查原宫。转宫只作参照，不照搬原例的批数，也不据此认定实际到账。"
       );
+      if (t.ignoreVoid)
+        add(
+          content,
+          "p",
+          dest +
+            "在原图也标空。依王氏 W06 第140段，转入后不再论空，此处只标对宫相冲。"
+        );
       if (ref)
         add(
           content,

@@ -56,7 +56,7 @@ function* intervals(at, pillars, unit, step, forOverlap = false) {
   const origin = ganzhiIndex(pillar[0], pillar[1]);
   for (let i = 0; at >= first && at < limit; i++) {
     const [start, end] = bounds(at, unit);
-    // 只有辅助交集可遍历跨界段，最终范围由界内完整的主区间裁定。
+    // 查交集或按固定周期逐段筛选时，调用方另核边界。直接查询仍要求完整区间。
     if (!forOverlap && (start < first || end > limit)) return;
     const { stem, branch } = ganzhiFromIndex(origin + step * i);
     yield { pillar: stem + branch, branch, start, end, current: i === 0 };
@@ -406,15 +406,18 @@ export function forwardMonths(c) {
   // 原盘已校验北京时间，既可到分钟，也可到秒。交节当分钟不截秒。
   const at = Date.parse(time + "+08:00");
   const cycles = [];
-  for (const p of intervals(at, c.pillars, "month", 1)) {
-    cycles.push({
-      n: branchPalace(p.branch),
-      pillar: p.pillar,
-      current: p.current,
-      start: beijing(p.start),
-      endExclusive: beijing(p.end),
-    });
-    if (cycles.length === 12) break;
+  // 小寒前的首段可能从上年开始。略过残段，但仍占用十二个月中的一段。
+  let remaining = 12;
+  for (const p of intervals(at, c.pillars, "month", 1, true)) {
+    if (p.start >= first && p.end <= limit)
+      cycles.push({
+        n: branchPalace(p.branch),
+        pillar: p.pillar,
+        current: p.current,
+        start: beijing(p.start),
+        endExclusive: beijing(p.end),
+      });
+    if (--remaining === 0) break;
   }
   return cycles;
 }

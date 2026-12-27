@@ -145,6 +145,32 @@ const A = require("node:assert/strict");
         await p.$eval(panel, n => n.scrollWidth <= n.clientWidth + 1),
         true
       );
+      await set("2028-10-09T22:13:54");
+      for (const [presence, tab, entry] of [
+        ["away", 3, "艮八"],
+        ["here", 2, "震三"],
+      ]) {
+        await p.click("input[name=presence][value=" + presence + "] + span");
+        await open();
+        await select(tab);
+        A.ok((await text(panel)).includes(entry + "宫在原图也标空"));
+        const parts = await p.$$eval(panel + " details", nodes =>
+          nodes.map(n => n.textContent)
+        );
+        const moved = parts.find(s => s.includes("参看") || s.includes("参照"));
+        A.match(moved, /对宫相冲/);
+        A.doesNotMatch(moved, /冲实/);
+        A.match(
+          parts.find(s => s.includes("原位")),
+          /冲实/
+        );
+        await p.click(panel + ' [data-return="' + (tab === 2 ? 3 : 8) + '"]');
+        A.equal(
+          await p.$eval(".grid .current", el => el.dataset.palace),
+          tab === 2 ? "3" : "8"
+        );
+      }
+      await p.click("input[name=presence][value=away] + span");
       await set("2033-03-27T06:19");
       await open();
       await select(2);
