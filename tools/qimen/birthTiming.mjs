@@ -1,3 +1,4 @@
+import { matchesBirthPeriods } from "./birthPeriods.mjs";
 import { youXuTerms } from "../../shared/bazi/youXuTerms.ts";
 import { foodWealthArrivals } from "../../shared/bazi/foodWealth.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
@@ -260,6 +261,8 @@ function childAnnual(chart, segment, natal, yearData) {
 // 本工具的收窄条件：命局同一位置、同一字、同一关系才细看节月。
 // 两层分别计算，禁止运年互冲成事。节月只复核原局，不能反推事件。
 export function birthTiming(chart, year, segment, pan) {
+  if (!segment || !matchesBirthPeriods(chart, pan, year, segment))
+    throw Error("所选运段与当前出生资料不符，请重新排盘。");
   const natal = chart.pillarNames.map(position => ({
     position,
     stem: chart.pillars[position].stem,

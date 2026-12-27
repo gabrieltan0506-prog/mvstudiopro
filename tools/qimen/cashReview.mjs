@@ -1,3 +1,4 @@
+import { matchesBirthPeriods } from "./birthPeriods.mjs";
 import { tombBranch } from "./tombReview.mjs";
 import { matchesCashBirth, firstEntryTrial } from "./sameBirthPillars.mjs";
 import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
@@ -25,7 +26,9 @@ export function canReview(pan, years, b) {
     pan.method === "yinpan" &&
     !pan.manual &&
     years.some(y => y.segments.some(supported)) &&
-    (b === undefined || matchesCashBirth(b, pan))
+    (b === undefined ||
+      (matchesCashBirth(b, pan) &&
+        years.every(y => matchesBirthPeriods(b, pan, y))))
   );
 }
 function moneyLayer(label, value, o) {
