@@ -10,6 +10,20 @@ export function appendLayoutRemedy(root, board, positions, label = "日时") {
   title.textContent = label + " · 四害逐宫复核（" + rows.length + "宫）";
   panel.append(title);
   for (const row of rows) {
+    // 现场实务只针对取用方。普通对宫的空亡仍只标记。
+    const cell = board.cells[row.n];
+    if (!row.opposite && cell.labels.includes("空亡")) {
+      const marks = cell.labels.filter(x => x.endsWith("击刑"));
+      if (marks.length) {
+        const warning = document.createElement("strong");
+        warning.textContent =
+          cell.direction +
+          "若要冲空亡，先化解" +
+          marks.join("、") +
+          "，再复核本方和对宫。核清前不摆放。";
+        title.append(document.createElement("br"), warning);
+      }
+    }
     const group = document.createElement("section");
     group.dataset.position = String(row.n);
     const heading = document.createElement("b");
