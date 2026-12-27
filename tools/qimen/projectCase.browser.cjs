@@ -154,7 +154,9 @@ const A = require("node:assert/strict");
       );
       A.match(await text(panel + " details"), /庚午月 · 冲动/);
       const extra = await text(panel + " details:last-child");
+      A.match(await text(panel), /同宫支到仍列填实，对宫只列相冲/);
       A.match(extra, /丁卯月 · 对宫相冲/);
+      A.match(extra, /酉月 · 填实/);
       A.doesNotMatch(extra, /冲实/);
       await set("2028-10-09T22:13:54");
       for (const [presence, tab, entry] of [
@@ -169,7 +171,12 @@ const A = require("node:assert/strict");
           nodes.map(n => n.textContent)
         );
         const moved = parts.find(s => s.includes("参看") || s.includes("参照"));
+        A.match(
+          await text(panel),
+          /转入后不再论空.*同宫支到仍列填实，对宫只列相冲/s
+        );
         A.match(moved, /对宫相冲/);
+        A.match(moved, /填实/);
         A.doesNotMatch(moved, /冲实/);
         A.match(
           parts.find(s => s.includes("原位")),
