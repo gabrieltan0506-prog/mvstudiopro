@@ -6,6 +6,16 @@ import { marker } from "../../server/services/fullReport/engine/markers.ts";
 import { branchPalace } from "./chart.mjs";
 import { cashLayers, supported, canReview } from "./cashReview.mjs";
 
+function workHits(...layers) {
+  return [
+    ...new Set(
+      layers.flatMap(x =>
+        x.hits.filter(h => h.area === "work").map(h => h.text)
+      )
+    ),
+  ];
+}
+
 // 起点取交节后首个整秒。运段由原引擎按实际区间标出覆盖月份，不能按公历月归组。
 const instant = ms => formatLocal(Math.ceil(ms / 1000) * 1000, 480);
 export function reviewMonths(b, pan, years, now = Date.now()) {
@@ -98,13 +108,8 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
             background: marker("work", [p.luck, p.annual]).level,
             month: p.monthly.vector.work,
             level: marker("work", [p.luck, p.annual], p.monthly).level,
-            hits: [
-              ...new Set(
-                [p.luck, p.annual, p.monthly].flatMap(x =>
-                  x.hits.filter(h => h.area === "work").map(h => h.text)
-                )
-              ),
-            ],
+            backgroundHits: workHits(p.luck, p.annual),
+            monthHits: workHits(p.monthly),
           },
         };
       });

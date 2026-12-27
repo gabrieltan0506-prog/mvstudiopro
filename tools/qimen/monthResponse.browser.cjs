@@ -236,6 +236,10 @@ const { pathToFileURL } = require("node:url");
           ),
           sites
         );
+        A.equal(
+          await part.$eval(".month-response>b", n => n.textContent),
+          "八字应期 · 本段核对"
+        );
         A.equal(await part.$('[data-care="' + topic + '"]'), null);
         if (birth === "1976-02-11") {
           A.match(

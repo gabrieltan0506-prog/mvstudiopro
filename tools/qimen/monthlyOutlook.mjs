@@ -102,7 +102,7 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
       return;
     const box = put(section, "details");
     box.className = "monthly-outlook";
-    put(box, "summary", "逐月合参 · 事业与收支");
+    put(box, "summary", "逐月核对 · 事业与收支");
     let rows;
     function prepare() {
       if (!box.open || box.querySelector("select")) return;
@@ -122,7 +122,7 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
         body.replaceChildren();
         const r = rows[select.selectedIndex];
         if (!r?.parts.length) {
-          put(body, "p", "本月没有可合参的正式运段。首运前试算与代运分开看。");
+          put(body, "p", "本月没有可核对的正式运段。首运前试算与代运分开看。");
           return;
         }
         put(body, "small", r.start + " 至 " + r.end + "（北京时间，不含终点）");
@@ -216,7 +216,8 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
               put(line, "small", t.start + " 至 " + t.end);
             }
           }
-          const { background, month, source, hits } = part.work;
+          const { background, month, source, backgroundHits, monthHits } =
+            part.work;
           const statement =
             source === "分歧"
               ? "当月工作线索相反，暂不合断。"
@@ -226,18 +227,29 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
                   ((month || r.platform.direction) < 0
                     ? "，先核对交付阻力。"
                     : "，核对能否取得实际支持。");
-          const line = put(group, "p", "事业 · " + statement);
-          line.dataset.workSource = source || "未定";
-          put(
+          const line = put(
             group,
-            "small",
-            "八字运年背景 · " +
-              ["偏负", "中性", "偏正"][background + 1] +
-              "。" +
-              (hits.length
-                ? hits.map(simplify).join("、") + "。"
-                : "本段未见直接的工作关系。")
+            "p",
+            (source === "同向" ? "本月事业合参 · " : "本月事业 · ") + statement
           );
+          line.dataset.workSource = source || "未定";
+          for (const [label, direction, hits] of [
+            ["八字流月", month, monthHits],
+            ["八字运年背景", background, backgroundHits],
+          ]) {
+            put(
+              group,
+              "small",
+              label +
+                " · " +
+                (hits.length
+                  ? ["偏负", "中性", "偏正"][direction + 1] +
+                    "。" +
+                    hits.map(simplify).join("、") +
+                    "。"
+                  : "未见直接的工作关系。")
+            );
+          }
           const cash = monthComparison({ phases: [part] }).monthly;
           const money = [
             ...new Set(
@@ -247,7 +259,7 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
           put(
             group,
             "p",
-            "收支 · 月层" +
+            "八字收支 · 月层" +
               cash +
               "；" +
               phaseReading(part, "运年与流月综合") +
@@ -284,7 +296,7 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
             put(
               card,
               "b",
-              timed ? "应期合参 · 本段应对" : "本月应对 · 不另定应期"
+              timed ? "八字应期 · 本段核对" : "本月应对 · 不另定应期"
             );
             for (const item of plan.topics) {
               const line = put(

@@ -22,8 +22,15 @@ for (const r of rows)
   for (const p of r.parts) {
     A.ok([-1, 0, 1].includes(p.work.level));
     A.ok(p.active);
-    A.equal(new Set(p.work.hits).size, p.work.hits.length);
+    for (const hits of [p.work.monthHits, p.work.backgroundHits])
+      A.equal(new Set(hits).size, hits.length);
+    A.ok(p.work.backgroundHits.every(h => !h.includes("流月")));
   }
+const opposite = rows[25].parts[0].work;
+A.equal(opposite.month, -1);
+A.equal(opposite.background, 1);
+A.ok(opposite.monthHits.some(h => h.includes("流月卯")));
+A.ok(opposite.backgroundHits.some(h => h.includes("流年壬")));
 A.equal(rows[3].parts[1].from, "2050-05-15 12:00:00");
 for (const change of [
   { method: "chaibu" },

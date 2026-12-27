@@ -72,6 +72,19 @@ const A = require("node:assert/strict");
           els.map(e => e.dataset.workSource)
         );
       };
+      A.deepEqual(await selectMonth(2, 1), ["同向"]);
+      const check = (await p.$$(outlook))[2];
+      const lines = await check.$$eval(".monthly-part>small", nodes =>
+        nodes.map(n => n.textContent)
+      );
+      A.equal(lines.length, 2);
+      A.match(lines[0], /八字流月 · 偏负.*流月卯/);
+      A.match(lines[1], /八字运年背景 · 偏正.*流年壬/);
+      A.doesNotMatch(lines[1], /流月/);
+      A.match(
+        await check.$eval("[data-work-source]", n => n.textContent),
+        /本月事业合参/
+      );
       A.deepEqual(await selectMonth(0, 1), ["同向"]);
       A.deepEqual(await selectMonth(0, 3), ["奇门", "奇门"]);
       const readings = () =>
@@ -92,6 +105,7 @@ const A = require("node:assert/strict");
       A.doesNotMatch((await readings())[0], /财路受牵制/);
       A.deepEqual(await selectMonth(1, 2), ["分歧"]);
       A.match(await text('[data-work-source="分歧"]'), /暂不合断/);
+      A.doesNotMatch(await text('[data-work-source="分歧"]'), /合参/);
       await selectMonth(1, 0);
       A.equal(await p.$('[data-work-source="分歧"]'), null);
       // 岁运中的财星与受制的乙印，均只回看同年、同月、同一正式运段。
