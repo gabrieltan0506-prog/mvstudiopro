@@ -1,0 +1,126 @@
+const { launch } = require("puppeteer"),
+  A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url());
+    });
+    await p.setOfflineMode(true);
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const text = s => p.$eval(s, e => e.innerText);
+    const value = s => p.$eval(s, e => e.value);
+    const year = "#openingCase select",
+      run = "#openingBatch button",
+      list = "#openingRows",
+      row = list + " button",
+      time = "#openingTime",
+      month = "#openingMonth";
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 940 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#money");
+      await p.select("#moneyMode", "business");
+      await set("#time", "2027-01-01T00:00");
+      await p.click("#openingCase summary");
+      A.equal(await p.$eval(run, e => e.disabled), true);
+      await p.select(year, "戊午");
+      await set(month, "2027-02");
+      await p.click(run);
+      A.equal((await p.$$(row)).length, 3);
+      A.match(await text(list), /拟日对年命 干克.*拟时对年命 干克/s);
+      await p.click(row);
+      A.equal(await value(time), "2027-02-04T00:55");
+      A.match(await text("#openingResult figcaption"), /2027-01-01 00:00/);
+      A.match(await text("#openingResult .review-key"), /年命戊午/);
+      A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
+      A.deepEqual(
+        await p.$$eval(
+          "body,#openingCase,#openingBatch,#openingRows,#openingCase button,#openingCase input,.schedule-pair",
+          nodes =>
+            nodes
+              .filter(e => e.clientWidth && e.scrollWidth > e.clientWidth + 1)
+              .map(e => e.id || e.className)
+        ),
+        []
+      );
+      if (process.argv[3])
+        await (
+          await p.$("#openingCase")
+        ).screenshot({ path: process.argv[3] + "/month" + width + ".png" });
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#openingCase", e => getComputedStyle(e).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      const previous = await p.$(row);
+      await p.select(year, "甲子");
+      A.equal(await text(list), "");
+      A.equal(await value(time), "");
+      await previous.evaluate(e => e.click());
+      A.equal(await value(time), "");
+      await p.click(run);
+      A.doesNotMatch(await text(list), /对年命/);
+      await p.click(row);
+      await set(time, "2027-02-15T09:15");
+      A.equal(await p.$(row + '[aria-pressed="true"]'), null);
+      await set(month, "2027-06");
+      A.equal(await value(time), "2027-02-15T09:15");
+      await p.click(run);
+      A.match(await text(list), /没有普通开店候选/);
+      await set(month, "2026-12");
+      await p.click(run);
+      A.match(await text(list), /早于问事/);
+      await set("#time", "2027-02-24T02:54");
+      await p.click("#openingCase summary");
+      await p.select(year, "甲子");
+      await p.click(run);
+      A.match(await text(list), /02:54–02:55/);
+      A.equal((await p.$$(row)).length, 1);
+      await p.select("#target", "mother");
+      A.equal(await p.$("#openingCase"), null);
+      await p.select("#target", "self");
+      await p.click("input[name=presence][value=away]");
+      A.equal(await p.$("#openingCase"), null);
+      await p.click("input[name=presence][value=here]");
+      await p.click("#chaibu");
+      A.equal(await p.$("#openingCase"), null);
+      await p.click("#yinpan");
+      A.equal(await value(year), "");
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "整月开店、回看原盘、干支冲克、截段、换人、手填和打印隔离通过"
+      );
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

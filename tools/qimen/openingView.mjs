@@ -1,5 +1,5 @@
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
-import { openingReview } from "./openingReview.mjs";
+import { openingMonth, openingReview } from "./openingReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
 function timeFacts(result, schedule) {
@@ -50,7 +50,22 @@ export function bindOpeningReview(root, c) {
     const { stem, branch } = ganzhiFromIndex(i);
     picker.add(new Option(stem + branch, stem + branch));
   }
-  picker.oninput = planned.oninput = () => {
+  const batch = document.createElement("div");
+  batch.id = "openingBatch";
+  batch.innerHTML =
+    '<div class="when-pick"><label>开店候选月份<input id="openingMonth" type="month" max="2099-12" disabled></label><button type="button" disabled>核对本月开店时段</button></div><div aria-live="polite" id="openingRows"></div>';
+  result.before(batch);
+  const month = batch.querySelector("input"),
+    run = batch.querySelector("button"),
+    rows = batch.querySelector("#openingRows");
+  month.min = month.value = c.time.slice(0, 7);
+  let active;
+  const clearRows = () => {
+    rows.replaceChildren();
+    if (active) planned.value = "";
+    active = null;
+  };
+  const draw = () => {
     planned.disabled = !picker.value;
     if (!picker.value) planned.value = "";
     result.replaceChildren();
@@ -70,6 +85,74 @@ export function bindOpeningReview(root, c) {
       result.append(notes);
     } catch (e) {
       result.textContent = e.message;
+    }
+  };
+  picker.oninput = () => {
+    clearRows();
+    month.disabled = run.disabled = !picker.value;
+    draw();
+  };
+  planned.oninput = () => {
+    active?.setAttribute("aria-pressed", "false");
+    active = null;
+    draw();
+  };
+  month.oninput = () => {
+    clearRows();
+    draw();
+  };
+  run.onclick = () => {
+    if (!box.isConnected || !picker.value) return;
+    clearRows();
+    draw();
+    try {
+      const source = month.value,
+        year = picker.value;
+      const data = openingMonth(c, year, source);
+      if (!data.length) {
+        rows.textContent = "该月问时之后没有普通开店候选。";
+        return;
+      }
+      const hint = document.createElement("p");
+      hint.textContent =
+        "共 " +
+        data.length +
+        " 段。下列时方来自普通开店筛选，冲克另查原问日与年命。点时段对照原盘，未见冲克也不直接定吉。";
+      rows.append(hint);
+      for (const v of data) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-controls", "openingResult");
+        button.setAttribute("aria-pressed", "false");
+        const label = document.createElement("b");
+        label.textContent =
+          v.time.replace("T", " ") +
+          "–" +
+          v.endExclusive +
+          " · " +
+          v.direction +
+          "开门 · " +
+          v.pattern;
+        const sub = document.createElement("span");
+        sub.textContent = v.flags.join("，") || "未见所查冲克";
+        button.append(label, sub);
+        button.onclick = () => {
+          if (
+            !button.isConnected ||
+            source !== month.value ||
+            year !== picker.value
+          )
+            return;
+          active?.setAttribute("aria-pressed", "false");
+          active = button;
+          button.setAttribute("aria-pressed", "true");
+          planned.value = v.time;
+          draw();
+        };
+        rows.append(button);
+      }
+    } catch (e) {
+      rows.textContent = e.message;
     }
   };
   root.querySelector("article .lead").after(box);

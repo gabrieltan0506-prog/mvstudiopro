@@ -5,12 +5,19 @@ import {
 } from "../../shared/bazi/constants.ts";
 import { BRANCH_CLASHES, STEM_CLASHES } from "../../shared/bazi/relations.ts";
 import { branchPalace, chart, relation, ring } from "./chart.mjs";
-import { boardEvidence, boardExclusions } from "./election.mjs";
+import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
+import { boardEvidence, boardExclusions, electionMonth } from "./election.mjs";
 import { locateAux } from "./relatives.mjs";
 
 function question(c) {
   if (c?.manual) throw Error("开业年命复核不能使用自选局");
-  if (c?.method !== "yinpan" || !c.time || typeof c.locate !== "function")
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.cells?.[1]?.shiftedOuter !== undefined ||
+    !c.time ||
+    typeof c.locate !== "function"
+  )
     throw Error("请使用问事时间起出的道家阴盘");
   // 只核原问盘。挡住去掉自选标记的复盘和改过宫位的试转盘。
   const original = chart(c.time);
@@ -82,12 +89,16 @@ function checkTime(original, year, time) {
   };
 }
 
+function birthPalace(original, year) {
+  if (typeof year !== "string" || year.length !== 2 || year.trim() !== year)
+    throw Error("请填本人出生年完整干支，如戊午");
+  return locateAux(original, { kind: "year", value: year }).n;
+}
+
 // W27 ¶1855、1857–1860。只读本人问开业的原盘，婚例的取人顺序不套到合伙开业。
 export function openingReview(c, year, time) {
   const original = question(c);
-  if (typeof year !== "string" || year.length !== 2 || year.trim() !== year)
-    throw Error("请填本人出生年完整干支，如戊午");
-  const birth = locateAux(original, { kind: "year", value: year }).n;
+  const birth = birthPalace(original, year);
   const { day, cells, doors, exclusions } = boardEvidence(original);
   const [rest, life, open] = doors.map(d => d.n);
   const links = {
@@ -168,4 +179,52 @@ export function openingReview(c, year, time) {
     guidance,
     notes,
   };
+}
+
+// W27 ¶1855、1857–1860。普通开店时段只提供待核日时，年命与日干始终取最初问事盘。
+// 返回所有待核项，不把“未见冲克”当作通过，也不往普通择吉表回写。
+export function openingMonth(c, year, month) {
+  const origin = question(c);
+  birthPalace(origin, year);
+  const calendar = electionMonth(month);
+  if (month < origin.time.slice(0, 7)) throw Error("所选月份早于问事时间");
+  // 逐时表只列整分钟。带秒的问时向上取整，不补已过时间。
+  const first = new Date(
+    Math.ceil(Date.parse(origin.time + "Z") / 60000) * 60000
+  )
+    .toISOString()
+    .slice(0, 16);
+  const results = [];
+  for (const row of calendar.rows) {
+    for (const period of row.periods) {
+      const end = row.date + "T" + period.endExclusive;
+      if (end <= first) continue;
+      const items = chosenDirections(period, "launch");
+      if (!items.length) continue;
+      verifyPeriod(row, period);
+      const start = row.date + "T" + period.start;
+      const schedule = checkTime(origin, year, first > start ? first : start);
+      if (schedule.day !== row.pillar || schedule.hour !== period.hour)
+        throw Error("拟办日时与开店时段不一致，请重新查询。");
+      const flags = new Set();
+      if (schedule.five) flags.add("五不遇时");
+      for (const pair of schedule.rows) {
+        const kinds = [];
+        if (pair.stemClash) kinds.push("干冲");
+        if (pair.controlsTarget) kinds.push("干克");
+        if (pair.branchClash) kinds.push("支冲");
+        if (kinds.length)
+          flags.add(pair.from + "对" + pair.to + " " + kinds.join("、"));
+      }
+      for (const { direction, pattern } of items)
+        results.push({
+          time: schedule.time,
+          endExclusive: period.endExclusive,
+          direction,
+          pattern,
+          flags: [...flags],
+        });
+    }
+  }
+  return results;
 }
