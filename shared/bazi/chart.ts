@@ -3,7 +3,7 @@
  */
 import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { STEM_ELEMENT, stemYinYang, type Branch, type Element, type Stem, type YinYang } from "./constants";
-import { annualPillar, computeLuck, makePillarDetail, monthAsLuckPillar, type Gender, type LuckInfo, type LuckPillar } from "./luck";
+import { annualPillar, checkLuckOrder, hasFirstLuck, computeLuck, makePillarDetail, monthAsLuckPillar, type Gender, type LuckInfo, type LuckPillar } from "./luck";
 import { resolveChinaDst, type ChinaDstPeriod } from "./chinaDst";
 import { gregorianToLunar, lunarToGregorian, type LunarDateInfo } from "./lunar";
 import {
@@ -340,7 +340,7 @@ export interface YearContext {
   luck: LuckPillar | null;
   /** 若该年为交运年：交运后的新大运（luck 为交运前的大运或 null） */
   luckAfterTransition: LuckPillar | null;
-  /** 是否尚未起运（童限） */
+  /** 能否确认尚未起运（童限）。缺首步时不据此推定已交运 */
   beforeFirstLuck: boolean;
   /**
    * 起运之前以月柱当大运（1.9.0 起，站长 2026-12-04 定案）：未起运且有大运表的年份为原局月柱（step = 0），否则 null。
@@ -417,6 +417,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
     to = query.toYear;
   }
   if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) throw new Error(`年份范围无效：${from}–${to}`);
+  checkLuckOrder(chart.luck);
   if (to - from > 200) throw new Error("年份范围过大（最多 200 年）");
 
   const dm = chart.dayMaster.stem;
@@ -472,7 +473,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       annual,
       luck: strip(luck),
       luckAfterTransition: strip(transition),
-      beforeFirstLuck: !luck && !transition,
+      beforeFirstLuck: !luck && !transition && hasFirstLuck(chart),
       monthAsLuck,
       luckEarlyEntry: strip(early),
       relations: detectRelationsWithExternal(natal, external, relOpts),

@@ -12,7 +12,7 @@ import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { BRANCHES, STEMS, type Stem } from "./constants";
 import type { BaziChart } from "./chart";
 import { detectExtrasWithExternal, normalizeExtrasOptions, type FuyinFanyin, type HiddenCombine, type Revealed, type SelfCombine, type StemRoots } from "./extras";
-import { annualPillar, makePillarDetail, monthAsLuckPillar, type LuckPillar } from "./luck";
+import { annualPillar, checkLuckOrder, hasFirstLuck, makePillarDetail, monthAsLuckPillar, type LuckPillar } from "./luck";
 import { fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex } from "./pillars";
 import {
   DEFAULT_YIN_REN_MODE,
@@ -77,7 +77,7 @@ export interface MonthContext {
    * - gregorianYear：无交运时刻（如四柱盘），与 getYearsContext 相同，按本月所属公历年（gregorianYear）归属。
    */
   luckBasis: "transitionTime" | "gregorianYear";
-  /** 是否尚未起运（童限） */
+  /** 能否确认尚未起运（童限）。缺首步时不据此推定已交运 */
   beforeFirstLuck: boolean;
   /** 起运之前以月柱当大运（1.9.0 起，同 YearContext.monthAsLuck） */
   monthAsLuck: LuckPillar | null;
@@ -186,6 +186,7 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
   const natal: PositionedPillar[] = chart.pillarNames.map((n) => ({ position: n, stem: chart.pillars[n].stem, branch: chart.pillars[n].branch }));
   const relOpts = relationOptionsOf(structureOptionsOf(chart));
   const steps = (chart.luck?.steps ?? []) as StepLike[];
+  checkLuckOrder(chart.luck);
   const starts = steps.map((s) => stepStartUtcMs(chart, s));
   const precise = steps.length > 0 && starts.every((x) => x !== null);
 
@@ -269,7 +270,7 @@ export function getMonthsContext(chart: BaziChart, year: number, timingOptions: 
       luckAfterTransition: strip(after),
       isTransitionMonth,
       luckBasis: precise ? "transitionTime" : "gregorianYear",
-      beforeFirstLuck: !luck && !after,
+      beforeFirstLuck: !luck && !after && hasFirstLuck(chart),
       monthAsLuck,
       luckEarlyEntry: strip(earlyHere),
       luckSegments: lk ? luckSegmentInfos(lk.segments, null).map((x) => ({ ...x, monthNos: [k + 1] })) : [],

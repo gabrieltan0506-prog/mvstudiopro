@@ -298,6 +298,9 @@ describe("根基 / 透干 / 大运阶段", () => {
     expect(ok("luckPhase", ctxAY, { transitionYear: true })).toBe(false);
     expect(ok("luckPhase", { chart: A, year: yearOf(A, 2001, null, "辛巳") }, { started: false })).toBe(true);
     expect(() => run("luckPhase", ctxA, { started: true })).toThrow(BaziUndeterminedError);
+    const gap = { ...yearOf(A, 2001, null, "辛巳"), beforeFirstLuck: false };
+    for (const started of [true, false])
+      expect(() => run("luckPhase", { chart: A, year: gap }, { started })).toThrow(BaziUndeterminedError);
   });
 });
 

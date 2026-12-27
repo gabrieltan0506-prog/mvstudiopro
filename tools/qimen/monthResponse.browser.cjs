@@ -30,6 +30,26 @@ const { pathToFileURL } = require("node:url");
       await p.setViewport({ width, height: 950 });
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#lifeMode");
+      await p.select("#gender", "female");
+      await set("#birthday", "2018-09-12T10:00");
+      await set("#since", "2020");
+      const first = await p.$eval(".period", year =>
+        Array.from(year.querySelectorAll(":scope > .segment"), el => [
+          el.querySelector(":scope > b").textContent,
+          el.querySelector(":scope > small").textContent,
+        ])
+      );
+      A.deepEqual(
+        first.map(v => v[0]),
+        ["未交运 · 月柱辛酉代运", "庚申大运 · 正式交运"]
+      );
+      A.match(first[0][1], /至 2020-02-29 22:00:00$/);
+      A.match(first[1][1], /^2020-02-29 22:00:00 至/);
+      await set("#since", "2021");
+      A.doesNotMatch(
+        await p.$eval(".period", el => el.textContent),
+        /辛酉代运|正式交运/
+      );
       for (const [gender, birthday, since, expected] of [
         ["male", "1960-01-01T00:17", "1960", "首运前 · 月柱代运"],
         ["female", "1961-02-02T01:17", "1979", "岁运分看 · 各项依据不同"],

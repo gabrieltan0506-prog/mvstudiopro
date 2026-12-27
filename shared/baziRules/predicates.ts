@@ -1108,7 +1108,10 @@ const luckPhase = def({
     const y = ctx.year;
     if (!y) throw new BaziUndeterminedError("luckPhase 需要流年上下文");
     const isT = y.luckAfterTransition !== null;
-    const started = ctx.month ? !ctx.month.beforeFirstLuck : !y.beforeFirstLuck;
+    const period = ctx.month ?? y;
+    if (!period.beforeFirstLuck && !period.luck && !period.luckAfterTransition)
+      throw new BaziUndeterminedError("大运表未覆盖本段，不能确定是否已起运");
+    const started = !period.beforeFirstLuck;
     const ok = (a.transitionYear === undefined || a.transitionYear === isT) && (a.started === undefined || a.started === started);
     return { ok, evidenceZh: [`${y.year} 年${isT ? "为交运年" : "非交运年"}，${started ? "已起运" : "未起运"}`] };
   },

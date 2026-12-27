@@ -387,16 +387,21 @@ export function periodHeading(year, z, escape) {
   const index = year.segments.indexOf(z);
   const prev = year.segments[index - 1];
   const formal =
-    prev?.earlyEntry &&
+    prev &&
     !prev.approximate &&
     z.from &&
     z.luck &&
     prev.to === z.from &&
-    prev.luck?.step === z.luck.step &&
-    prev.luck?.ganzhi === z.luck.ganzhi &&
-    !z.approximate;
+    !z.approximate &&
+    ((prev.monthAsLuck && z.luck.step === 1) ||
+      (prev.earlyEntry &&
+        prev.luck?.step === z.luck.step &&
+        prev.luck.ganzhi === z.luck.ganzhi));
+  const month = z.monthAsLuck
+    ? z.readings?.map(r => r.luck?.symbol).join("")
+    : "";
   const name = z.monthAsLuck
-    ? "未交运 · 月柱代运"
+    ? "未交运 · 月柱" + (month?.length === 2 ? month : "") + "代运"
     : z.luck
       ? z.luck.ganzhi + "大运"
       : "未到大运";

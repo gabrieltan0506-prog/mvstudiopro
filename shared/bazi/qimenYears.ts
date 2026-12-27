@@ -65,6 +65,8 @@ export function getBirthQimenYears(
       };
     }),
   }));
+  if (years.some(y => y.segments.some(s => !s.luck && !s.monthAsLuck)))
+    throw Error("生时盘缺少首步大运依据，不能以月柱补足");
   if (years.some(y => !coversLuckThrough(chart, y.year)))
     throw Error("流年超出已排大运，请调整起始年");
   return { pan, years };
