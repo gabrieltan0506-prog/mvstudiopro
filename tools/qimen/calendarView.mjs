@@ -981,24 +981,58 @@ export function bindCalendarReview(r, root, text, show) {
       "beforeend",
       '<div id="contestClock"><h3>当前问事 · 赛程核对</h3><p>问时 ' +
         text(c.time.replace("T", " ")) +
-        '（北京时间）。只填已发生的赛程，未终场请留空。勿填预告或报道时间。</p><div class="when-pick"><label>实际开赛<input type="datetime-local" step="1" id="contestStart"></label><label>实际终场（选填）<input type="datetime-local" step="1" id="contestEnd"></label></div><p id="contestPhase" aria-live="polite"></p></div>'
+        '（北京时间）。只填已发生的赛程，未终场请留空。勿填预告或报道时间。默认按准确时刻核对，省秒按零秒。秒数不详时请勾选对应项。</p><div class="when-pick"><label>实际开赛<input type="datetime-local" step="1" id="contestStart"></label><label>实际终场（选填）<input type="datetime-local" step="1" id="contestEnd"></label></div><div class="wrap"><label><input type="checkbox" id="startMinute">开赛只知时分</label><label><input type="checkbox" id="endMinute">终场只知时分</label></div><p id="contestPhase" aria-live="polite"></p></div>'
     );
     const start = box.querySelector("#contestStart");
     const end = box.querySelector("#contestEnd");
     const phase = box.querySelector("#contestPhase");
-    start.oninput = end.oninput = () => {
+    const startMinute = box.querySelector("#startMinute");
+    const endMinute = box.querySelector("#endMinute");
+    const updatePhase = () => {
       try {
         if (end.validity.badInput || start.validity.badInput)
           throw Error("请填写完整的北京时间");
         phase.textContent = start.value
-          ? contestStage(c, start.value, end.value, Date.now())
-          : "请先核实开赛时间。";
+          ? contestStage(c, start.value, end.value, Date.now(), {
+              startMinute: startMinute.checked,
+              endMinute: endMinute.checked,
+            })
+          : end.value
+            ? "请先核实开赛时间。"
+            : "";
       } catch (error) {
         phase.textContent = error.message;
       }
     };
-    watchPartialInput(start, start.oninput);
-    watchPartialInput(end, end.oninput);
+    for (const [input, minute] of [
+      [start, startMinute],
+      [end, endMinute],
+    ]) {
+      // 只切换精度时保留原秒数。一旦改填日期或时分，就不能把旧秒数带到新记录。
+      let exact = "";
+      input.oninput = () => {
+        exact = "";
+        updatePhase();
+      };
+      const sync = watchPartialInput(input, input.oninput);
+      minute.onchange = () => {
+        if (input.validity.badInput) {
+          minute.checked = !minute.checked;
+          updatePhase();
+          return;
+        }
+        if (minute.checked) {
+          exact = input.value;
+          input.value = exact.slice(0, 16);
+          input.step = "60";
+        } else {
+          input.step = "1";
+          if (exact) input.value = exact;
+        }
+        sync();
+        updatePhase();
+      };
+    }
     if (c.method === "yinpan" && c.purpose === "question" && !c.manual)
       box.append(bidCases());
     if (data.contest) box.append(bidPanel(c));

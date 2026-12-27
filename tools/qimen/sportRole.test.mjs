@@ -61,3 +61,33 @@ A.throws(() => contestStage(clock, "2027-02-29T18:00"));
 A.throws(() => contestStage(clock, ""));
 A.throws(() => contestStage(manualChart(time, 1), start));
 A.throws(() => contestStage({ ...clock, purpose: "birth" }, start));
+
+// 开赛、终场可各自只知时分。保留全部可能的整秒，先按录入上界和严格先后收窄。
+{
+  const minute = "2025-10-16T10:00";
+  const q = chart(minute + ":30");
+  const at = s => Date.parse(minute + ":" + s + "+08:00");
+  const both = { startMinute: true, endMinute: true };
+  const phase = (start, end, precision, now = at("59")) =>
+    contestStage(q, start, end, now, precision);
+  A.match(phase(minute, minute, both), /赛前、赛中、赛后/);
+  A.match(phase(minute, minute, both, at("30")), /^终场或赛后/);
+  A.match(phase(minute, minute, both, at("31")), /赛中、赛后/);
+  A.throws(() => phase(minute, minute, both, at("00")), /终场必须晚于/);
+  A.match(phase(minute, minute + ":31", { startMinute: true }), /^赛中/);
+  A.match(phase(minute, minute + ":32", { startMinute: true }), /赛前、赛中/);
+  A.match(phase(minute + ":30", minute, { endMinute: true }), /^赛中/);
+  A.match(phase(minute + ":29", minute, { endMinute: true }), /赛中、赛后/);
+  A.throws(
+    () => phase(minute + ":59", minute, { endMinute: true }),
+    /终场必须晚于/
+  );
+  A.match(phase(minute, "", { startMinute: true }), /无法确认是否为赛前/);
+  A.match(phase(minute, "", { startMinute: true }, at("30")), /不能计作赛前/);
+  A.throws(() => phase(minute, "", { startMinute: "false" }), /精度/);
+  A.throws(() => phase(minute + ":10", "", { startMinute: true }), /时分/);
+  A.match(
+    contestStage(clock, "2026-12-31T23:59", "2027-01-01T00:00", now, both),
+    /^终场或赛后/
+  );
+}

@@ -144,7 +144,13 @@ export function contestRoles(c, solo) {
 }
 
 // 不传录入时间时只比先后。实际赛程另核是否已经发生，不能用预告或报道代填。
-export function contestStage(c, start, end = "", recordedAt) {
+export function contestStage(
+  c,
+  start,
+  end = "",
+  recordedAt,
+  { startMinute = false, endMinute = false } = {}
+) {
   if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
     throw Error("请使用阴盘问事原盘");
   const stamp = value => {
@@ -165,17 +171,47 @@ export function contestStage(c, start, end = "", recordedAt) {
   const ask = stamp(c.time),
     open = stamp(start),
     close = end === "" ? null : stamp(end);
-  if (close !== null && close <= open)
-    throw Error("终场必须晚于开赛，跨日请填次日日期");
+  if (typeof startMinute !== "boolean" || typeof endMinute !== "boolean")
+    throw Error("请核对赛程时间精度");
+  if (
+    (startMinute && start.length !== 16) ||
+    (endMinute && end && end.length !== 16)
+  )
+    throw Error("只知时分时请勿填写秒数");
   if (recordedAt !== undefined) {
     if (!Number.isFinite(recordedAt)) throw Error("请核对录入时间");
     if (open > recordedAt) throw Error("开赛尚未发生，请只填实际开赛时间。");
     if (close !== null && close > recordedAt)
       throw Error("终场尚未发生，请先留空。");
   }
+  // 按北京时间整秒回验，只知时分时最晚至第 59 秒。终场必须比开赛晚至少一秒。
+  const cutoff =
+    recordedAt === undefined ? Infinity : Math.floor(recordedAt / 1000) * 1000;
+  const lastClose =
+    close === null
+      ? Infinity
+      : Math.min(cutoff, close + (endMinute ? 59000 : 0));
+  if (open >= lastClose) throw Error("终场必须晚于开赛，跨日请填次日日期");
   if (ask < open) return "赛前提问。只核对时间顺序，不据此判定预测命中。";
-  if (close === null) return "已到开赛时间，终场未核实。不能计作赛前提问。";
-  return ask < close
+  const lastOpen = Math.min(
+    cutoff,
+    open + (startMinute ? 59000 : 0),
+    lastClose - 1000
+  );
+  if (close === null)
+    return ask < lastOpen
+      ? "开赛秒数不详，无法确认是否为赛前提问。终场未核实。"
+      : "已到开赛时间，终场未核实。不能计作赛前提问。";
+  const firstClose = Math.max(close, open + 1000);
+  if (ask < lastClose && (ask < lastOpen || ask >= firstClose)) {
+    const stages = [
+      ask < lastOpen && "赛前",
+      "赛中",
+      ask >= firstClose && "赛后",
+    ].filter(Boolean);
+    return "秒数不详，提问可能在" + stages.join("、") + "。请核对实际时间。";
+  }
+  return ask < lastClose
     ? "赛中提问，只供过程复盘。"
     : "终场或赛后提问，只供赛后复盘。";
 }

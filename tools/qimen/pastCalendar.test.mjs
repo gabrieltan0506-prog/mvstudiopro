@@ -583,6 +583,28 @@ test("已知节月须在问时及当前时刻均已结束，两重边界独立",
   A.throws(() => pastCalendar(before, "jie", "2007-寅"), /已经结束/);
 });
 
+test("相隔立春年区分问时和回溯年份越界，首个完整年仍可核对", () => {
+  const at = (year, sec) => {
+    const spring = Math.ceil(lichunOfYear(year) / 1000) * 1000;
+    const bj = new Date(spring + sec * 1000 + 28800000);
+    return ask({}, bj.toISOString().slice(0, 19));
+  };
+  const earlier = /回溯年份早于 1901 年立春/;
+  A.throws(
+    () => pastCalendar(at(1901, -1), "ago", "1"),
+    /问时早于 1901 年立春/
+  );
+  A.throws(() => pastCalendar(at(1901, 0), "ago", "1"), earlier);
+  A.throws(() => pastCalendar(at(1902, -1), "ago", "1"), earlier);
+  const first = at(1902, 0);
+  A.deepEqual(
+    pastCalendar(first, "ago", "1"),
+    pastCalendar(first, "year", "1901")
+  );
+  A.throws(() => pastCalendar(first, "ago", "2"), earlier);
+  A.throws(() => pastCalendar(first, "year", "1900"), /1901 至 2099/);
+});
+
 test("相隔立春年按原问秒位换年，只核已结束的年份", t => {
   const spring = Math.ceil(lichunOfYear(2006) / 1000) * 1000;
   for (const [offset, expected] of [

@@ -33,8 +33,11 @@ function knownJie(c, value) {
 function earlierYear(c, years) {
   const y = Number(c.time.slice(0, 4));
   const year = y - Number(Date.parse(c.time + "+08:00") < lichunOfYear(y));
+  if (year < 1901) throw Error("问时早于 1901 年立春，无法按相隔年数回溯。");
   if (checkStudyYear(c, { lichunYear: year }).pillar !== c.pillars[0])
     throw Error("请核对问时年柱");
+  if (year - years < 1901)
+    throw Error("回溯年份早于 1901 年立春，超出可核对范围。");
   return checkStudyYear(c, { lichunYear: year - years });
 }
 
