@@ -49,6 +49,45 @@ const A = require("node:assert/strict");
         await text(schedule + " section"),
         /甲辰月.*当期.*乾六宫冲实.*巽四宫填实/s
       );
+      const slot = ".rank-schedule section .rank-slot";
+      const term = ".rank-schedule .rank-term";
+      const mainBefore = await text(".grid");
+      await p.click(slot + " summary");
+      await p.waitForSelector(slot + " figure");
+      A.equal((await p.$$(slot + " [data-slot]")).length, 9);
+      A.match(
+        await text(slot + ' [data-slot="4"] .qf-note'),
+        /辰临.*上级.*填实/
+      );
+      A.match(await text(slot + ' [data-slot="6"] .qf-note'), /求测人.*冲实/);
+      await p.click(term + " summary");
+      await p.waitForSelector(term + " figure");
+      A.match(await text(term), /甲午.*13:51:23.*乙未.*主管.*庚辰.*辛巳/s);
+      A.match(
+        await text(term + ' [data-slot="4"] .qf-note'),
+        /原书月干甲随值符/
+      );
+      A.match(await text(term + ' [data-slot="8"] .qf-note'), /复排月干乙/);
+      A.equal(await text(".grid"), mainBefore);
+      A.equal(await p.$eval("#time", n => n.value), "2007-04-15T15:41");
+      for (const sel of [slot, term]) {
+        A.ok(await p.$eval(sel, n => n.scrollWidth <= n.clientWidth + 1));
+        if (process.argv[3])
+          await (
+            await p.$(sel)
+          ).screenshot({
+            path:
+              process.argv[3] +
+              "/" +
+              (sel === slot ? "slot" : "term") +
+              width +
+              ".png",
+          });
+      }
+      await p.emulateMediaType("print");
+      for (const sel of [slot, term])
+        A.equal(await p.$eval(sel, n => n.offsetWidth), 0);
+      await p.emulateMediaType("screen");
       await p.click(".rank-variant summary");
       A.match(await text(".rank-variant"), /第十讲不取戊墓/);
       A.doesNotMatch(await text("#timingResult .when-analysis"), /入墓/);
@@ -85,6 +124,7 @@ const A = require("node:assert/strict");
           await p.$('[data-rank-role="boss"],[data-rank-role="peer"]'),
           null
         );
+        A.equal(await p.$(term), null);
         // 换在场状态后先回父亲原宫，不能沿用上一次岗位的图。
         const caption = "#timingResult figcaption";
         A.match(await text(caption), /父亲/);

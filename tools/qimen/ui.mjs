@@ -9,6 +9,7 @@ import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
 import { bindInvestmentReview } from "./investmentReview.mjs";
 import { bindFamilyReview } from "./familyView.mjs";
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
+import { rankSlotView, rankTermView } from "./rankReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
@@ -568,6 +569,8 @@ function timingPanel(points, c) {
                 points.map(v => [v.n, v.role.split("（")[0] + v.stem])
               )
             );
+          if (!love && points.some(v => v.kind === "peer"))
+            compare.append(rankTermView());
           const schedule = love ? loveSchedule : rankSchedule;
           const slots = schedule(currentTime, p, {
             unit,
@@ -607,6 +610,7 @@ function timingPanel(points, c) {
               };
               line.append(item);
             }
+            if (!love) line.append(rankSlotView(c, slot, title.textContent));
             compare.append(line);
           }
         };
