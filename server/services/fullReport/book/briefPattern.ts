@@ -424,6 +424,10 @@ export function pattern(d: Reading, luck: readonly LuckStep[] = []): string {
     return (
       '<div class="br-row" style="grid-template-columns:47mm 1fr"><div>' +
       prose(start + (p.early ? " 起　提前看" : " 起　看") + p.active) +
+      // 进气与实交同看一字。分列日期，右栏的同一条建议只写一次。
+      (p.early && actual
+        ? "<br>" + prose(actual.start + " 交運看" + p.active)
+        : "") +
       "</div><div>" +
       prose(text) +
       "</div></div>"

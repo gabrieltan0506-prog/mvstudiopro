@@ -40,10 +40,12 @@ export function annualCare(d: Report) {
       .replace("（害）", "");
     const phase = change
       ? change.start.slice(5).replace("-", "/") +
-        " 起由" +
-        first.active +
-        "轉" +
-        change.active
+        (first.early &&
+        !change.early &&
+        first.luck === change.luck &&
+        first.active === change.active
+          ? " 正式交運，仍看" + change.active
+          : " 起由" + first.active + "轉" + change.active)
       : first.early
         ? "交運前"
         : first.active === first.luck
@@ -121,9 +123,10 @@ export function annualCare(d: Report) {
       ? "安排「" + y.work.label + "」時，" + message
       : message;
     used.add(message);
-    const windows = period.phases.map((p, i) =>
-      careWindow(p, guards[i], y.work.label, [focus, action], scene)
-    );
+    const windows = period.phases.map((p, i) => ({
+      ...careWindow(p, guards[i], y.work.label, [focus, action], scene),
+      advance: p.early ? "提前看" + p.active : "",
+    }));
     return {
       windows,
       guards,

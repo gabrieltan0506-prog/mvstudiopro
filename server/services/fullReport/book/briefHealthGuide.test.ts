@@ -18,13 +18,14 @@ const data = (name: string) =>
     )
   );
 const libraries = checkLibraries(data("seasons"), data("prevention"));
-function report(day: number) {
+function report(
+  day: number,
+  startMonth = "2026-12",
+  birth = { year: 1991, month: 8, hour: 10, minute: 0 }
+) {
   const chart = buildBaziChart({
-    year: 1991,
-    month: 8,
+    ...birth,
     day,
-    hour: 10,
-    minute: 0,
     gender: "female",
     timezoneOffsetMinutes: 480,
     trueSolarTime: false,
@@ -40,8 +41,8 @@ function report(day: number) {
         start: s.startLocal.slice(0, 10),
         pillar: s.ganzhi,
       })),
-      startMonth: "2026-12",
-      ageAtIssue: 35,
+      startMonth,
+      ageAtIssue: Number(startMonth.slice(0, 4)) - birth.year,
     },
     libraries
   );
@@ -101,4 +102,37 @@ it("篩查按年齡區分續查與停止例行篩查，症狀仍需就醫", () =
   expect(screening(85)[1]).toContain("個別商議");
   expect(screening(86)[1]).toContain("不再例行篩查");
   expect(screening(86)[1]).toContain("就醫");
+});
+
+it("提前看同一干并非正式交运，跨年表及对应页引用须分清", () => {
+  const d = report(19, "2027-12", {
+    year: 1993,
+    month: 2,
+    hour: 6,
+    minute: 17,
+  });
+  const [first, next] = d.annualPeriods[0].phases;
+  expect(first).toMatchObject({ early: true, active: "戊" });
+  expect(next).toMatchObject({
+    start: "2028-01-05",
+    early: false,
+    active: "戊",
+  });
+  const year = annualCare(d)[0];
+  expect.soft(year.phase).toBe("01/05 正式交運，仍看戊");
+  const text = briefHealth(d)[0].body.replace(/<[^>]+>/g, "");
+  expect.soft(text).toMatch(/2027\/12\/07 起.{0,16}提前看戊/);
+  expect.soft(text).toMatch(/2028\/01\/05 起.{0,16}戊運段/);
+  const facts = factsFor(
+    {
+      scope: "report",
+      reference: { page: 37, year: year.year },
+      question: "流年調養",
+    } as Parameters<typeof factsFor>[0],
+    { report: d, points: 0 },
+    false
+  );
+  expect
+    .soft(facts[0].text)
+    .toMatch(/2027-12-07 起，提前看戊.*2028-01-05 起，传统取象/);
 });

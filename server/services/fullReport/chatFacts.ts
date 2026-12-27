@@ -341,7 +341,9 @@ export function factsFor(
             .map(
               w =>
                 w.start +
-                " 起，傳統取象為" +
+                " 起，" +
+                (w.advance ? w.advance + "，" : "") +
+                "傳統取象為" +
                 w.organ +
                 "。" +
                 w.focus +
