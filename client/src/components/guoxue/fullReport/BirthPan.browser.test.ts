@@ -74,7 +74,7 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
         return <>
           <Reader view={window.sample} printedPages={window.pages} today="2026-12-26" onAsk={ask}/>
           {ref && <ReadingChat
-            reading={{view:window.sample,pages:window.pages,recent:[],plan:{weeks:[]},today:"2026-12-26"}}
+            reading={{view:window.sample,pages:window.pages,recent:[],plan:{weeks:[{index:1,start:"2026-12-26",end:"2027-01-01"},{index:2,start:"2027-01-02",end:"2027-01-08"}]},today:"2026-12-26"}}
             initial={ref} points={0} close={()=>ask(undefined)}
             api={{chat:{ mutate:async ({request})=>{
               window.sent=request.reference;
@@ -389,6 +389,17 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       expect(
         await page.$eval(source, e => e.selectedOptions[0].textContent)
       ).toContain("八字");
+      const range = 'dialog select[aria-label="提问范围"]';
+      const week = 'dialog select[aria-label="周次"]';
+      await page.select(range, "weekly");
+      expect(await page.$eval(week, el => el.value)).toBe("");
+      await page.type("dialog textarea", "当天呢？");
+      expect(
+        await page.$eval("dialog .rd-btn.primary", el =>
+          el.matches(":disabled")
+        )
+      ).toBe(true);
+      await page.select(range, "report");
       await page.type("dialog textarea", "这一天呢？");
       await page.click("dialog .rd-btn.primary");
       await page.click("dialog .rd-btn.primary");
@@ -409,6 +420,26 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       await nav(2);
       await page.select(".rr-picker select", "2027-05");
       expect(await text()).not.toContain("奇门");
+    }
+    // 从交节当天查周菜单必须带日期。明确改查整周时才能去掉日期。
+    await mount(issue("yinpan"), 390);
+    await nav(3);
+    const day = "2027-01-05";
+    await page.select(".rr-picker select", "2027-01");
+    await page.click('button.rr-day[aria-label^="' + day + '"]');
+    await page.click(".rr-detail .rr-ask");
+    await page.select('dialog select[aria-label="提问范围"]', "weekly");
+    const picker = 'dialog select[aria-label="周次"]';
+    expect(await page.$eval(picker, el => el.value)).toBe("d" + day);
+    for (const target of ["2", "d" + day]) {
+      await page.select(picker, target);
+      await page.type("dialog textarea", "菜汤怎么做？");
+      await page.click("dialog .rd-btn.primary");
+      await page.click("dialog .rd-btn.primary");
+      await page.waitForSelector(".rd-feed article", { timeout: 3000 });
+      expect(await page.evaluate(() => Reflect.get(window, "sent"))).toEqual(
+        target === "2" ? { week: 2 } : { week: 2, date: day }
+      );
     }
     expect(errors).toEqual([]);
   } finally {

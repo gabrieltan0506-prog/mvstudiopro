@@ -78,29 +78,32 @@ export function ReadingChat({
   );
   const phase =
     initialPhase && ref.date === initial.date && ref.page === initial.page;
-  // 切换范围只保留定位，不跨会话传递问题或问卷。
+  // 日历入口可以按当日选择菜汤，周方案入口仍查整周。
+  const calendarDay = initialPhase ? undefined : initial.date;
+  const dayWeek = calendarDay
+    ? reading.plan?.weeks.find(
+        w => w.start <= calendarDay && calendarDay <= w.end
+      )?.index
+    : undefined;
   function changeScope(next: ChatScope) {
     if (phase) return reset(next);
     if (next === "weekly") {
-      const date = ref.date;
-      const week = date
-        ? reading.plan?.weeks.find(w => w.start <= date && date <= w.end)
-        : undefined;
-      reset(next, date ? { date, week: week?.index } : {});
+      reset(next, ref.date ? { date: ref.date, week: dayWeek } : {});
     } else if (ref.date) {
-      reset(next, { date: ref.date });
+      reset(
+        next,
+        next === "report" && ref.date === calendarDay
+          ? initial
+          : { date: ref.date }
+      );
     } else {
       reset(next, ref.month ? { month: ref.month } : {});
     }
   }
   const missingWeek = scope === "weekly" && !!ref.date && !ref.week;
   const reference =
-    scope === "weekly" ? { week: ref.week ?? currentWeek } : ref;
+    scope === "weekly" && !ref.date ? { week: ref.week ?? currentWeek } : ref;
   const position = ref.date ?? ref.month ?? (ref.year ? ref.year + " 年" : "");
-  // 逐日引用可切到节月再返回，恢复原来的页、年、月、日。生时首日只用于定位运段。
-  const calendarDay =
-    scope === "report" && !initialPhase ? initial.date : undefined;
-  const dayOption = calendarDay ?? (!phase ? ref.date : undefined);
   const selected = phase
     ? "phase"
     : ref.date
@@ -113,12 +116,21 @@ export function ReadingChat({
             ? "y" + ref.year
             : "";
   function choose(v: string) {
-    if (phase || v === "phase") {
+    if (scope === "weekly" || phase || v === "phase") {
       setConversation(crypto.randomUUID());
       setLines([]);
       setError("");
     }
-    if (v === "phase" || (calendarDay && v === "d" + calendarDay))
+    if (scope === "weekly")
+      return setRef(
+        v.startsWith("d")
+          ? { date: calendarDay, week: dayWeek }
+          : { week: Number(v) }
+      );
+    if (
+      v === "phase" ||
+      (scope === "report" && calendarDay && v === "d" + calendarDay)
+    )
       return setRef(initial);
     const n = v.slice(1);
     setRef(
@@ -218,17 +230,24 @@ export function ReadingChat({
         {scope === "weekly" ? (
           <select
             aria-label="周次"
-            value={missingWeek ? "" : reference.week}
-            onChange={e => setRef({ week: Number(e.target.value) })}
+            value={
+              missingWeek ? "" : ref.date ? "d" + ref.date : reference.week
+            }
+            onChange={e => choose(e.target.value)}
           >
             {missingWeek && (
               <option value="" disabled>
                 该日期不在方案内，请选择周次
               </option>
             )}
+            {dayWeek && (
+              <option value={"d" + calendarDay}>
+                {calendarDay} · 第 {dayWeek} 周
+              </option>
+            )}
             {reading.plan?.weeks.map(w => (
               <option key={w.index} value={w.index}>
-                第 {w.index} 周 · {w.start}
+                第 {w.index} 周 · {w.start} 起
               </option>
             ))}
           </select>
@@ -245,9 +264,9 @@ export function ReadingChat({
                 {initial.date} 起
               </option>
             )}
-            {dayOption && (
-              <option value={"d" + dayOption}>
-                {dayOption}
+            {calendarDay && (
+              <option value={"d" + calendarDay}>
+                {calendarDay}
                 {scope === "report" ? " · 八字流日" : ""}
               </option>
             )}
@@ -287,7 +306,9 @@ export function ReadingChat({
         {!lines.length && (
           <p>
             {scope === "weekly"
-              ? "可就所选周次提问。调整方案请用免费的周回访。"
+              ? ref.date && !missingWeek
+                ? "按所选日期查菜汤，其他安排按周查。可切换到整周。"
+                : "可就所选周次提问。调整方案请用免费的周回访。"
               : "可从年份、节月或书页提问。"}
             请勿填写姓名、联系方式或病历。
           </p>
