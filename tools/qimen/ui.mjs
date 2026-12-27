@@ -1,4 +1,5 @@
 import { bindStudyDeparture } from "./studyDeparture.mjs";
+import { cooperationExample } from "./cooperationCase.mjs";
 import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
 import { disputeReview, showDispute } from "./disputeReview.mjs";
@@ -879,7 +880,8 @@ function ask() {
   ) {
     const panel = paymentPanel(c, val("moneyMode"));
     main.querySelector(".lead").after(panel);
-    if (val("moneyMode") === "business") panel.after(projectExample());
+    if (val("moneyMode") === "business")
+      panel.after(projectExample(), cooperationExample());
   }
   bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
