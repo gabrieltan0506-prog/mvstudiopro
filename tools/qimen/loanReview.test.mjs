@@ -32,6 +32,20 @@ for (let i = 0; i < 720; i++) {
   const a = c.cells[c.chief],
     b = c.cells[c.gate];
   A.equal(a.god, "值符");
+  // W27 ¶1956 用户另取六式核值符宫。实方、个人转参和别宫同式不混入。
+  const has = (up, down) => a.sky.includes(up) && a.ground.includes(down);
+  A.deepEqual(
+    loan.comparison.map(row => !!row.detail),
+    [
+      has("丙", c.head),
+      a.ground.includes("丙"),
+      has("丙", "丙"),
+      has("丙", "癸"),
+      has("癸", "丙"),
+      has("庚", "己"),
+    ]
+  );
+  A.doesNotMatch(loan.detail, /刑格悖格|背格成立/);
   const label =
     a.n === b.n
       ? "符使同宫"
@@ -188,3 +202,13 @@ for (const alt of [
 }
 for (const n of [5, 0, undefined, "4", 10]) A.equal(loanDirection(c, n), null);
 console.log(hits, "盘值符庚格候选，核对方位", dirs);
+
+const compare = time => ask(time).data.loan.comparison;
+A.deepEqual(
+  compare("2027-01-08T08:00").map(v => v.name),
+  ["丙加符", "符加丙", "丙加丙", "丙加癸", "癸加丙", "庚加己"]
+);
+A.match(compare("2027-01-08T08:00")[0].detail, /坤二宫.*天寄.*地盘旬首壬/);
+A.match(compare("2027-01-08T08:00")[2].detail, /天寄.*地寄/);
+A.match(compare("2027-01-06T20:00")[5].detail, /天盘.*地寄/);
+A.equal(compare("2030-01-01T16:00")[3].detail, null);

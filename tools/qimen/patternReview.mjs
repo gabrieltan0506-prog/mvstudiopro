@@ -6,7 +6,12 @@ import { controls } from "../../shared/bazi/constants.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
 import { additional } from "./patternBook.mjs";
 import { boardExclusions } from "./election.mjs";
-import { combinationBlocks, wonderControl } from "./combinations.mjs";
+import { ring } from "./chart.mjs";
+import {
+  combinationBlocks,
+  wonderControl,
+  stemPairs,
+} from "./combinations.mjs";
 
 const refs = new Map(additional);
 import { wonderPair } from "./patternConditions.mjs";
@@ -204,4 +209,36 @@ export function patternReview(c, n) {
   if (boardExclusions(c).includes("五不遇时"))
     board("五不遇时", "时干" + hour[0] + "克日干" + day + "，阴阳相同。");
   return out;
+}
+
+// W27 ¶1956 合列六式。格名校读查全盘，借贷依用户实务只对照值符原宫。
+// 两者都不把刑格悖格改判为 W27 ¶1267 的“背格”。
+export function w27Comparison(c, chiefOnly = false) {
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual) return [];
+  const pairs = new Map();
+  for (const n of chiefOnly ? [c.chief] : ring) {
+    const cell = c.cells[n];
+    for (const pair of stemPairs(cell)) {
+      const sky = cell.sky[0] === pair[0] ? "天盘" : "天寄";
+      const ground = cell.ground[0] === pair[1] ? "地盘" : "地寄";
+      pairs.set(pair, cell.name + "宫 · " + sky + " · " + ground);
+    }
+  }
+  const chief = c.cells[c.chief];
+  const bing = chief.ground.indexOf("丙");
+  const head = pairs.get("丙" + c.head);
+  return [
+    { name: "丙加符", detail: head ? head + "旬首" + c.head : null },
+    {
+      name: "符加丙",
+      detail:
+        bing < 0
+          ? null
+          : chief.name + "宫 · 天盘值符 · " + (bing ? "地寄丙" : "地盘丙"),
+    },
+    ...["丙丙", "丙癸", "癸丙", "庚己"].map(pair => ({
+      name: pair[0] + "加" + pair[1],
+      detail: pairs.get(pair) ?? null,
+    })),
+  ];
 }

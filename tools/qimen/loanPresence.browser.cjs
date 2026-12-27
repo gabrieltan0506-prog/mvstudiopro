@@ -161,6 +161,25 @@ const palaces = [
           );
         }
       }
+      await time("2027-01-08T08:00");
+      const panel = "#loanComparison";
+      await check(panel + " summary", "值符坤二宫");
+      await p.click(panel + " summary");
+      const rows = () =>
+        p.$$eval("#loanComparison li", ns => ns.map(n => n.innerText));
+      const first = await rows();
+      A.equal(first.length, 6);
+      A.match(first[0], /丙加符.*天寄.*地盘旬首壬/);
+      A.match(first[1], /符加丙.*天盘值符.*地寄丙/);
+      A.match(first[2], /丙加丙.*天寄.*地寄/);
+      A.match(await text(panel), /用户实务.*W27.*1956.*1267.*背格/s);
+      await p.select("#loanDirection", "9");
+      A.deepEqual(await rows(), first);
+      A.ok(await p.$eval(panel, e => e.scrollWidth <= e.clientWidth + 1));
+      await time("2030-01-01T16:00");
+      await p.click(panel + " summary");
+      A.match((await rows())[3], /丙加癸.*未见/);
+      A.doesNotMatch(await text(panel), /离九宫|地寄丙|批核成功/);
       // 在场的儿子和遥测来问者分开取用，切回本人不残留亲属。
       await time("2023-01-02T20:08");
       await p.select("#target", "son");
@@ -182,15 +201,18 @@ const palaces = [
       );
       for (const mode of ["chaibu", "zhirun"]) {
         await p.click("#" + mode);
-        A.equal(await p.$("#loanRoles,#loanReview"), null);
+        A.equal(await p.$("#loanRoles,#loanReview,#loanComparison"), null);
       }
       await p.click("#yinpan");
       await p.select("#moneyMode", "repayment");
-      A.equal(await p.$("#loanRoles,#loanReview"), null);
+      A.equal(await p.$("#loanRoles,#loanReview,#loanComparison"), null);
       await p.select("#moneyMode", "loan");
       A.ok(await p.$("#loanRoles"));
       await p.click("#lifeMode");
-      A.equal(await p.$("#roles [data-route],#loanRoles,#loanReview"), null);
+      A.equal(
+        await p.$("#roles [data-route],#loanRoles,#loanReview,#loanComparison"),
+        null
+      );
       A.deepEqual(errors, []);
       console.log(width, "借入面遥、个人与符使原宫、母子分读及切换通过");
     }

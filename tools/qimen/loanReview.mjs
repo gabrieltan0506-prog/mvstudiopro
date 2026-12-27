@@ -2,7 +2,7 @@ import { paymentChart, paymentPanel } from "./paymentRecord.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { relation, ring } from "./chart.mjs";
-import { gengParts, patternReview } from "./patternReview.mjs";
+import { gengParts, patternReview, w27Comparison } from "./patternReview.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { starPhase } from "../../shared/qimenInk.ts";
 import {
@@ -120,6 +120,7 @@ export function loanReview(c) {
     (label === "使克符" || (label === "符生使" && (dead || geng.length > 0)));
   return {
     lender: a.n,
+    comparison: w27Comparison(c, true),
     borrower: b.n,
     label,
     vacant,
@@ -234,8 +235,28 @@ export function bindLoanReview(root, r, focus) {
     focus(check ? n : v.lender);
   };
   label.append(select);
+  const comparison = document.createElement("details");
+  comparison.id = "loanComparison";
+  const title = document.createElement("summary");
+  const matches = v.comparison.filter(row => row.detail).map(row => row.name);
+  title.textContent =
+    "值符" +
+    r.c.cells[v.lender].name +
+    "宫 · 六式对照 · " +
+    (matches.length ? matches.join("、") : "均未见");
+  const explanation = document.createElement("small");
+  explanation.textContent =
+    "用户实务 · 借用 W27 第 1956 段股票课的“刑格悖格”六式，只查值符原宫。借贷课第 1267 段原字为“背格”，未给独立判式。六式仅供对照，不据此判断能否获批或到账。";
+  const list = document.createElement("ul");
+  for (const row of v.comparison) {
+    const item = document.createElement("li");
+    item.textContent = row.name + "　" + (row.detail ?? "未见");
+    list.append(item);
+  }
+  comparison.append(title, explanation, list);
   lead.querySelector(".act").before(
     box,
+    comparison,
     label,
     detail,
     paymentPanel(r.c, "loan", [

@@ -9,7 +9,7 @@ import {
 import { chart, ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
-import { gengParts, patternReview } from "./patternReview.mjs";
+import { gengParts, patternReview, w27Comparison } from "./patternReview.mjs";
 import {
   investmentCondition,
   patternConditions,
@@ -101,7 +101,7 @@ const readingNotes = new Map([
     "背格（原字）",
     [
       "条件未明 · 保留原字，不按悖格落宫。",
-      "W27 ¶1267 借贷、¶1952 股票写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。问事阴盘可另查「刑格悖格」对照股票原文。",
+      "W27 ¶1267 借贷、¶1952 股票写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。问事阴盘可另查「刑格悖格」对照股票原文。借贷按用户实务在值符原宫另列六式。",
     ],
   ],
 ]);
@@ -175,25 +175,7 @@ export function palacePairs(c, n) {
 }
 // W27 ¶1956 将六式合列。只按原次序校读，不添入常规落宫或择吉条件。
 export function stockPatternRows(c) {
-  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual) return [];
-  const pairs = new Map();
-  for (const n of ring) {
-    for (const { pair, label } of palacePairs(c, n))
-      pairs.set(pair, c.cells[n].name + "宫 · " + label);
-  }
-  const chief = c.cells[c.chief];
-  const bing = chief.ground.indexOf("丙");
-  const head = pairs.get("丙" + c.head);
-  return [
-    "丙加符　" + (head ? head + "旬首" + c.head : "未见"),
-    "符加丙　" +
-      (bing < 0
-        ? "未见"
-        : chief.name + "宫 · 天盘值符 · " + (bing ? "地寄丙" : "地盘丙")),
-    ...["丙丙", "丙癸", "癸丙", "庚己"].map(
-      pair => pair[0] + "加" + pair[1] + "　" + (pairs.get(pair) ?? "未见")
-    ),
-  ];
+  return w27Comparison(c).map(row => row.name + "　" + (row.detail ?? "未见"));
 }
 
 function entry({ pair, items, label }, text) {
