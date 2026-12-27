@@ -322,8 +322,9 @@ export function bindCalendarReview(r, root, text, show) {
       "<small>刑、墓只指所标天干。宫内有四害时，不凭吉格判好。</small><p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
       spans.map(interval).join("") +
       (hasVariant ? variant : "") +
-      '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知日期和时间</option><option value="date">只知公历日期</option><option value="month">只知公历月份</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
+      '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知准确时刻（省秒按零秒）</option><option value="minute">已知日期，只知时分</option><option value="date">只知公历日期</option><option value="month">只知公历月份</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
       '<label>北京时间<input id="studyTime" type="datetime-local" step="1" min="1901-01-01T00:00" max="2099-12-31T23:59:59"></label>' +
+      '<label hidden>北京时间（只知时分）<input id="studyMinute" type="datetime-local" step="60" min="1901-01-01T00:00" max="2099-12-31T23:59"></label>' +
       '<label hidden>公历日期<input id="studyDate" type="date" min="1901-01-01" max="2099-12-31"></label>' +
       '<label hidden>公历月份<input id="studyMonth" type="month" min="1901-01" max="2099-12" placeholder="例如 2027-06"></label>' +
       '<label hidden>立春年（1901–2099）<input id="studyYear" inputmode="numeric" placeholder="例如 2008"></label>' +
@@ -503,6 +504,7 @@ export function bindCalendarReview(r, root, text, show) {
     }
     const fields = {
       time: box.querySelector("#studyTime"),
+      minute: box.querySelector("#studyMinute"),
       date: box.querySelector("#studyDate"),
       month: box.querySelector("#studyMonth"),
       year: box.querySelector("#studyYear"),
@@ -520,13 +522,17 @@ export function bindCalendarReview(r, root, text, show) {
         el.setAttribute("aria-pressed", "false");
     };
     let activeStage;
+    // 零秒的精确时刻与秒数不详的整分钟在浏览器内可能是同一个字符串。
+    const sameRecord = (entry, field) =>
+      entry.value === field.value &&
+      Boolean(entry.minuteOnly) === (field === fields.minute);
     function editRecord(field) {
       if (field !== fields[mode.value]) return;
       activeStage = undefined;
       render(field);
     }
     const syncPartial = new Map();
-    for (const field of [fields.time, fields.date, fields.month])
+    for (const field of [fields.time, fields.minute, fields.date, fields.month])
       syncPartial.set(
         field,
         watchPartialInput(field, () => editRecord(field))
@@ -604,7 +610,7 @@ export function bindCalendarReview(r, root, text, show) {
       const outside = i =>
         i < 0 ? "记录在上表时段之外，仅核对年支落宫。" : "";
       try {
-        if (activeStage?.limited && activeStage.value === value) {
+        if (activeStage?.limited && sameRecord(activeStage, field)) {
           const hint = document.createElement("p");
           hint.textContent =
             activeStage.label +
@@ -630,12 +636,13 @@ export function bindCalendarReview(r, root, text, show) {
               at(part.start),
               stamp(part.start) + " 至 " + stamp(part.end)
             );
-        } else if (field === fields.date || field === fields.time) {
-          const parts = studyRecord(c, value);
+        } else if ([fields.date, fields.time, fields.minute].includes(field)) {
+          const minuteOnly = field === fields.minute;
+          const parts = studyRecord(c, value, minuteOnly);
           if (parts.length === 2) {
             const hint = document.createElement("p");
             hint.textContent =
-              "当日交" +
+              (minuteOnly ? "这一分钟交" : "当日交") +
               parts[1].month.jie +
               (parts[0].pillar === parts[1].pillar
                 ? "，换月不换年。"
@@ -648,7 +655,7 @@ export function bindCalendarReview(r, root, text, show) {
             renderMatch(
               part,
               i,
-              (field === fields.date
+              (field === fields.date || minuteOnly
                 ? stamp(part.start) + " 至 " + stamp(part.end) + "。"
                 : "") +
                 (i < 0 ? "记录在上表时段之外，仅核对年支和月支落宫。" : "")
@@ -686,17 +693,20 @@ export function bindCalendarReview(r, root, text, show) {
           c,
           child,
           learner,
-          () =>
-            ["time", "date", "month"].includes(mode.value)
-              ? fields[mode.value].value
-              : "",
+          () => {
+            const value = fields[mode.value].value;
+            if (mode.value === "minute" && value) return { minute: value };
+            return ["time", "date", "month"].includes(mode.value) ? value : "";
+          },
           entry => {
             const { value } = entry;
-            mode.value = value.includes("T")
-              ? "time"
-              : value.length === 7
-                ? "month"
-                : "date";
+            mode.value = entry.minuteOnly
+              ? "minute"
+              : value.includes("T")
+                ? "time"
+                : value.length === 7
+                  ? "month"
+                  : "date";
             pickMode();
             const field = fields[mode.value];
             field.value = value;
@@ -710,7 +720,7 @@ export function bindCalendarReview(r, root, text, show) {
             if (!key) return;
             activeStage = entries.find(e => e.key === key);
             const field = fields[mode.value];
-            if (!activeStage || field.value !== activeStage.value) {
+            if (!activeStage || !sameRecord(activeStage, field)) {
               activeStage = undefined;
             }
             render(field);

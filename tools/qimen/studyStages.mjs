@@ -20,15 +20,24 @@ export function studyStages(c, student, records) {
   for (const key of Object.keys(records))
     if (!Object.hasOwn(stages, key)) throw Error("请核对考试环节");
   for (const [key, label] of Object.entries(stages)) {
-    const value = records[key];
-    if (value === undefined) continue;
+    const record = records[key];
+    if (record === undefined) continue;
+    const minuteOnly =
+      record !== null &&
+      typeof record === "object" &&
+      !Array.isArray(record) &&
+      Object.keys(record).length === 1 &&
+      Object.hasOwn(record, "minute");
+    const value = minuteOnly ? record.minute : record;
     if (typeof value !== "string" || !value)
       throw Error("请先填写公历月份、日期或时间");
     const parts =
-      value.length === 7 ? checkStudyMonth(c, value) : studyRecord(c, value);
+      !minuteOnly && value.length === 7
+        ? checkStudyMonth(c, value)
+        : studyRecord(c, value, minuteOnly);
     for (const part of parts) studyYearContext(c, student, part);
     // 具体时刻不能用整天的首尾替代，同月只知月份也不能强定先后。
-    const exact = value.includes("T");
+    const exact = !minuteOnly && value.includes("T");
     const start = exact ? Date.parse(value + "+08:00") : parts[0].start;
     const end = exact ? start + 1000 : parts.at(-1).end;
     if (
@@ -37,7 +46,9 @@ export function studyStages(c, student, records) {
       end <= entries[0].start
     )
       throw Error(label + "早于考试，请核对是否为同一次考试");
-    entries.push({ key, label, value, parts, start, end });
+    const entry = { key, label, value, parts, start, end };
+    if (minuteOnly) entry.minuteOnly = true;
+    entries.push(entry);
   }
   // 同一次考试不能晚于其成绩或通知。只排除不可能的区间，
   // 不设成绩与收件的先后，不用回访时间约束任何一项。
@@ -94,7 +105,11 @@ export function examComparison(c, student, learner, read, restore, refresh) {
         line.className = "when-pick";
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.textContent = label + " · " + value.replace("T", " ");
+        btn.textContent =
+          label +
+          " · " +
+          value.replace("T", " ") +
+          (entry.minuteOnly ? "（只知时分）" : "");
         btn.onclick = () => {
           if (!btn.isConnected) return;
           choice.value = key;

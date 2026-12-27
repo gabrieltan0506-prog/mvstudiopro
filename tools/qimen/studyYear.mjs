@@ -354,10 +354,12 @@ export function checkStudyMonth(c, value) {
   });
 }
 
-// 已知日期取当天与节月的交集。只有给出时刻才能选定交节前后的一段。
-export function studyRecord(c, value) {
+// 旧记录省略秒仍按零秒。明确只知时分时，保留该分钟与各节月的交集。
+export function studyRecord(c, value, minuteOnly = false) {
   if (
     typeof value !== "string" ||
+    typeof minuteOnly !== "boolean" ||
+    (minuteOnly && value.length !== 16) ||
     !/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/.test(
       value
     )
@@ -365,15 +367,18 @@ export function studyRecord(c, value) {
     throw Error("请核对公历日期及北京时间");
   const day = checkStudyDate(c, value.slice(0, 10));
   const instant = value.length > 10 ? Date.parse(value + "+08:00") : null;
+  const from = minuteOnly ? instant : day[0].start;
+  const to = minuteOnly ? instant + 60000 : day.at(-1).endExclusive;
   return checkStudyMonth(c, value.slice(0, 7))
     .map(part => ({
       ...part,
-      start: Math.max(part.start, day[0].start),
-      end: Math.min(part.end, day.at(-1).endExclusive),
+      start: Math.max(part.start, from),
+      end: Math.min(part.end, to),
     }))
     .filter(
       ({ start, end }) =>
-        start < end && (instant === null || (instant >= start && instant < end))
+        start < end &&
+        (minuteOnly || instant === null || (instant >= start && instant < end))
     );
 }
 

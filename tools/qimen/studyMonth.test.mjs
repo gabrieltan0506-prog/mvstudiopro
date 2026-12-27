@@ -172,6 +172,89 @@ for (const target of ["self", "son", "daughter"])
   }
 console.log("考试各阶段、回访不补收件、交节两侧、本人及子女面遥测六组通过");
 
+// 同一段北京时间可以是确知零秒，也可以只知道分钟。交节必须按两者分别核对。
+{
+  const r = consult("2007-02-08T11:14", "study", {
+    studyMode: "exam",
+    target: "self",
+    present: true,
+    clientSex: "female",
+  });
+  const check = records => studyStages(r.c, r.positions[0], records);
+  const split = checkStudyMonth(r.c, "2027-02")[1].start;
+  const stamp = t => new Date(t + 28800000).toISOString().slice(0, 19);
+  const minute = stamp(split).slice(0, 16);
+  const from = Date.parse(minute + "+08:00"),
+    to = from + 60000;
+  A.ok(from < split && split < to);
+  const ranges = e => e.parts.map(p => [p.pillar, p.start, p.end]);
+  const both = [
+    ["丙午", from, split],
+    ["丁未", split, to],
+  ];
+  const [exam, scores, notice, feedback] = check({
+    exam: { minute },
+    scores: { minute },
+    notice: stamp(split - 1000),
+    feedback: { minute },
+  });
+  A.deepEqual(ranges(exam), both.slice(0, 1));
+  A.equal(exam.limited, true);
+  A.deepEqual(ranges(scores), both);
+  A.deepEqual(ranges(feedback), both);
+  A.equal(notice.minuteOnly, undefined);
+  for (const e of [exam, scores, feedback]) {
+    A.equal(e.minuteOnly, true);
+    A.equal(e.value, minute);
+  }
+  const later = check({
+    exam: stamp(split),
+    scores: { minute },
+    notice: { minute },
+    feedback: minute,
+  });
+  for (const e of later.slice(1, 3)) {
+    A.deepEqual(ranges(e), both.slice(1));
+    A.equal(e.limited, true);
+  }
+  A.equal(later[3].start, from);
+  A.equal(later[3].end, from + 1000);
+  A.equal(later[3].minuteOnly, undefined);
+  A.deepEqual(ranges(check({ exam: { minute } })[0]), both);
+  A.throws(() => check({ exam: stamp(to), scores: { minute } }), /早于考试/);
+  A.throws(
+    () => check({ exam: { minute }, notice: stamp(from - 1000) }),
+    /早于考试/
+  );
+  A.equal(
+    check({ exam: stamp(to - 1000), notice: { minute } })[1].start,
+    to - 1000
+  );
+  for (const value of [
+    "2027-02",
+    "2027-02-04",
+    stamp(split),
+    "2027-02-29T09:00",
+    "2027-02-04T24:00",
+  ]) {
+    A.throws(() => studyRecord(r.c, value, true), /日期/);
+    A.throws(() => check({ exam: { minute: value } }), /日期/);
+  }
+  A.throws(() => check({ exam: { minute, value: minute } }));
+  // 立冬按整秒恰好在分钟起点，不把前一分钟的末端算进下一节月。
+  for (const [value, branch] of [
+    ["1904-11-08T04:04", "戌"],
+    ["1904-11-08T04:05", "亥"],
+  ]) {
+    const parts = studyRecord(r.c, value, true);
+    A.deepEqual(
+      parts.map(p => p.month.pillar[1]),
+      [branch]
+    );
+    A.equal(parts[0].end - parts[0].start, 60000);
+  }
+}
+
 // 母女同取乙，原在兑七。只认本次问盘的考生，不凭干和宫相同借用旧问。
 {
   const ask = time =>
