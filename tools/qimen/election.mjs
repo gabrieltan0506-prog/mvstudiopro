@@ -1,3 +1,4 @@
+import { withEarthGods } from "./electionGods.mjs";
 import { electionHour } from "./electionHour.mjs";
 import { electionDirection, restRestriction } from "./doorDirections.mjs";
 import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
@@ -231,6 +232,44 @@ export function checkedQuestionChart(c) {
 
 export function electionEvidence(c) {
   return evaluateQuestion(originalElectionChart(c));
+}
+
+// 仅向内部对照页返回逐事项差别，不产生可供选印的时段或人工核准项。
+export function compareElectionGods(time, topic) {
+  if (typeof time !== "string" || !Object.hasOwn(electionTopics, topic))
+    throw Error("请用普通择吉的时刻和事项复核八神。");
+  const c = chart(time, "yinpan");
+  if (!periodEnd(time)) return [];
+  const sky = evaluateQuestion(c);
+  if (sky.exclusions.length) return [];
+  const other = withEarthGods(c);
+  const earth = other && evaluateQuestion(other);
+  const facts = (board, item) => ({
+    god: board.cells[item.n].god,
+    pass: item.pass,
+    pattern: item.pattern,
+    reason: item.reason,
+  });
+  return sky.cases.flatMap(item => {
+    if (item.topic !== topic) return [];
+    const { name, n, direction } = item;
+    const match = earth?.cases.find(
+      v => v.topic === topic && v.n === n && v.name === name
+    );
+    if (earth && !match) throw Error("两盘事项或取用方不一致，请重新核对。");
+    if (!item.pass && !match?.pass) return [];
+    if (earth && sky.cells[n].god === earth.cells[n].god) return [];
+    return [
+      {
+        name,
+        n,
+        direction,
+        head: c.head,
+        sky: facts(sky, item),
+        earth: earth ? facts(earth, match) : null,
+      },
+    ];
+  });
 }
 
 // 日历内部只接收刚按当前时刻排出的原局，不重复排盘。

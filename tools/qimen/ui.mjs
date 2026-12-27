@@ -1,3 +1,4 @@
+import { electionComparison } from "./electionComparison.mjs";
 import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { cooperationExample } from "./cooperationCase.mjs";
@@ -1453,6 +1454,7 @@ $("#electRun").onclick = () => {
     if (renovation) {
       $("#electScope").textContent = renovationScope(model);
     } else {
+      $("#electScope").after(electionComparison(model, topic));
       const scope = model.cycles[0].board.cases.filter(v => v.topic === topic);
       const reviewed = model.rows.flatMap(row =>
         row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
