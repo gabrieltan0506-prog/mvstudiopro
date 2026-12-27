@@ -4,24 +4,79 @@ import { chart, palace } from "./chart.mjs";
 import { findPerson, locateAux } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
-// 用户实务，仅用于这两则问朋友的课例。来问者的座位与朋友是否在场分开。
-export function friendCaseRoute(c, n, wording) {
+// 用户实务，以问法判断朋友是否在场。来问者的座位与朋友是否在场分开。
+function friendPresent(wording) {
   if (!["about", "absent", "proxy"].includes(wording))
     throw Error("请核对问朋友的题意");
-  return route(c, n, wording === "about");
+  return wording === "about";
+}
+
+export function friendCaseRoute(c, n, wording) {
+  return route(c, n, friendPresent(wording));
+}
+
+function friendWording(example) {
+  const select = document.createElement("select");
+  for (const [value, title] of [
+    ["about", "问朋友的事"],
+    ["absent", "明说朋友不在场"],
+    ["proxy", "替朋友来问"],
+  ])
+    select.add(
+      new Option(
+        (example ? (value === "about" ? "原题 · " : "对照 · ") : "") + title,
+        value
+      )
+    );
+  return select;
+}
+
+// 同局另问朋友，只按明确给出的年干定位。不同人同年不推定已用宫。
+export function friendReview(c) {
+  const panel = document.createElement("details");
+  panel.id = "friendReview";
+  panel.innerHTML =
+    "<summary>本盘另问朋友 · 年命定位</summary>" +
+    '<div class="when-pick"><label>问法</label><label>朋友出生年干<select><option value="">年干不详</option></select></label></div>' +
+    '<p aria-live="polite"></p>' +
+    "<small>年命定位见 W09 ¶1991–1992、W21 ¶1526–1529。在场按实务口授。只核这位朋友，不借来问人的座位或应期，不自动推定已用宫。</small>";
+  const stem = panel.querySelector("select");
+  for (const g of "甲乙丙丁戊己庚辛壬癸") stem.add(new Option(g, g));
+  const wording = friendWording(false);
+  panel.querySelector("label").append(wording);
+  const result = panel.querySelector("p");
+  function render() {
+    const presence = friendPresent(wording.value)
+      ? "朋友按在场看。"
+      : "朋友按不在场看。";
+    if (!stem.value) {
+      result.textContent = presence + "未给出生年干，暂不定宫。";
+      return;
+    }
+    const source = locateAux(c, { kind: "year", value: stem.value });
+    const r = friendCaseRoute(c, source.n, wording.value);
+    result.textContent =
+      presence +
+      source.explanation +
+      (r.reason
+        ? "按" +
+          r.method +
+          "参看" +
+          palace(r.dest) +
+          "宫。" +
+          (c.cells[r.dest].void ? "参看宫也空，到此为止。" : "")
+        : "原宫不空，也不是全伏吟，仍看原宫。");
+  }
+  panel.oninput = render;
+  render();
+  return panel;
 }
 
 function showFriendCase(figure, c, n) {
   const label = document.createElement("label");
   label.textContent = "按题意看朋友是否在场";
-  const select = document.createElement("select");
+  const select = friendWording(true);
   select.dataset.friendCase = "";
-  for (const [value, title] of [
-    ["about", "原题 · 问朋友的事"],
-    ["absent", "对照 · 明说朋友不在场"],
-    ["proxy", "对照 · 替朋友来问"],
-  ])
-    select.add(new Option(title, value));
   const result = document.createElement("p");
   result.setAttribute("aria-live", "polite");
   select.onchange = () => {

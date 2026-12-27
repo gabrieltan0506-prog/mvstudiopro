@@ -18,7 +18,7 @@ import {
   studyFamilyReview,
   studyPalaceLine,
 } from "./studyYear.mjs";
-import { bindSeatCases } from "./seatCases.mjs";
+import { bindSeatCases, friendReview } from "./seatCases.mjs";
 import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
@@ -779,6 +779,7 @@ export function bindCalendarReview(r, root, text, show) {
         .join("") +
       '</select></label></div><div id="meetingResult" aria-live="polite"></div><small>未填时间按当日中午核对。22:55 起交次日。仅核对日支，不作吉日推荐。W09 ¶5510。</small>';
     bindMeetingCase(box, text);
+    if (data.target === "self") box.append(friendReview(c));
     bindSeatCases(box);
     const date = box.querySelector("#meetingDate"),
       clock = box.querySelector("#meetingClock"),

@@ -768,11 +768,29 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "mother");
       await noSeatTime();
       await p.select("#targetHere", "here");
+      A.equal(await p.$("#friendReview"), null);
       await p.select("#seat", "右后");
       A.equal(await p.$("#timingResult"), null);
       await p.select("#target", "self");
       await noSeatTime();
+      // W21 同年朋友的年干只看当下问盘，不拿课堂原文落点替代用户的近远取法。
+      const wording = "#friendReview label:first-child select",
+        stem = "#friendReview label:last-child select",
+        friend = () => text("#friendReview p");
+      await set("#time", "2005-11-27T15:34");
+      await p.click("#friendReview summary");
+      A.match(await friend(), /按在场看.*暂不定宫/);
+      await p.select(stem, "甲");
+      A.match(await friend(), /甲随值符.*艮八宫.*伏吟近转.*震三宫/);
+      for (const mode of ["absent", "proxy"]) {
+        await p.select(wording, mode);
+        A.match(await friend(), /按不在场看.*艮八宫.*伏吟远转.*乾六宫/);
+      }
+      await p.select(stem, "壬");
+      A.match(await friend(), /乾六宫.*离九宫.*到此为止/);
+      await fit();
       await set("#time", "2007-04-24T18:55");
+      A.match(await friend(), /按在场看.*暂不定宫/);
       await set("#meetingDate", "2007-05-15");
       A.equal(await text("#meetingResult"), "");
       await p.select("#meetingDirection", "7");
@@ -783,6 +801,16 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#meetingResult .review-key"), /实方、日支酉 · 正西/);
       const beforeCase = await text("#meetingResult");
       const currentChart = await text(".grid");
+      await p.click("#friendReview summary");
+      await p.select(stem, "戊");
+      A.match(await friend(), /艮八宫.*近空.*震三宫/);
+      await p.select(wording, "proxy");
+      A.match(await friend(), /艮八宫.*远空.*乾六宫/);
+      await p.select(stem, "庚");
+      A.match(await friend(), /乾六宫.*仍看原宫/);
+      await p.select(stem, "");
+      A.match(await friend(), /按不在场看.*暂不定宫/);
+      await noSeatTime();
       A.equal(await p.$eval("#seatCases", el => el.open), false);
       await p.click("#seatCases summary");
       const boards = await p.$$eval("#seatCases figure", figs =>
@@ -866,8 +894,13 @@ const { pathToFileURL } = require("node:url");
         await p.$eval("#seatCases", e => getComputedStyle(e).display),
         "none"
       );
+      A.equal(
+        await p.$eval("#friendReview", e => getComputedStyle(e).display),
+        "none"
+      );
       await p.emulateMediaType("screen");
       await p.click("#seatCases summary");
+      A.match(await friend(), /按不在场看.*暂不定宫/);
       A.equal(await text("#meetingResult"), beforeCase);
       A.equal(await text(".grid"), currentChart);
       A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "7");
@@ -965,7 +998,7 @@ const { pathToFileURL } = require("node:url");
       await p.select("#meetingDirection", "");
       A.equal(await text("#meetingResult"), "");
       await p.click("#sport");
-      A.equal(await p.$("#meetingCase,#seatCases"), null);
+      A.equal(await p.$("#meetingCase,#seatCases,#friendReview"), null);
       await set("#time", "2031-09-13T18:02");
       A.equal(await text("#target option:checked"), "本人（参赛一方）");
       A.match(
