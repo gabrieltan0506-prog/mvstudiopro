@@ -386,6 +386,112 @@ const { pathToFileURL } = require("node:url");
       A.equal(await value("#time"), "2026-10-01T09:48");
       A.equal(await value("#shiftJu"), "2");
       A.equal(await page.$eval("#shiftSite", e => e.checked), false);
+      A.match(
+        await text("#shiftNote"),
+        /逐时预选.*顺转3宫.*正西休门.*西北生门/s
+      );
+      await page.click("#shiftSite");
+      A.ok(await page.$(panel + " .with-life:checked"));
+      A.equal(await page.$(panel + " fieldset input:checked"), null);
+      A.equal(await page.$(panel + " textarea"), null);
+      for (const n of [4, 9, 7, 6]) await pick(n);
+      const selected = panel + ' button[aria-pressed="true"]';
+      A.match(await text(selected), /顺转3宫/);
+      A.match(await text(panel + " [role=status]"), /与预选一致/);
+      await page.type(secondNote, "现场记录");
+      await pick(7);
+      A.equal(await page.$(selected), null);
+      A.equal(await page.$(panel + " textarea"), null);
+      A.match(await text(panel + " [role=status]"), /与预选不同/);
+      await page.click(panel + " .shift-list button");
+      A.match(await text(selected), /原位/);
+      await pick(7);
+      A.equal(await value(secondNote), "");
+      await page.select("#shiftJu", "3");
+      A.doesNotMatch(await text("#shiftNote"), /逐时预选/);
+      await page.click("#shift > summary");
+      await time("2037-10-23T09:49:37");
+      await page.click("#manual > summary");
+      await page.select("#planSpan", "1");
+      for (const n of [4, 9, 7, 6]) {
+        const sel = '.plan-directions input[value="' + n + '"]';
+        if (!(await page.$(sel + ":checked"))) await page.click(sel);
+      }
+      await page.click("#planRun");
+      const trial = await page.$$(".plan-list button");
+      const turn = await page.$$eval(".plan-list button", ns =>
+        ns.findIndex(e => /阴遁2局.*顺转3宫/.test(e.textContent))
+      );
+      A.ok(turn >= 0);
+      await trial[turn].click();
+      const arrival = async v =>
+        page.$eval(
+          "#planArrival",
+          (e, value) => {
+            e.value = value;
+            e.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          v
+        );
+      for (const [v, expected] of [
+        ["", /完整/],
+        ["2037-10-23T09:49:38", /交节/],
+        ["2037-10-23T10:55", /时辰/],
+      ]) {
+        await arrival(v);
+        await page.click("#planBoard button");
+        A.match(await text("#planBoard [role=alert]"), expected);
+        A.equal(await value("#time"), "2037-10-23T09:49:37");
+        A.equal(await page.$("#shift[open]"), null);
+      }
+      await arrival("2037-10-23T09:49:36");
+      const oldUse = await page.$("#planBoard button");
+      await trial[0].click();
+      await oldUse.evaluate(e => e.click());
+      A.equal(await page.$("#shift[open]"), null);
+      await trial[turn].click();
+      A.equal(await value("#planArrival"), "2037-10-23T09:49:37");
+      await arrival("2037-10-23T09:49:36");
+      await page.click("#planBoard button");
+      await page.waitForSelector("#shift[open]");
+      A.equal(await value("#time"), "2037-10-23T09:49:36");
+      A.match(
+        await text("#shiftNote"),
+        /09:49:36.*逐时预选.*09:49:37.*顺转3宫/s
+      );
+      A.equal(await page.$("#shiftSite:checked"), null);
+      await page.click("#shift > summary");
+      // 同局两个转向，仅预选的西北休门须先解对宫壬刑。
+      await time("2027-06-28T11:43:21");
+      await page.click("#manual > summary");
+      await page.click("#planLife");
+      await page.click("#planRun");
+      const turns = await page.$$(".plan-list button");
+      const west = await page.$$eval(".plan-list button", ns =>
+        ns.findIndex(e => /阴遁1局.*顺转4宫.*西北休门/.test(e.textContent))
+      );
+      A.ok(west >= 0);
+      await turns[west].click();
+      const squares = sel =>
+        page.$$eval(sel + " [data-slot]", ns => ns.map(n => n.textContent));
+      const originalSquares = await squares("#planBoard");
+      A.equal(originalSquares.length, 9);
+      await page.click("#planBoard button");
+      await page.click("#shiftSite");
+      await pick(7);
+      A.equal(await page.$(selected), null);
+      A.equal(await page.$(panel + " textarea"), null);
+      await pick(6);
+      A.match(await text(selected), /顺转4宫.*西北休门/);
+      A.deepEqual(await squares(panel), originalSquares);
+      A.match(await text(panel + " .opposite-check"), /东南.*先解壬击刑/);
+      A.equal(await page.$(panel + " textarea"), null);
+      await page.click(panel + " .opposite-check + label input");
+      A.ok(await page.$(panel + " textarea"));
+      await pick(6);
+      A.equal(await page.$(panel + " textarea"), null);
+      await pick(6);
+      A.equal(await page.$(panel + " textarea"), null);
       await page.click("#shift > summary");
       await time("2027-01-01T18:00");
       const original = await text("main aside .grid");

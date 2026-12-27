@@ -47,6 +47,15 @@ A.match(contestStage(clock, start, clock.time), /赛后/);
 A.match(contestStage(clock, start, "2027-01-01T00:01"), /赛中/);
 A.match(contestStage(clock, clock.time), /终场未核实/);
 A.match(contestStage(clock, "2027-01-01T00:00:02"), /赛前提问/);
+// 跨年按北京时间。实际赛程只能核到录入时刻，原问时仍可早于开赛。
+const now = Date.parse(clock.time + "+08:00");
+const earlier = chart("2026-12-31T22:59");
+A.match(contestStage(earlier, start, "", now), /赛前提问/);
+A.match(contestStage(clock, start, clock.time, now), /赛后/);
+A.match(contestStage(clock, start, "", now), /终场未核实/);
+A.throws(() => contestStage(clock, start, clock.time, now - 1), /终场尚未/);
+A.throws(() => contestStage(earlier, clock.time, "", now - 1), /开赛尚未/);
+A.throws(() => contestStage(clock, start, "", NaN), /录入时间/);
 A.throws(() => contestStage(clock, start, start));
 A.throws(() => contestStage(clock, "2027-02-29T18:00"));
 A.throws(() => contestStage(clock, ""));

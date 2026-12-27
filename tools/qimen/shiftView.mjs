@@ -184,15 +184,17 @@ export function bindShift($, escape) {
     good.disabled = true;
     run.disabled = true;
     note.textContent = "";
+    const restPlan = plan?.kind === "rest" ? plan : null;
     const showLayout = showSiteLayout(
       layout,
-      site.checked && !plan ? current : null,
-      steps
+      site.checked && (!plan || restPlan) ? current : null,
+      steps,
+      restPlan
     );
     good.parentNode.hidden = showLayout;
     run.hidden = showLayout;
     if (!current) return;
-    if (plan) return planned();
+    if (plan && !restPlan) return planned();
     const c = current;
     const day = c.locate(c.pillars[2][0]),
       hour = c.locate(c.pillars[3][0]);
@@ -228,7 +230,9 @@ export function bindShift($, escape) {
         .join("、") +
       "。";
     if (!site.checked || showLayout) {
-      note.textContent = text;
+      note.textContent = restPlan
+        ? text + "逐时预选 · " + restPlan.label + "。现场请重新勾选可摆方位。"
+        : text;
       return;
     }
     const check = shiftReview(c, {

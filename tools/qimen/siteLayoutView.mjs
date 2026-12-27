@@ -56,7 +56,7 @@ export function noteFor(cell) {
 }
 
 // 只在手选局的现场对照中显示，换盘后释放本次选项。
-export function showSiteLayout(root, c, steps) {
+export function showSiteLayout(root, c, steps, reference = null) {
   root.oninput = null;
   root.replaceChildren();
   root.hidden = true;
@@ -72,6 +72,8 @@ export function showSiteLayout(root, c, steps) {
     <div role="status"></div><div class="site-options"></div>`;
   const status = root.querySelector('[role="status"]'),
     out = root.querySelector(".site-options");
+  // 只沿用预选的用门，现场有哪些位置仍须重新勾选。
+  root.querySelector(".with-life").checked = reference?.withLife ?? false;
   function render() {
     out.replaceChildren();
     const places = Array.from(
@@ -97,6 +99,12 @@ export function showSiteLayout(root, c, steps) {
     const view = i => {
       const { board, rest, second, caution } = options[i];
       if (list.children[i].getAttribute("aria-pressed") === "true") return;
+      if (reference)
+        status.textContent =
+          reference.delta === options[i].delta &&
+          reference.withLife === withLife
+            ? "转向、用门均与预选一致，仍须核实格局、对宫和物件。"
+            : "本次转向或用门与预选不同，请按当前方案重新核实。";
       Array.from(list.children).forEach((b, j) =>
         b.setAttribute("aria-pressed", String(i === j))
       );
@@ -134,7 +142,15 @@ export function showSiteLayout(root, c, steps) {
       list.append(b);
     });
     out.append(list, detail);
-    view(0);
+    const preferred = reference
+      ? options.findIndex(
+          o => o.delta === reference.delta && withLife === reference.withLife
+        )
+      : 0;
+    if (preferred >= 0) view(preferred);
+    else
+      status.textContent =
+        "当前条件与预选不同。请复核方位和用门，或另选下方方案。";
   }
   root.oninput = e => {
     if (e.target.matches("input[type=checkbox]")) render();

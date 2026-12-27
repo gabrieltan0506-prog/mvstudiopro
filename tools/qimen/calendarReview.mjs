@@ -143,8 +143,8 @@ export function contestRoles(c, solo) {
   };
 }
 
-// 实际赛程只核对原问时先后，不把预告、报道或当前问时用作开赛时间。
-export function contestStage(c, start, end = "") {
+// 不传录入时间时只比先后。实际赛程另核是否已经发生，不能用预告或报道代填。
+export function contestStage(c, start, end = "", recordedAt) {
   if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
     throw Error("请使用阴盘问事原盘");
   const stamp = value => {
@@ -153,10 +153,10 @@ export function contestStage(c, start, end = "") {
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(value)
     )
       throw Error("请填写完整的北京时间");
-    const ms = Date.parse(value + "Z");
+    const ms = Date.parse(value + "+08:00");
     if (
       !Number.isFinite(ms) ||
-      new Date(ms).toISOString().slice(0, 19) !==
+      new Date(ms + 28800000).toISOString().slice(0, 19) !==
         (value.length === 16 ? value + ":00" : value)
     )
       throw Error("请核对实际比赛日期与时间");
@@ -167,6 +167,12 @@ export function contestStage(c, start, end = "") {
     close = end === "" ? null : stamp(end);
   if (close !== null && close <= open)
     throw Error("终场必须晚于开赛，跨日请填次日日期");
+  if (recordedAt !== undefined) {
+    if (!Number.isFinite(recordedAt)) throw Error("请核对录入时间");
+    if (open > recordedAt) throw Error("开赛尚未发生，请只填实际开赛时间。");
+    if (close !== null && close > recordedAt)
+      throw Error("终场尚未发生，请先留空。");
+  }
   if (ask < open) return "赛前提问。只核对时间顺序，不据此判定预测命中。";
   if (close === null) return "已到开赛时间，终场未核实。不能计作赛前提问。";
   return ask < close

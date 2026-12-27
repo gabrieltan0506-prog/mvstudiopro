@@ -149,13 +149,61 @@ export function bindPlan($, pick) {
             return p;
           });
           view.prepend(note, ...descriptions);
+          const label = document.createElement("label");
+          label.textContent = "现场北京时间";
+          const arrival = $("#time").cloneNode(false);
+          arrival.id = "planArrival";
+          arrival.value = o.time;
+          label.append(arrival);
+          const error = document.createElement("p");
+          error.setAttribute("role", "alert");
+          arrival.oninput = event => {
+            event.stopPropagation();
+            error.textContent = "";
+          };
           const use = document.createElement("button");
           use.type = "button";
-          use.textContent = "带入时间与局数，到场复核";
+          use.textContent = "带入现场时间、局数与预选转向";
           use.onclick = () => {
-            if (view.contains(use) && list.contains(button)) pick(o.time, o.ju);
+            if (
+              !layoutActionAvailable(use) ||
+              !view.contains(use) ||
+              !list.contains(button)
+            )
+              return;
+            try {
+              if (!arrival.value || !arrival.validity.valid)
+                throw Error("请填完整且有效的现场时间。");
+              const current = manualChart(arrival.value, o.ju);
+              if (
+                Math.abs(arrival.valueAsNumber - Date.parse(o.time + "Z")) >=
+                  7200000 ||
+                current.pillars.join("") !== o.board.pillars.join("")
+              )
+                throw Error("现场时辰或四柱已变，请按实际时间重新筛选。");
+              if (current.term !== chart(o.time).term || current.dun !== o.dun)
+                throw Error("现场已交节或换遁，请按实际时间重新筛选。");
+              const match = layoutOptions(current, {
+                places: placesChosen(),
+                withLife: $("#planLife").checked,
+              })?.options.find(
+                v =>
+                  v.delta === o.delta &&
+                  v.rest.n === o.rest.n &&
+                  v.second?.n === o.second?.n
+              );
+              if (!match) throw Error("可摆方位或用门已变，请重新筛选。");
+              pick(arrival.value, o.ju, {
+                kind: "rest",
+                delta: match.delta,
+                withLife: !!match.second,
+                label: button.textContent,
+              });
+            } catch (e) {
+              error.textContent = e.message;
+            }
           };
-          view.append(use);
+          view.append(label, use, error);
         };
         list.append(button);
       }
