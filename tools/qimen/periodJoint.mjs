@@ -1,3 +1,4 @@
+import { relationshipLinks } from "./relationshipTiming.mjs";
 import {
   pairedReview,
   tombReview,
@@ -291,7 +292,7 @@ export function periodJoint(chart, pan, s, timing) {
             "在" +
             b.yearBranch.name +
             "宫，" +
-            linked.map(p => p.who + "宫" + p.link).join("、") +
+            relationshipLinks(b).join("、") +
             "。"
           : "",
         action:

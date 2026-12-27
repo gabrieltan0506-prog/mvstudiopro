@@ -31,6 +31,16 @@ const { pathToFileURL } = require("node:url");
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#lifeMode");
       await p.select("#gender", "male");
+      await set("#birthday", "1975-02-14T12:00");
+      await set("#since", "2027");
+      const rel = await p.$(".period .relationship-check");
+      await (await rel.$("summary")).click();
+      A.match(
+        await rel.evaluate(el => el.textContent),
+        /酉为桃花支.*冲年支卯.*年见印.*奇门原宫/s
+      );
+      A.equal((await rel.$$("[data-slot]")).length, 9);
+      A.ok(await rel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await set("#birthday", "1975-02-20T12:00");
       await set("#since", "2050");
       const lookup = await p.$(".period .monthly-outlook");

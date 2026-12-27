@@ -103,6 +103,38 @@ function positions(pan, segment) {
   };
 }
 
+export function relationshipLinks({ shared, self, other }) {
+  return (shared ? [self] : [self, other])
+    .filter(p => p.link)
+    .map(p => {
+      const who = shared ? "双方" : p.who;
+      return {
+        同宫: "与" + who + "同宫",
+        对宫: "与" + who + "所在宫相对",
+        冲实: "冲实" + who + "原宫",
+        填实: "填实" + who + "原宫",
+      }[p.link];
+    });
+}
+
+// 第21课 55:16–55:56，第22课 01:10–01:55。工具只核当令支实际合冲、暗合原局的部分。
+// 不以运干同气代替支运，不从单个桃花字定婚期。
+function peachReview(chart, segment, active, hits) {
+  if (segment.half !== "branch" || active.length !== 1) return null;
+  const [symbol] = active;
+  if (symbol !== segment.luck.branch || !/^[子午卯酉]$/.test(symbol))
+    return null;
+  const effects = hits
+    .filter(h => h.by === symbol && ["sixCombine", "sixClash"].includes(h.type))
+    .map(h => h.verb + h.title);
+  for (const pos of chart.pillarNames) {
+    const target = chart.pillars[pos].branch;
+    if (isCourseHiddenCombine(symbol, target))
+      effects.push("暗合" + labels[pos] + "支" + target);
+  }
+  return effects.length ? { symbol, effects } : null;
+}
+
 export function relationshipTiming(
   chart,
   year,
@@ -142,8 +174,16 @@ export function relationshipTiming(
   if (has(luck, "夫妻星") && has(annual, "印")) result.push("夫妻星运逢印年");
   if (has(luck, "夫妻星") && has(annual, "夫妻星"))
     result.push("运年均见夫妻星");
-  const repeat = luck.stars.some(s =>
-    annual.stars.some(a => s.symbol === a.symbol)
+  const peach = original.length
+    ? peachReview(chart, segment, active, luckHits)
+    : null;
+  if (peach && annual.stars.length && !result.length) {
+    const kinds = [...new Set(annual.stars.map(a => a.kind))].join("、");
+    result.push(peach.symbol + "运按桃花支核对，年见" + kinds);
+  }
+  const repeat = annual.stars.some(
+    a =>
+      luck.stars.some(s => s.symbol === a.symbol) || peach?.symbol === a.symbol
   );
   const separate = separateBirthReason(chart, pan, segment);
   const joint =
@@ -165,7 +205,17 @@ export function relationshipTiming(
           : board.linked
             ? "年支触及原宫，八字条件不足"
             : "两边未见共同线索";
-  return { original, luck, annual, result, board, joint, repeat, verdict };
+  return {
+    original,
+    luck,
+    annual,
+    result,
+    board,
+    joint,
+    repeat,
+    verdict,
+    peach,
+  };
 }
 
 export function relationshipTimingView(row, escape, early = false) {
@@ -179,6 +229,21 @@ export function relationshipTimingView(row, escape, early = false) {
         s => s.symbol + "为" + s.kind + "，" + s.effects.join("、")
       ),
     ];
+    if (section === row.luck && row.peach) {
+      const { symbol, effects } = row.peach;
+      const seen = new Set([
+        ...section.stars.flatMap(s => s.effects),
+        ...section.links.map(x => x.slice(1)),
+      ]);
+      const extra = effects.filter(e => !seen.has(e));
+      list.push(
+        symbol +
+          "为桃花支" +
+          (extra.length
+            ? "，" + symbol + extra.join("、")
+            : "，上述作用只计一次")
+      );
+    }
     return list.join("。") || "本项未见合冲引动或星印直接作用";
   }
   const { self, other, shared, yearBranch } = row.board;
@@ -191,17 +256,7 @@ export function relationshipTimingView(row, escape, early = false) {
     );
   if (row.board.branchLimits.length)
     limits.push("年支原宫受限：" + row.board.branchLimits.join("、"));
-  const links = (shared ? [self] : [self, other])
-    .filter(p => p.link)
-    .map(p => {
-      const who = shared ? "双方" : p.who;
-      return {
-        同宫: "与" + who + "同宫",
-        对宫: "与" + who + "所在宫相对",
-        冲实: "冲实" + who + "原宫",
-        填实: "填实" + who + "原宫",
-      }[p.link];
-    });
+  const links = relationshipLinks(row.board);
   const source =
     who(self) +
     "，" +
@@ -241,6 +296,6 @@ export function relationshipTimingView(row, escape, early = false) {
     escape(evidence) +
     "</p><p><b>奇门原宫</b>　" +
     escape(source) +
-    "</p><small>盲派第 21、22 课与王氏 W09 第 2790、2796、3152、3163 段分列核对。男取财、女取官杀，支取本气。这里只核星印配合及日支合、冲、暗合，穿不计入。年支同宫或相对只核位置。不能据此定婚期或分合，认识、领证、办宴分开核实。</small></details>"
+    "</p><small>盲派第 21、22 课与王氏 W09 第 2790、2796、3152、3163 段分列核对。男取财、女取官杀，支取本气。核星印配合及日支合、冲、暗合，穿不作合冲。子午卯酉支运另查实际作用，不能单凭桃花断婚期。年支同宫或相对只核位置。不能据此定婚期或分合，认识、领证、办宴分开核实。</small></details>"
   );
 }

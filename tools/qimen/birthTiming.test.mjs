@@ -33,6 +33,9 @@ const pick = n =>
 const size = 121;
 const counts = { same: [], month: [], work: [], relationship: [], cash: [] };
 const linked = new Set();
+let hasPeach = 0,
+  linkedPeach = 0,
+  peachOnly = 0;
 const cashStates = new Set();
 let cashJoint = 0;
 
@@ -200,6 +203,34 @@ for (let i = 0; i < size; i++) {
           !!(same && love.original.length && love.result.length && board.linked)
         );
         const text = relationshipTimingView(love, x => x);
+        if (love.peach) {
+          hasPeach++;
+          if (love.joint) linkedPeach++;
+          const { symbol, effects } = love.peach;
+          A.ok(love.original.length);
+          A.equal(s.half, "branch");
+          A.equal(s.luck.branch, symbol);
+          A.match(symbol, /^[子午卯酉]$/);
+          A.ok(effects.length);
+          A.ok(text.includes(symbol + "为桃花支"));
+          A.ok(
+            effects.every(
+              e => /^(暗合|合|冲)[年月日时]支/.test(e) && text.includes(e)
+            )
+          );
+          A.doesNotMatch(text, /当令运<\/b>　本项未见/);
+          if (!annual.stars.length) {
+            peachOnly++;
+            A.equal(love.joint, false);
+            A.deepEqual(love.result, []);
+          }
+        } else A.doesNotMatch(text, /为桃花支/);
+        const combined = rows.find(v => v.topic.startsWith("感情"));
+        if (combined) {
+          A.doesNotMatch(combined.qm, /宫同宫/);
+          if (board.shared && board.linked)
+            A.equal(combined.qm.split("双方").length, 2);
+        }
         const points = board.shared ? [board.self] : [board.self, board.other];
         let limited = 0;
         for (const p of points) {
@@ -534,3 +565,6 @@ A.equal(fundingNote({ god: "六合", star: "任" }), "");
 A.doesNotMatch(fundingNote({ god: "腾蛇", star: "任" }), /天英/);
 A.doesNotMatch(fundingNote({ god: "六合", star: "英" }), /腾蛇/);
 A.match(fundingNote({ god: "腾蛇", star: "英" }), /腾蛇.*落空.*天英.*实际可用/);
+
+A.ok(hasPeach > linkedPeach && linkedPeach > 0 && peachOnly > 0);
+console.log({ hasPeach, linkedPeach, peachOnly });
