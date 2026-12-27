@@ -98,6 +98,20 @@ const A = require("node:assert/strict");
         A.match(content, expected);
         A.doesNotMatch(content, /获讯候选|22:55 前/);
       }
+      // 乙卯时的申日，核对入时、出时和日界，区分原例回访与本盘。
+      const start = await open("1991-02-07T04:55");
+      A.match(start, /远空转乾六宫.*获讯候选.*04:55 后至 1991-02-07 22:55 前/s);
+      A.match(start, /原例对读 · 2006 年 2 月 12 日巳时.*只记当晚获讯/s);
+      for (const [clock, line] of [
+        ["04:54", /伏吟远转到坎一宫.*日支申/],
+        ["06:55", /留在原宫.*日支申/],
+        ["22:54", /伏吟远转到坎一宫.*日支申/],
+        ["22:55", /伏吟远转到乾六宫.*日支酉/],
+      ]) {
+        const content = await open("1991-02-07T" + clock);
+        A.match(content, line);
+        A.doesNotMatch(content, /转转|获讯候选/);
+      }
       await open("2022-03-20T09:08");
       await p.select("#target", "spouse");
       A.equal(await p.$(box), null);

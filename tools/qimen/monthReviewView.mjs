@@ -121,13 +121,21 @@ function yearlyFacts(box, year, onEdit) {
   const end = put(endLabel, "input");
   end.type = "date";
   end.setAttribute("aria-label", "租约到期日");
+  // 日期只填了一部分时，浏览器也会返回空字符串。换年后仍须区分未填与未填完。
+  const unfinished = new Set();
+  const clearEnd = put(facts, "button", "清空未填完的到期日");
+  clearEnd.type = "button";
   const controls = [...fields, start, day, end];
   function syncCycle() {
     firstLabel.hidden =
       dayLabel.hidden =
       endLabel.hidden =
         cycle.value !== "按季";
-    if (firstLabel.hidden) start.value = day.value = end.value = "";
+    if (firstLabel.hidden) {
+      start.value = day.value = end.value = "";
+      unfinished.delete(year.value);
+    }
+    clearEnd.hidden = !unfinished.has(year.value);
   }
   const note = put(facts, "p");
   function showFacts() {
@@ -151,34 +159,59 @@ function yearlyFacts(box, year, onEdit) {
           .join(" · ")
       : "";
   }
-  for (const el of controls)
-    el.onchange = () => {
-      syncCycle();
-      byYear.set(
-        year.value,
-        Object.fromEntries(
-          controls.map(v => [v.getAttribute("aria-label"), v.value])
-        )
-      );
-      showFacts();
-      onEdit();
-    };
+  const save = () => {
+    syncCycle();
+    byYear.set(
+      year.value,
+      Object.fromEntries(
+        controls.map(v => [v.getAttribute("aria-label"), v.value])
+      )
+    );
+    showFacts();
+    onEdit();
+  };
+  for (const el of controls) el.onchange = save;
+  const editEnd = () => {
+    if (end.validity.badInput) unfinished.add(year.value);
+    else unfinished.delete(year.value);
+    save();
+  };
+  end.oninput = end.onchange = editEnd;
+  // 空栏开始输入时可能没有 input 事件。换年回来后的空框仍须显式清除。
+  end.onkeyup = end.onblur = event => {
+    if (end.validity.badInput && !unfinished.has(year.value)) editEnd();
+    else if (
+      !end.validity.badInput &&
+      unfinished.has(year.value) &&
+      (event.key === "Backspace" || event.key === "Delete")
+    )
+      editEnd();
+  };
+  clearEnd.onclick = () => {
+    end.value = "";
+    unfinished.delete(year.value);
+    save();
+  };
+  let shownYear;
   const update = () => {
     heading.textContent = year.value + " 公历年 · 本人所得、资金来源与积蓄";
     facts.hidden =
       Number(year.value) > new Date(Date.now() + 28800000).getUTCFullYear();
-    controls.forEach(
-      v =>
-        (v.value =
-          byYear.get(year.value)?.[v.getAttribute("aria-label")] ??
-          (v === start || v === day || v === end ? "" : "未记录"))
-    );
+    for (const v of controls) {
+      if (v === end && shownYear === year.value && unfinished.has(year.value))
+        continue;
+      v.value =
+        byYear.get(year.value)?.[v.getAttribute("aria-label")] ??
+        (v === start || v === day || v === end ? "" : "未记录");
+    }
+    shownYear = year.value;
     syncCycle();
     showFacts();
   };
   return {
     update,
     read: () => (facts.hidden ? undefined : byYear.get(year.value)),
+    unfinishedEnd: () => unfinished.has(year.value),
   };
 }
 
@@ -332,6 +365,10 @@ export function bindMonthReview(
     if (actual?.房租缴付周期 !== "按季" || !actual.本轮首个缴租月) return;
     const box = put(report, "div");
     box.className = "quarterly-rent";
+    if (facts.unfinishedEnd()) {
+      put(box, "p", "请补全租约到期日或清空后再核对。");
+      return;
+    }
     const end = actual.租约到期日;
     const day = actual.固定缴租日;
     let periods;

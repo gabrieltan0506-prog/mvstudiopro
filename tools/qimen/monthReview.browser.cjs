@@ -272,6 +272,26 @@ const A = require("node:assert/strict");
         (await p.$$(".quarterly-rent .review-board [data-slot]")).length,
         54
       );
+      await p.focus(expiry);
+      await p.keyboard.press("Backspace");
+      A.equal(await p.$eval(expiry, el => el.validity.badInput), true);
+      A.deepEqual(await summaries(), []);
+      await p.click(trigger);
+      await p.click(trigger);
+      A.match(await text(".quarterly-rent"), /请补全租约到期日/);
+      await p.select(yearly, "2019");
+      A.equal(await p.$eval(".year-facts button", el => el.hidden), true);
+      await p.select(yearly, "2020");
+      await p.click(trigger);
+      A.deepEqual(await summaries(), []);
+      await p.click(".year-facts button");
+      A.equal((await summaries()).length, 4);
+      await p.focus(expiry);
+      await p.keyboard.press("1");
+      A.deepEqual(await summaries(), []);
+      await p.keyboard.press("Backspace");
+      A.equal((await summaries()).length, 4);
+      await ends("2021-05-31");
       await p.select(day, "01");
       A.deepEqual(await summaries(), [
         ...["03", "06", "09", "12"].map(

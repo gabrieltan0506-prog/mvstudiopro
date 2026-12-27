@@ -241,13 +241,22 @@ export function paymentPanel(c, mode, seats) {
   reset.type = "button";
   const result = add(panel, "div");
   result.setAttribute("aria-live", "polite");
+  const inputs = fields.flatMap(({ date, time }) => [date, time]);
+  let incomplete;
   function render() {
     result.replaceChildren();
-    const unknown = undated?.value === "unknown";
+    incomplete = inputs.find(el => el.validity.badInput);
     if (undated) {
-      actual.date.disabled = actual.time.disabled = unknown;
-      undated.disabled =
-        !unknown && Boolean(actual.date.value || actual.time.value);
+      undated.disabled = [actual.date, actual.time].some(
+        el => el.value || el.validity.badInput
+      );
+      if (undated.disabled) undated.value = "";
+      actual.date.disabled = actual.time.disabled = undated.value === "unknown";
+    }
+    if (incomplete) {
+      result.textContent =
+        "请补全" + incomplete.parentElement.textContent + "或清空该栏。";
+      return;
     }
     try {
       const { entries, note } = paymentRecord(
@@ -256,7 +265,7 @@ export function paymentPanel(c, mode, seats) {
         fields.map(field => ({
           date: field.date.value,
           time: field.time.value,
-          undated: field === actual && unknown,
+          undated: field === actual && undated?.value === "unknown",
         }))
       );
       if (!entries.length) return;
@@ -317,7 +326,13 @@ export function paymentPanel(c, mode, seats) {
       result.textContent = e.message;
     }
   }
-  for (const { date, time } of fields) date.oninput = time.oninput = render;
+  for (const input of inputs) {
+    input.oninput = render;
+    // 从留空到半填、再删空时，浏览器可能一直返回空串，不触发 input。
+    input.onkeyup = input.onblur = () => {
+      if (incomplete || input.validity.badInput) render();
+    };
+  }
   reset.onclick = () => {
     if (undated) undated.value = "";
     for (const { date, time } of fields) date.value = time.value = "";
