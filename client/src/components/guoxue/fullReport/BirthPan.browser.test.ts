@@ -75,7 +75,11 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           <Reader view={window.sample} printedPages={window.pages} today="2026-12-26" onAsk={ask}/>
           {ref && <ReadingChat
             reading={{view:window.sample,pages:window.pages,recent:[],plan:{weeks:[]},today:"2026-12-26"}}
-            initial={ref} points={0} close={()=>ask(undefined)} />}
+            initial={ref} points={0} close={()=>ask(undefined)}
+            api={{chat:{ mutate:async ({request})=>{
+              window.sent=request.reference;
+              return {status:"refused",provider:"local",answer:"仅核对引用范围",sources:[],alert:"none"};
+            }}}} />}
         </>;
       }
       createRoot(document.querySelector("main")).render(<Preview/>);
@@ -347,6 +351,35 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       await nav(3);
       expect(await text()).not.toContain("可用余额");
       expect(await text()).not.toContain("奇门");
+      // 从日历查看月度口径后，应能直接回到同一日，不能把整月当作当天提交。
+      const date = await readDay();
+      await page.click(".rr-detail .rr-ask");
+      const source = 'dialog select[aria-label="引用页或月份"]';
+      await page.waitForSelector(source);
+      await page.select(source, "m2028-04");
+      expect(await page.$eval(source, e => e.value)).toBe("m2028-04");
+      await page.select(source, "d" + date);
+      expect(await page.$eval(source, e => e.value)).toBe("d" + date);
+      expect(
+        await page.$eval(source, e => e.selectedOptions[0].textContent)
+      ).toContain("八字");
+      await page.type("dialog textarea", "这一天呢？");
+      await page.click("dialog .rd-btn.primary");
+      await page.click("dialog .rd-btn.primary");
+      await page.waitForFunction(
+        (d: string) => Reflect.get(window, "sent")?.date === d,
+        { timeout: 3000 },
+        date
+      );
+      const request = await page.evaluate(() => Reflect.get(window, "sent"));
+      const month = sample.months.find(m => m.id === "2028-04")!;
+      expect(request).toEqual({
+        date,
+        month: month.id,
+        year: month.year,
+        ...(sample.pages ? { page: sample.pages.months[month.id] } : {}),
+      });
+      await page.click('[aria-label="关闭问答"]');
       await nav(2);
       await page.select(".rr-picker select", "2027-05");
       expect(await text()).not.toContain("奇门");

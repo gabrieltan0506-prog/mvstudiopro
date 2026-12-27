@@ -416,16 +416,23 @@ export function workspace(member: Member, dep: Dependencies) {
         req.reference.date < current.start
       )
         throw new ReadingError("所选日期早于命书起始日，未扣积分。");
-      const medical =
-        data &&
-        req.reference.page &&
-        bookSequence(data)[req.reference.page - 1] === "medical";
+      const page =
+        data && req.reference.page
+          ? bookSequence(data)[req.reference.page - 1]
+          : undefined;
+      const medical = page === "medical";
+      // 生时页的日期是运段定位。真正的日历追问只续接有同日来源的答复，旧记录仍可回看。
+      const day =
+        req.scope === "report" && req.reference.date && page !== "birth-grid"
+          ? "day-" + req.reference.date
+          : undefined;
       // 原書回答仍可回看。問卷換版後不再轉送舊內容，預防對照也不能混進一般章節。
       const history = (current.messages ?? [])
         .filter(
           m =>
             m.conversationId === req.conversationId &&
             m.scope === req.scope &&
+            (!day || m.reply.sources.some(s => s.id === day)) &&
             m.planRevision === current.plan.revision &&
             (req.scope !== "report" ||
               !m.reply.sources.some(s => s.id.startsWith("topic-") || s.url) ||

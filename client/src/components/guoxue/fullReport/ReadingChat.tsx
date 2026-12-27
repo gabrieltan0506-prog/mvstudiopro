@@ -97,12 +97,16 @@ export function ReadingChat({
   const reference =
     scope === "weekly" ? { week: ref.week ?? currentWeek } : ref;
   const position = ref.date ?? ref.month ?? (ref.year ? ref.year + " 年" : "");
+  // 逐日引用可切到节月再返回，恢复原来的页、年、月、日。生时首日只用于定位运段。
+  const calendarDay =
+    scope === "report" && !initialPhase ? initial.date : undefined;
+  const dayOption = calendarDay ?? (!phase ? ref.date : undefined);
   const selected = phase
     ? "phase"
-    : ref.page
-      ? "p" + ref.page
-      : ref.date
-        ? "d" + ref.date
+    : ref.date
+      ? "d" + ref.date
+      : ref.page
+        ? "p" + ref.page
         : ref.month
           ? "m" + ref.month
           : ref.year
@@ -114,7 +118,8 @@ export function ReadingChat({
       setLines([]);
       setError("");
     }
-    if (v === "phase") return setRef(initial);
+    if (v === "phase" || (calendarDay && v === "d" + calendarDay))
+      return setRef(initial);
     const n = v.slice(1);
     setRef(
       !v
@@ -240,8 +245,11 @@ export function ReadingChat({
                 {initial.date} 起
               </option>
             )}
-            {!phase && ref.date && (
-              <option value={"d" + ref.date}>{ref.date}</option>
+            {dayOption && (
+              <option value={"d" + dayOption}>
+                {dayOption}
+                {scope === "report" ? " · 八字流日" : ""}
+              </option>
             )}
             {scope === "report" &&
               reading.view?.years.map(y => (
@@ -259,7 +267,9 @@ export function ReadingChat({
               .map(n => (
                 <option key={n} value={"p" + n}>
                   命书第 {n} 页
-                  {!phase && ref.page === n && position ? " · " + position : ""}
+                  {!ref.date && ref.page === n && position
+                    ? " · " + position
+                    : ""}
                 </option>
               ))}
           </select>

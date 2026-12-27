@@ -68,6 +68,27 @@ const fixedBirthReply = () =>
     "refused",
     "生时原盘固定，不转宫、不自选局。若要核对现场布局，请在现场另起问事盘。"
   );
+// 日历问答不从月盘取应期。普通的“开门营业”“工作交接”不属于盘面判断。
+function usesDayQimen(value: string, daySelected: boolean, question = false) {
+  const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
+  const text = question
+    ? compact.replace(/(?:不(?:要|必)?|别)(?:用|看|按|参考)奇门(?:遁甲)?/g, "")
+    : compact;
+  // 月页和全书也能输入明确的断日请求。生时页上标识运段的日期本身不代表流日。
+  if (
+    !daySelected &&
+    !/逐日|流日|每日吉凶|日运势|(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:看|断|判|分析|判断|推算|测)?(?:今天|明天|后天|当天|这一天|这天|那天|[0-9]{1,2}月[0-9]{1,2}[日号])|(?:今天|明天|后天|当天|这一天|这天|那天)(?:能否|可以)?(?:用|照|按)奇门/.test(
+      text
+    )
+  )
+    return false;
+  return /奇门|阴盘|值符|值使|移星换斗|[阴阳]遁[一二三四五六七八九1-9]局|[休生伤杜景死惊开]门(?:落|临|受制|门迫)|[坎坤震巽乾干兑艮离][一二三四五六七八九1-9]?宫/.test(
+    text
+  );
+}
+const dayBoundary = () =>
+  local("refused", "逐日只按八字核对。奇门分析到流月，请切换到对应节月查看。");
+
 const refusalText = (text: string) => {
   const normalized = cn(text.normalize("NFKC"))
     .replace(new RegExp("[\\p{Cf}*#]", "gu"), "")
@@ -196,6 +217,10 @@ export async function answerReportChat(
   const birthPage = selected === "birth-grid";
   if (input.scope === "report" && changesBirthChart(question, birthPage))
     return fixedBirthReply();
+  const daily =
+    input.scope === "report" && !!input.reference.date && !birthPage;
+  if (input.scope === "report" && usesDayQimen(question, daily, true))
+    return dayBoundary();
   const safeExtract =
     input.scope !== "report" ||
     selected === "medical" ||
@@ -203,6 +228,7 @@ export async function answerReportChat(
   const instructions = safeExtract
     ? '只按题名选择最符合用户问题的1至3个资料序号，按相关性排序，不改写健康建议。返回 {"citations":[0]}。'
     : "生时原盘固定，不得转宫或自选局。先回答用户当前的问题，再给一条可执行的建议。使用简体中文，少于300字，不得生成链接或自编来源。" +
+      (daily ? "本次只依据八字流日和书内该日记录，不得引用奇门断日。" : "") +
       (why
         ? "用户主动追问原因，可解释提供的个人依据，须说明属于传统取象，不公开内部规则。"
         : "只说结论、时间、条件和行动，不讲命理推导。") +
@@ -211,7 +237,13 @@ export async function answerReportChat(
     question,
     history: safeExtract
       ? history.map(({ question }) => ({ question }))
-      : history,
+      : daily
+        ? history.filter(
+            t =>
+              !usesDayQimen(t.question, true, true) &&
+              !usesDayQimen(t.answer, true)
+          )
+        : history,
     reference: safeExtract ? undefined : input.reference,
     facts: safeExtract ? facts.map(choiceLabel) : facts.map(f => f.text),
   });
@@ -235,6 +267,7 @@ export async function answerReportChat(
       changesBirthChart(answer, birthPage || birthTerms.test(question))
     )
       return fixedBirthReply();
+    if (!safeExtract && usesDayQimen(answer, daily)) return dayBoundary();
     const method =
       /通根|伏吟|暗合|[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥](?:生|克|合|穿|冲|刑)[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]/;
     if (

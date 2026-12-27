@@ -1450,3 +1450,109 @@ it.each([
   },
   45000
 );
+
+it("逐日问答只看八字，同会话的月盘、别日与生时段不带入日答", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const { view, pages } = await app.read(id);
+  const first = view!.months[0],
+    date = first.start,
+    next = first.days[1].date;
+  const base = { ...question(), scope: "report" as const };
+  const ask = (
+    q: string,
+    ref: { date?: string; month?: string; page?: number; year?: number },
+    requestId = randomUUID()
+  ) => app.chat(id, { ...base, question: q, reference: ref, requestId });
+  const seen: Array<{
+    history: { question: string; answer: string }[];
+    facts: string[];
+  }> = [];
+  let body = "本月奇门单看岗位，先核实交接。";
+  const capture = vi.fn(async ({ payload }: { payload: string }) => {
+    seen.push(JSON.parse(payload));
+    return JSON.stringify({ answer: body, citations: [0] });
+  });
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  expect((await ask("这个月的岗位怎样？", { month: first.id })).status).toBe(
+    "answered"
+  );
+  body = "生时奇门在原盘上按运段核对。";
+  expect(
+    (await ask("这个运段的原宫呢？", { year: first.year, page: pages, date }))
+      .status
+  ).toBe("answered");
+  body = "先确认交接，再核对日期。";
+  const key = randomUUID();
+  const day = await ask("这一天先做什么？", { date }, key);
+  expect(day.status).toBe("answered");
+  expect(day.sources[0].id).toBe("day-" + date);
+  expect(seen[2].history).toEqual([]);
+  expect(seen[2].facts.join(" ")).not.toContain("奇门");
+  expect(await ask("这一天先做什么？", { date }, key)).toEqual(day);
+  expect(seen).toHaveLength(3);
+  await ask("还有什么要留意？", {
+    date,
+    month: first.id,
+    page: view!.pages!.months[first.id],
+  });
+  expect(seen[3].history).toEqual([
+    { question: "这一天先做什么？", answer: body },
+  ]);
+  await ask("第二天呢？", { date: next });
+  expect(seen[4].history).toEqual([]);
+  expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18, 18, 18]);
+}, 30000);
+
+it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const date = "2027-01-01";
+  const send = (
+    q: string,
+    reference: { date?: string; month?: string } = { date }
+  ) =>
+    app.chat(id, {
+      ...question(),
+      scope: "report",
+      question: q,
+      reference,
+    });
+  const capture = vi.fn(async () =>
+    JSON.stringify({ answer: "今日按奇門開門落乾宮，利交接。", citations: [0] })
+  );
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  for (const q of [
+    "用奇門看這天吉凶",
+    "這一天照陰盤奇門怎麼判？",
+    "流日可以用奇门分析吗？",
+  ]) {
+    expect(await send(q)).toMatchObject({
+      status: "refused",
+      provider: "local",
+      answer: expect.stringContaining("流月"),
+    });
+  }
+  expect((await send("用奇門看明天的吉凶", { month: "2026-12" })).status).toBe(
+    "refused"
+  );
+  expect((await send("按奇門逐日判斷", {})).status).toBe("refused");
+  expect(capture).not.toHaveBeenCalled();
+  expect((await send("当天先做什么？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "生门临震三宫，这天可以签约。", citations: [0] })
+  );
+  expect((await send("这天签约前要查什么？")).status).toBe("refused");
+  expect(capture).toHaveBeenCalledTimes(2);
+  expect((await app.read(id)).recent).toHaveLength(0);
+  expect(Array.from(x.charges.values())).toEqual([500]);
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "开门营业前先检查清单。", citations: [0] })
+  );
+  expect((await send("不用奇门，按八字看开门在上午要留意什么？")).status).toBe(
+    "answered"
+  );
+  expect(Array.from(x.charges.values())).toEqual([500, 18]);
+}, 30000);
