@@ -1,6 +1,6 @@
 import { chart } from "./chart.mjs";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
-import { healthHour, healthSubjects } from "./read.mjs";
+import { healthHour, healthSubjects, route } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -90,6 +90,33 @@ const stamp = ms =>
     .slice(0, 19)
     .replace("T", " ");
 
+// W09 ¶2398–2399、2611。只补时干原宫的转参，年月核对始终用当事人原宫。
+function hourReference(c, focus, hour) {
+  if (focus.n === hour.n) return "";
+  const { reason, method, dest } = route(c, hour.n, focus.present);
+  if (!reason) return "";
+  const cell = c.cells[dest];
+  const stop = cell.void
+    ? reason === "空亡"
+      ? "转入宫也空，到此为止，不再论空。"
+      : "时干原宫不空，参看宫在原图标空，只转一次。"
+    : "";
+  return (
+    "所问人" +
+    (focus.present ? "在场" : "不在场") +
+    "，时干从" +
+    c.cells[hour.n].name +
+    "宫按" +
+    method +
+    "参看" +
+    cell.name +
+    "宫。" +
+    stop +
+    (dest === focus.n ? "参看宫与所问人原宫相同，不能算作两处。" : "") +
+    "年月仍按所问人原宫核对（W06 ¶129–140，W09 ¶2079、2611）。"
+  );
+}
+
 export function bindPastCalendar(root, r) {
   if (!r.data.pastCalendar) return;
   const {
@@ -156,6 +183,8 @@ export function bindPastCalendar(root, r) {
             hour.text +
             (parts.length === 2 ? "本月跨节，以下两段沿用同一问事原盘。" : "")
         );
+        const reference = hourReference(c, focus, hour);
+        if (reference) line("small", reference);
         for (const part of parts) {
           const title =
             part.pillar + "年" + (part.month ? " · " + part.month + "月" : "");

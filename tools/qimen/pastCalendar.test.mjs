@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { test } from "node:test";
-import { consult } from "./read.mjs";
+import { consult, healthHour, route } from "./read.mjs";
 import { manualChart } from "./chart.mjs";
 import { pastCalendar } from "./pastCalendar.mjs";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
@@ -13,6 +13,50 @@ const ask = (opts = {}, when = time) =>
     clientSex: "female",
     ...opts,
   });
+test("W09 ¶2591–2611 时戊震空近转离。异问法按所问人在场分近远，年月不移", () => {
+  const t = "2007-07-07T16:14";
+  for (const [options, origin, dest] of [
+    [{ present: true }, 4, 9],
+    [{ present: false }, 7, 8],
+    [
+      {
+        present: true,
+        target: "mother",
+        clientSex: "female",
+        targetPresent: false,
+      },
+      4,
+      8,
+    ],
+    [
+      {
+        present: false,
+        target: "mother",
+        readerSex: "female",
+        targetPresent: true,
+      },
+      4,
+      9,
+    ],
+  ]) {
+    const r = consult(t, "health", options);
+    const focus = r.roles.focus;
+    const h = healthHour(r.c, focus);
+    const turn = route(r.c, h.n, focus.present);
+    A.deepEqual(
+      [focus.n, h.n, h.label, turn.dest],
+      [origin, 3, "时干戊", dest]
+    );
+    A.equal(turn.reason, "空亡");
+    A.equal(r.c.cells[dest].void, dest === 8);
+    const [year] = pastCalendar(r, "year", dest === 8 ? "1997" : "2002");
+    A.deepEqual(
+      year.places.map(p => [p.n, p.relation]),
+      [[dest, "在别宫"]]
+    );
+  }
+});
+
 test("W09 ¶2666–2693 问母，壬在艮，未申在坤。历法定位不对照病情", () => {
   const r = ask(),
     {
