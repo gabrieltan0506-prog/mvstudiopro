@@ -132,12 +132,16 @@ export function printScrollBook(entries, name, style, fromTime) {
     );
     return template.content.firstElementChild;
   });
-  printSheets(
-    pages,
-    name +
-      routeSuffix(pages) +
-      (entries.some(e => e.sheetStyle) ? "-逐张配版" : formatSuffix(style))
-  );
+  // 按实际出图顺序区分同月同题的不同配版，跟随整册的页也要计入。
+  const suffix = entries.some(e => e.sheetStyle)
+    ? "-逐张配版-" +
+      pages
+        .map(({ dataset: { format } }) =>
+          format === "red" ? "联" : format === "fan" ? "扇" : "横"
+        )
+        .join("")
+    : formatSuffix(style);
+  printSheets(pages, name + routeSuffix(pages) + suffix);
 }
 
 export function printGuideTimes(days) {

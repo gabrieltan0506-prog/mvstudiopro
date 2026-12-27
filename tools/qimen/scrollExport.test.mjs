@@ -66,6 +66,8 @@ async function checkPrintRetry(page) {
     if (batch) {
       A.match(result.failed, /重新查询会重置配版/);
       A.ok(result.reset);
+      A.match(result.titles[0], /逐张配版-联横扇/);
+      A.equal(result.titles[0], result.titles[1]);
       A.deepEqual(result.content.slice(0, 3), ["red", "landscape", "fan"]);
     } else {
       A.doesNotMatch(result.failed, /配版/);
@@ -598,7 +600,14 @@ try {
         staleRejected: true,
         recovered: true,
         calls: 1,
-        title: "三门时方分册" + (mixed ? "-逐张配版" : tag),
+        title:
+          "三门时方分册" +
+          (mixed
+            ? "-逐张配版-" +
+              { landscape: "横联横横", red: "联横联联", fan: "扇横扇扇" }[
+                layout
+              ]
+            : tag),
         clean: true,
         ids: 0,
         titles: entries.map(e => e.title),
