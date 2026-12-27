@@ -758,6 +758,25 @@ function tracePanel(r) {
       "，原宫为" +
       text(c.cells[trace.n].name) +
       "宫。";
+    // W21 ¶77 分清星、门。是否翻得出，另逐路核对同干，不把单门伏吟当成天地盘重合。
+    const star = c.patterns.includes("星伏吟"),
+      door = c.patterns.includes("门伏吟");
+    const fixed = [...trace.paths.past, ...trace.paths.future].every(
+      path => path[0].n === trace.n
+    );
+    if (star || door) {
+      context += star
+        ? door
+          ? "星门全伏吟。"
+          : "只有星伏吟。"
+        : "只有门伏吟。";
+      if (fixed)
+        context +=
+          "前因和后续每条路的第一步都回到" +
+          text(c.cells[trace.n].name) +
+          "宫，到这里就停。不能据此断成败。";
+      else context += "同干能翻到别宫，按下方路径核对。";
+    }
     if (me.dest !== trace.n)
       context += text(
         me.method + "参看" + me.cell.name + "宫，属于转宫。翻宫仍从原宫起。"

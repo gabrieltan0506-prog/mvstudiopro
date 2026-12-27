@@ -85,6 +85,15 @@ const A = require("node:assert/strict");
       await verifyPath([2, 4, 2, 2, 2]);
       await oldMove.evaluate(el => el.click());
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "2");
+      A.match(
+        await txt("#palaceTrace"),
+        /星门全伏吟。前因和后续每条路的第一步都回到坤二宫/
+      );
+      await set("#time", "2021-01-01T08:08");
+      await trace(/只有星伏吟。前因和后续每条路的第一步都回到离九宫/);
+      await set("#time", "2021-01-01T18:08");
+      await trace(/只有门伏吟。同干能翻到别宫.*地辛 → 天辛，到乾六宫/s);
+      A.doesNotMatch(await txt("#palaceTrace"), /每条路的第一步都回到/);
       await set("#time", "2021-01-13T04:08");
       await p.select("#target", "spouse");
       await p.select("#targetHere", "away");
