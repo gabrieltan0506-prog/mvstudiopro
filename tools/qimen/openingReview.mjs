@@ -1,4 +1,3 @@
-import { electionHour } from "./electionHour.mjs";
 import {
   controls,
   STEM_ELEMENT,
@@ -15,8 +14,10 @@ import {
   boardEvidence,
   boardExclusions,
   electionDateExclusion,
+  electionEvidence,
   electionMonth,
   originalElectionChart,
+  periodEnd,
 } from "./election.mjs";
 import { locateAux } from "./relatives.mjs";
 
@@ -99,6 +100,15 @@ function checkTime(original, year, time) {
     throw Error("拟办时间早于问事时间，请核对两个时间。");
   const [day, hour] = planned.pillars.slice(2);
   const exclusions = boardExclusions(planned);
+  // 手填可带秒，不能拿月表取整后的时段代替交节当下的开店盘。
+  // 禁日、整局限制与天刑已有分项，另补开店方位、时干和格局的拒因。
+  const ordinary = electionEvidence(planned);
+  const launch = ordinary.cases.find(v => v.topic === "launch");
+  const launchLimit = !periodEnd(time)
+    ? "当晚子时不另列"
+    : !ordinary.exclusions.length && !launch.pass
+      ? launch.reason
+      : "";
   const rule = openingDay(original);
   const dayFit = rule && {
     matches: day[1] === rule.days[0],
@@ -130,7 +140,8 @@ function checkTime(original, year, time) {
     ...(dayFit && { dayFit }),
     ...(genBranches && { genBranches }),
     dateExclusion: electionDateExclusion(time.slice(0, 10)),
-    hourLabel: electionHour(planned.pillars).label,
+    hourLabel: ordinary.hourGod.label,
+    launchLimit,
     exclusions,
     five: exclusions.includes("五不遇时"),
     rows,

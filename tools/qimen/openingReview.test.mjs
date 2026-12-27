@@ -138,6 +138,23 @@ for (const [clock, ids] of [
   );
 const ask = chart("2026-02-19T00:00");
 const when = stamp => openingReview(ask, "戊午", stamp).schedule;
+// 手填按当下秒刻核对开店格局。节气前后的两秒同属六吉，开店取舍却相反。
+const early = chart("1939-12-01T12:10");
+for (const [stamp, reason] of [
+  ["1939-12-23T02:05:50", "震三开门临腾蛇"],
+  ["1939-12-23T02:05:51", ""],
+  ["1974-06-22T02:37:42", ""],
+  ["1974-06-22T02:37:43", "时干未临开门"],
+]) {
+  const schedule = openingReview(early, "甲戌", stamp).schedule;
+  A.equal(schedule.hourLabel, "六吉·天德");
+  A.equal(schedule.launchLimit, reason);
+}
+A.equal(when("2027-01-25T00:55:13").launchLimit, "");
+A.equal(when("2028-01-10T14:55:15").launchLimit, "时干未临开门");
+A.equal(when("2028-01-10T22:55").launchLimit, "当晚子时不另列");
+A.equal(when("2028-01-10T23:59:59").launchLimit, "当晚子时不另列");
+A.notEqual(when("2028-01-11T00:00").launchLimit, "当晚子时不另列");
 // 整日审定按拟办的公历日查。时神、五不遇与四组冲克均为分项，不能据此改判。
 const excluded = openingReview(
   chart("2026-12-27T12:31:24"),

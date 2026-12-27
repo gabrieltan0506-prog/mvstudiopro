@@ -231,6 +231,18 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#openingPick"), /2028-01-22 12:55.*丙午/s);
       await p.click("#openingPick");
       A.match(await text("#openingResult"), /拟日丙午，符合/);
+      // 同为午日，六吉、符合冲日也不能取代开店所需的时干临开门。
+      await set(time, "2028-01-10T14:55:15");
+      A.match(await text("#openingResult"), /拟日甲午，符合/);
+      A.match(
+        await text(heading),
+        /普通开店未入选（时干未临开门）.*时神六吉·青龙/
+      );
+      A.doesNotMatch(await text(heading), /本月开业首选|普通择吉六吉/);
+      A.equal(await p.$(row + '[aria-pressed="true"]'), null);
+      await p.click("#openingPick");
+      A.match(await text(heading), /本月开业首选.*2028-01-22/);
+      A.doesNotMatch(await text(heading), /未入选/);
       await set("#time", "2027-08-23T05:16:47");
       await p.click("#openingCase summary");
       await p.select(year, "癸酉");

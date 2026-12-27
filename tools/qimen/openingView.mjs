@@ -26,9 +26,14 @@ function timeFacts(result, schedule, picked) {
   // 先列拟办时的整局限制。时神只作分项，六吉不能覆盖伏反吟或五不遇时。
   if (schedule.exclusions.length)
     parts.push("普通择吉整局不取（" + schedule.exclusions.join("、") + "）");
+  if (schedule.launchLimit)
+    parts.push("普通开店未入选（" + schedule.launchLimit + "）");
   if (!schedule.five) parts.push("未犯五不遇时");
   if (schedule.hourLabel) {
-    const blocked = schedule.dateExclusion || schedule.exclusions.length;
+    const blocked =
+      schedule.dateExclusion ||
+      schedule.exclusions.length ||
+      schedule.launchLimit;
     parts.push((blocked ? "时神" : "普通择吉") + schedule.hourLabel);
   }
   heading.textContent = parts.join(" · ");
