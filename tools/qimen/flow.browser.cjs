@@ -63,8 +63,10 @@ const A = require("node:assert/strict");
       await p.focus(item);
       await p.keyboard.sendCharacter("\u200b\u2060");
       A.equal(await p.$(review + " input[type=checkbox]:enabled"), null);
+      await p.keyboard.sendCharacter("\u2800");
+      A.equal(await p.$(review + " input[type=checkbox]:enabled"), null);
       await p.$eval(item, e => e.select());
-      await p.type(item, "灯具");
+      await p.keyboard.sendCharacter("\u2801\u2800灯具");
       const tick = async label =>
         p.$eval(
           review,
@@ -81,6 +83,7 @@ const A = require("node:assert/strict");
       await tick("香菇等菌类");
       await tick("丁 · 灯");
       await tick("已在现场");
+      A.ok((await text(review)).includes("\u2801\u2800灯具"));
       A.match(await text(review), /正东原方候选/);
       await p.type(item, "甲");
       A.equal((await p.$$(review + " input:checked")).length, 0);
@@ -138,7 +141,7 @@ const A = require("node:assert/strict");
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
       A.match(
         await text("#openingResult h4"),
-        / · 五不遇时 · 普通择吉朱雀慎用$/
+        / · 普通择吉整局不取（星反吟、五不遇时） · 时神朱雀慎用$/
       );
       A.match(await text("#openingResult"), /乙克戊/);
       await fit();

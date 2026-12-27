@@ -84,9 +84,9 @@ export function independent(list) {
     list.some(b => a.symbol !== b.symbol && a.name !== b.name)
   );
 }
-// 粘贴进来的零宽字符不能单独算一件实物。有可见名称时保留原有字形和连接符。
+// 零宽字符和盲文空格不能单独算一件实物。有可见名称时保留原有字形和连接符。
 export function objectName(value) {
-  return /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)
+  return /[^\s\u2800\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)
     ? value.trim()
     : "";
 }
