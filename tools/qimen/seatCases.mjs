@@ -1,7 +1,85 @@
 import { wholePattern } from "./wholePattern.mjs";
-import { chart } from "./chart.mjs";
+import { recordedTurn, route } from "./read.mjs";
+import { chart, palace } from "./chart.mjs";
 import { findPerson, locateAux } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
+
+// 用户实务，仅用于这两则问朋友的课例。来问者的座位与朋友是否在场分开。
+export function friendCaseRoute(c, n, wording) {
+  if (!["about", "absent", "proxy"].includes(wording))
+    throw Error("请核对问朋友的题意");
+  return route(c, n, wording === "about");
+}
+
+function showFriendCase(figure, c, n) {
+  const label = document.createElement("label");
+  label.textContent = "按题意看朋友是否在场";
+  const select = document.createElement("select");
+  select.dataset.friendCase = "";
+  for (const [value, title] of [
+    ["about", "原题 · 问朋友的事"],
+    ["absent", "对照 · 明说朋友不在场"],
+    ["proxy", "对照 · 替朋友来问"],
+  ])
+    select.add(new Option(title, value));
+  const result = document.createElement("p");
+  result.setAttribute("aria-live", "polite");
+  select.onchange = () => {
+    const r = friendCaseRoute(c, n, select.value);
+    result.textContent =
+      (r.present ? "原题按朋友在场。" : "假设朋友不在场。") +
+      (r.reason
+        ? palace(n) + r.method + "，参看" + palace(r.dest) + "。"
+        : palace(n) + "不空，全局也非伏吟，仍看" + palace(r.dest) + "。") +
+      "下面按原文逐步看，不随对照选项改变。";
+  };
+  label.append(select);
+  figure.append(label, result);
+  select.onchange();
+}
+
+function compare(from, to) {
+  const step = recordedTurn(from, to);
+  return (
+    "从" +
+    palace(from) +
+    "出发，近表到" +
+    palace(step.near) +
+    "，远表到" +
+    palace(step.far) +
+    "。原文到" +
+    palace(to) +
+    (step.match ? "，与" + step.match + "一致。" : "，与两表都不符。")
+  );
+}
+
+// 只在这张课堂盘上标出原文的落点，不把用过的宫送进空亡转宫或同干翻宫。
+function replay(figure, label, path) {
+  const group = document.createElement("div");
+  group.className = "when-pick";
+  const line = document.createElement("p");
+  line.setAttribute("aria-live", "polite");
+  for (const [i, to] of path.slice(1).entries()) {
+    const from = path[i];
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.dataset.seatStep = from + "-" + to;
+    btn.textContent = palace(from) + " → " + palace(to);
+    btn.setAttribute("aria-pressed", "false");
+    btn.onclick = () => {
+      for (const b of group.children)
+        b.setAttribute("aria-pressed", String(b === btn));
+      for (const cell of figure.querySelectorAll("[data-slot]"))
+        cell.toggleAttribute("data-playing", Number(cell.dataset.slot) === to);
+      line.textContent = compare(from, to);
+    };
+    group.append(btn);
+  }
+  const title = document.createElement("p");
+  title.textContent = label;
+  figure.append(title, group, line);
+  line.textContent = compare(path[0], path[1]);
+}
 
 // W21 ¶1498–1522 记有分，W26 两例只记时辰。另看哪一宫按各案记录，
 // 不据此改动当前问事人的原宫，也不推断哪一宫已被用过。
@@ -19,6 +97,10 @@ export function bindSeatCases(box) {
     "p",
     "单人问亲属，先按四柱辨关系。多人同用一局时，可按来问者的座位定位。图上方是预测师正前方，座位须可见且有选择。三例只供对照，不替当前问事取期。"
   );
+  add(
+    "p",
+    "实务口授：问朋友的事，没说朋友不在场，就按在场看。明说不在场或替朋友来问，才按朋友不在场看。来问者仍坐在现场。"
+  );
   const first = chart("2005-11-27T15:34");
   const second = chart("2005-12-03T14:00");
   const third = chart("2005-12-03T16:00");
@@ -30,12 +112,17 @@ export function bindSeatCases(box) {
   const right = locateAux(third, { kind: "seat", value: "右后" }).n;
   const elder = second.locate("甲"),
     friend = third.locate("壬");
-  const board = (c, marks) =>
-    details.append(reviewBoard(c, c.pillars.join("　"), marks));
+  const board = (c, marks, label, path, askFriend = false) => {
+    const figure = reviewBoard(c, c.pillars.join("　"), marks);
+    details.append(figure);
+    if (askFriend) showFriendCase(figure, c, path[0]);
+    replay(figure, label, path);
+  };
   if (
     first.pillars.join("") !== "乙酉丁亥乙卯甲申" ||
     single.stem !== "丙" ||
     single.n !== 3 ||
+    first.locate("甲") !== 8 ||
     wholePattern(first) !== "伏吟" ||
     second.pillars.join("") !== "乙酉丁亥辛酉乙未" ||
     left !== 8 ||
@@ -58,23 +145,38 @@ export function bindSeatCases(box) {
     "p",
     "日干乙代表来问的男子。月干丁与乙同属阴，问姐姐改取同为火的阳干丙，落震三宫。本局星门全伏吟，原案另看艮八宫。"
   );
-  board(first, [
-    [first.locate("乙"), "本人乙"],
-    [first.locate(single.base), "月干丁"],
-    [single.n, "姐姐丙"],
-    [8, "另看"],
-  ]);
+  add(
+    "p",
+    "同盘接着问两位朋友的职业。两人同年出生，都取年干甲，随值符落艮八。"
+  );
+  board(
+    first,
+    [
+      [first.locate("乙"), "本人乙"],
+      [first.locate(single.base), "月干丁"],
+      [single.n, "姐姐丙"],
+      [8, "另看"],
+    ],
+    "王氏原文第一位从艮八看乾六。第二位仍取甲，因乾六用过才另看离九。点箭头核对原文落点（W21 ¶1526–1529）。",
+    [first.locate("甲"), 6, 9],
+    true
+  );
   add("small", "W21 ¶1498–1522，取用对照 W09 ¶1970–1974、5094–5095。");
   add("h4", "多人同局问姐姐 · 2005 年 12 月 3 日未时");
   add(
     "p",
     "男子坐在预测师左后方，按艮八宫天盘乙定位。原案取甲代表姐姐，甲随值符落乾六宫。乾六宫刚用来问过婚姻，才另看离九宫。"
   );
-  board(second, [
-    [left, "来问者乙"],
-    [elder, "姐姐甲"],
-    [9, "另看"],
-  ]);
+  board(
+    second,
+    [
+      [left, "来问者乙"],
+      [elder, "姐姐甲"],
+      [9, "另看"],
+    ],
+    "问姐姐时，乾六已用。按课例核方向（W26 ¶355）。",
+    [elder, 9]
+  );
   add(
     "p",
     "W21 ¶145–146 盘头写甲午辛，¶157 乾六宫列戊辛。¶167 与同案 W26 ¶355 的正文写「值符戊」落六宫。复排仍是主干辛、寄干戊。两处都指乾六宫，干名差异待核。"
@@ -89,16 +191,29 @@ export function bindSeatCases(box) {
     "p",
     "来问者坐在预测师右后方，取乾六宫天盘癸。原案取壬代表朋友，落离九宫。"
   );
-  board(third, [
-    [right, "来问者癸"],
-    [friend, "朋友壬"],
-    [3, "先看"],
-    [8, "再看"],
-  ]);
-  add(
-    "small",
-    "W26 ¶389 记离九和震三都用过，从离九转震三，再转艮八。¶446 另述从震三转离九，再转乾六。两处从震三转出的方向不同，取舍待核。图中按本例标记。"
+  board(
+    third,
+    [
+      [right, "来问者癸"],
+      [friend, "朋友壬"],
+      [3, "先看"],
+      [8, "再看"],
+    ],
+    "来问者的座位在乾六。朋友壬从离九起，离九和震三都用过，才接着看艮八（W26 ¶389）。",
+    [friend, 3, 8],
+    true
   );
   add("small", "W26 ¶357–389。原文未记分秒，16:00 仅为申时试排。");
+  add("h4", "本人亲问 · 同样从震三出发");
+  add(
+    "p",
+    "W26 ¶446 说震三已经用过，改看离九。离九也用过，再看乾六。这里只核方向，不另排盘。"
+  );
+  add("p", compare(3, 9) + compare(9, 6));
+  add(
+    "small",
+    "近表、远表只对照原文的方向，不能从转向倒推朋友是否在场。宫位已用、遇空参看和同干追后续是三件事。W21 ¶73 另记翻到空宫就停。"
+  );
+
   box.append(details);
 }

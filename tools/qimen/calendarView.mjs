@@ -784,7 +784,9 @@ export function bindCalendarReview(r, root, text, show) {
       clock = box.querySelector("#meetingClock"),
       direction = box.querySelector("#meetingDirection"),
       result = box.querySelector("#meetingResult");
-    box.oninput = () => {
+    box.oninput = event => {
+      // 同栏的课例不重绘会议实方。时间残缺检查仍可无事件调用。
+      if (event && ![date, clock, direction].includes(event.target)) return;
       clear(result);
       if (!date.value || !direction.value) return;
       try {

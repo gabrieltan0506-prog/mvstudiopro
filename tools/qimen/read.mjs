@@ -152,6 +152,22 @@ const gods = {
 // W09 第 2029–2037、2069–2077 段。按所看的人在不在场决定方向，只转一次。
 const near = { 1: 2, 8: 3, 3: 9, 4: 7, 9: 6, 2: 4, 7: 1, 6: 8 };
 const far = { 1: 7, 8: 6, 3: 8, 4: 2, 9: 3, 2: 1, 7: 4, 6: 9 };
+// 只对照课例已经记载的一步。不从方向反推当事人是否在场，也不为原宫制造空亡。
+export function recordedTurn(from, to) {
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    !near[from] ||
+    !near[to]
+  )
+    throw Error("请核对课例前后两宫");
+  return {
+    near: near[from],
+    far: far[from],
+    match: near[from] === to ? "近表" : far[from] === to ? "远表" : null,
+  };
+}
+
 export function route(c, n, present) {
   if (c.purpose === "birth") throw Error("生时原盘固定，不转宫");
   if (typeof present !== "boolean" || !c.cells[n])

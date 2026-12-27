@@ -812,8 +812,54 @@ const { pathToFileURL } = require("node:url");
       );
       A.match(
         await text("#seatCases"),
-        /W26 ¶389.*离九.*震三.*艮八.*¶446.*震三.*离九.*乾六.*待核/s
+        /W26 ¶389.*离九.*震三.*艮八.*¶446.*震三.*离九.*乾六.*与近表一致.*不能从转向倒推/s
       );
+      const fig = i => "#seatCases figure:nth-of-type(" + i + ")";
+      A.equal((await p.$$("#seatCases [data-playing]")).length, 0);
+      for (const i of [1, 3]) {
+        const select = fig(i) + " [data-friend-case]";
+        const result = fig(i) + " [aria-live]";
+        A.match(
+          await text(result),
+          i === 1
+            ? /原题按朋友在场。艮八伏吟近转，参看震三/
+            : /原题按朋友在场。离九不空.*仍看离九/
+        );
+        for (const v of ["proxy", "absent"]) {
+          await p.select(select, v);
+          A.match(
+            await text(result),
+            i === 1
+              ? /假设朋友不在场。艮八伏吟远转，参看乾六/
+              : /假设朋友不在场。离九不空.*仍看离九/
+          );
+          A.match(await text(fig(4 - i) + " [aria-live]"), /原题按朋友在场/);
+        }
+        await p.select(select, "about");
+        A.match(await text(result), /原题按朋友在场/);
+      }
+      for (const [i, step, end] of [
+        [1, "8-6", 6],
+        [1, "6-9", 9],
+        [2, "6-9", 9],
+        [3, "9-3", 3],
+        [3, "3-8", 8],
+      ]) {
+        const selector = fig(i) + ' [data-seat-step="' + step + '"]';
+        await p.click(selector);
+        const move = await p.$eval(selector, b => [
+          Array.from(
+            b.closest("figure").querySelectorAll("[data-playing]"),
+            e => Number(e.dataset.slot)
+          ),
+          b.parentElement.nextElementSibling.textContent,
+          b.getAttribute("aria-pressed"),
+        ]);
+        A.deepEqual(move[0], [end]);
+        A.match(move[1], /与远表一致/);
+        A.equal(move[2], "true");
+        await fit();
+      }
       await fit();
       await p.emulateMediaType("print");
       A.equal(

@@ -1,6 +1,7 @@
+import { friendCaseRoute } from "./seatCases.mjs";
 import A from "node:assert/strict";
 import { chart } from "./chart.mjs";
-import { consult, route } from "./read.mjs";
+import { consult, recordedTurn, route } from "./read.mjs";
 import { locateAux } from "./relatives.mjs";
 import { directionTiming } from "./directionTiming.mjs";
 
@@ -84,6 +85,34 @@ for (const [c, n] of [
   [b, 3],
 ]) {
   for (const here of [true, false]) A.equal(route(c, n, here).dest, n);
+}
+// 用户实务按题意取在场，王氏课文另列。全伏吟才有近远之别。
+const sameYear = chart("2005-11-27T15:34");
+for (const [wording, present, dest] of [
+  ["about", true, 3],
+  ["absent", false, 6],
+  ["proxy", false, 6],
+]) {
+  const r = friendCaseRoute(sameYear, sameYear.locate("甲"), wording);
+  A.deepEqual([r.present, r.reason, r.dest], [present, "伏吟", dest]);
+  const t = friendCaseRoute(b, b.locate("壬"), wording);
+  A.deepEqual([t.present, t.reason, t.dest], [present, "", 9]);
+}
+A.throws(() => friendCaseRoute(b, 9, "unknown"), /题意/);
+// 已用宫只核原文方向。
+for (const [from, to, label] of [
+  [6, 9, "远表"],
+  [9, 3, "远表"],
+  [3, 8, "远表"],
+  [3, 9, "近表"],
+  [9, 6, "近表"],
+  [8, 6, "远表"],
+  [3, 2, null],
+])
+  A.equal(recordedTurn(from, to).match, label);
+for (const bad of [0, 5, 10, "3", null]) {
+  A.throws(() => recordedTurn(bad, 3), /课例/);
+  A.throws(() => recordedTurn(3, bad), /课例/);
 }
 A.equal(a.cells[9].sky, "庚");
 A.equal(b.cells[3].sky, "庚");
