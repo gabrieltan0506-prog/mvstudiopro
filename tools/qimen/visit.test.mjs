@@ -40,8 +40,18 @@ A.deepEqual(
 );
 A.ok(!Object.hasOwn(item, "interaction"));
 A.match(item.source, /W06 ¶58/);
-A.match(item.pattern, /诈|遁|三奇/);
-A.match(report(b).source, /^W09 ¶3483、W22 ¶1120–1121/);
+A.equal(b.cells[2].earthGod, "白虎");
+A.equal(item.pattern, undefined);
+A.equal(report(b).source, "W09 ¶3483");
+// 同为坤二休门，地盘九天成格也不能绕过乙入墓。
+const tomb = at("2026-01-09T14:55");
+A.equal(tomb.cells[2].earthGod, "九天");
+A.equal(visit(tomb).pattern, "三奇之灵（吉道清灵）");
+A.match(report(tomb).source, /^W09 ¶3483、W22 ¶1120–1121/);
+for (const v of [visit(tomb), report(tomb)]) {
+  A.ok(v.fit && !v.pass);
+  A.match(v.reason, /坤二休门乙入墓/);
+}
 for (const v of [visit(b), report(b), visit(at("2027-02-03T20:54"))]) {
   A.ok(v.fit && !v.pass);
   A.match(v.reason, /坤二休门乙入墓/);
@@ -69,7 +79,10 @@ for (const row of cal.rows) {
   A.ok(row.periods.every(p => !p.candidates.some(v => v.n === 2)));
 }
 
-const open = at("2026-01-17T19:00");
+const blocked = at("2026-01-17T19:00");
+A.ok(!report(blocked).pass);
+A.match(report(blocked).reason, /开门地盘临腾蛇/);
+const open = at("2026-01-17T12:55");
 A.ok(report(open).pass);
 A.ok(!visit(open).pass && visit(open).fit);
 A.match(visit(open).reason, /东北土克休门水/);
@@ -78,14 +91,18 @@ A.equal(together.year, together.day);
 A.equal(together.cells[together.year].door, "休");
 A.ok(!visit(together).pass && visit(together).fit);
 A.match(visit(together).reason, /缺少同宫好格局/);
-// 日干落坎伤门，不挡正西休门重诈。两项用途共享同一时方。
+// 日干落坎伤门，不挡正西休门。天盘九地、地盘六合，取休诈。
 const west = electionCalendar("2027-02-01T19:00", 1).rows[0].periods[0];
 const v = visit(west.board);
 A.deepEqual(
   [west.start, west.endExclusive, west.board.day, west.board.cells[1].door],
   ["19:00", "20:55", 1, "伤"]
 );
-A.deepEqual([v.n, v.direction, v.pattern, v.pass], [7, "正西", "重诈", true]);
+A.deepEqual(
+  [west.board.cells[7].god, west.board.cells[7].earthGod],
+  ["九地", "六合"]
+);
+A.deepEqual([v.n, v.direction, v.pattern, v.pass], [7, "正西", "休诈", true]);
 A.deepEqual(
   west.check.map(x => x.name),
   ["向上级汇报", name]
@@ -115,21 +132,24 @@ A.deepEqual(
     visit(conflict).pattern,
     visit(conflict).pass,
   ],
-  [9, true, 6, "三奇之灵（吉道清灵）", false]
+  [9, true, 6, undefined, false]
 );
 A.match(visit(conflict).reason, /木入金乡/);
-// 年干在离，另取乾六休门。日宫伤门受迫，不会否决求见。
-const other = at("2026-09-08T16:55");
-A.deepEqual(
-  [
-    other.year,
-    other.cells[other.day].pressure,
-    visit(other).n,
-    visit(other).pass,
-  ],
-  [9, true, 6, true]
-);
+const validPattern = visit(at("2026-05-13T14:55"));
+A.equal(validPattern.pattern, "真诈");
+A.ok(!validPattern.pass);
+A.match(validPattern.reason, /木入金乡/);
+// 原为天盘九天，地盘白虎不能借原格。另核年干在离，单取乾六休门。
+const previous = visit(at("2026-09-08T16:55"));
+A.ok(!previous.pass);
+A.match(previous.reason, /缺少同宫好格局/);
+const other = at("2026-05-09T10:55");
+A.deepEqual([other.year, visit(other).n, visit(other).pass], [9, 6, true]);
 A.ok(!report(other).pass);
+// 日宫受迫也不直接否决另一方的求见。
+const pressure = at("2027-08-16T20:55");
+A.ok(pressure.cells[pressure.day].pressure && !report(pressure).pass);
+A.ok(visit(pressure).pass && visit(pressure).n === 7);
 for (const [t, reason] of [
   ["2026-01-07T07:00", /东北土克休门水/],
   ["2026-01-08T15:00", /五不遇时/],

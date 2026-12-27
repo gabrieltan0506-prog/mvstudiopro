@@ -190,6 +190,9 @@ const favorable = [
   "三奇之灵（吉道清灵）",
 ];
 export function goodPattern(c, target) {
+  return favorablePattern(withEarthGods(c), target);
+}
+function favorablePattern(c, target) {
   const hits = patternConditions(c, target.n);
   return favorable.map(name => hits.find(v => v.name === name)).find(Boolean);
 }
@@ -240,10 +243,10 @@ export function compareElectionGods(time, topic) {
     throw Error("请用普通择吉的时刻和事项复核八神。");
   const c = chart(time, "yinpan");
   if (!periodEnd(time)) return [];
-  const sky = evaluateQuestion(c);
+  const sky = evaluateQuestion(c, true);
   if (sky.exclusions.length) return [];
   const other = withEarthGods(c);
-  const earth = other && evaluateQuestion(other);
+  const earth = evaluateQuestion(other, true);
   const facts = (board, item) => ({
     god: board.cells[item.n].god,
     pass: item.pass,
@@ -253,12 +256,12 @@ export function compareElectionGods(time, topic) {
   return sky.cases.flatMap(item => {
     if (item.topic !== topic) return [];
     const { name, n, direction } = item;
-    const match = earth?.cases.find(
+    const match = earth.cases.find(
       v => v.topic === topic && v.n === n && v.name === name
     );
-    if (earth && !match) throw Error("两盘事项或取用方不一致，请重新核对。");
-    if (!item.pass && !match?.pass) return [];
-    if (earth && sky.cells[n].god === earth.cells[n].god) return [];
+    if (!match) throw Error("两盘事项或取用方不一致，请重新核对。");
+    if (!item.pass && !match.pass) return [];
+    if (sky.cells[n].god === earth.cells[n].god) return [];
     return [
       {
         name,
@@ -266,7 +269,8 @@ export function compareElectionGods(time, topic) {
         direction,
         head: c.head,
         sky: facts(sky, item),
-        earth: earth ? facts(earth, match) : null,
+        earth: facts(earth, match),
+        center: c.head === c.center,
       },
     ];
   });
@@ -274,9 +278,21 @@ export function compareElectionGods(time, topic) {
 
 // 日历内部只接收刚按当前时刻排出的原局，不重复排盘。
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
-function evaluateQuestion(c) {
+function evaluateQuestion(c, compareOnly = false) {
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
+  // 单盘仅供分源对照。实选保留原天盘与四害，另取地盘判格，两盘任一临蛇只挡本方。
+  const patternBoard = compareOnly ? c : withEarthGods(c);
+  if (!compareOnly) {
+    for (const cell of Object.values(cells)) {
+      cell.earthGod = patternBoard.cells[cell.n].god;
+      if (!gates.includes(cell.door)) continue;
+      if (cell.earthGod === "腾蛇") {
+        cell.status = "腾蛇不取";
+        cell.pass = false;
+      }
+    }
+  }
   // 仅普通择吉按本段真实日、时支复核。共享问事盘、现场自选局仍沿用 boardEvidence。
   const hourGod = electionHour(c.pillars);
   if (hourGod.kind === "exclude") exclusions.push(hourGod.name);
@@ -298,7 +314,7 @@ function evaluateQuestion(c) {
     pattern = ""
   ) {
     // 普通择吉只查所往方。日干仍参加五不遇时、悖格等，不以本人宫作第二道筛选。
-    const positive = pattern ? null : goodPattern(c, target);
+    const positive = pattern ? null : favorablePattern(patternBoard, target);
     const selectedPattern = pattern || positive?.name;
     const inRange = electionDirection(target);
     const blockedDirection =
@@ -328,7 +344,13 @@ function evaluateQuestion(c) {
       v.door +
       "门" +
       (v.status === "腾蛇不取"
-        ? "临腾蛇"
+        ? (compareOnly
+            ? ""
+            : v.god === "腾蛇"
+              ? v.earthGod === "腾蛇"
+                ? "天地盘"
+                : "天盘"
+              : "地盘") + "临腾蛇"
         : [...v.labels, ...v.blocks].join("、"));
     // 天刑只增加一道限制，保留同宫已有的四害、方位和格局原因。
     const blocked = !target.pass
@@ -411,7 +433,9 @@ function evaluateQuestion(c) {
   );
   // 开门临九地偏向缓进，同宫见天辅才取经营规划，不能泛用所有重诈。
   const plan =
-    open.god === "九地" && open.star === "辅" && open.sky[0] === "丁";
+    patternBoard.cells[open.n].god === "九地" &&
+    open.star === "辅" &&
+    open.sky[0] === "丁";
   note(
     "business",
     "细定经营方案、安排长期分工",

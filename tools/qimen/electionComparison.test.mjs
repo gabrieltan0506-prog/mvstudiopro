@@ -66,8 +66,23 @@ test("普通择吉两种八神同盘复核，天盘与地盘各自见腾蛇、�
     const picks = chosenDirections(period, topic);
     A.equal(
       picks.some(item => item.n === n),
-      sky[1]
+      earth[1] && sky[0] !== "腾蛇"
     );
+    const cell = before.cells[n];
+    A.equal(cell.god, sky[0]);
+    A.equal(cell.earthGod, earth[0]);
+    const actual = before.cases.find(v => v.name === name && v.n === n);
+    if ([sky[0], earth[0]].includes("腾蛇")) {
+      A.equal(cell.pass, false);
+      A.match(
+        actual.reason,
+        new RegExp((sky[0] === "腾蛇" ? "天盘" : "地盘") + "临腾蛇")
+      );
+      A.ok(!picks.some(item => item.n === n));
+    } else {
+      A.equal(actual.pattern, earth[2]);
+      A.equal(picks.find(item => item.n === n).pattern, earth[2]);
+    }
     if (time.startsWith("2026")) {
       A.equal(period.reviewed.length, 1);
       A.equal(picks[0], period.reviewed[0]);
@@ -81,4 +96,71 @@ test("不提供跨题、布局、手拼和当晚子时对照，禁用日不补�
   A.throws(() => compareElectionGods(chart("2027-01-10T08:55"), "work"));
   A.deepEqual(compareElectionGods("2027-01-10T22:55", "work"), []);
   A.deepEqual(compareElectionGods("2027-01-05T06:55", "work"), []);
+});
+
+test("取格逐项核地盘，原盘不换神。旧表改格、漏地盘或改写腾蛇不能选印", async () => {
+  const { electionCalendar, boardEvidence } = await import("./election.mjs");
+  const { electionSummary, electionView } = await import("./electionView.mjs");
+  const { guideTimes, guideTable } = await import("./guideTimes.mjs");
+  for (const [time, n, sky, earth, pattern] of [
+    ["2025-11-16T04:55", 7, "玄武", "太阴", "人遁"],
+    ["2027-02-01T18:55", 7, "九地", "六合", "休诈"],
+    ["2027-02-04T00:55", 8, "九天", "九地", "重诈"],
+    ["2027-02-14T14:55", 7, "六合", "太阴", "真诈"],
+    ["2027-01-03T00:00", 8, "白虎", "九天", "三奇之灵（吉道清灵）"],
+  ]) {
+    const [row] = electionCalendar(time, 1).rows;
+    const p = row.periods[0],
+      cell = p.board.cells[n],
+      item = chosenDirections(p, "work").find(x => x.n === n);
+    A.deepEqual([cell.god, cell.earthGod, item.pattern], [sky, earth, pattern]);
+    A.equal(
+      Object.hasOwn(boardEvidence(chart(time)).cells[n], "earthGod"),
+      false
+    );
+    A.ok(
+      electionSummary(row, p, item).includes("天盘" + sky + " · 地盘" + earth)
+    );
+    for (const style of ["landscape", "red", "fan"])
+      A.ok(electionView(row, p, item, style).includes(pattern));
+    const changed = structuredClone(row);
+    delete changed.periods[0].board.cells[n].earthGod;
+    A.deepEqual(chosenDirections(changed.periods[0], "work"), []);
+    item.pattern = "伪造旧格";
+    A.throws(() => electionView(row, p, item, "fan"), /重新选择/);
+    A.deepEqual(chosenDirections(p, "work"), []);
+  }
+  for (const [time, n, topic] of [
+    ["2027-01-28T20:55", 7, "business"],
+    ["2027-01-10T08:55", 7, "work"],
+    ["2027-04-04T10:55", 7, "work"],
+  ]) {
+    const [row] = electionCalendar(time, 1).rows,
+      p = row.periods[0];
+    const cell = p.board.cells[n];
+    A.ok([cell.god, cell.earthGod].includes("腾蛇"));
+    A.ok(
+      !guideTimes({ rows: [row] }).some(day =>
+        day.times.some(t => t.startsWith(p.start))
+      )
+    );
+    A.throws(
+      () =>
+        guideTable([
+          { date: row.date, times: [p.start + "–" + p.endExclusive] },
+        ]),
+      /重新查询/
+    );
+    const fake = p.board.cases.find(v => v.n === n && v.topic === topic);
+    Object.assign(fake, { pass: true, pattern: "重诈" });
+    Object.assign(cell, {
+      pass: true,
+      status: "三门无害",
+      earthGod: "九地",
+      god: "九地",
+    });
+    p.check.push(fake);
+    A.deepEqual(chosenDirections(p, topic), []);
+    A.throws(() => electionView(row, p, fake, "red"), /重新选择/);
+  }
 });

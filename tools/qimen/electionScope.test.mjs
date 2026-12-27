@@ -56,7 +56,11 @@ test("项目问局的签约、开工期限及资金分批不填入逐时择吉",
   A.equal(april.rows[4].periods.find(p => p.month === "壬辰").start, "06:16");
   A.ok(june.rows[4].periods.every(p => p.month === "癸巳"));
   A.equal(june.rows[5].periods.find(p => p.month === "甲午").start, "03:38");
-  A.deepEqual(choices(june.rows[5]), [["16:55", "正南", "向上级汇报"]]);
+  A.equal(
+    june.rows[5].periods.find(p => p.start === "16:55").board.cells[9].earthGod,
+    "腾蛇"
+  );
+  A.deepEqual(choices(june.rows[5]), []);
   // 同月确有开店、经营时方，不能把签约、开工或收到资金套入这些候选。
   A.equal(
     april.rows[1].periods.find(p => p.start === "06:55").board.hourGod.name,
@@ -66,8 +70,14 @@ test("项目问局的签约、开工期限及资金分批不填入逐时择吉",
     ["12:55", "正北", "安排下属工作"],
     ["12:55", "正北", "开店营业"],
   ]);
-  A.deepEqual(choices(april.rows[22]), [
-    ["20:55", "正西", "细定经营方案、安排长期分工"],
+  A.equal(
+    april.rows[22].periods.find(p => p.start === "20:55").board.cells[7]
+      .earthGod,
+    "腾蛇"
+  );
+  A.deepEqual(choices(april.rows[22]), []);
+  A.deepEqual(choices(april.rows[11]), [
+    ["12:55", "东北", "核对投资项目与出资条件"],
   ]);
   A.deepEqual(choices(electionMonth("2006-07").rows[10]), [
     ["00:55", "正北", "核对投资项目与出资条件"],

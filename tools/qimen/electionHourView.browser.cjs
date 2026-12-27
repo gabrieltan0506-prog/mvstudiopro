@@ -116,10 +116,10 @@ const A = require("node:assert/strict");
         return seen;
       });
       A.deepEqual(results, {
-        work: ["朱雀慎用", "玄武慎用", "六吉·明堂"],
+        work: ["六吉·金匮", "六吉·青龙", "玄武慎用"],
         launch: ["玄武慎用"],
-        business: ["六吉·玉堂", "六吉·明堂"],
-        guide: ["朱雀慎用", "六吉·玉堂", "玄武慎用", "六吉·明堂", "六吉·明堂"],
+        business: ["六吉·玉堂"],
+        guide: ["六吉·金匮", "六吉·玉堂", "六吉·青龙", "玄武慎用"],
       });
       await month("2025-01");
       for (const topic of ["work", "guide"]) {
@@ -130,13 +130,13 @@ const A = require("node:assert/strict");
         A.doesNotMatch(list, /2025-01-30|1 月 30 日/);
       }
       // 同日只有一段带提醒。并排时钟点齐顶，窄屏换行时下一段须在提醒下方。
-      await month("2037-01");
+      await month("2025-05");
       await p.click("#electRun");
       const [first, second] = await p.$$eval(
         "#electOutput .guide-times tbody tr",
         rows => {
           const row = rows.find(
-            r => r.cells[0].textContent === "2037 年 1 月 2 日"
+            r => r.cells[0].textContent === "2025 年 5 月 25 日"
           );
           return [...row.querySelectorAll("td span")].map(el => {
             const { top, left, bottom } = el.getBoundingClientRect();
@@ -144,14 +144,14 @@ const A = require("node:assert/strict");
           });
         }
       );
-      A.equal(first.text, "00:55–02:55 玄武慎用");
-      A.equal(second.text, "04:55–06:55");
+      A.equal(first.text, "00:55–02:55 六吉·天德");
+      A.equal(second.text, "02:55–04:55");
       if (second.left > first.left) A.equal(first.top, second.top);
       else A.ok(second.top >= first.bottom);
       A.deepEqual(errors, []);
       console.log(
         width,
-        "三类六条、三版单印与合印、指引表五段时神及旧天刑撤回通过"
+        "三类五条、三版单印与合印、指引表四段时神及旧天刑撤回通过"
       );
     }
   } finally {

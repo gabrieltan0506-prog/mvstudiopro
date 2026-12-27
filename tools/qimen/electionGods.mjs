@@ -19,14 +19,15 @@ export function electionGods(c) {
   const head = c.head,
     skyStart = c.chief,
     center = c.center === head;
-  // W15 ¶545、584–585 的寄坤写在排天盘一节。地盘旬首在中五时不借坤二起八神。
+  // W09 ¶1211、1967 合读推得：中五奇仪寄坤，地盘八神随旬首从所寄宫起。
+  // 六旬寄干见 W09 ¶3006、3123、3316、3637、3864 及 W24 ¶3510，图上八神为天盘。
   const base = ring.filter(n => c.cells?.[n]?.ground?.[0] === head);
   if (
     base.length !== (center ? 0 : 1) ||
     c.cells?.[2]?.ground?.[1] !== c.center
   )
     throw Error("请核对地盘旬首和中宫寄干。");
-  const earthStart = center ? null : base[0],
+  const earthStart = center ? 2 : base[0],
     direction = c.dun === "阳" ? 1 : -1;
   const at = (n, start) =>
     gods[(8 + direction * (ring.indexOf(n) - ring.indexOf(start))) % 8];
@@ -35,15 +36,14 @@ export function electionGods(c) {
     const x = c.cells[n];
     if (x?.n !== n || x.god !== at(n, skyStart))
       throw Error("请用原时盘核对值符和八神。");
-    cells[n] = { sky: x.god, earth: center ? null : at(n, earthStart) };
+    cells[n] = { sky: x.god, earth: at(n, earthStart) };
   }
   return { head, skyStart, earthStart, center, cells };
 }
 
-// 仅供同一原盘分源复核，保留天禽、值符星、星门、暗干和四害原位。
+// 供普通择吉判格与分源复核，保留天禽、值符星、星门、暗干和四害原位。
 export function withEarthGods(c) {
   const view = electionGods(c);
-  if (view.center) return null;
   const cells = {};
   for (const n of ring) cells[n] = { ...c.cells[n], god: view.cells[n].earth };
   return { ...c, cells };

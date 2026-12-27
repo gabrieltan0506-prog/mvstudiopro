@@ -928,6 +928,35 @@ const { pathToFileURL } = require("node:url");
         await text("[data-meeting-note]"),
         /丙午日 · 午填实正南.*2007-05-11 22:55 至 2007-05-12 22:55.*地盘庚/
       );
+      A.match(
+        await text("[data-meeting-gods]"),
+        /正南标“天”.*天盘为九天.*地盘为太阴/
+      );
+      await p.click("#meetingGods > summary");
+      const tableRows = await p.$$eval("#meetingGods table", tables =>
+        tables.map(t =>
+          Array.from(t.tBodies[0].rows, r =>
+            Array.from(r.cells, v => v.textContent)
+          )
+        )
+      );
+      A.deepEqual(
+        tableRows.map(t => t.length),
+        [8, 8]
+      );
+      A.deepEqual(tableRows[0][4], ["正西", "蛇", "腾蛇", "白虎"]);
+      A.deepEqual(tableRows[1][1], ["正南", "腾蛇", "腾蛇", "值符"]);
+      A.deepEqual(tableRows[1][2], ["西南", "值符", "值符", "九天"]);
+      A.match(
+        await text("#meetingGods"),
+        /第五期择吉课.*2005-08-01 9时.*只记九时.*时干乙入中.*旬首壬在离九.*两张原问图保留原注.*普通择吉.*天盘或地盘任一见腾蛇即剔除该时方.*所有涉及八神的格均按地盘判断/s
+      );
+      A.doesNotMatch(await text("#meetingGods"), /仍待裁定/);
+      A.equal(await p.$("#meetingGods button,#meetingGods input"), null);
+      await p.emulateMediaType("print");
+      for (const s of ["#meetingGods", "[data-meeting-gods]"])
+        A.equal(await p.$eval(s, e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
       await fit();
       await p.click('[data-purpose="7"]');
       A.deepEqual(await selected(), ["7"]);
@@ -935,6 +964,12 @@ const { pathToFileURL } = require("node:url");
         await text("[data-meeting-note]"),
         /己酉日 · 酉填实正西.*图为丁加戊，正文为戊加戊.*杜门、腾蛇/
       );
+      A.match(
+        await text("[data-meeting-gods]"),
+        /正西标“蛇”.*天盘为腾蛇.*地盘为白虎/
+      );
+      A.equal(await text(".grid"), currentChart);
+      A.equal(await p.$eval("#time", e => e.value), "2007-04-24T18:55");
       A.equal(await text("#meetingResult"), beforeCase);
       A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "7");
       await fit();

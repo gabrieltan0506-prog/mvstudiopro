@@ -43,7 +43,10 @@ function later(time, hour, ju) {
   };
 }
 
-test("同日三次问事不借用当晚的汇报和经营时段", () => {
+test("同日三次问事均剔除当晚地盘临蛇的汇报和经营时段", () => {
+  const late = electionEvidence(chart("2007-04-13T20:55"));
+  A.equal(late.cells[7].earthGod, "腾蛇");
+  A.equal(late.cells[7].pass, false);
   // 《实战技术揭秘》第322页，《实战案例精解》第200、204页。
   for (const [clock, hour, ju] of [
     ["11:56", "丙午", 2],
@@ -51,11 +54,8 @@ test("同日三次问事不借用当晚的汇报和经营时段", () => {
     ["19:32", "庚戌", 6],
   ]) {
     A.deepEqual(later("2007-04-13T" + clock, hour, ju), {
-      guide: ["20:55–22:55"],
-      items: [
-        ["20:55", "work", "正西", "向上级汇报"],
-        ["20:55", "business", "正西", "细定经营方案、安排长期分工"],
-      ],
+      guide: undefined,
+      items: [],
     });
   }
 });

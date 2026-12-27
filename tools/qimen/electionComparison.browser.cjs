@@ -65,7 +65,7 @@ const A = require("node:assert/strict");
           "business",
           /2027-01-28 20:55–22:55 · 正西 · 细定经营方案、安排长期分工天盘九地 · 合筛选条件（重诈）地盘腾蛇 · 不取/,
           "2027-01-28",
-          true,
+          false,
         ],
         [
           "2027-02",
@@ -84,9 +84,9 @@ const A = require("node:assert/strict");
         [
           "2027-04",
           "work",
-          /2027-04-04 10:55.*?地盘旬首入中，起法待核.*?旬首癸 · 地盘待核/,
+          /2027-04-04 10:55.*?地盘腾蛇.*?旬首癸入中寄坤（推算）.*?双盘查蛇剔除/,
           "2027-04-04",
-          true,
+          false,
         ],
       ]) {
         await p.select("#electTopic", topic);
@@ -109,7 +109,7 @@ const A = require("node:assert/strict");
       }
       console.log(
         width,
-        "普通三题、双向异判、异格、审定和入中待核通过，导出及装修隔离"
+        "普通三题、双向异判、异格、审定和入中寄坤推算通过，导出及装修隔离"
       );
     }
     A.deepEqual(errors, []);

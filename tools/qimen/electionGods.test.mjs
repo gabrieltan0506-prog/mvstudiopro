@@ -33,7 +33,7 @@ test("地盘取原旬首，阳顺阴逆，值符星、天地干和宫位仍与�
   }
 });
 
-test("旬首在坤二本宫可排，寄中五不借坤二，副盘留空", () => {
+test("旬首在坤二本宫及中五寄坤分列，地盘八神均从坤二起", () => {
   const kun = chart("2027-01-28T20:55");
   A.equal(kun.cells[2].ground, "壬丙");
   A.equal(electionGods(kun).earthStart, 2);
@@ -41,10 +41,10 @@ test("旬首在坤二本宫可排，寄中五不借坤二，副盘留空", () =>
   const c = chart("2027-01-02T08:11:19");
   A.equal(c.cells[2].ground, "乙庚");
   const view = electionGods(c);
-  A.deepEqual([view.head, view.center, view.earthStart], ["庚", true, null]);
-  for (const n of ring)
-    A.deepEqual(view.cells[n], { sky: c.cells[n].god, earth: null });
-  A.equal(withEarthGods(c), null);
+  A.deepEqual([view.head, view.center, view.earthStart], ["庚", true, 2]);
+  A.equal(view.cells[2].earth, "值符");
+  A.equal(view.cells[7].earth, "腾蛇");
+  A.equal(withEarthGods(c).cells[7].god, "腾蛇");
 });
 
 test("两遁六旬按局数独立核起宫，换局时重新定位旬首", () => {
@@ -65,12 +65,13 @@ test("两遁六旬按局数独立核起宫，换局时重新定位旬首", () =>
             12) %
           12;
         const xun = [0, 10, 8, 6, 4, 2].indexOf(first);
-        const start = ((c.ju - 1 + dir * xun + 9) % 9) + 1;
+        const palace = ((c.ju - 1 + dir * xun + 9) % 9) + 1;
+        const start = palace === 5 ? 2 : palace;
         const view = electionGods(c);
         seen.add(view.head);
         A.equal(view.head, "戊己庚辛壬癸"[xun]);
-        A.equal(view.earthStart, start === 5 ? null : start);
-        if (start === 5) continue;
+        A.equal(view.earthStart, start);
+        A.equal(view.center, palace === 5);
         A.equal(view.cells[start].earth, "值符");
         A.equal(
           view.cells[ring[(ring.indexOf(start) + dir + 8) % 8]].earth,

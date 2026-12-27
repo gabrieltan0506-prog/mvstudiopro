@@ -91,7 +91,10 @@ test("天刑保留复核盘，三个用途、逐盘审定和伪造旧选项都�
       label: "天刑剔除",
     });
     const v = b.cases.find(x => x.topic === topic && x.n === n && x.fit);
-    A.ok(v.pattern);
+    if (topic === "launch") {
+      A.equal(b.cells[n].earthGod, "白虎");
+      A.equal(v.pattern, undefined);
+    } else A.ok(v.pattern);
     A.equal(v.pass, false);
     A.match(v.reason, topic === "launch" ? /天刑.*火入水乡/ : /^天刑$/);
     for (const slot of ["candidates", "check", "reviewed"])
@@ -122,7 +125,7 @@ test("问时天刑不封同日其他时辰。慎用不剔除，逐盘审定的�
   for (const key of ["work", "launch"])
     A.equal(chosenDirections(later, key).length, 1);
   for (const [time, topic, label] of [
-    ["2025-01-13T20:55", "business", "朱雀慎用"],
+    ["2024-01-23T12:55", "business", "朱雀慎用"],
     ["2027-01-25T00:55", "launch", "玄武慎用"],
     ["2027-01-25T00:55", "work", "玄武慎用"],
   ]) {

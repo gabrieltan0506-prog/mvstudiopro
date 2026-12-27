@@ -32,15 +32,15 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     ["#c22e22", "#14563e", "#c22e22"],
   ],
   [
-    "2026-05-12T16:55",
+    "2026-08-02T14:55",
     9,
     "土金",
     "青山凝露滋新笋",
-    "厚土含春育嘉禾",
-    "山川毓秀-万物丰成",
+    "甘霖遍野润桑麻",
+    "山川毓秀-甘霖遍野",
     "#c22e22",
     "#a45228",
-    ["#c22e22", "#926806", "#167354"],
+    ["#c22e22", "#926806", "#c22e22"],
   ],
 ]) {
   const row = electionCalendar(time, 1).rows[0],
@@ -122,9 +122,11 @@ for (const [time, n, name, topic = "work"] of [
   ["2027-03-29T00:00", 9, "青龙折足", "business"],
   ["2027-04-18T00:00", 9, "青龙折足", "business"],
   ["2026-10-21T12:55", 7, "木入金乡"],
+  ["2026-01-03T10:55", 7, "火入水乡"],
   ["2027-01-03T02:55", 7, "火入水乡"],
   ["2026-07-09T00:55", 9, "青龙逃走"],
   ["2026-02-22T10:55", 6, "青龙逃走"],
+  ["2026-01-10T00:55", 8, "青龙逃走"],
   ["2026-03-22T20:55", 6, "白虎猖狂"],
   ["2026-05-23T00:00", 7, "螣蛇夭矫"],
   ["2026-09-04T18:55", 1, "飞宫格"],
@@ -142,6 +144,10 @@ for (const [time, n, name, topic = "work"] of [
     A.deepEqual(cell.labels, ["辛击刑"]);
     A.equal(cell.pass, false);
     A.match(item.reason, /辛击刑/);
+  } else if (time === "2027-01-03T02:55" || time === "2026-02-22T10:55") {
+    A.equal(cell.earthGod, "腾蛇");
+    A.equal(cell.pass, false);
+    A.match(item.reason, /地盘临腾蛇/);
   } else {
     A.ok(cell.pass);
     A.ok(item.reason.includes(name));
@@ -169,6 +175,21 @@ A.match(blocked("乙", "庚"), /飞干格/);
 A.equal(blocked("癸", "庚"), "");
 A.equal(blocked("乙庚", "丙"), "");
 A.equal(blocked("戊", "丙庚"), "");
+// 旧正南生门地盘见蛇。旧正西休门地盘玄武，不可借天盘太阴取真诈。
+for (const [time, n, reason] of [
+  ["2026-05-12T16:55", 9, /地盘临腾蛇/],
+  ["2027-01-17T04:55", 7, /缺少同宫好格局/],
+  ["2027-06-27T10:55", 7, /缺少同宫好格局/],
+]) {
+  const row = electionCalendar(time, 1).rows[0],
+    p = row.periods[0];
+  const old = p.board.cases.find(v => v.n === n && v.fit);
+  A.ok(!old.pass);
+  A.match(old.reason, reason);
+  A.deepEqual(chosenDirections(p, old.topic), []);
+  for (const style of ["landscape", "red", "fan"])
+    A.throws(() => electionScroll(row, p, old, style), /已入选/);
+}
 // 原来用于验角纹的目标宫带地盘刑墓，不能再作为可导出的时方。
 for (const [time, n, label] of [
   ["2026-07-04T14:55", 8, "丁入墓"],
@@ -184,7 +205,7 @@ for (const [time, n, label] of [
 // 实际入选时方可在其余宫显示地盘刑墓。角纹只标目标宫，仍应避让禽星。
 for (const [time, n, other, mark] of [
   ["2026-07-26T06:55", 7, 6, "墓"],
-  ["2027-01-17T04:55", 7, 9, "刑"],
+  ["2026-02-02T14:55", 7, 9, "刑"],
   ["2026-07-29T04:55", 9, null, "禽"],
 ]) {
   const row = electionCalendar(time, 1).rows[0],

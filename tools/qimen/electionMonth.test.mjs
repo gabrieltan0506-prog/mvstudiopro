@@ -1,3 +1,4 @@
+import { electionPatternIssue } from "./combinations.mjs";
 import A from "node:assert/strict";
 import { electionDirection } from "./doorDirections.mjs";
 import { electionCalendar, electionMonth } from "./election.mjs";
@@ -52,7 +53,7 @@ for (const [month, days] of [
     const west = early.board.cells[7];
     A.deepEqual([west.door, west.sky, west.ground], ["生", "乙", "庚"]);
     const match = early.board.cases.find(x => x.name === "安排下属工作");
-    A.deepEqual([match.n, match.pattern, match.pass], [7, "休诈", false]);
+    A.deepEqual([match.n, match.pattern, match.pass], [7, "重诈", false]);
     A.match(match.reason, /木入金乡/);
     A.deepEqual(early.check, []);
     // 放开本人宫限制后，仍须剔除旧表中缺正格的两个时段。
@@ -76,10 +77,7 @@ for (const [month, days] of [
             .map(i => [r.date, i.pattern])
         )
       ),
-      [
-        ["2027-02-16", "青龙回首"],
-        ["2027-02-27", "重诈"],
-      ]
+      [["2027-02-16", "青龙回首"]]
     );
   }
   if (month === "2028-02") {
@@ -110,10 +108,10 @@ A.match(peer.reason, /辛加戊.+待核/);
 A.equal(dawn.board.cells[peer.n].pass, true);
 A.ok(!dawn.check.includes(peer));
 A.ok(periods.every(p => !p.reviewed.length));
-// 一月十三日午后，离九生门虽有真诈，地盘辛击刑仍须剔除。
+// 一月十三日午后，离九生门天盘真诈不沿用，地盘辛击刑仍须剔除。
 const removed = january.rows[12].periods.find(p => p.start === "12:55");
 const former = removed.board.cases.find(v => v.name === "安排下属工作");
-A.deepEqual([former.n, former.pattern, former.pass], [9, "真诈", false]);
+A.deepEqual([former.n, former.pattern, former.pass], [9, undefined, false]);
 A.match(former.reason, /辛击刑/);
 A.ok(!removed.check.includes(former));
 const hits = periods.flatMap(p => p.check);
@@ -121,7 +119,7 @@ A.deepEqual(
   ["work", "launch", "business"].map(
     topic => hits.filter(v => v.topic === topic).length
   ),
-  [4, 1, 2]
+  [3, 1, 1]
 );
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [
@@ -136,19 +134,6 @@ for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
     "青龙回首",
     "核对投资项目与出资条件",
     /1077/,
-  ],
-  [
-    28,
-    "20:55",
-    "22:55",
-    7,
-    "丁",
-    "戊",
-    "辅",
-    "九地",
-    "重诈",
-    "细定经营方案、安排长期分工",
-    /1113/,
   ],
 ]) {
   const date = "2027-01-" + day;
@@ -167,7 +152,7 @@ for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
     [cell.door, cell.sky, cell.ground, cell.star, cell.god, cell.harms],
     ["开", sky, ground, star, god, []]
   );
-  if (n === 7) A.equal(p.board.day, n);
+
   const clipped = electionCalendar(date + "T" + start.slice(0, 3) + "59", 1)
     .rows[0].periods[0];
   A.deepEqual(clipped.check, p.check);
@@ -190,29 +175,54 @@ A.ok(
       !p.reviewed.length
   )
 );
-// 前轮有可用休门，跨入禁日也不能借原问局恢复时段。
-const across = electionCalendar("2026-12-28T04:55", 9).rows;
+// 正西原天盘重诈，地盘有蛇，整月与截段均须撤回。
+for (const date of ["2027-01-28", "2027-02-27"]) {
+  for (const from of ["20:55", "20:59"]) {
+    const p = electionCalendar(date + "T" + from, 1).rows[0].periods[0];
+    const west = p.board.cells[7];
+    A.deepEqual(
+      [
+        west.door,
+        west.sky,
+        west.ground,
+        west.star,
+        west.god,
+        west.earthGod,
+        west.pass,
+      ],
+      ["开", "丁", "戊", "辅", "九地", "腾蛇", false]
+    );
+    A.ok(!p.check.some(v => v.n === 7));
+    A.match(
+      p.board.cases.find(v => v.name.startsWith("细定经营")).reason,
+      /地盘临腾蛇/
+    );
+  }
+}
+// 前轮有可用开门，跨入禁日也不能借原问局恢复时段。
+const across = electionCalendar("2026-12-28T12:55", 9).rows;
 A.ok(across[0].periods[0].check.length);
-A.ok(across[8].periods.some(p => p.room.n === 7));
+A.ok(across[8].periods.some(p => p.room.n === 8));
 A.ok(across[8].periods.every(p => !p.candidates.length));
 console.log(
-  "八门九位、1月374段两项经营、二月重排、起止、争议组合及样张不作开业依据通过"
+  "八门九位、1月374段双盘查蛇、二月重排、起止、争议组合及样张不作开业依据通过"
 );
 
-// 仍保留原盘吉格，只在普通择吉中排除同宫主干的三奇受制。
-for (const [time, n, pattern, issue] of [
-  ["2026-12-30T10:55", 6, "真诈", "木入金乡"],
-  ["2027-01-03T02:55", 7, "三奇之灵（吉道清灵）", "火入水乡"],
-  ["2027-01-06T02:55", 1, "休诈", "火入水乡"],
-  ["2028-01-02T02:00", 6, "真诈", "木入金乡"],
-  ["2028-01-02T06:00", 7, "三奇之灵（吉道清灵）", "火入水乡"],
-  ["2026-12-24T10:55", 1, "重诈", "火入水乡"],
+// 同一宫的三奇受制独立于八神，遇蛇时仍能按原干支核到受制。
+for (const [time, n, snake, issue] of [
+  ["2026-12-30T10:55", 6, true, "木入金乡"],
+  ["2027-01-03T02:55", 7, true, "火入水乡"],
+  ["2027-01-06T02:55", 1, true, "火入水乡"],
+  ["2028-01-02T02:00", 6, false, "木入金乡"],
+  ["2028-01-02T06:00", 7, true, "火入水乡"],
+  ["2026-12-24T10:55", 1, false, "火入水乡"],
 ]) {
   const period = electionCalendar(time, 1).rows[0].periods[0];
-  const target = period.board.cases.find(
-    x => x.n === n && x.pattern === pattern
-  );
+  const target = period.board.cases.find(x => x.n === n && x.fit);
+  const cell = period.board.cells[n];
   A.equal(target.pass, false);
-  A.ok(target.reason.includes(issue));
+  A.equal(cell.earthGod === "腾蛇", snake);
+  A.ok(electionPatternIssue(cell, period.board.pillars).includes(issue));
+  A.ok(target.reason.includes(snake ? "地盘临腾蛇" : issue));
   A.ok(!period.check.some(x => x.n === n));
 }

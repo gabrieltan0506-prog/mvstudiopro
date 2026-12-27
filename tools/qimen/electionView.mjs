@@ -46,7 +46,7 @@ export function electionSummary(row, period, item) {
     .join("，");
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
     <b>${esc(slot(row, period))}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
-    <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
+    <span>天盘${esc(cell.god)} · 地盘${esc(cell.earthGod)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     <span>${esc(item.pattern)}</span>${hourNote(period.board)}
     ${item.topic === "renovation" ? `<span>问局第 ${period.dayInCycle} 天 · ${period.dayInCycle <= 7 ? "七天内" : "九天内"}</span>` : ""}
     <strong>宜${esc(activities(period, item))}</strong>`;
@@ -63,7 +63,7 @@ export function electionView(row, period, item, style, fromTime) {
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
       <p><b>${esc(slot(row, period))}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
-      <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
+      <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>取用方天盘${esc(board.cells[item.n].god)} · 地盘${esc(board.cells[item.n].earthGod)}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>
     <div class="scroll-sheet">${sheet}</div>

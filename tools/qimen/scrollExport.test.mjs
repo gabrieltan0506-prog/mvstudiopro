@@ -229,7 +229,7 @@ async function checkSplitNames(browser) {
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
 }
 
-// 立春交节后不再保留旧段。题名只取表中时段，不写最初发问的秒数。
+// 春分交节后不再保留旧段。题名只取表中时段，不写最初发问的秒数。
 async function checkGuideNames(page) {
   await page.select("#electRange", "days");
   await page.select("#electTopic", "guide");
@@ -238,30 +238,41 @@ async function checkGuideNames(page) {
     el.dispatchEvent(new Event("input"));
   });
   for (const [time, label] of [
-    ["05:47:49", "首段2047-02-04_0548-061749-末段2047-02-04_0618-0655"],
-    ["06:17:49", "2047-02-04_0618-0655"],
+    [
+      "2029-03-20T15:31:48",
+      "首段2029-03-20_1532-160148-末段2029-03-20_1602-1655",
+    ],
+    ["2029-03-20T16:01:48", "2029-03-20_1602-1655"],
+    ["2047-02-04T05:47:49", null],
   ]) {
     const printed = await page.evaluate(time => {
       const when = document.querySelector("#time");
-      when.value = "2047-02-04T" + time;
+      when.value = time;
       when.dispatchEvent(new Event("input", { bubbles: true }));
       document.querySelector("#electRun").click();
       let title;
       window.print = () => {
         title = document.title;
       };
-      document.querySelector("#guidePrint").click();
+      const button = document.querySelector("#guidePrint");
+      if (!button) return document.querySelector("#electOutput").textContent;
+      button.click();
       return title;
     }, time);
-    A.equal(printed, "吉日吉时-" + label);
+    A.equal(
+      printed,
+      label ? "吉日吉时-" + label : "这段时间暂无可列的吉日吉时"
+    );
   }
 }
 
 // 春分前后两张图都须提前到场，工作册另有一张须预留路程。相同提示只入册名一次。
 async function checkRouteNames(page) {
   for (const [time, topic, suffix] of [
-    ["2042-02-18T20:24:59", "business", ""],
-    ["2042-02-18T20:54:59", "business", "-转向须提前-转向请预留路程"],
+    ["2035-04-20T12:24:59", "business", ""],
+    ["2035-04-20T13:47:59", "business", "-转向须提前-转向请预留路程"],
+    ["2042-02-18T20:24:59", "business", null],
+    ["2042-02-18T20:54:59", "business", null],
     ["2068-03-20T02:47:29", "launch", "-转向须提前"],
     ["2068-03-20T02:47:29", "work", "-转向须提前-转向请预留路程"],
   ]) {
@@ -280,6 +291,11 @@ async function checkRouteNames(page) {
       el.dispatchEvent(new Event("input"));
     });
     await page.click("#electRun");
+    if (suffix === null) {
+      A.equal(await page.$("[data-save-scroll],[data-print-scroll]"), null);
+      A.ok(await page.$eval("#electPrint", e => e.hidden));
+      continue;
+    }
     await page.select("#electStyle", "fan");
     const result = await page.evaluate(async () => {
       const titles = [];
@@ -349,14 +365,14 @@ try {
         "18:25 到目的地东侧，停约 30 分钟再往正西",
       ],
       [
-        "2026-05-12T16:55",
-        "山川毓秀-万物丰成",
-        "16:25 到目的地北侧，停约 30 分钟再往正南",
+        "2026-08-02T14:55",
+        "山川毓秀-甘霖遍野",
+        "14:25 到目的地北侧，停约 30 分钟再往正南",
       ],
       [
-        "2027-06-27T10:55",
-        "晚照含山-大地安宁",
-        "10:25 到目的地东侧，停约 30 分钟再往正西",
+        "2026-07-24T04:55",
+        "书窗听雨-静水流深",
+        "04:25 到目的地东侧，停约 30 分钟再往正西",
       ],
     ]) {
       const row = electionCalendar(time, 1).rows[0],
@@ -462,7 +478,7 @@ try {
       entries.at(-1).label = result.label;
       A.ok(result.departure.includes(route), result.departure);
       A.equal(result.purpose.map(t => t.content).join(""), purpose);
-      if (time === "2027-06-27T10:55") A.equal(result.purpose.length, 2);
+      if (time === "2026-07-24T04:55") A.equal(result.purpose.length, 2);
       for (const [i, line] of result.purpose.entries()) {
         A.ok(
           line.size >= 25 &&

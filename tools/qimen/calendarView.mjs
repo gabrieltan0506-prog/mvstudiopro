@@ -19,6 +19,7 @@ import {
   studyPalaceLine,
 } from "./studyYear.mjs";
 import { bindSeatCases, friendReview } from "./seatCases.mjs";
+import { meetingGods } from "./meetingGods.mjs";
 import { caseBoard, reviewBoard } from "./reviewBoard.mjs";
 import { coloredSymbol } from "./electionView.mjs";
 import { chart, ring } from "./chart.mjs";
@@ -43,6 +44,19 @@ function dayLabel(date, clock) {
     " 至 " +
     (endExclusive || "终点超出历法范围")
   );
+}
+
+function meetingGodTable(title, source) {
+  const rows = source.rows
+    .map(
+      ({ n, printed, sky, earth }) =>
+        `<tr><th scope="row">${compass[n]}</th><td>${printed}</td><td>${sky}</td><td>${earth}</td></tr>`
+    )
+    .join("");
+  return `<p><b>${title}</b><br>旬首${source.head}，天盘八神从${compass[source.skyStart]}起，地盘八神从${compass[source.earthStart]}起。</p>
+    <table aria-label="${title}" style="width:100%;text-align:center">
+    <thead><tr><th>方位</th><th>原图</th><th>天盘</th><th>地盘</th></tr></thead>
+    <tbody>${rows}</tbody></table>`;
 }
 
 // W09 未记分钟。两书人物、会议及所载日期不同，不能用同一盘面合并两案。
@@ -113,6 +127,26 @@ function bindMeetingCase(box, text) {
     " 问事</p>" +
     "<p>《实战案例精解》第369–371页只列午日与酉日，未给公历日期。苏总倾向强硬。书中以午日冲时干宫，另称时干平台在兑，复排时干壬在坎。此书写兑宫丁加戊，与图一致。</p>" +
     "<small>两案同属壬戌时、阳遁七局。两书图中格留白，坤宫外圈丙壬。上图为邢总问事复排，中格丙，坤宫外圈壬丙。仅供复盘，不列入普通择吉。</small>";
+  const gods = meetingGods(c);
+  if (gods) {
+    replay.insertAdjacentHTML(
+      "beforeend",
+      '<details id="meetingGods"><summary>两张择日原问图 · 八神逐宫对照</summary>' +
+        "<p>按原图从上到下、从左到右读八宫。两图所标八神均与天盘一致。</p>" +
+        meetingGodTable(
+          "邢总员工大会 · 2007-04-24 19:10 · 阳七局",
+          gods.meeting
+        ) +
+        "<small>《实战技术揭秘》第419–420页。原图用单字标八神。正文以兑宫腾蛇取斜纹衣饰，以离宫九天取长远目标。</small>" +
+        meetingGodTable("第五期择吉课 · 2005-08-01 9时 · 阴四局", gods.fifth) +
+        "<small>W22 第1382–1404段另记课堂问局，署名 flynn。只记九时，按整点复排。题头记值符天英星落五宫，图中值符标在坤二。时干乙入中，地盘旬首壬在离九。</small>" +
+        "<p>W22 第661段记择吉用地盘八神，W27 第638段记现在和将来以天盘为主。两张原问图保留原注。另排普通择吉时，按实务裁定，天盘或地盘任一见腾蛇即剔除该时方，所有涉及八神的格均按地盘判断。</p></details>"
+    );
+  } else
+    replay.insertAdjacentHTML(
+      "beforeend",
+      "<p data-meeting-gods>两张原问图的八神待复核。</p>"
+    );
   const select = v => {
     for (const btn of replay.querySelectorAll("[data-purpose]"))
       btn.setAttribute(
@@ -121,6 +155,7 @@ function bindMeetingCase(box, text) {
       );
     for (const cell of replay.querySelectorAll("[data-slot]"))
       cell.toggleAttribute("data-playing", +cell.dataset.slot === v.target);
+    const row = gods?.meeting.rows.find(r => r.n === v.target);
     replay.querySelector("[data-meeting-note]").innerHTML =
       "<b>" +
       v.pillar +
@@ -132,7 +167,10 @@ function bindMeetingCase(box, text) {
       dayLabel(v.date) +
       "<p>" +
       v.note +
-      "</p>";
+      "</p>" +
+      (row
+        ? `<small data-meeting-gods>原问图在${compass[row.n]}标“${row.printed}”，天盘为${row.sky}，地盘为${row.earth}。</small>`
+        : "");
   };
   for (const btn of replay.querySelectorAll("[data-purpose]"))
     btn.onclick = () =>

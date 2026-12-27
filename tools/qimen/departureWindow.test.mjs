@@ -64,10 +64,16 @@ west("20:24", /预留/);
 west("20:25", /提前/);
 west("20:45", /提前/);
 west();
-const northwest = (time, pattern) =>
-  check(time, "2025-11-08", "work", "西北", "前一日 23:30", pattern);
-northwest("2025-11-07T23:29");
-northwest("2025-11-07T23:31", /预留/);
-northwest("2025-11-08T00:25", /提前/);
-northwest();
+// 原西北子时天盘太阴、地盘值符，按新规缺同宫好格，不沿用跨日出发路线。
+const old = electionCalendar("2025-11-07T23:29", 2).rows[1].periods[0];
+A.equal(old.start, "00:00");
+A.match(old.board.cases.find(v => v.n === 6 && v.fit).reason, /缺少同宫好格局/);
+A.deepEqual(chosenDirections(old, "work"), []);
+const northeast = (time, pattern) =>
+  check(time, "2026-04-13", "work", "东北", "前一日 23:30", pattern);
+northeast("2026-04-12T23:29");
+northeast("2026-04-12T23:30");
+northeast("2026-04-12T23:31", /预留/);
+northeast("2026-04-13T00:25", /提前/);
+northeast();
 console.log("逐日出发、预留、已提前到场与跨日及整月隔离均通过");

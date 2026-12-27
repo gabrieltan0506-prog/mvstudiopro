@@ -2,7 +2,6 @@ import { compareElectionGods, periodEnd } from "./election.mjs";
 import { activityLabel } from "./electionItems.mjs";
 
 function verdict(item) {
-  if (!item) return "旬首入中，起法待核";
   return (
     item.god +
     " · " +
@@ -25,7 +24,7 @@ export function electionComparison(model, topic) {
     const content = document.createElement("div");
     const note = document.createElement("p");
     note.textContent =
-      "当前列表按天盘八神。W22 第 661 段另记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同或地盘待核的事项。仅供对照，不增删入选时段。";
+      "实选按用户裁定，取用方天地盘任一临腾蛇即剔除，涉及八神的格一律按地盘。W22 第 661 段记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同的事项。旬首入中时从坤二起地盘八神，依 W09 第 1211、1967 段合读推算。";
     content.append(note);
     let count = 0;
     try {
@@ -45,9 +44,8 @@ export function electionComparison(model, topic) {
               item.direction +
               " · " +
               activityLabel(item);
-            const category = !item.earth
-              ? "地盘待核"
-              : item.sky.pass !== item.earth.pass
+            const category =
+              item.sky.pass !== item.earth.pass
                 ? "取舍不同"
                 : item.sky.pattern !== item.earth.pattern
                   ? "同取异格"
@@ -59,7 +57,17 @@ export function electionComparison(model, topic) {
               document.createElement("br"),
               "地盘" + verdict(item.earth),
               document.createElement("br"),
-              "旬首" + item.head + " · " + category
+              "旬首" +
+                item.head +
+                (item.center ? "入中寄坤（推算）" : "") +
+                " · " +
+                category +
+                " · " +
+                ([item.sky.god, item.earth.god].includes("腾蛇")
+                  ? "双盘查蛇剔除"
+                  : item.earth.pass
+                    ? "实选取" + item.earth.pattern
+                    : "未入选")
             );
             content.append(entry);
             count++;

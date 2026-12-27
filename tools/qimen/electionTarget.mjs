@@ -12,6 +12,9 @@ export function eligibleTarget(board, item) {
     !!item.pattern &&
     item.pass !== false &&
     cell?.pass &&
+    !!cell.earthGod &&
+    cell.god !== "腾蛇" &&
+    cell.earthGod !== "腾蛇" &&
     electionDirection(cell) &&
     !electionPatternIssue(cell, board.pillars) &&
     cell.direction === item.direction
