@@ -769,6 +769,37 @@ const { pathToFileURL } = require("node:url");
         "预测师自占（双方均未到场）"
       );
       A.doesNotMatch(await text("#contestRound"), /原宫受限|乾六宫丙入墓/);
+      const beforeBid = await text("#contestRound");
+      await p.click("#bidCases summary");
+      await p.waitForSelector("#bidCases [data-slot]");
+      for (const [i, pattern] of [
+        /近空转离九宫.*远空转艮八宫/,
+        /马星在坤二宫/,
+        /景门受迫/,
+        /11＋1＋15＋6＝33.*不计应期命中/,
+        /正文时刻与图中乙巳时/,
+        /表头已过 10:55/,
+      ].entries()) {
+        await p.select("#bidCases select", String(i));
+        A.match(await text("#bidCases"), pattern);
+        A.equal((await p.$$("#bidCases [data-slot]")).length, 9);
+        A.equal(
+          (await p.$$("#bidCases [data-slot][data-tone]")).length,
+          [5, 3, 2, 0, 0, 0][i]
+        );
+        A.equal(await text("#contestRound"), beforeBid);
+        await fit();
+        if (i === 0 && width === 320 && process.argv[3])
+          await (
+            await p.$("#bidCases")
+          ).screenshot({ path: process.argv[3] + "/bid320.png" });
+      }
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#bidCases", n => getComputedStyle(n).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
       await p.select("#contestNear", "second");
       A.match(await text("#contestRound"), /原宫受限/);
       await p.select("#contestNear", "equal");
@@ -846,6 +877,7 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2005-10-02T19:18");
       A.equal(await p.$eval("#contestNear", n => n.value), "unknown");
       A.equal(await p.$("#sportCase[open]"), null);
+      A.equal(await p.$("#bidCases[open]"), null);
       await p.click("#chaibu");
       A.equal(await p.$("#calendarReview"), null);
       await p.click("#yinpan");

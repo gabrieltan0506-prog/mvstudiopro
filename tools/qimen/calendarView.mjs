@@ -1,3 +1,4 @@
+import { bidCases } from "./bidCases.mjs";
 import { schoolReview } from "./studyChoice.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
@@ -844,6 +845,8 @@ export function bindCalendarReview(r, root, text, show) {
         phase.textContent = error.message;
       }
     };
+    if (c.method === "yinpan" && c.purpose === "question" && !c.manual)
+      box.append(bidCases());
     const replay = box.querySelector("#sportCase");
     if (replay) {
       const stage = late => {
