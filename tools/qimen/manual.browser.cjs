@@ -350,10 +350,16 @@ const { pathToFileURL } = require("node:url");
       const north = '#pairDetail details[data-pressure="1"]';
       A.equal(await page.$(north + " select"), null);
       A.match(await text(north), /门窗关不严.*红小豆.*不作通关/s);
+      A.match(
+        await text("#pairDetail"),
+        /壬加辛.*腾蛇相缠.*丙加辛.*奇仪相合.*此方不可用.*不作通关.*门窗关不严.*红小豆.*未计入双宫通过数.*两宫相克/s
+      );
       await page.click('.plan-directions input[value="1"]');
       await page.click("#pairRun");
       await page.click("#pairResult .pair-tabs button:nth-child(7)");
       await page.click(north + " summary");
+      await page.select(north + " select", "没有对应物");
+      A.match(await text(north), /无物可拆.*保留门迫/);
       await page.select(north + " select", "固定设施或不能拆");
       A.match(await text(north), /不拆设施.*门迫仍在/);
       A.equal((await page.$$("#pairDetail [data-slot]")).length, 9);
@@ -548,10 +554,11 @@ const { pathToFileURL } = require("node:url");
       A.equal(await value("#shiftJu"), "");
       A.equal(await value("#electTopic"), "guide");
       await page.click("#electRun");
-      // 1 月 3 日和 6 日均见火入水乡，退出自选局也不得恢复为吉时。
+      // 1 月 3 日只留零点段，不能恢复当日旧段或 6 日的火入水乡。
       const guide = "#electOutput .guide-times";
-      A.equal(await text("#electOutput"), "这段时间暂无可列的吉日吉时");
-      A.equal(await page.$("#guidePrint"), null);
+      A.match(await text(guide), /2027 年 1 月 3 日00:00–00:55 六吉·金匮/);
+      A.doesNotMatch(await text(guide), /02:55|1 月 6 日/);
+      A.ok(await page.$("#guidePrint"));
       await page.$eval("#electDays", el => {
         el.value = "19";
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -561,7 +568,10 @@ const { pathToFileURL } = require("node:url");
         await page.$$eval(guide + " tbody tr", rows =>
           rows.map(row => [...row.cells].map(c => c.textContent))
         ),
-        [["2027 年 1 月 17 日", "04:55–06:55 朱雀慎用 12:55–14:55 六吉·玉堂"]]
+        [
+          ["2027 年 1 月 3 日", "00:00–00:55 六吉·金匮"],
+          ["2027 年 1 月 17 日", "12:55–14:55 六吉·玉堂"],
+        ]
       );
       A.equal(
         await page.$("#electOutput svg,#electDetail,#electOutput [data-n]"),
@@ -579,7 +589,7 @@ const { pathToFileURL } = require("node:url");
       // 十三日午后离九地盘辛击刑，工作单项与总表均不能保留该段。
       A.equal(await text("#electCount"), "吉时与吉方 · 1 项");
       A.doesNotMatch(await text("#electMatches"), /1 月 13 日|12:55/);
-      A.match(await text("#electMatches"), /04:55.*06:55.*正西/s);
+      A.match(await text("#electMatches"), /2027-01-03.*00:00.*00:55.*东北/s);
       await page.click("#election > summary");
       await time("2026-07-05T09:30");
       await page.click("#manual > summary");

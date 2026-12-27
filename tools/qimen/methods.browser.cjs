@@ -108,7 +108,7 @@ const { launch } = require("puppeteer"),
       await p.click("#election summary");
       A.equal(await value("#electDays"), "11");
       const buttons = "#electMatches button";
-      // 二月样本含己加乙与丙加月干两处撤回，2月11日申时目标主干庚不取，2月6日戌时寄庚仍取。
+      // 二月样本含己加乙与丙加月干两处撤回，2月11日申时目标主干庚不取，2月6日戌时虽为寄庚，地盘临蛇不取。
       await set("#time", "2026-02-06T00:00");
       await set("#electDays", "23");
       // 固定三类实际时方、目标格局和其他宫腾蛇的位置，避免同日多项互相替代。
@@ -116,17 +116,18 @@ const { launch } = require("puppeteer"),
       const hits = {
         work: [
           [0, 7, 1, 3, "12:55", "14:55", "正北", "坎一", "开门", "安排下属工作", "地遁"],
-          [0, 10, 1, 4, "18:55", "20:55", "正北", "坎一", "开门", "与直属主管或同事沟通", "重诈"],
-          [9, 11, 7, 8, "20:55", "22:55", "正西", "兑七", "生门", "向上级汇报", "重诈"],
-          [10, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "休门", "向上级汇报、预约拜见领导", "真诈"],
-          [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "安排下属工作", "三奇之灵（吉道清灵）"],
-          [15, 10, 7, 1, "18:55", "20:55", "正西", "兑七", "开门", "向上级汇报", "三奇之灵（吉道清灵）"],
-          [16, 2, 9, 4, "02:55", "04:55", "正南", "离九", "生门", "向上级汇报", "真诈"],
-          [17, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "开门", "向上级汇报", "真诈"],
+          [9, 11, 7, 8, "20:55", "22:55", "正西", "兑七", "生门", "向上级汇报", "三奇之灵（吉道清灵）"],
+          [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "安排下属工作", "重诈"],
+          [13, 3, 7, 4, "04:55", "06:55", "正西", "兑七", "生门", "向上级汇报", "三奇之灵（吉道清灵）"],
+          [15, 10, 7, 1, "18:55", "20:55", "正西", "兑七", "开门", "向上级汇报", "真诈"],
+          [16, 2, 9, 4, "02:55", "04:55", "正南", "离九", "生门", "向上级汇报", "三奇之灵（吉道清灵）"],
+          [17, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "开门", "向上级汇报", "三奇之灵（吉道清灵）"],
+          [17, 10, 7, 4, "18:55", "20:55", "正西", "兑七", "开门", "向上级汇报", "休诈"],
+          [21, 6, 9, 1, "10:55", "12:55", "正南", "离九", "生门", "向上级汇报、安排下属工作", "真诈"],
         ],
         launch: [
           [0, 7, 1, 3, "12:55", "14:55", "正北", "坎一", "开门", "开店营业", "地遁"],
-          [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "开店营业", "三奇之灵（吉道清灵）"],
+          [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "开店营业", "重诈"],
         ],
         business: [
           [0, 4, 7, 8, "06:55", "08:55", "正西", "兑七", "生门", "核算经营中的资本与利润", "星门相生"],
@@ -139,6 +140,8 @@ const { launch } = require("puppeteer"),
         await run();
         A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
+        A.equal(await p.$(buttons + '[data-row="0"][data-period="10"]'), null);
+        A.equal(await p.$(buttons + '[data-row="10"][data-period="3"]'), null);
         // 2 月 18 日未时天刑，旧表南方生门、真诈也要剔除。
         A.equal(await p.$(`${buttons}[data-row="12"][data-period="8"]`), null);
         // 2 月 22 日零时戊加辛，不能靠星门相生重新进入候选。
@@ -194,8 +197,8 @@ const { launch } = require("puppeteer"),
             label,
             /[乙丙丁戊己庚辛壬癸]{2}加|加[乙丙丁戊己庚辛壬癸]{2}/
           );
-          if (topic === "work" && row === 0 && period === 10)
-            A.match(label, /乙加丙，天盘寄庚/);
+          if (topic === "work" && row === 9 && period === 11)
+            A.match(label, /丙加辛，天盘寄己/);
           if (index === 0)
             A.equal(
               await p.$eval(selector, el => el.getAttribute("aria-pressed")),
@@ -285,8 +288,8 @@ const { launch } = require("puppeteer"),
                 .join("")
           );
           A.doesNotMatch(stems, /^庚/);
-          if (topic === "work" && row === 0 && period === 10)
-            A.match(stems, /^乙庚/);
+          if (topic === "work" && row === 9 && period === 11)
+            A.match(stems, /^丙己/);
           A.doesNotMatch(target, /[腾騰螣]蛇/);
           A.match(
             await t(`${current} [data-n="${snake}"] .qf-god`),
@@ -319,10 +322,9 @@ const { launch } = require("puppeteer"),
           nodes.map(n => [+n.dataset.row, +n.dataset.period, +n.dataset.n])
         ),
         [
-          [1, 4, 8],
-          [2, 1, 7],
           [4, 8, 9],
-          [6, 1, 9],
+          [4, 9, 7],
+          [9, 4, 6],
           [14, 7, 7],
         ]
       );
@@ -343,17 +345,19 @@ const { launch } = require("puppeteer"),
         A.doesNotMatch(await t("#electMatches"), /2027-01-05|本人/);
         if (topic === "work") {
           A.equal((await p.$$(buttons)).length, 2);
-          // 乙临乾、丙临癸兼三奇受制，不因同宫有吉格而推荐。
-          A.doesNotMatch(await t("#electMatches"), /2026-12-30|2027-01-03/);
-          const rest = buttons + '[data-row="2"][data-n="7"]';
-          A.match(await t(rest), /2026-12-28.*正西.*休门.*预约拜见领导/s);
-          const use = await t(rest + " strong");
-          A.equal(use, "宜向上级汇报、预约拜见领导、休闲、求贵人缘、求姻缘");
+          // 零点新段独立核对，原表 28 日休门缺地盘好格。
+          A.doesNotMatch(await t("#electMatches"), /2026-12-30|2026-12-28/);
+          A.match(
+            await t(buttons + ":first-child"),
+            /2026-12-27.*20:55.*正西.*生门.*吉道清灵/s
+          );
+          A.match(
+            await t(buttons + ":last-child"),
+            /2027-01-03.*00:00.*东北.*开门.*吉道清灵/s
+          );
           A.equal(
             await t("#electScope"),
-            "本次只查向上级汇报、与直属主管或同事沟通、安排下属工作、" +
-              use.slice(use.indexOf("预约")) +
-              "。"
+            "本次只查向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导、休闲、求贵人缘、求姻缘。"
           );
           await simplified();
           await fit();
@@ -454,14 +458,15 @@ const { launch } = require("puppeteer"),
         await p.$$eval(
           buttons,
           nodes =>
-            nodes.length === 9 &&
-            ["2026-02-06", "2026-02-16"].every(date =>
+            nodes.length === 10 &&
+            ["2026-02-06", "2026-02-19"].every(date =>
               nodes.some(n => n.textContent.includes(date))
             )
         )
       );
       await fit();
-      const second = buttons + '[data-row="15"][data-period="3"][data-n="7"]';
+      A.match(await t(buttons + ":first-child"), /乙加丁，天盘寄庚/);
+      const second = buttons + '[data-row="18"][data-period="3"][data-n="7"]';
       await p.click(second);
       const picked = await t(current + " .elec-heading");
       await p.select("#electStyle", "fan");
@@ -510,7 +515,10 @@ const { launch } = require("puppeteer"),
         await run();
         A.equal(await t("#electTopic option:checked"), label);
         if (topic === "business")
-          A.match(await t("#electScope"), /不选收款或实际到账时间/);
+          A.match(
+            await t("#electScope"),
+            /。细定经营方案、安排长期分工暂无可选时段.*八神对照.*不选收款或实际到账时间/
+          );
         A.doesNotMatch(
           await t("#electMatches"),
           /签约|项目启动|收款|到账|开业/
@@ -547,7 +555,7 @@ const { launch } = require("puppeteer"),
         }
         A.equal(single.pages, 1);
         A.match(single.name, /2027-03-\d{2}-/);
-        A.equal(book.pages, topic === "business" ? 2 : 3);
+        A.equal(book.pages, topic === "business" ? 1 : 3);
         if (topic === "business")
           A.doesNotMatch(await t("#electMatches"), /2027-03-29/);
         A.ok(book.name.startsWith("2027-03-" + label + "-吉时吉方"));

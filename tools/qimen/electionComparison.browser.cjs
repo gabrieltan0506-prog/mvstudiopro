@@ -95,6 +95,10 @@ const A = require("node:assert/strict");
         await p.click("#electRun");
         const detail = await open();
         A.match(detail, expected);
+        if (topic === "business") {
+          A.match(detail, /阳七局乙卯时天盘临腾蛇.*阴一局庚寅时星伏吟、门反吟/);
+          A.doesNotMatch(await text("#electMatches"), /细定经营|长期分工/);
+        } else A.doesNotMatch(detail, /经营规划只供复核/);
         A.equal((await text("#electMatches")).includes(day), inTable, day);
         A.doesNotMatch(await text("#electDetail"), /八神分源|W22|W27/);
       }

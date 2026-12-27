@@ -325,3 +325,18 @@ for (const style of ["landscape", "fan", "red"]) {
   A.match(svg, /预约拜见领导/);
   A.doesNotMatch(svg, /本人|undefined|NaN/);
 }
+
+// 经营规划已退出实选。按格配版分别用真实入选的核资和开店验证。
+for (const [time, topic, pattern, style] of [
+  ["2027-01-17T12:55", "business", "青龙回首", "red"],
+  ["2027-02-04T00:55", "launch", "重诈", "fan"],
+]) {
+  const row = electionCalendar(time, 1).rows[0];
+  const p = row.periods[0];
+  const [item] = chosenDirections(p, topic);
+  A.equal(item.pattern, pattern);
+  A.equal(
+    electionScroll(row, p, item, "paired"),
+    electionScroll(row, p, item, style)
+  );
+}

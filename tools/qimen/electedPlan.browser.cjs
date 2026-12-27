@@ -39,7 +39,7 @@ const { pathToFileURL } = require("node:url");
     for (const [topic, date, start, ju] of [
       ["business", "2026-12-28", "12:55", 1],
       ["business", "2027-01-17", "12:55", 1],
-      ["business", "2027-01-28", "20:55", 7],
+      ["work", "2027-05-25", "00:55", 7],
       ["work", "2027-02-01", "18:55", 1],
       ["launch", "2027-01-25", "00:55", 3],
     ]) {
@@ -47,6 +47,10 @@ const { pathToFileURL } = require("node:url");
       await p.select("#electTopic", topic);
       await p.click("#electRun");
       const hit = await p.$$("#electMatches button");
+      if (date === "2027-01-17") {
+        // 28 日地盘临蛇，不可从普通择吉进入。原时布局由 manual.browser 独立核对。
+        A.doesNotMatch(await text("#electMatches"), /2027-01-28/);
+      }
       let found = false;
       for (const button of hit) {
         const label = await button.evaluate(e => e.textContent);
@@ -108,20 +112,12 @@ const { pathToFileURL } = require("node:url");
         );
         A.match(await text(root), /西北生门.*木入金乡.*转后星伏吟/s);
       }
-      if (ju === 7)
-        A.match(
-          await text("#electLayout .pair-detail"),
-          /青龙转光.*狱神得奇.*日宫克时宫.*壬加辛.*腾蛇相缠.*丙加辛.*奇仪相合.*此方不可用.*不作通关.*门窗关不严.*红小豆.*未计入双宫通过数.*两宫相克/s
-        );
       if (ju === 7) {
         await p.click('#electLayout input[value="1"]');
         A.equal(await p.$("#electLayout .pair-detail"), null);
         await p.click("#electLayout button[data-run]");
         await p.click("#electLayout .pair-tabs button:nth-child(7)");
-        const north = '#electLayout .pair-detail details[data-pressure="1"]';
-        await p.click(north + " summary");
-        await p.select(north + " select", "没有对应物");
-        A.match(await text(north), /无物可拆.*保留门迫/);
+        A.match(await text("#electLayout .pair-detail"), /阳遁7局/);
         A.equal(await text("#electOutput"), before);
       }
       for (const width of [1280, 390, 320]) {

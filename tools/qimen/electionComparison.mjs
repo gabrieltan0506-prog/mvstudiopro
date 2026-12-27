@@ -17,7 +17,7 @@ export function electionComparison(model, topic) {
   box.id = "electGods";
   box.className = "rank-term";
   const title = document.createElement("summary");
-  title.textContent = "八神分源复核 · 比较天盘与地盘";
+  title.textContent = "八神对照 · 比较天盘与地盘";
   box.append(title);
   box.ontoggle = () => {
     if (!box.open || !box.isConnected || box.childElementCount > 1) return;
@@ -25,6 +25,9 @@ export function electionComparison(model, topic) {
     const note = document.createElement("p");
     note.textContent =
       "实选按用户裁定，取用方天地盘任一临腾蛇即剔除，涉及八神的格一律按地盘。W22 第 661 段记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同的事项。旬首入中时从坤二起地盘八神，依 W09 第 1211、1967 段合读推算。";
+    if (topic === "business")
+      note.textContent +=
+        "经营规划只供复核。开门、天辅、丁奇和地盘九地同宫的两种盘式，阳七局乙卯时天盘临腾蛇，阴一局庚寅时星伏吟、门反吟，均不入选。";
     content.append(note);
     let count = 0;
     try {

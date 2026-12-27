@@ -164,3 +164,35 @@ test("取格逐项核地盘，原盘不换神。旧表改格、漏地盘或改�
     A.throws(() => electionView(row, p, fake, "red"), /重新选择/);
   }
 });
+
+test("经营规划的两种地盘九地盘式仍须经过双盘查蛇和伏反吟检查", () => {
+  // 取自然问时，先按遁、局、时柱去重，再检查开门、天辅、丁奇和地盘九地。
+  const seen = new Set(),
+    matches = [];
+  for (let day = 1; day <= 9000 && seen.size < 1080; day++) {
+    for (let h = 0; h < 24; h += 2) {
+      const time = new Date(Date.UTC(2026, 0, day, h, 30))
+        .toISOString()
+        .slice(0, 16);
+      const c = chart(time);
+      const key = c.dun + c.ju + c.pillars[3];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const open = Object.values(c.cells).find(v => v.door === "开");
+      if (open.star !== "辅" || open.sky[0] !== "丁") continue;
+      const board = electionEvidence(c);
+      if (board.cells[open.n].earthGod !== "九地") continue;
+      const plan = board.cases.find(
+        v => v.name === "细定经营方案、安排长期分工"
+      );
+      A.equal(plan.n, open.n);
+      A.equal(plan.pass, false);
+      matches.push([key, plan.reason]);
+    }
+  }
+  A.equal(seen.size, 2 * 9 * 60);
+  A.deepEqual(matches, [
+    ["阳7乙卯", "坎一开门天盘临腾蛇"],
+    ["阴1庚寅", "星伏吟、门反吟"],
+  ]);
+});

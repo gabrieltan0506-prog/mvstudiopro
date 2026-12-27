@@ -413,14 +413,18 @@ const A = require("node:assert/strict");
               null
             );
           }
-          // 16日卯时年干在坤二，休门在兑七，独立求见仍可。1日戌时两项同方合列。
+          // 16 日卯时休门无地盘好格。14 日真诈，1 日改判休诈并保留同方合列。
+          A.equal(
+            await p.$('#electMatches button[data-row="15"][data-period="3"]'),
+            null
+          );
           for (const [row, period, n, label] of [
-            [15, 3, 7, /2027-02-16.*04:55.*正西.*休门.*真诈.*宜预约拜见领导/s],
+            [13, 8, 7, /2027-02-14.*14:55.*正西.*生门.*真诈.*宜向上级汇报/s],
             [
               0,
               10,
               7,
-              /2027-02-01.*18:55.*正西.*休门.*丙加丁.*重诈.*宜向上级汇报、预约拜见领导/s,
+              /2027-02-01.*18:55.*正西.*休门.*丙加丁.*休诈.*宜向上级汇报、预约拜见领导、休闲、求贵人缘、求姻缘/s,
             ],
           ]) {
             const sel = `#electMatches button[data-row="${row}"][data-period="${period}"][data-n="${n}"]`;
@@ -447,11 +451,11 @@ const A = require("node:assert/strict");
         ],
         [
           "month",
-          "2027-01-28",
-          "20:55",
-          "细定经营方案、安排长期分工",
-          "正西",
-          "重诈",
+          "2027-05-22",
+          "12:55",
+          "核对投资项目与出资条件",
+          "东北",
+          "青龙回首",
         ],
       ]) {
         await p.select("#electRange", range);
@@ -472,11 +476,13 @@ const A = require("node:assert/strict");
             s.querySelectorAll("[data-rim]").length,
           ]);
         if (range === "month") {
-          A.equal(await p.$eval("#electStyle", n => n.value), "paired");
-          A.deepEqual(await style(), ["red", "8", 9, 8]);
+          // 含星门相生，不能自动套用青龙、重诈专属配版。
+          A.equal(await p.$('#electStyle option[value="paired"]'), null);
+          await p.select("#electStyle", "fan");
+          A.deepEqual(await style(), ["fan", "7", 9, 8]);
           A.match(
             await text("#electDetail .elec-heading"),
-            /01-17.*12:55.*14:55.*青龙回首/s
+            /05-02.*06:55.*08:55.*星门相生/s
           );
         }
         const matches = [];
@@ -488,11 +494,11 @@ const A = require("node:assert/strict");
         A.equal(matches.length, 1);
         await matches[0].click();
         if (range === "month") {
-          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          A.deepEqual(await style(), ["fan", "8", 9, 8]);
           await p.select("#sheetStyle", "landscape");
-          A.deepEqual(await style(), ["landscape", "7", 9, 8]);
+          A.deepEqual(await style(), ["landscape", "8", 9, 8]);
           await buttons[0].click();
-          A.deepEqual(await style(), ["red", "8", 9, 8]);
+          A.deepEqual(await style(), ["fan", "7", 9, 8]);
           const pages = await p.evaluate(() => {
             const print = window.print;
             let data;
@@ -508,16 +514,17 @@ const A = require("node:assert/strict");
             }
             return data;
           });
-          A.deepEqual(pages, ["red", "landscape"]);
+          A.deepEqual(pages, ["fan", "landscape"]);
           await matches[0].click();
           A.equal(await p.$eval("#sheetStyle", n => n.value), "landscape");
           await fit();
           await p.click("#resetSheets");
-          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          A.deepEqual(await style(), ["fan", "8", 9, 8]);
           await p.select("#electStyle", "landscape");
-          A.deepEqual(await style(), ["landscape", "7", 9, 8]);
-          await p.select("#electStyle", "paired");
-          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          A.deepEqual(await style(), ["landscape", "8", 9, 8]);
+          await p.select("#electStyle", "fan");
+          await p.select("#sheetStyle", "red");
+          A.deepEqual(await style(), ["red", "8", 9, 8]);
         }
         const purpose = "宜" + what;
         A.equal(
@@ -551,11 +558,11 @@ const A = require("node:assert/strict");
         A.equal(print.length, buttons.length);
         A.deepEqual(
           print.map(x => x[0]),
-          range === "month" ? ["red", "fan"] : ["landscape"]
+          range === "month" ? ["fan", "red"] : ["landscape"]
         );
         if (range === "month") {
-          A.match(print[0][1], /青龙回首/);
-          A.match(print[1][1], /重诈/);
+          A.match(print[0][1], /星门相生/);
+          A.match(print[1][1], /青龙回首/);
         }
         A.equal(
           print
@@ -580,7 +587,7 @@ const A = require("node:assert/strict");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "借款双方原宫、财运四尺度、过期清空、西南休门剔除、按日起点、双格换版及混排合印通过"
+        "借款双方原宫、财运四尺度、过期清空、西南休门剔除、按日起点、单张换版及混排合印通过"
       );
     }
   } finally {

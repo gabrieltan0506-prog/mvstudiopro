@@ -1462,12 +1462,15 @@ $("#electRun").onclick = () => {
         row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
       );
       const labels = new Set([...scope, ...reviewed].map(activityLabel));
+      // 保留原例对照，避免把现行规则下无法入选的用途列为可选。
+      if (topic === "business") labels.delete("细定经营方案、安排长期分工");
       $("#electScope").textContent = "本次只查" + [...labels].join("、") + "。";
       if (topic === "launch")
         $("#electScope").textContent +=
           "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";
       if (topic === "business")
-        $("#electScope").textContent += "本次不选收款或实际到账时间。";
+        $("#electScope").textContent +=
+          "细定经营方案、安排长期分工暂无可选时段，原因见下方八神对照。本次不选收款或实际到账时间。";
     }
     const matches = $("#electMatches"),
       detail = $("#electDetail");
