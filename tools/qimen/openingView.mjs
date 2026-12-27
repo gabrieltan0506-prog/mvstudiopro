@@ -21,10 +21,14 @@ function timeFacts(result, schedule) {
   const heading = document.createElement("h4");
   heading.textContent =
     schedule.time.replace("T", " ") +
+    (schedule.dateExclusion
+      ? " · " + schedule.dateExclusion + "（普通择吉）"
+      : "") +
     " · " +
     (schedule.five ? "五不遇时" : "未犯五不遇时");
   if (schedule.hourLabel)
-    heading.textContent += " · 普通择吉" + schedule.hourLabel;
+    heading.textContent +=
+      (schedule.dateExclusion ? " · 时神" : " · 普通择吉") + schedule.hourLabel;
   result.append(heading);
   showGen(result, schedule.genBranches);
   for (const row of schedule.rows) {

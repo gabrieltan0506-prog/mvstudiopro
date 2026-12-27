@@ -10,6 +10,7 @@ import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
 import {
   boardEvidence,
   boardExclusions,
+  electionDateExclusion,
   electionMonth,
   originalElectionChart,
 } from "./election.mjs";
@@ -82,6 +83,7 @@ function checkTime(original, year, time) {
     day,
     hour,
     ...(genBranches && { genBranches }),
+    dateExclusion: electionDateExclusion(time.slice(0, 10)),
     hourLabel: electionHour(planned.pillars).label,
     five: boardExclusions(planned).includes("五不遇时"),
     rows,

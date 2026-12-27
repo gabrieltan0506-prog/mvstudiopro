@@ -138,6 +138,28 @@ for (const [clock, ids] of [
   );
 const ask = chart("2026-02-19T00:00");
 const when = stamp => openingReview(ask, "戊午", stamp).schedule;
+// 整日审定按拟办的公历日查。时神、五不遇与四组冲克均为分项，不能据此改判。
+const excluded = openingReview(
+  chart("2026-12-27T12:31:24"),
+  "甲子",
+  "2027-01-05T06:55:31"
+).schedule;
+A.equal(excluded.dateExclusion, "此日已审定不取");
+A.equal(excluded.hourLabel, "六吉·金匮");
+A.equal(excluded.five, false);
+A.equal(excluded.rows.length, 4);
+A.ok(
+  excluded.rows.every(r => !r.stemClash && !r.controlsTarget && !r.branchClash)
+);
+for (const stamp of ["2027-01-05T00:00", "2027-01-05T23:59:59"])
+  A.equal(when(stamp).dateExclusion, excluded.dateExclusion);
+for (const stamp of [
+  "2026-12-28T13:11:29",
+  "2027-01-04T23:59:59",
+  "2027-01-06T00:00",
+  "2028-01-05T06:55:31",
+])
+  A.ok(!when(stamp).dateExclusion);
 const first = when("2026-02-20T08:00");
 A.deepEqual(
   first.rows.map(x => [

@@ -174,6 +174,9 @@ export function boardEvidence(c) {
 
 // 逐日审定的例外仅用于普通择吉，不能污染问事、现场或其他年份。
 const excludedDates = new Set(["2027-01-05"]);
+export function electionDateExclusion(date) {
+  return excludedDates.has(date) ? "此日已审定不取" : "";
+}
 
 // 在同类事项定位后，另核取用宫的正向组合。只临吉门或门宫相生不够。
 const favorable = [
@@ -238,8 +241,8 @@ function evaluateQuestion(c) {
   // 仅普通择吉按本段真实日、时支复核。共享问事盘、现场自选局仍沿用 boardEvidence。
   const hourGod = electionHour(c.pillars);
   if (hourGod.kind === "exclude") exclusions.push(hourGod.name);
-  if (excludedDates.has(c.time?.slice(0, 10)))
-    exclusions.push("此日已审定不取");
+  const dateExclusion = electionDateExclusion(c.time?.slice(0, 10));
+  if (dateExclusion) exclusions.push(dateExclusion);
   const [year, month, hour] = [board.year, board.month, board.hour].map(
     n => cells[n]
   );
@@ -497,7 +500,7 @@ export function electionCalendar(time, days = 9) {
     const n = slot(pillar[1]).n;
     // 逐时盘只是复查。日期、时辰分别回查原局，不要求日时同支。
     const matches = palace =>
-      excludedDates.has(date)
+      electionDateExclusion(date)
         ? []
         : origin.cases.filter(v => v.pass && v.n === palace);
     const candidates = periods.length ? matches(n) : [];
