@@ -2,11 +2,13 @@ import { compareElectionGods, periodEnd } from "./election.mjs";
 import { activityLabel } from "./electionItems.mjs";
 
 function verdict(item) {
+  // 戊加丙两盘同格，核资提醒仍可能不同。只读本盘理由，不把提醒当作取舍条件。
+  const note = item.pattern === "青龙回首" ? " · " + item.reason : "";
   return (
     item.god +
     " · " +
     (item.pass
-      ? "合筛选条件（" + item.pattern + "）"
+      ? "合筛选条件（" + item.pattern + "）" + note
       : "不取（" + item.reason + "）")
   );
 }

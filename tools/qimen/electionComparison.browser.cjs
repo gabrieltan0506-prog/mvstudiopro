@@ -77,8 +77,15 @@ const A = require("node:assert/strict");
         [
           "2026-12",
           "business",
-          /2026-12-28 12:55–14:55 · 东北.*?天盘玄武.*?地盘九地.*?同取同格/,
+          /2026-12-28 12:55–14:55 · 东北.*?天盘玄武 · 合筛选条件（青龙回首） · 开门临玄武，只核出资条件，另查资料真伪地盘九地 · 合筛选条件（青龙回首） · 开门戊加丙，只核出资条件旬首辛 · 同取同格 · 实选取青龙回首/,
           "2026-12-28",
+          true,
+        ],
+        [
+          "2065-06",
+          "business",
+          /2065-06-21 02:33–.*?天盘九地 · 合筛选条件（青龙回首） · 开门戊加丙，只核出资条件地盘九天 · 合筛选条件（青龙回首） · 开门戊加丙，只核出资条件旬首庚 · 同取同格 · 实选取青龙回首/,
+          "2065-06-21",
           true,
         ],
         [
@@ -97,10 +104,21 @@ const A = require("node:assert/strict");
         A.match(detail, expected);
         if (topic === "business") {
           A.match(detail, /阳七局乙卯时天盘临腾蛇.*阴一局庚寅时星伏吟、门反吟/);
-          A.doesNotMatch(await text("#electMatches"), /细定经营|长期分工/);
+          if (month === "2027-01")
+            A.match(
+              detail,
+              /2027-01-17 12:55–14:55 · 东北.*?天盘玄武 · 合筛选条件（青龙回首） · 开门临玄武，只核出资条件，另查资料真伪地盘九地/
+            );
+          A.doesNotMatch(
+            await text("#electMatches"),
+            /细定经营|长期分工|另查资料真伪/
+          );
         } else A.doesNotMatch(detail, /经营规划只供复核/);
         A.equal((await text("#electMatches")).includes(day), inTable, day);
-        A.doesNotMatch(await text("#electDetail"), /八神分源|W22|W27/);
+        A.doesNotMatch(
+          await text("#electDetail"),
+          /八神分源|W22|W27|另查资料真伪/
+        );
       }
       await p.emulateMediaType("print");
       A.equal(await p.$eval(box, e => e.getClientRects().length), 0);
