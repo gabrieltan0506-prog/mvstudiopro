@@ -31,6 +31,38 @@ const { pathToFileURL } = require("node:url");
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#lifeMode");
       await p.select("#gender", "male");
+      await set("#birthday", "1975-02-20T12:00");
+      await set("#since", "2050");
+      const lookup = await p.$(".period .monthly-outlook");
+      await (await lookup.$("summary")).click();
+      const monthPick = await lookup.waitForSelector("select");
+      await monthPick.select("3");
+      const phases = await lookup.$$(".monthly-part");
+      A.equal(phases.length, 2);
+      for (const [i, part] of phases.entries()) {
+        await (await part.$(".term-spans summary")).click();
+        const block = await part.$eval(".term-spans", e => e.textContent);
+        A.match(block, /前后各三天.*不增列应期/s);
+        if (i === 0) {
+          A.match(block, /立夏 · 交节/);
+          A.doesNotMatch(block, /小满|芒种/);
+        } else {
+          A.match(block, /小满 · 中气.*芒种 · 交节/s);
+          A.doesNotMatch(block, /立夏/);
+        }
+        A.ok(
+          await part.$eval(
+            ".term-spans",
+            el => el.scrollWidth <= el.clientWidth + 1
+          )
+        );
+      }
+      await monthPick.select("11");
+      A.match(
+        await lookup.$eval(".term-spans", el => el.textContent),
+        /小寒.*大寒.*立春/s
+      );
+      A.equal(await lookup.$(".term-spans[open]"), null);
       for (const [birth, y, first, next, before, after] of [
         [
           "1975-02-01T12:00",

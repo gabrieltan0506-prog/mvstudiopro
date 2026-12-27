@@ -6,6 +6,7 @@ import {
 } from "../../shared/bazi/relations.ts";
 import { position } from "../../server/services/fullReport/engine/structure.ts";
 
+const marginDays = 3;
 const civilDay = date => Date.parse(date + "T00:00:00Z") / 86400000;
 
 // 第44课 26:21。按北京时间公历日对读，不以换日后的日柱代公历，不改交节瞬间。
@@ -14,10 +15,33 @@ export function nearTerm(date) {
   for (const term of getSolarTermsOfYear(Number(date.slice(0, 4)))) {
     const when = term.beijingTime.slice(0, 10);
     const delta = day - civilDay(when);
-    if (Math.abs(delta) <= 3)
+    if (Math.abs(delta) <= marginDays)
       return { date: when, name: term.name, isJie: term.isJie, delta };
   }
   return null;
+}
+
+// 北京公历日取交接当天和前后各三天，再与当前有效节月、运段求交。
+// 区间端点沿用月表整秒，不以中气、子初或公历零点提前换月。
+export function termSpans(from, to) {
+  if (!from || !to || from >= to) return [];
+  const years = new Set([from.slice(0, 4), to.slice(0, 4)]);
+  const midnight = day =>
+    new Date(day * 86400000).toISOString().slice(0, 10) + " 00:00:00";
+  const spans = [];
+  for (const year of years) {
+    for (const term of getSolarTermsOfYear(Number(year))) {
+      const date = term.beijingTime.slice(0, 10);
+      const day = civilDay(date);
+      const left = midnight(day - marginDays),
+        right = midnight(day + marginDays + 1);
+      const start = left < from ? from : left;
+      const end = right > to ? to : right;
+      if (start < end)
+        spans.push({ name: term.name, isJie: term.isJie, date, start, end });
+    }
+  }
+  return spans;
 }
 
 // 只复核与原局的冲根及须比较双方力量的穿。月带年作背景，日只对原局。

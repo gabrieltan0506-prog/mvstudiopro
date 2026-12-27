@@ -1,3 +1,4 @@
+import { termSpans } from "./cashContext.mjs";
 import { monthResponse, monthlyCare } from "./monthResponse.mjs";
 import { monthPlatform } from "./workTiming.mjs";
 import { agreement } from "./periodJoint.mjs";
@@ -45,6 +46,7 @@ export function outlookRows(b, pan, y) {
         return {
           ...part,
           adult,
+          terms: termSpans(part.from, part.to),
           support,
           funding: support.length
             ? support.map(v => v.text).join("") + fundingNote(capital)
@@ -191,6 +193,29 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
             part.from + " 至 " + part.to + " · " + luck.label + " " + luck.value
           );
           put(group, "p", "当令" + part.active + "落" + describe(n));
+          if (part.terms.length) {
+            const comparison = put(group, "details");
+            comparison.className = "term-spans";
+            put(
+              comparison,
+              "summary",
+              "节气前后核对 · " + part.terms.map(t => t.name).join("、")
+            );
+            put(
+              comparison,
+              "small",
+              "按北京公历日取当天及前后各三天，只列本段内的部分，含起点、不含终点。中气不换月。第44课 26:21，仅供比对记录，不增列应期。"
+            );
+            for (const t of part.terms) {
+              const line = put(comparison, "p");
+              put(
+                line,
+                "b",
+                t.date + "　" + t.name + (t.isJie ? " · 交节" : " · 中气")
+              );
+              put(line, "small", t.start + " 至 " + t.end);
+            }
+          }
           const { background, month, source, hits } = part.work;
           const statement =
             source === "分歧"

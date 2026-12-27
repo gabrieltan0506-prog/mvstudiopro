@@ -1,6 +1,7 @@
 import A from "node:assert/strict";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
+import { nearTerm, termSpans } from "./cashContext.mjs";
 import { outlookRows } from "./monthlyOutlook.mjs";
 const b = buildBaziChart({
   year: 1975,
@@ -52,3 +53,45 @@ for (const row of rows) {
 }
 A.deepEqual(sources, new Set(["", "同向", "分歧", "八字", "奇门"]));
 A.equal(rows[14].parts[0].work.source, "分歧");
+
+// 独立按北京公历日逐日核查。交节日两边均可有记录，精确时段不得重复。
+let days = 0;
+for (const row of rows) {
+  const spans = row.parts.flatMap(part => part.terms);
+  A.equal(spans[0].name, row.startJie);
+  A.equal(spans[0].start, row.start);
+  A.equal(spans.at(-1).name, row.endJie);
+  A.equal(spans.at(-1).end, row.end);
+  A.equal(new Set(spans.map(t => t.name)).size, 3);
+  for (const part of row.parts) {
+    const start = Date.parse(part.from.slice(0, 10) + "T00:00:00Z");
+    for (let ms = start; ; ms += 86400000) {
+      const date = new Date(ms).toISOString().slice(0, 10);
+      const left = date + " 00:00:00";
+      if (left >= part.to) break;
+      const right =
+        new Date(ms + 86400000).toISOString().slice(0, 10) + " 00:00:00";
+      const expected = nearTerm(date);
+      const selected = part.terms.filter(t => t.start < right && t.end > left);
+      A.equal(selected.length, Number(!!expected));
+      if (expected) {
+        const [t] = selected;
+        A.equal(t.name, expected.name);
+        A.equal(t.isJie, expected.isJie);
+        A.ok(t.start >= part.from && t.end <= part.to && t.start < t.end);
+      }
+      days++;
+    }
+  }
+}
+const split = "2026-03-20 12:34:56";
+const a = termSpans("2026-03-01 00:00:00", split).at(-1);
+const z = termSpans(split, "2026-04-01 00:00:00")[0];
+A.equal(a.end, split);
+A.equal(z.start, split);
+A.equal(a.name, "春分");
+A.equal(z.isJie, false);
+A.equal(a.start, "2026-03-17 00:00:00");
+A.equal(z.end, "2026-03-24 00:00:00");
+A.deepEqual(termSpans(split, split), []);
+console.log(days, "个北京日段核对交节、中气、跨年及换运分段");
