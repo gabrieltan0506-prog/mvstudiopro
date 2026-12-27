@@ -654,9 +654,13 @@ function timingPanel(points, c) {
       }
       if (result.variant) {
         const variant = document.createElement("details");
-        variant.className = "rank-variant";
+        variant.className =
+          p.topic === "job" ? "job-variant rank-term" : "rank-variant";
         const title = document.createElement("summary");
-        title.textContent = "原书异文 · 乾宫己加戊";
+        title.textContent =
+          p.topic === "job"
+            ? "原书核对 · 离职、求职与原定期限"
+            : "原书异文 · 乾宫己加戊";
         const note = document.createElement("p");
         note.textContent = result.variant;
         variant.append(title, note);

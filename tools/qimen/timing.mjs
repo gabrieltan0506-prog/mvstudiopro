@@ -260,6 +260,33 @@ function explain(point, c, unit, fill, opposite) {
   return notes;
 }
 
+// W09 ¶4240–4266。原书的离职月份、求职期限和年支异文都不改节月候选。
+function jobVariant(c, point, direction) {
+  if (
+    !point.jobFaceSelf ||
+    !/^2007-01-08T11:52(?::00)?$/.test(c.time) ||
+    point.stem !== "壬" ||
+    point.n !== 2
+  )
+    return "";
+  const marks = palaceLabels(2, c.cells[2], c.chief);
+  if (!marks.includes("己击刑") || !marks.includes("甲入墓"))
+    return "复排与书例的坤宫标记不符，暂不对照。";
+  const { next } = findSurroundingJie(Date.parse("2007-03-06T00:00+08:00"));
+  return (
+    "W09 ¶4240–4266。书中说坤宫入墓、击刑。按本盘复核，值符甲入墓、地盘寄干己击刑，两项都不归日干壬。" +
+    (direction === "past"
+      ? "书中说的去年离职，按问时往前查 2006 年未、申月填坤。没有确切离职日。"
+      : "往后看的 2007 年未、申月不能当作书中回顾的去年离职月份。") +
+    "书中以丑、寅月填艮对照求职，另说“3月6日之前”。寅月止于" +
+    next.name +
+    "交节时刻 " +
+    beijing(next.utcMs).replace("T", " ") +
+    "，与原话的期限分开。未记实际录用结果。" +
+    "书末另谈 2008、2009 年，却并列丑、寅年。按各年立春后分别为子、丑，保留异文，不据此推录用年份。"
+  );
+}
+
 // W02 ¶42、149，W03 ¶19–21。问事对象由调用者明确选择。
 // 两个方向都包含查询当期，同宫填和对宫冲分别取最近的 count 段。
 export function timingWindows(time, point, options) {
@@ -335,7 +362,9 @@ export function timingWindows(time, point, options) {
     cell.sky[0] === "己" &&
     cell.ground[0] === "戊"
       ? "原例对照 · W09 第4157–4164段以辰巳冲乾、戌亥填乾看工作机会。书例兼论入墓，未指明哪一干。第1024段列戊入乾墓，第十讲不取戊墓，己加戊只按本盘原有标记核对。原例没有后续任命记录。"
-      : "";
+      : point.topic === "job"
+        ? jobVariant(c, point, direction)
+        : "";
   const analysis = explain(point, c, unit, fill, opposite);
   const meaning = punishmentMeaning(point.n, cell);
   if (meaning) analysis.push(meaning);

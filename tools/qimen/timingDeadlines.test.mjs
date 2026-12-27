@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import { test } from "node:test";
 import { chart } from "./chart.mjs";
-import { consult } from "./read.mjs";
+import { consult, read } from "./read.mjs";
 import { rankSchedule, timingWindows } from "./timing.mjs";
 
 const future = { unit: "month", direction: "future", count: 2 };
@@ -62,6 +62,45 @@ test("W09 ¶4264 求职的公历期限与交节时刻分列，¶4266 年支异�
     [2008, 2009, 2010].map(y => chart(y + "-05-01T12:00").pillars[0]),
     ["戊子", "己丑", "庚寅"]
   );
+});
+
+test("W09 ¶4240–4266 只对照面问原例，离职、找工作、录用结果及年支异文分列", () => {
+  const t = "2007-01-08T11:52";
+  function check(r, direction = "future") {
+    return timingWindows(r.c.time, r.data.timing[0], { ...future, direction });
+  }
+  const job = read(t, "job");
+  const upcoming = check(job);
+  const past = check(job, "past");
+  A.match(upcoming.variant, /值符甲入墓.*寄干己击刑.*不归日干壬/);
+  A.match(upcoming.variant, /往后看.*2007 年未、申月.*去年离职/);
+  A.match(past.variant, /2006 年未、申月填坤.*没有确切离职日/);
+  A.deepEqual(
+    past.fill.map(x => x.pillar),
+    ["丙申", "乙未"]
+  );
+  A.deepEqual(
+    upcoming.fill.map(x => x.pillar),
+    ["丁未", "戊申"]
+  );
+  for (const { variant, analysis } of [past, upcoming]) {
+    A.match(variant, /3月6日之前.*惊蛰.*未记实际录用结果/);
+    A(variant.includes(upcoming.opposite[1].endExclusive.replace("T", " ")));
+    A.match(variant, /2008、2009.*丑、寅年.*立春后分别为子、丑.*保留异文/);
+    A.doesNotMatch(analysis.join(" "), /录用年份|3月6日之前|坤宫入墓/);
+  }
+  A.equal(check(read(t + ":00", "job")).variant, upcoming.variant);
+  for (const r of [
+    read(t, "job", true),
+    read(t + ":01", "job"),
+    read("2007-01-08T11:53", "job"),
+    consult(t, "job", { present: true, target: "mother", clientSex: "female" }),
+    consult(t, "job", { present: true, householder: "husband" }),
+    ...["junior", "senior", "peer", "solo"].map(relation =>
+      consult(t, "job", { present: true, relation })
+    ),
+  ])
+    A.equal(check(r).variant, undefined);
 });
 
 test("W09 ¶3517–3518 调岗的未申月不按整个公历七、八月，也不归本人职级", () => {

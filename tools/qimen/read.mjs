@@ -617,6 +617,10 @@ export function consult(
               }),
           }),
         ...(key === "job" && {
+          ...(!delegate &&
+            here &&
+            !householder &&
+            kinship === "ordinary" && { jobFaceSelf: true }),
           jobSource: delegate
             ? "delegate"
             : solo
