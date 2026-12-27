@@ -32,7 +32,7 @@ export function studyDeparture(
   c,
   me,
   client,
-  { present, clientSex, target, targetPresent, kinship }
+  { present, clientSex, target, targetPresent, kinship, matches }
 ) {
   if (c.method !== "yinpan" || c.purpose !== "question" || c.manual)
     return { reason: "只按问事阴盘核对这条留学原例。" };
@@ -98,7 +98,15 @@ export function studyDeparture(
     months: Object.freeze(months.map(m => Object.freeze(m))),
     origin: me.n,
   });
-  sources.set(result, { c, me, mother: c.cells[client.n], time: c.time });
+  // 独立复排也能查看候选，但回验只用原问绑定过三方身份的记录。
+  if (typeof matches === "function")
+    sources.set(result, {
+      c,
+      me,
+      mother: c.cells[client.n],
+      time: c.time,
+      matches,
+    });
   return result;
 }
 
@@ -114,7 +122,9 @@ function currentDeparture(r) {
     r.c.manual ||
     r.c.purpose !== "question" ||
     r.c.method !== "yinpan" ||
+    r.method !== r.c.method ||
     source.me !== r.positions?.[0] ||
+    !source.matches(r) ||
     r.data.target !== "son" ||
     r.data.studyMode !== "abroad" ||
     r.roles?.present !== true ||
@@ -140,14 +150,25 @@ function currentDeparture(r) {
 export function checkStudyDeparture(r, day, clock = "", now = Date.now()) {
   const result = currentDeparture(r);
   const { start, end } = observedRange("动身", day, clock, now);
+  const asked = Date.parse(r.c.time + "+08:00");
+  if (end <= asked) return "动身记录早于本次问时，在核对范围之外。";
+  const crosses = start < asked;
   const hits = result.months.filter(
     m => m.start < end && start < m.endExclusive
   );
-  if (!hits.length) return "所填动身记录在本次候选之外。";
+  if (!hits.length)
+    return crosses
+      ? "所填时段跨过本次问时，问后部分在候选之外。"
+      : "所填动身记录在本次候选之外。";
   const names = hits.map(m => m.year + " 年 " + m.pillar + "月").join("、");
   // 立夏日可能横跨连续两段。整段都在候选内，仍不能指定其中一个月。
   if (start < hits[0].start || end > hits.at(-1).endExclusive)
-    return "仅部分时段落在 " + names + "候选内，请核对更准确的动身时刻。";
+    return (
+      (crosses ? "所填时段跨过本次问时，" : "") +
+      "仅部分时段落在 " +
+      names +
+      "候选内，请核对更准确的动身时刻。"
+    );
   if (hits.length > 1)
     return "可核时段均在候选内，横跨 " + names + "，具体节月待核。";
   return "所填动身记录在 " + names + "候选内。";

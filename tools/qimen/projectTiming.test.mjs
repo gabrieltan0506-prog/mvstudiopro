@@ -364,3 +364,21 @@ test("首尾残月与宫位没有冲填分开说明，签约仍按原问局", ()
     /签约候选/
   );
 });
+
+test("外层排法不一致或开门宫已变，三件事不沿用阴盘记录", () => {
+  for (const method of ["chaibu", "zhirun"]) {
+    const r = { ...read(), method };
+    A.equal(projectTiming(r), null);
+    for (const stage of ["signing", "opening", "funds"])
+      A.throws(() => projectObservation(r, stage, "2006-03-21"), /本次项目/);
+  }
+  const r = read();
+  const gate = r.c.cells[projectTiming(r).opening.n];
+  gate.void = !gate.void;
+  A.throws(() => projectTiming(r), /盘面与原问时间不符/);
+  for (const stage of ["signing", "opening", "funds"])
+    A.throws(
+      () => projectObservation(r, stage, "2006-03-21"),
+      /盘面与原问时间不符/
+    );
+});

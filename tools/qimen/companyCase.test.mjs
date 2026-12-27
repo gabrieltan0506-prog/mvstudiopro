@@ -269,3 +269,24 @@ test("经营节月与人事流年分列，北京时间交节两侧回查四柱",
   A.deepEqual(around(year.start, 0), ["丁亥", "戊子"]);
   A.deepEqual(around(year.end, 0), ["戊子", "己丑"]);
 });
+
+test("经营者年与平台同核原盘、排法，不借外部时干定位", () => {
+  const ask = () => consult("2006-03-17T22:00", "money", { present: true });
+  const year = r => companyYear(r, 2006, "ordinary");
+  const platform = r => companyPlatform(r, "ordinary");
+  for (const method of ["chaibu", "zhirun"]) {
+    const r = { ...ask(), method };
+    A.throws(() => year(r), /本人经营/);
+    A.throws(() => platform(r), /本人经营/);
+  }
+  const r = ask();
+  const locate = r.c.locate;
+  const original = platform(r);
+  A.deepEqual([original.hour, original.n], ["丁", 3]);
+  r.c.locate = stem => (stem === "丁" ? 1 : locate(stem));
+  A.deepEqual(platform(r), original);
+  const cell = r.c.cells[r.roles.focus.n];
+  cell.void = !cell.void;
+  A.throws(() => year(r), /盘面与原问时间不符/);
+  A.throws(() => platform(r), /盘面与原问时间不符/);
+});

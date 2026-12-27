@@ -1,5 +1,6 @@
 import { observedFields, observedRange } from "./observedTime.mjs";
-import { chart, branchPalace, palace, ring } from "./chart.mjs";
+import { branchPalace, palace, ring } from "./chart.mjs";
+import { checkedQuestionChart } from "./election.mjs";
 import { openingReference, projectSource, route } from "./read.mjs";
 import { forwardMonths } from "./timing.mjs";
 import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
@@ -12,7 +13,7 @@ export function projectTiming(r) {
   const source = projectSource(r);
   if (!source) return null;
   const { time, present, subject, faceSelf } = source;
-  const c = chart(time, "yinpan");
+  const c = checkedQuestionChart(source.board);
   const at = Date.parse(time + "+08:00");
   const day = c.locate(c.pillars[2][0]),
     month = branchPalace(c.pillars[1][1]);

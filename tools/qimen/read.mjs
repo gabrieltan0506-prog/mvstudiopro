@@ -335,6 +335,7 @@ export function projectSource(r) {
   const { source } = record;
   if (
     source.board !== r.c ||
+    r.method !== r.c.method ||
     source.time !== r.c.time ||
     r.c.manual ||
     r.c.purpose !== "question" ||
@@ -1229,6 +1230,7 @@ export function consult(
       target,
       targetPresent,
       kinship,
+      matches: capturePeople(target, roles, me),
     });
     data.studyDeparture = check;
     title = "出国留学 · 核对动身节月";

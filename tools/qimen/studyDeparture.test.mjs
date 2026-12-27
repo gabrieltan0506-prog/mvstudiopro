@@ -92,7 +92,8 @@ test("出发、考期、问者、排法分开，另一版本问时不补写回�
 });
 
 test("留学动身核本盘母亲的日干原宫与儿子的在场情况", () => {
-  const { c, roles, positions, data } = ask();
+  const question = ask();
+  const { c, roles, positions, data } = question;
   const options = {
     kinship: "ordinary",
     clientSex: "female",
@@ -104,7 +105,16 @@ test("留学动身核本盘母亲的日干原宫与儿子的在场情况", () =>
     studyDeparture(c, child, client, options);
   const mother = pan => findPerson(pan, { ...options, target: "self" });
   A.deepEqual(check(mother(c)), data.studyDeparture);
-  A.deepEqual(check(roles.client), data.studyDeparture);
+  const separate = check(roles.client);
+  A.deepEqual(separate, data.studyDeparture);
+  A.throws(
+    () =>
+      checkStudyDeparture(
+        { ...question, data: { ...data, studyDeparture: separate } },
+        "2008-05-23"
+      ),
+    /本次母亲/
+  );
   const next = ask(original + ":01");
   for (const other of [
     mother(ask("2026-05-13T09:08").c), // 同为丁，原宫不同。
@@ -178,14 +188,29 @@ test("合成动身记录分开核问日、交节日及确切时刻，不补写�
     A.throws(() => record(day, time), /日期|时间/);
 });
 
+test("动身早于提问、只知问时所在日或分钟、问后未落在辰巳需分开", () => {
+  const r = ask(original + ":43");
+  const at = Date.parse(r.c.time + "+08:00");
+  const check = (clock, now) =>
+    checkStudyDeparture(r, "2007-07-02", clock, now);
+  for (const clock of ["", "09:08"]) {
+    A.match(check(clock, at - 1), /早于本次问时.*范围之外/);
+    A.match(check(clock, at), /跨过本次问时.*候选之外/);
+    A.match(check(clock), /跨过本次问时.*候选之外/);
+  }
+  A.match(check("09:08:42"), /早于本次问时/);
+  A.equal(check("09:08:43"), "所填动身记录在本次候选之外。");
+  A.equal(check("09:09"), check("09:08:43"));
+});
+
 test("候选裁到原问时，不借用同盘换人或另一秒的动身记录", () => {
   const at = "1970-06-06T10:52:13";
   const r = ask(at);
   const check = (time, input = r) =>
     checkStudyDeparture(input, "1970-06-06", time);
   A.match(check(""), /部分时段/);
-  A.match(check("10:52"), /部分时段/);
-  A.match(check("10:52:12"), /之外/);
+  A.match(check("10:52"), /跨过本次问时.*部分时段.*辛巳/);
+  A.match(check("10:52:12"), /早于本次问时.*范围之外/);
   A.match(check("10:52:13"), /辛巳/);
   A.match(check("10:52:14"), /之外/);
   for (const wrong of [
@@ -197,6 +222,29 @@ test("候选裁到原问时，不借用同盘换人或另一秒的动身记录",
     A.throws(() => check("", { ...wrong, data: r.data }), /本次母亲/);
     A.throws(() => check("", { ...r, data: wrong.data }), /本次母亲/);
     A.throws(() => check("", { ...r, roles: wrong.roles }), /本次母亲/);
+  }
+});
+
+test("动身回验不能沿用换法、改面遥测或调换预测师后的旧候选", () => {
+  const at = original + ":43";
+  const record = r => checkStudyDeparture(r, "2008-05-23");
+  A.match(record(ask(at)), /丁巳月候选内/);
+  const remote = ask(at, {
+    present: false,
+    readerSex: "male",
+    clientSex: undefined,
+  });
+  A.equal(remote.roles.reader.pillar, "日干");
+  for (const change of [
+    r => (r.method = "chaibu"),
+    r => (r.method = "zhirun"),
+    r => (r.roles.mode = remote.roles.mode),
+    r => (r.roles.reader = remote.roles.reader),
+    r => (r.roles.reader.n = r.roles.focus.n),
+  ]) {
+    const r = ask(at);
+    change(r);
+    A.throws(() => record(r), /本次母亲/);
   }
 });
 

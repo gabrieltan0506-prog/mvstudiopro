@@ -1,4 +1,5 @@
 import { branchPalace, chart } from "./chart.mjs";
+import { checkedQuestionChart } from "./election.mjs";
 import { tracePalace } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
@@ -79,7 +80,9 @@ function owner(r, relation) {
     (source.present && !source.faceSelf)
   )
     throw Error("请核对本人经营周转的问事阴盘及面测、遥测身份。");
-  const { board: c, present } = source;
+  // 身份比对保留原宫引用，定位和翻宫只使用按问时复核的新盘。
+  const { board, present } = source;
+  const c = checkedQuestionChart(board);
   const pillar = present ? "日干" : "月干";
   const stem = c.pillars[present ? 2 : 1][0];
   const origin = c.locate(stem);
@@ -90,7 +93,7 @@ function owner(r, relation) {
       p =>
         p?.pillar !== pillar ||
         p.stem !== stem ||
-        p.base !== c.cells[origin] ||
+        p.base !== board.cells[origin] ||
         p.n !== origin
     )
   )
