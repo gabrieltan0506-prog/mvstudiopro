@@ -47,6 +47,35 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#sport");
+      // 同一分钟内的短赛。开赛当秒算赛中，终场当秒只作赛后复盘。
+      const minute = "2025-10-16T10:00";
+      await set("time", minute + ":30");
+      await set("contestStart", minute + ":45");
+      await set("contestEnd", minute + ":50");
+      A.match(await text("#contestPhase"), /赛前提问/);
+      for (const id of ["#contestStart", "#contestEnd"]) {
+        A.ok(await p.$eval(id, e => e.validity.valid));
+        await p.focus(id);
+        for (let i = 0; i < 5; i++) await p.keyboard.press("ArrowRight");
+        await p.keyboard.press("ArrowUp");
+        A.equal(
+          await p.$eval(id, e => e.value),
+          minute + (id === "#contestStart" ? ":46" : ":51")
+        );
+      }
+      await set("contestStart", minute + ":30");
+      A.match(await text("#contestPhase"), /赛中提问/);
+      await set("contestEnd", minute + ":30");
+      A.match(await text("#contestPhase"), /必须晚于/);
+      await set("contestStart", minute + ":29");
+      A.match(await text("#contestPhase"), /赛后提问/);
+      await observe();
+      A.equal(await text("#contestPhase"), "");
+      await set("time", "2026-01-01T00:00:01");
+      await set("contestStart", "2025-12-31T23:59:59");
+      await set("contestEnd", "2026-01-01T00:00:02");
+      A.match(await text("#contestPhase"), /赛中提问/);
+      await p.select("#sportRole", "participant");
       await set("time", "2005-10-02T19:17");
       await participant();
       const future = new Date().getUTCFullYear() + 2 + "-01-01T00:01";
