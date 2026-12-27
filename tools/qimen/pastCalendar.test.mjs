@@ -4,6 +4,7 @@ import { consult, healthHour, route } from "./read.mjs";
 import { manualChart } from "./chart.mjs";
 import { pastCalendar } from "./pastCalendar.mjs";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
+import { monthSpanOf } from "../../shared/bazi/timing.ts";
 
 const time = "2007-03-17T11:48";
 const ask = (opts = {}, when = time) =>
@@ -402,6 +403,67 @@ test("W09 ¶1970–1974、2397 单问平辈朋友，按月干辨人，近远不�
       clientSex: "male",
     })
   );
+});
+
+test("已知节月保留完整两端，公历月份、子丑跨年与同宫标记分开", () => {
+  const r = ask();
+  const [part] = pastCalendar(r, "jie", "2004-未");
+  const [a, b] = pastCalendar(r, "month", "2004-07");
+  A.deepEqual(
+    [part.pillar, part.month, part.startJie, part.endJie],
+    ["甲申", "辛未", "小暑", "立秋"]
+  );
+  A.equal(part.start, monthSpanOf(2004, 6).start);
+  A.equal(part.end, monthSpanOf(2004, 7).start);
+  A.ok(a.start < part.start && b.end < part.end);
+  A.deepEqual(part.places, [
+    { n: 2, labels: ["年支申", "月支未"], relation: "对宫相冲" },
+  ]);
+  const [zi] = pastCalendar(r, "jie", "2004-子");
+  const [chou] = pastCalendar(r, "jie", "2004-丑");
+  A.deepEqual(
+    [zi.pillar, zi.month, chou.pillar, chou.month],
+    ["甲申", "丙子", "甲申", "丁丑"]
+  );
+  A.equal(zi.end, chou.start);
+  A.equal(chou.end, lichunOfYear(2005));
+  for (const malformed of [
+    "",
+    null,
+    "2004-",
+    "2004-午月",
+    "2004-07",
+    "2004-闰",
+    "1900-午",
+    "2100-卯",
+  ])
+    A.throws(() => pastCalendar(r, "jie", malformed));
+});
+
+test("已知节月须在问时及当前时刻均已结束，两重边界独立", t => {
+  const end = monthSpanOf(2007, 1).end;
+  const before = ask({}, "2007-03-06T07:17:59"),
+    after = ask({}, "2007-03-06T07:18:00");
+  A.throws(() => pastCalendar(before, "jie", "2007-寅"), /已经结束/);
+  A.equal(pastCalendar(after, "jie", "2007-寅")[0].end, end);
+  A.throws(() => pastCalendar(after, "jie", "2007-卯"), /已经结束/);
+  A.throws(() => pastCalendar(after, "year", "2007"), /已经结束/);
+  const past = ask({ targetPresent: false }, "2007-07-07T16:14");
+  const other = ask({ targetPresent: true }, "2007-07-07T16:14");
+  A.deepEqual(
+    pastCalendar(past, "jie", "2007-寅"),
+    pastCalendar(other, "jie", "2007-寅")
+  );
+  A.throws(
+    () => pastCalendar({ ...other, roles: past.roles }, "jie", "2007-寅"),
+    /问事原盘/
+  );
+  let now = end - 1;
+  t.mock.method(Date, "now", () => now);
+  A.throws(() => pastCalendar(after, "jie", "2007-寅"), /已经结束/);
+  now = end;
+  A.equal(pastCalendar(after, "jie", "2007-寅")[0].end, end);
+  A.throws(() => pastCalendar(before, "jie", "2007-寅"), /已经结束/);
 });
 
 test("相隔立春年按原问秒位换年，只核已结束的年份", t => {

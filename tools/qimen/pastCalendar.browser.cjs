@@ -33,7 +33,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#pastCalendar,#pastResult,#pastCalendar input,#pastCalendar figure,#pastCalendar [data-slot]",
+          "body,#pastCalendar,#pastResult,#pastCalendar input,#pastCalendar select,#pastCalendar figure,#pastCalendar [data-slot]",
           nodes =>
             nodes
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -191,6 +191,54 @@ const { pathToFileURL } = require("node:url");
         "none"
       );
       await p.emulateMediaType("screen");
+      const switchToJie = async () => {
+        await p.select("#pastUnit", "jie");
+        A.equal(await txt(), "");
+        A.equal(await p.$eval("#pastJieYear", e => e.value), "");
+        A.equal(await p.$eval("#pastJie", e => e.value), "");
+        A.ok(await p.$eval("#pastJie", e => e.disabled));
+      };
+      const known = async (year, month) => {
+        await set("#pastJieYear", year);
+        A.equal(await txt(), "");
+        A.equal(await p.$eval("#pastJie", e => e.value), "");
+        await p.select("#pastJie", month);
+      };
+      await switchToJie();
+      A.equal(await p.$eval("#pastMonth", e => e.value), "");
+      await known("2004", "未");
+      A.match(
+        await txt(),
+        /小暑 2004-07-07.*立秋 2004-08-07.*甲申年.*辛未月.*年支申、月支未.*对宫相冲/s
+      );
+      A.equal((await p.$$("#pastResult figure")).length, 1);
+      A.doesNotMatch(
+        await txt(),
+        /发病|病情|手术|治疗|应期|推断|另记回访|两年多|原例对读/
+      );
+      await fit();
+      await p.select("#pastJie", "丑");
+      A.match(await txt(), /小寒 2005-01-05.*立春 2005-02-04.*甲申年.*丁丑月/s);
+      await known("2007", "卯");
+      A.match(await txt(), /已经结束/);
+      A.equal(await p.$("#pastResult figure"), null);
+      await p.select("#pastJie", "寅");
+      A.match(await txt(), /立春 2007-02-04.*惊蛰 2007-03-06.*丁亥年.*壬寅月/s);
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval("#pastResult", e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
+      await set("#pastJieYear", "200");
+      A.equal(await txt(), "");
+      A.ok(await p.$eval("#pastJie", e => e.disabled));
+      await known("2004", "未");
+      await open();
+      await p.waitForFunction(
+        () => !document.querySelector("#pastResult").textContent
+      );
+      A.equal(await p.$eval("#pastJieYear", e => e.value), "");
+      await open();
+      await p.select("#pastUnit", "month");
+      A.equal(await txt(), "");
       await set("#pastMonth", "2007-03");
       A.match(await txt(), /已经结束/);
       A.equal(await p.$("#pastResult figure"), null);

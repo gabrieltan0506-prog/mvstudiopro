@@ -1,9 +1,33 @@
-import { chart } from "./chart.mjs";
+import { branchPalace, chart } from "./chart.mjs";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
+import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { healthHour, healthSubjects, route } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
+
+const jieMonths = "寅卯辰巳午未申酉戌亥子丑";
+
+// 月支和立春年都由来问者明确给出，不从宫位或公历月份猜测。
+function knownJie(c, value) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-.$/u.test(value) ||
+    !jieMonths.includes(value.slice(5))
+  )
+    throw Error("请同时填写立春年和已知节月的月支。");
+  const year = Number(value.slice(0, 4));
+  const annual = checkStudyYear(c, { lichunYear: year });
+  const m = monthSpanOf(year, jieMonths.indexOf(value.slice(5)) + 1);
+  return {
+    ...annual,
+    start: m.start,
+    end: m.end,
+    month: { pillar: m.stem + m.branch, n: branchPalace(m.branch) },
+    startJie: m.startJie,
+    endJie: m.endJie,
+  };
+}
 
 function earlierYear(c, years) {
   const y = Number(c.time.slice(0, 4));
@@ -53,10 +77,12 @@ export function pastCalendar(r, unit, value) {
     records = [earlierYear(c, Number(value))];
   } else if (unit === "month") {
     records = checkStudyMonth(c, value);
+  } else if (unit === "jie") {
+    records = [knownJie(c, value)];
   } else throw Error("请填写四位立春年份");
   if (records.some(v => v.end === null || v.end > cutoff))
     throw Error("只核对在问事前、且已经结束的完整年份或月份。");
-  return records.map(({ start, end, n, pillar, month }) => {
+  return records.map(({ start, end, n, pillar, month, startJie, endJie }) => {
     const groups = new Map();
     for (const [at, label] of [
       [n, "年支" + pillar[1]],
@@ -70,6 +96,7 @@ export function pastCalendar(r, unit, value) {
       end,
       pillar,
       month: month?.pillar,
+      ...(startJie ? { startJie, endJie } : {}),
       places: Array.from(groups, ([at, labels]) => ({
         n: at,
         labels,
@@ -127,10 +154,13 @@ export function bindPastCalendar(root, r) {
   box.id = "pastCalendar";
   box.innerHTML =
     "<summary>既往年月 · 回看原宫</summary><p>只查已有记录的年支、月支位置。无需填写个人病情，不推断疾病、病程或就医日期。</p>" +
-    '<div class="when-pick"><label>记录精度<select id="pastUnit"><option value="year">已知立春年</option><option value="ago">已知相隔年数</option><option value="month">只知公历月份</option></select></label>' +
+    '<div class="when-pick"><label>记录精度<select id="pastUnit"><option value="year">已知立春年</option><option value="ago">已知相隔年数</option><option value="month">只知公历月份</option><option value="jie">已知立春年和节月</option></select></label>' +
     '<label>立春年<input type="text" autocomplete="off" inputmode="numeric" id="pastYear" placeholder="四位年份"></label>' +
     '<label hidden>距问时几个立春年<input type="text" inputmode="numeric" autocomplete="off" id="pastAgo" placeholder="请输入正整数"></label>' +
-    '<label hidden>公历月份<input type="month" autocomplete="off" id="pastMonth" min="1901-01" max="2099-12" placeholder="年-月"></label></div>' +
+    '<label hidden>公历月份<input type="month" autocomplete="off" id="pastMonth" min="1901-01" max="2099-12" placeholder="年-月"></label>' +
+    '<label hidden>节月所属立春年<input type="text" autocomplete="off" inputmode="numeric" id="pastJieYear" placeholder="四位年份"></label>' +
+    '<label hidden>已知月支<select id="pastJie" autocomplete="off" disabled><option value="">请选择月支</option></select></label></div>' +
+    '<small hidden id="pastJieNote">请按已有记录选择。子月跨公历年，丑月在下一公历年小寒起。仅知公历月份时请改用公历月。</small>' +
     '<div id="pastResult" aria-live="polite"></div>' +
     "<small>北京时间，按立春换年、交节换月。起点计入，终点不计。W09 ¶2395–2399、2687、2691、2693、5249。</small>";
   box.append(pastSource());
@@ -141,9 +171,16 @@ export function bindPastCalendar(root, r) {
     year: box.querySelector("#pastYear"),
     ago: box.querySelector("#pastAgo"),
     month: box.querySelector("#pastMonth"),
+    jie: box.querySelector("#pastJieYear"),
   };
+  const branch = box.querySelector("#pastJie");
+  for (const b of jieMonths) branch.add(new Option(b + "月", b));
   const clear = () => {
     output.replaceChildren();
+    branch.value = "";
+    branch.disabled = true;
+    branch.parentElement.hidden = box.querySelector("#pastJieNote").hidden =
+      field.value !== "jie";
     for (const [unit, input] of Object.entries(inputs)) {
       input.value = "";
       input.parentElement.hidden = unit !== field.value;
@@ -159,8 +196,12 @@ export function bindPastCalendar(root, r) {
     output.append(el);
   };
   for (const input of Object.values(inputs))
-    input.oninput = () => {
+    input.oninput = e => {
       output.replaceChildren();
+      if (input === inputs.jie && e.target !== branch) {
+        branch.value = "";
+        branch.disabled = !/^\d{4}$/.test(input.value);
+      }
       if (
         input !== inputs[field.value] ||
         !input.value ||
@@ -169,7 +210,10 @@ export function bindPastCalendar(root, r) {
         return;
       if (field.value === "year" && /^\d{1,3}$/.test(input.value)) return;
       try {
-        const parts = pastCalendar(r, field.value, input.value);
+        if (input === inputs.jie && !branch.value) return;
+        const value =
+          input === inputs.jie ? input.value + "-" + branch.value : input.value;
+        const parts = pastCalendar(r, field.value, value);
         const hour = healthHour(c, focus);
         line(
           "p",
@@ -188,7 +232,17 @@ export function bindPastCalendar(root, r) {
         for (const part of parts) {
           const title =
             part.pillar + "年" + (part.month ? " · " + part.month + "月" : "");
-          line("small", stamp(part.start) + " 至 " + stamp(part.end));
+          const range = part.startJie
+            ? part.startJie +
+              " " +
+              stamp(part.start) +
+              " 至 " +
+              part.endJie +
+              " " +
+              stamp(part.end) +
+              " 前"
+            : stamp(part.start) + " 至 " + stamp(part.end);
+          line("small", range);
           output.append(
             reviewBoard(c, title, [
               [focus.n, focus.label + "原宫"],
@@ -274,6 +328,7 @@ export function bindPastCalendar(root, r) {
         output.textContent = e.message;
       }
     };
+  branch.oninput = inputs.jie.oninput;
 }
 
 // W09 ¶5239–5250。教材只取原文时干，不能把当前问事的亲属换干套进课例。
