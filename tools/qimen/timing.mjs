@@ -397,6 +397,12 @@ export function shipmentMonths(time, point) {
   )
     throw Error("请先选择本次阴盘的单项产品");
   const c = chart(time, "yinpan");
+  return { c, cycles: forwardMonths(c) };
+}
+
+// 从问时所在节月起，止于一个地支周期或历法边界。
+export function forwardMonths(c) {
+  const time = c.time;
   // 原盘已校验北京时间，既可到分钟，也可到秒。交节当分钟不截秒。
   const at = Date.parse(time + "+08:00");
   const cycles = [];
@@ -410,7 +416,7 @@ export function shipmentMonths(time, point) {
     });
     if (cycles.length === 12) break;
   }
-  return { c, cycles };
+  return cycles;
 }
 
 // W09 ¶3517–3518、4157–4164、4191。比较相同时间的不同对象，不以出现次数定结果。

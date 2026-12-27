@@ -1,0 +1,220 @@
+import { chart, branchPalace, palace, ring } from "./chart.mjs";
+import { projectSource, route } from "./read.mjs";
+import { forwardMonths } from "./timing.mjs";
+import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
+import { reviewBoard } from "./reviewBoard.mjs";
+
+const stamp = ms => new Date(ms + 28800000).toISOString().slice(0, -1);
+
+// 《帝王之术》270–273 页。三个问题分取文书、开门与资金，不挪用书中日期。
+export function projectTiming(r) {
+  const source = projectSource(r);
+  if (!source) return null;
+  const { time, present, subject, faceSelf } = source;
+  const c = chart(time, "yinpan");
+  const at = Date.parse(time + "+08:00");
+  const day = c.locate(c.pillars[2][0]),
+    month = branchPalace(c.pillars[1][1]);
+  const paper = c.locate("丁");
+  const { next } = findSurroundingJie(at);
+  // 用户实务只推广本人面测、时丁、月令冲日宫同时成立的情况。
+  const reason = !faceSelf
+    ? "签约取期只限本人普通面测。"
+    : c.pillars[3][0] !== "丁"
+      ? "时干不是文书丁。"
+      : day + month !== 10
+        ? "当令月支没有冲日干原宫。"
+        : next.utcMs >= Date.parse("2100-01-01T00:00+08:00")
+          ? "换月超出历法范围。"
+          : "";
+  const signing = {
+    faceSelf,
+    day,
+    month,
+    paper,
+    reason,
+    window: reason
+      ? null
+      : {
+          start: stamp(at),
+          endExclusive: stamp(next.utcMs),
+          jie: next.name,
+        },
+  };
+  const cycles = forwardMonths(c);
+  const windows = n =>
+    cycles
+      .filter(m => m.n === n || m.n + n === 10)
+      .map(m => ({
+        ...m,
+        start: m.current ? stamp(at) : m.start,
+        action: m.n === n ? "填实" : c.cells[n].void ? "冲实" : "冲动",
+      }));
+  function track(n) {
+    const move = route(c, n, present);
+    return {
+      n,
+      ...move,
+      origin: windows(n),
+      moved: move.dest === n ? [] : windows(move.dest),
+    };
+  }
+  return {
+    c,
+    subject,
+    present,
+    signing,
+    opening: track(ring.find(n => c.cells[n].door === "开")),
+    funds: track(c.locate("戊")),
+  };
+}
+
+export function projectPanel(r, focus) {
+  const box = document.createElement("details");
+  box.id = "projectTiming";
+  function add(parent, tag, value) {
+    const node = document.createElement(tag);
+    node.textContent = value;
+    parent.append(node);
+    return node;
+  }
+  add(box, "summary", "本盘项目应期 · 签约、开工与资金到位");
+  box.ontoggle = () => {
+    if (!box.open || box.childElementCount > 1 || !box.isConnected) return;
+    const data = projectTiming(r);
+    if (!data) return;
+    const { c, subject, present, signing: s, opening, funds } = data;
+    add(
+      box,
+      "p",
+      subject +
+        (present ? "在场，遇空或全伏近看。" : "不在场，遇空或全伏远看。") +
+        "以下按北京时间，含起点、不含终点。只查问事应期，不选出发时方。"
+    );
+    const nav = add(box, "div", "");
+    nav.className = "when-pick";
+    const content = add(box, "div", "");
+    content.setAttribute("aria-live", "polite");
+    function mark(title, marks) {
+      content.append(reviewBoard(c, title, marks));
+      const controls = add(content, "div", "");
+      controls.className = "when-pick";
+      for (const n of new Set(marks.map(m => m[0]))) {
+        const button = add(controls, "button", "回看" + palace(n) + "宫");
+        button.type = "button";
+        button.dataset.return = n;
+        button.onclick = () => {
+          if (button.isConnected) focus(n);
+        };
+      }
+    }
+    function list(label, rows) {
+      const section = add(content, "details", "");
+      section.open = true;
+      add(section, "summary", label);
+      if (!rows.length) add(section, "p", "历法范围内没有可列的完整节月。");
+      for (const m of rows) {
+        const line = add(
+          section,
+          "p",
+          m.pillar + "月 · " + m.action + (m.current ? "（从问时起）" : "")
+        );
+        add(
+          line,
+          "small",
+          " " +
+            m.start.replace("T", " ") +
+            " 至 " +
+            m.endExclusive.replace("T", " ")
+        );
+      }
+    }
+    function render(index) {
+      content.replaceChildren();
+      if (index === 0) {
+        if (s.window) {
+          const w = s.window;
+          add(content, "h4", "签约候选 · " + w.jie + "换月前");
+          add(
+            content,
+            "p",
+            w.start.replace("T", " ") +
+              " 至 " +
+              w.endExclusive.replace("T", " ")
+          );
+          add(
+            content,
+            "p",
+            "时干丁看文书。" +
+              c.pillars[1][1] +
+              "月冲日干" +
+              c.pillars[2][0] +
+              "所在的" +
+              palace(s.day) +
+              "宫，推进有阻力。按实务列本月余段，谈妥和正式落笔分开核实。"
+          );
+        } else add(content, "p", s.reason + "本盘不列换月前的签约候选。");
+        if (s.faceSelf)
+          mark("签约 · 日干与文书", [
+            [s.day, "日干" + c.pillars[2][0]],
+            [s.paper, "文书丁"],
+            [s.month, "月令" + c.pillars[1][1]],
+          ]);
+        return;
+      }
+      const start = index === 1,
+        t = start ? opening : funds,
+        label = start ? "开门" : "资金戊";
+      const moved = t.dest !== t.n;
+      const origin = palace(t.n) + "宫",
+        dest = palace(t.dest) + "宫";
+      add(
+        content,
+        "p",
+        label +
+          "在" +
+          origin +
+          "。" +
+          (moved ? t.method + "参看" + dest + "，只转一次。" : "原宫不转。")
+      );
+      add(
+        content,
+        "p",
+        start
+          ? "开工看开门。原例开门落空，转宫定时。开工与投产分开核实。"
+          : "资金看天盘戊，先查原宫。转宫只作参照，不照搬原例的批数，也不据此认定实际到账。"
+      );
+      mark(label + " · " + subject, [
+        [t.n, label],
+        ...(moved ? [[t.dest, t.method]] : []),
+      ]);
+      add(
+        content,
+        "small",
+        "从问时起，查当月及随后十一个节月的冲填。遇历法边界提前停止。"
+      );
+      if (moved && start && t.reason === "空亡")
+        list("开门转入" + dest + " · 定时参看", t.moved);
+      list(label + "原位" + origin + " · 冲填", t.origin);
+      if (moved && (!start || t.reason !== "空亡"))
+        list(dest + " · 转宫参照", t.moved);
+    }
+    for (const [i, label] of ["签约", "开工", "资金到位"].entries()) {
+      const btn = add(nav, "button", label);
+      btn.type = "button";
+      btn.onclick = () => {
+        if (!btn.isConnected) return;
+        for (const b of nav.children)
+          b.setAttribute("aria-pressed", String(b === btn));
+        render(i);
+      };
+    }
+    nav.firstElementChild.click();
+    add(
+      box,
+      "small",
+      "《帝王之术》第270–273页分项取用。近远空按王氏 W06 第127–140段。签约同条件取换月前依用户实务，冲填列作候选，不等于回访结果。"
+    );
+  };
+  return box;
+}

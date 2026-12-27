@@ -101,18 +101,63 @@ const A = require("node:assert/strict");
         await p.$eval("#projectCase", n => n.scrollWidth <= n.clientWidth + 1),
         true
       );
+      const panel = "#projectTiming";
+      const open = async () => {
+        await p.click(panel + " > summary");
+        await p.waitForSelector(panel + " .when-pick", { timeout: 3000 });
+      };
+      const set = t =>
+        p.$eval(
+          "#time",
+          (el, time) => {
+            el.value = time;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          t
+        );
+      await open();
+      A.match(await text(panel), /不列换月前/);
+      A.deepEqual(await current(), before);
+      await set("2027-01-06T02:00:23");
+      await open();
+      A.match(
+        await text(panel),
+        /签约候选.*2027-01-06 02:00:23.*2027-02-04 09:46:12/
+      );
+      await set("2006-03-17T22:00");
+      await open();
+      A.match(await text(panel), /清明换月前.*卯月冲日干乙/);
+      const select = async i =>
+        p.click(panel + " > .when-pick button:nth-child(" + i + ")");
+      await select(2);
+      A.match(await text(panel), /近空参看巽四.*开门转入巽四宫.*辰月.*巳月/);
+      await p.click(panel + ' [data-return="4"]');
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "4");
+      await select(3);
+      A.match(await text(panel), /资金戊原位坤二宫.*未月.*申月/);
+      A.doesNotMatch(await text(panel), /定时参看|七八月/);
+      await p.click("input[name=presence][value=away] + span");
+      await open();
+      A.match(await text(panel), /只限本人普通面测/);
+      await select(2);
+      A.match(await text(panel), /远空参看坎一/);
+      A.equal(
+        await p.$eval(panel, n => n.scrollWidth <= n.clientWidth + 1),
+        true
+      );
       await p.emulateMediaType("print");
+      A.equal(await p.$eval(panel, e => e.offsetWidth), 0);
       A.equal(await p.$eval("#projectCase", e => e.offsetWidth), 0);
       await p.emulateMediaType("screen");
       await p.select("#moneyMode", "loan");
-      A.equal(await p.$("#projectCase"), null);
+      A.equal(await p.$("#projectCase,#projectTiming"), null);
       await p.select("#moneyMode", "business");
       A.equal(await p.$eval("#projectCase", e => e.open), false);
       await p.click("#chaibu");
-      A.equal(await p.$("#projectCase"), null);
+      A.equal(await p.$("#projectCase,#projectTiming"), null);
       await p.click("#yinpan");
       await p.click("#lifeMode");
-      A.equal(await p.$("#projectCase"), null);
+      A.equal(await p.$("#projectCase,#projectTiming"), null);
       A.deepEqual(errors, []);
       console.log(
         width,

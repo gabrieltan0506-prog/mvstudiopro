@@ -193,6 +193,30 @@ const { pathToFileURL } = require("node:url");
       await p.click(run);
       A.match(await text(list), /02:54–02:55/);
       A.equal((await p.$$(row)).length, 1);
+      // 问盘和手填都保留秒。月候选仍取整分，不能被问时的秒数错设为无效。
+      const asked = "2068-03-20T02:47:29";
+      await set("#time", asked);
+      await p.click("#openingCase summary");
+      await p.select(year, "甲子");
+      await p.click(run);
+      const split = await p.$$(row);
+      A.equal(split.length, 2);
+      for (const [i, start] of ["02:48", "02:49"].entries()) {
+        await split[i].click();
+        A.equal(await value(time), "2068-03-20T" + start);
+        A.equal(await p.$eval(time, e => e.validationMessage), "");
+        A.match(await text("#openingResult h4"), /玄武慎用/);
+        A.equal(await value("#time"), asked);
+      }
+      await set(time, "2068-03-20T02:47:28");
+      A.match(await text("#openingResult"), /早于问事时间/);
+      await set(time, asked);
+      A.match(await text("#openingResult h4"), /02:47:29/);
+      A.equal(await p.$(row + '[aria-pressed="true"]'), null);
+      await set(time, "2099-12-31T23:59:59");
+      A.equal(await p.$eval(time, e => e.validationMessage), "");
+      A.match(await text("#openingResult h4"), /23:59:59/);
+      A.match(await text("#openingResult figcaption"), /2068-03-20 02:47:29/);
       await p.select("#target", "mother");
       A.equal(await p.$("#openingCase"), null);
       await p.select("#target", "self");

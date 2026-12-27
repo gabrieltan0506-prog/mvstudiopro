@@ -58,7 +58,7 @@ export function bindOpeningReview(root, c) {
   const box = document.createElement("details");
   box.id = "openingCase";
   box.innerHTML =
-    '<summary>本人开业 · 年命、三门与拟办时间</summary><div class="when-pick"><label>出生年干支<select><option value="">请选择</option></select></label><label>拟办时间（北京时间，可不填）<input id="openingTime" type="datetime-local" max="2099-12-31T23:59" disabled></label></div><div id="openingResult" aria-live="polite"></div><small>王氏第九期笔记 W27 ¶1854–1860。按最初问事时间起盘，选择出生年干支后可核对拟办时间。</small>';
+    '<summary>本人开业 · 年命、三门与拟办时间</summary><div class="when-pick"><label>出生年干支<select><option value="">请选择</option></select></label><label>拟办时间（北京时间，可不填）<input id="openingTime" type="datetime-local" step="1" max="2099-12-31T23:59:59" disabled></label></div><div id="openingResult" aria-live="polite"></div><small>王氏第九期笔记 W27 ¶1854–1860。按最初问事时间起盘，选择出生年干支后可核对拟办时间。</small>';
   const picker = box.querySelector("select"),
     planned = box.querySelector("#openingTime"),
     result = box.querySelector("#openingResult");

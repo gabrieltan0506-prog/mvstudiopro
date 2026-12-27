@@ -237,6 +237,21 @@ export function read(time, key, remote = false, subject = "数学") {
 }
 
 const timingSources = new WeakMap();
+const projects = new WeakMap();
+// 只将本次经营问事的角色和原问时交给项目复核。改题、手选或转盘不沿用。
+export function projectSource(r) {
+  const source = projects.get(r?.data);
+  if (
+    !source ||
+    source.board !== r.c ||
+    source.time !== r.c.time ||
+    r.c.manual ||
+    r.c.purpose !== "question" ||
+    r.c.method !== "yinpan"
+  )
+    return null;
+  return source;
+}
 // 同一时刻可能分别自问和代问，跨角色对照只能取本次一起生成的原宫。
 const timingGroups = new WeakMap();
 export const rankGroupOf = point =>
@@ -935,6 +950,22 @@ export function consult(
       const salesBlocked = comparison
         ? comparison.salesMarks.length
         : sales.pressure || sales.void;
+      if (method === "yinpan" && moneyMode === "business")
+        projects.set(
+          data,
+          Object.freeze({
+            board: c,
+            time,
+            present: focusHere,
+            subject: who,
+            faceSelf:
+              present &&
+              !delegate &&
+              !householder &&
+              kinship === "ordinary" &&
+              client.pillar === "日干",
+          })
+        );
       const flow = moneyTiming(c);
       if (flow.eligible)
         timing(["money", { ...cash, role: "资金与生门（天盘戊）" }]);

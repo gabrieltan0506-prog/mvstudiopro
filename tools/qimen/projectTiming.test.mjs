@@ -1,0 +1,94 @@
+import A from "node:assert/strict";
+import { test } from "node:test";
+import { consult } from "./read.mjs";
+import { projectTiming } from "./projectTiming.mjs";
+import { chart, branchPalace, manualChart } from "./chart.mjs";
+
+const sample = "2006-03-17T22:00";
+const read = (time = sample, opts = {}) =>
+  consult(time, "money", { present: true, ...opts });
+const get = (time, opts) => projectTiming(read(time, opts));
+
+test("本人面测以当令月冲日宫和时丁合取签约候选，仅到下一节", () => {
+  const { signing: s } = get();
+  A.deepEqual([s.paper, s.month, s.day], [3, 3, 7]);
+  A.equal(s.window.jie, "清明");
+  A.equal(s.window.start, sample + ":00.000");
+  A.match(s.window.endExclusive, /^2006-04-05T06:15:35\./);
+  const other = get("2027-01-06T02:00:23").signing;
+  A.deepEqual([other.day, other.month, other.paper], [2, 8, 4]);
+  A.equal(other.window.start, "2027-01-06T02:00:23.000");
+  A.equal(other.window.endExclusive, "2027-02-04T09:46:12.837");
+  A.match(get("2027-01-01T02:00").signing.reason, /没有冲/);
+  A.match(get("2006-03-17T20:54").signing.reason, /时干/);
+  for (const opts of [
+    { present: false },
+    { relation: "solo" },
+    { relation: "peer" },
+    { target: "son", clientSex: "female", targetPresent: true },
+    { householder: "wife", clientSex: "female" },
+  ])
+    A.equal(get(sample, opts).signing.window, null);
+});
+
+test("开工与戊分列原宫冲填，近远只看所问者，伏吟不连转", () => {
+  for (const present of [true, false])
+    for (const targetPresent of [true, false]) {
+      const { opening, funds, signing } = get(sample, {
+        present,
+        targetPresent,
+        target: "son",
+        clientSex: "female",
+        readerSex: "female",
+      });
+      A.equal(signing.window, null);
+      for (const t of [opening, funds]) {
+        A.equal(t.n, 2);
+        A.equal(t.dest, targetPresent ? 4 : 1);
+        A.equal(t.method, targetPresent ? "近空" : "远空");
+        for (const [rows, n] of [
+          [t.origin, t.n],
+          [t.moved, t.dest],
+        ]) {
+          A.equal(rows.length, n === 1 ? 2 : 4);
+          for (const m of rows) {
+            const clock = m.start.slice(0, 19);
+            const at = new Date(Date.parse(clock + "Z") + 1000)
+              .toISOString()
+              .slice(0, 19);
+            A.equal(chart(at).pillars[1], m.pillar);
+            A.equal(
+              branchPalace(m.pillar[1]),
+              m.action === "填实" ? n : 10 - n
+            );
+          }
+        }
+      }
+      A.deepEqual(
+        opening.origin.map(x => x.pillar[1]),
+        ["未", "申", "丑", "寅"]
+      );
+      if (targetPresent)
+        A.deepEqual(
+          opening.moved.map(x => x.pillar[1]),
+          ["辰", "巳", "戌", "亥"]
+        );
+    }
+  A.equal(get("2027-01-02T18:00").opening.reason, "伏吟");
+});
+
+test("其他题目、其他排法及换盘不沿用本盘项目条件", () => {
+  for (const opts of [
+    { method: "zhirun" },
+    { method: "chaibu" },
+    ...["transfer", "repayment", "loan", "investment"].map(moneyMode => ({
+      moneyMode,
+    })),
+  ])
+    A.equal(get(sample, opts), null);
+  for (const key of ["health", "goods", "job"])
+    A.equal(projectTiming(consult(sample, key, { present: true })), null);
+  A.equal(projectTiming({ ...read(), c: manualChart(sample, 7) }), null);
+  A.equal(projectTiming({ ...read(), c: chart(sample) }), null);
+  A.equal(get("2099-12-31T22:00").funds.origin.length, 0);
+});
