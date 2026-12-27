@@ -670,7 +670,7 @@ export function bindCalendarReview(r, root, text, show) {
       box.append(review);
     }
     if (data.studyMode === "exam" && ["son", "daughter"].includes(data.target))
-      box.append(schoolReview(c, child));
+      box.append(schoolReview(c, child, r.roles.client, data.target));
     box.oninput = event => {
       if (event.target === mode) {
         pickMode();

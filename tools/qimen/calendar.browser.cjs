@@ -357,6 +357,48 @@ const { pathToFileURL } = require("node:url");
       await fit();
       await p.select("#target", "daughter");
       await p.select("#targetHere", "away");
+      await set("#time", "2011-04-13T11:09");
+      await p.select("#studyMode", "exam");
+      await p.click("#studyChoice summary");
+      const actual = "#studyChoice > figure",
+        source = "#studyChoice .school-examples",
+        selectCase = source + " select";
+      A.equal(await p.$eval(selectCase, e => e.value), "daughter");
+      A.match(
+        await text(actual + " .review-key"),
+        /考生戊、来问者戊 · 正东.*天盘癸 · 正西/
+      );
+      A.equal(await text(actual + ' [data-outer="3"]'), "癸");
+      A.equal(await text(source + ' [data-outer="3"]'), "丙");
+      A.equal(await text(source + ' [data-outer="2"]'), "丁戊");
+      A.match(
+        await text(source),
+        /2011 年.*值符、天冲、伤门.*未记最终录取结果/s
+      );
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#studyChoice")
+        ).screenshot({ path: process.argv[3] + "/family" + width + ".png" });
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(source, e => getComputedStyle(e).display), "none");
+      await p.emulateMediaType("screen");
+      const prior = await p.$eval(actual, e => e.outerHTML);
+      await p.select(selectCase, "son");
+      A.match(await text(source), /2006 年.*时干癸换壬/s);
+      A.doesNotMatch(await text(source), /2011 年/);
+      A.equal(await p.$eval(actual, e => e.outerHTML), prior);
+      await p.click('[name="presence"][value="away"] + span');
+      await p.select("#anchor", "female");
+      await p.click("#studyChoice summary");
+      A.match(
+        await text(actual + " .review-key"),
+        /考生戊 · 正东.*来问者壬 · 东北/
+      );
+      await p.click('[name="presence"][value="here"] + span');
+      await p.select("#anchor", "female");
+      await p.select("#studyMode", "subject");
+      A.equal(await p.$("#studyChoice"), null);
       await set("#time", "2006-05-14T14:00");
       await p.click("#studyTransition summary");
       await p.click("#studyTransition button");

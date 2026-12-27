@@ -1,5 +1,6 @@
 import A from "node:assert/strict";
-import { schoolExample, studyStep } from "./studyChoice.mjs";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { daughterExample, schoolExample, studyStep } from "./studyChoice.mjs";
 import { manualChart } from "./chart.mjs";
 import { consult } from "./read.mjs";
 const { c, step } = schoolExample();
@@ -63,3 +64,59 @@ for (let i = 0; i < 120; i++) {
 }
 A.ok(double && same);
 console.log({ double, same });
+
+// W18 ¶1267–1285、1315–1318。主盘按时盘原图八宫逐项核对，原图外圈不回写常排。
+const ex = daughterExample();
+A.deepEqual(ex.step.marks, [
+  [3, "考生戊"],
+  [7, "天盘癸"],
+  [3, "来问者戊"],
+]);
+A.deepEqual(
+  [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+    const x = ex.c.cells[n];
+    return (
+      x.sky +
+      x.ground +
+      x.god +
+      x.star +
+      x.door +
+      (x.void ? "空" : "") +
+      (x.horse ? "马" : "") +
+      ex.edges.find(e => e.n === n).text
+    );
+  }),
+  [
+    "乙丁玄武心开乙",
+    "辛庚九地蓬休壬",
+    "己壬丙九天任生马丁戊",
+    "戊癸白虎柱惊丙",
+    "癸戊值符冲伤庚",
+    "壬丙己六合芮死空辛",
+    "庚辛太阴英景空癸",
+    "丁乙腾蛇辅杜己",
+  ]
+);
+A.equal(outerStems(ex.c).find(r => r.n === 3).text, "癸");
+A.match(ex.step.lines.join(""), /同宫.*地盘癸.*天盘癸到兑七宫.*门迫、戊击刑/);
+for (const [present, n, stem] of [
+  [true, 3, "戊"],
+  [false, 8, "壬"],
+]) {
+  const r = consult(ex.c.time, "study", {
+    target: "daughter",
+    clientSex: "female",
+    readerSex: "female",
+    present,
+    studyMode: "exam",
+  });
+  const result = studyStep(r.c, r.positions[0], r.roles.client);
+  A.deepEqual(result.marks, [
+    [3, "考生戊"],
+    [7, "天盘癸"],
+    [n, "来问者" + stem],
+  ]);
+  A.equal(result.lines.join("").includes("两个身份"), present);
+  A.equal(studyStep(r.c, r.positions[0], { ...r.roles.client, n: 6 }), null);
+}
+console.log("W18 母女同宫、面遥、翻宫、八宫与原图外圈通过");

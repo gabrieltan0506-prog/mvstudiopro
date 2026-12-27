@@ -1,10 +1,11 @@
-import { chart } from "./chart.mjs";
+import { hiddenVariants } from "../../shared/bazi/yinHidden.ts";
+import { chart, ring } from "./chart.mjs";
 import { findPerson, tracePalace } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 
 // W14 ¶163–190。只取第一步，地盘双干各留一路，不把后续路径重复计入。
-export function studyStep(c, child) {
+export function studyStep(c, child, client) {
   if (
     c?.method !== "yinpan" ||
     c.manual ||
@@ -37,6 +38,13 @@ export function studyStep(c, child) {
     if (limits.length)
       lines.push(cell.name + "宫见" + limits.join("、") + "，不以吉论。");
   }
+  // 来问者取实际面测或遥测角色，不借用表示学习环境的日干。
+  if (client) {
+    if (!client.stem || c.locate(client.stem) !== client.n) return null;
+    marks.push([client.n, "来问者" + client.stem]);
+    if (client.n === child.n)
+      lines.unshift("来问者与考生同宫，保留两个身份。翻宫只追考生这一路。");
+  }
   return { marks, lines };
 }
 
@@ -65,16 +73,54 @@ export function schoolExample() {
   return { c, step };
 }
 
-export function schoolReview(c, child) {
+// W18 ¶1267–1285、1315–1318。母女同宫，前后两条路径第一步都到兑。
+export function daughterExample() {
+  const c = chart("2011-04-13T11:09");
+  const opts = { clientSex: "female", present: true, relation: "ordinary" };
+  const mother = findPerson(c, { ...opts, target: "self" });
+  const child = findPerson(c, { ...opts, target: "daughter" });
+  const step = studyStep(c, child, mother);
+  const past = tracePalace(c, child.stem).paths.past;
+  const west = c.cells[7];
+  if (
+    c.pillars.join("") !== "辛卯壬辰戊戌戊午" ||
+    c.dun !== "阳" ||
+    c.ju !== 7 ||
+    c.chief !== 7 ||
+    c.gate !== 7 ||
+    c.head !== "癸" ||
+    mother.n !== 3 ||
+    child.n !== 3 ||
+    child.stem !== "戊" ||
+    c.cells[3].ground !== "癸" ||
+    step?.marks[1]?.[0] !== 7 ||
+    past.some(([m]) => m.n !== 7 || m.stem !== "戊") ||
+    west.god !== "值符" ||
+    west.star !== "冲" ||
+    west.door !== "伤"
+  )
+    return null;
+  // 只对照本例。原图坤二外另列入中之戊，不把这条寄法推广到所有同宫盘。
+  const center = hiddenVariants(c, 5, c.head).first;
+  const edges = ring.map(n => ({
+    n,
+    text: hiddenVariants(c, n, c.head).a + (n === 2 ? center : ""),
+  }));
+  if (edges.map(x => x.text).join(" ") !== "癸 辛 丙 乙 壬 丁戊 庚 己")
+    return null;
+  return { c, step, edges };
+}
+
+export function schoolReview(c, child, client, target) {
   const section = document.createElement("details");
   section.id = "studyChoice";
-  function add(tag, text) {
+  function add(tag, text, parent = section) {
     const el = document.createElement(tag);
     el.textContent = text;
-    section.append(el);
+    parent.append(el);
   }
   add("summary", "填报志愿 · 从孩子原宫看下一步");
-  const current = studyStep(c, child);
+  const current = studyStep(c, child, client);
   if (current) {
     section.append(
       reviewBoard(c, "本次问事 · 考生原宫与第一步", current.marks)
@@ -85,27 +131,63 @@ export function schoolReview(c, child) {
       "只核对同干在两盘的位置。翻宫步数不代表年数，不用落宫推算录取日期或择校方位。"
     );
   }
-  const example = schoolExample();
-  if (!example) {
-    add("p", "原例盘面待复核。");
-    return section;
-  }
-  section.append(
-    reviewBoard(
+  const exampleBox = document.createElement("div");
+  exampleBox.className = "school-examples";
+  exampleBox.innerHTML =
+    '<div class="when-pick"><label>教材对照<select><option value="son">母问儿子 · 志愿方向</option><option value="daughter">母问女儿 · 母女同宫</option></select></label></div><div aria-live="polite"></div>';
+  const select = exampleBox.querySelector("select"),
+    body = exampleBox.lastElementChild;
+  const render = () => {
+    body.replaceChildren();
+    const daughter = select.value === "daughter";
+    const example = daughter ? daughterExample() : schoolExample();
+    if (!example) {
+      add("p", "原例盘面待复核。", body);
+      return;
+    }
+    const figure = reviewBoard(
       example.c,
-      "教材原例 · 2006 年 6 月 9 日 18:20",
+      "教材原例 · " +
+        (daughter ? "2011 年 4 月 13 日 11:09" : "2006 年 6 月 9 日 18:20"),
       example.step.marks
-    )
-  );
-  add(
-    "p",
-    "母亲面问儿子，时干癸换壬，考生在正东，临九地。" +
-      example.step.lines.join("") +
-      "东南临九天。原例据此讨论东南沿海的学校，未记最终录取结果。"
-  );
-  add(
-    "small",
-    "W14 第 163–190 段。原图正东地盘为乙，宫外为丙，正文写壬加丙。此处按图中地盘乙翻宫。外圈暗干按本引擎重排，与原图有差异。"
-  );
+    );
+    body.append(figure);
+    if (daughter) {
+      for (const { n, text } of example.edges) {
+        const el = figure.querySelector('[data-outer="' + n + '"]');
+        el.textContent = text;
+        el.setAttribute("aria-label", "暗干" + text);
+      }
+      add(
+        "p",
+        "母亲日干戊，女儿时干戊。" +
+          example.step.lines.join("") +
+          "正西临值符、天冲、伤门。倒查天盘戊到地盘戊也到正西，两条路径只算一个落点。",
+        body
+      );
+      add(
+        "small",
+        "W18 第 1267–1285、1315–1318 段。原图外圈与时干戊入中相符，西南另寄戊。正东暗干为丙，只用于本例，不改问事盘。原文没写翻宫方向，也未记最终录取结果。",
+        body
+      );
+      return;
+    }
+    add(
+      "p",
+      "母亲面问儿子，时干癸换壬，考生在正东，临九地。" +
+        example.step.lines.join("") +
+        "东南临九天。原例据此讨论东南沿海的学校，未记最终录取结果。",
+      body
+    );
+    add(
+      "small",
+      "W14 第 163–190 段。原图正东地盘为乙，宫外为丙，正文写壬加丙。此处按图中地盘乙翻宫。外圈暗干按本引擎重排，与原图有差异。",
+      body
+    );
+  };
+  select.value = target;
+  select.oninput = render;
+  render();
+  section.append(exampleBox);
   return section;
 }
