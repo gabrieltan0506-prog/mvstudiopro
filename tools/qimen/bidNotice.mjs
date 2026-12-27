@@ -4,6 +4,7 @@ import { route } from "./read.mjs";
 import { branchPalace } from "./chart.mjs";
 import { checkedQuestionChart } from "./election.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
+import { watchPartialInput } from "./partialInput.mjs";
 
 // W06 ¶116、414，2026-12-27 裁定。遥测取来人的月干，竞标对手取日干。
 // 两方原宫只用来对照标事远转所到之处。日支冲填仍查标事原宫。
@@ -68,6 +69,71 @@ export function bidNoticeMatch({ c: input, roles, data }) {
   };
 }
 
+// 只用当次遥测中已经成立的候选。获讯记录不倒填开标，也不产生新候选。
+export function checkBidReceipt(r, value, now = Date.now()) {
+  const candidate = bidNoticeMatch(r)?.candidate;
+  if (!candidate || !Number.isFinite(now))
+    throw Error("请核对本次电话问标的获讯候选。");
+  const asked = beijingTimeBasis(r.c.time).utcMs;
+  const end = beijingTimeBasis(candidate.endExclusive.replace(" ", "T")).utcMs;
+  const received = beijingTimeBasis(value).utcMs;
+  if (received > now) throw Error("获讯时间尚未到，请只填已发生的记录。");
+  if (received >= end) return "已过本次候选的日界，所填时间在候选之外。";
+  // 只知获讯分钟时，可能的时间段也止于当前时刻。
+  if (
+    value.length === 16 &&
+    received <= asked &&
+    asked < received + 60000 &&
+    asked <= now
+  )
+    return "获讯和提问在同一分钟。秒数不明，无法确认先后。";
+  if (received <= asked)
+    return received === asked
+      ? "获讯与提问同秒，不计入问后时段。"
+      : "所填获讯时间早于提问，在候选之外。";
+  return "所填获讯时间在问后、当日换日之前，落在本次候选内。";
+}
+
+function receiptFields(r) {
+  const fields = document.createElement("div");
+  fields.innerHTML =
+    '<div class="when-pick"><label>实际获讯时间（北京，可选）<input id="bidReceipt" type="datetime-local" min="1901-01-01T00:00" max="2099-12-31T23:59" autocomplete="off"></label>' +
+    '<label>秒数（选填）<input id="bidReceiptSecond" type="text" inputmode="numeric" placeholder="00–59" autocomplete="off" disabled></label></div>' +
+    "<small>只填已确认的获讯时间，秒数不明请留空。更改日期或分钟时清空秒数。收起或换盘后清除，不保存。</small>" +
+    '<p aria-live="polite"></p>';
+  const stamp = fields.querySelector("#bidReceipt"),
+    second = fields.querySelector("#bidReceiptSecond"),
+    result = fields.querySelector("p");
+  const check = () => {
+    result.textContent = "";
+    if (stamp.validity.badInput || (stamp.value && !stamp.validity.valid)) {
+      result.textContent = "请填完整的获讯日期和时间。";
+      return;
+    }
+    if (!stamp.value) return;
+    if (second.value && !/^[0-5]\d$/.test(second.value)) {
+      result.textContent = "请填写两位秒数（00–59），不确定时留空。";
+      return;
+    }
+    try {
+      result.textContent = checkBidReceipt(
+        r,
+        stamp.value + (second.value ? ":" + second.value : "")
+      );
+    } catch (e) {
+      result.textContent = e.message;
+    }
+  };
+  stamp.oninput = () => {
+    second.value = "";
+    second.disabled = !stamp.value || !stamp.validity.valid;
+    check();
+  };
+  second.oninput = check;
+  watchPartialInput(stamp, stamp.oninput);
+  return fields;
+}
+
 export function bidNoticePanel(r) {
   const { c } = r;
   const box = document.createElement("details");
@@ -79,7 +145,11 @@ export function bidNoticePanel(r) {
   };
   line("summary", "本人电话问标 · 核对双方与获讯时间");
   box.ontoggle = () => {
-    if (!box.open || box.childElementCount > 1) return;
+    if (!box.open) {
+      box.replaceChildren(box.firstElementChild);
+      return;
+    }
+    if (box.childElementCount > 1 || !box.isConnected) return;
     let info;
     try {
       info = bidNoticeMatch(r);
@@ -179,6 +249,7 @@ export function bidNoticePanel(r) {
         "p",
         "只取提问后本日剩余时段。22:55 是阴盘换日界线，原例未指定钟点，也不据此判断开标时间或中标结果。"
       );
+      box.append(receiptFields(r));
     }
     line(
       "small",

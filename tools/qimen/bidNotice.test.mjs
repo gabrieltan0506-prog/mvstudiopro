@@ -2,7 +2,7 @@ import A from "node:assert/strict";
 import { manualChart, ring } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { bidCase } from "./bidCases.mjs";
-import { bidNoticeMatch } from "./bidNotice.mjs";
+import { bidNoticeMatch, checkBidReceipt } from "./bidNotice.mjs";
 import { consult, route } from "./read.mjs";
 
 const ask = (time, options = {}) =>
@@ -156,6 +156,44 @@ for (const other of [
     A.throws(() => bidNoticeMatch({ ...result, roles }), /来问者与遥测/);
   }
 }
+// 只核已发生的获讯。未知秒数不擅取整分；明确的零秒可与问时比较。
+const secondAsk = ask("2022-03-20T09:08:01");
+const receipt = (stamp, now) =>
+  checkBidReceipt(secondAsk, "2022-03-20T" + stamp, now);
+A.match(receipt("09:07"), /早于提问/);
+A.match(receipt("09:08"), /无法确认先后/);
+A.match(receipt("09:08:00"), /早于提问/);
+A.match(receipt("09:08:01"), /同秒/);
+A.match(receipt("09:08:02"), /候选内/);
+A.match(receipt("09:09"), /候选内/);
+A.match(receipt("22:54:59"), /候选内/);
+A.match(receipt("22:55:00"), /候选之外/);
+A.match(receipt("23:59"), /候选之外/);
+A.match(checkBidReceipt(secondAsk, "2022-03-21T00:00"), /候选之外/);
+A.match(
+  checkBidReceipt(ask("1998-01-25T09:08"), "1998-02-01T00:00"),
+  /候选之外/
+);
+const now = Date.parse("2022-03-20T09:08:02+08:00");
+A.match(receipt("09:08", now - 2000), /早于提问/);
+A.match(receipt("09:08", now - 1000), /无法确认先后/);
+A.throws(() => receipt("09:08", now - 2001), /尚未到/);
+A.throws(() => receipt("09:08:02", now - 1), /尚未到/);
+A.match(receipt("09:08:02", now), /候选内/);
+for (const stamp of ["", "09:", "09:08:0", "09:08:60", "24:00"])
+  A.throws(() => receipt(stamp), /时间/);
+for (const wrong of [
+  ask(time, { present: true }),
+  ask(time, { target: "spouse" }),
+  ask("2022-03-20T10:55"),
+])
+  A.throws(() => checkBidReceipt(wrong, "2022-03-20T10:30"), /获讯候选/);
+A.throws(
+  () =>
+    checkBidReceipt({ ...secondAsk, roles: result.roles }, "2022-03-20T10:30"),
+  /遥测问标原盘/
+);
+
 result.c.cells[8].void = false;
 A.throws(() => bidNoticeMatch(result), /盘面与原问时间不符/);
 console.log(
