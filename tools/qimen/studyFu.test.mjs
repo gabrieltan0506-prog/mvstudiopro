@@ -55,7 +55,9 @@ for (const change of [
   { target: "self", method: "zhirun" },
   { target: "self", method: "chaibu" },
 ]) {
-  A.equal(ask(sample, change).data.classTeacher, undefined);
+  const { data } = ask(sample, change);
+  A.equal(data.classTeacher, undefined);
+  A.equal(data.schoolPeer, undefined);
 }
 const jia = ask("2024-05-06T14:55", { target: "self" });
 A.equal(jia.data.classTeacher.n, jia.c.chief);
@@ -94,3 +96,60 @@ for (const opts of [
     ask("2027-01-08T00:00", { target: "self", ...opts }).detail,
     /考生原宫临/
   );
+
+// W09 ¶5256–5259 有日期无问时，取同结构样本。月干只比较原宫，不替换师位。
+const peerCase = ask("2006-04-20T10:00", { target: "self" });
+A.deepEqual(
+  [
+    peerCase.roles.client.stem,
+    peerCase.roles.client.n,
+    peerCase.data.schoolPeer.stem,
+    peerCase.data.schoolPeer.n,
+  ],
+  ["己", 9, "壬", 1]
+);
+A.match(
+  peerCase.data.schoolPeer.text,
+  /问时月干壬.*坎一宫水克离九宫火.*竞争压力/
+);
+A.equal(peerCase.roles.reader.pillar, "月干");
+A.equal(peerCase.roles.reader.n, 1);
+A.equal(peerCase.data.schoolPeer.n, peerCase.data.classTeacher.n);
+A.match(
+  ask("2006-04-20T16:00", { target: "self" }).data.schoolPeer.text,
+  /与考生同宫，只看一次/
+);
+const matrix = new Set();
+for (const date of [
+  "2026-01-01",
+  "2027-02-19",
+  "2027-04-15",
+  "2027-07-23",
+  "2027-11-10",
+  "2028-06-13",
+  "2029-03-08",
+  "2030-10-20",
+]) {
+  for (let h = 0; h < 24; h += 2) {
+    const t = date + "T" + String(h).padStart(2, "0") + ":00";
+    const { c, data, positions } = ask(t, { target: "self" });
+    const peer = data.schoolPeer;
+    A.equal(peer.n, c.locate(c.pillars[1][0]));
+    A.equal(peer.stem, c.pillars[1][0]);
+    A.equal(peer.text.includes("同宫，只看一次"), peer.n === positions[0].n);
+    A.doesNotMatch(peer.text, /会录取|高分|考上|机会大|强于|一定/);
+    if (c.cells[peer.n].void) {
+      A.match(peer.text, /空亡.*不以吉论/);
+      matrix.add("空亡");
+    }
+    if (peer.stem === "甲") {
+      A.equal(peer.n, c.chief);
+      A.match(peer.text, /月干甲随值符/);
+      matrix.add("甲");
+    }
+    if (positions[0].n !== positions[0].dest) matrix.add("转宫");
+    A.equal(data.timing, undefined);
+  }
+}
+A.deepEqual(matrix, new Set(["甲", "空亡", "转宫"]));
+console.log("同校竞争者日月原宫96盘，角色重叠、甲月隐遁与师位隔离通过");

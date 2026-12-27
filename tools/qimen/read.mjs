@@ -15,7 +15,7 @@ import {
   marketHint,
   productOf,
 } from "../../shared/bazi/yinBusiness.ts";
-import { classTeacher, examPerformance } from "./studyYear.mjs";
+import { classTeacher, examPerformance, schoolPeer } from "./studyYear.mjs";
 import { studyYears, contestRoles, contestPair } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
@@ -1077,8 +1077,10 @@ export function consult(
           present &&
           kinship === "ordinary" &&
           client.pillar === "日干"
-        )
+        ) {
           data.classTeacher = classTeacher(c, me);
+          data.schoolPeer = schoolPeer(c, me);
+        }
         const marks = palaceLabels(fu.n, fu, c.chief);
         detail +=
           "若问升学，先看考生原宫" +

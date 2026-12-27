@@ -357,18 +357,74 @@ export function bindCalendarReview(r, root, text, show) {
     }
     const mode = box.querySelector("#studyModePick"),
       result = box.querySelector("#studyResult");
-    const teacher = data.classTeacher;
-    let teacherPick;
-    if (teacher) {
+    const roles = [];
+    function option(person, id, tag, pillar, source) {
+      if (!person) return;
       const label = document.createElement("label");
-      teacherPick = document.createElement("input");
-      teacherPick.type = "checkbox";
-      teacherPick.id = "studyTeacher";
-      label.append(
-        teacherPick,
-        "对照班主任 · 固定问时年干" + teacher.stem + "（W09 ¶5278）"
-      );
+      const pick = document.createElement("input");
+      pick.type = "checkbox";
+      pick.id = id;
+      pick.setAttribute("aria-controls", "studyResult");
+      const key = pillar + person.stem;
+      label.append(pick, tag + " · 问时" + key + "（W09 ¶" + source + "）");
       result.before(label);
+      roles.push({ person, pick, key, tag, pillar });
+    }
+    option(data.classTeacher, "studyTeacher", "班主任", "年干", "5278");
+    option(data.schoolPeer, "studyPeer", "同校竞争者", "月干", "5258");
+    function showContext(section, title, match) {
+      const chosen = roles.filter(x => x.pick.checked);
+      const marks = [[child.n, learner]];
+      if (match) marks.push([match.n, "年支" + match.pillar[1]]);
+      if (match?.month)
+        marks.push([match.month.n, "月支" + match.month.pillar[1]]);
+      if (data.studyFu) marks.push([data.studyFu, "天辅参考"]);
+      for (const { person, tag, key } of chosen)
+        marks.push([person.n, tag + "·" + key]);
+      section.append(reviewBoard(c, title, marks));
+      if (match) {
+        const reading = document.createElement("p");
+        reading.className = "study-reading";
+        reading.textContent = studyReading(c, child, match, data.studyFu);
+        section.append(reading);
+      }
+      if (!match && !chosen.some(x => x.person.n === child.n))
+        section.insertAdjacentHTML(
+          "beforeend",
+          limits(learner + "原宫", first.student)
+        );
+      const same =
+        chosen.length === 2 && chosen[0].person.n === chosen[1].person.n;
+      for (const { person, tag, pillar, pick } of chosen) {
+        const note = document.createElement("p");
+        note.className =
+          pick.id === "studyPeer" ? "peer-reading" : "teacher-reading";
+        if (same && pick.id === "studyPeer") {
+          note.textContent =
+            "班主任与同校竞争者同宫，问时月干" +
+            person.stem +
+            (person.stem === "甲" ? "随值符" : "") +
+            "，不重复计算。" +
+            person.observation;
+          section.append(note);
+          continue;
+        }
+        const overlap = [];
+        if (match?.n === person.n) overlap.push("年支");
+        if (match?.month?.n === person.n) overlap.push("月支");
+        note.textContent =
+          tag +
+          "　" +
+          person.text +
+          (overlap.length
+            ? "所查" +
+              overlap.join("、") +
+              "与问时" +
+              pillar +
+              "同宫，不重复计算。"
+            : "");
+        section.append(note);
+      }
     }
     const fields = {
       time: box.querySelector("#studyTime"),
@@ -439,39 +495,21 @@ export function bindCalendarReview(r, root, text, show) {
                 }))
         );
       }
-      section.append(
-        reviewBoard(
-          c,
-          "学业原局 · " + pillar + "年" + (month ? month.pillar + "月" : ""),
-          [
-            [child.n, learner],
-            [n, "年支" + pillar[1]],
-            ...(month ? [[month.n, "月支" + month.pillar[1]]] : []),
-            ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
-            ...(teacherPick?.checked
-              ? [[teacher.n, "班主任·年干" + teacher.stem]]
-              : []),
-          ]
-        )
+      showContext(
+        section,
+        "学业原局 · " + pillar + "年" + (month ? month.pillar + "月" : ""),
+        match
       );
-      const reading = document.createElement("p");
-      reading.className = "study-reading";
-      reading.textContent = studyReading(c, child, match, data.studyFu);
-      section.append(reading);
-      if (teacherPick?.checked) {
-        const note = document.createElement("p");
-        note.className = "teacher-reading";
-        note.textContent =
-          teacher.text +
-          (n === teacher.n ? "所查年支与问时年干同宫，不重复计算。" : "");
-        section.append(note);
-      }
       result.append(section);
     }
     function render(field) {
       reset();
       const value = field.value.trim();
-      if (!value) return;
+      if (!value) {
+        if (!field.validity.badInput && roles.some(x => x.pick.checked))
+          showContext(result, "学业原局 · 问时对照");
+        return;
+      }
       const at = ms =>
         spans.findIndex(v => ms >= v.start && (v.end === null || ms < v.end));
       const outside = i =>
@@ -635,11 +673,11 @@ export function bindCalendarReview(r, root, text, show) {
       box.append(schoolReview(c, child));
     box.oninput = event => {
       if (event.target === mode) {
-        reset();
         pickMode();
+        render(fields[mode.value]);
         return;
       }
-      if (event.target === teacherPick) render(fields[mode.value]);
+      if (roles.some(x => x.pick === event.target)) render(fields[mode.value]);
       else if (event.target === fields[mode.value]) render(event.target);
     };
   } else if (data.meeting) {

@@ -80,6 +80,37 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2024-05-07T04:55");
       A.match(await text("main"), /马星.*巽四宫癸击刑/s);
       await fit();
+      // 同校竞争者仅限本人普通面问。问时原宫不随所查年月移动。
+      await set("#time", "2006-04-20T10:00");
+      await p.click("#studyPeer");
+      A.match(await text(".peer-reading"), /月干壬.*坎一宫水克离九宫火/);
+      A.match(
+        await text("#studyResult .review-key"),
+        /同校竞争者·月干壬.*正北/
+      );
+      await p.click("#studyTeacher");
+      A.match(await text("#studyResult"), /班主任与同校竞争者同宫/);
+      A.equal((await p.$$("#studyResult [data-tone][data-slot]")).length, 3);
+      await p.select("#studyModePick", "year");
+      await set("#studyYear", "2008");
+      A.match(await text(".teacher-reading"), /年支与问时年干同宫/);
+      A.equal(
+        (await text("#studyResult")).split("坎一宫水克离九宫火").length,
+        2
+      );
+      await p.click("#studyTeacher");
+      A.match(await text(".peer-reading"), /年支与问时月干同宫/);
+      await set("#studyYear", "200");
+      A.equal(await p.$("#studyResult figure"), null);
+      await p.select("#studyModePick", "month");
+      await set("#studyMonth", "2007-12");
+      A.equal((await p.$$("#studyResult .peer-reading")).length, 2);
+      A.match(await text("#studyResult"), /月支与问时月干同宫/);
+      await fit();
+      await p.click("#studyTeacher");
+      await p.click("#studyPeer");
+      A.equal(await p.$(".peer-reading"), null);
+      A.ok(await p.$(".teacher-reading"));
       // 同结构测试时间，仅核日癸在乾、年丁在离，并非原案问时。
       await set("#time", "2007-02-08T11:00");
       await p.select("#studyModePick", "month");
@@ -117,7 +148,7 @@ const { pathToFileURL } = require("node:url");
       await p.click("#studyTeacher");
       A.doesNotMatch(await text("#studyResult"), /班主任/);
       await p.click('[name="presence"][value="away"] + span');
-      A.equal(await p.$("#studyTeacher"), null);
+      A.equal(await p.$("#studyTeacher,#studyPeer,.peer-reading"), null);
       await p.click('[name="presence"][value="here"] + span');
       // 同宫的两个年份分别可选。立春日未给时刻时，两段都保留，回看只标当前一行。
       {

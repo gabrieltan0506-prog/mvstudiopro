@@ -187,9 +187,16 @@ export function studyTransition(c, student) {
   return { span, current, next, before, after };
 }
 
-// W09 ¶5273–5278 是考生本人面问。用问时年干，不取所选记录的流年干。
-// 天辅为另一条旁证。年干与天辅、年支或学生重合时不重复归因。
+// W09 ¶5256–5259、5273–5278。本人普通面问，使用问时原宫。
+// 班主任取年干，同校竞争者取月干，不从所查年月重取。
 export function classTeacher(c, student) {
+  return schoolRole(c, student, 0);
+}
+export function schoolPeer(c, student) {
+  return schoolRole(c, student, 1);
+}
+
+function schoolRole(c, student, index) {
   if (
     c?.method !== "yinpan" ||
     c.purpose !== "question" ||
@@ -198,7 +205,8 @@ export function classTeacher(c, student) {
     student.n !== c.locate(student.stem)
   )
     throw Error("请核对考生面测原盘");
-  const stem = c.pillars[0][0],
+  const key = index === 0 ? "年干" : "月干";
+  const stem = c.pillars[index][0],
     n = c.locate(stem);
   const cell = c.cells[n],
     self = c.cells[student.n];
@@ -212,8 +220,15 @@ export function classTeacher(c, student) {
     比和: pos(cell) + "与" + pos(self) + "比和",
   }[relation(n, student.n)];
   const marks = palaceLabels(n, cell, c.chief);
+  const observation =
+    index === 0
+      ? "可核对老师反馈和自己的理解有无出入。"
+      : (relation(n, student.n) === "我克"
+          ? "原例用这一关系看同校竞争压力。"
+          : "") + "把同卷排名和个人进步分开看，先比较自己历次的失分项。";
   const text =
-    "问时年干" +
+    "问时" +
+    key +
     stem +
     (stem === "甲" ? "随值符" : "") +
     "在" +
@@ -222,9 +237,9 @@ export function classTeacher(c, student) {
     link +
     "。" +
     (marks.length ? "该宫见" + marks.join("、") + "，不以吉论。" : "") +
-    (cell.star === "辅" ? "年干与天辅同宫，只取一处。" : "") +
-    "可核对老师反馈和自己的理解有无出入。";
-  return { n, stem, text };
+    (cell.star === "辅" ? key + "与天辅同宫，只取一处。" : "") +
+    observation;
+  return { n, stem, text, observation };
 }
 
 // W09 ¶5367、5377–5383。历年回顾以已经走完的立春年为限。
