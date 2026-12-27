@@ -1,7 +1,8 @@
 import { branchPalace, chart } from "./chart.mjs";
+import { checkedQuestionChart } from "./election.mjs";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
-import { healthHour, healthSubjects, route } from "./read.mjs";
+import { healthHour, healthSubjects, isPastQuestion, route } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -40,17 +41,20 @@ function earlierYear(c, years) {
 // W09 ¶2687、2691、2693、5249。只核对已有年月，不从宫位反推日期。
 // 借用查历函数，不读取学业判断、流月四害或转入宫。
 export function pastCalendar(r, unit, value) {
-  const c = r?.c;
+  return pastReview(r, unit, value).parts;
+}
+
+function pastReview(r, unit, value) {
+  const input = r?.c;
   const focus = r?.roles?.focus;
   const position = r?.positions?.[0];
   const household = r?.roles?.household;
   if (
     !r?.data?.pastCalendar ||
-    c?.purpose !== "question" ||
-    c.method !== "yinpan" ||
-    r.method !== c.method ||
-    c.manual ||
-    c.cells[1].shiftedOuter !== undefined ||
+    input?.purpose !== "question" ||
+    input.method !== "yinpan" ||
+    r.method !== input.method ||
+    input.manual ||
     !focus?.n ||
     // 同干同宫仍可能是另一个人。角色和位置必须来自本次原盘。
     focus.label !== (household?.subject ?? healthSubjects[r.data.target]) ||
@@ -60,10 +64,25 @@ export function pastCalendar(r, unit, value) {
     focus.n !== position?.n ||
     focus.stem !== position.stem ||
     focus.present !== position.present ||
-    focus.base !== c.cells[focus.n] ||
     position.base !== focus.base ||
-    focus.n !== c.locate(focus.stem) ||
-    !c.time
+    !input.time
+  )
+    throw Error("请核对问事原盘和所问的人");
+  // 同一问时复排后核对天干落宫。无独立师位时保留原来的空值。
+  const c = checkedQuestionChart(input);
+  const onBoard = p =>
+    p?.n && p.base === input.cells[p.n] && p.n === c.locate(p.stem);
+  const { client, reader } = r.roles;
+  const noReader =
+    reader?.n === null &&
+    reader.base === null &&
+    reader.stem === null &&
+    reader.pillar === null;
+  if (
+    !isPastQuestion(r) ||
+    !onBoard(focus) ||
+    !onBoard(client) ||
+    (!noReader && !onBoard(reader))
   )
     throw Error("请核对问事原盘和所问的人");
   const cutoff = Math.min(Date.now(), Date.parse(c.time + "+08:00"));
@@ -82,7 +101,8 @@ export function pastCalendar(r, unit, value) {
   } else throw Error("请填写四位立春年份");
   if (records.some(v => v.end === null || v.end > cutoff))
     throw Error("只核对在问事前、且已经结束的完整年份或月份。");
-  return records.map(({ start, end, n, pillar, month, startJie, endJie }) => {
+  const parts = records.map(record => {
+    const { start, end, n, pillar, month, startJie, endJie } = record;
     const groups = new Map();
     for (const [at, label] of [
       [n, "年支" + pillar[1]],
@@ -109,6 +129,7 @@ export function pastCalendar(r, unit, value) {
       })),
     };
   });
+  return { c, focus, parts };
 }
 
 const stamp = ms =>
@@ -146,10 +167,6 @@ function hourReference(c, focus, hour) {
 
 export function bindPastCalendar(root, r) {
   if (!r.data.pastCalendar) return;
-  const {
-    c,
-    roles: { focus },
-  } = r;
   const box = document.createElement("details");
   box.id = "pastCalendar";
   box.innerHTML =
@@ -213,7 +230,7 @@ export function bindPastCalendar(root, r) {
         if (input === inputs.jie && !branch.value) return;
         const value =
           input === inputs.jie ? input.value + "-" + branch.value : input.value;
-        const parts = pastCalendar(r, field.value, value);
+        const { c, focus, parts } = pastReview(r, field.value, value);
         const hour = healthHour(c, focus);
         line(
           "p",

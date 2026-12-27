@@ -172,6 +172,48 @@ test("候选裁到原问时，不借用同盘换人或另一秒的动身记录",
   }
 });
 
+test("回验不接受原地改盘、改人或改写辰巳候选", () => {
+  const record = r => checkStudyDeparture(r, "2008-04-01");
+  const initial = ask();
+  const result = initial.data.studyDeparture;
+  A.throws(() => {
+    result.months[0].start = 0;
+  }, TypeError);
+  A.throws(() => result.months.reverse(), TypeError);
+  A.throws(() => {
+    result.months = [];
+  }, TypeError);
+  A.match(record(initial), /候选之外/);
+
+  for (const change of [
+    r => (r.c.manual = true),
+    r => (r.c.ju = 7),
+    r => (r.c.cells[6].shiftedOuter = "庚"),
+    r => (r.roles.client.stem = "戊"),
+    r => (r.roles.focus.label = "女儿"),
+    r => (r.roles.focus.n = 7),
+    r => (r.positions[0].present = true),
+    r => (r.positions[0].dest = 4),
+  ]) {
+    const r = ask();
+    change(r);
+    A.throws(() => record(r), /本次母亲|盘面与原问时间不符/);
+  }
+  const { c, roles, positions } = ask();
+  c.ju = 7;
+  A.throws(
+    () =>
+      studyDeparture(c, positions[0], roles.client, {
+        kinship: "ordinary",
+        clientSex: "female",
+        present: true,
+        target: "son",
+        targetPresent: false,
+      }),
+    /盘面与原问时间不符/
+  );
+});
+
 test("同类新盘从问时起取辰巳，当前月只列余段，不一律取次年", () => {
   A.deepEqual(
     ask("2007-07-02T09:19").data.studyDeparture,

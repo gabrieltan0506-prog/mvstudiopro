@@ -329,6 +329,21 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "self");
       await p.click('[name="presence"][value="here"]+span');
       A.doesNotMatch(await checkYear(), /2733/);
+      // 月末子时盘面相同，重新起问后可核的完整月份仍须按新时间判断。
+      for (const [at, allowed] of [
+        ["2007-03-31T23:59:59", false],
+        ["2007-04-01T00:00:00", true],
+        ["2007-03-31T23:59:59", false],
+      ]) {
+        await set("#time", at);
+        A.equal(await txt(), "");
+        await open();
+        await p.select("#pastUnit", "month");
+        A.equal(await p.$eval("#pastMonth", e => e.value), "");
+        await set("#pastMonth", "2007-03");
+        A.match(await txt(), allowed ? /本月跨节/ : /已经结束/);
+        A.equal((await p.$$("#pastResult figure")).length, allowed ? 2 : 0);
+      }
       await p.click("#job");
       A.equal(await p.$("#pastCalendar"), null);
       A.deepEqual(errors, []);

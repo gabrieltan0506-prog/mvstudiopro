@@ -264,6 +264,21 @@ export function read(time, key, remote = false, subject = "数学") {
 }
 
 const timingSources = new WeakMap();
+// 子时跨公历月末时，前后两秒可以同盘，但能核对的已结束月份不同。
+const pastQuestions = new WeakMap();
+export function isPastQuestion({ data, c, roles, positions }) {
+  const source = pastQuestions.get(data);
+  return (
+    !!source &&
+    source.time === c.time &&
+    source.cells === c.cells &&
+    source.target === data.target &&
+    source.present === roles.present &&
+    source.focusHere === roles.focus.present &&
+    source.position === positions[0]
+  );
+}
+
 const projects = new WeakMap();
 // 只将本次经营问事的角色和原问时交给项目复核。改题、手选或转盘不沿用。
 export function projectSource(r) {
@@ -1308,7 +1323,17 @@ export function consult(
         "挑一套同难度卷限时完成，把失分分成不会、算错、没做完三类，再选占比最高的一类复练。";
     } else action = drills[subject] + "隔天再用一道同类题检验。";
   } else if (key === "health") {
-    if (method === "yinpan") data.pastCalendar = true;
+    if (method === "yinpan") {
+      data.pastCalendar = true;
+      pastQuestions.set(data, {
+        time: c.time,
+        cells: c.cells,
+        target,
+        present: here,
+        focusHere,
+        position: me,
+      });
+    }
     if (Object.hasOwn(peerFriends, target))
       ref =
         focus.evidence +

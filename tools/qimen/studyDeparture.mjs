@@ -1,9 +1,22 @@
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { branchPalace } from "./chart.mjs";
+import { checkedQuestionChart } from "./election.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { observedRange, observedFields } from "./observedTime.mjs";
 
 const sources = new WeakMap();
+
+function matchesMother(c, client) {
+  const original = checkedQuestionChart(c);
+  const day = original.pillars[2][0];
+  return (
+    (client.target === undefined || client.target === "self") &&
+    client.pillar === "日干" &&
+    client.stem === day &&
+    client.n === original.locate(day) &&
+    (client.base === undefined || client.base === c.cells[client.n])
+  );
+}
 
 // 《实战案例精解》纸344–349。按用户裁定，同条件只取动身候选月，不沿翻宫取年。
 export function studyDeparture(
@@ -27,13 +40,7 @@ export function studyDeparture(
       reason: "此例限母亲当面问不在场的儿子。其他身份或问法不沿用此例。",
     };
   // 同为日干也要回到本盘母亲的原宫，不能借用另一问的取人结果。
-  const day = c.pillars[2][0];
-  if (
-    (client.target !== undefined && client.target !== "self") ||
-    client.stem !== day ||
-    client.n !== c.locate(day) ||
-    (client.base !== undefined && client.base !== c.cells[client.n])
-  )
+  if (!matchesMother(c, client))
     return { reason: "请核对本次问事原盘中母亲的日干与原宫。" };
   const base = c.cells[6];
   if (
@@ -78,28 +85,52 @@ export function studyDeparture(
     }
   }
   if (!months.length) return { reason: "后续辰、巳月超出历法范围。" };
-  const result = { months, origin: me.n };
+  // 回验与页面共用同一份候选，不能在问后改写起止或替换其中一月。
+  const result = Object.freeze({
+    months: Object.freeze(months.map(m => Object.freeze(m))),
+    origin: me.n,
+  });
   sources.set(result, { c, me, mother: c.cells[client.n], time: c.time });
+  return result;
+}
+
+// 盘、母亲与儿子的记录都可能被原地修改，单看对象是否相同不够。
+function currentDeparture(r) {
+  const result = r.data?.studyDeparture;
+  const source = sources.get(result);
+  const { client, focus } = r.roles ?? {};
+  if (
+    !source ||
+    source.c !== r.c ||
+    source.time !== r.c.time ||
+    r.c.manual ||
+    r.c.purpose !== "question" ||
+    r.c.method !== "yinpan" ||
+    source.me !== r.positions?.[0] ||
+    r.data.target !== "son" ||
+    r.data.studyMode !== "abroad" ||
+    r.roles?.present !== true ||
+    client?.base !== source.mother ||
+    !matchesMother(r.c, client) ||
+    focus?.base !== source.me.base ||
+    focus?.present !== false ||
+    focus.label !== "儿子" ||
+    focus.pillar !== "时干" ||
+    focus.base !== r.c.cells[focus.n] ||
+    focus.stem !== "甲" ||
+    focus.n !== result.origin ||
+    source.me.stem !== focus.stem ||
+    source.me.present !== focus.present ||
+    source.me.n !== focus.n ||
+    source.me.dest !== focus.n
+  )
+    throw Error("请核对本次母亲面问儿子留学的原盘和动身候选。");
   return result;
 }
 
 // 只比较当天实际已过的部分。日、分没有给齐时刻，不能按零点或零秒定节月。
 export function checkStudyDeparture(r, day, clock = "", now = Date.now()) {
-  const result = r.data?.studyDeparture;
-  const source = sources.get(result);
-  if (
-    !source ||
-    source.c !== r.c ||
-    source.time !== r.c.time ||
-    source.me !== r.positions?.[0] ||
-    r.data.target !== "son" ||
-    r.data.studyMode !== "abroad" ||
-    r.roles?.present !== true ||
-    r.roles.client?.base !== source.mother ||
-    r.roles.focus?.base !== source.me.base ||
-    r.roles.focus?.present !== false
-  )
-    throw Error("请核对本次母亲面问儿子留学的原盘和动身候选。");
+  const result = currentDeparture(r);
   const { start, end } = observedRange("动身", day, clock, now);
   const hits = result.months.filter(
     m => m.start < end && start < m.endExclusive
@@ -118,8 +149,8 @@ const stamp = ms =>
   new Date(ms + 28800000).toISOString().slice(0, -1).replace("T", " ");
 
 export function bindStudyDeparture(root, r, focus) {
-  const result = r.data.studyDeparture;
-  if (!result?.months) return;
+  if (!r.data.studyDeparture?.months) return;
+  const result = currentDeparture(r);
   const section = document.createElement("section");
   section.id = "studyDeparture";
   const add = (tag, t) => {

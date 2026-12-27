@@ -262,6 +262,74 @@ test("同干同宫也不混用他人、别盘和别法。只核问前的年月",
   for (const month of ["2007-04", "2007-07"])
     A.throws(() => pastCalendar(r, "month", month), /已经结束/);
 });
+test("既往记录只用原问时排盘，不能把自选局去标或移用来人与预测师", () => {
+  const r = ask(),
+    other = ask();
+  const c = { ...manualChart(time, 4), manual: false };
+  const move = p => {
+    const n = c.locate(p.stem);
+    return { ...p, n, base: c.cells[n] };
+  };
+  const focus = move(r.roles.focus);
+  // 原阳三壬在艮，换到阳四会在坤，把2004申年的对宫误记为同宫。
+  A.deepEqual([r.c.ju, r.roles.focus.n, focus.n], [3, 8, 2]);
+  const rebound = {
+    ...r,
+    c,
+    roles: {
+      ...r.roles,
+      focus,
+      client: move(r.roles.client),
+      reader: move(r.roles.reader),
+    },
+    positions: [move(r.positions[0])],
+  };
+  for (const x of [
+    rebound,
+    { ...r, c: { ...r.c, time: "2008-03-17T11:48" } },
+    { ...r, c: { ...r.c, ju: 4 } },
+    {
+      ...r,
+      c: {
+        ...r.c,
+        cells: {
+          ...r.c.cells,
+          4: { ...r.c.cells[4], void: !r.c.cells[4].void },
+        },
+      },
+    },
+  ])
+    A.throws(() => pastCalendar(x, "year", "2004"), /盘面与原问时间不符/);
+  for (const key of ["reader", "client"]) {
+    const roles = { ...r.roles, [key]: other.roles[key] };
+    A.throws(() => pastCalendar({ ...r, roles }, "jie", "2004-申"), /问事原盘/);
+  }
+  const fake = { ...r.c, locate: () => A.fail("不能调用外部定位") };
+  A.deepEqual(
+    pastCalendar({ ...r, c: fake }, "month", "2004-08"),
+    pastCalendar(r, "month", "2004-08")
+  );
+  for (const relation of ["solo", "senior"]) {
+    const valid = ask({ relation, target: "self" });
+    A.equal(valid.roles.reader.n, null);
+    A.equal(pastCalendar(valid, "ago", "3")[0].pillar, "甲申");
+  }
+});
+
+test("月末同盘只认本次问时，不能改动一秒提前查完整公历月", () => {
+  const last = ask({}, "2007-03-31T23:59:59");
+  const next = ask({}, "2007-04-01T00:00:00");
+  const march = r => pastCalendar(r, "month", "2007-03");
+  A.deepEqual(last.c.pillars, next.c.pillars);
+  A.deepEqual(last.c.cells, next.c.cells);
+  A.throws(() => march(last), /已经结束/);
+  A.equal(march(next).length, 2);
+  A.throws(() => march({ ...next, data: last.data }), /问事原盘/);
+  last.c.time = next.c.time;
+  A.throws(() => march(last), /问事原盘/);
+  A.equal(march(next).length, 2);
+});
+
 test("夫妻均在场，核实主事者本人或配偶，不混用另一人的选项", () => {
   for (const householder of ["husband", "wife"])
     for (const target of ["self", "spouse"]) {
