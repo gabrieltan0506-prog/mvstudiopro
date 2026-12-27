@@ -188,7 +188,8 @@ export function yearReading(
   const plan = planFor(chart, pillar);
   const a = rolePlan(plan.above),
     b = rolePlan(plan.below);
-  const note = actionsOnly || student ? "" : wealthNote(chart, observations);
+  // 简版省略取法，保留与长版相同的核账动作。
+  const note = student ? "" : wealthNote(chart, observations);
   if (note && money.level > 0) money.label = "核對結餘";
   if (!work.level) work.label = plan.work;
   if (!money.level) money.label = plan.money;
@@ -263,7 +264,7 @@ export function yearReading(
     capacity,
     roots,
     seal,
-    wealth: note ? wealth + "。" + note : wealth,
+    wealth: !actionsOnly && note ? wealth + "。" + note : wealth,
     officer,
     basis,
     summary,
@@ -290,8 +291,7 @@ export function monthReading(
 ) {
   const major = layers.flatMap(l => [l.luck, l.annual]);
   const minor = layers[0].monthly;
-  const note =
-    reviewed || actionsOnly || student ? "" : wealthNote(chart, major);
+  const note = reviewed || student ? "" : wealthNote(chart, major);
   const plan = planFor(chart, m.pillar);
   const choices = (["capacity", "work", "money", "home"] as const)
     .map(key => {
@@ -342,7 +342,9 @@ export function monthReading(
   };
   // 月内正负并见、运月相反和交运分段已有专门提示，保持原句。
   const tendency =
-    primary.contrast || choices.some(c => c.key === "money" && c.contrast)
+    actionsOnly ||
+    primary.contrast ||
+    choices.some(c => c.key === "money" && c.contrast)
       ? item.tendency
       : item.tendency + note;
   const themes: string[] = [];

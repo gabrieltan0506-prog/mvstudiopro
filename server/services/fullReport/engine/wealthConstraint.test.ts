@@ -91,9 +91,10 @@ it("自动年、月按实际当令段提示，不遮盖月内收支并见或改�
   const action = buildReaderEngine(input);
   expect(action.months.some(r => r.tendency.includes(note))).toBe(false);
   expect(action.years.some(r => r.wealth.includes(note))).toBe(false);
+  for (const row of action.years) expect(row.money).toEqual(y(row.year).money);
   for (const row of action.months) {
     const original = m(row.id);
-    expect(row.money.level).toBe(original.money.level);
+    expect(row.money).toEqual(original.money);
     expect(row.days.map(d => d.score)).toEqual(original.days.map(d => d.score));
   }
 });
@@ -104,7 +105,11 @@ it("学生无年度补注时不带财路提醒，另有审定稿时逐句保留"
     { ...input, editorial: { ...owner, months, audience: "student" } },
     "basic"
   );
-  expect(student.years.every(y => !y.wealth.includes(note))).toBe(true);
+  expect(
+    student.years.every(
+      y => !y.wealth.includes(note) && y.money.label !== "核對結餘"
+    )
+  ).toBe(true);
   const years = original.years.map(y => ({ ...y, wealth: "年度審定稿。" }));
   const custom = buildEngine(
     { ...input, editorial: { ...owner, months, years } },
@@ -112,4 +117,45 @@ it("学生无年度补注时不带财路提醒，另有审定稿时逐句保留"
   );
   expect(custom.months.every(m => m.tendency === "先核實收支。")).toBe(true);
   expect(custom.years.every(y => y.wealth === "年度審定稿。")).toBe(true);
+});
+
+it("成人简版交运前后与长版同一收支标签，月页与会员页不透出合印原理", async () => {
+  const { prepareBook } = await import("../book");
+  const { libraries } = await import("../issue");
+  const { interactiveView } = await import("../interactive");
+  const c = buildBaziChart({
+    year: 1977,
+    month: 6,
+    day: 19,
+    hour: 10,
+    minute: 0,
+    gender: "female",
+    trueSolarTime: false,
+    autoChinaDst: false,
+    splitZiHour: true,
+  });
+  const subjectId = "test-wealth-reader";
+  const { report, html } = prepareBook(
+    { subjectId, role: "user" },
+    {
+      subjectId,
+      ageAtIssue: 35,
+      startMonth: "2013-02",
+      pillars: Object.values(c.pillars).map(p => p.ganzhi),
+      luck: c.luck.steps.map(s => ({
+        step: s.step,
+        start: s.startLocal.slice(0, 10),
+        pillar: s.ganzhi,
+      })),
+    },
+    libraries(),
+    { scope: "basic" }
+  );
+  const view = interactiveView(report);
+  expect(view.years[1].money).toEqual({ label: "核对结余", level: 1 });
+  expect(view.months[4].money.label).not.toBe("核对结余");
+  expect(view.months[5].money).toEqual({ label: "核对结余", level: 1 });
+  const page = html.split('id="m-2013-07"')[1].split("</section>")[0];
+  expect(page).toContain("核对结余");
+  expect(page).not.toMatch(/庚合乙印|财路受牵制/);
 });
