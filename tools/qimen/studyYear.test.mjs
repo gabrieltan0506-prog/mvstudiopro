@@ -262,7 +262,11 @@ for (const q of [
   A.throws(() => studyTransition(q, {}), /原盘/);
 console.log("199个立春年、换宫前后整秒、原宫固定与历法边界通过");
 
-import { studyFamilyReview, studyPalaceLine } from "./studyYear.mjs";
+import {
+  studyFamilyReview,
+  studyHistory,
+  studyPalaceLine,
+} from "./studyYear.mjs";
 const askStudy = (time, opts = {}) =>
   consult(time, "study", {
     readerSex: "male",
@@ -337,3 +341,44 @@ console.log("原例酉时首末、120盘跨立春，亲子同宫", familySame);
 A.throws(() =>
   checkStudyYear({ ...pan, purpose: "birth" }, { lichunYear: 2006 })
 );
+
+// 同时、同宫也不能把另一位考生或另一问的近两年资料拼进来。
+{
+  const t = "2007-03-20T17:21";
+  const son = askStudy(t),
+    daughter = askStudy(t, { target: "daughter" });
+  A.equal(studyFamilyReview(son).link, "我克");
+  A.equal(studyFamilyReview(daughter).link, "生我");
+  const reject = r =>
+    A.throws(() => studyFamilyReview(r), /原盘|原问|重新起局/);
+  reject({ ...son, positions: daughter.positions, roles: daughter.roles });
+  reject({ ...son, data: { ...son.data, target: "daughter" } });
+  reject({ ...askStudy(t + ":01"), data: son.data });
+  const self = askStudy(t, { target: "self", studyMode: "exam" });
+  A.deepEqual(studyHistory(self).years, self.data.studyYears);
+  for (const key of ["classTeacher", "schoolPeer"]) {
+    const r = askStudy(t, { studyMode: "exam" });
+    r.data[key] = self.data[key];
+    reject(r);
+  }
+  self.data.classTeacher.n = 5;
+  reject(self);
+  for (const alter of [
+    r => (r.data.studyYears[0].year += 60),
+    r => (r.data.studyYears[3] = { ...r.data.studyYears[4] }),
+    r => r.data.studyYears.reverse(),
+    r => r.data.studyYears.pop(),
+    r => (r.data.target = "daughter"),
+    r => (r.roles.focus.present = true),
+    r => (r.c.time = t + ":01"),
+    r => (r.c.cells[3].shiftedOuter = "庚"),
+    r => (r.data.studyMode = "exam"),
+    r => (r.data.studyFu = 2),
+    r => (r.method = "chaibu"),
+    r => (r.c.locate = () => 5),
+  ]) {
+    const r = askStudy(t);
+    alter(r);
+    reject(r);
+  }
+}

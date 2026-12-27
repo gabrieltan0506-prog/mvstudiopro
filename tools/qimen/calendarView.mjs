@@ -15,7 +15,7 @@ import {
   studyYearContext,
   studyReading,
   studyTransition,
-  studyFamilyReview,
+  studyHistory,
   studyPalaceLine,
 } from "./studyYear.mjs";
 import { bindSeatCases, friendReview } from "./seatCases.mjs";
@@ -262,7 +262,8 @@ export function bindCalendarReview(r, root, text, show) {
     }
   };
   if (data.studyYears) {
-    const spans = studySpans(data.studyYears);
+    const { years, family } = studyHistory(r);
+    const spans = studySpans(years);
     const child = positions[0];
     const learner = data.target === "self" ? "考生" : "孩子";
     const stamp = ms =>
@@ -306,7 +307,7 @@ export function bindCalendarReview(r, root, text, show) {
       );
     };
     // W09 女儿例与第十讲分列，只提示材料差异，不把异文写回四害。
-    const first = studyYearContext(c, child, data.studyYears[0]);
+    const first = studyYearContext(c, child, years[0]);
     const hasVariant = child.stem === "乙" && spans.some(v => v.n === 6);
     const variant =
       '<details class="study-variant"><summary>乙与西北方的两种说法</summary><p>王氏原书第 5297 段在这例中按乙入乾墓解读。第十讲 10:36–11:30 取乙入坤墓。本盘沿用第十讲，年支到西北不据此判学生入墓。</p></details>';
@@ -320,6 +321,9 @@ export function bindCalendarReview(r, root, text, show) {
       "。每年另看年支落在这张问事盘的哪一宫。点一行查看原盘。</p>" +
       limits(learner + "原宫", first.student) +
       "<small>刑、墓只指所标天干。宫内有四害时，不凭吉格判好。</small><p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
+      (years[0].offset > 0
+        ? "<p>逐年表从 1901 年立春开始。问时尚未交立春，表中只列次年。</p>"
+        : "") +
       spans.map(interval).join("") +
       (hasVariant ? variant : "") +
       '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知准确时刻（省秒按零秒）</option><option value="minute">已知日期，只知时分</option><option value="date">只知公历日期</option><option value="month">只知公历月份</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
@@ -345,8 +349,9 @@ export function bindCalendarReview(r, root, text, show) {
       };
       return button;
     }
-    const past = data.studyYears.filter(r => r.offset < 0);
-    if (past.length >= 2) {
+    const past = years.filter(r => r.offset < 0);
+    const hasHistory = past.length >= 2;
+    if (hasHistory) {
       const groups = studySpans(past);
       const history = document.createElement("details");
       history.id = "studyHistory";
@@ -398,7 +403,6 @@ export function bindCalendarReview(r, root, text, show) {
       );
       box.append(history);
     }
-    const family = studyFamilyReview(r);
     if (family) {
       const check = document.createElement("details");
       check.id = "studyFamily";
@@ -426,7 +430,10 @@ export function bindCalendarReview(r, root, text, show) {
       }
       const source = document.createElement("p");
       source.textContent =
-        "此处含问事当年，与上方回顾有重叠。年支同宫只看一次。王氏原例按未申酉戌回顾四年，另以戌亥看近两年。家长回述了学习分心的情况，未给出考试成绩或录取时间（W09 ¶5367–5383）。";
+        (hasHistory
+          ? "此处含问事当年，与上方回顾有重叠。"
+          : "此处只列上一立春年和问事当年。") +
+        "年支同宫只看一次。王氏原例按未申酉戌回顾四年，另以戌亥看近两年。家长回述了学习分心的情况，未给出考试成绩或录取时间（W09 ¶5367–5383）。";
       check.append(source);
       box.append(check);
     }
@@ -557,7 +564,7 @@ export function bindCalendarReview(r, root, text, show) {
       const view = studyYearContext(c, child, match);
       if (index >= 0) {
         box.querySelectorAll(".study-span")[index].dataset.selected = "true";
-        const i = data.studyYears.findIndex(v => v.pillar === pillar);
+        const i = years.findIndex(v => v.pillar === pillar);
         if (i >= 0) buttons[i].setAttribute("aria-pressed", "true");
       }
       const section = document.createElement("div");
@@ -731,7 +738,7 @@ export function bindCalendarReview(r, root, text, show) {
     buttons.forEach((button, i) => {
       button.setAttribute("aria-controls", "studyResult palaceInfo");
       button.setAttribute("aria-pressed", "false");
-      button.onclick = () => chooseYear(data.studyYears[i].year);
+      button.onclick = () => chooseYear(years[i].year);
     });
     const change = studyTransition(c, child);
     if (change) {

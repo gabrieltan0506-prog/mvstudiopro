@@ -16,8 +16,13 @@ import {
   marketHint,
   productOf,
 } from "../../shared/bazi/yinBusiness.ts";
-import { classTeacher, examPerformance, schoolPeer } from "./studyYear.mjs";
-import { studyYears, contestRoles, contestPair } from "./calendarReview.mjs";
+import {
+  classTeacher,
+  examPerformance,
+  schoolPeer,
+  recordStudyYears,
+} from "./studyYear.mjs";
+import { contestRoles, contestPair } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
 import { chart, relation, branchPalace } from "./chart.mjs";
@@ -1232,13 +1237,6 @@ export function consult(
     action = "分别核实录取通知和实际出发记录。没有出发年月，不计作应期命中。";
     ref = "《移星换斗实战案例精解》第 344–349 页及同类取月口授。";
   } else if (key === "study") {
-    // W18 ¶717–719、958。孩子用时干定位（包括按阴阳换干），另取日干宫看平台。
-    // 本人问考试时也可核对已知年份，年支不取代考生原宫。
-    if (
-      (child || (target === "self" && studyMode === "exam")) &&
-      method === "yinpan"
-    )
-      data.studyYears = studyYears(c);
     const course = subjects[subject] ? point(subject, subjects[subject]) : null;
     const tracks = course ? [] : studyPositions(c, subject, me.n);
     positions.push(...tracks);
@@ -1365,6 +1363,13 @@ export function consult(
       action =
         "挑一套同难度卷限时完成，把失分分成不会、算错、没做完三类，再选占比最高的一类复练。";
     } else action = drills[subject] + "隔天再用一道同类题检验。";
+    // W18 ¶717–719、958。孩子用时干定位（包括按阴阳换干），另取日干宫看平台。
+    // 本人问考试时也可核对已知年份，年支不取代考生原宫。
+    if (
+      (child || (target === "self" && studyMode === "exam")) &&
+      method === "yinpan"
+    )
+      recordStudyYears(c, data, capturePeople(target, roles, me));
   } else if (key === "health") {
     if (method === "yinpan") {
       data.pastCalendar = true;

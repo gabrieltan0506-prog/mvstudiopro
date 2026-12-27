@@ -4,6 +4,9 @@ import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import { yearGanzhiIndex } from "../../shared/bazi/pillars.ts";
 import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { branchPalace, relation } from "./chart.mjs";
+import { studyYears } from "./calendarReview.mjs";
+import { checkedQuestionChart } from "./election.mjs";
+import { sameRecord } from "./electionTarget.mjs";
 
 // W09 ¶1523、5240、5367。年支回看问事原宫。仅知干支时，不从相近年份猜轮次。
 export function checkStudyYear(c, input) {
@@ -242,18 +245,57 @@ function schoolRole(c, student, index) {
   return { n, stem, text, observation };
 }
 
+// 兄妹可能同宫，换人也可能沿用同一组年份。逐年表只能和本次问事的角色一起读。
+const histories = new WeakMap();
+export function recordStudyYears(c, data, matches) {
+  data.studyYears = studyYears(c);
+  histories.set(data, {
+    time: c.time,
+    cells: c.cells,
+    locate: c.locate,
+    mode: data.studyMode,
+    fu: data.studyFu,
+    teacher: data.classTeacher && { ...data.classTeacher },
+    peer: data.schoolPeer && { ...data.schoolPeer },
+    matches,
+  });
+}
+
+export function studyHistory(r) {
+  const { data, c: input } = r;
+  const source = histories.get(data);
+  if (
+    !source ||
+    r.method !== "yinpan" ||
+    input?.manual ||
+    input?.time !== source.time ||
+    input.cells !== source.cells ||
+    input.locate !== source.locate ||
+    data.studyMode !== source.mode ||
+    data.studyFu !== source.fu ||
+    !sameRecord(source.teacher, data.classTeacher) ||
+    !sameRecord(source.peer, data.schoolPeer) ||
+    !source.matches(r)
+  )
+    throw Error("请重新核对本次学业原盘和考生");
+  const c = checkedQuestionChart(input);
+  const years = studyYears(c);
+  if (!sameRecord(years, data.studyYears))
+    throw Error("请重新核对年支和学业原盘");
+  return { years, family: familyReview(c, r, years) };
+}
+
+export function studyFamilyReview(r) {
+  return r.data?.studyYears ? studyHistory(r).family : null;
+}
+
 // W09 ¶5367、5377–5383。历年回顾以已经走完的立春年为限。
 // “去年和今年”另核，不把当年并入前四年，不用亲子关系倒推年份。
-export function studyFamilyReview({ c, roles, data, positions }) {
+function familyReview(c, { roles, data, positions }, years) {
   if (
-    !data?.studyYears ||
     !["son", "daughter"].includes(data.target) ||
-    c?.method !== "yinpan" ||
-    c.purpose !== "question" ||
-    c.manual ||
-    !c.time ||
-    !roles?.present ||
-    roles.client?.pillar !== "日干"
+    !roles.present ||
+    roles.client.pillar !== "日干"
   )
     return null;
   const child = positions[0],
@@ -279,14 +321,8 @@ export function studyFamilyReview({ c, roles, data, positions }) {
     生我: "来问者宫生孩子宫",
     我生: "孩子宫生来问者宫",
   }[link];
-  const recent = data.studyYears.filter(v => v.offset === -1 || v.offset === 0);
-  const current = studyTransition(c, child)?.current;
-  if (!current || recent.length !== 2) return null;
-  for (const v of recent) {
-    const check = checkStudyYear(c, { lichunYear: current.year + v.offset });
-    if (v.n !== check.n || v.year !== check.year || v.pillar !== check.pillar)
-      throw Error("请重新核对年支和学业原盘");
-  }
+  const recent = years.filter(v => v.offset === -1 || v.offset === 0);
+  if (recent.length !== 2) return null;
   const marks = [...new Set([child.n, parent.n])].flatMap(n =>
     palaceLabels(n, c.cells[n], c.chief).map(m => c.cells[n].name + "宫" + m)
   );

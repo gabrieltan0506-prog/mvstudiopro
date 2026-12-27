@@ -54,6 +54,29 @@ const { pathToFileURL } = require("node:url");
       await p.click("#yinpan");
       await p.click("#study");
       await p.select("#studyMode", "exam");
+      // 问时所在的立春年早于逐年表下界时，表里只有次年。
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "away");
+      const text = id => p.$eval(id, n => n.innerText);
+      const lower = /逐年表从 1901 年立春开始/;
+      await set("#time", "1901-02-04T19:39:57");
+      A.match(await text("#calendarReview"), lower);
+      A.match(await text(".study-span"), /1901 辛丑 · 次年/);
+      await set("#time", "1901-02-04T19:39:58");
+      A.doesNotMatch(await text("#calendarReview"), lower);
+      A.match(await text(".study-span"), /1901 辛丑 · 当年/);
+      // W09 ¶5367–5383。仅一年可回看时没有独立的历年回顾区。
+      await set("#time", "1902-02-05T01:38:16");
+      A.equal(await p.$("#studyHistory"), null);
+      await p.click("#studyFamily summary");
+      A.doesNotMatch(await text("#studyFamily"), /与上方回顾有重叠/);
+      await set("#time", "1903-02-05T07:31:24");
+      A.match(await text("#studyHistory summary"), /回看 1901 至 1902/);
+      await p.click("#studyFamily summary");
+      A.match(await text("#studyFamily"), /与上方回顾有重叠/);
+      console.log(width, "学业立春年下界与亲子回顾说明通过");
+      await p.select("#target", "self");
       await set("#time", "2020-03-10T10:08");
       // 逐年表起于丙申。上一年乙未同落坤宫，只有前一段超出范围。
       await p.click("#studyHistory summary");
