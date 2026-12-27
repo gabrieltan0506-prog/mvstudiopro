@@ -1197,3 +1197,65 @@ it("同日换段保留日历提示，同字分清原局、早入和当令", () =
   expect(relevantAction(month, q.start)).toBe(month.action);
   expect(relevantAction(month, "2027-01-01")).toBe("仍须核对。");
 });
+
+it.each([
+  {
+    birth: { year: 2018, month: 9, day: 12 },
+    dates: ["2020-02-28", "2020-02-29", "2020-03-01"],
+    active: ["辛酉", "庚"],
+    year: "庚子",
+    handoff: "2 月 29 日换段时",
+  },
+  {
+    birth: { year: 2021, month: 8, day: 19 },
+    dates: ["2028-01-27", "2028-01-28", "2028-01-29"],
+    active: ["丙申", "丁"],
+    year: "丁未",
+    handoff: "1 月 28 日换段时",
+  },
+])(
+  "首运前后签发与重读，三法同日同分同日程 $year",
+  async ({ birth, dates, active, year, handoff }) => {
+    const baseline = new Map<string, unknown>();
+    for (const [index, start] of dates.entries()) {
+      for (const qimenMethod of ["yinpan", "zhirun", "chaibu"] as const) {
+        const { app, x, printed } = mealFixture();
+        x.advance(Date.parse(start) - Date.parse("2027-01-01"));
+        const order = firstOrder();
+        Object.assign(order.profile.birth, birth);
+        const item = await app.purchase({ ...order, qimenMethod });
+        x.advance(86400000);
+        const view = (await app.read({ id: item.id })).view!;
+        const m = view.months[0];
+        expect(m.start).toBe(start);
+        expect(m.yearPillar).toBe(year);
+        expect(m.phases.map(p => p.active)).toEqual(
+          active.slice(index ? 1 : 0)
+        );
+        expect(view.years[0].birthReading!.rows[0].active).toBe(
+          m.phases[0].active
+        );
+        expect(m.action.includes(handoff)).toBe(index < 2);
+        const html = printed[0];
+        expect(html.includes(handoff)).toBe(index < 2);
+        const cells = Array.from(
+          html.matchAll(
+            /data-date="([0-9-]+)"[^>]*><small>[^<]+<\/small><strong>([1-5]\.\d)<\/strong>/g
+          )
+        );
+        expect(cells[0]?.[1]).toBe(start);
+        expect(cells.slice(0, m.days.length).map(c => [c[1], c[2]])).toEqual(
+          m.days.map(d => [d.date, d.score.toFixed(1)])
+        );
+        for (const date of dates.slice(index)) {
+          const day = m.days.find(d => d.date === date)!;
+          expect(day.plan?.doLabel).toBeTruthy();
+          expect(day.plan?.watchLabel).toBeTruthy();
+          if (!baseline.has(date)) baseline.set(date, day);
+          expect(day).toEqual(baseline.get(date));
+        }
+      }
+    }
+  },
+  60000
+);

@@ -20,6 +20,8 @@ export function fromIssueDay(d: Report, start: string): Report {
     ...m,
     start,
     phases: remaining(m.phases),
+    // 纸本和阅读端共用原始换段日期，裁去旧运段前先核对提示。
+    action: relevantAction(m, start),
     basis: clipCashNotes(m.basis, start),
     days: m.days.filter(t => t.date >= start),
     attention: m.attention
@@ -103,20 +105,18 @@ export function relevantAction(
   );
 }
 
-// 只供会员阅读和问答，纸本沿用原来的 fromIssueDay。
+// 会员阅读和问答另需筛去已不在可见运段内的推导依据。
 export function readingFromIssueDay(d: Report, start: string) {
   const visible = fromIssueDay(d, start);
   const before = d.months[0],
     month = visible.months[0];
   if (before.phases.length === month.phases.length) return visible;
-  const action = relevantAction(before, start);
   const first = visible.years[0];
   return {
     ...visible,
     months: [
       {
         ...month,
-        action,
         basis: visibleBasis(month.basis, before.phases, month.phases),
       },
       ...visible.months.slice(1),
