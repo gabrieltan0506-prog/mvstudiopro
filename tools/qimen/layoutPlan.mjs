@@ -297,7 +297,7 @@ function addBreakdown(parent, rows, panel, add) {
       btn.type = "button";
       btn.dataset.excluded = ju + "/" + v.delta;
       btn.onclick = () => {
-        if (!panel.isConnected || !panel.contains(btn)) return;
+        if (!layoutActionAvailable(btn) || !panel.contains(btn)) return;
         openTrial(panel, ju, v.delta);
         box.open = false;
         const detail = panel.querySelector(".pair-detail");
@@ -395,7 +395,7 @@ function addHits(parent, hits, choose) {
       btn.type = "button";
       btn.dataset.layoutHit = h.ju + "/" + h.delta;
       btn.onclick = () => {
-        if (!btn.isConnected || !parent.contains(btn)) return;
+        if (!layoutActionAvailable(btn) || !parent.contains(btn)) return;
         choose(h);
         parent.parentElement
           ?.querySelector(".pair-detail")
@@ -515,7 +515,7 @@ function showPairs(panel, time, places, origin) {
       if (item.c) button.dataset.ju = item.c.ju;
       else button.dataset.delta = item.delta;
       button.onclick = () => {
-        if (!button.isConnected || !panel.contains(button)) return;
+        if (!layoutActionAvailable(button) || !panel.contains(button)) return;
         if (button.getAttribute("aria-pressed") === "true") return;
         for (const other of bar.children)
           other.setAttribute("aria-pressed", String(other === button));
@@ -737,7 +737,8 @@ function showPairs(panel, time, places, origin) {
             picture.before(toggle);
             let grid;
             toggle.onclick = () => {
-              if (!panel.contains(toggle)) return;
+              if (!layoutActionAvailable(toggle) || !panel.contains(toggle))
+                return;
               const open = toggle.getAttribute("aria-expanded") !== "true";
               if (open) {
                 grid = document.createElement("div");

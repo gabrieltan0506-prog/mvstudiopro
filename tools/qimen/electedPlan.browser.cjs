@@ -181,6 +181,12 @@ const { pathToFileURL } = require("node:url");
     const keep = await byLabel("加入选印");
     await keep.click();
     const chosen = await byLabel("打印自选");
+    const next = await byLabel("下一盘");
+    await p.click('#electLayout [data-ju="4"]');
+    await p.click('#electLayout [data-delta="3"]');
+    const trial = "#electLayout .pair-detail";
+    const beforeTrial = await text(trial);
+    const beforeSheet = await text(audit + " .layout-sheet");
     const prints = [
       await p.$("#electLayout .print-trial"),
       await byLabel("打印本盘"),
@@ -197,9 +203,18 @@ const { pathToFileURL } = require("node:url");
     for (const parent of ["#electLayout", "#election"]) {
       await p.click(parent + " > summary");
       await keep.evaluate(b => b.click());
+      await next.evaluate(b => b.click());
+      for (const selector of [
+        '[data-delta="1"]',
+        '[data-ju="9"]',
+        "[data-run]",
+      ])
+        await p.$eval("#electLayout " + selector, b => b.click());
       for (const b of prints) await b.evaluate(el => el.click());
       A.deepEqual(await p.evaluate(() => window.jobs), []);
       await p.click(parent + " > summary");
+      A.equal(await text(trial), beforeTrial);
+      A.equal(await text(audit + " .layout-sheet"), beforeSheet);
       A.equal(await chosen.evaluate(b => b.textContent), "打印自选 · 1 盘");
       for (const b of prints) await b.click();
       A.deepEqual(await p.evaluate(() => window.jobs.splice(0)), [

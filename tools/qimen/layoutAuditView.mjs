@@ -501,6 +501,7 @@ export function showAudit(root, all, places, offerSite) {
     }
     pageOptions();
     prev.onclick = () => {
+      if (!layoutActionAvailable(prev)) return;
       if (index > 0) {
         index--;
         pageOptions();
@@ -508,6 +509,7 @@ export function showAudit(root, all, places, offerSite) {
       }
     };
     next.onclick = () => {
+      if (!layoutActionAvailable(next)) return;
       if (index + 1 < list.length) {
         index++;
         pageOptions();
