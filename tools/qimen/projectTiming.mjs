@@ -76,6 +76,12 @@ export function projectTiming(r) {
     subject,
     present,
     signing,
+    // 先保留可查的范围，再区分原宫与参看宫有没有冲填。
+    coverage: {
+      count: cycles.length,
+      start: cycles[0]?.current ? stamp(at) : cycles[0]?.start,
+      endExclusive: cycles.at(-1)?.endExclusive,
+    },
     opening: { ...track(gate), reference: openingReference(c, gate, present) },
     funds: track(c.locate("戊")),
   };
@@ -104,6 +110,7 @@ export function projectObservation(
         Date.parse(m.start + "+08:00") < end &&
         Date.parse(m.endExclusive + "+08:00") > start
     );
+    if (!rows.length) return "可查节月内没有该宫的冲填时段";
     if (!hits.length) return "与所列时段不重合";
     const partial =
       start < Date.parse(hits[0].start + "+08:00") ||
@@ -119,9 +126,19 @@ export function projectObservation(
     return t.window
       ? "签约记录" + compare([t.window]) + "。"
       : "本盘没有可核对的签约候选。";
+  const span = data.coverage;
+  if (!span.count) return "已到历法边界，没有完整节月可供核对。";
+  const first = Date.parse(span.start + "+08:00");
+  const last = Date.parse(span.endExclusive + "+08:00");
+  if (end <= first || start >= last)
+    return "所填记录超出本次可核对的节月范围。";
+  const boundary =
+    span.count < 12 && (start < first || end > last)
+      ? "记录跨越本次核对范围，只比较范围内的部分。"
+      : "";
   const origin = "原位" + palace(t.n) + "宫";
   const main = origin + "，" + compare(t.origin) + "。";
-  if (t.dest === t.n) return main;
+  if (t.dest === t.n) return boundary + main;
   const forOpening = stage === "opening" && t.reason === "空亡";
   const moved =
     (forOpening ? "开门定时参看" : "转宫参照") +
@@ -129,7 +146,7 @@ export function projectObservation(
     "宫，" +
     compare(t.moved) +
     "。";
-  return forOpening ? moved + main : main + moved;
+  return boundary + (forOpening ? moved + main : main + moved);
 }
 
 function observation(r, stage) {
@@ -190,7 +207,7 @@ export function projectPanel(r, focus) {
       const section = add(content, "details", "");
       section.open = true;
       add(section, "summary", label);
-      if (!rows.length) add(section, "p", "历法范围内没有可列的完整节月。");
+      if (!rows.length) add(section, "p", "可查节月内没有该宫的冲填时段。");
       for (const m of rows) {
         const line = add(
           section,
@@ -291,10 +308,23 @@ export function projectPanel(r, focus) {
         ...(moved ? [[t.dest, t.method]] : []),
         ...(ref ? [[ref.dest, "门象参看"]] : []),
       ]);
+      const span = data.coverage;
+      if (!span.count) {
+        add(content, "p", "已到历法边界，没有完整节月可供核对。");
+        return;
+      }
       add(
         content,
         "small",
-        "从问时起，查当月及随后十一个节月的冲填。遇历法边界提前停止。"
+        span.count === 12
+          ? "从问时起，查当月及随后十一个节月的冲填。"
+          : "受历法边界限制，仅可查 " +
+              span.count +
+              " 个节月。核对范围为 " +
+              span.start.replace("T", " ") +
+              " 至 " +
+              span.endExclusive.replace("T", " ") +
+              "。"
       );
       if (t.origin.length || t.moved.length)
         content.append(observation(r, start ? "opening" : "funds"));

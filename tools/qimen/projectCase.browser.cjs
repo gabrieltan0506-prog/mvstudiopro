@@ -153,6 +153,30 @@ const A = require("node:assert/strict");
           ]
         );
       };
+      await set("1901-01-03T09:00");
+      await open();
+      await select(3);
+      A.match(await text(panel), /仅可查 11 个节月.*1901-01-06 07:53:28.822/);
+      await input("date", "1901-01-05");
+      A.match(await observed(), /超出本次/);
+      await input("date", "1901-01-06");
+      A.match(await observed(), /只比较范围内/);
+      await set("2099-11-15T10:10");
+      await open();
+      await select(3);
+      A.match(
+        await text(panel),
+        /仅可查 1 个节月.*没有该宫的冲填时段.*乙亥月/s
+      );
+      await set("2099-12-31T22:00");
+      await open();
+      for (const tab of [2, 3]) {
+        await select(tab);
+        A.match(await text(panel), /没有完整节月可供核对/);
+        A.equal(await p.$(field), null);
+      }
+      await set("2006-03-17T22:00");
+      await open();
       const saved = await current();
       await fresh();
       await input("date", "2006-04-05");

@@ -263,3 +263,40 @@ test("开工与到账分核，近空巽与远空坎各自对读，不以参看�
     A.doesNotMatch(check("funds", "2006-06-09", r), /巽四|定时参看|确认到账/);
   }
 });
+
+test("首尾残月与宫位没有冲填分开说明，签约仍按原问局", () => {
+  const first = read("1901-01-03T09:00");
+  const begin = projectTiming(first).coverage;
+  A.equal(begin.count, 11);
+  A.equal(begin.start, "1901-01-06T07:53:28.822");
+  A.match(
+    projectObservation(first, "funds", "1901-01-06", "07:53:28"),
+    /超出本次/
+  );
+  A.match(
+    projectObservation(first, "opening", "1901-01-06", "07:53"),
+    /只比较范围内/
+  );
+  A.doesNotMatch(
+    projectObservation(first, "funds", "1901-01-06", "07:53:29"),
+    /超出本次|只比较范围内/
+  );
+  const now = Date.parse("2100-01-01T00:00+08:00");
+  const last = read("2099-11-15T10:10");
+  A.equal(projectTiming(last).coverage.count, 1);
+  const check = clock =>
+    projectObservation(last, "funds", "2099-12-07", clock, now);
+  A.match(check("04:02:47"), /没有该宫的冲填时段.*转宫参照.*落在乙亥月填实/);
+  A.match(check("04:02:48"), /超出本次/);
+  A.match(check("04:02"), /只比较范围内.*仅部分时段/);
+  const empty = read("2099-12-31T22:00");
+  A.equal(projectTiming(empty).coverage.count, 0);
+  A.match(
+    projectObservation(empty, "opening", "2099-12-31", "22:01", now),
+    /没有完整节月/
+  );
+  A.match(
+    projectObservation(empty, "signing", "2099-12-31", "22:01", now),
+    /签约候选/
+  );
+});
