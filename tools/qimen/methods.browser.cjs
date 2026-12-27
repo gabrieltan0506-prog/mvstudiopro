@@ -770,7 +770,19 @@ const { launch } = require("puppeteer"),
       await fit();
       await set("#time", "2006-03-17T20:46");
       await p.click("#rank");
-      await p.click("#dictionary summary");
+      await p.click("#dictionary > summary");
+      const originalPalace = await t("#palaceInfo");
+      await set("#search", "庚");
+      await p.click("#gengSources > summary");
+      A.match(
+        await t("#gengSources"),
+        /W01.*白虎、庚、死门、门迫、击刑.*W03.*戊.*W22.*W15.*W24.*白虎、庚、天芮.*W26/s
+      );
+      A.equal(await t("#palaceInfo"), originalPalace);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval("#gengSources", el => el.offsetWidth), 0);
+      await p.emulateMediaType("screen");
       for (const word of ["大件物品", "大象", "冰箱", "资金"]) {
         await set("#search", word);
         A.match(
@@ -779,6 +791,7 @@ const { launch } = require("puppeteer"),
         );
       }
       await set("#search", "饮料");
+      A.ok(await p.$eval("#gengSources", el => el.hidden && !el.open));
       A.match(await t("#symbolList"), /癸.*饮料.*不取壬/s);
       A.doesNotMatch(await t("#symbolList"), /壬　天干/);
       await set("#search", "天蓬");
@@ -786,7 +799,7 @@ const { launch } = require("puppeteer"),
       await set("#search", "");
       await p.select("#group", "天干");
       A.equal(await p.$$eval("#symbolList .entry", x => x.length), 10);
-      await p.click("#dictionary summary");
+      await p.click("#dictionary > summary");
       await p.click("#auxBox summary");
       await set("#auxVal", "戊午");
       A.match(await t("#auxResult"), /戊午/);

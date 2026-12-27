@@ -224,6 +224,9 @@ function dictionary() {
       (val("group") === "all" || s.group === val("group")) &&
       Object.values(s).join("").includes(word)
   );
+  const sources = $("#gengSources");
+  sources.hidden = !matches.some(s => s.name === "庚");
+  if (sources.hidden) sources.open = false;
   $("#count").textContent = matches.length + " / " + symbols.length + " 条";
   $("#symbolList").innerHTML = matches.length
     ? symbolRows(matches)

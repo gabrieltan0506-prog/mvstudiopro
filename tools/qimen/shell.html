@@ -258,7 +258,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 @page scroll{size:A4 landscape;margin:0}
 @page portraitScroll{size:A4 portrait;margin:0}
 @media print{
- #projectTiming,#projectCase,#cooperationCase,#paymentRecord,#electLayout,#monthReview,#cashReview,#seatCases,#friendReview,#shift .shift-place{display:none!important}
+ #gengSources,#projectTiming,#projectCase,#cooperationCase,#paymentRecord,#electLayout,#monthReview,#cashReview,#seatCases,#friendReview,#shift .shift-place{display:none!important}
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}
@@ -499,7 +499,18 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <div id="error" role="alert"></div><div id="roles" role="status" aria-atomic="true"></div><main aria-live="polite"></main>
 <details id="auxBox"><summary>辅助定位 · 年命、可见座位与报数</summary>
 <div class="wrap"><label>方式 <select id="kind"></select></label><label id="auxValueLabel"><span>出生年干或干支</span> <input id="auxVal" maxlength="2" size="6" placeholder="戊午"></label><select hidden id="auxSeat" aria-label="可见座位"></select></div><p id="auxWho"></p><p id="auxResult"></p></details>
-<details id="dictionary"><summary>王氏象意速查 · 54 个符号</summary><div class="wrap"><select id="group" aria-label="分类"></select><input id="search" type="search" aria-label="查象意" placeholder="查符号、场景或原书段号"><small id="count"></small></div><div id="symbolList"></div></details>
+<details id="dictionary"><summary>王氏象意速查 · 54 个符号</summary><div class="wrap"><select id="group" aria-label="分类"></select><input id="search" type="search" aria-label="查象意" placeholder="查符号、场景或原书段号"><small id="count"></small></div>
+<details id="gengSources" hidden><summary>庚的取象 · 王氏各期对照</summary>
+<p>庚可取坚硬、阻碍之象。先辨所问的人和事，再看庚在宫中扮演什么角色。若庚是辨认亲属的合干，不能仅凭这个字断凶。</p>
+<ul>
+<li>三月班第 29 盘（W01 第 88–90 段）谈到遇空兼看两宫，46 分 52 秒并举白虎、庚、死门、门迫、击刑。</li>
+<li>七月班（W03 第 76、92–93 段）另谈硬的取象，9 分 38 秒那条还列了戊。</li>
+<li>W22 第 627 段与 W15 第 1467 段同文，列白虎、庚、死门，只计一处。</li>
+<li>《帝王之术》（W24 第 2865 段）列白虎、庚、天芮。W26 第 419 段另谈庚与死、伤二门。</li>
+</ul>
+<small>各段保留原有组合，不拼成通则。W09 第 2393–2399 段先定所问的人，兼看时干。此处仅供查阅，不能用来诊断疾病或推算病期。</small>
+</details>
+<div id="symbolList"></div></details>
 <details id="patternBook"><summary>格名校读 · 81 组干对与 50 项附格及状态</summary>
 <p>按天盘加地盘查名。同名可见于不同组合，各家异名分列。格名供校读，择吉另按所办事项判断。</p>
 <div class="wrap"><select aria-label="查名范围"><option value="all">全部条目</option><option value="pairs">天地盘干对</option><option value="extra">附格与状态</option></select>
