@@ -160,6 +160,21 @@ for (const stamp of [
   "2028-01-05T06:55:31",
 ])
   A.ok(!when(stamp).dateExclusion);
+// 即使同为六吉，拟办时的整局限制也要单独列出，不套原问局。
+for (const [stamp, reasons] of [
+  ["2027-01-04T04:24:17", ["星伏吟", "门伏吟"]],
+  ["2027-01-04T06:24:17", ["门反吟"]],
+  ["2027-01-18T04:24:17", ["星反吟"]],
+  ["2027-01-07T08:24:17", ["门反吟", "五不遇时"]],
+  ["2027-01-10T22:24:17", ["五不遇时"]],
+]) {
+  const s = when(stamp);
+  A.deepEqual(s.exclusions, reasons);
+  A.equal(s.five, reasons.includes("五不遇时"));
+  A.match(s.hourLabel, /^六吉/);
+  A.equal(s.rows.length, 4);
+}
+A.deepEqual(when("2027-01-25T00:55").exclusions, []);
 const first = when("2026-02-20T08:00");
 A.deepEqual(
   first.rows.map(x => [

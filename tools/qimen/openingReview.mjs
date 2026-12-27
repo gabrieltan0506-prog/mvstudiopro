@@ -66,6 +66,7 @@ function checkTime(original, year, time) {
   if (Date.parse(time + "+08:00") < Date.parse(original.time + "+08:00"))
     throw Error("拟办时间早于问事时间，请核对两个时间。");
   const [day, hour] = planned.pillars.slice(2);
+  const exclusions = boardExclusions(planned);
   // W27 ¶503、517、1859。看原问开门，拟办盘的开门方向不参与本项。
   const genBranches =
     original.cells[8].door === "开"
@@ -85,7 +86,8 @@ function checkTime(original, year, time) {
     ...(genBranches && { genBranches }),
     dateExclusion: electionDateExclusion(time.slice(0, 10)),
     hourLabel: electionHour(planned.pillars).label,
-    five: boardExclusions(planned).includes("五不遇时"),
+    exclusions,
+    five: exclusions.includes("五不遇时"),
     rows,
   };
 }

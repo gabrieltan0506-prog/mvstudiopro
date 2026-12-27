@@ -153,10 +153,21 @@ const { pathToFileURL } = require("node:url");
       A.match(await text(heading), /此日已审定不取.*时神六吉·金匮/);
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
       A.ok(await p.$eval(heading, e => e.scrollWidth <= e.clientWidth + 1));
+      await set(time, "2027-01-04T04:24:17");
+      A.match(
+        await text(heading),
+        /普通择吉整局不取.*星伏吟、门伏吟.*时神六吉·金匮/
+      );
+      A.doesNotMatch(await text(list), /2027-01-04 02:55/);
+      await set(time, "2027-01-07T08:24:17");
+      const mixed = await text(heading);
+      A.match(mixed, /普通择吉整局不取.*门反吟、五不遇时.*时神六吉·青龙/);
+      A.equal(mixed.split("五不遇时").length, 2);
+      A.ok(await p.$eval(heading, e => e.scrollWidth <= e.clientWidth + 1));
       await set(time, "2027-01-05T02:55:31");
       A.match(await text(heading), /此日已审定不取.*天刑剔除/);
       await p.click(row);
-      A.doesNotMatch(await text(heading), /此日已审定不取/);
+      A.doesNotMatch(await text(heading), /此日已审定不取|整局不取/);
       A.match(await text(heading), /2027-01-25 00:55.*普通择吉玄武慎用/);
       await set(time, "2027-02-15T09:15");
       A.equal(await p.$(row + '[aria-pressed="true"]'), null);
