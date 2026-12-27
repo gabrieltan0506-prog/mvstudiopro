@@ -45,3 +45,14 @@ export function matchesCashBirth(b, pan) {
     )
   );
 }
+
+export function adultSegment(chart, segment) {
+  // 与读本按起日核周岁一致。逐段看北京时间起日，月日取原公历生日。
+  const { year: born, month, day } = chart.input.gregorian;
+  const adultFrom = [
+    born + 18,
+    String(month).padStart(2, "0"),
+    String(day).padStart(2, "0"),
+  ].join("-");
+  return !!segment.from && segment.from.slice(0, 10) >= adultFrom;
+}

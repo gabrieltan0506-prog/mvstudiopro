@@ -11,6 +11,7 @@ import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
+import { monthSignals } from "./monthResponse.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
 import { periodJoint, jointView } from "./periodJoint.mjs";
 import { birthTiming, birthTimingView, periodHeading } from "./birthTiming.mjs";
@@ -949,11 +950,15 @@ function birth() {
           : "") +
         "</p>") +
     '<p class="act">以下固定出生盘，按八字分运和流年逐段对照，不改变原来的八字评分。</p></section>';
+  const signals = new Map();
   const rows = years
     .map(y => {
+      const hits = [];
+      signals.set(y, hits);
       const segments = y.segments
         .map(z => {
           const timing = birthTiming(b, y, z, pan);
+          hits.push(...monthSignals(b, pan, z, timing));
           return (
             '<div class="segment">' +
             periodHeading(y, z, text) +
@@ -989,7 +994,7 @@ function birth() {
     panel(r);
   bindPeriodBoards(main, pan, years);
   bindEnvironment(main, pan);
-  bindCashReview(main, b, pan, years, focusCell);
+  bindCashReview(main, b, pan, years, focusCell, signals);
   return r;
 }
 const { reset: resetShift, reviewPlan } = bindShift($, text);

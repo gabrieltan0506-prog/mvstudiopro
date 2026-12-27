@@ -5,7 +5,7 @@ import {
   stemRoles,
 } from "./tombReview.mjs";
 import { names } from "./patternBook.mjs";
-import { separateBirthReason } from "./sameBirthPillars.mjs";
+import { adultSegment, separateBirthReason } from "./sameBirthPillars.mjs";
 import { workText } from "./workTiming.mjs";
 import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
@@ -32,7 +32,7 @@ function combination(c) {
     "。"
   );
 }
-function checkAt(chart, pan, n) {
+export function checkAt(chart, pan, n) {
   const cell = pan.cells[n];
   const marks = palaceLabels(n, cell, pan.chief);
   if (!marks.length) return "";
@@ -91,15 +91,7 @@ export function periodJoint(chart, pan, s, timing) {
   const { work, cash, relationship: r } = timing;
   const { platform, yearStem, yearBranch } = s.readings[0];
   const annualName = yearStem.symbol + yearBranch.symbol;
-  const { year: born, month, day } = chart.input.gregorian;
-  const adult =
-    s.from.slice(0, 10) >=
-    [
-      born + 18,
-      String(month).padStart(2, "0"),
-      String(day).padStart(2, "0"),
-    ].join("-");
-  if (!adult) return rows;
+  if (!adultSegment(chart, s)) return rows;
   if (["stem", "branch"].includes(s.half)) {
     const natal = natalOf(chart.pillarNames.map(k => chart.pillars[k].ganzhi));
     const base = observe(natal, "annual", annualName);

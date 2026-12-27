@@ -1,6 +1,10 @@
 import { foodWealthArrivals } from "../../shared/bazi/foodWealth.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
-import { firstEntryTrial, separateBirthReason } from "./sameBirthPillars.mjs";
+import {
+  adultSegment,
+  firstEntryTrial,
+  separateBirthReason,
+} from "./sameBirthPillars.mjs";
 import {
   cashMonthPosition,
   cashTiming,
@@ -331,14 +335,8 @@ export function birthTimingView(
   const { luck, annual, overlap, work, relationship, cash, child } = timing;
   const early = !!segment.earlyEntry;
   const trial = firstEntryTrial(segment);
-  // 与读本按起日核周岁一致。逐段看北京时间起日，月日取原公历生日。
-  const { year: born, month, day } = chart.input.gregorian;
-  const adultFrom = [
-    born + 18,
-    String(month).padStart(2, "0"),
-    String(day).padStart(2, "0"),
-  ].join("-");
-  const showCash = cash && segment.from.slice(0, 10) >= adultFrom;
+  const adult = adultSegment(chart, segment);
+  const showCash = cash && adult;
   const words = list =>
     list.map(h => h.by + h.verb + h.title + "（" + h.star + "）").join("、") ||
     "未见本项直接作用";
@@ -364,7 +362,20 @@ export function birthTimingView(
                 "。"
             ) +
             "</small>" +
-            (m.work ? "<small>奇门 · " + escape(m.work) + "</small>" : "") +
+            (m.work
+              ? "<small>奇门 · " +
+                escape(m.work) +
+                "</small>" +
+                (adult
+                  ? '<span data-work-month="' +
+                    m.no +
+                    '" data-work-start="' +
+                    escape(m.start) +
+                    '" data-work-end="' +
+                    escape(m.end) +
+                    '"></span>'
+                  : "")
+              : "") +
             (showCash && m.cash
               ? "<small>收支复核 · " +
                 escape(m.cash) +

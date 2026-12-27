@@ -1,3 +1,4 @@
+import { monthResponse } from "./monthResponse.mjs";
 import { monthPlatform } from "./workTiming.mjs";
 import { agreement } from "./periodJoint.mjs";
 import { sameBirthPillars } from "./sameBirthPillars.mjs";
@@ -17,11 +18,12 @@ export function outlookRows(b, pan, y) {
     !sameBirthPillars(b, pan)
   )
     return [];
-  return reviewMonths(b, pan, [y]).map(r => {
+  return reviewMonths(b, pan, [y]).map((r, index) => {
     const parts = (r.phases ?? []).filter(p => !p.layers[0].firstTrial);
     const platform = monthPlatform(pan, r);
     return {
       ...r,
+      no: index + 1,
       platform,
       parts: parts.map(part => ({
         ...part,
@@ -39,7 +41,7 @@ function put(node, tag, text) {
   node.append(el);
   return el;
 }
-export function bindOutlook(root, b, pan, years, simplify) {
+export function bindOutlook(root, b, pan, years, simplify, signals) {
   if (
     pan.purpose !== "birth" ||
     pan.method !== "yinpan" ||
@@ -70,6 +72,7 @@ export function bindOutlook(root, b, pan, years, simplify) {
   };
   root.querySelectorAll(".period").forEach((section, i) => {
     const y = years[i];
+    const yearSignals = signals.get(y) ?? [];
     if (!y?.segments.some(s => s.luck && !s.monthAsLuck && !s.approximate))
       return;
     const box = put(section, "details");
@@ -90,7 +93,7 @@ export function bindOutlook(root, b, pan, years, simplify) {
         );
       const body = put(box, "div");
       body.setAttribute("aria-live", "polite");
-      function render(activePart) {
+      function render(activePart, topic) {
         body.replaceChildren();
         const r = rows[select.selectedIndex];
         if (!r?.parts.length) {
@@ -137,7 +140,13 @@ export function bindOutlook(root, b, pan, years, simplify) {
           group.className = "monthly-part";
           if (part === activePart) {
             group.setAttribute("aria-current", "true");
-            put(group, "strong", "应期所指运段 · 只核对本段收支");
+            put(
+              group,
+              "strong",
+              topic === "work"
+                ? "应期所指运段 · 只核对本段岗位"
+                : "应期所指运段 · 只核对本段收支"
+            );
           }
           const [luck, annual, m] = part.layers;
           const n = "甲乙丙丁戊己庚辛壬癸".includes(part.active)
@@ -196,6 +205,46 @@ export function bindOutlook(root, b, pan, years, simplify) {
             );
           if (m.level < 0 && !m.opposed && part.level > 0)
             put(group, "p", "月层有阻，不能沿用整段正项判断本月到账。");
+          const plan = monthResponse(b, pan, r, part, yearSignals);
+          if (!plan) continue;
+          const card = put(group, "div");
+          card.className = "month-response";
+          put(card, "b", "应期合参 · 本段应对");
+          for (const item of plan.topics) {
+            const line = put(
+              card,
+              "p",
+              (item.topic === "work" ? "岗位" : "收支") +
+                " · " +
+                item.basis +
+                item.action
+            );
+            line.dataset.response = item.topic;
+          }
+          if (plan.sites.length) {
+            const site = put(card, "details");
+            site.open = part === activePart;
+            put(
+              site,
+              "summary",
+              "化解前核对 · " + plan.sites.map(s => s.direction).join("、")
+            );
+            for (const item of plan.sites) {
+              const heading = put(site, "b", item.title);
+              heading.dataset.site = String(item.n);
+              put(site, "p", item.review);
+            }
+            put(
+              site,
+              "small",
+              "先核实现有物件与实际影响，固定设施保留。拆、补、移一次择一。生时原盘不转宫、不自选局，移须另核现场问事盘。"
+            );
+          } else
+            put(
+              card,
+              "small",
+              "本段没有需要按月支同宫或对宫另核的受限事项宫，不追加摆件。"
+            );
         }
         put(
           body,
@@ -217,25 +266,40 @@ export function bindOutlook(root, b, pan, years, simplify) {
       if (box.open) open();
     };
     // 逐段核对精确交集。试算、缺段或同月另一运段不借用本次应期。
-    for (const anchor of section.querySelectorAll("[data-cash-month]")) {
+    for (const anchor of section.querySelectorAll(
+      "[data-cash-month],[data-work-month]"
+    )) {
       rows ??= outlookRows(b, pan, y);
-      const { cashMonth, cashStart, cashEnd } = anchor.dataset;
-      const index = Number(cashMonth) - 1;
+      const topic = anchor.hasAttribute("data-work-month") ? "work" : "cash";
+      const index = Number(anchor.dataset[topic + "Month"]) - 1;
+      const start = anchor.dataset[topic + "Start"],
+        end = anchor.dataset[topic + "End"];
       const month = rows[index];
-      const part = month?.parts.find(
-        p => p.from === cashStart && p.to === cashEnd
-      );
-      if (!part) continue;
+      const part = month?.parts.find(p => p.from === start && p.to === end);
+      if (
+        !part ||
+        !yearSignals.some(
+          v =>
+            v.topic === topic &&
+            v.start === start &&
+            v.end === end &&
+            v.no === month.no &&
+            v.pillar === month.pillar
+        )
+      )
+        continue;
       const jump = put(
         anchor,
         "button",
-        "查看" + month.pillar + "月九宫与收支"
+        "查看" +
+          month.pillar +
+          (topic === "work" ? "月九宫与岗位" : "月九宫与收支")
       );
       jump.type = "button";
       jump.onclick = () => {
         const { select, render } = open();
         select.selectedIndex = index;
-        render(part);
+        render(part, topic);
         select.focus();
         box.scrollIntoView({ block: "start" });
       };
