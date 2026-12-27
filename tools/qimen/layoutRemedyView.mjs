@@ -4,20 +4,22 @@ import { layoutRemedy } from "./layoutRemedy.mjs";
 export function appendLayoutRemedy(root, board, positions, label = "日时") {
   const rows = layoutRemedy(board, positions);
   if (!rows.length) return;
+  const targets = positions ?? [board.day, board.hour];
   const panel = document.createElement("details");
   panel.className = "layout-remedy";
   const title = document.createElement("summary");
   title.textContent = label + " · 四害逐宫复核（" + rows.length + "宫）";
   panel.append(title);
   for (const row of rows) {
-    // 现场实务只针对取用方。普通对宫的空亡仍只标记。
+    // 日时互为对宫时也要核本方。仅作对宫的空亡仍只标记。
     const cell = board.cells[row.n];
-    if (!row.opposite && cell.labels.includes("空亡")) {
+    if (targets.includes(row.n) && cell.labels.includes("空亡")) {
       const marks = cell.labels.filter(x => x.endsWith("击刑"));
       if (marks.length) {
         const warning = document.createElement("strong");
         warning.textContent =
           cell.direction +
+          (row.opposite ? "兼作取用方，" : "") +
           "若要冲空亡，先化解" +
           marks.join("、") +
           "，再复核本方和对宫。核清前不摆放。";

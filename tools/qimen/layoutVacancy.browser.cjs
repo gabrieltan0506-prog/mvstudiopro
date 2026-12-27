@@ -38,6 +38,32 @@ const { pathToFileURL } = require("node:url");
       await p.click("#yinpan");
       await p.click("#money");
       await p.select("#moneyMode", "business");
+      // 日时互为对宫，东北既是对宫也是取用方。转向变化后按本盘位置重核。
+      await set("#time", "2033-04-01T20:17:41");
+      await p.click("#manual > summary");
+      await p.select("#manualJu", "2");
+      await p.click("#pairRun");
+      await p.click('#pairResult [data-ju="2"]');
+      for (const delta of [-2, 2]) {
+        await p.click(`#pairResult [data-delta="${delta}"]`);
+        const notices = await visible("#pairDetail ");
+        A.equal(notices.length, 1);
+        A.match(
+          notices[0],
+          /东北兼作取用方.*冲空亡.*先化解庚击刑.*核清前不摆放/
+        );
+        A.equal(await p.$("#pairDetail .shift-place"), null);
+        await p.click('#pairResult [data-delta="0"]');
+        A.deepEqual(await visible("#pairDetail "), []);
+      }
+      await p.click('#pairResult [data-ju="3"]');
+      await p.click('#pairResult [data-delta="1"]');
+      A.match(
+        await p.$eval('#pairDetail [data-position="3"]', n => n.textContent),
+        /对宫空亡只标不解/
+      );
+      A.deepEqual(await visible("#pairDetail "), []);
+      await p.click("#manual > summary");
       await set("#time", "2032-02-09T00:55:15");
       await p.click("#manual > summary");
       await p.select("#manualJu", "4");
