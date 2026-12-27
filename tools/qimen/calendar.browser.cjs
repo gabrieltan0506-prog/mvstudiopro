@@ -190,6 +190,29 @@ const { pathToFileURL } = require("node:url");
       await saveStage("notice");
       A.doesNotMatch(await text(records), /2027-06/);
       A.match(await text(records), /2027-07/);
+      await p.click(stages + " [data-clear]");
+      await p.select("#studyModePick", "date");
+      await set("#studyDate", "2027-06-08");
+      await saveStage("exam");
+      await p.select("#studyModePick", "month");
+      await set("#studyMonth", "2027-06");
+      await saveStage("scores");
+      A.match(await text(records), /公布成绩.*午月.*缩小范围/s);
+      A.doesNotMatch(await text(records), /巳月/);
+      A.equal((await p.$$("#studyResult [data-slot]")).length, 9);
+      await p.click(records + " button");
+      await p.click(records + " .when-pick:nth-of-type(2) button");
+      A.match(await text("#studyResult"), /公布成绩.*2027-06-08.*月支午/s);
+      A.doesNotMatch(await text("#studyResult"), /月支巳/);
+      await fit();
+      if (width === 390 && process.argv[3])
+        await (
+          await p.$(stages)
+        ).screenshot({ path: process.argv[3] + "/narrow390.png" });
+      await p.click(stages + ' [aria-label="移除考试"]');
+      A.match(await text(records), /巳月.*午月/s);
+      A.equal((await p.$$("#studyResult [data-slot]")).length, 18);
+      await p.click(stages + " [data-clear]");
       await p.click(stages + " summary");
       await set("#studyMonth", "2027-02");
       A.match(

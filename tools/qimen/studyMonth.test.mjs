@@ -123,6 +123,34 @@ for (const target of ["self", "son", "daughter"])
       () => check({ exam: "2027-06", scores: "2027-05-31" }),
       /早于考试/
     );
+    const after = check({
+      scores: "2027-02",
+      exam: stamp(split),
+      feedback: "2027-01",
+    });
+    A.equal(after[1].parts.length, 1);
+    A.equal(after[1].parts[0].pillar, "丁未");
+    A.equal(after[1].start, split);
+    A.equal(after[2].parts.length, 2);
+    const prior = check({
+      exam: "2027-02",
+      notice: stamp(split - 1000),
+      scores: "2027-03",
+    });
+    A.equal(prior[0].parts.length, 1);
+    A.equal(prior[0].parts[0].pillar, "丙午");
+    A.equal(prior[0].end, split);
+    A.equal(prior.find(e => e.key === "scores").parts.length, 2);
+    A.equal(
+      check({ exam: "2027-06", notice: "2027-06", scores: "2027-06" }).every(
+        e => e.parts.length === 2
+      ),
+      true
+    );
+    A.throws(
+      () => check({ exam: "2027-06-08T09:00:01", scores: "2027-06-08T09:00" }),
+      /早于考试/
+    );
     for (const invalid of [
       { exam: "" },
       { notice: "2027-02-29" },

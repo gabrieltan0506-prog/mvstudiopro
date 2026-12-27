@@ -448,7 +448,9 @@ export function bindCalendarReview(r, root, text, show) {
       for (const el of box.querySelectorAll(".study-span [aria-pressed=true]"))
         el.setAttribute("aria-pressed", "false");
     };
+    let activeStage;
     function pickMode() {
+      activeStage = undefined;
       for (const el of Object.values(fields)) {
         el.value = "";
         el.parentElement.hidden = el !== fields[mode.value];
@@ -519,7 +521,19 @@ export function bindCalendarReview(r, root, text, show) {
       const outside = i =>
         i < 0 ? "记录在上表时段之外，仅核对年支落宫。" : "";
       try {
-        if (field === fields.month) {
+        if (activeStage?.limited && activeStage.value === value) {
+          const hint = document.createElement("p");
+          hint.textContent =
+            activeStage.label +
+            " · 按同次考试先后缩小范围，以下为可能时段，终点不含在内。";
+          result.append(hint);
+          for (const part of activeStage.parts)
+            renderMatch(
+              part,
+              at(part.start),
+              stamp(part.start) + " 至 " + stamp(part.end)
+            );
+        } else if (field === fields.month) {
           const parts = checkStudyMonth(c, value);
           const hint = document.createElement("p");
           hint.textContent =
@@ -593,7 +607,8 @@ export function bindCalendarReview(r, root, text, show) {
             ["time", "date", "month"].includes(mode.value)
               ? fields[mode.value].value
               : "",
-          value => {
+          entry => {
+            const { value } = entry;
             mode.value = value.includes("T")
               ? "time"
               : value.length === 7
@@ -602,8 +617,19 @@ export function bindCalendarReview(r, root, text, show) {
             pickMode();
             const field = fields[mode.value];
             field.value = value;
+            activeStage = entry;
             render(field);
             result.scrollIntoView({ block: "nearest" });
+          },
+          (entries, saved) => {
+            const key = saved ?? activeStage?.key;
+            if (!key) return;
+            activeStage = entries.find(e => e.key === key);
+            const field = fields[mode.value];
+            if (!activeStage || field.value !== activeStage.value) {
+              activeStage = undefined;
+            }
+            render(field);
           }
         )
       );
@@ -707,7 +733,10 @@ export function bindCalendarReview(r, root, text, show) {
         return;
       }
       if (roles.some(x => x.pick === event.target)) render(fields[mode.value]);
-      else if (event.target === fields[mode.value]) render(event.target);
+      else if (event.target === fields[mode.value]) {
+        activeStage = undefined;
+        render(event.target);
+      }
     };
   } else if (data.meeting) {
     box.innerHTML =
