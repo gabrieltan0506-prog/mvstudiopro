@@ -1,3 +1,4 @@
+import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
 import { disputeReview, showDispute } from "./disputeReview.mjs";
 import { bindTransfer } from "./transferReview.mjs";
@@ -872,8 +873,11 @@ function ask() {
     c.purpose === "question" &&
     !c.manual &&
     (val("moneyMode") === "business" || r.data.investment)
-  )
-    main.querySelector(".lead").after(paymentPanel(c, val("moneyMode")));
+  ) {
+    const panel = paymentPanel(c, val("moneyMode"));
+    main.querySelector(".lead").after(panel);
+    if (val("moneyMode") === "business") panel.after(projectExample());
+  }
   bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
   if (key === "health") bindPastCalendar(main, r);
