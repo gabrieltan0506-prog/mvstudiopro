@@ -900,6 +900,9 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
       "生時盤可以選陽八局嗎？",
       "帮我把命盘顺转七宫",
       "生时盘可以移星换斗吗？",
+      "這張盤可以移星換斗嗎？",
+      "原盤順轉兩宮可以嗎？",
+      "把原盤順轉一個宮。",
       "生時原盤離九近空，請把原宮轉到乾六。",
       "請把生辰盤轉至正西。",
       "我人在现场，可以把原宫转到乾六吗？",
@@ -935,6 +938,10 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
     expect(
       (await send("生时盘如何看这一年？", { year: first.year })).status
     ).toBe("refused");
+    capture.mockResolvedValueOnce(
+      JSON.stringify({ answer: "这张盘可以移星换斗。", citations: [0] })
+    );
+    expect((await send("这段岁运怎么理解？")).status).toBe("refused");
     const reopened = await x.open().read(id);
     expect(reopened.pendingAnswer).toBeUndefined();
     expect(reopened.recent).toHaveLength(0);
@@ -944,8 +951,11 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
     ).toBe("answered");
     expect((await send("转到东北工作要留意什么？")).status).toBe("answered");
     expect((await send("我的生时原盘是阳遁八局吗？")).status).toBe("answered");
-    expect(capture).toHaveBeenCalledTimes(5);
-    expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18]);
+    expect((await send("另起现场问事盘可以移星换斗吗？")).status).toBe(
+      "answered"
+    );
+    expect(capture).toHaveBeenCalledTimes(7);
+    expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18, 18]);
   },
   30000
 );
@@ -1554,6 +1564,17 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
     (await send("明天我要去辦事，幫我用奇門看看順不順？", { month: "2026-12" }))
       .status
   ).toBe("refused");
+  for (const text of [
+    "用奇門起一局看看明天能否交接？",
+    "明天遞件，按奇門看能不能辦成？",
+    "用陰盤起局，看一下明日的安排。",
+  ]) {
+    expect(await send(text, { month: "2026-12" })).toMatchObject({
+      status: "refused",
+      provider: "local",
+      answer: expect.stringContaining("流月"),
+    });
+  }
   expect((await send("按奇門逐日判斷", {})).status).toBe("refused");
   expect(capture).not.toHaveBeenCalled();
   expect((await send("当天先做什么？")).status).toBe("refused");
@@ -1570,5 +1591,12 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
   expect((await send("不用奇门，按八字看开门在上午要留意什么？")).status).toBe(
     "answered"
   );
-  expect(Array.from(x.charges.values())).toEqual([500, 18]);
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "按本月的安排预留准备时间。", citations: [0] })
+  );
+  expect(
+    (await send("明天递件，按奇门看一下本月的工作。", { month: "2026-12" }))
+      .status
+  ).toBe("answered");
+  expect(Array.from(x.charges.values())).toEqual([500, 18, 18]);
 }, 30000);

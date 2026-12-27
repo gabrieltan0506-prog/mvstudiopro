@@ -55,7 +55,7 @@ function changesBirthChart(value: string, birthPage: boolean) {
   )
     return false;
   const change =
-    /自选局|自行选局|手选局|转宫|转[一二三四五六七八九1-9几]宫|近空深挖|远空飘[移转]/;
+    /自选局|自行选局|手选局|转宫|转[一二两三四五六七八九1-9几]个?宫|近空深挖|远空飘[移转]/;
   // 查原盘局数仍可问。只有要求改局、选局时才按自选局处理。
   const selectJu =
     /(?:改成|改为|换成|换为|改用|换用|选)(?:[阴阳]遁?)?第?[一二三四五六七八九1-9]局/;
@@ -66,7 +66,7 @@ function changesBirthChart(value: string, birthPage: boolean) {
     change.test(text) ||
     selectJu.test(text) ||
     destination.test(text) ||
-    (birth && /移星换斗/.test(text))
+    /移星换斗/.test(text)
   );
 }
 const fixedBirthReply = () =>
@@ -87,7 +87,7 @@ const dateThenChart = new RegExp(
     ")(?!(?:遁甲)?(?:看看|看|分析|判断)(?:一下)?(?:本月|这个月|下个月|流月|节月|今年|明年))"
 );
 const chartReading =
-  /(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:看看|看一看|看|断|判断|判|分析|推算|测)?(?:一下)?/;
+  /(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:起一?局[,，]?)?(?:看看|看一看|看|断|判断|判|分析|推算|测)?(?:一下)?/;
 const chartThenDate = new RegExp(
   chartReading.source +
     "[,，]?(?:" +
@@ -99,7 +99,7 @@ const eventThenChart = new RegExp(
   "(?:" +
     calendarDate.source +
     ")" +
-    "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|签约|开业|交接)" +
+    "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|递件|签约|开业|交接)" +
     "[^。？！.!?；;]{0,32}?(?:用|按|照|根据)" +
     chartReading.source
 );
