@@ -73,6 +73,14 @@ const { pathToFileURL } = require("node:url");
       if (date === "2026-12-28") {
         const root = "#electLayout .pair-detail";
         A.equal(await p.$("#electLayout .hour-index"), null);
+        await p.click(root + " .compare-pair");
+        A.equal((await p.$$(root + " .pair-compare [data-slot]")).length, 18);
+        A.match(
+          await text(root + " .pair-compare"),
+          /原局.*自选.*日干.*正南开门.*时干.*正西生门/s
+        );
+        A.equal(await text("#electOutput"), before);
+        await p.click(root + " .compare-pair");
         A.equal((await p.$$(root + " [data-role-palace]")).length, 2);
         A.match(
           await text(root),

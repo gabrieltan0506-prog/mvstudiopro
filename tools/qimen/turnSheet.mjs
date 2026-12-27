@@ -55,6 +55,20 @@ function column(root, title, b) {
     );
   }
 }
+// 屏幕可并看待解盘。这里只画宫位，不授予选印或现场布局资格。
+export function turnColumns(grid, r, base, before, after) {
+  const same = r.original === r.ju;
+  const nums = "〇一二三四五六七八九";
+  const ju = i => r.dun + "遁" + nums[i] + "局";
+  if (!same) column(grid, "01　原局　" + ju(r.original), base);
+  column(grid, (same ? "01　原局" : "02　自选") + "　" + ju(r.ju), before);
+  if (r.delta)
+    column(
+      grid,
+      (same ? "02" : "03") + "　" + turnLabel(r.delta) + "　" + ju(r.ju),
+      after
+    );
+}
 // 改局数与顺转分成两步。只在同一局数内校验符号随转，转后重验各方。
 export function turnSheet(r, base, before, after) {
   if (!printableTurn(r)) throw Error("此盘仍有待核条件，请查看单盘明细。");
@@ -66,17 +80,7 @@ export function turnSheet(r, base, before, after) {
     r.time.replace("T", " ") + (r.endExclusive ? "–" + r.endExclusive : "");
   put(head, "b", "自选布局　·　转宫对照");
   put(head, "span", time + "　北京时间　｜　" + after.pillars.join("　"));
-  const grid = put(page, "div");
-  const same = r.original === r.ju;
-  const nums = "〇一二三四五六七八九";
-  const ju = i => r.dun + "遁" + nums[i] + "局";
-  if (!same) column(grid, "01　原局　" + ju(r.original), base);
-  column(grid, (same ? "01　原局" : "02　自选") + "　" + ju(r.ju), before);
-  column(
-    grid,
-    (same ? "02" : "03") + "　" + turnLabel(r.delta) + "　" + ju(r.ju),
-    after
-  );
+  turnColumns(put(page, "div"), r, base, before, after);
   const steps = put(page, "div");
   const origins = [...new Set([before.day, before.hour])];
   const routes = origins.map(n => {

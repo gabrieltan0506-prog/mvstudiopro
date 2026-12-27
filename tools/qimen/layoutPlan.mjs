@@ -1,4 +1,4 @@
-import { printableTurn } from "./turnSheet.mjs";
+import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { electionCalendar } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
@@ -670,6 +670,44 @@ function showPairs(panel, time, places, origin) {
             picture
               .querySelector('[data-slot="' + b.hour + '"]')
               .classList.add("site-life");
+          if (v.delta || automatic.ju !== r.c.ju) {
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "compare-pair";
+            toggle.setAttribute("aria-expanded", "false");
+            const label = v.delta
+              ? automatic.ju === r.c.ju
+                ? "并看原局与顺转盘"
+                : "并看原局、自选与顺转盘"
+              : "并看原局与自选盘";
+            toggle.textContent = label;
+            picture.before(toggle);
+            let grid;
+            toggle.onclick = () => {
+              if (!panel.contains(toggle)) return;
+              const open = toggle.getAttribute("aria-expanded") !== "true";
+              if (open) {
+                grid = document.createElement("div");
+                grid.className = "layout-compare pair-compare";
+                turnColumns(
+                  grid,
+                  {
+                    original: automatic.ju,
+                    ju: r.c.ju,
+                    dun: r.c.dun,
+                    delta: v.delta,
+                  },
+                  rows[automatic.ju - 1].trials[0].board,
+                  r.trials[0].board,
+                  b
+                );
+                picture.after(grid);
+              } else grid.remove();
+              picture.hidden = open;
+              toggle.setAttribute("aria-expanded", String(open));
+              toggle.textContent = open ? "只看当前盘" : label;
+            };
+          }
           add(
             detail,
             "p",

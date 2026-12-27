@@ -241,7 +241,46 @@ const { pathToFileURL } = require("node:url");
         /东南.*癸击刑.*西北.*丙入墓/s
       );
       A.equal(await page.$("#pairDetail .print-turn"), null);
+      const compareButton = "#pairDetail .compare-pair";
+      const grid = "#pairDetail .pair-compare";
+      await page.click(compareButton);
+      A.equal((await page.$$(grid + " [data-slot]")).length, 18);
+      A.match(
+        await text(grid),
+        /原局.*阳遁二局.*正南死门.*辛击刑.*自选.*阳遁八局.*西北生门.*丙入墓.*对宫东南.*癸击刑/s
+      );
+      A.equal(await page.$("#pairDetail .print-turn"), null);
       await page.click('[data-trial-choice="8/-1"]');
+      A.equal(await page.$(grid), null);
+      await page.click(compareButton);
+      A.equal((await page.$$(grid + " [data-slot]")).length, 27);
+      A.match(
+        await text(grid),
+        /正南死门.*西北生门.*顺转7宫.*正西生门.*青龙回首.*无四害.*对宫正东.*无四害/s
+      );
+      A.deepEqual(
+        await page.$$eval(grid + " .is-target", nodes =>
+          nodes.map(n => n.dataset.slot)
+        ),
+        ["9", "6", "7"]
+      );
+      A.ok(
+        await page.$$eval(
+          grid + " .elec-board," + grid + " [data-slot]",
+          nodes =>
+            nodes.every(
+              n =>
+                n.scrollWidth <= n.clientWidth + 1 &&
+                n.scrollHeight <= n.clientHeight + 1
+            )
+        )
+      );
+      if (process.argv[3])
+        await (
+          await page.$(grid)
+        ).screenshot({ path: process.argv[3] + "/compare" + width + ".png" });
+      await page.click(compareButton);
+      A.equal(await page.$(grid), null);
       A.ok(await page.$("#pairDetail .print-turn"));
       A.equal(await page.$("#pairDetail .layout-remedy"), null);
       A.match(
@@ -262,6 +301,13 @@ const { pathToFileURL } = require("node:url");
       A.ok(
         await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
       );
+      await page.click('#pairResult [data-ju="2"]');
+      A.equal(await page.$(compareButton), null);
+      await page.click('#pairResult [data-delta="1"]');
+      await page.click(compareButton);
+      A.equal((await page.$$(grid + " [data-slot]")).length, 18);
+      A.match(await text(grid), /原局.*阳遁二局.*顺转1宫.*阳遁二局/s);
+      A.doesNotMatch(await text(grid), /自选/);
       await page.select("#planSpan", "1");
       A.equal(await text("#pairResult"), "");
       for (const n of [3, 4, 6, 7])
