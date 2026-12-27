@@ -350,6 +350,11 @@ function renderRoles({ roles, positions }) {
   const { mode, client, reader, focus } = roles;
   const who = focus.label;
   const home = roles.household;
+  const clientLabel = home
+    ? home.principal + "主事"
+    : who === "求测人"
+      ? "求测人"
+      : "来问者";
   const intro =
     (home
       ? home.speaker +
@@ -363,11 +368,7 @@ function renderRoles({ roles, positions }) {
       ? ""
       : text(focus.explanation));
   return (
-    person(
-      "clientRole",
-      home ? home.principal + "主事" : who === "求测人" ? "求测人" : "来问者",
-      client
-    ) +
+    person("clientRole", clientLabel, client) +
     person("readerRole", "预测师", reader) +
     '<div class="route"><b>' +
     mode +
@@ -385,7 +386,7 @@ function renderRoles({ roles, positions }) {
     "</small>" +
     (roles.clientRoute
       ? '<small data-route="client">' +
-        (home ? home.principal + "主事" : "来问者") +
+        clientLabel +
         (roles.clientRoute.present ? "在场" : "不在场") +
         "（" +
         client.stem +
@@ -394,7 +395,9 @@ function renderRoles({ roles, positions }) {
         "</small>"
       : "") +
     (client.n === reader.n
-      ? "<small>双方原宫相同，各按自己的身份取用。</small>"
+      ? "<small>" +
+        clientLabel +
+        "与预测师双方原宫相同，各按自己的身份取用。</small>"
       : "") +
     "</div>"
   );

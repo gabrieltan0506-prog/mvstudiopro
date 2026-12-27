@@ -120,6 +120,34 @@ test("留学动身核本盘母亲的日干原宫与儿子的在场情况", () =>
   );
 });
 
+test("壬日母问儿子直接取乙，远转乾不能借父问换甲取动身月", () => {
+  const time = "2025-06-12T09:08";
+  const mother = ask(time);
+  const father = ask(time, { clientSex: "male" });
+  const [son] = mother.positions;
+  A.deepEqual([son.stem, son.n, son.dest], ["乙", 8, 6]);
+  A.equal(mother.data.studyDeparture.months, undefined);
+  A.equal(father.data.studyDeparture.months, undefined);
+  const [other] = father.positions;
+  A.deepEqual([other.stem, other.n], ["甲", 6]);
+  const mixed = studyDeparture(father.c, other, father.roles.client, {
+    kinship: "ordinary",
+    clientSex: "female",
+    present: true,
+    target: "son",
+    targetPresent: false,
+  });
+  A.equal(mixed.months, undefined);
+  A.throws(
+    () =>
+      checkStudyDeparture(
+        { ...father, data: { ...father.data, studyDeparture: mixed } },
+        "2026-04-05"
+      ),
+    /本次母亲/
+  );
+});
+
 test("合成动身记录分开核问日、交节日及确切时刻，不补写书中反馈", () => {
   const originalAsk = ask();
   const record = (day, clock, now) =>

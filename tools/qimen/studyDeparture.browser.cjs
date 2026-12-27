@@ -52,6 +52,15 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "son");
       await p.select("#anchor", "female");
       await p.select("#targetHere", "away");
+      await at("2025-06-12T09:08");
+      A.equal(await p.$(id), null);
+      A.match(await text("[data-route=focus]"), /儿子（乙）.*艮八宫 → 乾六宫/);
+      A.match(await text(".route"), /来问者与预测师双方原宫相同/);
+      await p.select("#anchor", "male");
+      A.equal(await p.$(id), null);
+      A.match(await text("[data-route=focus]"), /儿子（甲）乾六宫/);
+      await p.select("#anchor", "female");
+      await at("2007-07-02T09:08");
       A.equal(await p.$("#examComparison,#timing,#calendarReview"), null);
       A.ok(await p.$eval("#sub", el => el.parentNode.hidden));
       A.match(

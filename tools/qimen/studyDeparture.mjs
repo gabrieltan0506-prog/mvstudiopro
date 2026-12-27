@@ -1,15 +1,24 @@
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { branchPalace } from "./chart.mjs";
 import { checkedQuestionChart } from "./election.mjs";
+import { findPerson } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { observedRange, observedFields } from "./observedTime.mjs";
 
 const sources = new WeakMap();
 
-function matchesMother(c, client) {
+function matchesFamily(c, client, me) {
   const original = checkedQuestionChart(c);
   const day = original.pillars[2][0];
+  // W09 第 1970–1974 段。母亲在场决定阴阳取干，儿子不在场只影响转宫。
+  const son = findPerson(original, {
+    present: true,
+    clientSex: "female",
+    target: "son",
+  });
   return (
+    me.stem === son.stem &&
+    me.n === son.n &&
     (client.target === undefined || client.target === "self") &&
     client.pillar === "日干" &&
     client.stem === day &&
@@ -39,9 +48,8 @@ export function studyDeparture(
     return {
       reason: "此例限母亲当面问不在场的儿子。其他身份或问法不沿用此例。",
     };
-  // 同为日干也要回到本盘母亲的原宫，不能借用另一问的取人结果。
-  if (!matchesMother(c, client))
-    return { reason: "请核对本次问事原盘中母亲的日干与原宫。" };
+  if (!matchesFamily(c, client, me))
+    return { reason: "请核对本次问事原盘中母亲的日干、儿子的取干及各自原宫。" };
   const base = c.cells[6];
   if (
     c.pillars[3][0] !== "乙" ||
@@ -111,7 +119,7 @@ function currentDeparture(r) {
     r.data.studyMode !== "abroad" ||
     r.roles?.present !== true ||
     client?.base !== source.mother ||
-    !matchesMother(r.c, client) ||
+    !matchesFamily(r.c, client, source.me) ||
     focus?.base !== source.me.base ||
     focus?.present !== false ||
     focus.label !== "儿子" ||

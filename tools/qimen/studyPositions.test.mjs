@@ -28,7 +28,15 @@ A.deepEqual(math.positions[1].marks, []);
 A.doesNotMatch(math.title, /有基础/);
 A.match(math.detail, /任务同干.*坤二宫甲入墓.*不据生克判为强项/);
 A.doesNotMatch(math.detail, /壬入墓/);
-A.match(lesson("2024-05-01T14:55").detail, /学科对照见.*空亡/);
+// 全伏吟仅参看宫空，不算学生或学科的原宫空。两种原宫真空仍各自保留。
+const reference = lesson("2024-05-01T14:55");
+const [student, course] = reference.positions;
+A.deepEqual([student.n, student.dest, course.n, course.dest], [3, 9, 8, 3]);
+A.equal(student.method, "伏吟近转");
+A.ok(!student.base.void && !course.base.void && student.cell.void);
+A.doesNotMatch(reference.detail, /学科对照见.*空亡/);
+A.match(lesson("2024-05-01T04:55").detail, /学科对照见兑七宫空亡/);
+A.match(lesson("2024-05-01T20:55").detail, /学科对照见离九宫空亡/);
 A.match(lesson("2024-05-02T04:55").detail, /学科对照见.*门迫/);
 const exam = lesson("2024-05-01T00:55", "数学", "exam");
 A.match(
