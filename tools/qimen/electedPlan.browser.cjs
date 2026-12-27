@@ -170,7 +170,51 @@ const { pathToFileURL } = require("node:url");
     await p.click("#electLayout summary");
     await p.click("#electLayout button[data-run]");
     A.match(await text("#electLayout .pair-detail"), /2027-02-01 19:17/);
+    // 全格栏自己仍展开，外层收起时旧点击不能打印或改掉已选盘。
+    await p.click("#electLayout .layout-audit > summary");
+    const audit = "#electLayout .layout-audit";
+    await p.select(audit + " .audit-filters label:nth-child(4) select", "");
+    await p.waitForSelector(audit + " .layout-sheet");
+    const actions = await p.$$(audit + " button");
+    const byLabel = async label => {
+      for (const b of actions)
+        if (await b.evaluate((e, s) => e.textContent.startsWith(s), label))
+          return b;
+      throw Error(label);
+    };
+    const keep = await byLabel("加入选印");
+    await keep.click();
+    const chosen = await byLabel("打印自选");
+    const prints = [
+      await p.$("#electLayout .print-trial"),
+      await byLabel("打印本盘"),
+      chosen,
+    ];
+    await p.evaluate(() => {
+      window.jobs = [];
+      window.print = () =>
+        window.jobs.push([
+          document.title,
+          document.querySelector("#print-scroll").children.length,
+        ]);
+    });
+    for (const parent of ["#electLayout", "#election"]) {
+      await p.click(parent + " > summary");
+      await keep.evaluate(b => b.click());
+      for (const b of prints) await b.evaluate(el => el.click());
+      A.deepEqual(await p.evaluate(() => window.jobs), []);
+      await p.click(parent + " > summary");
+      A.equal(await chosen.evaluate(b => b.textContent), "打印自选 · 1 盘");
+      for (const b of prints) await b.click();
+      A.deepEqual(await p.evaluate(() => window.jobs.splice(0)), [
+        ["自选局-单盘对照", 1],
+        ["自选局-全格复核", 1],
+        ["自选局-全格复核", 1],
+      ]);
+    }
     await p.click("#health");
+    for (const b of prints) await b.evaluate(el => el.click());
+    A.deepEqual(await p.evaluate(() => window.jobs), []);
     A.equal(await text("#electLayout"), "");
     A.deepEqual(errors, []);
   } finally {

@@ -6,6 +6,7 @@ import { auditTrial, bridges } from "./layoutAudit.mjs";
 import {
   showAudit,
   layoutPrintError,
+  layoutActionAvailable,
   auditPage,
   printTurns,
   bridgeLine,
@@ -721,7 +722,7 @@ function showPairs(panel, time, places, origin) {
             btn.type = "button";
             btn.className = "print-turn";
             btn.onclick = () => {
-              if (!btn.isConnected || !panel.contains(btn)) return;
+              if (!layoutActionAvailable(btn) || !panel.contains(btn)) return;
               printError.textContent = "";
               try {
                 printTurns([entry], places);
@@ -734,7 +735,7 @@ function showPairs(panel, time, places, origin) {
           print.type = "button";
           print.className = "print-trial";
           print.onclick = () => {
-            if (!print.isConnected || !panel.contains(print)) return;
+            if (!layoutActionAvailable(print) || !panel.contains(print)) return;
             printError.textContent = "";
             try {
               const entry = auditTrial(r.c, v, places, automatic.ju, true);
