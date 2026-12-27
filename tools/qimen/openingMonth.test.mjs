@@ -241,14 +241,21 @@ test("时支冲合不准用拟时顶替，不能抵销问日或年命受冲", ()
   }
 });
 
-test("原盘星门一伏一反分列，单合或单冲不自动定首选", () => {
-  for (const [time, year, when] of [
-    ["2027-10-21T00:12:38", "甲戌", "2028-01-22T12:55"],
-    ["2027-08-23T05:16:47", "癸酉", "2028-04-19T00:55"],
-  ]) {
-    const run = openingChoice(chart(time), year, when.slice(0, 7));
-    A.equal(run.pick, null);
-    A.match(run.reason, /一伏一反/);
-    A.match(run.rows.find(r => r.time === when).dayFit.text, /仅符合一项/);
-  }
+test("星伏门反和星反门伏都先冲，合日不递补", () => {
+  const first = chart("2027-10-21T00:12:38");
+  const picked = openingChoice(first, "甲戌", "2028-01");
+  A.deepEqual(first.patterns, ["星伏吟", "门反吟"]);
+  A.equal(picked.pick.slot.time, "2028-01-22T12:55");
+  A.equal(picked.pick.slot.dayFit.matches, true);
+  const other = chart("2027-08-23T05:16:47");
+  A.deepEqual(other.patterns, ["星反吟", "门伏吟"]);
+  const run = openingChoice(other, "癸酉", "2028-04");
+  A.equal(run.pick, null);
+  const row = run.rows.find(r => r.time === "2028-04-19T00:55");
+  A.deepEqual(row.flags, []);
+  A.match(row.dayFit.text, /仅合原问时支，未冲开伏吟/);
+  A.deepEqual(
+    openingReview(other, "癸酉", row.time).schedule.dayFit,
+    row.dayFit
+  );
 });

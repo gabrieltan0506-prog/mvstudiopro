@@ -50,7 +50,7 @@ function clash(pairs, a, b) {
 }
 
 // W27 第 1859 段只说伏吟选冲日、反吟选合日。按实务口授取原问时支，
-// 据 W09 第 524–525 段查六冲、六合。星门同向只算一次，异向分列。
+// 据 W09 第 524–525 段查六冲、六合。星门同向只算一次，一伏一反时按口授先冲，合日只作对照。
 function openingDay(original) {
   const hour = original.pillars[3][1];
   const days = [],
@@ -65,9 +65,16 @@ function openingDay(original) {
     days.push(day);
     reasons.push(pattern + "取" + name + "，查" + day + "日");
   }
-  return days.length
-    ? { days, text: "按实务取原问" + hour + "时，" + reasons.join("。") + "。" }
-    : null;
+  if (!days.length) return null;
+  const text =
+    days.length === 2
+      ? "星门一伏一反，先冲开伏吟，取" +
+        days[0] +
+        "日。反吟六合的" +
+        days[1] +
+        "日仅供对照。"
+      : reasons[0] + "。";
+  return { days, text: "按实务取原问" + hour + "时，" + text };
 }
 
 function compare(source, target, from, to) {
@@ -94,15 +101,15 @@ function checkTime(original, year, time) {
   const exclusions = boardExclusions(planned);
   const rule = openingDay(original);
   const dayFit = rule && {
-    matches: rule.days.every(branch => day[1] === branch),
+    matches: day[1] === rule.days[0],
     text:
       "拟日" +
       day +
-      (rule.days.includes(day[1])
-        ? rule.days.length === 1
-          ? "，符合原问时支取日条件。"
-          : "，仅符合一项，冲合待核。"
-        : "，不符合原问时支取日条件。"),
+      (day[1] === rule.days[0]
+        ? "，符合原问时支取日条件。"
+        : day[1] === rule.days[1]
+          ? "，仅合原问时支，未冲开伏吟。"
+          : "，不符合原问时支取日条件。"),
   };
   // W27 ¶503、517、1859。看原问开门，拟办盘的开门方向不参与本项。
   const genBranches =
@@ -281,8 +288,6 @@ export function openingChoice(c, year, month) {
   const no = reason => ({ rows, pick: null, reason });
   if (!rows.length) return no("该月问时之后没有普通开店候选。");
   const { open, links, birth, day, chain, dayRule } = openingReview(c, year);
-  if (dayRule?.days.length > 1)
-    return no(dayRule.text + "星门一伏一反，两个日支不能兼取，暂不定首选。");
   if (links.openBirth === "我克")
     return no(
       (chain
@@ -296,7 +301,8 @@ export function openingChoice(c, year, month) {
       describe("原问开门宫", "年命宫", links.openBirth) + "，未见开门生年命。"
     );
   const dates = rows.filter(v => !v.dayFit || v.dayFit.matches);
-  if (!dates.length) return no(dayRule.text + "本月候选无相应日支。");
+  if (!dates.length)
+    return no("本月候选没有符合取日条件的" + dayRule.days[0] + "日。");
   const clear = dates.filter(v => !v.flags.length);
   if (!clear.length)
     return no(

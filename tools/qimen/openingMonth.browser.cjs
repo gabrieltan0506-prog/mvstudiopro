@@ -227,7 +227,17 @@ const { pathToFileURL } = require("node:url");
       await p.select(year, "甲戌");
       await set(month, "2028-01");
       await p.click(run);
-      A.match(await text(list), /午日.*丑日.*暂不定首选/s);
+      A.match(await text(origin), /先冲开伏吟.*午日.*丑日仅供对照/s);
+      A.match(await text("#openingPick"), /2028-01-22 12:55.*丙午/s);
+      await p.click("#openingPick");
+      A.match(await text("#openingResult"), /拟日丙午，符合/);
+      await set("#time", "2027-08-23T05:16:47");
+      await p.click("#openingCase summary");
+      await p.select(year, "癸酉");
+      await set(month, "2028-04");
+      await p.click(run);
+      A.match(await text(origin), /先冲开伏吟.*酉日.*戌日仅供对照/s);
+      A.match(await text(list), /甲戌，仅合原问时支，未冲开伏吟/);
       A.equal(await p.$("#openingPick"), null);
       // 首选来自同一月表，点选回查不改原问。手填与换月不能冒充首选。
       await set("#time", "2026-12-27T12:31:24");
