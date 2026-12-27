@@ -60,3 +60,37 @@ for (const change of [
 const jia = ask("2024-05-06T14:55", { target: "self" });
 A.equal(jia.data.classTeacher.n, jia.c.chief);
 A.match(jia.data.classTeacher.text, /年干甲随值符/);
+for (const [time, pattern] of [
+  ["2027-01-01T14:00", /九天，有利于临场发挥/],
+  ["2027-01-01T18:00", /值符，有利于临场发挥/],
+  ["2027-01-01T16:00", /值符，宫内见庚击刑，不以吉论/],
+  ["2027-01-06T06:00", /九天，宫内见空亡、乙入墓，不以吉论/],
+  ["2027-01-08T00:00", /玄武，宫内见门迫、戊击刑.*思路中断/],
+  ["2027-02-06T04:00", /九地，宫内见空亡、门迫、己击刑.*先查卡在/],
+]) {
+  const out = ask(time, { target: "self" });
+  A.match(out.detail, pattern);
+  if (!pattern.source.includes("有利"))
+    A.doesNotMatch(out.detail, /有利于临场发挥/);
+  A.doesNotMatch(out.detail, /必定|落榜|金榜题名/);
+  A.equal(out.data.timing, undefined);
+}
+for (const opts of [
+  {},
+  { target: "self", present: false, readerSex: "male" },
+]) {
+  const out = ask("2027-01-08T00:00", opts);
+  const pos = out.positions[0];
+  A.equal(out.c.cells[pos.n].god, "值符");
+  A.doesNotMatch(out.detail, /资金与信用/);
+  A.match(out.detail, /考生原宫临值符，宫内见门迫、乙入墓、甲入墓/);
+}
+for (const opts of [
+  { method: "chaibu" },
+  { method: "zhirun" },
+  { studyMode: "subject" },
+])
+  A.doesNotMatch(
+    ask("2027-01-08T00:00", { target: "self", ...opts }).detail,
+    /考生原宫临/
+  );

@@ -15,7 +15,7 @@ import {
   marketHint,
   productOf,
 } from "../../shared/bazi/yinBusiness.ts";
-import { classTeacher } from "./studyYear.mjs";
+import { classTeacher, examPerformance } from "./studyYear.mjs";
 import { studyYears, contestRoles, contestPair } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
@@ -1088,7 +1088,10 @@ export function consult(
           (marks.length
             ? "天辅所在宫见" + marks.join("、") + "，不凭此星判吉。"
             : "");
+        const exam = examPerformance(c, me);
+        detail += exam;
         ref += "，W24 第 106、W09 第 5240";
+        if (exam) ref += "，W02 第 219–220、279–281";
       }
       if (examLimit && examLimit !== courseLimit)
         detail += "考试对照见" + examLimit + "，不据此判发挥顺利。";
@@ -1205,6 +1208,8 @@ export function consult(
       origins.push(by("door", "生").n);
     const meaning = [...new Set(origins)]
       .filter(n => c.cells[n])
+      // 学业已逐宫标刑。震宫戊的资金信用说明只适用于钱款，不能拿来解释答题。
+      .filter(n => key !== "study" || n !== 3)
       .map(n => punishmentMeaning(n, c.cells[n]))
       .join("");
     if (meaning) {

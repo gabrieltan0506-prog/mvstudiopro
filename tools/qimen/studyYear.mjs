@@ -338,3 +338,65 @@ export function checkStudyMonth(c, value) {
     };
   });
 }
+
+// 已知日期取当天与节月的交集。只有给出时刻才能选定交节前后的一段。
+export function studyRecord(c, value) {
+  if (
+    typeof value !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/.test(
+      value
+    )
+  )
+    throw Error("请核对公历日期及北京时间");
+  const day = checkStudyDate(c, value.slice(0, 10));
+  const instant = value.length > 10 ? Date.parse(value + "+08:00") : null;
+  return checkStudyMonth(c, value.slice(0, 7))
+    .map(part => ({
+      ...part,
+      start: Math.max(part.start, day[0].start),
+      end: Math.min(part.end, day.at(-1).endExclusive),
+    }))
+    .filter(
+      ({ start, end }) =>
+        start < end && (instant === null || (instant >= start && instant < end))
+    );
+}
+
+// W02 ¶219–220、279–281。仅看考生原宫，不拿转宫、天辅或年月支替代考生。
+export function examPerformance(c, student) {
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    !student?.stem ||
+    c.locate(student.stem) !== student.n
+  )
+    throw Error("请核对考生原宫");
+  const cell = c.cells[student.n];
+  const marks = palaceLabels(student.n, cell, c.chief);
+  const both = marks.includes("门迫") && marks.some(m => m.endsWith("击刑"));
+  const note = "考生原宫临" + cell.god;
+  const limit = marks.length
+    ? "，宫内见" + marks.join("、") + "，不以吉论。"
+    : "。";
+  if (cell.god === "玄武")
+    return (
+      note +
+      limit +
+      (both
+        ? "复盘时先查有没有突然思路中断、原本会做却空下的题。"
+        : "对照原卷，查有没有漏看题目条件。")
+    );
+  if (cell.god === "九地")
+    return (
+      note +
+      limit +
+      (both
+        ? "先查卡在哪道题，再核对后面有多少题来不及做。"
+        : "留意作答进度，给最后一部分留足时间。")
+    );
+  if (marks.length) return note + limit + "先查限时作答时容易出错的环节。";
+  if (cell.god === "值符" || cell.god === "九天")
+    return note + "，有利于临场发挥。仍要对照同难度限时练习的表现。";
+  return "";
+}

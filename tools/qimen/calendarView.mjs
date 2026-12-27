@@ -3,7 +3,7 @@ import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import {
-  checkStudyDate,
+  studyRecord,
   checkStudyMonth,
   checkStudyYear,
   studyYearContext,
@@ -21,7 +21,6 @@ import { route } from "./read.mjs";
 import {
   checkMeetingDay,
   meetingCycle,
-  checkStudyTime,
   studySpans,
   contestStage,
   contestRoles,
@@ -492,12 +491,17 @@ export function bindCalendarReview(r, root, text, show) {
               at(part.start),
               stamp(part.start) + " 至 " + stamp(part.end)
             );
-        } else if (field === fields.date) {
-          const parts = checkStudyDate(c, value);
+        } else if (field === fields.date || field === fields.time) {
+          const parts = studyRecord(c, value);
           if (parts.length === 2) {
             const hint = document.createElement("p");
             hint.textContent =
-              "当日交立春。时刻未定，分别核对交节前后，不能只取其中一年。";
+              "当日交" +
+              parts[1].month.jie +
+              (parts[0].pillar === parts[1].pillar
+                ? "，换月不换年。"
+                : "，年柱与月柱同时更换。") +
+              "时刻未定，分别核对交节前后。";
             result.append(hint);
           }
           for (const part of parts) {
@@ -505,16 +509,12 @@ export function bindCalendarReview(r, root, text, show) {
             renderMatch(
               part,
               i,
-              stamp(part.start) +
-                " 至 " +
-                stamp(part.endExclusive) +
-                "。" +
-                outside(i)
+              (field === fields.date
+                ? stamp(part.start) + " 至 " + stamp(part.end) + "。"
+                : "") +
+                (i < 0 ? "记录在上表时段之外，仅核对年支和月支落宫。" : "")
             );
           }
-        } else if (field === fields.time) {
-          const i = at(Date.parse(value + "+08:00"));
-          renderMatch(checkStudyTime(c, value), i, outside(i));
         } else if (field === fields.year) {
           if (!/^\d{4}$/.test(value)) throw Error("请填写四位立春年份");
           const match = checkStudyYear(c, { lichunYear: Number(value) });
