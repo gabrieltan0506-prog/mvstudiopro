@@ -15,7 +15,7 @@ import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
 import { monthSignals } from "./monthResponse.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
-import { periodJoint, jointView } from "./periodJoint.mjs";
+import { periodJoint, jointHeading, jointView } from "./periodJoint.mjs";
 import { birthTiming, birthTimingView, periodHeading } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindPastCalendar } from "./pastCalendar.mjs";
@@ -863,7 +863,7 @@ function explain(pan, segment, same, joint) {
   const inner = `<p>${text(result.reason)}</p><p><b>${steps}</b>　${text(result.action)}</p>${notes}`;
   if (pan.method !== "yinpan")
     return `<div class="year-guidance"><strong>${text(result.verdict)}</strong>${inner}</div>`;
-  return `<div class="year-guidance"><strong>${same ? "八字与奇门 · 岁运合参" : "四柱有别 · 分项核对"}</strong>${environmentView(pan, segment, same, result, text)}${jointView(joint, text)}<details class="single-pan"><summary>奇门单盘复核</summary><p>奇门分项 · ${text(result.verdict)}</p>${inner}</details></div>`;
+  return `<div class="year-guidance"><strong>${text(jointHeading(joint, same, segment))}</strong>${environmentView(pan, segment, same, result, text)}${jointView(joint, text)}<details class="single-pan"><summary>奇门单盘复核</summary><p>奇门分项 · ${text(result.verdict)}</p>${inner}</details></div>`;
 }
 function birth() {
   const zone = val("zone"),

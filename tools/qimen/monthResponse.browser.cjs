@@ -30,6 +30,25 @@ const { pathToFileURL } = require("node:url");
       await p.setViewport({ width, height: 950 });
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#lifeMode");
+      for (const [gender, birthday, since, expected] of [
+        ["male", "1960-01-01T00:17", "1960", "首运前 · 月柱代运"],
+        ["female", "1961-02-02T01:17", "1979", "岁运分看 · 各项依据不同"],
+        ["female", "1961-02-02T01:17", "1980", "岁运分看 · 奇门单项"],
+        ["female", "1963-04-04T03:17", "2014", "岁运分看 · 八字单项"],
+        ["male", "1964-05-05T04:17", "2027", "岁运原盘 · 分项核对"],
+        ["male", "1962-03-03T02:17", "1998", "岁运合参 · 感情沟通受限"],
+      ]) {
+        await p.select("#gender", gender);
+        await set("#birthday", birthday);
+        await set("#since", since);
+        const headings = await p.$eval(".period", el =>
+          Array.from(
+            el.querySelectorAll(".year-guidance>strong"),
+            n => n.textContent
+          )
+        );
+        A.ok(headings.includes(expected), since + " " + headings);
+      }
       await p.select("#gender", "male");
       await set("#birthday", "1975-02-14T12:00");
       await set("#since", "2027");
@@ -323,6 +342,10 @@ const { pathToFileURL } = require("node:url");
         );
       }
       await set("#birthday", "1975-02-09T23:26");
+      A.equal(
+        await p.$eval(".period .year-guidance>strong", n => n.textContent),
+        "四柱有别 · 分项核对"
+      );
       A.equal(
         await p.$(
           ".month-response,.month-funding,.monthly-care,[data-work-month] button,[data-cash-month] button"

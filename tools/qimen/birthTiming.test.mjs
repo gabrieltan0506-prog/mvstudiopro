@@ -13,6 +13,7 @@ import {
   fundingNote,
   agreement,
   periodJoint,
+  jointHeading,
   jointView,
 } from "./periodJoint.mjs";
 for (const a of [-1, 0, 1])
@@ -20,6 +21,27 @@ for (const a of [-1, 0, 1])
     A.equal(agreement(a, b) === "分歧", a * b < 0);
     A.equal(Boolean(agreement(a, b)), Boolean(a || b));
   }
+const separateTopics = [
+  { topic: "工作交付", bz: "甲" },
+  { topic: "经营受限", qm: "乙" },
+];
+A.equal(jointHeading(separateTopics, true, {}), "岁运分看 · 各项依据不同");
+A.equal(
+  jointHeading([{ bridges: {}, bz: "甲" }, separateTopics[1]], true, {}),
+  "岁运分看 · 奇门单项"
+);
+A.equal(
+  jointHeading(
+    [
+      ...separateTopics,
+      { topic: "岗位压力", bz: "甲", qm: "乙" },
+      { topic: "感情沟通", bz: "甲", qm: "乙" },
+    ],
+    true,
+    {}
+  ),
+  "岁运合参 · 岗位压力、感情沟通"
+);
 const seenJoint = new Set();
 const flags = new Set();
 let seed = 177,
@@ -72,6 +94,17 @@ for (let i = 0; i < size; i++) {
     for (const s of y.segments) {
       const t = birthTiming(b, y, s, pan);
       const rows = periodJoint(b, pan, s, t);
+      const shared = rows.filter(r => r.bz && r.qm);
+      const heading = jointHeading(rows, same, s);
+      if (shared.length) {
+        A.equal(heading, "岁运合参 · " + shared.map(r => r.topic).join("、"));
+        for (const extra of [
+          { purpose: "question" },
+          { manual: true },
+          { method: "chaibu" },
+        ])
+          A.deepEqual(periodJoint(b, { ...pan, ...extra }, s, t), []);
+      } else A.doesNotMatch(heading, /合参/);
       A.doesNotMatch(
         jointView(rows, x => x),
         /undefined|NaN|必然/

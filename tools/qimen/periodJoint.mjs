@@ -106,6 +106,7 @@ export function agreement(a, b) {
 export function periodJoint(chart, pan, s, timing) {
   const rows = [];
   if (
+    pan.purpose !== "birth" ||
     pan.method !== "yinpan" ||
     pan.manual ||
     separateBirthReason(chart, pan, s) ||
@@ -312,6 +313,19 @@ export function periodJoint(chart, pan, s, timing) {
   }
   return rows;
 }
+// 同盘不等于同题。五合通关只在内部复核，不计入可打印的专题。
+export function jointHeading(rows, same, segment) {
+  if (!same) return "四柱有别 · 分项核对";
+  if (segment.monthAsLuck) return "首运前 · 月柱代运";
+  const topics = rows.filter(r => !r.bridges);
+  if (!topics.length) return "岁运原盘 · 分项核对";
+  const shared = topics.filter(r => r.bz && r.qm);
+  if (shared.length) return "岁运合参 · " + shared.map(r => r.topic).join("、");
+  if (!topics.some(r => r.qm)) return "岁运分看 · 八字单项";
+  if (!topics.some(r => r.bz)) return "岁运分看 · 奇门单项";
+  return "岁运分看 · 各项依据不同";
+}
+
 export function jointView(rows, escape) {
   if (!rows.length) return '<p class="joint-empty">本段暂不作专题判断。</p>';
   return rows
