@@ -725,11 +725,8 @@ function timingPanel(points, c) {
           if (!love && points.some(v => v.kind === "peer"))
             compare.append(rankTermView());
           const schedule = love ? loveSchedule : rankSchedule;
-          const slots = schedule(currentTime, p, {
-            unit,
-            direction,
-            count,
-          });
+          const query = { unit, direction, count };
+          const slots = schedule(currentTime, p, query);
           const limit = scheduleLimit(slots, points, c, count);
           if (limit) {
             const note = document.createElement("p");
@@ -765,7 +762,13 @@ function timingPanel(points, c) {
               };
               line.append(item);
             }
-            if (!love) line.append(rankSlotView(c, slot, title.textContent));
+            if (!love)
+              line.append(
+                rankSlotView(c, slot, title.textContent, {
+                  ...query,
+                  anchor: p,
+                })
+              );
             compare.append(line);
           }
         };

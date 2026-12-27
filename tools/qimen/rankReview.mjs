@@ -5,6 +5,7 @@ import { branchPalace, ring } from "./chart.mjs";
 import { consult, isTimingPoint, rankGroupOf, route } from "./read.mjs";
 import { rankSchedule } from "./timing.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
+import { observedFields, observedRange } from "./observedTime.mjs";
 
 // 一段只画一盘。同宫角色合注，刑墓等归原宫，不能拿转入宫替代。
 export function rankPalaces(c, slot) {
@@ -100,7 +101,94 @@ function line(parent, tag, text) {
   parent.append(node);
   return node;
 }
-export function rankSlotView(c, slot, label) {
+// W09 ¶3517–3518、4014、4191。只核对所选角色的已知记录，不从同宫推定发生了另一件事。
+const records = {
+  self: "正式职级变动",
+  post: "岗位调整",
+  boss: "上级提名",
+  peer: "接替人动向",
+};
+const instant = text => Date.parse(text + "+08:00");
+
+export function rankObservation(
+  c,
+  slot,
+  query,
+  point,
+  day,
+  clock,
+  now = Date.now()
+) {
+  rankPalaces(c, slot);
+  const row = rankSchedule(c.time, query.anchor, query).find(
+    s => s.start === slot.start
+  );
+  if (
+    !row ||
+    row.pillar !== slot.pillar ||
+    row.endExclusive !== slot.endExclusive ||
+    row.current !== slot.current ||
+    row.roles.length !== slot.roles.length ||
+    !row.roles.some(v => v.point === point) ||
+    row.roles.some(
+      ({ point: p, action }, i) =>
+        p !== slot.roles[i].point || action !== slot.roles[i].action
+    )
+  )
+    throw Error("请重新选择本次升迁时段和对应的角色。");
+  const event = records[point.kind];
+  const { start, end } = observedRange(event, day, clock, now);
+  const from = instant(row.start),
+    until = instant(row.endExclusive),
+    asked = instant(c.time);
+  const match =
+    start >= until || end <= from
+      ? "与本段不重合"
+      : start < from || end > until
+        ? "仅部分时段与本段重合，请核对时刻"
+        : "落在本段";
+  const order =
+    end <= asked
+      ? "早于问时，仅作回看"
+      : start > asked
+        ? "在问时之后"
+        : start === asked && end === asked + 1 && clock.length === 8
+          ? "与盘面问时同刻"
+          : "包含问时，无法确定先后";
+  return event + "记录" + match + "。" + order + "。只核时间，不代表已获任命。";
+}
+
+function rankRecordView(c, slot, query) {
+  const box = document.createElement("div");
+  box.className = "rank-record";
+  // 嵌在应期切换表单内，录入本段实况不应触发上层重排。
+  box.onchange = e => e.stopPropagation();
+  const pick = line(box, "div", "");
+  pick.className = "when-pick";
+  const label = line(pick, "label", "核对已发生的事项（选填）");
+  const select = line(label, "select", "");
+  select.add(new Option("请选择本段事项", ""));
+  for (const { point } of slot.roles)
+    select.add(
+      new Option(records[point.kind] + " · " + point.palace + "宫", point.kind)
+    );
+  const fields = line(box, "div", "");
+  select.oninput = () => {
+    fields.replaceChildren();
+    const point = slot.roles.find(v => v.point.kind === select.value)?.point;
+    if (!point) return;
+    if (point.kind === "peer")
+      line(fields, "p", "仅在已知此人涉及接替时填写。沟通和正式交接另记。");
+    fields.append(
+      observedFields(records[point.kind], (day, clock) =>
+        rankObservation(c, slot, query, point, day, clock)
+      )
+    );
+  };
+  return box;
+}
+
+export function rankSlotView(c, slot, label, query) {
   const box = document.createElement("details");
   box.className = "rank-slot";
   line(box, "summary", "在九宫盘合看本段");
@@ -145,6 +233,8 @@ export function rankSlotView(c, slot, label) {
     }
     const note = rankMoveNote(c, slot);
     if (note) line(box, "small", note);
+    if (instant(slot.start) <= Date.now())
+      box.append(rankRecordView(c, slot, query));
   };
   return box;
 }
