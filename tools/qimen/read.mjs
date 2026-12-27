@@ -531,8 +531,15 @@ export function consult(
     );
     return [...places]
       .flatMap(n => {
-        const cell = c.cells[n],
-          labels = palaceLabels(n, cell, c.chief);
+        // W06 ¶140 转入又空不重复论空。同一宫是任一方的原宫时仍按原宫核对。
+        const cell = c.cells[n];
+        const again =
+          n !== me.n &&
+          n !== x.n &&
+          [me, x].every(p => p.dest !== n || p.reason === "空亡");
+        const labels = palaceLabels(n, cell, c.chief).filter(
+          mark => !again || mark !== "空亡"
+        );
         return labels.length ? [cell.name + "宫" + labels.join("、")] : [];
       })
       .join("，");

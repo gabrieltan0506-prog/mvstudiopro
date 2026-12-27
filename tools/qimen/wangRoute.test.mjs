@@ -158,3 +158,19 @@ for (const [time, origin, near, away] of [
       A.deepEqual(routes, expected);
     }
 }
+
+// W06 ¶140 仅用于转入参看的宫再空，不重复算作第二个阻碍。原图空亡仍标。
+for (const key of ["job", "rank", "study"]) {
+  const read = (hour, present) =>
+    consult("2028-10-04T" + hour + ":17", key, { present, subject: "地理" });
+  const near = read(16, true);
+  A.match(near.detail, /艮八宫空亡/);
+  A.doesNotMatch(near.detail, /震三宫空亡/);
+  A.ok(near.c.cells[3].void);
+  if (key === "study") continue;
+  const far = read(12, false);
+  A.match(far.detail, /震三宫空亡，艮八宫丁入墓/);
+  A.ok(far.c.cells[8].void);
+  // 震三同时是岗位原宫，不能因当事人转入震三而略去岗位原宫空亡。
+  A.match(read(14, true).detail, /艮八宫空亡、门迫、丁入墓，震三宫空亡/);
+}
