@@ -5,6 +5,7 @@ import {
   locatePattern,
   palaceNames,
   palacePairs,
+  stockPatternRows,
 } from "./patternView.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { additional, names } from "./patternBook.mjs";
@@ -151,6 +152,51 @@ for (const [c, n, reasons] of [
     A.ok(html.includes('data-pair="' + pair.pair + '"'));
 }
 A.deepEqual(locate(reverse, "伏干格").marks, [[2, "日格", 5]]);
+// W27 股票段合列刑格、悖格，不能据这组六式改写常规悖格或推断背格。
+const stockOnly = chart("2030-01-05T16:00"),
+  commonOnly = chart("2030-01-01T06:00"),
+  both = chart("2030-01-01T16:00");
+A.deepEqual(locate(commonOnly, "悖格").marks, [[9, "本宫", 5]]);
+A.equal(stockPatternRows(commonOnly).filter(s => s.endsWith("未见")).length, 6);
+A.deepEqual(locate(stockOnly, "悖格").marks, []);
+A.deepEqual(locate(stockOnly, "背格").marks, []);
+A.deepEqual(locate(both, "悖格").marks, [[2, "本宫", 5]]);
+A.deepEqual(locate(both, "刑格悖格"), locate(both, "悖格"));
+A.deepEqual(locate(both, "W27 ¶1956"), locate(both, "悖格"));
+A.doesNotMatch(findNames("悖格")[0].items[0][1], /W27/);
+A.doesNotMatch(
+  palaceNames(both, 2, s => s, "问事原盘"),
+  /¶1956/
+);
+for (const [time, i, re] of [
+  ["02T22", 0, /丙加符.*震三宫.*天盘.*地盘.*壬/],
+  ["01T16", 1, /符加丙.*坤二宫.*天盘值符.*地盘丙/],
+  ["03T00", 0, /丙加符.*坤二宫.*天寄.*地盘旬首壬/],
+  ["03T00", 1, /符加丙.*坤二宫.*天盘值符.*地寄丙/],
+  ["19T20", 0, /丙加符.*坤二宫.*天盘.*地寄旬首己/],
+  ["01T04", 2, /丙加丙.*坤二宫.*天寄.*地寄/],
+  ["05T16", 2, /丙加丙.*巽四宫.*天盘.*地盘/],
+  ["01T16", 3, /丙加癸.*离九宫.*天盘.*地盘/],
+  ["02T18", 4, /癸加丙.*巽四宫.*天盘.*地盘/],
+  ["01T02", 5, /庚加己.*兑七宫.*天盘.*地盘/],
+]) {
+  const c = chart("2030-01-" + time + ":00");
+  const before = electionEvidence(c);
+  const rows = stockPatternRows(c);
+  A.equal(rows.length, 6);
+  A.match(rows[i], re);
+  A.deepEqual(electionEvidence(c), before);
+  A.deepEqual(locate(c, "背格").marks, []);
+}
+for (const c of [
+  manualChart(both.time, 3),
+  chart(both.time, "chaibu"),
+  chart(both.time, "zhirun"),
+  { ...both, purpose: "birth" },
+  null,
+])
+  A.deepEqual(stockPatternRows(c), []);
+
 for (const [c, word, match] of [
   [reverse, "暗干伏吟", /^异文待核 · 值符、值使同宫/],
   [reverse, "星反、门反", /^全盘 · .*全反吟/],

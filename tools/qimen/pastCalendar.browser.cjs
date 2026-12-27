@@ -116,6 +116,7 @@ const { pathToFileURL } = require("node:url");
         recorded,
         /单凭宫位不能确定年份.*讲者提到“04年”.*两年多.*另记回访/s
       );
+      A.match(recorded, /2003 癸未.*2004 甲申.*同在坤宫.*未独立报出年月/s);
       A.doesNotMatch(recorded, /发病|病情|治疗|应期|用药/);
       A.equal((await p.$$("#pastResult [data-slot]")).length, 9);
       A.equal(
@@ -129,7 +130,10 @@ const { pathToFileURL } = require("node:url");
         ).screenshot({ path: process.argv[3] + "/review" + width + ".png" });
       await set("#pastYear", "2003");
       A.match(await txt(), /癸未年.*年支未落西南，对宫相冲.*本年仅作同宫比照/s);
-      A.doesNotMatch(await txt(), /04年|两年多/);
+      A.match(await txt(), /盘面比照.*2003 癸未.*2004 甲申.*同在坤宫/s);
+      A.doesNotMatch(await txt(), /04年|两年多|原例对读|W09|另记回访/);
+      A.equal((await p.$$("#pastResult figure")).length, 1);
+      await fit();
       await set("#pastYear", "2005");
       A.doesNotMatch(await txt(), /另记回访/);
       await p.select("#pastUnit", "ago");
@@ -162,14 +166,25 @@ const { pathToFileURL } = require("node:url");
           /母亲取庚.*丁丑年.*年支丑落东北，在别宫.*W14.*19:39.*地盘庚.*艮.*W21.*19:34/s
         );
         A.doesNotMatch(await txt(), /发病|病情|手术|治疗|应期|调理|用药/);
+        A.match(await txt(), /1997 丁丑.*1998 戊寅.*同在艮宫.*仅作同宫比照/s);
+        await fit();
+        await set("#pastYear", "1998");
+        A.match(
+          await txt(),
+          /戊寅年.*年支寅落东北，在别宫.*盘面比照.*1997 丁丑.*1998 戊寅.*天盘庚在离.*地盘庚在艮/s
+        );
+        A.doesNotMatch(await txt(), /W14|W21|原例对读|反馈|回应/);
+        A.equal((await p.$$("#pastResult figure")).length, 1);
         await fit();
         await set("#pastYear", "1985");
-        A.doesNotMatch(await txt(), /W14|W21/);
+        A.doesNotMatch(await txt(), /W14|W21|盘面比照/);
       }
       await set("#time", "2005-12-28T19:35");
       await open();
       await set("#pastYear", "1997");
       A.doesNotMatch(await txt(), /W14|W21/);
+      await set("#pastYear", "1998");
+      A.doesNotMatch(await txt(), /W14|W21|盘面比照/);
       await set("#time", "2007-03-17T11:48");
       await open();
       await p.select("#pastUnit", "month");

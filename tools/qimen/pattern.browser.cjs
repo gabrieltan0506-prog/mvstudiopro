@@ -155,6 +155,34 @@ const { pathToFileURL } = require("node:url");
         A.deepEqual(marks, label ? [["3", label + " · 正东"]] : []);
         await fit();
       }
+      const stock = "#patternLocate [data-stock-patterns]";
+      const rows = () =>
+        p.$$eval(stock + " p", ns => ns.map(n => n.textContent));
+      await set("#time", "2030-01-01T06:00");
+      await set("#patternQuery", "刑格悖格");
+      A.match(await text(stock), /W27 ¶1956.*不推定「背格」/s);
+      A.equal((await rows()).filter(s => s.endsWith("未见")).length, 6);
+      A.ok(await p.$('#patternLocate [data-tone][data-slot="9"]'));
+      await set("#time", "2030-01-01T16:00");
+      A.match((await rows())[3], /丙加癸.*离九宫/);
+      A.ok(await p.$('#patternLocate [data-tone][data-slot="2"]'));
+      A.equal(await p.$('#patternLocate [data-tone][data-slot="9"]'), null);
+      await set("#time", "2030-01-05T16:00");
+      A.equal(await p.$("#patternLocate figure"), null);
+      A.match(await text("#patternLocate"), /悖格（W22、W15）.*原盘未见/);
+      A.match((await rows())[2], /丙加丙.*巽四宫/);
+      await set("#time", "2030-01-03T00:00");
+      A.match((await rows())[0], /坤二宫.*天寄.*地盘旬首壬/);
+      A.match((await rows())[1], /坤二宫.*天盘值符.*地寄丙/);
+      A.match((await rows())[2], /坤二宫.*天寄.*地寄/);
+      A.equal(
+        (await p.$$('#patternLocate [data-tone][data-slot="2"]')).length,
+        1
+      );
+      await fit();
+      await set("#patternQuery", "背格");
+      A.equal(await p.$(stock + ",#patternLocate figure"), null);
+      A.match(await text("#patternLocate"), /条件未明.*¶1952.*另查/s);
       await set("#patternQuery", "庚格");
       await set("#time", "2026-01-01T16:00");
       A.match(await text("#patternLocate"), /原盘未见/);
@@ -460,25 +488,36 @@ const { pathToFileURL } = require("node:url");
     await marked("问事原盘 · 己加癸", 2, "天盘 · 地寄 · 西南");
     await p.select(picker, "");
     await noBoard();
-    await query("己庚");
-    for (const id of ["manual", "shift", "election"]) {
-      await p.click("#" + id + " summary");
-      // 择吉打开后先隐藏整区，等待 toggle 真正撤图。
-      await p.waitForFunction(
-        () => !document.querySelector("#patternLocate figure")
-      );
+    for (const [time, term, title, slot, label] of [
+      ["2026-03-15T17:30", "己庚", "己加庚", 2, "天盘 · 地盘 · 西南"],
+      ["2030-01-01T06:00", "悖格", "悖格（W22、W15）", 9, "本宫 · 正南"],
+    ]) {
+      await set("#time", time);
+      await query(term);
+      for (const id of ["manual", "shift", "election"]) {
+        await p.click("#" + id + " summary");
+        // 择吉打开后先隐藏整区，等待 toggle 真正撤图。
+        await p.waitForFunction(
+          () => !document.querySelector("#patternLocate figure")
+        );
+        await noBoard();
+        A.equal(await p.$("[data-stock-patterns]"), null);
+        await p.click("#" + id + " summary");
+        await p.waitForSelector(view + " figure", { visible: true });
+        A.equal(Boolean(await p.$("[data-stock-patterns]")), term === "悖格");
+      }
+      for (const id of ["zhirun", "chaibu"]) {
+        await p.click("#" + id);
+        await noBoard();
+        A.equal(await p.$("[data-stock-patterns]"), null);
+      }
+      await p.click("#yinpan");
+      await marked("问事原盘 · " + title, slot, label);
+      A.equal(Boolean(await p.$("[data-stock-patterns]")), term === "悖格");
+      await set("#time", "");
       await noBoard();
-      await p.click("#" + id + " summary");
-      await p.waitForSelector(view + " figure", { visible: true });
+      A.equal(await p.$("[data-stock-patterns]"), null);
     }
-    for (const id of ["zhirun", "chaibu"]) {
-      await p.click("#" + id);
-      await noBoard();
-    }
-    await p.click("#yinpan");
-    await marked("问事原盘 · 己加庚", 2, "天盘 · 地盘 · 西南");
-    await set("#time", "");
-    await noBoard();
     await p.click("#lifeMode");
     // 两种例盘均不得沿用上一位使用者隐藏的时差与出生地经度。
     for (const sample of ["#natalExample", "#lifeCompare"]) {
@@ -490,6 +529,8 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval("#offset", el => el.value), "480");
       A.equal(await p.$eval("#longitude", el => el.value), "");
     }
+    await query("悖格");
+    A.equal(await p.$("[data-stock-patterns]"), null);
     await query("乙己");
     await marked("生时原盘 · 乙加己", 9, "天盘 · 地盘 · 正南");
     A.equal(await p.$("#patternLocate .warn"), null);

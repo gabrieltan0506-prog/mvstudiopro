@@ -16,6 +16,7 @@ import { coloredStems } from "../../shared/qimenInk.ts";
 
 const sources =
   "W35《开悟之门》、W36《神奇之门》为他书。秘指《奇门遁甲秘笈大全》卷二，旨四、旨五指《奇门旨归》卷四、卷五。W15 与 W22 同文，W27 含课堂讨论。";
+const stockSource = "W27 ¶1956";
 const context = {
   戊丙: "卷面采用“青龙回首”。原讲义在投资语境下谈此组合，仍须另核事项、门方与全盘。W22 ¶1077、W15 ¶1909。",
   丙戊: "天盘丙、地盘戊。与戊加丙分向，参照 W27 ¶932。W15 ¶1911 与 W22 ¶1079 次序有异。",
@@ -86,10 +87,17 @@ const readingNotes = new Map([
     ],
   ],
   [
+    "悖格",
+    [
+      "W22 ¶1170、W15 ¶2002 记丙加地盘值符、天盘值符加丙，或丙加年、月、日、时干。原盘标记按这条核对。",
+      "W27 ¶1956 在股票一节合列「刑格悖格」。六式不逐一归作悖格，只在问事阴盘对照。",
+    ],
+  ],
+  [
     "背格（原字）",
     [
       "条件未明 · 保留原字，不按悖格落宫。",
-      "W27 ¶1267、1952 写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。",
+      "W27 ¶1267 借贷、¶1952 股票写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。问事阴盘可另查「刑格悖格」对照股票原文。",
     ],
   ],
 ]);
@@ -139,6 +147,9 @@ export function findNames(query, scope = "all") {
   return [...pairs, ...extra].filter(
     ({ pair, items }) =>
       pairNotes[pair]?.word === q ||
+      (!pair &&
+        items[0][0] === "悖格" &&
+        (q === "刑格悖格" || normalize(stockSource).includes(q))) ||
       (!pair && group?.includes(items[0][0])) ||
       normalize([pair, ...items.flat()].join("｜")).includes(
         pair ? q : part || q
@@ -158,6 +169,29 @@ export function palacePairs(c, n) {
     };
   });
 }
+// W27 ¶1956 将六式合列。只按原次序校读，不添入常规落宫或择吉条件。
+export function stockPatternRows(c) {
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual) return [];
+  const pairs = new Map();
+  for (const n of ring) {
+    for (const { pair, label } of palacePairs(c, n))
+      pairs.set(pair, c.cells[n].name + "宫 · " + label);
+  }
+  const chief = c.cells[c.chief];
+  const bing = chief.ground.indexOf("丙");
+  const head = pairs.get("丙" + c.head);
+  return [
+    "丙加符　" + (head ? head + "旬首" + c.head : "未见"),
+    "符加丙　" +
+      (bing < 0
+        ? "未见"
+        : chief.name + "宫 · 天盘值符 · " + (bing ? "地寄丙" : "地盘丙")),
+    ...["丙丙", "丙癸", "癸丙", "庚己"].map(
+      pair => pair[0] + "加" + pair[1] + "　" + (pairs.get(pair) ?? "未见")
+    ),
+  ];
+}
+
 function entry({ pair, items, label }, text) {
   const [primary, ...other] = items;
   const note = pairNotes[pair];
@@ -171,6 +205,9 @@ function entry({ pair, items, label }, text) {
     text(primary[0]) +
     "</b><br><small>" +
     text(primary[1]) +
+    (!pair && primary[0] === "悖格"
+      ? "<br>另查" + stockSource + " 股票原文「刑格悖格」"
+      : "") +
     "</small>" +
     other
       .map(
@@ -570,7 +607,11 @@ export function bindPatternBook(root, text, current) {
       result.replaceChildren();
       const hit = locatePattern(c, row);
       if (!hit) return;
-      const caption = basis + " · " + hit.title;
+      const caption =
+        basis +
+        " · " +
+        hit.title +
+        (hit.title === "悖格" ? "（W22、W15）" : "");
       if (
         hit.marks.length ||
         hit.notes.some(line => line.startsWith("全盘 · "))
@@ -618,6 +659,24 @@ export function bindPatternBook(root, text, current) {
         const line = document.createElement("p");
         line.textContent = note;
         result.append(line);
+      }
+      if (hit.title === "悖格" && c.purpose === "question") {
+        const panel = document.createElement("div");
+        panel.className = "row";
+        panel.dataset.stockPatterns = "";
+        const title = document.createElement("b");
+        title.textContent = stockSource + " · 股票原文「刑格悖格」";
+        panel.append(title);
+        const note = document.createElement("small");
+        note.textContent =
+          "前两式的「符」参照 W27 ¶45、W22 ¶1170，地盘查旬首，天盘查值符。主干、寄干分列，不推定「背格」，不据此判断买卖。";
+        panel.append(document.createElement("br"), note);
+        for (const row of stockPatternRows(c)) {
+          const line = document.createElement("p");
+          line.textContent = row;
+          panel.append(line);
+        }
+        result.append(panel);
       }
     }
     if (rows.length === 1) draw(rows[0]);
