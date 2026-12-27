@@ -112,7 +112,13 @@ const A = require("node:assert/strict");
         A.match(content, line);
         A.doesNotMatch(content, /转转|获讯候选/);
       }
+      // 同一时辰换秒，双方宫位不变，起点仍要换到新问时。
       await open("2022-03-20T09:08");
+      await open("2022-03-20T09:08:01");
+      A.equal(
+        await text(box + " strong"),
+        "获讯候选 · 北京时间 2022-03-20 09:08:01 后至 2022-03-20 22:55 前"
+      );
       await p.select("#target", "spouse");
       A.equal(await p.$(box), null);
       await p.select("#target", "self");

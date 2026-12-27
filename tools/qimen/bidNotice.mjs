@@ -26,6 +26,8 @@ export function bidNoticeMatch({ c: input, roles, data }) {
   if (
     roles.client.stem !== month[0] ||
     self !== c.locate(month[0]) ||
+    roles.client.base !== input.cells[self] ||
+    roles.focus?.base !== input.cells[self] ||
     roles.focus.n !== self ||
     roles.focus.stem !== month[0] ||
     roles.focus.present !== false

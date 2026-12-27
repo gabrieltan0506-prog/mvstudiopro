@@ -138,6 +138,24 @@ A.throws(
   () => bidNoticeMatch({ ...result, roles: ask("2026-02-27T09:08").roles }),
   /来问者与遥测/
 );
+// 同干同宫也不能借另一问的本人或所问人重算获讯时段。
+A.ok(bidNoticeMatch({ ...result }).candidate);
+for (const other of [
+  ask(time),
+  ask("2008-02-02T09:08"),
+  ask("2022-03-20T10:54"),
+  ask(time + ":01"),
+]) {
+  A.throws(() => bidNoticeMatch({ ...result, c: other.c }), /来问者与遥测/);
+  A.equal(
+    bidNoticeMatch(other).candidate.after,
+    other.c.time.replace("T", " ")
+  );
+  for (const key of ["client", "focus"]) {
+    const roles = { ...result.roles, [key]: other.roles[key] };
+    A.throws(() => bidNoticeMatch({ ...result, roles }), /来问者与遥测/);
+  }
+}
 result.c.cells[8].void = false;
 A.throws(() => bidNoticeMatch(result), /盘面与原问时间不符/);
 console.log(
