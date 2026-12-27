@@ -133,7 +133,7 @@ export function projectObservation(
   if (end <= first || start >= last)
     return "所填记录超出本次可核对的节月范围。";
   const boundary =
-    span.count < 12 && (start < first || end > last)
+    start < first || end > last
       ? "记录跨越本次核对范围，只比较范围内的部分。"
       : "";
   const origin = "原位" + palace(t.n) + "宫";
@@ -316,15 +316,14 @@ export function projectPanel(r, focus) {
       add(
         content,
         "small",
-        span.count === 12
+        (span.count === 12
           ? "从问时起，查当月及随后十一个节月的冲填。"
-          : "受历法边界限制，仅可查 " +
-              span.count +
-              " 个节月。核对范围为 " +
-              span.start.replace("T", " ") +
-              " 至 " +
-              span.endExclusive.replace("T", " ") +
-              "。"
+          : "受历法边界限制，仅可查 " + span.count + " 个节月。") +
+          "核对范围为 " +
+          span.start.replace("T", " ") +
+          " 至 " +
+          span.endExclusive.replace("T", " ") +
+          "。"
       );
       if (t.origin.length || t.moved.length)
         content.append(observation(r, start ? "opening" : "funds"));

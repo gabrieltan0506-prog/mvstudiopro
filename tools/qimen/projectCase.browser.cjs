@@ -167,6 +167,24 @@ const A = require("node:assert/strict");
           ]
         );
       };
+      await set("2020-01-17T14:32:35");
+      await open();
+      for (const tab of [2, 3]) {
+        await select(tab);
+        await fresh();
+        A.match(
+          await text(panel),
+          /核对范围为 2020-01-17 14:32:35.000 至 2021-01-05 11:23:26.311/
+        );
+        await input("date", "2021-01-05");
+        await input("time", "11:23");
+        A.match(await observed(), /只比较范围内/);
+        await input("text", "26");
+        A.doesNotMatch(await observed(), /只比较范围内|超出/);
+        A.match(await observed(), tab === 2 ? /戊子月填实/ : /不重合/);
+        await input("text", "27");
+        A.match(await observed(), /超出本次/);
+      }
       await set("1901-01-03T09:00");
       await open();
       await select(3);

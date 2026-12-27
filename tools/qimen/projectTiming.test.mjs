@@ -264,6 +264,33 @@ test("开工与到账分核，近空巽与远空坎各自对读，不以参看�
   }
 });
 
+test("完整十二节月也有起止边界，只知日期或分钟时区分跨界和未重合", () => {
+  const r = read("2020-01-17T14:32:35");
+  const span = projectTiming(r).coverage;
+  A.equal(span.count, 12);
+  A.equal(span.endExclusive, "2021-01-05T11:23:26.311");
+  for (const stage of ["opening", "funds"]) {
+    const first = clock => projectObservation(r, stage, "2020-01-17", clock);
+    const last = (clock, now) =>
+      projectObservation(r, stage, "2021-01-05", clock, now);
+    A.match(first("14:32:34"), /早于本次问时/);
+    A.match(first("14:32"), /只比较范围内/);
+    A.doesNotMatch(first("14:32:35"), /只比较范围内|早于/);
+    A.match(last(""), /只比较范围内/);
+    A.match(
+      last("11:23"),
+      stage === "opening"
+        ? /只比较范围内.*仅部分时段.*戊子月填实/
+        : /只比较范围内.*与所列时段不重合/
+    );
+    const end = Date.parse(span.endExclusive + "+08:00");
+    A.doesNotMatch(last("11:23", end - 1), /只比较范围内/);
+    A.match(last("11:23", end), /只比较范围内/);
+    A.doesNotMatch(last("11:23:26"), /只比较范围内|超出/);
+    A.match(last("11:23:27"), /超出本次/);
+  }
+});
+
 test("首尾残月与宫位没有冲填分开说明，签约仍按原问局", () => {
   const first = read("1901-01-03T09:00");
   const begin = projectTiming(first).coverage;
