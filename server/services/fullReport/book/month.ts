@@ -1,4 +1,4 @@
-import { monthWorkNote } from "../engine/birthMonth";
+import { isCashNote, monthCashNote, monthWorkNote } from "../engine/birthMonth";
 import { contrastFor } from "../engine/monthContrast";
 import {
   ratingColors,
@@ -185,9 +185,10 @@ export function monthPage(m: Reading): Page {
   const sentence = (v: string) => (/[。！？]$/.test(v) ? v : v + "。");
   const { event: action, copy } = practicalCheck(m);
   const basis = m.basis.filter(
-    x => !x.startsWith("當令") && !x.startsWith("提前見")
+    x => !isCashNote(x) && !x.startsWith("當令") && !x.startsWith("提前見")
   );
   const position = monthWorkNote(basis);
+  const cash = monthCashNote(m.basis);
   const isMonth = (s: string) =>
     s === position || /流月|月令|月干.與日主/.test(s);
   const joint = basis.filter(
@@ -247,7 +248,7 @@ export function monthPage(m: Reading): Page {
       "。" +
       reason +
       "</div>" +
-      block("當月做法", sentence(m.action)) +
+      block("當月做法", sentence(m.action) + (cash ? sentence(cash) : "")) +
       block("化解安排", m.remedy) +
       '<div class="fr-note">' +
       link(

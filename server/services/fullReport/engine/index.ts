@@ -307,9 +307,8 @@ function build(
     // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
     const scored = traces.filter(t => t.score !== null);
     const plans = dayPlans(chart, scored, attention);
-    // 日分与提醒确定后，才附上同一生时盘的月度岗位核对。
-    const workNote = compareBirth?.month(m, layers);
-    if (workNote) detail.basis.push(workNote);
+    // 日分与提醒确定后，才附上同一生时盘的月度岗位和收支核对。
+    detail.basis.push(...(compareBirth?.month(m, layers) ?? []));
     const byDate = new Map(scored.map((t, i) => [t.date, plans[i]]));
     return {
       ...m,

@@ -1,4 +1,5 @@
 import { toSimplifiedChinese } from "../simplifiedChinese";
+import { clipCashNotes } from "./engine/birthMonth";
 import { monthlyHandoff } from "./engine/monthlyGuidance";
 import type { Report } from "./report";
 
@@ -19,6 +20,7 @@ export function fromIssueDay(d: Report, start: string): Report {
     ...m,
     start,
     phases: remaining(m.phases),
+    basis: clipCashNotes(m.basis, start),
     days: m.days.filter(t => t.date >= start),
     attention: m.attention
       .filter(a => a.end >= start)

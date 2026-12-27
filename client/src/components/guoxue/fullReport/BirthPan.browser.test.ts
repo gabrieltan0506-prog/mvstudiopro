@@ -342,7 +342,10 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           )
         ).toBe(true);
       }
+      await page.select(".rr-picker select", "2028-04");
+      expect(await text()).toContain("先查周转款的可用余额");
       await nav(3);
+      expect(await text()).not.toContain("可用余额");
       expect(await text()).not.toContain("奇门");
       await nav(2);
       await page.select(".rr-picker select", "2027-05");

@@ -1,4 +1,4 @@
-import { monthWorkNote } from "./engine/birthMonth";
+import { monthCashNote, isCashNote, monthWorkNote } from "./engine/birthMonth";
 import { visibleBasis, relevantAction } from "./issueRange";
 import { yinPractice } from "../../../shared/qimenPractice";
 import {
@@ -575,6 +575,7 @@ export function factsFor(
       const basis =
         why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
       const position = monthWorkNote(basis);
+      const cash = monthCashNote(basis);
       const monthlyText = relationshipAdvice(m, m.phases, r.date);
       const annualText =
         phase && year
@@ -601,12 +602,13 @@ export function factsFor(
           (dayInView && r.date ? relevantAction(m, r.date) : m.action) +
           m.remedy +
           (!r.date && position ? position + "。" : "") +
+          (!r.date && cash ? cash + "。" : "") +
           monthlyText +
           context +
           (why
             ? " 传统取象：" +
               basis
-                .filter(v => v !== position)
+                .filter(v => v !== position && !isCashNote(v))
                 .slice(0, 3)
                 .join("、")
             : "")

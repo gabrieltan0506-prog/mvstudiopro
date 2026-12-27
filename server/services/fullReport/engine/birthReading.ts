@@ -20,7 +20,7 @@ import {
 } from "../../../../shared/bazi/yinBirth";
 import { palace, type YinPan } from "../../../../shared/bazi/yinPan";
 import type { Phase, CalendarMonth } from "./calendar";
-import { monthWorkEvidence } from "./birthMonth";
+import { monthCashEvidence, monthWorkEvidence } from "./birthMonth";
 import type { MonthLayer } from "./monthContrast";
 
 export type BirthInput = { subjectId: string; seed: BirthSeed };
@@ -391,8 +391,11 @@ export function birthReader(
         m.phases.length !== layers.length ||
         m.phases.some(p => p.active === p.luck)
       )
-        return "";
-      return monthWorkEvidence(pan, m.pillar[1], layers);
+        return [];
+      return [
+        monthWorkEvidence(pan, m.pillar[1], layers),
+        ...monthCashEvidence(pan, m, cash),
+      ].filter(Boolean);
     },
   });
 }

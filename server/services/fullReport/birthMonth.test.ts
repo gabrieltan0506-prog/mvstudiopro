@@ -8,7 +8,7 @@ import { interactiveView } from "./interactive";
 import { libraries } from "./issue";
 import { factsFor } from "./chatFacts";
 import { auditEngine, buildReaderEngine } from "./engine";
-import { monthWorkNote } from "./engine/birthMonth";
+import { isCashNote, monthCashNote, monthWorkNote } from "./engine/birthMonth";
 import { interfaceText } from "./language";
 
 const subjectId = "test-month-pan";
@@ -19,7 +19,8 @@ function sample(
   hour = 12,
   minute = 0,
   startMonth = "2050-02",
-  month = 2
+  month = 2,
+  gender: "male" | "female" = "male"
 ) {
   const c = buildBaziChart({
     year,
@@ -27,7 +28,7 @@ function sample(
     day,
     hour,
     minute,
-    gender: "male",
+    gender,
     trueSolarTime: false,
     autoChinaDst: false,
     splitZiHour: true,
@@ -61,7 +62,7 @@ it("同月岗位才合看，单方保留、反向不合断，逐日和分数完�
   expect(
     v.months.map((m, i) => ({
       ...m,
-      basis: m.basis.filter(t => t !== notes[i]),
+      basis: m.basis.filter(t => t !== notes[i] && !isCashNote(t)),
     }))
   ).toEqual(base.months);
   for (const method of ["chaibu", "zhirun"] as const)
@@ -76,7 +77,9 @@ it("同月岗位才合看，单方保留、反向不合断，逐日和分数完�
   expect(alt.years[0].birthReading!.grid.pillars).not.toEqual(
     other.input.pillars
   );
-  expect(alt.months.every(m => !monthWorkNote(m.basis))).toBe(true);
+  expect(
+    alt.months.every(m => !monthWorkNote(m.basis) && !monthCashNote(m.basis))
+  ).toBe(true);
   const support = sample(1961, 2, 1, 0, "2030-02");
   const plus = buildReaderEngine({
     ...support.input,
@@ -122,7 +125,9 @@ it("实算双方相反或岁运反向时不写整月结论，非自动成人稿�
     { ...signed, editorial: { ...editorial, audience: "student" as const } },
   ])
     expect(
-      buildReaderEngine(option).months.every(m => !monthWorkNote(m.basis))
+      buildReaderEngine(option).months.every(
+        m => !monthWorkNote(m.basis) && !monthCashNote(m.basis)
+      )
     ).toBe(true);
 });
 it.each(["basic", "extended"] as const)(
@@ -162,6 +167,15 @@ it.each(["basic", "extended"] as const)(
     };
     expect(ask("month", m.id).split(phrase)).toHaveLength(2);
     expect(ask("day", m.days[0].date)).not.toContain(phrase);
+    const sale = report.months[4];
+    const proof = interfaceText(monthCashNote(sale.basis));
+    expect(proof).toContain("成交不等于到账");
+    expect(
+      html.split('id="m-' + sale.id + '"')[1].split("</section>")[0]
+    ).toContain(proof);
+    expect(view.months[4].remedy).toContain(proof);
+    expect(ask("month", sale.id).split(proof)).toHaveLength(2);
+    expect(ask("day", sale.days[0].date)).not.toContain(proof);
     for (const r of report.months) {
       const note = monthWorkNote(r.basis);
       const part = view.months.find(v => v.id === r.id)!;
@@ -170,3 +184,44 @@ it.each(["basic", "extended"] as const)(
     }
   }
 );
+
+function signed(...args: Parameters<typeof sample>) {
+  const { input, birthPan } = sample(...args);
+  return { ...input, birthPan: birthPan("yinpan") };
+}
+it("资金受限、交易受限与临时支援独立核对，同宫及对宫只提醒一次", () => {
+  const first = (...args: Parameters<typeof sample>) =>
+    buildReaderEngine(signed(...args)).months[0].basis.filter(isCashNote);
+  expect(first(1963, 4, 3, 17, "1993-02", 4, "female")).toEqual([
+    expect.stringContaining("可用餘額"),
+  ]);
+  const same = first(1976, 17, 16, 17, "2009-02", 5);
+  expect(same).toEqual([expect.stringContaining("已驗收訂單")]);
+  expect(first(1977, 18, 17, 17, "2010-02", 6, "female")).toEqual(same);
+  const support = buildReaderEngine(
+    signed(1981, 20, 16, 30, "2032-02", 3)
+  ).months;
+  expect(monthCashNote(support[0].basis)).toContain("臨時支援只作應急");
+  expect(monthCashNote(support[1].basis)).toBe("");
+  expect(monthCashNote(support[2].basis)).toMatch(/^逐單[^。]+$/);
+  const both = buildReaderEngine(
+    signed(1978, 15, 4, 17, "2018-02", 9)
+  ).months.find(m => m.id === "2019-06")!;
+  expect(monthCashNote(both.basis)).toMatch(/逐單.+。.*支援/);
+});
+it("仅在相应运段提示支援，交运当日不带前段，截取不修改原单", () => {
+  const view = (input: ReturnType<typeof signed>) => {
+    const { report } = prepareBook(owner, input, libraries(), {
+      scope: "basic",
+    });
+    return (issueDay?: string) =>
+      interactiveView(report, { issueDay }).months[0].remedy;
+  };
+  const before = view(signed(1964, 21, 0, 17, "2019-03", 3));
+  expect(before("2019-03-24")).toContain("2019-03-24 至 2019-03-30");
+  expect(before("2019-03-31")).not.toContain("支援");
+  expect(before()).toContain("2019-03-06 至 2019-03-30");
+  const after = view(signed(2002, 22, 3, 17, "2047-05", 5));
+  expect(after()).toContain("2047-05-29 至 2047-06-05，临时支援");
+  expect(after("2047-05-30")).toContain("2047-05-30 至 2047-06-05，临时支援");
+});

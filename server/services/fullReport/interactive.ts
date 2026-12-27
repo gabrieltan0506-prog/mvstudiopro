@@ -1,4 +1,4 @@
-import { monthWorkNote } from "./engine/birthMonth";
+import { monthCashNote, monthWorkNote } from "./engine/birthMonth";
 import { z } from "zod";
 import { qimenLabels, qimenMethods } from "../../../shared/qimenMethod";
 import { branchPalace, palace, validPillar } from "../../../shared/bazi/yinPan";
@@ -658,6 +658,7 @@ export function interactiveView(
       };
     });
     const position = monthWorkNote(issued.basis);
+    const cash = monthCashNote(issued.basis);
     return {
       id: m.id,
       year: m.year,
@@ -674,7 +675,9 @@ export function interactiveView(
         (d.scope === "basic" ? cn(m.tendency) : events[0].trigger) +
         (position ? " " + cn(position) + "。" : ""),
       action: d.scope === "basic" ? cn(issued.action) : events[0].act,
-      remedy: d.scope === "basic" ? cn(m.remedy) : events[0].review,
+      remedy:
+        (d.scope === "basic" ? cn(m.remedy) : events[0].review) +
+        (cash ? " " + cn(cash) + "。" : ""),
       check: notes.length
         ? events.map(e => e.trigger + "，" + e.act).join(" ")
         : cn(practical.copy),
