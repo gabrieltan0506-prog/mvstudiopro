@@ -76,7 +76,7 @@ const fixedBirthReply = () =>
   );
 // 只拦把具体日子和盘面连在一起的问法。“今天想看本月奇门”仍是月问。
 const qimenTerms =
-  /奇门|阴盘|值符|值使|移星换斗|[阴阳]遁[一二三四五六七八九1-9]局|[休生伤杜景死惊开]门(?:落|临|受制|门迫)|[坎坤震巽乾干兑艮离][一二三四五六七八九1-9]?宫/;
+  /奇门|阴盘|起一?局|值符|值使|移星换斗|[阴阳]遁[一二三四五六七八九1-9]局|[休生伤杜景死惊开]门(?:落|临|受制|门迫)|[坎坤震巽乾干兑艮离][一二三四五六七八九1-9]?宫/;
 const calendarDate =
   /今天|今日|明天|明日|后天|后日|当天|当日|这一天|这天|那天|(?:上|下|这|本)?(?:周|星期|礼拜)[一二三四五六日天]|[一二三四五六七八九十]{1,2}月[一二三四五六七八九十]{1,3}[日号]|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|\d{4}[-/]\d{1,2}[-/]\d{1,2}/;
 const dateThenChart = new RegExp(
@@ -87,7 +87,7 @@ const dateThenChart = new RegExp(
     ")(?!(?:遁甲)?(?:看看|看|分析|判断)(?:一下)?(?:本月|这个月|下个月|流月|节月|今年|明年))"
 );
 const chartReading =
-  /(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:起一?局[,，]?)?(?:看看|看一看|看|断|判断|判|分析|推算|测)?(?:一下)?/;
+  /(?:(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:起一?局[,，]?)?|起一?局[,，]?)(?:看看|看一看|看|断|判断|判|分析|推算|测)?(?:一下)?/;
 const chartThenDate = new RegExp(
   chartReading.source +
     "[,，]?(?:" +
@@ -100,8 +100,9 @@ const eventThenChart = new RegExp(
     calendarDate.source +
     ")" +
     "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|递件|签约|开业|交接)" +
-    "[^。？！.!?；;]{0,32}?(?:用|按|照|根据)" +
-    chartReading.source
+    "[^。？！.!?；;]{0,32}?(?:(?:用|按|照|根据)" +
+    chartReading.source +
+    "|起一?局[,，]?(?:看看|看|分析|测)?(?:一下)?)"
 );
 function asksAboutEvent(text: string) {
   const match = eventThenChart.exec(text);
@@ -111,19 +112,31 @@ function asksAboutEvent(text: string) {
     subject
   );
 }
+// 只问交节起止仍是月问。把同句里另按八字核日的分句分开。
+const dayChoice =
+  /(?:哪一?[天日]|几号|[一二三四五六七八九十0-9]{1,3}[日号])(?:最|更|比较|才|是否|可以|能否)?(?:适[合宜]|宜|吉|不宜|开业|签约|递件|交接|出发)|(?:帮我|给我|替我|请|用奇门|按奇门)择日|[选挑]个?吉[日时]/;
+function selectsQimenDay(text: string) {
+  return text
+    .split(/[。？！.!?；;]|[,，](?=(?:另|再)?(?:按|用|照|根据)八字)/)
+    .some(part => qimenTerms.test(part) && dayChoice.test(part));
+}
 function usesDayQimen(value: string, daySelected: boolean, question = false) {
   const compact = compactText(value);
   const text = question
-    ? compact.replace(/(?:不(?:要|必)?|别)(?:用|看|按|参考)奇门(?:遁甲)?/g, "")
+    ? compact.replace(
+        /(?:不(?:要|必)?|别)(?:(?:用|看|按|参考)奇门(?:遁甲)?|起一?局)/g,
+        ""
+      )
     : compact;
   // 生时页上标识运段的日期本身不代表流日。
   return (
     qimenTerms.test(text) &&
     (daySelected ||
+      asksAboutEvent(text) ||
       /逐日|流日|每日吉凶|每一天|日运势/.test(text) ||
       dateThenChart.test(text) ||
       chartThenDate.test(text) ||
-      asksAboutEvent(text))
+      selectsQimenDay(text))
   );
 }
 const dayBoundary = () =>

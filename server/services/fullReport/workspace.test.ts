@@ -1600,3 +1600,58 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
   ).toBe("answered");
   expect(Array.from(x.charges.values())).toEqual([500, 18, 18]);
 }, 30000);
+
+it("命书月页区分奇门择日、独立问局与节月起止，不把越界日答写回", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const send = (text: string) =>
+    app.chat(id, {
+      ...question(),
+      scope: "report",
+      question: text,
+      reference: { month: "2026-12" },
+    });
+  const capture = vi.fn(async () =>
+    JSON.stringify({ answer: "请按当月记录核对交接安排。", citations: [0] })
+  );
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  for (const text of [
+    "這個月按奇門看哪一天適合遞件？",
+    "奇門看下個月幾號適合簽約？",
+    "用陰盤看看這個月哪天開業比較好？",
+    "哪天適合交接，請用奇門看看。",
+    "我明天要去辦事，你幫我現在起一局，看看能不能成。",
+    "起一局看看明天能不能交接。",
+    "用奇門幫我挑個吉時開業。",
+  ]) {
+    expect(await send(text), text).toMatchObject({
+      status: "refused",
+      provider: "local",
+      answer: expect.stringContaining("流月"),
+    });
+  }
+  expect(capture).not.toHaveBeenCalled();
+  capture.mockResolvedValueOnce(
+    JSON.stringify({
+      answer: "按奇门看，这个月十五号适合签约。",
+      citations: [0],
+    })
+  );
+  expect((await send("本月的工作安排怎样？")).status).toBe("refused");
+  expect((await app.read(id)).recent).toHaveLength(0);
+  expect(Array.from(x.charges.values())).toEqual([500]);
+  for (const text of [
+    "這個月的奇門流月從哪一天開始？",
+    "本月哪天交節，奇門怎樣看這個月？",
+    "不用奇門，按八字看哪天適合遞件？",
+    "今天想請你用奇門看看下個月的工作。",
+    "用奇门看本月，另按八字看哪天适合交接。",
+    "明天要去办事，不要起局，按八字看日分。",
+    "奇门择日跟流月分析有什么区别？",
+  ])
+    expect((await send(text)).status, text).toBe("answered");
+  expect(Array.from(x.charges.values())).toEqual([
+    500, 18, 18, 18, 18, 18, 18, 18,
+  ]);
+}, 30000);
