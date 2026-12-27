@@ -1600,7 +1600,7 @@ function paint() {
 }
 const nowBJ = () => new Date(Date.now() + 28800000).toISOString();
 function now() {
-  time.value = nowBJ().slice(0, 16);
+  time.value = nowBJ().slice(0, 19);
   paint();
 }
 // 例盘另起一问，不沿用上一位来问者的亲属、在场情况或辅助定位。

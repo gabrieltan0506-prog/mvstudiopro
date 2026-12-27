@@ -1,4 +1,4 @@
-import { dayPeriods } from "./election.mjs";
+import { layoutEnd } from "./election.mjs";
 import { printableTurn, turnSheet } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { layoutFace } from "./layoutFace.mjs";
@@ -77,9 +77,7 @@ function replay(r, places, requireEnd = false) {
     throw Error("选盘条件有变，请重新核对。");
   let endExclusive;
   if (requireEnd || r.endExclusive !== undefined) {
-    const [h, m] = r.time.slice(11).split(":").map(Number);
-    endExclusive = dayPeriods(r.time.slice(0, 10), h * 60 + m).next().value
-      ?.endExclusive;
+    endExclusive = layoutEnd(r.time);
     if (r.endExclusive !== undefined && endExclusive !== r.endExclusive)
       throw Error("时段已变，请重新筛选。");
   }

@@ -12,6 +12,23 @@ const ms = time => Date.parse(time + "+08:00");
 const local = millis =>
   new Date(millis + 8 * 3600000).toISOString().slice(0, 16);
 
+// 问时可精确到秒。立春同一分钟的前后两秒，年、节月与原盘必须一起切换。
+for (const [i, unit] of ["year", "month"].entries()) {
+  const a = "2026-02-04T04:02:01",
+    b = "2026-02-04T04:02:02";
+  const before = fromTime(a, unit).current,
+    after = fromTime(b, unit, "past").current;
+  A.equal(before.pillar, chart(a).pillars[i]);
+  A.equal(after.pillar, chart(b).pillars[i]);
+  A.notEqual(before.pillar, after.pillar);
+  A.equal(before.endExclusive, after.start);
+  A.throws(
+    () =>
+      timingWindows(b, points(a)[0], { unit, direction: "future", count: 1 }),
+    /应期对象/
+  );
+}
+
 // W09 ¶3152、3163。原离九冲子，转入乾六不能替代原宫。原书读年，
 // 不从来问者是否在场推定时间尺度，也不把书中说法当成已兑现的事件。
 const love = "2005-11-18T09:10";

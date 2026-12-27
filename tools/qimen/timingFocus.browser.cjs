@@ -55,6 +55,31 @@ const { pathToFileURL } = require("node:url");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await p.click("#yinpan");
+      await p.click("#rank");
+      for (const [stamp, month] of [
+        ["2026-02-04T04:02:01", "己丑"],
+        ["2026-02-04T04:02:02", "庚寅"],
+      ]) {
+        const actual = await p.evaluate(t => {
+          const now = Date.now;
+          try {
+            Date.now = () => Date.parse(t + "+08:00");
+            document.querySelector("#now").click();
+            const field = document.querySelector("#time");
+            return [
+              field.value,
+              field.validity.valid,
+              document.documentElement.scrollWidth <= innerWidth + 1,
+            ];
+          } finally {
+            Date.now = now;
+          }
+        }, stamp);
+        A.deepEqual(actual, [stamp, true, true]);
+        A.ok(
+          (await text("#timingResult")).includes("问事当期为" + month + "月")
+        );
+      }
       // 模拟换题后才送达的旧下拉事件。同一问时的座位不能覆盖资金宫。
       await setTime("2005-08-03T15:34");
       await p.click("#space");

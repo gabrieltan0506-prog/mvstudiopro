@@ -425,10 +425,29 @@ export function* dayPeriods(date, minute) {
   }
 }
 
+// 布局按所选时刻重排。按秒问事时，单盘与转宫对照都截在下一个换时或交节秒。
+export function layoutEnd(time) {
+  const [h, m, second] = time.slice(11).split(":").map(Number);
+  const minute = h * 60 + m;
+  if (second === undefined)
+    return dayPeriods(time.slice(0, 10), minute).next().value?.endExclusive;
+  if (minute >= 1375) return undefined;
+  const end = Math.floor((minute + 65) / 120) * 120 + 55;
+  const at = Date.parse(time + "+08:00");
+  const next = getSolarTermsOfYear(Number(time.slice(0, 4))).find(
+    t => t.utcMs > at
+  );
+  if (next && next.utcMs < at + ((end - minute) * 60 - second) * 1000)
+    return new Date(Math.ceil(next.utcMs / 1000) * 1000 + zone)
+      .toISOString()
+      .slice(11, 19);
+  return timeText(end);
+}
+
 export function electionCalendar(time, days = 9) {
   if (
     typeof time !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(time) ||
     !Number.isInteger(days) ||
     days < 1 ||
     days > 31
@@ -461,10 +480,14 @@ export function electionCalendar(time, days = 9) {
     }
     const origin = cycles[cycle].board;
     const slot = branch => origin.cells[branchPalace(branch)];
-    const periods = Array.from(dayPeriods(date, i === 0 ? minute : 0), p => ({
-      ...p,
-      room: slot(p.hour[1]),
-    }));
+    // 九日轮次按原问时算，出发只列尚未开始的整分钟。22:54:59 仍属当日。
+    const periods = Array.from(
+      dayPeriods(date, i === 0 ? Math.ceil(minute) : 0),
+      p => ({
+        ...p,
+        room: slot(p.hour[1]),
+      })
+    );
     const n = slot(pillar[1]).n;
     // 逐时盘只是复查。日期、时辰分别回查原局，不要求日时同支。
     const matches = palace =>

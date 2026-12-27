@@ -1,9 +1,32 @@
 import A from "node:assert/strict";
 import { plans, pairSpan } from "./layoutPlan.mjs";
 import { manualChart, chart, qimenMethods } from "./chart.mjs";
-import { electionEvidence } from "./election.mjs";
+import { electionCalendar, electionEvidence, layoutEnd } from "./election.mjs";
 import { siteLayouts } from "./shift.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
+{
+  const before = "2026-02-04T04:02:01",
+    after = "2026-02-04T04:02:02";
+  A.equal(layoutEnd(before), "04:02:02");
+  A.equal(layoutEnd(after), "04:55");
+  const span = pairSpan(before, 12, [7, 6]);
+  A.equal(span[0].time, before);
+  A.equal(span[1].time, "2026-02-04T06:02:01");
+  for (const time of [before, after]) {
+    const result = electionCalendar(time, 1);
+    A.deepEqual(result.pillars, chart(time).pillars);
+    A.equal(result.rows[0].periods[0].start, "04:03");
+  }
+  for (const [at, first] of [
+    ["22:54:59", 1],
+    ["22:55:00", 0],
+  ]) {
+    const { rows } = electionCalendar("2026-12-31T" + at, 2);
+    A.equal(rows[0].dayInCycle, first);
+    A.equal(rows[0].periods.length, 0);
+    A.equal(rows[1].dayInCycle, first + 1);
+  }
+}
 for (const time of ["2026-12-26T14:47", "2026-10-01T09:48"])
   for (const method of qimenMethods)
     for (let j = 1; j <= 9; j++) {

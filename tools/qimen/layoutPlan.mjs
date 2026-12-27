@@ -1,6 +1,6 @@
 import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
-import { electionCalendar } from "./election.mjs";
+import { layoutEnd } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
 import { auditTrial, bridges } from "./layoutAudit.mjs";
 import {
@@ -31,17 +31,17 @@ import { boardGrid } from "./electionView.mjs";
 function planTimes(start, count) {
   if (
     ![1, 12, 36].includes(count) ||
-    !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(start)
+    !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(start)
   )
     throw Error("请核对起始时间与范围。");
   const first = Date.parse(start + "Z");
   if (
     !Number.isFinite(first) ||
-    new Date(first).toISOString().slice(0, 16) !== start
+    new Date(first).toISOString().slice(0, start.length) !== start
   )
     throw Error("请核对起始日期。");
   return Array.from({ length: count }, (_, i) =>
-    new Date(first + i * 7200000).toISOString().slice(0, 16)
+    new Date(first + i * 7200000).toISOString().slice(0, start.length)
   );
 }
 export function plans(start, count, places, withLife = false) {
@@ -739,11 +739,8 @@ function showPairs(panel, time, places, origin) {
             printError.textContent = "";
             try {
               const entry = auditTrial(r.c, v, places, automatic.ju, true);
-              const period = electionCalendar(
-                time.slice(0, 16),
-                1
-              ).rows[0].periods.find(x => x.start === time.slice(11, 16));
-              if (period) entry.endExclusive = period.endExclusive;
+              const end = layoutEnd(time);
+              if (end) entry.endExclusive = end;
               printSheets([auditPage(entry, places, true)], "自选局-单盘对照");
             } catch (e) {
               printError.textContent = e.message;

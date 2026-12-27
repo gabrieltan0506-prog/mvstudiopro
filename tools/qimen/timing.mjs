@@ -263,8 +263,6 @@ function explain(point, c, unit, fill, opposite) {
 // W02 ¶42、149，W03 ¶19–21。问事对象由调用者明确选择。
 // 两个方向都包含查询当期，同宫填和对宫冲分别取最近的 count 段。
 export function timingWindows(time, point, options) {
-  if (typeof time !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(time))
-    throw Error("请提供精确到分钟的北京时间");
   const { unit, direction, count } = options ?? {};
   if (
     !units.includes(unit) ||
@@ -281,7 +279,7 @@ export function timingWindows(time, point, options) {
   const c = chart(time, "yinpan");
   const cell = c.cells[point.n];
   const step = direction === "future" ? 1 : -1;
-  const at = Date.parse(time + ":00+08:00");
+  const at = Date.parse(time + "+08:00");
   const fill = [],
     opposite = [],
     fills = [];
