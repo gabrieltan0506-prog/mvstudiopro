@@ -272,9 +272,25 @@ const askStudy = (time, opts = {}) =>
     clientSex: "female",
     ...opts,
   });
-for (const clock of ["16:55", "18:54"]) {
+// 《移星换斗实战技术揭秘》第 404–406 页记 17:21，弟子整理《阴盘奇门高级研讨》
+// 第 36–37 页记 18:19。三月班笔记第 11 页仅记辛酉。两种问时与酉时两端分别复核。
+for (const clock of ["16:55", "17:21", "18:19", "18:54"]) {
   const r = askStudy("2007-03-20T" + clock);
   const family = studyFamilyReview(r);
+  A.deepEqual(r.c.pillars, ["丁亥", "癸卯", "癸丑", "辛酉"]);
+  A.deepEqual([r.c.dun, r.c.ju, r.positions[0].stem], ["阳", 8, "庚"]);
+  A.equal(r.data.timing, undefined);
+  A.deepEqual(
+    r.data.studyYears
+      .filter(v => v.offset < 0)
+      .map(v => [v.year, v.pillar, v.n]),
+    [
+      [2003, "癸未", 2],
+      [2004, "甲申", 2],
+      [2005, "乙酉", 7],
+      [2006, "丙戌", 6],
+    ]
+  );
   A.deepEqual([family.child, family.parent, family.link], [3, 2, "我克"]);
   A.deepEqual(
     family.recent.map(v => [v.year, v.pillar, v.n]),

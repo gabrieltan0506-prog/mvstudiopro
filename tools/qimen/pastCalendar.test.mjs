@@ -231,3 +231,72 @@ test("夫妻均在场，核实主事者本人或配偶，不混用另一人的�
       A.throws(() => pastCalendar({ ...r, data }, "year", "2004"), /问事原盘/);
     }
 });
+
+test("W14 ¶701–722 本人面问，已知往事若按公历月份复核，跨节两段均保留", () => {
+  // 《奇门实战案例精选》第5–6页只记癸未时，纸图中格空、兑外乙。
+  // W14 表头记14:33，中格己、兑外辛。原文未明所述月份的历法与取期步骤。
+  const at = "2006-06-05T14:33";
+  const self = method => consult(at, "health", { present: true, method });
+  const r = self("yinpan");
+  A.deepEqual(r.c.pillars, ["丙戌", "癸巳", "乙丑", "癸未"]);
+  A.deepEqual(
+    [r.c.ju, r.roles.focus.stem, r.roles.focus.n, r.c.locate("癸")],
+    [7, "乙", 1, 4]
+  );
+  A.equal(r.data.timing, undefined);
+  const original = JSON.stringify(r.c);
+  for (const [value, year, first, second, locations] of [
+    ["2002-06", "壬午", "乙巳", "丙午", [[9, 4], [9]]],
+    [
+      "2005-06",
+      "乙酉",
+      "辛巳",
+      "壬午",
+      [
+        [7, 4],
+        [7, 9],
+      ],
+    ],
+    [
+      "2005-11",
+      "乙酉",
+      "丙戌",
+      "丁亥",
+      [
+        [7, 6],
+        [7, 6],
+      ],
+    ],
+  ]) {
+    const parts = pastCalendar(r, "month", value);
+    A.deepEqual(
+      parts.map(v => [v.pillar, v.month]),
+      [
+        [year, first],
+        [year, second],
+      ]
+    );
+    A.equal(parts[0].end, parts[1].start);
+    A.deepEqual(
+      parts.map(v => v.places.map(p => p.n)),
+      locations
+    );
+    for (const part of parts) {
+      A.deepEqual(
+        part.places.flatMap(p => p.labels),
+        ["年支" + year[1], "月支" + part.month[1]]
+      );
+      for (const p of part.places)
+        A.equal(p.relation, p.n === 9 ? "对宫相冲" : "在别宫");
+    }
+  }
+  A.equal(JSON.stringify(r.c), original);
+  for (const [method, ju] of [
+    ["chaibu", 5],
+    ["zhirun", 6],
+  ]) {
+    const other = self(method);
+    A.equal(other.c.ju, ju);
+    A.throws(() => pastCalendar(other, "month", "2005-06"), /问事原盘/);
+  }
+});
