@@ -813,7 +813,9 @@ it("周问卷跳过或漏传限制时保留已知忌口，明确解除后再显�
         },
       },
     });
-  for (const [revision, choice] of (["skip", undefined] as const).entries()) {
+  for (const [revision, choice] of Array.from(
+    (["skip", undefined] as const).entries()
+  )) {
     const updated = await save(revision, choice);
     expect(updated?.answers).toMatchObject({
       restrictFood: "yes",
@@ -890,6 +892,7 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
       });
     for (const text of [
       "转宫到正西可以吗？",
+      "生時命盤能否轉\u200b宮？",
       "生辰盤能自選局嗎？",
       "把我的生時盤改成陽遁八局。",
       "這張原盤可以換成陰九局嗎？",
@@ -1533,6 +1536,7 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
     "用奇門看這天吉凶",
     "這一天照陰盤奇門怎麼判？",
     "流日可以用奇门分析吗？",
+    "用奇\u200b門看明天",
   ]) {
     expect(await send(q)).toMatchObject({
       status: "refused",

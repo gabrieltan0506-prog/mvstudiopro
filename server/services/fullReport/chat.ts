@@ -43,9 +43,11 @@ function local(status: "unavailable" | "refused", answer?: string): ChatReply {
   };
 }
 // 只在生时上下文判定。转行、转学和另起现场局不属于移动生时原盘。
+const compactText = (value: string) =>
+  value.normalize("NFKC").replace(new RegExp("[\\s\\p{Cf}]", "gu"), "");
 const birthTerms = /生时|生辰|出生盘|命盘/;
 function changesBirthChart(value: string, birthPage: boolean) {
-  const text = value.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
+  const text = compactText(value);
   const birth = birthTerms.test(text);
   if (
     !birth &&
@@ -110,7 +112,7 @@ function asksAboutEvent(text: string) {
   );
 }
 function usesDayQimen(value: string, daySelected: boolean, question = false) {
-  const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
+  const compact = compactText(value);
   const text = question
     ? compact.replace(/(?:不(?:要|必)?|别)(?:用|看|按|参考)奇门(?:遁甲)?/g, "")
     : compact;
