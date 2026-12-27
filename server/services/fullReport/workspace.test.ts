@@ -827,6 +827,59 @@ it("断线恢复只用原单饮食限制，改答、跳过和另开请求均不�
   expect(x.billing.charge).toHaveBeenCalledTimes(1);
 }, 90000);
 
+it.each(["yinpan", "zhirun", "chaibu"] as const)(
+  "%s 生时命盘不可转宫或自选局，本地说明不扣问答积分",
+  async method => {
+    const { x, app, id } = await bookFixture(method, true);
+    const { view, pages } = await app.read(id);
+    const first = view!.years[0];
+    const reference = { page: pages, year: first.year, date: first.start };
+    const capture = vi.fn(async () =>
+      JSON.stringify({ answer: "核实原盘。", citations: [0] })
+    );
+    x.ask.mockImplementation((req, ctx) =>
+      answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+    );
+    const send = (
+      text: string,
+      ref: { page?: number; year?: number; date?: string } = reference
+    ) =>
+      app.chat(id, {
+        ...question(),
+        scope: "report",
+        question: text,
+        reference: ref,
+      });
+    for (const text of [
+      "转宫到正西可以吗？",
+      "生辰盤能自選局嗎？",
+      "帮我把命盘顺转七宫",
+      "生时盘可以移星换斗吗？",
+    ]) {
+      expect(await send(text)).toMatchObject({
+        status: "refused",
+        provider: "local",
+        answer: expect.stringContaining("生时原盘固定"),
+      });
+    }
+    expect(
+      (await send("可以把出生盘转宫吗？", { year: first.year })).status
+    ).toBe("refused");
+    expect(
+      (await send("自选局", { ...reference, date: "2027-01-02" })).answer
+    ).toContain("参考范围");
+    expect(capture).not.toHaveBeenCalled();
+    const reopened = await x.open().read(id);
+    expect(reopened.pendingAnswer).toBeUndefined();
+    expect(reopened.recent).toHaveLength(0);
+    expect(Array.from(x.charges.values())).toEqual([500]);
+    expect((await send("这个运段的年支落在哪一宫？")).status).toBe("answered");
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(Array.from(x.charges.values())).toEqual([500, 18]);
+  },
+  30000
+);
+
 it("原印本问生时段按开书日裁切，失败不扣、重试及断线恢复只交付一次", async () => {
   // 12月31日换运，次日开书。旧运段与新段的原起点都不属于可问范围。
   const { x, app, id } = await bookFixture("yinpan", true, {

@@ -166,6 +166,23 @@ export async function answerReportChat(
     input.reference.page && context.report
       ? bookSequence(context.report)[input.reference.page - 1]
       : "";
+  // 先核实页码、命书和已签发运段。生时原盘三法均固定，明确改盘请求不送模型。
+  if (input.scope === "report") {
+    const text = question.normalize("NFKC").replace(/\s+/g, "");
+    const birth = /生时|生辰|出生盘|命盘/.test(text);
+    const change =
+      /自选局|自行选局|手选局|转宫|(?:顺|逆)?转[一二三四五六七八九1-9]宫/.test(
+        text
+      );
+    if (
+      (birth && (change || /移星换斗/.test(text))) ||
+      (selected === "birth-grid" && change && !/现场|问事盘/.test(text))
+    )
+      return local(
+        "refused",
+        "生时原盘固定，不转宫、不自选局。若要核对现场布局，请在现场另起问事盘。"
+      );
+  }
   const safeExtract =
     input.scope !== "report" ||
     selected === "medical" ||

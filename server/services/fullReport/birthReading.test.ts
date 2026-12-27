@@ -165,6 +165,16 @@ it("基础五年按实际交运分段，旧档不推生时，不变动分数或�
     expect(
       JSON.stringify(ask(visible, undefined, "如何拆补移")).includes("原物保留")
     ).toBe(method === "yinpan");
+    for (const question of [
+      "补充解释一下生时九宫",
+      "移居与事业如何看",
+      "拆补法的年支怎么读",
+      "如何补充解释年支？",
+      "是否移居外地？",
+    ]) {
+      const facts = ask(visible, 2028, question);
+      expect(facts.map(f => f.sources[0].id)).toEqual(["birth-2028"]);
+    }
     const shift = JSON.stringify(ask(visible, undefined, "移星换斗怎么取？"));
     expect(
       JSON.stringify(ask(visible, undefined, "生辰盘能自选局吗？")).includes(
@@ -465,4 +475,11 @@ it("生时页问答把通用条件及异柱限制传到正文，不发送个人�
   expect(facts[0]).toContain("不能据此判断某年需要调理");
   expect(facts[0]).toContain("未核齐就不摆放");
   expect(facts[1]).toMatch(/日柱、时柱不同.*不作两盘共同判断/);
+  const site = await answerReportChat(
+    { ...request, question: "现场问事盘可以转宫吗？" },
+    { report, points: 0 },
+    models
+  );
+  expect(site.status).toBe("answered");
+  expect(JSON.parse(sent[1]).facts[0]).toContain("以下移法仅用于另起的现场局");
 });
