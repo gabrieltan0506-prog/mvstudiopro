@@ -68,22 +68,35 @@ const fixedBirthReply = () =>
     "refused",
     "生时原盘固定，不转宫、不自选局。若要核对现场布局，请在现场另起问事盘。"
   );
-// 日历问答不从月盘取应期。普通的“开门营业”“工作交接”不属于盘面判断。
+// 只拦把具体日子和盘面连在一起的问法。“今天想看本月奇门”仍是月问。
+const qimenTerms =
+  /奇门|阴盘|值符|值使|移星换斗|[阴阳]遁[一二三四五六七八九1-9]局|[休生伤杜景死惊开]门(?:落|临|受制|门迫)|[坎坤震巽乾干兑艮离][一二三四五六七八九1-9]?宫/;
+const calendarDate =
+  /今天|今日|明天|明日|后天|后日|当天|当日|这一天|这天|那天|(?:\d{4}年)?\d{1,2}月\d{1,2}[日号]|\d{4}[-/]\d{1,2}[-/]\d{1,2}/;
+const dateThenChart = new RegExp(
+  "(?:" +
+    calendarDate.source +
+    ")(?:的|能否|可以)?(?:用|照|按|根据)?(?:" +
+    qimenTerms.source +
+    ")"
+);
+const chartThenDate = new RegExp(
+  "(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:看|断|判|分析|判断|推算|测)?(?:" +
+    calendarDate.source +
+    ")(?![0-9]|所在|所属)"
+);
 function usesDayQimen(value: string, daySelected: boolean, question = false) {
   const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
   const text = question
     ? compact.replace(/(?:不(?:要|必)?|别)(?:用|看|按|参考)奇门(?:遁甲)?/g, "")
     : compact;
-  // 月页和全书也能输入明确的断日请求。生时页上标识运段的日期本身不代表流日。
-  if (
-    !daySelected &&
-    !/逐日|流日|每日吉凶|日运势|(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:看|断|判|分析|判断|推算|测)?(?:今天|明天|后天|当天|这一天|这天|那天|[0-9]{1,2}月[0-9]{1,2}[日号])|(?:今天|明天|后天|当天|这一天|这天|那天)(?:能否|可以)?(?:用|照|按)奇门/.test(
-      text
-    )
-  )
-    return false;
-  return /奇门|阴盘|值符|值使|移星换斗|[阴阳]遁[一二三四五六七八九1-9]局|[休生伤杜景死惊开]门(?:落|临|受制|门迫)|[坎坤震巽乾干兑艮离][一二三四五六七八九1-9]?宫/.test(
-    text
+  // 生时页上标识运段的日期本身不代表流日。
+  return (
+    qimenTerms.test(text) &&
+    (daySelected ||
+      /逐日|流日|每日吉凶|日运势/.test(text) ||
+      dateThenChart.test(text) ||
+      chartThenDate.test(text))
   );
 }
 const dayBoundary = () =>

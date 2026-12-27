@@ -904,3 +904,37 @@ it("按日问答与日历共用换运时点，同一天相同提醒只读一次"
   expect(read(change).match(/酉戌穿/g)).toHaveLength(1);
   expect(read(change)).toContain(view.months[6].timing!.at(-1)!.detail);
 });
+it("月页区分按具体日子断奇门与正常询问当月", async () => {
+  const capture = vi.fn(async () =>
+    JSON.stringify({ answer: "本月先核对岗位交接。", citations: [0] })
+  );
+  const ask = (question: string) =>
+    answerReportChat(
+      { ...request, question, reference: { month: "2026-12" } },
+      ctx,
+      { hydrogen: capture, glm: capture }
+    );
+  for (const q of [
+    "明天的奇門怎麼看？",
+    "用奇門看２０２７－０１－０１是否適合交接",
+    "1月1日按陰盤看如何？",
+    "用奇门判断2027年1月1日吉凶",
+    "今天生門臨震三宮，能簽約嗎？",
+  ]) {
+    expect.soft((await ask(q)).status, q).toBe("refused");
+  }
+  expect.soft(capture).not.toHaveBeenCalled();
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "明日开门落乾六宫，适合交接。", citations: [0] })
+  );
+  expect.soft((await ask("岗位交接有什么提醒？")).status).toBe("refused");
+  for (const q of [
+    "今天想看看本月奇門的工作方向",
+    "2027-01-01所在的節月，奇門怎麼看？",
+    "用奇門看2027-01-12所在的節月",
+    "今天开门营业，本月八字要注意什么？",
+    "不用奇門，按八字看明天的安排",
+  ]) {
+    expect((await ask(q)).status, q).toBe("answered");
+  }
+});

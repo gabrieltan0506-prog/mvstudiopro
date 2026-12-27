@@ -129,6 +129,25 @@ const A = require("node:assert/strict");
         A.match(list, /朱雀慎用/);
         A.doesNotMatch(list, /2025-01-30|1 月 30 日/);
       }
+      // 同日只有一段带提醒。并排时钟点齐顶，窄屏换行时下一段须在提醒下方。
+      await month("2037-01");
+      await p.click("#electRun");
+      const [first, second] = await p.$$eval(
+        "#electOutput .guide-times tbody tr",
+        rows => {
+          const row = rows.find(
+            r => r.cells[0].textContent === "2037 年 1 月 2 日"
+          );
+          return [...row.querySelectorAll("td span")].map(el => {
+            const { top, left, bottom } = el.getBoundingClientRect();
+            return { top, left, bottom, text: el.textContent };
+          });
+        }
+      );
+      A.equal(first.text, "00:55–02:55 玄武慎用");
+      A.equal(second.text, "04:55–06:55");
+      if (second.left > first.left) A.equal(first.top, second.top);
+      else A.ok(second.top >= first.bottom);
       A.deepEqual(errors, []);
       console.log(
         width,
