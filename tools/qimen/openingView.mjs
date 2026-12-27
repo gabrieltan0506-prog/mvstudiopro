@@ -2,6 +2,18 @@ import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { openingMonth, openingReview } from "./openingReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
+function showGen(container, branches) {
+  if (!branches) return;
+  const [day, hour] = branches;
+  const line = document.createElement("span");
+  line.className = "gen-branches";
+  line.textContent =
+    "原盘开门入艮墓 · " +
+    ([day && day + "日", hour && hour + "时"].filter(Boolean).join("、") ||
+      "不逢未申");
+  container.append(line);
+}
+
 function timeFacts(result, schedule) {
   const heading = document.createElement("h4");
   heading.textContent =
@@ -9,6 +21,7 @@ function timeFacts(result, schedule) {
     " · " +
     (schedule.five ? "五不遇时" : "未犯五不遇时");
   result.append(heading);
+  showGen(result, schedule.genBranches);
   for (const row of schedule.rows) {
     const { source, target, from, to } = row;
     const details = [];
@@ -136,6 +149,7 @@ export function bindOpeningReview(root, c) {
         const sub = document.createElement("span");
         sub.textContent = v.flags.join("，") || "未见所查冲克";
         button.append(label, sub);
+        showGen(button, v.genBranches);
         button.onclick = () => {
           if (
             !button.isConnected ||

@@ -102,3 +102,45 @@ test("十二个月逐条对照单次开业核对，时段起止同柱", () => {
   }
   A.equal(count, 10);
 });
+
+test("开门入艮墓取原问局，未申分日时，逢支不覆盖冲克", () => {
+  const ask = chart("2027-01-01T08:00");
+  A.equal(ask.cells[8].door, "开");
+  A.notEqual(original.cells[8].door, "开");
+  const rows = openingMonth(ask, "戊午", month);
+  A.deepEqual(
+    rows.map(r => r.genBranches),
+    [
+      [null, null],
+      [null, "未"],
+      [null, null],
+    ]
+  );
+  A.equal(rows[1].direction, "正北");
+  A.ok(rows[1].flags.includes("拟时对年命 干克"));
+  for (const row of rows) {
+    const single = openingReview(ask, "戊午", row.time);
+    A.deepEqual(single.schedule.genBranches, row.genBranches);
+    A.ok(!("pass" in single.schedule));
+    A.ok(
+      !("genBranches" in openingReview(original, "戊午", row.time).schedule)
+    );
+  }
+  for (const [when, expected] of [
+    ["06T12:54", [null, null]],
+    ["06T12:55", [null, "未"]],
+    ["06T14:55", [null, "申"]],
+    ["06T16:55", [null, null]],
+    ["09T12:00", ["未", null]],
+    ["09T14:55", ["未", "申"]],
+    ["10T12:55", ["申", "未"]],
+    ["10T14:55", ["申", "申"]],
+  ]) {
+    const v = openingReview(ask, "甲子", "2027-02-" + when);
+    A.deepEqual(v.schedule.genBranches, expected);
+    A.deepEqual(
+      v.marks.slice(-2).map(([n]) => n === 2),
+      expected.map(Boolean)
+    );
+  }
+});

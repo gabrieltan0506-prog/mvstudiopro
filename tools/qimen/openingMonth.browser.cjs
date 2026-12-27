@@ -95,6 +95,41 @@ const { pathToFileURL } = require("node:url");
       await set(month, "2026-12");
       await p.click(run);
       A.match(await text(list), /早于问事/);
+      await set("#time", "2027-01-01T08:00");
+      await p.click("#openingCase summary");
+      await p.select(year, "戊午");
+      await set(month, "2027-02");
+      await p.click(run);
+      const hint = "#openingResult .gen-branches";
+      A.equal((await p.$$(list + " .gen-branches")).length, 3);
+      const buttons = await p.$$(row);
+      await buttons[1].click();
+      A.match(await text(hint), /原盘开门入艮墓 · 未时/);
+      A.match(await text("#openingResult"), /乙克戊/);
+      A.match(
+        await text('#openingResult [data-slot="2"] .qf-note'),
+        /拟时乙未/
+      );
+      await buttons[0].click();
+      A.match(await text(hint), /不逢未申/);
+      await set(time, "2027-02-09T14:55");
+      A.match(await text(hint), /未日、申时/);
+      A.match(
+        await text('#openingResult [data-slot="2"] .qf-note'),
+        /拟日己未、拟时.+申/
+      );
+      A.deepEqual(
+        await p.$$eval("#openingCase,#openingRows button,#openingResult", ns =>
+          ns.filter(n => n.scrollWidth > n.clientWidth + 1).map(n => n.id)
+        ),
+        []
+      );
+      if (process.argv[3])
+        await (
+          await p.$("#openingCase")
+        ).screenshot({ path: process.argv[3] + "/gen" + width + ".png" });
+      await set(time, "");
+      A.equal(await p.$(hint), null);
       await set("#time", "2027-02-24T02:54");
       await p.click("#openingCase summary");
       await p.select(year, "甲子");

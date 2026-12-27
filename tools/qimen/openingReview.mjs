@@ -73,6 +73,11 @@ function checkTime(original, year, time) {
   if (Date.parse(time + "+08:00") < Date.parse(original.time + "+08:00"))
     throw Error("拟办时间早于问事时间，请核对两个时间。");
   const [day, hour] = planned.pillars.slice(2);
+  // W27 ¶503、517、1859。看原问开门，拟办盘的开门方向不参与本项。
+  const genBranches =
+    original.cells[8].door === "开"
+      ? [day, hour].map(p => ("未申".includes(p[1]) ? p[1] : null))
+      : undefined;
   const rows = [day, hour].flatMap((pillar, i) => {
     const from = i ? "拟时" : "拟日";
     return [
@@ -84,6 +89,7 @@ function checkTime(original, year, time) {
     time,
     day,
     hour,
+    ...(genBranches && { genBranches }),
     five: boardExclusions(planned).includes("五不遇时"),
     rows,
   };
@@ -129,7 +135,7 @@ export function openingReview(c, year, time) {
     notes.push("开门经生门连生年命，与开门直克年命两条并存，笔记未交代先后。");
   if (open === 8)
     notes.push(
-      "开门在艮八宫。W27 第503、1859段在开店时另论开门入墓，单列对照，不改东北开门的取方。"
+      "原问开门在东北，开业另论开门入墓。拟日、拟时分别查未、申，逢支不直接判出墓，仍须核冲克。"
     );
   if (links.openBirth === "我克")
     notes.push("开门宫克年命宫，笔记另提休门可供复核，不能直接改取休门。");
@@ -222,6 +228,7 @@ export function openingMonth(c, year, month) {
           endExclusive: period.endExclusive,
           direction,
           pattern,
+          ...(schedule.genBranches && { genBranches: schedule.genBranches }),
           flags: [...flags],
         });
     }
