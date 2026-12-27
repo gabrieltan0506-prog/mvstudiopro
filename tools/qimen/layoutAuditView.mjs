@@ -1,4 +1,4 @@
-import { layoutEnd } from "./election.mjs";
+import { layoutEnd, periodEnd } from "./election.mjs";
 import { printableTurn, turnSheet } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { layoutFace } from "./layoutFace.mjs";
@@ -43,7 +43,7 @@ export function layoutPrintError(root) {
 const countLabel = r => "取用" + r.names.length + "格 · 全盘" + r.total + "格";
 const stamp = r =>
   r.time.replace("T", " ") +
-  (r.endExclusive ? "–" + r.endExclusive : "") +
+  (r.endExclusive ? "–" + periodEnd(r.time) : "") +
   "　" +
   (r.original === r.ju ? "原局" : "自选") +
   r.dun +

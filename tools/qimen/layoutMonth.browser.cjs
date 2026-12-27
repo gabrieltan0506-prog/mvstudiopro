@@ -101,10 +101,17 @@ const A = require("node:assert/strict"),
       await minute("12:55");
       await p.click(".layout-use");
       A.match(await text(panel), /不含结束时刻/);
-      await minute("11:25");
+      await minute("11:25:43");
+      A.equal(
+        await p.$eval(
+          "#layoutMonthResult input[type=time]",
+          e => e.validity.valid
+        ),
+        true
+      );
       await p.click(".layout-use");
       await p.waitForSelector("#shift[open]");
-      A.match(await text("#shiftNote"), /11:25.*顺转7宫/);
+      A.match(await text("#shiftNote"), /11:25:43.*顺转7宫/);
       A.equal(await p.$eval("#shiftJu", e => e.value), "8");
       A.equal(await p.$("#shiftSite:checked,#siteLayout textarea"), null);
       await p.click("#shiftSite");

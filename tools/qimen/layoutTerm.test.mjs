@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import test from "node:test";
 import { chart } from "./chart.mjs";
-import { dayPeriods } from "./election.mjs";
+import { dayPeriods, periodEnd } from "./election.mjs";
 import { gateMatch } from "./layoutAudit.mjs";
 import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 
@@ -29,7 +29,12 @@ test("大雪前仅一分钟，同局同转同方也须在交节后重新选择",
     A.equal(verifySiteTime(e, [], e.time.slice(11)).day, 7);
   }
   A.deepEqual([before.endExclusive, after.endExclusive], ["14:56", "16:55"]);
+  A.equal(periodEnd(before.time), "14:55:57");
   A.deepEqual([before.pillars[1], after.pillars[1]], ["辛亥", "壬子"]);
+  A.equal(verifySiteTime(before, [], "14:55:56").day, 7);
+  A.throws(() => verifySiteTime(before, [], "14:55:57"), /已交节/);
+  A.throws(() => verifySiteTime(before, [], "14:55:60"), /不含结束/);
+  A.equal(verifySiteTime(after, [], "14:56:01").day, 7);
   A.throws(() => verifySiteTime(before, [], "14:56"), /不含结束/);
   A.throws(() => verifySiteTime(after, [], "14:55"), /不含结束/);
   A.throws(
@@ -64,12 +69,17 @@ test("冬至后仅一分钟，全格保留限制，换遁前和换时后均拒�
     /重新筛选/
   );
   A.equal(verifySiteTime(e, [], "16:54").day, 3);
+  A.equal(verifySiteTime(e, [], "16:54:59").day, 3);
+  A.throws(() => verifySiteTime(e, [], "16:55:00"), /不含结束/);
 });
 
 test("天刑剔除仅限普通择吉，冬至前后自选局分别锁遁", () => {
   const day = "2060-12-21";
   const { six } = plans(day);
   const periods = [...dayPeriods(day, 0)];
+  const before = six.find(h => h.time === day + "T10:55");
+  A.ok(verifySiteTime(before, [], "11:01:07"));
+  A.throws(() => verifySiteTime(before, [], "11:01:08"), /重新筛选|已交节/);
   for (const [start, end, dun, ju] of [
     ["10:55", "11:02", "阴", 1],
     ["11:02", "12:55", "阳", 8],
@@ -82,4 +92,20 @@ test("天刑剔除仅限普通择吉，冬至前后自选局分别锁遁", () =>
     A.equal(verifySiteTime(e, [], start).hour, 7);
     A.throws(() => verifySiteTime(e, [], end), /不含结束/);
   }
+});
+
+test("中气不换四柱和遁，过交节秒也不能沿用原选项", () => {
+  const date = "1964-10-23";
+  const { audit } = plans(date);
+  const early = audit.find(
+    e => e.ju === 9 && e.delta === 0 && e.time.endsWith("T16:55")
+  );
+  const a = chart(date + "T17:20:30"),
+    b = chart(date + "T17:20:31");
+  A.deepEqual(a.pillars, b.pillars);
+  A.equal(a.dun, b.dun);
+  A.notEqual(a.term, b.term);
+  A.equal(periodEnd(early.time), "17:20:31");
+  A.equal(verifySiteTime(early, [], "17:20:30").day, 3);
+  A.throws(() => verifySiteTime(early, [], "17:20:31"), /已交节/);
 });

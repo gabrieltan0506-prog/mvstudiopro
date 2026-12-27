@@ -43,9 +43,11 @@ export function bindManual($, text, reviewPlan) {
   let original;
   const resetPlan = bindPlan($, (time, n, plan) => {
     if (!root.open || original?.method !== "yinpan") return;
-    $("#time").value = time;
+    // 时间框用方向键回到整分会保留 :00，问时框会自动省去零秒。
+    const target = time.replace(/(T\d{2}:\d{2}):00$/, "$1");
+    $("#time").value = target;
     $("#time").dispatchEvent(new Event("input", { bubbles: true }));
-    if (original?.time !== time || original.method !== "yinpan") return;
+    if (original?.time !== target || original.method !== "yinpan") return;
     ju.value = String(n);
     render();
     if (!use.hidden) {

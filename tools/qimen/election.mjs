@@ -425,12 +425,17 @@ export function* dayPeriods(date, minute) {
   }
 }
 
-// 布局按所选时刻重排。按秒问事时，单盘与转宫对照都截在下一个换时或交节秒。
+// 整分钟的布局筛选保留原分段键。按秒复核或实际动身须另取交节截止。
 export function layoutEnd(time) {
-  const [h, m, second] = time.slice(11).split(":").map(Number);
+  if (time.length !== 16) return periodEnd(time);
+  const [h, m] = time.slice(11).split(":").map(Number);
+  return dayPeriods(time.slice(0, 10), h * 60 + m).next().value?.endExclusive;
+}
+
+// 取第一个不可用的北京时间（不含）。节气在分内时不能把余下数秒当作前盘。
+export function periodEnd(time) {
+  const [h, m, second = 0] = time.slice(11).split(":").map(Number);
   const minute = h * 60 + m;
-  if (second === undefined)
-    return dayPeriods(time.slice(0, 10), minute).next().value?.endExclusive;
   if (minute >= 1375) return undefined;
   const end = Math.floor((minute + 65) / 120) * 120 + 55;
   const at = Date.parse(time + "+08:00");
@@ -440,7 +445,8 @@ export function layoutEnd(time) {
   if (next && next.utcMs < at + ((end - minute) * 60 - second) * 1000)
     return new Date(Math.ceil(next.utcMs / 1000) * 1000 + zone)
       .toISOString()
-      .slice(11, 19);
+      .slice(11, 19)
+      .replace(/:00$/, "");
   return timeText(end);
 }
 

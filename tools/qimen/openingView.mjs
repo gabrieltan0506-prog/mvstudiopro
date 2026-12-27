@@ -1,3 +1,4 @@
+import { periodEnd } from "./election.mjs";
 import { openingExample } from "./electionOpeningCase.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { openingMonth, openingReview } from "./openingReview.mjs";
@@ -142,7 +143,7 @@ export function bindOpeningReview(root, c) {
       hint.textContent =
         "共 " +
         data.length +
-        " 段。下列时方来自普通开店筛选，冲克另查原问日与年命。点时段对照原盘，未见冲克也不直接定吉。";
+        " 段，截止时刻不含在内。下列时方来自普通开店筛选，冲克另查原问日与年命。点时段对照原盘，未见冲克也不直接定吉。";
       rows.append(hint);
       for (const v of data) {
         const button = document.createElement("button");
@@ -153,7 +154,7 @@ export function bindOpeningReview(root, c) {
         label.textContent =
           v.time.replace("T", " ") +
           "–" +
-          v.endExclusive +
+          periodEnd(v.time) +
           " · " +
           v.direction +
           "开门 · " +

@@ -2,7 +2,7 @@ import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { auditTrial, wealth, gateMatch } from "./layoutAudit.mjs";
 import { showAudit, auditPage, layoutPrintError } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
-import { electionMonth, electionCalendar } from "./election.mjs";
+import { electionMonth, electionCalendar, periodEnd } from "./election.mjs";
 import { manualChart, chart } from "./chart.mjs";
 import { pairedTrials, clockwise, turnLabel } from "./shift.mjs";
 import { layoutHits } from "./favorableLayout.mjs";
@@ -44,7 +44,7 @@ export function* monthTrials(month, places, review) {
 
 function caption(entry) {
   return [
-    entry.time.replace("T", " ") + "–" + entry.endExclusive,
+    entry.time.replace("T", " ") + "–" + periodEnd(entry.time),
     entry.dun + "遁" + entry.ju + "局",
     turnLabel(entry.delta),
     ...entry.roles.map(
@@ -52,11 +52,11 @@ function caption(entry) {
     ),
   ].join("　");
 }
-// 到场分钟必须在选中的半开区间内，并重新核对日时两宫。
+// 到场时刻必须在选中的半开区间内，并重新核对日时两宫。
 export function verifySiteTime(entry, places, clock) {
   const time = entry.time.slice(0, 11) + clock;
   if (
-    !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock) ||
+    !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(clock) ||
     time < entry.time ||
     clock >= entry.endExclusive
   )
@@ -82,6 +82,11 @@ function siteMatch(c, entry, places) {
     )
   )
     throw Error("所选时间或局数已变，请重新筛选。");
+  // 整月候选按整分钟列示，现场不能用分钟起点替代交节后的实际秒。
+  // 中气可能不换四柱或遁，仍须另核节气。
+  const original = chart(entry.time);
+  if (c.term !== original.term)
+    throw Error("现场时刻已交节，请另选新时段或按现场时间重新起局。");
   const trials = pairedTrials(c, places);
   if (entry.status !== undefined) {
     const trial = trials.find(t => t.delta === entry.delta);
@@ -89,7 +94,7 @@ function siteMatch(c, entry, places) {
     if (
       !fresh ||
       !gateMatch(fresh) ||
-      chart(entry.time).pillars.join("") !== c.pillars.join("") ||
+      original.pillars.join("") !== c.pillars.join("") ||
       JSON.stringify({
         ...fresh,
         time: entry.time,
@@ -235,6 +240,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
           message = document.createElement("p");
         label.textContent = "现场北京时间 ";
         clock.type = "time";
+        clock.step = "1";
         clock.value = entry.time.slice(11);
         clock.min = clock.value;
         clock.oninput = event => {

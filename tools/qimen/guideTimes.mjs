@@ -1,5 +1,5 @@
 import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
-import { dayPeriods, electionTopics } from "./election.mjs";
+import { dayPeriods, electionTopics, periodEnd } from "./election.mjs";
 
 // 交给书页和打印的只有日历日期、钟点。逐段去重，不跨交节合并相邻时段。
 export function guideTimes(model) {
@@ -14,7 +14,7 @@ export function guideTimes(model) {
           topic => chosenDirections(period, topic).length
         )
       )
-        times.add(period.start + "–" + period.endExclusive);
+        times.add(period.start + "–" + periodEnd(date + "T" + period.start));
     }
     if (times.size) days.push({ date, times: [...times] });
   }
@@ -29,7 +29,7 @@ function timeCell(date, time) {
   if (
     !p ||
     p.start !== from ||
-    p.endExclusive !== end ||
+    periodEnd(date + "T" + from) !== end ||
     !Object.keys(electionTopics).some(
       topic => chosenDirections(p, topic).length
     )
@@ -45,7 +45,7 @@ export function guideTable(days) {
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       !times.length ||
-      !times.every(time => /^\d{2}:\d{2}–\d{2}:\d{2}$/.test(time))
+      !times.every(time => /^\d{2}:\d{2}–\d{2}:\d{2}(?::\d{2})?$/.test(time))
     )
       throw Error("请重新查询吉日吉时");
     const [year, month, day] = date.split("-");

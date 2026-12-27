@@ -201,6 +201,7 @@ const { pathToFileURL } = require("node:url");
       await p.click(run);
       const split = await p.$$(row);
       A.equal(split.length, 2);
+      A.match(await split[0].evaluate(el => el.textContent), /02:48–02:48:43/);
       for (const [i, start] of ["02:48", "02:49"].entries()) {
         await split[i].click();
         A.equal(await value(time), "2068-03-20T" + start);

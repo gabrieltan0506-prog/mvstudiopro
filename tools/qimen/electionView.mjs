@@ -1,3 +1,4 @@
+import { periodEnd } from "./election.mjs";
 import {
   activities,
   departurePlan,
@@ -20,6 +21,10 @@ export function coloredSymbol(name, star = false) {
   return `<span data-symbol="${esc(name)}" style="${symbolCss(name)}">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
 }
 
+function slot(row, period) {
+  return period.start + "–" + periodEnd(row.date + "T" + period.start);
+}
+
 function hourNote(board) {
   const { kind, label } = board.hourGod;
   return label
@@ -40,7 +45,7 @@ export function electionSummary(row, period, item) {
     .filter(Boolean)
     .join("，");
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
-    <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
+    <b>${esc(slot(row, period))}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
     <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     <span>${esc(item.pattern)}</span>${hourNote(period.board)}
     ${item.topic === "renovation" ? `<span>问局第 ${period.dayInCycle} 天 · ${period.dayInCycle <= 7 ? "七天内" : "九天内"}</span>` : ""}
@@ -57,7 +62,7 @@ export function electionView(row, period, item, style, fromTime) {
   return `<section class="elec-panel" data-board="period">
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
-      <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
+      <p><b>${esc(slot(row, period))}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
       <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>

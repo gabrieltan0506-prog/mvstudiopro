@@ -1,6 +1,6 @@
 import { renovationDirections } from "./renovation.mjs";
 import { electionHour } from "./electionHour.mjs";
-import { dayPeriods } from "./election.mjs";
+import { dayPeriods, periodEnd } from "./election.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { eligibleTarget, sameRecord } from "./electionTarget.mjs";
 export { eligibleTarget };
@@ -95,7 +95,8 @@ export function departurePlan(period, item, date, fromTime) {
   if (fromTime) {
     const at = clock => Date.parse(date + "T" + clock + "+08:00");
     const asked = Date.parse(fromTime + "+08:00");
-    const end = at(period.endExclusive);
+    const cutoff = periodEnd(date + "T" + period.start);
+    const end = at(cutoff);
     // 交节或换时后，旧段不能再用“已提前到场”保留。
     if (!(asked < end)) throw Error("请按问时重新选择未结束的时段");
     const prepared = asked + 30 * 60000;
@@ -111,7 +112,7 @@ export function departurePlan(period, item, date, fromTime) {
             ? "仅适合已提前到目的地" +
               side +
               "的人。停留约 30 分钟后，须在 " +
-              period.endExclusive +
+              cutoff +
               " 前向" +
               direction +
               "出发。若来不及，请另选时段。"
@@ -120,7 +121,7 @@ export function departurePlan(period, item, date, fromTime) {
               "的路程时间，停留约 30 分钟后，在 " +
               period.start +
               " 至 " +
-              period.endExclusive +
+              cutoff +
               " 之间向" +
               direction +
               "出发，不含结束时刻。若来不及，请另选时段。"),

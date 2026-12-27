@@ -344,7 +344,7 @@ async function checkRetry(page, host, button, pages) {
         await p.click(panel + ".audit-use");
         A.match(await text(panel), /不含结束时刻/);
         const minute = await p.$eval(panel + "input[type=time]", n => n.min);
-        await set(panel + "input[type=time]", minute);
+        await set(panel + "input[type=time]", minute + ":00");
         await p.click(panel + ".audit-use");
         await p.waitForSelector("#shift[open]");
         A.match(await text("#siteLayout"), /四害待解/);
@@ -395,9 +395,10 @@ async function checkRetry(page, host, button, pages) {
       A.notEqual(value, undefined);
       await p.select(option, value);
       for (const face of faces) A.ok((await text(page)).includes(face));
-      await set(panel + "input[type=time]", "01:02");
+      await set(panel + "input[type=time]", "01:02:37");
       await p.click(panel + ".audit-use");
       await p.waitForSelector("#shift[open]");
+      A.match(await text("#shiftNote"), /01:02:37/);
       A.match(
         await text("#siteLayout .bridge-hold"),
         /日时两宫相克.*未找到合适的通关宫/

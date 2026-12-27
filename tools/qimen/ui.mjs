@@ -54,6 +54,7 @@ import {
   electionCalendar,
   electionMonth,
   electionTopics,
+  periodEnd,
 } from "./election.mjs";
 import {
   coloredSymbol,
@@ -1473,7 +1474,7 @@ $("#electRun").onclick = () => {
                 "时-" +
                 period.start.replace(":", "") +
                 "-" +
-                period.endExclusive.replace(":", "") +
+                periodEnd(row.date + "T" + period.start).replaceAll(":", "") +
                 "-" +
                 item.direction +
                 period.board.cells[item.n].door +
