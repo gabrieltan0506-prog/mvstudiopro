@@ -38,6 +38,14 @@ export function combinations(b, n) {
 function conflicts(x) {
   return [adversePair(x), wonderControl(x)?.name].filter(Boolean);
 }
+// 自选布局另审第三宫，不套普通择吉八门方。宫克门为受制，门克宫仍按门迫待解。
+function bridgeDoor(x) {
+  if (!controls(x.phase, doorPhase[x.door])) return "";
+  return (
+    restRestriction(x) ||
+    x.phase + "克" + x.door + "门" + doorPhase[x.door] + "，门受制，不取"
+  );
+}
 // 相克只试查两段相生的第三宫，不移动日时、不消除原盘标记。
 export function bridges(b, places) {
   const a = b.cells[b.day],
@@ -50,7 +58,7 @@ export function bridges(b, places) {
       return [];
     const issues = [
       places.length && !places.includes(n) && "不在可摆方位",
-      !electionDirection(x) && (restRestriction(x) || x.door + "门或门向不合"),
+      bridgeDoor(x),
       ["腾蛇", "螣蛇", "騰蛇"].includes(x.god) && "腾蛇",
       x.sky.startsWith("庚") && "庚居首",
       ...x.blocks,
@@ -120,7 +128,8 @@ export const singleMatch = r =>
   r.fits &&
   r.roles.length === 2 &&
   r.roles.every(
-    x => ["休", "生", "开"].includes(x.door) && !["壬丙", "丙壬"].includes(x.pair)
+    x =>
+      ["休", "生", "开"].includes(x.door) && !["壬丙", "丙壬"].includes(x.pair)
   ) &&
   r.roles.filter(roleMatch).length === 1;
 export const shortMatch = r =>
@@ -150,12 +159,18 @@ export function auditTrial(
   const names = [...new Set(roles.flatMap(r => r.names))];
   if (!compareOnly && !names.length && !roles.some(r => r.reason)) return null;
   // 兼格只列不同格名，其他宫不借给日时。四害、受制等仍须逐宫另核。
+  const middle = t.supports ? [] : bridges(b, places);
   const other = ring
     .filter(n => !ns.includes(n))
     .flatMap(n => {
       const x = b.cells[n],
         matches = combinations(b, n);
       if (!matches.length) return [];
+      const doorLimit = middle.some(m => m.n === n)
+        ? bridgeDoor(x)
+        : electionDirection(x)
+          ? ""
+          : "门向不合";
       return [
         {
           n,
@@ -166,7 +181,7 @@ export function auditTrial(
             ...x.labels,
             ...x.blocks,
             ...conflicts(x),
-            ...(!electionDirection(x) ? ["门向不合"] : []),
+            ...(doorLimit ? [doorLimit] : []),
             ...(x.god === "腾蛇" ? ["腾蛇"] : []),
             ...(x.sky.startsWith("庚") ? ["庚居首"] : []),
             ...(places.length && !places.includes(n) ? ["方位外"] : []),
@@ -184,7 +199,6 @@ export function auditTrial(
       conflicts(b.cells[n]).map(v => b.cells[n].direction + v)
     ),
   ];
-  const middle = t.supports ? [] : bridges(b, places);
   const way =
     middle.find(x => x.state === "通关待审") ??
     middle.find(x => x.state === "先解再核");

@@ -371,7 +371,7 @@ async function checkRetry(page, host, button, pages) {
       const detail = "#pairDetail ";
       A.match(
         await text(detail + '[data-bridge="9"]'),
-        /木生火、火生土.*正南休门.*门向不合.*不取/s
+        /木生火、火生土.*正南休门.*门迫.*先解再核/s
       );
       await p.click('#pairResult [data-delta="1"]');
       A.equal(await p.$(detail + '[data-bridge="9"]'), null);

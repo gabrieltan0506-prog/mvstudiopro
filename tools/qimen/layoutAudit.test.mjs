@@ -189,8 +189,32 @@ const rawBridge = compareBridge(bothTrials[0]);
 A.ok(gateMatch(rawBridge));
 A.deepEqual(
   rawBridge.middle.map(m => [m.path, m.n, m.state]),
-  [["木生火、火生土", 9, "不取"]]
+  [["木生火、火生土", 9, "先解再核"]]
 );
+A.deepEqual(rawBridge.middle[0].issues, []);
+A.ok(bothTrials[0].board.cells[9].labels.includes("门迫"));
+A.equal(rawBridge.status, "另有限制");
+A.ok(rawBridge.limits.some(s => s.includes("方位不合")));
+A.equal(bridges(bothTrials[0].board, [2, 4])[0].state, "不取");
+// 正北惊门未受制，虽不属普通择吉八门方，仍可独立待审。原局门反吟不能消除。
+const separate = manualChart(timeBridge, 7);
+const independent = auditTrial(
+  separate,
+  pairedTrials(separate).find(t => t.delta === -2),
+  []
+);
+A.equal(independent.middle[0].n, 1);
+A.equal(independent.middle[0].state, "通关待审");
+A.ok(independent.limits.includes("原局门反吟"));
+A.equal(independent.status, "另有限制");
+A.equal(gateMatch(independent), false);
+// 宫克门也适用于东北休门，不能只查西南。
+const constrained = pairedTrials(manualChart(timeBridge, 9)).find(
+  t => t.delta === -2
+);
+const northEast = bridges(constrained.board, []).find(m => m.n === 8);
+A.equal(northEast.state, "不取");
+A.ok(northEast.issues.includes("土克休门水，门受制，不取"));
 const shiftedBridge = compareBridge(bothTrials.find(t => t.delta === 1));
 A.ok(gateMatch(shiftedBridge));
 A.deepEqual(
@@ -208,7 +232,7 @@ A.deepEqual(
 );
 A.ok(shiftedBridge.middle[0].issues.some(s => s.includes("悖格")));
 A.ok(shiftedBridge.middle[1].issues.some(s => s.includes("休门受制")));
-console.log("五种通关路径无日时和对宫重叠，正南不取、两土方的对宫分查通过");
+console.log("五种通关路径无日时和对宫重叠，正南门迫待解、两土方的对宫分查通过");
 
 // 全格单张和选印也必须在进入排版前重核结束时间，不能沿用上一时段的末点。
 import { auditPage } from "./layoutAuditView.mjs";
