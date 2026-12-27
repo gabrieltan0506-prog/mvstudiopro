@@ -596,7 +596,29 @@ function panel(r) {
     '</p></div><div id="palaceInfo" aria-live="polite"></div></aside>'
   );
 }
+// 合表按时段合并，同一时段中每个角色的冲填仍要分别计数。
+function scheduleLimit(slots, points, c, count) {
+  const scope = "已到历法边界，仅列出 1901 至 2099 年内的完整区间。";
+  if (!slots.length) return scope + "此方向没有完整的冲填候选。";
+  const hits = slots.flatMap(slot => slot.roles);
+  const limited = [];
+  for (const p of points) {
+    const rows = hits.filter(row => row.point === p);
+    const fill = rows.filter(row => row.action === "填实").length;
+    const opposite = rows.length - fill;
+    if (fill === count && opposite === count) continue;
+    const name = p.role.split("（")[0];
+    const action = c.cells[p.n].void ? "冲实" : "冲动";
+    limited.push(
+      rows.length
+        ? `${name}填实 ${fill} 段，${action} ${opposite} 段。`
+        : name + "没有完整的冲填候选。"
+    );
+  }
+  return limited.length ? scope + limited.join("") : "";
+}
 function timingPanel(points, c) {
+  const count = 2;
   // 窄屏选项只列对象和原宫。合干、换干等完整取用依据保留在结果首行。
   const job = points[0].topic === "job",
     money = points[0].topic === "money";
@@ -620,7 +642,7 @@ function timingPanel(points, c) {
       const result = timingWindows(time.value, p, {
         unit,
         direction: val("timingDirection"),
-        count: 2,
+        count,
       });
       const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
       const period = (z, target) => {
@@ -706,12 +728,14 @@ function timingPanel(points, c) {
           const slots = schedule(currentTime, p, {
             unit,
             direction,
-            count: 2,
+            count,
           });
-          if (!slots.length) {
-            const none = document.createElement("p");
-            none.textContent = "此方向已无完整区间。";
-            compare.append(none);
+          const limit = scheduleLimit(slots, points, c, count);
+          if (limit) {
+            const note = document.createElement("p");
+            note.className = "schedule-limit";
+            note.textContent = limit;
+            compare.append(note);
           }
           for (const slot of slots) {
             const line = document.createElement("section");
