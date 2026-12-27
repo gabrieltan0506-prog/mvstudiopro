@@ -290,7 +290,11 @@ export function locateAux(c, { kind, value } = {}) {
     index = kind === "index",
     source = "W09 ¶1994";
   if (index && (k < 1 || k > 9))
-    return found(null, "只对照从一开始的宫号，请另用年命或座位定位。", source);
+    return found(
+      null,
+      "只对照从一开始的宫号，超出九宫不按报数取余，请另选定位方式。",
+      source
+    );
   if (!index && k % 9 === 0)
     return found(
       null,

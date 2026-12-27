@@ -703,8 +703,11 @@ export function consult(
       data.movement = moves;
       if (focus.pillar !== "日干" || delegate) {
         title = "先核实晋升条件，暂不判断上下级关系";
+        // 人岗共用时干的代问已在上文交代换干和原宫。
+        if (delegate && (platform || spouse)) detail += personOrigin();
         detail +=
-          focus.pillar + "已用于确定当事人，不能套用日干为本人时的竞争关系。";
+          (delegate ? "本次为亲属代问" : focus.pillar + "已用于确定当事人") +
+          "，不能套用日干为本人时的竞争关系。";
       } else {
         const lead = point("上级（年干）", year),
           peer = point("同级或直属主管（月干）", month);

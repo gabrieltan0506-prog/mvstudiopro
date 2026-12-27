@@ -208,7 +208,7 @@ function auxiliary() {
     kind === "year"
       ? "出生年干或干支"
       : kind === "index"
-        ? "现场编号"
+        ? "名单编号"
         : "两位以内的数字";
   $("#auxVal").placeholder = kind === "year" ? "戊午" : "示例 3";
   const value = seat ? val("auxSeat") : val("auxVal");
@@ -216,7 +216,13 @@ function auxiliary() {
   r.textContent = "";
   if (!live) return;
   const person = live.roles.focus;
-  $("#auxWho").textContent = "辅助定位对象为" + person.label + "。";
+  $("#auxWho").textContent =
+    "辅助定位对象为" +
+    person.label +
+    "。" +
+    (kind === "index"
+      ? "多人不在场且年命不详时，可按名单从一开始编号，只填序号（W09 ¶1994）。"
+      : "");
   if (seat && selfReading) {
     r.textContent = "自占本人以自己为参照，不能用相对座位定位自己。";
     return;
@@ -798,7 +804,11 @@ function ask() {
     roles.focus.stem +
     "看前因与后续</summary><p>" +
     (c.method === "yinpan"
-      ? "一盘多测不按提问次数翻宫。同一人从婚姻改问事业，可重看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W21 ¶356，W09 ¶1977、3661–3664）。</p><p>" +
+      ? "一盘多测不按提问次数翻宫。W21 ¶356 的原例以日干看本人，从婚姻改问事业时再看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W09 ¶1977、3661–3664）。</p><p>本次追溯" +
+        text(roles.focus.label) +
+        "，原宫为" +
+        text(c.cells[trace.n].name) +
+        "宫。" +
         (r.data.transfer ? "此处追本人，酒店转让另从正财宫追后续。" : "")
       : "") +
     text(trace.explanation) +
