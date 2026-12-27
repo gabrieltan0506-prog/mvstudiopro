@@ -37,6 +37,31 @@ const A = require("node:assert/strict");
       A.match(text, /W21 ¶356 的原例以日干看本人/);
       A.match(text, expected);
     };
+    const moves = "#palaceTrace [data-trace]";
+    const verifyPath = async numbers => {
+      const buttons = await p.$$(moves);
+      A.deepEqual(
+        await p.$$eval(moves, list => list.map(el => Number(el.dataset.trace))),
+        numbers
+      );
+      for (const [i, button] of buttons.entries()) {
+        await button.click();
+        A.equal(
+          await p.$eval(".grid .current", n => Number(n.dataset.palace)),
+          numbers[i]
+        );
+        A.equal(
+          await p.$eval(".grid .current", n => n === document.activeElement),
+          true
+        );
+      }
+      A.ok(
+        await p.$eval(
+          "#palaceTrace",
+          el => el.scrollWidth <= el.clientWidth + 1
+        )
+      );
+    };
     const cleared = async () => {
       A.equal(await p.$eval("#auxVal", e => e.value), "");
       A.equal(await txt("#auxResult"), "");
@@ -48,6 +73,18 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#rank");
+      // W24 ¶1951、W32 ¶1837 的乙未日。W09 ¶2082 写作十七日，翻向以 ¶2111 为准。
+      await set("#time", "2005-05-11T09:35");
+      await trace(/天乙 → 地乙，到坤二宫.*地丙 → 天丙，到艮八宫/s);
+      await verifyPath([4, 2, 6, 8, 8, 6, 2]);
+      const oldMove = await p.$(moves);
+      await set("#time", "2006-08-21T07:17");
+      await trace(
+        /伏吟近转参看巽四宫.*地壬 → 天壬，仍在坤二宫.*地己 → 天己，仍在坤二宫/s
+      );
+      await verifyPath([2, 4, 2, 2, 2]);
+      await oldMove.evaluate(el => el.click());
+      A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "2");
       await set("#time", "2021-01-13T04:08");
       await p.select("#target", "spouse");
       await p.select("#targetHere", "away");
@@ -79,12 +116,14 @@ const A = require("node:assert/strict");
       ]) {
         if (topic !== "rank") await p.click("#" + topic);
         await trace(/本次追溯儿子，原宫为坤二宫。.*从丁原宫出发/s);
+        A.match(await txt("#palaceTrace"), /近空参看巽四宫.*翻宫仍从原宫起/);
         if (["rank", "job", "love"].includes(topic)) {
           await p.click("#timingResult .when-period");
           A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "2");
         }
       }
       await p.select("#targetHere", "away");
+      A.match(await txt("#palaceTrace"), /远空参看坎一宫.*翻宫仍从原宫起/);
       await p.click("#auxBox > summary");
       await p.select("#kind", "index");
       A.match(await txt("#auxValueLabel"), /名单编号/);
@@ -104,6 +143,12 @@ const A = require("node:assert/strict");
       await set("#auxVal", "6");
       await p.select("#kind", "number");
       await cleared();
+      await p.click("#money");
+      await p.select("#relation", "ordinary");
+      await p.select("#moneyMode", "loan");
+      A.match(await txt("#palaceTrace"), /借贷另查值符、值使原宫/);
+      await p.click("#lifeMode");
+      A.equal(await p.$("#palaceTrace"), null);
       A.deepEqual(errors, []);
       console.log(
         width,

@@ -709,6 +709,82 @@ function clearHouseholder() {
   clearPersonInputs();
 }
 
+// 近远转宫补看当下。翻宫仍从所问者的原宫起，不沿转入宫继续找。
+function tracePanel(r) {
+  const { c, roles, positions, data } = r;
+  const trace = tracePalace(c, roles.focus.stem);
+  const yin = c.method === "yinpan";
+  const me = positions[0];
+  const link = (n, label) =>
+    `<button type="button" data-trace="${n}" aria-controls="palaceInfo">${text(label + c.cells[n].name + "宫")}</button>`;
+  const path = past => {
+    const key = past ? "past" : "future";
+    if (!yin) return "<p>" + trace[key].map(text).join("<br>") + "</p>";
+    const [from, to] = past ? ["天", "地"] : ["地", "天"];
+    return trace.paths[key]
+      .map(steps => {
+        const buttons = steps.map(({ stem, n }, i) => {
+          const same = (i ? steps[i - 1].n : trace.n) === n;
+          return link(
+            n,
+            i +
+              1 +
+              " · " +
+              from +
+              stem +
+              " → " +
+              to +
+              stem +
+              (same ? "，仍在" : "，到")
+          );
+        });
+        return '<p class="when-pick">' + buttons.join("") + "</p>";
+      })
+      .join("");
+  };
+  let context = "";
+  if (yin) {
+    context =
+      "<p>本次追溯" +
+      text(roles.focus.label) +
+      "，原宫为" +
+      text(c.cells[trace.n].name) +
+      "宫。";
+    if (me.dest !== trace.n)
+      context += text(
+        me.method + "参看" + me.cell.name + "宫，属于转宫。翻宫仍从原宫起。"
+      );
+    if (data.transfer) context += "此处追本人，酒店转让另从正财宫追后续。";
+    if (data.loan) context += "这里追问的是人的变化，借贷另查值符、值使原宫。";
+    context +=
+      '</p><p class="when-pick">' +
+      link(trace.n, "原宫 · ") +
+      (me.dest === trace.n ? "" : link(me.dest, me.method + "参看 · ")) +
+      "</p>";
+  }
+  return (
+    '<details id="palaceTrace"><summary>' +
+    (yin ? "翻宫 · " : "") +
+    "从" +
+    roles.focus.stem +
+    "看前因与后续</summary>" +
+    (yin
+      ? "<p>一盘多测不按提问次数翻宫。W21 ¶356 的原例以日干看本人，从婚姻改问事业时再看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W09 ¶1977、3661–3664）。</p>"
+      : "") +
+    context +
+    "<p>" +
+    text(trace.explanation) +
+    "</p><b>前因</b>" +
+    path(true) +
+    "<b>后续</b>" +
+    path(false) +
+    messages(trace.warnings) +
+    "<small>" +
+    text(trace.evidence) +
+    "</small></details>"
+  );
+}
+
 function ask() {
   const solo = val("relation") === "solo";
   const present = solo || $("input[name=presence]:checked").value === "here";
@@ -818,29 +894,7 @@ function ask() {
       "</details>"
     : "";
   rolesBar.innerHTML = renderRoles(r);
-  const trace = tracePalace(c, roles.focus.stem);
-  const paths =
-    "<details><summary>从" +
-    roles.focus.stem +
-    "看前因与后续</summary><p>" +
-    (c.method === "yinpan"
-      ? "一盘多测不按提问次数翻宫。W21 ¶356 的原例以日干看本人，从婚姻改问事业时再看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W09 ¶1977、3661–3664）。</p><p>本次追溯" +
-        text(roles.focus.label) +
-        "，原宫为" +
-        text(c.cells[trace.n].name) +
-        "宫。" +
-        (r.data.transfer ? "此处追本人，酒店转让另从正财宫追后续。" : "")
-      : "") +
-    text(trace.explanation) +
-    "</p><b>前因</b><p>" +
-    trace.past.map(text).join("<br>") +
-    "</p><b>后续</b><p>" +
-    trace.future.map(text).join("<br>") +
-    "</p>" +
-    messages(trace.warnings) +
-    "<small>" +
-    text(trace.evidence) +
-    "</small></details>";
+  const paths = tracePanel(r);
   main.innerHTML =
     '<article><section class="lead"><small>' +
     text(
@@ -919,6 +973,8 @@ function ask() {
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
+  for (const move of main.querySelectorAll("#palaceTrace [data-trace]"))
+    move.onclick = () => jumpToPalace(Number(move.dataset.trace));
   if (r.data.timing?.[0]?.kind === "goods")
     bindShipment($("#timingForm"), r.data.timing[0], c.time, jumpToPalace);
   bindInvestmentReview(main, r, jumpToPalace);
