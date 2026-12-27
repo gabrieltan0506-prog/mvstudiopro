@@ -66,6 +66,7 @@ import {
   moneyModes,
   sportRoles,
   canChooseSportRole,
+  canNameHouseholder,
   studyModes,
 } from "./read.mjs";
 import { locateAux, tracePalace } from "./relatives.mjs";
@@ -267,9 +268,25 @@ function routeLine(me) {
 function renderRoles({ roles, positions }) {
   const { mode, client, reader, focus } = roles;
   const who = focus.label;
-  const intro = who === "求测人" ? "" : text(focus.explanation);
+  const home = roles.household;
+  const intro =
+    (home
+      ? home.speaker +
+        "代开口，" +
+        home.principal +
+        "主事，问" +
+        home.subject +
+        "。"
+      : "") +
+    (who === "求测人" || (home && home.principal === who)
+      ? ""
+      : text(focus.explanation));
   return (
-    person("clientRole", who === "求测人" ? "求测人" : "来问者", client) +
+    person(
+      "clientRole",
+      home ? home.principal + "主事" : who === "求测人" ? "求测人" : "来问者",
+      client
+    ) +
     person("readerRole", "预测师", reader) +
     '<div class="route"><b>' +
     mode +
@@ -280,7 +297,10 @@ function renderRoles({ roles, positions }) {
     "</b><small>" +
     intro +
     routeLine(positions[0]) +
-    (roles.clientRoute ? "来问者本人：" + routeLine(roles.clientRoute) : "") +
+    (roles.clientRoute
+      ? (home ? home.principal + "主事，" : "来问者本人：") +
+        routeLine(roles.clientRoute)
+      : "") +
     (client.n === reader.n ? "双方原宫相同，各按自己的身份取用。" : "") +
     "</small></div>"
   );
@@ -652,7 +672,23 @@ function ask() {
       : "本人";
   $('#relation option[value="solo"]').textContent =
     sport && !delegate ? "预测师自占（双方均未到场）" : "预测师自占";
+  const partnerPresent = $("input[name=partner]:checked").value === "here";
+  const targetPresent = val("targetHere") === "here";
+  const showHome = canNameHouseholder({
+    method,
+    present,
+    relation: val("relation"),
+    target,
+    targetPresent,
+    key,
+    partnerPresent,
+  });
+  if (!showHome) $("#householder").value = "";
+  $("#targetLabel").textContent = val("householder")
+    ? "所问人与主事者的关系"
+    : "所问人与来问者的关系";
   const display = {
+    householder: showHome,
     industry: key === "job",
     trade: key === "goods",
     moneyMode: key === "money",
@@ -685,12 +721,13 @@ function ask() {
   if (delegate && !val("targetHere")) throw Error("请确认所问亲属是否在场。");
   const r = consult(time.value, key, {
     present,
-    partnerPresent: $("input[name=partner]:checked").value === "here",
+    partnerPresent,
+    householder: val("householder"),
     subject: val("sub"),
     relation: val("relation"),
     method,
     target,
-    targetPresent: val("targetHere") === "here",
+    targetPresent,
     industry: val("industry"),
     studyMode: val("studyMode"),
     trade: val("trade"),
@@ -1278,7 +1315,10 @@ function paint() {
   $("#disputeOptions").hidden = !dispute;
   for (const id of [".who", "#settings", "#roles", "#example", "#compare"])
     $(id).hidden = dispute;
-  if (dispute) $("#presenceNote").hidden = true;
+  if (life || dispute) {
+    $("#presenceNote").hidden = true;
+    $("#householder").value = "";
+  }
   $("#manual").hidden = life || dispute;
   if (life || dispute) $("#manual").open = false;
   resetShift(null);
@@ -1352,6 +1392,7 @@ function askExample(stamp) {
   $("#sportRole").value = "participant";
   $("#election").open = false;
   $("#relation").value = "ordinary";
+  $("#householder").value = "";
   $("#target").value = "self";
   $("input[name=presence][value=here]").checked = true;
   $("input[name=partner][value=away]").checked = true;
@@ -1428,7 +1469,12 @@ for (const el of document.querySelectorAll("input,select"))
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
     }
+    if (el.id === "householder") {
+      for (const id of ["auxVal", "auxSeat", "seat", "anchor"])
+        $("#" + id).value = "";
+    }
     if (["target", "relation"].includes(el.id)) {
+      $("#householder").value = "";
       $("#auxVal").value = "";
       $("#targetHere").value = "";
       // 换人后，伴侣也换了，不能继承前一个人的在场选项。

@@ -452,3 +452,73 @@ for (const key of ["job", "rank"]) {
     );
   }
 }
+
+// W02 ¶27 只说明上门以主事者为日干。以下是交接盘换身份核对，不是原讲时刻。
+const atHome = {
+  present: true,
+  householder: "wife",
+  target: "spouse",
+  targetPresent: true,
+  partnerPresent: true,
+};
+for (const [date, client, partner] of [
+  ["03", ["辛", 8, 8], ["丙", 1, 1]],
+  ["08", ["丙", 2, 2], ["辛", 4, 7]],
+]) {
+  for (const key of Object.keys(topics))
+    for (const [householder, principal, other] of [
+      ["husband", "丈夫", "妻子"],
+      ["wife", "妻子", "丈夫"],
+    ])
+      for (const target of ["self", "spouse"]) {
+        const r = consult("2005-12-" + date + "T16:00", key, {
+          ...atHome,
+          target,
+          householder,
+        });
+        A.deepEqual(r.roles.household, {
+          speaker: "姐姐",
+          principal,
+          subject: target === "self" ? principal : other,
+        });
+        A.deepEqual(index(r), target === "self" ? client : partner);
+        A.equal(r.roles.client.stem, client[0]);
+        A.equal(r.roles.reader.pillar, "月干");
+        A.equal(r.roles.focus.label, r.roles.household.subject);
+        A.ok(r.positions.every(p => !p.role.includes("姐姐")));
+        if (key === "love") {
+          A.equal(r.positions.length, 2);
+          A.deepEqual(index(r, 1), target === "self" ? partner : client);
+        }
+        if (target === "spouse") {
+          A.deepEqual(index(r, r.positions.length - 1), client);
+          if (key === "job" && date === "03") {
+            A.equal(r.positions[1].stem, r.positions[0].stem);
+            A.match(r.positions[1].role, /岗位/);
+          }
+        }
+      }
+}
+for (const change of [
+  { present: false },
+  { targetPresent: false },
+  { target: "mother" },
+  { target: "self", partnerPresent: false },
+  { householder: "sister" },
+  { clientSex: "male" },
+  { method: "chaibu" },
+  { method: "zhirun" },
+  { relation: "solo" },
+  { relation: "junior" },
+])
+  A.throws(() => consult(time, "love", { ...atHome, ...change }), /主事者/);
+const emptyHome = consult("2005-01-03T10:00", "love", atHome);
+A.deepEqual(
+  emptyHome.positions.map(p => [p.n, p.dest, p.method]),
+  [
+    [3, 9, "近空"],
+    [8, 3, "近空"],
+  ]
+);
+A.equal(consult("2005-01-01T12:00", "love", atHome).positions.length, 2);
+console.log("上门代开口双盘九题72组，双空、同宫、同干与十类越界输入通过");

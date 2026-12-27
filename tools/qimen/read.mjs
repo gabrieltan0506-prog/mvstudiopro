@@ -243,6 +243,27 @@ export function healthHour(c, focus) {
   return { n, label, text };
 }
 
+// W02 ¶27、W05 ¶416。只处理姐姐代开口、夫妻均在的上门面测。
+// 其他亲属代问仍从实际来问者起，不由陪同关系推定主事者。
+export function canNameHouseholder({
+  method,
+  present,
+  relation,
+  target,
+  targetPresent,
+  key,
+  partnerPresent,
+}) {
+  return (
+    method === "yinpan" &&
+    present === true &&
+    relation === "ordinary" &&
+    (target === "spouse"
+      ? targetPresent === true
+      : target === "self" && (key !== "love" || partnerPresent === true))
+  );
+}
+
 export function consult(
   time,
   key,
@@ -250,6 +271,7 @@ export function consult(
     present,
     subject = "数学",
     partnerPresent = false,
+    householder = "",
     method = "yinpan",
     target = "self",
     clientSex,
@@ -288,6 +310,22 @@ export function consult(
       !canChooseSportRole(key, method, kinship, target, present))
   )
     throw Error("请核对竞赛来问身份");
+  if (
+    householder !== "" &&
+    (!["husband", "wife"].includes(householder) ||
+      !canNameHouseholder({
+        method,
+        present,
+        relation: kinship,
+        target,
+        targetPresent,
+        key,
+        partnerPresent,
+      }) ||
+      (clientSex !== undefined &&
+        clientSex !== (householder === "husband" ? "male" : "female")))
+  )
+    throw Error("请先核实夫妻均在场，并确认家中主事者");
   const c = chart(time, method),
     [year, month, day, hour] = c.pillars.map(s => s[0]);
   if (c.method !== method) throw Error("排盘方法与选择不符，请重新选择");
@@ -295,8 +333,11 @@ export function consult(
     here = solo || present,
     delegate = target !== "self";
   const spouse = target === "spouse";
+  const principal =
+    householder && (householder === "husband" ? "丈夫" : "妻子");
+  const otherHalf = principal === "丈夫" ? "妻子" : "丈夫";
   const focusHere = delegate ? targetPresent : here,
-    who = subjectName[target];
+    who = householder ? (spouse ? otherHalf : principal) : subjectName[target];
   const options = { present: here, clientSex, readerSex, relation: kinship };
   const client = findPerson(c, { ...options, target: "self" }),
     reader = findPerson(c, { ...options, target: "reader" });
@@ -322,6 +363,30 @@ export function consult(
     },
     explanation: client.explanation,
   };
+  if (householder) {
+    roles.household = { speaker: "姐姐", principal, subject: who };
+    if (spouse)
+      roles.focus.explanation =
+        who +
+        "取原日干" +
+        client.stem +
+        "的合干" +
+        focus.stem +
+        "。" +
+        (focus.stem === "甲" ? "甲随值符。" : "");
+    roles.explanation =
+      "上门面测，夫妻均在场。姐姐代开口，" +
+      principal +
+      "主事，日干" +
+      client.stem +
+      "取" +
+      principal +
+      "。本次问" +
+      who +
+      "。预测师按一般面测取月干" +
+      reader.stem +
+      "。";
+  }
   const warnings = [
     ...new Set([...client.warnings, ...reader.warnings, ...focus.warnings]),
   ];
@@ -699,8 +764,16 @@ export function consult(
     }
   } else if (key === "love") {
     const other = spouse
-      ? point("来问者（配偶的另一方）", client.stem, here)
-      : point("伴侣（当事人原干的合干）", partnerStem(me.stem), partnerPresent);
+      ? point(
+          householder ? principal + "（主事者）" : "来问者（配偶的另一方）",
+          client.stem,
+          here
+        )
+      : point(
+          (householder ? otherHalf : "伴侣") + "（当事人原干的合干）",
+          partnerStem(me.stem),
+          partnerPresent
+        );
     timing(["self", me], ["partner", other]);
     if (spouse) roles.clientRoute = other;
     const shared = links(me, other),
@@ -751,7 +824,9 @@ export function consult(
     ]);
     detail =
       (spouse
-        ? "以配偶为当事人，另一方是来问者本人。"
+        ? householder
+          ? "以" + who + "为当事人，另一方是主事的" + principal + "。"
+          : "以配偶为当事人，另一方是来问者本人。"
         : (focus.changed ? personOrigin() : "从" + who + "原干" + me.stem) +
           "取合干" +
           other.stem +
@@ -1233,7 +1308,12 @@ export function consult(
   }
   if (spouse) ref = "W09 ¶2790–2798、2801–2807，问事取法 " + ref;
   if (delegate && !(spouse && key === "love"))
-    roles.clientRoute = point("来问者（本人）", client.stem, here);
+    roles.clientRoute = point(
+      householder ? principal + "（主事者）" : "来问者（本人）",
+      client.stem,
+      here
+    );
+  if (householder) ref = "W02 ¶27、W05 ¶416，主事者取日干。" + ref;
   const pattern = p.length
     ? p.join("、") +
       "。" +

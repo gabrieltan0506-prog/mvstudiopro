@@ -197,6 +197,56 @@ const { pathToFileURL } = require("node:url");
         A.equal(await p.$("#timingResult"), null);
         A.ok(await p.$("main .grid"));
       }
+      await setTime("2005-12-08T16:00");
+      await p.click("#job");
+      await p.select("#target", "spouse");
+      const clearHome = async () => {
+        A.equal(await p.$eval("#householder", el => el.value), "");
+        A.doesNotMatch(await text("#roles"), /姐姐代开口/);
+        A.match(await text("#targetLabel"), /来问者/);
+      };
+      await p.select("#targetHere", "here");
+      await p.select("#householder", "wife");
+      A.match(
+        await text("#roles"),
+        /妻子主事.*日干.*丙.*坤二.*姐姐代开口，妻子主事，问丈夫.*近空.*巽四宫.*兑七宫/s
+      );
+      A.match(await text("#auxWho"), /丈夫/);
+      A.match(await text("#targetLabel"), /主事者/);
+      await p.click("#love");
+      A.match(await text("main .lead"), /以丈夫为当事人.*妻子/);
+      A.match(await text("#timingResult"), /丈夫/);
+      A.equal((await p.$$("main .grid [data-slot]")).length, 9);
+      A.ok(await p.$eval("#roles", el => el.scrollWidth <= el.clientWidth + 1));
+      if (process.argv[3])
+        await (
+          await p.$("#roles")
+        ).screenshot({ path: process.argv[3] + "/roles" + width + ".png" });
+      await p.select("#householder", "husband");
+      A.match(await text("#roles"), /丈夫主事.*问妻子/s);
+      A.match(await text("#auxWho"), /妻子/);
+      await p.select("#targetHere", "away");
+      await clearHome();
+      A.match(await text("#roles"), /远空.*巽四宫.*坤二宫/s);
+      await p.select("#targetHere", "here");
+      await p.select("#householder", "wife");
+      await p.click("[name=presence][value=away] + span");
+      await clearHome();
+      A.match(await text("#clientRole"), /月干/);
+      await p.click("[name=presence][value=here] + span");
+      await p.select("#householder", "wife");
+      await p.click("#chaibu");
+      await clearHome();
+      await p.click("#yinpan");
+      await p.select("#householder", "wife");
+      await p.select("#target", "self");
+      await clearHome();
+      await p.click("[name=partner][value=here] + span");
+      await p.select("#householder", "husband");
+      A.match(await text("#roles"), /丈夫主事，问丈夫/);
+      await p.click("#example");
+      await clearHome();
+      console.log(width, "上门姐姐代开口、主事者互换、配偶离场与样盘复位通过");
       console.log(width, "同辈与婚恋连续回查、原宫定位、撤回及隔离通过");
     }
     A.deepEqual(errors, []);
