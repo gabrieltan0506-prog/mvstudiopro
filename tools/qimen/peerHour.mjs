@@ -51,7 +51,7 @@ export function peerExample() {
       found = rows.filter(r => r.match);
     const intro = document.createElement("p");
     intro.textContent =
-      "2006 年 4 月 20 日，原书未记问时。按北京时间核对当天 " +
+      "W09 第 5256–5263 段未记分钟。《凤麟易理·阴盘遁甲移星换斗实战技术揭秘》第386–388页载 2006 年 4 月 20 日 10:11。按北京时间核对当天 " +
       rows.length +
       " 段，含首尾两个子时片段。";
     box.append(intro);
@@ -59,9 +59,21 @@ export function peerExample() {
       intro.textContent += "未能核出唯一相符的时段，暂不列盘。";
       return;
     }
-    const { c, start, end } = found[0];
+    const { start, end } = found[0];
+    const c = chart("2006-04-20T10:11");
+    if (
+      !peerHourMatches(c) ||
+      c.dun !== "阳" ||
+      c.ju !== 7 ||
+      c.pillars.join("") !== "丙戌壬辰己卯己巳" ||
+      c.time.slice(11) < start ||
+      c.time.slice(11) >= end
+    ) {
+      intro.textContent += "纸本问时与分段复核不符，暂不列盘。";
+      return;
+    }
     const title =
-      "候选 · " + c.pillars[3] + "时 " + start + " 至 " + end + " 前";
+      "纸本问时复排 · " + c.pillars[3] + "时 " + start + " 至 " + end + " 前";
     const limits = palaceLabels(9, c.cells[9], c.chief);
     const labels = [...limits, ...c.patterns];
     const text = document.createElement("p");
@@ -70,7 +82,7 @@ export function peerExample() {
     const caution = document.createElement("small");
     caution.textContent =
       (labels.length ? "复排另见" + labels.join("、") + "。" : "") +
-      "当事人只确认正准备竞选副职，未记当选结果或日期。此盘仅供对读，不改当前问时。W09 第 5256–5263 段。";
+      "纸本中格空白、正西外圈丙壬，复排中格丙、正西外圈壬丙。当事人只确认正准备竞选副职，未记当选结果或日期。此盘仅供对读，不改当前问时。";
     box.append(
       reviewBoard(c, title, [
         [9, "学生"],

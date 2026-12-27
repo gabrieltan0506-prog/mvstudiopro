@@ -1,4 +1,5 @@
 import { peerHours, peerHourMatches } from "./peerHour.mjs";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { chart } from "./chart.mjs";
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
@@ -42,8 +43,8 @@ for (const changes of [
   A.equal(d.data.timing, undefined);
 }
 console.log("升学天辅与原宫、指定流年分层及六亲、面遥、三法隔离通过");
-// 同结构测试盘，不用组合反推原书时间。
-const sample = "2007-02-08T11:00";
+// 《实战技术揭秘》纸389–391，问时、考期和回访分列。
+const sample = "2007-02-08T11:14";
 const face = ask(sample, { target: "self" });
 A.equal(face.positions[0].n, 6);
 A.equal(face.data.classTeacher.n, 9);
@@ -99,8 +100,27 @@ for (const opts of [
     /考生原宫临/
   );
 
-// W09 ¶5256–5259 有日期无问时，取同结构样本。月干只比较原宫，不替换师位。
-const peerCase = ask("2006-04-20T10:00", { target: "self" });
+// W09 ¶5256–5259 有日期无问时，按《实战技术揭秘》纸386核问时。月干只比较原宫，不替换师位。
+const peerCase = ask("2006-04-20T10:11", { target: "self" });
+const shown = peerCase.c;
+A.deepEqual([shown.chief, shown.gate, shown.center], [8, 3, "丙"]);
+A.deepEqual(
+  [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+    const v = shown.cells[n];
+    return v.sky + v.ground + v.star + v.door;
+  }),
+  [
+    "辛丁蓬开",
+    "己庚任休",
+    "癸壬丙冲生",
+    "乙癸心惊",
+    "丁戊辅伤",
+    "戊己柱死",
+    "壬丙辛芮景",
+    "庚乙英杜",
+  ]
+);
+A.equal(outerStems(shown).find(e => e.n === 7).text, "壬丙");
 A.deepEqual(
   [
     peerCase.roles.client.stem,

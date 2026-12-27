@@ -1,8 +1,8 @@
 import A from "node:assert/strict";
 import { consult, studySubjects } from "./read.mjs";
 import { relation } from "./chart.mjs";
-// W09 ¶5273–5282 只给午时，用阴盘午时两端核验。
-for (const t of ["10:55", "12:54"]) {
+// W09 ¶5273–5282 只给午时，《实战技术揭秘》纸389补11:14，另核午时两端。
+for (const t of ["10:55", "11:14", "12:54"]) {
   const read = subject =>
     consult("2007-02-08T" + t, "study", { subject, present: true });
   const en = read("英语");

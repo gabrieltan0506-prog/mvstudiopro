@@ -65,7 +65,7 @@ export function examComparison(c, student, learner, read, restore, refresh) {
   const root = document.createElement("details");
   root.id = "examComparison";
   root.innerHTML =
-    '<summary>同一次考试 · 分阶段对照</summary><small>在上方填写公历月份、日期或北京时间，再选择对应环节。成绩和收件不能早于考试，回访独立核对。可只记一项，重记同一项会替换旧值。仅在本次问盘中保留。</small><div class="when-pick"><label>将上方时间记为<select aria-label="考试环节"></select></label><button type="button" data-record>记入对照</button><button type="button" data-clear>清空对照</button></div><small role="alert"></small><div data-records aria-live="polite"></div><small>王氏原例中，考生自报 6 月 8 日考试，8 月回访时已收到通知。收件日不详，不能拿回访月代替。W09 ¶5273、5282。</small>';
+    '<summary>同一次考试 · 分阶段对照</summary><small>在上方填写公历月份、日期或北京时间，再选择对应环节。成绩和收件不能早于考试，回访独立核对。可只记一项，重记同一项会替换旧值。仅在本次问盘中保留。</small><div class="when-pick"><label>将上方时间记为<select aria-label="考试环节"></select></label><button type="button" data-record>记入对照</button><button type="button" data-clear>清空对照</button></div><small role="alert"></small><div data-records aria-live="polite"></div><small>《实战技术揭秘》第389–391页记问时为 2007 年 2 月 8 日 11:14。考生自报 6 月 8 日考试，8 月回访时已收到通知。收件日不详，不能拿问时或回访月代替。W09 ¶5273、5282。</small>';
   const choice = root.querySelector("select"),
     msg = root.querySelector("[role=alert]"),
     out = root.querySelector("[data-records]");

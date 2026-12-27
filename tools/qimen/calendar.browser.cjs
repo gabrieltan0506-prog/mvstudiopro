@@ -87,7 +87,7 @@ const { pathToFileURL } = require("node:url");
       await p.waitForSelector("#peerExample figure");
       A.match(
         await text("#peerExample"),
-        /13 段.*候选 · 己巳时 08:55 至 10:55 前.*门迫、门反吟.*未记当选结果/
+        /10:11.*13 段.*纸本问时复排 · 己巳时 08:55 至 10:55 前.*门迫、门反吟.*正西外圈丙壬.*未记当选结果/
       );
       A.equal((await p.$$("#peerExample [data-slot]")).length, 9);
       A.equal(await text('#peerExample [data-outer="9"]'), "丁");
@@ -151,6 +151,8 @@ const { pathToFileURL } = require("node:url");
       const stages = "#examComparison";
       const records = stages + " [data-records]";
       await p.click(stages + " summary");
+      A.match(await text(stages), /11:14.*6 月 8 日考试.*8 月回访.*收件日不详/);
+      A.equal(await text(records), "");
       const saveStage = async key => {
         await p.select(stages + " select", key);
         await p.click(stages + " [data-record]");
