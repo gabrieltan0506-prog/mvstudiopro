@@ -1,3 +1,4 @@
+import { bidNoticePanel } from "./bidNotice.mjs";
 import { peerExample } from "./peerHour.mjs";
 import { examComparison } from "./studyStages.mjs";
 import { bidCases } from "./bidCases.mjs";
@@ -185,6 +186,10 @@ function sportCase(text) {
 }
 export function bindCalendarReview(r, root, text, show) {
   const { data, c, positions } = r;
+  if (data.bidNotice) {
+    root.querySelector("article .lead").after(bidNoticePanel(r));
+    return;
+  }
   if (!data.studyYears && !data.meeting && !data.contest && !data.spectator)
     return;
   const box = document.createElement("section");

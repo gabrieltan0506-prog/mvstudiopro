@@ -1,0 +1,145 @@
+import A from "node:assert/strict";
+import { manualChart, ring } from "./chart.mjs";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { bidCase } from "./bidCases.mjs";
+import { bidNoticeMatch } from "./bidNotice.mjs";
+import { consult, route } from "./read.mjs";
+
+const ask = (time, options = {}) =>
+  consult(time, "sport", { present: false, ...options });
+const [text, auto, paper] = bidCase(3).comparison;
+const fields = [
+  "sky",
+  "ground",
+  "door",
+  "star",
+  "god",
+  "horse",
+  "void",
+  "pressure",
+];
+const outerBoard = c => ring.map(n => fields.map(k => c.cells[n][k]));
+const rim = c => outerStems(c).map(x => x.text);
+const source = bidNoticeMatch(ask(auto.board.time));
+A.deepEqual(
+  [source.matter, source.dest, source.clash, source.candidate],
+  [3, 8, false, null]
+);
+A.equal(paper.board.center, "");
+A.equal(text.board.center, "己");
+A.equal(auto.board.ju, 6);
+
+// 与纸本同盘。按遥测换角色后远转至对手，不能照搬书中的“今天”。
+for (const date of ["2026-02-27", "2030-04-07"]) {
+  const result = ask(date + "T09:08");
+  const c = result.c;
+  A.deepEqual(outerBoard(c), outerBoard(paper.board));
+  A.deepEqual(outerBoard(c), outerBoard(text.board));
+  A.equal(c.center, "丙");
+  A.deepEqual(rim(c), rim(paper.board));
+  A.notDeepEqual(rim(c), rim(text.board));
+  const v = bidNoticeMatch(result);
+  A.deepEqual(
+    [v.self, v.rival, v.clash, v.dest, v.contact, v.candidate],
+    [7, 6, true, 6, "对手", null]
+  );
+}
+
+const examples = [
+  "1916-06-04",
+  "1933-01-06",
+  "1998-01-25",
+  "2008-02-02",
+  "2011-05-17",
+  "2013-01-06",
+  "2022-03-20",
+];
+for (const date of examples) {
+  for (const clock of ["08:55", "09:08", "10:54"]) {
+    const result = ask(date + "T" + clock);
+    const { roles, data, c } = result;
+    A.deepEqual(
+      [roles.client.stem, roles.client.n, roles.reader.stem, roles.reader.n],
+      ["癸", 6, "壬", 1]
+    );
+    A.deepEqual([c.ju, c.chief, c.cells[6].door], [2, 1, "休"]);
+    A.equal(data.contest, undefined);
+    A.equal(data.timing, undefined);
+    const v = bidNoticeMatch(result);
+    A.deepEqual(
+      [v.self, v.rival, v.matter, v.branch, v.clash, v.move, v.dest, v.contact],
+      [6, 1, 8, 2, true, "远空", 6, "我方"]
+    );
+    A.deepEqual(v.candidate, {
+      after: date + " " + clock,
+      endExclusive: date + " 22:55",
+    });
+  }
+  for (const clock of ["08:54", "10:55"])
+    A.equal(bidNoticeMatch(ask(date + "T" + clock)).candidate, null);
+}
+// 戊申乙卯的旬空也到艮。按真实取用和远空，不把书例乙巳时、阳七局或伤门当条件。
+for (const [date, ju, rival, client] of [
+  ["2039-05-26", 3, 7, "己"],
+  ["2000-04-20", 1, 2, "庚"],
+  ["1985-03-10", 8, 9, "己"],
+]) {
+  const time = date + "T05:08";
+  const result = ask(time);
+  const face = ask(time, { present: true });
+  A.deepEqual(result.c.pillars.slice(2), ["戊申", "乙卯"]);
+  A.deepEqual(
+    [result.c.ju, result.roles.client.stem, face.roles.client.stem],
+    [ju, client, "戊"]
+  );
+  const v = bidNoticeMatch(result);
+  A.deepEqual(
+    [v.self, v.rival, v.matter, v.clash, v.dest],
+    [6, rival, 8, true, 6]
+  );
+  A.deepEqual(v.candidate, {
+    after: date + " 05:08",
+    endExclusive: date + " 22:55",
+  });
+  A.equal(route(face.c, 8, true).dest, 3);
+  A.equal(bidNoticeMatch(face), null);
+}
+const same = bidNoticeMatch(ask("2027-04-23T09:08"));
+A.deepEqual(
+  [same.self, same.rival, same.contact, same.candidate],
+  [6, 6, "双方", null]
+);
+A.equal(bidNoticeMatch(ask("2026-01-08T09:08")).candidate, null);
+
+const time = "2022-03-20T09:08";
+for (const opts of [
+  { present: true },
+  { relation: "solo" },
+  { relation: "senior" },
+  { relation: "junior" },
+  { relation: "peer" },
+  { target: "spouse" },
+  { method: "chaibu" },
+  { method: "zhirun" },
+]) {
+  const r = ask(time, opts);
+  A.equal(r.data.bidNotice, undefined);
+  A.equal(bidNoticeMatch(r), null);
+}
+const result = ask(time);
+for (const c of [
+  manualChart(time, 2),
+  { ...result.c, purpose: "birth" },
+  paper.board,
+  text.board,
+])
+  A.equal(bidNoticeMatch({ ...result, c }), null);
+A.throws(
+  () => bidNoticeMatch({ ...result, roles: ask("2026-02-27T09:08").roles }),
+  /来问者与遥测/
+);
+result.c.cells[8].void = false;
+A.throws(() => bidNoticeMatch(result), /盘面与原问时间不符/);
+console.log(
+  "竞标本人遥测7盘21段、另3盘近远空、临界14组、同盘异角、两方同宫、三法和代问隔离通过"
+);

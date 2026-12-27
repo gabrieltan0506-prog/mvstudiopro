@@ -1260,6 +1260,8 @@ export function consult(
   } else if (key === "sport") {
     title = "双方的准备情况，与比赛环境分开看";
     const spectator = sportRole === "spectator";
+    if (!here && !delegate && kinship === "ordinary" && method === "yinpan")
+      data.bidNotice = true;
     if (!spectator && !delegate && here && method === "yinpan")
       data.contest = contestRoles(c, solo);
     if (spectator) {

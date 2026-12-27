@@ -1,0 +1,126 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url().slice(0, 60));
+    });
+    const set = (id, v) =>
+      p.$eval(
+        "#" + id,
+        (n, v) => {
+          n.value = v;
+          n.dispatchEvent(new Event("input"));
+        },
+        v
+      );
+    const text = s => p.$eval(s, n => n.textContent);
+    const box = "#bidNotice";
+    const open = async time => {
+      await set("time", time);
+      A.equal(await p.$eval(box, e => e.open), false);
+      A.equal(await p.$(box + " figure"), null);
+      A.equal(
+        await p.$("#bidReview,#contestRound,#contestClock,#timingForm"),
+        null
+      );
+      const roles = await text("#roles");
+      await p.click(box + " summary");
+      await p.waitForSelector(box + " figure", { timeout: 2500 });
+      A.equal(await text("#roles"), roles);
+      A.equal((await p.$$(box + " [data-slot]")).length, 9);
+      A.equal(
+        await p.$eval(box, n => n.scrollWidth <= n.clientWidth + 1),
+        true
+      );
+      const content = await text(box);
+      A.match(content, /W06.*414.*W14.*原图阳七局.*复排阳六局/s);
+      A.doesNotMatch(content, /undefined|NaN|必然|对手获讯|必定中标/);
+      return content;
+    };
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 880 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#sport");
+      A.equal(await p.$(box), null);
+      await p.click("input[name=presence][value=away]");
+      for (const date of [
+        "1916-06-04",
+        "1933-01-06",
+        "1998-01-25",
+        "2008-02-02",
+        "2011-05-17",
+        "2013-01-06",
+        "2022-03-20",
+      ]) {
+        const content = await open(date + "T09:08");
+        A.match(
+          content,
+          /我方取月干癸在乾六宫.*对手取日干壬在坎一宫.*标事取时干乙在艮八宫.*远空转乾六宫.*与我方同宫.*日支申在坤二宫.*申日冲艮/s
+        );
+        A.equal(
+          await text(box + " strong"),
+          "获讯候选 · 北京时间 " + date + " 09:08 后至 " + date + " 22:55 前"
+        );
+        A.match(await text(box + ' [data-slot="6"] .qf-note'), /我方、转入/);
+        A.match(await text(box + ' [data-slot="1"] .qf-note'), /对手/);
+        A.match(await text(box + ' [data-slot="8"] .qf-note'), /标事/);
+        A.match(await text(box + ' [data-slot="2"] .qf-note'), /申日/);
+      }
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(box, n => n.offsetWidth), 0);
+      await p.emulateMediaType("screen");
+      for (const [at, expected] of [
+        ["2026-02-27T09:08", /月干庚在兑七宫.*日干壬在乾六宫.*与对手同宫/s],
+        ["2030-04-07T09:08", /与对手同宫/],
+        ["2027-04-23T09:08", /双方原宫相同/],
+        ["2006-02-12T10:00", /时干乙在震三宫.*未直接冲填/s],
+        ["2022-03-20T10:55", /不列获讯日期/],
+      ]) {
+        const content = await open(at);
+        A.match(content, expected);
+        A.doesNotMatch(content, /获讯候选|22:55 前/);
+      }
+      await open("2022-03-20T09:08");
+      await p.select("#target", "spouse");
+      A.equal(await p.$(box), null);
+      await p.select("#target", "self");
+      await p.click("input[name=presence][value=here]");
+      A.equal(await p.$(box), null);
+      A.ok(await p.$("#bidReview"));
+      await p.click("input[name=presence][value=away]");
+      A.equal(await p.$eval(box, e => e.open), false);
+      for (const id of ["chaibu", "zhirun"]) {
+        await p.click("#" + id);
+        A.equal(await p.$(box), null);
+      }
+      await p.click("#yinpan");
+      await p.click("#money");
+      A.equal(await p.$(box), null);
+      A.deepEqual(errors, []);
+      console.log("bidNotice OK", width);
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});
