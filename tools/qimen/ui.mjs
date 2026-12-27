@@ -718,7 +718,7 @@ function clearHouseholder() {
 }
 
 // 近远转宫补看当下。翻宫仍从所问者的原宫起，不沿转入宫继续找。
-function tracePanel(r) {
+function tracePanel(r, key) {
   const { c, roles, positions, data } = r;
   const trace = tracePalace(c, roles.focus.stem);
   const yin = c.method === "yinpan";
@@ -750,6 +750,7 @@ function tracePanel(r) {
       })
       .join("");
   };
+  const futureFirst = yin && key !== "health";
   let context = "";
   if (yin) {
     context =
@@ -777,10 +778,21 @@ function tracePanel(r) {
           "宫，到这里就停。不能据此断成败。";
       else context += "同干能翻到别宫，按下方路径核对。";
     }
-    if (me.dest !== trace.n)
-      context += text(
-        me.method + "参看" + me.cell.name + "宫，属于转宫。翻宫仍从原宫起。"
-      );
+    if (me.dest !== trace.n) {
+      const move = me.present ? "在场，按王氏深挖" : "不在场，按王氏飘移";
+      context +=
+        text(
+          roles.focus.label +
+            move +
+            "。" +
+            me.method +
+            "参看" +
+            me.cell.name +
+            "宫，属于转宫。" +
+            (me.cell.void ? "转入宫也空，到此为止。" : "") +
+            "近远只按所问人是否在场区分，不据此分过去和未来。翻宫仍从原宫起。"
+        ) + "<small>W06 ¶127–140，W09 ¶2078–2081</small>";
+    }
     if (data.transfer) context += "此处追本人，酒店转让另从正财宫追后续。";
     if (data.loan) context += "这里追问的是人的变化，借贷另查值符、值使原宫。";
     context +=
@@ -794,17 +806,26 @@ function tracePanel(r) {
     (yin ? "翻宫 · " : "") +
     "从" +
     roles.focus.stem +
-    "看前因与后续</summary>" +
+    (futureFirst ? "看后续" : "看前因与后续") +
+    "</summary>" +
     (yin
       ? "<p>一盘多测不按提问次数翻宫。W21 ¶356 的原例以日干看本人，从婚姻改问事业时再看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W09 ¶1977、3661–3664）。</p>"
       : "") +
     context +
-    "<p>" +
-    text(trace.explanation) +
-    "</p><b>前因</b>" +
-    path(true) +
-    "<b>后续</b>" +
-    path(false) +
+    (futureFirst
+      ? "<p>从" +
+        text(roles.focus.stem) +
+        "原宫出发。看后续，从地盘找天盘同干。至多三步，同宫即停。步数不等于年月。</p>" +
+        path(false) +
+        '<details class="trace-past"><summary>回查前因</summary><p>从原宫天盘找地盘同干，至多三步，同宫即停。</p>' +
+        path(true) +
+        "</details>"
+      : "<p>" +
+        text(trace.explanation) +
+        "</p><b>前因</b>" +
+        path(true) +
+        "<b>后续</b>" +
+        path(false)) +
     messages(trace.warnings) +
     "<small>" +
     text(trace.evidence) +
@@ -921,7 +942,7 @@ function ask() {
       "</details>"
     : "";
   rolesBar.innerHTML = renderRoles(r);
-  const paths = tracePanel(r);
+  const paths = tracePanel(r, key);
   main.innerHTML =
     '<article><section class="lead"><small>' +
     text(
