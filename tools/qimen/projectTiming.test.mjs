@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import { test } from "node:test";
 import { consult } from "./read.mjs";
-import { projectTiming } from "./projectTiming.mjs";
+import { projectTiming, projectObservation } from "./projectTiming.mjs";
 import { shipmentMonths, timingWindows } from "./timing.mjs";
 import { chart, branchPalace, manualChart } from "./chart.mjs";
 
@@ -181,5 +181,85 @@ test("全伏吟原宫不空，转入空宫仍查填实与相冲，不改原宫�
     A.ok(t.moved.some(m => m.action === "对宫相冲"));
     for (const m of t.moved)
       A.equal(m.action, m.n === dest ? "填实" : "对宫相冲");
+  }
+});
+
+test("实际签字只核对应面问盘，精确到秒或保留交节两侧", () => {
+  const r = read();
+  const check = (day, clock) => projectObservation(r, "signing", day, clock);
+  A.match(check("2006-03-17", "21:59"), /早于/);
+  A.match(check("2006-03-17"), /仅部分/);
+  A.match(check("2006-03-17", "22:00"), /落在清明换月前/);
+  A.match(check("2006-04-05"), /仅部分/);
+  A.match(check("2006-04-05", "06:15"), /仅部分/);
+  A.match(check("2006-04-05", "06:15:35"), /落在清明换月前/);
+  A.match(check("2006-04-05", "06:15:36"), /不重合/);
+  const before = Date.parse("2006-04-05T06:15:35+08:00");
+  A.match(
+    projectObservation(r, "signing", "2006-04-05", "06:15", before),
+    /落在清明换月前/
+  );
+  A.throws(
+    () => projectObservation(r, "signing", "2006-04-05", "06:15:36", before),
+    /尚未到/
+  );
+  for (const [day, clock] of [
+    ["2006-04-31", ""],
+    ["2006-04-05", "06:15:60"],
+    ["", "06:15"],
+  ])
+    A.throws(() => check(day, clock));
+  A.throws(
+    () =>
+      projectObservation(
+        { ...r, c: manualChart(sample, 7) },
+        "funds",
+        "2006-04-05"
+      ),
+    /本次项目/
+  );
+  A.throws(() => projectObservation(r, "business", "2006-04-05"), /所选事项/);
+  A.match(
+    projectObservation(
+      read(sample, { present: false }),
+      "signing",
+      "2006-04-05"
+    ),
+    /没有可核对/
+  );
+});
+
+test("开工与到账分核，近空巽与远空坎各自对读，不以参看替戊", () => {
+  const local = read();
+  const check = (stage, date, r = local) => projectObservation(r, stage, date);
+  A.match(
+    check("opening", "2006-04-06"),
+    /^开门定时参看巽四宫，落在壬辰月填实。原位坤二宫，与所列时段不重合/
+  );
+  A.match(
+    check("opening", "2006-05-05"),
+    /跨壬辰月填实、癸巳月填实，具体节月待核/
+  );
+  A.match(
+    check("funds", "2006-04-06"),
+    /^原位坤二宫，与所列时段不重合。转宫参照巽四宫，落在壬辰月填实/
+  );
+  A.match(
+    check("funds", "2006-07-10"),
+    /^原位坤二宫，落在乙未月填实。转宫参照巽四宫，与所列时段不重合/
+  );
+  for (const present of [true, false]) {
+    const r = read(sample, {
+      present,
+      target: "son",
+      clientSex: "female",
+      readerSex: "female",
+      targetPresent: false,
+    });
+    A.match(
+      check("opening", "2006-06-09", r),
+      /^开门定时参看坎一宫，落在甲午月冲动/
+    );
+    A.doesNotMatch(check("funds", "2006-06-09", r), /巽四|定时参看|确认到账/);
   }
 });

@@ -1,3 +1,4 @@
+import { observedFields, observedRange } from "./observedTime.mjs";
 import { chart, branchPalace, palace, ring } from "./chart.mjs";
 import { openingReference, projectSource, route } from "./read.mjs";
 import { forwardMonths } from "./timing.mjs";
@@ -78,6 +79,72 @@ export function projectTiming(r) {
     opening: { ...track(gate), reference: openingReference(c, gate, present) },
     funds: track(c.locate("戊")),
   };
+}
+
+const events = { signing: "签约", opening: "开工", funds: "到账" };
+
+// 只把已发生的记录与该事项的原有范围对读。问时和交节所在的日期或分钟可能只部分重合。
+export function projectObservation(
+  r,
+  stage,
+  day,
+  clock = "",
+  now = Date.now()
+) {
+  const data = projectTiming(r);
+  if (!data || !Object.hasOwn(events, stage))
+    throw Error("请核对本次项目问盘与所选事项。");
+  const event = events[stage];
+  const { start, end } = observedRange(event, day, clock, now);
+  const at = Date.parse(data.c.time + "+08:00");
+  if (end <= at) return "所填记录早于本次问时，不作对照。";
+  function compare(rows) {
+    const hits = rows.filter(
+      m =>
+        Date.parse(m.start + "+08:00") < end &&
+        Date.parse(m.endExclusive + "+08:00") > start
+    );
+    if (!hits.length) return "与所列时段不重合";
+    const partial =
+      start < Date.parse(hits[0].start + "+08:00") ||
+      end > Date.parse(hits.at(-1).endExclusive + "+08:00");
+    const names = hits
+      .map(m => (m.pillar ? m.pillar + "月" + m.action : m.jie + "换月前"))
+      .join("、");
+    if (partial) return "仅部分时段与" + names + "重合，请核对时刻";
+    return hits.length > 1 ? "跨" + names + "，具体节月待核" : "落在" + names;
+  }
+  const t = data[stage];
+  if (stage === "signing")
+    return t.window
+      ? "签约记录" + compare([t.window]) + "。"
+      : "本盘没有可核对的签约候选。";
+  const origin = "原位" + palace(t.n) + "宫";
+  const main = origin + "，" + compare(t.origin) + "。";
+  if (t.dest === t.n) return main;
+  const forOpening = stage === "opening" && t.reason === "空亡";
+  const moved =
+    (forOpening ? "开门定时参看" : "转宫参照") +
+    palace(t.dest) +
+    "宫，" +
+    compare(t.moved) +
+    "。";
+  return forOpening ? moved + main : main + moved;
+}
+
+function observation(r, stage) {
+  const box = observedFields(events[stage], (day, clock) =>
+    projectObservation(r, stage, day, clock)
+  );
+  box.className = "project-observation";
+  const explanation = document.createElement("p");
+  explanation.textContent = {
+    signing: "只核正式签字，口头谈妥另记。",
+    opening: "只核实际开工，投产日期另记。",
+    funds: "按实际入账逐笔核对。承诺付款不作到账记录，转宫只作参照。",
+  }[stage];
+  box.prepend(explanation);
+  return box;
 }
 
 export function projectPanel(r, focus) {
@@ -171,6 +238,7 @@ export function projectPanel(r, focus) {
             [s.paper, "文书丁"],
             [s.month, "月令" + c.pillars[1][1]],
           ]);
+        if (s.window) content.append(observation(r, "signing"));
         return;
       }
       const start = index === 1,
@@ -228,6 +296,8 @@ export function projectPanel(r, focus) {
         "small",
         "从问时起，查当月及随后十一个节月的冲填。遇历法边界提前停止。"
       );
+      if (t.origin.length || t.moved.length)
+        content.append(observation(r, start ? "opening" : "funds"));
       if (moved && start && t.reason === "空亡")
         list("开门转入" + dest + " · 定时参看", t.moved);
       list(label + "原位" + origin + " · 冲填", t.origin);
