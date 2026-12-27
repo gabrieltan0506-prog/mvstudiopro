@@ -1,10 +1,10 @@
+import { checkedBirthPalaces } from "./engine/birthReading";
 import { monthCashNote, monthWorkNote } from "./engine/birthMonth";
 import { z } from "zod";
 import { qimenLabels, qimenMethods } from "../../../shared/qimenMethod";
-import { branchPalace, palace, validPillar } from "../../../shared/bazi/yinPan";
+import { matchesBirthLayout, validPillar } from "../../../shared/bazi/yinPan";
 import type {
   BirthGrid,
-  BirthPalaces,
   FullReportView,
   ReportPoint,
   ReportReminder,
@@ -311,63 +311,13 @@ const gridSchema = z.object({
     .length(9),
 });
 
-function locateSymbol(grid: BirthGrid, symbol: string): number {
-  if (symbol === "甲") return grid.chief;
-  if ("子丑寅卯辰巳午未申酉戌亥".includes(symbol)) return branchPalace(symbol);
-  return grid.cells.find(c => c.sky.includes(symbol))?.n ?? invalid();
-}
-
 function readGrid(value: unknown, name: string): BirthGrid {
   const parsed = gridSchema.safeParse(value);
   if (!parsed.success) return invalid();
   const g = parsed.data;
-  if (
-    qimenLabels[g.method] !== cn(name) ||
-    g.cells.some(
-      (c, i) =>
-        c.n !== [4, 9, 2, 3, 5, 7, 8, 1, 6][i] ||
-        c.name !== palace(c.n) ||
-        (c.n === 5
-          ? c.sky ||
-            c.star ||
-            c.door ||
-            c.god ||
-            c.void ||
-            c.horse ||
-            c.pressure
-          : !c.sky ||
-            !c.star ||
-            !c.door ||
-            !c.god ||
-            (c.n === g.chief) !== (c.god === "值符"))
-    ) ||
-    !g.cells[2].ground.endsWith(g.cells[4].ground) ||
-    g.day !== locateSymbol(g, g.pillars[2][0]) ||
-    g.hour !== locateSymbol(g, g.pillars[3][0])
-  )
+  if (qimenLabels[g.method] !== cn(name) || !matchesBirthLayout(g))
     return invalid();
   return g;
-}
-
-function readPalaces(
-  grid: BirthGrid,
-  year: string,
-  active: string,
-  value?: BirthPalaces
-): BirthPalaces {
-  const luck = Array.from(active, c => locateSymbol(grid, c));
-  const yearStem = locateSymbol(grid, year[0]),
-    yearBranch = locateSymbol(grid, year[1]);
-  if (
-    !value ||
-    !Array.isArray(value.luck) ||
-    value.luck.length !== luck.length ||
-    luck.some((n, i) => n !== value.luck[i]) ||
-    value.yearStem !== yearStem ||
-    value.yearBranch !== yearBranch
-  )
-    return invalid();
-  return { luck, yearStem, yearBranch };
 }
 
 // 只能接收服务端完成归属校验后生成的报告。长版授权由调用端从已核实的权益提供。
@@ -496,7 +446,15 @@ export function interactiveView(
                   active,
                   early,
                   ...(grid
-                    ? { palaces: readPalaces(grid, y.pillar, active, palaces) }
+                    ? {
+                        palaces:
+                          checkedBirthPalaces(
+                            grid,
+                            y.pillar,
+                            active,
+                            palaces
+                          ) ?? invalid(),
+                      }
                     : {}),
                   evidence: cn(evidence),
                   detail: cn(detail),

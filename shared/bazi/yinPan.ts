@@ -1,3 +1,4 @@
+import type { BirthGrid } from "../fullReportView";
 import { doorPressure, marksAt } from "./yinMarks";
 import {
   termNumbers,
@@ -218,3 +219,60 @@ function layout(pillars: readonly string[], dun: YinInput["dun"], ju: number) {
   };
 }
 export type YinPan = ReturnType<typeof makeYinPan>;
+
+// 仅核验原局，不暴露可选局数或转宫的入口。各年若同时抄错，也须能从原四柱、遁局查出。
+export function matchesBirthLayout(grid: BirthGrid): boolean {
+  const { pillars, ju, dun, cells } = grid;
+  if (
+    !Array.isArray(pillars) ||
+    pillars.length !== 4 ||
+    !Array.from(pillars).every(validPillar) ||
+    !Number.isInteger(ju) ||
+    ju < 1 ||
+    ju > 9 ||
+    (dun !== "阴" && dun !== "阳") ||
+    !Array.isArray(cells) ||
+    cells.length !== 9
+  )
+    return false;
+  const fixed = layout(pillars, dun, ju);
+  if (
+    grid.chief !== fixed.chief ||
+    grid.gate !== fixed.gate ||
+    grid.day !== fixed.locate(pillars[2][0]) ||
+    grid.hour !== fixed.locate(pillars[3][0])
+  )
+    return false;
+  return [4, 9, 2, 3, 5, 7, 8, 1, 6].every((n, i) => {
+    const cell = cells[i];
+    if (
+      !cell ||
+      cell.n !== n ||
+      cell.name !== palace(n) ||
+      "shiftedOuter" in cell
+    )
+      return false;
+    if (n === 5)
+      return (
+        cell.ground === fixed.center &&
+        cell.sky === "" &&
+        cell.star === "" &&
+        cell.door === "" &&
+        cell.god === "" &&
+        !cell.void &&
+        !cell.horse &&
+        !cell.pressure
+      );
+    const original = fixed.cells[n];
+    return (
+      cell.ground === original.ground &&
+      cell.sky === original.sky &&
+      cell.star === original.star &&
+      cell.door === original.door &&
+      cell.god === original.god &&
+      cell.void === original.void &&
+      cell.horse === original.horse &&
+      cell.pressure === original.pressure
+    );
+  });
+}

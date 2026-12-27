@@ -1,3 +1,5 @@
+import { matchesBirthLayout } from "../../../../shared/bazi/yinPan";
+import { birthHiddenNote, checkedBirthPalaces } from "../engine/birthReading";
 import {
   edgeLabels,
   faceCss,
@@ -19,8 +21,18 @@ const symbols = (s: string) =>
 // 与会员阅读共用签发时的生时局和运段。年柱两个字分别标宫，不用问事盘覆盖原局。
 export function birthPages(d: Report): Page[] {
   const birth = d.years[0]?.birthReading;
-  if (!birth?.grid) return [];
+  if (!birth?.grid) {
+    if (
+      d.years.some(
+        ({ birthReading: b }) =>
+          b?.grid !== undefined || b?.rows.some(r => r.palaces !== undefined)
+      )
+    )
+      throw Error("生時盤缺年");
+    return [];
+  }
   const g = birth.grid;
+  if (!matchesBirthLayout(g)) throw Error("生時盤與原局不符");
   function at(n: number) {
     const cell = g.cells.find(c => c.n === n);
     if (!cell) throw Error("生時盤缺宮");
@@ -44,6 +56,8 @@ export function birthPages(d: Report): Page[] {
   const rows = d.years.flatMap(y => {
     if (
       !y.birthReading ||
+      !y.birthReading.grid ||
+      (y.birthReading.grid !== g && !matchesBirthLayout(y.birthReading.grid)) ||
       y.birthReading.grid.method !== g.method ||
       y.birthReading.grid.ju !== g.ju ||
       y.birthReading.grid.dun !== g.dun ||
@@ -51,7 +65,8 @@ export function birthPages(d: Report): Page[] {
     )
       throw Error("歲運與生時盤不符");
     return y.birthReading.rows.map(r => {
-      const p = r.palaces;
+      const p = checkedBirthPalaces(g, y.pillar, r.active, r.palaces);
+      if (!p) throw Error("歲運落宮與生時盤不符");
       const active = p.luck
         .map((n, i) => glyphs(r.active[i]) + "落" + at(n))
         .join("、");
@@ -71,7 +86,7 @@ export function birthPages(d: Report): Page[] {
   <div>奇門四柱　${g.pillars.map(glyphs).join("　")}　${same ? "與八字同柱" : "交時或換日規則不同，兩組分列"}</div>
   <div>${e(birth.rules)}</div>
   <div class="bg-board" data-face="${g.method === "yinpan" ? "yinpan" : "plain"}">${board}${g.method === "yinpan" ? edgeLabels(g) : ""}${horseLabel(g.cells, "馬")}</div>
-  <div class="bg-key">星旁為天盤干，門旁為地盤干，左側為寄干。${g.method === "yinpan" ? "外沿為暗干。" : ""}</div>
+  <div class="bg-key">星旁為天盤干，門旁為地盤干，左側為寄干。${g.method === "yinpan" ? "外沿為暗干。" + e(birthHiddenNote(g)) : ""}</div>
   <table><thead><tr><th>流年</th><th>起訖日期</th><th>運段與當令字</th><th>流年干支落宮</th></tr></thead><tbody>${rows.join("")}</tbody></table>
   <div class="bg-key">固定出生局，按八字交運日期分段。流年按立春換年，同年兩行表示年內換段。落宮供對照，不改八字評分。</div>${trade ? '<div class="bg-key">' + e(trade) + "</div>" : ""}</div>`;
   return [

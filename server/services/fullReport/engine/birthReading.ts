@@ -1,3 +1,4 @@
+import { isHiddenRepeat, outerStems } from "../../../../shared/bazi/yinHidden";
 import {
   birthBusiness,
   businessYear,
@@ -18,7 +19,12 @@ import {
   restoreYinPan,
   type BirthSeed,
 } from "../../../../shared/bazi/yinBirth";
-import { palace, type YinPan } from "../../../../shared/bazi/yinPan";
+import {
+  branchPalace,
+  validPillar,
+  palace,
+  type YinPan,
+} from "../../../../shared/bazi/yinPan";
 import type { Phase, CalendarMonth } from "./calendar";
 import { monthCashEvidence, monthWorkEvidence } from "./birthMonth";
 import type { MonthLayer } from "./monthContrast";
@@ -183,6 +189,56 @@ function birthGrid(pan: YinPan): BirthGrid {
   };
 }
 
+// 同宫只标暗干伏吟，不改星门、四害或八字日分。与纸本外沿共用同一排法。
+export function birthHiddenNote(grid: BirthGrid) {
+  if (!isHiddenRepeat(grid)) return "";
+  const hidden = outerStems(grid).find(edge => edge.n === grid.chief);
+  if (!hidden) throw Error("生時盤暗干缺失");
+  return traditional(
+    "暗干伏吟，按旬首入中，" +
+      palace(grid.chief) +
+      "宮暗干" +
+      hidden.text +
+      "。"
+  );
+}
+
+function locateSymbol(grid: BirthGrid, symbol: string): number {
+  if (symbol === "甲") return grid.chief;
+  if ("子丑寅卯辰巳午未申酉戌亥".includes(symbol)) return branchPalace(symbol);
+  return grid.cells.find(c => c.sky.includes(symbol))?.n ?? 0;
+}
+
+// 阅读与纸本从固定盘逐字复算，返回白名单字段，拒绝混入别年的落宫。
+export function checkedBirthPalaces(
+  grid: BirthGrid,
+  year: string,
+  active: string,
+  value?: BirthPalaces
+): BirthPalaces | undefined {
+  if (
+    !validPillar(year) ||
+    !/^[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]{1,2}$/.test(active)
+  )
+    return undefined;
+  const luck = Array.from(active, c => locateSymbol(grid, c));
+  const yearStem = locateSymbol(grid, year[0]),
+    yearBranch = locateSymbol(grid, year[1]);
+  if (
+    !value ||
+    !yearStem ||
+    !yearBranch ||
+    luck.includes(0) ||
+    !Array.isArray(value.luck) ||
+    value.luck.length !== luck.length ||
+    luck.some((n, i) => n !== value.luck[i]) ||
+    value.yearStem !== yearStem ||
+    value.yearBranch !== yearBranch
+  )
+    return undefined;
+  return { luck, yearStem, yearBranch };
+}
+
 function rowPalaces(points: Projection[]): BirthPalaces {
   return {
     luck: points.map(p => p.luck!.n),
@@ -264,7 +320,8 @@ export function birthReader(
       palace(pan.chief) +
       "宮，值使在" +
       palace(pan.gate) +
-      "宮。"
+      "宮。" +
+      birthHiddenNote(grid)
   );
   const rules =
     [
