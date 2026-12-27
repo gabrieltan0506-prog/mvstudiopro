@@ -216,6 +216,9 @@ export function read(time, key, remote = false, subject = "数学") {
 }
 
 const timingSources = new WeakMap();
+// 同一时刻可能分别自问和代问，跨角色对照只能取本次一起生成的原宫。
+const rankGroups = new WeakMap();
+export const rankGroupOf = point => rankGroups.get(point);
 export const isTimingPoint = (time, point) =>
   typeof time === "string" && timingSources.get(point) === time;
 
@@ -477,6 +480,10 @@ export function consult(
       timingSources.set(point, time);
       return point;
     });
+    if (key === "rank") {
+      const group = Object.freeze([...data.timing]);
+      for (const point of group) rankGroups.set(point, group);
+    }
   }
   const child = target === "son" || target === "daughter";
   const conflict = child || me.stem === hour;

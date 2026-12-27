@@ -50,7 +50,7 @@ import {
   electionSummary,
   electionView,
 } from "./electionView.mjs";
-import { timingWindows } from "./timing.mjs";
+import { timingWindows, rankSchedule } from "./timing.mjs";
 import {
   consult,
   topics,
@@ -514,6 +514,72 @@ function timingPanel(points, c) {
         note.textContent =
           "图上方是预测师正前方。宫内方位只作定位，不代表现场罗盘方向。";
         output.prepend(note);
+      }
+      if (result.variant) {
+        const variant = document.createElement("details");
+        variant.className = "rank-variant";
+        const title = document.createElement("summary");
+        title.textContent = "原书异文 · 乾宫己加戊";
+        const note = document.createElement("p");
+        note.textContent = result.variant;
+        variant.append(title, note);
+        output.append(variant);
+      }
+      if (p.topic === "rank" && points.length > 1) {
+        const compare = document.createElement("details");
+        compare.className = "rank-schedule";
+        const heading = document.createElement("summary");
+        heading.textContent = "升迁 · 按时间合看各方动向";
+        compare.append(heading);
+        output.append(compare);
+        const direction = val("timingDirection");
+        const currentTime = time.value;
+        compare.ontoggle = () => {
+          if (
+            !compare.open ||
+            !compare.isConnected ||
+            live?.c !== c ||
+            compare.children.length > 1
+          )
+            return;
+          const hint = document.createElement("p");
+          hint.textContent =
+            "同一时段只列一次。岗位调整、上级提名与正式任命分别核实。原例中有人获提名后仍未升职（W09 第4191段）。点选角色回看原宫。";
+          compare.append(hint);
+          for (const slot of rankSchedule(currentTime, p, {
+            unit,
+            direction,
+            count: 2,
+          })) {
+            const line = document.createElement("section");
+            const title = document.createElement("b");
+            title.textContent =
+              slot.pillar +
+              { year: "年", month: "月", day: "日", hour: "时" }[unit] +
+              (slot.current ? " · 当期" : "");
+            const range = document.createElement("small");
+            range.textContent =
+              label(slot.start) + " 至 " + label(slot.endExclusive);
+            line.append(title, range);
+            for (const { point: role, action } of slot.roles) {
+              const item = document.createElement("button");
+              item.type = "button";
+              item.dataset.rankRole = role.kind;
+              item.textContent =
+                role.role.split("（")[0] + " · " + role.palace + "宫" + action;
+              item.onclick = () => {
+                if (live?.c !== c || !item.isConnected) return;
+                $("#timingRole").value = role.id;
+                update();
+                main
+                  .querySelector('.grid [data-palace="' + role.n + '"]')
+                  .focus();
+              };
+              line.append(item);
+            }
+            compare.append(line);
+          }
+        };
       }
       for (const button of output.querySelectorAll("button[data-return]")) {
         button.onclick = () => {

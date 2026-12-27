@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
-import { timingWindows } from "./timing.mjs";
+import { timingWindows, rankSchedule } from "./timing.mjs";
 
 // 代问父亲升迁。时干岗位逢空，仍用原宫核对时间，不拿转入宫替代。
 const time = "2036-12-12T16:39";
@@ -57,3 +57,98 @@ for (const targetPresent of [false, true]) {
     /本次看离九宫，午填实，子冲动.*子年填坎只指该例/
   );
 }
+
+// W09 ¶4138–4164。书中己加戊原例的两种墓表不混用。
+const date = "2007-04-15T15:41";
+const original = consult(date, "rank", { present: true });
+const [self, post, boss, peer] = original.data.timing;
+A.deepEqual(original.c.pillars, ["丁亥", "甲辰", "己卯", "壬申"]);
+A.deepEqual(
+  [self, post, boss, peer].map(p => p.n),
+  [6, 8, 4, 1]
+);
+const options = { unit: "month", direction: "future", count: 2 };
+const periods = rankSchedule(date, self, options);
+A.equal(periods.length, 12);
+A.equal(periods.flatMap(p => p.roles).length, 16);
+A.deepEqual(
+  periods
+    .filter(p => p.roles.length > 1)
+    .map(p => [p.pillar, ...p.roles.map(r => r.point.kind + r.action)]),
+  [
+    ["甲辰", "self冲实", "boss填实"],
+    ["乙巳", "self冲实", "boss填实"],
+    ["庚戌", "self填实", "boss冲动"],
+    ["辛亥", "self填实", "boss冲动"],
+  ]
+);
+const annual = timingWindows(date, self, options);
+A.doesNotMatch(annual.analysis.join(""), /入墓/);
+A.match(annual.variant, /第十讲不取戊墓.*没有后续任命记录/);
+A.ok(annual.opposite.every(z => !z.trigger.includes("墓")));
+const father = consult(date, "rank", {
+  present: true,
+  target: "father",
+  clientSex: "male",
+  targetPresent: false,
+});
+A.ok(
+  rankSchedule(date, father.data.timing[0], options).every(x =>
+    x.roles.every(v => father.data.timing.includes(v.point))
+  )
+);
+A.deepEqual(rankSchedule(date, boss, options), periods);
+A.throws(() => rankSchedule(time, boss, options), /本次升迁/);
+A.throws(() => rankSchedule(date, { ...boss }, options), /本次升迁/);
+A.throws(
+  () =>
+    rankSchedule(
+      date,
+      consult(date, "job", { present: true }).data.timing[0],
+      options
+    ),
+  /本次升迁/
+);
+let same = 0,
+  tomb = 0,
+  other = 0;
+for (let i = 0; i < 60; i++) {
+  const when = new Date(Date.UTC(2020, 0, i + 1, i % 24, 17))
+    .toISOString()
+    .slice(0, 16);
+  const x = consult(when, "rank", { present: true });
+  const all = x.data.timing;
+  const query = {
+    unit: ["year", "month", "day", "hour"][Math.floor(i / 2) % 4],
+    direction: i % 2 ? "past" : "future",
+    count: 2,
+  };
+  const table = rankSchedule(when, all[0], query);
+  A.equal(table.flatMap(t => t.roles).length, all.length * 4);
+  A.equal(new Set(table.map(t => t.start)).size, table.length);
+  A.ok(
+    table.every(
+      (v, j) =>
+        !j ||
+        (query.direction === "past"
+          ? v.start < table[j - 1].start
+          : v.start > table[j - 1].start)
+    )
+  );
+  for (const p of all) {
+    const v = timingWindows(when, p, query);
+    for (const z of [...v.fill, ...v.opposite]) {
+      const slot = table.find(t => t.start === z.start);
+      A.equal(slot.endExclusive, z.endExclusive);
+      A.equal(
+        slot.roles.find(r => r.point === p).action,
+        v.fill.includes(z) ? "填实" : x.c.cells[p.n].void ? "冲实" : "冲动"
+      );
+      if (slot.roles.filter(r => r.point.n === p.n).length > 1) same++;
+      if (z.trigger.includes("可对照冲墓")) tomb++;
+      if (z.trigger.includes("未冲墓支")) other++;
+    }
+  }
+}
+A.ok(same && tomb && other);
+console.log("升迁合时段、同宫及冲墓支分列", { same, tomb, other });

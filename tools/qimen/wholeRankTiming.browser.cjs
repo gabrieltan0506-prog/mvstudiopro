@@ -37,6 +37,41 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#rank");
+      await set("time", "2007-04-15T15:41");
+      const schedule = ".rank-schedule";
+      const openTable = async () => {
+        await p.click(schedule + " summary");
+        await p.waitForSelector(schedule + " section");
+      };
+      await openTable();
+      A.equal((await p.$$(schedule + " section")).length, 12);
+      A.match(
+        await text(schedule + " section"),
+        /甲辰月.*当期.*乾六宫冲实.*巽四宫填实/s
+      );
+      await p.click(".rank-variant summary");
+      A.match(await text(".rank-variant"), /第十讲不取戊墓/);
+      A.doesNotMatch(await text("#timingResult .when-analysis"), /入墓/);
+      A.equal(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth
+        ),
+        false
+      );
+      await p.click(schedule + ' [data-rank-role="boss"]');
+      A.equal(
+        await p.evaluate(() => document.activeElement.dataset.palace),
+        "4"
+      );
+      A.match(await text("#timingResult figcaption"), /上级/);
+      A.equal(await p.$(".rank-variant"), null);
+      A.doesNotMatch(
+        await text("#timingResult .when-analysis"),
+        /第十讲不取戊墓/
+      );
+      await p.select("#timingDirection", "past");
+      await openTable();
+      A.match(await text(schedule + " section"), /甲辰月.*当期/s);
       await set("time", "2036-12-12T16:39");
       await p.select("#target", "father");
       await p.select("#anchor", "male");
@@ -45,6 +80,11 @@ const A = require("node:assert/strict");
         ["here", "震三"],
       ]) {
         await p.select("#targetHere", presence);
+        await openTable();
+        A.equal(
+          await p.$('[data-rank-role="boss"],[data-rank-role="peer"]'),
+          null
+        );
         // 换在场状态后先回父亲原宫，不能沿用上一次岗位的图。
         const caption = "#timingResult figcaption";
         A.match(await text(caption), /父亲/);

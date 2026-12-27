@@ -9,7 +9,7 @@ import {
 import { branchPalace, chart, palace } from "./chart.mjs";
 import { tombBranch } from "./tombReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
-import { isTimingPoint } from "./read.mjs";
+import { isTimingPoint, rankGroupOf } from "./read.mjs";
 
 const zone = 8 * 3600000;
 const day = 86400000;
@@ -191,6 +191,20 @@ function explain(point, c, unit, fill, opposite) {
     notes.push(
       `本次看${point.role}的职级，原宫${point.palace}逢空。先核实在职状态，有无离任或退休安排。不能据此断定离职，也不能把冲实当成升职（W09 ¶3477、3485）。`
     );
+  if (point.topic === "rank") {
+    const marks = palaceLabels(point.n, cell, c.chief);
+    if (point.kind !== "post" && marks.length)
+      notes.push(
+        point.palace +
+          "宫见" +
+          marks.join("、") +
+          "，不计助力。刑墓只归所标天干。"
+      );
+    if (opposite.some(z => tombBranch(c, point.n, z.branch)))
+      notes.push(
+        "另参《神奇之门》第952段，地支到对宫与六冲墓支分列。不能据此认定已经出墓、解除四害或获任命。"
+      );
+  }
   if (point.topic === "job") {
     notes.push(
       "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。本次按求职者的原宫推算节月（W09 ¶4260、4264）。"
@@ -299,7 +313,7 @@ export function timingWindows(time, point, options) {
         "宫";
       if (unit === "year" && point.kind === "partner" && point.loveContrast)
         row.trigger += "（本人因空亡转宫后与对方原宫对冲）";
-      if (point.topic === "money") {
+      if (point.topic === "money" || point.topic === "rank") {
         const note = tombBranch(c, point.n, p.branch);
         if (note) row.trigger += " · " + note;
       }
@@ -312,6 +326,18 @@ export function timingWindows(time, point, options) {
     unit === "year" && point.loveContrast
       ? compareLoveYears(at, c.pillars, step, count, point.loveContrast)
       : null;
+  // 书例校勘单列，不混入本盘的刑墓判断。
+  const variant =
+    point.topic === "rank" &&
+    unit === "month" &&
+    point.kind === "self" &&
+    point.stem === "己" &&
+    point.n === 6 &&
+    cell.void &&
+    cell.sky[0] === "己" &&
+    cell.ground[0] === "戊"
+      ? "原例对照 · W09 第4157–4164段以辰巳冲乾、戌亥填乾看工作机会。书例兼论入墓，未指明哪一干。第1024段列戊入乾墓，第十讲不取戊墓，己加戊只按本盘原有标记核对。原例没有后续任命记录。"
+      : "";
   const analysis = explain(point, c, unit, fill, opposite);
   const meaning = punishmentMeaning(point.n, cell);
   if (meaning) analysis.push(meaning);
@@ -357,6 +383,7 @@ export function timingWindows(time, point, options) {
     opposite,
     warning,
     analysis,
+    ...(variant ? { variant } : {}),
     contrast,
     oppositeLabel: cell.void ? "对宫冲实" : "对宫冲动",
     overlaps,
@@ -385,4 +412,32 @@ export function shipmentMonths(time, point) {
     if (cycles.length === 12) break;
   }
   return { c, cycles };
+}
+
+// W09 ¶3517–3518、4157–4164、4191。比较相同时间的不同对象，不以出现次数定结果。
+export function rankSchedule(time, point, options) {
+  const points = rankGroupOf(point);
+  if (!points || !isTimingPoint(time, point))
+    throw Error("请重新选择本次升迁问事对象");
+  const groups = new Map();
+  for (const role of points) {
+    const result = timingWindows(time, role, options);
+    for (const [rows, action] of [
+      [result.fill, "填实"],
+      [result.opposite, result.oppositeLabel.replace(/^对宫/, "")],
+    ]) {
+      for (const { pillar, start, endExclusive, current } of rows) {
+        let item = groups.get(start);
+        if (!item) {
+          item = { pillar, start, endExclusive, current, roles: [] };
+          groups.set(start, item);
+        }
+        item.roles.push({ point: role, action });
+      }
+    }
+  }
+  const sorted = [...groups.values()].sort((a, b) =>
+    a.start.localeCompare(b.start)
+  );
+  return options.direction === "past" ? sorted.reverse() : sorted;
 }
