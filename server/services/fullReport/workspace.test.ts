@@ -891,6 +891,10 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
     for (const text of [
       "转宫到正西可以吗？",
       "生辰盤能自選局嗎？",
+      "把我的生時盤改成陽遁八局。",
+      "這張原盤可以換成陰九局嗎？",
+      "这张生时盘能顺转几宫？",
+      "生時盤可以選陽八局嗎？",
       "帮我把命盘顺转七宫",
       "生时盘可以移星换斗吗？",
       "生時原盤離九近空，請把原宮轉到乾六。",
@@ -936,8 +940,9 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
       (await send("这个运段的年支落在哪一宫？转行转学有什么影响？")).status
     ).toBe("answered");
     expect((await send("转到东北工作要留意什么？")).status).toBe("answered");
-    expect(capture).toHaveBeenCalledTimes(4);
-    expect(Array.from(x.charges.values())).toEqual([500, 18, 18]);
+    expect((await send("我的生时原盘是阳遁八局吗？")).status).toBe("answered");
+    expect(capture).toHaveBeenCalledTimes(5);
+    expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18]);
   },
   30000
 );
@@ -1538,6 +1543,9 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
   expect((await send("用奇門看明天的吉凶", { month: "2026-12" })).status).toBe(
     "refused"
   );
+  expect(
+    (await send("用奇門幫我看看明天可否交接", { month: "2026-12" })).status
+  ).toBe("refused");
   expect((await send("按奇門逐日判斷", {})).status).toBe("refused");
   expect(capture).not.toHaveBeenCalled();
   expect((await send("当天先做什么？")).status).toBe("refused");
