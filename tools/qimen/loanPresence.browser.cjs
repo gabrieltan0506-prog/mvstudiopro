@@ -1,0 +1,200 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+// 合成时刻。个人四害及转宫只用于该人，借入仍以值符、值使原宫为准。
+const samples = [
+  [
+    "2021-01-23T06:08",
+    4,
+    1,
+    "值符和值使均不空",
+    /辛.*离九宫逢空.*近空参看乾六宫/,
+    /己.*兑七宫不空/,
+    ["辛击刑", ""],
+  ],
+  [
+    "2022-03-23T06:08",
+    4,
+    9,
+    "值符和值使均不空",
+    /乙.*坤二宫逢空.*近空参看巽四宫.*个人转入值符所在宫/,
+    /癸.*艮八宫不空/,
+    ["入墓", ""],
+  ],
+  [
+    "2022-02-20T02:08",
+    7,
+    9,
+    "值符和值使均不空",
+    /甲随值符.*兑七宫不空/,
+    /壬.*乾六宫逢空.*远空参看离九宫.*个人转入值使所在宫/,
+    ["", "门迫"],
+  ],
+  [
+    "2021-01-01T22:08",
+    2,
+    8,
+    "仅值符落空",
+    /己.*坤二宫逢空.*近空参看巽四宫/,
+    /戊.*兑七宫逢空.*远空参看巽四宫/,
+  ],
+  [
+    "2021-01-03T02:08",
+    8,
+    2,
+    "仅值使落空",
+    /辛.*坤二宫逢空.*近空参看巽四宫/,
+    /戊.*巽四宫不空/,
+  ],
+  [
+    "2021-01-06T20:08",
+    2,
+    2,
+    "值符和值使均空",
+    /甲随值符.*坤二宫逢空.*近空参看巽四宫/,
+    /己.*坤二宫逢空.*远空参看坎一宫/,
+  ],
+  [
+    "2021-01-02T08:08",
+    2,
+    7,
+    "值符和值使均空",
+    /庚.*震三宫不空/,
+    /戊.*艮八宫不空/,
+  ],
+];
+const palaces = [
+  "",
+  "坎一",
+  "坤二",
+  "震三",
+  "巽四",
+  "",
+  "乾六",
+  "兑七",
+  "艮八",
+  "离九",
+];
+(async () => {
+  const browser = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await browser.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    await p.setOfflineMode(true);
+    const time = v =>
+      p.$eval(
+        "#time",
+        (n, v) => {
+          n.value = v;
+          n.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const text = s => p.$eval(s, n => n.textContent);
+    const face = here =>
+      p.click("input[name=presence][value=" + (here ? "here" : "away") + "]");
+    const check = async (s, expected) =>
+      A.ok((await text(s)).includes(expected), s + " 应含 " + expected);
+    const party = async (child, role, n) => {
+      const btn = "#loanReview button:" + child + "-child";
+      await check(btn, role + " · " + palaces[n] + "宫");
+      await check(
+        '.lead > .review-board [data-slot="' + n + '"] .qf-note',
+        role.split(" · ")[0]
+      );
+      await p.click(btn);
+      await check("#palaceInfo", palaces[n] + "宫");
+    };
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 930 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#money");
+      await p.select("#moneyMode", "loan");
+      for (const [at, lender, borrower, vacancy, near, far, harms] of samples) {
+        await time(at);
+        let initial;
+        for (const here of [true, false]) {
+          await face(here);
+          await check("#clientRole", here ? "求测人 · 日干" : "求测人 · 月干");
+          await check("#readerRole", here ? "预测师 · 月干" : "预测师 · 日干");
+          const line = await text("article > section #loanRoles");
+          A.match(line, here ? /面测.*求测人在场/ : /遥测.*求测人不在场/);
+          A.match(line, here ? near : far, at);
+          A.ok(line.includes(vacancy), at);
+          A.equal(line.includes("符使同宫"), lender === borrower, at);
+          const route = await text('#roles [data-route="focus"]');
+          const markers = /[坎坤震巽乾兑艮离][一二三四六七八九]宫/g;
+          A.deepEqual(route.match(markers), line.match(markers), at);
+          A.deepEqual(route.match(/近空|远空/g), line.match(/近空|远空/g), at);
+          A.equal(line.includes("宫逢空"), route.includes("逢空，"), at);
+          const detail = await text(".lead > p");
+          if (harms) {
+            const mark = harms[here ? 0 : 1];
+            const card = await text("article .row b");
+            if (mark) A.ok(card.includes(mark), at);
+            else A.doesNotMatch(card, /击刑|入墓|门迫|空亡/, at);
+            A.doesNotMatch(detail, /击刑|入墓|门迫|落空/, at);
+          }
+          if (here) initial = detail;
+          else A.equal(detail, initial, at);
+          await party("first", "出借方 · 值符", lender);
+          await party("last", "借款方 · 值使", borrower);
+          A.equal(await text("#loanRoles"), line);
+          A.equal(await p.$("#timing"), null);
+          A.ok(
+            await p.$eval(
+              "#loanRoles",
+              n => n.offsetWidth > 0 && n.scrollWidth <= n.clientWidth + 1
+            )
+          );
+        }
+      }
+      // 在场的儿子和遥测来问者分开取用，切回本人不残留亲属。
+      await time("2023-01-02T20:08");
+      await p.select("#target", "son");
+      A.equal(await p.$("#loanRoles"), null);
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "here");
+      A.match(
+        await text("#loanRoles"),
+        /遥测.*儿子在场.*丁落坤二宫逢空.*近空参看巽四宫.*仅值使落空/
+      );
+      A.match(
+        await text('#roles [data-route="client"]'),
+        /来问者不在场.*壬.*远空.*离九宫 → 震三宫/
+      );
+      await p.select("#target", "self");
+      A.match(
+        await text("#loanRoles"),
+        /求测人不在场.*壬落离九宫逢空.*远空参看震三宫.*仅值使落空/
+      );
+      for (const mode of ["chaibu", "zhirun"]) {
+        await p.click("#" + mode);
+        A.equal(await p.$("#loanRoles,#loanReview"), null);
+      }
+      await p.click("#yinpan");
+      await p.select("#moneyMode", "repayment");
+      A.equal(await p.$("#loanRoles,#loanReview"), null);
+      await p.select("#moneyMode", "loan");
+      A.ok(await p.$("#loanRoles"));
+      await p.click("#lifeMode");
+      A.equal(await p.$("#roles [data-route],#loanRoles,#loanReview"), null);
+      A.deepEqual(errors, []);
+      console.log(width, "借入面遥、个人与符使原宫、母子分读及切换通过");
+    }
+  } finally {
+    await browser.close();
+  }
+})();

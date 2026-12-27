@@ -117,9 +117,52 @@ export function loanReview(c) {
   };
 }
 
+// 个人空亡依所问人是否在场参看另一宫，借贷仍以符使原宫取用。
+export function loanRoles({ roles, positions, data }) {
+  const { focus, mode } = roles;
+  const me = positions[0];
+  const { vacant, lender, borrower } = data.loan;
+  const personal =
+    mode +
+    "问事，" +
+    focus.label +
+    (focus.present ? "在场" : "不在场") +
+    "，取" +
+    focus.stem +
+    (focus.stem === "甲" ? "随值符" : "") +
+    "落" +
+    me.base.name +
+    (me.base.void ? "宫逢空" : "宫不空") +
+    (me.n === me.dest
+      ? "。"
+      : "，" + me.method + "参看" + me.cell.name + "宫。");
+  const parties =
+    vacant.length === 2
+      ? "值符和值使均空"
+      : vacant.length === 1
+        ? "仅" + vacant[0] + "落空"
+        : "值符和值使均不空";
+  const link =
+    lender === borrower
+      ? "符使同宫，不能当作符生使。"
+      : me.n !== me.dest && [lender, borrower].includes(me.dest)
+        ? "即使个人转入" +
+          (me.dest === lender ? "值符" : "值使") +
+          "所在宫，也不改变双方原位。"
+        : "";
+  return (
+    personal +
+    "借入另查出借方值符、借款方值使的原宫，本盘" +
+    parties +
+    "。" +
+    link
+  );
+}
+
 export function bindLoanReview(root, r, focus) {
   const v = r.data.loan;
   if (!v) return;
+  root.querySelector("#loanRoles").textContent = loanRoles(r);
   const box = document.createElement("div");
   box.className = "when-pick";
   box.id = "loanReview";

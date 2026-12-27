@@ -1325,7 +1325,9 @@ export function consult(
       .join("");
     if (meaning) {
       detail += meaning;
-      ref += "，六仪击刑按实务取象";
+      ref += ref.endsWith("。")
+        ? "六仪击刑按实务取象。"
+        : "，六仪击刑按实务取象";
     }
   }
   if (spouse) ref = "W09 ¶2790–2798、2801–2807，问事取法 " + ref;
