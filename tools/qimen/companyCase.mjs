@@ -78,7 +78,7 @@ function owner(r, relation) {
     r.roles?.household ||
     (source.present && !source.faceSelf)
   )
-    throw Error("请核对本人经营周转的问事阴盘。");
+    throw Error("请核对本人经营周转的问事阴盘及面测、遥测身份。");
   const { board: c, present } = source;
   const pillar = present ? "日干" : "月干";
   const stem = c.pillars[present ? 2 : 1][0];

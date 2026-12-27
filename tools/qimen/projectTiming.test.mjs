@@ -94,6 +94,43 @@ test("其他题目、其他排法及换盘不沿用本盘项目条件", () => {
   A.equal(get("2099-12-31T22:00").funds.origin.length, 0);
 });
 
+test("同一时刻本人面测与儿子代问不互借签约候选或近远空", () => {
+  const self = read();
+  const child = read(sample, {
+    target: "son",
+    clientSex: "female",
+    targetPresent: false,
+  });
+  A.ok(projectTiming(self).signing.window);
+  A.equal(projectTiming(child).signing.window, null);
+  A.equal(projectTiming(self).opening.method, "近空");
+  A.equal(projectTiming(child).opening.method, "远空");
+  const reject = r => {
+    A.equal(projectTiming(r), null);
+    for (const stage of ["signing", "opening", "funds"])
+      A.throws(() => projectObservation(r, stage, "2006-03-20"), /本次项目/);
+  };
+  for (const [r, other] of [
+    [self, child],
+    [child, self],
+  ]) {
+    reject({ ...r, roles: other.roles });
+    reject({ ...r, positions: other.positions });
+    reject({ ...r, roles: other.roles, positions: other.positions });
+  }
+  for (const change of [
+    r => (r.data.target = "son"),
+    r => (r.roles.focus.present = false),
+    r => (r.roles.client.pillar = "月干"),
+    r => (r.roles.household = { principal: "妻子", subject: "妻子" }),
+    r => (r.positions[0].present = false),
+  ]) {
+    const r = read();
+    change(r);
+    reject(r);
+  }
+});
+
 test("开门与戊同宫，仅给开工标出门象参照，保留原宫取期", () => {
   for (const [time, pattern, n, near, far] of [
     ["2033-03-27T06:19", "门伏吟", 6, 8, 9],

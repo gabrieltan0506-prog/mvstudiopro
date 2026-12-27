@@ -264,27 +264,47 @@ export function read(time, key, remote = false, subject = "数学") {
 }
 
 const timingSources = new WeakMap();
+// 取人和位置可能被同时改写。按原问保留三方的柱、干与原宫，不用转入宫核身份。
+function capturePeople(target, roles, position) {
+  const { mode, present, focus, household } = roles;
+  const { label, present: focusHere } = focus;
+  const principal = household?.principal;
+  const origins = ["focus", "client", "reader"].map(key => {
+    const { pillar, stem, n, base } = roles[key];
+    return { key, pillar, stem, n, base };
+  });
+  return ({ data, roles: current, positions }) =>
+    data.target === target &&
+    current?.mode === mode &&
+    current.present === present &&
+    current.household?.principal === principal &&
+    current.focus?.label === label &&
+    current.focus.present === focusHere &&
+    positions?.[0] === position &&
+    position.present === focusHere &&
+    position.stem === current.focus.stem &&
+    position.n === current.focus.n &&
+    position.base === current.focus.base &&
+    origins.every(({ key, pillar, stem, n, base }) => {
+      const person = current[key];
+      return (
+        person?.pillar === pillar &&
+        person.stem === stem &&
+        person.n === n &&
+        person.base === base
+      );
+    });
+}
+
 // 子时跨公历月末时，前后两秒可以同盘，但能核对的已结束月份不同。
 const pastQuestions = new WeakMap();
-export function isPastQuestion({ data, c, roles, positions }) {
-  const source = pastQuestions.get(data);
+export function isPastQuestion(r) {
+  const source = pastQuestions.get(r.data);
   return (
     !!source &&
-    source.time === c.time &&
-    source.cells === c.cells &&
-    source.target === data.target &&
-    source.present === roles.present &&
-    source.focusHere === roles.focus.present &&
-    source.position === positions[0] &&
-    source.mode === roles.mode &&
-    source.subject === roles.focus.label &&
-    source.principal === roles.household?.principal &&
-    source.origins.every(({ key, pillar, stem, n }) => {
-      const person = roles[key];
-      return (
-        person?.pillar === pillar && person.stem === stem && person.n === n
-      );
-    })
+    source.time === r.c.time &&
+    source.cells === r.c.cells &&
+    source.matches(r)
   );
 }
 
@@ -304,9 +324,10 @@ export function isBidQuestion(data, c, roles) {
 const projects = new WeakMap();
 // 只将本次经营问事的角色和原问时交给项目复核。改题、手选或转盘不沿用。
 export function projectSource(r) {
-  const source = projects.get(r?.data);
+  const record = projects.get(r?.data);
+  if (!record || !record.matches(r)) return null;
+  const { source } = record;
   if (
-    !source ||
     source.board !== r.c ||
     source.time !== r.c.time ||
     r.c.manual ||
@@ -1028,9 +1049,9 @@ export function consult(
         ? comparison.salesMarks.length
         : sales.pressure || sales.void;
       if (method === "yinpan" && moneyMode === "business")
-        projects.set(
-          data,
-          Object.freeze({
+        projects.set(data, {
+          matches: capturePeople(target, roles, me),
+          source: Object.freeze({
             board: c,
             time,
             present: focusHere,
@@ -1041,8 +1062,8 @@ export function consult(
               !householder &&
               kinship === "ordinary" &&
               client.pillar === "日干",
-          })
-        );
+          }),
+        });
       const flow = moneyTiming(c);
       if (flow.eligible)
         timing(["money", { ...cash, role: "资金与生门（天盘戊）" }]);
@@ -1350,18 +1371,7 @@ export function consult(
       pastQuestions.set(data, {
         time: c.time,
         cells: c.cells,
-        target,
-        present: here,
-        focusHere,
-        position: me,
-        mode: roles.mode,
-        subject: roles.focus.label,
-        principal: roles.household?.principal,
-        // 取人和位置可能被同时改写，按原问保留三方所取的柱、干与原宫。
-        origins: ["focus", "client", "reader"].map(key => {
-          const { pillar, stem, n } = roles[key];
-          return { key, pillar, stem, n };
-        }),
+        matches: capturePeople(target, roles, me),
       });
     }
     if (Object.hasOwn(peerFriends, target))
