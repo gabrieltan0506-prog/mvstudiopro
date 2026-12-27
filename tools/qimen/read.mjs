@@ -1,3 +1,4 @@
+import { studyDeparture } from "./studyDeparture.mjs";
 import { transferReview } from "./transferReview.mjs";
 import { questionOutlook, wholePattern } from "./wholePattern.mjs";
 import {
@@ -75,7 +76,11 @@ export const moneyModes = {
   transfer: "酒店转让",
 };
 export const trades = { single: "单项产品", competition: "两家产品竞争" };
-export const studyModes = { subject: "学科复习", exam: "考试表现" };
+export const studyModes = {
+  subject: "学科复习",
+  exam: "考试表现",
+  abroad: "留学动身（母问子）",
+};
 export const subjects = {
   数学: "壬",
   语文: "丁",
@@ -1063,6 +1068,21 @@ export function consult(
       action =
         "选同一批客户、同一时期和同一规格，比较实际成交价、复购及退货理由。";
     }
+  } else if (key === "study" && studyMode === "abroad") {
+    const check = studyDeparture(c, me, client, {
+      present,
+      clientSex,
+      target,
+      targetPresent,
+      kinship,
+    });
+    data.studyDeparture = check;
+    title = "出国留学 · 核对动身节月";
+    detail =
+      check.reason ??
+      "母亲取日干，儿子由时乙换甲，甲随值符落乾六宫，临马。按用户审定的同类条件查辰、巳月冲乾，只看动身，不推考试、录取或回国日期。";
+    action = "分别核实录取通知和实际出发记录。没有出发年月，不计作应期命中。";
+    ref = "《移星换斗实战案例精解》第 344–349 页及同类取月口授。";
   } else if (key === "study") {
     // W18 ¶717–719、958。孩子用时干定位（包括按阴阳换干），另取日干宫看平台。
     // 本人问考试时也可核对已知年份，年支不取代考生原宫。

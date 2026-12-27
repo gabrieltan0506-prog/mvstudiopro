@@ -1,0 +1,131 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking", "--disable-sync"],
+  });
+  try {
+    const page = await b.newPage();
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("request", r => {
+      if (!/^(file|data):/.test(r.url())) errors.push("意外外部请求");
+    });
+    const text = sel => page.$eval(sel, e => e.textContent);
+    const form = "#bidReview input",
+      status = "#bidReview [aria-live]";
+    const values = () => page.$$eval(form, els => els.map(e => e.value));
+    const fill = (i, value, selector = form) =>
+      page.$$eval(
+        selector,
+        (els, i, value) => {
+          els[i].value = value;
+          els[i].dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        i,
+        value
+      );
+    const empty = async () => {
+      A.deepEqual(await values(), ["", "", "", ""]);
+      A.equal(await text(status), "");
+    };
+    for (const width of [1280, 390, 320]) {
+      await page.setViewport({ width, height: 880 });
+      await page.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await page.click("#yinpan");
+      await page.click("#sport");
+      await fill(0, "2006-02-12T10:00", "#time");
+      await page.click("#bidReview summary");
+      await empty();
+      const main = await text("#contestRound");
+      await fill(0, "2006-02-12T11:00", "#contestStart");
+      await fill(0, "2006-02-12T14:00", "#contestEnd");
+      const game = await text("#contestPhase");
+      A.match(game, /赛前提问/);
+      await fill(2, "2006-02-12");
+      A.match(
+        await text(status),
+        /获知结果.*22:55 前.*壬申日，坤二宫.*22:55 起.*癸酉日，兑七宫.*原问时干乙在震三宫/s
+      );
+      A.doesNotMatch(await text(status), /实际开标|远转|艮宫填实/);
+      await page.click("#bidCases summary");
+      await page.select("#bidCases select", "3");
+      A.match(await text("#bidCases"), /当晚获讯/);
+      await fill(0, "2006-02-12");
+      await fill(1, "22:54");
+      await fill(3, "22:55");
+      A.match(
+        await text(status),
+        /实际开标.*22:54.*壬申日.*获知结果.*22:55.*癸酉日/s
+      );
+      A.equal((await page.$$("#bidReview [data-slot]")).length, 9);
+      A.equal((await page.$$("#bidReview [data-outer]")).length, 8);
+      const stable = await text(status);
+      await page.select("#bidCases select", "1");
+      A.equal(await text(status), stable);
+      A.equal(await text("#contestRound"), main);
+      A.equal(await text("#contestPhase"), game);
+      A.deepEqual(
+        await page.$$eval(
+          "#bidReview,#bidReview .when-pick,#bidReview figure",
+          els =>
+            els
+              .filter(el => el.scrollWidth > el.clientWidth + 1)
+              .map(e => e.id || e.className)
+        ),
+        []
+      );
+      await page.emulateMediaType("print");
+      A.equal(
+        await page.$eval("#bidReview", el => getComputedStyle(el).display),
+        "none"
+      );
+      await page.emulateMediaType("screen");
+      await fill(3, "");
+      await fill(1, "23:00");
+      A.doesNotMatch(await text(status), /壬申日/);
+      A.match(await text(status), /获知结果.*22:55 起.*癸酉日/s);
+      await fill(1, "22:54");
+      await fill(3, "22:53");
+      A.match(await text(status), /获讯早于开标/);
+      A.equal(await page.$("#bidReview figure"), null);
+      await fill(3, "22:55");
+      A.equal(await text(status), stable);
+      await fill(2, "");
+      A.match(await text(status), /核对获知结果日期/);
+      await fill(3, "");
+      A.doesNotMatch(await text(status), /获知结果/);
+      await fill(0, "2006-02-12T10:01", "#time");
+      await empty();
+      await page.select("#sportRole", "spectator");
+      A.equal(await page.$("#bidReview"), null);
+      await page.select("#relation", "solo");
+      await empty();
+      await page.select("#relation", "ordinary");
+      await page.select("#target", "spouse");
+      A.equal(await page.$("#bidReview"), null);
+      await page.select("#target", "self");
+      await page.click("input[name=presence][value=away]");
+      A.equal(await page.$("#bidReview"), null);
+      await page.click("input[name=presence][value=here]");
+      await page.click("#chaibu");
+      A.equal(await page.$("#bidReview"), null);
+      await page.click("#yinpan");
+      await empty();
+      await page.click("#money");
+      A.equal(await page.$("#bidReview"), null);
+      A.deepEqual(errors, []);
+      console.log("bidReview OK", width);
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

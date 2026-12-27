@@ -1,3 +1,4 @@
+import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
 import { disputeReview, showDispute } from "./disputeReview.mjs";
@@ -709,7 +710,7 @@ function ask() {
     trade: key === "goods",
     moneyMode: key === "money",
     sportRole: chooseRole,
-    sub: key === "study",
+    sub: key === "study" && val("studyMode") !== "abroad",
     studyMode: key === "study",
     seat:
       key === "space" &&
@@ -806,7 +807,9 @@ function ask() {
           ? "问事时间 " +
             c.time.replace("T", " ") +
             "。复盘须核对最初问借款的时间。"
-          : topics[key][1]
+          : r.data.studyDeparture
+            ? "问事时间 " + c.time.replace("T", " ")
+            : topics[key][1]
     ) +
     "</small><h2>" +
     text(title) +
@@ -880,6 +883,7 @@ function ask() {
   }
   bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
+  bindStudyDeparture(main, r, jumpToPalace);
   if (key === "health") bindPastCalendar(main, r);
   bindFamilyReview(
     main.querySelector("article"),

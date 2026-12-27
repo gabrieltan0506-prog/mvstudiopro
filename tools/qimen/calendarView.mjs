@@ -1,6 +1,7 @@
 import { peerExample } from "./peerHour.mjs";
 import { examComparison } from "./studyStages.mjs";
 import { bidCases } from "./bidCases.mjs";
+import { bidPanel } from "./bidReview.mjs";
 import { schoolReview } from "./studyChoice.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
@@ -930,6 +931,7 @@ export function bindCalendarReview(r, root, text, show) {
     };
     if (c.method === "yinpan" && c.purpose === "question" && !c.manual)
       box.append(bidCases());
+    if (data.contest) box.append(bidPanel(c));
     const replay = box.querySelector("#sportCase");
     if (replay) {
       const stage = late => {

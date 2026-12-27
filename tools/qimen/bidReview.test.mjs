@@ -1,0 +1,99 @@
+import A from "node:assert/strict";
+import { test } from "node:test";
+import { chart, manualChart } from "./chart.mjs";
+import { consult } from "./read.mjs";
+import { bidReview } from "./bidReview.mjs";
+
+// W14 ¶986–988 只有巳时和当晚获讯，10:00 是巳时复排用点。以下分秒仅作边界测试。
+const { c, data } = consult("2006-02-12T10:00", "sport", { present: true });
+const blank = { date: "", time: "" };
+const record = (time = "", date = "2006-02-12") => ({ date, time });
+const now = Date.parse("2006-02-22T12:00:00+08:00");
+
+test("当晚获讯不补开标，复排标事在震三，日支按子初分列", () => {
+  const { stem, n, entries } = bidReview(c, [blank, record()], now);
+  A.equal(data.timing, undefined);
+  A.deepEqual([stem, n, c.ju, c.cells[n].void], ["乙", 3, 6, true]);
+  A.deepEqual(entries, [
+    {
+      label: "获知结果",
+      date: "2006-02-12",
+      order: "与问时同日，先后待核",
+      points: [
+        { when: "22:55 前", pillar: "壬申", day: 2, match: "不同宫且不相对" },
+        { when: "22:55 起", pillar: "癸酉", day: 7, match: "对宫" },
+      ],
+    },
+  ]);
+  const today = Date.parse("2006-02-12T22:55:00+08:00");
+  for (const [at, count] of [
+    [today - 1, 1],
+    [today, 2],
+  ])
+    A.equal(
+      bidReview(c, [record(), blank], at).entries[0].points.length,
+      count
+    );
+});
+test("同一项目的事件分核，坐标始终取原问时干，日支同宫也不推出结果", () => {
+  const stages = records =>
+    bidReview(c, records, now).entries.map(r => [
+      r.label,
+      r.order,
+      r.points.map(p => [p.pillar, p.day, p.match]),
+    ]);
+  A.deepEqual(stages([record("22:54"), record("22:55")]), [
+    ["实际开标", "问后", [["壬申", 2, "不同宫且不相对"]]],
+    ["获知结果", "问后", [["癸酉", 7, "对宫"]]],
+  ]);
+  A.deepEqual(
+    stages([record("09:59"), record("10:00")]).map(e => e[1]),
+    ["问前", "与问时同分钟"]
+  );
+  A.deepEqual(stages([blank, record("10:00", "2006-02-19")]), [
+    ["获知结果", "问后", [["己卯", 3, "同宫"]]],
+  ]);
+  A.deepEqual(stages([blank, blank]), []);
+});
+test("有时无日、无效日期、未来、先后矛盾及其他盘不归当前竞标", () => {
+  for (const bad of [
+    record("09:00", ""),
+    record("24:00"),
+    record("12:00", "2006-02-29"),
+    record("", "1900-12-31"),
+    record("", "2100-01-01"),
+    record("12:01", "2006-02-22"),
+  ])
+    A.throws(() => bidReview(c, [blank, bad], now));
+  A.throws(
+    () => bidReview(c, [record("10:01"), record("10:00")], now),
+    /获讯早于开标/
+  );
+  A.throws(
+    () => bidReview(c, [record("", "2006-02-13"), record()], now),
+    /早于/
+  );
+  A.throws(() => bidReview(c, [blank], now));
+  for (const other of [
+    chart(c.time, "chaibu"),
+    chart(c.time, "zhirun"),
+    manualChart(c.time, 6),
+    { ...c, purpose: "birth" },
+  ])
+    A.throws(() => bidReview(other, [record(), blank], now), /原盘/);
+});
+
+test("同日有一项缺时，开标与获讯只排除先后不可能的部分", () => {
+  const days = (first, last) =>
+    bidReview(c, [record(first), record(last)], now).entries.map(e =>
+      e.points.map(p => p.pillar)
+    );
+  A.deepEqual(days("22:55", ""), [["癸酉"], ["癸酉"]]);
+  A.deepEqual(days("", "22:54"), [["壬申"], ["壬申"]]);
+  A.deepEqual(days("", "22:55"), [["壬申", "癸酉"], ["癸酉"]]);
+  A.deepEqual(days("22:54", ""), [["壬申"], ["壬申", "癸酉"]]);
+  A.deepEqual(days("", ""), [
+    ["壬申", "癸酉"],
+    ["壬申", "癸酉"],
+  ]);
+});
