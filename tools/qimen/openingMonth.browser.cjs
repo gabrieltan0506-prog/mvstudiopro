@@ -73,11 +73,39 @@ const { pathToFileURL } = require("node:url");
       );
 
       await p.select(year, "戊午");
+      // 原生拟办时间半填、再删空时 value 均为空，可能都没有 input 事件。
+      const incomplete = async () => {
+        A.deepEqual(await p.$eval(time, e => [e.value, e.validity.badInput]), [
+          "",
+          true,
+        ]);
+        A.equal(await text("#openingResult"), "请填完整的拟办时间。");
+        A.equal(await p.$("#openingResult figure"), null);
+      };
+      await p.focus(time);
+      await p.keyboard.press("1");
+      await incomplete();
+      await p.select(year, "");
+      A.equal(await text("#openingResult"), "");
+      await p.select(year, "戊午");
+      await p.focus(time);
+      await p.keyboard.press("1");
+      await incomplete();
+      await p.keyboard.press("Backspace");
+      A.match(await text("#openingResult .review-key"), /年命戊午/);
       await set(month, "2027-02");
       await p.click(run);
       A.equal((await p.$$(row)).length, 3);
       A.match(await text(list), /拟日对年命 干克.*拟时对年命 干克/s);
+      await p.focus(time);
+      await p.keyboard.down("1");
+      await p.focus(year);
+      await p.keyboard.up("1");
+      await incomplete();
       await p.click(row);
+      await p.focus(time);
+      await p.focus(year);
+      A.equal(await p.$eval(row, e => e.getAttribute("aria-pressed")), "true");
       A.equal(await value(time), "2027-02-04T00:55");
       A.equal(await text(example), book);
       A.doesNotMatch(await text("#openingResult"), /2007-06-06|五个寅日/);

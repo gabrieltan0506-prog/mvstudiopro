@@ -1,6 +1,7 @@
 import A from "node:assert/strict";
 import { consult, route } from "./read.mjs";
 import { tracePalace } from "./relatives.mjs";
+import { shipmentReview } from "./shipmentReview.mjs";
 import { wholePattern } from "./wholePattern.mjs";
 
 // W06 ¶127–140、W09 ¶1998、2028–2038、2068–2079。合成盘，来问者与儿子分看。
@@ -124,3 +125,36 @@ for (const present of [true, false]) {
   A.deepEqual(paths.future, [[{ stem: "丙", n: 2 }], [{ stem: "壬", n: 2 }]]);
 }
 console.log("王氏八宫按当事人在场转一次，前后翻同干与应期保留原宫。");
+
+// 用户实务：母问儿子经营的单项产品，看儿子在不在场。产品应期和分批从时干原宫起。
+for (const [time, origin, near, away] of [
+  ["2025-01-13T20:17", 3, 9, 8],
+  [shared, 2, 4, 1],
+]) {
+  let expected;
+  for (const present of [true, false])
+    for (const targetPresent of [true, false]) {
+      const r = consult(time, "goods", {
+        trade: "single",
+        target: "son",
+        present,
+        targetPresent,
+        clientSex: present ? "female" : undefined,
+        readerSex: present ? undefined : "female",
+      });
+      const product = r.positions.find(x => x.role === "单项产品（时干）");
+      A.deepEqual(
+        [product.present, product.n, product.dest],
+        [targetPresent, origin, targetPresent ? near : away]
+      );
+      const [point] = r.data.timing;
+      A.deepEqual(
+        [point.kind, point.n, point.stem],
+        ["goods", origin, r.c.pillars[3][0]]
+      );
+      const { routes } = shipmentReview(time, point);
+      A.equal(routes[0][0].n, origin);
+      expected ??= routes;
+      A.deepEqual(routes, expected);
+    }
+}

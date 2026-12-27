@@ -1647,8 +1647,9 @@ for (const el of document.querySelectorAll("input,select"))
         $("#electRange").parentNode.hidden = renovation;
         $("#electMonthLabel").hidden = !month;
         $("#electDaysLabel").hidden = renovation || month;
-        if (month && !val("electMonth"))
-          $("#electMonth").value = time.value.slice(0, 7);
+        const field = $("#electMonth");
+        if (month && !field.value && !field.validity.badInput)
+          field.value = time.value.slice(0, 7);
       }
       return clearElection();
     }

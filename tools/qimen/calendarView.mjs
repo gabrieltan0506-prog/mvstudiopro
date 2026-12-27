@@ -1,4 +1,5 @@
 import { bidNoticePanel } from "./bidNotice.mjs";
+import { watchPartialInput } from "./partialInput.mjs";
 import { peerExample } from "./peerHour.mjs";
 import { examComparison } from "./studyStages.mjs";
 import { bidCases } from "./bidCases.mjs";
@@ -850,6 +851,7 @@ export function bindCalendarReview(r, root, text, show) {
         result.textContent = e.message;
       }
     };
+    watchPartialInput(clock, box.oninput);
   } else if (data.spectator) {
     box.innerHTML =
       "<h3>球迷提问原案</h3><p>只回看原案的开局和后段，不套用到当前问事盘。</p>" +
@@ -934,6 +936,8 @@ export function bindCalendarReview(r, root, text, show) {
         phase.textContent = error.message;
       }
     };
+    watchPartialInput(start, start.oninput);
+    watchPartialInput(end, end.oninput);
     if (c.method === "yinpan" && c.purpose === "question" && !c.manual)
       box.append(bidCases());
     if (data.contest) box.append(bidPanel(c));

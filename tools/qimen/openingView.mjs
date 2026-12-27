@@ -1,6 +1,7 @@
 import { openingExample } from "./electionOpeningCase.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { openingMonth, openingReview } from "./openingReview.mjs";
+import { watchPartialInput } from "./partialInput.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
 function showGen(container, branches) {
@@ -87,9 +88,11 @@ export function bindOpeningReview(root, c) {
     if (active) planned.value = "";
     active = null;
   };
-  const draw = () => {
+  const syncPlanned = watchPartialInput(planned, draw);
+  function draw() {
     planned.disabled = !picker.value;
     if (!picker.value) planned.value = "";
+    syncPlanned();
     result.replaceChildren();
     if (!picker.value || !box.isConnected) return;
     try {
@@ -108,7 +111,7 @@ export function bindOpeningReview(root, c) {
     } catch (e) {
       result.textContent = e.message;
     }
-  };
+  }
   picker.oninput = () => {
     clearRows();
     month.disabled = run.disabled = !picker.value;

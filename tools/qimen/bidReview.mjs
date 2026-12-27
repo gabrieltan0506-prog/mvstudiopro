@@ -3,6 +3,7 @@ import { branchMatch } from "../../shared/bazi/yinBusiness.ts";
 import { branchPalace, chart } from "./chart.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { yinpanDaySpan } from "./timing.mjs";
+import { watchPartialInput } from "./partialInput.mjs";
 
 const labels = ["实际开标", "获知结果"];
 
@@ -150,5 +151,6 @@ export function bidPanel(c) {
       result.textContent = error.message;
     }
   };
+  for (const field of fields.flat()) watchPartialInput(field, panel.oninput);
   return panel;
 }

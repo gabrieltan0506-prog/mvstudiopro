@@ -104,6 +104,40 @@ const A = require("node:assert/strict");
       A.ok(await p.$eval("#electMonth", e => e.offsetWidth > 0));
       await p.click("#electRun");
       A.doesNotMatch(await t("#electOutput"), /装修|开工/);
+      // 换用途时不能把半填的查询月换成问事月，装修则始终只按问时。
+      await p.select("#electTopic", "work");
+      await p.click("#electRun");
+      const previous = await p.$$("[data-print-scroll], #electPrint");
+      A.equal(previous.length, 2);
+      await p.focus("#electMonth");
+      await p.keyboard.press("Backspace");
+      A.equal(await t("#electOutput"), "");
+      const calls = await p.evaluate(
+        (...buttons) => {
+          let prints = 0;
+          window.print = () => prints++;
+          for (const button of buttons) button.click();
+          return prints;
+        },
+        ...previous
+      );
+      A.equal(calls, 0);
+      for (const topic of ["launch", "business", "renovation", "work"]) {
+        await p.select("#electTopic", topic);
+        A.ok(await p.$eval("#electMonth", e => e.validity.badInput));
+        await p.click("#electRun");
+        if (topic === "renovation") {
+          A.match(await t("#electScope"), /2025-11-15 22:55/);
+          A.equal(await t("#electError"), "");
+        } else {
+          A.match(await t("#electError"), /有效月份/);
+          A.equal(await t("#electOutput"), "");
+        }
+      }
+      await set("#electMonth", "2027-03");
+      await p.click("#electRun");
+      A.match(await t("#electMatches"), /2027-03/);
+      A.equal(await t("#electError"), "");
       A.deepEqual(errors, []);
       console.log(width, "装修独立九日、问时换日、三版单批及切回整月通过");
     }

@@ -1,4 +1,5 @@
 import { bindOutlook } from "./monthlyOutlook.mjs";
+import { watchPartialInput } from "./partialInput.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindMonthReview, cashPalaceLimits } from "./monthReviewView.mjs";
 import {
@@ -179,6 +180,7 @@ export function bindCashReview(root, b, pan, years, show, signals) {
       button(row, dateWithWeek(record.date) + " " + clockLabel(record), () => {
         date.value = record.date;
         clock.value = record.time;
+        syncClockInput();
         outcome.value = actual;
         render();
       });
@@ -385,6 +387,7 @@ export function bindCashReview(root, b, pan, years, show, signals) {
           result,
           same ? "已加入本页对照" : previous ? "更新这条记录" : "加入本页对照",
           () => {
+            if (!action.isConnected || clock.validity.badInput) return;
             entries.set(key, { record, actual });
             renderList();
             action.textContent = "已加入本页对照";
@@ -397,8 +400,10 @@ export function bindCashReview(root, b, pan, years, show, signals) {
       result.textContent = e.message;
     }
   }
-  box.oninput = e => {
-    if (e.target !== outcome) outcome.value = "unknown";
+  const edit = () => {
+    outcome.value = "unknown";
     render();
   };
+  box.oninput = e => (e.target === outcome ? render() : edit());
+  const syncClockInput = watchPartialInput(clock, edit);
 }
