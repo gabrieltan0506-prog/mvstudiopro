@@ -12,16 +12,26 @@ export function studyDeparture(
   if (c.method !== "yinpan" || c.purpose !== "question" || c.manual)
     return { reason: "只按问事阴盘核对这条留学原例。" };
   if (
-    !present ||
+    present !== true ||
     kinship !== "ordinary" ||
     clientSex !== "female" ||
     target !== "son" ||
-    targetPresent ||
-    client.pillar !== "日干"
+    targetPresent !== false ||
+    me?.present !== false ||
+    client?.pillar !== "日干"
   )
     return {
       reason: "此例限母亲当面问不在场的儿子。其他身份或问法不沿用此例。",
     };
+  // 同为日干也要回到本盘母亲的原宫，不能借用另一问的取人结果。
+  const day = c.pillars[2][0];
+  if (
+    (client.target !== undefined && client.target !== "self") ||
+    client.stem !== day ||
+    client.n !== c.locate(day) ||
+    (client.base !== undefined && client.base !== c.cells[client.n])
+  )
+    return { reason: "请核对本次问事原盘中母亲的日干与原宫。" };
   const base = c.cells[6];
   if (
     c.pillars[3][0] !== "乙" ||

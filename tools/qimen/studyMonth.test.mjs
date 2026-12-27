@@ -171,3 +171,24 @@ for (const target of ["self", "son", "daughter"])
     A.equal(JSON.stringify(r.c), before);
   }
 console.log("考试各阶段、回访不补收件、交节两侧、本人及子女面遥测六组通过");
+
+// 母女同取乙，原在兑七。只认本次问盘的考生，不凭干和宫相同借用旧问。
+{
+  const ask = time =>
+    consult(time, "study", {
+      studyMode: "exam",
+      target: "daughter",
+      clientSex: "female",
+      present: true,
+      targetPresent: false,
+    });
+  const { c, positions, roles } = ask("2007-01-01T16:00");
+  const next = ask("2007-01-01T16:00:01");
+  const student = positions[0];
+  const records = { exam: "2007-06-08" };
+  A.deepEqual([student.stem, student.n, student.dest], ["乙", 7, 4]);
+  A.equal(student.base, roles.client.base);
+  A.equal(studyStages(c, student, records)[0].value, records.exam);
+  A.equal(studyStages(next.c, next.positions[0], records).length, 1);
+  A.throws(() => studyStages(next.c, student, records), /考生与本次问事原盘/);
+}

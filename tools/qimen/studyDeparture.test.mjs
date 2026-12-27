@@ -2,6 +2,8 @@ import A from "node:assert/strict";
 import { test } from "node:test";
 import { consult } from "./read.mjs";
 import { chart } from "./chart.mjs";
+import { findPerson } from "./relatives.mjs";
+import { studyDeparture } from "./studyDeparture.mjs";
 import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
 
 const original = "2007-07-02T09:08";
@@ -87,6 +89,35 @@ test("出发、考期、问者、排法分开，另一版本问时不补写回�
     A.equal(ask(at).data.studyDeparture.months, undefined);
   for (const studyMode of ["subject", "exam"])
     A.equal(ask(original, { studyMode }).data.studyDeparture, undefined);
+});
+
+test("留学动身核本盘母亲的日干原宫与儿子的在场情况", () => {
+  const { c, roles, positions, data } = ask();
+  const options = {
+    kinship: "ordinary",
+    clientSex: "female",
+    present: true,
+    target: "son",
+    targetPresent: false,
+  };
+  const check = (client, child = positions[0]) =>
+    studyDeparture(c, child, client, options);
+  const mother = pan => findPerson(pan, { ...options, target: "self" });
+  A.deepEqual(check(mother(c)), data.studyDeparture);
+  A.deepEqual(check(roles.client), data.studyDeparture);
+  const next = ask(original + ":01");
+  for (const other of [
+    mother(ask("2026-05-13T09:08").c), // 同为丁，原宫不同。
+    mother(ask("2026-04-11T17:08").c), // 日时同乙，仅该盘可用。
+    findPerson(c, { present: false, target: "reader" }),
+    next.roles.client,
+  ])
+    A.match(check(other).reason, /母亲.*原宫/);
+  A.equal(check(roles.client, next.positions[0]).months, undefined);
+  A.equal(
+    check(roles.client, { ...positions[0], present: true }).months,
+    undefined
+  );
 });
 
 test("同类新盘从问时起取辰巳，当前月只列余段，不一律取次年", () => {
