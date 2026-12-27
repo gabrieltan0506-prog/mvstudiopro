@@ -290,7 +290,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .review-board [data-tone="3"]{--edge:#76619e;--tint:#f5f2fe}
 .review-board [data-tone="4"]{--edge:#b25847;--tint:#fff1ec}
 .review-board [data-tone="5"]{--edge:#486baf;--tint:#f1f6fe}
-:is(#openingCase,.monthly-outlook) .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
+:is(#openingCase,.monthly-outlook,#disputeBoard) .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
 #openingCase .review-board [data-tone="7"]{--edge:#994470;--tint:#fcf0f6}
 #openingTime{width:100%;min-width:0}
 #openingResult .schedule-pair{display:flex;gap:2px 14px;flex-wrap:wrap;justify-content:space-between;padding:5px 0;border-bottom:1px solid #dedfd6}
@@ -341,6 +341,10 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <div id="ask">
 <nav aria-label="问事类别"></nav>
 <div class="controls"><label for="time">北京时间</label><input id="time" type="datetime-local" min="1901-01-01T00:00" max="2099-12-31T23:59"><button id="now">此刻</button><button id="example">原书例盘</button><button id="compare">三法对照例</button></div>
+<div id="disputeOptions" class="wrap" hidden>
+<label>本人自占或普通面问<select id="partyRole"><option>原告</option><option>被告</option></select></label>
+<label>对方是否在场<select id="otherHere"><option value="">请选择</option><option value="away">不在场</option><option value="here">在场</option></select></label>
+</div>
 <div class="who">
 <fieldset id="mode"><legend>实际来问者是否在场？</legend>
 <div class="choice">

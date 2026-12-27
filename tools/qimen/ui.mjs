@@ -1,3 +1,4 @@
+import { disputeReview, showDispute } from "./disputeReview.mjs";
 import { bindTransfer } from "./transferReview.mjs";
 import { appendVoidExample } from "./voidExample.mjs";
 import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
@@ -110,6 +111,12 @@ for (const k of Object.keys(topics))
     key = k;
     paint();
   });
+button(nav, "dispute", "诉讼复盘", () => {
+  if (key !== "dispute") $("#otherHere").value = "";
+  $("#election").open = false;
+  key = "dispute";
+  paint();
+});
 for (const m of qimenMethods)
   button($("#methods .switch"), m, qimenLabels[m], () => {
     method = m;
@@ -1252,8 +1259,13 @@ $("#electRun").onclick = () => {
 
 function paint() {
   if (life) $("#sportRole").value = "participant";
-  $("#manual").hidden = life;
-  if (life) $("#manual").open = false;
+  const dispute = !life && key === "dispute";
+  $("#disputeOptions").hidden = !dispute;
+  for (const id of [".who", "#settings", "#roles", "#example", "#compare"])
+    $(id).hidden = dispute;
+  if (dispute) $("#presenceNote").hidden = true;
+  $("#manual").hidden = life || dispute;
+  if (life || dispute) $("#manual").open = false;
   resetShift(null);
   clearElection();
   $("#election").hidden = true;
@@ -1265,7 +1277,7 @@ function paint() {
   $("#auxResult").textContent = "";
   $("#auxWho").textContent = "";
   $("#ask").hidden = life;
-  $("#auxBox").hidden = life;
+  $("#auxBox").hidden = life || dispute;
   $("#birth").hidden = !life;
   $("#lifeMode").setAttribute("aria-pressed", String(life));
   $("#askMode").setAttribute("aria-pressed", String(!life));
@@ -1278,6 +1290,23 @@ function paint() {
   }[method];
   for (const el of nav.children)
     el.setAttribute("aria-pressed", String(el.id === key));
+  if (dispute) {
+    resetManual(null, method);
+    refreshPatterns();
+    try {
+      const here = val("otherHere");
+      const reading = disputeReview(time.value, {
+        role: val("partyRole"),
+        method,
+        otherHere: here === "here" ? true : here === "away" ? false : undefined,
+      });
+      showDispute(main, reading);
+    } catch (e) {
+      main.replaceChildren();
+      $("#error").textContent = e.message;
+    }
+    return;
+  }
   try {
     live = life ? birth() : ask();
     for (const el of main.querySelectorAll("[data-palace]"))

@@ -453,3 +453,82 @@ function roleSchedule(time, points, options) {
   );
   return options.direction === "past" ? sorted.reverse() : sorted;
 }
+
+// W09 ¶1523。坤宫本宫支有未、申，时旬所空的两支另查。
+// 判决进展是实务观察项。只查问事原盘，不把转看宫或手选盘带入。
+export function kunFillWindows(time) {
+  const c = chart(time, "yinpan");
+  if (!c.cells[2].void) return null;
+  const at = Date.parse(time + "+08:00");
+  const windows = [];
+  for (const unit of ["year", "month"]) {
+    const pending = new Set(["未", "申"]);
+    for (const p of intervals(at, c.pillars, unit, 1, true)) {
+      if (!pending.delete(p.branch)) continue;
+      if (p.start >= first && p.end <= limit)
+        windows.push({
+          unit,
+          pillar: p.pillar,
+          branch: p.branch,
+          current: p.current,
+          start: beijing(p.start),
+          endExclusive: beijing(p.end),
+        });
+      if (!pending.size) break;
+    }
+  }
+  return ["未", "申"].map(branch => {
+    const pick = unit =>
+      windows.find(p => p.branch === branch && p.unit === unit);
+    const year = pick("year"),
+      month = pick("month");
+    return {
+      branch,
+      year,
+      month,
+      overlap: !!(
+        year &&
+        month &&
+        year.start < month.endExclusive &&
+        month.start < year.endExclusive
+      ),
+    };
+  });
+}
+
+// W04 ¶343。日月代表的双方看原宫冲填，按问时起一轮，不按转看宫定期。
+export function disputeMovements(time, unit) {
+  if (!["year", "month"].includes(unit)) throw Error("请选择流年或节月");
+  const c = chart(time, "yinpan");
+  const at = Date.parse(time + "+08:00");
+  const anchors = [2, 1].map(i => c.locate(c.pillars[i][0]));
+  const rows = [];
+  let count = 0;
+  for (const p of intervals(at, c.pillars, unit, 1, true)) {
+    if (count++ === 12) break;
+    if (p.start < first || p.end > limit) continue;
+    const n = branchPalace(p.branch);
+    const hits = [];
+    for (const [side, base] of anchors.entries()) {
+      const kind =
+        n === base
+          ? "填实"
+          : n === 10 - base
+            ? c.cells[base].void
+              ? "冲实"
+              : "冲动"
+            : null;
+      if (kind) hits.push({ side, base, kind });
+    }
+    if (hits.length)
+      rows.push({
+        unit,
+        hits,
+        pillar: p.pillar,
+        current: p.current,
+        start: beijing(p.start),
+        endExclusive: beijing(p.end),
+      });
+  }
+  return rows;
+}
