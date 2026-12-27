@@ -33,6 +33,11 @@ function timeFacts(result, schedule, picked) {
   }
   heading.textContent = parts.join(" · ");
   result.append(heading);
+  if (schedule.dayFit) {
+    const fit = document.createElement("p");
+    fit.textContent = schedule.dayFit.text;
+    result.append(fit);
+  }
   showGen(result, schedule.genBranches);
   for (const row of schedule.rows) {
     const { source, target, from, to } = row;
@@ -113,8 +118,8 @@ export function bindOpeningReview(root, c) {
           "原问局见" +
           v.exclusions.join("、") +
           "。拟办时段另起盘核对。" +
-          (v.exclusions.some(x => /伏吟|反吟/.test(x))
-            ? "W27 第 1859 段提到伏吟选冲、反吟选合，冲合哪一支尚未明确。"
+          (v.dayRule
+            ? "W27 第 1859 段记伏吟选冲日、反吟选合日。" + v.dayRule.text
             : "");
         result.append(origin);
       }
@@ -191,6 +196,7 @@ export function bindOpeningReview(root, c) {
         sub.textContent = preferred
           ? "日时未见所查冲克。" + pick.reason
           : v.flags.join("，") || "未见所查冲克";
+        if (v.dayFit) sub.textContent += "　" + v.dayFit.text;
         button.append(label, sub);
         showGen(button, v.genBranches);
         button.onclick = () => {

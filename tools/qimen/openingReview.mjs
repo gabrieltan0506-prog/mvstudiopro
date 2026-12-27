@@ -4,7 +4,11 @@ import {
   STEM_ELEMENT,
   stemYinYang,
 } from "../../shared/bazi/constants.ts";
-import { BRANCH_CLASHES, STEM_CLASHES } from "../../shared/bazi/relations.ts";
+import {
+  BRANCH_CLASHES,
+  BRANCH_SIX_COMBINES,
+  STEM_CLASHES,
+} from "../../shared/bazi/relations.ts";
 import { branchPalace, chart, palace, relation } from "./chart.mjs";
 import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
 import {
@@ -45,6 +49,27 @@ function clash(pairs, a, b) {
   return pairs.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
 }
 
+// W27 第 1859 段只说伏吟选冲日、反吟选合日。按实务口授取原问时支，
+// 据 W09 第 524–525 段查六冲、六合。星门同向只算一次，异向分列。
+function openingDay(original) {
+  const hour = original.pillars[3][1];
+  const days = [],
+    reasons = [];
+  for (const [pattern, name, pairs] of [
+    ["伏吟", "六冲", BRANCH_CLASHES],
+    ["反吟", "六合", BRANCH_SIX_COMBINES],
+  ]) {
+    if (!original.patterns.some(x => x.endsWith(pattern))) continue;
+    const [a, b] = pairs.find(([a, b]) => hour === a || hour === b);
+    const day = a === hour ? b : a;
+    days.push(day);
+    reasons.push(pattern + "取" + name + "，查" + day + "日");
+  }
+  return days.length
+    ? { days, text: "按实务取原问" + hour + "时，" + reasons.join("。") + "。" }
+    : null;
+}
+
 function compare(source, target, from, to) {
   const [a, b] = source,
     [x, y] = target;
@@ -67,6 +92,18 @@ function checkTime(original, year, time) {
     throw Error("拟办时间早于问事时间，请核对两个时间。");
   const [day, hour] = planned.pillars.slice(2);
   const exclusions = boardExclusions(planned);
+  const rule = openingDay(original);
+  const dayFit = rule && {
+    matches: rule.days.every(branch => day[1] === branch),
+    text:
+      "拟日" +
+      day +
+      (rule.days.includes(day[1])
+        ? rule.days.length === 1
+          ? "，符合原问时支取日条件。"
+          : "，仅符合一项，冲合待核。"
+        : "，不符合原问时支取日条件。"),
+  };
   // W27 ¶503、517、1859。看原问开门，拟办盘的开门方向不参与本项。
   const genBranches =
     original.cells[8].door === "开"
@@ -83,6 +120,7 @@ function checkTime(original, year, time) {
     time,
     day,
     hour,
+    ...(dayFit && { dayFit }),
     ...(genBranches && { genBranches }),
     dateExclusion: electionDateExclusion(time.slice(0, 10)),
     hourLabel: electionHour(planned.pillars).label,
@@ -163,6 +201,7 @@ export function openingReview(c, year, time) {
     chain,
     marks,
     exclusions,
+    dayRule: openingDay(original),
     title: "开业年命 · 原问局",
     detail:
       "出生年" +
@@ -227,6 +266,7 @@ export function openingMonth(c, year, month) {
           direction,
           pattern,
           ...(schedule.genBranches && { genBranches: schedule.genBranches }),
+          ...(schedule.dayFit && { dayFit: schedule.dayFit }),
           flags: [...flags],
         });
     }
@@ -240,7 +280,9 @@ export function openingChoice(c, year, month) {
   const rows = openingMonth(c, year, month);
   const no = reason => ({ rows, pick: null, reason });
   if (!rows.length) return no("该月问时之后没有普通开店候选。");
-  const { open, links, birth, day, chain } = openingReview(c, year);
+  const { open, links, birth, day, chain, dayRule } = openingReview(c, year);
+  if (dayRule?.days.length > 1)
+    return no(dayRule.text + "星门一伏一反，两个日支不能兼取，暂不定首选。");
   if (links.openBirth === "我克")
     return no(
       (chain
@@ -253,8 +295,14 @@ export function openingChoice(c, year, month) {
     return no(
       describe("原问开门宫", "年命宫", links.openBirth) + "，未见开门生年命。"
     );
-  const clear = rows.filter(v => !v.flags.length);
-  if (!clear.length) return no("候选日时均与问事日或年命有冲克。");
+  const dates = rows.filter(v => !v.dayFit || v.dayFit.matches);
+  if (!dates.length) return no(dayRule.text + "本月候选无相应日支。");
+  const clear = dates.filter(v => !v.flags.length);
+  if (!clear.length)
+    return no(
+      (dayRule ? "符合原问时支取日条件的" : "") +
+        "候选日时均与问事日或年命有冲克。"
+    );
   const candidates = clear.filter(
     v => open !== 8 || v.genBranches?.some(Boolean)
   );

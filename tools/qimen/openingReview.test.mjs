@@ -216,3 +216,26 @@ for (const bad of [
 ])
   A.throws(() => when(bad));
 console.log("开业拟办日时原宫、六个交界、干冲与阴阳克、支冲、五不遇和越界通过");
+
+// 独立对照 W09 第 524–525 段十二支，按原问盘取用，不能读成拟办时辰。
+const animals = "子丑寅卯辰巳午未申酉戌亥";
+const coverage = new Set();
+for (let i = 0; i < 1200 && coverage.size < 24; i++) {
+  const t = new Date(Date.UTC(2027, 0, 1, 2 * i, 12))
+    .toISOString()
+    .slice(0, 16);
+  const pan = chart(t);
+  const h = pan.pillars[3][1];
+  const target = [];
+  for (const [kind, table] of [
+    ["伏吟", "午未申酉戌亥子丑寅卯辰巳"],
+    ["反吟", "丑子亥戌酉申未午巳辰卯寅"],
+  ]) {
+    if (!pan.patterns.some(s => s.endsWith(kind))) continue;
+    target.push(table[animals.indexOf(h)]);
+    coverage.add(kind + h);
+  }
+  A.deepEqual(openingReview(pan, "甲子").dayRule?.days ?? [], target, t);
+}
+A.equal(coverage.size, 24);
+console.log("伏吟六冲、反吟六合各十二时支复排通过");

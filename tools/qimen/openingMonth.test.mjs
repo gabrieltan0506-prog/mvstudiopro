@@ -200,3 +200,55 @@ test("开门直克不以连生或休门放行，艮墓查未申后仍核冲克",
   A.equal(may.pick.slot.time, "2027-05-02T12:55");
   A.match(may.pick.reason, /巽四宫生日干宫.*坤二宫生年命宫/);
 });
+
+test("开业先按原问时支筛拟日，再比年命，单星单门与同向双项只核一次", () => {
+  for (const [time, year, targetMonth, expected, target] of [
+    ["2027-01-05T08:12:38", "丙寅", month, "2027-02-24T00:55", "戌"],
+    ["2027-01-08T10:12:38", "乙丑", "2027-03", "2027-03-06T00:55", "申"],
+    ["2027-01-03T22:12:38", "癸酉", month, "2027-02-04T00:55", "寅"],
+    ["2027-06-25T07:16:47", "甲子", "2028-04", "2028-04-19T00:55", "戌"],
+    ["2027-03-28T17:16:47", "癸酉", "2028-04", "2028-04-01T12:55", "辰"],
+    ["2027-01-03T08:12:38", "丁卯", month, "2027-02-24T00:55", "戌"],
+  ]) {
+    const c = chart(time);
+    const { rows, pick } = openingChoice(c, year, targetMonth);
+    A.equal(pick?.slot.time, expected, time);
+    A.deepEqual(openingReview(c, year).dayRule.days, [target]);
+    for (const row of rows) {
+      const single = openingReview(c, year, row.time).schedule;
+      A.deepEqual(row.dayFit, single.dayFit);
+      A.equal(row.dayFit.matches, single.day[1] === target);
+    }
+  }
+});
+
+test("时支冲合不准用拟时顶替，不能抵销问日或年命受冲", () => {
+  const miss = openingChoice(chart("2026-12-27T14:12:38"), "壬申", month);
+  A.equal(miss.pick, null);
+  A.match(miss.reason, /丑日/);
+  A.equal(miss.rows.at(-1).dayFit.matches, false);
+  for (const [time, year, when, target] of [
+    ["2027-01-05T07:16:47", "丙辰", "2027-02-24T00:55", "年命"],
+    ["2027-01-13T07:16:47", "丙寅", "2027-02-24T00:55", "问事日"],
+    ["2027-01-08T09:16:47", "丙寅", "2027-03-06T00:55", "年命"],
+    ["2027-02-14T13:16:47", "壬申", "2027-03-16T00:55", "问事日"],
+  ]) {
+    const run = openingChoice(chart(time), year, when.slice(0, 7));
+    const row = run.rows.find(r => r.time === when);
+    A.equal(row.dayFit.matches, true);
+    A.deepEqual(row.flags, ["拟日对" + target + " 支冲"]);
+    A.notEqual(run.pick?.slot.time, when);
+  }
+});
+
+test("原盘星门一伏一反分列，单合或单冲不自动定首选", () => {
+  for (const [time, year, when] of [
+    ["2027-10-21T00:12:38", "甲戌", "2028-01-22T12:55"],
+    ["2027-08-23T05:16:47", "癸酉", "2028-04-19T00:55"],
+  ]) {
+    const run = openingChoice(chart(time), year, when.slice(0, 7));
+    A.equal(run.pick, null);
+    A.match(run.reason, /一伏一反/);
+    A.match(run.rows.find(r => r.time === when).dayFit.text, /仅符合一项/);
+  }
+});

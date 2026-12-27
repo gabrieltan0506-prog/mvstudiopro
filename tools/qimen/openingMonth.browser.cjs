@@ -191,7 +191,7 @@ const { pathToFileURL } = require("node:url");
         A.ok((await text(origin)).includes("原问局见" + marks + "。"));
         await set(time, "2027-02-04T00:55");
         A.doesNotMatch(await text(heading), /整局不取|伏吟|反吟/);
-        A.match(await text(origin), /冲合.*未明/);
+        A.match(await text(origin), /按实务取原问.*时.*(六冲|六合).*查.日/);
         await set(month, "2027-02");
         await p.click(run);
         A.ok((await text(origin)).includes(marks));
@@ -199,6 +199,36 @@ const { pathToFileURL } = require("node:url");
         await p.select(year, "");
         A.equal(await p.$(origin), null);
       }
+      for (const [when, birth, date, expected] of [
+        ["2027-01-05T08:12:38", "丙寅", "2027-02-24", /辰时.*六冲.*戌日/],
+        ["2027-01-08T10:12:38", "乙丑", "2027-03-06", /巳时.*六合.*申日/],
+      ]) {
+        await set("#time", when);
+        await p.click("#openingCase summary");
+        await p.select(year, birth);
+        await set(month, date.slice(0, 7));
+        await p.click(run);
+        A.match(await text(origin), expected);
+        A.ok((await text("#openingPick")).includes(date));
+        await p.click("#openingPick");
+        A.match(await text("#openingResult"), /符合原问时支取日条件/);
+        A.equal(await value("#time"), when);
+        A.ok(
+          await p.$eval("#openingPick", e => e.scrollWidth <= e.clientWidth + 1)
+        );
+      }
+      await p.select(year, "丙寅");
+      A.equal(await p.$("#openingPick"), null);
+      await p.click(run);
+      A.match(await text(list), /拟日对年命 支冲.*拟日甲申，符合/s);
+      A.equal(await p.$("#openingPick"), null);
+      await set("#time", "2027-10-21T00:12:38");
+      await p.click("#openingCase summary");
+      await p.select(year, "甲戌");
+      await set(month, "2028-01");
+      await p.click(run);
+      A.match(await text(list), /午日.*丑日.*暂不定首选/s);
+      A.equal(await p.$("#openingPick"), null);
       // 首选来自同一月表，点选回查不改原问。手填与换月不能冒充首选。
       await set("#time", "2026-12-27T12:31:24");
       await p.click("#openingCase summary");
