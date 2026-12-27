@@ -11,7 +11,7 @@ const formatSuffix = format =>
         : "";
 
 // 导出直接使用屏幕上的当次图稿，避免按当前时间重排或复用上一次的结果。
-async function savePicture(svg, name) {
+async function savePicture(svg, name, current) {
   const source = new XMLSerializer().serializeToString(svg);
   const url = URL.createObjectURL(
     new Blob([source], { type: "image/svg+xml;charset=utf-8" })
@@ -20,7 +20,7 @@ async function savePicture(svg, name) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    if (!svg.isConnected) return;
+    if (!current()) return;
     const canvas = document.createElement("canvas");
     const portrait = svg.dataset.orientation === "portrait";
     canvas.width = portrait ? 2520 : 3564;
@@ -30,7 +30,7 @@ async function savePicture(svg, name) {
       canvas.toBlob(resolve, "image/png")
     );
     if (!blob) throw Error("未生成图片");
-    if (!svg.isConnected) return;
+    if (!current()) return;
     const a = document.createElement("a");
     a.download = name + ".png";
     a.href = URL.createObjectURL(blob);
@@ -46,8 +46,9 @@ async function savePicture(svg, name) {
   }
 }
 
-export function bindScrollExport(detail, name) {
+export function bindScrollExport(detail, name, active = () => true) {
   const svg = detail.querySelector(".scroll-sheet svg");
+  const current = () => svg.isConnected && active();
   const format = svg.dataset.format;
   // 工作与开店可能同时同方，单张题名沿用本张图的宜事。
   const purpose = svg.querySelector("[data-purpose]").textContent.trim();
@@ -56,11 +57,11 @@ export function bindScrollExport(detail, name) {
   const status = detail.querySelector(".scroll-status");
   const save = detail.querySelector("[data-save-scroll]");
   save.onclick = async () => {
-    if (!svg.isConnected || save.disabled) return;
+    if (!current() || save.disabled) return;
     save.disabled = true;
     status.textContent = "";
     try {
-      await savePicture(svg, filename);
+      await savePicture(svg, filename, current);
     } catch {
       status.textContent = "图片未能导出，请重试或改用打印保存。";
     } finally {
@@ -68,7 +69,7 @@ export function bindScrollExport(detail, name) {
     }
   };
   detail.querySelector("[data-print-scroll]").onclick = () => {
-    if (!svg.isConnected) return;
+    if (!current()) return;
     status.textContent = "";
     try {
       printSheets([svg.cloneNode(true)], filename);

@@ -1274,6 +1274,13 @@ for (const name of ["shift", "election"]) {
     if (el.open) $("#manual").open = false;
   });
 }
+// 切入独立布局才撤销普通择吉。仅收起详情或并看入选时方，保留整册选印。
+for (const name of ["manual", "shift"]) {
+  const el = $("#" + name);
+  el.addEventListener("toggle", () => {
+    if (el.open && !el.hidden) clearElection();
+  });
+}
 $("#election").addEventListener("toggle", () => {
   if ($("#election").open) $("#shift").open = false;
 });
@@ -1305,9 +1312,18 @@ function electionAllowed(question = live) {
   );
 }
 
+function electionActive() {
+  return (
+    $("#election").open &&
+    !$("#manual").open &&
+    !$("#shift").open &&
+    electionAllowed()
+  );
+}
+
 $("#electRun").onclick = () => {
+  if (!electionActive()) return;
   clearElection();
-  if (!electionAllowed()) return;
   try {
     const topic = val("electTopic");
     if (topic !== "guide" && !Object.hasOwn(questionTopics, topic))
@@ -1338,7 +1354,7 @@ $("#electRun").onclick = () => {
       print.onclick = () => {
         if (
           !print.isConnected ||
-          !electionAllowed() ||
+          !electionActive() ||
           val("electTopic") !== "guide"
         )
           return;
@@ -1390,19 +1406,19 @@ $("#electRun").onclick = () => {
       reset.textContent = "恢复整册版式（" + count + " 张）";
     }
     single.onchange = () => {
-      if (!single.isConnected || !active || !electionAllowed()) return;
+      if (!single.isConnected || !active || !electionActive()) return;
       active.sheetStyle = single.value;
       refreshCount();
       selected();
     };
     reset.onclick = () => {
-      if (!reset.isConnected || !electionAllowed()) return;
+      if (!reset.isConnected || !electionActive()) return;
       for (const entry of entries) entry.sheetStyle = "";
       refreshCount();
       selected?.();
     };
     style.onchange = () => {
-      if (!style.isConnected) return;
+      if (!style.isConnected || !electionActive()) return;
       $("#electError").textContent = "";
       selected?.();
     };
@@ -1419,7 +1435,7 @@ $("#electRun").onclick = () => {
           hit.innerHTML = electionSummary(row, period, item);
           const entry = { row, period, item, sheetStyle: "" };
           const choose = () => {
-            if (!hit.isConnected || !electionAllowed()) return;
+            if (!hit.isConnected || !electionActive()) return;
             selected = choose;
             active = entry;
             single.value = entry.sheetStyle;
@@ -1441,11 +1457,7 @@ $("#electRun").onclick = () => {
                 $("#electLayout"),
                 row.date,
                 period,
-                () =>
-                  hit.isConnected &&
-                  selected === choose &&
-                  electionAllowed() &&
-                  $("#election").open
+                () => hit.isConnected && selected === choose && electionActive()
               );
             bindScrollExport(
               detail,
@@ -1460,10 +1472,12 @@ $("#electRun").onclick = () => {
                 "-" +
                 item.direction +
                 period.board.cells[item.n].door +
-                "门"
+                "门",
+              electionActive
             );
           };
           hit.onclick = () => {
+            if (!hit.isConnected || !electionActive()) return;
             choose();
             detail.focus({ preventScroll: true });
             detail.scrollIntoView({ block: "nearest" });
@@ -1485,7 +1499,7 @@ $("#electRun").onclick = () => {
     $("#sheetStyleLabel").hidden = count < 2;
     print.hidden = count === 0;
     print.onclick = () => {
-      if (!print.isConnected || !electionAllowed() || !count) return;
+      if (!print.isConnected || !electionActive() || !count) return;
       $("#electError").textContent = "";
       try {
         const range = month
