@@ -216,6 +216,48 @@ const { pathToFileURL } = require("node:url");
       }
       await p.click("#yinpan");
       A.equal(await txt(), "");
+      // W09 ¶2710–2733。本人按月干，不能只凭丁在坎就带入原例。
+      await p.select("#target", "self");
+      await p.click('[name="presence"][value="away"]+span');
+      await set("#time", "2007-08-02T10:50:00");
+      const checkYear = async () => {
+        A.equal(await txt(), "");
+        await open();
+        await set("#pastYear", "2006");
+        return txt();
+      };
+      const remote = await checkYear();
+      A.match(
+        remote,
+        /求测人取丁.*戌落西北，在别宫.*月干复排.*丁在坎一.*丙在巽四.*去年.*未注明历法/s
+      );
+      A.doesNotMatch(remote, /对宫相冲|发病|手术|诊断|应期/);
+      await fit();
+      await p.select("#pastUnit", "ago");
+      await set("#pastAgo", "1");
+      A.equal(await txt(), remote);
+      await set("#pastAgo", "2");
+      A.doesNotMatch(await txt(), /2733/);
+      await p.select("#pastUnit", "month");
+      await set("#pastMonth", "2006-08");
+      A.doesNotMatch(await txt(), /2733/);
+      await set("#time", "2007-08-02T10:50:01");
+      A.doesNotMatch(await checkYear(), /2733/);
+      await set("#time", "2007-08-02T10:50");
+      for (const relation of ["senior", "junior", "solo", "ordinary"]) {
+        await p.select("#relation", relation);
+        const answer = await checkYear();
+        A.equal(answer.includes("2733"), relation === "ordinary");
+      }
+      await p.select("#anchor", "male");
+      await p.select("#target", "daughter");
+      await p.select("#targetHere", "away");
+      const daughter = await checkYear();
+      A.match(daughter, /女儿取丁.*正北/s);
+      A.doesNotMatch(daughter, /2733/);
+      await p.select("#target", "self");
+      await p.click('[name="presence"][value="here"]+span');
+      A.doesNotMatch(await checkYear(), /2733/);
       await p.click("#job");
       A.equal(await p.$("#pastCalendar"), null);
       A.deepEqual(errors, []);

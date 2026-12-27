@@ -197,6 +197,25 @@ export function bindPastCalendar(root, r) {
               "small",
               "原例对读 · W14 第 7、60–61 段记 19:39。天盘庚在离，原文另看地盘庚在艮，与丑年同宫。W21 第 1444、1495–1496 段记 19:34，未写地盘取年步骤。两处是同一段往事，不能据此选定年份。"
             );
+          // 此盘年、月、时干皆丁。只按本人遥测取月干的身份对读，不因同干同宫借给他人。
+          if (
+            !part.month &&
+            stamp(part.start).startsWith("2006-") &&
+            /^2007-08-02T10:50(:00)?$/.test(c.time) &&
+            r.data.target === "self" &&
+            r.roles.mode === "遥测" &&
+            focus.pillar === "月干" &&
+            focus.stem === "丁" &&
+            focus.n === 1 &&
+            c.dun === "阴" &&
+            c.ju === 8 &&
+            c.pillars.join("") === "丁亥丁未戊辰丁巳" &&
+            c.locate("丙") === 4
+          )
+            line(
+              "small",
+              "原例对读 · W09 第 2396、2710–2730 段。本人电话来问，按月干复排，丁在坎一，与时干同宫。正文另写丙在巽四，保留异文，不换原宫。第 2733 段只说“去年”，未注明历法。2006 立春年仅为本次录入的对照条件。"
+            );
         }
       } catch (e) {
         output.textContent = e.message;
