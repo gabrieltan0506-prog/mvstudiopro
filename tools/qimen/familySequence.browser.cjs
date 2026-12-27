@@ -28,7 +28,8 @@ const { pathToFileURL } = require("node:url");
         },
         t
       );
-    const siblings = "details[data-family=siblings]",
+    const father = "details[data-family=father]",
+      siblings = "details[data-family=siblings]",
       partner = "details[data-family=partner]";
     const panels = () =>
       p.$$eval("details[data-family]", ns =>
@@ -85,7 +86,7 @@ const { pathToFileURL } = require("node:url");
       await p.click("#yinpan");
       await p.click("#rank");
       await setTime("2029-01-07T04:28");
-      A.deepEqual(await panels(), ["siblings"]);
+      A.deepEqual(await panels(), ["father", "siblings"]);
       const before = await snapshot();
       await open(siblings);
       for (const list of [[7], [7, 1], [7, 1, 3], [7, 1, 3, 9]]) {
@@ -124,8 +125,49 @@ const { pathToFileURL } = require("node:url");
       A.ok(await stopped(siblings));
       await undo(siblings);
       await p.click("#love");
+      for (const [time, expected] of [
+        ["2005-12-05T10:54", [9, 6]],
+        ["2005-12-05T10:55", [2, 3]],
+        ["2005-12-05T10:59", [2, 3]],
+      ]) {
+        await setTime(time);
+        const prior = await snapshot();
+        await open(father);
+        A.deepEqual(await ids(father), expected);
+        A.match(await text(father), /父亲年干乙.*母亲合干庚/s);
+        await jump(father, expected[0], "Enter");
+        A.deepEqual(await snapshot(), prior);
+      }
+      await printable(father);
+      for (const [time, origin, near, far] of [
+        ["2024-05-01T04:00", 7, 1, 4],
+        ["2024-05-01T16:00", 6, 8, 9],
+      ]) {
+        await setTime(time);
+        await open(father);
+        const prior = await snapshot();
+        A.match(await text(father), /父亲年干甲随值符/);
+        A.deepEqual((await ids(father)).slice(0, 2), [origin, near]);
+        await p.select(father + " select", "away");
+        A.deepEqual((await ids(father)).slice(0, 2), [origin, far]);
+        await jump(father, far, "Space");
+        A.deepEqual(await snapshot(), prior);
+      }
+      // W21 第 477 段。正式代问按日干分人，不承接先问法和在场选项。
+      await setTime("2005-07-30T09:09");
+      await open(father);
+      A.match(await text(father), /父亲年干乙.*母亲合干庚/s);
+      await p.select("#target", "father");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "here");
+      A.equal(await p.$(father), null);
+      A.match(await text("#roles"), /父亲（庚）.*坤二宫 → 巽四宫/s);
+      await p.select("#targetHere", "away");
+      A.match(await text("#roles"), /父亲（庚）.*坤二宫 → 坎一宫/s);
+      await p.select("#target", "self");
+      A.equal(await p.$eval(father, el => el.open), false);
       await setTime("2029-02-06T06:28");
-      A.deepEqual(await panels(), ["partner", "siblings"]);
+      A.deepEqual(await panels(), ["father", "partner", "siblings"]);
       const original = await snapshot();
       await open(partner);
       await next(partner);
