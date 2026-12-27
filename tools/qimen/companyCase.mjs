@@ -6,6 +6,7 @@ import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { yearGanzhiIndex } from "../../shared/bazi/pillars.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { productOf } from "../../shared/bazi/yinBusiness.ts";
 import { projectSource, route } from "./read.mjs";
 
 // W09 ¶4096–4119、4624–4647。同一经营者的两家企业，不能移用到借款机构。
@@ -126,23 +127,160 @@ export function companyYear(r, year, relation) {
   };
 }
 
-// W09 ¶3913、3917、3925、4464。平台的下一步从时干原宫翻，不能从空转宫接着翻。
-export function companyPlatform(r, relation) {
-  const { c, present, origin } = owner(r, relation);
-  const hour = c.pillars[3][0];
-  const { n, paths } = tracePalace(c, hour);
+function firstStep(c, stem) {
+  const { n, paths } = tracePalace(c, stem);
   const byCell = new Map();
   for (const [first] of paths.future) {
     if (!byCell.has(first.n)) byCell.set(first.n, new Set());
     byCell.get(first.n).add(first.stem);
   }
   return {
+    n,
+    next: Array.from(byCell, ([n, stems]) => ({ n, stems: [...stems] })),
+  };
+}
+
+// W09 ¶3913、3917、3925、4464。平台的下一步从时干原宫翻，不能从空转宫接着翻。
+export function companyPlatform(r, relation) {
+  const { c, present, origin } = owner(r, relation);
+  const hour = c.pillars[3][0];
+  const { n, next } = firstStep(c, hour);
+  return {
     hour,
     n,
     same: n === origin,
     move: route(c, n, present),
-    next: Array.from(byCell, ([n, stems]) => ({ n, stems: [...stems] })),
+    next,
   };
+}
+
+// W09 ¶4446–4452、4464，W06 ¶414。先分企业和食神，再从对手与市场各自的原宫翻。
+export function competitionSteps(r, relation) {
+  const { c, roles, data, positions } = r;
+  const comp = data.competition;
+  if (
+    c.method !== "yinpan" ||
+    c.manual ||
+    c.purpose !== "question" ||
+    relation !== "ordinary" ||
+    data.target !== "self" ||
+    roles.household ||
+    data.trade !== "competition" ||
+    !comp
+  )
+    throw Error("请用一般来问者本人问两家产品竞争的阴盘。");
+  const here = roles.present;
+  const own = c.pillars[here ? 2 : 1][0];
+  const rival = c.pillars[here ? 1 : 2][0];
+  const market = c.pillars[3][0];
+  const same = (p, stem) =>
+    p?.stem === stem && p.n === c.locate(stem) && p.base === c.cells[p.n];
+  if (
+    typeof here !== "boolean" ||
+    roles.mode !== (here ? "面测" : "遥测") ||
+    roles.focus.present !== here ||
+    [roles.client, roles.focus].some(
+      p => !same(p, own) || p.pillar !== (here ? "日干" : "月干")
+    ) ||
+    comp.own !== own ||
+    comp.rival !== rival ||
+    comp.market !== market ||
+    comp.ours !== productOf(own) ||
+    comp.theirs !== productOf(rival) ||
+    ![own, comp.ours, comp.theirs, market].every((stem, i) =>
+      same(positions[i], stem)
+    )
+  )
+    throw Error("请重新核对两家企业、本盘产品和市场的对应。");
+  const paths = [];
+  for (const [role, stem] of [
+    ["对手", rival],
+    ["市场", market],
+  ]) {
+    const label = role + stem + (stem === "甲" ? "随值符" : "");
+    const shared = paths.find(x => x.n === c.locate(stem));
+    if (shared) shared.labels.push(label);
+    else paths.push({ labels: [label], ...firstStep(c, stem) });
+  }
+  return paths;
+}
+
+function companyDetails(summary) {
+  const box = document.createElement("details");
+  box.id = "companyCase";
+  const line = (tag, text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    box.append(el);
+    return el;
+  };
+  line("summary", summary);
+  return { box, line };
+}
+
+export function competitionExample(r, relation) {
+  const { box, line } = companyDetails("两家产品竞争 · 对手下一步与新市场");
+  box.ontoggle = () => {
+    if (!box.open || !box.isConnected || box.childElementCount > 1) return;
+    try {
+      const paths = competitionSteps(r, relation);
+      const { own, rival, ours, theirs } = r.data.competition;
+      const { c } = r;
+      const marks = [];
+      const [us, them] = r.roles.present
+        ? ["面测取日干", "月干"]
+        : ["遥测取月干", "日干"];
+      line(
+        "p",
+        us +
+          own +
+          "为我方，" +
+          them +
+          rival +
+          "为对手。按食神比较产品，我方取" +
+          ours +
+          "，对方取" +
+          theirs +
+          "。"
+      );
+      if (c.locate(own) === c.locate(rival))
+        line("p", "两家企业同宫，不能据此区分双方动向。");
+      for (const { n, labels, next } of paths) {
+        const role = labels.join("、");
+        const base = c.cells[n];
+        marks.push([n, role]);
+        line(
+          "p",
+          role +
+            (labels.length > 1 ? "同在" : "在") +
+            base.name +
+            "宫" +
+            (base.void ? "，原宫空亡" : "") +
+            "。" +
+            next
+              .map(
+                x =>
+                  "地盘" +
+                  x.stems.join("、") +
+                  "翻至天盘" +
+                  (x.n === n ? "仍在原宫，到此为止" : c.cells[x.n].name + "宫")
+              )
+              .join("，") +
+            "。"
+        );
+        for (const step of next)
+          marks.push([step.n, "翻" + step.stems.join("、")]);
+      }
+      box.append(reviewBoard(c, "本盘 · 对手与市场的原宫和首步翻宫", marks));
+      line(
+        "small",
+        "W09 第 4446–4452、4464 段从对手原宫看其下一步，从时干原宫看新市场。两者均不从空亡转入宫接着翻。遥测依 W06 第 414 段电话问事互换日月。W09 第 4537 段另有电话个案以甲说我方产品，保留原说，不改本盘食神。不能据此推定销量、日期或胜负。"
+      );
+    } catch (error) {
+      line("p", error.message);
+    }
+  };
+  return box;
 }
 
 function moveText(c, move) {
@@ -275,15 +413,7 @@ function yearCheck(r, relation, line) {
 }
 
 export function companyExample(r, relation) {
-  const box = document.createElement("details");
-  box.id = "companyCase";
-  const line = (tag, text) => {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    box.append(el);
-    return el;
-  };
-  line("summary", "企业发展 · 核对所选年与两则原例");
+  const { box, line } = companyDetails("企业发展 · 核对所选年与两则原例");
   box.ontoggle = () => {
     if (!box.open || !box.isConnected || box.childElementCount > 1) return;
     yearCheck(r, relation, line);

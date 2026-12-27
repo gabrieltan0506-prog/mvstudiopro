@@ -2,7 +2,7 @@ import { electionComparison } from "./electionComparison.mjs";
 import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { cooperationExample } from "./cooperationCase.mjs";
-import { companyExample } from "./companyCase.mjs";
+import { companyExample, competitionExample } from "./companyCase.mjs";
 import { projectPanel } from "./projectTiming.mjs";
 import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
@@ -1103,6 +1103,17 @@ function ask() {
     move.onclick = () => jumpToPalace(Number(move.dataset.trace));
   if (r.data.timing?.[0]?.kind === "goods")
     bindShipment($("#timingForm"), r.data.timing[0], c.time, jumpToPalace);
+  if (
+    key === "goods" &&
+    c.method === "yinpan" &&
+    c.purpose === "question" &&
+    !c.manual &&
+    r.data.competition &&
+    !delegate &&
+    !r.roles.household &&
+    val("relation") === "ordinary"
+  )
+    main.querySelector(".lead").after(competitionExample(r, val("relation")));
   bindInvestmentReview(main, r, jumpToPalace);
   if (
     key === "money" &&

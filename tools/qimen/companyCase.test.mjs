@@ -5,10 +5,70 @@ import {
   phoneCompanyCase,
   companyYear,
   companyPlatform,
+  competitionSteps,
 } from "./companyCase.mjs";
 import { consult } from "./read.mjs";
 import { chart } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
+
+const compare = (time, present, more) =>
+  consult(time, "goods", { present, trade: "competition", ...more });
+
+test("W09 电话企业另问对手，W06 反转日月，产品和对手各取原宫", () => {
+  const t = "2007-04-13T11:56";
+  const phone = compare(t, false);
+  const face = compare(t, true); // 同刻换问法作反例，原书只有电话问事。
+  A.deepEqual(phone.c.cells, phoneCompanyCase().cells);
+  A.deepEqual(phone.data.competition, {
+    own: "甲",
+    rival: "丁",
+    ours: "丙",
+    theirs: "己",
+    market: "丙",
+  });
+  A.ok(phone.c.cells[8].void);
+  const market = { n: 8, labels: ["市场丙"], next: [{ n: 7, stems: ["丁"] }] };
+  A.deepEqual(competitionSteps(phone, "ordinary"), [
+    { n: 7, labels: ["对手丁"], next: [{ n: 4, stems: ["癸"] }] },
+    market,
+  ]);
+  A.deepEqual(competitionSteps(face, "ordinary"), [
+    { n: 9, labels: ["对手甲随值符"], next: [{ n: 8, stems: ["丙"] }] },
+    market,
+  ]);
+  for (const mixed of [
+    { ...phone, roles: face.roles },
+    { ...phone, data: face.data },
+    { ...phone, positions: compare("2007-04-13T11:57", false).positions },
+    compare(t, true, { relation: "solo" }),
+    compare(t, true, { target: "son", clientSex: "male" }),
+    compare(t, true, { trade: "single" }),
+    compare(t, true, { method: "chaibu" }),
+    compare(t, true, { method: "zhirun" }),
+    consult(t, "money", { present: true }),
+  ])
+    A.throws(() => competitionSteps(mixed, "ordinary"), /竞争|对应/);
+  A.throws(() => competitionSteps(face, "peer"), /竞争/);
+});
+
+test("对手与市场同宫只翻一次，两寄干同到一宫合列，伏吟止在原宫", () => {
+  const one = competitionSteps(compare("2026-04-05T10:03", false), "ordinary");
+  A.deepEqual(one, [
+    {
+      n: 2,
+      labels: ["对手己", "市场己"],
+      next: [{ n: 9, stems: ["癸", "乙"] }],
+    },
+  ]);
+  const all = competitionSteps(compare("2026-04-08T08:03", true), "ordinary");
+  A.deepEqual(all, [
+    {
+      n: 3,
+      labels: ["对手壬", "市场甲随值符"],
+      next: [{ n: 3, stems: ["壬"] }],
+    },
+  ]);
+});
 
 test("W09 经营平台兑空近参坎，问下一步则由兑地丁翻到离", () => {
   const time = "2007-07-20T09:01";

@@ -187,8 +187,59 @@ const { pathToFileURL } = require("node:url");
       await p.click("#yinpan");
       await p.click("#goods");
       await absent();
+      await p.select("#trade", "competition");
+      const compare = async () => {
+        const original = await text(".grid");
+        A.equal(await p.$eval(box, e => e.open), false);
+        await p.click(box + " summary");
+        await p.waitForSelector(box + " figure", { timeout: 2500 });
+        A.equal((await p.$$(box + " [data-slot]")).length, 9);
+        A.equal(
+          await p.$("#companyYear,#companyPlatform,#shipment,#timingResult"),
+          null
+        );
+        A.equal(await text(".grid"), original);
+        A.ok(await p.$eval(box, e => e.scrollWidth <= e.clientWidth + 1));
+        return text(box);
+      };
+      await set("#time", "2007-04-13T11:56");
+      A.match(
+        await compare(),
+        /面测取日干丁.*对手甲随值符在离九宫.*地盘丙翻至天盘艮八宫/s
+      );
+      await p.click("input[name=presence][value=away]");
+      const remote = await compare();
+      A.match(
+        remote,
+        /遥测取月干甲.*我方取丙，对方取己.*对手丁在兑七宫。地盘癸翻至天盘巽四宫.*市场丙在艮八宫，原宫空亡。地盘丁翻至天盘兑七宫/s
+      );
+      A.match(remote, /W06 第 414 段.*4537 段.*以甲说我方产品/);
+      A.doesNotMatch(remote, /第二家公司|子冲离|对手甲随值符/);
+      await set("#time", "2026-04-05T10:03");
+      const joint = await compare();
+      A.match(joint, /对手己、市场己同在坤二宫。地盘癸、乙翻至天盘离九宫/);
+      A.equal((joint.match(/翻至天盘/g) || []).length, 1);
+      await set("#time", "2026-04-08T08:03");
+      A.match(
+        await compare(),
+        /两家企业同宫.*对手壬、市场甲随值符同在震三宫.*地盘壬翻至天盘仍在原宫/s
+      );
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(box, e => getComputedStyle(e).display), "none");
+      await p.emulateMediaType("screen");
+      await p.select("#target", "son");
+      await absent();
+      await p.select("#target", "self");
+      await p.select("#relation", "peer");
+      await absent();
+      await p.select("#relation", "ordinary");
+      await p.select("#trade", "single");
+      await absent();
       A.deepEqual(errors, []);
-      console.log(width, "两企业同盘、月年分源、原问记录与打印隔离通过");
+      console.log(
+        width,
+        "两企业同盘、月年分源、产品竞争与市场首翻、原问记录与打印隔离通过"
+      );
     }
   } finally {
     await b.close();
