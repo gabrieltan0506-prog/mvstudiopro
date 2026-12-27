@@ -97,3 +97,33 @@ test("同日有一项缺时，开标与获讯只排除先后不可能的部分",
     ["壬申", "癸酉"],
   ]);
 });
+
+test("缺时按记录交集显示，不把子初或已知的另一项当成记录时刻", () => {
+  const ranges = (first, last, at = now) =>
+    bidReview(c, [first, last], at).entries.map(e => e.points.map(p => p.when));
+  A.deepEqual(ranges(record("23:20"), record()), [
+    ["23:20"],
+    ["23:20 起至次日 00:00 前"],
+  ]);
+  A.deepEqual(ranges(record(), record("09:07")), [
+    ["00:00 起至09:08 前"],
+    ["09:07"],
+  ]);
+  A.deepEqual(ranges(record(), record("22:55"))[0], [
+    "22:55 前",
+    "22:55 起至22:56 前",
+  ]);
+  A.deepEqual(ranges(record("22:55"), record("22:55")), [["22:55"], ["22:55"]]);
+  const cut = Date.parse("2006-02-12T22:55:00+08:00");
+  A.deepEqual(ranges(record("22:54"), record(), cut)[1], [
+    "22:54 起至22:55 前",
+    "22:55 起至录入时 22:55:00",
+  ]);
+  A.deepEqual(ranges(record("22:54"), record(), cut - 27000)[1], [
+    "22:54 起至录入时 22:54:33",
+  ]);
+  A.deepEqual(ranges(record("23:59"), record("", "2006-02-13"))[1], [
+    "22:55 前",
+    "22:55 起",
+  ]);
+});

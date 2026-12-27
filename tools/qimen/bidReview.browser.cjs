@@ -89,7 +89,11 @@ const A = require("node:assert/strict");
       await fill(3, "");
       await fill(1, "23:00");
       A.doesNotMatch(await text(status), /壬申日/);
-      A.match(await text(status), /获知结果.*22:55 起.*癸酉日/s);
+      A.match(
+        await text(status),
+        /获知结果.*时刻不详.*23:00 起至次日 00:00 前.*癸酉日/s
+      );
+      A.doesNotMatch(await text(status), /22:55 起/);
       await fill(1, "22:54");
       await fill(3, "22:53");
       A.match(await text(status), /获讯早于开标/);
@@ -119,6 +123,30 @@ const A = require("node:assert/strict");
       await empty();
       await page.click("#money");
       A.equal(await page.$("#bidReview"), null);
+      await page.click("#sport");
+      await fill(0, "2025-12-31T23:10:30", "#time");
+      await page.click("#bidReview summary");
+      await empty();
+      await fill(0, "2025-12-31");
+      await fill(1, "23:20");
+      await fill(2, "2025-12-31");
+      A.match(
+        await text(status),
+        /获知结果.*问后。时刻不详.*23:20 起至次日 00:00 前/s
+      );
+      await fill(2, "2026-01-01");
+      A.match(await text(status), /获知结果.*2026-01-01.*22:55 前.*22:55 起/s);
+      await fill(0, "2025-12-31T09:08:30", "#time");
+      await page.click("#bidReview summary");
+      await empty();
+      await fill(0, "2025-12-31");
+      await fill(2, "2025-12-31");
+      await fill(3, "09:07");
+      A.match(
+        await text(status),
+        /实际开标.*问前。时刻不详.*00:00 起至09:08 前/s
+      );
+      A.doesNotMatch(await text(status), /22:55/);
       A.deepEqual(errors, []);
       console.log("bidReview OK", width);
     }

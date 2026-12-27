@@ -6,6 +6,8 @@ import { yinpanDaySpan } from "./timing.mjs";
 import { watchPartialInput } from "./partialInput.mjs";
 
 const labels = ["实际开标", "获知结果"];
+const clock = (ms, seconds = false) =>
+  new Date(ms + 8 * 3600000).toISOString().slice(11, seconds ? 19 : 16);
 
 // W14 ¶986–988 只记当晚获讯，不能倒填开标时刻。只核原问时干宫，
 // 不套用教材的艮宫、远转宫或冲填结论。缺时以北京时间整日与已过时间的交集为限。
@@ -66,13 +68,30 @@ export function bidReview(c, records, now = Date.now()) {
       if (time) {
         points.push(point(from, time));
       } else {
-        const boundary = yinpanDaySpan(
-          beijingTimeBasis(from).utcMs
-        ).endExclusive;
+        const midnight = beijingTimeBasis(from).utcMs;
+        const boundary = yinpanDaySpan(midnight).endExclusive;
         const zi = boundary.replace(" ", "T");
         const cut = beijingTimeBasis(zi).utcMs;
-        if (start < cut) points.push(point(from, boundary.slice(11) + " 前"));
-        if (cut < end) points.push(point(zi, boundary.slice(11) + " 起"));
+        const nextDay = midnight + 86400000;
+        // 日界决定日柱，显示范围还须截到实际开标、获讯及录入时刻。
+        const segment = (at, left, right, full) => {
+          const lo = Math.max(start, left);
+          const hi = Math.min(end, right);
+          if (lo >= hi) return;
+          if (lo === left && hi === right) {
+            points.push(point(at, full));
+            return;
+          }
+          const until =
+            hi === nextDay
+              ? "次日 00:00 前"
+              : hi === now + 1
+                ? "录入时 " + clock(now, true)
+                : clock(hi) + " 前";
+          points.push(point(at, clock(lo) + " 起至" + until));
+        };
+        segment(from, midnight, cut, boundary.slice(11) + " 前");
+        segment(zi, cut, nextDay, boundary.slice(11) + " 起");
       }
       return { label, date, order, points };
     });
@@ -83,7 +102,7 @@ export function bidPanel(c) {
   const panel = document.createElement("details");
   panel.id = "bidReview";
   panel.innerHTML =
-    "<summary>当前问事 · 核对开标与获讯</summary><small>只填同一项目已发生的记录，按北京时间，时刻不详可留空。两项可单独核对。缺时只列截至现在、符合开标和获讯先后的日界范围。换盘即清除，不打印。</small>";
+    "<summary>当前问事 · 核对开标与获讯</summary><small>只填同一项目已发生的记录，按北京时间，时刻不详可留空。两项可单独核对。已填时刻按所在分钟核对，缺时只列截至录入时、符合开标和获讯先后的范围。换盘即清除，不打印。</small>";
   const fields = labels.map(label => {
     const row = document.createElement("div");
     row.className = "when-pick";
@@ -131,7 +150,9 @@ export function bidPanel(c) {
           " · " +
           order +
           "。" +
-          (points.length > 1 ? "时刻不详，两段仅供核对。" : "") +
+          (records[labels.indexOf(label)].time
+            ? ""
+            : "时刻不详，以下范围仅供核对。") +
           details.join("。") +
           "。";
         result.append(line);
