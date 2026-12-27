@@ -72,6 +72,25 @@ export function investmentReview(c) {
   };
 }
 
+// W27 ¶1276 的“临玄蛇”看天乙所在宫的八神。单列此项，不改变五格口径。
+const repaymentLinks = {
+  我生: "天乙生值符",
+  我克: "天乙克值符",
+  生我: "值符生天乙",
+  克我: "值符克天乙",
+  同宫: "天乙与值符同宫",
+  比和: "天乙与值符比和",
+};
+function repaymentLink(debtor, lender) {
+  const link = relation(debtor.n, lender.n);
+  const label = repaymentLinks[link];
+  if (link !== "我生") return label + "。";
+  const limit = ["玄武", "腾蛇"].includes(debtor.god)
+    ? "天乙临" + debtor.god + "，催收可能受阻。"
+    : "";
+  return label + "。" + limit + "按 W27 ¶1276，还须核对天乙的天盘干旺衰。";
+}
+
 // W22 ¶1028–1031、W27 ¶1271–1273。天乙取值符现宫本位星转到的宫。
 // 星与原宫地盘主干同转，含寄坤时也只追原宫主干，不用值使代替天乙。
 export function repaymentReview(c) {
@@ -101,6 +120,7 @@ export function repaymentReview(c) {
       debtor.star +
       "）。" +
       rows.map(r => r.description).join("") +
+      repaymentLink(debtor, lender) +
       (limits.length ? limits.join("，") + "。" : "") +
       (risk || limits.length ? "本次不以吉论。" : "不能据此认定本金能收回。"),
   };

@@ -76,6 +76,25 @@ for (const [date, gate, pair] of [
   A.ok(r.data.repayment.rows.every(x => x.n !== gate && !x.risk));
   A.equal(r.data.repayment.risk, false);
 }
+// W27 ¶1276 只核天乙宫所临八神。另宫的神、格名中的蛇、反向相生均不代入。
+for (const [time, god, link, blocked] of [
+  ["2026-10-01T20:23:46", "腾蛇", "天乙生值符", true],
+  ["2026-11-03T20:23:46", "玄武", "天乙生值符", true],
+  ["2026-10-05T04:23:46", "腾蛇", "值符克天乙", false],
+  ["2026-10-07T06:23:46", "玄武", "天乙克值符", false],
+  ["2032-01-02T02:17", "值符", "天乙与值符同宫", false],
+]) {
+  const { c, data, detail } = ask(time);
+  A.equal(c.cells[data.repayment.seats[1][1]].god, god);
+  A.ok(detail.includes(link), time);
+  A.equal(detail.includes("催收可能受阻"), blocked, time);
+  if (blocked) {
+    A.ok(detail.includes("天乙临" + god));
+    A.match(detail, /W27 ¶1276.*天盘干旺衰/);
+    A.equal(data.repayment.risk, false);
+  }
+  A.equal(data.timing, undefined);
+}
 // 按洛书宫数独立查本位星，含坤二天芮、同宫去重、寄干与空亡原位。
 const stars = {
   1: "蓬",
@@ -110,6 +129,15 @@ for (let i = 0; i < 720; ++i) {
     t
   );
   const phase = ["", "水", "土", "木", "木", "", "金", "金", "土", "火"];
+  const supports = ["木火", "火土", "土金", "金水", "水木"].includes(
+    phase[debtor.n] + phase[owner.n]
+  );
+  A.equal(v.detail.includes("天乙生值符"), supports, t);
+  A.equal(
+    v.detail.includes("催收可能受阻"),
+    supports && ["玄武", "腾蛇"].includes(debtor.god),
+    t
+  );
   A.equal(aux.vacant, r.c.cells[m].void, t);
   A.equal(
     aux.resistance,

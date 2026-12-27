@@ -248,6 +248,24 @@ const A = require("node:assert/strict");
         await check(6, 4, "乙加辛", true);
       }
       await p.select("#moneyMode", "repayment");
+      await set("time", "2026-10-01T20:23:46");
+      A.match(await text(".lead"), /天乙生值符.*天乙临腾蛇.*催收可能受阻/);
+      A.doesNotMatch(await text("#repaymentPillars"), /催收可能受阻/);
+      await set("time", "2026-10-07T06:23:46");
+      A.match(await text(".lead"), /天乙克值符/);
+      A.doesNotMatch(await text("main"), /催收可能受阻/);
+      await set("time", "2026-11-03T20:23:46");
+      A.match(await text(".lead"), /天乙生值符.*天乙临玄武.*催收可能受阻/);
+      A.ok(await p.$eval(".lead", n => n.scrollWidth <= n.clientWidth + 1));
+      await p.click("#chaibu");
+      await absent();
+      A.doesNotMatch(await text("main"), /催收可能受阻/);
+      await p.click("#yinpan");
+      A.match(await text(".lead"), /天乙临玄武.*催收可能受阻/);
+      await p.select("#moneyMode", "loan");
+      await absent();
+      A.doesNotMatch(await text("main"), /催收可能受阻/);
+      await p.select("#moneyMode", "repayment");
       for (const [date, lender, debtor, description] of [
         ["09-02T00:17", 1, 6, /债主在坎一宫.*天乙伏宫.*本金可能被占住/],
         ["01-04T12:17", 9, 3, /债主在离九宫.*值符飞宫.*周转可能受阻/],
