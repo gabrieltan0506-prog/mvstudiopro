@@ -1,3 +1,4 @@
+import { bidDay, bidDayBoards } from "./bidDay.mjs";
 import { chart, ring } from "./chart.mjs";
 import { route } from "./read.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -40,7 +41,7 @@ export function bidCase(i) {
       same,
       note: "复排和已核记录不一致，暂停本例取用，待核原图。",
     };
-  let note;
+  let note, comparison;
   if (!bid) {
     note =
       "另一项目只说几个月后回访，未记结果发生日期。" +
@@ -48,12 +49,22 @@ export function bidCase(i) {
         ? "正文时刻与图中乙巳时、阴八局相符。"
         : "表头已过 10:55，按本项目提前五分钟交时，复排进入午时。原图仍记乙巳时、阴八局。");
   } else if (!same) {
+    comparison = bidDay(c);
+    if (!comparison)
+      return {
+        c,
+        head,
+        marks,
+        ref,
+        same,
+        note: "三法复排与已核记录不一致，暂停本例对照。",
+      };
     note =
       "按年支、农历月日与时支取数，" +
       c.four.join("＋") +
       "＝" +
       c.sum +
-      "。原图为阳七局，记时干乙落艮空转乾，申日当晚收到消息。局数不同，保留异文，不计应期命中。";
+      "。同一巳时，拆补、置闰均为阳五局。三法均与原图有别，不计应期命中。";
   } else {
     const [self, rival, matter] = [2, 1, 3].map(k => c.locate(c.pillars[k][0]));
     marks.push([self, "我方"], [rival, "对手"], [matter, "标事"]);
@@ -80,21 +91,23 @@ export function bidCase(i) {
       note =
         "日干、时干同为丙，同在艮宫。对手月干庚在兑宫，景门受迫。三项身份分列，同宫只看一次。";
   }
-  return { c, head, marks, note, same, ref };
+  return { c, head, marks, note, same, ref, comparison };
 }
 
 export function bidCases() {
   const box = document.createElement("details");
   box.id = "bidCases";
   box.innerHTML =
-    '<summary>教材对照 · 同一竞标的四次问局</summary><p>前三次只核取用。最后一次局数有异，另列一案核交时。与当前比赛分开。</p><label>原书记录<select></select></label><div aria-live="polite"></div>';
+    '<summary>教材对照 · 同一竞标的四次问局</summary><p>第四次对照原图与复排。另案只核交时。</p><label>原书记录<select></select></label><div aria-live="polite"></div>';
   const pick = box.querySelector("select"),
     result = box.querySelector("div");
   cases.forEach(([, name], i) => pick.add(new Option(name, String(i))));
   function show() {
     result.replaceChildren();
     if (pick.selectedIndex < 0) return;
-    const { c, head, marks, note, same, ref } = bidCase(pick.selectedIndex);
+    const { c, head, marks, note, same, ref, comparison } = bidCase(
+      pick.selectedIndex
+    );
     const p = document.createElement("p"),
       source = document.createElement("small");
     p.textContent = note;
@@ -103,7 +116,16 @@ export function bidCases() {
       ref +
       " 段 · " +
       (same ? "四柱与局数相符" : "仅展示自动复排，和原图有别");
-    result.append(reviewBoard(c, head, marks), p, source);
+    if (comparison) {
+      const day = document.createElement("p");
+      day.textContent =
+        "2006 年 2 月 12 日巳时 · " +
+        c.pillars.join(" ") +
+        "。当晚获讯，时刻未载。";
+      source.textContent =
+        "W14 第 967–988 段写「申日冲动，艮宫填实」。按宫支，申在坤，冲对宫艮。原图中格写己，坤宫地盘写壬丙，照录。";
+      result.append(day, bidDayBoards(comparison), source, p);
+    } else result.append(reviewBoard(c, head, marks), p, source);
   }
   pick.onchange = show;
   box.ontoggle = () => {

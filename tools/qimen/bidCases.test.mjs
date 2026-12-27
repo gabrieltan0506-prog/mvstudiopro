@@ -1,6 +1,8 @@
 import A from "node:assert/strict";
 import { bidCase } from "./bidCases.mjs";
-import { ring } from "./chart.mjs";
+import { bidDay } from "./bidDay.mjs";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { chart, ring } from "./chart.mjs";
 import { normalHidden } from "../../shared/bazi/yinHidden.ts";
 
 // W14 原图按坎艮震巽离坤兑乾核对，主寄干不拆散。第三张右侧双干按原图横读。
@@ -69,4 +71,64 @@ for (const i of [3, 5]) {
 }
 A.equal(bidCase(5).c.pillars[3], "丙午");
 for (const i of [-1, 6, null, "0", 0.2]) A.throws(() => bidCase(i));
-console.log("竞标三盘及另案正文共32宫，两个差异不计应期");
+const fourth = bidCase(3);
+const [original, auto] = fourth.comparison;
+A.equal(auto.board, fourth.c);
+A.equal(original.board.time, undefined);
+A.equal(original.board.method, undefined);
+A.equal(original.board.center, "己");
+A.equal(original.board.chief, 6);
+A.equal(
+  ring
+    .map(n => {
+      const x = original.board.cells[n];
+      return (
+        x.sky +
+        x.ground +
+        x.star +
+        x.door +
+        x.god +
+        (x.void ? "空" : "") +
+        (x.horse ? "马" : "") +
+        (x.pressure ? "迫" : "")
+      );
+    })
+    .join(" "),
+  "戊辛柱杜腾蛇 乙己心景太阴空 辛癸蓬死六合空 己丁任惊白虎迫 癸庚冲开玄武 丁壬丙辅休九地 庚戊英生九天 壬丙乙芮伤值符马"
+);
+A.equal(
+  outerStems(original.board)
+    .map(x => x.text)
+    .join(""),
+  "丁壬乙戊癸丙辛庚"
+);
+A.deepEqual(
+  original.marks.map(v => v[0]),
+  [6, 7, 8, 6, 2]
+);
+A.deepEqual(
+  auto.marks.map(v => v[0]),
+  [2, 7, 3, 8, 2]
+);
+A.equal(original.contact, "冲实");
+A.equal(auto.contact, "未直接冲填");
+A.match(original.line, /远转乾六宫，与我方同宫/);
+A.match(auto.line, /远转艮八宫，与我方分宫/);
+for (const i of [0, 1, 2, 4, 5]) A.equal(bidCase(i).comparison, undefined);
+for (const c of [
+  undefined,
+  original.board,
+  bidCase(2).c,
+  { ...fourth.c, manual: true },
+  { ...fourth.c, purpose: "birth" },
+  chart(fourth.c.time, "zhirun"),
+  chart(fourth.c.time, "chaibu"),
+  { ...fourth.c, ju: 7 },
+])
+  A.equal(bidDay(c), undefined);
+const changed = chart(fourth.c.time);
+changed.cells[3].void = false;
+A.equal(bidDay(changed), undefined);
+console.log(
+  "竞标三盘及另案正文共32宫，另核第四例8宫、外圈、申日冲填、三法隔离；两个差异不计应期"
+);

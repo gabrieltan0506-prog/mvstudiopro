@@ -832,10 +832,49 @@ const { pathToFileURL } = require("node:url");
       ].entries()) {
         await p.select("#bidCases select", String(i));
         A.match(await text("#bidCases"), pattern);
-        A.equal((await p.$$("#bidCases [data-slot]")).length, 9);
+        A.equal((await p.$$("#bidCases [data-slot]")).length, i === 3 ? 18 : 9);
+        A.equal((await p.$$("#bidCases .bid-day")).length, Number(i === 3));
+        if (i === 3) {
+          A.match(
+            await text("#bidCases"),
+            /原图 · 阳七局.*远转乾六宫，与我方同宫。申日冲实标事原宫.*阴盘复排 · 阳六局.*远转艮八宫，与我方分宫。申日未直接冲填标事原宫/
+          );
+          const source = "#bidCases .bid-day>div:first-child ";
+          A.match(
+            await text(source + '[data-slot="6"] .qf-note'),
+            /我方、远转/
+          );
+          A.equal(await text(source + '[data-slot="5"]'), "己");
+          A.equal(await text(source + '[data-outer="2"]'), "丙");
+          A.equal((await p.$$(source + ".qf-void")).length, 2);
+          A.equal(await text(source + '[data-slot="6"] .qf-bird'), "禽");
+          A.equal(
+            await p.$$eval("#bidCases .qf-harm", nodes =>
+              nodes.every(
+                n =>
+                  n.getBoundingClientRect().bottom <=
+                  n.closest("[data-slot]").getBoundingClientRect().bottom
+              )
+            ),
+            true
+          );
+          const stacked = await p.$$eval(
+            "#bidCases figure",
+            ns =>
+              ns[1].getBoundingClientRect().top >
+              ns[0].getBoundingClientRect().bottom
+          );
+          A.equal(stacked, width < 1280);
+          if (process.argv[3])
+            await (
+              await p.$("#bidCases")
+            ).screenshot({
+              path: process.argv[3] + "/bid-day-" + width + ".png",
+            });
+        }
         A.equal(
           (await p.$$("#bidCases [data-slot][data-tone]")).length,
-          [5, 3, 2, 0, 0, 0][i]
+          [5, 3, 2, 8, 0, 0][i]
         );
         A.equal(await text("#contestRound"), beforeBid);
         await fit();
