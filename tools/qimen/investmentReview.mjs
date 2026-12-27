@@ -1,3 +1,4 @@
+import { paymentPanel } from "./paymentRecord.mjs";
 import { relation } from "./chart.mjs";
 import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
@@ -159,6 +160,14 @@ export function bindInvestmentReview(root, r, focus) {
     )
   );
   lead.querySelector(".act").before(box);
+  if (repayment)
+    box.after(
+      paymentPanel(
+        r.c,
+        "repayment",
+        v.seats.map(([label, n]) => [n, label])
+      )
+    );
   const extra = r.data.repaymentPillars;
   if (!repayment || !extra) return;
   const panel = document.createElement("details"),

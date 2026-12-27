@@ -1,3 +1,4 @@
+import { paymentPanel } from "./paymentRecord.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { relation, ring } from "./chart.mjs";
@@ -163,5 +164,13 @@ export function bindLoanReview(root, r, focus) {
     focus(check ? n : v.lender);
   };
   label.append(select);
-  lead.querySelector(".act").before(box, label, detail);
+  lead.querySelector(".act").before(
+    box,
+    label,
+    detail,
+    paymentPanel(r.c, "loan", [
+      [v.lender, "出借方"],
+      [v.borrower, "借款方"],
+    ])
+  );
 }

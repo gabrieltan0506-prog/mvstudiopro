@@ -200,6 +200,54 @@ const A = require("node:assert/strict");
       await set("time", "2020-01-03T18:00");
       A.match(await text(".lead"), /待审定.*庚加乙.*日格、时格.*一处庚格候选/s);
       A.equal(await p.$eval("#loanDirection", e => e.value), "");
+      await p.click("#paymentRecord summary");
+      const fillStage = (index, value) =>
+        p.$$eval(
+          "#paymentRecord input",
+          (els, i, v) => {
+            els[i].value = v;
+            els[i].dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          index,
+          value
+        );
+      const receipts = "#paymentRecord [aria-live]";
+      await fillStage(0, "2020-01-03");
+      A.match(
+        await text(receipts),
+        /没有实收记录.*与问时同日.*22:55 前.*22:55 起/s
+      );
+      A.equal((await p.$$("#paymentRecord [data-slot]")).length, 9);
+      await fillStage(1, "22:55");
+      await fillStage(4, "2020-01-04");
+      await fillStage(6, "2020-01-02");
+      A.match(await text(receipts), /记录顺序.*通知晚于到账/);
+      A.equal((await p.$$("#paymentRecord [data-slot]")).length, 27);
+      await fillStage(6, "2020-01-05");
+      A.match(
+        await text(receipts),
+        /已登记借入款到账.*口头承诺.*放款通知.*实际到账/s
+      );
+      A.equal((await p.$$("#paymentRecord [data-slot]")).length, 27);
+      A.equal(await p.$("#timing"), null);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#paymentRecord", e => getComputedStyle(e).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      await p.click("#paymentRecord button");
+      A.equal(await text(receipts), "");
+      await fillStage(0, "2020-01-03");
+      await p.select("#moneyMode", "repayment");
+      A.equal(await text(receipts), "");
+      await p.click("#paymentRecord summary");
+      await fillStage(2, "2020-01-05");
+      await fillStage(4, "2020-01-04");
+      A.match(await text(receipts), /是否全部收回另核.*约定还款.*实际收回/s);
+      await p.select("#moneyMode", "loan");
+      A.equal(await text(receipts), "");
       await p.select("#loanDirection", "1");
       A.match(
         await text(".lead"),
