@@ -116,6 +116,14 @@ function button(box, id, label, fn) {
 for (const k of Object.keys(topics))
   button(nav, k, topics[k][0], () => {
     $("#election").open = false;
+    // 上门主事者已明确夫妻均在场。仅改问感情时带入，之后可手动选择伴侣离场。
+    if (
+      k === "love" &&
+      key !== k &&
+      val("target") === "self" &&
+      val("householder")
+    )
+      $("input[name=partner][value=here]").checked = true;
     key = k;
     paint();
   });
