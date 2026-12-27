@@ -1,6 +1,7 @@
 import { beijingTimeBasis } from "../../shared/bazi/yinBirth.ts";
 import { branchMatch } from "../../shared/bazi/yinBusiness.ts";
 import { branchPalace, chart } from "./chart.mjs";
+import { checkedQuestionChart } from "./election.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { yinpanDaySpan } from "./timing.mjs";
 import { watchPartialInput } from "./partialInput.mjs";
@@ -16,6 +17,8 @@ export function bidReview(c, records, now = Date.now()) {
     throw Error("请使用阴盘问事原盘");
   if (!Array.isArray(records) || records.length !== 2 || !Number.isFinite(now))
     throw Error("请核对竞标记录");
+  // 与电话问标一样，核实原盘后只用按问时重排的定位，不能借用布局盘。
+  c = checkedQuestionChart(c);
   const ask = beijingTimeBasis(c.time).utcMs;
   const stem = c.pillars[3][0],
     n = c.locate(stem);

@@ -83,6 +83,21 @@ test("有时无日、无效日期、未来、先后矛盾及其他盘不归当�
     A.throws(() => bidReview(other, [record(), blank], now), /原盘/);
 });
 
+test("开标与获讯只看原问局，不采自选局、转宫或替换的定位", () => {
+  const verify = board =>
+    bidReview(board, [record("22:54"), record("22:55")], now);
+  const natural = verify(c);
+  A.equal(natural.n, 3);
+  A.deepEqual(verify({ ...c, locate: () => 8 }), natural);
+  for (const board of [
+    { ...manualChart(c.time, 7), manual: false },
+    { ...c, cells: { ...c.cells, 3: { ...c.cells[3], shiftedOuter: "己" } } },
+    { ...c, pillars: [...c.pillars.slice(0, 3), "丙午"] },
+    { ...c, time: "2006-02-12T12:00" },
+  ])
+    A.throws(() => verify(board), /盘面与原问时间不符/);
+});
+
 test("同日有一项缺时，开标与获讯只排除先后不可能的部分", () => {
   const days = (first, last) =>
     bidReview(c, [record(first), record(last)], now).entries.map(e =>
