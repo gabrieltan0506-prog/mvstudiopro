@@ -641,6 +641,9 @@ export async function updateWeeklyPlan({
     // 未回传表示保留私有原文，显式空串表示单独移除。
     const values = e.type === "preferences" ? { ...e.values } : undefined;
     if (values) {
+      // 与问卷一致。旧端漏传或跳过时保留已知限制，明确解除和整表清除另行处理。
+      if (next.answers.restrictFood === "yes" && values.restrictFood !== "no")
+        values.restrictFood = "yes";
       values.supplement = mergeMenuChoices(
         next.answers.supplement,
         values.supplement

@@ -796,6 +796,44 @@ it.each(["personal", "commission"] as const)(
   45000
 );
 
+it("周问卷跳过或漏传限制时保留已知忌口，明确解除后再显示菜谱", async () => {
+  const { app, x, printed } = mealFixture();
+  const { id } = await app.purchase(firstOrder({ restrictFood: "yes" }));
+  const original = await app.download({ id });
+  const save = (revision: number, restrictFood?: "skip" | "no") =>
+    app.week({
+      id,
+      event: {
+        type: "preferences",
+        week: 1,
+        revision,
+        values: {
+          menuStyle: "steam",
+          ...(restrictFood ? { restrictFood } : {}),
+        },
+      },
+    });
+  for (const [revision, choice] of (["skip", undefined] as const).entries()) {
+    const updated = await save(revision, choice);
+    expect(updated?.answers).toMatchObject({
+      restrictFood: "yes",
+      menuStyle: "steam",
+    });
+    expect(updated!.guides!.length).toBeGreaterThan(0);
+    expect(updated!.guides!.every(g => !g.meal)).toBe(true);
+    const state = await app.read({ id });
+    expect(state.plan!.answers.restrictFood).toBe("yes");
+    expect(state.view!.wellness.every(t => !t.menu)).toBe(true);
+  }
+  await expect(save(1, "no")).rejects.toThrow(/方案已更新/);
+  expect((await app.read({ id })).plan!.answers.restrictFood).toBe("yes");
+  expect((await save(2, "no"))!.guides!.some(g => g.meal)).toBe(true);
+  expect((await app.read({ id })).view!.wellness.some(t => t.menu)).toBe(true);
+  expect(await app.download({ id })).toEqual(original);
+  expect(printed).toHaveLength(1);
+  expect(x.billing.charge).toHaveBeenCalledTimes(1);
+}, 45000);
+
 it("断线恢复只用原单饮食限制，改答、跳过和另开请求均不能覆盖或重扣", async () => {
   const { x, printed, app, stored } = mealFixture();
   const original = firstOrder({
