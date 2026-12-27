@@ -96,3 +96,41 @@ test("近似或缺时只允许同一原段降精度，不能借用其他人或�
   );
   A.throws(() => birthTiming(b, y, null, pan), /运段/);
 });
+
+test("逐笔与整月共用的年表不能重复、倒序或有空行，保留明确的年度子集", () => {
+  const {
+    b,
+    pan,
+    years: [year],
+  } = sample();
+  const {
+    years: [next],
+  } = getBirthQimenYears(b, { year: 2021 });
+  const first = { ...year, segments: year.segments.slice(0, 1) };
+  const missing = [first, year];
+  delete missing[0];
+  const gap = structuredClone(year);
+  delete gap.segments[1];
+  const read = list => reviewCash(b, pan, list, "2019-12-17", "15:00");
+  for (const list of [
+    [year, structuredClone(year)],
+    [first, year],
+    [year, first],
+    [next, year],
+    missing,
+    [gap],
+    [year, null],
+    null,
+  ]) {
+    A.equal(canReview(pan, list, b), false);
+    A.deepEqual(reviewMonths(b, pan, list), []);
+    A.throws(() => read(list), /生时盘/);
+  }
+  A.ok(canReview(pan, [first], b));
+  A.throws(() => read([first]), /本段尚未交运/);
+  const rows = reviewMonths(b, pan, [year, next]);
+  A.equal(rows.length, 24);
+  A.equal(new Set(rows.map(r => r.id)).size, 24);
+  A.deepEqual([...new Set(rows.map(r => r.year))], [2019, 2021]);
+  A.match(read([year, next]).layers[0].value, /看辰/);
+});

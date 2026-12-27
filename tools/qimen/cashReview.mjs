@@ -20,11 +20,29 @@ export const supported = s =>
   s.from &&
   s.to &&
   ["stem", "branch"].includes(s.half);
+// 每个立春年只占一行。逐笔核对按年查首项，整月按年月记账，不能让两份同年运表互相遮蔽。
+function orderedYears(years) {
+  if (!Array.isArray(years)) return false;
+  let last = -Infinity;
+  for (const row of years) {
+    if (
+      !Number.isInteger(row?.year) ||
+      row.year <= last ||
+      !Array.isArray(row.segments) ||
+      !row.segments.length
+    )
+      return false;
+    for (const part of row.segments) if (!part) return false;
+    last = row.year;
+  }
+  return true;
+}
 export function canReview(pan, years, b) {
   return (
     pan?.purpose === "birth" &&
     pan.method === "yinpan" &&
     !pan.manual &&
+    orderedYears(years) &&
     years.some(y => y.segments.some(supported)) &&
     (b === undefined ||
       (matchesCashBirth(b, pan) &&
