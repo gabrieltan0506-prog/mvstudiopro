@@ -224,7 +224,19 @@ const { pathToFileURL } = require("node:url");
       await set("#patternQuery", "暗干伏吟");
       await set("#time", "2026-01-01T06:00");
       A.deepEqual(await comparisons(), []);
-      await set("#patternQuery", "三奇入墓");
+      for (const [query, source] of [
+        ["三奇得使", /W22.*六组.*W36.*同宫.*待验/s],
+        ["玉女守門", /W22.*六个时柱.*主干丁.*寄丁/s],
+        ["天顯時格", /W22.*己庚辛壬癸.*W15.*甲乙丙丁戊.*普通择吉/s],
+        ["時干入墓", /W22.*丙戌.*丁丑.*W21.*未宫.*不改/s],
+        ["三奇入墓", /W09.*乙在乾.*W24.*乙在坤.*W22.*第十讲/s],
+      ]) {
+        await set("#patternQuery", query);
+        A.match(await text("#patternLocate"), source);
+        A.equal((await p.$$("#patternItems .pattern-item")).length, 1);
+        await fit();
+      }
+      A.doesNotMatch(await text("#patternLocate"), /未宫|六个时柱/);
       A.match(await text("#patternLocate"), /异文待核.*乾六.*乙在乾不入墓/s);
       A.equal(await p.$('#patternLocate [data-tone][data-slot="6"]'), null);
       await set("#patternQuery", "五不遇時");
