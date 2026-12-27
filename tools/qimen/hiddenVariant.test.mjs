@@ -1,5 +1,10 @@
 import A from "node:assert/strict";
-import { hiddenComparisons, findNames, locatePattern } from "./patternView.mjs";
+import {
+  doorHiddenComparison,
+  hiddenComparisons,
+  findNames,
+  locatePattern,
+} from "./patternView.mjs";
 import { chart } from "./chart.mjs";
 import { inspectPalace } from "./symbols.mjs";
 import { patternReview } from "./patternReview.mjs";
@@ -97,3 +102,47 @@ for (const [c, expected] of [
   A.equal(JSON.stringify(c), before);
 }
 console.log("阴阳两遁中宫及外沿、甲时折并、非同宫、自选和试转隔离通过");
+
+// W14 ¶165、674、701 与 W18 ¶919、1346、1545、1668、2335，按原图坎艮震巽离坤兑乾。
+for (const [time, source, expected] of [
+  ["2006-06-09T18:20", "W14", "癸 辛 丙 乙 壬 丁 庚 己"],
+  ["2006-06-29T18:46", "W14", "壬 丁 庚 己 癸 辛 丙 乙"],
+  ["2006-06-05T14:33", "W14", "丁 壬 乙 戊 癸 丙 辛 庚"],
+  ["2009-04-07T19:05", "W18", "己壬 丁 癸 戊 丙 庚 辛 乙"],
+  ["2011-04-13T09:46", "W18", "癸乙 己 戊 壬 庚 丁 丙 辛"],
+  ["2009-04-01T10:13", "W18", "癸 己 辛丁 乙 丙 庚 戊 壬"],
+  ["2011-01-30T13:50", "W18", "辛 丙 乙 壬 丁戊 庚 己 癸"],
+  ["2009-04-08T10:30", "W18", "癸乙 己 戊 壬 庚 丁 丙 辛"],
+]) {
+  const c = chart(time),
+    before = JSON.stringify(c);
+  A.deepEqual(c.patterns, ["门伏吟"]);
+  A.notEqual(c.chief, c.gate);
+  const alt = doorHiddenComparison(c);
+  A.equal(alt.center, c.head);
+  const normal = outerStems(c)
+    .map(x => x.text)
+    .join(" ");
+  const other = alt.outer.map(x => x.stem).join(" ");
+  A.notEqual(normal, other);
+  A.equal(source === "W14" ? other : normal, expected);
+  A.deepEqual(hiddenComparisons(c), []);
+  A.deepEqual(locatePattern(c, entry).notes, []);
+  A.equal(JSON.stringify(c), before);
+  for (const bad of [
+    { purpose: "birth" },
+    { manual: true },
+    { method: "chaibu" },
+    { method: "zhirun" },
+    { cells: { ...c.cells, 1: { ...c.cells[1], shiftedOuter: "壬" } } },
+  ])
+    A.equal(doorHiddenComparison({ ...c, ...bad }), null);
+}
+for (const t of [
+  "2005-11-27T16:42",
+  "2006-07-28T21:41",
+  "2006-01-09T15:17",
+  "2009-04-17T11:29",
+])
+  A.equal(doorHiddenComparison(chart(t)), null);
+console.log("门伏吟八例两种原图暗干，独立于同宫异文和星门全伏。");

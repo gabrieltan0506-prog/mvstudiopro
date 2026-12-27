@@ -186,6 +186,23 @@ const { pathToFileURL } = require("node:url");
         ["辛", "暗干 癸", "戊庚丙丁己乙辛壬"],
       ]);
       await fit();
+      await set("#time", "2006-06-09T18:20");
+      A.deepEqual(await comparisons(), []);
+      await set("#patternQuery", "門伏吟");
+      A.deepEqual(await comparisons(), [["己", "暗干 戊", "癸辛丙乙壬丁庚己"]]);
+      A.match(await text("#patternLocate"), /W14.*旬首入中.*W18.*常排/s);
+      A.equal(await text('#patternLocate figure [data-outer="3"]'), "戊");
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#patternLocate")
+        ).screenshot({ path: process.argv[3] + "/door" + width + ".png" });
+      await set("#time", "2009-04-07T19:05");
+      A.equal(await text('#patternLocate figure [data-outer="1"]'), "己壬");
+      A.equal((await comparisons()).length, 1);
+      await set("#time", "2006-07-28T21:41");
+      A.deepEqual(await comparisons(), []);
+      await set("#patternQuery", "暗干伏吟");
       await set("#time", "2026-01-01T06:00");
       A.deepEqual(await comparisons(), []);
       await set("#patternQuery", "三奇入墓");

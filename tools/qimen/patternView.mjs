@@ -350,10 +350,29 @@ export function hiddenComparisons(c) {
   }));
 }
 
-function compareHidden(c, result) {
+// 单独门伏吟的图例有两种外圈。这里只对照，不给暗干伏吟新增判式。
+export function doorHiddenComparison(c) {
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    c.cells[1].shiftedOuter !== undefined ||
+    c.chief === c.gate ||
+    c.patterns.length !== 1 ||
+    c.patterns[0] !== "门伏吟"
+  )
+    return null;
+  return {
+    title: "门伏吟对照 · 旬首入中",
+    center: c.head,
+    outer: ring.map(n => ({ n, stem: hiddenVariants(c, n, c.head).b })),
+  };
+}
+
+function compareHidden(c, result, versions) {
   const group = document.createElement("div");
   group.className = "hidden-comparison";
-  for (const { title, center, outer } of hiddenComparisons(c)) {
+  for (const { title, center, outer } of versions) {
     const figure = reviewBoard(c, title, []);
     for (const { n, stem } of outer) {
       const edge = figure.querySelector('[data-outer="' + n + '"]');
@@ -405,7 +424,21 @@ export function bindPatternBook(root, text, current) {
       else
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
       if (hit.title === "暗干伏吟" && hit.notes.length)
-        compareHidden(c, result);
+        compareHidden(c, result, hiddenComparisons(c));
+      if (hit.title === "门伏" || hit.title === "伏吟（星伏、门伏、全伏）") {
+        const alternate = doorHiddenComparison(c);
+        if (alternate) {
+          const note = document.createElement("p");
+          note.textContent =
+            "上图用常排暗干，下图以旬首入中。只对照外圈，中格地盘干不变。";
+          result.append(note);
+          compareHidden(c, result, [alternate]);
+          const sources = document.createElement("small");
+          sources.textContent =
+            "同为门伏吟，值符与值使分宫。W14 第 165、674、701 段原图符合旬首入中，W18 第 919、1346、1545、1668、2335 段符合常排。两种排法并存，不据此定暗干伏吟。";
+          result.append(sources);
+        }
+      }
       for (const n of new Set(hit.marks.map(([n]) => n))) {
         const warning = patternWarning(c, n);
         if (!warning) continue;
