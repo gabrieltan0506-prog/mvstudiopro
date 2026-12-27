@@ -1,0 +1,105 @@
+const A = require("node:assert/strict");
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking", "--disable-sync"],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    await p.setOfflineMode(true);
+    p.on("pageerror", e => errors.push(e.message));
+    const box = "#companyCase";
+    const absent = async () => A.equal(await p.$(box), null);
+    const text = s => p.$eval(s, e => e.textContent);
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const state = () =>
+      p.evaluate(() => [
+        document.querySelector("#time").value,
+        document.querySelector("#paymentRecord input").value,
+        document.querySelector("#paymentRecord [aria-live]").textContent,
+        document.querySelector(".grid").textContent,
+        document.querySelector("#projectTiming").textContent,
+      ]);
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 910 });
+      await p.goto(pathToFileURL(process.argv[2]).href);
+      await p.click("#yinpan");
+      await p.click("#money");
+      await p.select("#moneyMode", "business");
+      await set("#time", "2020-02-04T15:00:01");
+      await p.click("#paymentRecord summary");
+      await set("#paymentRecord input", "2020-02-05");
+      const before = await state();
+      A.equal(before[1], "2020-02-05");
+      A.ok(before[2]);
+      A.equal(await p.$(box + " figure"), null);
+      await p.click(box + " summary");
+      await p.waitForSelector(box + " figure", { timeout: 3500 });
+      A.equal((await p.$$(box + " [data-slot]")).length, 9);
+      const body = await text(box);
+      A.match(body, /14:39.*13:59.*2007-07-04.*丁亥 丙午 己亥 辛未/s);
+      A.match(
+        body,
+        /复排乾宫标记为空亡.*壬子月.*2007-12-07 20:14:01.651.*2008-01-06 07:24:49.208/s
+      );
+      A.match(
+        body,
+        /流年亥在乾.*子年填坎冲离.*戊子年.*2008-02-04 19:00:26.142.*未记子月经营结果/s
+      );
+      A.match(await text(box + " .review-key"), /日己.*翻戊.*子冲原宫/s);
+      A.deepEqual(await state(), before);
+      A.deepEqual(
+        await p.$$eval("#companyCase,#companyCase figure", els =>
+          els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.tagName)
+        ),
+        []
+      );
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(box, e => getComputedStyle(e).display), "none");
+      await p.emulateMediaType("screen");
+      for (const other of ["loan", "repayment", "investment", "transfer"]) {
+        await p.select("#moneyMode", other);
+        await absent();
+      }
+      await p.select("#moneyMode", "business");
+      A.equal(await p.$eval(box, e => e.open), false);
+      await p.select("#target", "spouse");
+      await p.select("#targetHere", "away");
+      await absent();
+      await p.select("#target", "self");
+      await p.click("input[name=presence][value=away]");
+      await absent();
+      await p.click("input[name=presence][value=here]");
+      await p.select("#relation", "solo");
+      await absent();
+      await p.select("#relation", "ordinary");
+      A.ok(await p.$(box));
+      for (const method of ["chaibu", "zhirun"]) {
+        await p.click("#" + method);
+        await absent();
+      }
+      await p.click("#yinpan");
+      await p.click("#goods");
+      await absent();
+      A.deepEqual(errors, []);
+      console.log(width, "两企业同盘、月年分源、原问记录与打印隔离通过");
+    }
+  } finally {
+    await b.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

@@ -1,6 +1,7 @@
 import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { cooperationExample } from "./cooperationCase.mjs";
+import { companyExample } from "./companyCase.mjs";
 import { projectPanel } from "./projectTiming.mjs";
 import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
@@ -75,6 +76,7 @@ import {
   sportRoles,
   canChooseSportRole,
   canNameHouseholder,
+  projectSource,
   studyModes,
 } from "./read.mjs";
 import { friendWording, friendPresent } from "./seatCases.mjs";
@@ -1110,7 +1112,8 @@ function ask() {
       panel.after(
         projectPanel(r, jumpToPalace),
         projectExample(),
-        cooperationExample()
+        cooperationExample(),
+        ...(projectSource(r)?.faceSelf ? [companyExample()] : [])
       );
   }
   bindTransfer(main, r, jumpToPalace);
