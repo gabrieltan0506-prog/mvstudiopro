@@ -55,6 +55,28 @@ const { pathToFileURL } = require("node:url");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await p.click("#yinpan");
+      // 模拟换题后才送达的旧下拉事件。同一问时的座位不能覆盖资金宫。
+      await setTime("2005-08-03T15:34");
+      await p.click("#space");
+      await p.select("#seat", "右后");
+      const oldSeat = await p.$("#timingUnit");
+      const lateChange = el =>
+        el.evaluate(n =>
+          n.dispatchEvent(new Event("change", { bubbles: true }))
+        );
+      await p.click("#money");
+      const cash = await text("#timingResult");
+      A.match(cash, /资金与生门.*坤二宫/s);
+      await lateChange(oldSeat);
+      A.equal(await text("#timingResult"), cash);
+      await jump(await p.$("#timingResult button.when-period"), "2");
+      const oldMoney = await p.$("#timingUnit");
+      await p.click("input[name=presence][value=away]");
+      await p.click("#space");
+      await lateChange(oldMoney);
+      A.equal(await p.$("#timingResult"), null);
+      await p.click("input[name=presence][value=here]");
+      A.deepEqual(errors, []);
       for (const [topic, time] of [
         ["rank", "2000-02-29T22:54"],
         ["love", "1986-12-31T22:55"],

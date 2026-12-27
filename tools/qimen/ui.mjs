@@ -503,9 +503,12 @@ function timingPanel(points, c) {
   <label>时间尺度<select id="timingUnit"><option value="month">节月</option><option value="year">流年</option><option value="day">日</option><option value="hour">时辰</option></select></label>`;
   const controls = `<h3>${points[0].kind === "seat" ? "面测应期 · 座位宫冲填" : job ? "求职应期 · 节月" : money ? "财运应期 · 资金动向" : "应期候选 · 先定对象与时间范围"}</h3><div class="when-pick">${selectors}
   <label>方向<select id="timingDirection"><option value="future">往后看</option><option value="past">往前查</option></select></label></div><div id="timingResult" aria-live="polite"></div>`;
-  $("#timingForm").innerHTML = controls;
+  const form = $("#timingForm");
+  form.innerHTML = controls;
   function update() {
-    const output = $("#timingResult");
+    // 换题或换人会替换整个表单。即使问时相同，旧表单也不能回写新盘。
+    if (!form.isConnected) return;
+    const output = form.querySelector("#timingResult");
     const p = job ? points[0] : points.find(v => v.id === val("timingRole"));
     const unit = job ? "month" : val("timingUnit");
     try {
@@ -647,7 +650,7 @@ function timingPanel(points, c) {
       output.textContent = e.message;
     }
   }
-  $("#timingForm").onchange = update;
+  form.onchange = update;
   update();
 }
 
@@ -1322,8 +1325,8 @@ $("#electRun").onclick = () => {
 };
 
 function paint() {
-  if (life) $("#sportRole").value = "participant";
   const dispute = !life && key === "dispute";
+  if (life || dispute) $("#sportRole").value = "participant";
   $("#disputeOptions").hidden = !dispute;
   for (const id of [".who", "#settings", "#roles", "#example", "#compare"])
     $(id).hidden = dispute;
