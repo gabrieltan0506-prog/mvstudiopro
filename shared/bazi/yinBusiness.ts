@@ -236,7 +236,7 @@ export function fundingSources(
     labels.push((p === first.yearStem ? "年干" : "年支") + p.symbol);
     byPalace.set(p.n, labels);
   }
-  return [...byPalace].map(([n, labels]) => {
+  return Array.from(byPalace, ([n, labels]) => {
     const c = pan.cells[n];
     return {
       n,

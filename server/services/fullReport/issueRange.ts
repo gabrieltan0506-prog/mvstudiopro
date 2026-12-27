@@ -78,7 +78,7 @@ export function visibleBasis(
       !visible.some(p => tag(p) === label)
     )
       return false;
-    return !Array.from(line.matchAll(/(?<!大)[運运](.)/gu)).some(([, c]) =>
+    return !Array.from(line.matchAll(/(?<!大)[運运](.)/g)).some(([, c]) =>
       removed.has(c)
     );
   });

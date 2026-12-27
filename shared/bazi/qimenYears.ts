@@ -194,7 +194,9 @@ export function periodGuidance(
     死: "请原负责人协助收尾，再接新任务。",
   };
   const prep = early ? "交运前先试行新分工，暂不追加长期承诺。" : "";
-  const hits = [...affected].flatMap(n =>
+  const affectedPalaces = Array.from(affected);
+  const hasTomb = Array.from(extra.values()).includes("入墓");
+  const hits = affectedPalaces.flatMap(n =>
     punishedStems(n, pan.cells[n]).map(symbol => ({ n, symbol }))
   );
   const obstacle = projectedPractice(readings, early, monthAsLuck, hits);
@@ -203,12 +205,10 @@ export function periodGuidance(
     // 同宫击刑按实际受刑字核物，不将该刑转给当令字。
     if (hits.length) {
       site = obstacle.site;
-      const mixedVoid = [...affected].some(
+      const mixedVoid = affectedPalaces.some(
         n => pan.cells[n].void && (extra.has(n) || hits.some(h => h.n === n))
       );
-      const tomb =
-        [...extra.values()].includes("入墓") &&
-        !points.some(p => p.marks.includes("入墓"));
+      const tomb = hasTomb && !points.some(p => p.marks.includes("入墓"));
       return (
         (mixedVoid ? "原宫兼有空亡与刑墓，不能只按空亡处理。" : "") +
         (tomb ? "先确认搁置的资源能否启用，另备替代方案。" : "") +
@@ -221,7 +221,7 @@ export function periodGuidance(
       const reason = empty ? "原宫兼有空亡与刑墓，不能只按空亡处理。" : "";
       return (
         reason +
-        ([...extra.values()].includes("入墓")
+        (hasTomb
           ? "先确认搁置的资源能否启用，另备替代方案。"
           : "先小范围试做，查清容易返工的环节。")
       );
@@ -253,7 +253,7 @@ export function periodGuidance(
       : "维持现有安排，等人手与时间都确认后再加任务。";
   }
   const warning = [
-    ...obstacles,
+    ...Array.from(obstacles),
     ...(affected.has(self)
       ? []
       : selfLabels.map(mark => pan.cells[self].name + "宫" + mark)),
@@ -264,7 +264,7 @@ export function periodGuidance(
       : obstacles.size > 1 && !affected.has(yearBranch.n)
         ? helpByDoor[yearBranch.door]
         : "";
-  const meaning = [...new Set([self, ...affected])]
+  const meaning = Array.from(new Set([self, ...affectedPalaces]))
     .map(n => punishmentMeaning(n, pan.cells[n]))
     .join("");
   const action = prep + advice() + change;

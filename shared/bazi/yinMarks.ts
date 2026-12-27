@@ -43,13 +43,13 @@ export function palaceLabels(
   cell: Parameters<typeof palaceHarms>[1],
   chief: number
 ) {
-  return [
-    ...new Set(
+  return Array.from(
+    new Set(
       palaceHarms(n, cell, chief).map(({ mark, stem }) =>
         mark === "击刑" || mark === "入墓" ? stem + mark : mark
       )
-    ),
-  ];
+    )
+  );
 }
 
 // W09 ¶1013–1022、1457–1512。由本象转查受阻之处，辛的变革转犯错为实务原例。

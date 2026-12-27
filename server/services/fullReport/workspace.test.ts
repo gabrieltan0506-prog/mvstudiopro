@@ -1217,7 +1217,8 @@ it.each([
   "首运前后签发与重读，三法同日同分同日程 $year",
   async ({ birth, dates, active, year, handoff }) => {
     const baseline = new Map<string, unknown>();
-    for (const [index, start] of dates.entries()) {
+    for (let index = 0; index < dates.length; index++) {
+      const start = dates[index];
       for (const qimenMethod of ["yinpan", "zhirun", "chaibu"] as const) {
         const { app, x, printed } = mealFixture();
         x.advance(Date.parse(start) - Date.parse("2027-01-01"));
