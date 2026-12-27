@@ -225,6 +225,24 @@ export const loveGroupOf = point =>
 export const isTimingPoint = (time, point) =>
   typeof time === "string" && timingSources.get(point) === time;
 
+// W09 ¶2395–2399、2687。换干与空亡转宫都不能改写时干原位。
+export function healthHour(c, focus) {
+  const stem = c.pillars[3][0],
+    n = c.locate(stem),
+    label = "时干" + stem;
+  const text =
+    focus.stem === stem
+      ? "与" + label + "同宫，同干只记一处。"
+      : focus.n === n
+        ? "与" + label + "异干同宫，只记一处。"
+        : label +
+          (stem === "甲" ? "随值符" : "") +
+          "在" +
+          c.cells[n].name +
+          "宫。";
+  return { n, label, text };
+}
+
 export function consult(
   time,
   key,
@@ -1108,18 +1126,8 @@ export function consult(
     if (method === "yinpan") data.pastCalendar = true;
     title = "把实际不适和近期生活变化记清楚";
     detail =
-      "先看" +
-      who +
-      "的原宫" +
-      me.base.name +
-      "。" +
-      (conflict
-        ? "人物与时干的作用重叠，不重复判断。"
-        : "时干" +
-          hour +
-          "在" +
-          c.cells[c.locate(hour)].name +
-          "宫，另作所问事项的记录。") +
+      personOrigin() +
+      healthHour(c, roles.focus).text +
       "天芮或其他符号不能用来诊断或排除疾病，也不能决定检查项目。";
     action =
       (delegate

@@ -1,3 +1,4 @@
+import { healthHour } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -14,6 +15,8 @@ export function pastCalendar(r, unit, value) {
     c.manual ||
     c.cells[1].shiftedOuter !== undefined ||
     !focus?.n ||
+    focus.n !== r.positions?.[0]?.n ||
+    focus.stem !== r.positions[0].stem ||
     focus.n !== c.locate(focus.stem) ||
     !c.time
   )
@@ -112,7 +115,7 @@ export function bindPastCalendar(root, r) {
       if (field.value === "year" && /^\d{1,3}$/.test(input.value)) return;
       try {
         const parts = pastCalendar(r, field.value, input.value);
-        const hour = c.pillars[3][0];
+        const hour = healthHour(c, focus);
         line(
           "p",
           focus.label +
@@ -122,9 +125,7 @@ export function bindPastCalendar(root, r) {
             "，原宫在" +
             compass[focus.n] +
             "。" +
-            (focus.n === c.locate(hour)
-              ? "时干" + hour + "同宫，只作一处对照。"
-              : "") +
+            hour.text +
             (parts.length === 2 ? "本月跨节，以下两段沿用同一问事原盘。" : "")
         );
         for (const part of parts) {
@@ -134,6 +135,7 @@ export function bindPastCalendar(root, r) {
           output.append(
             reviewBoard(c, title, [
               [focus.n, focus.label + "原宫"],
+              [hour.n, hour.label],
               ...part.places.map(({ n, labels }) => [n, labels.join("、")]),
             ])
           );

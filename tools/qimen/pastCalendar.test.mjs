@@ -77,6 +77,39 @@ test("W09 ¶2666–2693 问母，壬在艮，未申在坤。历法定位不对�
   A.equal(a.end, Math.ceil(lichunOfYear(2005) / 1000) * 1000);
   A.deepEqual([a.pillar, b.pillar], ["甲申", "乙酉"]);
 });
+test("代问按实取干分同干、寄干同宫和分宫，不拿转入宫代替原宫", () => {
+  for (const method of ["yinpan", "chaibu", "zhirun"]) {
+    const son = ask({ target: "son", method });
+    const orig = son.positions[0],
+      h = son.c.locate("壬");
+    A.equal(orig.stem, "癸");
+    A.ok(
+      son.detail.includes("儿子由时干壬换取癸，原在" + orig.base.name + "宫。")
+    );
+    A.ok(
+      son.detail.includes(
+        orig.n === h
+          ? "与时干壬异干同宫"
+          : "时干壬在" + son.c.cells[h].name + "宫"
+      )
+    );
+    A.equal(son.data.timing, undefined);
+  }
+  A.match(ask().detail, /母亲由年干丁换取壬，原在艮八宫。与时干壬同宫/);
+  A.match(
+    ask({ target: "brother" }, "2026-02-01T08:00").detail,
+    /己，原在坎一宫。与时干壬异干同宫/
+  );
+  const r = ask({ target: "daughter" }, "2026-02-11T14:00");
+  A.deepEqual(
+    [r.positions[0].n, r.positions[0].dest, r.c.locate("乙")],
+    [4, 2, 2]
+  );
+  A.match(r.detail, /甲随值符，原在巽四宫。时干乙在坤二宫/);
+  A.equal(pastCalendar(r, "year", "2004")[0].places[0].relation, "在别宫");
+  const mixed = { ...ask(), positions: ask({ target: "son" }).positions };
+  A.throws(() => pastCalendar(mixed, "year", "2004"), /问事原盘/);
+});
 test("只查问时与当前时刻以前的完整时段，校验越界、方法与题型", t => {
   const r = ask();
   for (const [unit, value] of [

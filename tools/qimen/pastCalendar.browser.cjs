@@ -105,6 +105,25 @@ const { pathToFileURL } = require("node:url");
       await open();
       await set("#pastYear", "2004");
       A.match(await txt(), /父亲取丁.*西北.*年支申落西南，在别宫/s);
+      await p.select("#target", "son");
+      await p.select("#targetHere", "away");
+      await open();
+      await set("#pastYear", "2004");
+      A.match(
+        await p.$eval("article .lead", e => e.textContent),
+        /儿子由时干壬换取癸，原在离九宫。时干壬在艮八宫/
+      );
+      A.match(
+        await txt(),
+        /儿子取癸.*正南.*时干壬在艮八宫.*年支申落西南，在别宫/s
+      );
+      A.equal((await p.$$("#pastResult [data-slot][data-tone]")).length, 3);
+      const cell = n =>
+        p.$eval('#pastResult [data-slot="' + n + '"]', e => e.textContent);
+      A.match(await cell(8), /迫.*时干壬/s);
+      A.match(await cell(9), /儿子原宫/);
+      A.doesNotMatch(await cell(9), /迫|时干壬/);
+      await fit();
       await set("#time", "");
       A.equal(await p.$("#pastCalendar"), null);
       await set("#time", "2007-03-17T11:48");
@@ -119,7 +138,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "问母与问父原盘、按年及按月、立春、已过时间、换题清空、打印和方法隔离通过"
+        "问母、问父、问子分宫及门迫归属、按年及按月、立春、已过时间、换题清空、打印和方法隔离通过"
       );
     }
   } finally {
