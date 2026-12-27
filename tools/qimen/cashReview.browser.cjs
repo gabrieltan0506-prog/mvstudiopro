@@ -55,6 +55,35 @@ const A = require("node:assert/strict");
       await p.click("#natalExample");
       await set("#since", "2018");
       await p.click("#cashReview summary");
+      // 惊蛰当天上午未到交节。缺时记录的参照不会随回看时钟前移。
+      const asOf = stamp =>
+        p.evaluate(s => {
+          window.originalNow ??= Date.now;
+          Date.now = () => Date.parse(s + "+08:00");
+        }, stamp);
+      await asOf("2020-03-05T08:00:00.900");
+      await set(date, "2020-03-05");
+      await set(clock, "08:00:01");
+      A.match(await text(result), /请选择已发生/);
+      await set(clock, "08:00:00");
+      A.match(await text(result), /流月.*戊寅/);
+      await set(clock, "");
+      await p.select(actual, "gain");
+      A.match(await text(result), /08:00:00 参照.*流月.*戊寅/s);
+      await p.click(add);
+      await asOf("2020-03-06T00:01:00");
+      await set(date, "2020-03-06");
+      A.equal(await p.$eval(date, el => el.validity.rangeOverflow), false);
+      await set(date, "2020-03-05");
+      A.match(await text(result), /正午参照.*流月.*己卯/s);
+      await p.click(all + " .when-period button");
+      A.equal(await p.$eval(clock, el => el.value), "");
+      A.match(await text(result), /08:00:00 参照.*流月.*戊寅/s);
+      A.equal(await p.$eval(add, el => el.disabled), true);
+      await p.click(all + " .when-period button:last-child");
+      await p.evaluate(() => {
+        Date.now = window.originalNow;
+      });
       await set(date, "2020-01-09");
       A.match(await text(result), /不按穿论/);
       await p.click(".cash-trace summary");

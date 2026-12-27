@@ -91,7 +91,7 @@ export function bindCashReview(root, b, pan, years, show, signals) {
   const box = document.createElement("details");
   box.id = "cashReview";
   box.innerHTML =
-    '<summary>收支复盘 · 按实际日期核对</summary><p>核对所列五年内已发生的事。未填时间按北京时间中午对读。同一时刻可分别记盈亏、借款与付租等事项。同类只保留一条。实绩不改变判读。</p><div class="when-pick"><label>公历日期<input id="ledgerDate" type="date"></label><label>时间（选填）<input id="ledgerClock" type="time" step="1"></label><label>实际结果<select id="ledgerOutcome"></select></label></div><div id="ledgerResult" aria-live="polite"></div><div id="ledgerRows"></div><small>仅在本页暂存。更改出生资料、起始年或排法，切回问事或刷新后清除。</small>';
+    '<summary>收支复盘 · 按实际日期核对</summary><p>核对所列五年内已发生的事。未填时间按北京时间正午参照，当天未到正午则以记录时为限。同一时刻可分别记盈亏、借款与付租等事项。同类只保留一条。实绩不改变判读。</p><div class="when-pick"><label>公历日期<input id="ledgerDate" type="date"></label><label>时间（选填）<input id="ledgerClock" type="time" step="1"></label><label>实际结果<select id="ledgerOutcome"></select></label></div><div id="ledgerResult" aria-live="polite"></div><div id="ledgerRows"></div><small>仅在本页暂存。更改出生资料、起始年或排法，切回问事或刷新后清除。</small>';
   root.querySelector("article .lead").after(box);
   bindMonthReview(box, b, pan, years, show, {
     moneyText,
@@ -105,7 +105,17 @@ export function bindCashReview(root, b, pan, years, show, signals) {
     outcome = get("Outcome"),
     result = get("Result"),
     list = get("Rows");
-  date.max = formatLocal(Date.now(), 480).slice(0, 10);
+  // 显示用的 formatLocal 会四舍五入。核实绩时只能取已经过去的整秒。
+  const syncClock = () => {
+    const now = formatLocal(Math.floor(Date.now() / 1000) * 1000, 480);
+    date.max = now.slice(0, 10);
+    return now;
+  };
+  syncClock();
+  date.onfocus = syncClock;
+  const clockLabel = record =>
+    record.time ||
+    (record.reference === "12:00" ? "正午参照" : record.reference + " 参照");
   for (const [value, label] of Object.entries(outcomes))
     outcome.add(new Option(label, value));
   const entries = new Map();
@@ -166,16 +176,12 @@ export function bindCashReview(root, b, pan, years, show, signals) {
       const daily = record.layers.at(-1);
       const row = put(list, "div", "");
       row.className = "when-period";
-      button(
-        row,
-        dateWithWeek(record.date) + " " + (record.time || "正午参照"),
-        () => {
-          date.value = record.date;
-          clock.value = record.time;
-          outcome.value = actual;
-          render();
-        }
-      );
+      button(row, dateWithWeek(record.date) + " " + clockLabel(record), () => {
+        date.value = record.date;
+        clock.value = record.time;
+        outcome.value = actual;
+        render();
+      });
       const info = put(row, "div", "");
       put(
         info,
@@ -207,6 +213,7 @@ export function bindCashReview(root, b, pan, years, show, signals) {
     }
   }
   function render() {
+    const now = syncClock();
     if (selected) {
       show(pan.locate(pan.pillars[2][0]));
       selected = false;
@@ -215,15 +222,23 @@ export function bindCashReview(root, b, pan, years, show, signals) {
     if (!date.value) return;
     try {
       if (clock.validity.badInput) throw Error("请填完整的时间或留空");
-      const now = formatLocal(Date.now(), 480);
       if (date.value > now.slice(0, 10) || date.value + " " + clock.value > now)
         throw Error("请选择已发生的记录");
-      const record = reviewCash(b, pan, years, date.value, clock.value);
+      const actual = outcome.value;
+      const key = recordKey({ date: date.value, time: clock.value }, actual);
+      // 只知日期的旧记录保留首次参照。次日回看不能把交节前的记录变成交节后。
+      const previous = actual === "unknown" ? undefined : entries.get(key);
+      const reference =
+        date.value === date.max && now.slice(11) < "12:00"
+          ? now.slice(11)
+          : "12:00";
+      const record =
+        previous?.record ??
+        reviewCash(b, pan, years, date.value, clock.value, reference);
       const { layers, groups, changes } = record;
       const daily = layers.at(-1);
-      const actual = outcome.value;
       const stamp = put(result, "h4", dateWithWeek(date.value) + " ");
-      put(stamp, "span", (clock.value || "正午参照") + " · 北京时间");
+      put(stamp, "span", clockLabel(record) + " · 北京时间");
       if (changes.length)
         put(
           result,
@@ -365,8 +380,6 @@ export function bindCashReview(root, b, pan, years, show, signals) {
         "流日只看八字，各层正负不相加。生时盘只核年支和节月月支，同宫合列，不据此判断盈亏。"
       );
       if (actual !== "unknown") {
-        const key = recordKey(record, actual);
-        const previous = entries.get(key);
         const same = previous?.actual === actual;
         const action = button(
           result,

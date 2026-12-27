@@ -100,12 +100,19 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
 }
 
 // 总则第 11、12、20、51、140 条。依命书的年运上下文复查流月，流日只对原局。
-export function reviewCash(b, pan, years, date, time = "") {
+export function reviewCash(
+  b,
+  pan,
+  years,
+  date,
+  time = "",
+  reference = "12:00"
+) {
   if (!canReview(pan, years, b))
     throw Error("请先选用有明确大运分段的阴盘生时盘");
   if (typeof date !== "string" || typeof time !== "string")
     throw Error("请核对日期与时间");
-  const stamp = date + "T" + (time || "12:00");
+  const stamp = date + "T" + (time || reference);
   const basis = beijingTimeBasis(stamp);
   const year = basis.clockLocal.year;
   const { ganzhiYear, pillars, prevJie, nextJie } = computeFourPillars(
@@ -197,6 +204,7 @@ export function reviewCash(b, pan, years, date, time = "") {
   return {
     date,
     time,
+    reference,
     layers,
     changes,
     groups,
