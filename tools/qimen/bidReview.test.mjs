@@ -142,3 +142,43 @@ test("缺时按记录交集显示，不把子初或已知的另一项当成记�
     "22:55 起",
   ]);
 });
+
+test("同分钟开标与获讯分秒核先后，缺秒一栏仅列仍可能的范围", () => {
+  const ask = chart("2006-02-12T10:00:30");
+  const check = (a, b, at = now) =>
+    bidReview(ask, [record(a), record(b)], at).entries;
+  const orders = (...values) => check(...values).map(e => e.order);
+  const when = (...values) =>
+    check(...values).map(e => e.points.map(p => p.when));
+  A.deepEqual(orders("10:00:29", "10:00:31"), ["问前", "问后"]);
+  A.deepEqual(orders("10:00:30", "10:00:30"), ["与问时同秒", "与问时同秒"]);
+  A.deepEqual(orders("10:00:00", "10:00"), ["问前", "与问时同分钟"]);
+  A.throws(() => check("10:00:31", "10:00:30"), /获讯早于开标/);
+  A.deepEqual(orders("10:00", "10:00:29"), ["问前", "问前"]);
+  A.deepEqual(orders("10:00:31", "10:00"), ["问后", "问后"]);
+  A.deepEqual(when("10:00", "10:00:29"), [
+    ["10:00（仅核 10:00:00 至 10:00:29）"],
+    ["10:00:29"],
+  ]);
+  A.deepEqual(when("10:00:31", "10:00"), [
+    ["10:00:31"],
+    ["10:00（仅核 10:00:31 至 10:00:59）"],
+  ]);
+  A.deepEqual(when("", "22:55:00")[0], ["22:55 前", "22:55 起至22:55:01 前"]);
+  A.deepEqual(when("22:54:59", "")[1], ["22:54:59 起至22:55 前", "22:55 起"]);
+  A.deepEqual(when("23:59:59", "")[1], ["23:59:59 起至次日 00:00 前"]);
+  const cut = Date.parse(ask.time + "+08:00");
+  A.throws(() => check("10:00", "10:00:31", cut + 999), /尚未发生/);
+  for (const b of ["10:00", ""])
+    A.deepEqual(orders("10:00:30", b, cut), [
+      "与问时同秒",
+      "按记录范围仅余问时这一秒",
+    ]);
+  A.deepEqual(when("10:00:30", "10:00", cut)[1], ["10:00（仅核 10:00:30）"]);
+  A.deepEqual(
+    when("10:00:30", "10:00", cut + 999),
+    when("10:00:30", "10:00", cut)
+  );
+  for (const bad of ["10:00:1", "10:00:60", "10:00:59.000"])
+    A.throws(() => check("", bad));
+});

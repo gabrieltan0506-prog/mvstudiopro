@@ -15,7 +15,8 @@ const A = require("node:assert/strict");
       if (!/^(file|data):/.test(r.url())) errors.push("意外外部请求");
     });
     const text = sel => page.$eval(sel, e => e.textContent);
-    const form = "#bidReview input",
+    const form = "#bidReview input:not([type=text])",
+      seconds = "#bidReview input[type=text]",
       status = "#bidReview [aria-live]";
     const values = () => page.$$eval(form, els => els.map(e => e.value));
     const fill = (i, value, selector = form) =>
@@ -30,6 +31,13 @@ const A = require("node:assert/strict");
       );
     const empty = async () => {
       A.deepEqual(await values(), ["", "", "", ""]);
+      A.deepEqual(
+        await page.$$eval(seconds, els => els.map(e => [e.value, e.disabled])),
+        [
+          ["", true],
+          ["", true],
+        ]
+      );
       A.equal(await text(status), "");
     };
     for (const width of [1280, 390, 320]) {
@@ -147,6 +155,53 @@ const A = require("node:assert/strict");
         /实际开标.*问前。时刻不详.*00:00 起至09:08 前/s
       );
       A.doesNotMatch(await text(status), /22:55/);
+      await fill(1, "09:08");
+      await fill(3, "09:08");
+      A.match(
+        await text(status),
+        /实际开标.*与问时同分钟.*获知结果.*与问时同分钟/s
+      );
+      await page.type(seconds, "29");
+      await fill(1, "31", seconds);
+      A.match(
+        await text(status),
+        /实际开标.*问前。09:08:29.*获知结果.*问后。09:08:31/s
+      );
+      await fill(0, "32", seconds);
+      A.match(await text(status), /获讯早于开标/);
+      A.equal(await page.$("#bidReview figure"), null);
+      for (const invalid of ["3", "60", "000", "-1"]) {
+        await fill(0, invalid, seconds);
+        A.match(await text(status), /两位秒数/);
+        A.equal(await page.$("#bidReview figure"), null);
+      }
+      await fill(0, "30", seconds);
+      await fill(1, "30", seconds);
+      A.equal((await text(status)).match(/与问时同秒/g)?.length, 2);
+      await fill(3, "09:09");
+      A.deepEqual(await page.$$eval(seconds, els => els.map(e => e.value)), [
+        "30",
+        "",
+      ]);
+      await fill(1, "00", seconds);
+      await fill(0, "2025-12-30");
+      A.deepEqual(await page.$$eval(seconds, els => els.map(e => e.value)), [
+        "",
+        "00",
+      ]);
+      await fill(0, "2025-12-31");
+      await fill(3, "09:08");
+      await fill(1, "29", seconds);
+      A.match(await text(status), /问前。09:08（仅核 09:08:00 至 09:08:29）/);
+      await fill(1, "");
+      A.ok(await page.$eval(seconds, e => e.disabled));
+      A.match(await text(status), /00:00 起至09:08:30 前/);
+      A.equal(
+        await page.$eval("#bidReview", n => n.scrollWidth <= n.clientWidth + 1),
+        true
+      );
+      await page.select("#relation", "solo");
+      await empty();
       A.deepEqual(errors, []);
       console.log("bidReview OK", width);
     }

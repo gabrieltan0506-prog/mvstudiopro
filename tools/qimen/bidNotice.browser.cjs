@@ -175,13 +175,17 @@ const A = require("node:assert/strict");
       // 盘面相同，换问秒后仍须清空旧记录并重算获讯先后。
       for (const [sec, expected] of [
         ["59", /早于提问/],
+        ["58", /早于提问/],
         ["01", /候选内/],
       ]) {
         await open("2022-03-20T09:08:" + sec);
         A.equal(await status(), "");
         A.equal(await p.$eval("#bidReceiptSecond", e => e.value), "");
         await set("bidReceipt", "2022-03-20T09:08");
-        A.match(await status(), /无法确认先后/);
+        A.match(
+          await status(),
+          sec === "59" ? /最迟与提问同秒.*不计入问后/ : /无法确认先后/
+        );
         await set("bidReceiptSecond", "30");
         A.match(await status(), expected);
       }

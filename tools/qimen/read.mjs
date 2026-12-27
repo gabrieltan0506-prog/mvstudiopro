@@ -1369,7 +1369,7 @@ export function consult(
       (child || (target === "self" && studyMode === "exam")) &&
       method === "yinpan"
     )
-      recordStudyYears(c, data, capturePeople(target, roles, me));
+      recordStudyYears(c, data, capturePeople(target, roles, me), roles);
   } else if (key === "health") {
     if (method === "yinpan") {
       data.pastCalendar = true;

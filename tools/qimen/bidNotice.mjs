@@ -87,8 +87,14 @@ export function checkBidReceipt(r, value, now = Date.now()) {
     received <= asked &&
     asked < received + 60000 &&
     asked <= now
-  )
+  ) {
+    const last = Math.min(received + 59000, Math.floor(now / 1000) * 1000);
+    if (last === asked)
+      return received === asked
+        ? "按已过的整秒核对，只剩提问这一秒，不计入问后时段。"
+        : "秒数不明，但获讯最迟与提问同秒，不计入问后时段。";
     return "获讯和提问在同一分钟。秒数不明，无法确认先后。";
+  }
   if (received <= asked)
     return received === asked
       ? "获讯与提问同秒，不计入问后时段。"

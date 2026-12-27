@@ -247,8 +247,10 @@ function schoolRole(c, student, index) {
 
 // 兄妹可能同宫，换人也可能沿用同一组年份。逐年表只能和本次问事的角色一起读。
 const histories = new WeakMap();
-export function recordStudyYears(c, data, matches) {
+const examQuestions = new WeakMap();
+export function recordStudyYears(c, data, matches, roles) {
   data.studyYears = studyYears(c);
+  if (data.studyMode === "exam") examQuestions.set(c, { data, roles });
   histories.set(data, {
     time: c.time,
     cells: c.cells,
@@ -283,6 +285,14 @@ export function studyHistory(r) {
   if (!sameRecord(years, data.studyYears))
     throw Error("请重新核对年支和学业原盘");
   return { years, family: familyReview(c, r, years) };
+}
+
+// 分阶段回查只传入原盘和考生，沿用逐年表的原问身份核对。
+export function checkExamStudent(c, student) {
+  const source = examQuestions.get(c);
+  if (!source || !student?.base || student.base !== c.cells?.[student.n])
+    throw Error("请核对考生与本次问事原盘");
+  studyHistory({ ...source, c, method: c.method, positions: [student] });
 }
 
 export function studyFamilyReview(r) {

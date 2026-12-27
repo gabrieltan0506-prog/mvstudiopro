@@ -275,3 +275,51 @@ console.log("考试各阶段、回访不补收件、交节两侧、本人及子�
   A.equal(studyStages(next.c, next.positions[0], records).length, 1);
   A.throws(() => studyStages(next.c, student, records), /考生与本次问事原盘/);
 }
+
+// 母、女和学习环境可以同干同宫。四栏只接受本次考试的考生位置。
+{
+  const ask = (studyMode = "exam") =>
+    consult("2007-01-01T16:00", "study", {
+      studyMode,
+      target: "daughter",
+      clientSex: "female",
+      present: true,
+      targetPresent: false,
+    });
+  const r = ask();
+  const records = {
+    exam: "2026-04-05T02:39:55",
+    scores: { minute: "2026-04-05T02:39" },
+    notice: "2026-04",
+    feedback: "2026-04-05",
+  };
+  const check = (q, student = q.positions[0]) =>
+    studyStages(q.c, student, records);
+  const [child, subject, platform, parent] = r.positions;
+  A.equal(child.base, parent.base);
+  A.equal(child.stem, parent.stem);
+  A.notEqual(child.dest, parent.dest);
+  for (const wrong of [
+    parent,
+    platform,
+    subject,
+    r.roles.reader,
+    ask().positions[0],
+  ])
+    A.throws(() => check(r, wrong), /原盘/);
+  A.throws(() => check(ask("subject")), /原盘/);
+  for (const change of [
+    q => (q.c.time += ":01"),
+    q => (q.roles.focus.present = true),
+    q => (q.data.target = "son"),
+    q => (q.c.cells[7].shiftedOuter = "庚"),
+  ]) {
+    const q = ask();
+    change(q);
+    A.throws(() => check(q), /原盘|原问|重新起局/);
+  }
+  A.deepEqual(
+    check(r).map(e => e.parts.map(p => p.month.pillar[1])),
+    [["辰"], ["辰"], ["辰"], ["卯", "辰"]]
+  );
+}

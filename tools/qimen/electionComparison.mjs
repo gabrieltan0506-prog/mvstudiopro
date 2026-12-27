@@ -1,7 +1,9 @@
 import { compareElectionGods, periodEnd } from "./election.mjs";
 import { activityLabel } from "./electionItems.mjs";
 
-function verdict(item) {
+function verdict(item, selected) {
+  if (!selected && item.pass)
+    return item.god + " · 单盘见格（" + item.pattern + "），不入选";
   // 戊加丙两盘同格，核资提醒仍可能不同。只读本盘理由，不把提醒当作取舍条件。
   const note = item.pattern === "青龙回首" ? " · " + item.reason : "";
   return (
@@ -49,6 +51,8 @@ export function electionComparison(model, topic) {
               item.direction +
               " · " +
               activityLabel(item);
+            const snake = [item.sky.god, item.earth.god].includes("腾蛇");
+            const selected = !snake && item.earth.pass;
             const category =
               item.sky.pass !== item.earth.pass
                 ? "取舍不同"
@@ -58,9 +62,9 @@ export function electionComparison(model, topic) {
             entry.append(
               head,
               document.createElement("br"),
-              "天盘" + verdict(item.sky),
+              "天盘" + verdict(item.sky, selected),
               document.createElement("br"),
-              "地盘" + verdict(item.earth),
+              "地盘" + verdict(item.earth, selected),
               document.createElement("br"),
               "旬首" +
                 item.head +
@@ -68,10 +72,10 @@ export function electionComparison(model, topic) {
                 " · " +
                 category +
                 " · " +
-                ([item.sky.god, item.earth.god].includes("腾蛇")
-                  ? "双盘查蛇剔除"
-                  : item.earth.pass
-                    ? "实选取" + item.earth.pattern
+                (selected
+                  ? "实选取" + item.earth.pattern
+                  : snake
+                    ? "双盘查蛇剔除"
                     : "未入选")
             );
             content.append(entry);

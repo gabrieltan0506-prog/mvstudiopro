@@ -176,7 +176,16 @@ A.match(
 );
 const now = Date.parse("2022-03-20T09:08:02+08:00");
 A.match(receipt("09:08", now - 2000), /早于提问/);
-A.match(receipt("09:08", now - 1000), /无法确认先后/);
+// 分钟内只核已经过的整秒，不把问时当作问后。
+A.match(receipt("09:08", now - 1000), /最迟与提问同秒.*不计入问后/);
+A.match(receipt("09:08", now - 1), /最迟与提问同秒/);
+A.match(receipt("09:08", now), /无法确认先后/);
+A.match(
+  checkBidReceipt(ask(time), time, now - 1001),
+  /只剩提问这一秒.*不计入问后/
+);
+A.match(checkBidReceipt(ask(time), time, now - 1000), /无法确认先后/);
+A.match(checkBidReceipt(ask(time + ":58"), time), /无法确认先后/);
 A.throws(() => receipt("09:08", now - 2001), /尚未到/);
 A.throws(() => receipt("09:08:02", now - 1), /尚未到/);
 A.match(receipt("09:08:02", now), /候选内/);
@@ -200,7 +209,7 @@ A.throws(
   const message = time + ":30";
   A.match(checkBidReceipt(secondAsk, message), /候选内/);
   A.match(checkBidReceipt(late, message), /早于提问/);
-  A.match(checkBidReceipt(late, time), /无法确认先后/);
+  A.match(checkBidReceipt(late, time), /最迟与提问同秒.*不计入问后/);
   for (const mixed of [
     { ...late, c: { ...late.c, time: secondAsk.c.time } },
     { ...late, c: secondAsk.c, roles: secondAsk.roles },

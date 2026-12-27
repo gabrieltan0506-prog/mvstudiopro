@@ -1,4 +1,5 @@
 import {
+  checkExamStudent,
   checkStudyMonth,
   studyRecord,
   studyYearContext,
@@ -14,8 +15,7 @@ const stages = {
   feedback: "回访",
 };
 export function studyStages(c, student, records) {
-  if (!student?.base || student.base !== c?.cells?.[student.n])
-    throw Error("请核对考生与本次问事原盘");
+  checkExamStudent(c, student);
   const entries = [];
   for (const key of Object.keys(records))
     if (!Object.hasOwn(stages, key)) throw Error("请核对考试环节");

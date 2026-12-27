@@ -22,6 +22,8 @@ export function bidReview(c, records, now = Date.now()) {
   const ask = beijingTimeBasis(c.time).utcMs;
   const stem = c.pillars[3][0],
     n = c.locate(stem);
+  // 记录最细到整秒，区间右端不含。录入当秒也允许已经核实的事件。
+  const cutoff = Math.floor(now / 1000) * 1000 + 1000;
   const [opening, notice] = labels.map((label, i) => {
     const { date, time } = records[i] ?? {};
     if (date === "" && time === "") return null;
@@ -29,13 +31,14 @@ export function bidReview(c, records, now = Date.now()) {
       typeof date !== "string" ||
       !/^\d{4}-\d\d-\d\d$/.test(date) ||
       typeof time !== "string" ||
-      (time && !/^\d\d:\d\d$/.test(time))
+      (time && !/^\d\d:\d\d(:\d\d)?$/.test(time))
     )
       throw Error("请核对" + label + "日期和时间");
     const from = date + "T" + (time || "00:00");
     const start = beijingTimeBasis(from).utcMs;
     if (start > now) throw Error(label + "尚未发生，请只填已核实记录");
-    const end = Math.min(start + (time ? 60000 : 86400000), now + 1);
+    const span = !time ? 86400000 : time.length === 5 ? 60000 : 1000;
+    const end = Math.min(start + span, cutoff);
     return { label, date, time, from, start, end };
   });
 
@@ -54,9 +57,13 @@ export function bidReview(c, records, now = Date.now()) {
           ? "问前"
           : start > ask
             ? "问后"
-            : time
-              ? "与问时同分钟"
-              : "与问时同日，先后待核";
+            : time.length === 8
+              ? "与问时同秒"
+              : end - start === 1000
+                ? "按记录范围仅余问时这一秒"
+                : time
+                  ? "与问时同分钟"
+                  : "与问时同日，先后待核";
       const point = (at, when) => {
         const pillar = chart(at).pillars[2];
         const day = branchPalace(pillar[1]);
@@ -69,7 +76,16 @@ export function bidReview(c, records, now = Date.now()) {
       };
       const points = [];
       if (time) {
-        points.push(point(from, time));
+        let when = time;
+        if (time.length === 5 && end - start < 60000) {
+          const last = end - 1000;
+          when +=
+            "（仅核 " +
+            clock(start, true) +
+            (last > start ? " 至 " + clock(last, true) : "") +
+            "）";
+        }
+        points.push(point(from, when));
       } else {
         const midnight = beijingTimeBasis(from).utcMs;
         const boundary = yinpanDaySpan(midnight).endExclusive;
@@ -88,10 +104,10 @@ export function bidReview(c, records, now = Date.now()) {
           const until =
             hi === nextDay
               ? "次日 00:00 前"
-              : hi === now + 1
+              : hi === cutoff
                 ? "录入时 " + clock(now, true)
-                : clock(hi) + " 前";
-          points.push(point(at, clock(lo) + " 起至" + until));
+                : clock(hi, hi % 60000 !== 0) + " 前";
+          points.push(point(at, clock(lo, lo % 60000 !== 0) + " 起至" + until));
         };
         segment(from, midnight, cut, boundary.slice(11) + " 前");
         segment(zi, cut, nextDay, boundary.slice(11) + " 起");
@@ -105,7 +121,7 @@ export function bidPanel(c) {
   const panel = document.createElement("details");
   panel.id = "bidReview";
   panel.innerHTML =
-    "<summary>当前问事 · 核对开标与获讯</summary><small>只填同一项目已发生的记录，按北京时间，时刻不详可留空。两项可单独核对。已填时刻按所在分钟核对，缺时只列截至录入时、符合开标和获讯先后的范围。换盘即清除，不打印。</small>";
+    "<summary>当前问事 · 核对开标与获讯</summary><small>只填同一项目已发生的记录，按北京时间，时刻不详可留空。两项可单独核对。秒数不详请留空，按所在分钟核对。改日期或时分会清空该项秒数。只列截至录入时且符合先后的范围，开标可与获讯同秒。换盘即清除，不打印。</small>";
   const fields = labels.map(label => {
     const row = document.createElement("div");
     row.className = "when-pick";
@@ -114,7 +130,9 @@ export function bidPanel(c) {
       label +
       '日期<input type="date" min="1901-01-01" max="2099-12-31" autocomplete="off"></label><label>' +
       label +
-      '时间（选填）<input type="time" autocomplete="off"></label>';
+      '时分（选填）<input type="time" autocomplete="off"></label><label>' +
+      label +
+      '秒数（选填）<input type="text" size="6" placeholder="00–59" inputmode="numeric" autocomplete="off" disabled></label>';
     panel.append(row);
     return [...row.querySelectorAll("input")];
   });
@@ -124,10 +142,15 @@ export function bidPanel(c) {
   panel.oninput = () => {
     result.replaceChildren();
     try {
-      const records = fields.map(([date, time]) => {
+      const records = fields.map(([date, time, second]) => {
         if (!date.validity.valid || !time.validity.valid)
           throw Error("请核对日期和时间");
-        return { date: date.value, time: time.value };
+        if (second.value && (!time.value || !/^[0-5]\d$/.test(second.value)))
+          throw Error("请填写两位秒数（00–59），不确定时留空。");
+        return {
+          date: date.value,
+          time: time.value + (second.value ? ":" + second.value : ""),
+        };
       });
       const { stem, n, entries } = bidReview(c, records);
       if (!entries.length) return;
@@ -175,6 +198,22 @@ export function bidPanel(c) {
       result.textContent = error.message;
     }
   };
-  for (const field of fields.flat()) watchPartialInput(field, panel.oninput);
+  for (const [date, time, second] of fields) {
+    const reset = () => {
+      second.value = "";
+      second.disabled =
+        !date.value ||
+        !date.validity.valid ||
+        !time.value ||
+        !time.validity.valid;
+    };
+    for (const field of [date, time]) {
+      field.oninput = reset;
+      watchPartialInput(field, () => {
+        reset();
+        panel.oninput();
+      });
+    }
+  }
   return panel;
 }
