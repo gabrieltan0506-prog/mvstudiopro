@@ -38,6 +38,8 @@ export function workEvidence(
 ) {
   if (
     !pan ||
+    !("purpose" in pan) ||
+    pan.purpose !== "birth" ||
     pan.method !== "yinpan" ||
     "manual" in pan ||
     !Array.isArray(pillars) ||

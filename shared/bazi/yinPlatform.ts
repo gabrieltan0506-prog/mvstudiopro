@@ -1,5 +1,5 @@
 import type { projectYinPeriod } from "./yinBirth";
-import type { YinPan } from "./yinPan";
+import { branchPalace, relation, type YinPan } from "./yinPan";
 import { palaceLabels } from "./yinMarks";
 
 type Projection = ReturnType<typeof projectYinPeriod>;
@@ -23,4 +23,23 @@ export function platformState(pan: YinPan, points: readonly Projection[]) {
   if (mixed) return "mixed";
   if (annual.some(push)) return "pressure";
   return annual.some(help) ? "help" : "silent";
+}
+
+// W09 第3518、4117、4645段的节月回看。只用月支定位，人岗同宫及对宫不另定方向。
+export function monthPlatformEvidence(pan: YinPan, branch: string) {
+  const n = branchPalace(branch);
+  const platform = pan.locate(pan.pillars[3][0]);
+  const marks = palaceLabels(n, pan.cells[n], pan.chief);
+  const limits = palaceLabels(platform, pan.cells[platform], pan.chief);
+  const rel = relation(platform, n);
+  const shared = platform === pan.locate(pan.pillars[2][0]);
+  const direction =
+    shared || n + platform === 10
+      ? 0
+      : rel === "克我"
+        ? -1
+        : rel === "生我" && !marks.length && !limits.length
+          ? 1
+          : 0;
+  return { n, platform, marks, limits, rel, shared, direction } as const;
 }

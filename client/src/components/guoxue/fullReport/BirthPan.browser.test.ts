@@ -12,7 +12,7 @@ import { interactiveView } from "../../../../../server/services/fullReport/inter
 function issue(
   method: QimenMethod,
   scope: "basic" | "extended" = "basic",
-  late = false
+  late: boolean | "work" = false
 ) {
   const library = (key: string) =>
     JSON.parse(
@@ -22,9 +22,11 @@ function issue(
       )
     );
   const chart = buildBaziChart({
-    ...(late
-      ? { year: 1971, month: 1, day: 15, hour: 9, minute: 16 }
-      : { year: 2021, month: 8, day: 19, hour: 22, minute: 56 }),
+    ...(late === "work"
+      ? { year: 1991, month: 8, day: 19, hour: 10, minute: 0 }
+      : late
+        ? { year: 1971, month: 1, day: 15, hour: 9, minute: 16 }
+        : { year: 2021, month: 8, day: 19, hour: 22, minute: 56 }),
     gender: "female",
     timezoneOffsetMinutes: 480,
     trueSolarTime: false,
@@ -36,6 +38,7 @@ function issue(
     {
       subjectId,
       startMonth: "2026-12",
+      ...(late === "work" ? { ageAtIssue: 35 } : {}),
       birthPan: { subjectId, seed: birthYinSeed(chart, method) },
       pillars: chart.pillarNames.map(k => chart.pillars[k].ganzhi),
       luck: chart.luck.steps.map(l => ({
@@ -320,6 +323,30 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       await page.click(".rr-week .rr-heading button");
       expect(await readDay()).toBe("2026-12-26");
       expect(await page.$(".fr-reader nav button:disabled")).toBeNull();
+    }
+    for (const scope of ["basic", "extended"] as const) {
+      const sample = issue("yinpan", scope, "work");
+      await mount(sample, scope === "basic" ? 320 : 1100);
+      await nav(2);
+      const text = () => page.$eval(".rr-detail", el => el.textContent);
+      for (const [id, phrase] of [
+        ["2027-03", "八字与奇门均见岗位阻力"],
+        ["2027-04", "奇门单看岗位有阻力"],
+      ]) {
+        await page.select(".rr-picker select", id);
+        expect(await text()).toContain(phrase);
+        expect(
+          await page.$eval(
+            ".rr-detail",
+            el => el.scrollWidth <= el.clientWidth + 1
+          )
+        ).toBe(true);
+      }
+      await nav(3);
+      expect(await text()).not.toContain("奇门");
+      await nav(2);
+      await page.select(".rr-picker select", "2027-05");
+      expect(await text()).not.toContain("奇门");
     }
     expect(errors).toEqual([]);
   } finally {

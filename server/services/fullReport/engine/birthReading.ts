@@ -19,7 +19,9 @@ import {
   type BirthSeed,
 } from "../../../../shared/bazi/yinBirth";
 import { palace, type YinPan } from "../../../../shared/bazi/yinPan";
-import type { Phase } from "./calendar";
+import type { Phase, CalendarMonth } from "./calendar";
+import { monthWorkEvidence } from "./birthMonth";
+import type { MonthLayer } from "./monthContrast";
 
 export type BirthInput = { subjectId: string; seed: BirthSeed };
 type Year = {
@@ -279,7 +281,7 @@ export function birthReader(
     ]
       .filter(Boolean)
       .join("，") + "。";
-  return (year: Year, phases: readonly Phase[]) => {
+  const readYear = (year: Year, phases: readonly Phase[]) => {
     const rows = phases.map(({ luck, active, start, endExclusive, early }) => {
       if (active === luck && luck === input.pillars[1] && !early) {
         const points = Array.from(active, symbol =>
@@ -377,6 +379,22 @@ export function birthReader(
       rows,
     };
   };
+  const aligned =
+    pan.method === "yinpan" &&
+    !input.editorial &&
+    (input.ageAtIssue ?? 0) >= 18 &&
+    input.pillars.every((v, i) => v === pan.pillars[i]);
+  return Object.assign(readYear, {
+    month(m: CalendarMonth, layers: readonly MonthLayer[]) {
+      if (
+        !aligned ||
+        m.phases.length !== layers.length ||
+        m.phases.some(p => p.active === p.luck)
+      )
+        return "";
+      return monthWorkEvidence(pan, m.pillar[1], layers);
+    },
+  });
 }
 export type BirthReading = ReturnType<
   NonNullable<ReturnType<typeof birthReader>>

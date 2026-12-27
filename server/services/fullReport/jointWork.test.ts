@@ -69,6 +69,8 @@ it("只认同源的阴盘与单个当令干，拒绝异盘和缺证", () => {
     expect(jointWork(p, other, "戊午", "戊申", "戊", false)).toBe(false);
   }
   expect(() => replayPan(pan, pan.ju)).toThrow(/生时原盘/);
+  const question = { ...pan, purpose: "question" };
+  expect(jointWork(p, question, "戊午", "戊申", "戊", false)).toBe(false);
   const altered = { ...pan, manual: true };
   expect(jointWork(p, altered, "戊午", "戊申", "戊", false)).toBe(false);
   expect(

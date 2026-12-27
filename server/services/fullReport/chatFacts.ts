@@ -1,3 +1,4 @@
+import { monthWorkNote } from "./engine/birthMonth";
 import { visibleBasis, relevantAction } from "./issueRange";
 import { yinPractice } from "../../../shared/qimenPractice";
 import {
@@ -573,6 +574,7 @@ export function factsFor(
         phase && d.scope === "basic" && !("legacyPages" in d && d.legacyPages);
       const basis =
         why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
+      const position = monthWorkNote(basis);
       const monthlyText = relationshipAdvice(m, m.phases, r.date);
       const annualText =
         phase && year
@@ -598,9 +600,16 @@ export function factsFor(
           m.tendency +
           (dayInView && r.date ? relevantAction(m, r.date) : m.action) +
           m.remedy +
+          (!r.date && position ? position + "。" : "") +
           monthlyText +
           context +
-          (why ? " 传统取象：" + basis.slice(0, 3).join("、") : "")
+          (why
+            ? " 传统取象：" +
+              basis
+                .filter(v => v !== position)
+                .slice(0, 3)
+                .join("、")
+            : "")
       );
       if (month)
         for (const a of m.attention) {

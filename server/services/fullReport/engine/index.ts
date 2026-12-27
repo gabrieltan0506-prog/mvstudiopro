@@ -228,6 +228,11 @@ function build(
   const cycle = Array.from(daily.values(), d => d.balance);
   const audit: DayTrace[] = [];
   const advice: ReturnType<typeof dayAdvice> = [];
+  const compareBirth = birthReader(
+    input,
+    annualPeriods[0].phases[0],
+    workPressureStarts
+  );
   const months = visible.map((m, index) => {
     const { observations, annualBase } = years.get(m.year)!;
     const layers = m.phases.map(p => {
@@ -302,6 +307,9 @@ function build(
     // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
     const scored = traces.filter(t => t.score !== null);
     const plans = dayPlans(chart, scored, attention);
+    // 日分与提醒确定后，才附上同一生时盘的月度岗位核对。
+    const workNote = compareBirth?.month(m, layers);
+    if (workNote) detail.basis.push(workNote);
     const byDate = new Map(scored.map((t, i) => [t.date, plans[i]]));
     return {
       ...m,
@@ -322,11 +330,6 @@ function build(
       attention,
     };
   });
-  const compareBirth = birthReader(
-    input,
-    annualPeriods[0].phases[0],
-    workPressureStarts
-  );
   const output = {
     version: ENGINE_VERSION + "/full-report-5",
     timezone: TIME_ZONE,

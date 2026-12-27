@@ -1,7 +1,9 @@
-import { platformState } from "../../shared/bazi/yinPlatform.ts";
+import {
+  monthPlatformEvidence,
+  platformState,
+} from "../../shared/bazi/yinPlatform.ts";
 import { separateBirthReason } from "./sameBirthPillars.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
-import { branchPalace, relation } from "./chart.mjs";
 import { tenGod } from "../../shared/bazi/constants.ts";
 
 // 第 9 课 35:53–36:36 有明确的未应反例，第 40 课 67:54–68:33 是换单位例。
@@ -19,25 +21,10 @@ function workHits(chart, hits) {
 
 // W09 第 3518、4117、4645 段可见节月对宫位的复核。只取月支，避免重复计入月干。
 export function monthPlatform(pan, month) {
-  const n = branchPalace(month.pillar[1]);
-  const platform = pan.locate(pan.pillars[3][0]);
-  const marks = palaceLabels(n, pan.cells[n], pan.chief);
-  const limits = palaceLabels(platform, pan.cells[platform], pan.chief);
+  const { n, platform, marks, limits, rel, shared, direction } =
+    monthPlatformEvidence(pan, month.pillar[1]);
   const relative =
-    n + platform === 10
-      ? "与岗位宫相对"
-      : platformRelation(relation(platform, n), marks, limits);
-  // 对宫只表示冲动，不默认利弊。人岗同宫不分配独立岗位方向。
-  const rel = relation(platform, n);
-  const shared = platform === pan.locate(pan.pillars[2][0]);
-  const direction =
-    shared || n + platform === 10
-      ? 0
-      : rel === "克我"
-        ? -1
-        : rel === "生我" && !marks.length && !limits.length
-          ? 1
-          : 0;
+    n + platform === 10 ? "与岗位宫相对" : platformRelation(rel, marks, limits);
   const text =
     month.pillar +
     "月，月支" +

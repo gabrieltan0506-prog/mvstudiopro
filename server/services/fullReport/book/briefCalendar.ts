@@ -1,3 +1,4 @@
+import { monthWorkNote } from "../engine/birthMonth";
 import { relationshipAdvice } from "../engine/relationshipAdvice";
 import { currentSolarMonth } from "../solarMonth";
 import { bookLimits, type BookLimits } from "./limits";
@@ -45,8 +46,10 @@ function context(m: Month, reviewed?: string) {
         )
         .join(" ")
     : practicalCheck(m).copy;
+  const position = monthWorkNote(m.basis);
   return [
     ["情境", m.tendency],
+    ...(position ? [["崗位", position]] : []),
     [
       "觸發",
       reviewed && events.length
