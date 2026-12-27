@@ -42,9 +42,10 @@ function dayLabel(date, clock) {
   );
 }
 
-// W09 ¶5509–5511 只载戌时，取其首分钟复原盘面。原例不参与当前问事或择吉。
+// W09 未记分钟。两书人物、会议及所载日期不同，不能用同一盘面合并两案。
 function bindMeetingCase(box, text) {
-  const c = chart("2007-04-24T18:55");
+  const c = chart("2007-04-24T19:10"),
+    other = chart("2007-04-24T19:04");
   const options = [
     {
       date: "2007-05-12",
@@ -60,9 +61,16 @@ function bindMeetingCase(box, text) {
     },
   ].map(v => ({ ...v, ...checkMeetingDay(c, v.date, v.target) }));
   if (
-    c.pillars.join("") !== "丁亥甲辰戊子壬戌" ||
-    c.cells[7].sky !== "丁" ||
-    c.cells[7].ground !== "戊" ||
+    [c, other].some(
+      b =>
+        b.pillars.join("") !== "丁亥甲辰戊子壬戌" ||
+        b.dun !== "阳" ||
+        b.ju !== 7 ||
+        b.locate("壬") !== 1 ||
+        b.center !== "丙" ||
+        b.cells[7].sky !== "丁" ||
+        b.cells[7].ground !== "戊"
+    ) ||
     c.cells[7].god !== "腾蛇" ||
     c.cells[7].door !== "杜" ||
     c.cells[7].star !== "辅" ||
@@ -76,7 +84,9 @@ function bindMeetingCase(box, text) {
   const replay = document.createElement("details");
   replay.id = "meetingCase";
   replay.innerHTML =
-    "<summary>王氏原例 · 同一张盘，两种会议目的</summary><p>2007 年 4 月 24 日 · 戌时<br>" +
+    "<summary>王氏原例 · 两种会议目的与两书对照</summary><p>邢总的员工大会 · " +
+    c.time.replace("T", " ") +
+    " 问事<br>" +
     c.pillars.join("　") +
     '</p><div class="when-pick" role="group" aria-label="会议目的">' +
     options
@@ -93,7 +103,13 @@ function bindMeetingCase(box, text) {
       .join("") +
     "</div>" +
     caseBoard(c, text, () => "") +
-    '<div aria-live="polite" data-meeting-note></div><small>北京时间，含起点、不含终点。原图未记起局分钟。日界按现用阴盘推算，原例未记开会时刻或成效。两日距起局都超过九天，仅供复盘。W09 ¶5509–5511。</small>';
+    '<div aria-live="polite" data-meeting-note></div>' +
+    "<small>W09 ¶5509–5511 未记问事分钟。《实战技术揭秘》第419–420页补记问时。上面两日只见于邢总一案，均距问时超过九天。北京时间按现用阴盘划分日界，含起点、不含终点。未记开会时刻或成效。</small>" +
+    "<p>另案 · 苏总的中层扩大会议 · " +
+    other.time.replace("T", " ") +
+    " 问事</p>" +
+    "<p>《实战案例精解》第369–371页只列午日与酉日，未给公历日期。苏总倾向强硬。书中以午日冲时干宫，另称时干平台在兑，复排时干壬在坎。此书写兑宫丁加戊，与图一致。</p>" +
+    "<small>两案同属壬戌时、阳遁七局。两书图中格留白，坤宫外圈丙壬。上图为邢总问事复排，中格丙，坤宫外圈壬丙。仅供复盘，不列入普通择吉。</small>";
   const select = v => {
     for (const btn of replay.querySelectorAll("[data-purpose]"))
       btn.setAttribute(

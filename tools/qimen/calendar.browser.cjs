@@ -823,6 +823,19 @@ const { pathToFileURL } = require("node:url");
           els.map(x => x.dataset.slot)
         );
       A.equal((await p.$$("#meetingCase [data-slot]")).length, 9);
+      const meetingSource = await text("#meetingCase");
+      A.match(
+        meetingSource,
+        /邢总的员工大会.*2007-04-24 19:10.*W09 .*未记问事分钟.*419–420页/
+      );
+      A.match(
+        meetingSource,
+        /苏总的中层扩大会议.*2007-04-24 19:04.*369–371页.*未给公历日期.*平台在兑.*时干壬在坎.*丁加戊/
+      );
+      A.match(meetingSource, /图中格留白.*丙壬.*复排.*中格丙.*壬丙/);
+      A.equal(await text('#meetingCase [data-slot="5"]'), "丙");
+      A.equal(await text('#meetingCase [data-outer="2"]'), "壬丙");
+      A.equal(await p.$eval("#time", e => e.value), "2007-04-24T18:55");
       A.deepEqual(await selected(), ["9"]);
       A.match(
         await text("[data-meeting-note]"),

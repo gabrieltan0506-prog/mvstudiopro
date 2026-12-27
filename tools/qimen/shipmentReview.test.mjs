@@ -1,5 +1,6 @@
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
+import { shipmentMonths } from "./timing.mjs";
 import { shipmentReview } from "./shipmentReview.mjs";
 import { chart, branchPalace } from "./chart.mjs";
 const get = time =>
@@ -8,11 +9,49 @@ const sample = "2005-11-17T09:51",
   p = get(sample);
 const {
   routes: [rows],
+  receipt,
 } = shipmentReview(sample, p);
 A.deepEqual(
   rows.map(r => r.stem + r.n),
   ["辛6", "戊9", "丁8", "丙7"]
 );
+// 只知 12 月 6 日来电称前一天启运。不能把公历整天都归到癸亥。
+A.deepEqual(receipt, {
+  boundary: "22:55",
+  before: "丁亥月癸亥日",
+  after: "丁亥月甲子日",
+});
+for (const hm of ["00:00", "22:54:59", "22:55:00", "23:59:59"]) {
+  const [, month, day] = chart("2005-12-05T" + hm).pillars;
+  A.equal(
+    month + "月" + day + "日",
+    hm < receipt.boundary ? receipt.before : receipt.after
+  );
+}
+// consult 原盘支持秒值。保留精度，不能把有秒的时刻误报成历法不足。
+const exact = sample + ":00";
+A.deepEqual(shipmentReview(exact, get(exact)).receipt, receipt);
+A.deepEqual(
+  shipmentMonths(exact, get(exact)).cycles,
+  shipmentMonths(sample, p).cycles
+);
+A.throws(() => shipmentMonths(exact, p), /本次阴盘/);
+for (const [stamp, pillar] of [
+  [sample + ":01", "丁亥"],
+  ["2020-03-05T10:56:53", "戊寅"],
+  ["2020-03-05T10:56:54", "己卯"],
+]) {
+  const owner = get(stamp);
+  const { cycles } = shipmentMonths(stamp, owner);
+  A.equal(cycles.length, 12);
+  A.equal(cycles[0].pillar, pillar);
+  A.equal(shipmentReview(stamp, owner).complete, true);
+  A.equal(shipmentReview(stamp, owner).receipt, undefined);
+}
+const lastSecond = "2099-12-31T23:59:59";
+A.equal(shipmentReview(lastSecond, get(lastSecond)).complete, false);
+const later = "2005-11-17T09:52";
+A.equal(shipmentReview(later, get(later)).receipt, undefined);
 A.equal(rows[0].months[0].pillar, "丁亥");
 A.equal(rows[1].months[0].trigger, "冲动");
 A.equal(rows[1].months[0].pillar, "戊子");

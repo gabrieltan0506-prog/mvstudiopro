@@ -115,13 +115,14 @@ A.deepEqual(
   ]
 );
 A.deepEqual(studySpans([]), []);
-const date = "2007-04-24T18:55";
+const date = "2007-04-24T19:10";
 const r = consult(date, "space", { present: true, seat: "左前" });
 A.equal(r.data.meeting, true);
 A.deepEqual([r.c.cells[7].sky, r.c.cells[7].ground], ["丁", "戊"]);
-// W09 会议原图未记分钟，整个戌时复原八宫。中宫寄干并列。
-for (const clock of ["18:55", "20:54"]) {
+// W09 未记分钟。两册分别记苏总19:04、邢总19:10，核对八宫及戌时两端。
+for (const clock of ["18:55", "19:04", "19:10", "20:54"]) {
   const c = chart("2007-04-24T" + clock);
+  A.deepEqual([c.dun, c.center, c.locate("壬")], ["阳", "丙", 1]);
   A.deepEqual(
     [c.ju, c.chief, c.gate, c.head, c.pillars.join("")],
     [7, 2, 2, "癸", "丁亥甲辰戊子壬戌"]

@@ -96,6 +96,11 @@ const { pathToFileURL } = require("node:url");
             await text("#shipment"),
             /乾六 → 离九 → 艮八 → 兑七.*戊子月 · 冲动.*12 月 5 日.*后三批未见回报/s
           );
+          await p.click("#shipment details summary");
+          A.match(
+            await text("#shipment details"),
+            /原断 12 月 8 日前.*12 月 6 日来电.*12 月 5 日.*22:55 前为丁亥月癸亥日.*22:55 起为丁亥月甲子日.*未记启运时刻.*不能确认/s
+          );
           A.equal((await p.$$("#shipment [data-slot]")).length, 9);
           for (const [i, n] of ["6", "9", "8", "7"].entries()) {
             await p.click('#shipment [data-batch="' + (i + 1) + '"]');

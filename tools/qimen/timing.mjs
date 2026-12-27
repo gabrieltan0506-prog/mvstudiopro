@@ -399,7 +399,8 @@ export function shipmentMonths(time, point) {
   )
     throw Error("请先选择本次阴盘的单项产品");
   const c = chart(time, "yinpan");
-  const at = Date.parse(time + ":00+08:00");
+  // 原盘已校验北京时间，既可到分钟，也可到秒。交节当分钟不截秒。
+  const at = Date.parse(time + "+08:00");
   const cycles = [];
   for (const p of intervals(at, c.pillars, "month", 1)) {
     cycles.push({

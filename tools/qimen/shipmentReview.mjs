@@ -1,4 +1,5 @@
-import { shipmentMonths } from "./timing.mjs";
+import { shipmentMonths, yinpanDaySpan } from "./timing.mjs";
+import { chart } from "./chart.mjs";
 import { tracePalace } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
@@ -25,7 +26,26 @@ export function shipmentReview(time, point) {
     if (!routes.some(r => JSON.stringify(r) === JSON.stringify(rows)))
       routes.push(rows);
   }
-  return { c, routes, complete: cycles.length === 12 };
+  const result = { c, routes, complete: cycles.length === 12 };
+  if (
+    (time === "2005-11-17T09:51" || time === "2005-11-17T09:51:00") &&
+    routes.length === 1 &&
+    routes[0].map(r => r.n).join("") === "6987"
+  ) {
+    // 原书只给来电日和“昨天”，公历 12 月 5 日含两个阴盘日柱。
+    const midnight = "2005-12-05T00:00";
+    const { endExclusive } = yinpanDaySpan(Date.parse(midnight + "+08:00"));
+    const label = t => {
+      const [, month, day] = chart(t).pillars;
+      return month + "月" + day + "日";
+    };
+    result.receipt = {
+      boundary: endExclusive.slice(11),
+      before: label(midnight),
+      after: label(endExclusive.replace(" ", "T")),
+    };
+  }
+  return result;
 }
 
 export function bindShipment(root, point, time, focus) {
@@ -42,7 +62,7 @@ export function bindShipment(root, point, time, focus) {
   panel.ontoggle = () => {
     if (!panel.open || panel.children.length > 1 || !panel.isConnected) return;
     try {
-      const { c, routes, complete } = shipmentReview(time, point);
+      const { c, routes, complete, receipt } = shipmentReview(time, point);
       add(
         panel,
         "p",
@@ -117,17 +137,18 @@ export function bindShipment(root, point, time, focus) {
         };
       }
       if (routes.length === 1) buttons[0].click();
-      if (
-        time === "2005-11-17T09:51" &&
-        routes.length === 1 &&
-        routes[0].map(r => r.n).join("") === "6987"
-      ) {
+      if (receipt) {
         const original = add(panel, "details", "");
         add(original, "summary", "原案 · 当时的判断与事后回报");
         add(
           original,
           "p",
-          "第一批看乾，原断 12 月 8 日前。12 月 6 日来电称前一天已启运，12 月 5 日为亥月亥日，未记启运时辰。"
+          "第一批看乾，原断 12 月 8 日前。12 月 6 日来电称前一天已启运，原书按亥月亥日记。"
+        );
+        add(
+          original,
+          "p",
+          `按本项目阴盘，12 月 5 日 ${receipt.boundary} 前为${receipt.before}，${receipt.boundary} 起为${receipt.after}。原书未记启运时刻，不能确认实际落在哪一段。`
         );
         add(
           original,
@@ -143,7 +164,7 @@ export function bindShipment(root, point, time, focus) {
       add(
         panel,
         "small",
-        "W09 ¶3661–3669、W21 ¶1184–1195 同例。原案依次看乾、离、艮、兑，只有第一批有启运回报。原例未说明寄干取舍。"
+        "W09 ¶3661–3669、W21 ¶1184–1195 与《移星换斗实战技术揭秘》第 255–257 页同例。原案依次看乾、离、艮、兑，只有第一批有启运回报。原例未说明寄干取舍。"
       );
     } catch (e) {
       add(panel, "p", e.message);
