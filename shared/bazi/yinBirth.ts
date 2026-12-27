@@ -170,7 +170,8 @@ function panFromSeed(seed: Omit<BirthSeed, "sourcePillars">) {
     return makeTermPan(seed, seed.method, seed.rule);
   throw Error("排法与参数不一致");
 }
-function questionTime(time: string, method: QimenMethod) {
+// 逐笔复盘与问事共用北京时间校验。单独取八字流日时不另起问事盘。
+export function beijingTimeBasis(time: string) {
   if (
     typeof time !== "string" ||
     !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(time)
@@ -191,7 +192,7 @@ function questionTime(time: string, method: QimenMethod) {
     day > new Date(Date.UTC(year, month, 0)).getUTCDate()
   )
     throw Error("请核对日期与时间，支持 1901 至 2099 年");
-  const basis = computeTimeBasis({
+  return computeTimeBasis({
     year,
     month,
     day,
@@ -201,6 +202,9 @@ function questionTime(time: string, method: QimenMethod) {
     timezoneOffsetMinutes: 480,
     trueSolar: false,
   });
+}
+function questionTime(time: string, method: QimenMethod) {
+  const basis = beijingTimeBasis(time);
   const seed = yinAt(basis, method);
   const term = atTerm(basis.utcMs);
   const flags: string[] = [];

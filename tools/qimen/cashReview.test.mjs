@@ -93,9 +93,9 @@ for (const t of getSolarTermsOfYear(2020)) {
 const last = read("2020-02-29", "22:54:59"),
   next = read("2020-02-29", "22:55");
 A.deepEqual(last.layers, next.layers);
-A.equal(last.qDay, last.layers[3].value);
-A.notEqual(last.qDay, next.qDay);
-A.equal(next.qDay, read("2020-03-01").layers[3].value);
+A.deepEqual(last.groups, next.groups);
+A.deepEqual(next.groups, read("2020-03-01").groups);
+A.notEqual(next.layers[3].value, read("2020-03-01").layers[3].value);
 const natal = natalOf(b.pillarNames.map(k => b.pillars[k].ganzhi));
 const flags = new Set();
 for (let i = 0; i < 366; i++) {
@@ -109,7 +109,12 @@ for (let i = 0; i < 366; i++) {
   );
   A.equal(day.level, expected.vector.money);
   A.equal(new Set(r.groups.map(g => g.n)).size, r.groups.length);
-  A.equal(r.groups.flatMap(g => g.labels).length, 3);
+  A.ok(!Object.hasOwn(r, "qDay"));
+  A.deepEqual(
+    r.groups.flatMap(g => g.labels),
+    ["年" + r.layers[1].value[1], "月" + r.layers[2].value[1]]
+  );
+  A.ok(r.groups.every(g => g.tombNotes.every(note => !note.startsWith("日"))));
   A.equal(
     r.repeatedBranch,
     r.layers[2].value[1] === day.value[1] ? day.value[1] : null
@@ -127,7 +132,7 @@ for (let i = 0; i < 366; i++) {
   A.equal(JSON.stringify(r), raw);
   flags.add(day.level);
   if (day.opposed) flags.add("both");
-  if (r.groups.length < 3) flags.add("repeat");
+  if (r.groups.length < 2) flags.add("repeat");
 }
 A.equal(JSON.stringify({ pan, years }), before);
 // 原例全年未出现单独负项，用另盘同时覆盖负项与正负抵消。

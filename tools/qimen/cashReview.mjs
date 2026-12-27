@@ -5,14 +5,11 @@ import { wealthConstraint } from "../../server/services/fullReport/engine/wealth
 import { branchTrace, nearTerm } from "./cashContext.mjs";
 import { observe } from "../../server/services/fullReport/engine/indicators.ts";
 import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
-import {
-  computeFourPillars,
-  computeTimeBasis,
-} from "../../shared/bazi/pillars.ts";
+import { computeFourPillars } from "../../shared/bazi/pillars.ts";
 import { getAnnualSpans } from "../../shared/bazi/timing.ts";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
 import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
-import { chart as question, branchPalace } from "./chart.mjs";
+import { beijingTimeBasis, branchPalace } from "../../shared/bazi/yinBirth.ts";
 
 const pillar = p => p.stem + p.branch;
 export const supported = s =>
@@ -109,21 +106,8 @@ export function reviewCash(b, pan, years, date, time = "") {
   if (typeof date !== "string" || typeof time !== "string")
     throw Error("请核对日期与时间");
   const stamp = date + "T" + (time || "12:00");
-  // 复用问事历法的完整日期校验，阴盘只借日柱，不以这个时刻的盘代替生时盘。
-  const q = question(stamp);
-  const [year, month, day, hour, minute, second = 0] = stamp
-    .split(/[-T:]/)
-    .map(Number);
-  const basis = computeTimeBasis({
-    year,
-    month,
-    day,
-    hour,
-    minute,
-    second,
-    timezoneOffsetMinutes: 480,
-    trueSolar: false,
-  });
+  const basis = beijingTimeBasis(stamp);
+  const year = basis.clockLocal.year;
   const { ganzhiYear, pillars, prevJie, nextJie } = computeFourPillars(
     basis,
     true
@@ -131,11 +115,8 @@ export function reviewCash(b, pan, years, date, time = "") {
   const y = years.find(v => v.year === ganzhiYear);
   if (!y) throw Error("记录不在所列流年内，请调整起始年");
   if (basis.utcMs < b.timeBasis.utcMs) throw Error("记录早于出生时刻");
-  if (
-    y.annual !== pillar(pillars.year) ||
-    q.pillars[1] !== pillar(pillars.month)
-  )
-    throw Error("年柱或月柱不一致，请核对出生资料");
+  if (y.annual !== pillar(pillars.year))
+    throw Error("年柱不一致，请核对出生资料");
   // 立春按实际交节毫秒划年，不能用格式化后的年首、年末秒数截掉边界。
   const local = formatLocal(basis.utcMs, 480);
   const s = y.segments.find(
@@ -161,7 +142,6 @@ export function reviewCash(b, pan, years, date, time = "") {
   for (const [label, value] of [
     ["年", y.annual],
     ["月", pillar(pillars.month)],
-    ["日", q.pillars[2]],
   ]) {
     const branch = value[1],
       n = branchPalace(branch);
@@ -222,7 +202,6 @@ export function reviewCash(b, pan, years, date, time = "") {
     groups,
     capital: capital.n,
     sales: sales.n,
-    qDay: q.pillars[2],
     term: nearTerm(date),
     repeatedBranch:
       pillars.month.branch === pillars.day.branch ? pillars.day.branch : null,

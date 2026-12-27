@@ -1,7 +1,6 @@
 import { bindOutlook } from "./monthlyOutlook.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindMonthReview, cashPalaceLimits } from "./monthReviewView.mjs";
-import { branchPalace } from "./chart.mjs";
 import {
   canReview,
   cashFact,
@@ -198,21 +197,6 @@ export function bindCashReview(root, b, pan, years, show, signals) {
         put(info, "span", "首运前进气试算，仅对照流日财项。");
       put(info, "span", moneyText(daily));
       if (record.term) put(info, "span", termLabel(record.term));
-      const dayGroup = record.groups.find(
-        g => g.n === branchPalace(record.qDay[1])
-      );
-      put(
-        info,
-        "span",
-        "生时盘 · " +
-          dayGroup.labels.join("、") +
-          (dayGroup.labels.length > 1 ? "同在" : "在") +
-          pan.cells[dayGroup.n].name +
-          "宫" +
-          (record.qDay !== daily.value
-            ? "（阴盘取次日" + record.qDay + "）"
-            : "")
-      );
       if (!record.time && record.changes.length)
         put(info, "span", record.changes.join("。") + "，交界前后请分开核对。");
       button(row, "移除", () => {
@@ -235,7 +219,7 @@ export function bindCashReview(root, b, pan, years, show, signals) {
       if (date.value > now.slice(0, 10) || date.value + " " + clock.value > now)
         throw Error("请选择已发生的记录");
       const record = reviewCash(b, pan, years, date.value, clock.value);
-      const { layers, groups, changes, qDay } = record;
+      const { layers, groups, changes } = record;
       const daily = layers.at(-1);
       const actual = outcome.value;
       const stamp = put(result, "h4", dateWithWeek(date.value) + " ");
@@ -266,28 +250,15 @@ export function bindCashReview(root, b, pan, years, show, signals) {
           "第44课 25:30–26:36。前后三天按北京公历日期计，仅对照时点，不据此判断盈亏。"
         );
       }
-      if (daily.value !== qDay)
-        put(
-          result,
-          "p",
-          "阴盘从 22:55 起取次日" + qDay + "，八字仍取当日" + daily.value + "。"
-        );
       result.append(
         reviewBoard(
           pan,
-          dateWithWeek(date.value) +
-            " · " +
-            (clock.value || "正午参照") +
-            " · 生时原盘",
+          layers[1].value + "年 · " + layers[2].value + "月 · 生时原盘",
           [
             ...groups.map(g => [
               g.n,
               g.labels.join("、"),
-              g.labels.some(t => t.startsWith("月"))
-                ? 1
-                : g.labels[0].startsWith("年")
-                  ? 4
-                  : 5,
+              g.labels.some(t => t.startsWith("月")) ? 1 : 4,
             ]),
             [record.capital, "资金戊", 2],
             [record.sales, "生门", 3],
@@ -391,7 +362,7 @@ export function bindCashReview(root, b, pan, years, show, signals) {
       put(
         result,
         "small",
-        "按原局分层，正负不相加。落在同一宫只列一次。对照日支仅看位置，不能据此判断盈亏。"
+        "流日只看八字，各层正负不相加。生时盘只核年支和节月月支，同宫合列，不据此判断盈亏。"
       );
       if (actual !== "unknown") {
         const key = recordKey(record, actual);
