@@ -46,12 +46,16 @@ function local(status: "unavailable" | "refused", answer?: string): ChatReply {
 const compactText = (value: string) =>
   value.normalize("NFKC").replace(new RegExp("[\\s\\p{Cf}]", "gu"), "");
 const birthTerms = /生时|生辰|出生盘|命盘/;
+// 在命书月页、年页也会用“这张盘”指代书内原盘。另起现场问事盘仍按原来的边界处理。
+const bookChart =
+  /这(?:张|个|一张)?(?:奇门|阴|原)?盘|原盘|原宫|书[里中上]的?(?:奇门|阴盘)/;
 function changesBirthChart(value: string, birthPage: boolean) {
   const text = compactText(value);
   const birth = birthTerms.test(text);
   if (
     !birth &&
-    (!birthPage || /问事盘|现场局|现场布局|现场.{0,4}起局/.test(text))
+    ((!birthPage && !bookChart.test(text)) ||
+      /问事盘|现场局|现场布局|现场.{0,4}起局/.test(text))
   )
     return false;
   const change =
@@ -114,7 +118,7 @@ function asksAboutEvent(text: string) {
 }
 // 只问交节起止仍是月问。把同句里另按八字核日的分句分开。
 const dayChoice =
-  /(?:哪一?[天日]|几号|[一二三四五六七八九十0-9]{1,3}[日号])(?:最|更|比较|才|是否|可以|能否)?(?:适[合宜]|宜|吉|不宜|开业|签约|递件|交接|出发)|(?:帮我|给我|替我|请|用奇门|按奇门)择日|[选挑]个?吉[日时]/;
+  /(?:哪[一几]?[天日]|哪个日子|几号|[一二三四五六七八九十0-9]{1,3}[日号])(?:最|更|比较|才|是否|可以|能否)?(?:适[合宜]|宜|吉|不宜|开业|签[约字]|递件|交接|出发|办(?:理)?贷款|去(?:办|见|签|递))|(?:帮我|给我|替我|请|用奇门|按奇门)择日|[选挑]个?吉[日时]/;
 // 月页也能发起追问。具体周、时辰和钟点只限问运势或办事，保留出生时辰、交节时间和术语问题。
 const shortPeriod =
   /(?:本|这|下|上)个?(?:周|星期|礼拜)末?(?![末一二三四五六日天])|周末|哪一?个?时辰|几点|[子丑寅卯辰巳午未申酉戌亥]时|[零一二三四五六七八九十两0-9]{1,3}点半?|[0-2]?\d:[0-5]\d/;
@@ -334,7 +338,12 @@ export async function answerReportChat(
         : selected.map(f => f.text).join("\n");
     if (
       !safeExtract &&
-      changesBirthChart(answer, birthPage || birthTerms.test(question))
+      changesBirthChart(
+        answer,
+        birthPage ||
+          birthTerms.test(question) ||
+          bookChart.test(compactText(question))
+      )
     )
       return fixedBirthReply();
     if (!safeExtract && usesDayQimen(answer, daily)) return dayBoundary();
