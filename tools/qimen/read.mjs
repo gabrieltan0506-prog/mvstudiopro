@@ -275,7 +275,16 @@ export function isPastQuestion({ data, c, roles, positions }) {
     source.target === data.target &&
     source.present === roles.present &&
     source.focusHere === roles.focus.present &&
-    source.position === positions[0]
+    source.position === positions[0] &&
+    source.mode === roles.mode &&
+    source.subject === roles.focus.label &&
+    source.principal === roles.household?.principal &&
+    source.origins.every(({ key, pillar, stem, n }) => {
+      const person = roles[key];
+      return (
+        person?.pillar === pillar && person.stem === stem && person.n === n
+      );
+    })
   );
 }
 
@@ -1345,6 +1354,14 @@ export function consult(
         present: here,
         focusHere,
         position: me,
+        mode: roles.mode,
+        subject: roles.focus.label,
+        principal: roles.household?.principal,
+        // 取人和位置可能被同时改写，按原问保留三方所取的柱、干与原宫。
+        origins: ["focus", "client", "reader"].map(key => {
+          const { pillar, stem, n } = roles[key];
+          return { key, pillar, stem, n };
+        }),
       });
     }
     if (Object.hasOwn(peerFriends, target))

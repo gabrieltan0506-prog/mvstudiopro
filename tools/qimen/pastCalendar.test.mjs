@@ -316,6 +316,55 @@ test("既往记录只用原问时排盘，不能把自选局去标或移用来�
   }
 });
 
+test("父母同取年干时，不接受在原记录内调换所问人的干与原宫", () => {
+  const parent = target =>
+    ask(
+      { relation: "senior", target, targetPresent: false },
+      "2009-05-04T09:08"
+    );
+  const father = parent("father"),
+    mother = parent("mother");
+  const yearly = r => pastCalendar(r, "year", "1991")[0].places[0].relation;
+  A.equal(yearly(father), "本宫填实");
+  A.equal(yearly(mother), "在别宫");
+  const { stem, n } = mother.roles.focus;
+  A.deepEqual(
+    [father.roles.focus.stem, father.roles.focus.n, stem, n],
+    ["甲", 2, "己", 6]
+  );
+  for (const p of [father.roles.focus, father.positions[0]])
+    Object.assign(p, { stem, n, base: father.c.cells[n] });
+  for (const [unit, value] of [
+    ["year", "1991"],
+    ["ago", "18"],
+    ["month", "1991-07"],
+    ["jie", "1991-未"],
+  ])
+    A.throws(() => pastCalendar(father, unit, value), /问事原盘/);
+  A.equal(yearly(mother), "在别宫");
+});
+
+test("既往原例不借同宫异干、其他柱或另一问法的取人结果", () => {
+  const r = ask({ target: "brother" }, "2026-02-01T08:00");
+  const hour = r.c.pillars[3][0];
+  A.equal(r.roles.focus.n, r.c.locate(hour));
+  A.notEqual(r.roles.focus.stem, hour);
+  r.roles.focus.stem = r.positions[0].stem = hour;
+  A.throws(() => pastCalendar(r, "year", "2004"), /问事原盘/);
+  for (const change of [
+    roles => (roles.focus.pillar = "月干"),
+    roles => (roles.client.pillar = "时干"),
+    roles => (roles.reader.pillar = "日干"),
+    roles => (roles.mode = "遥测"),
+    roles => Object.assign(roles.reader, roles.client),
+    roles => Object.assign(roles.client, roles.reader),
+  ]) {
+    const sample = ask();
+    change(sample.roles);
+    A.throws(() => pastCalendar(sample, "year", "2004"), /问事原盘/);
+  }
+});
+
 test("月末同盘只认本次问时，不能改动一秒提前查完整公历月", () => {
   const last = ask({}, "2007-03-31T23:59:59");
   const next = ask({}, "2007-04-01T00:00:00");
