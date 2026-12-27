@@ -194,6 +194,26 @@ const A = require("node:assert/strict");
       A.match(await text(result), /流年.*己亥/);
       await set(clock, "17:03:20");
       A.match(await text(result), /流年.*庚子/);
+      // 同一分钟跨立春。后发生的先录入，回看仍须按秒排列，缺时另计。
+      await p.select(actual, "gain");
+      await p.click(add);
+      await set(clock, "17:03");
+      await p.select(actual, "loss");
+      await p.click(add);
+      await set(clock, "17:03:00");
+      await p.select(actual, "loss");
+      A.equal(await p.$eval(add, n => n.disabled), true);
+      const rows = all + " .when-period";
+      const stamps = await p.$$eval(rows + " button:first-child", ns =>
+        ns
+          .filter(n => n.textContent.includes("02-04"))
+          .map(n => n.textContent.split(" ").at(-1))
+      );
+      A.deepEqual(stamps, ["17:03", "17:03:20", "正午参照"]);
+      await p.click(rows + " button:first-child");
+      A.match(await text(result), /流年.*己亥/);
+      await p.click(rows + " + .when-period button:first-child");
+      A.match(await text(result), /流年.*庚子/);
       await set(date, "2017-01-01");
       A.match(await text(result), /调整起始年/);
       A.equal(await p.$(add), null);

@@ -120,10 +120,11 @@ export function bindCashReview(root, b, pan, years, show, signals) {
   for (const [value, label] of Object.entries(outcomes))
     outcome.add(new Option(label, value));
   const entries = new Map();
+  // 整分与零秒用同一键并按秒排序。缺时不补零，仍与当天已知时刻分列。
   const recordKey = (r, actual) =>
     r.date +
     " " +
-    r.time.replace(/^(\d\d:\d\d):00$/, "$1") +
+    (r.time.length === 5 ? r.time + ":00" : r.time) +
     "|" +
     (cashFact(actual) ? actual : "result");
   let selected = false;
