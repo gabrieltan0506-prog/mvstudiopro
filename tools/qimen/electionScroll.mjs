@@ -324,9 +324,14 @@ export function electionScroll(
   const pattern = item.pattern || (dragon ? "青龙回首" : "");
   const line = pattern || c.god + " · 天" + c.star;
   const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
-  const label = direction + c.door + "门";
   const route = departurePlan(period, item, row.date, fromTime).short;
   const purpose = "宜" + activities(period, item);
+  // 单张和合印都会把图名写入带标签 PDF，同方同题联也须读得出本张时段和宜事。
+  const label = clean(
+    [direction + c.door + "门", stamp, purpose, hourNote, route]
+      .filter(Boolean)
+      .join("，")
+  ).replaceAll('"', "&quot;");
   if (style !== "landscape")
     return portrait({
       style,
@@ -335,6 +340,7 @@ export function electionScroll(
       main,
       next,
       day: stamp,
+      label,
       pillars,
       hourNote,
       direction,

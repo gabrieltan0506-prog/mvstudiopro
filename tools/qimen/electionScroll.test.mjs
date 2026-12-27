@@ -67,7 +67,7 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   A.ok(svg.includes(`data-scroll-title="${title}"`));
   A.ok(
     svg.includes(
-      `aria-label="${title.replace("-", " · ")}　${c.direction}${c.door}门"`
+      `aria-label="${title.replace("-", " · ")}　${c.direction}${c.door}门，`
     )
   );
   A.ok(svg.includes(`y="495" fill="${direction}"`));
@@ -101,6 +101,19 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   A.throws(() => electionScroll({ ...row, periods: [] }, p, v), /重新选择/);
   p.board.exclusions.push("反吟");
   A.throws(() => electionScroll(row, p, v), /重新选择/);
+}
+// 同局同方的工作、开店共享题联。读图时也要能分清用事。
+const same = electionCalendar("2027-01-25T00:55", 1).rows[0];
+for (const topic of ["work", "launch"]) {
+  const [p] = same.periods;
+  const [item] = chosenDirections(p, topic);
+  for (const style of ["landscape", "red", "fan"]) {
+    const image = electionScroll(same, p, item, style);
+    const label = image.match(/aria-label="([^"]+)"/)[1].replace(/\s/g, "");
+    A.match(label, /正北开门.*2027年1月25日.*00:55–02:55/);
+    A.ok(label.includes(topic === "work" ? "宜安排下属工作" : "宜开店营业"));
+    A.ok(!label.includes(topic === "work" ? "开店营业" : "安排下属工作"));
+  }
 }
 // 离九地盘辛击刑时先拦四害，并独立复核原有的格局限制。
 for (const [time, n, name, topic = "work"] of [

@@ -33,7 +33,7 @@ async function checkSplitNames(browser) {
   A.equal(hits.length, 2);
   const names = new Set();
   for (const [i, [range, month, ready]] of [
-    ["1255-1358", "丙子", "12:25"],
+    ["1255-135730", "丙子", "12:25"],
     ["1358-1455", "丁丑", "13:28"],
   ].entries()) {
     await hits[i].click();
@@ -52,11 +52,13 @@ async function checkSplitNames(browser) {
         image,
         title,
         heading: svg.dataset.scrollTitle,
+        label: svg.getAttribute("aria-label"),
         text: svg.textContent.replace(/\s/g, ""),
         route: svg.querySelector("[data-departure]").textContent,
       };
     });
     A.equal(result.heading, "群山开道-长风送帆");
+    A.ok(result.label.includes(i === 0 ? "13:57:30" : "14:55"));
     A.ok(result.text.includes("甲午年" + month + "月丙申日乙未时"));
     A.ok(result.route.includes(ready + " 到目的地南侧"));
     A.equal(
@@ -302,10 +304,18 @@ try {
         electionView(row, period, item, layout),
         suffix
       );
-      A.equal(
-        result.label,
-        title.replace("-", " · ") + "　" + item.direction + cell.door + "门"
+      A.ok(
+        result.label.startsWith(
+          title.replace("-", " · ") + "　" + item.direction + cell.door + "门，"
+        )
       );
+      A.ok(
+        result.label.includes(purpose) &&
+          result.label.includes(result.departure)
+      );
+      if (period.board.hourGod.label)
+        A.ok(result.label.includes(period.board.hourGod.label));
+      entries.at(-1).label = result.label;
       A.ok(result.departure.includes(route), result.departure);
       A.equal(result.purpose.map(t => t.content).join(""), purpose);
       if (time === "2027-06-27T10:55") A.equal(result.purpose.length, 2);
@@ -441,6 +451,12 @@ try {
         A.equal(pdf.numPages, entries.length);
         for (const [i, { row, title, route, purpose }] of entries.entries()) {
           const printed = await pdf.getPage(i + 1);
+          const tree = await printed.getStructTree();
+          const figures = node =>
+            node.role === "Figure"
+              ? [node.alt]
+              : (node.children ?? []).flatMap(figures);
+          A.deepEqual(figures(tree), [entries[i].label]);
           const portrait = mixed && i === 1 ? !vertical : vertical;
           A.ok(
             Math.abs(printed.view[2] - (portrait ? 595 : 842)) < 2 &&

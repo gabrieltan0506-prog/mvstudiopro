@@ -270,6 +270,7 @@ export function portrait({
   main,
   next,
   day,
+  label,
   pillars,
   hourNote,
   direction,
@@ -398,9 +399,8 @@ export function portrait({
     '" data-orientation="portrait" role="img" aria-label="' +
     title.join(" · ") +
     "　" +
-    direction +
-    cell.door +
-    '门" data-scroll-title="' +
+    label +
+    '" data-scroll-title="' +
     title.join("-") +
     '" data-theme="' +
     primary +
