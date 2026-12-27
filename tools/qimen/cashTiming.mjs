@@ -19,7 +19,7 @@ import {
 
 // 单段用实际当令的一半，不合并交运前后的两步运。总则 11、12、20、68、73。
 function arrivals(chart, natal, yearData, luckData) {
-  // 复用分开查出的两组关系，避免流年干支改变当令运与原局的穿、刑条件。
+  // 复用分层关系。酉戌已核当段燥湿，仍然只对原局取作用。
   const layers = [yearData, luckData];
   return foodWealthArrivals(chart, {
     annual: yearData.layer,

@@ -13,6 +13,7 @@ import {
   BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, generates, stemYinYang,
   type Branch, type Element, type Stem,
 } from "./constants";
+import { youXuTerms } from "./youXuTerms";
 import { DEFAULT_FORCE_RATIO, branchPartyForce, compareForce, tombPartyForce } from "./strength";
 
 /** 关系检测中的位置标签：原局四柱，或 大运、流年（及测试中可用任意字符串） */
@@ -1026,7 +1027,8 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
           // 戌克酉（火土燥、戌力大）：伤的是酉，方向反过来
           const [from, to] = c.reverse ? [py.position, px.position] : [px.position, py.position];
           out.push({
-            type: "harm", name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"], members,
+            type: "harm", members,
+            ...(x === "酉" && y === "戌" ? youXuTerms(c.status) : { name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"] }),
             from, to, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_HARM,
           });
         }

@@ -1,3 +1,4 @@
+import { youXuTerms } from "../../../../shared/bazi/youXuTerms";
 import {
   BRANCH_ELEMENT,
   STEM_ELEMENT,
@@ -88,6 +89,8 @@ export function observe(
     if (!you || !xu) continue;
     if (climate) {
       const c = youXuCondition(you, xu, [...members, external, climate]);
+      Object.assign(r, youXuTerms(c.status));
+      r.conditionNote = c.note;
       r.conditionStatus = c.status;
       r.effective = c.status === "holds";
       r.from = c.reverse ? xu.position : you.position;

@@ -134,7 +134,32 @@ for (let i = 0; i < size; i++) {
           } else A.ok(y.annual.includes(row.char));
         }
         for (const layer of ["luck", "annual"]) {
-          const key = layer === "luck" ? s.luck.ganzhi + s.half : y.annual;
+          // 同字同条件必须一致。只有酉戌的穿、生与方向可因另一层燥湿改变。
+          const climate = t.youXu
+            .filter(r => r.layer === layer)
+            .map(r => [r.position, r.ruling]);
+          const key = JSON.stringify([
+            layer,
+            layer === "luck" ? s.luck.ganzhi + s.half : y.annual,
+            climate,
+          ]);
+          for (const r of t.youXu.filter(r => r.layer === layer)) {
+            if (r.ruling.includes("不论穿")) {
+              A.ok(
+                !t[layer].some(
+                  h => h.type === "harm" && h.position === r.position
+                )
+              );
+              A.ok(
+                !cash.rows.some(
+                  h =>
+                    h.layer === layer &&
+                    h.reason === "harmed" &&
+                    h.partner?.position === r.position
+                )
+              );
+            }
+          }
           const list = cash.rows.filter(r => r.layer === layer);
           if (seenLayers.has(key)) A.deepEqual(list, seenLayers.get(key));
           seenLayers.set(key, list);
@@ -568,3 +593,48 @@ A.match(fundingNote({ god: "腾蛇", star: "英" }), /腾蛇.*落空.*天英.*�
 
 A.ok(hasPeach > linkedPeach && linkedPeach > 0 && peachOnly > 0);
 console.log({ hasPeach, linkedPeach, peachOnly });
+
+// 合成盘。同一原局在不同岁运分别论穿与相生，不能串用同一结论。
+function checkYouXu(year, month, day, hour, gender, target) {
+  const b = buildBaziChart({
+    year,
+    month,
+    day,
+    hour,
+    gender,
+    minute: 12,
+    trueSolarTime: false,
+    autoChinaDst: false,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: target });
+  return y.segments.map(s => birthTiming(b, y, s, pan));
+}
+const warm = checkYouXu(1981, 2, 1, 7, "female", 2027);
+A.ok(warm.some(t => t.youXu.some(r => r.ruling === "酉戌相穿，戌土克酉金")));
+const wet = checkYouXu(1981, 2, 1, 7, "female", 2029);
+A.ok(
+  wet.some(t =>
+    t.youXu.some(r => r.text === "流年酉与日支戌，戌土生酉金，不论穿")
+  )
+);
+A.ok(
+  wet.every(t => !t.annual.some(h => h.type === "harm" && h.position === "day"))
+);
+for (const [month, day, hour, year, word, pillar] of [
+  [7, 7, 18, 2030, "克", "丙戌"],
+  [1, 11, 0, 2029, "穿", "癸酉"],
+]) {
+  const rows = checkYouXu(1992, month, day, hour, "male", year)
+    .flatMap(v => v.overlap)
+    .filter(v => v.annual.type === "harm");
+  A.equal(rows.length, 1);
+  A.equal(rows[0].annual.verb, word);
+  A.equal(rows[0].luck.verb, word);
+  A.deepEqual(
+    rows[0].months.map(m => m.pillar),
+    [pillar]
+  );
+}

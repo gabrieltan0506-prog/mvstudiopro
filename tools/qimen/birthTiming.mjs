@@ -1,3 +1,4 @@
+import { youXuTerms } from "../../shared/bazi/youXuTerms.ts";
 import { foodWealthArrivals } from "../../shared/bazi/foodWealth.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
 import {
@@ -14,7 +15,12 @@ import {
   relationshipTiming,
   relationshipTimingView,
 } from "./relationshipTiming.mjs";
-import { detectRelationsWithExternal } from "../../shared/bazi/relations.ts";
+import {
+  detectRelationsWithExternal,
+  youXuCondition,
+  harmWeightOf,
+  branchActive,
+} from "../../shared/bazi/relations.ts";
 import {
   structureOptionsOf,
   relationOptionsOf,
@@ -38,27 +44,108 @@ const verbs = {
   punishment: "刑",
 };
 const firstSecond = ms => formatLocal(Math.ceil(ms / 1000) * 1000, 480);
-function direct(chart, natal, position, pillar, parts) {
-  const [stem, branch] = pillar;
-  const opts = relationOptionsOf(structureOptionsOf(chart));
-  const layer = {
+function timingLayer(position, [stem, branch], parts) {
+  return {
     position,
     stem,
     branch,
     ...(parts?.length === 1 ? { only: parts[0] } : {}),
   };
+}
+
+// 盲派第4课 37:05，总则12、156。岁运只提供燥湿背景，不构成运年、运月作用对。
+// 先分清生克方向，再供食伤、岗位及同字应期共用。不穿的土生金不作冲穿计证。
+function resolveYouXu(rows, natal, layer, climate) {
+  const result = [];
+  // 与命书 observe 一致，年、运地支各取有效支，节月另带当令运字作背景。
+  const background =
+    layer.position === "monthFlow" ? climate : climate.filter(branchActive);
+  for (const row of rows) {
+    if (
+      row.type !== "harm" ||
+      !row.conditionStatus ||
+      row.ineffectiveReason ||
+      !row.members.some(m => m.char === "戌")
+    )
+      continue;
+    const original = natal.find(p =>
+      row.members.some(m => m.position === p.position)
+    );
+    if (!original) continue;
+    const [you, xu] =
+      layer.branch === "酉" ? [layer, original] : [original, layer];
+    if (you.branch !== "酉" || xu.branch !== "戌") continue;
+    const c = youXuCondition(you, xu, [...natal, layer, ...background]);
+    const holds = c.status === "holds";
+    Object.assign(row, youXuTerms(c.status));
+    row.conditionStatus = c.status;
+    row.conditionNote = c.note;
+    row.effective = holds;
+    row.from = c.reverse ? xu.position : you.position;
+    row.to = c.reverse ? you.position : xu.position;
+    if (holds) {
+      const weight = harmWeightOf(c.reverse ? you : xu, natal);
+      row.harmWeight = weight.weight;
+      row.harmWeightNote = weight.note;
+    } else {
+      delete row.harmWeight;
+      delete row.harmWeightNote;
+    }
+    const ruling =
+      c.status === "pending"
+        ? "酉戌待判"
+        : !holds
+          ? "戌土生酉金，不论穿"
+          : c.reverse
+            ? "酉戌相穿，戌土克酉金"
+            : "酉戌相穿，酉金穿戌土";
+    const who =
+      layer.position === "luck"
+        ? "运支"
+        : layer.position === "annual"
+          ? "流年"
+          : "流月";
+    result.push({
+      layer: layer.position,
+      position: original.position,
+      ruling,
+      reason: c.note,
+      text:
+        who +
+        layer.branch +
+        "与" +
+        labels[original.position] +
+        "支" +
+        original.branch +
+        "，" +
+        ruling,
+    });
+  }
+  return result;
+}
+
+function direct(chart, natal, layer, climate = []) {
+  const { position } = layer;
+  const parts = layer.only ? [layer.only] : undefined;
+  const opts = relationOptionsOf(structureOptionsOf(chart));
   const rel = detectRelationsWithExternal(natal, [layer], {
     ...opts,
     luckAnnualInteraction: false,
     luckParts: parts,
   });
+  const youXu = resolveYouXu(rel.branches, natal, layer, climate);
   const hits = new Map();
   for (const [kind, rows] of [
     ["stem", rel.stems],
     ["branch", rel.branches],
   ]) {
     for (const row of rows) {
-      const verb = verbs[row.type];
+      const verb =
+        row.type === "harm" &&
+        layer.branch === "戌" &&
+        row.members.some(m => m.char === "酉")
+          ? "克"
+          : verbs[row.type];
       if (
         !verb ||
         row.members.length !== 2 ||
@@ -95,7 +182,7 @@ function direct(chart, natal, position, pillar, parts) {
       });
     }
   }
-  return { hits, rel, layer };
+  return { hits, rel, layer, youXu };
 }
 
 // 总则43、68、144。童限只列流年字与原局的关系，不把月柱当作外来运字再计一次。
@@ -185,9 +272,20 @@ export function birthTiming(chart, year, segment, pan) {
   const pillar = segment.monthAsLuck
     ? chart.pillars.month.ganzhi
     : segment.luck?.ganzhi;
-  const yearData = direct(chart, natal, "annual", year.annual);
+  const yearly = timingLayer("annual", year.annual);
+  const current = pillar ? timingLayer("luck", pillar, parts) : null;
+  const paired =
+    current &&
+    !segment.monthAsLuck &&
+    !segment.approximate &&
+    segment.from &&
+    segment.to &&
+    !firstEntryTrial(segment);
+  const yearData = direct(chart, natal, yearly, paired ? [current] : []);
   const annual = yearData.hits;
-  const luckData = pillar ? direct(chart, natal, "luck", pillar, parts) : null;
+  const luckData = current
+    ? direct(chart, natal, current, paired ? [yearly] : [])
+    : null;
   const luck = luckData?.hits ?? new Map();
   if (segment.monthAsLuck) {
     luck.delete("month-stem");
@@ -213,7 +311,12 @@ export function birthTiming(chart, year, segment, pan) {
       const start = [firstSecond(m.start), left].sort().at(-1),
         end = [firstSecond(m.end), right].sort()[0];
       if (start >= end) continue;
-      const monthly = direct(chart, natal, "monthFlow", m.stem + m.branch);
+      const monthly = direct(
+        chart,
+        natal,
+        timingLayer("monthFlow", m.stem + m.branch),
+        paired ? [yearly, current] : []
+      );
       for (const row of overlap) {
         const hit = monthly.hits.get(row.annual.key);
         if (hit?.type === row.annual.type)
@@ -262,6 +365,7 @@ export function birthTiming(chart, year, segment, pan) {
   return {
     luck: l,
     annual: a,
+    youXu: [...(paired ? luckData.youXu : []), ...yearData.youXu],
     overlap,
     work,
     ...(child ? { child } : {}),
@@ -446,6 +550,16 @@ export function birthTimingView(
     "</p><p><b>流年</b>　" +
     escape(words(annual)) +
     "</p>" +
+    timing.youXu
+      .map(
+        r =>
+          '<p class="you-xu"><b>八字 · </b>' +
+          escape(r.text) +
+          "。<br><small>" +
+          escape(r.reason) +
+          "</small></p>"
+      )
+      .join("") +
     (child
       ? "<p><b>八字 · 流年食伤单看</b>　" +
         escape(child) +
