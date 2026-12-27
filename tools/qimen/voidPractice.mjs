@@ -84,6 +84,12 @@ export function independent(list) {
     list.some(b => a.symbol !== b.symbol && a.name !== b.name)
   );
 }
+// 粘贴进来的零宽字符不能单独算一件实物。有可见名称时保留原有字形和连接符。
+export function objectName(value) {
+  return /[^\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(value)
+    ? value.trim()
+    : "";
+}
 export function appendPractice(box, c, n) {
   const plan = voidPlan(c, n);
   if (!plan) return;
@@ -138,14 +144,14 @@ export function appendPractice(box, c, n) {
   const result = add("p", "保留原状。");
   result.setAttribute("aria-live", "polite");
   root.oninput = e => {
-    const name = item.value.trim();
+    const name = objectName(item.value);
     for (const input of choices) {
       if (e.target === item) input.checked = false;
       input.disabled = !name;
     }
     if (e.target !== confirm) confirm.checked = false;
     const selected = plan.features.filter((_, i) => choices[i].checked);
-    confirm.disabled = !independent(selected);
+    confirm.disabled = !name || !independent(selected);
     result.textContent = !name
       ? "保留原状。"
       : confirm.disabled

@@ -5,6 +5,7 @@ import { turnComparison } from "./turnComparison.mjs";
 import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
 import { replayBoard } from "./manualView.mjs";
+import { objectName } from "./voidPractice.mjs";
 import { siteNotes } from "./siteNotes.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { boardGrid } from "./electionView.mjs";
@@ -87,11 +88,11 @@ function placement(original, board) {
   );
   node.append(label);
   function render() {
-    const filled = objects.every(o => o.input.value.trim());
+    const filled = objects.every(o => objectName(o.input.value));
     verified.disabled = !filled;
     const ready = filled && verified.checked;
     for (const { input, result, from, to } of objects) {
-      const item = input.value.trim();
+      const item = objectName(input.value);
       result.textContent = ready
         ? `${from.direction}的「${item}」留在原处。若现场复核通过，另取同类的「${item}」放在${to.direction}。`
         : filled

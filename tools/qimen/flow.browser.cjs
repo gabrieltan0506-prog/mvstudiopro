@@ -60,6 +60,10 @@ const A = require("node:assert/strict");
       A.ok(await p.$eval(voidPanel, n => n.scrollWidth <= n.clientWidth + 1));
       const review = voidPanel + " .void-check";
       const item = review + " input[type=text]";
+      await p.focus(item);
+      await p.keyboard.sendCharacter("\u200b\u2060");
+      A.equal(await p.$(review + " input[type=checkbox]:enabled"), null);
+      await p.$eval(item, e => e.select());
       await p.type(item, "灯具");
       const tick = async label =>
         p.$eval(
