@@ -216,8 +216,52 @@ async function checkSplitNames(browser) {
     switched.printed.map(s => s + ".png")
   );
   await checkPrintRetry(page);
+  await checkRouteNames(page);
   await page.close();
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
+}
+
+// 春分前后两张图都须提前到场，工作册另有一张须预留路程。相同提示只入册名一次。
+async function checkRouteNames(page) {
+  for (const [time, topic, suffix] of [
+    ["2042-02-18T20:24:59", "business", ""],
+    ["2042-02-18T20:54:59", "business", "-转向须提前-转向请预留路程"],
+    ["2068-03-20T02:47:29", "launch", "-转向须提前"],
+    ["2068-03-20T02:47:29", "work", "-转向须提前-转向请预留路程"],
+  ]) {
+    await page.$eval(
+      "#time",
+      (el, v) => {
+        el.value = v;
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      time
+    );
+    await page.select("#electRange", "days");
+    await page.select("#electTopic", topic);
+    await page.$eval("#electDays", el => {
+      el.value = "1";
+      el.dispatchEvent(new Event("input"));
+    });
+    await page.click("#electRun");
+    await page.select("#electStyle", "fan");
+    const result = await page.evaluate(async () => {
+      const titles = [];
+      HTMLAnchorElement.prototype.click = function () {
+        titles.push(this.download);
+      };
+      window.print = () => titles.push(document.title);
+      await document.querySelector("[data-save-scroll]").onclick();
+      document.querySelector("[data-print-scroll]").click();
+      document.querySelector("#electPrint").click();
+      return titles;
+    });
+    const [file, title, book] = result;
+    A.equal(file, title + ".png");
+    if (suffix) A.ok(title.endsWith("-转向须提前-青花折扇"));
+    else A.doesNotMatch(title, /转向/);
+    A.ok(book.endsWith("吉时吉方" + suffix + "-青花折扇"), book);
+  }
 }
 
 const bundle = await build({

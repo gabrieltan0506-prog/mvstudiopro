@@ -10,6 +10,17 @@ const formatSuffix = format =>
         ? "-朱联金门"
         : "";
 
+// 同一时方从整月或临近出发时查，转向安排可能不同。只取图中已有的短时提示。
+function routeSuffix(pages) {
+  const notes = new Set();
+  for (const svg of pages) {
+    const route = svg.querySelector("[data-departure]").textContent.trim();
+    const note = route.match(/^转向(?:须提前|请预留路程)/)?.[0];
+    if (note) notes.add("-" + note);
+  }
+  return [...notes].join("");
+}
+
 // 导出直接使用屏幕上的当次图稿，避免按当前时间重排或复用上一次的结果。
 async function savePicture(svg, name, current) {
   const source = new XMLSerializer().serializeToString(svg);
@@ -53,7 +64,9 @@ export function bindScrollExport(detail, name, active = () => true) {
   // 工作与开店可能同时同方，单张题名沿用本张图的宜事。
   const purpose = svg.querySelector("[data-purpose]").textContent.trim();
   const filename =
-    [svg.dataset.scrollTitle, name, purpose].join("-") + formatSuffix(format);
+    [svg.dataset.scrollTitle, name, purpose].join("-") +
+    routeSuffix([svg]) +
+    formatSuffix(format);
   const status = detail.querySelector(".scroll-status");
   const save = detail.querySelector("[data-save-scroll]");
   save.onclick = async () => {
@@ -121,7 +134,9 @@ export function printScrollBook(entries, name, style, fromTime) {
   });
   printSheets(
     pages,
-    name + (entries.some(e => e.sheetStyle) ? "-逐张配版" : formatSuffix(style))
+    name +
+      routeSuffix(pages) +
+      (entries.some(e => e.sheetStyle) ? "-逐张配版" : formatSuffix(style))
   );
 }
 
