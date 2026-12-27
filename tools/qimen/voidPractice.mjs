@@ -31,6 +31,9 @@ const clues = {
   天柱: "乐器 音响 钟表",
   天心: "金银 金属器皿",
 };
+export function staticObjects(symbol) {
+  return Object.hasOwn(clues, symbol) ? clues[symbol].split(" ") : [];
+}
 export function voidPlan(c, n) {
   const x = c?.cells?.[n];
   if (
@@ -66,8 +69,7 @@ export function voidPlan(c, n) {
       ...x.ground,
       ...hidden,
     ])) {
-      for (const name of clues[symbol]?.split(" ") || [])
-        features.push({ symbol, name });
+      for (const name of staticObjects(symbol)) features.push({ symbol, name });
       if (symbol === "天辅" || symbol === "天心")
         features.push({ symbol, name: "诸葛亮像", person: true });
       if (symbol === "天蓬")

@@ -31,6 +31,64 @@ const { pathToFileURL } = require("node:url");
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#lifeMode");
       await p.select("#gender", "male");
+      for (const [birth, y, first, next, before, after] of [
+        [
+          "1975-02-01T12:00",
+          "2031",
+          "辛",
+          "己",
+          /正南.*饰品、钥匙.*4860/,
+          /西南.*绳索、线团.*4812/,
+        ],
+        [
+          "1975-06-17T16:00",
+          "2032",
+          "壬",
+          "癸",
+          /东南.*被子、窗帘.*4886/,
+          /东南.*茶、饮品.*4912/,
+        ],
+      ]) {
+        await set("#birthday", birth);
+        await set("#since", y);
+        const period = await p.$(".period");
+        const panels = await period.$$(".period-environment");
+        const env = panels[first === "辛" ? 1 : 0];
+        if (first === "辛")
+          A.equal(await panels[0].$("[data-check-stem]"), null);
+        await (await env.$("summary")).click();
+        const read = sel => env.$eval(sel, el => el.textContent);
+        A.match(await read(".check-instruction"), before);
+        const select = await env.$("select");
+        const pick = label =>
+          select.evaluate((el, label) => {
+            el.value = [...el.options].find(o => o.text === label).value;
+            el.dispatchEvent(new Event("change"));
+          }, label);
+        await pick("拆后复核仍有残留");
+        if (first === "辛") A.match(await read("[aria-live]"), /羊摆件/);
+        const change = async stem => {
+          await (await env.$('[data-check-stem="' + stem + '"]')).click();
+          A.equal(
+            await env.$eval(
+              '[aria-pressed="true"]',
+              el => el.dataset.checkStem
+            ),
+            stem
+          );
+          A.equal(await select.evaluate(el => el.selectedIndex), 0);
+          A.equal(await read("[aria-live]"), "先确定方向与物件。");
+          A.ok(await env.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        };
+        await change(next);
+        A.match(await read(".check-instruction"), after);
+        await pick("固定设施");
+        A.match(await read("[aria-live]"), /不拆改/);
+        await pick("拆后复核仍有残留");
+        A.doesNotMatch(await read("[aria-live]"), /羊摆件/);
+        await change(first);
+        A.match(await read(".check-instruction"), before);
+      }
       for (const [stamp, y, title, patterns] of [
         [
           "1975-02-01",

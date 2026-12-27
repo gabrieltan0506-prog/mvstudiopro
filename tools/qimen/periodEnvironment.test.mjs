@@ -8,6 +8,7 @@ import {
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
 import { environmentPlan, environmentView } from "./periodEnvironment.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+let multiple = 0;
 const counts = new Map(),
   stems = new Set();
 for (let i = 0; i < 84; i++) {
@@ -63,6 +64,21 @@ for (let i = 0; i < 84; i++) {
       A.match(view, /M-V17.*W03.*一百天内不动/);
       A.doesNotMatch(view, /undefined|NaN|保证见效/);
       A.equal(view.includes("data-void-example"), plan.kind === "空");
+      const actual = plan.checks.map(s => s.n + s.symbol);
+      const expected = plan.places.flatMap(p =>
+        p.limits.filter(m => m.endsWith("击刑")).map(m => p.n + m[0])
+      );
+      A.deepEqual(actual.slice().sort(), expected.sort());
+      if (actual.length > 1) {
+        multiple++;
+        A.equal((view.match(/data-check-stem=/g) ?? []).length, actual.length);
+        A.equal((view.match(/aria-pressed="true"/g) ?? []).length, 1);
+        A.deepEqual(plan.checks[0], result.site);
+      }
+      if (plan.places.some(p => p.limits.includes("门迫")))
+        A.match(view, /环境取象/);
+      if (plan.places.some(p => p.limits.some(m => m.endsWith("入墓"))))
+        A.match(view, /出墓复核/);
       counts.set(plan.kind, (counts.get(plan.kind) || 0) + 1);
       if (plan.kind === "刑") {
         stems.add(plan.site.symbol);
@@ -91,4 +107,5 @@ for (let i = 0; i < 84; i++) {
 }
 A.equal(counts.size, 4);
 A.equal(stems.size, 6);
-console.log(Object.fromEntries(counts), [...stems]);
+A.ok(multiple);
+console.log(Object.fromEntries(counts), [...stems], { multiple });

@@ -1,7 +1,10 @@
 import { appendVoidExample } from "./voidExample.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
-import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { staticObjects } from "./voidPractice.mjs";
+import { pressureNotes } from "./pressureReview.mjs";
+import { tombReview } from "./tombReview.mjs";
+import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { firstEntryTrial } from "./sameBirthPillars.mjs";
 
 // 时间口径仅限王氏移星换斗，不套到普通过日、拆物、择吉或所有自选局。
@@ -52,14 +55,72 @@ export function environmentPlan(pan, segment, same, result) {
       : empty
         ? "空"
         : "核对";
-  return { places: [...places.values()], kind, site };
+  const checks = [];
+  if (hit) {
+    checks.push(site);
+    for (const { n } of places.values()) {
+      for (const symbol of punishedStems(n, pan.cells[n])) {
+        if (n !== site.n || symbol !== site.symbol) checks.push({ n, symbol });
+      }
+    }
+  }
+  return { places: [...places.values()], kind, site, checks };
+}
+
+// W09 ¶4786、4812、4834、4860、4886、4912 仅供识别，现场是否碍事须另核。
+function fieldCheck({ n, symbol }) {
+  const item = punishmentPractice(n, symbol);
+  const source = { 戊: 4786, 己: 4812, 庚: 4834, 辛: 4860, 壬: 4886, 癸: 4912 }[
+    symbol
+  ];
+  return {
+    prompt:
+      compass[n] +
+      " · " +
+      symbol +
+      "击刑。可辨认的物件有" +
+      staticObjects(symbol).join("、") +
+      "（W09 第 " +
+      source +
+      " 段）。仅凭物象不拆改。" +
+      item.check,
+    options: [
+      ["未核实", "先确定方向与物件。"],
+      ["没有对应物", item.absent],
+      ["固定设施", "保留设施，先调整使用方式，不拆改。"],
+      ["已核实可移且碍事", item.remove],
+      ["已拆净", item.clear],
+      ["拆后复核仍有残留", item.add],
+    ],
+  };
 }
 
 // 马氏给出岁运背景和核实环境的方向。以下核对表为工具设计，未创设择日或置物规则。
 export function environmentView(pan, segment, same, result, text) {
   const plan = environmentPlan(pan, segment, same, result);
   if (!plan) return "";
-  const { places, kind, site } = plan;
+  const { places, kind, site, checks } = plan;
+  const item = checks.length ? fieldCheck(site) : null;
+  const options = item?.options ?? [];
+  const switcher =
+    checks.length > 1
+      ? '<div class="choices" role="group" aria-label="核对受刑干">' +
+        checks
+          .map(
+            ({ n, symbol }, i) =>
+              '<button type="button" data-check-n="' +
+              n +
+              '" data-check-stem="' +
+              text(symbol) +
+              '" aria-pressed="' +
+              (i === 0) +
+              '">' +
+              text(compass[n] + " · " + symbol + "击刑") +
+              "</button>"
+          )
+          .join("") +
+        "</div><small>每次只核一项。换项后重新确认物件，不沿用上次结果。</small>"
+      : "";
   const lines = places
     .map(
       p =>
@@ -74,19 +135,8 @@ export function environmentView(pan, segment, same, result, text) {
         "</li>"
     )
     .join("");
-  const item = kind === "刑" ? punishmentPractice(site.n, site.symbol) : null;
-  const options = item
-    ? [
-        ["未核实", "先确定方向与物件。"],
-        ["没有对应物", item.absent],
-        ["固定设施", "保留设施，先调整使用方式，不拆改。"],
-        ["已核实可移且碍事", item.remove],
-        ["已拆净", item.clear],
-        ["拆后复核仍有残留", item.add],
-      ]
-    : [];
   const instruction = item
-    ? "实务 · " + item.check
+    ? item.prompt
     : kind === "迫"
       ? "门迫先查通行和实际使用限制。若考虑移，按下方现场程序另起问事局。"
       : kind === "空"
@@ -103,8 +153,10 @@ export function environmentView(pan, segment, same, result, text) {
     "<small>M-V17 03:18–03:38、05:49–06:51，M-V21 15:53–19:13，M-V24 39:22–39:39，M-V27 01:38–01:48</small>" +
     "<p>本段对照 · 从常用空间中心实测方向。同宫只核一次，年支只定位，刑墓看所标的干。</p><ul>" +
     lines +
-    "</ul><p>" +
-    text(where + instruction) +
+    "</ul>" +
+    switcher +
+    '<p class="check-instruction">' +
+    text(item ? instruction : where + instruction) +
     "</p>" +
     (kind === "空" ? '<div data-void-example="' + site.n + '"></div>' : "") +
     (options.length
@@ -123,6 +175,20 @@ export function environmentView(pan, segment, same, result, text) {
         text(options[0][1]) +
         "</p>"
       : "") +
+    places
+      .map(({ n, limits }) => {
+        const notes = pressureNotes(pan.cells[n]);
+        if (limits.some(m => m.endsWith("入墓")))
+          notes.push(tombReview(pan, n));
+        return notes.length
+          ? "<details><summary>" +
+              text(compass[n] + " · " + limits.join("、")) +
+              "</summary><p>" +
+              text(notes.join("")) +
+              "</p></details>"
+          : "";
+      })
+      .join("") +
     "<p>王氏 · 拆、补、移一次择一。远程只讨论拆或补。移须到现场另起问事局，日时同转，两宫都核，原物保留，新方另放相应物。生时盘不转宫、不自选局。</p>" +
     "<small>W02 ¶319、W03 ¶251–254、282–283</small><p>" +
     transferSchedule +
@@ -139,6 +205,26 @@ export function bindEnvironment(root, pan) {
     appendVoidExample(holder, pan, Number(holder.dataset.voidExample));
   for (const select of root.querySelectorAll(".period-environment select")) {
     const report = select.parentElement.nextElementSibling;
+    const panel = select.closest(".period-environment");
+    const buttons = panel.querySelectorAll("button[data-check-stem]");
+    for (const button of buttons) {
+      button.onclick = () => {
+        if (button.getAttribute("aria-pressed") === "true") return;
+        const n = Number(button.dataset.checkN),
+          symbol = button.dataset.checkStem;
+        if (!punishedStems(n, pan.cells[n]).includes(symbol)) return;
+        const { prompt, options } = fieldCheck({ n, symbol });
+        for (const other of buttons)
+          other.setAttribute("aria-pressed", String(other === button));
+        panel.querySelector("summary").textContent =
+          "本段环境调整 · 当前核对" + compass[n] + symbol + "击刑";
+        panel.querySelector(".check-instruction").textContent = prompt;
+        select.replaceChildren(
+          ...options.map(([label, action]) => new Option(label, action))
+        );
+        report.textContent = select.value;
+      };
+    }
     select.onchange = () => {
       report.textContent = select.value;
     };
