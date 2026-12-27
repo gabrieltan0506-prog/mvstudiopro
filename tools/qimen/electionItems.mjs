@@ -1,3 +1,4 @@
+import { dayPeriods } from "./election.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { electionPatternIssue } from "./combinations.mjs";
 import { electionDirection } from "./doorDirections.mjs";
@@ -26,12 +27,50 @@ export function eligibleTarget(board, item) {
     cell.direction === item.direction
   );
 }
-// 同题、同时、同方只排一张。保留入选原对象，逐盘核定的格名优先。
-function inTopic(period, topic) {
-  return [...period.reviewed, ...period.check].filter(
-    v => v.topic === topic && eligibleTarget(period.board, v)
+
+// 离线传递时字段次序可能改变。原盘只含普通对象、数组和基本值。
+function sameRecord(expected, value) {
+  if (expected === value) return true;
+  if (
+    !expected ||
+    !value ||
+    typeof expected !== "object" ||
+    typeof value !== "object"
+  )
+    return false;
+  if (Array.isArray(expected) !== Array.isArray(value)) return false;
+  const keys = Object.keys(expected);
+  return (
+    keys.length === Object.keys(value).length &&
+    keys.every(
+      key => Object.hasOwn(value, key) && sameRecord(expected[key], value[key])
+    )
   );
 }
+
+// check 与 board.cases 可能共用对象。按原时刻另排一次，不拿同一份旧条目互相核准。
+function inTopic(period, topic) {
+  const { board, window, start, endExclusive, reviewed, check } = period;
+  const candidates = [...reviewed, ...check].filter(
+    v => v.topic === topic && eligibleTarget(board, v)
+  );
+  if (!candidates.length) return [];
+  const date = window?.slice(0, 10);
+  if (window !== date + "T" + start + "/" + endExclusive) return [];
+  const [h, m] = start.split(":").map(Number);
+  const fresh = dayPeriods(date, h * 60 + m).next().value;
+  if (fresh?.window !== window || !sameRecord(fresh.board, board)) return [];
+  return candidates.filter(item => {
+    const options = reviewed.includes(item) ? fresh.reviewed : fresh.check;
+    return options.some(v => sameRecord(v, item));
+  });
+}
+export function verifySelection(row, period, item) {
+  verifyPeriod(row, period);
+  if (!item || !inTopic(period, item.topic).includes(item))
+    throw Error("请重新选择已入选的时段和方位");
+}
+// 同题、同时、同方只排一张。保留入选原对象，逐盘核定的格名优先。
 export function chosenDirections(period, topic) {
   const seen = new Map();
   for (const item of inTopic(period, topic)) {

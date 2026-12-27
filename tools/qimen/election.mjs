@@ -342,6 +342,46 @@ export function electionEvidence(c) {
   return { ...board, cases, cells };
 }
 
+// 问时截段、整月和出图复核共用同一组交节及换时边界。复核只取第一段。
+export function* dayPeriods(date, minute) {
+  const dayMs = Date.parse(date + "T00:00Z");
+  const terms = getSolarTermsOfYear(Number(date.slice(0, 4)))
+    .map(t => ({
+      name: t.name,
+      minute: Math.ceil((t.utcMs + zone - dayMs) / 60000),
+    }))
+    .filter(t => t.minute > 0 && t.minute < 1375);
+
+  for (let h = 0; h < 12; h++) {
+    const from = Math.max(h * 120 - 65, minute);
+    const end = h * 120 + 55;
+    if (from >= end) continue;
+    const bounds = [
+      from,
+      ...terms.map(t => t.minute).filter(t => t > from && t < end),
+      end,
+    ];
+    for (let j = 0; j < bounds.length - 1; j++) {
+      const at = timeText(bounds[j]);
+      const actual = chart(date + "T" + at, "yinpan");
+      const hour = actual.pillars[3];
+      const board = electionEvidence(actual);
+      yield {
+        // 保留逐时起盘的原始边界，避免换行或拼册时把旧盘挂到别的日期。
+        window: actual.time + "/" + timeText(bounds[j + 1]),
+        start: at,
+        endExclusive: timeText(bounds[j + 1]),
+        hour,
+        month: actual.pillars[1],
+        term: actual.term,
+        board,
+        check: board.cases.filter(v => v.pass),
+        reviewed: reviewedFor(date, at, timeText(bounds[j + 1]), board),
+      };
+    }
+  }
+}
+
 export function electionCalendar(time, days = 9) {
   if (
     typeof time !== "string" ||
@@ -378,42 +418,10 @@ export function electionCalendar(time, days = 9) {
     }
     const origin = cycles[cycle].board;
     const slot = branch => origin.cells[branchPalace(branch)];
-    const terms = getSolarTermsOfYear(Number(date.slice(0, 4)))
-      .map(t => ({
-        name: t.name,
-        minute: Math.ceil((t.utcMs + zone - dayMs) / 60000),
-      }))
-      .filter(t => t.minute > 0 && t.minute < 1375);
-    const periods = [];
-    for (let h = 0; h < 12; h++) {
-      const from = Math.max(h * 120 - 65, i === 0 ? minute : 0);
-      const end = h * 120 + 55;
-      if (from >= end) continue;
-      const bounds = [
-        from,
-        ...terms.map(t => t.minute).filter(t => t > from && t < end),
-        end,
-      ];
-      for (let j = 0; j < bounds.length - 1; j++) {
-        const at = timeText(bounds[j]);
-        const actual = chart(date + "T" + at, "yinpan");
-        const hour = actual.pillars[3];
-        const board = electionEvidence(actual);
-        periods.push({
-          // 保留逐时起盘的原始边界，避免换行或拼册时把旧盘挂到别的日期。
-          window: actual.time + "/" + timeText(bounds[j + 1]),
-          start: at,
-          endExclusive: timeText(bounds[j + 1]),
-          hour,
-          month: actual.pillars[1],
-          term: actual.term,
-          room: slot(hour[1]),
-          board,
-          check: board.cases.filter(v => v.pass),
-          reviewed: reviewedFor(date, at, timeText(bounds[j + 1]), board),
-        });
-      }
-    }
+    const periods = Array.from(dayPeriods(date, i === 0 ? minute : 0), p => ({
+      ...p,
+      room: slot(p.hour[1]),
+    }));
     const n = slot(pillar[1]).n;
     // 逐时盘只是复查。日期、时辰分别回查原局，不要求日时同支。
     const matches = palace =>

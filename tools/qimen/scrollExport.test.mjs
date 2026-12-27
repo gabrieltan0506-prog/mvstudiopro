@@ -328,6 +328,18 @@ try {
           } catch {
             rejected = true;
           }
+          // 仍在原数组里的旧事项也须拦下整册，正常条目随后能重试。
+          const stale = structuredClone(items[1]);
+          stale.item.name = "其他时辰的事项";
+          let staleRejected = false;
+          try {
+            printScrollBook([items[0], stale], name, layout);
+          } catch (e) {
+            staleRejected =
+              e.message.includes("已入选") &&
+              calls === 0 &&
+              !document.querySelector("#print-scroll");
+          }
           if (mixed)
             items[1].sheetStyle = layout === "landscape" ? "red" : "landscape";
           printScrollBook(items, name, layout);
@@ -348,6 +360,7 @@ try {
           document.body.append(sheet);
           return {
             rejected,
+            staleRejected,
             recovered,
             calls,
             title,
@@ -363,6 +376,7 @@ try {
       );
       A.deepEqual(book, {
         rejected: true,
+        staleRejected: true,
         recovered: true,
         calls: 1,
         title: "三门时方分册" + (mixed ? "-逐张配版" : tag),

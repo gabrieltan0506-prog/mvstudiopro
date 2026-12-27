@@ -2,8 +2,7 @@ import { portrait } from "./portrait.mjs";
 import {
   activities,
   departurePlan,
-  eligibleTarget,
-  verifyPeriod,
+  verifySelection,
 } from "./electionItems.mjs";
 import { ELEMENTS, generates } from "../../shared/bazi/constants.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
@@ -294,14 +293,8 @@ export function electionScroll(
   if (style === "paired") style = pairedStyle(item);
   if (!["landscape", "red", "fan"].includes(style))
     throw Error("请重新选择版式");
-  verifyPeriod(row, period);
+  verifySelection(row, period, item);
   const board = period.board;
-  if (
-    !item ||
-    ![...period.check, ...period.reviewed].includes(item) ||
-    !eligibleTarget(board, item)
-  )
-    throw Error("请重新选择已入选的时段和方位");
   const c = board.cells[item.n];
   const theme = scrollTheme(c);
   const { primary, secondary, upper, lower, dragon, title } = theme;
