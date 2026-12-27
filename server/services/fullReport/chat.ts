@@ -84,11 +84,31 @@ const dateThenChart = new RegExp(
     qimenTerms.source +
     ")(?!(?:遁甲)?(?:看看|看|分析|判断)(?:一下)?(?:本月|这个月|下个月|流月|节月|今年|明年))"
 );
+const chartReading =
+  /(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:看看|看一看|看|断|判断|判|分析|推算|测)?(?:一下)?/;
 const chartThenDate = new RegExp(
-  "(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:看看|看|断|判|分析|判断|推算|测)?(?:一下)?(?:" +
+  chartReading.source +
+    "[,，]?(?:" +
     calendarDate.source +
     ")(?![0-9]|所在|所属)"
 );
+// “明天去办事，帮我按奇门看”中，日期修饰前面的行动。限同一句，另问运年月仍可核。
+const eventThenChart = new RegExp(
+  "(?:" +
+    calendarDate.source +
+    ")" +
+    "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|签约|开业|交接)" +
+    "[^。？！.!?；;]{0,32}?(?:用|按|照|根据)" +
+    chartReading.source
+);
+function asksAboutEvent(text: string) {
+  const match = eventThenChart.exec(text);
+  if (!match) return false;
+  const subject = text.slice(match.index + match[0].length);
+  return !/^[,，]?(?:我的)?(?:(?:这|本|上|下|今|明|去|当|流|节|大)个?[年月运]|[零一二三四五六七八九十0-9]+[年月]|所[在属])/.test(
+    subject
+  );
+}
 function usesDayQimen(value: string, daySelected: boolean, question = false) {
   const compact = value.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
   const text = question
@@ -100,7 +120,8 @@ function usesDayQimen(value: string, daySelected: boolean, question = false) {
     (daySelected ||
       /逐日|流日|每日吉凶|每一天|日运势/.test(text) ||
       dateThenChart.test(text) ||
-      chartThenDate.test(text))
+      chartThenDate.test(text) ||
+      asksAboutEvent(text))
   );
 }
 const dayBoundary = () =>

@@ -1546,6 +1546,10 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
   expect(
     (await send("用奇門幫我看看明天可否交接", { month: "2026-12" })).status
   ).toBe("refused");
+  expect(
+    (await send("明天我要去辦事，幫我用奇門看看順不順？", { month: "2026-12" }))
+      .status
+  ).toBe("refused");
   expect((await send("按奇門逐日判斷", {})).status).toBe("refused");
   expect(capture).not.toHaveBeenCalled();
   expect((await send("当天先做什么？")).status).toBe("refused");
