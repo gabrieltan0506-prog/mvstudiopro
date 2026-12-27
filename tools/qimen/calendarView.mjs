@@ -482,10 +482,22 @@ export function bindCalendarReview(r, root, text, show) {
         el.setAttribute("aria-pressed", "false");
     };
     let activeStage;
+    function editRecord(field) {
+      if (field !== fields[mode.value]) return;
+      activeStage = undefined;
+      render(field);
+    }
+    const syncPartial = new Map();
+    for (const field of [fields.time, fields.date, fields.month])
+      syncPartial.set(
+        field,
+        watchPartialInput(field, () => editRecord(field))
+      );
     function pickMode() {
       activeStage = undefined;
       for (const el of Object.values(fields)) {
         el.value = "";
+        syncPartial.get(el)?.();
         el.parentElement.hidden = el !== fields[mode.value];
       }
     }
@@ -650,6 +662,7 @@ export function bindCalendarReview(r, root, text, show) {
             pickMode();
             const field = fields[mode.value];
             field.value = value;
+            syncPartial.get(field)();
             activeStage = entry;
             render(field);
             result.scrollIntoView({ block: "nearest" });
@@ -766,10 +779,7 @@ export function bindCalendarReview(r, root, text, show) {
         return;
       }
       if (roles.some(x => x.pick === event.target)) render(fields[mode.value]);
-      else if (event.target === fields[mode.value]) {
-        activeStage = undefined;
-        render(event.target);
-      }
+      else editRecord(event.target);
     };
   } else if (data.meeting) {
     box.innerHTML =
