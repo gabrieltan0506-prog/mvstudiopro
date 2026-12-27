@@ -1524,9 +1524,31 @@ $("#electRun").onclick = () => {
       if (topic === "business")
         $("#electScope").textContent +=
           "细定经营方案、安排长期分工暂无可选时段，原因见下方八神对照。本次不选收款时间。";
-      if (topic === "launch" || topic === "business")
+      if (topic === "launch" || topic === "business") {
         $("#electScope").textContent +=
           "签约、项目启动和实际到账缺少同类择时依据，暂不推荐吉时。要看项目何时可能有进展，请按原问时间查「财运 → 经营周转 → 本盘项目应期」。";
+        // 走财运原入口，只取原问时间和身份。不能把择吉的起点当成起问时间。
+        const question = live;
+        const link = document.createElement("button");
+        link.id = "electProject";
+        link.type = "button";
+        link.textContent =
+          key === "money"
+            ? "查看本盘项目应期"
+            : "切换至财运查应期（重置本次择吉结果）";
+        link.onclick = () => {
+          if (!link.isConnected || !electionActive() || live !== question)
+            return;
+          $("#moneyMode").value = "business";
+          $("#money").click();
+          const panel = $("#projectTiming");
+          if (!panel) return;
+          panel.open = true;
+          panel.querySelector("summary").focus();
+          panel.scrollIntoView({ block: "start" });
+        };
+        $("#electScope").after(link);
+      }
     }
     const matches = $("#electMatches"),
       detail = $("#electDetail");

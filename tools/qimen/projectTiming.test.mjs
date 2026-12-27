@@ -301,6 +301,41 @@ test("开工与到账分核，近空巽与远空坎各自对读，不以参看�
   }
 });
 
+test("问时和交节在同一分钟，区分所填时段与问时起可核的部分", () => {
+  const r = read("1917-05-06T10:45");
+  const check = (stage, clock = "") =>
+    projectObservation(r, stage, "1917-05-06", clock);
+  A.match(check("signing"), /跨过本次问时.*仅部分时段.*立夏.*仍有时段不重合/);
+  A.match(check("opening"), /跨过本次问时.*与所列时段不重合/);
+  A.match(
+    check("funds"),
+    /跨过本次问时.*仅部分时段.*甲辰月冲动、乙巳月冲动.*可核部分全部重合.*跨两个节月/
+  );
+  A.match(check("funds", "10:45"), /跨甲辰月冲动、乙巳月冲动/);
+  A.match(check("funds", "10:45:49"), /落在甲辰月冲动/);
+  A.match(check("funds", "10:45:50"), /落在乙巳月冲动/);
+});
+
+test("芒种前只余八毫秒，问前不计，开门转入宫与资金原宫各核交节", () => {
+  const r = read("1950-06-06T14:51:14");
+  const at = Date.parse("1950-06-06T14:51:14+08:00");
+  const check = (stage, delta) =>
+    projectObservation(r, stage, "1950-06-06", "14:51", at + delta);
+  for (const stage of ["signing", "opening", "funds"])
+    A.match(check(stage, -1), /早于本次问时/);
+  A.match(
+    check("signing", 7),
+    /跨过本次问时.*仅部分时段.*芒种.*可核部分全部重合/
+  );
+  A.match(check("signing", 8), /芒种.*仍有时段不重合/);
+  A.doesNotMatch(check("opening", 7), /壬午月/);
+  A.match(
+    check("opening", 8),
+    /开门定时参看离九宫.*壬午月填实.*仍有时段不重合.*原位震三宫，与所列时段不重合/
+  );
+  A.match(check("funds", 8), /原位坎一宫.*壬午月冲动.*仍有时段不重合/);
+});
+
 test("完整十二节月也有起止边界，只知日期或分钟时区分跨界和未重合", () => {
   const r = read("2020-01-17T14:32:35");
   const span = projectTiming(r).coverage;
@@ -313,7 +348,7 @@ test("完整十二节月也有起止边界，只知日期或分钟时区分跨�
     A.match(first("14:32:34"), /早于本次问时/);
     A.match(first("14:32"), /只比较范围内/);
     A.doesNotMatch(first("14:32:35"), /只比较范围内|早于/);
-    A.match(last(""), /只比较范围内/);
+    A.match(last(""), /核对终点.*只比较范围内/);
     A.match(
       last("11:23"),
       stage === "opening"
@@ -339,7 +374,7 @@ test("首尾残月与宫位没有冲填分开说明，签约仍按原问局", ()
   );
   A.match(
     projectObservation(first, "opening", "1901-01-06", "07:53"),
-    /只比较范围内/
+    /核对起点.*只比较范围内/
   );
   A.doesNotMatch(
     projectObservation(first, "funds", "1901-01-06", "07:53:29"),
@@ -352,7 +387,10 @@ test("首尾残月与宫位没有冲填分开说明，签约仍按原问局", ()
     projectObservation(last, "funds", "2099-12-07", clock, now);
   A.match(check("04:02:47"), /没有该宫的冲填时段.*转宫参照.*落在乙亥月填实/);
   A.match(check("04:02:48"), /超出本次/);
-  A.match(check("04:02"), /只比较范围内.*仅部分时段/);
+  A.match(
+    check("04:02"),
+    /核对终点.*只比较范围内.*仅部分时段.*可核部分全部重合/
+  );
   const empty = read("2099-12-31T22:00");
   A.equal(projectTiming(empty).coverage.count, 0);
   A.match(

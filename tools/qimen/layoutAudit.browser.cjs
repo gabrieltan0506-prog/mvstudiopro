@@ -67,8 +67,31 @@ async function checkRetry(page, host, button, pages) {
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 980 });
       await p.goto(pathToFileURL(process.argv[2]).href);
-      await set("#time", "2027-01-09T10:55");
+      // 单盘对照也可能有主干吉格。门向不合时不能给出实摆建议。
+      await set("#time", "2028-04-20T20:55");
       await p.click("#manual > summary");
+      await p.click("#pairRun");
+      await p.click('#pairResult [data-ju="5"]');
+      await p.click('#pairResult [data-delta="-1"]');
+      const trial = await p.$eval("#pairDetail .print-trial", button => {
+        const print = window.print;
+        let sheet;
+        try {
+          window.print = () => {
+            sheet = document.querySelector("#print-scroll").textContent;
+          };
+          button.click();
+          return sheet;
+        } finally {
+          window.print = print;
+        }
+      });
+      A.match(
+        trial,
+        /顺转7宫.*单盘对照.*奇仪顺遂.*推动合作，协调上下关系.*日宫休门方位不合.*时宫伤门不取/s
+      );
+      A.doesNotMatch(trial, /可用于/);
+      await set("#time", "2027-01-09T10:55");
       await p.waitForSelector("#layoutMonthRun", { visible: true });
       for (const n of [3, 4, 6, 7])
         await p.click('.plan-directions input[value="' + n + '"]');
@@ -188,7 +211,11 @@ async function checkRetry(page, host, button, pages) {
         "12:55.*6局.*原位",
         /正南生门.*辛击刑.*正北.*门迫.*奇游禄位/s
       );
+      A.doesNotMatch(await text(page + " .pair-explain"), /可用于/);
       await button("打印自选");
+      A.ok(
+        await p.evaluate(() => window.parts.every(s => !s.includes("可用于")))
+      );
       // 选印页无展开明细，不能只写“不取”而漏掉本宫限制及对宫。
       const bridges = await p.evaluate(() => {
         const doc = new DOMParser().parseFromString(

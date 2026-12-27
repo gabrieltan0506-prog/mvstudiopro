@@ -105,38 +105,61 @@ export function projectObservation(
   const { start, end } = observedRange(event, day, clock, now);
   const at = Date.parse(data.c.time + "+08:00");
   if (end <= at) return "所填记录早于本次问时，不作对照。";
+  const t = data[stage];
+  const signing = stage === "signing";
+  if (signing && !t.window) return "本盘没有可核对的签约候选。";
+  const span = data.coverage;
+  if (!signing && !span.count) return "已到历法边界，没有完整节月可供核对。";
+
+  // 签约问前不计，换月后的记录仍须比对。另两项只在可查节月内比较。
+  const from = signing
+    ? Math.max(start, at)
+    : Math.max(start, Date.parse(span.start + "+08:00"));
+  const until = signing
+    ? end
+    : Math.min(end, Date.parse(span.endExclusive + "+08:00"));
+  if (from >= until) return "所填记录超出本次可核对的节月范围。";
+  const edge =
+    start < at
+      ? "本次问时"
+      : start < from
+        ? "核对起点"
+        : end > until
+          ? "核对终点"
+          : "";
   function compare(rows) {
     const hits = rows.filter(
       m =>
-        Date.parse(m.start + "+08:00") < end &&
-        Date.parse(m.endExclusive + "+08:00") > start
+        Date.parse(m.start + "+08:00") < until &&
+        Date.parse(m.endExclusive + "+08:00") > from
     );
     if (!rows.length) return "可查节月内没有该宫的冲填时段";
     if (!hits.length) return "与所列时段不重合";
     const partial =
-      start < Date.parse(hits[0].start + "+08:00") ||
-      end > Date.parse(hits.at(-1).endExclusive + "+08:00");
+      from < Date.parse(hits[0].start + "+08:00") ||
+      until > Date.parse(hits.at(-1).endExclusive + "+08:00");
     const names = hits
       .map(m => (m.pillar ? m.pillar + "月" + m.action : m.jie + "换月前"))
       .join("、");
+    if (edge) {
+      const full = "所填记录仅部分时段与" + names + "重合。";
+      if (partial) return full + "可核部分仍有时段不重合，请核对时刻";
+      return (
+        full +
+        "可核部分全部重合" +
+        (hits.length > 1 ? "，跨两个节月，具体节月待核" : "")
+      );
+    }
     if (partial) return "仅部分时段与" + names + "重合，请核对时刻";
     return hits.length > 1 ? "跨" + names + "，具体节月待核" : "落在" + names;
   }
-  const t = data[stage];
-  if (stage === "signing")
-    return t.window
-      ? "签约记录" + compare([t.window]) + "。"
-      : "本盘没有可核对的签约候选。";
-  const span = data.coverage;
-  if (!span.count) return "已到历法边界，没有完整节月可供核对。";
-  const first = Date.parse(span.start + "+08:00");
-  const last = Date.parse(span.endExclusive + "+08:00");
-  if (end <= first || start >= last)
-    return "所填记录超出本次可核对的节月范围。";
-  const boundary =
-    start < first || end > last
-      ? "记录跨越本次核对范围，只比较范围内的部分。"
-      : "";
+  if (signing)
+    return (
+      (edge ? "签约记录跨过本次问时，问前不计。" : "签约记录") +
+      compare([t.window]) +
+      "。"
+    );
+  const boundary = edge ? "记录跨过" + edge + "，只比较范围内的部分。" : "";
   const origin = "原位" + palace(t.n) + "宫";
   const main = origin + "，" + compare(t.origin) + "。";
   if (t.dest === t.n) return boundary + main;

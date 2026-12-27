@@ -167,6 +167,30 @@ const A = require("node:assert/strict");
           ]
         );
       };
+      // 原生分钟问时，立夏交节前后都冲资金原宫。只知日期时要区分问前和问后。
+      await set("1917-05-06T10:45");
+      await open();
+      for (const tab of [1, 2, 3]) {
+        await select(tab);
+        await fresh();
+        await input("date", "1917-05-06");
+        A.match(await observed(), /跨过本次问时/);
+        A.match(
+          await observed(),
+          [
+            /立夏.*仍有时段不重合/,
+            /与所列时段不重合/,
+            /仅部分时段.*甲辰月冲动、乙巳月冲动.*可核部分全部重合.*跨两个节月/,
+          ][tab - 1]
+        );
+        A.ok(await p.$eval(field, e => e.scrollWidth <= e.clientWidth + 1));
+      }
+      await input("time", "10:45");
+      A.match(await observed(), /跨甲辰月冲动、乙巳月冲动/);
+      await input("text", "49");
+      A.match(await observed(), /落在甲辰月冲动/);
+      await input("text", "50");
+      A.match(await observed(), /落在乙巳月冲动/);
       await set("2020-01-17T14:32:35");
       await open();
       for (const tab of [2, 3]) {

@@ -1,0 +1,93 @@
+const A = require("node:assert/strict");
+const { pathToFileURL } = require("node:url");
+const { launch } = require("puppeteer");
+
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking", "--disable-sync"],
+  });
+  try {
+    const p = await b.newPage();
+    const errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    await p.setOfflineMode(true);
+    p.setDefaultTimeout(3500);
+    const value = s => p.$eval(s, e => e.value);
+    const text = s => p.$eval(s, e => e.textContent);
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const run = async (topic, month) => {
+      await p.click("#election > summary");
+      await p.select("#electRange", "month");
+      await p.select("#electTopic", topic);
+      await set("#electMonth", month);
+      await p.click("#electRun");
+    };
+    const bridge = "#electProject",
+      panel = "#projectTiming";
+    const at = "2006-03-17T22:00:17";
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 900 });
+      await p.goto(pathToFileURL(process.argv[2]).href);
+      await p.click("#yinpan");
+      await p.click("#money");
+      await p.select("#moneyMode", "investment");
+      await p.click("#job");
+      await set("#time", at);
+      await run("launch", "2034-03");
+      A.equal(await text("#electMatches"), "");
+      A.ok(await p.$(bridge), "空月也能从原问时查项目，不能虚构吉时");
+      A.match(await text(bridge), /切换.*重置/);
+      await p.click(bridge);
+      await p.waitForSelector(panel + " .project-observation");
+      A.equal(await value("#moneyMode"), "business");
+      A.equal(await value("#time"), at);
+      A.match(await text(panel), /签约候选.*22:00:17/s);
+      await set(panel + " input[type=date]", "2006-03-21");
+      A.match(await text(panel + " [aria-live=polite]"), /落在清明换月前/);
+      await run("business", "2006-04");
+      A.match(await text("#electMatches"), /东北/);
+      A.doesNotMatch(await text("#electMatches"), /签约|项目启动|到账/);
+      await p.select("#electStyle", "fan");
+      A.doesNotMatch(await text(bridge), /重置/);
+      await p.click(bridge);
+      A.equal(await value(panel + " input[type=date]"), "2006-03-21");
+      A.equal(await value("#electStyle"), "fan");
+      A.equal(
+        await p.$eval(panel + " summary", e => document.activeElement === e),
+        true
+      );
+      await p.click("#election > summary");
+      await p.evaluate(
+        () => (window.oldEntry = document.querySelector("#electProject"))
+      );
+      await p.select("#electTopic", "work");
+      await p.click("#electRun");
+      A.equal(await p.$(bridge), null);
+      await p.evaluate(() => window.oldEntry.click());
+      A.equal(await p.$eval("#election", e => e.open), true);
+      await p.click("#election > summary");
+      await p.click("#job");
+      await p.select("#relation", "solo");
+      await run("business", "2006-04");
+      await p.click(bridge);
+      await p.waitForSelector(panel + " .when-pick");
+      A.equal(await value("#relation"), "solo");
+      A.match(await text(panel), /签约取期只限本人普通面测/);
+      A.equal(await p.$(panel + " .project-observation"), null);
+      A.equal(await p.$eval("html", e => e.scrollWidth), width);
+      A.deepEqual(errors, []);
+      console.log(width, "空月、跨题、原问秒、本人复点、自占、旧入口隔离通过");
+    }
+  } finally {
+    await b.close();
+  }
+})();

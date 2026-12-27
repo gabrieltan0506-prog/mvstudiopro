@@ -50,7 +50,7 @@ export function layoutFace(page, board, r) {
     );
     if (main) {
       const [, meaning, use] = pairUses[pair];
-      line(area, "p", meaning + "。可用于" + use + "。");
+      line(area, "p", meaning + "。格象涉及" + use + "。");
       const more = role.names.filter(n => n !== main);
       if (more.length) line(area, "p", "兼见　" + more.join("、"));
     } else line(area, "p", "此宫未合主干吉格与三吉门，另作对照。");
