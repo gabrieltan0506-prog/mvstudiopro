@@ -1,3 +1,4 @@
+import { bidShiftPanel } from "./bidShift.mjs";
 import { bidDay, bidDayBoards } from "./bidDay.mjs";
 import { chart, ring } from "./chart.mjs";
 import { route } from "./read.mjs";
@@ -98,13 +99,22 @@ export function bidCases() {
   const box = document.createElement("details");
   box.id = "bidCases";
   box.innerHTML =
-    '<summary>教材对照 · 同一竞标的四次问局</summary><p>第四次对照原图与复排。另案只核交时。</p><label>原书记录<select></select></label><div aria-live="polite"></div>';
+    '<summary>教材对照 · 竞标问局与代问转宫</summary><p>同一竞标四次问局，第四次对照原图与复排。另两案分别核对交时与代问转宫。</p><label>原书记录<select></select></label><div aria-live="polite"></div>';
   const pick = box.querySelector("select"),
     result = box.querySelector("div");
   cases.forEach(([, name], i) => pick.add(new Option(name, String(i))));
+  pick.add(new Option("另案 · 2006 年 8 月 29 日代问转宫", "shift"));
   function show() {
     result.replaceChildren();
     if (pick.selectedIndex < 0) return;
+    if (pick.value === "shift") {
+      try {
+        result.append(bidShiftPanel());
+      } catch (error) {
+        result.textContent = error.message;
+      }
+      return;
+    }
     const { c, head, marks, note, same, ref, comparison } = bidCase(
       pick.selectedIndex
     );

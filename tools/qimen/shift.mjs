@@ -84,6 +84,30 @@ function project(c, source, delta, focus) {
   };
 }
 
+// 《移星换斗法风水调理》例二。只复排这一次代问，不作为现场或自选局候选。
+export function bidExampleBoards(c) {
+  if (
+    c?.time !== "2006-08-29T11:48" ||
+    c.method !== "yinpan" ||
+    c.manual ||
+    c.purpose !== "question"
+  )
+    throw Error("仅核对竞标代问原例");
+  c = checkedQuestionChart(c);
+  const source = boardEvidence(c);
+  if (c.dun !== "阴" || c.ju !== 4 || c.pillars.join("") !== "丙戌丙申庚寅壬午")
+    throw Error("竞标代问原盘与教材不符");
+  return [0, 6].map(delta => {
+    const { cells, chief, gate, center, patterns } = project(
+      c,
+      source,
+      delta,
+      "day"
+    );
+    return { cells, chief, gate, center, patterns };
+  });
+}
+
 // 确认项只针对本次盘和所问的事情，不能从格名表自动推定。
 export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
   if (c?.method !== "yinpan") throw Error("移星换斗仅用于道家阴盘。");
