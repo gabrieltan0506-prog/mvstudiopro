@@ -62,3 +62,92 @@ A.equal(JSON.stringify(c), saved);
 console.log(
   "借入四阶段、借出提前收回、倒序与缺项隔离、60日120段及20组同宫通过"
 );
+
+const trade = (mode, date, time = "", at = now) =>
+  paymentRecord(c, mode, [known(date, time), blank, blank], at);
+const read = (date, time, at) =>
+  trade("business", date, time, at).entries[0].points;
+const spring = "2024-02-04";
+const columns = rows => rows.map(x => x.pillar + x.unit);
+A.deepEqual(columns(read(spring, "16:26")), [
+  "癸卯年",
+  "乙丑月",
+  "戊戌日",
+  "庚申时",
+]);
+A.deepEqual(columns(read(spring, "16:27")), [
+  "癸卯年",
+  "甲辰年",
+  "乙丑月",
+  "丙寅月",
+  "戊戌日",
+  "庚申时",
+]);
+A.deepEqual(columns(read(spring, "16:28")), [
+  "甲辰年",
+  "丙寅月",
+  "戊戌日",
+  "庚申时",
+]);
+A.deepEqual(columns(read(spring)), [
+  "癸卯年",
+  "甲辰年",
+  "乙丑月",
+  "丙寅月",
+  "戊戌日",
+  "己亥日",
+]);
+A.deepEqual(columns(read(spring, "", Date.parse(spring + "T16:26:00+08:00"))), [
+  "癸卯年",
+  "乙丑月",
+  "戊戌日",
+]);
+A.equal(read(spring, "22:54")[2].pillar, "戊戌");
+A.equal(read(spring, "22:55")[2].pillar, "己亥");
+A.equal(read(spring, "22:55")[3].pillar, "甲子");
+A.equal(read("2024-02-19").length, 4);
+for (const mode of ["business", "investment"]) {
+  A.throws(() => trade(mode, tomorrow.date), /尚未/);
+  A.throws(() => trade(mode, "2024-02-30"), /日期/);
+  A.throws(() => trade(mode, spring, "25:30"), /时间/);
+  for (const bad of [
+    manualChart(c.time, 1),
+    chart(c.time, "chaibu"),
+    chart(c.time, "zhirun"),
+    { ...c, purpose: "birth" },
+  ])
+    A.throws(
+      () => paymentRecord(bad, mode, [day, blank, blank], now),
+      /原问事/
+    );
+  const notPaid = paymentRecord(c, mode, [early, late, blank], now);
+  A.equal(notPaid.received, false);
+  A.match(notPaid.note, /没有实收记录/);
+  const paid = paymentRecord(c, mode, [day, late, early], now);
+  A.ok(paid.received);
+  A.match(paid.note, /记录顺序/);
+  A.match(paid.note, mode === "business" ? /收入不等于利润/ : /本金与收益另核/);
+  A.equal(paid.entries.length, 3);
+  for (const r of paid.entries)
+    for (const p of r.points) {
+      A.equal(p.n, branchPalace(p.pillar[1]));
+      A.deepEqual(p.marks, palaceLabels(p.n, c.cells[p.n], c.chief));
+    }
+}
+A.equal(JSON.stringify(c), saved);
+console.log(
+  "经营与投资的交节分钟、子初、时柱缺省、分阶段实收、未来记录和原盘隔离通过"
+);
+
+// W14 ¶596–616 和 W21 ¶909–927 记同一酒店。两个未时都不合阳二局，
+// 午时只合局数，时柱、资本和生门位置不合，不能倒推真实问时。
+const hotel = time => chart("2005-06-13T" + time);
+const layout = p => [
+  p.pillars[3],
+  p.ju,
+  p.locate("戊"),
+  Object.values(p.cells).find(x => x.door === "生").n,
+];
+for (const t of ["13:17", "13:38"])
+  A.deepEqual(layout(hotel(t)), ["己未", 3, 9, 4]);
+A.deepEqual(layout(hotel("12:00")), ["戊午", 2, 9, 1]);

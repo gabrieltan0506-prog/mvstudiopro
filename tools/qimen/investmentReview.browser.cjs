@@ -79,7 +79,84 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#money");
+      const panel = "#paymentRecord.trade-record";
+      const inputs = panel + " input";
+      const record = async (i, v) =>
+        p.$$eval(
+          inputs,
+          (els, i, v) => {
+            els[i].value = v;
+            els[i].dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          i,
+          v
+        );
+      await p.select("#moneyMode", "business");
+      await set("time", "2022-02-01T16:02");
+      await p.click(panel + " summary");
+      A.match(await text(panel), /资金与生门相对/);
+      const fixed = await text(".grid");
+      await record(0, "2024-02-04");
+      A.match(
+        await text(panel),
+        /没有实收记录.*立春.*前.*癸卯.*甲辰.*乙丑.*丙寅.*22:55 前.*22:55 起/s
+      );
+      A.match(await text(panel), /资金对宫、生门同宫/);
+      A.doesNotMatch(await text(panel), /时支/);
+      await record(1, "16:27");
+      A.match(await text(panel), /癸卯.*甲辰.*时支 庚申/s);
+      await record(4, "2024-02-05");
+      A.match(await text(panel), /收入不等于利润/);
+      A.equal((await p.$$(panel + " [data-slot]")).length, 18);
+      A.equal(await text(".grid"), fixed);
+      A.deepEqual(
+        await p.$$eval(
+          "body,.trade-record,.trade-record .review-board,.trade-record input,.trade-record [data-slot]",
+          els =>
+            els
+              .filter(e => e.scrollWidth > e.clientWidth + 1)
+              .map(e => e.tagName)
+        ),
+        []
+      );
+      if (width === 320 && process.argv[3])
+        await (
+          await p.$(panel + " section")
+        ).screenshot({ path: process.argv[3] + "/receipt320.png" });
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(panel, e => getComputedStyle(e).display), "none");
+      await p.emulateMediaType("screen");
+      await record(4, "2099-12-31");
+      A.match(await text(panel), /尚未发生/);
+      A.equal(await p.$(panel + " [data-slot]"), null);
+      await p.select("#moneyMode", "investment");
+      A.ok(
+        await p.$$eval(
+          inputs,
+          els => els.length === 6 && els.every(e => !e.value)
+        )
+      );
+      await set("time", "2022-02-01T08:02");
+      await p.click(panel + " summary");
+      await record(2, "2024-02-04");
+      A.match(await text(panel), /共用一宫.*不能把结算计作本金收回/s);
+      await record(4, "2024-02-05");
+      A.match(await text(panel), /本金与收益另核/);
+      await p.click(panel + " button");
+      A.equal(await p.$(panel + " section"), null);
+      await record(0, "2024-02-04");
+      await set("time", "2022-02-01T04:02");
+      A.ok(
+        await p.$$eval(
+          inputs,
+          els => els.length === 6 && els.every(e => !e.value)
+        )
+      );
+      await p.click("#chaibu");
+      A.equal(await p.$(panel), null);
+      await p.click("#yinpan");
       await p.select("#moneyMode", "transfer");
+      A.equal(await p.$("#paymentRecord"), null);
       await set("time", "2031-05-03T14:00");
       A.equal((await p.$$("#transferReview [data-slot]")).length, 9);
       A.match(

@@ -1,3 +1,4 @@
+import { paymentPanel } from "./paymentRecord.mjs";
 import { disputeReview, showDispute } from "./disputeReview.mjs";
 import { bindTransfer } from "./transferReview.mjs";
 import { appendVoidExample } from "./voidExample.mjs";
@@ -809,6 +810,14 @@ function ask() {
   if (r.data.timing?.[0]?.kind === "goods")
     bindShipment($("#timingForm"), r.data.timing[0], c.time, jumpToPalace);
   bindInvestmentReview(main, r, jumpToPalace);
+  if (
+    key === "money" &&
+    c.method === "yinpan" &&
+    c.purpose === "question" &&
+    !c.manual &&
+    (val("moneyMode") === "business" || r.data.investment)
+  )
+    main.querySelector(".lead").after(paymentPanel(c, val("moneyMode")));
   bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
   if (key === "health") bindPastCalendar(main, r);

@@ -1,14 +1,56 @@
 import { branchPalace, chart } from "./chart.mjs";
+import {
+  findSurroundingJie,
+  formatLocal,
+} from "../../shared/bazi/solarTerms.ts";
+import { ganzhiIndex, ganzhiFromIndex } from "../../shared/bazi/constants.ts";
+import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 
 // 只有约定还款日可以在未来。各栏独立，缺少书面审批记录不推断为拒绝。
 const stages = {
+  business: ["确认订单", "完成交付", "实际收款"],
+  investment: ["实际投入", "完成结算", "实际收回"],
   loan: ["口头承诺", "书面批准", "放款通知", "实际到账"],
   repayment: ["对方回复", "约定还款", "实际收回"],
 };
 const zone = 8 * 3600000;
 const day = 86400000;
+const tradeMode = mode => mode === "business" || mode === "investment";
+function point(c, pillar) {
+  const n = branchPalace(pillar[1]);
+  return { pillar, n, marks: palaceLabels(n, c.cells[n], c.chief) };
+}
+
+// W09 ¶723、730、733–738、761。取记录的时间范围与交节、子初的交集。
+// 两侧是同一条记录的可能位置。没有时刻不补时柱，不按四个尺度重复统计。
+function tradePoints(c, date, time, start, end) {
+  const [year, month, d, hour] = chart(date + "T" + (time || "00:00")).pillars;
+  const advance = pair => {
+    const g = ganzhiFromIndex(ganzhiIndex(...pair) + 1);
+    return g.stem + g.branch;
+  };
+  const result = [];
+  function add(pillar, unit, when = "") {
+    result.push({ ...point(c, pillar), unit, when });
+  }
+  const { next } = findSurroundingJie(start);
+  const split = next.utcMs < end;
+  const spring = split && next.name === "立春";
+  const at = next.name + " " + formatLocal(next.utcMs, 480).slice(11);
+  add(year, "年", spring ? at + " 前" : "");
+  if (spring) add(advance(year), "年", at + " 起");
+  add(month, "月", split ? at + " 前" : "");
+  if (split) add(advance(month), "月", at + " 起");
+  const zi = Date.parse(date + "T22:55:00+08:00");
+  const both = start < zi && zi < end;
+  add(d, "日", both ? "22:55 前" : "");
+  if (both) add(advance(d), "日", "22:55 起");
+  if (time) add(hour, "时");
+  return result;
+}
+
 export function paymentRecord(c, mode, records, now = Date.now()) {
   if (
     c?.purpose !== "question" ||
@@ -61,12 +103,12 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
         warnings.push("放款通知晚于到账，按实收时间核对。");
     }
     // W09 ¶723、761。只知日期则保留子初两侧，不默认记录发生在中午。
-    const at = clock => {
-      const pillar = chart(date + "T" + clock).pillars[2],
-        n = branchPalace(pillar[1]);
-      return { pillar, n, marks: palaceLabels(n, c.cells[n], c.chief) };
-    };
-    const points = time ? [at(time)] : [at("00:00"), at("22:55")];
+    const at = clock => point(c, chart(date + "T" + clock).pillars[2]);
+    const points = tradeMode(mode)
+      ? tradePoints(c, date, time, start, Math.min(end, now + 1))
+      : time
+        ? [at(time)]
+        : [at("00:00"), at("22:55")];
     const order =
       end <= ask
         ? "问前"
@@ -78,6 +120,16 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
     entries.push({ label, date, time, order, points });
   }
   const received = entries.some(v => v.label === stages[mode].at(-1));
+  if (tradeMode(mode)) {
+    const note = received
+      ? mode === "business"
+        ? "已登记实收。收入不等于利润，成本另核。"
+        : "已登记实收。收回金额中本金与收益另核，不能据此认定盈利或全部收回。"
+      : mode === "business"
+        ? "没有实收记录，不能把订单或交付计作回款。"
+        : "没有实收记录，不能把结算计作本金收回。";
+    return { entries, received, note: note + warnings.join("") };
+  }
   const note = received
     ? mode === "loan"
       ? "已登记借入款到账，不计经营收入。"
@@ -88,6 +140,8 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
 export function paymentPanel(c, mode, seats) {
   const panel = document.createElement("details");
   panel.id = "paymentRecord";
+  const trade = tradeMode(mode);
+  if (trade) panel.className = "trade-record";
   const add = (parent, tag, text) => {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
@@ -97,13 +151,42 @@ export function paymentPanel(c, mode, seats) {
   add(
     panel,
     "summary",
-    mode === "loan" ? "借入款 · 分阶段核对" : "借出款 · 约定与实收核对"
+    mode === "business"
+      ? "经营 · 订单、交付与实收"
+      : mode === "investment"
+        ? "投资 · 投入、结算与实收"
+        : mode === "loan"
+          ? "借入款 · 分阶段核对"
+          : "借出款 · 约定与实收核对"
   );
   add(
     panel,
     "small",
-    "只填已知记录，北京时间，时刻可留空。按原问事盘看日支位置，不据此定到账日。换盘或刷新后清除，不随页面打印。"
+    trade
+      ? "按北京时间登记已发生的事。年、节月、日、时回看原宫。时刻不详可留空，交界两侧只算一笔。换盘或刷新后清除，不打印。"
+      : "只填已知记录，北京时间，时刻可留空。按原问事盘看日支位置，不据此定到账日。换盘或刷新后清除，不随页面打印。"
   );
+  if (trade) {
+    const { capital, sales, limitation } = capitalAndSales(c);
+    const link = branchMatch(capital.n, sales.n);
+    seats =
+      link === "同宫"
+        ? [[capital.n, "资金与生门"]]
+        : [
+            [capital.n, "资金"],
+            [sales.n, "生门"],
+          ];
+    add(
+      panel,
+      "p",
+      (link === "同宫"
+        ? "资金与生门共用一宫，冲填只核一次。"
+        : (link === "对宫"
+            ? "资金与生门相对，同一支落入一宫也会冲另一宫。"
+            : "资金与生门分宫。") + "两宫分别核对，不合推到账时间。") +
+        limitation
+    );
+  }
   const fields = stages[mode].map(label => {
     const row = add(panel, "div");
     row.className = "when-pick";
@@ -138,9 +221,18 @@ export function paymentPanel(c, mode, seats) {
         add(item, "b", title);
         const marks = [...seats];
         const seen = new Set();
-        for (const [i, { pillar, n, marks: limits }] of points.entries()) {
-          const when = time ? "日支" : i ? "22:55 起" : "22:55 前";
-          marks.push([n, when + " " + pillar]);
+        for (const [
+          i,
+          { pillar, n, marks: limits, unit, when: range },
+        ] of points.entries()) {
+          const when = trade
+            ? (range ? range + " · " : "") + unit + "支"
+            : time
+              ? "日支"
+              : i
+                ? "22:55 起"
+                : "22:55 前";
+          marks.push([n, trade ? pillar + unit : when + " " + pillar]);
           const roles = seats
             .filter(s => s[0] === n || s[0] + n === 10)
             .map(([v, name]) => name + (v === n ? "同宫" : "对宫"));
@@ -150,7 +242,7 @@ export function paymentPanel(c, mode, seats) {
             when +
               " " +
               pillar +
-              "日 · " +
+              (trade ? " · " : "日 · ") +
               c.cells[n].name +
               "宫" +
               (roles.length ? "，" + roles.join("、") : "") +
