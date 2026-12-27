@@ -31,7 +31,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key,.hidden-comparison figure,.hidden-center,.hidden-sources figure",
+          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key,.hidden-comparison figure,.hidden-center,.hidden-sources figure,.hidden-tables [data-flight]",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -223,12 +223,31 @@ const { pathToFileURL } = require("node:url");
       ]);
       A.equal(await text(".grid"), main);
       A.match(await text(sources), /仅本例.*不改当前盘/);
+      const tables = "#patternLocate .hidden-tables";
+      await p.click(tables + ">summary");
+      await p.waitForSelector(tables + " [data-flight]");
+      const note = await text(tables);
+      A.match(
+        note,
+        /2007-06-13 19:35.*置闰法阳9局相符.*2007-06-18 19:32.*置闰法阴9局有别.*拆补法阳6局相符/s
+      );
+      A.equal(note.match(/时干入中 9 宫，旬首入中 0 宫/g)?.length, 2);
+      A.deepEqual(
+        await p.$$eval(tables + ' [data-flight="5"]', nodes =>
+          nodes.map(n => n.lastChild.textContent)
+        ),
+        ["癸·壬·壬·癸", "乙·壬·壬·癸"]
+      );
+      A.equal((await p.$$(tables + " [data-flight]")).length, 18);
+      A.equal(await text(".grid"), main);
       await fit();
       await p.emulateMediaType("print");
-      A.equal(await p.$eval(sources, n => getComputedStyle(n).display), "none");
+      for (const panel of [sources, tables])
+        A.equal(await p.$eval(panel, n => getComputedStyle(n).display), "none");
       await p.emulateMediaType("screen");
       await set("#time", "2005-11-18T10:56");
       A.equal(await p.$(sources + " figure"), null);
+      A.equal(await p.$(tables + " [data-flight]"), null);
       A.deepEqual(await comparisons(), [["辛", "暗干 辛", "丙戊癸壬乙丁己庚"]]);
       await set("#time", "2006-06-09T18:20");
       A.equal(await p.$(".flight-review"), null);

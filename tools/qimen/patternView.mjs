@@ -1,3 +1,4 @@
+import { showHiddenTables } from "./hiddenTables.mjs";
 import { hiddenFlight } from "./hiddenFlight.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { hiddenVariants, normalHidden } from "../../shared/bazi/yinHidden.ts";
@@ -581,8 +582,10 @@ export function bindPatternBook(root, text, current) {
         showFlight(c, result);
         const versions = hiddenComparisons(c);
         compareHidden(c, result, versions);
-        if (c.purpose === "question" && versions.length)
+        if (c.purpose === "question" && versions.length) {
           showHiddenEditions(result);
+          showHiddenTables(result);
+        }
       }
       if (hit.title === "门伏" || hit.title === "伏吟（星伏、门伏、全伏）") {
         const alternate = doorHiddenComparison(c);
