@@ -1,3 +1,4 @@
+import { openingExample } from "./electionOpeningCase.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { openingMonth, openingReview } from "./openingReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -169,5 +170,6 @@ export function bindOpeningReview(root, c) {
       rows.textContent = e.message;
     }
   };
+  box.append(openingExample());
   root.querySelector("article .lead").after(box);
 }

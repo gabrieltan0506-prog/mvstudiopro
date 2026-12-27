@@ -47,6 +47,31 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2027-01-01T00:00");
       await p.click("#openingCase summary");
       A.equal(await p.$eval(run, e => e.disabled), true);
+      const example = "#openingExample";
+      await p.click(example + " summary");
+      await p.waitForSelector(example + " figcaption", { timeout: 3000 });
+      const book = await text(example);
+      A.match(book, /2007-06-06 11:26.*丁亥 丙午 辛未 甲午.*阳遁8局/);
+      A.match(book, /只记属羊.*未给完整年命/);
+      A.match(book, /中格印辛.*复排显示丁/);
+      A.equal(await text(example + ' [data-slot="5"]'), "丁");
+      A.equal((book.match(/普通开店 0 段/g) || []).length, 5);
+      A.match(book, /2007-07-19 甲寅 · 首选/);
+      A.match(book, /09:00–10:55 辛巳 · 星反吟.*10:55–11:00 壬午/s);
+      A.equal(await value(year), "");
+      A.equal(await value(time), "");
+      A.equal(await value(month), "2027-01");
+      A.equal(await text(list), "");
+      A.equal(await p.$(example + " :is(input,select,button)"), null);
+      A.deepEqual(
+        await p.$$eval("#openingExample,#openingExample > *", ns =>
+          ns
+            .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+            .map(n => n.tagName)
+        ),
+        []
+      );
+
       await p.select(year, "戊午");
       await set(month, "2027-02");
       await p.click(run);
@@ -54,6 +79,8 @@ const { pathToFileURL } = require("node:url");
       A.match(await text(list), /拟日对年命 干克.*拟时对年命 干克/s);
       await p.click(row);
       A.equal(await value(time), "2027-02-04T00:55");
+      A.equal(await text(example), book);
+      A.doesNotMatch(await text("#openingResult"), /2007-06-06|五个寅日/);
       A.match(await text("#openingResult figcaption"), /2027-01-01 00:00/);
       A.match(await text("#openingResult .review-key"), /年命戊午/);
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
@@ -79,6 +106,7 @@ const { pathToFileURL } = require("node:url");
       await p.emulateMediaType("screen");
       const previous = await p.$(row);
       await p.select(year, "甲子");
+      A.equal(await text(example), book);
       A.equal(await text(list), "");
       A.equal(await value(time), "");
       await previous.evaluate(e => e.click());
@@ -96,6 +124,7 @@ const { pathToFileURL } = require("node:url");
       await p.click(run);
       A.match(await text(list), /早于问事/);
       await set("#time", "2027-01-01T08:00");
+      A.equal(await p.$(example + " figure"), null);
       await p.click("#openingCase summary");
       await p.select(year, "戊午");
       await set(month, "2027-02");
@@ -149,7 +178,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "整月开店、回看原盘、干支冲克、截段、换人、手填和打印隔离通过"
+        "开业原例、整月开店、回看原盘、干支冲克、截段、换人、手填和打印隔离通过"
       );
     }
   } finally {

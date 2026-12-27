@@ -1,3 +1,4 @@
+import { openingCase } from "./electionOpeningCase.mjs";
 import A from "node:assert/strict";
 import { test } from "node:test";
 import { chart } from "./chart.mjs";
@@ -74,8 +75,12 @@ test("项目问局的签约、开工期限及资金分批不填入逐时择吉",
 });
 
 test("已定开业时刻查天气，不成为普通开店或工程奠基候选", () => {
-  // W09 ¶5450–5460。巳时中段、甲子年命仅作测试输入。
-  const ask = chart("2006-06-20T10:00");
+  // W09 ¶5450–5460。《实战技术揭秘》纸413–415补记问时10:26。甲子年命仅供测试。
+  const ask = chart("2006-06-20T10:26");
+  A.deepEqual(
+    [ask.pillars.join(""), ask.dun, ask.ju],
+    ["丙戌甲午庚辰辛巳", "阳", 2]
+  );
   const plan = openingReview(ask, "甲子", "2006-06-26T11:00");
   A.deepEqual([plan.schedule.day, plan.schedule.hour], ["丙戌", "甲午"]);
   const row = electionCalendar(ask.time, 9).rows[6];
@@ -100,4 +105,39 @@ test("争单、投标及催收课例不借用其他事项时方", () => {
   item.name = "签约";
   for (const style of ["landscape", "red", "fan"])
     A.throws(() => electionScroll(row, period, item, style), /重新选择/);
+});
+
+test("同日交节前电话催债与交节后本人开业分案，原书五个寅日不覆盖普通开店", () => {
+  // 《实战案例精解》纸295–298，三天后对方出现并协商，不载到款时刻。
+  const debt = chart("2007-06-06T09:10");
+  A.deepEqual(
+    [debt.pillars.join(""), debt.dun, debt.ju],
+    ["丁亥乙巳辛未癸巳", "阳", 7]
+  );
+  const [day] = electionCalendar(debt.time, 1).rows;
+  A.equal(day.periods.find(p => p.month === "丙午").start, "09:28");
+  A.deepEqual(choices(day), [
+    ["12:55", "正北", "安排下属工作"],
+    ["12:55", "正北", "开店营业"],
+  ]);
+  const { board, exclusions, days } = openingCase();
+  A.equal(board.time, "2007-06-06T11:26");
+  A.deepEqual(exclusions, ["星伏吟", "门伏吟"]);
+  A.deepEqual(
+    days.map(d => [d.date, d.pillar, d.note, d.count]),
+    [
+      ["2007-06-25", "庚寅", "次选", 0],
+      ["2007-07-19", "甲寅", "首选", 0],
+      ["2007-08-24", "庚寅", "因读音搁置", 0],
+      ["2007-09-05", "壬寅", "备选", 0],
+      ["2007-09-17", "甲寅", "备选", 0],
+    ]
+  );
+  A.deepEqual(
+    days.flatMap(d => d.periods),
+    [
+      { start: "09:00", end: "10:55", hour: "辛巳", exclusions: ["星反吟"] },
+      { start: "10:55", end: "11:00", hour: "壬午", exclusions: [] },
+    ]
+  );
 });
