@@ -224,6 +224,28 @@ const { pathToFileURL } = require("node:url");
       A.match(await txt(), /时干丙异干同宫.*2015 乙未、2016 丙申/s);
       A.doesNotMatch(await txt(), /2003|2004|另记回访|两年多/);
       await fit();
+      // 同一问时由面测切为遥测。旧宫的迟到点击既不能操作空盘，也不能换掉新宫。
+      const oldCell = await p.$('.grid [data-palace="4"]');
+      const lateClick = () => oldCell.evaluate(e => e.click());
+      await p.click('input[name="presence"][value="away"]');
+      A.equal(await p.$("#pastCalendar,.grid [data-palace]"), null);
+      await lateClick();
+      await p.select("#anchor", "female");
+      A.equal(await p.$(rangeOption), null);
+      await p.click('.grid [data-palace="7"]');
+      await lateClick();
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "7");
+      A.match(await p.$eval("#palaceInfo", e => e.textContent), /^兑七宫/);
+      await p.click('input[name="presence"][value="here"]');
+      await p.select("#anchor", "female");
+      A.equal(await txt(), "");
+      await open();
+      A.match(
+        await range("2003", "2016"),
+        /2003 癸未、2004 甲申、2015 乙未、2016 丙申/
+      );
+      await lateClick();
+      A.deepEqual(errors, []);
       await p.click("#chaibu");
       A.equal(await p.$("#pastCalendar"), null);
       await p.click("#yinpan");

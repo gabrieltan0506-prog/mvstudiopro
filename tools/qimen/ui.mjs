@@ -1756,9 +1756,14 @@ function paint() {
     return;
   }
   try {
-    live = life ? birth() : ask();
+    const reading = life ? birth() : ask();
+    live = reading;
+    // 换人或换盘后，旧按钮迟到的点击不能覆盖新盘选宫。
     for (const el of main.querySelectorAll("[data-palace]"))
-      el.onclick = () => focusCell(+el.dataset.palace);
+      el.onclick = () => {
+        if (live === reading && main.contains(el))
+          focusCell(+el.dataset.palace);
+      };
     focusCell(live.data?.timing?.[0]?.n ?? live.positions[0].n);
     if (!life) auxiliary();
     if (electionAllowed()) {
