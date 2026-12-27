@@ -58,6 +58,27 @@ const { pathToFileURL } = require("node:url");
       await open();
       await set("#pastYear", "2004");
       const prior = await txt();
+      await p.select("#pastUnit", "ago");
+      await set("#pastAgo", "1");
+      A.equal(await txt(), prior);
+      await set("#pastAgo", "0");
+      A.equal(await p.$("#pastResult figure"), null);
+      await set("#pastAgo", "1");
+      await p.click("#pastSource > summary");
+      await p.waitForSelector("#pastSource figure", { timeout: 3000 });
+      const source = await p.$eval("#pastSource", e => e.innerText);
+      A.match(source, /2006-05-14 14:08.*1999 己卯.*2000 庚辰/s);
+      A.match(source, /卯.*冲兑.*辰.*巽/s);
+      A.equal((await p.$$("#pastSource [data-slot]")).length, 9);
+      A.equal(await txt(), prior);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval("#pastSource", e => e.getClientRects().length), 0);
+      await p.emulateMediaType("screen");
+      await p.select("#pastUnit", "year");
+      A.equal(await p.$eval("#pastAgo", e => e.value), "");
+      await set("#pastYear", "2004");
+
       A.match(prior, /平辈朋友（男）取庚.*东北.*年支申落西南，对宫相冲/s);
       await fit();
       for (const wording of ["proxy", "absent"]) {

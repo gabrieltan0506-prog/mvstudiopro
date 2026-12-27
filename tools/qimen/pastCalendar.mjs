@@ -1,7 +1,17 @@
+import { chart } from "./chart.mjs";
+import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { healthHour, healthSubjects } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
+
+function earlierYear(c, years) {
+  const y = Number(c.time.slice(0, 4));
+  const year = y - Number(Date.parse(c.time + "+08:00") < lichunOfYear(y));
+  if (checkStudyYear(c, { lichunYear: year }).pillar !== c.pillars[0])
+    throw Error("请核对问时年柱");
+  return checkStudyYear(c, { lichunYear: year - years });
+}
 
 // W09 ¶2687、2691、2693、5249。只核对已有年月，不从宫位反推日期。
 // 借用查历函数，不读取学业判断、流月四害或转入宫。
@@ -37,6 +47,10 @@ export function pastCalendar(r, unit, value) {
   let records;
   if (unit === "year" && typeof value === "string" && /^\d{4}$/.test(value)) {
     records = [checkStudyYear(c, { lichunYear: Number(value) })];
+  } else if (unit === "ago") {
+    if (typeof value !== "string" || !/^[1-9]\d{0,2}$/.test(value))
+      throw Error("请填相隔的立春年数，至少一年。");
+    records = [earlierYear(c, Number(value))];
   } else if (unit === "month") {
     records = checkStudyMonth(c, value);
   } else throw Error("请填写四位立春年份");
@@ -86,16 +100,19 @@ export function bindPastCalendar(root, r) {
   box.id = "pastCalendar";
   box.innerHTML =
     "<summary>既往年月 · 回看原宫</summary><p>只查已有记录的年支、月支位置。无需填写个人病情，不推断疾病、病程或就医日期。</p>" +
-    '<div class="when-pick"><label>记录精度<select id="pastUnit"><option value="year">已知立春年</option><option value="month">只知公历月份</option></select></label>' +
+    '<div class="when-pick"><label>记录精度<select id="pastUnit"><option value="year">已知立春年</option><option value="ago">已知相隔年数</option><option value="month">只知公历月份</option></select></label>' +
     '<label>立春年<input type="text" autocomplete="off" inputmode="numeric" id="pastYear" placeholder="四位年份"></label>' +
+    '<label hidden>距问时几个立春年<input type="text" inputmode="numeric" autocomplete="off" id="pastAgo" placeholder="请输入正整数"></label>' +
     '<label hidden>公历月份<input type="month" autocomplete="off" id="pastMonth" min="1901-01" max="2099-12" placeholder="年-月"></label></div>' +
     '<div id="pastResult" aria-live="polite"></div>' +
     "<small>北京时间，按立春换年、交节换月。起点计入，终点不计。W09 ¶2395–2399、2687、2691、2693、5249。</small>";
+  box.append(pastSource());
   root.querySelector("article .lead").after(box);
   const field = box.querySelector("#pastUnit"),
     output = box.querySelector("#pastResult");
   const inputs = {
     year: box.querySelector("#pastYear"),
+    ago: box.querySelector("#pastAgo"),
     month: box.querySelector("#pastMonth"),
   };
   const clear = () => {
@@ -163,8 +180,8 @@ export function bindPastCalendar(root, r) {
             );
           // W14 只在这个已知年借地盘回看，不改写天盘原宫或筛选其他年份。
           if (
-            field.value === "year" &&
-            input.value === "1997" &&
+            !part.month &&
+            stamp(part.start).startsWith("1997-") &&
             ["2005-12-28T19:34", "2005-12-28T19:39"].includes(c.time) &&
             r.data.target === "mother" &&
             r.roles.mode === "面测" &&
@@ -185,4 +202,55 @@ export function bindPastCalendar(root, r) {
         output.textContent = e.message;
       }
     };
+}
+
+// W09 ¶5239–5250。教材只取原文时干，不能把当前问事的亲属换干套进课例。
+function pastSource() {
+  const box = document.createElement("details");
+  box.id = "pastSource";
+  box.innerHTML = "<summary>王氏原例 · 兔年和六年前是同一年吗？</summary>";
+  box.ontoggle = () => {
+    if (!box.open || !box.isConnected || box.childElementCount > 1) return;
+    const add = text => {
+      const p = document.createElement("p");
+      p.textContent = text;
+      box.append(p);
+    };
+    try {
+      const c = chart("2006-05-14T14:08");
+      const child = c.locate(c.pillars[3][0]);
+      const rabbit = checkStudyYear(c, { lichunYear: 1999 });
+      const six = earlierYear(c, 6);
+      if (
+        c.pillars.join("") !== "丙戌癸巳癸卯己未" ||
+        c.dun !== "阳" ||
+        c.ju !== 4 ||
+        child !== 7 ||
+        rabbit.n + child !== 10 ||
+        rabbit.pillar !== "己卯" ||
+        six.n !== 4 ||
+        six.pillar !== "庚辰"
+      )
+        throw Error();
+      box.append(
+        reviewBoard(c, c.time.replace("T", " ") + " · 教材问事盘", [
+          [child, "子女时干己"],
+          [rabbit.n, rabbit.year + " " + rabbit.pillar],
+          [six.n, six.year + " " + six.pillar],
+        ])
+      );
+      add(
+        "《实战技术揭秘》第382–385页盘头为下午，叙事写上午。按盘头复排，W09 第5240段取时干己看子女，落兑七宫。"
+      );
+      add(
+        "第5249段另问既往，原文用卯冲兑。往前最近的兔年是1999己卯。按问时的立春年回推六年却是2000庚辰，辰落巽四宫，不能沿用卯冲兑。"
+      );
+      add(
+        "第5250段没有明确确认年份。这里保留两种记法，不把前面的学业记录或当前问盘当作佐证。"
+      );
+    } catch {
+      add("原例与复排未核合，暂不显示。");
+    }
+  };
+  return box;
 }

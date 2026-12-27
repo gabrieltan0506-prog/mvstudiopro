@@ -359,3 +359,24 @@ test("W09 ¶1970–1974、2397 单问平辈朋友，按月干辨人，近远不�
     })
   );
 });
+
+test("相隔立春年按原问秒位换年，只核已结束的年份", t => {
+  const spring = Math.ceil(lichunOfYear(2006) / 1000) * 1000;
+  for (const [offset, expected] of [
+    [-1000, "1999"],
+    [0, "2000"],
+  ]) {
+    const r = ask(
+      {},
+      new Date(spring + offset + 28800000).toISOString().slice(0, 19)
+    );
+    A.deepEqual(pastCalendar(r, "ago", "6"), pastCalendar(r, "year", expected));
+  }
+  const r = ask({ target: "son", clientSex: "male" }, "2006-05-14T14:08");
+  A.equal(pastCalendar(r, "ago", "6")[0].places[0].relation, "在别宫");
+  A.equal(pastCalendar(r, "ago", "7")[0].places[0].relation, "对宫相冲");
+  for (const value of ["0", "-6", "6.5", "06", "2006", "106", "", 6])
+    A.throws(() => pastCalendar(r, "ago", value));
+  t.mock.method(Date, "now", () => Date.parse("2000-07-01T00:00:00+08:00"));
+  A.throws(() => pastCalendar(r, "ago", "6"), /已经结束/);
+});
