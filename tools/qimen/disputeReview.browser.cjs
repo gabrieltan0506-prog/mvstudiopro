@@ -63,7 +63,14 @@ const A = require("node:assert/strict"),
       await p.select("#partyRole", "被告");
       A.match(await txt(list), /被告 · 正西冲实/);
       A.match(await txt("main"), /被告与值符同宫/);
+      await date("2011-01-01T04:00");
+      A.match(await txt("#disputeReading"), /双方互动/);
+      A.match(await txt("#kunPeriods"), /开门取象.*W11.*实务观察.*未年或未月/s);
+      A.match(await txt("#disputeBoard"), /待填 · 西南/);
+      A.match(await txt("main"), /W04 另取时干看旁听者/);
       await date("2011-07-08T20:00");
+      A.doesNotMatch(await txt("#kunPeriods"), /实务观察|未年或未月|开门取象/);
+      A.match(await txt("#kunPeriods"), /临死门.*开门在别宫/s);
       A.match(await txt("#kunPeriods"), /时旬空申酉/);
       A.match(await txt("#kunPeriods"), /乙未月（当前）/);
       await p.click("#kunPeriods summary");

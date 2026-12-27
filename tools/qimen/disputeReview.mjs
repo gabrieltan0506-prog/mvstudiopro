@@ -152,7 +152,7 @@ export function showDispute(main, r) {
   add(
     guide,
     "p",
-    "主看　" + reading(me.dest, other.dest, current.primary) + "。"
+    "双方互动　" + reading(me.dest, other.dest, current.primary) + "。"
   );
   const review = add(article, "section", "");
   add(review, "h3", "裁判取用分开看");
@@ -168,7 +168,7 @@ export function showDispute(main, r) {
       c.pillars[3][0] +
       "在" +
       seat(hour) +
-      "，本处按第二讲取案件。"
+      "，按 W02 取案件。"
   );
   const tie = (label, rel) =>
     ({
@@ -193,7 +193,7 @@ export function showDispute(main, r) {
   add(
     review,
     "small",
-    "W02 ¶211–215、270–275 · W04 ¶341 · W09 ¶2029–2037、2069–2077。值符参看裁判为实务补充，单列对照。"
+    "W02 ¶211–215、270–275 · W04 ¶341–342 · W09 ¶2029–2037、2069–2077。W04 另取时干看旁听者与亲友，此处不混用。"
   );
   // 北京时间输入精确到秒，显示首个已交节的整秒，判断重叠仍用毫秒。
   const second = s =>
@@ -234,15 +234,29 @@ export function showDispute(main, r) {
         add(row, "small", "仅列历法范围内的完整区间。");
       if (group.overlap) add(row, "small", "年、月重叠，只作一条线索。");
     }
-    add(
-      periods,
-      "p",
-      "实务复核　可在未年或未月记录有无判决进展。课堂所说的双方冲填另看谁先行动（W04 ¶343）。实际时间以法院通知为准。"
-    );
+    // 坤空临开是本次实务例的盘面特征，不能据此建立通用裁判规则。
+    if (c.cells[2].door === "开") {
+      add(
+        periods,
+        "p",
+        "开门取象　法官是开门的象意之一（W11 ¶47、W27 ¶503）。诉讼课仍以年干看裁判。"
+      );
+      add(
+        periods,
+        "p",
+        "实务观察　开门落坤逢空，可在未年或未月核对有无判决进展。实际时间以法院通知为准。"
+      );
+    } else {
+      add(
+        periods,
+        "p",
+        "此处只列坤宫填实时间。开门在别宫，不能照搬开门落坤的判决观察例。"
+      );
+    }
     add(
       periods,
       "small",
-      "北京时间，按立春换年、交节换月，显示到秒。W09 ¶1523 只说明宫支对应。"
+      "北京时间，按立春换年、交节换月。W09 ¶1523 只说明宫支对应。双方谁先行动另查原宫冲填（W04 ¶343）。"
     );
   }
   const movement = add(article, "details", "");
@@ -284,7 +298,7 @@ export function showDispute(main, r) {
       [year, "年干", 3],
       [hour, "时干", 4],
       [c.chief, "值符", 5],
-      ...(r.windows ? [[2, "填实", 6]] : []),
+      ...(r.windows ? [[2, "待填", 6]] : []),
     ])
   );
   for (const entry of rooms) {
