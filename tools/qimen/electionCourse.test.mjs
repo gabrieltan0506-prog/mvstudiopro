@@ -77,5 +77,9 @@ test("整月保留已过时段，问后不补列。开店与工作同一时方�
     guideTimes(electionMonth(date.slice(0, 7))).find(d => d.date === date)
       .times;
   A.deepEqual(whole("2007-06-02"), ["08:55–10:55", "14:55–16:55"]);
-  A.deepEqual(whole("2007-12-23"), ["06:55–08:55", "12:55–14:55"]);
+  A.deepEqual(
+    electionCalendar("2007-12-23T06:55", 1).rows[0].periods[0].board.exclusions,
+    ["天刑"]
+  );
+  A.deepEqual(whole("2007-12-23"), ["12:55–14:55"]);
 });

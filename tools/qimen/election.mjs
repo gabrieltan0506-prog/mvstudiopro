@@ -1,3 +1,4 @@
+import { electionHour } from "./electionHour.mjs";
 import { electionDirection, restRestriction } from "./doorDirections.mjs";
 import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
 import { combinationBlocks, electionPatternIssue } from "./combinations.mjs";
@@ -234,6 +235,9 @@ export function electionEvidence(c) {
 function evaluateQuestion(c) {
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
+  // 仅普通择吉按本段真实日、时支复核。共享问事盘、现场自选局仍沿用 boardEvidence。
+  const hourGod = electionHour(c.pillars);
+  if (hourGod.kind === "exclude") exclusions.push(hourGod.name);
   if (excludedDates.has(c.time?.slice(0, 10)))
     exclusions.push("此日已审定不取");
   const [year, month, hour] = [board.year, board.month, board.hour].map(
@@ -284,6 +288,13 @@ function evaluateQuestion(c) {
       (v.status === "腾蛇不取"
         ? "临腾蛇"
         : [...v.labels, ...v.blocks].join("、"));
+    // 天刑只增加一道限制，保留同宫已有的四害、方位和格局原因。
+    const blocked = !target.pass
+      ? describe(target)
+      : blockedDirection ||
+        issue ||
+        pending ||
+        (fit && !selectedPattern ? "缺少同宫好格局" : "");
     cases.push({
       topic,
       name,
@@ -293,14 +304,10 @@ function evaluateQuestion(c) {
       ...(selectedPattern && fit && { pattern: selectedPattern }),
       pass,
       fit,
-      reason: exclusions.length
-        ? exclusions.join("、")
-        : !target.pass
-          ? describe(target)
-          : blockedDirection ||
-            issue ||
-            pending ||
-            (fit && !selectedPattern ? "缺少同宫好格局" : reason),
+      reason:
+        hourGod.kind === "exclude" && blocked
+          ? [...exclusions, blocked].join("、")
+          : exclusions.join("、") || blocked || reason,
     });
   }
   // W09 ¶3483 只用于区分年、月、时所代表的人，不把问事时的支持关系移入择吉。
@@ -375,7 +382,7 @@ function evaluateQuestion(c) {
     "",
     "重诈"
   );
-  return { ...board, cases, cells };
+  return { ...board, hourGod, cases, cells };
 }
 
 // 问时截段、整月和出图复核共用同一组交节及换时边界。复核只取第一段。
@@ -472,7 +479,10 @@ export function electionCalendar(time, days = 9) {
       dayInCycle: offset < 0 ? 0 : (offset % 9) + 1,
       room: origin.cells[n],
       candidates,
-      periods: periods.map(p => ({ ...p, candidates: matches(p.room.n) })),
+      periods: periods.map(p => ({
+        ...p,
+        candidates: p.board.hourGod.kind === "exclude" ? [] : matches(p.room.n),
+      })),
     });
   }
   return {

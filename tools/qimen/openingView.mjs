@@ -21,6 +21,8 @@ function timeFacts(result, schedule) {
     schedule.time.replace("T", " ") +
     " · " +
     (schedule.five ? "五不遇时" : "未犯五不遇时");
+  if (schedule.hourLabel)
+    heading.textContent += " · 普通择吉" + schedule.hourLabel;
   result.append(heading);
   showGen(result, schedule.genBranches);
   for (const row of schedule.rows) {
@@ -146,7 +148,8 @@ export function bindOpeningReview(root, c) {
           " · " +
           v.direction +
           "开门 · " +
-          v.pattern;
+          v.pattern +
+          (v.hourLabel ? " · " + v.hourLabel : "");
         const sub = document.createElement("span");
         sub.textContent = v.flags.join("，") || "未见所查冲克";
         button.append(label, sub);

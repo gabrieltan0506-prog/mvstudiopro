@@ -104,6 +104,8 @@ select,input,button{max-width:100%;min-height:40px}
 #electMatches [aria-pressed=true] span:first-child{background:#f4e3b8}
 #electMatches b{font-size:21px}
 #electMatches strong{display:block;font-size:17px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.hour-warning{color:#9f3628;font-weight:700}.hour-good{color:#17624f;font-weight:600}
+.guide-times td small{display:block;font-size:.88em}
 #electDetail:empty,#electMatches:empty{display:none}
 #electDetail{max-width:850px;margin:22px auto 0;scroll-margin:12px}
 .elec-panel{margin:0;padding:24px;min-width:0;background:var(--ivory);border-radius:4px;color:var(--ink);border:3px double var(--gold)}
@@ -256,7 +258,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 @page scroll{size:A4 landscape;margin:0}
 @page portraitScroll{size:A4 portrait;margin:0}
 @media print{
- #projectCase,#paymentRecord,#electLayout,#monthReview,#cashReview,#seatCases,#shift .shift-place{display:none!important}
+ #projectCase,#cooperationCase,#paymentRecord,#electLayout,#monthReview,#cashReview,#seatCases,#shift .shift-place{display:none!important}
  body:has(>#print-scroll){page:scroll;margin:0;padding:0;max-width:none;background:white}
  body:has(>#print-scroll)>:not(#print-scroll){display:none!important}
  #print-scroll{display:block;print-color-adjust:exact}

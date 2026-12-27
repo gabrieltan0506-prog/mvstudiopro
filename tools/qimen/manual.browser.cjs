@@ -455,7 +455,7 @@ const { pathToFileURL } = require("node:url");
         await page.$$eval(guide + " tbody tr", rows =>
           rows.map(row => [...row.cells].map(c => c.textContent))
         ),
-        [["2027 年 1 月 17 日", "04:55–06:55 12:55–14:55"]]
+        [["2027 年 1 月 17 日", "04:55–06:55 朱雀慎用 12:55–14:55 六吉·玉堂"]]
       );
       A.equal(
         await page.$("#electOutput svg,#electDetail,#electOutput [data-n]"),

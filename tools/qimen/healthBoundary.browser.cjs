@@ -60,6 +60,10 @@ const A = require("node:assert/strict");
     await p.select("#electTopic", "work");
     await set("#electDays", "2");
     await p.click("#electRun");
+    // 次日零时为天刑。旧的西北候选剔除，再用同方同事项进入健康题。
+    A.equal(await p.$("#electMatches button[data-n='6']"), null);
+    await set("#time", "2027-03-28T14:55");
+    await p.click("#electRun");
     await p.click("#electMatches button[data-n='6']");
     A.match(await text("#electDetail"), /向上级汇报/);
     await p.click("#health");

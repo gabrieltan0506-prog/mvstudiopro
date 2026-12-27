@@ -303,7 +303,9 @@ export function electionScroll(
     ink = next.deep;
   const [year, month, day] = row.date.split("-");
   const date = year + " 年 " + Number(month) + " 月 " + Number(day) + " 日";
-  const pillars = board.pillars.map((p, i) => p + "年月日时"[i]).join("　");
+  const four = board.pillars.map((p, i) => p + "年月日时"[i]).join("　");
+  const { label: hourNote } = board.hourGod;
+  const pillars = hourNote ? four + "　" + hourNote : four;
   const direction = compass[c.n];
   const pair = [
     [c.sky[0], symbolInk(c.sky[0])],
@@ -325,6 +327,7 @@ export function electionScroll(
       next,
       day: date + "　 ·　 " + period.start + " – " + period.endExclusive,
       pillars,
+      hourNote,
       direction,
       dirColor: tones[c.phase].ink,
       pattern,

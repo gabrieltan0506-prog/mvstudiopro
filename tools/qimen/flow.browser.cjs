@@ -132,7 +132,10 @@ const A = require("node:assert/strict");
       await set("openingTime", "2026-01-15T00:55");
       A.match(await text(marks), /拟日己丑、拟时乙丑 · 东北/);
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
-      A.match(await text("#openingResult h4"), / · 五不遇时$/);
+      A.match(
+        await text("#openingResult h4"),
+        / · 五不遇时 · 普通择吉朱雀慎用$/
+      );
       A.match(await text("#openingResult"), /乙克戊/);
       await fit();
       await p.select(opening, "乙亥");

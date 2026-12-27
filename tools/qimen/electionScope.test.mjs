@@ -58,8 +58,11 @@ test("项目问局的签约、开工期限及资金分批不填入逐时择吉",
   A.equal(june.rows[5].periods.find(p => p.month === "甲午").start, "03:38");
   A.deepEqual(choices(june.rows[5]), [["16:55", "正南", "向上级汇报"]]);
   // 同月确有开店、经营时方，不能把签约、开工或收到资金套入这些候选。
+  A.equal(
+    april.rows[1].periods.find(p => p.start === "06:55").board.hourGod.name,
+    "天刑"
+  );
   A.deepEqual(choices(april.rows[1]), [
-    ["06:55", "正西", "核算经营中的资本与利润"],
     ["12:55", "正北", "安排下属工作"],
     ["12:55", "正北", "开店营业"],
   ]);
@@ -85,7 +88,7 @@ test("已定开业时刻查天气，不成为普通开店或工程奠基候选",
   A.deepEqual([plan.schedule.day, plan.schedule.hour], ["丙戌", "甲午"]);
   const row = electionCalendar(ask.time, 9).rows[6];
   const slot = row.periods.find(p => p.start === "10:55");
-  A.deepEqual(slot.board.exclusions, ["星伏吟", "门伏吟"]);
+  A.deepEqual(slot.board.exclusions, ["星伏吟", "门伏吟", "天刑"]);
   A.deepEqual(choices(row), []);
   A.deepEqual(openingMonth(ask, "甲子", "2006-06"), []);
   A.ok(!guideTimes(electionMonth("2006-06")).some(d => d.date === row.date));

@@ -1,3 +1,4 @@
+import { electionHour } from "./electionHour.mjs";
 import { dayPeriods } from "./election.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { electionPatternIssue } from "./combinations.mjs";
@@ -10,15 +11,19 @@ export function verifyPeriod(row, period) {
       row.date + "T" + period.start + "/" + period.endExclusive ||
     row.pillar !== day ||
     period.hour !== hour ||
-    period.month !== month
+    period.month !== month ||
+    !sameRecord(electionHour(period.board.pillars), period.board.hourGod)
   )
     throw Error("时段与原盘不符，请重新选择已入选的时段和方位");
 }
 
 export function eligibleTarget(board, item) {
   const cell = board.cells[item.n];
+  const current = electionHour(board.pillars);
   return (
     !board.exclusions.length &&
+    current.kind !== "exclude" &&
+    sameRecord(current, board.hourGod) &&
     !!item.pattern &&
     item.pass !== false &&
     cell?.pass &&

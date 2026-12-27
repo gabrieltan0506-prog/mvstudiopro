@@ -119,7 +119,6 @@ const { launch } = require("puppeteer"),
           [0, 10, 1, 4, "18:55", "20:55", "正北", "坎一", "开门", "与直属主管或同事沟通", "重诈"],
           [9, 11, 7, 8, "20:55", "22:55", "正西", "兑七", "生门", "向上级汇报", "重诈"],
           [10, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "休门", "向上级汇报、预约拜见领导", "真诈"],
-          [12, 8, 9, 4, "14:55", "16:55", "正南", "离九", "生门", "向上级汇报", "真诈"],
           [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "安排下属工作", "三奇之灵（吉道清灵）"],
           [15, 10, 7, 1, "18:55", "20:55", "正西", "兑七", "开门", "向上级汇报", "三奇之灵（吉道清灵）"],
           [16, 2, 9, 4, "02:55", "04:55", "正南", "离九", "生门", "向上级汇报", "真诈"],
@@ -140,6 +139,8 @@ const { launch } = require("puppeteer"),
         await run();
         A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
+        // 2 月 18 日未时天刑，旧表南方生门、真诈也要剔除。
+        A.equal(await p.$(`${buttons}[data-row="12"][data-period="8"]`), null);
         // 2 月 22 日零时戊加辛，不能靠星门相生重新进入候选。
         A.equal(
           await p.$(`${buttons}[data-row="16"][data-period="0"][data-n="9"]`),
@@ -452,7 +453,7 @@ const { launch } = require("puppeteer"),
         await p.$$eval(
           buttons,
           nodes =>
-            nodes.length === 10 &&
+            nodes.length === 9 &&
             ["2026-02-06", "2026-02-16"].every(date =>
               nodes.some(n => n.textContent.includes(date))
             )

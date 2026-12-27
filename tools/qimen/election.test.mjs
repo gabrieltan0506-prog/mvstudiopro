@@ -83,6 +83,11 @@ for (const [i, row] of rows.entries()) {
       reasons.push("五不遇时");
       seen.add(stemPair);
     }
+    const tianXing =
+      "戌子寅辰午申戌子寅辰午申"[
+        "子丑寅卯辰巳午未申酉戌亥".indexOf(row.pillar[1])
+      ] === p.hour[1];
+    if (tianXing) reasons.push("天刑");
     if (row.date === "2027-01-05") reasons.push("此日已审定不取");
     A.deepEqual(b.exclusions, reasons);
     if (reasons.length) {
@@ -91,7 +96,7 @@ for (const [i, row] of rows.entries()) {
     }
     A.deepEqual(b.pillars.slice(1), [p.month, row.pillar, p.hour]);
     A.deepEqual(p.room, base.cells[branchPalace(p.hour[1])]);
-    A.deepEqual(p.candidates, matches(p.room.n));
+    A.deepEqual(p.candidates, tianXing ? [] : matches(p.room.n));
     A.deepEqual(
       p.check,
       b.cases.filter(v => v.pass)
@@ -196,7 +201,7 @@ A.deepEqual(
 );
 A.deepEqual(seen, forbiddenPairs);
 // 整局排除与取用宫限制分开核。原有两项均满足事项关系，但目标宫临腾蛇。
-A.deepEqual(cycles[0].board.exclusions, ["五不遇时"]);
+A.deepEqual(cycles[0].board.exclusions, ["五不遇时", "天刑"]);
 A.deepEqual(
   periods
     .filter(p => p.check.length)
@@ -496,7 +501,12 @@ A.deepEqual(
 );
 A.ok(guestFunds.fit);
 A.match(guestFunds.reason, /火入水乡/);
-const midnight = electionCalendar("2027-08-20T00:00", 1).rows[0].periods[0];
+// 原晨例子时为天刑，另用同方向的真实子时核路程。
+const excludedMidnight = electionCalendar("2027-08-20T00:00", 1).rows[0]
+  .periods[0];
+A.deepEqual(excludedMidnight.board.exclusions, ["天刑"]);
+A.deepEqual(excludedMidnight.check, []);
+const midnight = electionCalendar("2025-11-08T00:00", 1).rows[0].periods[0];
 const prep = departurePlan(midnight, midnight.check[0]);
 A.deepEqual(
   [prep.ready, prep.opposite, prep.direction],

@@ -20,6 +20,13 @@ export function coloredSymbol(name, star = false) {
   return `<span data-symbol="${esc(name)}" style="${symbolCss(name)}">${star ? "天" : ""}${esc(name)}${star ? "" : "门"}</span>`;
 }
 
+function hourNote(board) {
+  const { kind, label } = board.hourGod;
+  return label
+    ? '<span class="hour-' + kind + '">' + esc(label) + "</span>"
+    : "";
+}
+
 export function electionSummary(row, period, item) {
   verifySelection(row, period, item);
   const { cells } = period.board;
@@ -35,13 +42,14 @@ export function electionSummary(row, period, item) {
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
     <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
     <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
-    <span>${esc(item.pattern)}</span>
+    <span>${esc(item.pattern)}</span>${hourNote(period.board)}
     <strong>宜${esc(activities(period, item))}</strong>`;
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。
 export function electionView(row, period, item, style, fromTime) {
   const { board } = period;
+  const sheet = electionScroll(row, period, item, style, fromTime);
   const route = departurePlan(period, item, row.date, fromTime);
   const chief = board.cells[board.chief];
   const gate = board.cells[board.gate];
@@ -49,10 +57,10 @@ export function electionView(row, period, item, style, fromTime) {
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
       <p><b>${esc(period.start)}–${esc(period.endExclusive)}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
-      <small><span>${esc(board.pillars.join("　"))}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
+      <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>
-    <div class="scroll-sheet">${electionScroll(row, period, item, style, fromTime)}</div>
+    <div class="scroll-sheet">${sheet}</div>
     <div class="scroll-actions">
       <button type="button" data-save-scroll>保存高清图</button>
       <button type="button" data-print-scroll>打印或保存 PDF</button>

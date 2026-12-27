@@ -1,3 +1,4 @@
+import { electionHour } from "./electionHour.mjs";
 import {
   controls,
   STEM_ELEMENT,
@@ -81,6 +82,7 @@ function checkTime(original, year, time) {
     day,
     hour,
     ...(genBranches && { genBranches }),
+    hourLabel: electionHour(planned.pillars).label,
     five: boardExclusions(planned).includes("五不遇时"),
     rows,
   };
@@ -216,6 +218,7 @@ export function openingMonth(c, year, month) {
       for (const { direction, pattern } of items)
         results.push({
           time: schedule.time,
+          hourLabel: period.board.hourGod.label,
           endExclusive: period.endExclusive,
           direction,
           pattern,

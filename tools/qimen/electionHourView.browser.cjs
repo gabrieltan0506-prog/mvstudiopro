@@ -1,0 +1,141 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+
+(async () => {
+  const browser = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking", "--disable-sync"],
+  });
+  try {
+    const p = await browser.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    await p.setOfflineMode(true);
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 930 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#money");
+      await p.select("#moneyMode", "business");
+      await p.click("#election > summary");
+      await p.select("#electRange", "month");
+      const month = v =>
+        p.$eval(
+          "#electMonth",
+          (el, v) => {
+            el.value = v;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          v
+        );
+      await month("2027-01");
+      const results = await p.evaluate(() => {
+        const q = s => document.querySelector(s),
+          all = s => [...document.querySelectorAll(s)];
+        const choose = (id, val) => {
+          q(id).value = val;
+          q(id).dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        const fit = () => {
+          for (const el of all(
+            "#electOutput,#electMatches button,.elec-heading,.guide-times"
+          ))
+            if (el.scrollWidth > el.clientWidth + 1)
+              throw Error(
+                "择吉超宽 " +
+                  el.tagName +
+                  ":" +
+                  el.scrollWidth +
+                  "/" +
+                  el.clientWidth
+              );
+        };
+        const sheets = () =>
+          all("#print-scroll > svg").map(
+            svg =>
+              svg.textContent.match(/六吉·..|[朱玄][雀武]慎用/)?.[0] || "缺注"
+          );
+        let printed, guide;
+        window.print = () => {
+          printed = sheets();
+          guide = q("#print-scroll .guide-times")?.outerHTML;
+        };
+        const seen = {};
+        for (const topic of ["work", "launch", "business"]) {
+          choose("#electTopic", topic);
+          q("#electRun").click();
+          const hits = all("#electMatches button");
+          const notes = hits.map(
+            hit => hit.querySelector(".hour-good,.hour-warning").textContent
+          );
+          for (const style of ["landscape", "red", "fan"]) {
+            choose("#electStyle", style);
+            for (const [n, hit] of hits.entries()) {
+              hit.click();
+              fit();
+              const note = notes[n],
+                svg = q("#electDetail .scroll-sheet svg");
+              if (
+                q(".elec-heading .hour-good,.elec-heading .hour-warning")
+                  .textContent !== note
+              )
+                throw Error("明细时神不一致");
+              const label = [...svg.querySelectorAll("text")].find(el =>
+                el.textContent.includes(note)
+              );
+              const box = label.getBBox();
+              const [left, right] =
+                style === "landscape" ? [50, 940] : [170, 1030];
+              if (!box.width || box.x < left || box.x + box.width > right)
+                throw Error("四柱越界 " + style + " " + JSON.stringify(box));
+              q("[data-print-scroll]").click();
+              if (printed?.length !== 1 || printed[0] !== note)
+                throw Error("单张时神不一致");
+              printed = null;
+            }
+            q("#electPrint").click();
+            if (JSON.stringify(notes) !== JSON.stringify(printed))
+              throw Error("合印时神不一致");
+            printed = null;
+          }
+          seen[topic] = notes;
+        }
+        choose("#electTopic", "guide");
+        q("#electRun").click();
+        fit();
+        const table = q("#electOutput .guide-times").outerHTML;
+        q("#guidePrint").click();
+        if (!table || guide !== table || q("#print-scroll"))
+          throw Error("指引印本未还原");
+        seen.guide = all("#electOutput .guide-times small").map(
+          el => el.textContent
+        );
+        return seen;
+      });
+      A.deepEqual(results, {
+        work: ["朱雀慎用", "玄武慎用", "六吉·明堂"],
+        launch: ["玄武慎用"],
+        business: ["六吉·玉堂", "六吉·明堂"],
+        guide: ["朱雀慎用", "六吉·玉堂", "玄武慎用", "六吉·明堂", "六吉·明堂"],
+      });
+      await month("2025-01");
+      for (const topic of ["work", "guide"]) {
+        await p.select("#electTopic", topic);
+        await p.click("#electRun");
+        const list = await p.$eval("#electOutput", e => e.textContent);
+        A.match(list, /朱雀慎用/);
+        A.doesNotMatch(list, /2025-01-30|1 月 30 日/);
+      }
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "三类六条、三版单印与合印、指引表五段时神及旧天刑撤回通过"
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+})();
