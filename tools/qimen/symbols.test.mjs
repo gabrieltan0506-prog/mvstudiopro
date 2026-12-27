@@ -74,8 +74,9 @@ for (const [date, para, expected] of examples) {
     "W09 ¶" + para
   );
 }
-// 第 43 图 W09 ¶3783–3802 只记戊午时，分钟未知。按 W01 ¶120 检查首末分钟。
-for (const minute of ["10:55", "12:54"]) {
+// 第 43 图 W09 ¶3783–3802 只记戊午时。《移星换斗实战技术揭秘》第 262 页载 11:03。
+// 按 W01 ¶120 另核首末分钟。
+for (const minute of ["10:55", "11:03", "12:54"]) {
   const c = chart("2006-06-28T" + minute);
   assert.deepEqual(c.pillars, ["丙戌", "甲午", "戊子", "戊午"]);
   assert.deepEqual([c.dun, c.ju, c.chief, c.gate], ["阴", 9, 9, 9]);

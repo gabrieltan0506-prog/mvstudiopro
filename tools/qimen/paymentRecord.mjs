@@ -74,6 +74,21 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
   for (const [i, label] of stages[mode].entries()) {
     const date = records[i]?.date,
       time = records[i]?.time;
+    // 《实战案例精解》纸298只给协商相对时间，还款另有结果，不能反填日期。
+    const undated = records[i]?.undated;
+    if (undated !== undefined && typeof undated !== "boolean")
+      throw Error("请核对实收日期状态");
+    if (undated) {
+      if (
+        mode !== "repayment" ||
+        label !== "实际收回" ||
+        date !== "" ||
+        time !== ""
+      )
+        throw Error("仅借出款实际收回且日期时间均留空时可记日期不详");
+      entries.push({ label, undated: true, points: [] });
+      continue;
+    }
     if (date === "" && time === "") continue;
     if (
       typeof date !== "string" ||
@@ -206,21 +221,55 @@ export function paymentPanel(c, mode, seats) {
     time.autocomplete = date.autocomplete = "off";
     return { date, time };
   });
+  const actual = fields.at(-1);
+  let undated;
+  if (mode === "repayment") {
+    const row = add(panel, "div");
+    row.className = "when-pick";
+    undated = add(add(row, "label", "实际收回记录"), "select");
+    undated.autocomplete = "off";
+    add(undated, "option", "按日期核对，未确认可留空").value = "";
+    add(undated, "option", "确认已收，日期不详").value = "unknown";
+    add(
+      panel,
+      "small",
+      "仅知已收时，请先留空实收日期和时间。对方回应、提出协商或承诺还款都不算实收。"
+    );
+    undated.oninput = render;
+  }
   const reset = add(panel, "button", "清除记录");
   reset.type = "button";
   const result = add(panel, "div");
   result.setAttribute("aria-live", "polite");
   function render() {
     result.replaceChildren();
+    const unknown = undated?.value === "unknown";
+    if (undated) {
+      actual.date.disabled = actual.time.disabled = unknown;
+      undated.disabled =
+        !unknown && Boolean(actual.date.value || actual.time.value);
+    }
     try {
       const { entries, note } = paymentRecord(
         c,
         mode,
-        fields.map(({ date, time }) => ({ date: date.value, time: time.value }))
+        fields.map(field => ({
+          date: field.date.value,
+          time: field.time.value,
+          undated: field === actual && unknown,
+        }))
       );
       if (!entries.length) return;
       add(result, "p", note);
       for (const record of entries) {
+        if (record.undated) {
+          add(
+            result,
+            "p",
+            "实际收回 · 日期不详。只记结果，不排日支，不借用回复日或约定日。"
+          );
+          continue;
+        }
         const { label, date, time, order, points } = record;
         const title =
           label + " · " + date + (time ? " " + time : "") + " · " + order;
@@ -270,6 +319,7 @@ export function paymentPanel(c, mode, seats) {
   }
   for (const { date, time } of fields) date.oninput = time.oninput = render;
   reset.onclick = () => {
+    if (undated) undated.value = "";
     for (const { date, time } of fields) date.value = time.value = "";
     render();
   };

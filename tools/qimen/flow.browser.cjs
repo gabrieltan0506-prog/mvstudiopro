@@ -243,11 +243,35 @@ const A = require("node:assert/strict");
       await p.select("#moneyMode", "repayment");
       A.equal(await text(receipts), "");
       await p.click("#paymentRecord summary");
+      const undated = "#paymentRecord select";
+      const receiptDate = "#paymentRecord input[type=date]";
+      await p.select(undated, "unknown");
+      A.match(await text(receipts), /已登记收回款项.*日期不详.*不排日支/s);
+      A.equal((await p.$$("#paymentRecord [data-slot]")).length, 0);
+      A.equal((await p.$$(receiptDate + ":disabled")).length, 1);
+      await fillStage(0, "2020-01-03");
+      A.equal((await p.$$("#paymentRecord [data-slot]")).length, 9);
+      A.match(await text(receipts), /对方回复.*实际收回 · 日期不详/s);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#paymentRecord", e => getComputedStyle(e).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      await p.click("#paymentRecord button");
+      A.equal(await text(receipts), "");
+      A.equal(await p.$eval(undated, n => n.value), "");
+      A.equal((await p.$$(receiptDate + ":disabled")).length, 0);
       await fillStage(2, "2020-01-05");
       await fillStage(4, "2020-01-04");
       A.match(await text(receipts), /是否全部收回另核.*约定还款.*实际收回/s);
+      A.equal(await p.$eval(undated, n => n.disabled), true);
+      await fillStage(4, "");
+      await p.select(undated, "unknown");
       await p.select("#moneyMode", "loan");
       A.equal(await text(receipts), "");
+      A.equal(await p.$(undated), null);
       await p.select("#loanDirection", "1");
       A.match(
         await text(".lead"),

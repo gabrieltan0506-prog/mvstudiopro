@@ -13,6 +13,29 @@ const day = known("2024-02-29"),
   early = known(day.date, "22:54"),
   late = known(day.date, "22:55"),
   tomorrow = known("2024-03-02");
+// 纸295–298 的“三天后”只限定对方现身协商，末句还款无独立日期。
+const collection = chart("2007-06-06T09:10");
+const undated = { ...blank, undated: true };
+const paid = paymentRecord(
+  collection,
+  "repayment",
+  [blank, blank, undated],
+  now
+);
+A.equal(paid.received, true);
+A.deepEqual(paid.entries, [{ label: "实际收回", undated: true, points: [] }]);
+A.match(paid.note, /是否全部收回另核/);
+for (const [mode, rows] of [
+  ["repayment", [undated, blank, blank]],
+  ["repayment", [blank, undated, blank]],
+  ["repayment", [blank, blank, { ...day, undated: true }]],
+  ["repayment", [blank, blank, { ...undated, time: "09:10" }]],
+  ["repayment", [blank, blank, { ...blank, undated: "true" }]],
+  ["loan", [blank, blank, blank, undated]],
+  ["business", [blank, blank, undated]],
+  ["investment", [blank, blank, undated]],
+])
+  A.throws(() => paymentRecord(collection, mode, rows, now), /日期/);
 const notification = loan(early, day, late);
 A.equal(notification.received, false);
 A.deepEqual(
