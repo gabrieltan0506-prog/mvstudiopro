@@ -68,8 +68,7 @@ export function phoneCompanyCase() {
   return c;
 }
 
-// 所选年只比对经营者原宫。空亡、全伏的转参不代替经营者，也不自动另选年份。
-export function companyYear(r, year, relation) {
+function owner(r, relation) {
   const source = projectSource(r);
   if (
     !source ||
@@ -95,6 +94,12 @@ export function companyYear(r, year, relation) {
     )
   )
     throw Error("请核对经营者和本盘的面测、遥测取人。");
+  return { c, present, pillar, stem, origin };
+}
+
+// 所选年只比对经营者原宫。空亡、全伏的转参不代替经营者，也不自动另选年份。
+export function companyYear(r, year, relation) {
+  const { c, present, pillar, stem, origin } = owner(r, relation);
   if (!Number.isInteger(year) || year < 1901 || year > 2099)
     throw Error("请填写 1901 至 2099 的四位立春年。");
   const gz = ganzhiFromIndex(yearGanzhiIndex(year));
@@ -121,6 +126,99 @@ export function companyYear(r, year, relation) {
   };
 }
 
+// W09 ¶3913、3917、3925、4464。平台的下一步从时干原宫翻，不能从空转宫接着翻。
+export function companyPlatform(r, relation) {
+  const { c, present, origin } = owner(r, relation);
+  const hour = c.pillars[3][0];
+  const { n, paths } = tracePalace(c, hour);
+  const byCell = new Map();
+  for (const [first] of paths.future) {
+    if (!byCell.has(first.n)) byCell.set(first.n, new Set());
+    byCell.get(first.n).add(first.stem);
+  }
+  return {
+    hour,
+    n,
+    same: n === origin,
+    move: route(c, n, present),
+    next: Array.from(byCell, ([n, stems]) => ({ n, stems: [...stems] })),
+  };
+}
+
+function moveText(c, move) {
+  if (!move.reason) return "原宫不空，不转宫";
+  const cell = c.cells[move.dest];
+  return (
+    move.method +
+    "参看" +
+    cell.name +
+    "宫" +
+    (cell.void ? "，参看宫为空，止于此宫，不另取期" : "")
+  );
+}
+
+function platformCheck(r, relation, line) {
+  const { c } = r;
+  const section = line("details", "");
+  section.id = "companyPlatform";
+  const add = (tag, text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    section.append(el);
+  };
+  add("summary", "本盘平台与新市场 · 分看转宫和翻宫");
+  section.ontoggle = () => {
+    if (!section.open || !section.isConnected || section.childElementCount > 1)
+      return;
+    try {
+      const { hour, n, same, move, next } = companyPlatform(r, relation);
+      const base = c.cells[n].name + "宫";
+      add(
+        "p",
+        "平台取时干" +
+          hour +
+          (hour === "甲" ? "随值符" : "") +
+          "，原在" +
+          base +
+          (same ? "，与经营者同宫" : "") +
+          "。" +
+          moveText(c, move) +
+          "。"
+      );
+      for (const step of next) {
+        const stems = step.stems.join("、");
+        add(
+          "p",
+          "后续翻宫 · " +
+            base +
+            "地盘" +
+            stems +
+            " → 天盘" +
+            stems +
+            (step.n === n
+              ? "仍在原宫，到此为止"
+              : "在" + c.cells[step.n].name + "宫") +
+            (step.stems.length > 1 ? "，两干同宫只列一次" : "") +
+            "。"
+        );
+      }
+      section.append(
+        reviewBoard(c, "本盘 · 时干平台与后续翻宫", [
+          [n, "时干" + hour],
+          ...(move.reason ? [[move.dest, move.method]] : []),
+          ...next.map(step => [step.n, "翻" + step.stems.join("、")]),
+        ])
+      );
+      add(
+        "small",
+        "W09 第 3913、3917、3925 段的面测例，时辛在兑空，参看坎。另问平台下一步，书中看离，复排为兑宫地丁翻天丁。第 4464 段以时干地盘翻宫看新市场。翻宫不改变经营者原宫，也不据此选择年份或搬迁方位。"
+      );
+    } catch (error) {
+      add("p", error.message);
+    }
+  };
+}
+
 function yearCheck(r, relation, line) {
   const c = r.c;
   const label = line("label", "核对本盘企业发展所选年（立春换年）");
@@ -140,12 +238,6 @@ function yearCheck(r, relation, line) {
       const year = /^\d{4}$/.test(input.value) ? Number(input.value) : NaN;
       const { origin, pillar, stem, move, trigger, n, gz, start, end } =
         companyYear(r, year, relation);
-      const path = move.reason
-        ? move.method +
-          "参看" +
-          palace(move.dest) +
-          (c.cells[move.dest].void ? "，参看宫为空，止于此宫，不另取期" : "")
-        : "原宫不空，不转宫";
       const limit = end
         ? " 至 " + stamp(end) + " 前"
         : " 起，次年立春超出历法范围";
@@ -159,7 +251,7 @@ function yearCheck(r, relation, line) {
         "，原宫为" +
         palace(origin) +
         (c.cells[origin].void ? "，原宫空亡。" : "。") +
-        path +
+        moveText(c, move) +
         "。北京时间 " +
         stamp(start) +
         limit +
@@ -195,6 +287,7 @@ export function companyExample(r, relation) {
   box.ontoggle = () => {
     if (!box.open || !box.isConnected || box.childElementCount > 1) return;
     yearCheck(r, relation, line);
+    platformCheck(r, relation, line);
     line(
       "p",
       "面测例 · W09 第 4115、4643 段，同一经营者以日己在离，原书用 2008 年子填坎冲离看企业发展。另问第二家公司和人事时，取月、取年分开。"

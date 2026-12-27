@@ -1,9 +1,68 @@
 import A from "node:assert/strict";
 import { test } from "node:test";
-import { companyCase, phoneCompanyCase, companyYear } from "./companyCase.mjs";
+import {
+  companyCase,
+  phoneCompanyCase,
+  companyYear,
+  companyPlatform,
+} from "./companyCase.mjs";
 import { consult } from "./read.mjs";
 import { chart } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
+
+test("W09 经营平台兑空近参坎，问下一步则由兑地丁翻到离", () => {
+  const time = "2007-07-20T09:01";
+  const local = consult(time, "money", { present: true });
+  const c = local.c;
+  A.deepEqual(c.pillars, ["丁亥", "丁未", "乙卯", "辛巳"]);
+  A.deepEqual(
+    [
+      c.dun,
+      c.ju,
+      c.cells[7].sky,
+      c.cells[7].ground,
+      c.cells[9].sky,
+      c.cells[1].god,
+    ],
+    ["阴", 4, "辛", "丁", "丁", "值符"]
+  );
+  const here = companyPlatform(local, "ordinary");
+  const away = companyPlatform(
+    consult(time, "money", { present: false }),
+    "ordinary"
+  );
+  A.deepEqual([here.n, here.move.dest, away.move.dest], [7, 1, 4]);
+  A.deepEqual(here.next, [{ n: 9, stems: ["丁"] }]);
+  A.deepEqual(away.next, here.next);
+  A.equal(companyYear(local, 2008, "ordinary").origin, 4);
+  for (const method of ["chaibu", "zhirun"])
+    A.throws(
+      () =>
+        companyPlatform(
+          consult(time, "money", { method, present: true }),
+          "ordinary"
+        ),
+      /本人经营/
+    );
+});
+
+test("只翻原宫第一步，双干同宫两干并列，后一步寄干不重复", () => {
+  const inspect = (t, present = true) =>
+    companyPlatform(consult("2026-04-" + t, "money", { present }), "ordinary");
+  A.deepEqual(inspect("02T10:03").next, [{ n: 8, stems: ["乙", "庚"] }]);
+  A.deepEqual(inspect("03T10:03").next, [{ n: 9, stems: ["戊"] }]);
+  const whole = inspect("01T16:03");
+  A.deepEqual(
+    [whole.hour, whole.move.method, whole.move.dest, whole.n, whole.next],
+    ["甲", "伏吟近转", 1, 7, [{ n: 7, stems: ["庚"] }]]
+  );
+  const twice = inspect("08T08:03", false);
+  A.deepEqual(
+    [twice.same, twice.move.method, twice.move.dest, twice.n, twice.next],
+    [true, "远空", 8, 3, [{ n: 3, stems: ["壬"] }]]
+  );
+  A.equal(chart("2026-04-08T08:03").cells[8].void, true);
+});
 
 const annual = (t, present, year, more = {}) =>
   companyYear(

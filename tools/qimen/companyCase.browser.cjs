@@ -20,6 +20,22 @@ const { pathToFileURL } = require("node:url");
       A.equal(await result(), "");
     };
     const result = () => text(box + " [aria-live]");
+    const platform = async t => {
+      await set("#time", t);
+      await open();
+      await set("#companyYear", "2008");
+      const annual = await result();
+      const grid = await text(".grid");
+      const section = "#companyPlatform";
+      A.equal(await p.$(section + " figure"), null);
+      await p.click(section + " summary");
+      await p.waitForSelector(section + " figure", { timeout: 2500 });
+      A.equal((await p.$$(section + " [data-slot]")).length, 9);
+      A.equal(await text(".grid"), grid);
+      A.equal(await result(), annual);
+      A.ok(await p.$eval(section, e => e.scrollWidth <= e.clientWidth + 1));
+      return text(section);
+    };
     const absent = async () => A.equal(await p.$(box), null);
     const text = s => p.$eval(s, e => e.textContent);
     const set = (s, v) =>
@@ -126,6 +142,14 @@ const { pathToFileURL } = require("node:url");
       );
       await set("#companyYear", "2035");
       A.match(await result(), /卯到震三宫.*未冲填经营者原宫/);
+      A.match(
+        await platform("2007-07-20T09:01"),
+        /时干辛.*兑七宫.*远空参看巽四宫.*兑七宫地盘丁.*天盘丁在离九宫/s
+      );
+      A.match(
+        await platform("2026-04-08T08:03"),
+        /时干甲随值符.*与经营者同宫.*远空参看艮八宫.*止于此宫.*天盘壬仍在原宫/s
+      );
       await p.select("#relation", "peer");
       await absent();
       await p.select("#relation", "ordinary");
@@ -137,6 +161,21 @@ const { pathToFileURL } = require("node:url");
         await result(),
         /艮八宫.*近空参看震三宫.*止于此宫.*未冲填经营者原宫/
       );
+      A.match(
+        await platform("2007-07-20T09:01"),
+        /时干辛.*兑七宫.*近空参看坎一宫.*兑七宫地盘丁.*天盘丁在离九宫/s
+      );
+      A.match(await result(), /日干乙.*巽四宫.*子到坎一宫.*未冲填经营者原宫/);
+      A.match(
+        await platform("2026-04-01T16:03"),
+        /伏吟近转参看坎一宫.*天盘庚仍在原宫/s
+      );
+      const paired = await platform("2026-04-02T10:03");
+      A.match(paired, /地盘乙、庚.*天盘乙、庚在艮八宫/);
+      A.equal(paired.match(/后续翻宫 ·/g).length, 1);
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval("#companyPlatform", e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
       await p.select("#relation", "solo");
       await absent();
       await p.select("#relation", "ordinary");
