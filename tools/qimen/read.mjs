@@ -1105,6 +1105,7 @@ export function consult(
         "挑一套同难度卷限时完成，把失分分成不会、算错、没做完三类，再选占比最高的一类复练。";
     } else action = drills[subject] + "隔天再用一道同类题检验。";
   } else if (key === "health") {
+    if (method === "yinpan") data.pastCalendar = true;
     title = "把实际不适和近期生活变化记清楚";
     detail =
       "先看" +

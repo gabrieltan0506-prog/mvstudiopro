@@ -1,0 +1,151 @@
+import A from "node:assert/strict";
+import { test } from "node:test";
+import { consult } from "./read.mjs";
+import { manualChart } from "./chart.mjs";
+import { pastCalendar } from "./pastCalendar.mjs";
+import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
+
+const time = "2007-03-17T11:48";
+const ask = (opts = {}, when = time) =>
+  consult(when, "health", {
+    target: "mother",
+    present: true,
+    clientSex: "female",
+    ...opts,
+  });
+test("W09 ¶2666–2693 问母，壬在艮，未申在坤。历法定位不对照病情", () => {
+  const r = ask(),
+    {
+      c,
+      roles: { focus },
+    } = r;
+  A.deepEqual(c.pillars, ["丁亥", "癸卯", "庚戌", "壬午"]);
+  A.deepEqual([c.ju, c.dun, c.chief, c.gate], [3, "阳", 7, 3]);
+  // W09 ¶2670–2684 南上北下，按原图逐宫读主寄、星门、神和旬空。
+  A.deepEqual(
+    [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+      const x = c.cells[n];
+      return x.god + x.star + x.sky + x.door + x.ground + (x.void ? "空" : "");
+    }),
+    [
+      "玄武蓬丙景己",
+      "九地任癸死丁",
+      "九天冲戊惊乙庚空",
+      "白虎心辛杜戊",
+      "值符辅己开壬空",
+      "六合柱壬伤癸",
+      "太阴芮乙庚生丙",
+      "腾蛇英丁休辛",
+    ]
+  );
+  A.deepEqual(
+    [
+      focus.stem,
+      focus.n,
+      c.locate("壬"),
+      c.cells[8].door,
+      c.cells[8].star,
+      c.cells[8].pressure,
+    ],
+    ["壬", 8, 8, "伤", "柱", true]
+  );
+  A.equal(r.data.timing, undefined);
+  for (const [year, stem] of [
+    ["2003", "癸未"],
+    ["2004", "甲申"],
+  ]) {
+    const [v] = pastCalendar(r, "year", year);
+    A.equal(v.pillar, stem);
+    A.deepEqual(v.places, [
+      { n: 2, labels: ["年支" + stem[1]], relation: "对宫相冲" },
+    ]);
+  }
+  A.equal(
+    pastCalendar(ask({ target: "father" }), "year", "2004")[0].places[0]
+      .relation,
+    "在别宫"
+  );
+  // 下例仅测年月同宫，不把两条原文拼成日期。
+  const [before, after] = pastCalendar(r, "month", "2004-07");
+  A.equal(before.end, after.start);
+  A.deepEqual([before.month, after.month], ["庚午", "辛未"]);
+  A.deepEqual(after.places, [
+    { n: 2, labels: ["年支申", "月支未"], relation: "对宫相冲" },
+  ]);
+  const [a, b] = pastCalendar(r, "month", "2005-02");
+  A.equal(a.end, b.start);
+  A.equal(a.end, Math.ceil(lichunOfYear(2005) / 1000) * 1000);
+  A.deepEqual([a.pillar, b.pillar], ["甲申", "乙酉"]);
+});
+test("只查问时与当前时刻以前的完整时段，校验越界、方法与题型", t => {
+  const r = ask();
+  for (const [unit, value] of [
+    ["year", "2007"],
+    ["year", "2008"],
+    ["year", "1900"],
+    ["month", "2007-03"],
+    ["month", "2007-13"],
+    ["year", "2003.5"],
+    ["year", 2003],
+    ["time", "2004"],
+  ])
+    A.throws(() => pastCalendar(r, unit, value));
+  A.equal(pastCalendar(r, "month", "2007-02").length, 2);
+  for (const x of [
+    ask({ method: "chaibu" }),
+    ask({ method: "zhirun" }),
+    consult(time, "study", { present: true }),
+    { ...r, c: manualChart(time, 2) },
+    { ...r, c: { ...r.c, purpose: "birth" } },
+  ])
+    A.throws(() => pastCalendar(x, "year", "2004"), /问事原盘/);
+  t.mock.method(Date, "now", () => Date.parse("2004-08-01T00:00:00+08:00"));
+  A.throws(() => pastCalendar(r, "month", "2004-08"), /已经结束/);
+  A.throws(() => pastCalendar(r, "year", "2004"), /已经结束/);
+  A.equal(pastCalendar(r, "month", "2004-07").length, 2);
+});
+test("八身份面遥测，原宫不跟近远空或转宫变化，十二宫支逐年核对", () => {
+  let shifted = 0,
+    count = 0;
+  for (const target of [
+    "self",
+    "son",
+    "daughter",
+    "father",
+    "mother",
+    "brother",
+    "sister",
+    "spouse",
+  ])
+    for (const present of [true, false])
+      for (const sex of ["male", "female"])
+        for (const targetPresent of [true, false]) {
+          const r = ask({
+            target,
+            present,
+            clientSex: present ? sex : undefined,
+            readerSex: present ? undefined : sex,
+            targetPresent,
+          });
+          const orig = r.positions[0],
+            snapshot = JSON.stringify(r);
+          if (orig.n !== orig.dest) shifted++;
+          for (let y = 1994; y <= 2005; y++) {
+            const [point] = pastCalendar(r, "year", String(y));
+            const n = [1, 8, 8, 3, 4, 4, 9, 2, 2, 7, 6, 6][(y - 4) % 12];
+            A.equal(point.places[0].n, n);
+            A.equal(
+              point.places[0].relation,
+              n === orig.n
+                ? "本宫填实"
+                : n + orig.n === 10
+                  ? "对宫相冲"
+                  : "在别宫"
+            );
+            count++;
+          }
+          A.equal(JSON.stringify(r), snapshot);
+        }
+  A.ok(shifted > 0);
+  A.equal(count, 768);
+});

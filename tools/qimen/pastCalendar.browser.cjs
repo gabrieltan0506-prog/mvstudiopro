@@ -1,0 +1,131 @@
+const A = require("node:assert/strict");
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+(async () => {
+  const browser = await launch({
+    headless: "shell",
+    args: [
+      "--disable-background-networking",
+      "--disable-sync",
+      "--no-first-run",
+    ],
+  });
+  try {
+    const p = await browser.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    p.on("request", r => {
+      if (!["file:", "data:"].includes(new URL(r.url()).protocol))
+        errors.push(r.url());
+    });
+    await p.setOfflineMode(true);
+    const set = (s, v) =>
+      p.$eval(
+        s,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const txt = () => p.$eval("#pastResult", e => e.textContent);
+    const open = () => p.click("#pastCalendar summary");
+    const fit = async () =>
+      A.deepEqual(
+        await p.$$eval(
+          "body,#pastCalendar,#pastResult,#pastCalendar input,#pastCalendar figure,#pastCalendar [data-slot]",
+          nodes =>
+            nodes
+              .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
+              .map(n => n.id || n.className)
+        ),
+        []
+      );
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 960 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#health");
+      await set("#time", "2007-03-17T11:48");
+      await p.select("#target", "mother");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "away");
+      await open();
+      A.equal(await txt(), "");
+      await set("#pastYear", "2004");
+      A.match(
+        await txt(),
+        /母亲取壬.*东北.*时干壬同宫.*甲申年.*年支申落西南，对宫相冲/s
+      );
+      A.equal((await p.$$("#pastResult [data-slot]")).length, 9);
+      A.equal(
+        await p.$("#timing,#timingForm,#calendarReview,#guidePrint"),
+        null
+      );
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#pastCalendar")
+        ).screenshot({ path: process.argv[3] + "/review" + width + ".png" });
+      await p.select("#pastUnit", "month");
+      A.equal(await txt(), "");
+      await set("#pastMonth", "2004-07");
+      A.equal((await p.$$("#pastResult figure")).length, 2);
+      A.match(
+        await txt(),
+        /年支申、月支未落西南，对宫相冲。年月同宫，只计一处/
+      );
+      A.doesNotMatch(await txt(), /发病|病情|手术|治疗|应期|推断|调理|用药/);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#pastCalendar", n => getComputedStyle(n).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      await set("#pastMonth", "2007-03");
+      A.match(await txt(), /已经结束/);
+      A.equal(await p.$("#pastResult figure"), null);
+      await set("#pastMonth", "2004-02");
+      A.match(await txt(), /癸未年.*甲申年/s);
+      await open();
+      await p.waitForFunction(
+        () => !document.querySelector("#pastResult").textContent
+      );
+      A.equal(await p.$eval("#pastMonth", e => e.value), "");
+      await open();
+      await set("#pastMonth", "2004-07");
+      await p.select("#target", "father");
+      A.equal(await p.$("#pastCalendar"), null);
+      A.match(await p.$eval("#error", e => e.textContent), /在场/);
+      await p.select("#targetHere", "away");
+      A.equal(await txt(), "");
+      await open();
+      await set("#pastYear", "2004");
+      A.match(await txt(), /父亲取丁.*西北.*年支申落西南，在别宫/s);
+      await set("#time", "");
+      A.equal(await p.$("#pastCalendar"), null);
+      await set("#time", "2007-03-17T11:48");
+      for (const method of ["zhirun", "chaibu"]) {
+        await p.click("#" + method);
+        A.equal(await p.$("#pastCalendar"), null);
+      }
+      await p.click("#yinpan");
+      A.equal(await txt(), "");
+      await p.click("#job");
+      A.equal(await p.$("#pastCalendar"), null);
+      A.deepEqual(errors, []);
+      console.log(
+        width,
+        "问母与问父原盘、按年及按月、立春、已过时间、换题清空、打印和方法隔离通过"
+      );
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch(e => {
+  console.error(e);
+  process.exitCode = 1;
+});

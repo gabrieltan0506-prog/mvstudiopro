@@ -17,6 +17,7 @@ import { bindCashReview } from "./cashReviewView.mjs";
 import { periodJoint, jointView } from "./periodJoint.mjs";
 import { birthTiming, birthTimingView, periodHeading } from "./birthTiming.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
+import { bindPastCalendar } from "./pastCalendar.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
 import { pairedStyle } from "./electionScroll.mjs";
 import { activityLabel, chosenDirections } from "./electionItems.mjs";
@@ -810,6 +811,7 @@ function ask() {
   bindInvestmentReview(main, r, jumpToPalace);
   bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
+  if (key === "health") bindPastCalendar(main, r);
   bindFamilyReview(
     main.querySelector("article"),
     c,
