@@ -218,7 +218,7 @@ export function bidNoticePanel(r) {
           ? "留在原宫"
           : (move === "远空" ? "远空转" : move + "到") + palace(dest)) +
         "，" +
-        (contact ? "与" + contact + "同宫" : "与双方分宫") +
+        (contact ? "正是" + contact + "原宫" : "与双方原宫均不同") +
         "。"
     );
     line(
@@ -235,7 +235,7 @@ export function bidNoticePanel(r) {
             : "与标事原宫不同宫，也不相冲") +
         "。" +
         (candidate
-          ? "申日冲艮，时乙远转到我方所在的乾宫。"
+          ? "申日冲艮，时乙远转到乾六宫，正是我方原宫。"
           : "此盘不符合原例的取期条件，不列获讯日期。")
     );
     if (candidate) {
