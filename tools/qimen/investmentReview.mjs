@@ -1,4 +1,4 @@
-import { paymentPanel } from "./paymentRecord.mjs";
+import { paymentChart, paymentPanel } from "./paymentRecord.mjs";
 import { relation } from "./chart.mjs";
 import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
@@ -15,8 +15,6 @@ const caution = {
   戊庚: "钱已付出，周转可能受阻。",
   戊辛: "留意资金接续受阻。",
 };
-const original = c =>
-  c?.purpose === "question" && c.method === "yinpan" && !c.manual && c.time;
 function readSeats(c, seats) {
   return [...new Set(seats.map(([, n]) => n))].map(n => {
     const cell = c.cells[n];
@@ -50,7 +48,8 @@ function readSeats(c, seats) {
 }
 
 export function investmentReview(c) {
-  if (!original(c)) return null;
+  c = paymentChart(c);
+  if (!c) return null;
   const { capital, sales, limitation } = capitalAndSales(c);
   const seats = [
     ["资金", capital.n],
@@ -94,7 +93,8 @@ function repaymentLink(debtor, lender) {
 // W22 ¶1028–1031、W27 ¶1271–1273。天乙取值符现宫本位星转到的宫。
 // 星与原宫地盘主干同转，含寄坤时也只追原宫主干，不用值使代替天乙。
 export function repaymentReview(c) {
-  if (!original(c)) return null;
+  c = paymentChart(c);
+  if (!c) return null;
   const lender = c.cells[c.chief];
   const debtor = c.cells[c.locate(lender.ground[0])];
   const seats = [
@@ -128,7 +128,8 @@ export function repaymentReview(c) {
 
 // W02 第223段单独读日、月、时，不借用值符、天乙的落宫或断语。
 export function repaymentPillars(c) {
-  if (!original(c) || c.purpose !== "question") return null;
+  c = paymentChart(c);
+  if (!c) return null;
   const [month, day, hour] = c.pillars.slice(1).map(p => c.locate(p[0]));
   const debtor = c.cells[month];
   const resistance = relation(month, day) === "我克" && debtor.god === "白虎";

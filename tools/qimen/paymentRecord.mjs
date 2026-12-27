@@ -1,3 +1,4 @@
+import { checkedQuestionChart } from "./election.mjs";
 import { branchPalace, chart } from "./chart.mjs";
 import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
 import { ganzhiIndex, ganzhiFromIndex } from "../../shared/bazi/constants.ts";
@@ -51,15 +52,25 @@ function tradePoints(c, date, time, start, end) {
   return result;
 }
 
-export function paymentRecord(c, mode, records, now = Date.now()) {
-  if (
-    c?.purpose !== "question" ||
-    c.method !== "yinpan" ||
-    c.manual ||
-    !c.time ||
-    !Object.hasOwn(stages, mode)
-  )
+// 问前问后与用神必须来自同一原盘，不能沿用转宫后的外圈或外部定位函数。
+export function paymentChart(c) {
+  if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual || !c.time)
+    return null;
+  return checkedQuestionChart(c);
+}
+
+function recordChart(c, mode) {
+  const original = paymentChart(c);
+  if (!original || !Object.hasOwn(stages, mode))
     throw Error("请核对原问事阴盘与款项");
+  return original;
+}
+
+export function paymentRecord(c, mode, records, now = Date.now()) {
+  return reviewPayments(recordChart(c, mode), mode, records, now);
+}
+
+function reviewPayments(c, mode, records, now = Date.now()) {
   // 原有四栏从口头承诺起。旧记录不往前挪作递件或受理。
   const labels =
     mode === "loan" && records?.length === loanResults.length
@@ -178,6 +189,7 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
   return { entries, received, note: filing + note + warnings.join("") };
 }
 export function paymentPanel(c, mode, seats) {
+  c = recordChart(c, mode);
   const panel = document.createElement("details");
   panel.id = "paymentRecord";
   const trade = tradeMode(mode);
@@ -283,7 +295,7 @@ export function paymentPanel(c, mode, seats) {
       return;
     }
     try {
-      const { entries, note } = paymentRecord(
+      const { entries, note } = reviewPayments(
         c,
         mode,
         fields.map(field => ({

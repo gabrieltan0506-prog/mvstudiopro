@@ -609,6 +609,19 @@ export function bindCalendarReview(r, root, text, show) {
         spans.findIndex(v => ms >= v.start && (v.end === null || ms < v.end));
       const outside = i =>
         i < 0 ? "记录在上表时段之外，仅核对年支落宫。" : "";
+      // 立春前后即使同宫，也要按每段的实际起点判断是否在逐年表内。
+      const renderPart = part => {
+        const i = at(part.start);
+        const range =
+          field === fields.time
+            ? ""
+            : stamp(part.start) + " 至 " + stamp(part.end) + "。";
+        renderMatch(
+          part,
+          i,
+          range + (i < 0 ? "记录在上表时段之外，仅核对年支和月支落宫。" : "")
+        );
+      };
       try {
         if (activeStage?.limited && sameRecord(activeStage, field)) {
           const hint = document.createElement("p");
@@ -616,12 +629,7 @@ export function bindCalendarReview(r, root, text, show) {
             activeStage.label +
             " · 按同次考试先后缩小范围，以下为可能时段，终点不含在内。";
           result.append(hint);
-          for (const part of activeStage.parts)
-            renderMatch(
-              part,
-              at(part.start),
-              stamp(part.start) + " 至 " + stamp(part.end)
-            );
+          activeStage.parts.forEach(renderPart);
         } else if (field === fields.month) {
           const parts = checkStudyMonth(c, value);
           const hint = document.createElement("p");
@@ -630,12 +638,7 @@ export function bindCalendarReview(r, root, text, show) {
             parts[1].month.jie +
             "，按北京时间分两段。两图均沿用问事原盘，月支只标位置。同宫不重复计，不能据此断录取。";
           result.append(hint);
-          for (const part of parts)
-            renderMatch(
-              part,
-              at(part.start),
-              stamp(part.start) + " 至 " + stamp(part.end)
-            );
+          parts.forEach(renderPart);
         } else if ([fields.date, fields.time, fields.minute].includes(field)) {
           const minuteOnly = field === fields.minute;
           const parts = studyRecord(c, value, minuteOnly);
@@ -650,17 +653,7 @@ export function bindCalendarReview(r, root, text, show) {
               "时刻未定，分别核对交节前后。";
             result.append(hint);
           }
-          for (const part of parts) {
-            const i = at(part.start);
-            renderMatch(
-              part,
-              i,
-              (field === fields.date || minuteOnly
-                ? stamp(part.start) + " 至 " + stamp(part.end) + "。"
-                : "") +
-                (i < 0 ? "记录在上表时段之外，仅核对年支和月支落宫。" : "")
-            );
-          }
+          parts.forEach(renderPart);
         } else if (field === fields.year) {
           if (!/^\d{4}$/.test(value)) throw Error("请填写四位立春年份");
           const match = checkStudyYear(c, { lichunYear: Number(value) });

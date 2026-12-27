@@ -1,4 +1,4 @@
-import { paymentPanel } from "./paymentRecord.mjs";
+import { paymentChart, paymentPanel } from "./paymentRecord.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { relation, ring } from "./chart.mjs";
@@ -11,12 +11,6 @@ import {
   controls,
 } from "../../shared/bazi/constants.ts";
 
-function original(c) {
-  return (
-    c?.method === "yinpan" && c.purpose === "question" && !c.manual && c.time
-  );
-}
-
 // W22 ¶1027 仅写地生天。原有主干法与 W12 ¶362、W36 ¶935、1025 的星法分读。
 // 所往实方由本人指定，不从座位推算，不遍历推荐。
 function vertical(ground, sky) {
@@ -27,7 +21,8 @@ function vertical(ground, sky) {
 }
 
 export function loanDirection(c, n) {
-  if (!original(c) || !ring.includes(n)) return null;
+  c = paymentChart(c);
+  if (!c || !ring.includes(n)) return null;
   const cell = c.cells[n],
     { sky, ground } = cell;
   const stems = vertical(STEM_ELEMENT[ground[0]], STEM_ELEMENT[sky[0]]);
@@ -79,7 +74,8 @@ const pairs = {
   比和: "符使比和",
 };
 export function loanReview(c) {
-  if (!original(c)) return null;
+  c = paymentChart(c);
+  if (!c) return null;
   const a = c.cells[c.chief],
     b = c.cells[c.gate];
   const label = pairs[relation(a.n, b.n)];

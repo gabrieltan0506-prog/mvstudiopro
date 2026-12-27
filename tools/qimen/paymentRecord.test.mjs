@@ -1,5 +1,11 @@
 import A from "node:assert/strict";
 import { chart, manualChart, branchPalace } from "./chart.mjs";
+import { loanReview, loanDirection } from "./loanReview.mjs";
+import {
+  investmentReview,
+  repaymentReview,
+  repaymentPillars,
+} from "./investmentReview.mjs";
 import { paymentRecord } from "./paymentRecord.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 const c = chart("2024-02-29T22:55"),
@@ -255,3 +261,39 @@ const layout = p => [
 for (const t of ["13:17", "13:38"])
   A.deepEqual(layout(hotel(t)), ["己未", 3, 9, 4]);
 A.deepEqual(layout(hotel("12:00")), ["戊午", 2, 9, 1]);
+
+// 回查的问前问后和原宫都以同一张自然问盘为准，借入款兼查旧四栏。
+for (const input of [
+  { ...manualChart(c.time, c.ju), manual: false },
+  { ...manualChart(c.time, 2), manual: false },
+  { ...c, time: "2024-03-01T11:55" },
+  { ...c, cells: { ...c.cells, 8: { ...c.cells[8], shiftedOuter: "辛" } } },
+]) {
+  for (const [mode, size] of [
+    ["business", 3],
+    ["investment", 3],
+    ["loan", 6],
+    ["loan", 4],
+    ["repayment", 3],
+  ]) {
+    const records = [
+      ...Array(size - 1).fill(blank),
+      known("2024-03-01", "10:00"),
+    ];
+    A.throws(() => paymentRecord(input, mode, records, now), /重新起局/);
+  }
+  for (const review of [
+    investmentReview,
+    repaymentReview,
+    repaymentPillars,
+    loanReview,
+    loanDirection,
+  ])
+    A.throws(() => review(input, 7), /重新起局/);
+}
+const changedLocator = { ...c, locate: () => A.fail("不能沿用外部定位") };
+A.deepEqual(repaymentReview(changedLocator), repaymentReview(c));
+A.deepEqual(
+  paymentRecord(changedLocator, "business", [day, blank, blank], now),
+  paymentRecord(c, "business", [day, blank, blank], now)
+);
