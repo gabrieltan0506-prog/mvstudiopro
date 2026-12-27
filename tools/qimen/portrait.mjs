@@ -274,7 +274,7 @@ export function portrait({
   direction,
   dirColor,
   pattern,
-  purpose,
+  purposes,
   route,
   stems,
   drawBoard,
@@ -286,6 +286,7 @@ export function portrait({
   brush,
 }) {
   const fan = style === "fan";
+  const multi = purposes.length > 1;
   const { upper, lower, primary, secondary } = theme;
   const title =
     fan && cell.door === "开" ? ["一扇春光", "万里前程"] : theme.title;
@@ -320,8 +321,16 @@ export function portrait({
       text(600, 852, day, 37, ink, song, 1) +
       text(600, 900, pillars, 29, goldInk, kai, 3);
     b +=
-      rect(270, 927, 660, 660, "#fffdf5", ink, 2) +
-      drawBoard(600, 1257, 645) +
+      rect(
+        multi ? 282 : 270,
+        927,
+        multi ? 636 : 660,
+        multi ? 636 : 660,
+        "#fffdf5",
+        ink,
+        2
+      ) +
+      drawBoard(600, multi ? 1245 : 1257, multi ? 621 : 645) +
       couplets(145, 1030, 54, 77, ink);
     b +=
       text(226, 634, info, 31, ink, kai, 1) +
@@ -370,21 +379,17 @@ export function portrait({
       1
     );
   }
+  const start = fan ? (multi ? 1593 : 1615) : multi ? 1570 : 1583;
+  const routeY = fan ? 1657 : multi ? 1636 : 1628;
   b +=
     '<g data-purpose="true">' +
-    text(
-      600,
-      fan ? 1615 : 1583,
-      purpose,
-      Math.min(27, Math.floor(716 / purpose.length) - 1),
-      ink,
-      song,
-      1
-    ) +
-    "</g>";
-  b +=
-    '<g data-departure="true">' +
-    text(600, fan ? 1657 : 1628, route, 23, ink, song, 0) +
+    purposes
+      .map((s, i) =>
+        text(600, start + 32 * i, s, multi ? 25 : 27, ink, song, 1)
+      )
+      .join("") +
+    '</g><g data-departure="true">' +
+    text(600, routeY, route, 23, ink, song, 0) +
     "</g>";
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1697" width="1200" height="1697" data-format="' +

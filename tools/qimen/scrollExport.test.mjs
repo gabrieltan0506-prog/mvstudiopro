@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { launch } from "puppeteer";
 import { electionCalendar } from "./election.mjs";
+import { activities } from "./electionItems.mjs";
 import { electionView } from "./electionView.mjs";
 
 // 小寒切开同一时辰。月柱不同，但日期、时柱、方位和横批均相同。
@@ -161,6 +162,11 @@ try {
         "山川毓秀-万物丰成",
         "16:25 到目的地北侧，停约 30 分钟再往正南",
       ],
+      [
+        "2027-06-27T10:55",
+        "晚照含山-大地安宁",
+        "10:25 到目的地东侧，停约 30 分钟再往正西",
+      ],
     ]) {
       const row = electionCalendar(time, 1).rows[0],
         period = row.periods[0];
@@ -170,7 +176,14 @@ try {
         layout === "fan" && cell.door === "开"
           ? "一扇春光-万里前程"
           : originalTitle;
-      entries.push({ row, index: period.check.indexOf(item), title, route });
+      const purpose = "宜" + activities(period, item);
+      entries.push({
+        row,
+        index: period.check.indexOf(item),
+        title,
+        route,
+        purpose,
+      });
       const suffix = [
         row.date,
         period.hour + "时",
@@ -202,6 +215,23 @@ try {
               .querySelector("#print-scroll svg")
               .isEqualNode(svg);
           };
+          await document.fonts.ready;
+          result.purpose = [...svg.querySelectorAll("[data-purpose] text")].map(
+            t => {
+              const { x, y, width, height } = t.getBBox();
+              return {
+                content: t.textContent,
+                size: Number(t.getAttribute("font-size")),
+                x,
+                y,
+                width,
+                height,
+              };
+            }
+          );
+          result.routeTop = svg
+            .querySelector("[data-departure] text")
+            .getBBox().y;
           result.palaces = svg.querySelectorAll("[data-palace]").length;
           result.rim = svg.querySelectorAll("[data-rim]").length;
           result.ids = svg.querySelectorAll("[id]").length;
@@ -232,6 +262,21 @@ try {
         title.replace("-", " · ") + "　" + item.direction + cell.door + "门"
       );
       A.ok(result.departure.includes(route), result.departure);
+      A.equal(result.purpose.map(t => t.content).join(""), purpose);
+      if (time === "2027-06-27T10:55") A.equal(result.purpose.length, 2);
+      for (const [i, line] of result.purpose.entries()) {
+        A.ok(
+          line.size >= 25 &&
+            line.width > 0 &&
+            line.width <= (vertical ? 716 : 505),
+          JSON.stringify(line)
+        );
+        A.ok(
+          line.y + line.height < (result.purpose[i + 1]?.y ?? result.routeTop),
+          JSON.stringify(result.purpose)
+        );
+        if (i > 0) A.ok(result.purpose[i - 1].content.endsWith("、"));
+      }
       A.equal(result.palaces, 9);
       A.equal(result.rim, 8);
       A.equal(result.ids, 0);
@@ -334,7 +379,7 @@ try {
       }).promise;
       try {
         A.equal(pdf.numPages, entries.length);
-        for (const [i, { row, title, route }] of entries.entries()) {
+        for (const [i, { row, title, route, purpose }] of entries.entries()) {
           const printed = await pdf.getPage(i + 1);
           const portrait = mixed && i === 1 ? !vertical : vertical;
           A.ok(
@@ -358,6 +403,10 @@ try {
               .includes(route.replace(/\s/g, "").normalize("NFKC")),
             text
           );
+          A.ok(
+            text.normalize("NFKC").includes(purpose.normalize("NFKC")),
+            text
+          );
           A.ok(!text.includes("不应入册"));
         }
       } finally {
@@ -369,7 +418,7 @@ try {
       layout,
       width,
       height,
-      "三门PNG、单张打印副本、三页A4纸向、顺序与文字、失效与异常恢复通过"
+      "三门PNG、单张打印副本、四页A4纸向、顺序与文字、失效与异常恢复通过"
     );
   }
 } finally {

@@ -256,6 +256,29 @@ function cloud(x, y, k) {
   return `<path transform="translate(${x} ${y}) scale(${k})" stroke="#b78b29" stroke-width="1.7" stroke-linecap="round" fill="none" d="M-140 6H8c31 0 32-35 8-35C2-29-5-10 9-9C21-7 21-20 14-20 M-193 16H72c22 0 23-29 6-29C67-13 63 1 74 1 M-93-6H-43c-13-23 22-41 32-20 5 13-10 18-14 8 M-55 27H152 M-70 40H58 M-106 40H-87 M111 16H156"/>`;
 }
 
+// 同一方可能有几项用途。只从顿号后断开，优先少行，再尽量平衡每行。
+function purposeLines(value, limit, maxRows) {
+  const cuts = Array.from(value.matchAll(/、/g), m => m.index + 1);
+  for (let count = 1; count <= maxRows; count++) {
+    function fit(start, left) {
+      if (value.length - start > limit * left) return null;
+      if (left === 1) return [value.slice(start)];
+      const ideal = start + (value.length - start) / left;
+      const choices = cuts
+        .filter(n => n > start && n - start <= limit)
+        .sort((a, b) => Math.abs(a - ideal) - Math.abs(b - ideal));
+      for (const n of choices) {
+        const rest = fit(n, left - 1);
+        if (rest) return [value.slice(start, n), ...rest];
+      }
+      return null;
+    }
+    const lines = fit(0, count);
+    if (lines) return lines;
+  }
+  throw Error("适用事项超出版面，请核对用途");
+}
+
 export function pairedStyle(item) {
   if (item.pattern === "青龙回首") return "red";
   if (item.pattern === "重诈") return "fan";
@@ -312,7 +335,7 @@ export function electionScroll(
       direction,
       dirColor: tones[c.phase].ink,
       pattern,
-      purpose,
+      purposes: purposeLines(purpose, 25, 2),
       route,
       stems: pair,
       drawBoard: (x, y, width) =>
@@ -329,6 +352,12 @@ export function electionScroll(
       song,
       brush,
     });
+  const lines = purposeLines(purpose, 19, 3);
+  const baseline = lines.length === 1 ? 1015 : lines.length === 2 ? 976 : 959;
+  const size = Math.min(
+    29,
+    Math.floor(505 / Math.max(...lines.map(s => s.length))) - 1
+  );
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1697 1200" width="1697" height="1200" role="img" aria-label="${title.join(" · ")}　${label}" data-scroll-title="${title.join("-")}" data-theme="${primary}${secondary}" lang="zh-CN">
  <rect width="1697" height="1200" fill="#f2f1e6"/>${mountains}
  <g fill="none" stroke="#ad842b"><rect x="36" y="36" width="1625" height="1128" stroke-width="2"/><rect x="45" y="45" width="1607" height="1110"/></g>
@@ -349,7 +378,7 @@ export function electionScroll(
  ${text(1325, 655, c.door + "门", 164, main.ink, brush, 0, 0.018)}
  ${text(1325, 740, key, 31, ink)}
  ${text(1325, 797, line, Math.min(37, Math.floor(395 / line.length) - 2), main.deep, song, 2)}
- <g data-purpose="true">${text(1325, 1015, purpose, Math.min(29, Math.floor(505 / purpose.length) - 1), ink, song, 1)}</g>
+ <g data-purpose="true">${lines.map((s, i) => text(1325, baseline + 37 * i, s, size, ink, song, 1)).join("")}</g>
  <rect x="316" y="1060" width="1068" height="66" rx="6" fill="#fffaf0" stroke="#ba9a5e"/>
  <g data-departure="true">${text(850, 1104, route, 29, ink, song, 1)}</g>
  </svg>`;
