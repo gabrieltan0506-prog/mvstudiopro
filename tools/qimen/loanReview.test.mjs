@@ -67,6 +67,22 @@ for (let i = 0; i < 720; i++) {
       d.detail.includes("寄干"),
       cell.sky.length + cell.ground.length > 2
     );
+    const base = " 蓬芮冲辅禽心柱任英"[n];
+    const top = "水土木木土金金土火"["蓬芮冲辅禽心柱任英".indexOf(cell.star)];
+    const bottom = cell.phase;
+    const expected =
+      top === bottom
+        ? "比和"
+        : generates(bottom, top)
+          ? "地生天"
+          : generates(top, bottom)
+            ? "天生地"
+            : controls(top, bottom)
+              ? "天克地"
+              : "地克天";
+    A.equal(d.stars, expected);
+    A.ok(d.detail.includes("本位天" + base + bottom));
+    A.equal(d.detail.includes("分列待核"), d.stems !== d.stars);
     dirs++;
   }
   A.equal(loan.dead, a.door === "死");

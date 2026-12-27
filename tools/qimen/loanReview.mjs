@@ -4,7 +4,12 @@ import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { relation, ring } from "./chart.mjs";
 import { gengParts, patternReview } from "./patternReview.mjs";
 import { compass } from "../../shared/qimenFace.ts";
-import { STEM_ELEMENT, generates } from "../../shared/bazi/constants.ts";
+import { starPhase } from "../../shared/qimenInk.ts";
+import {
+  STEM_ELEMENT,
+  generates,
+  controls,
+} from "../../shared/bazi/constants.ts";
 
 function original(c) {
   return (
@@ -12,15 +17,29 @@ function original(c) {
   );
 }
 
-// W22 ¶1027 仅核实已去的方位，不从座位推算，不遍历推荐。
+// W22 ¶1027 仅写地生天。原有主干法与 W12 ¶362、W36 ¶935、1025 的星法分读。
+// 所往实方由本人指定，不从座位推算，不遍历推荐。
+function vertical(ground, sky) {
+  if (ground === sky) return "比和";
+  if (generates(ground, sky)) return "地生天";
+  if (generates(sky, ground)) return "天生地";
+  return controls(ground, sky) ? "地克天" : "天克地";
+}
+
 export function loanDirection(c, n) {
   if (!original(c) || !ring.includes(n)) return null;
   const cell = c.cells[n],
     { sky, ground } = cell;
-  const feeds = generates(STEM_ELEMENT[ground[0]], STEM_ELEMENT[sky[0]]);
+  const stems = vertical(STEM_ELEMENT[ground[0]], STEM_ELEMENT[sky[0]]);
+  const feeds = stems === "地生天";
+  // 从地盘主干查本位星，天禽仍随值符，不取代转盘主星。
+  const home = c.cells[c.locate(ground[0])].star;
+  const stars = vertical(starPhase[home], starPhase[cell.star]);
   const harms = palaceLabels(n, cell, c.chief);
   return {
     feeds,
+    stems,
+    stars,
     harms,
     detail:
       compass[n] +
@@ -29,10 +48,22 @@ export function loanDirection(c, n) {
       "为主，天盘" +
       sky[0] +
       "为客。" +
-      (feeds ? "主干地生天。" : "主干不构成地生天。") +
+      "主干" +
+      stems +
+      "。这是项目按主干复核的结果，W22 第1027段未明指干或星。" +
       (sky.length + ground.length > 2
         ? "同宫有寄干，讲义未明主寄取舍，此处只核主干。"
         : "") +
+      "另按星法（W12 第362段、W36 第1025段同类文字），本位天" +
+      home +
+      starPhase[home] +
+      "，天盘天" +
+      cell.star +
+      starPhase[cell.star] +
+      "，" +
+      stars +
+      "。" +
+      (stars === stems ? "两法同象，不重复计算。" : "两法不同，分列待核。") +
       (harms.length ? harms.join("、") + "，不以吉论。" : "") +
       "方位另看，不据此断到账。",
   };

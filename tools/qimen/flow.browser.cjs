@@ -288,6 +288,21 @@ const A = require("node:assert/strict");
       await fit();
       await p.select("#loanDirection", "");
       A.doesNotMatch(await text(".lead .review-key"), /实方/);
+      A.doesNotMatch(await text(".lead"), /本位天/);
+      for (const [hour, first, second] of [
+        ["02", "地生天", "天克地"],
+        ["10", "天克地", "地生天"],
+      ]) {
+        await set("time", "2025-03-11T" + hour + ":01");
+        await p.select("#loanDirection", "8");
+        const line = await text(".lead");
+        A.ok(line.includes("主干" + first + "。"));
+        A.match(
+          line,
+          new RegExp("本位天任土.*" + second + "。两法不同，分列待核")
+        );
+        await fit();
+      }
       await p.select("#loanDirection", "3");
       await set("time", "2020-01-03T08:00");
       A.equal(await p.$eval("#loanDirection", e => e.value), "");
