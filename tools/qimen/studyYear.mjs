@@ -1,3 +1,4 @@
+import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import { yearGanzhiIndex } from "../../shared/bazi/pillars.ts";
@@ -305,4 +306,35 @@ export function studyPalaceLine(c, n) {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+// W20 ¶500 仅提出六月升学问题。按 W09 ¶1523–1524 查已知月份的月支，
+// 公历月内的两段都回到问事原盘，不从学生宫反求报考或录取时间。
+export function checkStudyMonth(c, value) {
+  if (typeof value !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value))
+    throw Error("请填写完整的公历年月");
+  const [year, month] = value.split("-").map(Number);
+  if (year < 1901 || year > 2099)
+    throw Error("请核对公历月份，支持 1901 至 2099 年");
+  const first = Date.UTC(year, month - 1, 1, -8);
+  const end = Date.UTC(year, month, 1, -8);
+  // 一月小寒前仍为上一立春年的子月。二月跨立春，年柱也要切换。
+  return [month - 1, month].map(i => {
+    const y = i < 2 ? year - 1 : year;
+    const m = monthSpanOf(y, i < 2 ? i + 11 : i - 1);
+    const { stem, branch } = ganzhiFromIndex(yearGanzhiIndex(y));
+    const annual = checkStudyYear(c, { pillar: stem + branch });
+    const n = branchPalace(m.branch);
+    return {
+      ...annual,
+      start: Math.max(first, Math.ceil(m.start / 1000) * 1000),
+      end: Math.min(end, Math.ceil(m.end / 1000) * 1000),
+      month: {
+        pillar: m.stem + m.branch,
+        n,
+        jie: m.startJie,
+        marks: palaceLabels(n, c.cells[n], c.chief),
+      },
+    };
+  });
 }

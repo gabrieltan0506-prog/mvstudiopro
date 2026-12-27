@@ -4,6 +4,7 @@ import { compass } from "../../shared/qimenFace.ts";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import {
   checkStudyDate,
+  checkStudyMonth,
   checkStudyYear,
   studyYearContext,
   studyReading,
@@ -258,9 +259,10 @@ export function bindCalendarReview(r, root, text, show) {
       "<small>刑、墓只指所标天干。宫内有四害时，不凭吉格判好。</small><p>按立春分年，连续落在同一宫的年份合看一段。按北京时间列交节后首个整秒，含起点、不含终点。</p>" +
       spans.map(interval).join("") +
       (hasVariant ? variant : "") +
-      '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知日期和时间</option><option value="date">只知公历日期</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
+      '<div class="when-pick"><label>核对记录<select id="studyModePick"><option value="time">已知日期和时间</option><option value="date">只知公历日期</option><option value="month">只知公历月份</option><option value="year">已知立春年</option><option value="pillar">只知干支年</option></select></label>' +
       '<label>北京时间<input id="studyTime" type="datetime-local" step="1" min="1901-01-01T00:00" max="2099-12-31T23:59:59"></label>' +
       '<label hidden>公历日期<input id="studyDate" type="date" min="1901-01-01" max="2099-12-31"></label>' +
+      '<label hidden>公历月份<input id="studyMonth" type="month" min="1901-01" max="2099-12" placeholder="例如 2027-06"></label>' +
       '<label hidden>立春年（1901–2099）<input id="studyYear" inputmode="numeric" placeholder="例如 2008"></label>' +
       '<label hidden>干支年<select id="studyPillar"><option value="">请选择</option></select></label></div>' +
       '<div id="studyResult" aria-live="polite"></div>' +
@@ -372,6 +374,7 @@ export function bindCalendarReview(r, root, text, show) {
     const fields = {
       time: box.querySelector("#studyTime"),
       date: box.querySelector("#studyDate"),
+      month: box.querySelector("#studyMonth"),
       year: box.querySelector("#studyYear"),
       pillar: box.querySelector("#studyPillar"),
     };
@@ -400,7 +403,7 @@ export function bindCalendarReview(r, root, text, show) {
       current.setAttribute("aria-current", "true");
     };
     function renderMatch(match, index, caption) {
-      const { pillar, n } = match;
+      const { pillar, n, month } = match;
       const view = studyYearContext(c, child, match);
       if (index >= 0) {
         box.querySelectorAll(".study-span")[index].dataset.selected = "true";
@@ -419,15 +422,38 @@ export function bindCalendarReview(r, root, text, show) {
         (view.variant && !hasVariant && !result.querySelector(".study-variant")
           ? variant
           : "");
+      if (month) {
+        const same = month.n === child.n;
+        const note = same
+          ? "与" + learner + "同宫"
+          : month.n + child.n === 10
+            ? "在" + learner + "对宫"
+            : "与" + learner + "分宫";
+        section.insertAdjacentHTML(
+          "beforeend",
+          row(month.n, month.pillar + "月 · " + note) +
+            (same || n === month.n
+              ? ""
+              : limits("月支所到的", {
+                  name: c.cells[month.n].name,
+                  marks: month.marks,
+                }))
+        );
+      }
       section.append(
-        reviewBoard(c, "学业原局 · " + pillar + "年", [
-          [child.n, learner],
-          [n, "年支" + pillar[1]],
-          ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
-          ...(teacherPick?.checked
-            ? [[teacher.n, "班主任·年干" + teacher.stem]]
-            : []),
-        ])
+        reviewBoard(
+          c,
+          "学业原局 · " + pillar + "年" + (month ? month.pillar + "月" : ""),
+          [
+            [child.n, learner],
+            [n, "年支" + pillar[1]],
+            ...(month ? [[month.n, "月支" + month.pillar[1]]] : []),
+            ...(data.studyFu ? [[data.studyFu, "天辅参考"]] : []),
+            ...(teacherPick?.checked
+              ? [[teacher.n, "班主任·年干" + teacher.stem]]
+              : []),
+          ]
+        )
       );
       const reading = document.createElement("p");
       reading.className = "study-reading";
@@ -452,7 +478,21 @@ export function bindCalendarReview(r, root, text, show) {
       const outside = i =>
         i < 0 ? "记录在上表时段之外，仅核对年支落宫。" : "";
       try {
-        if (field === fields.date) {
+        if (field === fields.month) {
+          const parts = checkStudyMonth(c, value);
+          const hint = document.createElement("p");
+          hint.textContent =
+            "本月交" +
+            parts[1].month.jie +
+            "，按北京时间分两段。两图均沿用问事原盘，月支只标位置。同宫不重复计，不能据此断录取。";
+          result.append(hint);
+          for (const part of parts)
+            renderMatch(
+              part,
+              at(part.start),
+              stamp(part.start) + " 至 " + stamp(part.end)
+            );
+        } else if (field === fields.date) {
           const parts = checkStudyDate(c, value);
           if (parts.length === 2) {
             const hint = document.createElement("p");

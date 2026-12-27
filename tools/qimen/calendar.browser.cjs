@@ -76,7 +76,26 @@ const { pathToFileURL } = require("node:url");
       await fit();
       // 同结构测试时间，仅核日癸在乾、年丁在离，并非原案问时。
       await set("#time", "2007-02-08T11:00");
+      await p.select("#studyModePick", "month");
+      await set("#studyMonth", "2027-06");
+      A.match(await text("#studyResult"), /交芒种.*月支巳.*月支午/s);
+      A.equal((await p.$$("#studyResult [data-slot]")).length, 18);
+      const monthRows = await p.$$("#studyResult .review-row");
+      A.equal(monthRows.length, 4);
+      await monthRows[3].click();
+      A.equal(
+        await p.$eval("[data-palace].current", e => e.dataset.palace),
+        "9"
+      );
+      await fit();
+      await set("#studyMonth", "2027-02");
+      A.match(
+        await text("#studyResult"),
+        /交立春.*丙午年.*月支丑.*丁未年.*月支寅/s
+      );
+      A.equal(await p.$("#studyResult [aria-current=true]"), null);
       await p.select("#studyModePick", "year");
+      A.equal(await text("#studyResult"), "");
       await set("#studyYear", "2007");
       A.equal(await p.$(".teacher-reading"), null);
       await p.click("#studyTeacher");
