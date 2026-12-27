@@ -97,20 +97,8 @@ const A = require("node:assert/strict");
       await current();
       await open("#election");
     }
-    // 只收起普通择吉时保留选印，切入独立布局后旧图、旧打印都失效。
-    for (const target of ["shift", "manual", "lifeMode"]) {
-      await open("#election");
-      await p.select("#electTopic", "work");
-      await p.click("#electRun");
-      await p.select("#electStyle", "fan");
-      const single = await p.$("[data-print-scroll]");
-      const batch = await p.$("#electPrint");
-      await p.click("#election > summary");
-      await single.evaluate(b => b.click());
-      await batch.evaluate(b => b.click());
-      await open("#election");
-      A.equal(await p.$eval("#electStyle", e => e.value), "fan");
-      await p.evaluate(async () => {
+    const pauseSave = () =>
+      p.evaluate(async () => {
         window.images = [];
         HTMLAnchorElement.prototype.click = function () {
           window.images.push(this.download);
@@ -125,6 +113,25 @@ const A = require("node:assert/strict");
         window.finish = await waiting;
         HTMLCanvasElement.prototype.toBlob = encode;
       });
+    const releaseSave = () =>
+      p.evaluate(async () => {
+        window.finish();
+        await window.pending;
+      });
+    // 只收起普通择吉时保留选印，切入独立布局后旧图、旧打印都失效。
+    for (const target of ["shift", "manual", "lifeMode"]) {
+      await open("#election");
+      await p.select("#electTopic", "work");
+      await p.click("#electRun");
+      await p.select("#electStyle", "fan");
+      const single = await p.$("[data-print-scroll]");
+      const batch = await p.$("#electPrint");
+      await p.click("#election > summary");
+      await single.evaluate(b => b.click());
+      await batch.evaluate(b => b.click());
+      await open("#election");
+      A.equal(await p.$eval("#electStyle", e => e.value), "fan");
+      await pauseSave();
       if (target === "shift") await p.click("#election > summary");
       await p.click(
         target === "lifeMode" ? "#lifeMode" : "#" + target + " > summary"
@@ -132,10 +139,7 @@ const A = require("node:assert/strict");
       if (target !== "lifeMode") await p.select("#" + target + "Ju", "8");
       await single.evaluate(b => b.click());
       await batch.evaluate(b => b.click());
-      await p.evaluate(async () => {
-        window.finish();
-        await window.pending;
-      });
+      await releaseSave();
       await p.waitForSelector("#electOutput:empty", { timeout: 2000 });
       A.deepEqual(await p.evaluate(() => window.images), []);
       A.equal(await p.evaluate(() => window.printCount), 0);
@@ -169,6 +173,13 @@ const A = require("node:assert/strict");
     await p.select("#sheetStyle", "red");
     await cards[0].click();
     await p.select("#sheetStyle", "fan");
+    await pauseSave();
+    await p.select("#electStyle", "red");
+    A.ok(await p.$eval("[data-save-scroll]", button => button.disabled));
+    await releaseSave();
+    const images = await p.evaluate(() => window.images);
+    A.equal(images.length, 1);
+    A.match(images[0], /青花折扇.*\.png$/);
     await open("#electLayout");
     await p.click('#electLayout input[value="1"]');
     await p.click("#electLayout [data-run]");

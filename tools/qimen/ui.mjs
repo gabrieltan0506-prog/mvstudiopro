@@ -1529,7 +1529,7 @@ $("#electRun").onclick = () => {
       reset = $("#resetSheets");
     for (const option of style.options)
       single.add(new Option(option.text, option.value));
-    let first, selected, active;
+    let first, selected, active, renderedFormat;
     function refreshCount() {
       const count = entries.filter(e => e.sheetStyle).length;
       reset.hidden = !count;
@@ -1571,6 +1571,11 @@ $("#electRun").onclick = () => {
             active = entry;
             single.value = entry.sheetStyle;
             $("#electError").textContent = "";
+            const requested = entry.sheetStyle || style.value;
+            const format =
+              requested === "paired" ? pairedStyle(item) : requested;
+            // 配版来源变化但图面相同时，保留正在保存的单图。
+            if (!changed && renderedFormat === format) return;
             matches
               .querySelector('[aria-pressed="true"]')
               ?.setAttribute("aria-pressed", "false");
@@ -1579,9 +1584,10 @@ $("#electRun").onclick = () => {
               row,
               period,
               item,
-              entry.sheetStyle || style.value,
+              requested,
               fromTime
             );
+            renderedFormat = format;
             // 装修只按原问局取日时，另行布局须回到现场布局入口。
             // 只改印件版式不会改变已选时方，沿用该卡的布局试排。
             if (!renovation && changed)

@@ -119,9 +119,11 @@ export function bindPlan($, pick) {
         (rows.length
           ? "有 " + rows.length + " 个方位候选，请逐盘核格局。"
           : "没有合适位置，请改选时间。");
+      let active;
       for (const o of rows) {
         const button = document.createElement("button");
         button.type = "button";
+        button.setAttribute("aria-pressed", "false");
         button.textContent = [
           o.time.replace("T", " "),
           o.dun + "遁" + o.ju + "局",
@@ -135,6 +137,11 @@ export function bindPlan($, pick) {
           .join(" · ");
         button.onclick = () => {
           if (!button.isConnected || !list.contains(button)) return;
+          // 复点原候选不能用预选时间覆盖实到时间和交节校验。
+          if (active === button) return;
+          active?.setAttribute("aria-pressed", "false");
+          active = button;
+          button.setAttribute("aria-pressed", "true");
           view.innerHTML = boardGrid(o.board, o.rest.n, true);
           if (o.second)
             view
@@ -455,6 +462,7 @@ function showSpan(panel, start, count, places) {
       entry.favorable.filter(h => h.state === "四害待解").length;
     btn.onclick = () => {
       if (!panel.contains(list) || !panel.isConnected) return;
+      if (btn.getAttribute("aria-pressed") === "true") return;
       for (const el of list.children)
         el.setAttribute("aria-pressed", String(el === btn));
       view.replaceChildren();
@@ -508,6 +516,7 @@ function showPairs(panel, time, places, origin) {
       else button.dataset.delta = item.delta;
       button.onclick = () => {
         if (!button.isConnected || !panel.contains(button)) return;
+        if (button.getAttribute("aria-pressed") === "true") return;
         for (const other of bar.children)
           other.setAttribute("aria-pressed", String(other === button));
         change(item);

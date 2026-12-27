@@ -254,6 +254,14 @@ const { pathToFileURL } = require("node:url");
       A.equal(await page.$(grid), null);
       await page.click(compareButton);
       A.equal((await page.$$(grid + " [data-slot]")).length, 27);
+      for (const selected of [
+        '#pairResult [data-delta="-1"]',
+        '#pairResult [data-ju="8"]',
+        '[data-trial-time="2026-12-30T10:55"]',
+      ]) {
+        await page.click(selected);
+        A.equal((await page.$$(grid + " [data-slot]")).length, 27);
+      }
       A.match(
         await text(grid),
         /正南死门.*西北生门.*顺转7宫.*正西生门.*青龙回首.*无四害.*对宫正东.*无四害/s
@@ -447,10 +455,16 @@ const { pathToFileURL } = require("node:url");
         await arrival(v);
         await page.click("#planBoard button");
         A.match(await text("#planBoard [role=alert]"), expected);
+        await trial[turn].click();
+        A.equal(await value("#planArrival"), v);
+        A.match(await text("#planBoard [role=alert]"), expected);
+        await page.click("#planBoard button");
         A.equal(await value("#time"), "2037-10-23T09:49:37");
         A.equal(await page.$("#shift[open]"), null);
       }
       await arrival("2037-10-23T09:49:36");
+      await trial[turn].press("Enter");
+      A.equal(await value("#planArrival"), "2037-10-23T09:49:36");
       const oldUse = await page.$("#planBoard button");
       await trial[0].click();
       await oldUse.evaluate(e => e.click());
