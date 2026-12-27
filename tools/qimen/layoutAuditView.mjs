@@ -27,6 +27,12 @@ function add(root, tag, text = "") {
   root.append(element);
   return element;
 }
+// 打印异常单列，保留筛选统计和原按钮，方便按原选择重试。
+export function layoutPrintError(root) {
+  const error = add(root, "small");
+  error.setAttribute("role", "alert");
+  return error;
+}
 const countLabel = r => "取用" + r.names.length + "格 · 全盘" + r.total + "格";
 const stamp = r =>
   r.time.replace("T", " ") +
@@ -359,10 +365,12 @@ export function showAudit(root, all, places, offerSite) {
   const turns = add(nav, "button", "打印转宫对照");
   turns.type = "button";
   turns.className = "print-turns";
+  const printError = layoutPrintError(panel);
   const marked = new Set(),
     keep = add(nav, "button", "加入选印"),
     chosen = add(nav, "button", "打印自选");
   function refreshPrint() {
+    printError.textContent = "";
     keep.textContent = marked.has(list[index]) ? "移出选印" : "加入选印";
     keep.disabled = !list.length;
     chosen.textContent = "打印自选 · " + marked.size + " 盘";
@@ -505,10 +513,11 @@ export function showAudit(root, all, places, offerSite) {
     turns.textContent = "打印转宫对照 · " + clean.length + " 盘";
     turns.onclick = () => {
       if (!panel.isConnected || !panel.open || !clean.length) return;
+      printError.textContent = "";
       try {
         printTurns(clean, places);
       } catch (e) {
-        status.textContent = e.message;
+        printError.textContent = e.message;
       }
     };
     const special = ["short", "single", "old"].includes(scope.value);
@@ -530,6 +539,7 @@ export function showAudit(root, all, places, offerSite) {
   };
   function output(rows) {
     if (!panel.isConnected || !panel.open || !rows.length) return;
+    printError.textContent = "";
     try {
       const ordered = [...rows].sort((a, b) => a.time.localeCompare(b.time));
       printSheets(
@@ -537,7 +547,7 @@ export function showAudit(root, all, places, offerSite) {
         "自选局-全格复核"
       );
     } catch (e) {
-      status.textContent = e.message;
+      printError.textContent = e.message;
     }
   }
   print.onclick = () => output(list.slice(index, index + 1));

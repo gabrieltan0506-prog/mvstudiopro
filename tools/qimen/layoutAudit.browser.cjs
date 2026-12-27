@@ -1,6 +1,46 @@
 const A = require("node:assert/strict"),
   { launch } = require("puppeteer"),
   { pathToFileURL } = require("node:url");
+// 打印中断不能吞掉选印计数或按钮名称。原选择可直接重试。
+async function checkRetry(page, host, button, pages) {
+  const result = await page.$eval(
+    host,
+    (el, label) => {
+      const btn = [...el.querySelectorAll("button")].find(b =>
+        b.textContent.startsWith(label)
+      );
+      const title = document.title,
+        print = window.print;
+      const before = el.textContent;
+      const clean = () =>
+        document.title === title && !document.querySelector("#print-scroll");
+      let count;
+      try {
+        window.print = () => {
+          throw Error("模拟打印中断");
+        };
+        btn.click();
+        const error = el.querySelector(':scope > [role="alert"]')?.textContent;
+        const failedCleanly = clean() && btn.textContent.startsWith(label);
+        window.print = () => {
+          count = document.querySelector("#print-scroll").children.length;
+        };
+        btn.click();
+        return [
+          !!error,
+          failedCleanly,
+          count,
+          clean(),
+          el.textContent === before,
+        ];
+      } finally {
+        window.print = print;
+      }
+    },
+    button
+  );
+  A.deepEqual(result, [true, true, pages, true, true], button);
+}
 (async () => {
   const b = await launch({
     headless: "shell",
@@ -36,6 +76,12 @@ const A = require("node:assert/strict"),
       await p.waitForSelector(panel + "summary");
       await p.click(panel + "summary");
       await p.waitForSelector(page);
+      if (width === 1280) {
+        await checkRetry(p, "#layoutMonthResult", "打印或保存", 6);
+        await checkRetry(p, panel, "打印本盘", 1);
+        await checkRetry(p, panel, "选印吉格", 48);
+        await checkRetry(p, panel, "打印转宫对照", 6);
+      }
       const filter = async (i, value) =>
         p.select(
           panel +
@@ -348,6 +394,38 @@ const A = require("node:assert/strict"),
         await p.$eval("#siteLayout", el => el.scrollWidth <= el.clientWidth + 1)
       );
       A.deepEqual(errors, []);
+      if (width === 1280) {
+        await p.goto(pathToFileURL(process.argv[2]).href);
+        await set("#time", "2026-12-30T10:55");
+        await p.click("#manual > summary");
+        for (const n of [3, 4, 6, 7])
+          await p.click('.plan-directions input[value="' + n + '"]');
+        await p.click("#pairRun");
+        await p.click('#pairResult [data-ju="8"]');
+        await p.click('#pairResult [data-delta="-1"]');
+        await checkRetry(p, "#pairDetail", "打印此盘", 1);
+        await checkRetry(p, "#pairDetail", "打印转宫对照", 1);
+        // 模拟切换时方后才送达的旧点击，不能改写复核页或带回旧问时。
+        const stale = await p.$$(
+          '#pairResult [data-layout-hit="8/0"], #pairResult [data-ju="8"], #pairResult [data-delta="-1"]'
+        );
+        A.equal(stale.length, 3);
+        await set("#time", "2027-01-06T00:55");
+        await p.click("#pairRun");
+        await p.click('#pairResult [data-ju="4"]');
+        const current = await text("#pairDetail");
+        for (const btn of stale) {
+          await btn.evaluate(el => el.click());
+          A.equal(await text("#pairDetail"), current);
+        }
+        await set("#time", "2026-10-01T09:48");
+        await p.click("#planRun");
+        const old = await p.$("#layoutPlan .plan-list button");
+        await p.click('#layoutPlan .plan-directions input[value="4"]');
+        await old.evaluate(el => el.click());
+        A.equal(await text("#planBoard"), "");
+        A.deepEqual(errors, []);
+      }
       console.log(width, "星格并列、通关、选印与换向清除通过");
     }
   } finally {

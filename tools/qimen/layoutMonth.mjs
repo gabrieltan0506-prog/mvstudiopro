@@ -1,6 +1,6 @@
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { auditTrial, wealth, gateMatch } from "./layoutAudit.mjs";
-import { showAudit, auditPage } from "./layoutAuditView.mjs";
+import { showAudit, auditPage, layoutPrintError } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { electionMonth, electionCalendar } from "./election.mjs";
 import { manualChart, chart } from "./chart.mjs";
@@ -280,15 +280,18 @@ export function bindLayoutMonth($, active, chosen, pick) {
         " 盘四害待解。";
       if (!entries.length) return;
       const selected = new Set(ready);
+      const printError = layoutPrintError(result);
       const print = document.createElement("button");
       print.type = "button";
       print.id = "layoutMonthPrint";
       function update() {
+        printError.textContent = "";
         print.textContent = "打印或保存 PDF · " + selected.size + " 盘";
         print.disabled = !selected.size;
       }
       print.onclick = () => {
         if (!valid() || !result.contains(print)) return;
+        printError.textContent = "";
         try {
           printSheets(
             ready
@@ -297,7 +300,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
             value + "-自选局布局"
           );
         } catch {
-          status.textContent = "未能打印，请重新筛选后重试。";
+          printError.textContent = "未能打印，请重试。";
         }
       };
       update();

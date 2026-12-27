@@ -49,7 +49,10 @@ async function savePicture(svg, name) {
 export function bindScrollExport(detail, name) {
   const svg = detail.querySelector(".scroll-sheet svg");
   const format = svg.dataset.format;
-  const filename = svg.dataset.scrollTitle + "-" + name + formatSuffix(format);
+  // 工作与开店可能同时同方，单张题名沿用本张图的宜事。
+  const purpose = svg.querySelector("[data-purpose]").textContent.trim();
+  const filename =
+    [svg.dataset.scrollTitle, name, purpose].join("-") + formatSuffix(format);
   const status = detail.querySelector(".scroll-status");
   const save = detail.querySelector("[data-save-scroll]");
   save.onclick = async () => {

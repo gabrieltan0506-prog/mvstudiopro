@@ -5,6 +5,7 @@ import { printSheets } from "./scrollExport.mjs";
 import { auditTrial, bridges } from "./layoutAudit.mjs";
 import {
   showAudit,
+  layoutPrintError,
   auditPage,
   printTurns,
   bridgeLine,
@@ -132,6 +133,7 @@ export function bindPlan($, pick) {
           .filter(Boolean)
           .join(" · ");
         button.onclick = () => {
+          if (!button.isConnected || !list.contains(button)) return;
           view.innerHTML = boardGrid(o.board, o.rest.n, true);
           if (o.second)
             view
@@ -150,7 +152,7 @@ export function bindPlan($, pick) {
           use.type = "button";
           use.textContent = "带入时间与局数，到场复核";
           use.onclick = () => {
-            if (view.contains(use)) pick(o.time, o.ju);
+            if (view.contains(use) && list.contains(button)) pick(o.time, o.ju);
           };
           view.append(use);
         };
@@ -337,6 +339,7 @@ function addHits(parent, hits, choose) {
       btn.type = "button";
       btn.dataset.layoutHit = h.ju + "/" + h.delta;
       btn.onclick = () => {
+        if (!btn.isConnected || !parent.contains(btn)) return;
         choose(h);
         parent.parentElement
           ?.querySelector(".pair-detail")
@@ -455,6 +458,7 @@ function showPairs(panel, time, places, origin) {
       if (item.c) button.dataset.ju = item.c.ju;
       else button.dataset.delta = item.delta;
       button.onclick = () => {
+        if (!button.isConnected || !panel.contains(button)) return;
         for (const other of bar.children)
           other.setAttribute("aria-pressed", String(other === button));
         change(item);
@@ -710,6 +714,7 @@ function showPairs(panel, time, places, origin) {
                 ? "对宫尚待处理，先不布局。"
                 : "位置与禁项已核，须另审格局。"
           );
+          const printError = layoutPrintError(detail);
           const entry = v.delta && auditTrial(r.c, v, places, automatic.ju);
           if (entry && printableTurn(entry)) {
             const btn = add(detail, "button", "打印转宫对照");
@@ -717,10 +722,11 @@ function showPairs(panel, time, places, origin) {
             btn.className = "print-turn";
             btn.onclick = () => {
               if (!btn.isConnected || !panel.contains(btn)) return;
+              printError.textContent = "";
               try {
                 printTurns([entry], places);
               } catch (e) {
-                btn.textContent = e.message;
+                printError.textContent = e.message;
               }
             };
           }
@@ -729,6 +735,7 @@ function showPairs(panel, time, places, origin) {
           print.className = "print-trial";
           print.onclick = () => {
             if (!print.isConnected || !panel.contains(print)) return;
+            printError.textContent = "";
             try {
               const entry = auditTrial(r.c, v, places, automatic.ju, true);
               const period = electionCalendar(
@@ -738,7 +745,7 @@ function showPairs(panel, time, places, origin) {
               if (period) entry.endExclusive = period.endExclusive;
               printSheets([auditPage(entry, places, true)], "自选局-单盘对照");
             } catch (e) {
-              print.textContent = e.message;
+              printError.textContent = e.message;
             }
           };
         }

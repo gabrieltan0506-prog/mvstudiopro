@@ -61,7 +61,10 @@ async function checkSplitNames(browser) {
     A.ok(result.route.includes(ready + " 到目的地南侧"));
     A.equal(
       result.title,
-      result.heading + "-2075-01-05-乙未时-" + range + "-正北开门"
+      result.heading +
+        "-2075-01-05-乙未时-" +
+        range +
+        "-正北开门-宜安排下属工作"
     );
     names.add(result.image);
     A.equal(result.image, result.title + ".png");
@@ -105,6 +108,48 @@ async function checkSplitNames(browser) {
   A.equal(failure.retried, "");
   await page.select("#electStyle", "fan");
   A.equal(await page.$eval("#electError", e => e.textContent), "");
+  // 同日同时同方，工作和开店不能重名。编码期间若改用途，旧回调不得继续下载。
+  await page.$eval("#electMonth", el => {
+    el.value = "2029-01";
+    el.dispatchEvent(new Event("input"));
+  });
+  await page.click("#electRun");
+  const switched = await page.evaluate(async () => {
+    const $ = s => document.querySelector(s);
+    const images = [],
+      printed = [];
+    HTMLAnchorElement.prototype.click = function () {
+      images.push(this.download);
+    };
+    window.print = () => printed.push(document.title);
+    const save = () => $("[data-save-scroll]").onclick();
+    const print = () => $("[data-print-scroll]").click();
+    await save();
+    print();
+    const encode = HTMLCanvasElement.prototype.toBlob;
+    const encoded = new Promise(resolve => {
+      HTMLCanvasElement.prototype.toBlob = function (done, type) {
+        encode.call(this, blob => resolve(() => done(blob)), type);
+      };
+    });
+    const pending = save();
+    const finish = await encoded;
+    HTMLCanvasElement.prototype.toBlob = encode;
+    $("#electTopic").value = "launch";
+    $("#electTopic").dispatchEvent(new Event("change"));
+    $("#electRun").click();
+    finish();
+    await pending;
+    await save();
+    print();
+    return { images, printed };
+  });
+  A.match(switched.printed[0], /2029-01-01.*正北开门-宜安排下属工作/);
+  A.match(switched.printed[1], /2029-01-01.*正北开门-宜开店营业/);
+  A.deepEqual(
+    switched.images,
+    switched.printed.map(s => s + ".png")
+  );
   await page.close();
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
 }
@@ -283,8 +328,9 @@ try {
       A.equal(result.broken, false);
       A.equal(result.error, "");
       A.deepEqual(result.picture, ["image/png", width, height]);
-      A.equal(result.filename, title + "-" + suffix + tag + ".png");
-      A.equal(result.printed, title + "-" + suffix + tag);
+      const printName = [title, suffix, purpose].join("-") + tag;
+      A.equal(result.filename, printName + ".png");
+      A.equal(result.printed, printName);
       A.equal(result.downloads, 1);
       A.equal(result.disabled, false);
       A.ok(result.same && result.clean);
