@@ -31,10 +31,12 @@ async function checkPrintRetry(page) {
         const error = document.querySelector("#electError");
         const clean = () =>
           !document.querySelector("#print-scroll") && document.title === title;
-        const attempts = [];
+        const attempts = [],
+          titles = [];
         let content;
         window.print = () => {
           const sheet = document.querySelector("#print-scroll");
+          titles.push(document.title);
           attempts.push(sheet.innerHTML);
           content = [...sheet.children].map(el =>
             el.matches("svg")
@@ -52,6 +54,7 @@ async function checkPrintRetry(page) {
         return {
           failed,
           retried,
+          titles,
           same: attempts.length === 2 && attempts[0] === attempts[1],
           reset: document.querySelector("#resetSheets")?.hidden,
           content,
@@ -67,6 +70,10 @@ async function checkPrintRetry(page) {
     } else {
       A.doesNotMatch(result.failed, /配版/);
       A.match(result.content[0], /2028 年 4 月/);
+      A.match(result.content[0], /北京时间，不含结束时刻/);
+      const title =
+        "吉日吉时-首段2028-04-01_1255-1455-末段2028-04-30_2055-2255";
+      A.deepEqual(result.titles, [title, title]);
     }
   }
 }
@@ -217,8 +224,37 @@ async function checkSplitNames(browser) {
   );
   await checkPrintRetry(page);
   await checkRouteNames(page);
+  await checkGuideNames(page);
   await page.close();
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
+}
+
+// 立春交节后不再保留旧段。题名只取表中时段，不写最初发问的秒数。
+async function checkGuideNames(page) {
+  await page.select("#electRange", "days");
+  await page.select("#electTopic", "guide");
+  await page.$eval("#electDays", el => {
+    el.value = "1";
+    el.dispatchEvent(new Event("input"));
+  });
+  for (const [time, label] of [
+    ["05:47:49", "首段2047-02-04_0548-061749-末段2047-02-04_0618-0655"],
+    ["06:17:49", "2047-02-04_0618-0655"],
+  ]) {
+    const printed = await page.evaluate(time => {
+      const when = document.querySelector("#time");
+      when.value = "2047-02-04T" + time;
+      when.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector("#electRun").click();
+      let title;
+      window.print = () => {
+        title = document.title;
+      };
+      document.querySelector("#guidePrint").click();
+      return title;
+    }, time);
+    A.equal(printed, "吉日吉时-" + label);
+  }
 }
 
 // 春分前后两张图都须提前到场，工作册另有一张须预留路程。相同提示只入册名一次。

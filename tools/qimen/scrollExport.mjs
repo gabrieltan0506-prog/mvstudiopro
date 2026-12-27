@@ -143,6 +143,13 @@ export function printScrollBook(entries, name, style, fromTime) {
 export function printGuideTimes(days) {
   const template = document.createElement("template");
   template.innerHTML = guideTable(days);
-  if (template.content.firstElementChild)
-    printSheets([template.content.firstElementChild], "吉日吉时");
+  const table = template.content.firstElementChild;
+  if (!table) return;
+  // 只取表内已复核的日时。首末段之间并非连续可用，不把问时写入文件名。
+  const stamp = (day, i) =>
+    day.date + "_" + day.times.at(i).replaceAll(":", "").replace("–", "-");
+  const first = stamp(days[0], 0);
+  const last = stamp(days.at(-1), -1);
+  const label = first === last ? first : "首段" + first + "-末段" + last;
+  printSheets([table], "吉日吉时-" + label);
 }

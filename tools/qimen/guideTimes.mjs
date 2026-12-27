@@ -51,5 +51,5 @@ export function guideTable(days) {
     const [year, month, day] = date.split("-");
     return `<tr><th scope="row">${year} 年 ${+month} 月 ${+day} 日</th><td>${times.map(t => timeCell(date, t)).join(" ")}</td></tr>`;
   });
-  return `<table class="guide-times"><thead><tr><th scope="col">吉日</th><th scope="col">吉时（北京时间）</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  return `<table class="guide-times"><thead><tr><th scope="col">吉日</th><th scope="col">吉时（北京时间，不含结束时刻）</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
