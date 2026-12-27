@@ -1,3 +1,4 @@
+import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { afterOpposite } from "./opposite.mjs";
 import { siteLayouts, noSiteChoice } from "./shift.mjs";
 import { boardGrid } from "./electionView.mjs";
@@ -106,6 +107,12 @@ export function showSiteLayout(root, c, steps) {
         detail
           .querySelector(`[data-slot="${second.n}"]`)
           .classList.add("site-life");
+      appendLayoutRemedy(
+        detail,
+        board,
+        second ? [rest.n, second.n] : [rest.n],
+        second ? "休生两门" : "休门"
+      );
       afterOpposite(detail, options[i].opposite, () => {
         const notes = document.createElement("div");
         notes.className = "shift-place";

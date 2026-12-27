@@ -4,9 +4,14 @@ import {
   stemYinYang,
 } from "../../shared/bazi/constants.ts";
 import { BRANCH_CLASHES, STEM_CLASHES } from "../../shared/bazi/relations.ts";
-import { branchPalace, chart, relation, ring } from "./chart.mjs";
+import { branchPalace, chart, relation } from "./chart.mjs";
 import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
-import { boardEvidence, boardExclusions, electionMonth } from "./election.mjs";
+import {
+  boardEvidence,
+  boardExclusions,
+  electionMonth,
+  originalElectionChart,
+} from "./election.mjs";
 import { locateAux } from "./relatives.mjs";
 
 function question(c) {
@@ -19,21 +24,7 @@ function question(c) {
     typeof c.locate !== "function"
   )
     throw Error("请使用问事时间起出的道家阴盘");
-  // 只核原问盘。挡住去掉自选标记的复盘和改过宫位的试转盘。
-  const original = chart(c.time);
-  if (
-    ["ju", "sum", "dun", "chief", "gate", "center", "head"].some(
-      k => c[k] !== original[k]
-    ) ||
-    c.pillars?.join?.() !== original.pillars.join() ||
-    ring.some(n =>
-      Object.entries(original.cells[n]).some(
-        ([k, v]) => c.cells?.[n]?.[k] !== v
-      )
-    )
-  )
-    throw Error("盘面与原问时间不符，请重新起局");
-  return original;
+  return originalElectionChart(c);
 }
 
 function describe(a, b, link) {

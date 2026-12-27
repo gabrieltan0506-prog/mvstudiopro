@@ -9,7 +9,7 @@ import {
   STEM_ELEMENT,
 } from "../../shared/bazi/constants.ts";
 import { patternConditions } from "./patternConditions.mjs";
-import { chart, branchPalace } from "./chart.mjs";
+import { chart, branchPalace, ring } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 
 // 限本人自问。日、时按发问局的地支定位，不能用后排的时局替换（W01 ¶117–120，W09 ¶1523、5510）。
@@ -189,13 +189,43 @@ function goodPattern(c, target) {
   return favorable.map(name => hits.find(v => v.name === name)).find(Boolean);
 }
 
-// 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
-export function electionEvidence(c) {
-  if (c.manual === true) throw Error("择吉不能使用自选局");
-  if (c.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
-  // 问事盘、九日续盘与逐时盘都带起问或复核时刻，生时盘不能当择吉盘。
-  if (typeof c.time !== "string" || !c.time.trim())
+// 外部传入的盘一律按原时复排。自选局即便与原局同局数，也没有原局的定局四数。
+export function originalElectionChart(c) {
+  if (c?.manual) throw Error("择吉不能使用自选局");
+  if (c?.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
+  if (c.purpose !== "question" || typeof c.time !== "string" || !c.time.trim())
     throw Error("择吉需要起问或复核时刻，不能直接用生时盘。");
+  const original = chart(c.time);
+  if (
+    typeof c.locate !== "function" ||
+    ["ju", "sum", "dun", "chief", "gate", "center", "head"].some(
+      key => c[key] !== original[key]
+    ) ||
+    ["four", "pillars", "patterns"].some(
+      key =>
+        !Array.isArray(c[key]) ||
+        c[key].length !== original[key].length ||
+        original[key].some((v, i) => c[key][i] !== v)
+    ) ||
+    ring.some(
+      n =>
+        c.cells?.[n]?.shiftedOuter !== undefined ||
+        Object.entries(original.cells[n]).some(
+          ([key, v]) => c.cells?.[n]?.[key] !== v
+        )
+    )
+  )
+    throw Error("盘面与原问时间不符，请重新起局");
+  return original;
+}
+
+export function electionEvidence(c) {
+  return evaluateQuestion(originalElectionChart(c));
+}
+
+// 日历内部只接收刚按当前时刻排出的原局，不重复排盘。
+// 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
+function evaluateQuestion(c) {
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
   if (excludedDates.has(c.time?.slice(0, 10)))
@@ -365,7 +395,7 @@ export function* dayPeriods(date, minute) {
       const at = timeText(bounds[j]);
       const actual = chart(date + "T" + at, "yinpan");
       const hour = actual.pillars[3];
-      const board = electionEvidence(actual);
+      const board = evaluateQuestion(actual);
       yield {
         // 保留逐时起盘的原始边界，避免换行或拼册时把旧盘挂到别的日期。
         window: actual.time + "/" + timeText(bounds[j + 1]),
@@ -392,7 +422,7 @@ export function electionCalendar(time, days = 9) {
   )
     throw Error("请提供北京时间和一至三十一天的日历范围");
   const base = chart(time, "yinpan");
-  const source = electionEvidence(base);
+  const source = evaluateQuestion(base);
   const start = Date.parse(time + "Z");
   const midnight = Math.floor(start / civilDay) * civilDay;
   const minute = (start - midnight) / 60000;
@@ -413,7 +443,7 @@ export function electionCalendar(time, days = 9) {
       cycles.push({
         time: next,
         preview: true,
-        board: electionEvidence(chart(next, "yinpan")),
+        board: evaluateQuestion(chart(next, "yinpan")),
       });
     }
     const origin = cycles[cycle].board;

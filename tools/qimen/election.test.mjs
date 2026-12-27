@@ -1,7 +1,7 @@
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import A from "node:assert/strict";
-import { chart, branchPalace } from "./chart.mjs";
+import { chart, branchPalace, manualChart } from "./chart.mjs";
 import { electionPatternIssue } from "./combinations.mjs";
 import { electionCalendar, electionEvidence } from "./election.mjs";
 import {
@@ -565,5 +565,48 @@ console.log(
   A.deepEqual(asked.pillars, pan.pillars);
   A.ok(electionEvidence(asked).cases.some(v => v.pass));
   A.throws(() => electionEvidence(pan), /不能直接用生时盘/);
+  A.throws(
+    () => electionEvidence({ ...pan, time: asked.time }),
+    /不能直接用生时盘/
+  );
   A.throws(() => electionEvidence({ ...asked, time: " " }), /起问或复核时刻/);
+}
+
+// 开店原局与经营方案只按原用途选。复盘去标记、改宫或借用别的时段均不得放行。
+{
+  const asked = chart("2027-01-25T00:55");
+  const replay = { ...manualChart(asked.time, asked.ju) };
+  delete replay.manual;
+  A.deepEqual(replay.cells, asked.cells);
+  for (const stale of [
+    replay,
+    { ...asked, time: "2027-01-25T02:55" },
+    { ...asked, patterns: ["门反吟"] },
+    { ...asked, four: [] },
+    {
+      ...asked,
+      cells: { ...asked.cells, 1: { ...asked.cells[1], void: true } },
+    },
+    {
+      ...asked,
+      cells: { ...asked.cells, 7: { ...asked.cells[7], shiftedOuter: "甲" } },
+    },
+  ])
+    A.throws(() => electionEvidence(stale), /原问时间不符/);
+  for (const [time, topic, name] of [
+    [asked.time, "launch", "开店营业"],
+    ["2027-01-17T12:55", "business", "核对投资项目与出资条件"],
+    ["2027-01-28T20:55", "business", "细定经营方案、安排长期分工"],
+  ]) {
+    const { cycles, rows } = electionCalendar(time, 1);
+    const board = at(time);
+    A.deepEqual(cycles[0].board, board);
+    A.deepEqual(rows[0].periods[0].board, board);
+    A.deepEqual(
+      rows[0].periods[0].check
+        .filter(item => item.topic !== "work")
+        .map(item => [item.topic, item.name]),
+      [[topic, name]]
+    );
+  }
 }

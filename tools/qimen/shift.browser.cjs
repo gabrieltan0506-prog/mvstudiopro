@@ -49,6 +49,14 @@ const { pathToFileURL } = require("node:url");
       await p.click("#shiftGood");
       await p.click("#shiftRun");
     };
+    const confirmOpposite = async expected => {
+      const check = "#shiftResult .opposite-check + label input";
+      A.match(await txt("#shiftResult .opposite-check"), expected);
+      A.equal(await p.$("#shiftResult .shift-place"), null);
+      A.equal(await p.$eval(check, e => e.checked), false);
+      await p.click(check);
+      A.ok(await p.$("#shiftResult .shift-place"));
+    };
     const picks = () =>
       p.$$eval("#shiftResult .shift-list button", xs =>
         xs.map(x => x.textContent)
@@ -92,16 +100,18 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(await picks(), []);
       A.match(await txt("#shiftResult"), /没有可取.*预选其他时间.*到现场开局/);
       A.equal(await p.$(".shift-place"), null);
-      for (const [when, focus, directions] of [
-        ["2029-07-08T06", "day", "正西"],
-        ["2029-07-26T04", "day", "东南"],
-        ["2026-06-25T22", "hour", "西南、东南"],
-        ["2029-10-28T00", "day", "正北"],
+      for (const [when, focus, directions, pending] of [
+        ["2029-07-08T06", "day", "正西", /正东.*戊击刑/],
+        ["2029-07-26T04", "day", "东南", /东北.*门迫、庚击刑、丁入墓/],
+        ["2026-06-25T22", "hour", "西南、东南", /正东.*戊击刑/],
+        ["2029-10-28T00", "day", "正北", /东南.*癸击刑/],
         ["2029-01-04T02", "hour", ""],
       ]) {
         await set(when + ":37");
         await p.select("#shiftFocus", focus);
         await run();
+        if (pending) await confirmOpposite(pending);
+        else A.ok(await p.$("#shiftResult .shift-place"));
         const labels = await p.$$eval('.shift-place [data-source="马4"]', es =>
           es.map(e => e.textContent.split("。")[0])
         );
@@ -120,9 +130,10 @@ const { pathToFileURL } = require("node:url");
       A.ok(await disabled("#shiftGood"));
       await run();
       A.deepEqual(await picks(), [
-        "顺转5宫 · 乾六（西北）",
+        "顺转5宫 · 乾六（西北） · 先解对宫",
         "顺转4宫 · 兑七（正西）",
       ]);
+      await confirmOpposite(/东南.*壬击刑/);
       const cell = "#shiftResult h4 + .elec-board .is-target";
       A.equal(await p.$eval(cell, e => e.dataset.n), "6");
       A.match(await txt(cell), /本人·事情/);
@@ -167,6 +178,8 @@ const { pathToFileURL } = require("node:url");
       await checkRim(trial, -3);
       await inside();
       await p.click("#shiftResult .shift-list button:last-child");
+      A.match(await txt("#shiftResult .opposite-check"), /正东.*空亡只标不解/);
+      A.equal(await p.$("#shiftResult .opposite-check + label input"), null);
       await checkRim(trial, 4);
       await checkRim("#shiftResult .before .elec-board", 0);
       A.equal(await p.$eval(cell, e => e.dataset.n), "7");
@@ -198,8 +211,9 @@ const { pathToFileURL } = require("node:url");
       await set("2026-07-31T00:00");
       await cleared();
       await run();
-      A.deepEqual(await picks(), ["顺转7宫 · 乾六（西北）"]);
+      A.deepEqual(await picks(), ["顺转7宫 · 乾六（西北） · 先解对宫"]);
       A.match(await txt("#shiftResult"), /事情宫生本人宫/);
+      await confirmOpposite(/正南.*辛击刑.*空亡只标不解.*东南.*癸击刑/);
       // 值使随转入坎一时，不能再按新起局的坎一取法颠倒这组暗干。
       A.equal(
         await p.$eval(
@@ -255,7 +269,7 @@ const { pathToFileURL } = require("node:url");
       await set("2026-05-01T18:00");
       await run();
       A.deepEqual(await picks(), [
-        "顺转5宫 · 艮八（东北）",
+        "顺转5宫 · 艮八（东北） · 先解对宫",
         "顺转4宫 · 坎一（正北）",
       ]);
       await set("2026-08-11T14:00");
@@ -265,7 +279,7 @@ const { pathToFileURL } = require("node:url");
       A.ok(await disabled("#shiftRun"));
       await p.click("#shiftGood");
       await p.click("#shiftRun");
-      A.deepEqual(await picks(), ["顺转1宫 · 巽四（东南）"]);
+      A.deepEqual(await picks(), ["顺转1宫 · 巽四（东南） · 先解对宫"]);
       A.match(await txt(cell), /景门/);
       await inside();
       await p.click("#zhirun");

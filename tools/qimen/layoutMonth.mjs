@@ -1,3 +1,4 @@
+import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { auditTrial, wealth, gateMatch } from "./layoutAudit.mjs";
 import { showAudit, auditPage } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
@@ -120,7 +121,7 @@ export function sitePlanView(c, { entry, places }) {
   }
   return { board, page: sheet(entry, places, c) };
 }
-function sheet(entry, places, actual) {
+function sheet(entry, places, actual, printOnly = false) {
   const c = actual ?? manualChart(entry.time, entry.ju),
     trials = pairedTrials(c, places);
   const hit = layoutHits([{ c, trials }]).find(h => h.delta === entry.delta);
@@ -173,6 +174,11 @@ function sheet(entry, places, actual) {
     pair.append(half);
   }
   article.append(pair);
+  if (!printOnly)
+    appendLayoutRemedy(
+      article,
+      trials.find(t => t.delta === entry.delta).board
+    );
   return article;
 }
 
@@ -278,7 +284,9 @@ export function bindLayoutMonth($, active, chosen, pick) {
         if (!valid() || !result.contains(print)) return;
         try {
           printSheets(
-            ready.filter(e => selected.has(e)).map(e => sheet(e, places)),
+            ready
+              .filter(e => selected.has(e))
+              .map(e => sheet(e, places, undefined, true)),
             value + "-自选局布局"
           );
         } catch {

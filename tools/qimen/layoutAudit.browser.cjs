@@ -61,6 +61,26 @@ const A = require("node:assert/strict"),
       });
       A.equal((await p.$$(page + " .pair-face [data-slot]")).length, 9);
       A.match(await text(page + " .pair-name"), /星奇朱雀|青龙转光|青龙回首/);
+      await button("打印转宫对照");
+      const proof = await p.evaluate(() => {
+        const doc = new DOMParser().parseFromString(
+          window.parts.pop(),
+          "text/html"
+        );
+        return [...doc.querySelectorAll(".turn-sheet")].map(el => [
+          el.querySelectorAll("[data-slot]").length,
+          el.textContent,
+        ]);
+      });
+      A.deepEqual(
+        proof.map(x => x[0]),
+        [27, 27, 27, 27, 18, 27]
+      );
+      A.equal(proof.filter(([, s]) => s.includes("空亡只标不解")).length, 3);
+      A.match(
+        proof[1][1],
+        /01.*原局.*02.*自选.*西北生门.*丙入墓.*东南.*癸击刑.*顺转7宫.*正西生门.*青龙回首.*正东.*无四害/s
+      );
       await button("选印吉格");
       await filter(4, "short");
       A.match(await text(panel), /打印单宫九宫盘 · 6 盘/);
@@ -128,6 +148,11 @@ const A = require("node:assert/strict"),
           window.parts.map(s => (s.match(/<article/g) || []).length)
         ),
         [48, 84, 18, 3]
+      );
+      A.ok(
+        await p.evaluate(() =>
+          window.parts.every(s => !s.includes("layout-remedy"))
+        )
       );
       if (width === 1280 && process.argv[3]) {
         await p.evaluate(() => {
@@ -224,14 +249,36 @@ const A = require("node:assert/strict"),
       }
       if (width !== 1280) {
         await filter(1, "");
-        await filter(3, "2027-01-08");
         await filter(4, "ready");
         const id = panel + "select[aria-label]";
-        const val = await p.$eval(
-          id,
-          s => [...s.options].find(o => o.text.includes("四害待解")).value
-        );
-        await p.select(id, val);
+        const choose = async re => {
+          const value = await p.$eval(
+            id,
+            (el, re) =>
+              [...el.options].find(o => new RegExp(re).test(o.text))?.value,
+            re
+          );
+          A.notEqual(value, undefined);
+          await p.select(id, value);
+        };
+        const checklist = page + " .layout-remedy";
+        const order = () =>
+          p.$$eval(checklist + " section", els =>
+            els.map(e => Number(e.dataset.position))
+          );
+        await filter(3, "2027-01-09");
+        await choose("8局.*原位");
+        A.deepEqual(await order(), [4, 6]);
+        await p.click(checklist + " summary");
+        A.match(await text(checklist), /东南.*癸.*西北.*丙/s);
+        A.ok(await p.$eval(checklist, n => n.scrollWidth <= n.clientWidth + 1));
+        await choose("8局.*顺转7宫");
+        A.deepEqual(await order(), []);
+        await filter(3, "2027-01-08");
+        await choose("3局.*顺转4宫");
+        A.deepEqual(await order(), [3]);
+        A.match(await text(checklist), /正东.*空亡/s);
+        await choose("3局.*顺转5宫.*四害待解");
         await set(panel + "input[type=time]", "23:59");
         await p.click(panel + ".audit-use");
         A.match(await text(panel), /不含结束时刻/);
@@ -240,8 +287,17 @@ const A = require("node:assert/strict"),
         await p.click(panel + ".audit-use");
         await p.waitForSelector("#shift[open]");
         A.match(await text("#siteLayout"), /四害待解/);
+        A.match(await text("#siteLayout .layout-remedy"), /东南.*壬/s);
         await p.click("#shiftSite");
-        A.ok(await p.$("#siteLayout textarea"));
+        const confirm = "#siteLayout .opposite-check + label input";
+        A.equal(await p.$("#siteLayout textarea"), null);
+        await p.click(confirm);
+        await p.type("#siteLayout textarea", "复核");
+        await p.click(confirm);
+        A.equal(await p.$("#siteLayout textarea"), null);
+        await p.click(confirm);
+        A.equal(await p.$eval("#siteLayout textarea", e => e.value), "");
+        A.match(await text("#siteLayout"), /四害待解/);
       } else await p.click('.plan-directions input[value="3"]');
       A.equal(await p.$(page), null);
       A.deepEqual(errors, []);

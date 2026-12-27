@@ -1,7 +1,9 @@
+import { printableTurn } from "./turnSheet.mjs";
+import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { electionCalendar } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
 import { auditTrial } from "./layoutAudit.mjs";
-import { showAudit, auditPage } from "./layoutAuditView.mjs";
+import { showAudit, auditPage, printTurns } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { bindLayoutMonth } from "./layoutMonth.mjs";
 import {
@@ -604,14 +606,23 @@ function showPairs(panel, time, places, origin) {
                 "求学看开门天辅，以表演谋生看休门天英。两项都可考虑，但过程较曲折。"
               );
             }
+            appendLayoutRemedy(detail, b, [open.n, rest.n], "开休备选");
             add(detail, "strong", "日时原宫");
           }
           pair(detail, b);
           add(detail, "p", v.pairText);
           add(detail, "p", v.opposite.text);
+          appendLayoutRemedy(detail, b);
           if (v.bridge) {
             const { cell, fits } = v.bridge;
             add(detail, "p", oppositeReview(b, [cell.n]).text);
+            if (fits)
+              appendLayoutRemedy(
+                detail,
+                b,
+                [cell.n],
+                "通关备选 · " + cell.direction
+              );
             add(
               detail,
               "p",
@@ -670,6 +681,20 @@ function showPairs(panel, time, places, origin) {
                 ? "对宫尚待处理，先不布局。"
                 : "位置与禁项已核，须另审格局。"
           );
+          const entry = v.delta && auditTrial(r.c, v, places, automatic.ju);
+          if (entry && printableTurn(entry)) {
+            const btn = add(detail, "button", "打印转宫对照");
+            btn.type = "button";
+            btn.className = "print-turn";
+            btn.onclick = () => {
+              if (!btn.isConnected || !panel.contains(btn)) return;
+              try {
+                printTurns([entry], places);
+              } catch (e) {
+                btn.textContent = e.message;
+              }
+            };
+          }
           const print = add(detail, "button", "打印此盘作对照");
           print.type = "button";
           print.className = "print-trial";

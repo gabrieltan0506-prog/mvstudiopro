@@ -1,4 +1,5 @@
-import { afterOpposite } from "./opposite.mjs";
+import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
+import { afterOpposite, oppositeReview } from "./opposite.mjs";
 import { transferSchedule, transferRefs } from "./periodEnvironment.mjs";
 import { turnComparison } from "./turnComparison.mjs";
 import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
@@ -148,16 +149,22 @@ export function bindShift($, escape) {
         "。请核对现场时间和可摆放位置。";
       layout.append(page);
       if (!site.checked) return;
-      const notes = document.createElement("div");
-      notes.className = "shift-place";
-      for (const n of new Set([board.day, board.hour]))
-        notes.append(noteFor(board.cells[n]));
-      if (bridge) {
-        const title = document.createElement("strong");
-        title.textContent = "通关宫 · 另核现场位置及对宫";
-        notes.append(title, noteFor(board.cells[bridge]));
-      }
-      layout.append(notes);
+      const positions = [...new Set([board.day, board.hour])];
+      const review = oppositeReview(
+        board,
+        bridge ? [...positions, bridge] : positions
+      );
+      afterOpposite(layout, review, () => {
+        const notes = document.createElement("div");
+        notes.className = "shift-place";
+        for (const n of positions) notes.append(noteFor(board.cells[n]));
+        if (bridge) {
+          const title = document.createElement("strong");
+          title.textContent = "通关宫 · 另核现场位置及对宫";
+          notes.append(title, noteFor(board.cells[bridge]));
+        }
+        return notes;
+      });
     } catch (e) {
       note.textContent = e.message;
       site.checked = false;
@@ -317,6 +324,7 @@ export function bindShift($, escape) {
         <h4>试转盘　·　${dest.direction}${dest.door}门　<small>暗干随转，空亡与马星留在原方</small></h4>
         ${boardGrid(board, board[review.focus], true)}`;
       detail.append(turnComparison(original, board));
+      appendLayoutRemedy(detail, board);
       afterOpposite(detail, board.opposite, () => placement(original, board));
     };
     choices.forEach((b, i) => {

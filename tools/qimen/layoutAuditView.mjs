@@ -1,3 +1,6 @@
+import { dayPeriods } from "./election.mjs";
+import { printableTurn, turnSheet } from "./turnSheet.mjs";
+import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { layoutFace } from "./layoutFace.mjs";
 
 import { meanings } from "./layoutMeanings.mjs";
@@ -48,17 +51,42 @@ const conditions = {
   神遁: "丙、生门、九天",
   "鬼遁（原记鬼盾）": "丁、九地、杜门或开门",
 };
-export function auditPage(r, places, printOnly = false) {
+function replay(r, places) {
   const c = manualChart(r.time, r.ju),
     trials = pairedTrials(c, places),
     t = trials.find(v => v.delta === r.delta);
-  const check = auditTrial(c, t, places, chart(r.time).ju, r.compareOnly);
+  const check = t && auditTrial(c, t, places, chart(r.time).ju, r.compareOnly);
   if (
     !check ||
     JSON.stringify({ ...check, endExclusive: r.endExclusive }) !==
       JSON.stringify(r)
   )
     throw Error("选盘条件有变，请重新核对。");
+  const base =
+    r.original === r.ju
+      ? trials[0]
+      : pairedTrials(manualChart(r.time, r.original), places)[0];
+  return { c, trials, t, base };
+}
+export function printTurns(rows, places) {
+  const pages = rows.map(r => {
+    const { base, trials, t } = replay(r, places);
+    const [h, m] = r.time.slice(11).split(":").map(Number);
+    const endExclusive = dayPeriods(r.time.slice(0, 10), h * 60 + m).next()
+      .value?.endExclusive;
+    if (r.endExclusive !== undefined && endExclusive !== r.endExclusive)
+      throw Error("时段已变，请重新筛选。");
+    return turnSheet(
+      { ...r, endExclusive },
+      base.board,
+      trials[0].board,
+      t.board
+    );
+  });
+  printSheets(pages, "自选布局-转宫对照");
+}
+export function auditPage(r, places, printOnly = false) {
+  const { c, trials, t, base } = replay(r, places);
   const page = document.createElement("article");
   page.className = "layout-sheet audit-sheet";
   add(
@@ -81,14 +109,19 @@ export function auditPage(r, places, printOnly = false) {
   );
   layoutFace(page, t.board, r);
   if (printOnly) return page;
+  appendLayoutRemedy(page, t.board);
+  for (const m of r.middle)
+    if (m.state !== "不取")
+      appendLayoutRemedy(
+        page,
+        t.board,
+        [m.n],
+        "通关备选 · " + t.board.cells[m.n].direction
+      );
   const more = add(page, "details");
   add(more, "summary", "展开原局、顺转与对宫明细");
   const grid = add(more, "div");
   grid.className = "layout-compare";
-  const base =
-    r.original === r.ju
-      ? trials[0]
-      : pairedTrials(manualChart(r.time, r.original), places)[0];
   const columns = new Set([base, trials[0], t]);
   grid.dataset.count = String(columns.size);
   for (const v of columns) {
@@ -323,6 +356,9 @@ export function showAudit(root, all, places, offerSite) {
   pick.setAttribute("aria-label", "查看自选局");
   const print = add(nav, "button", "打印本盘"),
     batch = add(nav, "button", "打印全部待核与待解");
+  const turns = add(nav, "button", "打印转宫对照");
+  turns.type = "button";
+  turns.className = "print-turns";
   const marked = new Set(),
     keep = add(nav, "button", "加入选印"),
     chosen = add(nav, "button", "打印自选");
@@ -462,6 +498,17 @@ export function showAudit(root, all, places, offerSite) {
         index++;
         pageOptions();
         display();
+      }
+    };
+    const clean = list.filter(printableTurn);
+    turns.hidden = !clean.length;
+    turns.textContent = "打印转宫对照 · " + clean.length + " 盘";
+    turns.onclick = () => {
+      if (!panel.isConnected || !panel.open || !clean.length) return;
+      try {
+        printTurns(clean, places);
+      } catch (e) {
+        status.textContent = e.message;
       }
     };
     const special = ["short", "single", "old"].includes(scope.value);

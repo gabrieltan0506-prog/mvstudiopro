@@ -135,6 +135,7 @@ const A = require("node:assert/strict"),
       await p.click("#useManual");
       await p.click("#shiftSite");
       await p.click('#siteLayout fieldset input[value="7"]');
+      A.match(await text("#siteLayout .layout-remedy"), /正东.*戊/s);
       A.match(await text("#siteLayout .opposite-check"), /正东.*先解戊击刑/);
       A.equal(await p.$("#siteLayout textarea"), null);
       await p.click("#siteLayout .opposite-check + label input");

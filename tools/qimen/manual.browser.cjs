@@ -236,7 +236,14 @@ const { pathToFileURL } = require("node:url");
       A.ok(
         await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
       );
+      A.match(
+        await text("#pairDetail .layout-remedy"),
+        /东南.*癸击刑.*西北.*丙入墓/s
+      );
+      A.equal(await page.$("#pairDetail .print-turn"), null);
       await page.click('[data-trial-choice="8/-1"]');
+      A.ok(await page.$("#pairDetail .print-turn"));
+      A.equal(await page.$("#pairDetail .layout-remedy"), null);
       A.match(
         await text("#pairDetail"),
         /阳遁8局.*顺转7宫.*日时同宫.*正西生门.*天任.*戊加丙/s
