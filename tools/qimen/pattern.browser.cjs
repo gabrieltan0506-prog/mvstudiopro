@@ -31,7 +31,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key",
+          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key,.hidden-comparison figure,.hidden-center",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -161,7 +161,33 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$("#patternLocate figure"), null);
       await set("#patternQuery", "暗干伏吟");
       A.match(await text("#patternLocate"), /异文待核.*值符、值使同宫/s);
+      const comparisons = () =>
+        p.$$eval("#patternLocate .hidden-comparison figure", fs =>
+          fs.map(f => {
+            const center = f.querySelector('[data-slot="5"]');
+            const marker = center.querySelector(".hidden-center");
+            const stems = [1, 8, 3, 4, 9, 2, 7, 6].map(n => {
+              const e = f.querySelector('[data-outer="' + n + '"]');
+              return e.getAttribute("aria-label") === "暗干" + e.textContent
+                ? e.textContent
+                : "错误";
+            });
+            return [
+              center.textContent.replace(marker.textContent, ""),
+              marker.textContent,
+              stems.join(""),
+            ];
+          })
+        );
+      A.deepEqual(await comparisons(), [["庚", "暗干 庚", "丙癸戊己丁乙壬辛"]]);
+      await set("#time", "2005-12-05T15:25");
+      A.deepEqual(await comparisons(), [
+        ["辛", "暗干 庚", "丁乙壬辛丙癸戊己"],
+        ["辛", "暗干 癸", "戊庚丙丁己乙辛壬"],
+      ]);
+      await fit();
       await set("#time", "2026-01-01T06:00");
+      A.deepEqual(await comparisons(), []);
       await set("#patternQuery", "三奇入墓");
       A.match(await text("#patternLocate"), /异文待核.*乾六.*乙在乾不入墓/s);
       A.equal(await p.$('#patternLocate [data-tone][data-slot="6"]'), null);

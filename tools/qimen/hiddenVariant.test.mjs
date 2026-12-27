@@ -1,5 +1,5 @@
 import A from "node:assert/strict";
-import { findNames, locatePattern } from "./patternView.mjs";
+import { hiddenComparisons, findNames, locatePattern } from "./patternView.mjs";
 import { chart } from "./chart.mjs";
 import { inspectPalace } from "./symbols.mjs";
 import { patternReview } from "./patternReview.mjs";
@@ -69,3 +69,31 @@ for (const [time, edges] of [
   A.equal(JSON.stringify(c), before);
 }
 console.log("五盘同见坤二，暗干异文不落宫，外围不变");
+
+// 中宫另注暗干，八宫按坎艮震巽离坤兑乾核对。
+for (const [c, expected] of [
+  [a, ["庚丙癸戊己丁乙壬辛", "癸己乙辛壬戊庚丙丁"]],
+  [chart("2005-12-05T15:25"), ["庚丁乙壬辛丙癸戊己", "癸戊庚丙丁己乙辛壬"]],
+  [chart("2026-01-01T16:00"), ["庚丙癸戊己丁乙壬辛"]],
+  [chart("2026-01-01T06:00"), []],
+  [{ ...a, method: "chaibu" }, []],
+  [{ ...a, manual: true }, []],
+  [
+    { ...a, cells: { ...a.cells, 1: { ...a.cells[1], shiftedOuter: "丁" } } },
+    [],
+  ],
+]) {
+  const before = JSON.stringify(c);
+  const views = hiddenComparisons(c);
+  A.deepEqual(
+    views.map(x => x.center + x.outer.map(y => y.stem).join("")),
+    expected
+  );
+  for (const x of views)
+    A.deepEqual(
+      x.outer.map(y => y.n),
+      [1, 8, 3, 4, 9, 2, 7, 6]
+    );
+  A.equal(JSON.stringify(c), before);
+}
+console.log("阴阳两遁中宫及外沿、甲时折并、非同宫、自选和试转隔离通过");

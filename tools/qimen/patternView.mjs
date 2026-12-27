@@ -1,4 +1,5 @@
 import { reviewBoard } from "./reviewBoard.mjs";
+import { hiddenVariants } from "../../shared/bazi/yinHidden.ts";
 import { ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
@@ -44,7 +45,7 @@ const readingNotes = new Map([
     "暗干伏吟",
     [
       "异文 · 只在盘面上值符、值使同宫时提示。寄后同宫不等于原宫相同，也不等于星门全伏吟。",
-      "W21 ¶20、27–30 有求变入中例。W09 ¶3052–3070 有同宫常排例，保留原盘。",
+      "W21 ¶20、27–30 取时干入中，W26 ¶387 取旬首入中。W09 ¶3052–3070 有同宫常排例。对照只看暗干，原盘不变。",
     ],
   ],
   [
@@ -324,6 +325,50 @@ export function locatePattern(c, row) {
   return { title, marks, notes: [...notes] };
 }
 
+// 异文仅供格名校读。只改对照图的外沿和中宫注记，不回写原盘。
+export function hiddenComparisons(c) {
+  if (
+    c.method !== "yinpan" ||
+    c.manual ||
+    c.cells[1].shiftedOuter !== undefined ||
+    c.chief !== c.gate
+  )
+    return [];
+  const { first } = hiddenVariants(c, 5, c.head);
+  const same = c.pillars[3][0] === "甲" ? "甲时取旬首" : "时干与旬首同排";
+  const versions =
+    first === c.head
+      ? [["a", same + " · W21、W26", first]]
+      : [
+          ["a", "时干入中 · W21", first],
+          ["b", "旬首入中 · W26", c.head],
+        ];
+  return versions.map(([key, title, center]) => ({
+    title,
+    center,
+    outer: ring.map(n => ({ n, stem: hiddenVariants(c, n, c.head)[key] })),
+  }));
+}
+
+function compareHidden(c, result) {
+  const group = document.createElement("div");
+  group.className = "hidden-comparison";
+  for (const { title, center, outer } of hiddenComparisons(c)) {
+    const figure = reviewBoard(c, title, []);
+    for (const { n, stem } of outer) {
+      const edge = figure.querySelector('[data-outer="' + n + '"]');
+      edge.textContent = stem;
+      edge.setAttribute("aria-label", "暗干" + stem);
+    }
+    const marker = document.createElement("small");
+    marker.className = "hidden-center";
+    marker.textContent = "暗干 " + center;
+    figure.querySelector('[data-slot="5"]').append(marker);
+    group.append(figure);
+  }
+  if (group.childElementCount) result.append(group);
+}
+
 export function bindPatternBook(root, text, current) {
   const input = root.querySelector("input"),
     scope = root.querySelector("select");
@@ -359,6 +404,8 @@ export function bindPatternBook(root, text, current) {
         result.append(reviewBoard(c, caption, hit.marks));
       else
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
+      if (hit.title === "暗干伏吟" && hit.notes.length)
+        compareHidden(c, result);
       for (const n of new Set(hit.marks.map(([n]) => n))) {
         const warning = patternWarning(c, n);
         if (!warning) continue;
