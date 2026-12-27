@@ -1,10 +1,96 @@
 import A from "node:assert/strict";
 import test from "node:test";
 import { chart, manualChart, ring, branchPalace } from "./chart.mjs";
-import { consult } from "./read.mjs";
+import { consult, read } from "./read.mjs";
 import { rankSchedule } from "./timing.mjs";
-import { rankPalaces, rankTermCase } from "./rankReview.mjs";
+import { rankMoveNote, rankPalaces, rankTermCase } from "./rankReview.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+
+test("W09 岗位的马星、地盘癸和隐壬分层。原问时只在四段节月核书例", () => {
+  const t = "2006-03-17T20:45";
+  function rows(r, unit = "month", direction = "future") {
+    return rankSchedule(r.c.time, r.data.timing[0], {
+      unit,
+      direction,
+      count: 2,
+    });
+  }
+  const r = read(t, "rank");
+  A.deepEqual(r.data.postMovement, ["马星", "癸"]);
+  const slots = rows(r).filter(s => rankMoveNote(r.c, s));
+  A.deepEqual(
+    slots.map(s => s.pillar),
+    ["壬辰", "癸巳", "乙未", "丙申"]
+  );
+  A.deepEqual(
+    slots.map(s => s.start.slice(0, 16)),
+    [
+      "2006-04-05T06:15",
+      "2006-05-05T23:30",
+      "2006-07-07T13:51",
+      "2006-08-07T23:40",
+    ]
+  );
+  for (const s of slots) {
+    const note = rankMoveNote(r.c, s);
+    A.match(note, /原文没有后续任命记录/);
+    if (s.roles.length === 1) A.match(note, /乾宫隐干见丁.*巽冲乾.*辰、巳/);
+    else A.match(note, /坤空近转巽.*未明说.*地盘是癸乙.*隐干是壬.*未、申/);
+  }
+  const job = slots[2];
+  const again = read(t, "rank");
+  for (const s of [
+    { ...job, roles: job.roles.slice(0, 1) },
+    { ...job, roles: [job.roles[0], rows(again)[3].roles[1]] },
+    { ...job, endExclusive: job.endExclusive.slice(0, 16) },
+    ...rows(r, "month", "past"),
+    ...rows(r, "day"),
+    ...rows(r, "hour"),
+    ...rows(r, "year"),
+  ])
+    A.equal(rankMoveNote(r.c, s), "");
+  const cells = { ...r.c.cells, 2: { ...r.c.cells[2], horse: false } };
+  A.match(rankMoveNote({ ...r.c, cells }, job), /不符，暂不对照/);
+  for (const c of [manualChart(t, 6), chart(t, "chaibu"), chart(t, "zhirun")])
+    A.equal(rankMoveNote(c, job), "");
+  const same = read(t + ":00", "rank");
+  A.match(rankMoveNote(same.c, rows(same)[3]), /隐干是壬/);
+});
+
+test("同一时刻的自占、辈分面问、上门主事人、遥测及代问同干都不沿用面问书例", () => {
+  const t = "2006-03-17T20:45";
+  const mother = consult(t, "rank", {
+    present: true,
+    target: "mother",
+    clientSex: "male",
+  });
+  // 当事人与时干同干，岗位不再单列。
+  A.equal(mother.roles.focus.stem, mother.c.pillars[3][0]);
+  A.deepEqual(
+    mother.data.timing.map(p => p.stem),
+    ["丙"]
+  );
+  const remote = read(t, "rank", true);
+  A.equal(remote.positions[1].dest, 1);
+  for (const { c, data } of [
+    mother,
+    remote,
+    read(t + ":01", "rank"),
+    read("2006-03-17T20:46", "rank"),
+    consult(t, "rank", { present: true, householder: "wife" }),
+    ...["solo", "junior", "senior", "peer"].map(relation =>
+      consult(t, "rank", { present: true, relation })
+    ),
+  ]) {
+    const slots = rankSchedule(c.time, data.timing[0], {
+      unit: "month",
+      direction: "future",
+      count: 2,
+    });
+    A(slots.some(s => s.pillar === "乙未"));
+    A(slots.every(s => !rankMoveNote(c, s)));
+  }
+});
 
 test("W14 小暑在未时中途，按实刻换月，课例只核往年", () => {
   const { earlier, asked, jie } = rankTermCase();

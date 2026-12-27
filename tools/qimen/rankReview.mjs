@@ -1,8 +1,8 @@
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
-import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { normalHidden, outerStems } from "../../shared/bazi/yinHidden.ts";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 import { branchPalace, ring } from "./chart.mjs";
-import { consult, isTimingPoint, rankGroupOf } from "./read.mjs";
+import { consult, isTimingPoint, rankGroupOf, route } from "./read.mjs";
 import { rankSchedule } from "./timing.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
@@ -39,6 +39,61 @@ export function rankPalaces(c, slot) {
   }
   return [...hits.values()];
 }
+
+// W09 ¶3494–3519。只对照原问盘当年的四段节月，隐干不并入通用动象。
+export function rankMoveNote(c, slot) {
+  const points = rankGroupOf(slot.roles[0]?.point);
+  const self = points?.find(p => p.kind === "self");
+  if (
+    !self?.rankFaceSelf ||
+    !isTimingPoint(c.time, self) ||
+    !/^2006-03-17T20:45(?::00)?$/.test(c.time) ||
+    c.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    !["壬辰", "癸巳", "乙未", "丙申"].includes(slot.pillar)
+  )
+    return "";
+  const month = rankSchedule(c.time, self, {
+    unit: "month",
+    direction: "future",
+    count: 2,
+  }).find(s => s.start === slot.start && s.endExclusive === slot.endExclusive);
+  if (
+    month?.pillar !== slot.pillar ||
+    month.roles.length !== slot.roles.length ||
+    month.roles.some(
+      ({ point, action }, i) =>
+        point !== slot.roles[i].point || action !== slot.roles[i].action
+    )
+  )
+    return "";
+  const kun = c.cells[2];
+  if (
+    self.stem !== "乙" ||
+    self.n !== 6 ||
+    !["post", "boss"].every(kind =>
+      points.some(p => p.kind === kind && p.stem === "丙" && p.n === 2)
+    ) ||
+    !kun.horse ||
+    !kun.void ||
+    kun.ground !== "癸乙" ||
+    route(c, 2, true).dest !== 4 ||
+    c.chief !== 4 ||
+    normalHidden(c, 2) !== "壬" ||
+    normalHidden(c, 6) !== "丁"
+  )
+    return "复排与书例的岗位、转宫或隐干不符，暂不对照。";
+  const job = month.roles.some(r => r.point.kind === "post");
+  return (
+    "升迁书例 · W09 ¶3494–3519。本人日乙在乾，岗位时丙与上级年丙同落坤，坤空近转巽，与值符同宫。" +
+    (job
+      ? "书中以马星和壬看调动，未明说壬在哪一层。对照原图和复排，坤的地盘是癸乙，隐干是壬。书中七、八月以坤宫填实为据，这里按未、申节月查对。"
+      : "书中明说乾宫隐干见丁、巽冲乾。这里按辰、巳节月查对本人原宫，不能把岗位转入巽当作任命日期。") +
+    "原文没有后续任命记录。"
+  );
+}
+
 function line(parent, tag, text) {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -88,6 +143,8 @@ export function rankSlotView(c, slot, label) {
           (names.length > 1 ? "同宫只记一次。" : "")
       );
     }
+    const note = rankMoveNote(c, slot);
+    if (note) line(box, "small", note);
   };
   return box;
 }

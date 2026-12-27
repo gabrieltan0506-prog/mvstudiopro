@@ -602,16 +602,19 @@ export function consult(
         id: String(index),
         topic: key,
         ...(loveContrast && { loveContrast }),
-        // W09 ¶4546–4571。只标记与原例同为普通面问、日干太阴在离且无四害的本人。
+        // 日干取本人也可能是自占或按辈分来问，不能仅按宫位套用面问例。
         ...(key === "rank" &&
           kind === "self" &&
           !delegate &&
           here &&
-          kinship === "ordinary" &&
-          n === 9 &&
-          base.god === "太阴" &&
-          !palaceLabels(n, base, c.chief).length && {
-            rankTaiyinExample: true,
+          kinship === "ordinary" && {
+            ...(!householder && { rankFaceSelf: true }),
+            // W09 ¶4546–4571。日干太阴在离且无四害。
+            ...(n === 9 &&
+              base.god === "太阴" &&
+              !palaceLabels(n, base, c.chief).length && {
+                rankTaiyinExample: true,
+              }),
           }),
         ...(key === "job" && {
           jobSource: delegate
