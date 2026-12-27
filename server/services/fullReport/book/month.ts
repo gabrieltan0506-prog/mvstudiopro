@@ -1,4 +1,4 @@
-import { isCashNote, monthCashNote, monthWorkNote } from "../engine/birthMonth";
+import { isCashNote, monthCashNote, isWorkNote } from "../engine/birthMonth";
 import { contrastFor } from "../engine/monthContrast";
 import {
   ratingColors,
@@ -187,10 +187,9 @@ export function monthPage(m: Reading): Page {
   const basis = m.basis.filter(
     x => !isCashNote(x) && !x.startsWith("當令") && !x.startsWith("提前見")
   );
-  const position = monthWorkNote(basis);
   const cash = monthCashNote(m.basis);
   const isMonth = (s: string) =>
-    s === position || /流月|月令|月干.與日主/.test(s);
+    isWorkNote(s) || /流月|月令|月干.與日主/.test(s);
   const joint = basis.filter(
     t => t.startsWith("流年") && basis.includes("流月" + t.slice(2))
   );

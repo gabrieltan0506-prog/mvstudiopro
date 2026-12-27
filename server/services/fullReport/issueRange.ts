@@ -1,5 +1,5 @@
 import { toSimplifiedChinese } from "../simplifiedChinese";
-import { clipCashNotes } from "./engine/birthMonth";
+import { clipMonthNotes } from "./engine/birthMonth";
 import { monthlyHandoff } from "./engine/monthlyGuidance";
 import type { Report } from "./report";
 
@@ -22,7 +22,7 @@ export function fromIssueDay(d: Report, start: string): Report {
     phases: remaining(m.phases),
     // 纸本和阅读端共用原始换段日期，裁去旧运段前先核对提示。
     action: relevantAction(m, start),
-    basis: clipCashNotes(m.basis, start),
+    basis: clipMonthNotes(m.basis, start),
     days: m.days.filter(t => t.date >= start),
     attention: m.attention
       .filter(a => a.end >= start)

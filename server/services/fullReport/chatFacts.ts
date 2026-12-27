@@ -1,4 +1,9 @@
-import { monthCashNote, isCashNote, monthWorkNote } from "./engine/birthMonth";
+import {
+  monthCashNote,
+  isCashNote,
+  isWorkNote,
+  monthWorkNote,
+} from "./engine/birthMonth";
 import { visibleBasis, relevantAction } from "./issueRange";
 import { yinPractice } from "../../../shared/qimenPractice";
 import {
@@ -608,7 +613,7 @@ export function factsFor(
           (why
             ? " 传统取象：" +
               basis
-                .filter(v => v !== position && !isCashNote(v))
+                .filter(v => !isWorkNote(v) && !isCashNote(v))
                 .slice(0, 3)
                 .join("、")
             : "")

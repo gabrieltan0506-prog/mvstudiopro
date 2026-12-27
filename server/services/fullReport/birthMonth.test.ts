@@ -225,3 +225,63 @@ it("仅在相应运段提示支援，交运当日不带前段，截取不修改�
   expect(after()).toContain("2047-05-29 至 2047-06-05，临时支援");
   expect(after("2047-05-30")).toContain("2047-05-30 至 2047-06-05，临时支援");
 });
+
+it.each([
+  {
+    input: signed(1978, 2, 18, 17, "2019-06", 5),
+    date: "2019-06-28",
+    whole: "2019-06-27 至 2019-07-06，奇门单看岗位有阻力",
+    visible: "2019-06-28 至 2019-07-06，奇门单看岗位有阻力",
+  },
+  {
+    input: signed(1960, 22, 20, 17, "2020-02", 5),
+    date: "2020-02-14",
+    whole: "2020-02-04 至 2020-02-13，奇门单看岗位有助力",
+    visible: "",
+  },
+])(
+  "跨运仅列有据的岗位段，按出书日裁切且不进入逐日 $date",
+  ({ input, date, whole, visible }) => {
+    const full = prepareBook(owner, input, libraries());
+    const view = interactiveView(full.report, { issueDay: date });
+    const first = full.report.months[0];
+    expect(interfaceText(monthWorkNote(first.basis))).toContain(whole);
+    expect(full.html).toContain(whole);
+    const issued = prepareBook(owner, input, libraries(), { issueDay: date });
+    expect(issued.html).not.toContain(whole);
+    const note = interfaceText(monthWorkNote(issued.report.months[0].basis));
+    expect(note.startsWith(visible)).toBe(true);
+    expect(Boolean(note)).toBe(Boolean(visible));
+    expect(view.months[0].tendency.includes("奇门")).toBe(!!visible);
+    if (visible) {
+      expect(view.months[0].tendency).toContain(note);
+      expect(issued.html).toContain(note);
+    }
+    const all = interactiveView(full.report);
+    for (const axis of ["month", "day"] as const) {
+      const { reference } = selectReportAxis(
+        all,
+        axis,
+        axis === "month" ? first.id : date
+      );
+      const rows = factsFor(
+        {
+          requestId: "test-split",
+          conversationId: "test-split",
+          question: "本页根据什么判断？",
+          scope: "report",
+          confirmedPoints: 0,
+          reference,
+        },
+        { report: full.report, points: 0, allowDay: true },
+        true
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      const facts = interfaceText(rows.map(r => r.text).join(" "));
+      expect(facts.split(whole)).toHaveLength(axis === "month" ? 2 : 1);
+    }
+    expect(issued.report.months[0].days).toEqual(
+      first.days.filter(d => d.date >= date)
+    );
+  }
+);

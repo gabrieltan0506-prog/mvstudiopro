@@ -393,7 +393,7 @@ export function birthReader(
       )
         return [];
       return [
-        monthWorkEvidence(pan, m.pillar[1], layers),
+        ...monthWorkEvidence(pan, m, layers),
         ...monthCashEvidence(pan, m, cash),
       ].filter(Boolean);
     },
