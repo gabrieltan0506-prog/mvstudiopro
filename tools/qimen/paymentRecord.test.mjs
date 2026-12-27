@@ -68,7 +68,17 @@ for (const mode of ["loan", "repayment", "business", "investment"]) {
   const rows = Array(mode === "loan" ? 4 : 3).fill(today);
   for (const at of [now, zi - 1, zi]) {
     const { entries } = paymentRecord(futureAsk, mode, rows, at);
-    for (const { label, points, order } of entries) {
+    for (const { label, points, order, cutoff } of entries) {
+      A.equal(
+        cutoff,
+        label === "约定还款"
+          ? undefined
+          : at === now
+            ? "12:30:00"
+            : at === zi
+              ? "22:55:00"
+              : "22:54:59"
+      );
       const both = label === "约定还款" || at === zi;
       const days = points.filter(p => !p.unit || p.unit === "日");
       A.deepEqual(

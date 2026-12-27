@@ -74,6 +74,29 @@ const A = require("node:assert/strict");
         A.match(await result(), /与问时同分钟.*丙午/s);
         await p.click(panel + " button");
         A.equal(await result(), "");
+        // 以北京时间模拟当日回填。不能把尚未到来的子初显示成已核范围。
+        const at = t =>
+          date.evaluate((el, t) => {
+            const now = Date.now;
+            try {
+              Date.now = () => Date.parse("2024-02-04T" + t + "+08:00");
+              el.value = "2024-02-04";
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            } finally {
+              Date.now = now;
+            }
+          }, t);
+        await at("16:26:59.999");
+        A.match(await result(), /时刻不详，核至录入时 16:26:59.*戊戌/s);
+        A.doesNotMatch(await result(), /22:55|己亥|甲辰年|丙寅月/);
+        await at("22:55:00");
+        A.match(
+          await result(),
+          /核至录入时 22:55:00.*22:55 前.*戊戌.*22:55 起.*己亥/s
+        );
+        await set(time, "22:55");
+        A.doesNotMatch(await result(), /核至录入时/);
+        await p.click(panel + " button");
       }
       A.deepEqual(errors, []);
       console.log(

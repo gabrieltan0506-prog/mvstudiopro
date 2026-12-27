@@ -139,7 +139,12 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
           : time
             ? "与问时同分钟"
             : "与问时同日，先后待核";
-    entries.push({ label, date, time, order, points });
+    // 截止到录入当秒，不能四舍五入跨过子初。约定还款仍可在未来。
+    const cutoff =
+      !time && end < start + day
+        ? new Date(now + zone).toISOString().slice(11, 19)
+        : undefined;
+    entries.push({ label, date, time, order, points, cutoff });
   }
   const received = entries.some(v => v.label === stages[mode].at(-1));
   if (tradeMode(mode)) {
@@ -279,9 +284,15 @@ export function paymentPanel(c, mode, seats) {
           );
           continue;
         }
-        const { label, date, time, order, points } = record;
+        const { label, date, time, order, points, cutoff } = record;
         const title =
-          label + " · " + date + (time ? " " + time : "") + " · " + order;
+          label +
+          " · " +
+          date +
+          (time ? " " + time : "") +
+          " · " +
+          order +
+          (cutoff ? " · 时刻不详，核至录入时 " + cutoff : "");
         const item = add(result, "section");
         add(item, "b", title);
         const marks = [...seats];
@@ -292,7 +303,7 @@ export function paymentPanel(c, mode, seats) {
         ] of points.entries()) {
           const when = trade
             ? (range ? range + " · " : "") + unit + "支"
-            : time
+            : time || (cutoff && points.length === 1)
               ? "日支"
               : i
                 ? "22:55 起"
