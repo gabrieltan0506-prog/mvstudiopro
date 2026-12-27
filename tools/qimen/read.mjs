@@ -315,14 +315,15 @@ export function isPastQuestion(r) {
 
 // 同一分钟内两次来电可同盘同宫，问后余段仍从各自的原问时起算。
 const bidQuestions = new WeakMap();
-export function isBidQuestion(data, c, roles) {
+export function isBidQuestion(data, c, roles, positions) {
   const source = bidQuestions.get(data);
   return (
     !!source &&
     source.time === c.time &&
     source.cells === c.cells &&
     source.client === roles.client &&
-    source.focus === roles.focus
+    source.focus === roles.focus &&
+    source.matches({ data, roles, positions })
   );
 }
 
@@ -1432,6 +1433,7 @@ export function consult(
         cells: c.cells,
         client: roles.client,
         focus: roles.focus,
+        matches: capturePeople(target, roles, me),
       });
     }
     if (!spectator && !delegate && here && method === "yinpan")

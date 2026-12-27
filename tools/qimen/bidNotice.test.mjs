@@ -225,6 +225,34 @@ A.throws(
   A.throws(() => checkBidReceipt(late, message), /遥测问标原盘/);
 }
 
+// 男预测师接电话，来问者与其姐妹都取月癸在乾。只有原问本人可核获讯。
+{
+  const t = time + ":39",
+    message = time + ":40";
+  const phone = target =>
+    ask(t, { target, readerSex: "male", targetPresent: false });
+  const sister = phone("sister");
+  A.equal(bidNoticeMatch(sister), null);
+  for (const r of [sister, phone("self")]) {
+    A.deepEqual([r.roles.focus.stem, r.roles.focus.n], ["癸", 6]);
+  }
+  const original = phone("self");
+  A.match(checkBidReceipt(original, message), /候选内/);
+  for (const alter of [
+    r => (r.roles.focus.label = sister.roles.focus.label),
+    r => (r.positions = sister.positions),
+    r => (r.roles.mode = "面测"),
+    r => (r.roles.reader = ask(t, { present: true }).roles.reader),
+    r => (r.method = "chaibu"),
+    r => (r.positions = []),
+  ]) {
+    const r = phone("self");
+    alter(r);
+    A.throws(() => bidNoticeMatch(r), /遥测问标原盘/);
+    A.throws(() => checkBidReceipt(r, message), /遥测问标原盘/);
+  }
+}
+
 result.c.cells[8].void = false;
 A.throws(() => bidNoticeMatch(result), /盘面与原问时间不符/);
 console.log(

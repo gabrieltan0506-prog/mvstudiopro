@@ -296,3 +296,29 @@ test("同为无冲克时，逐段可追到原问拟日拟时的生扶取舍，�
       )
   );
 });
+
+test("拟办开门按当秒分列天地盘，只有普通开店入选才带格名", () => {
+  const c = chart("1939-12-01T12:10");
+  const lookup = time => openingReview(c, "甲戌", time).schedule.launch;
+  for (const [time, direction, skyGod, earthGod, pattern] of [
+    ["1939-12-23T02:05:50", "正东", "腾蛇", "值符", null],
+    ["1939-12-23T02:05:51", "正北", "六合", "九地", "重诈"],
+    ["2026-01-03T16:15", "正西", "腾蛇", "太阴", null],
+    ["2027-01-01T02:15", "西南", "值符", "腾蛇", null],
+    ["2027-01-05T06:55:31", "正北", "腾蛇", "腾蛇", null],
+    ["2027-02-04T22:55", "正北", "六合", "六合", null],
+    ["2025-01-04T06:15", "东北", "六合", "九地", null],
+    ["2027-02-04T00:55", "东北", "九天", "九地", "重诈"],
+  ])
+    A.deepEqual(lookup(time), { direction, skyGod, earthGod, pattern }, time);
+  const rows = openingMonth(c, "甲戌", month);
+  A.equal(rows.length, 3);
+  for (const { time, direction, skyGod, earthGod, pattern } of rows)
+    A.deepEqual({ direction, skyGod, earthGod, pattern }, lookup(time));
+  const clipped = openingMonth(chart("2027-02-04T01:02:13"), "丁卯", month)[0];
+  A.equal(clipped.time, "2027-02-04T01:03");
+  A.deepEqual(
+    [clipped.skyGod, clipped.earthGod, clipped.pattern],
+    ["九天", "九地", "重诈"]
+  );
+});

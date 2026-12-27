@@ -17,6 +17,10 @@ function showGen(container, branches) {
   container.append(line);
 }
 
+function gateGods({ skyGod, earthGod }) {
+  return "天盘" + skyGod + " · 地盘" + earthGod;
+}
+
 function timeFacts(result, schedule, picked) {
   const heading = document.createElement("h4");
   const parts = [schedule.time.replace("T", " ")];
@@ -29,15 +33,18 @@ function timeFacts(result, schedule, picked) {
   if (schedule.launchLimit)
     parts.push("普通开店未入选（" + schedule.launchLimit + "）");
   if (!schedule.five) parts.push("未犯五不遇时");
-  if (schedule.hourLabel) {
-    const blocked =
-      schedule.dateExclusion ||
-      schedule.exclusions.length ||
-      schedule.launchLimit;
-    parts.push((blocked ? "时神" : "普通择吉") + schedule.hourLabel);
-  }
+  if (schedule.hourLabel) parts.push("时神" + schedule.hourLabel);
   heading.textContent = parts.join(" · ");
-  result.append(heading);
+  const gate = document.createElement("p");
+  gate.className = "opening-gate";
+  const { launch } = schedule;
+  gate.textContent =
+    "拟办时盘 · " +
+    launch.direction +
+    "开门 · " +
+    gateGods(launch) +
+    (launch.pattern ? " · 普通开店取" + launch.pattern : " · 普通开店不取");
+  result.append(heading, gate);
   if (schedule.dayFit) {
     const fit = document.createElement("p");
     fit.textContent = schedule.dayFit.text;
@@ -206,7 +213,7 @@ export function bindOpeningReview(root, c) {
           v.direction +
             "开门 · " +
             v.pattern +
-            (v.hourLabel ? " · " + v.hourLabel : "")
+            (v.hourLabel ? " · 时神" + v.hourLabel : "")
         );
         const sub = document.createElement("span");
         sub.textContent = preferred
@@ -222,7 +229,9 @@ export function bindOpeningReview(root, c) {
                 ? "首选的日、时中，有更多项生扶或比和年命。"
                 : "条件相同，先取较早时段。";
         }
-        button.append(label, sub);
+        const gods = document.createElement("span");
+        gods.textContent = gateGods(v);
+        button.append(label, gods, sub);
         showGen(button, v.genBranches);
         button.onclick = () => {
           if (

@@ -104,6 +104,7 @@ function checkTime(original, year, time) {
   // 禁日、整局限制与天刑已有分项，另补开店方位、时干和格局的拒因。
   const ordinary = electionEvidence(planned);
   const launch = ordinary.cases.find(v => v.topic === "launch");
+  const gate = ordinary.cells[launch.n];
   const launchLimit = !periodEnd(time)
     ? "当晚子时不另列"
     : !ordinary.exclusions.length && !launch.pass
@@ -142,6 +143,13 @@ function checkTime(original, year, time) {
     dateExclusion: electionDateExclusion(time.slice(0, 10)),
     hourLabel: ordinary.hourGod.label,
     launchLimit,
+    // 拟办盘只读开门本宫。被剔除的分项也可能有格名，不能当作实选。
+    launch: {
+      direction: launch.direction,
+      skyGod: gate.god,
+      earthGod: gate.earthGod,
+      pattern: launch.pass && !launchLimit ? launch.pattern : null,
+    },
     exclusions,
     five: exclusions.includes("五不遇时"),
     rows,
@@ -306,17 +314,28 @@ export function openingMonth(c, year, month) {
         if (kinds.length)
           flags.add(pair.from + "对" + pair.to + " " + kinds.join("、"));
       }
-      for (const { direction, pattern } of items)
+      for (const { n, direction, pattern } of items) {
+        const cell = period.board.cells[n];
+        const at = schedule.launch;
+        if (
+          at.direction !== direction ||
+          at.pattern !== pattern ||
+          at.skyGod !== cell.god ||
+          at.earthGod !== cell.earthGod
+        )
+          throw Error(
+            "拟办开门与开店时段的方位、格局或八神不一致，请重新查询。"
+          );
         results.push({
           time: schedule.time,
           hourLabel: period.board.hourGod.label,
           endExclusive: period.endExclusive,
-          direction,
-          pattern,
+          ...at,
           ...(schedule.genBranches && { genBranches: schedule.genBranches }),
           ...(schedule.dayFit && { dayFit: schedule.dayFit }),
           flags: [...flags],
         });
+      }
     }
   }
   return results;

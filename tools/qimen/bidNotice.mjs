@@ -8,7 +8,7 @@ import { watchPartialInput } from "./partialInput.mjs";
 
 // W06 ¶116、414，2026-12-27 裁定。遥测取来人的月干，竞标对手取日干。
 // 两方原宫只用来对照标事远转所到之处。日支冲填仍查标事原宫。
-export function bidNoticeMatch({ c: input, roles, data }) {
+export function bidNoticeMatch({ c: input, roles, data, method, positions }) {
   if (
     data?.bidNotice !== true ||
     data.target !== "self" ||
@@ -25,7 +25,8 @@ export function bidNoticeMatch({ c: input, roles, data }) {
     rival = c.locate(day[0]),
     matter = c.locate(hour[0]);
   if (
-    !isBidQuestion(data, input, roles) ||
+    method !== input.method ||
+    !isBidQuestion(data, input, roles, positions) ||
     roles.client.stem !== month[0] ||
     self !== c.locate(month[0]) ||
     roles.client.base !== input.cells[self] ||
