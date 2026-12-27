@@ -269,7 +269,16 @@ const { pathToFileURL } = require("node:url");
       A.equal(await value(time), "2027-02-04T00:55");
       A.equal(await value("#time"), "2026-12-27T12:31:24");
       A.match(await text(heading), /本月开业首选/);
+      const support = "#openingResult .opening-support";
+      A.match(await text(list), /拟日甲戌落乾六宫，未能生扶或比和/);
+      await set(time, "2027-02-24T00:55");
+      A.match(
+        await text(support),
+        /拟日甲戌落乾六宫，未能生扶或比和.*拟时乙丑落艮八宫与年命宫比和/
+      );
+      A.doesNotMatch(await text(heading), /本月开业首选/);
       await set(time, "2027-02-06T12:55");
+      A.doesNotMatch(await text(support), /甲戌|未能/);
       A.doesNotMatch(await text(heading), /本月开业首选/);
       await set(month, "2027-06");
       A.equal(await p.$(pick), null);
@@ -286,6 +295,15 @@ const { pathToFileURL } = require("node:url");
         /开业首选.*2031-05-24.*开门落坎一宫，生年命所在的震三宫/s
       );
       A.ok(await p.$eval(pick, e => e.scrollWidth <= e.clientWidth + 1));
+      const alternative = row + ":not(#openingPick)";
+      A.match(
+        await text(alternative),
+        /拟日甲寅落艮八宫与日干宫同宫.*拟时乙丑落艮八宫与日干宫同宫.*更多项生扶或比和年命/
+      );
+      await p.click(alternative);
+      A.match(await text(support), /拟日甲寅落艮八宫与日干宫同宫/);
+      A.ok(await p.$eval(support, e => e.scrollWidth <= e.clientWidth + 1));
+      A.doesNotMatch(await text(heading), /本月开业首选/);
       const oldPick = await p.$(pick);
       await p.click(pick);
       A.equal(await value(time), "2031-05-24T00:55");

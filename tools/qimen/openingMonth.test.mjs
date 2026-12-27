@@ -259,3 +259,40 @@ test("星伏门反和星反门伏都先冲，合日不递补", () => {
     row.dayFit
   );
 });
+
+test("同为无冲克时，逐段可追到原问拟日拟时的生扶取舍，手填不授首选", () => {
+  const c = chart("2026-12-27T12:31:24");
+  const { rows, pick, comparisons } = openingChoice(c, "丙寅", month);
+  A.ok(rows.every(v => v.flags.length === 0));
+  A.deepEqual(
+    comparisons.map(v => v.slot),
+    rows
+  );
+  A.deepEqual(
+    comparisons.map(v => v.birthCount),
+    [2, 1, 1]
+  );
+  A.deepEqual(
+    comparisons.map(v => v.missing),
+    [[], [], ["拟日"]]
+  );
+  A.match(
+    comparisons[2].reason,
+    /拟日甲戌落乾六宫.*未能生扶或比和.*拟时乙丑落艮八宫与年命宫比和/
+  );
+  A.equal(pick.slot, comparisons[0].slot);
+  for (const { slot, reason } of comparisons) {
+    const single = openingReview(c, "丙寅", slot.time);
+    A.equal(single.support.reason, reason);
+    A.ok(!("pick" in single));
+  }
+  const blocked = openingChoice(chart("2026-01-03T12:00"), "甲子", month);
+  A.deepEqual(blocked.comparisons, []);
+  const mixed = openingChoice(chart("2027-01-05T08:12:38"), "丙寅", month);
+  A.ok(
+    mixed.comparisons.length &&
+      mixed.comparisons.every(
+        v => v.slot.dayFit.matches && !v.slot.flags.length
+      )
+  );
+});

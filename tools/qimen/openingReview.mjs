@@ -154,6 +154,33 @@ function birthPalace(original, year) {
   return locateAux(original, { kind: "year", value: year }).n;
 }
 
+// W27 ¶631、1855–1860。拟日、拟时各查一次。年命与日干同宫也只取年命一次。
+function openingSupport(birth, day, date, hour) {
+  let birthCount = 0;
+  const missing = [];
+  const reasons = [];
+  for (const [name, pillar] of [
+    ["拟日", date],
+    ["拟时", hour],
+  ]) {
+    const n = branchPalace(pillar[1]);
+    const source = name + pillar + "落" + palace(n) + "宫";
+    const helps = link => ["同宫", "比和", "我生"].includes(link);
+    const toBirth = relation(n, birth);
+    const toDay = relation(n, day);
+    if (helps(toBirth)) {
+      birthCount++;
+      reasons.push(describe(source, "年命宫", toBirth));
+    } else if (helps(toDay)) {
+      reasons.push(describe(source, "日干宫", toDay));
+    } else {
+      missing.push(name);
+      reasons.push(source + "，未能生扶或比和年命宫、日干宫");
+    }
+  }
+  return { birthCount, missing, reason: reasons.join("，") + "。" };
+}
+
 // W27 ¶1855、1857–1860。只读本人问开业的原盘，婚例的取人顺序不套到合伙开业。
 export function openingReview(c, year, time) {
   const original = question(c);
@@ -208,7 +235,10 @@ export function openingReview(c, year, time) {
       : "只读原问局。选择拟办时间后再查干支冲克。"
   );
   return {
-    ...(schedule && { schedule }),
+    ...(schedule && {
+      schedule,
+      support: openingSupport(birth, day, schedule.day, schedule.hour),
+    }),
     year,
     day,
     birth,
@@ -296,7 +326,8 @@ export function openingMonth(c, year, month) {
 // 普通开店自然盘先筛过整局、取用方与时神。未入选者不得从手填或旧月表补入。
 export function openingChoice(c, year, month) {
   const rows = openingMonth(c, year, month);
-  const no = reason => ({ rows, pick: null, reason });
+  const comparisons = [];
+  const no = reason => ({ rows, pick: null, reason, comparisons });
   if (!rows.length) return no("该月问时之后没有普通开店候选。");
   const { open, links, birth, day, chain, dayRule } = openingReview(c, year);
   if (links.openBirth === "我克")
@@ -328,28 +359,11 @@ export function openingChoice(c, year, month) {
   let pick = null;
   for (const slot of candidates) {
     const [date, hour] = chart(slot.time).pillars.slice(2);
-    const reasons = [];
-    let birthCount = 0;
-    for (const [name, pillar] of [
-      ["拟日", date],
-      ["拟时", hour],
-    ]) {
-      const n = branchPalace(pillar[1]);
-      for (const [target, label] of [
-        [birth, "年命宫"],
-        [day, "日干宫"],
-      ]) {
-        const link = relation(n, target);
-        if (!["同宫", "比和", "我生"].includes(link)) continue;
-        if (target === birth) birthCount++;
-        reasons.push(
-          describe(name + pillar + "落" + palace(n) + "宫", label, link)
-        );
-        break;
-      }
-    }
+    const support = openingSupport(birth, day, date, hour);
+    comparisons.push({ slot, ...support });
+    const { birthCount, missing, reason } = support;
     // 同等条件沿用月表先后，保留同月其他时段供回查。
-    if (reasons.length === 2 && (!pick || birthCount > pick.birthCount))
+    if (!missing.length && (!pick || birthCount > pick.birthCount))
       pick = {
         slot,
         birthCount,
@@ -359,11 +373,10 @@ export function openingChoice(c, year, month) {
           "宫，生年命所在的" +
           palace(birth) +
           "宫。" +
-          reasons.join("，") +
-          "。",
+          reason,
       };
   }
   return pick
-    ? { rows, pick }
+    ? { rows, pick, comparisons }
     : no("无冲克的候选中，未找到日、时都生扶或比和年命宫或日干宫的时段。");
 }

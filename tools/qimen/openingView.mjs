@@ -131,8 +131,14 @@ export function bindOpeningReview(root, c) {
       result.append(
         reviewBoard(c, c.time.replace("T", " ") + " · 问事盘", v.marks)
       );
-      if (v.schedule)
+      if (v.schedule) {
         timeFacts(result, v.schedule, active?.id === "openingPick");
+        const support = document.createElement("p");
+        support.className = "opening-support";
+        support.textContent =
+          "原问宫位复核 · " + v.support.reason + "此项不抵销其他限制。";
+        result.append(support);
+      }
       const text = document.createElement("p");
       text.textContent = v.detail;
       result.append(text);
@@ -165,7 +171,12 @@ export function bindOpeningReview(root, c) {
       const source = month.value,
         year = picker.value;
       if (!warning.hidden) return;
-      const { rows: data, pick, reason } = openingChoice(c, year, source);
+      const {
+        rows: data,
+        pick,
+        reason,
+        comparisons,
+      } = openingChoice(c, year, source);
       const hint = document.createElement("p");
       hint.textContent = pick
         ? "本月普通开店共 " +
@@ -202,6 +213,15 @@ export function bindOpeningReview(root, c) {
           ? "日时未见所查冲克。" + pick.reason
           : v.flags.join("，") || "未见所查冲克";
         if (v.dayFit) sub.textContent += "　" + v.dayFit.text;
+        const compared = comparisons.find(test => test.slot === v);
+        if (compared && !preferred) {
+          sub.textContent += (v.dayFit ? " " : "。") + compared.reason;
+          if (!compared.missing.length && pick)
+            sub.textContent +=
+              compared.birthCount < pick.birthCount
+                ? "首选的日、时中，有更多项生扶或比和年命。"
+                : "条件相同，先取较早时段。";
+        }
         button.append(label, sub);
         showGen(button, v.genBranches);
         button.onclick = () => {
