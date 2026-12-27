@@ -218,8 +218,13 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
           }
           const { background, month, source, backgroundHits, monthHits } =
             part.work;
-          const statement =
-            source === "分歧"
+          const statement = part.work.monthOpposed
+            ? "八字流月正负并见，暂不合断。" +
+              (r.platform.direction
+                ? "奇门单看岗位有" +
+                  (r.platform.direction < 0 ? "阻力。" : "助力。")
+                : "奇门未见明确的岗位方向。")
+            : source === "分歧"
               ? "当月工作线索相反，暂不合断。"
               : !source
                 ? "当月工作未见明确方向。"
@@ -243,7 +248,9 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
               label +
                 " · " +
                 (hits.length
-                  ? ["偏负", "中性", "偏正"][direction + 1] +
+                  ? (hits === monthHits && part.work.monthOpposed
+                      ? "正负并见"
+                      : ["偏负", "中性", "偏正"][direction + 1]) +
                     "。" +
                     hits.map(simplify).join("、") +
                     "。"

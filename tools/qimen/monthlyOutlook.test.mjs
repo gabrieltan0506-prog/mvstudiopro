@@ -102,3 +102,29 @@ A.equal(a.start, "2026-03-17 00:00:00");
 A.equal(z.end, "2026-03-24 00:00:00");
 A.deepEqual(termSpans(split, split), []);
 console.log(days, "个北京日段核对交节、中气、跨年及换运分段");
+
+// 工作正负相抵与没有方向两种情况，保留原分和奇门独立方向。
+for (const [year, day, hour, start, no, direction] of [
+  [1975, 16, 8, 2037, 7, -1],
+  [1976, 27, 4, 2043, 11, 1],
+  [1975, 16, 8, 2036, 9, 0],
+]) {
+  const chart = buildBaziChart({
+    year,
+    month: 2,
+    day,
+    hour,
+    minute: 23,
+    gender: "female",
+    trueSolarTime: false,
+    autoChinaDst: false,
+    timezoneOffsetMinutes: 480,
+  });
+  const { pan, years } = getBirthQimenYears(chart, { year: start });
+  const row = outlookRows(chart, pan, years[0])[no - 1];
+  const { work } = row.parts[0];
+  A.equal(work.month, 0);
+  A.equal(row.platform.direction, direction);
+  A.equal(work.monthOpposed, true);
+  A.equal(work.source, direction ? "奇门" : "");
+}

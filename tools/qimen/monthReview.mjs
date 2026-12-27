@@ -97,6 +97,9 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
       ).level;
       const phases = parts.map(p => {
         const { layers, trace } = p;
+        const signs = new Set(
+          p.monthly.hits.filter(h => h.area === "work").map(h => h.sign)
+        );
         return {
           from: p.from,
           to: p.to,
@@ -107,6 +110,7 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
           work: {
             background: marker("work", [p.luck, p.annual]).level,
             month: p.monthly.vector.work,
+            monthOpposed: signs.has(-1) && signs.has(1),
             level: marker("work", [p.luck, p.annual], p.monthly).level,
             backgroundHits: workHits(p.luck, p.annual),
             monthHits: workHits(p.monthly),

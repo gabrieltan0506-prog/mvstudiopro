@@ -365,6 +365,32 @@ const { pathToFileURL } = require("node:url");
           /岁运支援/
         );
       }
+      await p.select("#gender", "female");
+      for (const [birth, since, index, direction] of [
+        ["1975-02-16T08:23", "2037", "6", "阻力"],
+        ["1976-02-27T04:23", "2043", "10", "助力"],
+      ]) {
+        await set("#birthday", birth);
+        await set("#since", since);
+        const panel = await p.$(".monthly-outlook");
+        await (await panel.$("summary")).click();
+        const choice = await panel.waitForSelector("select");
+        await choice.select(index);
+        const text = await panel.evaluate(n => n.textContent);
+        A.match(
+          text,
+          new RegExp("八字流月正负并见.*奇门单看岗位有" + direction, "s")
+        );
+        A.doesNotMatch(text, /本月事业合参|仅奇门见工作阻力/);
+        if (direction === "阻力") A.match(text, /流月申冲月寅.*流月戊合日癸/s);
+        await choice.select("0");
+        A.doesNotMatch(
+          await panel.evaluate(n => n.textContent),
+          /流月申冲月寅/
+        );
+        A.ok(await panel.evaluate(n => n.scrollWidth <= n.clientWidth + 1));
+      }
+      await p.select("#gender", "male");
       await set("#birthday", "1975-02-09T23:26");
       A.equal(
         await p.$eval(".period .year-guidance>strong", n => n.textContent),

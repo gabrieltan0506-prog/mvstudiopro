@@ -188,7 +188,9 @@ export function monthlyCare(chart, pan, row, part, signal = null) {
           ? "岗位原宫受限。"
           : work.source === "同向"
             ? "八字与奇门都见工作阻力。"
-            : "仅" + work.source + "见工作阻力。";
+            : work.monthOpposed
+              ? "八字流月正负并见，奇门单看岗位有阻力。"
+              : "仅" + work.source + "见工作阻力。";
         const action =
           blocked && direction > 0
             ? "把可争取的机会与已生效的任命分开，核实授权范围和生效日。"
