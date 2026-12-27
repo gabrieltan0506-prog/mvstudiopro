@@ -903,6 +903,32 @@ it("按日问答与日历共用换运时点，同一天相同提醒只读一次"
   expect(read(month.days[3].date)).not.toContain("酉戌穿");
   expect(read(change).match(/酉戌穿/g)).toHaveLength(1);
   expect(read(change)).toContain(view.months[6].timing!.at(-1)!.detail);
+
+  // 旧书保留原目录与整月安排，逐日追问不把已经过去的换段提醒带回来。
+  const stamp =
+    Number(change.slice(5, 7)) + " 月 " + Number(change.slice(8)) + " 日";
+  month.action = "原定事项。" + stamp + "換段時，重排還沒做完的事。";
+  for (const legacyPages of [true, false]) {
+    const sample = { ...d, legacyPages };
+    const reading = interactiveView(sample);
+    const monthly = reading.months[6];
+    expect(monthly.action).toContain(stamp + "换段时");
+    for (const day of [3, 4, 5]) {
+      const { reference } = selectReportAxis(
+        reading,
+        "day",
+        month.days[day].date
+      );
+      const facts = factsFor(
+        { ...request, reference },
+        { ...ctx, report: sample },
+        false
+      );
+      const fact = facts.find(f => f.sources[0].id === "m-" + monthly.id)!;
+      expect(fact.text).toContain("原定事项。");
+      expect(fact.text.includes(stamp + "换段时")).toBe(day <= 4);
+    }
+  }
 });
 it("月页区分按具体日子断奇门与正常询问当月", async () => {
   const capture = vi.fn(async () =>

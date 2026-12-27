@@ -49,6 +49,39 @@ export function phaseLabel(
       ? "尚未交运" + (separator || "，") + "提前看" + p.luck + "运的" + p.active
       : p.luck + "运" + separator + "看" + p.active;
 }
+type PhaseStart = Pick<ReportPhase, "start">;
+export function monthlyHandoff(
+  changes: readonly PhaseStart[],
+  simplified = false
+) {
+  if (!changes.length) return "";
+  const dates = changes.map(
+    p => Number(p.start.slice(5, 7)) + " 月 " + Number(p.start.slice(8)) + " 日"
+  );
+  return (
+    dates.join("、") +
+    (simplified ? "换段时，重排还没做完的事。" : "換段時，重排還沒做完的事。")
+  );
+}
+
+// 出书、日历和逐日问答共用。只裁掉已过的换段日期，保留当日及其后的提醒。
+export function relevantAction(
+  { phases, action }: { phases: readonly PhaseStart[]; action: string },
+  date: string
+) {
+  const simplified = action.includes("换段时");
+  if (!simplified && !action.includes("換段時")) return action;
+  // 若恰在换段日开书，原来的换段日已成为首个可见运段的起点。
+  const phrase = (rows: readonly PhaseStart[]) =>
+    monthlyHandoff(rows, simplified);
+  const changes = action.includes(phrase(phases)) ? phases : phases.slice(1);
+  if (!changes.some(p => p.start < date)) return action;
+  return action.replace(
+    phrase(changes),
+    phrase(changes.filter(p => p.start >= date))
+  );
+}
+
 type Range = { start: string; endExclusive: string };
 export type TimingAdvice = Range & { weight: string; detail: string };
 type Period = Range & {

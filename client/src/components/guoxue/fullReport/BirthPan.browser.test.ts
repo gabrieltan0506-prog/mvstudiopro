@@ -235,6 +235,32 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           );
           await nav(3);
           expect(await readDay()).toBe("2027-11-24");
+          if (sample.scope === "basic") {
+            // 同一本书来回切日，换段提醒到当天为止。整月原文始终保留。
+            const notice = "11 月 24 日换段时，重排还没做完的事。";
+            const month = sample.months.find(m => m.id === "2027-11")!;
+            expect(month.action).toContain(notice);
+            for (const d of [24, 25, 23, 25]) {
+              const date = "2027-11-" + d;
+              await page.click('button.rr-day[aria-label^="' + date + '"]');
+              expect(await readDay()).toBe(date);
+              const action = await page.$eval(
+                ".rr-detail",
+                el =>
+                  Array.from(el.querySelectorAll("h4")).find(
+                    h => h.textContent === "本节月的安排"
+                  )?.nextElementSibling?.textContent
+              );
+              expect(action, date).toBe(
+                d > 24 ? month.action.replace(notice, "") : month.action
+              );
+            }
+            await nav(2);
+            expect(
+              await page.$eval(".rr-detail", el => el.textContent)
+            ).toContain(month.action);
+            await nav(3);
+          }
           await page.$eval(".rr-direct input", el => {
             Object.getOwnPropertyDescriptor(
               HTMLInputElement.prototype,

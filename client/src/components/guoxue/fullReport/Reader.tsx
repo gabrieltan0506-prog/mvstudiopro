@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import {
   phaseLabel,
+  relevantAction,
   ratingRange,
   selectReportAxis,
   basicScoreBands,
@@ -1227,7 +1228,9 @@ function Reading({
                     </p>
                   ))}
                 <h4>本节月的安排</h4>
-                <p>{m.action}</p>
+                <p>
+                  {view.scope === "basic" ? relevantAction(m, date) : m.action}
+                </p>
                 <h4>个性化养生</h4>
                 {weekly &&
                   weekly.start <= date &&

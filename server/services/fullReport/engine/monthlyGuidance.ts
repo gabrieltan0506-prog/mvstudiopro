@@ -1,3 +1,4 @@
+import { monthlyHandoff } from "../../../../shared/fullReportView";
 import type { Contrast } from "./monthContrast";
 import { detectLuRen, HIDDEN_STEMS, tenGod } from "../../../../shared/bazi";
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
@@ -6,6 +7,8 @@ import type { Level, Observation } from "./indicators";
 import { position, type Natal } from "./structure";
 import type { monthlySteps } from "./actions";
 import { remedyReading } from "./remedies";
+
+export { monthlyHandoff };
 
 type Area = keyof Observation["vector"];
 type Role = ReturnType<typeof tenGod>;
@@ -174,13 +177,6 @@ export function travelCheck(
     site.branch +
     "為日主祿根，本月再逢沖。若工作地點有變，先問哪一趟需要到場，再約往返。"
   );
-}
-
-export function monthlyHandoff(changes: readonly { start: string }[]) {
-  const dates = changes.map(
-    p => Number(p.start.slice(5, 7)) + " 月 " + Number(p.start.slice(8)) + " 日"
-  );
-  return dates.length ? dates.join("、") + "換段時，重排還沒做完的事。" : "";
 }
 
 export function monthlyGuidance(

@@ -575,10 +575,10 @@ export function factsFor(
       const phase = annual.phases.find(
         p => r.date && p.start <= r.date && r.date < p.endExclusive
       );
-      const dayInView =
-        phase && d.scope === "basic" && !("legacyPages" in d && d.legacyPages);
+      const dayInView = phase && d.scope === "basic";
+      const clipBasis = dayInView && !("legacyPages" in d && d.legacyPages);
       const basis =
-        why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
+        why && clipBasis ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
       const position = monthWorkNote(basis);
       const cash = monthCashNote(basis);
       const monthlyText = relationshipAdvice(m, m.phases, r.date);

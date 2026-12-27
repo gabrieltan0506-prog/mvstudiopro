@@ -1,7 +1,8 @@
-import { toSimplifiedChinese } from "../simplifiedChinese";
+import { relevantAction } from "../../../shared/fullReportView";
 import { clipMonthNotes } from "./engine/birthMonth";
-import { monthlyHandoff } from "./engine/monthlyGuidance";
 import type { Report } from "./report";
+
+export { relevantAction };
 
 // 先校验完整节月，再按订单的北京出书日裁切。不随重读日期推进。
 export function fromIssueDay(d: Report, start: string): Report {
@@ -82,27 +83,6 @@ export function visibleBasis(
       removed.has(c)
     );
   });
-}
-
-export function relevantAction(
-  month: Pick<Report["months"][number], "phases" | "action">,
-  start: string
-) {
-  // 恰在换段日开书时，原句中的换段日已成为可见首日。当天保留，次日起不再提示。
-  const phrase = (changes: readonly Phase[]) => {
-    const original = monthlyHandoff(changes);
-    return month.action.includes("换段时")
-      ? toSimplifiedChinese(original)
-      : original;
-  };
-  const changes = month.action.includes(phrase(month.phases))
-    ? month.phases
-    : month.phases.slice(1);
-  if (!changes.some(p => p.start < start)) return month.action;
-  return month.action.replace(
-    phrase(changes),
-    phrase(changes.filter(p => p.start >= start))
-  );
 }
 
 // 会员阅读和问答另需筛去已不在可见运段内的推导依据。
