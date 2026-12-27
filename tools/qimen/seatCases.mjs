@@ -5,7 +5,7 @@ import { findPerson, locateAux } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
 // 用户实务，以问法判断朋友是否在场。来问者的座位与朋友是否在场分开。
-function friendPresent(wording) {
+export function friendPresent(wording) {
   if (!["about", "absent", "proxy"].includes(wording))
     throw Error("请核对问朋友的题意");
   return wording === "about";
@@ -15,7 +15,7 @@ export function friendCaseRoute(c, n, wording) {
   return route(c, n, friendPresent(wording));
 }
 
-function friendWording(example) {
+export function friendWording(example) {
   const select = document.createElement("select");
   for (const [value, title] of [
     ["about", "问朋友的事"],

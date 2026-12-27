@@ -2,7 +2,13 @@
 const stems = "甲乙丙丁戊己庚辛壬癸",
   branches = "子丑寅卯辰巳午未申酉戌亥";
 const sexName = { male: "男", female: "女" };
+export const peerFriends = {
+  friendMale: "平辈朋友（男）",
+  friendFemale: "平辈朋友（女）",
+};
 const kin = {
+  friendMale: [peerFriends.friendMale, 1, "male"],
+  friendFemale: [peerFriends.friendFemale, 1, "female"],
   father: ["父亲", 0, "male"],
   mother: ["母亲", 0, "female"],
   brother: ["兄弟", 1, "male"],
@@ -148,7 +154,9 @@ export function findPerson(
     throw Error("自占者只有一人，请核对性别后再代问亲属。");
   const anchor = solo ? "自占者" : present ? "来问者" : "预测师";
   const ref = solo ? (readerSex ?? clientSex) : present ? clientSex : readerSex;
-  const evidence = "W09 ¶1970–1974、5094–5095，W02 ¶167";
+  const evidence = Object.hasOwn(peerFriends, target)
+    ? "W09 ¶1970–1974、2397、2794、5094–5095，W02 ¶167"
+    : "W09 ¶1970–1974、5094–5095，W02 ¶167";
   if (!ref) {
     const reason =
       "代问" + name + "需要先确认" + anchor + "的性别，才能按日干区分阴阳。";
@@ -199,7 +207,7 @@ export function findPerson(
     same(gs[client], day) !== (clientSex === ref)
   )
     warnings.push(
-      "来问者性别与按预测师定的阴阳不一致，所问亲属的身份请用年命复核。"
+      "来问者性别与按预测师定的阴阳不一致，所问人的身份请用年命复核。"
     );
   if (!solo && relation !== "ordinary" && relation !== "peer")
     warnings.push(

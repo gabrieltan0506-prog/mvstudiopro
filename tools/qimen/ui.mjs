@@ -67,6 +67,8 @@ import {
   topics,
   studySubjects,
   subjectName,
+  canAskPeerFriend,
+  healthSubjects,
   industries,
   trades,
   moneyModes,
@@ -75,7 +77,8 @@ import {
   canNameHouseholder,
   studyModes,
 } from "./read.mjs";
-import { locateAux, tracePalace } from "./relatives.mjs";
+import { friendWording, friendPresent } from "./seatCases.mjs";
+import { locateAux, tracePalace, peerFriends } from "./relatives.mjs";
 import { inspectPalace, symbols } from "./symbols.mjs";
 import { qimenMethods, qimenLabels } from "./chart.mjs";
 import { chartWithLuckReserve } from "../../shared/bazi/luckCoverage.ts";
@@ -155,6 +158,24 @@ select("#relation", {
   peer: "同辈熟人",
 });
 select("#target", { ...subjectName, self: "本人" });
+const friendMode = friendWording(false);
+friendMode.id = "friendMode";
+$("#friendQuestion").append(friendMode);
+function syncFriendOptions() {
+  const allowed = !life && canAskPeerFriend(key, val("relation"));
+  const picker = $("#target");
+  if (!allowed && Object.hasOwn(peerFriends, picker.value)) {
+    picker.value = "self";
+    clearPersonInputs();
+    $("#targetHere").value = "";
+  }
+  for (const [id, label] of Object.entries(peerFriends)) {
+    const option = picker.querySelector('option[value="' + id + '"]');
+    if (allowed && !option) picker.add(new Option(label, id));
+    if (!allowed) option?.remove();
+  }
+  if (!Object.hasOwn(peerFriends, picker.value)) friendMode.value = "about";
+}
 select("#kind", {
   year: "出生年命",
   seat: "现场座位",
@@ -867,7 +888,10 @@ function ask() {
   $('#relation option[value="solo"]').textContent =
     sport && !delegate ? "预测师自占（双方均未到场）" : "预测师自占";
   const partnerPresent = $("input[name=partner]:checked").value === "here";
-  const targetPresent = val("targetHere") === "here";
+  const friend = Object.hasOwn(peerFriends, target);
+  const targetPresent = friend
+    ? friendPresent(friendMode.value)
+    : val("targetHere") === "here";
   const showHome = canNameHouseholder({
     method,
     present,
@@ -893,7 +917,8 @@ function ask() {
       key === "space" &&
       (delegate ? val("targetHere") === "here" : !solo && present),
     anchor: delegate && target !== "spouse",
-    targetHere: delegate,
+    targetHere: delegate && !friend,
+    friendMode: friend,
   };
   for (const [id, on] of Object.entries(display))
     $("#" + id).parentNode.hidden = !on;
@@ -907,12 +932,15 @@ function ask() {
   $("#presenceNote").hidden =
     method !== "yinpan" || !present || solo || (!delegate && key !== "love");
   $("#partner legend").textContent =
-    (delegate ? subjectName[target] + "的" : "") + "伴侣是否在场？";
+    (delegate ? healthSubjects[target] + "的" : "") + "伴侣是否在场？";
   if (display.anchor && !sex)
     throw Error(
-      "代问亲属时，请选择" + $("#anchorLabel span").textContent + "。"
+      (friend ? "问平辈朋友时，请选择" : "代问亲属时，请选择") +
+        $("#anchorLabel span").textContent +
+        "。"
     );
-  if (delegate && !val("targetHere")) throw Error("请确认所问亲属是否在场。");
+  if (display.targetHere && !val("targetHere"))
+    throw Error("请确认所问亲属是否在场。");
   const r = consult(time.value, key, {
     present,
     partnerPresent,
@@ -1532,6 +1560,7 @@ $("#electRun").onclick = () => {
 };
 
 function paint() {
+  syncFriendOptions();
   const dispute = !life && key === "dispute";
   if (life || dispute) $("#sportRole").value = "participant";
   $("#disputeOptions").hidden = !dispute;
@@ -1701,11 +1730,12 @@ for (const el of document.querySelectorAll("input,select"))
       $("#householder").value = "";
       $("#auxVal").value = "";
       $("#targetHere").value = "";
+      friendMode.value = "about";
       // 换人后，伴侣也换了，不能继承前一个人的在场选项。
       $("input[name=partner][value=away]").checked = true;
     }
     if (
-      ["target", "relation", "targetHere"].includes(el.id) ||
+      ["target", "relation", "targetHere", "friendMode"].includes(el.id) ||
       el.name === "presence"
     ) {
       $("#seat").value = "";

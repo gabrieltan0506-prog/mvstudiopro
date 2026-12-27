@@ -1,4 +1,4 @@
-import { healthHour, subjectName } from "./read.mjs";
+import { healthHour, healthSubjects } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -18,8 +18,8 @@ export function pastCalendar(r, unit, value) {
     c.manual ||
     c.cells[1].shiftedOuter !== undefined ||
     !focus?.n ||
-    // 同干同宫仍可能是另一位亲属。角色和位置必须来自本次原盘。
-    focus.label !== (household?.subject ?? subjectName[r.data.target]) ||
+    // 同干同宫仍可能是另一个人。角色和位置必须来自本次原盘。
+    focus.label !== (household?.subject ?? healthSubjects[r.data.target]) ||
     (household &&
       r.data.target !==
         (household.subject === household.principal ? "self" : "spouse")) ||

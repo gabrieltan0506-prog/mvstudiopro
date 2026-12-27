@@ -21,7 +21,12 @@ import { studyYears, contestRoles, contestPair } from "./calendarReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { relationshipClues } from "./symbols.mjs";
 import { chart, relation, branchPalace } from "./chart.mjs";
-import { findPerson, locateAux, partnerStem } from "./relatives.mjs";
+import {
+  findPerson,
+  locateAux,
+  partnerStem,
+  peerFriends,
+} from "./relatives.mjs";
 
 export const topics = {
   job: ["事业", "该怎么判断一个岗位是否合适？", "3368–3371、3466–3472"],
@@ -108,6 +113,11 @@ export const subjectName = {
   son: "儿子",
   daughter: "女儿",
 };
+// W09 ¶2397 单问一位平辈朋友。方位页的多人年命另有入口。
+export const healthSubjects = { ...subjectName, ...peerFriends };
+export const canAskPeerFriend = (key, relation) =>
+  key === "health" && ["ordinary", "peer"].includes(relation);
+
 const directions = {
   1: "北",
   2: "西南",
@@ -330,7 +340,8 @@ export function consult(
     clientSex,
     readerSex,
     relation: kinship = "ordinary",
-    targetPresent = false,
+    targetPresent = typeof target === "string" &&
+      Object.hasOwn(peerFriends, target),
     industry = "general",
     trade = "single",
     moneyMode = "business",
@@ -339,6 +350,7 @@ export function consult(
     seat = "",
   } = {}
 ) {
+  const people = canAskPeerFriend(key, kinship) ? healthSubjects : subjectName;
   if (
     ![present, partnerPresent, targetPresent].every(
       v => typeof v === "boolean"
@@ -346,7 +358,7 @@ export function consult(
     ![
       [topics, key],
       [studySubjects, subject],
-      [subjectName, target],
+      [people, target],
       [industries, industry],
       [trades, trade],
       [moneyModes, moneyMode],
@@ -390,7 +402,7 @@ export function consult(
     householder && (householder === "husband" ? "丈夫" : "妻子");
   const otherHalf = principal === "丈夫" ? "妻子" : "丈夫";
   const focusHere = delegate ? targetPresent : here,
-    who = householder ? (spouse ? otherHalf : principal) : subjectName[target];
+    who = householder ? (spouse ? otherHalf : principal) : people[target];
   const options = { present: here, clientSex, readerSex, relation: kinship };
   const client = findPerson(c, { ...options, target: "self" }),
     reader = findPerson(c, { ...options, target: "reader" });
@@ -1286,6 +1298,11 @@ export function consult(
     } else action = drills[subject] + "隔天再用一道同类题检验。";
   } else if (key === "health") {
     if (method === "yinpan") data.pastCalendar = true;
+    if (Object.hasOwn(peerFriends, target))
+      ref =
+        focus.evidence +
+        "。按实务口授，问朋友的事默认在场，明说不在场或替朋友来问才按不在场。" +
+        ref;
     title = "把实际不适和近期生活变化记清楚";
     detail =
       personOrigin() +

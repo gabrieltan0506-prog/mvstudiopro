@@ -300,3 +300,62 @@ test("W14 ¶701–722 本人面问，已知往事若按公历月份复核，跨�
     A.throws(() => pastCalendar(other, "month", "2005-06"), /问事原盘/);
   }
 });
+
+test("W09 ¶1970–1974、2397 单问平辈朋友，按月干辨人，近远不改既往原宫", () => {
+  // 原例下排末字作己，只比四干。以下为另排的对照盘。
+  const time = "1945-05-09T10:00";
+  const call = (target, extra = {}, at = time) =>
+    ask({ target, clientSex: "male", ...extra }, at);
+  const woman = call("friendFemale");
+  A.equal(woman.c.pillars.map(p => p[0]).join(""), "乙辛戊丁");
+  A.match(woman.ref, /1970–1974.*2397/);
+  for (const [result, stem, n, dest] of [
+    [woman, "辛", 1, 2],
+    [call("friendFemale", { targetPresent: false }), "辛", 1, 7],
+    [call("friendMale"), "庚", 7, 7],
+    [call("friendFemale", { clientSex: "female" }), "庚", 7, 7],
+    [call("friendMale", {}, "2005-05-24T10:00"), "庚", 8, 3],
+    [
+      call("friendMale", { targetPresent: false }, "2005-05-24T10:00"),
+      "庚",
+      8,
+      6,
+    ],
+  ]) {
+    const p = result.positions[0];
+    A.deepEqual([p.stem, p.n, p.dest], [stem, n, dest]);
+    A.equal(result.roles.focus.pillar, "月干");
+    A.equal(result.data.timing, undefined);
+    A.equal(result.roles.client.stem, "戊");
+  }
+  const back = r => pastCalendar(r, "year", "1936");
+  A.equal(back(woman)[0].places[0].relation, "本宫填实");
+  A.deepEqual(
+    back(woman),
+    back(call("friendFemale", { targetPresent: false }))
+  );
+  A.throws(
+    () => back({ ...woman, data: { ...woman.data, target: "sister" } }),
+    /原盘/
+  );
+  A.throws(() => pastCalendar(woman, "year", "1945"), /已经结束/);
+  const remote = call("friendFemale", { present: false, readerSex: "male" });
+  A.deepEqual(
+    [
+      remote.roles.client.stem,
+      remote.roles.reader.stem,
+      remote.roles.focus.stem,
+    ],
+    ["辛", "戊", "辛"]
+  );
+  A.match(remote.warnings.join(""), /年命/);
+  A.throws(() => call("friendFemale", { relation: "solo" }));
+  A.throws(() => call("friendMale", { clientSex: undefined }));
+  A.throws(() =>
+    consult(time, "money", {
+      target: "friendMale",
+      present: true,
+      clientSex: "male",
+    })
+  );
+});

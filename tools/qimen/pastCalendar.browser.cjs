@@ -48,6 +48,37 @@ const { pathToFileURL } = require("node:url");
       );
       await p.click("#yinpan");
       await p.click("#health");
+      await set("#time", "2005-05-24T10:00");
+      await p.select("#target", "friendMale");
+      A.match(await p.$eval("#error", el => el.textContent), /来问者性别/);
+      await p.select("#anchor", "male");
+      const focus = () =>
+        p.$eval('#roles [data-route="focus"]', el => el.textContent);
+      A.match(await focus(), /平辈朋友（男）（庚）.*艮八宫 → 震三宫/);
+      await open();
+      await set("#pastYear", "2004");
+      const prior = await txt();
+      A.match(prior, /平辈朋友（男）取庚.*东北.*年支申落西南，对宫相冲/s);
+      await fit();
+      for (const wording of ["proxy", "absent"]) {
+        await p.select("#friendMode", wording);
+        A.match(await focus(), /艮八宫 → 乾六宫/);
+        A.equal(await txt(), "");
+        await open();
+        await set("#pastYear", "2004");
+        A.equal(await txt(), prior);
+      }
+      await p.select("#target", "friendFemale");
+      A.equal(await p.$eval("#friendMode", el => el.value), "about");
+      A.match(await focus(), /平辈朋友（女）（辛）震三宫/);
+      A.equal(await txt(), "");
+      await p.click("#job");
+      A.equal(
+        await p.$("#target option[value=friendMale],#pastCalendar"),
+        null
+      );
+      A.equal(await p.$eval("#target", el => el.value), "self");
+      await p.click("#health");
       await set("#time", "2007-03-17T11:48");
       await p.select("#target", "mother");
       await p.select("#anchor", "female");
