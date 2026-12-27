@@ -121,6 +121,54 @@ export function daughterExample() {
   return edges ? { c, step, edges } : null;
 }
 
+// 《凤麟易理·阴盘遁甲移星换斗实战案例精解》纸页335–337。
+// 电话问子，原例明确取时庚。只在这张纸本对照里标出原图留白和坤宫外干的次序。
+export function schoolPhoneExample() {
+  const c = chart("2007-05-14T15:03");
+  const son = findPerson(c, {
+    target: "son",
+    present: false,
+    readerSex: "male",
+    clientSex: "female",
+  });
+  const day = c.locate(c.pillars[2][0]);
+  if (
+    c.pillars.join("") !== "丁亥乙巳戊申庚申" ||
+    c.dun !== "阳" ||
+    c.ju !== 7 ||
+    son.stem !== "庚" ||
+    son.n !== 7 ||
+    day !== 1 ||
+    c.cells[7].door !== "景" ||
+    c.cells[7].god !== "太阴" ||
+    c.cells[7].star !== "英"
+  )
+    return null;
+  // 原图只供展示。只取九宫图需要的字段，不携带问时或排法。
+  const paper = {
+    chief: c.chief,
+    center: "",
+    originalBlankCenter: true,
+    cells: Object.fromEntries(
+      ring.map((n, i) => [
+        n,
+        {
+          ...c.cells[n],
+          shiftedOuter: ["辛", "己", "癸", "丁", "庚", "丙壬", "戊", "乙"][i],
+        },
+      ])
+    ),
+  };
+  return {
+    c,
+    paper,
+    marks: [
+      [son.n, "考生庚"],
+      [day, "日干戊"],
+    ],
+  };
+}
+
 export function schoolReview(c, child, client, target) {
   const section = document.createElement("details");
   section.id = "studyChoice";
@@ -144,47 +192,82 @@ export function schoolReview(c, child, client, target) {
   const exampleBox = document.createElement("div");
   exampleBox.className = "school-examples";
   exampleBox.innerHTML =
-    '<div class="when-pick"><label>教材对照<select><option value="son">母问儿子 · 志愿方向</option><option value="daughter">母问女儿 · 母女同宫</option></select></label></div><div aria-live="polite"></div>';
+    '<div class="when-pick"><label>教材对照<select><option value="son">母问儿子 · 志愿方向</option><option value="daughter">母问女儿 · 母女同宫</option><option value="phone">电话问子 · 高考与录取反馈</option></select></label></div><div aria-live="polite"></div>';
   const select = exampleBox.querySelector("select"),
     body = exampleBox.lastElementChild;
   const render = () => {
     body.replaceChildren();
     const daughter = select.value === "daughter";
-    const example = daughter ? daughterExample() : schoolExample();
+    const phone = select.value === "phone";
+    const example = phone
+      ? schoolPhoneExample()
+      : daughter
+        ? daughterExample()
+        : schoolExample();
     if (!example) {
       add("p", "原例盘面待复核。", body);
       return;
     }
     const title =
       "教材原例 · " +
-      (daughter ? "2011 年 4 月 13 日 11:09" : "2006 年 6 月 9 日 18:20");
+      (phone
+        ? "2007 年 5 月 14 日 15:03"
+        : daughter
+          ? "2011 年 4 月 13 日 11:09"
+          : "2006 年 6 月 9 日 18:20");
     const toggle = document.createElement("button");
     toggle.type = "button";
     body.append(toggle);
     const view = document.createElement("div");
     body.append(view);
     const showEdges = original => {
-      const figure = reviewBoard(example.c, title, example.step.marks);
-      if (original)
+      const figure = reviewBoard(
+        phone && original ? example.paper : example.c,
+        title,
+        phone ? example.marks : example.step.marks
+      );
+      if (original && !phone)
         for (const { n, text } of example.edges) {
           const el = figure.querySelector('[data-outer="' + n + '"]');
           el.textContent = text;
           el.setAttribute("aria-label", "暗干" + text);
         }
       const note = document.createElement("small");
-      note.textContent = original
-        ? (daughter
-            ? "原图暗干 · 时干戊入中，西南另寄戊。"
-            : "原图暗干 · 旬首所遁的戊入中。") +
-          "中格仍标地盘干" +
-          example.c.center +
-          "。"
-        : "引擎常排暗干 · 按值使门起排，教材原图另列。";
+      note.textContent = phone
+        ? original
+          ? "纸页335 · 中格留白，西南宫外为丙壬。"
+          : "阴盘复排 · 中格丙，西南宫外为壬丙。"
+        : original
+          ? (daughter
+              ? "原图暗干 · 时干戊入中，西南另寄戊。"
+              : "原图暗干 · 旬首所遁的戊入中。") +
+            "中格仍标地盘干" +
+            example.c.center +
+            "。"
+          : "引擎常排暗干 · 按值使门起排，教材原图另列。";
       view.replaceChildren(note, figure);
       toggle.textContent = original ? "对照常排暗干" : "回看原图暗干";
       toggle.onclick = () => showEdges(!original);
     };
     showEdges(true);
+    if (phone) {
+      add(
+        "p",
+        "母亲来电问儿子高考。原例取时干庚，落兑七宫，临太阴、天英、景门。书中讨论的西方取自时干宫，北方取自日干戊所在的坎一宫。仅核此例，不代选学校。",
+        body
+      );
+      add(
+        "p",
+        "考前问事时距高考不足一月。书中下午五点以后说的是调整环境的时间。后文记载考生已被录取，未给出考试、出成绩或收到通知的具体日期。",
+        body
+      );
+      add(
+        "small",
+        "《凤麟易理·阴盘遁甲移星换斗实战案例精解》第335–337页。按男预测师遥测复排。教材时间不写入本次考试记录。",
+        body
+      );
+      return;
+    }
     if (daughter) {
       add(
         "p",

@@ -1,4 +1,4 @@
-import { healthHour } from "./read.mjs";
+import { healthHour, subjectName } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
@@ -8,15 +8,26 @@ import { compass } from "../../shared/qimenFace.ts";
 export function pastCalendar(r, unit, value) {
   const c = r?.c;
   const focus = r?.roles?.focus;
+  const position = r?.positions?.[0];
+  const household = r?.roles?.household;
   if (
     !r?.data?.pastCalendar ||
     c?.purpose !== "question" ||
     c.method !== "yinpan" ||
+    r.method !== c.method ||
     c.manual ||
     c.cells[1].shiftedOuter !== undefined ||
     !focus?.n ||
-    focus.n !== r.positions?.[0]?.n ||
-    focus.stem !== r.positions[0].stem ||
+    // 同干同宫仍可能是另一位亲属。角色和位置必须来自本次原盘。
+    focus.label !== (household?.subject ?? subjectName[r.data.target]) ||
+    (household &&
+      r.data.target !==
+        (household.subject === household.principal ? "self" : "spouse")) ||
+    focus.n !== position?.n ||
+    focus.stem !== position.stem ||
+    focus.present !== position.present ||
+    focus.base !== c.cells[focus.n] ||
+    position.base !== focus.base ||
     focus.n !== c.locate(focus.stem) ||
     !c.time
   )
@@ -149,6 +160,25 @@ export function bindPastCalendar(root, r) {
                 relation +
                 "。" +
                 (labels.length > 1 ? "年月同宫，只计一处。" : "")
+            );
+          // W14 只在这个已知年借地盘回看，不改写天盘原宫或筛选其他年份。
+          if (
+            field.value === "year" &&
+            input.value === "1997" &&
+            ["2005-12-28T19:34", "2005-12-28T19:39"].includes(c.time) &&
+            r.data.target === "mother" &&
+            r.roles.mode === "面测" &&
+            c.ju === 6 &&
+            c.dun === "阳" &&
+            c.pillars.join("") === "乙酉戊子丙戌戊戌" &&
+            focus.stem === "庚" &&
+            focus.n === 9 &&
+            c.cells[8].ground === focus.stem &&
+            part.places[0].n === 8
+          )
+            line(
+              "small",
+              "原例对读 · W14 第 7、60–61 段记 19:39。天盘庚在离，原文另看地盘庚在艮，与丑年同宫。W21 第 1444、1495–1496 段记 19:34，未写地盘取年步骤。两处是同一段往事，不能据此选定年份。"
             );
         }
       } catch (e) {

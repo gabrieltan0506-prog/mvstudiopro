@@ -519,6 +519,29 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval(edge, n => n.getAttribute("aria-label")), "暗干戊");
       A.match(await text(source), /2006 年.*时干癸换壬/s);
       A.doesNotMatch(await text(source), /2011 年/);
+      await p.select("#studyModePick", "date");
+      await set("#studyDate", "2011-06-08");
+      await p.click(stages + " summary");
+      await saveStage("exam");
+      const earlierRecords = await text(records);
+      A.match(earlierRecords, /考试 · 2011-06-08/);
+      A.doesNotMatch(earlierRecords, /收到录取通知/);
+      await p.select(selectCase, "phone");
+      A.match(
+        await text(source),
+        /2007 年.*考生庚.*日干戊.*下午五点以后.*调整环境.*已被录取.*未给出/s
+      );
+      A.equal(await text(source + ' [data-slot="5"]'), "");
+      A.equal(await text(source + ' [data-outer="2"]'), "丙壬");
+      await p.click(toggle);
+      A.equal(await text(source + ' [data-slot="5"]'), "丙");
+      A.equal(await text(source + ' [data-outer="2"]'), "壬丙");
+      await p.click(toggle);
+      A.equal(await text(source + ' [data-outer="2"]'), "丙壬");
+      A.equal(await text(records), earlierRecords);
+      await fit();
+      await p.select(selectCase, "daughter");
+      A.doesNotMatch(await text(source), /已被录取/);
       A.equal(await p.$eval(actual, e => e.outerHTML), prior);
       await p.click('[name="presence"][value="away"] + span');
       await p.select("#anchor", "female");

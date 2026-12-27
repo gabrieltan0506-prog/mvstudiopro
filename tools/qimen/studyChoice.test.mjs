@@ -1,6 +1,11 @@
 import A from "node:assert/strict";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
-import { daughterExample, schoolExample, studyStep } from "./studyChoice.mjs";
+import {
+  daughterExample,
+  schoolExample,
+  schoolPhoneExample,
+  studyStep,
+} from "./studyChoice.mjs";
 import { manualChart } from "./chart.mjs";
 import { consult } from "./read.mjs";
 const { c, step, edges } = schoolExample();
@@ -135,3 +140,60 @@ for (const [present, n, stem] of [
   A.equal(studyStep(r.c, r.positions[0], { ...r.roles.client, n: 6 }), null);
 }
 console.log("W18 母女同宫、面遥、翻宫、八宫与原图外圈通过");
+
+// 原书335–337，电话问考的同一时刻不能用问事时间代填考期。
+const phoneExample = schoolPhoneExample();
+A.deepEqual(phoneExample.marks, [
+  [7, "考生庚"],
+  [1, "日干戊"],
+]);
+A.equal(phoneExample.paper.time, undefined);
+A.equal(phoneExample.paper.center, "");
+A.equal(phoneExample.c.center, "丙");
+A.equal(
+  outerStems(phoneExample.paper)
+    .map(v => v.text)
+    .join(" "),
+  "辛 己 癸 丁 庚 丙壬 戊 乙"
+);
+A.equal(
+  outerStems(phoneExample.c)
+    .map(v => v.text)
+    .join(" "),
+  "辛 己 癸 丁 庚 壬丙 戊 乙"
+);
+for (const method of ["yinpan", "chaibu", "zhirun"]) {
+  for (const [readerSex, stem, n] of [
+    ["male", "庚", 7],
+    ["female", "辛", 3],
+  ]) {
+    const r = consult(phoneExample.c.time, "study", {
+      method,
+      target: "son",
+      clientSex: "female",
+      readerSex,
+      present: false,
+      targetPresent: false,
+      studyMode: "exam",
+    });
+    A.equal(r.c.method, method);
+    A.deepEqual([r.positions[0].stem, r.positions[0].n], [stem, n]);
+    A.equal(r.data.timing, undefined);
+    A.deepEqual(
+      [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+        const c = r.c.cells[n];
+        return c.sky + c.ground + c.star + c.door;
+      }),
+      [
+        "己丁任生",
+        "癸庚冲伤",
+        "丁壬丙辅杜",
+        "辛癸蓬休",
+        "庚戊英景",
+        "乙己心开",
+        "戊辛柱惊",
+        "壬丙乙芮死",
+      ]
+    );
+  }
+}

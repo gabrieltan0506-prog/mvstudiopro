@@ -182,3 +182,52 @@ test("八身份面遥测，原宫不跟近远空或转宫变化，十二宫支�
   A.ok(shifted > 0);
   A.equal(count, 768);
 });
+test("W14 与 W21 问母异时同盘。已知丁丑年只作地盘对读，天盘关系仍在别宫", () => {
+  for (const minute of ["34", "39"]) {
+    const t = "2005-12-28T19:" + minute;
+    const r = ask({}, t);
+    A.deepEqual(r.c.pillars, ["乙酉", "戊子", "丙戌", "戊戌"]);
+    A.deepEqual([r.c.dun, r.c.ju, r.c.chief, r.c.gate], ["阳", 6, 6, 4]);
+    A.deepEqual(
+      [r.roles.focus.stem, r.roles.focus.n, r.c.cells[8].ground],
+      ["庚", 9, "庚"]
+    );
+    const [v] = pastCalendar(r, "year", "1997");
+    A.equal(v.pillar, "丁丑");
+    A.deepEqual(v.places, [{ n: 8, labels: ["年支丑"], relation: "在别宫" }]);
+    A.equal(r.data.timing, undefined);
+  }
+});
+test("同干同宫也不混用他人、别盘和别法。只核问前的年月", () => {
+  const r = ask();
+  const other = ask({ target: "daughter" });
+  A.deepEqual([other.roles.focus.stem, other.roles.focus.n], ["壬", 8]);
+  for (const k of ["c", "roles", "positions", "data"])
+    A.throws(
+      () => pastCalendar({ ...r, [k]: other[k] }, "year", "2004"),
+      /问事原盘/
+    );
+  A.throws(
+    () => pastCalendar({ ...r, method: "chaibu" }, "year", "2004"),
+    /问事原盘/
+  );
+  const a = ask({}, "2005-12-28T19:34"),
+    b = ask({}, "2005-12-28T19:39");
+  A.throws(() => pastCalendar({ ...a, c: b.c }, "year", "1997"), /问事原盘/);
+  for (const month of ["2007-04", "2007-07"])
+    A.throws(() => pastCalendar(r, "month", month), /已经结束/);
+});
+test("夫妻均在场，核实主事者本人或配偶，不混用另一人的选项", () => {
+  for (const householder of ["husband", "wife"])
+    for (const target of ["self", "spouse"]) {
+      const r = ask({
+        target,
+        targetPresent: true,
+        householder,
+        clientSex: undefined,
+      });
+      A.equal(pastCalendar(r, "year", "2004")[0].pillar, "甲申");
+      const data = { ...r.data, target: target === "self" ? "spouse" : "self" };
+      A.throws(() => pastCalendar({ ...r, data }, "year", "2004"), /问事原盘/);
+    }
+});

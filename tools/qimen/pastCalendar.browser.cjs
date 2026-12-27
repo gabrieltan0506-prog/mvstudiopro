@@ -69,6 +69,37 @@ const { pathToFileURL } = require("node:url");
         await (
           await p.$("#pastCalendar")
         ).screenshot({ path: process.argv[3] + "/review" + width + ".png" });
+      // W09 同盘女儿与母亲同干同宫，换人仍需清除并重新核对。
+      await p.select("#target", "daughter");
+      A.equal(await p.$("#pastCalendar"), null);
+      await p.select("#targetHere", "away");
+      A.equal(await txt(), "");
+      await open();
+      await set("#pastYear", "2004");
+      A.match(await txt(), /女儿取壬.*年支申落西南/s);
+      A.doesNotMatch(await txt(), /母亲/);
+      await p.select("#target", "mother");
+      await p.select("#targetHere", "away");
+      for (const minute of ["34", "39"]) {
+        await set("#time", "2005-12-28T19:" + minute);
+        A.equal(await txt(), "");
+        await open();
+        await set("#pastYear", "1997");
+        A.match(
+          await txt(),
+          /母亲取庚.*丁丑年.*年支丑落东北，在别宫.*W14.*19:39.*地盘庚.*艮.*W21.*19:34/s
+        );
+        A.doesNotMatch(await txt(), /发病|病情|手术|治疗|应期|调理|用药/);
+        await fit();
+        await set("#pastYear", "1985");
+        A.doesNotMatch(await txt(), /W14|W21/);
+      }
+      await set("#time", "2005-12-28T19:35");
+      await open();
+      await set("#pastYear", "1997");
+      A.doesNotMatch(await txt(), /W14|W21/);
+      await set("#time", "2007-03-17T11:48");
+      await open();
       await p.select("#pastUnit", "month");
       A.equal(await txt(), "");
       await set("#pastMonth", "2004-07");
