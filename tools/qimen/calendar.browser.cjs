@@ -883,12 +883,25 @@ const { pathToFileURL } = require("node:url");
         A.match(await text("#bidCases"), pattern);
         A.equal((await p.$$("#bidCases [data-slot]")).length, i === 3 ? 18 : 9);
         A.equal((await p.$$("#bidCases .bid-day")).length, Number(i === 3));
+        if (i !== 3) A.doesNotMatch(await text("#bidCases"), /W06 电话取法/);
         if (i === 3) {
           A.match(
             await text("#bidCases"),
             /原图 · 阳七局.*远转乾六宫，与我方同宫。申日冲实标事原宫.*阴盘复排 · 阳六局.*远转艮八宫，与我方分宫。申日未直接冲填标事原宫/
           );
+          A.match(
+            await text("#bidCases"),
+            /W14 第 986–987 段.*W06 第 409、414 段.*分歧待核/
+          );
           const source = "#bidCases .bid-day>div:first-child ";
+          A.match(
+            await text(source.trim()),
+            /W14 原例.*我方壬在乾六宫.*W06 电话取法.*我方庚在兑七宫.*与对手同宫/
+          );
+          A.match(
+            await text("#bidCases .bid-day>div:last-child"),
+            /W14 原例.*我方壬在坤二宫.*W06 电话取法.*我方庚在兑七宫.*与双方分宫/
+          );
           A.match(
             await text(source + '[data-slot="6"] .qf-note'),
             /我方、远转/

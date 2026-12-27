@@ -46,7 +46,7 @@ function compare(board) {
   const self = place(2),
     other = place(1),
     matter = place(3);
-  if (!board.cells[matter]?.void) return;
+  if (!self || !other || !board.cells[matter]?.void) return;
   const dest = route(board, matter, false).dest;
   const day = branchPalace(board.pillars[2][1]);
   const marks = [
@@ -56,6 +56,23 @@ function compare(board) {
     [dest, "远转", 4],
     [day, "申日", 5],
   ];
+  // W14 ¶986–987 来电仍按日干为己。W06 ¶409、414 的企业电话取法另列，
+  // 只对照同一盘的取用，不更改原例标记、时干转宫或日支冲填。
+  const dayRole = board.pillars[2][0] + "在" + palace(self) + "宫";
+  const monthRole = board.pillars[1][0] + "在" + palace(other) + "宫";
+  const roles = "W14 原例 · 我方" + dayRole + "，对手" + monthRole + "。";
+  const phone =
+    "W06 电话取法 · 我方" +
+    monthRole +
+    "，对手" +
+    dayRole +
+    "。标事远转后" +
+    (dest === self
+      ? "与对手同宫"
+      : dest === other
+        ? "与我方同宫"
+        : "与双方分宫") +
+    "。";
   const line =
     "乙在" +
     palace(matter) +
@@ -66,7 +83,7 @@ function compare(board) {
     "。";
   const contact =
     day === matter ? "填实" : day + matter === 10 ? "冲实" : "未直接冲填";
-  return { board, marks, line, contact };
+  return { board, marks, line, contact, roles, phone };
 }
 
 export function bidDay(auto) {
@@ -101,14 +118,18 @@ export function bidDayBoards([original, auto]) {
     const source = item === original;
     const panel = document.createElement("div");
     const line = document.createElement("p");
-    line.textContent = item.line + "申日" + item.contact + "标事原宫。";
+    line.textContent =
+      item.roles + item.line + "申日" + item.contact + "标事原宫。";
+    const phone = document.createElement("p");
+    phone.textContent = item.phone;
     panel.append(
       reviewBoard(
         item.board,
         source ? "原图 · 阳七局" : "阴盘复排 · 阳六局",
         item.marks
       ),
-      line
+      line,
+      phone
     );
     box.append(panel);
   }

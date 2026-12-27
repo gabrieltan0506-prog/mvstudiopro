@@ -121,7 +121,7 @@ export function bidCases() {
       day.textContent =
         "2006 年 2 月 12 日巳时 · " +
         c.pillars.join(" ") +
-        "。当晚获讯，时刻未载。";
+        "。当晚获讯，时刻未载。电话问标，W14 第 986–987 段仍按日干看我方，W06 第 409、414 段所记企业电话问事则对调日月。两图按原例标人，图下分列两种取法，分歧待核。";
       source.textContent =
         "W14 第 967–988 段写「申日冲动，艮宫填实」。按宫支，申在坤，冲对宫艮。原图中格写己，坤宫地盘写壬丙，照录。";
       result.append(day, bidDayBoards(comparison), source, p);

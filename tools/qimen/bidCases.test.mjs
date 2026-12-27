@@ -129,6 +129,17 @@ for (const c of [
 const changed = chart(fourth.c.time);
 changed.cells[3].void = false;
 A.equal(bidDay(changed), undefined);
+
+// 竞标电话来问，原例与课堂的日月取用相反。远转宫与申日冲填仍据时干原宫。
+A.match(original.roles, /W14.*我方壬在乾六宫.*对手庚在兑七宫/);
+A.match(original.phone, /W06.*我方庚在兑七宫.*对手壬在乾六宫.*与对手同宫/);
+A.match(auto.roles, /W14.*我方壬在坤二宫.*对手庚在兑七宫/);
+A.match(auto.phone, /W06.*我方庚在兑七宫.*对手壬在坤二宫.*与双方分宫/);
+for (const k of [2, 7]) {
+  const missing = chart(fourth.c.time);
+  missing.cells[k].sky = "";
+  A.equal(bidDay(missing), undefined);
+}
 console.log(
-  "竞标三盘及另案正文共32宫，另核第四例8宫、外圈、申日冲填、三法隔离；两个差异不计应期"
+  "竞标三盘及另案正文共32宫，第四例8宫、外圈、日月两说、申日冲填、三法隔离与角色缺失拒绝通过"
 );
