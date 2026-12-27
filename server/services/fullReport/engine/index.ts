@@ -81,7 +81,8 @@ function build(
   input: EngineInput,
   review: boolean,
   scope: EngineScope,
-  actionsOnly = false
+  actionsOnly = false,
+  issueDay?: string
 ) {
   if (scope !== "basic" && scope !== "extended") throw Error("不明命書範圍");
   const basic = scope === "basic";
@@ -252,7 +253,7 @@ function build(
       ({ luck, annual }) =>
         luck.vector.capacity < 0 || annual.vector.capacity < 0
     );
-    const detail = monthReading(
+    let detail = monthReading(
       m,
       chart,
       layers,
@@ -307,6 +308,28 @@ function build(
     // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
     const scored = traces.filter(t => t.score !== null);
     const plans = dayPlans(chart, scored, attention);
+    // 日程仍用完整节月。交接当天保留两段提示，之后开书只按剩余段写情境。
+    // 本人审定的月稿不重写，也不把生时奇门提示带回逐日选题。
+    if (
+      index === 0 &&
+      actionsOnly &&
+      issueDay &&
+      !input.editorial &&
+      m.phases.length > 1 &&
+      m.phases[1].start < issueDay &&
+      issueDay < m.endExclusive
+    ) {
+      const remaining = layers.filter(l => l.p.endExclusive > issueDay);
+      const visible = monthReading(
+        { ...m, phases: remaining.map(l => l.p) },
+        chart,
+        remaining,
+        undefined,
+        true
+      );
+      // 追问的依据按原先次序保留，稍后由 visibleBasis 剔除已过运位，避免挤掉流年。
+      detail = { ...visible, basis: detail.basis };
+    }
     // 日分与提醒确定后，才附上同一生时盘的月度岗位和收支核对。
     detail.basis.push(...(compareBirth?.month(m, layers) ?? []));
     const byDate = new Map(scored.map((t, i) => [t.date, plans[i]]));
@@ -367,8 +390,9 @@ export function buildEngine(
   ) as typeof output;
 }
 // 閱讀版單獨選擇精簡文案。原始引擎的長短版同一月份仍須完全一致，供核對與追問。
-export function buildReaderEngine(input: EngineInput) {
-  return build({ ...input, locale: "zh-Hant" }, false, "basic", true).output;
+export function buildReaderEngine(input: EngineInput, issueDay?: string) {
+  return build({ ...input, locale: "zh-Hant" }, false, "basic", true, issueDay)
+    .output;
 }
 export function auditEngine(
   input: EngineInput,

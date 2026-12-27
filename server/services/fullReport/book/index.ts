@@ -388,7 +388,7 @@ export function prepareBook(
     x?.windows,
     opt.privateBookOwner,
     opt.scope,
-    { orderId, commission }
+    { orderId, commission, issueDay: opt.issueDay }
   );
   const extra = annotations(input, full, full.explanations, x);
   // 校验和节气推算使用完整节月。只有新发的精简本按出书日截取。

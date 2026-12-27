@@ -127,14 +127,14 @@ export function createFullReport(
   notes?: unknown,
   privateBookOwner?: string,
   scope: EngineScope = "basic",
-  order?: BookOrder
+  order?: BookOrder & { issueDay?: string }
 ) {
   const ctx = privateContext(reader, input, answers, notes);
   // 在統一語言下核對書內索引與引用。僅在最後排版時按本人與指定委託轉字。
   if (scope !== "basic" && scope !== "extended") throw Error("命書範圍無效");
   const engine =
     scope === "basic"
-      ? buildReaderEngine(input)
+      ? buildReaderEngine(input, order?.issueDay)
       : buildEngine({ ...input, locale: "zh-Hant" }, scope);
   if (engine.timezone !== TIME_ZONE) throw Error("時區不符");
   const readings = compileMonths(

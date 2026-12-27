@@ -1313,3 +1313,78 @@ it.each([
   },
   60000
 );
+
+it.each([
+  [
+    { year: 1974, month: 3, day: 5, hour: 1, minute: 17 },
+    "2009-08-03",
+    /分段对账|换段前后可动用|同一笔收支跨过交接日/,
+  ],
+  [
+    { year: 1986, month: 3, day: 9, hour: 3, minute: 17 },
+    "2025-04-13",
+    /分段交接|前后两段的交付|工作分两段交接/,
+  ],
+] as const)(
+  "跨运首月按开书后可见的运段写情境，保留当日交接提醒 %s",
+  async (birth, change, stale) => {
+    let original;
+    const after = new Date(Date.parse(change) + 86400000)
+      .toISOString()
+      .slice(0, 10);
+    for (const offset of [-1, 0, 1]) {
+      const { app, x, printed } = mealFixture();
+      x.advance(
+        Date.parse(change) - Date.parse("2027-01-01") + offset * 86400000
+      );
+      const request = firstOrder();
+      request.profile.gender = "male";
+      request.profile.birth = { ...birth };
+      const { id } = await app.purchase(request);
+      x.advance(86400000);
+      const { view } = await app.read({ id });
+      const m = view!.months[0];
+      expect(m.phases.length).toBe(offset < 0 ? 2 : 1);
+      const day = m.days.find(d => d.date === after);
+      expect(day?.plan?.doLabel).toBeTruthy();
+      if (offset === -1) original = day;
+      expect(day).toEqual(original);
+      expect(m.action.includes("换段时")).toBe(offset <= 0);
+      if (offset <= 0) {
+        expect(m.tag).toMatch(stale);
+        expect(printed[0]).toMatch(stale);
+        continue;
+      }
+      expect(printed[0]).not.toMatch(stale);
+      expect(
+        JSON.stringify([m, view!.reminders.filter(r => r.month === m.id)])
+      ).not.toMatch(stale);
+      const seen: string[] = [];
+      const capture = vi.fn(async ({ payload }: { payload: string }) => {
+        seen.push(JSON.parse(payload).facts.join(" "));
+        return JSON.stringify({ answer: "核对本月安排。", citations: [0] });
+      });
+      x.ask.mockImplementation((req, ctx) =>
+        answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+      );
+      const result = await app.chat({
+        id,
+        request: {
+          ...question(),
+          scope: "report",
+          question: "这个月如何安排？",
+          reference: {
+            year: m.year,
+            month: m.id,
+            page: view!.pages!.months[m.id],
+          },
+        },
+      });
+      expect(result.status).toBe("answered");
+      expect(capture).toHaveBeenCalledOnce();
+      expect(seen[0]).toContain(m.tendency);
+      expect(seen[0]).not.toMatch(stale);
+    }
+  },
+  45000
+);

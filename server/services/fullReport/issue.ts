@@ -49,7 +49,7 @@ export function bookOptions(
 }
 export function reportFor(
   member: Member,
-  item: Pick<RecordItem, "id" | "input" | "edition">,
+  item: Pick<RecordItem, "id" | "input" | "edition"> & { start?: string },
   answers?: RecordItem["plan"]["answers"]
 ) {
   if (!item.input || !item.edition || item.id !== item.input.subjectId)
@@ -63,7 +63,7 @@ export function reportFor(
     undefined,
     opt.privateBookOwner,
     "basic",
-    opt
+    { ...opt, issueDay: item.start }
   );
 }
 function profile(
@@ -159,6 +159,7 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       member,
       {
         input,
+        start,
         id: subjectId,
         edition: order.edition,
       },

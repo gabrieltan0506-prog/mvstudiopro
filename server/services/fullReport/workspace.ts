@@ -88,13 +88,14 @@ export function workspace(member: Member, dep: Dependencies) {
     let data: (Report & Awaited<ReturnType<typeof printedLayout>>) | undefined;
     if (item.product === "book") {
       try {
+        const layout = await printedLayout(item);
         data = {
           ...reportFor(
             member,
-            item,
+            layout.legacyPages ? { ...item, start: undefined } : item,
             active(item) ? item.plan.answers : undefined
           ),
-          ...(await printedLayout(item)),
+          ...layout,
         };
       } catch (error) {
         // 旧单仅在确实缺分时保留原件和已有记录，不展示未经核对的新版。
@@ -393,13 +394,19 @@ export function workspace(member: Member, dep: Dependencies) {
           : hasPlan && req.scope === "report" && req.reference.page
             ? { menuStyle, restrictFood, supplement }
             : undefined;
+      const layout =
+        current.product === "book" && req.scope !== "weekly"
+          ? await printedLayout(current)
+          : { legacyPages: false };
       const data =
         current.product === "book"
           ? {
-              ...reportFor(member, current, preferences),
-              ...(req.scope !== "weekly"
-                ? await printedLayout(current)
-                : { legacyPages: false }),
+              ...reportFor(
+                member,
+                layout.legacyPages ? { ...current, start: undefined } : current,
+                preferences
+              ),
+              ...layout,
             }
           : undefined;
       if (
