@@ -61,6 +61,12 @@ export function bindOpeningReview(root, c) {
   const picker = box.querySelector("select"),
     planned = box.querySelector("#openingTime"),
     result = box.querySelector("#openingResult");
+  picker.id = "openingYear";
+  const warning = document.createElement("p");
+  warning.id = "openingYearWarning";
+  warning.className = "warn";
+  warning.setAttribute("role", "status");
+  warning.hidden = true;
   planned.min = c.time;
   for (let i = 0; i < 60; i++) {
     const { stem, branch } = ganzhiFromIndex(i);
@@ -70,7 +76,7 @@ export function bindOpeningReview(root, c) {
   batch.id = "openingBatch";
   batch.innerHTML =
     '<div class="when-pick"><label>开店候选月份<input id="openingMonth" type="month" max="2099-12" disabled></label><button type="button" disabled>核对本月开店时段</button></div><div aria-live="polite" id="openingRows"></div>';
-  result.before(batch);
+  result.before(warning, batch);
   const month = batch.querySelector("input"),
     run = batch.querySelector("button"),
     rows = batch.querySelector("#openingRows");

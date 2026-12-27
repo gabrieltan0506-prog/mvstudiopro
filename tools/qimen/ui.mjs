@@ -212,8 +212,13 @@ function auxiliary() {
         : "两位以内的数字";
   $("#auxVal").placeholder = kind === "year" ? "戊午" : "示例 3";
   const value = seat ? val("auxSeat") : val("auxVal");
-  const r = $("#auxResult");
+  const r = $("#auxResult"),
+    openingWarning = $("#openingYearWarning");
   r.textContent = "";
+  if (openingWarning) {
+    openingWarning.hidden = true;
+    openingWarning.textContent = "";
+  }
   if (!live) return;
   const person = live.roles.focus;
   $("#auxWho").textContent =
@@ -236,6 +241,21 @@ function auxiliary() {
   try {
     const x = locateAux(live.c, { kind, value });
     r.textContent = x.explanation + " " + (x.evidence || "");
+    // 辅助定位可只填年干。开业另核年支（W27 ¶1858），只提示差异，不代填。
+    if (kind === "year" && openingWarning && live.data.target === "self") {
+      const opening = val("openingYear"),
+        given = value.trim();
+      if (opening && !opening.startsWith(given)) {
+        const field = opening[0] === given[0] ? "年支" : "年干";
+        const note =
+          "本人开业与辅助定位的出生" +
+          field +
+          "不一致，请核对。两处仍按各自输入显示。";
+        openingWarning.textContent = note;
+        openingWarning.hidden = false;
+        r.append(document.createElement("br"), note);
+      }
+    }
   } catch (e) {
     r.textContent = e.message;
   }
@@ -884,7 +904,12 @@ function ask() {
     paths +
     "</article>" +
     panel(r);
-  if (key === "money" && electionAllowed(r)) bindOpeningReview(main, c);
+  if (key === "money" && electionAllowed(r)) {
+    bindOpeningReview(main, c);
+    $("#openingYear").addEventListener("input", () => {
+      if (live === r) auxiliary();
+    });
+  }
   bindLoanReview(main, r, n => {
     if (live === r) focusCell(n);
   });
