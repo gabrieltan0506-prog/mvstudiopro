@@ -1,8 +1,5 @@
 import { branchPalace, chart } from "./chart.mjs";
-import {
-  findSurroundingJie,
-  formatLocal,
-} from "../../shared/bazi/solarTerms.ts";
+import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
 import { ganzhiIndex, ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { capitalAndSales, branchMatch } from "../../shared/bazi/yinBusiness.ts";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -38,7 +35,9 @@ function tradePoints(c, date, time, start, end) {
   const { next } = findSurroundingJie(start);
   const split = next.utcMs < end;
   const spring = split && next.name === "立春";
-  const at = next.name + " " + formatLocal(next.utcMs, 480).slice(11);
+  // 显示与分段相同的交节界点。记录本身仍按原填的日期或分钟。
+  const at =
+    next.name + " " + new Date(next.utcMs + zone).toISOString().slice(11, -1);
   add(year, "年", spring ? at + " 前" : "");
   if (spring) add(advance(year), "年", at + " 起");
   add(month, "月", split ? at + " 前" : "");

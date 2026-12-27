@@ -122,6 +122,32 @@ const read = (date, time, at) =>
   trade("business", date, time, at).entries[0].points;
 const spring = "2024-02-04";
 const columns = rows => rows.map(x => x.pillar + x.unit);
+// 交节在整秒之间，经营与投资的分段标记要与实际排盘一致，不能把下一柱提前。
+for (const [date, minute, cut, name, before, after] of [
+  ["2006-07-07", "13:51", "13:51:23.048", "小暑", "甲午", "乙未"],
+  [spring, "16:27", "16:27:04.535", "立春", "乙丑", "丙寅"],
+]) {
+  const at = Date.parse(date + "T" + cut + "+08:00");
+  const second = Math.floor(at / 1000) * 1000;
+  const pillarAt = ms =>
+    chart(new Date(ms + 28800000).toISOString().slice(0, 19)).pillars[1];
+  A.equal(pillarAt(second), before);
+  A.equal(pillarAt(second + 1000), after);
+  for (const mode of ["business", "investment"]) {
+    for (const value of ["", minute]) {
+      const months = now =>
+        trade(mode, date, value, now)
+          .entries[0].points.filter(v => v.unit === "月")
+          .map(v => [v.pillar, v.when]);
+      A.deepEqual(months(at - 1), [[before, ""]]);
+      A.deepEqual(months(at), [
+        [before, name + " " + cut + " 前"],
+        [after, name + " " + cut + " 起"],
+      ]);
+      A.deepEqual(months(second + 1000), months(at));
+    }
+  }
+}
 A.deepEqual(columns(read(spring, "16:26")), [
   "癸卯年",
   "乙丑月",

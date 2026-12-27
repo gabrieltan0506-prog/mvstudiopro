@@ -1624,6 +1624,13 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     "我明天要去辦事，你幫我現在起一局，看看能不能成。",
     "起一局看看明天能不能交接。",
     "用奇門幫我挑個吉時開業。",
+    "按奇門看這個週末能否開業？",
+    "用奇門看看下週的工作運。",
+    "這個月哪個時辰適合簽約，請按奇門看。",
+    "根據奇門，幾點出發比較好？",
+    "用陰盤逐時分析這個月。",
+    "請按奇門看申時能否辦妥手續。",
+    "奇門看１４：３０可不可以出發？",
   ]) {
     expect(await send(text), text).toMatchObject({
       status: "refused",
@@ -1639,6 +1646,10 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     })
   );
   expect((await send("本月的工作安排怎样？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "按奇门看，本月午时适合开业。", citations: [0] })
+  );
+  expect((await send("本月留意什么安排？")).status).toBe("refused");
   expect((await app.read(id)).recent).toHaveLength(0);
   expect(Array.from(x.charges.values())).toEqual([500]);
   for (const text of [
@@ -1649,9 +1660,13 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     "用奇门看本月，另按八字看哪天适合交接。",
     "明天要去办事，不要起局，按八字看日分。",
     "奇门择日跟流月分析有什么区别？",
+    "奇門看本月的工作，另按八字看哪個時辰適合出發。",
+    "这个月的奇门节月几点交节？",
+    "我的出生時辰是申時，奇門流月怎樣看？",
+    "奇門看這個週末所在的節月。",
+    "下周有空，想用奇门看看本月的工作。",
+    "不用奇門，看八字哪個時辰適合簽約？",
   ])
     expect((await send(text)).status, text).toBe("answered");
-  expect(Array.from(x.charges.values())).toEqual([
-    500, 18, 18, 18, 18, 18, 18, 18,
-  ]);
+  expect(Array.from(x.charges.values())).toEqual([500, ...Array(13).fill(18)]);
 }, 30000);

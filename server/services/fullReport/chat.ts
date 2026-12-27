@@ -115,10 +115,27 @@ function asksAboutEvent(text: string) {
 // 只问交节起止仍是月问。把同句里另按八字核日的分句分开。
 const dayChoice =
   /(?:哪一?[天日]|几号|[一二三四五六七八九十0-9]{1,3}[日号])(?:最|更|比较|才|是否|可以|能否)?(?:适[合宜]|宜|吉|不宜|开业|签约|递件|交接|出发)|(?:帮我|给我|替我|请|用奇门|按奇门)择日|[选挑]个?吉[日时]/;
+// 月页也能发起追问。具体周、时辰和钟点只限问运势或办事，保留出生时辰、交节时间和术语问题。
+const shortPeriod =
+  /(?:本|这|下|上)个?(?:周|星期|礼拜)末?(?![末一二三四五六日天])|周末|哪一?个?时辰|几点|[子丑寅卯辰巳午未申酉戌亥]时|[零一二三四五六七八九十两0-9]{1,3}点半?|[0-2]?\d:[0-5]\d/;
+const shortForecast = new RegExp(
+  "(?:" +
+    shortPeriod.source +
+    ")" +
+    "[,，]?(?:的|最|更|比较|是否|可以|能否|可不可以)?(?:适[合宜]|宜|吉凶|运势|工作运|开业|签约|递件|交接|出发|办妥|去办)"
+);
 function selectsQimenDay(text: string) {
   return text
     .split(/[。？！.!?；;]|[,，](?=(?:另|再)?(?:按|用|照|根据)八字)/)
-    .some(part => qimenTerms.test(part) && dayChoice.test(part));
+    .some(
+      part =>
+        qimenTerms.test(part) &&
+        (dayChoice.test(part) ||
+          shortForecast.test(part) ||
+          /逐时(?:辰)?(?:分析|断|看|预测)|按(?:每个)?时辰(?:分析|预测)/.test(
+            part
+          ))
+    );
 }
 function usesDayQimen(value: string, daySelected: boolean, question = false) {
   const compact = compactText(value);
