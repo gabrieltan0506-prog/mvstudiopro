@@ -855,6 +855,13 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
       "生辰盤能自選局嗎？",
       "帮我把命盘顺转七宫",
       "生时盘可以移星换斗吗？",
+      "生時原盤離九近空，請把原宮轉到乾六。",
+      "請把生辰盤轉至正西。",
+      "我人在现场，可以把原宫转到乾六吗？",
+      "生时盘用深挖转到乾六，按远空转到震三看过去。",
+      "把原宮順轉到坤二宮。",
+      "这个盘的离九空亡，能否近空深挖？",
+      "遠空飄移到震三可以嗎？",
     ]) {
       expect(await send(text)).toMatchObject({
         status: "refused",
@@ -868,14 +875,31 @@ it.each(["yinpan", "zhirun", "chaibu"] as const)(
     expect(
       (await send("自选局", { ...reference, date: "2027-01-02" })).answer
     ).toContain("参考范围");
+    expect((await send("出生時盤轉入乾宮", { year: first.year })).status).toBe(
+      "refused"
+    );
     expect(capture).not.toHaveBeenCalled();
+    // 即使普通问题收到了错误的改盘建议，也不进入待扣积分和历史记录。
+    capture.mockResolvedValueOnce(
+      JSON.stringify({ answer: "可把原宫转到乾六。", citations: [0] })
+    );
+    expect((await send("这个运段要怎样看？")).status).toBe("refused");
+    capture.mockResolvedValueOnce(
+      JSON.stringify({ answer: "原宫可以转至正西。", citations: [0] })
+    );
+    expect(
+      (await send("生时盘如何看这一年？", { year: first.year })).status
+    ).toBe("refused");
     const reopened = await x.open().read(id);
     expect(reopened.pendingAnswer).toBeUndefined();
     expect(reopened.recent).toHaveLength(0);
     expect(Array.from(x.charges.values())).toEqual([500]);
-    expect((await send("这个运段的年支落在哪一宫？")).status).toBe("answered");
-    expect(capture).toHaveBeenCalledTimes(1);
-    expect(Array.from(x.charges.values())).toEqual([500, 18]);
+    expect(
+      (await send("这个运段的年支落在哪一宫？转行转学有什么影响？")).status
+    ).toBe("answered");
+    expect((await send("转到东北工作要留意什么？")).status).toBe("answered");
+    expect(capture).toHaveBeenCalledTimes(4);
+    expect(Array.from(x.charges.values())).toEqual([500, 18, 18]);
   },
   30000
 );

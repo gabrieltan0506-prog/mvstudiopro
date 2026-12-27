@@ -42,6 +42,32 @@ function local(status: "unavailable" | "refused", answer?: string): ChatReply {
         : "暂时无法回答，请稍后重试。"),
   };
 }
+// 只在生时上下文判定。转行、转学和另起现场局不属于移动生时原盘。
+const birthTerms = /生时|生辰|出生盘|命盘/;
+function changesBirthChart(value: string, birthPage: boolean) {
+  const text = value.normalize("NFKC").replace(/[\s\p{Cf}]/gu, "");
+  const birth = birthTerms.test(text);
+  if (
+    !birth &&
+    (!birthPage || /问事盘|现场局|现场布局|现场.{0,4}起局/.test(text))
+  )
+    return false;
+  const change =
+    /自选局|自行选局|手选局|转宫|转[一二三四五六七八九1-9]宫|近空深挖|远空飘[移转]/;
+  // 简繁转换可能把“乾六”转为“干六”。卦名须带宫号或“宫”，避免把“转到离家近的地方”当成转宫。
+  const destination =
+    /(?:转|深挖|飘移|飘转)(?:到|至|入|往|去)?(?:[坎坤震巽乾干兑艮离中](?:宫|[一二三四五六七八九1-9])|(?:正[东西南北]|[东西][南北])(?!工作|上班|就业|上学|读书|生活|居住|发展|出差))/;
+  return (
+    change.test(text) ||
+    destination.test(text) ||
+    (birth && /移星换斗/.test(text))
+  );
+}
+const fixedBirthReply = () =>
+  local(
+    "refused",
+    "生时原盘固定，不转宫、不自选局。若要核对现场布局，请在现场另起问事盘。"
+  );
 const refusalText = (text: string) => {
   const normalized = cn(text.normalize("NFKC"))
     .replace(new RegExp("[\\p{Cf}*#]", "gu"), "")
@@ -167,29 +193,16 @@ export async function answerReportChat(
       ? bookSequence(context.report)[input.reference.page - 1]
       : "";
   // 先核实页码、命书和已签发运段。生时原盘三法均固定，明确改盘请求不送模型。
-  if (input.scope === "report") {
-    const text = question.normalize("NFKC").replace(/\s+/g, "");
-    const birth = /生时|生辰|出生盘|命盘/.test(text);
-    const change =
-      /自选局|自行选局|手选局|转宫|(?:顺|逆)?转[一二三四五六七八九1-9]宫/.test(
-        text
-      );
-    if (
-      (birth && (change || /移星换斗/.test(text))) ||
-      (selected === "birth-grid" && change && !/现场|问事盘/.test(text))
-    )
-      return local(
-        "refused",
-        "生时原盘固定，不转宫、不自选局。若要核对现场布局，请在现场另起问事盘。"
-      );
-  }
+  const birthPage = selected === "birth-grid";
+  if (input.scope === "report" && changesBirthChart(question, birthPage))
+    return fixedBirthReply();
   const safeExtract =
     input.scope !== "report" ||
     selected === "medical" ||
     selected?.startsWith("agenda-");
   const instructions = safeExtract
     ? '只按题名选择最符合用户问题的1至3个资料序号，按相关性排序，不改写健康建议。返回 {"citations":[0]}。'
-    : "先回答用户当前的问题，再给一条可执行的建议。使用简体中文，少于300字，不得生成链接或自编来源。" +
+    : "生时原盘固定，不得转宫或自选局。先回答用户当前的问题，再给一条可执行的建议。使用简体中文，少于300字，不得生成链接或自编来源。" +
       (why
         ? "用户主动追问原因，可解释提供的个人依据，须说明属于传统取象，不公开内部规则。"
         : "只说结论、时间、条件和行动，不讲命理推导。") +
@@ -217,6 +230,11 @@ export async function answerReportChat(
       "answer" in reply && typeof reply.answer === "string"
         ? cn(reply.answer)
         : selected.map(f => f.text).join("\n");
+    if (
+      !safeExtract &&
+      changesBirthChart(answer, birthPage || birthTerms.test(question))
+    )
+      return fixedBirthReply();
     const method =
       /通根|伏吟|暗合|[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥](?:生|克|合|穿|冲|刑)[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]/;
     if (
