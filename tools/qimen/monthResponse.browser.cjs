@@ -90,17 +90,82 @@ const { pathToFileURL } = require("node:url");
         A.equal(await period.$(".monthly-part[aria-current]"), null);
         A.equal(await period.$(".month-response"), null);
       }
+      for (const [stamp, since, index] of [
+        ["1975-02-10T16:00", "2032", "0"],
+        ["1980-02-04T16:00", "2039", "8"],
+        ["1976-02-21T12:00", "2027", "2"],
+      ]) {
+        await set("#birthday", stamp);
+        await set("#since", since);
+        const panel = await p.$(".period .monthly-outlook");
+        await (await panel.$("summary")).click();
+        const choice = await panel.waitForSelector("select");
+        await choice.select(index);
+        A.equal((await panel.$$("[data-slot]")).length, 9);
+        A.match(
+          await panel.$eval(".monthly-care", n => n.textContent),
+          /本月应对.*不另定应期/s
+        );
+        const labels = await panel.$eval(".review-key", n => n.textContent);
+        if (index === "0") {
+          A.match(labels, /岁运支援/);
+          await (await panel.$(".month-funding summary")).click();
+          A.match(
+            await panel.$eval(".month-funding", n => n.textContent),
+            /天辅.*腾蛇.*天英.*经营收入/s
+          );
+          A.equal(await panel.$("[data-site]"), null);
+        } else if (index === "8") {
+          A.equal((await panel.$$(".monthly-part")).length, 2);
+          A.doesNotMatch(labels, /岁运支援/);
+          A.match(
+            await panel.$eval(
+              ".monthly-part .month-funding",
+              n => n.textContent
+            ),
+            /年干己/
+          );
+        } else {
+          A.deepEqual(
+            await panel.$$eval("[data-site]", els =>
+              els.map(e => e.dataset.site)
+            ),
+            ["6"]
+          );
+          await (await panel.$(".monthly-care details summary")).click();
+          A.match(
+            await panel.$eval(".monthly-care", n => n.textContent),
+            /岗位、资金戊、生门.*西北/
+          );
+        }
+        A.deepEqual(
+          await panel.$$eval(
+            ".monthly-care,.month-funding,.review-board",
+            els =>
+              els
+                .filter(e => e.scrollWidth > e.clientWidth + 1)
+                .map(e => e.className)
+          ),
+          []
+        );
+        await choice.select("1");
+        A.equal(await panel.$(".month-funding"), null);
+        A.doesNotMatch(
+          await panel.$eval(".review-key", n => n.textContent),
+          /岁运支援/
+        );
+      }
       await set("#birthday", "1975-02-09T23:26");
       A.equal(
         await p.$(
-          ".month-response,[data-work-month] button,[data-cash-month] button"
+          ".month-response,.month-funding,.monthly-care,[data-work-month] button,[data-cash-month] button"
         ),
         null
       );
       A.deepEqual(errors, []);
       console.log(
         width,
-        "生时原盘、岗位分歧、收支分宫、交互换月与异柱隔离通过"
+        "生时原盘、岗位分歧、收支分宫、支援方、三项同宫、交互换月与异柱隔离通过"
       );
     }
   } finally {

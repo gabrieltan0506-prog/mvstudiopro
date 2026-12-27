@@ -1,11 +1,15 @@
-import { monthResponse } from "./monthResponse.mjs";
+import { monthResponse, monthlyCare } from "./monthResponse.mjs";
 import { monthPlatform } from "./workTiming.mjs";
 import { agreement } from "./periodJoint.mjs";
-import { sameBirthPillars } from "./sameBirthPillars.mjs";
+import { adultSegment, sameBirthPillars } from "./sameBirthPillars.mjs";
 import { reviewMonths, monthComparison, phaseReading } from "./monthReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
-import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
+import {
+  capitalAndSales,
+  fundingSources,
+  fundingNote,
+} from "../../shared/bazi/yinBusiness.ts";
 import { branchPalace } from "./chart.mjs";
 import { tombBranch } from "./tombReview.mjs";
 
@@ -18,6 +22,7 @@ export function outlookRows(b, pan, y) {
     !sameBirthPillars(b, pan)
   )
     return [];
+  const { capital } = capitalAndSales(pan);
   return reviewMonths(b, pan, [y]).map((r, index) => {
     const parts = (r.phases ?? []).filter(p => !p.layers[0].firstTrial);
     const platform = monthPlatform(pan, r);
@@ -25,13 +30,31 @@ export function outlookRows(b, pan, y) {
       ...r,
       no: index + 1,
       platform,
-      parts: parts.map(part => ({
-        ...part,
-        work: {
-          ...part.work,
-          source: agreement(part.work.month, platform.direction),
-        },
-      })),
+      parts: parts.map(part => {
+        // 年度支援只在原运段回查，不按节月位置重新推支援来源。
+        const segment = y.segments.find(
+          s =>
+            s.monthNos.includes(index + 1) &&
+            s.from <= part.from &&
+            part.from < s.to &&
+            s.luck?.[s.half] === part.active
+        );
+        const adult = !!segment && adultSegment(b, segment);
+        const support =
+          r.capital && adult ? fundingSources(pan, segment.readings) : [];
+        return {
+          ...part,
+          adult,
+          support,
+          funding: support.length
+            ? support.map(v => v.text).join("") + fundingNote(capital)
+            : "",
+          work: {
+            ...part.work,
+            source: agreement(part.work.month, platform.direction),
+          },
+        };
+      }),
     };
   });
 }
@@ -110,10 +133,20 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
           [capital.n, "资金戊"],
           [sales.n, "生门"],
         ];
+        // 换运月只在各段显示支援方，不能把后段的支援标到整月。
+        if (
+          r.parts.length === 1 &&
+          !r.partial &&
+          !r.firstTrial &&
+          !r.subsecond
+        ) {
+          for (const source of r.parts[0].support)
+            marks.push([source.n, "岁运支援"]);
+        }
         body.append(reviewBoard(pan, r.pillar + "月 · 生时原盘", marks));
         put(body, "p", "月支" + branch + "落" + describe(r.n));
         const roles = new Map();
-        for (const [n, label] of marks.slice(1)) {
+        for (const [n, label] of marks.slice(1, 4)) {
           if (!roles.has(n)) roles.set(n, []);
           roles.get(n).push(label);
         }
@@ -205,11 +238,27 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
             );
           if (m.level < 0 && !m.opposed && part.level > 0)
             put(group, "p", "月层有阻，不能沿用整段正项判断本月到账。");
-          const plan = monthResponse(b, pan, r, part, yearSignals);
+          if (part.funding) {
+            const extra = put(group, "details");
+            extra.className = "month-funding";
+            put(extra, "summary", "岁运支援 · 来源与到账分开核实");
+            put(extra, "p", part.funding);
+            put(
+              extra,
+              "small",
+              "这里只核对支援线索，不能由月支推定由谁出钱、何时到账或是否有经营收入。"
+            );
+          }
+          const signal = monthResponse(b, pan, r, part, yearSignals);
+          const plan = signal ?? monthlyCare(b, pan, r, part);
           if (!plan) continue;
           const card = put(group, "div");
-          card.className = "month-response";
-          put(card, "b", "应期合参 · 本段应对");
+          card.className = signal ? "month-response" : "monthly-care";
+          put(
+            card,
+            "b",
+            signal ? "应期合参 · 本段应对" : "本月应对 · 不另定应期"
+          );
           for (const item of plan.topics) {
             const line = put(
               card,
@@ -219,7 +268,8 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
                 item.basis +
                 item.action
             );
-            line.dataset.response = item.topic;
+            if (signal) line.dataset.response = item.topic;
+            else line.dataset.care = item.topic;
           }
           if (plan.sites.length) {
             const site = put(card, "details");
@@ -239,7 +289,7 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
               "small",
               "先核实现有物件与实际影响，固定设施保留。拆、补、移一次择一。生时原盘不转宫、不自选局，移须另核现场问事盘。"
             );
-          } else
+          } else if (signal)
             put(
               card,
               "small",

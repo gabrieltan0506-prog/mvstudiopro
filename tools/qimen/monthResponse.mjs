@@ -114,6 +114,10 @@ export function monthResponse(chart, pan, row, part, signals) {
     }
     topics.push({ topic, basis, action });
   }
+  return { topics, sites: siteRows(chart, pan, places) };
+}
+
+function siteRows(chart, pan, places) {
   const sites = [];
   for (const { n, link, roles } of places.values()) {
     const c = pan.cells[n];
@@ -132,5 +136,103 @@ export function monthResponse(chart, pan, row, part, signals) {
         : "");
     sites.push({ n, title, direction: compass[n], review });
   }
-  return { topics, sites };
+  return sites;
+}
+
+// 逐月核对不生成应期。收支方向取自八字，月支只能定位，不能给交易和资金加分。
+// 未发生三层再逢时，依据当令段内已有的触发条件给核对项，不读实绩。
+export function monthlyCare(chart, pan, row, part) {
+  if (
+    pan.purpose !== "birth" ||
+    pan.method !== "yinpan" ||
+    pan.manual ||
+    !sameBirthPillars(chart, pan) ||
+    !part.adult ||
+    !row.parts.includes(part) ||
+    !part.to ||
+    part.from >= part.to ||
+    part.layers[0].firstTrial
+  )
+    return null;
+  const [luck, , month] = part.layers;
+  const topics = [];
+  const places = new Map();
+  const include = (cell, label) => {
+    const link = branchMatch(row.n, cell.n);
+    if (!link || !palaceLabels(cell.n, cell, pan.chief).length) return false;
+    if (!places.has(cell.n)) places.set(cell.n, { n: cell.n, link, roles: [] });
+    places.get(cell.n).roles.push(label);
+    return true;
+  };
+  const work = part.work;
+  const platform = pan.cells[pan.locate(pan.pillars[3][0])];
+  if (work.source === "分歧") {
+    topics.push({
+      topic: "work",
+      basis: "双方方向相反。",
+      action: "只核书面授权和交接日期，不据此调整方位。",
+    });
+  } else {
+    const blocked = !row.platform.shared && include(platform, "岗位");
+    const direction = work.month || row.platform.direction;
+    if (blocked || direction < 0) {
+      const basis = blocked
+        ? "岗位原宫受限。"
+        : work.source === "同向"
+          ? "八字与奇门都见工作阻力。"
+          : "仅" + work.source + "见工作阻力。";
+      const action =
+        blocked && direction > 0
+          ? "把可争取的机会与已生效的任命分开，核实授权范围和生效日。"
+          : work.background > 0
+            ? "运年仍有支持，先确认本月哪一步需要补签或复核，保留交接凭据。"
+            : "将任务、验收人、交接期限写在同一张清单上，先处理卡住下一步的事项。";
+      topics.push({ topic: "work", basis, action });
+    }
+  }
+  const { capital, sales } = capitalAndSales(pan);
+  const fund = include(capital, "资金戊"),
+    trade = include(sales, "生门");
+  const cues = [],
+    actions = [];
+  if (month.opposed) {
+    cues.push("月内财项正负并见");
+    actions.push("收入与支出逐笔对齐日期，分清账面金额和实际结余");
+  } else if (month.level < 0) {
+    cues.push("流月财项有阻");
+    actions.push("先列本月必付项目和已经到账的金额，再核对差额");
+  } else if (part.level < 0) {
+    cues.push(
+      month.level > 0 ? "月层有财路，运年综合仍有压力" : "本段收支有压力"
+    );
+    actions.push("将一次性进账与每月固定支出分开，确认下期仍能动用的余额");
+  }
+  if (luck.constraint) {
+    cues.push("当令庚合乙印");
+    actions.push("核对合同及验收凭据，借入款与家人支援单列");
+  }
+  if (fund || trade) {
+    cues.push(
+      fund && trade
+        ? capital.n === sales.n
+          ? "资金与生门共用宫受限"
+          : "资金和交易两处分别受限"
+        : fund
+          ? "资金宫受限"
+          : "生门宫受限"
+    );
+    if (trade) actions.push("逐单确认交付、验收和付款条件");
+    if (fund) actions.push("查清可用余额与暂不能动用的款项");
+  }
+  if (part.funding) {
+    cues.push("月支与资金宫" + row.capital);
+    actions.push("核对支持方、到账凭证和用途，承诺金额不计入实收");
+  }
+  if (cues.length)
+    topics.push({
+      topic: "cash",
+      basis: cues.join("，") + "。",
+      action: actions.join("。") + "。",
+    });
+  return topics.length ? { topics, sites: siteRows(chart, pan, places) } : null;
 }

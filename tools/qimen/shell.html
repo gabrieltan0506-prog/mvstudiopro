@@ -290,7 +290,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .review-board [data-tone="3"]{--edge:#76619e;--tint:#f5f2fe}
 .review-board [data-tone="4"]{--edge:#b25847;--tint:#fff1ec}
 .review-board [data-tone="5"]{--edge:#486baf;--tint:#f1f6fe}
-#openingCase .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
+:is(#openingCase,.monthly-outlook) .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
 #openingCase .review-board [data-tone="7"]{--edge:#994470;--tint:#fcf0f6}
 #openingTime{width:100%;min-width:0}
 #openingResult .schedule-pair{display:flex;gap:2px 14px;flex-wrap:wrap;justify-content:space-between;padding:5px 0;border-bottom:1px solid #dedfd6}
@@ -327,9 +327,9 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .monthly-outlook{margin:14px 0;background:#faf8f1;overflow-wrap:anywhere}
 .monthly-outlook label{display:block;margin:12px 0}
 .monthly-outlook select{display:block;max-width:100%;margin-top:5px;font:inherit}
-.month-response{margin:12px 0;padding:12px;border-left:3px solid #98732e;background:#f1f6f5;color:#153d46}
-.month-response details{margin:8px 0;padding:8px;background:#fff}
-.month-response [data-site]{display:block;margin-top:10px}
+:is(.month-response,.monthly-care){margin:12px 0;padding:12px;border-left:3px solid #98732e;background:#f1f6f5;color:#153d46}
+:is(.month-response,.monthly-care) details{margin:8px 0;padding:8px;background:#fff}
+:is(.month-response,.monthly-care) [data-site]{display:block;margin-top:10px}
 .monthly-part{border-top:1px solid #d6c6a4;margin:12px 0;padding-top:12px}
 .monthly-part b,.monthly-outlook select{font-family:"Times New Roman","Songti SC",serif}
 </style>
