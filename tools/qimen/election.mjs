@@ -9,7 +9,7 @@ import {
   STEM_ELEMENT,
 } from "../../shared/bazi/constants.ts";
 import { patternConditions } from "./patternConditions.mjs";
-import { chart, branchPalace, ring } from "./chart.mjs";
+import { chart, manualChart, branchPalace, ring } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 
 // 限本人自问。日、时按发问局的地支定位，不能用后排的时局替换（W01 ¶117–120，W09 ¶1523、5510）。
@@ -192,13 +192,19 @@ function goodPattern(c, target) {
 // 外部传入的盘一律按原时复排。自选局即便与原局同局数，也没有原局的定局四数。
 export function originalElectionChart(c) {
   if (c?.manual) throw Error("择吉不能使用自选局");
+  return checkedQuestionChart(c);
+}
+
+// 现场可自选局数，但遁、四柱和八宫仍由问时决定。复核后只使用新盘。
+export function checkedQuestionChart(c) {
   if (c?.method !== "yinpan") throw Error("择日复核仅用于道家阴盘");
   if (c.purpose !== "question" || typeof c.time !== "string" || !c.time.trim())
     throw Error("择吉需要起问或复核时刻，不能直接用生时盘。");
-  const original = chart(c.time);
+  const original =
+    c.manual === true ? manualChart(c.time, c.ju) : chart(c.time);
   if (
     typeof c.locate !== "function" ||
-    ["ju", "sum", "dun", "chief", "gate", "center", "head"].some(
+    ["ju", "sum", "dun", "chief", "gate", "center", "head", "term"].some(
       key => c[key] !== original[key]
     ) ||
     ["four", "pillars", "patterns"].some(

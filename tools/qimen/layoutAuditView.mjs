@@ -51,7 +51,7 @@ const conditions = {
   神遁: "丙、生门、九天",
   "鬼遁（原记鬼盾）": "丁、九地、杜门或开门",
 };
-function replay(r, places) {
+function replay(r, places, requireEnd = false) {
   const c = manualChart(r.time, r.ju),
     trials = pairedTrials(c, places),
     t = trials.find(v => v.delta === r.delta);
@@ -62,20 +62,23 @@ function replay(r, places) {
       JSON.stringify(r)
   )
     throw Error("选盘条件有变，请重新核对。");
+  let endExclusive;
+  if (requireEnd || r.endExclusive !== undefined) {
+    const [h, m] = r.time.slice(11).split(":").map(Number);
+    endExclusive = dayPeriods(r.time.slice(0, 10), h * 60 + m).next().value
+      ?.endExclusive;
+    if (r.endExclusive !== undefined && endExclusive !== r.endExclusive)
+      throw Error("时段已变，请重新筛选。");
+  }
   const base =
     r.original === r.ju
       ? trials[0]
       : pairedTrials(manualChart(r.time, r.original), places)[0];
-  return { c, trials, t, base };
+  return { c, trials, t, base, endExclusive };
 }
 export function printTurns(rows, places) {
   const pages = rows.map(r => {
-    const { base, trials, t } = replay(r, places);
-    const [h, m] = r.time.slice(11).split(":").map(Number);
-    const endExclusive = dayPeriods(r.time.slice(0, 10), h * 60 + m).next()
-      .value?.endExclusive;
-    if (r.endExclusive !== undefined && endExclusive !== r.endExclusive)
-      throw Error("时段已变，请重新筛选。");
+    const { base, trials, t, endExclusive } = replay(r, places, true);
     return turnSheet(
       { ...r, endExclusive },
       base.board,

@@ -3,7 +3,7 @@ import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { allowedDirections, restRestriction } from "./doorDirections.mjs";
 import { doorPressure } from "../../shared/bazi/yinMarks.ts";
 import { ring, relation } from "./chart.mjs";
-import { boardEvidence, room } from "./election.mjs";
+import { boardEvidence, checkedQuestionChart, room } from "./election.mjs";
 
 // 只在现场问事盘上试转。顺逆两条路径到达同一位置时只列一次。
 // W03 ¶174、251–254、280–283，W05 ¶368–369。转后事生人及同宫例外按本次实务口径。
@@ -93,6 +93,7 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
     throw Error("请按现场起问时刻排局，不能直接用生时盘试转。");
   if (!["hour", "day"].includes(focus)) throw Error("请明确原用神宫。");
   // 现场原局和自选局均核本人及事情宫，不受普通择吉的单方规则与日期限制影响。
+  c = checkedQuestionChart(c);
   const source = boardEvidence(c);
   const original = {
     ...source,
@@ -158,6 +159,7 @@ export function layoutOptions(c, { places, withLife }) {
     typeof withLife !== "boolean"
   )
     throw Error("请核对可摆放的方位和用门。");
+  c = checkedQuestionChart(c);
   const source = boardEvidence(c);
   const home = source.cells[source.day];
   if (
@@ -263,6 +265,7 @@ export function pairedTrials(c, places = []) {
     !c.time
   )
     throw Error("仅供问事阴盘自选布局复核");
+  c = checkedQuestionChart(c);
   const source = boardEvidence(c);
   return [0, ...steps].map(delta => {
     const v = project(c, source, delta, "hour");

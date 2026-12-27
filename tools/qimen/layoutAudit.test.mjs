@@ -209,3 +209,11 @@ A.deepEqual(
 A.ok(shiftedBridge.middle[0].issues.some(s => s.includes("悖格")));
 A.ok(shiftedBridge.middle[1].issues.some(s => s.includes("休门受制")));
 console.log("五种通关路径无日时和对宫重叠，正南不取、两土方的对宫分查通过");
+
+// 全格单张和选印也必须在进入排版前重核结束时间，不能沿用上一时段的末点。
+import { auditPage } from "./layoutAuditView.mjs";
+for (const printOnly of [true, false])
+  A.throws(
+    () => auditPage({ ...pending, endExclusive: "23:59" }, places, printOnly),
+    /时段已变/
+  );

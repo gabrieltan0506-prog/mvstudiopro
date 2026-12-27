@@ -6,7 +6,7 @@ import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { replayPan } from "../../shared/bazi/yinPan.ts";
 import { manualChart, chart, ring } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
-import { siteLayouts, shiftReview } from "./shift.mjs";
+import { pairedTrials, siteLayouts, shiftReview } from "./shift.mjs";
 import { electionEvidence } from "./election.mjs";
 
 // 同一自选局，单布、兼看生门、原位和按现场转向分别检查。
@@ -130,3 +130,28 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
 A.throws(() => projectYinPeriod(onsite, "戊辰", "戊"), /自选局/);
 A.equal(siteLayouts(option.board, request), null);
 A.equal(siteLayouts({ ...onsite, time: " " }, request), null);
+
+// 旧盘改问时、手动标记或局数后不能直接试转。现场三条路径都按当时时刻锁遁复排。
+const confirm = { onSite: true, favorable: true };
+const asked = chart("2027-01-28T14:00");
+A.throws(
+  () => shiftReview({ ...asked, time: "2027-01-28T16:00" }, confirm),
+  /原问时间不符/
+);
+for (const stale of [
+  { ...onsite, time: "2027-01-09T10:55" },
+  { ...onsite, ju: 8 },
+  { ...onsite, dun: "阳" },
+  { ...chart(onsite.time), manual: true },
+  {
+    ...onsite,
+    cells: {
+      ...onsite.cells,
+      4: { ...onsite.cells[4], horse: !onsite.cells[4].horse },
+    },
+  },
+]) {
+  A.throws(() => pairedTrials(stale), /原问时间不符/);
+  A.throws(() => siteLayouts(stale, request), /原问时间不符/);
+  A.throws(() => shiftReview(stale, confirm), /原问时间不符/);
+}
