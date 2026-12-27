@@ -4,7 +4,7 @@ import { chart } from "./chart.mjs";
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
 import { checkStudyYear } from "./studyYear.mjs";
-// 取已验证的排盘时间。W09 ¶5240 的相对年份与时段有异，不据它推问时。
+// 《实战技术揭秘》纸382–384按盘头核问时，叙事和相对年份另列。
 const ask = (time, changes = {}) =>
   consult(time, "study", {
     present: true,
@@ -15,14 +15,46 @@ const ask = (time, changes = {}) =>
     studyMode: "exam",
     ...changes,
   });
-const t = "2006-05-14T14:00";
+const t = "2006-05-14T14:08";
 const r = ask(t);
 A.deepEqual(
   [r.positions[0].stem, r.positions[0].n, r.data.studyFu],
   ["己", 7, 9]
 );
 A.equal(checkStudyYear(r.c, { lichunYear: 2002 }).n, r.data.studyFu);
-A.notEqual(checkStudyYear(r.c, { lichunYear: 2003 }).n, r.data.studyFu);
+A.deepEqual(
+  r.data.studyYears
+    .filter(x => x.offset === -4 || x.offset === -3)
+    .map(x => [x.year, x.pillar, x.n]),
+  [
+    [2002, "壬午", 9],
+    [2003, "癸未", 2],
+  ]
+);
+for (const [c, ju, center, cells] of [
+  [
+    r.c,
+    4,
+    "己",
+    "乙戊冲伤 戊癸辅杜 癸丙己英景 壬乙任生 丙己辛芮死 丁壬蓬休 庚丁心开 辛庚柱惊",
+  ],
+  // 同书纸393，问转学。纸本两图中格均留白，复排另查寄干。
+  [
+    ask("2007-04-27T14:16", { clientSex: "female", target: "daughter" }).c,
+    7,
+    "丙",
+    "庚丁英惊 壬丙庚芮开 戊壬丙柱休 丁癸辅死 乙戊心生 癸己冲景 己辛任杜 辛乙蓬伤",
+  ],
+]) {
+  A.deepEqual([c.dun, c.ju, c.center], ["阳", ju, center]);
+  A.deepEqual(
+    [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+      const v = c.cells[n];
+      return v.sky + v.ground + v.star + v.door;
+    }),
+    cells.split(" ")
+  );
+}
 A.match(r.detail, /考生原宫兑七，天辅在离九宫，只作参考/);
 A.match(ask(t, { clientSex: "female" }).detail, /同宫只看一次/);
 for (const change of [

@@ -1,7 +1,7 @@
 import { hiddenFlight } from "./hiddenFlight.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
-import { hiddenVariants } from "../../shared/bazi/yinHidden.ts";
-import { ring } from "./chart.mjs";
+import { hiddenVariants, normalHidden } from "../../shared/bazi/yinHidden.ts";
+import { chart, ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { gengParts, patternReview } from "./patternReview.mjs";
@@ -386,6 +386,98 @@ export function hiddenComparisons(c) {
   }));
 }
 
+// 两图同一巳时，八宫相同。中格照录，不能把地盘中干补到纸本空格。
+export function hiddenEditions() {
+  const c = chart("2005-11-18T09:45");
+  const [hour, head] = hiddenComparisons(c);
+  const normal = ring.map(n => normalHidden(c, n, true));
+  const body = ring.map(n => {
+    const x = c.cells[n];
+    return (
+      x.god +
+      x.star +
+      x.sky +
+      x.door +
+      x.ground +
+      (x.void ? "空" : "") +
+      (x.horse ? "马" : "")
+    );
+  });
+  if (
+    c.pillars.join("") !== "乙酉丁亥丙午癸巳" ||
+    c.dun !== "阴" ||
+    c.ju !== 7 ||
+    c.chief !== 2 ||
+    c.center !== "庚" ||
+    hiddenFlight(c)?.gate !== 5 ||
+    body.join("/") !==
+      "玄武蓬丁休丁/白虎任乙生乙/六合冲壬伤壬/太阴辅辛杜辛/腾蛇英丙景丙空/值符芮癸庚死癸庚空/九天柱戊惊戊/九地心己开己马" ||
+    hour?.center !== "癸" ||
+    hour.outer.map(x => x.stem).join("") !== "戊庚丙丁己乙辛壬" ||
+    head?.center !== "庚" ||
+    head.outer.map(x => x.stem).join("") !== "丁乙壬辛丙癸戊己" ||
+    normal.join(" ") !== "丁 乙 壬 辛 丙 癸庚 戊 己"
+  )
+    throw Error("纸图与复排有变");
+  const plate = (center, rim) => ({
+    chief: c.chief,
+    center,
+    originalBlankCenter: center === "",
+    cells: Object.fromEntries(
+      ring.map((n, i) => [n, { ...c.cells[n], shiftedOuter: rim[i] }])
+    ),
+  });
+  return [
+    plate(
+      "癸",
+      hour.outer.map(x => x.stem)
+    ),
+    plate("", normal),
+  ];
+}
+
+function showHiddenEditions(result) {
+  const panel = document.createElement("details");
+  panel.className = "flight-review hidden-sources";
+  const title = document.createElement("summary");
+  title.textContent = "教材对读 · 2005 年 11 月 18 日癸巳时 · 阴七局";
+  panel.append(title);
+  function note(text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    panel.append(p);
+  }
+  panel.ontoggle = () => {
+    if (!panel.open || !panel.isConnected || panel.children.length > 1) return;
+    try {
+      const [technical, imperial] = hiddenEditions();
+      const first = reviewBoard(
+        technical,
+        "《移星换斗实战技术揭秘》第 210 页",
+        []
+      );
+      const second = reviewBoard(imperial, "《帝王之术》第 188 页", []);
+      note(
+        "两图同为癸巳时，八宫星门相同。值符在坤二，值使原在中五，寄坤后才同宫。中格照书保留。仅本例复排的地盘中干为庚，不改当前盘。"
+      );
+      panel.append(first);
+      note(
+        "书题天禽值符，中格癸，外圈符合 W21 第 20 段的时干入中法。W09 第 3121–3141 段农历栏写 09:10，正文和纸本写 09:45。W21 第 1018–1034 段图标 09:50，中格庚，缺完整外圈，不能单凭庚字判为旬首入中。"
+      );
+      panel.append(second);
+      note(
+        "书题天芮值符，只记时辰。中格留白，坤外癸庚双干合常排。依 W26 第 387 段以旬首庚入中，坤外只得癸。两图均按本法标禽随值符，不据此裁定异文。"
+      );
+      note(
+        "W24 第 3277 段、W32 第 3170 段写 10:56 仍列癸巳。按本法 10:55 已换甲午、阴八局，两张书图均不按 10:56 复排。"
+      );
+    } catch {
+      note("纸图与复排未核合，暂停显示对照图。");
+    }
+  };
+  result.append(panel);
+}
+
 // 单独门伏吟的图例有两种外圈。这里只对照，不给暗干伏吟新增判式。
 export function doorHiddenComparison(c) {
   if (
@@ -487,7 +579,10 @@ export function bindPatternBook(root, text, current) {
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
       if (hit.title === "暗干伏吟" && hit.notes.length) {
         showFlight(c, result);
-        compareHidden(c, result, hiddenComparisons(c));
+        const versions = hiddenComparisons(c);
+        compareHidden(c, result, versions);
+        if (c.purpose === "question" && versions.length)
+          showHiddenEditions(result);
       }
       if (hit.title === "门伏" || hit.title === "伏吟（星伏、门伏、全伏）") {
         const alternate = doorHiddenComparison(c);

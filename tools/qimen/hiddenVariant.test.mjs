@@ -2,6 +2,7 @@ import A from "node:assert/strict";
 import {
   doorHiddenComparison,
   hiddenComparisons,
+  hiddenEditions,
   findNames,
   locatePattern,
 } from "./patternView.mjs";
@@ -146,3 +147,35 @@ for (const t of [
 ])
   A.equal(doorHiddenComparison(chart(t)), null);
 console.log("门伏吟八例两种原图暗干，独立于同宫异文和星门全伏。");
+
+// 两份纸本的中格和坤宫外圈一并对照，不能只按八个主干归入某说。
+const [technical, imperial] = hiddenEditions();
+for (const [source, center, outer] of [
+  [technical, "癸", "戊 庚 丙 丁 己 乙 辛 壬"],
+  [imperial, "", "丁 乙 壬 辛 丙 癸庚 戊 己"],
+]) {
+  A.equal(source.center, center);
+  A.equal(source.time, undefined);
+  A.equal(source.method, undefined);
+  A.equal(
+    outerStems(source)
+      .map(x => x.text)
+      .join(" "),
+    outer
+  );
+  A.deepEqual(hiddenComparisons(source), []);
+}
+for (const clock of ["09:10", "09:45", "09:50", "10:54"]) {
+  const c = chart("2005-11-18T" + clock);
+  const [hour, head] = hiddenComparisons(c);
+  A.deepEqual([c.center, hour.center, head.center], ["庚", "癸", "庚"]);
+  A.equal(hour.outer.map(x => x.stem).join(""), "戊庚丙丁己乙辛壬");
+  A.equal(head.outer.map(x => x.stem).join(""), "丁乙壬辛丙癸戊己");
+  A.deepEqual([c.cells[2].sky, c.cells[2].ground], ["癸庚", "癸庚"]);
+}
+for (const clock of ["10:55", "10:56"]) {
+  const c = chart("2005-11-18T" + clock);
+  A.deepEqual([c.pillars[3], c.dun, c.ju], ["甲午", "阴", 8]);
+  A.equal(hiddenComparisons(c).length, 1);
+}
+console.log("两版纸图分列，交时前后不混盘");

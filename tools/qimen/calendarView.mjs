@@ -334,6 +334,16 @@ export function bindCalendarReview(r, root, text, show) {
       const note = document.createElement("small");
       note.textContent =
         "按立春年对照历年学习记录。相邻两年同宫，宫内组合只看一次。年支落宫不能代替实际成绩。";
+      // 同一盘头和子女取用下，分别用历年按钮核实原文与相对年份。
+      if (
+        data.target === "son" &&
+        data.studyFu === 9 &&
+        child.stem === "己" &&
+        child.n === 7 &&
+        c.time === "2006-05-14T14:08"
+      )
+        note.textContent +=
+          "《实战技术揭秘》第 382–384 页盘头记 14:08，叙事写上午。W09 第 5240 段与纸本均把“三年前”写作 2002 壬午。按 2006 年回推三年是 2003 癸未。请分别核对两年，不能把午年离宫的组合移到未年坤宫。";
       history.append(
         summary,
         reviewBoard(c, "历年年支与学生原宫", marks),
@@ -736,7 +746,7 @@ export function bindCalendarReview(r, root, text, show) {
       if (child.stem === "乙" && before.annual.n === 6 && next?.n === 1)
         line(
           "small",
-          "原例对照 · W09 ¶5297–5300 记戌亥同乾，亥年之后子入坎，原断 2008 年趋稳。第 5318 段是三个月后的回访，当时仍在办理转学，不能据此验证全年。原例年份不代入本盘。"
+          "原例对照 · 《实战技术揭秘》第 393–396 页盘头为 2007 年 4 月 27 日 14:16。W09 ¶5297–5300 记戌亥同乾，亥年之后子入坎，原断 2008 年趋稳。第 5318 段是三个月后的回访，当时仍在办理转学，不能据此验证全年。原例年份不代入本盘。"
         );
       box.append(review);
     }

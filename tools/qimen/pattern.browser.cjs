@@ -31,7 +31,7 @@ const { pathToFileURL } = require("node:url");
     const fit = async () =>
       A.deepEqual(
         await p.$$eval(
-          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key,.hidden-comparison figure,.hidden-center",
+          "body,#patternBook,#patternItems,.pattern-item,.palace-names,#patternLocate,#patternLocate .review-key,.hidden-comparison figure,.hidden-center,.hidden-sources figure",
           ns =>
             ns
               .filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 1)
@@ -204,6 +204,32 @@ const { pathToFileURL } = require("node:url");
             await p.$(sel)
           ).screenshot({ path: process.argv[3] + "/flight320.png" });
       }
+      await set("#time", "2005-11-18T09:45");
+      const main = await text(".grid");
+      const sources = "#patternLocate .hidden-sources";
+      await p.click(sources + " summary");
+      await p.waitForSelector(sources + " figure");
+      A.match(await text(sources), /09:10.*09:45.*09:50.*10:56.*甲午.*阴八局/s);
+      const plates = await p.$$eval(sources + " figure", nodes =>
+        nodes.map(n => [
+          n.querySelector('[data-slot="5"]').textContent,
+          n.querySelector('[data-outer="2"]').textContent,
+          n.querySelector('[data-slot="2"] .qf-bird').textContent,
+        ])
+      );
+      A.deepEqual(plates, [
+        ["癸", "乙", "禽"],
+        ["", "癸庚", "禽"],
+      ]);
+      A.equal(await text(".grid"), main);
+      A.match(await text(sources), /仅本例.*不改当前盘/);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(sources, n => getComputedStyle(n).display), "none");
+      await p.emulateMediaType("screen");
+      await set("#time", "2005-11-18T10:56");
+      A.equal(await p.$(sources + " figure"), null);
+      A.deepEqual(await comparisons(), [["辛", "暗干 辛", "丙戊癸壬乙丁己庚"]]);
       await set("#time", "2006-06-09T18:20");
       A.equal(await p.$(".flight-review"), null);
       A.deepEqual(await comparisons(), []);

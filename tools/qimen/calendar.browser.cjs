@@ -385,7 +385,7 @@ const { pathToFileURL } = require("node:url");
       A.doesNotMatch(await text("article .lead"), /两者同参/);
       await p.select("#targetHere", "away");
       await p.select("#anchor", "male");
-      await set("#time", "2006-05-14T14:00");
+      await set("#time", "2006-05-14T14:08");
       A.equal(await p.$("#studyChoice"), null);
       await p.select("#studyMode", "exam");
       await p.click(stages + " summary");
@@ -403,8 +403,13 @@ const { pathToFileURL } = require("node:url");
       await fit();
       A.match(await text("article"), /考生原宫兑七，天辅在离九宫/);
       A.match(await text("#calendarReview"), /年支与天辅同宫.*2002 壬午/s);
-      await p.select("#studyModePick", "year");
-      await set("#studyYear", "2002");
+      await p.click("#studyHistory summary");
+      A.match(
+        await text("#studyHistory"),
+        /14:08.*上午.*三年前.*2002 壬午.*2003 癸未/
+      );
+      await p.click('#studyHistory [data-year="2002"]');
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "9");
       A.match(
         await text("#studyResult .study-reading"),
         /午填实离九宫.*九天.*天辅.*杜门.*技术.*离九宫火克兑七宫金/s
@@ -418,13 +423,14 @@ const { pathToFileURL } = require("node:url");
         /孩子.*正西.*年支午、天辅参考.*正南/s
       );
       A.equal((await p.$$("#studyResult .review-key span")).length, 2);
-      await set("#studyYear", "2003");
+      await p.click('#studyHistory [data-year="2003"]');
+      A.equal(await p.$eval(".grid .current", x => x.dataset.palace), "2");
       A.doesNotMatch(await text("#studyResult .study-reading"), /技术/);
       A.match(await text("#studyResult .study-reading"), /不以吉论/);
       A.equal((await p.$$("#studyResult .review-key span")).length, 3);
       await fit();
       await p.select("#studyMode", "subject");
-      A.doesNotMatch(await text("#calendarReview"), /年支与天辅同宫/);
+      A.doesNotMatch(await text("#calendarReview"), /年支与天辅同宫|三年前/);
       await p.select("#anchor", "female");
       await set("#time", "2007-03-20T16:55");
       A.match(
@@ -566,12 +572,12 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2099-06-01T12:00");
       A.match(await text("#studyTransition"), /超出历法范围/);
       A.equal(await p.$("#studyTransition button"), null);
-      await set("#time", "2007-04-27T12:55");
+      await set("#time", "2007-04-27T14:16");
       A.match(await text("#calendarReview"), /孩子取乙.*2008 戊子 · 次年正北/s);
       await p.click("#studyTransition summary");
       A.match(
         await text("#studyTransition"),
-        /2006 丙戌、2007 丁亥.*乾六.*2008-02-04 19:00:27.*坎一.*三个月后/s
+        /2006 丙戌、2007 丁亥.*乾六.*2008-02-04 19:00:27.*坎一.*14:16.*三个月后/s
       );
       A.equal((await p.$$("#studyTransition [data-slot]")).length, 9);
       await p.click("#studyTransition button");
