@@ -651,6 +651,18 @@ function timingPanel(points, c) {
   update();
 }
 
+function clearPersonInputs() {
+  for (const id of ["auxVal", "auxSeat", "seat", "anchor"])
+    $("#" + id).value = "";
+}
+
+// 主事者因换法、离场或切换模式而失效时，不能把原来的年命、座位带给下一位。
+function clearHouseholder() {
+  if (!val("householder")) return;
+  $("#householder").value = "";
+  clearPersonInputs();
+}
+
 function ask() {
   const solo = val("relation") === "solo";
   const present = solo || $("input[name=presence]:checked").value === "here";
@@ -683,7 +695,7 @@ function ask() {
     key,
     partnerPresent,
   });
-  if (!showHome) $("#householder").value = "";
+  if (!showHome) clearHouseholder();
   $("#targetLabel").textContent = val("householder")
     ? "所问人与主事者的关系"
     : "所问人与来问者的关系";
@@ -1317,7 +1329,7 @@ function paint() {
     $(id).hidden = dispute;
   if (life || dispute) {
     $("#presenceNote").hidden = true;
-    $("#householder").value = "";
+    clearHouseholder();
   }
   $("#manual").hidden = life || dispute;
   if (life || dispute) $("#manual").open = false;
@@ -1469,10 +1481,7 @@ for (const el of document.querySelectorAll("input,select"))
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
     }
-    if (el.id === "householder") {
-      for (const id of ["auxVal", "auxSeat", "seat", "anchor"])
-        $("#" + id).value = "";
-    }
+    if (el.id === "householder") clearPersonInputs();
     if (["target", "relation"].includes(el.id)) {
       $("#householder").value = "";
       $("#auxVal").value = "";
