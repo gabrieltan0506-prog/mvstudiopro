@@ -705,7 +705,7 @@ export function bindMonthReview(
       };
       refresh();
       select.onchange = () => {
-        if (r.reason) return;
+        if (r.reason || !list.contains(select) || !select.isConnected) return;
         if (select.value === "unknown") results.delete(r.id);
         else results.set(r.id, select.value);
         refresh();
@@ -716,14 +716,16 @@ export function bindMonthReview(
   }
   year.onchange = () => {
     open = false;
-    render();
+    refreshMonths();
   };
   reveal.onclick = () => {
     open = !open;
-    render();
+    refreshMonths();
   };
-  box.ontoggle = () => {
-    if (!box.open) return;
+  box.ontoggle = refreshMonths;
+  // 展开期间也可能交节。切年、查看或收起对照时重新核定完整节月，保留已填实绩。
+  function refreshMonths() {
+    if (!box.open || !box.isConnected) return;
     try {
       rows = reviewMonths(b, pan, years);
       if (!year.dataset.ready) {
@@ -739,5 +741,5 @@ export function bindMonthReview(
       report.textContent = e.message;
       reveal.disabled = true;
     }
-  };
+  }
 }

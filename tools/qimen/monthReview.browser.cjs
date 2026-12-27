@@ -466,6 +466,35 @@ const A = require("node:assert/strict");
       await p.click(trigger);
       A.equal((await p.$$(".quarterly-rent .review-board")).length, 4);
       A.match(await text(report), /已核实 0 \/ 60/);
+      // 跨交节不必折叠重开。旧下拉框的迟到事件不能覆盖新一轮填写。
+      const at = time =>
+        p.evaluate(t => {
+          Date.now = () => Date.parse("2020-03-05T" + t + "+08:00");
+        }, time);
+      await at("10:56:53");
+      await p.click("#natalExample");
+      await set("#since", "2018");
+      await p.click("#monthReview summary");
+      await p.waitForSelector(first);
+      await p.select(yearly, "2020");
+      const firstClosed = () => p.$eval(first, el => el.disabled);
+      A.equal(await firstClosed(), true);
+      await at("10:56:54");
+      await p.click(trigger);
+      A.equal(await firstClosed(), false);
+      A.equal(await p.$eval(first, el => el.value), "unknown");
+      await p.select(first, "even");
+      const oldMonth = await p.$(first);
+      await p.select(yearly, "2019");
+      await oldMonth.evaluate(el => {
+        el.value = "gain";
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await p.select(yearly, "2020");
+      A.equal(await p.$eval(first, el => el.value), "even");
+      await p.click(trigger);
+      A.match(await text(report), /已核实 1 \/ 25/);
+      await fit();
       await p.click("#askMode");
       A.equal(await p.$("#monthReview"), null);
       A.deepEqual(errors, []);
