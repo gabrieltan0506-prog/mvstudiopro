@@ -51,7 +51,7 @@ import {
   electionSummary,
   electionView,
 } from "./electionView.mjs";
-import { timingWindows, rankSchedule } from "./timing.mjs";
+import { timingWindows, rankSchedule, loveSchedule } from "./timing.mjs";
 import {
   consult,
   topics,
@@ -526,11 +526,14 @@ function timingPanel(points, c) {
         variant.append(title, note);
         output.append(variant);
       }
-      if (p.topic === "rank" && points.length > 1) {
+      const love = p.topic === "love";
+      if ((p.topic === "rank" || love) && points.length > 1) {
         const compare = document.createElement("details");
-        compare.className = "rank-schedule";
+        compare.className = love ? "love-schedule" : "rank-schedule";
         const heading = document.createElement("summary");
-        heading.textContent = "升迁 · 按时间合看各方动向";
+        heading.textContent = love
+          ? "感情 · 按时间对照双方原宫"
+          : "升迁 · 按时间合看各方动向";
         compare.append(heading);
         output.append(compare);
         const direction = val("timingDirection");
@@ -544,14 +547,30 @@ function timingPanel(points, c) {
           )
             return;
           const hint = document.createElement("p");
-          hint.textContent =
-            "同一时段只列一次。岗位调整、上级提名与正式任命分别核实。原例中有人获提名后仍未升职（W09 第4191段）。点选角色回看原宫。";
+          hint.textContent = love
+            ? "一段时间只列一次。填实、冲实与冲动各归原宫。两人同宫或相对时不能算两份证据。转后相对另看，不据此断定分合（W09 第3152、3163、3174段）。点选人物回看原宫。"
+            : "同一时段只列一次。岗位调整、上级提名与正式任命分别核实。原例中有人获提名后仍未升职（W09 第4191段）。点选角色回看原宫。";
           compare.append(hint);
-          for (const slot of rankSchedule(currentTime, p, {
+          if (love)
+            compare.append(
+              reviewBoard(
+                c,
+                "感情问事 · 双方原宫",
+                points.map(v => [v.n, v.role.split("（")[0] + v.stem])
+              )
+            );
+          const schedule = love ? loveSchedule : rankSchedule;
+          const slots = schedule(currentTime, p, {
             unit,
             direction,
             count: 2,
-          })) {
+          });
+          if (!slots.length) {
+            const none = document.createElement("p");
+            none.textContent = "此方向已无完整区间。";
+            compare.append(none);
+          }
+          for (const slot of slots) {
             const line = document.createElement("section");
             const title = document.createElement("b");
             title.textContent =
@@ -565,7 +584,8 @@ function timingPanel(points, c) {
             for (const { point: role, action } of slot.roles) {
               const item = document.createElement("button");
               item.type = "button";
-              item.dataset.rankRole = role.kind;
+              if (love) item.dataset.loveRole = role.kind;
+              else item.dataset.rankRole = role.kind;
               item.textContent =
                 role.role.split("（")[0] + " · " + role.palace + "宫" + action;
               item.onclick = () => {

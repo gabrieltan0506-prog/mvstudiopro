@@ -9,7 +9,7 @@ import {
 import { branchPalace, chart, palace } from "./chart.mjs";
 import { tombBranch } from "./tombReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
-import { isTimingPoint, rankGroupOf } from "./read.mjs";
+import { isTimingPoint, rankGroupOf, loveGroupOf } from "./read.mjs";
 
 const zone = 8 * 3600000;
 const day = 86400000;
@@ -419,6 +419,18 @@ export function rankSchedule(time, point, options) {
   const points = rankGroupOf(point);
   if (!points || !isTimingPoint(time, point))
     throw Error("请重新选择本次升迁问事对象");
+  return roleSchedule(time, points, options);
+}
+
+// W02 ¶136、149，W09 ¶3152、3163、3174。只并排比较各自原宫的冲填，转后相对仍在异例另查。
+export function loveSchedule(time, point, options) {
+  const points = loveGroupOf(point);
+  if (!points || !isTimingPoint(time, point))
+    throw Error("请重新选择本次感情问事对象");
+  return roleSchedule(time, points, options);
+}
+
+function roleSchedule(time, points, options) {
   const groups = new Map();
   for (const role of points) {
     const result = timingWindows(time, role, options);

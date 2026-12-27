@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
-import { timingWindows, rankSchedule } from "./timing.mjs";
+import { timingWindows, rankSchedule, loveSchedule } from "./timing.mjs";
 
 // 代问父亲升迁。时干岗位逢空，仍用原宫核对时间，不拿转入宫替代。
 const time = "2036-12-12T16:39";
@@ -152,3 +152,47 @@ for (let i = 0; i < 60; i++) {
 }
 A.ok(same && tomb && other);
 console.log("升迁合时段、同宫及冲墓支分列", { same, tomb, other });
+
+// W09 ¶3152 两人原宫分列。另核配偶同宫和代问孩子双方相对，均不因转宫替换取期位置。
+let pairs = 0;
+for (const [when, opts, numbers] of [
+  ["2005-11-18T09:10", {}, [9, 4]],
+  ["2005-01-01T12:00", { target: "spouse" }, [1, 1]],
+  ["2025-08-01T13:41", { target: "son", clientSex: "male" }, [7, 3]],
+]) {
+  const points = consult(when, "love", { present: true, ...opts }).data.timing;
+  A.deepEqual(
+    points.map(v => v.n),
+    numbers
+  );
+  A.throws(() => rankSchedule(when, points[0], options), /本次升迁/);
+  A.throws(() => loveSchedule(when, { ...points[0] }, options), /本次感情/);
+  A.throws(
+    () =>
+      loveSchedule(
+        when,
+        consult(when, "rank", { present: true }).data.timing[0],
+        options
+      ),
+    /本次感情/
+  );
+  for (const direction of ["past", "future"])
+    for (const unit of ["year", "month", "day", "hour"]) {
+      const query = { unit, direction, count: 2 };
+      const list = loveSchedule(when, points[0], query);
+      A.deepEqual(list, loveSchedule(when, points[1], query));
+      A.equal(list.length, numbers[0] === 9 ? 8 : 4);
+      A.equal(new Set(list.map(v => v.start)).size, list.length);
+      for (const point of points) {
+        const expected = timingWindows(when, point, query);
+        for (const window of [...expected.fill, ...expected.opposite]) {
+          const period = list.find(v => v.start === window.start);
+          A.equal(period.endExclusive, window.endExclusive);
+          const item = period.roles.find(v => v.point === point);
+          A.ok(window.trigger.includes(item.action));
+        }
+      }
+      pairs += list.length;
+    }
+}
+console.log("双方分宫、同宫、相对，面问及代问", pairs, "段");

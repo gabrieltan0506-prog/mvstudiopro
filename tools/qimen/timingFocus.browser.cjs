@@ -189,7 +189,26 @@ const { pathToFileURL } = require("node:url");
           "Enter"
         );
       }
+      const compareLove = async (length, n) => {
+        await p.click(".love-schedule summary");
+        await p.waitForSelector(".love-schedule section");
+        A.equal((await p.$$(".love-schedule section")).length, length);
+        A.equal((await p.$$(".love-schedule [data-slot]")).length, 9);
+        A.equal((await p.$$(".love-schedule [data-love-role]")).length, 8);
+        A.ok(
+          await p.$eval(
+            ".love-schedule",
+            el => el.scrollWidth <= el.clientWidth + 1
+          )
+        );
+        await p.click('.love-schedule [data-love-role="partner"]');
+        A.equal(await current(), n);
+        A.equal(await p.$eval("#timingRole", s => s.value), "1");
+        A.equal(await p.$(".love-schedule section"), null);
+      };
+      await compareLove(8, "4");
       await p.click("#rank");
+      A.equal(await p.$(".love-schedule"), null);
       await setTime("1901-01-18T09:35");
       await p.select("#timingRole", "1");
       A.equal(await current(), "9");
@@ -213,6 +232,8 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#partner legend"), /儿子的伴侣/);
       A.match(await text("#presenceNote"), /同来.*离开.*回来.*不在场/);
       A.equal(await p.$eval("#presenceNote", e => e.hidden), false);
+      await compareLove(4, "3");
+      await p.select("#timingRole", "0");
       for (const turn of ["远空转到艮八", "近空转到离九"]) {
         if (turn.startsWith("近")) await p.click(near);
         A.match(
