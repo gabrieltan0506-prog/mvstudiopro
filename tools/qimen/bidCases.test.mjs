@@ -1,5 +1,6 @@
 import A from "node:assert/strict";
 import { bidCase } from "./bidCases.mjs";
+import { caseBoard } from "./reviewBoard.mjs";
 import { bidDay } from "./bidDay.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { chart, ring } from "./chart.mjs";
@@ -72,7 +73,31 @@ for (const i of [3, 5]) {
 A.equal(bidCase(5).c.pillars[3], "丙午");
 for (const i of [-1, 6, null, "0", 0.2]) A.throws(() => bidCase(i));
 const fourth = bidCase(3);
-const [original, auto] = fourth.comparison;
+const [original, auto, paper] = fourth.comparison;
+A.equal(paper.board.center, "");
+A.equal(paper.board.time, undefined);
+A.equal(paper.board.method, undefined);
+A.equal(paper.board.manual, undefined);
+A.deepEqual(paper.marks, original.marks);
+A.equal(paper.contact, "冲实");
+A.equal(paper.line, original.line);
+A.equal(paper.phone, original.phone);
+A.equal(
+  outerStems(paper.board)
+    .map(x => x.text)
+    .join(" "),
+  "壬丙 戊 乙 辛 己 癸 丁 庚"
+);
+for (const n of ring)
+  A.deepEqual(paper.board.cells[n], {
+    ...original.board.cells[n],
+    shiftedOuter: paper.board.cells[n].shiftedOuter,
+  });
+const render = b => caseBoard(b, String, () => "");
+A.match(render(paper.board), /data-slot="5"[^>]*><\/div>/);
+for (const b of [original.board, fourth.c])
+  A.throws(() => render({ ...b, center: "" }), /天地盘天干不明/);
+A.throws(() => render({ ...paper.board, center: "?" }), /天地盘天干不明/);
 A.equal(auto.board, fourth.c);
 A.equal(original.board.time, undefined);
 A.equal(original.board.method, undefined);
@@ -118,6 +143,7 @@ for (const i of [0, 1, 2, 4, 5]) A.equal(bidCase(i).comparison, undefined);
 for (const c of [
   undefined,
   original.board,
+  paper.board,
   bidCase(2).c,
   { ...fourth.c, manual: true },
   { ...fourth.c, purpose: "birth" },
@@ -126,6 +152,10 @@ for (const c of [
   { ...fourth.c, ju: 7 },
 ])
   A.equal(bidDay(c), undefined);
+const copy = JSON.parse(JSON.stringify(fourth.c));
+A.equal(bidDay(copy)[1].contact, "未直接冲填");
+copy.cells[3].sky = "辛";
+A.equal(bidDay(copy), undefined);
 const changed = chart(fourth.c.time);
 changed.cells[3].void = false;
 A.equal(bidDay(changed), undefined);
@@ -141,5 +171,5 @@ for (const k of [2, 7]) {
   A.equal(bidDay(missing), undefined);
 }
 console.log(
-  "竞标三盘及另案正文共32宫，第四例8宫、外圈、日月两说、申日冲填、三法隔离与角色缺失拒绝通过"
+  "竞标三盘及另案正文共32宫，第四例纸本文稿两图8宫、中格留白、外圈、日月两说、申日冲填、三法隔离与角色缺失拒绝通过"
 );

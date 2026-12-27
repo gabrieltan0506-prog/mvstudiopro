@@ -3,19 +3,19 @@ import { doorPressure } from "../../shared/bazi/yinMarks.ts";
 import { route } from "./read.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
-// W14 ¶967–985 的原图逐格转录。中格与坤宫寄干不同，外圈也保留原字。
+// W14 ¶967–985 与《帝王之术》纸页 278 同案。外八宫相同，中格、外圈分别照录。
 // 仅供教材对读，不提供问事时间、起局方法或自选局入口。
-function sourceBoard() {
+function sourceBoard(printed = false) {
   const cells = {};
-  for (const [n, sky, ground, star, door, god, rim] of [
-    [4, "己", "丁", "任", "惊", "白虎", "戊"],
-    [9, "癸", "庚", "冲", "开", "玄武", "癸"],
-    [2, "丁", "壬丙", "辅", "休", "九地", "丙"],
-    [3, "辛", "癸", "蓬", "死", "六合", "乙"],
-    [7, "庚", "戊", "英", "生", "九天", "辛"],
-    [8, "乙", "己", "心", "景", "太阴", "壬"],
-    [1, "戊", "辛", "柱", "杜", "腾蛇", "丁"],
-    [6, "壬丙", "乙", "芮", "伤", "值符", "庚"],
+  for (const [n, sky, ground, star, door, god, rim, paperRim] of [
+    [4, "己", "丁", "任", "惊", "白虎", "戊", "辛"],
+    [9, "癸", "庚", "冲", "开", "玄武", "癸", "己"],
+    [2, "丁", "壬丙", "辅", "休", "九地", "丙", "癸"],
+    [3, "辛", "癸", "蓬", "死", "六合", "乙", "乙"],
+    [7, "庚", "戊", "英", "生", "九天", "辛", "丁"],
+    [8, "乙", "己", "心", "景", "太阴", "壬", "戊"],
+    [1, "戊", "辛", "柱", "杜", "腾蛇", "丁", "壬丙"],
+    [6, "壬丙", "乙", "芮", "伤", "值符", "庚", "庚"],
   ]) {
     cells[n] = {
       n,
@@ -24,7 +24,7 @@ function sourceBoard() {
       star,
       door,
       god,
-      shiftedOuter: rim,
+      shiftedOuter: printed ? paperRim : rim,
       void: n === 8 || n === 3,
       horse: n === 6,
       pressure: doorPressure(n, door),
@@ -32,7 +32,8 @@ function sourceBoard() {
   }
   return {
     chief: 6,
-    center: "己",
+    center: printed ? "" : "己",
+    originalBlankCenter: printed,
     cells,
     patterns: [],
     pillars: ["丙戌", "庚寅", "壬申", "乙巳"],
@@ -100,37 +101,39 @@ export function bidDay(auto) {
   );
   if (
     [auto, split, intercalated].some(
-      b => b.pillars.join("") !== source.pillars.join("") || b.dun !== "阳"
+      b =>
+        b.pillars.join("") !== source.pillars.join("") ||
+        b.dun !== "阳" ||
+        !b.cells?.[3]?.sky?.includes("乙") ||
+        !b.cells[3].void
     ) ||
     auto.ju !== 6 ||
     split.ju !== 5 ||
     intercalated.ju !== 5
   )
     return;
-  const rows = [compare(source), compare(auto)];
+  const rows = [compare(source), compare(auto), compare(sourceBoard(true))];
   return rows.every(Boolean) ? rows : undefined;
 }
 
-export function bidDayBoards([original, auto]) {
+export function bidDayBoards([original, auto, paper]) {
   const box = document.createElement("div");
   box.className = "bid-day";
-  for (const item of [original, auto]) {
-    const source = item === original;
+  for (const [item, title] of [
+    [original, "W14 原图 · 阳七局"],
+    [paper, "《帝王之术》纸页 278 · 阳七局"],
+    [auto, "阴盘复排 · 阳六局"],
+  ]) {
     const panel = document.createElement("div");
     const line = document.createElement("p");
     line.textContent =
       item.roles + item.line + "申日" + item.contact + "标事原宫。";
     const phone = document.createElement("p");
-    phone.textContent = item.phone;
-    panel.append(
-      reviewBoard(
-        item.board,
-        source ? "原图 · 阳七局" : "阴盘复排 · 阳六局",
-        item.marks
-      ),
-      line,
-      phone
-    );
+    phone.textContent =
+      item === paper
+        ? "纸本中格留白，W14 写己。外圈仅震、乾两宫相同。两图为同一例，电话取法见 W14 图下对照。"
+        : item.phone;
+    panel.append(reviewBoard(item.board, title, item.marks), line, phone);
     box.append(panel);
   }
   return box;

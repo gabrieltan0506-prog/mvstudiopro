@@ -901,7 +901,7 @@ const { pathToFileURL } = require("node:url");
       ].entries()) {
         await p.select("#bidCases select", String(i));
         A.match(await text("#bidCases"), pattern);
-        A.equal((await p.$$("#bidCases [data-slot]")).length, i === 3 ? 18 : 9);
+        A.equal((await p.$$("#bidCases [data-slot]")).length, i === 3 ? 27 : 9);
         A.equal((await p.$$("#bidCases .bid-day")).length, Number(i === 3));
         if (i !== 3) A.doesNotMatch(await text("#bidCases"), /W06 电话取法/);
         if (i === 3) {
@@ -913,6 +913,19 @@ const { pathToFileURL } = require("node:url");
             await text("#bidCases"),
             /W14 第 986–987 段.*W06 第 409、414 段.*分歧待核/
           );
+          A.match(
+            await text("#bidCases"),
+            /当晚获讯.*22:55.*无法确认.*三法.*乙在震三宫/
+          );
+          const paper = "#bidCases .bid-day>div:nth-child(2) ";
+          A.match(
+            await text(paper.trim()),
+            /纸页 278 · 阳七局.*远转乾六宫，与我方同宫。申日冲实标事原宫/
+          );
+          A.equal(await text(paper + '[data-slot="5"]'), "");
+          A.equal(await text(paper + '[data-outer="1"]'), "壬丙");
+          A.equal(await text(paper + '[data-outer="2"]'), "癸");
+          A.equal(await text(paper + '[data-slot="6"] .qf-bird'), "禽");
           const source = "#bidCases .bid-day>div:first-child ";
           A.match(
             await text(source.trim()),
@@ -956,7 +969,7 @@ const { pathToFileURL } = require("node:url");
         }
         A.equal(
           (await p.$$("#bidCases [data-slot][data-tone]")).length,
-          [5, 3, 2, 8, 0, 0][i]
+          [5, 3, 2, 12, 0, 0][i]
         );
         A.equal(await text("#contestRound"), beforeBid);
         await fit();

@@ -64,7 +64,7 @@ export function bidCase(i) {
       c.four.join("＋") +
       "＝" +
       c.sum +
-      "。同一巳时，拆补、置闰均为阳五局。三法均与原图有别，不计应期命中。";
+      "。同一巳时，拆补、置闰均为阳五局。三法均见乙在震三宫落空，申日未直接冲填，与原图有别，不计应期命中。";
   } else {
     const [self, rival, matter] = [2, 1, 3].map(k => c.locate(c.pillars[k][0]));
     marks.push([self, "我方"], [rival, "对手"], [matter, "标事"]);
@@ -121,9 +121,9 @@ export function bidCases() {
       day.textContent =
         "2006 年 2 月 12 日巳时 · " +
         c.pillars.join(" ") +
-        "。当晚获讯，时刻未载。电话问标，W14 第 986–987 段仍按日干看我方，W06 第 409、414 段所记企业电话问事则对调日月。两图按原例标人，图下分列两种取法，分歧待核。";
+        "。当晚获讯，时刻未载。按本项目阴盘 22:55 换日，无法确认获讯时是否仍属壬申日，也不据此推开标时刻。电话问标，W14 第 986–987 段仍按日干看我方，W06 第 409、414 段所记企业电话问事则对调日月。三图按原例标人，分歧待核。";
       source.textContent =
-        "W14 第 967–988 段写「申日冲动，艮宫填实」。按宫支，申在坤，冲对宫艮。原图中格写己，坤宫地盘写壬丙，照录。";
+        "W14 第 967–988 段与《帝王之术》第 277–278 页同记「申日冲动，艮宫填实」。按宫支，申在坤，冲对宫艮。两份原图坤宫地盘均写壬丙。";
       result.append(day, bidDayBoards(comparison), source, p);
     } else result.append(reviewBoard(c, head, marks), p, source);
   }

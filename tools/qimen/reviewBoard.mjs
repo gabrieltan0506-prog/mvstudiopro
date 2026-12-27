@@ -8,10 +8,14 @@ import { coloredStems } from "../../shared/qimenInk.ts";
 
 export function caseBoard(c, text, role) {
   const cells = [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => {
-    if (n === 5)
+    if (n === 5) {
+      // 仅教材原图明确留空的中格免着色，复排盘缺字仍须报错。
+      if (c.originalBlankCenter === true && c.center === "" && !c.method)
+        return '<div data-n="5" data-slot="5" aria-label="原图中格留白"></div>';
       return (
         '<div data-n="5" data-slot="5">' + coloredStems(c.center) + "</div>"
       );
+    }
     return (
       '<div data-n="' +
       n +
