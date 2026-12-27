@@ -1,12 +1,14 @@
+import { renovationDirections } from "./renovation.mjs";
 import { electionHour } from "./electionHour.mjs";
 import { dayPeriods } from "./election.mjs";
 import { compass } from "../../shared/qimenFace.ts";
-import { electionPatternIssue } from "./combinations.mjs";
-import { electionDirection } from "./doorDirections.mjs";
+import { eligibleTarget, sameRecord } from "./electionTarget.mjs";
+export { eligibleTarget };
 export function verifyPeriod(row, period) {
   const [, month, day, hour] = period.board.pillars;
   if (
     !row.periods.includes(period) ||
+    (period.renovation && row.dayInCycle !== period.dayInCycle) ||
     period.window !==
       row.date + "T" + period.start + "/" + period.endExclusive ||
     row.pillar !== day ||
@@ -17,44 +19,10 @@ export function verifyPeriod(row, period) {
     throw Error("时段与原盘不符，请重新选择已入选的时段和方位");
 }
 
-export function eligibleTarget(board, item) {
-  const cell = board.cells[item.n];
-  const current = electionHour(board.pillars);
-  return (
-    !board.exclusions.length &&
-    current.kind !== "exclude" &&
-    sameRecord(current, board.hourGod) &&
-    !!item.pattern &&
-    item.pass !== false &&
-    cell?.pass &&
-    electionDirection(cell) &&
-    !electionPatternIssue(cell, board.pillars) &&
-    cell.direction === item.direction
-  );
-}
-
-// 离线传递时字段次序可能改变。原盘只含普通对象、数组和基本值。
-function sameRecord(expected, value) {
-  if (expected === value) return true;
-  if (
-    !expected ||
-    !value ||
-    typeof expected !== "object" ||
-    typeof value !== "object"
-  )
-    return false;
-  if (Array.isArray(expected) !== Array.isArray(value)) return false;
-  const keys = Object.keys(expected);
-  return (
-    keys.length === Object.keys(value).length &&
-    keys.every(
-      key => Object.hasOwn(value, key) && sameRecord(expected[key], value[key])
-    )
-  );
-}
-
 // check 与 board.cases 可能共用对象。按原时刻另排一次，不拿同一份旧条目互相核准。
 function inTopic(period, topic) {
+  if (topic === "renovation") return renovationDirections(period);
+  if (period.renovation) return [];
   const { board, window, start, endExclusive, reviewed, check } = period;
   const candidates = [...reviewed, ...check].filter(
     v => v.topic === topic && eligibleTarget(board, v)

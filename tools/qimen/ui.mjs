@@ -1,3 +1,4 @@
+import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { cooperationExample } from "./cooperationCase.mjs";
 import { projectExample } from "./projectCase.mjs";
@@ -1125,7 +1126,9 @@ for (const name of ["shift", "election"]) {
 $("#election").addEventListener("toggle", () => {
   if ($("#election").open) $("#shift").open = false;
 });
-select("#electTopic", { guide: "人生指引 · 吉日吉时", ...electionTopics });
+// 装修取本次问局，不进入通用日期表或任选月份。
+const questionTopics = { ...electionTopics, renovation: "装修开工" };
+select("#electTopic", { guide: "人生指引 · 吉日吉时", ...questionTopics });
 
 function clearElection() {
   $("#electLayout").hidden = true;
@@ -1156,15 +1159,18 @@ $("#electRun").onclick = () => {
   if (!electionAllowed()) return;
   try {
     const topic = val("electTopic");
-    if (topic !== "guide" && !Object.hasOwn(electionTopics, topic))
+    if (topic !== "guide" && !Object.hasOwn(questionTopics, topic))
       throw Error("请重新选择查看内容。");
     const range = val("electRange");
     if (range !== "month" && range !== "days")
       throw Error("请重新选择查询范围。");
-    const month = range === "month";
-    const model = month
-      ? electionMonth(val("electMonth"))
-      : electionCalendar(time.value, $("#electDays").valueAsNumber);
+    const renovation = topic === "renovation";
+    const month = !renovation && range === "month";
+    const model = renovation
+      ? renovationCalendar(live.c)
+      : month
+        ? electionMonth(val("electMonth"))
+        : electionCalendar(time.value, $("#electDays").valueAsNumber);
     const entries = [];
     const fromTime = month ? undefined : model.time;
     if (topic === "guide") {
@@ -1204,17 +1210,21 @@ $("#electRun").onclick = () => {
       <div id="electMatches"></div>
       <div id="electDetail" tabindex="-1" aria-live="polite"></div>`;
     // 大类下只列真正参与判定的用事，避免把空结果外推到所有签约或收款。
-    const scope = model.cycles[0].board.cases.filter(v => v.topic === topic);
-    const reviewed = model.rows.flatMap(row =>
-      row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
-    );
-    const labels = new Set([...scope, ...reviewed].map(activityLabel));
-    $("#electScope").textContent = "本次只查" + [...labels].join("、") + "。";
-    if (topic === "launch")
-      $("#electScope").textContent +=
-        "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";
-    if (topic === "business")
-      $("#electScope").textContent += "本次不选收款或实际到账时间。";
+    if (renovation) {
+      $("#electScope").textContent = renovationScope(model);
+    } else {
+      const scope = model.cycles[0].board.cases.filter(v => v.topic === topic);
+      const reviewed = model.rows.flatMap(row =>
+        row.periods.flatMap(p => p.reviewed.filter(v => v.topic === topic))
+      );
+      const labels = new Set([...scope, ...reviewed].map(activityLabel));
+      $("#electScope").textContent = "本次只查" + [...labels].join("、") + "。";
+      if (topic === "launch")
+        $("#electScope").textContent +=
+          "开店营业与开业仪式分开。开业年命请看财运中的经营周转。签约和项目启动未列入。";
+      if (topic === "business")
+        $("#electScope").textContent += "本次不选收款或实际到账时间。";
+    }
     const matches = $("#electMatches"),
       detail = $("#electDetail");
     const style = $("#electStyle");
@@ -1274,19 +1284,22 @@ $("#electRun").onclick = () => {
               entry.sheetStyle || style.value,
               fromTime
             );
-            bindElectedPlan(
-              $("#electLayout"),
-              row.date,
-              period,
-              () =>
-                hit.isConnected &&
-                selected === choose &&
-                electionAllowed() &&
-                $("#election").open
-            );
+            // 装修只按原问局取日时，另行布局须回到现场布局入口。
+            if (!renovation)
+              bindElectedPlan(
+                $("#electLayout"),
+                row.date,
+                period,
+                () =>
+                  hit.isConnected &&
+                  selected === choose &&
+                  electionAllowed() &&
+                  $("#election").open
+              );
             bindScrollExport(
               detail,
-              row.date +
+              (renovation ? "装修开工-" : "") +
+                row.date +
                 "-" +
                 period.hour +
                 "时-" +
@@ -1329,7 +1342,7 @@ $("#electRun").onclick = () => {
           : model.rows[0].date + "至" + model.rows.at(-1).date;
         printScrollBook(
           entries,
-          range + "-" + electionTopics[topic] + "-吉时吉方",
+          range + "-" + questionTopics[topic] + "-吉时吉方",
           style.value,
           fromTime
         );
@@ -1482,13 +1495,17 @@ for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
     if (el.closest("#shift,#manual,#patternBook")) return;
     if (el.closest("#election")) {
-      if (el.id === "electTopic")
-        $("#electRun").textContent =
-          el.value === "guide" ? "查看吉日吉时" : "查看吉时与吉方";
-      if (el.id === "electRange") {
-        const month = el.value === "month";
+      if (el.id === "electTopic" || el.id === "electRange") {
+        const renovation = val("electTopic") === "renovation";
+        const month = !renovation && val("electRange") === "month";
+        $("#electRun").textContent = renovation
+          ? "查问局九日内开工"
+          : val("electTopic") === "guide"
+            ? "查看吉日吉时"
+            : "查看吉时与吉方";
+        $("#electRange").parentNode.hidden = renovation;
         $("#electMonthLabel").hidden = !month;
-        $("#electDaysLabel").hidden = month;
+        $("#electDaysLabel").hidden = renovation || month;
         if (month && !val("electMonth"))
           $("#electMonth").value = time.value.slice(0, 7);
       }

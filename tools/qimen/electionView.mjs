@@ -43,6 +43,7 @@ export function electionSummary(row, period, item) {
     <b>${esc(period.start)}–${esc(period.endExclusive)}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
     <span>${esc(cell.god)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     <span>${esc(item.pattern)}</span>${hourNote(period.board)}
+    ${item.topic === "renovation" ? `<span>问局第 ${period.dayInCycle} 天 · ${period.dayInCycle <= 7 ? "七天内" : "九天内"}</span>` : ""}
     <strong>宜${esc(activities(period, item))}</strong>`;
 }
 

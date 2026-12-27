@@ -1,0 +1,113 @@
+const { launch } = require("puppeteer");
+const { pathToFileURL } = require("node:url");
+const A = require("node:assert/strict");
+(async () => {
+  const b = await launch({
+    headless: "shell",
+    args: ["--disable-background-networking", "--disable-sync"],
+  });
+  try {
+    const p = await b.newPage(),
+      errors = [];
+    p.on("pageerror", e => errors.push(e.message));
+    await p.setOfflineMode(true);
+    const set = (id, v) =>
+      p.$eval(
+        id,
+        (el, v) => {
+          el.value = v;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        v
+      );
+    const t = id => p.$eval(id, x => x.textContent);
+    for (const width of [1280, 390, 320]) {
+      await p.setViewport({ width, height: 950 });
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#money");
+      await p.select("#moneyMode", "business");
+      await set("#time", "2025-06-29T09:00");
+      await p.click("#election > summary");
+      await p.select("#electRange", "month");
+      await set("#electMonth", "2027-01");
+      await p.select("#electTopic", "renovation");
+      A.ok(await p.$eval("#electRange", e => !e.offsetWidth));
+      A.ok(await p.$eval("#electMonth", e => !e.offsetWidth));
+      await p.click("#electRun");
+      A.equal(await t("#electError"), "");
+      A.ok(
+        await p.$eval("#electLayout", el => el.hidden && !el.childElementCount)
+      );
+      A.match(
+        await t("#electScope"),
+        /2025-06-29 09:00.*2025-07-07.*正西（月干）.*重新起问/
+      );
+      A.match(
+        await t("#electMatches"),
+        /2025-07-03.*16:55–18:55.*正西.*玉堂.*第 5 天.*宜装修开工/s
+      );
+      for (const style of ["landscape", "red", "fan"]) {
+        await p.select("#electStyle", style);
+        const data = await p.evaluate(() => {
+          const q = s => document.querySelector(s),
+            pages = [];
+          window.print = () =>
+            pages.push(
+              [...document.querySelectorAll("#print-scroll > svg")].map(
+                e => e.textContent
+              )
+            );
+          const svg = q("#electDetail .scroll-sheet svg");
+          q("[data-print-scroll]").click();
+          q("#electPrint").click();
+          return [
+            pages,
+            svg.textContent,
+            q("#electOutput").scrollWidth <= q("#electOutput").clientWidth + 1,
+          ];
+        });
+        A.match(data[1], /宜装修开工/);
+        A.doesNotMatch(data[1], /投资项目|开店营业/);
+        A.deepEqual(data[0], [[data[1]], [data[1]]]);
+        A.ok(data[2]);
+      }
+      for (const [time, day] of [
+        ["2027-01-26T22:55", 9],
+        ["2027-01-26T11:03", 0],
+        ["2007-12-04T13:00", 0],
+        ["2025-11-15T22:55", 1],
+      ]) {
+        await set("#time", time);
+        A.equal(await t("#electOutput"), "");
+        if (!(await p.$eval("#election", e => e.open)))
+          await p.click("#election > summary");
+        await p.click("#electRun");
+        A.equal(await t("#electError"), "");
+        A.ok(
+          await p.$eval(
+            "#electLayout",
+            el => el.hidden && !el.childElementCount
+          )
+        );
+        if (day) A.ok((await t("#electMatches")).includes("第 " + day + " 天"));
+        else {
+          A.ok(await p.$eval("#electPrint", e => e.hidden));
+          A.equal(await p.$("#electDetail svg"), null);
+          A.match(await t("#electCount"), /暂无/);
+        }
+      }
+      await p.select("#electTopic", "guide");
+      A.equal(await p.$eval("#electMonth", e => e.value), "2027-01");
+      A.ok(await p.$eval("#electMonth", e => e.offsetWidth > 0));
+      await p.click("#electRun");
+      A.doesNotMatch(await t("#electOutput"), /装修|开工/);
+      A.deepEqual(errors, []);
+      console.log(width, "装修独立九日、问时换日、三版单批及切回整月通过");
+    }
+  } finally {
+    await b.close();
+  }
+})();

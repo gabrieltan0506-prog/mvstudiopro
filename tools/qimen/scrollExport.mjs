@@ -96,6 +96,17 @@ export function printSheets(pages, name) {
 
 // 先用所选时段逐张核验，任一项失效就不打印残缺的分册。
 export function printScrollBook(entries, name, style, fromTime) {
+  // 装修按单处、单次问局计算，不与其他用途或另一问时拼册。
+  if (
+    entries.some(e => e.item?.topic === "renovation") &&
+    entries.some(
+      e =>
+        e.item?.topic !== "renovation" ||
+        !fromTime ||
+        e.item.askedAt !== fromTime
+    )
+  )
+    throw Error("装修开工只能合印同一问局的时段");
   const pages = entries.map(({ row, period, item, sheetStyle }) => {
     const template = document.createElement("template");
     template.innerHTML = electionScroll(

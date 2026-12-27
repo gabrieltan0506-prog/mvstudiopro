@@ -294,6 +294,8 @@ export function electionScroll(
   if (!["landscape", "red", "fan"].includes(style))
     throw Error("请重新选择版式");
   verifySelection(row, period, item);
+  if (item.topic === "renovation" && item.askedAt !== fromTime)
+    throw Error("装修开工须按本次问时重选");
   const board = period.board;
   const c = board.cells[item.n];
   const theme = scrollTheme(c);

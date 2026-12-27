@@ -185,7 +185,7 @@ const favorable = [
   "重诈",
   "三奇之灵（吉道清灵）",
 ];
-function goodPattern(c, target) {
+export function goodPattern(c, target) {
   const hits = patternConditions(c, target.n);
   return favorable.map(name => hits.find(v => v.name === name)).find(Boolean);
 }
