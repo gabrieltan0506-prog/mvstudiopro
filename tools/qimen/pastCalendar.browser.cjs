@@ -111,6 +111,12 @@ const { pathToFileURL } = require("node:url");
         await txt(),
         /母亲取壬.*东北.*时干壬同宫.*甲申年.*年支申落西南，对宫相冲/s
       );
+      const recorded = await txt();
+      A.match(
+        recorded,
+        /单凭宫位不能确定年份.*讲者提到“04年”.*两年多.*另记回访/s
+      );
+      A.doesNotMatch(recorded, /发病|病情|治疗|应期|用药/);
       A.equal((await p.$$("#pastResult [data-slot]")).length, 9);
       A.equal(
         await p.$("#timing,#timingForm,#calendarReview,#guidePrint"),
@@ -121,6 +127,20 @@ const { pathToFileURL } = require("node:url");
         await (
           await p.$("#pastCalendar")
         ).screenshot({ path: process.argv[3] + "/review" + width + ".png" });
+      await set("#pastYear", "2003");
+      A.match(await txt(), /癸未年.*年支未落西南，对宫相冲.*本年仅作同宫比照/s);
+      A.doesNotMatch(await txt(), /04年|两年多/);
+      await set("#pastYear", "2005");
+      A.doesNotMatch(await txt(), /另记回访/);
+      await p.select("#pastUnit", "ago");
+      await set("#pastAgo", "3");
+      A.equal(await txt(), recorded);
+      await set("#time", "2007-03-17T11:48:01");
+      A.equal(await txt(), "");
+      await open();
+      await set("#pastYear", "2004");
+      A.doesNotMatch(await txt(), /另记回访/);
+      await set("#time", "2007-03-17T11:48");
       // W09 同盘女儿与母亲同干同宫，换人仍需清除并重新核对。
       await p.select("#target", "daughter");
       A.equal(await p.$("#pastCalendar"), null);
@@ -129,7 +149,7 @@ const { pathToFileURL } = require("node:url");
       await open();
       await set("#pastYear", "2004");
       A.match(await txt(), /女儿取壬.*年支申落西南/s);
-      A.doesNotMatch(await txt(), /母亲/);
+      A.doesNotMatch(await txt(), /母亲|另记回访/);
       await p.select("#target", "mother");
       await p.select("#targetHere", "away");
       for (const minute of ["34", "39"]) {
@@ -160,7 +180,10 @@ const { pathToFileURL } = require("node:url");
         await txt(),
         /年支申、月支未落西南，对宫相冲。年月同宫，只计一处/
       );
-      A.doesNotMatch(await txt(), /发病|病情|手术|治疗|应期|推断|调理|用药/);
+      A.doesNotMatch(
+        await txt(),
+        /发病|病情|手术|治疗|应期|推断|调理|用药|另记回访/
+      );
       await fit();
       await p.emulateMediaType("print");
       A.equal(

@@ -178,6 +178,30 @@ export function bindPastCalendar(root, r) {
                 "。" +
                 (labels.length > 1 ? "年月同宫，只计一处。" : "")
             );
+          // 未、申同宫，只解释已录入的年份。不能从家属的相隔年数倒推日期。
+          if (
+            !part.month &&
+            /^200[34]-/.test(stamp(part.start)) &&
+            /^2007-03-17T11:48(:00)?$/.test(c.time) &&
+            r.data.target === "mother" &&
+            r.roles.mode === "面测" &&
+            r.roles.reader.pillar === "月干" &&
+            c.dun === "阳" &&
+            c.ju === 3 &&
+            c.pillars.join("") === "丁亥癸卯庚戌壬午" &&
+            focus.pillar === "年干" &&
+            focus.stem === "壬" &&
+            focus.n === 8 &&
+            part.places[0].n === 2
+          )
+            line(
+              "small",
+              "原例对读 · W09 第 2687、2691–2694 段。未、申同在坤宫，都与艮宫相冲，单凭宫位不能确定年份。" +
+                (part.pillar === "甲申"
+                  ? "讲者提到“04年”，家属表示认同，另说已有“两年多”，未独立报出年月。"
+                  : "本年仅作同宫比照，原文没有点出这一年。") +
+                "第 2701–2702 段另记回访，不能据此补出当年的具体日期。"
+            );
           // W14 只在这个已知年借地盘回看，不改写天盘原宫或筛选其他年份。
           if (
             !part.month &&
