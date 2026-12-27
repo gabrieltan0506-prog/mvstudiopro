@@ -161,7 +161,7 @@ const A = require("node:assert/strict");
       A.equal((await p.$$("#transferReview [data-slot]")).length, 9);
       A.match(
         await text("main"),
-        /一盘多测不按提问次数翻宫.*多批货物先编号.*酒店转让另从正财宫/s
+        /酒店转让另从正财宫.*一盘多测不按提问次数翻宫.*多批货物先编号/s
       );
       A.match(await text("#transferReview"), /第2步.*四害.*不以吉论/);
       A.equal(await p.$("#timing,#openingCase,#loanReview"), null);

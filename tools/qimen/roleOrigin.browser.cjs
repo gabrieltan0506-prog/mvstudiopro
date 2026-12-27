@@ -30,8 +30,15 @@ const A = require("node:assert/strict");
       const button = await p.$("#palaceTrace > summary");
       await button.click();
       const text = await button.evaluate(n => n.parentElement.innerText);
-      A.match(text, /W21 ¶356 的原例以日干看本人/);
-      if (!health) {
+      A.doesNotMatch(text, /W21 ¶356|2081这里/);
+      if (health) {
+        A.match(text, /仅核对既往记录.*天. → 地./s);
+        A.doesNotMatch(await txt("#palaceTrace"), /后续|地. → 天./);
+      } else {
+        A.match(
+          await txt("#palaceTrace .trace-notes"),
+          /W21 ¶356 的原例以日干看本人/
+        );
         A.match(text, /^翻宫 · 从.看后续/);
         A.match(text, /地. → 天./);
         A.doesNotMatch(text, /天. → 地./);

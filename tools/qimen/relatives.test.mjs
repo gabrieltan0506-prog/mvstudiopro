@@ -165,6 +165,9 @@ A.deepEqual(
     { stem: "乙", n: 4 },
   ]
 );
+const split = tracePalace(cc, "戊");
+A.match(split.warnings.join(""), /地盘有癸乙两干/);
+A.doesNotMatch(split.pastWarnings.join(""), /地盘有/);
 A.equal(tracePalace(chart("2006-08-21T07:17"), "壬").paths.past[0].length, 1);
 const land = tracePalace(chart("2005-12-26T16:53"), "癸"); // W09 ¶3676、3706
 A.deepEqual(

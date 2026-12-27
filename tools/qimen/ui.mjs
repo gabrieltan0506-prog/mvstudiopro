@@ -750,7 +750,7 @@ function tracePanel(r, key) {
       })
       .join("");
   };
-  const futureFirst = yin && key !== "health";
+  const historyOnly = key === "health";
   let context = "";
   if (yin) {
     context =
@@ -762,9 +762,10 @@ function tracePanel(r, key) {
     // W21 ¶77 分清星、门。是否翻得出，另逐路核对同干，不把单门伏吟当成天地盘重合。
     const star = c.patterns.includes("星伏吟"),
       door = c.patterns.includes("门伏吟");
-    const fixed = [...trace.paths.past, ...trace.paths.future].every(
-      path => path[0].n === trace.n
-    );
+    const routes = historyOnly
+      ? trace.paths.past
+      : [...trace.paths.past, ...trace.paths.future];
+    const fixed = routes.every(path => path[0].n === trace.n);
     if (star || door) {
       context += star
         ? door
@@ -773,28 +774,31 @@ function tracePanel(r, key) {
         : "只有门伏吟。";
       if (fixed)
         context +=
-          "前因和后续每条路的第一步都回到" +
+          (historyOnly
+            ? "回查的第一步就回到"
+            : "前因和后续每条路的第一步都回到") +
           text(c.cells[trace.n].name) +
           "宫，到这里就停。不能据此断成败。";
       else context += "同干能翻到别宫，按下方路径核对。";
     }
     if (me.dest !== trace.n) {
       const move = me.present ? "在场，按王氏深挖" : "不在场，按王氏飘移";
-      context +=
-        text(
-          roles.focus.label +
-            move +
-            "。" +
-            me.method +
-            "参看" +
-            me.cell.name +
-            "宫，属于转宫。" +
-            (me.cell.void ? "转入宫也空，到此为止。" : "") +
-            "近远只按所问人是否在场区分，不据此分过去和未来。翻宫仍从原宫起。"
-        ) + "<small>W06 ¶127–140，W09 ¶2078–2081</small>";
+      context += text(
+        roles.focus.label +
+          move +
+          "。" +
+          me.method +
+          "参看" +
+          me.cell.name +
+          "宫，属于转宫。" +
+          (me.cell.void ? "转入宫也空，到此为止。" : "") +
+          "近远只按所问人是否在场区分，不据此分过去和未来。翻宫仍从原宫起。"
+      );
     }
     if (data.transfer) context += "此处追本人，酒店转让另从正财宫追后续。";
     if (data.loan) context += "这里追问的是人的变化，借贷另查值符、值使原宫。";
+    if (me.dest !== trace.n)
+      context += "<br><small>W06 ¶127–140，W09 ¶2078–2081</small>";
     context +=
       '</p><p class="when-pick">' +
       link(trace.n, "原宫 · ") +
@@ -806,30 +810,36 @@ function tracePanel(r, key) {
     (yin ? "翻宫 · " : "") +
     "从" +
     roles.focus.stem +
-    (futureFirst ? "看后续" : "看前因与后续") +
+    (historyOnly ? "回查既往" : yin ? "看后续" : "看前因与后续") +
     "</summary>" +
-    (yin
-      ? "<p>一盘多测不按提问次数翻宫。W21 ¶356 的原例以日干看本人，从婚姻改问事业时再看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W09 ¶1977、3661–3664）。</p>"
-      : "") +
     context +
-    (futureFirst
-      ? "<p>从" +
+    (historyOnly
+      ? "<p>仅核对既往记录，不据此判断病情或病期。从" +
         text(roles.focus.stem) +
-        "原宫出发。看后续，从地盘找天盘同干。至多三步，同宫即停。步数不等于年月。</p>" +
-        path(false) +
-        '<details class="trace-past"><summary>回查前因</summary><p>从原宫天盘找地盘同干，至多三步，同宫即停。</p>' +
-        path(true) +
-        "</details>"
-      : "<p>" +
-        text(trace.explanation) +
-        "</p><b>前因</b>" +
-        path(true) +
-        "<b>后续</b>" +
-        path(false)) +
-    messages(trace.warnings) +
+        "原宫出发。回查从天盘找地盘同干，至多三步，同宫即停。步数不等于年月。</p>" +
+        path(true)
+      : yin
+        ? "<p>从" +
+          text(roles.focus.stem) +
+          "原宫出发。看后续，从地盘找天盘同干。至多三步，同宫即停。步数不等于年月。</p>" +
+          path(false) +
+          '<details class="trace-past"><summary>回查前因</summary><p>从原宫天盘找地盘同干，至多三步，同宫即停。</p>' +
+          path(true) +
+          "</details>"
+        : "<p>" +
+          text(trace.explanation) +
+          "</p><b>前因</b>" +
+          path(true) +
+          "<b>后续</b>" +
+          path(false)) +
+    messages(historyOnly ? trace.pastWarnings : trace.warnings) +
     "<small>" +
     text(trace.evidence) +
-    "</small></details>"
+    "</small>" +
+    (yin && !historyOnly
+      ? '<details class="trace-notes"><summary>一盘多测与取用依据</summary><p>一盘多测不按提问次数翻宫。W21 ¶356 的原例以日干看本人，从婚姻改问事业时再看日干与时干。多人同场可按相对座位定位。多批货物先编号，再按次序翻宫（W09 ¶1977、3661–3664）。</p></details>'
+      : "") +
+    "</details>"
   );
 }
 

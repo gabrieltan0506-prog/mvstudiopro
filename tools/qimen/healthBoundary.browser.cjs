@@ -32,6 +32,9 @@ const A = require("node:assert/strict");
     };
     async function health(mode) {
       A.equal(await text("#error"), "");
+      const trace = await text("#palaceTrace");
+      A.match(trace, /仅核对既往记录.*天盘找地盘同干/s);
+      A.doesNotMatch(trace, /后续|地. → 天.|地盘有..两干|前因/);
       A.match(await text("#roles .route"), mode);
       A.match(await text(".lead"), /不能用来诊断或排除疾病.*不要等待排盘结果/s);
       A.doesNotMatch(await text(".lead"), /白忙一场|借出款回收|投资复盘/);

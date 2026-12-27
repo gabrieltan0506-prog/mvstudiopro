@@ -352,7 +352,10 @@ export function tracePalace(c, stem) {
     step(n, []);
     return out;
   }
-  const paths = { past: follow(true), future: follow(false) };
+  // 只回查既往时，不带出另一方向遇到的双干提示。
+  const past = follow(true);
+  const pastWarnings = [...warnings];
+  const paths = { past, future: follow(false) };
   const render = path => {
     let at = n,
       text = c.cells[n].name + "宫";
@@ -372,6 +375,7 @@ export function tracePalace(c, stem) {
     n,
     stem,
     paths,
+    pastWarnings,
     past: paths.past.map(render),
     future: paths.future.map(render),
     warnings: [...warnings],
