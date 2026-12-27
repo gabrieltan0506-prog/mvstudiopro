@@ -75,9 +75,10 @@ export function bindOutlook(root, b, pan, years, simplify) {
     const box = put(section, "details");
     box.className = "monthly-outlook";
     put(box, "summary", "逐月合参 · 事业与收支");
-    box.ontoggle = () => {
+    let rows;
+    function prepare() {
       if (!box.open || box.querySelector("select")) return;
-      const rows = outlookRows(b, pan, y);
+      rows ??= outlookRows(b, pan, y);
       const label = put(box, "label", "选择节月");
       const select = put(label, "select");
       for (const r of rows)
@@ -89,7 +90,7 @@ export function bindOutlook(root, b, pan, years, simplify) {
         );
       const body = put(box, "div");
       body.setAttribute("aria-live", "polite");
-      function render() {
+      function render(activePart) {
         body.replaceChildren();
         const r = rows[select.selectedIndex];
         if (!r?.parts.length) {
@@ -134,6 +135,10 @@ export function bindOutlook(root, b, pan, years, simplify) {
         for (const part of r.parts) {
           const group = put(body, "section");
           group.className = "monthly-part";
+          if (part === activePart) {
+            group.setAttribute("aria-current", "true");
+            put(group, "strong", "应期所指运段 · 只核对本段收支");
+          }
           const [luck, annual, m] = part.layers;
           const n = "甲乙丙丁戊己庚辛壬癸".includes(part.active)
             ? pan.locate(part.active)
@@ -198,8 +203,42 @@ export function bindOutlook(root, b, pan, years, simplify) {
           "事业只对照当月工作线索，运年另列。收支以八字运年为主、月层补看。奇门同宫与对宫只作位置核对，不据此断定盈亏。"
         );
       }
-      select.onchange = render;
+      select.onchange = () => render();
       render();
+      return { select, render };
+    }
+    let controls;
+    const open = () => {
+      box.open = true;
+      controls ??= prepare();
+      return controls;
     };
+    box.ontoggle = () => {
+      if (box.open) open();
+    };
+    // 逐段核对精确交集。试算、缺段或同月另一运段不借用本次应期。
+    for (const anchor of section.querySelectorAll("[data-cash-month]")) {
+      rows ??= outlookRows(b, pan, y);
+      const { cashMonth, cashStart, cashEnd } = anchor.dataset;
+      const index = Number(cashMonth) - 1;
+      const month = rows[index];
+      const part = month?.parts.find(
+        p => p.from === cashStart && p.to === cashEnd
+      );
+      if (!part) continue;
+      const jump = put(
+        anchor,
+        "button",
+        "查看" + month.pillar + "月九宫与收支"
+      );
+      jump.type = "button";
+      jump.onclick = () => {
+        const { select, render } = open();
+        select.selectedIndex = index;
+        render(part);
+        select.focus();
+        box.scrollIntoView({ block: "start" });
+      };
+    }
   });
 }

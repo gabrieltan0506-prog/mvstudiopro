@@ -1,7 +1,11 @@
 import { foodWealthArrivals } from "../../shared/bazi/foodWealth.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
-import { firstEntryTrial } from "./sameBirthPillars.mjs";
-import { cashTiming, cashTimingView } from "./cashTiming.mjs";
+import { firstEntryTrial, separateBirthReason } from "./sameBirthPillars.mjs";
+import {
+  cashMonthPosition,
+  cashTiming,
+  cashTimingView,
+} from "./cashTiming.mjs";
 import {
   relationshipTiming,
   relationshipTimingView,
@@ -230,6 +234,26 @@ export function birthTiming(chart, year, segment, pan) {
       }
     }
   }
+  const cash = cashTiming(chart, segment, pan, natal, yearData, luckData);
+  if (
+    cash &&
+    !separateBirthReason(chart, pan, segment) &&
+    ["stem", "branch"].includes(segment.half)
+  ) {
+    for (const row of overlap) {
+      const hit = row.annual;
+      const seal =
+        cash.constraint &&
+        hit.type === "stemCombine" &&
+        hit.char === "乙" &&
+        ["正印", "偏印"].includes(hit.star);
+      if (!seal && !["正财", "偏财"].includes(hit.star)) continue;
+      for (const m of row.months)
+        m.cash =
+          (seal ? "同一乙印再逢合，财路受牵制。" : "") +
+          cashMonthPosition(pan, m.pillar);
+    }
+  }
   const child = childAnnual(chart, segment, natal, yearData);
   return {
     luck: l,
@@ -237,7 +261,7 @@ export function birthTiming(chart, year, segment, pan) {
     overlap,
     work,
     ...(child ? { child } : {}),
-    cash: cashTiming(chart, segment, pan, natal, yearData, luckData),
+    cash,
     relationship: relationshipTiming(chart, year, segment, pan, l, a),
   };
 }
@@ -341,6 +365,17 @@ export function birthTimingView(
             ) +
             "</small>" +
             (m.work ? "<small>奇门 · " + escape(m.work) + "</small>" : "") +
+            (showCash && m.cash
+              ? "<small>收支复核 · " +
+                escape(m.cash) +
+                '</small><span data-cash-month="' +
+                m.no +
+                '" data-cash-start="' +
+                escape(m.start) +
+                '" data-cash-end="' +
+                escape(m.end) +
+                '"></span>'
+              : "") +
             "</li>"
         )
         .join("");

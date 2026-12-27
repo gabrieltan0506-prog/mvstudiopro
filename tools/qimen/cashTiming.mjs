@@ -1,3 +1,7 @@
+import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
+import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
+import { observe } from "../../server/services/fullReport/engine/indicators.ts";
+import { branchPalace } from "./chart.mjs";
 import { matchesCashBirth, separateBirthReason } from "./sameBirthPillars.mjs";
 import {
   foodWealthArrivals,
@@ -30,6 +34,54 @@ function arrivals(chart, natal, yearData, luckData) {
       )
     ),
   });
+}
+
+// 同一当令运庚的财印关系沿用命书引擎。流年、流月见庚不替代当令干。
+function constrained(chart, segment, annual) {
+  if (segment.half !== "stem" || segment.luck?.stem !== "庚") return false;
+  const base = natalOf(chart.pillarNames.map(k => chart.pillars[k].ganzhi));
+  const year = observe(base, "annual", annual.stem + annual.branch);
+  const luck = observe(
+    base,
+    "luck",
+    segment.luck.ganzhi,
+    [year.external],
+    segment.luck.stem
+  );
+  return wealthConstraint(base, luck);
+}
+
+// 仅给八字已有的同项节月补充原盘坐标。W09 ¶4436、W21 ¶568–573，
+// 月支不当作问款时干，也不把天盘戊和生门同宫计为两份依据。
+export function cashMonthPosition(pan, pillar) {
+  const n = branchPalace(pillar[1]);
+  const { capital, sales, limitation } = capitalAndSales(pan);
+  const links = [];
+  const add = (name, to) => {
+    const match = branchMatch(n, to);
+    if (match) links.push("与" + name + match);
+  };
+  if (capital.n === sales.n) add("资金、生门共用宫", capital.n);
+  else {
+    add("资金宫", capital.n);
+    add("生门宫", sales.n);
+  }
+  const marks =
+    n === capital.n || n === sales.n
+      ? []
+      : palaceLabels(n, pan.cells[n], pan.chief);
+  return (
+    "月支" +
+    pillar[1] +
+    "在" +
+    pan.cells[n].name +
+    "宫，" +
+    (links.join("，") || "与资金宫、生门均不同宫也不相对") +
+    "。" +
+    (marks.length ? "月支宫见" + marks.join("、") + "，不以吉论。" : "") +
+    limitation +
+    "仅核对位置，不据此断收款或亏损。"
+  );
 }
 
 // W09 第 4436、4438 段分看资金和产品。W21 第 560–573 段、W22 第 948–961 段为同文。
@@ -89,8 +141,14 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
       rows.some(y => y.layer === "annual" && x.char === y.char)
   );
   const separate = separateBirthReason(chart, pan, segment);
+  const constraint = !separate && constrained(chart, segment, yearData.layer);
   const joint =
-    !separate && both && touched && !marks.length && !branchMarks.length;
+    !separate &&
+    !constraint &&
+    both &&
+    touched &&
+    !marks.length &&
+    !branchMarks.length;
   const verdict = separate
     ? separate
     : !together
@@ -110,6 +168,7 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
                   : "两边同段有线索";
   return {
     rows,
+    constraint,
     hasWealth: natalHasWealth(chart),
     capital: pan.cells[capital].name,
     sale: sale.name,
@@ -209,8 +268,12 @@ export function cashTimingView(c, escape, early = false) {
   const check = c.together ? "" : "不能合推回款时间。";
   return (
     '<details class="birth-timing cash-check"><summary>经营与回款 · ' +
-    escape(c.verdict) +
-    "</summary><p><b>食伤生财</b>　" +
+    escape(c.verdict + (c.constraint ? " · 财路受牵制" : "")) +
+    "</summary>" +
+    (c.constraint
+      ? '<p class="cash-constraint">日干制运庚为财，运庚又合原局乙印。进账和结余分开核对，未收款项单列。</p>'
+      : "") +
+    "<p><b>食伤生财</b>　" +
     escape(report + (c.repeated ? "运年同字不重复计证。" : "")) +
     "</p><p><b>交易与资金</b>　" +
     escape(board + check + c.flow + "。" + c.starLink + "。" + c.financeStar) +

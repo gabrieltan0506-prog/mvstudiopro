@@ -94,6 +94,56 @@ const A = require("node:assert/strict");
       A.match(await text('[data-work-source="分歧"]'), /暂不合断/);
       await selectMonth(1, 0);
       A.equal(await p.$('[data-work-source="分歧"]'), null);
+      // 岁运中的财星与受制的乙印，均只回看同年、同月、同一正式运段。
+      const jump = "[data-cash-month] button";
+      const current = ".monthly-part[aria-current=true]";
+      for (const [day, yr, no, start, expected] of [
+        ["25", "2041", 12, "2042-01-19 12:00:00", /与生门宫对宫.*空亡/],
+        [
+          "09",
+          "2050",
+          3,
+          "2050-04-04 22:02:58",
+          /同一乙印再逢合.*与资金宫对宫.*空亡.*庚击刑/,
+        ],
+      ]) {
+        await set("#birthday", "1975-02-" + day + "T12:00");
+        await set("#since", yr);
+        const panel = await p.$(".period");
+        const action = await panel.$(jump);
+        A.ok(action);
+        A.match(
+          await action.evaluate(n => n.closest("li").textContent),
+          expected
+        );
+        await action.evaluate(n => (n.closest("details").open = true));
+        await action.click();
+        const sel = await panel.$(".monthly-outlook select");
+        A.equal(await sel.evaluate(el => el.selectedIndex), no - 1);
+        A.equal((await panel.$$(".monthly-outlook [data-slot]")).length, 9);
+        A.equal((await p.$$(current)).length, 1);
+        A.ok((await text(current)).includes(start));
+        if (day === "25") {
+          A.equal((await panel.$$(".monthly-part")).length, 2);
+          A.equal(
+            await panel.$(".monthly-part:first-of-type[aria-current]"),
+            null
+          );
+        } else {
+          A.match(
+            await panel.$eval(".cash-check", e => e.textContent),
+            /财路受牵制.*运庚又合原局乙印/
+          );
+          A.match(await text(current), /乙印/);
+        }
+        await fit();
+        await sel.select("0");
+        A.equal(await p.$(current), null);
+        await action.click();
+        A.ok((await text(current)).includes(start));
+      }
+      await set("#birthday", "1975-02-09T23:26");
+      A.equal(await p.$(jump + "," + current), null);
       // 月支所在宫无害，实际相对的是资金、生门或其共用宫。
       for (const [birth, sex, year, month, warning] of [
         ["1967-07-16T18:07", "female", "1994", 9, "生门宫见空亡"],
