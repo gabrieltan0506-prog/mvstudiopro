@@ -188,8 +188,12 @@ A.equal(ms(months.fill[1].endExclusive), terms[16].utcMs);
   }
   A.match(forward.analysis.join(" "), /面测.*求职者原宫.*离职.*求职.*马星/);
   A.match(forward.analysis.join(" "), /己主策划，在坤二宫击刑/);
+  const geography = forward.analysis.filter(s => s.startsWith("求职地利 ·"));
+  A.equal(geography.length, 1);
+  A.match(geography[0], /坤二宫对应西南.*己击刑、甲入墓.*未见四害的方位/);
+  A.doesNotMatch(geography[0], /职级|壬入墓|壬击刑|年月或日时|合用/);
   A.doesNotMatch(
-    forward.analysis.join(" "),
+    forward.analysis.filter(s => s !== geography[0]).join(" "),
     /职级|入墓|壬击刑|年月或日时|合用/
   );
   for (const unit of ["year", "day", "hour"])

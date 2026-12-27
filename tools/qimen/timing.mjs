@@ -1,12 +1,13 @@
 import { wholePattern } from "./wholePattern.mjs";
 import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
+import { compass } from "../../shared/qimenFace.ts";
 import { directionAnalysis } from "./directionTiming.mjs";
 import { ganzhiFromIndex, ganzhiIndex } from "../../shared/bazi/constants.ts";
 import {
   findSurroundingJie,
   lichunOfYear,
 } from "../../shared/bazi/solarTerms.ts";
-import { branchPalace, chart, palace } from "./chart.mjs";
+import { branchPalace, chart, palace, ring } from "./chart.mjs";
 import { tombBranch } from "./tombReview.mjs";
 import { moneyTiming } from "./moneyTiming.mjs";
 import { isTimingPoint, rankGroupOf, loveGroupOf } from "./read.mjs";
@@ -213,6 +214,24 @@ function explain(point, c, unit, fill, opposite) {
       notes.push(
         "这里合用人物定位和面测例的取期方法，原书此例没有直接验证这种问法。"
       );
+    // 取方和取期都从求职者原宫出发。书中举门迫、击刑，本盘另核实务四害。
+    const marks = palaceLabels(point.n, cell, c.chief);
+    let location = "求职地利 · " + point.palace + "宫对应" + compass[point.n];
+    if (marks.length) {
+      const other = ring.filter(
+        n => !palaceLabels(n, c.cells[n], c.chief).length
+      );
+      location += "，本盘见" + marks.join("、") + "，不直接取该方。";
+      location += other.length
+        ? "另列未见四害的方位供核查，不分先后（" +
+          other.map(n => compass[n]).join("、") +
+          "）。"
+        : "本盘没有未见四害的方位。";
+    } else location += "，本盘原宫未见四害，此方仅供核查。";
+    notes.push(
+      location +
+        "W09 第 3467 段举门迫、击刑等情况，本盘另查空亡和入墓。刑墓只归所标天干。换方或转宫不改求职者原宫的节月冲填。"
+    );
   }
   // W21 ¶1285–1306 另谈子、丑、寅，未说明取法。原宫冲填不能穷尽所有月份。
   if (unit === "month" && point.topic === "love")

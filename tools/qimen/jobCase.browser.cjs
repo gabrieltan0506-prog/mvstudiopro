@@ -40,8 +40,15 @@ const { pathToFileURL } = require("node:url");
         await text(caseBox),
         /往后看.*2007 年未、申月.*3月6日之前.*惊蛰.*07:17:59.506.*未记实际录用结果.*保留异文/
       );
+      const notes = await p.$$eval(".when-analysis p", els =>
+        els.map(e => e.textContent)
+      );
+      const geography = notes.filter(s => s.startsWith("求职地利 ·"));
+      A.equal(geography.length, 1);
+      A.match(geography[0], /坤二宫对应西南.*己击刑、甲入墓.*未见四害的方位/);
+      A.doesNotMatch(geography[0], /壬击刑|壬入墓|未记实际录用|录用年份/);
       A.doesNotMatch(
-        await text(".when-analysis"),
+        notes.filter(s => s !== geography[0]).join(""),
         /入墓|未记实际录用|录用年份/
       );
       A.equal(await p.$(".rank-variant"), null);
