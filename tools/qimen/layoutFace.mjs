@@ -67,16 +67,28 @@ export function layoutFace(page, board, r) {
   }
   if (r.limits.length)
     line(text, "p", "另核　" + r.limits.join("、"), "pair-limit");
-  if (r.middle.length)
-    line(
+  if (r.middle.length) {
+    // 选印页没有下方的逐宫明细。每个备选方须能看出本宫和对宫分别卡在哪里。
+    const bridge = line(
       text,
-      "p",
-      "通关　" +
-        r.middle
-          .map(
-            m =>
-              board.cells[m.n].direction + " " + m.path + "（" + m.state + "）"
-          )
-          .join("、")
+      "div",
+      "通关　" + r.middle[0].path,
+      "pair-bridge"
     );
+    for (const m of r.middle) {
+      const x = board.cells[m.n];
+      const checks = [
+        x.direction + x.door + "门（" + m.state + "）",
+        ...x.labels,
+        ...m.issues,
+        "对宫" + m.opposite.text.split("的对宫")[1],
+      ];
+      line(
+        bridge,
+        "p",
+        checks.join(" · "),
+        m.state === "通关待审" ? "" : "pair-limit"
+      );
+    }
+  }
 }

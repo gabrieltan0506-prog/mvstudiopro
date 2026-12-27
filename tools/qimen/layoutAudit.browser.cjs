@@ -189,6 +189,21 @@ async function checkRetry(page, host, button, pages) {
         /正南生门.*辛击刑.*正北.*门迫.*奇游禄位/s
       );
       await button("打印自选");
+      // 选印页无展开明细，不能只写“不取”而漏掉本宫限制及对宫。
+      const bridges = await p.evaluate(() => {
+        const doc = new DOMParser().parseFromString(
+          window.parts.at(-1),
+          "text/html"
+        );
+        return [...doc.querySelectorAll(".pair-bridge p")].map(
+          n => n.textContent
+        );
+      });
+      A.ok(
+        bridges.some(s => /正北伤门.*不取.*不在可摆方位.*对宫正南/.test(s)),
+        bridges.join(" / ")
+      );
+      for (const s of bridges) A.match(s, /门（.+）.*对宫.{2}：/);
       A.deepEqual(
         await p.evaluate(() =>
           window.parts.map(s => (s.match(/<article/g) || []).length)
