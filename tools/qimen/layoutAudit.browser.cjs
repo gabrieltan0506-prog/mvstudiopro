@@ -301,6 +301,53 @@ const A = require("node:assert/strict"),
       } else await p.click('.plan-directions input[value="3"]');
       A.equal(await p.$(page), null);
       A.deepEqual(errors, []);
+      // 不限方位。日时都成格仍须查通关，不能跳过两个受限土方只登记日时。
+      await p.goto(pathToFileURL(process.argv[2]).href);
+      await set("#time", "2027-01-06T00:55");
+      await p.click("#manual > summary");
+      await p.click("#pairRun");
+      await p.click('#pairResult [data-ju="4"]');
+      const detail = "#pairDetail ";
+      A.match(
+        await text(detail + '[data-bridge="9"]'),
+        /木生火、火生土.*正南休门.*门向不合.*不取/s
+      );
+      await p.click('#pairResult [data-delta="1"]');
+      A.equal(await p.$(detail + '[data-bridge="9"]'), null);
+      const faces = await p.$$eval(detail + "[data-bridge]", els =>
+        els.map(el => el.textContent.replace(/^通关对照 · /, ""))
+      );
+      A.equal(faces.length, 2);
+      A.match(faces[0], /东北景门.*悖格.*西南.*空亡只标不解.*不取/s);
+      A.match(faces[1], /西南休门.*休门受制.*东北.*丁入墓.*不取/s);
+      await p.click("#layoutMonthRun");
+      await p.waitForSelector(panel + "summary");
+      await p.click(panel + "summary");
+      await p.waitForSelector(page);
+      await filter(3, "2027-01-06");
+      const option = panel + "select[aria-label]";
+      const value = await p.$eval(
+        option,
+        el =>
+          [...el.options].find(x => /00:55.*4局.*顺转1宫/.test(x.text))?.value
+      );
+      A.notEqual(value, undefined);
+      await p.select(option, value);
+      for (const face of faces) A.ok((await text(page)).includes(face));
+      await set(panel + "input[type=time]", "01:02");
+      await p.click(panel + ".audit-use");
+      await p.waitForSelector("#shift[open]");
+      A.match(
+        await text("#siteLayout .bridge-hold"),
+        /日时两宫相克.*未找到合适的通关宫/
+      );
+      await p.click("#shiftSite");
+      A.equal(await p.$("#siteLayout textarea"), null);
+      A.match(await text("#siteLayout"), /东北景门.*西南休门.*仅供对照/s);
+      A.ok(
+        await p.$eval("#siteLayout", el => el.scrollWidth <= el.clientWidth + 1)
+      );
+      A.deepEqual(errors, []);
       console.log(width, "星格并列、通关、选印与换向清除通过");
     }
   } finally {

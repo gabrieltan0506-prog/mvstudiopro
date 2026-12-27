@@ -117,7 +117,14 @@ export function sitePlanView(c, { entry, places }) {
   const board = siteMatch(c, entry, places);
   if (entry.status !== undefined) {
     const bridge = entry.middle.find(m => m.state === "通关待审");
-    return { board, page: auditPage(entry, places), bridge: bridge?.n };
+    // 两宫相克时，不能因第三宫不取或尚待解而退回日时两宫直接登记。
+    const hold =
+      entry.middle.length && !bridge
+        ? entry.middle.some(m => m.state === "先解再核")
+          ? "日时两宫相克，通关宫或其对宫仍有四害待解。先看逐宫复核，暂不登记用物。"
+          : "日时两宫相克，未找到合适的通关宫。仅供对照，不单独登记日时两宫用物。"
+        : "";
+    return { board, page: auditPage(entry, places), bridge: bridge?.n, hold };
   }
   return { board, page: sheet(entry, places, c) };
 }

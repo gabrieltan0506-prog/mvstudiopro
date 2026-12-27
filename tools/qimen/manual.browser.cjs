@@ -313,6 +313,25 @@ const { pathToFileURL } = require("node:url");
       for (const n of [3, 4, 6, 7])
         await page.click('.plan-directions input[value="' + n + '"]');
       await page.click("#manual > summary");
+      await time("2027-01-01T00:00");
+      await page.click("#manual > summary");
+      await page.click("#pairRun");
+      await page.click('#pairResult [data-ju="3"]');
+      await page.click('#pairResult [data-delta="3"]');
+      A.match(
+        await text('#pairDetail [data-bridge="7"]'),
+        /土生金、金生水.*正东.*戊击刑.*先解再核/s
+      );
+      A.match(
+        await text('#pairDetail [data-bridge="6"]'),
+        /土生金、金生水.*东南.*无四害.*通关待审/s
+      );
+      A.match(
+        await text("#pairDetail"),
+        /通关备选 · 正西.*对宫 · 正东.*戊击刑/s
+      );
+      A.equal(await page.$("#pairDetail .print-turn"), null);
+      await page.click("#manual > summary");
       await time("2027-01-28T20:55");
       await page.click("#manual > summary");
       for (const n of [3, 4, 6, 7])

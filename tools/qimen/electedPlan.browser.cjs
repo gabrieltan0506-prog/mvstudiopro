@@ -73,6 +73,14 @@ const { pathToFileURL } = require("node:url");
       if (date === "2026-12-28") {
         const root = "#electLayout .pair-detail";
         A.equal(await p.$("#electLayout .hour-index"), null);
+        A.match(
+          await text(root + ' [data-bridge="8"]'),
+          /火生土、土生金.*东北景门.*对宫西南.*不取/s
+        );
+        A.match(
+          await text(root + ' [data-bridge="2"]'),
+          /火生土、土生金.*西南休门.*休门受制.*对宫东北.*不取/s
+        );
         await p.click(root + " .compare-pair");
         A.equal((await p.$$(root + " .pair-compare [data-slot]")).length, 18);
         A.match(
@@ -84,7 +92,7 @@ const { pathToFileURL } = require("node:url");
         A.equal((await p.$$(root + " [data-role-palace]")).length, 2);
         A.match(
           await text(root),
-          /日干 · 用神.*正南开门.*时干 · 事情.*正西生门.*乙加戊.*暗干辛.*无四害.*木入金乡.*日宫克时宫.*火生土、土生金.*西南休门.*戊加壬.*青龙入天牢.*寄干戊加丙.*花费较大.*坤土克休门水，休门受制，力量难以发挥，不取.*西南不在所选方位.*两宫相克/s
+          /日干 · 用神.*正南开门.*时干 · 事情.*正西生门.*乙加戊.*暗干辛.*无四害.*木入金乡.*日宫克时宫.*火生土、土生金.*西南休门.*戊加壬.*青龙入天牢.*寄干戊加丙.*坤土克休门水，休门受制，力量难以发挥，不取.*花费较大.*西南不在所选方位.*两宫相克/s
         );
         await p.click("#electLayout .layout-hits summary");
         await p.click('#electLayout [data-layout-hit="1/1"]');

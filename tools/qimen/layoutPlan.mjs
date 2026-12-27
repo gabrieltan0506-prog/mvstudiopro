@@ -2,8 +2,13 @@ import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { electionCalendar } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
-import { auditTrial } from "./layoutAudit.mjs";
-import { showAudit, auditPage, printTurns } from "./layoutAuditView.mjs";
+import { auditTrial, bridges } from "./layoutAudit.mjs";
+import {
+  showAudit,
+  auditPage,
+  printTurns,
+  bridgeLine,
+} from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { bindLayoutMonth } from "./layoutMonth.mjs";
 import {
@@ -12,7 +17,6 @@ import {
   favorableNames,
 } from "./favorableLayout.mjs";
 import { turnComparison } from "./turnComparison.mjs";
-import { restRestriction } from "./doorDirections.mjs";
 import { wonderControl } from "./combinations.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { roleTable } from "./rolePosition.mjs";
@@ -613,52 +617,39 @@ function showPairs(panel, time, places, origin) {
           add(detail, "p", v.pairText);
           add(detail, "p", v.opposite.text);
           appendLayoutRemedy(detail, b);
-          if (v.bridge) {
-            const { cell, fits } = v.bridge;
-            add(detail, "p", oppositeReview(b, [cell.n]).text);
-            if (fits)
-              appendLayoutRemedy(
-                detail,
-                b,
-                [cell.n],
-                "通关备选 · " + cell.direction
-              );
-            add(
+          const middle = v.supports ? [] : bridges(b, places);
+          for (const m of middle) {
+            const cell = b.cells[m.n];
+            const example = v.bridge?.cell.n === m.n;
+            const line = add(
               detail,
               "p",
               [
-                cell.n === 2
-                  ? "火克金，另核西南坤土通关，火生土、土生金"
-                  : "金克木，通关须金生水、水生木",
-
-                describeLayout(cell),
-                cell.sky.includes("丙") && cell.ground.includes("辛")
+                example && m.n === 2 ? "火克金，另核西南坤土通关" : "通关对照",
+                bridgeLine(b, m),
+                example && cell.sky.includes("丙") && cell.ground.includes("辛")
                   ? "丙辛为奇仪相合中的奇合"
                   : "",
-                cell.n === 2 && cell.sky[0] === "戊" && cell.ground[0] === "壬"
+                example && m.n === 2 && cell.sky[0] + cell.ground[0] === "戊壬"
                   ? "主格戊加壬，王氏讲义另记花费较大（W22 ¶474、W15 ¶1316 同文）。寄干不替代主格"
                   : "",
-                restRestriction(cell),
-                ...cell.labels,
-                ...cell.blocks,
-                !fits
-                  ? "此方不可用，不作通关"
-                  : cell.n === 2
-                    ? "仅作通关对照，不改变日时相克的判断"
-                    : cell.pressure
-                      ? "须先解门迫，再复核"
-                      : "通关另审",
-                fits ? "" : cell.direction + "不在所选方位",
+                places.length && !places.includes(m.n)
+                  ? "此方不可用，不作通关 · " + cell.direction + "不在所选方位"
+                  : "",
               ]
                 .filter(Boolean)
                 .join(" · ")
             );
+            line.dataset.bridge = String(m.n);
+            if (m.state !== "不取")
+              appendLayoutRemedy(
+                detail,
+                b,
+                [m.n],
+                "通关备选 · " + cell.direction
+              );
           }
-          for (const n of new Set([
-            b.day,
-            b.hour,
-            ...(v.bridge ? [v.bridge.cell.n] : []),
-          ]))
+          for (const n of new Set([b.day, b.hour, ...middle.map(m => m.n)]))
             appendPressure(
               detail,
               b.cells[n],

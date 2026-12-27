@@ -140,7 +140,7 @@ export function bindShift($, escape) {
     layout.hidden = false;
     layout.append(cancel);
     try {
-      const { board, page, bridge } = sitePlanView(current, plan);
+      const { board, page, bridge, hold } = sitePlanView(current, plan);
       note.textContent =
         "整月预选 · " +
         current.time.replace("T", " ") +
@@ -148,6 +148,13 @@ export function bindShift($, escape) {
         steps(plan.entry.delta) +
         "。请核对现场时间和可摆放位置。";
       layout.append(page);
+      if (hold) {
+        const warning = document.createElement("p");
+        warning.className = "bridge-hold";
+        warning.textContent = hold;
+        layout.append(warning);
+        return;
+      }
       if (!site.checked) return;
       const positions = [...new Set([board.day, board.hour])];
       const review = oppositeReview(

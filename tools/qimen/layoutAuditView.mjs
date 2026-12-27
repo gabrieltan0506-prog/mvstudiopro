@@ -85,6 +85,20 @@ export function printTurns(rows, places) {
   });
   printSheets(pages, "自选布局-转宫对照");
 }
+// 单盘和整月都按实际方位列出不取的原因。口授实例的补充说明另列。
+export function bridgeLine(board, m) {
+  const x = board.cells[m.n];
+  return [
+    m.path,
+    describeLayout(x),
+    ...m.patterns,
+    ...x.labels,
+    ...m.issues,
+    m.opposite.text,
+    m.state,
+  ].join(" · ");
+}
+
 export function auditPage(r, places, printOnly = false) {
   const { c, trials, t, base } = replay(r, places);
   const page = document.createElement("article");
@@ -212,24 +226,7 @@ export function auditPage(r, places, printOnly = false) {
     );
   }
   if (r.limits.length) add(notes, "p", "限制　" + r.limits.join("。"));
-  for (const m of r.middle) {
-    const x = t.board.cells[m.n];
-    add(
-      notes,
-      "p",
-      m.path +
-        "　" +
-        describeLayout(x) +
-        "　" +
-        [
-          ...m.patterns,
-          ...x.labels,
-          ...m.issues,
-          m.opposite.text,
-          m.state === "不取" ? "受限，人工复核" : m.state,
-        ].join(" · ")
-    );
-  }
+  for (const m of r.middle) add(notes, "p", bridgeLine(t.board, m));
   return page;
 }
 export function showAudit(root, all, places, offerSite) {

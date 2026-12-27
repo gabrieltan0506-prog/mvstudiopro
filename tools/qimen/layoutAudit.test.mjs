@@ -70,7 +70,7 @@ for (const day of ring)
     const rows = bridges({ ...b, day, hour }, []);
     for (const r of rows) {
       paths.add(r.path);
-      A.ok(![day, hour].includes(r.n));
+      A.ok(![day, hour, 10 - day, 10 - hour].includes(r.n));
       A.equal(r.opposite.rows[0].opposite, 10 - r.n);
     }
   }
@@ -179,3 +179,33 @@ A.ok(
 );
 A.equal(new Set(selected.map(r => r.time)).size, 9);
 A.ok(selected.every(r => r.roles.length === 1));
+
+// 开放全部方位复核，不把两个土方混成一处，也不按两方都有土就放行。
+const timeBridge = "2027-01-06T00:55",
+  bridgeChart = manualChart(timeBridge, 4);
+const bothTrials = pairedTrials(bridgeChart);
+const compareBridge = t => auditTrial(bridgeChart, t, []);
+const rawBridge = compareBridge(bothTrials[0]);
+A.ok(gateMatch(rawBridge));
+A.deepEqual(
+  rawBridge.middle.map(m => [m.path, m.n, m.state]),
+  [["木生火、火生土", 9, "不取"]]
+);
+const shiftedBridge = compareBridge(bothTrials.find(t => t.delta === 1));
+A.ok(gateMatch(shiftedBridge));
+A.deepEqual(
+  shiftedBridge.middle.map(m => [
+    m.path,
+    m.n,
+    m.state,
+    m.opposite.rows[0].vacant,
+    m.opposite.pending,
+  ]),
+  [
+    ["火生土、土生金", 8, "不取", true, false],
+    ["火生土、土生金", 2, "不取", false, true],
+  ]
+);
+A.ok(shiftedBridge.middle[0].issues.some(s => s.includes("悖格")));
+A.ok(shiftedBridge.middle[1].issues.some(s => s.includes("休门受制")));
+console.log("五种通关路径无日时和对宫重叠，正南不取、两土方的对宫分查通过");
