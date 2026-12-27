@@ -338,7 +338,9 @@ export function projectPanel(r, focus) {
       const btn = add(nav, "button", label);
       btn.type = "button";
       btn.onclick = () => {
-        if (!btn.isConnected) return;
+        // 重按当前事项时保留已填记录及提示，只有切换事项才重建输入栏。
+        if (!btn.isConnected || btn.getAttribute("aria-pressed") === "true")
+          return;
         for (const b of nav.children)
           b.setAttribute("aria-pressed", String(b === btn));
         render(i);

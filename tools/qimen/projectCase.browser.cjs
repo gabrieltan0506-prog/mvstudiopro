@@ -140,6 +140,20 @@ const A = require("node:assert/strict");
           },
           value
         );
+      const repeatActive = async (i, keyboard = false) => {
+        const snapshot = () =>
+          p.$$eval(field + " input", els => els.map(e => e.value));
+        const values = await snapshot();
+        const feedback = await observed();
+        const active = panel + " > .when-pick button[aria-pressed=true]";
+        A.equal(await text(active), ["签约", "开工", "资金到位"][i - 1]);
+        if (keyboard) {
+          await p.focus(active);
+          await p.keyboard.press("Enter");
+        } else await select(i);
+        A.deepEqual(await snapshot(), values);
+        A.equal(await observed(), feedback);
+      };
       const fresh = async () => {
         A.equal(await observed(), "");
         A.deepEqual(
@@ -185,10 +199,12 @@ const A = require("node:assert/strict");
       A.match(await observed(), /仅部分/);
       await input("text", "35");
       A.match(await observed(), /落在清明换月前/);
+      await repeatActive(1);
       await input("text", "36");
       A.match(await observed(), /不重合/);
       await input("text", "6");
       A.match(await observed(), /两位秒数/);
+      await repeatActive(1, true);
       await input("date", "");
       await fresh();
       await input("date", "2006-03-18");
@@ -197,6 +213,7 @@ const A = require("node:assert/strict");
       await fresh();
       await input("date", "2006-04-06");
       A.match(await observed(), /^开门定时参看巽四宫，落在壬辰月填实/);
+      await repeatActive(2, true);
       A.deepEqual(await current(), saved);
       A.match(await text(panel), /近空参看巽四.*开门转入巽四宫.*辰月.*巳月/);
       await p.click(panel + ' [data-return="4"]');
@@ -205,6 +222,7 @@ const A = require("node:assert/strict");
       await fresh();
       await input("date", "2006-07-10");
       A.match(await observed(), /^原位坤二宫，落在乙未月填实。转宫参照巽四宫/);
+      await repeatActive(3);
       A.ok(await p.$eval(field, e => e.scrollWidth <= e.clientWidth + 1));
       A.match(await text(panel), /资金戊原位坤二宫.*未月.*申月/);
       A.doesNotMatch(await text(panel), /定时参看|七八月/);

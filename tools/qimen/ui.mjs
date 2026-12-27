@@ -121,9 +121,20 @@ function button(box, id, label, fn) {
   b.onclick = fn;
   box.append(b);
 }
+// 收起择吉回到原题时，不重排同一问盘，保留已选时方、配版和当次记录。
+function sameQuestion() {
+  return (
+    !life &&
+    live?.c?.time === time.value &&
+    live.c.method === method &&
+    !$("#manual").open &&
+    !$("#shift").open
+  );
+}
 for (const k of Object.keys(topics))
   button(nav, k, topics[k][0], () => {
     $("#election").open = false;
+    if (k === key && sameQuestion()) return;
     // 上门主事者已明确夫妻均在场。仅改问感情时带入，之后可手动选择伴侣离场。
     if (
       k === "love" &&
@@ -143,6 +154,7 @@ button(nav, "dispute", "诉讼复盘", () => {
 });
 for (const m of qimenMethods)
   button($("#methods .switch"), m, qimenLabels[m], () => {
+    if (m === method && sameQuestion()) return;
     method = m;
     paint();
   });
@@ -1554,6 +1566,7 @@ $("#electRun").onclick = () => {
           const entry = { row, period, item, sheetStyle: "" };
           const choose = () => {
             if (!hit.isConnected || !electionActive()) return;
+            const changed = active !== entry;
             selected = choose;
             active = entry;
             single.value = entry.sheetStyle;
@@ -1570,7 +1583,8 @@ $("#electRun").onclick = () => {
               fromTime
             );
             // 装修只按原问局取日时，另行布局须回到现场布局入口。
-            if (!renovation)
+            // 只改印件版式不会改变已选时方，沿用该卡的布局试排。
+            if (!renovation && changed)
               bindElectedPlan(
                 $("#electLayout"),
                 row.date,
@@ -1596,7 +1610,7 @@ $("#electRun").onclick = () => {
           };
           hit.onclick = () => {
             if (!hit.isConnected || !electionActive()) return;
-            choose();
+            if (active !== entry) choose();
             detail.focus({ preventScroll: true });
             detail.scrollIntoView({ block: "nearest" });
           };
@@ -1746,6 +1760,7 @@ $("#compare").onclick = () => askExample("2023-02-04T11:45");
 $("#now").onclick = now;
 $("#askMode").onclick = () => {
   $("#election").open = false;
+  if (sameQuestion()) return;
   life = false;
   paint();
 };

@@ -1,6 +1,6 @@
 import { beijingTimeBasis } from "../../shared/bazi/yinBirth.ts";
 import { yinpanDaySpan } from "./timing.mjs";
-import { route } from "./read.mjs";
+import { isBidQuestion, route } from "./read.mjs";
 import { branchPalace } from "./chart.mjs";
 import { checkedQuestionChart } from "./election.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -25,10 +25,12 @@ export function bidNoticeMatch({ c: input, roles, data }) {
     rival = c.locate(day[0]),
     matter = c.locate(hour[0]);
   if (
+    !isBidQuestion(data, input, roles) ||
     roles.client.stem !== month[0] ||
     self !== c.locate(month[0]) ||
     roles.client.base !== input.cells[self] ||
-    roles.focus?.base !== input.cells[self] ||
+    roles.focus?.pillar !== "月干" ||
+    roles.focus.base !== input.cells[self] ||
     roles.focus.n !== self ||
     roles.focus.stem !== month[0] ||
     roles.focus.present !== false
@@ -74,7 +76,7 @@ export function checkBidReceipt(r, value, now = Date.now()) {
   const candidate = bidNoticeMatch(r)?.candidate;
   if (!candidate || !Number.isFinite(now))
     throw Error("请核对本次电话问标的获讯候选。");
-  const asked = beijingTimeBasis(r.c.time).utcMs;
+  const asked = beijingTimeBasis(candidate.after.replace(" ", "T")).utcMs;
   const end = beijingTimeBasis(candidate.endExclusive.replace(" ", "T")).utcMs;
   const received = beijingTimeBasis(value).utcMs;
   if (received > now) throw Error("获讯时间尚未到，请只填已发生的记录。");

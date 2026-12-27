@@ -156,6 +156,54 @@ const A = require("node:assert/strict");
     await p.select("#moneyMode", "business");
     await current();
     A.ok(await p.$("#openingCase"));
+    // 同一问盘收起再开，已配版的时方和试排仍在。换时方、重查时分别重置。
+    await set("#time", "2006-03-05T18:55:34");
+    await open("#election");
+    await p.select("#electRange", "month");
+    await p.select("#electTopic", "launch");
+    await set("#electMonth", "2006-03");
+    await p.click("#electRun");
+    const cards = await p.$$("#electMatches button");
+    A.equal(cards.length, 3);
+    await cards[1].click();
+    await p.select("#sheetStyle", "red");
+    await cards[0].click();
+    await p.select("#sheetStyle", "fan");
+    await open("#electLayout");
+    await p.click('#electLayout input[value="1"]');
+    await p.click("#electLayout [data-run]");
+    const layout = "#electLayout .pair-detail";
+    const trial = await text(layout);
+    A.match(trial, /2006-03-06 00:55/);
+    for (const selector of [
+      "#money",
+      "#askMode",
+      "#yinpan",
+      "#electMatches button",
+    ]) {
+      await p.click(selector);
+      const collapse = selector === "#money" || selector === "#askMode";
+      A.equal(await p.$eval("#election", e => e.open), !collapse);
+      if (collapse) {
+        A.ok(await p.$eval("main", e => e.offsetWidth > 0));
+        await open("#election");
+      }
+      A.equal(await p.$eval("#sheetStyle", e => e.value), "fan");
+      A.match(await text("#resetSheets"), /2 张/);
+      A.equal(await text(layout), trial);
+      A.ok(await p.$eval('#electLayout input[value="1"]', e => e.checked));
+    }
+    await p.select("#sheetStyle", "red");
+    await p.select("#electStyle", "fan");
+    await p.click("#resetSheets");
+    A.equal(await text(layout), trial);
+    await cards[1].click();
+    A.equal(await p.$(layout), null);
+    A.match(await text("#electLayout summary"), /2006-03-06 01:29/);
+    await p.select("#sheetStyle", "red");
+    await p.click("#electRun");
+    A.ok(await hidden("#resetSheets"));
+    A.equal(await p.$eval("#sheetStyle", e => e.value), "");
     A.equal(await p.evaluate(() => window.printCount), 0);
     A.deepEqual(errors, []);
     console.log("初始问盘、无效问时与角色、整月旧选项和开业入口恢复通过");

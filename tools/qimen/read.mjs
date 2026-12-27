@@ -279,6 +279,19 @@ export function isPastQuestion({ data, c, roles, positions }) {
   );
 }
 
+// 同一分钟内两次来电可同盘同宫，问后余段仍从各自的原问时起算。
+const bidQuestions = new WeakMap();
+export function isBidQuestion(data, c, roles) {
+  const source = bidQuestions.get(data);
+  return (
+    !!source &&
+    source.time === c.time &&
+    source.cells === c.cells &&
+    source.client === roles.client &&
+    source.focus === roles.focus
+  );
+}
+
 const projects = new WeakMap();
 // 只将本次经营问事的角色和原问时交给项目复核。改题、手选或转盘不沿用。
 export function projectSource(r) {
@@ -1380,8 +1393,15 @@ export function consult(
   } else if (key === "sport") {
     title = "双方的准备情况，与比赛环境分开看";
     const spectator = sportRole === "spectator";
-    if (!here && !delegate && kinship === "ordinary" && method === "yinpan")
+    if (!here && !delegate && kinship === "ordinary" && method === "yinpan") {
       data.bidNotice = true;
+      bidQuestions.set(data, {
+        time: c.time,
+        cells: c.cells,
+        client: roles.client,
+        focus: roles.focus,
+      });
+    }
     if (!spectator && !delegate && here && method === "yinpan")
       data.contest = contestRoles(c, solo);
     if (spectator) {

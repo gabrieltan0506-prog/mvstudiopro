@@ -194,6 +194,28 @@ A.throws(
   /遥测问标原盘/
 );
 
+// 同一分钟内两次来电同盘，30秒获讯只在第一问之后。
+{
+  const late = ask(time + ":59");
+  const message = time + ":30";
+  A.match(checkBidReceipt(secondAsk, message), /候选内/);
+  A.match(checkBidReceipt(late, message), /早于提问/);
+  A.match(checkBidReceipt(late, time), /无法确认先后/);
+  for (const mixed of [
+    { ...late, c: { ...late.c, time: secondAsk.c.time } },
+    { ...late, c: secondAsk.c, roles: secondAsk.roles },
+    { ...secondAsk, data: { ...secondAsk.data } },
+  ]) {
+    A.throws(() => bidNoticeMatch(mixed), /遥测问标原盘/);
+    A.throws(() => checkBidReceipt(mixed, message), /遥测问标原盘/);
+  }
+  const swapped = ask(time + ":59");
+  swapped.roles.focus.pillar = "日干";
+  A.throws(() => checkBidReceipt(swapped, message), /遥测问标原盘/);
+  late.c.time = secondAsk.c.time;
+  A.throws(() => checkBidReceipt(late, message), /遥测问标原盘/);
+}
+
 result.c.cells[8].void = false;
 A.throws(() => bidNoticeMatch(result), /盘面与原问时间不符/);
 console.log(
