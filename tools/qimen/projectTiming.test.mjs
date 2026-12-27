@@ -92,3 +92,21 @@ test("其他题目、其他排法及换盘不沿用本盘项目条件", () => {
   A.equal(projectTiming({ ...read(), c: chart(sample) }), null);
   A.equal(get("2099-12-31T22:00").funds.origin.length, 0);
 });
+
+test("开门与戊同宫，仅给开工标出门象参照，保留原宫取期", () => {
+  for (const [time, pattern, n, near, far] of [
+    ["2033-03-27T06:19", "门伏吟", 6, 8, 9],
+    ["2033-03-09T12:19", "门反吟", 4, 7, 2],
+  ])
+    for (const present of [true, false]) {
+      const { opening, funds } = get(time, { present });
+      A.deepEqual(opening.reference, { pattern, dest: present ? near : far });
+      A.equal(opening.dest, n);
+      A.equal(funds.dest, n);
+      A.deepEqual(funds.origin, opening.origin);
+      A.deepEqual(opening.moved, []);
+      A.equal(funds.reference, undefined);
+    }
+  A.equal(get().opening.reference, null);
+  A.equal(get("2027-01-02T18:00").opening.reference, null);
+});

@@ -168,6 +168,23 @@ export function recordedTurn(from, to) {
   };
 }
 
+// W21 ¶77，门所主事项可单独参看。只作对照，原宫冲填不变。
+export function openingReference(c, n, present) {
+  if (
+    c.purpose !== "question" ||
+    c.method !== "yinpan" ||
+    c.manual ||
+    c.cells[n]?.door !== "开" ||
+    typeof present !== "boolean" ||
+    route(c, n, present).reason
+  )
+    return null;
+  const pattern = c.patterns.find(
+    name => name === "门伏吟" || name === "门反吟"
+  );
+  return pattern ? { pattern, dest: present ? near[n] : far[n] } : null;
+}
+
 export function route(c, n, present) {
   if (c.purpose === "birth") throw Error("生时原盘固定，不转宫");
   if (typeof present !== "boolean" || !c.cells[n])

@@ -1,5 +1,5 @@
 import { chart, branchPalace, palace, ring } from "./chart.mjs";
-import { projectSource, route } from "./read.mjs";
+import { openingReference, projectSource, route } from "./read.mjs";
 import { forwardMonths } from "./timing.mjs";
 import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -59,12 +59,13 @@ export function projectTiming(r) {
       moved: move.dest === n ? [] : windows(move.dest),
     };
   }
+  const gate = ring.find(n => c.cells[n].door === "开");
   return {
     c,
     subject,
     present,
     signing,
-    opening: track(ring.find(n => c.cells[n].door === "开")),
+    opening: { ...track(gate), reference: openingReference(c, gate, present) },
     funds: track(c.locate("戊")),
   };
 }
@@ -166,6 +167,7 @@ export function projectPanel(r, focus) {
         t = start ? opening : funds,
         label = start ? "开门" : "资金戊";
       const moved = t.dest !== t.n;
+      const ref = t.reference;
       const origin = palace(t.n) + "宫",
         dest = palace(t.dest) + "宫";
       add(
@@ -175,7 +177,7 @@ export function projectPanel(r, focus) {
           "在" +
           origin +
           "。" +
-          (moved ? t.method + "参看" + dest + "，只转一次。" : "原宫不转。")
+          (moved ? t.method + "参看" + dest + "，只转一次。" : "按原宫查冲填。")
       );
       add(
         content,
@@ -184,9 +186,21 @@ export function projectPanel(r, focus) {
           ? "开工看开门。原例开门落空，转宫定时。开工与投产分开核实。"
           : "资金看天盘戊，先查原宫。转宫只作参照，不照搬原例的批数，也不据此认定实际到账。"
       );
+      if (ref)
+        add(
+          content,
+          "p",
+          "王氏 W21 第77段另参" +
+            ref.pattern +
+            "。开工取开门，" +
+            (present ? "在场近看" : "不在场远看") +
+            palace(ref.dest) +
+            "宫。只作门象对照，不另排日期，资金戊不随门转。"
+        );
       mark(label + " · " + subject, [
         [t.n, label],
         ...(moved ? [[t.dest, t.method]] : []),
+        ...(ref ? [[ref.dest, "门象参看"]] : []),
       ]);
       add(
         content,

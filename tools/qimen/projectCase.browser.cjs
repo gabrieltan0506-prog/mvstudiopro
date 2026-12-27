@@ -145,6 +145,14 @@ const A = require("node:assert/strict");
         await p.$eval(panel, n => n.scrollWidth <= n.clientWidth + 1),
         true
       );
+      await set("2033-03-27T06:19");
+      await open();
+      await select(2);
+      A.match(await text(panel), /门伏吟.*不在场远看离九/);
+      await p.click(panel + ' [data-return="9"]');
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "9");
+      await select(3);
+      A.doesNotMatch(await text(panel), /门象参看|另参门伏吟/);
       await p.emulateMediaType("print");
       A.equal(await p.$eval(panel, e => e.offsetWidth), 0);
       A.equal(await p.$eval("#projectCase", e => e.offsetWidth), 0);
