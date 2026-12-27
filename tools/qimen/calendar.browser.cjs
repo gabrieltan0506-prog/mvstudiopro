@@ -775,6 +775,14 @@ const { pathToFileURL } = require("node:url");
         await text("#seatCases"),
         /星门全伏吟.*14:00 仅为未时试排.*16:00 仅为申时试排/s
       );
+      A.match(
+        await text("#seatCases"),
+        /W21 ¶145–146.*甲午辛.*¶157.*戊辛.*¶167.*W26 ¶355.*值符戊.*主干辛、寄干戊/s
+      );
+      A.match(
+        await text("#seatCases"),
+        /W26 ¶389.*离九.*震三.*艮八.*¶446.*震三.*离九.*乾六.*待核/s
+      );
       await fit();
       await p.emulateMediaType("print");
       A.equal(
