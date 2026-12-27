@@ -60,7 +60,12 @@ export function patternReview(c, n) {
         main + "合讲义干对，值使门在别宫。按同宫条件不取。",
         "、另参 W36 ¶725"
       );
-  }
+  } else if (c.gate === n && "乙丙丁".includes(top))
+    variant(
+      "三奇得使",
+      main + "，值使" + door + "门同宫，但干对不在讲义六组内。",
+      "、另参 W35 ¶584–585"
+    );
   if (jadeGuard(c, n))
     here("玉女守门", hour + "时，值使" + door + "门临地盘主干丁。");
   else if (c.gate === n && ground.includes("丁"))
@@ -69,8 +74,9 @@ export function patternReview(c, n) {
       hour +
         "时，" +
         (bottom === "丁"
-          ? "时柱不在讲义六例内。"
-          : "丁为地盘寄干，未按主干判入。")
+          ? "值使" + door + "门临地盘主干丁，时柱不在讲义六例内。"
+          : "丁为地盘寄干，未按主干判入。"),
+      bottom === "丁" ? "、另参 W35 ¶586–587" : ""
     );
   if (top === "庚") {
     const label = { 乙: "合格", 丙: "贼格", 丁: "破格" }[bottom];

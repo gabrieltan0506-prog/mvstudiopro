@@ -79,7 +79,7 @@ import {
 } from "./read.mjs";
 import { friendWording, friendPresent } from "./seatCases.mjs";
 import { locateAux, tracePalace, peerFriends } from "./relatives.mjs";
-import { inspectPalace, symbols } from "./symbols.mjs";
+import { branchReview, inspectPalace, symbols } from "./symbols.mjs";
 import { qimenMethods, qimenLabels } from "./chart.mjs";
 import { chartWithLuckReserve } from "../../shared/bazi/luckCoverage.ts";
 import {
@@ -453,6 +453,26 @@ function punishmentSteps(n, stem, name) {
   };
   return panel;
 }
+function appendBranchReview(host, c, n) {
+  const pair = branchReview(c, n);
+  if (!pair) return;
+  const panel = document.createElement("details");
+  panel.className = "branch-pair";
+  panel.innerHTML =
+    "<summary>本宫与对宫 · 时支冲合</summary>" +
+    pair.rows.map(s => "<p>" + text(s) + "</p>").join("") +
+    "<small>W09 第524–527、917、1030–1032段。冲合关系只供原盘对照。</small>";
+  const jump = document.createElement("button");
+  jump.type = "button";
+  jump.textContent = "核对对宫 · " + c.cells[pair.opposite].name + "宫";
+  jump.onclick = () => {
+    if (!panel.isConnected || live?.c !== c) return;
+    focusCell(pair.opposite);
+    main.querySelector('[data-palace="' + pair.opposite + '"]').focus();
+  };
+  panel.append(jump);
+  host.append(panel);
+}
 function focusCell(n) {
   const { c } = live,
     card = inspectPalace(c, n);
@@ -493,8 +513,10 @@ function focusCell(n) {
     key !== "health" &&
     c.method === "yinpan" &&
     c.purpose === "question"
-  )
+  ) {
+    appendBranchReview($("#palaceInfo"), c, n);
     appendPressure($("#palaceInfo"), cell);
+  }
   if (c.method === "yinpan" && (life || key !== "health")) {
     appendVoidExample($("#palaceInfo"), c, n);
     for (const stem of punishedStems(n, cell)) {
@@ -1405,7 +1427,8 @@ $("#electRun").onclick = () => {
         try {
           printGuideTimes(days);
         } catch {
-          $("#electError").textContent = "择吉表未能打印，请重新查询后再试。";
+          $("#electError").textContent =
+            "择吉表未能打印，请先直接重试。若仍失败，请重新查询。";
         }
       };
       return;
@@ -1555,7 +1578,8 @@ $("#electRun").onclick = () => {
           fromTime
         );
       } catch {
-        $("#electError").textContent = "合册未能打印，请重新查询后再试。";
+        $("#electError").textContent =
+          "合册未能打印，请先直接重试。若仍失败，请重新查询。重新查询会重置配版。";
       }
     };
     $("#electCount").textContent = count

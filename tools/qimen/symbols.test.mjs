@@ -4,8 +4,8 @@ import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { stemMark, faceLines } from "../../shared/qimenFace.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import assert from "node:assert/strict";
-import { chart } from "./chart.mjs";
-import { symbols, inspectPalace } from "./symbols.mjs";
+import { chart, manualChart } from "./chart.mjs";
+import { symbols, inspectPalace, branchReview } from "./symbols.mjs";
 
 const ring = [1, 8, 3, 4, 9, 2, 7, 6];
 const groups = { 天干: 10, 地支: 12, 八宫: 8, 八门: 8, 九星: 8, 八神: 8 };
@@ -390,3 +390,52 @@ assert.ok(exceptions > 0 && alias > 0);
 console.log(
   "王氏词典 54 项，43 张盘图、344 处隐干，720 盘逐宫复核通过。覆盖门迫 13、课堂入墓 4、击刑 6、旬空宫位 10、星门伏反吟 4 类。"
 );
+
+// 十二时支与时干落宫分开，W09 ¶524–525。核各旬的两个空支，不能把同宫另一支改为空。
+for (const [i, branch] of [..."子丑寅卯辰巳午未申酉戌亥"].entries()) {
+  const time = "2015-01-09T" + String(i * 2).padStart(2, "0") + ":16";
+  const c = chart(time);
+  const pair = branchReview(c, 8);
+  assert.equal(pair.opposite, 2);
+  assert.ok(pair.rows[1].includes("时支" + branch + "在"));
+  assert.ok(
+    pair.rows[1].includes(
+      "午未申酉戌亥子丑寅卯辰巳"[i] +
+        "冲" +
+        branch +
+        "，" +
+        "丑子亥戌酉申未午巳辰卯寅"[i] +
+        "合" +
+        branch
+    )
+  );
+  assert.ok(
+    pair.rows[1].includes(c.cells[c.locate(c.pillars[3][0])].name + "宫")
+  );
+}
+for (let i = 0; i < 60; i++) {
+  const time = new Date(Date.UTC(2015, 0, 9, 0, 16) + 7200000 * i)
+    .toISOString()
+    .slice(0, 16);
+  const c = chart(time);
+  const slots = "子丑寅卯辰巳午未申酉戌亥";
+  const h = slots.indexOf(c.pillars[3][1]);
+  const stem = "甲乙丙丁戊己庚辛壬癸".indexOf(c.pillars[3][0]);
+  const gaps = [slots[(h - stem + 22) % 12], slots[(h - stem + 23) % 12]];
+  const text = [1, 8, 3, 4].map(n => branchReview(c, n).rows[0]).join("");
+  assert.deepEqual(
+    [...text.matchAll(/旬空落在([子丑寅卯辰巳午未申酉戌亥]+)/g)]
+      .flatMap(m => [...m[1]])
+      .sort(),
+    gaps.sort()
+  );
+}
+for (const other of [
+  pan,
+  manualChart(question.time, 3),
+  chart(question.time, "chaibu"),
+  chart(question.time, "zhirun"),
+])
+  assert.equal(branchReview(other, 8), null);
+assert.equal(branchReview(question, 5), null);
+console.log("十二时支、六十时柱旬空定位及三法、生时和自选隔离通过");

@@ -42,6 +42,42 @@ const { pathToFileURL } = require("node:url");
       );
       await p.click("#yinpan");
       await p.click("#rank");
+      // 合成甲申时。寅冲申与丑冲未分列，未空不把申也标为空。
+      await setTime("2015-01-09T16:16");
+      await p.click('main .grid [data-palace="8"]');
+      const pair = "#palaceInfo .branch-pair";
+      await p.click(pair + " summary");
+      A.match(
+        await read(pair),
+        /东北艮八宫.*丑寅.*西南坤二宫.*未申.*旬空落在未.*己击刑.*先核实并化解同宫的击刑/s
+      );
+      A.match(await read(pair), /时支申.*寅冲申.*巳合申.*时干甲随值符.*震三/s);
+      A.match(await read(pair), /申刑寅/);
+      A.doesNotMatch(await read(pair), /申空|摆放|吉时|放款/);
+      A.ok(await p.$eval(pair, n => n.scrollWidth <= n.clientWidth + 1));
+      const jump = await p.$(pair + " button");
+      await jump.click();
+      A.match(await read("#palaceInfo h3"), /坤二/);
+      A.ok(await p.$("[data-punishment=己]"));
+      await p.click("#health");
+      await p.click(cell);
+      A.equal(await p.$(pair), null);
+      await p.click("#rank");
+      await p.click(cell);
+      await jump.evaluate(n => n.click());
+      A.match(await read("#palaceInfo h3"), /离九/);
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(pair, n => getComputedStyle(n).display), "none");
+      await p.emulateMediaType("screen");
+      await p.click("#lifeMode");
+      await p.click("#natalExample");
+      await p.click(cell);
+      A.equal(await p.$(pair), null);
+      await p.goto(
+        pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
+      );
+      await p.click("#yinpan");
+      await p.click("#rank");
       for (const [time, sky, earth, slots, source] of [
         ["2032-03-02T18:29", "己", "辛刑", [1], /地盘辛见击刑/],
         ["2032-04-25T16:29", "辛刑戊", "丙", [0, 3], /击刑：天盘寄干辛/],
@@ -161,6 +197,7 @@ const { pathToFileURL } = require("node:url");
         await check("article .lead", false);
         await check("#palaceInfo", false);
         A.equal(await p.$("#timingRole"), null);
+        A.equal(await p.$(pair), null);
       }
       await p.click("#yinpan");
       await check("article .lead", true);

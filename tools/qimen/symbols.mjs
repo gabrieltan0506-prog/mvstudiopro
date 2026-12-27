@@ -2,7 +2,13 @@ import { hiddenFlight } from "./hiddenFlight.mjs";
 import { hiddenOrigin } from "./hiddenOrigin.mjs";
 import { pairedReview, tombReview } from "./tombReview.mjs";
 import { supportSigns } from "../../shared/bazi/yinBusiness.ts";
-import { punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
+import {
+  BRANCH_CLASHES,
+  BRANCH_SIX_COMBINES,
+} from "../../shared/bazi/relations.ts";
+import { compass } from "../../shared/qimenFace.ts";
+import { branchPalace } from "./chart.mjs";
+import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { combinationBlocks } from "./combinations.mjs";
 import { normalHidden, hiddenVariants } from "../../shared/bazi/yinHidden.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
@@ -264,6 +270,81 @@ function hiddenAt(c, n, full) {
   };
 }
 
+function vacantBranches(c, n) {
+  return [...gaps[cycle.indexOf(c.head)]]
+    .filter(g => branches[n].includes(g))
+    .join("");
+}
+
+// W09 ¶524–527、917、1030–1032。支的冲合不替代时干落宫，宫空也须指出哪一支空。
+export function branchReview(c, n) {
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    !Number.isInteger(n) ||
+    !branches[n]
+  )
+    return null;
+  const [stem, hour] = c.pillars[3];
+  const partner = pairs => {
+    const [a, b] = pairs.find(([a, b]) => a === hour || b === hour);
+    return hour === a ? b : a;
+  };
+  const clash = partner(BRANCH_CLASHES);
+  const combine = partner(BRANCH_SIX_COMBINES);
+  const location = i => compass[i] + c.cells[i].name + "宫";
+  const sides = [n, 10 - n].map(i => {
+    const cell = c.cells[i];
+    const marks = palaceLabels(i, cell, c.chief).map(m =>
+      m === "空亡" ? "旬空落在" + vacantBranches(c, i) : m
+    );
+    return (
+      location(i) +
+      "（" +
+      branches[i] +
+      "） · " +
+      (marks.join("、") || "未见四害")
+    );
+  });
+  const rows = [
+    "本宫" + sides[0] + "。对宫" + sides[1] + "。",
+    "原问时支" +
+      hour +
+      "在" +
+      location(branchPalace(hour)) +
+      "，" +
+      clash +
+      "冲" +
+      hour +
+      "，" +
+      combine +
+      "合" +
+      hour +
+      "。时干" +
+      stem +
+      (stem === "甲" ? "随值符" : "") +
+      "在" +
+      location(c.locate(stem)) +
+      "。",
+  ];
+  if ((n === 2 || n === 8) && [2, 8].includes(branchPalace(hour)))
+    rows.push(
+      "丑未相冲、寅申相冲。原书另列未刑丑、申刑寅，地支相刑与盘中六仪击刑分看。"
+    );
+  if (
+    [n, 10 - n].some(
+      i =>
+        c.cells[i].void &&
+        palaceLabels(i, c.cells[i], c.chief).some(m => m.endsWith("击刑"))
+    )
+  )
+    rows.push(
+      "现场实务 · 若要冲空亡，先核实并化解同宫的击刑，再复核。一般布局只标对宫空亡。"
+    );
+  return { rows, opposite: 10 - n };
+}
+
 function explainMarks(c, x) {
   const { n, name, sky, door } = x;
   const notes = [];
@@ -282,9 +363,7 @@ function explainMarks(c, x) {
   }
   if (x.void) {
     const j = cycle.indexOf(c.head);
-    const missing = Array.from(gaps[j])
-      .filter(g => branches[n].includes(g))
-      .join("");
+    const missing = vacantBranches(c, n);
     notes.push(
       "空亡：" +
         c.pillars[3] +

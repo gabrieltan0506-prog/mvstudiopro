@@ -284,6 +284,26 @@ const { pathToFileURL } = require("node:url");
       A.doesNotMatch(await text("#patternLocate"), /未宫|六个时柱/);
       A.match(await text("#patternLocate"), /异文待核.*乾六.*乙在乾不入墓/s);
       A.equal(await p.$('#patternLocate [data-tone][data-slot="6"]'), null);
+      for (const [when, query, condition] of [
+        [
+          "2009-04-10T11:26",
+          "三奇得使",
+          /正南.*乙加戊.*值使休门.*六组内.*W35/s,
+        ],
+        [
+          "2007-03-20T11:15",
+          "玉女守門",
+          /西南.*戊午时.*地盘主干丁.*六例内.*W35/s,
+        ],
+      ]) {
+        await set("#time", when);
+        await set("#patternQuery", query);
+        const result = await text("#patternLocate");
+        A.match(result, /异文待核/);
+        A.match(result, condition);
+        A.equal(await p.$("#patternLocate [data-tone]"), null);
+        await fit();
+      }
       await set("#patternQuery", "五不遇時");
       A.match(await text("#patternItems"), /五不遇时/);
       await p.select("#patternBook select", "all");
@@ -316,6 +336,8 @@ const { pathToFileURL } = require("node:url");
         ["2026-01-01T10:00", 1, "全盘", /五不遇时.*辛克日干乙/s],
         ["2026-01-07T02:00", 8, "异文待核", /时干入墓.*盘面不加墓/s],
         ["2026-01-05T04:00", 3, "本宫", /三奇得使.*值使休门同宫/s],
+        ["2009-04-10T11:26", 9, "异文待核", /三奇得使.*乙加戊.*W35 ¶584/s],
+        ["2007-03-20T11:15", 2, "异文待核", /玉女守门.*戊午.*W35 ¶586/s],
       ]) {
         await set("#time", when);
         await p.click('[data-palace="' + room + '"]');

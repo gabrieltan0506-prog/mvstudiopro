@@ -104,6 +104,30 @@ console.log(
 
 // 一宫实盘可同时是岁、日、时格，合称只标一次。不能把另一宫的庚或寄干算进来。
 const title = name => findNames(name, "extra")[0];
+// W18 ¶825、W20 ¶1108 的原盘只合 W35 所述条件。异文留在原宫，不另标格。
+for (const [time, gate, name, source] of [
+  ["2009-04-10T11:26", 9, "三奇得使", "W35 ¶584–585"],
+  ["2007-03-20T11:15", 2, "玉女守门", "W35 ¶586–587"],
+]) {
+  const c = chart(time);
+  A.equal(c.gate, gate);
+  const rows = patternReview(c, gate).filter(r => r.name === name);
+  A.deepEqual(
+    rows.map(r => r.scope),
+    ["异文待核"]
+  );
+  A.ok(rows[0].ref.includes(source));
+  const hit = locatePattern(c, title(name));
+  A.deepEqual(hit.marks, []);
+  A.equal(hit.notes.length, 1);
+  for (const method of ["zhirun", "chaibu"])
+    A.equal(locatePattern(chart(time, method), title(name)), null);
+}
+// W09 ¶3893 旬首己，值使宫地盘庚寄乙，只取丙加庚一次。
+const mainGate = chart("2007-07-20T09:01");
+A.equal(mainGate.head, "己");
+A.equal(mainGate.cells[2].ground, "庚乙");
+A.deepEqual(locatePattern(mainGate, title("三奇得使")).marks, [[2, "本宫", 5]]);
 const same = chart("2026-01-01T18:00");
 const markers = name => locatePattern(same, title(name)).marks;
 A.deepEqual(markers("庚格"), [[3, "岁格、日格、时格", 5]]);
@@ -165,6 +189,12 @@ for (const sky of pairs)
         rows.some(x => x.scope === scope && x.name === name);
       const official = sky[0] + ground[0];
       A.equal(has("三奇得使"), gate === 6 && wonder.has(official));
+      A.equal(
+        has("三奇得使", "异文待核"),
+        gate === 6
+          ? "乙丙丁".includes(sky[0]) && !wonder.has(official)
+          : wonder.has(official)
+      );
       A.equal(has("玉女守门"), gate === 6 && ground[0] === "丁");
       A.equal(has("玉女守门", "异文待核"), gate === 6 && ground[1] === "丁");
       A.equal(has("飞干格"), official === "辛庚");

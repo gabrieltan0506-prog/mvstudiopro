@@ -8,6 +8,69 @@ import { electionCalendar } from "./election.mjs";
 import { activities } from "./electionItems.mjs";
 import { electionView } from "./electionView.mjs";
 
+// 浏览器打印中断可直接重试。重新查询会建立新册，旧按钮不得再出图。
+async function checkPrintRetry(page) {
+  await page.$eval("#electMonth", el => {
+    el.value = "2028-04";
+    el.dispatchEvent(new Event("input"));
+  });
+  for (const topic of ["work", "guide"]) {
+    await page.select("#electTopic", topic);
+    await page.click("#electRun");
+    const batch = topic === "work";
+    if (batch) {
+      await page.select("#electStyle", "fan");
+      await page.select("#sheetStyle", "red");
+      await page.click("#electMatches button:nth-child(2)");
+      await page.select("#sheetStyle", "landscape");
+    }
+    const result = await page.$eval(
+      batch ? "#electPrint" : "#guidePrint",
+      button => {
+        const title = document.title;
+        const error = document.querySelector("#electError");
+        const clean = () =>
+          !document.querySelector("#print-scroll") && document.title === title;
+        const attempts = [];
+        let content;
+        window.print = () => {
+          const sheet = document.querySelector("#print-scroll");
+          attempts.push(sheet.innerHTML);
+          content = [...sheet.children].map(el =>
+            el.matches("svg")
+              ? el.dataset.format || "landscape"
+              : el.textContent
+          );
+          if (attempts.length === 1) throw Error("模拟打印中断");
+        };
+        button.click();
+        const failed = clean() && error.textContent;
+        button.click();
+        const retried = clean() && !error.textContent;
+        document.querySelector("#electRun").click();
+        button.click();
+        return {
+          failed,
+          retried,
+          same: attempts.length === 2 && attempts[0] === attempts[1],
+          reset: document.querySelector("#resetSheets")?.hidden,
+          content,
+        };
+      }
+    );
+    A.match(result.failed, /直接重试.*重新查询/);
+    A.ok(result.retried && result.same);
+    if (batch) {
+      A.match(result.failed, /重新查询会重置配版/);
+      A.ok(result.reset);
+      A.deepEqual(result.content.slice(0, 3), ["red", "landscape", "fan"]);
+    } else {
+      A.doesNotMatch(result.failed, /配版/);
+      A.match(result.content[0], /2028 年 4 月/);
+    }
+  }
+}
+
 // 小寒切开同一时辰。月柱不同，但日期、时柱、方位和横批均相同。
 async function checkSplitNames(browser) {
   const app = await build({
@@ -152,6 +215,7 @@ async function checkSplitNames(browser) {
     switched.images,
     switched.printed.map(s => s + ".png")
   );
+  await checkPrintRetry(page);
   await page.close();
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
 }
