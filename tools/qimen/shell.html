@@ -290,8 +290,15 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .review-board [data-tone="3"]{--edge:#76619e;--tint:#f5f2fe}
 .review-board [data-tone="4"]{--edge:#b25847;--tint:#fff1ec}
 .review-board [data-tone="5"]{--edge:#486baf;--tint:#f1f6fe}
-:is(#openingCase,.monthly-outlook,#disputeBoard,#studyResult) .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
-#openingCase .review-board [data-tone="7"]{--edge:#994470;--tint:#fcf0f6}
+:is(#openingCase,.monthly-outlook,#disputeBoard,#studyResult,#examComparison) .review-board [data-tone="6"]{--edge:#64782b;--tint:#f3f7e9}
+:is(#openingCase,#examComparison) .review-board [data-tone="7"]{--edge:#994470;--tint:#fcf0f6}
+#examComparison .review-board [data-tone="8"]{--edge:#26728c;--tint:#eef9fc}
+#examComparison .when-pick{align-items:end;margin-top:10px}
+#examComparison button{max-width:100%;white-space:normal}
+#examComparison [data-records] .when-pick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:stretch}
+#examComparison [data-records] button{padding:7px;font-size:15px;line-height:1.55}
+#examComparison [aria-label^="移除"]{background:none;color:#704135;border:1px solid #cab7a4}
+#examComparison [role=alert]{color:#923527}
 #openingTime{width:100%;min-width:0}
 #openingBatch{margin-top:12px}#openingBatch input{min-width:0;max-width:100%}#openingBatch .when-pick{align-items:end}
 #openingRows button{display:grid;gap:4px;width:100%;padding:10px;text-align:left;white-space:normal;line-height:1.5;margin:6px 0}#openingRows button[aria-pressed=true]{background:#e7f4f1;color:#154949;border-color:#428579}
@@ -338,7 +345,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .trade-record .when-pick{margin:.5em 0}.trade-record input{min-width:0;max-width:100%}.trade-record section{padding:.6em 0;border:0;border-top:1px solid var(--line);border-radius:0}.trade-record small{display:block;margin:.35em 0}
 #bidCases{margin-top:12px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0}
 #bidCases .review-board{max-width:420px;margin:1em auto}
-@media print{#bidCases,.stem-bridges{display:none!important}}
+@media print{#examComparison,#bidCases,.stem-bridges{display:none!important}}
 .joint-topic{border-top:1px solid #d8c9ae;padding:.6em 0}.joint-topic h4{font-size:1.1em;color:#204666;margin:.3em 0}.joint-topic b{color:#80561b}.joint-empty{color:#505f67}.single-pan summary{cursor:pointer;color:#405c72}
 .monthly-outlook{margin:14px 0;background:#faf8f1;overflow-wrap:anywhere}
 .monthly-outlook label{display:block;margin:12px 0}

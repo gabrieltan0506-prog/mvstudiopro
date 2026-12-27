@@ -1,0 +1,117 @@
+import {
+  checkStudyMonth,
+  studyRecord,
+  studyYearContext,
+} from "./studyYear.mjs";
+import { reviewBoard } from "./reviewBoard.mjs";
+
+// W09 ¶5273、5282：考生自报考期，八月来电时已经收到通知。回访不代填收件。
+// 分栏用于复核同一次考试的已知记录，原例未按宫位反推录取日期。
+const stages = {
+  exam: "考试",
+  scores: "公布成绩",
+  notice: "收到录取通知",
+  feedback: "回访",
+};
+export function studyStages(c, student, records) {
+  const entries = [];
+  for (const key of Object.keys(records))
+    if (!Object.hasOwn(stages, key)) throw Error("请核对考试环节");
+  for (const [key, label] of Object.entries(stages)) {
+    const value = records[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !value)
+      throw Error("请先填写公历月份、日期或时间");
+    const parts =
+      value.length === 7 ? checkStudyMonth(c, value) : studyRecord(c, value);
+    for (const part of parts) studyYearContext(c, student, part);
+    // 具体时刻不能用整天的首尾替代，同月只知月份也不能强定先后。
+    const exact = value.includes("T");
+    const start = exact ? Date.parse(value + "+08:00") : parts[0].start;
+    const end = exact
+      ? start + (value.length === 16 ? 60000 : 1000)
+      : parts.at(-1).end;
+    if (
+      ["scores", "notice"].includes(key) &&
+      entries[0]?.key === "exam" &&
+      end <= entries[0].start
+    )
+      throw Error(label + "早于考试，请核对是否为同一次考试");
+    entries.push({ key, label, value, parts, start, end });
+  }
+  return entries;
+}
+
+export function examComparison(c, student, learner, read, restore) {
+  const root = document.createElement("details");
+  root.id = "examComparison";
+  root.innerHTML =
+    '<summary>同一次考试 · 分阶段对照</summary><small>在上方填写公历月份、日期或北京时间，再选择对应环节。可只记一项，重记同一项会替换旧值。仅在本次问盘中保留。</small><div class="when-pick"><label>将上方时间记为<select aria-label="考试环节"></select></label><button type="button" data-record>记入对照</button><button type="button" data-clear>清空对照</button></div><small role="alert"></small><div data-records aria-live="polite"></div><small>王氏原例中，考生自报 6 月 8 日考试，8 月回访时已收到通知。收件日不详，不能拿回访月代替。W09 ¶5273、5282。</small>';
+  const choice = root.querySelector("select"),
+    msg = root.querySelector("[role=alert]"),
+    out = root.querySelector("[data-records]");
+  for (const [key, label] of Object.entries(stages))
+    choice.add(new Option(label, key));
+  let records = {};
+  function update(next) {
+    if (!root.isConnected) return;
+    msg.textContent = "";
+    try {
+      const entries = studyStages(c, student, next);
+      const view = document.createDocumentFragment();
+      const marks = [[student.n, learner]];
+      for (const { key, label, value, parts } of entries) {
+        const line = document.createElement("div");
+        line.className = "when-pick";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label + " · " + value.replace("T", " ");
+        btn.onclick = () => {
+          if (!btn.isConnected) return;
+          choice.value = key;
+          msg.textContent = "";
+          restore(value);
+        };
+        const del = document.createElement("button");
+        del.type = "button";
+        del.textContent = "移除";
+        del.setAttribute("aria-label", "移除" + label);
+        del.onclick = () => {
+          if (!del.isConnected) return;
+          const copy = { ...records };
+          delete copy[key];
+          update(copy);
+        };
+        const note = document.createElement("small");
+        note.textContent =
+          parts.map(p => p.pillar + "年" + p.month.pillar + "月").join(" 或 ") +
+          (parts.length > 1 ? "（交" + parts[1].month.jie + "前后待核）" : "");
+        line.append(btn, del);
+        view.append(line, note);
+        for (const p of parts)
+          marks.push([
+            p.month.n,
+            label +
+              "·" +
+              p.month.pillar[1] +
+              "月" +
+              (parts.length > 1 ? "？" : ""),
+          ]);
+      }
+      if (entries.length) {
+        const hint = document.createElement("small");
+        hint.textContent =
+          "点各项日期回看年、月原盘。问号代表交节前后两种可能。同宫只标一处，不推分数和录取。";
+        view.append(reviewBoard(c, "考生原宫与各阶段月支", marks), hint);
+      }
+      records = next;
+      out.replaceChildren(view);
+    } catch (e) {
+      msg.textContent = e.message + "。本次未记入。";
+    }
+  }
+  root.querySelector("[data-record]").onclick = () =>
+    update({ ...records, [choice.value]: read() });
+  root.querySelector("[data-clear]").onclick = () => update({});
+  return root;
+}

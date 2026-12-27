@@ -1,3 +1,4 @@
+import { examComparison } from "./studyStages.mjs";
 import { bidCases } from "./bidCases.mjs";
 import { schoolReview } from "./studyChoice.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
@@ -579,6 +580,31 @@ export function bindCalendarReview(r, root, text, show) {
         reset();
         result.textContent = e.message;
       }
+    }
+    if (data.studyMode === "exam") {
+      result.before(
+        examComparison(
+          c,
+          child,
+          learner,
+          () =>
+            ["time", "date", "month"].includes(mode.value)
+              ? fields[mode.value].value
+              : "",
+          value => {
+            mode.value = value.includes("T")
+              ? "time"
+              : value.length === 7
+                ? "month"
+                : "date";
+            pickMode();
+            const field = fields[mode.value];
+            field.value = value;
+            render(field);
+            result.scrollIntoView({ block: "nearest" });
+          }
+        )
+      );
     }
     function chooseYear(year) {
       if (!box.isConnected) return;

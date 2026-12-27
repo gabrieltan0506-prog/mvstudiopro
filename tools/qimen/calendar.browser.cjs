@@ -125,6 +125,49 @@ const { pathToFileURL } = require("node:url");
         "9"
       );
       await fit();
+      const stages = "#examComparison";
+      const records = stages + " [data-records]";
+      await p.click(stages + " summary");
+      const saveStage = async key => {
+        await p.select(stages + " select", key);
+        await p.click(stages + " [data-record]");
+      };
+      await saveStage("exam");
+      await p.select("#studyModePick", "date");
+      await set("#studyDate", "2027-05-12");
+      await saveStage("scores");
+      A.match(await text(stages + " [role=alert]"), /早于考试/);
+      A.doesNotMatch(await text(records), /公布成绩/);
+      await set("#studyDate", "2027-06-27");
+      await saveStage("scores");
+      await p.select("#studyModePick", "month");
+      await set("#studyMonth", "2027-08");
+      await saveStage("feedback");
+      A.match(await text(records), /考试.*交芒种.*公布成绩.*回访.*交立秋/s);
+      A.doesNotMatch(await text(records), /收到录取通知/);
+      A.equal((await p.$$(records + " [data-slot]")).length, 9);
+      await p.click(records + " button");
+      A.equal(await p.$eval("#studyMonth", n => n.value), "2027-06");
+      A.equal((await p.$$("#studyResult [data-slot]")).length, 18);
+      await fit();
+      if (width === 320 && process.argv[3])
+        await (
+          await p.$(stages)
+        ).screenshot({ path: process.argv[3] + "/stages320.png" });
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(stages, n => getComputedStyle(n).display), "none");
+      await p.emulateMediaType("screen");
+      await p.click(stages + ' [aria-label="移除回访"]');
+      A.doesNotMatch(await text(records), /回访/);
+      await p.click(stages + " [data-clear]");
+      A.equal(await text(records), "");
+      await saveStage("notice");
+      A.match(await text(records), /收到录取通知.*2027-06/);
+      await set("#studyMonth", "2027-07");
+      await saveStage("notice");
+      A.doesNotMatch(await text(records), /2027-06/);
+      A.match(await text(records), /2027-07/);
+      await p.click(stages + " summary");
       await set("#studyMonth", "2027-02");
       A.match(
         await text("#studyResult"),
@@ -149,6 +192,7 @@ const { pathToFileURL } = require("node:url");
       A.doesNotMatch(await text("#studyResult"), /班主任/);
       await p.click('[name="presence"][value="away"] + span');
       A.equal(await p.$("#studyTeacher,#studyPeer,.peer-reading"), null);
+      A.equal(await text(records), "");
       await p.click('[name="presence"][value="here"] + span');
       // 同宫的两个年份分别可选。立春日未给时刻时，两段都保留，回看只标当前一行。
       {
@@ -281,6 +325,12 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2006-05-14T14:00");
       A.equal(await p.$("#studyChoice"), null);
       await p.select("#studyMode", "exam");
+      await p.click(stages + " summary");
+      await p.select("#studyModePick", "time");
+      await set("#studyTime", "2027-06-08T09:00:01");
+      await saveStage("exam");
+      A.match(await text(records + " .review-key"), /孩子.*正西/);
+      await p.click(stages + " summary");
       await p.click("#studyChoice summary");
       A.equal((await p.$$("#studyChoice [data-slot]")).length, 18);
       A.match(

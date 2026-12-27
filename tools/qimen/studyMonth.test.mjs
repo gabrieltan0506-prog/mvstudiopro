@@ -1,3 +1,5 @@
+import { studyStages } from "./studyStages.mjs";
+import { consult } from "./read.mjs";
 import A from "node:assert/strict";
 import { chart, branchPalace } from "./chart.mjs";
 import { checkStudyMonth, studyRecord } from "./studyYear.mjs";
@@ -69,3 +71,75 @@ A.deepEqual(studyRecord(c, "2027-01-01T00:00"), studyRecord(c, "2027-01-01"));
 A.throws(() => studyRecord({ ...c, manual: true }, "2007-01-01"), /原盘/);
 A.equal(JSON.stringify(c), snapshot);
 console.log(count, "段学业查月，立春换年、交节连续、年柱月柱与原盘限制通过");
+
+// W09 ¶5273、5282 只给了月日和回访月，以下年份为历法边界测试，不回填原案。
+for (const target of ["self", "son", "daughter"])
+  for (const present of [true, false]) {
+    const r = consult("2006-06-09T18:20", "study", {
+      target,
+      clientSex: "female",
+      readerSex: "male",
+      present,
+      targetPresent: false,
+      studyMode: "exam",
+    });
+    const student = r.positions[0],
+      before = JSON.stringify(r.c);
+    const check = records => studyStages(r.c, student, records);
+    const partial = check({ exam: "2027-06-08", feedback: "2027-08" });
+    A.deepEqual(
+      partial.map(e => [e.key, e.parts.map(x => x.month.pillar[1])]),
+      [
+        ["exam", ["午"]],
+        ["feedback", ["未", "申"]],
+      ]
+    );
+    const full = check({
+      feedback: "2027-08",
+      exam: "2027-02-04",
+      scores: "2027-06",
+      notice: "2027-06-02",
+    });
+    A.equal(full.length, 4);
+    A.deepEqual(
+      full[0].parts.map(p => p.pillar),
+      ["丙午", "丁未"]
+    );
+    const split = full[0].parts[1].start;
+    const stamp = ms => new Date(ms + 28800000).toISOString().slice(0, 19);
+    const exact = check({ exam: stamp(split - 1000), scores: stamp(split) });
+    A.deepEqual(
+      exact.map(e => [e.start, e.parts[0].pillar]),
+      [
+        [split - 1000, "丙午"],
+        [split, "丁未"],
+      ]
+    );
+    A.throws(
+      () => check({ exam: stamp(split), notice: stamp(split - 1000) }),
+      /早于考试/
+    );
+    A.throws(
+      () => check({ exam: "2027-06", scores: "2027-05-31" }),
+      /早于考试/
+    );
+    for (const invalid of [
+      { exam: "" },
+      { notice: "2027-02-29" },
+      { bad: "2027-01" },
+      { exam: "2027" },
+    ])
+      A.throws(() => check(invalid));
+    for (const pan of [
+      { ...r.c, purpose: "birth" },
+      { ...r.c, method: "chaibu" },
+      { ...r.c, manual: true },
+    ]) {
+      A.throws(
+        () => studyStages(pan, student, { exam: "2027-08" }),
+        /问事原盘/
+      );
+    }
+    A.equal(JSON.stringify(r.c), before);
+  }
+console.log("考试各阶段、回访不补收件、交节两侧、本人及子女面遥测六组通过");
