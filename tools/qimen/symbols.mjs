@@ -296,7 +296,9 @@ function explainMarks(c, x) {
         missing +
         "在" +
         name +
-        "宫，原宫仍有信息，再按所问的人或物是否在场参看转宫（W09 ¶1030–1033、1268–1273、2028–2038、2068–2077）。"
+        (c.purpose === "birth"
+          ? "宫（W09 ¶1030–1033、1268–1273）。"
+          : "宫，原宫仍有信息，再按所问的人或物是否在场参看转宫（W09 ¶1030–1033、1268–1273、2028–2038、2068–2077）。")
     );
   }
   // 同宫各层按字标明。天地同字不重复解释。
@@ -408,7 +410,9 @@ function patternNotes(c, x, full) {
   }
   if (full)
     notes.push(
-      "星与门都在原位，信息重叠。即使本宫不空，也可参看转宫，保留原宫作对照（W09 ¶220、2079）。"
+      c.purpose === "birth"
+        ? "星与门都在原位，信息重叠（W09 ¶220）。"
+        : "星与门都在原位，信息重叠。即使本宫不空，也可参看转宫，保留原宫作对照（W09 ¶220、2079）。"
     );
   return notes;
 }
@@ -507,6 +511,8 @@ export function inspectPalace(c, n) {
     x.god,
   ]);
   const notes = [...explainMarks(c, x), ...patternNotes(c, x, full)];
+  const birth = c.purpose === "birth";
+  if (birth && (x.void || full)) notes.push("生时原盘固定，不转宫、不自选局。");
   const tomb = tombReview(c, n);
   if (tomb) notes.push(tomb);
   const pairNote = pairedReview(c, n);
@@ -514,7 +520,10 @@ export function inspectPalace(c, n) {
   const signs = supportSigns(c, n, true);
   if (signs) notes.push("实务取象 · " + signs);
   const blocks = combinationBlocks(x, c);
-  if (blocks.length) notes.push("择吉与试转不取：" + blocks.join("、") + "。");
+  if (blocks.length)
+    notes.push(
+      (birth ? "本宫组合：" : "择吉与试转不取：") + blocks.join("、") + "。"
+    );
   notes.push(
     "隐干只供对照。课堂笔记不以隐干判四害，原书个案另有暗干论刑的说法（W05 ¶314、W09 ¶2575）。"
   );

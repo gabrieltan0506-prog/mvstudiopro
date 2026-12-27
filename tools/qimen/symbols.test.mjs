@@ -1,4 +1,6 @@
 import { tombReview } from "./tombReview.mjs";
+import { buildBaziChart } from "../../shared/bazi/chart.ts";
+import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { stemMark, faceLines } from "../../shared/qimenFace.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import assert from "node:assert/strict";
@@ -198,6 +200,37 @@ assert.match(
   /常排隐干壬己/
 );
 assert.match(notes(chart("2006-01-16T11:47"), 1), /星伏吟/);
+
+// 同一时刻的合成生时盘与问事盘。保留空亡、全伏和格名，仅问事可按在场参看转宫。
+const born = buildBaziChart({
+  year: 2034,
+  month: 9,
+  day: 3,
+  hour: 8,
+  minute: 17,
+  gender: "female",
+  timezoneOffsetMinutes: 480,
+  trueSolarTime: false,
+  autoChinaDst: false,
+});
+const { pan } = getBirthQimenYears(born, { year: 2034 }, "yinpan");
+const question = chart("2034-09-03T08:17");
+assert.equal(pan.purpose, "birth");
+assert.deepEqual(pan.pillars, question.pillars);
+assert.deepEqual(pan.patterns, ["星伏吟", "门伏吟"]);
+const original = JSON.stringify(pan);
+for (const n of ring) {
+  const text = notes(pan, n);
+  assert.equal(text.match(/生时原盘固定，不转宫、不自选局/g)?.length, 1);
+  assert.doesNotMatch(text, /参看转宫|择吉与试转/);
+  assert.match(notes(question, n), /也可参看转宫/);
+}
+assert.match(notes(pan, 3), /空亡：.*卯在震三宫.*星伏吟.*门伏吟/);
+assert.match(notes(pan, 2), /本宫组合：悖格/);
+assert.equal(JSON.stringify(pan), original);
+assert.match(notes(question, 3), /是否在场参看转宫/);
+assert.match(notes(question, 2), /择吉与试转不取：悖格/);
+
 for (const method of ["chaibu", "zhirun"]) {
   const c = chart("2006-05-23T19:45", method);
   for (const n of [...ring, 5]) {
