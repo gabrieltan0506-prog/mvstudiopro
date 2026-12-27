@@ -1,3 +1,4 @@
+import { hiddenFlight } from "./hiddenFlight.mjs";
 import { hiddenOrigin } from "./hiddenOrigin.mjs";
 import { pairedReview, tombReview } from "./tombReview.mjs";
 import { supportSigns } from "../../shared/bazi/yinBusiness.ts";
@@ -472,6 +473,19 @@ export function inspectPalace(c, n) {
   }
   const full = c.patterns.includes("星伏吟") && c.patterns.includes("门伏吟");
   const hidden = hiddenAt(c, n, full);
+  const flight = hiddenFlight(c);
+  if (flight) {
+    const r = flight.rows[n - 1];
+    hidden.text +=
+      " " +
+      flight.note +
+      "此宫地盘" +
+      r.ground +
+      "，初飞" +
+      r.before +
+      (flight.after ? "，入中后" + flight.after[n - 1] : "") +
+      "。";
+  }
   if (n === 5)
     return {
       symbols: symbols.filter(s => s.name === c.center),

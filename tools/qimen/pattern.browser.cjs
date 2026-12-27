@@ -186,7 +186,26 @@ const { pathToFileURL } = require("node:url");
         ["辛", "暗干 癸", "戊庚丙丁己乙辛壬"],
       ]);
       await fit();
+      for (const [at, expect, count] of [
+        ["2006-03-04T09:34", /坤二宫顺飞.*不取暗干伏吟/, 2],
+        ["2005-11-18T09:50", /中五宫逆飞.*不取暗干伏吟/, 2],
+        ["2005-12-25T17:15", /中五宫顺飞.*排列不变/, 3],
+        ["2007-06-18T21:17", /坤二宫顺飞.*以癸入中重排/, 3],
+      ]) {
+        await set("#time", at);
+        const sel = "#patternLocate .flight-review";
+        A.match(await text(sel), expect);
+        await p.click(sel + " summary");
+        A.equal((await p.$$(sel + " [data-flight]")).length, 9);
+        A.equal((await p.$$(sel + " [data-stem]")).length, 9 * count);
+        await fit();
+        if (width === 320 && count === 3 && process.argv[3])
+          await (
+            await p.$(sel)
+          ).screenshot({ path: process.argv[3] + "/flight320.png" });
+      }
       await set("#time", "2006-06-09T18:20");
+      A.equal(await p.$(".flight-review"), null);
       A.deepEqual(await comparisons(), []);
       await set("#patternQuery", "門伏吟");
       A.deepEqual(await comparisons(), [["己", "暗干 戊", "癸辛丙乙壬丁庚己"]]);

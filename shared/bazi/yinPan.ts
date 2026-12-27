@@ -185,7 +185,8 @@ function layout(pillars: readonly string[], dun: YinInput["dun"], ju: number) {
   const flags = [target, start, base].includes(5) ? ["中五按寄坤处理"] : [];
   const chief = host(target),
     gate = host(start);
-  if (chief === gate && (target === 5 || start === 5))
+  // 旬首单独入中时，符使也可能原本都在坤二。保留两者原位供复核。
+  if (chief === 2 && gate === 2 && flags.length)
     flags.push(
       "寄坤前值符在" +
         (target === 5 ? "中五" : "坤二") +

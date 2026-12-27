@@ -1,3 +1,4 @@
+import { hiddenFlight } from "./hiddenFlight.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { hiddenVariants } from "../../shared/bazi/yinHidden.ts";
 import { ring } from "./chart.mjs";
@@ -369,6 +370,32 @@ export function doorHiddenComparison(c) {
   };
 }
 
+function showFlight(c, result) {
+  const check = hiddenFlight(c);
+  if (!check) return;
+  const panel = document.createElement("details");
+  panel.className = "flight-review";
+  const title = document.createElement("summary");
+  title.textContent = check.note;
+  const legend = document.createElement("small");
+  legend.textContent =
+    "按原方位排列，每宫依次列地盘、初飞" +
+    (check.after ? "、入中后" : "") +
+    "。只核本法，不改主盘。";
+  const grid = document.createElement("div");
+  for (const n of [4, 9, 2, 3, 5, 7, 8, 1, 6]) {
+    const tag = document.createElement("span");
+    const r = check.rows[n - 1];
+    tag.dataset.flight = n;
+    const values = [r.ground, r.before];
+    if (check.after) values.push(check.after[n - 1]);
+    tag.innerHTML = values.map(g => coloredStems(g)).join(" · ");
+    grid.append(tag);
+  }
+  panel.append(title, legend, grid);
+  result.append(panel);
+}
+
 function compareHidden(c, result, versions) {
   const group = document.createElement("div");
   group.className = "hidden-comparison";
@@ -423,8 +450,10 @@ export function bindPatternBook(root, text, current) {
         result.append(reviewBoard(c, caption, hit.marks));
       else
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
-      if (hit.title === "暗干伏吟" && hit.notes.length)
+      if (hit.title === "暗干伏吟" && hit.notes.length) {
+        showFlight(c, result);
         compareHidden(c, result, hiddenComparisons(c));
+      }
       if (hit.title === "门伏" || hit.title === "伏吟（星伏、门伏、全伏）") {
         const alternate = doorHiddenComparison(c);
         if (alternate) {
