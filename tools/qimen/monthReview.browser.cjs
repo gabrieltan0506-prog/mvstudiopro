@@ -74,7 +74,22 @@ const A = require("node:assert/strict");
       };
       A.deepEqual(await selectMonth(0, 1), ["同向"]);
       A.deepEqual(await selectMonth(0, 3), ["奇门", "奇门"]);
+      const readings = () =>
+        p.$$eval(".period .monthly-outlook", panels =>
+          Array.from(
+            panels[0].querySelectorAll(".monthly-part"),
+            part => part.textContent
+          )
+        );
+      const [before, after] = await readings();
+      A.match(before, /运年与流月综合偏正/);
+      A.doesNotMatch(before, /财路受牵制/);
+      A.match(after, /财路受牵制，结余未定.*合住原局的乙印/);
+      A.doesNotMatch(after, /运年与流月综合偏正/);
       A.deepEqual(await selectMonth(0, 4), ["八字"]);
+      A.match((await readings())[0], /财路受牵制，结余未定/);
+      await selectMonth(0, 2);
+      A.doesNotMatch((await readings())[0], /财路受牵制/);
       A.deepEqual(await selectMonth(1, 2), ["分歧"]);
       A.match(await text('[data-work-source="分歧"]'), /暂不合断/);
       await selectMonth(1, 0);

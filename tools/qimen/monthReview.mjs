@@ -172,6 +172,15 @@ export function constrainedMonth(row) {
       row.phases?.some(p => p.layers[0].constraint))
   );
 }
+// 单段只看本段当令，不继承相邻运段或不足一秒的旧段。原色阶保留供复核。
+export function cashReading(row, prefix) {
+  return constrainedMonth(row)
+    ? "财路受牵制，结余未定"
+    : prefix + (row.level > 0 ? "偏正" : row.level < 0 ? "偏负" : "中性");
+}
+export function phaseReading(phase, prefix = "") {
+  return cashReading({ level: phase.level, phases: [phase] }, prefix);
+}
 export function monthResult(row, actual) {
   if (!Object.hasOwn(monthOutcomes, actual)) throw Error("请核对整月实绩");
   if (row.reason || actual === "unknown") return "";

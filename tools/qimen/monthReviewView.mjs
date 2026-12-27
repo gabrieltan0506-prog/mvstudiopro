@@ -6,6 +6,8 @@ import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
 import {
   reviewMonths,
   constrainedMonth,
+  cashReading,
+  phaseReading,
   monthResult,
   monthComparison,
   monthOutcomes,
@@ -292,11 +294,13 @@ export function bindMonthReview(
       put(
         basis,
         "p",
-        s.level
-          ? "这段运年合计" +
+        s.level > 0 && s.luck.constraint
+          ? "这段运年原值偏正，财路受牵制，结余未定。"
+          : s.level
+            ? "这段运年合计" +
               polarity(s.level) +
               "。同一依据沿用到各月，即使月层相反，也不改变本段综合方向。"
-          : "这段运年合计为零，本段方向取自流月。"
+            : "这段运年合计为零，本段方向取自流月。"
       );
     }
     put(
@@ -432,6 +436,9 @@ export function bindMonthReview(
               (phase.layers[0].firstTrial ? "首运前进气试算 · " : "") +
               "八字月层 · " +
               monthComparison({ ...r, phases: [phase] }).monthly +
+              (phase.layers[0].firstTrial
+                ? ""
+                : "，" + phaseReading(phase, "本段综合")) +
               (phase.layers[0].constraint ? "，运庚合印，不能推定有结余" : "")
           );
         }
@@ -535,9 +542,8 @@ export function bindMonthReview(
       "p",
       "八字月层财项 · " +
         comparison.monthly +
-        (constrained
-          ? " ｜ 财路受牵制，结余未定"
-          : " ｜ " + aggregate + polarity(r.level)) +
+        " ｜ " +
+        cashReading(r, aggregate) +
         (r.split ? "（分段不同）" : "")
     ).className = "month-bazi";
     const qimen = put(
@@ -596,7 +602,7 @@ export function bindMonthReview(
                 ? "交运前试算"
                 : "正式交运后"
               : "") +
-            polarity(p.level)
+            phaseReading(p)
         );
       const e = monthEvidence(p.layers);
       put(

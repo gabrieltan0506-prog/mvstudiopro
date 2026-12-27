@@ -9,6 +9,7 @@ import { reviewCash } from "./cashReview.mjs";
 import {
   reviewMonths,
   constrainedMonth,
+  phaseReading,
   monthResult,
   monthComparison,
   monthSummary,
@@ -245,7 +246,12 @@ for (const [row, boundary, flags] of [
     [1, 1]
   );
   A.equal(row.split, false);
+  A.deepEqual(
+    row.phases.map(p => phaseReading(p)),
+    flags.map(flag => (flag ? "财路受牵制，结余未定" : "偏正"))
+  );
 }
+A.equal(phaseReading(negative.phases[0], "本段综合"), "本段综合偏负");
 for (const row of [enter, positive, leave]) {
   A.equal(row.level, 1);
   A.equal(constrainedMonth(row), true);
@@ -303,6 +309,10 @@ for (const [yr, flags] of [
     const start = yr + "-05-" + day;
     const [period] = quarterlyRent(months, start);
     A.equal(period.parts.length, 1);
+    A.deepEqual(
+      period.parts[0].phases.map(p => phaseReading(p)),
+      expected.map(flag => (flag ? "财路受牵制，结余未定" : "偏正"))
+    );
     A.deepEqual(
       period.parts[0].phases.map(p => !!p.layers[0].constraint),
       expected,

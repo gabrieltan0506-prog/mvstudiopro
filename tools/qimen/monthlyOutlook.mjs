@@ -1,7 +1,7 @@
 import { monthPlatform } from "./workTiming.mjs";
 import { agreement } from "./periodJoint.mjs";
 import { sameBirthPillars } from "./sameBirthPillars.mjs";
-import { reviewMonths, monthComparison } from "./monthReview.mjs";
+import { reviewMonths, monthComparison, phaseReading } from "./monthReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
@@ -177,8 +177,8 @@ export function bindOutlook(root, b, pan, years, simplify) {
             "p",
             "收支 · 月层" +
               cash +
-              "，运年与流月综合" +
-              ["偏负", "中性", "偏正"][part.level + 1] +
+              "；" +
+              phaseReading(part, "运年与流月综合") +
               "。" +
               (money.length ? money.join("、") + "。" : "")
           );
