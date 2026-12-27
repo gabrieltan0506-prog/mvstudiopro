@@ -1,3 +1,4 @@
+import { peerExample } from "./peerHour.mjs";
 import { examComparison } from "./studyStages.mjs";
 import { bidCases } from "./bidCases.mjs";
 import { schoolReview } from "./studyChoice.mjs";
@@ -374,6 +375,7 @@ export function bindCalendarReview(r, root, text, show) {
     }
     option(data.classTeacher, "studyTeacher", "班主任", "年干", "5278");
     option(data.schoolPeer, "studyPeer", "同校竞争者", "月干", "5258");
+    if (data.schoolPeer) result.after(peerExample());
     function showContext(section, title, match) {
       const chosen = roles.filter(x => x.pick.checked);
       const marks = [[child.n, learner]];

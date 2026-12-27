@@ -82,6 +82,29 @@ const { pathToFileURL } = require("node:url");
       await fit();
       // 同校竞争者仅限本人普通面问。问时原宫不随所查年月移动。
       await set("#time", "2006-04-20T10:00");
+      const originalTime = await p.$eval("#time", n => n.value);
+      await p.click("#peerExample summary");
+      await p.waitForSelector("#peerExample figure");
+      A.match(
+        await text("#peerExample"),
+        /13 段.*候选 · 己巳时 08:55 至 10:55 前.*门迫、门反吟.*未记当选结果/
+      );
+      A.equal((await p.$$("#peerExample [data-slot]")).length, 9);
+      A.equal(await text('#peerExample [data-outer="9"]'), "丁");
+      A.match(await text('#peerExample [data-slot="9"]'), /六合.*天任.*休门迫/);
+      A.equal(await p.$eval("#time", n => n.value), originalTime);
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$("#peerExample")
+        ).screenshot({ path: process.argv[3] + "/peer-" + width + ".png" });
+      await p.emulateMediaType("print");
+      A.equal(
+        await p.$eval("#peerExample", n => getComputedStyle(n).display),
+        "none"
+      );
+      await p.emulateMediaType("screen");
+      await p.click("#peerExample summary");
       await p.click("#studyPeer");
       A.match(await text(".peer-reading"), /月干壬.*坎一宫水克离九宫火/);
       A.match(
@@ -191,7 +214,10 @@ const { pathToFileURL } = require("node:url");
       await p.click("#studyTeacher");
       A.doesNotMatch(await text("#studyResult"), /班主任/);
       await p.click('[name="presence"][value="away"] + span');
-      A.equal(await p.$("#studyTeacher,#studyPeer,.peer-reading"), null);
+      A.equal(
+        await p.$("#studyTeacher,#studyPeer,.peer-reading,#peerExample"),
+        null
+      );
       A.equal(await text(records), "");
       await p.click('[name="presence"][value="here"] + span');
       // 同宫的两个年份分别可选。立春日未给时刻时，两段都保留，回看只标当前一行。

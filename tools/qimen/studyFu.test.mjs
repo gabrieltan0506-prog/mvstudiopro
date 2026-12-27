@@ -1,3 +1,5 @@
+import { peerHours, peerHourMatches } from "./peerHour.mjs";
+import { chart } from "./chart.mjs";
 import A from "node:assert/strict";
 import { consult } from "./read.mjs";
 import { checkStudyYear } from "./studyYear.mjs";
@@ -153,3 +155,50 @@ for (const date of [
 }
 A.deepEqual(matrix, new Set(["甲", "空亡", "转宫"]));
 console.log("同校竞争者日月原宫96盘，角色重叠、甲月隐遁与师位隔离通过");
+
+const hours = peerHours();
+A.equal(hours.length, 13);
+A.deepEqual(
+  hours.filter(h => h.match).map(h => [h.start, h.end, ...h.c.pillars]),
+  [["08:55", "10:55", "丙戌", "壬辰", "己卯", "己巳"]]
+);
+A.equal(hours[0].start, "00:00");
+A.equal(hours.at(-1).end, "24:00");
+A.equal(hours.at(-1).c.pillars[2], "庚辰");
+for (const [i, h] of hours.entries()) {
+  if (i) A.equal(h.start, hours[i - 1].end);
+  const last = new Date(Date.parse("2006-04-20T" + h.end + ":00Z") - 1000)
+    .toISOString()
+    .slice(0, 19);
+  const end = chart(last);
+  A.deepEqual(end.pillars, h.c.pillars);
+  A.equal(peerHourMatches(end), h.match);
+}
+const peer = peerCase.c;
+A.ok(peerHourMatches(peer));
+A.ok(peer.cells[9].pressure);
+A.ok(peer.patterns.includes("门反吟"));
+for (const change of [
+  { star: "辅" },
+  { god: "值符" },
+  { sky: "壬己" },
+  { ground: "乙庚" },
+]) {
+  A.equal(
+    peerHourMatches({
+      ...peer,
+      cells: { ...peer.cells, 9: { ...peer.cells[9], ...change } },
+    }),
+    false
+  );
+}
+for (const change of [
+  { purpose: "birth" },
+  { manual: true },
+  { method: "chaibu" },
+  { method: "zhirun" },
+  { time: "2006-04-21T10:00" },
+  { cells: { ...peer.cells, 1: { ...peer.cells[1], shiftedOuter: "壬" } } },
+])
+  A.equal(peerHourMatches({ ...peer, ...change }), false);
+console.log("W09 同校例核13段首末秒，巳时六项相合，休门迫和门反吟仍在");
