@@ -6,6 +6,7 @@ import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
 import { yearGanzhiIndex } from "../../shared/bazi/pillars.ts";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { projectSource, route } from "./read.mjs";
 
 // W09 ¶4096–4119、4624–4647。同一经营者的两家企业，不能移用到借款机构。
 export function companyCase() {
@@ -50,17 +51,180 @@ export function companyCase() {
 const stamp = ms =>
   new Date(ms + 28800000).toISOString().slice(0, -1).replace("T", " ");
 
-export function companyExample() {
+// W09 ¶4509–4533。原文写符壬；按 W06 ¶414 取遥测月甲，二者同在离宫。
+export function phoneCompanyCase() {
+  const c = chart("2007-04-13T11:56");
+  if (
+    c.pillars.join("") !== "丁亥甲辰丁丑丙午" ||
+    c.dun !== "阳" ||
+    c.ju !== 2 ||
+    c.chief !== 9 ||
+    c.locate("壬") !== 9 ||
+    c.locate("甲") !== 9 ||
+    c.locate("丙") !== 8 ||
+    !c.cells[8].void
+  )
+    throw Error("请核对电话问企业原例的值符与时干。");
+  return c;
+}
+
+// 所选年只比对经营者原宫。空亡、全伏的转参不代替经营者，也不自动另选年份。
+export function companyYear(r, year, relation) {
+  const source = projectSource(r);
+  if (
+    !source ||
+    relation !== "ordinary" ||
+    r.data.target !== "self" ||
+    r.roles?.household ||
+    (source.present && !source.faceSelf)
+  )
+    throw Error("请核对本人经营周转的问事阴盘。");
+  const { board: c, present } = source;
+  const pillar = present ? "日干" : "月干";
+  const stem = c.pillars[present ? 2 : 1][0];
+  const origin = c.locate(stem);
+  if (
+    r.roles?.present !== present ||
+    r.roles.focus?.present !== present ||
+    [r.roles.focus, r.roles.client].some(
+      p =>
+        p?.pillar !== pillar ||
+        p.stem !== stem ||
+        p.base !== c.cells[origin] ||
+        p.n !== origin
+    )
+  )
+    throw Error("请核对经营者和本盘的面测、遥测取人。");
+  if (!Number.isInteger(year) || year < 1901 || year > 2099)
+    throw Error("请填写 1901 至 2099 的四位立春年。");
+  const gz = ganzhiFromIndex(yearGanzhiIndex(year));
+  const n = branchPalace(gz.branch);
+  const move = route(c, origin, present);
+  const trigger =
+    n === origin
+      ? "填实"
+      : n + origin === 10
+        ? c.cells[origin].void
+          ? "冲实"
+          : "冲动"
+        : null;
+  return {
+    origin,
+    pillar,
+    stem,
+    move,
+    trigger,
+    n,
+    gz: gz.stem + gz.branch,
+    start: lichunOfYear(year),
+    end: year === 2099 ? null : lichunOfYear(year + 1),
+  };
+}
+
+function yearCheck(r, relation, line) {
+  const c = r.c;
+  const label = line("label", "核对本盘企业发展所选年（立春换年）");
+  const input = document.createElement("input");
+  input.id = "companyYear";
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.placeholder = "1901–2099";
+  label.append(input);
+  const out = line("p", "");
+  out.setAttribute("aria-live", "polite");
+  const palace = n => c.cells[n].name + "宫";
+  input.oninput = () => {
+    out.textContent = "";
+    if (!input.value) return;
+    try {
+      const year = /^\d{4}$/.test(input.value) ? Number(input.value) : NaN;
+      const { origin, pillar, stem, move, trigger, n, gz, start, end } =
+        companyYear(r, year, relation);
+      const path = move.reason
+        ? move.method +
+          "参看" +
+          palace(move.dest) +
+          (c.cells[move.dest].void ? "，参看宫为空，止于此宫，不另取期" : "")
+        : "原宫不空，不转宫";
+      const limit = end
+        ? " 至 " + stamp(end) + " 前"
+        : " 起，次年立春超出历法范围";
+      const effect = trigger ? trigger + "经营者原宫" : "未冲填经营者原宫";
+      out.textContent =
+        (move.present ? "面测" : "遥测") +
+        "取" +
+        pillar +
+        stem +
+        (stem === "甲" ? "随值符" : "") +
+        "，原宫为" +
+        palace(origin) +
+        (c.cells[origin].void ? "，原宫空亡。" : "。") +
+        path +
+        "。北京时间 " +
+        stamp(start) +
+        limit +
+        "。" +
+        gz +
+        "年，年支" +
+        gz[1] +
+        "到" +
+        palace(n) +
+        "，" +
+        effect +
+        "。" +
+        (gz[1] === "子" && origin === 9
+          ? "与两例同为子冲离，仅对照位置。"
+          : "与两例的子冲离条件不同。");
+    } catch (error) {
+      out.textContent = error.message;
+    }
+  };
+  line("small", "只对照所选年与原宫，不据此选下一年，不判断重组、盈利或回款。");
+}
+
+export function companyExample(r, relation) {
   const box = document.createElement("details");
   box.id = "companyCase";
   const line = (tag, text) => {
     const el = document.createElement(tag);
     el.textContent = text;
     box.append(el);
+    return el;
   };
-  line("summary", "原书复核 · 海南公司的子月与人员调整的年份");
+  line("summary", "企业发展 · 核对所选年与两则原例");
   box.ontoggle = () => {
     if (!box.open || !box.isConnected || box.childElementCount > 1) return;
+    yearCheck(r, relation, line);
+    line(
+      "p",
+      "面测例 · W09 第 4115、4643 段，同一经营者以日己在离，原书用 2008 年子填坎冲离看企业发展。另问第二家公司和人事时，取月、取年分开。"
+    );
+    line(
+      "p",
+      "电话例 · W09 第 4509–4533 段，原文称符壬，以子年冲离谈企业发展。按 W06 第 414 段遥测取月甲，随值符也在离宫。时丙在艮空，另看平台。W16、W34 为同文，两例均未记该年的经营回访。"
+    );
+    if (!r.roles.present) {
+      try {
+        const phone = phoneCompanyCase();
+        box.append(
+          reviewBoard(
+            phone,
+            phone.time.replace("T", " ") +
+              " · " +
+              phone.pillars.join(" ") +
+              " · 阳二局电话例复排",
+            [
+              [9, "月甲 · 符壬"],
+              [8, "平台 · 时丙"],
+              [1, "子冲离"],
+            ]
+          )
+        );
+      } catch (error) {
+        line("p", error.message);
+      }
+      return;
+    }
     let data;
     try {
       data = companyCase();

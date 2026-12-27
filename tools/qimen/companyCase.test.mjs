@@ -1,8 +1,108 @@
 import A from "node:assert/strict";
 import { test } from "node:test";
-import { companyCase } from "./companyCase.mjs";
+import { companyCase, phoneCompanyCase, companyYear } from "./companyCase.mjs";
+import { consult } from "./read.mjs";
 import { chart } from "./chart.mjs";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
+
+const annual = (t, present, year, more = {}) =>
+  companyYear(
+    consult(t, "money", { present, moneyMode: "business", ...more }),
+    year,
+    more.relation ?? "ordinary"
+  );
+
+test("电话重组与面测经营同见子冲离，按实际来人核两盘，互换则不借例", () => {
+  const c = phoneCompanyCase();
+  A.deepEqual(c.pillars, ["丁亥", "甲辰", "丁丑", "丙午"]);
+  A.deepEqual([c.dun, c.ju, c.head, c.chief, c.gate], ["阳", 2, "壬", 9, 8]);
+  A.deepEqual(
+    [4, 9, 2, 3, 7, 8, 1, 6].map(n => {
+      const p = c.cells[n];
+      return (
+        p.sky +
+        p.ground +
+        p.god +
+        p.star +
+        p.door +
+        (p.void ? "空" : "") +
+        (p.horse ? "马" : "")
+      );
+    }),
+    "癸庚九天柱生 壬丙值符心伤 乙戊辛腾蛇蓬杜马 戊辛己九地芮休空 丁癸太阴任景 丙丁玄武英开空 庚乙白虎辅惊 己壬六合冲死".split(
+      " "
+    )
+  );
+  A.deepEqual(
+    ["yinpan", "chaibu", "zhirun"].map(method => chart(c.time, method).ju),
+    [2, 7, 7]
+  );
+  for (const [at, here, stem, other] of [
+    [c.time, false, "甲", 7],
+    ["2007-07-04T14:39", true, "己", 1],
+    ["2007-07-04T13:59", true, "己", 1],
+  ]) {
+    const record = annual(at, here, 2008);
+    A.deepEqual(
+      [
+        record.pillar,
+        record.stem,
+        record.origin,
+        record.n,
+        record.trigger,
+        record.gz,
+      ],
+      [here ? "日干" : "月干", stem, 9, 1, "冲动", "戊子"]
+    );
+    A.equal(record.start, companyCase().year.start);
+    A.equal(record.end, companyCase().year.end);
+    A.equal(annual(at, !here, 2008).origin, other);
+  }
+});
+
+test("所选年只对原宫，近远空、再空、全伏均不取参看宫", () => {
+  const far = "2026-04-06T17:36";
+  const moved = annual(far, false, 2032);
+  A.deepEqual(
+    [moved.origin, moved.move.dest, moved.move.method, moved.trigger],
+    [9, 3, "远空", "冲实"]
+  );
+  A.equal(annual(far, false, 2026).trigger, "填实");
+  A.equal(annual(far, false, 2035).trigger, null);
+  const twice = annual("2026-04-08T11:36", true, 2035);
+  A.deepEqual(
+    [twice.origin, twice.move.dest, twice.move.method, twice.trigger],
+    [8, 3, "近空", null]
+  );
+  const full = annual("2026-04-02T11:36", false, 2036);
+  A.deepEqual(
+    [full.origin, full.move.dest, full.move.method, full.trigger],
+    [7, 4, "伏吟远转", null]
+  );
+  A.equal(annual(far, false, 2099).end, null);
+  for (const year of [1900, 2100, 2026.1, "2032", null])
+    A.throws(() => annual(far, false, year), /立春年/);
+  for (const options of [
+    { moneyMode: "loan" },
+    { target: "spouse" },
+    { method: "zhirun" },
+    { method: "chaibu" },
+    { relation: "peer" },
+    { relation: "junior" },
+  ]) {
+    A.throws(() => annual(far, false, 2032, options), /本人经营/);
+  }
+  const r = consult(far, "money", { present: false });
+  const other = consult(far + ":01", "money", { present: false });
+  A.throws(
+    () => companyYear({ ...r, roles: other.roles }, 2032, "ordinary"),
+    /面测/
+  );
+  A.throws(
+    () => companyYear({ ...r, data: other.data }, 2032, "ordinary"),
+    /本人经营/
+  );
+});
 
 test("W09 两次记载同盘，离宫翻乾，冲填不取所翻宫", () => {
   const { board, other, day, next, opposite, marks } = companyCase();

@@ -13,6 +13,13 @@ const { pathToFileURL } = require("node:url");
     await p.setOfflineMode(true);
     p.on("pageerror", e => errors.push(e.message));
     const box = "#companyCase";
+    const open = async () => {
+      await p.click(box + " summary");
+      await p.waitForSelector(box + " figure", { timeout: 3500 });
+      A.equal(await p.$eval("#companyYear", e => e.value), "");
+      A.equal(await result(), "");
+    };
+    const result = () => text(box + " [aria-live]");
     const absent = async () => A.equal(await p.$(box), null);
     const text = s => p.$eval(s, e => e.textContent);
     const set = (s, v) =>
@@ -45,8 +52,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(before[1], "2020-02-05");
       A.ok(before[2]);
       A.equal(await p.$(box + " figure"), null);
-      await p.click(box + " summary");
-      await p.waitForSelector(box + " figure", { timeout: 3500 });
+      await open();
       A.equal((await p.$$(box + " [data-slot]")).length, 9);
       const body = await text(box);
       A.match(body, /14:39.*13:59.*2007-07-04.*丁亥 丙午 己亥 辛未/s);
@@ -59,6 +65,13 @@ const { pathToFileURL } = require("node:url");
         /流年亥在乾.*子年填坎冲离.*戊子年.*2008-02-04 19:00:26.142.*未记子月经营结果/s
       );
       A.match(await text(box + " .review-key"), /日己.*翻戊.*子冲原宫/s);
+      await set("#companyYear", "2008");
+      A.match(await result(), /面测取日干.*2008-02-04 19:00:26.142/);
+      await set("#companyYear", "2");
+      A.match(await result(), /四位立春年/);
+      A.doesNotMatch(await result(), /戊子年/);
+      await set("#companyYear", "");
+      A.equal(await result(), "");
       A.deepEqual(await state(), before);
       A.deepEqual(
         await p.$$eval("#companyCase,#companyCase figure", els =>
@@ -79,9 +92,51 @@ const { pathToFileURL } = require("node:url");
       await p.select("#targetHere", "away");
       await absent();
       await p.select("#target", "self");
+      await set("#time", "2007-07-04T13:59");
+      await open();
+      await set("#companyYear", "2008");
+      A.match(
+        await result(),
+        /面测取日干己.*离九宫.*子到坎一宫.*冲动经营者原宫.*同为子冲离/
+      );
       await p.click("input[name=presence][value=away]");
+      await open();
+      await set("#companyYear", "2008");
+      A.match(await result(), /遥测取月干丙.*坎一宫.*填实经营者原宫.*条件不同/);
+      await set("#time", "2007-04-13T11:56");
+      await open();
+      A.match(
+        await text(box + " figure"),
+        /2007-04-13 11:56.*丁亥 甲辰 丁丑 丙午/
+      );
+      A.match(await text(box + " .review-key"), /月甲.*符壬.*时丙.*子冲离/);
+      A.doesNotMatch(await text(box), /海南|人员调整/);
+      await set("#companyYear", "2008");
+      A.match(
+        await result(),
+        /遥测取月干甲随值符.*离九宫.*冲动经营者原宫.*同为子冲离/
+      );
+      A.ok(await p.$eval(box, e => e.scrollWidth <= e.clientWidth + 1));
+      await set("#time", "2026-04-06T17:36");
+      await open();
+      await set("#companyYear", "2032");
+      A.match(
+        await result(),
+        /原宫空亡.*远空参看震三宫.*子到坎一宫.*冲实经营者原宫/
+      );
+      await set("#companyYear", "2035");
+      A.match(await result(), /卯到震三宫.*未冲填经营者原宫/);
+      await p.select("#relation", "peer");
       await absent();
+      await p.select("#relation", "ordinary");
       await p.click("input[name=presence][value=here]");
+      await set("#time", "2026-04-08T11:36");
+      await open();
+      await set("#companyYear", "2035");
+      A.match(
+        await result(),
+        /艮八宫.*近空参看震三宫.*止于此宫.*未冲填经营者原宫/
+      );
       await p.select("#relation", "solo");
       await absent();
       await p.select("#relation", "ordinary");

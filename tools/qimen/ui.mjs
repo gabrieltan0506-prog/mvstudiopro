@@ -1118,7 +1118,9 @@ function ask() {
         projectPanel(r, jumpToPalace),
         projectExample(),
         cooperationExample(),
-        ...(projectSource(r)?.faceSelf ? [companyExample()] : [])
+        ...(projectSource(r) && !delegate && val("relation") === "ordinary"
+          ? [companyExample(r, val("relation"))]
+          : [])
       );
   }
   bindTransfer(main, r, jumpToPalace);
