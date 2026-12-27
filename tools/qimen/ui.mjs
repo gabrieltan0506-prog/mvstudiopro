@@ -1448,6 +1448,11 @@ function electionAllowed(question = live) {
   );
 }
 
+function printSlot(row, period) {
+  const end = periodEnd(row.date + "T" + period.start);
+  return (period.start + "-" + end).replaceAll(":", "");
+}
+
 function electionActive() {
   return (
     $("#election").open &&
@@ -1640,9 +1645,7 @@ $("#electRun").onclick = () => {
                 "-" +
                 period.hour +
                 "时-" +
-                period.start.replace(":", "") +
-                "-" +
-                periodEnd(row.date + "T" + period.start).replaceAll(":", "") +
+                printSlot(row, period) +
                 "-" +
                 item.direction +
                 period.board.cells[item.n].door +
@@ -1676,9 +1679,16 @@ $("#electRun").onclick = () => {
       if (!print.isConnected || !electionActive() || !count) return;
       $("#electError").textContent = "";
       try {
+        // 按日只标入选表里的实段，不把原问时写进册名。
+        const { row, period } = entries[0];
+        const dates = model.rows[0].date + "至" + model.rows.at(-1).date;
         const range = month
           ? model.time.slice(0, 7)
-          : model.rows[0].date + "至" + model.rows.at(-1).date;
+          : (model.rows.length > 1 ? dates + "-" : "") +
+            "首段" +
+            row.date +
+            "_" +
+            printSlot(row, period);
         printScrollBook(
           entries,
           range + "-" + questionTopics[topic] + "-吉时吉方",

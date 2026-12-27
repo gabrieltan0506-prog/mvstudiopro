@@ -227,6 +227,26 @@ async function checkSplitNames(browser) {
   await checkPrintRetry(page);
   await checkRouteNames(page);
   await checkGuideNames(page);
+  // 按日查询同一时辰，问时仅差一秒便可能少一个可用整分。
+  await page.select("#electTopic", "work");
+  for (const [time, stamp] of [
+    ["15:31:48", "1532-160148"],
+    ["16:01:48", "1602-1655"],
+    ["16:02:00", "1602-1655"],
+    ["16:02:01", "1603-1655"],
+  ]) {
+    const title = await page.evaluate(time => {
+      const when = document.querySelector("#time");
+      when.value = "2029-03-20T" + time;
+      when.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector("#electRun").click();
+      let result;
+      window.print = () => (result = document.title);
+      document.querySelector("#electPrint").click();
+      return result;
+    }, time);
+    A.ok(title.includes("首段2029-03-20_" + stamp + "-"), title);
+  }
   await page.close();
   console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
 }
