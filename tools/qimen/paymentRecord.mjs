@@ -6,10 +6,11 @@ import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 
 // 只有约定还款日可以在未来。各栏独立，缺少书面审批记录不推断为拒绝。
+const loanResults = ["口头承诺", "书面批准", "放款通知", "实际到账"];
 const stages = {
   business: ["确认订单", "完成交付", "实际收款"],
   investment: ["实际投入", "完成结算", "实际收回"],
-  loan: ["口头承诺", "书面批准", "放款通知", "实际到账"],
+  loan: ["首次递件", "确认受理", ...loanResults],
   repayment: ["对方回复", "约定还款", "实际收回"],
 };
 const zone = 8 * 3600000;
@@ -59,9 +60,14 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
     !Object.hasOwn(stages, mode)
   )
     throw Error("请核对原问事阴盘与款项");
+  // 原有四栏从口头承诺起。旧记录不往前挪作递件或受理。
+  const labels =
+    mode === "loan" && records?.length === loanResults.length
+      ? loanResults
+      : stages[mode];
   if (
     !Array.isArray(records) ||
-    records.length !== stages[mode].length ||
+    records.length !== labels.length ||
     !Number.isFinite(now)
   )
     throw Error("请核对记录栏位");
@@ -70,7 +76,7 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
   let earliest = -Infinity,
     notice = -Infinity;
   const warnings = [];
-  for (const [i, label] of stages[mode].entries()) {
+  for (const [i, label] of labels.entries()) {
     const date = records[i]?.date,
       time = records[i]?.time;
     // 《实战案例精解》纸298只给协商相对时间，还款另有结果，不能反填日期。
@@ -112,7 +118,8 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
     );
     if (!planned) {
       if (start > now) throw Error(label + "尚未发生，请只填已核实记录");
-      if (end <= earliest)
+      // 口头承诺可能在递件前，不能强行排到受理之后。
+      if (label !== "口头承诺" && end <= earliest)
         warnings.push(
           "请核对" + label + "与先前各栏的记录顺序，保留原填时间。"
         );
@@ -161,7 +168,14 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
       ? "已登记借入款到账，不计经营收入。"
       : "已登记收回款项，是否全部收回另核。"
     : "没有实收记录，不能据此认定已到账或未到账。";
-  return { entries, received, note: note + warnings.join("") };
+  const filed = mode === "loan" && entries.some(r => r.label === "首次递件");
+  const accepted = mode === "loan" && entries.some(r => r.label === "确认受理");
+  const filing = accepted
+    ? "已登记受理，批准与到账另核。"
+    : filed
+      ? "已登记递件，未填写受理记录。"
+      : "";
+  return { entries, received, note: filing + note + warnings.join("") };
 }
 export function paymentPanel(c, mode, seats) {
   const panel = document.createElement("details");
@@ -192,6 +206,12 @@ export function paymentPanel(c, mode, seats) {
       ? "按北京时间登记已发生的事。年、节月、日、时回看原宫。时刻不详可留空，交界两侧只算一笔。换盘或刷新后清除，不打印。"
       : "只填已知记录，北京时间，时刻可留空。按原问事盘看日支位置，不据此定到账日。换盘或刷新后清除，不随页面打印。"
   );
+  if (mode === "loan")
+    add(
+      panel,
+      "small",
+      "首次递件、确认受理和书面批准分开记录。只填知道的环节，留空不代表被拒。"
+    );
   if (trade) {
     const { capital, sales, limitation } = capitalAndSales(c);
     const link = branchMatch(capital.n, sales.n);

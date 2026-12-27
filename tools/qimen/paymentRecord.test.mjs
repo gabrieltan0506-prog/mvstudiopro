@@ -36,6 +36,31 @@ for (const [mode, rows] of [
   ["investment", [blank, blank, undated]],
 ])
   A.throws(() => paymentRecord(collection, mode, rows, now), /日期/);
+// 新表与原四栏都以实际到账为准。首次递件与确认受理可独立回填。
+const filing = (...rows) => paymentRecord(c, "loan", rows, now);
+const filed = filing(day, blank, blank, blank, blank, blank);
+A.equal(filed.received, false);
+A.deepEqual(
+  filed.entries.map(r => r.label),
+  ["首次递件"]
+);
+A.match(filed.note, /已登记递件，未填写受理记录/);
+A.equal(filed.entries[0].points.length, 2);
+const accepted = filing(blank, late, blank, blank, blank, blank);
+A.equal(accepted.received, false);
+A.match(accepted.note, /已登记受理，批准与到账另核/);
+A.equal(accepted.entries[0].label, "确认受理");
+A.doesNotMatch(filing(late, late, early, late, blank, blank).note, /记录顺序/);
+A.match(filing(late, early, blank, blank, blank, blank).note, /确认受理与先前/);
+A.throws(
+  () => filing(tomorrow, blank, blank, blank, blank, blank),
+  /首次递件尚未/
+);
+A.throws(() => filing(day, blank, blank, blank, blank), /记录栏位/);
+A.deepEqual(
+  filing(blank, blank, early, day, late, late),
+  loan(early, day, late, late)
+);
 const notification = loan(early, day, late);
 A.equal(notification.received, false);
 A.deepEqual(
@@ -113,7 +138,7 @@ for (let i = 0; i < 60; i++) {
 A.equal(same, 20);
 A.equal(JSON.stringify(c), saved);
 console.log(
-  "借入四阶段、借出提前收回、倒序与缺项隔离、60日120段及20组同宫通过"
+  "借入六阶段与原四栏、借出提前收回、倒序与缺项隔离、60日120段及20组同宫通过"
 );
 
 const trade = (mode, date, time = "", at = now) =>

@@ -222,18 +222,32 @@ const A = require("node:assert/strict");
           value
         );
       const receipts = "#paymentRecord [aria-live]";
-      await fillStage(0, "2020-01-03");
+      await fillStage(0, "2020-01-02");
+      A.match(
+        await text(receipts),
+        /已登记递件，未填写受理记录.*首次递件.*问前/s
+      );
+      await fillStage(2, "2020-01-03");
+      A.match(
+        await text(receipts),
+        /已登记受理，批准与到账另核.*没有实收记录.*确认受理/s
+      );
+      A.equal((await p.$$("#paymentRecord [data-slot]")).length, 18);
+      await fit();
+      await p.click("#paymentRecord button");
+      A.equal(await text(receipts), "");
+      await fillStage(4, "2020-01-03");
       A.match(
         await text(receipts),
         /没有实收记录.*与问时同日.*22:55 前.*22:55 起/s
       );
       A.equal((await p.$$("#paymentRecord [data-slot]")).length, 9);
-      await fillStage(1, "22:55");
-      await fillStage(4, "2020-01-04");
-      await fillStage(6, "2020-01-02");
+      await fillStage(5, "22:55");
+      await fillStage(8, "2020-01-04");
+      await fillStage(10, "2020-01-02");
       A.match(await text(receipts), /记录顺序.*通知晚于到账/);
       A.equal((await p.$$("#paymentRecord [data-slot]")).length, 27);
-      await fillStage(6, "2020-01-05");
+      await fillStage(10, "2020-01-05");
       A.match(
         await text(receipts),
         /已登记借入款到账.*口头承诺.*放款通知.*实际到账/s
@@ -249,7 +263,7 @@ const A = require("node:assert/strict");
       await p.emulateMediaType("screen");
       await p.click("#paymentRecord button");
       A.equal(await text(receipts), "");
-      await fillStage(0, "2020-01-03");
+      await fillStage(4, "2020-01-03");
       await p.select("#moneyMode", "repayment");
       A.equal(await text(receipts), "");
       await p.click("#paymentRecord summary");
