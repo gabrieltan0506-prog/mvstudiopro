@@ -31,7 +31,53 @@ const { pathToFileURL } = require("node:url");
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#lifeMode");
       await p.select("#gender", "male");
+      for (const [stamp, y, title, patterns] of [
+        [
+          "1975-02-01",
+          "2028",
+          "经营受限",
+          [/生门 · 西南.*己击刑/, /资金戊 · 正东.*戊击刑.*环境取象/],
+        ],
+        [
+          "1975-02-02",
+          "2026",
+          "岗位压力",
+          [/岗位 · 西北.*丙入墓/, /年支午 · 正南.*辛击刑/],
+        ],
+        [
+          "1975-02-02",
+          "2030",
+          "感情沟通受限",
+          [/本人 · 东南.*癸击刑/, /年支戌 · 西北.*丙入墓/],
+        ],
+        ["1975-02-02", "2032", "感情沟通", []],
+        ["1976-02-21", "2028", "经营受限", [/生门、资金戊 · 西北.*丙入墓/]],
+      ]) {
+        await set("#birthday", stamp + "T12:00");
+        await set("#since", y);
+        const result = await p.$eval(
+          ".period",
+          (el, title) =>
+            Array.from(el.querySelectorAll(".joint-topic"))
+              .filter(t => t.querySelector("h4").textContent === title)
+              .map(t =>
+                Array.from(t.querySelectorAll(".joint-site"), n => [
+                  n.textContent,
+                  n.scrollWidth - n.clientWidth,
+                ])
+              ),
+          title
+        );
+        A.ok(result.length, stamp + " " + y + " " + title);
+        A.equal(result[0].length, patterns.length);
+        for (const [i, pattern] of patterns.entries()) {
+          A.match(result[0][i][0], pattern);
+          A.ok(result[0][i][1] <= 1);
+        }
+      }
       for (const [birth, y, topic, no, expected, sites] of [
+        ["1976-02-11", "2036", "work", 8, /岗位.*正东/s, ["3"]],
+        ["1976-02-10", "2036", "work", 8, /岗位.*正西/s, ["7"]],
         [
           "1975-02-20",
           "2041",
@@ -66,11 +112,32 @@ const { pathToFileURL } = require("node:url");
           expected
         );
         A.deepEqual(
-          await part.$$eval("[data-site]", els =>
+          await part.$$eval(".month-response [data-site]", els =>
             els.map(el => el.dataset.site)
           ),
           sites
         );
+        A.equal(await part.$('[data-care="' + topic + '"]'), null);
+        if (birth === "1976-02-11") {
+          A.match(
+            await part.$eval(".monthly-care", n => n.textContent),
+            /收支.*资金戊与上项同在正东，核对一次即可/s
+          );
+          A.equal((await part.$$('[data-site="3"]')).length, 1);
+        }
+        if (birth === "1976-02-10") {
+          A.match(
+            await part.$eval(".monthly-care", n => n.textContent),
+            /不另定应期.*收支.*资金戊.*正东/s
+          );
+          A.deepEqual(
+            await part.$$eval(".monthly-care [data-site]", ns =>
+              ns.map(n => n.dataset.site)
+            ),
+            ["3"]
+          );
+          A.equal(await part.$(".monthly-care [data-response]"), null);
+        }
         A.equal(
           (await part.$$("details[open]")).length,
           Number(!!sites.length)

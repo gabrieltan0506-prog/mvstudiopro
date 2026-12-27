@@ -4,6 +4,8 @@ import {
   renRemoval,
   stemRoles,
 } from "./tombReview.mjs";
+import { compass } from "../../shared/qimenFace.ts";
+import { pressureNotes } from "./pressureReview.mjs";
 import { names } from "./patternBook.mjs";
 import { adultSegment, separateBirthReason } from "./sameBirthPillars.mjs";
 import { workText } from "./workTiming.mjs";
@@ -32,7 +34,7 @@ function combination(c) {
     "。"
   );
 }
-export function checkAt(chart, pan, n) {
+export function checkAt(chart, pan, n, includePair = true) {
   const cell = pan.cells[n];
   const marks = palaceLabels(n, cell, pan.chief);
   if (!marks.length) return "";
@@ -52,7 +54,7 @@ export function checkAt(chart, pan, n) {
       "先核实搁置的资源由谁启用，未落实前另备方案。",
       tombReview(pan, n)
     );
-  if (pairNote) {
+  if (pairNote && includePair) {
     if (n === 6) notes.push(stemRoles(chart, pan, 4, "壬"));
     notes.push(pairNote);
   }
@@ -62,6 +64,29 @@ export function checkAt(chart, pan, n) {
       "先查清受限条件。生时原盘不变。若考虑现场布局，须在实际场所另起问事盘。"
     );
   return notes.join("");
+}
+
+// 先限定同一事项实际涉及的宫，再合并同宫角色。两处同时出现时只在巽宫列一次刑墓合例。
+function siteChecks(chart, pan, roles) {
+  const places = new Map();
+  for (const [n, role] of roles) {
+    if (!places.has(n)) places.set(n, new Set());
+    places.get(n).add(role);
+  }
+  const checks = [];
+  for (const [n, labels] of places) {
+    const review = checkAt(chart, pan, n, n !== 6 || !places.has(4));
+    if (!review) continue;
+    checks.push(
+      [...labels].join("、") +
+        " · " +
+        compass[n] +
+        " · " +
+        review +
+        pressureNotes(pan.cells[n]).join("")
+    );
+  }
+  return checks.join("\n");
 }
 
 import { observe } from "../../server/services/fullReport/engine/indicators.ts";
@@ -146,10 +171,10 @@ export function periodJoint(chart, pan, s, timing) {
       const hit = work.paired[0];
       const l = hit && work.luck.find(h => h.key === hit.key);
       const involved = [
-        platform,
+        [platform, "岗位"],
         ...[...work.board.luck, ...work.board.annual]
           .filter(p => p.opposite || p.relation === "克我")
-          .map(p => p.n),
+          .map(p => [p.n, p.label + p.symbol]),
       ];
       const sources = qmDir > 0 ? fundingSources(pan, s.readings, true) : [];
       const funded = sources.length > 0;
@@ -181,10 +206,7 @@ export function periodJoint(chart, pan, s, timing) {
             : qmDir > 0
               ? "确认谁能协调人手与权限。岗位有支持不代表项目已有收入。"
               : check + "把新旧职责和交接日期列在一起，请双方确认。",
-        site:
-          qmDir < 0
-            ? involved.map(n => checkAt(chart, pan, n)).find(Boolean)
-            : "",
+        site: qmDir < 0 ? siteChecks(chart, pan, involved) : "",
       });
     }
   }
@@ -199,13 +221,16 @@ export function periodJoint(chart, pan, s, timing) {
           "，原局有财星，可查食伤生财。" +
           (cash.repeated ? "运年同字只计一次。" : "")
         : "";
-    const cells = [...new Set([sales, capital])].filter(
-      c =>
-        c.n === yearStem.n ||
-        c.n === yearBranch.n ||
-        s.readings.some(q => q.luck?.n === c.n)
+    const cells = [
+      [sales.n, "生门"],
+      [capital.n, "资金戊"],
+    ].filter(
+      ([n]) =>
+        n === yearStem.n ||
+        n === yearBranch.n ||
+        s.readings.some(q => q.luck?.n === n)
     );
-    const site = cells.map(c => checkAt(chart, pan, c.n)).find(Boolean);
+    const site = siteChecks(chart, pan, cells);
     const qm =
       cash.together && cash.link && !cash.limitation
         ? "资金戊与生门同在" +
@@ -247,9 +272,10 @@ export function periodJoint(chart, pan, s, timing) {
         ? r.result.join("、") + "。" + (r.repeat ? "运年同字只计一次。" : "")
         : "";
     const site = b.linked
-      ? [b.self.n, b.other.n, b.yearBranch.n]
-          .map(n => checkAt(chart, pan, n))
-          .find(Boolean)
+      ? siteChecks(chart, pan, [
+          ...linked.map(p => [p.n, p.who]),
+          [b.yearBranch.n, "年支" + b.yearBranch.symbol],
+        ])
       : "";
     if (bz || b.linked)
       rows.push({
@@ -288,7 +314,13 @@ export function jointView(rows, escape) {
         "<p><b>应对</b>　" +
         escape(r.action) +
         "</p>" +
-        (r.site ? "<p><b>化解前核对</b>　" + escape(r.site) + "</p>" : "") +
+        (r.site
+          ? "<p><b>化解前核对</b>　一次只核一处，确认实际情况后再选一种处理方式。</p>" +
+            r.site
+              .split("\n")
+              .map(line => '<p class="joint-site">' + escape(line) + "</p>")
+              .join("")
+          : "") +
         "</section>"
     )
     .join("");

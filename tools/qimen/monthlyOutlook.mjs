@@ -250,51 +250,55 @@ export function bindOutlook(root, b, pan, years, simplify, signals) {
             );
           }
           const signal = monthResponse(b, pan, r, part, yearSignals);
-          const plan = signal ?? monthlyCare(b, pan, r, part);
-          if (!plan) continue;
-          const card = put(group, "div");
-          card.className = signal ? "month-response" : "monthly-care";
-          put(
-            card,
-            "b",
-            signal ? "应期合参 · 本段应对" : "本月应对 · 不另定应期"
-          );
-          for (const item of plan.topics) {
-            const line = put(
-              card,
-              "p",
-              (item.topic === "work" ? "岗位" : "收支") +
-                " · " +
-                item.basis +
-                item.action
-            );
-            if (signal) line.dataset.response = item.topic;
-            else line.dataset.care = item.topic;
-          }
-          if (plan.sites.length) {
-            const site = put(card, "details");
-            site.open = part === activePart;
+          const care = monthlyCare(b, pan, r, part, signal);
+          for (const plan of [signal, care]) {
+            if (!plan) continue;
+            const timed = plan === signal;
+            const card = put(group, "div");
+            card.className = timed ? "month-response" : "monthly-care";
             put(
-              site,
-              "summary",
-              "化解前核对 · " + plan.sites.map(s => s.direction).join("、")
+              card,
+              "b",
+              timed ? "应期合参 · 本段应对" : "本月应对 · 不另定应期"
             );
-            for (const item of plan.sites) {
-              const heading = put(site, "b", item.title);
-              heading.dataset.site = String(item.n);
-              put(site, "p", item.review);
+            for (const item of plan.topics) {
+              const line = put(
+                card,
+                "p",
+                (item.topic === "work" ? "岗位" : "收支") +
+                  " · " +
+                  item.basis +
+                  item.action
+              );
+              if (timed) line.dataset.response = item.topic;
+              else line.dataset.care = item.topic;
             }
-            put(
-              site,
-              "small",
-              "先核实现有物件与实际影响，固定设施保留。拆、补、移一次择一。生时原盘不转宫、不自选局，移须另核现场问事盘。"
-            );
-          } else if (signal)
-            put(
-              card,
-              "small",
-              "本段没有需要按月支同宫或对宫另核的受限事项宫，不追加摆件。"
-            );
+            for (const note of plan.shared ?? []) put(card, "small", note);
+            if (plan.sites.length) {
+              const site = put(card, "details");
+              site.open = timed && part === activePart;
+              put(
+                site,
+                "summary",
+                "化解前核对 · " + plan.sites.map(s => s.direction).join("、")
+              );
+              for (const item of plan.sites) {
+                const heading = put(site, "b", item.title);
+                heading.dataset.site = String(item.n);
+                put(site, "p", item.review);
+              }
+              put(
+                site,
+                "small",
+                "先核实现有物件与实际影响，固定设施保留。拆、补、移一次择一。生时原盘不转宫、不自选局，移须另核现场问事盘。"
+              );
+            } else if (timed)
+              put(
+                card,
+                "small",
+                "该应期事项没有需要按月支同宫或对宫另核的受限事项宫，不追加摆件。"
+              );
+          }
         }
         put(
           body,
