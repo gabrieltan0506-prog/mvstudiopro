@@ -4,6 +4,7 @@ import { lichunOfYear } from "../../shared/bazi/solarTerms.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { healthHour, healthSubjects, isPastQuestion, route } from "./read.mjs";
 import { checkStudyMonth, checkStudyYear } from "./studyYear.mjs";
+import { findPerson } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 
@@ -39,6 +40,26 @@ function earlierYear(c, years) {
   if (year - years < 1901)
     throw Error("回溯年份早于 1901 年立春，超出可核对范围。");
   return checkStudyYear(c, { lichunYear: year - years });
+}
+
+// 用户实务限定女性面问母亲。原问未单存性别，按同一取人函数核年干或合干，
+// 不能只比宫位。母亲是否在场只影响转参，未、申对照始终看原宫。
+function motherYearsAllowed(c, r) {
+  const { focus, mode } = r.roles;
+  if (
+    r.data.target !== "mother" ||
+    mode !== "面测" ||
+    focus.pillar !== "年干" ||
+    focus.n !== 8 ||
+    healthHour(c, focus).n !== 8
+  )
+    return false;
+  const mother = findPerson(c, {
+    target: "mother",
+    present: true,
+    clientSex: "female",
+  });
+  return mother.stem === focus.stem;
 }
 
 // W09 ¶2687、2691、2693、5249。只核对已有年月，不从宫位反推日期。
@@ -93,6 +114,16 @@ function pastReview(r, unit, value) {
   let records;
   if (unit === "year" && typeof value === "string" && /^\d{4}$/.test(value)) {
     records = [checkStudyYear(c, { lichunYear: Number(value) })];
+  } else if (unit === "range") {
+    if (!motherYearsAllowed(c, r))
+      throw Error("仅限女性当面问母亲，母亲用神与时干同在艮宫。");
+    if (typeof value !== "string" || !/^\d{4}-\d{4}$/.test(value))
+      throw Error("请填写起止立春年，各四位数字。");
+    const [from, to] = value.split("-").map(Number);
+    if (from > to) throw Error("起始立春年不能晚于结束立春年。");
+    records = [];
+    for (let year = from; year <= to; year++)
+      records.push(checkStudyYear(c, { lichunYear: year }));
   } else if (unit === "ago") {
     if (typeof value !== "string" || !/^[1-9]\d{0,2}$/.test(value))
       throw Error("请填相隔的立春年数，至少一年。");
@@ -104,6 +135,9 @@ function pastReview(r, unit, value) {
   } else throw Error("请填写四位立春年份");
   if (records.some(v => v.end === null || v.end > cutoff))
     throw Error("只核对在问事前、且已经结束的完整年份或月份。");
+  // 先核完整区间，未结束的年份不能因年支不符而被跳过。
+  if (unit === "range")
+    records = records.filter(v => "未申".includes(v.pillar[1]));
   const parts = records.map(record => {
     const { start, end, n, pillar, month, startJie, endJie } = record;
     const groups = new Map();
@@ -187,6 +221,22 @@ export function bindPastCalendar(root, r) {
   root.querySelector("article .lead").after(box);
   const field = box.querySelector("#pastUnit"),
     output = box.querySelector("#pastResult");
+  if (motherYearsAllowed(r.c, r)) {
+    field.add(new Option("已知往事的立春年范围", "range"), 1);
+    box
+      .querySelector(".when-pick")
+      .insertAdjacentHTML(
+        "beforeend",
+        '<label hidden>起始立春年<input type="text" autocomplete="off" inputmode="numeric" id="pastFrom" placeholder="四位年份"></label>' +
+          '<label hidden>结束立春年<input type="text" autocomplete="off" inputmode="numeric" id="pastTo" placeholder="四位年份"></label>'
+      );
+    output.insertAdjacentHTML(
+      "beforebegin",
+      '<small id="pastRangeNote">只记得往事的大致年份？可选“已知往事的立春年范围”。首尾年都计入，须在问时和现在都已结束。</small>'
+    );
+  }
+  const from = box.querySelector("#pastFrom"),
+    to = box.querySelector("#pastTo");
   const inputs = {
     year: box.querySelector("#pastYear"),
     ago: box.querySelector("#pastAgo"),
@@ -197,6 +247,11 @@ export function bindPastCalendar(root, r) {
   for (const b of jieMonths) branch.add(new Option(b + "月", b));
   const clear = () => {
     output.replaceChildren();
+    for (const input of [from, to]) {
+      if (!input) continue;
+      input.value = "";
+      input.parentElement.hidden = field.value !== "range";
+    }
     branch.value = "";
     branch.disabled = true;
     branch.parentElement.hidden = box.querySelector("#pastJieNote").hidden =
@@ -215,6 +270,58 @@ export function bindPastCalendar(root, r) {
     el.textContent = str;
     output.append(el);
   };
+  if (from && to) {
+    from.oninput = to.oninput = () => {
+      output.replaceChildren();
+      if (
+        field.value !== "range" ||
+        [from, to].some(input => /^\d{0,3}$/.test(input.value))
+      )
+        return;
+      try {
+        const { c, focus, parts } = pastReview(
+          r,
+          "range",
+          from.value + "-" + to.value
+        );
+        const hour = healthHour(c, focus);
+        line(
+          "p",
+          "母亲取" +
+            focus.stem +
+            (focus.stem === "甲" ? "随值符" : "") +
+            "，原宫在艮八宫。" +
+            hour.text
+        );
+        if (parts.length) {
+          const years = parts.map(
+            part => stamp(part.start).slice(0, 4) + " " + part.pillar
+          );
+          line("p", "范围内可查的立春年为" + years.join("、") + "。");
+          output.append(
+            reviewBoard(c, "既往年支与原问盘", [
+              [focus.n, "母亲原宫"],
+              [hour.n, hour.label],
+              [
+                parts[0].places[0].n,
+                [...new Set(parts.map(p => p.places[0].labels[0]))].join("、"),
+              ],
+            ])
+          );
+        } else line("p", "所填范围内没有未年或申年。");
+        line(
+          "small",
+          "用户实务 · 只列所填范围内的未年和申年，供查阅既往记录。不选定某年，不推月份。"
+        );
+        line(
+          "small",
+          "原课依据 · W09 第 2687、2691 段，未、申落坤宫，与艮宫相冲。"
+        );
+      } catch (e) {
+        output.textContent = e.message;
+      }
+    };
+  }
   for (const input of Object.values(inputs))
     input.oninput = e => {
       output.replaceChildren();

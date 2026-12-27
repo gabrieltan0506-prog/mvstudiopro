@@ -1,4 +1,4 @@
-import { hiddenVariants } from "../../shared/bazi/yinHidden.ts";
+import { hiddenVariants, normalHidden } from "../../shared/bazi/yinHidden.ts";
 import { chart, ring } from "./chart.mjs";
 import { findPerson, tracePalace } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -226,17 +226,22 @@ export function schoolReview(c, child, client, target) {
         title,
         phone ? example.marks : example.step.marks
       );
-      if (original && !phone)
-        for (const { n, text } of example.edges) {
+      if (!phone || !original) {
+        // 教材切换只对照原图与常排，不能让同宫的 W26 主判替换 W09 对照。
+        const edges = original
+          ? example.edges
+          : ring.map(n => ({ n, text: normalHidden(example.c, n, true) }));
+        for (const { n, text } of edges) {
           const el = figure.querySelector('[data-outer="' + n + '"]');
           el.textContent = text;
           el.setAttribute("aria-label", "暗干" + text);
         }
+      }
       const note = document.createElement("small");
       note.textContent = phone
         ? original
           ? "纸页335 · 中格留白，西南宫外为丙壬。"
-          : "阴盘复排 · 中格丙，西南宫外为壬丙。"
+          : "W09 常排对照 · 中格丙，西南宫外为壬丙。同宫按 W26 主判为庚。"
         : original
           ? (daughter
               ? "原图暗干 · 时干戊入中，西南另寄戊。"
@@ -244,7 +249,7 @@ export function schoolReview(c, child, client, target) {
             "中格仍标地盘干" +
             example.c.center +
             "。"
-          : "引擎常排暗干 · 按值使门起排，教材原图另列。";
+          : "W09 常排暗干 · 按值使门起排，教材原图另列。";
       view.replaceChildren(note, figure);
       toggle.textContent = original ? "对照常排暗干" : "回看原图暗干";
       toggle.onclick = () => showEdges(!original);
@@ -278,7 +283,7 @@ export function schoolReview(c, child, client, target) {
       );
       add(
         "small",
-        "W18 第 1267–1285、1315–1318 段。正东暗干原图为丙，常排为癸。只切换教材外圈。原文没写翻宫方向，也未记最终录取结果。",
+        "W18 第 1267–1285、1315–1318 段。正东暗干原图为丙，常排为癸，同宫按 W26 主判为辛。只切换教材外圈。原文没写翻宫方向，也未记最终录取结果。",
         body
       );
       return;

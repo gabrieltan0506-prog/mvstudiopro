@@ -6,57 +6,76 @@ import {
   findNames,
   locatePattern,
 } from "./patternView.mjs";
-import { chart } from "./chart.mjs";
+import { chart, ring } from "./chart.mjs";
 import { inspectPalace } from "./symbols.mjs";
 import { patternReview } from "./patternReview.mjs";
-import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { normalHidden, outerStems } from "../../shared/bazi/yinHidden.ts";
 
 // W21 ¶1089–1091 与 W09 ¶3052–3070 同一申时。另核 W21 ¶706–708 阴遁。
 const a = chart("2006-01-09T15:17");
 const b = chart("2006-01-09T16:05");
 A.deepEqual(a.pillars, b.pillars);
 A.deepEqual(a.cells, b.cells);
-for (const [c, n, center, edges, hour, head] of [
-  [a, 7, "戊", "癸 辛 丙 乙 壬 丁戊 庚 己", "壬", "丙"],
-  [b, 7, "戊", "癸 辛 丙 乙 壬 丁戊 庚 己", "壬", "丙"],
-  [chart("2005-12-05T15:25"), 6, "辛", "丙 戊 癸 壬 乙 丁辛 己 庚", "己", "壬"],
+for (const [c, n, center, edges, hour, head, selected] of [
+  [
+    a,
+    7,
+    "戊",
+    "癸 辛 丙 乙 壬 丁戊 庚 己",
+    "壬",
+    "丙",
+    "己 乙 辛 壬 戊 庚 丙 丁",
+  ],
+  [
+    b,
+    7,
+    "戊",
+    "癸 辛 丙 乙 壬 丁戊 庚 己",
+    "壬",
+    "丙",
+    "己 乙 辛 壬 戊 庚 丙 丁",
+  ],
+  [
+    chart("2005-12-05T15:25"),
+    6,
+    "辛",
+    "丙 戊 癸 壬 乙 丁辛 己 庚",
+    "己",
+    "壬",
+    "戊 庚 丙 丁 己 乙 辛 壬",
+  ],
 ]) {
   const before = JSON.stringify(c);
   A.deepEqual([c.chief, c.gate, c.center], [n, n, center]);
   A.ok(!c.patterns.some(x => x.includes("伏吟")));
   const info = inspectPalace(c, n).hidden;
-  A.match(
-    info,
-    new RegExp(
-      "常排隐干庚.*时干庚入中.*为" + hour + ".*旬首所遁的癸入中.*为" + head
-    )
-  );
+  A.match(info, new RegExp("暗干伏吟.*主判隐干" + head + ".*W26.*旬首入中"));
+  A.match(info, /常排隐干庚/);
+  A.match(info, new RegExp("时干庚入中.*为" + hour));
   const rows = patternReview(c, n).filter(v => v.name === "暗干伏吟");
   A.deepEqual(
     rows.map(v => v.scope),
-    ["异文待核"]
+    ["全盘"]
   );
+  A.equal(ring.map(i => normalHidden(c, i, true)).join(" "), edges);
   A.equal(
     outerStems(c)
       .map(x => x.text)
       .join(" "),
-    edges
+    selected
   );
   A.equal(JSON.stringify(c), before);
 }
-console.log("同盘异文与非全伏例通过，原盘和外围隐干不变");
+console.log("同宫非全伏，旬首入中主判，保留时干入中与常排");
 
 // W21 ¶29–30、1399、1021、735，W27 ¶1040。中五寄坤不等同原宫一致。
 const [entry] = findNames("暗干伏吟", "extra");
-for (const [time, edges] of [
-  ["2005-03-10T12:28", "乙 丁 己 庚 丙 戊辛 癸 壬"],
-  ["2006-03-04T09:34", "壬 庚 丁 丙 辛 癸乙 己 戊"],
-  [
-    "2005-11-18T09:50",
-    "戊／丁 庚／乙 丙／壬 丁／辛 己／丙 乙／癸 辛／戊 壬／己",
-  ],
-  ["2005-12-25T17:15", "乙 丁 己 庚 丙 戊辛 癸 壬"],
-  ["2007-06-18T21:17", "己 乙 辛 壬 戊 庚 丙 丁"],
+for (const [time, edges, selected] of [
+  ["2005-03-10T12:28", "乙 丁 己 庚 丙 戊辛 癸 壬", "己 乙 辛 壬 戊 庚 丙 丁"],
+  ["2006-03-04T09:34", "壬 庚 丁 丙 辛 癸乙 己 戊", "戊 丙 庚 辛 乙 己 丁 癸"],
+  ["2005-11-18T09:50", "丁 乙 壬 辛 丙 癸庚 戊 己", "丁 乙 壬 辛 丙 癸 戊 己"],
+  ["2005-12-25T17:15", "乙 丁 己 庚 丙 戊辛 癸 壬", "己 乙 辛 壬 戊 庚 丙 丁"],
+  ["2007-06-18T21:17", "壬 庚 丁 丙 辛 癸乙 己 戊", "己 乙 辛 壬 戊 庚 丙 丁"],
 ]) {
   const c = chart(time);
   A.deepEqual([c.chief, c.gate], [2, 2]);
@@ -64,25 +83,39 @@ for (const [time, edges] of [
   const hit = locatePattern(c, entry);
   A.deepEqual(hit.marks, []);
   A.equal(hit.notes.length, 1);
-  A.match(hit.notes[0], /^异文待核 · .*坤二/);
-  A.doesNotMatch(inspectPalace(c, 2).hidden, /值使、值符同宫/);
+  A.match(hit.notes[0], /^全盘 · .*坤二.*W26/);
+  A.match(inspectPalace(c, 2).hidden, /暗干伏吟.*主判隐干/);
+  A.equal(ring.map(i => normalHidden(c, i, true)).join(" "), edges);
   A.equal(
     outerStems(c)
       .map(x => x.text)
+      .join(" "),
+    selected
+  );
+  const views = hiddenComparisons(c);
+  A.equal(views[0].outer.map(x => x.stem).join(" "), selected);
+  A.equal(
+    views
+      .at(-1)
+      .outer.map(x => x.stem)
       .join(" "),
     edges
   );
   A.equal(JSON.stringify(c), before);
 }
-console.log("五盘同见坤二，暗干异文不落宫，外围不变");
+console.log("五盘同见坤二，寄前分宫与原本同宫均标暗干伏吟");
 
 // 中宫另注暗干，八宫按坎艮震巽离坤兑乾核对。
 for (const [c, expected] of [
-  [a, ["庚丙癸戊己丁乙壬辛", "癸己乙辛壬戊庚丙丁"]],
-  [chart("2005-12-05T15:25"), ["庚丁乙壬辛丙癸戊己", "癸戊庚丙丁己乙辛壬"]],
-  [chart("2026-01-01T16:00"), ["庚丙癸戊己丁乙壬辛"]],
+  [a, ["癸己乙辛壬戊庚丙丁", "庚丙癸戊己丁乙壬辛", "癸辛丙乙壬丁戊庚己"]],
+  [
+    chart("2005-12-05T15:25"),
+    ["癸戊庚丙丁己乙辛壬", "庚丁乙壬辛丙癸戊己", "丙戊癸壬乙丁辛己庚"],
+  ],
+  [chart("2026-01-01T16:00"), ["庚丙癸戊己丁乙壬辛", "丙癸戊己丁乙庚壬辛"]],
   [chart("2026-01-01T06:00"), []],
   [{ ...a, method: "chaibu" }, []],
+  [{ ...a, method: "zhirun" }, []],
   [{ ...a, manual: true }, []],
   [
     { ...a, cells: { ...a.cells, 1: { ...a.cells[1], shiftedOuter: "丁" } } },
@@ -91,6 +124,7 @@ for (const [c, expected] of [
 ]) {
   const before = JSON.stringify(c);
   const views = hiddenComparisons(c);
+  if (!expected.length) A.deepEqual(locatePattern(c, entry)?.notes ?? [], []);
   A.deepEqual(
     views.map(x => x.center + x.outer.map(y => y.stem).join("")),
     expected
@@ -167,7 +201,7 @@ for (const [source, center, outer] of [
 }
 for (const clock of ["09:10", "09:45", "09:50", "10:54"]) {
   const c = chart("2005-11-18T" + clock);
-  const [hour, head] = hiddenComparisons(c);
+  const [head, hour] = hiddenComparisons(c);
   A.deepEqual([c.center, hour.center, head.center], ["庚", "癸", "庚"]);
   A.equal(hour.outer.map(x => x.stem).join(""), "戊庚丙丁己乙辛壬");
   A.equal(head.outer.map(x => x.stem).join(""), "丁乙壬辛丙癸戊己");
@@ -176,6 +210,7 @@ for (const clock of ["09:10", "09:45", "09:50", "10:54"]) {
 for (const clock of ["10:55", "10:56"]) {
   const c = chart("2005-11-18T" + clock);
   A.deepEqual([c.pillars[3], c.dun, c.ju], ["甲午", "阴", 8]);
-  A.equal(hiddenComparisons(c).length, 1);
+  A.equal(hiddenComparisons(c).length, 2);
+  A.match(hiddenComparisons(c)[0].title, /主判.*W26.*W21.*甲时取旬首/);
 }
 console.log("两版纸图分列，交时前后不混盘");

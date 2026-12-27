@@ -140,7 +140,7 @@ const { pathToFileURL } = require("node:url");
         ],
         ["伏幹格", "日格", /别名.*W22.*W36/s],
         ["背格", "", /条件未明.*不按悖格.*W27/s],
-        ["暗幹伏吟", "", /异文.*W21.*W09/s],
+        ["暗幹伏吟", "", /用户实务.*W26.*W21.*W09/s],
       ]) {
         await set("#patternQuery", term);
         A.match(await text("#patternLocate"), expected);
@@ -188,7 +188,10 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#patternLocate"), /原盘未见/);
       A.equal(await p.$("#patternLocate figure"), null);
       await set("#patternQuery", "暗干伏吟");
-      A.match(await text("#patternLocate"), /异文待核.*值符、值使同宫/s);
+      A.match(
+        await text("#patternLocate"),
+        /全盘.*值符、值使盘面同见坤二.*W26.*旬首庚入中/s
+      );
       const comparisons = () =>
         p.$$eval("#patternLocate .hidden-comparison figure", fs =>
           fs.map(f => {
@@ -207,11 +210,30 @@ const { pathToFileURL } = require("node:url");
             ];
           })
         );
-      A.deepEqual(await comparisons(), [["庚", "暗干 庚", "丙癸戊己丁乙壬辛"]]);
+      A.deepEqual(await comparisons(), [
+        ["庚", "暗干 庚", "丙癸戊己丁乙壬辛"],
+        ["庚", "不入中", "丙癸戊己丁乙庚壬辛"],
+      ]);
+      await set("#time", "2006-01-09T15:17");
+      A.match(await text("#patternLocate"), /全盘.*旬首癸入中.*兑七宫暗干丙/s);
+      A.deepEqual(await comparisons(), [
+        ["戊", "暗干 癸", "己乙辛壬戊庚丙丁"],
+        ["戊", "暗干 庚", "丙癸戊己丁乙壬辛"],
+        ["戊", "不入中", "癸辛丙乙壬丁戊庚己"],
+      ]);
+      A.deepEqual(
+        await p.$$eval("#patternLocate .hidden-comparison figcaption", ns =>
+          ns.map(n => n.textContent)
+        ),
+        ["主判 · W26 旬首入中", "对照 · W21 时干入中", "对照 · W09 常排"]
+      );
+      A.equal(await text('.grid [data-outer="7"]'), "丙");
+      await fit();
       await set("#time", "2005-12-05T15:25");
       A.deepEqual(await comparisons(), [
-        ["辛", "暗干 庚", "丁乙壬辛丙癸戊己"],
         ["辛", "暗干 癸", "戊庚丙丁己乙辛壬"],
+        ["辛", "暗干 庚", "丁乙壬辛丙癸戊己"],
+        ["辛", "不入中", "丙戊癸壬乙丁辛己庚"],
       ]);
       await fit();
       for (const [at, expect, count] of [
@@ -221,6 +243,7 @@ const { pathToFileURL } = require("node:url");
         ["2007-06-18T21:17", /坤二宫顺飞.*以癸入中重排/, 3],
       ]) {
         await set("#time", at);
+        A.match(await text("#patternLocate"), /全盘.*坤二.*按 W26 取旬首/s);
         const sel = "#patternLocate .flight-review";
         A.match(await text(sel), expect);
         await p.click(sel + " summary");
@@ -276,10 +299,14 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "2005-11-18T10:56");
       A.equal(await p.$(sources + " figure"), null);
       A.equal(await p.$(tables + " [data-flight]"), null);
-      A.deepEqual(await comparisons(), [["辛", "暗干 辛", "丙戊癸壬乙丁己庚"]]);
+      A.deepEqual(await comparisons(), [
+        ["辛", "暗干 辛", "丙戊癸壬乙丁己庚"],
+        ["辛", "不入中", "丙戊癸壬乙丁辛己庚"],
+      ]);
       await set("#time", "2006-06-09T18:20");
       A.equal(await p.$(".flight-review"), null);
       A.deepEqual(await comparisons(), []);
+      A.match(await text("#patternLocate"), /暗干伏吟.*原盘未见/);
       await set("#patternQuery", "門伏吟");
       A.deepEqual(await comparisons(), [["己", "暗干 戊", "癸辛丙乙壬丁庚己"]]);
       A.match(await text("#patternLocate"), /W14.*旬首入中.*W18.*常排/s);
@@ -373,6 +400,11 @@ const { pathToFileURL } = require("node:url");
         A.match(await text('[data-review="' + scope + '"]'), expected);
         await fit();
       }
+      await set("#time", "2006-01-09T15:17");
+      await p.click('[data-palace="7"]');
+      await p.click(".palace-names summary");
+      A.match(await text('[data-review="全盘"]'), /暗干伏吟.*兑七宫暗干丙/s);
+      A.doesNotMatch(await text('[data-review="全盘"]'), /星伏吟|门伏吟/);
       await p.click("#zhirun");
       A.equal(await p.$(".palace-names"), null);
       await p.click("#lifeMode");
@@ -540,6 +572,12 @@ const { pathToFileURL } = require("node:url");
     await query("癸戊");
     await marked("生时原盘 · 癸加戊", 8, "天盘 · 地盘 · 东北");
     A.match(await text("#patternLocate .warn"), /艮八宫.*不以吉论.*空亡.*门迫/);
+    await set("#birthday", "2006-01-09T15:17");
+    await query("暗干伏吟");
+    A.match(await text(view), /生时原盘.*全盘.*兑七宫暗干丙/s);
+    A.equal(await text('.grid [data-outer="7"]'), "丙");
+    A.equal((await p.$$(view + " .hidden-comparison figure")).length, 3);
+    A.equal(await p.$(view + " .flight-review"), null);
     await p.click("#clear");
     await noBoard();
     A.deepEqual(errors, []);

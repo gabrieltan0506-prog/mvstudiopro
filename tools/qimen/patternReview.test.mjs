@@ -4,7 +4,7 @@ import { patternReview } from "./patternReview.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { additional } from "./patternBook.mjs";
 import { findNames, locatePattern } from "./patternView.mjs";
-import { electionEvidence } from "./election.mjs";
+import { boardExclusions, electionEvidence } from "./election.mjs";
 
 const base = "2026-01-01T00:00";
 for (const c of [
@@ -51,6 +51,7 @@ for (let i = 0; i < 4320; i++) {
       if (refs.has(name)) hit.add(name);
     const has = name =>
       rows.some(v => v.name === name && v.scope !== "异文待核");
+    A.equal(has("暗干伏吟"), c.chief === c.gate);
     A.equal(has("门迫"), cell.pressure);
     A.equal(has("空亡"), cell.void);
     if (cell.door === "杜" && has("门迫")) press.add(n);
@@ -74,13 +75,20 @@ for (let i = 0; i < 4320; i++) {
 A.deepEqual(press, new Set([2, 8]));
 A.deepEqual(
   [...refs.keys()].filter(v => !hit.has(v)),
-  ["庚格", "伏干格", "暗干伏吟", "背格（原字）"]
+  ["庚格", "伏干格", "背格（原字）"]
 );
 A.deepEqual(
   variants,
-  new Set(["三奇得使", "玉女守门", "暗干伏吟", "时干入墓", "三奇入墓"])
+  new Set(["三奇得使", "玉女守门", "时干入墓", "三奇入墓"])
 );
 for (const [time, n, scope, expected] of [
+  ["2006-01-09T15:17", 7, "全盘", /暗干伏吟.*旬首癸入中.*兑七宫暗干丙/s],
+  [
+    "2006-03-04T09:34",
+    7,
+    "全盘",
+    /暗干伏吟.*寄后才同宫.*旬首壬入中.*坤二宫暗干己/s,
+  ],
   [base, 2, "本宫", /天寄己、地寄己.*丙加地盘值符/s],
   ["2026-01-01T18:00", 3, "本宫", /合格.*岁格.*日格.*伏干格.*时格/s],
   ["2026-01-01T16:00", 1, "全盘", /天显时格.*全伏吟/s],
@@ -98,8 +106,21 @@ for (const [time, n, scope, expected] of [
     expected
   );
 }
+// 暗干伏吟不改星门判式，不独立阻断普通择吉。
+for (const [time, excluded] of [
+  ["2006-01-09T15:17", []],
+  ["2005-11-18T09:50", ["星伏吟", "门伏吟"]],
+  ["2033-01-02T16:22", ["星反吟", "门反吟"]],
+]) {
+  const c = chart(time);
+  A.ok(
+    patternReview(c, 1).some(x => x.name === "暗干伏吟" && x.scope === "全盘")
+  );
+  A.deepEqual(c.patterns, excluded);
+  A.deepEqual(boardExclusions(c), excluded);
+}
 console.log(
-  "4320 盘 34560 宫，46 项独立对照，五种异文、日格别名、两处杜门迫、择吉隔离通过"
+  "4320 盘 34560 宫，47 项独立对照，四种异文、日格别名、两处杜门迫、择吉隔离通过"
 );
 
 // 一宫实盘可同时是岁、日、时格，合称只标一次。不能把另一宫的庚或寄干算进来。

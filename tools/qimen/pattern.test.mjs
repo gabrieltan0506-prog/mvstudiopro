@@ -198,7 +198,7 @@ for (const c of [
   A.deepEqual(stockPatternRows(c), []);
 
 for (const [c, word, match] of [
-  [reverse, "暗干伏吟", /^异文待核 · 值符、值使同宫/],
+  [reverse, "暗干伏吟", /^全盘 · 值符、值使同宫.*旬首癸入中/],
   [reverse, "星反、门反", /^全盘 · .*全反吟/],
   [mixed, "星伏、门伏", /^全盘 · 门伏吟。$/],
   [full, "星伏、门伏", /^全盘 · .*全伏吟/],

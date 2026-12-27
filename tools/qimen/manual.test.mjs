@@ -1,5 +1,5 @@
 import A from "node:assert/strict";
-import { electionEvidence } from "./election.mjs";
+import { boardEvidence, electionEvidence } from "./election.mjs";
 import { shiftReview } from "./shift.mjs";
 import { chart, manualChart, qimenMethods, ring } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
@@ -159,7 +159,13 @@ console.log(
   const evidence = electionEvidence(automatic);
   A.equal(evidence.cases.length, 8);
   // 现场布局保留原盘字段，不继承普通择吉的推荐与逐日否决。
-  const { cases, ...common } = evidence;
+  const common = boardEvidence(automatic);
+  A.equal(evidence.hourGod.name, "天德");
+  A.equal(evidence.cells[2].earthGod, "腾蛇");
+  A.equal(evidence.cells[2].status, "腾蛇不取");
+  A.equal(common.cells[2].status, "有四害");
+  A.equal(Object.hasOwn(common.cells[2], "earthGod"), false);
+  A.equal(Object.hasOwn(common, "hourGod"), false);
   A.deepEqual(shiftReview(automatic, yes).original, { ...common, host: 2 });
   const excluded = chart("2027-01-05T22:46");
   A.ok(electionEvidence(excluded).exclusions.includes("此日已审定不取"));

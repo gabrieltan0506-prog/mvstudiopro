@@ -2,7 +2,7 @@ import { tombReview } from "./tombReview.mjs";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { stemMark, faceLines } from "../../shared/qimenFace.ts";
-import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { normalHidden, outerStems } from "../../shared/bazi/yinHidden.ts";
 import assert from "node:assert/strict";
 import { chart, manualChart } from "./chart.mjs";
 import { symbols, inspectPalace, branchReview } from "./symbols.mjs";
@@ -64,14 +64,21 @@ const examples = [
   // W09 ¶3121 的原图只列农历，¶3139 正文补明 11 月 18 日。
   ["2005-11-18T09:10", 3121, "戊 庚 丙 丁 己 乙 辛 壬"],
 ];
-const visible = (c, n) =>
-  inspectPalace(c, n).hidden.match(/隐干(?:为)?([甲乙丙丁戊己庚辛壬癸]+)/)?.[1];
+// 教材 W09 原图按其版本核，不以同宫盘当前主判代替原图。
+const visible = (c, n, para) => {
+  const text = inspectPalace(c, n).hidden;
+  return text.match(
+    [3121, 3277, 3398, 3524].includes(para)
+      ? /此宫隐干为([甲乙丙丁戊己庚辛壬癸]+)/
+      : /常排隐干([甲乙丙丁戊己庚辛壬癸]+)/
+  )?.[1];
+};
 const notes = (c, n) => inspectPalace(c, n).notes.join(" ");
 assert.equal(examples.length, 42);
 for (const [date, para, expected] of examples) {
   const c = chart(date);
   assert.deepEqual(
-    ring.map(n => visible(c, n)),
+    ring.map(n => visible(c, n, para)),
     expected.split(" "),
     "W09 ¶" + para
   );
@@ -86,9 +93,15 @@ for (const minute of ["10:55", "11:03", "12:54"]) {
     ring.map(n => visible(c, n)),
     "乙 己 丁 癸 戊 壬丙 庚 辛".split(" ")
   );
+  assert.equal(
+    outerStems(c)
+      .map(x => x.text)
+      .join(" "),
+    "戊 庚 丙 丁 己 乙 辛 壬"
+  );
   // ¶3802 横读坤宫引干壬丙，右侧竖排时主干丙在上、寄干壬在下。
   assert.deepEqual(
-    outerStems(c).map(x => x.text),
+    ring.map(n => normalHidden(c, n, true)),
     "乙 己 丁 癸 戊 丙壬 庚 辛".split(" ")
   );
 }
@@ -97,12 +110,7 @@ for (const minute of ["10:55", "11:03", "12:54"]) {
 for (const [time, hour, head, expected] of [
   ["2026-01-01T16:00", "甲申", "庚", "丙 癸 戊 己 丁 乙 壬 辛"],
   ["2026-01-04T22:00", "癸亥", "癸", "己 乙 辛 壬 戊 庚 丙 丁"],
-  [
-    "2026-04-12T18:00",
-    "丁酉",
-    "辛",
-    "庚／乙 戊／丁 壬／己 癸／庚 己／丙 辛／戊 乙／癸 丙／壬",
-  ],
+  ["2026-04-12T18:00", "丁酉", "辛", "乙 丁 己 庚 丙 戊 癸 壬"],
 ]) {
   const c = chart(time);
   assert.deepEqual([c.dun, c.pillars[3], c.head], ["阳", hour, head]);
@@ -129,8 +137,11 @@ assert.deepEqual(
     [6, "辛丁"],
   ]
 );
-assert.ok(
-  outerStems(chart("2005-11-18T09:10")).every(x => x.text.includes("／"))
+assert.equal(
+  outerStems(chart("2005-11-18T09:10"))
+    .map(x => x.text)
+    .join(" "),
+  "丁 乙 壬 辛 丙 癸 戊 己"
 );
 for (const method of ["zhirun", "chaibu"])
   assert.deepEqual(outerStems(chart("2026-12-26T14:14", method)), []);
@@ -193,7 +204,10 @@ assert.match(inspectPalace(vary, 5).hidden, /时干癸入中.*旬首所遁的庚
 assert.match(inspectPalace(vary, 2).hidden, /隐干为乙.*则为癸/);
 const overlap = chart("2005-03-10T12:28");
 assert.deepEqual(overlap.patterns, []);
-assert.match(inspectPalace(overlap, 2).hidden, /常排隐干.*另按暗干伏吟/);
+assert.match(
+  inspectPalace(overlap, 2).hidden,
+  /暗干伏吟.*主判隐干.*W26.*常排隐干.*W21/
+);
 assert.doesNotMatch(notes(overlap, 2), /星伏吟|门伏吟/);
 assert.match(
   inspectPalace(chart("2006-01-16T11:47"), 1).hidden,

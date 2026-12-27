@@ -1,5 +1,5 @@
 import A from "node:assert/strict";
-import { outerStems } from "../../shared/bazi/yinHidden.ts";
+import { normalHidden, outerStems } from "../../shared/bazi/yinHidden.ts";
 import {
   daughterExample,
   schoolExample,
@@ -117,7 +117,8 @@ A.deepEqual(
     "丁乙腾蛇辅杜己",
   ]
 );
-A.equal(outerStems(ex.c).find(r => r.n === 3).text, "癸");
+A.equal(normalHidden(ex.c, 3, true), "癸");
+A.equal(outerStems(ex.c).find(r => r.n === 3).text, "辛");
 A.match(ex.step.lines.join(""), /同宫.*地盘癸.*天盘癸到兑七宫.*门迫、戊击刑/);
 for (const [present, n, stem] of [
   [true, 3, "戊"],
@@ -159,6 +160,12 @@ A.equal(
 A.equal(
   outerStems(phoneExample.c)
     .map(v => v.text)
+    .join(" "),
+  "己 乙 辛 壬 戊 庚 丙 丁"
+);
+A.equal(
+  [1, 8, 3, 4, 9, 2, 7, 6]
+    .map(n => normalHidden(phoneExample.c, n, true))
     .join(" "),
   "辛 己 癸 丁 庚 壬丙 戊 乙"
 );

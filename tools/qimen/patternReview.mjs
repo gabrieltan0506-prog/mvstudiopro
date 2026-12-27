@@ -1,4 +1,5 @@
 import { jadeGuard } from "./favorableLayout.mjs";
+import { hiddenVariants, isHiddenRepeat } from "../../shared/bazi/yinHidden.ts";
 import { hiddenOrigin } from "./hiddenOrigin.mjs";
 import { isVisibleHour } from "./wholePattern.mjs";
 import { controls } from "../../shared/bazi/constants.ts";
@@ -183,13 +184,23 @@ export function patternReview(c, n) {
         ]
       );
   }
-  if (c.chief === c.gate)
-    variant(
+  // 按盘面同宫核对，包括寄坤后才同宫。与星、门伏吟分别记录。
+  if (isHiddenRepeat(c) && c.cells[1].shiftedOuter === undefined) {
+    const stem = hiddenVariants(c, c.chief, c.head).b;
+    board(
       "暗干伏吟",
       (c.chief === 2 ? hiddenOrigin(c) : "值符、值使同宫。") +
-        "W21 另有求变排法，W09 亦有常排例，不改原盘。",
-      "、W09 ¶3052–3070"
+        "按 W26 取旬首" +
+        c.head +
+        "入中，" +
+        (c.dun === "阳" ? "阳遁顺飞" : "阴遁逆飞") +
+        "，" +
+        c.cells[c.chief].name +
+        "宫暗干" +
+        stem +
+        "。"
     );
+  }
   if (boardExclusions(c).includes("五不遇时"))
     board("五不遇时", "时干" + hour[0] + "克日干" + day + "，阴阳相同。");
   return out;

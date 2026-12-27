@@ -487,7 +487,7 @@ const { pathToFileURL } = require("node:url");
         await text(actual + " .review-key"),
         /考生戊、来问者戊 · 正东.*天盘癸 · 正西/
       );
-      A.equal(await text(actual + ' [data-outer="3"]'), "癸");
+      A.equal(await text(actual + ' [data-outer="3"]'), "辛");
       A.equal(await text(source + ' [data-outer="3"]'), "丙");
       A.equal(await text(source + ' [data-outer="2"]'), "丁戊");
       A.match(
@@ -919,9 +919,12 @@ const { pathToFileURL } = require("node:url");
         meetingSource,
         /苏总的中层扩大会议.*2007-04-24 19:04.*369–371页.*未给公历日期.*平台在兑.*时干壬在坎.*丁加戊/
       );
-      A.match(meetingSource, /图中格留白.*丙壬.*复排.*中格丙.*壬丙/);
+      A.match(
+        meetingSource,
+        /图中格留白.*丙壬.*复排.*中格丙.*壬丙.*W26.*主判为庚/
+      );
       A.equal(await text('#meetingCase [data-slot="5"]'), "丙");
-      A.equal(await text('#meetingCase [data-outer="2"]'), "壬丙");
+      A.equal(await text('#meetingCase [data-outer="2"]'), "庚");
       A.equal(await p.$eval("#time", e => e.value), "2007-04-24T18:55");
       A.deepEqual(await selected(), ["9"]);
       A.match(

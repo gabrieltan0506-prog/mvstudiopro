@@ -625,3 +625,99 @@ test("相隔立春年按原问秒位换年，只核已结束的年份", t => {
   t.mock.method(Date, "now", () => Date.parse("2000-07-01T00:00:00+08:00"));
   A.throws(() => pastCalendar(r, "ago", "6"), /已经结束/);
 });
+
+test("女面问母，同在艮宫时只并列给定范围内已结束的未、申年", () => {
+  for (const t of [
+    time,
+    "2018-01-08T12:00",
+    "2018-01-16T20:00",
+    "2018-01-18T00:00",
+  ]) {
+    for (const targetPresent of [true, false]) {
+      const r = ask({ targetPresent }, t);
+      A.equal(r.roles.focus.n, 8);
+      A.equal(healthHour(r.c, r.roles.focus).n, 8);
+      if (t === "2018-01-18T00:00")
+        A.notEqual(r.roles.focus.stem, r.c.pillars[3][0]);
+      if (t === "2018-01-16T20:00") A.ok(r.c.cells[8].void);
+      const list = pastCalendar(r, "range", "2002-2005");
+      A.deepEqual(
+        list.map(v => v.pillar),
+        ["癸未", "甲申"]
+      );
+      for (const [i, entry] of list.entries()) {
+        A.deepEqual(entry, pastCalendar(r, "year", String(2003 + i))[0]);
+        A.equal(entry.month, undefined);
+        A.equal(entry.places[0].relation, "对宫相冲");
+      }
+      A.equal(r.data.timing, undefined);
+    }
+  }
+  const r = ask();
+  const years = value => pastCalendar(r, "range", value).map(v => v.pillar);
+  A.deepEqual(years("1991-2004"), ["辛未", "壬申", "癸未", "甲申"]);
+  A.deepEqual(years("2003-2003"), ["癸未"]);
+  A.deepEqual(years("2004-2006"), ["甲申"]);
+  A.deepEqual(years("2005-2006"), []);
+  for (const v of [
+    "2005-2002",
+    "2002-200",
+    "2002-",
+    "2002-2e03",
+    "1900-2005",
+    "2100-2100",
+    2003,
+    null,
+  ])
+    A.throws(() => years(v), /立春年/);
+  // 非候选年也须已结束，不能先过滤再校验。
+  A.throws(() => years("2002-2007"), /已经结束/);
+});
+
+test("母亲和时干不能互代，男面问、遥测、自占及错人错盘不借既往区间", () => {
+  const check = r => pastCalendar(r, "range", "2002-2005");
+  const male = ask({ clientSex: "male" }, "2018-01-04T20:00");
+  A.equal(male.roles.focus.n, 8);
+  A.equal(healthHour(male.c, male.roles.focus).n, 8);
+  for (const r of [
+    male,
+    ask({ target: "daughter" }),
+    ask({ target: "father", clientSex: "male" }),
+    ask({ relation: "solo" }),
+    ask({ present: false, readerSex: "female" }),
+    ask({}, "2018-01-01T04:00"),
+    ask({}, "2018-01-03T00:00"),
+    ask({}, "2005-12-28T19:39"),
+  ]) {
+    A.throws(() => check(r), /女.*面问母亲/);
+  }
+  const r = ask();
+  A.throws(
+    () => check({ ...r, roles: ask({ target: "daughter" }).roles }),
+    /问事原盘/
+  );
+  A.throws(() => check({ ...r, method: "chaibu" }), /问事原盘/);
+  r.c.time = "2007-03-17T11:48:01";
+  A.throws(() => check(r), /问事原盘/);
+});
+
+test("已结束年区间在问时和实际立春双截止，交节前一毫秒不开放", t => {
+  const r = ask({}, "2005-02-04T01:43:01");
+  const check = () => pastCalendar(r, "range", "2002-2004");
+  const edge = lichunOfYear(2005);
+  A.equal(Math.ceil(edge / 1000) * 1000, Date.parse(r.c.time + "+08:00"));
+  let now = edge - 1;
+  t.mock.method(Date, "now", () => now);
+  A.throws(check, /已经结束/);
+  now = edge;
+  A.deepEqual(
+    check().map(v => v.pillar),
+    ["癸未", "甲申"]
+  );
+  now = lichunOfYear(2007);
+  A.throws(() => pastCalendar(r, "range", "2002-2005"), /已经结束/);
+  A.throws(
+    () => pastCalendar(ask({}, "2005-02-04T01:43:00"), "range", "2002-2004"),
+    /女.*面问母亲/
+  );
+});

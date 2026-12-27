@@ -1,3 +1,8 @@
+import {
+  isHiddenRepeat,
+  normalHidden,
+  outerStems,
+} from "../../shared/bazi/yinHidden.ts";
 import { bidNoticePanel } from "./bidNotice.mjs";
 import { watchPartialInput } from "./partialInput.mjs";
 import { peerExample } from "./peerHour.mjs";
@@ -85,6 +90,9 @@ function bindMeetingCase(box, text) {
         b.ju !== 7 ||
         b.locate("壬") !== 1 ||
         b.center !== "丙" ||
+        !isHiddenRepeat(b) ||
+        normalHidden(b, 2, true) !== "壬丙" ||
+        outerStems(b).find(edge => edge.n === 2)?.text !== "庚" ||
         b.cells[7].sky !== "丁" ||
         b.cells[7].ground !== "戊"
     ) ||
@@ -126,7 +134,7 @@ function bindMeetingCase(box, text) {
     other.time.replace("T", " ") +
     " 问事</p>" +
     "<p>《实战案例精解》第369–371页只列午日与酉日，未给公历日期。苏总倾向强硬。书中以午日冲时干宫，另称时干平台在兑，复排时干壬在坎。此书写兑宫丁加戊，与图一致。</p>" +
-    "<small>两案同属壬戌时、阳遁七局。两书图中格留白，坤宫外圈丙壬。上图为邢总问事复排，中格丙，坤宫外圈壬丙。仅供复盘，不列入普通择吉。</small>";
+    "<small>两案同属壬戌时、阳遁七局。两书图中格留白，坤宫外圈丙壬。上图为邢总问事复排，中格丙。坤宫外圈按 W09 常排为壬丙，值符、值使同宫，按 W26 旬首入中主判为庚。仅供复盘，不列入普通择吉。</small>";
   const gods = meetingGods(c);
   if (gods) {
     replay.insertAdjacentHTML(

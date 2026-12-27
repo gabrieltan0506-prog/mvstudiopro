@@ -1,7 +1,11 @@
 import { showHiddenTables } from "./hiddenTables.mjs";
 import { hiddenFlight } from "./hiddenFlight.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
-import { hiddenVariants, normalHidden } from "../../shared/bazi/yinHidden.ts";
+import {
+  hiddenVariants,
+  isHiddenRepeat,
+  normalHidden,
+} from "../../shared/bazi/yinHidden.ts";
 import { chart, ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
@@ -82,8 +86,8 @@ const readingNotes = new Map([
   [
     "暗干伏吟",
     [
-      "异文 · 只在盘面上值符、值使同宫时提示。寄后同宫不等于原宫相同，也不等于星门全伏吟。",
-      "W21 ¶20、27–30 取时干入中，W26 ¶387 取旬首入中。W09 ¶3052–3070 有同宫常排例。对照只看暗干，原盘不变。",
+      "按用户实务，值符、值使盘面同宫就记暗干伏吟，包含寄坤后才同宫。星门全伏另查，普通择吉不因暗干伏吟单独排除。",
+      "主判用 W26 ¶387 旬首入中。W21 ¶20、27–30 时干入中及 W09 ¶3052–3070 常排只作对照。中宫地盘干不变。",
     ],
   ],
   [
@@ -405,29 +409,38 @@ export function hiddenComparisons(c) {
     c.method !== "yinpan" ||
     c.manual ||
     c.cells[1].shiftedOuter !== undefined ||
-    c.chief !== c.gate
+    !isHiddenRepeat(c)
   )
     return [];
   const { first } = hiddenVariants(c, 5, c.head);
   const same = c.pillars[3][0] === "甲" ? "甲时取旬首" : "时干与旬首同排";
-  const versions =
-    first === c.head
-      ? [["a", same + " · W21、W26", first]]
-      : [
-          ["a", "时干入中 · W21", first],
-          ["b", "旬首入中 · W26", c.head],
-        ];
-  return versions.map(([key, title, center]) => ({
-    title,
-    center,
-    outer: ring.map(n => ({ n, stem: hiddenVariants(c, n, c.head)[key] })),
-  }));
+  const versions = [
+    {
+      title:
+        "主判 · W26 旬首入中" +
+        (first === c.head ? "（W21 " + same + "）" : ""),
+      center: c.head,
+      outer: ring.map(n => ({ n, stem: hiddenVariants(c, n, c.head).b })),
+    },
+  ];
+  if (first !== c.head)
+    versions.push({
+      title: "对照 · W21 时干入中",
+      center: first,
+      outer: ring.map(n => ({ n, stem: hiddenVariants(c, n, c.head).a })),
+    });
+  versions.push({
+    title: "对照 · W09 常排",
+    center: "",
+    outer: ring.map(n => ({ n, stem: normalHidden(c, n, true) })),
+  });
+  return versions;
 }
 
 // 两图同一巳时，八宫相同。中格照录，不能把地盘中干补到纸本空格。
 export function hiddenEditions() {
   const c = chart("2005-11-18T09:45");
-  const [hour, head] = hiddenComparisons(c);
+  const [head, hour] = hiddenComparisons(c);
   const normal = ring.map(n => normalHidden(c, n, true));
   const body = ring.map(n => {
     const x = c.cells[n];
@@ -504,7 +517,7 @@ function showHiddenEditions(result) {
       );
       panel.append(second);
       note(
-        "书题天芮值符，只记时辰。中格留白，坤外癸庚双干合常排。依 W26 第 387 段以旬首庚入中，坤外只得癸。两图均按本法标禽随值符，不据此裁定异文。"
+        "书题天芮值符，只记时辰。中格留白，坤外癸庚双干合常排。依 W26 第 387 段以旬首庚入中，坤外只得癸。两图均按本法标禽随值符，保留书图原排，不改变当前主判。"
       );
       note(
         "W24 第 3277 段、W32 第 3170 段写 10:56 仍列癸巳。按本法 10:55 已换甲午、阴八局，两张书图均不按 10:56 复排。"
@@ -523,7 +536,7 @@ export function doorHiddenComparison(c) {
     c.purpose !== "question" ||
     c.manual ||
     c.cells[1].shiftedOuter !== undefined ||
-    c.chief === c.gate ||
+    isHiddenRepeat(c) ||
     c.patterns.length !== 1 ||
     c.patterns[0] !== "门伏吟"
   )
@@ -541,7 +554,7 @@ function showFlight(c, result) {
   const panel = document.createElement("details");
   panel.className = "flight-review";
   const title = document.createElement("summary");
-  title.textContent = check.note;
+  title.textContent = "另法对照 · " + check.note;
   const legend = document.createElement("small");
   legend.textContent =
     "按原方位排列，每宫依次列地盘、初飞" +
@@ -573,7 +586,7 @@ function compareHidden(c, result, versions) {
     }
     const marker = document.createElement("small");
     marker.className = "hidden-center";
-    marker.textContent = "暗干 " + center;
+    marker.textContent = center ? "暗干 " + center : "不入中";
     figure.querySelector('[data-slot="5"]').append(marker);
     group.append(figure);
   }
@@ -614,20 +627,12 @@ export function bindPatternBook(root, text, current) {
         (hit.title === "悖格" ? "（W22、W15）" : "");
       if (
         hit.marks.length ||
-        hit.notes.some(line => line.startsWith("全盘 · "))
+        (hit.title !== "暗干伏吟" &&
+          hit.notes.some(line => line.startsWith("全盘 · ")))
       )
         result.append(reviewBoard(c, caption, hit.marks));
       else
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
-      if (hit.title === "暗干伏吟" && hit.notes.length) {
-        showFlight(c, result);
-        const versions = hiddenComparisons(c);
-        compareHidden(c, result, versions);
-        if (c.purpose === "question" && versions.length) {
-          showHiddenEditions(result);
-          showHiddenTables(result);
-        }
-      }
       if (hit.title === "门伏" || hit.title === "伏吟（星伏、门伏、全伏）") {
         const alternate = doorHiddenComparison(c);
         if (alternate) {
@@ -659,6 +664,15 @@ export function bindPatternBook(root, text, current) {
         const line = document.createElement("p");
         line.textContent = note;
         result.append(line);
+      }
+      if (hit.title === "暗干伏吟" && hit.notes.length) {
+        const versions = hiddenComparisons(c);
+        compareHidden(c, result, versions);
+        showFlight(c, result);
+        if (c.purpose === "question" && versions.length) {
+          showHiddenEditions(result);
+          showHiddenTables(result);
+        }
       }
       if (hit.title === "悖格" && c.purpose === "question") {
         const panel = document.createElement("div");

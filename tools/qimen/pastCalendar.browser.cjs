@@ -136,6 +136,41 @@ const { pathToFileURL } = require("node:url");
       await fit();
       await set("#pastYear", "2005");
       A.doesNotMatch(await txt(), /另记回访/);
+      const rangeOption = '#pastUnit option[value="range"]';
+      const range = async (from, to) => {
+        A.ok(await p.$(rangeOption));
+        await p.select("#pastUnit", "range");
+        A.equal(await txt(), "");
+        await set("#pastFrom", from);
+        A.equal(await txt(), "");
+        await set("#pastTo", to);
+        return txt();
+      };
+      const pair = await range("2002", "2005");
+      A.match(
+        pair,
+        /母亲取壬.*时干壬同宫.*2003 癸未、2004 甲申.*用户实务.*W09/s
+      );
+      A.doesNotMatch(
+        pair,
+        /2002 壬午|2005 乙酉|两年多|原例对读|本月跨节|发病|病情|治疗|应期/
+      );
+      A.equal((await p.$$("#pastResult figure")).length, 1);
+      await fit();
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval("#pastResult", e => e.getClientRects().length), 0);
+      await p.emulateMediaType("screen");
+      await set("#pastFrom", "2004");
+      A.match(await txt(), /2004 甲申/);
+      A.doesNotMatch(await txt(), /2003|癸未/);
+      await set("#pastFrom", "2005");
+      A.match(await txt(), /没有未年或申年/);
+      await set("#pastFrom", "2006");
+      A.match(await txt(), /起始立春年/);
+      await set("#pastTo", "2007");
+      A.match(await txt(), /已经结束/);
+      await set("#pastTo", "200");
+      A.equal(await txt(), "");
       await p.select("#pastUnit", "ago");
       await set("#pastAgo", "3");
       A.equal(await txt(), recorded);
@@ -151,6 +186,7 @@ const { pathToFileURL } = require("node:url");
       await p.select("#targetHere", "away");
       A.equal(await txt(), "");
       await open();
+      A.equal(await p.$(rangeOption), null);
       await set("#pastYear", "2004");
       A.match(await txt(), /女儿取壬.*年支申落西南/s);
       A.doesNotMatch(await txt(), /母亲|另记回访/);
@@ -179,6 +215,33 @@ const { pathToFileURL } = require("node:url");
         await set("#pastYear", "1985");
         A.doesNotMatch(await txt(), /W14|W21|盘面比照/);
       }
+      A.equal(await p.$(rangeOption), null);
+      await set("#time", "2018-01-18T00:00");
+      await open();
+      // 公历一月还在上一立春年，2017 尚不能算已结束。
+      A.match(await range("2014", "2017"), /已经结束/);
+      await set("#pastTo", "2016");
+      A.match(await txt(), /时干丙异干同宫.*2015 乙未、2016 丙申/s);
+      A.doesNotMatch(await txt(), /2003|2004|另记回访|两年多/);
+      await fit();
+      await p.click("#chaibu");
+      A.equal(await p.$("#pastCalendar"), null);
+      await p.click("#yinpan");
+      await open();
+      A.equal(await txt(), "");
+      A.equal(await p.$eval("#pastFrom", e => e.value), "");
+      await set("#time", "2018-01-04T20:00");
+      await p.select("#anchor", "male");
+      A.equal(await p.$(rangeOption), null);
+      await p.select("#anchor", "female");
+      await set("#time", "2005-02-04T01:43:00");
+      A.equal(await p.$(rangeOption), null);
+      await set("#time", "2005-02-04T01:43:01");
+      await open();
+      A.match(await range("2003", "2004"), /2003 癸未、2004 甲申/);
+      await set("#time", "2005-02-04T01:43:00");
+      A.equal(await p.$(rangeOption), null);
+      A.equal(await txt(), "");
       await set("#time", "2005-12-28T19:35");
       await open();
       await set("#pastYear", "1997");

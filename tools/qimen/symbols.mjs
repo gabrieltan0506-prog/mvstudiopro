@@ -10,7 +10,11 @@ import { compass } from "../../shared/qimenFace.ts";
 import { branchPalace } from "./chart.mjs";
 import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { combinationBlocks } from "./combinations.mjs";
-import { normalHidden, hiddenVariants } from "../../shared/bazi/yinHidden.ts";
+import {
+  normalHidden,
+  hiddenVariants,
+  isHiddenRepeat,
+} from "../../shared/bazi/yinHidden.ts";
 import { doorPhase } from "../../shared/qimenInk.ts";
 // W09《阴盘遁甲风水现代预测学》。段号按原书非空段计，象意随所问的对象取舍。
 const entries = (group, rows) =>
@@ -217,7 +221,8 @@ function hiddenAt(c, n, full) {
         (normal.length === 2
           ? "（含寄干" + c.center + "，参看 W09 ¶2919–2937）"
           : "");
-  if (!full && c.gate !== c.chief) {
+  const repeat = isHiddenRepeat(c);
+  if (!full && !repeat) {
     return {
       stems: normal,
       text:
@@ -247,26 +252,25 @@ function hiddenAt(c, n, full) {
         "入中，则为" +
         b +
         "（W26 ¶387）。";
-  if (full) {
+  if (repeat) {
     return {
-      stems: a === b ? a : "",
+      stems: b,
       text:
-        "星门全伏吟。" +
-        hiddenOrigin(c) +
-        plan +
-        (a === b
-          ? ""
-          : "王氏癸巳时例中宫写癸，两个版本分列，不合并判读（W09 ¶3121–3141）。"),
+        "暗干伏吟。主判隐干" +
+        b +
+        "（W26 ¶387，旬首入中）。" +
+        (full ? "星门全伏吟。" : "") +
+        (hiddenOrigin(c) || "值符、值使同宫。") +
+        "对照：" +
+        ordinary +
+        "（W09 ¶3052–3070）。" +
+        plan,
     };
   }
-  // W09 ¶3052 等同宫仍常排，W21 ¶27–30 则注明暗干伏吟，二者分列。
   return {
-    stems: normal,
+    stems: a === b ? a : "",
     text:
-      ordinary +
-      (c.chief === 2 ? "。" + hiddenOrigin(c) : "。值使、值符同宫，") +
-      "原书有按常法排的例子（W09 ¶3052–3070）。若另按暗干伏吟求变（W21 ¶27–30），" +
-      plan,
+      "星门全伏吟。" + plan + (a === b ? "" : "两种入中结果分列，不合并判读。"),
   };
 }
 

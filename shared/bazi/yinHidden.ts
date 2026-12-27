@@ -39,7 +39,16 @@ export function normalHidden(c: Board, n: number, vertical = false) {
   return reverse ? pair[1] + pair[0] : pair;
 }
 
-// W21 ¶20 时干入中，W26 ¶387 旬首入中。保留两说，不替使用者选定其一。
+// 用户实务按寄后的盘面同宫判定。与星门伏吟分别检查。
+export function isHiddenRepeat(c: Pick<Board, "chief" | "gate" | "method">) {
+  return (
+    (!c.method || c.method === "yinpan") &&
+    c.chief === c.gate &&
+    ring.some(n => n === c.chief)
+  );
+}
+
+// W21 ¶20 时干入中，W26 ¶387 旬首入中。
 export function hiddenVariants(c: Board, n: number, head: string) {
   const hour = c.pillars[3][0];
   const first = hour === "甲" ? head : hour;
@@ -65,6 +74,7 @@ export function outerStems(c: Board) {
   const head = cycle[((ix - j + 12) % 12) / 2];
   if (ix < 0 || j < 0 || !head) throw Error("暗干时柱无效");
   return ring.map(n => {
+    if (isHiddenRepeat(c)) return { n, text: hiddenVariants(c, n, head).b };
     if (!full) return { n, text: normalHidden(c, n, true) };
     const { a, b } = hiddenVariants(c, n, head);
     return { n, text: a === b ? a : a + "／" + b };
