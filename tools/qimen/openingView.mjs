@@ -106,6 +106,18 @@ export function bindOpeningReview(root, c) {
     try {
       if (planned.validity.badInput) throw Error("请填完整的拟办时间。");
       const v = openingReview(c, picker.value, planned.value || undefined);
+      if (v.exclusions.length) {
+        const origin = document.createElement("p");
+        origin.id = "openingOrigin";
+        origin.textContent =
+          "原问局见" +
+          v.exclusions.join("、") +
+          "。拟办时段另起盘核对。" +
+          (v.exclusions.some(x => /伏吟|反吟/.test(x))
+            ? "W27 第 1859 段提到伏吟选冲、反吟选合，冲合哪一支尚未明确。"
+            : "");
+        result.append(origin);
+      }
       result.append(
         reviewBoard(c, c.time.replace("T", " ") + " · 问事盘", v.marks)
       );

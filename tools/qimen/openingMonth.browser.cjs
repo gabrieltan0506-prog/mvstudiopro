@@ -178,10 +178,32 @@ const { pathToFileURL } = require("node:url");
       await set(month, "2026-12");
       await p.click(run);
       A.match(await text(list), /早于问事/);
+      const origin = "#openingOrigin";
+      for (const [when, marks] of [
+        ["2027-01-25T16:55:21", "门伏吟"],
+        ["2027-01-26T22:55:21", "星反吟"],
+        ["2027-02-02T22:55:21", "星伏吟"],
+        ["2027-01-27T06:55:21", "门反吟、五不遇时"],
+      ]) {
+        await set("#time", when);
+        await p.click("#openingCase summary");
+        await p.select(year, "壬午");
+        A.ok((await text(origin)).includes("原问局见" + marks + "。"));
+        await set(time, "2027-02-04T00:55");
+        A.doesNotMatch(await text(heading), /整局不取|伏吟|反吟/);
+        A.match(await text(origin), /冲合.*未明/);
+        await set(month, "2027-02");
+        await p.click(run);
+        A.ok((await text(origin)).includes(marks));
+        A.ok(await p.$eval(origin, e => e.scrollWidth <= e.clientWidth + 1));
+        await p.select(year, "");
+        A.equal(await p.$(origin), null);
+      }
       // 首选来自同一月表，点选回查不改原问。手填与换月不能冒充首选。
       await set("#time", "2026-12-27T12:31:24");
       await p.click("#openingCase summary");
       await p.select(year, "丙寅");
+      A.equal(await p.$(origin), null);
       await set(month, "2027-02");
       await p.click(run);
       const pick = "#openingPick";
