@@ -145,6 +145,17 @@ const A = require("node:assert/strict");
         await p.$eval(panel, n => n.scrollWidth <= n.clientWidth + 1),
         true
       );
+      await set("2024-01-01T20:10:30");
+      await open();
+      await select(3);
+      A.match(
+        await text(panel),
+        /伏吟远转参看兑七宫.*原宫不空.*不以参看宫另定冲实/s
+      );
+      A.match(await text(panel + " details"), /庚午月 · 冲动/);
+      const extra = await text(panel + " details:last-child");
+      A.match(extra, /丁卯月 · 对宫相冲/);
+      A.doesNotMatch(extra, /冲实/);
       await set("2028-10-09T22:13:54");
       for (const [presence, tab, entry] of [
         ["away", 3, "艮八"],

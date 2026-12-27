@@ -59,8 +59,8 @@ export function projectTiming(r) {
       }));
   function track(n) {
     const move = route(c, n, present);
-    // W06 ¶140 转入又空，不再以空亡论这一次转入。原图、原位与冲填月份保留。
-    const ignoreVoid = move.reason === "空亡" && c.cells[move.dest].void;
+    // 原空转又空依 W06 ¶140。全伏吟转入的参看宫见空也不另定冲实。
+    const ignoreVoid = move.dest !== n && c.cells[move.dest].void;
     return {
       n,
       ...move,
@@ -200,8 +200,12 @@ export function projectPanel(r, focus) {
         add(
           content,
           "p",
-          dest +
-            "在原图也标空。依王氏 W06 第140段，转入后不再论空，此处只标对宫相冲。"
+          t.reason === "空亡"
+            ? dest +
+                "在原图也标空。依王氏 W06 第140段，转入后不再论空，此处只标对宫相冲。"
+            : "全伏吟依 W09 第2079段、W21 第77段转宫参看。原宫不空，" +
+                dest +
+                "在原图标空。本页只列对宫相冲，不以参看宫另定冲实。"
         );
       if (ref)
         add(

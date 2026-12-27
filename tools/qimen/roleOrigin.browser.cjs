@@ -108,6 +108,10 @@ const A = require("node:assert/strict");
         await txt("#palaceTrace"),
         /星门全伏吟。前因和后续每条路的第一步都回到坤二宫/
       );
+      await set("#time", "2024-01-05T04:10:30");
+      await trace(/伏吟近转参看艮八宫.*原宫不空，参看宫在原图标空，只转一次/);
+      A.match(await txt(".lead"), /艮八宫庚击刑/);
+      A.doesNotMatch(await txt(".lead"), /艮八宫空亡/);
       await set("#time", "2021-01-01T08:08");
       await trace(/只有星伏吟。前因和后续每条路的第一步都回到离九宫/);
       await set("#time", "2021-01-01T18:08");

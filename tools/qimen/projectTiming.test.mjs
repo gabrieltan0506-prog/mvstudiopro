@@ -164,3 +164,22 @@ test("W06 ¶140 开门近空与资金远空分别转入另一空宫，原宫冲�
       A.equal(m.action, m.n === once.n ? "填实" : "对宫相冲");
   }
 });
+
+test("全伏吟原宫不空，转入空宫只列对宫相冲，不改原宫冲填", () => {
+  for (const [time, present, field, n, dest] of [
+    ["2024-01-01T20:10:30", true, "funds", 1, 2],
+    ["2024-01-01T20:10:30", false, "funds", 1, 7],
+    ["2024-01-04T08:10:30", true, "opening", 6, 8],
+    ["2024-01-07T16:10:30", false, "opening", 6, 9],
+  ]) {
+    const v = get(time, { present });
+    const t = v[field];
+    A.deepEqual([t.reason, t.n, t.dest], ["伏吟", n, dest]);
+    A.equal(v.c.cells[n].void, false);
+    A.equal(v.c.cells[dest].void, true);
+    A.ok(t.origin.some(m => m.action === "冲动"));
+    A.ok(t.moved.some(m => m.action === "对宫相冲"));
+    for (const m of t.moved)
+      A.equal(m.action, m.n === dest ? "填实" : "对宫相冲");
+  }
+});

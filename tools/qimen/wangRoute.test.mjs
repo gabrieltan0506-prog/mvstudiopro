@@ -174,3 +174,28 @@ for (const key of ["job", "rank", "study"]) {
   // 震三同时是岗位原宫，不能因当事人转入震三而略去岗位原宫空亡。
   A.match(read(14, true).detail, /艮八宫空亡、门迫、丁入墓，震三宫空亡/);
 }
+
+// W09 ¶2079、W21 ¶77。全伏原宫不空，参看宫才见空，不能另算原宫受阻。
+for (const key of ["job", "rank", "study"]) {
+  const read = (time, present) =>
+    consult(time, key, { present, subject: "地理" });
+  const near = read("2024-01-05T04:10:30", true);
+  A.equal(near.positions[0].method, "伏吟近转");
+  A.equal(near.positions[0].dest, 8);
+  A.ok(near.c.cells[8].void);
+  A.doesNotMatch(near.detail, /艮八宫空亡/);
+  A.match(near.detail, /艮八宫庚击刑/);
+  const far = read("2024-01-05T22:10:30", false);
+  A.equal(far.positions[0].method, "伏吟远转");
+  A.ok(far.c.cells[1].void);
+  A.doesNotMatch(far.detail, /坎一宫空亡/);
+}
+// 参看宫同时是岗位原宫时，空亡按岗位原位保留。
+A.match(
+  consult("2024-02-12T04:10:30", "job", { present: true }).detail,
+  /坤二宫空亡、乙入墓/
+);
+A.match(
+  consult("2024-03-23T12:10:30", "job", { present: false }).detail,
+  /巽四宫空亡/
+);

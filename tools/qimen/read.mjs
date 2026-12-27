@@ -531,14 +531,11 @@ export function consult(
     );
     return [...places]
       .flatMap(n => {
-        // W06 ¶140 转入又空不重复论空。同一宫是任一方的原宫时仍按原宫核对。
+        // W06 ¶140、W09 ¶2079。空亡和全伏均只转一次。任一方的原宫仍独立核空。
         const cell = c.cells[n];
-        const again =
-          n !== me.n &&
-          n !== x.n &&
-          [me, x].every(p => p.dest !== n || p.reason === "空亡");
+        const referenceOnly = n !== me.n && n !== x.n;
         const labels = palaceLabels(n, cell, c.chief).filter(
-          mark => !again || mark !== "空亡"
+          mark => !referenceOnly || mark !== "空亡"
         );
         return labels.length ? [cell.name + "宫" + labels.join("、")] : [];
       })
