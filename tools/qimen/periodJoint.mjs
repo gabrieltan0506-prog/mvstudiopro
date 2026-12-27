@@ -92,6 +92,8 @@ function siteChecks(chart, pan, roles) {
 
 import { observe } from "../../server/services/fullReport/engine/indicators.ts";
 import { marker } from "../../server/services/fullReport/engine/markers.ts";
+import { bridgeView } from "./stemBridgeView.mjs";
+import { stemBridgeReview } from "../../server/services/fullReport/engine/remedies.ts";
 import { natalOf } from "../../server/services/fullReport/engine/structure.ts";
 import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
 import { capitalAndSales } from "../../shared/bazi/yinBusiness.ts";
@@ -129,6 +131,14 @@ export function periodJoint(chart, pan, s, timing) {
       s.luck[s.half]
     );
     const a = observe(natal, "annual", annualName, [l.external]);
+    const bridges = stemBridgeReview(natal, l, a);
+    if (bridges.hits.length)
+      rows.push({
+        topic: "五合通关",
+        bz: bridges.hits.map(h => h.title).join("、"),
+        action: "先看合的作用，再核通关条件。",
+        bridges,
+      });
     const facts = area =>
       [l, a]
         .flatMap(o => o.hits.filter(h => h.area === area).map(h => h.text))
@@ -305,24 +315,25 @@ export function periodJoint(chart, pan, s, timing) {
 export function jointView(rows, escape) {
   if (!rows.length) return '<p class="joint-empty">本段暂不作专题判断。</p>';
   return rows
-    .map(
-      r =>
-        '<section class="joint-topic"><h4>' +
-        escape(r.topic) +
-        "</h4>" +
-        (r.bz ? "<p><b>八字做功</b>　" + escape(r.bz) + "</p>" : "") +
-        (r.qm ? "<p><b>奇门盘面</b>　" + escape(r.qm) + "</p>" : "") +
-        "<p><b>应对</b>　" +
-        escape(r.action) +
-        "</p>" +
-        (r.site
-          ? "<p><b>化解前核对</b>　一次只核一处，确认实际情况后再选一种处理方式。</p>" +
-            r.site
-              .split("\n")
-              .map(line => '<p class="joint-site">' + escape(line) + "</p>")
-              .join("")
-          : "") +
-        "</section>"
+    .map(r =>
+      r.bridges
+        ? bridgeView(r.bridges, escape)
+        : '<section class="joint-topic"><h4>' +
+          escape(r.topic) +
+          "</h4>" +
+          (r.bz ? "<p><b>八字做功</b>　" + escape(r.bz) + "</p>" : "") +
+          (r.qm ? "<p><b>奇门盘面</b>　" + escape(r.qm) + "</p>" : "") +
+          "<p><b>应对</b>　" +
+          escape(r.action) +
+          "</p>" +
+          (r.site
+            ? "<p><b>化解前核对</b>　一次只核一处，确认实际情况后再选一种处理方式。</p>" +
+              r.site
+                .split("\n")
+                .map(line => '<p class="joint-site">' + escape(line) + "</p>")
+                .join("")
+            : "") +
+          "</section>"
     )
     .join("");
 }

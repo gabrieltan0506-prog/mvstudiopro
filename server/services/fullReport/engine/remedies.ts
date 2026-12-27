@@ -1,5 +1,7 @@
+import { inspectBridges } from "./stemBridge";
 import {
   BRANCHES,
+  BRANCH_ELEMENT,
   HIDDEN_STEMS,
   tenGod,
   detectRelationsWithExternal,
@@ -149,4 +151,25 @@ export function remedyReading(
     ? "若想取象，本月可用" + colors[chart.roleOf(4)] + "衣著，不另加佩飾。"
     : "";
   return suggestion + action + color + focus;
+}
+
+// 仅供内部生时岁运复核，和客户印本、流日分数分开。
+export function stemBridgeReview(
+  chart: Natal,
+  luck: Observation,
+  annual: Observation
+) {
+  const { table, hits } = inspectBridges(chart, luck.external, annual.external);
+  const directions = hits.some(h => h.review)
+    ? checkDirections(chart, [luck, annual])
+    : [];
+  return {
+    table,
+    hits: hits.map(h => ({
+      ...h,
+      checks: h.review
+        ? directions.filter(d => BRANCH_ELEMENT[d.branch] === h.row.via)
+        : [],
+    })),
+  };
 }
