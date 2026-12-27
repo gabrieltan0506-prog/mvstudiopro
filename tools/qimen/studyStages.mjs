@@ -72,6 +72,13 @@ export function examComparison(c, student, learner, read, restore, refresh) {
   for (const [key, label] of Object.entries(stages))
     choice.add(new Option(label, key));
   let records = {};
+  let savedEntries = [];
+  choice.onchange = () => {
+    if (!root.isConnected) return;
+    msg.textContent = "";
+    // 切换环节只复核同值的已存记录，不替换正在填写的时间。
+    refresh(savedEntries, choice.value);
+  };
   function update(next, saved) {
     if (!root.isConnected) return;
     msg.textContent = "";
@@ -126,6 +133,7 @@ export function examComparison(c, student, learner, read, restore, refresh) {
         view.append(reviewBoard(c, "考生原宫与各阶段月支", marks), hint);
       }
       records = next;
+      savedEntries = entries;
       out.replaceChildren(view);
       refresh(entries, saved);
     } catch (e) {

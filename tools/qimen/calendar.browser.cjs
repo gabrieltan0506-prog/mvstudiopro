@@ -200,6 +200,18 @@ const { pathToFileURL } = require("node:url");
       A.match(await text(records), /公布成绩.*午月.*缩小范围/s);
       A.doesNotMatch(await text(records), /巳月/);
       A.equal((await p.$$("#studyResult [data-slot]")).length, 9);
+      // 改选回访不继承成绩的先后限制，也不直接记入或更改上方输入。
+      await p.select(stages + " select", "feedback");
+      A.doesNotMatch(await text(records), /回访/);
+      A.match(await text("#studyResult"), /月支巳.*月支午/s);
+      await p.click(stages + " [data-record]");
+      await p.select(stages + " select", "scores");
+      A.match(await text("#studyResult"), /公布成绩.*月支午/s);
+      A.doesNotMatch(await text("#studyResult"), /月支巳/);
+      await p.select(stages + " select", "exam");
+      A.equal(await p.$eval("#studyMonth", n => n.value), "2027-06");
+      A.match(await text("#studyResult"), /月支巳.*月支午/s);
+      await p.click(stages + ' [aria-label="移除回访"]');
       await p.click(records + " button");
       await p.click(records + " .when-pick:nth-of-type(2) button");
       A.match(await text("#studyResult"), /公布成绩.*2027-06-08.*月支午/s);
