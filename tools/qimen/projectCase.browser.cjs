@@ -74,6 +74,28 @@ const A = require("node:assert/strict");
         /开工.*坤二.*巽四.*6月5日前.*芒种 2006-06-06 03:37:03.*未记实际开工/
       );
       A.match(stages[2], /资金到位.*戊.*六月前和七八月.*未记实际到账/);
+      const buttons = await p.$$("#projectCase .when-pick button");
+      for (const [i, slots, labels] of [
+        [1, [3, 7], /文书丁、月令卯/],
+        [2, [2, 4], /近转定时/],
+        [3, [2], /资金戊/],
+        [0, [2, 3, 4, 7], /开门、资金戊/],
+      ]) {
+        await buttons[i].click();
+        A.deepEqual(
+          await p.$$eval("#projectCase [data-slot][data-tone]", ns =>
+            ns.map(n => Number(n.dataset.slot)).sort()
+          ),
+          slots
+        );
+        A.match(await text("#projectCase figure"), labels);
+        A.deepEqual(
+          await p.$$eval("#projectCase section:not([hidden])", ns =>
+            ns.map(n => n.textContent)
+          ),
+          i ? [stages[i - 1]] : stages
+        );
+      }
       A.deepEqual(await current(), before);
       A.equal(
         await p.$eval("#projectCase", n => n.scrollWidth <= n.clientWidth + 1),

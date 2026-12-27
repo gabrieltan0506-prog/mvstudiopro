@@ -1,4 +1,4 @@
-import { chart, palace, ring } from "./chart.mjs";
+import { branchPalace, chart, palace, ring } from "./chart.mjs";
 import { route } from "./read.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import {
@@ -11,6 +11,7 @@ import {
 export function projectCase() {
   const board = chart("2006-03-17T22:00", "yinpan");
   const self = board.locate(board.pillars[2][0]);
+  const monthPalace = branchPalace(board.pillars[1][1]);
   const contract = board.locate(board.pillars[3][0]);
   const gate = ring.find(n => board.cells[n].door === "开");
   const capital = board.locate("戊");
@@ -20,6 +21,7 @@ export function projectCase() {
     board.dun !== "阳" ||
     board.ju !== 7 ||
     self !== 7 ||
+    monthPalace + self !== 10 ||
     contract !== 3 ||
     gate !== 2 ||
     capital !== 2 ||
@@ -42,6 +44,19 @@ export function projectCase() {
       [capital, "资金戊"],
       [shift.dest, "开门近转"],
     ],
+    // 只回指书中实际取用的宫。资金与开门同宫，书中未说资金也转看巽宫。
+    stageMarks: [
+      [
+        [self, "本人乙"],
+        [contract, "文书丁"],
+        [monthPalace, "月令卯"],
+      ],
+      [
+        [gate, "开门空亡"],
+        [shift.dest, "近转定时"],
+      ],
+      [[capital, "资金戊"]],
+    ],
     stages: [
       [
         "签约",
@@ -60,17 +75,17 @@ export function projectCase() {
           palace(gate) +
           "宫落空，面问近转" +
           palace(shift.dest) +
-          "宫。书中判断6月5日前可以开工，七八月才走上正轨。",
+          "宫定时。书中判断6月5日前可以开工，七八月才走上正轨。",
         "按北京时间，交节后首个整秒为" +
           term(6) +
-          "。书中的6月5日不能改作芒种交节日。未记实际开工日时。",
+          "。6月5日仍在巳月，不能把书中的日期改作芒种交节日。未记实际开工日时。",
       ],
       [
         "资金到位",
         "天盘戊在" +
           palace(capital) +
           "宫。书中按戊的落宫另看资金，分为六月前和七八月两批。",
-        "开门与戊虽同宫，开工期限和资金批次仍分开。原书未记实际到账日时。",
+        "开门与戊虽同宫，开工期限和资金批次仍分开。这是原断，未记实际到账日时。",
       ],
     ],
   };
@@ -99,14 +114,36 @@ export function projectExample() {
       "p",
       "《帝王之术·凤麟奇门风水学》第270–273页。原书只记亥时，取22:00复排。下列期限只属此案，不列入择吉，也不写入本次实收。"
     );
-    const { board, marks, stages } = data;
-    box.append(
-      reviewBoard(
-        board,
-        "2006-03-17 · " + board.pillars.join(" ") + " · 阳遁" + board.ju + "局",
-        marks
-      )
-    );
+    const { board, marks, stageMarks, stages } = data;
+    const choices = document.createElement("div");
+    choices.className = "when-pick";
+    const frame = document.createElement("div");
+    frame.setAttribute("aria-live", "polite");
+    box.append(choices, frame);
+    for (const [i, label] of ["三项合看", ...stages.map(s => s[0])].entries()) {
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.textContent = label;
+      pick.onclick = () => {
+        for (const button of choices.children)
+          button.setAttribute("aria-pressed", String(button === pick));
+        frame.replaceChildren(
+          reviewBoard(
+            board,
+            "2006-03-17 · " +
+              board.pillars.join(" ") +
+              " · 阳遁" +
+              board.ju +
+              "局",
+            i ? stageMarks[i - 1] : marks
+          )
+        );
+        box.querySelectorAll("section").forEach((section, index) => {
+          section.hidden = i !== 0 && i !== index + 1;
+        });
+      };
+      choices.append(pick);
+    }
     for (const [title, reading, reply] of stages) {
       const item = document.createElement("section");
       add(item, "h4", title);
@@ -114,6 +151,7 @@ export function projectExample() {
       add(item, "small", reply);
       box.append(item);
     }
+    choices.firstElementChild.click();
   };
   return box;
 }
