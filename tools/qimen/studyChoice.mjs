@@ -48,6 +48,22 @@ export function studyStep(c, child, client) {
   return { marks, lines };
 }
 
+// 两张教材原图的外圈从坎起顺看都对应戊入中。W14 为旬首所遁，W18 为时干。
+// 只在各自的盘例内逐字核对，不按值符与值使是否同宫推定其他盘的版本。
+function textbookEdges(c, key) {
+  const center = hiddenVariants(c, 5, c.head)[key];
+  if (center !== "戊") return null;
+  const edges = ring.map(n => ({
+    n,
+    text:
+      hiddenVariants(c, n, c.head)[key] +
+      (key === "a" && n === 2 ? center : ""),
+  }));
+  const original =
+    key === "a" ? "癸 辛 丙 乙 壬 丁戊 庚 己" : "癸 辛 丙 乙 壬 丁 庚 己";
+  return edges.map(e => e.text).join(" ") === original ? edges : null;
+}
+
 export function schoolExample() {
   const c = chart("2006-06-09T18:20");
   const son = findPerson(c, {
@@ -70,7 +86,8 @@ export function schoolExample() {
     c.cells[4].god !== "九天"
   )
     return null;
-  return { c, step };
+  const edges = textbookEdges(c, "b");
+  return edges ? { c, step, edges } : null;
 }
 
 // W18 ¶1267–1285、1315–1318。母女同宫，前后两条路径第一步都到兑。
@@ -100,15 +117,8 @@ export function daughterExample() {
     west.door !== "伤"
   )
     return null;
-  // 只对照本例。原图坤二外另列入中之戊，不把这条寄法推广到所有同宫盘。
-  const center = hiddenVariants(c, 5, c.head).first;
-  const edges = ring.map(n => ({
-    n,
-    text: hiddenVariants(c, n, c.head).a + (n === 2 ? center : ""),
-  }));
-  if (edges.map(x => x.text).join(" ") !== "癸 辛 丙 乙 壬 丁戊 庚 己")
-    return null;
-  return { c, step, edges };
+  const edges = textbookEdges(c, "a");
+  return edges ? { c, step, edges } : null;
 }
 
 export function schoolReview(c, child, client, target) {
@@ -145,19 +155,37 @@ export function schoolReview(c, child, client, target) {
       add("p", "原例盘面待复核。", body);
       return;
     }
-    const figure = reviewBoard(
-      example.c,
+    const title =
       "教材原例 · " +
-        (daughter ? "2011 年 4 月 13 日 11:09" : "2006 年 6 月 9 日 18:20"),
-      example.step.marks
-    );
-    body.append(figure);
+      (daughter ? "2011 年 4 月 13 日 11:09" : "2006 年 6 月 9 日 18:20");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    body.append(toggle);
+    const view = document.createElement("div");
+    body.append(view);
+    const showEdges = original => {
+      const figure = reviewBoard(example.c, title, example.step.marks);
+      if (original)
+        for (const { n, text } of example.edges) {
+          const el = figure.querySelector('[data-outer="' + n + '"]');
+          el.textContent = text;
+          el.setAttribute("aria-label", "暗干" + text);
+        }
+      const note = document.createElement("small");
+      note.textContent = original
+        ? (daughter
+            ? "原图暗干 · 时干戊入中，西南另寄戊。"
+            : "原图暗干 · 旬首所遁的戊入中。") +
+          "中格仍标地盘干" +
+          example.c.center +
+          "。"
+        : "引擎常排暗干 · 按值使门起排，教材原图另列。";
+      view.replaceChildren(note, figure);
+      toggle.textContent = original ? "对照常排暗干" : "回看原图暗干";
+      toggle.onclick = () => showEdges(!original);
+    };
+    showEdges(true);
     if (daughter) {
-      for (const { n, text } of example.edges) {
-        const el = figure.querySelector('[data-outer="' + n + '"]');
-        el.textContent = text;
-        el.setAttribute("aria-label", "暗干" + text);
-      }
       add(
         "p",
         "母亲日干戊，女儿时干戊。" +
@@ -167,7 +195,7 @@ export function schoolReview(c, child, client, target) {
       );
       add(
         "small",
-        "W18 第 1267–1285、1315–1318 段。原图外圈与时干戊入中相符，西南另寄戊。正东暗干为丙，只用于本例，不改问事盘。原文没写翻宫方向，也未记最终录取结果。",
+        "W18 第 1267–1285、1315–1318 段。正东暗干原图为丙，常排为癸。只切换教材外圈。原文没写翻宫方向，也未记最终录取结果。",
         body
       );
       return;
@@ -181,7 +209,7 @@ export function schoolReview(c, child, client, target) {
     );
     add(
       "small",
-      "W14 第 163–190 段。原图正东地盘为乙，宫外为丙，正文写壬加丙。此处按图中地盘乙翻宫。外圈暗干按本引擎重排，与原图有差异。",
+      "W14 第 163–190 段。原图正东地盘为乙，宫外为丙，正文写壬加丙。此处按图中地盘乙翻宫。正东暗干常排为戊。原图外圈与旬首入中排法相符，但值符、值使分宫，不能据此断暗干伏吟。",
       body
     );
   };

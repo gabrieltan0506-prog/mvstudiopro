@@ -384,7 +384,28 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval(source, e => getComputedStyle(e).display), "none");
       await p.emulateMediaType("screen");
       const prior = await p.$eval(actual, e => e.outerHTML);
+      const edge = source + ' [data-outer="3"]',
+        toggle = source + " button";
+      const sourceBoard = source + " .review-board";
+      const sourceBefore = await p.$eval(sourceBoard, e => e.outerHTML);
+      await p.click(toggle);
+      A.equal(await text(edge), "癸");
+      A.match(await text(source), /常排暗干.*回看|回看.*常排暗干/s);
+      await p.click(toggle);
+      A.equal(await p.$eval(sourceBoard, e => e.outerHTML), sourceBefore);
       await p.select(selectCase, "son");
+      A.equal(await text(edge), "丙");
+      A.equal(await text(source + ' [data-outer="2"]'), "丁");
+      A.match(await text(source), /原图暗干.*旬首.*地盘干己/);
+      A.match(await text(source + ' [data-slot="5"]'), /己/);
+      await fit();
+      if (process.argv[3])
+        await (
+          await p.$(source)
+        ).screenshot({ path: process.argv[3] + "/hidden" + width + ".png" });
+      await p.click(toggle);
+      A.equal(await text(edge), "戊");
+      A.equal(await p.$eval(edge, n => n.getAttribute("aria-label")), "暗干戊");
       A.match(await text(source), /2006 年.*时干癸换壬/s);
       A.doesNotMatch(await text(source), /2011 年/);
       A.equal(await p.$eval(actual, e => e.outerHTML), prior);

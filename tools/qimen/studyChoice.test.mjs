@@ -3,7 +3,22 @@ import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { daughterExample, schoolExample, studyStep } from "./studyChoice.mjs";
 import { manualChart } from "./chart.mjs";
 import { consult } from "./read.mjs";
-const { c, step } = schoolExample();
+const { c, step, edges } = schoolExample();
+A.deepEqual([c.center, c.head, c.pillars[3]], ["己", "戊", "癸酉"]);
+A.deepEqual(
+  edges.map(({ n, text }) => [n, text]),
+  [
+    [1, "癸"],
+    [8, "辛"],
+    [3, "丙"],
+    [4, "乙"],
+    [9, "壬"],
+    [2, "丁"],
+    [7, "庚"],
+    [6, "己"],
+  ]
+);
+A.equal(outerStems(c).find(x => x.n === 3).text, "戊");
 A.deepEqual(step.marks, [
   [3, "考生壬"],
   [4, "天盘乙"],
