@@ -266,7 +266,7 @@ function routeLine(me) {
     me.reason === "空亡"
       ? "逢空，按" + me.method + "参看"
       : "未逢空亡，按" + me.method + "参看";
-  return why + "。" + origin + " → " + me.cell.name + "宫，原宫信息保留。";
+  return why + "，" + origin + " → " + me.cell.name + "宫，原宫信息保留。";
 }
 function renderRoles({ roles, positions }) {
   const { mode, client, reader, focus } = roles;
@@ -295,17 +295,30 @@ function renderRoles({ roles, positions }) {
     mode +
     " · " +
     who +
-    "逢空用" +
-    (focus.present ? "近空" : "远空") +
+    (focus.present ? "在场" : "不在场") +
     "</b><small>" +
     intro +
+    '</small><small data-route="focus">' +
+    who +
+    "（" +
+    focus.stem +
+    "）" +
     routeLine(positions[0]) +
+    "</small>" +
     (roles.clientRoute
-      ? (home ? home.principal + "主事，" : "来问者本人：") +
-        routeLine(roles.clientRoute)
+      ? '<small data-route="client">' +
+        (home ? home.principal + "主事" : "来问者") +
+        (roles.clientRoute.present ? "在场" : "不在场") +
+        "（" +
+        client.stem +
+        "）" +
+        routeLine(roles.clientRoute) +
+        "</small>"
       : "") +
-    (client.n === reader.n ? "双方原宫相同，各按自己的身份取用。" : "") +
-    "</small></div>"
+    (client.n === reader.n
+      ? "<small>双方原宫相同，各按自己的身份取用。</small>"
+      : "") +
+    "</div>"
   );
 }
 function gridCell(n, { c, positions, roles }) {
