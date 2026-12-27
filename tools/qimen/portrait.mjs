@@ -275,6 +275,7 @@ export function portrait({
   hourNote,
   direction,
   dirColor,
+  gods,
   pattern,
   purposes,
   route,
@@ -308,7 +309,7 @@ export function portrait({
     "</g>";
   const gate = (y, size, color) =>
     text(600, y, cell.door + "门", size, color, brush, 4, 0.018);
-  const info = [[cell.god + "　天" + cell.star + "　", next.deep], ...stems];
+  const info = [["天" + cell.star + "　", next.deep], ...stems];
   const detail = pattern || cell.door + "门 · " + direction;
   let b;
   if (fan) {
@@ -335,10 +336,12 @@ export function portrait({
       drawBoard(600, multi ? 1245 : 1257, multi ? 621 : 645) +
       couplets(145, 1030, 54, 77, ink);
     b +=
-      text(226, 634, info, 31, ink, kai, 1) +
+      text(226, 610, gods[0], 29, ink, song, 1) +
+      text(976, 610, gods[1], 29, ink, song, 1) +
+      text(226, 658, info, 31, ink, kai, 1) +
       text(
         976,
-        634,
+        658,
         detail,
         Math.min(34, Math.floor(310 / detail.length) - 1),
         main.deep,
@@ -364,6 +367,7 @@ export function portrait({
       text(600, 384, pillars, 30, ink, kai, hourNote ? 1 : 3);
     b +=
       drawBoard(600, 795, 707) +
+      text(600, 1191, gods.join("　·　"), 29, ink, song, 1) +
       text(600, 1246, direction + "方", 35, dirColor, song, 5) +
       cloud(359, 1252, 0.63, goldInk) +
       cloud(841, 1252, 0.63, goldInk, true);

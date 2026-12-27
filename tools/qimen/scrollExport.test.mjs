@@ -390,6 +390,7 @@ try {
         title,
         route,
         purpose,
+        details: ["天盘" + cell.god, "地盘" + cell.earthGod, item.pattern],
       });
       const suffix = [
         row.date,
@@ -475,6 +476,8 @@ try {
       );
       if (period.board.hourGod.label)
         A.ok(result.label.includes(period.board.hourGod.label));
+      for (const word of entries.at(-1).details)
+        A.ok(result.label.includes(word), word);
       entries.at(-1).label = result.label;
       A.ok(result.departure.includes(route), result.departure);
       A.equal(result.purpose.map(t => t.content).join(""), purpose);
@@ -643,6 +646,8 @@ try {
             text.normalize("NFKC").includes(purpose.normalize("NFKC")),
             text
           );
+          for (const word of entries[i].details)
+            A.ok(text.normalize("NFKC").includes(word.normalize("NFKC")), word);
           A.ok(!text.includes("不应入册"));
         }
       } finally {

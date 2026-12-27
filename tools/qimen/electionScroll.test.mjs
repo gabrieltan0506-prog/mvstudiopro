@@ -47,6 +47,23 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     p = row.periods[0];
   const v = p.check[0] ?? p.reviewed[0];
   A.equal(v.n, target);
+  const c = p.board.cells[target];
+  for (const style of ["landscape", "red", "fan"]) {
+    const output = electionScroll(row, p, v, style);
+    const label = output.match(/aria-label="([^"]+)"/)[1];
+    const words = output.replace(/<[^>]+>/g, "");
+    for (const name of ["天盘" + c.god, "地盘" + c.earthGod, v.pattern]) {
+      A.ok(label.includes(name), style + " 图名缺少" + name);
+      A.ok(words.includes(name), style + " 画面缺少" + name);
+    }
+    const changed = structuredClone(row);
+    const next = changed.periods[0];
+    next.board.cells[target].earthGod = c.god;
+    A.throws(
+      () => electionScroll(changed, next, next.check[0], style),
+      /已入选/
+    );
+  }
   A.throws(() => electionScroll(row, p, v, "old"), /重新选择版式/);
   for (const style of ["red", "fan"]) {
     const poster = electionScroll(row, p, v, style);
@@ -62,7 +79,6 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   A.ok(svg.includes(`data-target="${target}"`));
   A.equal(svg.match(/data-palace=/g).length, 9);
   A.equal(svg.match(/data-rim=/g).length, 8);
-  const c = p.board.cells[target];
   A.equal(electionScroll(row, p, v), svg);
   A.ok(svg.includes(`data-scroll-title="${title}"`));
   A.ok(

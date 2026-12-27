@@ -322,13 +322,22 @@ export function electionScroll(
     [c.ground[0], symbolInk(c.ground[0])],
   ];
   const pattern = item.pattern || (dragon ? "青龙回首" : "");
-  const line = pattern || c.god + " · 天" + c.star;
-  const key = pattern ? [[c.god + "　天" + c.star + "　", ink], ...pair] : pair;
+  // 九宫和题联保留原局天盘神。取用宫另列双盘，地盘判格不借天盘神。
+  const gods = ["天盘" + c.god, "地盘" + c.earthGod];
+  const key = [["天" + c.star + "　", ink], ...pair];
   const route = departurePlan(period, item, row.date, fromTime).short;
   const purpose = "宜" + activities(period, item);
   // 单张和合印都会把图名写入带标签 PDF，同方同题联也须读得出本张时段和宜事。
   const label = clean(
-    [direction + c.door + "门", stamp, purpose, hourNote, route]
+    [
+      direction + c.door + "门",
+      stamp,
+      purpose,
+      hourNote,
+      ...gods,
+      pattern,
+      route,
+    ]
       .filter(Boolean)
       .join("，")
   ).replaceAll('"', "&quot;");
@@ -345,6 +354,7 @@ export function electionScroll(
       hourNote,
       direction,
       dirColor: tones[c.phase].ink,
+      gods,
       pattern,
       purposes: purposeLines(purpose, 25, 2),
       route,
@@ -387,8 +397,9 @@ export function electionScroll(
  <circle cx="1325" cy="628" r="241" stroke="#b9913b" stroke-width="2.2" fill="none"/>
  ${text(1325, 495, direction.split("").join(" ") + " 方", 32, tones[c.phase].ink, song, 7)}
  ${text(1325, 655, c.door + "门", 164, main.ink, brush, 0, 0.018)}
- ${text(1325, 740, key, 31, ink)}
- ${text(1325, 797, line, Math.min(37, Math.floor(395 / line.length) - 2), main.deep, song, 2)}
+ ${text(1325, 710, gods.join("　·　"), 29, ink, song, 1)}
+ ${text(1325, 751, key, 30, ink)}
+ ${text(1325, 797, pattern, Math.min(37, Math.floor(326 / pattern.length) - 2), main.deep, song, 2)}
  <g data-purpose="true">${lines.map((s, i) => text(1325, baseline + 37 * i, s, size, ink, song, 1)).join("")}</g>
  <rect x="316" y="1060" width="1068" height="66" rx="6" fill="#fffaf0" stroke="#ba9a5e"/>
  <g data-departure="true">${text(850, 1104, route, 29, ink, song, 1)}</g>
