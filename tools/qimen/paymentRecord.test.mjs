@@ -37,6 +37,26 @@ A.throws(() => loan(known("2023-02-29")), /日期/);
 A.throws(() => loan(known("2024-02-29", "24:10")), /时间/);
 A.throws(() => loan(known("2024-03-01", "12:31")), /尚未/);
 A.ok(paymentRecord(c, "repayment", [early, tomorrow, late], now).received);
+// 当天只记日期，实收不能落在尚未到来的子初。约定还款仍可在未来。
+const futureAsk = chart("2024-03-01T22:55");
+const today = known("2024-03-01");
+const zi = Date.parse(futureAsk.time + "+08:00");
+for (const mode of ["loan", "repayment", "business", "investment"]) {
+  const rows = Array(mode === "loan" ? 4 : 3).fill(today);
+  for (const at of [now, zi - 1, zi]) {
+    const { entries } = paymentRecord(futureAsk, mode, rows, at);
+    for (const { label, points, order } of entries) {
+      const both = label === "约定还款" || at === zi;
+      const days = points.filter(p => !p.unit || p.unit === "日");
+      A.deepEqual(
+        days.map(p => p.pillar),
+        both ? ["甲子", "乙丑"] : ["甲子"],
+        label
+      );
+      A.equal(order, both ? "与问时同日，先后待核" : "问前", label);
+    }
+  }
+}
 for (const wrong of [
   manualChart(c.time, 2),
   chart(c.time, "chaibu"),

@@ -90,8 +90,13 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
       date > "2099-12-31"
     )
       throw Error("请核对" + label + "日期");
-    const end = start + (time ? 60000 : day);
-    if (label !== "约定还款") {
+    // 已发生记录最晚到当前一毫秒。问前后与子初两侧都用同一半开区间。
+    const planned = label === "约定还款";
+    const end = Math.min(
+      start + (time ? 60000 : day),
+      planned ? Infinity : now + 1
+    );
+    if (!planned) {
       if (start > now) throw Error(label + "尚未发生，请只填已核实记录");
       if (end <= earliest)
         warnings.push(
@@ -105,10 +110,12 @@ export function paymentRecord(c, mode, records, now = Date.now()) {
     // W09 ¶723、761。只知日期则保留子初两侧，不默认记录发生在中午。
     const at = clock => point(c, chart(date + "T" + clock).pillars[2]);
     const points = tradeMode(mode)
-      ? tradePoints(c, date, time, start, Math.min(end, now + 1))
+      ? tradePoints(c, date, time, start, end)
       : time
         ? [at(time)]
-        : [at("00:00"), at("22:55")];
+        : end > Date.parse(date + "T22:55:00+08:00")
+          ? [at("00:00"), at("22:55")]
+          : [at("00:00")];
     const order =
       end <= ask
         ? "问前"
