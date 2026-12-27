@@ -1678,3 +1678,7 @@ for (const id of ["manual", "shift", "election"])
   $("#" + id).addEventListener("toggle", refreshPatterns);
 dictionary();
 now();
+// 返回时若浏览器重建页面，单独回填旧问时或现场确认不会触发重排。
+// 仅阻止首屏表单回填，整页缓存恢复时保留原盘和用户已选的条件。
+for (const el of document.querySelectorAll("input,select,textarea"))
+  el.autocomplete = "off";
