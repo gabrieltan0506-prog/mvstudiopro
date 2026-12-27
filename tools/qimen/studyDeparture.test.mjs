@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { consult } from "./read.mjs";
 import { chart } from "./chart.mjs";
 import { findPerson } from "./relatives.mjs";
-import { studyDeparture } from "./studyDeparture.mjs";
+import { studyDeparture, checkStudyDeparture } from "./studyDeparture.mjs";
 import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
 
 const original = "2007-07-02T09:08";
@@ -118,6 +118,58 @@ test("留学动身核本盘母亲的日干原宫与儿子的在场情况", () =>
     check(roles.client, { ...positions[0], present: true }).months,
     undefined
   );
+});
+
+test("合成动身记录分开核问日、交节日及确切时刻，不补写书中反馈", () => {
+  const originalAsk = ask();
+  const record = (day, clock, now) =>
+    checkStudyDeparture(originalAsk, "2008-" + day, clock, now);
+  A.match(record("04-03"), /之外/);
+  A.match(record("04-04"), /部分时段.*丙辰/);
+  A.match(record("04-04", "17:45"), /部分时段/);
+  A.match(record("04-04", "17:45:53"), /之外/);
+  A.match(record("04-04", "17:45:54"), /在 2008 年 丙辰月候选内/);
+  A.match(record("05-05"), /均在候选内.*丙辰月.*丁巳月.*待核/);
+  A.match(record("05-05", "11:03"), /横跨/);
+  A.match(record("05-05", "11:03:31"), /丙辰/);
+  A.match(record("05-05", "11:03:32"), /丁巳/);
+  A.match(record("06-01"), /丁巳/);
+  A.match(record("06-05", "15:11"), /部分时段/);
+  A.match(record("06-05", "15:11:52"), /丁巳/);
+  A.match(record("06-05", "15:11:53"), /之外/);
+  const before = originalAsk.data.studyDeparture.months[1].start - 1;
+  A.match(record("05-05", "", before), /在 2008 年 丙辰月候选内/);
+  A.match(record("05-05", "", before + 1), /横跨/);
+  A.throws(() => record("05-05", "11:03:32", before), /尚未到/);
+  for (const [day, time] of [
+    ["04-31", ""],
+    ["04-04", "17:"],
+    ["05-05", "24:00"],
+    ["04-04", "11:03:60"],
+  ])
+    A.throws(() => record(day, time), /日期|时间/);
+});
+
+test("候选裁到原问时，不借用同盘换人或另一秒的动身记录", () => {
+  const at = "1970-06-06T10:52:13";
+  const r = ask(at);
+  const check = (time, input = r) =>
+    checkStudyDeparture(input, "1970-06-06", time);
+  A.match(check(""), /部分时段/);
+  A.match(check("10:52"), /部分时段/);
+  A.match(check("10:52:12"), /之外/);
+  A.match(check("10:52:13"), /辛巳/);
+  A.match(check("10:52:14"), /之外/);
+  for (const wrong of [
+    ask(at, { targetPresent: true }),
+    ask(at, { target: "daughter" }),
+    ask("1970-06-06T10:52:14"),
+    ask(at, { present: false, readerSex: "female", clientSex: undefined }),
+  ]) {
+    A.throws(() => check("", { ...wrong, data: r.data }), /本次母亲/);
+    A.throws(() => check("", { ...r, data: wrong.data }), /本次母亲/);
+    A.throws(() => check("", { ...r, roles: wrong.roles }), /本次母亲/);
+  }
 });
 
 test("同类新盘从问时起取辰巳，当前月只列余段，不一律取次年", () => {

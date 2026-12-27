@@ -1,6 +1,10 @@
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
+import { beijingTimeBasis } from "../../shared/bazi/yinBirth.ts";
 import { branchPalace } from "./chart.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
+import { watchPartialInput } from "./partialInput.mjs";
+
+const sources = new WeakMap();
 
 // 《实战案例精解》纸344–349。按用户裁定，同条件只取动身候选月，不沿翻宫取年。
 export function studyDeparture(
@@ -75,7 +79,99 @@ export function studyDeparture(
     }
   }
   if (!months.length) return { reason: "后续辰、巳月超出历法范围。" };
-  return { months, origin: me.n };
+  const result = { months, origin: me.n };
+  sources.set(result, { c, me, mother: c.cells[client.n], time: c.time });
+  return result;
+}
+
+// 只比较当天实际已过的部分。日、分没有给齐时刻，不能按零点或零秒定节月。
+export function checkStudyDeparture(r, day, clock = "", now = Date.now()) {
+  const result = r.data?.studyDeparture;
+  const source = sources.get(result);
+  if (
+    !source ||
+    source.c !== r.c ||
+    source.time !== r.c.time ||
+    source.me !== r.positions?.[0] ||
+    r.data.target !== "son" ||
+    r.data.studyMode !== "abroad" ||
+    r.roles?.present !== true ||
+    r.roles.client?.base !== source.mother ||
+    r.roles.focus?.base !== source.me.base ||
+    r.roles.focus?.present !== false
+  )
+    throw Error("请核对本次母亲面问儿子留学的原盘和动身候选。");
+  if (
+    typeof day !== "string" ||
+    !/^\d{4}-\d\d-\d\d$/.test(day) ||
+    typeof clock !== "string" ||
+    (clock && !/^\d\d:\d\d(:\d\d)?$/.test(clock)) ||
+    !Number.isFinite(now)
+  )
+    throw Error("请核对实际动身日期和时间。");
+  const start = beijingTimeBasis(day + "T" + (clock || "00:00")).utcMs;
+  if (start > now) throw Error("动身时间尚未到，请只核对已发生的记录。");
+  const duration = !clock ? 86400000 : clock.length === 5 ? 60000 : 1;
+  const end = Math.min(start + duration, now + 1);
+  const hits = result.months.filter(
+    m => m.start < end && start < m.endExclusive
+  );
+  if (!hits.length) return "所填动身记录在本次候选之外。";
+  const names = hits.map(m => m.year + " 年 " + m.pillar + "月").join("、");
+  // 立夏日可能横跨连续两段。整段都在候选内，仍不能指定其中一个月。
+  if (start < hits[0].start || end > hits.at(-1).endExclusive)
+    return "仅部分时段落在 " + names + "候选内，请核对更准确的动身时刻。";
+  if (hits.length > 1)
+    return "可核时段均在候选内，横跨 " + names + "，具体节月待核。";
+  return "所填动身记录在 " + names + "候选内。";
+}
+
+function departureFields(r) {
+  const box = document.createElement("div");
+  box.innerHTML =
+    '<div class="when-pick"><label>实际动身日（选填）<input type="date" min="1901-01-01" max="2099-12-31" autocomplete="off"></label>' +
+    '<label>时分（选填）<input type="time" autocomplete="off" disabled></label>' +
+    '<label>秒数（选填）<input type="text" inputmode="numeric" placeholder="00–59" autocomplete="off" disabled></label></div>' +
+    "<small>仅核对已发生的出发记录，按北京时间填写。时刻不明请留空，只比较已过时段。换盘即清除，不保存。</small>" +
+    '<p aria-live="polite"></p>';
+  const [day, clock, second] = box.querySelectorAll("input");
+  const out = box.querySelector("p");
+  const check = () => {
+    out.textContent = "";
+    if (!day.validity.valid || !clock.validity.valid) {
+      out.textContent = "请填完整的动身日期或时间。";
+      return;
+    }
+    if (!day.value) return;
+    if (second.value && !/^[0-5]\d$/.test(second.value)) {
+      out.textContent = "请填写两位秒数（00–59），不确定时留空。";
+      return;
+    }
+    try {
+      out.textContent = checkStudyDeparture(
+        r,
+        day.value,
+        clock.value + (second.value ? ":" + second.value : "")
+      );
+    } catch (e) {
+      out.textContent = e.message;
+    }
+  };
+  clock.oninput = () => {
+    second.value = "";
+    second.disabled = !clock.value || !clock.validity.valid;
+    check();
+  };
+  day.oninput = () => {
+    clock.value = "";
+    clock.disabled = !day.value || !day.validity.valid;
+    syncClock();
+    clock.oninput();
+  };
+  second.oninput = check;
+  const syncClock = watchPartialInput(clock, clock.oninput);
+  watchPartialInput(day, day.oninput);
+  return box;
 }
 
 const stamp = ms =>
@@ -118,6 +214,7 @@ export function bindStudyDeparture(root, r, focus) {
     add("p", stamp(m.start) + " 至 " + stamp(m.endExclusive));
   }
   if (result.months.length < 2) add("small", "另一节月超出历法范围。");
+  section.append(departureFields(r));
   section.append(
     reviewBoard(r.c, "留学动身 · 问事原盘", [
       [result.origin, "儿子甲"],

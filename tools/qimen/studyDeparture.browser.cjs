@@ -26,6 +26,19 @@ const { pathToFileURL } = require("node:url");
       );
     const text = s => p.$eval(s, e => e.textContent);
     const id = "#studyDeparture";
+    const date = id + " input[type=date]",
+      time = id + " input[type=time]",
+      seconds = id + " input[type=text]";
+    const status = () => text(id + " [aria-live]");
+    const set = (selector, value) =>
+      p.$eval(
+        selector,
+        (e, v) => {
+          e.value = v;
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        value
+      );
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 910 });
       await p.goto(
@@ -53,6 +66,40 @@ const { pathToFileURL } = require("node:url");
         await btn.click();
         A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "4");
       }
+      const board = await text(".grid");
+      A.equal(await status(), "");
+      A.ok(await p.$eval(time, e => e.disabled));
+      await p.focus(date);
+      await p.keyboard.press("1");
+      A.match(await status(), /填完整/);
+      await p.keyboard.press("Backspace");
+      A.equal(await status(), "");
+      await set(date, "2008-04-04");
+      A.match(await status(), /部分时段.*丙辰/);
+      await p.focus(time);
+      await p.keyboard.press("1");
+      A.match(await status(), /填完整/);
+      await p.keyboard.press("Backspace");
+      A.match(await status(), /部分时段/);
+      await set(time, "17:45");
+      A.match(await status(), /部分时段/);
+      await set(seconds, "5");
+      A.match(await status(), /两位秒数/);
+      await set(seconds, "53");
+      A.match(await status(), /之外/);
+      await set(seconds, "54");
+      A.match(await status(), /丙辰月候选内/);
+      await set(time, "17:44");
+      A.equal(await p.$eval(seconds, e => e.value), "");
+      A.match(await status(), /之外/);
+      await set(date, "2008-05-05");
+      A.equal(await p.$eval(time, e => e.value), "");
+      A.match(await status(), /横跨.*丙辰.*丁巳/);
+      await set(date, "2099-06-05");
+      A.match(await status(), /尚未到/);
+      await set(date, "2008-06-01");
+      A.match(await status(), /丁巳月候选内/);
+      A.equal(await text(".grid"), board);
       A.deepEqual(
         await p.$$eval(
           "body,#studyDeparture,#studyDeparture button,#studyDeparture figure",
@@ -72,6 +119,12 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "6");
       await p.select("#targetHere", "away");
       A.ok(await p.$(id));
+      A.equal(await status(), "");
+      A.equal(await p.$eval(date, e => e.value), "");
+      await set(date, "2008-06-01");
+      await at("2007-07-02T09:19");
+      A.equal(await status(), "");
+      A.equal(await p.$eval(date, e => e.value), "");
       await at("2026-09-30T09:08");
       A.match(await text(id), /2027 年 甲辰月.*2027 年 乙巳月/s);
       await at("2026-05-13T09:08");
