@@ -1,7 +1,11 @@
 import A from "node:assert/strict";
 import { test } from "node:test";
 import { chart, manualChart } from "./chart.mjs";
-import { openingMonth, openingReview } from "./openingReview.mjs";
+import {
+  openingChoice,
+  openingMonth,
+  openingReview,
+} from "./openingReview.mjs";
 import { electionMonth } from "./election.mjs";
 import { guideTimes } from "./guideTimes.mjs";
 const original = chart("2027-01-01T00:00");
@@ -143,4 +147,56 @@ test("开门入艮墓取原问局，未申分日时，逢支不覆盖冲克", ()
       expected.map(Boolean)
     );
   }
+});
+
+test("本人开业只挑一段，原问时、年命和普通月表不改", () => {
+  const c = chart("2026-12-27T12:31:24");
+  const snapshot = JSON.stringify(c);
+  const before = openingMonth(c, "丙寅", month);
+  const { rows, pick } = openingChoice(c, "丙寅", month);
+  A.deepEqual(rows, before);
+  A.equal(pick.slot, rows[0]);
+  A.equal(pick.slot.time, "2027-02-04T00:55");
+  A.equal(pick.slot.direction, "东北");
+  A.equal(pick.slot.hourLabel, "六吉·明堂");
+  A.match(pick.reason, /年命/);
+  A.equal(JSON.stringify(c), snapshot);
+  A.equal(openingChoice(c, "丙寅", "2027-06").pick, null);
+  A.equal(openingChoice(original, "戊午", month).pick, null);
+  A.throws(() => openingChoice(manualChart(c.time, 2), "丙寅", month));
+  A.throws(() => openingChoice({ ...c, purpose: "birth" }, "丙寅", month));
+});
+
+test("年命优先于先后，问时已过的同类日时不能选回", () => {
+  const both = openingChoice(chart("2031-05-05T04:01"), "壬戌", "2031-05");
+  A.deepEqual(
+    both.rows.map(v => v.time),
+    ["2031-05-14T00:55", "2031-05-24T00:55"]
+  );
+  A.ok(both.rows.every(v => !v.flags.length));
+  A.equal(both.pick.slot, both.rows[1]);
+  A.equal(both.pick.birthCount, 1);
+  A.match(both.pick.reason, /坎一宫生年命宫.*艮八宫与日干宫同宫/);
+  const future = openingChoice(chart("2034-05-19T18:01"), "丙寅", "2034-05");
+  A.equal(future.rows.length, 1);
+  A.equal(future.pick.slot.time, "2034-05-20T12:55");
+});
+
+test("开门直克不以连生或休门放行，艮墓查未申后仍核冲克", () => {
+  const linked = openingChoice(chart("2026-01-03T12:00"), "甲子", month);
+  A.ok(linked.rows.some(v => !v.flags.length));
+  A.equal(linked.pick, null);
+  A.match(linked.reason, /连生.*直克.*休门宫生年命宫/);
+  const missing = openingChoice(chart("2026-12-24T16:11"), "甲子", "2027-01");
+  A.equal(missing.pick, null);
+  A.match(missing.reason, /不逢未、申/);
+  const ask = chart("2027-01-01T08:00");
+  const clash = openingChoice(ask, "癸酉", month);
+  A.ok(clash.rows.some(v => v.genBranches.includes("未")));
+  A.equal(clash.pick, null);
+  A.match(clash.reason, /冲克/);
+  const may = openingChoice(ask, "癸酉", "2027-05");
+  A.deepEqual(may.pick.slot.genBranches, [null, "未"]);
+  A.equal(may.pick.slot.time, "2027-05-02T12:55");
+  A.match(may.pick.reason, /巽四宫生日干宫.*坤二宫生年命宫/);
 });

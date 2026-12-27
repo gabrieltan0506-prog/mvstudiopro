@@ -178,6 +178,60 @@ const { pathToFileURL } = require("node:url");
       await set(month, "2026-12");
       await p.click(run);
       A.match(await text(list), /早于问事/);
+      // 首选来自同一月表，点选回查不改原问。手填与换月不能冒充首选。
+      await set("#time", "2026-12-27T12:31:24");
+      await p.click("#openingCase summary");
+      await p.select(year, "丙寅");
+      await set(month, "2027-02");
+      await p.click(run);
+      const pick = "#openingPick";
+      A.match(
+        await text(pick),
+        /开业首选.*2027-02-04 00:55–02:55.*东北.*年命/s
+      );
+      A.equal((await p.$$(row)).length, 3);
+      A.equal(await value(time), "");
+      await p.click(pick);
+      A.equal(await value(time), "2027-02-04T00:55");
+      A.equal(await value("#time"), "2026-12-27T12:31:24");
+      A.match(await text(heading), /本月开业首选/);
+      await set(time, "2027-02-06T12:55");
+      A.doesNotMatch(await text(heading), /本月开业首选/);
+      await set(month, "2027-06");
+      A.equal(await p.$(pick), null);
+      await p.click(run);
+      A.match(await text(list), /没有普通开店候选/);
+      A.equal(await p.$(pick), null);
+      await set("#time", "2031-05-05T04:01");
+      await p.click("#openingCase summary");
+      await p.select(year, "壬戌");
+      await p.click(run);
+      A.equal((await p.$$(row)).length, 2);
+      A.match(
+        await text(row),
+        /开业首选.*2031-05-24.*开门落坎一宫，生年命所在的震三宫/s
+      );
+      A.ok(await p.$eval(pick, e => e.scrollWidth <= e.clientWidth + 1));
+      const oldPick = await p.$(pick);
+      await p.click(pick);
+      A.equal(await value(time), "2031-05-24T00:55");
+      await set("#auxVal", "壬子");
+      A.equal(await p.$(pick), null);
+      A.equal(await value(time), "");
+      await oldPick.evaluate(e => e.click());
+      A.equal(await value(time), "");
+      await p.click(run);
+      A.equal(await text(list), "");
+      A.match(await text("#openingYearWarning"), /年支不一致/);
+      await set("#auxVal", "壬戌");
+      await p.click(run);
+      A.match(await text(pick), /天德/);
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(pick, e => e.getClientRects().length), 0);
+      await p.emulateMediaType("screen");
+      await p.select(year, "");
+      A.equal(await p.$(pick), null);
+      await set("#auxVal", "");
       await set("#time", "2027-01-01T08:00");
       A.equal(await p.$(example + " figure"), null);
       await p.click("#openingCase summary");

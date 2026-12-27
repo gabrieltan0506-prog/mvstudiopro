@@ -229,6 +229,7 @@ function dictionary() {
     ? symbolRows(matches)
     : "没有匹配项，请换一个关键词。";
 }
+let clearOpeningChoices;
 function auxiliary() {
   const kind = val("kind"),
     seat = kind === "seat";
@@ -284,6 +285,7 @@ function auxiliary() {
           "不一致，请核对。两处仍按各自输入显示。";
         openingWarning.textContent = note;
         openingWarning.hidden = false;
+        clearOpeningChoices?.();
         r.append(document.createElement("br"), note);
       }
     }
@@ -1047,7 +1049,7 @@ function ask() {
     "</article>" +
     panel(r);
   if (key === "money" && electionAllowed(r)) {
-    bindOpeningReview(main, c);
+    clearOpeningChoices = bindOpeningReview(main, c);
     $("#openingYear").addEventListener("input", () => {
       if (live === r) auxiliary();
     });
@@ -1560,6 +1562,7 @@ $("#electRun").onclick = () => {
 };
 
 function paint() {
+  clearOpeningChoices = undefined;
   syncFriendOptions();
   const dispute = !life && key === "dispute";
   if (life || dispute) $("#sportRole").value = "participant";

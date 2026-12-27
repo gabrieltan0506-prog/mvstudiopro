@@ -5,7 +5,7 @@ import {
   stemYinYang,
 } from "../../shared/bazi/constants.ts";
 import { BRANCH_CLASHES, STEM_CLASHES } from "../../shared/bazi/relations.ts";
-import { branchPalace, chart, relation } from "./chart.mjs";
+import { branchPalace, chart, palace, relation } from "./chart.mjs";
 import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
 import {
   boardEvidence,
@@ -148,7 +148,7 @@ export function openingReview(c, year, time) {
   }
   notes.push(
     schedule
-      ? "拟办日时只核干支与五不遇时，不据此定开业时间或方位。"
+      ? "单次拟办核对不能替代整月开业选时。"
       : "只读原问局。选择拟办时间后再查干支冲克。"
   );
   return {
@@ -232,4 +232,73 @@ export function openingMonth(c, year, month) {
     }
   }
   return results;
+}
+
+// W27 ¶631、1855–1860。日时地支各回原问宫，年命优先。
+// 普通开店自然盘先筛过整局、取用方与时神。未入选者不得从手填或旧月表补入。
+export function openingChoice(c, year, month) {
+  const rows = openingMonth(c, year, month);
+  const no = reason => ({ rows, pick: null, reason });
+  if (!rows.length) return no("该月问时之后没有普通开店候选。");
+  const { open, links, birth, day, chain } = openingReview(c, year);
+  if (links.openBirth === "我克")
+    return no(
+      (chain
+        ? "原问开门经生门连生年命，但也直克年命，先后未明。"
+        : "原问开门宫克年命宫。") +
+        describe("休门宫", "年命宫", links.restBirth) +
+        "，休门另核，不借用拜访时段。"
+    );
+  if (links.openBirth !== "我生")
+    return no(
+      describe("原问开门宫", "年命宫", links.openBirth) + "，未见开门生年命。"
+    );
+  const clear = rows.filter(v => !v.flags.length);
+  if (!clear.length) return no("候选日时均与问事日或年命有冲克。");
+  const candidates = clear.filter(
+    v => open !== 8 || v.genBranches?.some(Boolean)
+  );
+  if (!candidates.length)
+    return no("原问开门入艮墓，无冲克的日时均不逢未、申。");
+  let pick = null;
+  for (const slot of candidates) {
+    const [date, hour] = chart(slot.time).pillars.slice(2);
+    const reasons = [];
+    let birthCount = 0;
+    for (const [name, pillar] of [
+      ["拟日", date],
+      ["拟时", hour],
+    ]) {
+      const n = branchPalace(pillar[1]);
+      for (const [target, label] of [
+        [birth, "年命宫"],
+        [day, "日干宫"],
+      ]) {
+        const link = relation(n, target);
+        if (!["同宫", "比和", "我生"].includes(link)) continue;
+        if (target === birth) birthCount++;
+        reasons.push(
+          describe(name + pillar + "落" + palace(n) + "宫", label, link)
+        );
+        break;
+      }
+    }
+    // 同等条件沿用月表先后，保留同月其他时段供回查。
+    if (reasons.length === 2 && (!pick || birthCount > pick.birthCount))
+      pick = {
+        slot,
+        birthCount,
+        reason:
+          "原问开门落" +
+          palace(open) +
+          "宫，生年命所在的" +
+          palace(birth) +
+          "宫。" +
+          reasons.join("，") +
+          "。",
+      };
+  }
+  return pick
+    ? { rows, pick }
+    : no("无冲克的候选中，未找到日、时都生扶或比和年命宫或日干宫的时段。");
 }

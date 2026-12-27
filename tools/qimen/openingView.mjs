@@ -1,7 +1,7 @@
 import { periodEnd } from "./election.mjs";
 import { openingExample } from "./electionOpeningCase.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
-import { openingMonth, openingReview } from "./openingReview.mjs";
+import { openingChoice, openingReview } from "./openingReview.mjs";
 import { watchPartialInput } from "./partialInput.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
@@ -17,9 +17,10 @@ function showGen(container, branches) {
   container.append(line);
 }
 
-function timeFacts(result, schedule) {
+function timeFacts(result, schedule, picked) {
   const heading = document.createElement("h4");
   const parts = [schedule.time.replace("T", " ")];
+  if (picked) parts.unshift("本月开业首选");
   if (schedule.dateExclusion)
     parts.push(schedule.dateExclusion + "（普通择吉）");
   // 先列拟办时的整局限制。时神只作分项，六吉不能覆盖伏反吟或五不遇时。
@@ -56,7 +57,7 @@ function timeFacts(result, schedule) {
   }
   const limits = document.createElement("small");
   limits.textContent =
-    "按拟日、拟时地支标原宫。干克只查拟办天干克问事日干或年命干。五不遇时只比拟办时干与拟办日干。以上不作开业推荐。";
+    "按拟日、拟时地支标原宫。干克只查拟办天干克问事日干或年命干。五不遇时只比拟办时干与拟办日干。手填时刻只作复核。";
   result.append(limits);
 }
 
@@ -83,7 +84,7 @@ export function bindOpeningReview(root, c) {
   const batch = document.createElement("div");
   batch.id = "openingBatch";
   batch.innerHTML =
-    '<div class="when-pick"><label>开店候选月份<input id="openingMonth" type="month" max="2099-12" disabled></label><button type="button" disabled>核对本月开店时段</button></div><div aria-live="polite" id="openingRows"></div>';
+    '<div class="when-pick"><label>开业月份<input id="openingMonth" type="month" max="2099-12" disabled></label><button type="button" disabled>选本月开业吉时</button></div><div aria-live="polite" id="openingRows"></div>';
   result.before(warning, batch);
   const month = batch.querySelector("input"),
     run = batch.querySelector("button"),
@@ -108,7 +109,8 @@ export function bindOpeningReview(root, c) {
       result.append(
         reviewBoard(c, c.time.replace("T", " ") + " · 问事盘", v.marks)
       );
-      if (v.schedule) timeFacts(result, v.schedule);
+      if (v.schedule)
+        timeFacts(result, v.schedule, active?.id === "openingPick");
       const text = document.createElement("p");
       text.textContent = v.detail;
       result.append(text);
@@ -140,34 +142,43 @@ export function bindOpeningReview(root, c) {
     try {
       const source = month.value,
         year = picker.value;
-      const data = openingMonth(c, year, source);
-      if (!data.length) {
-        rows.textContent = "该月问时之后没有普通开店候选。";
-        return;
-      }
+      if (!warning.hidden) return;
+      const { rows: data, pick, reason } = openingChoice(c, year, source);
       const hint = document.createElement("p");
-      hint.textContent =
-        "共 " +
-        data.length +
-        " 段，截止时刻不含在内。下列时方来自普通开店筛选，冲克另查原问日与年命。点时段对照原盘，未见冲克也不直接定吉。";
+      hint.textContent = pick
+        ? "本月普通开店共 " +
+          data.length +
+          " 段。以下按北京时间，截止时刻不含在内。"
+        : "本月未选出开业吉时。" +
+          reason +
+          (data.length
+            ? "下列时段仅供复核，截止时刻不含在内。"
+            : "可换月再查。");
       rows.append(hint);
       for (const v of data) {
         const button = document.createElement("button");
+        const preferred = pick?.slot === v;
+        if (preferred) button.id = "openingPick";
         button.type = "button";
         button.setAttribute("aria-controls", "openingResult");
         button.setAttribute("aria-pressed", "false");
         const label = document.createElement("b");
         label.textContent =
+          (preferred ? "开业首选 · " : "") +
           v.time.replace("T", " ") +
           "–" +
-          periodEnd(v.time) +
-          " · " +
+          periodEnd(v.time);
+        label.append(
+          preferred ? document.createElement("br") : " · ",
           v.direction +
-          "开门 · " +
-          v.pattern +
-          (v.hourLabel ? " · " + v.hourLabel : "");
+            "开门 · " +
+            v.pattern +
+            (v.hourLabel ? " · " + v.hourLabel : "")
+        );
         const sub = document.createElement("span");
-        sub.textContent = v.flags.join("，") || "未见所查冲克";
+        sub.textContent = preferred
+          ? "日时未见所查冲克。" + pick.reason
+          : v.flags.join("，") || "未见所查冲克";
         button.append(label, sub);
         showGen(button, v.genBranches);
         button.onclick = () => {
@@ -183,7 +194,14 @@ export function bindOpeningReview(root, c) {
           planned.value = v.time;
           draw();
         };
-        rows.append(button);
+        if (preferred) hint.after(button);
+        else rows.append(button);
+      }
+      if (data.length) {
+        const note = document.createElement("small");
+        note.textContent =
+          "按王氏 W27 第 631、1855–1860 段复核。首选只取原问开门生年命，拟日、拟时逐一按地支落宫看生扶或比和，优先年命。同等条件取较早一段。点时段可回看原问盘。";
+        rows.append(note);
       }
     } catch (e) {
       rows.textContent = e.message;
@@ -191,4 +209,9 @@ export function bindOpeningReview(root, c) {
   };
   box.append(openingExample());
   root.querySelector("article .lead").after(box);
+  return () => {
+    if (!rows.childElementCount) return;
+    clearRows();
+    draw();
+  };
 }
