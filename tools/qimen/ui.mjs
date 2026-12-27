@@ -25,6 +25,7 @@ import { monthSignals } from "./monthResponse.mjs";
 import { bindCashReview } from "./cashReviewView.mjs";
 import { periodJoint, jointHeading, jointView } from "./periodJoint.mjs";
 import { birthTiming, birthTimingView, periodHeading } from "./birthTiming.mjs";
+import { hiddenRepeatNote } from "./patternReview.mjs";
 import { bindPatternBook, palaceNames } from "./patternView.mjs";
 import { bindPastCalendar } from "./pastCalendar.mjs";
 import { bindCalendarReview } from "./calendarView.mjs";
@@ -577,6 +578,7 @@ function methodLine(c) {
 }
 function panel(r) {
   const { c, pattern } = r;
+  const repeat = hiddenRepeatNote(c);
   return (
     '<aside><div class="line"><h3>' +
     c.term +
@@ -608,7 +610,13 @@ function panel(r) {
     "。" +
     '点宫位查看细节。</small><div class="row"><h3>格局怎么读</h3><p>' +
     text(pattern) +
-    '</p></div><div id="palaceInfo" aria-live="polite"></div></aside>'
+    "</p>" +
+    (repeat
+      ? "<p data-hidden-repeat><strong>暗干伏吟。</strong>" +
+        text(repeat) +
+        "</p>"
+      : "") +
+    '</div><div id="palaceInfo" aria-live="polite"></div></aside>'
   );
 }
 // 合表按时段合并，同一时段中每个角色的冲填仍要分别计数。

@@ -30,6 +30,21 @@ export function gengParts(review) {
     .map(v => v.name.split("（")[0]);
 }
 
+// 主盘摘要与格名校读共用寄后的同宫判断，独立于星门伏吟和择吉禁项。
+export function hiddenRepeatNote(c) {
+  if (
+    c.method !== "yinpan" ||
+    c.manual ||
+    !isHiddenRepeat(c) ||
+    c.cells[1].shiftedOuter !== undefined
+  )
+    return "";
+  const stem = hiddenVariants(c, c.chief, c.head).b;
+  const origin = c.chief === 2 ? hiddenOrigin(c) : "值符、值使同宫。";
+  const direction = c.dun === "阳" ? "阳遁顺飞" : "阴遁逆飞";
+  return `${origin}按 W26 取旬首${c.head}入中，${direction}，${c.cells[c.chief].name}宫暗干${stem}。`;
+}
+
 // 仅供点宫校读。单宫与全盘分开，异文不构成第二次命中。
 export function patternReview(c, n) {
   const cell = c.cells[n];
@@ -189,23 +204,8 @@ export function patternReview(c, n) {
         ]
       );
   }
-  // 按盘面同宫核对，包括寄坤后才同宫。与星、门伏吟分别记录。
-  if (isHiddenRepeat(c) && c.cells[1].shiftedOuter === undefined) {
-    const stem = hiddenVariants(c, c.chief, c.head).b;
-    board(
-      "暗干伏吟",
-      (c.chief === 2 ? hiddenOrigin(c) : "值符、值使同宫。") +
-        "按 W26 取旬首" +
-        c.head +
-        "入中，" +
-        (c.dun === "阳" ? "阳遁顺飞" : "阴遁逆飞") +
-        "，" +
-        c.cells[c.chief].name +
-        "宫暗干" +
-        stem +
-        "。"
-    );
-  }
+  const repeat = hiddenRepeatNote(c);
+  if (repeat) board("暗干伏吟", repeat);
   if (boardExclusions(c).includes("五不遇时"))
     board("五不遇时", "时干" + hour[0] + "克日干" + day + "，阴阳相同。");
   return out;
