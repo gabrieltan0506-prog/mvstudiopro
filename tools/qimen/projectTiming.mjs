@@ -174,8 +174,8 @@ export function projectObservation(
 }
 
 function observation(r, stage) {
-  const box = observedFields(events[stage], (day, clock) =>
-    projectObservation(r, stage, day, clock)
+  const box = observedFields(events[stage], (day, clock, now) =>
+    projectObservation(r, stage, day, clock, now)
   );
   box.className = "project-observation";
   const explanation = document.createElement("p");

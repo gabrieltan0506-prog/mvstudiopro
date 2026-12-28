@@ -86,6 +86,27 @@ const { pathToFileURL } = require("node:url");
       }
       const observed = () => text(funds + " [aria-live]");
       A.match(await text(), /月支 甲辰.*月支 乙巳/s);
+      // 立夏交节前后一毫秒。停留在页面上仍须能看出两栏各自核到了何时。
+      for (const tick of ["49.082", "49.083"]) {
+        await p.evaluate(t => {
+          const real = Date.now;
+          try {
+            Date.now = () => Date.parse("1917-05-06T10:45:" + t + "+08:00");
+            for (const scope of ["#paymentRecord", "#projectTiming"]) {
+              const node = [
+                ...document.querySelectorAll(scope + " input[type=time]"),
+              ].at(-1);
+              node.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+          } finally {
+            Date.now = real;
+          }
+        }, tick);
+        for (const s of [await text(), await observed()]) {
+          A.ok(s.includes("核至录入时 10:45:" + tick));
+          A.equal(s.includes("乙巳"), tick === "49.083");
+        }
+      }
       for (const [second, month, other] of [
         ["49", "甲辰", "乙巳"],
         ["50", "乙巳", "甲辰"],
@@ -101,6 +122,7 @@ const { pathToFileURL } = require("node:url");
         await set(funds + " input[type=text]", second);
         A.match(await observed(), new RegExp("落在" + month + "月冲动"));
         A.equal(await text(), saved);
+        A.doesNotMatch(saved + (await observed()), /核至录入时/);
       }
       await p.select("#moneyMode", "loan");
       A.equal(await text(), "");

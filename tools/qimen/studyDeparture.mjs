@@ -215,7 +215,9 @@ export function bindStudyDeparture(root, r, focus) {
   }
   if (result.months.length < 2) add("small", "另一节月超出历法范围。");
   section.append(
-    observedFields("动身", (date, clock) => checkStudyDeparture(r, date, clock))
+    observedFields("动身", (date, clock, now) =>
+      checkStudyDeparture(r, date, clock, now)
+    )
   );
   section.append(
     reviewBoard(r.c, "留学动身 · 问事原盘", [

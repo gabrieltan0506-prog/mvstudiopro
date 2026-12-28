@@ -1,3 +1,4 @@
+import { observedCutoff } from "./observedTime.mjs";
 import { watchPartialInput } from "./partialInput.mjs";
 import { checkedQuestionChart } from "./election.mjs";
 import { branchPalace, chart } from "./chart.mjs";
@@ -160,11 +161,7 @@ function reviewPayments(c, mode, records, now = Date.now()) {
             : time
               ? "与问时同分钟"
               : "与问时同日，先后待核";
-    // 截止到录入当秒，不能四舍五入跨过子初。约定还款仍可在未来。
-    const cutoff =
-      !time && end < start + day
-        ? new Date(now + zone).toISOString().slice(11, 19)
-        : undefined;
+    const cutoff = planned ? undefined : observedCutoff(date, time, now);
     entries.push({ label, date, time, order, points, cutoff });
   }
   const received = entries.some(v => v.label === stages[mode].at(-1));
@@ -342,7 +339,10 @@ export function paymentPanel(c, mode, seats) {
           (time ? " " + time : "") +
           " · " +
           order +
-          (cutoff ? " · 时刻不详，核至录入时 " + cutoff : "");
+          (cutoff
+            ? (time ? " · 秒数不详，核至录入时 " : " · 时刻不详，核至录入时 ") +
+              cutoff
+            : "");
         const item = add(result, "section");
         add(item, "b", title);
         const marks = [...seats];

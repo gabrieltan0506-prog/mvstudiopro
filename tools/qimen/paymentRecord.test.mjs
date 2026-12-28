@@ -124,10 +124,10 @@ for (const mode of ["loan", "repayment", "business", "investment"]) {
         label === "约定还款"
           ? undefined
           : at === now
-            ? "12:30:00"
+            ? "12:30:00.000"
             : at === zi
-              ? "22:55:00"
-              : "22:54:59"
+              ? "22:55:00.000"
+              : "22:54:59.999"
       );
       const both = label === "约定还款" || at === zi;
       const days = points.filter(p => !p.unit || p.unit === "日");

@@ -18,6 +18,18 @@ export function observedRange(label, day, clock, now) {
   return { start, end };
 }
 
+// 只给尚未走完的当天或当分钟标出核对截止点。交节可能在同一秒内。
+export function observedCutoff(day, clock, now) {
+  if (clock.length === 8) return;
+  const prefix = clock ? day + "T" + clock : day;
+  const local = new Date(now + 28800000).toISOString();
+  if (
+    local.startsWith(prefix) &&
+    !local.endsWith(clock ? ":59.999Z" : "T23:59:59.999Z")
+  )
+    return local.slice(11, -1);
+}
+
 export function observedFields(label, review) {
   const box = document.createElement("div");
   box.innerHTML =
@@ -41,10 +53,11 @@ export function observedFields(label, review) {
       return;
     }
     try {
-      out.textContent = review(
-        day.value,
-        clock.value + (second.value ? ":" + second.value : "")
-      );
+      const time = clock.value + (second.value ? ":" + second.value : "");
+      const now = Date.now();
+      const result = review(day.value, time, now);
+      const cutoff = observedCutoff(day.value, time, now);
+      out.textContent = result + (cutoff ? "核至录入时 " + cutoff + "。" : "");
     } catch (e) {
       out.textContent = e.message;
     }

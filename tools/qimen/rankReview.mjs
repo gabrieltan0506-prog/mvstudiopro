@@ -180,8 +180,8 @@ function rankRecordView(c, slot, query) {
     if (point.kind === "peer")
       line(fields, "p", "仅在已知此人涉及接替时填写。沟通和正式交接另记。");
     fields.append(
-      observedFields(records[point.kind], (day, clock) =>
-        rankObservation(c, slot, query, point, day, clock)
+      observedFields(records[point.kind], (day, clock, now) =>
+        rankObservation(c, slot, query, point, day, clock, now)
       )
     );
   };
