@@ -191,6 +191,9 @@ const palaces = [
         "W27 ¶1264–1268、¶1952、¶1956",
         "悖格",
         "背格",
+        "貝格",
+        "贝格",
+        "背格(原字)",
       ]) {
         await search(q);
         A.equal((await p.$$("#patternItems .pattern-item")).length, 1);

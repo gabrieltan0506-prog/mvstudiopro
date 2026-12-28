@@ -138,7 +138,11 @@ function cites(source, book, ranges) {
   return false;
 }
 export function findNames(query, scope = "all") {
-  const q = normalize(query).replace(/背格(?:（原字）)?/g, "悖格");
+  // 只纠正检索输入，口述误字不进格名目录和原课引文。
+  const q = normalize(query).replace(
+    /[背貝贝]格(?:（原字）|\(原字\))?/g,
+    "悖格"
+  );
   // 跨卷及含书名的整条出处仍按原文检索，只有同卷段号表达式才拆分。
   const citation = query
     .normalize("NFKC")
