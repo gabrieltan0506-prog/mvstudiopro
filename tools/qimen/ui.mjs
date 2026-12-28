@@ -1424,6 +1424,14 @@ $("#election").addEventListener("toggle", () => {
 const questionTopics = { ...electionTopics, renovation: "装修开工" };
 select("#electTopic", { guide: "人生指引 · 吉日吉时", ...questionTopics });
 
+// 整月默认取问事所在月。用户动过月份后，保留独立查询月或空值，不能换题补回。
+let electionMonthEdited = false;
+function syncElectionMonth() {
+  const field = $("#electMonth");
+  if (!electionMonthEdited && !field.validity.badInput)
+    field.value = time.value.slice(0, 7);
+}
+
 function clearElection() {
   $("#electLayout").hidden = true;
   $("#electLayout").open = false;
@@ -1777,6 +1785,7 @@ function paint() {
     focusCell(live.data?.timing?.[0]?.n ?? live.positions[0].n);
     if (!life) auxiliary();
     if (electionAllowed()) {
+      if (!$("#electMonthLabel").hidden) syncElectionMonth();
       resetShift(live.c);
       $("#election").hidden = false;
     }
@@ -1853,6 +1862,7 @@ for (const el of document.querySelectorAll("input,select"))
   el.oninput = () => {
     if (el.closest("#shift,#manual,#patternBook")) return;
     if (el.closest("#election")) {
+      if (el.id === "electMonth") electionMonthEdited = true;
       if (el.id === "electTopic" || el.id === "electRange") {
         const renovation = val("electTopic") === "renovation";
         const month = !renovation && val("electRange") === "month";
@@ -1864,9 +1874,7 @@ for (const el of document.querySelectorAll("input,select"))
         $("#electRange").parentNode.hidden = renovation;
         $("#electMonthLabel").hidden = !month;
         $("#electDaysLabel").hidden = renovation || month;
-        const field = $("#electMonth");
-        if (month && !field.value && !field.validity.badInput)
-          field.value = time.value.slice(0, 7);
+        if (month) syncElectionMonth();
       }
       return clearElection();
     }
