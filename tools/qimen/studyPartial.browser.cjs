@@ -68,6 +68,20 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval("#studyMinute", e => e.value), minute);
       A.match(await result(), /收到录取通知.*按同次考试.*戊子年/s);
       A.doesNotMatch(await result(), /丁亥年/);
+      // 同一环节改回已存时间，不必重新切换环节才能恢复先后限制。
+      await set("#studyMinute", "2008-02-04T18:59");
+      A.match(await result(), /丁亥年/);
+      A.doesNotMatch(await result(), /缩小范围/);
+      await set("#studyMinute", minute);
+      A.match(await result(), /收到录取通知.*按同次考试.*戊子年/s);
+      A.doesNotMatch(await result(), /丁亥年/);
+      await pick("date");
+      await set("#studyDate", minute.slice(0, 10));
+      A.match(await result(), /丁亥年.*戊子年/s);
+      await pick("minute");
+      await set("#studyMinute", minute);
+      A.match(await result(), /缩小范围/);
+      A.doesNotMatch(await result(), /丁亥年/);
       // 同值零秒早于考试，不能复用原先只知时分的结果或覆盖原记录。
       await pick("time");
       await set("#studyTime", minute);

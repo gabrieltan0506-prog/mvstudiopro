@@ -536,6 +536,7 @@ export function bindCalendarReview(r, root, text, show) {
       for (const el of box.querySelectorAll(".study-span [aria-pressed=true]"))
         el.setAttribute("aria-pressed", "false");
     };
+    // 保留当前环节的已存记录。编辑中的值和精度都匹配时才显示先后限制。
     let activeStage;
     // 零秒的精确时刻与秒数不详的整分钟在浏览器内可能是同一个字符串。
     const sameRecord = (entry, field) =>
@@ -543,7 +544,6 @@ export function bindCalendarReview(r, root, text, show) {
       Boolean(entry.minuteOnly) === (field === fields.minute);
     function editRecord(field) {
       if (field !== fields[mode.value]) return;
-      activeStage = undefined;
       render(field);
     }
     const syncPartial = new Map();
@@ -553,7 +553,6 @@ export function bindCalendarReview(r, root, text, show) {
         watchPartialInput(field, () => editRecord(field))
       );
     function pickMode() {
-      activeStage = undefined;
       for (const el of Object.values(fields)) {
         el.value = "";
         syncPartial.get(el)?.();
@@ -727,11 +726,7 @@ export function bindCalendarReview(r, root, text, show) {
             const key = saved ?? activeStage?.key;
             if (!key) return;
             activeStage = entries.find(e => e.key === key);
-            const field = fields[mode.value];
-            if (!activeStage || !sameRecord(activeStage, field)) {
-              activeStage = undefined;
-            }
-            render(field);
+            render(fields[mode.value]);
           }
         )
       );
