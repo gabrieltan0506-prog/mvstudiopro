@@ -1,6 +1,7 @@
 import A from "node:assert/strict";
 import { chart, ring, relation } from "./chart.mjs";
 import { shiftReview } from "./shift.mjs";
+import { outerStems } from "../../shared/bazi/yinHidden.ts";
 
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
@@ -19,6 +20,7 @@ for (const favorable of [false, undefined, 1]) {
   const v = shiftReview(c, { onSite: true, favorable });
   A.match(v.reason, /核实/);
   A.deepEqual(v.trials, []);
+  A.equal(v.unmoved, null);
 }
 for (const [t, why] of [
   ["2026-01-01T00:00", /原局/],
@@ -30,10 +32,37 @@ for (const [t, why] of [
   const r = check(t);
   A.match(r.reason, why);
   A.deepEqual(r.choices, []);
+  A.equal(r.unmoved, null);
+}
+// 仅在七向均未通过时核原位，复原日时、值符、天地寄干及本宫暗干。
+const origin = chart("2027-01-14T12:05:19");
+const none = shiftReview(origin, yes);
+A.equal(none.trials.length, 7);
+A.equal(none.choices.length, 0);
+A.equal(none.unmoved.delta, 0);
+A.deepEqual(none.unmoved.affected, [6, 8]);
+A.equal(none.unmoved.chief, origin.chief);
+for (const { n, text } of outerStems(origin)) {
+  const cell = none.unmoved.cells[n];
+  A.equal(cell.from, n);
+  A.equal(cell.shiftedOuter, text);
+  for (const k of [
+    "sky",
+    "ground",
+    "void",
+    "horse",
+    "door",
+    "star",
+    "god",
+    "labels",
+    "blocks",
+  ])
+    A.deepEqual(cell[k], none.original.cells[n][k]);
 }
 // 丁未日丁未时，震三休门丁加戊。只查一宫，不要求土生土等不可能的自生。
 const before = JSON.stringify(c);
 const one = shiftReview(c, yes);
+A.equal(one.unmoved, null);
 A.deepEqual(one.original.pillars.slice(2), ["丁未", "丁未"]);
 A.deepEqual(one.involved, [3]);
 A.deepEqual(one.original.cells[3].harms, ["空亡", "击刑"]);

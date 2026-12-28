@@ -153,6 +153,7 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
     ? "请先核实原用神宫的格局适合所问之事。"
     : blocked;
   const trials = reason ? [] : steps.map(d => project(c, source, d, focus));
+  const choices = trials.filter(t => t.pass);
   return {
     original,
     focus,
@@ -161,7 +162,10 @@ export function shiftReview(c, { onSite, favorable, focus = "hour" } = {}) {
     awaitingReview,
     reason,
     trials,
-    choices: trials.filter(t => t.pass),
+    choices,
+    // 七向均未通过，另按原位取回外圈暗干与对宫，只供核物，不计为第八个转向。
+    unmoved:
+      trials.length && !choices.length ? project(c, source, 0, focus) : null,
   };
 }
 

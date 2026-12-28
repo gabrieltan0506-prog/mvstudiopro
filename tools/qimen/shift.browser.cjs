@@ -92,6 +92,57 @@ const { pathToFileURL } = require("node:url");
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
       await p.click("#shift > summary");
+      // 七个转向都不可用，回原位核拆补，不把试转的四害带回来。
+      await set("2027-01-14T12:05:19");
+      await run();
+      const home = "#shiftResult .layout-remedy";
+      const failed = "#shiftResult .shift-rejected";
+      A.match(await txt("#shiftResult"), /没有可取.*原位.*东北.*先化解庚击刑/s);
+      await p.click(home + " summary");
+      A.deepEqual(
+        await p.$$eval(home + " section", ns =>
+          ns.map(n => n.dataset.position)
+        ),
+        ["2", "8"]
+      );
+      A.match(
+        await txt(home),
+        /西南.*门迫.*乙入墓.*东北.*地盘庚击刑.*本方兼空/s
+      );
+      await p.click(failed + " summary");
+      const why = await p.$$eval(failed + " li", ns =>
+        ns.map(n => n.textContent)
+      );
+      A.equal(why.length, 7);
+      A.match(why[0], /顺转1宫.*开门.*限方.*戊击刑/);
+      A.match(why[1], /顺转2宫.*星反吟.*门反吟/);
+      A.match(why[4], /顺转5宫.*正西.*时宫未生本人宫/);
+      A.equal(
+        await p.$(
+          "#shiftResult textarea,#shiftResult input,#shiftResult button"
+        ),
+        null
+      );
+      await p.click("#shiftRun");
+      A.ok(await p.$(home + "[open]"));
+      await inside();
+      await p.emulateMediaType("print");
+      for (const sel of [home, failed])
+        A.equal(await p.$eval(sel, e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
+      await p.click("#shiftGood");
+      await cleared();
+      await set("2027-01-02T14:05:19");
+      await p.select("#shiftJu", "2");
+      await run();
+      await p.click(home + " summary");
+      A.match(
+        await txt(home),
+        /西北.*丙入墓.*东南.*本方单空.*先处理对宫丙入墓.*暗干(?!未定).+同一件.*先不补物/s
+      );
+      A.equal(await p.$("#shiftResult textarea"), null);
+      await p.select("#shiftJu", "");
+      await cleared();
       // 现场核物只看转前的宫，兼查寄干，日时同宫不重复。
       // 原正东、东北同见辛的旧例，对转后地盘乙落坤入墓，不能再给布置建议。
       await set("2029-05-12T22:37");

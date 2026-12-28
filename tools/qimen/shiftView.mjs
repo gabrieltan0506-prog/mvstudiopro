@@ -2,7 +2,7 @@ import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { afterOpposite, oppositeReview } from "./opposite.mjs";
 import { transferSchedule, transferRefs } from "./periodEnvironment.mjs";
 import { turnComparison } from "./turnComparison.mjs";
-import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
+import { clockwise, noSiteChoice, turnLabel as steps } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
 import { layoutWindow } from "./election.mjs";
 import { replayBoard } from "./manualView.mjs";
@@ -123,6 +123,42 @@ function openingText(time, entry) {
   return entry
     ? "整月预选 · " + layoutWindow(entry.time) + "　选定开局 " + selected
     : selected;
+}
+
+// 仅解释已经排除的转向。对宫待核不能充当转向被排除的原因。
+function showUnmoved(root, { unmoved, trials, focus }) {
+  appendLayoutRemedy(root, unmoved, unmoved.affected, "原位拆补");
+  const details = document.createElement("details");
+  details.className = "shift-rejected";
+  const title = document.createElement("summary");
+  title.textContent = "七个转向分别为何未通过";
+  const list = document.createElement("ul");
+  for (const b of [...trials].sort(
+    (a, b) => clockwise(a.delta) - clockwise(b.delta)
+  )) {
+    const target = b.cells[b[focus]];
+    const reasons = [];
+    if (!b.inRange) reasons.push("超出用门限方");
+    for (const n of b.affected) {
+      const x = b.cells[n];
+      const limits = [...x.labels, ...x.blocks];
+      if (limits.length) reasons.push(x.direction + limits.join("、"));
+    }
+    if (!b.supports) reasons.push("时宫未生本人宫");
+    reasons.push(...b.patterns);
+    const line = document.createElement("li");
+    line.textContent =
+      steps(b.delta) +
+      " · " +
+      target.direction +
+      target.door +
+      "门　" +
+      reasons.join("，") +
+      "。";
+    list.append(line);
+  }
+  details.append(title, list);
+  root.append(details);
 }
 
 export function bindShift($, escape) {
@@ -399,7 +435,7 @@ export function bindShift($, escape) {
       return;
     }
     // 换盘、换用神或撤回确认时已清空。重复查看不要重置所选方位和实物。
-    if (out.querySelector(".shift-list")) return;
+    if (out.querySelector(".shift-list, .shift-rejected")) return;
     out.replaceChildren();
     const review = shiftReview(current, {
       onSite: site.checked,
@@ -411,6 +447,7 @@ export function bindShift($, escape) {
       out.textContent =
         reason ||
         "各个方向复核后，没有可取的转法。保留原盘，不另作布置。" + noSiteChoice;
+      if (review.unmoved) showUnmoved(out, review);
       return;
     }
     const list = document.createElement("div"),
