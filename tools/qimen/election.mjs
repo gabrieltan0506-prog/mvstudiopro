@@ -563,6 +563,24 @@ export function layoutWindow(time) {
   );
 }
 
+// 逐时休门允许在同一个时辰内改填开局。按北京时间回到该时辰的起点，
+// 若已经交节，只能从交节后首个可填的整秒起算。整月预选仍按原分段。
+export function layoutTrialWindow(time) {
+  const local = Date.parse(time + "Z");
+  const start =
+    Math.floor((local + 65 * 60000) / 7200000) * 7200000 - 65 * 60000;
+  const lastTerm = getSolarTermsOfYear(Number(time.slice(0, 4)))
+    .filter(t => t.utcMs + zone <= local)
+    .at(-1);
+  const first = Math.max(
+    start,
+    Date.UTC(1901, 0, 1),
+    lastTerm ? Math.ceil(lastTerm.utcMs / 1000) * 1000 + zone : -Infinity
+  );
+  const stamp = new Date(first).toISOString().slice(0, 19).replace(/:00$/, "");
+  return layoutWindow(stamp);
+}
+
 function cutoff(time, layout) {
   const [h, m, second = 0] = time.slice(11).split(":").map(Number);
   const minute = h * 60 + m;

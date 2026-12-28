@@ -320,14 +320,16 @@ export function bindShift($, escape) {
     focus.parentNode.hidden = single;
     if (single) focus.value = "hour";
     const cell = c.cells[focus.value === "day" ? day : hour];
+    const hourly = restPlan?.kind === "rest" && !restPlan.entry;
+    const selected = openingText(c.time, restPlan?.entry);
     const text =
+      (hourly ? "选定开局 " + selected + "\n" : "") +
       (c.manual ? "自选局　" : "按时原局　") +
       c.dun +
       "遁" +
       c.ju +
       "局　" +
-      openingText(c.time, restPlan?.entry) +
-      "　" +
+      (hourly ? "" : selected + "　") +
       c.pillars[2] +
       "日　" +
       c.pillars[3] +
@@ -354,7 +356,7 @@ export function bindShift($, escape) {
             ? "此刻布局 · "
             : restPlan.entry
               ? ""
-              : "逐时预选 · ") +
+              : "\n逐时预选\n") +
           restPlan.label +
           "。现场请重新勾选可摆方位。"
         : text;

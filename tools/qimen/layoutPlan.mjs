@@ -1,7 +1,12 @@
 import { layoutDeadline } from "./layoutExecution.mjs";
 import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
-import { checkedQuestionChart, layoutEnd, layoutWindow } from "./election.mjs";
+import {
+  checkedQuestionChart,
+  layoutEnd,
+  layoutWindow,
+  layoutTrialWindow,
+} from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
 import { mainPair } from "./layoutPairs.mjs";
 import {
@@ -324,9 +329,7 @@ export function bindPlan($, pick) {
         const button = document.createElement("button");
         button.type = "button";
         button.setAttribute("aria-pressed", "false");
-        button.textContent = [
-          "开局 " + layoutWindow(o.time),
-          layoutDeadline(o.time),
+        const route = [
           o.dun + "遁" + o.ju + "局",
           turnLabel(o.delta),
           o.rest.direction + "休门",
@@ -336,6 +339,13 @@ export function bindPlan($, pick) {
         ]
           .filter(Boolean)
           .join(" · ");
+        const details = [
+          "试排 " + o.time.replace("T", " "),
+          "同段复核 " + layoutTrialWindow(o.time) + "（不含结束时刻）",
+          layoutDeadline(o.time),
+          route,
+        ];
+        button.textContent = details.join(" · ");
         button.onclick = () => {
           if (!button.isConnected || !list.contains(button)) return;
           // 复点原候选不能用预选时间覆盖开局时间和交节校验。
@@ -405,7 +415,7 @@ export function bindPlan($, pick) {
                 kind: "rest",
                 delta: match.delta,
                 withLife: !!match.second,
-                label: button.textContent,
+                label: details.join("\n"),
               });
             } catch (e) {
               error.textContent = e.message;

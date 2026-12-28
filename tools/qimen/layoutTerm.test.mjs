@@ -1,7 +1,13 @@
 import A from "node:assert/strict";
 import test from "node:test";
 import { chart } from "./chart.mjs";
-import { dayPeriods, layoutEnd, layoutWindow, periodEnd } from "./election.mjs";
+import {
+  dayPeriods,
+  layoutEnd,
+  layoutWindow,
+  layoutTrialWindow,
+  periodEnd,
+} from "./election.mjs";
 import { gateMatch } from "./layoutAudit.mjs";
 import { monthTrials, verifyOpeningTime } from "./layoutMonth.mjs";
 
@@ -127,4 +133,17 @@ test("实刻布局晚子时止于交节、换时或历表末端，普通择吉�
   }
   A.equal(layoutEnd("2072-12-06T14:55"), "14:56");
   A.equal(layoutWindow("2072-12-06T14:55"), "2072-12-06 14:55–14:55:57");
+});
+
+test("逐时休门可改填同段内更早的秒数，交节与历表首尾仍分段", () => {
+  for (const [time, expected] of [
+    ["2037-10-23T09:49:37", "2037-10-23 08:55–09:49:38"],
+    ["2037-10-23T09:49:38", "2037-10-23 09:49:38–10:55"],
+    ["2031-05-06T00:35:03", "2031-05-05 22:55–次日00:35:04"],
+    ["2031-05-06T00:35:04", "2031-05-06 00:35:04–00:55"],
+    ["2027-01-01T00:21", "2026-12-31 22:55–次日00:55"],
+    ["1901-01-01T00:23", "1901-01-01 00:00–00:55"],
+    ["2099-12-31T23:59:59", "2099-12-31 22:55–次日00:00"],
+  ])
+    A.equal(layoutTrialWindow(time), expected);
 });

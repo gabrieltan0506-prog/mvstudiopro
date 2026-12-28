@@ -493,6 +493,10 @@ const { pathToFileURL } = require("node:url");
         A.equal(await value("#time"), "2037-10-23T09:49:37");
         A.equal(await page.$("#shift[open]"), null);
       }
+      A.match(
+        await text("#planBoard"),
+        /试排 2037-10-23 09:49:37.*同段复核 2037-10-23 08:55–09:49:38（不含结束时刻）/
+      );
       await opening("2037-10-23T09:49:36");
       await trial[turn].press("Enter");
       A.equal(await value("#planOpening"), "2037-10-23T09:49:36");
@@ -508,7 +512,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(await value("#time"), "2037-10-23T09:49:36");
       A.match(
         await text("#shiftNote"),
-        /09:49:36.*逐时预选.*09:49:37.*顺转3宫/s
+        /选定开局 2037-10-23 09:49:36.*逐时预选.*试排 2037-10-23 09:49:37.*08:55–09:49:38.*顺转3宫/s
       );
       A.equal(await page.$("#shiftSite:checked"), null);
       await page.click("#shift > summary");
