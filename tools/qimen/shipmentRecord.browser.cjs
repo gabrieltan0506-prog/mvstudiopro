@@ -45,6 +45,28 @@ const { pathToFileURL } = require("node:url");
       await page.click("#yinpan");
       await page.click("#goods");
       await page.select("#trade", "single");
+      for (const [clock, source] of [
+        ["09:17", "W21"],
+        ["10:14", "W24"],
+        ["09:51", "W09"],
+      ]) {
+        await open("2005-11-17T" + clock);
+        const original = "#shipment details";
+        await page.click(original + " > summary");
+        const content = await page.$eval(original, e => e.innerText);
+        A.ok(content.includes("本次对照 " + clock + "（" + source));
+        A.match(content, /09:17.*09:51.*10:14.*W12.*上午.*同一案/s);
+        A.match(
+          content,
+          /22:55 前为丁亥月癸亥日.*22:55 起为丁亥月甲子日.*后三批未见回报/s
+        );
+        A.equal((await page.$$("#shipment [data-batch]")).length, 4);
+        A.equal(await read(1), "");
+        await date(1, "2005-12-05");
+        await open("2005-11-17T" + clock + ":01");
+        A.equal(await page.$(original), null);
+        A.equal(await read(1), "");
+      }
       await open("2005-11-17T09:51");
       A.equal((await page.$$("#shipment [data-batch]")).length, 4);
       A.equal((await page.$$("#shipment [data-dispatch]")).length, 4);

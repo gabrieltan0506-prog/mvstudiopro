@@ -28,6 +28,24 @@ for (const hm of ["00:00", "22:54:59", "22:55:00", "23:59:59"]) {
     hm < receipt.boundary ? receipt.before : receipt.after
   );
 }
+// 同案三种记时，不能延伸到整个辛巳时或把不同稿本算成多次反馈。
+for (const clock of ["09:17", "09:51", "10:14"]) {
+  const base = "2005-11-17T" + clock;
+  for (const suffix of ["", ":00", ":01", ":59"]) {
+    const time = base + suffix;
+    const review = shipmentReview(time, get(time));
+    A.equal(review.c.time, time);
+    A.deepEqual(review.routes, [rows]);
+    A.deepEqual(
+      review.receipt,
+      !suffix || suffix === ":00" ? receipt : undefined
+    );
+  }
+}
+for (const clock of ["09:16", "09:18", "09:50", "09:52", "10:13", "10:15"]) {
+  const time = "2005-11-17T" + clock;
+  A.equal(shipmentReview(time, get(time)).receipt, undefined);
+}
 // consult 原盘支持秒值。保留精度，不能把有秒的时刻误报成历法不足。
 const exact = sample + ":00";
 A.deepEqual(shipmentReview(exact, get(exact)).receipt, receipt);

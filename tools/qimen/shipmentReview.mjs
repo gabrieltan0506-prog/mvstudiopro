@@ -5,6 +5,13 @@ import { tracePalace } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 
+// 同一压港案各稿的起盘时间。W12 ¶762–764 只记上午，不据此放宽到整个巳时。
+const caseTimes = {
+  "09:17": "W21、W23 ¶1161，W30、W31、W37、W38 ¶1875",
+  "09:51": "W09 ¶3634，W16 ¶3631，W34 ¶3790",
+  "10:14": "W24 ¶3655，W32 ¶3551",
+};
+
 // 批号由问者先定。寄干分路，走回已经用过的宫位停止，不猜下一批。
 export function shipmentReview(time, point) {
   const { c, cycles } = shipmentMonths(time, point);
@@ -29,9 +36,15 @@ export function shipmentReview(time, point) {
   }
   const result = { c, routes, cycles, complete: cycles.length === 12 };
   if (
-    (time === "2005-11-17T09:51" || time === "2005-11-17T09:51:00") &&
+    /^2005-11-17T\d\d:\d\d(?::00)?$/.test(time) &&
+    Object.hasOwn(caseTimes, time.slice(11, 16)) &&
+    c.dun === "阴" &&
+    c.ju === 6 &&
+    c.pillars.join("") === "乙酉丁亥乙巳辛巳" &&
+    c.chief === 3 &&
+    c.gate === 7 &&
     routes.length === 1 &&
-    routes[0].map(r => r.n).join("") === "6987"
+    routes[0].map(r => r.stem + r.n).join("") === "辛6戊9丁8丙7"
   ) {
     // 原书只给来电日和“昨天”，公历 12 月 5 日含两个阴盘日柱。
     const midnight = "2005-12-05T00:00";
@@ -191,6 +204,21 @@ export function bindShipment(root, point, time, focus) {
       if (receipt) {
         const original = add(panel, "details", "");
         add(original, "summary", "原案 · 当时的判断与事后回报");
+        const clock = time.slice(11, 16);
+        add(
+          original,
+          "p",
+          "本次对照 " + clock + "（" + caseTimes[clock] + "）。"
+        );
+        add(
+          original,
+          "p",
+          "2005 年 11 月 17 日各稿问时有别。" +
+            Object.entries(caseTimes)
+              .map(([at, source]) => at + " 见 " + source)
+              .join("。") +
+            "。W12 ¶762–764 只记上午。三种问时复排均为阴六局、辛巳时，四批依次看乾、离、艮、兑。同一案只计一次首批回报。"
+        );
         add(
           original,
           "p",
@@ -215,7 +243,7 @@ export function bindShipment(root, point, time, focus) {
       add(
         panel,
         "small",
-        "W09 ¶3661–3669、W21 ¶1184–1195 与《移星换斗实战技术揭秘》第 255–257 页同例。原案依次看乾、离、艮、兑，只有第一批有启运回报。原例未说明寄干取舍。"
+        "W09 ¶3661–3669、W21 ¶1184–1195、W24 ¶3680–3690 与《移星换斗实战技术揭秘》第 255–257 页同例。原案依次看乾、离、艮、兑，只有第一批有启运回报。原例未说明寄干取舍。"
       );
     } catch (e) {
       add(panel, "p", e.message);
