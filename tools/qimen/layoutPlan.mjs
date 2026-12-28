@@ -1,6 +1,6 @@
 import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
-import { layoutEnd } from "./election.mjs";
+import { layoutEnd, periodEnd } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
 import { auditTrial, bridges } from "./layoutAudit.mjs";
 import {
@@ -500,6 +500,15 @@ function showPairs(panel, time, places, origin) {
   const automatic = chart(time);
   if (origin && origin.ju !== automatic.ju)
     throw Error("原局局数不符，请重新选时。");
+  // 预览、选印和单盘对照保留同一分段键。显示用交节首个不可用秒。
+  const endExclusive = layoutEnd(time);
+  const stamp =
+    time.replace("T", " ") + (endExclusive ? "–" + periodEnd(time) : "");
+  function timedTrial(c, trial, compareOnly = false) {
+    const entry = auditTrial(c, trial, places, automatic.ju, compareOnly);
+    if (entry && endExclusive) entry.endExclusive = endExclusive;
+    return entry;
+  }
   function add(parent, tag, content) {
     const el = document.createElement(tag);
     el.textContent = content;
@@ -527,7 +536,7 @@ function showPairs(panel, time, places, origin) {
   const overview = add(
     panel,
     "div",
-    time.replace("T", " ") +
+    stamp +
       " · " +
       rows[0].c.pillars.join(" ") +
       "。九局共 72 个位置，" +
@@ -553,7 +562,7 @@ function showPairs(panel, time, places, origin) {
   showAudit(
     audit,
     rows.flatMap(({ c, trials }) =>
-      trials.map(t => auditTrial(c, t, places, automatic.ju)).filter(Boolean)
+      trials.map(t => timedTrial(c, t)).filter(Boolean)
     ),
     places
   );
@@ -624,7 +633,7 @@ function showPairs(panel, time, places, origin) {
           add(
             detail,
             "b",
-            time.replace("T", " ") +
+            stamp +
               "　" +
               r.c.pillars[2] +
               "日 " +
@@ -774,7 +783,7 @@ function showPairs(panel, time, places, origin) {
                 : "位置与禁项已核，须另审格局。"
           );
           const printError = layoutPrintError(detail);
-          const entry = v.delta && auditTrial(r.c, v, places, automatic.ju);
+          const entry = v.delta && timedTrial(r.c, v);
           if (entry && printableTurn(entry)) {
             const btn = add(detail, "button", "打印转宫对照");
             btn.type = "button";
@@ -796,9 +805,7 @@ function showPairs(panel, time, places, origin) {
             if (!layoutActionAvailable(print) || !panel.contains(print)) return;
             printError.textContent = "";
             try {
-              const entry = auditTrial(r.c, v, places, automatic.ju, true);
-              const end = layoutEnd(time);
-              if (end) entry.endExclusive = end;
+              const entry = timedTrial(r.c, v, true);
               printSheets([auditPage(entry, places, true)], "自选局-单盘对照");
             } catch (e) {
               printError.textContent = e.message;

@@ -160,6 +160,44 @@ const { pathToFileURL } = require("node:url");
       console.log(date, start, "独立试排、三宽、原问盘和吉时表隔离通过");
     }
     await p.select("#electRange", "days");
+    // 清明在时辰内交节。同一八局顺七的全格预览、单印、选印与转宫对照均止于交节首秒。
+    await set("#time", "2003-04-05T10:55");
+    await p.select("#electTopic", "work");
+    await p.click("#electRun");
+    await p.click("#electLayout summary");
+    await p.click("#electLayout button[data-run]");
+    const full = "#electLayout .layout-audit";
+    await p.click(full + " > summary");
+    const choice = full + ' select[aria-label="查看自选局"]';
+    await p.waitForSelector(choice + " option");
+    const id = await p.$eval(
+      choice,
+      el => [...el.options].find(o => /阳遁8局.*顺转7宫/.test(o.text))?.value
+    );
+    A.ok(id);
+    await p.select(choice, id);
+    const cutoff = "2003-04-05 10:55–12:52:40";
+    A.ok((await text(full + " .audit-sheet > strong")).includes(cutoff));
+    for (const name of [
+      "加入选印",
+      "打印本盘",
+      "打印自选",
+      "选印吉格",
+      "打印转宫对照",
+    ]) {
+      const printed = await p.$eval(
+        full,
+        (el, label) => {
+          window.preview = null;
+          [...el.querySelectorAll("button")]
+            .find(b => b.textContent.startsWith(label))
+            .click();
+          return window.preview?.text;
+        },
+        name
+      );
+      if (name !== "加入选印") A.ok(printed?.includes(cutoff), name);
+    }
     await set("#time", "2027-02-01T19:17");
     await p.select("#electTopic", "work");
     await p.click("#electRun");
