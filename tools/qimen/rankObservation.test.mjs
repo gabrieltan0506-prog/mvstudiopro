@@ -95,3 +95,34 @@ test("子初换日，时辰和遥测只核对应角色，已填记录不得跨�
   A.match(away.check(away.slots[0], "post", "2007-04-15", "16:55"), /不重合/);
   A.throws(() => away.check(away.slots[0], "boss", "2007-04-15"), /对应的角色/);
 });
+
+test("任命和履职只按本段岗位分核，禁止同宫上级代填或新增事项", () => {
+  const { c, slots, query, byKind } = sample("2006-03-17T20:45");
+  const slot = slots.find(s => s.pillar === "乙未");
+  const review = (kind, event, clock) =>
+    rankObservation(
+      c,
+      slot,
+      query,
+      byKind(kind),
+      "2006-08-07",
+      clock,
+      now,
+      event
+    );
+  A.match(
+    review("post", "岗位任命", "23:40:42"),
+    /岗位任命记录落在本段.*实际履职另核/
+  );
+  A.match(
+    review("post", "实际履职", "23:40:43"),
+    /实际履职记录与本段不重合.*不据此推定职级变动/
+  );
+  for (const [kind, event] of [
+    ["boss", "岗位任命"],
+    ["boss", "实际履职"],
+    ["post", "上级提名"],
+    ["post", "确定升迁"],
+  ])
+    A.throws(() => review(kind, event, ""), /角色与回访事项/);
+});

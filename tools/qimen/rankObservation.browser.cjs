@@ -67,7 +67,33 @@ const { pathToFileURL } = require("node:url");
       A.match(await result(), /不重合/);
       await set(seconds, "24");
       A.match(await result(), /落在本段/);
+      const appointment = box + ' [data-event="岗位任命"]',
+        duty = box + ' [data-event="实际履职"]';
+      A.equal((await p.$$(day)).length, 3);
+      await set(appointment + " input[type=date]", "2006-08-07");
+      A.match(
+        await text(appointment + " [aria-live]"),
+        /岗位任命记录仅部分时段/
+      );
+      A.equal(await text(duty + " [aria-live]"), "");
+      await set(appointment + " input[type=time]", "23:40");
+      await set(appointment + " input[type=text]", "42");
+      await set(duty + " input[type=date]", "2006-08-07");
+      await set(duty + " input[type=time]", "23:40");
+      await set(duty + " input[type=text]", "43");
+      A.match(
+        await text(appointment + " [aria-live]"),
+        /岗位任命记录落在本段.*实际履职另核/
+      );
+      A.match(await text(duty + " [aria-live]"), /实际履职记录与本段不重合/);
+      A.match(await result(), /岗位调整记录落在本段/);
+      A.ok(await p.$eval(box, e => e.scrollWidth <= e.clientWidth + 1));
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(duty, e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
       await p.select(select, "boss");
+      A.equal(await p.$(appointment + "," + duty), null);
+      A.equal((await p.$$(day)).length, 1);
       A.equal(await result(), "");
       A.equal(await p.$eval(day, e => e.value), "");
       A.ok(await p.$eval(seconds, e => e.disabled));
@@ -107,7 +133,10 @@ const { pathToFileURL } = require("node:url");
       await p.click("#love");
       A.equal(await p.$(".rank-record"), null);
       A.deepEqual(errors, []);
-      console.log(width, "升迁四项分段回验、换人清空、原盘与打印隔离通过");
+      console.log(
+        width,
+        "升迁四角色六项分段回验、换人清空、原盘与打印隔离通过"
+      );
     }
   } finally {
     await b.close();

@@ -1,4 +1,5 @@
 import { shipmentMonths, yinpanDaySpan } from "./timing.mjs";
+import { observedFields, observedRange } from "./observedTime.mjs";
 import { chart } from "./chart.mjs";
 import { tracePalace } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
@@ -26,7 +27,7 @@ export function shipmentReview(time, point) {
     if (!routes.some(r => JSON.stringify(r) === JSON.stringify(rows)))
       routes.push(rows);
   }
-  const result = { c, routes, complete: cycles.length === 12 };
+  const result = { c, routes, cycles, complete: cycles.length === 12 };
   if (
     (time === "2005-11-17T09:51" || time === "2005-11-17T09:51:00") &&
     routes.length === 1 &&
@@ -48,6 +49,42 @@ export function shipmentReview(time, point) {
   return result;
 }
 
+// W09 ¶3668 只回报第一批。以所选路径本批的冲填段核实况，不代填其他批次。
+function dispatchRecord(time, cycles, row, batch) {
+  const label = "第" + batch + "批启运";
+  const instant = t => Date.parse(t + "+08:00");
+  const box = observedFields(label, (day, clock, now) => {
+    const { start, end } = observedRange(label, day, clock, now);
+    const periods = cycles.filter(
+      m => instant(m.start) < end && instant(m.endExclusive) > start
+    );
+    const asked = instant(time);
+    const order =
+      end <= asked
+        ? "早于问时，仅作回看"
+        : start > asked
+          ? "在问时之后"
+          : clock.length === 8
+            ? "与问时同刻"
+            : "包含问时，无法确定先后";
+    const notes = periods.map(m => {
+      const hit = row.months.find(candidate => candidate.start === m.start);
+      return m.pillar + "月" + (hit?.trigger ?? "未落入本批冲填段");
+    });
+    if (
+      !periods.length ||
+      instant(periods[0].start) > start ||
+      instant(periods.at(-1).endExclusive) < end
+    )
+      notes.push("超出所列完整节月范围，无法核对");
+    if (notes.length > 1) notes.push("跨交节，需核对具体时刻");
+    return label + "记录 · " + notes.join("，") + "。" + order + "。";
+  });
+  box.dataset.dispatch = String(batch);
+  box.className = "trade-record";
+  return box;
+}
+
 export function bindShipment(root, point, time, focus) {
   const panel = document.createElement("details");
   panel.id = "shipment";
@@ -62,7 +99,10 @@ export function bindShipment(root, point, time, focus) {
   panel.ontoggle = () => {
     if (!panel.open || panel.children.length > 1 || !panel.isConnected) return;
     try {
-      const { c, routes, complete, receipt } = shipmentReview(time, point);
+      const { c, routes, cycles, complete, receipt } = shipmentReview(
+        time,
+        point
+      );
       add(
         panel,
         "p",
@@ -70,7 +110,16 @@ export function bindShipment(root, point, time, focus) {
       );
       if (!complete) add(panel, "p", "历法边界内不足十二个完整节月。");
       if (routes.length > 1)
-        add(panel, "p", "地盘有寄干，各条路径分开复核，不自动选定。");
+        add(
+          panel,
+          "p",
+          "地盘有寄干，各条路径分开复核，不自动选定。切换路径将清除各批录入。"
+        );
+      add(
+        panel,
+        "p",
+        "只填本批实际启运时间。送达、盈利和收款另计。原案回报不会自动填入。"
+      );
       const options = add(panel, "div", "");
       options.className = "when-pick";
       const detail = add(panel, "div", "");
@@ -84,6 +133,7 @@ export function bindShipment(root, point, time, focus) {
         btn.type = "button";
         buttons.push(btn);
         btn.onclick = () => {
+          if (btn.getAttribute("aria-pressed") === "true") return;
           for (const b of buttons)
             b.setAttribute("aria-pressed", String(btn === b));
           detail.replaceChildren(
@@ -131,6 +181,7 @@ export function bindShipment(root, point, time, focus) {
               );
             if (!row.months.length)
               add(detail, "p", "范围内没有完整的对应节月。");
+            detail.append(dispatchRecord(time, cycles, row, i + 1));
           }
           if (rows.length < 4)
             add(detail, "p", "此路回到已用宫位，后续批次不再推排。");

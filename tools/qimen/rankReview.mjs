@@ -108,6 +108,12 @@ const records = {
   boss: "上级提名",
   peer: "接替人动向",
 };
+// 只区分回访事实，不额外推定任命日或到岗日。
+function recordEvents(point) {
+  return point.kind === "post"
+    ? [records.post, "岗位任命", "实际履职"]
+    : [records[point.kind]];
+}
 const instant = text => Date.parse(text + "+08:00");
 
 export function rankObservation(
@@ -117,7 +123,8 @@ export function rankObservation(
   point,
   day,
   clock,
-  now = Date.now()
+  now = Date.now(),
+  event = records[point?.kind]
 ) {
   rankPalaces(c, slot);
   const row = rankSchedule(c.time, query.anchor, query).find(
@@ -136,7 +143,8 @@ export function rankObservation(
     )
   )
     throw Error("请重新选择本次升迁时段和对应的角色。");
-  const event = records[point.kind];
+  if (!recordEvents(point).includes(event))
+    throw Error("请核对本段角色与回访事项。");
   const { start, end } = observedRange(event, day, clock, now);
   const from = instant(row.start),
     until = instant(row.endExclusive),
@@ -155,7 +163,13 @@ export function rankObservation(
         : start === asked && end === asked + 1 && clock.length === 8
           ? "与盘面问时同刻"
           : "包含问时，无法确定先后";
-  return event + "记录" + match + "。" + order + "。只核时间，不代表已获任命。";
+  const limit =
+    event === "岗位任命"
+      ? "只核任命时间，实际履职另核。"
+      : event === "实际履职"
+        ? "只核履职时间，不据此推定职级变动。"
+        : "只核时间，不代表已获任命。";
+  return event + "记录" + match + "。" + order + "。" + limit;
 }
 
 function rankRecordView(c, slot, query) {
@@ -179,11 +193,19 @@ function rankRecordView(c, slot, query) {
     if (!point) return;
     if (point.kind === "peer")
       line(fields, "p", "仅在已知此人涉及接替时填写。沟通和正式交接另记。");
-    fields.append(
-      observedFields(records[point.kind], (day, clock, now) =>
-        rankObservation(c, slot, query, point, day, clock, now)
-      )
-    );
+    if (point.kind === "post")
+      line(
+        fields,
+        "p",
+        "岗位调整、任命和实际履职可以不同日。只填已知的事项，各自与本段比较。"
+      );
+    for (const event of recordEvents(point)) {
+      const entry = observedFields(event, (day, clock, now) =>
+        rankObservation(c, slot, query, point, day, clock, now, event)
+      );
+      entry.dataset.event = event;
+      fields.append(entry);
+    }
   };
   return box;
 }
