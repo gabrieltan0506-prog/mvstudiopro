@@ -82,7 +82,11 @@ const { pathToFileURL } = require("node:url");
       A.match(await record("1997"), /母亲.*不在场.*远空参看艮八宫/);
       await p.select("#target", "self");
       await set("#time", "2026-02-07T08:26");
-      A.match(await record("2004"), /与时干甲异干同宫/);
+      A.match(
+        await record("2004"),
+        /与时干甲异干同宫.*坤二宫按伏吟近转参看巽四宫/s
+      );
+      A.equal(((await text()).match(/参看/g) ?? []).length, 1);
       A.doesNotMatch(await text(), /时干从/);
       for (const h of ["02", "06"]) {
         await set("#time", "2026-02-07T" + h + ":26");

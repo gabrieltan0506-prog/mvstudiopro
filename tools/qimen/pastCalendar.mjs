@@ -175,9 +175,9 @@ const stamp = ms =>
     .slice(0, 19)
     .replace("T", " ");
 
-// W09 ¶2398–2399、2611。只补时干原宫的转参，年月核对始终用当事人原宫。
+// W06 ¶129–140、W09 ¶2398–2399、2611。人和时干同宫只参看一次，年月不移。
 function hourReference(c, focus, hour) {
-  if (focus.n === hour.n) return "";
+  const same = focus.n === hour.n;
   const { reason, method, dest } = route(c, hour.n, focus.present);
   if (!reason) return "";
   const cell = c.cells[dest];
@@ -187,9 +187,9 @@ function hourReference(c, focus, hour) {
       : "时干原宫不空，参看宫在原图标空，只转一次。"
     : "";
   return (
-    "所问人" +
+    (same ? focus.label : "所问人") +
     (focus.present ? "在场" : "不在场") +
-    "，时干从" +
+    (same ? "，" : "，时干从") +
     c.cells[hour.n].name +
     "宫按" +
     method +
@@ -198,7 +198,9 @@ function hourReference(c, focus, hour) {
     "宫。" +
     stop +
     (dest === focus.n ? "参看宫与所问人原宫相同，不能算作两处。" : "") +
-    "年月仍按所问人原宫核对（W06 ¶129–140，W09 ¶2079、2611）。"
+    "年月仍按所问人原宫" +
+    c.cells[focus.n].name +
+    "宫核对（W06 ¶129–140，W09 ¶2079、2611）。"
   );
 }
 
@@ -293,6 +295,8 @@ export function bindPastCalendar(root, r) {
             "，原宫在艮八宫。" +
             hour.text
         );
+        const reference = hourReference(c, focus, hour);
+        if (reference) line("small", reference);
         if (parts.length) {
           const years = parts.map(
             part => stamp(part.start).slice(0, 4) + " " + part.pillar

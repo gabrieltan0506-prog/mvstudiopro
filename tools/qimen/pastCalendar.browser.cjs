@@ -216,13 +216,42 @@ const { pathToFileURL } = require("node:url");
         A.doesNotMatch(await txt(), /W14|W21|盘面比照/);
       }
       A.equal(await p.$(rangeOption), null);
+      // 女士面问，母亲与时干同艮逢空。转参随母亲，年支仍核原宫。
+      await set("#time", "2018-01-16T20:00");
+      for (const [presence, path] of [
+        ["here", "母亲在场，艮八宫按近空参看震三宫"],
+        ["away", "母亲不在场，艮八宫按远空参看乾六宫"],
+      ]) {
+        await p.select("#targetHere", presence);
+        A.equal(await txt(), "");
+        await open();
+        await set("#pastYear", "2004");
+        const year = await txt();
+        A.ok(year.includes(path));
+        A.match(year, /年支申落西南，对宫相冲/);
+        const result = await range("2002", "2005");
+        A.ok(result.includes(path));
+        A.match(result, /仍按.*艮八宫.*2003 癸未、2004 甲申/s);
+        for (const text of [year, result]) {
+          A.equal((text.match(/参看/g) ?? []).length, 1);
+          A.doesNotMatch(text, /时干从|另记回访|原例对读/);
+        }
+        const note = n =>
+          p.$eval(
+            '#pastResult [data-slot="' + n + '"] .qf-note',
+            e => e.textContent
+          );
+        A.match(await note(8), /母亲原宫.*时干壬/);
+        A.match(await note(2), /年支未.*年支申/);
+        await fit();
+      }
       await set("#time", "2018-01-18T00:00");
       await open();
       // 公历一月还在上一立春年，2017 尚不能算已结束。
       A.match(await range("2014", "2017"), /已经结束/);
       await set("#pastTo", "2016");
       A.match(await txt(), /时干丙异干同宫.*2015 乙未、2016 丙申/s);
-      A.doesNotMatch(await txt(), /2003|2004|另记回访|两年多/);
+      A.doesNotMatch(await txt(), /2003|2004|另记回访|两年多|近空|远空/);
       await fit();
       // 同一问时由面测切为遥测。旧宫的迟到点击既不能操作空盘，也不能换掉新宫。
       const oldCell = await p.$('.grid [data-palace="4"]');
