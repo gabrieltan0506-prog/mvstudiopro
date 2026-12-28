@@ -1833,6 +1833,9 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
   );
   for (const text of [
+    "這張生時盤可以自選一個局嗎？",
+    "把生時盤的日宮和時宮一起順轉。",
+    "把命盘换个局。",
     "这张阴盘能转到震三吗？",
     "命書這張原盤可以順轉兩宮嗎？",
     "這張盤能自選陽遁八局嗎？",
@@ -1846,6 +1849,16 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     });
   }
   for (const text of [
+    "請按奇門看本月十五號能實際到帳嗎？",
+    "本月哪天项目正式启动，请用奇门判断。",
+    "用奇門看本月哪天項目啟動？",
+    "用奇門看本月哪天開工？",
+    "按奇門看哪天正式簽合同？",
+    "按奇門看本月哪天實際到帳？",
+    "按奇門看本月幾點收到款？",
+    "用奇门看本月哪天能放款？",
+    "奇门看哪天项目开工比较好？",
+    "明天项目启动，请按奇门分析一下。",
     "用奇門看本月哪天不適合簽約？",
     "用奇門看這個月十五日適不適合簽約？",
     "本月的申時適不適合出發，請按奇門看。",
@@ -1906,9 +1919,26 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     JSON.stringify({ answer: "建议按奇门挑选本月开业吉时。", citations: [0] })
   );
   expect((await send("本月计划如何安排？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "按奇门看，明天会实际到账。", citations: [0] })
+  );
+  expect((await send("本月如何核对回款？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "建议把日时两宫同转。", citations: [0] })
+  );
+  expect((await send("这张原盘的日时关系怎样？")).status).toBe("refused");
+  expect((await x.open().read(id)).pendingAnswer).toBeUndefined();
   expect((await app.read(id)).recent).toHaveLength(0);
   expect(Array.from(x.charges.values())).toEqual([500]);
   for (const text of [
+    "明天项目启动，请按奇门看本月的工作。",
+    "明天开工，按奇门看一下本月的工作。",
+    "上周开工了，按奇门看本月。",
+    "命盘里怎么看职业转换局面？",
+    "这个月哪天交节？用奇门看本月开工。",
+    "用奇门看本月，另用八字查哪天开工。",
+    "按奇门查项目到账应期，哪个节月值得留意？",
+    "我的生时盘起的是哪个局？",
     "我在哪找吉日吉時表，奇門月頁還是日頁？",
     "用奇門看本月，按八字查哪天不適合開業。",
     "用奇門看我明天所在的節月。",
@@ -1933,7 +1963,7 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     "不用奇門，看八字哪個時辰適合簽約？",
   ])
     expect((await send(text)).status, text).toBe("answered");
-  expect(Array.from(x.charges.values())).toEqual([500, ...Array(22).fill(18)]);
+  expect(Array.from(x.charges.values())).toEqual([500, ...Array(30).fill(18)]);
 }, 30000);
 
 it("旧册保留整月和原页码，日问依据只用所选日期的当令", async () => {

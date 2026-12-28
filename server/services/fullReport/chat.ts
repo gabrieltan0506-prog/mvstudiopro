@@ -60,7 +60,10 @@ function changesBirthChart(value: string, birthPage: boolean) {
   )
     return false;
   const change =
-    /自选局|自行选局|手选局|转宫|转[一二两三四五六七八九1-9几]个?宫|近空深挖|远空飘[移转]/;
+    /(?:自选|自行选|手选|换)(?:一个|个)?局(?!面|势|部)|转宫|转[一二两三四五六七八九1-9几]个?宫|近空深挖|远空飘[移转]/;
+  // 布局里常说日时两宫同转，不把转行或时运变化当作挪宫。
+  const moveTogether =
+    /(?:日时(?:两宫)?|日宫[和与、]时宫|日干宫[和与、]时干宫)(?:一起|同时)?(?:同转|顺转|逆转)/;
   // 查原盘局数仍可问。只有要求改局、选局时才按自选局处理。
   const selectJu =
     /(?:改成|改为|换成|换为|改用|换用|选)(?:[阴阳]遁?)?第?[一二三四五六七八九1-9]局/;
@@ -69,6 +72,7 @@ function changesBirthChart(value: string, birthPage: boolean) {
     /(?:转|深挖|飘移|飘转)(?:到|至|入|往|去)?(?:[坎坤震巽乾干兑艮离中](?:宫|[一二三四五六七八九1-9])|(?:正[东西南北]|[东西][南北])(?!工作|上班|就业|上学|读书|生活|居住|发展|出差))/;
   return (
     change.test(text) ||
+    moveTogether.test(text) ||
     selectJu.test(text) ||
     destination.test(text) ||
     /移星换斗/.test(text)
@@ -99,12 +103,16 @@ const chartThenDate = new RegExp(
     calendarDate.source +
     ")(?![0-9]|所在|所属)"
 );
+const projectEvent =
+  /(?:项目)?(?:正式|实际)?(?:开工|启动|签(?:合同|约|字)|放款|到[账帐]|收(?:到)?款)/;
 // “明天去办事，帮我按奇门看”中，日期修饰前面的行动。限同一句，另问运年月仍可核。
 const eventThenChart = new RegExp(
   "(?:" +
     calendarDate.source +
     ")" +
-    "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|递件|签约|开业|交接)" +
+    "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|递件|开业|交接|" +
+    projectEvent.source +
+    ")" +
     "[^。？！.!?；;]{0,32}?(?:(?:用|按|照|根据)" +
     chartReading.source +
     "|起一?局[,，]?(?:看看|看|分析|测)?(?:一下)?)"
@@ -126,6 +134,17 @@ const pickTime =
 // 月页也能发起追问。具体周、时辰和钟点只限问运势或办事，保留出生时辰、交节时间和术语问题。
 const shortPeriod =
   /(?:本|这|下|上)个?(?:周|星期|礼拜)末?(?![末一二三四五六日天])|周末|哪一?个?时辰|几点|[子丑寅卯辰巳午未申酉戌亥]时|[零一二三四五六七八九十两0-9]{1,3}点半?|[0-2]?\d:[0-5]\d/;
+// 明确问哪天、几点时可前后点名奇门。已经给出的日程若在方法之前，
+// 交给 asksAboutEvent 区分“明天开工，请按奇门看本月”和按日推断。
+const projectAction =
+  "(?:才|是否|能否|可以|要)?(?:能|会)?" + projectEvent.source;
+const projectChoice = new RegExp(
+  "(?:哪[一几]?[天日]|哪个日子|几号|几点|哪一?个?时辰|[一二三四五六七八九十0-9]{1,3}[日号])" +
+    projectAction
+);
+const projectTime = new RegExp(
+  "(?:" + calendarDate.source + "|" + shortPeriod.source + ")" + projectAction
+);
 const shortForecast = new RegExp(
   "(?:" +
     shortPeriod.source +
@@ -147,12 +166,15 @@ function selectsQimenDay(text: string) {
           !/(?:按|用|照|根据|参考|看)八字|八字(?:看|核对|查|分析)/.test(clause)
       )
       .join("，");
+    const method = part.search(qimenTerms);
     return (
       /逐日|流日|每日吉凶|每一天|日运势/.test(part) ||
-      (qimenTerms.test(part) &&
+      (method >= 0 &&
         (dayChoice.test(part) ||
           pickTime.test(part) ||
           shortForecast.test(part) ||
+          projectChoice.test(part) ||
+          projectTime.test(part.slice(method)) ||
           /逐时(?:辰)?(?:分析|断|看|预测)|按(?:每个)?时辰(?:分析|预测)/.test(
             part
           )))
