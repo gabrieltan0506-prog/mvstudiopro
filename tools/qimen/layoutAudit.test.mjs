@@ -179,6 +179,8 @@ for (const x of all) {
     x.total,
     new Set([...x.names, ...x.other.flatMap(o => o.names)]).size
   );
+  for (const role of x.roles) A.equal(!!role.outside, !places.includes(role.n));
+  A.equal(x.fits, !x.roles.some(r => r.outside));
   A.ok(x.other.every(o => x.roles.every(v => v.n !== o.n)));
   A.ok(x.names.every(n => !traditionalUses[n] || ["天遁", "人遁"].includes(n)));
 }

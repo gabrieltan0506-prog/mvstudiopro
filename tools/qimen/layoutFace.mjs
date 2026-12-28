@@ -58,7 +58,8 @@ export function layoutFace(page, board, r) {
     line(
       area,
       "p",
-      (x.labels.length ? "本宫　" + x.labels.join("、") : "本宫无四害") +
+      (role.outside ? "不在可摆放方位　·　" : "") +
+        (x.labels.length ? "本宫　" + x.labels.join("、") : "本宫无四害") +
         "　·　" +
         "对宫" +
         opposite.text.split("的对宫")[1],

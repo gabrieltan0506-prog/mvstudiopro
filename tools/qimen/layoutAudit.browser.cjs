@@ -91,6 +91,34 @@ async function checkRetry(page, host, button, pages) {
         /顺转7宫.*单盘对照.*奇仪顺遂.*推动合作，协调上下关系.*日宫休门方位不合.*时宫伤门不取/s
       );
       A.doesNotMatch(trial, /可用于/);
+      // 正西日宫、正南时宫。只留其中一方时，两张印件须指出不同的受限方。
+      await set("#time", "2030-01-10T00:55");
+      const place = n =>
+        '#layoutPlan .plan-directions input[value="' + n + '"]';
+      for (const n of [7, 9]) {
+        await p.click(place(n));
+        await p.click("#pairRun");
+        await p.click('#pairResult [data-ju="4"]');
+        await p.click('#pairResult [data-delta="1"]');
+        const flags = await p.$eval("#pairDetail .print-trial", btn => {
+          const original = window.print;
+          let result;
+          try {
+            window.print = () => {
+              result = [
+                ...document.querySelectorAll("#print-scroll .pair-role"),
+              ].map(el => el.textContent.includes("不在可摆放方位"));
+            };
+            btn.click();
+            return result;
+          } finally {
+            window.print = original;
+          }
+        });
+        A.deepEqual(flags, [n !== 7, n !== 9]);
+        await p.click(place(n));
+        A.equal(await p.$("#pairDetail"), null);
+      }
       await set("#time", "2027-01-09T10:55");
       await p.waitForSelector("#layoutMonthRun", { visible: true });
       for (const n of [3, 4, 6, 7])
@@ -253,16 +281,31 @@ async function checkRetry(page, host, button, pages) {
       A.ok(
         await p.evaluate(() => window.parts.every(s => !s.includes("可用于")))
       );
-      // 选印页无展开明细，不能只写“不取”而漏掉本宫限制及对宫。
-      const bridges = await p.evaluate(() => {
+      // 整月方位外仍可选印作对照，但不能带入现场。
+      A.equal(await p.$(panel + ".audit-use"), null);
+      const outside = await p.$$eval(page + " .pair-role", nodes =>
+        nodes.map(n => n.textContent.includes("不在可摆放方位"))
+      );
+      A.ok(outside.includes(true));
+      // 选印页无展开明细，须保留本宫限制、通关和对宫。
+      const { bridges, flags, deadline } = await p.evaluate(() => {
         const doc = new DOMParser().parseFromString(
           window.parts.at(-1),
           "text/html"
         );
-        return [...doc.querySelectorAll(".pair-bridge p")].map(
-          n => n.textContent
-        );
+        const last = doc.querySelector("article:last-child");
+        return {
+          flags: [...last.querySelectorAll(".pair-role")].map(n =>
+            n.textContent.includes("不在可摆放方位")
+          ),
+          deadline: last.querySelector(".layout-deadline").textContent,
+          bridges: [...doc.querySelectorAll(".pair-bridge p")].map(
+            n => n.textContent
+          ),
+        };
       });
+      A.deepEqual(flags, outside);
+      A.equal(deadline, "九天内布完 · 2027-01-16 22:55 前");
       A.ok(
         bridges.some(s => /正北伤门.*不取.*不在可摆方位.*对宫正南/.test(s)),
         bridges.join(" / ")

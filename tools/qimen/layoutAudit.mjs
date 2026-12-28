@@ -172,6 +172,8 @@ export function auditTrial(
     ns = [...new Set([b.day, b.hour])];
   const roles = ns.map(n => ({
     n,
+    // 日时分宫时，总项 fits 不能区分是哪一方超界。复排和选印均按转后宫号核对。
+    ...(places.length && !places.includes(n) ? { outside: true } : {}),
     names: combinations(b, n),
     star: b.cells[n].star,
     direction: b.cells[n].direction,

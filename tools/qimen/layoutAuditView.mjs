@@ -173,15 +173,12 @@ function renderAudit(r, { c, trials, t, base }, printOnly) {
             ? "单宫对照"
             : "仅作对照")
   );
-  add(
+  const meta = add(
     page,
     "p",
-    c.pillars.join("　") +
-      "　／　" +
-      r.money.text +
-      "　／　仅供复核　／　" +
-      layoutDeadline(r.time)
+    c.pillars.join("　") + "　／　" + r.money.text + "　／　仅供复核　／　"
   );
+  add(meta, "span", layoutDeadline(r.time)).className = "layout-deadline";
   layoutFace(page, t.board, r);
   if (printOnly) return page;
   appendLayoutRemedy(page, t.board);
