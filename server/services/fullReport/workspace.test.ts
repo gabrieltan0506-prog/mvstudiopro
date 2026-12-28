@@ -1696,6 +1696,45 @@ it("逐日拒绝用奇门断日，越界答复不入账也不进入后续记录"
   expect(Array.from(x.charges.values())).toEqual([500, 18, 18]);
 }, 30000);
 
+it("签发跨年且已过冬至，月问仍能核对大雪与小寒，日问只见收录范围", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const seen: string[][] = [];
+  const capture = async ({ payload }: { payload: string }) => {
+    const { facts } = JSON.parse(payload);
+    seen.push(facts);
+    return JSON.stringify({
+      answer: facts[0].split("。")[0] + "。",
+      citations: [0],
+    });
+  };
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const range = "本册收录 2027-01-01 至 2027-01-04";
+  for (const reference of [{ month: "2026-12" }, { page: 13 }, { page: 12 }]) {
+    const reply = await app.chat(id, {
+      ...question(),
+      scope: "report",
+      reference,
+      question: "这个月的奇门节月几点交节？",
+    });
+    expect(reply.status).toBe("answered");
+    expect(reply.answer).toContain("大雪 2026-12-07 北京时间 10:52:24");
+    expect(reply.answer).toContain("小寒 2027-01-05 北京时间 22:09:54");
+    expect(reply.sources[0].id).toBe("m-2026-12");
+    expect(seen.at(-1)![0]).toContain(range);
+  }
+  await app.chat(id, {
+    ...question(),
+    scope: "report",
+    reference: { date: "2027-01-01" },
+    question: "当日先做什么？",
+  });
+  expect(seen[3][1]).toContain(range);
+  expect(seen[3].join(" ")).not.toMatch(/大雪|小寒|2026-12-07/);
+  expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18, 18]);
+});
+
 it("命书月页区分奇门择日、独立问局与节月起止，不把越界日答写回", async () => {
   const { x, app, id } = await bookFixture("yinpan", true);
   const send = (text: string) =>

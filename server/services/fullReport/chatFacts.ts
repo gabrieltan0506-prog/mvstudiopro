@@ -5,6 +5,7 @@ import {
   monthWorkNote,
 } from "./engine/birthMonth";
 import { visibleBasis, relevantAction } from "./issueRange";
+import { getSolarTermsOfYear } from "../../../shared/bazi/solarTerms";
 import { yinPractice } from "../../../shared/qimenPractice";
 import {
   birthPillarDifferences,
@@ -81,6 +82,28 @@ export function choiceLabel(f: Fact) {
   if (id.startsWith("term-")) return title + " · 起居、天气和日常安排";
   if (id.startsWith("agenda-")) return "日程附表的查阅方式";
   return title;
+}
+
+// 签发会裁掉首月的节气和流日。只从排历所用的公共节气表核对交节，不回填签发前的个人内容。
+function monthRange(m: Report["months"][number], daily: boolean) {
+  const range = `本册收录 ${m.start} 至 ${lastDay(m.endExclusive)}`;
+  if (daily) return range;
+  const jie = (month: string) =>
+    getSolarTermsOfYear(Number(month.slice(0, 4))).find(
+      t => t.isJie && t.beijingTime.startsWith(month)
+    );
+  const start = jie(m.id);
+  const next = jie(m.endExclusive.slice(0, 7));
+  if (
+    !start ||
+    !next ||
+    start.beijingTime.slice(0, 10) > m.start ||
+    next.beijingTime.slice(0, 10) !== m.endExclusive
+  )
+    return range;
+  const stamp = (term: typeof start) =>
+    term.name + " " + term.beijingTime.replace(" ", " 北京时间 ");
+  return `交节为${stamp(start)}，下次交节为${stamp(next)}，交节当天归入新节月。${range}`;
 }
 
 // 讀取授權後的服務端報告。只挑出當前範圍的結論，不傳排盤原始輸入、健康問卷、預約、附註或整本報告。
@@ -609,11 +632,19 @@ export function factsFor(
       : d.months.filter(m => !year || m.year === year.year);
     for (const m of selected) {
       const label = m.id + " " + m.pillar + "月";
+      const range = monthRange(m, !!r.date);
       if (page === "months") {
         add(
           "m-" + m.id,
           label,
-          label + "，工作：" + m.work.label + "，收支：" + m.money.label + "。"
+          label +
+            "，" +
+            range +
+            "。工作：" +
+            m.work.label +
+            "，收支：" +
+            m.money.label +
+            "。"
         );
         continue;
       }
@@ -646,9 +677,9 @@ export function factsFor(
         "m-" + m.id,
         label + " · " + m.tag,
         label +
-          "（" +
-          m.start +
-          " 起）" +
+          "，" +
+          range +
+          "。" +
           m.tendency +
           (dayInView && r.date ? relevantAction(m, r.date) : m.action) +
           m.remedy +
