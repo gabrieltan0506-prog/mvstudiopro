@@ -152,10 +152,17 @@ const A = require("node:assert/strict"),
       );
       await p.click(".layout-use");
       await p.waitForSelector("#shift[open]");
-      A.match(await text("#shiftNote"), /11:25:43.*顺转7宫/);
+      A.match(
+        await text("#shiftNote"),
+        /整月预选.*10:55–12:55.*选定开局.*11:25:43.*顺转7宫/
+      );
+      const header = "#siteLayout .layout-sheet > strong";
+      const opening = await text(header);
+      A.match(opening, /^开局 2027-01-09 11:25:43　.*阳遁8局.*顺转7宫/);
       A.match(await text("#layoutLimit"), /2027-01-17 22:55 前/);
       await set("layoutFinish", "2027-01-17T22:54:59");
       A.match(await text("#layoutFinishDay"), /第 9 天.*阳遁8局/);
+      A.equal(await text(header), opening);
       A.equal(await p.$eval("#time", e => e.value), "2027-01-09T11:25:43");
       A.equal(await p.$eval("#shiftJu", e => e.value), "8");
       A.equal(await p.$("#shiftSite:checked,#siteLayout textarea"), null);

@@ -4,6 +4,7 @@ import { transferSchedule, transferRefs } from "./periodEnvironment.mjs";
 import { turnComparison } from "./turnComparison.mjs";
 import { noSiteChoice, turnLabel as steps } from "./shift.mjs";
 import { manualChart } from "./chart.mjs";
+import { layoutWindow } from "./election.mjs";
 import { replayBoard } from "./manualView.mjs";
 import { objectName } from "./voidPractice.mjs";
 import { siteNotes } from "./siteNotes.mjs";
@@ -194,7 +195,9 @@ export function bindShift($, escape) {
           : sitePlanView(current, plan);
       note.textContent =
         source +
-        " · " +
+        (plan.kind === "now"
+          ? " · "
+          : " · " + layoutWindow(plan.entry.time) + "　选定开局 ") +
         current.time.replace("T", " ") +
         "　" +
         steps(plan.entry.delta) +

@@ -17,6 +17,7 @@ import {
 import { oppositeReview } from "./opposite.mjs";
 import {
   checkedQuestionChart,
+  layoutWindow,
   electionMonth,
   electionCalendar,
   periodEnd,
@@ -84,7 +85,10 @@ export function* monthTrials(month, places, review) {
 
 function caption(entry) {
   return [
-    "开局 " + entry.time.replace("T", " ") + "–" + periodEnd(entry.time),
+    "开局 " +
+      (entry.endExclusive
+        ? layoutWindow(entry.time)
+        : entry.time.replace("T", " ")),
     layoutDeadline(entry.time),
     entry.dun + "遁" + entry.ju + "局",
     turnLabel(entry.delta),
@@ -185,6 +189,8 @@ export function sitePlanView(c, { entry, places }) {
     c = manualChart(original.time, original.ju);
   }
   const board = openingMatch(c, entry, places);
+  // 核过预选边界和盘面后，现场按选定的开局时刻复排。保留原条目给预览与选印。
+  const opening = { ...entry, time: c.time, endExclusive: undefined };
   if (entry.status !== undefined) {
     const bridge = entry.middle.find(m => m.state === "通关待审");
     // 两宫相克时，不能因第三宫不取或尚待解而退回日时两宫直接登记。
@@ -194,9 +200,9 @@ export function sitePlanView(c, { entry, places }) {
           ? "日时两宫相克，通关宫或其对宫仍有四害待解。先看逐宫复核，暂不登记用物。"
           : "日时两宫相克，未找到合适的通关宫。仅供对照，不单独登记日时两宫用物。"
         : "";
-    return { board, page: auditPage(entry, places), bridge: bridge?.n, hold };
+    return { board, page: auditPage(opening, places), bridge: bridge?.n, hold };
   }
-  return { board, page: sheet(entry, places, c) };
+  return { board, page: sheet(opening, places, c) };
 }
 function sheet(entry, places, actual, printOnly = false) {
   const c = actual ?? manualChart(entry.time, entry.ju),

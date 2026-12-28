@@ -131,6 +131,12 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#layoutAudit .audit-sheet"), /原局阳遁3局.*顺转4宫/s);
       await enter("#layoutAudit .audit-use", "", original);
       A.match(await text("#shiftNote"), /整月预选.*顺转4宫/);
+      const siteTitle = "#siteLayout .audit-sheet > strong";
+      A.ok(
+        (await text(siteTitle)).startsWith(
+          "开局 " + original.replace("T", " ") + "　原局"
+        )
+      );
       await p.$eval("#layoutFinish", e => {
         e.value = "2027-02-05T21:00";
         e.dispatchEvent(new Event("input", { bubbles: true }));
@@ -186,6 +192,13 @@ const { pathToFileURL } = require("node:url");
         single ? /整月预选.*原位.*西北休门单布/ : /整月预选.*顺转7宫/
       );
       A.equal(await text(quick), "");
+      if (!single) {
+        A.match(await text("#shiftNote"), /10:55–12:55.*选定开局.*11:24:43/);
+        A.match(
+          await text(siteTitle),
+          /^开局 2027-01-09 11:24:43　自选阳遁8局/
+        );
+      }
       await p.click("#shiftSite");
       if (single) {
         A.equal(
