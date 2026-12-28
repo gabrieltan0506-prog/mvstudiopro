@@ -249,10 +249,6 @@ function build(
       );
       return { p, luck, annual, monthly };
     });
-    const needsSupport = layers.some(
-      ({ luck, annual }) =>
-        luck.vector.capacity < 0 || annual.vector.capacity < 0
-    );
     let detail = monthReading(
       m,
       chart,
@@ -308,6 +304,7 @@ function build(
     // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
     const scored = traces.filter(t => t.score !== null);
     const plans = dayPlans(chart, scored, attention);
+    let visibleLayers = layers;
     // 日程仍用完整节月。交接当天保留两段提示，之后开书只按剩余段写情境。
     // 本人审定的月稿不重写，也不把生时奇门提示带回逐日选题。
     if (
@@ -319,11 +316,11 @@ function build(
       m.phases[1].start < issueDay &&
       issueDay < m.endExclusive
     ) {
-      const remaining = layers.filter(l => l.p.endExclusive > issueDay);
+      visibleLayers = layers.filter(l => l.p.endExclusive > issueDay);
       const visible = monthReading(
-        { ...m, phases: remaining.map(l => l.p) },
+        { ...m, phases: visibleLayers.map(l => l.p) },
         chart,
-        remaining,
+        visibleLayers,
         undefined,
         true
       );
@@ -336,7 +333,11 @@ function build(
     return {
       ...m,
       ...detail,
-      needsSupport,
+      // 食衣与本月建议用同一组运年，不从已裁掉的运段取补色。
+      needsSupport: visibleLayers.some(
+        ({ luck, annual }) =>
+          luck.vector.capacity < 0 || annual.vector.capacity < 0
+      ),
       days: days.map((d, i) => ({
         ...d,
         plan: byDate.get(d.date) ?? null,

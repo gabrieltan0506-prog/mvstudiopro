@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { QimenMethod } from "../../../shared/qimenMethod";
 import { buildBaziChart, birthYinSeed } from "../../../shared/bazi";
 import type { Purchase, ReportProfile } from "../../../shared/fullReportOrder";
@@ -5,7 +6,7 @@ import { toBaziEngineInput } from "../baziDiagnosis/input";
 import { checkLibraries } from "./dossier";
 import seasons from "./seasons/seasons.json";
 import prevention from "./prevention/prevention.json";
-import { createFullReport, type ReportInput } from "./report";
+import { createFullReport, foodCycles, type ReportInput } from "./report";
 import { createWeeklyPlan, scheduleMonths } from "./weekly";
 import { checkOrder } from "./book/sequence";
 import { currentSolarMonth } from "./solarMonth";
@@ -58,14 +59,13 @@ export function reportFor(
   const opt = bookOptions(member, item.id, item.edition);
   // 旧印本的周方案若已记下开书前换色，重读时保持原书搭配，不重排旧单。
   const { plan, start } = item;
+  const printed =
+    start && plan?.subjectId === item.id && plan.start === start
+      ? plan.kitchen?.cycles?.slice(0, 2)
+      : undefined;
   const keepPrintedMenu =
-    !!start &&
-    plan?.subjectId === item.id &&
-    plan.start === start &&
-    plan.kitchen?.cycles
-      ?.slice(0, 2)
-      .some(c => c.change && c.change.date < start);
-  return createFullReport(
+    !!start && printed?.some(c => c.change && c.change.date < start);
+  const report = createFullReport(
     { role: "user", subjectId: item.id },
     item.input,
     libraries(),
@@ -75,6 +75,20 @@ export function reportFor(
     "basic",
     { ...opt, issueDay: start, keepPrintedMenu }
   );
+  // 有些旧印本已经裁掉换色日期，补色却仍按整月选。只认本单两节气
+  // 都与旧算法重算一致的快照，不把存档里的任意颜色写回读本。
+  const change = report.months[0].phases[1]?.start;
+  if (printed && start && change && change < start && !item.input.editorial) {
+    const previous = foodCycles(
+      item.input,
+      report.months.slice(0, 1),
+      [true],
+      keepPrintedMenu ? undefined : start
+    );
+    if (isDeepStrictEqual(previous, printed))
+      report.kitchen.cycles.splice(0, previous.length, ...previous);
+  }
+  return report;
 }
 function profile(
   order: {

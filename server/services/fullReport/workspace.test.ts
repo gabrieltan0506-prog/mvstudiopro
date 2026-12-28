@@ -1768,6 +1768,39 @@ it("换段当天保留食衣提示，旧印本已存的换色说明随单重读"
   expect(next.printed).toHaveLength(1);
 }, 45000);
 
+it("旧印本首月沿用换段前的补色时，按原单重读，不把旧色套到新书", async () => {
+  const { app, dep, x, printed, stored } = mealFixture();
+  x.advance(Date.parse("2048-05-02") - Date.parse("2027-01-01"));
+  const { id } = await app.purchase(firstOrder({ restrictFood: "no" }));
+  const current = await app.read({ id });
+  expect(current.view!.wellness[0].clothing).toContain("米黄配墨黑");
+  const key = root(member.id) + "account.json";
+  const previous = (await dep.vault.read(key))!;
+  const data = JSON.parse(previous.bytes.toString());
+  // 旧版已裁掉换色日期，但承载仍按整月计算。用当时首月两节气的快照回放。
+  const cycles = data.items[0].plan.kitchen.cycles;
+  cycles.splice(
+    0,
+    2,
+    { term: "清明", year: 0, main: 2, partner: 3, use: "補" },
+    { term: "穀雨", year: 0, main: 2, partner: 2, use: "補" }
+  );
+  await dep.vault.put(
+    key,
+    Buffer.from(JSON.stringify(data)),
+    previous.generation
+  );
+  const before = await stored();
+  const { plan, view } = await app.read({ id });
+  const first = view!.wellness[0];
+  expect(first.clothing).toContain("补土 · 衬衫选米黄。");
+  expect(first.clothing).toBe(plan!.guides![0].clothing);
+  expect(first.menu!.dish).toBe(plan!.guides![0].meal!.dish);
+  expect(view!.months[0].days).toEqual(current.view!.months[0].days);
+  expect(await stored()).toBe(before);
+  expect(printed).toHaveLength(1);
+}, 45000);
+
 it("单购周计划同样从开通日取食衣，不带已过的换段提示", async () => {
   const x = fixture();
   x.advance(Date.parse("2025-04-14") - Date.parse("2027-01-01"));
@@ -1792,9 +1825,9 @@ it("单购周计划同样从开通日取食衣，不带已过的换段提示", a
 it.each([
   ["2048-04-30", "米黄配象牙白，5月1日起改米黄。"],
   ["2048-05-01", "米黄配象牙白，5月1日起改米黄。"],
-  ["2048-05-02", "选米黄。"],
+  ["2048-05-02", "选米黄配墨黑。"],
 ])(
-  "首月只余谷雨，%s 开书按可见运段提示一次同色搭配",
+  "首月只余谷雨，%s 开书按可见运段配色，保留交接当天的同色提示",
   async (start, colors) => {
     const { app, x, printed } = mealFixture();
     x.advance(Date.parse(start) - Date.parse("2027-01-01"));
