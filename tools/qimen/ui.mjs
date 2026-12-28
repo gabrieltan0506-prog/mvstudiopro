@@ -1912,6 +1912,10 @@ const refreshPatterns = bindPatternBook($("#patternBook"), text, () => {
   return {
     c: !other && live?.c.method === "yinpan" ? live.c : null,
     basis: life ? "生时原盘" : "问事原盘",
+    loanComparison:
+      !other && !life && live?.data?.loan
+        ? main.querySelector("#loanComparison")
+        : null,
   };
 });
 for (const id of ["manual", "shift", "election"])

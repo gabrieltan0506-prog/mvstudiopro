@@ -164,7 +164,24 @@ const palaces = [
       await time("2027-01-08T08:00");
       const panel = "#loanComparison";
       await check(panel + " summary", "值符坤二宫");
-      await p.click(panel + " summary");
+      // 背格保留原字，只能从借入问事盘跳到现有值符宫对照。
+      await p.click("#patternBook summary");
+      await p.waitForSelector("#patternItems .pattern-item", { visible: true });
+      await p.$eval("#patternQuery", n => {
+        n.value = "背格";
+        n.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const jump = '#patternLocate button[aria-controls="loanComparison"]';
+      const previous = await p.$(jump);
+      A.ok(previous);
+      A.equal(await p.$("#patternLocate figure,[data-stock-patterns]"), null);
+      await p.click(jump);
+      A.ok(
+        await p.$eval(
+          panel,
+          n => n.open && n.querySelector("summary") === document.activeElement
+        )
+      );
       const rows = () =>
         p.$$eval("#loanComparison li", ns => ns.map(n => n.innerText));
       const first = await rows();
@@ -177,7 +194,9 @@ const palaces = [
       A.deepEqual(await rows(), first);
       A.ok(await p.$eval(panel, e => e.scrollWidth <= e.clientWidth + 1));
       await time("2030-01-01T16:00");
-      await p.click(panel + " summary");
+      await previous.evaluate(n => n.click());
+      A.ok(await p.$eval(panel, n => !n.open));
+      await p.click(jump);
       A.match((await rows())[3], /丙加癸.*未见/);
       A.doesNotMatch(await text(panel), /离九宫|地寄丙|批核成功/);
       // 在场的儿子和遥测来问者分开取用，切回本人不残留亲属。
@@ -201,14 +220,18 @@ const palaces = [
       );
       for (const mode of ["chaibu", "zhirun"]) {
         await p.click("#" + mode);
+        A.equal(await p.$(jump), null);
         A.equal(await p.$("#loanRoles,#loanReview,#loanComparison"), null);
       }
       await p.click("#yinpan");
       await p.select("#moneyMode", "repayment");
+      A.equal(await p.$(jump), null);
       A.equal(await p.$("#loanRoles,#loanReview,#loanComparison"), null);
       await p.select("#moneyMode", "loan");
       A.ok(await p.$("#loanRoles"));
+      A.ok(await p.$(jump));
       await p.click("#lifeMode");
+      A.equal(await p.$(jump), null);
       A.equal(
         await p.$("#roles [data-route],#loanRoles,#loanReview,#loanComparison"),
         null

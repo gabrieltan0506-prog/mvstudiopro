@@ -592,7 +592,7 @@ export function bindPatternBook(root, text, current) {
       : "未找到，请换一个干对或格名";
     list.innerHTML = rows.map(row => entry(row, text)).join("");
     if (!normalize(input.value) || !rows.length) return;
-    const { c, basis } = current();
+    const { c, basis, loanComparison } = current();
     if (!c) {
       view.textContent = "当前只查格名和出处。请在问事或生时阴盘查看原宫。";
       return;
@@ -655,6 +655,21 @@ export function bindPatternBook(root, text, current) {
           showHiddenEditions(result);
           showHiddenTables(result);
         }
+      }
+      if (hit.title === "背格（原字）" && loanComparison) {
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.setAttribute("aria-controls", loanComparison.id);
+        jump.textContent =
+          "查看借入盘 · 值符" + c.cells[c.chief].name + "宫六式对照";
+        jump.onclick = () => {
+          if (!jump.isConnected || current().loanComparison !== loanComparison)
+            return;
+          loanComparison.open = true;
+          loanComparison.querySelector("summary").focus();
+          loanComparison.scrollIntoView({ block: "center" });
+        };
+        result.append(jump);
       }
       if (hit.title === "悖格" && c.purpose === "question") {
         const panel = document.createElement("div");
