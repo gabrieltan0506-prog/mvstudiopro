@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import {
   phaseLabel,
+  dayTiming,
   relevantAction,
   ratingRange,
   selectReportAxis,
@@ -724,17 +725,7 @@ function Reading({
         : 4
       : 0;
   const phase = m.phases.find(p => p.start <= date && date < p.endExclusive);
-  const annualDetail = current.year.timing?.find(
-    t => t.start <= date && date < t.endExclusive
-  );
-  const showAnnual =
-    annualDetail &&
-    !m.timing?.some(
-      t =>
-        t.start <= date &&
-        date < t.endExclusive &&
-        t.detail === annualDetail.detail
-    );
+  const timing = dayTiming(date, current.year.timing, m.timing);
   const palette = {
     "--fr-main": cycle?.[stage]?.ink ?? view.palette.main,
     "--fr-accent": cycle?.[(stage + 1) % 5]?.ink ?? view.palette.accent,
@@ -1191,14 +1182,22 @@ function Reading({
                     {m.pillar}月 · {current.wellness[0]?.name}
                   </button>
                 </div>
-                {showAnnual && (
+                {timing.year && !timing.same && (
                   <Timing
                     period={current.year}
                     date={date}
                     heading="流年提醒"
                   />
                 )}
-                <Timing period={m} date={date} heading="本月提醒" />
+                <Timing
+                  period={m}
+                  date={date}
+                  heading={
+                    timing.yearLabel
+                      ? timing.yearLabel + " · 本月提醒"
+                      : "本月提醒"
+                  }
+                />
                 <p className="rr-score">
                   <strong>{day.score.toFixed(1)}</strong> / 5　
                   {day.signals.join("、") || "日程参考"}

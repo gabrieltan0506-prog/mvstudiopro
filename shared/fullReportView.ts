@@ -84,6 +84,21 @@ export function relevantAction(
 
 type Range = { start: string; endExclusive: string };
 export type TimingAdvice = Range & { weight: string; detail: string };
+// 年、月的同一提醒只读一次。若轻重不同，仍保留两层的判断。
+export function dayTiming(
+  date: string,
+  annual?: readonly TimingAdvice[],
+  monthly?: readonly TimingAdvice[]
+) {
+  const active = (t: TimingAdvice) => t.start <= date && date < t.endExclusive;
+  const year = annual?.find(active);
+  const month = monthly?.find(active);
+  const same = !!year && !!month && year.detail === month.detail;
+  const yearLabel =
+    same && year.weight !== month.weight ? "流年" + year.weight : "";
+  return { year, month, same, yearLabel };
+}
+
 type Period = Range & {
   timing?: TimingAdvice[];
   year: number;

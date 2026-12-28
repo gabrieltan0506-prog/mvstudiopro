@@ -9,11 +9,15 @@ import { getSolarTermsOfYear } from "../../../shared/bazi/solarTerms";
 import { yinPractice } from "../../../shared/qimenPractice";
 import {
   birthPillarDifferences,
+  dayTiming,
   phaseLabel,
 } from "../../../shared/fullReportView";
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
-import { relationshipAdvice } from "./engine/relationshipAdvice";
+import {
+  relationshipAdvice,
+  relationshipWindows,
+} from "./engine/relationshipAdvice";
 import { annualCare } from "./engine/annualCare";
 import { menuProfile } from "./menuTaste";
 import { careNotes, consultation } from "./personalCare";
@@ -658,21 +662,34 @@ export function factsFor(
         why && clipBasis ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
       const position = monthWorkNote(basis);
       const cash = monthCashNote(basis);
-      const monthlyText = relationshipAdvice(m, m.phases, r.date);
-      const annualText =
-        phase && year
-          ? tombPeriod(d.analysis, year.pillar, annual.phases, r.date) +
-            relationshipAdvice(year, annual.phases, r.date)
-          : "";
-      const context =
-        phase && year
-          ? phaseLabel(phase, "，") +
-            "。" +
-            year.pillar +
-            "年，" +
-            year.summary +
-            (annualText === monthlyText ? "" : annualText)
-          : "";
+      let monthlyText = "";
+      let context = "";
+      if (phase && year && r.date) {
+        const timing = dayTiming(
+          r.date,
+          relationshipWindows(year, annual.phases),
+          relationshipWindows(m, m.phases)
+        );
+        if (timing.month)
+          monthlyText =
+            (timing.yearLabel ? timing.yearLabel + "，本月" : "") +
+            timing.month.weight +
+            "　" +
+            timing.month.detail;
+        // 墓库另有依据，不能把它拼进年、月提醒后再判断是否同文。
+        context =
+          phaseLabel(phase, "，") +
+          "。" +
+          year.pillar +
+          "年，" +
+          year.summary +
+          tombPeriod(d.analysis, year.pillar, annual.phases, r.date) +
+          (timing.year && !timing.same
+            ? timing.year.weight + "　" + timing.year.detail
+            : "");
+      } else {
+        monthlyText = relationshipAdvice(m, m.phases, r.date);
+      }
       add(
         "m-" + m.id,
         label + " · " + m.tag,
