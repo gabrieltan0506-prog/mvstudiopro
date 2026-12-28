@@ -23,13 +23,26 @@ const A = require("node:assert/strict"),
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 940 });
       await p.goto(pathToFileURL(process.argv[2]).href);
-      await set("time", "2027-01-09T10:55");
-      await p.click("#manual > summary");
-      await p.waitForSelector("#layoutMonthRun", { visible: true });
-      for (const n of [3, 4, 6, 7])
-        await p.click('.plan-directions input[value="' + n + '"]');
+      // 展开后的 toggle 晚于 open。首个输入和已启动的筛选不能被迟到的初始化覆盖。
+      await set("time", "2025-01-09T10:55");
+      await p.evaluate(() => {
+        const root = document.querySelector("#manual");
+        const opened = new Promise(resolve =>
+          root.addEventListener("toggle", () => resolve(true), { once: true })
+        );
+        root.querySelector("summary").click();
+        const month = document.querySelector("#layoutMonth");
+        month.value = "2027-01";
+        month.dispatchEvent(new Event("input", { bubbles: true }));
+        for (const n of [3, 4, 6, 7])
+          document
+            .querySelector('.plan-directions input[value="' + n + '"]')
+            .click();
+        document.querySelector("#layoutMonthRun").click();
+        return opened;
+      });
+      A.equal(await p.$eval("#layoutMonth", e => e.value), "2027-01");
       const run = () => p.click("#layoutMonthRun");
-      await run();
       await p.waitForFunction(
         () => !document.querySelector("#layoutMonthRun").disabled
       );

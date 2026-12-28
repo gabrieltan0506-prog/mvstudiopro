@@ -51,28 +51,31 @@ export function bindManual($, text, reviewPlan) {
     !$("#election").open &&
     !$("#shift").open &&
     !$("#shift").hidden;
-  const resetPlan = bindPlan($, (time, n, plan, sourceTime) => {
-    if (!canEnter()) return;
-    if (
-      sourceTime &&
-      (original.time !== sourceTime || $("#time").value !== sourceTime)
-    )
-      return;
-    if (sourceTime === time) {
-      // 同局数仍是按时原局，保留问时及秒数，不走整月改时流程。
+  const { reset: resetPlan, refresh } = bindPlan(
+    $,
+    (time, n, plan, sourceTime) => {
+      if (!canEnter()) return;
+      if (
+        sourceTime &&
+        (original.time !== sourceTime || $("#time").value !== sourceTime)
+      )
+        return;
+      if (sourceTime === time) {
+        // 同局数仍是按时原局，保留问时及秒数，不走整月改时流程。
+        enterSite(n === original.ju ? "" : String(n));
+        reviewPlan(plan);
+        return;
+      }
+      // 时间框用方向键回到整分会保留 :00，问时框会自动省去零秒。
+      const target = time.replace(/(T\d{2}:\d{2}):00$/, "$1");
+      $("#time").value = target;
+      $("#time").dispatchEvent(new Event("input", { bubbles: true }));
+      if (original?.time !== target || original.method !== "yinpan") return;
+      if ($("#shift").hidden) return;
       enterSite(n === original.ju ? "" : String(n));
-      reviewPlan(plan);
-      return;
+      if (plan) reviewPlan(plan);
     }
-    // 时间框用方向键回到整分会保留 :00，问时框会自动省去零秒。
-    const target = time.replace(/(T\d{2}:\d{2}):00$/, "$1");
-    $("#time").value = target;
-    $("#time").dispatchEvent(new Event("input", { bubbles: true }));
-    if (original?.time !== target || original.method !== "yinpan") return;
-    if ($("#shift").hidden) return;
-    enterSite(n === original.ju ? "" : String(n));
-    if (plan) reviewPlan(plan);
-  });
+  );
   for (let n = 1; n <= 9; n++) ju.add(new Option(n + " 局", String(n)));
   function clear() {
     resetPlan(null);
@@ -117,9 +120,14 @@ export function bindManual($, text, reviewPlan) {
     resetPlan(original);
     ju.focus();
   };
-  root.ontoggle = () => {
-    if (!root.open) clear();
-    resetPlan(original);
+  root.ontoggle = event => {
+    // 收起后重开可能合并成一次 toggle。正常展开仅补画此刻候选，保留已选月份与筛选。
+    if (!root.open || event.oldState === "open") {
+      clear();
+      resetPlan(original);
+    } else {
+      refresh();
+    }
     if (root.open) {
       $("#shift").open = false;
       $("#election").open = false;

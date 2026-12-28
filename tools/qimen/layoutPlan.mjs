@@ -430,15 +430,20 @@ export function bindPlan($, pick) {
       status.textContent = e.message;
     }
   };
-  return c => {
-    clear();
-    base =
-      !$("#shift").hidden && c?.method === "yinpan" && c.purpose === "question"
-        ? c
-        : null;
-    root.hidden = !base;
-    updateNow();
-    if (base) $("#layoutMonth").value = base.time.slice(0, 7);
+  return {
+    refresh: updateNow,
+    reset(c) {
+      clear();
+      base =
+        !$("#shift").hidden &&
+        c?.method === "yinpan" &&
+        c.purpose === "question"
+          ? c
+          : null;
+      root.hidden = !base;
+      updateNow();
+      if (base) $("#layoutMonth").value = base.time.slice(0, 7);
+    },
   };
 }
 
