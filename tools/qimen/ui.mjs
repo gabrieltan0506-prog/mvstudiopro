@@ -1570,7 +1570,7 @@ $("#electRun").onclick = () => {
           "细定经营方案、安排长期分工暂无可选时段，原因见下方八神对照。本次不选收款时间。";
       if (topic === "launch" || topic === "business") {
         $("#electScope").textContent +=
-          "签约、项目启动和实际到账缺少同类择时依据，暂不推荐吉时。要看项目何时可能有进展，请按原问时间查「财运 → 经营周转 → 本盘项目应期」。";
+          "本次不为签约、项目启动或实际到账推荐吉时。要看项目何时可能有进展，请按原问时间查「财运 → 经营周转 → 本盘项目应期」。";
         // 走财运原入口，只取原问时间和身份。不能把择吉的起点当成起问时间。
         const question = live;
         const link = document.createElement("button");
@@ -1591,7 +1591,16 @@ $("#electRun").onclick = () => {
           panel.querySelector("summary").focus();
           panel.scrollIntoView({ block: "start" });
         };
-        $("#electScope").after(link);
+        // 异派取时只供研习，和本盘应期、当月候选及选印数据分开。
+        const sources = document.createElement("details");
+        sources.id = "electProjectSources";
+        sources.className = "rank-term";
+        sources.innerHTML =
+          "<summary>签约、项目开工和到账分别怎么看？</summary>" +
+          "<p>高俊波《民间奇门遁甲预测学》第 16–17 页讲老板主动上门签约，自己为客，对方为主。书中按时干选甲、乙、丙、丁、戊，未指定固定方位。</p>" +
+          "<p>《日家奇门》第 1–3 页另有取法，先看所往方的门和星，再看时辰。两种取法只供对照，不参与筛选。</p>" +
+          "<p>《帝王之术》第 270–273 页用文书丁看签约、开门看开工、天盘戊看资金到位。原例分开判断进展，未指定办理吉时。装修开工另有专项，催款和实际入账也要分开看。</p>";
+        $("#electScope").after(link, sources);
       }
     }
     const matches = $("#electMatches"),

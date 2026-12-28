@@ -33,6 +33,25 @@ const { launch } = require("puppeteer");
     };
     const bridge = "#electProject",
       panel = "#projectTiming";
+    const sources = "#electProjectSources";
+    const checkSources = async () => {
+      A.match(
+        await text("#electScope"),
+        /本次不为签约、项目启动或实际到账推荐吉时/
+      );
+      await p.click(sources + " summary");
+      A.match(
+        await text(sources),
+        /高俊波.*主动上门.*甲、乙、丙、丁、戊.*日家奇门.*不参与筛选/s
+      );
+      A.equal(
+        await p.$eval(sources, e => e.scrollWidth <= e.clientWidth + 1),
+        true
+      );
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(sources, e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
+    };
     const at = "2006-03-17T22:00:17";
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 900 });
@@ -45,6 +64,7 @@ const { launch } = require("puppeteer");
       await run("launch", "2034-03");
       A.equal(await text("#electMatches"), "");
       A.ok(await p.$(bridge), "空月也能从原问时查项目，不能虚构吉时");
+      await checkSources();
       A.match(await text(bridge), /切换.*重置/);
       await p.click(bridge);
       await p.waitForSelector(panel + " .project-observation");
@@ -56,7 +76,24 @@ const { launch } = require("puppeteer");
       await run("business", "2006-04");
       A.match(await text("#electMatches"), /东北/);
       A.doesNotMatch(await text("#electMatches"), /签约|项目启动|到账/);
+      await checkSources();
       await p.select("#electStyle", "fan");
+      const pages = await p.evaluate(() => {
+        const printed = [];
+        window.print = () =>
+          printed.push(document.querySelector("#print-scroll").textContent);
+        document.querySelector("[data-print-scroll]").click();
+        document.querySelector("#electPrint").click();
+        return printed;
+      });
+      A.equal(pages.length, 2);
+      for (const page of pages) {
+        A.match(page, /东北/);
+        A.doesNotMatch(
+          page,
+          /高俊波|日家奇门|甲、乙、丙、丁、戊|签约|启动|到账/
+        );
+      }
       A.doesNotMatch(await text(bridge), /重置/);
       await p.click(bridge);
       A.equal(await value(panel + " input[type=date]"), "2006-03-21");
@@ -72,6 +109,7 @@ const { launch } = require("puppeteer");
       await p.select("#electTopic", "work");
       await p.click("#electRun");
       A.equal(await p.$(bridge), null);
+      A.equal(await p.$(sources), null);
       await p.evaluate(() => window.oldEntry.click());
       A.equal(await p.$eval("#election", e => e.open), true);
       await p.click("#election > summary");

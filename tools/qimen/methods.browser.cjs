@@ -435,7 +435,7 @@ const { launch } = require("puppeteer"),
         A.match(await t("#electOutput"), /暂无.*吉时/);
         A.match(
           await t("#electScope"),
-          /^本次只查开店营业。开店营业与开业仪式分开。本人开业年命.*签约、项目启动和实际到账缺少同类择时依据.*本盘项目应期/
+          /^本次只查开店营业。开店营业与开业仪式分开。本人开业年命.*本次不为签约、项目启动或实际到账推荐吉时.*本盘项目应期/
         );
         A.ok(await p.$eval("#electPrint", n => n.hidden));
         A.equal(await p.$eval("#electStyle", n => n.offsetWidth), 0);
@@ -516,7 +516,7 @@ const { launch } = require("puppeteer"),
         A.equal(await t("#electTopic option:checked"), label);
         A.match(
           await t("#electScope"),
-          /签约、项目启动和实际到账缺少同类择时依据，暂不推荐吉时。.*原问时间.*财运 → 经营周转 → 本盘项目应期/
+          /本次不为签约、项目启动或实际到账推荐吉时。.*原问时间.*财运 → 经营周转 → 本盘项目应期/
         );
         if (topic === "business")
           A.match(
