@@ -25,6 +25,18 @@ const { pathToFileURL } = require("node:url");
         },
         value
       );
+    const panel = "#jobReview";
+    const result = () => text(panel + " [aria-live]");
+    const enter = (type, value) =>
+      p.$eval(
+        panel + " input[type=" + type + "]",
+        (el, v) => {
+          el.value = v;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        },
+        value
+      );
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 910 });
       await p.goto(
@@ -34,6 +46,37 @@ const { pathToFileURL } = require("node:url");
       await p.click("#job");
       await set(time);
       const board = await text(".grid");
+      A.ok(await p.$(panel), "需要区分往后求职与离职回查");
+      A.match(
+        await text(panel),
+        /问后求职.*坤二宫.*辛丑月.*2007-01-08 11:52.*壬寅月.*2007-03-06 07:17:59.506/s
+      );
+      A.doesNotMatch(await text(panel), /2007-01-06|丁未月|戊申月/);
+      A.match(await text("#timingResult > .when-group"), /丁未/);
+      await enter("date", "2007-01-08");
+      A.match(await result(), /部分重合/);
+      await enter("time", "11:51");
+      A.match(await result(), /早于问时/);
+      await enter("time", "11:52");
+      A.match(await result(), /辛丑月/);
+      await enter("date", "2007-02-04");
+      A.match(await result(), /辛丑月或壬寅月.*落在.*跨交节/);
+      A.doesNotMatch(await result(), /部分重合/);
+      await enter("date", "2007-03-06");
+      await enter("time", "07:17");
+      A.match(await result(), /部分重合/);
+      await enter("text", "59");
+      A.match(await result(), /壬寅月.*落在/);
+      await enter("time", "07:18");
+      A.match(await result(), /未落入/);
+      await enter("date", "2099-12-31");
+      A.match(await result(), /尚未到/);
+      A.ok(
+        await p.$eval(
+          panel,
+          n => n.offsetHeight && n.scrollWidth <= n.clientWidth + 1
+        )
+      );
       A.match(await text(caseBox + " summary"), /离职、求职与原定期限/);
       await p.click(caseBox + " summary");
       A.match(
@@ -61,12 +104,22 @@ const { pathToFileURL } = require("node:url");
       );
       await p.emulateMediaType("print");
       A.equal(await p.$eval(caseBox, n => n.offsetHeight), 0);
+      A.equal(await p.$eval(panel, n => n.offsetHeight), 0);
       await p.emulateMediaType("screen");
       await p.select("#timingDirection", "past");
+      A.equal(await result(), "");
+      A.match(await text(panel), /离职回查.*坤二宫.*丙申月.*乙未月/s);
+      await enter("date", "2006-08-08");
+      A.match(await result(), /丙申月.*落在/);
       A.match(await text(caseBox), /往前查 2006 年未、申月/);
       A.doesNotMatch(await text(caseBox), /往后看/);
       await p.click("[name=presence][value=away]+span");
       await absent();
+      A.equal(await result(), "");
+      A.match(await text(panel), /问后求职.*震三宫.*酉月/s);
+      await p.select("#timingDirection", "past");
+      A.match(await text(panel), /离职回查.*震三宫.*卯月/s);
+      A.doesNotMatch(await text(panel), /丙申月/);
       A.match(await text("#timingResult"), /震三宫.*遥测/s);
       await p.click("[name=presence][value=here]+span");
       await p.select("#relation", "solo");
@@ -77,12 +130,26 @@ const { pathToFileURL } = require("node:url");
       await absent();
       await set(time);
       A.ok(await p.$(caseBox));
+      await set("2007-01-01T14:05:17");
+      await p.select("#timingDirection", "past");
+      A.match(await text(panel), /庚子月.*至 2007-01-01 14:05:17/s);
+      await enter("date", "2007-01-01");
+      await enter("time", "14:05");
+      A.match(await result(), /部分重合/);
+      await enter("text", "17");
+      A.match(await result(), /不早于问时/);
+      await set("2099-12-01T08:30");
+      A.match(await text(panel), /历法范围内无可核时段/);
+      A.equal(await p.$(panel + " input"), null);
       await p.click("#chaibu");
+      A.equal(await p.$(panel), null);
       await absent();
       await p.click("#zhirun");
+      A.equal(await p.$(panel), null);
       await absent();
       await p.click("#yinpan");
       await p.click("#rank");
+      A.equal(await p.$(panel), null);
       await set("2007-04-15T15:41");
       await absent();
       A.match(await text(".rank-variant summary"), /原书异文.*乾宫己加戊/);

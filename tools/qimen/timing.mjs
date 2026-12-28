@@ -210,7 +210,7 @@ function explain(point, c, unit, fill, opposite) {
     notes.push(
       "原书面测例以未、申月填坤回看离职，以丑、寅月填对宫艮看求职。本次按求职者的原宫推算节月（W09 ¶4260、4264）。"
     );
-    if (point.jobSource !== "present")
+    if (!point.jobFaceSelf)
       notes.push(
         "这里合用人物定位和面测例的取期方法，原书此例没有直接验证这种问法。"
       );
@@ -304,6 +304,19 @@ function jobVariant(c, point, direction) {
     "，与原话的期限分开。未记实际录用结果。" +
     "书末另谈 2008、2009 年，却并列丑、寅年。按各年立春后分别为子、丑，保留异文，不据此推录用年份。"
   );
+}
+
+// W09 ¶4260、4264。整节月仍供双向查阅，单独标记问前离职和从问时起求职的部分。
+function jobPeriods(at, direction, fill, opposite) {
+  const past = direction === "past";
+  const asked = beijing(at);
+  return (past ? fill : opposite)
+    .map(({ pillar, start, endExclusive }) => ({
+      pillar,
+      start: !past && start < asked ? asked : start,
+      endExclusive: past && endExclusive > asked ? asked : endExclusive,
+    }))
+    .filter(row => row.start < row.endExclusive);
 }
 
 // W02 ¶42、149，W03 ¶19–21。问事对象由调用者明确选择。
@@ -429,6 +442,9 @@ export function timingWindows(time, point, options) {
     opposite,
     warning,
     analysis,
+    ...(point.topic === "job" && {
+      jobPeriods: jobPeriods(at, direction, fill, opposite),
+    }),
     ...(variant ? { variant } : {}),
     contrast,
     oppositeLabel: cell.void ? "对宫冲实" : "对宫冲动",

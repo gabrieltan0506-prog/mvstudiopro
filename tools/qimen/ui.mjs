@@ -10,6 +10,7 @@ import { disputeReview, showDispute } from "./disputeReview.mjs";
 import { bindTransfer } from "./transferReview.mjs";
 import { appendVoidExample } from "./voidExample.mjs";
 import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
+import { jobReview } from "./jobReview.mjs";
 import { bindShipment } from "./shipmentReview.mjs";
 import { appendPressure } from "./pressureReview.mjs";
 import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
@@ -713,6 +714,10 @@ function timingPanel(points, c) {
           [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
         ])
       );
+      if (job)
+        output
+          .querySelector(".when-analysis")
+          .before(jobReview(c.time, p, result));
       if (p.kind === "seat") {
         const note = document.createElement("p");
         note.textContent =

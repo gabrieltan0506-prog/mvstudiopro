@@ -124,3 +124,68 @@ test("W09 ¶3517–3518 调岗的未申月不按整个公历七、八月，也�
     );
   }
 });
+
+test("W09 只剪开本方向的求职和离职段，完整冲填与当事人原宫均不变", () => {
+  const t = "2007-01-08T11:52:37";
+  for (const options of [
+    { present: true },
+    { present: false },
+    { present: true, householder: "wife" },
+    ...["solo", "junior", "senior", "peer"].map(relation => ({
+      present: true,
+      relation,
+    })),
+    ...[true, false].map(targetPresent => ({
+      present: true,
+      target: "son",
+      clientSex: "female",
+      targetPresent,
+      industry: "finance",
+    })),
+  ]) {
+    const { data, positions } = consult(t, "job", options);
+    const [p] = data.timing;
+    A.equal(data.timing.length, 1);
+    A.equal(p.n, positions[0].n);
+    for (const direction of ["future", "past"]) {
+      const r = timingWindows(t, p, { ...future, direction });
+      A.equal(
+        r.analysis.some(line => line.includes("合用人物定位")),
+        !options.present ||
+          Boolean(options.relation || options.householder || options.target)
+      );
+      const source = direction === "past" ? r.fill : r.opposite;
+      A.deepEqual(
+        r.jobPeriods.map(m => m.pillar),
+        source.map(m => m.pillar)
+      );
+      for (const [index, m] of r.jobPeriods.entries()) {
+        const full = source[index];
+        A.equal(
+          ms(m.start),
+          direction === "past"
+            ? ms(full.start)
+            : Math.max(ms(t), ms(full.start))
+        );
+        A.equal(
+          ms(m.endExclusive),
+          direction === "past"
+            ? Math.min(ms(t), ms(full.endExclusive))
+            : ms(full.endExclusive)
+        );
+        A.ok(ms(m.start) < ms(m.endExclusive));
+      }
+    }
+  }
+  const first = timingWindows(t, read(t, "job").data.timing[0], future);
+  A.equal(first.opposite[0].start, "2007-01-06T01:40:14.362");
+  A.equal(first.jobPeriods[0].start, t + ".000");
+  const edge = "2099-12-01T08:30";
+  const last = timingWindows(edge, read(edge, "job").data.timing[0], future);
+  A.match(last.warning, /历法边界/);
+  A.deepEqual(last.jobPeriods, []);
+  A.equal(
+    timingWindows(t, read(t, "rank").data.timing[0], future).jobPeriods,
+    undefined
+  );
+});
