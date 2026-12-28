@@ -11,7 +11,6 @@ import {
   showAudit,
   layoutActionAvailable,
   auditPage,
-  layoutPrintAvailable,
   layoutPrintError,
   layoutPrintTitle,
 } from "./layoutAuditView.mjs";
@@ -434,7 +433,11 @@ export function bindLayoutMonth($, active, chosen, pick) {
         print.disabled = !selected.size;
       }
       print.onclick = () => {
-        if (!valid() || !result.contains(print) || !layoutPrintAvailable(print))
+        if (
+          !valid() ||
+          !result.contains(print) ||
+          !layoutActionAvailable(print)
+        )
           return;
         printError.textContent = "";
         try {

@@ -55,6 +55,7 @@ import { bindElectedPlan } from "./layoutPlan.mjs";
 import { bindManual } from "./manualView.mjs";
 import { practiceSources } from "./practiceSources.mjs";
 import { bindShift } from "./shiftView.mjs";
+import { layoutActionAvailable } from "./siteLayoutView.mjs";
 import {
   electionCalendar,
   electionMonth,
@@ -1663,6 +1664,20 @@ function birth() {
 }
 const { reset: resetShift, reviewPlan } = bindShift($, text);
 const resetManual = bindManual($, text, reviewPlan);
+// 新栏已展开、旧栏尚未收到 toggle 时，迟到的确认不能写入现场或选印。
+// 取消复选框的默认动作可让浏览器还原勾选，不产生后续 input。
+for (const root of [$("#manual"), $("#shift"), $("#electLayout")]) {
+  root.addEventListener(
+    "click",
+    event => {
+      const control = event.target.closest("button,input[type=checkbox]");
+      if (!control || layoutActionAvailable(control)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true
+  );
+}
 for (const name of ["shift", "election"]) {
   const el = $("#" + name);
   el.addEventListener("toggle", () => {

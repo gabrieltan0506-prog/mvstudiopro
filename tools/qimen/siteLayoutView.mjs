@@ -10,7 +10,11 @@ import { names } from "./patternBook.mjs";
 // 收起外层择吉或试排栏时，内层详情仍然保持展开。保留选印内容，拒绝迟到的操作。
 export function layoutActionAvailable(control) {
   return (
-    control.isConnected && !control.closest("[hidden],details:not([open])")
+    control.isConnected &&
+    !control.closest("[hidden],details:not([open])") &&
+    control.ownerDocument.querySelectorAll(
+      "#manual[open],#shift[open],#election[open]"
+    ).length === 1
   );
 }
 

@@ -164,6 +164,35 @@ async function checkSwitch(page, selector, labels) {
       await p.waitForSelector(panel + "summary");
       await p.click(panel + "summary");
       await p.waitForSelector(page);
+      const unchanged = await p.$eval(panel, el => {
+        const tab = document.querySelector("#shift > summary");
+        const checkbox = document.querySelector(
+          "#layoutMonthResult input[type=checkbox]"
+        );
+        const pick = el.querySelector("select[aria-label]");
+        const keep = [...el.querySelectorAll("button")].find(
+          b => b.textContent === "加入选印"
+        );
+        const next = [...el.querySelectorAll("button")].find(
+          b => b.textContent === "下一盘"
+        );
+        if (!checkbox.checked || keep.disabled || next.disabled)
+          throw Error("未覆盖可选方案");
+        const state = () => [
+          checkbox.checked,
+          pick.value,
+          keep.textContent,
+          document.querySelector("#layoutMonthPrint").textContent,
+        ];
+        const before = state();
+        tab.click();
+        keep.click();
+        next.click();
+        checkbox.click();
+        tab.click();
+        return [before, state()];
+      });
+      A.deepEqual(unchanged[0], unchanged[1]);
       if (width === 1280) {
         await checkSwitch(p, "#layoutMonthResult", ["打印或保存"]);
         await checkSwitch(p, panel, ["打印本盘", "选印吉格", "打印转宫对照"]);

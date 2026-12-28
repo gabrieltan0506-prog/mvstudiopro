@@ -187,6 +187,19 @@ const { pathToFileURL } = require("node:url");
         "顺转5宫 · 乾六（西北） · 先解对宫",
         "顺转4宫 · 兑七（正西）",
       ]);
+      // 同一轮改开择吉时，不能靠旧确认解锁物件框。
+      await p.$eval("#shiftResult .opposite-check + label input", check => {
+        const tab = document.querySelector("#election > summary");
+        tab.click();
+        check.click();
+        tab.click();
+      });
+      A.equal(
+        await p.$(
+          "#shiftResult textarea,#shiftResult .opposite-check + label input:checked"
+        ),
+        null
+      );
       await confirmOpposite(/东南.*壬击刑/);
       const cell = "#shiftResult h4 + .elec-board .is-target";
       A.equal(await p.$eval(cell, e => e.dataset.n), "6");
@@ -215,7 +228,19 @@ const { pathToFileURL } = require("node:url");
       await p.$eval(item, e => e.select());
       await p.type(item, "test<em>");
       A.doesNotMatch(await txt(".shift-place"), /另取同类/);
-      await p.click(verified);
+      await p.$eval(verified, check => {
+        const tab = document.querySelector("#manual > summary");
+        tab.click();
+        check.click();
+        document
+          .querySelector("#shiftResult .shift-list button:last-child")
+          .click();
+        tab.click();
+      });
+      A.equal(await p.$eval(verified, e => e.checked), false);
+      A.equal(await p.$eval(item, e => e.value), "test<em>");
+      await p.focus(verified);
+      await p.keyboard.press("Space");
       await p.click(active);
       await p.emulateMediaType("print");
       A.equal(await p.$eval(".shift-place", e => e.offsetWidth), 0);
