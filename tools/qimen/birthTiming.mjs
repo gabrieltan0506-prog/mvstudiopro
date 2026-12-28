@@ -186,16 +186,32 @@ function direct(chart, natal, layer, climate = []) {
   return { hits, rel, layer, youXu };
 }
 
+// 总则43、156。童限仍保留单看流年的原始关系，供食伤另核。月柱只给燥湿作背景。
+// 两种取法不同时，标清原局柱位，不把有分歧的穿另列为直接作用或岁运同向。
+function childYouXu(chart, natal, yearData, month) {
+  const contextual = direct(chart, natal, yearData.layer, [month]);
+  return contextual.youXu.map(row => {
+    const standalone = yearData.youXu.find(r => r.position === row.position);
+    if (!standalone || standalone.ruling === row.ruling) return row;
+    const key = row.position + "-branch";
+    if (yearData.hits.get(key)?.type === "harm") yearData.hits.delete(key);
+    return { ...row, standalone };
+  });
+}
+
+function childPeriod(segment) {
+  return (
+    segment.monthAsLuck &&
+    !segment.approximate &&
+    !segment.earlyEntry &&
+    segment.from &&
+    !!segment.to
+  );
+}
+
 // 总则43、68、144。童限只列流年字与原局的关系，不把月柱当作外来运字再计一次。
 function childAnnual(chart, segment, natal, yearData) {
-  if (
-    !segment.monthAsLuck ||
-    segment.approximate ||
-    segment.earlyEntry ||
-    !segment.from ||
-    !segment.to
-  )
-    return "";
+  if (!childPeriod(segment)) return "";
 
   const annual = yearData.layer;
   const hiddenCombines = detectHiddenCombines([...natal, annual], "course");
@@ -285,6 +301,10 @@ export function birthTiming(chart, year, segment, pan) {
     segment.to &&
     !firstEntryTrial(segment);
   const yearData = direct(chart, natal, yearly, paired ? [current] : []);
+  const yearYouXu =
+    childPeriod(segment) && yearData.youXu.length
+      ? childYouXu(chart, natal, yearData, current)
+      : yearData.youXu;
   const annual = yearData.hits;
   const luckData = current
     ? direct(chart, natal, current, paired ? [yearly] : [])
@@ -368,7 +388,7 @@ export function birthTiming(chart, year, segment, pan) {
   return {
     luck: l,
     annual: a,
-    youXu: [...(paired ? luckData.youXu : []), ...yearData.youXu],
+    youXu: [...(paired ? luckData.youXu : []), ...yearYouXu],
     overlap,
     work,
     ...(child ? { child } : {}),
@@ -562,7 +582,17 @@ export function birthTimingView(
       .map(
         r =>
           '<p class="you-xu"><b>八字 · </b>' +
-          escape(r.text) +
+          (r.standalone
+            ? "单看流年，" +
+              escape(r.standalone.text) +
+              "。<br><small>" +
+              escape(r.standalone.reason) +
+              "</small><br>计入月柱代运" +
+              escape(chart.pillars.month.ganzhi) +
+              "，" +
+              escape(r.ruling) +
+              "。分歧待核，不据此定应期"
+            : escape(r.text)) +
           "。<br><small>" +
           escape(r.reason) +
           "</small></p>"

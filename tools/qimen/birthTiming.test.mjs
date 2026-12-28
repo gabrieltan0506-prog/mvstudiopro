@@ -7,7 +7,7 @@ import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
 import { workText, checkWorkMonth } from "./workTiming.mjs";
-import { birthTiming } from "./birthTiming.mjs";
+import { birthTiming, birthTimingView } from "./birthTiming.mjs";
 
 import {
   fundingNote,
@@ -670,4 +670,48 @@ for (const [month, day, hour, year, word, pillar] of [
     rows[0].months.map(m => m.pillar),
     [pillar]
   );
+}
+
+// 同一原局的单看与月柱代运有时相反。两种方向均不据此新增应期。
+for (const [year, month, day, gender, target, position, alone, book] of [
+  [1981, 6, 19, "female", 1982, "year", "戌土生酉金", "戌土克酉金"],
+  [1985, 8, 2, "male", 1994, "day", "戌土克酉金", "戌土生酉金"],
+]) {
+  const b = buildBaziChart({
+    year,
+    month,
+    day,
+    hour: 10,
+    minute: 0,
+    gender,
+    trueSolarTime: false,
+  });
+  for (const method of ["yinpan", "chaibu", "zhirun"]) {
+    const {
+      pan,
+      years: [y],
+    } = getBirthQimenYears(b, { year: target }, method);
+    A.equal(pan.method, method);
+    const s = y.segments.find(p => p.monthAsLuck);
+    const t = birthTiming(b, y, s, pan);
+    const row = t.youXu.find(
+      r => r.position === position && r.layer === "annual"
+    );
+    A.ok(row.ruling.includes(book), row.text);
+    A.ok(row.standalone.ruling.includes(alone));
+    A.ok(!t.annual.some(h => h.position === position && h.type === "harm"));
+    A.ok(
+      !t.overlap.some(
+        o => o.annual.position === position && o.annual.type === "harm"
+      )
+    );
+    const html = birthTimingView(b, y, s, pan, v => v, t);
+    A.ok(
+      html.includes("单看流年") &&
+        html.includes("计入月柱代运") &&
+        html.includes("分歧待核")
+    );
+    A.ok(html.includes(book) && html.includes(alone));
+    A.doesNotMatch(html, /data-(work|cash)-month|undefined|NaN/);
+  }
 }
