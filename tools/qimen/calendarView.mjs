@@ -542,8 +542,13 @@ export function bindCalendarReview(r, root, text, show) {
     const sameRecord = (entry, field) =>
       entry.value === field.value &&
       Boolean(entry.minuteOnly) === (field === fields.minute);
+    const clearRecordError = () => {
+      const alert = box.querySelector("#examComparison [role=alert]");
+      if (alert) alert.textContent = "";
+    };
     function editRecord(field) {
       if (field !== fields[mode.value]) return;
+      clearRecordError();
       render(field);
     }
     const syncPartial = new Map();
@@ -553,6 +558,7 @@ export function bindCalendarReview(r, root, text, show) {
         watchPartialInput(field, () => editRecord(field))
       );
     function pickMode() {
+      clearRecordError();
       for (const el of Object.values(fields)) {
         el.value = "";
         syncPartial.get(el)?.();
@@ -560,12 +566,6 @@ export function bindCalendarReview(r, root, text, show) {
       }
     }
     const buttons = Array.from(box.querySelectorAll(".study-span .review-row"));
-    result.onclick = e => {
-      const current = e.target.closest(".review-row");
-      if (!current) return;
-      result.querySelector("[aria-current]")?.removeAttribute("aria-current");
-      current.setAttribute("aria-current", "true");
-    };
     function renderMatch(match, index, caption) {
       const { pillar, n, month } = match;
       const view = studyYearContext(c, child, match);
@@ -1073,6 +1073,8 @@ export function bindCalendarReview(r, root, text, show) {
   }
   box.onclick = e => {
     const item = e.target.closest("[data-review]");
-    if (item && box.isConnected) show(Number(item.dataset.review));
+    if (!item || !box.isConnected) return;
+    show(Number(item.dataset.review));
+    if (item.closest("#studyResult")) item.setAttribute("aria-current", "true");
   };
 }

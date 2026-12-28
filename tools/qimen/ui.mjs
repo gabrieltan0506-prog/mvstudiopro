@@ -510,6 +510,10 @@ function appendBranchReview(host, c, n) {
   host.append(panel);
 }
 function focusCell(n) {
+  // 即使同宫，直接点主盘或回看另一角色也不再表示选中原来的年月行。
+  main
+    .querySelector("#studyResult [aria-current=true]")
+    ?.removeAttribute("aria-current");
   const { c } = live,
     card = inspectPalace(c, n);
   for (const el of main.querySelectorAll("[data-palace]")) {

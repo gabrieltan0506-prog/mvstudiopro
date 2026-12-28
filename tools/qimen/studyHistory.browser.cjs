@@ -76,6 +76,52 @@ const { pathToFileURL } = require("node:url");
       await p.click("#studyFamily summary");
       A.match(await text("#studyFamily"), /与上方回顾有重叠/);
       console.log(width, "学业立春年下界与亲子回顾说明通过");
+      // 角色参看、主盘换宫只撤下“正在回看”，不改考试记录和立春两段。
+      await set("#time", "2026-02-11T09:00");
+      await p.click("#examComparison summary");
+      await record("exam", "date", "#studyDate", "2008-02-04");
+      const current = "#studyResult [aria-current=true]";
+      const snapshot = await text(rows);
+      for (const [next, n] of [
+        ["#roles [data-route=focus] [data-route-palace='1']", "1"],
+        [".grid [data-palace='3']", "3"],
+        ["#roles [data-route=client] [data-route-palace='6']", "6"],
+      ]) {
+        await p.click("#studyResult [data-review='6']");
+        A.equal((await p.$$(current)).length, 1);
+        await p.click(next);
+        A.equal(await p.$eval(".grid .current", e => e.dataset.palace), n);
+        A.equal(await p.$(current), null);
+        A.equal((await parts()).length, 2);
+        A.equal(await text(rows), snapshot);
+      }
+      await p.focus("#studyResult [data-review='6']");
+      await p.keyboard.press("Enter");
+      A.equal(await p.$eval(current, e => e.dataset.review), "6");
+      await p.focus("#roles [data-route=focus] [data-route-palace='1']");
+      await p.keyboard.press("Space");
+      A.equal(await p.$(current), null);
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "1");
+      const alert = "#examComparison [role=alert]";
+      await p.select("#examComparison select", "scores");
+      await set("#studyDate", "2007-01-18");
+      await p.click("#examComparison [data-record]");
+      A.match(await text(alert), /早于考试/);
+      await set("#studyDate", "2008-03-20");
+      A.equal(await text(alert), "");
+      A.equal(await text(rows), snapshot);
+      await p.click("#examComparison [data-record]");
+      A.match(await text(rows), /公布成绩.*2008-03-20/);
+      await record("feedback", "time", "#studyTime", "2008-02-04T19:00");
+      A.match(await text(rows), /回访.*19:00:00/);
+      A.doesNotMatch(await text(rows), /收到录取通知/);
+      const activated = await p.$(rows + " button");
+      await p.select("#target", "daughter");
+      await p.select("#targetHere", "here");
+      await activated.evaluate(e => e.click());
+      A.equal(await text(rows), "");
+      A.equal(await text("#studyResult"), "");
+      console.log(width, "年支回看、换宫、成绩改时、精确零秒与换人清空通过");
       await p.select("#target", "self");
       await set("#time", "2020-03-10T10:08");
       // 逐年表起于丙申。上一年乙未同落坤宫，只有前一段超出范围。

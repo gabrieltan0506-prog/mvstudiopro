@@ -46,7 +46,15 @@ export function studyStages(c, student, records) {
       end <= entries[0].start
     )
       throw Error(label + "早于考试，请核对是否为同一次考试");
-    const entry = { key, label, value, parts, start, end };
+    // 通用查日保留交节所在段，分栏回查只保留输入的这一秒。
+    const entry = {
+      key,
+      label,
+      value,
+      start,
+      end,
+      parts: exact ? [{ ...parts[0], start, end }] : parts,
+    };
     if (minuteOnly) entry.minuteOnly = true;
     entries.push(entry);
   }
@@ -109,6 +117,7 @@ export function examComparison(c, student, learner, read, restore, refresh) {
           label +
           " · " +
           value.replace("T", " ") +
+          (!entry.minuteOnly && value.length === 16 ? ":00" : "") +
           (entry.minuteOnly ? "（只知时分）" : "");
         btn.onclick = () => {
           if (!btn.isConnected) return;

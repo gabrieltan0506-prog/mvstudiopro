@@ -203,6 +203,7 @@ console.log("考试各阶段、回访不补收件、交节两侧、本人及子�
   A.deepEqual(ranges(scores), both);
   A.deepEqual(ranges(feedback), both);
   A.equal(notice.minuteOnly, undefined);
+  A.deepEqual(ranges(notice), [["丙午", split - 1000, split]]);
   for (const e of [exam, scores, feedback]) {
     A.equal(e.minuteOnly, true);
     A.equal(e.value, minute);
@@ -220,6 +221,8 @@ console.log("考试各阶段、回访不补收件、交节两侧、本人及子�
   A.equal(later[3].start, from);
   A.equal(later[3].end, from + 1000);
   A.equal(later[3].minuteOnly, undefined);
+  A.deepEqual(ranges(later[0]), [["丁未", split, split + 1000]]);
+  A.deepEqual(ranges(later[3]), [["丙午", from, from + 1000]]);
   A.deepEqual(ranges(check({ exam: { minute } })[0]), both);
   A.throws(() => check({ exam: stamp(to), scores: { minute } }), /早于考试/);
   A.throws(
