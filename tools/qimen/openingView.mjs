@@ -43,7 +43,13 @@ function timeFacts(result, schedule, picked) {
     launch.direction +
     "开门 · " +
     gateGods(launch) +
-    (launch.pattern ? " · 普通开店取" + launch.pattern : " · 普通开店不取");
+    (launch.pattern
+      ? " · 普通开店取" +
+        launch.pattern +
+        "。本段至 " +
+        periodEnd(schedule.time) +
+        "，不含截止时刻。"
+      : " · 普通开店不取");
   result.append(heading, gate);
   if (schedule.dayFit) {
     const fit = document.createElement("p");

@@ -297,6 +297,7 @@ const { pathToFileURL } = require("node:url");
         await text(gate),
         /拟办时盘 · 东北开门 · 天盘九天 · 地盘九地 · 普通开店取重诈/
       );
+      A.match(await text(gate), /本段至 02:55，不含截止时刻/);
       const support = "#openingResult .opening-support";
       A.match(await text(list), /拟日甲戌落乾六宫，未能生扶或比和/);
       await set(time, "2027-02-24T00:55");
@@ -398,6 +399,19 @@ const { pathToFileURL } = require("node:url");
       await set("#time", "1939-12-01T12:10");
       await p.click("#openingCase summary");
       await p.select(year, "甲戌");
+      await set(month, "1974-06");
+      await p.click(run);
+      A.match(await text(list), /1974-06-22 00:55–02:37:43/);
+      await set(time, "1974-06-22T02:37:42");
+      A.match(
+        await text(gate),
+        /东北开门.*取重诈.*本段至 02:37:43，不含截止时刻/
+      );
+      A.doesNotMatch(await text(heading), /本月开业首选/);
+      A.ok(await p.$eval(gate, n => n.scrollWidth <= n.clientWidth + 1));
+      await set(time, "1974-06-22T02:37:43");
+      A.match(await text(gate), /正西开门.*普通开店不取/);
+      A.doesNotMatch(await text(gate), /本段至|重诈/);
       for (const [stamp, expected] of [
         [
           "1939-12-23T02:05:50",
