@@ -928,7 +928,7 @@ function timingPanel(r, focus, query) {
         [p.n, (product ? "时干" + p.stem + " · " : "") + "填实 " + p.fill, 5],
         [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
       ];
-      const personalWork = singleRank || (job && r.data.target !== "self");
+      const personalWork = singleRank || job;
       if (personalWork) output.prepend(workGuide(r, p, marks));
       if (money) output.prepend(moneyGuide(r, p, marks));
       if (product) output.prepend(goodsGuide(r, p, marks));
