@@ -681,6 +681,38 @@ function gengCases() {
   return box;
 }
 
+// 目录沿用逐宫主判。异文及同格别名不增加原盘见格的数量。
+function extraDirectory(c, rows, pick) {
+  const groups = new Map(
+    ["原盘已见", "仅见异文", "原盘未见", "合称、别名和原字"].map(label => {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      return [label, group];
+    })
+  );
+  const seen = new Set(),
+    variants = new Set();
+  for (const n of ring) {
+    for (const hit of patternConditions(c, n)) seen.add(hit.name);
+    for (const hit of patternReview(c, n))
+      (hit.scope === "异文待核" ? variants : seen).add(hit.name);
+  }
+  rows.forEach(({ items }, i) => {
+    const title = items[0][0];
+    const label = ["庚格", "伏干格", "背格（原字）"].includes(title)
+      ? "合称、别名和原字"
+      : seen.has(title)
+        ? "原盘已见"
+        : variants.has(title)
+          ? "仅见异文"
+          : "原盘未见";
+    groups.get(label).append(new Option(title, String(i)));
+  });
+  for (const group of groups.values())
+    if (group.childElementCount) pick.append(group);
+  return groups.get("原盘已见").childElementCount;
+}
+
 export function bindPatternBook(root, text, current) {
   const input = root.querySelector("input"),
     scope = root.querySelector("select");
@@ -697,7 +729,8 @@ export function bindPatternBook(root, text, current) {
       ? rows.length + " 条"
       : "未找到，请换一个干对、格名或出处";
     list.innerHTML = rows.map(row => entry(row, text)).join("");
-    if (!normalize(input.value) || !rows.length) return;
+    const directory = scope.value === "extra" && !normalize(input.value);
+    if ((!directory && !normalize(input.value)) || !rows.length) return;
     const { c, basis, loanComparison } = current();
     if (!c) {
       view.textContent = "当前只查格名和出处。请在问事或生时阴盘查看原宫。";
@@ -803,14 +836,24 @@ export function bindPatternBook(root, text, current) {
       const pick = document.createElement("select");
       pick.setAttribute("aria-label", "选择要在原盘核对的格名");
       pick.add(new Option("选择格名，查看" + basis, ""));
-      rows.forEach(({ pair, items }, i) =>
-        pick.add(
-          new Option(
-            (pair ? pair[0] + "加" + pair[1] + " · " : "") + items[0][0],
-            String(i)
+      if (directory) {
+        const count = extraDirectory(c, rows, pick);
+        info.textContent =
+          rows.length +
+          " 条 · " +
+          basis +
+          "已见 " +
+          count +
+          " 项，合称、别名和原字另列";
+      } else
+        rows.forEach(({ pair, items }, i) =>
+          pick.add(
+            new Option(
+              (pair ? pair[0] + "加" + pair[1] + " · " : "") + items[0][0],
+              String(i)
+            )
           )
-        )
-      );
+        );
       pick.oninput = e => {
         e.stopPropagation();
         draw(rows[pick.value]);

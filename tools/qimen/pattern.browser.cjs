@@ -104,6 +104,28 @@ const { pathToFileURL } = require("node:url");
       await set("#patternQuery", "");
       await p.select("#patternBook select", "extra");
       A.equal((await p.$$("#patternItems .pattern-item")).length, 50);
+      const directory = "#patternLocate select";
+      const options = await p.$$eval(directory + " optgroup option", ns =>
+        ns.map(n => [n.value, n.text, n.parentNode.label])
+      );
+      A.equal(options.length, 50);
+      A.equal(new Set(options.map(x => x[1])).size, 50);
+      A.deepEqual(
+        options.filter(x => x[2] === "合称、别名和原字").map(x => x[1]),
+        ["庚格", "伏干格", "背格（原字）"]
+      );
+      for (const [value, title, group] of options) {
+        await p.select(directory, value);
+        const actual = await text("#patternLocate > div");
+        A.ok(actual.includes("问事原盘 · " + title), title);
+        if (group === "原盘未见") A.match(actual, /原盘未见/);
+        if (group === "原盘已见") A.doesNotMatch(actual, /原盘未见/);
+        if (group === "仅见异文") A.match(actual, /异文待核/);
+      }
+      await p.select(directory, "");
+      A.equal(await text("#patternLocate > div"), "");
+      await fit();
+
       await set("#time", "2006-03-04T09:34");
       A.match(
         await text("aside [data-hidden-repeat]"),
