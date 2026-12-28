@@ -245,19 +245,32 @@ export function projectPanel(r, focus) {
       add(section, "summary", label);
       if (!rows.length) add(section, "p", "可查节月内没有该宫的冲填时段。");
       for (const m of rows) {
-        const line = add(
-          section,
-          "p",
-          m.pillar + "月 · " + m.action + (m.current ? "（从问时起）" : "")
-        );
+        const line = add(section, "div", "");
+        line.className = "when-period";
         add(
           line,
-          "small",
-          " " +
-            m.start.replace("T", " ") +
-            " 至 " +
-            m.endExclusive.replace("T", " ")
+          "strong",
+          m.pillar + "月 · " + m.action + (m.current ? "（从问时起）" : "")
         );
+        // 月支冲宫时，来支在对宫。只回看问事盘，不改变原位和近远空参看宫。
+        const jump = add(
+          line,
+          "button",
+          "回看月支" + m.pillar[1] + " · " + palace(m.n) + "宫"
+        );
+        jump.type = "button";
+        jump.setAttribute("aria-controls", "palaceInfo");
+        jump.onclick = () => {
+          if (jump.isConnected) focus(m.n);
+        };
+        const range = add(line, "small", "");
+        const stamp = value => {
+          add(range, "time", value.replace("T", " ")).dateTime =
+            value + "+08:00";
+        };
+        stamp(m.start);
+        range.append(" 至 ");
+        stamp(m.endExclusive);
       }
     }
     function render(stage) {

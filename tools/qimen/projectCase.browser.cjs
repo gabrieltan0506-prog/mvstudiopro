@@ -131,6 +131,48 @@ const A = require("node:assert/strict");
         p.click(panel + " > .when-pick button:nth-child(" + i + ")");
       const field = panel + " .project-observation";
       const observed = () => text(field + " [aria-live]");
+      const monthPalace = async (pillar, action, n, name) => {
+        const row = await p.$eval(
+          panel,
+          (root, pillar) =>
+            [...root.querySelectorAll("details .when-period")].findIndex(el =>
+              el.textContent.startsWith(pillar + "月")
+            ),
+          pillar
+        );
+        A.ok(row >= 0, pillar + "月须能回看来支");
+        const line = (await p.$$(panel + " details .when-period"))[row];
+        A.ok(await line.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        A.ok((await line.evaluate(el => el.textContent)).includes(action));
+        const stamps = await line.$$eval("time", els =>
+          els.map(el => [
+            el.dateTime,
+            el.offsetHeight,
+            parseFloat(getComputedStyle(el).lineHeight),
+          ])
+        );
+        A.equal(stamps.length, 2);
+        for (const [value, height, lineHeight] of stamps) {
+          A.match(value, /T\d\d:\d\d:\d\d\.\d{3}\+08:00$/);
+          A.ok(height <= lineHeight + 1, value);
+        }
+        const button = await line.$("button");
+        A.equal(
+          await button.evaluate(el => el.textContent),
+          "回看月支" + pillar[1] + " · " + name + "宫"
+        );
+        const old = await current();
+        const note = await observed();
+        await button.click();
+        A.equal(await p.$eval(".grid .current", el => el.dataset.palace), n);
+        A.equal(
+          await p.evaluate(() => document.activeElement.dataset.palace),
+          n
+        );
+        A.deepEqual(await current(), old);
+        A.equal(await observed(), note);
+        return button;
+      };
       const input = (type, value) =>
         p.$eval(
           field + " input[type=" + type + "]",
@@ -258,6 +300,8 @@ const A = require("node:assert/strict");
       await repeatActive(2, true);
       A.deepEqual(await current(), saved);
       A.match(await text(panel), /近空参看巽四.*开门转入巽四宫.*辰月.*巳月/);
+      await monthPalace("壬辰", "填实", "4", "巽四");
+      const stale = await monthPalace("戊戌", "冲动", "6", "乾六");
       await p.click(panel + ' [data-return="4"]');
       A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "4");
       await select(3);
@@ -265,6 +309,9 @@ const A = require("node:assert/strict");
       await input("date", "2006-07-10");
       A.match(await observed(), /^原位坤二宫，落在乙未月填实。转宫参照巽四宫/);
       await repeatActive(3);
+      await monthPalace("乙未", "填实", "2", "坤二");
+      await stale.evaluate(el => el.click());
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "2");
       A.ok(await p.$eval(field, e => e.scrollWidth <= e.clientWidth + 1));
       A.match(await text(panel), /资金戊原位坤二宫.*未月.*申月/);
       A.doesNotMatch(await text(panel), /定时参看|七八月/);
@@ -279,6 +326,7 @@ const A = require("node:assert/strict");
       A.match(await text(panel), /远空参看坎一/);
       await input("date", "2006-06-09");
       A.match(await observed(), /^开门定时参看坎一宫，落在甲午月冲动/);
+      await monthPalace("甲午", "冲动", "9", "离九");
       await p.select("#targetHere", "here");
       await open();
       await select(2);
@@ -297,6 +345,7 @@ const A = require("node:assert/strict");
       await fresh();
       await input("date", "2006-06-09");
       A.match(await observed(), /^开门定时参看坎一宫，落在甲午月冲动/);
+      await monthPalace("甲午", "冲动", "9", "离九");
       A.equal(
         await p.$eval(panel, n => n.scrollWidth <= n.clientWidth + 1),
         true
@@ -312,6 +361,7 @@ const A = require("node:assert/strict");
       const extra = await text(panel + " details:last-child");
       A.match(await text(panel), /同宫支到仍列填实，对宫只列相冲/);
       A.match(extra, /丁卯月 · 对宫相冲/);
+      await monthPalace("丁卯", "对宫相冲", "3", "震三");
       A.match(extra, /酉月 · 填实/);
       A.doesNotMatch(extra, /冲实/);
       await set("2028-10-09T22:13:54");
