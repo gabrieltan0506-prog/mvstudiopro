@@ -217,7 +217,8 @@ function build(
   );
   const scopeHits = actionsOnly && !input.editorial;
   if (scopeHits) {
-    for (const [i, period] of annualPeriods.entries()) {
+    for (let i = 0; i < annualPeriods.length; i++) {
+      const period = annualPeriods[i];
       if (period.phases.length < 2 || (i === 0 && cutoff)) continue;
       const { observations } = years.get(period.year)!;
       readings[i].basis = datePhaseHits(

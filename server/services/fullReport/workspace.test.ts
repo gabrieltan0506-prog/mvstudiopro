@@ -1101,7 +1101,8 @@ it("同一会话流年追问按年度、页码与整页范围分别续接", asyn
     { page: annual, year },
   ];
   const questions = refs.map((_, i) => "这项安排怎么读？" + i);
-  for (const [i, reference] of refs.entries()) {
+  for (let i = 0; i < refs.length; i++) {
+    const reference = refs[i];
     const req = {
       ...base,
       requestId: randomUUID(),
@@ -1163,7 +1164,8 @@ it("同一会话重读生时页只续接所选运段，交运前后来源可分�
     { month: "2027-11" },
     book,
   ];
-  for (const [i, reference] of refs.entries()) {
+  for (let i = 0; i < refs.length; i++) {
+    const reference = refs[i];
     const request = {
       ...base,
       question: "这段安排怎么读？" + i,
