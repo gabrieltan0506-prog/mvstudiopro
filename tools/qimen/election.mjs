@@ -276,6 +276,23 @@ export function compareElectionGods(time, topic) {
   });
 }
 
+// 只描述本宫。手填开业的整局、时神和禁日另列，不能遮掉这里的限制。
+export function electionRoomLimit(v, compareOnly = false) {
+  if (v.pass) return "";
+  const limits = [...v.labels, ...v.blocks];
+  if (v.status === "腾蛇不取") {
+    const layer = compareOnly
+      ? ""
+      : v.god === "腾蛇"
+        ? v.earthGod === "腾蛇"
+          ? "天地盘"
+          : "天盘"
+        : "地盘";
+    limits.unshift(layer + "临腾蛇");
+  }
+  return v.name + v.door + "门" + limits.join("、");
+}
+
 // 日历内部只接收刚按当前时刻排出的原局，不重复排盘。
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
 function evaluateQuestion(c, compareOnly = false) {
@@ -339,28 +356,13 @@ function evaluateQuestion(c, compareOnly = false) {
       fit &&
       !pending &&
       !!selectedPattern;
-    const describe = v => {
-      const limits = [...v.labels, ...v.blocks];
-      // 腾蛇单独标盘，不遮掉同宫已核出的四害和格局。
-      if (v.status === "腾蛇不取") {
-        const layer = compareOnly
-          ? ""
-          : v.god === "腾蛇"
-            ? v.earthGod === "腾蛇"
-              ? "天地盘"
-              : "天盘"
-            : "地盘";
-        limits.unshift(layer + "临腾蛇");
-      }
-      return v.name + v.door + "门" + limits.join("、");
-    };
     // 天刑只增加一道限制，保留同宫已有的四害、方位和格局原因。
-    const blocked = !target.pass
-      ? describe(target)
-      : blockedDirection ||
-        issue ||
-        pending ||
-        (fit && !selectedPattern ? "缺少同宫好格局" : "");
+    const blocked =
+      electionRoomLimit(target, compareOnly) ||
+      blockedDirection ||
+      issue ||
+      pending ||
+      (fit && !selectedPattern ? "缺少同宫好格局" : "");
     cases.push({
       topic,
       name,

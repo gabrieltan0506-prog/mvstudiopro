@@ -16,6 +16,7 @@ import {
   electionDateExclusion,
   electionEvidence,
   electionMonth,
+  electionRoomLimit,
   originalElectionChart,
   periodEnd,
 } from "./election.mjs";
@@ -107,9 +108,11 @@ function checkTime(original, year, time) {
   const gate = ordinary.cells[launch.n];
   const launchLimit = !periodEnd(time)
     ? "当晚子时不另列"
-    : !ordinary.exclusions.length && !launch.pass
-      ? launch.reason
-      : "";
+    : ordinary.exclusions.length
+      ? electionRoomLimit(gate)
+      : launch.pass
+        ? ""
+        : launch.reason;
   const rule = openingDay(original);
   const dayFit = rule && {
     matches: day[1] === rule.days[0],
