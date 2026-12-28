@@ -1768,6 +1768,52 @@ it("命书适不适合开业与身体不适分开，既有提醒和实际症状�
   expect((await app.read(id)).recent).toHaveLength(2);
 });
 
+it("月问分开八字逐日与奇门流月，日历和越界续问仍受限", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const base = { ...question(), scope: "report" as const };
+  const send = (text: string, daily = false) =>
+    app.chat(id, {
+      ...base,
+      requestId: randomUUID(),
+      question: text,
+      reference: daily ? { date: "2027-01-01" } : { month: "2026-12" },
+    });
+  const capture = vi.fn(async () =>
+    JSON.stringify({ answer: "奇门只到流月，流日只看八字。", citations: [0] })
+  );
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  for (const q of [
+    "本月按奇門看。請逐日分析。",
+    "請用奇門，逐日不要按八字看。",
+    "按奇門看本月，流日不用八字。",
+    "先按八字看流日，奇門看本月哪天適合交接？",
+    "用奇門看本月，另按八字看流日。再用奇門逐日分析。",
+    "用八字和奇門一起看每一天。",
+    "按八字看本月，哪天適合遞件，請用奇門看看。",
+  ])
+    expect((await send(q)).status, q).toBe("refused");
+  const mixed = "用奇門看本月，另按八字核對流日分數。";
+  expect((await send(mixed, true)).status).toBe("refused");
+  expect(capture).not.toHaveBeenCalled();
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "八字看月，奇门逐日分析。", citations: [0] })
+  );
+  expect((await send("本月留意什么？")).status).toBe("refused");
+  expect((await app.read(id)).recent).toHaveLength(0);
+  expect(Array.from(x.charges.values())).toEqual([500]);
+  for (const q of [
+    mixed,
+    "請按八字看逐日安排，再用奇門看本月。",
+    "奇門只到流月，逐日用八字，對嗎？",
+    "按八字看哪天適合遞件，再用奇門看本月。",
+  ])
+    expect((await send(q)).status, q).toBe("answered");
+  expect(capture).toHaveBeenCalledTimes(5);
+  expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18, 18]);
+});
+
 it("命书月页区分奇门择日、独立问局与节月起止，不把越界日答写回", async () => {
   const { x, app, id } = await bookFixture("yinpan", true);
   const send = (text: string) =>

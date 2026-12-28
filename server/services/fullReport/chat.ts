@@ -132,19 +132,32 @@ const shortForecast = new RegExp(
     ")" +
     "[,，]?(?:的|最|更|比较|是否|可以|能否|可不可以)?(?:(?:不|适不)?适[合宜]|宜|不宜|吉凶|运势|工作运|开业|签约|递件|交接|出发|办妥|去办)"
 );
+// 保留没有明说方法的续问。只有明确交给八字的分句才排除，
+// 同一分句并提两法时仍按奇门边界核对。
 function selectsQimenDay(text: string) {
-  return text
-    .split(/[。？！.!?；;]|[,，](?=(?:另|再)?(?:按|用|照|根据)八字)/)
-    .some(
-      part =>
-        qimenTerms.test(part) &&
+  return text.split(/[。？！.!?；;]/).some(sentence => {
+    const part = sentence
+      .split(/[,，]/)
+      .filter(
+        clause =>
+          qimenTerms.test(clause) ||
+          /(?:不(?:要|必|是)?|别|无需|不用再)(?:按|用|照|根据|参考|看)八字/.test(
+            clause
+          ) ||
+          !/(?:按|用|照|根据|参考|看)八字|八字(?:看|核对|查|分析)/.test(clause)
+      )
+      .join("，");
+    return (
+      /逐日|流日|每日吉凶|每一天|日运势/.test(part) ||
+      (qimenTerms.test(part) &&
         (dayChoice.test(part) ||
           pickTime.test(part) ||
           shortForecast.test(part) ||
           /逐时(?:辰)?(?:分析|断|看|预测)|按(?:每个)?时辰(?:分析|预测)/.test(
             part
-          ))
+          )))
     );
+  });
 }
 function usesDayQimen(value: string, daySelected: boolean, question = false) {
   const compact = compactText(value);
@@ -159,7 +172,6 @@ function usesDayQimen(value: string, daySelected: boolean, question = false) {
     qimenTerms.test(text) &&
     (daySelected ||
       asksAboutEvent(text) ||
-      /逐日|流日|每日吉凶|每一天|日运势/.test(text) ||
       dateThenChart.test(text) ||
       chartThenDate.test(text) ||
       selectsQimenDay(text))
