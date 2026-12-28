@@ -20,7 +20,7 @@ import { bindFamilyReview } from "./familyView.mjs";
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
 import { rankSlotView, rankSourceNote, rankTermView } from "./rankReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
-import { bindOpeningReview } from "./openingView.mjs";
+import { bindOpeningReview, openOpeningMonth } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
 import { bindLoanReview } from "./loanReview.mjs";
 import { monthSignals } from "./monthResponse.mjs";
@@ -1558,6 +1558,7 @@ $("#electRun").onclick = () => {
         : electionCalendar(time.value, $("#electDays").valueAsNumber, project);
     const entries = [];
     const fromTime = month ? undefined : model.time;
+    let showOpeningMonth;
     if (topic === "guide") {
       const days = guideTimes(model);
       const output = $("#electOutput");
@@ -1622,9 +1623,32 @@ $("#electRun").onclick = () => {
           "实际到账只查应期。请按原问时间查「财运 → 经营周转 → 本盘项目应期」。";
         // 走财运原入口，只取原问时间和身份。不能把择吉的起点当成起问时间。
         const question = live;
-        const link = document.createElement("button");
-        link.id = "electProject";
-        link.type = "button";
+        const labelAction = (button, action) => {
+          button.textContent = action;
+          if (key !== "money") {
+            const note = document.createElement("small");
+            note.textContent = "切换至财运，重置本次择吉结果";
+            button.append(note);
+          }
+        };
+        const businessLink = (id, open) => {
+          const button = document.createElement("button");
+          button.id = id;
+          button.type = "button";
+          button.onclick = () => {
+            if (
+              !button.isConnected ||
+              button.hidden ||
+              !electionActive() ||
+              live !== question
+            )
+              return;
+            $("#moneyMode").value = "business";
+            $("#money").click();
+            open();
+          };
+          return button;
+        };
         const stage = project === "projectStart" ? "opening" : project;
         const action =
           stage === "opening"
@@ -1632,18 +1656,11 @@ $("#electRun").onclick = () => {
             : stage === "signing"
               ? "查签约应期"
               : "查看本盘项目应期";
-        link.textContent =
-          key === "money"
-            ? action
-            : "切换至财运" + action + "（重置本次择吉结果）";
-        link.onclick = () => {
-          if (!link.isConnected || !electionActive() || live !== question)
-            return;
-          $("#moneyMode").value = "business";
-          $("#money").click();
+        const link = businessLink("electProject", () => {
           const panel = $("#projectTiming");
           if (panel) openProjectPanel(panel, stage);
-        };
+        });
+        labelAction(link, action);
         // 异派取时只供研习，和本盘应期、当月候选及选印数据分开。
         const sources = document.createElement("details");
         sources.id = "electProjectSources";
@@ -1655,6 +1672,22 @@ $("#electRun").onclick = () => {
           "<p>《日家奇门》第 1–3 页另列签约择方与择时，仅供对照，不参与筛选。</p>" +
           "<p>《帝王之术》第 270–273 页用文书丁看签约、开门看开工、天盘戊看资金到位。原例分开判断进展，未指定办理吉时。装修开工另有专项，催款和实际入账也要分开看。</p>";
         $("#electScope").after(link, sources);
+        if (topic === "launch") {
+          // 只带查询月。按日跨月时跟随当前卡片，不把普通入选时段当成年命首选。
+          let target;
+          const opening = businessLink("electOpening", () => {
+            const box = $("#openingCase");
+            if (box) openOpeningMonth(box, target);
+          });
+          opening.hidden = true;
+          link.before(opening);
+          showOpeningMonth = date => {
+            target = date.slice(0, 7);
+            opening.hidden = target < question.c.time.slice(0, 7);
+            labelAction(opening, "核对 " + target + " 本人开业年命");
+          };
+          if (month) showOpeningMonth(model.time);
+        }
       }
     }
     const matches = $("#electMatches"),
@@ -1704,6 +1737,7 @@ $("#electRun").onclick = () => {
             const changed = active !== entry;
             selected = choose;
             active = entry;
+            if (changed && !month) showOpeningMonth?.(row.date);
             single.value = entry.sheetStyle;
             $("#electError").textContent = "";
             const requested = entry.sheetStyle || style.value;

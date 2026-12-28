@@ -56,11 +56,81 @@ const { launch } = require("puppeteer");
       A.equal(await p.$eval(sources, e => e.offsetWidth), 0);
       await p.emulateMediaType("screen");
     };
+    async function openingFromLaunch() {
+      const original = "2026-12-27T12:31:24";
+      const link = "#electOpening";
+      await p.click("#money");
+      await p.select("#moneyMode", "loan");
+      await p.click("#job");
+      await set("#time", original);
+      await run("launch", "2027-02");
+      A.match(await text(link), /2027-02.*本人开业.*切换.*重置/);
+      A.equal((await p.$$("#electMatches button")).length, 3);
+      A.ok(
+        await p.$eval(link, n => n.getBoundingClientRect().right <= innerWidth)
+      );
+      const old = await p.$(link);
+      await p.click(link);
+      A.equal(await value("#moneyMode"), "business");
+      A.equal(await value("#time"), original);
+      A.equal(await value("#openingMonth"), "2027-02");
+      A.equal(await value("#openingTime"), "");
+      A.equal(await value("#openingYear"), "");
+      A.equal(await p.evaluate(() => document.activeElement.id), "openingYear");
+      A.equal(await p.$("#electMatches"), null);
+      await p.select("#openingYear", "丙寅");
+      await p.click("#openingBatch button");
+      A.match(
+        await text("#openingPick"),
+        /2027-02-04 00:55–02:55.*东北.*年命/s
+      );
+      await p.click("#openingPick");
+      await run("launch", "2027-02");
+      await p.select("#sheetStyle", "red");
+      A.doesNotMatch(await text(link), /重置/);
+      await p.click(link);
+      A.equal(await value("#openingTime"), "2027-02-04T00:55");
+      A.equal(await value("#sheetStyle"), "red");
+      A.equal(
+        await p.$eval("#openingPick", n => n.getAttribute("aria-pressed")),
+        "true"
+      );
+      await run("launch", "2027-06");
+      A.equal(await text("#electMatches"), "");
+      await p.click(link);
+      A.equal(await value("#openingMonth"), "2027-06");
+      A.equal(await value("#openingYear"), "丙寅");
+      A.equal(await value("#openingTime"), "");
+      A.equal(await text("#openingRows"), "");
+      await p.click("#openingBatch button");
+      A.match(await text("#openingRows"), /没有普通开店候选/);
+      await run("launch", "2026-11");
+      A.ok(await p.$eval(link, n => n.hidden));
+      await old.evaluate(n => n.click());
+      A.equal(await value("#openingMonth"), "2027-06");
+      A.equal(await p.$eval("#election", n => n.open), true);
+
+      await set("#time", "2027-01-25T00:00:01");
+      await p.select("#electRange", "days");
+      await set("#electDays", "13");
+      await p.click("#electRun");
+      A.match(await text(link), /2027-01/);
+      await p.click("#electMatches button:nth-child(2)");
+      A.match(await text(link), /2027-02/);
+      await p.click(link);
+      A.equal(await value("#openingMonth"), "2027-02");
+      A.equal(await value("#time"), "2027-01-25T00:00:01");
+      A.equal(await value("#openingTime"), "");
+      await run("projectStart", "2027-02");
+      A.equal(await p.$(link), null);
+      await p.click("#job");
+    }
     const at = "2006-03-17T22:00:17";
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 900 });
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#yinpan");
+      await openingFromLaunch();
       await p.click("#money");
       await p.select("#moneyMode", "investment");
       await p.click("#job");
@@ -203,7 +273,10 @@ const { launch } = require("puppeteer");
       A.equal(await p.$(panel + " .project-observation"), null);
       A.equal(await p.$eval("html", e => e.scrollWidth), width);
       A.deepEqual(errors, []);
-      console.log(width, "空月、跨题、原问秒、本人复点、自占、旧入口隔离通过");
+      console.log(
+        width,
+        "开店转年命、按日跨月、空月、跨题、原问秒、本人复点、自占、旧入口隔离通过"
+      );
     }
   } finally {
     await b.close();

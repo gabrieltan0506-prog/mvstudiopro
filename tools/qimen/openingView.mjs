@@ -84,6 +84,19 @@ function timeFacts(result, schedule, picked) {
   result.append(limits);
 }
 
+// 沿用手动换月时的清理规则。同月回看保留年命、月表与已点选的复核结果。
+export function openOpeningMonth(box, target) {
+  const month = box.querySelector("#openingMonth");
+  if (month.value !== target) {
+    month.value = target;
+    month.dispatchEvent(new Event("input"));
+  }
+  box.open = true;
+  box
+    .querySelector(month.disabled ? "#openingYear" : "#openingBatch button")
+    .focus();
+}
+
 // 年命只用于本人开业问事。重新起局即撤下旧盘，与普通择吉和年命辅助定位分开。
 export function bindOpeningReview(root, c) {
   const box = document.createElement("details");
