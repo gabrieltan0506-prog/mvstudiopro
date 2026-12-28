@@ -41,6 +41,43 @@ async function checkRetry(page, host, button, pages) {
   );
   A.deepEqual(result, [true, true, pages, true, true], button);
 }
+// 在同一轮点击中模拟旧按钮迟到。两个入口同时展开时均不得出印件。
+async function checkSwitch(page, selector, labels) {
+  const jobs = await page.$eval(
+    selector,
+    (panel, prefixes) => {
+      const buttons = prefixes.map(name =>
+        [...panel.querySelectorAll("button")].find(b =>
+          b.textContent.startsWith(name)
+        )
+      );
+      const original = window.print;
+      const jobs = [];
+      try {
+        window.print = () => jobs.push(document.title);
+        for (const id of ["election", "shift"]) {
+          const tab = document.querySelector("#" + id + " > summary");
+          tab.click();
+          if (
+            !tab.parentElement.open ||
+            !document.querySelector("#manual").open
+          )
+            throw Error("未覆盖两个入口同时展开");
+          for (const button of buttons) {
+            if (button.hidden || button.disabled) throw Error("未覆盖有效选印");
+            button.click();
+          }
+          tab.click();
+        }
+        return jobs;
+      } finally {
+        window.print = original;
+      }
+    },
+    labels
+  );
+  A.deepEqual(jobs, []);
+}
 (async () => {
   const b = await launch({
     headless: "shell",
@@ -128,6 +165,8 @@ async function checkRetry(page, host, button, pages) {
       await p.click(panel + "summary");
       await p.waitForSelector(page);
       if (width === 1280) {
+        await checkSwitch(p, "#layoutMonthResult", ["打印或保存"]);
+        await checkSwitch(p, panel, ["打印本盘", "选印吉格", "打印转宫对照"]);
         await checkRetry(p, "#layoutMonthResult", "打印或保存", 6);
         await checkRetry(p, panel, "打印本盘", 1);
         await checkRetry(p, panel, "选印吉格", 48);
@@ -571,6 +610,7 @@ async function checkRetry(page, host, button, pages) {
         await p.click("#pairRun");
         await p.click('#pairResult [data-ju="8"]');
         await p.click('#pairResult [data-delta="-1"]');
+        await checkSwitch(p, "#pairDetail", ["打印此盘", "打印转宫对照"]);
         await checkRetry(p, "#pairDetail", "打印此盘", 1);
         await checkRetry(p, "#pairDetail", "打印转宫对照", 1);
         // 模拟切换时方后才送达的旧点击，不能改写复核页或带回旧问时。

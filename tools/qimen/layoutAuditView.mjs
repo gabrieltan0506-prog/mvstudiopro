@@ -32,6 +32,16 @@ function add(root, tag, text = "") {
 }
 export { layoutActionAvailable };
 
+// 新栏已展开时，旧栏可能还在等待 toggle 收起。先核对入口，再构建单盘或整月印件。
+export function layoutPrintAvailable(control) {
+  return (
+    layoutActionAvailable(control) &&
+    control.ownerDocument.querySelectorAll(
+      "#manual[open],#shift[open],#election[open]"
+    ).length === 1
+  );
+}
+
 // 打印异常单列，保留筛选统计和原按钮，方便按原选择重试。
 export function layoutPrintError(root) {
   const error = add(root, "small");
@@ -586,7 +596,7 @@ export function showAudit(root, all, places, offerSite) {
     turns.hidden = !clean.length;
     turns.textContent = "打印转宫对照 · " + clean.length + " 盘";
     turns.onclick = () => {
-      if (!layoutActionAvailable(turns) || !clean.length) return;
+      if (!layoutPrintAvailable(turns) || !clean.length) return;
       printError.textContent = "";
       try {
         printTurns(clean, places);
@@ -612,7 +622,7 @@ export function showAudit(root, all, places, offerSite) {
     display();
   };
   function output(rows) {
-    if (!layoutActionAvailable(panel) || !rows.length) return;
+    if (!layoutPrintAvailable(panel) || !rows.length) return;
     printError.textContent = "";
     try {
       const ordered = [...rows].sort((a, b) => a.time.localeCompare(b.time));

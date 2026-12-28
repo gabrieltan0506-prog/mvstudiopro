@@ -17,6 +17,7 @@ import {
 } from "./layoutAudit.mjs";
 import {
   showAudit,
+  layoutPrintAvailable,
   layoutPrintError,
   layoutPrintTitle,
   layoutActionAvailable,
@@ -1072,7 +1073,7 @@ function showPairs(panel, time, places, { origin, useLayout, start = time }) {
             btn.type = "button";
             btn.className = "print-turn";
             btn.onclick = () => {
-              if (!layoutActionAvailable(btn) || !panel.contains(btn)) return;
+              if (!layoutPrintAvailable(btn) || !panel.contains(btn)) return;
               printError.textContent = "";
               try {
                 printTurns([entry], places);
@@ -1085,7 +1086,7 @@ function showPairs(panel, time, places, { origin, useLayout, start = time }) {
           print.type = "button";
           print.className = "print-trial";
           print.onclick = () => {
-            if (!layoutActionAvailable(print) || !panel.contains(print)) return;
+            if (!layoutPrintAvailable(print) || !panel.contains(print)) return;
             printError.textContent = "";
             try {
               const entry = timedTrial(r.c, v, true);
