@@ -293,6 +293,37 @@ export function electionRoomLimit(v, compareOnly = false) {
   return v.name + v.door + "门" + limits.join("、");
 }
 
+// 整局、时神和审定日期单独处理。按同一顺序取各事项自身的限制。
+function itemLimit(target, { fit, pattern, issue, pending, compareOnly }) {
+  if (!target.pass) return electionRoomLimit(target, compareOnly);
+  if (fit && !electionDirection(target))
+    return (
+      restRestriction(target) ||
+      (controls(target.phase, doorPhase[target.door])
+        ? target.direction +
+          target.phase +
+          "克" +
+          target.door +
+          "门" +
+          doorPhase[target.door] +
+          "，宫克门不取"
+        : target.door + "门不取" + target.direction)
+    );
+  return issue || pending || (fit && !pattern ? "缺少同宫好格局" : "");
+}
+
+const missedOpen = "时干未临开门";
+
+// 手填开业按拟办盘复核。既要保留普通开店分项，也不能用宫内限制遮住主干禁格。
+export function launchItemLimit(board, launch) {
+  const gate = board.cells[launch.n];
+  const issue = electionPatternIssue(gate, board.pillars);
+  const reason =
+    itemLimit(gate, { fit: launch.fit, pattern: launch.pattern, issue }) ||
+    (launch.fit ? "" : missedOpen);
+  return issue && issue !== reason ? reason + "，" + issue : reason;
+}
+
 // 日历内部只接收刚按当前时刻排出的原局，不重复排盘。
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
 function evaluateQuestion(c, compareOnly = false) {
@@ -334,19 +365,6 @@ function evaluateQuestion(c, compareOnly = false) {
     const positive = pattern ? null : favorablePattern(patternBoard, target);
     const selectedPattern = pattern || positive?.name;
     const inRange = electionDirection(target);
-    const blockedDirection =
-      !inRange && target.pass && fit
-        ? restRestriction(target) ||
-          (controls(target.phase, doorPhase[target.door])
-            ? target.direction +
-              target.phase +
-              "克" +
-              target.door +
-              "门" +
-              doorPhase[target.door] +
-              "，宫克门不取"
-            : target.door + "门不取" + target.direction)
-        : "";
     const issue = electionPatternIssue(target, board.pillars);
     const pass =
       !exclusions.length &&
@@ -357,12 +375,13 @@ function evaluateQuestion(c, compareOnly = false) {
       !pending &&
       !!selectedPattern;
     // 天刑只增加一道限制，保留同宫已有的四害、方位和格局原因。
-    const blocked =
-      electionRoomLimit(target, compareOnly) ||
-      blockedDirection ||
-      issue ||
-      pending ||
-      (fit && !selectedPattern ? "缺少同宫好格局" : "");
+    const blocked = itemLimit(target, {
+      fit,
+      pattern: selectedPattern,
+      issue,
+      pending,
+      compareOnly,
+    });
     cases.push({
       topic,
       name,
@@ -397,7 +416,7 @@ function evaluateQuestion(c, compareOnly = false) {
     open,
     "W24 ¶3565",
     hour.n === open.n,
-    hour.n === open.n ? "时干临开门" : "时干未临开门"
+    hour.n === open.n ? "时干临开门" : missedOpen
   );
   const hasCapital = profit.sky.includes("戊");
   const star = starPhase[profit.star];
