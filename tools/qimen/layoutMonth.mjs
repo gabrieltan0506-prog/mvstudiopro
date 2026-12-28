@@ -1,6 +1,11 @@
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { auditTrial, wealth, gateMatch } from "./layoutAudit.mjs";
-import { showAudit, auditPage, layoutPrintError } from "./layoutAuditView.mjs";
+import {
+  showAudit,
+  auditPage,
+  layoutPrintError,
+  layoutPrintTitle,
+} from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { electionMonth, electionCalendar, periodEnd } from "./election.mjs";
 import { manualChart, chart } from "./chart.mjs";
@@ -299,11 +304,11 @@ export function bindLayoutMonth($, active, chosen, pick) {
         if (!valid() || !result.contains(print)) return;
         printError.textContent = "";
         try {
+          const rows = ready.filter(e => selected.has(e));
+          if (!rows.length) return;
           printSheets(
-            ready
-              .filter(e => selected.has(e))
-              .map(e => sheet(e, places, undefined, true)),
-            value + "-自选局布局"
+            rows.map(e => sheet(e, places, undefined, true)),
+            layoutPrintTitle(value + "-自选局布局", rows)
           );
         } catch {
           printError.textContent = "未能打印，请重试。";

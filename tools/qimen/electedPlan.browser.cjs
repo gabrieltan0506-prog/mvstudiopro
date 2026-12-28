@@ -255,11 +255,17 @@ const { pathToFileURL } = require("node:url");
       A.equal(await text(audit + " .layout-sheet"), beforeSheet);
       A.equal(await chosen.evaluate(b => b.textContent), "打印自选 · 1 盘");
       for (const b of prints) await b.click();
-      A.deepEqual(await p.evaluate(() => window.jobs.splice(0)), [
-        ["自选局-单盘对照", 1],
-        ["自选局-全格复核", 1],
-        ["自选局-全格复核", 1],
-      ]);
+      const jobs = await p.evaluate(() => window.jobs.splice(0));
+      A.deepEqual(
+        jobs.map(([, count]) => count),
+        [1, 1, 1]
+      );
+      A.equal(jobs[0][0], "自选局-单盘对照-2027-02-01_1917-阳遁4局顺转3宫");
+      A.match(
+        jobs[1][0],
+        /^自选局-全格复核-2027-02-01_1917-阳遁[1-9]局(原位|顺转[1-7]宫)$/
+      );
+      A.equal(jobs[2][0], jobs[1][0]);
     }
     await p.click("#health");
     for (const b of prints) await b.evaluate(el => el.click());

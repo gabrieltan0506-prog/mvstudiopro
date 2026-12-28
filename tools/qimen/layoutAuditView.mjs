@@ -82,6 +82,32 @@ function replay(r, places, requireEnd = false) {
       : pairedTrials(manualChart(r.time, r.original), places)[0];
   return { c, trials, t, base, endExclusive };
 }
+// 标题只用复排后的时、局、转向，不带问事人、现场备注或实际到达时间。
+export function layoutPrintTitle(name, rows) {
+  const labels = rows.map(
+    r =>
+      r.time.replace("T", "_").replaceAll(":", "") +
+      "-" +
+      r.dun +
+      "遁" +
+      r.ju +
+      "局" +
+      turnLabel(r.delta)
+  );
+  if (labels.length === 1) return name + "-" + labels[0];
+  // 合印可有上千盘。用短校验码区分首末相同而中间换盘的选印，避免文件名过长。
+  let code = 0;
+  for (const ch of labels.join("|"))
+    code = (Math.imul(code, 31) + ch.charCodeAt(0)) >>> 0;
+  return [
+    name,
+    labels.length + "盘",
+    "首" + labels[0],
+    "末" + labels.at(-1),
+    code.toString(36),
+  ].join("-");
+}
+
 export function printTurns(rows, places) {
   const pages = rows.map(r => {
     const { base, trials, t, endExclusive } = replay(r, places, true);
@@ -92,7 +118,7 @@ export function printTurns(rows, places) {
       t.board
     );
   });
-  printSheets(pages, "自选布局-转宫对照");
+  printSheets(pages, layoutPrintTitle("自选布局-转宫对照", rows));
 }
 // 单盘和整月都按实际方位列出不取的原因。口授实例的补充说明另列。
 export function bridgeLine(board, m) {
@@ -552,7 +578,7 @@ export function showAudit(root, all, places, offerSite) {
       const ordered = [...rows].sort((a, b) => a.time.localeCompare(b.time));
       printSheets(
         ordered.map(r => auditPage(r, places, true)),
-        "自选局-全格复核"
+        layoutPrintTitle("自选局-全格复核", ordered)
       );
     } catch (e) {
       printError.textContent = e.message;

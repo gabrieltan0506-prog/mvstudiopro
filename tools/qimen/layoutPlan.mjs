@@ -6,6 +6,7 @@ import { auditTrial, bridges } from "./layoutAudit.mjs";
 import {
   showAudit,
   layoutPrintError,
+  layoutPrintTitle,
   layoutActionAvailable,
   auditPage,
   printTurns,
@@ -806,7 +807,10 @@ function showPairs(panel, time, places, origin) {
             printError.textContent = "";
             try {
               const entry = timedTrial(r.c, v, true);
-              printSheets([auditPage(entry, places, true)], "自选局-单盘对照");
+              printSheets(
+                [auditPage(entry, places, true)],
+                layoutPrintTitle("自选局-单盘对照", [entry])
+              );
             } catch (e) {
               printError.textContent = e.message;
             }

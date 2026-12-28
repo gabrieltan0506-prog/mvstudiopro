@@ -66,10 +66,27 @@ const A = require("node:assert/strict"),
             sheet.textContent.includes("逆转"),
           ];
           window.proof = sheet.outerHTML;
+          window.job = document.title;
         };
       });
       await p.click("#layoutMonthPrint");
       A.deepEqual(await p.evaluate(() => window.book), [5, 90, false, false]);
+      const name = await p.evaluate(() => window.job);
+      A.match(name, /^2027-01-自选局布局-5盘-/);
+      // 只换中间两项之一，首末盘、张数相同也要能辨认。
+      const picks = await p.$$(panel + " input");
+      await picks[0].click();
+      await picks[2].click();
+      await p.click("#layoutMonthPrint");
+      const middle = await p.evaluate(() => window.job);
+      await picks[2].click();
+      await picks[3].click();
+      await p.click("#layoutMonthPrint");
+      A.notEqual(await p.evaluate(() => window.job), middle);
+      await picks[3].click();
+      await picks[0].click();
+      await p.click("#layoutMonthPrint");
+      A.equal(await p.evaluate(() => window.job), name);
       A.equal(await p.$("#print-scroll"), null);
       A.equal(await p.title(), title);
       if (width === 1280 && process.argv[3]) {
