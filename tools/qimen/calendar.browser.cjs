@@ -734,6 +734,13 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#auxResult"), /后方看坎一宫/);
       await p.click("#auxBox summary");
       await p.select("#seat", "右后");
+      const keySeat = "#timingResult .review-key";
+      A.match(await text(keySeat), /填实 戌、亥 · 右后方.*辰、巳 · 左前方/);
+      const seatJump = await p.$(keySeat + ' [data-review-palace="4"]');
+      await seatJump.press("Enter");
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "4");
+      await p.click(keySeat + ' [data-review-palace="6"]');
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "6");
       const seatMonth = await text("#timingResult");
       A.match(seatMonth, /预测师右后方.*乾六宫.*乙卯月/s);
       A.match(seatMonth, /本宫填实.*壬戌.*2028-10-08 02:08:18\.926/s);
@@ -748,6 +755,8 @@ const { pathToFileURL } = require("node:url");
       A.equal(await text("#timingResult"), seatMonth);
       await p.select("#timingUnit", "hour");
       A.match(await text("#timingResult"), /当期为庚午时.*22:55/s);
+      await seatJump.evaluate(e => e.click());
+      A.equal(await p.$eval(".grid .current", e => e.dataset.palace), "6");
       A.match(await text("#meetingResult"), /己未日 · 填实西南/);
       await fit();
       await p.select("#seat", "");
@@ -856,6 +865,11 @@ const { pathToFileURL } = require("node:url");
       await noSeatTime();
       A.equal(await p.$eval("#seatCases", el => el.open), false);
       await p.click("#seatCases summary");
+      A.equal(await p.$("#seatCases [data-review-palace]"), null);
+      A.match(
+        await text("#seatCases"),
+        /来问者乙 · 左后方.*来问者癸 · 右后方/s
+      );
       const boards = await p.$$eval("#seatCases figure", figs =>
         figs.map(fig => [
           fig.querySelectorAll("[data-slot]").length,

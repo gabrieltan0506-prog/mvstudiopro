@@ -221,7 +221,7 @@ export function findPerson(
   });
 }
 
-const seats = {
+export const seats = Object.freeze({
   前: 9,
   右前: 2,
   右: 7,
@@ -230,7 +230,10 @@ const seats = {
   左后: 8,
   左: 3,
   左前: 4,
-};
+});
+export const seatLabels = Object.freeze(
+  Object.fromEntries(Object.entries(seats).map(([seat, n]) => [n, seat + "方"]))
+);
 
 // W09 ¶1977–1994。只做辅助定位，不把相对座位换算为实地罗盘方向。
 export function locateAux(c, { kind, value } = {}) {

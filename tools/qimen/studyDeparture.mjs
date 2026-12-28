@@ -191,7 +191,7 @@ export function bindStudyDeparture(root, r, focus) {
   add("h3", "留学动身 · 冲乾的候选节月");
   add(
     "small",
-    "从问时起分别核对最近的辰月和巳月。北京时间，含起点、不含终点。点击节月回看巽宫。"
+    "从问时起分别核对最近的辰月和巳月。北京时间，含起点、不含终点。点击节月回看巽宫，点击图例回看各自宫位。"
   );
   for (const m of result.months) {
     const button = add(
@@ -223,12 +223,17 @@ export function bindStudyDeparture(root, r, focus) {
   const mother = r.roles.client;
   const hourStem = r.c.pillars[3][0];
   section.append(
-    reviewBoard(r.c, "留学动身 · 问事原盘", [
-      [mother.n, "母亲日干" + mother.stem],
-      [r.c.locate(hourStem), "时干" + hourStem + "（换甲前）"],
-      [result.origin, "儿子甲随值符"],
-      [result.months[0].n, result.months.map(m => m.pillar[1]).join("、")],
-    ])
+    reviewBoard(
+      r.c,
+      "留学动身 · 问事原盘",
+      [
+        [mother.n, "母亲日干" + mother.stem],
+        [r.c.locate(hourStem), "时干" + hourStem + "（换甲前）"],
+        [result.origin, "儿子甲随值符"],
+        [result.months[0].n, result.months.map(m => m.pillar[1]).join("、")],
+      ],
+      { focus }
+    )
   );
   add(
     "p",

@@ -69,7 +69,7 @@ const { pathToFileURL } = require("node:url");
       );
       A.match(await text(id + " .review-key"), /儿子甲.*西北.*辰、巳.*东南/);
       const labels = () =>
-        p.$$eval("#studyDeparture .review-key span", nodes =>
+        p.$$eval("#studyDeparture .review-key button", nodes =>
           nodes.map(e => e.innerText)
         );
       const originalLabels = [
@@ -80,7 +80,7 @@ const { pathToFileURL } = require("node:url");
       ];
       A.deepEqual(await labels(), originalLabels);
       A.equal((await p.$$(id + " [data-slot]")).length, 9);
-      const buttons = await p.$$(id + " button");
+      const buttons = await p.$$(id + " button.review-row");
       A.equal(buttons.length, 2);
       for (const btn of buttons) {
         await btn.click();
@@ -125,6 +125,17 @@ const { pathToFileURL } = require("node:url");
       A.match(await status(), /尚未到/);
       await set(date, "2008-06-01");
       A.match(await status(), /丁巳月候选内/);
+      const keyButtons = await p.$$(id + " .review-key button");
+      A.equal(keyButtons.length, 4);
+      for (const [i, n] of ["1", "7", "6", "4"].entries()) {
+        await keyButtons[i].press("Enter");
+        A.equal(await p.$eval(".grid .current", el => el.dataset.palace), n);
+        A.ok(
+          await p.$eval(".grid .current", el => document.activeElement === el)
+        );
+        A.equal(await p.$eval(date, el => el.value), "2008-06-01");
+        A.match(await status(), /丁巳月候选内/);
+      }
       A.equal(await text(".grid"), board);
       A.deepEqual(
         await p.$$eval(
@@ -142,6 +153,7 @@ const { pathToFileURL } = require("node:url");
       await p.select("#targetHere", "here");
       A.equal(await p.$(id), null);
       await buttons[0].evaluate(e => e.click());
+      await keyButtons[1].evaluate(e => e.click());
       A.equal(await p.$eval(".grid .current", n => n.dataset.palace), "6");
       await p.select("#targetHere", "away");
       A.ok(await p.$(id));
@@ -172,6 +184,9 @@ const { pathToFileURL } = require("node:url");
         "辰、巳 · 东南",
       ]);
       A.equal((await p.$$(id + " [data-slot][data-tone]")).length, 3);
+      A.equal((await p.$$(id + " .review-key button")).length, 3);
+      await p.click(id + ' [data-review-palace="3"]');
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "3");
       await at("2026-11-01T01:08");
       A.equal(await p.$(id), null);
       await at("2007-07-02T09:08");

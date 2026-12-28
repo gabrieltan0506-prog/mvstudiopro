@@ -143,7 +143,7 @@ function receiptFields(r) {
   return fields;
 }
 
-export function bidNoticePanel(r) {
+export function bidNoticePanel(r, focus) {
   const { c } = r;
   const box = document.createElement("details");
   box.id = "bidNotice";
@@ -205,13 +205,14 @@ export function bidNoticePanel(r) {
       reviewBoard(
         c,
         c.time.replace("T", " ") +
-          " · " +
+          "\n" +
           c.pillars.join(" ") +
           " · " +
           c.dun +
           c.ju +
           "局",
-        marks
+        marks,
+        { focus }
       )
     );
     line(

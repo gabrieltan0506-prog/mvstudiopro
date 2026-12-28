@@ -85,7 +85,13 @@ import {
   studyModes,
 } from "./read.mjs";
 import { friendWording, friendPresent } from "./seatCases.mjs";
-import { locateAux, tracePalace, peerFriends } from "./relatives.mjs";
+import {
+  locateAux,
+  tracePalace,
+  peerFriends,
+  seats,
+  seatLabels,
+} from "./relatives.mjs";
 import { branchReview, inspectPalace, symbols } from "./symbols.mjs";
 import { qimenMethods, qimenLabels } from "./chart.mjs";
 import { chartWithLuckReserve } from "../../shared/bazi/luckCoverage.ts";
@@ -195,21 +201,11 @@ select("#kind", {
   number: "报数",
   index: "多人编号",
 });
-const seats = sameKeys([
-  "前",
-  "右前",
-  "右",
-  "右后",
-  "后",
-  "左后",
-  "左",
-  "左前",
-]);
 for (const selector of ["#seat", "#auxSeat"])
   select(selector, {
     "": "请选择可见座位",
     fixed: "只有一个固定座位",
-    ...seats,
+    ...sameKeys(Object.keys(seats)),
   });
 select("#group", {
   all: "全部类别",
@@ -670,7 +666,7 @@ function scheduleLimit(slots, points, c, count) {
   }
   return limited.length ? scope + limited.join("") : "";
 }
-function timingPanel(points, c) {
+function timingPanel(points, c, focus) {
   const count = 2;
   // 窄屏选项只列对象和原宫。合干、换干等完整取用依据保留在结果首行。
   const job = points[0].topic === "job",
@@ -725,10 +721,15 @@ function timingPanel(points, c) {
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
       // 标的是问事原宫。候选年月、日时与转宫均不替换此盘。
       output.prepend(
-        reviewBoard(c, p.role.split("（")[0] + " · 问事原盘", [
-          [p.n, "填实 " + p.fill, 5],
-          [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
-        ])
+        reviewBoard(
+          c,
+          p.role.split("（")[0] + " · 问事原盘",
+          [
+            [p.n, "填实 " + p.fill, 5],
+            [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
+          ],
+          p.kind === "seat" ? { focus, directions: seatLabels } : undefined
+        )
       );
       if (job)
         output
@@ -737,7 +738,7 @@ function timingPanel(points, c) {
       if (p.kind === "seat") {
         const note = document.createElement("p");
         note.textContent =
-          "图上方是预测师正前方。宫内方位只作定位，不代表现场罗盘方向。";
+          "图上方是预测师正前方。点图例回看座位和对宫，不代表现场罗盘方向。";
         output.prepend(note);
       }
       if (result.variant) {
@@ -1200,12 +1201,12 @@ function ask() {
   bindLoanReview(main, r, n => {
     if (live === r) focusCell(n);
   });
-  if (r.data.timing) timingPanel(r.data.timing, c);
   const jumpToPalace = n => {
     if (live !== r) return;
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
+  if (r.data.timing) timingPanel(r.data.timing, c, jumpToPalace);
   // 只定位本次问盘，不切换应期对象或把参看宫当成取期原宫。
   for (const move of rolesBar.querySelectorAll("[data-route-palace]"))
     move.onclick = () => {

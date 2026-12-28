@@ -234,7 +234,7 @@ function sportCase(text) {
 export function bindCalendarReview(r, root, text, show) {
   const { data, c, positions } = r;
   if (data.bidNotice) {
-    root.querySelector("article .lead").after(bidNoticePanel(r));
+    root.querySelector("article .lead").after(bidNoticePanel(r, show));
     return;
   }
   if (!data.studyYears && !data.meeting && !data.contest && !data.spectator)

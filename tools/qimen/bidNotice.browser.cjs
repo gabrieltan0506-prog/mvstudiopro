@@ -47,6 +47,11 @@ const A = require("node:assert/strict");
         await p.$eval(box, n => n.scrollWidth <= n.clientWidth + 1),
         true
       );
+      const heading = await text(box + " figcaption");
+      A.match(
+        heading,
+        /^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?\n(\S{2} ){4}· [阴阳]\d局$/
+      );
       const content = await text(box);
       A.equal(!!(await p.$("#bidReceipt")), content.includes("获讯候选"));
       A.match(content, /W06.*414.*W14.*原图阳七局.*复排阳六局/s);
@@ -137,6 +142,17 @@ const A = require("node:assert/strict");
       A.match(await status(), /同秒/);
       await set("bidReceiptSecond", "02");
       A.match(await status(), /候选内/);
+      const keys = await p.$$(box + " .review-key button");
+      A.equal(keys.length, 4);
+      for (const [i, n] of ["6", "1", "8", "2"].entries()) {
+        await keys[i].press("Space");
+        A.equal(await p.$eval(".grid .current", el => el.dataset.palace), n);
+        A.ok(
+          await p.$eval(".grid .current", el => document.activeElement === el)
+        );
+        A.equal(await p.$eval("#bidReceiptSecond", el => el.value), "02");
+        A.match(await status(), /候选内/);
+      }
       await set("bidReceiptSecond", "0");
       A.match(await status(), /两位秒数/);
       await set("bidReceipt", "2022-03-20T22:54");
@@ -166,6 +182,8 @@ const A = require("node:assert/strict");
       });
       await p.click(box + " summary");
       await p.waitForSelector("#bidReceipt", { visible: true, timeout: 2500 });
+      await keys[2].evaluate(e => e.click());
+      A.equal(await p.$eval(".grid .current", el => el.dataset.palace), "2");
       A.equal(await p.$eval("#bidReceipt", e => e.value), "");
       A.equal(await status(), "");
       await set("bidReceipt", "2022-03-20T12:00");

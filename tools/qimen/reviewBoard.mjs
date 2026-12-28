@@ -38,7 +38,12 @@ export function caseBoard(c, text, role) {
 }
 
 // 同宫合并标记，整盘只用原局。日期只改变标记，不重排星门和暗干。
-export function reviewBoard(c, title, marks) {
+export function reviewBoard(
+  c,
+  title,
+  marks,
+  { focus, directions = compass } = {}
+) {
   const figure = document.createElement("figure");
   figure.className = "review-board";
   const escape = s =>
@@ -59,11 +64,24 @@ export function reviewBoard(c, title, marks) {
     byPalace.get(n).labels.push(label);
   }
   for (const [n, { labels, tone }] of byPalace) {
-    const item = document.createElement("span");
+    const item = document.createElement(focus ? "button" : "span");
     const cell = figure.querySelector('[data-slot="' + n + '"]');
     const index = String(tone);
     item.dataset.tone = cell.dataset.tone = index;
-    item.textContent = labels.join("、") + " · " + compass[n];
+    item.textContent = labels.join("、") + " · " + directions[n];
+    // 只由当前问事盘显式接入。教材、印件及生时图例保持静态。
+    if (focus) {
+      item.type = "button";
+      item.dataset.reviewPalace = String(n);
+      item.setAttribute("aria-controls", "palaceInfo");
+      item.setAttribute(
+        "aria-label",
+        item.textContent + "，回看" + c.cells[n].name + "宫"
+      );
+      item.onclick = () => {
+        if (item.isConnected && !item.closest("details:not([open])")) focus(n);
+      };
+    }
     cell.querySelector(".qf-note").textContent = item.textContent;
     key.append(item);
   }

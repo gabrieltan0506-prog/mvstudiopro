@@ -1,7 +1,7 @@
 import { wholePattern } from "./wholePattern.mjs";
 import { recordedTurn, route } from "./read.mjs";
 import { chart, palace } from "./chart.mjs";
-import { findPerson, locateAux } from "./relatives.mjs";
+import { findPerson, locateAux, seatLabels } from "./relatives.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 
 // 用户实务，以问法判断朋友是否在场。来问者的座位与朋友是否在场分开。
@@ -175,7 +175,19 @@ export function bindSeatCases(box) {
   const elder = second.locate("甲"),
     friend = third.locate("壬");
   const board = (c, marks, label, path, askFriend = false) => {
-    const figure = reviewBoard(c, c.pillars.join("　"), marks);
+    // 多人例仅来问者用相对座位，亲属和已用宫只标宫名。
+    const seat = c === second ? left : c === third ? right : null;
+    const directions =
+      seat &&
+      Object.fromEntries(
+        marks.map(([n]) => [n, n === seat ? seatLabels[n] : palace(n) + "宫"])
+      );
+    const figure = reviewBoard(
+      c,
+      c.pillars.join("　"),
+      marks,
+      seat ? { directions } : undefined
+    );
     details.append(figure);
     if (askFriend) showFriendCase(figure, c, path[0]);
     replay(figure, label, path);
