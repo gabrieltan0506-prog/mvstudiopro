@@ -10,7 +10,11 @@ import { siteNotes } from "./siteNotes.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { sitePlanView } from "./layoutMonth.mjs";
-import { showSiteLayout, noteFor } from "./siteLayoutView.mjs";
+import {
+  showSiteLayout,
+  noteFor,
+  layoutActionAvailable,
+} from "./siteLayoutView.mjs";
 import { shiftReview } from "./shift.mjs";
 
 const place = (board, n) =>
@@ -362,7 +366,9 @@ export function bindShift($, escape) {
         " · " +
         place(b, b[review.focus]) +
         (b.opposite.pending ? " · 先解对宫" : "");
-      button.onclick = () => show(b, i);
+      button.onclick = () => {
+        if (layoutActionAvailable(button) && out.contains(button)) show(b, i);
+      };
       list.append(button);
     });
     out.append(list, detail);

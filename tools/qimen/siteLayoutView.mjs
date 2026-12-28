@@ -7,6 +7,13 @@ import { stemPairs } from "./combinations.mjs";
 
 import { names } from "./patternBook.mjs";
 
+// 收起外层择吉或试排栏时，内层详情仍然保持展开。保留选印内容，拒绝迟到的操作。
+export function layoutActionAvailable(control) {
+  return (
+    control.isConnected && !control.closest("[hidden],details:not([open])")
+  );
+}
+
 // 格名只供核对。寄干配对不代替主格，也不据名称判断可取。
 export function describeLayout(cell) {
   return (
@@ -138,7 +145,9 @@ export function showSiteLayout(root, c, steps, reference = null) {
         rest.direction +
         "休门" +
         (second ? " · " + second.direction + "生门" : "");
-      b.onclick = () => view(i);
+      b.onclick = () => {
+        if (layoutActionAvailable(b) && out.contains(b)) view(i);
+      };
       list.append(b);
     });
     out.append(list, detail);

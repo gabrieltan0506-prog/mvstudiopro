@@ -284,6 +284,14 @@ const { pathToFileURL } = require("node:url");
         "顺转5宫 · 艮八（东北） · 先解对宫",
         "顺转4宫 · 坎一（正北）",
       ]);
+      // 代问会撤销本人布局。旧列表上的迟发点击不能再读取已撤下的布局用盘。
+      const staleTurn = await p.$("#shiftResult .shift-list button:last-child");
+      await p.select("#target", "mother");
+      A.ok(await p.$eval("#shift", e => e.hidden));
+      await staleTurn.evaluate(e => e.click());
+      await cleared();
+      A.deepEqual(errors, []);
+      await p.select("#target", "self");
       await set("2026-08-11T14:00");
       await cleared();
       await p.click("#shiftSite");

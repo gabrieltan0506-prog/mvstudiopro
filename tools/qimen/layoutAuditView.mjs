@@ -18,7 +18,7 @@ import { manualChart, chart } from "./chart.mjs";
 import { pairedTrials, turnLabel } from "./shift.mjs";
 import { oppositeReview } from "./opposite.mjs";
 import { boardGrid } from "./electionView.mjs";
-import { describeLayout } from "./siteLayoutView.mjs";
+import { describeLayout, layoutActionAvailable } from "./siteLayoutView.mjs";
 import { printSheets } from "./scrollExport.mjs";
 
 function add(root, tag, text = "") {
@@ -27,12 +27,7 @@ function add(root, tag, text = "") {
   root.append(element);
   return element;
 }
-// 收起外层择吉或试排栏时，内层详情仍然保持展开。保留选印内容，拒绝迟到的操作。
-export function layoutActionAvailable(control) {
-  return (
-    control.isConnected && !control.closest("[hidden],details:not([open])")
-  );
-}
+export { layoutActionAvailable };
 
 // 打印异常单列，保留筛选统计和原按钮，方便按原选择重试。
 export function layoutPrintError(root) {

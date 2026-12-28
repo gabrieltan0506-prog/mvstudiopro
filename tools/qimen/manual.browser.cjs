@@ -436,11 +436,18 @@ const { pathToFileURL } = require("node:url");
       const selected = panel + ' button[aria-pressed="true"]';
       A.match(await text(selected), /顺转3宫/);
       A.match(await text(panel + " [role=status]"), /与预选一致/);
+      const oldChoice = await page.$(
+        panel + ' .shift-list button[aria-pressed="false"]'
+      );
       await page.type(secondNote, "现场记录");
       await pick(7);
       A.equal(await page.$(selected), null);
       A.equal(await page.$(panel + " textarea"), null);
       A.match(await text(panel + " [role=status]"), /与预选不同/);
+      // 已取消西方，原列表的迟发操作不能改变新列表的状态说明。
+      const mismatch = await text(panel + " [role=status]");
+      await oldChoice.evaluate(e => e.click());
+      A.equal(await text(panel + " [role=status]"), mismatch);
       await page.click(panel + " .shift-list button");
       A.match(await text(selected), /原位/);
       await pick(7);
