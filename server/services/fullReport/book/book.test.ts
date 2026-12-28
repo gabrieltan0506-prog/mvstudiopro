@@ -162,6 +162,9 @@ describe("預設圖表版的時間邊界", () => {
       expect(text).toMatch(/年度提醒/);
       const section = (id: string) =>
         book.html.split('id="' + id + '"')[1].split("</section>")[0];
+      expect(section("index")).toMatch(/逐年清[單单][與与][應应][變变]安排/);
+      expect(section("index")).not.toMatch(/撤收日期/);
+      expect(section("alerts")).toMatch(/逐年核[對对]清[單单]/);
       const strength = section("strength");
       expect(strength).toMatch(/優勢|优势/);
       expect(strength).toContain("短板");

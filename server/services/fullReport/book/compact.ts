@@ -125,7 +125,7 @@ const phaseRows = (d: Report) => {
 export const phaseDayNote =
   "換段當天的日分按新段列示，逐筆核對以實際交接時刻為準。";
 
-function overview(d: Report, v?: CoverVerse) {
+function overview(d: Report, x: Extras, v?: CoverVerse) {
   const months = d.months;
   const links = [
     ["natal", "03", "四柱與大運", "藏干、分量與換運日期"],
@@ -136,7 +136,12 @@ function overview(d: Report, v?: CoverVerse) {
     ["months", "12", "兩年逐月", "點選月份查安排與化解"],
     ["m-" + months[0].id, "13", "每日總分與重點日", "個性化養生、穿衣及菜湯"],
     ["medical", "37", "個人調養與化解", "飲食、預防、佩戴與擺放"],
-    ["alerts", "38", "重大提醒", "佩戴、擺放與撤收日期"],
+    [
+      "alerts",
+      "38",
+      "重大提醒",
+      x.custom ? "佩戴、擺放與撤收日期" : "逐年清單與應變安排",
+    ],
     ...(d.years[0]?.birthReading?.grid
       ? [["birth-grid", "39", "生時奇門九宮", "八字、當令字與流年落宮"]]
       : []),
@@ -569,7 +574,7 @@ export function compactPages(
 
   const [natal, ...details] = analysis(d);
   const pages = [
-    overview(d, v),
+    overview(d, x, v),
     natal,
     page("pattern", "Ⅱ", "格局　·　取用與承載", pattern(d, luck)),
     workingMap(d, v?.working),
