@@ -117,6 +117,14 @@ function placement(original, board) {
   return node;
 }
 
+// 主格和休门单布共用原预选时段，实际开局时刻以复排盘为准。
+function openingText(time, entry) {
+  const selected = time.replace("T", " ");
+  return entry
+    ? "整月预选 · " + layoutWindow(entry.time) + "　选定开局 " + selected
+    : selected;
+}
+
 export function bindShift($, escape) {
   const root = $("#shift"),
     ju = $("#shiftJu"),
@@ -194,11 +202,9 @@ export function bindShift($, escape) {
           ? currentAudit(current, plan)
           : sitePlanView(current, plan);
       note.textContent =
-        source +
         (plan.kind === "now"
-          ? " · "
-          : " · " + layoutWindow(plan.entry.time) + "　选定开局 ") +
-        current.time.replace("T", " ") +
+          ? source + " · " + openingText(current.time)
+          : openingText(current.time, plan.entry)) +
         "　" +
         steps(plan.entry.delta) +
         "。请核对布完时间和可摆放位置。";
@@ -284,7 +290,7 @@ export function bindShift($, escape) {
       "遁" +
       c.ju +
       "局　" +
-      c.time.replace("T", " ") +
+      openingText(c.time, restPlan?.entry) +
       "　" +
       c.pillars[2] +
       "日　" +
@@ -310,8 +316,8 @@ export function bindShift($, escape) {
         ? text +
           (restPlan.kind === "restNow"
             ? "此刻布局 · "
-            : restPlan.month
-              ? "整月预选 · "
+            : restPlan.entry
+              ? ""
               : "逐时预选 · ") +
           restPlan.label +
           "。现场请重新勾选可摆方位。"

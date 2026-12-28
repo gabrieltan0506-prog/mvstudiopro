@@ -395,7 +395,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
               entry.kind === "rest"
                 ? {
                     kind: "rest",
-                    month: true,
+                    entry,
                     delta: 0,
                     withLife: false,
                     label: "原位 · " + entry.direction + "休门单布",

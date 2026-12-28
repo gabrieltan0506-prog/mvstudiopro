@@ -192,7 +192,12 @@ const { pathToFileURL } = require("node:url");
         single ? /整月预选.*原位.*西北休门单布/ : /整月预选.*顺转7宫/
       );
       A.equal(await text(quick), "");
-      if (!single) {
+      if (single) {
+        A.match(
+          await text("#shiftNote"),
+          /整月预选.*02:55–04:55.*选定开局.*03:15:22/
+        );
+      } else {
         A.match(await text("#shiftNote"), /10:55–12:55.*选定开局.*11:24:43/);
         A.match(
           await text(siteTitle),
@@ -211,6 +216,28 @@ const { pathToFileURL } = require("node:url");
         await text("#siteLayout .shift-place"),
         single ? /西北休门/ : /正西生门/
       );
+      if (single) {
+        const note = await text("#shiftNote");
+        const last = day === "03" ? "2027-01-11" : "2027-01-21";
+        const finish = t =>
+          p.$eval(
+            "#layoutFinish",
+            (e, v) => {
+              e.value = v;
+              e.dispatchEvent(new Event("input", { bubbles: true }));
+            },
+            last + "T" + t
+          );
+        await p.type("#siteLayout textarea", "本次用物");
+        await finish("22:54:59");
+        A.match(await text("#layoutFinishDay"), /第 9 天.*阳遁1局/);
+        A.equal(await text("#shiftNote"), note);
+        A.equal(await p.$("#shiftSite:checked,#siteLayout textarea"), null);
+        await finish("22:55");
+        A.ok(await p.$("#shiftSite:disabled"));
+        A.match(await text("#layoutFinishError"), /超出九天/);
+        A.equal(await value("#time"), "2027-01-" + day + "T" + opening);
+      }
       if (width === 1280) {
         await month("03");
         const expired = await p.$(button);
