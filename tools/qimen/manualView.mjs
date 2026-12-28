@@ -46,17 +46,21 @@ export function bindManual($, text, reviewPlan) {
   let original;
   const resetPlan = bindPlan($, (time, n, plan) => {
     if (!root.open || original?.method !== "yinpan") return;
+    if (plan?.kind === "now" || plan?.kind === "restNow") {
+      if (original.time !== time || $("#shift").hidden) return;
+      // 同局数仍是按时原局，保留问时及秒数，不走整月改时流程。
+      enterSite(n === original.ju ? "" : String(n));
+      reviewPlan(plan);
+      return;
+    }
     // 时间框用方向键回到整分会保留 :00，问时框会自动省去零秒。
     const target = time.replace(/(T\d{2}:\d{2}):00$/, "$1");
     $("#time").value = target;
     $("#time").dispatchEvent(new Event("input", { bubbles: true }));
     if (original?.time !== target || original.method !== "yinpan") return;
-    ju.value = String(n);
-    render();
-    if (!use.hidden) {
-      use.click();
-      if (plan) reviewPlan(plan);
-    }
+    if ($("#shift").hidden) return;
+    enterSite(n === original.ju ? "" : String(n));
+    if (plan) reviewPlan(plan);
   });
   for (let n = 1; n <= 9; n++) ju.add(new Option(n + " 局", String(n)));
   function clear() {
@@ -85,7 +89,9 @@ export function bindManual($, text, reviewPlan) {
   }
   use.onclick = () => {
     if (use.hidden || !root.open || !ju.value || $("#shift").hidden) return;
-    const n = ju.value;
+    enterSite(ju.value);
+  };
+  function enterSite(n) {
     root.open = false;
     $("#shift").open = true;
     const picker = $("#shiftJu");
@@ -93,7 +99,7 @@ export function bindManual($, text, reviewPlan) {
     picker.dispatchEvent(new Event("input", { bubbles: true }));
     picker.focus();
     $("#shift").scrollIntoView({ block: "start" });
-  };
+  }
   ju.addEventListener("change", render);
   $("#manualReset").onclick = () => {
     clear();
@@ -102,8 +108,8 @@ export function bindManual($, text, reviewPlan) {
   };
   root.ontoggle = () => {
     if (!root.open) clear();
-    else {
-      resetPlan(original);
+    resetPlan(original);
+    if (root.open) {
       $("#shift").open = false;
       $("#election").open = false;
     }

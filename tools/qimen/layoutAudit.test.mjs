@@ -1,8 +1,12 @@
 import A from "node:assert/strict";
+import { currentLayouts } from "./layoutPlan.mjs";
+import { currentAudit } from "./layoutAuditView.mjs";
 import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 import {
   auditTrial,
   gateMatch,
+  directReview,
+  layoutSource,
   singleMatch,
   shortMatch,
   roleMatch,
@@ -62,6 +66,80 @@ for (const x of ready) {
     x.roles.every(r => places.includes(r.n) && (r.reason || r.names.length))
   );
   A.equal(x.status === "四害待解", !t.clear || t.opposite.pending);
+}
+// 同时刻的直达主格和整月全格表相互校验。包含待解、单宫和另有限制的反例。
+{
+  const eligible = all.filter(r => gateMatch(r) && r.status === "组合待审");
+  A.deepEqual(all.filter(directReview), eligible);
+  A.ok(eligible.some(r => layoutSource(r) === "原局顺转"));
+  A.ok(eligible.some(r => layoutSource(r) === "自选顺转"));
+  const times = new Set(all.filter(gateMatch).map(r => r.time));
+  for (const time of times) {
+    const result = currentLayouts(chart(time), places);
+    const main = result.ready.filter(x => !x.rest);
+    const expected = eligible.filter(r => r.time === time);
+    A.equal(main.length, expected.length);
+    for (const { entry } of main) {
+      const original = expected.find(
+        r => r.ju === entry.ju && r.delta === entry.delta
+      );
+      A.ok(original);
+      A.deepEqual({ ...entry, endExclusive: original.endExclusive }, original);
+    }
+  }
+  const time = "2026-12-30T10:55:31",
+    c = chart(time),
+    m = manualChart(time, 8);
+  const {
+    raw,
+    ready: [choice],
+  } = currentLayouts(c, [7]);
+  A.equal(raw.c.ju, c.ju);
+  A.equal(raw.trial.delta, 0);
+  A.equal(choice.trial.delta, -1);
+  A.equal(choice.trial.board.day, 7);
+  A.equal(choice.before.opposite.pending, true);
+  A.equal(choice.trial.opposite.pending, false);
+  A.equal(currentLayouts(c, [3]).ready.length, 0);
+  for (const bad of [
+    m,
+    { ...c, purpose: "birth" },
+    chart(time, "chaibu"),
+    { ...c, chief: 0 },
+  ])
+    A.throws(() => currentLayouts(bad, []), /问事阴盘|盘面与原问时间不符/);
+  const { entry } = choice;
+  for (const bad of [
+    c,
+    manualChart("2026-12-30T10:55:32", 8),
+    { ...m, purpose: "birth" },
+    { ...m, chief: 0 },
+  ])
+    A.throws(
+      () => currentAudit(bad, { entry, places: [7] }),
+      /当前时间|盘面与原问时间不符/
+    );
+  A.throws(() => currentAudit(m, { entry, places: [3] }), /选盘条件有变/);
+  A.throws(
+    () => currentAudit(m, { entry: { ...entry, delta: 0 }, places: [7] }),
+    /选盘条件有变/
+  );
+  for (const day of ["03", "13"]) {
+    const original = chart("2027-01-" + day + "T02:55");
+    const match = currentLayouts(original, [6]);
+    A.equal(match.ready.length, 1);
+    A.equal(match.ready[0].rest.n, 6);
+    A.equal(match.ready[0] === match.raw, day === "13");
+    A.ok(!directReview(match.ready[0].entry));
+    A.equal(currentLayouts(original, [3]).ready.length, 0);
+  }
+  console.log(
+    "整月与单时互核",
+    times.size,
+    "时段",
+    eligible.length,
+    "盘，休门单列、错秒错盘和方位变更拒绝通过"
+  );
 }
 const b = pairedTrials(manualChart("2027-01-06T18:55", 4))[0].board;
 const paths = new Set();

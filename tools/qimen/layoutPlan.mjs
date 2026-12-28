@@ -1,8 +1,9 @@
 import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
-import { layoutEnd, periodEnd } from "./election.mjs";
+import { checkedQuestionChart, layoutEnd, periodEnd } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
-import { auditTrial, bridges } from "./layoutAudit.mjs";
+import { mainPair } from "./layoutPairs.mjs";
+import { auditTrial, bridges, directReview } from "./layoutAudit.mjs";
 import {
   showAudit,
   layoutPrintError,
@@ -85,6 +86,185 @@ export function bindPlan($, pick) {
     Array.from(root.querySelectorAll("fieldset input:checked"), e =>
       Number(e.value)
     );
+  function updateNow() {
+    const hint = $("#layoutHint"),
+      host = $("#layoutNow");
+    host.replaceChildren();
+    hint.textContent = "";
+    hint.hidden = !base;
+    if (!base) return;
+    const places = placesChosen(),
+      { time } = base;
+    try {
+      const { raw, ready } = currentLayouts(base, places);
+      const first = ready[0];
+      if (first) {
+        const {
+          c,
+          trial: { board, delta },
+          rest,
+        } = first;
+        const directions = [...new Set([board.day, board.hour])].map(
+          n => board.cells[n].direction + board.cells[n].door + "门"
+        );
+        hint.textContent = [
+          c.ju === base.ju ? "原局" : "自选",
+          c.dun + "遁" + c.ju + "局",
+          turnLabel(delta),
+          directions.join("、") + (rest ? "单布" : ""),
+          ready.length + " 盘可到场复核",
+        ].join(" · ");
+      } else hint.textContent = "此时暂无可直接复核的布局，展开查看原局限制";
+      if (!$("#manual").open) return;
+      const add = (parent, tag, label) => {
+        const el = document.createElement(tag);
+        el.textContent = label;
+        parent.append(el);
+        return el;
+      };
+      add(host, "h3", "此刻布局　·　" + time.replace("T", " "));
+      add(
+        host,
+        "p",
+        (places.length ? "按勾选方位" : "未限方位") +
+          "，同一时刻锁定" +
+          base.dun +
+          "遁。先看原局原位，再看顺转和另选局数。"
+      );
+      const options = add(host, "div", "");
+      options.className = "now-options";
+      function show({ c, trial, entry, rest, before }) {
+        const { board, delta } = trial;
+        const label = c.ju === base.ju ? "原局" : "自选";
+        const card = add(options, "article", "");
+        add(
+          card,
+          "strong",
+          label + c.dun + "遁" + c.ju + "局 · " + turnLabel(delta)
+        );
+        const cells = [...new Set([board.day, board.hour])].map(
+          n => board.cells[n]
+        );
+        for (const x of cells) {
+          const role =
+            cells.length === 1
+              ? "日时同宫"
+              : x.n === board.day
+                ? "日宫"
+                : "时宫";
+          add(
+            card,
+            "p",
+            [
+              role,
+              x.direction + x.door + "门",
+              x.sky[0] + "加" + x.ground[0],
+              mainPair(x) || "未成主格",
+              x.labels.join("、"),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          );
+        }
+        add(card, "p", trial.opposite.text);
+        if (before) {
+          add(
+            card,
+            "p",
+            "转前原位 · " +
+              [...new Set([before.board.day, before.board.hour])]
+                .map(n => {
+                  const x = before.board.cells[n];
+                  return x.direction + x.door + "门" + x.labels.join("、");
+                })
+                .join("、") +
+              "。" +
+              before.opposite.rows
+                .map(({ opposite }) => {
+                  const cell = before.board.cells[opposite];
+                  return (
+                    "对宫" +
+                    cell.direction +
+                    (cell.labels.join("、") || "无四害")
+                  );
+                })
+                .join("。") +
+              "。只按转后落点复核。"
+          );
+        }
+        const action = (title, fn) => {
+          const btn = add(card, "button", title);
+          btn.type = "button";
+          btn.onclick = () => {
+            if (
+              !layoutActionAvailable(btn) ||
+              !host.contains(btn) ||
+              base?.time !== time ||
+              $("#shift").hidden ||
+              places.join() !== placesChosen().join()
+            )
+              return;
+            fn();
+          };
+        };
+        if (directReview(entry)) {
+          card.className = "direct";
+          action("主格 · 带入现场复核", () =>
+            pick(time, c.ju, { kind: "now", entry, places })
+          );
+        } else if (rest) {
+          card.className = "rest";
+          add(
+            card,
+            "p",
+            "休门单布另核，不计入主格。到场后重新勾选实际可摆方位。"
+          );
+          action("休门单布 · 带入现场复核", () =>
+            pick(time, c.ju, {
+              kind: "restNow",
+              delta: 0,
+              withLife: false,
+              label: label + "原位 · " + rest.direction + "休门",
+            })
+          );
+        } else {
+          add(
+            card,
+            "p",
+            ["暂不入选", entry.compareOnly ? "" : entry.status, ...entry.limits]
+              .filter(Boolean)
+              .join(" · ")
+          );
+        }
+        action("查看九宫对照", () => {
+          const panel = $("#pairResult");
+          panel.replaceChildren();
+          try {
+            showPairs(panel, time, places);
+            openTrial(panel, c.ju, delta);
+          } catch (e) {
+            panel.textContent = e.message;
+          }
+          (panel.querySelector(".pair-tabs") ?? panel).scrollIntoView({
+            block: "start",
+          });
+        });
+      }
+      show(raw);
+      for (const item of ready) if (item !== raw) show(item);
+      add(
+        host,
+        "p",
+        ready.length
+          ? "入选盘仍须到场核对时间、方位和实物。时刻有变，请按实到时间重新起局。"
+          : "此时没有可直接复核的布局。可查看九宫对照中的待解项，或另筛时段。"
+      );
+    } catch (e) {
+      hint.textContent = "此刻布局未能复核";
+      host.textContent = e.message;
+    }
+  }
+  root.querySelector("fieldset").addEventListener("input", updateNow);
   const resetMonth = bindLayoutMonth(
     $,
     () => !!base && !root.hidden && !$("#shift").hidden && $("#manual").open,
@@ -227,6 +407,7 @@ export function bindPlan($, pick) {
         ? c
         : null;
     root.hidden = !base;
+    updateNow();
     if (base) $("#layoutMonth").value = base.time.slice(0, 7);
   };
 }
@@ -246,6 +427,57 @@ function nine(time, places, origin) {
       options: trials.filter(v => !v.issues.length && !v.opposite.pending),
     };
   });
+}
+// 九局中与按时起局同数的那一局只计一次。保留原局原位的未入选原因。
+export function currentLayouts(base, places) {
+  if (base?.method !== "yinpan" || base.purpose !== "question" || base.manual)
+    throw Error("请用按时起出的问事阴盘核对布局。");
+  base = checkedQuestionChart(base);
+  const ready = [];
+  let raw;
+  for (const { c, trials } of nine(base.time, places, base)) {
+    for (const trial of trials) {
+      const original = c.ju === base.ju && !trial.delta;
+      if (!original && (trial.issues.length || trial.opposite.pending))
+        continue;
+      // 未命中星格的盘也要审冲克，不能因主表没有这一行就跳过限制。
+      const entry =
+        auditTrial(c, trial, places, base.ju) ??
+        auditTrial(c, trial, places, base.ju, true);
+      // 休门原位单布按既有现场条件单列，不用它补主格、消除四害或绕过冲克。
+      const b = trial.board;
+      const rest =
+        !trial.delta &&
+        !trial.issues.length &&
+        !trial.opposite.pending &&
+        b.day === b.hour &&
+        b.cells[b.day].door === "休" &&
+        !entry.limits.length &&
+        !directReview(entry)
+          ? layoutOptions(c, {
+              places: places.length ? places : ring,
+              withLife: false,
+            })?.options.find(o => !o.delta && !o.opposite.pending)?.rest
+          : undefined;
+      const item = {
+        c,
+        trial,
+        entry,
+        rest,
+        before: trial.delta && c.ju !== base.ju ? trials[0] : null,
+      };
+      if (original) raw = item;
+      if (directReview(entry) || rest) ready.push(item);
+    }
+  }
+  ready.sort(
+    (a, b) =>
+      Number(a.c.ju !== base.ju) - Number(b.c.ju !== base.ju) ||
+      Number(!!a.trial.delta) - Number(!!b.trial.delta) ||
+      a.c.ju - b.c.ju ||
+      clockwise(a.trial.delta) - clockwise(b.trial.delta)
+  );
+  return { raw, ready };
 }
 // 同一盘可能有多项限制。只归到首个未过条件，详情保留所有原因。
 const steps = [

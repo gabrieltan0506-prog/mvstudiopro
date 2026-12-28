@@ -122,6 +122,10 @@ export const roleMatch = x =>
   x.names.includes(pairUses[x.pair]?.[0]);
 export const gateMatch = r =>
   !r.compareOnly && r.fits && r.roles.length > 0 && r.roles.every(roleMatch);
+// 同时用于当下和整月。主表包含受限盘，不能只按吉格或门名推送到场。
+export const directReview = r => !!r && gateMatch(r) && r.status === "组合待审";
+export const layoutSource = r =>
+  (r.original === r.ju ? "原局" : "自选") + (r.delta ? "顺转" : "原位");
 // 单宫对照只放宽成格宫数，日时均须吉门。壬丙双向排除，四害另标。
 export const singleMatch = r =>
   !r.compareOnly &&

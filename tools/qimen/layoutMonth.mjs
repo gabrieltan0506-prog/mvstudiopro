@@ -7,7 +7,12 @@ import {
   layoutPrintTitle,
 } from "./layoutAuditView.mjs";
 import { oppositeReview } from "./opposite.mjs";
-import { electionMonth, electionCalendar, periodEnd } from "./election.mjs";
+import {
+  checkedQuestionChart,
+  electionMonth,
+  electionCalendar,
+  periodEnd,
+} from "./election.mjs";
 import { manualChart, chart } from "./chart.mjs";
 import { pairedTrials, clockwise, turnLabel } from "./shift.mjs";
 import { layoutHits } from "./favorableLayout.mjs";
@@ -124,6 +129,13 @@ function siteMatch(c, entry, places) {
   return trials.find(t => t.delta === entry.delta).board;
 }
 export function sitePlanView(c, { entry, places }) {
+  // 保留现场选择器中的按时原局。只在核验函数内按原局数复排，仍检查交节和时段。
+  if (!c?.manual) {
+    const original = checkedQuestionChart(c);
+    if (entry.ju !== original.ju || chart(entry.time).ju !== original.ju)
+      throw Error("预选与现场原局不符，请重新筛选。");
+    c = manualChart(original.time, original.ju);
+  }
   const board = siteMatch(c, entry, places);
   if (entry.status !== undefined) {
     const bridge = entry.middle.find(m => m.state === "通关待审");

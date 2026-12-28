@@ -9,6 +9,7 @@ import { objectName } from "./voidPractice.mjs";
 import { siteNotes } from "./siteNotes.mjs";
 import { stemPairs } from "./combinations.mjs";
 import { boardGrid } from "./electionView.mjs";
+import { currentAudit } from "./layoutAuditView.mjs";
 import { sitePlanView } from "./layoutMonth.mjs";
 import {
   showSiteLayout,
@@ -138,16 +139,26 @@ export function bindShift($, escape) {
     run.hidden = true;
     const cancel = document.createElement("button");
     cancel.type = "button";
-    cancel.textContent = "退出整月预选，恢复原用神复核";
+    const source =
+      plan.kind === "now"
+        ? current.manual
+          ? "自选局布局"
+          : "按时原局布局"
+        : "整月预选";
+    cancel.textContent = "退出" + source + "，恢复原用神复核";
     cancel.onclick = () => {
       if (layout.contains(cancel)) switchBoard();
     };
     layout.hidden = false;
     layout.append(cancel);
     try {
-      const { board, page, bridge, hold } = sitePlanView(current, plan);
+      const { board, page, bridge, hold } =
+        plan.kind === "now"
+          ? currentAudit(current, plan)
+          : sitePlanView(current, plan);
       note.textContent =
-        "整月预选 · " +
+        source +
+        " · " +
         current.time.replace("T", " ") +
         "　" +
         steps(plan.entry.delta) +
@@ -203,10 +214,15 @@ export function bindShift($, escape) {
     good.disabled = true;
     run.disabled = true;
     note.textContent = "";
-    const restPlan = plan?.kind === "rest" ? plan : null;
+    const restPlan =
+      plan?.kind === "rest" || plan?.kind === "restNow" ? plan : null;
     const showLayout = showSiteLayout(
       layout,
-      site.checked && (!plan || restPlan) ? current : null,
+      site.checked && (!plan || restPlan)
+        ? restPlan && !current.manual
+          ? manualChart(current.time, current.ju)
+          : current
+        : null,
       steps,
       restPlan
     );
@@ -250,7 +266,10 @@ export function bindShift($, escape) {
       "。";
     if (!site.checked || showLayout) {
       note.textContent = restPlan
-        ? text + "逐时预选 · " + restPlan.label + "。现场请重新勾选可摆方位。"
+        ? text +
+          (restPlan.kind === "restNow" ? "此刻布局 · " : "逐时预选 · ") +
+          restPlan.label +
+          "。现场请重新勾选可摆方位。"
         : text;
       return;
     }

@@ -1,4 +1,4 @@
-import { layoutEnd, periodEnd } from "./election.mjs";
+import { checkedQuestionChart, layoutEnd, periodEnd } from "./election.mjs";
 import { printableTurn, turnSheet } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { layoutFace } from "./layoutFace.mjs";
@@ -8,6 +8,8 @@ import {
   auditTrial,
   gateMatch,
   singleMatch,
+  directReview,
+  layoutSource,
   shortMatch,
   baseNames,
   extraNames,
@@ -134,8 +136,27 @@ export function bridgeLine(board, m) {
   ].join(" · ");
 }
 
+// 本次开局按原秒复核。现场记录和显示的九宫共用同一次复排。
+export function currentAudit(c, { entry, places }) {
+  if (
+    c?.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.time !== entry.time ||
+    c.dun !== entry.dun ||
+    c.ju !== entry.ju ||
+    !!c.manual !== (entry.ju !== entry.original) ||
+    entry.endExclusive !== undefined ||
+    !directReview(entry)
+  )
+    throw Error("当前时间或用盘已变，请重新核对布局。");
+  checkedQuestionChart(c);
+  const result = replay(entry, places);
+  return { board: result.t.board, page: renderAudit(entry, result, false) };
+}
 export function auditPage(r, places, printOnly = false) {
-  const { c, trials, t, base } = replay(r, places);
+  return renderAudit(r, replay(r, places), printOnly);
+}
+function renderAudit(r, { c, trials, t, base }, printOnly) {
   const page = document.createElement("article");
   page.className = "layout-sheet audit-sheet";
   add(
@@ -279,7 +300,7 @@ export function showAudit(root, all, places, offerSite) {
   add(
     panel,
     "summary",
-    "自选局全格对照 · " +
+    "原局与自选局全格对照 · " +
       sorted.filter(eligible).length +
       " 盘吉格临休生开，含待解　／　展开查单宫、伤门、悖格与通关"
   );
@@ -292,6 +313,19 @@ export function showAudit(root, all, places, offerSite) {
     panel,
     "small",
     "遁类只取天遁、人遁。兼格按不同格名列出，受限只作记录，不以数量断吉。"
+  );
+  const counts = new Map();
+  for (const r of sorted.filter(directReview)) {
+    const key = layoutSource(r);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  add(
+    panel,
+    "p",
+    "主格可到场复核　" +
+      ["原局原位", "原局顺转", "自选原位", "自选顺转"]
+        .map(k => k + " " + (counts.get(k) ?? 0) + " 盘")
+        .join(" · ")
   );
   const book = add(panel, "details");
   add(book, "summary", "主干吉格与兼格 · 象意与用途");
@@ -349,6 +383,7 @@ export function showAudit(root, all, places, offerSite) {
   const scope = filter("范围", [
     ["", "全部命中"],
     ["ready", "吉格临休生开 · 含四害"],
+    ["direct", "可到场复核 · 原局与自选局"],
     ["short", "双吉门精简 · 日宫成格且门向合，无另限"],
     ["single", "双吉门 · 仅一宫成格，排除壬加丙、丙加壬"],
     ["old", "旧选未入主表"],
@@ -465,6 +500,8 @@ export function showAudit(root, all, places, offerSite) {
           return !r.names.length;
         case "both":
           return r.fits && r.paired;
+        case "direct":
+          return directReview(r);
         case "ready":
           return eligible(r);
         case "fits":

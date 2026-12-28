@@ -199,6 +199,22 @@ main aside,.elec-panel,#shiftResult,#shift .before{container-type:inline-size}
 #manual>summary{color:#192e4a;font:bold 21px/1.6 "Times New Roman","Songti SC",serif;letter-spacing:.06em}
 summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roman","Songti SC",serif;letter-spacing:.08em}
 @media(max-width:620px){summary>.inscription{float:none;display:block;margin-left:1.5em;font-size:15px;line-height:1.7}}
+#layoutHint:not([hidden]){display:block;color:#175c55;letter-spacing:normal;font:16px/1.6 system-ui}
+#layoutPlan>fieldset{display:block}
+#layoutPlan>fieldset>legend{float:none}
+#layoutPlan .plan-directions{grid-template-columns:repeat(8,1fr);gap:4px}
+#layoutPlan .plan-directions label{display:flex;align-items:center;justify-content:center;gap:4px;cursor:pointer;border-radius:6px;background:#f5f6f1;min-height:38px}
+#layoutPlan .plan-directions label:has(:checked){background:#e1f1ea;color:#0d514c}
+#layoutPlan .plan-directions input{margin:0;padding:0;accent-color:var(--green);width:16px;height:16px}
+@container (max-width:600px){#layoutPlan .plan-directions{grid-template-columns:repeat(4,1fr)}}
+#layoutNow{margin:16px 0 24px;padding:0;border:0;overflow-wrap:anywhere}
+#layoutNow .now-options{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+#layoutNow :is(.direct,.rest) button:first-of-type{color:#fff;background:var(--green);border-color:var(--green)}
+#layoutNow article{border-left:3px solid #a88c59;padding:8px 12px;background:#f5efe2;margin:8px 0}
+#layoutNow article.direct{border-color:#387a70;background:#edf6f2}
+#layoutNow article.rest{border-color:#567798;background:#edf3fb}
+#layoutNow p{margin:5px 0}
+#layoutNow button{font-size:15px;margin:4px 6px 2px 0}
 #manualBasis{font:17px/1.65 "Times New Roman","Songti SC",serif}
 #manualResult{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .replay-sheet{container-type:inline-size;text-align:center;background:#fff;border-block:1px solid #dfcfa7}
@@ -432,14 +448,15 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 </div>
 <small id="presenceNote" hidden>两人同来，若一人离开后才问起他，即使他随后回来，这一问仍按他不在场处理（W02 ¶121）。</small>
 <details id="manual">
-<summary>自选局　·　原盘对照<small class="inscription">自选局象征事在人为</small></summary>
+<summary>原局与自选局布局<small class="inscription">自选局象征事在人为</small><small id="layoutHint" hidden></small></summary>
 <p id="manualBasis"></p>
 <div class="wrap"><label>局数 <select id="manualJu"><option value="">请选择</option></select></label>
 <button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>时间、四柱与阴阳遁沿用原盘，只选局数。</small></div>
 <div id="manualResult" aria-live="polite"></div>
 <section id="layoutPlan" hidden>
 <fieldset><legend>可摆放方位</legend><div class="plan-directions"></div></fieldset>
-<h3>自选布局 · 整月吉格与三吉门</h3>
+<section id="layoutNow" aria-live="polite"></section>
+<h3>原局与自选局 · 整月吉格与三吉门</h3>
 <p>沿用上方可摆放方位。每天从零时核到亥时结束，交节分段。原位与顺转分列，全格表保留四害，日时同宫只看一宫。下方六格另作对照。</p>
 <div class="wrap"><label>月份 <input id="layoutMonth" type="month" min="1901-01" max="2099-12"></label><button id="layoutMonthRun" type="button">筛选整月布局</button></div>
 <div id="layoutMonthStatus" role="status"></div><div id="layoutAudit"></div><div id="layoutMonthResult"></div>
@@ -462,7 +479,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <summary>现场布局　·　移星换斗</summary>
 <label>布局用盘<select id="shiftJu"></select></label>
 <div id="shiftBoard"></div>
-<p>自选局日时同在休门，可按现场位置布局。若为化解四害，须先核对原用神宫。转后事情宫须生本人宫，日时同宫按一宫看。</p>
+<p>原局或自选局符合休门单布条件时，可从上方布局栏带入复核。若为化解四害，须先核对原用神宫。转后事情宫须生本人宫，日时同宫按一宫看。</p>
 <p>转后限方　休门取正西、西北。生门取正南、正西、西北。开门取正北、正西、东北。景门中性，仅在合事时取正东、东南。</p>
 <label>原用神<select id="shiftFocus"><option value="hour">事情 · 时干宫</option><option value="day">本人 · 日干宫</option></select></label>
 <p id="shiftNote" role="status"></p>
