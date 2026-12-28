@@ -103,11 +103,9 @@ function profile(
   if (Date.UTC(birth.year, birth.month - 1, birth.day) > Date.parse(start))
     throw new ReadingError("请核对出生日期。");
   const chart = buildBaziChart(toBaziEngineInput(order.profile));
-  if (
-    includeBirth &&
-    (chart.timeBasis.chinaDst?.ambiguous ||
-      chart.timeBasis.chinaDst?.nonexistent)
-  )
+  // 单购周方案不附生时盘，但按命盘安排日程时同样需要确定出生时刻。
+  const dst = chart.timeBasis.chinaDst;
+  if (dst?.ambiguous || dst?.nonexistent)
     throw new ReadingError(
       "出生时刻在夏令时跳时或重复区间，请先核对出生时分与时差。"
     );

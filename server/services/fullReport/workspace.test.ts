@@ -571,6 +571,51 @@ it("同一节气的相邻两周分别确认限制，月份、日历和周详情�
   expect(Array.from(x.charges.values())).toEqual([500]);
 });
 
+it.each([
+  { month: 4, day: 12, hour: 2 },
+  { month: 9, day: 13, hour: 1 },
+])("个人周方案与命书都在扣费前拦截夏令时疑点 $month 月", async clock => {
+  const { x, app, printed } = mealFixture();
+  const book = firstOrder();
+  book.profile.birth = { year: 1987, ...clock, minute: 30 };
+  const request = {
+    ...order(),
+    product: "wellness" as const,
+    profile: book.profile,
+  };
+  for (const input of [book, request]) {
+    await expect(app.purchase(input)).rejects.toThrow(/夏令时跳时或重复区间/);
+  }
+  expect(printed).toHaveLength(0);
+  expect(x.charges.size).toBe(0);
+  expect(x.refunds.size).toBe(0);
+  expect(await x.dep.vault.read(root(member.id) + "account.json")).toBeNull();
+
+  const fixed = {
+    ...request,
+    profile: {
+      ...book.profile,
+      ...(clock.month === 4
+        ? { birth: { ...book.profile.birth, hour: 3 } }
+        : {
+            bornInMainlandChina: false,
+            birthplace: {
+              label: "指定时差",
+              longitude: 120,
+              timezoneOffsetMinutes: 480,
+            },
+          }),
+    },
+  };
+  const issued = await app.purchase(fixed);
+  expect(await app.purchase(fixed)).toEqual(issued);
+  const state = await app.read({ id: issued.id });
+  expect(state.view).toBeNull();
+  expect(state.plan?.weeks).toHaveLength(53);
+  expect(Array.from(x.charges.values())).toEqual([200]);
+  expect(x.refunds.size).toBe(0);
+});
+
 it("单购可自选命盘日程，不解锁命书；改问卷保留情境，清除后移除", async () => {
   const x = fixture(),
     app = x.open(),
