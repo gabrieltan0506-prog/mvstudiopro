@@ -163,6 +163,24 @@ A.deepEqual(locate(stockOnly, "背格").marks, []);
 A.deepEqual(locate(both, "悖格").marks, [[2, "本宫", 5]]);
 A.deepEqual(locate(both, "刑格悖格"), locate(both, "悖格"));
 A.deepEqual(locate(both, "W27 ¶1956"), locate(both, "悖格"));
+// 书号限定同卷的并列段及区间，不把第 195 段当成第 1956 段。
+for (const [query, name] of [
+  ["W27 第 1267 段", "背格"],
+  ["ｗ２７ ¶１９５２", "背格"],
+  ["W09 ¶1267", "空亡"],
+  ["W27 第1956段", "悖格"],
+  ["W15 ¶1956", "欢仪"],
+  ["W26 第387段", "暗干伏吟"],
+  ["W21 ¶29", "暗干伏吟"],
+  ["W27 ¶1805", "庚格"],
+  ["W27 ¶1035", "丙庚"],
+  ["W22 ¶1110", "三诈"],
+])
+  A.deepEqual(findNames(query), findNames(name), query);
+for (const query of ["W27 ¶195", "W27 ¶1263", "W27 ¶1269", "W21 ¶3052"])
+  A.deepEqual(findNames(query), [], query);
+A.deepEqual(findNames("W27 ¶1035", "extra"), []);
+A.deepEqual(findNames("W27 ¶1267", "pairs"), []);
 A.doesNotMatch(findNames("悖格")[0].items[0][1], /W27/);
 A.doesNotMatch(
   palaceNames(both, 2, s => s, "问事原盘"),

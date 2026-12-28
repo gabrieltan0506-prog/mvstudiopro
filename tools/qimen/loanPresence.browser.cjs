@@ -167,11 +167,28 @@ const palaces = [
       // 背格保留原字，只能从借入问事盘跳到现有值符宫对照。
       await p.click("#patternBook summary");
       await p.waitForSelector("#patternItems .pattern-item", { visible: true });
-      await p.$eval("#patternQuery", n => {
-        n.value = "背格";
-        n.dispatchEvent(new Event("input", { bubbles: true }));
-      });
+      const search = value =>
+        p.$eval(
+          "#patternQuery",
+          (n, value) => {
+            n.value = value;
+            n.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          value
+        );
       const jump = '#patternLocate button[aria-controls="loanComparison"]';
+      await search("W27 第 1267 段");
+      const oldJump = await p.$(jump);
+      A.ok(oldJump);
+      await search("W27 ¶1952");
+      A.ok(await p.$(jump));
+      A.equal(await p.$("[data-stock-patterns]"), null);
+      await search("W27 第1956段");
+      A.equal(await p.$(jump), null);
+      A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
+      await oldJump.evaluate(n => n.click());
+      A.equal(await p.$eval(panel, n => n.open), false);
+      await search("背格");
       const previous = await p.$(jump);
       A.ok(previous);
       A.equal(await p.$("#patternLocate figure,[data-stock-patterns]"), null);
