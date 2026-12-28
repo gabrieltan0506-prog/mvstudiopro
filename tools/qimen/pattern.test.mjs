@@ -179,6 +179,20 @@ for (const [query, name] of [
   A.deepEqual(findNames(query), findNames(name), query);
 for (const query of ["W27 ¶195", "W27 ¶1263", "W27 ¶1269", "W21 ¶3052"])
   A.deepEqual(findNames(query), [], query);
+// 同卷并查仍按目录去重，借贷、股票两种来源分开选择。
+for (const query of [
+  "W27 第1267、1952、1956段",
+  "ｗ２７ ¶１９５６， １２６７",
+]) {
+  A.deepEqual(findNames(query), [...findNames("悖格"), ...findNames("背格")]);
+  A.deepEqual(findNames(query, "pairs"), []);
+}
+A.deepEqual(findNames("W27 ¶1267、1952、195"), findNames("背格"));
+A.deepEqual(findNames("W27 ¶1267、1267"), findNames("背格"));
+A.deepEqual(findNames("W09 ¶1267、1956"), [
+  ...findNames("W09 ¶1267"),
+  ...findNames("W09 ¶1956"),
+]);
 A.deepEqual(findNames("W27 ¶1035", "extra"), []);
 A.deepEqual(findNames("W27 ¶1267", "pairs"), []);
 A.doesNotMatch(findNames("悖格")[0].items[0][1], /W27/);

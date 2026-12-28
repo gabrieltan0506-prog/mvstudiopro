@@ -188,6 +188,23 @@ const palaces = [
       A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
       await oldJump.evaluate(n => n.click());
       A.equal(await p.$eval(panel, n => n.open), false);
+      await search("W27 第 1267、1952、1956 段");
+      const choose = "#patternLocate select";
+      A.deepEqual(
+        await p.$$eval(choose + " option", opts =>
+          opts.slice(1).map(n => n.text)
+        ),
+        ["悖格", "背格（原字）"]
+      );
+      A.equal(await p.$(jump), null);
+      await p.select(choose, "1");
+      A.ok(await p.$(jump));
+      A.equal(await p.$("[data-stock-patterns]"), null);
+      await p.select(choose, "0");
+      A.equal(await p.$(jump), null);
+      A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
+      await p.select(choose, "");
+      A.equal(await p.$("[data-stock-patterns]"), null);
       await search("背格");
       const previous = await p.$(jump);
       A.ok(previous);
