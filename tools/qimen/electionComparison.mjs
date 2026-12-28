@@ -92,3 +92,43 @@ export function electionComparison(model, topic) {
   };
   return box;
 }
+
+// 每个自然时段只有一条开店判定。复用实际查询的切段与原判，不把合并原因拆开重复计数。
+export function launchReview(model, count) {
+  let total = 0,
+    fit = 0;
+  const reasons = new Map();
+  for (const row of model.rows) {
+    for (const period of row.periods) {
+      total++;
+      const item = period.board.cases.find(v => v.topic === "launch");
+      if (!item.fit) continue;
+      fit++;
+      if (!item.pass)
+        reasons.set(item.reason, (reasons.get(item.reason) || 0) + 1);
+    }
+  }
+  const box = document.createElement("details");
+  box.id = "electLaunchReview";
+  box.className = "rank-term";
+  const title = document.createElement("summary");
+  title.textContent = total
+    ? `开店筛选 · 共查 ${total} 段，时干临开门 ${fit} 段，入选 ${count} 段`
+    : "开店筛选 · 本次范围内没有可查的普通时段";
+  const note = document.createElement("p");
+  note.textContent =
+    "W24 第 3565 段讲开店问局。本工具借用时干临开门作初筛，再核整局、时神、门方及格局等条件。开业仪式另按 W27 第 1859–1860 段看本人和年命。";
+  box.append(title, note);
+  if (reasons.size) {
+    const intro = document.createElement("p");
+    intro.textContent = "时干临开门后仍未入选的原因，每段按原判计一次。";
+    const list = document.createElement("ul");
+    for (const [reason, n] of [...reasons].sort((a, b) => b[1] - a[1])) {
+      const line = document.createElement("li");
+      line.textContent = n + " 段 · " + reason;
+      list.append(line);
+    }
+    box.append(intro, list);
+  }
+  return box;
+}

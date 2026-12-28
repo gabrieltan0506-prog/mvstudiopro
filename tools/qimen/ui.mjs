@@ -1,4 +1,4 @@
-import { electionComparison } from "./electionComparison.mjs";
+import { electionComparison, launchReview } from "./electionComparison.mjs";
 import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { cooperationExample } from "./cooperationCase.mjs";
@@ -1711,6 +1711,7 @@ $("#electRun").onclick = () => {
       });
     });
     const count = entries.length;
+    if (topic === "launch") $("#electScope").after(launchReview(model, count));
     if (count) $("#electScope").textContent += "时段按北京时间，不含结束时刻。";
     // 同册两种对应格局各按自己的竖版出图。没有对应版式时保留原来的三种手选。
     const formats = new Set(entries.map(e => pairedStyle(e.item)));

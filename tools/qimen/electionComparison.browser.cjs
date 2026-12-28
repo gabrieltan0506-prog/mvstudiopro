@@ -152,13 +152,49 @@ const A = require("node:assert/strict");
           /八神分源|W22|W27|另查资料真伪/
         );
       }
+      const review = "#electLaunchReview";
+      A.equal(await p.$(review), null);
+      await p.select("#electTopic", "launch");
+      for (const [month, total, fit, taken] of [
+        ["2027-02", 338, 47, 3],
+        ["2027-06", 362, 43, 0],
+      ]) {
+        await set("#electMonth", month);
+        A.equal(await p.$(review), null);
+        await p.click("#electRun");
+        const original = await selection();
+        A.ok(await p.$(review), "开店逐段筛选说明");
+        await p.click(review + " > summary");
+        const label = await text(review);
+        A.ok(
+          label.includes(
+            `共查 ${total} 段，时干临开门 ${fit} 段，入选 ${taken} 段`
+          )
+        );
+        A.match(label, /W24 第 3565 段.*问局.*W27 第 1859–1860 段/);
+        const rejected = await p.$$eval(review + " li", rows =>
+          rows.reduce((sum, n) => sum + parseInt(n.textContent, 10), 0)
+        );
+        A.equal(rejected, fit - taken);
+        if (!taken) {
+          A.match(label, /6 段 · 门反吟/);
+          A.match(label, /2 段 · 天刑、艮八开门天盘临腾蛇/);
+        }
+        A.equal(await p.$eval("#electPrint", e => e.hidden), !taken);
+        A.equal(await p.$$eval("#electMatches button", e => e.length), taken);
+        A.equal(await p.$(review + " :is(button,input,select,a,svg)"), null);
+        A.ok(await p.$eval(review, n => n.scrollWidth <= n.clientWidth + 1));
+        A.deepEqual(await selection(), original);
+      }
       await p.emulateMediaType("print");
       A.equal(await p.$eval(box, e => e.getClientRects().length), 0);
+      A.equal(await p.$eval(review, e => e.getClientRects().length), 0);
       await p.emulateMediaType("screen");
       for (const topic of ["guide", "renovation"]) {
         await p.select("#electTopic", topic);
         await p.click("#electRun");
         A.equal(await p.$(box), null);
+        A.equal(await p.$(review), null);
         A.equal(await text("#electError"), "");
       }
       console.log(
