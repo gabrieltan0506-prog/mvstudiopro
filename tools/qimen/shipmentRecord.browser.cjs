@@ -72,6 +72,17 @@ const { pathToFileURL } = require("node:url");
       A.equal((await page.$$("#shipment [data-dispatch]")).length, 4);
       for (const id of [1, 2, 3, 4]) A.equal(await read(id), "");
       await date(1, "2005-12-05");
+      const current = () => page.$eval(".grid .current", e => e.dataset.palace);
+      const jump = async (root, n) => {
+        const selector = root + ' [data-review-palace="' + n + '"]';
+        await page.focus(selector);
+        await page.keyboard.press("Enter");
+        A.equal(await current(), String(n));
+        A.ok(
+          await page.$eval(".grid .current", e => document.activeElement === e)
+        );
+      };
+      for (const n of [6, 9, 8, 7]) await jump("#shipment", n);
       A.match(await read(1), /第1批.*丁亥月填实.*问时之后/);
       for (const id of [2, 3, 4]) A.equal(await read(id), "");
       await date(2, "2005-12-05");
@@ -114,8 +125,80 @@ const { pathToFileURL } = require("node:url");
       A.ok(before);
       await forks[0].click();
       A.equal(await read(2), before);
+      const oldBatch = await page.$("#shipment [data-review-palace]");
       await forks[1].click();
       A.equal(await read(2), "");
+      A.ok(!(await oldBatch.evaluate(e => e.isConnected)));
+
+      // 母亲、儿子、产品各看自己的宫。产品的参看方不进入冲填和下一批翻宫。
+      await input("#time", "2025-01-13T20:17");
+      await page.select("#target", "son");
+      await page.select("#anchor", "female");
+      let expected, oldGuide;
+      for (const [here, n, label] of [
+        ["here", 9, "近空参看离九宫"],
+        ["away", 8, "远空参看艮八宫。转入宫也空，到此为止"],
+      ]) {
+        await page.select("#targetHere", here);
+        const route = await page.$eval(
+          "[data-goods-route]",
+          e => e.textContent
+        );
+        A.ok(route.includes(label), route);
+        A.match(route, /产品取时干庚，原在震三宫.*第一批货都从震三宫/);
+        const periods = await page.$$eval("#timingResult .when-period", els =>
+          els.map(e => [e.dataset.return, e.textContent])
+        );
+        A.ok(periods.length && periods.every(([origin]) => origin === "3"));
+        expected ??= periods;
+        A.deepEqual(periods, expected);
+        if (oldGuide) {
+          await oldGuide.evaluate(e => e.click());
+          A.equal(await current(), "3");
+        }
+        await page.click("#shipment > summary");
+        await page.waitForSelector("#shipment [data-batch]");
+        A.match(
+          await page.$eval("#shipment .review-key", e => e.textContent),
+          /第1批 · 正东.*第2批 · 东南/
+        );
+        await date(1, "2025-01-14");
+        const record = await read(1);
+        A.ok(record);
+        for (const palace of [3, 7, 2, n]) await jump("#timingResult", palace);
+        oldGuide = await page.$(
+          '#timingResult [data-review-palace="' + n + '"]'
+        );
+        await jump("#shipment", 4);
+        A.equal(await read(1), record);
+        await page.click("#timingResult .when-period");
+        A.equal(await current(), "3");
+      }
+      // 电话问在场的女儿，经营者与时干同甲合标。全伏近转不改候选原宫。
+      await page.click("input[name=presence][value=away]");
+      await page.select("#target", "daughter");
+      await page.select("#anchor", "female");
+      await page.select("#targetHere", "here");
+      await input("#time", "2034-09-03T08:17");
+      A.match(
+        await page.$eval("[data-goods-route]", e => e.textContent),
+        /遥测.*女儿.*在场.*时干甲随值符.*坤二宫.*伏吟近转参看巽四宫/
+      );
+      const same = '#timingResult [data-review-palace="2"]';
+      A.equal((await page.$$(same)).length, 1);
+      A.match(
+        await page.$eval(same, e => e.textContent),
+        /时干甲.*经营者甲原宫/
+      );
+      await page.click("#shipment > summary");
+      await page.waitForSelector("#shipment [data-batch]");
+      await page.click("#shipment > summary");
+      await jump("#timingResult", 4);
+      await page.$eval("#shipment [data-batch]", e => e.click());
+      A.equal(await current(), "4");
+      await page.click("#timingResult .when-period");
+      A.equal(await current(), "2");
+      await page.select("#target", "self");
       await page.click("#rank");
       A.equal(await page.$("#shipment"), null);
       A.deepEqual(errors, []);

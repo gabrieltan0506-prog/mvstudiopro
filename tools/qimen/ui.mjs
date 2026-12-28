@@ -666,7 +666,34 @@ function scheduleLimit(slots, points, c, count) {
   }
   return limited.length ? scope + limited.join("") : "";
 }
-function timingPanel(points, c, focus) {
+// 代问时经营者可能已换干。只用本次产品的取用记录，不借人物的参看宫。
+function goodsGuide({ positions, roles }, p, marks) {
+  const goods = positions.find(
+    v => v.role === p.role && v.n === p.n && v.stem === p.stem
+  );
+  const owner = roles.focus;
+  if (!goods || goods.present !== owner.present)
+    throw Error("请重新核对本次单项产品和经营者的在场情况。");
+  marks.push([owner.n, "经营者" + owner.stem + "原宫", 4]);
+  if (goods.reason) marks.push([goods.dest, goods.method + "参看", 3]);
+  const note = document.createElement("p");
+  note.dataset.goodsRoute = "";
+  const who = owner.label === "求测人" ? "本人" : owner.label;
+  const path = goods.reason
+    ? `按${goods.method}参看${goods.cell.name}宫。${routeStop(goods)}`
+    : "";
+  note.textContent =
+    `${roles.mode} · 经营者（${who}）${owner.present ? "在场" : "不在场"}。` +
+    `产品取时干${p.stem}${p.stem === "甲" ? "随值符" : ""}，原在${p.palace}宫。${path}` +
+    `冲填和第一批货都从${p.palace}宫看。后续批次另按地盘干翻宫。`;
+  return note;
+}
+
+function timingPanel(r, focus) {
+  const {
+    c,
+    data: { timing: points },
+  } = r;
   const count = 2;
   // 窄屏选项只列对象和原宫。合干、换干等完整取用依据保留在结果首行。
   const job = points[0].topic === "job",
@@ -720,15 +747,22 @@ function timingPanel(points, c, focus) {
       ${result.warning ? messages([result.warning]) : ""}
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
       // 标的是问事原宫。候选年月、日时与转宫均不替换此盘。
+      const product = p.kind === "goods";
+      const marks = [
+        [p.n, (product ? "时干" + p.stem + " · " : "") + "填实 " + p.fill, 5],
+        [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
+      ];
+      if (product) output.prepend(goodsGuide(r, p, marks));
       output.prepend(
         reviewBoard(
           c,
           p.role.split("（")[0] + " · 问事原盘",
-          [
-            [p.n, "填实 " + p.fill, 5],
-            [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
-          ],
-          p.kind === "seat" ? { focus, directions: seatLabels } : undefined
+          marks,
+          p.kind === "seat"
+            ? { focus, directions: seatLabels }
+            : product
+              ? { focus }
+              : undefined
         )
       );
       if (job)
@@ -1206,7 +1240,7 @@ function ask() {
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
-  if (r.data.timing) timingPanel(r.data.timing, c, jumpToPalace);
+  if (r.data.timing) timingPanel(r, jumpToPalace);
   // 只定位本次问盘，不切换应期对象或把参看宫当成取期原宫。
   for (const move of rolesBar.querySelectorAll("[data-route-palace]"))
     move.onclick = () => {

@@ -153,7 +153,8 @@ export function bindShipment(root, point, time, focus) {
             reviewBoard(
               c,
               "批次 · 问事原盘",
-              rows.map((r, i) => [r.n, "第" + (i + 1) + "批"])
+              rows.map((r, i) => [r.n, "第" + (i + 1) + "批"]),
+              { focus }
             )
           );
           for (const [i, row] of rows.entries()) {
@@ -173,7 +174,7 @@ export function bindShipment(root, point, time, focus) {
             back.type = "button";
             back.dataset.batch = String(i + 1);
             back.onclick = () => {
-              if (back.isConnected) focus(row.n);
+              if (back.isConnected && panel.open) focus(row.n);
             };
             if (row.limits.length)
               add(detail, "p", row.limits.join("、") + "，不以吉论。");
