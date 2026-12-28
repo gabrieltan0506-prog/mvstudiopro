@@ -386,19 +386,39 @@ const { pathToFileURL } = require("node:url");
       await compareLove(4, "3");
       await p.select("#timingRole", "0");
       for (const turn of ["远空转到艮八", "近空转到离九"]) {
-        if (turn.startsWith("近")) await p.click(near);
+        if (turn.startsWith("近")) {
+          const old = await p.$("#timingRole");
+          await p.click(near);
+          await lateChange(old);
+          A.equal(await current(), "3");
+          A.equal(await p.$eval("#timingRole", e => e.value), "1");
+          A.equal(await p.$eval("#timingUnit", e => e.value), "year");
+          A.equal(await p.$eval("#timingDirection", e => e.value), "past");
+          A.equal(await p.$(note), null);
+        } else {
+          await p.select("#timingRole", "1");
+          await p.select("#timingUnit", "year");
+          await p.select("#timingDirection", "past");
+        }
         A.match(
           await text("article"),
           new RegExp("伴侣（当事人原干的合干）取辛，落震三宫.*?" + turn)
         );
-        await p.select("#timingRole", "1");
         await jump(await p.$("#timingResult button.when-period"), "3", "Enter");
       }
+      // 儿子与伴侣的宫位相对。只改儿子到场，仍查伴侣，换人则重置。
+      const history = await text("#timingResult");
+      await p.select("#targetHere", "here");
+      A.equal(await current(), "3");
+      A.equal(await text("#timingResult"), history);
       await p.select("#target", "spouse");
       A.equal(await p.$("#timingResult"), null);
       await p.select("#target", "self");
       A.equal(await p.$eval(near, e => e.checked), false);
       A.equal(await text("#partner legend"), "伴侣是否在场？");
+      A.equal(await p.$eval("#timingRole", e => e.value), "0");
+      A.equal(await p.$eval("#timingUnit", e => e.value), "month");
+      A.equal(await p.$eval("#timingDirection", e => e.value), "future");
       await p.click("#space");
       A.equal(await p.$eval("#presenceNote", e => e.hidden), true);
       await p.select("#seat", "右后");

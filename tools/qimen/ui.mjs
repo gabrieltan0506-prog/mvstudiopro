@@ -689,7 +689,27 @@ function goodsGuide({ positions, roles }, p, marks) {
   return note;
 }
 
-function timingPanel(r, focus) {
+function selectedTiming(points) {
+  const role = $("#timingRole");
+  return role ? points.find(p => p.id === role.value) : points[0];
+}
+
+// 同一人到场或离场只保留查询条件。候选和参看宫必须按本次取用重算。
+function attendanceQuery() {
+  const points = live?.data?.timing;
+  if (!points || !sameQuestion() || !$("#timingDirection")) return;
+  const point = selectedTiming(points);
+  if (!point) return;
+  return {
+    target: live.data.target,
+    principal: live.roles.household?.principal,
+    point,
+    unit: $("#timingUnit")?.value,
+    direction: val("timingDirection"),
+  };
+}
+
+function timingPanel(r, focus, query) {
   const {
     c,
     data: { timing: points },
@@ -707,11 +727,33 @@ function timingPanel(r, focus) {
   <label>方向<select id="timingDirection"><option value="future">往后看</option><option value="past">往前查</option></select></label></div><div id="timingResult" aria-live="polite"></div>`;
   const form = $("#timingForm");
   form.innerHTML = controls;
+  if (
+    query &&
+    query.target === r.data.target &&
+    query.principal === r.roles.household?.principal
+  ) {
+    const old = query.point;
+    const match = points.find(
+      p =>
+        p.topic === old.topic &&
+        p.kind === old.kind &&
+        p.role === old.role &&
+        p.stem === old.stem &&
+        p.n === old.n
+    );
+    if (match) {
+      if (!job) {
+        $("#timingRole").value = match.id;
+        $("#timingUnit").value = query.unit;
+      }
+      $("#timingDirection").value = query.direction;
+    }
+  }
   function update() {
     // 换题或换人会替换整个表单。即使问时相同，旧表单也不能回写新盘。
     if (!form.isConnected) return;
     const output = form.querySelector("#timingResult");
-    const p = job ? points[0] : points.find(v => v.id === val("timingRole"));
+    const p = selectedTiming(points);
     const unit = job ? "month" : val("timingUnit");
     try {
       if (p && live?.c === c) focusCell(p.n);
@@ -1046,7 +1088,7 @@ function tracePanel(r, key) {
   );
 }
 
-function ask() {
+function ask(query) {
   const solo = val("relation") === "solo";
   const present = solo || $("input[name=presence]:checked").value === "here";
   const target = val("target"),
@@ -1240,7 +1282,7 @@ function ask() {
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
-  if (r.data.timing) timingPanel(r, jumpToPalace);
+  if (r.data.timing) timingPanel(r, jumpToPalace, query);
   // 只定位本次问盘，不切换应期对象或把参看宫当成取期原宫。
   for (const move of rolesBar.querySelectorAll("[data-route-palace]"))
     move.onclick = () => {
@@ -1875,7 +1917,7 @@ $("#electRun").onclick = () => {
   }
 };
 
-function paint() {
+function paint(query) {
   clearOpeningChoices = undefined;
   syncFriendOptions();
   const dispute = !life && key === "dispute";
@@ -1931,7 +1973,7 @@ function paint() {
     return;
   }
   try {
-    const reading = life ? birth() : ask();
+    const reading = life ? birth() : ask(query);
     live = reading;
     // 换人或换盘后，旧按钮迟到的点击不能覆盖新盘选宫。
     for (const el of main.querySelectorAll("[data-palace]"))
@@ -1939,7 +1981,8 @@ function paint() {
         if (live === reading && main.contains(el))
           focusCell(+el.dataset.palace);
       };
-    focusCell(live.data?.timing?.[0]?.n ?? live.positions[0].n);
+    const selected = live.data?.timing && selectedTiming(live.data.timing);
+    focusCell(selected?.n ?? live.positions[0].n);
     if (!life) auxiliary();
     if (electionAllowed()) {
       if (!$("#electMonthLabel").hidden) syncElectionMonth();
@@ -2065,7 +2108,8 @@ for (const el of document.querySelectorAll("input,select"))
       $("#auxSeat").value = "";
     }
     if (el.name === "presence" || el.id === "relation") $("#anchor").value = "";
-    paint();
+    const attendance = el.name === "partner" || el.id === "targetHere";
+    paint(attendance ? attendanceQuery() : undefined);
   };
 function focusPattern(n) {
   focusCell(n);
