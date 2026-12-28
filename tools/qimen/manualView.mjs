@@ -44,9 +44,15 @@ export function bindManual($, text, reviewPlan) {
     status = $("#manualBasis"),
     out = $("#manualResult");
   let original;
+  // details 的 toggle 事件晚于 open 状态变化。切换入口后不能再接受上一栏的点击。
+  const canEnter = () =>
+    root.open &&
+    original?.method === "yinpan" &&
+    !$("#election").open &&
+    !$("#shift").open &&
+    !$("#shift").hidden;
   const resetPlan = bindPlan($, (time, n, plan, sourceTime) => {
-    if (!root.open || original?.method !== "yinpan" || $("#shift").hidden)
-      return;
+    if (!canEnter()) return;
     if (
       sourceTime &&
       (original.time !== sourceTime || $("#time").value !== sourceTime)
@@ -93,7 +99,7 @@ export function bindManual($, text, reviewPlan) {
     }
   }
   use.onclick = () => {
-    if (use.hidden || !root.open || !ju.value || $("#shift").hidden) return;
+    if (use.hidden || !ju.value || !canEnter()) return;
     enterSite(ju.value);
   };
   function enterSite(n) {

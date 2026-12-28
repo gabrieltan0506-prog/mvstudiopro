@@ -172,8 +172,20 @@ const { pathToFileURL } = require("node:url");
       await former.evaluate(e => e.click());
       A.equal(await p.$("#shift[open],#pairDetail"), null);
       await p.click(east);
+      await p.click("#pairRun");
+      await p.click('#pairResult [data-ju="8"]');
+      await p.click('#pairResult [data-delta="-1"]');
+      // 打开择吉与旧方案点击同一轮到达，不能抢回现场或覆盖问时。
+      await p.$eval(use, e => {
+        document.querySelector("#election > summary").click();
+        e.click();
+      });
+      await p.waitForSelector("#manual:not([open])");
+      A.ok(await p.$("#election[open]"));
+      A.equal(await p.$("#shift[open]"), null);
+      A.equal(await value("#time"), "2027-03-30T10:55");
       await time("2027-01-02T22:55:47");
-      A.ok(await p.$("#manual[open] #layoutNow article"));
+      await open();
       await p.select("#planSpan", "12");
       await p.click("#pairRun");
       A.ok(await p.$("#pairDetail .trial-site"));
