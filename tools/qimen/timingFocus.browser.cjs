@@ -80,6 +80,26 @@ const { pathToFileURL } = require("node:url");
           (await text("#timingResult")).includes("问事当期为" + month + "月")
         );
       }
+      await setTime("2026-01-01T22:54:59");
+      const note = "#timingResult [data-hour-clash]";
+      A.ok(await p.$(note));
+      A.match(await text(note), /原问亥时.*巳冲亥/);
+      await setTime("2026-01-01T22:55:00");
+      await p.select("#timingUnit", "day");
+      A.match(await text(note), /原问子时.*午冲子/);
+      A.equal((await p.$$(".when-period [data-clash]")).length, 0);
+      await p.select("#timingRole", "1");
+      A.match(await text(note), /离九宫空亡.*午填实/);
+      A.equal((await p.$$(".when-period [data-clash]")).length, 2);
+      await p.click(".rank-schedule summary");
+      await p.waitForSelector(".rank-schedule section");
+      A.equal((await p.$$(".rank-schedule [data-clash]")).length, 2);
+      await p.select("#timingDirection", "past");
+      A.equal(await p.$(note + ", #timingResult [data-clash]"), null);
+      await p.select("#timingDirection", "future");
+      await p.select("#timingUnit", "month");
+      A.match(await text(note), /原问子时.*午冲子/);
+      A.equal(await p.$eval("html", e => e.scrollWidth), width);
       // 模拟换题后才送达的旧下拉事件。同一问时的座位不能覆盖资金宫。
       await setTime("2005-08-03T15:34");
       await p.click("#space");
@@ -214,7 +234,11 @@ const { pathToFileURL } = require("node:url");
         A.ok(currentRows[1].startsWith(next));
         await p.select("#timingDirection", "past");
         const pastRows = await fills();
-        A.equal(pastRows[0], currentRows[0]);
+        // 巳时问货，亥月填实亦冲原问时支。只在往后看附注，前后保持同一当期。
+        if (topic === "goods") {
+          A.match(currentRows[0], /亥填实乾六宫亥冲原问巳时/);
+          A.equal(pastRows[0], currentRows[0].replace("亥冲原问巳时", ""));
+        } else A.equal(pastRows[0], currentRows[0]);
         A.ok(pastRows[1].startsWith(previous));
         if (topic === "money")
           A.match(

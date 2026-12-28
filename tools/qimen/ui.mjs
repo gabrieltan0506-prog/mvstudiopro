@@ -691,10 +691,16 @@ function timingPanel(points, c) {
         count,
       });
       const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
+      const clash = result.hourClash;
+      const clashLabel = slot =>
+        clash && slot.pillar?.[1] === clash.branch
+          ? clash.branch + "冲原问" + clash.hour + "时"
+          : "";
       const period = (z, target) => {
         const title = z.month ? z.month + "月 · " + z.day + "日" : z.pillar;
         const name = target.role.split("（")[0];
-        return `<button type="button" class="when-period" data-return="${target.n}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
+        const match = clashLabel(z);
+        return `<button type="button" class="when-period" data-return="${target.n}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
       };
       // 两人对照可从任一角色打开。按年支冲到谁的原宫回查，不回到转入宫。
       const contrast = z =>
@@ -702,6 +708,7 @@ function timingPanel(points, c) {
       const line = (name, branches, periods, target = () => p) =>
         `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => period(z, target(z))).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
       output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，若符合条件，前后查到的是同一整段。冲、填各从问时由近到远，最多列两段。</p>
+      ${clash ? "<p data-hour-clash>" + text(clash.note) + "</p>" : ""}
       <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
       ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "每种情况最多列两段", result.contrast, contrast) + "</div>" : ""}
       ${line("本宫填实", p.fill, result.fill)}${line(result.oppositeLabel, p.opposite, result.opposite)}
@@ -803,6 +810,13 @@ function timingPanel(points, c) {
             range.textContent =
               label(slot.start) + " 至 " + label(slot.endExclusive);
             line.append(title, range);
+            const match = clashLabel(slot);
+            if (match) {
+              const extra = document.createElement("small");
+              extra.dataset.clash = "";
+              extra.textContent = match;
+              line.append(extra);
+            }
             for (const { point: role, action } of slot.roles) {
               const item = document.createElement("button");
               item.type = "button";

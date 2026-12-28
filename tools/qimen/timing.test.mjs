@@ -452,3 +452,43 @@ console.log(
     checked +
     "段，边界、当期、对象校验。"
 );
+
+// 指定原问时支。切换取期对象、方向或尺度都不能把别的地支当成原时支。
+for (const [i, hour] of [..."子丑寅卯辰巳午未申酉戌亥"].entries()) {
+  const time = "2026-01-02T" + String(i * 2).padStart(2, "0") + ":00";
+  const branch = "午未申酉戌亥子丑寅卯辰巳"[i];
+  for (const p of points(time)) {
+    for (const unit of ["year", "month", "day", "hour"]) {
+      const query = { unit, direction: "future", count: 2 };
+      const res = timingWindows(time, p, query);
+      A.equal(res.hourClash.hour, hour);
+      A.equal(res.hourClash.branch, branch);
+      A.equal(
+        res.hourClash.note.includes(p.fill + "填实"),
+        chart(time).cells[p.n].void
+      );
+      A.ok(res.fill.every(row => p.fill.includes(row.branch)));
+      A.ok(res.opposite.every(row => p.opposite.includes(row.branch)));
+      A.equal(
+        timingWindows(time, p, { ...query, direction: "past" }).hourClash,
+        undefined
+      );
+    }
+  }
+}
+
+// 申酉空与午未空都能见坤宫空，不能把未申都判成这一旬的空支。
+for (const [time, role, vacant] of [
+  ["2026-01-01T00:00", 1, "申"],
+  ["2026-12-28T00:00", 0, "未"],
+]) {
+  const point = points(time)[role];
+  A.equal(point.fill, "未、申");
+  const result = timingWindows(time, point, {
+    unit: "day",
+    direction: "future",
+    count: 2,
+  });
+  A.equal(result.hourClash.vacant, vacant);
+  A.ok(result.hourClash.note.includes("本宫旬空为" + vacant + "。"));
+}

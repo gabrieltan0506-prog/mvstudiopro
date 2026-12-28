@@ -274,7 +274,7 @@ function hiddenAt(c, n, full) {
   };
 }
 
-function vacantBranches(c, n) {
+export function vacantBranches(c, n) {
   return [...gaps[cycle.indexOf(c.head)]]
     .filter(g => branches[n].includes(g))
     .join("");

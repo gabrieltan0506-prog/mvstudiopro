@@ -1,3 +1,5 @@
+import { vacantBranches } from "./symbols.mjs";
+import { BRANCH_CLASHES } from "../../shared/bazi/relations.ts";
 import { wholePattern } from "./wholePattern.mjs";
 import { palaceLabels, punishmentMeaning } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
@@ -319,6 +321,38 @@ function jobPeriods(at, direction, fill, opposite) {
     .filter(row => row.start < row.endExclusive);
 }
 
+// 用户实务。六冲只取本次求测的时支，和用神原宫的冲填分开，不另排日期。
+function originalHourClash(c, point) {
+  const hour = c.pillars[3][1];
+  const [a, b] = BRANCH_CLASHES.find(pair => pair.includes(hour));
+  const branch = a === hour ? b : a;
+  // W09 ¶1030–1032。双支同宫时，本宫填实支与本旬实际落空的支要分列。
+  const vacant = c.cells[point.n].void ? vacantBranches(c, point.n) : "";
+  const fill = vacant
+    ? point.palace +
+      "宫空亡，" +
+      point.fill +
+      "填实。本宫旬空为" +
+      [...vacant].join("、") +
+      "。"
+    : "";
+  return {
+    hour,
+    branch,
+    vacant,
+    note:
+      "用户实务 · 原问" +
+      hour +
+      "时，" +
+      branch +
+      "冲" +
+      hour +
+      "。" +
+      fill +
+      "只在已有冲填时段中标出重合，不另定日期。",
+  };
+}
+
 // W02 ¶42、149，W03 ¶19–21。问事对象由调用者明确选择。
 // 两个方向都包含查询当期，同宫填和对宫冲分别取最近的 count 段。
 export function timingWindows(time, point, options) {
@@ -442,6 +476,7 @@ export function timingWindows(time, point, options) {
     opposite,
     warning,
     analysis,
+    ...(direction === "future" && { hourClash: originalHourClash(c, point) }),
     ...(point.topic === "job" && {
       jobPeriods: jobPeriods(at, direction, fill, opposite),
     }),
