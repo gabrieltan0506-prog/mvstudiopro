@@ -132,7 +132,10 @@ const A = require("node:assert/strict");
           A.doesNotMatch(line, /合筛选条件|只核出资条件|另查资料真伪|实选取/);
         }
         if (topic === "business") {
-          A.match(detail, /阳七局乙卯时天盘临腾蛇.*阴一局庚寅时星伏吟、门反吟/);
+          A.match(
+            detail,
+            /阳七局乙卯时天盘临腾蛇，开门所在坎一宫又逢空亡.*阴一局庚寅时星伏吟、门反吟/
+          );
           if (month === "2027-01")
             A.match(
               detail,

@@ -429,6 +429,11 @@ const { pathToFileURL } = require("node:url");
         A.doesNotMatch(await text(heading), /本月开业首选/);
         A.ok(await p.$eval(gate, n => n.scrollWidth <= n.clientWidth + 1));
       }
+      A.match(await text(heading), /坤二开门地盘临腾蛇、空亡、己击刑、甲入墓/);
+      await set(time, "2027-02-09T08:55");
+      A.match(await text(heading), /兑七开门天盘临腾蛇、悖格（丙加年干丁）/);
+      A.doesNotMatch(await text(heading), /坤二开门|甲入墓|本月开业首选/);
+      A.ok(await p.$eval(heading, n => n.scrollWidth <= n.clientWidth + 1));
       await set("#time", "2027-02-24T02:54");
       await p.click("#openingCase summary");
       await p.select(year, "甲子");

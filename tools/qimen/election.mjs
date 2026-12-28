@@ -339,19 +339,21 @@ function evaluateQuestion(c, compareOnly = false) {
       fit &&
       !pending &&
       !!selectedPattern;
-    const describe = v =>
-      v.name +
-      v.door +
-      "门" +
-      (v.status === "腾蛇不取"
-        ? (compareOnly
-            ? ""
-            : v.god === "腾蛇"
-              ? v.earthGod === "腾蛇"
-                ? "天地盘"
-                : "天盘"
-              : "地盘") + "临腾蛇"
-        : [...v.labels, ...v.blocks].join("、"));
+    const describe = v => {
+      const limits = [...v.labels, ...v.blocks];
+      // 腾蛇单独标盘，不遮掉同宫已核出的四害和格局。
+      if (v.status === "腾蛇不取") {
+        const layer = compareOnly
+          ? ""
+          : v.god === "腾蛇"
+            ? v.earthGod === "腾蛇"
+              ? "天地盘"
+              : "天盘"
+            : "地盘";
+        limits.unshift(layer + "临腾蛇");
+      }
+      return v.name + v.door + "门" + limits.join("、");
+    };
     // 天刑只增加一道限制，保留同宫已有的四害、方位和格局原因。
     const blocked = !target.pass
       ? describe(target)

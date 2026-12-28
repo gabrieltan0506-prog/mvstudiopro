@@ -141,7 +141,7 @@ const when = stamp => openingReview(ask, "戊午", stamp).schedule;
 // 手填按当下秒刻核对开店格局。节气前后的两秒同属六吉，开店取舍却相反。
 const early = chart("1939-12-01T12:10");
 for (const [stamp, reason] of [
-  ["1939-12-23T02:05:50", "震三开门天盘临腾蛇"],
+  ["1939-12-23T02:05:50", "震三开门天盘临腾蛇、门迫、戊击刑"],
   ["1939-12-23T02:05:51", ""],
   ["1974-06-22T02:37:42", ""],
   ["1974-06-22T02:37:43", "时干未临开门"],
@@ -149,6 +149,17 @@ for (const [stamp, reason] of [
   const schedule = openingReview(early, "甲戌", stamp).schedule;
   A.equal(schedule.hourLabel, "六吉·天德");
   A.equal(schedule.launchLimit, reason);
+}
+// 临蛇不抵消同宫四害或格局，仍不发开业首选。
+for (const [time, reason] of [
+  ["2027-01-01T00:55", "坤二开门地盘临腾蛇、空亡、己击刑、甲入墓"],
+  ["2027-01-04T18:55", "坎一开门天盘临腾蛇、空亡"],
+  ["2027-02-02T00:00", "离九开门地盘临腾蛇、己加乙"],
+  ["2027-02-09T08:55", "兑七开门天盘临腾蛇、悖格（丙加年干丁）"],
+]) {
+  const schedule = when(time);
+  A.equal(schedule.launchLimit, reason);
+  A.equal(schedule.launch.pattern, null);
 }
 A.equal(when("2027-01-25T00:55:13").launchLimit, "");
 A.equal(when("2028-01-10T14:55:15").launchLimit, "时干未临开门");
