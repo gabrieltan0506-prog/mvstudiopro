@@ -267,7 +267,11 @@ export function bindShift($, escape) {
     if (!site.checked || showLayout) {
       note.textContent = restPlan
         ? text +
-          (restPlan.kind === "restNow" ? "此刻布局 · " : "逐时预选 · ") +
+          (restPlan.kind === "restNow"
+            ? "此刻布局 · "
+            : restPlan.month
+              ? "整月预选 · "
+              : "逐时预选 · ") +
           restPlan.label +
           "。现场请重新勾选可摆方位。"
         : text;

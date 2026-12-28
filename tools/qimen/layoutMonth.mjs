@@ -1,7 +1,14 @@
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
-import { auditTrial, wealth, gateMatch } from "./layoutAudit.mjs";
+import {
+  auditTrial,
+  wealth,
+  gateMatch,
+  directReview,
+  restAtOrigin,
+} from "./layoutAudit.mjs";
 import {
   showAudit,
+  layoutActionAvailable,
   auditPage,
   layoutPrintError,
   layoutPrintTitle,
@@ -19,21 +26,43 @@ import { layoutHits } from "./favorableLayout.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { printSheets } from "./scrollExport.mjs";
 
+function restEntry(c, trial, places, original, endExclusive, audit) {
+  const cell = restAtOrigin(c, trial, places, audit);
+  if (!cell) return;
+  return {
+    kind: "rest",
+    time: c.time,
+    endExclusive,
+    original,
+    ju: c.ju,
+    dun: c.dun,
+    delta: 0,
+    n: cell.n,
+    direction: cell.direction,
+    opposite: trial.opposite.rows,
+  };
+}
+
 // 仅复用逐时日历边界。普通择吉的入选、审定或淘汰不参与自选局。
 export function* monthTrials(month, places, review) {
   for (const { date, periods } of electionMonth(month).rows) {
-    const hits = [];
+    const hits = [],
+      rest = [];
     for (const { start, endExclusive } of periods) {
       const time = date + "T" + start;
-      const original = review ? chart(time).ju : null;
+      const original = chart(time).ju;
       for (let ju = 1; ju <= 9; ju++) {
         const c = manualChart(time, ju),
           trials = pairedTrials(c, places);
-        if (review)
-          for (const t of trials) {
-            const h = auditTrial(c, t, places, original);
-            if (h) review({ ...h, endExclusive });
+        for (const t of trials) {
+          if (!review && t.delta) continue;
+          const h = auditTrial(c, t, places, original);
+          if (review && h) review({ ...h, endExclusive });
+          if (!t.delta) {
+            const single = restEntry(c, t, places, original, endExclusive, h);
+            if (single) rest.push(single);
           }
+        }
         for (const hit of layoutHits([{ c, trials }]).sort(
           (a, b) => clockwise(a.delta) - clockwise(b.delta)
         )) {
@@ -48,7 +77,7 @@ export function* monthTrials(month, places, review) {
         }
       }
     }
-    yield { date, count: periods.length, hits };
+    yield { date, count: periods.length, hits, rest };
   }
 }
 
@@ -98,6 +127,24 @@ function siteMatch(c, entry, places) {
   if (c.term !== original.term)
     throw Error("现场时刻已交节，请另选新时段或按现场时间重新起局。");
   const trials = pairedTrials(c, places);
+  if (entry.kind === "rest") {
+    const trial = trials.find(t => !t.delta);
+    const fresh = restEntry(
+      c,
+      trial,
+      places,
+      original.ju,
+      entry.endExclusive,
+      auditTrial(c, trial, places, original.ju)
+    );
+    if (
+      !fresh ||
+      c.pillars.join("") !== original.pillars.join("") ||
+      JSON.stringify({ ...fresh, time: entry.time }) !== JSON.stringify(entry)
+    )
+      throw Error("休门单布条件已变，请重新筛选。");
+    return trial.board;
+  }
   if (entry.status !== undefined) {
     const trial = trials.find(t => t.delta === entry.delta);
     const fresh = trial && auditTrial(c, trial, places);
@@ -211,14 +258,62 @@ function sheet(entry, places, actual, printOnly = false) {
   return article;
 }
 
+// 只展示与开局相同的候选。主格沿用全格复核，单布不进入选印。
+function showMonthNow(root, all, rest, offerSite) {
+  const main = all.filter(directReview);
+  const rows = [...main, ...rest].sort(
+    (a, b) =>
+      a.time.localeCompare(b.time) ||
+      Number(a.ju !== a.original) - Number(b.ju !== b.original) ||
+      Number(!!a.delta) - Number(!!b.delta) ||
+      a.ju - b.ju ||
+      clockwise(a.delta) - clockwise(b.delta)
+  );
+  if (!rows.length) {
+    root.textContent = "本月没有符合开局条件的布局。";
+    return;
+  }
+  const title = document.createElement("h4");
+  title.textContent =
+    "按开局条件可到场复核 · 主格 " +
+    main.length +
+    " 盘 · 休门单布 " +
+    rest.length +
+    " 盘";
+  root.append(title);
+  for (const e of rows) {
+    const row = document.createElement("details"),
+      summary = document.createElement("summary"),
+      note = document.createElement("p");
+    const single = e.kind === "rest";
+    summary.textContent = [
+      e.time.replace("T", " ") + "–" + periodEnd(e.time),
+      (e.original === e.ju ? "原局" : "自选") + e.dun + "遁" + e.ju + "局",
+      turnLabel(e.delta),
+      single
+        ? e.direction + "休门单布"
+        : "主格 · " + e.roles.map(r => r.direction + r.door + "门").join("、"),
+    ].join("　");
+    note.textContent =
+      (single
+        ? "单布不计主格，到场后重新勾选实际可摆方位。"
+        : e.names.join("、") + "。") + e.opposite.map(o => o.text).join("。");
+    row.append(summary, note);
+    root.append(row);
+    offerSite(row, e, () => layoutActionAvailable(row) && row.open);
+  }
+}
+
 export function bindLayoutMonth($, active, chosen, pick) {
   const run = $("#layoutMonthRun"),
+    now = $("#layoutMonthNow"),
     result = $("#layoutMonthResult"),
     month = $("#layoutMonth"),
     status = $("#layoutMonthStatus");
   let serial = 0;
   function reset() {
     ++serial;
+    now.replaceChildren();
     result.replaceChildren();
     $("#layoutAudit").replaceChildren();
     status.textContent = "";
@@ -238,6 +333,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
     run.disabled = true;
     try {
       const entries = [],
+        rest = [],
         all = [];
       let count = 0;
       status.textContent = "正在核对时段…";
@@ -246,6 +342,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
       for (const day of monthTrials(value, places, h => all.push(h))) {
         count += day.count;
         entries.push(...day.hits);
+        rest.push(...day.rest);
         status.textContent = "已核至 " + day.date;
         await new Promise(resolve => setTimeout(resolve, 0));
         if (!valid()) return;
@@ -267,7 +364,12 @@ export function bindLayoutMonth($, active, chosen, pick) {
         label.append(clock);
         apply.type = "button";
         apply.textContent = "更新问时与局数，到现场复核";
-        apply.className = entry.status ? "audit-use" : "layout-use";
+        apply.className =
+          host.parentNode === now
+            ? "month-now-use"
+            : entry.status
+              ? "audit-use"
+              : "layout-use";
         message.setAttribute("role", "alert");
         apply.onclick = () => {
           if (
@@ -279,16 +381,26 @@ export function bindLayoutMonth($, active, chosen, pick) {
             return;
           try {
             verifySiteTime(entry, places, clock.value);
-            pick(entry.time.slice(0, 11) + clock.value, entry.ju, {
-              entry,
-              places,
-            });
+            pick(
+              entry.time.slice(0, 11) + clock.value,
+              entry.ju,
+              entry.kind === "rest"
+                ? {
+                    kind: "rest",
+                    month: true,
+                    delta: 0,
+                    withLife: false,
+                    label: "原位 · " + entry.direction + "休门单布",
+                  }
+                : { entry, places }
+            );
           } catch (e) {
             message.textContent = e.message;
           }
         };
         host.append(label, apply, message);
       }
+      showMonthNow(now, all, rest, offerSite);
       showAudit($("#layoutAudit"), all, places, offerSite);
       const ready = entries.filter(e => e.state === "无四害待审");
       status.textContent =

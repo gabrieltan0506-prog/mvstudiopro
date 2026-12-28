@@ -243,7 +243,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 .audit-filters label,.audit-filters select{min-width:0;max-width:100%}.audit-filters>select{flex:1 1 200px;width:100px}
 .audit-notes{margin-top:8px;border-top:1px solid #bda475;color:#163b54}
 #print-scroll .audit-notes{font-size:11pt}#print-scroll .audit-notes p{margin:1mm 0}
-#layoutMonthResult details{padding:8px 0;overflow-wrap:anywhere}
+#layoutMonthNow details,#layoutMonthResult details{padding:8px 0;overflow-wrap:anywhere}
 #layoutMonthResult>div{border-bottom:1px solid #cbb895;margin:10px 0}
 .pair-face{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:1em;min-width:0}
 @media screen{.pair-face .elec-board[data-face][data-face]{width:100%;max-width:480px;font-size:min(4cqi,18px);justify-self:center}}
@@ -459,7 +459,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <h3>原局与自选局 · 整月吉格与三吉门</h3>
 <p>沿用上方可摆放方位。每天从零时核到亥时结束，交节分段。原位与顺转分列，全格表保留四害，日时同宫只看一宫。下方六格另作对照。</p>
 <div class="wrap"><label>月份 <input id="layoutMonth" type="month" min="1901-01" max="2099-12"></label><button id="layoutMonthRun" type="button">筛选整月布局</button></div>
-<div id="layoutMonthStatus" role="status"></div><div id="layoutAudit"></div><div id="layoutMonthResult"></div>
+<div id="layoutMonthStatus" role="status"></div><div id="layoutMonthNow"></div><div id="layoutAudit"></div><div id="layoutMonthResult"></div>
 <label>范围 <select id="planSpan"><option value="1">只看所填时间</option><option value="12">连续十二个时辰</option><option value="36">连续三十六个时辰</option></select></label>
 <h3>日时两宫 · 逐时试排九局</h3>
 <p>两个筛选共用上方范围。按北京时间每隔两小时取样，每次独立定遁，比较原位与七个转向。日干为用神，日时同宫只看一宫，分宫须合看两宫。再核转后的四害、门向及生克。双宫都要落在勾选的方位，未勾选时查全部方位。</p>

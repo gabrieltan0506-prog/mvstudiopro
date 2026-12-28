@@ -6,6 +6,7 @@ import { favorableNames, layoutCatalog } from "./favorableLayout.mjs";
 import { adversePair, wonderControl } from "./combinations.mjs";
 import { electionDirection, restRestriction } from "./doorDirections.mjs";
 import { oppositeReview } from "./opposite.mjs";
+import { layoutOptions } from "./shift.mjs";
 import { ring, chart } from "./chart.mjs";
 
 // W22 1080–1125。扩展格供审阅，未核定的格不能绕过六格选印。
@@ -124,6 +125,25 @@ export const gateMatch = r =>
   !r.compareOnly && r.fits && r.roles.length > 0 && r.roles.every(roleMatch);
 // 同时用于当下和整月。主表包含受限盘，不能只按吉格或门名推送到场。
 export const directReview = r => !!r && gateMatch(r) && r.status === "组合待审";
+// 开局与整月共用原位单布条件。没有星格的盘仍须查冲克，成主格的不重复列。
+export function restAtOrigin(c, trial, places, entry) {
+  const b = trial.board;
+  if (
+    trial.delta ||
+    trial.issues.length ||
+    trial.opposite.pending ||
+    b.day !== b.hour ||
+    b.cells[b.day].door !== "休" ||
+    directReview(entry)
+  )
+    return;
+  const checked = entry ?? auditTrial(c, trial, places, undefined, true);
+  if (checked.limits.length) return;
+  return layoutOptions(c, {
+    places: places.length ? places : ring,
+    withLife: false,
+  })?.options.find(o => !o.delta && !o.opposite.pending)?.rest;
+}
 export const layoutSource = r =>
   (r.original === r.ju ? "原局" : "自选") + (r.delta ? "顺转" : "原位");
 // 单宫对照只放宽成格宫数，日时均须吉门。壬丙双向排除，四害另标。

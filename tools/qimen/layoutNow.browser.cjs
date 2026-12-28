@@ -133,7 +133,80 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#shiftNote"), /整月预选.*顺转4宫/);
       await p.click("#shiftSite");
       A.match(await text("#siteLayout .shift-place"), /正西休门/);
+      const quick = "#layoutMonthNow";
+      const month = async day => {
+        await time("2027-01-01T00:55");
+        await open();
+        await p.click("#layoutMonthRun");
+        await p.waitForSelector(quick + " h4");
+        A.match(await text(quick + " h4"), /主格 6 盘.*休门单布 3 盘/);
+        A.equal(await p.$(quick + " input[type=checkbox]"), null);
+        await p.$$eval(
+          quick + " summary",
+          (els, d) =>
+            els.find(e => e.textContent.includes("01-" + d + " ")).click(),
+          day
+        );
+        const row = quick + " details[open]";
+        A.ok(await p.$eval(quick, e => e.scrollWidth <= e.clientWidth + 1));
+        return row;
+      };
+      const day = width === 1280 ? "13" : width === 390 ? "03" : "09";
+      const row = await month(day),
+        single = day !== "09";
+      const button = row + " .month-now-use";
+      const setClock = v =>
+        p.$eval(
+          row + " input",
+          (e, v) => {
+            e.value = v;
+            e.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          v
+        );
+      await setClock(single ? "04:55" : "12:55");
+      await p.click(button);
+      A.match(await text(row + " [role=alert]"), /不含结束/);
+      A.equal(await value("#time"), "2027-01-01T00:55");
+      const arrival = single ? "03:15:22" : "11:24:43";
+      await setClock(arrival);
+      await enter(
+        button,
+        day === "13" ? "" : single ? "1" : "8",
+        "2027-01-" + day + "T" + arrival
+      );
+      A.match(
+        await text("#shiftNote"),
+        single ? /整月预选.*原位.*西北休门单布/ : /整月预选.*顺转7宫/
+      );
+      A.equal(await text(quick), "");
+      await p.click("#shiftSite");
+      if (single) {
+        A.equal(
+          await p.$("#siteLayout textarea,#siteLayout input:checked"),
+          null
+        );
+        await p.click('#siteLayout .site-directions input[value="6"]');
+      }
+      A.match(
+        await text("#siteLayout .shift-place"),
+        single ? /西北休门/ : /正西生门/
+      );
+      if (width === 1280) {
+        await month("03");
+        const expired = await p.$(button);
+        await p.click(east);
+        A.equal(await text(quick), "");
+        await expired.evaluate(e => e.click());
+        A.equal(await value("#time"), "2027-01-01T00:55");
+        await p.click("#layoutMonthRun");
+        await p.waitForFunction(
+          () => !document.querySelector("#layoutMonthRun").disabled
+        );
+        A.match(await text(quick), /没有符合开局条件/);
+      }
       await p.click("#lifeMode");
+      A.equal(await text(quick), "");
       A.equal(await text("#layoutHint"), "");
       A.equal(await text("#layoutNow"), "");
       A.equal(await p.$("#manual:not([hidden]),#siteLayout textarea"), null);

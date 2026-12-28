@@ -3,7 +3,12 @@ import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { checkedQuestionChart, layoutEnd, periodEnd } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
 import { mainPair } from "./layoutPairs.mjs";
-import { auditTrial, bridges, directReview } from "./layoutAudit.mjs";
+import {
+  auditTrial,
+  bridges,
+  directReview,
+  restAtOrigin,
+} from "./layoutAudit.mjs";
 import {
   showAudit,
   layoutPrintError,
@@ -444,21 +449,7 @@ export function currentLayouts(base, places) {
       const entry =
         auditTrial(c, trial, places, base.ju) ??
         auditTrial(c, trial, places, base.ju, true);
-      // 休门原位单布按既有现场条件单列，不用它补主格、消除四害或绕过冲克。
-      const b = trial.board;
-      const rest =
-        !trial.delta &&
-        !trial.issues.length &&
-        !trial.opposite.pending &&
-        b.day === b.hour &&
-        b.cells[b.day].door === "休" &&
-        !entry.limits.length &&
-        !directReview(entry)
-          ? layoutOptions(c, {
-              places: places.length ? places : ring,
-              withLife: false,
-            })?.options.find(o => !o.delta && !o.opposite.pending)?.rest
-          : undefined;
+      const rest = restAtOrigin(c, trial, places, entry);
       const item = {
         c,
         trial,

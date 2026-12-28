@@ -10,6 +10,32 @@ A.equal(
   jan.reduce((sum, d) => sum + d.count, 0),
   374
 );
+const rest = jan.flatMap(d => d.rest);
+A.deepEqual(
+  rest.map(e => [e.time, e.original === e.ju, e.n, e.ju]),
+  [
+    ["2027-01-03T02:55", false, 6, 1],
+    ["2027-01-13T02:55", true, 6, 1],
+    ["2027-01-23T02:55", false, 6, 1],
+  ]
+);
+for (const e of rest) {
+  A.equal(verifySiteTime(e, [6], "04:54:59").day, 6);
+  A.throws(() => verifySiteTime(e, [7], "03:00"), /重新筛选/);
+  A.throws(() => verifySiteTime(e, [], "04:55"), /不含结束/);
+  for (const changed of [
+    { delta: 1 },
+    { n: 7 },
+    { original: 0 },
+    { endExclusive: "06:55" },
+    { ju: 9 },
+  ]) {
+    A.throws(
+      () => verifySiteTime({ ...e, ...changed }, [], "03:12:34"),
+      /重新筛选/
+    );
+  }
+}
 const all = jan.flatMap(d => d.hits);
 A.deepEqual(
   all.map(h => [
