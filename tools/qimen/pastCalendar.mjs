@@ -383,13 +383,33 @@ export function bindPastCalendar(root, r) {
               " 前"
             : stamp(part.start) + " 至 " + stamp(part.end);
           line("small", range);
-          output.append(
-            reviewBoard(c, title, [
-              [focus.n, focus.label + "原宫"],
-              [hour.n, hour.label],
-              ...part.places.map(({ n, labels }) => [n, labels.join("、")]),
-            ])
-          );
+          // 同局两份笔记只在丁丑原例标明版本。地盘庚不替换母亲的天盘原宫。
+          const groundCase =
+            !part.month &&
+            /^199[78]-/.test(stamp(part.start)) &&
+            /^2005-12-28T19:(34|39)(:00)?$/.test(c.time) &&
+            r.data.target === "mother" &&
+            r.roles.mode === "面测" &&
+            c.ju === 6 &&
+            c.dun === "阳" &&
+            c.pillars.join("") === "乙酉戊子丙戌戊戌" &&
+            focus.stem === "庚" &&
+            focus.n === 9 &&
+            c.cells[8].ground === focus.stem &&
+            part.places[0].n === 8;
+          const recorded = groundCase && part.pillar === "丁丑";
+          const source = !recorded
+            ? ""
+            : c.time.slice(11, 16) === "19:39"
+              ? " · W14 19:39 记地盘取年"
+              : " · W21 19:34 未记地盘取年步骤";
+          const marks = [
+            [focus.n, focus.label + "原宫"],
+            [hour.n, hour.label],
+            ...part.places.map(({ n, labels }) => [n, labels.join("、")]),
+          ];
+          if (recorded) marks.push([focus.n, "天盘庚"], [8, "地盘庚"]);
+          output.append(reviewBoard(c, title + source, marks));
           for (const { n, labels, relation } of part.places)
             line(
               "p",
@@ -430,21 +450,7 @@ export function bindPastCalendar(root, r) {
                     "本年仅作同宫比照，原文没有点出这一年。"
             );
           }
-          // 天盘原宫不变。地盘取年仅见于 W14 记载的丁丑年。
-          if (
-            !part.month &&
-            /^199[78]-/.test(stamp(part.start)) &&
-            ["2005-12-28T19:34", "2005-12-28T19:39"].includes(c.time) &&
-            r.data.target === "mother" &&
-            r.roles.mode === "面测" &&
-            c.ju === 6 &&
-            c.dun === "阳" &&
-            c.pillars.join("") === "乙酉戊子丙戌戊戌" &&
-            focus.stem === "庚" &&
-            focus.n === 9 &&
-            c.cells[8].ground === focus.stem &&
-            part.places[0].n === 8
-          ) {
+          if (groundCase) {
             const pair =
               "1997 丁丑与 1998 戊寅的年支同在艮宫。天盘庚在离，地盘庚在艮。";
             line(

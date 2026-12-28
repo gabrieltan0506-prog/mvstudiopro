@@ -210,6 +210,25 @@ const { pathToFileURL } = require("node:url");
         );
         A.doesNotMatch(await txt(), /发病|病情|手术|治疗|应期|调理|用药/);
         A.match(await txt(), /1997 丁丑.*1998 戊寅.*同在艮宫.*仅作同宫比照/s);
+        const caption = () =>
+          p.$eval("#pastResult figcaption", e => e.textContent);
+        const title =
+          minute === "39"
+            ? "丁丑年 · W14 19:39 记地盘取年"
+            : "丁丑年 · W21 19:34 未记地盘取年步骤";
+        A.equal(await caption(), title);
+        const labels = n =>
+          p.$eval(
+            '#pastResult [data-slot="' + n + '"] .qf-note',
+            e => e.textContent
+          );
+        A.match(await labels(9), /母亲原宫.*天盘庚/);
+        A.match(await labels(8), /年支丑.*地盘庚/);
+        await p.select("#pastUnit", "ago");
+        await set("#pastAgo", "8");
+        A.equal(await caption(), title);
+        await p.select("#pastUnit", "year");
+        await set("#pastYear", "1997");
         await fit();
         await set("#pastYear", "1998");
         A.match(
@@ -217,10 +236,17 @@ const { pathToFileURL } = require("node:url");
           /戊寅年.*年支寅落东北，在别宫.*盘面比照.*1997 丁丑.*1998 戊寅.*天盘庚在离.*地盘庚在艮/s
         );
         A.doesNotMatch(await txt(), /W14|W21|原例对读|反馈|回应/);
+        A.equal(await caption(), "戊寅年");
+        A.doesNotMatch(await labels(8), /地盘庚/);
         A.equal((await p.$$("#pastResult figure")).length, 1);
         await fit();
         await set("#pastYear", "1985");
         A.doesNotMatch(await txt(), /W14|W21|盘面比照/);
+        await set("#time", "2005-12-28T19:" + minute + ":01");
+        await open();
+        await set("#pastYear", "1997");
+        A.equal(await caption(), "丁丑年");
+        A.doesNotMatch(await txt(), /原例对读|W14|W21/);
       }
       A.equal(await p.$(rangeOption), null);
       // 女士面问，母亲与时干同艮逢空。转参随母亲，年支仍核原宫。
