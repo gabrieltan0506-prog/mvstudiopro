@@ -138,6 +138,57 @@ const { pathToFileURL } = require("node:url");
       A.match(await result(), /部分重合/);
       await enter("text", "17");
       A.match(await result(), /不早于问时/);
+      // 三种身份分别用同一晚换日前后的问局。记录钟点不能替换原求测时支。
+      const marks = () =>
+        p.$$eval("#jobReview [data-clash]", es => es.map(e => e.textContent));
+      for (const [mode, date] of [
+        ["面测", "2007-09-06"],
+        ["遥测", "2007-07-27"],
+        ["母问儿子", "2007-06-23"],
+      ]) {
+        if (mode === "遥测") await p.click("[name=presence][value=away]+span");
+        if (mode === "母问儿子") {
+          await p.click("[name=presence][value=here]+span");
+          await p.select("#target", "son");
+          await p.select("#anchor", "female");
+          await p.select("#targetHere", "here");
+        }
+        await set(date + "T22:54");
+        await p.select("#timingDirection", "future");
+        A.deepEqual(await marks(), ["巳冲原问亥时"]);
+        await enter("date", "2008-05-05");
+        A.match(await result(), /丙辰月或丁巳月.*无法确定/);
+        A.doesNotMatch(await result(), /冲原问/);
+        await enter("date", "2008-06-05");
+        await enter("time", "15:11");
+        A.match(await result(), /仅部分重合/);
+        A.doesNotMatch(await result(), /冲原问/);
+        await enter("text", "52");
+        A.match(await result(), /丁巳月.*落在.*巳冲原问亥时/);
+        await enter("text", "53");
+        A.match(await result(), /未落入/);
+        A.doesNotMatch(await result(), /冲原问/);
+        await set(date + "T22:55");
+        A.equal(await result(), "");
+        A.deepEqual(await marks(), ["午冲原问子时", "午冲原问子时"]);
+        if (mode === "母问儿子") {
+          await enter("date", date);
+          A.match(await result(), /仅部分重合/);
+          A.doesNotMatch(await result(), /冲原问/);
+          await enter("time", "22:54");
+          A.match(await result(), /早于问时/);
+          await enter("time", "22:55");
+          A.match(await result(), /丙午月.*午冲原问子时/);
+          await p.select("#targetHere", "away");
+          A.deepEqual(await marks(), ["午冲原问子时", "午冲原问子时"]);
+          A.equal(await result(), "");
+        }
+        A.ok(await p.$eval(panel, e => e.scrollWidth <= e.clientWidth + 1));
+        await p.select("#timingDirection", "past");
+        A.deepEqual(await marks(), []);
+        A.doesNotMatch(await text(panel), /冲原问/);
+      }
+      await p.select("#target", "self");
       await set("2099-12-01T08:30");
       A.match(await text(panel), /历法范围内无可核时段/);
       A.equal(await p.$(panel + " input"), null);

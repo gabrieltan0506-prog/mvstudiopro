@@ -912,7 +912,7 @@ function timingPanel(r, focus, query) {
       if (job)
         output
           .querySelector(".when-analysis")
-          .before(jobReview(c.time, p, result));
+          .before(jobReview(c.time, p, result, clashLabel));
       if (p.kind === "seat") {
         const note = document.createElement("p");
         note.textContent =
