@@ -570,10 +570,13 @@ function Natal({ view, onAsk }: Props) {
 function Agenda({
   view,
   open,
+  onAsk,
 }: {
   view: FullReportView;
-  open: (section: "day" | "month", key: string) => void;
+  open: (section: "year" | "day" | "month", key: string) => void;
+  onAsk: Props["onAsk"];
 }) {
+  const page = view.pages?.alerts;
   const [filter, setFilter] = useState("");
   const options = Array.from(
     new Set(
@@ -589,6 +592,44 @@ function Agenda({
   return (
     <div className="rr-split">
       <div>
+        {page && (
+          <>
+            <div className="rr-heading">
+              <h3>逐年核对清单</h3>
+              <button
+                type="button"
+                className="rr-ask"
+                onClick={() => onAsk({ page })}
+              >
+                <MessageCircleQuestion size={16} />
+                问一问 · 第 {page} 页
+              </button>
+            </div>
+            <p className="rr-caption">点选年份，查看这一年的重点和分段安排。</p>
+            <div
+              className="rr-events rr-annual-list"
+              role="group"
+              aria-label="逐年核对清单"
+            >
+              {view.years.map(y => (
+                <button
+                  type="button"
+                  key={y.year}
+                  onClick={() => open("year", String(y.year))}
+                >
+                  <span>
+                    {y.year} {y.pillar}
+                    <small>{y.start} 起</small>
+                  </span>
+                  <span>
+                    {y.home.label}。{y.work.label}，{y.money.label}。
+                  </span>
+                  <ArrowRight size={15} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="rr-heading">
           <h3>按条件核对</h3>
           <select
@@ -945,7 +986,7 @@ function Reading({
       {section === "chart" ? (
         <Natal view={view} onAsk={onAsk} />
       ) : section === "agenda" ? (
-        <Agenda view={view} open={activate} />
+        <Agenda view={view} open={activate} onAsk={onAsk} />
       ) : (
         <div className="rr-split">
           <div>

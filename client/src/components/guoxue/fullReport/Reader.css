@@ -514,6 +514,10 @@
   overflow: auto;
   padding: 2px;
 }
+.fr-reader .rr-events.rr-annual-list {
+  max-height: none;
+  margin-bottom: 20px;
+}
 .fr-reader .rr-events button {
   width: 100%;
   display: grid;

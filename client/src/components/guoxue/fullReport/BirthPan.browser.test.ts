@@ -548,7 +548,35 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
     // 同页可查全部年份，也可从月页返回最初选定的流年。
     const book = issue("yinpan");
     await mount(book, 320);
+    const jump = 'select[aria-label="按书页定位"]';
+    const group = '[aria-label="逐年核对清单"]';
+    const checklist = group + " button";
+    await page.select(jump, "agenda");
+    expect(
+      await page.$eval(group, el => el.scrollHeight <= el.clientHeight)
+    ).toBe(true);
+    const rows = await page.$$eval(checklist, items =>
+      items.map(item =>
+        Array.from(item.querySelectorAll("span"), el => el.textContent)
+      )
+    );
+    expect(rows).toEqual(
+      book.years.map(y => [
+        `${y.year} ${y.pillar}${y.start} 起`,
+        `${y.home.label}。${y.work.label}，${y.money.label}。`,
+      ])
+    );
+    await page.click(".rr-split .rr-ask");
+    expect(
+      await page.$eval(
+        'dialog select[aria-label="引用页或月份"]',
+        el => el.value
+      )
+    ).toBe("p" + book.pages!.alerts);
+    await page.click('[aria-label="关闭问答"]');
+    await (await page.$$(checklist)).at(-1)!.click();
     const year = book.years.at(-1)!.year;
+    expect(await page.$eval(jump, el => el.value)).toBe("y" + year);
     await page.select(".rr-birth-pan select", String(year));
     const source = 'dialog select[aria-label="引用页或月份"]';
     for (const [button, number] of [
