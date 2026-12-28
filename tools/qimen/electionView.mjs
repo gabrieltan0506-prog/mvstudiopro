@@ -54,6 +54,29 @@ export function electionSummary(row, period, item) {
     <strong>${esc(electionPurpose(period, item))}</strong>`;
 }
 
+// 放大图沿用天盘。图例只读已复核的取用宫和入选格，不按图中的神重判。
+function closeupNote(period, item) {
+  const cell = period.board.cells[item.n];
+  const label = item.direction + " · " + cell.door + "门";
+  const byGod = [
+    "人遁",
+    "真诈",
+    "休诈",
+    "重诈",
+    "三奇之灵（吉道清灵）",
+  ].includes(item.pattern);
+  const basis = period.reviewed.includes(item)
+    ? "逐盘审定"
+    : byGod
+      ? "天盘" + cell.sky[0] + "、" + cell.door + "门、地盘" + cell.earthGod
+      : "";
+  return `<div class="elect-legend"><b>${esc(label)}</b>
+    <span>图中天盘${esc(cell.god)} · 地盘${esc(cell.earthGod)}</span>
+    <span>${esc(item.pattern)}</span>
+    ${basis ? "<span>" + esc(basis) + "</span>" : ""}
+    <small>取用方两盘均未见腾蛇。</small></div>`;
+}
+
 // 只显示已选中的一项。同一时段可能有多个不同方位。
 export function electionView(row, period, item, style, fromTime) {
   const { board } = period;
@@ -76,7 +99,7 @@ export function electionView(row, period, item, style, fromTime) {
     </div>
     <small role="status" class="scroll-status"></small>
     <details class="scroll-closeup"><summary>放大查看九宫</summary>
-    ${boardGrid(board, item.n)}<small>取用　${esc(item.direction)}</small></details>
+    ${boardGrid(board, item.n)}${closeupNote(period, item)}</details>
   </section>`;
 }
 

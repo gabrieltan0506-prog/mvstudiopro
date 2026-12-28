@@ -147,6 +147,45 @@ const A = require("node:assert/strict");
           );
         } else A.doesNotMatch(detail, /经营规划只供复核/);
         A.equal((await text("#electMatches")).includes(day), inTable, day);
+        const legend = {
+          "2027-02-04":
+            /东北 · 开门.*图中天盘九天 · 地盘九地.*重诈.*天盘乙、开门、地盘九地/s,
+          "2027-07-21":
+            /正西 · 开门.*图中天盘值符 · 地盘九天.*吉道清灵.*天盘丁、开门、地盘九天/s,
+          "2026-12-28":
+            /东北 · 开门.*图中天盘玄武 · 地盘九地.*青龙回首.*逐盘审定/s,
+        }[day];
+        if (legend) {
+          const index = await p.$$eval(
+            "#electMatches button",
+            (buttons, day) =>
+              buttons.findIndex(b => b.textContent.includes(day)),
+            day
+          );
+          A.ok(index >= 0);
+          await (await p.$$("#electMatches button"))[index].click();
+          const zoom = "#electDetail .scroll-closeup";
+          const sheet = () =>
+            p.$eval("#electDetail .scroll-sheet svg", e => e.outerHTML);
+          const before = await sheet();
+          await p.click(zoom + " summary");
+          const note = await text(zoom + " .elect-legend");
+          A.match(note, legend);
+          A.match(note, /取用方两盘均未见腾蛇/);
+          const sky = await p.$eval(
+            zoom + " .is-target .qf-god",
+            e => e.firstChild.textContent
+          );
+          A.ok(note.includes("图中天盘" + sky));
+          A.ok(
+            await p.$eval(
+              zoom,
+              e => e.offsetHeight && e.scrollWidth <= e.clientWidth + 1
+            )
+          );
+          A.equal(await sheet(), before);
+          A.doesNotMatch(before, /图中天盘|取用方两盘/);
+        }
         A.doesNotMatch(
           await text("#electDetail"),
           /八神分源|W22|W27|另查资料真伪/
