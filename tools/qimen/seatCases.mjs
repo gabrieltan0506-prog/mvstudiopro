@@ -46,6 +46,7 @@ export function friendReview(c) {
   panel.querySelector("label").append(wording);
   const result = panel.querySelector("p");
   function render() {
+    panel.querySelector("figure")?.remove();
     const presence = friendPresent(wording.value)
       ? "朋友按在场看。"
       : "朋友按不在场看。";
@@ -66,6 +67,12 @@ export function friendReview(c) {
           "宫。" +
           (c.cells[r.dest].void ? "参看宫也空，到此为止。" : "")
         : "原宫不空，也不是全伏吟，仍看原宫。");
+    // 只标本次年干和一次参看。不使用课例中已经看过的宫位。
+    const marks = [[source.n, "年干" + source.stem]];
+    if (r.reason) marks.push([r.dest, r.method]);
+    result.after(
+      reviewBoard(c, c.time.replace("T", " ") + " · 朋友年命", marks)
+    );
   }
   panel.oninput = render;
   render();

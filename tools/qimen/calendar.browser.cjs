@@ -777,17 +777,50 @@ const { pathToFileURL } = require("node:url");
       const wording = "#friendReview label:first-child select",
         stem = "#friendReview label:last-child select",
         friend = () => text("#friendReview p");
+      const friendMarks = () =>
+        p.$$eval("#friendReview [data-slot][data-tone]", cells =>
+          cells
+            .sort((a, b) => a.dataset.tone - b.dataset.tone)
+            .map(e => [
+              Number(e.dataset.slot),
+              e.querySelector(".qf-note").textContent,
+            ])
+        );
       await set("#time", "2005-11-27T15:34");
       await p.click("#friendReview summary");
+      A.equal(await p.$("#friendReview figure"), null);
       A.match(await friend(), /按在场看.*暂不定宫/);
       await p.select(stem, "甲");
       A.match(await friend(), /甲随值符.*艮八宫.*伏吟近转.*震三宫/);
+      A.deepEqual(await friendMarks(), [
+        [8, "年干甲 · 东北"],
+        [3, "伏吟近转 · 正东"],
+      ]);
+      const friendPan = () =>
+        p.$$eval("#friendReview [data-slot]", nodes =>
+          nodes.map(n => {
+            const copy = n.cloneNode(true);
+            copy.querySelector(".qf-note")?.remove();
+            return copy.textContent;
+          })
+        );
+      const firstPan = await friendPan();
+      A.equal(firstPan.length, 9);
       for (const mode of ["absent", "proxy"]) {
         await p.select(wording, mode);
         A.match(await friend(), /按不在场看.*艮八宫.*伏吟远转.*乾六宫/);
+        A.deepEqual(await friendMarks(), [
+          [8, "年干甲 · 东北"],
+          [6, "伏吟远转 · 西北"],
+        ]);
+        A.deepEqual(await friendPan(), firstPan);
       }
       await p.select(stem, "壬");
       A.match(await friend(), /乾六宫.*离九宫.*到此为止/);
+      A.deepEqual(await friendMarks(), [
+        [6, "年干壬 · 西北"],
+        [9, "伏吟远转 · 正南"],
+      ]);
       await fit();
       await set("#time", "2007-04-24T18:55");
       A.match(await friend(), /按在场看.*暂不定宫/);
@@ -804,12 +837,22 @@ const { pathToFileURL } = require("node:url");
       await p.click("#friendReview summary");
       await p.select(stem, "戊");
       A.match(await friend(), /艮八宫.*近空.*震三宫/);
+      A.deepEqual(await friendMarks(), [
+        [8, "年干戊 · 东北"],
+        [3, "近空 · 正东"],
+      ]);
       await p.select(wording, "proxy");
       A.match(await friend(), /艮八宫.*远空.*乾六宫/);
+      A.deepEqual(await friendMarks(), [
+        [8, "年干戊 · 东北"],
+        [6, "远空 · 西北"],
+      ]);
       await p.select(stem, "庚");
       A.match(await friend(), /乾六宫.*仍看原宫/);
+      A.deepEqual(await friendMarks(), [[6, "年干庚 · 西北"]]);
       await p.select(stem, "");
       A.match(await friend(), /按不在场看.*暂不定宫/);
+      A.equal(await p.$("#friendReview figure"), null);
       await noSeatTime();
       A.equal(await p.$eval("#seatCases", el => el.open), false);
       await p.click("#seatCases summary");
