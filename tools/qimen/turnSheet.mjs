@@ -1,4 +1,4 @@
-import { periodEnd } from "./election.mjs";
+import { layoutWindow } from "./election.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { mainPair } from "./layoutPairs.mjs";
 import { gateMatch } from "./layoutAudit.mjs";
@@ -77,8 +77,7 @@ export function turnSheet(r, base, before, after) {
   const page = document.createElement("article");
   page.className = "layout-sheet turn-sheet";
   const head = put(page, "div");
-  const time =
-    r.time.replace("T", " ") + (r.endExclusive ? "–" + periodEnd(r.time) : "");
+  const time = r.endExclusive ? layoutWindow(r.time) : r.time.replace("T", " ");
   put(head, "b", "自选布局　·　转宫对照");
   put(head, "span", time + "　北京时间　｜　" + after.pillars.join("　"));
   turnColumns(put(page, "div"), r, base, before, after);

@@ -1,6 +1,6 @@
 import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
-import { checkedQuestionChart, layoutEnd, periodEnd } from "./election.mjs";
+import { checkedQuestionChart, layoutEnd, layoutWindow } from "./election.mjs";
 import { printSheets } from "./scrollExport.mjs";
 import { mainPair } from "./layoutPairs.mjs";
 import {
@@ -311,7 +311,7 @@ export function bindPlan($, pick) {
         button.type = "button";
         button.setAttribute("aria-pressed", "false");
         button.textContent = [
-          o.time.replace("T", " "),
+          layoutWindow(o.time),
           o.dun + "遁" + o.ju + "局",
           turnLabel(o.delta),
           o.rest.direction + "休门",
@@ -671,7 +671,7 @@ function showSpan(panel, start, count, places) {
     btn.type = "button";
     btn.dataset.trialTime = entry.time;
     btn.textContent =
-      entry.time.replace("T", " ") +
+      layoutWindow(entry.time) +
       " · " +
       entry.pillars[3] +
       "时 · " +
@@ -726,8 +726,7 @@ function showPairs(panel, time, places, origin) {
     throw Error("原局局数不符，请重新选时。");
   // 预览、选印和单盘对照保留同一分段键。显示用交节首个不可用秒。
   const endExclusive = layoutEnd(time);
-  const stamp =
-    time.replace("T", " ") + (endExclusive ? "–" + periodEnd(time) : "");
+  const stamp = layoutWindow(time);
   function timedTrial(c, trial, compareOnly = false) {
     const entry = auditTrial(c, trial, places, automatic.ju, compareOnly);
     if (entry && endExclusive) entry.endExclusive = endExclusive;

@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import test from "node:test";
 import { chart } from "./chart.mjs";
-import { dayPeriods, periodEnd } from "./election.mjs";
+import { dayPeriods, layoutEnd, layoutWindow, periodEnd } from "./election.mjs";
 import { gateMatch } from "./layoutAudit.mjs";
 import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
 
@@ -108,4 +108,20 @@ test("中气不换四柱和遁，过交节秒也不能沿用原选项", () => {
   A.equal(periodEnd(early.time), "17:20:31");
   A.equal(verifySiteTime(early, [], "17:20:30").day, 3);
   A.throws(() => verifySiteTime(early, [], "17:20:31"), /已交节/);
+});
+
+test("实刻布局晚子时止于交节、换时或历表末端，普通择吉不跟排", () => {
+  for (const [time, end] of [
+    ["2027-11-07T23:38:24", "23:38:25"],
+    ["2027-11-07T23:38:25", "次日00:55"],
+    ["2031-05-05T22:55", "次日00:35:04"],
+    ["2026-12-31T23:59:59", "次日00:55"],
+    ["2099-12-31T22:55", "次日00:00"],
+  ]) {
+    A.equal(layoutWindow(time), time.replace("T", " ") + "–" + end);
+    A.equal(layoutEnd(time), end.replace("次日", ""));
+    A.equal(periodEnd(time), undefined);
+  }
+  A.equal(layoutEnd("2072-12-06T14:55"), "14:56");
+  A.equal(layoutWindow("2072-12-06T14:55"), "2072-12-06 14:55–14:55:57");
 });

@@ -497,17 +497,34 @@ export function* dayPeriods(date, minute) {
 
 // 整分钟的布局筛选保留原分段键。按秒复核或实际动身须另取交节截止。
 export function layoutEnd(time) {
-  if (time.length !== 16) return periodEnd(time);
+  if (time.length !== 16 || time.slice(11) >= "22:55")
+    return cutoff(time, true);
   const [h, m] = time.slice(11).split(":").map(Number);
   return dayPeriods(time.slice(0, 10), h * 60 + m).next().value?.endExclusive;
 }
 
 // 取第一个不可用的北京时间（不含）。节气在分内时不能把余下数秒当作前盘。
 export function periodEnd(time) {
+  return cutoff(time, false);
+}
+
+// 普通择吉在晚子时不排。布局可按实刻起局，子时跨日须标明次日和交节秒。
+export function layoutWindow(time) {
+  const end = cutoff(time, true);
+  return (
+    time.replace("T", " ") +
+    "–" +
+    (end < time.slice(11, 16) ? "次日" : "") +
+    end
+  );
+}
+
+function cutoff(time, layout) {
   const [h, m, second = 0] = time.slice(11).split(":").map(Number);
   const minute = h * 60 + m;
-  if (minute >= 1375) return undefined;
-  const end = Math.floor((minute + 65) / 120) * 120 + 55;
+  if (!layout && minute >= 1375) return undefined;
+  const change = Math.floor((minute + 65) / 120) * 120 + 55;
+  const end = time.startsWith("2099-12-31T") ? Math.min(change, 1440) : change;
   const at = Date.parse(time + "+08:00");
   const next = getSolarTermsOfYear(Number(time.slice(0, 4))).find(
     t => t.utcMs > at
@@ -517,7 +534,7 @@ export function periodEnd(time) {
       .toISOString()
       .slice(11, 19)
       .replace(/:00$/, "");
-  return timeText(end);
+  return timeText(end % 1440);
 }
 
 export function electionCalendar(time, days = 9) {
