@@ -267,6 +267,28 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           ).toBe(true);
           await nav(3);
           expect(await readDay()).toBe("2027-11-24");
+          // 趋势柱与日格共用五档，普通档沿用印本中灰色。
+          const bars = await page.evaluate(() => {
+            const cells = Array.from(
+              document.querySelectorAll(".rr-calendar button")
+            );
+            return Array.from(
+              document.querySelectorAll(".rr-trend button i"),
+              (bar, i) => {
+                const cell = cells[i];
+                return {
+                  color: getComputedStyle(bar).backgroundColor,
+                  expected: cell.classList.contains("rr-bin2")
+                    ? "rgb(145, 158, 158)"
+                    : getComputedStyle(cell).backgroundColor,
+                };
+              }
+            );
+          });
+          expect(bars).toHaveLength(
+            sample.months.find(m => m.id === "2027-11")!.days.length
+          );
+          expect(bars.map(b => b.color)).toEqual(bars.map(b => b.expected));
           expect(await page.$(".rr-detail .rr-phase")).toBeNull();
           if (sample.scope === "basic") {
             // 同一本书来回切日，换段提醒到当天为止。整月原文始终保留。

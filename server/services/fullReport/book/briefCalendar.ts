@@ -12,7 +12,7 @@ import {
   ratingLabels,
   ratingMean,
   ratingBand,
-  ratingColors,
+  ratingTrendColor,
 } from "../../../../shared/fullReportView";
 const day = 86400000;
 const short = (d: string) => d.slice(5, 10).replace("-", "/");
@@ -121,8 +121,7 @@ function scoreStrip(m: Month) {
     .map(({ date, score }) => {
       const delta = (Math.abs(score - 3) / extent) * 48;
 
-      const fill =
-        ratingBand(score) === 2 ? "#919e9e" : ratingColors[ratingBand(score)];
+      const fill = ratingTrendColor(score);
       return (
         '<a href="#day-' +
         date +

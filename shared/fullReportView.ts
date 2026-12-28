@@ -14,6 +14,11 @@ export function ratingBand(score: number) {
     throw Error("日程分數異常");
   return Math.round(score) - 1;
 }
+// 趋势柱沿用日格五档，普通档加深以便在白底辨认。
+export function ratingTrendColor(score: number) {
+  const band = ratingBand(score);
+  return band === 2 ? "#919e9e" : ratingColors[band];
+}
 export function ratingMean(scores: number[]) {
   if (!scores.length) throw Error("日程分數缺漏");
   return (

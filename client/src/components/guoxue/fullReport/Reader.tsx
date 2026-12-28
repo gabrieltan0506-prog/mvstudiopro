@@ -10,6 +10,7 @@ import {
   dayTiming,
   relevantAction,
   ratingRange,
+  ratingTrendColor,
   selectReportAxis,
   basicScoreBands,
   extendedScoreBands,
@@ -282,12 +283,7 @@ function Calendar({
                     style={{
                       height: h + "%",
                       top: (d.score >= 3 ? 50 - h : 50) + "%",
-                      background:
-                        d.score === 3
-                          ? "#919e9e"
-                          : d.score > 3
-                            ? "#26645c"
-                            : "#85464a",
+                      background: ratingTrendColor(d.score),
                     }}
                   />
                 </button>
