@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUp, X } from "lucide-react";
 import {
-  healthAlert,
+  readingAlert,
   healthNotice,
   type ChatReference,
   type ChatReply,
@@ -40,8 +40,8 @@ export function ReadingChat({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
-  const [prior, setPrior] = useState<ReturnType<typeof healthAlert>>("none");
-  const alert = healthAlert(question, prior);
+  const [prior, setPrior] = useState<ReturnType<typeof readingAlert>>("none");
+  const alert = readingAlert(scope, question, prior);
   useEffect(() => {
     const el = box.current!;
     el.showModal();
@@ -332,8 +332,15 @@ export function ReadingChat({
           placeholder="想进一步了解哪一项？"
           value={question}
           onChange={e => {
-            setQuestion(e.target.value);
-            setPrior(healthAlert(e.target.value, prior));
+            const next = e.target.value;
+            // 逐字输入“适不适合”时先显示提醒，补全相邻词才解除临时提示。删除和改写保留原提醒。
+            const completing =
+              scope === "report" &&
+              /不[适適]$/.test(question) &&
+              next.startsWith(question) &&
+              /^[合宜]/.test(next.slice(question.length));
+            if (!completing) setPrior(alert);
+            setQuestion(next);
           }}
         />
         {alert !== "none" ? (

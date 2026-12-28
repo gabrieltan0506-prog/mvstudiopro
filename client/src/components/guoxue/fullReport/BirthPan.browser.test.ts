@@ -396,6 +396,20 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
       await page.waitForSelector(source);
       await page.select(source, "m2028-04");
       expect(await page.$eval(source, e => e.value)).toBe("m2028-04");
+      const draft = "dialog textarea";
+      await page.type(draft, "本月適不適");
+      expect(await page.$("dialog footer [role=alert]")).not.toBeNull();
+      await page.type(draft, "合開業？");
+      expect(await page.$("dialog footer [role=alert]")).toBeNull();
+      await page.click("dialog .rd-btn.primary");
+      expect(await page.$eval(draft, el => el.readOnly)).toBe(true);
+      await page.click("dialog .rd-head button");
+      await page.type(draft, "身体不适，合同怎么办");
+      await page.$eval(draft, el => el.select());
+      await page.type(draft, "本月适不适合开业？");
+      expect(await page.$("dialog .rd-btn.primary")).toBeNull();
+      await page.click("dialog .rd-head button");
+      expect(await page.$("dialog footer [role=alert]")).toBeNull();
       await page.select(source, "d" + date);
       expect(await page.$eval(source, e => e.value)).toBe("d" + date);
       expect(

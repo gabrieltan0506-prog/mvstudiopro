@@ -5,7 +5,7 @@ import {
   type ChatRequest,
   type ChatReply,
   type ChatTurn,
-  healthAlert,
+  readingAlert,
   chatLocalReply,
   chatRequestSchema,
 } from "../../../shared/fullReportChat";
@@ -345,7 +345,7 @@ export function workspace(member: Member, dep: Dependencies) {
   }
   async function chat(id: string, raw: ChatRequest) {
     const req = chatRequestSchema.parse(raw);
-    const alert = healthAlert(req.question);
+    const alert = readingAlert(req.scope, req.question);
     if (alert !== "none") return chatLocalReply(alert);
     const { item } = await account.lookup(id);
     const check = (entry: RecordItem) => {

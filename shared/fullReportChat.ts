@@ -48,6 +48,21 @@ export function healthAlert(
   return "none";
 }
 
+// 仅命书问答区分“不适合开业”和“身体不适”。先认连续词，避免把“不适，合同…”拼成“不适合”。
+// 周方案、饮食限制与养生问答保留原检查。
+export function readingAlert(
+  scope: ChatScope,
+  text: string,
+  prior: HealthAlert = "none"
+) {
+  return healthAlert(
+    scope === "report"
+      ? text.replace(/不[适適](?:合(?![并併])|宜)/g, "不宜")
+      : text,
+    prior
+  );
+}
+
 export function healthNotice(alert: HealthAlert): string {
   if (alert === "none") return "";
   const message = "请尽早到正规医疗机构就医，由医生评估。";

@@ -4,6 +4,7 @@ import {
   chatLocalReply,
   chatRequestSchema,
   healthAlert,
+  readingAlert,
   type ChatReply,
   type ChatRequest,
 } from "../../../shared/fullReportChat";
@@ -94,7 +95,7 @@ const chartReading =
   /(?:(?:奇门(?:遁甲)?|阴盘)(?:来|帮我|给我)?(?:起一?局[,，]?)?|起一?局[,，]?)(?:看看|看一看|看|断|判断|判|分析|推算|测)?(?:一下)?/;
 const chartThenDate = new RegExp(
   chartReading.source +
-    "[,，]?(?:" +
+    "[,，]?(?:我们?|本人)?(?:" +
     calendarDate.source +
     ")(?![0-9]|所在|所属)"
 );
@@ -118,7 +119,10 @@ function asksAboutEvent(text: string) {
 }
 // 只问交节起止仍是月问。把同句里另按八字核日的分句分开。
 const dayChoice =
-  /(?:哪[一几]?[天日]|哪个日子|几号|[一二三四五六七八九十0-9]{1,3}[日号])(?:最|更|比较|才|是否|可以|能否)?(?:适[合宜]|宜|吉|不宜|开业|签[约字]|递件|交接|出发|办(?:理)?贷款|去(?:办|见|签|递))|(?:帮我|给我|替我|请|用奇门|按奇门)择日|[选挑]个?吉[日时]/;
+  /(?:哪[一几]?[天日]|哪个日子|几号|[一二三四五六七八九十0-9]{1,3}[日号])(?:最|更|比较|才|是否|可以|能否|能|会)?(?:(?:不|适不)?适[合宜]|宜|吉|不宜|有结果|出结果|到[账帐]|获批|开业|签[约字]|递件|交接|出发|办(?:理)?贷款|去(?:办|见|签|递))|(?:帮我|给我|替我|请|用奇门|按奇门)择日/;
+// 单问择日和流月的区别可以解释。明确要挑日子、时辰时，不把它当作节月分析。
+const pickTime =
+  /(?:挑|选|推荐|找)[^，,。？！；;]{0,16}?(?:吉日|吉时|好日子|好时辰|的日子|的时辰)(?!表|吉时表|[与和跟](?:奇门)?(?:流月|节月))/;
 // 月页也能发起追问。具体周、时辰和钟点只限问运势或办事，保留出生时辰、交节时间和术语问题。
 const shortPeriod =
   /(?:本|这|下|上)个?(?:周|星期|礼拜)末?(?![末一二三四五六日天])|周末|哪一?个?时辰|几点|[子丑寅卯辰巳午未申酉戌亥]时|[零一二三四五六七八九十两0-9]{1,3}点半?|[0-2]?\d:[0-5]\d/;
@@ -126,7 +130,7 @@ const shortForecast = new RegExp(
   "(?:" +
     shortPeriod.source +
     ")" +
-    "[,，]?(?:的|最|更|比较|是否|可以|能否|可不可以)?(?:适[合宜]|宜|吉凶|运势|工作运|开业|签约|递件|交接|出发|办妥|去办)"
+    "[,，]?(?:的|最|更|比较|是否|可以|能否|可不可以)?(?:(?:不|适不)?适[合宜]|宜|不宜|吉凶|运势|工作运|开业|签约|递件|交接|出发|办妥|去办)"
 );
 function selectsQimenDay(text: string) {
   return text
@@ -135,6 +139,7 @@ function selectsQimenDay(text: string) {
       part =>
         qimenTerms.test(part) &&
         (dayChoice.test(part) ||
+          pickTime.test(part) ||
           shortForecast.test(part) ||
           /逐时(?:辰)?(?:分析|断|看|预测)|按(?:每个)?时辰(?:分析|预测)/.test(
             part
@@ -246,10 +251,11 @@ export async function answerReportChat(
   models: ChatModels = reportChatModels
 ): Promise<ChatReply> {
   const previous = context.history ?? [];
-  const alert = healthAlert(
+  const alert = readingAlert(
+    raw?.scope,
     typeof raw?.question === "string" ? raw.question : "",
     previous.reduce<ChatReply["alert"]>(
-      (prior, t) => healthAlert(t.question, prior),
+      (prior, t) => readingAlert(raw?.scope, t.question, prior),
       "none"
     )
   );
@@ -271,7 +277,7 @@ export async function answerReportChat(
       t =>
         !privateDisclosure(t.question) &&
         !privateDisclosure(t.answer) &&
-        healthAlert(t.answer) === "none"
+        readingAlert(raw?.scope, t.answer) === "none"
     )
     .map(t => ({
       question: cn(t.question).slice(0, 500),
@@ -354,7 +360,7 @@ export async function answerReportChat(
       (!safeExtract && !new RegExp("[\\p{L}]", "u").test(answer)) ||
       (!safeExtract &&
         (diagnosis.test(answer) ||
-          healthAlert(answer) !== "none" ||
+          readingAlert(input.scope, answer) !== "none" ||
           /命定|必定|一定会|必然发生|保收益|\x60{3}/.test(answer) ||
           (!why && method.test(answer))))
     )

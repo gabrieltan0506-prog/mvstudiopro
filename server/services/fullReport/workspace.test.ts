@@ -1735,6 +1735,39 @@ it("签发跨年且已过冬至，月问仍能核对大雪与小寒，日问只�
   expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18, 18]);
 });
 
+it("命书适不适合开业与身体不适分开，既有提醒和实际症状仍优先", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const capture = vi.fn(async () =>
+    JSON.stringify({
+      answer: "资料还不齐时不适合开业，先核对分工。",
+      citations: [0],
+    })
+  );
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const req = {
+    ...question(),
+    scope: "report" as const,
+    reference: { month: "2026-12" },
+    question: "奇門看本月適不適合開業？",
+  };
+  const reply = await app.chat(id, req);
+  expect(reply.status).toBe("answered");
+  expect(await app.chat(id, req)).toEqual(reply);
+  const send = (question: string) =>
+    app.chat(id, { ...req, requestId: randomUUID(), question });
+  expect((await send("如果不适宜开业，先做什么？")).status).toBe("answered");
+  expect((await send("奇门看明天适不适合开业？")).status).toBe("refused");
+  expect((await send("身体不适，合同先放着吗？")).alert).toBe("medical");
+  expect((await send("身體不適合併其他情況")).alert).toBe("medical");
+  expect((await send("不适合开业，我身体不适")).alert).toBe("medical");
+  expect((await send("胸痛时适不适合开业？")).alert).toBe("emergency");
+  expect(capture).toHaveBeenCalledTimes(2);
+  expect(Array.from(x.charges.values())).toEqual([500, 18, 18]);
+  expect((await app.read(id)).recent).toHaveLength(2);
+});
+
 it("命书月页区分奇门择日、独立问局与节月起止，不把越界日答写回", async () => {
   const { x, app, id } = await bookFixture("yinpan", true);
   const send = (text: string) =>
@@ -1764,6 +1797,18 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     });
   }
   for (const text of [
+    "用奇門看本月哪天不適合簽約？",
+    "用奇門看這個月十五日適不適合簽約？",
+    "本月的申時適不適合出發，請按奇門看。",
+    "用奇門看本月哪天能有結果？",
+    "請按奇門看本月幾號能到帳？",
+    "用奇門幫我挑個好日子開業。",
+    "請用奇門選本月開業吉日。",
+    "按陰盤選開業的吉時。",
+    "用奇門看我明天貸款會批嗎？",
+    "奇門看本月哪天有結果？",
+    "請按奇門挑一個適合簽約的日子。",
+    "用奇門選這個月的吉日吉時。",
     "這個月奇門看哪天辦貸款比較好？",
     "按奇門看本月哪幾天適合遞件？",
     "用奇門看這個月哪天去見客戶更好？",
@@ -1808,9 +1853,19 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     JSON.stringify({ answer: "按奇门看，本月午时适合开业。", citations: [0] })
   );
   expect((await send("本月留意什么安排？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "建议按奇门挑选本月开业吉时。", citations: [0] })
+  );
+  expect((await send("本月计划如何安排？")).status).toBe("refused");
   expect((await app.read(id)).recent).toHaveLength(0);
   expect(Array.from(x.charges.values())).toEqual([500]);
   for (const text of [
+    "我在哪找吉日吉時表，奇門月頁還是日頁？",
+    "用奇門看本月，按八字查哪天不適合開業。",
+    "用奇門看我明天所在的節月。",
+    "奇門選吉日與流月分析有何區別？",
+    "請按奇門看本月，另用八字選開業吉日。",
+    "吉日吉时表在哪里看？奇门只到月吗？",
     "另起现场问事盘可以移星换斗吗？",
     "这张盘里怎么转到东北工作？",
     "奇门流月从哪几天开始？",
@@ -1829,7 +1884,7 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     "不用奇門，看八字哪個時辰適合簽約？",
   ])
     expect((await send(text)).status, text).toBe("answered");
-  expect(Array.from(x.charges.values())).toEqual([500, ...Array(16).fill(18)]);
+  expect(Array.from(x.charges.values())).toEqual([500, ...Array(22).fill(18)]);
 }, 30000);
 
 it.each(["1988-02-10", "1988-02-11", "1988-02-12"])(
