@@ -46,6 +46,8 @@ for (let ju = 1; ju <= 9; ju++) {
         r.pending,
         cell.harms.some(v => v !== "空亡")
       );
+      if (r.pending) A.match(r.text, /先解.+，再复核/);
+      A.doesNotMatch(r.text, /再布局/);
       if (r.pending && cell.void) seen.add("混合");
       for (const h of cell.harms) seen.add(h);
     }

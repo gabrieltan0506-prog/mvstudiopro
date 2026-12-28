@@ -470,6 +470,51 @@ async function checkRetry(page, host, button, pages) {
         await p.$eval("#siteLayout", el => el.scrollWidth <= el.clientWidth + 1)
       );
       A.deepEqual(errors, []);
+      // 对宫刑墓兼空。即便现场勾选已处理，原局和转后的限制仍须列在登记处。
+      if (width === 320) {
+        await p.goto(pathToFileURL(process.argv[2]).href);
+        await set("#time", "2029-12-02T00:00");
+        await p.click("#manual > summary");
+        await p.click("#layoutMonthRun");
+        await p.waitForSelector(panel + "summary");
+        await p.click(panel + "summary");
+        await p.waitForSelector(page);
+        await filter(3, "2029-12-02");
+        const id = await p.$eval(
+          option,
+          el =>
+            [...el.options].find(x => /06:55.*9局.*顺转5宫/.test(x.text))?.value
+        );
+        A.notEqual(id, undefined);
+        await p.select(option, id);
+        A.match(await text(page), /先解己击刑、乙入墓，再复核；空亡只标不解/);
+        await set(clock, "08:54:59");
+        await p.click(panel + ".audit-use");
+        await p.waitForSelector("#shift[open]");
+        await p.click("#shiftSite");
+        const confirm = "#siteLayout .opposite-check + label input";
+        const notes = "#siteLayout .shift-place";
+        A.equal(await p.$(notes), null);
+        await p.click(confirm);
+        A.match(
+          await text(notes),
+          /原局五不遇时.*转后星反吟.*转后门伏吟.*日时宫腾蛇.*暂不摆放/
+        );
+        await set(notes + " textarea", "现场记录");
+        await p.click(confirm);
+        A.equal(await p.$(notes), null);
+        await p.click(confirm);
+        A.equal(await p.$eval(notes + " textarea", el => el.value), "");
+        A.match(await text(notes), /暂不摆放/);
+        const detached = await p.$(confirm);
+        await p.select("#shiftJu", "1");
+        await detached.evaluate(el => {
+          el.checked = true;
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        A.equal(await p.$(notes), null);
+        A.deepEqual(errors, []);
+      }
       if (width === 1280) {
         await p.goto(pathToFileURL(process.argv[2]).href);
         await set("#time", "2026-12-30T10:55");

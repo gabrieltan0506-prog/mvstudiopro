@@ -162,9 +162,24 @@ export function bindShift($, escape) {
         board,
         bridge ? [...positions, bridge] : positions
       );
+      // 对宫复核只开放现场记录，不解除原局、转后和取用方本身的限制。
+      const limits = [
+        ...(plan.entry.limits ?? []),
+        ...positions.flatMap(n => {
+          const cell = board.cells[n];
+          return cell.labels.map(label => cell.direction + label);
+        }),
+      ];
       afterOpposite(layout, review, () => {
         const notes = document.createElement("div");
         notes.className = "shift-place";
+        if (limits.length) {
+          const warning = document.createElement("p");
+          warning.className = "warn";
+          warning.textContent =
+            "本盘仍有" + limits.join("、") + "。仅作现场记录，暂不摆放。";
+          notes.append(warning);
+        }
         for (const n of positions) notes.append(noteFor(board.cells[n]));
         if (bridge) {
           const title = document.createElement("strong");

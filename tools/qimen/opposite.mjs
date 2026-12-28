@@ -10,7 +10,7 @@ export function oppositeReview(board, positions = [board.day, board.hour]) {
       cell.direction +
       "：" +
       [
-        required.length ? "先解" + required.join("、") + "，再布局" : "",
+        required.length ? "先解" + required.join("、") + "，再复核" : "",
         vacant ? "空亡只标不解" : "",
         !cell.labels.length ? "无四害" : "",
       ]
@@ -43,6 +43,7 @@ export function afterOpposite(parent, review, create) {
   label.append(check, "已在现场处理上述对宫的刑、迫或墓并复核");
   check.oninput = e => {
     e.stopPropagation();
+    if (!check.isConnected || !parent.contains(check)) return;
     body.replaceChildren();
     if (check.checked) body.append(create());
   };
