@@ -181,6 +181,43 @@ describe("人生指引计划的印本和工作簿", () => {
     for (const file of zip.file(/\.csv$/))
       expect((await file.async("string")).includes(subjectId)).toBe(false);
   }, 15000);
+  it.each([
+    ["2027-01-04", "收录期日均分", 1],
+    ["2026-12-07", "收錄期日均分", 29],
+  ] as const)(
+    "节月趋势按实际收录的起止日显示均分 %s",
+    async (issueDay, caption, count) => {
+      const { report, html } = prepareBook(reader, person, lib, {
+        ...(count === 1 ? {} : authorized()),
+        issueDay,
+      });
+      const days = report.months[0].days;
+      expect(days).toHaveLength(count);
+      const average = (
+        Math.round(
+          days.reduce((n, d) => n + Math.round(d.score * 10), 0) / days.length
+        ) / 10
+      ).toFixed(1);
+      const firstPage = html.split('id="m-2026-12"')[1].split("</section>")[0];
+      expect(firstPage).toContain(
+        (count === 1 ? "期均" : "月均") + "</small> <b>" + average + "</b>"
+      );
+      const zip = await JSZip.loadAsync(await tableau(report));
+      const monthly = await zip.file("Data/monthly.csv")!.async("string");
+      const [header, first] = monthly.trim().split("\r\n");
+      expect(header.endsWith('"月均","最低","最高"')).toBe(true);
+      expect(first.startsWith('"' + issueDay + '","2027-01-04",')).toBe(true);
+      expect(first.split(",").at(-3)).toBe(average);
+      const xml = await zip.file("Guide.twb")!.async("string");
+      const sheet =
+        xml.match(
+          /<worksheet name="[^"]*月[趋趨][势勢]">[\s\S]*?<\/worksheet>/
+        )?.[0] ?? "";
+      expect(sheet).toContain('caption="' + caption + '"');
+      expect(sheet).toContain("[sum:月均:qk]");
+      expect(sheet).toMatch(/<rows>[^<]*起日[^<]*止日[^<]*<\/rows>/);
+    }
+  );
   it("五档边界一致，拒绝旧百分制和异常精度", () => {
     expect(
       [1, 1.4, 1.5, 2.4, 2.5, 3.4, 3.5, 4.4, 4.5, 5].map(ratingBand)

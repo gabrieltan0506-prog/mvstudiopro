@@ -139,7 +139,7 @@ function data(d: Report, custom?: Working): Data[] {
       views: [
         {
           title: "節月趨勢",
-          rows: ["起日", "主題"],
+          rows: ["起日", "止日", "主題"],
           columns: ["月均"],
           value: "月均",
           mark: "Bar",
@@ -212,12 +212,19 @@ export async function tableau(d: Report, custom?: Working) {
       const f = tr(k),
         num = typeof rows[0][i] === "number",
         type = num ? "real" : "string";
+      // 首个节月可能只收录一天。仅改视图标题，保留原 CSV 和工作簿字段引用。
+      const label =
+        id === "monthly" && k === "月均"
+          ? ' caption="' + esc(tr("收錄期日均分")) + '"'
+          : "";
       return {
         k,
         f,
         num,
         def:
-          '<column datatype="' +
+          "<column" +
+          label +
+          ' datatype="' +
           type +
           '" name="[' +
           f +
