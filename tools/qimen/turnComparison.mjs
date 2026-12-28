@@ -2,7 +2,7 @@ import { stemPairs, wonderControl } from "./combinations.mjs";
 import { names } from "./patternBook.mjs";
 import { restRestriction } from "./doorDirections.mjs";
 
-function conditions(cell) {
+function conditions(cell, opposite) {
   return [
     cell.direction + cell.name,
     cell.labels.join("、") || "无四害",
@@ -10,6 +10,11 @@ function conditions(cell) {
     ...cell.blocks,
     wonderControl(cell)?.name,
     restRestriction(cell),
+    "对宫" +
+      opposite.direction +
+      "（" +
+      (opposite.labels.join("、") || "无四害") +
+      "）",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -41,8 +46,8 @@ export function compareRoles(before, after) {
         ...pairs,
         "暗干" + b.shiftedOuter,
       ].join(" · "),
-      from: conditions(a),
-      to: conditions(b),
+      from: conditions(a, before.cells[10 - a.n]),
+      to: conditions(b, after.cells[10 - b.n]),
     };
   });
 }

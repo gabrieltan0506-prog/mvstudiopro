@@ -1,9 +1,16 @@
 // 现场实务，仅用于布局。读取原位或试转后的实际对宫，不改变本宫、旬空和择吉。
 export function oppositeReview(board, positions = [board.day, board.hour]) {
-  const rows = [...new Set(positions)].map(n => {
+  const targets = new Set(positions);
+  const rows = [...targets].map(n => {
     const cell = board.cells[10 - n];
     const required = cell.labels.filter(label => label !== "空亡");
     const vacant = cell.labels.includes("空亡");
+    // 日时互为对宫时，另一方也在取用。空亡不作对宫待解项，仍须核本方。
+    let vacancy = vacant ? "空亡只标不解" : "";
+    if (vacant && targets.has(cell.n))
+      vacancy += required.length
+        ? "。兼作取用方，先解其余项，不按单空补物"
+        : "。兼作取用方，单空须核同一件实物";
     const text =
       board.cells[n].direction +
       "的对宫" +
@@ -11,7 +18,7 @@ export function oppositeReview(board, positions = [board.day, board.hour]) {
       "：" +
       [
         required.length ? "先解" + required.join("、") + "，再复核" : "",
-        vacant ? "空亡只标不解" : "",
+        vacancy,
         !cell.labels.length ? "无四害" : "",
       ]
         .filter(Boolean)

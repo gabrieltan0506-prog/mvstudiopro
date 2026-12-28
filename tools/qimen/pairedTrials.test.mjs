@@ -60,6 +60,22 @@ for (const t of times) {
           cell.sky.length * cell.ground.length === 4
         );
         A.ok(row.to.includes(cell.labels.join("、") || "无四害"));
+        for (const [summary, view, n] of [
+          [row.from, trials[0].board, cell.from],
+          [row.to, b, cell.n],
+        ]) {
+          const opposite = view.cells[10 - n];
+          const marks = palaceLabels(10 - n, opposite, view.chief);
+          A.ok(
+            summary.endsWith(
+              "对宫" +
+                opposite.direction +
+                "（" +
+                (marks.join("、") || "无四害") +
+                "）"
+            )
+          );
+        }
       }
       const move = n => ring[(ring.indexOf(n) + 8 + delta) % 8];
       for (const [i, x] of rolePositions(b).entries()) {

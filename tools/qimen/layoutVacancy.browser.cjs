@@ -30,6 +30,35 @@ const { pathToFileURL } = require("node:url");
       p.$$eval(s + warning, els =>
         els.filter(e => e.getClientRects().length).map(e => e.innerText)
       );
+    // 选印不带展开的逐宫明细，须单独核对印件中的对宫说明。
+    const checkSummary = async (direction, expected) => {
+      const summary = await p.$$eval(
+        "#pairDetail > p",
+        ns => ns.find(n => n.textContent.includes("的对宫")).textContent
+      );
+      const printed = await p.$eval("#pairDetail .print-trial", button => {
+        const print = window.print;
+        let lines;
+        try {
+          window.print = () => {
+            lines = Array.from(
+              document.querySelectorAll("#print-scroll .pair-role .pair-limit"),
+              n => n.textContent
+            );
+          };
+          button.click();
+        } finally {
+          window.print = print;
+        }
+        return lines;
+      });
+      A.equal(printed.length, 2);
+      const line = printed.find(v => v.includes("对宫" + direction));
+      A.ok(line);
+      A.ok(summary.includes(line.slice(line.indexOf("对宫"))));
+      A.match(line, expected);
+      A.equal(await p.$("#print-scroll"), null);
+    };
     for (const width of [1280, 390, 320]) {
       await p.setViewport({ width, height: 920 });
       await p.goto(
@@ -46,6 +75,7 @@ const { pathToFileURL } = require("node:url");
       await p.click('#pairResult [data-ju="2"]');
       for (const delta of [-2, 2]) {
         await p.click(`#pairResult [data-delta="${delta}"]`);
+        await checkSummary("东北", /先解庚击刑.*兼作取用方.*不按单空补物/);
         const notices = await visible("#pairDetail ");
         A.equal(notices.length, 1);
         A.match(
@@ -63,6 +93,7 @@ const { pathToFileURL } = require("node:url");
         A.deepEqual(await visible("#pairDetail "), []);
       }
       await p.click('#pairResult [data-delta="-1"]');
+      await checkSummary("正东", /兼作取用方.*单空须核同一件实物/);
       const row = '#pairDetail .layout-remedy [data-position="3"]';
       await p.click("#pairDetail .layout-remedy summary");
       A.match(
@@ -72,6 +103,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(await visible("#pairDetail "), []);
       await p.click('#pairResult [data-ju="3"]');
       await p.click('#pairResult [data-delta="1"]');
+      await checkSummary("正东", /先解戊击刑.*空亡只标不解$/);
       A.match(
         await p.$eval('#pairDetail [data-position="3"]', n => n.textContent),
         /对宫空亡只标不解/

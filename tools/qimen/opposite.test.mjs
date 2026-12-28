@@ -59,3 +59,23 @@ const opt = siteLayouts(manualChart("2032-01-01T16:17", 7), {
   places: [6, 7],
 }).options[0];
 A.match(opt.opposite.text, /正东.*先解戊击刑/);
+
+// 同一宫只作对宫、又作取用方时，刑迫墓和空亡标记不变，核物提示随取用身份变化。
+for (const [delta, n, expected] of [
+  [-2, 8, /先解庚击刑.*兼作取用方.*不按单空补物/],
+  [-1, 3, /兼作取用方.*单空须核同一件实物/],
+]) {
+  const trial = pairedTrials(manualChart("2033-04-01T20:17:41", 2)).find(
+    t => t.delta === delta
+  );
+  const b = trial.board;
+  const single = oppositeReview(b, [10 - n]).rows[0];
+  const dual = oppositeReview(b, [10 - n, n, n]);
+  A.equal(dual.rows.length, 2);
+  A.equal(dual.rows[0].vacant, true);
+  A.equal(single.vacant, true);
+  A.deepEqual(single.required, dual.rows[0].required);
+  A.match(dual.rows[0].text, expected);
+  A.doesNotMatch(single.text, /兼作取用方|补物|同一件/);
+  A.equal(dual.pending, trial.opposite.pending);
+}
