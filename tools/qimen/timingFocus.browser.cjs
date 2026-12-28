@@ -371,6 +371,62 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#palaceInfo h3"), /兑七/);
       await p.select("#timingUnit", "hour");
       await jump(await p.$("#timingResult button"), "7", "Space");
+      // W-V31 巳时与 W09 ¶2919 申时。转后同宫不合并两人的原宫。
+      await p.click("#love");
+      const single = "#timingResult > [data-love-route]";
+      const both = ".love-schedule [data-love-route]";
+      const pair = async () => {
+        await p.click(".love-schedule summary");
+        await p.waitForSelector(both);
+        return text(both);
+      };
+      await setTime("2006-06-27T10:00");
+      await p.select("#timingRole", "1");
+      A.match(
+        await text(single),
+        /伴侣不在场.*艮八宫.*远空参看乾六宫.*冲填仍看艮八宫/
+      );
+      A.match(await pair(), /两人原宫不同，转后同看乾六宫/);
+      const ref = await p.$('.love-schedule [data-review-palace="6"]');
+      A.match(
+        await ref.evaluate(e => e.textContent),
+        /求测人丁原宫、伴侣远空参看/
+      );
+      await ref.focus();
+      await p.keyboard.press("Enter");
+      A.equal(await current(), "6");
+      A.equal(await p.$eval("#timingRole", el => el.value), "1");
+      await jump(await p.$("#timingResult .when-period"), "8");
+      await p.click(".love-schedule summary");
+      await ref.evaluate(el => el.click());
+      A.equal(await current(), "8");
+      await setTime("2006-06-27T16:40");
+      await p.select("#timingRole", "1");
+      await ref.evaluate(el => el.click());
+      A.equal(await current(), "1");
+      A.match(await text(single), /取壬，原在坎一宫，直接看原宫/);
+      A.doesNotMatch(await pair(), /远空|乾六/);
+      // 同宫分转、再空止、伏吟转入空宫分别复核。
+      await setTime("2026-01-01T15:27");
+      A.match(await pair(), /近空参看巽四宫.*远空参看坎一宫.*冲填只算一组/);
+      A.equal((await p.$$(".love-schedule section")).length, 4);
+      A.equal((await p.$$(".love-schedule [data-review-palace]")).length, 3);
+      await p.click('.love-schedule [data-love-role="partner"]');
+      A.equal(await current(), "2");
+      A.match(await text(single), /伴侣不在场.*坤二宫.*远空参看坎一宫/);
+      await setTime("2026-01-03T23:27");
+      await p.select("#timingRole", "1");
+      A.match(
+        await text(single),
+        /远空参看艮八宫。转入宫也空，到此为止.*冲填仍看震三宫/
+      );
+      await setTime("2026-01-04T03:27");
+      await p.select("#timingRole", "1");
+      A.match(
+        await text(single),
+        /伏吟远转参看坎一宫。原宫不空.*冲填仍看坤二宫/
+      );
+      A.match(await text("#timingResult .review-key"), /对宫冲动/);
       // 本人的伴侣在场，不能替新对象的伴侣回答。近空、远空均回原宫。
       await p.click("#love");
       await setTime("2025-08-01T13:41");

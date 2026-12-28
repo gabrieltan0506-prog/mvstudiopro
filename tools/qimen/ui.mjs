@@ -689,6 +689,60 @@ function goodsGuide({ positions, roles }, p, marks) {
   return note;
 }
 
+// W09 ¶2038、2796，W-V31 15:18–15:38。双方各按在场情况参看，仍回各自原宫取期。
+function loveGuide(positions, points, marks) {
+  const guide = document.createElement("div");
+  guide.dataset.loveRoute = "";
+  const write = value => {
+    const line = document.createElement("p");
+    line.textContent = value;
+    guide.append(line);
+  };
+  // 图例按首次出现的宫位着色。先标两处原宫，避免一方的参看宫遮住另一方的原宫。
+  for (const p of points)
+    marks.push([
+      p.n,
+      p.role.split("（")[0] + p.stem + "原宫",
+      p.kind === "self" ? 5 : 4,
+    ]);
+  const paths = points.map(p => {
+    const pos = positions.find(
+      v => v.role === p.role && v.n === p.n && v.stem === p.stem
+    );
+    if (!pos) throw Error("请重新核对双方的取期对象。");
+    const name = p.role.split("（")[0];
+    if (pos.reason) marks.push([pos.dest, name + pos.method + "参看", 3]);
+    const route = pos.reason
+      ? "，按" + pos.method + "参看" + pos.cell.name + "宫。" + routeStop(pos)
+      : "，直接看原宫。";
+    write(
+      name +
+        (pos.present ? "在场" : "不在场") +
+        "，取" +
+        p.stem +
+        (p.stem === "甲" ? "随值符" : "") +
+        "，原在" +
+        p.palace +
+        "宫" +
+        route
+    );
+    return pos;
+  });
+  const [a, b] = paths;
+  if (!b) {
+    if (a.reason) write("冲填仍看" + a.base.name + "宫，参看宫不另取期。");
+  } else if (a.n === b.n) {
+    write(
+      "两人原在同一宫，" +
+        (a.dest !== b.dest ? "虽分开参看，" : "") +
+        "冲填只算一组。"
+    );
+  } else if (a.dest === b.dest) {
+    write("两人原宫不同，转后同看" + a.cell.name + "宫，冲填仍分看各自原宫。");
+  }
+  return guide;
+}
+
 function selectedTiming(points) {
   const role = $("#timingRole");
   return role ? points.find(p => p.id === role.value) : points[0];
@@ -790,11 +844,13 @@ function timingPanel(r, focus, query) {
       <small>北京时间，含起点、不含终点。${{ year: "立春换年。", month: "按交节时刻换月。", day: "阴盘按子初提前五分钟，22:55 换日。", hour: "阴盘提前五分钟交时，子时从 22:55 到次日 00:55。" }[unit]}这些是历法推算的候选时段。冲、填提示事情可能有动静，不代表一定成事。</small>`;
       // 标的是问事原宫。候选年月、日时与转宫均不替换此盘。
       const product = p.kind === "goods";
+      const love = p.topic === "love";
       const marks = [
         [p.n, (product ? "时干" + p.stem + " · " : "") + "填实 " + p.fill, 5],
         [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
       ];
       if (product) output.prepend(goodsGuide(r, p, marks));
+      if (love) output.prepend(loveGuide(r.positions, [p], marks));
       output.prepend(
         reviewBoard(
           c,
@@ -802,7 +858,7 @@ function timingPanel(r, focus, query) {
           marks,
           p.kind === "seat"
             ? { focus, directions: seatLabels }
-            : product
+            : product || love
               ? { focus }
               : undefined
         )
@@ -831,7 +887,6 @@ function timingPanel(r, focus, query) {
         variant.append(title, note);
         output.append(variant);
       }
-      const love = p.topic === "love";
       if ((p.topic === "rank" || love) && points.length > 1) {
         const compare = document.createElement("details");
         compare.className = love ? "love-schedule" : "rank-schedule";
@@ -853,17 +908,19 @@ function timingPanel(r, focus, query) {
             return;
           const hint = document.createElement("p");
           hint.textContent = love
-            ? "一段时间只列一次。填实、冲实与冲动各归原宫。两人同宫或相对时不能算两份证据。转后相对另看，不据此断定分合（W09 第3152、3163、3174段）。点选人物回看原宫。"
+            ? "一段时间只列一次。填实、冲实与冲动各归原宫。双方原宫相同或相对，不能算两份证据。转后相对另看，不据此断定分合（W09 第3152、3163、3174段）。点图例看宫位，点时段中的人物切换取期对象。"
             : "同一时段只列一次。岗位调整、上级提名与正式任命分别核实。原例中有人获提名后仍未升职（W09 第4191段）。点选角色回看原宫。";
           compare.append(hint);
-          if (love)
+          if (love) {
+            const pairMarks = [];
+            const guide = loveGuide(r.positions, points, pairMarks);
             compare.append(
-              reviewBoard(
-                c,
-                "感情问事 · 双方原宫",
-                points.map(v => [v.n, v.role.split("（")[0] + v.stem])
-              )
+              reviewBoard(c, "感情问事 · 双方原宫与参看宫", pairMarks, {
+                focus,
+              }),
+              guide
             );
+          }
           if (!love && points.some(v => v.kind === "peer")) {
             const source = rankSourceNote(c, p);
             if (source) {

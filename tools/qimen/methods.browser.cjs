@@ -65,11 +65,16 @@ const { launch } = require("puppeteer"),
         ),
         []
       );
-    async function timingBoard(n, palace, label) {
+    async function timingBoard(n, palace, label, reference) {
       const fig = "#timingResult figure";
       A.equal((await p.$$(fig)).length, 1);
       A.equal((await p.$$(fig + " [data-slot]")).length, 9);
-      A.equal((await p.$$(fig + " [data-slot][data-tone]")).length, 2);
+      A.deepEqual(
+        await p.$$eval(fig + " [data-slot][data-tone]", cells =>
+          cells.map(el => Number(el.dataset.slot)).sort()
+        ),
+        [n, 10 - n, ...(reference ? [reference] : [])].sort()
+      );
       A.match(await t(fig + ' [data-slot="' + n + '"] .qf-note'), /填实/);
       A.match(await t(fig + ' [data-slot="' + (10 - n) + '"] .qf-note'), label);
       A.equal(
@@ -86,6 +91,16 @@ const { launch } = require("puppeteer"),
         A.equal(await p.$("#electStyle, #electPrint, #electDetail"), null);
       };
       const current = '#electDetail [data-board="period"]';
+      // 只把指定的研习说明正文分开检查。保留标题、全部候选、明细及印版文字。
+      const selectionText = async selector =>
+        p.$eval(selector, root => {
+          const copy = root.cloneNode(true);
+          for (const id of ["electLaunchReview", "electProjectSources"]) {
+            const box = copy.querySelector("details#" + id + ":not([open])");
+            if (box) box.replaceWith(box.querySelector("summary"));
+          }
+          return copy.textContent;
+        });
       const simplified = async () => {
         A.equal(await p.$eval("main", el => el.offsetWidth), 0);
         A.equal(
@@ -95,7 +110,7 @@ const { launch } = require("puppeteer"),
           null
         );
         A.doesNotMatch(
-          await t("#election"),
+          await selectionText("#election"),
           /伏吟|反吟|五不遇|筛查|临[腾螣]蛇|[腾螣]蛇不取|阴遁|阳遁|[0-9一二三四五六七八九]局|庚加庚|四害|空亡|击刑|入墓|门迫|未通过|不取|中性|问时局|预排局|原局|复核|未判定|W[0-9]{2}|¶|undefined|NaN/
         );
       };
@@ -139,6 +154,24 @@ const { launch } = require("puppeteer"),
         await cleared();
         await run();
         A.equal(await p.$$eval(buttons, xs => xs.length), expected.length);
+        const review = "#electLaunchReview";
+        const sources = "#electProjectSources";
+        A.equal(!!(await p.$(review)), topic === "launch");
+        A.equal(!!(await p.$(sources)), topic !== "work");
+        if (topic === "launch")
+          A.match(
+            await t(review),
+            /共查 276 段，时干临开门 35 段，入选 2 段.*W24.*W27/s
+          );
+        if (topic !== "work")
+          A.match(
+            await t(sources),
+            /签约或启动.*双盘查蛇.*仅保留出处，普通择吉不采用/s
+          );
+        A.equal(
+          await p.$(":is(#electLaunchReview,#electProjectSources)[open]"),
+          null
+        );
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
         A.equal(await p.$(buttons + '[data-row="0"][data-period="10"]'), null);
         A.equal(await p.$(buttons + '[data-row="10"][data-period="3"]'), null);
@@ -308,6 +341,8 @@ const { launch } = require("puppeteer"),
           "工作、休闲、贵人缘与姻缘",
           "开店营业",
           "经营与出资核对",
+          "签约",
+          "项目启动",
           "装修开工",
         ]
       );
@@ -422,7 +457,7 @@ const { launch } = require("puppeteer"),
           A.ok(await p.$(current + " [data-save-scroll]"));
           A.ok(await p.$(current + " [data-print-scroll]"));
           A.doesNotMatch(
-            await t("#electOutput"),
+            await selectionText("#electOutput"),
             /01-05|四害|悖格|门迫|击刑|入墓|空亡/
           );
           await fit();
@@ -435,7 +470,7 @@ const { launch } = require("puppeteer"),
         A.match(await t("#electOutput"), /暂无.*吉时/);
         A.match(
           await t("#electScope"),
-          /^本次只查开店营业。开店营业与开业仪式分开。本人开业年命.*本次不为签约、项目启动或实际到账推荐吉时.*本盘项目应期/
+          /^本次只查开店营业。开店营业与开业仪式分开。本人开业年命.*签约和项目启动请在“查看内容”中分别选择，按普通通则筛备选。实际到账只查应期。.*本盘项目应期/
         );
         A.ok(await p.$eval("#electPrint", n => n.hidden));
         A.equal(await p.$eval("#electStyle", n => n.offsetWidth), 0);
@@ -516,7 +551,7 @@ const { launch } = require("puppeteer"),
         A.equal(await t("#electTopic option:checked"), label);
         A.match(
           await t("#electScope"),
-          /本次不为签约、项目启动或实际到账推荐吉时。.*原问时间.*财运 → 经营周转 → 本盘项目应期/
+          /签约和项目启动请在“查看内容”中分别选择，按普通通则筛备选。实际到账只查应期。.*原问时间.*财运 → 经营周转 → 本盘项目应期/
         );
         if (topic === "business")
           A.match(
@@ -767,7 +802,16 @@ const { launch } = require("puppeteer"),
       A.equal(await t("#timingRole option:checked"), "伴侣 · 巽四宫");
       A.equal(await t(".love-years"), joined);
       A.match(await t("#timingResult"), /对宫冲动 · 戌、亥/);
-      await timingBoard(4, "巽四", /对宫冲动 戌、亥/);
+      // 伴侣辛在巽四不空。全伏吟另看坤二，不能按坤空改成冲实。
+      await timingBoard(4, "巽四", /对宫冲动 戌、亥/, 2);
+      A.match(
+        await t("#timingResult [data-love-route]"),
+        /伏吟远转参看坤二宫。原宫不空.*冲填仍看巽四宫/
+      );
+      A.match(
+        await t('#timingResult [data-slot="2"] .qf-note'),
+        /伴侣伏吟远转参看/
+      );
       A.ok(await p.$eval("#timingRole", n => n.scrollWidth <= n.clientWidth));
       A.match(
         await t("#timingResult"),
