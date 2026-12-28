@@ -66,6 +66,18 @@ const dates = (r: Pick<ReportReminder, "start" | "endExclusive">) =>
     ? r.start
     : r.start + " 至 " + end(r.endExclusive);
 
+function Phases({ period }: { period: ViewYear | ViewMonth }) {
+  return (
+    <div className="rr-phase">
+      {period.phases.map(t => (
+        <span key={t.start}>
+          {dates(t)}　{phaseLabel(t, " · ")}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function ReadingLinks({ items }: { items: ReadingCitation[] }) {
   return (
     <ul className="rr-citations">
@@ -1066,7 +1078,9 @@ function Reading({
                 问一问{ref.page ? " · 第 " + ref.page + " 页" : ""}
               </button>
             </div>
-            {section !== "day" && <p className="rr-caption">{range(period)}</p>}
+            {(annual || (monthly && !m.phases.length)) && (
+              <p className="rr-caption">{range(period)}</p>
+            )}
             {annual ? (
               <>
                 <p>{y.summary}</p>
@@ -1078,13 +1092,7 @@ function Reading({
                 />
                 <h4>年度提醒</h4>
                 <p>{y.remedy}</p>
-                <div className="rr-phase">
-                  {y.phases.map(t => (
-                    <span key={t.start}>
-                      {dates(t)}　{phaseLabel(t, " · ")}
-                    </span>
-                  ))}
-                </div>
+                <Phases period={y} />
                 <h4>这一年要留意什么</h4>
                 <p>
                   工作 · {y.work.label}　收支 · {y.money.label}　家庭 ·{" "}
@@ -1124,6 +1132,7 @@ function Reading({
               </>
             ) : monthly ? (
               <>
+                {m.phases.length > 0 && <Phases period={m} />}
                 <h4>{m.tag}</h4>
                 <p>{m.tendency}</p>
                 <Timing period={m} heading="这个月，先处理什么" />

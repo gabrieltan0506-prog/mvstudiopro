@@ -88,10 +88,20 @@ export function choiceLabel(f: Fact) {
   return title;
 }
 
+function phaseSpan(t: Report["months"][number]["phases"][number]) {
+  const end = lastDay(t.endExclusive);
+  const span = t.start === end ? t.start : t.start + " 至 " + end;
+  return span + "，" + phaseLabel(t);
+}
+
 // 签发会裁掉首月的节气和流日。只从排历所用的公共节气表核对交节，不回填签发前的个人内容。
 function monthRange(m: Report["months"][number], daily: boolean) {
-  const range = `本册收录 ${m.start} 至 ${lastDay(m.endExclusive)}`;
-  if (daily) return range;
+  const covered = `本册收录 ${m.start} 至 ${lastDay(m.endExclusive)}`;
+  if (daily) return covered;
+  const range =
+    m.phases.length === 1
+      ? covered + "，" + phaseLabel(m.phases[0])
+      : [covered, ...m.phases.map(phaseSpan)].join("。");
   const jie = (month: string) =>
     getSolarTermsOfYear(Number(month.slice(0, 4))).find(
       t => t.isJie && t.beijingTime.startsWith(month)
@@ -785,11 +795,7 @@ export function factsFor(
     for (const [index, y] of Array.from(d.years.entries())) {
       if (year && y.year !== year.year) continue;
       // 签发日和流年起点都可能截短运段，不能据此推断交运日。
-      const phases = d.annualPeriods[index].phases.map(t => {
-        const end = lastDay(t.endExclusive);
-        const span = t.start === end ? t.start : t.start + " 至 " + end;
-        return span + "，" + phaseLabel(t);
-      });
+      const phases = d.annualPeriods[index].phases.map(phaseSpan);
       const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(
         "year-" + y.year,

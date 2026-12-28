@@ -160,6 +160,12 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           el => el.scrollWidth <= el.clientWidth + 1
         )
       ).toBe(true);
+      await nav(2);
+      expect(
+        await page.$$eval(".rr-detail .rr-phase span", nodes =>
+          nodes.map(n => n.textContent)
+        )
+      ).toEqual(["2026-12-26 至 2027-01-04　月柱代运 丙申"]);
       await nav(4);
       expect(await readDifference()).toEqual(expected);
       const rows = view.years.find(y => y.year === 2027)!.birthReading!.rows;
@@ -245,8 +251,23 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
           expect(await page.$eval(".rr-picker select", el => el.value)).toBe(
             "2027-11"
           );
+          expect(
+            await page.$$eval(".rr-detail .rr-phase span", nodes =>
+              nodes.map(n => n.textContent)
+            )
+          ).toEqual([
+            "2027-11-07 至 2027-11-23　月柱代运 丙申",
+            "2027-11-24 至 2027-12-06　丁酉运 · 看丁",
+          ]);
+          expect(
+            await page.$eval(
+              ".rr-detail .rr-phase",
+              el => el.scrollWidth <= el.clientWidth + 1
+            )
+          ).toBe(true);
           await nav(3);
           expect(await readDay()).toBe("2027-11-24");
+          expect(await page.$(".rr-detail .rr-phase")).toBeNull();
           if (sample.scope === "basic") {
             // 同一本书来回切日，换段提醒到当天为止。整月原文始终保留。
             const notice = "11 月 24 日换段时，重排还没做完的事。";

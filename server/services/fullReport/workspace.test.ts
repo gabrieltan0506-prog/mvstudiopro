@@ -1725,6 +1725,7 @@ it("签发跨年且已过冬至，月问仍能核对大雪与小寒，日问只�
     expect(reply.answer).toContain("小寒 2027-01-05 北京时间 22:09:54");
     expect(reply.sources[0].id).toBe("m-2026-12");
     expect(seen.at(-1)![0]).toContain(range);
+    expect(seen.at(-1)![0]).toMatch(/2027-01-04，.{2}运看./);
   }
   await app.chat(id, {
     ...question(),
@@ -1984,7 +1985,7 @@ it("旧册保留整月和原页码，日问依据只用所选日期的当令", a
 }, 20000);
 
 it.each(["1988-02-10", "1988-02-11", "1988-02-12"])(
-  "首运前后 %s 签发，封面和流年问答区分本册所见时段和交运日",
+  "首运前后 %s 签发，封面和年月日问答区分本册所见时段和交运日",
   async start => {
     const { app, x, printed } = mealFixture();
     x.advance(Date.parse(start) - Date.parse("2027-01-01"));
@@ -2013,7 +2014,12 @@ it.each(["1988-02-10", "1988-02-11", "1988-02-12"])(
     x.ask.mockImplementation((req, ctx) =>
       answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
     );
-    for (const page of [1, view!.pages!.annual]) {
+    const first = view!.months[0];
+    for (const page of [
+      1,
+      view!.pages!.annual,
+      view!.pages!.months[first.id],
+    ]) {
       const reply = await app.chat({
         id,
         request: {
@@ -2035,6 +2041,23 @@ it.each(["1988-02-10", "1988-02-11", "1988-02-12"])(
       (before ? "1988-02-11" : start) + " 至 1989-02-03，丁未运看丁"
     );
     expect(facts[1][1]).toContain("1989-02-04 至 1990-02-03，丁未运看丁");
+    expect(facts[2][0]).toContain(
+      (before ? "1988-02-11" : start) + " 至 1988-03-04，丁未运看丁"
+    );
+    if (before) expect(facts[2][0]).toContain("1988-02-10，月柱代运 戊申");
+    else expect(facts[2][0]).not.toMatch(/月柱代运|1988-02-10/);
+    const reply = await app.chat({
+      id,
+      request: {
+        ...question(),
+        scope: "report",
+        reference: { date: before ? "1988-02-11" : start },
+        question: "这一天的运段怎么看？",
+      },
+    });
+    expect(reply.status).toBe("answered");
+    expect(facts[3][1]).toContain("丁未运，看丁");
+    expect(facts[3].join(" ")).not.toContain("月柱代运");
     expect(JSON.stringify(facts)).not.toContain("1987-08-09");
   },
   45000
