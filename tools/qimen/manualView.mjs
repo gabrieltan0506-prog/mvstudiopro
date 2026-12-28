@@ -44,10 +44,15 @@ export function bindManual($, text, reviewPlan) {
     status = $("#manualBasis"),
     out = $("#manualResult");
   let original;
-  const resetPlan = bindPlan($, (time, n, plan) => {
-    if (!root.open || original?.method !== "yinpan") return;
-    if (plan?.kind === "now" || plan?.kind === "restNow") {
-      if (original.time !== time || $("#shift").hidden) return;
+  const resetPlan = bindPlan($, (time, n, plan, sourceTime) => {
+    if (!root.open || original?.method !== "yinpan" || $("#shift").hidden)
+      return;
+    if (
+      sourceTime &&
+      (original.time !== sourceTime || $("#time").value !== sourceTime)
+    )
+      return;
+    if (sourceTime === time) {
       // 同局数仍是按时原局，保留问时及秒数，不走整月改时流程。
       enterSite(n === original.ju ? "" : String(n));
       reviewPlan(plan);

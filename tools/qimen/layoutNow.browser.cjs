@@ -72,7 +72,15 @@ const { pathToFileURL } = require("node:url");
         await text('#pairResult .layout-audit [role="status"]'),
         /当前显示 1 盘/
       );
-      await enter(chosen, "8", t);
+      const use = "#pairDetail .trial-site";
+      const old = await p.$(use);
+      A.ok(old, "已选中可复核的顺转盘，应可直接带入现场");
+      await p.click('#pairResult [data-delta="0"]');
+      A.equal(await p.$(use), null);
+      await old.evaluate(e => e.click());
+      A.equal(await p.$("#shift[open]"), null);
+      await p.click('#pairResult [data-delta="-1"]');
+      await enter(use, "8", t);
       A.match(await text("#shiftNote"), /自选局布局.*10:55:31.*顺转7宫/);
       A.match(
         await text("#siteLayout .audit-sheet"),
@@ -117,6 +125,70 @@ const { pathToFileURL } = require("node:url");
         await p.click('#siteLayout .site-directions input[value="6"]');
         A.match(await text("#siteLayout .shift-place"), /西北休门/);
       }
+      // 预览不改问时，明确带入后才按所选时间复排。布完跨夏至仍用阳八顺七。
+      const start = "2027-06-17T12:10:31",
+        picked = "2027-06-18T12:10:31";
+      await time(start);
+      await open();
+      await p.select("#planSpan", "36");
+      await p.click("#pairRun");
+      A.match(
+        await text('[data-trial-time="' + picked + '"]'),
+        /1 盘可到场复核/
+      );
+      await p.click('[data-trial-time="' + picked + '"]');
+      A.match(await text('[data-trial-choice="8/-1"]'), /主格可到场复核/);
+      A.equal(await p.$eval("html", e => e.scrollWidth), width);
+      await p.click('[data-trial-choice="8/-1"]');
+      A.equal(await value("#time"), start);
+      A.match(await text(use), /更新问时.*12:10:31/);
+      await enter(use, "8", picked);
+      A.match(await text("#shiftNote"), /自选局布局.*12:10:31.*顺转7宫/);
+      const finishTrial = clock =>
+        p.$eval(
+          "#layoutFinish",
+          (e, v) => {
+            e.value = "2027-06-26T" + v;
+            e.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          clock
+        );
+      await finishTrial("22:54:59");
+      A.match(await text("#layoutFinishDay"), /第 9 天.*阳遁8局/);
+      await p.click("#shiftSite");
+      await p.type("#siteLayout textarea", "试放");
+      await finishTrial("22:55");
+      A.equal(await p.$("#siteLayout textarea,#shiftSite:checked"), null);
+      A.ok(await p.$("#shiftSite:disabled"));
+      await time("2027-03-30T10:55");
+      await open();
+      await p.select("#planSpan", "1");
+      await p.click("#pairRun");
+      await p.click('#pairResult [data-ju="8"]');
+      await p.click('#pairResult [data-delta="-1"]');
+      A.match(await text(use), /主格/);
+      const former = await p.$(use);
+      await p.click(east);
+      await former.evaluate(e => e.click());
+      A.equal(await p.$("#shift[open],#pairDetail"), null);
+      await p.click(east);
+      await time("2027-01-02T22:55:47");
+      A.ok(await p.$("#manual[open] #layoutNow article"));
+      await p.select("#planSpan", "12");
+      await p.click("#pairRun");
+      A.ok(await p.$("#pairDetail .trial-site"));
+      await p.click('[data-trial-time="2027-01-03T02:55:47"]');
+      A.match(await text('[data-trial-choice="1/0"]'), /休门单布可到场复核/);
+      await p.click('[data-trial-choice="1/0"]');
+      A.match(await text(use), /休门单布/);
+      await enter(use, "1", "2027-01-03T02:55:47");
+      await p.click("#shiftSite");
+      A.equal(
+        await p.$("#siteLayout textarea,#siteLayout input:checked"),
+        null
+      );
+      await p.click('#siteLayout .site-directions input[value="6"]');
+      A.match(await text("#siteLayout .shift-place"), /西北休门/);
       await time("2027-01-01T00:55");
       await open();
       A.match(await text("#layoutNow"), /没有可直接复核/);

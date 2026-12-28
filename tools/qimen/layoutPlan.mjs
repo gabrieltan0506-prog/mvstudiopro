@@ -92,6 +92,23 @@ export function bindPlan($, pick) {
     Array.from(root.querySelectorAll("fieldset input:checked"), e =>
       Number(e.value)
     );
+  function useLayout({ c, entry, rest }, places) {
+    if (!base || $("#shift").hidden || places.join() !== placesChosen().join())
+      return;
+    const plan = rest
+      ? {
+          kind: "restNow",
+          delta: 0,
+          withLife: false,
+          label:
+            (c.ju === entry.original ? "原局" : "自选") +
+            "原位 · " +
+            rest.direction +
+            "休门",
+        }
+      : { kind: "now", entry, places };
+    pick(c.time, c.ju, plan, base.time);
+  }
   function updateNow() {
     const hint = $("#layoutHint"),
       host = $("#layoutNow");
@@ -143,7 +160,8 @@ export function bindPlan($, pick) {
       );
       const options = add(host, "div", "");
       options.className = "now-options";
-      function show({ c, trial, entry, rest, before }) {
+      function show(item) {
+        const { c, trial, entry, rest, before } = item;
         const { board, delta } = trial;
         const label = c.ju === base.ju ? "原局" : "自选";
         const card = add(options, "article", "");
@@ -219,9 +237,7 @@ export function bindPlan($, pick) {
         };
         if (directReview(entry)) {
           card.className = "direct";
-          action("主格 · 带入现场复核", () =>
-            pick(time, c.ju, { kind: "now", entry, places })
-          );
+          action("主格 · 带入现场复核", () => useLayout(item, places));
         } else if (rest) {
           card.className = "rest";
           add(
@@ -229,14 +245,7 @@ export function bindPlan($, pick) {
             "p",
             "休门单布另核，不计入主格。到场后重新勾选实际可摆方位。"
           );
-          action("休门单布 · 带入现场复核", () =>
-            pick(time, c.ju, {
-              kind: "restNow",
-              delta: 0,
-              withLife: false,
-              label: label + "原位 · " + rest.direction + "休门",
-            })
-          );
+          action("休门单布 · 带入现场复核", () => useLayout(item, places));
         } else {
           add(
             card,
@@ -250,7 +259,7 @@ export function bindPlan($, pick) {
           const panel = $("#pairResult");
           panel.replaceChildren();
           try {
-            showPairs(panel, time, places);
+            showPairs(panel, time, places, { useLayout });
             openTrial(panel, c.ju, delta);
           } catch (e) {
             panel.textContent = e.message;
@@ -289,8 +298,8 @@ export function bindPlan($, pick) {
     try {
       const count = Number($("#planSpan").value);
       const places = placesChosen();
-      if (count === 1) showPairs(panel, base.time, places);
-      else showSpan(panel, base.time, count, places);
+      if (count === 1) showPairs(panel, base.time, places, { useLayout });
+      else showSpan(panel, base.time, count, places, useLayout);
     } catch (e) {
       panel.textContent = e.message;
     }
@@ -444,9 +453,13 @@ export function currentLayouts(base, places) {
   if (base?.method !== "yinpan" || base.purpose !== "question" || base.manual)
     throw Error("请用按时起出的问事阴盘核对布局。");
   base = checkedQuestionChart(base);
+  return rankedLayouts(base, places, nine(base.time, places, base));
+}
+// 逐时对照和此刻候选用同一批实盘、同一套到场条件。位置通过本身不足以带入。
+function rankedLayouts(base, places, rows) {
   const ready = [];
   let raw;
-  for (const { c, trials } of nine(base.time, places, base)) {
+  for (const { c, trials } of rows) {
     for (const trial of trials) {
       const original = c.ju === base.ju && !trial.delta;
       if (!original && (trial.issues.length || trial.opposite.pending))
@@ -545,14 +558,18 @@ function openTrial(panel, ju, delta) {
 export function pairSpan(start, count, places) {
   return planTimes(start, count).map(time => {
     const rows = nine(time, places);
+    const { ready } = rankedLayouts(chart(time), places, rows);
     const matches = rows.flatMap(({ c, options }) =>
-      options.map(({ delta, board }) => {
+      options.map(trial => {
+        const { delta, board } = trial;
+        const choice = ready.find(item => item.trial === trial);
         const cells = [...new Set([board.day, board.hour])].map(
           n => board.cells[n]
         );
         return {
           ju: c.ju,
           delta,
+          site: choice && (choice.rest ? "休门单布" : "主格"),
           positions: cells.map(x => x.direction + x.door + "门"),
           controls: cells
             .map(wonderControl)
@@ -634,13 +651,14 @@ function addHits(parent, hits, choose) {
     }
   parent.append(box);
 }
-function showSpan(panel, start, count, places) {
+function showSpan(panel, start, count, places, useLayout) {
   const span = pairSpan(start, count, places);
   const info = document.createElement("p"),
     list = document.createElement("div"),
     view = document.createElement("div");
   list.className = "span-times";
   const found = span.filter(x => x.matches.length);
+  const firstReady = found.find(e => e.matches.some(m => m.site));
   info.textContent =
     "每隔两小时取一个时点，共 " +
     count +
@@ -648,7 +666,7 @@ function showSpan(panel, start, count, places) {
     count * 72 +
     " 个位置。" +
     found.length +
-    " 个时点有日时位置待审。只核位置及禁项，三奇受制、格局与用途另审。";
+    " 个时点有日时位置待审。仅标有“可到场复核”的方案能直接带入，仍须核实现场及用途。";
   const totals = steps.map((_, i) =>
     span.reduce((sum, entry) => sum + entry.remaining[i], 0)
   );
@@ -676,7 +694,9 @@ function showSpan(panel, start, count, places) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.dataset.trialTime = entry.time;
+    const countReady = entry.matches.filter(m => m.site).length;
     btn.textContent =
+      (countReady ? countReady + " 盘可到场复核 · " : "") +
       "开局 " +
       layoutWindow(entry.time) +
       " · " +
@@ -702,7 +722,7 @@ function showSpan(panel, start, count, places) {
       const links = document.createElement("div"),
         board = document.createElement("div");
       view.append(links, board);
-      showPairs(board, entry.time, places);
+      showPairs(board, entry.time, places, { useLayout, start });
       for (const match of entry.matches) {
         const link = document.createElement("button");
         link.type = "button";
@@ -712,6 +732,7 @@ function showSpan(panel, start, count, places) {
           describe(match),
           ...match.positions,
           ...match.controls,
+          ...(match.site ? [match.site + "可到场复核"] : []),
         ].join(" · ");
         link.onclick = () => {
           if (!panel.contains(link)) return;
@@ -719,20 +740,22 @@ function showSpan(panel, start, count, places) {
         };
         links.append(link);
       }
-      links.firstElementChild?.click();
+      const first = entry.matches.findIndex(m => m.site);
+      links.children[Math.max(0, first)]?.click();
     };
     list.append(btn);
   }
-  list.children[found.length ? span.indexOf(found[0]) : 0].click();
+  list.children[span.indexOf(firstReady ?? found[0] ?? span[0])].click();
 }
 function describe(v) {
   return turnLabel(v.delta);
 }
-function showPairs(panel, time, places, origin) {
+function showPairs(panel, time, places, { origin, useLayout, start = time }) {
   const rows = nine(time, places, origin);
   const automatic = chart(time);
   if (origin && origin.ju !== automatic.ju)
     throw Error("原局局数不符，请重新选时。");
+  const ready = useLayout ? rankedLayouts(automatic, places, rows).ready : [];
   // 预览、选印和单盘对照保留同一分段键。显示用交节首个不可用秒。
   const endExclusive = layoutEnd(time);
   const stamp = "开局 " + layoutWindow(time) + " · " + layoutDeadline(time);
@@ -1014,6 +1037,24 @@ function showPairs(panel, time, places, origin) {
                 ? "对宫尚待处理，先不布局。"
                 : "位置与禁项已核，须另审格局。"
           );
+          const selected = ready.find(item => item.trial === v);
+          if (selected) {
+            const use = add(
+              detail,
+              "button",
+              (selected.rest ? "休门单布" : "主格") +
+                (time === start
+                  ? ""
+                  : " · 更新问时为 " + time.replace("T", " ")) +
+                " · 带入现场复核"
+            );
+            use.type = "button";
+            use.className = "trial-site";
+            use.onclick = () => {
+              if (layoutActionAvailable(use) && panel.contains(use))
+                useLayout(selected, places);
+            };
+          }
           const printError = layoutPrintError(detail);
           const entry = v.delta && timedTrial(r.c, v);
           if (entry && printableTurn(entry)) {
@@ -1082,7 +1123,7 @@ export function bindElectedPlan(root, date, period, current) {
         root.querySelectorAll("fieldset input:checked"),
         el => Number(el.value)
       );
-      showPairs(panel, time, places, period.board);
+      showPairs(panel, time, places, { origin: period.board });
     } catch (e) {
       panel.textContent = e.message;
     }

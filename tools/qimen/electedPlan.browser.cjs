@@ -66,6 +66,7 @@ const { pathToFileURL } = require("node:url");
       for (const n of [3, 4, 6, 7])
         await p.click('#electLayout input[value="' + n + '"]');
       await p.click("#electLayout button[data-run]");
+      A.equal(await p.$("#electLayout .trial-site"), null);
       A.ok(
         (await text("#electLayout .pair-detail")).includes(date + " " + start)
       );
@@ -159,6 +160,23 @@ const { pathToFileURL } = require("node:url");
       A.doesNotMatch(await text("#electOutput"), /自选|入墓|布局|转宫|天辅/);
       console.log(date, start, "独立试排、三宽、原问盘和吉时表隔离通过");
     }
+    // 同一时刻在自选页可带入阳八顺七，普通签约页只允许试排。
+    await set("#electMonth", "2027-03");
+    await p.select("#electTopic", "signing");
+    await p.click("#electRun");
+    const card = await p.evaluateHandle(() =>
+      [...document.querySelectorAll("#electMatches button")].find(el =>
+        /2027-03-30.*10:55/s.test(el.textContent)
+      )
+    );
+    await card.asElement().click();
+    await p.click("#electLayout summary");
+    await p.click("#electLayout button[data-run]");
+    await p.click('#electLayout [data-ju="8"]');
+    await p.click('#electLayout [data-delta="-1"]');
+    A.match(await text("#electLayout .pair-detail"), /阳遁8局.*顺转7宫/);
+    A.equal(await p.$("#electLayout .trial-site"), null);
+    A.equal(await text("main aside .grid"), original);
     await p.select("#electRange", "days");
     // 清明在时辰内交节。同一八局顺七的全格预览、单印、选印与转宫对照均止于交节首秒。
     await set("#time", "2003-04-05T10:55");
