@@ -120,6 +120,51 @@ export function cashLayers(b, s, yearName, monthName, dayName) {
   return { layers, trace, luck, annual, monthly };
 }
 
+function dayChanges(
+  b,
+  years,
+  date,
+  time,
+  year,
+  { ganzhiYear, prevJie, nextJie }
+) {
+  const terms = [prevJie, nextJie].filter(v => v.beijingTime.startsWith(date));
+  const spring = terms.some(v => v.name === "立春");
+  const adjacent = ganzhiYear === year ? year - 1 : year;
+  // 只在所列流年触及当天时给出交界，不为任意表外日期补排。
+  if (
+    !years.some(y => y.year === ganzhiYear || (spring && y.year === adjacent))
+  )
+    return [];
+  const events = terms.map(v => {
+    const time = formatLocal(Math.ceil(v.utcMs / 1000) * 1000, 480).slice(11);
+    return { time, text: v.name + " " + time + " 起按新月柱" };
+  });
+  // 原表核当天所有切点，缺段仍按传入年表拒录。立春当天可能横跨两张运表。
+  const cuts = new Set();
+  for (const target of spring ? [ganzhiYear, adjacent] : [ganzhiYear]) {
+    if (target < 1900 || target > 2099) continue;
+    const [annual] = getAnnualSpans(b, { year: target });
+    for (const part of annual.segments.slice(1))
+      cuts.add(part.from?.beijingTime);
+  }
+  for (const cut of cuts) {
+    if (!cut?.startsWith(date)) continue;
+    const unknownAtFirst =
+      !time &&
+      years.some(v => v.segments.some(p => firstEntryTrial(p) && p.to === cut));
+    const clock = cut.slice(11);
+    events.push({
+      time: clock,
+      text:
+        clock +
+        " 起换运段" +
+        (unknownAtFirst ? "，交运前仅作首运前进气试算" : ""),
+    });
+  }
+  return events.sort((a, b) => a.time.localeCompare(b.time)).map(e => e.text);
+}
+
 // 总则第 11、12、20、51、140 条。依命书的年运上下文复查流月，流日只对原局。
 export function reviewCash(
   b,
@@ -136,18 +181,30 @@ export function reviewCash(
   const stamp = date + "T" + (time || reference);
   const basis = beijingTimeBasis(stamp);
   const year = basis.clockLocal.year;
-  const { ganzhiYear, pillars, prevJie, nextJie } = computeFourPillars(
-    basis,
-    true
-  );
+  const reading = computeFourPillars(basis, true);
+  const { ganzhiYear, pillars } = reading;
   const y = years.find(v => v.year === ganzhiYear);
-  if (!y) throw Error("记录不在所列流年内，请调整起始年");
+  const changes = dayChanges(b, years, date, time, year, reading);
+  const unavailable = message => {
+    if (!changes.length) return Error(message);
+    const at = time || reference + " 参照";
+    return Error(
+      "北京时间 " +
+        at +
+        "。" +
+        changes.join("。") +
+        "。" +
+        message +
+        (time ? "。" : "。如知道实际时刻，请补填后核对。")
+    );
+  };
+  if (!y) throw unavailable("记录不在所列流年内，请调整起始年");
   if (basis.utcMs < b.timeBasis.utcMs) throw Error("记录早于出生时刻");
   if (y.annual !== pillar(pillars.year))
     throw Error("年柱不一致，请核对出生资料");
   const s = birthSegmentAt(b, y, basis.utcMs);
   if (!s || !supported(s))
-    throw Error("本段尚未交运或当令字未确定，暂不核对收支");
+    throw unavailable("本段尚未交运或当令字未确定，暂不核对收支");
   const { layers, trace } = cashLayers(
     b,
     s,
@@ -180,38 +237,6 @@ export function reviewCash(
       if (note) g.tombNotes.push(label + branch + " · " + note);
     }
   }
-  const terms = [prevJie, nextJie].filter(v => v.beijingTime.startsWith(date));
-  const events = terms.map(v => {
-    const time = formatLocal(Math.ceil(v.utcMs / 1000) * 1000, 480).slice(11);
-    return { time, text: v.name + " " + time + " 起按新月柱" };
-  });
-  // 立春当天跨两个干支年，只补日内交运提示。核对资格与取字仍限上面选定的时段。
-  const cuts = y.segments.slice(1).map(p => p.from);
-  if (terms.some(v => v.name === "立春")) {
-    const adjacent = ganzhiYear === year ? year - 1 : year;
-    if (adjacent >= 1900 && adjacent <= 2099) {
-      const [other] = getAnnualSpans(b, { year: adjacent });
-      for (const part of other.segments.slice(1))
-        cuts.push(part.from?.beijingTime);
-    }
-  }
-  for (const cut of new Set(cuts)) {
-    if (!cut?.startsWith(date)) continue;
-    const unknownAtFirst =
-      !time &&
-      years.some(v => v.segments.some(p => firstEntryTrial(p) && p.to === cut));
-    const clock = cut.slice(11);
-    events.push({
-      time: clock,
-      text:
-        clock +
-        " 起换运段" +
-        (unknownAtFirst ? "，交运前仅作首运前进气试算" : ""),
-    });
-  }
-  const changes = events
-    .sort((a, b) => a.time.localeCompare(b.time))
-    .map(e => e.text);
   return {
     date,
     time,

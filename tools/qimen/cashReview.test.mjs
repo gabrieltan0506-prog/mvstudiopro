@@ -64,7 +64,8 @@ for (const [i, wrong, valid, stem] of [
 ]) {
   const truncated = [{ ...splitYear, segments: [splitYear.segments[i]] }];
   const review = t => reviewCash(b, pan, truncated, "2019-11-28", t);
-  A.throws(() => review(wrong), /本段尚未交运/);
+  A.throws(() => review(wrong), /19:26:00 起换运段.*本段尚未交运/);
+  A.deepEqual(review(valid).changes, ["19:26:00 起换运段"]);
   A.ok(review(valid).layers[0].value.endsWith(stem));
 }
 for (const t of getSolarTermsOfYear(2020)) {
@@ -222,7 +223,19 @@ console.log(
         probe("10:42:32").layers[1].value,
         probe("10:42:33").layers[1].value
       );
-    } else A.throws(() => probe("10:42:32"), /调整起始年/);
+    } else {
+      A.throws(
+        () => probe("10:42:32"),
+        /00:17:00 起换运段。立春 10:42:33 起按新月柱.*调整起始年/
+      );
+      A.throws(
+        () => reviewCash(chart, pan, years, d, "", "09:00:00"),
+        /09:00:00 参照.*立春 10:42:33.*补填/
+      );
+      A.throws(() => reviewCash(chart, pan, years, "2022-02-04"), {
+        message: "记录不在所列流年内，请调整起始年",
+      });
+    }
   }
 }
 
