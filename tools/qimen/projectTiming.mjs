@@ -188,6 +188,18 @@ function observation(r, stage) {
   return box;
 }
 
+// 首次展开时按钮尚未创建。已展开的盘直接复用原按钮，重看同一项保留已填记录。
+export function openProjectPanel(box, stage) {
+  box.open = true;
+  if (stage && Object.hasOwn(events, stage)) {
+    const button = box.querySelector('button[data-stage="' + stage + '"]');
+    if (button) button.click();
+    else box.dataset.initialStage = stage;
+  }
+  box.querySelector("summary").focus();
+  box.scrollIntoView({ block: "start" });
+}
+
 export function projectPanel(r, focus) {
   const box = document.createElement("details");
   box.id = "projectTiming";
@@ -248,9 +260,9 @@ export function projectPanel(r, focus) {
         );
       }
     }
-    function render(index) {
+    function render(stage) {
       content.replaceChildren();
-      if (index === 0) {
+      if (stage === "signing") {
         if (s.window) {
           const w = s.window;
           add(content, "h4", "签约候选 · " + w.jie + "换月前");
@@ -282,7 +294,7 @@ export function projectPanel(r, focus) {
         if (s.window) content.append(observation(r, "signing"));
         return;
       }
-      const start = index === 1,
+      const start = stage === "opening",
         t = start ? opening : funds,
         label = start ? "开门" : "资金戊";
       const moved = t.dest !== t.n;
@@ -350,15 +362,20 @@ export function projectPanel(r, focus) {
           "。"
       );
       if (t.origin.length || t.moved.length)
-        content.append(observation(r, start ? "opening" : "funds"));
+        content.append(observation(r, stage));
       if (moved && start && t.reason === "空亡")
         list("开门转入" + dest + " · 定时参看", t.moved);
       list(label + "原位" + origin + " · 冲填", t.origin);
       if (moved && (!start || t.reason !== "空亡"))
         list(dest + " · 转宫参照", t.moved);
     }
-    for (const [i, label] of ["签约", "开工", "资金到位"].entries()) {
-      const btn = add(nav, "button", label);
+    for (const stage of Object.keys(events)) {
+      const btn = add(
+        nav,
+        "button",
+        stage === "funds" ? "资金到位" : events[stage]
+      );
+      btn.dataset.stage = stage;
       btn.type = "button";
       btn.onclick = () => {
         // 重按当前事项时保留已填记录及提示，只有切换事项才重建输入栏。
@@ -366,10 +383,12 @@ export function projectPanel(r, focus) {
           return;
         for (const b of nav.children)
           b.setAttribute("aria-pressed", String(b === btn));
-        render(i);
+        render(stage);
       };
     }
-    nav.firstElementChild.click();
+    const initial = box.dataset.initialStage || "signing";
+    delete box.dataset.initialStage;
+    nav.querySelector('button[data-stage="' + initial + '"]').click();
     add(
       box,
       "small",

@@ -3,7 +3,7 @@ import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
 import { cooperationExample } from "./cooperationCase.mjs";
 import { companyExample, competitionExample } from "./companyCase.mjs";
-import { projectPanel } from "./projectTiming.mjs";
+import { openProjectPanel, projectPanel } from "./projectTiming.mjs";
 import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
 import { disputeReview, showDispute } from "./disputeReview.mjs";
@@ -1612,20 +1612,24 @@ $("#electRun").onclick = () => {
         const link = document.createElement("button");
         link.id = "electProject";
         link.type = "button";
+        const stage = project === "projectStart" ? "opening" : project;
+        const action =
+          stage === "opening"
+            ? "查实际开工应期"
+            : stage === "signing"
+              ? "查签约应期"
+              : "查看本盘项目应期";
         link.textContent =
           key === "money"
-            ? "查看本盘项目应期"
-            : "切换至财运查应期（重置本次择吉结果）";
+            ? action
+            : "切换至财运" + action + "（重置本次择吉结果）";
         link.onclick = () => {
           if (!link.isConnected || !electionActive() || live !== question)
             return;
           $("#moneyMode").value = "business";
           $("#money").click();
           const panel = $("#projectTiming");
-          if (!panel) return;
-          panel.open = true;
-          panel.querySelector("summary").focus();
-          panel.scrollIntoView({ block: "start" });
+          if (panel) openProjectPanel(panel, stage);
         };
         // 异派取时只供研习，和本盘应期、当月候选及选印数据分开。
         const sources = document.createElement("details");
