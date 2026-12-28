@@ -365,7 +365,10 @@
 .fr-reader .rr-dates {
   max-height: 420px;
   overflow: auto;
-  padding: 3px;
+  padding: 0 3px 3px;
+}
+.fr-reader .rr-dates button:focus-visible {
+  outline-offset: -3px;
 }
 .fr-reader .rr-dates .rr-day {
   display: grid;
@@ -388,7 +391,6 @@
   z-index: 2;
 }
 .fr-reader .rr-dates button[aria-pressed="true"] {
-  outline: none;
   box-shadow: inset 3px 0 var(--fr-main);
   background: var(--fr-paper);
 }

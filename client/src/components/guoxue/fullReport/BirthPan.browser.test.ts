@@ -289,6 +289,33 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
             sample.months.find(m => m.id === "2027-11")!.days.length
           );
           expect(bars.map(b => b.color)).toEqual(bars.map(b => b.expected));
+          const visibleDay = () =>
+            page.$eval(".rr-dates", list => {
+              const row = list.querySelector('button[aria-pressed="true"]')!;
+              const { top, bottom } = row.getBoundingClientRect();
+              return top >=
+                list.firstElementChild!.getBoundingClientRect().bottom &&
+                bottom <= list.getBoundingClientRect().bottom
+                ? row.firstElementChild?.textContent
+                : null;
+            });
+          await page.click(".rr-switch button:last-child");
+          expect(await visibleDay()).toBe("2027-11-24");
+          await page.click('button[aria-label="下一节月"]');
+          expect(await visibleDay()).toBe("2027-12-07");
+          await page.focus(".rr-dates button");
+          await page.keyboard.press("Tab");
+          await page.$eval(".rr-dates", list => {
+            list.scrollTop = 40;
+          });
+          await page.keyboard.down("Shift");
+          await page.keyboard.press("Tab");
+          await page.keyboard.up("Shift");
+          expect(await visibleDay()).toBe("2027-12-07");
+          expect(await readDay()).toBe("2027-12-07");
+          await page.click(".rr-switch button:first-child");
+          await page.select(".rr-picker select", "2027-11");
+          await page.click('button.rr-day[aria-label^="2027-11-24"]');
           expect(await page.$(".rr-detail .rr-phase")).toBeNull();
           if (sample.scope === "basic") {
             // 同一本书来回切日，换段提醒到当天为止。整月原文始终保留。

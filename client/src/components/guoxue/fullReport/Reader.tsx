@@ -194,6 +194,17 @@ function WellnessNotes({
   );
 }
 
+// 只滚动日期列表，避免整页移动或目标行被吸顶表头遮住。
+function revealDate(list: HTMLElement, row: Element) {
+  const header = list.firstElementChild;
+  if (!header) return;
+  const rect = row.getBoundingClientRect();
+  const above = rect.top - header.getBoundingClientRect().bottom;
+  const below = rect.bottom - list.getBoundingClientRect().bottom;
+  if (above < 0) list.scrollTop += Math.floor(above);
+  else if (below > 0) list.scrollTop += Math.ceil(below);
+}
+
 function Calendar({
   month,
   scales,
@@ -209,6 +220,12 @@ function Calendar({
   table: boolean;
   pick: (d: string) => void;
 }) {
+  const dates = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const list = dates.current;
+    const row = list?.querySelector('button[aria-pressed="true"]');
+    if (list && row) revealDate(list, row);
+  }, [date, table]);
   const shift = (new Date(month.start).getUTCDay() + 6) % 7;
   const weekdays = Array.from("一二三四五六日");
   const extent = 2;
@@ -249,7 +266,14 @@ function Calendar({
   return (
     <>
       {table ? (
-        <div className="rr-dates">
+        <div
+          ref={dates}
+          className="rr-dates"
+          onFocus={e => {
+            if (e.target.matches("button:focus-visible"))
+              revealDate(e.currentTarget, e.target);
+          }}
+        >
           <div className="rr-day">
             <span>公历日期</span>
             <span>星期</span>
