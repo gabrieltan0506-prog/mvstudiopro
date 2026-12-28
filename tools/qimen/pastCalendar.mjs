@@ -176,28 +176,37 @@ const stamp = ms =>
     .replace("T", " ");
 
 // W06 ¶129–140、W09 ¶2398–2399、2611。人和时干同宫只参看一次，年月不移。
-function hourReference(c, focus, hour) {
-  const same = focus.n === hour.n;
-  const { reason, method, dest } = route(c, hour.n, focus.present);
-  if (!reason) return "";
-  const cell = c.cells[dest];
-  const stop = cell.void
-    ? reason === "空亡"
-      ? "转入宫也空，到此为止，不再论空。"
-      : "时干原宫不空，参看宫在原图标空，只转一次。"
-    : "";
+function positionReference(c, focus, hour) {
+  const paths = [];
+  for (const n of new Set([focus.n, hour.n])) {
+    const { reason, method, dest } = route(c, n, focus.present);
+    if (!reason) continue;
+    const cell = c.cells[dest];
+    const person = n === focus.n;
+    let path =
+      (person ? "" : "时干从") +
+      c.cells[n].name +
+      "宫按" +
+      method +
+      "参看" +
+      cell.name +
+      "宫。";
+    if (cell.void)
+      path +=
+        reason === "空亡"
+          ? "转入宫也空，到此为止，不再论空。"
+          : (person ? "所问人" : "时干") +
+            "原宫不空，参看宫在原图标空，只转一次。";
+    if (dest === focus.n || dest === hour.n)
+      path +=
+        "参看宫与" + (person ? "时干" : "所问人") + "原宫相同，不能算作两处。";
+    paths.push(path);
+  }
+  if (!paths.length) return "";
   return (
-    (same ? focus.label : "所问人") +
-    (focus.present ? "在场" : "不在场") +
-    (same ? "，" : "，时干从") +
-    c.cells[hour.n].name +
-    "宫按" +
-    method +
-    "参看" +
-    cell.name +
-    "宫。" +
-    stop +
-    (dest === focus.n ? "参看宫与所问人原宫相同，不能算作两处。" : "") +
+    focus.label +
+    (focus.present ? "在场，" : "不在场，") +
+    paths.join("") +
     "年月仍按所问人原宫" +
     c.cells[focus.n].name +
     "宫核对（W06 ¶129–140，W09 ¶2079、2611）。"
@@ -295,7 +304,7 @@ export function bindPastCalendar(root, r) {
             "，原宫在艮八宫。" +
             hour.text
         );
-        const reference = hourReference(c, focus, hour);
+        const reference = positionReference(c, focus, hour);
         if (reference) line("small", reference);
         if (parts.length) {
           const years = parts.map(
@@ -358,7 +367,7 @@ export function bindPastCalendar(root, r) {
             hour.text +
             (parts.length === 2 ? "本月跨节，以下两段沿用同一问事原盘。" : "")
         );
-        const reference = hourReference(c, focus, hour);
+        const reference = positionReference(c, focus, hour);
         if (reference) line("small", reference);
         for (const part of parts) {
           const title =

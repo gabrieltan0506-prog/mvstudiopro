@@ -80,6 +80,18 @@ const { pathToFileURL } = require("node:url");
       await p.select("#anchor", "female");
       await p.select("#targetHere", "away");
       A.match(await record("1997"), /母亲.*不在场.*远空参看艮八宫/);
+      await set("#time", "2006-01-09T15:10");
+      await p.select("#target", "father");
+      for (const [value, move] of [
+        ["here", "近空参看震三宫"],
+        ["away", "远空参看乾六宫"],
+      ]) {
+        await p.select("#targetHere", value);
+        const result = await record("2004");
+        A.ok(result.includes("艮八宫按" + move));
+        A.doesNotMatch(result, /时干从/);
+        A.match(result, /父亲.*仍按所问人原宫艮八宫.*年支申落西南，对宫相冲/s);
+      }
       await p.select("#target", "self");
       await set("#time", "2026-02-07T08:26");
       A.match(
@@ -97,6 +109,10 @@ const { pathToFileURL } = require("node:url");
       A.match(
         await record("2004"),
         /时干甲随值符.*伏吟远转参看坎一宫.*原宫不空.*只转一次/s
+      );
+      A.match(
+        await text(),
+        /求测人不在场，艮八宫按远空参看乾六宫.*时干从坤二宫按伏吟远转参看坎一宫/s
       );
       await set("#time", "2026-02-08T00:26");
       A.match(await record("2004"), /远空参看乾六宫.*与所问人原宫相同/);

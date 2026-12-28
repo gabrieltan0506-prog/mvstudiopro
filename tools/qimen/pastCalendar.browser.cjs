@@ -79,6 +79,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval("#pastAgo", e => e.value), "");
       await set("#pastYear", "2004");
 
+      A.match(prior, /平辈朋友（男）在场，艮八宫按近空参看震三宫/);
       A.match(prior, /平辈朋友（男）取庚.*东北.*年支申落西南，对宫相冲/s);
       await fit();
       for (const wording of ["proxy", "absent"]) {
@@ -87,7 +88,13 @@ const { pathToFileURL } = require("node:url");
         A.equal(await txt(), "");
         await open();
         await set("#pastYear", "2004");
-        A.equal(await txt(), prior);
+        A.equal(
+          await txt(),
+          prior.replace(
+            "在场，艮八宫按近空参看震三宫",
+            "不在场，艮八宫按远空参看乾六宫"
+          )
+        );
       }
       await p.select("#target", "friendFemale");
       A.equal(await p.$eval("#friendMode", el => el.value), "about");
