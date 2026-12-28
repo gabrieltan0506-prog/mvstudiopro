@@ -71,9 +71,20 @@ export function activities(period, item) {
   return [...new Set(names)].join("、");
 }
 
+// 装修同一时方可从不同问局入选。随本次问局标日序，不在印件写原问时间。
+export function renovationDay(period, item) {
+  if (item.topic !== "renovation") return "";
+  const day = period.dayInCycle;
+  return (
+    "问局第 " + day + " 天 · " + (day <= 7 ? "七天内优先，限九天" : "九天内")
+  );
+}
+
 // 卡片、单张和合册共用同一取用说明，普通备选保留来源范围。
 export function electionPurpose(period, item) {
   const name = activities(period, item);
+  if (item.topic === "renovation")
+    return "宜" + name + "（仅限本处，超期重问）";
   return Object.hasOwn(projectTopics, item.topic)
     ? name + "备选（普通通则）"
     : "宜" + name;

@@ -57,12 +57,19 @@ async function savePicture(svg, name, current) {
   }
 }
 
-export function bindScrollExport(detail, name, active = () => true) {
+export function bindScrollExport(
+  detail,
+  name,
+  active = () => true,
+  shortPurpose
+) {
   const svg = detail.querySelector(".scroll-sheet svg");
   const current = () => svg.isConnected && active();
   const format = svg.dataset.format;
   // 工作与开店可能同时同方，单张题名沿用本张图的宜事。
-  const purpose = svg.querySelector("[data-purpose]").textContent.trim();
+  // 装修已在文件名前标明事项，另取问局日序，不把整段使用限制写进文件名。
+  const purpose =
+    shortPurpose || svg.querySelector("[data-purpose]").textContent.trim();
   const filename =
     [svg.dataset.scrollTitle, name, purpose].join("-") +
     routeSuffix([svg]) +

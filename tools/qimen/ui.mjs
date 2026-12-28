@@ -1778,7 +1778,8 @@ $("#electRun").onclick = () => {
                 item.direction +
                 period.board.cells[item.n].door +
                 "门",
-              electionActive
+              electionActive,
+              renovation ? "问局第 " + period.dayInCycle + " 天" : undefined
             );
           };
           hit.onclick = () => {

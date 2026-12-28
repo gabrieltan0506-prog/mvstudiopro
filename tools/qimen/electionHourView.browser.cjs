@@ -90,14 +90,25 @@ const A = require("node:assert/strict");
               );
               const box = label.getBBox();
               const [left, right] =
-                style === "landscape" ? [50, 940] : [170, 1030];
+                style === "landscape"
+                  ? [50, 940]
+                  : style === "red"
+                    ? [210, 990]
+                    : [170, 1030];
               const date = [...svg.querySelectorAll("text")]
                 .find(el => el.textContent.includes("不含结束时刻"))
                 .getBBox();
               if (!date.width || date.x < left || date.x + date.width > right)
-                throw Error("日期越界 " + style + " " + JSON.stringify(date));
+                throw Error(
+                  "日期越界 " +
+                    style +
+                    " " +
+                    JSON.stringify([date.x, date.width])
+                );
               if (!box.width || box.x < left || box.x + box.width > right)
-                throw Error("四柱越界 " + style + " " + JSON.stringify(box));
+                throw Error(
+                  "四柱越界 " + style + " " + JSON.stringify([box.x, box.width])
+                );
               q("[data-print-scroll]").click();
               if (printed?.length !== 1 || printed[0] !== note)
                 throw Error("单张时神不一致");
@@ -155,6 +166,46 @@ const A = require("node:assert/strict");
       A.equal(second.text, "02:55–04:55");
       if (second.left > first.left) A.equal(first.top, second.top);
       else A.ok(second.top >= first.bottom);
+      // 双位月日遇交节，最长的时段还要标秒。朱联的内沿为 198 和 1002。
+      await month("1969-12");
+      await p.select("#electTopic", "work");
+      await p.click("#electRun");
+      await p.$eval("#electMatches", list =>
+        [...list.children]
+          .find(
+            el =>
+              el.textContent.includes("1969-12-22") &&
+              el.textContent.includes("06:55–08:43:45")
+          )
+          .click()
+      );
+      for (const [style, left, right] of [
+        ["landscape", 50, 940],
+        ["red", 210, 990],
+        ["fan", 170, 1030],
+      ]) {
+        await p.select("#electStyle", style);
+        const stamp = await p.$eval("#electDetail .scroll-sheet svg", svg => {
+          const text = [...svg.querySelectorAll("text")].find(el =>
+            el.textContent.includes("08:43:45")
+          );
+          const box = text.getBBox();
+          return {
+            text: text.textContent,
+            left: box.x,
+            right: box.x + box.width,
+            label: svg.getAttribute("aria-label"),
+          };
+        });
+        A.match(stamp.text, /北京时间 06:55 – 08:43:45（不含结束时刻）/);
+        A.ok(stamp.label.includes(stamp.text));
+        A.ok(
+          stamp.left >= left &&
+            stamp.right <= right &&
+            stamp.right > stamp.left,
+          style + JSON.stringify(stamp)
+        );
+      }
       A.deepEqual(errors, []);
       console.log(
         width,

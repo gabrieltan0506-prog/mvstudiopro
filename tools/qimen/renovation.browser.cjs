@@ -75,12 +75,15 @@ const A = require("node:assert/strict");
         const data = await p.evaluate(() => {
           const q = s => document.querySelector(s),
             pages = [];
-          window.print = () =>
+          const titles = [];
+          window.print = () => {
+            titles.push(document.title);
             pages.push(
               [...document.querySelectorAll("#print-scroll > svg")].map(
                 e => e.textContent
               )
             );
+          };
           const svg = q("#electDetail .scroll-sheet svg");
           q("[data-print-scroll]").click();
           q("#electPrint").click();
@@ -88,12 +91,22 @@ const A = require("node:assert/strict");
             pages,
             svg.textContent,
             q("#electOutput").scrollWidth <= q("#electOutput").clientWidth + 1,
+            titles[0],
           ];
         });
-        A.match(data[1], /宜装修开工/);
+        A.match(
+          data[1],
+          /北京时间.*宜装修开工（仅限本处，超期重问）.*问局第 5 天 · 七天内优先/s
+        );
         A.doesNotMatch(data[1], /投资项目|开店营业/);
         A.deepEqual(data[0], [[data[1]], [data[1]]]);
         A.ok(data[2]);
+        // 此例为开门临休诈，文件名取实际门，不能按格名猜门。
+        A.match(
+          data[3],
+          /装修开工-2025-07-03-辛酉时-1655-1855-正西开门-问局第 5 天/
+        );
+        A.doesNotMatch(data[3], /2025-06-29|仅限本处|超期重问|宜装修开工/);
       }
       for (const [time, day] of [
         ["2027-01-26T22:55", 9],
@@ -113,8 +126,19 @@ const A = require("node:assert/strict");
             el => el.hidden && !el.childElementCount
           )
         );
-        if (day) A.ok((await t("#electMatches")).includes("第 " + day + " 天"));
-        else {
+        if (day) {
+          const note =
+            "问局第 " +
+            day +
+            " 天 · " +
+            (day <= 7 ? "七天内优先，限九天" : "九天内");
+          for (const selector of [
+            "#electMatches",
+            "#electDetail .elec-heading",
+            "#electDetail [data-purpose]",
+          ])
+            A.ok((await t(selector)).includes(note), selector);
+        } else {
           A.ok(await p.$eval("#electPrint", e => e.hidden));
           A.equal(await p.$("#electDetail svg"), null);
           A.match(await t("#electCount"), /暂无/);

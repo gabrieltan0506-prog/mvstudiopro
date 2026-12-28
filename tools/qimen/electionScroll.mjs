@@ -2,6 +2,7 @@ import { periodEnd } from "./election.mjs";
 import { portrait } from "./portrait.mjs";
 import {
   electionPurpose,
+  renovationDay,
   departurePlan,
   verifySelection,
 } from "./electionItems.mjs";
@@ -311,7 +312,7 @@ export function electionScroll(
   const date = year + " 年 " + Number(month) + " 月 " + Number(day) + " 日";
   const stamp =
     date +
-    " · " +
+    " · 北京时间 " +
     period.start +
     " – " +
     periodEnd(row.date + "T" + period.start) +
@@ -331,12 +332,19 @@ export function electionScroll(
   const key = [["天" + c.star + "　", ink], ...pair];
   const route = departurePlan(period, item, row.date, fromTime).short;
   const purpose = electionPurpose(period, item);
+  const limit = renovationDay(period, item);
+  const lines = limit
+    ? [purpose, limit]
+    : style === "landscape"
+      ? purposeLines(purpose, 19, 3)
+      : purposeLines(purpose, 25, 2);
   // 单张和合印都会把图名写入带标签 PDF，同方同题联也须读得出本张时段和宜事。
   const label = clean(
     [
       direction + c.door + "门",
       stamp,
       purpose,
+      limit,
       hourNote,
       ...gods,
       pattern,
@@ -360,7 +368,7 @@ export function electionScroll(
       dirColor: tones[c.phase].ink,
       gods,
       pattern,
-      purposes: purposeLines(purpose, 25, 2),
+      purposes: lines,
       route,
       stems: pair,
       drawBoard: (x, y, width) =>
@@ -377,7 +385,6 @@ export function electionScroll(
       song,
       brush,
     });
-  const lines = purposeLines(purpose, 19, 3);
   const baseline = lines.length === 1 ? 1015 : lines.length === 2 ? 976 : 959;
   const size = Math.min(
     29,
@@ -387,7 +394,7 @@ export function electionScroll(
  <rect width="1697" height="1200" fill="#f2f1e6"/>${mountains}
  <g fill="none" stroke="#ad842b"><rect x="36" y="36" width="1625" height="1128" stroke-width="2"/><rect x="45" y="45" width="1607" height="1110"/></g>
  ${corners(47, 47, 1603, 1106, "#ad842b")}
- ${text(493, 143, stamp, 33, ink, song)}
+ ${text(493, 143, stamp, 29, ink, song)}
  ${text(493, 203, pillars, 30, main.deep, kai, 3)}
  ${boardArt(board, item.n, main)}
  <path d="M1033 123h71m382 0h71" stroke="#bf942e" stroke-width="2"/><path d="M1105 123l7 -5 7 5 -7 5zm366 0l7 -5 7 5 -7 5z" fill="#bf942e"/>
