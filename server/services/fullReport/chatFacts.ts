@@ -280,7 +280,11 @@ export function factsFor(
       add(
         "cover-luck",
         "封面 · 现运",
-        steps.map(p => p.start + " 起，" + phaseLabel(p)).join("。")
+        steps
+          .map(
+            (p, i) => (i ? p.start + " 起，" : "本册开始时，") + phaseLabel(p)
+          )
+          .join("。")
       );
     } else {
       add(
@@ -732,9 +736,12 @@ export function factsFor(
   if (page === "annual") {
     for (const [index, y] of Array.from(d.years.entries())) {
       if (year && y.year !== year.year) continue;
-      const phases = d.annualPeriods[index].phases.map(
-        t => t.start + " 起 " + phaseLabel(t)
-      );
+      // 签发日和流年起点都可能截短运段，不能据此推断交运日。
+      const phases = d.annualPeriods[index].phases.map(t => {
+        const end = lastDay(t.endExclusive);
+        const span = t.start === end ? t.start : t.start + " 至 " + end;
+        return span + "，" + phaseLabel(t);
+      });
       const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(
         "year-" + y.year,

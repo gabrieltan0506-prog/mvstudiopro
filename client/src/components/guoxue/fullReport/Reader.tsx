@@ -60,7 +60,7 @@ const short = (s: string) => s.slice(5).replace("-", "/");
 const yearChannels = ["work", "money", "home", "capacity"] as const;
 const monthChannels = ["work", "money"] as const;
 const names = { work: "工作", money: "收支", home: "家庭", capacity: "承载" };
-const dates = (r: ReportReminder) =>
+const dates = (r: Pick<ReportReminder, "start" | "endExclusive">) =>
   r.start === end(r.endExclusive)
     ? r.start
     : r.start + " 至 " + end(r.endExclusive);
@@ -1090,7 +1090,7 @@ function Reading({
                 <div className="rr-phase">
                   {y.phases.map(t => (
                     <span key={t.start}>
-                      {t.start} 起　{phaseLabel(t, " · ")}
+                      {dates(t)}　{phaseLabel(t, " · ")}
                     </span>
                   ))}
                 </div>

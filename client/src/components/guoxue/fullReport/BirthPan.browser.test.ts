@@ -149,6 +149,18 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
             "日柱、时柱不同，以下按奇门分项核对。八字日柱己亥、时柱乙亥，奇门日柱庚子、时柱丙子。",
           ]
         : [];
+      await nav(1);
+      const phases = await page.$$eval(".rr-phase span", nodes =>
+        nodes.map(n => n.textContent)
+      );
+      expect(phases[0]).toContain("2026-12-26 至 2027-02-03");
+      expect(
+        await page.$eval(
+          ".rr-phase",
+          el => el.scrollWidth <= el.clientWidth + 1
+        )
+      ).toBe(true);
+      await nav(4);
       expect(await readDifference()).toEqual(expected);
       const rows = view.years.find(y => y.year === 2027)!.birthReading!.rows;
       expect(rows.map(r => r.start)).toEqual(["2027-02-04", "2027-11-24"]);

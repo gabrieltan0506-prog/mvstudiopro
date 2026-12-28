@@ -1793,6 +1793,63 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
   expect(Array.from(x.charges.values())).toEqual([500, ...Array(16).fill(18)]);
 }, 30000);
 
+it.each(["1988-02-10", "1988-02-11", "1988-02-12"])(
+  "首运前后 %s 签发，封面和流年问答区分本册所见时段和交运日",
+  async start => {
+    const { app, x, printed } = mealFixture();
+    x.advance(Date.parse(start) - Date.parse("2027-01-01"));
+    const order = firstOrder();
+    order.profile.gender = "male";
+    order.profile.birth = {
+      year: 1987,
+      month: 8,
+      day: 9,
+      hour: 22,
+      minute: 43,
+    };
+    const { id } = await app.purchase(order);
+    const { view } = await app.read({ id });
+    const before = start < "1988-02-11";
+    const cover = printed[0].split("</section>")[0];
+    expect(cover.includes("1988-02-11 起")).toBe(before);
+    expect(view!.years[0].phases.map(p => p.start)).toEqual(
+      before ? [start, "1988-02-11"] : [start]
+    );
+    const facts: string[][] = [];
+    const capture = async ({ payload }: { payload: string }) => {
+      facts.push(JSON.parse(payload).facts);
+      return JSON.stringify({ answer: "请核对本册所列时段。", citations: [0] });
+    };
+    x.ask.mockImplementation((req, ctx) =>
+      answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+    );
+    for (const page of [1, view!.pages!.annual]) {
+      const reply = await app.chat({
+        id,
+        request: {
+          ...question(),
+          scope: "report",
+          reference: { page },
+          question: "这一页的运段怎么看？",
+        },
+      });
+      expect(reply.status).toBe("answered");
+    }
+    expect(facts[0][1]).toBe(
+      before
+        ? "本册开始时，月柱代运 戊申。1988-02-11 起，丁未运看丁"
+        : "本册开始时，丁未运看丁"
+    );
+    if (before) expect(facts[1][0]).toContain("1988-02-10，月柱代运 戊申");
+    expect(facts[1][0]).toContain(
+      (before ? "1988-02-11" : start) + " 至 1989-02-03，丁未运看丁"
+    );
+    expect(facts[1][1]).toContain("1989-02-04 至 1990-02-03，丁未运看丁");
+    expect(JSON.stringify(facts)).not.toContain("1987-08-09");
+  },
+  45000
+);
+
 it("交运日后开书，纸本、会员阅读、周计划与追问只取当前食衣方案", async () => {
   const { app, x, printed } = mealFixture();
   x.advance(Date.parse("2025-04-14") - Date.parse("2027-01-01"));
