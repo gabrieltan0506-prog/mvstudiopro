@@ -157,6 +157,34 @@ const { pathToFileURL } = require("node:url");
             ])
         );
         A.deepEqual(marks, label ? [["3", label + " · 正东"]] : []);
+        const cases = "#patternLocate [data-geng-cases]";
+        if (term === "庚格") {
+          const before = await text(".grid");
+          await p.click(cases + " summary");
+          await p.waitForSelector(cases + " [data-replay]", { timeout: 3000 });
+          A.match(
+            await text(cases),
+            /存折.*壬是月干.*寻车.*壬是时干.*寄干.*不另定应期/s
+          );
+          A.deepEqual(
+            await p.$$eval(cases + " [data-replay]", nodes =>
+              nodes.map(n => n.textContent)
+            ),
+            [
+              "道家阴盘奇门 · 阴5局 · 乾六宫 · 天庚，地乙",
+              "置闰法 · 阴9局 · 坤二宫 · 天庚，地丙（寄壬）",
+              "拆补法 · 阴1局 · 乾六宫 · 天庚，地壬",
+              "道家阴盘奇门 · 阴8局 · 巽四宫 · 天庚，地壬",
+              "置闰法 · 阴7局 · 震三宫 · 天癸（寄庚），地壬",
+              "拆补法 · 阴9局 · 坤二宫 · 天庚，地丙（寄壬）",
+            ]
+          );
+          A.equal(await text(".grid"), before);
+          A.equal(await p.$eval("#time", n => n.value), "2026-01-01T18:00");
+          await p.emulateMediaType("print");
+          A.equal(await p.$eval(cases, n => n.offsetWidth), 0);
+          await p.emulateMediaType("screen");
+        } else A.equal(await p.$(cases), null);
         await fit();
       }
       const stock = "#patternLocate [data-stock-patterns]";

@@ -6,7 +6,7 @@ import {
   isHiddenRepeat,
   normalHidden,
 } from "../../shared/bazi/yinHidden.ts";
-import { chart, ring } from "./chart.mjs";
+import { chart, qimenLabels, qimenMethods, ring } from "./chart.mjs";
 import { palaceHarms } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { gengParts, patternReview, w27Comparison } from "./patternReview.mjs";
@@ -619,6 +619,68 @@ function compareHidden(c, result, versions) {
   if (group.childElementCount) result.append(group);
 }
 
+// 汇编两例另起课盘。只展示原时刻的干位，不用异派寄干改写本盘的主干判式。
+function gengCases() {
+  const box = document.createElement("details");
+  box.className = "rank-term";
+  box.dataset.gengCases = "";
+  const title = document.createElement("summary");
+  title.textContent = "同是庚加壬，为什么一例看月、一例看时？";
+  box.append(title);
+  box.ontoggle = () => {
+    if (!box.open || !box.isConnected || box.childElementCount > 1) return;
+    const line = value => {
+      const p = document.createElement("p");
+      p.textContent = value;
+      box.append(p);
+      return p;
+    };
+    const stem = value => value[0] + (value[1] ? "（寄" + value[1] + "）" : "");
+    line(
+      "《第一届奇门遁甲预测培训班资料汇编》两例。下列三法各按书中时刻重排，只对照天盘庚所在宫，不改变当前问盘。"
+    );
+    for (const [time, pillars, source] of [
+      [
+        "2009-09-05T09:55:29",
+        "己丑 壬申 癸丑 丁巳",
+        "找存折 · 文件第 488 页。原图阴一局，乾六宫庚加壬。壬是月干。",
+      ],
+      [
+        "2009-09-18T08:53:46",
+        "己丑 癸酉 丙寅 壬辰",
+        "寻车 · 文件第 499–500 页。壬是时干。原图阴九局，坤二宫天庚地丙，中五为壬。原解另取庚加壬为时格，涉及寄干。",
+      ],
+    ]) {
+      line(source);
+      line(time.replace("T", " ") + " · " + pillars);
+      for (const method of qimenMethods) {
+        const c = chart(time, method);
+        const cell = Object.values(c.cells).find(x => x.sky.includes("庚"));
+        if (!cell || c.pillars.join(" ") !== pillars) {
+          line(qimenLabels[method] + "与原例未核合，暂不列干位。");
+          continue;
+        }
+        line(
+          qimenLabels[method] +
+            " · " +
+            c.dun +
+            c.ju +
+            "局 · " +
+            cell.name +
+            "宫 · 天" +
+            stem(cell.sky) +
+            "，地" +
+            stem(cell.ground)
+        ).dataset.replay = method;
+      }
+    }
+    line(
+      "这里按主干查庚格，寄干另列。存折找到的时间来自事后回访，寻车只知回访时已找回。两例不另定应期。"
+    );
+  };
+  return box;
+}
+
 export function bindPatternBook(root, text, current) {
   const input = root.querySelector("input"),
     scope = root.querySelector("select");
@@ -700,6 +762,8 @@ export function bindPatternBook(root, text, current) {
           showHiddenTables(result);
         }
       }
+      if (hit.title === "庚格" && c.purpose === "question")
+        result.append(gengCases());
       if (hit.title === "背格（原字）" && loanComparison) {
         const jump = document.createElement("button");
         jump.type = "button";
