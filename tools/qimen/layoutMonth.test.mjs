@@ -1,5 +1,5 @@
 import A from "node:assert/strict";
-import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
+import { monthTrials, verifyOpeningTime } from "./layoutMonth.mjs";
 import { chart } from "./chart.mjs";
 import { clockwise } from "./shift.mjs";
 
@@ -20,9 +20,9 @@ A.deepEqual(
   ]
 );
 for (const e of rest) {
-  A.equal(verifySiteTime(e, [6], "04:54:59").day, 6);
-  A.throws(() => verifySiteTime(e, [7], "03:00"), /重新筛选/);
-  A.throws(() => verifySiteTime(e, [], "04:55"), /不含结束/);
+  A.equal(verifyOpeningTime(e, [6], "04:54:59").day, 6);
+  A.throws(() => verifyOpeningTime(e, [7], "03:00"), /重新筛选/);
+  A.throws(() => verifyOpeningTime(e, [], "04:55"), /不含结束/);
   for (const changed of [
     { delta: 1 },
     { n: 7 },
@@ -31,7 +31,7 @@ for (const e of rest) {
     { ju: 9 },
   ]) {
     A.throws(
-      () => verifySiteTime({ ...e, ...changed }, [], "03:12:34"),
+      () => verifyOpeningTime({ ...e, ...changed }, [], "03:12:34"),
       /重新筛选/
     );
   }
@@ -94,9 +94,9 @@ A.match(all[0].opposite.text, /正东.*空亡只标不解/);
 A.match(all[1].opposite.text, /东南.*壬击刑/);
 A.match(all[2].opposite.text, /东南.*癸击刑/);
 A.match(all[3].opposite.text, /正东.*无四害/);
-A.equal(verifySiteTime(all[0], places, "13:08").day, 7);
-A.equal(verifySiteTime(all[3], places, "12:54").hour, 7);
+A.equal(verifyOpeningTime(all[0], places, "13:08").day, 7);
+A.equal(verifyOpeningTime(all[3], places, "12:54").hour, 7);
 for (const t of ["10:54", "12:55", "", "13:22"])
-  A.throws(() => verifySiteTime(all[3], places, t));
-A.throws(() => verifySiteTime(all[1], places, "13:00"));
-A.throws(() => verifySiteTime(all[3], [6], "12:00"));
+  A.throws(() => verifyOpeningTime(all[3], places, t));
+A.throws(() => verifyOpeningTime(all[1], places, "13:00"));
+A.throws(() => verifyOpeningTime(all[3], [6], "12:00"));

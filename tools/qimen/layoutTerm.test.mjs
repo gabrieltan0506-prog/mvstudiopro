@@ -3,7 +3,7 @@ import test from "node:test";
 import { chart } from "./chart.mjs";
 import { dayPeriods, layoutEnd, layoutWindow, periodEnd } from "./election.mjs";
 import { gateMatch } from "./layoutAudit.mjs";
-import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
+import { monthTrials, verifyOpeningTime } from "./layoutMonth.mjs";
 
 function plans(date) {
   const audit = [];
@@ -26,20 +26,20 @@ test("大雪前仅一分钟，同局同转同方也须在交节后重新选择",
   const after = six.find(h => h.time === day + "T14:56");
   for (const e of [before, after]) {
     A.deepEqual([e.ju, e.delta, e.roles[0].direction], [2, 1, "正西"]);
-    A.equal(verifySiteTime(e, [], e.time.slice(11)).day, 7);
+    A.equal(verifyOpeningTime(e, [], e.time.slice(11)).day, 7);
   }
   A.deepEqual([before.endExclusive, after.endExclusive], ["14:56", "16:55"]);
   A.equal(periodEnd(before.time), "14:55:57");
   A.deepEqual([before.pillars[1], after.pillars[1]], ["辛亥", "壬子"]);
-  A.equal(verifySiteTime(before, [], "14:55:56").day, 7);
-  A.throws(() => verifySiteTime(before, [], "14:55:57"), /已交节/);
-  A.throws(() => verifySiteTime(before, [], "14:55:60"), /不含结束/);
-  A.equal(verifySiteTime(after, [], "14:56:01").day, 7);
-  A.throws(() => verifySiteTime(before, [], "14:56"), /不含结束/);
-  A.throws(() => verifySiteTime(after, [], "14:55"), /不含结束/);
+  A.equal(verifyOpeningTime(before, [], "14:55:56").day, 7);
+  A.throws(() => verifyOpeningTime(before, [], "14:55:57"), /已交节/);
+  A.throws(() => verifyOpeningTime(before, [], "14:55:60"), /不含结束/);
+  A.equal(verifyOpeningTime(after, [], "14:56:01").day, 7);
+  A.throws(() => verifyOpeningTime(before, [], "14:56"), /不含结束/);
+  A.throws(() => verifyOpeningTime(after, [], "14:55"), /不含结束/);
   A.throws(
     () =>
-      verifySiteTime(
+      verifyOpeningTime(
         { ...before, endExclusive: after.endExclusive },
         [],
         "14:55"
@@ -47,10 +47,10 @@ test("大雪前仅一分钟，同局同转同方也须在交节后重新选择",
     /重新筛选/
   );
   A.throws(
-    () => verifySiteTime({ ...after, pillars: before.pillars }, [], "14:56"),
+    () => verifyOpeningTime({ ...after, pillars: before.pillars }, [], "14:56"),
     /重新筛选/
   );
-  A.throws(() => verifySiteTime(before, [3], "14:55"), /重新筛选/);
+  A.throws(() => verifyOpeningTime(before, [3], "14:55"), /重新筛选/);
 });
 
 test("冬至后仅一分钟，全格保留限制，换遁前和换时后均拒绝", () => {
@@ -62,15 +62,18 @@ test("冬至后仅一分钟，全格保留限制，换遁前和换时后均拒�
     ["阴", "阳", 6, "16:55", "另有限制"]
   );
   for (const t of ["16:53", "16:55"])
-    A.throws(() => verifySiteTime(e, [], t), /不含结束/);
-  A.throws(() => verifySiteTime({ ...e, dun: "阴" }, [], "16:54"), /重新筛选/);
+    A.throws(() => verifyOpeningTime(e, [], t), /不含结束/);
   A.throws(
-    () => verifySiteTime({ ...e, status: "组合待审" }, [], "16:54"),
+    () => verifyOpeningTime({ ...e, dun: "阴" }, [], "16:54"),
     /重新筛选/
   );
-  A.equal(verifySiteTime(e, [], "16:54").day, 3);
-  A.equal(verifySiteTime(e, [], "16:54:59").day, 3);
-  A.throws(() => verifySiteTime(e, [], "16:55:00"), /不含结束/);
+  A.throws(
+    () => verifyOpeningTime({ ...e, status: "组合待审" }, [], "16:54"),
+    /重新筛选/
+  );
+  A.equal(verifyOpeningTime(e, [], "16:54").day, 3);
+  A.equal(verifyOpeningTime(e, [], "16:54:59").day, 3);
+  A.throws(() => verifyOpeningTime(e, [], "16:55:00"), /不含结束/);
 });
 
 test("天刑剔除仅限普通择吉，冬至前后自选局分别锁遁", () => {
@@ -78,8 +81,8 @@ test("天刑剔除仅限普通择吉，冬至前后自选局分别锁遁", () =>
   const { six } = plans(day);
   const periods = [...dayPeriods(day, 0)];
   const before = six.find(h => h.time === day + "T10:55");
-  A.ok(verifySiteTime(before, [], "11:01:07"));
-  A.throws(() => verifySiteTime(before, [], "11:01:08"), /重新筛选|已交节/);
+  A.ok(verifyOpeningTime(before, [], "11:01:07"));
+  A.throws(() => verifyOpeningTime(before, [], "11:01:08"), /重新筛选|已交节/);
   for (const [start, end, dun, ju] of [
     ["10:55", "11:02", "阴", 1],
     ["11:02", "12:55", "阳", 8],
@@ -89,8 +92,8 @@ test("天刑剔除仅限普通择吉，冬至前后自选局分别锁遁", () =>
     A.deepEqual(p.check, []);
     const e = six.find(h => h.time === day + "T" + start);
     A.deepEqual([e.endExclusive, e.dun, e.ju], [end, dun, ju]);
-    A.equal(verifySiteTime(e, [], start).hour, 7);
-    A.throws(() => verifySiteTime(e, [], end), /不含结束/);
+    A.equal(verifyOpeningTime(e, [], start).hour, 7);
+    A.throws(() => verifyOpeningTime(e, [], end), /不含结束/);
   }
 });
 
@@ -106,8 +109,8 @@ test("中气不换四柱和遁，过交节秒也不能沿用原选项", () => {
   A.equal(a.dun, b.dun);
   A.notEqual(a.term, b.term);
   A.equal(periodEnd(early.time), "17:20:31");
-  A.equal(verifySiteTime(early, [], "17:20:30").day, 3);
-  A.throws(() => verifySiteTime(early, [], "17:20:31"), /已交节/);
+  A.equal(verifyOpeningTime(early, [], "17:20:30").day, 3);
+  A.throws(() => verifyOpeningTime(early, [], "17:20:31"), /已交节/);
 });
 
 test("实刻布局晚子时止于交节、换时或历表末端，普通择吉不跟排", () => {

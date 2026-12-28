@@ -65,12 +65,21 @@ const A = require("node:assert/strict"),
             sheet.textContent.includes("四害待解"),
             sheet.textContent.includes("逆转"),
           ];
+          window.deadlines = [...sheet.children].map(
+            e =>
+              e.textContent.match(
+                /九天内布完 · (\d{4}-\d\d-\d\d) 22:55 前/
+              )?.[1]
+          );
           window.proof = sheet.outerHTML;
           window.job = document.title;
         };
       });
       await p.click("#layoutMonthPrint");
       A.deepEqual(await p.evaluate(() => window.book), [5, 90, false, false]);
+      const deadlines = await p.evaluate(() => window.deadlines);
+      A.equal(deadlines.length, 5);
+      A.ok(deadlines.every(Boolean));
       const name = await p.evaluate(() => window.job);
       A.match(name, /^2027-01-自选局布局-5盘-/);
       // 只换中间两项之一，首末盘、张数相同也要能辨认。
@@ -144,6 +153,10 @@ const A = require("node:assert/strict"),
       await p.click(".layout-use");
       await p.waitForSelector("#shift[open]");
       A.match(await text("#shiftNote"), /11:25:43.*顺转7宫/);
+      A.match(await text("#layoutLimit"), /2027-01-17 22:55 前/);
+      await set("layoutFinish", "2027-01-17T22:54:59");
+      A.match(await text("#layoutFinishDay"), /第 9 天.*阳遁8局/);
+      A.equal(await p.$eval("#time", e => e.value), "2027-01-09T11:25:43");
       A.equal(await p.$eval("#shiftJu", e => e.value), "8");
       A.equal(await p.$("#shiftSite:checked,#siteLayout textarea"), null);
       await p.click("#shiftSite");

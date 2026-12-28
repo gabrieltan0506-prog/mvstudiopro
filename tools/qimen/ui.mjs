@@ -122,7 +122,7 @@ function button(box, id, label, fn) {
   b.onclick = fn;
   box.append(b);
 }
-// 复点当前题目、排法或问事盘时保留选印、实到校验和现场记录。切换仍由 paint 重置。
+// 复点当前题目、排法或问事盘时保留选印、开局时间和现场记录。切换仍由 paint 重置。
 function sameQuestion() {
   return !life && live?.c?.time === time.value && live.c.method === method;
 }

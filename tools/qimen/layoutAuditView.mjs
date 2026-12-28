@@ -1,3 +1,4 @@
+import { layoutDeadline } from "./layoutExecution.mjs";
 import { checkedQuestionChart, layoutEnd, layoutWindow } from "./election.mjs";
 import { printableTurn, turnSheet } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
@@ -161,7 +162,8 @@ function renderAudit(r, { c, trials, t, base }, printOnly) {
   add(
     page,
     "strong",
-    stamp(r) +
+    "开局 " +
+      stamp(r) +
       "　·　" +
       (eligible(r)
         ? r.status + "　／　" + countLabel(r)
@@ -174,7 +176,11 @@ function renderAudit(r, { c, trials, t, base }, printOnly) {
   add(
     page,
     "p",
-    c.pillars.join("　") + "　／　" + r.money.text + "　／　仅供复核"
+    c.pillars.join("　") +
+      "　／　" +
+      r.money.text +
+      "　／　仅供复核　／　" +
+      layoutDeadline(r.time)
   );
   layoutFace(page, t.board, r);
   if (printOnly) return page;
@@ -456,7 +462,7 @@ export function showAudit(root, all, places, offerSite) {
     pick.value = String(index);
     print.disabled = !list.length;
     const entry = list[index];
-    // 同一轮筛选仍显示同一盘时保留实到和警示。同一时段的其他局或转向须重新核对。
+    // 同一轮筛选仍显示同一盘时保留开局时刻和警示。同一时段的其他局或转向须重新核对。
     if (entry === displayed) return;
     displayed = undefined;
     view.replaceChildren();
@@ -547,6 +553,7 @@ export function showAudit(root, all, places, offerSite) {
               " / " +
               list.length +
               "　" +
+              "开局 " +
               stamp(r) +
               " · " +
               r.status +

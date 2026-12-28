@@ -7,7 +7,7 @@ import { tombReview } from "./tombReview.mjs";
 import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { firstEntryTrial } from "./sameBirthPillars.mjs";
 
-// 时间口径仅限王氏移星换斗，不套到普通过日、拆物、择吉或所有自选局。
+// 百日不动限王氏移星换斗。自选局的九天期限另由 layoutExecution 核对。
 export const transferSchedule =
   "王氏移星换斗 · 九天内办妥。若两宫相克难以兼顾，另约九天后复看。布置完成后，七月课要求一百天内不动，未规定期满必撤。不能据此排定一个月撤局，也不据此承诺见效。";
 export const transferRefs = "W01 ¶206、W05 ¶414、W02 ¶297、W03 ¶256";

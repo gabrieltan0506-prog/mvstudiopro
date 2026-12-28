@@ -131,6 +131,12 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#layoutAudit .audit-sheet"), /原局阳遁3局.*顺转4宫/s);
       await enter("#layoutAudit .audit-use", "", original);
       A.match(await text("#shiftNote"), /整月预选.*顺转4宫/);
+      await p.$eval("#layoutFinish", e => {
+        e.value = "2027-02-05T21:00";
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      A.match(await text("#layoutFinishDay"), /第 9 天.*阳遁3局/);
+      A.equal(await value("#time"), original);
       await p.click("#shiftSite");
       A.match(await text("#siteLayout .shift-place"), /正西休门/);
       const quick = "#layoutMonthNow";
@@ -168,12 +174,12 @@ const { pathToFileURL } = require("node:url");
       await p.click(button);
       A.match(await text(row + " [role=alert]"), /不含结束/);
       A.equal(await value("#time"), "2027-01-01T00:55");
-      const arrival = single ? "03:15:22" : "11:24:43";
-      await setClock(arrival);
+      const opening = single ? "03:15:22" : "11:24:43";
+      await setClock(opening);
       await enter(
         button,
         day === "13" ? "" : single ? "1" : "8",
-        "2027-01-" + day + "T" + arrival
+        "2027-01-" + day + "T" + opening
       );
       A.match(
         await text("#shiftNote"),

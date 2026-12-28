@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import { currentLayouts } from "./layoutPlan.mjs";
 import { currentAudit } from "./layoutAuditView.mjs";
-import { monthTrials, verifySiteTime } from "./layoutMonth.mjs";
+import { monthTrials, verifyOpeningTime } from "./layoutMonth.mjs";
 import {
   auditTrial,
   gateMatch,
@@ -214,19 +214,19 @@ for (const x of singles) {
 A.equal(selected.filter(x => x.names.length >= 3).length, 15);
 for (const x of selected) {
   A.ok(x.roles.every(v => v.names.length && "休生开".includes(v.door)));
-  A.equal(verifySiteTime(x, places, x.time.slice(11)).day, x.roles[0].n);
+  A.equal(verifyOpeningTime(x, places, x.time.slice(11)).day, x.roles[0].n);
 }
 const pending = selected.find(x => x.status === "四害待解");
-A.ok(verifySiteTime(pending, places, pending.time.slice(11)));
+A.ok(verifyOpeningTime(pending, places, pending.time.slice(11)));
 for (const r of [
   ready.find(x => !x.names.length),
   { ...pending, endExclusive: "23:59" },
   { ...pending, status: "组合待审" },
   { ...pending, compareOnly: true },
 ])
-  A.throws(() => verifySiteTime(r, places, r.time.slice(11)));
+  A.throws(() => verifyOpeningTime(r, places, r.time.slice(11)));
 console.log(
-  "三吉门配吉格48盘，含本宫四害21盘，双吉门单宫84盘，精简6盘，逐盘到场复核通过"
+  "三吉门配吉格48盘，含本宫四害21盘，双吉门单宫84盘，精简6盘，逐盘开局复核通过"
 );
 
 import { pairUses, mainPair } from "./layoutPairs.mjs";

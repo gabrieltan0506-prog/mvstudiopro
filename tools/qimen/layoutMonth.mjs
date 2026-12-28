@@ -1,3 +1,4 @@
+import { layoutDeadline } from "./layoutExecution.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import {
   auditTrial,
@@ -83,7 +84,8 @@ export function* monthTrials(month, places, review) {
 
 function caption(entry) {
   return [
-    entry.time.replace("T", " ") + "–" + periodEnd(entry.time),
+    "开局 " + entry.time.replace("T", " ") + "–" + periodEnd(entry.time),
+    layoutDeadline(entry.time),
     entry.dun + "遁" + entry.ju + "局",
     turnLabel(entry.delta),
     ...entry.roles.map(
@@ -91,8 +93,8 @@ function caption(entry) {
     ),
   ].join("　");
 }
-// 到场时刻必须在选中的半开区间内，并重新核对日时两宫。
-export function verifySiteTime(entry, places, clock) {
+// 开局时刻必须在预选的半开区间内，布完期限另核，并重新核对日时两宫。
+export function verifyOpeningTime(entry, places, clock) {
   const time = entry.time.slice(0, 11) + clock;
   if (
     !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(clock) ||
@@ -101,9 +103,9 @@ export function verifySiteTime(entry, places, clock) {
   )
     throw Error("请填入所选时段内的北京时间，不含结束时刻。");
   const c = manualChart(time, entry.ju);
-  return siteMatch(c, entry, places);
+  return openingMatch(c, entry, places);
 }
-function siteMatch(c, entry, places) {
+function openingMatch(c, entry, places) {
   if (
     !c?.manual ||
     c.method !== "yinpan" ||
@@ -121,11 +123,10 @@ function siteMatch(c, entry, places) {
     )
   )
     throw Error("所选时间或局数已变，请重新筛选。");
-  // 整月候选按整分钟列示，现场不能用分钟起点替代交节后的实际秒。
+  // 整月候选按整分钟列示，开局不能用分钟起点替代交节后的实际秒。
   // 中气可能不换四柱或遁，仍须另核节气。
   const original = chart(entry.time);
-  if (c.term !== original.term)
-    throw Error("现场时刻已交节，请另选新时段或按现场时间重新起局。");
+  if (c.term !== original.term) throw Error("开局时刻已交节，请另选开局时段。");
   const trials = pairedTrials(c, places);
   if (entry.kind === "rest") {
     const trial = trials.find(t => !t.delta);
@@ -183,7 +184,7 @@ export function sitePlanView(c, { entry, places }) {
       throw Error("预选与现场原局不符，请重新筛选。");
     c = manualChart(original.time, original.ju);
   }
-  const board = siteMatch(c, entry, places);
+  const board = openingMatch(c, entry, places);
   if (entry.status !== undefined) {
     const bridge = entry.middle.find(m => m.state === "通关待审");
     // 两宫相克时，不能因第三宫不取或尚待解而退回日时两宫直接登记。
@@ -287,7 +288,8 @@ function showMonthNow(root, all, rest, offerSite) {
       note = document.createElement("p");
     const single = e.kind === "rest";
     summary.textContent = [
-      e.time.replace("T", " ") + "–" + periodEnd(e.time),
+      "开局 " + e.time.replace("T", " ") + "–" + periodEnd(e.time),
+      layoutDeadline(e.time),
       (e.original === e.ju ? "原局" : "自选") + e.dun + "遁" + e.ju + "局",
       turnLabel(e.delta),
       single
@@ -352,7 +354,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
           clock = document.createElement("input"),
           apply = document.createElement("button"),
           message = document.createElement("p");
-        label.textContent = "现场北京时间 ";
+        label.textContent = "开局北京时间（布完时间另填） ";
         clock.type = "time";
         clock.step = "1";
         clock.value = entry.time.slice(11);
@@ -363,7 +365,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
         };
         label.append(clock);
         apply.type = "button";
-        apply.textContent = "更新问时与局数，到现场复核";
+        apply.textContent = "带入开局时间与局数，核对布局期限";
         apply.className =
           host.parentNode === now
             ? "month-now-use"
@@ -380,7 +382,7 @@ export function bindLayoutMonth($, active, chosen, pick) {
           )
             return;
           try {
-            verifySiteTime(entry, places, clock.value);
+            verifyOpeningTime(entry, places, clock.value);
             pick(
               entry.time.slice(0, 11) + clock.value,
               entry.ju,

@@ -134,8 +134,12 @@ select,input,button{max-width:100%;min-height:40px}
 }
 #ask:has(#election[open]:not([hidden])) #shift{display:none}
 #shift label{display:flex;align-items:baseline;gap:.6em;flex-wrap:wrap;margin:8px 0}
-#shift label:has(input){align-items:flex-start;flex-wrap:nowrap}
-#shift input{width:18px;height:18px;margin:5px 0 0;flex:none;accent-color:var(--ink)}
+#shift label:has(input[type=checkbox]){align-items:flex-start;flex-wrap:nowrap}
+#layoutExecution{margin:12px 0;padding:10px 12px;background:#f5f3ea;border-left:3px solid #af893c}
+#layoutExecution p{margin:4px 0}
+#layoutFinish{min-width:0;max-width:100%}
+#layoutExecution [role=alert]:not(:empty){font-weight:bold;color:#922d21}
+#shift input[type=checkbox]{width:18px;height:18px;margin:5px 0 0;flex:none;accent-color:var(--ink)}
 #shift select{max-width:100%}
 #shiftNote{background:#f1efe5;padding:10px 14px}
 #shift button:disabled{background:#eeede6;color:#575957;border-color:#c6c4b7;cursor:default}
@@ -453,9 +457,10 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <summary>原局与自选局布局<small class="inscription">自选局象征事在人为</small><small id="layoutHint" hidden></small></summary>
 <p id="manualBasis"></p>
 <div class="wrap"><label>局数 <select id="manualJu"><option value="">请选择</option></select></label>
-<button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>时间、四柱与阴阳遁沿用原盘，只选局数。</small></div>
+<button type="button" id="manualReset">还原</button><button type="button" id="useManual" hidden>用于现场布局</button><small>按开局时间定四柱与阴阳遁，只选局数。</small></div>
 <div id="manualResult" aria-live="polite"></div>
 <section id="layoutPlan" hidden>
+<p>下表时段用于开局。开局当天算第一天，每晚 22:55 换日。九天内可另选时间完成布局，跨冬至、夏至仍按原选局。进入现场复核后可填完成时间。</p>
 <fieldset><legend>可摆放方位</legend><div class="plan-directions"></div></fieldset>
 <section id="layoutNow" aria-live="polite"></section>
 <h3>原局与自选局 · 整月吉格与三吉门</h3>
@@ -468,7 +473,7 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <button type="button" id="pairRun">对照九局与转向</button>
 <div id="pairResult"></div>
 <h3>日时同宫 · 按可摆放位置取休门</h3>
-<p>从上方北京时间开始，每隔两小时试排一至九局。到时在现场按所选时间和局数开局，核对方位及实物。</p>
+<p>从上方北京时间开始，每隔两小时试排一至九局。选定开局时间和局数后，到现场核对方位及实物。</p>
 
 <div class="wrap"><label><input type="checkbox" id="planLife">兼看生门</label>
 
@@ -485,7 +490,13 @@ summary>.inscription{float:right;color:#76521d;font:500 16px/2.1 "Times New Roma
 <p>转后限方　休门取正西、西北。生门取正南、正西、西北。开门取正北、正西、东北。景门中性，仅在合事时取正东、东南。</p>
 <label>原用神<select id="shiftFocus"><option value="hour">事情 · 时干宫</option><option value="day">本人 · 日干宫</option></select></label>
 <p id="shiftNote" role="status"></p>
-<label><input type="checkbox" id="shiftSite">已按实际使用场所的现场时间起局</label>
+<section id="layoutExecution" hidden>
+<strong id="layoutLimit"></strong>
+<label>预计或实际布完时间（北京时间）<input type="datetime-local" step="1" id="layoutFinish" autocomplete="off" aria-describedby="layoutLimit layoutFinishError"></label>
+<p id="layoutFinishDay" role="status"></p><p id="layoutFinishError" role="alert"></p>
+<small>开局当日算第一天，22:55 换日。九天内跨节气或换遁，仍用开局时的盘。修改布完时间后请重新核实现场。九天期限见 W01 第 206 段、W05 第 414 段，日界及跨遁按实务口授。</small>
+</section>
+<label><input type="checkbox" id="shiftSite"><span id="shiftSiteLabel">已按实际使用场所的现场时间起局</span></label>
 <div id="siteLayout" hidden></div>
 <label><input type="checkbox" id="shiftGood" disabled>我已核对原用神宫，格局适合本次所问</label>
 <button type="button" id="shiftRun" disabled>查看转后方位</button>

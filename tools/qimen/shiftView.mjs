@@ -16,6 +16,7 @@ import {
   noteFor,
   layoutActionAvailable,
 } from "./siteLayoutView.mjs";
+import { layoutExecution, layoutDeadline } from "./layoutExecution.mjs";
 import { shiftReview } from "./shift.mjs";
 
 const place = (board, n) =>
@@ -121,15 +122,50 @@ export function bindShift($, escape) {
     preview = $("#shiftBoard"),
     focus = $("#shiftFocus"),
     site = $("#shiftSite"),
+    execution = $("#layoutExecution"),
+    finish = $("#layoutFinish"),
+    finishError = $("#layoutFinishError"),
+    finishDay = $("#layoutFinishDay"),
     layout = $("#siteLayout"),
     good = $("#shiftGood"),
     run = $("#shiftRun"),
     out = $("#shiftResult"),
     note = $("#shiftNote");
   let current, originalTimeBoard, plan;
+  // 现场只审核完成期限。不得用完成时刻替换开局时间再排盘。
+  function executionReady() {
+    finishDay.textContent = finishError.textContent = "";
+    if (execution.hidden) return true;
+    try {
+      const { day } = layoutExecution(current.time, finish.value);
+      finishDay.textContent =
+        "第 " +
+        day +
+        " 天 · 沿用开局时的" +
+        current.dun +
+        "遁" +
+        current.ju +
+        "局，仍须核对现场。";
+      return true;
+    } catch (e) {
+      finishError.textContent = e.message;
+      return false;
+    }
+  }
+  function resetExecution() {
+    const enabled = current && (current.manual || plan);
+    execution.hidden = !enabled;
+    $("#shiftSiteLabel").textContent = enabled
+      ? "已核对布完时间及实际使用场所"
+      : "已按实际使用场所的现场时间起局";
+    $("#layoutLimit").textContent = enabled ? layoutDeadline(current.time) : "";
+    finish.min = finish.value = enabled ? current.time : "";
+    finish.max = enabled ? layoutExecution(current.time).latest : "";
+  }
   function reviewPlan(selection) {
     if (!current || root.hidden || !root.open) return;
     plan = selection;
+    resetExecution();
     site.checked = false;
     refresh();
   }
@@ -162,7 +198,7 @@ export function bindShift($, escape) {
         current.time.replace("T", " ") +
         "　" +
         steps(plan.entry.delta) +
-        "。请核对现场时间和可摆放位置。";
+        "。请核对布完时间和可摆放位置。";
       layout.append(page);
       if (hold) {
         const warning = document.createElement("p");
@@ -209,6 +245,8 @@ export function bindShift($, escape) {
     }
   }
   function refresh() {
+    site.disabled = !executionReady();
+    if (site.disabled) site.checked = false;
     out.replaceChildren();
     good.checked = false;
     good.disabled = true;
@@ -307,10 +345,12 @@ export function bindShift($, escape) {
       }
     } catch (e) {
       current = null;
+      resetExecution();
       refresh();
       note.textContent = e.message;
       return;
     }
+    resetExecution();
     refresh();
   }
   function reset(c) {
@@ -327,6 +367,7 @@ export function bindShift($, escape) {
   root.addEventListener("input", e => {
     if (out.contains(e.target) || layout.contains(e.target)) return;
     if (e.target === ju) return switchBoard();
+    if (e.target === finish) site.checked = false;
     if (e.target === good) {
       out.replaceChildren();
       run.disabled = !(good.checked && site.checked && !good.disabled);
@@ -341,6 +382,7 @@ export function bindShift($, escape) {
       root.hidden ||
       !root.open ||
       !site.checked ||
+      !executionReady() ||
       !good.checked ||
       good.disabled
     ) {

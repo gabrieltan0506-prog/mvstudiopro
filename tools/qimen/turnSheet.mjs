@@ -1,3 +1,4 @@
+import { layoutDeadline } from "./layoutExecution.mjs";
 import { layoutWindow } from "./election.mjs";
 import { boardGrid } from "./electionView.mjs";
 import { mainPair } from "./layoutPairs.mjs";
@@ -79,7 +80,11 @@ export function turnSheet(r, base, before, after) {
   const head = put(page, "div");
   const time = r.endExclusive ? layoutWindow(r.time) : r.time.replace("T", " ");
   put(head, "b", "自选布局　·　转宫对照");
-  put(head, "span", time + "　北京时间　｜　" + after.pillars.join("　"));
+  put(
+    head,
+    "span",
+    "开局 " + time + "　北京时间　｜　" + after.pillars.join("　")
+  );
   turnColumns(put(page, "div"), r, base, before, after);
   const steps = put(page, "div");
   const origins = [...new Set([before.day, before.hour])];
@@ -133,7 +138,9 @@ export function turnSheet(r, base, before, after) {
   put(
     steps,
     "p",
-    "本次试转无需补物。到场按实际时间复盘，核实方位与对应物，再决定是否布置。"
+    "本次试转无需补物。" +
+      layoutDeadline(r.time) +
+      "，跨遁沿用开局盘。到场核实方位与对应物。"
   );
   return page;
 }

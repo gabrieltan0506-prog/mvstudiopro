@@ -10,7 +10,7 @@ import { boardEvidence, checkedQuestionChart, room } from "./election.mjs";
 // 只取实务指定的十个门方。即使事生人或同宫，其余方位也不纳入。
 // W02 ¶297、W39 ¶2517–2518。九天不限制普通择吉。
 export const noSiteChoice =
-  "不强行转宫。可另核拆法或补法，也可先预选其他时间和局数，到时再到现场开局。";
+  "不强行转宫。可另核拆法或补法，也可预选其他时间和局数。到现场开局后可另日布置，九天内跨遁仍用开局盘。";
 const steps = [1, -1, 2, -2, 3, -3, 4];
 // 外圈共八宫。保留内部有向偏移，用户侧统一读顺转宫数。
 export const clockwise = delta => (delta + 8) % 8;

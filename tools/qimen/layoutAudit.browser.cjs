@@ -122,7 +122,7 @@ async function checkRetry(page, host, button, pages) {
               .click(),
           label
         );
-      // 日期筛选后仍在同一盘，不能把过界实到悄悄换回时段起点。
+      // 日期筛选后仍在同一盘，不能把过界的开局时间悄悄换回时段起点。
       const clock = panel + "input[type=time]";
       const original = await text(page);
       const day = await p.$eval(
@@ -178,6 +178,10 @@ async function checkRetry(page, host, button, pages) {
         proof.map(x => x[0]),
         [27, 27, 27, 27, 18, 27]
       );
+      for (const [, body] of proof) {
+        A.match(body, /开局 .*九天内布完.*22:55 前，跨遁沿用开局盘/s);
+        A.doesNotMatch(body, /按实际时间复盘/);
+      }
       A.equal(proof.filter(([, s]) => s.includes("空亡只标不解")).length, 3);
       A.match(
         proof[1][1],

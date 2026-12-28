@@ -98,7 +98,10 @@ const { pathToFileURL } = require("node:url");
       await p.select("#shiftFocus", "day");
       await run();
       A.deepEqual(await picks(), []);
-      A.match(await txt("#shiftResult"), /没有可取.*预选其他时间.*到现场开局/);
+      A.match(
+        await txt("#shiftResult"),
+        /没有可取.*预选其他时间.*到现场开局.*九天内跨遁仍用开局盘/
+      );
       A.equal(await p.$(".shift-place"), null);
       for (const [when, focus, directions, pending] of [
         ["2029-07-08T06", "day", "正西", /正东.*戊击刑/],
@@ -271,7 +274,10 @@ const { pathToFileURL } = require("node:url");
       await set("2026-01-03T04:00");
       await p.select("#shiftFocus", "day");
       await run();
-      A.match(await txt("#shiftResult"), /没有可取.*预选其他时间.*到现场开局/);
+      A.match(
+        await txt("#shiftResult"),
+        /没有可取.*预选其他时间.*到现场开局.*九天内跨遁仍用开局盘/
+      );
       await p.click("#shiftSite");
       await cleared();
       await set("2026-02-14T10:00");

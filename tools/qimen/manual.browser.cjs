@@ -469,9 +469,9 @@ const { pathToFileURL } = require("node:url");
       );
       A.ok(turn >= 0);
       await trial[turn].click();
-      const arrival = async v =>
+      const opening = async v =>
         page.$eval(
-          "#planArrival",
+          "#planOpening",
           (e, value) => {
             e.value = value;
             e.dispatchEvent(new Event("input", { bubbles: true }));
@@ -483,26 +483,26 @@ const { pathToFileURL } = require("node:url");
         ["2037-10-23T09:49:38", /交节/],
         ["2037-10-23T10:55", /时辰/],
       ]) {
-        await arrival(v);
+        await opening(v);
         await page.click("#planBoard button");
         A.match(await text("#planBoard [role=alert]"), expected);
         await trial[turn].click();
-        A.equal(await value("#planArrival"), v);
+        A.equal(await value("#planOpening"), v);
         A.match(await text("#planBoard [role=alert]"), expected);
         await page.click("#planBoard button");
         A.equal(await value("#time"), "2037-10-23T09:49:37");
         A.equal(await page.$("#shift[open]"), null);
       }
-      await arrival("2037-10-23T09:49:36");
+      await opening("2037-10-23T09:49:36");
       await trial[turn].press("Enter");
-      A.equal(await value("#planArrival"), "2037-10-23T09:49:36");
+      A.equal(await value("#planOpening"), "2037-10-23T09:49:36");
       const oldUse = await page.$("#planBoard button");
       await trial[0].click();
       await oldUse.evaluate(e => e.click());
       A.equal(await page.$("#shift[open]"), null);
       await trial[turn].click();
-      A.equal(await value("#planArrival"), "2037-10-23T09:49:37");
-      await arrival("2037-10-23T09:49:36");
+      A.equal(await value("#planOpening"), "2037-10-23T09:49:37");
+      await opening("2037-10-23T09:49:36");
       await page.click("#planBoard button");
       await page.waitForSelector("#shift[open]");
       A.equal(await value("#time"), "2037-10-23T09:49:36");

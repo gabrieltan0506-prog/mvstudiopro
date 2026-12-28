@@ -1,3 +1,4 @@
+import { layoutDeadline } from "./layoutExecution.mjs";
 import { printableTurn, turnColumns } from "./turnSheet.mjs";
 import { appendLayoutRemedy } from "./layoutRemedyView.mjs";
 import { checkedQuestionChart, layoutEnd, layoutWindow } from "./election.mjs";
@@ -127,7 +128,11 @@ export function bindPlan($, pick) {
         parent.append(el);
         return el;
       };
-      add(host, "h3", "此刻布局　·　" + time.replace("T", " "));
+      add(
+        host,
+        "h3",
+        "此刻布局　·　" + time.replace("T", " ") + "　" + layoutDeadline(time)
+      );
       add(
         host,
         "p",
@@ -261,7 +266,7 @@ export function bindPlan($, pick) {
         host,
         "p",
         ready.length
-          ? "入选盘仍须到场核对时间、方位和实物。时刻有变，请按实到时间重新起局。"
+          ? "入选后须核对现场方位和实物。布完时间可另填，跨遁仍沿用开局盘。"
           : "此时没有可直接复核的布局。可查看九宫对照中的待解项，或另筛时段。"
       );
     } catch (e) {
@@ -311,7 +316,8 @@ export function bindPlan($, pick) {
         button.type = "button";
         button.setAttribute("aria-pressed", "false");
         button.textContent = [
-          layoutWindow(o.time),
+          "开局 " + layoutWindow(o.time),
+          layoutDeadline(o.time),
           o.dun + "遁" + o.ju + "局",
           turnLabel(o.delta),
           o.rest.direction + "休门",
@@ -323,7 +329,7 @@ export function bindPlan($, pick) {
           .join(" · ");
         button.onclick = () => {
           if (!button.isConnected || !list.contains(button)) return;
-          // 复点原候选不能用预选时间覆盖实到时间和交节校验。
+          // 复点原候选不能用预选时间覆盖开局时间和交节校验。
           if (active === button) return;
           active?.setAttribute("aria-pressed", "false");
           active = button;
@@ -343,20 +349,20 @@ export function bindPlan($, pick) {
           });
           view.prepend(note, ...descriptions);
           const label = document.createElement("label");
-          label.textContent = "现场北京时间";
-          const arrival = $("#time").cloneNode(false);
-          arrival.id = "planArrival";
-          arrival.value = o.time;
-          label.append(arrival);
+          label.textContent = "开局北京时间（布完时间另填）";
+          const opening = $("#time").cloneNode(false);
+          opening.id = "planOpening";
+          opening.value = o.time;
+          label.append(opening);
           const error = document.createElement("p");
           error.setAttribute("role", "alert");
-          arrival.oninput = event => {
+          opening.oninput = event => {
             event.stopPropagation();
             error.textContent = "";
           };
           const use = document.createElement("button");
           use.type = "button";
-          use.textContent = "带入现场时间、局数与预选转向";
+          use.textContent = "带入开局时间、局数与预选转向";
           use.onclick = () => {
             if (
               !layoutActionAvailable(use) ||
@@ -365,17 +371,17 @@ export function bindPlan($, pick) {
             )
               return;
             try {
-              if (!arrival.value || !arrival.validity.valid)
-                throw Error("请填完整且有效的现场时间。");
-              const current = manualChart(arrival.value, o.ju);
+              if (!opening.value || !opening.validity.valid)
+                throw Error("请填完整且有效的开局时间。");
+              const current = manualChart(opening.value, o.ju);
               if (
-                Math.abs(arrival.valueAsNumber - Date.parse(o.time + "Z")) >=
+                Math.abs(opening.valueAsNumber - Date.parse(o.time + "Z")) >=
                   7200000 ||
                 current.pillars.join("") !== o.board.pillars.join("")
               )
-                throw Error("现场时辰或四柱已变，请按实际时间重新筛选。");
+                throw Error("开局时辰或四柱已变，请按新开局时间重新筛选。");
               if (current.term !== chart(o.time).term || current.dun !== o.dun)
-                throw Error("现场已交节或换遁，请按实际时间重新筛选。");
+                throw Error("开局时间已跨交节或换遁，请按新开局时间重新筛选。");
               const match = layoutOptions(current, {
                 places: placesChosen(),
                 withLife: $("#planLife").checked,
@@ -386,7 +392,7 @@ export function bindPlan($, pick) {
                   v.second?.n === o.second?.n
               );
               if (!match) throw Error("可摆方位或用门已变，请重新筛选。");
-              pick(arrival.value, o.ju, {
+              pick(opening.value, o.ju, {
                 kind: "rest",
                 delta: match.delta,
                 withLife: !!match.second,
@@ -671,7 +677,10 @@ function showSpan(panel, start, count, places) {
     btn.type = "button";
     btn.dataset.trialTime = entry.time;
     btn.textContent =
+      "开局 " +
       layoutWindow(entry.time) +
+      " · " +
+      layoutDeadline(entry.time) +
       " · " +
       entry.pillars[3] +
       "时 · " +
@@ -726,7 +735,7 @@ function showPairs(panel, time, places, origin) {
     throw Error("原局局数不符，请重新选时。");
   // 预览、选印和单盘对照保留同一分段键。显示用交节首个不可用秒。
   const endExclusive = layoutEnd(time);
-  const stamp = layoutWindow(time);
+  const stamp = "开局 " + layoutWindow(time) + " · " + layoutDeadline(time);
   function timedTrial(c, trial, compareOnly = false) {
     const entry = auditTrial(c, trial, places, automatic.ju, compareOnly);
     if (entry && endExclusive) entry.endExclusive = endExclusive;
