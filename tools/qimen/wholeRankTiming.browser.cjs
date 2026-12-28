@@ -60,8 +60,17 @@ const A = require("node:assert/strict");
         /辰临.*上级.*填实/
       );
       A.match(await text(slot + ' [data-slot="6"] .qf-note'), /求测人.*冲实/);
+      const link = slot + ' [data-review-palace="4"]';
+      await p.focus(link);
+      await p.keyboard.press("Enter");
+      A.equal(
+        await p.evaluate(() => document.activeElement.dataset.palace),
+        "4"
+      );
+      A.equal(await p.$eval("#timingRole", n => n.value), "0");
       await p.click(term + " summary");
       await p.waitForSelector(term + " figure");
+      A.equal(await p.$(term + " [data-review-palace]"), null);
       A.match(await text(term), /甲午.*13:51:23.*乙未.*主管.*庚辰.*辛巳/s);
       A.match(
         await text(term + ' [data-slot="4"] .qf-note'),

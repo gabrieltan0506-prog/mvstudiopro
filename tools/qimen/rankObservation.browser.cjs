@@ -129,10 +129,29 @@ const { pathToFileURL } = require("node:url");
       await set(dateOf("当事人工作变动"), "2007-12-15");
       A.match(await statusOf("当事人工作变动"), /落在本段.*不代表正式职级改变/);
       A.equal(await statusOf("正式职级变动"), "");
+      const row = ".rank-schedule section:has(.rank-slot[open])";
+      const same = await p.$(row + ' [data-rank-role="self"]');
+      await same.click();
+      A.equal(
+        await p.evaluate(() => document.activeElement.dataset.palace),
+        "1"
+      );
+      A.equal(await p.$eval(".rank-schedule", e => e.open), true);
+      A.equal(
+        await p.$eval(dateOf("当事人工作变动"), e => e.value),
+        "2007-12-15"
+      );
+      A.match(await statusOf("当事人工作变动"), /落在本段.*不代表正式职级改变/);
       A.ok(await p.$eval(box, e => e.scrollWidth <= e.clientWidth + 1));
       await p.emulateMediaType("print");
       A.equal(await p.$eval(source, e => e.offsetHeight), 0);
       await p.emulateMediaType("screen");
+      // 同宫不同人仍须重算，撤下的旧按钮不能把人切回去。
+      await p.click(row + ' [data-rank-role="peer"]');
+      await same.evaluate(e => e.click());
+      A.equal(await p.$(box), null);
+      A.notEqual(await p.$eval("#timingRole", e => e.value), "0");
+      A.equal(await p.$eval(".rank-schedule", e => e.open), false);
       await set("#time", "2007-02-27T09:34:01");
       await open("壬子月", ["self", "peer"]);
       A.equal(await p.$(source), null);
@@ -197,6 +216,10 @@ const { pathToFileURL } = require("node:url");
       const old = await p.$(jump);
       await old.click();
       A.match(await text("#palaceInfo h3"), /坎一/);
+      await p.click(slot + ' [data-review-palace="2"]');
+      A.match(await text("#palaceInfo h3"), /坤二/);
+      A.equal(await p.$eval(second, e => e.value), "24");
+      await old.click();
       await p.click("#timingResult button.when-period");
       A.match(await text("#palaceInfo h3"), /坤二/);
       A.equal(await p.$eval(second, e => e.value), "24");

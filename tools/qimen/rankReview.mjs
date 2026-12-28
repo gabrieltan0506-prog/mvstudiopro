@@ -257,7 +257,7 @@ function rankRecordView(c, slot, query) {
   }
 }
 
-export function rankSlotView(c, slot, label, query) {
+export function rankSlotView(c, slot, label, query, focus) {
   const box = document.createElement("details");
   box.className = "rank-slot";
   const single = rankGroupOf(query.anchor)?.length === 1;
@@ -288,7 +288,7 @@ export function rankSlotView(c, slot, label, query) {
         g.names.join("、") + " · " + g.action,
         g.n === at ? 5 : 2,
       ]);
-    box.append(reviewBoard(c, label + " · 问事原盘", marks));
+    box.append(reviewBoard(c, label + " · 问事原盘", marks, { focus }));
     for (const { n, names, limits } of groups) {
       const cell = c.cells[n];
       line(

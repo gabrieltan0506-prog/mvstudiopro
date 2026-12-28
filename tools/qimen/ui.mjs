@@ -942,7 +942,9 @@ function timingPanel(r, focus, query) {
           if (!slot || slot.roles.length !== 1 || slot.roles[0].point !== p)
             throw Error("请重新核对本次升迁时段。");
           if (Date.parse(slot.start + "+08:00") <= Date.now())
-            button.after(rankSlotView(c, slot, slot.pillar + unitLabel, query));
+            button.after(
+              rankSlotView(c, slot, slot.pillar + unitLabel, query, focus)
+            );
         }
       }
       if ((p.topic === "rank" || love) && points.length > 1) {
@@ -967,7 +969,7 @@ function timingPanel(r, focus, query) {
           const hint = document.createElement("p");
           hint.textContent = love
             ? "一段时间只列一次。填实、冲实与冲动各归原宫。双方原宫相同或相对，不能算两份证据。转后相对另看，不据此断定分合（W09 第3152、3163、3174段）。点图例看宫位，点时段中的人物切换取期对象。"
-            : "同一时段只列一次。岗位调整、上级提名与正式任命分别核实。原例中有人获提名后仍未升职（W09 第4191段）。点选角色回看原宫。";
+            : "同一时段只列一次。岗位调整、上级提名与正式任命分别核实。原例中有人获提名后仍未升职（W09 第4191段）。点图例回看原宫。切换取期对象会清空本表记录。";
           compare.append(hint);
           if (love) {
             const pairMarks = [];
@@ -1023,7 +1025,8 @@ function timingPanel(r, focus, query) {
               item.textContent =
                 role.role.split("（")[0] + " · " + role.palace + "宫" + action;
               item.onclick = () => {
-                if (live?.c !== c || !item.isConnected) return;
+                if (live?.c !== c || !item.isConnected || !compare.open) return;
+                if (!love && role === p) return focus(role.n);
                 $("#timingRole").value = role.id;
                 update();
                 main
@@ -1034,10 +1037,13 @@ function timingPanel(r, focus, query) {
             }
             if (!love)
               line.append(
-                rankSlotView(c, slot, title.textContent, {
-                  ...query,
-                  anchor: p,
-                })
+                rankSlotView(
+                  c,
+                  slot,
+                  title.textContent,
+                  { ...query, anchor: p },
+                  focus
+                )
               );
             compare.append(line);
           }
