@@ -73,6 +73,12 @@ const { pathToFileURL } = require("node:url");
       );
 
       await p.select(year, "戊午");
+      const limits = "#openingResult .opening-limits";
+      const originLimits = await text(limits);
+      A.match(originLimits, /原问盘.*日干庚、生门.*坎一宫门迫/s);
+      A.match(originLimits, /年命戊午.*震三宫戊击刑/);
+      A.match(originLimits, /开门.*兑七宫空亡、临腾蛇/);
+      A.doesNotMatch(originLimits, /拟日|拟时|普通开店取/);
       // 原生拟办时间半填、再删空时 value 均为空，可能都没有 input 事件。
       const incomplete = async () => {
         A.deepEqual(await p.$eval(time, e => [e.value, e.validity.badInput]), [
@@ -107,6 +113,16 @@ const { pathToFileURL } = require("node:url");
       await p.focus(year);
       A.equal(await p.$eval(row, e => e.getAttribute("aria-pressed")), "true");
       A.equal(await value(time), "2027-02-04T00:55");
+      const marked = await text(limits);
+      A.match(marked, /拟日甲寅、拟时乙丑.*艮八宫门迫、悖格（丙加地盘值符）/);
+      A.equal(marked.match(/艮八宫/g)?.length, 1);
+      A.match(
+        await text("#openingResult .opening-gate"),
+        /东北开门.*地盘九地.*重诈/
+      );
+      await set(time, "");
+      A.equal(await text(limits), originLimits);
+      await p.click(row);
       A.equal(await text(example), book);
       A.doesNotMatch(await text("#openingResult"), /2007-06-06|五个寅日/);
       A.match(await text("#openingResult figcaption"), /2027-01-01 00:00/);
@@ -137,6 +153,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(await text(example), book);
       A.equal(await text(list), "");
       A.equal(await value(time), "");
+      A.doesNotMatch(await text(limits), /年命戊午|拟日|拟时/);
       await previous.evaluate(e => e.click());
       A.equal(await value(time), "");
       await p.click(run);

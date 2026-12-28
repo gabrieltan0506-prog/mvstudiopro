@@ -231,11 +231,16 @@ export function openingReview(c, year, time) {
   const guidance = notes.slice();
   if (exclusions.length)
     notes.push("原问局另见" + exclusions.join("、") + "。");
+  const palaceNotes = [];
   for (const n of new Set(marks.map(([n]) => n))) {
     const p = cells[n];
     const limits = [...p.labels, ...p.blocks];
     if (p.god === "腾蛇") limits.push("临腾蛇");
-    if (limits.length) notes.push(p.name + "宫" + limits.join("、") + "。");
+    if (limits.length) {
+      const text = p.name + "宫" + limits.join("、") + "。";
+      palaceNotes.push({ n, text });
+      notes.push(text);
+    }
   }
   notes.push(
     schedule
@@ -275,6 +280,7 @@ export function openingReview(c, year, time) {
       ].join("，") +
       "。",
     guidance,
+    palaceNotes,
     notes,
   };
 }

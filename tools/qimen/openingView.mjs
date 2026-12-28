@@ -138,6 +138,23 @@ export function bindOpeningReview(root, c) {
       result.append(
         reviewBoard(c, c.time.replace("T", " ") + " · 问事盘", v.marks)
       );
+      // 拟日、拟时在此只标回原宫。普通开店的取舍仍由下方拟办盘单独判断。
+      if (v.palaceNotes.length) {
+        const limits = document.createElement("div");
+        limits.className = "opening-limits";
+        const title = document.createElement("b");
+        title.textContent = "原问盘 · 所标宫位的限制";
+        limits.append(title);
+        for (const { n, text } of v.palaceNotes) {
+          const row = document.createElement("div");
+          const roles = v.marks
+            .filter(([id]) => id === n)
+            .map(([, label]) => label);
+          row.textContent = roles.join("、") + " · " + text;
+          limits.append(row);
+        }
+        result.append(limits);
+      }
       if (v.schedule) {
         timeFacts(result, v.schedule, active?.id === "openingPick");
         const support = document.createElement("p");
