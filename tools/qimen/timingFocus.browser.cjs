@@ -259,6 +259,29 @@ const { pathToFileURL } = require("node:url");
         A.equal(await p.$(".love-schedule section"), null);
       };
       await compareLove(8, "4");
+      // 自占与姐姐代开口仍以日干起算，但不能沿用本人面问的异例。
+      const oldLove = await p.$("#timingUnit");
+      const generalLove = async () => {
+        await p.select("#timingUnit", "year");
+        await lateChange(oldLove);
+        for (const id of ["0", "1"]) {
+          await p.select("#timingRole", id);
+          A.equal(await p.$(".love-years"), null);
+          A.doesNotMatch(await text(".when-analysis"), /¶3152|¶3163/);
+          A.equal((await p.$$("#timingResult > .when-group button")).length, 4);
+        }
+        await compareLove(8, "4");
+      };
+      await p.select("#relation", "solo");
+      await generalLove();
+      await p.select("#relation", "ordinary");
+      await p.click('input[name="partner"][value="here"]');
+      await p.select("#householder", "wife");
+      await generalLove();
+      await p.select("#householder", "");
+      await p.select("#timingUnit", "year");
+      A.equal((await p.$$(".love-years button")).length, 4);
+      await p.click('input[name="partner"][value="away"]');
       await p.click("#rank");
       A.equal(await p.$(".love-schedule"), null);
       await setTime("1901-01-18T09:35");

@@ -652,8 +652,11 @@ export function consult(
     // W09 ¶3152、3163。以对方原宫为准，即使对方也有伏吟转宫。
     // ¶3201 也有空转对冲，但两原宫比和，不能套用前例的相生条件。
     const partner = points.find(([kind]) => kind === "partner")?.[1];
+    // 本人面问。自占和上门代开口也能取日干，仅凭日干不能确定问法。
     const loveContrast =
       partner &&
+      roles.mode === "面测" &&
+      !householder &&
       !delegate &&
       focus.pillar === "日干" &&
       me.reason === "空亡" &&

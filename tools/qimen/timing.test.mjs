@@ -127,6 +127,8 @@ A.equal(years.fill[0].pillar, "甲午");
   for (const ps of [
     other.data.timing,
     points(love, "love", { present: false }),
+    points(love, "love", { relation: "solo" }),
+    points(love, "love", { householder: "wife", partnerPresent: true }),
     points(love, "love", { target: "spouse", clientSex: "female" }),
     points(love, "rank"),
   ])
