@@ -1,6 +1,6 @@
 import { renovationDirections } from "./renovation.mjs";
 import { electionHour } from "./electionHour.mjs";
-import { dayPeriods, periodEnd } from "./election.mjs";
+import { dayPeriods, periodEnd, projectTopics } from "./election.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { eligibleTarget, sameRecord } from "./electionTarget.mjs";
 export { eligibleTarget };
@@ -31,7 +31,8 @@ function inTopic(period, topic) {
   const date = window?.slice(0, 10);
   if (window !== date + "T" + start + "/" + endExclusive) return [];
   const [h, m] = start.split(":").map(Number);
-  const fresh = dayPeriods(date, h * 60 + m).next().value;
+  const project = Object.hasOwn(projectTopics, topic) ? topic : undefined;
+  const fresh = dayPeriods(date, h * 60 + m, project).next().value;
   if (fresh?.window !== window || !sameRecord(fresh.board, board)) return [];
   return candidates.filter(item => {
     const options = reviewed.includes(item) ? fresh.reviewed : fresh.check;
@@ -68,6 +69,14 @@ export function activities(period, item) {
     .filter(v => !(reviewed && v.name === "核对投资项目与出资条件"))
     .map(activityLabel);
   return [...new Set(names)].join("、");
+}
+
+// 卡片、单张和合册共用同一取用说明，普通备选保留来源范围。
+export function electionPurpose(period, item) {
+  const name = activities(period, item);
+  return Object.hasOwn(projectTopics, item.topic)
+    ? name + "备选（普通通则）"
+    : "宜" + name;
 }
 
 // 出发时段按北京民用钟。提前约半小时指在对向停留，不包含到达该处的路程。

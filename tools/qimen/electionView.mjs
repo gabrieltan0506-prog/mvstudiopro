@@ -1,6 +1,6 @@
 import { periodEnd } from "./election.mjs";
 import {
-  activities,
+  electionPurpose,
   departurePlan,
   verifySelection,
 } from "./electionItems.mjs";
@@ -49,7 +49,7 @@ export function electionSummary(row, period, item) {
     <span>天盘${esc(cell.god)} · 地盘${esc(cell.earthGod)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     <span>${esc(item.pattern)}</span>${hourNote(period.board)}
     ${item.topic === "renovation" ? `<span>问局第 ${period.dayInCycle} 天 · ${period.dayInCycle <= 7 ? "七天内" : "九天内"}</span>` : ""}
-    <strong>宜${esc(activities(period, item))}</strong>`;
+    <strong>${esc(electionPurpose(period, item))}</strong>`;
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。
@@ -62,7 +62,7 @@ export function electionView(row, period, item, style, fromTime) {
   return `<section class="elec-panel" data-board="period">
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
-      <p><b>${esc(slot(row, period))}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>宜${esc(activities(period, item))}</span></p>
+      <p><b>${esc(slot(row, period))}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${item.pattern ? `<span>${esc(item.pattern)}</span>` : ""}<span>${esc(electionPurpose(period, item))}</span></p>
       <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>取用方天盘${esc(board.cells[item.n].god)} · 地盘${esc(board.cells[item.n].earthGod)}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>

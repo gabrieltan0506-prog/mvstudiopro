@@ -154,3 +154,62 @@ test("同日交节前电话催债与交节后本人开业分案，原书五个�
     ]
   );
 });
+
+test("签约、项目启动只在本人显式选题时按普通通则取备选", () => {
+  const cases = [
+    ["signing", "签约"],
+    ["projectStart", "项目启动"],
+  ];
+  const results = [];
+  for (const [topic, title] of cases) {
+    const picked = [];
+    const month = electionMonth("2027-01", topic);
+    for (const row of month.rows)
+      for (const period of row.periods) {
+        A.equal(period.reviewed.length, 0);
+        const board = period.board;
+        const items = chosenDirections(period, topic);
+        A.deepEqual(
+          chosenDirections(
+            period,
+            topic === "signing" ? "projectStart" : "signing"
+          ),
+          []
+        );
+        A.deepEqual(chosenDirections(period, "funds"), []);
+        for (const item of items) {
+          const cell = board.cells[item.n];
+          A.equal(item.name, title);
+          A.match(item.source, /用户实务/);
+          A.ok(item.pass && item.pattern && cell.pass);
+          A.ok(
+            { 休: [7, 6], 生: [9, 7, 6], 开: [1, 7, 8] }[cell.door].includes(
+              item.n
+            )
+          );
+          A.ok(![cell.god, cell.earthGod].includes("腾蛇"));
+          A.equal(board.exclusions.length, 0);
+          A.notEqual(row.date, "2027-01-05");
+          picked.push([row.date, period.start, item.n, item.pattern]);
+          if (picked.length === 1) {
+            for (const style of ["landscape", "red", "fan"]) {
+              const svg = electionScroll(row, period, item, style);
+              A.ok(svg.includes(title + "备选（普通通则）"));
+              A.doesNotMatch(svg, /实际到账|开店营业|高俊波/);
+            }
+            const original = item.name;
+            item.name = "实际到账";
+            A.throws(() => electionScroll(row, period, item), /重新选择/);
+            item.name = original;
+          }
+        }
+      }
+    A.ok(picked.length > 0, title + "有独立备选");
+    results.push(picked);
+  }
+  A.deepEqual(...results);
+  A.throws(() => electionMonth("2027-01", "funds"), /事项/);
+  const [date, start] = results[0][0];
+  const [row] = electionCalendar(date + "T" + start, 1).rows;
+  A.deepEqual(chosenDirections(row.periods[0], "signing"), []);
+});

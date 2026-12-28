@@ -1,7 +1,7 @@
 import { periodEnd } from "./election.mjs";
 import { portrait } from "./portrait.mjs";
 import {
-  activities,
+  electionPurpose,
   departurePlan,
   verifySelection,
 } from "./electionItems.mjs";
@@ -330,7 +330,7 @@ export function electionScroll(
   const gods = ["天盘" + c.god, "地盘" + c.earthGod];
   const key = [["天" + c.star + "　", ink], ...pair];
   const route = departurePlan(period, item, row.date, fromTime).short;
-  const purpose = "宜" + activities(period, item);
+  const purpose = electionPurpose(period, item);
   // 单张和合印都会把图名写入带标签 PDF，同方同题联也须读得出本张时段和宜事。
   const label = clean(
     [

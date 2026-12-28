@@ -37,7 +37,7 @@ const { launch } = require("puppeteer");
     const checkSources = async () => {
       A.match(
         await text("#electScope"),
-        /本次不为签约、项目启动或实际到账推荐吉时/
+        /签约和项目启动.*普通通则.*实际到账只查应期/
       );
       await p.click(sources + " summary");
       A.match(
@@ -65,6 +65,61 @@ const { launch } = require("puppeteer");
       await p.select("#moneyMode", "investment");
       await p.click("#job");
       await set("#time", at);
+      await p.click("#election > summary");
+      A.equal(await p.$('#electTopic option[value="funds"]'), null);
+      for (const [topic, title] of [
+        ["signing", "签约"],
+        ["projectStart", "项目启动"],
+      ]) {
+        await p.select("#electTopic", topic);
+        A.equal(await value("#electTopic"), topic);
+        A.equal(await p.$("#electMatches"), null);
+        await p.select("#electRange", "month");
+        await set("#electMonth", "2027-01");
+        await p.click("#electRun");
+        A.equal(await text("#electError"), "");
+        await checkSources();
+        const label = title + "备选（普通通则）";
+        const cards = await p.$$eval("#electMatches button", ns =>
+          ns.map(n => n.textContent)
+        );
+        A.ok(
+          cards.length > 1 &&
+            cards.every(c => c.includes(label) && !c.includes("到账"))
+        );
+        A.equal(await p.$eval("html", e => e.scrollWidth), width);
+        await p.click("#electGods summary");
+        await p.waitForSelector("#electGods div", { timeout: 3500 });
+        A.match(await text("#electGods"), /双盘查蛇剔除|实选取/);
+        await p.click("#electGods summary");
+        for (const style of ["landscape", "red", "fan"]) {
+          await p.select("#electStyle", style);
+          const printed = await p.evaluate(() => {
+            const sheets = [];
+            window.print = () =>
+              sheets.push(
+                [
+                  ...document.querySelectorAll("#print-scroll [data-purpose]"),
+                ].map(n => n.textContent)
+              );
+            document.querySelector("[data-print-scroll]").click();
+            document.querySelector("#electPrint").click();
+            return sheets;
+          });
+          A.deepEqual(printed, [[label], cards.map(() => label)]);
+        }
+        await p.select("#electRange", "days");
+        A.equal(await p.$("#electMatches"), null);
+        await set("#electDays", "31");
+        await p.click("#electRun");
+        A.ok((await text("#electMatches")).includes(label));
+        A.equal(await value("#time"), at);
+      }
+      await p.click(bridge);
+      await p.waitForSelector(panel + " .project-observation");
+      A.equal(await value("#time"), at);
+      A.match(await text(panel), /签约候选.*22:00:17/s);
+      await p.click("#job");
       await run("launch", "2034-03");
       A.equal(await text("#electMatches"), "");
       A.ok(await p.$(bridge), "空月也能从原问时查项目，不能虚构吉时");

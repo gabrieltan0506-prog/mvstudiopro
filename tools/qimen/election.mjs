@@ -20,6 +20,11 @@ export const electionTopics = {
   launch: "开店营业",
   business: "经营与出资核对",
 };
+// 用户实务。只在显式查询时使用普通通则，避免扩大人生指引日期表的收录范围。
+export const projectTopics = Object.freeze({
+  signing: "签约",
+  projectStart: "项目启动",
+});
 // 王氏原书 W09 ¶516、917、1523，后天方位。用事取其目标宫方位，不把图上的左、右当作东西方向的现场坐标。
 const directions = [
   "",
@@ -239,14 +244,18 @@ export function electionEvidence(c) {
 
 // 仅向内部对照页返回逐事项差别，不产生可供选印的时段或人工核准项。
 export function compareElectionGods(time, topic) {
-  if (typeof time !== "string" || !Object.hasOwn(electionTopics, topic))
+  const project = Object.hasOwn(projectTopics, topic) ? topic : undefined;
+  if (
+    typeof time !== "string" ||
+    (!project && !Object.hasOwn(electionTopics, topic))
+  )
     throw Error("请用普通择吉的时刻和事项复核八神。");
   const c = chart(time, "yinpan");
   if (!periodEnd(time)) return [];
-  const sky = evaluateQuestion(c, true);
+  const sky = evaluateQuestion(c, true, project);
   if (sky.exclusions.length) return [];
   const other = withEarthGods(c);
-  const earth = evaluateQuestion(other, true);
+  const earth = evaluateQuestion(other, true, project);
   const facts = (board, item) => ({
     god: board.cells[item.n].god,
     pass: item.pass,
@@ -326,7 +335,7 @@ export function launchItemLimit(board, launch) {
 
 // 日历内部只接收刚按当前时刻排出的原局，不重复排盘。
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
-function evaluateQuestion(c, compareOnly = false) {
+function evaluateQuestion(c, compareOnly = false, project) {
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
   // 单盘仅供分源对照。实选保留原天盘与四害，另取地盘判格，两盘任一临蛇只挡本方。
@@ -396,6 +405,20 @@ function evaluateQuestion(c, compareOnly = false) {
           ? [...exclusions, blocked].join("、")
           : exclusions.join("、") || blocked || reason,
     });
+  }
+  if (project !== undefined) {
+    if (!Object.hasOwn(projectTopics, project))
+      throw Error("请核对普通择吉的项目事项。");
+    for (const target of doors)
+      note(
+        project,
+        projectTopics[project],
+        target,
+        "用户实务 · 普通择吉通则",
+        true,
+        "按实际所往方筛备选"
+      );
+    return { ...board, hourGod, cases, cells };
   }
   // W09 ¶3483 只用于区分年、月、时所代表的人，不把问事时的支持关系移入择吉。
   note("work", "向上级汇报", year, "W09 ¶3483", true, "年干宫取上级");
@@ -475,7 +498,7 @@ function evaluateQuestion(c, compareOnly = false) {
 }
 
 // 问时截段、整月和出图复核共用同一组交节及换时边界。复核只取第一段。
-export function* dayPeriods(date, minute) {
+export function* dayPeriods(date, minute, project) {
   const dayMs = Date.parse(date + "T00:00Z");
   const terms = getSolarTermsOfYear(Number(date.slice(0, 4)))
     .map(t => ({
@@ -497,7 +520,7 @@ export function* dayPeriods(date, minute) {
       const at = timeText(bounds[j]);
       const actual = chart(date + "T" + at, "yinpan");
       const hour = actual.pillars[3];
-      const board = evaluateQuestion(actual);
+      const board = evaluateQuestion(actual, false, project);
       yield {
         // 保留逐时起盘的原始边界，避免换行或拼册时把旧盘挂到别的日期。
         window: actual.time + "/" + timeText(bounds[j + 1]),
@@ -508,7 +531,9 @@ export function* dayPeriods(date, minute) {
         term: actual.term,
         board,
         check: board.cases.filter(v => v.pass),
-        reviewed: reviewedFor(date, at, timeText(bounds[j + 1]), board),
+        reviewed: project
+          ? []
+          : reviewedFor(date, at, timeText(bounds[j + 1]), board),
       };
     }
   }
@@ -556,7 +581,7 @@ function cutoff(time, layout) {
   return timeText(end % 1440);
 }
 
-export function electionCalendar(time, days = 9) {
+export function electionCalendar(time, days = 9, project) {
   if (
     typeof time !== "string" ||
     !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(time) ||
@@ -566,7 +591,7 @@ export function electionCalendar(time, days = 9) {
   )
     throw Error("请提供北京时间和一至三十一天的日历范围");
   const base = chart(time, "yinpan");
-  const source = evaluateQuestion(base);
+  const source = evaluateQuestion(base, false, project);
   const start = Date.parse(time + "Z");
   const midnight = Math.floor(start / civilDay) * civilDay;
   const minute = (start - midnight) / 60000;
@@ -587,14 +612,14 @@ export function electionCalendar(time, days = 9) {
       cycles.push({
         time: next,
         preview: true,
-        board: evaluateQuestion(chart(next, "yinpan")),
+        board: evaluateQuestion(chart(next, "yinpan"), false, project),
       });
     }
     const origin = cycles[cycle].board;
     const slot = branch => origin.cells[branchPalace(branch)];
     // 九日轮次按原问时算，出发只列尚未开始的整分钟。22:54:59 仍属当日。
     const periods = Array.from(
-      dayPeriods(date, i === 0 ? Math.ceil(minute) : 0),
+      dayPeriods(date, i === 0 ? Math.ceil(minute) : 0, project),
       p => ({
         ...p,
         room: slot(p.hour[1]),
@@ -630,7 +655,7 @@ export function electionCalendar(time, days = 9) {
   };
 }
 
-export function electionMonth(month) {
+export function electionMonth(month, project) {
   if (
     typeof month !== "string" ||
     !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
@@ -640,5 +665,5 @@ export function electionMonth(month) {
     throw Error("请选择 1901 年至 2099 年的有效月份（YYYY-MM）");
   const [year, number] = month.split("-").map(Number);
   const days = new Date(Date.UTC(year, number, 0)).getUTCDate();
-  return electionCalendar(month + "-01T00:00", days);
+  return electionCalendar(month + "-01T00:00", days, project);
 }

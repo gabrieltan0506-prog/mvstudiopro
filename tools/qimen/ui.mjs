@@ -58,6 +58,7 @@ import {
   electionCalendar,
   electionMonth,
   electionTopics,
+  projectTopics,
   periodEnd,
 } from "./election.mjs";
 import {
@@ -1457,7 +1458,11 @@ $("#election").addEventListener("toggle", () => {
   if ($("#election").open) $("#shift").open = false;
 });
 // 装修取本次问局，不进入通用日期表或任选月份。
-const questionTopics = { ...electionTopics, renovation: "装修开工" };
+const questionTopics = {
+  ...electionTopics,
+  ...projectTopics,
+  renovation: "装修开工",
+};
 select("#electTopic", { guide: "人生指引 · 吉日吉时", ...questionTopics });
 
 // 整月默认取问事所在月。用户动过月份后，保留独立查询月或空值，不能换题补回。
@@ -1517,12 +1522,13 @@ $("#electRun").onclick = () => {
     if (range !== "month" && range !== "days")
       throw Error("请重新选择查询范围。");
     const renovation = topic === "renovation";
+    const project = Object.hasOwn(projectTopics, topic) ? topic : undefined;
     const month = !renovation && range === "month";
     const model = renovation
       ? renovationCalendar(live.c)
       : month
-        ? electionMonth(val("electMonth"))
-        : electionCalendar(time.value, $("#electDays").valueAsNumber);
+        ? electionMonth(val("electMonth"), project)
+        : electionCalendar(time.value, $("#electDays").valueAsNumber, project);
     const entries = [];
     const fromTime = month ? undefined : model.time;
     if (topic === "guide") {
@@ -1581,9 +1587,12 @@ $("#electRun").onclick = () => {
       if (topic === "business")
         $("#electScope").textContent +=
           "细定经营方案、安排长期分工暂无可选时段，原因见下方八神对照。本次不选收款时间。";
-      if (topic === "launch" || topic === "business") {
+      if (project || topic === "launch" || topic === "business") {
+        $("#electScope").textContent += project
+          ? "按用户实务，签约和项目启动同用普通通则筛备选，各自选印。须核对实际所往方。"
+          : "签约和项目启动请在“查看内容”中分别选择，按普通通则筛备选。";
         $("#electScope").textContent +=
-          "本次不为签约、项目启动或实际到账推荐吉时。要看项目何时可能有进展，请按原问时间查「财运 → 经营周转 → 本盘项目应期」。";
+          "实际到账只查应期。请按原问时间查「财运 → 经营周转 → 本盘项目应期」。";
         // 走财运原入口，只取原问时间和身份。不能把择吉的起点当成起问时间。
         const question = live;
         const link = document.createElement("button");
@@ -1610,6 +1619,7 @@ $("#electRun").onclick = () => {
         sources.className = "rank-term";
         sources.innerHTML =
           "<summary>签约、项目开工和到账分别怎么看？</summary>" +
+          "<p>用户实务允许按普通通则筛签约或启动的备选时方。取休、生、开三门合方且同宫见好格，沿用整局禁项、时神、四害与双盘查蛇。开业仪式和装修开工各有专门取法。</p>" +
           "<p>主动上门签约见高俊波《民间奇门遁甲预测学》第 16–17 页。仅保留出处，普通择吉不采用。</p>" +
           "<p>《日家奇门》第 1–3 页另列签约择方与择时，仅供对照，不参与筛选。</p>" +
           "<p>《帝王之术》第 270–273 页用文书丁看签约、开门看开工、天盘戊看资金到位。原例分开判断进展，未指定办理吉时。装修开工另有专项，催款和实际入账也要分开看。</p>";
@@ -1756,7 +1766,7 @@ $("#electRun").onclick = () => {
       }
     };
     $("#electCount").textContent = count
-      ? `吉时与吉方 · ${count} 项`
+      ? `${project ? projectTopics[project] + "备选" : "吉时与吉方"} · ${count} 项`
       : "按本次取法，暂无可推荐的吉时";
     first?.();
   } catch (error) {
