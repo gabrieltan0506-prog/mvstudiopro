@@ -38,7 +38,14 @@ for (const [date, start, minute, last, end, topic] of [
     for (const style of ["landscape", "red", "fan"]) {
       const html = electionView(row, p, item, style, at(last));
       A.ok(html.includes(slot));
-      A.ok(html.includes(start + " – " + end));
+      const stamp = start + " – " + end + "（不含结束时刻）";
+      A.ok(html.match(/aria-label="([^"]+)"/)[1].includes(stamp));
+      A.ok(
+        html
+          .match(/<svg .*?<\/svg>/s)[0]
+          .replace(/<[^>]+>/g, "")
+          .includes(stamp)
+      );
       A.ok(html.includes("须在 " + end + " 前"));
       A.throws(() => electionView(row, p, item, style, at(end)), /未结束/);
     }

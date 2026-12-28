@@ -1668,6 +1668,7 @@ $("#electRun").onclick = () => {
       });
     });
     const count = entries.length;
+    if (count) $("#electScope").textContent += "时段按北京时间，不含结束时刻。";
     // 同册两种对应格局各按自己的竖版出图。没有对应版式时保留原来的三种手选。
     const formats = new Set(entries.map(e => pairedStyle(e.item)));
     if (month && !formats.has(undefined) && formats.size > 1) {

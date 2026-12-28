@@ -321,7 +321,7 @@ export function portrait({
       text(600, 380, direction + "方", 37, "#fff3ce", song, 7);
     b +=
       heading(788) +
-      text(600, 852, day, 37, ink, song, 1) +
+      text(600, 852, day, 31, ink, song) +
       text(600, 900, pillars, 29, goldInk, kai, hourNote ? 1 : 3);
     b +=
       rect(
@@ -363,7 +363,7 @@ export function portrait({
     b +=
       couplets(138, 385, 72, 161, "#fff7df") +
       heading(222) +
-      text(600, 310, day, 37, ink, song, 1) +
+      text(600, 310, day, 31, ink, song) +
       text(600, 384, pillars, 30, ink, kai, hourNote ? 1 : 3);
     b +=
       drawBoard(600, 795, 707) +

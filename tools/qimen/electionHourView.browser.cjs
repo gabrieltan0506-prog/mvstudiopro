@@ -68,6 +68,8 @@ const A = require("node:assert/strict");
           choose("#electTopic", topic);
           q("#electRun").click();
           const hits = all("#electMatches button");
+          if (!q("#electScope").textContent.includes("北京时间，不含结束时刻"))
+            throw Error("月表缺少截止说明");
           const notes = hits.map(
             hit => hit.querySelector(".hour-good,.hour-warning").textContent
           );
@@ -89,6 +91,11 @@ const A = require("node:assert/strict");
               const box = label.getBBox();
               const [left, right] =
                 style === "landscape" ? [50, 940] : [170, 1030];
+              const date = [...svg.querySelectorAll("text")]
+                .find(el => el.textContent.includes("不含结束时刻"))
+                .getBBox();
+              if (!date.width || date.x < left || date.x + date.width > right)
+                throw Error("日期越界 " + style + " " + JSON.stringify(date));
               if (!box.width || box.x < left || box.x + box.width > right)
                 throw Error("四柱越界 " + style + " " + JSON.stringify(box));
               q("[data-print-scroll]").click();
