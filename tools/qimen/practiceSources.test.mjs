@@ -83,6 +83,7 @@ const away = consult("2025-01-03T10:00", "rank", {
   present: true,
   clientSex: "male",
   target: "son",
+  targetPresent: false,
 });
 A.equal(away.positions[0].dest, 6);
 A.doesNotMatch(

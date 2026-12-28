@@ -134,6 +134,13 @@ const { pathToFileURL } = require("node:url");
       await input("#time", "2025-01-13T20:17");
       await page.select("#target", "son");
       await page.select("#anchor", "female");
+      A.equal(await page.$eval("#targetHere", el => el.value), "here");
+      A.match(
+        await page.$eval("[data-goods-route]", el => el.textContent),
+        /近空参看离九宫/
+      );
+      A.equal(await page.$eval("#shift", el => el.hidden), true);
+      A.equal(await page.$eval("#election", el => el.hidden), true);
       let expected, oldGuide;
       for (const [here, n, label] of [
         ["here", 9, "近空参看离九宫"],

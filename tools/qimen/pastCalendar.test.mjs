@@ -145,7 +145,10 @@ test("代问按实取干分同干、寄干同宫和分宫，不拿转入宫代�
     ask({ target: "brother" }, "2026-02-01T08:00").detail,
     /己，原在坎一宫。与时干壬异干同宫/
   );
-  const r = ask({ target: "daughter" }, "2026-02-11T14:00");
+  const r = ask(
+    { target: "daughter", targetPresent: false },
+    "2026-02-11T14:00"
+  );
   A.deepEqual(
     [r.positions[0].n, r.positions[0].dest, r.c.locate("乙")],
     [4, 2, 2]

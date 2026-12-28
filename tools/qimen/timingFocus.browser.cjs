@@ -536,6 +536,9 @@ const { pathToFileURL } = require("node:url");
       A.equal(await current(), "3");
       A.equal(await text("#timingResult"), history);
       await p.select("#target", "spouse");
+      A.match(await text("#roles"), /配偶在场/);
+      A.equal(await p.$eval("#timingRole", e => e.value), "0");
+      await p.select("#targetHere", "");
       A.equal(await p.$("#timingResult"), null);
       await p.select("#target", "self");
       A.equal(await p.$eval(near, e => e.checked), false);
@@ -556,7 +559,7 @@ const { pathToFileURL } = require("node:url");
         ),
         []
       );
-      // 普通来问和自占切换后，即使仍问儿子，也须重新核实到场情况。
+      // 换来问关系后默认儿子在场，性别仍须核实，不能沿用前一人的伴侣状态。
       await p.goto(
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
@@ -564,9 +567,15 @@ const { pathToFileURL } = require("node:url");
       await p.click("#love");
       await setTime("2027-01-28T14:00");
       const reset = async () => {
-        A.equal(await p.$eval("#targetHere", e => e.value), "");
+        A.equal(await p.$eval("#targetHere", e => e.value), "here");
         A.equal(await p.$eval(near, e => e.checked), false);
-        A.equal(await p.$("#timingResult"), null);
+        if (await p.$eval("#anchor", e => e.value)) {
+          A.match(await text("#roles"), /儿子在场/);
+          A.ok(await p.$("#timingResult"));
+        } else {
+          A.match(await text("#error"), /性别/);
+          A.equal(await p.$("#timingResult"), null);
+        }
       };
       await p.select("#target", "son");
       await p.select("#anchor", "female");

@@ -744,7 +744,8 @@ const { launch } = require("puppeteer"),
       await p.click("input[name=presence][value=here]");
       await p.select("#target", "son");
       await p.select("#anchor", "female");
-      A.equal(await p.$("#timingResult"), null);
+      A.match(await t("#roles"), /儿子在场/);
+      A.match(await t("#timingResult"), /取离九宫.*午填实离九宫/s);
       await p.select("#targetHere", "away");
       A.match(
         await t("#timingResult"),
@@ -906,6 +907,9 @@ const { launch } = require("puppeteer"),
       A.equal(await t("#error"), "");
       await p.click("#study");
       await p.select("#target", "spouse");
+      A.equal(await t("#error"), "");
+      A.match(await t("#roles"), /配偶在场/);
+      await p.select("#targetHere", "");
       A.match(await t("#error"), /是否在场/);
       await p.select("#targetHere", "away");
       await p.click("#auxBox summary");

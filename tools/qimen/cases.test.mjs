@@ -44,7 +44,7 @@ A.deepEqual(index(brother), ["己", 8, 3]);
 A.equal(brother.roles.client.stem, "癸");
 const sister = ask(
   "job",
-  { target: "sister", present: false },
+  { target: "sister", present: false, targetPresent: false },
   "2005-06-15T10:35"
 );
 A.deepEqual(index(sister), ["癸", 2, 1]);
@@ -147,7 +147,11 @@ for (const method of ["chaibu", "zhirun"])
 A(!ask("love", { method: "chaibu" }).data.clues?.some(s => s.includes("隐干")));
 A.deepEqual(
   index(
-    ask("love", { target: "sister", present: false }, "2005-06-15T10:35"),
+    ask(
+      "love",
+      { target: "sister", present: false, targetPresent: false },
+      "2005-06-15T10:35"
+    ),
     1
   ).slice(0, 2),
   ["戊", 7]
@@ -246,6 +250,7 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
         A.equal(r.c.ju, method === "yinpan" ? 2 : 7);
         A.equal(r.roles.focus.n, r.positions[0].n);
         A.equal(r.roles.focus.present, r.positions[0].present);
+        A.equal(r.roles.focus.present, target === "self" ? present : true);
         A(!/undefined|NaN|\[object Object\]/.test(JSON.stringify(r)));
         A(r.title && r.detail && r.action && r.ref);
         A.match(r.ref, /^W09 ¶\d/);
@@ -281,6 +286,24 @@ console.log(
   A.deepEqual([positions[0].n, positions[1].n, positions[1].dest], [6, 8, 6]);
 }
 
+// 用户实务：代问未说明缺席时按在场，独立于来问者的面测、遥测。
+for (const method of ["yinpan", "zhirun", "chaibu"])
+  for (const present of [true, false])
+    for (const key of Object.keys(topics)) {
+      const options = { method, present, target: "son" };
+      const r = ask(key, options);
+      A.equal(r.roles.focus.present, true);
+      A.equal(r.roles.present, present);
+      A.deepEqual(
+        r.positions,
+        ask(key, { ...options, targetPresent: true }).positions
+      );
+      A.equal(
+        ask(key, { ...options, targetPresent: false }).roles.focus.present,
+        false
+      );
+    }
+
 // 交接双盘。来问者与配偶独立定位，感情题不能再取第三个人。
 for (const [date, present, client, partner] of [
   ["03", true, ["辛", 8, 8], ["丙", 1, 1]],
@@ -292,6 +315,7 @@ for (const [date, present, client, partner] of [
     const r = consult("2005-12-" + date + "T16:00", key, {
       present,
       target: "spouse",
+      targetPresent: false,
       partnerPresent: !present,
     });
     A.deepEqual(index(r), partner);
@@ -311,7 +335,11 @@ A.deepEqual(
   ["辛", 4, 7]
 );
 A.notEqual(ask("job", { target: "father" }).roles.focus.pillar, "日干");
-const doubleVoid = ask("job", { target: "spouse" }, "2005-01-03T10:00");
+const doubleVoid = ask(
+  "job",
+  { target: "spouse", targetPresent: false },
+  "2005-01-03T10:00"
+);
 A.deepEqual(
   doubleVoid.positions
     .filter(p => p.reason === "空亡" && /配偶|来问者/.test(p.role))

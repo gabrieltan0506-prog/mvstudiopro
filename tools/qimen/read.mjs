@@ -405,8 +405,8 @@ export function consult(
     clientSex,
     readerSex,
     relation: kinship = "ordinary",
-    targetPresent = typeof target === "string" &&
-      Object.hasOwn(peerFriends, target),
+    // 用户实务：所问人未说明缺席时按在场。本人仍看实际问法。
+    targetPresent = target !== "self",
     industry = "general",
     trade = "single",
     moneyMode = "business",

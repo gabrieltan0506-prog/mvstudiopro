@@ -215,6 +215,8 @@ const A = require("node:assert/strict");
       await p.click("input[name=presence][value=away]");
       await check(6, 4, "乙加辛", true);
       await p.select("#target", "spouse");
+      await check(6, 4, "乙加辛", true);
+      await p.select("#targetHere", "");
       await absent();
       A.match(await text("#error"), /是否在场/);
       for (const v of ["away", "here"]) {

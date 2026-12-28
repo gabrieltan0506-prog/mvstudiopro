@@ -2301,7 +2301,10 @@ for (const el of document.querySelectorAll("input,select"))
     if (["target", "relation"].includes(el.id)) {
       $("#householder").value = "";
       $("#auxVal").value = "";
-      $("#targetHere").value = "";
+      // 新问的亲属默认在场，不继承上一人的缺席。朋友由具体问法决定。
+      const target = val("target");
+      $("#targetHere").value =
+        target === "self" || Object.hasOwn(peerFriends, target) ? "" : "here";
       friendMode.value = "about";
       // 换人后，伴侣也换了，不能继承前一个人的在场选项。
       $("input[name=partner][value=away]").checked = true;

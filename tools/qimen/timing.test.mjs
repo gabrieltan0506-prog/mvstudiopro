@@ -97,7 +97,10 @@ A.equal(years.fill[0].pillar, "甲午");
   for (const direction of ["past", "future"]) {
     const [, p] = points(t, "love", { partnerPresent: true });
     const result = timingWindows(t, p, { ...options, direction, count: 1 });
-    A.deepEqual(result.opposite, [{ ...pair.opposite[0], current: true }]);
+    // 同一丙戌年可以对照时段，原例出处只属于原问。
+    const { source, ...period } = pair.opposite[0];
+    A.match(source, /原断.*难成/);
+    A.deepEqual(result.opposite, [{ ...period, current: true }]);
     A.deepEqual(result.current, result.opposite[0]);
     A.equal(result.contrast.length, 2);
     A.equal(result.contrast[0].current, true);
