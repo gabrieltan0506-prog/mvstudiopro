@@ -30,11 +30,10 @@ export function gengParts(review) {
     .map(v => v.name.split("（")[0]);
 }
 
-// 主盘摘要与格名校读共用寄后的同宫判断，独立于星门伏吟和择吉禁项。
+// 主盘、布局复盘与格名校读共用寄后同宫说明。试转盘只带走原暗干，不按新宫重排。
 export function hiddenRepeatNote(c) {
   if (
     c.method !== "yinpan" ||
-    c.manual ||
     !isHiddenRepeat(c) ||
     c.cells[1].shiftedOuter !== undefined
   )

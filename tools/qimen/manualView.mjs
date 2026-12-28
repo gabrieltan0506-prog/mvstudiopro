@@ -1,3 +1,4 @@
+import { hiddenRepeatNote } from "./patternReview.mjs";
 import { rolePositions } from "./rolePosition.mjs";
 import { bindPlan } from "./layoutPlan.mjs";
 import { chart, manualChart, qimenLabels } from "./chart.mjs";
@@ -8,6 +9,7 @@ import { coloredSymbol } from "./electionView.mjs";
 // 复盘只显示该时刻的盘。问事人物、应期和择吉仍读取原盘。
 export function replayBoard(c, label, text) {
   const yin = c.method === "yinpan";
+  const repeat = hiddenRepeatNote(c);
   const squares = [4, 9, 2, 3, 5, 7, 8, 1, 6].map(n => {
     const content =
       n === 5
@@ -31,6 +33,7 @@ export function replayBoard(c, label, text) {
     <div class="replay-grid" data-face="${yin ? "yinpan" : "plain"}">${squares.join("")}${yin ? edgeLabels(c) : ""}${horseLabel(Object.values(c.cells))}</div>
     ${roles ? `<p class="replay-roles">${roles}</p>` : ""}
     <p>值符${coloredSymbol(c.cells[c.chief].star, true)}　值使${coloredSymbol(c.cells[c.gate].door)}${c.patterns.length ? "　" + text(c.patterns.join("、")) : ""}</p>
+    ${repeat ? `<p data-hidden-repeat><strong>暗干伏吟。</strong>${text(repeat)}</p>` : ""}
   </div>`;
 }
 

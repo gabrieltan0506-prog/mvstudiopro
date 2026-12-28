@@ -67,6 +67,30 @@ const { pathToFileURL } = require("node:url");
       await page.goto(
         pathToFileURL(process.argv[2] || "dist/qimen/index.html").href
       );
+      // 同一时刻两局的符使可以同宫、分宫或在寄坤后才同宫。
+      await time("2006-03-04T09:34");
+      await page.click("#manual > summary");
+      await page.select("#manualJu", "1");
+      const initialSheet = "#manualResult .replay-sheet:first-child";
+      const chosenSheet = "#manualResult .replay-sheet:last-child";
+      A.match(await text(initialSheet), /暗干伏吟.*寄后才同宫.*坤二宫暗干己/);
+      A.doesNotMatch(await text(chosenSheet), /暗干伏吟/);
+      await time("2006-01-09T15:10");
+      await page.select("#manualJu", "1");
+      A.match(await text(initialSheet), /暗干伏吟.*旬首癸入中.*兑七宫暗干丙/);
+      A.equal(await text(initialSheet + ' [data-outer="7"]'), "丙");
+      A.match(await text(chosenSheet), /暗干伏吟.*旬首癸入中.*震三宫暗干辛/);
+      A.equal(await text(chosenSheet + ' [data-outer="3"]'), "辛");
+      A.doesNotMatch(await text("#manualResult"), /星伏吟|门伏吟/);
+      await page.click("#useManual");
+      await page.waitForSelector("#shift[open]");
+      A.match(await text("#shiftBoard"), /暗干伏吟.*震三宫暗干辛/);
+      await page.select("#shiftJu", "9");
+      A.match(
+        await text("#shiftBoard"),
+        /星伏吟、门伏吟.*暗干伏吟.*坤二宫暗干庚/s
+      );
+      await page.click("#shift > summary");
       await time("2026-10-01T09:48");
       await page.click("#manual > summary");
       await page.select("#manualJu", "2");
@@ -616,6 +640,7 @@ const { pathToFileURL } = require("node:url");
         await page.select("#manualJu", "9");
         A.match(await text("#manualResult"), /阴遁9局/);
         A.equal(await page.$("#manualResult [data-outer]"), null);
+        A.doesNotMatch(await text("#manualResult"), /暗干伏吟/);
         A.ok(await page.$eval("#useManual", n => n.hidden));
       }
       await page.click("#yinpan");
