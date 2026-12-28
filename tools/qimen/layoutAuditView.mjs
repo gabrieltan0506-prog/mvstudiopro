@@ -392,19 +392,24 @@ export function showAudit(root, all, places, offerSite) {
   chosen.onclick = () => output([...marked]);
   const view = add(panel, "div");
   let list = [],
-    index = 0;
+    index = 0,
+    displayed;
   function display() {
     refreshPrint();
     prev.disabled = index === 0;
     next.disabled = index >= list.length - 1;
     pick.value = String(index);
     print.disabled = !list.length;
+    const entry = list[index];
+    // 同一轮筛选仍显示同一盘时保留实到和警示。同一时段的其他局或转向须重新核对。
+    if (entry === displayed) return;
+    displayed = undefined;
     view.replaceChildren();
-    if (list.length) {
-      const entry = list[index];
+    if (entry) {
       view.append(auditPage(entry, places));
       if (offerSite && eligible(entry))
         offerSite(view, entry, () => panel.open);
+      displayed = entry;
     }
   }
   function draw() {

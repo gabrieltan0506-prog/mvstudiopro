@@ -122,6 +122,39 @@ async function checkRetry(page, host, button, pages) {
               .click(),
           label
         );
+      // 日期筛选后仍在同一盘，不能把过界实到悄悄换回时段起点。
+      const clock = panel + "input[type=time]";
+      const original = await text(page);
+      const day = await p.$eval(
+        panel + "select[aria-label]",
+        el => el.selectedOptions[0].text.match(/2027-01-\d{2}/)[0]
+      );
+      const stale = await p.$(panel + ".audit-use");
+      await set(clock, "23:59:41");
+      await p.click(panel + ".audit-use");
+      A.match(await text(panel), /不含结束时刻/);
+      for (const date of [day, ""]) {
+        await filter(3, date);
+        A.equal(await text(page), original);
+        A.equal(await p.$eval(clock, el => el.value), "23:59:41");
+        A.match(await text(panel), /不含结束时刻/);
+      }
+      await set(clock, (await p.$eval(clock, el => el.min)) + ":45");
+      await button("下一盘");
+      A.notEqual(await text(page), original);
+      await stale.evaluate(el => el.click());
+      A.equal(await p.$("#shift[open]"), null);
+      await button("上一盘");
+      A.equal(await text(page), original);
+      A.doesNotMatch(await text(panel), /不含结束时刻/);
+      A.equal(await p.$eval(clock, el => el.value === el.min), true);
+      await filter(1, "青龙回首");
+      await filter(4, "starOnly");
+      A.match(await text(panel), /当前显示 0 盘/);
+      A.equal(await p.$(page + "," + clock), null);
+      await filter(1, "");
+      await filter(4, "");
+      A.equal(await text(page), original);
       await p.evaluate(() => {
         window.parts = [];
         window.print = () => {
