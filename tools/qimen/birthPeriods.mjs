@@ -66,7 +66,14 @@ export function birthInterval(chart, year, segment) {
       s.from?.beijingTime === segment.from && s.to?.beijingTime === segment.to
   );
   if (!source) throw Error("请核对原运段起止时刻");
-  return { start: source.from.utcMs, end: source.to.utcMs };
+  // 只在原表交运时刻与本段起点一致时对照。换令、提前进气均不能借用交运日。
+  const start = source.from.utcMs;
+  const t = annual.transition;
+  const localStart =
+    t?.at?.utcMs === start && t.to.step === segment.luck?.step
+      ? t.atLocal
+      : null;
+  return { start, end: source.to.utcMs, localStart };
 }
 
 export function birthSegmentAt(chart, year, ms) {

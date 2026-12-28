@@ -461,12 +461,17 @@ export function periodHeading(year, z, escape, chart) {
       : firstSecond(ms);
   const start = time(span.start);
   const end = time(span.end);
+  const note =
+    span.localStart && span.localStart !== start.slice(0, 16)
+      ? "以上为北京时间。原运表按出生时差记为 " + span.localStart + " 交运。"
+      : "";
   return (
     "<b>" +
     escape(name + label) +
     "</b><small>" +
     escape(start + " 至 " + end + (short ? "（不足一秒，不含终点）" : "")) +
-    "</small>"
+    "</small>" +
+    (note ? "<small>" + escape(note) + "</small>" : "")
   );
 }
 

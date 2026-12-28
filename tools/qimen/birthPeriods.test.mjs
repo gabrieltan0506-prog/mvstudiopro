@@ -221,3 +221,36 @@ test("立春后 31 毫秒换令，综合保留两段，整秒明细不沿用前�
     reviewCash(b, pan, [y], "1988-02-04", "22:43:00").layers.slice(0, 3)
   );
 });
+
+test("交运跨北京时间午夜时，三法都对照原运表日期，不把前段或换令当成交运", () => {
+  const b = buildBaziChart({
+    year: 1987,
+    month: 8,
+    day: 9,
+    hour: 22,
+    minute: 43,
+    gender: "male",
+    autoChinaDst: true,
+  });
+  A.equal(b.luck.startLocal, "1988-02-11 00:43");
+  for (const method of ["yinpan", "zhirun", "chaibu"]) {
+    const { years } = getBirthQimenYears(
+      b,
+      { fromYear: 1988, toYear: 1993 },
+      method
+    );
+    const labels = years.flatMap(y =>
+      y.segments.map(s => periodHeading(y, s, x => x, b))
+    );
+    A.equal(labels.filter(v => v.includes("原运表")).length, 1);
+    A.match(
+      labels[1],
+      /1988-02-10 23:43:00 至 .*北京时间.*原运表.*1988-02-11 00:43/
+    );
+    const y = years[0];
+    A.doesNotMatch(
+      periodHeading(y, { ...y.segments[1], approximate: true }, x => x, b),
+      /原运表/
+    );
+  }
+});
