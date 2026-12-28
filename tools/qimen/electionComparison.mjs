@@ -1,4 +1,10 @@
-import { compareElectionGods, periodEnd } from "./election.mjs";
+import { electionDirection } from "./doorDirections.mjs";
+import { electionPatternIssue } from "./combinations.mjs";
+import {
+  compareElectionGods,
+  electionRoomLimit,
+  periodEnd,
+} from "./election.mjs";
 import { activityLabel } from "./electionItems.mjs";
 
 function verdict(item, selected) {
@@ -98,14 +104,28 @@ export function launchReview(model, count) {
   let total = 0,
     fit = 0;
   const reasons = new Map();
+  const details = [];
   for (const row of model.rows) {
     for (const period of row.periods) {
       total++;
       const item = period.board.cases.find(v => v.topic === "launch");
       if (!item.fit) continue;
       fit++;
-      if (!item.pass)
-        reasons.set(item.reason, (reasons.get(item.reason) || 0) + 1);
+      if (item.pass) continue;
+      reasons.set(item.reason, (reasons.get(item.reason) || 0) + 1);
+
+      // 整局不取时，原判可能只列整局原因。同一时段的宫内限制另作说明。
+      const board = period.board;
+      const cell = board.cells[item.n];
+      if (!item.pattern || !electionDirection(cell)) continue;
+      const limits = [
+        ...board.exclusions,
+        electionRoomLimit(cell),
+        electionPatternIssue(cell, board.pillars),
+      ].filter(Boolean);
+      const line = document.createElement("p");
+      line.textContent = `不取 · ${row.date} ${period.start} · ${board.dun}遁${board.ju}局 · ${period.hour}时 · ${item.direction}开门 · 地盘${cell.earthGod} · ${item.pattern}。原因是${limits.join("、") || item.reason}。`;
+      details.push(line);
     }
   }
   const box = document.createElement("details");
@@ -129,6 +149,11 @@ export function launchReview(model, count) {
       list.append(line);
     }
     box.append(intro, list);
+    if (details.length) {
+      const heading = document.createElement("strong");
+      heading.textContent = "其中门方相合且见格，仍不取的时段";
+      box.append(heading, ...details);
+    }
   }
   return box;
 }

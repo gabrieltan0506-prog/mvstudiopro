@@ -158,6 +158,8 @@ const A = require("node:assert/strict");
       for (const [month, total, fit, taken] of [
         ["2027-02", 338, 47, 3],
         ["2027-06", 362, 43, 0],
+        ["2027-07", 374, 42, 0],
+        ["2027-08", 374, 38, 0],
       ]) {
         await set("#electMonth", month);
         A.equal(await p.$(review), null);
@@ -176,9 +178,22 @@ const A = require("node:assert/strict");
           rows.reduce((sum, n) => sum + parseInt(n.textContent, 10), 0)
         );
         A.equal(rejected, fit - taken);
-        if (!taken) {
+        if (month === "2027-06") {
           A.match(label, /6 段 · 门反吟/);
           A.match(label, /2 段 · 天刑、艮八开门天盘临腾蛇/);
+        }
+        if (month === "2027-07") {
+          A.match(
+            label,
+            /不取 · 2027-07-20 00:00 · 阴遁5局.*丙子时.*东北.*地盘太阴.*真诈.*五不遇时.*艮八开门丁入墓/
+          );
+        }
+        if (month === "2027-08") {
+          A.doesNotMatch(label, /阴遁5局.*丙子时/);
+          A.match(
+            label,
+            /不取 · 2027-08-12 04:55 · 阴遁3局.*乙卯时.*正北.*地盘九地.*重诈.*坎一开门空亡.*三奇受制/
+          );
         }
         A.equal(await p.$eval("#electPrint", e => e.hidden), !taken);
         A.equal(await p.$$eval("#electMatches button", e => e.length), taken);
