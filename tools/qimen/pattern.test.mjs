@@ -166,6 +166,10 @@ A.deepEqual(locate(both, "W27 ¶1956"), locate(both, "悖格"));
 // 书号限定同卷的并列段及区间，不把第 195 段当成第 1956 段。
 for (const [query, name] of [
   ["W27 第 1267 段", "背格"],
+  ["W27 第1264至1268段", "背格"],
+  ["W27 ¶1263–1264", "背格"],
+  ["W27 ¶1955-1956", "悖格"],
+  ["W21 第 27—30 段", "暗干伏吟"],
   ["ｗ２７ ¶１９５２", "背格"],
   ["W09 ¶1267", "空亡"],
   ["W27 第1956段", "悖格"],
@@ -177,16 +181,45 @@ for (const [query, name] of [
   ["W22 ¶1110", "三诈"],
 ])
   A.deepEqual(findNames(query), findNames(name), query);
-for (const query of ["W27 ¶195", "W27 ¶1263", "W27 ¶1269", "W21 ¶3052"])
+for (const query of [
+  "W27 ¶195",
+  "W27 ¶1263",
+  "W27 ¶1269",
+  "W21 ¶3052",
+  "W27 ¶1264–126",
+  "W27 ¶1264–",
+  "W27 ¶1267、",
+  "W27 ¶1267、1956–1952",
+  "W27 ¶1267、W26 ¶387",
+  "W27 ¶1269–1271、1953–1955",
+])
   A.deepEqual(findNames(query), [], query);
+// 整条复制的原注可能含其他卷号或书名，仍能反查原条目。
+for (const row of findNames("")) {
+  for (const [, source] of row.items) {
+    A.ok(
+      findNames(source).some(hit =>
+        hit.items.some(([, ref]) => ref === source)
+      ),
+      source
+    );
+  }
+}
 // 同卷并查仍按目录去重，借贷、股票两种来源分开选择。
 for (const query of [
   "W27 第1267、1952、1956段",
+  "W27 第1267段、1952段、第1956段",
+  "W27 ¶1267、¶1952、¶1956",
+  "W27 ¶1264–1268、1952、1956",
   "ｗ２７ ¶１９５６， １２６７",
 ]) {
   A.deepEqual(findNames(query), [...findNames("悖格"), ...findNames("背格")]);
   A.deepEqual(findNames(query, "pairs"), []);
 }
+A.deepEqual(
+  findNames("W22 ¶1143–1146").map(row => row.items[0][0]),
+  ["岁格（年格）", "月格", "日格（原记日干）", "时格", "伏干格"]
+);
 A.deepEqual(findNames("W27 ¶1267、1952、195"), findNames("背格"));
 A.deepEqual(findNames("W27 ¶1267、1267"), findNames("背格"));
 A.deepEqual(findNames("W09 ¶1267、1956"), [

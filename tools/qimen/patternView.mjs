@@ -130,25 +130,26 @@ const pairNotes = {
   庚丙: { word: "贼必来", source: "W22 ¶1136、W15 ¶1968、W27 ¶1034" },
 };
 // 同一书号下可以并列单段和段落范围，遇下一书号就重新计。
-function cites(source, book, paragraphs) {
+function cites(source, book, ranges) {
   for (const [, id, list] of source.matchAll(
     /(W\d{2})\s*¶(\d+(?:–\d+)?(?:、\d+(?:–\d+)?)*)/g
   )) {
     if (id !== book) continue;
     for (const part of list.split("、")) {
       const [start, end = start] = part.split("–").map(Number);
-      if (paragraphs.some(n => start <= n && n <= end)) return true;
+      if (ranges.some(([from, to]) => from <= end && start <= to)) return true;
     }
   }
   return false;
 }
 export function findNames(query, scope = "all") {
   const q = normalize(query);
+  // 跨卷及含书名的整条出处仍按原文检索，只有同卷段号表达式才拆分。
   const citation = query
     .normalize("NFKC")
     .trim()
     .toUpperCase()
-    .match(/^(W\d{2})(?:\s*[¶第]\s*|\s+)(\d+(?:\s*[、,]\s*\d+)*)\s*段?$/);
+    .match(/^(W\d{2})(?=\s|¶|第)\s*([¶第\d][¶第\d\s、,–—至段-]*)$/);
   const group = groups.get(q);
   // 单查合称中的一项时，仍显示原书条目，落宫只按所查子项。
   const part = /^(合格|贼格|破格|[星门全][伏反]吟?)$/.test(q)
@@ -168,8 +169,19 @@ export function findNames(query, scope = "all") {
         }));
   const rows = [...pairs, ...extra];
   if (citation) {
-    const paragraphs = citation[2].split(/[、,]/).map(Number);
-    const matches = source => cites(source, citation[1], paragraphs);
+    // 查同卷段号或范围。残缺、倒序的范围不能退回格名子串匹配。
+    const ranges = [];
+    for (const part of citation[2].split(/[、,]/)) {
+      const match = part
+        .trim()
+        .match(/^[¶第]?\s*(\d+)(?:\s*[-–—至]\s*(\d+))?\s*段?$/);
+      if (!match) return [];
+      const from = Number(match[1]),
+        to = Number(match[2] ?? match[1]);
+      if (!from || from > to || !Number.isSafeInteger(to)) return [];
+      ranges.push([from, to]);
+    }
+    const matches = source => cites(source, citation[1], ranges);
     // 只查目录卡所列出处，不把校读说明引用的对照段当作该格出处。
     return rows.filter(
       ({ pair, items }) =>

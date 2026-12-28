@@ -188,7 +188,10 @@ const palaces = [
       A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
       await oldJump.evaluate(n => n.click());
       A.equal(await p.$eval(panel, n => n.open), false);
-      await search("W27 第 1267、1952、1956 段");
+      await search("W27 ¶1264–126");
+      A.equal(await p.$(jump), null);
+      A.equal(await p.$("#patternItems .pattern-item"), null);
+      await search("W27 ¶1264–1268、¶1952、¶1956");
       const choose = "#patternLocate select";
       A.deepEqual(
         await p.$$eval(choose + " option", opts =>
