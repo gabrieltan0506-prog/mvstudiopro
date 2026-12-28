@@ -273,6 +273,10 @@ function auxiliary() {
     (kind === "index"
       ? "多人不在场且年命不详时，可按名单从一开始编号，只填序号（W09 ¶1994）。"
       : "");
+  if (kind === "index" && person.present) {
+    r.textContent = person.label + "在场，不按名单编号定位。可改用年命等线索。";
+    return;
+  }
   if (seat && selfReading) {
     r.textContent = "自占本人以自己为参照，不能用相对座位定位自己。";
     return;
