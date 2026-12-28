@@ -657,9 +657,9 @@ export function factsFor(
         p => r.date && p.start <= r.date && r.date < p.endExclusive
       );
       const dayInView = phase && d.scope === "basic";
-      const clipBasis = dayInView && !("legacyPages" in d && d.legacyPages);
+      // 旧册保留原页码和完整节月，按日期追问仍只取当天所在的运段。
       const basis =
-        why && clipBasis ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
+        why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
       const position = monthWorkNote(basis);
       const cash = monthCashNote(basis);
       let monthlyText = "";

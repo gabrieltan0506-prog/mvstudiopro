@@ -708,7 +708,7 @@ function firstOrder(meal?: BookPurchase["meal"]): BookPurchase {
     ...(meal ? { meal } : {}),
   };
 }
-function mealFixture() {
+function mealFixture(legacyPages = false) {
   const x = fixture();
   const printed: string[] = [];
   const dep = {
@@ -721,7 +721,9 @@ function mealFixture() {
         ...result,
         report: { pages: [], missing: [], imgs: [] },
         pdf: Buffer.from(
-          "%PDF-test-/Dest /working-map /Dest /pattern " + "y".repeat(1100)
+          "%PDF-test-/Dest /working-map " +
+            (legacyPages ? "" : "/Dest /pattern ") +
+            "y".repeat(1100)
         ),
       };
     }),
@@ -1932,6 +1934,54 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     expect((await send(text)).status, text).toBe("answered");
   expect(Array.from(x.charges.values())).toEqual([500, ...Array(22).fill(18)]);
 }, 30000);
+
+it("旧册保留整月和原页码，日问依据只用所选日期的当令", async () => {
+  const { app, x } = mealFixture(true);
+  x.advance(Date.parse("2018-05-01") - Date.parse("2027-01-01"));
+  const { id } = await app.purchase(firstOrder());
+  const { view } = await app.read({ id });
+  const month = view!.months[0],
+    page = view!.pages!.months[month.id];
+  expect(page).toBe(12);
+  expect(month.start < "2018-04-30").toBe(true);
+  expect(month.phases.map(p => p.active)).toEqual(["戌", "己"]);
+  const sent: string[][] = [];
+  const capture = async ({ payload }: { payload: string }) => {
+    sent.push(JSON.parse(payload).facts);
+    return JSON.stringify({
+      answer: "请核对日期和当天的计划。",
+      citations: [0],
+    });
+  };
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  for (const date of ["2018-04-30", "2018-05-01", "2018-05-02", undefined]) {
+    const request = {
+      ...question(),
+      scope: "report" as const,
+      reference: { page, year: month.year, month: month.id, date },
+      question: "这一页的判断依据是什么？",
+    };
+    const reply = await app.chat({ id, request });
+    expect(reply.status).toBe("answered");
+    expect(await app.chat({ id, request })).toEqual(reply);
+    const fact = sent.at(-1)!.find(t => t.includes("传统取象："))!;
+    const text = fact.split("传统取象：").at(-1)!;
+    expect(text.includes("当令戌")).toBe(!date || date < "2018-05-01");
+    expect(text.includes("当令己")).toBe(!date || date >= "2018-05-01");
+    if (date) {
+      expect(reply.sources[0].id).toBe("day-" + date);
+      expect(sent.at(-1)![0]).toContain(
+        month.days.find(d => d.date === date)!.score.toFixed(1)
+      );
+      expect(text.includes("运戌刑年未")).toBe(date < "2018-05-01");
+    }
+  }
+  expect(sent).toHaveLength(4);
+  expect(Array.from(x.charges.values())).toEqual([500, 18, 18, 18, 18]);
+  expect((await app.read({ id })).view!.months[0]).toEqual(month);
+}, 20000);
 
 it.each(["1988-02-10", "1988-02-11", "1988-02-12"])(
   "首运前后 %s 签发，封面和流年问答区分本册所见时段和交运日",
