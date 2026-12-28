@@ -257,7 +257,34 @@ function rankRecordView(c, slot, query) {
   }
 }
 
-export function rankSlotView(c, slot, label, query, focus) {
+// 录入资格看当前时刻，候选和“当期”仍看原问。跨节只补本段，不重画已有回访。
+export function whenRankStarts(slot, signal, enable) {
+  const start = instant(slot.start);
+  if (signal.aborted) return;
+  if (start <= Date.now()) return enable();
+  let timer;
+  function stop() {
+    clearTimeout(timer);
+    document.removeEventListener("visibilitychange", check);
+    signal.removeEventListener("abort", stop);
+  }
+  function check() {
+    clearTimeout(timer);
+    const wait = start - Date.now();
+    if (wait > 0) {
+      // 流年、节月可能超过浏览器单次计时上限。唤醒后再核实际时钟。
+      timer = setTimeout(check, Math.min(wait, 2147483647));
+      return;
+    }
+    stop();
+    enable();
+  }
+  signal.addEventListener("abort", stop);
+  document.addEventListener("visibilitychange", check);
+  check();
+}
+
+export function rankSlotView(c, slot, label, query, focus, signal) {
   const box = document.createElement("details");
   box.className = "rank-slot";
   const single = rankGroupOf(query.anchor)?.length === 1;
@@ -312,8 +339,9 @@ export function rankSlotView(c, slot, label, query, focus) {
     }
     const note = rankMoveNote(c, slot);
     if (note) line(box, "small", note);
-    if (instant(slot.start) <= Date.now())
-      box.append(rankRecordView(c, slot, query));
+    whenRankStarts(slot, signal, () => {
+      if (box.isConnected) box.append(rankRecordView(c, slot, query));
+    });
   };
   return box;
 }

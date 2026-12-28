@@ -18,7 +18,12 @@ import { renRemoval, pairedReview, stemRoles } from "./tombReview.mjs";
 import { bindInvestmentReview } from "./investmentReview.mjs";
 import { bindFamilyReview } from "./familyView.mjs";
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
-import { rankSlotView, rankSourceNote, rankTermView } from "./rankReview.mjs";
+import {
+  rankSlotView,
+  rankSourceNote,
+  rankTermView,
+  whenRankStarts,
+} from "./rankReview.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { bindOpeningReview, openOpeningMonth } from "./openingView.mjs";
 import { bindPeriodBoards } from "./periodBoards.mjs";
@@ -838,6 +843,7 @@ function attendanceQuery() {
   };
 }
 
+let rankWatch;
 function timingPanel(r, focus, query) {
   const {
     c,
@@ -881,6 +887,9 @@ function timingPanel(r, focus, query) {
   function update() {
     // 换题或换人会替换整个表单。即使问时相同，旧表单也不能回写新盘。
     if (!form.isConnected) return;
+    rankWatch?.abort();
+    rankWatch = points[0].topic === "rank" ? new AbortController() : undefined;
+    const signal = rankWatch?.signal;
     const output = form.querySelector("#timingResult");
     const p = selectedTiming(points);
     const unit = job ? "month" : val("timingUnit");
@@ -977,10 +986,19 @@ function timingPanel(r, focus, query) {
           const slot = slots.find(s => s.start === button.dataset.rankStart);
           if (!slot || slot.roles.length !== 1 || slot.roles[0].point !== p)
             throw Error("请重新核对本次升迁时段。");
-          if (Date.parse(slot.start + "+08:00") <= Date.now())
-            button.after(
-              rankSlotView(c, slot, slot.pillar + unitLabel, query, focus)
-            );
+          whenRankStarts(slot, signal, () => {
+            if (button.isConnected)
+              button.after(
+                rankSlotView(
+                  c,
+                  slot,
+                  slot.pillar + unitLabel,
+                  query,
+                  focus,
+                  signal
+                )
+              );
+          });
         }
       }
       if ((p.topic === "rank" || love) && points.length > 1) {
@@ -1078,7 +1096,8 @@ function timingPanel(r, focus, query) {
                   slot,
                   title.textContent,
                   { ...query, anchor: p },
-                  focus
+                  focus,
+                  signal
                 )
               );
             compare.append(line);
@@ -1098,6 +1117,7 @@ function timingPanel(r, focus, query) {
         };
       }
     } catch (e) {
+      rankWatch?.abort();
       output.textContent = e.message;
     }
   }
@@ -2096,6 +2116,7 @@ $("#electRun").onclick = () => {
 };
 
 function paint(query) {
+  rankWatch?.abort();
   clearOpeningChoices = undefined;
   syncFriendOptions();
   const dispute = !life && key === "dispute";
@@ -2168,6 +2189,7 @@ function paint(query) {
       $("#election").hidden = false;
     }
   } catch (e) {
+    rankWatch?.abort();
     live = null;
     resetShift(null);
     main.replaceChildren();

@@ -29,7 +29,17 @@ const { pathToFileURL } = require("node:url");
       );
     const text = s => p.$eval(s, e => e.textContent);
     const result = () => text(box + " [aria-live]");
-    const open = async (title, roles) => {
+    // 小暑交节前打开页面，模拟停留后回到当前页。
+    const tick = ms =>
+      p.evaluate(ms => {
+        window.realNow ??= Date.now;
+        Date.now =
+          ms === null
+            ? window.realNow
+            : () => Date.parse("2006-07-07T13:51:23+08:00") + ms;
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, ms);
+    const open = async (title, roles, crossTerm = false) => {
       await p.click(".rank-schedule > summary");
       await p.waitForSelector(".rank-slot", { timeout: 2500 });
       const summary = await p.evaluateHandle(
@@ -41,6 +51,15 @@ const { pathToFileURL } = require("node:url");
       );
       A.ok(summary.asElement(), title);
       await summary.asElement().click();
+      if (crossTerm) {
+        await p.waitForSelector(".rank-slot figure", { timeout: 2500 });
+        await tick(47);
+        A.equal(await p.$(box), null);
+        await tick(48);
+        await tick(49);
+        A.equal((await p.$$(box)).length, 1);
+        await tick(null);
+      }
       await p.waitForSelector(select, { timeout: 2500 });
       A.deepEqual(
         await p.$eval(select, e => [...e.options].map(o => o.value)),
@@ -53,9 +72,10 @@ const { pathToFileURL } = require("node:url");
       await p.goto(pathToFileURL(process.argv[2]).href);
       await p.click("#yinpan");
       await p.click("#rank");
+      await tick(-1000);
       await set("#time", "2006-03-17T20:45");
       const original = await text(".grid");
-      await open("乙未月", ["post", "boss"]);
+      await open("乙未月", ["post", "boss"], true);
       await p.select(select, "post");
       await set(day, "2006-07-07");
       A.match(await result(), /岗位调整记录仅部分时段/);
@@ -181,6 +201,7 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "mother");
       await p.select("#anchor", "male");
       A.equal(await p.$(".rank-schedule,.rank-record"), null);
+      await tick(-1000);
       // 同盘代问母亲，人岗同干。没有多人合表，只核当事人的两类已知记录。
       await p.select("#targetHere", "away");
       A.equal(await p.$(".rank-schedule"), null);
@@ -190,6 +211,12 @@ const { pathToFileURL } = require("node:url");
         /母亲不在场.*坤二宫.*远空参看坎一宫.*人岗同干/
       );
       const slot = ".when-group .rank-slot";
+      const first = '#timingResult [data-rank-start="2006-07-07T13:51:23.048"]';
+      await tick(47);
+      A.equal(await p.$(first + " + .rank-slot"), null);
+      await tick(48);
+      A.equal((await p.$$(slot)).length, 1);
+      await tick(null);
       A.equal((await p.$$(slot)).length, 4);
       A.match(await text(slot + " summary"), /乙未月.*母亲/);
       await p.click(slot + " summary");
@@ -218,6 +245,8 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#palaceInfo h3"), /坎一/);
       await p.click(slot + ' [data-review-palace="2"]');
       A.match(await text("#palaceInfo h3"), /坤二/);
+      await tick(null);
+      A.equal((await p.$$(box)).length, 1);
       A.equal(await p.$eval(second, e => e.value), "24");
       await old.click();
       await p.click("#timingResult button.when-period");
