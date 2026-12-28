@@ -202,7 +202,10 @@ it("普通读者与管理员都能按命盘跳转五行章节，目录和出书�
     settings
   );
   expect(one.html).toBe(two.html);
-  expect(one.html.match(/class="rail"/g)).toHaveLength(one.order.length - 1);
+  const rails = one.html.match(/<div class="rail">.*?<\/div>/g) ?? [];
+  expect(rails).toHaveLength(one.order.length - 1);
+  // 侧签由章节底色决定字色，不套用做功图和护卫图的五行文字配色。
+  expect(rails.join("")).not.toContain('class="wx-');
   expect(one.html.match(/class="current"/g)).toHaveLength(one.order.length - 1);
   expect(one.html).toContain('href="#m-2027-12"');
   expect(one.html).not.toContain('data-date="2026-12-24"');

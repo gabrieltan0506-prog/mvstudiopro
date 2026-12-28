@@ -81,13 +81,15 @@ export function pageHtml(
   tabs?: { attrs: string; rail: string }
 ) {
   const level = /^(habit-|classic-|topic-|sources-)/.test(p.id) ? "h2" : "h1";
-  const page =
+  // 侧签已按章节配好前景色和底色，不能再按图中干支逐字着色。
+  const opening =
     '<section id="' +
     p.id +
     '" class="page fr"' +
     (tabs?.attrs ?? "") +
     ">" +
-    (tabs?.rail ?? "") +
+    (tabs?.rail ?? "");
+  const page =
     '<div class="band"></div><div class="frame"></div>' +
     '<header><span class="rn">' +
     escapeText(
@@ -174,8 +176,11 @@ export function pageHtml(
     }
   );
   // 合盤關係的文字偶爾也會相鄰出現天干地支。SVG 中只能插入 tspan。
-  return localized.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/g, graph =>
-    graph.replace(/<(\/?)span\b/g, "<$1tspan")
+  return (
+    opening +
+    localized.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/g, graph =>
+      graph.replace(/<(\/?)span\b/g, "<$1tspan")
+    )
   );
 }
 export const printStyles = `
