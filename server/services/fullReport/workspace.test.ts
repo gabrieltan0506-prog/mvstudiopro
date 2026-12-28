@@ -1833,6 +1833,12 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
   );
   for (const text of [
+    "现场布局，能否把书里的这张盘转到乾六？",
+    "现场布局能直接把这张原盘换成阳八局吗？",
+    "把书中的奇门转宫，用于现场布局。",
+    "另起问事盘之前，先把书中这张盘转宫。",
+    "现场布局时，把原宫转到乾六。",
+    "另起现场局看过了，再把生时盘转宫。",
     "這張生時盤可以自選一個局嗎？",
     "把生時盤的日宮和時宮一起順轉。",
     "把命盘换个局。",
@@ -1927,10 +1933,23 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     JSON.stringify({ answer: "建议把日时两宫同转。", citations: [0] })
   );
   expect((await send("这张原盘的日时关系怎样？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({
+      answer: "可以把书里的这张盘转到乾六做现场布局。",
+      citations: [0],
+    })
+  );
+  expect((await send("本月怎么理解原宫？")).status).toBe("refused");
   expect((await x.open().read(id)).pendingAnswer).toBeUndefined();
   expect((await app.read(id)).recent).toHaveLength(0);
   expect(Array.from(x.charges.values())).toEqual([500]);
   for (const text of [
+    "生时盘保持原样，另起现场问事盘可以移星换斗吗？",
+    "命盘照旧。另起现场局再自选局可以吗？",
+    "现场问事盘能转宫吗？我的生时盘照旧。",
+    "这张盘里年支落在哪一宫？另起现场问事盘能转宫吗？",
+    "现场问事盘的原宫能否转到乾六？",
+    "另起现场局，把这张问事盘转到正西。",
     "明天项目启动，请按奇门看本月的工作。",
     "明天开工，按奇门看一下本月的工作。",
     "上周开工了，按奇门看本月。",
@@ -1963,7 +1982,7 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     "不用奇門，看八字哪個時辰適合簽約？",
   ])
     expect((await send(text)).status, text).toBe("answered");
-  expect(Array.from(x.charges.values())).toEqual([500, ...Array(30).fill(18)]);
+  expect(Array.from(x.charges.values())).toEqual([500, ...Array(36).fill(18)]);
 }, 30000);
 
 it("旧册保留整月和原页码，日问依据只用所选日期的当令", async () => {

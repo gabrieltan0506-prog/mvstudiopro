@@ -48,17 +48,30 @@ const compactText = (value: string) =>
   value.normalize("NFKC").replace(new RegExp("[\\s\\p{Cf}]", "gu"), "");
 const birthTerms = /生时|生辰|出生盘|命盘/;
 // 在命书月页、年页也会用“这张盘”指代书内原盘。另起现场问事盘仍按原来的边界处理。
-const bookChart =
-  /这(?:张|个|一张)?(?:奇门|阴|原)?盘|原盘|原宫|书[里中上]的?(?:奇门|阴盘)/;
+const namedBook = /书[里中上]的?(?:这张)?(?:奇门|阴盘|盘|原盘)/;
+const bookChart = new RegExp(
+  /这(?:张|个|一张)?(?:奇门|阴|原)?盘|原盘|原宫/.source + "|" + namedBook.source
+);
+const fieldChart = /问事盘|现场局|现场.{0,4}起局|另起现场布局/;
+const chartBoundary = new RegExp(
+  "(?=" +
+    [fieldChart, birthTerms, namedBook].map(term => term.source).join("|") +
+    ")"
+);
 function changesBirthChart(value: string, birthPage: boolean) {
+  // “现场布局”可能只是用途。出现独立问事盘时，按明确点名的盘分段，不能给整段话放行。
   const text = compactText(value);
-  const birth = birthTerms.test(text);
-  if (
-    !birth &&
-    ((!birthPage && !bookChart.test(text)) ||
-      /问事盘|现场局|现场布局|现场.{0,4}起局/.test(text))
-  )
-    return false;
+  const parts = fieldChart.test(text) ? text.split(chartBoundary) : [text];
+  return parts.some(part => {
+    if (fieldChart.test(part)) return false;
+    const inBook =
+      birthTerms.test(part) ||
+      bookChart.test(part) ||
+      (birthPage && !part.includes("现场布局"));
+    return inBook && requestsChartChange(part);
+  });
+}
+function requestsChartChange(text: string) {
   const change =
     /(?:自选|自行选|手选|换)(?:一个|个)?局(?!面|势|部)|转宫|转[一二两三四五六七八九1-9几]个?宫|近空深挖|远空飘[移转]/;
   // 布局里常说日时两宫同转，不把转行或时运变化当作挪宫。
