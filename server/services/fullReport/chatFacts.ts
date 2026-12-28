@@ -770,13 +770,18 @@ export function factsFor(
           different.join("、") +
           "不同。以下为奇门分项，不作两盘共同判断。"
         : "";
+      const rows = y.birthReading.rows.filter(
+        row => !phaseStart || row.start === phaseStart
+      );
+      const span = phaseStart
+        ? " · " + phaseStart + " 至 " + lastDay(rows[0].endExclusive)
+        : "";
       add(
         "birth-" + y.year,
-        y.year + " " + y.pillar + "年 · 生时奇门",
+        y.year + " " + y.pillar + "年 · 生时奇门" + span,
         boundary +
           y.birthReading.natal +
-          y.birthReading.rows
-            .filter(row => !phaseStart || row.start === phaseStart)
+          rows
             .map(
               row =>
                 row.start +

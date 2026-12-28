@@ -443,6 +443,19 @@ export function workspace(member: Member, dep: Dependencies) {
               ) ||
               (hasPlan && medical))
         )
+        .filter(m => {
+          if (req.scope !== "report") return true;
+          // 生时页同一年可有多个运段，共用来源编号。用原请求号和原问题
+          // 核对本次选中的页、年和段首日，旧答仍可回看，不依赖来源标题。
+          if (page === "birth-grid")
+            return (
+              m.fingerprint ===
+              sha(
+                encode({ ...req, requestId: m.requestId, question: m.question })
+              )
+            );
+          return !m.reply.sources.some(s => s.id.startsWith("birth-"));
+        })
         .slice(-6)
         .map(m => ({ question: m.question, answer: m.reply.answer }));
       const reply = await dep.ask(req, {

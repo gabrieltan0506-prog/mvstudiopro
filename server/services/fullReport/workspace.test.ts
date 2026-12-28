@@ -1064,12 +1064,82 @@ it("原印本问生时段按开书日裁切，失败不扣、重试及断线恢�
   ).rejects.toThrow(/权限/);
   const reply = await reopened.chat(id, request);
   expect(reply.sources.map(s => s.id)).toEqual(["birth-2026"]);
+  expect(reply.sources[0].title).toContain("2027-01-01 至 2027-02-03");
   expect(await send(start)).toEqual(reply);
   await expect(send("2027-01-02")).rejects.toThrow(/权限/);
   expect(capture).toHaveBeenCalledTimes(2);
   expect(x.billing.charge).toHaveBeenCalledTimes(2);
   expect(Array.from(x.charges.values())).toEqual([500, 18]);
   expect((await app.read(id)).recent).toHaveLength(1);
+}, 30000);
+
+it("同一会话重读生时页只续接所选运段，交运前后来源可分辨", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true, {
+    year: 2021,
+    month: 8,
+    day: 19,
+    hour: 22,
+    minute: 56,
+  });
+  const { view, pages } = await app.read(id);
+  const rows = view!.years.find(y => y.year === 2027)!.birthReading!.rows;
+  const [before, after] = rows.map(r => r.start);
+  expect([before, after]).toEqual(["2027-02-04", "2027-11-24"]);
+  const base = { ...question(), scope: "report" as const };
+  const sent: { facts: string[]; history: { answer: string }[] }[] = [];
+  const capture = vi.fn(async ({ payload }: { payload: string }) => {
+    sent.push(JSON.parse(payload));
+    return JSON.stringify({
+      answer: "核对这次安排第" + sent.length + "项。",
+      citations: [0],
+    });
+  });
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const book = { page: pages, year: 2027 };
+  const refs = [
+    book,
+    { ...book, date: before },
+    { ...book, date: after },
+    { ...book, date: after },
+    { ...book, date: before },
+    { month: "2027-11" },
+    book,
+  ];
+  for (const [i, reference] of refs.entries()) {
+    const request = {
+      ...base,
+      question: "这段安排怎么读？" + i,
+      reference,
+      requestId: randomUUID(),
+    };
+    const reply = await app.chat(id, request);
+    expect(reply.status).toBe("answered");
+    if (i === 2) expect(await x.open().chat(id, request)).toEqual(reply);
+  }
+  expect(sent).toHaveLength(7);
+  expect(sent[1].facts.join(" ")).not.toContain(after);
+  expect(sent[2].facts.join(" ")).not.toContain(before);
+  const recent = (await x.open().read(id)).recent;
+  expect(recent).toHaveLength(7);
+  const answers = recent.map(m => m.reply.answer);
+  expect(sent.map(row => row.history.map(m => m.answer))).toEqual([
+    [],
+    [],
+    [],
+    [answers[2]],
+    [answers[1]],
+    [],
+    [answers[0]],
+  ]);
+  const titles = recent.map(m => m.reply.sources[0].title);
+  expect(titles[0]).toBe("第39页 · 2027 丁未年 · 生时奇门");
+  expect(titles[1]).toBe(titles[0] + " · 2027-02-04 至 2027-11-23");
+  expect(titles[2]).toBe(titles[0] + " · 2027-11-24 至 2028-02-03");
+  expect(titles[3]).toBe(titles[2]);
+  expect(titles[4]).toBe(titles[1]);
+  expect(Array.from(x.charges.values())).toEqual([500, ...Array(7).fill(18)]);
 }, 30000);
 
 it("旧订单重读仍有盘但未印生时页，不能用新页码提问", async () => {

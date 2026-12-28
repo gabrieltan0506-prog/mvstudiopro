@@ -351,9 +351,17 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
         const source = 'dialog select[aria-label="引用页或月份"]';
         expect(
           await page.$eval(source, el => el.selectedOptions[0].textContent)
-        ).toContain("2028 年生时奇门 · 2029-01-22 起");
+        ).toContain("第 39 页 · 生时奇门");
+        const phaseLabel = () =>
+          page.$eval("dialog .rd-phase", el => el.textContent);
+        expect(await phaseLabel()).toBe("2028 流年 · 2029-01-22 至 2029-02-02");
+        await page.select(source, "y2028");
+        expect(await page.$("dialog .rd-phase")).toBeNull();
+        await page.select(source, "phase");
+        expect(await phaseLabel()).toBe("2028 流年 · 2029-01-22 至 2029-02-02");
         await page.select('dialog select[aria-label="提问范围"]', "wellness");
         expect(await page.$eval(source, el => el.value)).toBe("");
+        expect(await page.$("dialog .rd-phase")).toBeNull();
         const pages = sample.pages!;
         expect(
           await page.$$eval(source + ' option[value^="p"]', options =>

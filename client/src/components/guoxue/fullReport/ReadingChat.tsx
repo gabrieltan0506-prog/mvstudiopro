@@ -78,6 +78,11 @@ export function ReadingChat({
   );
   const phase =
     initialPhase && ref.date === initial.date && ref.page === initial.page;
+  const phaseRow = initialPhase
+    ? reading.view?.years
+        .find(y => y.year === initial.year)
+        ?.birthReading?.rows.find(row => row.start === initial.date)
+    : undefined;
   // 日历入口可以按当日选择菜汤，周方案入口仍查整周。
   const calendarDay = initialPhase ? undefined : initial.date;
   const dayWeek = calendarDay
@@ -259,10 +264,7 @@ export function ReadingChat({
           >
             <option value="">全部范围</option>
             {scope === "report" && initialPhase && (
-              <option value="phase">
-                第 {initial.page} 页 · {initial.year} 年生时奇门 ·{" "}
-                {initial.date} 起
-              </option>
+              <option value="phase">第 {initial.page} 页 · 生时奇门</option>
             )}
             {calendarDay && (
               <option value={"d" + calendarDay}>
@@ -292,6 +294,17 @@ export function ReadingChat({
                 </option>
               ))}
           </select>
+        )}
+        {phase && (
+          <small className="rd-phase" aria-live="polite">
+            {initial.year} 流年 · {initial.date}
+            {phaseRow
+              ? " 至 " +
+                new Date(Date.parse(phaseRow.endExclusive) - 86400000)
+                  .toISOString()
+                  .slice(0, 10)
+              : " 起"}
+          </small>
         )}
       </fieldset>
       <div className="rd-feed" ref={feed} aria-live="polite">
