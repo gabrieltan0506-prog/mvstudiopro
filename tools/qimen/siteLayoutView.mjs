@@ -7,6 +7,21 @@ import { stemPairs } from "./combinations.mjs";
 
 import { names } from "./patternBook.mjs";
 
+// toggle 可能把连续收展合成一次，且晚于首次布局。只观察当前栏的 open 变化。
+export function watchLayoutPanel(root, onClose, onOpen) {
+  const observer = new MutationObserver(changes => {
+    // 再次从无 open 属性变成展开，说明其间收起过。重写同一个属性不算。
+    const reopened = changes.slice(1).some(change => change.oldValue === null);
+    if (!root.open || reopened) onClose();
+    else if (changes[0].oldValue === null) onOpen?.();
+  });
+  observer.observe(root, {
+    attributeFilter: ["open"],
+    attributeOldValue: true,
+  });
+  return observer;
+}
+
 // 收起外层择吉或试排栏时，内层详情仍然保持展开。保留选印内容，拒绝迟到的操作。
 export function layoutActionAvailable(control) {
   return (

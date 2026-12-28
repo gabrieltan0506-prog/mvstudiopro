@@ -321,7 +321,26 @@ const { pathToFileURL } = require("node:url");
         A.ok(await p.$("#shiftSite:disabled"));
         A.match(await text("#layoutFinishError"), /超出九天/);
         A.equal(await value("#time"), "2027-01-" + day + "T" + opening);
+        await finish("22:54:59");
+        await p.click("#shiftSite");
+        await p.click('#siteLayout .site-directions input[value="6"]');
       }
+      // 快速收起再展开时浏览器会合并 toggle。现场确认和用物不能跟着回来。
+      await p.type("#siteLayout textarea", "本次用物");
+      await p.$eval("#shift", el => {
+        const done = new Promise(resolve =>
+          el.addEventListener("toggle", () => resolve(true), { once: true })
+        );
+        const tab = el.querySelector("summary");
+        tab.click();
+        tab.click();
+        return done;
+      });
+      A.equal(await value("#time"), "2027-01-" + day + "T" + opening);
+      A.equal(await value("#shiftJu"), "");
+      A.equal(await value("#layoutFinish"), "");
+      A.equal(await p.$("#shiftSite:checked,#siteLayout textarea"), null);
+      A.doesNotMatch(await text("#shiftNote"), /整月预选/);
       if (width === 1280) {
         await month("03");
         const expired = await p.$(button);

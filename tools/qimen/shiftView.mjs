@@ -14,6 +14,7 @@ import { currentAudit } from "./layoutAuditView.mjs";
 import { sitePlanView } from "./layoutMonth.mjs";
 import {
   showSiteLayout,
+  watchLayoutPanel,
   noteFor,
   layoutActionAvailable,
 } from "./siteLayoutView.mjs";
@@ -376,6 +377,8 @@ export function bindShift($, escape) {
     good.disabled = !check.awaitingReview;
   }
   function switchBoard() {
+    // 新盘本身会撤掉旧确认，之前的收起动作不能再清除刚带入的方案。
+    panelChanges.takeRecords();
     plan = null;
     const original = originalTimeBoard;
     current = null;
@@ -420,9 +423,7 @@ export function bindShift($, escape) {
       run.disabled = !(good.checked && site.checked && !good.disabled);
     } else refresh();
   });
-  root.ontoggle = () => {
-    if (!root.open) reset(originalTimeBoard);
-  };
+  const panelChanges = watchLayoutPanel(root, () => reset(originalTimeBoard));
   run.onclick = () => {
     if (
       !current ||

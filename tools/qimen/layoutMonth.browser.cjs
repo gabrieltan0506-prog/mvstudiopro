@@ -200,7 +200,13 @@ const A = require("node:assert/strict"),
       A.equal(await p.$("#siteLayout textarea"), null);
       await p.select("#shiftJu", "4");
       A.equal(await p.$("#siteLayout .layout-sheet"), null);
-      await p.click("#manual > summary");
+      // 展开即填好上方候选，避免先露出整月按钮再把它挤出视口。
+      const drawn = await p.$eval("#manual > summary", async tab => {
+        tab.click();
+        await Promise.resolve();
+        return !!document.querySelector("#layoutNow article");
+      });
+      A.ok(drawn);
       await p.waitForSelector("#layoutMonthRun", { visible: true });
       await set("layoutMonth", "2027-02");
       A.equal(await text(panel), "");

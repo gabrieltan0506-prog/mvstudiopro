@@ -1,5 +1,6 @@
 import { hiddenRepeatNote } from "./patternReview.mjs";
 import { rolePositions } from "./rolePosition.mjs";
+import { watchLayoutPanel } from "./siteLayoutView.mjs";
 import { bindPlan } from "./layoutPlan.mjs";
 import { chart, manualChart, qimenLabels } from "./chart.mjs";
 import { faceLines, edgeLabels, horseLabel } from "../../shared/qimenFace.ts";
@@ -120,14 +121,16 @@ export function bindManual($, text, reviewPlan) {
     resetPlan(original);
     ju.focus();
   };
-  root.ontoggle = event => {
-    // 收起后重开可能合并成一次 toggle。正常展开仅补画此刻候选，保留已选月份与筛选。
-    if (!root.open || event.oldState === "open") {
+  // 单纯展开只补画此刻候选，保留刚选的月份和已经启动的筛选。
+  watchLayoutPanel(
+    root,
+    () => {
       clear();
       resetPlan(original);
-    } else {
-      refresh();
-    }
+    },
+    refresh
+  );
+  root.ontoggle = () => {
     if (root.open) {
       $("#shift").open = false;
       $("#election").open = false;
