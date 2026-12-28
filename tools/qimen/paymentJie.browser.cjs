@@ -49,6 +49,14 @@ const { pathToFileURL } = require("node:url");
           /2006-07-07 13:51 · 与问时同分钟/
         );
         A.equal((await p.$$(receipt + " figure")).length, 1);
+        await enter("text", "23");
+        A.match(await text(), /13:51:23.*与问时同秒.*甲午/s);
+        A.doesNotMatch(await text(), /乙未月|月支 乙未/);
+        await enter("text", "24");
+        A.match(await text(), /13:51:24.*问后.*月支 乙未/s);
+        A.doesNotMatch(await text(), /月支 甲午/);
+        await enter("text", "");
+        A.match(await text(), marker);
         await enter("time", "13:52");
         A.doesNotMatch(await text(), /小暑|甲午/);
         await enter("date", "2024-02-04");
@@ -58,6 +66,41 @@ const { pathToFileURL } = require("node:url");
           /立春 16:27:04\.535 前 · 年支 癸卯.*立春 16:27:04\.535 起 · 年支 甲辰.*04\.535 起 · 月支 丙寅/s
         );
         A.ok(await p.$eval(receipt, e => e.scrollWidth <= e.clientWidth + 1));
+      }
+      // 同一笔记录分开填入实收与资金应期，换秒只更新本栏，不从另一栏借值。
+      await p.select("#moneyMode", "business");
+      await set("#time", "1917-05-06T10:45");
+      await p.click("#paymentRecord summary");
+      await p.click("#projectTiming summary");
+      const tab = "#projectTiming > .when-pick button:nth-child(3)";
+      await p.waitForSelector(tab, { visible: true });
+      await p.click(tab);
+      const funds = "#projectTiming .project-observation";
+      const paid = (await p.$$("#paymentRecord .when-pick")).at(-1);
+      for (const [type, value] of [
+        ["date", "1917-05-06"],
+        ["time", "10:45"],
+      ]) {
+        await set("input[type=" + type + "]", value, paid);
+        await set(funds + " input[type=" + type + "]", value);
+      }
+      const observed = () => text(funds + " [aria-live]");
+      A.match(await text(), /月支 甲辰.*月支 乙巳/s);
+      for (const [second, month, other] of [
+        ["49", "甲辰", "乙巳"],
+        ["50", "乙巳", "甲辰"],
+      ]) {
+        const previous = await observed();
+        const field = await paid.$("input[type=text]");
+        await field.click({ clickCount: 3 });
+        await field.type(second);
+        A.match(await text(), new RegExp("月支 " + month));
+        A.doesNotMatch(await text(), new RegExp("月支 " + other));
+        A.equal(await observed(), previous);
+        const saved = await text();
+        await set(funds + " input[type=text]", second);
+        A.match(await observed(), new RegExp("落在" + month + "月冲动"));
+        A.equal(await text(), saved);
       }
       await p.select("#moneyMode", "loan");
       A.equal(await text(), "");

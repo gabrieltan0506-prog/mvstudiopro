@@ -1,3 +1,4 @@
+import { watchPartialInput } from "./partialInput.mjs";
 import { checkedQuestionChart } from "./election.mjs";
 import { branchPalace, chart } from "./chart.mjs";
 import { findSurroundingJie } from "../../shared/bazi/solarTerms.ts";
@@ -110,10 +111,11 @@ function reviewPayments(c, mode, records, now = Date.now()) {
       typeof date !== "string" ||
       !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       typeof time !== "string" ||
-      !/^([01]\d|2[0-3]):[0-5]\d$|^$/.test(time)
+      (time && !/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))
     )
       throw Error("请核对" + label + "日期和时间");
-    const start = Date.parse(date + "T" + (time || "00:00") + ":00+08:00");
+    const precise = time.length === 8;
+    const start = Date.parse(date + "T" + (time || "00:00") + "+08:00");
     if (
       !Number.isFinite(start) ||
       new Date(start + zone).toISOString().slice(0, 10) !== date ||
@@ -124,7 +126,7 @@ function reviewPayments(c, mode, records, now = Date.now()) {
     // 已发生记录最晚到当前一毫秒。问前后与子初两侧都用同一半开区间。
     const planned = label === "约定还款";
     const end = Math.min(
-      start + (time ? 60000 : day),
+      start + (precise ? 1 : time ? 60000 : day),
       planned ? Infinity : now + 1
     );
     if (!planned) {
@@ -153,9 +155,11 @@ function reviewPayments(c, mode, records, now = Date.now()) {
         ? "问前"
         : start > ask
           ? "问后"
-          : time
-            ? "与问时同分钟"
-            : "与问时同日，先后待核";
+          : precise
+            ? "与问时同秒"
+            : time
+              ? "与问时同分钟"
+              : "与问时同日，先后待核";
     // 截止到录入当秒，不能四舍五入跨过子初。约定还款仍可在未来。
     const cutoff =
       !time && end < start + day
@@ -218,6 +222,11 @@ export function paymentPanel(c, mode, seats) {
       ? "按北京时间登记已发生的事。年、节月、日、时回看原宫。时刻不详可留空，交界两侧只算一笔。换盘或刷新后清除，不打印。"
       : "只填已知记录，北京时间，时刻可留空。按原问事盘看日支位置，不据此定到账日。换盘或刷新后清除，不随页面打印。"
   );
+  add(
+    panel,
+    "small",
+    "秒数不详留空，按该分钟核对。修改日期或时分会清空该项秒数。"
+  );
   if (mode === "loan")
     add(
       panel,
@@ -254,8 +263,14 @@ export function paymentPanel(c, mode, seats) {
     date.max = "2099-12-31";
     const time = add(add(row, "label", label + "时间"), "input");
     time.type = "time";
-    time.autocomplete = date.autocomplete = "off";
-    return { date, time };
+    const second = add(add(row, "label", label + "秒数（选填）"), "input");
+    second.type = "text";
+    second.size = 6;
+    second.inputMode = "numeric";
+    second.placeholder = "00–59";
+    second.disabled = true;
+    second.autocomplete = time.autocomplete = date.autocomplete = "off";
+    return { date, time, second };
   });
   const actual = fields.at(-1);
   let undated;
@@ -278,10 +293,9 @@ export function paymentPanel(c, mode, seats) {
   const result = add(panel, "div");
   result.setAttribute("aria-live", "polite");
   const inputs = fields.flatMap(({ date, time }) => [date, time]);
-  let incomplete;
   function render() {
     result.replaceChildren();
-    incomplete = inputs.find(el => el.validity.badInput);
+    const incomplete = inputs.find(el => el.validity.badInput);
     if (undated) {
       undated.disabled = [actual.date, actual.time].some(
         el => el.value || el.validity.badInput
@@ -298,11 +312,16 @@ export function paymentPanel(c, mode, seats) {
       const { entries, note } = reviewPayments(
         c,
         mode,
-        fields.map(field => ({
-          date: field.date.value,
-          time: field.time.value,
-          undated: field === actual && undated?.value === "unknown",
-        }))
+        fields.map(field => {
+          const seconds = field.second.value;
+          if (seconds && (!field.time.value || !/^[0-5]\d$/.test(seconds)))
+            throw Error("请填写两位秒数（00–59），不确定时留空。");
+          return {
+            date: field.date.value,
+            time: field.time.value + (seconds ? ":" + seconds : ""),
+            undated: field === actual && undated?.value === "unknown",
+          };
+        })
       );
       if (!entries.length) return;
       add(result, "p", note);
@@ -368,16 +387,30 @@ export function paymentPanel(c, mode, seats) {
       result.textContent = e.message;
     }
   }
-  for (const input of inputs) {
-    input.oninput = render;
-    // 从留空到半填、再删空时，浏览器可能一直返回空串，不触发 input。
-    input.onkeyup = input.onblur = () => {
-      if (incomplete || input.validity.badInput) render();
+  const sync = [];
+  for (const { date, time, second } of fields) {
+    const changed = () => {
+      second.value = "";
+      second.disabled =
+        !date.value ||
+        !date.validity.valid ||
+        !time.value ||
+        !time.validity.valid;
+      render();
     };
+    for (const input of [date, time]) {
+      input.oninput = changed;
+      sync.push(watchPartialInput(input, changed));
+    }
+    second.oninput = render;
   }
   reset.onclick = () => {
     if (undated) undated.value = "";
-    for (const { date, time } of fields) date.value = time.value = "";
+    for (const { date, time, second } of fields) {
+      date.value = time.value = second.value = "";
+      second.disabled = true;
+    }
+    for (const refresh of sync) refresh();
     render();
   };
   return panel;

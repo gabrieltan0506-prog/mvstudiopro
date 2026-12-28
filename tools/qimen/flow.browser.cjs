@@ -213,7 +213,7 @@ const A = require("node:assert/strict");
       await p.click("#paymentRecord summary");
       const fillStage = (index, value) =>
         p.$$eval(
-          "#paymentRecord input",
+          "#paymentRecord input[type=date],#paymentRecord input[type=time]",
           (els, i, v) => {
             els[i].value = v;
             els[i].dispatchEvent(new Event("input", { bubbles: true }));

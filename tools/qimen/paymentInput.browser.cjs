@@ -45,7 +45,7 @@ const A = require("node:assert/strict");
       ]) {
         await p.select("#moneyMode", mode);
         await p.click(panel + " summary");
-        const [date, time] = (await p.$$(panel + " input")).slice(-2);
+        const [date, time, second] = (await p.$$(panel + " input")).slice(-3);
         if (mode === "repayment") {
           const blocked = () => p.$eval(panel + " select", e => e.disabled);
           await date.focus();
@@ -72,7 +72,21 @@ const A = require("node:assert/strict");
         await partial(time, label + "时间");
         await set(time, "22:55");
         A.match(await result(), /与问时同分钟.*丙午/s);
+        await set(second, "00");
+        A.match(await result(), /与问时同秒.*丙午/s);
+        await set(second, "01");
+        A.match(await result(), /问后.*丙午/s);
+        await set(second, "6");
+        A.match(await result(), /两位秒数/);
+        A.equal(await p.$(panel + " figure"), null);
+        await set(time, "22:54");
+        A.equal(await second.evaluate(el => el.value), "");
+        await set(second, "59");
+        A.match(await result(), /问前.*乙巳/s);
+        await set(date, "2023-04-18");
+        A.equal(await second.evaluate(el => el.value), "");
         await p.click(panel + " button");
+        A.ok(await second.evaluate(el => el.disabled && !el.value));
         A.equal(await result(), "");
         // 以北京时间模拟当日回填。不能把尚未到来的子初显示成已核范围。
         const at = t =>

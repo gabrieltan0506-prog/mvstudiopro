@@ -80,7 +80,7 @@ const A = require("node:assert/strict");
       await p.click("#yinpan");
       await p.click("#money");
       const panel = "#paymentRecord.trade-record";
-      const inputs = panel + " input";
+      const inputs = panel + " input:is([type=date],[type=time])";
       const record = async (i, v) =>
         p.$$eval(
           inputs,

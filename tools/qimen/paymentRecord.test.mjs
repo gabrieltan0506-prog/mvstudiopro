@@ -67,6 +67,25 @@ A.deepEqual(
   filing(blank, blank, early, day, late, late),
   loan(early, day, late, late)
 );
+// 一分钟内也可能先到账再收到通知。缺秒不能当作第零秒。
+const exact = second => known(day.date, "22:55:" + second);
+A.match(loan(blank, blank, exact("01"), exact("00")).note, /通知晚于到账/);
+A.doesNotMatch(loan(blank, blank, exact("01"), late).note, /通知晚于到账/);
+A.equal(
+  filing(exact("00"), exact("01"), blank, blank, blank, blank).entries[0].order,
+  "与问时同秒"
+);
+A.match(
+  filing(exact("01"), exact("00"), blank, blank, blank, blank).note,
+  /确认受理与先前/
+);
+for (const value of ["1", "60", "00.1", "xx"])
+  A.throws(() => loan(exact(value)), /时间/);
+const rightNow = known("2024-03-01", "12:30:01");
+A.throws(() => loan(rightNow), /尚未发生/);
+A.ok(
+  paymentRecord(c, "repayment", [blank, rightNow, blank], now).entries.length
+);
 const notification = loan(early, day, late);
 A.equal(notification.received, false);
 A.deepEqual(
@@ -164,6 +183,23 @@ for (const [date, minute, cut, name, before, after] of [
     chart(new Date(ms + 28800000).toISOString().slice(0, 19)).pillars[1];
   A.equal(pillarAt(second), before);
   A.equal(pillarAt(second + 1000), after);
+  for (const mode of ["business", "investment"]) {
+    for (const [ms, pillar] of [
+      [second, before],
+      [second + 1000, after],
+    ]) {
+      const time = new Date(ms + 28800000).toISOString().slice(11, 19);
+      const entry = trade(mode, date, time, ms).entries[0];
+      A.deepEqual(
+        entry.points.filter(p => p.unit === "月").map(p => p.pillar),
+        [pillar]
+      );
+      A.deepEqual(
+        entry.points.map(p => p.pillar),
+        chart(date + "T" + time).pillars
+      );
+    }
+  }
   for (const mode of ["business", "investment"]) {
     for (const value of ["", minute]) {
       const months = now =>
