@@ -731,7 +731,7 @@ export function bindPatternBook(root, text, current) {
     list.innerHTML = rows.map(row => entry(row, text)).join("");
     const directory = scope.value === "extra" && !normalize(input.value);
     if ((!directory && !normalize(input.value)) || !rows.length) return;
-    const { c, basis, loanComparison } = current();
+    const { c, basis, loanComparison, focus } = current();
     if (!c) {
       view.textContent = "当前只查格名和出处。请在问事或生时阴盘查看原宫。";
       return;
@@ -751,7 +751,16 @@ export function bindPatternBook(root, text, current) {
         (hit.title !== "暗干伏吟" &&
           hit.notes.some(line => line.startsWith("全盘 · ")))
       )
-        result.append(reviewBoard(c, caption, hit.marks));
+        result.append(
+          reviewBoard(c, caption, hit.marks, {
+            // 展开择吉或布局时，旧图可能仍在等待 toggle 事件撤下。
+            focus:
+              focus &&
+              (n => {
+                if (current().c === c) focus(n);
+              }),
+          })
+        );
       else
         result.textContent = caption + (hit.notes.length ? "" : " · 原盘未见");
       if (hit.title === "门伏" || hit.title === "伏吟（星伏、门伏、全伏）") {

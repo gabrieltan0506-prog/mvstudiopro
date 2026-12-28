@@ -1998,6 +1998,12 @@ for (const el of document.querySelectorAll("input,select"))
     if (el.name === "presence" || el.id === "relation") $("#anchor").value = "";
     paint();
   };
+function focusPattern(n) {
+  focusCell(n);
+  const names = $("#palaceInfo .palace-names");
+  names.open = true;
+  names.querySelector("summary").focus();
+}
 const refreshPatterns = bindPatternBook($("#patternBook"), text, () => {
   const other =
     !life &&
@@ -2008,6 +2014,7 @@ const refreshPatterns = bindPatternBook($("#patternBook"), text, () => {
   return {
     c: !other && live?.c.method === "yinpan" ? live.c : null,
     basis: life ? "生时原盘" : "问事原盘",
+    focus: !other && !life && live ? focusPattern : undefined,
     loanComparison:
       !other && !life && live?.data?.loan
         ? main.querySelector("#loanComparison")

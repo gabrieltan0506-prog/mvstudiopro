@@ -212,8 +212,44 @@ const { pathToFileURL } = require("node:url");
       const stock = "#patternLocate [data-stock-patterns]";
       const rows = () =>
         p.$$eval(stock + " p", ns => ns.map(n => n.textContent));
+      const key = "#patternLocate .review-key button";
+      const active = () =>
+        p.$eval(".grid [aria-current=true]", n => n.dataset.palace);
+      const back = async (slot, name, expected) => {
+        const target = key + '[data-review-palace="' + slot + '"]';
+        A.equal(
+          await p.$eval(target, n => n.getAttribute("aria-controls")),
+          "palaceInfo"
+        );
+        const time = await p.$eval("#time", n => n.value);
+        await p.click(target);
+        A.equal(await active(), slot);
+        A.ok(
+          await p.$eval(
+            "#palaceInfo .palace-names",
+            el =>
+              el.open && el.querySelector("summary") === document.activeElement
+          )
+        );
+        A.match(await text("#palaceInfo h3"), name);
+        A.match(
+          await p.$eval("#palaceInfo .palace-names", el => el.innerText),
+          expected
+        );
+        A.equal(await p.$eval("#time", n => n.value), time);
+      };
+      await set("#time", "2030-01-02T16:00");
+      await p.select("#patternBook select", "pairs");
+      await set("#patternQuery", "飛宮格");
+      A.match(await text(key), /天寄 · 地盘 · 正西/);
+      const oldKey = await p.$(key);
+      await back("7", /兑七宫/, /飞宫格/);
       await set("#time", "2030-01-01T06:00");
+      await p.select("#patternBook select", "extra");
       await set("#patternQuery", "刑格悖格");
+      await back("9", /离九宫/, /悖格/);
+      await oldKey.evaluate(n => n.click());
+      A.equal(await active(), "9");
       A.match(await text(stock), /W27 ¶1956.*不推定「背格」/s);
       A.equal((await rows()).filter(s => s.endsWith("未见")).length, 6);
       A.ok(await p.$('#patternLocate [data-tone][data-slot="9"]'));
@@ -225,6 +261,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$("#patternLocate figure"), null);
       A.match(await text("#patternLocate"), /悖格（W22、W15）.*原盘未见/);
       A.match((await rows())[2], /丙加丙.*巽四宫/);
+      A.equal(await p.$(key), null);
       await set("#time", "2030-01-03T00:00");
       A.match((await rows())[0], /坤二宫.*天寄.*地盘旬首壬/);
       A.match((await rows())[1], /坤二宫.*天盘值符.*地寄丙/);
@@ -585,7 +622,18 @@ const { pathToFileURL } = require("node:url");
       await set("#time", time);
       await query(term);
       for (const id of ["manual", "shift", "election"]) {
-        await p.click("#" + id + " summary");
+        await p.click('.grid [data-palace="1"]');
+        await p.$eval("#" + id, box => {
+          const old = document.querySelector(
+            "#patternLocate [data-review-palace]"
+          );
+          box.open = true;
+          old.click();
+        });
+        A.equal(
+          await p.$eval(".grid [aria-current=true]", n => n.dataset.palace),
+          "1"
+        );
         // 择吉打开后先隐藏整区，等待 toggle 真正撤图。
         await p.waitForFunction(
           () => !document.querySelector("#patternLocate figure")
@@ -623,6 +671,7 @@ const { pathToFileURL } = require("node:url");
     A.equal(await p.$("[data-stock-patterns]"), null);
     await query("乙己");
     await marked("生时原盘 · 乙加己", 9, "天盘 · 地盘 · 正南");
+    A.equal(await p.$("#patternLocate [data-review-palace]"), null);
     A.equal(await p.$("#patternLocate .warn"), null);
     await query("辛癸");
     await marked("生时原盘 · 辛加癸", 4, "天盘 · 地盘 · 东南");
