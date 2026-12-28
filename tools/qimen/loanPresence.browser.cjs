@@ -181,6 +181,7 @@ const palaces = [
           value
         );
       const jump = '#patternLocate button[aria-controls="loanComparison"]';
+      const locate = () => text("#patternLocate");
       await search("W27 第 1267 段");
       const oldJump = await p.$(jump);
       A.ok(oldJump);
@@ -198,6 +199,7 @@ const palaces = [
         A.ok(await p.$(jump));
         A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
         A.ok(await p.$('#patternLocate [data-tone][data-slot="2"]'));
+        A.match(await locate(), /本次借入只核值符所在的坤二宫，该宫见悖格/);
       }
       await oldJump.evaluate(n => n.click());
       A.equal(await p.$eval(panel, n => n.open), false);
@@ -234,9 +236,19 @@ const palaces = [
       await time("2020-03-18T04:00");
       A.match(await text(".lead > p"), /待审定.*值符临悖格.*丙加时干戊/);
       A.match(await text(panel + " summary"), /均未见/);
+      A.match(await locate(), /巽四宫，该宫见悖格/);
       await time("2020-01-04T02:00");
       A.doesNotMatch(await text(".lead > p"), /值符临悖格/);
       A.match(await text(panel + " summary"), /庚加己/);
+      A.match(await locate(), /坎一宫，该宫未见悖格/);
+      A.doesNotMatch(await locate(), /其他宫的悖格/);
+      await time("2020-01-01T00:00");
+      A.ok(await p.$('#patternLocate [data-tone][data-slot="3"]'));
+      A.match(
+        await locate(),
+        /离九宫，该宫未见悖格。其他宫的悖格不计入借入判断/
+      );
+      A.doesNotMatch(await text(".lead > p"), /值符临悖格/);
       // 在场的儿子和遥测来问者分开取用，切回本人不残留亲属。
       await time("2023-01-02T20:08");
       await p.select("#target", "son");
@@ -263,6 +275,7 @@ const palaces = [
       }
       await p.click("#yinpan");
       await p.select("#moneyMode", "repayment");
+      A.doesNotMatch(await locate(), /本次借入只核/);
       A.equal(await p.$(jump), null);
       A.equal(await p.$("#loanRoles,#loanReview,#loanComparison"), null);
       await p.select("#moneyMode", "loan");

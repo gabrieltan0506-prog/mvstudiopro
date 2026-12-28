@@ -781,6 +781,17 @@ export function bindPatternBook(root, text, current) {
           result.append(sources);
         }
       }
+      if (hit.title === "悖格" && loanComparison) {
+        const line = document.createElement("p");
+        const seen = hit.marks.some(([n]) => n === c.chief);
+        line.textContent =
+          "本次借入只核值符所在的" +
+          c.cells[c.chief].name +
+          "宫，" +
+          (seen ? "该宫见悖格。" : "该宫未见悖格。") +
+          (!seen && hit.marks.length ? "其他宫的悖格不计入借入判断。" : "");
+        result.append(line);
+      }
       for (const n of new Set(hit.marks.map(([n]) => n))) {
         const warning = patternWarning(c, n);
         if (!warning) continue;
