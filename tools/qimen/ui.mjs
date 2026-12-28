@@ -699,15 +699,16 @@ function timingPanel(points, c) {
       });
       const label = value => value.replace("T", " ").replace(/:00\.000$/, "");
       const clash = result.hourClash;
-      const clashLabel = slot =>
-        clash && slot.pillar?.[1] === clash.branch
+      const clashLabel = pillar =>
+        clash && pillar[1] === clash.branch
           ? clash.branch + "冲原问" + clash.hour + "时"
           : "";
       const period = (z, target) => {
         const title = z.month ? z.month + "月 · " + z.day + "日" : z.pillar;
         const name = target.role.split("（")[0];
-        const match = clashLabel(z);
-        return `<button type="button" class="when-period" data-return="${target.n}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
+        // 月日同支交集保留月柱和日柱，两者支相同，只标一次。
+        const match = clashLabel(z.pillar ?? z.month);
+        return `<button type="button" class="when-period" data-return="${target.n}" data-return-role="${target.id}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
       };
       // 两人对照可从任一角色打开。按年支冲到谁的原宫回查，不回到转入宫。
       const contrast = z =>
@@ -817,7 +818,7 @@ function timingPanel(points, c) {
             range.textContent =
               label(slot.start) + " 至 " + label(slot.endExclusive);
             line.append(title, range);
-            const match = clashLabel(slot);
+            const match = clashLabel(slot.pillar);
             if (match) {
               const extra = document.createElement("small");
               extra.dataset.clash = "";
@@ -853,11 +854,15 @@ function timingPanel(points, c) {
         };
       }
       for (const button of output.querySelectorAll("button[data-return]")) {
+        const target = points.find(v => v.id === button.dataset.returnRole);
         button.onclick = () => {
-          if (live?.c !== c || !output.contains(button)) return;
-          const n = Number(button.dataset.return);
-          focusCell(n);
-          main.querySelector('.grid [data-palace="' + n + '"]').focus();
+          if (!target || live?.c !== c || !output.contains(button)) return;
+          // 两人流年可能点到另一人。原盘、取期对象和冲填说明须指向同一人。
+          if (target !== p) {
+            $("#timingRole").value = target.id;
+            update();
+          } else focusCell(target.n);
+          main.querySelector('.grid [data-palace="' + target.n + '"]').focus();
         };
       }
     } catch (e) {

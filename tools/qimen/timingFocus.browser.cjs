@@ -237,6 +237,7 @@ const { pathToFileURL } = require("node:url");
         // 巳时问货，亥月填实亦冲原问时支。只在往后看附注，前后保持同一当期。
         if (topic === "goods") {
           A.match(currentRows[0], /亥填实乾六宫亥冲原问巳时/);
+          A.equal(await p.$(".when-overlap [data-clash]"), null);
           A.equal(pastRows[0], currentRows[0].replace("亥冲原问巳时", ""));
         } else A.equal(pastRows[0], currentRows[0]);
         A.ok(pastRows[1].startsWith(previous));
@@ -248,22 +249,56 @@ const { pathToFileURL } = require("node:url");
         A.match(await text("#timingResult"), /前后.*同一整段.*由近到远/);
         await p.select("#timingDirection", "future");
         A.deepEqual(await fills(), currentRows);
+        if (topic === "goods") {
+          const joined = ".when-overlap button";
+          for (const [unit, days] of [
+            ["month", ["辛亥", "癸亥"]],
+            ["day", ["辛亥"]],
+          ]) {
+            await p.select("#timingUnit", unit);
+            A.deepEqual(
+              await p.$$eval(joined, ns =>
+                ns
+                  .filter(e => e.querySelector("[data-clash]"))
+                  .map(e => e.querySelector("strong").textContent)
+              ),
+              days.map(day => "丁亥月 · " + day + "日亥冲原问巳时")
+            );
+            await jump(await p.$(joined), "6", "Enter");
+            await p.select("#timingDirection", "past");
+            A.equal(await p.$(".when-overlap [data-clash]"), null);
+            await p.select("#timingDirection", "future");
+          }
+        }
       }
       await p.click("#love");
       await setTime("2005-11-18T09:10");
       await p.select("#timingUnit", "year");
+      const verifyRole = async (id, n) => {
+        A.equal(await p.$eval("#timingRole", e => e.value), id);
+        A.equal(await p.$eval("#timingUnit", e => e.value), "year");
+        A.equal(
+          await p.$eval(
+            '#timingResult [data-tone="5"][data-slot]',
+            e => e.dataset.slot
+          ),
+          n
+        );
+        A.equal((await text(note)).includes("离九宫空亡"), n === "9");
+      };
       for (const id of ["0", "1"]) {
         await p.select("#timingRole", id);
-        await jump(
-          await p.$('.love-years button[data-return="4"]'),
-          "4",
-          "Space"
-        );
+        const oldPartner = await p.$('.love-years button[data-return="4"]');
+        await jump(oldPartner, "4", "Space");
+        await verifyRole("1", "4");
         await jump(
           await p.$('.love-years button[data-return="9"]'),
           "9",
           "Enter"
         );
+        await oldPartner.evaluate(el => el.click());
+        await verifyRole("0", "9");
+        A.equal(await current(), "9");
       }
       const compareLove = async (length, n) => {
         await p.click(".love-schedule summary");
