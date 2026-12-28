@@ -20,6 +20,7 @@ import {
   originalElectionChart,
   periodEnd,
 } from "./election.mjs";
+import { electionPatternIssue } from "./combinations.mjs";
 import { locateAux } from "./relatives.mjs";
 
 function question(c) {
@@ -106,13 +107,17 @@ function checkTime(original, year, time) {
   const ordinary = electionEvidence(planned);
   const launch = ordinary.cases.find(v => v.topic === "launch");
   const gate = ordinary.cells[launch.n];
+  // 同宫临蛇、四害或门方不合时，仍需列明普通择吉已核出的主干限制。
+  const reason = ordinary.exclusions.length
+    ? electionRoomLimit(gate)
+    : launch.reason;
   const launchLimit = !periodEnd(time)
     ? "当晚子时不另列"
-    : ordinary.exclusions.length
-      ? electionRoomLimit(gate)
-      : launch.pass
-        ? ""
-        : launch.reason;
+    : launch.pass
+      ? ""
+      : [...new Set([reason, electionPatternIssue(gate, ordinary.pillars)])]
+          .filter(Boolean)
+          .join("，");
   const rule = openingDay(original);
   const dayFit = rule && {
     matches: day[1] === rule.days[0],

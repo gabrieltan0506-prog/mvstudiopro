@@ -177,11 +177,18 @@ const { pathToFileURL } = require("node:url");
         /此日已审定不取.*星伏吟.*坎一开门天地盘临腾蛇.*时神六吉·金匮/
       );
       await set(time, "2027-01-02T14:55");
-      A.match(await text(heading), /艮八开门地盘临腾蛇、庚击刑.*天刑剔除/);
+      A.match(
+        await text(heading),
+        /艮八开门地盘临腾蛇、庚击刑.*主干为庚.*天刑剔除/
+      );
       A.doesNotMatch(await text(heading), /星伏吟|审定不取|坎一开门/);
       A.match(await text(gate), /普通开店不取/);
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
       A.ok(await p.$eval(heading, e => e.scrollWidth <= e.clientWidth + 1));
+      await set(time, "2027-01-06T02:55");
+      A.match(await text(heading), /地盘临腾蛇.*三奇受制，火入水乡不取/);
+      A.doesNotMatch(await text(heading), /主干为庚|天刑剔除/);
+      A.match(await text(gate), /普通开店不取/);
       await set(time, "2027-01-04T04:24:17");
       A.match(
         await text(heading),
