@@ -122,15 +122,9 @@ function button(box, id, label, fn) {
   b.onclick = fn;
   box.append(b);
 }
-// 收起择吉回到原题时，不重排同一问盘，保留已选时方、配版和当次记录。
+// 复点当前题目、排法或问事盘时保留选印、实到校验和现场记录。切换仍由 paint 重置。
 function sameQuestion() {
-  return (
-    !life &&
-    live?.c?.time === time.value &&
-    live.c.method === method &&
-    !$("#manual").open &&
-    !$("#shift").open
-  );
+  return !life && live?.c?.time === time.value && live.c.method === method;
 }
 for (const k of Object.keys(topics))
   button(nav, k, topics[k][0], () => {

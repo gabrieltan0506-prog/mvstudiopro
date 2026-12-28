@@ -101,6 +101,21 @@ const A = require("node:assert/strict"),
       await minute("12:55");
       await p.click(".layout-use");
       A.match(await text(panel), /不含结束时刻/);
+      const repeat = async check => {
+        for (const id of ["#yinpan", "#job", "#askMode"]) {
+          await p.click(id);
+          await check();
+        }
+      };
+      await repeat(async () => {
+        A.match(await text(panel), /不含结束时刻/);
+        A.match(await text("#layoutMonthPrint"), /5 盘/);
+        A.equal(
+          await p.$eval(panel + " input[type=time]", e => e.value),
+          "12:55"
+        );
+        A.equal(await p.$eval(panel + " input", e => e.checked), false);
+      });
       await minute("11:25:43");
       A.equal(
         await p.$eval(
@@ -118,6 +133,12 @@ const A = require("node:assert/strict"),
       A.match(await text("#siteLayout"), /正西生门.*正东.*无四害/s);
       A.equal((await p.$$("#siteLayout textarea")).length, 1);
       await p.type("#siteLayout textarea", "核实");
+      await repeat(async () => {
+        A.match(await text("#shiftNote"), /11:25:43.*顺转7宫/);
+        A.equal(await p.$eval("#shiftJu", e => e.value), "8");
+        A.equal(await p.$eval("#shiftSite", e => e.checked), true);
+        A.equal(await p.$eval("#siteLayout textarea", e => e.value), "核实");
+      });
       await p.click("#shiftSite");
       A.equal(await p.$("#siteLayout textarea"), null);
       await p.select("#shiftJu", "4");
@@ -147,8 +168,14 @@ const A = require("node:assert/strict"),
       A.equal(await p.$("#siteLayout textarea"), null);
       await p.click("#siteLayout .opposite-check + label input");
       await p.type("#siteLayout textarea", "物件");
+      await repeat(async () => {
+        A.ok(await p.$("#siteLayout .opposite-check + label input:checked"));
+        A.equal(await p.$eval("#siteLayout textarea", e => e.value), "物件");
+      });
       await p.click("#siteLayout .opposite-check + label input");
       A.equal(await p.$("#siteLayout textarea"), null);
+      await p.click("#love");
+      A.equal(await p.$("#shiftSite:checked,#siteLayout textarea"), null);
       await p.click("#chaibu");
       A.equal(await p.$("#layoutMonthPrint"), null);
       A.deepEqual(errors, []);
