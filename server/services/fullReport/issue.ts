@@ -49,12 +49,22 @@ export function bookOptions(
 }
 export function reportFor(
   member: Member,
-  item: Pick<RecordItem, "id" | "input" | "edition"> & { start?: string },
+  item: Pick<RecordItem, "id" | "input" | "edition"> &
+    Partial<Pick<RecordItem, "start" | "plan">>,
   answers?: RecordItem["plan"]["answers"]
 ) {
   if (!item.input || !item.edition || item.id !== item.input.subjectId)
     denied();
   const opt = bookOptions(member, item.id, item.edition);
+  // 旧印本的周方案若已记下开书前换色，重读时保持原书搭配，不重排旧单。
+  const { plan, start } = item;
+  const keepPrintedMenu =
+    !!start &&
+    plan?.subjectId === item.id &&
+    plan.start === start &&
+    plan.kitchen?.cycles
+      ?.slice(0, 2)
+      .some(c => c.change && c.change.date < start);
   return createFullReport(
     { role: "user", subjectId: item.id },
     item.input,
@@ -63,7 +73,7 @@ export function reportFor(
     undefined,
     opt.privateBookOwner,
     "basic",
-    { ...opt, issueDay: item.start }
+    { ...opt, issueDay: start, keepPrintedMenu }
   );
 }
 function profile(
@@ -128,6 +138,7 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       const personal = order.profile
         ? reportFor(member, {
             id: subjectId,
+            start,
             input: profile(
               { requestId: subjectId, profile: order.profile },
               start,

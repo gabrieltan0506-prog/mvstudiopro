@@ -1697,3 +1697,94 @@ it("命书月页区分奇门择日、独立问局与节月起止，不把越界�
     expect((await send(text)).status, text).toBe("answered");
   expect(Array.from(x.charges.values())).toEqual([500, ...Array(16).fill(18)]);
 }, 30000);
+
+it("交运日后开书，纸本、会员阅读、周计划与追问只取当前食衣方案", async () => {
+  const { app, x, printed } = mealFixture();
+  x.advance(Date.parse("2025-04-14") - Date.parse("2027-01-01"));
+  const order = firstOrder({ restrictFood: "no" });
+  order.profile.gender = "male";
+  order.profile.birth = { year: 1986, month: 3, day: 9, hour: 3, minute: 17 };
+  const { id } = await app.purchase(order);
+  const { plan, view } = await app.read({ id });
+  const term = view!.wellness[0],
+    guide = plan!.guides![0];
+  expect(term.start).toBe("2025-04-14");
+  expect(term.name).toBe("清明");
+  expect(term.clothing).toContain("象牙白配墨黑");
+  expect(guide.clothing).toBe(term.clothing);
+  expect(guide.meal!.dish).toBe(term.menu!.dish);
+  expect(printed[0]).toContain(term.menu!.dish);
+  expect(printed[0]).toContain("象牙白配墨黑");
+  expect(JSON.stringify([term, guide, printed[0]])).not.toContain("4月13日起");
+  x.ask.mockResolvedValueOnce(answer);
+  await app.chat({
+    id,
+    request: {
+      ...question(),
+      scope: "report",
+      reference: { page: 37 },
+      question: "首月的菜汤怎么选？",
+    },
+  });
+  const cycle = x.ask.mock.calls[0][1].report!.kitchen.cycles[0];
+  expect(cycle).toMatchObject({ main: 3, partner: 4, use: "補" });
+  expect(cycle.change).toBeUndefined();
+}, 45000);
+
+it("换段当天保留食衣提示，旧印本已存的换色说明随单重读", async () => {
+  const { app, x, printed, stored } = mealFixture();
+  x.advance(Date.parse("2025-04-13") - Date.parse("2027-01-01"));
+  const request = firstOrder();
+  request.profile.gender = "male";
+  request.profile.birth = { year: 1986, month: 3, day: 9, hour: 3, minute: 17 };
+  const { id } = await app.purchase(request);
+  const state = await app.read({ id });
+  expect(state.view!.wellness[0].clothing).toContain("4月13日起");
+  expect(printed[0]).toContain("4月13日起");
+  // 用同一盘完整节气的已存食衣数据模拟旧单。仅切换测试账本的食衣快照。
+  const legacy = JSON.parse(await stored()).items[0].plan.kitchen;
+  const next = mealFixture();
+  next.x.advance(Date.parse("2025-04-14") - Date.parse("2027-01-01"));
+  const order = await next.app.purchase({
+    ...request,
+    requestId: randomUUID(),
+  });
+  const key = root(member.id) + "account.json";
+  const old = (await next.dep.vault.read(key))!;
+  const data = JSON.parse(old.bytes.toString());
+  data.items[0].plan.kitchen = legacy;
+  await next.dep.vault.put(
+    key,
+    Buffer.from(JSON.stringify(data)),
+    old.generation
+  );
+  const before = await next.stored();
+  const reread = await next.app.read({ id: order.id });
+  expect(reread.view!.wellness[0].menu!.alternative).toContain("4月13日起");
+  expect(reread.plan!.guides![0].meal!.dish).toBe(
+    reread.view!.wellness[0].menu!.dish
+  );
+  expect(await next.stored()).toBe(before);
+  expect(next.printed).toHaveLength(1);
+}, 45000);
+
+it("单购周计划同样从开通日取食衣，不带已过的换段提示", async () => {
+  const x = fixture();
+  x.advance(Date.parse("2025-04-14") - Date.parse("2027-01-01"));
+  const profile = {
+    gender: "male" as const,
+    bornInMainlandChina: true,
+    birth: { year: 1986, month: 3, day: 9, hour: 3, minute: 17 },
+  };
+  const app = x.open();
+  const { id } = await app.purchase({
+    ...order(),
+    product: "wellness",
+    profile,
+  });
+  const { plan, view } = await app.read(id);
+  expect(view).toBeNull();
+  const first = plan!.guides![0];
+  expect(first.clothing).toContain("象牙白配墨黑");
+  expect(JSON.stringify(first)).not.toContain("4月13日起");
+});

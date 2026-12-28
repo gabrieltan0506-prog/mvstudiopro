@@ -41,15 +41,23 @@ function elements(c: string) {
 export function foodCycles(
   input: ReportInput,
   months: ReturnType<typeof compileMonths>,
-  needsSupport: readonly boolean[]
+  needsSupport: readonly boolean[],
+  issueDay?: string
 ): Cycle[] {
   const dm = elements(input.pillars[2][0]);
   return months.slice(0, 24).flatMap((m, i) =>
     m.terms.map((term, j): Cycle => {
       const start = term.at.slice(0, 10),
         end = m.terms[j + 1]?.at.slice(0, 10) ?? m.endExclusive;
+      // 只截出书所在的节气。换段当天仍提示前后搭配，次日起只用新段。
+      // 早于出书的完整节气仍参与全册菜名去重。
+      const current =
+        i === 0 && issueDay && start <= issueDay && issueDay < end;
       const phases = m.phases.filter(
-        p => p.start < end && start < p.endExclusive
+        p =>
+          p.start < end &&
+          start < p.endExclusive &&
+          (!current || p.endExclusive >= issueDay)
       );
       function choose(p: (typeof phases)[number]): Match {
         const reviewed =
@@ -127,7 +135,7 @@ export function createFullReport(
   notes?: unknown,
   privateBookOwner?: string,
   scope: EngineScope = "basic",
-  order?: BookOrder & { issueDay?: string }
+  order?: BookOrder & { issueDay?: string; keepPrintedMenu?: boolean }
 ) {
   const ctx = privateContext(reader, input, answers, notes);
   // 在統一語言下核對書內索引與引用。僅在最後排版時按本人與指定委託轉字。
@@ -236,7 +244,10 @@ export function createFullReport(
       cycles: foodCycles(
         input,
         months,
-        engine.months.map(m => m.needsSupport)
+        engine.months.map(m => m.needsSupport),
+        scope === "basic" && !input.editorial && !order?.keepPrintedMenu
+          ? order?.issueDay
+          : undefined
       ),
     },
     menuStyle: ctx.preferences.menuStyle,
