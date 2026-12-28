@@ -1,3 +1,4 @@
+import { getAnnualSpans } from "../../shared/bazi/timing.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { sameRecord } from "./electionTarget.mjs";
 
@@ -52,5 +53,25 @@ export function matchesBirthPeriods(b, pan, year, selected) {
     if (Array.isArray(selected.monthNos) && !selected.monthNos.length)
       reduced.monthNos = [];
     return sameRecord(reduced, selected);
+  });
+}
+
+// 仅用于已核对的原运段。年界四舍五入后可能与交运显示为同一秒，
+// 用原表两端一起匹配，缺段时不能把剩下的首尾段延至立春。
+export function birthInterval(chart, year, segment) {
+  if (segment.approximate || !segment.from || !segment.to) return;
+  const [annual] = getAnnualSpans(chart, { year: year.year });
+  const source = annual.segments.find(
+    s =>
+      s.from?.beijingTime === segment.from && s.to?.beijingTime === segment.to
+  );
+  if (!source) throw Error("请核对原运段起止时刻");
+  return { start: source.from.utcMs, end: source.to.utcMs };
+}
+
+export function birthSegmentAt(chart, year, ms) {
+  return year.segments.find(segment => {
+    const span = birthInterval(chart, year, segment);
+    return span && span.start <= ms && ms < span.end;
   });
 }

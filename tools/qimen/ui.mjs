@@ -1360,7 +1360,7 @@ function birth() {
           hits.push(...monthSignals(b, pan, z, timing));
           return (
             '<div class="segment">' +
-            periodHeading(y, z, text) +
+            periodHeading(y, z, text, b) +
             explain(pan, z, same, periodJoint(b, pan, z, timing)) +
             birthTimingView(b, y, z, pan, text, timing) +
             "</div>"

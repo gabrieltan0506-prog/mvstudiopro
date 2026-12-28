@@ -1,3 +1,4 @@
+import { birthSegmentAt } from "./birthPeriods.mjs";
 import { termSpans } from "./cashContext.mjs";
 import { monthResponse, monthlyCare } from "./monthResponse.mjs";
 import { monthPlatform } from "./workTiming.mjs";
@@ -33,14 +34,17 @@ export function outlookRows(b, pan, y) {
       platform,
       parts: parts.map(part => {
         // 年度支援只在原运段回查，不按节月位置重新推支援来源。
-        const segment = y.segments.find(
-          s =>
-            s.monthNos.includes(index + 1) &&
-            s.from <= part.from &&
-            part.from < s.to &&
-            s.luck?.[s.half] === part.active
+        const segment = birthSegmentAt(
+          b,
+          y,
+          Date.parse(part.from.replace(" ", "T") + "+08:00")
         );
-        const adult = !!segment && adultSegment(b, segment);
+        if (
+          !segment?.monthNos.includes(index + 1) ||
+          segment.luck?.[segment.half] !== part.active
+        )
+          throw Error("请核对当月运段及当令字");
+        const adult = adultSegment(b, segment);
         const support =
           r.capital && adult ? fundingSources(pan, segment.readings) : [];
         return {

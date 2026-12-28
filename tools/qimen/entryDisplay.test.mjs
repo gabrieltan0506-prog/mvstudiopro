@@ -24,8 +24,8 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
     const saved = JSON.stringify(years);
     const y = years[minute === 12 ? 1 : 2];
     const [a, b] = y.segments;
-    const first = periodHeading(y, a, escape),
-      last = periodHeading(y, b, escape);
+    const first = periodHeading(y, a, escape, chart),
+      last = periodHeading(y, b, escape, chart);
     A.equal(y.segments.length, 2);
     A.equal(a.to, b.from);
     A.match(minute === 12 ? last : first, /2023-02-04 10:42:33/);
@@ -48,12 +48,14 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
     }
     const unknown = { ...a, approximate: true };
     A.doesNotMatch(
-      periodHeading({ ...y, segments: [unknown, b] }, b, escape),
+      periodHeading({ ...y, segments: [unknown, b] }, b, escape, chart),
       /正式交运/
     );
     const clone = { ...a, approximate: true };
     A.ok(
-      periodHeading({ ...y, segments: [clone] }, clone, escape).includes(a.from)
+      periodHeading({ ...y, segments: [clone] }, clone, escape, chart).includes(
+        a.from
+      )
     );
     A.equal(JSON.stringify(years), saved);
   }
@@ -127,7 +129,7 @@ for (const change of [{ startLocal: null }, { startYearUncertain: true }]) {
   A.ok(y.segments.every(s => s.approximate && !s.earlyEntry));
   for (const year of [y, next])
     for (const s of year.segments) {
-      const label = periodHeading(year, s, escape);
+      const label = periodHeading(year, s, escape, chart);
       A.match(label, /估算/);
       A.doesNotMatch(label, /年初 至 年末|正式交运/);
       A.doesNotMatch(
@@ -135,8 +137,8 @@ for (const change of [{ startLocal: null }, { startYearUncertain: true }]) {
         /cash-check|relationship-check|岗位压力有同源线索/
       );
     }
-  A.match(periodHeading(y, y.segments[0], escape), /交运前/);
-  A.match(periodHeading(y, y.segments[1], escape), /交运后/);
+  A.match(periodHeading(y, y.segments[0], escape, chart), /交运前/);
+  A.match(periodHeading(y, y.segments[1], escape, chart), /交运后/);
 }
 console.log("估算交运保留两步，交接前后均不当作完整年度");
 
@@ -163,7 +165,7 @@ for (const method of ["yinpan", "chaibu", "zhirun"]) {
   A.match(trial, /首运前进气试算.*只核节月，不定应期/);
   A.match(trial, /己巳月 · 节月试算/);
   A.doesNotMatch(trial, /岁运同向|可能事件应期|\d\d:\d\d:\d\d/);
-  A.match(periodHeading(y, s, escape), /2029-02-03 21:20:38/);
+  A.match(periodHeading(y, s, escape, b), /2029-02-03 21:20:38/);
   const adult = buildBaziChart({
     year: 1974,
     month: 12,

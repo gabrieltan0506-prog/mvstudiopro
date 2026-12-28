@@ -1,4 +1,4 @@
-import { matchesBirthPeriods } from "./birthPeriods.mjs";
+import { birthInterval, matchesBirthPeriods } from "./birthPeriods.mjs";
 import { youXuTerms } from "../../shared/bazi/youXuTerms.ts";
 import { foodWealthArrivals } from "../../shared/bazi/foodWealth.ts";
 import { detectHiddenCombines } from "../../shared/bazi/extras.ts";
@@ -343,8 +343,9 @@ export function birthTiming(chart, year, segment, pan) {
     segment.from &&
     segment.to
   ) {
-    const left = edge(year, segment, false);
-    const right = edge(year, segment, true);
+    const span = birthInterval(chart, year, segment);
+    const left = firstSecond(span.start);
+    const right = firstSecond(span.end);
     for (const no of segment.monthNos) {
       const m = monthSpanOf(year.year, no);
       const start = [firstSecond(m.start), left].sort().at(-1),
@@ -412,17 +413,7 @@ export function birthTiming(chart, year, segment, pan) {
     relationship: relationshipTiming(chart, year, segment, pan, l, a),
   };
 }
-// 年界按立春后的首个整秒显示，交运时刻直接使用原分段。
-function edge(year, z, end) {
-  const raw = end ? z.to : z.from;
-  if (!raw || z.approximate || year.segments?.at(end ? -1 : 0) !== z)
-    return raw;
-  const ms = end
-    ? monthSpanOf(year.year, 12).end
-    : monthSpanOf(year.year, 1).start;
-  return raw === formatLocal(ms, 480) ? firstSecond(ms) : raw;
-}
-export function periodHeading(year, z, escape) {
+export function periodHeading(year, z, escape, chart) {
   const index = year.segments.indexOf(z);
   const prev = year.segments[index - 1];
   const formal =
@@ -461,13 +452,20 @@ export function periodHeading(year, z, escape) {
     return "<b>" + escape(title) + "</b><small>" + escape(range) + "</small>";
   }
   const label = z.earlyEntry ? " · 提前进气" : formal ? " · 正式交运" : "";
+  const span = birthInterval(chart, year, z);
+  // 交运与立春不足一秒时保留实刻，不把标题显示成同一时刻起止。
+  const short = span.end - span.start < 1000;
+  const time = ms =>
+    short
+      ? new Date(ms + 28800000).toISOString().slice(0, -1).replace("T", " ")
+      : firstSecond(ms);
+  const start = time(span.start);
+  const end = time(span.end);
   return (
     "<b>" +
     escape(name + label) +
     "</b><small>" +
-    escape(edge(year, z, false)) +
-    " 至 " +
-    escape(edge(year, z, true)) +
+    escape(start + " 至 " + end + (short ? "（不足一秒，不含终点）" : "")) +
     "</small>"
   );
 }

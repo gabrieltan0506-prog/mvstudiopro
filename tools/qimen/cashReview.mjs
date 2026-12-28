@@ -1,4 +1,4 @@
-import { matchesBirthPeriods } from "./birthPeriods.mjs";
+import { birthSegmentAt, matchesBirthPeriods } from "./birthPeriods.mjs";
 import { tombBranch } from "./tombReview.mjs";
 import { matchesCashBirth, firstEntryTrial } from "./sameBirthPillars.mjs";
 import { wealthConstraint } from "../../server/services/fullReport/engine/wealthConstraint.ts";
@@ -145,17 +145,7 @@ export function reviewCash(
   if (basis.utcMs < b.timeBasis.utcMs) throw Error("记录早于出生时刻");
   if (y.annual !== pillar(pillars.year))
     throw Error("年柱不一致，请核对出生资料");
-  // 立春按实际交节毫秒划年，不能用格式化后的年首、年末秒数截掉边界。
-  const local = formatLocal(basis.utcMs, 480);
-  const s = y.segments.find(
-    (v, i, a) =>
-      v.from <= local &&
-      (v.to > local ||
-        (i === a.length - 1 &&
-          v.to === local &&
-          nextJie.name === "立春" &&
-          nextJie.beijingTime === local))
-  );
+  const s = birthSegmentAt(b, y, basis.utcMs);
   if (!s || !supported(s))
     throw Error("本段尚未交运或当令字未确定，暂不核对收支");
   const { layers, trace } = cashLayers(

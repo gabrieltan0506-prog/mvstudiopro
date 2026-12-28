@@ -3,9 +3,10 @@ import { test } from "node:test";
 import { buildBaziChart } from "../../shared/bazi/chart.ts";
 import { getBirthQimenYears } from "../../shared/bazi/qimenYears.ts";
 import { reviewCash, canReview } from "./cashReview.mjs";
+import { quarterlyRent } from "./quarterlyRent.mjs";
 import { reviewMonths } from "./monthReview.mjs";
 import { outlookRows } from "./monthlyOutlook.mjs";
-import { birthTiming } from "./birthTiming.mjs";
+import { periodHeading, birthTiming } from "./birthTiming.mjs";
 
 const sample = (gender = "male", minute = 26) => {
   const b = buildBaziChart({
@@ -133,4 +134,90 @@ test("逐笔与整月共用的年表不能重复、倒序或有空行，保留�
   A.equal(new Set(rows.map(r => r.id)).size, 24);
   A.deepEqual([...new Set(rows.map(r => r.year))], [2019, 2021]);
   A.match(read([year, next]).layers[0].value, /看辰/);
+});
+
+test("换运在立春前 460 毫秒，末秒归新运，缺新段不能延长旧运", () => {
+  const b = buildBaziChart({
+    year: 2000,
+    month: 6,
+    day: 7,
+    hour: 16,
+    minute: 33,
+    gender: "female",
+    trueSolarTime: false,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: 2010 });
+  const [old, next] = y.segments;
+  const heading = s => periodHeading({ ...y, segments: [s] }, s, x => x, b);
+  A.match(heading(old), /至 2011-02-04 12:33:00<\/small>/);
+  A.match(heading(next), /12:33:00.000 至 2011-02-04 12:33:00.460（不足一秒/);
+  const last = segments => reviewMonths(b, pan, [{ ...y, segments }])[11];
+  const read = (segments, clock) =>
+    reviewCash(b, pan, [{ ...y, segments }], "2011-02-04", clock);
+  const row = last([old, next]);
+  const twoYears = getBirthQimenYears(b, { fromYear: 2010, toYear: 2011 });
+  const months = reviewMonths(b, pan, twoYears.years);
+  const due = quarterlyRent(months, "2011-02-04")[0];
+  A.deepEqual(
+    due.parts.map(m => m.phases.map(p => p.active)),
+    [["巳", "庚"], ["庚"]]
+  );
+  A.deepEqual(
+    quarterlyRent(months, "2011-02-03")[0].parts[0].phases.map(p => p.active),
+    ["巳"]
+  );
+  A.deepEqual(
+    quarterlyRent(months, "2011-02-05")[0].parts[0].phases.map(p => p.active),
+    ["庚"]
+  );
+  A.equal(row.reason, "");
+  A.deepEqual(
+    row.phases.map(p => [p.active, p.to]),
+    [
+      ["巳", "2011-02-04 12:33:00"],
+      ["庚", "2011-02-04 12:33:01"],
+    ]
+  );
+  for (const [i, t] of ["12:32:59", "12:33:00"].entries())
+    A.deepEqual(row.phases[i].layers, read(y.segments, t).layers.slice(0, 3));
+  A.throws(() => read([old], "12:33:00"), /尚未交运/);
+  A.throws(() => read([next], "12:33:01"), /流年内/);
+  A.equal(read([next], "12:33:00").layers[0].value, "庚辰 · 看庚");
+  for (const s of [old, next]) A.equal(last([s]).phases, undefined);
+});
+
+test("立春后 31 毫秒换令，综合保留两段，整秒明细不沿用前段", () => {
+  const b = buildBaziChart({
+    year: 1974,
+    month: 8,
+    day: 2,
+    hour: 8,
+    minute: 43,
+    gender: "female",
+    trueSolarTime: false,
+  });
+  const {
+    pan,
+    years: [y],
+  } = getBirthQimenYears(b, { year: 1988 });
+  A.match(
+    periodHeading(y, y.segments[0], x => x, b),
+    /22:42:59.969 至 1988-02-04 22:43:00.000（不足一秒/
+  );
+  const first = segments => reviewMonths(b, pan, [{ ...y, segments }])[0];
+  const row = first(y.segments);
+  A.equal(row.reason, "");
+  A.ok(row.subsecond);
+  A.deepEqual(
+    row.phases.map(p => [p.active, p.from]),
+    [["午", "1988-02-04 22:43:00"]]
+  );
+  for (const s of y.segments) A.equal(first([s]).phases, undefined);
+  A.deepEqual(
+    row.phases[0].layers,
+    reviewCash(b, pan, [y], "1988-02-04", "22:43:00").layers.slice(0, 3)
+  );
 });

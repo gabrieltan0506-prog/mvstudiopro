@@ -1,3 +1,4 @@
+import { birthInterval } from "./birthPeriods.mjs";
 import { gainToolsOf } from "../../shared/bazi/gainTools.ts";
 import { monthSpanOf } from "../../shared/bazi/timing.ts";
 import { formatLocal } from "../../shared/bazi/solarTerms.ts";
@@ -23,6 +24,7 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
   const rows = [];
   const { capital, sales } = capitalAndSales(pan);
   for (const y of years) {
+    const bounds = new Map(y.segments.map(s => [s, birthInterval(b, y, s)]));
     for (let no = 1; no <= 12; no++) {
       const m = monthSpanOf(y.year, no);
       const start = instant(m.start),
@@ -43,22 +45,13 @@ export function reviewMonths(b, pan, years, now = Date.now()) {
         capital: branchMatch(n, capital.n),
         sales: branchMatch(n, sales.n),
       };
-      // 年界的运段由 luckSegmentInfos 按最近秒表示。其余交节按毫秒核覆盖，
-      // 不能把缺少首尾段的月份自动延长为整月。
-      const left =
-        no === 1
-          ? formatLocal(m.start, 480)
-          : formatLocal(Math.floor(m.start / 1000) * 1000, 480);
-      const right = no === 12 ? formatLocal(m.end, 480) : end;
+      // 整月按实际毫秒核覆盖，保留没有完整可填秒数的短段参与综合。
+      const spans = segments.map(s => bounds.get(s));
       const complete =
-        segments[0]?.from <= left &&
-        segments.at(-1)?.to >= right &&
-        segments.every(
-          (s, i) =>
-            s.from &&
-            s.to &&
-            s.from < s.to &&
-            (!i || segments[i - 1].to === s.from)
+        spans[0]?.start <= m.start &&
+        spans.at(-1)?.end >= m.end &&
+        spans.every(
+          (s, i) => s && s.start < s.end && (!i || spans[i - 1].end === s.start)
         );
       // 首运跨节月只列交运后的分层依据。童限、估算段、缺失区间均不补算。
       const [child, first] = segments;
