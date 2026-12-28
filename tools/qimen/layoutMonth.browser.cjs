@@ -138,6 +138,13 @@ const A = require("node:assert/strict"),
           clock
         );
       await minute("12:55");
+      A.deepEqual(
+        await p.$eval(panel + " input[type=time]", e => [
+          e.max,
+          e.validity.rangeOverflow,
+        ]),
+        ["12:54:59", true]
+      );
       await p.click(".layout-use");
       A.match(await text(panel), /不含结束时刻/);
       const repeat = async check => {

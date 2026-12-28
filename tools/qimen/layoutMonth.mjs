@@ -116,7 +116,6 @@ function openingMatch(c, entry, places) {
     c.ju !== entry.ju ||
     c.time < entry.time ||
     c.time >= entry.time.slice(0, 11) + entry.endExclusive ||
-    c.dun !== entry.dun ||
     !electionCalendar(
       entry.time.slice(0, 11) + "00:00",
       1
@@ -130,7 +129,13 @@ function openingMatch(c, entry, places) {
   // 整月候选按整分钟列示，开局不能用分钟起点替代交节后的实际秒。
   // 中气可能不换四柱或遁，仍须另核节气。
   const original = chart(entry.time);
-  if (c.term !== original.term) throw Error("开局时刻已交节，请另选开局时段。");
+  if (c.term !== original.term)
+    throw Error(
+      "开局时刻已交节，本段不含 " +
+        periodEnd(entry.time) +
+        " 及以后时间，请另选开局时段。"
+    );
+  if (c.dun !== entry.dun) throw Error("所选时间或局数已变，请重新筛选。");
   const trials = pairedTrials(c, places);
   if (entry.kind === "rest") {
     const trial = trials.find(t => !t.delta);
@@ -365,6 +370,11 @@ export function bindLayoutMonth($, active, chosen, pick) {
         clock.step = "1";
         clock.value = entry.time.slice(11);
         clock.min = clock.value;
+        // 整月段不跨午夜。印件截止不含该秒，时间控件的上限则包含该秒。
+        const end = entry.time.slice(0, 11) + periodEnd(entry.time);
+        clock.max = new Date(Date.parse(end + "Z") - 1000)
+          .toISOString()
+          .slice(11, 19);
         clock.oninput = event => {
           event.stopPropagation();
           message.textContent = "";

@@ -88,7 +88,7 @@ test("天刑剔除仅限普通择吉，冬至前后自选局分别锁遁", () =>
   const periods = [...dayPeriods(day, 0)];
   const before = six.find(h => h.time === day + "T10:55");
   A.ok(verifyOpeningTime(before, [], "11:01:07"));
-  A.throws(() => verifyOpeningTime(before, [], "11:01:08"), /重新筛选|已交节/);
+  A.throws(() => verifyOpeningTime(before, [], "11:01:08"), /已交节.*11:01:08/);
   for (const [start, end, dun, ju] of [
     ["10:55", "11:02", "阴", 1],
     ["11:02", "12:55", "阳", 8],
