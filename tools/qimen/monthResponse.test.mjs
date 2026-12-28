@@ -74,10 +74,15 @@ function sample(year, day, y, no) {
     );
     for (const p of result.sites) {
       sites++;
-      for (const mark of palaceLabels(p.n, pan.cells[p.n], pan.chief)) {
+      const limits = palaceLabels(p.n, pan.cells[p.n], pan.chief);
+      for (const mark of limits) {
         A.ok(p.review.includes(mark));
         cases.add(mark.slice(-2));
       }
+      A.equal(
+        p.review.includes("若要冲空亡"),
+        limits.includes("空亡") && limits.some(m => m.endsWith("击刑"))
+      );
       if (pan.cells[p.n].pressure) A.match(p.review, /环境取象/);
     }
     return result;
@@ -95,6 +100,8 @@ A.equal(conflict.sites.length, 0);
 const [job] = sample(1975, 20, 2041, 12);
 A.match(job.sites[0].title, /岗位.*东北.*同宫/);
 A.match(job.sites[0].review, /门迫.*环境取象.*书面授权/);
+const [mixed] = sample(1976, 15, 2036, 8);
+A.match(mixed.sites[0].review, /空亡、戊击刑.*先化解戊击刑.*银行实收/);
 const [pair] = sample(1975, 23, 2029, 8);
 A.deepEqual(
   pair.sites.map(x => x.n),

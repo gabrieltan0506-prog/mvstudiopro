@@ -6,6 +6,7 @@ import {
   stemRoles,
 } from "./tombReview.mjs";
 import { compass } from "../../shared/qimenFace.ts";
+import { beforeVoidClash } from "./voidPractice.mjs";
 import { pressureNotes } from "./pressureReview.mjs";
 import { names } from "./patternBook.mjs";
 import { adultSegment, separateBirthReason } from "./sameBirthPillars.mjs";
@@ -39,7 +40,10 @@ export function checkAt(chart, pan, n, includePair = true) {
   const cell = pan.cells[n];
   const marks = palaceLabels(n, cell, pan.chief);
   if (!marks.length) return "";
-  const notes = [cell.name + "宫见" + marks.join("、") + "。"];
+  const notes = [
+    cell.name + "宫见" + marks.join("、") + "。",
+    beforeVoidClash(cell),
+  ];
   const pairNote = pairedReview(pan, n);
   for (const g of punishedStems(n, cell)) {
     notes.push(stemRoles(chart, pan, n, g));

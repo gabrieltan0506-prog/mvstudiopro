@@ -1,7 +1,18 @@
-import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
+import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { outerStems } from "../../shared/bazi/yinHidden.ts";
 import { combinationBlocks } from "./combinations.mjs";
+
+// 用户实务。只看当前核物宫，不能把对宫空亡或其他宫的击刑合在一起。
+export function beforeVoidClash(cell) {
+  if (!cell.void) return "";
+  const marks = punishedStems(cell.n, cell).map(g => g + "击刑");
+  return marks.length
+    ? "实务核对 · 本宫兼空。若要冲空亡，先化解" +
+        marks.join("、") +
+        "，再核本方和对宫。未核清前不摆放。"
+    : "";
+}
 
 // W09 ¶4707–4912、4982–5059 静物节选。只供辨认已有物件。
 const clues = {

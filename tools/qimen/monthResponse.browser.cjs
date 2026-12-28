@@ -112,8 +112,18 @@ const { pathToFileURL } = require("node:url");
         /小寒.*大寒.*立春/s
       );
       A.equal(await lookup.$(".term-spans[open]"), null);
-      for (const [birth, y, first, next, before, after] of [
+      for (const [gender, birth, y, first, next, before, after] of [
         [
+          "female",
+          "1976-06-10T17:17",
+          "2026",
+          "庚",
+          "辛",
+          /东北.*先化解庚击刑/,
+          /正南.*辛击刑/,
+        ],
+        [
+          "male",
           "1975-02-01T12:00",
           "2031",
           "辛",
@@ -122,6 +132,7 @@ const { pathToFileURL } = require("node:url");
           /西南.*绳索、线团.*4812/,
         ],
         [
+          "male",
           "1975-06-17T16:00",
           "2032",
           "壬",
@@ -130,6 +141,7 @@ const { pathToFileURL } = require("node:url");
           /东南.*茶、饮品.*4912/,
         ],
       ]) {
+        await p.select("#gender", gender);
         await set("#birthday", birth);
         await set("#since", y);
         const period = await p.$(".period");
@@ -163,10 +175,11 @@ const { pathToFileURL } = require("node:url");
         };
         await change(next);
         A.match(await read(".check-instruction"), after);
+        A.doesNotMatch(await read(".check-instruction"), /冲空亡/);
         await pick("固定设施");
         A.match(await read("[aria-live]"), /不拆改/);
         await pick("拆后复核仍有残留");
-        A.doesNotMatch(await read("[aria-live]"), /羊摆件/);
+        A.equal((await read("[aria-live]")).includes("羊摆件"), next === "辛");
         await change(first);
         A.match(await read(".check-instruction"), before);
       }
@@ -215,6 +228,14 @@ const { pathToFileURL } = require("node:url");
         }
       }
       for (const [birth, y, topic, no, expected, sites] of [
+        [
+          "1976-02-15",
+          "2036",
+          "cash",
+          8,
+          /资金戊.*正东.*先化解戊击刑.*银行实收/s,
+          ["3"],
+        ],
         ["1976-02-11", "2036", "work", 8, /岗位.*正东/s, ["3"]],
         ["1976-02-10", "2036", "work", 8, /岗位.*正西/s, ["7"]],
         [

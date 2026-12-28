@@ -1,7 +1,7 @@
 import { appendVoidExample } from "./voidExample.mjs";
 import { compass } from "../../shared/qimenFace.ts";
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
-import { staticObjects } from "./voidPractice.mjs";
+import { beforeVoidClash, staticObjects } from "./voidPractice.mjs";
 import { pressureNotes } from "./pressureReview.mjs";
 import { tombReview } from "./tombReview.mjs";
 import { palaceLabels, punishedStems } from "../../shared/bazi/yinMarks.ts";
@@ -68,7 +68,7 @@ export function environmentPlan(pan, segment, same, result) {
 }
 
 // W09 ¶4786、4812、4834、4860、4886、4912 仅供识别，现场是否碍事须另核。
-function fieldCheck({ n, symbol }) {
+function fieldCheck(pan, { n, symbol }) {
   const item = punishmentPractice(n, symbol);
   const source = { 戊: 4786, 己: 4812, 庚: 4834, 辛: 4860, 壬: 4886, 癸: 4912 }[
     symbol
@@ -83,6 +83,7 @@ function fieldCheck({ n, symbol }) {
       "（W09 第 " +
       source +
       " 段）。仅凭物象不拆改。" +
+      beforeVoidClash(pan.cells[n]) +
       item.check,
     options: [
       ["未核实", "先确定方向与物件。"],
@@ -100,7 +101,7 @@ export function environmentView(pan, segment, same, result, text) {
   const plan = environmentPlan(pan, segment, same, result);
   if (!plan) return "";
   const { places, kind, site, checks } = plan;
-  const item = checks.length ? fieldCheck(site) : null;
+  const item = checks.length ? fieldCheck(pan, site) : null;
   const options = item?.options ?? [];
   const switcher =
     checks.length > 1
@@ -213,7 +214,7 @@ export function bindEnvironment(root, pan) {
         const n = Number(button.dataset.checkN),
           symbol = button.dataset.checkStem;
         if (!punishedStems(n, pan.cells[n]).includes(symbol)) return;
-        const { prompt, options } = fieldCheck({ n, symbol });
+        const { prompt, options } = fieldCheck(pan, { n, symbol });
         for (const other of buttons)
           other.setAttribute("aria-pressed", String(other === button));
         panel.querySelector("summary").textContent =

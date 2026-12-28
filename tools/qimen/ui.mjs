@@ -8,6 +8,7 @@ import { projectExample } from "./projectCase.mjs";
 import { paymentPanel } from "./paymentRecord.mjs";
 import { disputeReview, showDispute } from "./disputeReview.mjs";
 import { bindTransfer } from "./transferReview.mjs";
+import { beforeVoidClash } from "./voidPractice.mjs";
 import { appendVoidExample } from "./voidExample.mjs";
 import { environmentView, bindEnvironment } from "./periodEnvironment.mjs";
 import { jobReview } from "./jobReview.mjs";
@@ -465,17 +466,23 @@ function gridCell(n, { c, positions, roles }) {
 </span>
     </button>`;
 }
-function punishmentSteps(n, stem, name) {
+function punishmentSteps(cell, stem) {
+  const { n, name } = cell;
+  const limit = life
+    ? "如需现场布局，须到实际场所另起问事盘。"
+    : !live.roles.present
+      ? "遥测只讨论拆或补。移须到实际场所另起问事盘。"
+      : "";
   const steps = punishmentPractice(n, stem);
   const panel = document.createElement("details");
   panel.dataset.punishment = stem;
   panel.innerHTML = `<summary>${text(name)}宫${text(stem)}击刑 · 先拆，复核后再定</summary>
-    <p>${steps.check}</p>
+    <p>${text(beforeVoidClash(cell))}${steps.check}</p>
     <label>现场核对<select >
     <option value="">尚未核对</option><option value="absent">没有找到对应物</option>
     <option value="remove">确认有对应物，尚未拆</option>
     <option value="clear">已拆干净</option><option value="add">已拆过，仍拆不干净</option>
-    </select></label><p aria-live="polite"></p><small>${life ? "如需现场布局，须到实际场所另起问事盘。" : steps.move}</small>`;
+    </select></label><p aria-live="polite"></p><small>${limit || steps.move}</small>`;
   // W09 ¶3036–3037、W27 ¶228 的电器取象随事而异。
   if (n === 4 && stem === "壬")
     steps.absent +=
@@ -570,7 +577,7 @@ function focusCell(n) {
         note.textContent = context + removal;
         $("#palaceInfo").append(note);
       }
-      $("#palaceInfo").append(punishmentSteps(n, stem, cell.name));
+      $("#palaceInfo").append(punishmentSteps(cell, stem));
     }
   }
 }

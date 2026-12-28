@@ -59,6 +59,22 @@ const { pathToFileURL } = require("node:url");
       await jump.click();
       A.match(await read("#palaceInfo h3"), /坤二/);
       A.ok(await p.$("[data-punishment=己]"));
+      const review = "#palaceInfo [data-punishment=己]";
+      A.match(
+        await p.$eval(review, e => e.textContent),
+        /先化解己击刑.*另按现场局试转宫/s
+      );
+      await p.click("#mode input[value=away]+span");
+      await p.click('main .grid [data-palace="2"]');
+      await p.click(review + " summary");
+      A.match(await read(review), /先化解己击刑.*遥测只讨论拆或补/s);
+      A.doesNotMatch(await read(review), /试转宫/);
+      await p.select(review + " select", "add");
+      A.match(await read(review), /按己的刑位取合/);
+      await p.click("#mode input[value=here]+span");
+      await p.click('main .grid [data-palace="2"]');
+      A.equal(await p.$eval(review + " select", e => e.value), "");
+      A.match(await p.$eval(review, e => e.textContent), /另按现场局试转宫/);
       await p.click("#health");
       await p.click(cell);
       A.equal(await p.$(pair), null);

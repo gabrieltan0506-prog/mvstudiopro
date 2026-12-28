@@ -8,7 +8,8 @@ import {
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
 import { environmentPlan, environmentView } from "./periodEnvironment.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
-let multiple = 0;
+let multiple = 0,
+  mixed = 0;
 const counts = new Map(),
   stems = new Set();
 for (let i = 0; i < 84; i++) {
@@ -82,6 +83,18 @@ for (let i = 0; i < 84; i++) {
       counts.set(plan.kind, (counts.get(plan.kind) || 0) + 1);
       if (plan.kind === "刑") {
         stems.add(plan.site.symbol);
+        const current = plan.places.find(p => p.n === plan.site.n);
+        const vacant = current.limits.includes("空亡");
+        A.equal(view.includes("若要冲空亡"), vacant);
+        if (vacant) {
+          mixed++;
+          A.ok(
+            view.includes(
+              "先化解" +
+                current.limits.filter(v => v.endsWith("击刑")).join("、")
+            )
+          );
+        }
         A.ok(
           palaceLabels(plan.site.n, pan.cells[plan.site.n], pan.chief).includes(
             plan.site.symbol + "击刑"
@@ -107,5 +120,5 @@ for (let i = 0; i < 84; i++) {
 }
 A.equal(counts.size, 4);
 A.equal(stems.size, 6);
-A.ok(multiple);
-console.log(Object.fromEntries(counts), [...stems], { multiple });
+A.ok(multiple && mixed);
+console.log(Object.fromEntries(counts), [...stems], { multiple, mixed });
