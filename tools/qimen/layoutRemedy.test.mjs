@@ -37,9 +37,13 @@ test("对宫空只标，本方单空核同一件物，兼空不套补空，双�
     [3]
   );
   A.deepEqual(rows[0].lines, ["对宫空亡只标不解，保留候选。"]);
-  A.deepEqual(layoutRemedy(west, [7, 3, 3]), [
-    { ...rows[0], title: "对宫兼取用方 · 正东　空亡" },
-  ]);
+  const dual = layoutRemedy(west, [7, 3, 3]);
+  A.equal(dual.length, 1);
+  A.equal(dual[0].title, "对宫兼取用方 · 正东　空亡");
+  A.match(
+    dual[0].lines.join(""),
+    /对宫.*只标不解.*本方单空.*太阴、天蓬.*暗干戊/
+  );
   A.match(
     detail(trial(1, -3), 8),
     /单空.*九地、天辅、天盘辛、地盘乙、暗干丙.*同一件.*才考虑补/
@@ -50,6 +54,31 @@ test("对宫空只标，本方单空核同一件物，兼空不套补空，双�
     layoutRemedy(trial(3, 0), [7])[0].lines.join(""),
     /对宫空亡只标不解.*其余各项仍须先处理/
   );
+});
+
+test("日时互为对宫，同一方只列一次，按取用身份另查兼空和单空", () => {
+  const time = "2033-04-01T20:17:41";
+  for (const turn of [-2, 2]) {
+    const b = trial(2, turn, time);
+    A.equal(b.day + b.hour, 10);
+    const rows = layoutRemedy(b).filter(r => r.n === 8);
+    A.equal(rows.length, 1);
+    const text = rows[0].lines.join("");
+    A.match(text, /对宫.*只标不解.*本方兼空，先处理庚击刑，不按单空补物/);
+    A.doesNotMatch(text, /保留候选|才考虑补|本方单空/);
+    A.equal((text.match(/先核实物件/g) ?? []).length, 1);
+  }
+  const rotated = layoutRemedy(trial(2, -1, time)).find(r => r.n === 3);
+  A.match(
+    rotated.lines.join(""),
+    /本方单空.*先处理对宫门迫.*值符、天心、天盘壬、地盘庚、暗干丙.*同一件/
+  );
+  const blocked = trial(8, 0, "2028-02-27T10:11:07");
+  const note = layoutRemedy(blocked)
+    .find(r => r.n === 3)
+    .lines.join("");
+  A.match(note, /本方单空.*白虎、天柱.*暗干辛丁.*先不补物/);
+  A.doesNotMatch(note, /保留候选|才考虑补/);
 });
 
 test("双干、寄干、值符甲，及西南东北杜门迫按转后实方取象", () => {

@@ -52,10 +52,24 @@ const { pathToFileURL } = require("node:url");
           notices[0],
           /东北兼作取用方.*冲空亡.*先化解庚击刑.*核清前不摆放/
         );
+        const both = '#pairDetail .layout-remedy [data-position="8"]';
+        A.equal((await p.$$(both)).length, 1);
+        A.match(
+          await p.$eval(both, n => n.textContent),
+          /对宫兼取用方.*只标不解.*本方兼空，先处理庚击刑，不按单空补物/
+        );
         A.equal(await p.$("#pairDetail .shift-place"), null);
         await p.click('#pairResult [data-delta="0"]');
         A.deepEqual(await visible("#pairDetail "), []);
       }
+      await p.click('#pairResult [data-delta="-1"]');
+      const row = '#pairDetail .layout-remedy [data-position="3"]';
+      await p.click("#pairDetail .layout-remedy summary");
+      A.match(
+        await p.$eval(row, n => n.innerText),
+        /本方单空.*先处理对宫门迫.*暗干丙.*同一件.*先不补物/
+      );
+      A.deepEqual(await visible("#pairDetail "), []);
       await p.click('#pairResult [data-ju="3"]');
       await p.click('#pairResult [data-delta="1"]');
       A.match(
@@ -63,6 +77,10 @@ const { pathToFileURL } = require("node:url");
         /对宫空亡只标不解/
       );
       A.deepEqual(await visible("#pairDetail "), []);
+      A.doesNotMatch(
+        await p.$eval(row, n => n.textContent),
+        /本方单空|本方兼空|同一件/
+      );
       await p.click("#manual > summary");
       await set("#time", "2032-02-09T00:55:15");
       await p.click("#manual > summary");

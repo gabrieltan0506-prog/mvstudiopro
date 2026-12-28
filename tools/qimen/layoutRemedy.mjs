@@ -28,13 +28,16 @@ function source(cell, stem) {
 }
 
 // W03 ¶269–275。对宫只记空；取用方单空和兼空分开，不能据一字配物。
-function vacancy(cell, other, opposite) {
-  if (opposite)
+function vacancy(cell, other, role) {
+  if (role === "对宫")
     return cell.labels.length === 1
       ? "对宫空亡只标不解，保留候选。"
       : "对宫空亡只标不解，所列其余各项仍须先处理。";
+  const dual = role === "对宫兼取用方";
+  const intro = dual ? "作为对宫，空亡只标不解。兼作取用方时，" : "";
   if (cell.labels.length > 1)
     return (
+      intro +
       "本方兼空，先处理" +
       cell.labels.filter(x => x !== "空亡").join("、") +
       "，不按单空补物。"
@@ -42,6 +45,7 @@ function vacancy(cell, other, opposite) {
   const blocked = other.labels.filter(x => x !== "空亡");
   const hidden = cell.shiftedOuter;
   const check =
+    intro +
     "本方单空　" +
     (blocked.length
       ? "先处理对宫" + blocked.join("、") + "，再复核。"
@@ -57,6 +61,7 @@ function vacancy(cell, other, opposite) {
     "、暗干" +
     (hidden || "未定") +
     "能否同时对应同一件现有实物的形态和用途。";
+  if (dual) return check + "还须合看两宫和整盘限制，未核清先不补物。";
   if (
     blocked.length ||
     !hidden ||
@@ -72,7 +77,7 @@ function vacancy(cell, other, opposite) {
 
 // W03 ¶250、271–276，W05 ¶325–328。先拆后复查、未净才补合为实务补充。
 // W27 ¶2146–2148 为聊天异文，不据此替其他刑位指定合物。
-function checkPalace(cell, other, opposite) {
+function checkPalace(cell, other, role) {
   const lines = [];
   const { labels, direction, n } = cell;
   const punished = labels.filter(x => x.endsWith("击刑"));
@@ -128,7 +133,7 @@ function checkPalace(cell, other, opposite) {
           : "，相冲的符号须避开门迫、击刑。未核实前不添物，原盘仍标墓。")
     );
   }
-  if (labels.includes("空亡")) lines.push(vacancy(cell, other, opposite));
+  if (labels.includes("空亡")) lines.push(vacancy(cell, other, role));
   return lines;
 }
 
@@ -162,21 +167,17 @@ export function layoutRemedy(board, positions = [board?.day, board?.hour]) {
     const cell = board.cells[n];
     if (!cell.labels.length) continue;
     const opposite = positions.includes(10 - n);
-    const title =
-      (opposite
-        ? positions.includes(n)
-          ? "对宫兼取用方"
-          : "对宫"
-        : "取用方") +
-      " · " +
-      cell.direction +
-      "　" +
-      cell.labels.join("、");
+    const role = opposite
+      ? positions.includes(n)
+        ? "对宫兼取用方"
+        : "对宫"
+      : "取用方";
+    const title = role + " · " + cell.direction + "　" + cell.labels.join("、");
     result.push({
       n,
       opposite,
       title,
-      lines: checkPalace(cell, board.cells[10 - n], opposite),
+      lines: checkPalace(cell, board.cells[10 - n], role),
     });
   }
   const first = result.find(row =>
