@@ -68,6 +68,17 @@ const { pathToFileURL } = require("node:url");
         /丙辰月.*04-04 17:45:53.802.*丁巳月.*06-05 15:11:52.942.*未记实际出发年月/s
       );
       A.match(await text(id + " .review-key"), /儿子甲.*西北.*辰、巳.*东南/);
+      const labels = () =>
+        p.$$eval("#studyDeparture .review-key span", nodes =>
+          nodes.map(e => e.innerText)
+        );
+      const originalLabels = [
+        "母亲日干丁 · 正北",
+        "时干乙（换甲前） · 正西",
+        "儿子甲随值符 · 西北",
+        "辰、巳 · 东南",
+      ];
+      A.deepEqual(await labels(), originalLabels);
       A.equal((await p.$$(id + " [data-slot]")).length, 9);
       const buttons = await p.$$(id + " button");
       A.equal(buttons.length, 2);
@@ -138,6 +149,7 @@ const { pathToFileURL } = require("node:url");
       A.equal(await p.$eval(date, e => e.value), "");
       await set(date, "2008-06-01");
       await at("2007-07-02T09:19");
+      A.deepEqual(await labels(), originalLabels);
       A.equal(await status(), "");
       A.equal(await p.$eval(date, e => e.value), "");
       await at("2026-09-30T09:08");
@@ -147,6 +159,19 @@ const { pathToFileURL } = require("node:url");
         await text(id),
         /巳月.*从问时起.*2026-05-13 09:08:00.*2027 年 甲辰月/s
       );
+      A.deepEqual(await labels(), [
+        "母亲日干丁 · 西南",
+        "时干乙（换甲前） · 东北",
+        "儿子甲随值符 · 西北",
+        "巳、辰 · 东南",
+      ]);
+      await at("2026-04-11T17:08");
+      A.deepEqual(await labels(), [
+        "母亲日干乙、时干乙（换甲前） · 正东",
+        "儿子甲随值符 · 西北",
+        "辰、巳 · 东南",
+      ]);
+      A.equal((await p.$$(id + " [data-slot][data-tone]")).length, 3);
       await at("2026-11-01T01:08");
       A.equal(await p.$(id), null);
       await at("2007-07-02T09:08");

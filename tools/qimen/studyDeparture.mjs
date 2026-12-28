@@ -219,10 +219,15 @@ export function bindStudyDeparture(root, r, focus) {
       checkStudyDeparture(r, date, clock, now)
     )
   );
+  // 时干换甲前后分开标。母亲与时干同宫时合列，不另转宫。
+  const mother = r.roles.client;
+  const hourStem = r.c.pillars[3][0];
   section.append(
     reviewBoard(r.c, "留学动身 · 问事原盘", [
-      [result.origin, "儿子甲"],
-      [result.months[0].n, "辰、巳"],
+      [mother.n, "母亲日干" + mother.stem],
+      [r.c.locate(hourStem), "时干" + hourStem + "（换甲前）"],
+      [result.origin, "儿子甲随值符"],
+      [result.months[0].n, result.months.map(m => m.pillar[1]).join("、")],
     ])
   );
   add(
