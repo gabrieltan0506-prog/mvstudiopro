@@ -28,7 +28,13 @@ import {
   type WeeklyPlan,
 } from "../../../shared/fullReportWeekly";
 import { checkLibraries, type Libraries } from "./dossier";
-import { confirmedWeekLimits, weekForReading, weekMenu } from "./weekly";
+import {
+  climateClothing,
+  confirmedWeekLimits,
+  weekClothing,
+  weekForReading,
+  weekMenu,
+} from "./weekly";
 import { lanes } from "./book/guardMap";
 import { displayedEvents, lastDay } from "./book/month";
 import { patternSummary } from "./book/briefPattern";
@@ -102,6 +108,13 @@ export function factsFor(
       ],
     });
   };
+  const question = cn(input.question);
+  const clothing = /穿衣|穿搭|穿什么|穿着|衣服|衣着|服饰|服装|配色|怎么穿/.test(
+    question
+  );
+  const asksFood = /菜|做法|食材|汤|食谱|吃什|口味|选材|饮食|吃饭/.test(
+    question
+  );
   const plan = ctx.plan;
   if (scope === "weekly") {
     if (!plan || r.year || r.month || r.page) return [];
@@ -117,9 +130,17 @@ export function factsFor(
     // 與週方案頁用同一份安全投影，舊單內容不回寫。
     const w = weekForReading(stored, plan.answers);
     const label = "第" + w.index + "周 · " + w.start + " 至 " + w.end;
-    if (
-      /菜|做法|食材|湯|汤|食譜|食谱|吃什|口味|選材|选材/.test(input.question)
-    ) {
+    if (clothing) {
+      for (const t of weekClothing(plan, w)) {
+        if (r.date && (r.date < t.start || r.date > t.end)) continue;
+        add(
+          "wear-" + t.start,
+          "本周 · " + t.name + "穿衣",
+          t.name + "：" + t.clothing
+        );
+      }
+    }
+    if (asksFood) {
       for (const t of weekMenu(plan, w)) {
         if (r.date && (r.date < t.start || r.date > t.end)) continue;
         const k = t.meal;
@@ -415,7 +436,9 @@ export function factsFor(
       if (seen.has(p.name)) continue;
       seen.add(p.name);
       const passage = seasons.passages[term.passageId];
-      if (month && d.scope === "basic" && !restrictedDiet && !p.suppressMenu) {
+      const showMenu =
+        !restrictedDiet && !p.suppressMenu && (!clothing || asksFood);
+      if (month && d.scope === "basic" && (clothing || showMenu)) {
         const k = seasonKitchen(
           p.name,
           d.months.indexOf(m) < 12 ? 0 : 1,
@@ -423,25 +446,39 @@ export function factsFor(
           plan?.answers.menuStyle ?? d.menuStyle,
           plan ? menuProfile(plan.answers.supplement) : d.taste
         );
-        add(
-          "food-" + m.id + "-" + t.longitude,
-          m.id + " · " + p.name + " · " + k.dish,
-          [
-            p.name,
-            k.clothing,
-            k.dish,
-            k.reason,
-            k.ingredients,
-            k.method,
-            k.alternative,
-          ].join(" "),
-          [
-            {
-              ...seasonalSource("diet"),
-              title: "一般饮食原则 · " + seasonalSource("diet").title,
-            },
-          ]
-        );
+        const inPlan =
+          plan &&
+          t.at.slice(0, 10) < plan.endExclusive &&
+          (m.terms[m.terms.indexOf(t) + 1]?.at.slice(0, 10) ?? m.endExclusive) >
+            plan.start;
+        const wear =
+          (inPlan && climateClothing(plan.answers.climate)) || k.clothing;
+        if (clothing)
+          add(
+            "wear-" + m.id + "-" + t.longitude,
+            m.id + " · " + p.name + "穿衣",
+            p.name + "：" + wear
+          );
+        if (showMenu)
+          add(
+            "food-" + m.id + "-" + t.longitude,
+            m.id + " · " + p.name + " · " + k.dish,
+            [
+              p.name,
+              wear,
+              k.dish,
+              k.reason,
+              k.ingredients,
+              k.method,
+              k.alternative,
+            ].join(" "),
+            [
+              {
+                ...seasonalSource("diet"),
+                title: "一般饮食原则 · " + seasonalSource("diet").title,
+              },
+            ]
+          );
       }
       // 限水、急救等專用出處只隨該節氣的原文例外出現。
       const sourceIds = new Set(["hko", p.focus]);
@@ -494,6 +531,9 @@ export function factsFor(
         );
       }
     }
+    // 调养页只印首个可见节气的穿衣建议，题名与菜汤分开。
+    if (page === "medical" && clothing)
+      add("personal-clothing", "首月穿衣", careNotes(d).clothes);
     if (
       page === "medical" &&
       scope === "report" &&
@@ -508,7 +548,7 @@ export function factsFor(
           "佩戴与摆放",
           notes.change.map(v => v.join("年 ")).join(" ") + consultation
         );
-      if (!restrictedDiet)
+      if (!restrictedDiet && (!clothing || asksFood))
         add("personal-menu", "第一月菜汤", notes.food + notes.reasons);
     }
     for (const t of lib.topics) {

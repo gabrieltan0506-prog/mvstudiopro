@@ -435,7 +435,12 @@ export function workspace(member: Member, dep: Dependencies) {
             (!day || m.reply.sources.some(s => s.id === day)) &&
             m.planRevision === current.plan.revision &&
             (req.scope !== "report" ||
-              !m.reply.sources.some(s => s.id.startsWith("topic-") || s.url) ||
+              !m.reply.sources.some(
+                s =>
+                  s.id.startsWith("topic-") ||
+                  s.id.startsWith("personal-") ||
+                  s.url
+              ) ||
               (hasPlan && medical))
         )
         .slice(-6)

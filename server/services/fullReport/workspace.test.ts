@@ -1788,3 +1788,101 @@ it("单购周计划同样从开通日取食衣，不带已过的换段提示", a
   expect(first.clothing).toContain("象牙白配墨黑");
   expect(JSON.stringify(first)).not.toContain("4月13日起");
 });
+
+it.each([
+  ["2048-04-30", "米黄配象牙白，5月1日起改米黄。"],
+  ["2048-05-01", "米黄配象牙白，5月1日起改米黄。"],
+  ["2048-05-02", "选米黄。"],
+])(
+  "首月只余谷雨，%s 开书按可见运段提示一次同色搭配",
+  async (start, colors) => {
+    const { app, x, printed } = mealFixture();
+    x.advance(Date.parse(start) - Date.parse("2027-01-01"));
+    const order = firstOrder({ restrictFood: "no" });
+    const { id } = await app.purchase(order);
+    const { plan, view } = await app.read({ id });
+    const term = view!.wellness[0],
+      guide = plan!.guides![0];
+    expect(view!.months[0].terms).toHaveLength(1);
+    expect(term).toMatchObject({ start, name: "谷雨" });
+    expect(term.clothing).toContain(colors);
+    expect(guide.clothing).toBe(term.clothing);
+    expect(guide.meal!.dish).toBe(term.menu!.dish);
+    expect(term.menu!.ingredients).not.toMatch(
+      /黄(?:肉)?(?:番)?薯.*黄(?:肉)?(?:番)?薯/
+    );
+    expect(printed[0]).toContain(colors);
+    const request = {
+      ...question(),
+      scope: "report" as const,
+      reference: { page: 37 },
+      question: "首月怎么选衣服？",
+    };
+    const capture = vi.fn(async () => JSON.stringify({ citations: [0] }));
+    x.ask.mockImplementation((req, ctx) =>
+      answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+    );
+    const reply = await app.chat({ id, request });
+    expect(reply.sources[0]).toEqual({
+      id: "personal-clothing",
+      title: "第37页 · 首月穿衣",
+    });
+    expect(reply.answer).toBe("谷雨：" + term.clothing);
+    expect(JSON.stringify(capture.mock.calls)).not.toMatch(/米黄|象牙白|谷雨/);
+    expect(await app.chat({ id, request })).toEqual(reply);
+    expect(capture).toHaveBeenCalledTimes(1);
+  },
+  45000
+);
+
+it("调养页穿衣不进入其他章节的历史，周计划和按月追问按当地气候，忌口不影响穿衣", async () => {
+  const { app, x } = mealFixture();
+  const { id } = await app.purchase(firstOrder({ restrictFood: "yes" }));
+  const before = (await app.read({ id })).view!.wellness[0];
+  await app.week({
+    id,
+    event: {
+      type: "preferences",
+      week: 1,
+      revision: 0,
+      values: { climate: "hot" },
+    },
+  });
+  const { plan, view } = await app.read({ id });
+  const first = view!.wellness[0];
+  expect(first.menu).toBeUndefined();
+  expect(first.clothing).toBe(plan!.guides![0].clothing);
+  expect(first.clothing).not.toBe(before.clothing);
+  const capture = vi.fn(async () => JSON.stringify({ citations: [0] }));
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const base = { ...question(), question: "穿什麼衣服？" };
+  for (const request of [
+    base,
+    { ...base, scope: "wellness" as const, reference: { page: 13 } },
+    { ...base, scope: "report" as const, reference: { page: 37 } },
+  ]) {
+    const reply = await app.chat({
+      id,
+      request: { ...request, requestId: randomUUID() },
+    });
+    expect(reply.answer).toContain(
+      request.scope === "report" ? before.clothing! : first.clothing!
+    );
+    expect(reply.sources[0].title).toContain("穿衣");
+    expect(reply.answer).not.toMatch(/食材|汤|菜谱|克|毫升/);
+  }
+  x.ask.mockResolvedValueOnce(answer);
+  await app.chat({
+    id,
+    request: {
+      ...base,
+      requestId: randomUUID(),
+      scope: "report",
+      reference: { page: 3 },
+      question: "原局怎么看？",
+    },
+  });
+  expect(x.ask.mock.calls.at(-1)![1].history).toEqual([]);
+}, 45000);

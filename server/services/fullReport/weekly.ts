@@ -402,6 +402,29 @@ export function weekForReading(week: WeeklyWeek, answers: WeeklyAnswers) {
 // 按北京交节日起算，跨年周和跨节周使用各自实际菜式。
 export function weekMenu(plan: WeeklyPlan, week: WeeklyWeek) {
   if (hideMenu(plan.answers) || confirmedWeekLimits(week).diet) return [];
+  return weekKitchen(plan, week);
+}
+export function climateClothing(climate: WeeklyAnswers["climate"]) {
+  return climate
+    ? seasonKitchen(
+        ({ hot: "立夏", cold: "立冬", rain: "雨水", mild: "秋分" } as const)[
+          climate
+        ],
+        0
+      ).clothing
+    : undefined;
+}
+// 饮食限制只收起食谱。按周查穿衣仍使用同一节气和当地气候，不带出食材。
+export function weekClothing(plan: WeeklyPlan, week: WeeklyWeek) {
+  const override = climateClothing(plan.answers.climate);
+  return weekKitchen(plan, week).map(({ start, end, name, meal }) => ({
+    start,
+    end,
+    name,
+    clothing: override ?? meal.clothing,
+  }));
+}
+function weekKitchen(plan: WeeklyPlan, week: WeeklyWeek) {
   const year = Number(plan.start.slice(0, 4));
   const calendar = [year - 1, year, year + 1].flatMap(getSolarTermsOfYear);
   const first = calendar.findLastIndex(
@@ -443,14 +466,7 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
   const rest = lib.prevention.topics.find(t => t.id === "sleep");
   if (!safety || !rest) throw Error("生活安排缺少核对依据");
   const climate = answers.climate;
-  const clothing = climate
-    ? seasonKitchen(
-        ({ hot: "立夏", cold: "立冬", rain: "雨水", mild: "秋分" } as const)[
-          climate
-        ],
-        0
-      ).clothing
-    : undefined;
+  const clothing = climateClothing(climate);
   const caution = hideMenu(plan.answers);
   const limited = movementRestricted(plan.answers);
   view.weeks = view.weeks.map(week => {
