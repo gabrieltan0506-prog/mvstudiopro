@@ -460,7 +460,12 @@ export function timingWindows(time, point, options) {
         : "";
   const analysis = explain(point, c, unit, fill, opposite);
   if (contrast && direction === "future") {
-    const source = loveYearEvidence(c, point.loveContrast, contrast);
+    // 同一立春年在原宫、双方对照和合表中沿用同一出处。
+    const source = loveYearEvidence(c, point.loveContrast, [
+      ...contrast,
+      ...fill,
+      ...opposite,
+    ]);
     if (source) analysis.push(source);
   }
   const meaning = punishmentMeaning(point.n, cell);
@@ -576,10 +581,11 @@ function roleSchedule(time, points, options) {
       [result.fill, "填实"],
       [result.opposite, result.oppositeLabel.replace(/^对宫/, "")],
     ]) {
-      for (const { pillar, start, endExclusive, current } of rows) {
+      for (const { pillar, start, endExclusive, current, source } of rows) {
         let item = groups.get(start);
         if (!item) {
           item = { pillar, start, endExclusive, current, roles: [] };
+          if (source) item.source = source;
           groups.set(start, item);
         }
         item.roles.push({ point: role, action });

@@ -332,7 +332,7 @@ const { pathToFileURL } = require("node:url");
         /十一.*往事.*未见后续婚讯.*09:10.*09:45.*09:50.*10:56.*甲午/
       );
       await p.select("#timingDirection", "past");
-      A.equal(await p.$(sources), null);
+      A.equal(await p.$("#timingResult [data-year-source]"), null);
       await p.select("#timingDirection", "future");
       const verifyRole = async (id, n) => {
         A.deepEqual(
@@ -340,6 +340,13 @@ const { pathToFileURL } = require("node:url");
             els.map(el => el.textContent.split(" · ")[0])
           ),
           ["原断", "原断", "原断", "历法推算"]
+        );
+        const personal = "#timingResult > .when-group [data-year-source]";
+        A.deepEqual(
+          await p.$$eval(personal, els =>
+            els.map(e => e.textContent.split(" · ")[0])
+          ),
+          ["历法推算", "历法推算", "原断", id === "0" ? "历法推算" : "原断"]
         );
         A.ok(
           await p.$eval(".love-years", e => e.scrollWidth <= e.clientWidth + 1)
@@ -373,6 +380,15 @@ const { pathToFileURL } = require("node:url");
         await p.click(".love-schedule summary");
         await p.waitForSelector(".love-schedule section");
         A.equal((await p.$$(".love-schedule section")).length, length);
+        const evidence = ".love-schedule [data-year-source]";
+        if (await p.$(sources)) {
+          const rows = await p.$$eval(evidence, els =>
+            els.map(el => el.textContent)
+          );
+          A.equal(rows.length, 8);
+          A.match(rows[2], /^原断.*未见成婚回访/);
+          A.ok(rows.slice(3).every(s => s.startsWith("历法推算")));
+        } else A.equal(await p.$("#timingResult [data-year-source]"), null);
         A.equal((await p.$$(".love-schedule [data-slot]")).length, 9);
         A.equal((await p.$$(".love-schedule [data-love-role]")).length, 8);
         A.ok(

@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { branchPalace, chart, relation } from "./chart.mjs";
-import { timingWindows } from "./timing.mjs";
+import { loveSchedule, timingWindows } from "./timing.mjs";
 import { consult } from "./read.mjs";
 import { tracePalace } from "./relatives.mjs";
 
@@ -72,13 +72,19 @@ const byRole = (result, name) => {
       A.equal(c.pillars[3], late ? "甲午" : "癸巳");
       for (const p of data.timing) {
         for (const direction of ["future", "past"]) {
-          const r = timingWindows(stamp, p, {
-            unit: "year",
-            direction,
-            count: 3,
-          });
+          const query = { unit: "year", direction, count: 3 };
+          const r = timingWindows(stamp, p, query);
           const show = original && present && direction === "future";
           A.equal(r.analysis.join("").includes("未见后续婚讯"), show);
+          const schedule = loveSchedule(stamp, p, query);
+          for (const row of [...r.fill, ...r.opposite, ...schedule]) {
+            if (!show) A.equal(row.source, undefined);
+            else if (row.start.startsWith("2008-"))
+              A.match(row.source, /^原断.*未见成婚回访/);
+            else if (/^200[67]-/.test(row.start))
+              A.match(row.source, /^原断.*难成/);
+            else A.match(row.source, /^历法推算/);
+          }
           if (!show) {
             A.ok(!r.contrast?.some(row => row.source));
             continue;

@@ -1064,6 +1064,12 @@ function timingPanel(r, focus, query) {
             range.textContent =
               label(slot.start) + " 至 " + label(slot.endExclusive);
             line.append(title, range);
+            if (slot.source) {
+              const source = document.createElement("small");
+              source.dataset.yearSource = "";
+              source.textContent = slot.source;
+              line.append(source);
+            }
             const match = clashLabel(slot.pillar);
             if (match) {
               const extra = document.createElement("small");
