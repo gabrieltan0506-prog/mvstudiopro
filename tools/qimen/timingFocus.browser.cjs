@@ -115,6 +115,58 @@ const { pathToFileURL } = require("node:url");
       await lateChange(oldSeat);
       A.equal(await text("#timingResult"), cash);
       await jump(await p.$("#timingResult button.when-period"), "2");
+      // 来问者与资金同为戊。母亲面问儿子，资金随儿子在场情况参看。
+      await setTime("2024-01-05T02:00");
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "here");
+      const route = "#timingResult [data-money-route]";
+      const key = n => '#timingResult [data-review-palace="' + n + '"]';
+      A.match(await text(key(8)), /天盘寄戊与生门/);
+      A.match(await text(route), /儿子在场.*近空参看震三宫.*转入宫也空/);
+      const nearCash = await p.$(key(3));
+      const periods = () =>
+        p.$$eval("#timingResult .when-period", list =>
+          list.map(e => [e.dataset.return, e.textContent])
+        );
+      const origin = await periods();
+      A.equal(origin.length, 4);
+      A.ok(origin.every(([n]) => n === "8"));
+      A.match(await text(key(2)), /冲实 未、申/);
+      A.match(await text("#timingResult"), /未冲原问丑时/);
+      await p.select("#targetHere", "away");
+      A.match(await text(route), /儿子不在场.*远空参看乾六宫/);
+      A.equal(await p.$(key(3)), null);
+      await p.focus(key(6));
+      await p.keyboard.press("Space");
+      await nearCash.evaluate(el => el.click());
+      A.equal(await current(), "6");
+      A.deepEqual(await periods(), origin);
+      await p.click(key(2));
+      A.equal(await current(), "2");
+      await jump(await p.$("#timingResult button.when-period"), "8");
+      await p.select("#target", "self");
+      await setTime("2024-02-10T00:00");
+      A.match(await text(route), /伏吟近转参看震三宫/);
+      await p.click("input[name=presence][value=away]");
+      A.match(await text(route), /伏吟远转参看乾六宫.*原宫不空/);
+      A.match(await text(key(2)), /冲动 未、申/);
+      await p.click("input[name=presence][value=here]");
+      await p.click("#paymentRecord summary");
+      const paid = (await p.$$("#paymentRecord .when-pick")).at(-1);
+      await paid.$eval("input[type=date]", e => {
+        e.value = "2024-02-11";
+        e.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const receipt = "#paymentRecord [aria-live]";
+      const before = await text(receipt);
+      A.match(before, /2024-02-11/);
+      await p.click(key(3));
+      A.equal(await current(), "3");
+      A.equal(await text(receipt), before);
+      await setTime("2024-02-11T10:00");
+      A.equal(await p.$(route), null);
+      await setTime("2005-08-03T15:34");
       const oldMoney = await p.$("#timingUnit");
       await p.click("input[name=presence][value=away]");
       await p.click("#space");

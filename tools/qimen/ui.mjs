@@ -667,6 +667,40 @@ function scheduleLimit(slots, points, c, count) {
   }
   return limited.length ? scope + limited.join("") : "";
 }
+// 资金和来问者可能同为戊。代问时只读资金自身的参看记录。
+function moneyGuide({ positions, roles }, p, marks) {
+  const cash = positions.find(
+    v => v.role === "资金（戊）" && v.n === p.n && v.stem === p.stem
+  );
+  const owner = roles.focus;
+  if (!cash || cash.present !== owner.present || cash.base.door !== "生")
+    throw Error("请重新核对资金与生门的原宫及当事人在场情况。");
+  const capital = cash.base.sky[0] === "戊" ? "天盘戊" : "天盘寄戊";
+  marks.push([p.n, capital + "与生门", 5]);
+  if (cash.reason) marks.push([cash.dest, "资金" + cash.method + "参看", 3]);
+  const note = document.createElement("p");
+  note.dataset.moneyRoute = "";
+  const who = owner.label === "求测人" ? "本人" : owner.label;
+  const path = cash.reason
+    ? "资金按" +
+      cash.method +
+      "参看" +
+      cash.cell.name +
+      "宫。" +
+      routeStop(cash)
+    : "";
+  note.textContent =
+    roles.mode +
+    " · " +
+    who +
+    (owner.present ? "在场。" : "不在场。") +
+    path +
+    "点图例回看问事盘，冲填只取" +
+    p.palace +
+    "宫。";
+  return note;
+}
+
 // 代问时经营者可能已换干。只用本次产品的取用记录，不借人物的参看宫。
 function goodsGuide({ positions, roles }, p, marks) {
   const goods = positions.find(
@@ -896,6 +930,7 @@ function timingPanel(r, focus, query) {
       ];
       const personalWork = singleRank || (job && r.data.target !== "self");
       if (personalWork) output.prepend(workGuide(r, p, marks));
+      if (money) output.prepend(moneyGuide(r, p, marks));
       if (product) output.prepend(goodsGuide(r, p, marks));
       if (love) output.prepend(loveGuide(r.positions, [p], marks));
       output.prepend(
@@ -905,7 +940,7 @@ function timingPanel(r, focus, query) {
           marks,
           p.kind === "seat"
             ? { focus, directions: seatLabels }
-            : product || love || personalWork
+            : money || product || love || personalWork
               ? { focus }
               : undefined
         )
