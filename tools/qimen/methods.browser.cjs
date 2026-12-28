@@ -357,7 +357,7 @@ const { launch } = require("puppeteer"),
           );
           A.equal(
             await t("#electScope"),
-            "本次只查向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导、休闲、求贵人缘、求姻缘。"
+            "本次只查向上级汇报、与直属主管或同事沟通、安排下属工作、预约拜见领导、休闲、求贵人缘、求姻缘。时段按北京时间，不含结束时刻。"
           );
           await simplified();
           await fit();

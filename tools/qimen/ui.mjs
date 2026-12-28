@@ -336,14 +336,33 @@ function person(id, label, r) {
     "</div>"
   );
 }
-function routeLine(me) {
-  const origin = me.base.name + "宫";
+// 再空只核一次。伏吟转入见空，不能倒推原宫也是空亡。
+function routeStop(me) {
+  if (me.dest === me.n || !me.cell.void) return "";
+  return me.base.void
+    ? "转入宫也空，到此为止。"
+    : "原宫不空，参看宫在原图标空，只转一次，原宫仍按不空看。";
+}
+function routeLine(me, who) {
+  const link = (n, name, kind) => {
+    const label = name + "宫";
+    return `<button type="button" data-route-palace="${n}" aria-controls="palaceInfo" aria-label="${text(who + " · " + kind + " · " + label)}">${text(label)}</button>`;
+  };
+  const origin = link(me.n, me.base.name, "原宫");
   if (!me.reason) return origin + "未逢空亡，直接看原宫。";
   const why =
     me.reason === "空亡"
       ? "逢空，按" + me.method + "参看"
       : "未逢空亡，按" + me.method + "参看";
-  return why + "，" + origin + " → " + me.cell.name + "宫，原宫信息保留。";
+  return (
+    why +
+    "，" +
+    origin +
+    " → " +
+    link(me.dest, me.cell.name, me.method + "参看") +
+    "，原宫信息保留。" +
+    routeStop(me)
+  );
 }
 function renderRoles({ roles, positions }) {
   const { mode, client, reader, focus } = roles;
@@ -381,7 +400,7 @@ function renderRoles({ roles, positions }) {
     "（" +
     focus.stem +
     "）" +
-    routeLine(positions[0]) +
+    routeLine(positions[0], who) +
     "</small>" +
     (roles.clientRoute
       ? '<small data-route="client">' +
@@ -390,7 +409,7 @@ function renderRoles({ roles, positions }) {
         "（" +
         client.stem +
         "）" +
-        routeLine(roles.clientRoute) +
+        routeLine(roles.clientRoute, clientLabel) +
         "</small>"
       : "") +
     (client.n === reader.n
@@ -896,11 +915,7 @@ function tracePanel(r, key) {
           "参看" +
           me.cell.name +
           "宫，属于转宫。" +
-          (me.cell.void
-            ? me.base.void
-              ? "转入宫也空，到此为止。"
-              : "原宫不空，参看宫在原图标空，只转一次，不另算作所问者的空亡。"
-            : "") +
+          routeStop(me) +
           "近远只按所问人是否在场区分，不据此分过去和未来。翻宫仍从原宫起。"
       );
     }
@@ -1147,6 +1162,12 @@ function ask() {
     focusCell(n);
     main.querySelector('[data-palace="' + n + '"]').focus();
   };
+  // 只定位本次问盘，不切换应期对象或把参看宫当成取期原宫。
+  for (const move of rolesBar.querySelectorAll("[data-route-palace]"))
+    move.onclick = () => {
+      if (rolesBar.contains(move))
+        jumpToPalace(Number(move.dataset.routePalace));
+    };
   for (const move of main.querySelectorAll("#palaceTrace [data-trace]"))
     move.onclick = () => jumpToPalace(Number(move.dataset.trace));
   if (r.data.timing?.[0]?.kind === "goods")
