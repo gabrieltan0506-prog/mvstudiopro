@@ -127,6 +127,33 @@ function compareLoveYears(at, pillars, step, count, { self, moved, partner }) {
   return rows;
 }
 
+// W09 ¶3163 只谈三年。用立春起点核年份，不能按行号或仅按干支套用。
+function loveYearEvidence(c, { self, moved, partner }, rows) {
+  if (
+    !/^2005-11-18T09:(10|45|50)(?::00)?$/.test(c.time) ||
+    c.pillars.join("") !== "乙酉丁亥丙午癸巳" ||
+    c.dun !== "阴" ||
+    c.ju !== 7 ||
+    self !== 9 ||
+    moved !== 6 ||
+    partner !== 4
+  )
+    return "";
+  for (const row of rows) {
+    const year = Number(row.start.slice(0, 4));
+    row.source =
+      year === 2006 || year === 2007
+        ? "原断 · 认为这一年难成"
+        : year === 2008
+          ? "原断 · 认为有机会，未见成婚回访"
+          : "历法推算 · 原断未提此年";
+  }
+  return (
+    "原例对读 · W09 第 3158–3163 段中，来问者答“十一”只核对了往事。2006 至 2008 年是当时对未来的判断，未见后续婚讯。" +
+    "W09 第 3121、3140 段分别记 09:10、09:45，W21 第 1019 段记 09:50，均为癸巳时阴七局。W24 第 3277 段和 W32 第 3170 段记 10:56 仍写癸巳，按本法 10:55 已换甲午时阴八局，分开复核。"
+  );
+}
+
 // 分角色给出可回查的依据。同一地支在不同问题里指向不同对象。
 function explain(point, c, unit, fill, opposite) {
   const cell = c.cells[point.n];
@@ -432,6 +459,10 @@ export function timingWindows(time, point, options) {
         ? jobVariant(c, point, direction)
         : "";
   const analysis = explain(point, c, unit, fill, opposite);
+  if (contrast && direction === "future") {
+    const source = loveYearEvidence(c, point.loveContrast, contrast);
+    if (source) analysis.push(source);
+  }
   const meaning = punishmentMeaning(point.n, cell);
   if (meaning) analysis.push(meaning);
   if (

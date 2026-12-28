@@ -54,6 +54,51 @@ const byRole = (result, name) => {
     A.notEqual(branchPalace(yearBranch) + self.dest, 10);
   }
 
+  for (const clock of [
+    "09:10",
+    "09:45:00",
+    "09:50",
+    "09:50:01",
+    "10:54:59",
+    "10:55",
+    "10:56",
+  ]) {
+    const stamp = "2005-11-18T" + clock;
+    const original = ["09:10", "09:45:00", "09:50"].includes(clock);
+    for (const present of [true, false]) {
+      const { c, data } = consult(stamp, "love", { ...front, present });
+      const late = clock >= "10:55";
+      A.equal(c.ju, late ? 8 : 7);
+      A.equal(c.pillars[3], late ? "甲午" : "癸巳");
+      for (const p of data.timing) {
+        for (const direction of ["future", "past"]) {
+          const r = timingWindows(stamp, p, {
+            unit: "year",
+            direction,
+            count: 3,
+          });
+          const show = original && present && direction === "future";
+          A.equal(r.analysis.join("").includes("未见后续婚讯"), show);
+          if (!show) {
+            A.ok(!r.contrast?.some(row => row.source));
+            continue;
+          }
+          A.deepEqual(
+            r.contrast
+              .filter(row => row.source.startsWith("原断"))
+              .map(row => row.start.slice(0, 4)),
+            ["2006", "2007", "2008"]
+          );
+          A.ok(
+            r.contrast
+              .filter(row => row.start >= "2009")
+              .every(row => row.source.startsWith("历法推算"))
+          );
+        }
+      }
+    }
+  }
+
   // W09 ¶4587–4608。另一局同看子年，原书针对北方选址的坎宫，
   // 年干所在坤宫克坎。不能将填实一律视为好转，也不能只看空亡宫。
   const site = chart("2007-04-15T09:41");

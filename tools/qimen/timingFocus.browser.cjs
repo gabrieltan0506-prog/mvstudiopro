@@ -274,7 +274,24 @@ const { pathToFileURL } = require("node:url");
       await p.click("#love");
       await setTime("2005-11-18T09:10");
       await p.select("#timingUnit", "year");
+      const sources = ".love-years [data-year-source]";
+      A.match(
+        await text(".when-analysis"),
+        /十一.*往事.*未见后续婚讯.*09:10.*09:45.*09:50.*10:56.*甲午/
+      );
+      await p.select("#timingDirection", "past");
+      A.equal(await p.$(sources), null);
+      await p.select("#timingDirection", "future");
       const verifyRole = async (id, n) => {
+        A.deepEqual(
+          await p.$$eval(sources, els =>
+            els.map(el => el.textContent.split(" · ")[0])
+          ),
+          ["原断", "原断", "原断", "历法推算"]
+        );
+        A.ok(
+          await p.$eval(".love-years", e => e.scrollWidth <= e.clientWidth + 1)
+        );
         A.equal(await p.$eval("#timingRole", e => e.value), id);
         A.equal(await p.$eval("#timingUnit", e => e.value), "year");
         A.equal(

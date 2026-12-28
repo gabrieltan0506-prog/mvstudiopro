@@ -708,7 +708,7 @@ function timingPanel(points, c) {
         const name = target.role.split("（")[0];
         // 月日同支交集保留月柱和日柱，两者支相同，只标一次。
         const match = clashLabel(z.pillar ?? z.month);
-        return `<button type="button" class="when-period" data-return="${target.n}" data-return-role="${target.id}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
+        return `<button type="button" class="when-period" data-return="${target.n}" data-return-role="${target.id}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}${z.source ? "<small data-year-source>" + text(z.source) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
       };
       // 两人对照可从任一角色打开。按年支冲到谁的原宫回查，不回到转入宫。
       const contrast = z =>
