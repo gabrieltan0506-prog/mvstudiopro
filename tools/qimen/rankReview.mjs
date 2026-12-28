@@ -204,6 +204,10 @@ function rankRecordView(c, slot, query) {
   box.className = "rank-record";
   // 嵌在应期切换表单内，录入本段实况不应触发上层重排。
   box.onchange = e => e.stopPropagation();
+  if (rankGroupOf(query.anchor)?.length === 1) {
+    showEvents(box, query.anchor);
+    return box;
+  }
   const pick = line(box, "div", "");
   pick.className = "when-pick";
   const label = line(pick, "label", "核对已发生的事项（选填）");
@@ -220,7 +224,11 @@ function rankRecordView(c, slot, query) {
   select.oninput = () => {
     fields.replaceChildren();
     const point = slot.roles.find(v => v.point.kind === select.value)?.point;
-    if (!point) return;
+    if (point) showEvents(fields, point);
+  };
+  return box;
+
+  function showEvents(fields, point) {
     if (point.kind === "peer")
       line(
         fields,
@@ -246,14 +254,23 @@ function rankRecordView(c, slot, query) {
       entry.dataset.event = event;
       fields.append(entry);
     }
-  };
-  return box;
+  }
 }
 
 export function rankSlotView(c, slot, label, query) {
   const box = document.createElement("details");
   box.className = "rank-slot";
-  line(box, "summary", "在九宫盘合看本段");
+  const single = rankGroupOf(query.anchor)?.length === 1;
+  line(
+    box,
+    "summary",
+    single
+      ? label +
+          " · 核对" +
+          query.anchor.role.split("（")[0] +
+          "的工作与职级变动"
+      : "在九宫盘合看本段"
+  );
   box.ontoggle = () => {
     if (!box.open || !box.isConnected || box.children.length > 1) return;
     let groups;

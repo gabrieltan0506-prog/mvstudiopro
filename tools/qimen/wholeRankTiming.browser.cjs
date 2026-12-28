@@ -125,10 +125,19 @@ const A = require("node:assert/strict");
           null
         );
         A.equal(await p.$(term), null);
-        // 换在场状态后先回父亲原宫，不能沿用上一次岗位的图。
+        // 初次选择本人。只改父亲在场状态时仍查已选岗位，转宫按新状态参看。
         const caption = "#timingResult figcaption";
-        A.match(await text(caption), /父亲/);
-        A.match(await text("#timingRole option:checked"), /父亲.*离九宫/);
+        if (presence === "away") {
+          A.match(await text(caption), /父亲/);
+          A.match(await text("#timingRole option:checked"), /父亲.*离九宫/);
+        } else {
+          A.match(await text(caption), /岗位与平台/);
+          A.match(
+            await text("#timingRole option:checked"),
+            /岗位与平台.*艮八宫/
+          );
+          A.match(await text("#palaceInfo h3"), /艮八/);
+        }
         const role = await p.$eval(
           "#timingRole",
           s => [...s.options].find(o => o.text.includes("岗位与平台")).value

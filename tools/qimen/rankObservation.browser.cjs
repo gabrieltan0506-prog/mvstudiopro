@@ -162,6 +162,76 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "mother");
       await p.select("#anchor", "male");
       A.equal(await p.$(".rank-schedule,.rank-record"), null);
+      // 同盘代问母亲，人岗同干。没有多人合表，只核当事人的两类已知记录。
+      await p.select("#targetHere", "away");
+      A.equal(await p.$(".rank-schedule"), null);
+      const guide = "#timingResult [data-work-route]";
+      A.match(
+        await text(guide),
+        /母亲不在场.*坤二宫.*远空参看坎一宫.*人岗同干/
+      );
+      const slot = ".when-group .rank-slot";
+      A.equal((await p.$$(slot)).length, 4);
+      A.match(await text(slot + " summary"), /乙未月.*母亲/);
+      await p.click(slot + " summary");
+      await p.waitForSelector(day, { timeout: 2500 });
+      A.equal(await p.$(select), null);
+      A.deepEqual(
+        await p.$$eval(box + " [data-event]", ns =>
+          ns.map(n => n.dataset.event)
+        ),
+        ["正式职级变动", "当事人工作变动"]
+      );
+      A.doesNotMatch(await text(slot), /上级提名|岗位调整|原文没有后续任命/);
+      await set(dateOf("当事人工作变动"), "2006-07-07");
+      await set(record("当事人工作变动") + " input[type=time]", "13:51");
+      const second = record("当事人工作变动") + " input[type=text]";
+      await set(second, "23");
+      A.match(await statusOf("当事人工作变动"), /不重合/);
+      await set(second, "24");
+      A.match(await statusOf("当事人工作变动"), /落在本段.*不代表正式职级改变/);
+      A.equal(await statusOf("正式职级变动"), "");
+      await set(day, "2006-08-08");
+      A.match(await result(), /正式职级变动记录与本段不重合/);
+      const jump = '[data-review-palace="1"]';
+      const old = await p.$(jump);
+      await old.click();
+      A.match(await text("#palaceInfo h3"), /坎一/);
+      await p.click("#timingResult button.when-period");
+      A.match(await text("#palaceInfo h3"), /坤二/);
+      A.equal(await p.$eval(second, e => e.value), "24");
+      A.ok(await p.$eval(slot, e => e.scrollWidth <= e.clientWidth + 1));
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(slot, e => e.offsetWidth), 0);
+      await p.emulateMediaType("screen");
+      await p.select("#targetHere", "here");
+      A.match(await text(guide), /近空参看巽四宫/);
+      A.equal(await p.$(box), null);
+      await old.evaluate(e => e.click());
+      A.match(await text("#palaceInfo h3"), /坤二/);
+      // 换干后时干岗位只供定位，候选回到儿子原宫。
+      await set("#time", "2009-04-18T10:01");
+      await p.select("#target", "son");
+      await p.select("#anchor", "female");
+      await p.select("#targetHere", "away");
+      A.match(
+        await text(guide),
+        /儿子不在场.*丙.*兑七宫.*岗位看时干丁.*离九宫/
+      );
+      await p.click('[data-review-palace="9"]');
+      A.match(await text("#palaceInfo h3"), /离九/);
+      await p.click("#timingResult button.when-period");
+      A.match(await text("#palaceInfo h3"), /兑七/);
+      A.equal((await p.$$("#timingRole option")).length, 1);
+      await p.select("#timingDirection", "past");
+      await p.click(slot + " summary");
+      await p.waitForSelector(day, { timeout: 2500 });
+      await set(day, "2099-12-31");
+      A.match(await result(), /尚未到/);
+      await p.click("#job");
+      A.equal(await p.$(".rank-slot,.rank-record"), null);
+      A.match(await text(guide), /兑七宫.*岗位看时干丁.*离九宫/);
+      A.match(await text("#jobReview"), /兑七宫/);
       await p.select("#target", "self");
       await p.click("#love");
       A.equal(await p.$(".rank-record"), null);

@@ -743,6 +743,46 @@ function loveGuide(positions, points, marks) {
   return guide;
 }
 
+// 岗位只在本图对照。子女按时干换取后，仍以原时干定位岗位。
+function workGuide({ c, positions }, p, marks) {
+  const me = positions[0];
+  if (p.n !== me.n || p.stem !== me.stem || p.role !== me.role)
+    throw Error("请重新核对本次问事的当事人。");
+  const name = p.role.split("（")[0];
+  const hour = c.pillars[3][0];
+  const post = c.locate(hour);
+  marks.push([p.n, name + p.stem + "原宫", 5], [post, "岗位时干" + hour, 4]);
+  if (me.reason) marks.push([me.dest, name + me.method + "参看", 3]);
+  const note = document.createElement("p");
+  note.dataset.workRoute = "";
+  const path = me.reason
+    ? "，按" + me.method + "参看" + me.cell.name + "宫。" + routeStop(me)
+    : "。";
+  const link =
+    p.stem === hour ? "人岗同干。" : post === p.n ? "人岗异干同宫。" : "";
+  note.textContent =
+    name +
+    (me.present ? "在场" : "不在场") +
+    "，取" +
+    p.stem +
+    (p.stem === "甲" ? "随值符" : "") +
+    "，原在" +
+    p.palace +
+    "宫" +
+    path +
+    "岗位看时干" +
+    hour +
+    (hour === "甲" ? "随值符" : "") +
+    "，在" +
+    c.cells[post].name +
+    "宫。" +
+    link +
+    "本次只按" +
+    name +
+    "原宫取期。";
+  return note;
+}
+
 function selectedTiming(points) {
   const role = $("#timingRole");
   return role ? points.find(p => p.id === role.value) : points[0];
@@ -822,19 +862,23 @@ function timingPanel(r, focus, query) {
         clash && pillar[1] === clash.branch
           ? clash.branch + "冲原问" + clash.hour + "时"
           : "";
+      const singleRank = p.topic === "rank" && points.length === 1;
+      const unitLabel = { year: "年", month: "月", day: "日", hour: "时" }[
+        unit
+      ];
       const period = (z, target) => {
         const title = z.month ? z.month + "月 · " + z.day + "日" : z.pillar;
         const name = target.role.split("（")[0];
         // 月日同支交集保留月柱和日柱，两者支相同，只标一次。
         const match = clashLabel(z.pillar ?? z.month);
-        return `<button type="button" class="when-period" data-return="${target.n}" data-return-role="${target.id}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}${z.source ? "<small data-year-source>" + text(z.source) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
+        return `<button type="button" class="when-period"${singleRank ? ' data-rank-start="' + text(z.start) + '"' : ""} data-return="${target.n}" data-return-role="${target.id}" aria-controls="palaceInfo"><strong>${text(title)}${z.current ? " · 当期" : ""}${z.trigger ? "<small>" + text(z.trigger) + "</small>" : ""}${match ? "<small data-clash>" + text(match) + "</small>" : ""}${z.source ? "<small data-year-source>" + text(z.source) + "</small>" : ""}</strong><span>${label(z.start)} 至<br>${label(z.endExclusive)}</span><em>回看${text(name)}原宫 · ${text(target.palace)}宫</em></button>`;
       };
       // 两人对照可从任一角色打开。按年支冲到谁的原宫回查，不回到转入宫。
       const contrast = z =>
         points.find(v => v.opposite.split("、").includes(z.pillar[1]));
       const line = (name, branches, periods, target = () => p) =>
         `<div class="when-group"><b>${name} · ${text(branches)}</b>${periods.map(z => period(z, target(z))).join("") || "<p>此方向已无完整区间。</p>"}</div>`;
-      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${{ year: "年", month: "月", day: "日", hour: "时" }[unit]}，若符合条件，前后查到的是同一整段。冲、填各从问时由近到远，最多列两段。</p>
+      output.innerHTML = `<p>${text(p.role)}取${text(p.palace)}宫。问事当期为${result.current.pillar}${unitLabel}，若符合条件，前后查到的是同一整段。冲、填各从问时由近到远，最多列两段。</p>
       ${clash ? "<p data-hour-clash>" + text(clash.note) + "</p>" : ""}
       <div class="when-analysis">${result.analysis.map(note => `<p>${text(note)}</p>`).join("")}</div>
       ${result.contrast?.length ? '<div class="love-years">' + line("两人流年对照", "每种情况最多列两段", result.contrast, contrast) + "</div>" : ""}
@@ -849,6 +893,8 @@ function timingPanel(r, focus, query) {
         [p.n, (product ? "时干" + p.stem + " · " : "") + "填实 " + p.fill, 5],
         [10 - p.n, result.oppositeLabel + " " + p.opposite, 2],
       ];
+      const personalWork = singleRank || (job && r.data.target !== "self");
+      if (personalWork) output.prepend(workGuide(r, p, marks));
       if (product) output.prepend(goodsGuide(r, p, marks));
       if (love) output.prepend(loveGuide(r.positions, [p], marks));
       output.prepend(
@@ -858,7 +904,7 @@ function timingPanel(r, focus, query) {
           marks,
           p.kind === "seat"
             ? { focus, directions: seatLabels }
-            : product || love
+            : product || love || personalWork
               ? { focus }
               : undefined
         )
@@ -886,6 +932,18 @@ function timingPanel(r, focus, query) {
         note.textContent = result.variant;
         variant.append(title, note);
         output.append(variant);
+      }
+      // 只有一名当事人时没有合表，直接在已开始的候选下核对工作与职级。
+      if (singleRank) {
+        const query = { anchor: p, unit, direction: result.direction, count };
+        const slots = rankSchedule(c.time, p, query);
+        for (const button of output.querySelectorAll("[data-rank-start]")) {
+          const slot = slots.find(s => s.start === button.dataset.rankStart);
+          if (!slot || slot.roles.length !== 1 || slot.roles[0].point !== p)
+            throw Error("请重新核对本次升迁时段。");
+          if (Date.parse(slot.start + "+08:00") <= Date.now())
+            button.after(rankSlotView(c, slot, slot.pillar + unitLabel, query));
+        }
       }
       if ((p.topic === "rank" || love) && points.length > 1) {
         const compare = document.createElement("details");
@@ -945,9 +1003,7 @@ function timingPanel(r, focus, query) {
             const line = document.createElement("section");
             const title = document.createElement("b");
             title.textContent =
-              slot.pillar +
-              { year: "年", month: "月", day: "日", hour: "时" }[unit] +
-              (slot.current ? " · 当期" : "");
+              slot.pillar + unitLabel + (slot.current ? " · 当期" : "");
             const range = document.createElement("small");
             range.textContent =
               label(slot.start) + " 至 " + label(slot.endExclusive);
