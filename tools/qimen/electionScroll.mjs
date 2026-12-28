@@ -239,7 +239,10 @@ function landscape() {
               0.062 * Math.sin(x / 43 + b) +
               0.028 * Math.sin(x / 16 + c) +
               0.013 * Math.sin(x / 6 + b));
-        points.push([x, y]);
+        // 右侧宜事最多三行。山形从九宫右缘起平滑降低，保留左侧原景。
+        const t = Math.min(1, Math.max(0, (x - 840) / 220));
+        const scale = 1 - 0.45 * t * t * (3 - 2 * t);
+        points.push([x, 1200 - (1200 - y) * scale]);
       }
       const path = d =>
         points

@@ -459,6 +459,16 @@ try {
               };
             }
           );
+          // 横卷的山脊不能穿过宜事文字，包括休门合列时的第二行。
+          const ink = svg.querySelector("[data-purpose]").getBBox();
+          const ridges = [...svg.querySelectorAll(":scope > polygon")];
+          result.ridgeTop = Math.min(
+            ...ridges.flatMap(r =>
+              [...r.points]
+                .filter(p => p.x >= ink.x - 4 && p.x <= ink.x + ink.width + 4)
+                .map(p => p.y)
+            )
+          );
           result.routeTop = svg
             .querySelector("[data-departure] text")
             .getBBox().y;
@@ -515,6 +525,12 @@ try {
           line.y + line.height < (result.purpose[i + 1]?.y ?? result.routeTop),
           JSON.stringify(result.purpose)
         );
+        if (!vertical)
+          A.ok(
+            Number.isFinite(result.ridgeTop) &&
+              line.y + line.height < result.ridgeTop,
+            JSON.stringify({ line, ridgeTop: result.ridgeTop })
+          );
         if (i > 0) A.ok(result.purpose[i - 1].content.endsWith("、"));
       }
       A.equal(result.palaces, 9);
