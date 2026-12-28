@@ -37,6 +37,18 @@ test("W09 岗位的马星、地盘癸和隐壬分层。原问时只在四段节�
     if (s.roles.length === 1) A.match(note, /乾宫隐干见丁.*巽冲乾.*辰、巳/);
     else A.match(note, /坤空近转巽.*未明说.*地盘是癸乙.*隐干是壬.*未、申/);
   }
+  // 五稿两种记时，只对照同一问。亥时的项目案不能借用。
+  for (const clock of ["19:46", "19:46:00"]) {
+    const other = read("2006-03-17T" + clock, "rank");
+    const matches = rows(other).filter(s => rankMoveNote(other.c, s));
+    A.deepEqual(
+      matches.map(s => s.start),
+      slots.map(s => s.start)
+    );
+    for (const s of matches)
+      A.match(rankMoveNote(other.c, s), /W09.*20:45.*W24.*19:46.*同一问/);
+    A.equal(rankMoveNote(other.c, slots[2]), "");
+  }
   const job = slots[2];
   const again = read(t, "rank");
   for (const s of [
@@ -76,6 +88,9 @@ test("同一时刻的自占、辈分面问、上门主事人、遥测及代问�
     mother,
     remote,
     read(t + ":01", "rank"),
+    read("2006-03-17T19:46", "rank", true),
+    read("2006-03-17T19:46:01", "rank"),
+    read("2006-03-17T19:47", "rank"),
     read("2006-03-17T20:46", "rank"),
     consult(t, "rank", { present: true, householder: "wife" }),
     ...["solo", "junior", "senior", "peer"].map(relation =>

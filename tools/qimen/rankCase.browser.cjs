@@ -90,6 +90,12 @@ const { pathToFileURL } = require("node:url");
       await p.select("#target", "self");
       await setTime(time + ":01");
       await open("乙未月");
+      await setTime("2006-03-17T19:46");
+      await open("乙未月", true);
+      A.match(await text(note), /W09.*20:45.*W24.*19:46.*同一问.*没有后续任命/);
+      await setTime("2006-03-17T19:46:01");
+      A.equal(await p.$(note), null);
+      await open("乙未月");
       await setTime(time);
       await open("丙申月", true);
       for (const selector of ["#chaibu", "#zhirun"]) {
