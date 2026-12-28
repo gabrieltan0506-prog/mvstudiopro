@@ -78,6 +78,16 @@ export function ReadingChat({
   );
   const phase =
     initialPhase && ref.date === initial.date && ref.page === initial.page;
+  // 年度两页各含多个流年，回选时保留原来的页码和年份。
+  const initialAnnual = !!(
+    initial.page &&
+    initial.year &&
+    !initial.date &&
+    !initial.month &&
+    (initial.page === pages?.annual || initial.page === pages?.actions)
+  );
+  const annual =
+    initialAnnual && ref.year === initial.year && ref.page === initial.page;
   const phaseRow = initialPhase
     ? reading.view?.years
         .find(y => y.year === initial.year)
@@ -109,19 +119,22 @@ export function ReadingChat({
   const reference =
     scope === "weekly" && !ref.date ? { week: ref.week ?? currentWeek } : ref;
   const position = ref.date ?? ref.month ?? (ref.year ? ref.year + " 年" : "");
-  const selected = phase
-    ? "phase"
-    : ref.date
-      ? "d" + ref.date
-      : ref.page
-        ? "p" + ref.page
-        : ref.month
-          ? "m" + ref.month
-          : ref.year
-            ? "y" + ref.year
-            : "";
+  const selected = annual
+    ? "annual"
+    : phase
+      ? "phase"
+      : ref.date
+        ? "d" + ref.date
+        : ref.page
+          ? "p" + ref.page
+          : ref.month
+            ? "m" + ref.month
+            : ref.year
+              ? "y" + ref.year
+              : "";
   function choose(v: string) {
-    if (scope === "weekly" || phase || v === "phase") {
+    const originalPage = v === "phase" || v === "annual";
+    if (scope === "weekly" || phase || annual || originalPage) {
       setConversation(crypto.randomUUID());
       setLines([]);
       setError("");
@@ -133,7 +146,7 @@ export function ReadingChat({
           : { week: Number(v) }
       );
     if (
-      v === "phase" ||
+      originalPage ||
       (scope === "report" && calendarDay && v === "d" + calendarDay)
     )
       return setRef(initial);
@@ -263,6 +276,11 @@ export function ReadingChat({
             onChange={e => choose(e.target.value)}
           >
             <option value="">全部范围</option>
+            {scope === "report" && initialAnnual && (
+              <option value="annual">
+                第 {initial.page} 页 · {initial.year} 年
+              </option>
+            )}
             {scope === "report" && initialPhase && (
               <option value="phase">第 {initial.page} 页 · 生时奇门</option>
             )}
@@ -287,10 +305,14 @@ export function ReadingChat({
               .filter(n => scope === "report" || wellnessPages.has(n))
               .map(n => (
                 <option key={n} value={"p" + n}>
-                  命书第 {n} 页
-                  {!ref.date && ref.page === n && position
-                    ? " · " + position
-                    : ""}
+                  {initialAnnual && n === initial.page
+                    ? "第 " + n + " 页 · 全部年份"
+                    : "命书第 " +
+                      n +
+                      " 页" +
+                      (!ref.date && ref.page === n && position
+                        ? " · " + position
+                        : "")}
                 </option>
               ))}
           </select>

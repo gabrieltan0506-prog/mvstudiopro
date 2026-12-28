@@ -496,6 +496,43 @@ it("会员年页按签发时段切换岁运对照，童限不漏支，旧档不�
         target === "2" ? { week: 2 } : { week: 2, date: day }
       );
     }
+    // 同页可查全部年份，也可从月页返回最初选定的流年。
+    const book = issue("yinpan");
+    await mount(book, 320);
+    const year = book.years.at(-1)!.year;
+    await page.select(".rr-birth-pan select", String(year));
+    const source = 'dialog select[aria-label="引用页或月份"]';
+    for (const [button, number] of [
+      [".rr-detail .rr-ask", book.pages!.actions],
+      [".rr-detail .rr-link", book.pages!.annual],
+    ] as const) {
+      await page.click(button);
+      const original = await page.$eval(source, el => el.value);
+      const submit = async () => {
+        await page.click("dialog .rd-btn.primary");
+        expect(await page.$eval(source, el => el.matches(":disabled"))).toBe(
+          true
+        );
+        await page.click("dialog .rd-btn.primary");
+        await page.waitForSelector(".rd-feed > article", { timeout: 3000 });
+        return page.evaluate(() => Reflect.get(window, "sent"));
+      };
+      await page.select(source, "p" + number);
+      await page.type("dialog textarea", "各年怎么安排？");
+      expect(await submit()).toEqual({ page: number });
+      await page.select(source, "m" + book.months.at(-1)!.id);
+      await page.type("dialog textarea", "这一年呢？");
+      await page.select(source, original);
+      expect(await page.$(".rd-feed > article")).toBeNull();
+      expect(
+        await page.$eval(source, el => el.selectedOptions[0].textContent)
+      ).toContain(String(year));
+      expect(await page.$eval("dialog textarea", el => el.value)).toBe(
+        "这一年呢？"
+      );
+      expect(await submit()).toEqual({ page: number, year });
+      await page.click('[aria-label="关闭问答"]');
+    }
     expect(errors).toEqual([]);
   } finally {
     await browser.close();
