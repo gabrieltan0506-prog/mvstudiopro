@@ -211,7 +211,7 @@ export function patternReview(c, n) {
 }
 
 // W27 ¶1956 合列六式。格名校读查全盘，借贷依用户实务只对照值符原宫。
-// 两者都不把刑格悖格改判为 W27 ¶1267 的“背格”。
+// W27 ¶1267 的悖格按常规判式另核，不能用这组六式代替。
 export function w27Comparison(c, chiefOnly = false) {
   if (c?.purpose !== "question" || c.method !== "yinpan" || c.manual) return [];
   const pairs = new Map();

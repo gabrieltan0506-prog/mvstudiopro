@@ -21,6 +21,7 @@ import { coloredStems } from "../../shared/qimenInk.ts";
 const sources =
   "W35《开悟之门》、W36《神奇之门》为他书。秘指《奇门遁甲秘笈大全》卷二，旨四、旨五指《奇门旨归》卷四、卷五。W15 与 W22 同文，W27 含课堂讨论。";
 const stockSource = "W27 ¶1956";
+const correctedSource = "W27 ¶1264–1268、1952";
 const context = {
   戊丙: "卷面采用“青龙回首”。原讲义在投资语境下谈此组合，仍须另核事项、门方与全盘。W22 ¶1077、W15 ¶1909。",
   丙戊: "天盘丙、地盘戊。与戊加丙分向，参照 W27 ¶932。W15 ¶1911 与 W22 ¶1079 次序有异。",
@@ -94,18 +95,12 @@ const readingNotes = new Map([
     "悖格",
     [
       "W22 ¶1170、W15 ¶2002 记丙加地盘值符、天盘值符加丙，或丙加年、月、日、时干。原盘标记按这条核对。",
+      "按用户校正，W27 ¶1267 借贷、¶1952 股票的「背格」均为悖格之误。借入只核值符原宫。",
       "W27 ¶1956 在股票一节合列「刑格悖格」。六式不逐一归作悖格，只在问事阴盘对照。",
     ],
   ],
-  [
-    "背格（原字）",
-    [
-      "条件未明 · 保留原字，不按悖格落宫。",
-      "W27 ¶1267 借贷、¶1952 股票写背格，未给独立判式。¶1956 另写悖格，不能据此认作同义。问事阴盘可另查「刑格悖格」对照股票原文。借贷按用户实务在值符原宫另列六式。",
-    ],
-  ],
 ]);
-// 仅归一查表用字，保留原条目、别名及出处。背格与悖格不互换。
+// 错字只在格名检索中兼容，原课和其他词中的“背”不改。
 const forms = new Map(
   "並并 來来 傷伤 儀仪 兇凶 動动 勢势 嬌娇 宮宫 師师 幹干 張张 復复 戰战 戶户 擊击 時时 書书 會会 歡欢 歲岁 熒荧 獄狱 矯矫 祿禄 網网 纏缠 羅罗 義义 華华 蓋盖 蕩荡 見见 記记 詐诈 貴贵 賊贼 轉转 遊游 鄉乡 門门 陰阴 陳陈 陽阳 隨随 雲云 霧雾 靈灵 順顺 顯显 風风 飛飞 騰腾 鳥鸟 龍龙 頭头 鳳凤 臨临"
     .split(" ")
@@ -143,7 +138,7 @@ function cites(source, book, ranges) {
   return false;
 }
 export function findNames(query, scope = "all") {
-  const q = normalize(query);
+  const q = normalize(query).replace(/背格(?:（原字）)?/g, "悖格");
   // 跨卷及含书名的整条出处仍按原文检索，只有同卷段号表达式才拆分。
   const citation = query
     .normalize("NFKC")
@@ -189,7 +184,9 @@ export function findNames(query, scope = "all") {
         (pair &&
           (matches(pairNotes[pair]?.source ?? "") ||
             matches(context[pair] ?? ""))) ||
-        (!pair && items[0][0] === "悖格" && matches(stockSource))
+        (!pair &&
+          items[0][0] === "悖格" &&
+          (matches(correctedSource) || matches(stockSource)))
     );
   }
   return rows.filter(
@@ -197,7 +194,9 @@ export function findNames(query, scope = "all") {
       pairNotes[pair]?.word === q ||
       (!pair &&
         items[0][0] === "悖格" &&
-        (q === "刑格悖格" || normalize(stockSource).includes(q))) ||
+        (q === "刑格悖格" ||
+          normalize(stockSource).includes(q) ||
+          normalize(correctedSource).includes(q))) ||
       (!pair && group?.includes(items[0][0])) ||
       normalize([pair, ...items.flat()].join("｜")).includes(
         pair ? q : part || q
@@ -239,7 +238,11 @@ function entry({ pair, items, label }, text) {
     "</b><br><small>" +
     text(primary[1]) +
     (!pair && primary[0] === "悖格"
-      ? "<br>另查" + stockSource + " 股票原文「刑格悖格」"
+      ? "<br>校正出处 " +
+        correctedSource +
+        "<br>另查" +
+        stockSource +
+        " 股票原文「刑格悖格」"
       : "") +
     "</small>" +
     other
@@ -371,8 +374,6 @@ export function locatePattern(c, row) {
   const group = row.pair ? row.pair[0] + "加" + row.pair[1] : row.items[0][0];
   const title = row.part || group;
   const name = group === "伏干格" ? "日格（原记日干）" : group;
-  if (!row.pair && name === "背格（原字）")
-    return { title, marks, notes: ["仅供查名，未按此名称自动落宫。"] };
   for (const n of ring) {
     if (row.pair) {
       for (const v of palacePairs(c, n))
@@ -687,7 +688,7 @@ function gengCases() {
 // 目录沿用逐宫主判。异文及同格别名不增加原盘见格的数量。
 function extraDirectory(c, rows, pick) {
   const groups = new Map(
-    ["原盘已见", "仅见异文", "原盘未见", "合称、别名和原字"].map(label => {
+    ["原盘已见", "仅见异文", "原盘未见", "合称和别名"].map(label => {
       const group = document.createElement("optgroup");
       group.label = label;
       return [label, group];
@@ -702,8 +703,8 @@ function extraDirectory(c, rows, pick) {
   }
   rows.forEach(({ items }, i) => {
     const title = items[0][0];
-    const label = ["庚格", "伏干格", "背格（原字）"].includes(title)
-      ? "合称、别名和原字"
+    const label = ["庚格", "伏干格"].includes(title)
+      ? "合称和别名"
       : seen.has(title)
         ? "原盘已见"
         : variants.has(title)
@@ -809,7 +810,7 @@ export function bindPatternBook(root, text, current) {
       }
       if (hit.title === "庚格" && c.purpose === "question")
         result.append(gengCases());
-      if (hit.title === "背格（原字）" && loanComparison) {
+      if (hit.title === "悖格" && loanComparison) {
         const jump = document.createElement("button");
         jump.type = "button";
         jump.setAttribute("aria-controls", loanComparison.id);
@@ -833,7 +834,7 @@ export function bindPatternBook(root, text, current) {
         panel.append(title);
         const note = document.createElement("small");
         note.textContent =
-          "前两式的「符」参照 W27 ¶45、W22 ¶1170，地盘查旬首，天盘查值符。主干、寄干分列，不推定「背格」，不据此判断买卖。";
+          "前两式的「符」参照 W27 ¶45、W22 ¶1170，地盘查旬首，天盘查值符。主干、寄干分列。六式不全是悖格，不据此判断买卖。";
         panel.append(document.createElement("br"), note);
         const places = new Set();
         for (const row of stockPatternRows(c, places)) {
@@ -868,7 +869,7 @@ export function bindPatternBook(root, text, current) {
           basis +
           "已见 " +
           count +
-          " 项，合称、别名和原字另列";
+          " 项，合称和别名另列";
       } else
         rows.forEach(({ pair, items }, i) =>
           pick.add(

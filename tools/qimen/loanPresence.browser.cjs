@@ -164,7 +164,11 @@ const palaces = [
       await time("2027-01-08T08:00");
       const panel = "#loanComparison";
       await check(panel + " summary", "值符坤二宫");
-      // 背格保留原字，只能从借入问事盘跳到现有值符宫对照。
+      A.match(
+        await text(".lead > p"),
+        /值符临悖格.*丙加地盘值符.*天盘值符加丙/
+      );
+      // 格名与出处均归到悖格。借入查值符原宫，股票对照查全盘。
       await p.click("#patternBook summary");
       await p.waitForSelector("#patternItems .pattern-item", { visible: true });
       const search = value =>
@@ -180,38 +184,29 @@ const palaces = [
       await search("W27 第 1267 段");
       const oldJump = await p.$(jump);
       A.ok(oldJump);
-      await search("W27 ¶1952");
-      A.ok(await p.$(jump));
-      A.equal(await p.$("[data-stock-patterns]"), null);
-      await search("W27 第1956段");
-      A.equal(await p.$(jump), null);
-      A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
+      for (const q of [
+        "W27 ¶1952",
+        "W27 第1956段",
+        "W27 ¶1264–1268、¶1952、¶1956",
+        "悖格",
+        "背格",
+      ]) {
+        await search(q);
+        A.equal((await p.$$("#patternItems .pattern-item")).length, 1);
+        A.equal(await text("#patternItems b"), "悖格");
+        A.equal(await p.$("#patternLocate select"), null);
+        A.ok(await p.$(jump));
+        A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
+        A.ok(await p.$('#patternLocate [data-tone][data-slot="2"]'));
+      }
       await oldJump.evaluate(n => n.click());
       A.equal(await p.$eval(panel, n => n.open), false);
       await search("W27 ¶1264–126");
       A.equal(await p.$(jump), null);
       A.equal(await p.$("#patternItems .pattern-item"), null);
-      await search("W27 ¶1264–1268、¶1952、¶1956");
-      const choose = "#patternLocate select";
-      A.deepEqual(
-        await p.$$eval(choose + " option", opts =>
-          opts.slice(1).map(n => n.text)
-        ),
-        ["悖格", "背格（原字）"]
-      );
-      A.equal(await p.$(jump), null);
-      await p.select(choose, "1");
-      A.ok(await p.$(jump));
-      A.equal(await p.$("[data-stock-patterns]"), null);
-      await p.select(choose, "0");
-      A.equal(await p.$(jump), null);
-      A.equal((await p.$$("[data-stock-patterns] p")).length, 6);
-      await p.select(choose, "");
-      A.equal(await p.$("[data-stock-patterns]"), null);
-      await search("背格");
+      await search("悖格");
       const previous = await p.$(jump);
       A.ok(previous);
-      A.equal(await p.$("#patternLocate figure,[data-stock-patterns]"), null);
       await p.click(jump);
       A.ok(
         await p.$eval(
@@ -226,7 +221,7 @@ const palaces = [
       A.match(first[0], /丙加符.*天寄.*地盘旬首壬/);
       A.match(first[1], /符加丙.*天盘值符.*地寄丙/);
       A.match(first[2], /丙加丙.*天寄.*地寄/);
-      A.match(await text(panel), /用户实务.*W27.*1956.*1267.*背格/s);
+      A.match(await text(panel), /用户实务.*W27.*1956.*1267.*悖格校读/s);
       await p.select("#loanDirection", "9");
       A.deepEqual(await rows(), first);
       A.ok(await p.$eval(panel, e => e.scrollWidth <= e.clientWidth + 1));
@@ -236,6 +231,12 @@ const palaces = [
       await p.click(jump);
       A.match((await rows())[3], /丙加癸.*未见/);
       A.doesNotMatch(await text(panel), /离九宫|地寄丙|批核成功/);
+      await time("2020-03-18T04:00");
+      A.match(await text(".lead > p"), /待审定.*值符临悖格.*丙加时干戊/);
+      A.match(await text(panel + " summary"), /均未见/);
+      await time("2020-01-04T02:00");
+      A.doesNotMatch(await text(".lead > p"), /值符临悖格/);
+      A.match(await text(panel + " summary"), /庚加己/);
       // 在场的儿子和遥测来问者分开取用，切回本人不残留亲属。
       await time("2023-01-02T20:08");
       await p.select("#target", "son");

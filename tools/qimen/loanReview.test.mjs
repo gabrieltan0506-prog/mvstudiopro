@@ -45,7 +45,13 @@ for (let i = 0; i < 720; i++) {
       has("庚", "己"),
     ]
   );
-  A.doesNotMatch(loan.detail, /刑格悖格|背格成立/);
+  // 常规悖格与股票六式分别核对，取值符原宫的主干及寄干。
+  const bei =
+    has("丙", c.head) ||
+    a.ground.includes("丙") ||
+    c.pillars.some(p => has("丙", p[0]));
+  A.equal(loan.detail.includes("值符临悖格"), bei, time);
+  A.doesNotMatch(loan.detail, /刑格悖格|背格/);
   const label =
     a.n === b.n
       ? "符使同宫"
@@ -105,7 +111,7 @@ for (let i = 0; i < 720; i++) {
     !a.void &&
       !b.void &&
       (label === "使克符" ||
-        (label === "符生使" && (a.door === "死" || expected.length > 0)))
+        (label === "符生使" && (a.door === "死" || expected.length > 0 || bei)))
   );
   A.equal(r.detail.includes("待审定"), loan.conflict);
   A.match(r.detail, /W21、W22 同文.*W27 第九期笔记/);

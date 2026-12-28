@@ -63,7 +63,7 @@ const { pathToFileURL } = require("node:url");
       A.equal((await p.$$(".palace-names .warn")).length, 1);
       await p.click("#patternBook summary");
       await p.waitForSelector("#patternItems .pattern-item");
-      A.equal((await p.$$("#patternItems .pattern-item")).length, 131);
+      A.equal((await p.$$("#patternItems .pattern-item")).length, 130);
       for (const [word, pair, excerpt] of [
         ["賊必去", "丙庚", /荧入太白.*原注「贼必去」.*W27 ¶1035/s],
         ["賊必來", "庚丙", /太白入荧.*原注「贼必来」.*W27 ¶1034/s],
@@ -103,16 +103,16 @@ const { pathToFileURL } = require("node:url");
       }
       await set("#patternQuery", "");
       await p.select("#patternBook select", "extra");
-      A.equal((await p.$$("#patternItems .pattern-item")).length, 50);
+      A.equal((await p.$$("#patternItems .pattern-item")).length, 49);
       const directory = "#patternLocate select";
       const options = await p.$$eval(directory + " optgroup option", ns =>
         ns.map(n => [n.value, n.text, n.parentNode.label])
       );
-      A.equal(options.length, 50);
-      A.equal(new Set(options.map(x => x[1])).size, 50);
+      A.equal(options.length, 49);
+      A.equal(new Set(options.map(x => x[1])).size, 49);
       A.deepEqual(
-        options.filter(x => x[2] === "合称、别名和原字").map(x => x[1]),
-        ["庚格", "伏干格", "背格（原字）"]
+        options.filter(x => x[2] === "合称和别名").map(x => x[1]),
+        ["庚格", "伏干格"]
       );
       for (const [value, title, group] of options) {
         await p.select(directory, value);
@@ -165,7 +165,7 @@ const { pathToFileURL } = require("node:url");
           /合称.*W22.*W12.*弟子整理.*W36.*他书.*W27/s,
         ],
         ["伏幹格", "日格", /别名.*W22.*W36/s],
-        ["背格", "", /条件未明.*不按悖格.*W27/s],
+        ["背格", "", /悖格.*W27 ¶1267.*¶1952.*悖格之误/s],
         ["暗幹伏吟", "", /用户实务.*W26.*W21.*W09/s],
       ]) {
         await set("#patternQuery", term);
@@ -250,7 +250,7 @@ const { pathToFileURL } = require("node:url");
       await back("9", /离九宫/, /悖格/);
       await oldKey.evaluate(n => n.click());
       A.equal(await active(), "9");
-      A.match(await text(stock), /W27 ¶1956.*不推定「背格」/s);
+      A.match(await text(stock), /W27 ¶1956.*六式不全是悖格/s);
       const stockButtons = () =>
         p.$$eval(stock + " button", ns => ns.map(n => n.textContent));
       A.equal((await rows()).filter(s => s.endsWith("未见")).length, 6);
@@ -291,8 +291,12 @@ const { pathToFileURL } = require("node:url");
       );
       await fit();
       await set("#patternQuery", "背格");
-      A.equal(await p.$(stock + ",#patternLocate figure"), null);
-      A.match(await text("#patternLocate"), /条件未明.*¶1952.*另查/s);
+      A.equal(
+        (await p.$$('#patternLocate [data-tone][data-slot="2"]')).length,
+        1
+      );
+      A.deepEqual(await stockButtons(), ["核对坤二宫干对"]);
+      A.match(await text("#patternLocate"), /悖格.*¶1952.*悖格之误/s);
       await set("#patternQuery", "庚格");
       await set("#time", "2026-01-01T16:00");
       A.match(await text("#patternLocate"), /原盘未见/);
@@ -533,7 +537,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "131 条查名，主寄四组、本宫全盘与异文、同宫两说、生时问事切换和三法隔离通过"
+        "130 条查名，主寄四组、本宫全盘与异文、同宫两说、生时问事切换和三法隔离通过"
       );
     }
 

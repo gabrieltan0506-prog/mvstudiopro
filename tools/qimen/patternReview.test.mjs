@@ -75,7 +75,7 @@ for (let i = 0; i < 4320; i++) {
 A.deepEqual(press, new Set([2, 8]));
 A.deepEqual(
   [...refs.keys()].filter(v => !hit.has(v)),
-  ["庚格", "伏干格", "背格（原字）"]
+  ["庚格", "伏干格"]
 );
 A.deepEqual(
   variants,
@@ -153,7 +153,7 @@ const same = chart("2026-01-01T18:00");
 const markers = name => locatePattern(same, title(name)).marks;
 A.deepEqual(markers("庚格"), [[3, "岁格、日格、时格", 5]]);
 A.deepEqual(markers("伏干格"), [[3, "日格", 5]]);
-A.deepEqual(markers("背格"), []);
+A.deepEqual(markers("背格"), markers("悖格"));
 A.deepEqual(markers("暗干伏吟"), []);
 const guest = chart("2026-01-01T16:00");
 A.equal(guest.cells[2].sky, "乙庚");
@@ -244,9 +244,7 @@ for (const sky of pairs)
         ground.includes("丙") ||
           (sky.includes("丙") && /[乙戊辛庚]/.test(ground))
       );
-      A.ok(
-        !rows.some(x => ["庚格", "背格（原字）", "伏干格"].includes(x.name))
-      );
+      A.ok(!rows.some(x => ["庚格", "伏干格"].includes(x.name)));
       const hits = patternConditions(synthetic, 6).map(x => x.name);
       A.equal(
         hits.includes("奇合"),

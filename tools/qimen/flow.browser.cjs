@@ -141,7 +141,7 @@ const A = require("node:assert/strict");
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
       A.match(
         await text("#openingResult h4"),
-        / · 普通择吉整局不取（星反吟、五不遇时） · 时神朱雀慎用$/
+        / · 普通择吉整局不取（星反吟、五不遇时） · 普通开店未入选（时干未临开门） · 时神朱雀慎用$/
       );
       A.match(await text("#openingResult"), /乙克戊/);
       await fit();

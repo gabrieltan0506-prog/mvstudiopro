@@ -96,9 +96,11 @@ export function loanReview(c) {
           ? "本段取" + label + "，本盘另有受阻条件。"
           : "本段列为顺象。"
         : "本段列为受阻。";
-  // W27 ¶1262–1268。只读能核实的条件，不把背格改写成悖格。
+  // W27 ¶1262–1268。按用户校正核悖格，股票六式只作对照。
   const dead = a.door === "死";
-  const geng = gengParts(patternReview(c, c.chief));
+  const review = patternReview(c, c.chief);
+  const geng = gengParts(review);
+  const bei = review.find(hit => hit.scope === "本宫" && hit.name === "悖格");
   const second = [
     label === "符生使"
       ? "本段只取符生使，仍要核对符使两宫是否旺。"
@@ -114,10 +116,14 @@ export function loanReview(c) {
         geng.join("、") +
         "，合看一处庚格候选。值符临庚格是本段限制，口头答应不能当作到账。"
       : "",
+    bei
+      ? "值符临悖格，" + bei.why + "本段另列为受阻，口头答应不能当作到账。"
+      : "",
   ].join("");
   const conflict =
     !vacant.length &&
-    (label === "使克符" || (label === "符生使" && (dead || geng.length > 0)));
+    (label === "使克符" ||
+      (label === "符生使" && (dead || geng.length > 0 || !!bei)));
   return {
     lender: a.n,
     comparison: w27Comparison(c, true),
@@ -246,7 +252,7 @@ export function bindLoanReview(root, r, focus) {
     (matches.length ? matches.join("、") : "均未见");
   const explanation = document.createElement("small");
   explanation.textContent =
-    "用户实务 · 借用 W27 第 1956 段股票课的“刑格悖格”六式，只查值符原宫。借贷课第 1267 段原字为“背格”，未给独立判式。六式仅供对照，不据此判断能否获批或到账。";
+    "用户实务 · 借用 W27 第 1956 段股票课的“刑格悖格”六式，只查值符原宫。借贷课第 1267 段按悖格校读，依 W22 第 1170 段、W15 第 2002 段另核。六式仅供对照，不据此判断能否获批或到账。";
   const list = document.createElement("ul");
   for (const row of v.comparison) {
     const item = document.createElement("li");

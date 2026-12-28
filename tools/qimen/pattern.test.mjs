@@ -11,8 +11,8 @@ import { patternConditions } from "./patternConditions.mjs";
 import { additional, names } from "./patternBook.mjs";
 import { electionEvidence } from "./election.mjs";
 
-A.equal(findNames("").length, 131);
-A.equal(findNames("", "extra").length, 50);
+A.equal(findNames("").length, 130);
+A.equal(findNames("", "extra").length, 49);
 A.equal(findNames("", "pairs").length, 81);
 A.equal(findNames("青龍回首")[0].pair, "戊丙");
 A.equal(findNames("辛＋戊")[0].items[0][0], "困龙被伤");
@@ -109,7 +109,7 @@ for (const [t, n, expected] of [
   );
 }
 console.log(
-  "360 盘 2880 宫查齐 81 干对，50 项附格及状态可查，25 项同宫条件，异名、墓迫和择吉隔离通过"
+  "360 盘 2880 宫查齐 81 干对，49 项附格及状态可查，25 项同宫条件，异名、墓迫和择吉隔离通过"
 );
 
 // 同一问事盘双向干对落宫不同，主寄和异文不能混作同一类命中。
@@ -152,7 +152,7 @@ for (const [c, n, reasons] of [
     A.ok(html.includes('data-pair="' + pair.pair + '"'));
 }
 A.deepEqual(locate(reverse, "伏干格").marks, [[2, "日格", 5]]);
-// W27 股票段合列刑格、悖格，不能据这组六式改写常规悖格或推断背格。
+// W27 股票段合列刑格、悖格，不能据这组六式改写常规悖格。
 const stockOnly = chart("2030-01-05T16:00"),
   commonOnly = chart("2030-01-01T06:00"),
   both = chart("2030-01-01T16:00");
@@ -165,7 +165,10 @@ A.deepEqual(locate(both, "刑格悖格"), locate(both, "悖格"));
 A.deepEqual(locate(both, "W27 ¶1956"), locate(both, "悖格"));
 // 书号限定同卷的并列段及区间，不把第 195 段当成第 1956 段。
 for (const [query, name] of [
-  ["W27 第 1267 段", "背格"],
+  ["背格", "悖格"],
+  ["背格（原字）", "悖格"],
+  ["刑格背格", "悖格"],
+  ["W27 第 1267 段", "悖格"],
   ["W27 第1264至1268段", "背格"],
   ["W27 ¶1263–1264", "背格"],
   ["W27 ¶1955-1956", "悖格"],
@@ -205,7 +208,7 @@ for (const row of findNames("")) {
     );
   }
 }
-// 同卷并查仍按目录去重，借贷、股票两种来源分开选择。
+// 同卷并查格名去重，校正出处与股票六式分列。
 for (const query of [
   "W27 第1267、1952、1956段",
   "W27 第1267段、1952段、第1956段",
@@ -213,7 +216,7 @@ for (const query of [
   "W27 ¶1264–1268、1952、1956",
   "ｗ２７ ¶１９５６， １２６７",
 ]) {
-  A.deepEqual(findNames(query), [...findNames("悖格"), ...findNames("背格")]);
+  A.deepEqual(findNames(query), findNames("悖格"));
   A.deepEqual(findNames(query, "pairs"), []);
 }
 A.deepEqual(
@@ -262,7 +265,7 @@ for (const [time, i, re] of [
   A.equal(rows.length, 6);
   A.match(rows[i], re);
   A.deepEqual(electionEvidence(c), before);
-  A.deepEqual(locate(c, "背格").marks, []);
+  A.deepEqual(locate(c, "背格"), locate(c, "悖格"));
 }
 for (const c of [
   manualChart(both.time, 3),
