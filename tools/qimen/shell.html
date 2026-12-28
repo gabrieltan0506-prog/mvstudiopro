@@ -97,9 +97,10 @@ select,input,button{max-width:100%;min-height:40px}
 .elec-controls button{width:auto;background:var(--light);font-weight:650}
 .elec-controls button:hover{background:#f2db9f}
 #electError{color:#913417}
-#electOpening{margin:0 8px 8px 0}
-#electOpening small,#electProject small{display:block;margin-top:3px;font-size:14px}
-@media(max-width:610px){#electOpening,#electProject{width:100%;margin-right:0}}
+.elect-links{margin-bottom:8px}
+.elect-links small{display:block;margin-top:3px;font-size:14px}
+@media(max-width:610px){.elect-links button{width:100%}}
+@media print{.elect-links{display:none}}
 #electOutput:not(:empty){border-top:1px solid var(--gold);margin-top:18px;padding-top:18px}
 #electMatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,292px),1fr));gap:14px;margin:14px 0}
 #electMatches button{border:1px solid var(--line);text-align:left;color:var(--ink);background:var(--ivory);padding:0 16px 12px;line-height:1.55;font-variant-numeric:tabular-nums}

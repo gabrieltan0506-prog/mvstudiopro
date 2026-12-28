@@ -34,11 +34,13 @@ const { launch } = require("puppeteer");
     const bridge = "#electProject",
       panel = "#projectTiming";
     const sources = "#electProjectSources";
+    const funds = "#electFunds";
     const checkSources = async () => {
       A.match(
         await text("#electScope"),
         /签约和项目启动.*普通通则.*实际到账只查应期/
       );
+      A.match(await text(funds), /查项目到账应期/);
       await p.click(sources + " summary");
       A.match(
         await text(sources),
@@ -54,6 +56,7 @@ const { launch } = require("puppeteer");
       );
       await p.emulateMediaType("print");
       A.equal(await p.$eval(sources, e => e.offsetWidth), 0);
+      A.equal(await p.$eval(funds, e => e.offsetWidth), 0);
       await p.emulateMediaType("screen");
     };
     async function openingFromLaunch() {
@@ -260,6 +263,25 @@ const { launch } = require("puppeteer");
         true
       );
       await p.click("#election > summary");
+      // 同一问盘从签约记录改查到账，不能沿用签约日期或另起择吉盘。
+      const field = panel + " .project-observation";
+      const day = field + " input[type=date]";
+      await p.focus(funds);
+      await p.keyboard.press("Enter");
+      A.equal(await text(current), "资金到位");
+      A.equal(await value(day), "");
+      A.equal(await value("#time"), at);
+      await set(day, "2006-07-10");
+      A.match(
+        await text(field + " [aria-live]"),
+        /原位坤二宫，落在乙未月填实。转宫参照巽四宫/
+      );
+      await p.click("#election > summary");
+      A.equal(await value("#electStyle"), "fan");
+      await p.click(funds);
+      A.equal(await value(day), "2006-07-10");
+      await p.click("#election > summary");
+      const oldFunds = await p.$(funds);
       await p.evaluate(
         () => (window.oldEntry = document.querySelector("#electProject"))
       );
@@ -267,6 +289,8 @@ const { launch } = require("puppeteer");
       await p.click("#electRun");
       A.equal(await p.$(bridge), null);
       A.equal(await p.$(sources), null);
+      A.equal(await p.$(funds), null);
+      await oldFunds.evaluate(el => el.click());
       await p.evaluate(() => window.oldEntry.click());
       A.equal(await p.$eval("#election", e => e.open), true);
       await p.click("#election > summary");
@@ -277,7 +301,19 @@ const { launch } = require("puppeteer");
       await p.waitForSelector(panel + " .when-pick");
       A.equal(await value("#relation"), "solo");
       A.match(await text(panel), /签约取期只限本人普通面测/);
-      A.equal(await p.$(panel + " .project-observation"), null);
+      A.equal(await p.$(field), null);
+      // 跨题初次展开也要直接落在资金页，空月不给到账编排吉时。
+      await p.click("#job");
+      await run("launch", "2034-03");
+      A.match(await text(funds), /切换.*重置/);
+      A.equal(await text("#electMatches"), "");
+      await p.click(funds);
+      await p.waitForSelector(field);
+      A.equal(await text(current), "资金到位");
+      A.equal(await value(day), "");
+      A.equal(await value("#relation"), "solo");
+      A.equal(await value("#time"), at);
+      A.equal(await p.$("#electMatches"), null);
       A.equal(await p.$eval("html", e => e.scrollWidth), width);
       A.deepEqual(errors, []);
       console.log(

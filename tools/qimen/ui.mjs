@@ -1851,11 +1851,20 @@ $("#electRun").onclick = () => {
             : stage === "signing"
               ? "查签约应期"
               : "查看本盘项目应期";
-        const link = businessLink("electProject", () => {
-          const panel = $("#projectTiming");
-          if (panel) openProjectPanel(panel, stage);
-        });
-        labelAction(link, action);
+        const projectLink = (id, label, target) => {
+          const button = businessLink(id, () => {
+            const panel = $("#projectTiming");
+            if (panel) openProjectPanel(panel, target);
+          });
+          labelAction(button, label);
+          return button;
+        };
+        const links = document.createElement("div");
+        links.className = "when-pick elect-links";
+        links.append(
+          projectLink("electProject", action, stage),
+          projectLink("electFunds", "查项目到账应期", "funds")
+        );
         // 异派取时只供研习，和本盘应期、当月候选及选印数据分开。
         const sources = document.createElement("details");
         sources.id = "electProjectSources";
@@ -1866,7 +1875,7 @@ $("#electRun").onclick = () => {
           "<p>主动上门签约见高俊波《民间奇门遁甲预测学》第 16–17 页。仅保留出处，普通择吉不采用。</p>" +
           "<p>《日家奇门》第 1–3 页另列签约择方与择时，仅供对照，不参与筛选。</p>" +
           "<p>《帝王之术》第 270–273 页用文书丁看签约、开门看开工、天盘戊看资金到位。原例分开判断进展，未指定办理吉时。装修开工另有专项，催款和实际入账也要分开看。</p>";
-        $("#electScope").after(link, sources);
+        $("#electScope").after(links, sources);
         if (topic === "launch") {
           // 只带查询月。按日跨月时跟随当前卡片，不把普通入选时段当成年命首选。
           let target;
@@ -1875,7 +1884,7 @@ $("#electRun").onclick = () => {
             if (box) openOpeningMonth(box, target);
           });
           opening.hidden = true;
-          link.before(opening);
+          links.prepend(opening);
           showOpeningMonth = date => {
             target = date.slice(0, 7);
             opening.hidden = target < question.c.time.slice(0, 7);
