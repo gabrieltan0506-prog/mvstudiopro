@@ -1,3 +1,4 @@
+import { basisInRange, datePhaseHits } from "./phaseBasis";
 import { birthReader, type BirthInput } from "./birthReading";
 import { dailyRating } from "./dailyRating";
 import { ENGINE_VERSION } from "../../../../shared/bazi";
@@ -214,6 +215,20 @@ function build(
       input.editorial?.audience === "student"
     )
   );
+  const scopeHits = actionsOnly && !input.editorial;
+  if (scopeHits) {
+    for (const [i, period] of annualPeriods.entries()) {
+      if (period.phases.length < 2 || (i === 0 && cutoff)) continue;
+      const { observations } = years.get(period.year)!;
+      readings[i].basis = datePhaseHits(
+        readings[i].basis,
+        period.phases.map(phase => ({
+          phase,
+          sources: [observations.get(phase.active + "-year")!],
+        }))
+      );
+    }
+  }
   const notes = input.editorial?.years;
   if (notes) {
     if (notes.length !== allPeriods.length) throw Error("流年補註不完整");
@@ -303,7 +318,7 @@ function build(
       const before = layers[0].monthly.hits.map(h => h.text);
       for (const h of l.monthly.hits)
         if (!before.includes(h.text))
-          detail.basis.push(l.p.start + " 起" + h.text);
+          detail.basis.push(scopeHits ? h.text : l.p.start + " 起" + h.text);
     }
     const traces: DayTrace[] = [];
     const days = m.days.map(d => {
@@ -348,6 +363,21 @@ function build(
       );
       // 追问的依据按原先次序保留，稍后由 visibleBasis 剔除已过运位，避免挤掉流年。
       detail = { ...visible, basis: detail.basis };
+    }
+    if (scopeHits && layers.length > 1) {
+      detail.basis = datePhaseHits(
+        detail.basis,
+        layers.map(l => ({
+          phase: l.p,
+          sources: [l.annual, l.monthly],
+        }))
+      );
+      if (index === 0 && cutoff)
+        detail.basis = basisInRange(
+          detail.basis,
+          visibleLayers.at(-1)!.p,
+          true
+        );
     }
     // 日分与提醒确定后，才附上同一生时盘的月度岗位和收支核对。
     detail.basis.push(...(compareBirth?.month(m, layers) ?? []));

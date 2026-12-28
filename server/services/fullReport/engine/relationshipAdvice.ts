@@ -1,3 +1,5 @@
+import { basisInRange } from "./phaseBasis";
+
 // 第04课 32:51、37:05 与第05课 13:46。仅解释引擎已经判定的方向。
 // 轻重表示先处理哪件事，不改变引擎日分，也不把合、冲、刑、穿当成疾病或事故。
 type Period = {
@@ -158,7 +160,6 @@ function explain(period: Period, matches: Hit[], changed?: string) {
 type Phase = { start: string; endExclusive: string; active: string };
 // 流年的依据汇总了各运段。按运支筛选后再定轻重，避免把下半年的事提前到年初。
 export function relationshipWindows(period: Period, phases: readonly Phase[]) {
-  const hits = period.basis.map(evidence).filter((v): v is Hit => !!v);
   const windows: {
     start: string;
     endExclusive: string;
@@ -166,6 +167,9 @@ export function relationshipWindows(period: Period, phases: readonly Phase[]) {
     detail: string;
   }[] = [];
   for (const [index, phase] of Array.from(phases.entries())) {
+    const hits = basisInRange(period.basis, phase, true)
+      .map(evidence)
+      .filter((v): v is Hit => !!v);
     const advice = explain(
       period,
       hits.filter(

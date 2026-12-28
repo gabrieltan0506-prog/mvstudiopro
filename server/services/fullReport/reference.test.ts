@@ -995,3 +995,109 @@ it("月页区分按具体日子断奇门与正常询问当月", async () => {
     expect((await ask(q)).status, q).toBe("answered");
   }
 });
+
+it.each([
+  {
+    scope: "流年",
+    year: 1991,
+    month: 8,
+    dates: ["2018-04-30", "2018-05-01", "2018-05-02"],
+    before: "酉戌穿",
+    after: "戌生酉",
+    oldHit: "流年戌克日酉",
+    newHit: "流年戌生日酉",
+  },
+  {
+    scope: "流月",
+    year: 1970,
+    month: 5,
+    dates: ["2014-10-05", "2014-10-06", "2014-10-07"],
+    before: "戌生酉",
+    after: "酉戌穿",
+    oldHit: "年戌生流月酉",
+    newHit: "年戌克流月酉",
+  },
+])(
+  "同一$scope换运后酉戌方向改变，读本和逐日追问各取本段",
+  async ({
+    scope,
+    year,
+    month: birthMonth,
+    dates,
+    before,
+    after,
+    oldHit,
+    newHit,
+  }) => {
+    const { readingFromIssueDay } = await import("./issueRange");
+    const { toBaziEngineInput } = await import("../baziDiagnosis/input");
+    const b = buildBaziChart(
+      toBaziEngineInput({
+        birth: { year, month: birthMonth, day: 19, hour: 10, minute: 0 },
+        gender: "female",
+        bornInMainlandChina: true,
+      })
+    );
+    const change = dates[1];
+    const days = new Map<
+      string,
+      (typeof report.months)[number]["days"][number]
+    >();
+    for (const start of dates) {
+      const d = createFullReport(
+        reader,
+        {
+          subjectId,
+          startMonth: currentSolarMonth(start),
+          pillars: Object.values(b.pillars).map(c => c.ganzhi),
+          luck: b.luck.steps.map(l => ({
+            start: l.startLocal.slice(0, 10),
+            pillar: l.ganzhi,
+            ...(l.step === 1 ? { step: l.step } : {}),
+          })),
+        },
+        libraries(),
+        undefined,
+        undefined,
+        undefined,
+        "basic",
+        { issueDay: start }
+      );
+      const view = interactiveView(d, { issueDay: start });
+      const visible = readingFromIssueDay(d, start);
+      const month = visible.months[0];
+      const windows = (scope === "流年" ? view.years[0] : view.months[0])
+        .timing!;
+      expect(windows.map(t => t.start)).toEqual(
+        start < change ? [start, change] : [start]
+      );
+      if (start < change) expect(windows[0].detail).toContain(before);
+      expect(windows.at(-1)!.detail).toContain(after);
+      if (start >= change) {
+        expect(month.basis.join(" ")).not.toContain(oldHit);
+        expect(month.basis).toContain(newHit);
+      }
+      for (const date of dates.filter(v => v >= start)) {
+        const reference = { date, year: month.year, month: month.id };
+        const fact = factsFor(
+          { ...request, reference },
+          { ...ctx, report: visible },
+          true
+        ).find(f => f.sources[0].id === "m-" + month.id)!.text;
+        expect(fact).not.toContain("有助也有阻");
+        if (date < change) {
+          expect(fact).toContain(before);
+          expect(fact).not.toContain(after);
+        } else {
+          expect(fact).toContain(after);
+          expect(fact).not.toContain(before);
+          expect(fact).not.toContain(oldHit);
+        }
+        const day = month.days.find(t => t.date === date)!;
+        expect(day).toBeDefined();
+        if (days.has(date)) expect(day).toEqual(days.get(date));
+        days.set(date, day);
+      }
+    }
+  }
+);

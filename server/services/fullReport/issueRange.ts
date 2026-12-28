@@ -1,3 +1,4 @@
+import { basisInRange } from "./engine/phaseBasis";
 import { relevantAction } from "../../../shared/fullReportView";
 import { clipMonthNotes } from "./engine/birthMonth";
 import type { Report } from "./report";
@@ -17,13 +18,19 @@ export function fromIssueDay(d: Report, start: string): Report {
     parts
       .filter(p => p.endExclusive > start)
       .map(p => (p.start < start ? { ...p, start } : p));
+  const clip = (basis: string[], period: typeof m | typeof year) =>
+    basisInRange(
+      basis,
+      { start, endExclusive: period.endExclusive },
+      remaining(period.phases).length === 1
+    );
   const current = {
     ...m,
     start,
     phases: remaining(m.phases),
     // 纸本和阅读端共用原始换段日期，裁去旧运段前先核对提示。
     action: relevantAction(m, start),
-    basis: clipMonthNotes(m.basis, start),
+    basis: clip(clipMonthNotes(m.basis, start), m),
     days: m.days.filter(t => t.date >= start),
     attention: m.attention
       .filter(a => a.end >= start)
@@ -37,15 +44,20 @@ export function fromIssueDay(d: Report, start: string): Report {
     ...d,
     months: [current, ...d.months.slice(1)],
     years: d.years.map((y, i) =>
-      i === 0 && y.birthReading
-        ? {
+      i
+        ? y
+        : {
             ...y,
-            birthReading: {
-              ...y.birthReading,
-              rows: remaining(y.birthReading.rows),
-            },
+            basis: clip(y.basis, year),
+            ...(y.birthReading
+              ? {
+                  birthReading: {
+                    ...y.birthReading,
+                    rows: remaining(y.birthReading.rows),
+                  },
+                }
+              : {}),
           }
-        : y
     ),
     annualPeriods: [
       { ...year, start, phases: remaining(year.phases) },
@@ -72,7 +84,9 @@ export function visibleBasis(
       .filter(c => !visible.some(v => v.active.includes(c)))
   );
   const tag = (p: Phase) => (p.early ? "提前见" : "当令") + p.active;
-  return basis.filter(line => {
+  const scoped =
+    visible.length === 1 ? basisInRange(basis, visible[0], true) : basis;
+  return scoped.filter(line => {
     const label = line.replace(/^提前見/, "提前见").replace(/^當令/, "当令");
     if (
       dropped.some(p => tag(p) === label) &&
