@@ -426,6 +426,14 @@ export function workspace(member: Member, dep: Dependencies) {
         req.scope === "report" && req.reference.date && page !== "birth-grid"
           ? "day-" + req.reference.date
           : undefined;
+      // 年度总览、行动、整页与单年可能引用同一个 year 编号。
+      const annual =
+        page === "annual" ||
+        page === "annual-actions" ||
+        (!req.reference.page &&
+          req.reference.year &&
+          !req.reference.month &&
+          !req.reference.date);
       // 原書回答仍可回看。問卷換版後不再轉送舊內容，預防對照也不能混進一般章節。
       const history = (current.messages ?? [])
         .filter(
@@ -445,9 +453,8 @@ export function workspace(member: Member, dep: Dependencies) {
         )
         .filter(m => {
           if (req.scope !== "report") return true;
-          // 生时页同一年可有多个运段，共用来源编号。用原请求号和原问题
-          // 核对本次选中的页、年和段首日，旧答仍可回看，不依赖来源标题。
-          if (page === "birth-grid")
+          // 以原请求号和原问题复核引用范围。生时同年不同运段还须匹配段首日。
+          if (page === "birth-grid" || annual)
             return (
               m.fingerprint ===
               sha(

@@ -1073,6 +1073,62 @@ it("原印本问生时段按开书日裁切，失败不扣、重试及断线恢�
   expect((await app.read(id)).recent).toHaveLength(1);
 }, 30000);
 
+it("同一会话流年追问按年度、页码与整页范围分别续接", async () => {
+  const { x, app, id } = await bookFixture("yinpan", true);
+  const { view } = await app.read(id);
+  const { actions, annual } = view!.pages!;
+  const first = view!.years[0].year,
+    year = view!.years.at(-1)!.year;
+  const base = { ...question(), scope: "report" as const };
+  const history: string[][] = [];
+  const capture = async ({ payload }: { payload: string }) => {
+    history.push(
+      JSON.parse(payload).history.map((m: { question: string }) => m.question)
+    );
+    return JSON.stringify({ answer: "请核对这一项安排。", citations: [0] });
+  };
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const refs = [
+    { page: actions },
+    { year: first },
+    { year },
+    { page: annual, year },
+    { page: actions, year },
+    { year },
+    { page: actions },
+    { page: annual, year },
+  ];
+  const questions = refs.map((_, i) => "这项安排怎么读？" + i);
+  for (const [i, reference] of refs.entries()) {
+    const req = {
+      ...base,
+      requestId: randomUUID(),
+      reference,
+      question: questions[i],
+    };
+    const reply = await x.open().chat(id, req);
+    expect(reply.status).toBe("answered");
+    expect(reply.sources[0].id).toBe("year-" + (reference.year ?? first));
+    if (i === 5) expect(await x.open().chat(id, req)).toEqual(reply);
+  }
+  expect(history).toEqual([
+    [],
+    [],
+    [],
+    [],
+    [],
+    [questions[2]],
+    [questions[0]],
+    [questions[3]],
+  ]);
+  expect((await x.open().read(id)).recent.map(m => m.question)).toEqual(
+    questions
+  );
+  expect(Array.from(x.charges.values())).toEqual([500, ...refs.map(() => 18)]);
+}, 30000);
+
 it("同一会话重读生时页只续接所选运段，交运前后来源可分辨", async () => {
   const { x, app, id } = await bookFixture("yinpan", true, {
     year: 2021,
