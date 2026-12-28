@@ -251,21 +251,40 @@ const { pathToFileURL } = require("node:url");
       await oldKey.evaluate(n => n.click());
       A.equal(await active(), "9");
       A.match(await text(stock), /W27 ¶1956.*不推定「背格」/s);
+      const stockButtons = () =>
+        p.$$eval(stock + " button", ns => ns.map(n => n.textContent));
       A.equal((await rows()).filter(s => s.endsWith("未见")).length, 6);
+      A.deepEqual(await stockButtons(), []);
       A.ok(await p.$('#patternLocate [data-tone][data-slot="9"]'));
       await set("#time", "2030-01-01T16:00");
       A.match((await rows())[3], /丙加癸.*离九宫/);
+      A.deepEqual(await stockButtons(), ["核对坤二宫干对", "核对离九宫干对"]);
+      const oldStock = await p.$(stock + " button:last-child");
+      await oldStock.click();
+      A.equal(await active(), "9");
+      A.ok(await p.$('#palaceInfo .palace-names[open] [data-pair="丙癸"]'));
       A.ok(await p.$('#patternLocate [data-tone][data-slot="2"]'));
       A.equal(await p.$('#patternLocate [data-tone][data-slot="9"]'), null);
       await set("#time", "2030-01-05T16:00");
       A.equal(await p.$("#patternLocate figure"), null);
       A.match(await text("#patternLocate"), /悖格（W22、W15）.*原盘未见/);
       A.match((await rows())[2], /丙加丙.*巽四宫/);
+      A.deepEqual(await stockButtons(), ["核对巽四宫干对"]);
+      await p.click(stock + " button");
+      A.equal(await active(), "4");
+      A.ok(await p.$('#palaceInfo .palace-names[open] [data-pair="丙丙"]'));
+      await oldStock.evaluate(el => el.click());
+      A.equal(await active(), "4");
+      await fit();
       A.equal(await p.$(key), null);
       await set("#time", "2030-01-03T00:00");
       A.match((await rows())[0], /坤二宫.*天寄.*地盘旬首壬/);
       A.match((await rows())[1], /坤二宫.*天盘值符.*地寄丙/);
       A.match((await rows())[2], /坤二宫.*天寄.*地寄/);
+      A.deepEqual(await stockButtons(), ["核对坤二宫干对"]);
+      await p.click(stock + " button");
+      A.equal(await active(), "2");
+      A.ok(await p.$('#palaceInfo .palace-names[open] [data-pair="丙丙"]'));
       A.equal(
         (await p.$$('#patternLocate [data-tone][data-slot="2"]')).length,
         1

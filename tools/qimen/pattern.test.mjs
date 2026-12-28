@@ -247,7 +247,18 @@ for (const [time, i, re] of [
 ]) {
   const c = chart("2030-01-" + time + ":00");
   const before = electionEvidence(c);
-  const rows = stockPatternRows(c);
+  const places = new Set();
+  const rows = stockPatternRows(c, places);
+  A.deepEqual(
+    [...places],
+    [
+      ...new Set(
+        rows
+          .filter(line => !line.endsWith("未见"))
+          .map(line => ring.find(n => line.includes(c.cells[n].name + "宫")))
+      ),
+    ]
+  );
   A.equal(rows.length, 6);
   A.match(rows[i], re);
   A.deepEqual(electionEvidence(c), before);

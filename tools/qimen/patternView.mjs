@@ -218,8 +218,11 @@ export function palacePairs(c, n) {
   });
 }
 // W27 ¶1956 将六式合列。只按原次序校读，不添入常规落宫或择吉条件。
-export function stockPatternRows(c) {
-  return w27Comparison(c).map(row => row.name + "　" + (row.detail ?? "未见"));
+export function stockPatternRows(c, places) {
+  return w27Comparison(c).map(row => {
+    if (row.n) places?.add(row.n);
+    return row.name + "　" + (row.detail ?? "未见");
+  });
 }
 
 function entry({ pair, items, label }, text) {
@@ -832,10 +835,22 @@ export function bindPatternBook(root, text, current) {
         note.textContent =
           "前两式的「符」参照 W27 ¶45、W22 ¶1170，地盘查旬首，天盘查值符。主干、寄干分列，不推定「背格」，不据此判断买卖。";
         panel.append(document.createElement("br"), note);
-        for (const row of stockPatternRows(c)) {
+        const places = new Set();
+        for (const row of stockPatternRows(c, places)) {
           const line = document.createElement("p");
           line.textContent = row;
           panel.append(line);
+        }
+        for (const n of places) {
+          if (!focus) break;
+          const jump = document.createElement("button");
+          jump.type = "button";
+          jump.setAttribute("aria-controls", "palaceInfo");
+          jump.textContent = "核对" + c.cells[n].name + "宫干对";
+          jump.onclick = () => {
+            if (jump.isConnected && current().c === c) focus(n);
+          };
+          panel.append(jump);
         }
         result.append(panel);
       }

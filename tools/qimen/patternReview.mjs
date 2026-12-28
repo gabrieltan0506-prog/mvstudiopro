@@ -220,24 +220,32 @@ export function w27Comparison(c, chiefOnly = false) {
     for (const pair of stemPairs(cell)) {
       const sky = cell.sky[0] === pair[0] ? "天盘" : "天寄";
       const ground = cell.ground[0] === pair[1] ? "地盘" : "地寄";
-      pairs.set(pair, cell.name + "宫 · " + sky + " · " + ground);
+      pairs.set(pair, {
+        n,
+        detail: cell.name + "宫 · " + sky + " · " + ground,
+      });
     }
   }
   const chief = c.cells[c.chief];
   const bing = chief.ground.indexOf("丙");
   const head = pairs.get("丙" + c.head);
+  // 借贷沿用原来的值符宫结果。全盘校读另带宫号，避免按常规悖格图或文字猜宫。
+  const row = (name, match) => ({
+    name,
+    detail: match?.detail ?? null,
+    ...(!chiefOnly && match && { n: match.n }),
+  });
   return [
-    { name: "丙加符", detail: head ? head + "旬首" + c.head : null },
-    {
-      name: "符加丙",
-      detail:
-        bing < 0
-          ? null
-          : chief.name + "宫 · 天盘值符 · " + (bing ? "地寄丙" : "地盘丙"),
-    },
-    ...["丙丙", "丙癸", "癸丙", "庚己"].map(pair => ({
-      name: pair[0] + "加" + pair[1],
-      detail: pairs.get(pair) ?? null,
-    })),
+    row("丙加符", head && { n: head.n, detail: head.detail + "旬首" + c.head }),
+    row(
+      "符加丙",
+      bing >= 0 && {
+        n: c.chief,
+        detail: chief.name + "宫 · 天盘值符 · " + (bing ? "地寄丙" : "地盘丙"),
+      }
+    ),
+    ...["丙丙", "丙癸", "癸丙", "庚己"].map(pair =>
+      row(pair[0] + "加" + pair[1], pairs.get(pair))
+    ),
   ];
 }
