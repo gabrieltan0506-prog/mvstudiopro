@@ -1395,6 +1395,56 @@ it.each([
 );
 
 it.each([
+  {
+    birth: { year: 1991, month: 8, day: 19, hour: 10, minute: 0 },
+    gender: "female",
+    change: "1998-05-01",
+    before: ["备齐文件", "对照凭据", "核对工时"],
+    after: ["先稳交付", "对照凭据", "预留替手"],
+  },
+  {
+    birth: { year: 1991, month: 7, day: 8, hour: 11, minute: 0 },
+    gender: "male",
+    change: "2016-09-03",
+    before: ["备齐文件", "落实收款", "善用支援"],
+    after: ["备齐文件", "对照凭据", "善用支援"],
+  },
+  {
+    birth: { year: 2018, month: 9, day: 12, hour: 10, minute: 0 },
+    gender: "female",
+    change: "2040-02-29",
+    before: ["先稳交付", "落实收款", "预留替手"],
+    after: ["按期交接", "落实收款", "预留替手"],
+  },
+] as const)(
+  "首年工作、收支和承载从换段日按可见运段判断 $change",
+  async ({ birth, gender, change, before, after }) => {
+    for (const offset of [-1, 0, 1, 10]) {
+      const { app, x, printed } = mealFixture();
+      x.advance(
+        Date.parse(change) - Date.parse("2027-01-01") + offset * 86400000
+      );
+      const order = firstOrder();
+      order.profile.gender = gender;
+      order.profile.birth = { ...birth };
+      const { id } = await app.purchase(order);
+      x.advance(86400000);
+      const view = (await app.read({ id })).view!;
+      const y = view.years[0];
+      expect(y.phases).toHaveLength(offset < 0 ? 2 : 1);
+      const expected = offset < 0 ? before : after;
+      expect([y.work.label, y.money.label, y.capacity.label]).toEqual(expected);
+      expect(printed[0]).toContain(expected[0] + "，" + expected[1] + "。");
+      const rows = view.analysis.gates.filter(g => g.year === y.year);
+      expect(rows).toHaveLength(
+        1 + Number(y.phases.some(p => p.active === p.luck[1]))
+      );
+    }
+  },
+  20000
+);
+
+it.each([
   [
     { year: 1974, month: 3, day: 5, hour: 1, minute: 17 },
     "2009-08-03",

@@ -138,7 +138,30 @@ function build(
       return [period.year, { pillar, observations, annualBase }] as const;
     })
   );
-  const capacity = capacityOf(chart, calendar, input.editorial?.capacity);
+  // 年度判断和承载三关从交接当天起剔除旧运。完整节月仍供逐日计分和校验。
+  const opening = visible[0];
+  const cutoff =
+    actionsOnly &&
+    !input.editorial &&
+    issueDay &&
+    opening.phases.length > 1 &&
+    opening.phases[1].start <= issueDay &&
+    issueDay < opening.endExclusive
+      ? issueDay
+      : undefined;
+  const capacity = capacityOf(
+    chart,
+    cutoff
+      ? [
+          {
+            ...opening,
+            phases: opening.phases.filter(p => p.endExclusive > cutoff),
+          },
+          ...calendar.slice(1),
+        ]
+      : calendar,
+    input.editorial?.capacity
+  );
   if (basic) {
     const applicable = capacity.rows.filter(r => r.year <= last);
     const base =
@@ -179,7 +202,14 @@ function build(
       y,
       pillar,
       chart,
-      Array.from(observations.values()),
+      y === first && cutoff
+        ? annualPeriods[0].phases
+            .filter(p => p.endExclusive > cutoff)
+            .flatMap(p => [
+              observations.get(p.active + "-luck")!,
+              observations.get(p.active + "-year")!,
+            ])
+        : Array.from(observations.values()),
       actionsOnly,
       input.editorial?.audience === "student"
     )
@@ -307,16 +337,8 @@ function build(
     let visibleLayers = layers;
     // 日程仍用完整节月。交接当天保留两段提示，之后开书只按剩余段写情境。
     // 本人审定的月稿不重写，也不把生时奇门提示带回逐日选题。
-    if (
-      index === 0 &&
-      actionsOnly &&
-      issueDay &&
-      !input.editorial &&
-      m.phases.length > 1 &&
-      m.phases[1].start < issueDay &&
-      issueDay < m.endExclusive
-    ) {
-      visibleLayers = layers.filter(l => l.p.endExclusive > issueDay);
+    if (index === 0 && cutoff && m.phases[1].start < cutoff) {
+      visibleLayers = layers.filter(l => l.p.endExclusive > cutoff);
       const visible = monthReading(
         { ...m, phases: visibleLayers.map(l => l.p) },
         chart,
