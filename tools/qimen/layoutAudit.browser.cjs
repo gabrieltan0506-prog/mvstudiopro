@@ -110,24 +110,52 @@ async function checkSwitch(page, selector, labels) {
       await p.click("#pairRun");
       await p.click('#pairResult [data-ju="5"]');
       await p.click('#pairResult [data-delta="-1"]');
-      const trial = await p.$eval("#pairDetail .print-trial", button => {
-        const print = window.print;
-        let sheet;
-        try {
-          window.print = () => {
-            sheet = document.querySelector("#print-scroll").textContent;
-          };
-          button.click();
-          return sheet;
-        } finally {
-          window.print = print;
-        }
-      });
+      const printTrial = () =>
+        p.$eval("#pairDetail .print-trial", button => {
+          const print = window.print;
+          let sheet;
+          try {
+            window.print = () => {
+              sheet = document.querySelector("#print-scroll").textContent;
+            };
+            button.click();
+            return sheet;
+          } finally {
+            window.print = print;
+          }
+        });
+      const trial = await printTrial();
       A.match(
         trial,
         /顺转7宫.*单盘对照.*奇仪顺遂.*推动合作，协调上下关系.*日宫休门方位不合.*时宫伤门不取/s
       );
       A.doesNotMatch(trial, /可用于/);
+      // 主格按主干。悖格另查寄干，选印没有展开明细，也要分清天寄、地寄。
+      for (const [time, ju, expected] of [
+        [
+          "2027-12-26T02:55",
+          8,
+          /时干.*正西.*地寄丁.*丙＋辛.*时宫悖格（丙加年干丁）/s,
+        ],
+        [
+          "2027-06-01T00:00",
+          3,
+          /通关.*正西惊门（不取）.*地寄庚.*悖格（丙加地盘值符）/s,
+        ],
+        [
+          "2027-06-03T00:00",
+          7,
+          /正西.*天寄丙、地寄丙.*壬＋壬.*悖格（天盘值符加丙）/s,
+        ],
+      ]) {
+        await set("#time", time);
+        await p.click("#pairRun");
+        await p.click('#pairResult [data-ju="' + ju + '"]');
+        await p.click('#pairResult [data-delta="1"]');
+        const paper = await printTrial();
+        A.match(paper, expected);
+        A.doesNotMatch(paper, /背格|貝格|贝格/);
+      }
       // 正西日宫、正南时宫。只留其中一方时，两张印件须指出不同的受限方。
       await set("#time", "2030-01-10T00:55");
       const place = n =>

@@ -9,6 +9,16 @@ function line(parent, tag, text, cls) {
   parent.append(el);
   return el;
 }
+// 悖格核主寄干。单张与批印没有展开明细，同宫寄干另列，不拼进主格。
+function hostedStems(cell) {
+  if (!cell.blocks.some(reason => reason.startsWith("悖格"))) return "";
+  return [
+    cell.sky.length > 1 && "天寄" + cell.sky.slice(1),
+    cell.ground.length > 1 && "地寄" + cell.ground.slice(1),
+  ]
+    .filter(Boolean)
+    .join("、");
+}
 // 只标日时用神宫的主干格名，兼格和寄干不能替代主格。
 export function layoutFace(page, board, r) {
   const face = line(page, "div", "", "pair-face");
@@ -30,7 +40,7 @@ export function layoutFace(page, board, r) {
       line(cell, "span", main, "pair-name");
     }
     const area = line(text, "div", "", "pair-role");
-    line(
+    const caption = line(
       area,
       "small",
       label +
@@ -43,6 +53,8 @@ export function layoutFace(page, board, r) {
         "　·　天" +
         x.star
     );
+    const hosted = hostedStems(x);
+    if (hosted) line(caption, "span", "（" + hosted + "）", "pair-hosted");
     line(
       area,
       "h3",
@@ -80,6 +92,7 @@ export function layoutFace(page, board, r) {
       const x = board.cells[m.n];
       const checks = [
         x.direction + x.door + "门（" + m.state + "）",
+        hostedStems(x),
         ...x.labels,
         ...m.issues,
         "对宫" + m.opposite.text.split("的对宫")[1],
@@ -87,7 +100,7 @@ export function layoutFace(page, board, r) {
       line(
         bridge,
         "p",
-        checks.join(" · "),
+        checks.filter(Boolean).join(" · "),
         m.state === "通关待审" ? "" : "pair-limit"
       );
     }
