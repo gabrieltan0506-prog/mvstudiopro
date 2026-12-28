@@ -101,19 +101,44 @@ function line(parent, tag, text) {
   parent.append(node);
   return node;
 }
-// W09 ¶3517–3518、4014、4191。只核对所选角色的已知记录，不从同宫推定发生了另一件事。
-const records = {
-  self: "正式职级变动",
-  post: "岗位调整",
-  boss: "上级提名",
-  peer: "接替人动向",
-};
-// 只区分回访事实，不额外推定任命日或到岗日。
-function recordEvents(point) {
-  return point.kind === "post"
-    ? [records.post, "岗位任命", "实际履职"]
-    : [records[point.kind]];
+// 只说明两次原问的取用差异，不增删本盘角色和冲填时段。
+export function rankSourceNote(c, anchor) {
+  const points = rankGroupOf(anchor);
+  if (
+    !points?.some(p => p.rankFaceSelf) ||
+    !isTimingPoint(c.time, anchor) ||
+    c.method !== "yinpan" ||
+    c.manual ||
+    c.purpose !== "question"
+  )
+    return "";
+  const has = (kind, stem, n) =>
+    points.some(p => p.kind === kind && p.stem === stem && p.n === n) &&
+    c.locate(stem) === n;
+  if (
+    /^2007-02-27T09:34(?::00)?$/.test(c.time) &&
+    has("self", "壬", 1) &&
+    has("peer", "壬", 1) &&
+    c.cells[7].ground === "癸" &&
+    c.locate("癸") === 6
+  )
+    return "书例对照（W09 第3961–3964段）　日干和月干都是壬，同在坎宫。原断以“兑宫癸”论直属主管九月有变动。按图，兑宫地盘为癸，天盘癸在乾宫。此例不改月干取用。本人年底工作变动与次年子年填坎论升职分开看，均未见后续回访。";
+  if (
+    /^2007-05-14T09:36(?::00)?$/.test(c.time) &&
+    has("self", "戊", 6) &&
+    has("peer", "乙", 7)
+  )
+    return "书例对照（W09 第4010–4014、4024、4035段）　本人戊在乾宫，原断十、十一月有离岗之象。月干乙在兑宫，酉月填兑只看接替人动向。6 月 6 日前是沟通期限，八月回访只说事情办成，未说明任命或交接日期。";
+  return "";
 }
+
+// W09 ¶3479–3483、3517–3518、3963、4014、4191。同宫只共享时段，不共享回访。
+const records = {
+  self: ["正式职级变动", "当事人工作变动"],
+  post: ["岗位调整", "岗位任命", "实际履职"],
+  boss: ["上级提名"],
+  peer: ["接替人动向", "直属主管变动", "同级人员变动"],
+};
 const instant = text => Date.parse(text + "+08:00");
 
 export function rankObservation(
@@ -124,7 +149,7 @@ export function rankObservation(
   day,
   clock,
   now = Date.now(),
-  event = records[point?.kind]
+  event = records[point?.kind]?.[0]
 ) {
   rankPalaces(c, slot);
   const row = rankSchedule(c.time, query.anchor, query).find(
@@ -143,7 +168,7 @@ export function rankObservation(
     )
   )
     throw Error("请重新选择本次升迁时段和对应的角色。");
-  if (!recordEvents(point).includes(event))
+  if (!records[point.kind].includes(event))
     throw Error("请核对本段角色与回访事项。");
   const { start, end } = observedRange(event, day, clock, now);
   const from = instant(row.start),
@@ -164,11 +189,13 @@ export function rankObservation(
           ? "与盘面问时同刻"
           : "包含问时，无法确定先后";
   const limit =
-    event === "岗位任命"
-      ? "只核任命时间，实际履职另核。"
-      : event === "实际履职"
-        ? "只核履职时间，不据此推定职级变动。"
-        : "只核时间，不代表已获任命。";
+    {
+      岗位任命: "只核任命时间，实际履职另核。",
+      实际履职: "只核履职时间，不据此推定职级变动。",
+      当事人工作变动: "工作有变动，不代表正式职级改变。",
+      直属主管变动: "仅核直属主管的动向，不推定有人接替或本人升职。",
+      同级人员变动: "仅核同级人员的动向，不推定此人参与竞争。",
+    }[event] ?? "只核时间，不代表已获任命。";
   return event + "记录" + match + "。" + order + "。" + limit;
 }
 
@@ -184,7 +211,10 @@ function rankRecordView(c, slot, query) {
   select.add(new Option("请选择本段事项", ""));
   for (const { point } of slot.roles)
     select.add(
-      new Option(records[point.kind] + " · " + point.palace + "宫", point.kind)
+      new Option(
+        point.role.split("（")[0] + " · " + point.palace + "宫",
+        point.kind
+      )
     );
   const fields = line(box, "div", "");
   select.oninput = () => {
@@ -192,14 +222,24 @@ function rankRecordView(c, slot, query) {
     const point = slot.roles.find(v => v.point.kind === select.value)?.point;
     if (!point) return;
     if (point.kind === "peer")
-      line(fields, "p", "仅在已知此人涉及接替时填写。沟通和正式交接另记。");
+      line(
+        fields,
+        "p",
+        "接替人动向仅在已知此人涉及接替时填写。直属主管或同级人员的变动另填，沟通不作正式交接。"
+      );
+    if (point.kind === "self")
+      line(
+        fields,
+        "p",
+        "当事人工作变动和职级变化可能发生在不同年份。只填已确认的事项。"
+      );
     if (point.kind === "post")
       line(
         fields,
         "p",
         "岗位调整、任命和实际履职可以不同日。只填已知的事项，各自与本段比较。"
       );
-    for (const event of recordEvents(point)) {
+    for (const event of records[point.kind]) {
       const entry = observedFields(event, (day, clock, now) =>
         rankObservation(c, slot, query, point, day, clock, now, event)
       );

@@ -1,7 +1,7 @@
 import A from "node:assert/strict";
 import test from "node:test";
 import { consult } from "./read.mjs";
-import { rankObservation } from "./rankReview.mjs";
+import { rankObservation, rankSourceNote } from "./rankReview.mjs";
 import { rankSchedule } from "./timing.mjs";
 
 const now = Date.parse("2010-01-01T12:00:00+08:00");
@@ -125,4 +125,52 @@ test("任命和履职只按本段岗位分核，禁止同宫上级代填或新�
     ["post", "确定升迁"],
   ])
     A.throws(() => review(kind, event, ""), /角色与回访事项/);
+});
+
+test("日月同壬，直属主管和当事人分核，不能串用回访或改取兑宫", () => {
+  const t = "2007-02-27T09:34";
+  const { c, slots, query, byKind } = sample(t);
+  const slot = slots.find(s => s.pillar === "壬子");
+  A.deepEqual(
+    slot.roles.map(({ point: p }) => [p.kind, p.n]),
+    [
+      ["self", 1],
+      ["peer", 1],
+    ]
+  );
+  const hit = (kind, event) =>
+    rankObservation(c, slot, query, byKind(kind), "2007-12-20", "", now, event);
+  A.match(hit("self", "当事人工作变动"), /落在本段.*不代表正式职级改变/);
+  A.match(hit("peer", "直属主管变动"), /落在本段.*不推定有人接替/);
+  A.match(hit("peer", "同级人员变动"), /落在本段.*不推定此人参与竞争/);
+  A.throws(() => hit("peer", "当事人工作变动"), /角色与回访事项/);
+  A.throws(() => hit("self", "直属主管变动"), /角色与回访事项/);
+  for (const { point } of slot.roles)
+    A.match(rankSourceNote(c, point), /兑宫地盘为癸.*天盘癸在乾宫.*子年填坎/);
+  A.equal(rankSourceNote({ ...c, manual: true }, query.anchor), "");
+  A.equal(rankSourceNote({ ...c, method: "chaibu" }, query.anchor), "");
+  A.equal(rankSourceNote({ ...c, purpose: "birth" }, query.anchor), "");
+});
+
+test("原问说明只随本人面问，沟通期限与回访不变成任命日期", () => {
+  for (const time of ["2007-02-27T09:34", "2007-05-14T09:36"]) {
+    const source = (t, options) => {
+      const { c, data } = consult(t, "rank", { present: true, ...options });
+      return rankSourceNote(c, data.timing[0]);
+    };
+    A.match(source(time + ":00"), /书例对照/);
+    A.equal(source(time + ":01"), "");
+    for (const options of [
+      { present: false },
+      { relation: "solo" },
+      { householder: "wife" },
+      { target: "father", clientSex: "male" },
+    ])
+      A.equal(source(time, options), "");
+  }
+  const { c, byKind } = sample("2007-05-14T09:36");
+  A.match(
+    rankSourceNote(c, byKind("peer")),
+    /离岗.*接替人动向.*沟通期限.*八月回访.*未说明任命/
+  );
 });

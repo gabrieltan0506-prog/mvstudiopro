@@ -107,8 +107,41 @@ const { pathToFileURL } = require("node:url");
       await p.select("#timingRole", "2");
       A.equal(await p.$(box), null);
       await open("乙未月", ["post", "boss"]);
+      await set("#time", "2007-02-27T09:34");
+      await open("壬子月", ["self", "peer"]);
+      const source = ".rank-schedule .rank-source";
+      A.match(
+        await text(source),
+        /直属主管九月.*兑宫地盘为癸.*天盘癸在乾.*年底工作变动.*子年填坎.*未见/
+      );
+      A.match(await text(select), /同级或直属主管/);
+      await p.select(select, "peer");
+      const record = name => box + ' [data-event="' + name + '"]';
+      const dateOf = name => record(name) + " input[type=date]";
+      const statusOf = name => text(record(name) + " [aria-live]");
+      await set(dateOf("直属主管变动"), "2007-12-21");
+      A.match(await statusOf("直属主管变动"), /落在本段.*不推定有人接替/);
+      await set(dateOf("同级人员变动"), "2007-09-21");
+      A.match(await statusOf("同级人员变动"), /不重合.*不推定此人参与竞争/);
+      A.equal(await statusOf("接替人动向"), "");
+      await p.select(select, "self");
+      A.equal(await p.$(record("直属主管变动")), null);
+      await set(dateOf("当事人工作变动"), "2007-12-15");
+      A.match(await statusOf("当事人工作变动"), /落在本段.*不代表正式职级改变/);
+      A.equal(await statusOf("正式职级变动"), "");
+      A.ok(await p.$eval(box, e => e.scrollWidth <= e.clientWidth + 1));
+      await p.emulateMediaType("print");
+      A.equal(await p.$eval(source, e => e.offsetHeight), 0);
+      await p.emulateMediaType("screen");
+      await set("#time", "2007-02-27T09:34:01");
+      await open("壬子月", ["self", "peer"]);
+      A.equal(await p.$(source), null);
       await set("#time", "2007-05-14T09:36");
       await open("己酉月", ["peer"]);
+      A.match(
+        await text(source),
+        /离岗.*酉月填兑.*沟通期限.*八月回访.*未说明任命或交接/
+      );
       await p.select(select, "peer");
       A.match(await text(box), /仅在已知此人涉及接替时填写/);
       await set(day, "2007-09-08");
@@ -135,7 +168,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "升迁四角色六项分段回验、换人清空、原盘与打印隔离通过"
+        "升迁四角色九项分段回验、换人清空、原盘与打印隔离通过"
       );
     }
   } finally {
