@@ -222,7 +222,7 @@ export function paymentPanel(c, mode, seats) {
   add(
     panel,
     "small",
-    "秒数不详留空，按该分钟核对。修改日期或时分会清空该项秒数。"
+    "秒数不详留空，按该分钟核对。更换或清空已填日期会清除该项时分秒。修改时分会清空秒数。"
   );
   if (mode === "loan")
     add(
@@ -398,10 +398,25 @@ export function paymentPanel(c, mode, seats) {
         !time.validity.valid;
       render();
     };
-    for (const input of [date, time]) {
-      input.oninput = changed;
-      sync.push(watchPartialInput(input, changed));
-    }
+    // 允许先填时分。已经绑定日期的时刻不能转用到另一日或日期不详的记录。
+    let previousDate = date.value;
+    time.oninput = changed;
+    const syncTime = watchPartialInput(time, changed);
+    const dateChanged = () => {
+      if (previousDate && previousDate !== date.value) {
+        time.value = "";
+        syncTime();
+      }
+      previousDate = date.value;
+      changed();
+    };
+    date.oninput = dateChanged;
+    const syncDate = watchPartialInput(date, dateChanged);
+    sync.push(() => {
+      previousDate = date.value;
+      syncDate();
+      syncTime();
+    });
     second.oninput = render;
   }
   reset.onclick = () => {

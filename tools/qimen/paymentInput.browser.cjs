@@ -84,7 +84,41 @@ const A = require("node:assert/strict");
         await set(second, "59");
         A.match(await result(), /问前.*乙巳/s);
         await set(date, "2023-04-18");
-        A.equal(await second.evaluate(el => el.value), "");
+        A.equal(await time.evaluate(el => el.value), "");
+        A.ok(await second.evaluate(el => el.disabled && !el.value));
+        A.match(await result(), /22:55 前.*丙午.*22:55 起.*丁未/s);
+        // 清空末栏不能留下孤立时分，遮掉仍有效的首栏或阻止改记日期不详。
+        const [firstDate, firstTime, firstSecond] = await p.$$(
+          panel + " input"
+        );
+        await set(firstDate, "2023-04-17");
+        await set(firstTime, "22:55");
+        await set(firstSecond, "01");
+        await set(time, "16:27");
+        await set(second, "06");
+        await set(date, "");
+        A.equal(await time.evaluate(el => el.value), "");
+        A.match(await result(), /2023-04-17 22:55:01 · 问后/);
+        A.equal((await p.$$(panel + " section")).length, 1);
+        if (mode === "repayment") {
+          await p.select(panel + " select", "unknown");
+          A.match(await result(), /实际收回 · 日期不详/);
+          await p.select(panel + " select", "");
+        }
+        await set(date, "2024-02-04");
+        const actual = await p.$eval(
+          panel + " section:last-child",
+          el => el.textContent
+        );
+        A.match(actual, /22:55 前.*22:55 起/s);
+        A.doesNotMatch(actual, /时支|2024-02-04 16:27/);
+        if (["business", "investment"].includes(mode))
+          A.match(actual, /立春.*年支 癸卯.*立春.*年支 甲辰/s);
+        await p.click(panel + " button");
+        // 首次录入仍允许先填时分。整表清空后不能继承前次的日期状态。
+        await set(time, "22:55");
+        await set(date, "2023-04-17");
+        A.match(await result(), /与问时同分钟.*丙午/s);
         await p.click(panel + " button");
         A.ok(await second.evaluate(el => el.disabled && !el.value));
         A.equal(await result(), "");
