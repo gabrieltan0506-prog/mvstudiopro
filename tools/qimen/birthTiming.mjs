@@ -209,6 +209,31 @@ function childPeriod(segment) {
   );
 }
 
+// 两种取法共用同一份取象说明。只用本项实际选中的柱位，不按同字另找一柱。
+function childFinding(r, part) {
+  const peer = r.partner;
+  const link = peer
+    ? `涉及原局${labels[peer.position]}${part}${peer.char}，`
+    : "";
+  const reason = {
+    combinesOfficer: "合官杀",
+    combinedBySeal: "被印合住",
+    harmed: "相穿",
+    clashed: "相冲",
+    punished: "相刑",
+    hurtLight: "有轻微牵制",
+    harmPending: "相穿条件未明",
+    otherRelation: "另有合制",
+  }[r.reason];
+  const state =
+    r.status === "counts"
+      ? "保留线索"
+      : r.status === "blocked"
+        ? "本项受限"
+        : "尚待核实";
+  return link + (reason ? reason + "，" : "") + state;
+}
+
 // 总则43、68、144。童限只列流年字与原局的关系，不把月柱当作外来运字再计一次。
 function childAnnual(chart, segment, natal, yearData) {
   if (!childPeriod(segment)) return "";
@@ -243,33 +268,24 @@ function childAnnual(chart, segment, natal, yearData) {
       const other = context.find(
         v => v.layer === "annual" && v.kind === r.kind
       );
+      if (!other) return start + "未找到对应的月柱代运依据，尚待核实";
       if (
-        other?.status !== r.status ||
-        other.reason !== r.reason ||
-        other.partner?.position !== r.partner?.position
+        other.status === r.status &&
+        other.reason === r.reason &&
+        other.partner?.position === r.partner?.position
       )
-        return start + "计入月柱代运背景后条件有别，尚待核实";
-      const peer = r.partner;
-      const link = peer
-        ? `涉及原局${labels[peer.position]}${part}${peer.char}，`
-        : "";
-      const reason = {
-        combinesOfficer: "合官杀",
-        combinedBySeal: "被印合住",
-        harmed: "相穿",
-        clashed: "相冲",
-        punished: "相刑",
-        hurtLight: "有轻微牵制",
-        harmPending: "相穿条件未明",
-        otherRelation: "另有合制",
-      }[r.reason];
-      const state =
-        r.status === "counts"
-          ? "保留线索"
-          : r.status === "blocked"
-            ? "本项受限"
-            : "尚待核实";
-      return start + link + (reason ? reason + "，" : "") + state;
+        return start + childFinding(r, part);
+      return (
+        start +
+        "单看流年，" +
+        childFinding(r, part) +
+        "。计入月柱代运" +
+        stem +
+        branch +
+        "后，" +
+        childFinding(other, part) +
+        "。两种取法有分歧，尚待核实"
+      );
     })
     .join("。");
 }

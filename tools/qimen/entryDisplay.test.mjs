@@ -312,10 +312,24 @@ A.match(
   childView([2016, 6, 15, 4, 16, "female"], 2017),
   /日支辰，另有合制，尚待核实/
 );
-A.match(
-  childView([2010, 12, 14, 14, 27, "male"], 2017),
-  /年支酉本气辛（伤官），计入月柱代运背景后条件有别，尚待核实/
-);
+// 同一食伤按两种背景取到的柱位不同，保留两条依据，不把某柱的分歧推到其他柱。
+for (const method of ["yinpan", "chaibu", "zhirun"]) {
+  const different = childView([1973, 5, 2, 20, 14, "male"], 1981, method);
+  A.match(different, /年干辛（伤官），涉及原局月干丙，被印合住，本项受限/);
+  A.match(
+    different,
+    /年支酉本气辛（伤官），单看流年.*原局月支辰，另有合制.*计入月柱代运丙辰.*原局日支戌，相穿，本项受限.*分歧.*尚待核实/
+  );
+  A.equal(different.split("日干戊生年支酉").length, 2);
+  const separate = childView([1975, 10, 19, 20, 14, "female"], 1981, method);
+  A.match(separate, /年支酉本气辛（伤官），涉及原局月支戌，相穿，本项受限/);
+  A.doesNotMatch(separate, /年支酉本气辛（伤官），单看流年/);
+  A.equal(separate.match(/分歧待核，不据此定应期/g)?.length, 2);
+  A.match(
+    childView([2010, 12, 14, 14, 27, "male"], 2017, method),
+    /年支酉本气辛（伤官），单看流年.*原局日支戌，相穿，本项受限.*计入月柱代运..后，保留线索.*分歧.*尚待核实/
+  );
+}
 
 // 经营仅限段首已满18岁。逐段判，保留已有的岗位和流月对照。
 {
