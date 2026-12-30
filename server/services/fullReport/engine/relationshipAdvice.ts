@@ -7,14 +7,20 @@ type Period = {
   pillar: string;
   phases?: readonly { start: string; active: string }[];
 };
-const pair =
-  /^(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])(穿(?:（害）)?|刑|三刑|克|生|沖)(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])$/;
-function evidence(text: string) {
-  const m = text
+const quotedPair =
+  /(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])(穿(?:（害）)?|刑|三刑|克|生|沖)(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])/g;
+const pair = new RegExp("^" + quotedPair.source + "$");
+function columnPair(first: string, second: string) {
+  return [first, second].sort().join("|");
+}
+function normalizePair(text: string) {
+  return text
     .replaceAll("运", "運")
     .replaceAll("时", "時")
-    .replaceAll("冲", "沖")
-    .match(pair);
+    .replaceAll("冲", "沖");
+}
+function evidence(text: string) {
+  const m = normalizePair(text).match(pair);
   if (!m) return;
   const [, left, a, verb, right, b] = m;
   const pos = [left, right];
@@ -31,6 +37,7 @@ function evidence(text: string) {
   if (!collision && !(is("酉戌") && a === "戌")) return;
   return {
     kind,
+    columns: columnPair(left + a, right + b),
     a,
     b,
     verb,
@@ -45,20 +52,30 @@ function evidence(text: string) {
 // 只在追问点名某组地支时调整三条依据的次序。先由调用方裁切可见运段，
 // 匹配时略去日期，给回答端仍保留整行及其起止日，不根据问句另推生克。
 export function questionBasis(basis: readonly string[], question: string) {
+  // 复述“流年戌生日酉”时，两侧柱位都要相同。换运后的生克仍以原段为准。
+  const columns = new Set<string>();
+  const remaining = normalizePair(question)
+    .replace(/\s+/g, "")
+    .replaceAll("(害)", "（害）")
+    .replace(quotedPair, (_, left, a, _verb, right, b) => {
+      columns.add(columnPair(left + a, right + b));
+      return " ";
+    });
   const pairs = Array.from(
-    question.matchAll(
-      /([子丑寅卯辰巳午未申酉戌亥])(?:穿|刑|克|生|冲)?([子丑寅卯辰巳午未申酉戌亥])/g
+    remaining.matchAll(
+      /([子丑寅卯辰巳午未申酉戌亥])(?:穿|刑|克|生|沖)?([子丑寅卯辰巳午未申酉戌亥])/g
     ),
     ([, a, b]) => a + b
   );
-  if (!pairs.length) return basis.slice(0, 3);
+  if (!pairs.length && !columns.size) return basis.slice(0, 3);
   const dated: string[] = [],
     named: string[] = [],
     other: string[] = [];
   for (const line of basis) {
     const text = line.split(" · ").at(-1)!;
     const hit = evidence(text);
-    if (!hit || !pairs.some(hit.is)) other.push(line);
+    if (!hit || (!columns.has(hit.columns) && !pairs.some(hit.is)))
+      other.push(line);
     else if (text !== line) dated.push(line);
     else named.push(line);
   }

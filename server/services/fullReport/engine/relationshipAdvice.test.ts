@@ -63,3 +63,32 @@ it("点名某组地支时两段日期优先，问句不改原判或其他问题�
     questionBasis([...basis, "流月子穿（害）年未"], "未子穿的依据呢？")[0]
   ).toBe("流月子穿（害）年未");
 });
+
+it("原文追问保留两侧柱位，换运前后按实际依据，不采信问句中的生克", () => {
+  const basis = [
+    "當令戌",
+    "運戌克日酉",
+    "流年戌克時酉",
+    "2018-04-30 至 2018-04-30 · 流年戌克日酉",
+    "2018-05-01 至 2019-02-03 · 流年戌生日酉",
+  ];
+  expect(questionBasis(basis, "为什么是流年戌生日酉？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[0],
+  ]);
+  expect(
+    questionBasis(
+      [...basis, "流月子穿（害）年未"],
+      "為何流月子 穿(害) 年未？"
+    )[0]
+  ).toBe("流月子穿（害）年未");
+  const current = basis.filter(v => v !== basis[3]);
+  expect(questionBasis(current, "為何流年戌克日酉？")[0]).toBe(basis[4]);
+  expect(questionBasis(current, "為何年戌克流月酉？")).toEqual(
+    current.slice(0, 3)
+  );
+  expect(
+    questionBasis([...basis, "流月子沖時午"], "为何流月子冲时午？")[0]
+  ).toBe("流月子沖時午");
+});

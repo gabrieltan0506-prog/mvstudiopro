@@ -1146,6 +1146,17 @@ it.each([
         expect(details).toContain(date < change ? oldHit : newHit);
         expect(details).not.toContain(date < change ? newHit : oldHit);
         expect(details.split("、").length).toBeLessThanOrEqual(3);
+        const quoted = factsFor(
+          { ...named, question: "為何是「" + newHit + "」？" },
+          context,
+          true
+        ).find(f => f.sources[0].id === "m-" + month.id)!;
+        const reasons = quoted.text.split("传统取象：").at(-1)!.split("、");
+        expect(reasons[0]).toContain(date < change ? oldHit : newHit);
+        expect(reasons.join("、")).not.toContain(
+          date < change ? newHit : oldHit
+        );
+        expect(reasons.length).toBeLessThanOrEqual(3);
         expect(
           factsFor(named, context, false)
             .map(f => f.text)
