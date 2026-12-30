@@ -135,6 +135,7 @@ export function factsFor(
 ): Fact[] {
   const { scope, reference } = input;
   let r = reference;
+  let citationPage = reference.page;
   const facts: Fact[] = [];
   const add = (
     id: string,
@@ -143,7 +144,7 @@ export function factsFor(
     more: ChatSource[] = []
   ) => {
     if (!body.trim() || unsafe(body) || unsafe(title)) return;
-    const prefix = r.page ? "第" + r.page + "页 · " : "";
+    const prefix = citationPage ? "第" + citationPage + "页 · " : "";
     facts.push({
       text: cn(body),
       sources: [
@@ -631,6 +632,11 @@ export function factsFor(
       );
     }
     return facts;
+  }
+  // 下拉选择和旧请求可能只带年月日。按原书目录补引用，不改变请求范围和重试凭据。
+  if (!citationPage && year && order.length) {
+    const key = month ? "m-" + month.id : "annual-actions";
+    citationPage = order.indexOf(key) + 1;
   }
   const day = r.date && month?.days.find(t => t.date === r.date);
   if (day)

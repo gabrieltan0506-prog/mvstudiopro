@@ -705,7 +705,7 @@ it("五年与二十四节月从选择器、书页和阅读轴提问时对应同�
   for (const y of report.years) {
     const direct = read({ year: y.year });
     const onAxis = read(selectReportAxis(view, "year", y.year).reference);
-    expect(onAxis.map(f => f.text)).toEqual(direct.map(f => f.text));
+    expect(onAxis).toEqual(direct);
     expect(onAxis[0].sources[0].title).toContain("第11页");
     expect(onAxis[0].sources[0].id).toBe("year-" + y.year);
   }
@@ -714,13 +714,14 @@ it("五年与二十四节月从选择器、书页和阅读轴提问时对应同�
     const onAxis = read(selectReportAxis(view, "month", m.id).reference);
     const byPage = read({ page: 13 + i });
     expect(onAxis).toEqual(byPage);
-    expect(byPage.map(f => f.text)).toEqual(direct.map(f => f.text));
+    expect(byPage).toEqual(direct);
     expect(byMonth[i].text).toContain(m.id);
     expect(byMonth[i].text).toContain(interfaceText(m.money.label));
     expect(byMonth[i].sources[0].title).toContain("第12页");
     expect(byPage[0].sources[0].title).toContain(interfaceText(m.tag));
     for (const day of [m.days[0], m.days.at(-1)!]) {
       const named = read(selectReportAxis(view, "day", day.date).reference);
+      expect(read({ date: day.date })).toEqual(named);
       expect(named[0].sources[0].id).toBe("day-" + day.date);
       expect(named[0].sources[0].title).toContain("第" + (13 + i) + "页");
       expect(named[1].sources[0].id).toBe("m-" + m.id);

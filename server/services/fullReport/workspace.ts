@@ -462,15 +462,10 @@ export function workspace(member: Member, dep: Dependencies) {
         ? pages[req.reference.page - 1]
         : undefined;
       const medical = page === "medical";
-      // 年度总览、行动、整页与单年可能引用同一个 year 编号。
-      const annual =
-        page === "annual" ||
-        page === "annual-actions" ||
-        (!req.reference.page &&
-          req.reference.year &&
-          !req.reference.month &&
-          !req.reference.date);
-      const calendar = calendarReferences(req, data, pages);
+      // 同一节月或同一天可从选择器和原书页进入，其余引用只续接原范围。
+      const references = calendarReferences(req, data, pages) ?? [
+        req.reference,
+      ];
       // 原書回答仍可回看。問卷換版後不再轉送舊內容，預防對照也不能混進一般章節。
       const history = (current.messages ?? [])
         .filter(
@@ -489,27 +484,19 @@ export function workspace(member: Member, dep: Dependencies) {
         )
         .filter(m => {
           if (req.scope !== "report") return true;
-          // 以原请求号和原问题复核引用范围。生时同年不同运段还须匹配段首日。
-          if (
-            calendar ||
-            req.reference.date ||
-            page === "birth-grid" ||
-            annual ||
-            page === "months"
-          )
-            return (calendar ?? [req.reference]).some(
-              reference =>
-                m.fingerprint ===
-                sha(
-                  encode({
-                    ...req,
-                    requestId: m.requestId,
-                    reference,
-                    question: m.question,
-                  })
-                )
-            );
-          return !m.reply.sources.some(s => s.id.startsWith("birth-"));
+          // 不同页可能共用同一来源，按原请求复核，避免切回原局时混入岁月日的答复。
+          return references.some(
+            reference =>
+              m.fingerprint ===
+              sha(
+                encode({
+                  ...req,
+                  requestId: m.requestId,
+                  reference,
+                  question: m.question,
+                })
+              )
+          );
         })
         .slice(-6)
         .map(m => ({ question: m.question, answer: m.reply.answer }));

@@ -1158,6 +1158,78 @@ it.each([false, true])(
   30000
 );
 
+it.each([false, true])(
+  "命书切回原局页或全部范围时不带入其他页及岁月日的答复，旧版 %s",
+  async legacy => {
+    const { x, app } = mealFixture(legacy);
+    const { id } = await app.purchase(firstOrder());
+    const { view } = await app.read({ id });
+    const { natal, strength, months } = view!.pages!;
+    const m = view!.months[0];
+    const base = { ...question(), scope: "report" as const };
+    const history: string[][] = [];
+    const capture = async ({ payload }: { payload: string }) => {
+      const { history: prior } = JSON.parse(payload);
+      history.push(prior.map((m: { question: string }) => m.question));
+      return JSON.stringify({ answer: "请核对本次安排。", citations: [0] });
+    };
+    x.ask.mockImplementation((req, ctx) =>
+      answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+    );
+    const refs = [
+      { month: m.id },
+      { page: natal },
+      { page: months[m.id] },
+      { date: m.start },
+      { page: strength },
+      { year: m.year },
+      { page: natal },
+      {},
+      { page: strength },
+      {},
+    ];
+    const questions = refs.map((_, i) => "如何理解第" + i + "项？");
+    for (const [i, reference] of Array.from(refs.entries())) {
+      const request = {
+        ...base,
+        requestId: randomUUID(),
+        question: questions[i],
+        reference,
+      };
+      const reply = await app.chat({ id, request });
+      expect(reply.status).toBe("answered");
+      if (i === 6) expect(await x.open().chat(id, request)).toEqual(reply);
+    }
+    expect(history).toEqual([
+      [],
+      [],
+      [questions[0]],
+      [],
+      [],
+      [],
+      [questions[1]],
+      [],
+      [questions[4]],
+      [questions[7]],
+    ]);
+    const recent = (await x.open().read(id)).recent;
+    expect(recent.map(m => m.question)).toEqual(questions);
+    expect(recent[0].reply.sources).toEqual(recent[2].reply.sources);
+    expect(recent[3].reply.sources[0].title).toContain(
+      "第" + months[m.id] + "页"
+    );
+    expect(recent[5].reply.sources[0].title).toContain(
+      "第" + view!.pages!.actions + "页"
+    );
+    expect(recent[7].reply.sources[0].title).not.toMatch(/^第\d+页/);
+    expect(Array.from(x.charges.values())).toEqual([
+      500,
+      ...refs.map(() => 18),
+    ]);
+  },
+  30000
+);
+
 it("同一会话流年追问按年度、页码与整页范围分别续接", async () => {
   const { x, app, id } = await bookFixture("yinpan", true);
   const { view } = await app.read(id);
