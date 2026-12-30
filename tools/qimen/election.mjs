@@ -559,7 +559,8 @@ export function layoutWindow(time) {
     time.replace("T", " ") +
     "–" +
     (end < time.slice(11, 16) ? "次日" : "") +
-    end
+    end +
+    "（不含结束时刻）"
   );
 }
 

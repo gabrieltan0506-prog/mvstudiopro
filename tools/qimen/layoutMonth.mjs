@@ -83,13 +83,17 @@ export function* monthTrials(month, places, review) {
   }
 }
 
-function caption(entry) {
+function openingCaption(entry) {
   return [
     "开局 " +
       (entry.endExclusive
         ? layoutWindow(entry.time)
         : entry.time.replace("T", " ")),
     layoutDeadline(entry.time),
+  ].join("　");
+}
+function placementCaption(entry) {
+  return [
     entry.dun + "遁" + entry.ju + "局",
     turnLabel(entry.delta),
     ...entry.roles.map(
@@ -223,7 +227,11 @@ function sheet(entry, places, actual, printOnly = false) {
   const article = document.createElement("div");
   article.className = "layout-sheet";
   const title = document.createElement("strong");
-  title.textContent = caption(entry);
+  title.append(
+    openingCaption(entry),
+    printOnly ? document.createElement("br") : "　",
+    placementCaption(entry)
+  );
   const meta = document.createElement("p");
   meta.textContent =
     c.pillars.join("　") +
@@ -299,7 +307,7 @@ function showMonthNow(root, all, rest, offerSite) {
       note = document.createElement("p");
     const single = e.kind === "rest";
     summary.textContent = [
-      "开局 " + e.time.replace("T", " ") + "–" + periodEnd(e.time),
+      "开局 " + layoutWindow(e.time),
       layoutDeadline(e.time),
       (e.original === e.ju ? "原局" : "自选") + e.dun + "遁" + e.ju + "局",
       turnLabel(e.delta),
@@ -481,8 +489,12 @@ export function bindLayoutMonth($, active, chosen, pick) {
           label.append(check, " 选印");
           row.append(label);
         }
-        summary.textContent =
-          entry.state + "　" + caption(entry) + "　" + entry.opposite.text;
+        summary.textContent = [
+          entry.state,
+          openingCaption(entry),
+          placementCaption(entry),
+          entry.opposite.text,
+        ].join("　");
         details.append(summary);
         details.ontoggle = () => {
           if (!valid() || !details.open || details.childElementCount > 1)

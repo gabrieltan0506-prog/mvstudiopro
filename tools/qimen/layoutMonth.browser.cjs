@@ -55,6 +55,7 @@ const A = require("node:assert/strict"),
       A.equal((await p.$$(panel + " details")).length, 12);
       A.equal((await p.$$(panel + " input")).length, 6);
       const summary = panel + ">div:nth-of-type(4) summary";
+      A.match(await text(summary), /开局 .*（不含结束时刻）/);
       await p.click(summary);
       await p.waitForSelector(".layout-sheet");
       A.match(
@@ -78,6 +79,11 @@ const A = require("node:assert/strict"),
             sheet.textContent.includes("四害待解"),
             sheet.textContent.includes("逆转"),
           ];
+          window.headings = [...sheet.children].map(e =>
+            [...e.querySelector("strong").childNodes]
+              .map(n => (n.nodeName === "BR" ? "\n" : n.textContent))
+              .join("")
+          );
           window.deadlines = [...sheet.children].map(
             e =>
               e.textContent.match(
@@ -90,6 +96,13 @@ const A = require("node:assert/strict"),
       });
       await p.click("#layoutMonthPrint");
       A.deepEqual(await p.evaluate(() => window.book), [5, 90, false, false]);
+      for (const heading of await p.evaluate(() => window.headings)) {
+        A.match(
+          heading,
+          /^开局 .*（不含结束时刻）　九天内布完 .*22:55 前\n[阴阳]遁[1-9]局　(?:原位|顺转[1-7]宫)/
+        );
+        A.equal(heading.match(/不含结束时刻/g)?.length, 1);
+      }
       const deadlines = await p.evaluate(() => window.deadlines);
       A.equal(deadlines.length, 5);
       A.ok(deadlines.every(Boolean));
@@ -146,7 +159,7 @@ const A = require("node:assert/strict"),
         ["12:54:59", true]
       );
       await p.click(".layout-use");
-      A.match(await text(panel), /不含结束时刻/);
+      A.match(await text(panel), /请填入所选时段内的北京时间，不含结束时刻/);
       const repeat = async check => {
         for (const id of ["#yinpan", "#job", "#askMode"]) {
           await p.click(id);
@@ -154,7 +167,7 @@ const A = require("node:assert/strict"),
         }
       };
       await repeat(async () => {
-        A.match(await text(panel), /不含结束时刻/);
+        A.match(await text(panel), /请填入所选时段内的北京时间，不含结束时刻/);
         A.match(await text("#layoutMonthPrint"), /5 盘/);
         A.equal(
           await p.$eval(panel + " input[type=time]", e => e.value),

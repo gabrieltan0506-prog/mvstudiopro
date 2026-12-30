@@ -341,7 +341,7 @@ export function bindPlan($, pick) {
           .join(" · ");
         const details = [
           "试排 " + o.time.replace("T", " "),
-          "同段复核 " + layoutTrialWindow(o.time) + "（不含结束时刻）",
+          "同段复核 " + layoutTrialWindow(o.time),
           layoutDeadline(o.time),
           route,
         ];

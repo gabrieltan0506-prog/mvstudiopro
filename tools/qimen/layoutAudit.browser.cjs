@@ -130,6 +130,7 @@ async function checkSwitch(page, selector, labels) {
         /顺转7宫.*单盘对照.*奇仪顺遂.*推动合作，协调上下关系.*日宫休门方位不合.*时宫伤门不取/s
       );
       A.doesNotMatch(trial, /可用于/);
+      A.match(trial, /开局 2028-04-20 20:55–22:55（不含结束时刻）/);
       // 主格按主干。悖格另查寄干，选印没有展开明细，也要分清天寄、地寄。
       for (const [time, ju, expected] of [
         [
@@ -256,12 +257,12 @@ async function checkSwitch(page, selector, labels) {
       const stale = await p.$(panel + ".audit-use");
       await set(clock, "23:59:41");
       await p.click(panel + ".audit-use");
-      A.match(await text(panel), /不含结束时刻/);
+      A.match(await text(panel), /请填入所选时段内的北京时间，不含结束时刻/);
       for (const date of [day, ""]) {
         await filter(3, date);
         A.equal(await text(page), original);
         A.equal(await p.$eval(clock, el => el.value), "23:59:41");
-        A.match(await text(panel), /不含结束时刻/);
+        A.match(await text(panel), /请填入所选时段内的北京时间，不含结束时刻/);
       }
       await set(clock, (await p.$eval(clock, el => el.min)) + ":45");
       await button("下一盘");
@@ -270,7 +271,10 @@ async function checkSwitch(page, selector, labels) {
       A.equal(await p.$("#shift[open]"), null);
       await button("上一盘");
       A.equal(await text(page), original);
-      A.doesNotMatch(await text(panel), /不含结束时刻/);
+      A.doesNotMatch(
+        await text(panel),
+        /请填入所选时段内的北京时间，不含结束时刻/
+      );
       A.equal(await p.$eval(clock, el => el.value === el.min), true);
       await filter(1, "青龙回首");
       await filter(4, "starOnly");
@@ -545,7 +549,7 @@ async function checkSwitch(page, selector, labels) {
         await choose("3局.*顺转5宫.*四害待解");
         await set(panel + "input[type=time]", "23:59");
         await p.click(panel + ".audit-use");
-        A.match(await text(panel), /不含结束时刻/);
+        A.match(await text(panel), /请填入所选时段内的北京时间，不含结束时刻/);
         const minute = await p.$eval(panel + "input[type=time]", n => n.min);
         await set(panel + "input[type=time]", minute + ":00");
         await p.click(panel + ".audit-use");
