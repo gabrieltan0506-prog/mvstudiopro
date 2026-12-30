@@ -51,6 +51,7 @@ import { NATIVE_REPORT_THEME_OPTIONS, type NativeReportThemeChoice } from "../..
 import { ManhuaRestructureControl } from "@/components/ManhuaRestructureControl";
 import { buildManhuaRestructureParams } from "@/lib/manhuaRestructure";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { IdeaRequest } from "@shared/videoIdeaRecommendation";
 import { VideoIdeaPanel } from "@/components/platform/VideoIdeaPanel";
 import { XhsContentGrowthPanel, XhsGrowthEvidenceView } from "@/components/platform/XhsContentGrowthPanel";
 import { XHS_CONTENT_SKILL_ID, xhsTopicCount } from "@shared/xhsContentStrategy";
@@ -4471,6 +4472,8 @@ export default function PlatformPage() {
   }, [editingShortlistTitle, editingShortlistTopicId]);
   const generateTopicShortlistMutation = trpc.mvAnalysis.generatePlatformTopicShortlist.useMutation();
   const submittingShortlist = useRef(false);
+  const activeIdeaProfile = useRef(focusPrompt);
+  activeIdeaProfile.current = focusPrompt;
   const activeIdeaUser = useRef(workbenchUserKey);
   activeIdeaUser.current = workbenchUserKey;
   /** 免费试跑还剩几次；打码位数量也读它 */
@@ -5370,12 +5373,14 @@ export default function PlatformPage() {
         limit={xhsMode ? 8000 : 6000}
         recommendation={{
           authenticated: Boolean(isAuthenticated && workbenchUserKey),
-          ready: shortlistFreeQuota?.supportsIdeaRecommendations === true,
+          ready: shortlistFreeQuota?.supportsIdeaChat === true,
           busy: generateTopicShortlistMutation.isPending || shortlistExpandBusy,
           count: effectiveShortlistCount,
           cost: user?.role === "admin" || user?.role === "supervisor" ? 0 : topicShortlistPrice.total,
           freeCount: shortlistFreeQuota?.nextFree && user?.role !== "admin" && user?.role !== "supervisor" ? Math.min(shortlistFreeQuota.freeTopics, effectiveShortlistCount) : undefined,
-          onRequest: (positioning, freeTrial) => void runCreateTopicShortlist({ freeTrial, ideaRequest: { positioning } }),
+          currentTopicId: topicShortlist[0]?.id,
+          onView: () => scrollToPlatformSection("platform-topic-shortlist"),
+          onRequest: (ideaRequest, freeTrial) => runCreateTopicShortlist({ freeTrial, ideaRequest }),
         }}
         onApply={next => {
           setFocusPrompt(next);
@@ -11803,7 +11808,7 @@ export default function PlatformPage() {
         ? toolsPrimaryCta
         : createPrimaryCta;
 
-  const runCreateTopicShortlist = useCallback(async (opts?: { freeTrial?: boolean; ideaRequest?: { positioning: string } }) => {
+  const runCreateTopicShortlist = useCallback(async (opts?: { freeTrial?: boolean; ideaRequest?: IdeaRequest }) => {
     if (submittingShortlist.current || generateTopicShortlistMutation.isPending || shortlistExpandBusy) return;
     const freeTrial = Boolean(opts?.freeTrial);
     if (!focusPrompt.trim()) {
@@ -11837,7 +11842,7 @@ export default function PlatformPage() {
     try {
       const existingTitles = [
         ...(platformContent?.contentBlueprints || []).map((b: { title?: string }) => String(b?.title || "")),
-        ...topicShortlist.map((t) => t.title),
+        ...(opts?.ideaRequest?.chat?.history.length ? [] : topicShortlist.map((t) => t.title)),
       ].filter(Boolean);
       const t0 = Date.now();
       const res = await generateTopicShortlistMutation.mutateAsync({
@@ -11855,6 +11860,12 @@ export default function PlatformPage() {
       });
       const topics = res.topics || [];
       if (activeIdeaUser.current !== workbenchUserKey) return;
+      if (opts?.ideaRequest?.chat && activeIdeaProfile.current.trim() !== focusPrompt.trim()) {
+        if (freeTrial) void refetchShortlistQuota();
+        toast.warning("提交后简介已改变，本轮按原简介生成，未覆盖新选题。请核对额度记录。");
+        return;
+      }
+      if (opts?.ideaRequest?.chat && !res.advisorReply) throw new Error("本轮缺少顾问答复，请核对初选记录。");
       if (opts?.ideaRequest && (!topics.length || topics.some(t => !t.videoIdeaId))) {
         throw new Error("本次没有返回完整的创意推荐，请核对选题记录，原选题已保留。");
       }
@@ -11863,7 +11874,7 @@ export default function PlatformPage() {
       if (freeTrial) void refetchShortlistQuota();
       setSelectedShortlistIds([]);
       setCreateStep("result");
-      scrollToPlatformSection("platform-topic-shortlist");
+      if (!opts?.ideaRequest?.chat) scrollToPlatformSection("platform-topic-shortlist");
       pushShortlistDebug(
         `面板返回 topics=${topics.length} · ${Math.round((Date.now() - t0) / 1000)}s`,
       );
@@ -11895,6 +11906,7 @@ export default function PlatformPage() {
           ? `免费试跑出了 ${topics.length} 条；还有 ${Number(res.maskedCount) || 0} 条要解锁才会生成。`
           : `已生成 ${topics.length} 条初选${res.chargedCredits ? `（扣 ${res.chargedCredits} 点）` : ""}；挑完再点「就写这条」。`,
       );
+      if (opts?.ideaRequest?.chat && res.advisorReply) return { reply: res.advisorReply, topics };
     } catch (err) {
       if (activeIdeaUser.current !== workbenchUserKey) return;
       const msg = err instanceof Error ? err.message : String(err);

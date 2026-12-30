@@ -1,4 +1,4 @@
-import { ideaProfileError } from "@shared/videoIdeaRecommendation";
+import { VideoIdeaAdvisor, type AdvisorControls } from "./VideoIdeaAdvisor";
 import { useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { ideaCategories, videoIdeas } from "@shared/videoIdeaCatalog";
@@ -7,15 +7,7 @@ import { appendIdea, ideaChannels, suggestIdeas } from "@/lib/videoIdeas";
 type Props = {
   profile: string;
   limit: number;
-  recommendation: {
-    authenticated: boolean;
-    ready: boolean;
-    busy: boolean;
-    count: number;
-    cost: number;
-    freeCount?: number;
-    onRequest: (positioning: string, free: boolean) => void;
-  };
+  recommendation: AdvisorControls;
   onApply: (next: string) => void;
 };
 
@@ -24,9 +16,6 @@ const field =
   "min-w-0 w-full rounded-lg border border-slate-600 bg-[#101c28] px-3 py-2.5 text-sm text-slate-100 focus-visible:outline-sky-300";
 
 export function VideoIdeaPanel(props: Props) {
-  const [positioning, setPositioning] = useState("");
-  const rec = props.recommendation;
-  const issue = ideaProfileError(props.profile, props.limit);
   const [open, setOpen] = useState(false);
   return (
     <details
@@ -42,65 +31,8 @@ export function VideoIdeaPanel(props: Props) {
         </span>
         <ChevronDown aria-hidden className="size-5 group-open:rotate-180" />
       </summary>
-      {open && (
-        <>
-          <section
-            className="mx-5 mb-5 rounded-xl border border-sky-200/20 bg-[#102337] p-4 sm:mx-7"
-            aria-label="按人设推荐"
-          >
-            <h3 className="font-semibold text-sky-100">按我的人设推荐</h3>
-            <p className="mt-1 text-sm leading-6 text-slate-300">
-              结合上方简介和账号定位，从全部 100
-              条创意里挑选，生成适合你的选题、理由和拍法。沿用选题初选的额度，成功后更新下方选题。
-            </p>
-            <label className="mt-3 block text-sm">
-              补充账号定位（选填，仅本次）
-              <input
-                value={positioning}
-                maxLength={300}
-                onChange={e => setPositioning(e.target.value)}
-                className={field + " mt-2"}
-                disabled={rec.busy}
-                placeholder="例如，给职场新人讲沟通，主打办公室情景短剧"
-              />
-            </label>
-            <div className="mt-3 flex flex-wrap gap-3">
-              {rec.freeCount ? (
-                <button
-                  type="button"
-                  className="rounded-lg bg-sky-200 px-4 py-2 text-sm font-semibold text-slate-950 disabled:opacity-50"
-                  disabled={
-                    rec.busy || !rec.ready || !rec.authenticated || !!issue
-                  }
-                  onClick={() => rec.onRequest(positioning.trim(), true)}
-                >
-                  免费推荐 {rec.freeCount} 个选题
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="rounded-lg border border-sky-200/60 px-4 py-2 text-sm text-sky-100 disabled:opacity-50"
-                disabled={
-                  rec.busy || !rec.ready || !rec.authenticated || !!issue
-                }
-                onClick={() => rec.onRequest(positioning.trim(), false)}
-              >
-                推荐 {rec.count} 个选题 · {rec.cost} 点
-              </button>
-            </div>
-            <p role="status" className="mt-2 text-xs text-slate-300">
-              {!rec.authenticated
-                ? "请先登录，再使用个性化推荐。"
-                : !rec.ready
-                  ? "暂未确认推荐服务是否可用，可以先浏览下方创意。"
-                  : rec.busy
-                    ? "正在处理创作请求，请稍候…"
-                    : issue}
-            </p>
-          </section>
-          <IdeaBrowser {...props} />
-        </>
-      )}
+      <VideoIdeaAdvisor key={props.profile.trim()} {...props} />
+      {open && <IdeaBrowser {...props} />}
     </details>
   );
 }

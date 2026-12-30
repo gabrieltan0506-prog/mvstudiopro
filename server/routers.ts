@@ -6250,7 +6250,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
         countPlatformTopicShortlistFreeToday(userId),
       ]);
       // 旧后端会忽略新参数并按普通初选计费。让新前台先确认能力再开放入口。
-      return { ...resolvePlatformTopicShortlistQuota({ usedEver, usedToday }), supportsIdeaRecommendations: true };
+      return { ...resolvePlatformTopicShortlistQuota({ usedEver, usedToday }), supportsIdeaRecommendations: true, supportsIdeaChat: true };
     }),
 
     /**

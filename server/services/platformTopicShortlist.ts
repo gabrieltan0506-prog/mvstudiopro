@@ -1,6 +1,6 @@
 import { assertCompleteTopicText, bindTopicEvidence, resolveTopicWindowDays } from "../../shared/platformTopicIntegrity";
 import { buildMarketingPrompt, isMarketingContext } from "../../shared/marketingSkills.js";
-import { bindVideoIdea, ideaContext, ideaInstructions } from "./videoIdeaRecommendation.js";
+import { advisorInstructions, validateAdvisorReply, bindVideoIdea, ideaContext, ideaInstructions } from "./videoIdeaRecommendation.js";
 import type { IdeaRequest } from "../../shared/videoIdeaRecommendation.js";
 import { readShortlistTrendBriefs } from "./platformTopicTrends";
 import { assertSpokenPerformance } from "../../shared/spokenPerformance.js";
@@ -232,7 +232,7 @@ export async function generatePlatformTopicShortlist(params: {
   blueOceanGroups?: Array<{ primary?: string; secondary?: string[] }> | null;
   /** 这轮想获客/转化/涨粉：决定钩子与结尾动作往哪落（用户 2026-08-06） */
   topicGoal?: string | null;
-}): Promise<{ topics: PlatformTopicShortlistItem[]; diagnostics: Record<string, unknown> }> {
+}): Promise<{ advisorReply?: string; topics: PlatformTopicShortlistItem[]; diagnostics: Record<string, unknown> }> {
   params = { ...params, windowDays: resolveTopicWindowDays(params.context, params.windowDays) };
   let targetCount = clampTopicShortlistCount(params.count ?? PLATFORM_TOPIC_SHORTLIST_DEFAULT);
   const all = await listAllPlatformSkillsForUser(params.userId);
@@ -357,7 +357,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
 `;
 
   const ideaSource = params.ideaRequest ? ideaContext(params.context || "", params.ideaRequest) : undefined;
-  const system = `${baseSystem}${ideaSource ? ideaInstructions : ""}
+  const system = `${baseSystem}${ideaSource ? ideaInstructions : ""}${ideaSource?.conversation ? advisorInstructions : ""}
 【本轮交付合同】所有title、hookSketch、conveyGoal、viralReason必须完整，不为字数建议截断，不输出内部指令名称、变量名或“人设空壳禁令”等规则措辞。后三项使用完整句子并以句号、问号或叹号结束。
 每条额外输出evidenceRefs数组，每项{platform:"xiaohongshu"或"douyin",id:"已提供样本的真实id"}。只引用与该题具体场景相关、窗口内发布、有来源与互动记录的样本；找不到就空数组，理由仅谈创意适配，不能说近期热门、数据验证或保证爆款。不得自造ID、链接、日期或互动量。viralScore只是创意优先级，不是概率。`;
 
@@ -452,12 +452,12 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       message: "选题初选模型返回空内容（已自动重试），请稍后重试",
     });
   }
-  const parsed = extractJsonObject(llmText) as { topics?: unknown } | null;
+  const parsed = extractJsonObject(llmText) as { topics?: unknown; advisorReply?: unknown } | null;
   const rawList = Array.isArray(parsed?.topics) ? parsed!.topics : [];
   if (!rawList.length) {
     console.error(
       "[generatePlatformTopicShortlist] JSON 无 topics · preview:",
-      llmText.slice(0, 400),
+      ideaSource ? "个性化内容已隐藏" : llmText.slice(0, 400),
     );
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
@@ -562,6 +562,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   }
 
   return {
+    ...(ideaSource?.conversation ? { advisorReply: validateAdvisorReply(ideaSource, parsed?.advisorReply, topics) } : {}),
     topics,
     diagnostics: {
       poolCount: poolIds.length,

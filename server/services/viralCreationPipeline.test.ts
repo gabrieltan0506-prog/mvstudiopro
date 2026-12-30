@@ -290,6 +290,38 @@ describe("按人设匹配视频创意", () => {
    await expect(generatePlatformTopicShortlist(request)).rejects.toThrow("完整的创意推荐");
    expect(mock.llm).toHaveBeenCalledTimes(1);
  });
+ const prior = {
+   message:"建立专业信任，别太商业化。", reply:"可以用轻喜剧演出会议里的尴尬。哪次会议最难忘？",
+   topics:[21,83,3].map(videoIdeaId=>({videoIdeaId,title:"上轮选题"+videoIdeaId,hookPreview:"我刚开口，会议就结束了。"})),
+ };
+ const ask = (message:string) => ({...request,ideaRequest:{...request.ideaRequest,chat:{message,history:[prior]}}});
+ const advisorReply = "保留猫迟到的冲突，改成三十秒会议故事。你还记得第一句话吗？";
+ it("追问按上一轮展示顺序绑定第三个，身份与对话分开，同一请求返回回复和拍法",async()=>{
+   mock.llm.mockResolvedValue(JSON.stringify({advisorReply,topics:[personal(1),personal(2)]}));
+   const query="保留第三个，改成30秒的故事";
+   const out=await generatePlatformTopicShortlist(ask(query));
+   expect(mock.llm).toHaveBeenCalledTimes(1);
+   const call=mock.llm.mock.calls[0][0];
+   expect(call).toMatchObject({modelName:"z-ai/glm-5.4",singleAttempt:true,reasoningEffort:"high"});
+   expect(call.messages).toHaveLength(2);
+   expect(call.messages[0].content).toContain("advisorReply");
+   expect(JSON.parse(call.messages[1].content)).toMatchObject({
+     creatorBackground:"我是沟通教练，帮职场新人开好会。",accountPositioning:"办公室轻喜剧",
+     conversation:{message:query,history:[prior],keepTopic:prior.topics[2],excludeIds:[]}
+   });
+   expect(out.advisorReply).toBe(advisorReply);
+   expect(out.topics.find(t=>t.videoIdeaId===3)?.hookSketch).toBe(personal(1).hookSketch);
+ });
+ it.each([
+   ["沿用第一条",advisorReply,"指定的方向"],
+   ["换一批，更有争议性",advisorReply,"重复创意"],
+   ["我想讲会议",undefined,"答复不完整"],
+   ["我想讲会议","这次想先拍一个没有结尾的","答复不完整"],
+ ])("对话交付校验失败只请求一次：%s",async(message,reply,reason)=>{
+   mock.llm.mockResolvedValue(JSON.stringify({advisorReply:reply,topics:[personal(1),personal(2)]}));
+   await expect(generatePlatformTopicShortlist(ask(message!))).rejects.toThrow(reason);
+   expect(mock.llm).toHaveBeenCalledTimes(1);
+ });
  it("常规选题不携带目录也不接收伪造的关联",async()=>{
    mock.llm.mockResolvedValue(JSON.stringify({topics:[personal(1),personal(2)]}));
    const result=await generatePlatformTopicShortlist({...request,ideaRequest:undefined});

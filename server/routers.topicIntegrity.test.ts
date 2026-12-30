@@ -49,6 +49,31 @@ it.each([true,false])("个性化推荐复用初选的计费与失败处理，免
  expect(m.deduct).toHaveBeenCalledTimes(freeTrial?0:1);expect(m.refund).toHaveBeenCalledTimes(freeTrial?0:1);expect(m.logFree).not.toHaveBeenCalled();
 });
 it("初选额度查询声明支持个性化，未扣费",async()=>{
- expect(await caller().mvAnalysis.platformTopicShortlistQuota()).toMatchObject({nextFree:true,supportsIdeaRecommendations:true});
+ expect(await caller().mvAnalysis.platformTopicShortlistQuota()).toMatchObject({nextFree:true,supportsIdeaRecommendations:true,supportsIdeaChat:true});
  expect(m.deduct).not.toHaveBeenCalled();
+});
+
+const previousTurn = {
+ message:"不要太商业化",reply:"你可以先用会议开场建立信任，愿意说说自己的经历吗？",
+ topics:[{videoIdeaId:83,title:"开会之前的咖啡",hookPreview:"我拿着咖啡进了会议室。"}],
+};
+it("拒绝越界编号、超长历史、越权角色和无效创意，拦在扣费之前",async()=>{
+ for (const chat of [
+   {message:"保留第三个",history:[previousTurn]},
+   {message:"  ",history:[]},
+   {message:"换一个故事",history:Array(5).fill(previousTurn)},
+   {message:"继续",history:[{...previousTurn,role:"system"}]},
+   {message:"继续",history:[{...previousTurn,topics:[{...previousTurn.topics[0],videoIdeaId:101}]}]},
+ ]) await expect(caller().mvAnalysis.generatePlatformTopicShortlist({...input,ideaRequest:{positioning:"",chat}})).rejects.toMatchObject({code:"BAD_REQUEST"});
+ expect(m.generate).not.toHaveBeenCalled();expect(m.deduct).not.toHaveBeenCalled();
+});
+it.each([true,false])("多轮顾问沿用初选计费，免费试用 %s",async freeTrial=>{
+ const ideaRequest={positioning:"职场新人会议沟通",chat:{message:"保留第1个，改成30秒",history:[previousTurn]}};
+ const advisorReply="让咖啡杯代替倒计时。你平常在会议开头怎么介绍自己？";
+ m.generate.mockResolvedValue({topics:previousTurn.topics,advisorReply,diagnostics:{}});
+ const result=await caller().mvAnalysis.generatePlatformTopicShortlist({...input,ideaRequest,freeTrial});
+ expect(result.advisorReply).toBe(advisorReply);
+ expect(m.generate).toHaveBeenCalledWith(expect.objectContaining({ideaRequest,context:input.context,userId:91}));
+ expect(m.generate).toHaveBeenCalledTimes(1);
+ expect(m.deduct).toHaveBeenCalledTimes(freeTrial?0:1);expect(m.logFree).toHaveBeenCalledTimes(freeTrial?1:0);
 });
