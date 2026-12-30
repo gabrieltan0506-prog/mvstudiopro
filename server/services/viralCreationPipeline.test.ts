@@ -265,6 +265,7 @@ describe("按人设匹配视频创意", () => {
    mock.llm.mockResolvedValue(JSON.stringify({topics:[personal(1),personal(2)]}));
    const result=await generatePlatformTopicShortlist(request);
    expect(mock.llm).toHaveBeenCalledTimes(1);
+   expect(mock.llm.mock.calls[0][0]).toMatchObject({modelName:"z-ai/glm-5.4",reasoningEffort:"high",singleAttempt:true});
    const [sys, user]=mock.llm.mock.calls[0][0].messages;
    const input=JSON.parse(user.content);
    expect(sys.content).toContain("videoIdeaId");
@@ -282,6 +283,11 @@ describe("按人设匹配视频创意", () => {
  ] as const)("拒绝不完整的匹配 %j",async (invalid, msg)=>{
    mock.llm.mockResolvedValue(JSON.stringify({topics:[personal(1),{...personal(2),...invalid}]}));
    await expect(generatePlatformTopicShortlist(request)).rejects.toThrow(msg);
+   expect(mock.llm).toHaveBeenCalledTimes(1);
+ });
+ it("无正文不重复请求也不降档",async()=>{
+   mock.llm.mockResolvedValue("");
+   await expect(generatePlatformTopicShortlist(request)).rejects.toThrow("完整的创意推荐");
    expect(mock.llm).toHaveBeenCalledTimes(1);
  });
  it("常规选题不携带目录也不接收伪造的关联",async()=>{

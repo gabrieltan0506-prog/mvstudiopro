@@ -157,3 +157,30 @@ it("1017无DeepSeek端点时明确失败，不换provider或重复调用", async
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(JSON.parse(fetchMock.mock.calls[0][1].body).provider).toMatchObject({order:["DeepSeek"],allow_fallbacks:false});
 });
+
+it("人设推荐固定 GLM 5.4、高推理和自营通道，一次请求返回完整结构", async () => {
+  vi.stubEnv("OPENROUTER_API_KEY", "sk-test-only-not-real");
+  const model = "z-ai/glm-5.4";
+  const content = JSON.stringify({ topics: [{ videoIdeaId: 83 }] });
+  const frame = { model, choices: [{ delta: { content }, finish_reason: "stop" }] };
+  const fetchMock = vi.fn().mockResolvedValue(new Response(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`, {
+    headers: { "content-type": "text/event-stream" },
+  }));
+  vi.stubGlobal("fetch", fetchMock);
+  const result = await invokeLLM({
+    provider: "openai", modelName: model, singleAttempt: true, reasoningEffort: "high",
+    response_format: { type: "json_object" }, max_tokens: 24000,
+    messages: [{ role: "user", content: "测试账号" }],
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe("https://openrouter.ai/api/v1/chat/completions");
+  const body = JSON.parse(init.body);
+  expect(body).toMatchObject({
+    model, stream: true, reasoning: { effort: "high" }, max_tokens: 24000,
+    response_format: { type: "json_object" },
+    provider: { order: ["Z.AI"], allow_fallbacks: false, require_parameters: true },
+  });
+  expect(body).not.toHaveProperty("max_completion_tokens");
+  expect(result.choices[0].message.content).toBe(content);
+});

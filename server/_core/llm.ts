@@ -19,7 +19,7 @@ import {
   normalizeEvolinkChatModel,
   toOpenAiCompatibleChatUserMessage,
 } from "../services/evolinkChatModel";
-import { OPENROUTER_DEEPSEEK_PROVIDER_LOCK, OPENROUTER_GLM_PROVIDER_LOCK, glm53ReasoningEffort, isGlm53Model } from "../services/glmModels";
+import { OPENROUTER_DEEPSEEK_PROVIDER_LOCK, OPENROUTER_GLM_PROVIDER_LOCK, glm53ReasoningEffort, isGlmAlwaysThinkingModel, isGlm54Model } from "../services/glmModels";
 import {
   isOhMyGptChatEndpoint,
   isOhMyGptGpt56FamilyModel,
@@ -1381,15 +1381,15 @@ async function invokeOpenAI(params: InvokeParams & { model?: ModelTier }, target
   const modelId = String(target.modelName || "").trim();
 
   const isDeepSeekV41Flash = isOpenRouterDeepSeekV41FlashModel(modelId) || ["deepseek-v4.1-flash", "deepseek-v4.1-flash-1017"].includes(modelId);
-  const isFlashStream = isDeepSeekV41Flash || modelId === "glm-5.3-flash" || modelId === "z-ai/glm-5.3-flash" || modelId === "glm-5.3-flashx" || modelId === "z-ai/glm-5.3-flashx";
+  const isFlashStream = isGlm54Model(modelId) || isDeepSeekV41Flash || modelId === "glm-5.3-flash" || modelId === "z-ai/glm-5.3-flash" || modelId === "glm-5.3-flashx" || modelId === "z-ai/glm-5.3-flashx";
   const evolinkFlash = params.openAiGateway === "evolink_flash_only";
   // 0911：deepseek/deepseek-v4-pro-0813 三天后下架，这条 reasoning 型分支改由 GLM 5.3 系走
-  const isGlm53 = isGlm53Model(modelId);
+  const isThinkingGlm = isGlmAlwaysThinkingModel(modelId);
   /** 推理模型不额外发送采样参数。 */
   const supportsSamplingControls =
     modelId !== "gpt-6-astra"
     && !isDeepSeekV41Flash
-    && !isGlm53
+    && !isThinkingGlm
     && !/^gpt-5(?:[.-]|$)/i.test(modelId)
     && !/^openai\/gpt-5/i.test(modelId);
   const isGpt5Family = /^gpt-5(?:[.-]|$)/i.test(modelId) || /^openai\/gpt-5/i.test(modelId);
@@ -1402,8 +1402,8 @@ async function invokeOpenAI(params: InvokeParams & { model?: ModelTier }, target
   if (isDeepSeekV41Flash) {
     // OpenRouter 模型目录列明 low/high/max，默认 high；不发送 GPT 专用档位。
     reasoningEffort = params.reasoningEffort === "low" || params.reasoningEffort === "max" ? params.reasoningEffort : "high";
-  } else if (isGlm53) {
-    // GLM 5.3 恒开思考关不掉，只有 low/high/max 真正生效（medium/xhigh 会被静默降级）
+  } else if (isThinkingGlm) {
+    // GLM 5.3 和 5.4 始终启用推理，只有 low/high/max 真正生效（medium/xhigh 会被静默降级）
     reasoningEffort = glm53ReasoningEffort(params.reasoningEffort);
   } else if (modelId === "gpt-6-astra") {
     reasoningEffort = params.reasoningEffort || "medium";
@@ -1436,7 +1436,7 @@ async function invokeOpenAI(params: InvokeParams & { model?: ModelTier }, target
   } else if (evolinkFlash) {
     payload.reasoning_effort = reasoningEffort;
     if (isDeepSeekV41Flash) payload.thinking = { type: "enabled" };
-  } else if ((isGlm53 || isDeepSeekV41Flash) && reasoningEffort) {
+  } else if ((isThinkingGlm || isDeepSeekV41Flash) && reasoningEffort) {
     payload.reasoning = { effort: reasoningEffort };
   } else if (reasoningEffort) {
     payload.reasoning_effort = reasoningEffort;
@@ -1450,7 +1450,7 @@ async function invokeOpenAI(params: InvokeParams & { model?: ModelTier }, target
         : undefined;
 
   if (typeof maxCompletionTokens === "number" && maxCompletionTokens > 0) {
-    if (isGlm53 || isDeepSeekV41Flash) payload.max_tokens = Math.floor(maxCompletionTokens);
+    if (isThinkingGlm || isDeepSeekV41Flash) payload.max_tokens = Math.floor(maxCompletionTokens);
     else payload.max_completion_tokens = Math.floor(maxCompletionTokens);
   }
 
@@ -1474,7 +1474,7 @@ async function invokeOpenAI(params: InvokeParams & { model?: ModelTier }, target
   if (normalizedResponseFormat) {
     payload.response_format = normalizedResponseFormat;
   }
-  if (isGlm53 && !evolinkFlash) {
+  if (isThinkingGlm && !evolinkFlash) {
     // OpenRouter 上锁 Z.AI 自营；调用方给了偏好就并进去（0911 用户令：不落转售方）
     // 锁放在后面：调用方偏好只能补 require_parameters / max_price 之类，不能解开 order / allow_fallbacks
     payload.provider = { ...(params.openRouterProviderPreferences || {}), ...OPENROUTER_GLM_PROVIDER_LOCK };

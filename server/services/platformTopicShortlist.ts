@@ -14,6 +14,7 @@ import { MANHUA_ADVISOR_HOPS, manhuaAdvisorReasoningEffort } from "./openrouterD
  */
 import { nanoid } from "nanoid";
 import {
+  GLM_54_OPENROUTER_MODEL,
   GLM_53_EVOLINK_MODEL,
   GLM_53_OPENROUTER_MODEL,
   OPENROUTER_GLM_PROVIDER_LOCK,
@@ -384,10 +385,14 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   });
 
   const maxTokens = Math.min(24000, 12000 + Math.max(0, targetCount - 12) * 600);
+  // 个性化推荐与初选在同一次请求完成。仅此入口固定版本，其他模式沿用原设置。
+  const shortlistModel = ideaSource ? GLM_54_OPENROUTER_MODEL : xhsMode ? XHS_TEXT_MODEL : getPlatformStage2OpenAiModel();
+  const shortlistEffort = ideaSource ? "high" : SHORTLIST_REASONING_EFFORT;
   const invokeShortlist = () =>
     invokeLLM({
       provider: "openai",
-      modelName: xhsMode ? XHS_TEXT_MODEL : getPlatformStage2OpenAiModel(),
+      modelName: shortlistModel,
+      ...(ideaSource ? { singleAttempt: true } : {}),
       // 20–30 条时输出会明显变长，按条数抬上限，避免 JSON 被截断解析失败
       max_tokens: Math.max(maxTokens, 24_000),
       response_format: { type: "json_object" },
@@ -396,12 +401,12 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
         { role: "user", content: user },
       ],
       // 用户 2026-08-06：选题用中档就好，快且省；出完再用高档去润色背景
-      reasoningEffort: SHORTLIST_REASONING_EFFORT,
+      reasoningEffort: shortlistEffort,
     });
 
   let emptyRetried = false;
   console.info(
-    `[generatePlatformTopicShortlist] 开始 LLM count=${targetCount} reasoning=${SHORTLIST_REASONING_EFFORT} model=glm-5.3-flashx trendStatus=${trendStatus} trendPlatforms=${trendBriefs.length}`,
+    `[generatePlatformTopicShortlist] 开始 LLM count=${targetCount} reasoning=${shortlistEffort} model=${shortlistModel} trendStatus=${trendStatus} trendPlatforms=${trendBriefs.length}`,
   );
   /**
    * 三次机会：空回与上游抖动（空 200 / 心跳残包）都重试。
@@ -410,7 +415,8 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   let res: Awaited<ReturnType<typeof invokeShortlist>> | null = null;
   let llmText = "";
   let lastErr: unknown = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const maxAttempts = ideaSource ? 1 : 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       res = await invokeShortlist();
       llmText = extractFirstChoicePlainText(res).trim();
@@ -418,11 +424,12 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
         throw new Error("选题输出达到长度上限，未接收残缺结果，请减少本次选题数量");
       }
       if (llmText) break;
+      if (ideaSource) throw new Error("本次未收到完整的创意推荐，原选题已保留。");
       emptyRetried = true;
       console.warn(`[generatePlatformTopicShortlist] 空回（max）第 ${attempt} 次`);
     } catch (e) {
       lastErr = e;
-      if (!isTransientLlmError(e) || attempt === 3) throw e;
+      if (attempt === maxAttempts || !isTransientLlmError(e)) throw e;
       emptyRetried = true;
       console.warn(
         `[generatePlatformTopicShortlist] 上游抖动重试 ${attempt}/3 · ${
@@ -567,7 +574,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       trendPlatforms: trendBriefs.map((b) => `${b.platform}:${b.hotTitles.length}`),
       trendWindowDays: Number(params.windowDays) > 0 ? Number(params.windowDays) : null,
       blueOceanWordCount: blueOceanWords.length,
-      reasoningUsed: "medium",
+      reasoningUsed: shortlistEffort,
       emptyRetried,
       viralScores: topics.map((t) => t.viralScore ?? null),
       commentHeats: topics.map((t) => t.commentHeat ?? null),
