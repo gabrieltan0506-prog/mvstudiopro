@@ -1749,10 +1749,10 @@ it.each([
     after: ["按期交接", "落实收款", "预留替手"],
   },
 ] as const)(
-  "首年工作、收支和承载从换段日按可见运段判断 $change",
+  "首年分项从换段日按可见运段判断，旧书保留原词 $change",
   async ({ birth, gender, change, before, after }) => {
     for (const offset of [-1, 0, 1, 10]) {
-      const { app, x, printed } = mealFixture();
+      const { app, x, printed, stored } = mealFixture();
       x.advance(
         Date.parse(change) - Date.parse("2027-01-01") + offset * 86400000
       );
@@ -1765,8 +1765,45 @@ it.each([
       const y = view.years[0];
       expect(y.phases).toHaveLength(offset < 0 ? 2 : 1);
       const expected = offset < 0 ? before : after;
-      expect([y.work.label, y.money.label, y.capacity.label]).toEqual(expected);
-      expect(printed[0]).toContain(expected[0] + "，" + expected[1] + "。");
+      if (change === "1998-05-01") {
+        expect(view.youth).toBe("parent");
+        const labels =
+          offset < 0
+            ? ["稳住进度", "整理归位", "留意节奏"]
+            : ["拆小目标", "整理归位", "主动求助"];
+        expect([y.work.label, y.money.label, y.capacity.label]).toEqual(labels);
+        expect(printed[0]).toContain(labels[0]);
+        const { reportFor, libraries } = await import("./issue");
+        const { interactiveView } = await import("./interactive");
+        const legacy = JSON.parse(await stored()).items[0];
+        delete legacy.input.youth;
+        delete legacy.plan.kitchen.youth;
+        const old = interactiveView(reportFor(member, legacy), {
+          issueDay: legacy.start,
+        });
+        const a = old.years[0];
+        expect(old.youth).toBeUndefined();
+        expect([a.work.label, a.money.label, a.capacity.label]).toEqual(
+          expected
+        );
+        expect(a.phases).toEqual(y.phases);
+        expect(a.birthReading?.grid).toEqual(y.birthReading?.grid);
+        expect(
+          old.months.flatMap(m => m.days.map(d => [d.date, d.score]))
+        ).toEqual(view.months.flatMap(m => m.days.map(d => [d.date, d.score])));
+        const copy = renderBook(
+          { role: "user", subjectId: id },
+          legacy.input,
+          libraries(),
+          { orderId: id, issueDay: legacy.start }
+        );
+        expect(copy.html).toContain(expected[0] + "，" + expected[1] + "。");
+      } else {
+        expect([y.work.label, y.money.label, y.capacity.label]).toEqual(
+          expected
+        );
+        expect(printed[0]).toContain(expected[0] + "，" + expected[1] + "。");
+      }
       const rows = view.analysis.gates.filter(g => g.year === y.year);
       expect(rows).toHaveLength(
         1 + Number(y.phases.some(p => p.active === p.luck[1]))
@@ -2678,3 +2715,102 @@ it.each([11, 12])(
   },
   20000
 );
+
+it.each([
+  [2015, 2, 11, "parent"],
+  [2015, 1, 12, "student"],
+  [2009, 2, 17, "student"],
+  [2009, 1, 18, undefined],
+] as const)(
+  "分龄按签发日周岁锁定 %i-01-%i",
+  async (year, day, age, youth) => {
+    const { x, app, printed, stored } = mealFixture();
+    const o = firstOrder({ menuStyle: "plant" });
+    o.profile.birth = { year, month: 1, day, hour: 10, minute: 12 };
+    const item = await app.purchase(o);
+    const { id } = item;
+    const entry = JSON.parse(await stored()).items[0];
+    expect(entry.input.ageAtIssue).toBe(age);
+    expect(entry.input.youth).toBe(youth);
+    x.advance(2 * 86400000);
+    const { plan, view } = await x.open().read(id);
+    expect(view!.youth).toBe(youth);
+    expect(plan!.youth).toBe(youth);
+    if (youth) {
+      const dish = plan!.guides![0].meal!.dish;
+      expect(dish).toContain("豆腐");
+      expect(view!.wellness[0].menu!.dish).toBe(dish);
+      expect(printed[0]).toContain(dish);
+      expect(printed[0]).not.toContain(">预防</a>");
+      expect(printed[0]).toContain(
+        youth === "parent" ? "写给家长" : "写给同学"
+      );
+      expect(printed[0] + JSON.stringify({ plan, view })).not.toMatch(
+        /供一般成人|核对工时|三条工作线|婚恋|排班|签约|收款|岗位|报销|工资|收支/
+      );
+    } else expect(printed[0]).toContain("收支");
+    expect(await app.purchase(o)).toEqual(item);
+    expect(printed).toHaveLength(1);
+    expect(x.billing.charge).toHaveBeenCalledTimes(1);
+  },
+  30000
+);
+
+it("家长的辅食示例从书页到周方案和问答一致，修改限制与清除不重印原书", async () => {
+  const { x, app, printed } = mealFixture();
+  const o = firstOrder();
+  o.profile.birth = { year: 2026, month: 10, day: 8, hour: 10, minute: 25 };
+  const { id } = await app.purchase(o);
+  const local = x.open(),
+    original = await local.download(id);
+  const state = await local.read(id);
+  const first = state.view!.months[0],
+    dish = first.terms[0].menu!.dish;
+  expect(dish).toContain("辅食预备");
+  expect(first.terms[0].menu!.method).toContain("未准备好");
+  expect(printed[0]).toContain("约满六个月");
+  expect(state.plan!.guides![0].meal!.dish).toBe(dish);
+  const capture = vi.fn(async () => JSON.stringify({ citations: [0] }));
+  x.ask.mockImplementation((req, ctx) =>
+    answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+  );
+  const requests = [
+    { scope: "report", reference: { page: 37 } },
+    { scope: "report", reference: { month: first.id } },
+    { scope: "wellness", reference: { date: first.start } },
+    { scope: "weekly", reference: { week: 1 } },
+  ] as const;
+  for (const option of requests) {
+    const r = await local.chat(id, {
+      ...question(),
+      ...option,
+      question: "这一段的食谱怎么做？",
+    });
+    expect(r.answer).toContain(dish);
+  }
+  await local.week(id, {
+    type: "preferences",
+    revision: 0,
+    week: 1,
+    values: { restrictFood: "yes" },
+  });
+  const changed = await x.open().read(id);
+  expect(changed.view!.wellness.every(t => !t.menu)).toBe(true);
+  expect(changed.plan!.guides!.every(t => !t.meal)).toBe(true);
+  expect(JSON.stringify(changed.recent)).not.toContain(dish);
+  for (const option of requests) {
+    const r = await local.chat(id, {
+      ...question(),
+      ...option,
+      question: "这一段的食谱怎么做？",
+    });
+    expect(r.status).toBe("answered");
+    expect(r.answer).not.toContain(dish);
+  }
+  await local.week(id, { type: "clear", revision: 1, week: 1 });
+  const after = await local.read(id);
+  expect(after.plan!.youth).toBe("parent");
+  expect(after.view!.wellness[0].menu!.dish).toBe(dish);
+  expect(await local.download(id)).toEqual(original);
+  expect(printed).toHaveLength(1);
+}, 45000);

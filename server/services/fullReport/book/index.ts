@@ -72,7 +72,13 @@ function front(d: Report, input: ReportInput, cover?: Cover) {
   const txt = language(d.locale);
   const c = (s: string) => e(txt(s));
   const title = cover?.title ?? "人生指引計劃";
-  const sub = cover?.subtitle ?? "四 時 行 記";
+  const sub =
+    cover?.subtitle ??
+    (d.kitchen.youth === "parent"
+      ? "親 子 四 時 記"
+      : d.kitchen.youth
+        ? "學 習 四 時 記"
+        : "四 時 行 記");
   const verse = cover?.verse ?? d.analysis.chapters[0].title;
   const first = d.months[0],
     last = d.months.at(-1)!;
@@ -568,7 +574,14 @@ function assemble(d: Report, opening: ReturnType<typeof front>, all: Page[]) {
     opening.front +
     all
       .map((p, i) =>
-        pageHtml(p, i + (basic ? 2 : 3), d.locale, basic, tabs?.(i))
+        pageHtml(
+          p,
+          i + (basic ? 2 : 3),
+          d.locale,
+          basic,
+          tabs?.(i),
+          !!d.kitchen.youth
+        )
       )
       .join("") +
     "</body></html>";

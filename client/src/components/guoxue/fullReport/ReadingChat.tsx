@@ -241,7 +241,9 @@ export function ReadingChat({
         >
           {reading.view && <option value="report">命书</option>}
           {reading.view && reading.plan && (
-            <option value="wellness">个性化养生</option>
+            <option value="wellness">
+              {reading.view?.youth ? "四时生活" : "个性化养生"}
+            </option>
           )}
           {reading.plan && <option value="weekly">每周安排</option>}
         </select>

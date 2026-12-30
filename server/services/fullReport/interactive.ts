@@ -132,6 +132,49 @@ function wellnessGuide(d: Report) {
     )
       return invalid();
 
+    if (d.kitchen.youth) {
+      if (!guide.comparisons.length) {
+        guide.scope = "家长和学生按实际需要安排作息，节气按北京时间列出。";
+        guide.safety = "饮食由家长核对，已有饮食或活动限制时优先遵守。";
+        const citations = [guide.calendar];
+        if (d.kitchen.age === 0)
+          for (const [slug, title, locator] of [
+            [
+              "when-what-and-how-to-introduce-solid-foods",
+              "开始辅食",
+              "准备信号与质地",
+            ],
+            ["choking-hazards", "防范进食噎呛", "食物处理与进食看护"],
+          ])
+            citations.push({
+              title,
+              publisher: "美国疾病控制与预防中心",
+              region: "美国",
+              version: "网页",
+              checkedAt: "2026-12-30",
+              locator,
+              url:
+                "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/" +
+                slug +
+                ".html",
+            });
+        guide.comparisons.push({
+          title: "家庭日程",
+          audience: "家长和学生",
+          readings: [],
+          traditional: "节气标记时序。",
+          modern: "按当地环境和孩子的实际需要安排。",
+          evidence: "节气按北京时间标注。",
+          agreement: "按季节调整日常安排。",
+          difference: "节气和当地的天气可能不一致。",
+          uncertainty: "不能用日分判断身体情况。",
+          exceptions: guide.safety,
+          seekCare: "成长和饮食有疑问时由家长咨询儿科医生。",
+          citations,
+        });
+      }
+      return { excerpt, comparison: 0 };
+    }
     // 相同主題可重用現代預防對照，當期的冷熱、限水及急救來源則須逐節選取。
     const ids = new Set([focus]);
     if (climateFocus) ids.add(climateFocus);
@@ -342,6 +385,7 @@ export function interactiveView(
       ? readingFromIssueDay(d, options.issueDay)
       : d;
   const { guide, locate } = wellnessGuide(d);
+  const youth = d.kitchen.youth;
   const periods = periodFrom(d.months[0].id);
   const annual = periods.filter(
     m => d.scope === "extended" || m.year < periods[0].year + 5
@@ -423,7 +467,7 @@ export function interactiveView(
       start: issued.start,
       endExclusive: t.endExclusive,
       phases: phases(issued.phases),
-      timing: timing(y, issued.phases),
+      timing: youth ? [] : timing(y, issued.phases),
       ...(birth
         ? {
             birthReading: {
@@ -459,7 +503,7 @@ export function interactiveView(
                       }
                     : {}),
                   evidence: cn(evidence),
-                  detail: cn(detail + fundingAction(row)),
+                  detail: cn(youth ? detail : detail + fundingAction(row)),
                 };
               }),
             },
@@ -476,7 +520,11 @@ export function interactiveView(
           : [y.work, y.money, y.home].map(x => cn(x.label)).join("，") + "。",
       remedy:
         d.scope === "basic"
-          ? cn(y.remedy + annualBirthAction(birth, d.kitchen?.age))
+          ? cn(
+              youth
+                ? y.remedy
+                : y.remedy + annualBirthAction(birth, d.kitchen?.age)
+            )
           : cn(y.capacity.label),
     };
   });
@@ -599,6 +647,14 @@ export function interactiveView(
         track: cn(plan.week),
         advice: cn(plan.routine + plan.habit + plan.frequency + plan.climate),
         caution: cn(plan.exception + (plan.extraCaution ?? "")),
+        ...(youth && meal
+          ? {
+              advice: cn(meal.routine),
+              track: cn(issued.remedy),
+              alternative: cn(issued.events[0].act),
+              caution: "请家人按实际需要调整安排。饮食限制优先。",
+            }
+          : {}),
         ...(meal ? { clothing: cn(meal.clothing) } : {}),
         ...(meal && plan.suppressMenu === false
           ? {
@@ -617,7 +673,7 @@ export function interactiveView(
         at: t.at,
         longitude: t.longitude,
         name: t.name,
-        label: cn(v.plan.label),
+        label: youth ? t.name + " · 日常安排" : cn(v.plan.label),
       };
     });
     const position = monthWorkNote(issued.basis);
@@ -630,7 +686,7 @@ export function interactiveView(
       start: issued.start,
       endExclusive: m.endExclusive,
       phases: phases(issued.phases),
-      timing: timing(issued, issued.phases),
+      timing: youth ? [] : timing(issued, issued.phases),
       money: point(m.money),
       work: point(m.work),
       tag: cn(m.tag),
@@ -678,6 +734,13 @@ export function interactiveView(
     analysis: analysisOf(d),
     years,
     months,
+    ...(youth
+      ? {
+          youth,
+          learningLabel:
+            d.kitchen.age! < 6 ? ("陪伴" as const) : ("学习" as const),
+        }
+      : {}),
     guide,
     wellness: months.flatMap(m => m.terms),
     reminders,

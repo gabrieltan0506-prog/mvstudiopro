@@ -141,6 +141,7 @@ export const weeklyPlanSchema = z.strictObject({
       tone: z.int().min(0).max(4),
       accent: z.int().min(0).max(4),
       age: z.int().min(0).max(130).optional(),
+      youth: z.enum(["parent", "student"]).optional(),
     })
     .optional(),
   start: date,
@@ -173,6 +174,7 @@ export type PublicWeeklyPlan = Omit<
   kitchenNote?: string;
   checks?: string[];
   ageAtIssue?: number;
+  youth?: "parent" | "student";
   menuReason?: string;
 };
 export function publicWeeklyPlan(plan: WeeklyPlan): PublicWeeklyPlan {

@@ -1,3 +1,4 @@
+import { youthPages } from "./youthPages";
 import { birthPages } from "./birthGrid";
 import { shortBirthNote } from "../engine/birthReading";
 import type { LuckStep } from "../engine/calendar";
@@ -341,6 +342,9 @@ function analysis(d: Report) {
   ];
 }
 function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
+  const youth = d.kitchen.youth;
+  const work = youth ? (d.kitchen.age! < 6 ? "陪伴" : "學習") : "工作";
+  const money = youth ? "物品" : "收支";
   const decisions = d.annualPeriods
     .map((period, i) => {
       const y = d.years[i];
@@ -359,7 +363,9 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
                 glyphs(t.active))
         )
         .join("<br>");
-      const advice = annualDecision(y, period.phases[1]?.start);
+      const advice = youth
+        ? { focus: y.work.label, action: y.summary }
+        : annualDecision(y, period.phases[1]?.start);
       return (
         '<div class="br-decision" id="year-' +
         y.year +
@@ -382,13 +388,18 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
         row("30mm 1fr", [
           "<b>" + y.year + " " + glyphs(y.pillar) + "</b>",
           prose(
-            y.summary +
-              tombPeriod(
-                d.analysis,
-                y.pillar,
-                d.annualPeriods[d.years.indexOf(y)].phases
-              ) +
-              relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases)
+            youth
+              ? y.summary
+              : y.summary +
+                  tombPeriod(
+                    d.analysis,
+                    y.pillar,
+                    d.annualPeriods[d.years.indexOf(y)].phases
+                  ) +
+                  relationshipAdvice(
+                    y,
+                    d.annualPeriods[d.years.indexOf(y)].phases
+                  )
           ),
         ]) +
         row("30mm 1fr", [
@@ -418,8 +429,8 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
           link("m-" + m.id, m.id.slice(2).replace("-", ".") + " " + m.pillar)
         ),
       ]) +
-      row(cols, ["工作", ...lanes("work")]) +
-      row(cols, ["收支", ...lanes("money")]) +
+      row(cols, [work, ...lanes("work")]) +
+      row(cols, [money, ...lanes("money")]) +
       "</div>"
     );
   }).join("");
@@ -430,14 +441,17 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
       "五年大運　·　機會與風險",
       label("每年先決定一件事", "按立春換年，年內換段另列日期") +
         decisions +
-        label("工作、收支與家庭", "點年份查看上方的具體做法") +
+        label(work + "、" + money + "與家庭", "點年份查看上方的具體做法") +
         matrix(d, ["work", "money", "home"])
     ),
     page(
       "annual-actions",
       "Ⅲ",
       "五個流年　·　每年先做什麼",
-      label("逐年行動", "先看當年要辦的事，再按日期換佩飾") +
+      label(
+        "逐年行動",
+        youth ? "按實際需要選擇一項即可" : "先看當年要辦的事，再按日期換佩飾"
+      ) +
         (d.years[0]?.birthReading?.grid
           ? link("birth-grid", "查看生時九宮與歲運落宮　→")
           : "") +
@@ -446,15 +460,19 @@ function annual(d: Report, limits: ReturnType<typeof bookLimits>) {
     page(
       "months",
       "Ⅲ",
-      "兩年逐月　·　工作與收支",
+      "兩年逐月　·　" + work + "與" + money,
       '<div class="br-key"><span class="br-l0">先解牽制</span><span class="br-l1">核對條件</span><span class="br-l2">可談落實</span></div>' +
         label(
           "從左往右讀",
           "點色格進入該月。首月從起算日讀起，之後按交節換月。"
         ) +
         heat +
-        note("工作可推進、收支仍要核對的月份，先談清付款日期，再排交付。") +
-        (limits.suppressed
+        note(
+          youth
+            ? "節月按交節日分段，選好月份後再看當日分數和實際安排。"
+            : "工作可推進、收支仍要核對的月份，先談清付款日期，再排交付。"
+        ) +
+        (youth || limits.suppressed
           ? ""
           : label("節氣菜湯", "《素問》五色五味　·　《滴天髓》寒暖燥濕") +
             block(
@@ -573,17 +591,19 @@ export function compactPages(
     throw Error("精簡命書的行動欄仍含推導，請先核對補註");
 
   const [natal, ...details] = analysis(d);
+  const youth = d.kitchen.youth ? youthPages(d, limits.suppressed) : undefined;
   const pages = [
-    overview(d, x, v),
+    youth?.index ?? overview(d, x, v),
     natal,
-    page("pattern", "Ⅱ", "格局　·　取用與承載", pattern(d, luck)),
+    youth?.pattern ??
+      page("pattern", "Ⅱ", "格局　·　取用與承載", pattern(d, luck)),
     workingMap(d, v?.working),
     guardMap(d),
-    ...details,
+    ...(youth ? [youth.practice, youth.strength, youth.themes] : details),
     ...annual(d, limits),
     ...briefCalendar(d, v?.working?.routines, limits, v?.working?.triggers),
-    ...briefHealth(d, limits),
-    reminders(d, x),
+    ...(youth ? [youth.seasons] : briefHealth(d, limits)),
+    youth?.alerts ?? reminders(d, x),
     ...birthPages(d),
     ...d.months.flatMap(appointmentPages),
   ];

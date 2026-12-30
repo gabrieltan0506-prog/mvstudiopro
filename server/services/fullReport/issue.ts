@@ -1,3 +1,4 @@
+import { youthReader } from "./engine/youthDays";
 import { isDeepStrictEqual } from "node:util";
 import type { QimenMethod } from "../../../shared/qimenMethod";
 import {
@@ -185,6 +186,9 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       };
     }
     const input = profile(order, start);
+    // 只在新购命书时确定受众。重读旧单、清除问卷和单购周方案不重新分版。
+    const reader = youthReader(input.ageAtIssue!);
+    if (reader) input.youth = reader;
     // 同一份订购偏好只存入原有私密问卷，原命盘、订单摘要及 PDF 地址不另存原文。
     const answers = order.meal ? { subjectId, values: order.meal } : undefined;
     const report = reportFor(

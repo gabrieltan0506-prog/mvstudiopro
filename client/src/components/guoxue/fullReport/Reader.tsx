@@ -61,7 +61,12 @@ const range = (x: { start: string; endExclusive: string }) =>
 const short = (s: string) => s.slice(5).replace("-", "/");
 const yearChannels = ["work", "money", "home", "capacity"] as const;
 const monthChannels = ["work", "money"] as const;
-const names = { work: "工作", money: "收支", home: "家庭", capacity: "承载" };
+const defaultNames = {
+  work: "工作",
+  money: "收支",
+  home: "家庭",
+  capacity: "承载",
+};
 const dates = (r: Pick<ReportReminder, "start" | "endExclusive">) =>
   r.start === end(r.endExclusive)
     ? r.start
@@ -385,11 +390,13 @@ function Timing({
 }
 
 function Matrix({
+  names,
   rows,
   selected,
   pick,
   table,
 }: {
+  names: typeof defaultNames;
   rows: ViewYear[] | ViewMonth[];
   selected: string;
   pick: (id: string) => void;
@@ -544,7 +551,7 @@ function Natal({ view, onAsk }: Props) {
         )}
       </div>
       <div className="rr-detail">
-        <h3>三条工作线</h3>
+        <h3>{view.youth ? "一起练习" : "三条工作线"}</h3>
         {a.careerLines.map(l => (
           <div className="rr-line" key={l.title}>
             <h4>{l.title}</h4>
@@ -559,7 +566,8 @@ function Natal({ view, onAsk }: Props) {
             onClick={() => onAsk({ page: view.pages!.themes })}
           >
             <MessageCircleQuestion size={17} />
-            问问三条工作线 · 第 {view.pages.themes} 页
+            {view.youth ? "问问日常练习" : "问问三条工作线"} · 第{" "}
+            {view.pages.themes} 页
           </button>
         )}
       </div>
@@ -743,6 +751,9 @@ function Reading({
   const [section, setSection] = useState<Section>(restored ? "month" : "year");
   const [table, setTable] = useState(false);
   const pages = view.pages;
+  const names = view.youth
+    ? { ...defaultNames, work: view.learningLabel!, money: "物品" }
+    : defaultNames;
   const today =
     beijingDay ?? new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const week = nearDays(view, today);
@@ -963,7 +974,7 @@ function Reading({
           >
             <option value="chart">
               第 {pages.natal}、{pages.strength}、{pages.themes} 页 ·
-              命盘与工作线
+              {view.youth ? "命盘与练习" : "命盘与工作线"}
             </option>
             <optgroup label="流年">
               {view.years.map(v => (
@@ -1109,6 +1120,7 @@ function Reading({
               </>
             ) : (
               <Matrix
+                names={names}
                 rows={annual ? view.years : linked}
                 selected={annual ? String(y.year) : m.id}
                 table={table}
@@ -1156,8 +1168,8 @@ function Reading({
                 <Phases period={y} />
                 <h4>这一年要留意什么</h4>
                 <p>
-                  工作 · {y.work.label}　收支 · {y.money.label}　家庭 ·{" "}
-                  {y.home.label}
+                  {names.work} · {y.work.label}　{names.money} · {y.money.label}
+                  　家庭 · {y.home.label}
                 </p>
                 {pages && (
                   <button
@@ -1201,7 +1213,13 @@ function Reading({
                 <p>{m.check}</p>
                 <h4>做法</h4>
                 <p>{m.action}</p>
-                <h4>{view.scope === "basic" ? "化解与安排" : "复查"}</h4>
+                <h4>
+                  {view.youth
+                    ? "本年安排"
+                    : view.scope === "basic"
+                      ? "化解与安排"
+                      : "复查"}
+                </h4>
                 <p>{m.remedy}</p>
                 {marks.length > 0 && (
                   <>
@@ -1300,7 +1318,7 @@ function Reading({
                 <p>
                   {view.scope === "basic" ? relevantAction(m, date) : m.action}
                 </p>
-                <h4>个性化养生</h4>
+                <h4>{view.youth ? "四时生活" : "个性化养生"}</h4>
                 {weekly &&
                   weekly.start <= date &&
                   date < weekly.endExclusive && (
@@ -1329,7 +1347,17 @@ function Reading({
                       </details>
                     )}
                     <p className="rr-caption">{t.caution}</p>
-                    <WellnessNotes guide={view.guide} term={t} />
+                    {view.youth ? (
+                      <>
+                        <p>{t.alternative}</p>
+                        <p>回看　{t.track}</p>
+                        <ReadingLinks
+                          items={view.guide.comparisons[t.comparison].citations}
+                        />
+                      </>
+                    ) : (
+                      <WellnessNotes guide={view.guide} term={t} />
+                    )}
                   </div>
                 ))}
                 <button

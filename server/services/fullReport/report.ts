@@ -1,3 +1,4 @@
+import { youthReport } from "./youth";
 import { studyDays } from "./engine/studyDays";
 import { menuProfile } from "./menuTaste";
 import { denote } from "./engine/denote";
@@ -24,6 +25,8 @@ type Match = Pick<Cycle, "main" | "partner" | "use"> & { basis?: string };
 export type ReportInput = EngineInput &
   Person & {
     ageAtIssue?: number;
+    // 仅新签发的未成年基本版写入，旧单不按当前年龄换版。
+    youth?: "parent" | "student";
     // 仅供已核对四柱和大运的编者稿，按流年、当令字和流月指定取用。
     foodNotes?: Record<string, Match>;
   };
@@ -125,9 +128,9 @@ export function kitchenProfile(input: ReportInput) {
   const age = input.ageAtIssue;
   if (age !== undefined && (!Number.isInteger(age) || age < 0 || age > 130))
     throw Error("请核对年龄");
-  return { tone, accent, age };
+  return { tone, accent, age, ...(input.youth ? { youth: input.youth } : {}) };
 }
-export function createFullReport(
+function compileReport(
   reader: ReaderKey,
   input: ReportInput,
   lib: Libraries,
@@ -266,4 +269,9 @@ export function createFullReport(
     reference: lib,
   };
 }
-export type Report = ReturnType<typeof createFullReport>;
+export type Report = ReturnType<typeof compileReport>;
+export function createFullReport(
+  ...args: Parameters<typeof compileReport>
+): Report {
+  return youthReport(compileReport(...args));
+}

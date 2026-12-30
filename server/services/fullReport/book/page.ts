@@ -78,7 +78,8 @@ export function pageHtml(
   index: number,
   locale?: Person["locale"],
   basic = false,
-  tabs?: { attrs: string; rail: string }
+  tabs?: { attrs: string; rail: string },
+  youth = false
 ) {
   const level = /^(habit-|classic-|topic-|sources-)/.test(p.id) ? "h2" : "h1";
   // 侧签已按章节配好前景色和底色，不能再按图中干支逐字着色。
@@ -121,7 +122,7 @@ export function pageHtml(
     "　／　" +
     (basic ? link("working-map", "做功圖") : link("wellness", "個性化養生")) +
     "　／　" +
-    link("medical", "預防") +
+    link("medical", youth ? "四時生活" : "預防") +
     "　／　" +
     (basic ? link("alerts", "重大提醒") : link("sources", "查證")) +
     "</span>" +

@@ -1,3 +1,4 @@
+import { workingRows } from "./book/workingMap";
 import {
   monthCashNote,
   isCashNote,
@@ -157,9 +158,10 @@ export function factsFor(
   const clothing = /穿衣|穿搭|穿什么|穿着|衣服|衣着|服饰|服装|配色|怎么穿/.test(
     question
   );
-  const asksFood = /菜|做法|食材|汤|食谱|吃什|口味|选材|饮食|吃饭/.test(
-    question
-  );
+  const asksFood =
+    /菜|做法|食材|汤|食谱|吃什|口味|选材|饮食|吃饭|辅食|餐单|食物|吃的/.test(
+      question
+    );
   const plan = ctx.plan;
   if (scope === "weekly") {
     if (!plan || r.year || r.month || r.page) return [];
@@ -210,6 +212,7 @@ export function factsFor(
     return facts;
   }
   const d = ctx.report;
+  const youth = d?.kitchen?.youth;
   if (
     !d ||
     r.week ||
@@ -288,10 +291,98 @@ export function factsFor(
   if (
     scope === "report" &&
     !page &&
+    !youth &&
     !year &&
     /格局|配印|佩印|自合/.test(input.question)
   )
     add("pattern", "格局与取用", patternSummary(d));
+  if (
+    youth &&
+    scope === "report" &&
+    !month &&
+    page !== "medical" &&
+    page !== "birth-grid" &&
+    page !== "months" &&
+    page !== "cover" &&
+    page !== "index"
+  ) {
+    if (
+      page === "annual" ||
+      page === "annual-actions" ||
+      page === "alerts" ||
+      !page
+    ) {
+      if (!page && year) citationPage = order.indexOf("annual-actions") + 1;
+      for (const [i, y] of Array.from(d.years.entries())) {
+        if (year && y.year !== year.year) continue;
+        const spans = d.annualPeriods[i].phases.map(phaseSpan).join("。");
+        add(
+          (page === "alerts" ? "alert-year-" : "year-") + y.year,
+          y.year + " " + y.pillar + "年",
+          y.year + "年，本册收录 " + spans + "。" + y.summary + y.remedy
+        );
+      }
+      if (page === "alerts" && !year)
+        for (const a of d.months.flatMap(m => m.attention).slice(0, 7))
+          add(
+            "attention-" + a.start,
+            a.start + " " + a.topic,
+            a.start + "，" + a.condition + "，" + a.action
+          );
+      if (year || page) return facts;
+    }
+    const a = d.analysis;
+    if (!page || page === "natal" || page === "pattern") {
+      add(
+        "pillars",
+        "四柱与行运",
+        a.cards.map(c => c.name + "柱" + c.pillar + " " + c.area).join("，") +
+          "。" +
+          d.months[0].action
+      );
+      if (page === "pattern")
+        for (const l of a.links)
+          add(
+            "pattern-" + facts.length,
+            l.label,
+            l.positions.join("、") + "，" + l.chars.join("、") + "，" + l.label
+          );
+    }
+    if (page === "strength")
+      for (const p of a.strengths)
+        add(
+          "strength-" + p.element,
+          p.element + "的分量",
+          p.element +
+            "分量" +
+            p.weight +
+            "，可用" +
+            p.available +
+            "，受牵制" +
+            p.constrained +
+            "。"
+        );
+    if (page === "working-map")
+      for (const [i, line] of Array.from(workingRows(d).entries()))
+        add("route-" + i, "做功图 · " + line[0], line.join(" "));
+    if (page === "guard-map")
+      for (const l of lanes(d))
+        add(
+          "guard-" + l.role,
+          l.role,
+          l.role +
+            "，本字" +
+            (l.target.map(v => v.label).join("、") || "缺") +
+            "，源头" +
+            (l.source.names.join("、") || "缺") +
+            "，护卫" +
+            (l.guard.names.join("、") || "缺")
+        );
+    if (!page || page === "workings" || page === "themes")
+      for (const c of a.careerLines)
+        add("line-" + c.id, c.title, c.plan + c.review);
+    return facts;
+  }
   if (page === "pattern") {
     add("pattern", "格局与取用", patternSummary(d));
     return facts;
@@ -353,7 +444,9 @@ export function factsFor(
         "index-pages",
         "全书总览 · 从哪里读起",
         order.includes("pattern")
-          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。" +
+          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看" +
+              (youth ? "四时生活与家庭日程" : "日常调养与预防") +
+              "，第38页看重大提醒。" +
               (order.includes("birth-grid")
                 ? "第39页看生时奇门九宫与岁运。"
                 : "")
@@ -385,7 +478,11 @@ export function factsFor(
       }
     return facts;
   }
-  if (scope === "wellness" || page === "medical") {
+  if (
+    scope === "wellness" ||
+    page === "medical" ||
+    (youth && month && asksFood)
+  ) {
     // 與閱讀頁共用版本與內容核對。任一引用被替換時，拒絕整次問答。
     let checked: Libraries;
     try {
@@ -396,6 +493,7 @@ export function factsFor(
     const { prevention: lib, seasons } = checked;
     // 到期後可查原書，不能再靠舊問卷判斷飲食及活動是否合適。
     if (
+      !youth &&
       page === "medical" &&
       order.includes("pattern") &&
       (year || /流年|逐年|哪一年|調養|调养|[0-9]{4}年/.test(input.question))
@@ -465,6 +563,37 @@ export function factsFor(
     const chosen = r.date
       ? items.filter(({ t }) => t.at.slice(0, 10) <= r.date!).slice(-1)
       : items;
+    if (youth) {
+      for (const { m, t } of chosen) {
+        const position = d.months.indexOf(m);
+        if (page === "medical" && (position % 3 || m.terms[0] !== t)) continue;
+        const k = seasonKitchen(
+          t.plan.name,
+          position < 12 ? 0 : 1,
+          d.kitchen,
+          d.menuStyle,
+          d.taste
+        );
+        const label = m.id + " · " + t.plan.name;
+        const showMenu =
+          asksFood && !restrictedDiet && plan && !t.plan.suppressMenu;
+        const body = clothing
+          ? k.clothing
+          : showMenu
+            ? [k.dish, k.ingredients, k.method, k.reason, k.alternative].join(
+                " "
+              )
+            : asksFood
+              ? "请家长先核对可用食材和进食能力，按已确认的饮食要求安排。"
+              : k.routine + m.remedy;
+        add(
+          "personal-youth-" + m.id + "-" + t.longitude,
+          label + (clothing ? "穿衣" : showMenu ? " · " + k.dish : "日常"),
+          label + "　" + body
+        );
+      }
+      return facts;
+    }
     const seen = new Set<string>();
     for (const { m, t } of chosen) {
       const p = t.plan;
@@ -667,9 +796,9 @@ export function factsFor(
           label +
             "，" +
             range +
-            "。工作：" +
+            (youth ? "。日常安排　" : "。工作：") +
             m.work.label +
-            "，收支：" +
+            (youth ? "，物品　" : "，收支：") +
             m.money.label +
             "。"
         );
@@ -680,6 +809,32 @@ export function factsFor(
         p => r.date && p.start <= r.date && r.date < p.endExclusive
       );
       const dayInView = phase && d.scope === "basic";
+      if (youth) {
+        const span = phase
+          ? phaseLabel(phase, "，")
+          : m.phases.map(phaseSpan).join("。");
+        add(
+          "m-" + m.id,
+          (r.date ? r.date + " · 所属节月 " : "") + label + " · " + m.tag,
+          label +
+            "，" +
+            range +
+            "。" +
+            span +
+            "。" +
+            m.tendency +
+            (r.date ? relevantAction(m, r.date) : m.action) +
+            m.remedy
+        );
+        if (!r.date)
+          for (const a of m.attention)
+            add(
+              "attention-" + a.start,
+              a.start + " " + a.topic,
+              a.start + "，" + a.condition + "，" + a.action
+            );
+        continue;
+      }
       // 旧册保留原页码和完整节月，按日期追问仍只取当天所在的运段。
       const basis =
         why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
@@ -756,6 +911,7 @@ export function factsFor(
   }
   if (page === "birth-grid") {
     if (
+      !youth &&
       d.years[0]?.birthReading?.grid?.method === "yinpan" &&
       // “拆补法”“补充”“移居”本身不要求提供现场调理操作。
       /自选局|转宫|拆补移|移星换斗|调理|化解|增运|摆放|补空|补合|击刑.*拆|(?:如何|怎么|是否|能否|需要|先|要不要|可以)(?:拆(?!补法)|补(?!充|交)|移(?!居|动))|^[拆补移][？?]?$/.test(

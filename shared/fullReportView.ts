@@ -291,6 +291,8 @@ export type ViewAnalysis = {
   }[];
 };
 export type FullReportView = {
+  youth?: "parent" | "student";
+  learningLabel?: "陪伴" | "学习";
   scope: "basic" | "extended";
   // 只索引原稿中可對照的頁，後填問卷與預約不增補原稿頁碼。
   pages?: {

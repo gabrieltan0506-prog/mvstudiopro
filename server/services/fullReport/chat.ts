@@ -365,11 +365,18 @@ export async function answerReportChat(
     return dayBoundary();
   const safeExtract =
     input.scope !== "report" ||
+    facts.some(f => f.sources[0].id.startsWith("personal-youth-")) ||
     selected === "medical" ||
     selected?.startsWith("agenda-");
   const instructions = safeExtract
     ? '只按题名选择最符合用户问题的1至3个资料序号，按相关性排序，不改写健康建议。返回 {"citations":[0]}。'
-    : "生时原盘固定，不得转宫或自选局。先回答用户当前的问题，再给一条可执行的建议。使用简体中文，少于300字，不得生成链接或自编来源。" +
+    : (context.report?.kitchen?.youth
+        ? (context.report.kitchen.youth === "parent"
+            ? "给家长阅读，按照护和陪伴情境回答。"
+            : "给学生本人阅读，按学习和家庭情境回答。") +
+          "不添加成人工作、收支、婚恋、医疗或食谱建议。"
+        : "") +
+      "生时原盘固定，不得转宫或自选局。先回答用户当前的问题，再给一条可执行的建议。使用简体中文，少于300字，不得生成链接或自编来源。" +
       (daily ? "本次只依据八字流日和书内该日记录，不得引用奇门断日。" : "") +
       (why
         ? "用户主动追问原因，可解释提供的个人依据，须说明属于传统取象，不公开内部规则。"
@@ -414,6 +421,14 @@ export async function answerReportChat(
       )
     )
       return fixedBirthReply();
+    if (
+      !safeExtract &&
+      context.report?.kitchen?.youth &&
+      /职业|工作|客户|收钱|收入|回款|薪资|工资|收款|排班|接单|签约|贷款|投资|收支|报销|升职|岗位|职场|加班|婚姻|恋爱|配偶|结婚|食谱|剂量|辅食|用药|病名|诊断|食材|菜谱/.test(
+        answer
+      )
+    )
+      return local("refused");
     if (!safeExtract && usesDayQimen(answer, daily)) return dayBoundary();
     const method =
       /通根|伏吟|暗合|[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥](?:生|克|合|穿|冲|刑)[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥]/;

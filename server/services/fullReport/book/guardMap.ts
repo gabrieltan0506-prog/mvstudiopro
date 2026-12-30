@@ -319,9 +319,11 @@ export function guardMap(d: Report): Page {
       rows.map(weight).join("") +
       '<div class="gm-key">同一支兼有出處與根時，只列一次。橫線表示沒有該項。</div></div>' +
       '<div class="gm-tail"><div><b>合作</b>' +
-      advice +
-      "</div><div><b>收支</b>" +
-      conclusion +
+      (d.kitchen.youth ? d.months[0].events[0].act : advice) +
+      "</div><div><b>" +
+      (d.kitchen.youth ? "提醒" : "收支") +
+      "</b>" +
+      (d.kitchen.youth ? d.months[0].remedy : conclusion) +
       "</div></div></div>",
   };
 }

@@ -156,8 +156,8 @@ export function matrix(
   series: ("work" | "money" | "home" | "capacity")[]
 ) {
   const labels = {
-    work: "工作",
-    money: "收支",
+    work: d.kitchen.youth ? (d.kitchen.age! < 6 ? "陪伴" : "學習") : "工作",
+    money: d.kitchen.youth ? "物品" : "收支",
     home: "家庭",
     capacity: "承載",
   };

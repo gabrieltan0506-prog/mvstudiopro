@@ -12,16 +12,19 @@ const wishes = {
 export function personalLetter(d: Report, student: boolean, name?: string) {
   const day = d.analysis.cards[2].pillar;
   const near = d.months[0];
-  const thought = student
-    ? "選方向時，記得那件讓你下課後還想再琢磨的小事。你可以多試幾次，再決定自己喜歡怎樣的日子。"
-    : near.work.level < 0
-      ? "碰到事情擠在一起，請別把每一份責任都攬在自己身上。你可以放心開口找人搭把手。"
-      : near.money.level < 0
-        ? "算過家裡和工作上的開銷，也給自己留一份。哪怕只是和喜歡的人好好吃頓飯，也值得。"
-        : "忙著把一件事做好時，也記得回望一路走來的自己。有些進步只有你看得見，一樣值得高興。";
+  const thought =
+    d.kitchen.youth === "parent"
+      ? "請替孩子留一頁空白，記下第一次看見、聽見、學會的小事。日子有快有慢，只要你願意停下來聽，孩子就有再試一次的勇氣。"
+      : student || d.kitchen.youth === "student"
+        ? "選方向時，記得那件讓你下課後還想再琢磨的小事。你可以多試幾次，再決定自己喜歡怎樣的日子。"
+        : near.work.level < 0
+          ? "碰到事情擠在一起，請別把每一份責任都攬在自己身上。你可以放心開口找人搭把手。"
+          : near.money.level < 0
+            ? "算過家裡和工作上的開銷，也給自己留一份。哪怕只是和喜歡的人好好吃頓飯，也值得。"
+            : "忙著把一件事做好時，也記得回望一路走來的自己。有些進步只有你看得見，一樣值得高興。";
   return (
     '<div class="personal-letter" data-personal-closing="yes"><b>寄語　·　寫給' +
-    e(name?.trim() || "你") +
+    e(name?.trim() || (d.kitchen.youth === "parent" ? "陪伴孩子的你" : "你")) +
     "</b><div>" +
     e(thought + wishes[elementOf(day[0])]) +
     "</div></div>"

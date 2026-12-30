@@ -36,6 +36,9 @@ const csv = (v: Cell) =>
 
 // 与印本共用截取后的月份、实际做功行和护卫计算。不写问卷、身份标识或订购资料。
 function data(d: Report, custom?: Working): Data[] {
+  const [resource, task] = d.kitchen.youth
+    ? ["物品", d.kitchen.age! < 6 ? "陪伴" : "學習"]
+    : ["財運", "事業"];
   const monthly: Cell[][] = [],
     daily: Cell[][] = [];
   for (const m of d.months) {
@@ -115,7 +118,7 @@ function data(d: Report, custom?: Working): Data[] {
     },
     {
       id: "years",
-      fields: ["年份", "年柱", "財運", "事業", "家庭", "重點"],
+      fields: ["年份", "年柱", resource, task, "家庭", "重點"],
       rows: d.years.map(y => [
         String(y.year),
         y.pillar,
@@ -127,7 +130,7 @@ function data(d: Report, custom?: Working): Data[] {
       views: [
         {
           title: "逐年安排",
-          rows: ["年份", "年柱", "財運", "事業", "家庭"],
+          rows: ["年份", "年柱", resource, task, "家庭"],
           value: "重點",
         },
       ],

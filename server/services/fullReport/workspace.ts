@@ -189,6 +189,13 @@ export function workspace(member: Member, dep: Dependencies) {
         : undefined,
       recent: (item.messages ?? [])
         .filter(m => m.scope === "report" || active(item))
+        // 原件不变。随书方案调整或到期后，不把旧版食材当作当前建议重显。
+        .filter(
+          m =>
+            !item.input?.youth ||
+            (active(item) && m.planRevision === item.plan.revision) ||
+            !m.reply.sources.some(s => /^(personal-youth-|menu-)/.test(s.id))
+        )
         .map(({ question, reply, conversationId, scope }) => ({
           question,
           reply,
@@ -428,7 +435,11 @@ export function workspace(member: Member, dep: Dependencies) {
       const preferences =
         req.scope === "wellness"
           ? current.plan.answers
-          : hasPlan && req.scope === "report" && req.reference.page
+          : hasPlan &&
+              req.scope === "report" &&
+              (req.reference.page ||
+                (current.input?.youth &&
+                  (req.reference.month || req.reference.date)))
             ? { menuStyle, restrictFood, supplement }
             : undefined;
       const layout =
