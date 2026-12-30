@@ -243,7 +243,7 @@ export function bindOpeningReview(root, c) {
           (preferred ? "开业首选 · " : "") +
           v.time.replace("T", " ") +
           "–" +
-          periodEnd(v.time);
+          v.endExclusive;
         label.append(
           preferred ? document.createElement("br") : " · ",
           v.direction +

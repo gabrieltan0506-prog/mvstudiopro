@@ -322,3 +322,71 @@ test("拟办开门按当秒分列天地盘，只有普通开店入选才带格�
     ["九天", "九地", "重诈"]
   );
 });
+
+test("开业整月候选在交节秒截止，保留普通开店整分钟分段键", () => {
+  for (const [
+    ask,
+    year,
+    date,
+    begin,
+    last,
+    until,
+    key,
+    direction,
+    continues,
+  ] of [
+    [
+      "02",
+      "乙丑",
+      "1974-06-22",
+      "00:55",
+      "02:37:42",
+      "02:37:43",
+      "02:38",
+      "东北",
+      false,
+    ],
+    [
+      "01",
+      "丁卯",
+      "1984-06-21",
+      "12:55",
+      "13:02:19",
+      "13:02:20",
+      "13:03",
+      "正北",
+      false,
+    ],
+    [
+      "04",
+      "丁卯",
+      "2006-03-06",
+      "00:55",
+      "01:28:38",
+      "01:28:39",
+      "01:29",
+      "东北",
+      true,
+    ],
+  ]) {
+    const m = date.slice(0, 7),
+      at = t => date + "T" + t,
+      c = chart(m + "-" + ask + "T00:00");
+    const period = electionMonth(m)
+      .rows.find(r => r.date === date)
+      .periods.find(p => p.start === begin);
+    A.equal(period.window, at(begin) + "/" + key);
+    const { rows, pick } = openingChoice(c, year, m);
+    const row = rows.find(r => r.time === at(begin));
+    A.equal(pick.slot, row);
+    A.equal(row.endExclusive, until, date);
+    A.equal(row.direction, direction);
+    const eligible = t => {
+      const v = openingReview(c, year, at(t)).schedule.launch;
+      return v.direction === direction && v.pattern === row.pattern;
+    };
+    A.equal(eligible(last), true);
+    A.notEqual(chart(at(last)).term, chart(at(until)).term);
+    A.equal(eligible(until), continues);
+  }
+});

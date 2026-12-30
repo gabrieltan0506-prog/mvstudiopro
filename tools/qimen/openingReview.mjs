@@ -336,7 +336,7 @@ export function openingMonth(c, year, month) {
         results.push({
           time: schedule.time,
           hourLabel: period.board.hourGod.label,
-          endExclusive: period.endExclusive,
+          endExclusive: periodEnd(schedule.time),
           ...at,
           ...(schedule.genBranches && { genBranches: schedule.genBranches }),
           ...(schedule.dayFit && { dayFit: schedule.dayFit }),
