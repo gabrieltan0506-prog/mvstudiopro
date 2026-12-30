@@ -243,6 +243,13 @@ test("交运跨北京时间午夜时，三法都对照原运表日期，不把�
       y.segments.map(s => periodHeading(y, s, x => x, b))
     );
     A.equal(labels.filter(v => v.includes("原运表")).length, 1);
+    const changes = labels.filter(v => v.includes("换令（"));
+    A.equal(changes.length, 1);
+    A.match(
+      changes[0],
+      /1993-02-10 23:43:00 至 .*北京时间.*1993-02-11 00:43 换令/
+    );
+    A.doesNotMatch(changes[0], /交运/);
     A.match(
       labels[1],
       /1988-02-10 23:43:00 至 .*北京时间.*原运表.*1988-02-11 00:43/

@@ -79,6 +79,26 @@ const A = require("node:assert/strict");
         ),
         ["丁丑大运 · 提前进气", "丁丑大运 · 正式交运"]
       );
+      await set("#birthday", "1987-08-09T22:43");
+      await set("#since", "1993");
+      await p.select("#zone", "china");
+      for (const method of ["chaibu", "zhirun", "yinpan"]) {
+        await p.click("#" + method);
+        const note = await p.$eval(
+          ".period",
+          y => y.querySelector(":scope > .segment:last-of-type").textContent
+        );
+        A.match(
+          note,
+          /换令（运干丁转运支未）.*1993-02-10 23:43:00 至 .*北京时间.*1993-02-11 00:43 换令/s
+        );
+      }
+      await p.select("#zone", "fixed");
+      await set("#offset", "480");
+      A.doesNotMatch(
+        await p.$eval(".period", y => y.textContent),
+        /按出生时差/
+      );
       await p.select("#gender", "female");
       await set("#since", "2034");
       await set("#birthday", "1991-08-19T10:00");

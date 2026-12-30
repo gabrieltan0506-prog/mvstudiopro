@@ -443,6 +443,7 @@ export function periodHeading(year, z, escape, chart) {
   const span = birthInterval(chart, year, z);
   // 原运表的交接时刻和步序都对上才是交运。同一步运由干转支只标换令。
   const adjacent = prev && !prev.approximate && prev.to === z.from;
+  let localHalf;
   let label = "";
   if (z.earlyEntry) label = " · 提前进气";
   else if (adjacent && span.localStart) label = " · 正式交运";
@@ -454,8 +455,13 @@ export function periodHeading(year, z, escape, chart) {
     prev.luck.ganzhi === z.luck.ganzhi &&
     prev.half === "stem" &&
     z.half === "branch"
-  )
+  ) {
     label = " · 换令（运干" + z.luck.stem + "转运支" + z.luck.branch + "）";
+    // 命书按原运表的出生时差取日，直接换算同一切点，不另推五年。
+    const offset = chart.timeBasis?.timezoneOffsetMinutes;
+    if (Number.isFinite(offset))
+      localHalf = formatLocal(span.start, offset, false);
+  }
   // 交运与立春不足一秒时保留实刻，不把标题显示成同一时刻起止。
   const short = span.end - span.start < 1000;
   const time = ms =>
@@ -467,7 +473,9 @@ export function periodHeading(year, z, escape, chart) {
   const note =
     span.localStart && span.localStart !== start.slice(0, 16)
       ? "以上为北京时间。原运表按出生时差记为 " + span.localStart + " 交运。"
-      : "";
+      : localHalf && localHalf.slice(0, 10) !== start.slice(0, 10)
+        ? "以上为北京时间。命书按出生时差取日，对应 " + localHalf + " 换令。"
+        : "";
   return (
     "<b>" +
     escape(name + label) +
