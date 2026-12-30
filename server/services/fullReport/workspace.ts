@@ -57,24 +57,37 @@ const layouts = new Map<
   { legacyPages: boolean; printedBirthPage: boolean }
 >();
 // 节月选择器与该月原书页共用问答。日答也可能只引用月页，不能单凭引用编号续接。
-function monthReferences(
+function calendarReferences(
   req: ChatRequest,
   data: Report | undefined,
   pages: string[]
 ) {
   const r = req.reference;
-  if (!data || req.scope !== "report" || r.date) return;
-  const key = r.page ? pages[r.page - 1] : r.month && "m-" + r.month;
-  if (!key?.startsWith("m-")) return;
-  const month = data.months.find(m => m.id === key.slice(2));
+  if (!data || req.scope !== "report" || !pages.length) return;
+  const { date } = r;
+  const key = r.page ? pages[r.page - 1] : undefined;
+  if (r.page && !key?.startsWith("m-")) return;
+  const month = data.months.find(m =>
+    date
+      ? m.start <= date && date < m.endExclusive
+      : m.id === (r.month ?? key?.slice(2))
+  );
   if (!month) return;
-  const page = pages.indexOf(key) + 1;
-  // 统一按入库时的字段顺序复核旧请求，不向存档增加字段。
+  const page = pages.indexOf("m-" + month.id) + 1;
+  if (
+    !page ||
+    (r.page && r.page !== page) ||
+    (r.month && r.month !== month.id) ||
+    (r.year && r.year !== month.year)
+  )
+    return;
+  // 统一按入库时的字段顺序复核旧请求。按日查时所有候选都必须有同一日期。
   return [undefined, month.year]
     .flatMap(year => [
-      { year, month: month.id },
-      { year, page },
-      { year, month: month.id, page },
+      ...(date ? [{ year, date }] : []),
+      { year, month: month.id, date },
+      { year, date, page },
+      { year, month: month.id, date, page },
     ])
     .map(ref => chatReferenceSchema.parse(ref));
 }
@@ -441,18 +454,14 @@ export function workspace(member: Member, dep: Dependencies) {
       )
         throw new ReadingError("所选日期早于命书起始日，未扣积分。");
       const pages =
-        data && (req.reference.page || req.reference.month)
+        data &&
+        (req.reference.page || req.reference.month || req.reference.date)
           ? bookSequence(data)
           : [];
       const page = req.reference.page
         ? pages[req.reference.page - 1]
         : undefined;
       const medical = page === "medical";
-      // 生时页的日期是运段定位。真正的日历追问只续接有同日来源的答复，旧记录仍可回看。
-      const day =
-        req.scope === "report" && req.reference.date && page !== "birth-grid"
-          ? "day-" + req.reference.date
-          : undefined;
       // 年度总览、行动、整页与单年可能引用同一个 year 编号。
       const annual =
         page === "annual" ||
@@ -461,14 +470,13 @@ export function workspace(member: Member, dep: Dependencies) {
           req.reference.year &&
           !req.reference.month &&
           !req.reference.date);
-      const monthRefs = monthReferences(req, data, pages);
+      const calendar = calendarReferences(req, data, pages);
       // 原書回答仍可回看。問卷換版後不再轉送舊內容，預防對照也不能混進一般章節。
       const history = (current.messages ?? [])
         .filter(
           m =>
             m.conversationId === req.conversationId &&
             m.scope === req.scope &&
-            (!day || m.reply.sources.some(s => s.id === day)) &&
             m.planRevision === current.plan.revision &&
             (req.scope !== "report" ||
               !m.reply.sources.some(
@@ -482,8 +490,14 @@ export function workspace(member: Member, dep: Dependencies) {
         .filter(m => {
           if (req.scope !== "report") return true;
           // 以原请求号和原问题复核引用范围。生时同年不同运段还须匹配段首日。
-          if (monthRefs || page === "birth-grid" || annual || page === "months")
-            return (monthRefs ?? [req.reference]).some(
+          if (
+            calendar ||
+            req.reference.date ||
+            page === "birth-grid" ||
+            annual ||
+            page === "months"
+          )
+            return (calendar ?? [req.reference]).some(
               reference =>
                 m.fingerprint ===
                 sha(

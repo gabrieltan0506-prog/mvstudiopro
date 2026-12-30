@@ -178,6 +178,9 @@ it("重点提醒页与逐年清单和条件相符，月日查询按本次命书�
   );
   expect(chosen[0].sources[0].id).toBe("day-" + date);
   expect(chosen[1].sources[0].id).toBe("m-2026-12");
+  expect(chosen[1].sources[0].title).toContain(
+    "第13页 · 2027-01-01 · 所属节月 2026-12"
+  );
   expect(
     factsFor(
       { ...request, scope: "wellness", reference: { date } },

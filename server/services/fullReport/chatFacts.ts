@@ -703,7 +703,7 @@ export function factsFor(
       }
       add(
         "m-" + m.id,
-        label + " · " + m.tag,
+        (r.date ? r.date + " · 所属节月 " : "") + label + " · " + m.tag,
         label +
           "，" +
           range +

@@ -1079,7 +1079,10 @@ it.each([false, true])(
     const { x, app } = mealFixture(legacy);
     const { id } = await app.purchase(firstOrder());
     const { view } = await app.read({ id });
-    const [a, b] = view!.months;
+    const [a, b, spring] = view!.months;
+    const date = spring.start;
+    expect(date).toBe("2027-02-04");
+    const springPage = view!.pages!.months[spring.id];
     const page = view!.pages!.months[a.id];
     expect(page).toBe(legacy ? 12 : 13);
     const base = { ...question(), scope: "report" as const };
@@ -1104,6 +1107,12 @@ it.each([false, true])(
       { month: a.id },
       { page: page + 1 },
       { page: page - 1 },
+      { year: spring.year, month: spring.id, date, page: springPage },
+      { date: b.days.at(-1)!.date },
+      { date },
+      { date: spring.days[1].date },
+      { date, page: springPage },
+      { month: spring.id },
     ];
     const questions = refs.map((_, i) => "怎样理解第" + i + "项？");
     for (const [i, reference] of Array.from(refs.entries())) {
@@ -1116,7 +1125,8 @@ it.each([false, true])(
       const result = await app.chat({ id, request });
       expect(result.status).toBe("answered");
       if (i === 2) expect(result.sources[0].id).toBe("m-" + a.id);
-      if (i === 5) expect(await app.chat({ id, request })).toEqual(result);
+      if (i === 5 || i === 10)
+        expect(await app.chat({ id, request })).toEqual(result);
     }
     expect(history).toEqual([
       [],
@@ -1127,10 +1137,19 @@ it.each([false, true])(
       [questions[0], questions[4]],
       [questions[1]],
       [questions[3]],
+      [],
+      [],
+      [questions[8]],
+      [],
+      [questions[8], questions[10]],
+      [],
     ]);
-    expect((await app.read({ id })).recent.map(m => m.question)).toEqual(
-      questions
-    );
+    const recent = (await app.read({ id })).recent;
+    expect(recent.map(m => m.question)).toEqual(questions);
+    expect(recent[8].reply.sources).toHaveLength(1);
+    expect(recent[8].reply.sources[0].id).toBe("m-" + spring.id);
+    expect(recent[8].reply.sources[0].title).toContain(date);
+    expect(recent[13].reply.sources[0].title).not.toContain(date);
     expect(Array.from(x.charges.values())).toEqual([
       500,
       ...refs.map(() => 18),
