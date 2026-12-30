@@ -1073,6 +1073,72 @@ it("原印本问生时段按开书日裁切，失败不扣、重试及断线恢�
   expect((await app.read(id)).recent).toHaveLength(1);
 }, 30000);
 
+it.each([false, true])(
+  "同一会话节月与对应页互通，隔离别月、整页和只引用月页的日答，旧版 %s",
+  async legacy => {
+    const { x, app } = mealFixture(legacy);
+    const { id } = await app.purchase(firstOrder());
+    const { view } = await app.read({ id });
+    const [a, b] = view!.months;
+    const page = view!.pages!.months[a.id];
+    expect(page).toBe(legacy ? 12 : 13);
+    const base = { ...question(), scope: "report" as const };
+    const history: string[][] = [];
+    const capture = async ({ payload }: { payload: string }) => {
+      const { history: prior, reference } = JSON.parse(payload);
+      history.push(prior.map((m: { question: string }) => m.question));
+      return JSON.stringify({
+        answer: "请按本次节月核对交接。",
+        citations: [reference.date ? 1 : 0],
+      });
+    };
+    x.ask.mockImplementation((req, ctx) =>
+      answerReportChat(req, ctx, { hydrogen: capture, glm: capture })
+    );
+    const refs = [
+      { year: a.year, month: a.id, page },
+      { month: b.id },
+      { date: a.start },
+      { page: page - 1 },
+      { page },
+      { month: a.id },
+      { page: page + 1 },
+      { page: page - 1 },
+    ];
+    const questions = refs.map((_, i) => "怎样理解第" + i + "项？");
+    for (const [i, reference] of Array.from(refs.entries())) {
+      const request = {
+        ...base,
+        requestId: randomUUID(),
+        question: questions[i],
+        reference,
+      };
+      const result = await app.chat({ id, request });
+      expect(result.status).toBe("answered");
+      if (i === 2) expect(result.sources[0].id).toBe("m-" + a.id);
+      if (i === 5) expect(await app.chat({ id, request })).toEqual(result);
+    }
+    expect(history).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [questions[0]],
+      [questions[0], questions[4]],
+      [questions[1]],
+      [questions[3]],
+    ]);
+    expect((await app.read({ id })).recent.map(m => m.question)).toEqual(
+      questions
+    );
+    expect(Array.from(x.charges.values())).toEqual([
+      500,
+      ...refs.map(() => 18),
+    ]);
+  },
+  30000
+);
+
 it("同一会话流年追问按年度、页码与整页范围分别续接", async () => {
   const { x, app, id } = await bookFixture("yinpan", true);
   const { view } = await app.read(id);
