@@ -84,7 +84,14 @@ function replay(r, places, requireEnd = false) {
       : pairedTrials(manualChart(r.time, r.original), places)[0];
   return { c, trials, t, base, endExclusive };
 }
-// 标题只用复排后的时、局、转向，不带问事人、现场备注或实际到达时间。
+// 只列印件上已经标为方位外的取用宫和通关宫，不带现场方位清单、备注或到场时间。
+function outsideLabel(row) {
+  const outside = [...row.roles, ...(row.middle ?? [])]
+    .filter(x => x.outside)
+    .map(x => x.n)
+    .sort((a, b) => a - b);
+  return outside.length ? "-方位外" + outside.join("、") + "宫" : "";
+}
 export function layoutPrintTitle(name, rows) {
   const labels = rows.map(
     r =>
@@ -94,7 +101,8 @@ export function layoutPrintTitle(name, rows) {
       "遁" +
       r.ju +
       "局" +
-      turnLabel(r.delta)
+      turnLabel(r.delta) +
+      outsideLabel(r)
   );
   if (labels.length === 1) return name + "-" + labels[0];
   // 合印可有上千盘。用短校验码区分首末相同而中间换盘的选印，避免文件名过长。

@@ -1,6 +1,6 @@
 import A from "node:assert/strict";
 import { currentLayouts } from "./layoutPlan.mjs";
-import { currentAudit } from "./layoutAuditView.mjs";
+import { currentAudit, layoutPrintTitle } from "./layoutAuditView.mjs";
 import { monthTrials, verifyOpeningTime } from "./layoutMonth.mjs";
 import {
   auditTrial,
@@ -321,3 +321,31 @@ for (const printOnly of [true, false])
     () => auditPage({ ...pending, endExclusive: "23:59" }, places, printOnly),
     /时段已变/
   );
+
+// 同一时局转向，只有印件中实际标出的方位限制才影响命名。
+{
+  const c = manualChart("2048-06-20T23:53:46", 2);
+  const entry = (delta, allowed) =>
+    auditTrial(
+      c,
+      pairedTrials(c, allowed).find(t => t.delta === delta),
+      allowed
+    );
+  const title = (allowed, turns = [2]) =>
+    layoutPrintTitle(
+      "自选局-全格复核",
+      turns.map(d => entry(d, allowed))
+    );
+  const plain = title([]);
+  A.equal(title([6, 4, 1]), plain);
+  A.equal(title([4, 1]), plain + "-方位外6宫");
+  A.equal(title([6, 1]), plain + "-方位外4宫");
+  A.equal(title([1]), plain + "-方位外4、6宫");
+  const noNorth = ring.filter(n => n !== 1);
+  A.equal(entry(2, []).middle[0].state, "通关待审");
+  A.equal(entry(2, noNorth).middle[0].state, "不取");
+  A.equal(title(noNorth), plain + "-方位外1宫");
+  for (const delta of [0, 4])
+    A.equal(title(noNorth, [delta]), title([], [delta]));
+  A.notEqual(title(noNorth, [0, 2, 4]), title([], [0, 2, 4]));
+}

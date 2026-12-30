@@ -57,8 +57,9 @@ export function bridges(b, places) {
     const x = b.cells[n];
     if (!generates(from.phase, x.phase) || !generates(x.phase, to.phase))
       return [];
+    const outside = places.length > 0 && !places.includes(n);
     const issues = [
-      places.length && !places.includes(n) && "不在可摆方位",
+      outside && "不在可摆方位",
       bridgeDoor(x),
       ["腾蛇", "螣蛇", "騰蛇"].includes(x.god) && "腾蛇",
       x.sky.startsWith("庚") && "庚居首",
@@ -74,6 +75,7 @@ export function bridges(b, places) {
     return [
       {
         n,
+        ...(outside ? { outside } : {}),
         path: from.phase + "生" + x.phase + "、" + x.phase + "生" + to.phase,
         issues,
         state,
