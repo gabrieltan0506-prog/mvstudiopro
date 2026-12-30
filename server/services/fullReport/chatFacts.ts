@@ -853,25 +853,31 @@ export function factsFor(
         "财路 · " + y.year + "年收支重点",
         y.year + "年，工作：" + y.work.label + "，收支：" + y.money.label + "。"
       );
-  if (!page || page === "annual-actions")
-    for (const y of year ? [year] : d.years)
+  if (!page || page === "annual-actions") {
+    for (const [index, y] of Array.from(d.years.entries())) {
+      if (year && y.year !== year.year) continue;
+      const phases = d.annualPeriods[index].phases;
+      // 年度行动与按年追问共用裁切后的时段。首日可能是签发日，不推作交运日。
+      const range =
+        page || year
+          ? "本册收录 " + phases.map(phaseSpan).join("。") + "。"
+          : "";
       add(
         "year-" + y.year,
         y.year + " " + y.pillar + "年",
         y.year +
           "年：" +
+          range +
           y.summary +
           y.remedy +
-          tombPeriod(
-            d.analysis,
-            y.pillar,
-            d.annualPeriods[d.years.indexOf(y)].phases
-          ) +
-          relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases) +
+          tombPeriod(d.analysis, y.pillar, phases) +
+          relationshipAdvice(y, phases) +
           (why
             ? " 传统取象：" + questionBasis(y.basis, question).join("、")
             : "")
       );
+    }
+  }
   if (year) return facts;
   const topics: Record<string, string[]> = {
     natal: ["natal"],

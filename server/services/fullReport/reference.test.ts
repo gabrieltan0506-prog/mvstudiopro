@@ -727,6 +727,58 @@ it("五年与二十四节月从选择器、书页和阅读轴提问时对应同�
     }
   }
 });
+it("年度行动、年份下拉和整页追问均按签发后可见段区分进气和交运", async () => {
+  const { readingFromIssueDay } = await import("./issueRange");
+  const b = buildBaziChart({
+    year: 1980,
+    month: 8,
+    day: 19,
+    hour: 10,
+    minute: 0,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: true,
+  });
+  const d = createFullReport(
+    reader,
+    {
+      subjectId,
+      startMonth: "2024-07",
+      pillars: Object.values(b.pillars).map(c => c.ganzhi),
+      luck: b.luck.steps.map(l => ({
+        start: l.startLocal.slice(0, 10),
+        pillar: l.ganzhi,
+      })),
+    },
+    libraries()
+  );
+  const page = bookSequence(d).indexOf("annual-actions") + 1;
+  for (const start of ["2024-07-12", "2024-07-13", "2024-07-14"]) {
+    const visible = readingFromIssueDay(d, start);
+    const read = (reference: ChatRequest["reference"]) =>
+      factsFor({ ...request, reference }, { ...ctx, report: visible }, false);
+    const all = read({ page });
+    expect(all).toHaveLength(5);
+    const row = all[0];
+    expect(read({ year: 2024, page })).toEqual([row]);
+    expect(read({ year: 2024 })[0].text).toBe(row.text);
+    expect(row.text).toContain(start);
+    expect(row.text).toContain("2025-02-02，己卯运看己");
+    if (start === "2024-07-12") {
+      expect(row.text).toContain("2024-07-12，尚未交运，提前看己卯运的己");
+      expect(row.text).toContain("2024-07-13 至 2025-02-02");
+    } else {
+      expect(row.text).not.toMatch(/2024-07-12|提前看/);
+      if (start === "2024-07-14") expect(row.text).not.toContain("2024-07-13");
+    }
+    expect(row.sources[0].id).toBe("year-2024");
+    expect(
+      read({}).find(f => f.sources[0].id === "year-2024")?.text
+    ).not.toContain(start);
+  }
+});
+
 it("做功引用保留官印到日干的完整路径", () => {
   const c = buildBaziChart({
     year: 1988,
