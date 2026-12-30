@@ -42,6 +42,29 @@ function evidence(text: string) {
     active: left === "運" ? a : right === "運" ? b : undefined,
   };
 }
+// 只在追问点名某组地支时调整三条依据的次序。先由调用方裁切可见运段，
+// 匹配时略去日期，给回答端仍保留整行及其起止日，不根据问句另推生克。
+export function questionBasis(basis: readonly string[], question: string) {
+  const pairs = Array.from(
+    question.matchAll(
+      /([子丑寅卯辰巳午未申酉戌亥])(?:穿|刑|克|生|冲)?([子丑寅卯辰巳午未申酉戌亥])/g
+    ),
+    ([, a, b]) => a + b
+  );
+  if (!pairs.length) return basis.slice(0, 3);
+  const dated: string[] = [],
+    named: string[] = [],
+    other: string[] = [];
+  for (const line of basis) {
+    const text = line.split(" · ").at(-1)!;
+    const hit = evidence(text);
+    if (!hit || !pairs.some(hit.is)) other.push(line);
+    else if (text !== line) dated.push(line);
+    else named.push(line);
+  }
+  return [...dated, ...named, ...other].slice(0, 3);
+}
+
 type Hit = NonNullable<ReturnType<typeof evidence>>;
 function example(h: Hit, hits: Hit[], branch: string) {
   const family = h.scope === "年",

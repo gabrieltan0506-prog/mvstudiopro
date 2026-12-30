@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { relationshipAdvice as explain } from "./relationshipAdvice";
+import {
+  questionBasis,
+  relationshipAdvice as explain,
+} from "./relationshipAdvice";
 const month = (pillar: string, ...basis: string[]) =>
   explain({ pillar, basis, phases: [{ start: "2030-01-01", active: "壬" }] });
 it("同见酉戌时保留实际生克方向和分柱差别", () => {
@@ -38,4 +41,25 @@ it("分段前后各读当时有效的运支，不跨段合算，也不向当天�
   expect(explain(y, phases, "2030-06-10")).toContain("酉戌穿");
   expect(explain(y, phases, "2031-02-04")).toBe("");
   expect(explain({ ...y, basis: [y.basis[0]] }, phases)).not.toContain("06/10");
+});
+
+it("点名某组地支时两段日期优先，问句不改原判或其他问题的依据", () => {
+  const basis = [
+    "當令戌",
+    "當令己",
+    "運戌克日酉",
+    "運戌克時酉",
+    "2018-04-30 至 2018-04-30 · 流年戌克日酉",
+    "2018-05-01 至 2019-02-03 · 流年戌生日酉",
+  ];
+  expect(questionBasis(basis, "为什么戌生酉？")).toEqual([
+    basis[4],
+    basis[5],
+    basis[2],
+  ]);
+  expect(questionBasis(basis, "辰戌冲的依据呢？")).toEqual(basis.slice(0, 3));
+  expect(questionBasis(basis, "为什么？")).toEqual(basis.slice(0, 3));
+  expect(
+    questionBasis([...basis, "流月子穿（害）年未"], "未子穿的依据呢？")[0]
+  ).toBe("流月子穿（害）年未");
 });

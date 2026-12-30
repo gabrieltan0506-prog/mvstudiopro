@@ -1077,6 +1077,43 @@ it.each([
         expect(month.basis.join(" ")).not.toContain(oldHit);
         expect(month.basis).toContain(newHit);
       }
+      const refs = [selectReportAxis(view, "month", month.id).reference];
+      if (scope === "流年") {
+        refs.push(selectReportAxis(view, "year", month.year).reference, {
+          page: view.pages!.annual,
+          year: month.year,
+        });
+      }
+      for (const reference of refs) {
+        const named = {
+          ...request,
+          reference,
+          question: "酉戌的判斷依據是什麼？",
+        };
+        const capture = vi.fn(async (_prompt: { payload: string }) =>
+          JSON.stringify({ answer: "按传统取象核对所选时段。", citations: [0] })
+        );
+        const primary = vi.fn(async (_prompt: { payload: string }) => {
+          throw new KnowledgeHydrogenError("busy", 429, true);
+        });
+        const reply = await answerReportChat(
+          named,
+          { ...ctx, report: visible },
+          { hydrogen: primary, glm: capture }
+        );
+        expect(reply).toMatchObject({
+          status: "answered",
+          provider: "glm-5.4",
+        });
+        expect(primary.mock.calls).toEqual(capture.mock.calls);
+        const { facts } = JSON.parse(capture.mock.calls[0][0].payload);
+        const basis = facts[0].split("传统取象：").at(-1);
+        expect(basis).toContain(newHit);
+        if (start < change) {
+          expect(basis).toContain(start + " 至 " + start + " · " + oldHit);
+          expect(basis).toContain(change + " 至 ");
+        } else expect(basis).not.toContain(oldHit);
+      }
       for (const date of dates.filter(v => v >= start)) {
         const reference = { date, year: month.year, month: month.id };
         const fact = factsFor(
@@ -1093,6 +1130,24 @@ it.each([
           expect(fact).not.toContain(before);
           expect(fact).not.toContain(oldHit);
         }
+        const named = {
+          ...request,
+          reference: selectReportAxis(view, "day", date).reference,
+          question: "为什么" + (date < change ? before : after) + "？",
+        };
+        const context = { ...ctx, report: visible };
+        const details = factsFor(named, context, true)
+          .find(f => f.sources[0].id === "m-" + month.id)!
+          .text.split("传统取象：")
+          .at(-1)!;
+        expect(details).toContain(date < change ? oldHit : newHit);
+        expect(details).not.toContain(date < change ? newHit : oldHit);
+        expect(details.split("、").length).toBeLessThanOrEqual(3);
+        expect(
+          factsFor(named, context, false)
+            .map(f => f.text)
+            .join("")
+        ).not.toContain("传统取象");
         const day = month.days.find(t => t.date === date)!;
         expect(day).toBeDefined();
         if (days.has(date)) expect(day).toEqual(days.get(date));

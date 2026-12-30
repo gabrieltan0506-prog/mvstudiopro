@@ -15,6 +15,7 @@ import {
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
 import {
+  questionBasis,
   relationshipAdvice,
   relationshipWindows,
 } from "./engine/relationshipAdvice";
@@ -716,10 +717,10 @@ export function factsFor(
           context +
           (why
             ? " 传统取象：" +
-              basis
-                .filter(v => !isWorkNote(v) && !isCashNote(v))
-                .slice(0, 3)
-                .join("、")
+              questionBasis(
+                basis.filter(v => !isWorkNote(v) && !isCashNote(v)),
+                question
+              ).join("、")
             : "")
       );
       if (month)
@@ -817,7 +818,9 @@ export function factsFor(
           y.money.label,
           y.home.label,
         ].join("。") +
-          (why ? "。传统取象：" + y.basis.slice(0, 3).join("、") : "")
+          (why
+            ? "。传统取象：" + questionBasis(y.basis, question).join("、")
+            : "")
       );
     }
     return facts;
@@ -865,7 +868,9 @@ export function factsFor(
             d.annualPeriods[d.years.indexOf(y)].phases
           ) +
           relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases) +
-          (why ? " 传统取象：" + y.basis.slice(0, 3).join("、") : "")
+          (why
+            ? " 传统取象：" + questionBasis(y.basis, question).join("、")
+            : "")
       );
   if (year) return facts;
   const topics: Record<string, string[]> = {
