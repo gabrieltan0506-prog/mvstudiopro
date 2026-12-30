@@ -285,3 +285,74 @@ it.each([
     );
   }
 );
+
+it("年度资金提醒沿用印本的可见运段，换运不串段，逐日不带生时短句", async () => {
+  const { readingFromIssueDay } = await import("./issueRange");
+  const { bookSequence } = await import("./book/sequence");
+  const note = "支援与借款另记，营业收入只计实收。";
+  for (const [input, change, after] of [
+    [signed(1964, 21, 0, 17, "2019-03", 3), "2019-03-31", false],
+    [signed(2002, 22, 3, 17, "2047-05", 5), "2047-05-29", true],
+  ] as const) {
+    const { report, html } = prepareBook(owner, input, libraries(), {
+      scope: "basic",
+    });
+    const printed = html.split('id="annual-actions"')[1].split("</section>")[0];
+    expect(interfaceText(printed)).toContain(note);
+    const before = new Date(Date.parse(change) - 86400000)
+      .toISOString()
+      .slice(0, 10);
+    for (const issueDay of [before, change]) {
+      const visible = readingFromIssueDay(report, issueDay);
+      const view = interactiveView(report, { issueDay });
+      const y = view.years[0],
+        page = view.pages!.actions;
+      const present = issueDay === before || after;
+      const read = (reference: Parameters<typeof factsFor>[0]["reference"]) =>
+        factsFor(
+          {
+            requestId: "test-annual-cash",
+            conversationId: "test-annual-cash",
+            question: "支援算营业实收吗？",
+            scope: "report",
+            confirmedPoints: 0,
+            reference,
+          },
+          { report: visible, points: 0, allowDay: true },
+          false
+        )[0].text;
+      for (const text of [
+        y.remedy,
+        read({ year: y.year }),
+        read({ page }),
+        read(selectReportAxis(view, "year", y.year).reference),
+      ]) {
+        expect(text.split(note)).toHaveLength(present ? 2 : 1);
+        if (issueDay === before)
+          expect(text).toContain(
+            after ? change + " 至 " : "2019-03-30，" + note
+          );
+        if (issueDay === change) expect(text).not.toContain(before);
+      }
+      for (const row of y.birthReading!.rows) {
+        const active = after ? row.start === change : row.start === before;
+        const data = read({
+          page: bookSequence(visible).indexOf("birth-grid") + 1,
+          year: y.year,
+          date: row.start,
+        });
+        expect(row.detail.includes(note)).toBe(active);
+        expect(data.includes(note)).toBe(active);
+      }
+      expect(read({ page: view.pages!.annual, year: y.year })).not.toContain(
+        note
+      );
+      expect(
+        read(selectReportAxis(view, "day", issueDay).reference)
+      ).not.toContain(note);
+      expect(
+        read(selectReportAxis(view, "month", view.months[0].id).reference)
+      ).not.toContain(note);
+    }
+  }
+});

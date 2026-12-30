@@ -1,3 +1,4 @@
+import { annualFunding, fundingAction } from "./readingNotes";
 import { checkedBirthPalaces } from "./engine/birthReading";
 import { monthCashNote, monthWorkNote } from "./engine/birthMonth";
 import { z } from "zod";
@@ -429,8 +430,8 @@ export function interactiveView(
               ...(grid ? { grid } : {}),
               natal: cn(birth.natal),
               rules: cn(birth.rules),
-              rows: birth.rows.map(
-                ({
+              rows: birth.rows.map(row => {
+                const {
                   start,
                   endExclusive,
                   luck,
@@ -439,7 +440,8 @@ export function interactiveView(
                   evidence,
                   detail,
                   palaces,
-                }) => ({
+                } = row;
+                return {
                   start,
                   endExclusive,
                   luck,
@@ -457,9 +459,9 @@ export function interactiveView(
                       }
                     : {}),
                   evidence: cn(evidence),
-                  detail: cn(detail),
-                })
-              ),
+                  detail: cn(detail + fundingAction(row)),
+                };
+              }),
             },
           }
         : {}),
@@ -472,7 +474,10 @@ export function interactiveView(
         d.scope === "basic"
           ? cn(y.summary)
           : [y.work, y.money, y.home].map(x => cn(x.label)).join("，") + "。",
-      remedy: d.scope === "basic" ? cn(y.remedy) : cn(y.capacity.label),
+      remedy:
+        d.scope === "basic"
+          ? cn(y.remedy + annualFunding(birth))
+          : cn(y.capacity.label),
     };
   });
   const reminders: ReportReminder[] = [];

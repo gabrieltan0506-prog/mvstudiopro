@@ -22,7 +22,13 @@ import {
 import { annualCare } from "./engine/annualCare";
 import { menuProfile } from "./menuTaste";
 import { careNotes, consultation } from "./personalCare";
-import { settlement, firstPayment, annualDecision } from "./readingNotes";
+import {
+  settlement,
+  firstPayment,
+  annualDecision,
+  annualFunding,
+  fundingAction,
+} from "./readingNotes";
 import type {
   ChatRequest,
   ChatTurn,
@@ -790,7 +796,8 @@ export function factsFor(
                 lastDay(row.endExclusive) +
                 "，" +
                 row.evidence +
-                row.detail
+                row.detail +
+                fundingAction(row)
             )
             .join(" ")
       );
@@ -870,6 +877,9 @@ export function factsFor(
           range +
           y.summary +
           y.remedy +
+          (d.scope === "basic" && (page || year)
+            ? annualFunding(y.birthReading)
+            : "") +
           tombPeriod(d.analysis, y.pillar, phases) +
           relationshipAdvice(y, phases) +
           (why
