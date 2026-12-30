@@ -37,6 +37,25 @@ const A = require("node:assert/strict");
       );
       await p.click("#yinpan");
       await p.click("#rank");
+      await set("time", "2007-04-01T11:57");
+      for (const home of ["", "wife", "husband", ""]) {
+        await p.select("#householder", home);
+        await p.select("#timingUnit", "year");
+        A.equal(
+          (await text("#timingResult .when-analysis")).includes("太阴被冲"),
+          !home
+        );
+        A.match(
+          await text("#timingResult [data-hour-clash]"),
+          /原问午时，子冲午/
+        );
+        A.deepEqual(
+          await p.$$eval("#timingResult [data-return]", bs =>
+            bs.map(b => b.dataset.return)
+          ),
+          ["9", "9", "9", "9"]
+        );
+      }
       await set("time", "2007-04-15T15:41");
       const schedule = ".rank-schedule";
       const openTable = async () => {
@@ -157,6 +176,19 @@ const A = require("node:assert/strict");
           '#timingResult [data-slot="' + n + '"][data-tone] .qf-note';
         A.match(await text(cell(8)), /填实 丑、寅/);
         A.match(await text(cell(2)), /对宫冲实 未、申/);
+        const near = presence === "here";
+        const guide = "#timingResult > figure [data-review-palace";
+        const at = n => guide + '="' + n + '"]';
+        A.match(
+          await text(at(near ? 3 : 6)),
+          near ? /岗位与平台近空参看/ : /岗位与平台远空参看/
+        );
+        A.equal(await p.$(at(near ? 6 : 3)), null);
+        await p.click(at(near ? 3 : 6));
+        A.ok((await text("#palaceInfo h3")).includes(moved));
+        A.equal(await p.$eval("#timingRole", el => el.value), role);
+        await p.click(at(8));
+        A.match(await text("#palaceInfo h3"), /艮八/);
         const periods = "#timingResult [data-return]";
         A.deepEqual(
           await p.$$eval(periods, bs =>

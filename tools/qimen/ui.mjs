@@ -802,6 +802,25 @@ function loveGuide(positions, points, marks) {
   return guide;
 }
 
+// 多人升迁可同干同宫，按角色回查本次参看路径。岗位或上级不另推是否在场。
+function rankGuide({ positions, roles }, p, marks) {
+  const pos = positions.find(
+    v => v.role === p.role && v.stem === p.stem && v.n === p.n
+  );
+  if (!pos) throw Error("请重新核对本次升迁的取期对象。");
+  const name = p.role.split("（")[0];
+  marks.push([p.n, name + p.stem + "原宫", 5]);
+  if (pos.reason) marks.push([pos.dest, name + pos.method + "参看", 3]);
+  const note = document.createElement("p");
+  note.dataset.rankRoute = "";
+  const who = roles.focus.label === "求测人" ? "本人" : roles.focus.label;
+  const path = pos.reason
+    ? `按${pos.method}参看${pos.cell.name}宫。${routeStop(pos)}`
+    : "";
+  note.textContent = `${roles.mode} · ${who}${roles.focus.present ? "在场" : "不在场"}。${path}${name}的冲填看原宫${p.palace}。`;
+  return note;
+}
+
 // 岗位只在本图对照。子女按时干换取后，仍以原时干定位岗位。
 function workGuide({ c, positions }, p, marks) {
   const me = positions[0];
@@ -958,6 +977,7 @@ function timingPanel(r, focus, query) {
       ];
       const personalWork = singleRank || job;
       if (personalWork) output.prepend(workGuide(r, p, marks));
+      else if (p.topic === "rank") output.prepend(rankGuide(r, p, marks));
       if (money) output.prepend(moneyGuide(r, p, marks));
       if (product) output.prepend(goodsGuide(r, p, marks));
       if (love) output.prepend(loveGuide(r.positions, [p], marks));
@@ -966,11 +986,7 @@ function timingPanel(r, focus, query) {
           c,
           p.role.split("（")[0] + " · 问事原盘",
           marks,
-          p.kind === "seat"
-            ? { focus, directions: seatLabels }
-            : money || product || love || personalWork
-              ? { focus }
-              : undefined
+          p.kind === "seat" ? { focus, directions: seatLabels } : { focus }
         )
       );
       if (job)

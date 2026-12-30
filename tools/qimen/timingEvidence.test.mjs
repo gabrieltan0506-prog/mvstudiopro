@@ -470,6 +470,17 @@ for (const [time, clientEmpty, childEmpty] of [
     ["戊子", "庚子"]
   );
   A.match(y.analysis.join(""), /太阴被冲.*2007.*2008.*未指明/);
+  // 主事者与本人亲问同取日干，保留离九的冲填，不套用职级书例。
+  for (const householder of ["wife", "husband"]) {
+    const [owner] = hit(time, { householder }).data.timing;
+    const home = timingWindows(time, owner, q);
+    A.equal(owner.n, self.n);
+    A.equal(owner.stem, self.stem);
+    A.deepEqual(home.fill, y.fill);
+    A.deepEqual(home.opposite, y.opposite);
+    A.deepEqual(home.hourClash, y.hourClash);
+    A.doesNotMatch(home.analysis.join(""), /太阴被冲/);
+  }
   A.doesNotMatch(JSON.stringify(y.opposite), /提职|升职|权力/);
   for (const p of others)
     A.doesNotMatch(timingWindows(time, p, q).analysis.join(""), /太阴被冲/);

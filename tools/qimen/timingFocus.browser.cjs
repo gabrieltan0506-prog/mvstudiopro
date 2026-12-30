@@ -438,7 +438,11 @@ const { pathToFileURL } = require("node:url");
       A.equal(await current(), "7");
       A.match(await text("#palaceInfo h3"), /兑七/);
       await p.select("#timingUnit", "hour");
-      await jump(await p.$("#timingResult button"), "7", "Space");
+      // 恢复到时辰后，图例与时段分别回看对宫、取期原宫。
+      await p.focus('#timingResult [data-review-palace="3"]');
+      await p.keyboard.press("Enter");
+      A.equal(await current(), "3");
+      await jump(await p.$("#timingResult button.when-period"), "7", "Space");
       // W-V31 巳时与 W09 ¶2919 申时。转后同宫不合并两人的原宫。
       await p.click("#love");
       const single = "#timingResult > [data-love-route]";
