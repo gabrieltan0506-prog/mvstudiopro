@@ -118,17 +118,29 @@ const chartThenDate = new RegExp(
 );
 const projectEvent =
   /(?:项目)?(?:正式|实际)?(?:开工|启动|签(?:合同|约|字)|放款|到[账帐]|收(?:到)?款)/;
+// 日期与动作之间可能有主语，如“哪天银行会受理”“明天贷款能批吗”。
+const loanStage =
+  /(?:首次|第一次)?(?:正式)?(?:递件|受理|过件|核贷|获批|批核|审批|批准|批贷|批下来|放款|批(?=吗|呢|了|[，,。？！.!?；;]|$))/;
+const modal = "(?:才|是否|能否|可以|要)?(?:能|会)?";
+const projectAction =
+  "(?:" +
+  modal +
+  projectEvent.source +
+  "|(?:银行|贷款公司|贷款|房贷|车贷)?" +
+  modal +
+  loanStage.source +
+  ")";
 // “明天去办事，帮我按奇门看”中，日期修饰前面的行动。限同一句，另问运年月仍可核。
 const eventThenChart = new RegExp(
   "(?:" +
     calendarDate.source +
     ")" +
     "(?:我们?)?(?:打算|准备|要|想)?(?:去|到|出发|办理|递交|递件|开业|交接|" +
-    projectEvent.source +
+    projectAction +
     ")" +
     "[^。？！.!?；;]{0,32}?(?:(?:用|按|照|根据)" +
     chartReading.source +
-    "|起一?局[,，]?(?:看看|看|分析|测)?(?:一下)?)"
+    "|起一?局[,，]?(?:看看|看|分析|测)?(?:一下)?|[,，](?:奇门|阴盘)怎么看)"
 );
 function asksAboutEvent(text: string) {
   const match = eventThenChart.exec(text);
@@ -149,8 +161,6 @@ const shortPeriod =
   /(?:本|这|下|上)个?(?:周|星期|礼拜)末?(?![末一二三四五六日天])|周末|哪一?个?时辰|几点|[子丑寅卯辰巳午未申酉戌亥]时|[零一二三四五六七八九十两0-9]{1,3}点半?|[0-2]?\d:[0-5]\d/;
 // 明确问哪天、几点时可前后点名奇门。已经给出的日程若在方法之前，
 // 交给 asksAboutEvent 区分“明天开工，请按奇门看本月”和按日推断。
-const projectAction =
-  "(?:才|是否|能否|可以|要)?(?:能|会)?" + projectEvent.source;
 const projectChoice = new RegExp(
   "(?:哪[一几]?[天日]|哪个日子|几号|几点|哪一?个?时辰|[一二三四五六七八九十0-9]{1,3}[日号])" +
     projectAction
@@ -167,7 +177,12 @@ const shortForecast = new RegExp(
 // 保留没有明说方法的续问。只有明确交给八字的分句才排除，
 // 同一分句并提两法时仍按奇门边界核对。
 function selectsQimenDay(text: string) {
-  return text.split(/[。？！.!?；;]/).some(sentence => {
+  // “十五号能核贷吗？用奇门看。”末句只指定方法，仍与前一句合看。
+  const joined = text.replace(
+    /[?？](?=(?:请)?(?:用|按|照|根据)(?:奇门|阴盘)(?:看|判断|分析)(?:一下)?(?:[。？！.!?；;]|$))/g,
+    "，"
+  );
+  return joined.split(/[。？！.!?；;]/).some(sentence => {
     const part = sentence
       .split(/[,，]/)
       .filter(
@@ -183,7 +198,8 @@ function selectsQimenDay(text: string) {
     return (
       /逐日|流日|每日吉凶|每一天|日运势/.test(part) ||
       (method >= 0 &&
-        (dayChoice.test(part) ||
+        (asksAboutEvent(part) ||
+          dayChoice.test(part) ||
           pickTime.test(part) ||
           shortForecast.test(part) ||
           projectChoice.test(part) ||
@@ -206,7 +222,6 @@ function usesDayQimen(value: string, daySelected: boolean, question = false) {
   return (
     qimenTerms.test(text) &&
     (daySelected ||
-      asksAboutEvent(text) ||
       dateThenChart.test(text) ||
       chartThenDate.test(text) ||
       selectsQimenDay(text))
