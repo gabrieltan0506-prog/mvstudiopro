@@ -1,4 +1,4 @@
-import { annualFunding, fundingAction } from "./readingNotes";
+import { annualBirthAction, fundingAction } from "./readingNotes";
 import { checkedBirthPalaces } from "./engine/birthReading";
 import { monthCashNote, monthWorkNote } from "./engine/birthMonth";
 import { z } from "zod";
@@ -476,7 +476,7 @@ export function interactiveView(
           : [y.work, y.money, y.home].map(x => cn(x.label)).join("，") + "。",
       remedy:
         d.scope === "basic"
-          ? cn(y.remedy + annualFunding(birth))
+          ? cn(y.remedy + annualBirthAction(birth, d.kitchen?.age))
           : cn(y.capacity.label),
     };
   });

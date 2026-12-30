@@ -26,7 +26,7 @@ import {
   settlement,
   firstPayment,
   annualDecision,
-  annualFunding,
+  annualBirthAction,
   fundingAction,
 } from "./readingNotes";
 import type {
@@ -878,7 +878,7 @@ export function factsFor(
           y.summary +
           y.remedy +
           (d.scope === "basic" && (page || year)
-            ? annualFunding(y.birthReading)
+            ? annualBirthAction(y.birthReading, d.kitchen?.age)
             : "") +
           tombPeriod(d.analysis, y.pillar, phases) +
           relationshipAdvice(y, phases) +

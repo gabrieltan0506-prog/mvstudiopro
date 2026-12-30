@@ -286,13 +286,25 @@ it.each([
   }
 );
 
-it("年度资金提醒沿用印本的可见运段，换运不串段，逐日不带生时短句", async () => {
+it("年度资金与岗位提醒沿用印本的可见运段，换运不串段，逐日不带生时短句", async () => {
   const { readingFromIssueDay } = await import("./issueRange");
   const { bookSequence } = await import("./book/sequence");
-  const note = "支援与借款另记，营业收入只计实收。";
-  for (const [input, change, after] of [
-    [signed(1964, 21, 0, 17, "2019-03", 3), "2019-03-31", false],
-    [signed(2002, 22, 3, 17, "2047-05", 5), "2047-05-29", true],
+  const funding = "支援与借款另记，营业收入只计实收。";
+  for (const [input, change, after, note] of [
+    [signed(1964, 21, 0, 17, "2019-03", 3), "2019-03-31", false, funding],
+    [signed(2002, 22, 3, 17, "2047-05", 5), "2047-05-29", true, funding],
+    [
+      signed(1982, 3, 4, 30, "2038-03", 3),
+      "2038-03-10",
+      true,
+      "先确认审批与代办人。",
+    ],
+    [
+      signed(1982, 3, 4, 30, "2048-03", 3),
+      "2048-03-10",
+      false,
+      "核对现有授权及分工。",
+    ],
   ] as const) {
     const { report, html } = prepareBook(owner, input, libraries(), {
       scope: "basic",
@@ -311,9 +323,10 @@ it("年度资金提醒沿用印本的可见运段，换运不串段，逐日不�
       const read = (reference: Parameters<typeof factsFor>[0]["reference"]) =>
         factsFor(
           {
-            requestId: "test-annual-cash",
-            conversationId: "test-annual-cash",
-            question: "支援算营业实收吗？",
+            requestId: "test-annual-action",
+            conversationId: "test-annual-action",
+            question:
+              note === funding ? "支援算营业实收吗？" : "工作怎么安排？",
             scope: "report",
             confirmedPoints: 0,
             reference,
@@ -330,12 +343,14 @@ it("年度资金提醒沿用印本的可见运段，换运不串段，逐日不�
         expect(text.split(note)).toHaveLength(present ? 2 : 1);
         if (issueDay === before)
           expect(text).toContain(
-            after ? change + " 至 " : "2019-03-30，" + note
+            after ? change + " 至 " : before + "，" + note
           );
         if (issueDay === change) expect(text).not.toContain(before);
       }
       for (const row of y.birthReading!.rows) {
-        const active = after ? row.start === change : row.start === before;
+        // 资金详解缺少分账提示，岗位详解已有同义行动，不再重复短句。
+        const active =
+          note === funding && row.start === (after ? change : before);
         const data = read({
           page: bookSequence(visible).indexOf("birth-grid") + 1,
           year: y.year,
