@@ -51,6 +51,7 @@ import { NATIVE_REPORT_THEME_OPTIONS, type NativeReportThemeChoice } from "../..
 import { ManhuaRestructureControl } from "@/components/ManhuaRestructureControl";
 import { buildManhuaRestructureParams } from "@/lib/manhuaRestructure";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { VideoIdeaPanel } from "@/components/platform/VideoIdeaPanel";
 import { XhsContentGrowthPanel, XhsGrowthEvidenceView } from "@/components/platform/XhsContentGrowthPanel";
 import { XHS_CONTENT_SKILL_ID, xhsTopicCount } from "@shared/xhsContentStrategy";
 import { useLocation } from "wouter";
@@ -5351,6 +5352,17 @@ export default function PlatformPage() {
           />
         }
       />}
+      <VideoIdeaPanel
+        key={`video-ideas:${workbenchUserKey || "anonymous"}`}
+        profile={focusPrompt}
+        limit={xhsMode ? 8000 : 6000}
+        onApply={next => {
+          setFocusPrompt(next);
+          setFreeformOverride(true);
+          setPersonaFieldErrors({});
+          toast.success("创意已加入上方需求，可继续编辑");
+        }}
+      />
       {workbenchUserKey && topicDigestTarget && <TopicDigestDraft key={`${workbenchUserKey}/${topicDigestTarget.id}/${topicDigestTarget.topicId}`} userId={workbenchUserKey}
         notificationId={topicDigestTarget.id} topicId={topicDigestTarget.topicId} value={focusPrompt}
         onApply={next => { setFocusPrompt(next); setFreeformOverride(true); setPersonaFieldErrors({}); }} />}
