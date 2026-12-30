@@ -3,7 +3,12 @@ import test from "node:test";
 import { chart, manualChart, ring, branchPalace } from "./chart.mjs";
 import { consult, read } from "./read.mjs";
 import { rankSchedule } from "./timing.mjs";
-import { rankMoveNote, rankPalaces, rankTermCase } from "./rankReview.mjs";
+import {
+  rankOpportunity,
+  rankMoveNote,
+  rankPalaces,
+  rankTermCase,
+} from "./rankReview.mjs";
 import { palaceLabels } from "../../shared/bazi/yinMarks.ts";
 
 test("W09 岗位的马星、地盘癸和隐壬分层。原问时只在四段节月核书例", () => {
@@ -177,4 +182,52 @@ test("多角色同段按原宫合注，遥测与代问不多取领导", () => {
   }
   A.ok(shared > 0);
   console.log({ count, shared });
+});
+
+test("W09 乾空近参艮，另翻坎看子年。合表戊子仍只填月干原宫", () => {
+  const t = "2007-04-15T15:41";
+  const { c, data } = read(t, "rank");
+  const [self, post] = data.timing;
+  const query = { unit: "year", direction: "future", count: 2 };
+  const slots = () => rankSchedule(t, self, query);
+  const before = slots();
+  for (const unit of ["month", "year"]) {
+    A.deepEqual(rankOpportunity(c, self, { ...query, unit }), {
+      original: 6,
+      near: 8,
+      next: 1,
+    });
+  }
+  A.deepEqual(slots(), before);
+  A.deepEqual(
+    before
+      .find(s => s.pillar === "戊子")
+      .roles.map(r => [r.point.kind, r.action]),
+    [["peer", "填实"]]
+  );
+  A.deepEqual(
+    before.filter(s => s.roles.some(r => r.point === self)).map(s => s.pillar),
+    ["丁亥", "壬辰", "癸巳", "戊戌"]
+  );
+  for (const point of [post, { ...self }, ...data.timing.slice(2)])
+    A.equal(rankOpportunity(c, point, query), null);
+  for (const opts of [{ direction: "past" }, { unit: "day" }, { unit: "hour" }])
+    A.equal(rankOpportunity(c, self, { ...query, ...opts }), null);
+  for (const ask of [
+    read(t + ":01", "rank"),
+    read("2007-04-15T15:42", "rank"),
+    consult(t, "rank", { present: false }),
+    consult(t, "rank", { present: true, householder: "wife" }),
+    consult(t, "rank", { present: true, clientSex: "male", target: "father" }),
+  ])
+    A.equal(rankOpportunity(ask.c, ask.data.timing[0], query), null);
+  for (const change of [
+    { chief: 4 },
+    { manual: true },
+    { method: "chaibu" },
+    { purpose: "birth" },
+    { cells: { ...c.cells, 6: { ...c.cells[6], void: false } } },
+    { cells: { ...c.cells, 1: { ...c.cells[1], sky: "乙" } } },
+  ])
+    A.equal(rankOpportunity({ ...c, ...change }, self, query), null);
 });

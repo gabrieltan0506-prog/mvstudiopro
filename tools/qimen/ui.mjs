@@ -19,6 +19,8 @@ import { bindInvestmentReview } from "./investmentReview.mjs";
 import { bindFamilyReview } from "./familyView.mjs";
 import { firstEntryTrial, sameBirthPillars } from "./sameBirthPillars.mjs";
 import {
+  rankOpportunity,
+  rankOpportunityView,
   rankSlotView,
   rankSourceNote,
   rankTermView,
@@ -1012,6 +1014,13 @@ function timingPanel(r, focus, query) {
         note.textContent = result.variant;
         variant.append(title, note);
         output.append(variant);
+      }
+      if (p.topic === "rank") {
+        const example = rankOpportunity(c, p, {
+          unit,
+          direction: result.direction,
+        });
+        if (example) output.append(rankOpportunityView(c, example, focus));
       }
       // 只有一名当事人时没有合表，直接在已开始的候选下核对工作与职级。
       if (singleRank) {

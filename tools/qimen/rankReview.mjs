@@ -3,6 +3,7 @@ import { normalHidden, outerStems } from "../../shared/bazi/yinHidden.ts";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
 import { branchPalace, ring } from "./chart.mjs";
 import { consult, isTimingPoint, rankGroupOf, route } from "./read.mjs";
+import { tracePalace } from "./relatives.mjs";
 import { rankSchedule } from "./timing.mjs";
 import { reviewBoard } from "./reviewBoard.mjs";
 import { observedFields, observedRange } from "./observedTime.mjs";
@@ -101,6 +102,84 @@ function line(parent, tag, text) {
   parent.append(node);
   return node;
 }
+
+// W09 ¶4157 的子年来自翻宫，合表戊子行则是月干填实。翻宫不写回时段。
+export function rankOpportunity(c, point, { unit, direction }) {
+  if (
+    !point?.rankFaceSelf ||
+    !isTimingPoint(c.time, point) ||
+    direction !== "future" ||
+    !["month", "year"].includes(unit) ||
+    !/^2007-04-15T15:41(?::00)?$/.test(c.time) ||
+    c.method !== "yinpan" ||
+    c.purpose !== "question" ||
+    c.manual ||
+    c.dun !== "阳" ||
+    c.ju !== 6 ||
+    c.pillars.join("") !== "丁亥甲辰己卯壬申" ||
+    point.n !== 6 ||
+    point.stem !== "己" ||
+    c.cells[6].sky !== "己" ||
+    c.cells[6].ground !== "戊" ||
+    c.chief !== 1 ||
+    c.cells[1].sky !== "戊"
+  )
+    return null;
+  const group = rankGroupOf(point);
+  const near = route(c, point.n, true);
+  if (
+    near.reason !== "空亡" ||
+    near.dest !== 8 ||
+    !group?.some(
+      p => p.kind === "post" && p.stem === "壬" && p.n === near.dest
+    ) ||
+    !group.some(p => p.kind === "peer" && p.stem === "甲" && p.n === c.chief)
+  )
+    return null;
+  const [first] = tracePalace(c, point.stem).paths.future[0];
+  if (
+    first.stem !== "戊" ||
+    first.n !== branchPalace("子") ||
+    first.n !== c.chief
+  )
+    return null;
+  return { original: point.n, near: near.dest, next: first.n };
+}
+
+export function rankOpportunityView(c, { original, near, next }, focus) {
+  const box = document.createElement("details");
+  box.className = "rank-term rank-opportunity";
+  line(box, "summary", "原书对照 · 乾六逢空看艮八，为什么又翻到坎一？");
+  line(
+    box,
+    "p",
+    "王氏 W09 第 4138–4157 段。日干己在乾六逢空，本人面问，近看岗位时干壬所在的艮八。查当年时机仍看乾六，辰、巳月冲乾，戌、亥月填乾。"
+  );
+  box.append(
+    reviewBoard(
+      c,
+      "升迁原问 · 从乾六分两路看",
+      [
+        [original, "日己原宫", 5],
+        [near, "近空参看岗位", 3],
+        [next, "地盘戊翻到天盘戊", 4],
+      ],
+      { focus }
+    )
+  );
+  line(
+    box,
+    "p",
+    "另看下一步，从乾六的地盘戊找到坎一的天盘戊。书中说，若当年错过机会，2008 戊子年子填坎，仍可能在原单位发展。合表中月干甲也随值符落坎，戊子填的是月干原宫。本人应期不加一段，翻一步也不等于一年。"
+  );
+  line(
+    box,
+    "p",
+    "第 4158、4161–4164 段。来问者当时说单位计划在四、五月改制。原单位提升是老师的判断，未见后来是否任命的回访。"
+  );
+  return box;
+}
+
 // 只说明两次原问的取用差异，不增删本盘角色和冲填时段。
 export function rankSourceNote(c, anchor) {
   const points = rankGroupOf(anchor);

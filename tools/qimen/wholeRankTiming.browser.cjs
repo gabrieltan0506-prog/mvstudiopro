@@ -57,6 +57,61 @@ const A = require("node:assert/strict");
         );
       }
       await set("time", "2007-04-15T15:41");
+      const example = ".rank-opportunity";
+      const candidates = () =>
+        p.$$eval("#timingResult [data-return]", bs =>
+          bs.map(b => [b.dataset.return, b.textContent])
+        );
+      const original = await candidates();
+      A.equal(original.length, 4);
+      await p.click(example + " summary");
+      A.match(
+        await text(example),
+        /乾六.*艮八.*地盘戊.*坎一.*2008.*月干甲.*改制.*未见.*任命/s
+      );
+      for (const n of ["6", "8", "1"]) {
+        await p.click(example + ' [data-review-palace="' + n + '"]');
+        A.equal(
+          await p.evaluate(() => document.activeElement.dataset.palace),
+          n
+        );
+        A.deepEqual(await candidates(), original);
+      }
+      A.equal(
+        await p.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth
+        ),
+        false
+      );
+      const old = await p.$(example + " button");
+      await p.select("#timingUnit", "year");
+      A.equal(await old.evaluate(n => n.isConnected), false);
+      A.ok(await p.$(example));
+      A.deepEqual(
+        await p.$$eval("#timingResult [data-return]", bs =>
+          bs.map(b => b.dataset.return)
+        ),
+        ["6", "6", "6", "6"]
+      );
+      A.doesNotMatch(JSON.stringify(await candidates()), /戊子/);
+      await p.select("#timingRole", "1");
+      A.equal(await p.$(example), null);
+      await p.select("#timingRole", "0");
+      await p.select("#timingDirection", "past");
+      A.equal(await p.$(example), null);
+      await p.select("#timingDirection", "future");
+      A.ok(await p.$(example));
+      await p.select("#householder", "wife");
+      A.equal(await p.$(example), null);
+      await p.select("#householder", "");
+      await p.click('[name="presence"][value="away"] + span');
+      A.equal(await p.$(example), null);
+      await p.click('[name="presence"][value="here"] + span');
+      A.ok(await p.$(example));
+      await set("time", "2007-04-15T15:42");
+      A.equal(await p.$(example), null);
+      await set("time", "2007-04-15T15:41");
+      A.deepEqual(await candidates(), original);
       const schedule = ".rank-schedule";
       const openTable = async () => {
         await p.click(schedule + " summary");
