@@ -1,5 +1,7 @@
 import { assertCompleteTopicText, bindTopicEvidence, resolveTopicWindowDays } from "../../shared/platformTopicIntegrity";
 import { buildMarketingPrompt, isMarketingContext } from "../../shared/marketingSkills.js";
+import { advisorInstructions, validateAdvisorReply, bindVideoIdea, ideaContext, ideaInstructions } from "./videoIdeaRecommendation.js";
+import type { IdeaRequest } from "../../shared/videoIdeaRecommendation.js";
 import { readShortlistTrendBriefs } from "./platformTopicTrends";
 import { assertSpokenPerformance } from "../../shared/spokenPerformance.js";
 import { ExpandEvidencePersistenceError, type PlatformExpandEvidence } from "./platformTopicExpandEvidence.js";
@@ -12,6 +14,7 @@ import { MANHUA_ADVISOR_HOPS, manhuaAdvisorReasoningEffort } from "./openrouterD
  */
 import { nanoid } from "nanoid";
 import {
+  GLM_54_OPENROUTER_MODEL,
   GLM_53_EVOLINK_MODEL,
   GLM_53_OPENROUTER_MODEL,
   OPENROUTER_GLM_PROVIDER_LOCK,
@@ -218,6 +221,7 @@ export async function generatePlatformTopicShortlist(params: {
   allowBloggerTitle?: boolean;
   existingTitles?: string[];
   stage1Seeds?: Array<{ title?: string; hook?: string }>;
+  ideaRequest?: IdeaRequest;
   /** 生成条数，默认 6，最大见 PLATFORM_TOPIC_SHORTLIST_MAX */
   count?: number | null;
   /** 用户在页面上选的时间窗口：热门样本按它裁，出题才贴当下（用户 2026-08-06） */
@@ -228,7 +232,7 @@ export async function generatePlatformTopicShortlist(params: {
   blueOceanGroups?: Array<{ primary?: string; secondary?: string[] }> | null;
   /** 这轮想获客/转化/涨粉：决定钩子与结尾动作往哪落（用户 2026-08-06） */
   topicGoal?: string | null;
-}): Promise<{ topics: PlatformTopicShortlistItem[]; diagnostics: Record<string, unknown> }> {
+}): Promise<{ advisorReply?: string; topics: PlatformTopicShortlistItem[]; diagnostics: Record<string, unknown> }> {
   params = { ...params, windowDays: resolveTopicWindowDays(params.context, params.windowDays) };
   let targetCount = clampTopicShortlistCount(params.count ?? PLATFORM_TOPIC_SHORTLIST_DEFAULT);
   const all = await listAllPlatformSkillsForUser(params.userId);
@@ -352,11 +356,13 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   } ] }
 `;
 
-  const system = `${baseSystem}
+  const ideaSource = params.ideaRequest ? ideaContext(params.context || "", params.ideaRequest) : undefined;
+  const system = `${baseSystem}${ideaSource ? ideaInstructions : ""}${ideaSource?.conversation ? advisorInstructions : ""}
 【本轮交付合同】所有title、hookSketch、conveyGoal、viralReason必须完整，不为字数建议截断，不输出内部指令名称、变量名或“人设空壳禁令”等规则措辞。后三项使用完整句子并以句号、问号或叹号结束。
 每条额外输出evidenceRefs数组，每项{platform:"xiaohongshu"或"douyin",id:"已提供样本的真实id"}。只引用与该题具体场景相关、窗口内发布、有来源与互动记录的样本；找不到就空数组，理由仅谈创意适配，不能说近期热门、数据验证或保证爆款。不得自造ID、链接、日期或互动量。viralScore只是创意优先级，不是概率。`;
 
   const user = JSON.stringify({
+    ...ideaSource,
     personaContext: String(params.context || "").slice(0, xhsMode ? 8000 : 6000),
     marketingGuidance: buildMarketingPrompt({ stage: "shortlist", context: params.context || "" }),
     skillPoolIds: poolIds,
@@ -379,10 +385,14 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   });
 
   const maxTokens = Math.min(24000, 12000 + Math.max(0, targetCount - 12) * 600);
+  // 个性化推荐与初选在同一次请求完成。仅此入口固定版本，其他模式沿用原设置。
+  const shortlistModel = ideaSource ? GLM_54_OPENROUTER_MODEL : xhsMode ? XHS_TEXT_MODEL : getPlatformStage2OpenAiModel();
+  const shortlistEffort = ideaSource ? "high" : SHORTLIST_REASONING_EFFORT;
   const invokeShortlist = () =>
     invokeLLM({
       provider: "openai",
-      modelName: xhsMode ? XHS_TEXT_MODEL : getPlatformStage2OpenAiModel(),
+      modelName: shortlistModel,
+      ...(ideaSource ? { singleAttempt: true } : {}),
       // 20–30 条时输出会明显变长，按条数抬上限，避免 JSON 被截断解析失败
       max_tokens: Math.max(maxTokens, 24_000),
       response_format: { type: "json_object" },
@@ -391,12 +401,12 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
         { role: "user", content: user },
       ],
       // 用户 2026-08-06：选题用中档就好，快且省；出完再用高档去润色背景
-      reasoningEffort: SHORTLIST_REASONING_EFFORT,
+      reasoningEffort: shortlistEffort,
     });
 
   let emptyRetried = false;
   console.info(
-    `[generatePlatformTopicShortlist] 开始 LLM count=${targetCount} reasoning=${SHORTLIST_REASONING_EFFORT} model=glm-5.3-flashx trendStatus=${trendStatus} trendPlatforms=${trendBriefs.length}`,
+    `[generatePlatformTopicShortlist] 开始 LLM count=${targetCount} reasoning=${shortlistEffort} model=${shortlistModel} trendStatus=${trendStatus} trendPlatforms=${trendBriefs.length}`,
   );
   /**
    * 三次机会：空回与上游抖动（空 200 / 心跳残包）都重试。
@@ -405,7 +415,8 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   let res: Awaited<ReturnType<typeof invokeShortlist>> | null = null;
   let llmText = "";
   let lastErr: unknown = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const maxAttempts = ideaSource ? 1 : 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       res = await invokeShortlist();
       llmText = extractFirstChoicePlainText(res).trim();
@@ -413,11 +424,12 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
         throw new Error("选题输出达到长度上限，未接收残缺结果，请减少本次选题数量");
       }
       if (llmText) break;
+      if (ideaSource) throw new Error("本次未收到完整的创意推荐，原选题已保留。");
       emptyRetried = true;
       console.warn(`[generatePlatformTopicShortlist] 空回（max）第 ${attempt} 次`);
     } catch (e) {
       lastErr = e;
-      if (!isTransientLlmError(e) || attempt === 3) throw e;
+      if (attempt === maxAttempts || !isTransientLlmError(e)) throw e;
       emptyRetried = true;
       console.warn(
         `[generatePlatformTopicShortlist] 上游抖动重试 ${attempt}/3 · ${
@@ -440,18 +452,19 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       message: "选题初选模型返回空内容（已自动重试），请稍后重试",
     });
   }
-  const parsed = extractJsonObject(llmText) as { topics?: unknown } | null;
+  const parsed = extractJsonObject(llmText) as { topics?: unknown; advisorReply?: unknown } | null;
   const rawList = Array.isArray(parsed?.topics) ? parsed!.topics : [];
   if (!rawList.length) {
     console.error(
       "[generatePlatformTopicShortlist] JSON 无 topics · preview:",
-      llmText.slice(0, 400),
+      ideaSource ? "个性化内容已隐藏" : llmText.slice(0, 400),
     );
     throw new TRPCError({
       code: "INTERNAL_SERVER_ERROR",
       message: "选题初选解析失败（模型未返回 topics 数组），请重试",
     });
   }
+  const seenIdeas = new Set<number>();
   const normalized: PlatformTopicShortlistItem[] = [];
   for (const row of rawList) {
     if (!row || typeof row !== "object") throw new Error("选题条目不完整，未替换已有结果");
@@ -473,6 +486,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       new Set([...(xhsMode ? [XHS_CONTENT_SKILL_ID] : []), ...skillsUsedRaw.filter((id) => poolIds.includes(id)), ...routed.selectedIds]),
     ).slice(0, 12);
     const item = {
+      ...(ideaSource ? { videoIdeaId: bindVideoIdea(r, ideaSource, seenIdeas) } : {}),
       evidenceBindingVersion: "topic-v1" as const,
       xhsGrowthEvidence: bindTopicEvidence(r.evidenceRefs, `${title} ${r.hookSketch}`, xhsGrowthEvidence),
       douyinGrowthEvidence: bindTopicEvidence(r.evidenceRefs, `${title} ${r.hookSketch}`, douyinGrowthEvidence),
@@ -548,6 +562,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   }
 
   return {
+    ...(ideaSource?.conversation ? { advisorReply: validateAdvisorReply(ideaSource, parsed?.advisorReply, topics) } : {}),
     topics,
     diagnostics: {
       poolCount: poolIds.length,
@@ -560,7 +575,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       trendPlatforms: trendBriefs.map((b) => `${b.platform}:${b.hotTitles.length}`),
       trendWindowDays: Number(params.windowDays) > 0 ? Number(params.windowDays) : null,
       blueOceanWordCount: blueOceanWords.length,
-      reasoningUsed: "medium",
+      reasoningUsed: shortlistEffort,
       emptyRetried,
       viralScores: topics.map((t) => t.viralScore ?? null),
       commentHeats: topics.map((t) => t.commentHeat ?? null),
