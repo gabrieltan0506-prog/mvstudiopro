@@ -41,6 +41,44 @@ const A = require("node:assert/strict");
       await p.click("#yinpan");
       await p.click("#lifeMode");
       await p.select("#zone", "fixed");
+      await p.select("#gender", "male");
+      await set("#birthday", "2004-11-12T10:11");
+      await set("#since", "2023");
+      for (const method of ["chaibu", "zhirun", "yinpan"]) {
+        await p.click("#" + method);
+        const labels = await p.$$eval(".period", years =>
+          years.map(y =>
+            Array.from(y.querySelectorAll(":scope > .segment > b"), title => [
+              title.textContent,
+              title.nextElementSibling.textContent,
+            ])
+          )
+        );
+        A.deepEqual(
+          labels[0].map(h => h[0]),
+          ["丙子大运", "丁丑大运 · 正式交运"]
+        );
+        A.match(labels[0][1][1], /^2023-02-04 12:11:00 至/);
+        A.deepEqual(
+          labels[4].map(h => h[0]),
+          ["丁丑大运", "丁丑大运 · 换令（运干丁转运支丑）"]
+        );
+        A.equal(
+          labels.flat().filter(h => /正式交运|换令/.test(h[0])).length,
+          2
+        );
+      }
+      await set("#birthday", "2004-11-12T10:12");
+      await set("#since", "2022");
+      A.deepEqual(
+        await p.$eval(".period", y =>
+          Array.from(
+            y.querySelectorAll(":scope > .segment > b"),
+            b => b.textContent
+          )
+        ),
+        ["丁丑大运 · 提前进气", "丁丑大运 · 正式交运"]
+      );
       await p.select("#gender", "female");
       await set("#since", "2034");
       await set("#birthday", "1991-08-19T10:00");

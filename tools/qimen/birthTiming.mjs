@@ -416,17 +416,6 @@ export function birthTiming(chart, year, segment, pan) {
 export function periodHeading(year, z, escape, chart) {
   const index = year.segments.indexOf(z);
   const prev = year.segments[index - 1];
-  const formal =
-    prev &&
-    !prev.approximate &&
-    z.from &&
-    z.luck &&
-    prev.to === z.from &&
-    !z.approximate &&
-    ((prev.monthAsLuck && z.luck.step === 1) ||
-      (prev.earlyEntry &&
-        prev.luck?.step === z.luck.step &&
-        prev.luck.ganzhi === z.luck.ganzhi));
   const month = z.monthAsLuck
     ? z.readings?.map(r => r.luck?.symbol).join("")
     : "";
@@ -451,8 +440,22 @@ export function periodHeading(year, z, escape, chart) {
       .join(" · ");
     return "<b>" + escape(title) + "</b><small>" + escape(range) + "</small>";
   }
-  const label = z.earlyEntry ? " · 提前进气" : formal ? " · 正式交运" : "";
   const span = birthInterval(chart, year, z);
+  // 原运表的交接时刻和步序都对上才是交运。同一步运由干转支只标换令。
+  const adjacent = prev && !prev.approximate && prev.to === z.from;
+  let label = "";
+  if (z.earlyEntry) label = " · 提前进气";
+  else if (adjacent && span.localStart) label = " · 正式交运";
+  else if (
+    adjacent &&
+    z.luck &&
+    !prev.earlyEntry &&
+    prev.luck?.step === z.luck.step &&
+    prev.luck.ganzhi === z.luck.ganzhi &&
+    prev.half === "stem" &&
+    z.half === "branch"
+  )
+    label = " · 换令（运干" + z.luck.stem + "转运支" + z.luck.branch + "）";
   // 交运与立春不足一秒时保留实刻，不把标题显示成同一时刻起止。
   const short = span.end - span.start < 1000;
   const time = ms =>

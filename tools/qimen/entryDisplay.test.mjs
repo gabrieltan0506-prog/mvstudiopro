@@ -44,8 +44,31 @@ for (const method of ["yinpan", "zhirun", "chaibu"]) {
       A.doesNotMatch(birthTimingView(chart, y, b, pan, escape), /提前进气/);
     } else {
       A.match(first, /丙子大运/);
+      A.match(last, /丁丑大运 · 正式交运/);
       A.doesNotMatch(first + last, /提前进气/);
     }
+    const later = getBirthQimenYears(
+      chart,
+      { fromYear: 2027, toYear: 2028 },
+      method
+    ).years;
+    const [change, next] = later;
+    const [stem, branch] = change.segments;
+    A.equal(stem.half, "stem");
+    A.equal(branch.half, "branch");
+    A.doesNotMatch(periodHeading(change, stem, escape, chart), /换令|正式交运/);
+    const label = periodHeading(change, branch, escape, chart);
+    A.match(label, /丁丑大运 · 换令（运干丁转运支丑）/);
+    A.doesNotMatch(label, /正式交运|提前进气/);
+    A.doesNotMatch(
+      periodHeading(next, next.segments[0], escape, chart),
+      /换令|正式交运/
+    );
+    for (const segments of [[branch], [{ ...stem, approximate: true }, branch]])
+      A.doesNotMatch(
+        periodHeading({ ...change, segments }, branch, escape, chart),
+        /换令|正式交运/
+      );
     const unknown = { ...a, approximate: true };
     A.doesNotMatch(
       periodHeading({ ...y, segments: [unknown, b] }, b, escape, chart),
