@@ -1,5 +1,3 @@
-import type { VideoIdea } from "./videoIdeas";
-
 export const ideaCategories = [
   "超现实反差",
   "物件独白",
@@ -12,6 +10,28 @@ export const ideaCategories = [
   "可视化科普",
   "家庭记忆",
 ] as const;
+
+export const ideaChannels = [
+  "健康",
+  "科技",
+  "人文",
+  "职场",
+  "故事",
+  "旅行",
+  "美食",
+  "品牌",
+  "萌宠",
+] as const;
+export type IdeaChannel = (typeof ideaChannels)[number];
+export type VideoIdea = {
+  id: number;
+  title: string;
+  category: (typeof ideaCategories)[number];
+  channels: IdeaChannel[];
+  hook: string;
+  action: string;
+  reason: string;
+};
 
 export const videoIdeas: readonly VideoIdea[] = [
   {

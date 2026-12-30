@@ -149,6 +149,7 @@ export const platformGraphicNotePageSchema = z.object({
 export type PlatformGraphicNotePage = z.infer<typeof platformGraphicNotePageSchema>;
 
 export const platformTopicShortlistItemSchema = z.object({
+  videoIdeaId: z.number().int().positive().optional(),
   evidenceBindingVersion: z.literal("topic-v1").optional(),
   xhsGrowthEvidence: xhsGrowthEvidenceSchema.optional(),
   douyinGrowthEvidence: xhsGrowthEvidenceSchema.optional(),

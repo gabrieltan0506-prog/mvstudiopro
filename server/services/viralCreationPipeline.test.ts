@@ -248,3 +248,46 @@ it("扩写重新核实客户端证据，覆盖伪造指标并丢弃模型自报�
  expect(submitted.xhsGrowthEvidence.samples[0].likes).toBe(20);
  expect((result.contentBlueprints[0].xhsGrowthEvidence as any).samples[0].likes).toBe(20);
 });
+
+describe("按人设匹配视频创意", () => {
+ const request = {
+   userId: 1, context: "我是沟通教练，帮职场新人开好会。\n【视频创意 83 · 已加入】咖啡店",
+   count: 2, enabledSkillIds: [XHS_CONTENT_SKILL_ID],
+   topicGoal: "follow", ideaRequest: { positioning: "办公室轻喜剧" },
+ };
+ const personal = (i: number) => ({
+   ...rawTopic(i), videoIdeaId: i === 1 ? 3 : 15, personaAnchor: i === 1 ? "职场新人" : "轻喜剧",
+   hookSketch: i === 1 ? "让猫穿西装迟到，拍出新人如何解释。":"让纸箱复述同事们在会议上的客套话。",
+   viralReason: i === 1 ? "职场新人可以借猫的反应练习发言顺序。":"轻喜剧用会说话的纸箱带出会议潜台词。",
+ });
+ beforeEach(() => { vi.clearAllMocks(); mock.trends.mockResolvedValue({}); });
+ it("一次初选提交全库、定位与目标，保留真实编号和个性化拍法", async () => {
+   mock.llm.mockResolvedValue(JSON.stringify({topics:[personal(1),personal(2)]}));
+   const result=await generatePlatformTopicShortlist(request);
+   expect(mock.llm).toHaveBeenCalledTimes(1);
+   const [sys, user]=mock.llm.mock.calls[0][0].messages;
+   const input=JSON.parse(user.content);
+   expect(sys.content).toContain("videoIdeaId");
+   expect(input.creatorBackground).toBe("我是沟通教练，帮职场新人开好会。");
+   expect(input.accountPositioning).toBe("办公室轻喜剧");
+   expect(input.topicGoal).toBe("涨粉");
+   expect(input.videoIdeas.map((r:{id:number})=>r.id)).toEqual(Array.from({length:100},(_,i)=>i+1));
+   expect(result.topics.map(x=>x.videoIdeaId).sort((a,b)=>Number(a)-Number(b))).toEqual([3,15]);
+   expect(result.topics.find(x=>x.videoIdeaId===3)?.hookSketch).toBe(personal(1).hookSketch);
+ });
+ it.each([
+   [{videoIdeaId:101},"编号"], [{videoIdeaId:3},"重复"], [{videoIdeaId:null},"编号"],
+   [{personaAnchor:"咖啡店",viralReason:"咖啡店最适合表达工作中的冲突。"},"定位"],
+   [{viralReason:"非常适合你的账号，有强烈代入感。"},"定位"],
+ ] as const)("拒绝不完整的匹配 %j",async (invalid, msg)=>{
+   mock.llm.mockResolvedValue(JSON.stringify({topics:[personal(1),{...personal(2),...invalid}]}));
+   await expect(generatePlatformTopicShortlist(request)).rejects.toThrow(msg);
+   expect(mock.llm).toHaveBeenCalledTimes(1);
+ });
+ it("常规选题不携带目录也不接收伪造的关联",async()=>{
+   mock.llm.mockResolvedValue(JSON.stringify({topics:[personal(1),personal(2)]}));
+   const result=await generatePlatformTopicShortlist({...request,ideaRequest:undefined});
+   expect(JSON.parse(mock.llm.mock.calls[0][0].messages[1].content)).not.toHaveProperty("videoIdeas");
+   expect(result.topics.every(x=>x.videoIdeaId===undefined)).toBe(true);
+ });
+});

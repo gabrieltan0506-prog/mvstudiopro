@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ideaCategories, videoIdeas } from "./videoIdeaCatalog";
+import { ideaCategories, videoIdeas } from "@shared/videoIdeaCatalog";
 import {
   appendIdea,
   ideaBrief,

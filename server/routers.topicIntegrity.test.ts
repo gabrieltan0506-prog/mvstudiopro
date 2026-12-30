@@ -32,3 +32,23 @@ it("真实扩写schema与队列保留完整切口、传达目标及逐题证据�
  expect(result.chargedCredits).toBe(20);
  const received=m.create.mock.calls[0][0].input.params.picks[0];expect(received.hookSketch).toBe(full);expect(received.conveyGoal).toBe(full);expect(received.evidenceBindingVersion).toBe("topic-v1");
 });
+
+it("个人化推荐拒绝只填库内示例或超长定位，校验在扣费前", async()=>{
+ for (const data of [
+  {...input,context:"【视频创意 83 · 咖啡】这段不是用户人设",ideaRequest:{positioning:""}},
+  {...input,ideaRequest:{positioning:"茶".repeat(301)}},
+  {...input,ideaRequest:{positioning:"测试",videoIdeas:[]}},
+ ]) await expect(caller().mvAnalysis.generatePlatformTopicShortlist(data)).rejects.toMatchObject({code:"BAD_REQUEST"});
+ expect(m.generate).not.toHaveBeenCalled();expect(m.deduct).not.toHaveBeenCalled();
+});
+it.each([true,false])("个性化推荐复用初选的计费与失败处理，免费试用 %s",async freeTrial=>{
+ const ideaRequest={positioning:"职场新人会议沟通"};
+ m.generate.mockRejectedValue(Error("创意编号无效或重复，未替换已有选题。"));
+ await expect(caller().mvAnalysis.generatePlatformTopicShortlist({...input,ideaRequest,freeTrial})).rejects.toThrow("创意编号无效");
+ expect(m.generate).toHaveBeenCalledWith(expect.objectContaining({ideaRequest,context:input.context,userId:91}));
+ expect(m.deduct).toHaveBeenCalledTimes(freeTrial?0:1);expect(m.refund).toHaveBeenCalledTimes(freeTrial?0:1);expect(m.logFree).not.toHaveBeenCalled();
+});
+it("初选额度查询声明支持个性化，未扣费",async()=>{
+ expect(await caller().mvAnalysis.platformTopicShortlistQuota()).toMatchObject({nextFree:true,supportsIdeaRecommendations:true});
+ expect(m.deduct).not.toHaveBeenCalled();
+});

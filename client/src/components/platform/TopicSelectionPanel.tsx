@@ -1,3 +1,4 @@
+import { videoIdeas } from "@shared/videoIdeaCatalog";
 import { XhsGrowthEvidenceView } from "./XhsContentGrowthPanel";
 import { topicDisplayText, topicReasonDisplay } from "@shared/platformTopicDisplay";
 import type { ReactNode } from "react";
@@ -35,6 +36,7 @@ export function TopicSelectionPanel(p: Props) {
     {p.topics.length ? <>
       <div className="topic-selection-tools"><span>已选 {p.selectedIds.length} 个选题</span><div><button type="button" disabled={busy || !p.topics.some(topic => topic.isTopPick)} onClick={p.onSelectSuggested}>选择推荐</button><button type="button" disabled={busy || !p.selectedIds.length} onClick={p.onClear}>清空选择</button></div></div>
       <div className="topic-candidate-grid">{p.topics.map((topic, index) => {
+        const idea = topic.videoIdeaId ? videoIdeas.find(item => item.id === topic.videoIdeaId) : undefined;
         const reason = topicReasonDisplay(topic.viralReason);
         const goal = topicReasonDisplay(topic.conveyGoal);
         const hook = topicReasonDisplay(topic.hookSketch);
@@ -45,9 +47,15 @@ export function TopicSelectionPanel(p: Props) {
           {editing ? <input className="topic-title-input" aria-label="修改选题标题" value={p.editingTitle} autoFocus maxLength={120} onChange={e => p.onEditingTitle(e.target.value)} onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); p.onSave(); } if (e.key === "Escape") p.onCancel(); }} /> : <h3>{topic.title}</h3>}
           <p className="topic-candidate-value" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{goal.text}</p>
           {goal.incomplete && <p role="status">已保存的传达目标可能不完整；保留原文，不将片段补写成原稿。</p>}
-          <details className="topic-cut"><summary>完整切口说明</summary><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{hook.text}</p>{hook.incomplete && <p role="status">已保存的切口说明可能不完整。</p>}</details>
+          {idea && <section className="my-3 rounded-xl border border-sky-300/20 bg-sky-900/20 p-4 text-sm leading-6 text-sky-50 [overflow-wrap:anywhere]">
+            <h4 className="font-semibold text-sky-200">创意 {String(idea.id).padStart(2, "0")} · {idea.title}</h4>
+            <p className="mt-2"><strong>为什么适合你　</strong>{reason.text}</p>
+            <p className="mt-2"><strong>为你改拍　</strong>{hook.text}</p>
+            <details className="mt-2"><summary className="cursor-pointer text-sky-200">查看原创意 · {idea.category}</summary><p>{idea.hook}{idea.action}</p></details>
+          </section>}
+          {!idea && <details className="topic-cut"><summary>完整切口说明</summary><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{hook.text}</p>{hook.incomplete && <p role="status">已保存的切口说明可能不完整。</p>}</details>}
           <p className="creation-secondary-note">创意分 {topic.viralScore ?? "未提供"} · 讨论潜力 {topic.commentHeat ?? "未提供"}；主观比较，不是爆款概率。</p>
-          {reason.text && <details className="topic-reason"><summary>为什么值得尝试</summary>
+          {!idea && reason.text && <details className="topic-reason"><summary>为什么值得尝试</summary>
             {reason.incomplete ? <>
               <p role="status">这份已保存的理由可能不完整，缺失原文暂无法恢复。选题和已有稿件仍保留。</p>
               {topicDisplayText(topic.hookSketch) && <><strong>已有切口说明</strong><p>{topicDisplayText(topic.hookSketch)}</p></>}

@@ -47,6 +47,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { ideaProfileError, ideaRequestSchema } from "../shared/videoIdeaRecommendation.js";
 import { manhuaDirectionSelectionInputSchema } from "./manhuaDirectionSelectionSchema.js";
 import { WEIXIN_CHANNELS_TERRA_CLEANUP_BATCH_COUNT } from "../shared/weixinChannelsRules.js";
 import { isBgmV6Model } from "../shared/manhuaBgmBrief.js";
@@ -6096,6 +6097,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           enabledSkillIds: z.array(z.string().min(1).max(80)).max(24).optional(),
           allowBloggerTitle: z.boolean().optional(),
           existingTitles: z.array(z.string().max(200)).max(60).optional(),
+          ideaRequest: ideaRequestSchema.optional(),
           /** 生成条数，默认 6，最大 30；第 7 条起另计费 */
           count: z.number().int().min(1).max(30).optional(),
           /** 页面上选的时间窗口：热门样本按它裁 */
@@ -6134,6 +6136,11 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           await import("../shared/platformTopicShortlist.js");
         const requestedCount = input.enabledSkillIds?.includes(XHS_CONTENT_SKILL_ID) ? xhsTopicCount(input.count) : clampTopicShortlistCount(input.count ?? PLATFORM_TOPIC_SHORTLIST_DEFAULT);
 
+        if (input.ideaRequest) {
+          const issue = ideaProfileError(input.context ?? "", input.enabledSkillIds?.includes(XHS_CONTENT_SKILL_ID) ? 8000 : 6000);
+          if (issue) throw new TRPCError({ code: "BAD_REQUEST", message: issue });
+        }
+
         // 免费试跑：跑几条就是几条，打码那几条一律不进模型，否则免费池就是纯亏。
         if (input.freeTrial && !isAdminUser) {
           const { resolvePlatformTopicShortlistQuota } = await import("../shared/platformTopicShortlist.js");
@@ -6167,6 +6174,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
             windowDays: input.windowDays ?? null,
             blueOceanWords: input.blueOceanWords ?? null,
             blueOceanGroups: input.blueOceanGroups ?? null,
+            ideaRequest: input.ideaRequest,
             topicGoal: input.topicGoal ?? null,
           });
           const maskedCount = Math.max(0, requestedCount - (freeResult.topics?.length || 0));
@@ -6215,6 +6223,7 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
           windowDays: input.windowDays ?? null,
           blueOceanWords: input.blueOceanWords ?? null,
           blueOceanGroups: input.blueOceanGroups ?? null,
+          ideaRequest: input.ideaRequest,
           topicGoal: input.topicGoal ?? null,
         }));
         const creditsInfo = await getCredits(userId);
@@ -6240,7 +6249,8 @@ ${JSON.stringify(industryGrowthHintsObj, null, 2)}
         countPlatformTopicShortlistFreeEver(userId),
         countPlatformTopicShortlistFreeToday(userId),
       ]);
-      return resolvePlatformTopicShortlistQuota({ usedEver, usedToday });
+      // 旧后端会忽略新参数并按普通初选计费。让新前台先确认能力再开放入口。
+      return { ...resolvePlatformTopicShortlistQuota({ usedEver, usedToday }), supportsIdeaRecommendations: true };
     }),
 
     /**

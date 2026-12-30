@@ -1,6 +1,13 @@
-import { ideaCategories, videoIdeas } from "./videoIdeaCatalog";
+import {
+  ideaChannels,
+  videoIdeas,
+  type IdeaChannel,
+  type VideoIdea,
+} from "@shared/videoIdeaCatalog";
+export { ideaChannels };
+export type { VideoIdea };
 
-const interests = {
+const interests: Record<IdeaChannel, RegExp> = {
   健康: /健康|睡眠|医生|医学|就医|咖啡因|压力|科室|医院|养生|体检|作息|熬夜/,
   科技: /科技|科普|软件|数字化|算法|编程|人工智能|智能体|\bai\b/i,
   人文: /人文|国风|文化|艺术|历史|国学|园林|节气|诗词|博物馆|非遗/,
@@ -10,17 +17,6 @@ const interests = {
   美食: /美食|烹饪|厨房|饮食|餐饮|咖啡|茶饮|食谱/,
   品牌: /品牌|带货|产品|商家|电商|门店|商品|广告|家居/,
   萌宠: /萌宠|宠物|动物|猫|狗|自然|植物|园艺/,
-};
-type Channel = keyof typeof interests;
-export const ideaChannels = Object.keys(interests) as Channel[];
-export type VideoIdea = {
-  id: number;
-  title: string;
-  category: (typeof ideaCategories)[number];
-  channels: Channel[];
-  hook: string;
-  action: string;
-  reason: string;
 };
 
 export function suggestIdeas(

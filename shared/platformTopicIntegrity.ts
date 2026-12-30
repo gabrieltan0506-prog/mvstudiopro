@@ -56,7 +56,7 @@ export function editTopicTitle(topic: PlatformTopicShortlistItem, title: string)
   const next = title.trim();
   if (next.length < 4 || next.length > 120) throw new Error("标题需要4至120个字");
   if (next === topic.title) return topic;
-  return { ...topic, title: next, evidenceBindingVersion: "topic-v1",
+  return { ...topic, title: next, videoIdeaId: undefined, evidenceBindingVersion: "topic-v1",
     xhsGrowthEvidence: undefined, douyinGrowthEvidence: undefined,
     viralScore: undefined, commentHeat: undefined, viralReason: undefined, isTopPick: false };
 }

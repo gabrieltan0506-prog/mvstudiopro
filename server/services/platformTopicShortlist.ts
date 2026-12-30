@@ -1,5 +1,7 @@
 import { assertCompleteTopicText, bindTopicEvidence, resolveTopicWindowDays } from "../../shared/platformTopicIntegrity";
 import { buildMarketingPrompt, isMarketingContext } from "../../shared/marketingSkills.js";
+import { bindVideoIdea, ideaContext, ideaInstructions } from "./videoIdeaRecommendation.js";
+import type { IdeaRequest } from "../../shared/videoIdeaRecommendation.js";
 import { readShortlistTrendBriefs } from "./platformTopicTrends";
 import { assertSpokenPerformance } from "../../shared/spokenPerformance.js";
 import { ExpandEvidencePersistenceError, type PlatformExpandEvidence } from "./platformTopicExpandEvidence.js";
@@ -218,6 +220,7 @@ export async function generatePlatformTopicShortlist(params: {
   allowBloggerTitle?: boolean;
   existingTitles?: string[];
   stage1Seeds?: Array<{ title?: string; hook?: string }>;
+  ideaRequest?: IdeaRequest;
   /** 生成条数，默认 6，最大见 PLATFORM_TOPIC_SHORTLIST_MAX */
   count?: number | null;
   /** 用户在页面上选的时间窗口：热门样本按它裁，出题才贴当下（用户 2026-08-06） */
@@ -352,11 +355,13 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
   } ] }
 `;
 
-  const system = `${baseSystem}
+  const ideaSource = params.ideaRequest ? ideaContext(params.context || "", params.ideaRequest) : undefined;
+  const system = `${baseSystem}${ideaSource ? ideaInstructions : ""}
 【本轮交付合同】所有title、hookSketch、conveyGoal、viralReason必须完整，不为字数建议截断，不输出内部指令名称、变量名或“人设空壳禁令”等规则措辞。后三项使用完整句子并以句号、问号或叹号结束。
 每条额外输出evidenceRefs数组，每项{platform:"xiaohongshu"或"douyin",id:"已提供样本的真实id"}。只引用与该题具体场景相关、窗口内发布、有来源与互动记录的样本；找不到就空数组，理由仅谈创意适配，不能说近期热门、数据验证或保证爆款。不得自造ID、链接、日期或互动量。viralScore只是创意优先级，不是概率。`;
 
   const user = JSON.stringify({
+    ...ideaSource,
     personaContext: String(params.context || "").slice(0, xhsMode ? 8000 : 6000),
     marketingGuidance: buildMarketingPrompt({ stage: "shortlist", context: params.context || "" }),
     skillPoolIds: poolIds,
@@ -452,6 +457,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       message: "选题初选解析失败（模型未返回 topics 数组），请重试",
     });
   }
+  const seenIdeas = new Set<number>();
   const normalized: PlatformTopicShortlistItem[] = [];
   for (const row of rawList) {
     if (!row || typeof row !== "object") throw new Error("选题条目不完整，未替换已有结果");
@@ -473,6 +479,7 @@ ${goalPromptLine ? `17. **本轮目标（硬）**：${goalPromptLine}` : ""}
       new Set([...(xhsMode ? [XHS_CONTENT_SKILL_ID] : []), ...skillsUsedRaw.filter((id) => poolIds.includes(id)), ...routed.selectedIds]),
     ).slice(0, 12);
     const item = {
+      ...(ideaSource ? { videoIdeaId: bindVideoIdea(r, ideaSource, seenIdeas) } : {}),
       evidenceBindingVersion: "topic-v1" as const,
       xhsGrowthEvidence: bindTopicEvidence(r.evidenceRefs, `${title} ${r.hookSketch}`, xhsGrowthEvidence),
       douyinGrowthEvidence: bindTopicEvidence(r.evidenceRefs, `${title} ${r.hookSketch}`, douyinGrowthEvidence),
