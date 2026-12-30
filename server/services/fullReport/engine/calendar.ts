@@ -7,7 +7,13 @@ import {
 } from "../../../../shared/bazi";
 import { parseGanzhi } from "../../../../shared/bazi/fromPillars";
 
-export type LuckStep = { step?: number; start: string; pillar: string };
+export type LuckStep = {
+  step?: number;
+  start: string;
+  pillar: string;
+  /** 原盘交运瞬间所属的立春年。旧签发只保存日期。 */
+  transitionYear?: number;
+};
 export type Phase = {
   start: string;
   endExclusive: string;
@@ -59,10 +65,12 @@ function phasesFor(
     let onset = s.start;
     if (index > 0) {
       const y = Number(s.start.slice(0, 4));
-      const priorYear =
+      // 旧单没有交运时刻，不回推。新单即使同日交运也可能分属两个流年。
+      const transitionYear =
+        s.transitionYear ??
         y -
-        Number(s.start < getSolarTermsOfYear(y)[2].beijingTime.slice(0, 10)) -
-        1;
+          Number(s.start < getSolarTermsOfYear(y)[2].beijingTime.slice(0, 10));
+      const priorYear = transitionYear - 1;
       const annual = text(ganzhiFromIndex(yearGanzhiIndex(priorYear)));
       if (s.pillar[0] === annual[0] || s.pillar[1] === annual[1])
         onset = getSolarTermsOfYear(priorYear)[2].beijingTime.slice(0, 10);
@@ -126,6 +134,26 @@ export function buildCalendar(
       (!Number.isSafeInteger(s.step) || s.step < 1 || s.step !== firstStep + i)
     )
       throw Error("交運表不連續");
+    if (
+      (s.transitionYear === undefined) !==
+      (luck[0].transitionYear === undefined)
+    )
+      throw Error("交運流年記錄不全");
+    if (s.transitionYear !== undefined) {
+      // 出生时差范围为 UTC−12 到 UTC+14。只校验该公历日可能覆盖的流年，不推测时分。
+      const y = Number(s.start.slice(0, 4));
+      const term = getSolarTermsOfYear(y)[2].utcMs;
+      const day = Date.parse(s.start);
+      const earliest = day - 14 * 3600000;
+      const end = day + 36 * 3600000;
+      if (
+        !(
+          (s.transitionYear === y - 1 && earliest < term) ||
+          (s.transitionYear === y && end > term)
+        )
+      )
+        throw Error("交運流年與日期不符");
+    }
     const current = parseGanzhi(s.pillar);
     if (text(current) !== s.pillar) throw new Error("大運干支無效");
     if (i > 0) {

@@ -2564,3 +2564,45 @@ it("调养页穿衣不进入其他章节的历史，周计划和按月追问按�
   });
   expect(x.ask.mock.calls.at(-1)![1].history).toEqual([]);
 }, 45000);
+
+it.each([11, 12])(
+  "立春日交运按原盘定进气，签发与重读一致（出生分钟 %i）",
+  async minute => {
+    const { app, x, stored, printed } = mealFixture();
+    x.advance(Date.parse("2021-05-10") - Date.parse("2027-01-01"));
+    const o = firstOrder();
+    o.profile.gender = "male";
+    o.profile.birth = { year: 2004, month: 11, day: 12, hour: 10, minute };
+    const item = await app.purchase(o);
+    const { input } = JSON.parse(await stored()).items[0];
+    const early = minute === 12;
+    expect(input.luck[1]).toMatchObject({
+      start: "2023-02-04",
+      pillar: "丁丑",
+      transitionYear: early ? 2022 : 2023,
+    });
+    expect(
+      input.luck.every((s: object) =>
+        Object.keys(s).every(k =>
+          ["step", "start", "pillar", "transitionYear"].includes(k)
+        )
+      )
+    ).toBe(true);
+    const v = (await app.read({ id: item.id })).view!;
+    const prior = early
+      ? { luck: "丁丑", active: "丁", early: true }
+      : { luck: "丙子", active: "子", early: false };
+    for (const y of v.years.slice(0, 2))
+      expect(y.phases).toMatchObject([prior]);
+    expect(v.years[2].phases).toMatchObject([
+      { start: "2023-02-04", luck: "丁丑", active: "丁", early: false },
+    ]);
+    expect(v.months[0].phases).toMatchObject([prior]);
+    expect(JSON.stringify(v)).not.toContain("transitionYear");
+    expect((await x.open().read(item.id)).view).toEqual(v);
+    expect(await app.purchase(o)).toEqual(item);
+    expect(printed).toHaveLength(1);
+    expect(x.billing.charge).toHaveBeenCalledTimes(1);
+  },
+  20000
+);

@@ -1,6 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 import type { QimenMethod } from "../../../shared/qimenMethod";
-import { buildBaziChart, birthYinSeed } from "../../../shared/bazi";
+import {
+  annualPillarAt,
+  buildBaziChart,
+  birthYinSeed,
+} from "../../../shared/bazi";
 import type { Purchase, ReportProfile } from "../../../shared/fullReportOrder";
 import { toBaziEngineInput } from "../baziDiagnosis/input";
 import { checkLibraries } from "./dossier";
@@ -132,6 +136,11 @@ function profile(
       ...(l.step === 1 && l.startLocal === chart.luck.startLocal
         ? { step: l.step }
         : {}),
+      // 交运日按原表，所属流年按同一时刻与立春比较。内部运表不留时分。
+      transitionYear: annualPillarAt(
+        Date.parse(l.startLocal.replace(" ", "T") + "Z") -
+          chart.timeBasis.timezoneOffsetMinutes * 60_000
+      ).ganzhiYear,
       start: l.startLocal.slice(0, 10),
       pillar: l.ganzhi,
     })),

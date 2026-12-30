@@ -208,3 +208,37 @@ it("童限缺据日保留日期，不用流月流日生成星分和行动，跨�
     }
   }
 });
+
+it("交运所属流年只决定进气，旧表、首运、正式交运日各自保留", () => {
+  const old: LuckStep[] = [
+    { step: 1, start: "2013-02-04", pillar: "丙子" },
+    { start: "2023-02-04", pillar: "丁丑" },
+  ];
+  const fresh = old.map((s, i) => ({ ...s, transitionYear: i ? 2022 : 2013 }));
+  const at = (steps: LuckStep[], date: string) =>
+    calendar(steps, "2021-05")
+      .flatMap(m => m.phases)
+      .find(p => p.start <= date && date < p.endExclusive);
+  expect(at(old, "2021-09-01")).toMatchObject({ active: "子", early: false });
+  expect(at(fresh, "2021-09-01")).toMatchObject({ active: "丁", early: true });
+  expect(at(fresh, "2023-02-03")).toMatchObject({ active: "丁", early: true });
+  expect(at(fresh, "2023-02-04")).toMatchObject({ active: "丁", early: false });
+  expect(() => calendar([old[0], fresh[1]], "2021-05")).toThrow(
+    "交運流年記錄不全"
+  );
+  expect(() => calendar([fresh[0], old[1]], "2021-05")).toThrow(
+    "交運流年記錄不全"
+  );
+  for (const y of [2021, 2024, 2022.5])
+    expect(() =>
+      calendar([fresh[0], { ...fresh[1], transitionYear: y }], "2021-05")
+    ).toThrow("交運流年與日期不符");
+  const leap = steps.map(s => ({
+    ...s,
+    transitionYear: Number(s.start.slice(0, 4)),
+  }));
+  expect(calendar(leap)).toEqual(calendar(steps));
+  expect(() =>
+    calendar([{ ...leap[0], transitionYear: 2019 }, ...leap.slice(1)])
+  ).toThrow("交運流年與日期不符");
+});
