@@ -471,6 +471,10 @@ export function consult(
   const options = { present: here, clientSex, readerSex, relation: kinship };
   const client = findPerson(c, { ...options, target: "self" }),
     reader = findPerson(c, { ...options, target: "reader" });
+  // W02 ¶27 的主事者虽取日干，实际发问的仍是姐姐。本人亲问的专例另核。
+  const selfAsked = !delegate && !householder;
+  const faceSelf =
+    selfAsked && present && kinship === "ordinary" && client.pillar === "日干";
   const focus = delegate ? findPerson(c, { ...options, target }) : client;
   if (!focus.n) throw Error(focus.explanation);
   // 保持旧角色结构，空缺的师位绝不借用别人的宫位。
@@ -656,8 +660,7 @@ export function consult(
     const loveContrast =
       partner &&
       roles.mode === "面测" &&
-      !householder &&
-      !delegate &&
+      selfAsked &&
       focus.pillar === "日干" &&
       me.reason === "空亡" &&
       !partner.base.void &&
@@ -685,10 +688,7 @@ export function consult(
               }),
           }),
         ...(key === "job" && {
-          ...(!delegate &&
-            here &&
-            !householder &&
-            kinship === "ordinary" && { jobFaceSelf: true }),
+          ...(faceSelf && { jobFaceSelf: true }),
           jobSource: delegate
             ? "delegate"
             : solo
@@ -997,7 +997,7 @@ export function consult(
     action = "挑最近一次分歧，各说一件希望对方做的具体事，约好下一次怎么处理。";
   } else if (key === "money" && moneyMode === "transfer") {
     data.transfer =
-      !delegate && here && client.pillar === "日干" ? transferReview(c) : null;
+      selfAsked && here && client.pillar === "日干" ? transferReview(c) : null;
     title = data.transfer
       ? "酒店转让 · 正财与本人"
       : "酒店转让仅核本人面测或自占的原问事阴盘";
@@ -1019,20 +1019,17 @@ export function consult(
       : "本排法只展示原盘，不作投资判断。";
   } else if (key === "money" && moneyMode === "repayment") {
     data.repayment = repaymentReview(c);
-    if (
-      data.repayment &&
-      !delegate &&
-      present &&
-      kinship === "ordinary" &&
-      client.pillar === "日干"
-    )
-      data.repaymentPillars = repaymentPillars(c);
+    if (data.repayment && faceSelf) data.repaymentPillars = repaymentPillars(c);
     title = data.repayment?.title ?? "借出款回收仅核对原问事阴盘";
     detail = data.repayment?.detail ?? "保留所选排法，不套用阴盘回收取法。";
     action =
       "分开记录借出本金、实际已还和未还余额。盘面不能证明偿付能力或确定还款日期。";
     ref = data.repayment
-      ? "本次用值符、天乙（W22 ¶1028–1031、W27 ¶1271–1273）。W02 ¶223 另取日、月、时干，分列不混用。两宫主干按实务口授核乙辛、丙庚、庚戊、戊庚、戊辛。"
+      ? "本次用值符、天乙（W22 ¶1028–1031、W27 ¶1271–1273）。" +
+        (data.repaymentPillars
+          ? "W02 ¶223 另取日、月、时干，分列不混用。"
+          : "") +
+        "两宫主干按实务口授核乙辛、丙庚、庚戊、戊庚、戊辛。"
       : "本排法只展示原盘，不作回收判断。";
   } else if (key === "money" && moneyMode === "loan") {
     data.loanMode = true;
@@ -1066,12 +1063,7 @@ export function consult(
             time,
             present: focusHere,
             subject: who,
-            faceSelf:
-              present &&
-              !delegate &&
-              !householder &&
-              kinship === "ordinary" &&
-              client.pillar === "日干",
+            faceSelf,
           }),
         });
       const flow = moneyTiming(c);
@@ -1337,12 +1329,7 @@ export function consult(
       if (method === "yinpan") {
         const fu = by("star", "辅");
         data.studyFu = fu.n;
-        if (
-          !delegate &&
-          present &&
-          kinship === "ordinary" &&
-          client.pillar === "日干"
-        ) {
+        if (faceSelf) {
           data.classTeacher = classTeacher(c, me);
           data.schoolPeer = schoolPeer(c, me);
         }
@@ -1415,12 +1402,14 @@ export function consult(
       if (spot.n === null) ref += "，" + spot.evidence;
       else {
         data.seat = spot.n;
-        const seatPoint = directionTiming(c, {
-          present,
-          relation: kinship,
-          target,
-          seat,
-        });
+        const seatPoint =
+          selfAsked &&
+          directionTiming(c, {
+            present,
+            relation: kinship,
+            target,
+            seat,
+          });
         if (seatPoint) timing(["seat", seatPoint]);
         detail += "这是相对座位，预测师转身后会改变。";
       }

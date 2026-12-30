@@ -70,7 +70,7 @@ export function phoneCompanyCase() {
   return c;
 }
 
-function owner(r, relation) {
+function ownerSource(r, relation) {
   const source = projectSource(r);
   if (
     !source ||
@@ -79,7 +79,13 @@ function owner(r, relation) {
     r.roles?.household ||
     (source.present && !source.faceSelf)
   )
-    throw Error("请核对本人经营周转的问事阴盘及面测、遥测身份。");
+    return null;
+  return source;
+}
+
+function owner(r, relation) {
+  const source = ownerSource(r, relation);
+  if (!source) throw Error("请核对本人经营周转的问事阴盘及面测、遥测身份。");
   // 身份比对保留原宫引用，定位和翻宫只使用按问时复核的新盘。
   const { board, present } = source;
   const c = checkedQuestionChart(board);
@@ -416,6 +422,7 @@ function yearCheck(r, relation, line) {
 }
 
 export function companyExample(r, relation) {
+  if (!ownerSource(r, relation)) return null;
   const { box, line } = companyDetails("企业发展 · 核对所选年与两则原例");
   box.ontoggle = () => {
     if (!box.open || !box.isConnected || box.childElementCount > 1) return;

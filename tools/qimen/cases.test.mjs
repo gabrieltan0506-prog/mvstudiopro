@@ -550,3 +550,28 @@ A.deepEqual(
 );
 A.equal(consult("2005-01-01T12:00", "love", atHome).positions.length, 2);
 console.log("上门代开口双盘九题72组，双空、同宫、同干与十类越界输入通过");
+
+// 主事者取日干不表示该人亲口问事。两种身份仍可查主盘和已知记录。
+for (const householder of ["wife", "husband"]) {
+  for (const target of ["self", "spouse"]) {
+    const home = { ...atHome, householder, target };
+    const debt = consult("2032-02-08T10:17", "money", {
+      ...home,
+      moneyMode: "repayment",
+    });
+    A.ok(debt.data.repayment);
+    A.equal(debt.data.repaymentPillars, undefined);
+    A.doesNotMatch(debt.ref, /W02 ¶223/);
+    const hotel = consult(time, "money", { ...home, moneyMode: "transfer" });
+    A.equal(hotel.data.transfer, null);
+    const exam = consult(time, "study", { ...home, studyMode: "exam" });
+    A.ok(exam.data.studyFu);
+    A.equal(exam.data.classTeacher, undefined);
+    A.equal(exam.data.schoolPeer, undefined);
+    if (target === "self") A.ok(exam.data.studyYears.length);
+    const room = consult(time, "space", { ...home, seat: "右后" });
+    A.equal(room.data.seat, 6);
+    A.equal(room.data.timing, undefined);
+    A.equal(room.data.meeting, true);
+  }
+}

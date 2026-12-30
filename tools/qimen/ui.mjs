@@ -87,7 +87,6 @@ import {
   sportRoles,
   canChooseSportRole,
   canNameHouseholder,
-  projectSource,
   studyModes,
 } from "./read.mjs";
 import { friendWording, friendPresent } from "./seatCases.mjs";
@@ -405,7 +404,7 @@ function renderRoles({ roles, positions }) {
         home.principal +
         "主事，问" +
         home.subject +
-        "。"
+        "。本人亲问的专例另查。"
       : "") +
     (who === "求测人" || (home && home.principal === who)
       ? ""
@@ -1515,15 +1514,15 @@ function ask(query) {
   ) {
     const panel = paymentPanel(c, val("moneyMode"));
     main.querySelector(".lead").after(panel);
-    if (val("moneyMode") === "business")
+    if (val("moneyMode") === "business") {
+      const company = companyExample(r, val("relation"));
       panel.after(
         projectPanel(r, jumpToPalace),
         projectExample(),
         cooperationExample(),
-        ...(projectSource(r) && !delegate && val("relation") === "ordinary"
-          ? [companyExample(r, val("relation"))]
-          : [])
+        ...(company ? [company] : [])
       );
+    }
   }
   bindTransfer(main, r, jumpToPalace);
   bindCalendarReview(r, main, text, jumpToPalace);
@@ -1799,7 +1798,12 @@ function clearElection() {
   $("#electError").textContent = "";
 }
 
+// W05 ¶416 允许上门按主事者做现场布局。主动择吉与本人开业仍限自问。
 function electionAllowed(question = live) {
+  return siteAllowed(question) && !question.roles.household;
+}
+
+function siteAllowed(question) {
   const relation = val("relation");
   return (
     !life &&
@@ -2209,11 +2213,11 @@ function paint(query) {
     const selected = live.data?.timing && selectedTiming(live.data.timing);
     focusCell(selected?.n ?? live.positions[0].n);
     if (!life) auxiliary();
+    if (siteAllowed(live)) resetShift(live.c);
     if (electionAllowed()) {
       if (!$("#electMonthLabel").hidden) syncElectionMonth();
-      resetShift(live.c);
       $("#election").hidden = false;
-    }
+    } else $("#election").open = false;
   } catch (e) {
     rankWatch?.abort();
     live = null;

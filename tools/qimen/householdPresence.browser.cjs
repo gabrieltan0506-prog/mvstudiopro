@@ -134,10 +134,68 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#roles"), /妻子主事，问丈夫.*近空.*巽四宫.*兑七宫/);
       await p.select("#target", "self");
       await absent();
+      // 同一原问日先由本人提问，再改为姐姐代开口。原盘相同，入口资格不同。
+      await set("#time", "2007-07-04T13:59");
+      await p.click("#money");
+      await p.click("#companyCase > summary");
+      await p.waitForSelector("#companyYear", { timeout: 3000 });
+      await set("#companyYear", "2008");
+      A.match(await text("#companyCase [aria-live]"), /面测取日干己/);
+      await p.click("#election > summary");
+      for (const id of ["wife", "husband"]) {
+        await p.select(home, id);
+        A.equal(await p.$("#companyCase,#openingYear"), null);
+        A.ok(await p.$("#election[hidden]:not([open])"));
+        A.ok(await p.$("#shift:not([hidden])"));
+        await p.click("#projectTiming > summary");
+        await p.waitForSelector("#projectTiming [aria-live] p", {
+          timeout: 3000,
+        });
+        A.match(await text("#projectTiming"), /只限本人普通面测/);
+        await p.select("#moneyMode", "repayment");
+        A.ok(await p.$("#repaymentReview"));
+        A.equal(await p.$("#repaymentPillars"), null);
+        await p.select("#moneyMode", "transfer");
+        A.equal(await p.$("#transferReview"), null);
+        await p.select("#moneyMode", "business");
+        await p.click("#study");
+        await p.select("#studyMode", "exam");
+        A.ok(await p.$("#studyTime"));
+        A.equal(await p.$("#studyTeacher,#studyPeer"), null);
+        await p.click("#space");
+        await p.select("#seat", "右后");
+        A.match(await text("article .lead"), /右后方看乾六宫/);
+        A.ok(await p.$("#meetingDate"));
+        A.equal(await p.$("#timingResult"), null);
+        await p.click("#money");
+      }
+      await p.click("#manual > summary");
+      await p.select("#manualJu", "7");
+      await p.click("#useManual");
+      A.equal(await value("#shiftJu"), "7");
+      await p.click("#shift > summary");
+      await p.select(home, "");
+      A.ok(await p.$("#openingYear"));
+      A.ok(await p.$("#election:not([hidden])"));
+      await p.click("#companyCase > summary");
+      await p.waitForSelector("#companyYear", { timeout: 3000 });
+      A.equal(await value("#companyYear"), "");
+      await p.select("#moneyMode", "repayment");
+      A.ok(await p.$("#repaymentPillars"));
+      await p.select("#moneyMode", "transfer");
+      A.ok(await p.$("#transferReview"));
+      await p.click("#study");
+      A.ok(await p.$("#studyTeacher"));
+      A.ok(await p.$("#studyPeer"));
+      await p.click("#space");
+      A.equal(await value("#seat"), "");
+      await p.select("#seat", "右后");
+      A.ok(await p.$("#timingResult"));
+      A.equal(await text("#error"), "");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "本人同场切题保留上门主事者，近远空及应期原宫、撤销、换法、离场和配偶代问通过"
+        "本人同场切题保留上门主事者，近远空及应期原宫、撤销、换法、离场、配偶代问、经营与学业本人入口及现场布局通过"
       );
     }
   } finally {
