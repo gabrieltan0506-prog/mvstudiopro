@@ -1082,6 +1082,20 @@ it.each([
       }
       const refs = [selectReportAxis(view, "month", month.id).reference];
       if (scope === "流年") {
+        const together = factsFor(
+          {
+            ...request,
+            reference: refs[0],
+            question: "為何同時有辰戌沖和酉戌穿？",
+          },
+          { ...ctx, report: visible },
+          true
+        ).find(f => f.sources[0].id === "m-" + month.id)!;
+        const reasons = together.text.split("传统取象：").at(-1)!;
+        expect(reasons).toContain("流月辰冲流年戌");
+        expect(reasons).toContain(newHit);
+        expect(reasons.includes(oldHit)).toBe(start < change);
+        expect(reasons.split("、").length).toBeLessThanOrEqual(3);
         refs.push(selectReportAxis(view, "year", month.year).reference, {
           page: view.pages!.annual,
           year: month.year,

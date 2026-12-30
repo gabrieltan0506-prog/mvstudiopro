@@ -68,18 +68,30 @@ export function questionBasis(basis: readonly string[], question: string) {
     ([, a, b]) => a + b
   );
   if (!pairs.length && !columns.size) return basis.slice(0, 3);
-  const dated: string[] = [],
-    named: string[] = [],
+  type Match = { line: string; group: string };
+  const dated: Match[] = [],
+    named: Match[] = [],
     other: string[] = [];
   for (const line of basis) {
     const text = line.split(" · ").at(-1)!;
     const hit = evidence(text);
-    if (!hit || (!columns.has(hit.columns) && !pairs.some(hit.is)))
+    if (!hit || (!columns.has(hit.columns) && !pairs.some(hit.is))) {
       other.push(line);
-    else if (text !== line) dated.push(line);
-    else named.push(line);
+      continue;
+    }
+    const group = columns.has(hit.columns) ? hit.columns : hit.kind;
+    (text === line ? named : dated).push({ line, group });
   }
-  return [...dated, ...named, ...other].slice(0, 3);
+  // 先留出每组所需的一条，余位仍按日期优先补充同组的换运前后依据。
+  const matches = [...dated, ...named];
+  const pending = new Set(matches.map(m => m.group));
+  const selected: string[] = [];
+  for (const { line, group } of matches) {
+    if (pending.delete(group) || selected.length + pending.size < 3)
+      selected.push(line);
+    if (selected.length === 3) break;
+  }
+  return [...selected, ...other].slice(0, 3);
 }
 
 type Hit = NonNullable<ReturnType<typeof evidence>>;

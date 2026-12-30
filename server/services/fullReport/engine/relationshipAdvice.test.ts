@@ -92,3 +92,33 @@ it("原文追问保留两侧柱位，换运前后按实际依据，不采信问�
     questionBasis([...basis, "流月子沖時午"], "为何流月子冲时午？")[0]
   ).toBe("流月子沖時午");
 });
+
+it("同问多组时给每组留一条，空余才列同组的其他柱位", () => {
+  const basis = [
+    "當令戌",
+    "運戌克日酉",
+    "流年戌克時酉",
+    "2018-04-05 至 2018-04-30 · 流年戌克日酉",
+    "2018-05-01 至 2018-05-04 · 流年戌生日酉",
+    "流月辰沖流年戌",
+    "流年戌刑年未",
+  ];
+  expect(questionBasis(basis, "酉戌穿和辰戌冲的依据呢？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[5],
+  ]);
+  expect(
+    questionBasis(basis, "为什么有酉戌、流月辰冲流年戌和未戌刑？")
+  ).toEqual([basis[3], basis[5], basis[6]]);
+  expect(questionBasis(basis, "酉戌、酉戌和戌酉的依据呢？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[1],
+  ]);
+  expect(questionBasis(basis, "酉戌和子午的依据呢？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[1],
+  ]);
+});
