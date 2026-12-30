@@ -734,6 +734,27 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#auxResult"), /后方看坎一宫/);
       await p.click("#auxBox summary");
       await p.select("#seat", "右后");
+      // 两处可各自对照，辅助定位不改座位应期，也不影响会议实方。
+      const seatTiming = await text("#timingResult");
+      const seatConflict = async () => {
+        const note = await text("#seatWarning");
+        A.match(note, /方位页选了右后方，辅助定位选了左前方.*应期仍按右后方/);
+        A.ok((await text("#auxResult")).includes(note));
+        A.match(await text("#auxResult"), /左前方看巽四宫/);
+        A.equal(await text("#timingResult"), seatTiming);
+        await fit();
+      };
+      await p.click("#auxBox summary");
+      await p.select("#auxSeat", "左前");
+      await seatConflict();
+      await p.select("#auxSeat", "右后");
+      A.equal(await p.$("#seatWarning"), null);
+      await p.select("#auxSeat", "左前");
+      await p.select("#kind", "year");
+      A.equal(await p.$("#seatWarning"), null);
+      await p.select("#kind", "seat");
+      await p.click("#auxBox summary");
+      await seatConflict();
       const keySeat = "#timingResult .review-key";
       A.match(await text(keySeat), /填实 戌、亥 · 右后方.*辰、巳 · 左前方/);
       const seatJump = await p.$(keySeat + ' [data-review-palace="4"]');

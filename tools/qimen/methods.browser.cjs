@@ -892,9 +892,12 @@ const { launch } = require("puppeteer"),
       await p.select("#auxSeat", "前");
       A.match(await t("article .lead"), /右后方看乾六宫/);
       A.match(await t("#auxResult"), /前方看离九宫/);
+      A.match(await t("#seatWarning"), /方位页选了右后方，辅助定位选了前方/);
+      A.doesNotMatch(await t("#seatWarning"), /应期/);
       A.equal(await p.$("#timingResult"), null);
       await p.select("#targetHere", "away");
       await clearedSeats();
+      A.equal(await p.$("#seatWarning"), null);
       A.match(await t("#auxResult"), /配偶不在场/);
       await p.select("#target", "self");
       await p.select("#relation", "ordinary");

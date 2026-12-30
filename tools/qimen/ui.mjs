@@ -265,6 +265,7 @@ function auxiliary() {
   const r = $("#auxResult"),
     openingWarning = $("#openingYearWarning");
   r.textContent = "";
+  $("#seatWarning")?.remove();
   if (openingWarning) {
     openingWarning.hidden = true;
     openingWarning.textContent = "";
@@ -295,6 +296,25 @@ function auxiliary() {
   try {
     const x = locateAux(live.c, { kind, value });
     r.textContent = x.explanation + " " + (x.evidence || "");
+    // 辅助座位可独立对照。只提示差异，避免重排主盘或改变已选的取期尺度。
+    if (
+      seat &&
+      key === "space" &&
+      live.data.seat &&
+      x.n &&
+      live.data.seat !== x.n
+    ) {
+      const note = document.createElement("p");
+      note.id = "seatWarning";
+      note.className = "warn";
+      note.textContent =
+        `方位页选了${val("seat")}方，辅助定位选了${value}方。请核对同一人相对预测师的座位。` +
+        (live.data.timing
+          ? `应期仍按${val("seat")}方的${live.c.cells[live.data.seat].name}宫计算。`
+          : "");
+      main.querySelector(".lead").append(note);
+      r.append(document.createElement("br"), note.textContent);
+    }
     // 辅助定位可只填年干。开业另核年支（W27 ¶1858），只提示差异，不代填。
     if (kind === "year" && openingWarning && live.data.target === "self") {
       const opening = val("openingYear"),
