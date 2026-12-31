@@ -122,6 +122,37 @@ const { pathToFileURL } = require("node:url");
         await p.click("#love");
         await absent();
       }
+      // 已进入感情页，撤销主事者也要收回自动带入的在场值。
+      for (const action of ["clear", "chaibu", "zhirun", "remote", "birth"]) {
+        await p.click("#job");
+        await p.select(home, "wife");
+        await set(aux, "甲子");
+        await p.click("#love");
+        A.equal(await value(partner), "here");
+        if (action === "clear") await p.select(home, "");
+        else if (action === "remote") {
+          await p.click("[name=presence][value=away] + span");
+          await p.click("[name=presence][value=here] + span");
+        } else if (action === "birth") {
+          await p.click("#lifeMode");
+          await p.click("#askMode");
+        } else {
+          await p.click("#" + action);
+          A.equal(await value(partner), "away");
+          await p.click("#yinpan");
+        }
+        await absent();
+      }
+      // 明确选过伴侣在场，同一人切题后不能误清。
+      await p.click("[name=partner][value=here] + span");
+      await p.click("#job");
+      await p.select(home, "husband");
+      await p.click("#love");
+      await p.select(home, "");
+      A.equal(await value(partner), "here");
+      A.match(await text("article"), /按近空转到兑七宫/);
+      await p.click("[name=partner][value=away] + span");
+      await absent();
       await p.click("#money");
       await p.select("#target", "spouse");
       await p.select("#targetHere", "here");

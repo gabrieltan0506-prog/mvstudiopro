@@ -142,6 +142,8 @@ function button(box, id, label, fn) {
 function sameQuestion() {
   return !life && live?.c?.time === time.value && live.c.method === method;
 }
+const partnerHere = $("input[name=partner][value=here]");
+let partnerFromHousehold = false;
 for (const k of Object.keys(topics))
   button(nav, k, topics[k][0], () => {
     $("#election").open = false;
@@ -151,9 +153,12 @@ for (const k of Object.keys(topics))
       k === "love" &&
       key !== k &&
       val("target") === "self" &&
-      val("householder")
-    )
-      $("input[name=partner][value=here]").checked = true;
+      val("householder") &&
+      !partnerHere.checked
+    ) {
+      partnerHere.checked = true;
+      partnerFromHousehold = true;
+    }
     key = k;
     paint();
   });
@@ -1182,6 +1187,11 @@ function clearPersonInputs() {
 
 // 主事者因换法、离场或切换模式而失效时，不能把原来的年命、座位带给下一位。
 function clearHouseholder() {
+  // 仅撤回上门条件自动带入的在场值，保留原先手动核实的伴侣状态。
+  if (partnerFromHousehold) {
+    $("input[name=partner][value=away]").checked = true;
+    partnerFromHousehold = false;
+  }
   if (!val("householder")) return;
   $("#householder").value = "";
   clearPersonInputs();
@@ -1334,7 +1344,6 @@ function ask(query) {
       : "本人";
   $('#relation option[value="solo"]').textContent =
     sport && !delegate ? "预测师自占（双方均未到场）" : "预测师自占";
-  const partnerPresent = $("input[name=partner]:checked").value === "here";
   const friend = Object.hasOwn(peerFriends, target);
   const targetPresent = friend
     ? friendPresent(friendMode.value)
@@ -1346,9 +1355,9 @@ function ask(query) {
     target,
     targetPresent,
     key,
-    partnerPresent,
+    partnerPresent: partnerHere.checked,
   });
-  if (!showHome) clearHouseholder();
+  if (!showHome || !val("householder")) clearHouseholder();
   $("#targetLabel").textContent = val("householder")
     ? "所问人与主事者的关系"
     : "所问人与来问者的关系";
@@ -1390,7 +1399,7 @@ function ask(query) {
     throw Error("请确认所问亲属是否在场。");
   const r = consult(time.value, key, {
     present,
-    partnerPresent,
+    partnerPresent: partnerHere.checked,
     householder: val("householder"),
     subject: val("sub"),
     relation: val("relation"),
@@ -2346,6 +2355,7 @@ for (const el of document.querySelectorAll("input,select"))
       if (el.id === "kind") $("#auxVal").value = "";
       return auxiliary();
     }
+    if (el.name === "partner") partnerFromHousehold = false;
     if (el.id === "householder") clearPersonInputs();
     if (["target", "relation"].includes(el.id)) {
       $("#householder").value = "";
