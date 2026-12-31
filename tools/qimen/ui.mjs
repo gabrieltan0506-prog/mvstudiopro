@@ -1379,6 +1379,13 @@ function ask(query) {
   for (const [id, on] of Object.entries(display))
     $("#" + id).parentNode.hidden = !on;
   $("#mode").hidden = solo;
+  if (display.targetHere)
+    $("#targetHereLabel").textContent =
+      (val("householder")
+        ? val("householder") === "wife"
+          ? "丈夫"
+          : "妻子"
+        : subjectName[target]) + "是否在场？";
   $("#anchorLabel span").textContent = solo
     ? "自占者性别"
     : present
@@ -2360,6 +2367,12 @@ for (const el of document.querySelectorAll("input,select"))
     if (["target", "relation"].includes(el.id)) {
       $("#householder").value = "";
       $("#auxVal").value = "";
+    }
+    // 来问者与预测师的关系可以补选。只有切换自占时，来问者才随之更换。
+    const switchSelf =
+      el.id === "relation" &&
+      $("#mode").hidden !== (val("relation") === "solo");
+    if (el.id === "target" || switchSelf) {
       // 新问的亲属默认在场，不继承上一人的缺席。朋友由具体问法决定。
       const target = val("target");
       $("#targetHere").value =
