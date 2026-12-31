@@ -1,0 +1,129 @@
+import A from "node:assert/strict";
+import test from "node:test";
+import { chart } from "./chart.mjs";
+import {
+  boardEvidence,
+  electionCalendar,
+  electionMonth,
+  electionTopics,
+} from "./election.mjs";
+import { chosenDirections, verifySelection } from "./electionItems.mjs";
+import { electionPatternIssue } from "./combinations.mjs";
+import { guideTable } from "./guideTimes.mjs";
+import { electionScroll } from "./electionScroll.mjs";
+
+test("普通择吉按所往宫核天地盘、寄干。所往宫有吉格也不能覆盖禁项", () => {
+  for (const [t, n, issue] of [
+    ["2027-02-09T14:55", 7, "朱雀入狱"],
+    ["2027-06-24T04:55", 7, "朱雀入狱"],
+    ["2027-05-02T12:55", 1, "日奇入墓"],
+    ["2027-04-03T10:55", 9, "火悖入刑"],
+    ["2027-04-28T14:55", 7, "贵人入狱"],
+    ["2027-07-18T06:55", 6, "火入勾陈"],
+    ["2027-05-08T08:55", 9, "亭亭之格"],
+    ["2027-06-10T20:55", 7, "游魂入墓"],
+  ]) {
+    const row = electionCalendar(t, 1).rows[0],
+      p = row.periods[0],
+      b = p.board,
+      c = b.cells[n];
+    A.ok(electionPatternIssue(c, b.pillars).includes(issue), t);
+    const entry = b.cases.find(
+      v => v.n === n && v.fit && (v.pattern || v.topic === "business")
+    );
+    A.ok(entry && !entry.pass, t);
+    A.ok(entry.reason.includes(issue), t);
+    if (issue === "贵人入狱") A.equal(entry.pattern, undefined);
+    const stale = {
+      ...entry,
+      pattern: entry.pattern ?? "星门相生",
+      pass: true,
+    };
+    p.check.push(stale);
+    p.reviewed.push(stale);
+    A.deepEqual(chosenDirections(p, entry.topic), []);
+    A.throws(() => verifySelection(row, p, stale), /重新选择/);
+    A.throws(() => electionScroll(row, p, stale), /重新选择/);
+    A.throws(
+      () =>
+        guideTable([
+          { date: row.date, times: [p.start + "–" + p.endExclusive] },
+        ]),
+      /重新查询/
+    );
+  }
+});
+
+test("白虎分天盘、地盘、时神，朱雀时另核。没有改写问事宫神", () => {
+  for (const [t, n, source] of [
+    ["2027-09-05T20:55", 7, "天盘临白虎"],
+    ["2026-08-02T14:55", 9, "地盘临白虎"],
+    ["2027-04-23T10:55", 9, "白虎"],
+    ["2027-02-06T12:55", 1, "朱雀"],
+    ["1984-06-21T12:55", 1, "朱雀"],
+    ["1969-12-22T06:55", 7, "白虎"],
+  ]) {
+    const p = electionCalendar(t, 1).rows[0].periods[0],
+      b = p.board;
+    A.equal(b.cells[n].god, boardEvidence(chart(t)).cells[n].god);
+    if (source.length === 2) A.deepEqual(b.exclusions, [source]);
+    else {
+      A.deepEqual(b.exclusions, []);
+      A.equal(b.cells[n].status, "白虎不取");
+    }
+    A.ok(
+      b.cases.some(
+        v => v.n === n && v.fit && v.reason.includes(source) && !v.pass
+      ),
+      t
+    );
+    A.ok(!p.check.some(v => v.n === n));
+  }
+});
+
+test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加丁列青龙耀明", () => {
+  const counts = [],
+    bright = [];
+  for (let m = 1; m <= 12; m++) {
+    const entries = new Set();
+    for (const row of electionMonth("2027-" + String(m).padStart(2, "0")).rows)
+      for (const p of row.periods) {
+        if (!"卯辰巳午未申酉戌亥".includes(p.hour[1])) continue;
+        for (const topic of Object.keys(electionTopics))
+          for (const item of chosenDirections(p, topic)) {
+            verifySelection(row, p, item);
+            const c = p.board.cells[item.n];
+            A.ok(
+              [c.god, c.earthGod, p.board.hourGod.name].every(
+                g => !["白虎", "朱雀", "腾蛇", "天刑"].includes(g)
+              )
+            );
+            A.ok(
+              ["丙丁", "丁丙", "戊丙", "戊丁", "丁戊"].includes(
+                c.sky + c.ground
+              )
+            );
+            entries.add(p.window + item.n);
+            if (c.sky + c.ground === "戊丁") {
+              A.equal(item.pattern, "青龙耀明");
+              A.ok(electionScroll(row, p, item).includes("青龙耀明"));
+              bright.push(row.date);
+            }
+            if (row.date === "2027-02-01")
+              A.deepEqual(
+                [c.sky, c.ground, item.pattern],
+                ["丙", "丁", "休诈"]
+              );
+          }
+      }
+    counts.push(entries.size);
+  }
+  A.deepEqual(bright, [
+    "2027-06-29",
+    "2027-07-09",
+    "2027-09-22",
+    "2027-11-26",
+    "2027-12-16",
+  ]);
+  A.deepEqual(counts, [1, 3, 0, 0, 1, 3, 2, 0, 3, 1, 1, 2]);
+});

@@ -103,11 +103,10 @@ test("取格逐项核地盘，原盘不换神。旧表改格、漏地盘或改�
   const { electionSummary, electionView } = await import("./electionView.mjs");
   const { guideTimes, guideTable } = await import("./guideTimes.mjs");
   for (const [time, n, sky, earth, pattern] of [
-    ["2025-11-16T04:55", 7, "玄武", "太阴", "人遁"],
     ["2027-02-01T18:55", 7, "九地", "六合", "休诈"],
     ["2027-02-04T00:55", 8, "九天", "九地", "重诈"],
     ["2027-02-14T14:55", 7, "六合", "太阴", "真诈"],
-    ["2027-01-03T00:00", 8, "白虎", "九天", "三奇之灵（吉道清灵）"],
+    ["2026-02-23T04:55", 7, "太阴", "九天", "三奇之灵（吉道清灵）"],
   ]) {
     const [row] = electionCalendar(time, 1).rows;
     const p = row.periods[0],

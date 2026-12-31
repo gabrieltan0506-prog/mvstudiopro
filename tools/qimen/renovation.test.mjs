@@ -65,10 +65,10 @@ test("同宫不必同支，22:55换日，第九日可用，第十日须重问", 
   const late = calendar("2025-11-15T22:55");
   A.equal(late.rows.length, 9);
   A.equal(late.rows[0].periods[0].window, "2025-11-16T00:00/00:55");
-  const [first] = matches(late);
-  A.deepEqual(
-    [first.dayInCycle, first.window, first.renovation[0].pattern],
-    [1, "2025-11-16T02:55/04:55", "地遁"]
+  A.deepEqual(matches(late), []);
+  A.equal(
+    late.rows[0].periods.find(p => p.start === "02:55").board.cells[8].god,
+    "白虎"
   );
   const day9 = calendar("2027-01-26T22:55");
   A.deepEqual(
@@ -94,7 +94,13 @@ test("同宫不必同支，22:55换日，第九日可用，第十日须重问", 
 test("问宫和日时皆合仍须再核实际时段的门向、整局、吉格及天刑", () => {
   for (const [t, w, n, pattern, exclusions] of [
     ["2025-01-01T00:00", "2025-01-01T10:55", 9, "地遁", []],
-    ["2025-01-04T14:30", "2025-01-05T18:55", 6, "重诈", ["星伏吟", "门伏吟"]],
+    [
+      "2025-01-04T14:30",
+      "2025-01-05T18:55",
+      6,
+      "重诈",
+      ["星伏吟", "门伏吟", "白虎"],
+    ],
     ["2025-01-18T09:00", "2025-01-18T20:55", 6, undefined, []],
     ["2025-02-12T00:00", "2025-02-14T02:55", 8, undefined, ["天刑"]],
   ]) {

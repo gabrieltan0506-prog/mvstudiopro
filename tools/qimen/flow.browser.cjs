@@ -141,7 +141,7 @@ const A = require("node:assert/strict");
       A.equal((await p.$$("#openingResult .schedule-pair")).length, 4);
       A.match(
         await text("#openingResult h4"),
-        / · 普通择吉整局不取（星反吟、五不遇时） · 普通开店未入选（时干未临开门） · 时神朱雀慎用$/
+        / · 普通择吉整局不取（星反吟、五不遇时） · 普通开店未入选（离九开门地盘临白虎） · 时神朱雀剔除$/
       );
       A.match(await text("#openingResult"), /乙克戊/);
       await fit();
@@ -465,7 +465,7 @@ const A = require("node:assert/strict");
         ],
         [
           "month",
-          "2027-05-22",
+          "2027-06-11",
           "12:55",
           "核对投资项目与出资条件",
           "东北",
@@ -490,13 +490,14 @@ const A = require("node:assert/strict");
             s.querySelectorAll("[data-rim]").length,
           ]);
         if (range === "month") {
-          // 含星门相生，不能自动套用青龙、重诈专属配版。
+          await buttons[1].click();
+          // 含青龙耀明，不能自动套用青龙、重诈专属配版。
           A.equal(await p.$('#electStyle option[value="paired"]'), null);
           await p.select("#electStyle", "fan");
-          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          A.deepEqual(await style(), ["fan", "9", 9, 8]);
           A.match(
             await text("#electDetail .elec-heading"),
-            /05-02.*06:55.*08:55.*星门相生/s
+            /06-29.*04:55.*06:55.*青龙耀明/s
           );
         }
         const matches = [];
@@ -511,8 +512,8 @@ const A = require("node:assert/strict");
           A.deepEqual(await style(), ["fan", "8", 9, 8]);
           await p.select("#sheetStyle", "landscape");
           A.deepEqual(await style(), ["landscape", "8", 9, 8]);
-          await buttons[0].click();
-          A.deepEqual(await style(), ["fan", "7", 9, 8]);
+          await buttons[1].click();
+          A.deepEqual(await style(), ["fan", "9", 9, 8]);
           const pages = await p.evaluate(() => {
             const print = window.print;
             let data;
@@ -528,7 +529,7 @@ const A = require("node:assert/strict");
             }
             return data;
           });
-          A.deepEqual(pages, ["fan", "landscape"]);
+          A.deepEqual(pages, ["landscape", "fan"]);
           await matches[0].click();
           A.equal(await p.$eval("#sheetStyle", n => n.value), "landscape");
           await fit();
@@ -572,11 +573,11 @@ const A = require("node:assert/strict");
         A.equal(print.length, buttons.length);
         A.deepEqual(
           print.map(x => x[0]),
-          range === "month" ? ["fan", "red"] : ["landscape"]
+          range === "month" ? ["red", "fan"] : ["landscape"]
         );
         if (range === "month") {
-          A.match(print[0][1], /星门相生/);
-          A.match(print[1][1], /青龙回首/);
+          A.match(print[1][1], /青龙耀明/);
+          A.match(print[0][1], /青龙回首/);
         }
         A.equal(
           print

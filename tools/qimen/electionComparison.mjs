@@ -1,3 +1,4 @@
+import { excludedElectionGod } from "./electionGods.mjs";
 import { electionDirection } from "./doorDirections.mjs";
 import { electionPatternIssue } from "./combinations.mjs";
 import {
@@ -34,7 +35,7 @@ export function electionComparison(model, topic) {
     const content = document.createElement("div");
     const note = document.createElement("p");
     note.textContent =
-      "实选按用户裁定，取用方天地盘任一临腾蛇即剔除，涉及八神的格一律按地盘。W22 第 661 段记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同的事项。旬首入中时从坤二起地盘八神，依 W09 第 1211、1967 段合读推算。";
+      "实选按用户裁定，取用方天地盘任一临腾蛇或白虎即剔除，涉及八神的格一律按地盘。W22 第 661 段记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同的事项。旬首入中时从坤二起地盘八神，依 W09 第 1211、1967 段合读推算。";
     if (topic === "business")
       note.textContent +=
         "经营规划只供复核。开门、天辅、丁奇和地盘九地同宫的两种盘式，阳七局乙卯时天盘临腾蛇，开门所在坎一宫又逢空亡，阴一局庚寅时星伏吟、门反吟，均不入选。";
@@ -57,8 +58,10 @@ export function electionComparison(model, topic) {
               item.direction +
               " · " +
               activityLabel(item);
-            const snake = [item.sky.god, item.earth.god].includes("腾蛇");
-            const selected = !snake && item.earth.pass;
+            const blocked =
+              excludedElectionGod(item.sky.god) ||
+              excludedElectionGod(item.earth.god);
+            const selected = !blocked && item.earth.pass;
             const category =
               item.sky.pass !== item.earth.pass
                 ? "取舍不同"
@@ -80,8 +83,10 @@ export function electionComparison(model, topic) {
                 " · " +
                 (selected
                   ? "实选取" + item.earth.pattern
-                  : snake
-                    ? "双盘查蛇剔除"
+                  : blocked
+                    ? blocked === "腾蛇"
+                      ? "双盘查蛇剔除"
+                      : "双盘查" + blocked + "剔除"
                     : "未入选")
             );
             content.append(entry);

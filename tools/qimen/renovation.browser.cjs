@@ -112,7 +112,7 @@ const A = require("node:assert/strict");
         ["2027-01-26T22:55", 9],
         ["2027-01-26T11:03", 0],
         ["2007-12-04T13:00", 0],
-        ["2025-11-15T22:55", 1],
+        ["2025-11-15T22:55", 0],
       ]) {
         await set("#time", time);
         A.equal(await t("#electOutput"), "");

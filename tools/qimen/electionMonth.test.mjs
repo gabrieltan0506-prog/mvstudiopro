@@ -119,7 +119,7 @@ A.deepEqual(
   ["work", "launch", "business"].map(
     topic => hits.filter(v => v.topic === topic).length
   ),
-  [3, 1, 1]
+  [1, 1, 1]
 );
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [
@@ -223,6 +223,10 @@ for (const [time, n, snake, issue] of [
   A.equal(target.pass, false);
   A.equal(cell.earthGod === "腾蛇", snake);
   A.ok(electionPatternIssue(cell, period.board.pillars).includes(issue));
-  A.ok(target.reason.includes(snake ? "地盘临腾蛇" : issue));
+  A.ok(
+    target.reason.includes(
+      snake ? "地盘临腾蛇" : cell.earthGod === "白虎" ? "地盘临白虎" : issue
+    )
+  );
   A.ok(!period.check.some(x => x.n === n));
 }

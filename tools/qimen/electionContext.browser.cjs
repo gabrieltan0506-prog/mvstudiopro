@@ -80,7 +80,7 @@ const A = require("node:assert/strict");
     await current();
     await open("#election");
     await p.select("#electRange", "month");
-    await set("#electMonth", "2027-08");
+    await set("#electMonth", "2027-07");
     for (const [topic, time] of [
       ["guide", "2100-01-01T00:00"],
       ["work", "1900-12-31T23:59"],
@@ -168,7 +168,7 @@ const A = require("node:assert/strict");
     await set("#electMonth", "2006-03");
     await p.click("#electRun");
     const cards = await p.$$("#electMatches button");
-    A.equal(cards.length, 3);
+    A.equal(cards.length, 2);
     await cards[1].click();
     await p.select("#sheetStyle", "red");
     await cards[0].click();

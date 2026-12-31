@@ -63,23 +63,22 @@ test("同日三次问事均剔除当晚地盘临蛇的汇报和经营时段", ()
 test("整月保留已过时段，问后不补列。开店与工作同一时方只进指引一次", () => {
   // 《实战案例精解》第220、259页。
   A.deepEqual(later("2007-06-02T11:51", "丙午", 4), {
-    guide: ["14:55–16:55"],
-    items: [["14:55", "business", "正西", "核算经营中的资本与利润"]],
+    guide: undefined,
+    items: [],
   });
   A.deepEqual(later("2007-12-23T09:30", "癸巳", 7), {
-    guide: ["12:55–14:55"],
-    items: [
-      ["12:55", "work", "正北", "安排下属工作"],
-      ["12:55", "launch", "正北", "开店营业"],
-    ],
+    guide: undefined,
+    items: [],
   });
   const whole = date =>
     guideTimes(electionMonth(date.slice(0, 7))).find(d => d.date === date)
-      .times;
-  A.deepEqual(whole("2007-06-02"), ["08:55–10:55", "14:55–16:55"]);
+      ?.times;
+  A.equal(whole("2007-06-02"), undefined);
+  A.deepEqual(whole("2027-02-04"), ["00:55–02:55"]);
+  A.ok(!guideTimes(electionCalendar("2027-02-04T03:00", 1)).length);
   A.deepEqual(
     electionCalendar("2007-12-23T06:55", 1).rows[0].periods[0].board.exclusions,
     ["天刑"]
   );
-  A.deepEqual(whole("2007-12-23"), ["12:55–14:55"]);
+  A.equal(whole("2007-12-23"), undefined);
 });

@@ -134,27 +134,27 @@ const A = require("node:assert/strict");
         return seen;
       });
       A.deepEqual(results, {
-        work: ["六吉·金匮", "六吉·青龙", "玄武慎用"],
+        work: ["玄武慎用"],
         launch: ["玄武慎用"],
         business: ["六吉·玉堂"],
-        guide: ["六吉·金匮", "六吉·玉堂", "六吉·青龙", "玄武慎用"],
+        guide: ["六吉·玉堂", "玄武慎用"],
       });
       await month("2025-01");
       for (const topic of ["work", "guide"]) {
         await p.select("#electTopic", topic);
         await p.click("#electRun");
         const list = await p.$eval("#electOutput", e => e.textContent);
-        A.match(list, /朱雀慎用/);
+        A.doesNotMatch(list, /朱雀慎用|2025-01-01|1 月 1 日/);
         A.doesNotMatch(list, /2025-01-30|1 月 30 日/);
       }
-      // 同日只有一段带提醒。并排时钟点齐顶，窄屏换行时下一段须在提醒下方。
-      await month("2025-05");
+      // 同日两段带不同提醒。并排时钟点齐顶，窄屏换行时下一段须在提醒下方。
+      await month("2025-06");
       await p.click("#electRun");
       const [first, second] = await p.$$eval(
         "#electOutput .guide-times tbody tr",
         rows => {
           const row = rows.find(
-            r => r.cells[0].textContent === "2025 年 5 月 25 日"
+            r => r.cells[0].textContent === "2025 年 6 月 4 日"
           );
           return [...row.querySelectorAll("td span")].map(el => {
             const { top, left, bottom } = el.getBoundingClientRect();
@@ -162,20 +162,20 @@ const A = require("node:assert/strict");
           });
         }
       );
-      A.equal(first.text, "00:55–02:55 六吉·天德");
-      A.equal(second.text, "02:55–04:55");
+      A.equal(first.text, "00:55–02:55 玄武慎用");
+      A.equal(second.text, "02:55–04:55 六吉·司命");
       if (second.left > first.left) A.equal(first.top, second.top);
       else A.ok(second.top >= first.bottom);
       // 双位月日遇交节，最长的时段还要标秒。朱联的内沿为 198 和 1002。
-      await month("1969-12");
+      await month("1956-11");
       await p.select("#electTopic", "work");
       await p.click("#electRun");
       await p.$eval("#electMatches", list =>
         [...list.children]
           .find(
             el =>
-              el.textContent.includes("1969-12-22") &&
-              el.textContent.includes("06:55–08:43:45")
+              el.textContent.includes("1956-11-07") &&
+              el.textContent.includes("16:55–18:26:01")
           )
           .click()
       );
@@ -187,7 +187,7 @@ const A = require("node:assert/strict");
         await p.select("#electStyle", style);
         const stamp = await p.$eval("#electDetail .scroll-sheet svg", svg => {
           const text = [...svg.querySelectorAll("text")].find(el =>
-            el.textContent.includes("08:43:45")
+            el.textContent.includes("18:26:01")
           );
           const box = text.getBBox();
           return {
@@ -197,7 +197,7 @@ const A = require("node:assert/strict");
             label: svg.getAttribute("aria-label"),
           };
         });
-        A.match(stamp.text, /北京时间 06:55 – 08:43:45（不含结束时刻）/);
+        A.match(stamp.text, /北京时间 16:55 – 18:26:01（不含结束时刻）/);
         A.ok(stamp.label.includes(stamp.text));
         A.ok(
           stamp.left >= left &&
@@ -209,7 +209,7 @@ const A = require("node:assert/strict");
       A.deepEqual(errors, []);
       console.log(
         width,
-        "三类五条、三版单印与合印、指引表四段时神及旧天刑撤回通过"
+        "三类三条、三版单印与合印、指引表两段时神及旧天刑撤回通过"
       );
     }
   } finally {

@@ -166,7 +166,7 @@ const { pathToFileURL } = require("node:url");
     await p.click("#electRun");
     const card = await p.evaluateHandle(() =>
       [...document.querySelectorAll("#electMatches button")].find(el =>
-        /2027-03-30.*10:55/s.test(el.textContent)
+        /2027-03-06.*00:55/s.test(el.textContent)
       )
     );
     await card.asElement().click();
@@ -178,8 +178,8 @@ const { pathToFileURL } = require("node:url");
     A.equal(await p.$("#electLayout .trial-site"), null);
     A.equal(await text("main aside .grid"), original);
     await p.select("#electRange", "days");
-    // 清明在时辰内交节。同一八局顺七的全格预览、单印、选印与转宫对照均止于交节首秒。
-    await set("#time", "2003-04-05T10:55");
+    // 惊蛰在时辰内交节。同一八局顺七的全格预览、单印、选印与转宫对照均止于交节首秒。
+    await set("#time", "2006-03-06T00:55");
     await p.select("#electTopic", "work");
     await p.click("#electRun");
     await p.click("#electLayout summary");
@@ -187,6 +187,7 @@ const { pathToFileURL } = require("node:url");
     const full = "#electLayout .layout-audit";
     await p.click(full + " > summary");
     const choice = full + ' select[aria-label="查看自选局"]';
+    await p.select(full + " .audit-filters label:nth-child(4) select", "");
     await p.waitForSelector(choice + " option");
     const id = await p.$eval(
       choice,
@@ -194,7 +195,7 @@ const { pathToFileURL } = require("node:url");
     );
     A.ok(id);
     await p.select(choice, id);
-    const cutoff = "2003-04-05 10:55–12:52:40";
+    const cutoff = "2006-03-06 00:55–01:28:39";
     A.ok((await text(full + " .audit-sheet > strong")).includes(cutoff));
     for (const name of [
       "加入选印",
@@ -214,7 +215,22 @@ const { pathToFileURL } = require("node:url");
         },
         name
       );
-      if (name !== "加入选印") A.ok(printed?.includes(cutoff), name);
+      if (name === "选印吉格" || name === "打印转宫对照") {
+        // 这张分段盘没有双吉门吉格，不能借单宫试排印成合格盘。
+        A.equal(printed, undefined);
+        A.ok(
+          await p.$eval(
+            full,
+            (el, label) => {
+              const b = [...el.querySelectorAll("button")].find(b =>
+                b.textContent.startsWith(label)
+              );
+              return b.disabled || b.hidden;
+            },
+            name
+          )
+        );
+      } else if (name !== "加入选印") A.ok(printed?.includes(cutoff), name);
     }
     await set("#time", "2027-02-01T19:17");
     await p.select("#electTopic", "work");

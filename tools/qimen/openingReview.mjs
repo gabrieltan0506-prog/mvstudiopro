@@ -102,7 +102,7 @@ function checkTime(original, year, time) {
   const [day, hour] = planned.pillars.slice(2);
   const exclusions = boardExclusions(planned);
   // 手填可带秒，不能拿月表取整后的时段代替交节当下的开店盘。
-  // 禁日、整局限制与天刑已有分项，另补开店方位、时干和格局的拒因。
+  // 禁日、整局限制与时神已有分项，另补开店方位、时干和格局的拒因。
   const ordinary = electionEvidence(planned);
   const launch = ordinary.cases.find(v => v.topic === "launch");
   const gate = ordinary.cells[launch.n];

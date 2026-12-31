@@ -12,9 +12,9 @@ export function electionHour(pillars) {
   const hour = BRANCHES.indexOf(pillars?.[3]?.[1]);
   if (day < 0 || hour < 0) throw Error("请核对择吉日支与时支");
   const name = names[(hour - BRANCHES.indexOf(start[day]) + 12) % 12];
-  if (name === "天刑") return { name, kind: "exclude", label: "天刑剔除" };
-  if (name === "朱雀" || name === "玄武")
-    return { name, kind: "warning", label: name + "慎用" };
+  if (["天刑", "白虎", "朱雀"].includes(name))
+    return { name, kind: "exclude", label: name + "剔除" };
+  if (name === "玄武") return { name, kind: "warning", label: name + "慎用" };
   if (favorable.has(name)) return { name, kind: "good", label: "六吉·" + name };
   return { name, kind: "neutral", label: "" };
 }

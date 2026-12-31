@@ -6,8 +6,8 @@ import { electionSummary } from "./electionView.mjs";
 for (const time of [
   "2026-12-28T12:55",
   "2026-12-28T14:54",
-  "2075-01-05T13:57",
-  "2075-01-05T13:58",
+  "2006-03-06T01:28",
+  "2006-03-06T01:29",
 ]) {
   const row = JSON.parse(JSON.stringify(electionCalendar(time, 1).rows[0]));
   const p = row.periods[0],
@@ -42,7 +42,8 @@ const [rest, profit] = oldRow.periods;
 A.equal(rest.board.cells[7].door, "休");
 A.equal(rest.board.cells[7].earthGod, "白虎");
 A.equal(profit.board.cells[7].door, "生");
-A.equal(profit.board.cells[7].pass, true);
+A.equal(profit.board.cells[7].god, "白虎");
+A.equal(profit.board.cells[7].pass, false);
 A.deepEqual(rest.check, []);
 A.deepEqual(profit.check, []);
 const obsolete = {

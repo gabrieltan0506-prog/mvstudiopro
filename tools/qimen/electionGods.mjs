@@ -4,6 +4,12 @@ import { ring } from "./chart.mjs";
 // 第五期 W22 ¶661 论择吉，W27 ¶636–639 另有记述。这里只分列，不改问事原盘。
 const gods = "值符 腾蛇 太阴 六合 白虎 玄武 九地 九天".split(" ");
 
+// 用户实务，仅普通择吉查取用方。问事、现场和自选局仍按各自规则。
+export function excludedElectionGod(god) {
+  if (["腾蛇", "螣蛇", "騰蛇"].includes(god)) return "腾蛇";
+  return god === "白虎" || god === "朱雀" ? god : "";
+}
+
 export function electionGods(c) {
   if (
     c?.method !== "yinpan" ||

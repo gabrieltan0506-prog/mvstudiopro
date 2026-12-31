@@ -20,7 +20,6 @@ test("整月复核只取开店时方，年命不改变普通择吉与原盘", ()
     a.map(x => [x.time, x.endExclusive, x.direction]),
     [
       ["2027-02-04T00:55", "02:55", "东北"],
-      ["2027-02-06T12:55", "14:55", "正北"],
       ["2027-02-24T00:55", "02:55", "正北"],
     ]
   );
@@ -32,7 +31,7 @@ test("整月复核只取开店时方，年命不改变普通择吉与原盘", ()
     "拟日对年命 干克",
     "拟时对年命 干克",
   ]);
-  A.deepEqual(b[2].flags, [
+  A.deepEqual(b[1].flags, [
     "拟日对问事日 干冲、支冲",
     "拟日对年命 干克",
     "拟时对年命 干克",
@@ -104,7 +103,7 @@ test("十二个月逐条对照单次开业核对，时段起止同柱", () => {
       count++;
     }
   }
-  A.equal(count, 10);
+  A.equal(count, 7);
 });
 
 test("开门入艮墓取原问局，未申分日时，逢支不覆盖冲克", () => {
@@ -116,7 +115,6 @@ test("开门入艮墓取原问局，未申分日时，逢支不覆盖冲克", ()
     rows.map(r => r.genBranches),
     [
       [null, null],
-      [null, "未"],
       [null, null],
     ]
   );
@@ -178,8 +176,8 @@ test("年命优先于先后，问时已过的同类日时不能选回", () => {
   A.equal(both.pick.birthCount, 1);
   A.match(both.pick.reason, /坎一宫生年命宫.*艮八宫与日干宫同宫/);
   const future = openingChoice(chart("2034-05-19T18:01"), "丙寅", "2034-05");
-  A.equal(future.rows.length, 1);
-  A.equal(future.pick.slot.time, "2034-05-20T12:55");
+  A.deepEqual(future.rows, []);
+  A.equal(future.pick, null);
 });
 
 test("开门直克不以连生或休门放行，艮墓查未申后仍核冲克", () => {
@@ -192,13 +190,12 @@ test("开门直克不以连生或休门放行，艮墓查未申后仍核冲克",
   A.match(missing.reason, /不逢未、申/);
   const ask = chart("2027-01-01T08:00");
   const clash = openingChoice(ask, "癸酉", month);
-  A.ok(clash.rows.some(v => v.genBranches.includes("未")));
+  A.ok(clash.rows.every(v => !v.genBranches.includes("未")));
   A.equal(clash.pick, null);
-  A.match(clash.reason, /冲克/);
+  A.match(clash.reason, /不逢未、申|冲克/);
   const may = openingChoice(ask, "癸酉", "2027-05");
-  A.deepEqual(may.pick.slot.genBranches, [null, "未"]);
-  A.equal(may.pick.slot.time, "2027-05-02T12:55");
-  A.match(may.pick.reason, /巽四宫生日干宫.*坤二宫生年命宫/);
+  A.deepEqual(may.rows, []);
+  A.equal(may.pick, null);
 });
 
 test("开业先按原问时支筛拟日，再比年命，单星单门与同向双项只核一次", () => {
@@ -207,7 +204,7 @@ test("开业先按原问时支筛拟日，再比年命，单星单门与同向�
     ["2027-01-08T10:12:38", "乙丑", "2027-03", "2027-03-06T00:55", "申"],
     ["2027-01-03T22:12:38", "癸酉", month, "2027-02-04T00:55", "寅"],
     ["2027-06-25T07:16:47", "甲子", "2028-04", "2028-04-19T00:55", "戌"],
-    ["2027-03-28T17:16:47", "癸酉", "2028-04", "2028-04-01T12:55", "辰"],
+    ["2027-03-28T17:16:47", "癸酉", "2028-04", undefined, "辰"],
     ["2027-01-03T08:12:38", "丁卯", month, "2027-02-24T00:55", "戌"],
   ]) {
     const c = chart(time);
@@ -245,8 +242,11 @@ test("星伏门反和星反门伏都先冲，合日不递补", () => {
   const first = chart("2027-10-21T00:12:38");
   const picked = openingChoice(first, "甲戌", "2028-01");
   A.deepEqual(first.patterns, ["星伏吟", "门反吟"]);
-  A.equal(picked.pick.slot.time, "2028-01-22T12:55");
-  A.equal(picked.pick.slot.dayFit.matches, true);
+  A.equal(picked.pick, null);
+  A.equal(
+    openingReview(first, "甲戌", "2028-01-22T12:55").schedule.dayFit.matches,
+    true
+  );
   const other = chart("2027-08-23T05:16:47");
   A.deepEqual(other.patterns, ["星反吟", "门伏吟"]);
   const run = openingChoice(other, "癸酉", "2028-04");
@@ -270,14 +270,14 @@ test("同为无冲克时，逐段可追到原问拟日拟时的生扶取舍，�
   );
   A.deepEqual(
     comparisons.map(v => v.birthCount),
-    [2, 1, 1]
+    [2, 1]
   );
   A.deepEqual(
     comparisons.map(v => v.missing),
-    [[], [], ["拟日"]]
+    [[], ["拟日"]]
   );
   A.match(
-    comparisons[2].reason,
+    comparisons[1].reason,
     /拟日甲戌落乾六宫.*未能生扶或比和.*拟时乙丑落艮八宫与年命宫比和/
   );
   A.equal(pick.slot, comparisons[0].slot);
@@ -312,7 +312,7 @@ test("拟办开门按当秒分列天地盘，只有普通开店入选才带格�
   ])
     A.deepEqual(lookup(time), { direction, skyGod, earthGod, pattern }, time);
   const rows = openingMonth(c, "甲戌", month);
-  A.equal(rows.length, 3);
+  A.equal(rows.length, 2);
   for (const { time, direction, skyGod, earthGod, pattern } of rows)
     A.deepEqual({ direction, skyGod, earthGod, pattern }, lookup(time));
   const clipped = openingMonth(chart("2027-02-04T01:02:13"), "丁卯", month)[0];
@@ -344,17 +344,6 @@ test("开业整月候选在交节秒截止，保留普通开店整分钟分段�
       "02:37:43",
       "02:38",
       "东北",
-      false,
-    ],
-    [
-      "01",
-      "丁卯",
-      "1984-06-21",
-      "12:55",
-      "13:02:19",
-      "13:02:20",
-      "13:03",
-      "正北",
       false,
     ],
     [

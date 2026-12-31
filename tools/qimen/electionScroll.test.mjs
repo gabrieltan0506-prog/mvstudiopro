@@ -32,15 +32,15 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     ["#c22e22", "#14563e", "#c22e22"],
   ],
   [
-    "2026-08-02T14:55",
+    "2027-06-29T04:55",
     9,
     "土金",
-    "青山凝露滋新笋",
-    "甘霖遍野润桑麻",
-    "山川毓秀-甘霖遍野",
+    "天心布暖催春信",
+    "紫气临庭发万枝",
+    "天心布暖-紫气新生",
     "#c22e22",
     "#a45228",
-    ["#c22e22", "#926806", "#c22e22"],
+    ["#a45228", "#926806", "#c22e22"],
   ],
 ]) {
   const row = electionCalendar(time, 1).rows[0],
@@ -164,6 +164,9 @@ for (const [time, n, name, topic = "work"] of [
     A.equal(cell.earthGod, "腾蛇");
     A.equal(cell.pass, false);
     A.match(item.reason, /地盘临腾蛇/);
+  } else if ([cell.god, cell.earthGod].includes("白虎")) {
+    A.equal(cell.pass, false);
+    A.match(item.reason, /临白虎/);
   } else {
     A.ok(cell.pass);
     A.ok(item.reason.includes(name));
@@ -194,8 +197,8 @@ A.equal(blocked("戊", "丙庚"), "");
 // 旧正南生门地盘见蛇。旧正西休门地盘玄武，不可借天盘太阴取真诈。
 for (const [time, n, reason] of [
   ["2026-05-12T16:55", 9, /地盘临腾蛇/],
-  ["2027-01-17T04:55", 7, /缺少同宫好格局/],
-  ["2027-06-27T10:55", 7, /缺少同宫好格局/],
+  ["2027-01-17T04:55", 7, /朱雀.*火悖入刑/],
+  ["2027-06-27T10:55", 7, /地盘临白虎/],
 ]) {
   const row = electionCalendar(time, 1).rows[0],
     p = row.periods[0];
@@ -220,9 +223,9 @@ for (const [time, n, label] of [
 }
 // 实际入选时方可在其余宫显示地盘刑墓。角纹只标目标宫，仍应避让禽星。
 for (const [time, n, other, mark] of [
-  ["2026-07-26T06:55", 7, 6, "墓"],
-  ["2026-02-02T14:55", 7, 9, "刑"],
-  ["2026-07-29T04:55", 9, null, "禽"],
+  ["2027-01-25T00:55", 1, 2, "墓"],
+  ["2027-01-17T12:55", 8, 2, "刑"],
+  ["2027-06-29T04:55", 9, null, "禽"],
 ]) {
   const row = electionCalendar(time, 1).rows[0],
     p = row.periods[0];

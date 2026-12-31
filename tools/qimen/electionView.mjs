@@ -74,7 +74,7 @@ function closeupNote(period, item) {
     <span>图中天盘${esc(cell.god)} · 地盘${esc(cell.earthGod)}</span>
     <span>${esc(item.pattern)}</span>
     ${basis ? "<span>" + esc(basis) + "</span>" : ""}
-    <small>取用方两盘均未见腾蛇。</small></div>`;
+    <small>取用方两盘均未见腾蛇或白虎。</small></div>`;
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。

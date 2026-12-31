@@ -8,8 +8,8 @@ import { guideTable, guideTimes } from "./guideTimes.mjs";
 
 // W09 ¶1039–1040 冬夏至换遁。以下各时刻按本历表复排，不是书中指定的吉时。
 for (const [date, start, minute, last, end, topic] of [
-  ["1969-12-22", "06:55", "08:44", "08:43:44", "08:43:45", "work"],
-  ["1984-06-21", "12:55", "13:03", "13:02:19", "13:02:20", "launch"],
+  ["1923-06-22", "18:55", "19:03", "19:02:45", "19:02:46", "work"],
+  ["1974-06-22", "00:55", "02:38", "02:37:42", "02:37:43", "launch"],
 ]) {
   test(date + " 普通分段键不变，打印及出发在换遁首秒前截止", () => {
     const at = clock => date + "T" + clock;
@@ -52,10 +52,10 @@ for (const [date, start, minute, last, end, topic] of [
   });
 }
 test("转向需预留半小时，恰好赶上交节也不可再用前段", () => {
-  const date = "1969-12-22";
-  const [p] = electionCalendar(date + "T06:55", 1).rows[0].periods;
+  const date = "1974-06-22";
+  const [p] = electionCalendar(date + "T00:55", 1).rows[0].periods;
   const [item] = chosenDirections(p, "work");
   const plan = start => departurePlan(p, item, date, date + "T" + start);
-  A.match(plan("08:13:44").via, /至 08:43:45 之间/);
-  A.match(plan("08:13:45").via, /已提前到/);
+  A.match(plan("02:07:42").via, /至 02:37:43 之间/);
+  A.match(plan("02:07:43").via, /已提前到/);
 });

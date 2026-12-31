@@ -11,7 +11,7 @@ import { electionView } from "./electionView.mjs";
 // 浏览器打印中断可直接重试。重新查询会建立新册，旧按钮不得再出图。
 async function checkPrintRetry(page) {
   await page.$eval("#electMonth", el => {
-    el.value = "2028-04";
+    el.value = "2027-02";
     el.dispatchEvent(new Event("input"));
   });
   for (const topic of ["work", "guide"]) {
@@ -71,10 +71,10 @@ async function checkPrintRetry(page) {
       A.deepEqual(result.content.slice(0, 3), ["red", "landscape", "fan"]);
     } else {
       A.doesNotMatch(result.failed, /配版/);
-      A.match(result.content[0], /2028 年 4 月/);
+      A.match(result.content[0], /2027 年 2 月/);
       A.match(result.content[0], /北京时间，不含结束时刻/);
       const title =
-        "吉日吉时-首段2028-04-01_1255-1455-末段2028-04-30_2055-2255";
+        "吉日吉时-首段2027-02-01_1855-2055-末段2027-02-24_0055-0255";
       A.deepEqual(result.titles, [title, title]);
     }
   }
@@ -97,16 +97,16 @@ async function checkSplitNames(browser) {
   await page.select("#electRange", "month");
   await page.select("#electTopic", "work");
   await page.$eval("#electMonth", el => {
-    el.value = "2075-01";
+    el.value = "2006-03";
     el.dispatchEvent(new Event("input"));
   });
   await page.click("#electRun");
-  const hits = await page.$$('#electMatches button[data-row="4"]');
+  const hits = await page.$$('#electMatches button[data-row="5"]');
   A.equal(hits.length, 2);
   const names = new Set();
   for (const [i, [range, month, ready]] of [
-    ["1255-135730", "丙子", "12:25"],
-    ["1358-1455", "丁丑", "13:28"],
+    ["0055-012839", "庚寅", "00:25"],
+    ["0129-0255", "辛卯", "00:59"],
   ].entries()) {
     await hits[i].click();
     const result = await page.evaluate(async () => {
@@ -129,16 +129,16 @@ async function checkSplitNames(browser) {
         route: svg.querySelector("[data-departure]").textContent,
       };
     });
-    A.equal(result.heading, "群山开道-长风送帆");
-    A.ok(result.label.includes(i === 0 ? "13:57:30" : "14:55"));
-    A.ok(result.text.includes("甲午年" + month + "月丙申日乙未时"));
-    A.ok(result.route.includes(ready + " 到目的地南侧"));
+    A.equal(result.heading, "春雷启户-长风送帆");
+    A.ok(result.label.includes(i === 0 ? "01:28:39" : "02:55"));
+    A.ok(result.text.includes("丙戌年" + month + "月甲午日乙丑时"));
+    A.ok(result.route.includes(ready + " 到目的地西南侧"));
     A.equal(
       result.title,
       result.heading +
-        "-2075-01-05-乙未时-" +
+        "-2006-03-06-乙丑时-" +
         range +
-        "-正北开门-宜安排下属工作"
+        "-东北开门-宜安排下属工作"
     );
     names.add(result.image);
     A.equal(result.image, result.title + ".png");
@@ -184,7 +184,7 @@ async function checkSplitNames(browser) {
   A.equal(await page.$eval("#electError", e => e.textContent), "");
   // 同日同时同方，工作和开店不能重名。编码期间若改用途，旧回调不得继续下载。
   await page.$eval("#electMonth", el => {
-    el.value = "2029-01";
+    el.value = "2027-01";
     el.dispatchEvent(new Event("input"));
   });
   await page.click("#electRun");
@@ -218,8 +218,8 @@ async function checkSplitNames(browser) {
     print();
     return { images, printed };
   });
-  A.match(switched.printed[0], /2029-01-01.*正北开门-宜安排下属工作/);
-  A.match(switched.printed[1], /2029-01-01.*正北开门-宜开店营业/);
+  A.match(switched.printed[0], /2027-01-25.*正北开门-宜安排下属工作/);
+  A.match(switched.printed[1], /2027-01-25.*正北开门-宜开店营业/);
   A.deepEqual(
     switched.images,
     switched.printed.map(s => s + ".png")
@@ -230,14 +230,14 @@ async function checkSplitNames(browser) {
   // 按日查询同一时辰，问时仅差一秒便可能少一个可用整分。
   await page.select("#electTopic", "work");
   for (const [time, stamp] of [
-    ["15:31:48", "1532-160148"],
-    ["16:01:48", "1602-1655"],
-    ["16:02:00", "1602-1655"],
-    ["16:02:01", "1603-1655"],
+    ["17:56:01", "1757-182601"],
+    ["18:26:01", "1827-1855"],
+    ["18:27:00", "1827-1855"],
+    ["18:27:01", "1828-1855"],
   ]) {
     const title = await page.evaluate(time => {
       const when = document.querySelector("#time");
-      when.value = "2029-03-20T" + time;
+      when.value = "1956-11-07T" + time;
       when.dispatchEvent(new Event("input", { bubbles: true }));
       document.querySelector("#electRun").click();
       let result;
@@ -245,13 +245,13 @@ async function checkSplitNames(browser) {
       document.querySelector("#electPrint").click();
       return result;
     }, time);
-    A.ok(title.includes("首段2029-03-20_" + stamp + "-"), title);
+    A.ok(title.includes("首段1956-11-07_" + stamp + "-"), title);
   }
   await page.close();
-  console.log("小寒同宫两段的高清图及单张打印题名各自带起止时分");
+  console.log("惊蛰同宫两段的高清图及单张打印题名各自带起止时分");
 }
 
-// 春分交节后不再保留旧段。题名只取表中时段，不写最初发问的秒数。
+// 立冬交节后不再保留旧段。题名只取表中时段，不写最初发问的秒数。
 async function checkGuideNames(page) {
   await page.select("#electRange", "days");
   await page.select("#electTopic", "guide");
@@ -261,10 +261,10 @@ async function checkGuideNames(page) {
   });
   for (const [time, label] of [
     [
-      "2029-03-20T15:31:48",
-      "首段2029-03-20_1532-160148-末段2029-03-20_1602-1655",
+      "1956-11-07T17:56:01",
+      "首段1956-11-07_1757-182601-末段1956-11-07_1827-1855",
     ],
-    ["2029-03-20T16:01:48", "2029-03-20_1602-1655"],
+    ["1956-11-07T18:26:01", "1956-11-07_1827-1855"],
     ["2047-02-04T05:47:49", null],
   ]) {
     const printed = await page.evaluate(time => {
@@ -387,14 +387,14 @@ try {
         "18:25 到目的地东侧，停约 30 分钟再往正西",
       ],
       [
-        "2026-08-02T14:55",
-        "山川毓秀-甘霖遍野",
-        "14:25 到目的地北侧，停约 30 分钟再往正南",
+        "2027-06-29T04:55",
+        "天心布暖-紫气新生",
+        "04:25 到目的地北侧，停约 30 分钟再往正南",
       ],
       [
-        "2026-07-24T04:55",
-        "书窗听雨-静水流深",
-        "04:25 到目的地东侧，停约 30 分钟再往正西",
+        "2027-07-03T16:55",
+        "星河入梦-静水流深",
+        "16:25 到目的地东侧，停约 30 分钟再往正西",
       ],
     ]) {
       const row = electionCalendar(time, 1).rows[0],
@@ -513,7 +513,8 @@ try {
       entries.at(-1).label = result.label;
       A.ok(result.departure.includes(route), result.departure);
       A.equal(result.purpose.map(t => t.content).join(""), purpose);
-      if (time === "2026-07-24T04:55") A.equal(result.purpose.length, 2);
+      if (time === "2027-07-03T16:55")
+        A.equal(result.purpose.length, vertical ? 1 : 2);
       for (const [i, line] of result.purpose.entries()) {
         A.ok(
           line.size >= 25 &&

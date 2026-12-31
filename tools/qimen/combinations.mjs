@@ -56,11 +56,27 @@ export function adversePair(cell) {
   return adverse[cell.sky[0] + cell.ground[0]];
 }
 
+// 用户普通择吉禁项。按本宫天、地盘交叉查寄干，不改原课格名或现场布局。
+const excludedPairs = new Map([
+  ["己辛", "游魂入墓"],
+  ["庚丁", "亭亭之格"],
+  ["丁辛", "朱雀入狱"],
+  ["丁癸", "朱雀投江"],
+  ["乙己", "日奇入墓"],
+  ["丙己", "火悖入刑"],
+  ["戊己", "贵人入狱"],
+  ["丁己", "火入勾陈"],
+]);
+
 export function electionPatternIssue(cell, pillars) {
   const upper = cell?.sky?.[0],
     lower = cell?.ground?.[0];
   const day = pillars?.[2]?.[0];
   if (!upper || !lower || !day) return "主干或日柱缺失";
+  for (const pair of stemPairs(cell)) {
+    const blocked = excludedPairs.get(pair);
+    if (blocked) return pair[0] + "加" + pair[1] + "，" + blocked + "不取";
+  }
   if (upper === "庚") return "目标宫天盘主干为庚，暂不推荐";
   const name =
     adversePair(cell) || (upper === day && lower === "庚" && "飞干格");

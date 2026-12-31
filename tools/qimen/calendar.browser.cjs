@@ -1030,7 +1030,7 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(tableRows[1][2], ["西南", "值符", "值符", "九天"]);
       A.match(
         await text("#meetingGods"),
-        /第五期择吉课.*2005-08-01 9时.*只记九时.*时干乙入中.*旬首壬在离九.*两张原问图保留原注.*普通择吉.*天盘或地盘任一见腾蛇即剔除该时方.*所有涉及八神的格均按地盘判断/s
+        /第五期择吉课.*2005-08-01 9时.*只记九时.*时干乙入中.*旬首壬在离九.*两张原问图保留原注.*普通择吉.*天盘或地盘任一见腾蛇或白虎即剔除该时方.*所有涉及八神的格均按地盘判断/s
       );
       A.doesNotMatch(await text("#meetingGods"), /仍待裁定/);
       A.equal(await p.$("#meetingGods button,#meetingGods input"), null);

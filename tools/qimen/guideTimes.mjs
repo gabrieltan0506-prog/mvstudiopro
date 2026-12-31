@@ -21,7 +21,7 @@ export function guideTimes(model) {
   return days;
 }
 
-// 从日期与时段重排打印注记，拒绝旧表中的天刑、跨节拼段和无入选用途的时段。
+// 从日期与时段重排打印注记，拒绝旧表中的禁用时神、跨节拼段和无入选用途的时段。
 function timeCell(date, time) {
   const [from, end] = time.split("–");
   const [h, m] = from.split(":").map(Number);

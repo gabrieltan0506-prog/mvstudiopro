@@ -75,17 +75,17 @@ const A = require("node:assert/strict");
           false,
         ],
         [
-          "2032-01",
+          "2027-09",
           "work",
-          /2032-01-06 04:55–06:55 · 正西 · 预约拜见领导.*?天盘太阴 · 单盘见格（真诈），不入选地盘玄武 · 不取（缺少同宫好格局）旬首庚 · 取舍不同 · 未入选/,
-          "2032-01-06",
+          /2027-09-05 20:55–22:55 · 正西 · 预约拜见领导.*?天盘白虎 · 不取（兑七休门临白虎）地盘九天 · 单盘见格（三奇之灵（吉道清灵）），不入选.*?双盘查白虎剔除/,
+          "2027-09-05",
           false,
         ],
         [
           "2027-07",
           "work",
-          /2027-07-21 20:55–22:55 · 正西 · 向上级汇报天盘值符 · 不取（缺少同宫好格局）地盘九天 · 合筛选条件（三奇之灵（吉道清灵））.*?取舍不同 · 实选取三奇之灵（吉道清灵）/,
-          "2027-07-21",
+          /2027-07-03 16:55–18:55 · 正西 · 向上级汇报天盘玄武 · 不取（缺少同宫好格局）地盘九天 · 合筛选条件（三奇之灵（吉道清灵））.*?取舍不同 · 实选取三奇之灵（吉道清灵）/,
+          "2027-07-03",
           true,
         ],
         [
@@ -126,7 +126,9 @@ const A = require("node:assert/strict");
           heads.map(e => e.parentElement.textContent)
         );
         A.match(lines.join("\n"), expected);
-        const blocked = lines.filter(t => /双盘查蛇剔除$|未入选$/.test(t));
+        const blocked = lines.filter(t =>
+          /双盘查(蛇|白虎)剔除$|未入选$/.test(t)
+        );
         for (const line of blocked) {
           A.match(line, /单盘见格（.+?），不入选/);
           A.doesNotMatch(line, /合筛选条件|只核出资条件|另查资料真伪|实选取/);
@@ -150,8 +152,8 @@ const A = require("node:assert/strict");
         const legend = {
           "2027-02-04":
             /东北 · 开门.*图中天盘九天 · 地盘九地.*重诈.*天盘乙、开门、地盘九地/s,
-          "2027-07-21":
-            /正西 · 开门.*图中天盘值符 · 地盘九天.*吉道清灵.*天盘丁、开门、地盘九天/s,
+          "2027-07-03":
+            /正西 · 休门.*图中天盘玄武 · 地盘九天.*吉道清灵.*天盘丁、休门、地盘九天/s,
           "2026-12-28":
             /东北 · 开门.*图中天盘玄武 · 地盘九地.*青龙回首.*逐盘审定/s,
         }[day];
@@ -195,7 +197,7 @@ const A = require("node:assert/strict");
       A.equal(await p.$(review), null);
       await p.select("#electTopic", "launch");
       for (const [month, total, fit, taken] of [
-        ["2027-02", 338, 47, 3],
+        ["2027-02", 338, 47, 2],
         ["2027-06", 362, 43, 0],
         ["2027-07", 374, 42, 0],
         ["2027-08", 374, 38, 0],
@@ -218,7 +220,7 @@ const A = require("node:assert/strict");
         );
         A.equal(rejected, fit - taken);
         if (month === "2027-06") {
-          A.match(label, /6 段 · 门反吟/);
+          A.match(label, /5 段 · 门反吟/);
           A.match(label, /2 段 · 天刑、艮八开门天盘临腾蛇/);
         }
         if (month === "2027-07") {

@@ -1,3 +1,4 @@
+import { excludedElectionGod } from "./electionGods.mjs";
 import { electionHour } from "./electionHour.mjs";
 import { electionPatternIssue } from "./combinations.mjs";
 import { electionDirection } from "./doorDirections.mjs";
@@ -13,8 +14,8 @@ export function eligibleTarget(board, item) {
     item.pass !== false &&
     cell?.pass &&
     !!cell.earthGod &&
-    cell.god !== "腾蛇" &&
-    cell.earthGod !== "腾蛇" &&
+    !excludedElectionGod(cell.god) &&
+    !excludedElectionGod(cell.earthGod) &&
     electionDirection(cell) &&
     !electionPatternIssue(cell, board.pillars) &&
     cell.direction === item.direction

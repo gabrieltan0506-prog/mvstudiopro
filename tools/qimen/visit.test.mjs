@@ -54,7 +54,7 @@ for (const v of [visit(tomb), report(tomb)]) {
 }
 for (const v of [visit(b), report(b), visit(at("2027-02-03T20:54"))]) {
   A.ok(v.fit && !v.pass);
-  A.match(v.reason, /坤二休门乙入墓/);
+  A.match(v.reason, /坤二休门地盘临白虎、乙入墓/);
 }
 // 旧结果误入自动或审定清单也不能生成海报。
 for (const key of ["check", "reviewed"]) {
@@ -83,10 +83,16 @@ const blocked = at("2026-01-17T19:00");
 A.ok(!report(blocked).pass);
 A.match(report(blocked).reason, /开门地盘临腾蛇/);
 const open = at("2026-01-17T12:55");
-A.ok(report(open).pass);
+A.equal(report(open).pattern, "地遁");
+A.ok(!report(open).pass);
+A.match(report(open).reason, /乙加己/);
 A.ok(!visit(open).pass && visit(open).fit);
 A.match(visit(open).reason, /东北土克休门水/);
-const together = at("2026-01-11T19:00");
+const toReport = at("2000-02-26T00:55");
+A.ok(report(toReport).pass && !visit(toReport).pass);
+A.equal(toReport.cells[report(toReport).n].door, "开");
+A.match(visit(at("2026-01-11T19:00")).reason, /天盘临白虎/);
+const together = at("2025-01-22T18:55");
 A.equal(together.year, together.day);
 A.equal(together.cells[together.year].door, "休");
 A.ok(!visit(together).pass && visit(together).fit);
@@ -139,17 +145,25 @@ const validPattern = visit(at("2026-05-13T14:55"));
 A.equal(validPattern.pattern, "真诈");
 A.ok(!validPattern.pass);
 A.match(validPattern.reason, /木入金乡/);
-// 原为天盘九天，地盘白虎不能借原格。另核年干在离，单取乾六休门。
+// 原为天盘九天，地盘白虎不能借原格。另核年干在离，单取兑七休门。
 const previous = visit(at("2026-09-08T16:55"));
 A.ok(!previous.pass);
-A.match(previous.reason, /缺少同宫好格局/);
-const other = at("2026-05-09T10:55");
-A.deepEqual([other.year, visit(other).n, visit(other).pass], [9, 6, true]);
+A.match(previous.reason, /地盘临白虎/);
+const prior = visit(at("2026-05-09T10:55"));
+A.equal(prior.pattern, "休诈");
+A.ok(!prior.pass);
+A.match(prior.reason, /乾六休门天盘临白虎/);
+const other = at("2003-02-17T18:55");
+A.deepEqual([other.year, visit(other).n, visit(other).pass], [9, 7, true]);
 A.ok(!report(other).pass);
-// 日宫受迫也不直接否决另一方的求见。
+// 日宫受迫不直接否决另一方，仍须核取用宫的白虎。
 const pressure = at("2027-08-16T20:55");
 A.ok(pressure.cells[pressure.day].pressure && !report(pressure).pass);
-A.ok(visit(pressure).pass && visit(pressure).n === 7);
+A.ok(!visit(pressure).pass && visit(pressure).n === 7);
+A.match(visit(pressure).reason, /兑七休门天盘临白虎/);
+const outside = at("2026-09-06T16:55");
+A.ok(outside.cells[outside.day].pressure);
+A.ok(report(outside).pass && report(outside).n === 7);
 for (const [t, reason] of [
   ["2026-01-07T07:00", /东北土克休门水/],
   ["2026-01-08T15:00", /五不遇时/],

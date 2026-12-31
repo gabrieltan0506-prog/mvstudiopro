@@ -1,4 +1,4 @@
-import { withEarthGods } from "./electionGods.mjs";
+import { withEarthGods, excludedElectionGod } from "./electionGods.mjs";
 import { electionHour } from "./electionHour.mjs";
 import { electionDirection, restRestriction } from "./doorDirections.mjs";
 import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
@@ -10,6 +10,7 @@ import {
   stemYinYang,
   STEM_ELEMENT,
 } from "../../shared/bazi/constants.ts";
+import { mainPair } from "./layoutPairs.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { chart, manualChart, branchPalace, ring } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
@@ -289,15 +290,12 @@ export function compareElectionGods(time, topic) {
 export function electionRoomLimit(v, compareOnly = false) {
   if (v.pass) return "";
   const limits = [...v.labels, ...v.blocks];
-  if (v.status === "腾蛇不取") {
-    const layer = compareOnly
-      ? ""
-      : v.god === "腾蛇"
-        ? v.earthGod === "腾蛇"
-          ? "天地盘"
-          : "天盘"
-        : "地盘";
-    limits.unshift(layer + "临腾蛇");
+  const sky = excludedElectionGod(v.god),
+    earth = compareOnly ? "" : excludedElectionGod(v.earthGod);
+  if (sky && sky === earth) limits.unshift("天地盘临" + sky);
+  else {
+    if (earth) limits.unshift("地盘临" + earth);
+    if (sky) limits.unshift((compareOnly ? "" : "天盘") + "临" + sky);
   }
   return v.name + v.door + "门" + limits.join("、");
 }
@@ -338,16 +336,16 @@ export function launchItemLimit(board, launch) {
 function evaluateQuestion(c, compareOnly = false, project) {
   const { cells, ...board } = boardEvidence(c);
   const { exclusions, doors } = board;
-  // 单盘仅供分源对照。实选保留原天盘与四害，另取地盘判格，两盘任一临蛇只挡本方。
+  // 单盘仅供分源对照。实选保留原天盘与四害，另取地盘判格，两盘禁神只挡本方。
   const patternBoard = compareOnly ? c : withEarthGods(c);
-  if (!compareOnly) {
-    for (const cell of Object.values(cells)) {
-      cell.earthGod = patternBoard.cells[cell.n].god;
-      if (!gates.includes(cell.door)) continue;
-      if (cell.earthGod === "腾蛇") {
-        cell.status = "腾蛇不取";
-        cell.pass = false;
-      }
+  for (const cell of Object.values(cells)) {
+    if (!compareOnly) cell.earthGod = patternBoard.cells[cell.n].god;
+    if (!gates.includes(cell.door)) continue;
+    const blocked =
+      excludedElectionGod(cell.god) || excludedElectionGod(cell.earthGod);
+    if (blocked) {
+      cell.status = blocked + "不取";
+      cell.pass = false;
     }
   }
   // 仅普通择吉按本段真实日、时支复核。共享问事盘、现场自选局仍沿用 boardEvidence。
@@ -383,7 +381,7 @@ function evaluateQuestion(c, compareOnly = false, project) {
       fit &&
       !pending &&
       !!selectedPattern;
-    // 天刑只增加一道限制，保留同宫已有的四害、方位和格局原因。
+    // 时神只增加一道限制，保留同宫已有的四害、方位和格局原因。
     const blocked = itemLimit(target, {
       fit,
       pattern: selectedPattern,
@@ -443,6 +441,7 @@ function evaluateQuestion(c, compareOnly = false, project) {
   );
   const hasCapital = profit.sky.includes("戊");
   const star = starPhase[profit.star];
+  // 星与门的生克只核关系。格名取本宫主干，不能把寄戊当作天盘主戊。
   const starHelps =
     generates(star, doorPhase.生) || generates(doorPhase.生, star);
   note(
@@ -453,7 +452,7 @@ function evaluateQuestion(c, compareOnly = false, project) {
     hasCapital,
     !hasCapital ? "戊与生门不同宫" : "戊与生门同宫，只作经营核算",
     "",
-    hasCapital && starHelps ? "星门相生" : ""
+    hasCapital && starHelps ? mainPair(profit) : ""
   );
   // 此处求见直接取休门，与按年干定位上级汇报分开。
   note("work", "预约拜见领导", rest, "W06 ¶58", true, "求见取休门");
