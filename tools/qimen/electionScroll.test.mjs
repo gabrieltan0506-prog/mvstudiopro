@@ -343,3 +343,32 @@ for (const [time, topic, pattern, style] of [
     electionScroll(row, p, item, style)
   );
 }
+
+// 格名依据天、地盘主干，地盘八神核出的兼格只作小字。图名也须保留两层。
+for (const [time, topic, headline, secondary] of [
+  ["2027-02-01T18:55", "work", "星奇朱雀", "休诈"],
+  ["2027-02-14T14:55", "work", "星随月转", "真诈"],
+  ["2027-07-03T16:55", "work", "青龙转光", "三奇之灵（吉道清灵）"],
+  ["2027-06-29T04:55", "business", "青龙耀明", ""],
+  ["2027-01-17T12:55", "business", "青龙回首", ""],
+]) {
+  const row = electionCalendar(time, 1).rows[0];
+  const period = row.periods[0];
+  const [choice] = chosenDirections(period, topic);
+  for (const style of ["landscape", "red", "fan"]) {
+    const svg = electionScroll(row, period, choice, style);
+    const label = svg.match(/aria-label="([^"]+)"/)[1];
+    const section = svg.match(/<g data-pattern="true">([\s\S]+?)<\/g>/)[1];
+    const parts = [
+      ...section.matchAll(/font-size="(\d+)"[^>]*>(.*?)<\/text>/g),
+    ];
+    A.equal(parts.length, secondary ? 2 : 1);
+    A.ok(parts[0][2].includes(headline));
+    A.ok(label.includes([headline, secondary].filter(Boolean).join("，")));
+    if (secondary) {
+      A.equal(parts[1][2], secondary);
+      A.ok(Number(parts[1][1]) < Number(parts[0][1]));
+    }
+    A.equal(choice.pattern, secondary || headline);
+  }
+}

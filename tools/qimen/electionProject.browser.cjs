@@ -137,8 +137,23 @@ const { launch } = require("puppeteer");
       await p.click("#money");
       await p.select("#moneyMode", "investment");
       await p.click("#job");
-      await set("#time", at);
+      // 同一轮按日查询也要验证有备选的正例，保留惊蛰分段。
+      await set("#time", "2006-03-01T22:00:17");
       await p.click("#election > summary");
+      await p.select("#electRange", "days");
+      await set("#electDays", "31");
+      for (const [topic, name] of [
+        ["signing", "签约"],
+        ["projectStart", "项目启动"],
+      ]) {
+        await p.select("#electTopic", topic);
+        await p.click("#electRun");
+        A.ok((await text("#electMatches")).includes(name + "备选（普通通则）"));
+        A.match(await text("#electMatches"), /00:55–01:28:39.*01:29–02:55/s);
+      }
+      await set("#time", at);
+      if (!(await p.$eval("#election", el => el.open)))
+        await p.click("#election > summary");
       A.equal(await p.$('#electTopic option[value="funds"]'), null);
       for (const [topic, title] of [
         ["signing", "签约"],
@@ -185,7 +200,11 @@ const { launch } = require("puppeteer");
         A.equal(await p.$("#electMatches"), null);
         await set("#electDays", "31");
         await p.click("#electRun");
-        A.ok((await text("#electMatches")).includes(label));
+        // 3 月 17 日问起的 31 日内，仅有 4 月 15 日正南重诈，丁加庚已排除。
+        A.equal(await text("#electError"), "");
+        A.equal(await text("#electMatches"), "");
+        A.match(await text("#electCount"), /暂无可推荐/);
+        A.equal(await p.$("[data-print-scroll]"), null);
         A.equal(await value("#time"), at);
       }
       await p.click(bridge);

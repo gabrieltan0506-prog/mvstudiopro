@@ -127,3 +127,43 @@ test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加�
   ]);
   A.deepEqual(counts, [1, 3, 0, 0, 1, 3, 2, 0, 3, 1, 1, 2]);
 });
+
+test("丁加庚的重诈不取，主寄交叉只核所选宫，庚加丁仍按原名", () => {
+  for (const [time, n, sky, ground] of [
+    ["2027-01-02T06:55", 2, "丁", "乙庚"],
+    ["2027-01-13T00:00", 1, "辛丁", "庚"],
+  ]) {
+    const b = electionCalendar(time, 1).rows[0].periods[0].board;
+    const c = b.cells[n];
+    A.deepEqual([c.sky, c.ground], [sky, ground]);
+    A.equal(electionPatternIssue(c, b.pillars), "丁加庚，文书阻隔不取");
+    A.deepEqual(
+      [chart(time).cells[n].sky, chart(time).cells[n].ground],
+      [sky, ground]
+    );
+  }
+  for (const date of ["2027-05-25", "2027-06-14"]) {
+    for (const topic of ["work", "signing", "projectStart"]) {
+      const row = electionCalendar(
+        date + "T00:55",
+        1,
+        topic === "work" ? undefined : topic
+      ).rows[0];
+      const p = row.periods[0],
+        c = p.board.cells[9];
+      const blocked = p.board.cases.find(
+        v => v.topic === topic && v.n === 9 && v.fit
+      );
+      A.deepEqual(
+        [c.sky, c.ground, blocked.pattern, blocked.pass],
+        ["丁", "庚", "重诈", false]
+      );
+      A.match(blocked.reason, /丁加庚，文书阻隔不取/);
+      A.deepEqual(chosenDirections(p, topic), []);
+      const stale = { ...blocked, pass: true };
+      p.check.push(stale);
+      A.throws(() => electionScroll(row, p, stale), /重新选择/);
+    }
+    A.throws(() => guideTable([{ date, times: ["00:55–02:55"] }]), /重新查询/);
+  }
+});

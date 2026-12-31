@@ -277,6 +277,7 @@ export function portrait({
   dirColor,
   gods,
   pattern,
+  subpattern,
   purposes,
   route,
   stems,
@@ -310,7 +311,6 @@ export function portrait({
   const gate = (y, size, color) =>
     text(600, y, cell.door + "门", size, color, brush, 4, 0.018);
   const info = [["天" + cell.star + "　", next.deep], ...stems];
-  const detail = pattern || cell.door + "门 · " + direction;
   let b;
   if (fan) {
     const fanTone =
@@ -339,15 +339,10 @@ export function portrait({
       text(226, 610, gods[0], 29, ink, song, 1) +
       text(976, 610, gods[1], 29, ink, song, 1) +
       text(226, 658, info, 31, ink, kai, 1) +
-      text(
-        976,
-        658,
-        detail,
-        Math.min(34, Math.floor(310 / detail.length) - 1),
-        main.deep,
-        song,
-        1
-      );
+      '<g data-pattern="true">' +
+      text(976, 658, pattern, 34, main.deep, brush, 1) +
+      (subpattern ? text(976, 693, subpattern, 24, ink, kai, 1) : "") +
+      "</g>";
   } else {
     b =
       rect(0, 0, 1200, 1697, "#fbf3de") +
@@ -375,15 +370,19 @@ export function portrait({
       dragon(313, 1370, 156, "#ac7c1b", true, 1.24) +
       dragon(887, 1370, 156, "#ac7c1b", false, 1.24) +
       gate(1440, 168, main.ink);
-    b += text(
-      600,
-      1535,
-      pattern ? [...info, ["　·　" + pattern, main.deep]] : info,
-      32,
-      ink,
-      kai,
-      1
-    );
+    b +=
+      '<g data-pattern="true">' +
+      text(
+        600,
+        subpattern ? 1497 : 1535,
+        [...info, ["　·　" + pattern, main.deep]],
+        32,
+        ink,
+        kai,
+        1
+      ) +
+      (subpattern ? text(600, 1531, subpattern, 24, ink, kai, 1) : "") +
+      "</g>";
   }
   const start = fan ? (multi ? 1593 : 1615) : multi ? 1570 : 1583;
   const routeY = fan ? 1657 : multi ? 1636 : 1628;

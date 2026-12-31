@@ -60,6 +60,7 @@ export function adversePair(cell) {
 const excludedPairs = new Map([
   ["己辛", "游魂入墓"],
   ["庚丁", "亭亭之格"],
+  ["丁庚", "文书阻隔"], // W36 ¶503，W35 ¶529 另名星奇受阻。
   ["丁辛", "朱雀入狱"],
   ["丁癸", "朱雀投江"],
   ["乙己", "日奇入墓"],

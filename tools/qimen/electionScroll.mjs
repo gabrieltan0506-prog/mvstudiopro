@@ -2,6 +2,7 @@ import { periodEnd } from "./election.mjs";
 import { portrait } from "./portrait.mjs";
 import {
   electionPurpose,
+  electionNames,
   renovationDay,
   departurePlan,
   verifySelection,
@@ -304,7 +305,7 @@ export function electionScroll(
   const board = period.board;
   const c = board.cells[item.n];
   const theme = scrollTheme(c);
-  const { primary, secondary, upper, lower, dragon, title } = theme;
+  const { primary, secondary, upper, lower, title } = theme;
   const main = tones[primary],
     next = tones[secondary],
     ink = next.deep;
@@ -326,7 +327,7 @@ export function electionScroll(
     ["加", ink],
     [c.ground[0], symbolInk(c.ground[0])],
   ];
-  const pattern = item.pattern || (dragon ? "青龙回首" : "");
+  const { headline: pattern, secondary: subpattern } = electionNames(c, item);
   // 九宫和题联保留原局天盘神。取用宫另列双盘，地盘判格不借天盘神。
   const gods = ["天盘" + c.god, "地盘" + c.earthGod];
   const key = [["天" + c.star + "　", ink], ...pair];
@@ -348,6 +349,7 @@ export function electionScroll(
       hourNote,
       ...gods,
       pattern,
+      subpattern,
       route,
     ]
       .filter(Boolean)
@@ -368,6 +370,7 @@ export function electionScroll(
       dirColor: tones[c.phase].ink,
       gods,
       pattern,
+      subpattern,
       purposes: lines,
       route,
       stems: pair,
@@ -410,7 +413,8 @@ export function electionScroll(
  ${text(1325, 655, c.door + "门", 164, main.ink, brush, 0, 0.018)}
  ${text(1325, 710, gods.join("　·　"), 29, ink, song, 1)}
  ${text(1325, 751, key, 30, ink)}
- ${text(1325, 797, pattern, Math.min(37, Math.floor(326 / pattern.length) - 2), main.deep, song, 2)}
+ <g data-pattern="true">${text(1325, 797, pattern, 37, main.deep, brush, 2)}
+ ${subpattern ? text(1325, 834, subpattern, 24, ink, kai, 1) : ""}</g>
  <g data-purpose="true">${lines.map((s, i) => text(1325, baseline + 37 * i, s, size, ink, song, 1)).join("")}</g>
  <rect x="316" y="1060" width="1068" height="66" rx="6" fill="#fffaf0" stroke="#ba9a5e"/>
  <g data-departure="true">${text(850, 1104, route, 29, ink, song, 1)}</g>

@@ -64,10 +64,13 @@ west("20:24", /预留/);
 west("20:25", /提前/);
 west("20:45", /提前/);
 west();
-// 原西北子时天盘太阴、地盘值符，按新规缺同宫好格，不沿用跨日出发路线。
+// 原西北子时天盘太阴、地盘值符，未成格，另见时神白虎及丁加庚。
 const old = electionCalendar("2025-11-07T23:29", 2).rows[1].periods[0];
 A.equal(old.start, "00:00");
-A.match(old.board.cases.find(v => v.n === 6 && v.fit).reason, /缺少同宫好格局/);
+const westCase = old.board.cases.find(v => v.n === 6 && v.fit);
+A.equal(westCase.pattern, undefined);
+A.equal(westCase.pass, false);
+A.equal(westCase.reason, "白虎、丁加庚，文书阻隔不取");
 A.deepEqual(chosenDirections(old, "work"), []);
 // 原跨节样例虽成地遁，乙加己不再放行。保留原盘，不能用旧条目出图。
 const cut = electionCalendar("2075-01-05T13:57", 1).rows[0].periods[0];

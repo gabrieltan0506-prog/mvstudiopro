@@ -206,6 +206,62 @@ const A = require("node:assert/strict");
           style + JSON.stringify(stamp)
         );
       }
+      // 卡片、明细、九宫图例和打印页共用干格主名。天地盘对照仍用原判式。
+      await month("2027-07");
+      await p.select("#electTopic", "work");
+      await p.click("#electRun");
+      await p.$eval("#electMatches", list =>
+        [...list.children]
+          .find(el => el.textContent.includes("2027-07-03"))
+          .click()
+      );
+      for (const style of ["landscape", "red", "fan"]) {
+        await p.select("#electStyle", style);
+        const check = await p.evaluate(async () => {
+          await document.fonts.ready;
+          const names = [
+            ...document.querySelectorAll(
+              '#electMatches [aria-pressed="true"] .elect-pattern, #electDetail .elect-pattern'
+            ),
+          ].map(el => [
+            el.firstChild.textContent.trim(),
+            el.querySelector("small").textContent,
+            parseFloat(getComputedStyle(el.querySelector("small")).fontSize) <
+              parseFloat(getComputedStyle(el).fontSize),
+          ]);
+          const svg = document.querySelector("#electDetail .scroll-sheet svg");
+          const group = svg.querySelector("[data-pattern]");
+          const [a, b] = [...group.querySelectorAll("text")].map(t =>
+            t.getBBox()
+          );
+          const purpose = svg.querySelector("[data-purpose]").getBBox();
+          let same = false;
+          window.print = () => {
+            same = [
+              ...document.querySelectorAll("#print-scroll svg [data-pattern]"),
+            ].some(g => g.isEqualNode(group));
+          };
+          document.querySelector("#electPrint").click();
+          return {
+            names,
+            same,
+            separate: a.y + a.height <= b.y && b.y + b.height < purpose.y,
+            left: b.x,
+            right: b.x + b.width,
+          };
+        });
+        A.deepEqual(
+          check.names,
+          Array(3).fill(["青龙转光", "· 三奇之灵（吉道清灵）", true])
+        );
+        A.ok(check.same && check.separate, style + JSON.stringify(check));
+        const [min, max] = {
+          landscape: [1150, 1500],
+          red: [210, 990],
+          fan: [805, 1145],
+        }[style];
+        A.ok(check.left >= min && check.right <= max);
+      }
       A.deepEqual(errors, []);
       console.log(
         width,

@@ -1,3 +1,5 @@
+import { mainPair } from "./layoutPairs.mjs";
+import { names } from "./patternBook.mjs";
 import { renovationDirections } from "./renovation.mjs";
 import { electionHour } from "./electionHour.mjs";
 import { dayPeriods, periodEnd, projectTopics } from "./election.mjs";
@@ -44,6 +46,14 @@ export function verifySelection(row, period, item) {
   if (!item || !inTopic(period, item.topic).includes(item))
     throw Error("请重新选择已入选的时段和方位");
 }
+// 只供已复核的卡片和印件标名。以本宫主干查书目，寄干仍参与禁项。
+// 丁乙沿用 W35 玉女奇生，和地盘神参与判定的人遁分列。配版仍取原入选格。
+export function electionNames(cell, item) {
+  const pair = cell.sky[0] + cell.ground[0];
+  const headline = mainPair(cell) ?? names[pair]?.[0][0] ?? item.pattern;
+  return { headline, secondary: headline === item.pattern ? "" : item.pattern };
+}
+
 // 同题、同时、同方只排一张。保留入选原对象，逐盘核定的格名优先。
 export function chosenDirections(period, topic) {
   const seen = new Map();
