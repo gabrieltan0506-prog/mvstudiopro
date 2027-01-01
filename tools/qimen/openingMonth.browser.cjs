@@ -101,7 +101,7 @@ const { pathToFileURL } = require("node:url");
       A.match(await text("#openingResult .review-key"), /年命戊午/);
       await set(month, "2027-02");
       await p.click(run);
-      A.equal((await p.$$(row)).length, 2);
+      A.equal((await p.$$(row)).length, 1);
       A.match(await text(list), /拟日对年命 干克.*拟时对年命 干克/s);
       await p.focus(time);
       await p.keyboard.down("1");
@@ -158,8 +158,9 @@ const { pathToFileURL } = require("node:url");
       await p.click(row);
       await set(month, "2027-01");
       await p.click(run);
-      await p.click(row);
-      A.equal(await value(time), "2027-01-25T00:55");
+      A.equal(await p.$(row), null);
+      await set(time, "2027-01-25T00:55");
+      A.match(await text("#openingResult h4"), /太白入荧/);
       await set(time, "2027-01-05T06:55:31");
       A.equal(await p.$(row + '[aria-pressed="true"]'), null);
       A.doesNotMatch(await text(list), /2027-01-05/);
@@ -209,12 +210,12 @@ const { pathToFileURL } = require("node:url");
         A.doesNotMatch(await text(gate), /真诈|重诈|本段至/);
         A.ok(await p.$eval(heading, e => e.scrollWidth <= e.clientWidth + 1));
       }
-      A.doesNotMatch(await text(heading), /普通开店未入选/);
+      A.match(await text(heading), /普通开店未入选（庚加丙，太白入荧不取）/);
       await set(time, "2027-01-05T02:55:31");
       A.match(await text(heading), /此日已审定不取.*天刑剔除/);
-      await p.click(row);
+      await set(time, "2027-01-25T00:55");
       A.doesNotMatch(await text(heading), /此日已审定不取|整局不取/);
-      A.match(await text(heading), /2027-01-25 00:55.*时神玄武慎用/);
+      A.match(await text(heading), /2027-01-25 00:55.*太白入荧.*时神玄武慎用/);
       await set(time, "2027-02-15T09:15");
       A.equal(await p.$(row + '[aria-pressed="true"]'), null);
       await set(month, "2027-06");
@@ -255,6 +256,12 @@ const { pathToFileURL } = require("node:url");
         await set(month, date.slice(0, 7));
         await p.click(run);
         A.match(await text(origin), expected);
+        if (date === "2027-02-24") {
+          A.equal(await p.$("#openingPick"), null);
+          await set(time, date + "T00:55");
+          A.match(await text(heading), /太白入荧/);
+          continue;
+        }
         A.ok((await text("#openingPick")).includes(date));
         await p.click("#openingPick");
         A.match(await text("#openingResult"), /符合原问时支取日条件/);
@@ -294,7 +301,8 @@ const { pathToFileURL } = require("node:url");
       await set(month, "2028-04");
       await p.click(run);
       A.match(await text(origin), /先冲开伏吟.*酉日.*戌日仅供对照/s);
-      A.match(await text(list), /甲戌，仅合原问时支，未冲开伏吟/);
+      await set(time, "2028-04-19T00:55");
+      A.match(await text("#openingResult"), /甲戌，仅合原问时支，未冲开伏吟/);
       A.equal(await p.$("#openingPick"), null);
       // 首选来自同一月表，点选回查不改原问。手填与换月不能冒充首选。
       await set("#time", "2026-12-27T12:31:24");
@@ -308,23 +316,24 @@ const { pathToFileURL } = require("node:url");
         await text(pick),
         /开业首选.*2027-02-04 00:55–02:55.*东北.*年命/s
       );
-      A.equal((await p.$$(row)).length, 2);
+      A.equal((await p.$$(row)).length, 1);
       A.equal(await value(time), "");
       await p.click(pick);
       A.equal(await value(time), "2027-02-04T00:55");
       A.equal(await value("#time"), "2026-12-27T12:31:24");
       A.match(await text(heading), /本月开业首选/);
       A.match(await text(pick), /时神六吉·明堂.*天盘九天/s);
-      A.match(await text(list), /时神玄武慎用.*天盘六合/s);
+      A.doesNotMatch(await text(list), /2027-02-24/);
       A.match(
         await text(gate),
         /拟办时盘 · 东北开门 · 天盘九天 · 普通开店取重诈/
       );
       A.match(await text(gate), /本段至 02:55，不含截止时刻/);
       const support = "#openingResult .opening-support";
-      A.match(await text(list), /拟日甲戌落乾六宫，未能生扶或比和/);
+      A.doesNotMatch(await text(list), /拟日甲戌落乾六宫，未能生扶或比和/);
       await set(time, "2027-02-24T00:55");
-      A.match(await text(gate), /正北开门 · 天盘六合 · 普通开店取重诈/);
+      A.match(await text(gate), /正北开门 · 天盘六合 · 普通开店不取/);
+      A.match(await text(heading), /太白入荧/);
       A.match(
         await text(support),
         /拟日甲戌落乾六宫，未能生扶或比和.*拟时乙丑落艮八宫与年命宫比和/
@@ -387,7 +396,7 @@ const { pathToFileURL } = require("node:url");
       await set(month, "2027-02");
       await p.click(run);
       const hint = "#openingResult .gen-branches";
-      A.equal((await p.$$(list + " .gen-branches")).length, 2);
+      A.equal((await p.$$(list + " .gen-branches")).length, 1);
       const buttons = await p.$$(row);
       await set(time, "2027-02-06T12:55");
       A.match(await text(hint), /原盘开门入艮墓 · 未时/);
@@ -435,7 +444,7 @@ const { pathToFileURL } = require("node:url");
       A.doesNotMatch(await text(gate), /本段至|重诈/);
       for (const [stamp, expected] of [
         ["1939-12-23T02:05:50", /正东开门 · 天盘腾蛇 · 普通开店不取/],
-        ["1939-12-23T02:05:51", /正北开门 · 天盘六合 · 普通开店取重诈/],
+        ["1939-12-23T02:05:51", /正北开门 · 天盘六合 · 普通开店不取/],
         ["2026-01-03T16:15", /正西开门 · 天盘腾蛇 · 普通开店不取/],
         ["2027-01-01T02:15", /西南开门 · 天盘值符 · 修造慎用 · 普通开店不取/],
       ]) {
@@ -449,7 +458,7 @@ const { pathToFileURL } = require("node:url");
       A.match(await text(heading), /兑七开门天盘临腾蛇、悖格（丙加年干丁）/);
       A.doesNotMatch(await text(heading), /坤二开门|甲入墓|本月开业首选/);
       A.ok(await p.$eval(heading, n => n.scrollWidth <= n.clientWidth + 1));
-      await set("#time", "2027-02-24T02:54");
+      await set("#time", "2027-02-04T02:54");
       await p.click("#openingCase summary");
       await p.select(year, "甲子");
       await p.click(run);

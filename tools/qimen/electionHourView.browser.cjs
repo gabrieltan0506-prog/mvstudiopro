@@ -31,7 +31,7 @@ const A = require("node:assert/strict");
           },
           v
         );
-      await month("2027-01");
+      await month("2027-02");
       const results = await p.evaluate(() => {
         const q = s => document.querySelector(s),
           all = s => [...document.querySelectorAll(s)];
@@ -134,10 +134,20 @@ const A = require("node:assert/strict");
         return seen;
       });
       A.deepEqual(results, {
-        work: ["玄武慎用"],
-        launch: ["玄武慎用"],
+        work: ["六吉·金匮", "六吉·司命", "六吉·明堂", "六吉·青龙", "六吉·明堂"],
+        launch: ["六吉·明堂"],
         business: ["六吉·玉堂", "六吉·玉堂"],
-        guide: ["六吉·玉堂", "修造慎用", "六吉·玉堂", "玄武慎用"],
+        guide: [
+          "六吉·金匮",
+          "六吉·司命",
+          "六吉·明堂",
+          "六吉·玉堂",
+          "修造慎用",
+          "六吉·青龙",
+          "六吉·玉堂",
+          "六吉·明堂",
+          "修造慎用",
+        ],
       });
       await month("2025-01");
       for (const topic of ["work", "guide"]) {

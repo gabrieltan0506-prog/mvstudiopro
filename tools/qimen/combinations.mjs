@@ -21,7 +21,7 @@ export function combinationBlocks(cell, { pillars, head, chief }) {
   return blocks;
 }
 
-// W22 ¶1130–1147、W15 ¶1962–1979 同列凶格。仅核普通择吉的取用宫主干。
+// W22 ¶1130–1147、W15 ¶1962–1979 同列凶格。纳吉在取用宫交叉核主干和寄干。
 // 乙辛兼有云遁条件时仍保留两说，待审期间不自动取用。现场布局另按原规则。
 const adverse = {
   乙辛: "青龙逃走",
@@ -58,6 +58,7 @@ export function adversePair(cell) {
 
 // 用户普通择吉禁项。按本宫天、地盘交叉查寄干，不改原课格名或现场布局。
 const excludedPairs = new Map([
+  ["庚丙", "太白入荧"], // W22 ¶1136、W15 ¶1968。纳吉查同宫主、寄干，保留问事专用取象。
   ["己辛", "游魂入墓"],
   ["庚丁", "亭亭之格"],
   ["丁庚", "文书阻隔"], // W36 ¶503，W35 ¶529 另名星奇受阻。
@@ -74,14 +75,21 @@ export function electionPatternIssue(cell, pillars) {
     lower = cell?.ground?.[0];
   const day = pillars?.[2]?.[0];
   if (!upper || !lower || !day) return "主干或日柱缺失";
-  for (const pair of stemPairs(cell)) {
+  const pairs = stemPairs(cell);
+  for (const pair of pairs) {
     const blocked = excludedPairs.get(pair);
     if (blocked) return pair[0] + "加" + pair[1] + "，" + blocked + "不取";
   }
   if (upper === "庚") return "目标宫天盘主干为庚，暂不推荐";
-  const name =
-    adversePair(cell) || (upper === day && lower === "庚" && "飞干格");
-  if (name) return upper + "加" + lower + "，" + name + "不取";
-  const conflict = wonderControl(cell);
-  return conflict ? "三奇受制，" + conflict.name + "不取" : "";
+  // 跨盘逐对检查，不将同一盘的两个干相加。问事和自选布局仍保留各自取法。
+  for (const [sky, ground] of pairs) {
+    const name =
+      adverse[sky + ground] || (sky === day && ground === "庚" && "飞干格");
+    if (name) return sky + "加" + ground + "，" + name + "不取";
+  }
+  for (const [sky, ground] of pairs) {
+    const conflict = wonderControl({ sky, ground, n: cell.n, name: cell.name });
+    if (conflict) return "三奇受制，" + conflict.name + "不取";
+  }
+  return "";
 }

@@ -80,14 +80,15 @@ for (const row of cal.rows) {
 }
 
 const independent = report(at("2026-01-17T19:00"));
-A.deepEqual([independent.pass, independent.pattern], [true, "奇仪顺遂"]);
+A.deepEqual([independent.pass, independent.pattern], [false, "奇仪顺遂"]);
+A.match(independent.reason, /太白入荧/);
 const open = at("2026-01-17T12:55");
 A.equal(report(open).pattern, "地遁");
 A.ok(!report(open).pass);
 A.match(report(open).reason, /乙加己/);
 A.ok(!visit(open).pass && visit(open).fit);
 A.match(visit(open).reason, /东北土克休门水/);
-const toReport = at("2000-02-26T00:55");
+const toReport = at("2027-02-27T20:55");
 A.ok(report(toReport).pass && !visit(toReport).pass);
 A.equal(toReport.cells[report(toReport).n].door, "开");
 A.match(visit(at("2026-01-11T19:00")).reason, /天盘临白虎/);

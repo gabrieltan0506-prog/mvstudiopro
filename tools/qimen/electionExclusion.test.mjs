@@ -107,7 +107,6 @@ test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加�
                 "戊丙",
                 "戊丁",
                 "丁戊",
-                "乙丙",
                 "丙乙",
                 "丁乙",
                 "丙戊",
@@ -136,7 +135,30 @@ test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加�
       " "
     )
   );
-  A.deepEqual(counts, [2, 6, 1, 3, 3, 6, 2, 4, 6, 4, 5, 3]);
+  A.deepEqual(counts, [2, 6, 1, 3, 2, 6, 2, 4, 6, 4, 5, 3]);
+});
+test("主格乙丙遇同宫寄庚加丙，工作与签约启动均不得选印", () => {
+  for (const [date, topic] of [
+    ["2027-05-12", "work"],
+    ["2027-05-02", "signing"],
+    ["2027-05-02", "projectStart"],
+  ]) {
+    const project = topic === "work" ? undefined : topic;
+    const row = electionCalendar(date + "T18:55", 1, project).rows[0],
+      p = row.periods[0],
+      c = p.board.cells[1];
+    A.deepEqual([c.sky, c.ground, c.door], ["乙庚", "丙", "开"]);
+    const item = p.board.cases.find(
+      x => x.n === 1 && x.topic === topic && x.fit
+    );
+    A.deepEqual(
+      [item.pattern, item.pass, item.reason],
+      ["奇仪顺遂", false, "庚加丙，太白入荧不取"]
+    );
+    A.deepEqual(chosenDirections(p, topic), []);
+    A.throws(() => electionScroll(row, p, item), /已入选/);
+    A.throws(() => guideTable([{ date, times: ["18:55–20:55"] }]), /重新查询/);
+  }
 });
 test("乙加丁与丁加乙分名，主干临吉门才论，入墓或门迫不补格", () => {
   for (const [sky, ground, name] of [
@@ -192,4 +214,35 @@ test("丁加庚的重诈不取，主寄交叉只核所选宫，庚加丁仍按�
     }
     A.throws(() => guideTable([{ date, times: ["00:55–02:55"] }]), /重新查询/);
   }
+});
+
+test("主干辛加丙，寄干戊加丙仅作兼格，不独立放行预约拜见", () => {
+  for (const date of ["2027-07-22", "2027-10-15"]) {
+    const p = electionCalendar(date + "T12:55", 1).rows[0].periods[0],
+      c = p.board.cells[7];
+    A.deepEqual([c.sky, c.ground, c.door], ["辛戊", "丙", "休"]);
+    A.equal(electionMainPair(c), undefined);
+    A.equal(electionMainPair({ ...c, sky: "戊" }).name, "青龙回首");
+    const item = p.board.cases.find(
+      x => x.n === 7 && x.name === "预约拜见领导"
+    );
+    A.deepEqual(
+      [item.fit, item.pass, item.reason],
+      [true, false, "缺少同宫好格局"]
+    );
+    A.deepEqual(chosenDirections(p, "work"), []);
+  }
+});
+test("跨盘逐对核凶格、飞干和三奇受制，同盘干不互加", () => {
+  const issue = (sky, ground) =>
+    electionPatternIssue({ sky, ground, n: 3, name: "震" }, [
+      "丙午",
+      "戊戌",
+      "乙酉",
+      "辛巳",
+    ]);
+  A.match(issue("壬乙", "戊辛"), /青龙逃走/);
+  A.match(issue("壬丁", "戊壬"), /火入水乡/);
+  A.match(issue("壬乙", "戊庚"), /飞干格/);
+  A.equal(issue("壬", "庚丙"), "");
 });

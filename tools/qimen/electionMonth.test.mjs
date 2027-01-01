@@ -122,7 +122,7 @@ A.deepEqual(
   ["work", "launch", "business"].map(
     topic => hits.filter(v => v.topic === topic).length
   ),
-  [1, 1, 2]
+  [0, 0, 2]
 );
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [

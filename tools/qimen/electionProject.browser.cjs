@@ -68,7 +68,7 @@ const { launch } = require("puppeteer");
       await set("#time", original);
       await run("launch", "2027-02");
       A.match(await text(link), /2027-02.*本人开业.*切换.*重置/);
-      A.equal((await p.$$("#electMatches button")).length, 2);
+      A.equal((await p.$$("#electMatches button")).length, 1);
       A.ok(
         await p.$eval(link, n => n.getBoundingClientRect().right <= innerWidth)
       );
@@ -113,16 +113,16 @@ const { launch } = require("puppeteer");
       A.equal(await value("#openingMonth"), "2027-06");
       A.equal(await p.$eval("#election", n => n.open), true);
 
-      await set("#time", "2027-01-25T00:00:01");
+      await set("#time", "2027-03-26T00:00:01");
       await p.select("#electRange", "days");
-      await set("#electDays", "13");
+      await set("#electDays", "25");
       await p.click("#electRun");
-      A.match(await text(link), /2027-01/);
+      A.match(await text(link), /2027-03/);
       await p.click("#electMatches button:nth-child(2)");
-      A.match(await text(link), /2027-02/);
+      A.match(await text(link), /2027-04/);
       await p.click(link);
-      A.equal(await value("#openingMonth"), "2027-02");
-      A.equal(await value("#time"), "2027-01-25T00:00:01");
+      A.equal(await value("#openingMonth"), "2027-04");
+      A.equal(await value("#time"), "2027-03-26T00:00:01");
       A.equal(await value("#openingTime"), "");
       await run("projectStart", "2027-02");
       A.equal(await p.$(link), null);
@@ -200,11 +200,9 @@ const { launch } = require("puppeteer");
         A.equal(await p.$("#electMatches"), null);
         await set("#electDays", "31");
         await p.click("#electRun");
-        // 3 月 17 日问起的 31 日内，四个主格入选，4 月 15 日丁加庚仍排除。
+        // 3 月 17 日问起的 31 日内，两处寄庚加丙不取，两个主格入选，4 月 15 日丁加庚仍排除。
         A.equal(await text("#electError"), "");
         A.deepEqual((await text("#electMatches")).match(/2006-\d\d-\d\d/g), [
-          "2006-03-23",
-          "2006-04-02",
           "2006-04-08",
           "2006-04-12",
         ]);

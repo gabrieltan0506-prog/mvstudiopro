@@ -150,7 +150,7 @@ const A = require("node:assert/strict");
       await p.click("#electRun");
       A.doesNotMatch(await t("#electOutput"), /装修|开工/);
       // 换用途时不能把半填的查询月换成问事月，装修则始终只按问时。
-      await p.select("#electTopic", "work");
+      await p.select("#electTopic", "business");
       await p.click("#electRun");
       const previous = await p.$$("[data-print-scroll], #electPrint");
       A.equal(previous.length, 2);

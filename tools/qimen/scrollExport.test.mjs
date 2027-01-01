@@ -184,7 +184,7 @@ async function checkSplitNames(browser) {
   A.equal(await page.$eval("#electError", e => e.textContent), "");
   // 同日同时同方，工作和开店不能重名。编码期间若改用途，旧回调不得继续下载。
   await page.$eval("#electMonth", el => {
-    el.value = "2027-01";
+    el.value = "2027-03";
     el.dispatchEvent(new Event("input"));
   });
   await page.click("#electRun");
@@ -218,8 +218,8 @@ async function checkSplitNames(browser) {
     print();
     return { images, printed };
   });
-  A.match(switched.printed[0], /2027-01-25.*正北开门-宜安排下属工作/);
-  A.match(switched.printed[1], /2027-01-25.*正北开门-宜开店营业/);
+  A.match(switched.printed[0], /2027-03-06.*东北开门-宜安排下属工作/);
+  A.match(switched.printed[1], /2027-03-06.*东北开门-宜开店营业/);
   A.deepEqual(
     switched.images,
     switched.printed.map(s => s + ".png")

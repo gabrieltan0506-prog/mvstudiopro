@@ -18,10 +18,7 @@ test("整月复核只取开店时方，年命不改变普通择吉与原盘", ()
     b = openingMonth(original, "戊午", month);
   A.deepEqual(
     a.map(x => [x.time, x.endExclusive, x.direction]),
-    [
-      ["2027-02-04T00:55", "02:55", "东北"],
-      ["2027-02-24T00:55", "02:55", "正北"],
-    ]
+    [["2027-02-04T00:55", "02:55", "东北"]]
   );
   const facts = list => list.map(({ flags, ...row }) => row);
   A.deepEqual(facts(a), facts(b));
@@ -31,19 +28,17 @@ test("整月复核只取开店时方，年命不改变普通择吉与原盘", ()
     "拟日对年命 干克",
     "拟时对年命 干克",
   ]);
-  A.deepEqual(b[1].flags, [
-    "拟日对问事日 干冲、支冲",
-    "拟日对年命 干克",
-    "拟时对年命 干克",
-  ]);
+  const old = openingReview(original, "戊午", "2027-02-24T00:55").schedule;
+  A.match(old.launchLimit, /太白入荧/);
+  A.equal(old.launch.pattern, null);
   A.equal(JSON.stringify(original), snapshot);
   A.deepEqual(guideTimes(electionMonth(month)), simple);
   A.doesNotMatch(JSON.stringify(simple), /冲克|年命|开门|干克|年支/);
 });
 test("只列尚未过去的整分钟，亥末、空月、越界与非原盘", () => {
-  const run = t => openingMonth(chart("2027-02-24T" + t), "甲子", month);
-  A.equal(run("01:07")[0].time, "2027-02-24T01:07");
-  A.equal(run("02:53:59")[0].time, "2027-02-24T02:54");
+  const run = t => openingMonth(chart("2027-02-04T" + t), "甲子", month);
+  A.equal(run("01:07")[0].time, "2027-02-04T01:07");
+  A.equal(run("02:53:59")[0].time, "2027-02-04T02:54");
   for (const t of ["02:54:01", "02:55", "22:55"]) A.deepEqual(run(t), []);
   A.deepEqual(openingMonth(original, "乙亥", "2027-06"), []);
   for (const m of ["2026-12", "2027-13", ""])
@@ -103,7 +98,7 @@ test("十二个月逐条对照单次开业核对，时段起止同柱", () => {
       count++;
     }
   }
-  A.equal(count, 10);
+  A.equal(count, 7);
 });
 
 test("开门入艮墓取原问局，未申分日时，逢支不覆盖冲克", () => {
@@ -113,13 +108,10 @@ test("开门入艮墓取原问局，未申分日时，逢支不覆盖冲克", ()
   const rows = openingMonth(ask, "戊午", month);
   A.deepEqual(
     rows.map(r => r.genBranches),
-    [
-      [null, null],
-      [null, null],
-    ]
+    [[null, null]]
   );
-  A.equal(rows[1].direction, "正北");
-  A.ok(rows[1].flags.includes("拟时对年命 干克"));
+  A.equal(rows[0].direction, "东北");
+  A.ok(rows[0].flags.includes("拟时对年命 干克"));
   for (const row of rows) {
     const single = openingReview(ask, "戊午", row.time);
     A.deepEqual(single.schedule.genBranches, row.genBranches);
@@ -187,7 +179,7 @@ test("开门直克不以连生或休门放行，艮墓查未申后仍核冲克",
   A.match(linked.reason, /连生.*直克.*休门宫生年命宫/);
   const missing = openingChoice(chart("2026-12-24T16:11"), "甲子", "2027-01");
   A.equal(missing.pick, null);
-  A.match(missing.reason, /不逢未、申/);
+  A.match(missing.reason, /没有普通开店候选/);
   const ask = chart("2027-01-01T08:00");
   const clash = openingChoice(ask, "癸酉", month);
   A.ok(clash.rows.every(v => !v.genBranches.includes("未")));
@@ -200,12 +192,12 @@ test("开门直克不以连生或休门放行，艮墓查未申后仍核冲克",
 
 test("开业先按原问时支筛拟日，再比年命，单星单门与同向双项只核一次", () => {
   for (const [time, year, targetMonth, expected, target] of [
-    ["2027-01-05T08:12:38", "丙寅", month, "2027-02-24T00:55", "戌"],
+    ["2027-01-05T08:12:38", "丙寅", month, undefined, "戌"],
     ["2027-01-08T10:12:38", "乙丑", "2027-03", "2027-03-06T00:55", "申"],
     ["2027-01-03T22:12:38", "癸酉", month, "2027-02-04T00:55", "寅"],
-    ["2027-06-25T07:16:47", "甲子", "2028-04", "2028-04-19T00:55", "戌"],
+    ["2027-06-25T07:16:47", "甲子", "2028-04", undefined, "戌"],
     ["2027-03-28T17:16:47", "癸酉", "2028-04", undefined, "辰"],
-    ["2027-01-03T08:12:38", "丁卯", month, "2027-02-24T00:55", "戌"],
+    ["2027-01-03T08:12:38", "丁卯", month, undefined, "戌"],
   ]) {
     const c = chart(time);
     const { rows, pick } = openingChoice(c, year, targetMonth);
@@ -231,9 +223,14 @@ test("时支冲合不准用拟时顶替，不能抵销问日或年命受冲", ()
     ["2027-02-14T13:16:47", "壬申", "2027-03-16T00:55", "问事日"],
   ]) {
     const run = openingChoice(chart(time), year, when.slice(0, 7));
-    const row = run.rows.find(r => r.time === when);
+    const row =
+      run.rows.find(r => r.time === when) ??
+      openingReview(chart(time), year, when).schedule;
+    if (row.launchLimit) A.match(row.launchLimit, /太白入荧/);
+
     A.equal(row.dayFit.matches, true);
-    A.deepEqual(row.flags, ["拟日对" + target + " 支冲"]);
+    if (row.flags) A.deepEqual(row.flags, ["拟日对" + target + " 支冲"]);
+    else A.ok(row.rows.some(r => r.branchClash && r.to === target));
     A.notEqual(run.pick?.slot.time, when);
   }
 });
@@ -251,13 +248,11 @@ test("星伏门反和星反门伏都先冲，合日不递补", () => {
   A.deepEqual(other.patterns, ["星反吟", "门伏吟"]);
   const run = openingChoice(other, "癸酉", "2028-04");
   A.equal(run.pick, null);
-  const row = run.rows.find(r => r.time === "2028-04-19T00:55");
-  A.deepEqual(row.flags, []);
+  A.deepEqual(run.rows, []);
+  const row = openingReview(other, "癸酉", "2028-04-19T00:55").schedule;
+  A.match(row.launchLimit, /太白入荧/);
   A.match(row.dayFit.text, /仅合原问时支，未冲开伏吟/);
-  A.deepEqual(
-    openingReview(other, "癸酉", row.time).schedule.dayFit,
-    row.dayFit
-  );
+  A.equal(row.dayFit.matches, false);
 });
 
 test("同为无冲克时，逐段可追到原问拟日拟时的生扶取舍，手填不授首选", () => {
@@ -270,14 +265,14 @@ test("同为无冲克时，逐段可追到原问拟日拟时的生扶取舍，�
   );
   A.deepEqual(
     comparisons.map(v => v.birthCount),
-    [2, 1]
+    [2]
   );
   A.deepEqual(
     comparisons.map(v => v.missing),
-    [[], ["拟日"]]
+    [[]]
   );
   A.match(
-    comparisons[1].reason,
+    openingReview(c, "丙寅", "2027-02-24T00:55").support.reason,
     /拟日甲戌落乾六宫.*未能生扶或比和.*拟时乙丑落艮八宫与年命宫比和/
   );
   A.equal(pick.slot, comparisons[0].slot);
@@ -288,7 +283,7 @@ test("同为无冲克时，逐段可追到原问拟日拟时的生扶取舍，�
   }
   const blocked = openingChoice(chart("2026-01-03T12:00"), "甲子", month);
   A.deepEqual(blocked.comparisons, []);
-  const mixed = openingChoice(chart("2027-01-05T08:12:38"), "丙寅", month);
+  const mixed = openingChoice(chart("2027-01-08T10:12:38"), "乙丑", "2027-03");
   A.ok(
     mixed.comparisons.length &&
       mixed.comparisons.every(
@@ -302,7 +297,7 @@ test("拟办开门按当秒分列天地盘，只有普通开店入选才带格�
   const lookup = time => openingReview(c, "甲戌", time).schedule.launch;
   for (const [time, direction, skyGod, earthGod, pattern] of [
     ["1939-12-23T02:05:50", "正东", "腾蛇", "值符", null],
-    ["1939-12-23T02:05:51", "正北", "六合", "九地", "重诈"],
+    ["1939-12-23T02:05:51", "正北", "六合", "九地", null],
     ["2026-01-03T16:15", "正西", "腾蛇", "太阴", null],
     ["2027-01-01T02:15", "西南", "值符", "腾蛇", null],
     ["2027-01-05T06:55:31", "正北", "腾蛇", "腾蛇", null],
@@ -312,7 +307,7 @@ test("拟办开门按当秒分列天地盘，只有普通开店入选才带格�
   ])
     A.deepEqual(lookup(time), { direction, skyGod, earthGod, pattern }, time);
   const rows = openingMonth(c, "甲戌", month);
-  A.equal(rows.length, 2);
+  A.equal(rows.length, 1);
   for (const { time, direction, skyGod, earthGod, pattern } of rows)
     A.deepEqual({ direction, skyGod, earthGod, pattern }, lookup(time));
   const clipped = openingMonth(chart("2027-02-04T01:02:13"), "丁卯", month)[0];

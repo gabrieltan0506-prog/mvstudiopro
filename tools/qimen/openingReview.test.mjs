@@ -142,7 +142,7 @@ const when = stamp => openingReview(ask, "戊午", stamp).schedule;
 const early = chart("1939-12-01T12:10");
 for (const [stamp, reason] of [
   ["1939-12-23T02:05:50", "震三开门天盘临腾蛇、门迫、戊击刑"],
-  ["1939-12-23T02:05:51", ""],
+  ["1939-12-23T02:05:51", "庚加丙，太白入荧不取"],
   ["1974-06-22T02:37:42", ""],
   ["1974-06-22T02:37:43", "时干未临开门"],
 ]) {
@@ -174,19 +174,19 @@ for (const [time, reason] of [
   A.equal(schedule.launchLimit, reason);
   A.equal(schedule.launch.pattern, null);
 }
-// 整局限制存在时，同样检查普通开店的时干、门方和格局。只有禁日时不另补限制。
+// 整局限制存在时，同样检查普通开店的时干、门方和格局。禁日不掩盖寄干禁格。
 for (const [stamp, reason] of [
   ["2027-01-01T02:55:17", "离九开门地盘临白虎"],
   ["2027-01-04T08:55", "开门不取西北"],
   ["2027-01-08T00:55", "缺少同宫好格局"],
-  ["2027-01-05T00:55", ""],
+  ["2027-01-05T00:55", "庚加丙，太白入荧不取"],
 ]) {
   const v = when(stamp);
   A.ok(v.exclusions.length || v.dateExclusion);
   A.equal(v.launchLimit, reason, stamp);
   A.equal(v.launch.pattern, null);
 }
-A.equal(when("2027-01-25T00:55:13").launchLimit, "");
+A.equal(when("2027-01-25T00:55:13").launchLimit, "庚加丙，太白入荧不取");
 A.equal(when("2028-01-10T14:55:15").launchLimit, "己加辛，游魂入墓不取");
 A.equal(when("2028-01-10T22:55").launchLimit, "当晚子时不另列");
 A.equal(when("2028-01-10T23:59:59").launchLimit, "当晚子时不另列");

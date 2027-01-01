@@ -41,7 +41,7 @@ const { pathToFileURL } = require("node:url");
       ["business", "2027-01-17", "12:55", 1],
       ["work", "2027-02-04", "00:55", 4],
       ["work", "2027-02-01", "18:55", 1],
-      ["launch", "2027-01-25", "00:55", 3],
+      ["launch", "2027-03-26", "00:55", 4],
     ]) {
       await set("#electMonth", date.slice(0, 7));
       await p.select("#electTopic", topic);

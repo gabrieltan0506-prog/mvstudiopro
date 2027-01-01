@@ -123,14 +123,13 @@ const { launch } = require("puppeteer"),
       await p.click("#election summary");
       A.equal(await value("#electDays"), "11");
       const buttons = "#electMatches button";
-      // 二月样本含己加乙与丙加月干两处撤回，2月11日申时目标主干庚不取，2月6日戌时虽为寄庚，奇仪顺遂可独立入选。
+      // 二月样本含己加乙与丙加月干两处撤回，2月11日申时目标主干庚不取，2月6日戌时寄庚加丙，太白入荧不取。
       await set("#time", "2026-02-06T00:00");
       await set("#electDays", "23");
       // 固定三类实际时方、目标格局和其他宫腾蛇的位置，避免同日多项互相替代。
       // prettier-ignore
       const hits = {
         work: [
-          [0,10,1,4,"18:55","20:55","正北","坎一","开门","与直属主管或同事沟通","奇仪顺遂"],
           [13, 1, 8, 4, "00:55", "02:55", "东北", "艮八", "开门", "安排下属工作", "重诈"],
           [17, 3, 7, 2, "04:55", "06:55", "正西", "兑七", "开门", "向上级汇报", "三奇之灵（吉道清灵）"],
         ],
@@ -166,10 +165,7 @@ const { launch } = require("puppeteer"),
           null
         );
         A.equal(await p.$(`${buttons}[data-row="5"][data-period="8"]`), null);
-        A.equal(
-          !!(await p.$(buttons + '[data-row="0"][data-period="10"]')),
-          topic === "work"
-        );
+        A.equal(await p.$(buttons + '[data-row="0"][data-period="10"]'), null);
         A.equal(await p.$(buttons + '[data-row="10"][data-period="3"]'), null);
         // 2 月 18 日未时天刑，旧表南方生门、真诈也要剔除。
         A.equal(await p.$(`${buttons}[data-row="12"][data-period="8"]`), null);
@@ -472,8 +468,8 @@ const { launch } = require("puppeteer"),
       await set("#electMonth", "2027-01");
       await p.select("#electTopic", "work");
       await run();
-      A.equal((await p.$$(buttons)).length, 1);
-      A.doesNotMatch(await t("#electMatches"), /2027-01-13/);
+      A.equal((await p.$$(buttons)).length, 0);
+      A.doesNotMatch(await t("#electMatches"), /2027-01-13|2027-01-25/);
       A.doesNotMatch(await t("#electMatches"), /2027-01-05|本人/);
       await set("#electMonth", "2026-02");
       await cleared();
@@ -482,18 +478,15 @@ const { launch } = require("puppeteer"),
         await p.$$eval(
           buttons,
           nodes =>
-            nodes.length === 3 &&
-            ["2026-02-06", "2026-02-23", "2026-02-19"].every(date =>
+            nodes.length === 2 &&
+            ["2026-02-23", "2026-02-19"].every(date =>
               nodes.some(n => n.textContent.includes(date))
             )
         )
       );
       await fit();
-      A.match(
-        await t(buttons + ":first-child"),
-        /乙加丙，天盘寄庚.*修造慎用|修造慎用.*乙加丙，天盘寄庚/s
-      );
-      A.match(await t(buttons + ":nth-child(2)"), /乙加壬/);
+      A.doesNotMatch(await t("#electMatches"), /2026-02-06/);
+      A.match(await t(buttons + ":first-child"), /乙加壬/);
       const second = buttons + '[data-row="22"][data-period="3"][data-n="7"]';
       await p.click(second);
       const picked = await t(current + " .elec-heading");
@@ -587,7 +580,7 @@ const { launch } = require("puppeteer"),
         }
         A.equal(single.pages, 1);
         A.match(single.name, /2027-02-\d{2}-/);
-        A.equal(book.pages, 2);
+        A.equal(book.pages, topic === "launch" ? 1 : 2);
         if (topic === "business")
           A.doesNotMatch(await t("#electMatches"), /2027-02-09/);
         A.ok(book.name.startsWith("2027-02-" + label + "-吉时吉方"));

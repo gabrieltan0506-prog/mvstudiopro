@@ -199,7 +199,7 @@ const A = require("node:assert/strict");
       A.equal(await p.$(review), null);
       await p.select("#electTopic", "launch");
       for (const [month, total, fit, taken] of [
-        ["2027-02", 338, 47, 2],
+        ["2027-02", 338, 47, 1],
         ["2027-06", 362, 43, 0],
         ["2027-07", 374, 42, 0],
         ["2027-08", 374, 38, 1],

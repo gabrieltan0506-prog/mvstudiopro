@@ -123,14 +123,14 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
   A.throws(() => electionScroll(row, p, v), /重新选择/);
 }
 // 同局同方的工作、开店共享题联。读图时也要能分清用事。
-const same = electionCalendar("2027-01-25T00:55", 1).rows[0];
+const same = electionCalendar("2027-02-04T00:55", 1).rows[0];
 for (const topic of ["work", "launch"]) {
   const [p] = same.periods;
   const [item] = chosenDirections(p, topic);
   for (const style of ["landscape", "red", "fan"]) {
     const image = electionScroll(same, p, item, style);
     const label = image.match(/aria-label="([^"]+)"/)[1].replace(/\s/g, "");
-    A.match(label, /正北开门.*2027年1月25日.*00:55–02:55/);
+    A.match(label, /东北开门.*2027年2月4日.*00:55–02:55/);
     A.ok(label.includes(topic === "work" ? "宜安排下属工作" : "宜开店营业"));
     A.ok(!label.includes(topic === "work" ? "开店营业" : "安排下属工作"));
   }
@@ -193,11 +193,12 @@ A.match(blocked("丁", "癸"), /朱雀投江/);
 A.match(blocked("丙", "庚"), /荧入太白/);
 A.match(blocked("戊", "辛"), /青龙折足/);
 A.equal(blocked("辛", "戊"), "");
-A.equal(blocked("戊", "丙辛"), "");
+A.match(blocked("戊", "丙辛"), /青龙折足/);
 A.match(blocked("乙", "庚"), /飞干格/);
 A.equal(blocked("癸", "庚"), "");
-A.equal(blocked("乙庚", "丙"), "");
-A.equal(blocked("戊", "丙庚"), "");
+A.match(blocked("乙庚", "丙"), /太白入荧/);
+A.match(blocked("庚", "乙丙"), /太白入荧/);
+A.match(blocked("戊", "丙庚"), /飞宫格/);
 // 正南生门日月并行只标修造慎用。
 {
   const r = electionCalendar("2026-05-12T16:55", 1).rows[0],
@@ -234,7 +235,7 @@ for (const [time, n, label] of [
 }
 // 实际入选时方可在其余宫显示地盘刑墓。角纹只标目标宫，仍应避让禽星。
 for (const [time, n, other, mark] of [
-  ["2027-01-25T00:55", 1, 2, "墓"],
+  ["2027-08-15T18:55", 7, 6, "墓"],
   ["2027-01-17T12:55", 8, 2, "刑"],
   ["2027-06-29T04:55", 9, null, "禽"],
 ]) {

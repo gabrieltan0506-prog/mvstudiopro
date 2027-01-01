@@ -296,7 +296,7 @@ A.deepEqual(ziDay.candidates, []);
 A.deepEqual(ziDay.periods[0].candidates, []);
 for (const [t, sky, ground, self, pass] of [
   ["2026-05-07T06:00", "癸", "庚", "辛丁", false],
-  ["2026-02-06T20:00", "乙庚", "丙", "辛", true],
+  ["2026-02-06T20:00", "乙庚", "丙", "辛", false],
   ["2026-08-04T18:00", "乙", "丁", "庚", false],
 ]) {
   const board = at(t);
@@ -309,7 +309,11 @@ for (const [t, sky, ground, self, pass] of [
   if (!pass)
     A.match(
       checkPeer(board).reason,
-      ground === "庚" ? /缺少同宫好格局/ : /震三生门地盘临白虎/
+      ground === "丙"
+        ? /庚加丙，太白入荧不取/
+        : ground === "庚"
+          ? /缺少同宫好格局/
+          : /震三生门地盘临白虎/
     );
 }
 
@@ -549,8 +553,9 @@ A.match(launch.reason, /地盘临白虎/);
 const shopClear = testCase("2027-01-25T00:55", "launch");
 A.deepEqual(
   [shopClear.n, shopClear.pattern, shopClear.pass],
-  [1, "重诈", true]
+  [1, "重诈", false]
 );
+A.match(shopClear.reason, /太白入荧/);
 A.equal(testCase("2026-05-09T14:00", "launch").pass, false);
 A.deepEqual(at("2026-05-09T14:00").exclusions, ["五不遇时"]);
 A.equal(testCase("2025-02-20T12:55", "business").pass, false);
@@ -634,7 +639,8 @@ console.log(
   ])
     A.throws(() => electionEvidence(stale), /原问时间不符/);
   for (const [time, topic, name] of [
-    [asked.time, "launch", "开店营业"],
+    [asked.time, "launch", null],
+    ["2027-02-04T00:55", "launch", "开店营业"],
     ["2027-01-17T12:55", "business", "核对投资项目与出资条件"],
     ["2027-01-28T20:55", "business", null],
   ]) {
