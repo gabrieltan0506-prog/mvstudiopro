@@ -20,3 +20,13 @@ it("岁运的子与原局巳按一组暗合计算", () => {
   const hit = hidden(observe(chart, "annual", "庚子"));
   expect(hit.map(h => h.text)).toEqual(["流年子與日巳暗合", "流年子與時巳暗合"]);
 });
+
+it("卯运同时穿子、合戌、破两午，按柱位保留，未当令的卯不参与", () => {
+  const n = natalOf(["丙午", "戊戌", "甲子", "庚午"]);
+  const evidence = (active: string) =>
+    new Set(observe(n, "luck", "丁卯", [], active).hits.map(h => h.text));
+  const branch = evidence("卯");
+  for (const label of ["運卯穿日子", "運卯合月戌", "運卯破年午", "運卯破時午"])
+    expect(branch.has(label)).toBe(true);
+  expect(Array.from(evidence("丁")).some(t => t.includes("運卯"))).toBe(false);
+});

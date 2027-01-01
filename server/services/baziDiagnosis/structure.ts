@@ -515,7 +515,7 @@ export function addRelationsToIndex(
   for (const r of src.relations?.branches ?? []) if (!isHiddenFromWriter(r) && !isDirectionalRelation(r)) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
   // 子巳不相邻的暗合待定，不作出处（成文不得把它写成确定的暗合）
   for (const h of src.hiddenCombines ?? []) if (!isHiddenFromWriter(h) && h.conditionStatus !== "pending") index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
-  for (const s of src.selfCombines ?? []) if (!isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
+  for (const s of src.selfCombines ?? []) if (isNatal(s.position) && !isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
   return index;
 }
 
@@ -524,8 +524,8 @@ export function monthRelationsOf(f: Pick<BaziMonthFact, "relations">): { relatio
   const r = (f.relations ?? {}) as Record<string, unknown>;
   return {
     relations: r.relations as RelationSet | undefined,
-    hiddenCombines: r.hiddenCombines as HiddenCombine[] | undefined,
-    selfCombines: r.selfCombines as SelfCombine[] | undefined,
+    hiddenCombines: [],
+    selfCombines: [],
     fuyin: r.fuyin as FuyinFanyin[] | undefined,
     fanyin: r.fanyin as FuyinFanyin[] | undefined,
   };

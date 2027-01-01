@@ -38,13 +38,14 @@ describe("童限证据与运层计分", () => {
     expect(combine(luck, annual, month, day)).toBeNull();
   });
 
-  it("原局月柱自合不能重复算成运自合，流年自合仍保留", () => {
+  it("原局月柱自合不能重复算成运自合，流年、流月、流日不论自合", () => {
     const n = natalOf(["乙未", "戊子", "戊午", "戊午"]);
     const luck = observe(n, "luck", "戊子", [], "戊子");
     expect(luck.hits.some(h => h.text.includes("自合"))).toBe(false);
     expect(luck.hits.some(h => h.text.includes("與日干伏吟"))).toBe(true);
-    const annual = observe(n, "annual", "戊子");
-    expect(annual.hits.some(h => h.text.includes("自合"))).toBe(true);
+    for (const layer of ["annual", "monthFlow", "daily"] as const) {
+      expect(observe(n, layer, "戊子").hits.some(h => h.text.includes("自合"))).toBe(false);
+    }
   });
 
   it("月柱两字各有实际作用，合在一个运层计分，闰日交运只换运层", () => {

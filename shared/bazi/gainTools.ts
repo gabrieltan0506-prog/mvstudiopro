@@ -16,7 +16,7 @@
  */
 import { BRANCH_ELEMENT, ELEMENTS, HIDDEN_STEMS, STEM_ELEMENT, tenGod, type Branch, type Element, type Stem } from "./constants";
 import {
-  BRANCH_CLASHES, BRANCH_HARMS, BRANCH_SIX_COMBINES, STEM_COMBINES, detectBranchRelations, siShenWuWeiEffect,
+  BRANCH_CLASHES, BRANCH_SIX_COMBINES, STEM_COMBINES, detectBranchRelations, siShenWuWeiEffect,
   type PositionedPillar,
 } from "./relations";
 import { TOMB_MAIN_ELEMENT, branchPartyForce, compareForce, tombPartyForce, type ForceInterval } from "./strength";
@@ -230,13 +230,11 @@ export function gainToolsOf(chart: GainToolsInput): GainTool[] {
       if (to.kind === "branch") {
         for (const by of nodes) {
           if (by.kind !== "branch" || by.element !== EL.peer || Math.abs(by.index - to.index) !== 1) continue;
-          if (BRANCH_HARMS.some(([x, y]) => pair(by.char, to.char, x, y))) {
-            const r = relOf("harm", by, to);
-            if (r && r.effective !== false && r.conditionStatus !== "notMet") {
-              const f = versus(by, to);
-              push(t, "穿", to, { byZh: who(by), toZh: who(to), holds: true, force: f, gainZh: "收益减半",
-                noteZh: `${by.char}${to.char}相穿：穿也能得，收益减半${f === "以小克大" ? "；自己这边弱，反受其制" : ""}` });
-            }
+          const r = relOf("harm", by, to);
+          if (r && r.effective !== false && r.conditionStatus !== "notMet") {
+            const f = versus(by, to);
+            push(t, "穿", to, { byZh: who(by), toZh: who(to), holds: true, force: f, gainZh: "收益减半",
+              noteZh: `${by.char}${to.char}相穿：穿也能得，收益减半${f === "以小克大" ? "；自己这边弱，反受其制" : ""}` });
           }
           if (BRANCH_CLASHES.some(([x, y]) => pair(by.char, to.char, x, y))) {
             push(t, "克", to, { byZh: who(by), toZh: who(to), holds: false, force: versus(by, to), gainZh: "得不到",

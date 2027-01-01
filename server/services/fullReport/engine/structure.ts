@@ -4,6 +4,7 @@ import {
   ELEMENTS,
   STEM_ELEMENT,
   controls,
+  harmWordZh,
   detectExtras,
   detectLuRen,
   detectRelations,
@@ -53,8 +54,7 @@ export function displayRelation(r: BranchRelation | StemRelation) {
   if (r.type === "harm") {
     const source = r.members.find(m => m.position === r.from)?.char;
     if (source === "戌") return "克";
-    if (r.members.some(m => m.char === "子" || m.char === "申"))
-      return "穿（害）";
+    return harmWordZh(r.members[0].char, r.members[1].char);
   }
   return relationNames[r.type];
 }

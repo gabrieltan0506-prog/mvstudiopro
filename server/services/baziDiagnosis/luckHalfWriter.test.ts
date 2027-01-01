@@ -8,9 +8,9 @@ import {
   detectExtrasWithExternal, detectRelationsWithExternal, getMonthsContext, getYearsContext, type BaziChart, type PositionedPillar,
 } from "../../../shared/bazi";
 import { chartOf } from "../../../shared/baziRules/testChart";
-import { monthFactFromContext } from "./months";
+import { monthFactFromContext, monthRelationsForWriter } from "./months";
 import { buildMonthGridYear, monthTriggersOf } from "./monthGrid";
-import { addRelationsToIndex, buildNatalStructure, buildRelationIndex, emptyRelationIndex, externalRelationLinesZh } from "./structure";
+import { monthRelationsOf, addRelationsToIndex, buildNatalStructure, buildRelationIndex, emptyRelationIndex, externalRelationLinesZh } from "./structure";
 import { assertCleanText } from "./validate";
 
 const P = (position: string, gz: string): PositionedPillar => ({ position, stem: gz[0] as never, branch: gz[1] as never });
@@ -32,7 +32,7 @@ describe("运岁之间不作用的关系不进成文输入、不当出处", () =
     expect(hasEntry(idx, "冲", "寅申")).toBe(false);
     expect(hasEntry(idx, "冲", "甲庚")).toBe(false);
   });
-  it("大运寅 · 流年丑的暗合不列、不进索引；大运自合不进索引，流年自合照进", () => {
+  it("大运寅 · 流年丑的暗合不列、不进索引；大运自合不进索引，流年自合也不进", () => {
     const ex = detectExtrasWithExternal(N4("丁卯"), [P("luck", "壬午"), P("annual", "癸丑")]);
     const ex2 = detectExtrasWithExternal(N4("丁卯"), [P("luck", "甲寅"), P("annual", "癸丑")]);
     expect(externalRelationLinesZh({ relations: { stems: [], branches: [] }, hiddenCombines: ex2.hiddenCombines }).some((l) => l.includes("暗合"))).toBe(false);
@@ -40,7 +40,16 @@ describe("运岁之间不作用的关系不进成文输入、不当出处", () =
     expect(hasEntry(idx, "暗合", "寅丑")).toBe(false);
     expect(idx.selfCombines).not.toContain("壬午");
     const idx2 = addRelationsToIndex(emptyRelationIndex(), detectExtrasWithExternal(N4("丁卯"), [P("luck", "甲寅"), P("annual", "壬午")]));
-    expect(idx2.selfCombines).toContain("壬午");
+    expect(idx2.selfCombines).not.toContain("壬午");
+  });
+  it("恢复旧单也不引用流年自合和流月暗合、自合", () => {
+    const old = detectExtrasWithExternal(N4("辛巳"), [P("annual", "壬午"), P("monthFlow", "戊子")], { luckAnnualInteraction: true });
+    expect(old.selfCombines).toHaveLength(2);
+    expect(old.hiddenCombines.length).toBeGreaterThan(0);
+    expect(addRelationsToIndex(emptyRelationIndex(), { selfCombines: old.selfCombines }).selfCombines).toEqual([]);
+    const clean = { selfCombines: [], hiddenCombines: [] };
+    expect(monthRelationsForWriter(old)).toMatchObject(clean);
+    expect(monthRelationsOf({ relations: old })).toMatchObject(clean);
   });
 });
 

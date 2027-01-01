@@ -27,8 +27,8 @@ describe("大运与流年之间干支不互相作用", () => {
     const po = rs.branches.find((r) => r.type === "destruction" && r.members.some((m) => m.position === "annual"))!;
     expect(po.effective).toBe(true);
     expect(po.ineffectiveReason).toBeUndefined();
-    // 大运子与原局卯：破（条件待判），照常列出，不受运岁规则影响
-    expect(rs.branches.find((r) => r.type === "destruction" && r.members.some((m) => m.position === "luck"))!.ineffectiveReason).toBeUndefined();
+    // 大运子与原局卯：穿，照常列出，不受运岁规则影响
+    expect(rs.branches.find((r) => r.type === "harm" && r.members.some((m) => m.position === "luck"))!.effective).toBe(true);
   });
   it("luckAnnualInteraction = true 为旧行为", () => {
     const rs = detectRelationsWithExternal(n, [P("luck", "甲子"), P("annual", "庚午")], { luckAnnualInteraction: true });
@@ -68,13 +68,24 @@ describe("大运与流年之间干支不互相作用", () => {
 
 describe("补充结构：大运自合不看，运岁之间暗合 / 反吟不作用", () => {
   const n = natal("丁卯", "丁卯", "丁卯", "丁卯");
-  it("大运自合标不生效，流年自合照看", () => {
+  it("大运自合仅留无效审计项，流年不列自合", () => {
     const ex = detectExtrasWithExternal(n, [P("luck", "壬午"), P("annual", "戊子")]);
     const luck = ex.selfCombines.find((s) => s.position === "luck")!;
     expect([luck.effective, luck.ineffectiveReason]).toEqual([false, "luckSelfCombine"]);
-    expect(ex.selfCombines.find((s) => s.position === "annual")!.effective).toBeUndefined();
+    expect(ex.selfCombines.some((s) => s.position === "annual")).toBe(false);
     const old = detectExtrasWithExternal(n, [P("luck", "壬午"), P("annual", "戊子")], { luckAnnualInteraction: true });
     expect(old.selfCombines.find((s) => s.position === "luck")!.effective).toBeUndefined();
+  });
+  it("逐月逐日不取自合暗合，运年对原局的暗合仍保留", () => {
+    const chart = natal("甲午", "辛巳", "丁卯", "甲寅");
+    for (const pos of ["monthFlow", "daily"]) {
+      const facts = detectExtrasWithExternal(chart, [P(pos, "戊子")]);
+      expect(facts.selfCombines).toEqual([]);
+      expect(facts.hiddenCombines).toEqual([]);
+    }
+    for (const pos of ["annual", "luck"]) {
+      expect(detectExtrasWithExternal(chart, [P(pos, "戊子")]).hiddenCombines).toHaveLength(1);
+    }
   });
   it("暗合（午亥）、反吟（甲子 / 庚午）在运岁之间不作用；伏吟照列", () => {
     const ex = detectExtrasWithExternal(n, [P("luck", "甲午"), P("annual", "辛亥")], { hiddenCombineMode: "course" });

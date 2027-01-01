@@ -123,7 +123,8 @@ export function remedyReading(
     affected?.branch ?? chart.details.cards.find(c => c.root)?.branch;
   const main = checks.find(c => c.branch === facing);
   const block = main?.reasons[0];
-  const reason = main?.connections[0];
+  // 方位候选可供内部复核，月页不另列暗合。
+  const reason = main?.connections.find(item => !item.includes("暗合"));
   if (actionsOnly) {
     const placement = block
       ? "不在" + main!.place + "加擺。"

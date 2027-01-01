@@ -7,7 +7,6 @@ import {
   detectHiddenCombines,
   guardOfStem,
   youXuCondition,
-  SELF_COMBINES_COURSE,
   type PositionedPillar,
   type Element,
 } from "../../../../shared/bazi";
@@ -311,13 +310,6 @@ export function observe(
     if (STEM_ELEMENT[stem] === roleOf(2))
       add("money", 0, state + stem + "透財星");
   }
-  // 与八字 extras、withoutMonthSelfEcho 一致。代运不重复计本柱自合和自身伏吟。
-  if (
-    layer !== "luck" &&
-    !external.only &&
-    SELF_COMBINES_COURSE.includes(value)
-  )
-    add("work", 0, state + value + "自合");
   for (const p of members) {
     if (p.position === "luck" || (layer === "luck" && p.position === "annual"))
       continue;

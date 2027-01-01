@@ -3,7 +3,7 @@
  * 干支与起止一律用引擎值回填，不采信模型；关系作为事实喂给成文调用。
  */
 import { HIDDEN_STEMS, getMonthsContext, harmWordZh, tenGod, type BaziChart, type Branch, type MonthContext, type Stem, type TimingOptions, type YearContext } from "../../../shared/bazi";
-import { hiddenCombinesForWriter, isHiddenFromWriter, relationSetForWriter, selfCombinesForWriter } from "./structure";
+import { isHiddenFromWriter, relationSetForWriter } from "./structure";
 
 export type BaziMonthFact = {
   /** 干支年内序号：1 = 寅月 … 12 = 丑月 */
@@ -36,8 +36,8 @@ export function monthFactFromContext(m: MonthContext): BaziMonthFact {
       tombs: m.tombs,
       luRen: m.luRen,
       void: m.void,
-      hiddenCombines: keep(m.hiddenCombines),
-      selfCombines: keep(m.selfCombines),
+      hiddenCombines: [],
+      selfCombines: [],
       fuyin: keep(m.fuyin),
       fanyin: keep(m.fanyin),
       tombMoves: tombMovesOf(m),
@@ -54,8 +54,9 @@ export function monthRelationsForWriter(rel: unknown): unknown {
   if (!r || typeof r !== "object") return rel;
   const { void: _void, ...rest } = r;
   const out: Record<string, unknown> = { ...rest };
-  if (Array.isArray(r.selfCombines)) out.selfCombines = selfCombinesForWriter(r.selfCombines);
-  if (Array.isArray((r as { hiddenCombines?: unknown }).hiddenCombines)) out.hiddenCombines = hiddenCombinesForWriter((r as { hiddenCombines: Array<{ stemPairs?: Array<{ element?: unknown }> }> }).hiddenCombines);
+  // 旧单恢复时也不把流月自合、暗合交给成文层。
+  if (Array.isArray(r.selfCombines)) out.selfCombines = [];
+  if ("hiddenCombines" in r) out.hiddenCombines = [];
   if (r.relations && Array.isArray(r.relations.branches) && Array.isArray(r.relations.stems)) out.relations = relationSetForWriter(r.relations as Parameters<typeof relationSetForWriter>[0]);
   return out;
 }

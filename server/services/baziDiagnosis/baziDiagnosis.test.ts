@@ -685,7 +685,7 @@ describe("成文校验", () => {
     expect(payload.mustWarnHitIds).toEqual(["REL-SOFT@2028"]);
     expect(acceptTopicOutput(good(), payload, "relationship", ctx).warnings).toHaveLength(1);
   });
-  it("干支关系须有出处：盘面没有的关系那一句剔除，剔空判写坏（子卯只论破不论刑）", () => {
+  it("干支关系须有出处：盘面没有的关系那一句剔除，剔空判写坏（子卯论穿不论刑）", () => {
     const relationIndex = buildRelationIndex(chart, years);
     const o = good(); o.overviewZh = "总论。子卯刑，家里不安。"; o.years[0].textZh = "该年说明。子卯相刑。";
     const v = acceptTopicOutput(o, payload, "relationship", { ...ctx, relationIndex });

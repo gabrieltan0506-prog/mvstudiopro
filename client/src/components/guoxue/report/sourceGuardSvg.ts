@@ -119,7 +119,8 @@ export function buildSourceGuardSvg(block: BaziSourceGuardBlock | null | undefin
 export function sourceGuardCellZh(side: BaziSourceGuardSide): string {
   if (side.state === "缺") return "缺";
   const c = stripBaziMarks(side.charZh).trim();
-  if (side.whereZh?.includes("藏")) {
+  // 旧资料的“同柱藏干”只是说明，不能代替具体藏干。
+  if (/藏[甲乙丙丁戊己庚辛壬癸]/.test(side.whereZh)) {
     const parts = stripBaziMarks(side.whereZh).split("、");
     return (side.state === "藏" ? parts.join("、") : [parts[0] + c, ...parts.slice(1)].join("、")) + "（藏干，力量弱）";
   }

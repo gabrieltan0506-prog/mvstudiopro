@@ -173,7 +173,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.11.0";
+export const ENGINE_VERSION = "bazi-engine/1.12.0";
 
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
@@ -369,9 +369,9 @@ export interface YearContext {
   tombs: TombInfo[];
   luRen: LuRenHit[];
   void: VoidInfo[];
-  /** 涉及大运或流年的暗合（含大运与流年之间） */
+  /** 运、年各自与原局暗合，运年之间的记录无效 */
   hiddenCombines: HiddenCombine[];
-  /** 大运、流年柱本身的自合 */
+  /** 仅兼容旧数据与大运无效审计项，自合只取原局 */
   selfCombines: SelfCombine[];
   /** 大运 / 流年 与原局（及大运与流年之间）的伏吟 */
   fuyin: FuyinFanyin[];

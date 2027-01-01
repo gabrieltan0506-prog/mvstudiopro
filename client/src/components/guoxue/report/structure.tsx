@@ -2,7 +2,7 @@
  * 原局结构表、做功两表、逐月三栏表（结果页；PDF 由 server/services/baziReport/reportHtml.ts 按同一契约另写）。
  */
 import { BAZI_GRID_COLUMN_LABEL_ZH, type BaziMonthGridYear, type BaziGridColumn, type BaziNatalStructure, type BaziWorkingAction, type BaziWorkingDetail } from "@shared/baziDiagnosis";
-import { flattenStructure, monthGridCellLines } from "./layout";
+import { flattenStructure, monthGridCellLines, monthGridRows } from "./layout";
 import { DistinctiveTag, MarkedText } from "./marked";
 
 export interface NatalStructureTableProps {
@@ -116,9 +116,10 @@ export interface MonthGridTableProps {
   columns: BaziGridColumn[];
 }
 
-/** 逐月三栏：每月一行，每格先列引动关系、再一句意思；没有引动写「平」；页脚列暗合提示 */
+/** 逐月三栏：每月一行，每格先列引动关系、再一句意思；没有引动写「平」；页脚列合的变动 */
 export function MonthGridTable({ year, columns }: MonthGridTableProps) {
-  const notes = year.rows.filter((r) => r.hiddenNotesZh?.length);
+  const rows = monthGridRows(year.rows);
+  const notes = rows.filter((r) => r.hiddenNotesZh?.length);
   return (
     <div className="bz-stack" data-guoxue-month-grid={year.year}>
       {year.headlineZh && <p className="bz-p"><strong>年总纲：</strong><MarkedText text={year.headlineZh} /></p>}
@@ -136,13 +137,13 @@ export function MonthGridTable({ year, columns }: MonthGridTableProps) {
             </tr>
           </thead>
           <tbody>
-            {year.rows.map((r) => (
+            {rows.map((r) => (
               <tr key={r.monthIndex} className={r.hiddenNotesZh?.length ? "bz-table__row--hl" : undefined}>
                 <th scope="row" className="bz-table__name">
                   {r.ganzhi}
                   <br />
                   <span style={{ fontWeight: 400, fontSize: "0.85em" }}>{r.rangeZh}</span>
-                  {r.hiddenNotesZh?.length ? <><br /><span style={{ fontSize: "0.8em" }}>暗合提示</span></> : null}
+                  {r.hiddenNotesZh?.length ? <><br /><span style={{ fontSize: "0.8em" }}>合的变动</span></> : null}
                 </th>
                 {columns.map((c) => {
                   const cell = monthGridCellLines(r.cells[c]);
@@ -168,7 +169,7 @@ export function MonthGridTable({ year, columns }: MonthGridTableProps) {
       </div>
       {notes.length > 0 && (
         <div className="bz-callout">
-          <p className="bz-callout__title">暗合提示</p>
+          <p className="bz-callout__title">合的变动</p>
           <div className="bz-callout__body">
             {notes.map((r) => (
               <p key={r.monthIndex} className="bz-p" style={{ fontSize: 13 }}>

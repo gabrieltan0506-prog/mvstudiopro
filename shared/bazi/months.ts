@@ -98,9 +98,9 @@ export interface MonthContext {
   tombs: TombInfo[];
   luRen: LuRenHit[];
   void: VoidInfo[];
-  /** 涉及流月的暗合 */
+  /** 保留字段，默认不取流月暗合 */
   hiddenCombines: HiddenCombine[];
-  /** 流月柱本身的自合 */
+  /** 保留字段，默认不取流月自合 */
   selfCombines: SelfCombine[];
   /** 流月对 原局 / 大运 / 流年 的伏吟 */
   fuyin: FuyinFanyin[];

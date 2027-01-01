@@ -32,12 +32,12 @@ describe("relation：运岁之间的关系不认", () => {
   });
 });
 
-describe("selfCombine：大运自合不看，流年照看", () => {
+describe("selfCombine：只论原局自合", () => {
   const C = chartOf(["丁卯", "丁卯", "丁卯", "丁卯"], "male", { luck: [{ ganzhi: "壬午", startYear: 2030 }], birthYear: 2000 });
-  it("大运壬午自合不认；流年戊子自合认", () => {
+  it("大运壬午自合不认；流年戊子自合也不认", () => {
     const y = { chart: C, year: yearOf(C, 2030, "壬午", "戊子") };
     expect(ok("selfCombine", y, { positions: ["luck"] })).toBe(false);
-    expect(ok("selfCombine", y, { positions: ["annual"] })).toBe(true);
+    expect(ok("selfCombine", y, { positions: ["annual"] })).toBe(false);
   });
 });
 

@@ -731,7 +731,6 @@ const hiddenCombine = def({
     let list = [
       ...(a.external === undefined || a.external === "none" ? chart.natal.hiddenCombines : []),
       ...(year && a.external !== "none" && a.external !== "monthFlow" ? year.hiddenCombines : []),
-      ...(ctx.month && a.external !== "none" ? ctx.month.hiddenCombines : []),
     ];
     if (a.external === "luck" || a.external === "annual" || a.external === "monthFlow") list = list.filter((h) => h.members.some((m) => m.position === a.external));
     list = list.filter((h) => distanceOk(distanceOf(h), a));
@@ -784,9 +783,9 @@ const selfCombine = def({
     min: count.optional(),
   }),
   evaluate: (ctx, a) => {
-    const { chart, year } = ctx;
-    if (chart.natal.selfCombines === undefined || (year && year.selfCombines === undefined)) throw new BaziUndeterminedError("盘面缺自合字段（引擎版本过旧）");
-    const list = [...chart.natal.selfCombines, ...(year ? year.selfCombines : []), ...(ctx.month?.selfCombines ?? [])];
+    const { chart } = ctx;
+    if (chart.natal.selfCombines === undefined) throw new BaziUndeterminedError("盘面缺自合字段（引擎版本过旧）");
+    const list = chart.natal.selfCombines;
     const wanted = a.positions ?? NATAL;
     const hits = list.filter((s) => {
       if (s.effective === false) return false; // 大运自合不看（引擎 1.8.0 起，站长 2026-12-04 定案）

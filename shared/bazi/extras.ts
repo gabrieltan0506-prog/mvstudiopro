@@ -219,7 +219,7 @@ export interface SelfCombine {
   element: Element;
   /** 是否为主体系资料所列九柱之一 */
   inCourseTable: boolean;
-  /** 1.8.0 起：大运柱自身的自合为 false（大运自合不看，流年、流月照看；站长 2026-12-04 定案）；缺省视为 true */
+  /** 1.8.0 起：大运柱自身的自合为 false（保留无效审计项，其他外柱默认不列自合）；缺省视为 true */
   effective?: boolean;
   ineffectiveReason?: IneffectiveReason;
   ineffectiveNote?: string;
@@ -556,12 +556,9 @@ export function detectExtras(pillars: readonly PositionedPillar[], opts: ExtrasD
 }
 
 /**
- * 原局与外来柱（大运 / 流年）：
- * - 暗合、伏吟、反吟：只保留至少含一个外来位置的（与 detectRelationsWithExternal 一致；大运与流年之间也算）；
- * - 自合：只列外来柱本身（原局自合见 natal）；
- * - 根基、透干：在 原局 ∪ 外来 上全量计算（与 YearContext 的 禄刃、墓库 一致）。
- * 运岁不互相作用（1.8.0 起缺省，站长 2026-12-04 定案；opts.luckAnnualInteraction = true 为旧行为）：
- * 大运与流年（流月）之间的暗合、反吟，以及大运柱自身的自合，照列但标 effective = false；流年、流月自合照看，伏吟不受影响。
+ * 默认只取运、年各自与原局的暗合。不取流月、流日暗合和外柱自合。
+ * 运岁相互暗合、大运自合保留旧审计项，标记无效。显式兼容模式沿用原始结果。
+ * 根基、透干仍按全量计算。
  */
 export function detectExtrasWithExternal(
   natal: readonly PositionedPillar[],
@@ -581,8 +578,10 @@ export function detectExtrasWithExternal(
   const pairMark = <T extends { members: RelationMember[]; effective?: boolean; ineffectiveReason?: IneffectiveReason; ineffectiveNote?: string }>(r: T): T =>
     !luckAnnual && isLuckFlowPair(r.members) ? mark(r, "luckAnnual", LUCK_ANNUAL_NOTE) : r;
   return {
-    hiddenCombines: all.hiddenCombines.filter(keep).map(pairMark).map((h) => (markLuckHalf(h, opts.luckParts), h)),
-    selfCombines: all.selfCombines.filter((s) => ext.has(s.position))
+    hiddenCombines: all.hiddenCombines.filter(keep)
+      .filter(h => luckAnnual || h.members.every(m => !ext.has(m.position) || m.position === "luck" || m.position === "annual"))
+      .map(pairMark).map((h) => (markLuckHalf(h, opts.luckParts), h)),
+    selfCombines: all.selfCombines.filter((s) => ext.has(s.position) && (luckAnnual || s.position === "luck"))
       .map((s) => (!luckAnnual && s.position === "luck" ? mark(s, "luckSelfCombine", "大运干支自身的自合不看（站长 2026-12-04 定案）") : s)),
     fuyin: all.fuyin.filter(keep),
     fanyin: all.fanyin.filter(keep).map(pairMark),

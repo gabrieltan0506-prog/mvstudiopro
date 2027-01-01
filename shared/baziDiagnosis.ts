@@ -538,7 +538,7 @@ export interface BaziMonthGridRow {
   /** 起止（引擎值） */
   rangeZh: string;
   cells: Partial<Record<BaziGridColumn, BaziMonthGridCell>>;
-  /** 暗合提示：原局暗合 / 合被本月冲、穿、刑动（函数生成） */
+  /** 原局明合被本月冲、穿、刑动，旧单兼容沿用字段名 */
   hiddenNotesZh?: string[];
 }
 
