@@ -86,7 +86,15 @@ export function cashMonthPosition(pan, pillar) {
 
 // W09 第 4436、4438 段分看资金和产品。W21 第 560–573 段、W22 第 948–961 段为同文。
 // 核的是同段有没有相关线索，不用交易量推到账，更不把生时盘当问款的现场局。
-export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
+export function cashTiming(
+  chart,
+  segment,
+  pan,
+  natal,
+  yearData,
+  luckData,
+  financeSector
+) {
   if (
     pan.method !== "yinpan" ||
     pan.manual ||
@@ -99,7 +107,7 @@ export function cashTiming(chart, segment, pan, natal, yearData, luckData) {
   )
     return null;
   const rows = arrivals(chart, natal, yearData, luckData);
-  const comparison = capitalAndSales(pan);
+  const comparison = capitalAndSales(pan, financeSector);
   const capital = comparison.capital.n;
   const sale = comparison.sales;
   const productStem = productOf(pan.pillars[2][0]);

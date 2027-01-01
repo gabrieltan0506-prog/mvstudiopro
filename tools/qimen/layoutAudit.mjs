@@ -1,3 +1,4 @@
+import { canUseFinanceStar } from "../../shared/bazi/yinBusiness.ts";
 import { mainPair, pairUses } from "./layoutPairs.mjs";
 import { starPhase, doorPhase } from "../../shared/qimenInk.ts";
 import { generates, controls } from "../../shared/bazi/constants.ts";
@@ -85,33 +86,38 @@ export function bridges(b, places) {
     ];
   });
 }
-export function wealth(b) {
+export function wealth(b, sector) {
   const n = ring.find(n => b.cells[n].door === "生"),
     x = b.cells[n];
   const star = x.star;
   const used = [b.day, b.hour].includes(n);
+  const eligible = canUseFinanceStar(star, sector);
   return {
     n,
     star,
     used,
     text:
-      "生门财星 · " +
+      (eligible ? "生门财星 · " : "生门 · ") +
       x.direction +
       "天" +
       star +
-      (star === "心"
-        ? "（实务优先）"
-        : ["辅", "英"].includes(star)
-          ? "（求财非上选）"
-          : "") +
+      (!eligible
+        ? "（仅演艺行业可取财，本盘不取）"
+        : star === "心"
+          ? "（实务优先）"
+          : star === "英"
+            ? "（仅演艺行业取财，非上选）"
+            : star === "辅"
+              ? "（求财非上选）"
+              : "") +
       (used ? " · 在日时取用宫" : " · 在日时宫外"),
   };
 }
 // W09 ¶3446 为用神天心。W21 ¶504、564–566 限生门星门相生，不推广到其他门。
-export function starReason(x) {
+export function starReason(x, sector) {
   const reasons = [];
   if (x.star === "心") reasons.push("天心临用神");
-  if (x.door === "生") {
+  if (x.door === "生" && canUseFinanceStar(x.star, sector)) {
     const a = starPhase[x.star],
       b = doorPhase[x.door];
     if (generates(a, b)) reasons.push("天" + x.star + "生助生门");
@@ -168,7 +174,8 @@ export function auditTrial(
   t,
   places,
   original = chart(c.time).ju,
-  compareOnly = false
+  compareOnly = false,
+  sector
 ) {
   const b = t.board,
     ns = [...new Set([b.day, b.hour])];
@@ -182,7 +189,7 @@ export function auditTrial(
     door: b.cells[n].door,
     pair: b.cells[n].sky[0] + b.cells[n].ground[0],
     marks: b.cells[n].labels,
-    reason: starReason(b.cells[n]),
+    reason: starReason(b.cells[n], sector),
   }));
   const names = [...new Set(roles.flatMap(r => r.names))];
   if (!compareOnly && !names.length && !roles.some(r => r.reason)) return null;
@@ -246,7 +253,7 @@ export function auditTrial(
               : way
                 ? "通关待审"
                 : "组合待审";
-  const money = wealth(b);
+  const money = wealth(b, sector);
   const checked = [...ns, ...middle.map(m => m.n)].map(n => b.cells[n]);
   const hurt = checked.some(x => x.door === "伤"),
     conflict = checked.some(x => x.blocks.some(y => y.includes("悖格")));

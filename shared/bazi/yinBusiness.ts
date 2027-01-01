@@ -51,8 +51,26 @@ export function marketHint(
 }
 
 // W21 第 560–577 段、W22 第 948–965 段同文。宫与宫、星与门是两组比较。
+// 天英只在明确以演艺为业时取财。缺省与未知行业均不放宽。
+export const financeSectors = {
+  general: "一般行业或未确认",
+  performingArts: "表演、唱歌等演艺行业",
+} as const;
+export type FinanceSector = keyof typeof financeSectors;
+export function canUseFinanceStar(
+  star: string,
+  sector: FinanceSector = "general"
+) {
+  return star !== "英" || sector === "performingArts";
+}
+export const yingRestriction =
+  "天英仅限" + financeSectors.performingArts + "取财，本盘不取。";
+
 // 时盘与生时盘都用原宫。这里没有判断星的旺衰、吉凶神格或得财日期。
-export function capitalAndSales(pan: YinPan | BirthGrid) {
+export function capitalAndSales(
+  pan: YinPan | BirthGrid,
+  sector: FinanceSector = "general"
+) {
   if (pan.method !== "yinpan" || ("manual" in pan && pan.manual)) return null;
   const cells = Object.values(pan.cells);
   const capital = cells.find(c => c.sky.includes("戊"));
@@ -85,20 +103,26 @@ export function capitalAndSales(pan: YinPan | BirthGrid) {
   const salesMarks =
     link === "同宫" ? capitalMarks : palaceLabels(sales.n, sales, pan.chief);
   // W21 ¶504、514、564–566。求财能力与生门所临的财星分开，天心居首按实务。
+  const eligible = canUseFinanceStar(sales.star, sector);
   const financeStar =
     "生门临天" +
     sales.star +
-    "，本盘取天" +
-    sales.star +
-    "为财星。" +
+    (eligible
+      ? (sales.star === "英" ? "，按演艺行业" : "") +
+        "，本盘取天" +
+        sales.star +
+        "为财星。"
+      : "。" + yingRestriction) +
     (sales.star === "心" ? "按实务，天心在求财能力上居首。" : "") +
     (salesMarks.length
       ? "生门受限，不能只凭星门组合论吉。"
-      : generates(from, to)
-        ? "星生生门，仍须核星力和资金条件。"
-        : generates(to, from)
-          ? "生门生星，不能倒作星生生门。"
-          : "");
+      : !eligible
+        ? ""
+        : generates(from, to)
+          ? "星生生门，仍须核星力和资金条件。"
+          : generates(to, from)
+            ? "生门生星，不能倒作星生生门。"
+            : "");
   const constraints = [
     capitalMarks.length &&
       (link === "同宫" ? "共用宫" : "资金宫") + "见" + capitalMarks.join("、"),

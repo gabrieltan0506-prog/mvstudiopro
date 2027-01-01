@@ -17,6 +17,7 @@ import {
 } from "./layoutAudit.mjs";
 import {
   showAudit,
+  currentFinanceSector,
   layoutPrintError,
   layoutPrintTitle,
   layoutActionAvailable,
@@ -472,6 +473,7 @@ export function currentLayouts(base, places) {
 }
 // 逐时对照和此刻候选用同一批实盘、同一套到场条件。位置通过本身不足以带入。
 function rankedLayouts(base, places, rows) {
+  const sector = currentFinanceSector();
   const ready = [];
   let raw;
   for (const { c, trials } of rows) {
@@ -481,8 +483,8 @@ function rankedLayouts(base, places, rows) {
         continue;
       // 未命中星格的盘也要审冲克，不能因主表没有这一行就跳过限制。
       const entry =
-        auditTrial(c, trial, places, base.ju) ??
-        auditTrial(c, trial, places, base.ju, true);
+        auditTrial(c, trial, places, base.ju, false, sector) ??
+        auditTrial(c, trial, places, base.ju, true, sector);
       const rest = restAtOrigin(c, trial, places, entry);
       const item = {
         c,
@@ -775,7 +777,14 @@ function showPairs(panel, time, places, { origin, useLayout, start = time }) {
   const endExclusive = layoutEnd(time);
   const stamp = "开局 " + layoutWindow(time) + " · " + layoutDeadline(time);
   function timedTrial(c, trial, compareOnly = false) {
-    const entry = auditTrial(c, trial, places, automatic.ju, compareOnly);
+    const entry = auditTrial(
+      c,
+      trial,
+      places,
+      automatic.ju,
+      compareOnly,
+      currentFinanceSector()
+    );
     if (entry && endExclusive) entry.endExclusive = endExclusive;
     return entry;
   }
@@ -926,7 +935,7 @@ function showPairs(panel, time, places, { origin, useLayout, start = time }) {
               detail,
               "strong",
               weak
-                ? "开休备选 · 两宫比合，财星均不强，不列求财上选"
+                ? "开休备选 · 两宫比合，天英仅限演艺行业取财，不列求财上选"
                 : "开休另核 · 两宫比合"
             );
             add(detail, "p", oppositeReview(b, [open.n, rest.n]).text);

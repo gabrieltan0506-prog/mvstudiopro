@@ -12,6 +12,7 @@ import { loanReview } from "./loanReview.mjs";
 import { studyPositions } from "./studyPositions.mjs";
 import {
   capitalAndSales,
+  financeSectors,
   businessBlocked,
   marketHint,
   productOf,
@@ -408,6 +409,7 @@ export function consult(
     // 用户实务：所问人未说明缺席时按在场。本人仍看实际问法。
     targetPresent = target !== "self",
     industry = "general",
+    financeSector = "general",
     trade = "single",
     moneyMode = "business",
     sportRole = "participant",
@@ -425,6 +427,7 @@ export function consult(
       [studySubjects, subject],
       [people, target],
       [industries, industry],
+      [financeSectors, financeSector],
       [trades, trade],
       [moneyModes, moneyMode],
       [studyModes, studyMode],
@@ -1046,7 +1049,7 @@ export function consult(
     if (key === "money") {
       const cash = point("资金（戊）", "戊"),
         sales = by("door", "生");
-      const comparison = capitalAndSales(c);
+      const comparison = capitalAndSales(c, financeSector);
       const capitalBlocked = comparison
         ? comparison.capitalMarks.length
         : cash.marks.length;

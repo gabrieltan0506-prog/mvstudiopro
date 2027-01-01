@@ -348,6 +348,11 @@ const A = require("node:assert/strict");
       A.equal(await p.$("#loanReview"), null);
       A.match(await text("#timing"), /W21.*W22/);
       A.match(await text("main"), /资金与生门同宫。天英属火，星生门/);
+      A.match(await text("main"), /天英仅限表演、唱歌等演艺行业取财，本盘不取/);
+      await p.select("#financeSector", "performingArts");
+      A.match(await text("main"), /本盘取天英为财星/);
+      await p.select("#financeSector", "general");
+      A.doesNotMatch(await text("main"), /本盘取天英为财星/);
       A.match(await text("#timingResult"), /坤二.*戊加丙.*未记录实际到账日期/s);
       for (const [unit, first] of [
         ["year", "乙未"],

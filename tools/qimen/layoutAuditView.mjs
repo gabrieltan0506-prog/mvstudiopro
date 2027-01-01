@@ -61,11 +61,27 @@ const conditions = {
   神遁: "丙、生门、九天",
   "鬼遁（原记鬼盾）": "丁、九地、杜门或开门",
 };
+// 选印和带入现场时按当前行业复排，不能沿用切换前的财星结论。
+export function currentFinanceSector() {
+  return globalThis.document?.getElementById?.("financeSector")?.value ===
+    "performingArts"
+    ? "performingArts"
+    : "general";
+}
 function replay(r, places, requireEnd = false) {
   const c = manualChart(r.time, r.ju),
     trials = pairedTrials(c, places),
     t = trials.find(v => v.delta === r.delta);
-  const check = t && auditTrial(c, t, places, chart(r.time).ju, r.compareOnly);
+  const check =
+    t &&
+    auditTrial(
+      c,
+      t,
+      places,
+      chart(r.time).ju,
+      r.compareOnly,
+      currentFinanceSector()
+    );
   if (
     !check ||
     JSON.stringify({ ...check, endExclusive: r.endExclusive }) !==
@@ -359,7 +375,7 @@ export function showAudit(root, all, places, offerSite) {
   add(
     guide,
     "small",
-    "W09 第 3446 段、W21 第 504、564–566 段。日时用神临天心与生门所临财星分开核对。"
+    "W09 第 3446 段、W21 第 504、564–566 段。日时用神临天心与生门临星分开核对。"
   );
   const controls = add(panel, "div");
   controls.className = "audit-filters";

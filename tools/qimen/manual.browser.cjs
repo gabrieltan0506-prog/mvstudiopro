@@ -377,7 +377,7 @@ const { pathToFileURL } = require("node:url");
       );
       A.match(
         await text("#pairDetail"),
-        /开休备选.*财星均不强.*正西开门.*天辅.*西北休门.*天英.*休门庚居首.*求学看开门天辅.*以表演谋生看休门天英.*曲折.*日时原宫/s
+        /开休备选.*天英仅限演艺行业取财.*正西开门.*天辅.*西北休门.*天英.*休门庚居首.*求学看开门天辅.*以表演谋生看休门天英.*曲折.*日时原宫/s
       );
       const north = '#pairDetail details[data-pressure="1"]';
       A.equal(await page.$(north + " select"), null);

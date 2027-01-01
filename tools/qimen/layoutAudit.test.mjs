@@ -35,10 +35,42 @@ for (const [name, count] of [
 const ready = all.filter(x =>
   ["组合待审", "通关待审", "四害待解"].includes(x.status)
 );
-A.equal(ready.length, 33);
-A.equal(ready.filter(x => x.status === "组合待审").length, 15);
-A.equal(ready.filter(x => !x.names.length).length, 9);
-const raw = ready.filter(x => x.original === x.ju && !x.delta);
+A.equal(ready.length, 24);
+A.equal(ready.filter(x => x.status === "组合待审").length, 12);
+A.equal(ready.filter(x => !x.names.length).length, 3);
+// 对照演艺行业，逐一核对多出的候选，仅天英生门可改变财星资格。
+const arts = [];
+const artsDays = Array.from(
+  monthTrials(
+    "2027-01",
+    places,
+    x => {
+      if (["组合待审", "通关待审", "四害待解"].includes(x.status)) arts.push(x);
+    },
+    "performingArts"
+  )
+);
+A.equal(artsDays.length, 31);
+A.equal(arts.length, 33);
+const id = r => [r.time, r.ju, r.delta].join("/");
+const regular = new Set(ready.map(id));
+const added = arts.filter(r => !regular.has(id(r)));
+A.equal(added.length, 9);
+A.equal(arts.filter(x => x.status === "组合待审").length, 15);
+A.equal(arts.filter(x => !x.names.length).length, 9);
+for (const r of added) {
+  A.ok(
+    r.roles.some(
+      x =>
+        x.star === "英" &&
+        x.door === "生" &&
+        !x.names.length &&
+        x.reason === "天英生助生门"
+    )
+  );
+}
+A.equal(ready.filter(x => x.original === x.ju && !x.delta).length, 0);
+const raw = arts.filter(x => x.original === x.ju && !x.delta);
 A.equal(raw.length, 1);
 A.equal(raw[0].time, "2027-01-17T04:55");
 A.deepEqual(
@@ -165,9 +197,11 @@ for (const [date, ju, delta, field] of [
   A.equal(hit.middle[0].state, "不取");
   A.ok(!ready.includes(hit));
 }
-console.log("一月原局与自选局分列，33盘，五行通关及受限旁列通过");
+console.log(
+  "一月原局与自选局分列，一般行业24盘、演艺行业33盘，五行通关及受限旁列通过"
+);
 
-A.equal(ready.filter(x => x.names.length === 2).length, 9);
+A.equal(ready.filter(x => x.names.length === 2).length, 6);
 A.equal(ready.filter(x => x.names.length >= 3).length, 6);
 
 A.deepEqual(

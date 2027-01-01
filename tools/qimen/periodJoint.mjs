@@ -227,7 +227,7 @@ export function periodJoint(chart, pan, s, timing) {
     }
   }
   if (cash) {
-    const { capital, sales, financeStar } = capitalAndSales(pan);
+    const { capital, sales } = capitalAndSales(pan);
     const evidence = cash.rows
       .filter(x => x.status === "counts")
       .map(x => (x.layer === "luck" ? "运" : "年") + x.char + "为" + x.tenGod);
@@ -274,7 +274,7 @@ export function periodJoint(chart, pan, s, timing) {
           cash.sale +
           "宫。" +
           cash.limitation +
-          financeStar,
+          cash.financeStar,
         site,
         action:
           "对照已经交付却未结清的项目，逐笔核对验收和回款进度。未到账的部分不计入可用资金。",

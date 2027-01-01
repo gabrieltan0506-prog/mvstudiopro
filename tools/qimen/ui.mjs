@@ -1,3 +1,4 @@
+import { financeSectors } from "../../shared/bazi/yinBusiness.ts";
 import { electionComparison, launchReview } from "./electionComparison.mjs";
 import { renovationCalendar, renovationScope } from "./renovation.mjs";
 import { bindStudyDeparture } from "./studyDeparture.mjs";
@@ -177,6 +178,7 @@ for (const m of qimenMethods)
 const sameKeys = list => Object.fromEntries(list.map(name => [name, name]));
 select("#sub", sameKeys(Object.keys(studySubjects)));
 select("#industry", industries);
+select("#financeSector", financeSectors);
 select("#studyMode", studyModes);
 select("#trade", trades);
 select("#moneyMode", moneyModes);
@@ -1414,6 +1416,7 @@ function ask(query) {
     target,
     targetPresent,
     industry: val("industry"),
+    financeSector: val("financeSector"),
     studyMode: val("studyMode"),
     trade: val("trade"),
     moneyMode: val("moneyMode"),
@@ -1743,7 +1746,7 @@ function birth() {
       signals.set(y, hits);
       const segments = y.segments
         .map(z => {
-          const timing = birthTiming(b, y, z, pan);
+          const timing = birthTiming(b, y, z, pan, val("financeSector"));
           hits.push(...monthSignals(b, pan, z, timing));
           return (
             '<div class="segment">' +
@@ -2192,6 +2195,7 @@ function paint(query) {
   syncFriendOptions();
   const dispute = !life && key === "dispute";
   if (life || dispute) $("#sportRole").value = "participant";
+  $("#financeScope").hidden = dispute || (!life && method !== "yinpan");
   $("#disputeOptions").hidden = !dispute;
   for (const id of [".who", "#settings", "#roles", "#example", "#compare"])
     $(id).hidden = dispute;
@@ -2277,6 +2281,7 @@ function now() {
 }
 // 例盘另起一问，不沿用上一位来问者的亲属、在场情况或辅助定位。
 function askExample(stamp) {
+  $("#financeSector").value = "general";
   $("#sportRole").value = "participant";
   $("#election").open = false;
   $("#relation").value = "ordinary";
@@ -2298,14 +2303,17 @@ $("#now").onclick = now;
 $("#askMode").onclick = () => {
   $("#election").open = false;
   if (sameQuestion()) return;
+  $("#financeSector").value = "general";
   life = false;
   paint();
 };
 $("#lifeMode").onclick = () => {
+  if (!life) $("#financeSector").value = "general";
   life = true;
   paint();
 };
 function example(birthday) {
+  $("#financeSector").value = "general";
   $("#birthday").value = birthday;
   $("#gender").value = "male";
   $("#offset").value = "480";
@@ -2372,6 +2380,12 @@ for (const el of document.querySelectorAll("input,select"))
     const switchSelf =
       el.id === "relation" &&
       $("#mode").hidden !== (val("relation") === "solo");
+    if (
+      ["target", "relation", "householder", "birthday", "gender"].includes(
+        el.id
+      )
+    )
+      $("#financeSector").value = "general";
     if (el.id === "target" || switchSelf) {
       // 新问的亲属默认在场，不继承上一人的缺席。朋友由具体问法决定。
       const target = val("target");

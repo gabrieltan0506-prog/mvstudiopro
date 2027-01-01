@@ -415,7 +415,7 @@ async function checkSwitch(page, selector, labels) {
         await p.evaluate(() =>
           window.parts.map(s => (s.match(/<article/g) || []).length)
         ),
-        [48, 84, 18, 3]
+        [48, 84, 9, 3]
       );
       A.ok(
         await p.evaluate(() =>

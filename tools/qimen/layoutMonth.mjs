@@ -9,6 +9,7 @@ import {
 } from "./layoutAudit.mjs";
 import {
   showAudit,
+  currentFinanceSector,
   layoutActionAvailable,
   auditPage,
   layoutPrintError,
@@ -46,7 +47,12 @@ function restEntry(c, trial, places, original, endExclusive, audit) {
 }
 
 // 仅复用逐时日历边界。普通择吉的入选、审定或淘汰不参与自选局。
-export function* monthTrials(month, places, review) {
+export function* monthTrials(
+  month,
+  places,
+  review,
+  sector = currentFinanceSector()
+) {
   for (const { date, periods } of electionMonth(month).rows) {
     const hits = [],
       rest = [];
@@ -58,7 +64,7 @@ export function* monthTrials(month, places, review) {
           trials = pairedTrials(c, places);
         for (const t of trials) {
           if (!review && t.delta) continue;
-          const h = auditTrial(c, t, places, original);
+          const h = auditTrial(c, t, places, original, false, sector);
           if (review && h) review({ ...h, endExclusive });
           if (!t.delta) {
             const single = restEntry(c, t, places, original, endExclusive, h);
@@ -149,7 +155,7 @@ function openingMatch(c, entry, places) {
       places,
       original.ju,
       entry.endExclusive,
-      auditTrial(c, trial, places, original.ju)
+      auditTrial(c, trial, places, original.ju, false, currentFinanceSector())
     );
     if (
       !fresh ||
@@ -161,7 +167,9 @@ function openingMatch(c, entry, places) {
   }
   if (entry.status !== undefined) {
     const trial = trials.find(t => t.delta === entry.delta);
-    const fresh = trial && auditTrial(c, trial, places);
+    const fresh =
+      trial &&
+      auditTrial(c, trial, places, undefined, false, currentFinanceSector());
     if (
       !fresh ||
       !gateMatch(fresh) ||
@@ -238,7 +246,10 @@ function sheet(entry, places, actual, printOnly = false) {
     "　／　" +
     hit.state +
     "　·　北京时间　／　" +
-    wealth(trials.find(v => v.delta === entry.delta).board).text;
+    wealth(
+      trials.find(v => v.delta === entry.delta).board,
+      currentFinanceSector()
+    ).text;
   article.append(title, meta);
   const pair = document.createElement("div");
   pair.className = "layout-compare";
