@@ -85,7 +85,7 @@ export function tombPeriod(
     if (date && (date < p.start || phases[i + 1]?.start <= date)) return [];
     const active = p.active;
     const year = pillar[1];
-    const seen = (b: string) => year === b || active === b;
+    const seen = (b: string) => year === b || active.includes(b);
     const notes: string[] = [];
     if (seen("未") || seen("戌")) {
       if (strong === "未")
@@ -112,7 +112,7 @@ export function tombPeriod(
     if (!notes.length) return [];
     return [
       (phases.length > 1 ? p.start + "起，" : "") +
-        "運看" +
+        (active.length === 2 ? "月柱代運" : "運看") +
         active +
         "，流年" +
         pillar +

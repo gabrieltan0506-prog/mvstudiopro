@@ -316,11 +316,15 @@ export function WeeklyPlanPanel({
             {questions ? "收起问卷" : "生活问卷"}
           </button>
         </div>
-        <PersonalCare
-          key={plan.revision}
-          plan={plan}
-          open={() => setQuestions(true)}
-        />
+        {plan.youth ? (
+          <p>成长和饮食有疑问时，请家长与儿科医生核对。</p>
+        ) : (
+          <PersonalCare
+            key={plan.revision}
+            plan={plan}
+            open={() => setQuestions(true)}
+          />
+        )}
         {questions ? (
           <WeeklyQuestions
             key={plan.revision}

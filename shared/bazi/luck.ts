@@ -169,17 +169,47 @@ export function annualPillar(year: number, dayMaster: Stem): PillarDetail & { ye
 /** 起运之前以月柱当大运时所用的步数（1.9.0 起，站长 2026-12-04 定案） */
 export const MONTH_AS_LUCK_STEP = 0;
 
+type LuckTable = {
+  source?: string;
+  direction?: LuckInfo["direction"];
+  steps: ReadonlyArray<{ step?: number; startYear: number; index?: number; ganzhi?: string }>;
+};
+
+function adjacentStep(index: number, next: LuckTable["steps"][number], direction: LuckTable["direction"]) {
+  const expected = ganzhiFromIndex(index + (direction === "forward" ? 1 : -1));
+  return next.index === expected.index && next.ganzhi === expected.stem + expected.branch;
+}
+
+// 四柱给表从一重新编号，首行未必是实际第一步。原表还须按顺逆核对月柱。
+export function hasFirstLuck(chart: { luck?: LuckTable | null; pillars: { month: { index: number } } }) {
+  const luck = chart.luck;
+  if (luck?.steps[0]?.step !== 1 || luck.source === "given" || luck.source === "none") return false;
+  return !!luck.direction && adjacentStep(chart.pillars.month.index, luck.steps[0], luck.direction);
+}
+
+// 在年、月的历表容错之前检查。手填表只核原序号，排出的运表还要核相邻干支。
+export function checkLuckOrder(luck?: LuckTable | null) {
+  if (!luck) return;
+  for (let i = 1; i < luck.steps.length; i++) {
+    const prev = luck.steps[i - 1], next = luck.steps[i];
+    const skipped = prev.step !== undefined && next.step !== undefined && next.step !== prev.step + 1;
+    if (skipped || (luck.source !== "given" && luck.direction && prev.index !== undefined &&
+      !adjacentStep(prev.index, next, luck.direction)))
+      throw Error("大运表不连续，请核对缺失的运段");
+  }
+}
+
 /**
  * 起运之前当大运用的月柱（1.9.0 起，取法：起运之前以月柱当大运看，流年照常）。step = 0；起止年为近似（止于首步交运前一年）。
- * 无大运表时为 null。
+ * 首步无据时为 null。
  */
 export function monthAsLuckPillar(chart: {
   pillars: { month: { index: number } };
   dayMaster: { stem: Stem };
-  luck?: { steps: ReadonlyArray<{ startYear: number }> } | null;
+  luck?: LuckTable | null;
 }): LuckPillar | null {
   const first = chart.luck?.steps?.[0];
-  if (!first) return null;
+  if (!first || !hasFirstLuck(chart)) return null;
   return {
     ...makePillarDetail(chart.pillars.month.index, chart.dayMaster.stem), step: MONTH_AS_LUCK_STEP, startLocal: "",
     startYear: first.startYear - 10, endYear: first.startYear - 1, startAgeExact: 0, startAgeNominal: 1,

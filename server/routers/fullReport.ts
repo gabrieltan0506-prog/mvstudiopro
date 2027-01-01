@@ -1,3 +1,4 @@
+import { MissingScoreError } from "../services/fullReport/period";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router, protectedProcedure } from "../_core/trpc";
@@ -37,6 +38,11 @@ export function reportRouter(dep: Dependencies = services) {
     const result = await next({ ctx: { ...ctx, reading } });
     if (!result.ok) {
       const cause = result.error.cause;
+      if (cause instanceof MissingScoreError)
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "部分日期缺少评分依据，暂时无法生成完整内容。本次未扣积分。",
+        });
       if (cause instanceof ReadingError)
         throw new TRPCError({ code: "BAD_REQUEST", message: cause.message });
       throw new TRPCError({

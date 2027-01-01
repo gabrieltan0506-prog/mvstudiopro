@@ -481,5 +481,5 @@ export function buildBaziChartFromPillars(input: BaziPillarsInput): BaziChartFro
  */
 export function getYearsContextFromPillars(chart: BaziChartFromPillars, query: YearQuery): YearContextFromPillars[] {
   const ctx = getYearsContext(chart as unknown as BaziChart, query) as unknown as YearContextFromPillars[];
-  return ctx.map((y) => (chart.luck.source !== "inferred" && y.beforeFirstLuck ? { ...y, beforeFirstLuck: null } : y));
+  return ctx.map((y) => (chart.luck.source !== "inferred" && !y.luck && !y.luckAfterTransition ? { ...y, beforeFirstLuck: null } : y));
 }

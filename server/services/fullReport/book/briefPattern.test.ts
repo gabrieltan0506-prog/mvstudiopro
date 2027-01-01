@@ -92,3 +92,29 @@ it("以交运和下一步大运的日期标全起讫，不能拿出书月当起�
   expect(plain(pattern(d, luck))).toContain("2031-11-04 起　看酉");
   expect(plain(pattern(d, luck))).not.toContain("2026-12-07 起　看丁");
 });
+
+it("进气跨立春后同一字正式交运，格局页分列日期但不重复写建议", () => {
+  const luck = [
+    { start: "2007-07-01", pillar: "癸未" },
+    { start: "2017-07-01", pillar: "甲申" },
+  ];
+  const page = (startMonth: string) =>
+    plain(
+      pattern(
+        {
+          ...chart("丙戌 乙未 戊戌 壬子"),
+          annualPeriods: annualPeriodsOf(
+            buildCalendar({ startMonth, luck }, "basic")
+          ),
+        },
+        luck
+      )
+    );
+  const early = page("2016-12");
+  expect(early).toContain("2016-12-07 起　提前看甲");
+  expect(early).toContain("2017-07-01 交運看甲");
+  expect(page("2015-12")).toContain("2017-07-01 交運看甲");
+  const formal = page("2017-08");
+  expect(formal).not.toContain("提前看甲");
+  expect(formal).toContain("2017-07-01 起　看甲");
+});

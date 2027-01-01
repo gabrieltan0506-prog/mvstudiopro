@@ -121,20 +121,22 @@ export function WeeklyQuestions({
             <option value="mild">温和</option>
           </select>
         </label>
-        {(Object.keys(questions) as (keyof typeof questions)[]).map(key => (
-          <label key={key}>
-            {questions[key]}
-            <select
-              value={values[key] ?? ""}
-              onChange={e => patch({ [key]: e.target.value || undefined })}
-            >
-              <option value="">未填写</option>
-              <option value="yes">是</option>
-              <option value="no">否</option>
-              <option value="skip">跳过</option>
-            </select>
-          </label>
-        ))}
+        {(Object.keys(questions) as (keyof typeof questions)[])
+          .filter(key => !plan.youth || key !== "nightShift")
+          .map(key => (
+            <label key={key}>
+              {questions[key]}
+              <select
+                value={values[key] ?? ""}
+                onChange={e => patch({ [key]: e.target.value || undefined })}
+              >
+                <option value="">未填写</option>
+                <option value="yes">是</option>
+                <option value="no">否</option>
+                <option value="skip">跳过</option>
+              </select>
+            </label>
+          ))}
       </div>
       {plan.hasSupplement && (
         <label className="wp-check">

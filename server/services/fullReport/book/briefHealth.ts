@@ -16,7 +16,10 @@ function bodyGuide(years: ReturnType<typeof annualCare>) {
         " 起</th><td>" +
         e(w.organ) +
         "<br><small>" +
-        e(w.active + "運段") +
+        e(
+          w.advance ||
+            (w.active.length === 2 ? "月柱代運 " + w.active : w.active + "運段")
+        ) +
         "</small></td><td><b>" +
         e(w.focus) +
         "</b>　" +

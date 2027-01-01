@@ -160,6 +160,11 @@
   gap: 8px;
   min-width: 0;
 }
+.rd-scope .rd-phase {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
 .rd-feed {
   overflow: auto;
   overflow-wrap: anywhere;
@@ -172,6 +177,10 @@
 .rd-feed strong,
 .rd-feed a {
   color: #f1d9af;
+}
+.rd-feed article small {
+  word-break: keep-all;
+  text-wrap: balance;
 }
 .rd-feed p {
   white-space: pre-wrap;

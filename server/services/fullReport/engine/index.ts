@@ -1,3 +1,5 @@
+import { basisInRange, datePhaseHits } from "./phaseBasis";
+import { birthReader, type BirthInput } from "./birthReading";
 import { dailyRating } from "./dailyRating";
 import { ENGINE_VERSION } from "../../../../shared/bazi";
 import { toSimplifiedChinese } from "../../simplifiedChinese";
@@ -15,12 +17,14 @@ import { capacityOf, type CapacityRow } from "./capacity";
 import { natalOf } from "./structure";
 import { chaptersOf, careerLinesOf, type CareerLine } from "./chapters";
 import { combine, observe, scoreWeights, type Observation } from "./indicators";
+import { marker } from "./markers";
 import { monthReading, yearReading, type MonthlyText } from "./reading";
 
 type YearReview = Omit<ReturnType<typeof yearReading>, "basis">;
 export type EngineInput = CalendarInput & {
   pillars: readonly string[];
   subjectId?: string;
+  birthPan?: BirthInput;
   editorial?: {
     // 仅供核对过命主、四柱、大运和逐月内容的编者稿。
     audience?: "student";
@@ -78,7 +82,8 @@ function build(
   input: EngineInput,
   review: boolean,
   scope: EngineScope,
-  actionsOnly = false
+  actionsOnly = false,
+  issueDay?: string
 ) {
   if (scope !== "basic" && scope !== "extended") throw Error("不明命書範圍");
   const basic = scope === "basic";
@@ -110,6 +115,8 @@ function build(
           .trim();
   const limited = calendar.filter(m => m.year <= last);
   const chart = natalOf(input.pillars);
+  // 运年两层按本段取工作项，只约束合参，不更改年度总分。
+  const workPressureStarts = new Set<string>();
   const years = new Map(
     annualPeriods.map(period => {
       const pillar = calendar.find(m => m.year === period.year)!.yearPillar;
@@ -124,13 +131,38 @@ function build(
           p.active
         );
         const annual = observe(chart, "annual", pillar, [luck.external]);
+        if (marker("work", [luck, annual]).level === -1)
+          workPressureStarts.add(p.start);
         observations.set(p.active + "-luck", luck);
         observations.set(p.active + "-year", annual);
       }
       return [period.year, { pillar, observations, annualBase }] as const;
     })
   );
-  const capacity = capacityOf(chart, calendar, input.editorial?.capacity);
+  // 年度判断和承载三关从交接当天起剔除旧运。完整节月仍供逐日计分和校验。
+  const opening = visible[0];
+  const cutoff =
+    actionsOnly &&
+    !input.editorial &&
+    issueDay &&
+    opening.phases.length > 1 &&
+    opening.phases[1].start <= issueDay &&
+    issueDay < opening.endExclusive
+      ? issueDay
+      : undefined;
+  const capacity = capacityOf(
+    chart,
+    cutoff
+      ? [
+          {
+            ...opening,
+            phases: opening.phases.filter(p => p.endExclusive > cutoff),
+          },
+          ...calendar.slice(1),
+        ]
+      : calendar,
+    input.editorial?.capacity
+  );
   if (basic) {
     const applicable = capacity.rows.filter(r => r.year <= last);
     const base =
@@ -171,10 +203,33 @@ function build(
       y,
       pillar,
       chart,
-      Array.from(observations.values()),
-      actionsOnly
+      y === first && cutoff
+        ? annualPeriods[0].phases
+            .filter(p => p.endExclusive > cutoff)
+            .flatMap(p => [
+              observations.get(p.active + "-luck")!,
+              observations.get(p.active + "-year")!,
+            ])
+        : Array.from(observations.values()),
+      actionsOnly,
+      input.editorial?.audience === "student"
     )
   );
+  const scopeHits = actionsOnly && !input.editorial;
+  if (scopeHits) {
+    for (let i = 0; i < annualPeriods.length; i++) {
+      const period = annualPeriods[i];
+      if (period.phases.length < 2 || (i === 0 && cutoff)) continue;
+      const { observations } = years.get(period.year)!;
+      readings[i].basis = datePhaseHits(
+        readings[i].basis,
+        period.phases.map(phase => ({
+          phase,
+          sources: [observations.get(phase.active + "-year")!],
+        }))
+      );
+    }
+  }
   const notes = input.editorial?.years;
   if (notes) {
     if (notes.length !== allPeriods.length) throw Error("流年補註不完整");
@@ -220,6 +275,11 @@ function build(
   const cycle = Array.from(daily.values(), d => d.balance);
   const audit: DayTrace[] = [];
   const advice: ReturnType<typeof dayAdvice> = [];
+  const compareBirth = birthReader(
+    input,
+    annualPeriods[0].phases[0],
+    workPressureStarts
+  );
   const months = visible.map((m, index) => {
     const { observations, annualBase } = years.get(m.year)!;
     const layers = m.phases.map(p => {
@@ -235,15 +295,13 @@ function build(
       );
       return { p, luck, annual, monthly };
     });
-    const major = layers.flatMap(l => [l.luck, l.annual]);
-    const needsSupport = major.some(o => o.vector.capacity < 0);
-    const detail = monthReading(
+    let detail = monthReading(
       m,
       chart,
-      major,
-      layers[0].monthly,
+      layers,
       input.editorial?.months[index],
-      actionsOnly
+      actionsOnly,
+      input.editorial?.audience === "student"
     );
     if (
       input.editorial &&
@@ -261,7 +319,7 @@ function build(
       const before = layers[0].monthly.hits.map(h => h.text);
       for (const h of l.monthly.hits)
         if (!before.includes(h.text))
-          detail.basis.push(l.p.start + " 起" + h.text);
+          detail.basis.push(scopeHits ? h.text : l.p.start + " 起" + h.text);
     }
     const traces: DayTrace[] = [];
     const days = m.days.map(d => {
@@ -289,25 +347,67 @@ function build(
       advice.push(...chosen);
     }
     const attention = chosen.map(c => c.entry);
-    const plans = dayPlans(chart, traces, attention);
+    // 缺据日不参与同分选题，也不单靠六十日排名给星分。按日期还原，避免跨运后错位。
+    const scored = traces.filter(t => t.score !== null);
+    const plans = dayPlans(chart, scored, attention);
+    let visibleLayers = layers;
+    // 日程仍用完整节月。交接当天保留两段提示，之后开书只按剩余段写情境。
+    // 本人审定的月稿不重写，也不把生时奇门提示带回逐日选题。
+    if (index === 0 && cutoff && m.phases[1].start < cutoff) {
+      visibleLayers = layers.filter(l => l.p.endExclusive > cutoff);
+      const visible = monthReading(
+        { ...m, phases: visibleLayers.map(l => l.p) },
+        chart,
+        visibleLayers,
+        undefined,
+        true
+      );
+      // 追问的依据按原先次序保留，稍后由 visibleBasis 剔除已过运位，避免挤掉流年。
+      detail = { ...visible, basis: detail.basis };
+    }
+    if (scopeHits && layers.length > 1) {
+      detail.basis = datePhaseHits(
+        detail.basis,
+        layers.map(l => ({
+          phase: l.p,
+          sources: [l.annual, l.monthly],
+        }))
+      );
+      if (index === 0 && cutoff)
+        detail.basis = basisInRange(
+          detail.basis,
+          visibleLayers.at(-1)!.p,
+          true
+        );
+    }
+    // 日分与提醒确定后，才附上同一生时盘的月度岗位和收支核对。
+    detail.basis.push(...(compareBirth?.month(m, layers) ?? []));
+    const byDate = new Map(scored.map((t, i) => [t.date, plans[i]]));
     return {
       ...m,
       ...detail,
-      needsSupport,
+      // 食衣与本月建议用同一组运年，不从已裁掉的运段取补色。
+      needsSupport: visibleLayers.some(
+        ({ luck, annual }) =>
+          luck.vector.capacity < 0 || annual.vector.capacity < 0
+      ),
       days: days.map((d, i) => ({
         ...d,
-        plan: plans[i],
-        rating: dailyRating(
-          cycle,
-          traces[i].layers,
-          input.editorial?.audience === "student"
-        ),
+        plan: byDate.get(d.date) ?? null,
+        rating:
+          d.score === null
+            ? null
+            : dailyRating(
+                cycle,
+                traces[i].layers,
+                input.editorial?.audience === "student"
+              ),
       })),
       attention,
     };
   });
   const output = {
-    version: ENGINE_VERSION + "/full-report-3",
+    version: ENGINE_VERSION + "/full-report-6",
     timezone: TIME_ZONE,
     analysis: {
       ...chart.details,
@@ -317,7 +417,12 @@ function build(
     },
     scope,
     annualPeriods,
-    years: readings,
+    years: readings.map((y, i) => ({
+      ...y,
+      ...(compareBirth
+        ? { birthReading: compareBirth(y, annualPeriods[i].phases) }
+        : {}),
+    })),
     months,
   };
   return { output, audit, advice };
@@ -339,8 +444,9 @@ export function buildEngine(
   ) as typeof output;
 }
 // 閱讀版單獨選擇精簡文案。原始引擎的長短版同一月份仍須完全一致，供核對與追問。
-export function buildReaderEngine(input: EngineInput) {
-  return build({ ...input, locale: "zh-Hant" }, false, "basic", true).output;
+export function buildReaderEngine(input: EngineInput, issueDay?: string) {
+  return build({ ...input, locale: "zh-Hant" }, false, "basic", true, issueDay)
+    .output;
 }
 export function auditEngine(
   input: EngineInput,

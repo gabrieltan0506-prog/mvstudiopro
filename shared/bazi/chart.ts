@@ -3,7 +3,7 @@
  */
 import { detectFromTomb, type FromTombHit } from "./fromTomb";
 import { STEM_ELEMENT, stemYinYang, type Branch, type Element, type Stem, type YinYang } from "./constants";
-import { annualPillar, computeLuck, makePillarDetail, monthAsLuckPillar, type Gender, type LuckInfo, type LuckPillar } from "./luck";
+import { annualPillar, checkLuckOrder, hasFirstLuck, computeLuck, makePillarDetail, monthAsLuckPillar, type Gender, type LuckInfo, type LuckPillar } from "./luck";
 import { resolveChinaDst, type ChinaDstPeriod } from "./chinaDst";
 import { gregorianToLunar, lunarToGregorian, type LunarDateInfo } from "./lunar";
 import {
@@ -173,7 +173,7 @@ export interface ChinaDstInfo {
   note: string;
 }
 
-export const ENGINE_VERSION = "bazi-engine/1.11.0";
+export const ENGINE_VERSION = "bazi-engine/1.12.0";
 
 const NAMES: PillarName[] = ["year", "month", "day", "hour"];
 
@@ -340,7 +340,7 @@ export interface YearContext {
   luck: LuckPillar | null;
   /** 若该年为交运年：交运后的新大运（luck 为交运前的大运或 null） */
   luckAfterTransition: LuckPillar | null;
-  /** 是否尚未起运（童限） */
+  /** 能否确认尚未起运（童限）。缺首步时不据此推定已交运 */
   beforeFirstLuck: boolean;
   /**
    * 起运之前以月柱当大运（1.9.0 起，站长 2026-12-04 定案）：未起运且有大运表的年份为原局月柱（step = 0），否则 null。
@@ -349,7 +349,7 @@ export interface YearContext {
   monthAsLuck: LuckPillar | null;
   /**
    * 进气（1.9.0 起，站长 2026-12-04 定案）：交运前一年的流年带来下步运的字（干或支）时为下步运，这一年按提前进入下步运
-   * （前五年，运干当令）处理；否则 null。交运前后（交运前一年）的应期信号照旧只算一次。
+   * （前五年，运干当令）处理。精确非首运可延用至实际交运，未进气为 null。交运前后（交运前一年）的应期信号照旧只算一次。
    */
   luckEarlyEntry: LuckPillar | null;
   /**
@@ -369,9 +369,9 @@ export interface YearContext {
   tombs: TombInfo[];
   luRen: LuRenHit[];
   void: VoidInfo[];
-  /** 涉及大运或流年的暗合（含大运与流年之间） */
+  /** 运、年各自与原局暗合，运年之间的记录无效 */
   hiddenCombines: HiddenCombine[];
-  /** 大运、流年柱本身的自合 */
+  /** 仅兼容旧数据与大运无效审计项，自合只取原局 */
   selfCombines: SelfCombine[];
   /** 大运 / 流年 与原局（及大运与流年之间）的伏吟 */
   fuyin: FuyinFanyin[];
@@ -417,6 +417,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
     to = query.toYear;
   }
   if (!Number.isInteger(from) || !Number.isInteger(to) || to < from) throw new Error(`年份范围无效：${from}–${to}`);
+  checkLuckOrder(chart.luck);
   if (to - from > 200) throw new Error("年份范围过大（最多 200 年）");
 
   const dm = chart.dayMaster.stem;
@@ -449,8 +450,6 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
         early = null;
       }
     }
-    const monthAsLuck = !luck && !transition && !early && steps.length ? monthAsLuckPillar(chart) : null;
-    const current = transition ?? early ?? luck;
     // 分运（天干管前五年、地支管后五年，取法总则第 11 条）：本干支年内每段只放当令那一半的大运柱（luckLayersOf）
     let lk: ReturnType<typeof luckLayersOf> | null = null;
     try {
@@ -458,6 +457,12 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
     } catch {
       lk = null; // 超出历表范围：退回整柱
     }
+    // 次年立春前交运时，公历年表没有当年交运记录。有效运取首段的延续进气，不改实际运表。
+    const head = lk?.segments[0];
+    if (!transition && !early && head?.earlyEntry && !head.approximate && head.luck && head.luck.step > 1)
+      early = steps.find((s) => s.step === head.luck!.step) ?? null;
+    const monthAsLuck = !luck && !transition && !early && steps.length ? monthAsLuckPillar(chart) : null;
+    const current = transition ?? early ?? luck;
     const luckLayers: PositionedPillar[] = lk ? lk.layers : current ? [{ position: "luck", stem: current.stem, branch: current.branch }] : [];
     const external: PositionedPillar[] = luckLayers.slice();
     external.push({ position: "annual", stem: annual.stem, branch: annual.branch });
@@ -468,7 +473,7 @@ export function getYearsContext(chart: BaziChart, query: YearQuery, timingOption
       annual,
       luck: strip(luck),
       luckAfterTransition: strip(transition),
-      beforeFirstLuck: !luck && !transition,
+      beforeFirstLuck: !luck && !transition && hasFirstLuck(chart),
       monthAsLuck,
       luckEarlyEntry: strip(early),
       relations: detectRelationsWithExternal(natal, external, relOpts),

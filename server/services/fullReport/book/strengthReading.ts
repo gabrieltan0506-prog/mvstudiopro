@@ -32,7 +32,7 @@ export function supportPeriods(d: Report, risk: Risk) {
       const trigger = risk.cause[0];
       if (!phases || phases.length < 2 || year?.pillar.includes(trigger))
         return period;
-      const active = phases.filter(p => p.active === trigger);
+      const active = phases.filter(p => p.active.includes(trigger));
       if (active.length !== 1) return period;
       if (active[0] === phases[0]) return active[0].endExclusive + " 前";
       if (active[0] === phases.at(-1)) return active[0].start + " 起";

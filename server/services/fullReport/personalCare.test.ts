@@ -102,3 +102,34 @@ it("仅按已证实年龄给出筛查提示", () => {
   expect(screening(45).join()).toContain("腸鏡");
   expect(screening(76).join()).not.toContain("腸鏡");
 });
+
+it("跨节周按日引用对应的穿衣内容，单问衣着不附菜谱", () => {
+  const plan = create();
+  const view = weeklyView(plan, lib);
+  const cross = plan.weeks.filter(w => w.terms.length === 2);
+  expect(cross.length).toBeGreaterThan(0);
+  for (const week of cross) {
+    for (const term of week.terms) {
+      const rows = factsFor(
+        {
+          scope: "weekly",
+          requestId: "test-request",
+          conversationId: "test-conversation",
+          reference: { week: week.index, date: term.start },
+          question: "這天穿什麼？",
+          confirmedPoints: 0,
+        },
+        { plan, points: 0 },
+        false
+      );
+      const guide = view.guides!.find(
+        g => g.start <= term.start && term.start < g.endExclusive
+      )!;
+      expect(
+        rows.filter(r => r.sources[0].id.startsWith("wear-"))
+      ).toHaveLength(1);
+      expect(rows[0].text).toBe(term.name + "：" + guide.clothing);
+      expect(rows.some(r => r.sources[0].id.startsWith("menu-"))).toBe(false);
+    }
+  }
+});

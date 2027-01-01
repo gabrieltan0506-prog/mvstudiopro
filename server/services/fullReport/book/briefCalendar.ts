@@ -1,8 +1,9 @@
+import { monthCashNote, monthWorkNote } from "../engine/birthMonth";
 import { relationshipAdvice } from "../engine/relationshipAdvice";
 import { currentSolarMonth } from "../solarMonth";
 import { bookLimits, type BookLimits } from "./limits";
 import type { Report } from "../report";
-import { lastDay, swatch, practicalCheck } from "./month";
+import { lastDay, swatch, practicalCheck, displayedEvents } from "./month";
 import { escapeText as e, link, prose, type Page } from "./page";
 import { seasonKitchen } from "./seasonKitchen";
 type Month = Report["months"][number];
@@ -11,7 +12,7 @@ import {
   ratingLabels,
   ratingMean,
   ratingBand,
-  ratingColors,
+  ratingTrendColor,
 } from "../../../../shared/fullReportView";
 const day = 86400000;
 const short = (d: string) => d.slice(5, 10).replace("-", "/");
@@ -30,16 +31,8 @@ const key = bands
       "</span>"
   )
   .join("");
-export function displayedEvents(m: Month) {
-  const notes = m.events.filter(v => v.basis);
-  return notes.length || !m.tendency.startsWith("若")
-    ? notes
-    : m.events
-        .filter(v => ["家庭", "感情", "出行"].includes(v.theme))
-        .slice(0, 1);
-}
-function context(m: Month, reviewed?: string) {
-  const advice = relationshipAdvice(m, m.phases);
+function context(m: Month, reviewed?: string, youth = false) {
+  const advice = youth ? "" : relationshipAdvice(m, m.phases);
   const events = displayedEvents(m);
   const trigger = events.length
     ? events
@@ -53,8 +46,12 @@ function context(m: Month, reviewed?: string) {
         )
         .join(" ")
     : practicalCheck(m).copy;
+  const position = monthWorkNote(m.basis);
+  const cash = monthCashNote(m.basis);
   return [
     ["情境", m.tendency],
+    ...(position ? [["崗位", position]] : []),
+    ...(cash ? [["收支", cash]] : []),
     [
       "觸發",
       reviewed && events.length
@@ -76,16 +73,18 @@ function context(m: Month, reviewed?: string) {
     .join("");
 }
 // 导航始终取实际节月顺序，立春前的公历一月仍指向上一流年。
-function monthBand(m: Month, months: Month[], index: number) {
+function monthBand(m: Month, months: Month[], index: number, d: Report) {
   const prev = months[index - 1],
     next = months[index + 1];
   const phases = m.phases
     .map(
       (p, i) =>
         (i ? short(p.start) + " 起 " : "") +
-        (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
-        (p.early ? "提前看" : "看") +
-        p.active
+        (p.active === p.luck
+          ? "月柱代運 " + p.luck
+          : (!i || p.luck !== m.phases[i - 1].luck ? p.luck + " " : "") +
+            (p.early ? "提前看" : "看") +
+            p.active)
     )
     .join("、");
   return (
@@ -94,9 +93,13 @@ function monthBand(m: Month, months: Month[], index: number) {
     e(phases) +
     "</span>" +
     link("year-" + m.year, "流年　" + m.year + " " + m.yearPillar) +
-    "<span>工作　" +
+    "<span>" +
+    (d.kitchen.youth ? (d.kitchen.age! < 6 ? "陪伴" : "學習") : "工作") +
+    "　" +
     e(m.work.label) +
-    "</span><span>收支　" +
+    "</span><span>" +
+    (d.kitchen.youth ? "物品" : "收支") +
+    "　" +
     e(m.money.label) +
     "</span></div>" +
     '<div class="bc-range"><b>' +
@@ -122,8 +125,7 @@ function scoreStrip(m: Month) {
     .map(({ date, score }) => {
       const delta = (Math.abs(score - 3) / extent) * 48;
 
-      const fill =
-        ratingBand(score) === 2 ? "#919e9e" : ratingColors[ratingBand(score)];
+      const fill = ratingTrendColor(score);
       return (
         '<a href="#day-' +
         date +
@@ -273,12 +275,17 @@ function meals(
 ) {
   const plan = m.terms[0].plan;
 
-  const cue =
-    (limited || suppressed
-      ? plan.context +
-        (limited ? "先記下活動需要協助的時段，有醫囑時依醫囑安排。" : "") +
-        (suppressed ? "先核對用餐時間與可用食材，按已確認的飲食要求安排。" : "")
-      : personal || plan.routine + plan.habit) + (note ?? "");
+  const cue = d.kitchen.youth
+    ? suppressed
+      ? "已按飲食限制收起本期食譜，請家人核對可用食材。"
+      : "家人按實際食量和飲食限制調整。季節搭配只供日常參考。"
+    : (limited || suppressed
+        ? plan.context +
+          (limited ? "先記下活動需要協助的時段，有醫囑時依醫囑安排。" : "") +
+          (suppressed
+            ? "先核對用餐時間與可用食材，按已確認的飲食要求安排。"
+            : "")
+        : personal || plan.routine + plan.habit) + (note ?? "");
   return (
     '<div class="bc-cue"><b>本月起居</b>　' +
     prose(cue) +
@@ -321,7 +328,7 @@ function meals(
               : t.at.slice(0, 16).replace("T", "　")
           ) +
           "</span></div>" +
-          entry("作息", adjust ? p.routine : k.routine) +
+          entry("作息", !d.kitchen.youth && adjust ? p.routine : k.routine) +
           entry("穿衣", k.clothing) +
           (suppressed
             ? ""
@@ -370,11 +377,11 @@ export function briefCalendar(
     part: "Ⅳ",
     title: m.id.replace("-", ".") + "　" + m.pillar + "　·　" + m.tag,
     body:
-      monthBand(m, months, i) +
+      monthBand(m, months, i, d) +
       (m.phases.length > 1
         ? '<div class="br-month" data-transition>'
         : '<div class="br-month">') +
-      context(m, triggers?.[m.id]) +
+      context(m, triggers?.[m.id], !!d.kitchen.youth) +
       "</div>" +
       scoreStrip(m) +
       panel(m, i === 0) +

@@ -41,6 +41,17 @@ const reader = (subjectId: string, role: "admin" | "user") => ({
   subjectId,
   role,
 });
+function checkPhaseNote(html: string, page: string) {
+  const text = html
+    .split('id="' + page + '"')[1]
+    .split("</section>")[0]
+    .replace(/<[^>]+>/g, "");
+  expect(text).toContain(
+    html.includes('<html lang="zh-Hant"')
+      ? "換段當天的日分按新段列示，逐筆核對以實際交接時刻為準。"
+      : "换段当天的日分按新段列示，逐笔核对以实际交接时刻为准。"
+  );
+}
 const opt = { privateBookOwner: owner.subjectId, scope: "extended" as const };
 describe("完整命書從個人資料到匯出", () => {
   it("按命主選語言，兩種讀者使用同一頁序及全文", () => {
@@ -48,8 +59,11 @@ describe("完整命書從個人資料到匯出", () => {
       const u = renderBook(reader(input.subjectId, "user"), input, lib, opt);
       const a = renderBook(reader(input.subjectId, "admin"), input, lib, opt);
       expect(u.html === a.html).toBe(true);
+      checkPhaseNote(u.html, "guide");
       expect(
-        u.html.includes(input === owner ? 'lang="zh-Hant"' : 'lang="zh-Hans"')
+        u.html.includes(
+          input === owner ? '<html lang="zh-Hant"' : '<html lang="zh-Hans"'
+        )
       ).toBe(true);
       expect(u.html.includes(input.subjectId)).toBe(false);
       expect(u.order.filter(k => k.startsWith("m-"))).toHaveLength(73);
@@ -126,6 +140,7 @@ describe("預設圖表版的時間邊界", () => {
       });
       expect(book.html === admin.html).toBe(true);
       expect(book.version.scope).toBe("basic");
+      checkPhaseNote(book.html, "index");
       expect(book.order).toHaveLength(38);
       expect(book.order.slice(3, 6)).toEqual([
         "pattern",
@@ -147,6 +162,9 @@ describe("預設圖表版的時間邊界", () => {
       expect(text).toMatch(/年度提醒/);
       const section = (id: string) =>
         book.html.split('id="' + id + '"')[1].split("</section>")[0];
+      expect(section("index")).toMatch(/逐年清[單单][與与][應应][變变]安排/);
+      expect(section("index")).not.toMatch(/撤收日期/);
+      expect(section("alerts")).toMatch(/逐年核[對对]清[單单]/);
       const strength = section("strength");
       expect(strength).toMatch(/優勢|优势/);
       expect(strength).toContain("短板");
@@ -187,7 +205,10 @@ it("普通读者与管理员都能按命盘跳转五行章节，目录和出书�
     settings
   );
   expect(one.html).toBe(two.html);
-  expect(one.html.match(/class="rail"/g)).toHaveLength(one.order.length - 1);
+  const rails = one.html.match(/<div class="rail">.*?<\/div>/g) ?? [];
+  expect(rails).toHaveLength(one.order.length - 1);
+  // 侧签由章节底色决定字色，不套用做功图和护卫图的五行文字配色。
+  expect(rails.join("")).not.toContain('class="wx-');
   expect(one.html.match(/class="current"/g)).toHaveLength(one.order.length - 1);
   expect(one.html).toContain('href="#m-2027-12"');
   expect(one.html).not.toContain('data-date="2026-12-24"');

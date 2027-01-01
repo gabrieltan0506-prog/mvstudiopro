@@ -5,9 +5,10 @@ import {
   type ChatRequest,
   type ChatReply,
   type ChatTurn,
-  healthAlert,
+  readingAlert,
   chatLocalReply,
   chatRequestSchema,
+  chatReferenceSchema,
 } from "../../../shared/fullReportChat";
 import {
   ledger,
@@ -19,6 +20,7 @@ import {
   type RecordItem,
 } from "./access";
 import { type Vault, denied, encode, ReadingError } from "./vault";
+import { MissingScoreError } from "./period";
 import { interactiveView } from "./interactive";
 import { libraries, reportFor, pdfKey } from "./issue";
 import {
@@ -30,7 +32,7 @@ import {
 } from "./weekly";
 import { applyWeekLimits } from "./weekRanges";
 import { bookSequence } from "./book/sequence";
-import { fromIssueDay } from "./issueRange";
+import { readingFromIssueDay } from "./issueRange";
 import type { Report } from "./report";
 
 export type Dependencies = {
@@ -50,7 +52,46 @@ export type Dependencies = {
     }
   ) => Promise<ChatReply>;
 };
-const layouts = new Map<string, boolean>();
+const layouts = new Map<
+  string,
+  { legacyPages: boolean; printedBirthPage: boolean }
+>();
+// 节月选择器与该月原书页共用问答。日答也可能只引用月页，不能单凭引用编号续接。
+function calendarReferences(
+  req: ChatRequest,
+  data: Report | undefined,
+  pages: string[]
+) {
+  const r = req.reference;
+  if (!data || req.scope !== "report" || !pages.length) return;
+  const { date } = r;
+  const key = r.page ? pages[r.page - 1] : undefined;
+  if (r.page && !key?.startsWith("m-")) return;
+  const month = data.months.find(m =>
+    date
+      ? m.start <= date && date < m.endExclusive
+      : m.id === (r.month ?? key?.slice(2))
+  );
+  if (!month) return;
+  const page = pages.indexOf("m-" + month.id) + 1;
+  if (
+    !page ||
+    (r.page && r.page !== page) ||
+    (r.month && r.month !== month.id) ||
+    (r.year && r.year !== month.year)
+  )
+    return;
+  // 统一按入库时的字段顺序复核旧请求。按日查时所有候选都必须有同一日期。
+  return [undefined, month.year]
+    .flatMap(year => [
+      ...(date ? [{ year, date }] : []),
+      { year, month: month.id, date },
+      { year, date, page },
+      { year, month: month.id, date, page },
+    ])
+    .map(ref => chatReferenceSchema.parse(ref));
+}
+
 export function workspace(member: Member, dep: Dependencies) {
   const clock = dep.clock ?? Date.now;
   const account = ledger(member, dep.vault, dep.billing, dep.prepare, clock);
@@ -70,26 +111,38 @@ export function workspace(member: Member, dep: Dependencies) {
       !file.bytes.includes("/Dest /working-map")
     )
       throw new ReadingError("无法核对原书目录，请稍后重试。");
-    const legacy = !file.bytes.includes("/Dest /pattern");
+    const layout = {
+      legacyPages: !file.bytes.includes("/Dest /pattern"),
+      printedBirthPage: file.bytes.includes("/Dest /birth-grid"),
+    };
     if (layouts.size >= 256) layouts.clear();
-    layouts.set(key, legacy);
-    return legacy;
+    layouts.set(key, layout);
+    return layout;
   }
   async function read(id: string) {
     const { item } = await account.lookup(id);
     // 可變問卷與日程只影響線上安排。原單排印沒有後填的日程附頁。
-    const data =
-      item.product === "book"
-        ? {
-            ...reportFor(
-              member,
-              item,
-              active(item) ? item.plan.answers : undefined
-            ),
-            legacyPages: await printedLayout(item),
-          }
-        : undefined;
-    const plan = active(item) ? weeklyView(item.plan, libraries()) : null;
+    let data: (Report & Awaited<ReturnType<typeof printedLayout>>) | undefined;
+    if (item.product === "book") {
+      try {
+        const layout = await printedLayout(item);
+        data = {
+          ...reportFor(
+            member,
+            layout.legacyPages ? { ...item, start: undefined } : item,
+            active(item) ? item.plan.answers : undefined
+          ),
+          ...layout,
+        };
+      } catch (error) {
+        // 旧单仅在确实缺分时保留原件和已有记录，不展示未经核对的新版。
+        if (!(error instanceof MissingScoreError)) throw error;
+        await printedLayout(item);
+      }
+    }
+    const originalOnly = item.product === "book" && !data;
+    const plan =
+      !originalOnly && active(item) ? weeklyView(item.plan, libraries()) : null;
     const view = data ? interactiveView(data, { issueDay: item.start }) : null;
     if (view) {
       // 同一份問卷對週方案和閱讀日曆生效，不把私密補充文字交給前端。
@@ -136,6 +189,13 @@ export function workspace(member: Member, dep: Dependencies) {
         : undefined,
       recent: (item.messages ?? [])
         .filter(m => m.scope === "report" || active(item))
+        // 原件不变。随书方案调整或到期后，不把旧版食材当作当前建议重显。
+        .filter(
+          m =>
+            !item.input?.youth ||
+            (active(item) && m.planRevision === item.plan.revision) ||
+            !m.reply.sources.some(s => /^(personal-youth-|menu-)/.test(s.id))
+        )
         .map(({ question, reply, conversationId, scope }) => ({
           question,
           reply,
@@ -201,6 +261,15 @@ export function workspace(member: Member, dep: Dependencies) {
     if (item.pendingAnswer) throw new ReadingError("请先核对上次问答。");
     if (event.type === "clear") {
       // 清除同时撤销在途回写。即使年期已满也可清理。
+      let months: Report["months"] | undefined;
+      try {
+        months = report(item)?.months;
+      } catch (error) {
+        if (!(error instanceof MissingScoreError) || item.product !== "book")
+          throw error;
+        // 只允许已核原件的旧单清除。缺分时不复用旧问卷、日程或厨房资料。
+        await printedLayout(item);
+      }
       delete item.messages;
       delete item.schedule;
       delete item.operation;
@@ -209,9 +278,10 @@ export function workspace(member: Member, dep: Dependencies) {
         plan: item.plan,
         lib: libraries(),
         event,
-        months: report(item)?.months,
+        months,
       });
       await account.save(state, version);
+      if (item.product === "book" && !months) return null;
       return active(item) ? weeklyView(item.plan, libraries()) : null;
     }
     if (!active(item)) denied();
@@ -319,7 +389,7 @@ export function workspace(member: Member, dep: Dependencies) {
   }
   async function chat(id: string, raw: ChatRequest) {
     const req = chatRequestSchema.parse(raw);
-    const alert = healthAlert(req.question);
+    const alert = readingAlert(req.scope, req.question);
     if (alert !== "none") return chatLocalReply(alert);
     const { item } = await account.lookup(id);
     const check = (entry: RecordItem) => {
@@ -365,15 +435,26 @@ export function workspace(member: Member, dep: Dependencies) {
       const preferences =
         req.scope === "wellness"
           ? current.plan.answers
-          : hasPlan && req.scope === "report" && req.reference.page
+          : hasPlan &&
+              req.scope === "report" &&
+              (req.reference.page ||
+                (current.input?.youth &&
+                  (req.reference.month || req.reference.date)))
             ? { menuStyle, restrictFood, supplement }
             : undefined;
+      const layout =
+        current.product === "book" && req.scope !== "weekly"
+          ? await printedLayout(current)
+          : { legacyPages: false };
       const data =
         current.product === "book"
           ? {
-              ...reportFor(member, current, preferences),
-              legacyPages:
-                req.scope !== "weekly" && (await printedLayout(current)),
+              ...reportFor(
+                member,
+                layout.legacyPages ? { ...current, start: undefined } : current,
+                preferences
+              ),
+              ...layout,
             }
           : undefined;
       if (
@@ -383,10 +464,19 @@ export function workspace(member: Member, dep: Dependencies) {
         req.reference.date < current.start
       )
         throw new ReadingError("所选日期早于命书起始日，未扣积分。");
-      const medical =
+      const pages =
         data &&
-        req.reference.page &&
-        bookSequence(data)[req.reference.page - 1] === "medical";
+        (req.reference.page || req.reference.month || req.reference.date)
+          ? bookSequence(data)
+          : [];
+      const page = req.reference.page
+        ? pages[req.reference.page - 1]
+        : undefined;
+      const medical = page === "medical";
+      // 同一节月或同一天可从选择器和原书页进入，其余引用只续接原范围。
+      const references = calendarReferences(req, data, pages) ?? [
+        req.reference,
+      ];
       // 原書回答仍可回看。問卷換版後不再轉送舊內容，預防對照也不能混進一般章節。
       const history = (current.messages ?? [])
         .filter(
@@ -395,15 +485,36 @@ export function workspace(member: Member, dep: Dependencies) {
             m.scope === req.scope &&
             m.planRevision === current.plan.revision &&
             (req.scope !== "report" ||
-              !m.reply.sources.some(s => s.id.startsWith("topic-") || s.url) ||
+              !m.reply.sources.some(
+                s =>
+                  s.id.startsWith("topic-") ||
+                  s.id.startsWith("personal-") ||
+                  s.url
+              ) ||
               (hasPlan && medical))
         )
+        .filter(m => {
+          if (req.scope !== "report") return true;
+          // 不同页可能共用同一来源，按原请求复核，避免切回原局时混入岁月日的答复。
+          return references.some(
+            reference =>
+              m.fingerprint ===
+              sha(
+                encode({
+                  ...req,
+                  requestId: m.requestId,
+                  reference,
+                  question: m.question,
+                })
+              )
+          );
+        })
         .slice(-6)
         .map(m => ({ question: m.question, answer: m.reply.answer }));
       const reply = await dep.ask(req, {
         report:
           data && !data.legacyPages && req.scope !== "weekly"
-            ? fromIssueDay(data, current.start)
+            ? readingFromIssueDay(data, current.start)
             : data,
         plan: hasPlan ? current.plan : undefined,
         history,

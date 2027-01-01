@@ -186,7 +186,7 @@ describe("逐月三栏：分栏", () => {
     expect(out.career).toEqual(["戊癸合 · 印星戊、食伤癸", "另见：x"]);
   });
 
-  it("2027 戊申月：申寅冲进财、情两栏，月建干支与起止取引擎值；无引动的格写「平」；暗合提示列出合被冲、暗合被穿", () => {
+  it("2027 戊申月：申寅冲进财、情两栏，月建干支与起止取引擎值；无引动的格写「平」；逐月只提示明合受冲穿", () => {
     const facts = monthsOf(chartA, 2027).map(monthFactFromContext);
     const y = yearOf(chartA, 2027, "丙寅", "丁未");
     const g = buildMonthGridYear({ chart: chartA, year: y, facts, columns: ["wealth", "relationship", "career"] });
@@ -206,9 +206,9 @@ describe("逐月三栏：分栏", () => {
     expect((shen.hiddenNotesZh ?? []).some((x) => x.indexOf("申穿") >= 0)).toBe(false);
     // 天干相克不进逐月（原局结构表里有）
     expect(g.rows.every((r) => Object.values(r.cells).every((c) => c!.triggersZh.every((t) => !/^.克/.test(t))))).toBe(true);
-    // 丑月：丑午见面就穿，穿动原局午亥暗合
+    // 丑月仍有丑午穿，月表不另列暗合
     expect(g.rows[11]!.ganzhi).toBe("癸丑");
-    expect(hiddenCombineNotesOf(chartA, facts[11]!)).toContain("原局午亥暗合（丁壬、己甲），本月流月丑穿年支午，暗合被穿动");
+    expect(hiddenCombineNotesOf(chartA, facts[11]!).some(note => note.includes("暗合"))).toBe(false);
     expect(monthGridCellLines(undefined)).toEqual({ triggers: [], textZh: "平", flat: true });
   });
 

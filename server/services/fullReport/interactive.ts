@@ -1,4 +1,11 @@
+import { annualBirthAction, fundingAction } from "./readingNotes";
+import { checkedBirthPalaces } from "./engine/birthReading";
+import { monthCashNote, monthWorkNote } from "./engine/birthMonth";
+import { z } from "zod";
+import { qimenLabels, qimenMethods } from "../../../shared/qimenMethod";
+import { matchesBirthLayout, validPillar } from "../../../shared/bazi/yinPan";
 import type {
+  BirthGrid,
   FullReportView,
   ReportPoint,
   ReportReminder,
@@ -11,9 +18,9 @@ import type {
 } from "../../../shared/fullReportView";
 import { checkLibraries } from "./dossier";
 import { seasonKitchen } from "./book/seasonKitchen";
-import { practicalCheck } from "./book/month";
+import { practicalCheck, displayedEvents } from "./book/month";
 import { elementCycle } from "./book/elementTabs";
-import { fromIssueDay } from "./issueRange";
+import { readingFromIssueDay } from "./issueRange";
 import { relationshipWindows } from "./engine/relationshipAdvice";
 import { interfaceText } from "./language";
 import { periodFrom, TIME_ZONE } from "./period";
@@ -125,6 +132,49 @@ function wellnessGuide(d: Report) {
     )
       return invalid();
 
+    if (d.kitchen.youth) {
+      if (!guide.comparisons.length) {
+        guide.scope = "家长和学生按实际需要安排作息，节气按北京时间列出。";
+        guide.safety = "饮食由家长核对，已有饮食或活动限制时优先遵守。";
+        const citations = [guide.calendar];
+        if (d.kitchen.age === 0)
+          for (const [slug, title, locator] of [
+            [
+              "when-what-and-how-to-introduce-solid-foods",
+              "开始辅食",
+              "准备信号与质地",
+            ],
+            ["choking-hazards", "防范进食噎呛", "食物处理与进食看护"],
+          ])
+            citations.push({
+              title,
+              publisher: "美国疾病控制与预防中心",
+              region: "美国",
+              version: "网页",
+              checkedAt: "2026-12-30",
+              locator,
+              url:
+                "https://www.cdc.gov/infant-toddler-nutrition/foods-and-drinks/" +
+                slug +
+                ".html",
+            });
+        guide.comparisons.push({
+          title: "家庭日程",
+          audience: "家长和学生",
+          readings: [],
+          traditional: "节气标记时序。",
+          modern: "按当地环境和孩子的实际需要安排。",
+          evidence: "节气按北京时间标注。",
+          agreement: "按季节调整日常安排。",
+          difference: "节气和当地的天气可能不一致。",
+          uncertainty: "不能用日分判断身体情况。",
+          exceptions: guide.safety,
+          seekCare: "成长和饮食有疑问时由家长咨询儿科医生。",
+          citations,
+        });
+      }
+      return { excerpt, comparison: 0 };
+    }
     // 相同主題可重用現代預防對照，當期的冷熱、限水及急救來源則須逐節選取。
     const ids = new Set([focus]);
     if (climateFocus) ids.add(climateFocus);
@@ -261,6 +311,59 @@ function analysisOf({ analysis: a }: Report): ViewAnalysis {
   };
 }
 
+// 服务端只投影可读宫位，显式过滤以后可能附带的私库字段。
+const outer = z
+  .number()
+  .int()
+  .min(1)
+  .max(9)
+  .refine(n => n !== 5);
+const gridSchema = z.object({
+  method: z.enum(qimenMethods),
+  pillars: z.array(z.string().refine(validPillar)).length(4),
+  dun: z.enum(["阴", "阳"]),
+  ju: z.number().int().min(1).max(9),
+  chief: outer,
+  gate: outer,
+  day: outer,
+  hour: outer,
+  cells: z
+    .array(
+      z.object({
+        n: z.number().int(),
+        name: z.string(),
+        sky: z.string().regex(/^[乙丙丁戊己庚辛壬癸]{0,2}$/),
+        ground: z.string().regex(/^[乙丙丁戊己庚辛壬癸]{1,2}$/),
+        star: z.string().regex(/^[蓬任冲辅英芮柱心]?$/),
+        door: z.string().regex(/^[休生伤杜景死惊开]?$/),
+        god: z.enum([
+          "",
+          "值符",
+          "腾蛇",
+          "太阴",
+          "六合",
+          "白虎",
+          "玄武",
+          "九地",
+          "九天",
+        ]),
+        void: z.boolean(),
+        horse: z.boolean(),
+        pressure: z.boolean(),
+      })
+    )
+    .length(9),
+});
+
+function readGrid(value: unknown, name: string): BirthGrid {
+  const parsed = gridSchema.safeParse(value);
+  if (!parsed.success) return invalid();
+  const g = parsed.data;
+  if (qimenLabels[g.method] !== cn(name) || !matchesBirthLayout(g))
+    return invalid();
+  return g;
+}
+
 // 只能接收服务端完成归属校验后生成的报告。长版授权由调用端从已核实的权益提供。
 export function interactiveView(
   d: Report & { legacyPages?: boolean },
@@ -279,9 +382,10 @@ export function interactiveView(
   // 先按完整节月验算，再取本单的可见范围。旧版原书的首月仍按原件显示。
   const visible =
     options?.issueDay !== undefined && !d.legacyPages && d.scope === "basic"
-      ? fromIssueDay(d, options.issueDay)
+      ? readingFromIssueDay(d, options.issueDay)
       : d;
   const { guide, locate } = wellnessGuide(d);
+  const youth = d.kitchen.youth;
   const periods = periodFrom(d.months[0].id);
   const annual = periods.filter(
     m => d.scope === "extended" || m.year < periods[0].year + 5
@@ -293,6 +397,28 @@ export function interactiveView(
     d.analysis.capacity.rows.some(r => !yearIds.includes(r.year))
   )
     return invalid();
+  // 出生盘固定，旧书允许整册未排，新书不得缺年或在不同年份混入别的排法。
+  const firstBirth = d.years[0]?.birthReading;
+  if (
+    d.years.some(({ birthReading: b }) =>
+      firstBirth === undefined
+        ? b !== undefined
+        : !b ||
+          !firstBirth ||
+          !Array.isArray(b.rows) ||
+          !b.rows.length ||
+          !b.name ||
+          b.name !== firstBirth.name ||
+          b.natal !== firstBirth.natal ||
+          !b.natal.startsWith(b.name) ||
+          b.rules !== firstBirth.rules
+    )
+  )
+    return invalid();
+  const grid =
+    firstBirth?.grid === undefined
+      ? undefined
+      : readGrid(firstBirth.grid, firstBirth.name);
   const years = d.years.map((y, i) => {
     const t = d.annualPeriods[i],
       calendar = annual.filter(m => m.year === y.year);
@@ -305,13 +431,84 @@ export function interactiveView(
     )
       return invalid();
     const issued = visible.annualPeriods[i];
+    const birth = visible.years[i].birthReading;
+    if (birth) {
+      if (grid) {
+        if (
+          i &&
+          JSON.stringify(readGrid(birth.grid, birth.name)) !==
+            JSON.stringify(grid)
+        )
+          return invalid();
+      } else if (
+        birth.grid !== undefined ||
+        birth.rows.some(r => r.palaces !== undefined)
+      )
+        return invalid();
+    }
+    if (
+      birth &&
+      (birth.rows.length !== issued.phases.length ||
+        birth.rows.some((r, j) => {
+          const phase = issued.phases[j];
+          return (
+            r.start !== phase.start ||
+            r.endExclusive !== phase.endExclusive ||
+            r.luck !== phase.luck ||
+            r.active !== phase.active ||
+            r.early !== phase.early
+          );
+        }))
+    )
+      return invalid();
     return {
       year: y.year,
       pillar: y.pillar,
       start: issued.start,
       endExclusive: t.endExclusive,
       phases: phases(issued.phases),
-      timing: timing(y, issued.phases),
+      timing: youth ? [] : timing(y, issued.phases),
+      ...(birth
+        ? {
+            birthReading: {
+              ...(grid ? { grid } : {}),
+              natal: cn(birth.natal),
+              rules: cn(birth.rules),
+              rows: birth.rows.map(row => {
+                const {
+                  start,
+                  endExclusive,
+                  luck,
+                  active,
+                  early,
+                  evidence,
+                  detail,
+                  palaces,
+                } = row;
+                return {
+                  start,
+                  endExclusive,
+                  luck,
+                  active,
+                  early,
+                  ...(grid
+                    ? {
+                        palaces:
+                          checkedBirthPalaces(
+                            grid,
+                            y.pillar,
+                            active,
+                            palaces
+                          ) ?? invalid(),
+                      }
+                    : {}),
+                  evidence: cn(evidence),
+                  detail: cn(youth ? detail : detail + fundingAction(row)),
+                };
+              }),
+            },
+          }
+        : {}),
       money: point(y.money),
       work: point(y.work),
       home: point(y.home),
@@ -321,7 +518,14 @@ export function interactiveView(
         d.scope === "basic"
           ? cn(y.summary)
           : [y.work, y.money, y.home].map(x => cn(x.label)).join("，") + "。",
-      remedy: d.scope === "basic" ? cn(y.remedy) : cn(y.capacity.label),
+      remedy:
+        d.scope === "basic"
+          ? cn(
+              youth
+                ? y.remedy
+                : y.remedy + annualBirthAction(birth, d.kitchen?.age)
+            )
+          : cn(y.capacity.label),
     };
   });
   const reminders: ReportReminder[] = [];
@@ -363,13 +567,9 @@ export function interactiveView(
       };
     });
     // 与精简本的行动表相同，补注优先；无补注时只给当前情境对应的条件。
-    const notes = m.events.filter(e => e.basis);
-    const household =
-      !notes.length && m.tendency.startsWith("若")
-        ? m.events.find(e => ["感情", "家庭", "出行"].includes(e.theme))
-        : undefined;
+    const notes = displayedEvents(m);
     const practical = practicalCheck(m);
-    const selected = notes.length ? notes : [household ?? practical.event];
+    const selected = notes.length ? notes : [practical.event];
     const events = selected.map(e => ({
       theme: cn(e.theme),
       trigger: cn(e.trigger),
@@ -447,6 +647,14 @@ export function interactiveView(
         track: cn(plan.week),
         advice: cn(plan.routine + plan.habit + plan.frequency + plan.climate),
         caution: cn(plan.exception + (plan.extraCaution ?? "")),
+        ...(youth && meal
+          ? {
+              advice: cn(meal.routine),
+              track: cn(issued.remedy),
+              alternative: cn(issued.events[0].act),
+              caution: "请家人按实际需要调整安排。饮食限制优先。",
+            }
+          : {}),
         ...(meal ? { clothing: cn(meal.clothing) } : {}),
         ...(meal && plan.suppressMenu === false
           ? {
@@ -465,9 +673,11 @@ export function interactiveView(
         at: t.at,
         longitude: t.longitude,
         name: t.name,
-        label: cn(v.plan.label),
+        label: youth ? t.name + " · 日常安排" : cn(v.plan.label),
       };
     });
+    const position = monthWorkNote(issued.basis);
+    const cash = monthCashNote(issued.basis);
     return {
       id: m.id,
       year: m.year,
@@ -476,17 +686,20 @@ export function interactiveView(
       start: issued.start,
       endExclusive: m.endExclusive,
       phases: phases(issued.phases),
-      timing: timing(issued, issued.phases),
+      timing: youth ? [] : timing(issued, issued.phases),
       money: point(m.money),
       work: point(m.work),
       tag: cn(m.tag),
-      tendency: d.scope === "basic" ? cn(m.tendency) : events[0].trigger,
-      action: d.scope === "basic" ? cn(m.action) : events[0].act,
-      remedy: d.scope === "basic" ? cn(m.remedy) : events[0].review,
-      check:
-        notes.length || household
-          ? events.map(e => e.trigger + "，" + e.act).join(" ")
-          : cn(practical.copy),
+      tendency:
+        (d.scope === "basic" ? cn(m.tendency) : events[0].trigger) +
+        (position ? " " + cn(position) + "。" : ""),
+      action: d.scope === "basic" ? cn(issued.action) : events[0].act,
+      remedy:
+        (d.scope === "basic" ? cn(m.remedy) : events[0].review) +
+        (cash ? " " + cn(cash) + "。" : ""),
+      check: notes.length
+        ? events.map(e => e.trigger + "，" + e.act).join(" ")
+        : cn(practical.copy),
       events,
       terms: terms.filter(t => t.endExclusive > issued.start),
       days: days.filter(day => day.date >= issued.start),
@@ -521,6 +734,13 @@ export function interactiveView(
     analysis: analysisOf(d),
     years,
     months,
+    ...(youth
+      ? {
+          youth,
+          learningLabel:
+            d.kitchen.age! < 6 ? ("陪伴" as const) : ("学习" as const),
+        }
+      : {}),
     guide,
     wellness: months.flatMap(m => m.terms),
     reminders,

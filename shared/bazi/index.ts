@@ -47,3 +47,5 @@ export * from "./yinFood";
 export * from "./fromTomb";
 export * from "./sourceGuard";
 export * from "./gainTools";
+export { birthYinSeed, restoreYinPan, projectYinPeriod, YIN_METHOD, type BirthSeed } from "./yinBirth";
+export { getBirthQimenYears } from "./qimenYears";

@@ -136,7 +136,7 @@ describe("原局结构表与成文输入：不带化出的五行、不带空亡"
     expect("void" in w).toBe(false);
     expect(JSON.stringify(w)).not.toMatch(/voidBranches/);
     const withSelf = monthRelationsForWriter({ ...(f.relations as Record<string, unknown>), selfCombines: [{ ganzhi: "丙戌", element: "水" }], relations: { stems: [{ type: "stemCombine", members: [], element: "金" }], branches: [] } }) as { selfCombines: Array<Record<string, unknown>>; relations: { stems: Array<Record<string, unknown>> } };
-    expect("element" in withSelf.selfCombines[0]!).toBe(false);
+    expect(withSelf.selfCombines).toEqual([]);
     expect("element" in withSelf.relations.stems[0]!).toBe(false);
   });
 });
@@ -256,8 +256,11 @@ describe("虚透要写何时填实；往后大势附大运层的判定", () => {
     expect(fillVirtualBlockedBy({ type: "fill", stemPosition: "year", stem: "乙", by: { position: "annual", char: "未" }, via: "realRoot" }, yearOf(W, 2027, null, "丁未"))).toBe("被月支子穿");
   });
   it("第三关：填实那一年同年承载（家里的比、印）被岁运冲穿刑坏的，写见根但填不实；承载悬殊强、穿错方向、起运前月柱都不算", () => {
-    // 乙亥 庚子 戊午 壬子：日支午（正印）是承载、火只有它一个。2023 癸卯卯（乙之禄）到；同年大运子冲日支午——承载受伤，填不实
-    const H = chartOf(["乙亥", "庚子", "戊午", "壬子"], "male");
+    // 先前的夹具在第二关就遇子卯穿，另取无子原局单独覆盖第三关。
+    const withZi = chartOf(["乙亥", "庚子", "戊午", "壬子"], "male");
+    expect(fillVirtualBlockedBy({ type: "fill", stemPosition: "year", stem: "乙", by: { position: "annual", char: "卯" }, via: "realRoot" }, yearOf(withZi, 2023, "甲子", "癸卯"))).toBe("被月支子穿");
+    // 乙亥 辛亥 戊午 癸亥：日支午（正印）是承载、火只有它一个。2023 癸卯卯（乙之禄）到；同年大运子冲日支午——承载受伤，填不实
+    const H = chartOf(["乙亥", "辛亥", "戊午", "癸亥"], "male");
     const hurt = yearOf(H, 2023, "甲子", "癸卯");
     expect(fillCarrierHurtBy(H, hurt)).toBe("日支午被大运支子冲");
     const lines = flowFactsOf(H, "relationship", hurt).flowFactsZh!;
@@ -275,7 +278,7 @@ describe("虚透要写何时填实；往后大势附大运层的判定", () => {
     expect(fillCarrierHurtBy(H, harmIn as never)).toBe("日支午被流年支丑穿");
     // 起运之前月柱当大运：大运层的子就是原局月支，不当作来的字
     const pre = { monthAsLuck: { ganzhi: "庚子" }, relations: { branches: [{ type: "sixClash", effective: true, members: [{ position: "day", char: "午" }, { position: "luck", char: "子" }] }] } };
-    expect(fillCarrierHurtBy(H, pre as never)).toBe(null);
+    expect(fillCarrierHurtBy(withZi, pre as never)).toBe(null);
   });
 
   it("往后大势：每段只附大运那一层的判定，不带年份", () => {

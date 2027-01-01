@@ -203,8 +203,15 @@ export function flattenStructure(groups: readonly { key?: string; familyZh: stri
   return out;
 }
 
+/** 网页和打印版共用。恢复历史月表时只显示仍适用的引动。 */
+const monthlyEntry = (text: string) => !/暗合|自合|遥合|遙合/.test(text);
+export function monthGridRows<T extends { hiddenNotesZh?: string[] }>(rows: readonly T[]) {
+  return rows.map(row => ({ ...row, hiddenNotesZh: row.hiddenNotesZh?.filter(monthlyEntry) }));
+}
+
 /** 逐月三栏的一格要显示的内容：引动关系逐条，接一句意思；没有引动写「平」 */
 export function monthGridCellLines(cell: { triggersZh: readonly string[]; textZh: string } | undefined): { triggers: string[]; textZh: string; flat: boolean } {
-  if (!cell || !cell.triggersZh.length) return { triggers: [], textZh: "平", flat: true };
-  return { triggers: cell.triggersZh.slice(), textZh: cell.textZh, flat: false };
+  const triggers = cell?.triggersZh.filter(monthlyEntry) ?? [];
+  if (!cell || !triggers.length) return { triggers, textZh: "平", flat: true };
+  return { triggers, textZh: monthlyEntry(cell.textZh) ? cell.textZh : "", flat: false };
 }

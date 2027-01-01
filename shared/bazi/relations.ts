@@ -13,6 +13,7 @@ import {
   BRANCHES, BRANCH_ELEMENT, HIDDEN_STEMS, STEMS, STEM_ELEMENT, controls, generates, stemYinYang,
   type Branch, type Element, type Stem,
 } from "./constants";
+import { youXuTerms } from "./youXuTerms";
 import { DEFAULT_FORCE_RATIO, branchPartyForce, compareForce, tombPartyForce } from "./strength";
 
 /** 关系检测中的位置标签：原局四柱，或 大运、流年（及测试中可用任意字符串） */
@@ -58,9 +59,9 @@ export type RelationDistance = "samePillar" | "adjacent" | "gap1" | "gap2" | "cr
  *   · 三刑只论丑未戌（主体系）：三字俱全（原局任意位置，不需相邻）列「三刑」（命占三刑），不论距离；
  *     只见两字：丑未按冲（不另列刑），未戌、丑戌按刑；
  *   · 寅巳申拆开各论（主体系）：寅巳按穿、巳申按合、寅申按冲；不列寅巳申三刑；
- *   · 子卯只论破不论刑；没有自刑（主体系）；
- *   · 相破只有子卯、卯午两组（主体系）：子卯有条件，见 {@link BranchRelation.conditionStatus}；卯午 1.7.0 起相见即破；
- *   · 六穿：子未、丑午见面就穿；卯辰、申亥两字相邻（原局相邻柱）或运岁来字与原局字力量到位才穿，否则标条件不成立
+ *   · 子卯论穿，不论破、刑；没有自刑（主体系）；
+ *   · 相破只论卯午，见面即破；
+ *   · 相穿：子卯、子未、丑午见面就穿；卯辰、申亥两字相邻（原局相邻柱）或运岁来字与原局字力量到位才穿，否则标条件不成立
  *     （notMet，effective = false）并写明原因（1.9.0 起，站长 2026-12-04 定案）；寅巳平常论木生火、寅为湿木才穿，
  *     酉戌分金水旺 / 火土燥 / 戌旁有水三种情况（1.11.0 起，站长 2026-12-06 按主体系，见 {@link yinSiCondition}、{@link youXuCondition}）；
  *   · 三合两字之「拱」按 {@link ArchMode} 判位置条件（1.8.0 起缺省 anyTwo：三合局中任意两字即成拱，含运岁来的字；
@@ -104,7 +105,7 @@ export const DEFAULT_ARCH_MODE: ArchMode = "anyTwo";
  * - 成局照算：三合 / 三会全局（含「原局两字 + 运或岁一字」，以及「大运一字 + 流年一字 + 原局一字」这类要运岁配合的）照常成立；
  *   三会须至少一字是原局的（1.10.1 起；运、岁、流月三字凑成、原局一字不占的不列），且三会只列示、不增力。
  *   不算的只是运岁两字之间的两两冲刑合穿破。三刑（丑戌未三字俱全）同理照算。
- * - 大运干支自身的自合不看（extras.detectExtrasWithExternal 标 effective = false），流年、流月的自合照看。
+ * - 自合只看原局。逐月、逐日不另取暗合。
  * - 大运与流年（流月）之间的暗合、反吟同样标不作用；伏吟（运岁同字，岁运并临）不在此列，照常列出。
  * - 大运、流年各自与原局的作用不变；流年与流月之间不受影响。
  * true = 旧行为（1.7.0 及以前）：运岁之间照常作用。
@@ -479,16 +480,16 @@ export const BRANCH_HARMS: ReadonlyArray<readonly [Branch, Branch]> = [
 export const BRANCH_DESTRUCTIONS: ReadonlyArray<readonly [Branch, Branch]> = [
   ["子", "酉"], ["卯", "午"], ["辰", "丑"], ["未", "戌"], ["寅", "亥"], ["巳", "申"],
 ];
-/** mangpai 口径的相破（不分方向）：只有子卯、卯午两组（主体系明说只有两组） */
+/** mangpai 口径的相破（不分方向）：只论卯午 */
 export const BRANCH_DESTRUCTIONS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
-  ["子", "卯"], ["卯", "午"],
+  ["卯", "午"],
 ];
 /** mangpai 口径下两字即刑的组：丑戌、未戌（丑未按冲，主体系） */
 export const BRANCH_PAIR_PUNISHMENTS_MANGPAI: ReadonlyArray<readonly [Branch, Branch]> = [
   ["丑", "戌"], ["戌", "未"],
 ];
-/** mangpai 口径见面就穿的两组（主体系：无条件相穿） */
-export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]> = [["子", "未"], ["丑", "午"]];
+/** mangpai 口径见面就穿的组合（主体系：无条件相穿） */
+export const BRANCH_HARMS_UNCONDITIONAL: ReadonlyArray<readonly [Branch, Branch]> = [["子", "未"], ["丑", "午"], ["子", "卯"]];
 /**
  * mangpai 口径有条件相穿（主体系）：[可穿者, 被穿者, 条件说明]。
  * 方向按主体系：巳永不穿寅、亥永不穿申；酉戌视燥湿而定。
@@ -724,8 +725,8 @@ export const BRANCH_ARCHES: ReadonlyArray<readonly [Branch, Branch, Branch, Elem
 const WANG_POSITIONS: readonly string[] = ["month", "hour"];
 
 const BASIS_PUNISH = "按主体系取法：三刑只论丑未戌；丑未按冲，未戌、丑戌按刑；三字俱全为命占三刑，不需相邻";
-const BASIS_PO = "按主体系取法：相破只有子卯、卯午两组；子卯平时论相生，太寒、太多才成破；卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
-const BASIS_HARM = "按主体系取法：子未、丑午见面就穿；卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；寅巳平常论木生火，寅为湿木或木火极燥才穿；酉戌分情况：金水旺酉穿戌，火土燥戌克酉，戌旁有水戌生酉（站长 2026-12-06 定案）";
+const BASIS_PO = "按主体系取法：卯午相见即破，太寒、太多时破得重（站长 2026-12-04 定案）";
+const BASIS_HARM = "按主体系取法：子卯、子未、丑午见面就穿；卯辰、申亥两字相邻或力量到位才穿（站长 2026-12-04 定案）；寅巳平常论木生火，寅为湿木或木火极燥才穿；酉戌分情况：金水旺酉穿戌，火土燥戌克酉，戌旁有水戌生酉（站长 2026-12-06 定案）";
 const BASIS_ARCH = "三合局中任意两字即成拱，不要求相邻或同在月支时支，含运岁来的字（站长 2026-12-04 定案，缺省 anyTwo）；旧口径「两字相邻或都在旺点、亥未见面就拱」保留为 adjacentOrWang 选项";
 
 /** 冬令（局寒的月令）：亥子丑 */
@@ -756,19 +757,6 @@ export function maoWuDestructionSeverity(all: readonly PositionedPillar[]): { se
   return reasons.length
     ? { severity: "heavy", note: `卯午相见即破；${reasons.join("、")}，破得重` }
     : { severity: "normal", note: "卯午相见即破；不太寒、两方不多，按一般论" };
-}
-
-/** mangpai 相破的条件判定（pillars 中位置为 month 的柱视为原局月令） */
-function destructionCondition(
-  pillars: readonly PositionedPillar[], A: Branch, B: Branch,
-): { status: RelationConditionStatus; note: string; severity?: DestructionSeverity } {
-  const monthBranch = pillars.find((p) => p.position === "month")?.branch;
-  if (samePair(A, B, "子", "卯")) {
-    if (monthBranch === "卯") return { status: "notMet", note: "生在卯月，子卯基本不破（论子生卯）" };
-    return { status: "pending", note: "子卯平时论子生卯；水太多、太寒才成破，寒暖多寡待判" };
-  }
-  const sv = maoWuDestructionSeverity(pillars);
-  return { status: "holds", note: sv.note, severity: sv.severity };
 }
 
 /** 拱的条件判定 */
@@ -1026,7 +1014,8 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
           // 戌克酉（火土燥、戌力大）：伤的是酉，方向反过来
           const [from, to] = c.reverse ? [py.position, px.position] : [px.position, py.position];
           out.push({
-            type: "harm", name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"], members,
+            type: "harm", members,
+            ...(x === "酉" && y === "戌" ? youXuTerms(c.status) : { name: "六害", aliases: ["相害", "相穿", "穿", "有条件相穿"] }),
             from, to, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_HARM,
           });
         }
@@ -1039,10 +1028,10 @@ export function detectBranchRelations(all: readonly PositionedPillar[], opts: Re
       if (mangpai) {
         for (const [x, y] of BRANCH_DESTRUCTIONS_MANGPAI) {
           if (!samePair(A, B, x, y)) continue;
-          const c = destructionCondition(pillars, A, B);
+          const c = maoWuDestructionSeverity(pillars);
           out.push({
-            type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: c.status, conditionNote: c.note, basis: BASIS_PO,
-            ...(c.severity ? { severity: c.severity } : {}),
+            type: "destruction", name: "相破", aliases: ["破"], members, conditionStatus: "holds", conditionNote: c.note, basis: BASIS_PO,
+            severity: c.severity,
           });
         }
       } else {

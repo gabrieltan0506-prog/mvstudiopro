@@ -3,8 +3,8 @@
  *
  * 四行的事实由引擎确定性给出（sourceGuardOf），不让模型编。
  * - 出处：这个字从哪儿来——从家里（日时）出来的算自己的，从外面（年月）出来的有别人的份，没有出处是虚透。
- * - 源头分四档：有（相连天干或同柱地支本气）、弱（隔柱，有源头，力量弱）、藏（同柱藏干）、缺。
- * - 护卫：它生出来的字，只要在八个字（四干、四支本气）里就算有；天干的护卫要透出来才算（藏干不算），地支自己的藏干只保它自己不被制绝。
+ * - 源头分四档：有（相连天干或同柱地支本气）、弱（隔柱，有源头，力量弱）、藏（各支藏干，力量弱）、缺。
+ * 护卫逐柱查四干、地支本气与藏干。藏干也要列出，注明力量弱。
  * 源头与护卫不是做功——是雨天的伞、打开的水龙头那样的关系，成文不拿「算不算做功」来说它。
  * 模型只补每行「对你意味着什么」「范围内哪年受影响」和整节的引子、收尾。校验时行数与 key 必须与引擎一致。
  */
@@ -51,7 +51,7 @@ export function sourceGuardRowsOf(chart: BaziChart, engine?: EngineFn): SourceGu
   }
 }
 
-const sideZh = (s: SourceGuardSide) => (s.state === "缺" ? (/不透，不算护卫/.test(s.noteZh) ? `缺（${s.noteZh.replace(/^护卫缺：/, "")}）` : "缺") : `${s.charZh}（${s.whereZh}${s.state === "藏" ? "，藏着、不显" : s.state === "弱" && !/力量弱/.test(s.noteZh) ? "，隔柱，有源头，力量弱" : ""}）${s.noteZh ? `：${s.noteZh}` : ""}`);
+const sideZh = (s: SourceGuardSide) => (s.state === "缺" ? "缺" : `${s.charZh}（${s.whereZh}${s.state === "藏" ? "，藏干，力量弱" : s.state === "弱" && !/力量弱/.test(s.noteZh) ? "，隔柱，有源头，力量弱" : ""}）${s.noteZh ? `：${s.noteZh}` : ""}`);
 
 /** 出处一格给模型看的写法：虚透明写「虚」，有出处写哪一支、归哪一边、白话的意思 */
 const originZh = (r: SourceGuardRow): string => {
@@ -66,7 +66,7 @@ export function sourceGuardPayload(rows: readonly SourceGuardRow[]) {
   return rows.map((r) => ({
     key: r.key,
     labelZh: r.labelZh,
-    charZh: r.char ? `${r.char}（${r.positionZh}${r.tenGodZh ? ` · ${r.tenGodZh}` : ""}）` : "原局天干与地支本气里都没有这个字",
+    charZh: r.char ? `${r.char}（${r.positionZh}${r.tenGodZh ? ` · ${r.tenGodZh}` : ""}）` : "原局天干与地支藏干里都没有这个字",
     originZh: originZh(r),
     sourceZh: sideZh(r.source),
     guardZh: sideZh(r.guard),
@@ -75,10 +75,10 @@ export function sourceGuardPayload(rows: readonly SourceGuardRow[]) {
 }
 
 /** 这一节给模型的字段写法（拼进报告框架指令；输入里没有 chart.sourceGuard 时模型不写这个字段） */
-export const SOURCE_GUARD_INSTRUCTIONS_ZH = `7. sourceGuard「出处 · 源头 · 护卫」（输入 chart.sourceGuard 不为空时才写，否则不要这个字段）：输入已经把自身、财、官、印四项各自的出处（这个字由哪个地支所出）、源头（生它的字）与护卫（它生出来、能替它挡住来克它之字的字）判好。出处是这份报告的特色，照输入写，每一行的 meaningZh 开头先用大白话点出「是自己的还是有别人的份」：从自己这边（日、时）出来的算自己的；从外面（年、月）出来的有别人的份；两边都有的，一半在外面、一半在自己手上；写「虚」的是虚透、没有出处，要等运岁来填实。源头和护卫不是在办事，是雨天的伞、打开的水龙头那样的关系：伞在不在、水龙头开没开，只说有没有、强不强，不要用「算不算做功」「起不起作用」来说它。源头分四档：相连的天干或同一柱的地支＝有；隔着柱＝「有源头，力量弱」；只在同柱藏干里＝藏着、不显；都没有＝缺；斜对着的字（相邻的柱，但一个在上排、一个在下排）之间不论生克，只当隔着柱的源头，记「力量弱」。护卫是它生出来的字：只要在八个字（四个天干、四个地支）里就算有，隔着柱也算；天干的护卫要透出来才算（只藏在地支里的不算，输入已记为缺），地支自己藏的字只保它自己不被制绝。这些事实一个字都不许改：不许把「缺」「虚」写成有，不许把「弱」「藏」写成稳稳地有，也不许另找别的字来补。你只写：
+export const SOURCE_GUARD_INSTRUCTIONS_ZH = `7. sourceGuard「出处 · 源头 · 护卫」（输入 chart.sourceGuard 不为空时才写，否则不要这个字段）：输入已经把自身、财、官、印四项各自的出处（这个字由哪个地支所出）、源头（生它的字）与护卫（它生出来、能替它挡住来克它之字的字）判好。出处是这份报告的特色，照输入写，每一行的 meaningZh 开头先用大白话点出「是自己的还是有别人的份」：从自己这边（日、时）出来的算自己的；从外面（年、月）出来的有别人的份；两边都有的，一半在外面、一半在自己手上；写「虚」的是虚透、没有出处，要等运岁来填实。源头和护卫不是在办事，是雨天的伞、打开的水龙头那样的关系：伞在不在、水龙头开没开，只说有没有、强不强，不要用「算不算做功」「起不起作用」来说它。源头分四档：相连的天干或同一柱的地支＝有；隔着柱＝「有源头，力量弱」；只在藏干里＝藏干，力量弱；都没有＝缺；斜对着的字（相邻的柱，但一个在上排、一个在下排）之间不论生克，只当隔着柱的源头，记「力量弱」。护卫取它生出的五行。四干、四支本气和各支藏干均要查。明藏并见时保留藏干位置，只有藏干时明写哪一支藏哪一个字。源头与护卫的藏干都写「藏干，力量弱」，禁止把藏写成缺或断言一定护得住。这些事实一个字都不许改：不许把「缺」「虚」写成有，不许把「弱」「藏」写成稳稳地有，也不许另找别的字来补。你只写：
    - leadZh 引子（≤160 字）：一两句说这四样里哪样稳、哪样要自己守；
-   - rows：对输入 chart.sourceGuard 的每一行各写一条 {"key", "meaningZh", "yearsZh"}，key 照抄输入、一行不能少也不能多；meaningZh（≤200 字）用大白话说这一行对命主意味着什么（出处在家里的是自己的、在外面的有别人的份，先点一句；有源头有护卫的，放心去用；源头隔着柱的，写「有源头，力量弱」，后劲有但不足；缺源头的，后劲要自己养；缺护卫的，来克的字一到就直接受伤；都缺的，要明写「源头、护卫都缺」并说该怎么守）；yearsZh（≤120 字）只写输入年份范围内哪一年、哪个字来了对这一行有影响（依据 chart.years 的流年、大运干支与命中结论），范围内没有就写「这几年安稳」，范围外的年份不写；
-   - closingZh 收尾（≤160 字）：怎么用这一页——有的放心用，缺的自己补、自己守。`;
+   - rows：对输入 chart.sourceGuard 的每一行各写一条 {"key", "meaningZh", "yearsZh"}，key 照抄输入、一行不能少也不能多；meaningZh（≤200 字）用大白话说这一行对命主意味着什么（出处在家里的是自己的、在外面的有别人的份，先点一句；明藏并见的，只把藏干一项标为力量弱；源头隔着柱的，写「有源头，力量弱」，后劲有但不足；缺源头的，后劲要自己养；缺护卫的，提醒注意现实条件；都缺的，要明写「源头、护卫都缺」并说该怎么守）；yearsZh（≤120 字）只写输入年份范围内哪一年、哪个字来了对这一行有影响（依据 chart.years 的流年、大运干支与命中结论），原局缺的五行要查大运与流年干支和藏干，写清何时补、补哪个字、对事情的影响，换运分前后，仅在藏干出现标「藏干，力量弱」。原局已有藏干不叫补缺，流年未添不抹去大运已有的字。没有补入就如实写，不能推断这几年安稳，范围外的年份不写；
+   - closingZh 收尾（≤160 字）：怎么用这一页——区分有无与力量，说明实际可做的事。`;
 
 export const SOURCE_GUARD_SHAPE_ZH = `,"sourceGuard"?:{"leadZh":string,"rows":[{"key":"self"|"wealth"|"officer"|"seal","meaningZh":string,"yearsZh":string}],"closingZh":string}`;
 
@@ -99,8 +99,10 @@ export function defaultSourceGuardLeadZh(rows: readonly SourceGuardRow[]): strin
   const both = rows.filter((r) => r.effective === "都有效").map((r) => r.labelZh);
   const none = rows.filter((r) => r.effective === "都缺").map((r) => r.labelZh);
   const weak = rows.filter((r) => r.source.state === "弱").map((r) => r.labelZh);
+  const hidden = rows.filter(r => r.guard.state === "藏").map(r => r.labelZh);
   const parts = [
-    both.length ? `${both.join("、")}有源头、有护卫，是稳的` : "",
+    hidden.length ? `${hidden.join("、")}的护卫在藏干，力量弱` : "",
+    both.length ? `${both.join("、")}有源头、有护卫` : "",
     weak.length ? `${weak.join("、")}有源头，但隔着柱，力量弱` : "",
     none.length ? `${none.join("、")}源头、护卫都缺，要自己守` : "",
   ].filter(Boolean);
@@ -119,6 +121,9 @@ function contradicts(row: SourceGuardRow, text: string): boolean {
   const plain = stripMarks(text);
   if (row.source.state === "缺" && /(?:有|不缺)源头/.test(plain) && !/(?:没有|没|无|缺)源头/.test(plain)) return true;
   if (row.guard.state === "缺" && /(?:有|不缺)护卫/.test(plain) && !/(?:没有|没|无|缺)护卫/.test(plain)) return true;
+  if (row.source.state !== "缺" && /(?:未见|没有|没|无|缺)源头|源头(?:都|也)?缺/.test(plain)) return true;
+  if (row.guard.state !== "缺" && /(?:未见|没有|没|无|缺)护卫|护卫(?:都|也)?(?:缺|没有|不算)|不算护卫/.test(plain)) return true;
+  if (row.guard.state === "藏" && /护卫(?:一定|必然|肯定|很强|有力|无力)|一定护得住/.test(plain)) return true;
   if (row.origin?.state === "虚" && /有出处/.test(plain) && !/(?:没有|没|无)出处/.test(plain)) return true;
   return false;
 }

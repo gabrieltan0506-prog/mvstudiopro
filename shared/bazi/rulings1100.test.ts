@@ -73,17 +73,24 @@ describe("酉戌相见：按三种情况判（1.11.0 起，「水有分量照穿
     const [r] = youXu(natal("甲申", "癸酉", "丙戌", "壬子"));
     expect([r!.conditionStatus, r!.from, r!.to]).toEqual(["holds", "month", "day"]);
     expect(r!.conditionNote).toContain("酉穿戌");
+    expect(r!.name).toBe("相穿");
+    expect(r!.aliases).not.toContain("相害");
   });
   it("火土燥、戌力大：戌克酉，按穿论，伤在酉", () => {
     const [r] = youXu([...natal("丙午", "甲午", "戊戌", "丁巳"), P("annual", "己酉")]);
     expect([r!.conditionStatus, r!.from, r!.to]).toEqual(["holds", "day", "annual"]);
     expect(r!.conditionNote).toContain("戌克酉");
+    expect(r!.name).toBe("相穿");
   });
   it("戌旁有水、不燥：戌生酉，相生不论穿", () => {
     const rs = youXu([...natal("戊戌", "丁未", "庚戌", "甲子"), P("annual", "己酉")]);
     const day = rs.find((r) => r.members.some((m) => m.position === "day"))!;
     expect([day.conditionStatus, day.effective]).toEqual(["notMet", false]);
     expect(day.conditionNote).toContain("戌生酉");
+    expect(day.name).toBe("相生");
+    expect(day.aliases).toContain("戌土生酉金");
+    const common = detectBranchRelations(natal("甲申", "癸酉", "丙戌", "壬子"), { profile: "common" });
+    expect(common.find(r => r.type === "harm" && r.members.some(m => m.char === "酉"))?.name).toBe("六害");
   });
   it("戌旁挨火（相邻柱午）：戌克酉，伤在酉；力量相当、旁边无水也无火：论相生，不穿", () => {
     const [r] = youXu(natal("甲寅", "乙酉", "丙戌", "丙午"));

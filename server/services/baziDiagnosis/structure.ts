@@ -515,7 +515,7 @@ export function addRelationsToIndex(
   for (const r of src.relations?.branches ?? []) if (!isHiddenFromWriter(r) && !isDirectionalRelation(r)) index.entries.push({ families: BRANCH_FAMILIES[r.type] ?? [], chars: r.members.map((m) => m.char) });
   // 子巳不相邻的暗合待定，不作出处（成文不得把它写成确定的暗合）
   for (const h of src.hiddenCombines ?? []) if (!isHiddenFromWriter(h) && h.conditionStatus !== "pending") index.entries.push({ families: ["暗合"], chars: h.members.map((m) => m.char) });
-  for (const s of src.selfCombines ?? []) if (!isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
+  for (const s of src.selfCombines ?? []) if (isNatal(s.position) && !isHiddenFromWriter(s) && index.selfCombines.indexOf(s.ganzhi) < 0) index.selfCombines.push(s.ganzhi);
   return index;
 }
 
@@ -524,8 +524,8 @@ export function monthRelationsOf(f: Pick<BaziMonthFact, "relations">): { relatio
   const r = (f.relations ?? {}) as Record<string, unknown>;
   return {
     relations: r.relations as RelationSet | undefined,
-    hiddenCombines: r.hiddenCombines as HiddenCombine[] | undefined,
-    selfCombines: r.selfCombines as SelfCombine[] | undefined,
+    hiddenCombines: [],
+    selfCombines: [],
     fuyin: r.fuyin as FuyinFanyin[] | undefined,
     fanyin: r.fanyin as FuyinFanyin[] | undefined,
   };
@@ -585,6 +585,10 @@ function luckWhenZh(ms: readonly { position: string; char: string }[], kind: "st
   if (!m) return "";
   const seg = segs.find((g) => g.luck && (kind === "stem" ? g.luck.stem : g.luck.branch) === m.char && (g.half === kind || g.half === "whole"));
   if (!seg) return "";
+  // 已进气的同一步运跨过实交时刻，两段同字当令，不把实交日写成关系的截止日。
+  if (segs.length === 2 && seg === segs[0] && seg.earlyEntry && !segs[1].earlyEntry &&
+      !seg.approximate && !segs[1].approximate && seg.to && seg.to === segs[1].from &&
+      seg.luck && seg.luck.step === segs[1].luck?.step && seg.half === segs[1].half) return "";
   const day = (t: string | null) => (t ? t.slice(0, 10) : null);
   const range = seg.from && seg.to
     ? (segs[0] === seg ? `至 ${day(seg.to)}` : segs[segs.length - 1] === seg ? `${day(seg.from)} 起` : `${day(seg.from)} 至 ${day(seg.to)}`)

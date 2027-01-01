@@ -17,6 +17,7 @@
  *   除非显式写「日主」，日干不算任何十神。
  * - 地支关系成员的十神按本气；天干关系成员按天干十神。
  */
+import { crossYearTransitionZh } from "../bazi/transitionText";
 import { z } from "zod";
 import {
   BRANCHES, BRANCH_ELEMENT, CHANGSHENG_STAGES, HIDDEN_STEMS, LU, STEMS, STEM_ELEMENT, changshengStage, controls, daxianOf,
@@ -730,7 +731,6 @@ const hiddenCombine = def({
     let list = [
       ...(a.external === undefined || a.external === "none" ? chart.natal.hiddenCombines : []),
       ...(year && a.external !== "none" && a.external !== "monthFlow" ? year.hiddenCombines : []),
-      ...(ctx.month && a.external !== "none" ? ctx.month.hiddenCombines : []),
     ];
     if (a.external === "luck" || a.external === "annual" || a.external === "monthFlow") list = list.filter((h) => h.members.some((m) => m.position === a.external));
     list = list.filter((h) => distanceOk(distanceOf(h), a));
@@ -783,9 +783,9 @@ const selfCombine = def({
     min: count.optional(),
   }),
   evaluate: (ctx, a) => {
-    const { chart, year } = ctx;
-    if (chart.natal.selfCombines === undefined || (year && year.selfCombines === undefined)) throw new BaziUndeterminedError("盘面缺自合字段（引擎版本过旧）");
-    const list = [...chart.natal.selfCombines, ...(year ? year.selfCombines : []), ...(ctx.month?.selfCombines ?? [])];
+    const { chart } = ctx;
+    if (chart.natal.selfCombines === undefined) throw new BaziUndeterminedError("盘面缺自合字段（引擎版本过旧）");
+    const list = chart.natal.selfCombines;
     const wanted = a.positions ?? NATAL;
     const hits = list.filter((s) => {
       if (s.effective === false) return false; // 大运自合不看（引擎 1.8.0 起，站长 2026-12-04 定案）
@@ -1107,7 +1107,10 @@ const luckPhase = def({
     const y = ctx.year;
     if (!y) throw new BaziUndeterminedError("luckPhase 需要流年上下文");
     const isT = y.luckAfterTransition !== null;
-    const started = ctx.month ? !ctx.month.beforeFirstLuck : !y.beforeFirstLuck;
+    const period = ctx.month ?? y;
+    if (!period.beforeFirstLuck && !period.luck && !period.luckAfterTransition)
+      throw new BaziUndeterminedError("大运表未覆盖本段，不能确定是否已起运");
+    const started = !period.beforeFirstLuck;
     const ok = (a.transitionYear === undefined || a.transitionYear === isT) && (a.started === undefined || a.started === started);
     return { ok, evidenceZh: [`${y.year} 年${isT ? "为交运年" : "非交运年"}，${started ? "已起运" : "未起运"}`] };
   },
@@ -1833,7 +1836,7 @@ const timingSignal = def({
       if (w.state === true) {
         const c = w.checks.find((x) => x.state === true)!;
         n++;
-        ev.push(luckTransitionZh(c));
+        ev.push(crossYearTransitionZh(ctx.chart, c, ctx.timing) ?? luckTransitionZh(c));
       } else if (w.state === "undetermined") unknown++;
     }
     const ok = decideCount(n, unknown, a.min, undefined, "交运年判不了：起运年可能差一年");

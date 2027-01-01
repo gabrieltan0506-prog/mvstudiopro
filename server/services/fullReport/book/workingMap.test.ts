@@ -1,3 +1,6 @@
+import { dayTiming } from "../../../../shared/fullReportView";
+import { interactiveView } from "../interactive";
+import { interfaceText } from "../language";
 import { tombPeriod } from "../engine/tombReading";
 import { factsFor } from "../chatFacts";
 import { expect, it } from "vitest";
@@ -43,6 +46,45 @@ function chartOf(year: number, month: number, day: number, hour: number) {
     lib
   );
 }
+
+it("日问同一提醒只写一次，年度墓库提示和年、月轻重仍保留", () => {
+  const date = "2027-07-07";
+  for (const report of [chartOf(1946, 7, 23, 0), chartOf(1991, 10, 19, 20)]) {
+    const view = interactiveView(report);
+    const month = view.months.find(m => m.start === date)!;
+    const year = view.years.find(y => y.year === month.year)!;
+    const timing = dayTiming(date, year.timing, month.timing);
+    expect(timing.same).toBe(true);
+    expect(timing.month?.weight).toBe("优先处理");
+    const notes = factsFor(
+      {
+        requestId: "test-shared-advice",
+        conversationId: "test-reader",
+        scope: "report",
+        reference: { year: year.year, month: month.id, date },
+        question: "这天有什么需要留意？",
+        confirmedPoints: 0,
+      },
+      { report, points: 0, allowDay: true },
+      false
+    );
+    const body = notes.find(f => f.sources[0].id === "m-" + month.id)!.text;
+    expect(body.split(timing.month!.detail)).toHaveLength(2);
+    const tomb = tombPeriod(
+      report.analysis,
+      year.pillar,
+      report.annualPeriods.find(p => p.year === year.year)!.phases,
+      date
+    );
+    expect(tomb).not.toBe("");
+    expect(body).toContain(interfaceText(tomb));
+    if (report.analysis.cards[0].pillar === "丙戌") {
+      expect(timing.yearLabel).toBe("流年留意");
+      expect(body).toContain("流年留意，本月优先处理");
+    } else expect(timing.yearLabel).toBe("");
+    expect(notes[0].text).toContain(month.days[0].score.toFixed(1));
+  }
+});
 
 it("月時跨柱弧線的圖註避開家裡標題", () => {
   const { body } = workingMap(chartOf(1988, 4, 11, 6));

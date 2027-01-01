@@ -245,6 +245,11 @@ it("疾病或饮食限制不显示菜谱，不回传补充原文；时间偏好�
     "不吃肉",
     "我有胃病",
     "我需低鈉飲食",
+    "喜爱食材：牛肉\n我吃不了牛肉",
+    "不碰豬肉",
+    "牛肉我不沾",
+    "不食海鮮",
+    "戒食雞蛋",
   ]) {
     const original = create({ supplement });
     expect(original.weeks[0].actions.diet).toContain("已确认的饮食要求");
@@ -273,6 +278,8 @@ it("本地饮食约束在单购、旧单、节气正文和周详情一致，非�
     expect(hideMenu({ supplement })).toBe(true);
   expect(hideMenu({ supplement: "只能在下午吃饭" })).toBe(false);
   expect(hideMenu({ supplement: "周末不加班" })).toBe(false);
+  expect(hideMenu({ supplement: "喜爱食材：牛肉\n不碰手机" })).toBe(false);
+  expect(hideMenu({ supplement: "吃不了早饭，午休方便" })).toBe(false);
   const values = { supplement: "不可以吃豆類", goal: "diet" as const };
   const base = create(values);
   const restored = await send(base, {

@@ -110,10 +110,10 @@ describe("relation", () => {
     expect(ok("relation", ctxA, { types: ["sixClash"], a: { positions: ["day"] }, b: { tenGods: ["财"] } })).toBe(true);
     expect(ok("relation", ctxA, { types: ["sixClash"], pairs: [["卯", "酉"]] })).toBe(false);
     expect(ok("relation", ctxA, { types: ["destruction", "punishment"], pairs: [["卯", "午"], ["子", "卯"]] })).toBe(false);
-    // 1.4.0 起默认 mangpai 口径：相破只有子卯、卯午（主体系），寅亥不论破
+    // 默认 mangpai 口径：相破只有卯午（主体系），寅亥不论破
     expect(ok("relation", ctxA, { types: ["destruction"], pairs: [["寅", "亥"]] })).toBe(false);
   });
-  it("有条件关系：卯午相见即破（站长 2026-12-04 定案）、轻重可筛；子卯条件待判的判不了；卯月子卯不破；子未见面就穿", () => {
+  it("有条件关系：卯午相见即破（站长 2026-12-04 定案）、轻重可筛；子卯论穿，卯月也不论破；子未见面就穿", () => {
     const pend = { chart: chartOf(["甲子", "丙寅", "丁卯", "丙午"], "male") };
     expect(ok("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]] })).toBe(true);
     expect(ok("relation", pend, { types: ["destruction"], pairs: [["卯", "午"]], severities: ["normal"] })).toBe(true);
@@ -123,7 +123,8 @@ describe("relation", () => {
     expect(rh.ok).toBe(true);
     expect(rh.evidenceZh.join("|")).toContain("破得重");
     const ziMao = { chart: chartOf(["甲子", "丙寅", "丁卯", "丙午"], "male") };
-    expect(() => run("relation", ziMao, { types: ["destruction"], pairs: [["子", "卯"]], includeIneffective: true })).toThrow(BaziUndeterminedError);
+    expect(ok("relation", ziMao, { types: ["destruction"], pairs: [["子", "卯"]], includeIneffective: true })).toBe(false);
+    expect(ok("relation", ziMao, { types: ["harm"], pairs: [["子", "卯"]] })).toBe(true);
     const maoMonth = { chart: chartOf(["甲子", "丁卯", "庚子", "丙子"], "male") };
     expect(ok("relation", maoMonth, { types: ["destruction"] })).toBe(false);
     const ziWei = { chart: chartOf(["甲子", "辛未", "庚子", "丙子"], "male") };
@@ -298,6 +299,9 @@ describe("根基 / 透干 / 大运阶段", () => {
     expect(ok("luckPhase", ctxAY, { transitionYear: true })).toBe(false);
     expect(ok("luckPhase", { chart: A, year: yearOf(A, 2001, null, "辛巳") }, { started: false })).toBe(true);
     expect(() => run("luckPhase", ctxA, { started: true })).toThrow(BaziUndeterminedError);
+    const gap = { ...yearOf(A, 2001, null, "辛巳"), beforeFirstLuck: false };
+    for (const started of [true, false])
+      expect(() => run("luckPhase", { chart: A, year: gap }, { started })).toThrow(BaziUndeterminedError);
   });
 });
 

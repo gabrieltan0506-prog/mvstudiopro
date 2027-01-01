@@ -201,9 +201,11 @@ function standard(d: Report) {
       "各筆款項、職務按實際約定確認。",
     ]);
   return {
-    conclusion: steps.some(t => t.target === "wealth")
-      ? "交付前談清驗收與分成，收入看實收，職務看你能決定的事。"
-      : "接下職責前先核對權限與人手，對外做的承諾也要留出家裡能配合的時間。",
+    conclusion: d.kitchen.youth
+      ? "先找日干，再順著圖中的編號，看不同柱位怎樣互相影響。箭頭表示原局關係。"
+      : steps.some(t => t.target === "wealth")
+        ? "交付前談清驗收與分成，收入看實收，職務看你能決定的事。"
+        : "接下職責前先核對權限與人手，對外做的承諾也要留出家裡能配合的時間。",
     closing:
       d.months[0].work.label +
       "。" +
@@ -239,6 +241,16 @@ function includeSelf(d: Report, map: Pick<Working, "rows" | "paths">) {
       rows.push(["自合", n.title + "。" + n.detail, n.meaning]);
       paths.push([n.i, n.i + 4, "自合", true, index]);
     }
+  }
+  if (d.kitchen.youth) {
+    for (const row of rows)
+      row[2] = row[0].includes("合")
+        ? "把有關聯的兩件事一起看，向家人說清各自能做的部分。"
+        : row[0].includes("生")
+          ? "先找到可以提供示範的人，再安排練習。"
+          : row[0].includes("克")
+            ? "碰到要求不一致時，和家人定好先後順序。"
+            : "核對兩邊的安排，臨時有變就留出調整時間。";
   }
   return { rows, paths, notes };
 }

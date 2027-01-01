@@ -1,3 +1,5 @@
+import { basisInRange } from "./phaseBasis";
+
 // 第04课 32:51、37:05 与第05课 13:46。仅解释引擎已经判定的方向。
 // 轻重表示先处理哪件事，不改变引擎日分，也不把合、冲、刑、穿当成疾病或事故。
 type Period = {
@@ -5,14 +7,20 @@ type Period = {
   pillar: string;
   phases?: readonly { start: string; active: string }[];
 };
-const pair =
-  /^(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])(穿(?:（害）)?|刑|三刑|克|生|沖)(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])$/;
-function evidence(text: string) {
-  const m = text
+const quotedPair =
+  /(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])(穿(?:（害）)?|刑|三刑|克|生|沖)(流月|流年|運|年|月|日|時)([子丑寅卯辰巳午未申酉戌亥])/g;
+const pair = new RegExp("^" + quotedPair.source + "$");
+function columnPair(first: string, second: string) {
+  return [first, second].sort().join("|");
+}
+function normalizePair(text: string) {
+  return text
     .replaceAll("运", "運")
     .replaceAll("时", "時")
-    .replaceAll("冲", "沖")
-    .match(pair);
+    .replaceAll("冲", "沖");
+}
+function evidence(text: string) {
+  const m = normalizePair(text).match(pair);
   if (!m) return;
   const [, left, a, verb, right, b] = m;
   const pos = [left, right];
@@ -29,6 +37,7 @@ function evidence(text: string) {
   if (!collision && !(is("酉戌") && a === "戌")) return;
   return {
     kind,
+    columns: columnPair(left + a, right + b),
     a,
     b,
     verb,
@@ -40,6 +49,51 @@ function evidence(text: string) {
     active: left === "運" ? a : right === "運" ? b : undefined,
   };
 }
+// 只在追问点名某组地支时调整三条依据的次序。先由调用方裁切可见运段，
+// 匹配时略去日期，给回答端仍保留整行及其起止日，不根据问句另推生克。
+export function questionBasis(basis: readonly string[], question: string) {
+  // 复述“流年戌生日酉”时，两侧柱位都要相同。换运后的生克仍以原段为准。
+  const columns = new Set<string>();
+  const remaining = normalizePair(question)
+    .replace(/\s+/g, "")
+    .replaceAll("(害)", "（害）")
+    .replace(quotedPair, (_, left, a, _verb, right, b) => {
+      columns.add(columnPair(left + a, right + b));
+      return " ";
+    });
+  const pairs = Array.from(
+    remaining.matchAll(
+      /([子丑寅卯辰巳午未申酉戌亥])(?:穿|刑|克|生|沖)?([子丑寅卯辰巳午未申酉戌亥])/g
+    ),
+    ([, a, b]) => a + b
+  );
+  if (!pairs.length && !columns.size) return basis.slice(0, 3);
+  type Match = { line: string; group: string };
+  const dated: Match[] = [],
+    named: Match[] = [],
+    other: string[] = [];
+  for (const line of basis) {
+    const text = line.split(" · ").at(-1)!;
+    const hit = evidence(text);
+    if (!hit || (!columns.has(hit.columns) && !pairs.some(hit.is))) {
+      other.push(line);
+      continue;
+    }
+    const group = columns.has(hit.columns) ? hit.columns : hit.kind;
+    (text === line ? named : dated).push({ line, group });
+  }
+  // 先留出每组所需的一条，余位仍按日期优先补充同组的换运前后依据。
+  const matches = [...dated, ...named];
+  const pending = new Set(matches.map(m => m.group));
+  const selected: string[] = [];
+  for (const { line, group } of matches) {
+    if (pending.delete(group) || selected.length + pending.size < 3)
+      selected.push(line);
+    if (selected.length === 3) break;
+  }
+  return [...selected, ...other].slice(0, 3);
+}
+
 type Hit = NonNullable<ReturnType<typeof evidence>>;
 function example(h: Hit, hits: Hit[], branch: string) {
   const family = h.scope === "年",
@@ -158,7 +212,6 @@ function explain(period: Period, matches: Hit[], changed?: string) {
 type Phase = { start: string; endExclusive: string; active: string };
 // 流年的依据汇总了各运段。按运支筛选后再定轻重，避免把下半年的事提前到年初。
 export function relationshipWindows(period: Period, phases: readonly Phase[]) {
-  const hits = period.basis.map(evidence).filter((v): v is Hit => !!v);
   const windows: {
     start: string;
     endExclusive: string;
@@ -166,9 +219,14 @@ export function relationshipWindows(period: Period, phases: readonly Phase[]) {
     detail: string;
   }[] = [];
   for (const [index, phase] of Array.from(phases.entries())) {
+    const hits = basisInRange(period.basis, phase, true)
+      .map(evidence)
+      .filter((v): v is Hit => !!v);
     const advice = explain(
       period,
-      hits.filter(h => !h.luck || h.active === phase.active),
+      hits.filter(
+        h => !h.luck || (!!h.active && phase.active.includes(h.active))
+      ),
       index ? phase.active : undefined
     );
     if (!advice) continue;

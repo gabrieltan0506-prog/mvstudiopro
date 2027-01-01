@@ -1,4 +1,36 @@
 import type { Report } from "./report";
+import { lastDay } from "./book/month";
+
+type ReadingYear = Report["years"][number];
+type BirthRow = NonNullable<ReadingYear["birthReading"]>["rows"][number];
+
+// 只取印本已经列出的资金提醒，不根据宫位、评分或其他年份补写旧单。
+export function fundingAction(row: BirthRow) {
+  return row.theme === "資金核對" ? row.short || "" : "";
+}
+
+// 先裁去签发日前的运段。两段相同只列一次，前后不同则按实际覆盖日标注。
+export function annualBirthAction(
+  birth: ReadingYear["birthReading"],
+  ageAtIssue: number | undefined
+) {
+  const rows = birth?.rows;
+  if (!rows?.length) return "";
+  // 旧单未确认签发年龄时不增写岗位建议。生时详解已有工作说明，不重复附加短句。
+  const action = (row: BirthRow) =>
+    (ageAtIssue ?? 0) >= 18 ? row.short || "" : fundingAction(row);
+  const first = action(rows[0]);
+  if (rows.every(row => action(row) === first)) return first;
+  return rows
+    .map(row => {
+      const note = action(row);
+      if (!note) return "";
+      const end = lastDay(row.endExclusive);
+      const span = row.start === end ? end : row.start + " 至 " + end;
+      return span + "，" + note;
+    })
+    .join("");
+}
 
 // 只使用当前报告已有的业务信息，不能把某一命主的行业带给其他读者。
 export function firstPayment(line: { title: string; plan: string }) {

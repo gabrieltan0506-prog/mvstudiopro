@@ -21,7 +21,7 @@ import {
 import type { BaziChart, YearQuery } from "./chart";
 import type { BaziChartFromPillars } from "./fromPillars";
 import { normalizeExtrasOptions, rootOf, type RootMode } from "./extras";
-import { MONTH_AS_LUCK_STEP, addMonthsClamped, annualPillar, makePillarDetail } from "./luck";
+import { MONTH_AS_LUCK_STEP, addMonthsClamped, checkLuckOrder, hasFirstLuck, annualPillar, makePillarDetail } from "./luck";
 export { MONTH_AS_LUCK_STEP } from "./luck";
 import { MONTH_FLOW_POSITION } from "./months";
 import { dayGanzhiIndex, fieldsToMs, monthPillarFromYearStem, yearGanzhiIndex, type PillarName } from "./pillars";
@@ -296,6 +296,7 @@ export interface LuckBrief {
 }
 
 interface StepInfo extends LuckBrief {
+  firstKnown: boolean;
   /** 运支当令的起点（交运后 60 个月）；无交运时刻为 null */
   halfUtcMs: number | null;
   /** 本步结束（下一步交运，或交运后 120 个月）；无交运时刻为 null */
@@ -311,6 +312,7 @@ function parseLocalMs(t: string | null | undefined, tz: number): number | null {
 
 function stepInfos(chart: TimingChart): { steps: StepInfo[]; precise: boolean } {
   const raw = ((chart.luck?.steps ?? []) as unknown as StepLike[]);
+  checkLuckOrder(chart.luck);
   const tz = tzOf(chart);
   const steps: StepInfo[] = raw.map((s) => {
     const startUtcMs = parseLocalMs(s.startLocal, tz);
@@ -322,6 +324,7 @@ function stepInfos(chart: TimingChart): { steps: StepInfo[]; precise: boolean } 
       endUtcMs = addMonthsClamped(fields, 120) - tz * 60_000;
     }
     return {
+      firstKnown: s.step === 1 && hasFirstLuck(chart),
       step: s.step, ganzhi: s.ganzhi, stem: s.stem, branch: s.branch, startYear: s.startYear, endYear: s.endYear,
       startLocal: typeof s.startLocal === "string" ? s.startLocal : null,
       startUtcMs, startYearUncertain: s.startYearUncertain === true, halfUtcMs, endUtcMs,
@@ -582,7 +585,7 @@ function earlyEntryStep(
   const br = BRANCHES[idx % 12];
   for (let i = 0; i < steps.length; i++) {
     const s = steps[i];
-    if (s.startYearUncertain) continue;
+    if (s.startYearUncertain || (i === 0 && !s.firstKnown)) continue;
     const next = precise
       ? s.startUtcMs! >= yearStartMs(ganzhiYear + 1, mode, tz) && s.startUtcMs! < yearStartMs(ganzhiYear + 2, mode, tz)
       : s.startYear === ganzhiYear + 1;
@@ -606,8 +609,16 @@ export function luckEarlyEntryOf(chart: TimingChart, ganzhiYear: number, options
 function segmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan, ctx?: { mode: YearBoundaryMode; tz: number }): LuckSegment[] {
   const raw = rawSegmentsOf(steps, precise, sp);
   if (!ctx || !steps.length) return raw;
-  // 进气：这一干支年内各段一律按下步运的前五年（运干当令）；交运年（含切换点）本身不改
+  // 进气当年按下步运干当令。次年只续用精准立春盘已经进气的相邻非首运，仍保留正式交运切点。
   const e = earlyEntryStep(steps, precise, sp.ganzhiYear, ctx.mode, ctx.tz);
+  if (!e && precise && ctx.mode === "lichun") {
+    const carry = earlyEntryStep(steps, true, sp.ganzhiYear - 1, ctx.mode, ctx.tz);
+    if (carry && carry.step.step > 1) {
+      return raw.map((g) => g.luck && !g.luck.startYearUncertain && g.luck.step + 1 === carry.step.step && g.from!.utcMs < carry.step.startUtcMs!
+        ? { ...g, luck: brief(carry.step), positionalHalf: "stem", earlyEntry: carry.entry }
+        : g);
+    }
+  }
   if (!e) return raw;
   if (!precise && sp.approxYear > sp.ganzhiYear) return raw; // 近似：年末子丑月已落在交运所在公历年，照原分段
   if (precise && sp.t0 >= e.step.startUtcMs!) return raw;
@@ -634,7 +645,7 @@ function rawSegmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan): L
       let idx = -1;
       for (let k = 0; k < steps.length; k++) if (steps[k].startUtcMs! <= a) idx = k;
       const s = idx >= 0 ? steps[idx] : null;
-      out.push({ from: mark(a), to: mark(b), luck: brief(s), positionalHalf: s ? positionalHalfAt(s, a) : null, beforeFirstLuck: !s });
+      out.push({ from: mark(a), to: mark(b), luck: brief(s), positionalHalf: s ? positionalHalfAt(s, a) : null, beforeFirstLuck: !s && steps[0].firstKnown });
     }
     return out;
   }
@@ -647,13 +658,13 @@ function rawSegmentsOf(steps: StepInfo[], precise: boolean, sp: ResolvedSpan): L
   const out: LuckSegment[] = [];
   if (transition) {
     if (prev) out.push({ from: null, to: null, luck: brief(prev), positionalHalf: approxHalf(prev, g), beforeFirstLuck: false });
-    else out.push({ from: null, to: null, luck: null, positionalHalf: null, beforeFirstLuck: steps[0].step === 1 });
+    else out.push({ from: null, to: null, luck: null, positionalHalf: null, beforeFirstLuck: steps[0].firstKnown });
     out.push({ from: null, to: null, luck: brief(transition), positionalHalf: "stem", beforeFirstLuck: false });
   } else if (prev && g === prev.startYear + 5 && g <= prev.endYear) {
     out.push({ from: null, to: null, luck: brief(prev), positionalHalf: "stem", beforeFirstLuck: false });
     out.push({ from: null, to: null, luck: brief(prev), positionalHalf: "branch", beforeFirstLuck: false });
   } else {
-    out.push({ from: null, to: null, luck: brief(prev), positionalHalf: prev ? approxHalf(prev, g) : null, beforeFirstLuck: !prev && steps[0].step === 1 });
+    out.push({ from: null, to: null, luck: brief(prev), positionalHalf: prev ? approxHalf(prev, g) : null, beforeFirstLuck: !prev && steps[0].firstKnown });
   }
   return out;
 }
@@ -749,7 +760,7 @@ export function luckHalfOf(chart: TimingChart, at: TimingPoint, options: TimingO
   const empty = { applies: false, byMode: o.luckSplitMode === "whole", conditionsApplied: o.luckWholeViewConditions, conditions: [] as WholeViewCondition[] };
   if (!luck) {
     return {
-      status: steps.length ? "beforeFirstLuck" : "noLuck", span: { from: mark(sp.t0), to: mark(sp.t1) },
+      status: prim.beforeFirstLuck ? "beforeFirstLuck" : "noLuck", span: { from: mark(sp.t0), to: mark(sp.t1) },
       luck: null, positionalHalf: null, effective: null, halfRange: null, activeParts: [], halfSwitchInSpan: false, wholeView: empty, earlyTriggers: [],
       segments, annual, basis, uncertain: timeBasis !== "transitionTime",
     };
@@ -819,7 +830,7 @@ export function luckPartsInEffect(chart: TimingChart, at: TimingPoint, luckStep?
     s = steps.find((x) => x.step === luckStep) ?? null;
   }
   if (!s) {
-    return { status: steps.length ? "beforeFirstLuck" : "noLuck", luck: null, parts: [], mode: o.luckSplitMode, halfSwitchInSpan: false, uncertain: !precise, basis };
+    return { status: primarySegment(segments, precise).beforeFirstLuck ? "beforeFirstLuck" : "noLuck", luck: null, parts: [], mode: o.luckSplitMode, halfSwitchInSpan: false, uncertain: !precise, basis };
   }
   const luck = brief(s)!;
   let halves = halvesOfStep(segments, s.step);
@@ -1340,10 +1351,10 @@ export interface TimingLuckLayer {
   earlyEntry?: LuckEarlyEntryBy;
 }
 
-/** 起运之前以月柱当大运的简表（1.9.0 起）；无大运表时为 null */
+/** 起运之前以月柱当大运的简表（1.9.0 起）；首步无据时为 null */
 export function monthAsLuckBrief(chart: TimingChart): LuckBrief | null {
   const { steps } = stepInfos(chart);
-  if (!steps.length) return null;
+  if (!steps[0]?.firstKnown) return null;
   const m = chart.pillars.month;
   const endYear = steps[0].startYear - 1;
   return {

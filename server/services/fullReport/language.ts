@@ -53,6 +53,8 @@ export function reportLanguage(
 
 export const interfaceText = (s: string) =>
   toSimplifiedChinese(s)
+    // 简繁转换把卦名“乾”也变成了“干”，只校正带九宫数字的专名。
+    .replaceAll("干六宫", "乾六宫")
     .replaceAll("覆诊", "复诊")
     .replaceAll("萤幕", "屏幕")
     .replaceAll("纪录", "记录")

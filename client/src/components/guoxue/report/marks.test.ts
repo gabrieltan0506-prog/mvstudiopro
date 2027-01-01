@@ -87,6 +87,12 @@ describe("源头 · 护卫图", () => {
       { key: "wealth" as const, labelZh: "财", char: "乙", positionZh: "时干", tenGodZh: "正财", source: side("缺"), guard: side("缺"), effective: "都缺" as const },
     ],
   };
+  it("藏干位置逐柱列明，长行也保留时支", () => {
+    const guard = { ...side("有", "丁"), whereZh: "月干、年支寅藏丙、月支戌藏丁、日支寅藏丙、时支戌藏丁" };
+    const svg = buildSourceGuardSvg({ leadZh: "", rows: [{ ...block.rows[0]!, guard }] }, t);
+    expect(svg).toContain("时支戌藏丁");
+    expect(svg).toContain("藏干，力量弱");
+  });
   it("有＝实色实线箭头，藏＝虚线箭头，缺＝灰色虚框写「缺」、虚线不带箭头", () => {
     const svg = buildSourceGuardSvg(block, t);
     expect(svg.startsWith("<svg ")).toBe(true);
@@ -112,8 +118,10 @@ describe("源头 · 护卫图", () => {
     expect(clipZh("一二三四五", 3)).toBe("一二…");
   });
   it("表格用的小函数", () => {
+    expect(sourceGuardCellZh({ ...side("藏", "丙、丁"), whereZh: "月支寅藏丙、日支戌藏丁" })).toBe("月支寅藏丙、日支戌藏丁（藏干，力量弱）");
+    expect(sourceGuardCellZh({ ...side("有", "庚"), whereZh: "月干、月支戌藏辛" })).toBe("月干庚、月支戌藏辛（藏干，力量弱）");
     expect(sourceGuardCellZh(side("缺"))).toBe("缺");
-    expect(sourceGuardCellZh(side("藏", "辰中癸水"))).toBe("辰中癸水（藏）");
+    expect(sourceGuardCellZh(side("藏", "辰中癸水"))).toBe("辰中癸水（藏干，力量弱）");
     expect(sourceGuardCellZh(side("有"))).toBe("月干乙");
     expect(sourceGuardEffectKind("都有效")).toBe("good");
     expect(sourceGuardEffectKind("都缺")).toBe("warn");

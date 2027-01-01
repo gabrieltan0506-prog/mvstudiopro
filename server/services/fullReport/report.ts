@@ -1,3 +1,4 @@
+import { youthReport } from "./youth";
 import { studyDays } from "./engine/studyDays";
 import { menuProfile } from "./menuTaste";
 import { denote } from "./engine/denote";
@@ -24,6 +25,8 @@ type Match = Pick<Cycle, "main" | "partner" | "use"> & { basis?: string };
 export type ReportInput = EngineInput &
   Person & {
     ageAtIssue?: number;
+    // 仅新签发的未成年基本版写入，旧单不按当前年龄换版。
+    youth?: "parent" | "student";
     // 仅供已核对四柱和大运的编者稿，按流年、当令字和流月指定取用。
     foodNotes?: Record<string, Match>;
   };
@@ -41,15 +44,23 @@ function elements(c: string) {
 export function foodCycles(
   input: ReportInput,
   months: ReturnType<typeof compileMonths>,
-  needsSupport: readonly boolean[]
+  needsSupport: readonly boolean[],
+  issueDay?: string
 ): Cycle[] {
   const dm = elements(input.pillars[2][0]);
   return months.slice(0, 24).flatMap((m, i) =>
     m.terms.map((term, j): Cycle => {
       const start = term.at.slice(0, 10),
         end = m.terms[j + 1]?.at.slice(0, 10) ?? m.endExclusive;
+      // 只截出书所在的节气。换段当天仍提示前后搭配，次日起只用新段。
+      // 早于出书的完整节气仍参与全册菜名去重。
+      const current =
+        i === 0 && issueDay && start <= issueDay && issueDay < end;
       const phases = m.phases.filter(
-        p => p.start < end && start < p.endExclusive
+        p =>
+          p.start < end &&
+          start < p.endExclusive &&
+          (!current || p.endExclusive >= issueDay)
       );
       function choose(p: (typeof phases)[number]): Match {
         const reviewed =
@@ -58,7 +69,10 @@ export function foodCycles(
             [m.yearPillar, p.luck, p.active, m.pillar].join("/")
           ];
         if (reviewed) return reviewed;
-        const luck = elements(p.active),
+        // 童限不强选干或支。两字五行不同时，沿用流月主色、流年辅色。
+        const [first, second] = Array.from(p.active, elements);
+        const luck =
+            second !== undefined && second !== first ? undefined : first,
           year = elements(m.yearPillar[0]),
           month = elements(m.pillar[1]);
         const support = (dm + 4) % 5;
@@ -79,7 +93,7 @@ export function foodCycles(
         }
         return {
           main: month,
-          partner: luck === month ? year : luck,
+          partner: luck === undefined || luck === month ? year : luck,
           use: "平",
         };
       }
@@ -114,9 +128,9 @@ export function kitchenProfile(input: ReportInput) {
   const age = input.ageAtIssue;
   if (age !== undefined && (!Number.isInteger(age) || age < 0 || age > 130))
     throw Error("请核对年龄");
-  return { tone, accent, age };
+  return { tone, accent, age, ...(input.youth ? { youth: input.youth } : {}) };
 }
-export function createFullReport(
+function compileReport(
   reader: ReaderKey,
   input: ReportInput,
   lib: Libraries,
@@ -124,14 +138,14 @@ export function createFullReport(
   notes?: unknown,
   privateBookOwner?: string,
   scope: EngineScope = "basic",
-  order?: BookOrder
+  order?: BookOrder & { issueDay?: string; keepPrintedMenu?: boolean }
 ) {
   const ctx = privateContext(reader, input, answers, notes);
   // 在統一語言下核對書內索引與引用。僅在最後排版時按本人與指定委託轉字。
   if (scope !== "basic" && scope !== "extended") throw Error("命書範圍無效");
   const engine =
     scope === "basic"
-      ? buildReaderEngine(input)
+      ? buildReaderEngine(input, order?.issueDay)
       : buildEngine({ ...input, locale: "zh-Hant" }, scope);
   if (engine.timezone !== TIME_ZONE) throw Error("時區不符");
   const readings = compileMonths(
@@ -233,7 +247,10 @@ export function createFullReport(
       cycles: foodCycles(
         input,
         months,
-        engine.months.map(m => m.needsSupport)
+        engine.months.map(m => m.needsSupport),
+        scope === "basic" && !input.editorial && !order?.keepPrintedMenu
+          ? order?.issueDay
+          : undefined
       ),
     },
     menuStyle: ctx.preferences.menuStyle,
@@ -252,4 +269,9 @@ export function createFullReport(
     reference: lib,
   };
 }
-export type Report = ReturnType<typeof createFullReport>;
+export type Report = ReturnType<typeof compileReport>;
+export function createFullReport(
+  ...args: Parameters<typeof compileReport>
+): Report {
+  return youthReport(compileReport(...args));
+}

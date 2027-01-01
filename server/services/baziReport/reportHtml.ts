@@ -47,7 +47,7 @@ import { BAZI_LEVEL_LABEL_ZH, paletteCssVars, reportChartThemeOf, resolveBaziPal
 import { buildWorkingsRouteSvg } from "../../../shared/baziWorkingsRoute";
 import { buildBranchForceSvg, buildHouseSvg, combinedFromStructure, elementPlacements, placementCellZh } from "../../../shared/baziReportCharts";
 import { GUOXUE_DISCLAIMER } from "../../../client/src/components/guoxue/guoxueForm";
-import { flattenStructure, groupMonthsByYear, levelsPresent, monthGridCellLines, monthStripLayout, scoreToWidthPct, toRoman, yearZh } from "../../../client/src/components/guoxue/report/layout";
+import { flattenStructure, groupMonthsByYear, levelsPresent, monthGridCellLines, monthGridRows, monthStripLayout, scoreToWidthPct, toRoman, yearZh } from "../../../client/src/components/guoxue/report/layout";
 import { hasBaziMarks, markedSegments, markedSentences, stripBaziMarks, type BaziMarkSegment } from "../../../client/src/components/guoxue/report/marks";
 import { SOURCE_GUARD_INTRO_NO_ORIGIN_ZH, SOURCE_GUARD_INTRO_ZH, buildSourceGuardSvg, sourceGuardCellZh, sourceGuardEffectKind, sourceGuardHasOrigin, sourceGuardOriginCellZh } from "../../../client/src/components/guoxue/report/sourceGuardSvg";
 import { ELEMENT_FORCE_HEAD_ZH, ELEMENT_FORCE_NOTE_ZH, elementBranchForce, elementForceCellZh } from "../../../client/src/components/guoxue/report/elementForce";
@@ -542,15 +542,16 @@ function structureSection(structure: BaziNatalStructure | undefined, chart: Bazi
   return { kind: "structure", label: "原局结构", titleZh: "原局结构", en: "NATAL STRUCTURE", blocks };
 }
 
-/** 逐月三栏：每年一页，每格先列引动关系再一句意思，没有引动写「平」；页尾暗合提示 */
+/** 逐月三栏：每年一页，每格先列引动关系再一句意思，没有引动写「平」；页尾合的变动 */
 function monthGridSections(grid: BaziMonthGrid | undefined): Section[] {
   if (!grid?.years?.length) return [];
   return grid.years.map((y: BaziMonthGridYear) => {
     const blocks: string[] = [];
     if (y.headlineZh) blocks.push(`<p class="bz-p" data-bz-split="none"><b>年总纲：</b>${m(y.headlineZh)}</p>`);
-    const rows = y.rows.map((r) => ({
+    const visible = monthGridRows(y.rows);
+    const rows = visible.map((r) => ({
       cells: [
-        `${r.ganzhi}\n${r.rangeZh}${r.hiddenNotesZh?.length ? "\n暗合提示" : ""}`,
+        `${r.ganzhi}\n${r.rangeZh}${r.hiddenNotesZh?.length ? "\n合的变动" : ""}`,
         ...grid.columns.map((c) => {
           const cell = monthGridCellLines(r.cells[c]);
           return cell.flat ? "平" : [...cell.triggers, ...(cell.textZh ? [`→ ${cell.textZh}`] : [])].join("\n");
@@ -561,9 +562,9 @@ function monthGridSections(grid: BaziMonthGrid | undefined): Section[] {
     }));
     const restW = `${Math.floor(88 / grid.columns.length)}%`;
     blocks.push(table(["月", ...grid.columns.map((c) => BAZI_GRID_COLUMN_LABEL_ZH[c])], rows, undefined, ["12%", ...grid.columns.map(() => restW)], "bz-table-dense bz-table-pre"));
-    const notes = y.rows.filter((r) => r.hiddenNotesZh?.length);
+    const notes = visible.filter((r) => r.hiddenNotesZh?.length);
     if (notes.length) {
-      blocks.push(`<div class="bz-block bz-note"><div class="bz-note-label bz-sans">${e(spaced("暗合提示"))}</div>${notes.map((r) => `<div class="bz-note-text"><b>${e(r.ganzhi)}月</b>　${m(r.hiddenNotesZh!.join("；"))}</div>`).join("")}</div>`);
+      blocks.push(`<div class="bz-block bz-note"><div class="bz-note-label bz-sans">${e(spaced("合的变动"))}</div>${notes.map((r) => `<div class="bz-note-text"><b>${e(r.ganzhi)}月</b>　${m(r.hiddenNotesZh!.join("；"))}</div>`).join("")}</div>`);
     }
     return { kind: `grid-${y.year}`, label: `${yearZh(y.year)} · 逐月三栏`, titleZh: `${yearZh(y.year)} · 逐月三栏`, en: `${y.ganzhi} · WEALTH / BONDS / CAREER`, blocks };
   });

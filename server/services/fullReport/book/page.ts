@@ -78,16 +78,19 @@ export function pageHtml(
   index: number,
   locale?: Person["locale"],
   basic = false,
-  tabs?: { attrs: string; rail: string }
+  tabs?: { attrs: string; rail: string },
+  youth = false
 ) {
   const level = /^(habit-|classic-|topic-|sources-)/.test(p.id) ? "h2" : "h1";
-  const page =
+  // 侧签已按章节配好前景色和底色，不能再按图中干支逐字着色。
+  const opening =
     '<section id="' +
     p.id +
     '" class="page fr"' +
     (tabs?.attrs ?? "") +
     ">" +
-    (tabs?.rail ?? "") +
+    (tabs?.rail ?? "");
+  const page =
     '<div class="band"></div><div class="frame"></div>' +
     '<header><span class="rn">' +
     escapeText(
@@ -119,7 +122,7 @@ export function pageHtml(
     "　／　" +
     (basic ? link("working-map", "做功圖") : link("wellness", "個性化養生")) +
     "　／　" +
-    link("medical", "預防") +
+    link("medical", youth ? "四時生活" : "預防") +
     "　／　" +
     (basic ? link("alerts", "重大提醒") : link("sources", "查證")) +
     "</span>" +
@@ -156,9 +159,15 @@ export function pageHtml(
         .replaceAll("精神較好", "精神好")
         .replaceAll("較舒服", "舒服")
         .replaceAll("半合較穩", "半合穩些");
+      const translated = language(locale)(text);
+      // 九宫图格和落宫表使用不带“宫”字的简称，避免转字时把卦名当成干支。
+      const content =
+        p.id === "birth-grid"
+          ? translated.replaceAll("干六", "乾六")
+          : translated;
       return (
         prefix +
-        language(locale)(text).replace(
+        content.replace(
           detailed
             ? /(?<!自)(?!申请|申請|未必|未见|未見|未來|未来|未能|金额|金額|金钱|金錢|水準|水平|子女|孩子)(?<!现)(?<!現)[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥木火土金水]/g
             : /[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]/g,
@@ -168,8 +177,11 @@ export function pageHtml(
     }
   );
   // 合盤關係的文字偶爾也會相鄰出現天干地支。SVG 中只能插入 tspan。
-  return localized.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/g, graph =>
-    graph.replace(/<(\/?)span\b/g, "<$1tspan")
+  return (
+    opening +
+    localized.replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/g, graph =>
+      graph.replace(/<(\/?)span\b/g, "<$1tspan")
+    )
   );
 }
 export const printStyles = `

@@ -14,6 +14,11 @@ export function ratingBand(score: number) {
     throw Error("日程分數異常");
   return Math.round(score) - 1;
 }
+// 趋势柱沿用日格五档，普通档加深以便在白底辨认。
+export function ratingTrendColor(score: number) {
+  const band = ratingBand(score);
+  return band === 2 ? "#919e9e" : ratingColors[band];
+}
 export function ratingMean(scores: number[]) {
   if (!scores.length) throw Error("日程分數缺漏");
   return (
@@ -38,8 +43,67 @@ export type ReportPhase = {
   active: string;
   early: boolean;
 };
+// 童限同一段使用月干、月支两字，普通运段只用一个当令字。
+export function phaseLabel(
+  p: Pick<ReportPhase, "luck" | "active" | "early">,
+  separator = ""
+) {
+  return p.active === p.luck
+    ? "月柱代运 " + p.luck
+    : p.early
+      ? "尚未交运" + (separator || "，") + "提前看" + p.luck + "运的" + p.active
+      : p.luck + "运" + separator + "看" + p.active;
+}
+type PhaseStart = Pick<ReportPhase, "start">;
+export function monthlyHandoff(
+  changes: readonly PhaseStart[],
+  simplified = false
+) {
+  if (!changes.length) return "";
+  const dates = changes.map(
+    p => Number(p.start.slice(5, 7)) + " 月 " + Number(p.start.slice(8)) + " 日"
+  );
+  return (
+    dates.join("、") +
+    (simplified ? "换段时，重排还没做完的事。" : "換段時，重排還沒做完的事。")
+  );
+}
+
+// 出书、日历和逐日问答共用。只裁掉已过的换段日期，保留当日及其后的提醒。
+export function relevantAction(
+  { phases, action }: { phases: readonly PhaseStart[]; action: string },
+  date: string
+) {
+  const simplified = action.includes("换段时");
+  if (!simplified && !action.includes("換段時")) return action;
+  // 若恰在换段日开书，原来的换段日已成为首个可见运段的起点。
+  const phrase = (rows: readonly PhaseStart[]) =>
+    monthlyHandoff(rows, simplified);
+  const changes = action.includes(phrase(phases)) ? phases : phases.slice(1);
+  if (!changes.some(p => p.start < date)) return action;
+  return action.replace(
+    phrase(changes),
+    phrase(changes.filter(p => p.start >= date))
+  );
+}
+
 type Range = { start: string; endExclusive: string };
 export type TimingAdvice = Range & { weight: string; detail: string };
+// 年、月的同一提醒只读一次。若轻重不同，仍保留两层的判断。
+export function dayTiming(
+  date: string,
+  annual?: readonly TimingAdvice[],
+  monthly?: readonly TimingAdvice[]
+) {
+  const active = (t: TimingAdvice) => t.start <= date && date < t.endExclusive;
+  const year = annual?.find(active);
+  const month = monthly?.find(active);
+  const same = !!year && !!month && year.detail === month.detail;
+  const yearLabel =
+    same && year.weight !== month.weight ? "流年" + year.weight : "";
+  return { year, month, same, yearLabel };
+}
+
 type Period = Range & {
   timing?: TimingAdvice[];
   year: number;
@@ -49,7 +113,51 @@ type Period = Range & {
   work: ReportPoint;
   remedy: string;
 };
+// 只含盘面。奇门的子初与提前交时可能使日、时柱不同于八字原柱。
+export type BirthGridCell = {
+  n: number;
+  name: string;
+  sky: string;
+  ground: string;
+  star: string;
+  door: string;
+  god: string;
+  void: boolean;
+  horse: boolean;
+  pressure: boolean;
+};
+export type BirthGrid = {
+  method: import("./qimenMethod").QimenMethod;
+  pillars: string[];
+  dun: "阴" | "阳";
+  ju: number;
+  chief: number;
+  gate: number;
+  day: number;
+  hour: number;
+  cells: BirthGridCell[];
+};
+export type BirthPalaces = {
+  // 按 active 逐字对应。童限干支合看，不能把两字挤成一个宫。
+  luck: number[];
+  yearStem: number;
+  yearBranch: number;
+};
+
 export type ViewYear = Period & {
+  birthReading?: {
+    grid?: BirthGrid;
+    natal: string;
+    rules: string;
+    rows: (Range & {
+      palaces?: BirthPalaces;
+      luck: string;
+      active: string;
+      early: boolean;
+      evidence: string;
+      detail: string;
+    })[];
+  };
   home: ReportPoint;
   capacity: ReportPoint;
   summary: string;
@@ -145,6 +253,17 @@ export type ReportReminder = Range & {
   title: string;
   detail: string;
 };
+// 只比较同一份签发记录的两个盘。旧档缺盘时不推算。
+export function birthPillarDifferences(
+  cards: readonly { pillar: string }[] | undefined,
+  pillars: readonly string[] | undefined
+) {
+  if (cards?.length !== 4 || pillars?.length !== 4) return [];
+  return ["年柱", "月柱", "日柱", "时柱"].flatMap((name, i) =>
+    cards[i].pillar === pillars[i] ? [] : [{ name, index: i }]
+  );
+}
+
 export type ViewAnalysis = {
   cards: {
     name: string;
@@ -172,6 +291,8 @@ export type ViewAnalysis = {
   }[];
 };
 export type FullReportView = {
+  youth?: "parent" | "student";
+  learningLabel?: "陪伴" | "学习";
   scope: "basic" | "extended";
   // 只索引原稿中可對照的頁，後填問卷與預約不增補原稿頁碼。
   pages?: {

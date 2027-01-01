@@ -1,3 +1,4 @@
+import { youXuTerms } from "../../../../shared/bazi/youXuTerms";
 import {
   BRANCH_ELEMENT,
   STEM_ELEMENT,
@@ -6,7 +7,6 @@ import {
   detectHiddenCombines,
   guardOfStem,
   youXuCondition,
-  SELF_COMBINES_COURSE,
   type PositionedPillar,
   type Element,
 } from "../../../../shared/bazi";
@@ -43,14 +43,20 @@ export function observe(
     )
   )
     throw new Error("不能直接混用運月、運日或歲日");
+  const month = chart.pillars.month;
+  const natalMonth = month.stem + month.branch;
   if (
     climate &&
-    (layer !== "monthFlow" || climate.position !== "luck" || !climate.only)
+    (layer !== "monthFlow" ||
+      climate.position !== "luck" ||
+      (!climate.only && climate.stem + climate.branch !== natalMonth))
   )
     throw new Error("燥濕背景只取月內當令運字");
   const { stem, branch } = parseGanzhi(value);
   const external: PositionedPillar = { position: layer, stem, branch };
-  if (layer === "luck") {
+  const monthAsLuck =
+    layer === "luck" && value === natalMonth && active === value;
+  if (layer === "luck" && !monthAsLuck) {
     if (active !== stem && active !== branch) throw new Error("未指定當令字");
     external.only = active === stem ? "stem" : "branch";
   }
@@ -82,6 +88,8 @@ export function observe(
     if (!you || !xu) continue;
     if (climate) {
       const c = youXuCondition(you, xu, [...members, external, climate]);
+      Object.assign(r, youXuTerms(c.status));
+      r.conditionNote = c.note;
       r.conditionStatus = c.status;
       r.effective = c.status === "holds";
       r.from = c.reverse ? xu.position : you.position;
@@ -228,23 +236,21 @@ export function observe(
           kind
       );
   }
-  if (external.only !== "stem") {
-    for (const h of detectHiddenCombines([...members, external])) {
-      const peer = h.members.find(m => m.position !== layer);
-      if (
-        !peer ||
-        (layer === "luck" && peer.position === "annual") ||
-        (layer === "annual" && peer.position === "luck") ||
-        !h.members.some(m => m.position === layer) ||
-        h.conditionStatus === "pending"
-      )
+  // 大运、流年各自对照原局，逐月、逐日不再取暗合。
+  if (external.only !== "stem" && (layer === "luck" || layer === "annual")) {
+    for (const h of detectHiddenCombines([...chart.natal, external])) {
+      if (h.conditionStatus === "pending" || !h.members.some(m => m.position === layer))
         continue;
+      const peer = h.members.find(m => m.position !== layer);
+      if (!peer) continue;
       add(
         areaFor(elementOf(peer.char)),
         0,
         state + branch + "與" + position[peer.position] + peer.char + "暗合"
       );
     }
+  }
+  if (external.only !== "stem") {
     const hasRoot = rootOf(dm, branch);
     const contested = hits.some(
       h =>
@@ -304,11 +310,10 @@ export function observe(
     if (STEM_ELEMENT[stem] === roleOf(2))
       add("money", 0, state + stem + "透財星");
   }
-  if (!external.only && SELF_COMBINES_COURSE.includes(value))
-    add("work", 0, state + value + "自合");
   for (const p of members) {
     if (p.position === "luck" || (layer === "luck" && p.position === "annual"))
       continue;
+    if (monthAsLuck && p.position === "month") continue;
     if (external.only !== "stem" && p.branch === branch)
       add(
         areaFor(elementOf(branch)),

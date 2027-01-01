@@ -1,5 +1,7 @@
+import { inspectBridges } from "./stemBridge";
 import {
   BRANCHES,
+  BRANCH_ELEMENT,
   HIDDEN_STEMS,
   tenGod,
   detectRelationsWithExternal,
@@ -121,7 +123,8 @@ export function remedyReading(
     affected?.branch ?? chart.details.cards.find(c => c.root)?.branch;
   const main = checks.find(c => c.branch === facing);
   const block = main?.reasons[0];
-  const reason = main?.connections[0];
+  // 方位候选可供内部复核，月页不另列暗合。
+  const reason = main?.connections.find(item => !item.includes("暗合"));
   if (actionsOnly) {
     const placement = block
       ? "不在" + main!.place + "加擺。"
@@ -149,4 +152,25 @@ export function remedyReading(
     ? "若想取象，本月可用" + colors[chart.roleOf(4)] + "衣著，不另加佩飾。"
     : "";
   return suggestion + action + color + focus;
+}
+
+// 仅供内部生时岁运复核，和客户印本、流日分数分开。
+export function stemBridgeReview(
+  chart: Natal,
+  luck: Observation,
+  annual: Observation
+) {
+  const { table, hits } = inspectBridges(chart, luck.external, annual.external);
+  const directions = hits.some(h => h.review)
+    ? checkDirections(chart, [luck, annual])
+    : [];
+  return {
+    table,
+    hits: hits.map(h => ({
+      ...h,
+      checks: h.review
+        ? directions.filter(d => BRANCH_ELEMENT[d.branch] === h.row.via)
+        : [],
+    })),
+  };
 }

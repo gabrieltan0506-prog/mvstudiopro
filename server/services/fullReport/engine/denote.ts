@@ -40,14 +40,8 @@ export function denote(output: EngineOutput): Denotation[] {
       );
     const roots =
       s.originText === s.location + s.char ? "本字就在這一支" : s.originText;
-    const supply = s.source
-      ? "源頭為" +
-        s.source +
-        { 有: "", 藏: "（藏）", 弱: "（較遠）", 缺: "" }[s.sourceState]
-      : "未見源頭";
-    const guard = s.guard
-      ? "護衛為" + s.guard + (s.guardState === "藏" ? "（藏）" : "")
-      : "未見護衛";
+    const supply = s.source ? "源頭為" + s.sourceHint : "未見源頭";
+    const guard = s.guard ? "護衛為" + s.guardHint : "未見護衛";
     return (
       name +
       "取" +

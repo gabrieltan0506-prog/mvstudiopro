@@ -1,3 +1,5 @@
+import { foods } from "../../../shared/fullReportMealOptions";
+import { contrastFor } from "./engine/monthContrast";
 import { withoutTaste } from "./menuTaste";
 import { mealChoices } from "../../../shared/fullReportWeekly";
 import { healthAlert } from "../../../shared/fullReportChat";
@@ -29,15 +31,27 @@ export const preferences = z.strictObject({
 });
 export type Preferences = z.infer<typeof preferences>;
 
+// “不碰”和“吃不了”也能描述非饮食安排。只在食材前后识别，避免把上行的偏好拼到下行。
+const ingredient = [
+  ...foods,
+  ..."海鲜 鱼类 虾 蟹 肉 荤 蛋 奶 牛奶 乳制品 豆类 花生 坚果 面粉 辣".split(
+    " "
+  ),
+].join("|");
+const avoid = "不(?:能|可)?[碰沾食]|戒食|吃不了|喝不了|避免食用";
+const avoidFood = new RegExp(
+  `(?:${avoid})(?:${ingredient})|(?:${ingredient})我?(?:${avoid})`
+);
+
 // 僅在服務端識別明確限制。時間偏好不影響菜譜，補充原文不傳給模型。
 export function hideMenu(answers: Preferences): boolean {
   if (answers.restrictFood === "yes") return true;
   if (!answers.supplement) return false;
-  const text = toSimplifiedChinese(
-    answers.supplement.normalize("NFKC")
-  ).replace(new RegExp("[\\p{Z}\\p{C}\\p{P}]", "gu"), "");
+  const note = toSimplifiedChinese(answers.supplement.normalize("NFKC"));
+  const text = note.replace(new RegExp("[\\p{Z}\\p{C}\\p{P}]", "gu"), "");
   return (
     healthAlert(text) !== "none" ||
+    avoidFood.test(note.replace(new RegExp("[\\p{Zs}\\p{Cf}\\t]", "gu"), "")) ||
     /忌|禁|限食|不(?:能|可以|方便|可|宜|想|要)?(?:吃|喝|食用|饮用|摄入|加(?!班))|素食|吃素|茹素|不耐|无麸质|戒糖|低盐|低钠|低钾|限[水盐钠钾糖]|清真|过敏|allerg|intoleran|vegetarian|vegan|glutenfree|dairyfree|nutfree/i.test(
       text
     )
@@ -298,8 +312,12 @@ export function eventsFor(m: Month) {
   }
   if (!chosen.size || !m.basis.length)
     throw Error(m.id + " 缺事件主題或推演依據");
+  const focus = contrastFor(m);
   return Array.from(chosen).map(theme => ({
     ...actionFor(theme),
+    ...(focus?.theme === theme
+      ? { trigger: focus.trigger, act: focus.act }
+      : {}),
     scenario: m.tendency,
     action: m.action,
   }));

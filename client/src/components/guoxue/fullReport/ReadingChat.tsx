@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUp, X } from "lucide-react";
 import {
-  healthAlert,
+  readingAlert,
   healthNotice,
   type ChatReference,
   type ChatReply,
@@ -40,8 +40,8 @@ export function ReadingChat({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
-  const [prior, setPrior] = useState<ReturnType<typeof healthAlert>>("none");
-  const alert = healthAlert(question, prior);
+  const [prior, setPrior] = useState<ReturnType<typeof readingAlert>>("none");
+  const alert = readingAlert(scope, question, prior);
   useEffect(() => {
     const el = box.current!;
     el.showModal();
@@ -60,38 +60,96 @@ export function ReadingChat({
     setPrior("none");
     setRequest(undefined);
   }
+  // 养生可引用节月和提醒前的养生页。生时页、附表不参与定位。
+  const pages = reading.view?.pages;
+  const wellnessPages = new Set(
+    pages ? [...Object.values(pages.months), pages.alerts - 1] : []
+  );
   const currentWeek =
     reading.plan?.weeks.find(
       w => w.start <= reading.today && w.end >= reading.today
     )?.index ?? 1;
-  // 切换范围只保留定位，不跨会话传递问题或问卷。
+  // 运段首日只用于定位印本流年，不能转成日历或周次授权。
+  const initialPhase = !!(
+    initial.page &&
+    initial.year &&
+    initial.date &&
+    !initial.month
+  );
+  const phase =
+    initialPhase && ref.date === initial.date && ref.page === initial.page;
+  // 年度两页各含多个流年，回选时保留原来的页码和年份。
+  const initialAnnual = !!(
+    initial.page &&
+    initial.year &&
+    !initial.date &&
+    !initial.month &&
+    (initial.page === pages?.annual || initial.page === pages?.actions)
+  );
+  const annual =
+    initialAnnual && ref.year === initial.year && ref.page === initial.page;
+  const phaseRow = initialPhase
+    ? reading.view?.years
+        .find(y => y.year === initial.year)
+        ?.birthReading?.rows.find(row => row.start === initial.date)
+    : undefined;
+  // 日历入口可以按当日选择菜汤，周方案入口仍查整周。
+  const calendarDay = initialPhase ? undefined : initial.date;
+  const dayWeek = calendarDay
+    ? reading.plan?.weeks.find(
+        w => w.start <= calendarDay && calendarDay <= w.end
+      )?.index
+    : undefined;
   function changeScope(next: ChatScope) {
+    if (phase) return reset(next);
     if (next === "weekly") {
-      const date = ref.date;
-      const week = date
-        ? reading.plan?.weeks.find(w => w.start <= date && date <= w.end)
-        : undefined;
-      reset(next, date ? { date, week: week?.index } : {});
+      reset(next, ref.date ? { date: ref.date, week: dayWeek } : {});
     } else if (ref.date) {
-      reset(next, { date: ref.date });
+      reset(
+        next,
+        next === "report" && ref.date === calendarDay
+          ? initial
+          : { date: ref.date }
+      );
     } else {
       reset(next, ref.month ? { month: ref.month } : {});
     }
   }
   const missingWeek = scope === "weekly" && !!ref.date && !ref.week;
   const reference =
-    scope === "weekly" ? { week: ref.week ?? currentWeek } : ref;
+    scope === "weekly" && !ref.date ? { week: ref.week ?? currentWeek } : ref;
   const position = ref.date ?? ref.month ?? (ref.year ? ref.year + " 年" : "");
-  const selected = ref.page
-    ? "p" + ref.page
-    : ref.date
-      ? "d" + ref.date
-      : ref.month
-        ? "m" + ref.month
-        : ref.year
-          ? "y" + ref.year
-          : "";
+  const selected = annual
+    ? "annual"
+    : phase
+      ? "phase"
+      : ref.date
+        ? "d" + ref.date
+        : ref.page
+          ? "p" + ref.page
+          : ref.month
+            ? "m" + ref.month
+            : ref.year
+              ? "y" + ref.year
+              : "";
   function choose(v: string) {
+    const originalPage = v === "phase" || v === "annual";
+    if (scope === "weekly" || phase || annual || originalPage) {
+      setConversation(crypto.randomUUID());
+      setLines([]);
+      setError("");
+    }
+    if (scope === "weekly")
+      return setRef(
+        v.startsWith("d")
+          ? { date: calendarDay, week: dayWeek }
+          : { week: Number(v) }
+      );
+    if (
+      originalPage ||
+      (scope === "report" && calendarDay && v === "d" + calendarDay)
+    )
+      return setRef(initial);
     const n = v.slice(1);
     setRef(
       !v
@@ -183,24 +241,33 @@ export function ReadingChat({
         >
           {reading.view && <option value="report">命书</option>}
           {reading.view && reading.plan && (
-            <option value="wellness">个性化养生</option>
+            <option value="wellness">
+              {reading.view?.youth ? "四时生活" : "个性化养生"}
+            </option>
           )}
           {reading.plan && <option value="weekly">每周安排</option>}
         </select>
         {scope === "weekly" ? (
           <select
             aria-label="周次"
-            value={missingWeek ? "" : reference.week}
-            onChange={e => setRef({ week: Number(e.target.value) })}
+            value={
+              missingWeek ? "" : ref.date ? "d" + ref.date : reference.week
+            }
+            onChange={e => choose(e.target.value)}
           >
             {missingWeek && (
               <option value="" disabled>
                 该日期不在方案内，请选择周次
               </option>
             )}
+            {dayWeek && (
+              <option value={"d" + calendarDay}>
+                {calendarDay} · 第 {dayWeek} 周
+              </option>
+            )}
             {reading.plan?.weeks.map(w => (
               <option key={w.index} value={w.index}>
-                第 {w.index} 周 · {w.start}
+                第 {w.index} 周 · {w.start} 起
               </option>
             ))}
           </select>
@@ -211,7 +278,20 @@ export function ReadingChat({
             onChange={e => choose(e.target.value)}
           >
             <option value="">全部范围</option>
-            {ref.date && <option value={"d" + ref.date}>{ref.date}</option>}
+            {scope === "report" && initialAnnual && (
+              <option value="annual">
+                第 {initial.page} 页 · {initial.year} 年
+              </option>
+            )}
+            {scope === "report" && initialPhase && (
+              <option value="phase">第 {initial.page} 页 · 生时奇门</option>
+            )}
+            {calendarDay && (
+              <option value={"d" + calendarDay}>
+                {calendarDay}
+                {scope === "report" ? " · 八字流日" : ""}
+              </option>
+            )}
             {scope === "report" &&
               reading.view?.years.map(y => (
                 <option key={y.year} value={"y" + y.year}>
@@ -224,20 +304,31 @@ export function ReadingChat({
               </option>
             ))}
             {Array.from({ length: reading.pages }, (_, i) => i + 1)
-              .filter(
-                n =>
-                  scope === "report" ||
-                  (n >=
-                    reading.pages - (reading.view?.months.length ?? 0) - 1 &&
-                    n < reading.pages)
-              )
+              .filter(n => scope === "report" || wellnessPages.has(n))
               .map(n => (
                 <option key={n} value={"p" + n}>
-                  命书第 {n} 页
-                  {ref.page === n && position ? " · " + position : ""}
+                  {initialAnnual && n === initial.page
+                    ? "第 " + n + " 页 · 全部年份"
+                    : "命书第 " +
+                      n +
+                      " 页" +
+                      (!ref.date && ref.page === n && position
+                        ? " · " + position
+                        : "")}
                 </option>
               ))}
           </select>
+        )}
+        {phase && (
+          <small className="rd-phase" aria-live="polite">
+            {initial.year} 流年 · {initial.date}
+            {phaseRow
+              ? " 至 " +
+                new Date(Date.parse(phaseRow.endExclusive) - 86400000)
+                  .toISOString()
+                  .slice(0, 10)
+              : " 起"}
+          </small>
         )}
       </fieldset>
       <div className="rd-feed" ref={feed} aria-live="polite">
@@ -252,7 +343,9 @@ export function ReadingChat({
         {!lines.length && (
           <p>
             {scope === "weekly"
-              ? "可就所选周次提问。调整方案请用免费的周回访。"
+              ? ref.date && !missingWeek
+                ? "按所选日期查菜汤，其他安排按周查。可切换到整周。"
+                : "可就所选周次提问。调整方案请用免费的周回访。"
               : "可从年份、节月或书页提问。"}
             请勿填写姓名、联系方式或病历。
           </p>
@@ -276,8 +369,15 @@ export function ReadingChat({
           placeholder="想进一步了解哪一项？"
           value={question}
           onChange={e => {
-            setQuestion(e.target.value);
-            setPrior(healthAlert(e.target.value, prior));
+            const next = e.target.value;
+            // 逐字输入“适不适合”时先显示提醒，补全相邻词才解除临时提示。删除和改写保留原提醒。
+            const completing =
+              scope === "report" &&
+              /不[适適]$/.test(question) &&
+              next.startsWith(question) &&
+              /^[合宜]/.test(next.slice(question.length));
+            if (!completing) setPrior(alert);
+            setQuestion(next);
           }}
         />
         {alert !== "none" ? (
@@ -319,7 +419,7 @@ export function ReadingChat({
     </dialog>
   );
 }
-function Exchange({ line: { question, reply } }: { line: Line }) {
+export function Exchange({ line: { question, reply } }: { line: Line }) {
   return (
     <article>
       <strong>{question}</strong>

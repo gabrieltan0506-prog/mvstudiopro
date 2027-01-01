@@ -1,3 +1,4 @@
+import { shortBirthNote } from "../engine/birthReading";
 import JSZip from "jszip";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -13,7 +14,7 @@ import {
   ratingBand,
   ratingMean,
 } from "../../../../shared/fullReportView";
-import { lanes } from "./guardMap";
+import { lanes, sideText } from "./guardMap";
 import { escapeText as esc } from "./page";
 import { workingRows, type Working } from "./workingMap";
 
@@ -35,6 +36,9 @@ const csv = (v: Cell) =>
 
 // 与印本共用截取后的月份、实际做功行和护卫计算。不写问卷、身份标识或订购资料。
 function data(d: Report, custom?: Working): Data[] {
+  const [resource, task] = d.kitchen.youth
+    ? ["物品", d.kitchen.age! < 6 ? "陪伴" : "學習"]
+    : ["財運", "事業"];
   const monthly: Cell[][] = [],
     daily: Cell[][] = [];
   for (const m of d.months) {
@@ -99,8 +103,8 @@ function data(d: Report, custom?: Working): Data[] {
       rows: lanes(d).map(r => [
         r.role,
         r.target.map(p => p.label).join("、") || "缺",
-        r.source.names.join("、") || "缺",
-        r.guard.names.join("、") || "缺",
+        sideText(r.source),
+        sideText(r.guard),
         r.exact.map(branch).join("、") || "—",
         r.roots.map(branch).join("、") || "—",
       ]),
@@ -114,19 +118,19 @@ function data(d: Report, custom?: Working): Data[] {
     },
     {
       id: "years",
-      fields: ["年份", "年柱", "財運", "事業", "家庭", "重點"],
+      fields: ["年份", "年柱", resource, task, "家庭", "重點"],
       rows: d.years.map(y => [
         String(y.year),
         y.pillar,
         y.money.label,
         y.work.label,
         y.home.label,
-        y.summary,
+        y.summary + shortBirthNote(y.birthReading),
       ]),
       views: [
         {
           title: "逐年安排",
-          rows: ["年份", "年柱", "財運", "事業", "家庭"],
+          rows: ["年份", "年柱", resource, task, "家庭"],
           value: "重點",
         },
       ],
@@ -138,7 +142,7 @@ function data(d: Report, custom?: Working): Data[] {
       views: [
         {
           title: "節月趨勢",
-          rows: ["起日", "主題"],
+          rows: ["起日", "止日", "主題"],
           columns: ["月均"],
           value: "月均",
           mark: "Bar",
@@ -211,12 +215,19 @@ export async function tableau(d: Report, custom?: Working) {
       const f = tr(k),
         num = typeof rows[0][i] === "number",
         type = num ? "real" : "string";
+      // 首个节月可能只收录一天。仅改视图标题，保留原 CSV 和工作簿字段引用。
+      const label =
+        id === "monthly" && k === "月均"
+          ? ' caption="' + esc(tr("收錄期日均分")) + '"'
+          : "";
       return {
         k,
         f,
         num,
         def:
-          '<column datatype="' +
+          "<column" +
+          label +
+          ' datatype="' +
           type +
           '" name="[' +
           f +

@@ -15,7 +15,10 @@ export function careGuards(
   phase: { luck: string; active: string; start: string }
 ) {
   const luck = parseGanzhi(phase.luck);
-  if (![luck.stem, luck.branch].some(c => c === phase.active))
+  const month = chart.pillars.month;
+  const both =
+    phase.active === phase.luck && phase.luck === month.stem + month.branch;
+  if (!both && ![luck.stem, luck.branch].some(c => c === phase.active))
     throw Error("當令運字不符");
   const members: PositionedPillar[] = [
     ...chart.natal,
@@ -23,7 +26,7 @@ export function careGuards(
     {
       position: "luck",
       ...luck,
-      only: phase.active === luck.stem ? "stem" : "branch",
+      only: both ? undefined : phase.active === luck.stem ? "stem" : "branch",
     },
   ];
   const rel = detectRelations(members, {

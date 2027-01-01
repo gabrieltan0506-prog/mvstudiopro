@@ -16,7 +16,7 @@ const grid: BaziMonthGrid = {
   years: [{
     year: 2027, ganzhi: "丁未", headlineZh: "这一年钱路有动静。",
     rows: [
-      { year: 2027, monthIndex: 7, ganzhi: "戊申", rangeZh: "8/8–9/8", cells: { wealth: { triggersZh: ["申寅冲（流月支申—日支寅） · 财星寅"], textZh: "钱上有进出。" }, relationship: { triggersZh: [], textZh: "平" } }, hiddenNotesZh: ["原局亥寅合（木），本月流月申冲日支寅，合被冲动"] },
+      { year: 2027, monthIndex: 7, ganzhi: "戊申", rangeZh: "8/8–9/8", cells: { wealth: { triggersZh: ["申寅冲（流月支申—日支寅） · 财星寅"], textZh: "钱上有进出。" }, relationship: { triggersZh: [], textZh: "平" } }, hiddenNotesZh: ["原局午亥暗合，暗合被穿动", "原局亥寅合（木），本月流月申冲日支寅，合被冲动"] },
       { year: 2027, monthIndex: 8, ganzhi: "己酉", rangeZh: "9/8–10/8", cells: { wealth: { triggersZh: [], textZh: "平" }, relationship: { triggersZh: ["酉卯冲（流月支酉—时支卯） · 妻星卯"], textZh: "" } } },
     ],
   }],
@@ -58,12 +58,14 @@ describe("PDF：原局结构、逐月三栏、做功", () => {
     expect(sec).toContain("原局没有辰戌丑未");
   });
 
-  it("逐月三栏：年总纲、引动、意思、「平」、暗合提示", () => {
+  it("逐月三栏：年总纲、引动、意思、「平」、合的变动", () => {
     const sec = html.slice(html.indexOf('data-bz-kind="grid-2027"'), html.indexOf("</section>", html.indexOf('data-bz-kind="grid-2027"')));
     expect(sec).toContain("年总纲：</b>这一年钱路有动静。");
     expect(sec).toContain("申寅冲（流月支申—日支寅） · 财星寅\n→ 钱上有进出。");
     expect(sec).toContain("<td>平</td>");
     expect(sec).toContain("合被冲动");
+    expect(sec).toContain("合的变动");
+    expect(sec).not.toContain("暗合");
     expect(sec).toContain("<th>财</th><th>情</th>");
   });
 

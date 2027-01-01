@@ -1,10 +1,17 @@
-import { buildBaziChart } from "../../../shared/bazi";
+import { youthReader } from "./engine/youthDays";
+import { isDeepStrictEqual } from "node:util";
+import type { QimenMethod } from "../../../shared/qimenMethod";
+import {
+  annualPillarAt,
+  buildBaziChart,
+  birthYinSeed,
+} from "../../../shared/bazi";
 import type { Purchase, ReportProfile } from "../../../shared/fullReportOrder";
 import { toBaziEngineInput } from "../baziDiagnosis/input";
 import { checkLibraries } from "./dossier";
 import seasons from "./seasons/seasons.json";
 import prevention from "./prevention/prevention.json";
-import { createFullReport, type ReportInput } from "./report";
+import { createFullReport, foodCycles, type ReportInput } from "./report";
 import { createWeeklyPlan, scheduleMonths } from "./weekly";
 import { checkOrder } from "./book/sequence";
 import { currentSolarMonth } from "./solarMonth";
@@ -48,13 +55,22 @@ export function bookOptions(
 }
 export function reportFor(
   member: Member,
-  item: Pick<RecordItem, "id" | "input" | "edition">,
+  item: Pick<RecordItem, "id" | "input" | "edition"> &
+    Partial<Pick<RecordItem, "start" | "plan">>,
   answers?: RecordItem["plan"]["answers"]
 ) {
   if (!item.input || !item.edition || item.id !== item.input.subjectId)
     denied();
   const opt = bookOptions(member, item.id, item.edition);
-  return createFullReport(
+  // 旧印本的周方案若已记下开书前换色，重读时保持原书搭配，不重排旧单。
+  const { plan, start } = item;
+  const printed =
+    start && plan?.subjectId === item.id && plan.start === start
+      ? plan.kitchen?.cycles?.slice(0, 2)
+      : undefined;
+  const keepPrintedMenu =
+    !!start && printed?.some(c => c.change && c.change.date < start);
+  const report = createFullReport(
     { role: "user", subjectId: item.id },
     item.input,
     libraries(),
@@ -62,17 +78,42 @@ export function reportFor(
     undefined,
     opt.privateBookOwner,
     "basic",
-    opt
+    { ...opt, issueDay: start, keepPrintedMenu }
   );
+  // 有些旧印本已经裁掉换色日期，补色却仍按整月选。只认本单两节气
+  // 都与旧算法重算一致的快照，不把存档里的任意颜色写回读本。
+  const change = report.months[0].phases[1]?.start;
+  if (printed && start && change && change < start && !item.input.editorial) {
+    const previous = foodCycles(
+      item.input,
+      report.months.slice(0, 1),
+      [true],
+      keepPrintedMenu ? undefined : start
+    );
+    if (isDeepStrictEqual(previous, printed))
+      report.kitchen.cycles.splice(0, previous.length, ...previous);
+  }
+  return report;
 }
 function profile(
-  order: { requestId: string; profile: ReportProfile },
-  start: string
+  order: {
+    requestId: string;
+    profile: ReportProfile;
+    qimenMethod?: QimenMethod;
+  },
+  start: string,
+  includeBirth = true
 ): ReportInput {
   const { birth } = order.profile;
   if (Date.UTC(birth.year, birth.month - 1, birth.day) > Date.parse(start))
     throw new ReadingError("请核对出生日期。");
   const chart = buildBaziChart(toBaziEngineInput(order.profile));
+  // 单购周方案不附生时盘，但按命盘安排日程时同样需要确定出生时刻。
+  const dst = chart.timeBasis.chinaDst;
+  if (dst?.ambiguous || dst?.nonexistent)
+    throw new ReadingError(
+      "出生时刻在夏令时跳时或重复区间，请先核对出生时分与时差。"
+    );
   return {
     subjectId: order.requestId,
     ageAtIssue:
@@ -82,8 +123,25 @@ function profile(
         Number(start.slice(5, 7)) * 100 + Number(start.slice(8, 10)) <
           birth.month * 100 + birth.day
       ),
+    ...(includeBirth
+      ? {
+          birthPan: {
+            subjectId: order.requestId,
+            seed: birthYinSeed(chart, order.qimenMethod),
+          },
+        }
+      : {}),
     pillars: Object.values(chart.pillars).map(p => p.ganzhi),
     luck: chart.luck.steps.map(l => ({
+      // 首步序号来自原盘。旧档或截取后的运表不能仅凭第一行推定童限。
+      ...(l.step === 1 && l.startLocal === chart.luck.startLocal
+        ? { step: l.step }
+        : {}),
+      // 交运日按原表，所属流年按同一时刻与立春比较。内部运表不留时分。
+      transitionYear: annualPillarAt(
+        Date.parse(l.startLocal.replace(" ", "T") + "Z") -
+          chart.timeBasis.timezoneOffsetMinutes * 60_000
+      ).ganzhiYear,
       start: l.startLocal.slice(0, 10),
       pillar: l.ganzhi,
     })),
@@ -102,9 +160,11 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       const personal = order.profile
         ? reportFor(member, {
             id: subjectId,
+            start,
             input: profile(
               { requestId: subjectId, profile: order.profile },
-              start
+              start,
+              false
             ),
             edition: "ordinary",
           })
@@ -126,12 +186,16 @@ export function issuer(vault: Vault, print = exportBook): Prepare {
       };
     }
     const input = profile(order, start);
+    // 只在新购命书时确定受众。重读旧单、清除问卷和单购周方案不重新分版。
+    const reader = youthReader(input.ageAtIssue!);
+    if (reader) input.youth = reader;
     // 同一份订购偏好只存入原有私密问卷，原命盘、订单摘要及 PDF 地址不另存原文。
     const answers = order.meal ? { subjectId, values: order.meal } : undefined;
     const report = reportFor(
       member,
       {
         input,
+        start,
         id: subjectId,
         edition: order.edition,
       },

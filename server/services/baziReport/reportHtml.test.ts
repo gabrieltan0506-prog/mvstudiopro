@@ -326,7 +326,7 @@ describe("新版式：亮点 / 警告记号、源头 · 护卫、下一页预告
     expect(sec).toContain("出自：日支辰（家里）");
     expect(sec).toContain("出自：虚透，没有出处");
     expect(sec).toContain("出处＝这个字是从哪儿来的");
-    expect(sec).toContain("<td>辰中癸水（藏）</td>");
+    expect(sec).toContain("<td>辰中癸水（藏干，力量弱）</td>");
     expect(sec).toContain('<b class="bz-mk bz-gd">自身有源头、有护卫，站得稳</b>');
     for (const h of ["对象", "出处", "源头", "护卫", "是否有效", "对你意味着什么", "哪年受影响"]) expect(sec).toContain(`<th>${h}</th>`);
     expect(visibleOf(html)).not.toMatch(TOKENS);

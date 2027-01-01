@@ -65,8 +65,8 @@ describe("关系口径 relationProfile", () => {
     const n = natal("甲子", "丁卯", "庚午", "丙子");
     expect(detectRelations(n)).toEqual(detectRelations(n, { profile: "mangpai" }));
   });
-  it("[V5] 子卯：只论破不论刑；[C] common 仍刑", () => {
-    expect(types(B2("子", "卯"))).toEqual(["destruction"]);
+  it("[V5] 子卯：只论穿不论刑；[C] common 仍刑", () => {
+    expect(types(B2("子", "卯"))).toEqual(["harm"]);
     expect(types(B2("子", "卯", "common"))).toEqual(["punishment"]);
   });
   it("[C] 子酉、辰丑、未戌、寅亥、巳申之破：mangpai 不列，common 列", () => {
@@ -125,12 +125,9 @@ describe("关系口径 relationProfile", () => {
 
 describe("相破有条件 [V5]", () => {
   const po = (rs: BranchRelation[]) => rs.filter((r) => r.type === "destruction");
-  it("只有子卯、卯午两组：子卯条件待判；卯午相见即破（站长 2026-12-04 定案）", () => {
+  it("子卯双向论穿，卯午双向论破", () => {
     for (const [a, b] of [["子", "卯"], ["卯", "子"]] as Array<[Branch, Branch]>) {
-      const r = po(B2(a, b));
-      expect(r).toHaveLength(1);
-      expect([r[0].conditionStatus, r[0].effective, r[0].severity]).toEqual(["pending", true, undefined]);
-      expect(r[0].basis).toContain("主体系");
+      expect(B2(a, b)).toMatchObject([{ type: "harm", conditionStatus: "holds", effective: true }]);
     }
     for (const [a, b] of [["卯", "午"], ["午", "卯"]] as Array<[Branch, Branch]>) {
       const r = po(B2(a, b));
@@ -139,14 +136,12 @@ describe("相破有条件 [V5]", () => {
       expect(r[0].basis).toContain("相见即破");
     }
   });
-  it("生在卯月：子卯基本不破 → notMet、不起作用（关系仍列出）", () => {
-    const r = po(detectBranchRelations(natal("甲子", "丁卯", "庚辰", "丙戌")));
-    expect(r).toHaveLength(1);
-    expect([r[0].conditionStatus, r[0].effective]).toEqual(["notMet", false]);
-  });
-  it("卯月以外的子卯（日卯、时子）：待判", () => {
-    const r = po(detectBranchRelations(natal("甲辰", "丙寅", "丁卯", "庚子")));
-    expect(r.map((x) => x.conditionStatus)).toEqual(["pending"]);
+  it("卯月及其他月份都保留子卯穿", () => {
+    for (const ps of [natal("甲子", "丁卯", "庚辰", "丙戌"), natal("甲辰", "丙寅", "丁卯", "庚子")]) {
+      const rs = detectBranchRelations(ps);
+      expect(po(rs)).toHaveLength(0);
+      expect(rs.some(r => r.type === "harm" && r.effective && r.members.every(m => "子卯".includes(m.char)))).toBe(true);
+    }
   });
   it("卯午：原局有戌也相见即破；不寒不多为 normal", () => {
     const r = po(detectBranchRelations(natal("甲戌", "丁卯", "庚午", "丙子")));

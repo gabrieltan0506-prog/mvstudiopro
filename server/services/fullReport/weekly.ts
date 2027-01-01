@@ -161,6 +161,53 @@ function weeklyActions(t: SeasonTerm, a: WeeklyAnswers, limited: boolean) {
   };
 }
 
+// 随书方案沿用签发受众。独立周方案和未记受众的旧档保持原样。
+const youthActions = {
+  parent: {
+    sleep: [
+      "睡前和孩子一起把玩具放回原处，留一段安静的时间。",
+      "家人轮流讲一小段睡前故事。",
+      "睡前关掉背景声音，和孩子轻声说说今天的事。",
+    ],
+    diet: [
+      "核对孩子已经能接受的食材，由家长准备。",
+      "把适合孩子的食材单独列在家庭清单上。",
+      "和照顾孩子的家人核对本周的用餐安排。",
+    ],
+    activity: [
+      "一起看窗外的颜色和光影，让孩子按自己的节奏回应。",
+      "一起翻看一本图画书，留意孩子在哪一页停留。",
+      "从家里选一张照片，给孩子讲讲当时的事。",
+    ],
+    stress: [
+      "孩子需要安静时，先把临时安排放一放。",
+      "和家人说好谁能在忙的时候接手。",
+      "留意孩子喜欢的相处方式，记下一件小事。",
+    ],
+  },
+  student: {
+    sleep: [
+      "睡前整理好明天的课本，把屏幕放到一边。",
+      "睡前把没做完的事记下来，明天再接着做。",
+      "提前收好书包，给休息留出时间。",
+    ],
+    diet: [
+      "和家人商量本周的用餐时间。",
+      "和家人核对学校的餐单，记下需要避开的食材。",
+      "选一道家人熟悉的菜，一起准备材料。",
+    ],
+    activity: [
+      "选一项自己喜欢、条件允许的课余活动。",
+      "和家人一起听一段喜欢的音乐。",
+      "和同学轮流分享一段有趣的阅读。",
+    ],
+    stress: [
+      "把最难的一步写成问题，找老师讨论。",
+      "今天只选一个卡住的地方，和家人聊聊。",
+      "换个角度讲一次错题，记下没想明白的地方。",
+    ],
+  },
+};
 export function createWeeklyPlan({
   subjectId,
   start,
@@ -259,45 +306,67 @@ export function createWeeklyPlan({
       : cn(primary.title);
     const medical = healthNotice(alert);
     const period = short ? "这几天挑一项试做。" : "每天选一项，周末回看。";
+    const youth = kitchen?.youth;
+    const options = youth && youthActions[youth];
+    const task = (k: WeeklyTopic) =>
+      options ? options[k][offset % options[k].length] : action(k);
     return {
       index: offset + 1,
       start: from,
       end,
-      focus: [
-        heading,
-        period + context + (note && alert === "none" ? cn(note) : ""),
-      ].join(" · "),
+      focus: youth
+        ? parts.map(p => p.data.nameCN).join("、") +
+          " · " +
+          (youth === "parent" ? "陪伴孩子" : "学习与休息") +
+          "。" +
+          period
+        : [
+            heading,
+            period + context + (note && alert === "none" ? cn(note) : ""),
+          ].join(" · "),
       terms: parts.map(({ data, start, end }) => ({
         name: data.nameCN,
         start,
         end,
       })),
-      climate: climate
-        ? cn(climate.action)
-        : a.climate === "rain"
-          ? "出门前查看降雨和路况，天气不稳就调整行程。"
-          : a.climate === "mild"
-            ? "按当天气温与路况选择活动时间。"
-            : cn(dominant.climate),
+      climate: youth
+        ? "根据本周天气和当地通知调整活动。"
+        : climate
+          ? cn(climate.action)
+          : a.climate === "rain"
+            ? "出门前查看降雨和路况，天气不稳就调整行程。"
+            : a.climate === "mild"
+              ? "按当天气温与路况选择活动时间。"
+              : cn(dominant.climate),
       actions: {
-        diet: limitedDiet ? dietWithRestrictions : action("diet"),
-        sleep: action("sleep"),
-        activity: action("activity"),
-        stress: action("stress"),
+        diet: limitedDiet ? dietWithRestrictions : task("diet"),
+        sleep: task("sleep"),
+        activity: task("activity"),
+        stress: task("stress"),
       },
-      review: short
-        ? "最后一天记下容易坚持的一件事。"
-        : limited
-          ? restrictedReview
-          : cn(
-              a.goal ||
-                a.nightShift === "yes" ||
-                a.away === "yes" ||
-                climateConflict(dominant, a)
-                ? primary.track
-                : dominant.track
-            ),
-      caution: [medical, ...appointments, ...safety].filter(Boolean).join(" "),
+      review: youth
+        ? youth === "parent"
+          ? "孩子这周最喜欢哪一段陪伴？"
+          : "哪个办法让你更容易开始学习？"
+        : short
+          ? "最后一天记下容易坚持的一件事。"
+          : limited
+            ? restrictedReview
+            : cn(
+                a.goal ||
+                  a.nightShift === "yes" ||
+                  a.away === "yes" ||
+                  climateConflict(dominant, a)
+                  ? primary.track
+                  : dominant.track
+              ),
+      caution: [
+        medical,
+        ...appointments,
+        ...(youth ? ["请以实际照护需要和已有医嘱为先。"] : safety),
+      ]
+        .filter(Boolean)
+        .join(" "),
       followUp: initial(),
       adjusted: [],
     };
@@ -402,6 +471,29 @@ export function weekForReading(week: WeeklyWeek, answers: WeeklyAnswers) {
 // 按北京交节日起算，跨年周和跨节周使用各自实际菜式。
 export function weekMenu(plan: WeeklyPlan, week: WeeklyWeek) {
   if (hideMenu(plan.answers) || confirmedWeekLimits(week).diet) return [];
+  return weekKitchen(plan, week);
+}
+export function climateClothing(climate: WeeklyAnswers["climate"]) {
+  return climate
+    ? seasonKitchen(
+        ({ hot: "立夏", cold: "立冬", rain: "雨水", mild: "秋分" } as const)[
+          climate
+        ],
+        0
+      ).clothing
+    : undefined;
+}
+// 饮食限制只收起食谱。按周查穿衣仍使用同一节气和当地气候，不带出食材。
+export function weekClothing(plan: WeeklyPlan, week: WeeklyWeek) {
+  const override = climateClothing(plan.answers.climate);
+  return weekKitchen(plan, week).map(({ start, end, name, meal }) => ({
+    start,
+    end,
+    name,
+    clothing: override ?? meal.clothing,
+  }));
+}
+function weekKitchen(plan: WeeklyPlan, week: WeeklyWeek) {
   const year = Number(plan.start.slice(0, 4));
   const calendar = [year - 1, year, year + 1].flatMap(getSolarTermsOfYear);
   const first = calendar.findLastIndex(
@@ -433,6 +525,7 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
   const view = publicWeeklyPlan(plan);
   const { start, endExclusive, answers } = view;
   if (plan.kitchen?.age !== undefined) view.ageAtIssue = plan.kitchen.age;
+  if (plan.kitchen?.youth) view.youth = plan.kitchen.youth;
   view.menuReason = cn(menuReason(plan.kitchen, answers.menuStyle));
   checkYear(start, endExclusive);
   const timeline = seasonTimeline(start, lib);
@@ -443,14 +536,7 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
   const rest = lib.prevention.topics.find(t => t.id === "sleep");
   if (!safety || !rest) throw Error("生活安排缺少核对依据");
   const climate = answers.climate;
-  const clothing = climate
-    ? seasonKitchen(
-        ({ hot: "立夏", cold: "立冬", rain: "雨水", mild: "秋分" } as const)[
-          climate
-        ],
-        0
-      ).clothing
-    : undefined;
+  const clothing = climateClothing(climate);
   const caution = hideMenu(plan.answers);
   const limited = movementRestricted(plan.answers);
   view.weeks = view.weeks.map(week => {
@@ -478,8 +564,9 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
       answers.menuStyle,
       menuProfile(plan.answers.supplement)
     );
-    const routine =
-      answers.nightShift === "yes"
+    const routine = view.youth
+      ? k.routine
+      : answers.nightShift === "yes"
         ? weeklyActions(data, answers, limited).sleep
         : limited || climate || caution
           ? rest.action
@@ -529,7 +616,9 @@ export function weeklyView(plan: WeeklyPlan, lib: Libraries): PublicWeeklyPlan {
     checks: screening(view.ageAtIssue).map(cn),
     kitchenNote: caution
       ? "请按已确认的饮食要求安排。暂不推荐具体菜谱。"
-      : cn(safety.action),
+      : view.youth
+        ? "请由家长核对食材和进食能力。"
+        : cn(safety.action),
   };
 }
 
@@ -537,7 +626,8 @@ async function suggest(
   week: WeeklyWeek,
   event: Extract<WeeklyEvent, { type: "report" }>,
   answers: WeeklyAnswers,
-  advisor?: WeeklyAdvisor
+  advisor?: WeeklyAdvisor,
+  youth?: keyof typeof youthActions
 ): Promise<Feedback> {
   const { topic, difficulty, supplement = "" } = event;
   const alert = healthAlert(supplement, healthAlert(answers.supplement ?? ""));
@@ -564,6 +654,11 @@ async function suggest(
     answers,
     guard && current.startsWith(guard) ? current.slice(guard.length) : current
   );
+  if (youth && !candidates.avoidMovement && !candidates.avoidMenu) {
+    candidates.choices = youthActions[youth][topic]
+      .filter(v => !current.endsWith(v))
+      .slice(0, 2);
+  }
   const failure = () => safe("failed", "暂时无法提供替代方案，请稍后再试。");
   if (!advisor || !candidates.choices.length) return failure();
   // 问卷、自由原文、身份和医疗信息不发给模型。服务只允许从服务端备选中选择。
@@ -641,6 +736,9 @@ export async function updateWeeklyPlan({
     // 未回传表示保留私有原文，显式空串表示单独移除。
     const values = e.type === "preferences" ? { ...e.values } : undefined;
     if (values) {
+      // 与问卷一致。旧端漏传或跳过时保留已知限制，明确解除和整表清除另行处理。
+      if (next.answers.restrictFood === "yes" && values.restrictFood !== "no")
+        values.restrictFood = "yes";
       values.supplement = mergeMenuChoices(
         next.answers.supplement,
         values.supplement
@@ -663,7 +761,13 @@ export async function updateWeeklyPlan({
   const w = next.weeks[e.week - 1];
   const prior = w.followUp;
   if (e.type === "report") {
-    w.followUp = await suggest(w, e, next.answers, advisor);
+    w.followUp = await suggest(
+      w,
+      e,
+      next.answers,
+      advisor,
+      next.kitchen?.youth
+    );
   } else if (e.type === "choose" || e.type === "confirm") {
     const chosen = prior.options.find(
       o => readingOptionId(subjectId, o.id) === e.id

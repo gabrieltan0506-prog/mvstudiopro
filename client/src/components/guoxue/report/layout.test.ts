@@ -104,3 +104,13 @@ describe("时间点", () => {
     expect(marks.map((m) => m.showYear)).toEqual([true, false, true, true]);
   });
 });
+
+it("历史月表不再列暗合、自合，普通引动及有效提示仍在", () => {
+  const { monthGridCellLines, monthGridRows } = layoutMod;
+  const original = { triggersZh: ["子巳遥合", "甲己合"], textZh: "先分工。" };
+  expect(monthGridCellLines(original)).toEqual({ triggers: ["甲己合"], textZh: "先分工。", flat: false });
+  expect(monthGridCellLines({ triggersZh: ["流月戊子自合"], textZh: "旧说明" }).flat).toBe(true);
+  const rows = [{ hiddenNotesZh: ["原局暗合被穿动", "原局合被冲动"] }];
+  expect(monthGridRows(rows)[0].hiddenNotesZh).toEqual(["原局合被冲动"]);
+  expect(rows[0].hiddenNotesZh).toHaveLength(2);
+});

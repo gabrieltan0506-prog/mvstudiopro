@@ -1,3 +1,4 @@
+import { youthKitchen } from "./youthKitchen";
 import { cantoneseKitchen } from "./cantoneseKitchen";
 import type { MenuTaste, MenuProfile } from "../menuTaste";
 import { seasonalPair } from "./seasonPairings";
@@ -486,6 +487,8 @@ const palettes = [
   /菇|木耳|芝麻|茄子/,
 ];
 export function menuReason(profile: Profile, style: Style) {
+  if (profile?.youth)
+    return "由家長按年齡、實際進食能力和飲食限制核對食材。節氣只用來安排輪換。";
   const choice =
     style === "plant"
       ? "優先選蔬食，不選魚蝦、肉或蛋。"
@@ -537,6 +540,18 @@ export function seasonKitchen(
   );
   if (profile?.cycles?.length && !cycle && style !== "seasonal")
     throw Error("缺少本節氣的食衣安排");
+  if (profile?.youth) {
+    if (profile.age === undefined || profile.age >= 18)
+      throw Error("家庭食譜缺少簽發年齡");
+    return youthKitchen(
+      name,
+      occurrence,
+      profile.age,
+      cycle?.main ?? profile.tone,
+      style,
+      likes || undefined
+    );
+  }
   if (cycle && profile && style !== "seasonal") {
     // 依交节顺序挑选，单独查询任一天和整册排印得到同一份菜谱。
     const seen = new Set<string>();
@@ -827,6 +842,7 @@ function matchedMeal(
   const sameFood = (x: string, y: string) =>
     x.includes(y) ||
     y.includes(x) ||
+    (/^黃(?:肉)?(?:番)?薯$/.test(x) && /^黃(?:肉)?(?:番)?薯$/.test(y)) ||
     (/茄$/.test(x) && /茄$/.test(y)) ||
     (/椒$/.test(x) && /椒$/.test(y)) ||
     (/花椰菜|青花菜|西蘭花/.test(x) && /花椰菜|青花菜|西蘭花/.test(y));
@@ -937,8 +953,8 @@ function matchedMeal(
     .slice((i + 2) % 6)
     .concat(pool.slice(0, (i + 2) % 6))
     .find(x => !sameFood(side, x) && !sameFood(main, x))!;
-  const clothes =
-    wardrobe[c.main] + (c.main === c.partner ? "" : "配" + wardrobe[c.partner]);
+  const clothes = ({ main, partner }: Pick<Cycle, "main" | "partner">) =>
+    wardrobe[main] + (main === partner ? "" : "配" + wardrobe[partner]);
   const switchAt = c.change
     ? Number(c.change.date.slice(5, 7)) +
       "月" +
@@ -946,14 +962,8 @@ function matchedMeal(
       "日起"
     : "";
   const outfit = c.change
-    ? clothes +
-      "，" +
-      switchAt +
-      "改" +
-      wardrobe[c.change.main] +
-      "配" +
-      wardrobe[c.change.partner]
-    : clothes;
+    ? clothes(c) + "，" + switchAt + "改" + clothes(c.change)
+    : clothes(c);
   const garment = ["襯衫", "薄衫", "外套", "內搭"][Math.floor(slot / 6)];
   const cue = c.use === "平" ? "雙色搭配" : c.use + "木火土金水"[c.main];
   const color =

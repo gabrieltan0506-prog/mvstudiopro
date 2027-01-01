@@ -64,7 +64,8 @@ const PENDING_CODES = ["combined", "clashed", "virtual", "void"];
  * 换不掉的英文片段（含括号里的）去掉，空括号一并去掉。
  */
 export function zhEvidenceText(text: string): string {
-  let s = String(text || "");
+  // 交运公历日是运表依据，不是该应期点的日期。成文只保留年界和所交运柱。
+  let s = String(text || "").replace(/按立春属 \d{4} 流年，当地公历 \d{4}-\d{2}-\d{2} 交入([甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥])运/g, "以立春分年，公历跨年后、立春前交入$1运");
   if (!/[A-Za-z]/.test(s)) return s.trim();
   if (/上限.*降为|降为\s*(?:possible|most)/.test(s)) return "";
   s = s.replace(/不存在[：:].*$/, "反证条件没有出现");

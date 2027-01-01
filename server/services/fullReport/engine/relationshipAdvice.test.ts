@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { relationshipAdvice as explain } from "./relationshipAdvice";
+import {
+  questionBasis,
+  relationshipAdvice as explain,
+} from "./relationshipAdvice";
 const month = (pillar: string, ...basis: string[]) =>
   explain({ pillar, basis, phases: [{ start: "2030-01-01", active: "壬" }] });
 it("同见酉戌时保留实际生克方向和分柱差别", () => {
@@ -38,4 +41,84 @@ it("分段前后各读当时有效的运支，不跨段合算，也不向当天�
   expect(explain(y, phases, "2030-06-10")).toContain("酉戌穿");
   expect(explain(y, phases, "2031-02-04")).toBe("");
   expect(explain({ ...y, basis: [y.basis[0]] }, phases)).not.toContain("06/10");
+});
+
+it("点名某组地支时两段日期优先，问句不改原判或其他问题的依据", () => {
+  const basis = [
+    "當令戌",
+    "當令己",
+    "運戌克日酉",
+    "運戌克時酉",
+    "2018-04-30 至 2018-04-30 · 流年戌克日酉",
+    "2018-05-01 至 2019-02-03 · 流年戌生日酉",
+  ];
+  expect(questionBasis(basis, "为什么戌生酉？")).toEqual([
+    basis[4],
+    basis[5],
+    basis[2],
+  ]);
+  expect(questionBasis(basis, "辰戌冲的依据呢？")).toEqual(basis.slice(0, 3));
+  expect(questionBasis(basis, "为什么？")).toEqual(basis.slice(0, 3));
+  expect(
+    questionBasis([...basis, "流月子穿（害）年未"], "未子穿的依据呢？")[0]
+  ).toBe("流月子穿（害）年未");
+});
+
+it("原文追问保留两侧柱位，换运前后按实际依据，不采信问句中的生克", () => {
+  const basis = [
+    "當令戌",
+    "運戌克日酉",
+    "流年戌克時酉",
+    "2018-04-30 至 2018-04-30 · 流年戌克日酉",
+    "2018-05-01 至 2019-02-03 · 流年戌生日酉",
+  ];
+  expect(questionBasis(basis, "为什么是流年戌生日酉？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[0],
+  ]);
+  expect(
+    questionBasis(
+      [...basis, "流月子穿（害）年未"],
+      "為何流月子 穿(害) 年未？"
+    )[0]
+  ).toBe("流月子穿（害）年未");
+  const current = basis.filter(v => v !== basis[3]);
+  expect(questionBasis(current, "為何流年戌克日酉？")[0]).toBe(basis[4]);
+  expect(questionBasis(current, "為何年戌克流月酉？")).toEqual(
+    current.slice(0, 3)
+  );
+  expect(
+    questionBasis([...basis, "流月子沖時午"], "为何流月子冲时午？")[0]
+  ).toBe("流月子沖時午");
+});
+
+it("同问多组时给每组留一条，空余才列同组的其他柱位", () => {
+  const basis = [
+    "當令戌",
+    "運戌克日酉",
+    "流年戌克時酉",
+    "2018-04-05 至 2018-04-30 · 流年戌克日酉",
+    "2018-05-01 至 2018-05-04 · 流年戌生日酉",
+    "流月辰沖流年戌",
+    "流年戌刑年未",
+  ];
+  expect(questionBasis(basis, "酉戌穿和辰戌冲的依据呢？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[5],
+  ]);
+  expect(
+    questionBasis(basis, "为什么有酉戌、流月辰冲流年戌和未戌刑？")
+  ).toEqual([basis[3], basis[5], basis[6]]);
+  expect(questionBasis(basis, "酉戌、酉戌和戌酉的依据呢？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[1],
+  ]);
+  expect(questionBasis(basis, "酉戌和子午的依据呢？")).toEqual([
+    basis[3],
+    basis[4],
+    basis[1],
+  ]);
 });

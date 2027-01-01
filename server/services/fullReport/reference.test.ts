@@ -178,6 +178,9 @@ it("重点提醒页与逐年清单和条件相符，月日查询按本次命书�
   );
   expect(chosen[0].sources[0].id).toBe("day-" + date);
   expect(chosen[1].sources[0].id).toBe("m-2026-12");
+  expect(chosen[1].sources[0].title).toContain(
+    "第13页 · 2027-01-01 · 所属节月 2026-12"
+  );
   expect(
     factsFor(
       { ...request, scope: "wellness", reference: { date } },
@@ -702,7 +705,7 @@ it("五年与二十四节月从选择器、书页和阅读轴提问时对应同�
   for (const y of report.years) {
     const direct = read({ year: y.year });
     const onAxis = read(selectReportAxis(view, "year", y.year).reference);
-    expect(onAxis.map(f => f.text)).toEqual(direct.map(f => f.text));
+    expect(onAxis).toEqual(direct);
     expect(onAxis[0].sources[0].title).toContain("第11页");
     expect(onAxis[0].sources[0].id).toBe("year-" + y.year);
   }
@@ -711,19 +714,72 @@ it("五年与二十四节月从选择器、书页和阅读轴提问时对应同�
     const onAxis = read(selectReportAxis(view, "month", m.id).reference);
     const byPage = read({ page: 13 + i });
     expect(onAxis).toEqual(byPage);
-    expect(byPage.map(f => f.text)).toEqual(direct.map(f => f.text));
+    expect(byPage).toEqual(direct);
     expect(byMonth[i].text).toContain(m.id);
     expect(byMonth[i].text).toContain(interfaceText(m.money.label));
     expect(byMonth[i].sources[0].title).toContain("第12页");
     expect(byPage[0].sources[0].title).toContain(interfaceText(m.tag));
     for (const day of [m.days[0], m.days.at(-1)!]) {
       const named = read(selectReportAxis(view, "day", day.date).reference);
+      expect(read({ date: day.date })).toEqual(named);
       expect(named[0].sources[0].id).toBe("day-" + day.date);
       expect(named[0].sources[0].title).toContain("第" + (13 + i) + "页");
       expect(named[1].sources[0].id).toBe("m-" + m.id);
     }
   }
 });
+it("年度行动、年份下拉和整页追问均按签发后可见段区分进气和交运", async () => {
+  const { readingFromIssueDay } = await import("./issueRange");
+  const b = buildBaziChart({
+    year: 1980,
+    month: 8,
+    day: 19,
+    hour: 10,
+    minute: 0,
+    gender: "female",
+    timezoneOffsetMinutes: 480,
+    trueSolarTime: false,
+    autoChinaDst: true,
+  });
+  const d = createFullReport(
+    reader,
+    {
+      subjectId,
+      startMonth: "2024-07",
+      pillars: Object.values(b.pillars).map(c => c.ganzhi),
+      luck: b.luck.steps.map(l => ({
+        start: l.startLocal.slice(0, 10),
+        pillar: l.ganzhi,
+      })),
+    },
+    libraries()
+  );
+  const page = bookSequence(d).indexOf("annual-actions") + 1;
+  for (const start of ["2024-07-12", "2024-07-13", "2024-07-14"]) {
+    const visible = readingFromIssueDay(d, start);
+    const read = (reference: ChatRequest["reference"]) =>
+      factsFor({ ...request, reference }, { ...ctx, report: visible }, false);
+    const all = read({ page });
+    expect(all).toHaveLength(5);
+    const row = all[0];
+    expect(read({ year: 2024, page })).toEqual([row]);
+    expect(read({ year: 2024 })[0].text).toBe(row.text);
+    expect(row.text).toContain(start);
+    expect(row.text).toContain("2025-02-02，己卯运看己");
+    if (start === "2024-07-12") {
+      expect(row.text).toContain("2024-07-12，尚未交运，提前看己卯运的己");
+      expect(row.text).toContain("2024-07-13 至 2025-02-02");
+    } else {
+      expect(row.text).not.toMatch(/2024-07-12|提前看/);
+      if (start === "2024-07-14") expect(row.text).not.toContain("2024-07-13");
+    }
+    expect(row.sources[0].id).toBe("year-2024");
+    expect(
+      read({}).find(f => f.sources[0].id === "year-2024")?.text
+    ).not.toContain(start);
+  }
+});
+
 it("做功引用保留官印到日干的完整路径", () => {
   const c = buildBaziChart({
     year: 1988,
@@ -903,4 +959,281 @@ it("按日问答与日历共用换运时点，同一天相同提醒只读一次"
   expect(read(month.days[3].date)).not.toContain("酉戌穿");
   expect(read(change).match(/酉戌穿/g)).toHaveLength(1);
   expect(read(change)).toContain(view.months[6].timing!.at(-1)!.detail);
+
+  // 旧书保留原目录与整月安排，逐日追问不把已经过去的换段提醒带回来。
+  const stamp =
+    Number(change.slice(5, 7)) + " 月 " + Number(change.slice(8)) + " 日";
+  month.action = "原定事项。" + stamp + "換段時，重排還沒做完的事。";
+  for (const legacyPages of [true, false]) {
+    const sample = { ...d, legacyPages };
+    const reading = interactiveView(sample);
+    const monthly = reading.months[6];
+    expect(monthly.action).toContain(stamp + "换段时");
+    for (const day of [3, 4, 5]) {
+      const { reference } = selectReportAxis(
+        reading,
+        "day",
+        month.days[day].date
+      );
+      const facts = factsFor(
+        { ...request, reference },
+        { ...ctx, report: sample },
+        false
+      );
+      const fact = facts.find(f => f.sources[0].id === "m-" + monthly.id)!;
+      expect(fact.text).toContain("原定事项。");
+      expect(fact.text.includes(stamp + "换段时")).toBe(day <= 4);
+    }
+  }
 });
+it("月页区分按具体日子断奇门与正常询问当月", async () => {
+  const capture = vi.fn(async () =>
+    JSON.stringify({ answer: "本月先核对岗位交接。", citations: [0] })
+  );
+  const ask = (question: string) =>
+    answerReportChat(
+      { ...request, question, reference: { month: "2026-12" } },
+      ctx,
+      { hydrogen: capture, glm: capture }
+    );
+  for (const q of [
+    "明天的奇門怎麼看？",
+    "明天我要去辦事，你幫我用奇門看看順不順？",
+    "下周五我去交接，能按陰盤判斷嗎？",
+    "請按奇門分析，明日辦事順利嗎？",
+    "用奇門幫我看看明天辦事順不順？",
+    "請用奇門遁甲看一下明日的工作。",
+    "明天，請按陰盤看能否交接。",
+    "明日，開門落乾六宮，能否交接？",
+    "按奇门判断一下二月三日吉凶",
+    "用奇门看看下周三能否签字",
+    "奇门看下个月的每一天",
+    "用奇門看２０２７－０１－０１是否適合交接",
+    "1月1日按陰盤看如何？",
+    "用奇门判断2027年1月1日吉凶",
+    "今天生門臨震三宮，能簽約嗎？",
+  ]) {
+    expect.soft((await ask(q)).status, q).toBe("refused");
+  }
+  expect.soft(capture).not.toHaveBeenCalled();
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "明日开门落乾六宫，适合交接。", citations: [0] })
+  );
+  expect.soft((await ask("岗位交接有什么提醒？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "按奇门看一下下周三，适合交接。", citations: [0] })
+  );
+  expect.soft((await ask("岗位交接可以怎样安排？")).status).toBe("refused");
+  capture.mockResolvedValueOnce(
+    JSON.stringify({ answer: "按奇门看，明日适合交接。", citations: [0] })
+  );
+  expect.soft((await ask("岗位安排先做什么？")).status).toBe("refused");
+  for (const q of [
+    "今天想看看本月奇門的工作方向",
+    "明天要去交接，能用奇門看一下我的流月嗎？",
+    "今天出发，请用奇门看一看下个月的工作",
+    "明天出发，请用奇门看下个月的工作",
+    "明天我要去交接，請按奇門看看本月的工作方向",
+    "明天交接用八字看。用奇门看本月经营。",
+    "按奇門看，明天所在的節月怎麼樣？",
+    "用奇門幫我看看明天所在的節月",
+    "用奇门看看下周三所属的月份",
+    "用奇门看一下二月三日所在的节月",
+    "今天，请按本月奇门看工作",
+    "今天，请用奇门看本月的工作",
+    "用奇门看一下下个月的工作",
+    "奇门看明年三月的经营计划",
+    "2027-01-01所在的節月，奇門怎麼看？",
+    "用奇門看2027-01-12所在的節月",
+    "今天开门营业，本月八字要注意什么？",
+    "不用奇門，按八字看明天的安排",
+  ]) {
+    expect((await ask(q)).status, q).toBe("answered");
+  }
+});
+
+it.each([
+  {
+    scope: "流年",
+    year: 1991,
+    month: 8,
+    dates: ["2018-04-30", "2018-05-01", "2018-05-02"],
+    before: "酉戌穿",
+    after: "戌生酉",
+    oldHit: "流年戌克日酉",
+    newHit: "流年戌生日酉",
+  },
+  {
+    scope: "流月",
+    year: 1970,
+    month: 5,
+    dates: ["2014-10-05", "2014-10-06", "2014-10-07"],
+    before: "戌生酉",
+    after: "酉戌穿",
+    oldHit: "年戌生流月酉",
+    newHit: "年戌克流月酉",
+  },
+])(
+  "同一$scope换运后酉戌方向改变，读本和逐日追问各取本段",
+  async ({
+    scope,
+    year,
+    month: birthMonth,
+    dates,
+    before,
+    after,
+    oldHit,
+    newHit,
+  }) => {
+    const { readingFromIssueDay } = await import("./issueRange");
+    const { toBaziEngineInput } = await import("../baziDiagnosis/input");
+    const b = buildBaziChart(
+      toBaziEngineInput({
+        birth: { year, month: birthMonth, day: 19, hour: 10, minute: 0 },
+        gender: "female",
+        bornInMainlandChina: true,
+      })
+    );
+    const change = dates[1];
+    const days = new Map<
+      string,
+      (typeof report.months)[number]["days"][number]
+    >();
+    for (const start of dates) {
+      const d = createFullReport(
+        reader,
+        {
+          subjectId,
+          startMonth: currentSolarMonth(start),
+          pillars: Object.values(b.pillars).map(c => c.ganzhi),
+          luck: b.luck.steps.map(l => ({
+            start: l.startLocal.slice(0, 10),
+            pillar: l.ganzhi,
+            ...(l.step === 1 ? { step: l.step } : {}),
+          })),
+        },
+        libraries(),
+        undefined,
+        undefined,
+        undefined,
+        "basic",
+        { issueDay: start }
+      );
+      const view = interactiveView(d, { issueDay: start });
+      const visible = readingFromIssueDay(d, start);
+      const month = visible.months[0];
+      const windows = (scope === "流年" ? view.years[0] : view.months[0])
+        .timing!;
+      expect(windows.map(t => t.start)).toEqual(
+        start < change ? [start, change] : [start]
+      );
+      if (start < change) expect(windows[0].detail).toContain(before);
+      expect(windows.at(-1)!.detail).toContain(after);
+      if (start >= change) {
+        expect(month.basis.join(" ")).not.toContain(oldHit);
+        expect(month.basis).toContain(newHit);
+      }
+      const refs = [selectReportAxis(view, "month", month.id).reference];
+      if (scope === "流年") {
+        const together = factsFor(
+          {
+            ...request,
+            reference: refs[0],
+            question: "為何同時有辰戌沖和酉戌穿？",
+          },
+          { ...ctx, report: visible },
+          true
+        ).find(f => f.sources[0].id === "m-" + month.id)!;
+        const reasons = together.text.split("传统取象：").at(-1)!;
+        expect(reasons).toContain("流月辰冲流年戌");
+        expect(reasons).toContain(newHit);
+        expect(reasons.includes(oldHit)).toBe(start < change);
+        expect(reasons.split("、").length).toBeLessThanOrEqual(3);
+        refs.push(selectReportAxis(view, "year", month.year).reference, {
+          page: view.pages!.annual,
+          year: month.year,
+        });
+      }
+      for (const reference of refs) {
+        const named = {
+          ...request,
+          reference,
+          question: "酉戌的判斷依據是什麼？",
+        };
+        const capture = vi.fn(async (_prompt: { payload: string }) =>
+          JSON.stringify({ answer: "按传统取象核对所选时段。", citations: [0] })
+        );
+        const primary = vi.fn(async (_prompt: { payload: string }) => {
+          throw new KnowledgeHydrogenError("busy", 429, true);
+        });
+        const reply = await answerReportChat(
+          named,
+          { ...ctx, report: visible },
+          { hydrogen: primary, glm: capture }
+        );
+        expect(reply).toMatchObject({
+          status: "answered",
+          provider: "glm-5.4",
+        });
+        expect(primary.mock.calls).toEqual(capture.mock.calls);
+        const { facts } = JSON.parse(capture.mock.calls[0][0].payload);
+        const basis = facts[0].split("传统取象：").at(-1);
+        expect(basis).toContain(newHit);
+        if (start < change) {
+          expect(basis).toContain(start + " 至 " + start + " · " + oldHit);
+          expect(basis).toContain(change + " 至 ");
+        } else expect(basis).not.toContain(oldHit);
+      }
+      for (const date of dates.filter(v => v >= start)) {
+        const reference = { date, year: month.year, month: month.id };
+        const fact = factsFor(
+          { ...request, reference },
+          { ...ctx, report: visible },
+          true
+        ).find(f => f.sources[0].id === "m-" + month.id)!.text;
+        expect(fact).not.toContain("有助也有阻");
+        if (date < change) {
+          expect(fact).toContain(before);
+          expect(fact).not.toContain(after);
+        } else {
+          expect(fact).toContain(after);
+          expect(fact).not.toContain(before);
+          expect(fact).not.toContain(oldHit);
+        }
+        const named = {
+          ...request,
+          reference: selectReportAxis(view, "day", date).reference,
+          question: "为什么" + (date < change ? before : after) + "？",
+        };
+        const context = { ...ctx, report: visible };
+        const details = factsFor(named, context, true)
+          .find(f => f.sources[0].id === "m-" + month.id)!
+          .text.split("传统取象：")
+          .at(-1)!;
+        expect(details).toContain(date < change ? oldHit : newHit);
+        expect(details).not.toContain(date < change ? newHit : oldHit);
+        expect(details.split("、").length).toBeLessThanOrEqual(3);
+        const quoted = factsFor(
+          { ...named, question: "為何是「" + newHit + "」？" },
+          context,
+          true
+        ).find(f => f.sources[0].id === "m-" + month.id)!;
+        const reasons = quoted.text.split("传统取象：").at(-1)!.split("、");
+        expect(reasons[0]).toContain(date < change ? oldHit : newHit);
+        expect(reasons.join("、")).not.toContain(
+          date < change ? newHit : oldHit
+        );
+        expect(reasons.length).toBeLessThanOrEqual(3);
+        expect(
+          factsFor(named, context, false)
+            .map(f => f.text)
+            .join("")
+        ).not.toContain("传统取象");
+        const day = month.days.find(t => t.date === date)!;
+        expect(day).toBeDefined();
+        if (days.has(date)) expect(day).toEqual(days.get(date));
+        days.set(date, day);
+      }
+    }
+  }
+);

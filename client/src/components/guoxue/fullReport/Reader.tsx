@@ -6,7 +6,11 @@ import {
   MessageCircleQuestion,
 } from "lucide-react";
 import {
+  phaseLabel,
+  dayTiming,
+  relevantAction,
   ratingRange,
+  ratingTrendColor,
   selectReportAxis,
   basicScoreBands,
   extendedScoreBands,
@@ -20,6 +24,7 @@ import {
   type ViewYear,
 } from "@shared/fullReportView";
 import { nearDays } from "./nearDays";
+import { BirthPan } from "./BirthPan";
 import "./Reader.css";
 
 type Reference = {
@@ -31,6 +36,7 @@ type Reference = {
 type Props = {
   today?: string;
   initialMonth?: number;
+  printedPages?: number;
   onMonth?: (month?: number) => void;
   view: FullReportView;
   onAsk: (ref: Reference) => void;
@@ -55,11 +61,28 @@ const range = (x: { start: string; endExclusive: string }) =>
 const short = (s: string) => s.slice(5).replace("-", "/");
 const yearChannels = ["work", "money", "home", "capacity"] as const;
 const monthChannels = ["work", "money"] as const;
-const names = { work: "工作", money: "收支", home: "家庭", capacity: "承载" };
-const dates = (r: ReportReminder) =>
+const defaultNames = {
+  work: "工作",
+  money: "收支",
+  home: "家庭",
+  capacity: "承载",
+};
+const dates = (r: Pick<ReportReminder, "start" | "endExclusive">) =>
   r.start === end(r.endExclusive)
     ? r.start
     : r.start + " 至 " + end(r.endExclusive);
+
+function Phases({ period }: { period: ViewYear | ViewMonth }) {
+  return (
+    <div className="rr-phase">
+      {period.phases.map(t => (
+        <span key={t.start}>
+          {dates(t)}　{phaseLabel(t, " · ")}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function ReadingLinks({ items }: { items: ReadingCitation[] }) {
   return (
@@ -176,6 +199,17 @@ function WellnessNotes({
   );
 }
 
+// 只滚动日期列表，避免整页移动或目标行被吸顶表头遮住。
+function revealDate(list: HTMLElement, row: Element) {
+  const header = list.firstElementChild;
+  if (!header) return;
+  const rect = row.getBoundingClientRect();
+  const above = rect.top - header.getBoundingClientRect().bottom;
+  const below = rect.bottom - list.getBoundingClientRect().bottom;
+  if (above < 0) list.scrollTop += Math.floor(above);
+  else if (below > 0) list.scrollTop += Math.ceil(below);
+}
+
 function Calendar({
   month,
   scales,
@@ -191,6 +225,12 @@ function Calendar({
   table: boolean;
   pick: (d: string) => void;
 }) {
+  const dates = useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const list = dates.current;
+    const row = list?.querySelector('button[aria-pressed="true"]');
+    if (list && row) revealDate(list, row);
+  }, [date, table]);
   const shift = (new Date(month.start).getUTCDay() + 6) % 7;
   const weekdays = Array.from("一二三四五六日");
   const extent = 2;
@@ -231,7 +271,14 @@ function Calendar({
   return (
     <>
       {table ? (
-        <div className="rr-dates">
+        <div
+          ref={dates}
+          className="rr-dates"
+          onFocus={e => {
+            if (e.target.matches("button:focus-visible"))
+              revealDate(e.currentTarget, e.target);
+          }}
+        >
           <div className="rr-day">
             <span>公历日期</span>
             <span>星期</span>
@@ -265,12 +312,7 @@ function Calendar({
                     style={{
                       height: h + "%",
                       top: (d.score >= 3 ? 50 - h : 50) + "%",
-                      background:
-                        d.score === 3
-                          ? "#919e9e"
-                          : d.score > 3
-                            ? "#26645c"
-                            : "#85464a",
+                      background: ratingTrendColor(d.score),
                     }}
                   />
                 </button>
@@ -348,11 +390,13 @@ function Timing({
 }
 
 function Matrix({
+  names,
   rows,
   selected,
   pick,
   table,
 }: {
+  names: typeof defaultNames;
   rows: ViewYear[] | ViewMonth[];
   selected: string;
   pick: (id: string) => void;
@@ -507,7 +551,7 @@ function Natal({ view, onAsk }: Props) {
         )}
       </div>
       <div className="rr-detail">
-        <h3>三条工作线</h3>
+        <h3>{view.youth ? "一起练习" : "三条工作线"}</h3>
         {a.careerLines.map(l => (
           <div className="rr-line" key={l.title}>
             <h4>{l.title}</h4>
@@ -522,7 +566,8 @@ function Natal({ view, onAsk }: Props) {
             onClick={() => onAsk({ page: view.pages!.themes })}
           >
             <MessageCircleQuestion size={17} />
-            问问三条工作线 · 第 {view.pages.themes} 页
+            {view.youth ? "问问日常练习" : "问问三条工作线"} · 第{" "}
+            {view.pages.themes} 页
           </button>
         )}
       </div>
@@ -533,10 +578,13 @@ function Natal({ view, onAsk }: Props) {
 function Agenda({
   view,
   open,
+  onAsk,
 }: {
   view: FullReportView;
-  open: (section: "day" | "month", key: string) => void;
+  open: (section: "year" | "day" | "month", key: string) => void;
+  onAsk: Props["onAsk"];
 }) {
+  const page = view.pages?.alerts;
   const [filter, setFilter] = useState("");
   const options = Array.from(
     new Set(
@@ -552,6 +600,44 @@ function Agenda({
   return (
     <div className="rr-split">
       <div>
+        {page && (
+          <>
+            <div className="rr-heading">
+              <h3>逐年核对清单</h3>
+              <button
+                type="button"
+                className="rr-ask"
+                onClick={() => onAsk({ page })}
+              >
+                <MessageCircleQuestion size={16} />
+                问一问 · 第 {page} 页
+              </button>
+            </div>
+            <p className="rr-caption">点选年份，查看这一年的重点和分段安排。</p>
+            <div
+              className="rr-events rr-annual-list"
+              role="group"
+              aria-label="逐年核对清单"
+            >
+              {view.years.map(y => (
+                <button
+                  type="button"
+                  key={y.year}
+                  onClick={() => open("year", String(y.year))}
+                >
+                  <span>
+                    {y.year} {y.pillar}
+                    <small>{y.start} 起</small>
+                  </span>
+                  <span>
+                    {y.home.label}。{y.work.label}，{y.money.label}。
+                  </span>
+                  <ArrowRight size={15} />
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         <div className="rr-heading">
           <h3>按条件核对</h3>
           <select
@@ -631,6 +717,7 @@ export function Reader({
   onAsk,
   today,
   initialMonth,
+  printedPages,
   onMonth,
   weekly,
 }: Props) {
@@ -641,6 +728,7 @@ export function Reader({
       view={view}
       today={today}
       initialMonth={initialMonth}
+      printedPages={printedPages}
       onMonth={onMonth}
       onAsk={onAsk}
       weekly={weekly}
@@ -655,6 +743,7 @@ function Reading({
   today: beijingDay,
   weekly,
   initialMonth,
+  printedPages,
   onMonth,
 }: Props) {
   const detail = useRef<HTMLDivElement>(null);
@@ -662,6 +751,9 @@ function Reading({
   const [section, setSection] = useState<Section>(restored ? "month" : "year");
   const [table, setTable] = useState(false);
   const pages = view.pages;
+  const names = view.youth
+    ? { ...defaultNames, work: view.learningLabel!, money: "物品" }
+    : defaultNames;
   const today =
     beijingDay ?? new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   const week = nearDays(view, today);
@@ -669,6 +761,8 @@ function Reading({
     restored?.start ?? week[0]?.date ?? view.months[0].start
   );
   const current = selectReportAxis(view, "day", date);
+  // 年度覆盖可能长于节月。范围外的运段只切换命盘，不伪造日历日期。
+  const [outsidePhase, setOutsidePhase] = useState<string>();
   const [yearId, setYear] = useState(current.year.year);
   const m = current.month!,
     day = current.day!;
@@ -685,15 +779,20 @@ function Reading({
       ? selectReportAxis(view, "month", m.id).reference
       : current.reference;
   const linked = view.months.filter(t => t.year === y.year);
+  const outsideCalendar = outsidePhase !== undefined || m.year !== y.year;
+  // 命盘与年度切换同一流年。跨年才换节月，同年保留已选日期。
+  const selectYear = (year: number) => {
+    if (year !== yearId) setOutsidePhase(undefined);
+    setYear(year);
+    const first = view.months.find(x => x.year === year);
+    if (first && m.year !== year) setDate(first.start);
+  };
   const activate = (key: Section, value?: string) => {
-    if (key === "year" && value) {
-      setYear(Number(value));
-      const first = view.months.find(x => x.year === Number(value));
-      if (first && m.year !== Number(value)) setDate(first.start);
-    }
+    if (key === "year" && value) selectYear(Number(value));
     if (key === "month" || key === "day") {
       const t = value ? selectReportAxis(view, key, value) : current;
       onMonth?.(view.months.indexOf(t.month!) + 1);
+      setOutsidePhase(undefined);
       setYear(t.year.year);
       setDate(t.day?.date ?? (t.month!.id === m.id ? date : t.month!.start));
     }
@@ -710,17 +809,7 @@ function Reading({
         : 4
       : 0;
   const phase = m.phases.find(p => p.start <= date && date < p.endExclusive);
-  const annualDetail = current.year.timing?.find(
-    t => t.start <= date && date < t.endExclusive
-  );
-  const showAnnual =
-    annualDetail &&
-    !m.timing?.some(
-      t =>
-        t.start <= date &&
-        date < t.endExclusive &&
-        t.detail === annualDetail.detail
-    );
+  const timing = dayTiming(date, current.year.timing, m.timing);
   const palette = {
     "--fr-main": cycle?.[stage]?.ink ?? view.palette.main,
     "--fr-accent": cycle?.[(stage + 1) % 5]?.ink ?? view.palette.accent,
@@ -739,12 +828,64 @@ function Reading({
             type="button"
             key={key}
             aria-pressed={section === key}
+            disabled={outsideCalendar && (key === "month" || key === "day")}
             onClick={() => activate(key)}
           >
             {name}
           </button>
         ))}
       </nav>
+      {outsideCalendar && (
+        <p role="status" className="rr-caption">
+          所选时段仅提供年度内容。节月和日历范围为 {view.months[0].start} 至{" "}
+          {end(view.months.at(-1)!.endExclusive)}。
+          <button
+            type="button"
+            className="rr-link"
+            onClick={() => activate("month", view.months.at(-1)!.id)}
+          >
+            查看最后一个节月 {view.months.at(-1)!.id}
+          </button>
+        </p>
+      )}
+      {y.birthReading &&
+        (annual || section === "chart" ? (
+          <BirthPan
+            key={y.year}
+            cards={view.analysis.cards}
+            years={view.years}
+            year={y}
+            date={outsidePhase ?? date}
+            // 服务端按原印本排除日程附表，年度提醒之后仅可能多一页生时盘。
+            onAskPhase={
+              pages &&
+              view.scope === "basic" &&
+              printedPages === pages.alerts + 1
+                ? start =>
+                    onAsk({ year: y.year, page: printedPages, date: start })
+                : undefined
+            }
+            onPhase={row => {
+              const month = linked.find(
+                t => t.start < row.endExclusive && t.endExclusive > row.start
+              );
+              setOutsidePhase(month ? undefined : row.start);
+              if (month && !(row.start <= date && date < row.endExclusive))
+                setDate(month.start > row.start ? month.start : row.start);
+            }}
+            onYear={v =>
+              section === "chart" ? selectYear(v) : activate("year", String(v))
+            }
+          />
+        ) : (
+          <button
+            type="button"
+            className="rr-link rr-birth-jump"
+            onClick={() => activate("year", String(y.year))}
+          >
+            查看生时奇门与{y.year}年岁运 <ArrowRight size={16} />
+          </button>
+        ))}
       {week.length > 0 && section !== "chart" && (
         <section aria-label="近期日程" className="rr-week">
           <div className="rr-heading">
@@ -833,7 +974,7 @@ function Reading({
           >
             <option value="chart">
               第 {pages.natal}、{pages.strength}、{pages.themes} 页 ·
-              命盘与工作线
+              {view.youth ? "命盘与练习" : "命盘与工作线"}
             </option>
             <optgroup label="流年">
               {view.years.map(v => (
@@ -856,7 +997,7 @@ function Reading({
       {section === "chart" ? (
         <Natal view={view} onAsk={onAsk} />
       ) : section === "agenda" ? (
-        <Agenda view={view} open={activate} />
+        <Agenda view={view} open={activate} onAsk={onAsk} />
       ) : (
         <div className="rr-split">
           <div>
@@ -979,6 +1120,7 @@ function Reading({
               </>
             ) : (
               <Matrix
+                names={names}
                 rows={annual ? view.years : linked}
                 selected={annual ? String(y.year) : m.id}
                 table={table}
@@ -1009,7 +1151,9 @@ function Reading({
                 问一问{ref.page ? " · 第 " + ref.page + " 页" : ""}
               </button>
             </div>
-            {section !== "day" && <p className="rr-caption">{range(period)}</p>}
+            {(annual || (monthly && !m.phases.length)) && (
+              <p className="rr-caption">{range(period)}</p>
+            )}
             {annual ? (
               <>
                 <p>{y.summary}</p>
@@ -1021,18 +1165,11 @@ function Reading({
                 />
                 <h4>年度提醒</h4>
                 <p>{y.remedy}</p>
-                <div className="rr-phase">
-                  {y.phases.map(t => (
-                    <span key={t.start}>
-                      {t.start} 起　{t.luck}运 · {t.early ? "提前看" : "看"}
-                      {t.active}
-                    </span>
-                  ))}
-                </div>
+                <Phases period={y} />
                 <h4>这一年要留意什么</h4>
                 <p>
-                  工作 · {y.work.label}　收支 · {y.money.label}　家庭 ·{" "}
-                  {y.home.label}
+                  {names.work} · {y.work.label}　{names.money} · {y.money.label}
+                  　家庭 · {y.home.label}
                 </p>
                 {pages && (
                   <button
@@ -1068,6 +1205,7 @@ function Reading({
               </>
             ) : monthly ? (
               <>
+                {m.phases.length > 0 && <Phases period={m} />}
                 <h4>{m.tag}</h4>
                 <p>{m.tendency}</p>
                 <Timing period={m} heading="这个月，先处理什么" />
@@ -1075,7 +1213,13 @@ function Reading({
                 <p>{m.check}</p>
                 <h4>做法</h4>
                 <p>{m.action}</p>
-                <h4>{view.scope === "basic" ? "化解与安排" : "复查"}</h4>
+                <h4>
+                  {view.youth
+                    ? "本年安排"
+                    : view.scope === "basic"
+                      ? "化解与安排"
+                      : "复查"}
+                </h4>
                 <p>{m.remedy}</p>
                 {marks.length > 0 && (
                   <>
@@ -1115,12 +1259,7 @@ function Reading({
             ) : (
               <>
                 <div className="rr-path" aria-label="当日所属大运流年和节月">
-                  {phase && (
-                    <span>
-                      {phase.luck}运 · {phase.early ? "提前看" : "看"}
-                      {phase.active}
-                    </span>
-                  )}
+                  {phase && <span>{phaseLabel(phase, " · ")}</span>}
                   <button
                     type="button"
                     onClick={() => activate("year", String(m.year))}
@@ -1131,14 +1270,22 @@ function Reading({
                     {m.pillar}月 · {current.wellness[0]?.name}
                   </button>
                 </div>
-                {showAnnual && (
+                {timing.year && !timing.same && (
                   <Timing
                     period={current.year}
                     date={date}
                     heading="流年提醒"
                   />
                 )}
-                <Timing period={m} date={date} heading="本月提醒" />
+                <Timing
+                  period={m}
+                  date={date}
+                  heading={
+                    timing.yearLabel
+                      ? timing.yearLabel + " · 本月提醒"
+                      : "本月提醒"
+                  }
+                />
                 <p className="rr-score">
                   <strong>{day.score.toFixed(1)}</strong> / 5　
                   {day.signals.join("、") || "日程参考"}
@@ -1168,8 +1315,10 @@ function Reading({
                     </p>
                   ))}
                 <h4>本节月的安排</h4>
-                <p>{m.action}</p>
-                <h4>个性化养生</h4>
+                <p>
+                  {view.scope === "basic" ? relevantAction(m, date) : m.action}
+                </p>
+                <h4>{view.youth ? "四时生活" : "个性化养生"}</h4>
                 {weekly &&
                   weekly.start <= date &&
                   date < weekly.endExclusive && (
@@ -1198,7 +1347,17 @@ function Reading({
                       </details>
                     )}
                     <p className="rr-caption">{t.caution}</p>
-                    <WellnessNotes guide={view.guide} term={t} />
+                    {view.youth ? (
+                      <>
+                        <p>{t.alternative}</p>
+                        <p>回看　{t.track}</p>
+                        <ReadingLinks
+                          items={view.guide.comparisons[t.comparison].citations}
+                        />
+                      </>
+                    ) : (
+                      <WellnessNotes guide={view.guide} term={t} />
+                    )}
                   </div>
                 ))}
                 <button

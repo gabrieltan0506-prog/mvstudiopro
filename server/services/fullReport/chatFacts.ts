@@ -1,10 +1,35 @@
+import { workingRows } from "./book/workingMap";
+import {
+  monthCashNote,
+  isCashNote,
+  isWorkNote,
+  monthWorkNote,
+} from "./engine/birthMonth";
+import { visibleBasis, relevantAction } from "./issueRange";
+import { getSolarTermsOfYear } from "../../../shared/bazi/solarTerms";
+import { yinPractice } from "../../../shared/qimenPractice";
+import {
+  birthPillarDifferences,
+  dayTiming,
+  phaseLabel,
+} from "../../../shared/fullReportView";
 import { tombReading, tombPeriod } from "./engine/tombReading";
 import { sealTalent, selfNotes } from "./engine/workingNotes";
-import { relationshipAdvice } from "./engine/relationshipAdvice";
+import {
+  questionBasis,
+  relationshipAdvice,
+  relationshipWindows,
+} from "./engine/relationshipAdvice";
 import { annualCare } from "./engine/annualCare";
 import { menuProfile } from "./menuTaste";
 import { careNotes, consultation } from "./personalCare";
-import { settlement, firstPayment, annualDecision } from "./readingNotes";
+import {
+  settlement,
+  firstPayment,
+  annualDecision,
+  annualBirthAction,
+  fundingAction,
+} from "./readingNotes";
 import type {
   ChatRequest,
   ChatTurn,
@@ -15,11 +40,16 @@ import {
   weeklyTopics,
   type WeeklyPlan,
 } from "../../../shared/fullReportWeekly";
-import { displayedEvents } from "./book/briefCalendar";
 import { checkLibraries, type Libraries } from "./dossier";
-import { confirmedWeekLimits, weekForReading, weekMenu } from "./weekly";
-import { lanes } from "./book/guardMap";
-import { lastDay } from "./book/month";
+import {
+  climateClothing,
+  confirmedWeekLimits,
+  weekClothing,
+  weekForReading,
+  weekMenu,
+} from "./weekly";
+import { lanes, sideText } from "./book/guardMap";
+import { displayedEvents, lastDay } from "./book/month";
 import { patternSummary } from "./book/briefPattern";
 import { bookSequence } from "./book/sequence";
 import { actionFor, hideMenu, movementRestricted, themes } from "./plans";
@@ -66,13 +96,47 @@ export function choiceLabel(f: Fact) {
   return title;
 }
 
+function phaseSpan(t: Report["months"][number]["phases"][number]) {
+  const end = lastDay(t.endExclusive);
+  const span = t.start === end ? t.start : t.start + " 至 " + end;
+  return span + "，" + phaseLabel(t);
+}
+
+// 签发会裁掉首月的节气和流日。只从排历所用的公共节气表核对交节，不回填签发前的个人内容。
+function monthRange(m: Report["months"][number], daily: boolean) {
+  const covered = `本册收录 ${m.start} 至 ${lastDay(m.endExclusive)}`;
+  if (daily) return covered;
+  const range =
+    m.phases.length === 1
+      ? covered + "，" + phaseLabel(m.phases[0])
+      : [covered, ...m.phases.map(phaseSpan)].join("。");
+  const jie = (month: string) =>
+    getSolarTermsOfYear(Number(month.slice(0, 4))).find(
+      t => t.isJie && t.beijingTime.startsWith(month)
+    );
+  const start = jie(m.id);
+  const next = jie(m.endExclusive.slice(0, 7));
+  if (
+    !start ||
+    !next ||
+    start.beijingTime.slice(0, 10) > m.start ||
+    next.beijingTime.slice(0, 10) !== m.endExclusive
+  )
+    return range;
+  const stamp = (term: typeof start) =>
+    term.name + " " + term.beijingTime.replace(" ", " 北京时间 ");
+  return `交节为${stamp(start)}，下次交节为${stamp(next)}，交节当天归入新节月。${range}`;
+}
+
 // 讀取授權後的服務端報告。只挑出當前範圍的結論，不傳排盤原始輸入、健康問卷、預約、附註或整本報告。
 export function factsFor(
   input: ChatRequest,
   ctx: ChatContext,
   why: boolean
 ): Fact[] {
-  const { reference: r, scope } = input;
+  const { scope, reference } = input;
+  let r = reference;
+  let citationPage = reference.page;
   const facts: Fact[] = [];
   const add = (
     id: string,
@@ -81,7 +145,7 @@ export function factsFor(
     more: ChatSource[] = []
   ) => {
     if (!body.trim() || unsafe(body) || unsafe(title)) return;
-    const prefix = r.page ? "第" + r.page + "页 · " : "";
+    const prefix = citationPage ? "第" + citationPage + "页 · " : "";
     facts.push({
       text: cn(body),
       sources: [
@@ -90,6 +154,14 @@ export function factsFor(
       ],
     });
   };
+  const question = cn(input.question);
+  const clothing = /穿衣|穿搭|穿什么|穿着|衣服|衣着|服饰|服装|配色|怎么穿/.test(
+    question
+  );
+  const asksFood =
+    /菜|做法|食材|汤|食谱|吃什|口味|选材|饮食|吃饭|辅食|餐单|食物|吃的/.test(
+      question
+    );
   const plan = ctx.plan;
   if (scope === "weekly") {
     if (!plan || r.year || r.month || r.page) return [];
@@ -105,9 +177,17 @@ export function factsFor(
     // 與週方案頁用同一份安全投影，舊單內容不回寫。
     const w = weekForReading(stored, plan.answers);
     const label = "第" + w.index + "周 · " + w.start + " 至 " + w.end;
-    if (
-      /菜|做法|食材|湯|汤|食譜|食谱|吃什|口味|選材|选材/.test(input.question)
-    ) {
+    if (clothing) {
+      for (const t of weekClothing(plan, w)) {
+        if (r.date && (r.date < t.start || r.date > t.end)) continue;
+        add(
+          "wear-" + t.start,
+          "本周 · " + t.name + "穿衣",
+          t.name + "：" + t.clothing
+        );
+      }
+    }
+    if (asksFood) {
       for (const t of weekMenu(plan, w)) {
         if (r.date && (r.date < t.start || r.date > t.end)) continue;
         const k = t.meal;
@@ -132,6 +212,7 @@ export function factsFor(
     return facts;
   }
   const d = ctx.report;
+  const youth = d?.kitchen?.youth;
   if (
     !d ||
     r.week ||
@@ -143,6 +224,20 @@ export function factsFor(
   const order = d.scope === "basic" ? bookSequence(d) : [];
   const page = r.page ? order[r.page - 1] : undefined;
   if (r.page && !page) return [];
+  // 生时页日期只标识已签发的运段首日，不能用它读取流日或节月。
+  const phaseStart = page === "birth-grid" ? r.date : undefined;
+  if (phaseStart) {
+    const birth = d.years.find(y => y.year === r.year)?.birthReading;
+    if (
+      scope !== "report" ||
+      !ctx.allowDay ||
+      r.month ||
+      !birth?.grid ||
+      !birth.rows.some(row => row.start === phaseStart)
+    )
+      return [];
+    r = { year: r.year, page: r.page };
+  }
   // 附表只核對頁次及所屬月份。預約日期與類別不送模型。
   const agenda = page?.startsWith("agenda-");
   const bound = agenda
@@ -172,6 +267,7 @@ export function factsFor(
     ![
       "annual",
       "annual-actions",
+      "birth-grid",
       "workings",
       "alerts",
       "months",
@@ -195,10 +291,98 @@ export function factsFor(
   if (
     scope === "report" &&
     !page &&
+    !youth &&
     !year &&
     /格局|配印|佩印|自合/.test(input.question)
   )
     add("pattern", "格局与取用", patternSummary(d));
+  if (
+    youth &&
+    scope === "report" &&
+    !month &&
+    page !== "medical" &&
+    page !== "birth-grid" &&
+    page !== "months" &&
+    page !== "cover" &&
+    page !== "index"
+  ) {
+    if (
+      page === "annual" ||
+      page === "annual-actions" ||
+      page === "alerts" ||
+      !page
+    ) {
+      if (!page && year) citationPage = order.indexOf("annual-actions") + 1;
+      for (const [i, y] of Array.from(d.years.entries())) {
+        if (year && y.year !== year.year) continue;
+        const spans = d.annualPeriods[i].phases.map(phaseSpan).join("。");
+        add(
+          (page === "alerts" ? "alert-year-" : "year-") + y.year,
+          y.year + " " + y.pillar + "年",
+          y.year + "年，本册收录 " + spans + "。" + y.summary + y.remedy
+        );
+      }
+      if (page === "alerts" && !year)
+        for (const a of d.months.flatMap(m => m.attention).slice(0, 7))
+          add(
+            "attention-" + a.start,
+            a.start + " " + a.topic,
+            a.start + "，" + a.condition + "，" + a.action
+          );
+      if (year || page) return facts;
+    }
+    const a = d.analysis;
+    if (!page || page === "natal" || page === "pattern") {
+      add(
+        "pillars",
+        "四柱与行运",
+        a.cards.map(c => c.name + "柱" + c.pillar + " " + c.area).join("，") +
+          "。" +
+          d.months[0].action
+      );
+      if (page === "pattern")
+        for (const l of a.links)
+          add(
+            "pattern-" + facts.length,
+            l.label,
+            l.positions.join("、") + "，" + l.chars.join("、") + "，" + l.label
+          );
+    }
+    if (page === "strength")
+      for (const p of a.strengths)
+        add(
+          "strength-" + p.element,
+          p.element + "的分量",
+          p.element +
+            "分量" +
+            p.weight +
+            "，可用" +
+            p.available +
+            "，受牵制" +
+            p.constrained +
+            "。"
+        );
+    if (page === "working-map")
+      for (const [i, line] of Array.from(workingRows(d).entries()))
+        add("route-" + i, "做功图 · " + line[0], line.join(" "));
+    if (page === "guard-map")
+      for (const l of lanes(d))
+        add(
+          "guard-" + l.role,
+          l.role,
+          l.role +
+            "，本字" +
+            (l.target.map(v => v.label).join("、") || "缺") +
+            "，源头" +
+            sideText(l.source) +
+            "，护卫" +
+            sideText(l.guard)
+        );
+    if (!page || page === "workings" || page === "themes")
+      for (const c of a.careerLines)
+        add("line-" + c.id, c.title, c.plan + c.review);
+    return facts;
+  }
   if (page === "pattern") {
     add("pattern", "格局与取用", patternSummary(d));
     return facts;
@@ -234,13 +418,7 @@ export function factsFor(
         "封面 · 现运",
         steps
           .map(
-            p =>
-              p.start +
-              " 起，" +
-              p.luck +
-              "运" +
-              (p.early ? "提前看" : "看") +
-              p.active
+            (p, i) => (i ? p.start + " 起，" : "本册开始时，") + phaseLabel(p)
           )
           .join("。")
       );
@@ -266,7 +444,12 @@ export function factsFor(
         "index-pages",
         "全书总览 · 从哪里读起",
         order.includes("pattern")
-          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看日常调养与预防，第38页看重大提醒。"
+          ? "第3页看四柱，第4页看格局，第5页看做功，第6页看源头与护卫，第10页看五年大运流年，第12页看两年逐月，第13页起查每日总分与重点日，第37页看" +
+              (youth ? "四时生活与家庭日程" : "日常调养与预防") +
+              "，第38页看重大提醒。" +
+              (order.includes("birth-grid")
+                ? "第39页看生时奇门九宫与岁运。"
+                : "")
           : "第3页看四柱与做功，第5页看源头与护卫，第9页看五年大运流年，第11页看两年逐月，第12页起查每日总分与重点日，第36页看日常调养与预防，第37页看重大提醒。"
       );
     }
@@ -295,7 +478,11 @@ export function factsFor(
       }
     return facts;
   }
-  if (scope === "wellness" || page === "medical") {
+  if (
+    scope === "wellness" ||
+    page === "medical" ||
+    (youth && month && asksFood)
+  ) {
     // 與閱讀頁共用版本與內容核對。任一引用被替換時，拒絕整次問答。
     let checked: Libraries;
     try {
@@ -306,6 +493,7 @@ export function factsFor(
     const { prevention: lib, seasons } = checked;
     // 到期後可查原書，不能再靠舊問卷判斷飲食及活動是否合適。
     if (
+      !youth &&
       page === "medical" &&
       order.includes("pattern") &&
       (year || /流年|逐年|哪一年|調養|调养|[0-9]{4}年/.test(input.question))
@@ -321,7 +509,9 @@ export function factsFor(
             .map(
               w =>
                 w.start +
-                " 起，傳統取象為" +
+                " 起，" +
+                (w.advance ? w.advance + "，" : "") +
+                "傳統取象為" +
                 w.organ +
                 "。" +
                 w.focus +
@@ -373,6 +563,37 @@ export function factsFor(
     const chosen = r.date
       ? items.filter(({ t }) => t.at.slice(0, 10) <= r.date!).slice(-1)
       : items;
+    if (youth) {
+      for (const { m, t } of chosen) {
+        const position = d.months.indexOf(m);
+        if (page === "medical" && (position % 3 || m.terms[0] !== t)) continue;
+        const k = seasonKitchen(
+          t.plan.name,
+          position < 12 ? 0 : 1,
+          d.kitchen,
+          d.menuStyle,
+          d.taste
+        );
+        const label = m.id + " · " + t.plan.name;
+        const showMenu =
+          asksFood && !restrictedDiet && plan && !t.plan.suppressMenu;
+        const body = clothing
+          ? k.clothing
+          : showMenu
+            ? [k.dish, k.ingredients, k.method, k.reason, k.alternative].join(
+                " "
+              )
+            : asksFood
+              ? "请家长先核对可用食材和进食能力，按已确认的饮食要求安排。"
+              : k.routine + m.remedy;
+        add(
+          "personal-youth-" + m.id + "-" + t.longitude,
+          label + (clothing ? "穿衣" : showMenu ? " · " + k.dish : "日常"),
+          label + "　" + body
+        );
+      }
+      return facts;
+    }
     const seen = new Set<string>();
     for (const { m, t } of chosen) {
       const p = t.plan;
@@ -393,7 +614,9 @@ export function factsFor(
       if (seen.has(p.name)) continue;
       seen.add(p.name);
       const passage = seasons.passages[term.passageId];
-      if (month && d.scope === "basic" && !restrictedDiet && !p.suppressMenu) {
+      const showMenu =
+        !restrictedDiet && !p.suppressMenu && (!clothing || asksFood);
+      if (month && d.scope === "basic" && (clothing || showMenu)) {
         const k = seasonKitchen(
           p.name,
           d.months.indexOf(m) < 12 ? 0 : 1,
@@ -401,25 +624,39 @@ export function factsFor(
           plan?.answers.menuStyle ?? d.menuStyle,
           plan ? menuProfile(plan.answers.supplement) : d.taste
         );
-        add(
-          "food-" + m.id + "-" + t.longitude,
-          m.id + " · " + p.name + " · " + k.dish,
-          [
-            p.name,
-            k.clothing,
-            k.dish,
-            k.reason,
-            k.ingredients,
-            k.method,
-            k.alternative,
-          ].join(" "),
-          [
-            {
-              ...seasonalSource("diet"),
-              title: "一般饮食原则 · " + seasonalSource("diet").title,
-            },
-          ]
-        );
+        const inPlan =
+          plan &&
+          t.at.slice(0, 10) < plan.endExclusive &&
+          (m.terms[m.terms.indexOf(t) + 1]?.at.slice(0, 10) ?? m.endExclusive) >
+            plan.start;
+        const wear =
+          (inPlan && climateClothing(plan.answers.climate)) || k.clothing;
+        if (clothing)
+          add(
+            "wear-" + m.id + "-" + t.longitude,
+            m.id + " · " + p.name + "穿衣",
+            p.name + "：" + wear
+          );
+        if (showMenu)
+          add(
+            "food-" + m.id + "-" + t.longitude,
+            m.id + " · " + p.name + " · " + k.dish,
+            [
+              p.name,
+              wear,
+              k.dish,
+              k.reason,
+              k.ingredients,
+              k.method,
+              k.alternative,
+            ].join(" "),
+            [
+              {
+                ...seasonalSource("diet"),
+                title: "一般饮食原则 · " + seasonalSource("diet").title,
+              },
+            ]
+          );
       }
       // 限水、急救等專用出處只隨該節氣的原文例外出現。
       const sourceIds = new Set(["hko", p.focus]);
@@ -472,6 +709,9 @@ export function factsFor(
         );
       }
     }
+    // 调养页只印首个可见节气的穿衣建议，题名与菜汤分开。
+    if (page === "medical" && clothing)
+      add("personal-clothing", "首月穿衣", careNotes(d).clothes);
     if (
       page === "medical" &&
       scope === "report" &&
@@ -486,7 +726,7 @@ export function factsFor(
           "佩戴与摆放",
           notes.change.map(v => v.join("年 ")).join(" ") + consultation
         );
-      if (!restrictedDiet)
+      if (!restrictedDiet && (!clothing || asksFood))
         add("personal-menu", "第一月菜汤", notes.food + notes.reasons);
     }
     for (const t of lib.topics) {
@@ -522,6 +762,11 @@ export function factsFor(
     }
     return facts;
   }
+  // 下拉选择和旧请求可能只带年月日。按原书目录补引用，不改变请求范围和重试凭据。
+  if (!citationPage && year && order.length) {
+    const key = month ? "m-" + month.id : "annual-actions";
+    citationPage = order.indexOf(key) + 1;
+  }
   const day = r.date && month?.days.find(t => t.date === r.date);
   if (day)
     add(
@@ -543,11 +788,19 @@ export function factsFor(
       : d.months.filter(m => !year || m.year === year.year);
     for (const m of selected) {
       const label = m.id + " " + m.pillar + "月";
+      const range = monthRange(m, !!r.date);
       if (page === "months") {
         add(
           "m-" + m.id,
           label,
-          label + "，工作：" + m.work.label + "，收支：" + m.money.label + "。"
+          label +
+            "，" +
+            range +
+            (youth ? "。日常安排　" : "。工作：") +
+            m.work.label +
+            (youth ? "，物品　" : "，收支：") +
+            m.money.label +
+            "。"
         );
         continue;
       }
@@ -555,36 +808,87 @@ export function factsFor(
       const phase = annual.phases.find(
         p => r.date && p.start <= r.date && r.date < p.endExclusive
       );
-      const monthlyText = relationshipAdvice(m, m.phases, r.date);
-      const annualText =
-        phase && year
-          ? tombPeriod(d.analysis, year.pillar, annual.phases, r.date) +
-            relationshipAdvice(year, annual.phases, r.date)
-          : "";
-      const context =
-        phase && year
-          ? phase.luck +
-            (phase.early ? "运，提前看" : "运，看") +
-            phase.active +
+      const dayInView = phase && d.scope === "basic";
+      if (youth) {
+        const span = phase
+          ? phaseLabel(phase, "，")
+          : m.phases.map(phaseSpan).join("。");
+        add(
+          "m-" + m.id,
+          (r.date ? r.date + " · 所属节月 " : "") + label + " · " + m.tag,
+          label +
+            "，" +
+            range +
             "。" +
-            year.pillar +
-            "年，" +
-            year.summary +
-            (annualText === monthlyText ? "" : annualText)
-          : "";
+            span +
+            "。" +
+            m.tendency +
+            (r.date ? relevantAction(m, r.date) : m.action) +
+            m.remedy
+        );
+        if (!r.date)
+          for (const a of m.attention)
+            add(
+              "attention-" + a.start,
+              a.start + " " + a.topic,
+              a.start + "，" + a.condition + "，" + a.action
+            );
+        continue;
+      }
+      // 旧册保留原页码和完整节月，按日期追问仍只取当天所在的运段。
+      const basis =
+        why && dayInView ? visibleBasis(m.basis, m.phases, [phase]) : m.basis;
+      const position = monthWorkNote(basis);
+      const cash = monthCashNote(basis);
+      let monthlyText = "";
+      let context = "";
+      if (phase && year && r.date) {
+        const timing = dayTiming(
+          r.date,
+          relationshipWindows(year, annual.phases),
+          relationshipWindows(m, m.phases)
+        );
+        if (timing.month)
+          monthlyText =
+            (timing.yearLabel ? timing.yearLabel + "，本月" : "") +
+            timing.month.weight +
+            "　" +
+            timing.month.detail;
+        // 墓库另有依据，不能把它拼进年、月提醒后再判断是否同文。
+        context =
+          phaseLabel(phase, "，") +
+          "。" +
+          year.pillar +
+          "年，" +
+          year.summary +
+          tombPeriod(d.analysis, year.pillar, annual.phases, r.date) +
+          (timing.year && !timing.same
+            ? timing.year.weight + "　" + timing.year.detail
+            : "");
+      } else {
+        monthlyText = relationshipAdvice(m, m.phases, r.date);
+      }
       add(
         "m-" + m.id,
-        label + " · " + m.tag,
+        (r.date ? r.date + " · 所属节月 " : "") + label + " · " + m.tag,
         label +
-          "（" +
-          m.start +
-          " 起）" +
+          "，" +
+          range +
+          "。" +
           m.tendency +
-          m.action +
+          (dayInView && r.date ? relevantAction(m, r.date) : m.action) +
           m.remedy +
+          (!r.date && position ? position + "。" : "") +
+          (!r.date && cash ? cash + "。" : "") +
           monthlyText +
           context +
-          (why ? " 传统取象：" + m.basis.slice(0, 3).join("、") : "")
+          (why
+            ? " 传统取象：" +
+              questionBasis(
+                basis.filter(v => !isWorkNote(v) && !isCashNote(v)),
+                question
+              ).join("、")
+            : "")
       );
       if (month)
         for (const a of m.attention) {
@@ -605,18 +909,68 @@ export function factsFor(
     }
     return facts;
   }
+  if (page === "birth-grid") {
+    if (
+      !youth &&
+      d.years[0]?.birthReading?.grid?.method === "yinpan" &&
+      // “拆补法”“补充”“移居”本身不要求提供现场调理操作。
+      /自选局|转宫|拆补移|移星换斗|调理|化解|增运|摆放|补空|补合|击刑.*拆|(?:如何|怎么|是否|能否|需要|先|要不要|可以)(?:拆(?!补法)|补(?!充|交)|移(?!居|动))|^[拆补移][？?]?$/.test(
+        cn(input.question)
+      )
+    ) {
+      add(
+        "birth-practice",
+        "通用操作条件，不能据此判断某年需要调理",
+        // 问答合成只传正文，不传来源标题。
+        "以下是通用操作条件，不能据此判断某年需要调理。" +
+          yinPractice["zh-Hans"].join(" ").replaceAll("王氏", "")
+      );
+      if (!year) return facts;
+    }
+    for (const y of d.years) {
+      if (!y.birthReading || (year && year.year !== y.year)) continue;
+      // 只说明哪些柱不同，不把两盘原柱或生时资料带入问答。
+      const different = birthPillarDifferences(
+        d.analysis?.cards,
+        y.birthReading.grid?.pillars
+      ).map(difference => difference.name);
+      const boundary = different.length
+        ? "奇门与八字的" +
+          different.join("、") +
+          "不同。以下为奇门分项，不作两盘共同判断。"
+        : "";
+      const rows = y.birthReading.rows.filter(
+        row => !phaseStart || row.start === phaseStart
+      );
+      const span = phaseStart
+        ? " · " + phaseStart + " 至 " + lastDay(rows[0].endExclusive)
+        : "";
+      add(
+        "birth-" + y.year,
+        y.year + " " + y.pillar + "年 · 生时奇门" + span,
+        boundary +
+          y.birthReading.natal +
+          rows
+            .map(
+              row =>
+                row.start +
+                " 至 " +
+                lastDay(row.endExclusive) +
+                "，" +
+                row.evidence +
+                row.detail +
+                fundingAction(row)
+            )
+            .join(" ")
+      );
+    }
+    return facts;
+  }
   if (page === "annual") {
     for (const [index, y] of Array.from(d.years.entries())) {
       if (year && y.year !== year.year) continue;
-      const phases = d.annualPeriods[index].phases.map(
-        t =>
-          t.start +
-          " 起 " +
-          t.luck +
-          "运" +
-          (t.early ? "提前看" : "看") +
-          t.active
-      );
+      // 签发日和流年起点都可能截短运段，不能据此推断交运日。
+      const phases = d.annualPeriods[index].phases.map(phaseSpan);
       const advice = annualDecision(y, d.annualPeriods[index].phases[1]?.start);
       add(
         "year-" + y.year,
@@ -633,7 +987,9 @@ export function factsFor(
           y.money.label,
           y.home.label,
         ].join("。") +
-          (why ? "。传统取象：" + y.basis.slice(0, 3).join("、") : "")
+          (why
+            ? "。传统取象：" + questionBasis(y.basis, question).join("、")
+            : "")
       );
     }
     return facts;
@@ -666,23 +1022,34 @@ export function factsFor(
         "财路 · " + y.year + "年收支重点",
         y.year + "年，工作：" + y.work.label + "，收支：" + y.money.label + "。"
       );
-  if (!page || page === "annual-actions")
-    for (const y of year ? [year] : d.years)
+  if (!page || page === "annual-actions") {
+    for (const [index, y] of Array.from(d.years.entries())) {
+      if (year && y.year !== year.year) continue;
+      const phases = d.annualPeriods[index].phases;
+      // 年度行动与按年追问共用裁切后的时段。首日可能是签发日，不推作交运日。
+      const range =
+        page || year
+          ? "本册收录 " + phases.map(phaseSpan).join("。") + "。"
+          : "";
       add(
         "year-" + y.year,
         y.year + " " + y.pillar + "年",
         y.year +
           "年：" +
+          range +
           y.summary +
           y.remedy +
-          tombPeriod(
-            d.analysis,
-            y.pillar,
-            d.annualPeriods[d.years.indexOf(y)].phases
-          ) +
-          relationshipAdvice(y, d.annualPeriods[d.years.indexOf(y)].phases) +
-          (why ? " 传统取象：" + y.basis.slice(0, 3).join("、") : "")
+          (d.scope === "basic" && (page || year)
+            ? annualBirthAction(y.birthReading, d.kitchen?.age)
+            : "") +
+          tombPeriod(d.analysis, y.pillar, phases) +
+          relationshipAdvice(y, phases) +
+          (why
+            ? " 传统取象：" + questionBasis(y.basis, question).join("、")
+            : "")
       );
+    }
+  }
   if (year) return facts;
   const topics: Record<string, string[]> = {
     natal: ["natal"],
@@ -703,8 +1070,8 @@ export function factsFor(
             (row.target.map(t => t.label).join("、") || "未见明字"),
           "出处 " +
             (row.exact.map(c => c.name + "支" + c.branch).join("、") || "未见"),
-          "源头 " + (row.source.names.join("、") || row.source.state),
-          "护卫 " + (row.guard.names.join("、") || row.guard.state),
+          "源头 " + sideText(row.source),
+          "护卫 " + sideText(row.guard),
         ].join("，")
       );
     }
