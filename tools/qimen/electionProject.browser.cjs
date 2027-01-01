@@ -44,7 +44,7 @@ const { launch } = require("puppeteer");
       await p.click(sources + " summary");
       A.match(
         await text(sources),
-        /主动上门签约.*高俊波.*16–17 页.*仅保留出处，普通择吉不采用.*日家奇门.*不参与筛选/s
+        /主动上门签约.*高俊波.*16–17 页.*仅保留出处，奇门催运纳吉不采用.*日家奇门.*不参与筛选/s
       );
       A.equal(
         await p.$eval(sources, e => e.scrollWidth <= e.clientWidth + 1),

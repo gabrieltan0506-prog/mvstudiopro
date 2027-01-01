@@ -113,6 +113,6 @@ export function renovationScope({ time, originRooms, rows, fromPillars }) {
     end +
     "。" +
     source +
-    "按马老师第26集及实务取舍，日支、时支同落所选宫，再按普通择吉复核。以七天内为先，超过九天须重新起问，不推其他项目。"
+    "按马老师第26集及实务取舍，日支、时支同落所选宫，再按奇门催运纳吉复核。以七天内为先，超过九天须重新起问，不推其他项目。"
   );
 }

@@ -20,7 +20,7 @@ export function electionGods(c) {
     !/^[戊己庚辛壬癸]$/.test(c.head) ||
     !ring.includes(c.chief)
   )
-    throw Error("八神对照只用普通择吉的按时阴盘。");
+    throw Error("八神对照只用奇门催运纳吉的按时阴盘。");
 
   const head = c.head,
     skyStart = c.chief,

@@ -445,7 +445,7 @@ const { pathToFileURL } = require("node:url");
       for (const [query, source] of [
         ["三奇得使", /W22.*六组.*W36.*同宫.*待验/s],
         ["玉女守門", /W22.*六个时柱.*主干丁.*寄丁/s],
-        ["天顯時格", /W22.*己庚辛壬癸.*W15.*甲乙丙丁戊.*普通择吉/s],
+        ["天顯時格", /W22.*己庚辛壬癸.*W15.*甲乙丙丁戊.*奇门催运纳吉/s],
         ["時干入墓", /W22.*丙戌.*丁丑.*W21.*未宫.*不改/s],
         ["三奇入墓", /W09.*乙在乾.*W24.*乙在坤.*W22.*第十讲/s],
       ]) {
@@ -485,7 +485,7 @@ const { pathToFileURL } = require("node:url");
         await set("#patternQuery", word);
         A.match(
           await text("#patternLocate"),
-          /乾六宫主干乙加辛.*云遁.*青龙逃走.*木入金乡.*普通择吉不取/
+          /乾六宫主干乙加辛.*云遁.*青龙逃走.*木入金乡.*奇门催运纳吉不取/
         );
         A.equal(await p.$("#patternLocate .warn"), null);
       }

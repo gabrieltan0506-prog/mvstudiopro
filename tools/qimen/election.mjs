@@ -250,7 +250,7 @@ export function compareElectionGods(time, topic) {
     typeof time !== "string" ||
     (!project && !Object.hasOwn(electionTopics, topic))
   )
-    throw Error("请用普通择吉的时刻和事项复核八神。");
+    throw Error("请用奇门催运纳吉的时刻和事项复核八神。");
   const c = chart(time, "yinpan");
   if (!periodEnd(time)) return [];
   const sky = evaluateQuestion(c, true, project);
@@ -406,13 +406,13 @@ function evaluateQuestion(c, compareOnly = false, project) {
   }
   if (project !== undefined) {
     if (!Object.hasOwn(projectTopics, project))
-      throw Error("请核对普通择吉的项目事项。");
+      throw Error("请核对奇门催运纳吉的项目事项。");
     for (const target of doors)
       note(
         project,
         projectTopics[project],
         target,
-        "用户实务 · 普通择吉通则",
+        "用户实务 · 奇门催运纳吉通则",
         true,
         "按实际所往方筛备选"
       );

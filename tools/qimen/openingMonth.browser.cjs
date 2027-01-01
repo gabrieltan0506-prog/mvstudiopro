@@ -192,12 +192,12 @@ const { pathToFileURL } = require("node:url");
       await set(time, "2027-01-04T04:24:17");
       A.match(
         await text(heading),
-        /普通择吉整局不取.*星伏吟、门伏吟.*时神六吉·金匮/
+        /奇门催运纳吉整局不取.*星伏吟、门伏吟.*时神六吉·金匮/
       );
       A.doesNotMatch(await text(list), /2027-01-04 02:55/);
       await set(time, "2027-01-07T08:24:17");
       const mixed = await text(heading);
-      A.match(mixed, /普通择吉整局不取.*门反吟、五不遇时.*时神六吉·青龙/);
+      A.match(mixed, /奇门催运纳吉整局不取.*门反吟、五不遇时.*时神六吉·青龙/);
       A.equal(mixed.split("五不遇时").length, 2);
       A.ok(await p.$eval(heading, e => e.scrollWidth <= e.clientWidth + 1));
       for (const [stamp, expected] of [
@@ -288,7 +288,7 @@ const { pathToFileURL } = require("node:url");
         await text(heading),
         /普通开店未入选（己加辛，游魂入墓不取）.*时神六吉·青龙/
       );
-      A.doesNotMatch(await text(heading), /本月开业首选|普通择吉六吉/);
+      A.doesNotMatch(await text(heading), /本月开业首选|奇门催运纳吉六吉/);
       A.equal(await p.$(row + '[aria-pressed="true"]'), null);
       A.equal(await p.$("#openingPick"), null);
       await set("#time", "2027-08-23T05:16:47");

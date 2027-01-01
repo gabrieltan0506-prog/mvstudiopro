@@ -157,7 +157,7 @@ const { launch } = require("puppeteer"),
         if (topic !== "work")
           A.match(
             await t(sources),
-            /签约或启动.*双盘查蛇.*仅保留出处，普通择吉不采用/s
+            /签约或启动.*双盘查蛇.*仅保留出处，奇门催运纳吉不采用/s
           );
         A.equal(
           await p.$(":is(#electLaunchReview,#electProjectSources)[open]"),

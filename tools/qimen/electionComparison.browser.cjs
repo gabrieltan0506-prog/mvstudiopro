@@ -50,6 +50,7 @@ const A = require("node:assert/strict");
       await p.click("#yinpan");
       await p.click("#money");
       await p.select("#moneyMode", "business");
+      A.match(await text("#election > summary"), /^奇门催运纳吉/);
       await p.click("#election > summary");
       await p.select("#electRange", "month");
       for (const [month, topic, expected, day, inTable] of [

@@ -26,10 +26,12 @@ function timeFacts(result, schedule, picked) {
   const parts = [schedule.time.replace("T", " ")];
   if (picked) parts.unshift("本月开业首选");
   if (schedule.dateExclusion)
-    parts.push(schedule.dateExclusion + "（普通择吉）");
+    parts.push(schedule.dateExclusion + "（奇门催运纳吉）");
   // 先列拟办时的整局限制。时神只作分项，六吉不能覆盖伏反吟或五不遇时。
   if (schedule.exclusions.length)
-    parts.push("普通择吉整局不取（" + schedule.exclusions.join("、") + "）");
+    parts.push(
+      "奇门催运纳吉整局不取（" + schedule.exclusions.join("、") + "）"
+    );
   if (schedule.launchLimit)
     parts.push("普通开店未入选（" + schedule.launchLimit + "）");
   if (!schedule.five) parts.push("未犯五不遇时");

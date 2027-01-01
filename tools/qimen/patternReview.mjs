@@ -186,7 +186,10 @@ export function patternReview(c, n) {
   if (isVisibleHour(c))
     board(
       "天显时格",
-      c.pillars[2] + "日" + hour + "时，按日干和时柱核对。普通择吉仍排除伏吟。"
+      c.pillars[2] +
+        "日" +
+        hour +
+        "时，按日干和时柱核对。奇门催运纳吉仍排除伏吟。"
     );
   for (const type of ["伏", "反"]) {
     const matched = c.patterns.filter(s => s.endsWith(type + "吟"));
