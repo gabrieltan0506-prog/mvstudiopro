@@ -77,7 +77,10 @@ for (const [month, days] of [
             .map(i => [r.date, i.pattern])
         )
       ),
-      [["2027-02-16", "青龙回首"]]
+      [
+        ["2027-02-12", "青龙耀明"],
+        ["2027-02-16", "青龙回首"],
+      ]
     );
   }
   if (month === "2028-02") {
@@ -119,7 +122,7 @@ A.deepEqual(
   ["work", "launch", "business"].map(
     topic => hits.filter(v => v.topic === topic).length
   ),
-  [1, 1, 1]
+  [1, 1, 2]
 );
 for (const [day, start, end, n, sky, ground, star, god, pattern, name, ref] of [
   [
@@ -175,7 +178,7 @@ A.ok(
       !p.reviewed.length
   )
 );
-// 正西原天盘重诈，地盘有蛇，整月与截段均须撤回。
+// 正西未成地盘重诈。二月可凭青龙转光汇报，不可转成经营规划。
 for (const date of ["2027-01-28", "2027-02-27"]) {
   for (const from of ["20:55", "20:59"]) {
     const p = electionCalendar(date + "T" + from, 1).rows[0].periods[0];
@@ -190,12 +193,15 @@ for (const date of ["2027-01-28", "2027-02-27"]) {
         west.earthGod,
         west.pass,
       ],
-      ["开", "丁", "戊", "辅", "九地", "腾蛇", false]
+      ["开", "丁", "戊", "辅", "九地", "腾蛇", true]
     );
-    A.ok(!p.check.some(v => v.n === 7));
+    A.deepEqual(
+      p.check.filter(v => v.n === 7).map(v => [v.name, v.pattern]),
+      date === "2027-02-27" ? [["向上级汇报", "青龙转光"]] : []
+    );
     A.match(
       p.board.cases.find(v => v.name.startsWith("细定经营")).reason,
-      /地盘临腾蛇/
+      /未同时见开门、天辅、九地及丁奇/
     );
   }
 }
@@ -205,7 +211,7 @@ A.ok(across[0].periods[0].check.length);
 A.ok(across[8].periods.some(p => p.room.n === 8));
 A.ok(across[8].periods.every(p => !p.candidates.length));
 console.log(
-  "八门九位、1月374段双盘查蛇、二月重排、起止、争议组合及样张不作开业依据通过"
+  "八门九位、1月374段天盘查蛇、二月重排、起止、争议组合及样张不作开业依据通过"
 );
 
 // 同一宫的三奇受制独立于八神，遇蛇时仍能按原干支核到受制。
@@ -223,10 +229,6 @@ for (const [time, n, snake, issue] of [
   A.equal(target.pass, false);
   A.equal(cell.earthGod === "腾蛇", snake);
   A.ok(electionPatternIssue(cell, period.board.pillars).includes(issue));
-  A.ok(
-    target.reason.includes(
-      snake ? "地盘临腾蛇" : cell.earthGod === "白虎" ? "地盘临白虎" : issue
-    )
-  );
+  A.ok(target.reason.includes(cell.earthGod === "白虎" ? "地盘临白虎" : issue));
   A.ok(!period.check.some(x => x.n === n));
 }

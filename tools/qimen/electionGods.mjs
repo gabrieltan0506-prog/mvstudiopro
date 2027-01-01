@@ -10,6 +10,16 @@ export function excludedElectionGod(god) {
   return god === "白虎" || god === "朱雀" ? god : "";
 }
 
+// 地盘只改取舍与展示，原始值仍供判格及重排校验。
+export function excludedEarthGod(god) {
+  const blocked = excludedElectionGod(god);
+  return blocked === "腾蛇" ? "" : blocked;
+}
+
+export function earthGodLabel(god) {
+  return excludedElectionGod(god) === "腾蛇" ? "修造慎用" : "";
+}
+
 export function electionGods(c) {
   if (
     c?.method !== "yinpan" ||

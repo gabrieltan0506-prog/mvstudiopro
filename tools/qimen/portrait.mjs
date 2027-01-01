@@ -337,7 +337,7 @@ export function portrait({
       couplets(145, 1030, 54, 77, ink);
     b +=
       text(226, 610, gods[0], 29, ink, song, 1) +
-      text(976, 610, gods[1], 29, ink, song, 1) +
+      (gods[1] ? text(976, 610, gods[1], 29, ink, song, 1) : "") +
       text(226, 658, info, 31, ink, kai, 1) +
       '<g data-pattern="true">' +
       text(976, 658, pattern, 34, main.deep, brush, 1) +

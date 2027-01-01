@@ -138,8 +138,8 @@ for (const [i, row] of rows.entries()) {
       A.equal(cell.blocks.length > 0, bad);
       A.ok(harms.every(x => !x.includes("悖格") && x !== "己加乙"));
       for (const [key, value] of Object.entries(r)) A.equal(cell[key], value);
-      const banned = [r.god, cell.earthGod].find(g =>
-        ["腾蛇", "白虎"].includes(g)
+      const banned = [r.god, cell.earthGod].find(
+        (g, i) => (i === 0 && g === "腾蛇") || g === "白虎"
       );
       A.equal(
         pass,
@@ -228,7 +228,7 @@ for (const [period, palace, door] of [
     board.exclusions,
     period === after ? ["此日已审定不取"] : ["白虎"]
   );
-  A.equal(board.cells[board.day].pass, false);
+  A.equal(board.cells[board.day].pass, period !== after);
   if (period !== after) A.equal(board.cells[board.day].earthGod, "腾蛇");
   A.deepEqual([item.n, item.fit, item.pass], [palace, true, false]);
   A.deepEqual(
@@ -241,9 +241,9 @@ const personal = electionCalendar("2025-07-08T12:00");
 const initial = personal.cycles[0].board;
 A.deepEqual(initial.exclusions, ["白虎"]);
 A.equal(initial.cells[initial.day].status, "腾蛇不取");
-A.equal(initial.cells[initial.month].pass, false);
+A.equal(initial.cells[initial.month].pass, true);
 A.deepEqual([checkPeer(initial).fit, checkPeer(initial).pass], [true, false]);
-A.match(checkPeer(initial).reason, /地盘临腾蛇/);
+A.match(checkPeer(initial).reason, /缺少同宫好格局/);
 A.deepEqual(personal.rows[0].periods[0].check, []);
 const aligned = personal.rows[8];
 A.equal(aligned.room.n, initial.month);
@@ -296,7 +296,7 @@ A.deepEqual(ziDay.candidates, []);
 A.deepEqual(ziDay.periods[0].candidates, []);
 for (const [t, sky, ground, self, pass] of [
   ["2026-05-07T06:00", "癸", "庚", "辛丁", false],
-  ["2026-02-06T20:00", "乙庚", "丙", "辛", false],
+  ["2026-02-06T20:00", "乙庚", "丙", "辛", true],
   ["2026-08-04T18:00", "乙", "丁", "庚", false],
 ]) {
   const board = at(t);
@@ -309,11 +309,7 @@ for (const [t, sky, ground, self, pass] of [
   if (!pass)
     A.match(
       checkPeer(board).reason,
-      ground === "丙"
-        ? /地盘临腾蛇/
-        : ground === "庚"
-          ? /缺少同宫好格局/
-          : /震三生门地盘临白虎/
+      ground === "庚" ? /缺少同宫好格局/ : /震三生门地盘临白虎/
     );
 }
 
@@ -355,7 +351,7 @@ A.deepEqual(
     name,
     undefined,
     false,
-    "兑七休门地盘临腾蛇",
+    "乙加己，日奇入墓不取",
   ])
 );
 A.deepEqual(restricted.rows[6].candidates, []);
@@ -491,7 +487,7 @@ A.ok(
 );
 A.equal(reverse.cells[7].blocks.length, 0);
 A.equal(reverse.cells[7].earthGod, "腾蛇");
-A.ok(!reverse.cells[7].pass);
+A.ok(reverse.cells[7].pass);
 A.ok(!reverse.cases.some(x => x.n === 7 && x.pass));
 // 乙加己即使成地遁也不取。
 const clear = at("2027-05-02T12:55");

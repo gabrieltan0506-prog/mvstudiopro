@@ -79,9 +79,8 @@ for (const row of cal.rows) {
   A.ok(row.periods.every(p => !p.candidates.some(v => v.n === 2)));
 }
 
-const blocked = at("2026-01-17T19:00");
-A.ok(!report(blocked).pass);
-A.match(report(blocked).reason, /开门地盘临腾蛇/);
+const independent = report(at("2026-01-17T19:00"));
+A.deepEqual([independent.pass, independent.pattern], [true, "奇仪顺遂"]);
 const open = at("2026-01-17T12:55");
 A.equal(report(open).pattern, "地遁");
 A.ok(!report(open).pass);
@@ -138,7 +137,7 @@ A.deepEqual(
     visit(conflict).pattern,
     visit(conflict).pass,
   ],
-  [9, true, 6, undefined, false]
+  [9, true, 6, "奇仪相佐", false]
 );
 A.match(visit(conflict).reason, /木入金乡/);
 const validPattern = visit(at("2026-05-13T14:55"));

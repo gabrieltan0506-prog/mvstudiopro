@@ -1,3 +1,4 @@
+import { earthGodLabel } from "./electionGods.mjs";
 import { periodEnd } from "./election.mjs";
 import {
   electionPurpose,
@@ -34,6 +35,13 @@ function hourNote(board) {
     : "";
 }
 
+function godLine(cell) {
+  return esc(
+    ["天盘" + cell.god, earthGodLabel(cell.earthGod)]
+      .filter(Boolean)
+      .join(" · ")
+  );
+}
 function patternLabel(cell, item) {
   const { headline, secondary } = electionNames(cell, item);
   return `<span class="elect-pattern">${esc(headline)}${secondary ? " <small>· " + esc(secondary) + "</small>" : ""}</span>`;
@@ -54,7 +62,7 @@ export function electionSummary(row, period, item) {
     .join("，");
   return `<span>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</span>
     <b>${esc(slot(row, period))}　${esc(item.direction)} · ${coloredSymbol(cell.door)}</b>
-    <span>天盘${esc(cell.god)} · 地盘${esc(cell.earthGod)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
+    <span>${godLine(cell)} · ${coloredSymbol(cell.star, true)} · ${esc(stems).replace(/[甲乙丙丁戊己庚辛壬癸]/g, coloredStems)}</span>
     ${patternLabel(cell, item)}${hourNote(period.board)}
     ${day ? `<span>${esc(day)}</span>` : ""}
     <strong>${esc(electionPurpose(period, item))}</strong>`;
@@ -74,13 +82,13 @@ function closeupNote(period, item) {
   const basis = period.reviewed.includes(item)
     ? "逐盘审定"
     : byGod
-      ? "天盘" + cell.sky[0] + "、" + cell.door + "门、地盘" + cell.earthGod
+      ? "天盘" + cell.sky[0] + "、" + cell.door + "门"
       : "";
   return `<div class="elect-legend"><b>${esc(label)}</b>
-    <span>图中天盘${esc(cell.god)} · 地盘${esc(cell.earthGod)}</span>
+    <span>图中${godLine(cell)}</span>
     ${patternLabel(cell, item)}
     ${basis ? "<span>" + esc(basis) + "</span>" : ""}
-    <small>取用方两盘均未见腾蛇或白虎。</small></div>`;
+    <small>取用方已核两盘，涉及八神的格局按地盘判断。</small></div>`;
 }
 
 // 只显示已选中的一项。同一时段可能有多个不同方位。
@@ -95,7 +103,7 @@ export function electionView(row, period, item, style, fromTime) {
     <div class="elec-heading">
       <h3>${esc(row.date)} · ${esc(row.pillar)}日${esc(period.hour)}时</h3>
       <p><b>${esc(slot(row, period))}</b><span>${esc(item.direction)} · ${coloredSymbol(board.cells[item.n].door)}</span>${patternLabel(board.cells[item.n], item)}${day ? `<span>${esc(day)}</span>` : ""}<span>${esc(electionPurpose(period, item))}</span></p>
-      <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>取用方天盘${esc(board.cells[item.n].god)} · 地盘${esc(board.cells[item.n].earthGod)}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
+      <small><span>${esc(board.pillars.join("　"))}</span>${hourNote(board)}<span>取用方${godLine(board.cells[item.n])}</span><span>值符${coloredSymbol(chief.star, true)} · 值使${coloredSymbol(gate.door)}</span></small>
     </div>
     <div class="departure"><b>出发安排</b><p>${esc(route.direct)}</p><p>${esc(route.via)}</p></div>
     <div class="scroll-sheet">${sheet}</div>

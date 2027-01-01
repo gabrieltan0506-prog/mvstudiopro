@@ -178,7 +178,7 @@ const { launch } = require("puppeteer");
         A.equal(await p.$eval("html", e => e.scrollWidth), width);
         await p.click("#electGods summary");
         await p.waitForSelector("#electGods div", { timeout: 3500 });
-        A.match(await text("#electGods"), /双盘查蛇剔除|实选取/);
+        A.match(await text("#electGods"), /天盘查蛇剔除|实选取/);
         await p.click("#electGods summary");
         for (const style of ["landscape", "red", "fan"]) {
           await p.select("#electStyle", style);
@@ -200,11 +200,15 @@ const { launch } = require("puppeteer");
         A.equal(await p.$("#electMatches"), null);
         await set("#electDays", "31");
         await p.click("#electRun");
-        // 3 月 17 日问起的 31 日内，仅有 4 月 15 日正南重诈，丁加庚已排除。
+        // 3 月 17 日问起的 31 日内，四个主格入选，4 月 15 日丁加庚仍排除。
         A.equal(await text("#electError"), "");
-        A.equal(await text("#electMatches"), "");
-        A.match(await text("#electCount"), /暂无可推荐/);
-        A.equal(await p.$("[data-print-scroll]"), null);
+        A.deepEqual((await text("#electMatches")).match(/2006-\d\d-\d\d/g), [
+          "2006-03-23",
+          "2006-04-02",
+          "2006-04-08",
+          "2006-04-12",
+        ]);
+        A.ok(await p.$("[data-print-scroll]"));
         A.equal(await value("#time"), at);
       }
       await p.click(bridge);
@@ -267,8 +271,9 @@ const { launch } = require("puppeteer");
         return printed;
       });
       A.equal(pages.length, 2);
+      A.match(pages[0], /正西.*青龙耀明/s);
+      A.match(pages[1], /东北/);
       for (const page of pages) {
-        A.match(page, /东北/);
         A.doesNotMatch(
           page,
           /高俊波|日家奇门|甲、乙、丙、丁、戊|签约|启动|到账/

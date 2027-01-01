@@ -2,6 +2,7 @@ import A from "node:assert/strict";
 import test from "node:test";
 import { chart } from "./chart.mjs";
 import {
+  electionMainPair,
   boardEvidence,
   electionCalendar,
   electionMonth,
@@ -83,7 +84,7 @@ test("白虎分天盘、地盘、时神，朱雀时另核。没有改写问事�
 
 test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加丁列青龙耀明", () => {
   const counts = [],
-    bright = [];
+    bright = new Set();
   for (let m = 1; m <= 12; m++) {
     const entries = new Set();
     for (const row of electionMonth("2027-" + String(m).padStart(2, "0")).rows)
@@ -94,20 +95,31 @@ test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加�
             verifySelection(row, p, item);
             const c = p.board.cells[item.n];
             A.ok(
-              [c.god, c.earthGod, p.board.hourGod.name].every(
-                g => !["白虎", "朱雀", "腾蛇", "天刑"].includes(g)
-              )
+              c.earthGod !== "白虎" &&
+                [c.god, p.board.hourGod.name].every(
+                  g => !["白虎", "朱雀", "腾蛇", "天刑"].includes(g)
+                )
             );
             A.ok(
-              ["丙丁", "丁丙", "戊丙", "戊丁", "丁戊"].includes(
-                c.sky + c.ground
-              )
+              [
+                "丙丁",
+                "丁丙",
+                "戊丙",
+                "戊丁",
+                "丁戊",
+                "乙丙",
+                "丙乙",
+                "丁乙",
+                "丙戊",
+              ].includes(c.sky[0] + c.ground[0])
             );
+            A.deepEqual(c.harms, []);
+            A.equal(electionPatternIssue(c, p.board.pillars), "");
             entries.add(p.window + item.n);
             if (c.sky + c.ground === "戊丁") {
               A.equal(item.pattern, "青龙耀明");
               A.ok(electionScroll(row, p, item).includes("青龙耀明"));
-              bright.push(row.date);
+              bright.add(row.date.slice(5));
             }
             if (row.date === "2027-02-01")
               A.deepEqual(
@@ -118,16 +130,30 @@ test("2027三类普通择吉，卯至亥逐月回查。丙加丁保留，戊加�
       }
     counts.push(entries.size);
   }
-  A.deepEqual(bright, [
-    "2027-06-29",
-    "2027-07-09",
-    "2027-09-22",
-    "2027-11-26",
-    "2027-12-16",
-  ]);
-  A.deepEqual(counts, [1, 3, 0, 0, 1, 3, 2, 0, 3, 1, 1, 2]);
+  A.deepEqual(
+    [...bright],
+    "01-13 02-12 05-18 06-07 06-29 07-09 08-13 08-15 09-22 09-29 10-09 10-27 11-06 11-08 11-26 11-28 12-16".split(
+      " "
+    )
+  );
+  A.deepEqual(counts, [2, 6, 1, 3, 3, 6, 2, 4, 6, 4, 5, 3]);
 });
-
+test("乙加丁与丁加乙分名，主干临吉门才论，入墓或门迫不补格", () => {
+  for (const [sky, ground, name] of [
+    ["乙", "丁", "奇仪相佐"],
+    ["丁", "乙", "天运昌气"],
+  ]) {
+    const c = { door: "生", sky, ground, harms: [] };
+    A.equal(electionMainPair(c).name, name);
+    for (const restriction of [
+      { door: "景" },
+      { pressure: true },
+      { harms: ["入墓"] },
+      { sky: "辛" + sky },
+    ])
+      A.equal(electionMainPair({ ...c, ...restriction }), undefined);
+  }
+});
 test("丁加庚的重诈不取，主寄交叉只核所选宫，庚加丁仍按原名", () => {
   for (const [time, n, sky, ground] of [
     ["2027-01-02T06:55", 2, "丁", "乙庚"],

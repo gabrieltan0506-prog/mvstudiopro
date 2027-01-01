@@ -43,10 +43,11 @@ function later(time, hour, ju) {
   };
 }
 
-test("同日三次问事均剔除当晚地盘临蛇的汇报和经营时段", () => {
+test("同日三次问事当晚地盘只作提醒，青龙转光可独立入选", () => {
   const late = electionEvidence(chart("2007-04-13T20:55"));
   A.equal(late.cells[7].earthGod, "腾蛇");
-  A.equal(late.cells[7].pass, false);
+  A.equal(late.cells[7].pass, true);
+  A.equal(late.cases.find(x => x.n === 7 && x.fit).pattern, "青龙转光");
   // 《实战技术揭秘》第322页，《实战案例精解》第200、204页。
   for (const [clock, hour, ju] of [
     ["11:56", "丙午", 2],
@@ -54,8 +55,8 @@ test("同日三次问事均剔除当晚地盘临蛇的汇报和经营时段", ()
     ["19:32", "庚戌", 6],
   ]) {
     A.deepEqual(later("2007-04-13T" + clock, hour, ju), {
-      guide: undefined,
-      items: [],
+      guide: ["20:55–22:55"],
+      items: [["20:55", "work", "正西", "向上级汇报"]],
     });
   }
 });

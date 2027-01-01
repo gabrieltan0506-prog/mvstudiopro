@@ -74,7 +74,7 @@ async function checkPrintRetry(page) {
       A.match(result.content[0], /2027 年 2 月/);
       A.match(result.content[0], /北京时间，不含结束时刻/);
       const title =
-        "吉日吉时-首段2027-02-01_1855-2055-末段2027-02-24_0055-0255";
+        "吉日吉时-首段2027-02-01_1855-2055-末段2027-02-27_2055-2255";
       A.deepEqual(result.titles, [title, title]);
     }
   }
@@ -412,7 +412,7 @@ try {
         title,
         route,
         purpose,
-        details: ["天盘" + cell.god, "地盘" + cell.earthGod, item.pattern],
+        details: ["天盘" + cell.god, item.pattern],
       });
       const suffix = [
         row.date,

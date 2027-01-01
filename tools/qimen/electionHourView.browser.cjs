@@ -136,8 +136,8 @@ const A = require("node:assert/strict");
       A.deepEqual(results, {
         work: ["玄武慎用"],
         launch: ["玄武慎用"],
-        business: ["六吉·玉堂"],
-        guide: ["六吉·玉堂", "玄武慎用"],
+        business: ["六吉·玉堂", "六吉·玉堂"],
+        guide: ["六吉·玉堂", "修造慎用", "六吉·玉堂", "玄武慎用"],
       });
       await month("2025-01");
       for (const topic of ["work", "guide"]) {

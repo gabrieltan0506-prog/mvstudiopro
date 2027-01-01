@@ -162,7 +162,7 @@ console.log(
   const common = boardEvidence(automatic);
   A.equal(evidence.hourGod.name, "天德");
   A.equal(evidence.cells[2].earthGod, "腾蛇");
-  A.equal(evidence.cells[2].status, "腾蛇不取");
+  A.equal(evidence.cells[2].status, "有四害");
   A.equal(common.cells[2].status, "有四害");
   A.equal(Object.hasOwn(common.cells[2], "earthGod"), false);
   A.equal(Object.hasOwn(common, "hourGod"), false);

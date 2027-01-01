@@ -480,7 +480,7 @@ const A = require("node:assert/strict");
         await p.click("#electRun");
         A.equal(await text("#electError"), "");
         const buttons = await p.$$("#electMatches button");
-        A.equal(buttons.length, range === "days" ? 1 : 2);
+        A.equal(buttons.length, range === "days" ? 1 : 3);
         A.doesNotMatch(await text("#electMatches"), /2027-01-05|本人/);
         const style = () =>
           p.$eval("#electDetail svg[data-scroll-title]", s => [
@@ -490,7 +490,7 @@ const A = require("node:assert/strict");
             s.querySelectorAll("[data-rim]").length,
           ]);
         if (range === "month") {
-          await buttons[1].click();
+          await buttons[2].click();
           // 含青龙耀明，不能自动套用青龙、重诈专属配版。
           A.equal(await p.$('#electStyle option[value="paired"]'), null);
           await p.select("#electStyle", "fan");
@@ -512,7 +512,7 @@ const A = require("node:assert/strict");
           A.deepEqual(await style(), ["fan", "8", 9, 8]);
           await p.select("#sheetStyle", "landscape");
           A.deepEqual(await style(), ["landscape", "8", 9, 8]);
-          await buttons[1].click();
+          await buttons[2].click();
           A.deepEqual(await style(), ["fan", "9", 9, 8]);
           const pages = await p.evaluate(() => {
             const print = window.print;
@@ -529,7 +529,7 @@ const A = require("node:assert/strict");
             }
             return data;
           });
-          A.deepEqual(pages, ["landscape", "fan"]);
+          A.deepEqual(pages, ["fan", "landscape", "fan"]);
           await matches[0].click();
           A.equal(await p.$eval("#sheetStyle", n => n.value), "landscape");
           await fit();
@@ -573,11 +573,11 @@ const A = require("node:assert/strict");
         A.equal(print.length, buttons.length);
         A.deepEqual(
           print.map(x => x[0]),
-          range === "month" ? ["red", "fan"] : ["landscape"]
+          range === "month" ? ["fan", "red", "fan"] : ["landscape"]
         );
         if (range === "month") {
-          A.match(print[1][1], /青龙耀明/);
-          A.match(print[0][1], /青龙回首/);
+          A.match(print[2][1], /青龙耀明/);
+          A.match(print[1][1], /青龙回首/);
         }
         A.equal(
           print

@@ -1,3 +1,4 @@
+import { earthGodLabel } from "./electionGods.mjs";
 import { periodEnd } from "./election.mjs";
 import { portrait } from "./portrait.mjs";
 import {
@@ -328,8 +329,8 @@ export function electionScroll(
     [c.ground[0], symbolInk(c.ground[0])],
   ];
   const { headline: pattern, secondary: subpattern } = electionNames(c, item);
-  // 九宫和题联保留原局天盘神。取用宫另列双盘，地盘判格不借天盘神。
-  const gods = ["天盘" + c.god, "地盘" + c.earthGod];
+  // 九宫和题联保留原局天盘神。地盘神仅用于内部判格，卷面只保留修造提醒。
+  const gods = ["天盘" + c.god, earthGodLabel(c.earthGod)].filter(Boolean);
   const key = [["天" + c.star + "　", ink], ...pair];
   const route = departurePlan(period, item, row.date, fromTime).short;
   const purpose = electionPurpose(period, item);

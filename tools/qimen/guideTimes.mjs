@@ -1,3 +1,4 @@
+import { earthGodLabel } from "./electionGods.mjs";
 import { chosenDirections, verifyPeriod } from "./electionItems.mjs";
 import { dayPeriods, electionTopics, periodEnd } from "./election.mjs";
 
@@ -26,17 +27,17 @@ function timeCell(date, time) {
   const [from, end] = time.split("–");
   const [h, m] = from.split(":").map(Number);
   const p = dayPeriods(date, h * 60 + m).next().value;
-  if (
-    !p ||
-    p.start !== from ||
-    periodEnd(date + "T" + from) !== end ||
-    !Object.keys(electionTopics).some(
-      topic => chosenDirections(p, topic).length
-    )
-  )
+  if (!p || p.start !== from || periodEnd(date + "T" + from) !== end)
     throw Error("请重新查询吉日吉时");
+  const picks = Object.keys(electionTopics).flatMap(topic =>
+    chosenDirections(p, topic)
+  );
+  if (!picks.length) throw Error("请重新查询吉日吉时");
+  const caution = picks.some(
+    item => earthGodLabel(p.board.cells[item.n].earthGod) === "修造慎用"
+  );
   const { kind, label } = p.board.hourGod;
-  return `<span>${time}${label ? ` <small class="hour-${kind}">${label}</small>` : ""}</span>`;
+  return `<span>${time}${label ? ` <small class="hour-${kind}">${label}</small>` : ""}${caution ? " <small>修造慎用</small>" : ""}</span>`;
 }
 
 export function guideTable(days) {

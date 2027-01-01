@@ -1,3 +1,4 @@
+import { earthGodLabel } from "./electionGods.mjs";
 import { periodEnd } from "./election.mjs";
 import { openingExample } from "./electionOpeningCase.mjs";
 import { ganzhiFromIndex } from "../../shared/bazi/constants.ts";
@@ -18,7 +19,7 @@ function showGen(container, branches) {
 }
 
 function gateGods({ skyGod, earthGod }) {
-  return "天盘" + skyGod + " · 地盘" + earthGod;
+  return ["天盘" + skyGod, earthGodLabel(earthGod)].filter(Boolean).join(" · ");
 }
 
 function timeFacts(result, schedule, picked) {

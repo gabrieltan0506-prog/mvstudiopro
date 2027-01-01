@@ -57,7 +57,11 @@ test("普通择吉两种八神同盘复核，天盘与地盘各自见腾蛇、�
         [layer.god, layer.pass, layer.pass ? layer.pattern : ""],
         expected
       );
-      if (!layer.pass) A.match(layer.reason, /腾蛇/);
+      if (!layer.pass)
+        A.match(
+          layer.reason,
+          layer === row.sky ? /腾蛇/ : /未同时见开门、天辅、九地及丁奇/
+        );
     }
     A.deepEqual(electionEvidence(raw), before);
     A.equal(JSON.stringify(raw), snapshot);
@@ -72,12 +76,13 @@ test("普通择吉两种八神同盘复核，天盘与地盘各自见腾蛇、�
     A.equal(cell.god, sky[0]);
     A.equal(cell.earthGod, earth[0]);
     const actual = before.cases.find(v => v.name === name && v.n === n);
-    if ([sky[0], earth[0]].includes("腾蛇")) {
+    if (sky[0] === "腾蛇") {
       A.equal(cell.pass, false);
-      A.match(
-        actual.reason,
-        new RegExp((sky[0] === "腾蛇" ? "天盘" : "地盘") + "临腾蛇")
-      );
+      A.match(actual.reason, /天盘临腾蛇/);
+      A.ok(!picks.some(item => item.n === n));
+    } else if (earth[0] === "腾蛇") {
+      A.equal(cell.pass, true);
+      A.match(actual.reason, /未同时见开门、天辅、九地及丁奇/);
       A.ok(!picks.some(item => item.n === n));
     } else {
       A.equal(actual.pattern, earth[2]);
@@ -117,11 +122,12 @@ test("取格逐项核地盘，原盘不换神。旧表改格、漏地盘或改�
       Object.hasOwn(boardEvidence(chart(time)).cells[n], "earthGod"),
       false
     );
-    A.ok(
-      electionSummary(row, p, item).includes("天盘" + sky + " · 地盘" + earth)
-    );
-    for (const style of ["landscape", "red", "fan"])
-      A.ok(electionView(row, p, item, style).includes(pattern));
+    A.ok(electionSummary(row, p, item).includes("天盘" + sky));
+    for (const style of ["landscape", "red", "fan"]) {
+      const html = electionView(row, p, item, style);
+      A.ok(html.includes(pattern));
+      A.ok(!html.includes("地盘" + earth));
+    }
     const changed = structuredClone(row);
     delete changed.periods[0].board.cells[n].earthGod;
     A.deepEqual(chosenDirections(changed.periods[0], "work"), []);
@@ -138,18 +144,23 @@ test("取格逐项核地盘，原盘不换神。旧表改格、漏地盘或改�
       p = row.periods[0];
     const cell = p.board.cells[n];
     A.ok([cell.god, cell.earthGod].includes("腾蛇"));
-    A.ok(
-      !guideTimes({ rows: [row] }).some(day =>
-        day.times.some(t => t.startsWith(p.start))
-      )
-    );
-    A.throws(
-      () =>
-        guideTable([
-          { date: row.date, times: [p.start + "–" + p.endExclusive] },
-        ]),
-      /重新查询/
-    );
+    if (time === "2027-04-04T10:55") {
+      A.equal(chosenDirections(p, topic)[0].pattern, "星随月转");
+      A.match(guideTable(guideTimes({ rows: [row] })), /10:55–12:55.*修造慎用/);
+    } else {
+      A.ok(
+        !guideTimes({ rows: [row] }).some(day =>
+          day.times.some(t => t.startsWith(p.start))
+        )
+      );
+      A.throws(
+        () =>
+          guideTable([
+            { date: row.date, times: [p.start + "–" + p.endExclusive] },
+          ]),
+        /重新查询/
+      );
+    }
     const fake = p.board.cases.find(v => v.n === n && v.topic === topic);
     Object.assign(fake, { pass: true, pattern: "重诈" });
     Object.assign(cell, {
@@ -164,7 +175,7 @@ test("取格逐项核地盘，原盘不换神。旧表改格、漏地盘或改�
   }
 });
 
-test("经营规划的两种地盘九地盘式仍须经过双盘查蛇和伏反吟检查", () => {
+test("经营规划的两种地盘九地盘式仍须经过天盘查蛇和伏反吟检查", () => {
   // 取自然问时，先按遁、局、时柱去重，再检查开门、天辅、丁奇和地盘九地。
   const seen = new Set(),
     matches = [];
@@ -194,4 +205,34 @@ test("经营规划的两种地盘九地盘式仍须经过双盘查蛇和伏反�
     ["阳7乙卯", "坎一开门天盘临腾蛇、空亡"],
     ["阴1庚寅", "星伏吟、门反吟"],
   ]);
+});
+
+test("仅地盘见蛇可取青龙回首，卡片、三版卷轴和吉时表只标修造慎用", async () => {
+  const { electionCalendar } = await import("./election.mjs");
+  const { electionSummary, electionView } = await import("./electionView.mjs");
+  const { electionScroll } = await import("./electionScroll.mjs");
+  const { guideTable, guideTimes } = await import("./guideTimes.mjs");
+  const model = electionCalendar("2027-10-14T16:55", 1),
+    row = model.rows[0],
+    p = row.periods[0],
+    cell = p.board.cells[8],
+    item = chosenDirections(p, "business").find(x => x.n === 8);
+  A.deepEqual(
+    [cell.god, cell.earthGod, item.pattern, item.pass],
+    ["六合", "腾蛇", "青龙回首", true]
+  );
+  for (const out of [
+    electionSummary(row, p, item),
+    guideTable(guideTimes(model)),
+    ...["landscape", "red", "fan"].flatMap(style => [
+      electionView(row, p, item, style),
+      electionScroll(row, p, item, style),
+    ]),
+  ]) {
+    A.match(out, /修造慎用/);
+    A.doesNotMatch(out, /地盘(?:临)?腾蛇/);
+  }
+  cell.earthGod = "九地";
+  A.deepEqual(chosenDirections(p, "business"), []);
+  A.throws(() => electionView(row, p, item, "fan"), /重新选择/);
 });

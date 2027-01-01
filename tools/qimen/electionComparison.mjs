@@ -1,4 +1,8 @@
-import { excludedElectionGod } from "./electionGods.mjs";
+import {
+  excludedEarthGod,
+  excludedElectionGod,
+  earthGodLabel,
+} from "./electionGods.mjs";
 import { electionDirection } from "./doorDirections.mjs";
 import { electionPatternIssue } from "./combinations.mjs";
 import {
@@ -8,13 +12,13 @@ import {
 } from "./election.mjs";
 import { activityLabel } from "./electionItems.mjs";
 
-function verdict(item, selected) {
+function verdict(item, selected, label = item.god) {
   if (!selected && item.pass)
-    return item.god + " · 单盘见格（" + item.pattern + "），不入选";
+    return label + " · 单盘见格（" + item.pattern + "），不入选";
   // 戊加丙两盘同格，核资提醒仍可能不同。只读本盘理由，不把提醒当作取舍条件。
   const note = item.pattern === "青龙回首" ? " · " + item.reason : "";
   return (
-    item.god +
+    label +
     " · " +
     (item.pass
       ? "合筛选条件（" + item.pattern + "）" + note
@@ -35,10 +39,10 @@ export function electionComparison(model, topic) {
     const content = document.createElement("div");
     const note = document.createElement("p");
     note.textContent =
-      "实选按用户裁定，取用方天地盘任一临腾蛇或白虎即剔除，涉及八神的格一律按地盘。W22 第 661 段记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同的事项。旬首入中时从坤二起地盘八神，依 W09 第 1211、1967 段合读推算。";
+      "实选按用户裁定，取用方天盘临腾蛇或任一盘临白虎即剔除，修造慎用仅作提醒，涉及八神的格一律按地盘。W22 第 661 段记择吉用地盘八神，W09 第 1967 段记地盘随六甲旬首，W27 第 638 段说现在与将来以天盘为主。这里列出至少一方符合条件、八神不同的事项。旬首入中时从坤二起地盘八神，依 W09 第 1211、1967 段合读推算。";
     if (topic === "business")
       note.textContent +=
-        "经营规划只供复核。开门、天辅、丁奇和地盘九地同宫的两种盘式，阳七局乙卯时天盘临腾蛇，开门所在坎一宫又逢空亡，阴一局庚寅时星伏吟、门反吟，均不入选。";
+        "经营规划只供复核。符合开门、天辅、丁奇与地盘判格要求的两种盘式，阳七局乙卯时天盘临腾蛇，开门所在坎一宫又逢空亡，阴一局庚寅时星伏吟、门反吟，均不入选。";
     content.append(note);
     let count = 0;
     try {
@@ -60,7 +64,7 @@ export function electionComparison(model, topic) {
               activityLabel(item);
             const blocked =
               excludedElectionGod(item.sky.god) ||
-              excludedElectionGod(item.earth.god);
+              excludedEarthGod(item.earth.god);
             const selected = !blocked && item.earth.pass;
             const category =
               item.sky.pass !== item.earth.pass
@@ -73,7 +77,11 @@ export function electionComparison(model, topic) {
               document.createElement("br"),
               "天盘" + verdict(item.sky, selected),
               document.createElement("br"),
-              "地盘" + verdict(item.earth, selected),
+              verdict(
+                item.earth,
+                selected,
+                earthGodLabel(item.earth.god) || "地盘判格"
+              ),
               document.createElement("br"),
               "旬首" +
                 item.head +
@@ -85,7 +93,7 @@ export function electionComparison(model, topic) {
                   ? "实选取" + item.earth.pattern
                   : blocked
                     ? blocked === "腾蛇"
-                      ? "双盘查蛇剔除"
+                      ? "天盘查蛇剔除"
                       : "双盘查" + blocked + "剔除"
                     : "未入选")
             );
@@ -129,7 +137,7 @@ export function launchReview(model, count) {
         electionPatternIssue(cell, board.pillars),
       ].filter(Boolean);
       const line = document.createElement("p");
-      line.textContent = `不取 · ${row.date} ${period.start} · ${board.dun}遁${board.ju}局 · ${period.hour}时 · ${item.direction}开门 · 地盘${cell.earthGod} · ${item.pattern}。原因是${limits.join("、") || item.reason}。`;
+      line.textContent = `不取 · ${row.date} ${period.start} · ${board.dun}遁${board.ju}局 · ${period.hour}时 · ${item.direction}开门 · ${[earthGodLabel(cell.earthGod), item.pattern].filter(Boolean).join(" · ")}。原因是${limits.join("、") || item.reason}。`;
       details.push(line);
     }
   }

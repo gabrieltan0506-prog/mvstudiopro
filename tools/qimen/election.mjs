@@ -1,4 +1,8 @@
-import { withEarthGods, excludedElectionGod } from "./electionGods.mjs";
+import {
+  withEarthGods,
+  excludedEarthGod,
+  excludedElectionGod,
+} from "./electionGods.mjs";
 import { electionHour } from "./electionHour.mjs";
 import { electionDirection, restRestriction } from "./doorDirections.mjs";
 import { doorPhase, starPhase } from "../../shared/qimenInk.ts";
@@ -10,7 +14,7 @@ import {
   stemYinYang,
   STEM_ELEMENT,
 } from "../../shared/bazi/constants.ts";
-import { mainPair } from "./layoutPairs.mjs";
+import { pairUses } from "./layoutPairs.mjs";
 import { patternConditions } from "./patternConditions.mjs";
 import { chart, manualChart, branchPalace, ring } from "./chart.mjs";
 import { getSolarTermsOfYear } from "../../shared/bazi/solarTerms.ts";
@@ -99,6 +103,9 @@ const civilDay = 86400000;
 
 // 天地盘主干和寄干同查刑墓，值符甲另查。格局配对仍按天地盘次序。
 export function room(v, board) {
+  return assessRoom(v, board, false);
+}
+function assessRoom(v, board, earthOnly) {
   const { chief } = board;
   const blocks = combinationBlocks(v, board);
   const n = v.n;
@@ -112,7 +119,7 @@ export function room(v, board) {
     ),
   ];
   // 腾蛇只影响它所在的宫，不作整局禁用，也不把八神计入四害。
-  const snake = ["腾蛇", "螣蛇", "騰蛇"].includes(v.god);
+  const snake = !earthOnly && excludedElectionGod(v.god) === "腾蛇";
   const status =
     v.door === "景"
       ? "中性"
@@ -153,9 +160,12 @@ export function boardExclusions(c) {
 }
 
 export function boardEvidence(c) {
+  return assessBoard(c, false);
+}
+function assessBoard(c, earthOnly) {
   const exclusions = boardExclusions(c);
   const cells = Object.fromEntries(
-    Object.values(c.cells).map(v => [v.n, room(v, c)])
+    Object.values(c.cells).map(v => [v.n, assessRoom(v, c, earthOnly)])
   );
   const [year, month, day, hour] = c.pillars.map(p => c.locate(p[0]));
   const doors = gates.map(door =>
@@ -198,9 +208,31 @@ const favorable = [
 export function goodPattern(c, target) {
   return favorablePattern(withEarthGods(c), target);
 }
+// 实务裁定仅用于催运纳吉。自选布局仍按原九组，寄干只查限制，不补主格。
+export function electionMainPair(target) {
+  if (
+    !["休", "生", "开"].includes(target.door) ||
+    target.pressure ||
+    target.harms?.includes("入墓")
+  )
+    return;
+  const key = target.sky[0] + target.ground[0];
+  if (key === "丁乙")
+    return {
+      name: "天运昌气",
+      ref: "《奇门旨归》卷三、《奇门法窍》卷六，逢吉门。W35 ¶500 另名玉女奇生",
+    };
+  if (key === "丁丙") return { name: "星随月转", ref: "W35 ¶514、W36 ¶500" };
+  const pair = pairUses[key];
+  if (pair) return { name: pair[0], ref: "W35 ¶" + pair[3] };
+}
 function favorablePattern(c, target) {
   const hits = patternConditions(c, target.n);
-  return favorable.map(name => hits.find(v => v.name === name)).find(Boolean);
+  // 保留兼格供小字标注，未兼成诈遁的十种主格也可独立过格局一关。
+  return (
+    favorable.map(name => hits.find(v => v.name === name)).find(Boolean) ??
+    electionMainPair(target)
+  );
 }
 
 // 外部传入的盘一律按原时复排。自选局即便与原局同局数，也没有原局的定局四数。
@@ -253,10 +285,10 @@ export function compareElectionGods(time, topic) {
     throw Error("请用奇门催运纳吉的时刻和事项复核八神。");
   const c = chart(time, "yinpan");
   if (!periodEnd(time)) return [];
-  const sky = evaluateQuestion(c, true, project);
+  const sky = evaluateQuestion(c, "sky", project);
   if (sky.exclusions.length) return [];
   const other = withEarthGods(c);
-  const earth = evaluateQuestion(other, true, project);
+  const earth = evaluateQuestion(other, "earth", project);
   const facts = (board, item) => ({
     god: board.cells[item.n].god,
     pass: item.pass,
@@ -290,8 +322,11 @@ export function compareElectionGods(time, topic) {
 export function electionRoomLimit(v, compareOnly = false) {
   if (v.pass) return "";
   const limits = [...v.labels, ...v.blocks];
-  const sky = excludedElectionGod(v.god),
-    earth = compareOnly ? "" : excludedElectionGod(v.earthGod);
+  const sky =
+      compareOnly === "earth"
+        ? excludedEarthGod(v.god)
+        : excludedElectionGod(v.god),
+    earth = compareOnly ? "" : excludedEarthGod(v.earthGod);
   if (sky && sky === earth) limits.unshift("天地盘临" + sky);
   else {
     if (earth) limits.unshift("地盘临" + earth);
@@ -334,15 +369,17 @@ export function launchItemLimit(board, launch) {
 // 日历内部只接收刚按当前时刻排出的原局，不重复排盘。
 // 只核对书里有对应关系的子事项，不把通用象意、固定吉格或异业个案当作择吉依据。
 function evaluateQuestion(c, compareOnly = false, project) {
-  const { cells, ...board } = boardEvidence(c);
+  const earthOnly = compareOnly === "earth";
+  const { cells, ...board } = assessBoard(c, earthOnly);
   const { exclusions, doors } = board;
   // 单盘仅供分源对照。实选保留原天盘与四害，另取地盘判格，两盘禁神只挡本方。
   const patternBoard = compareOnly ? c : withEarthGods(c);
   for (const cell of Object.values(cells)) {
     if (!compareOnly) cell.earthGod = patternBoard.cells[cell.n].god;
     if (!gates.includes(cell.door)) continue;
-    const blocked =
-      excludedElectionGod(cell.god) || excludedElectionGod(cell.earthGod);
+    const blocked = earthOnly
+      ? excludedEarthGod(cell.god)
+      : excludedElectionGod(cell.god) || excludedEarthGod(cell.earthGod);
     if (blocked) {
       cell.status = blocked + "不取";
       cell.pass = false;
@@ -452,7 +489,7 @@ function evaluateQuestion(c, compareOnly = false, project) {
     hasCapital,
     !hasCapital ? "戊与生门不同宫" : "戊与生门同宫，只作经营核算",
     "",
-    hasCapital && starHelps ? mainPair(profit) : ""
+    hasCapital && starHelps ? electionMainPair(profit)?.name : ""
   );
   // 此处求见直接取休门，与按年干定位上级汇报分开。
   note("work", "预约拜见领导", rest, "W06 ¶58", true, "求见取休门");

@@ -60,7 +60,7 @@ test("项目问局的签约、开工期限及资金分批不填入逐时择吉",
     june.rows[5].periods.find(p => p.start === "16:55").board.cells[9].earthGod,
     "腾蛇"
   );
-  A.deepEqual(choices(june.rows[5]), []);
+  A.deepEqual(choices(june.rows[5]), [["16:55", "正南", "向上级汇报"]]);
   // 按最新实务剔除乙加己，保留经营时方，不能把签约、开工或收到资金套入这些候选。
   A.equal(
     april.rows[1].periods.find(p => p.start === "06:55").board.hourGod.name,
@@ -94,9 +94,14 @@ test("已定开业时刻查天气，不成为普通开店或工程奠基候选",
   const row = electionCalendar(ask.time, 9).rows[6];
   const slot = row.periods.find(p => p.start === "10:55");
   A.deepEqual(slot.board.exclusions, ["星伏吟", "门伏吟", "天刑"]);
-  A.deepEqual(choices(row), []);
+  A.deepEqual(choices(row), [
+    ["04:55", "正西", "预约拜见领导、休闲、求贵人缘、求姻缘"],
+  ]);
   A.deepEqual(openingMonth(ask, "甲子", "2006-06"), []);
-  A.ok(!guideTimes(electionMonth("2006-06")).some(d => d.date === row.date));
+  A.deepEqual(
+    guideTimes(electionMonth("2006-06")).find(d => d.date === row.date).times,
+    ["04:55–06:55"]
+  );
 });
 
 test("争单、投标及催收课例不借用其他事项时方", () => {
@@ -179,7 +184,8 @@ test("签约、项目启动只在本人显式选题时按普通通则取备选",
               item.n
             )
           );
-          A.ok(![cell.god, cell.earthGod].includes("腾蛇"));
+          A.notEqual(cell.god, "腾蛇");
+          A.notEqual(cell.earthGod, "白虎");
           A.equal(board.exclusions.length, 0);
           A.notEqual(row.date, "2027-01-05");
           picked.push([row.date, period.start, item.n, item.pattern]);

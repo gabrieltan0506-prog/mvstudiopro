@@ -52,7 +52,11 @@ for (const [time, target, colors, up, down, title, direction, ink, pair] of [
     const output = electionScroll(row, p, v, style);
     const label = output.match(/aria-label="([^"]+)"/)[1];
     const words = output.replace(/<[^>]+>/g, "");
-    for (const name of ["天盘" + c.god, "地盘" + c.earthGod, v.pattern]) {
+    A.ok(
+      !label.includes("地盘" + c.earthGod) &&
+        !words.includes("地盘" + c.earthGod)
+    );
+    for (const name of ["天盘" + c.god, v.pattern]) {
       A.ok(label.includes(name), style + " 图名缺少" + name);
       A.ok(words.includes(name), style + " 画面缺少" + name);
     }
@@ -162,8 +166,8 @@ for (const [time, n, name, topic = "work"] of [
     A.match(item.reason, /辛击刑/);
   } else if (time === "2027-01-03T02:55" || time === "2026-02-22T10:55") {
     A.equal(cell.earthGod, "腾蛇");
-    A.equal(cell.pass, false);
-    A.match(item.reason, /地盘临腾蛇/);
+    A.equal(cell.pass, true);
+    A.ok(item.reason.includes(name));
   } else if ([cell.god, cell.earthGod].includes("白虎")) {
     A.equal(cell.pass, false);
     A.match(item.reason, /临白虎/);
@@ -194,9 +198,16 @@ A.match(blocked("乙", "庚"), /飞干格/);
 A.equal(blocked("癸", "庚"), "");
 A.equal(blocked("乙庚", "丙"), "");
 A.equal(blocked("戊", "丙庚"), "");
-// 旧正南生门地盘见蛇。旧正西休门地盘玄武，不可借天盘太阴取真诈。
+// 正南生门日月并行只标修造慎用。
+{
+  const r = electionCalendar("2026-05-12T16:55", 1).rows[0],
+    p = r.periods[0],
+    item = chosenDirections(p, "work")[0];
+  A.equal(item.pattern, "日月并行");
+  A.match(electionScroll(r, p, item), /修造慎用/);
+}
+//旧正西休门地盘玄武，不可借天盘太阴取真诈。
 for (const [time, n, reason] of [
-  ["2026-05-12T16:55", 9, /地盘临腾蛇/],
   ["2027-01-17T04:55", 7, /朱雀.*火悖入刑/],
   ["2027-06-27T10:55", 7, /地盘临白虎/],
 ]) {
