@@ -1,10 +1,10 @@
-import { ELEMENTS, type Stem } from "../../../../shared/bazi";
+import { ELEMENTS, HIDDEN_STEMS, hiddenByElement, type Branch, type Stem } from "../../../../shared/bazi";
 import { bookRoot, elementOf, unique } from "../engine/structure";
 import type { Report } from "../report";
 import { escapeText as e, type Page } from "./page";
 
 type Card = Report["analysis"]["cards"][number];
-type Place = { index: number; stem: boolean; char: string; label: string };
+type Place = { hidden?: boolean; index: number; stem: boolean; char: string; label: string };
 type Lane = {
   role: string;
   target: Place[];
@@ -13,7 +13,7 @@ type Lane = {
   exact: Card[];
   roots: Card[];
 };
-type Side = { names: string[]; state: string; soft: boolean; scope?: string };
+type Side = { names: string[]; state: string; soft: boolean; };
 const letters = (p: Place[]) => unique(p.map(t => t.char)).join("、");
 const branch = (c: Card) => c.name + "支" + c.branch;
 const rooted = (p: Place, cards: Card[]) =>
@@ -31,27 +31,15 @@ function side(
   const element = ELEMENTS.indexOf(elementOf(target[0].char));
   const want = ELEMENTS[(element + (guard ? 1 : 4)) % 5];
   const all = visible.filter(p => elementOf(p.char) === want);
-  // 同類並列時，逐字判斷遠近。重字用柱位區分，藏干只護本支。
+  // 查全各支藏干。本气已经由地支表示，避免重复。
+  const hidden = hiddenByElement(cards.map(c => c.branch), want)
+    .map(h => branch(cards[h.index]) + "藏" + h.stem);
+  if (!all.length)
+    return hidden.length ? { names: hidden, state: "藏干，力量弱", soft: true } : empty;
   const each = target.map(t => {
     const who = target.some(v => v !== t && v.char === t.char)
       ? t.label
       : t.char;
-    if (!all.length) {
-      const c = cards[t.index];
-      const names =
-        guard && t.stem
-          ? []
-          : c.hidden
-              .slice(1)
-              .filter(h => elementOf(h.stem) === want)
-              .map(h => branch(c) + "藏" + h.stem);
-      return {
-        who,
-        names,
-        state: !names.length ? "缺" : guard ? "本支自護" : "藏",
-        soft: true,
-      };
-    }
     const near = all.filter(p => Math.abs(p.index - t.index) === 1);
     const same = all.filter(p => p.index === t.index);
     const next = near.filter(p => t.stem && p.stem);
@@ -96,9 +84,9 @@ function side(
       soft: chosen.every(thin) || !close.length,
     };
   });
-  const names = unique(each.flatMap(v => v.names));
+  const names = unique([...each.flatMap(v => v.names), ...hidden]);
   if (!names.length) return empty;
-  const active = each.filter(v => v.names.length);
+
   const common = each.every(
     v => v.state === each[0].state && v.names.join() === each[0].names.join()
   );
@@ -111,11 +99,7 @@ function side(
         .join("、");
   return {
     names,
-    state,
-    scope:
-      guard && active.length < each.length
-        ? active.map(v => v.who).join("、")
-        : undefined,
+    state: hidden.length ? "藏干，力量弱" : state,
     soft: each.every(v => v.soft),
   };
 }
@@ -149,7 +133,19 @@ export function lanes(d: Report): Lane[] {
     const matches = visible.filter(p => elementOf(p.char) === element);
     const stems = matches.filter(p => p.stem);
     // 同一類可以同時見於兩柱，保留所有並列的本字，核對引擎選中的代表字。
-    const target = i === 0 ? [day] : stems.length ? stems : matches;
+    const primary = i === 0 ? [day] : stems.length ? stems : matches;
+    // 无明字时保留藏干本字。食伤一栏还要分清食神和伤官，不能只列已透的一字。
+    const target = [...primary];
+    if (!primary.length || i === 1) {
+      const seen = new Set(primary.map(p => p.stem ? p.char : cards[p.index].hidden[0].stem));
+      for (const [index, c] of Array.from(cards.entries())) {
+        for (const h of c.hidden) {
+          if (elementOf(h.stem) !== element || seen.has(h.stem)) continue;
+          target.push({ index, stem: false, hidden: true, char: h.stem, label: branch(c) + "藏" + h.stem });
+          if (primary.length) seen.add(h.stem);
+        }
+      }
+    }
     const key = ["self", "", "wealth", "officer", "seal"][i];
     const ref = sources.find(s => s.key === key);
     if (
@@ -164,7 +160,7 @@ export function lanes(d: Report): Lane[] {
       throw Error("護衛圖本字與命盤不符");
     const exact = cards.filter((c, index) =>
       target.some(p =>
-        p.stem ? c.hidden.some(h => h.stem === p.char) : p.index === index
+        p.stem || p.hidden ? c.hidden.some(h => h.stem === p.char) : p.index === index
       )
     );
     const roots = cards.filter(
@@ -183,7 +179,17 @@ export function lanes(d: Report): Lane[] {
   });
 }
 
+export function sideText(s: Side): string {
+  return s.names.length
+    ? s.names.join("、") + (s.names.some(n => n.includes("藏")) ? "（藏干，力量弱）" : "")
+    : "缺";
+}
+
 function group(s: Side, guard: boolean, target: string) {
+  if (!target) {
+    const blank = '<div class="gm-node gm-soft"><b>—</b><small>原局無本字</small></div>';
+    return guard ? "<i></i>" + blank : blank + "<i></i>";
+  }
   const name = s.names.length
     ? s.names.map(v => "<span>" + e(v) + "</span>").join("、")
     : "缺";
@@ -192,7 +198,7 @@ function group(s: Side, guard: boolean, target: string) {
       ? "未見護衛"
       : "未見源頭"
     : guard
-      ? "護" + (s.scope || target) + "　·　" + s.state
+      ? "護" + target + "　·　" + s.state
       : s.state;
   const arrow = s.names.length
     ? '<i class="gm-arrow" aria-hidden="true"></i>'
@@ -217,11 +223,11 @@ function lane(row: Lane) {
     '<div class="gm-center"><strong>' +
     e(name || "缺") +
     "</strong><small>" +
-    e(target.map(p => p.label.slice(0, 2)).join("、") || "未見本字") +
+    e(target.map(p => p.hidden ? p.label : p.label.slice(0, 2)).join("、") || "未見本字") +
     "</small></div>";
   return (
     '<div class="gm-grid gm-route"><b>' +
-    role +
+    (role === "才華" ? "才華（食傷）" : role) +
     "</b>" +
     group(source, false, name) +
     center +
@@ -251,7 +257,7 @@ function weight(row: Lane) {
     .join("");
   return (
     '<div class="gm-row"><b>' +
-    role +
+    (role === "才華" ? "才華（食傷）" : role) +
     " · " +
     e(letters(target) || "缺") +
     "</b><div>" +
@@ -264,8 +270,39 @@ function weight(row: Lane) {
   );
 }
 
+// 只查原局全无的五行，运、年分列，保留交运前后的不同运柱。
+function replenishment(d: Report, rows: Lane[]): string {
+  const base = ELEMENTS.indexOf(elementOf(rows[0].target[0].char));
+  return rows.flatMap((row, i) => {
+    if (row.target.length) return [];
+    const want = ELEMENTS[(base + i) % 5];
+    const found = (p: string) => {
+      const direct = p.split("").filter(c => elementOf(c) === want);
+      const hidden = HIDDEN_STEMS[p[1] as Branch]?.slice(1)
+        .filter(c => elementOf(c) === want).map(c => p[1] + "藏" + c + "（藏干，力量弱）") ?? [];
+      return [...direct, ...hidden].join("、");
+    };
+    const steps = unique(d.annualPeriods.flatMap(t => t.phases.map(p => p.luck)));
+    const describe = (p: string, label: string) => {
+      const text = found(p);
+      return text ? [label + "補" + text] : [];
+    };
+    const matches = [
+      ...steps.flatMap(p => describe(p, p + "運")),
+      ...d.years.flatMap(y => describe(y.pillar, y.year + "年")),
+    ];
+    const before = rows[(i + 4) % 5];
+    const after = rows[(i + 1) % 5];
+    const effect = [before.target.length && "護" + letters(before.target),
+      after.target.length && "生" + letters(after.target)].filter(Boolean).join("、");
+    return ["原局缺" + want + "，" + (matches.join("，") || "所列歲運未補") +
+      (matches.length && effect ? "，可" + effect : "") + "。"];
+  }).join("");
+}
+
 export function guardMap(d: Report): Page {
   const rows = lanes(d);
+  const timing = replenishment(d, rows);
   const [self, , money, office, seal] = rows;
   const weak =
     seal.target.length &&
@@ -313,7 +350,9 @@ export function guardMap(d: Report): Page {
       "</span></div>" +
       '<div class="gm-panel"><div class="gm-grid gm-head"><span>對象</span><span>源頭 · 誰生它</span><i></i><span>本字 · 位置</span><i></i><span>護衛 · 誰護住它</span></div>' +
       rows.map(lane).join("") +
-      '<div class="gm-key">箭頭指向中間的本字。淡色框標出相隔、偏薄、藏或缺位。</div></div>' +
+      '<div class="gm-key">' +
+      e(timing || "箭頭指向中間的本字。標明藏干的部分力量弱，位置分量另列於下表。") +
+      '</div></div>' +
       '<div class="gm-panel"><div class="gm-title"><b>出處與根的分量</b><span><i class="gm-out"></i>家外　<i class="gm-in"></i>家裡</span></div>' +
       '<div class="gm-row gm-cols"><b>對象 · 本字</b><b>同字出處</b><b>另見的根</b><b>地支位置分量</b></div>' +
       rows.map(weight).join("") +

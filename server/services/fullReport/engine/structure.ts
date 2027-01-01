@@ -213,7 +213,7 @@ export function natalOf(input: readonly string[]) {
     const hint = (side: typeof r.guard) => {
       const char = side.charZh;
       if (!char) return "未見";
-      const where = trad(side.whereZh).replace(/^同柱/, "");
+      const where = trad(side.whereZh).split("、")[0].replace(/^同柱/, "");
       const j = cards.findIndex(c => c.name === where[0]);
       const gap = Math.abs(i - j),
         diagonal = gap === 1 && where.endsWith("干") !== stem;
@@ -236,6 +236,13 @@ export function natalOf(input: readonly string[]) {
                 ? "同柱"
                 : "相連")
       );
+    };
+    const describe = (side: typeof r.guard) => {
+      const places = trad(side.whereZh).split("、");
+      if (side.state === "藏") return places.join("、") + "（藏干，力量弱）";
+      return places.length > 1
+        ? hint(side) + "；" + places.slice(1).join("、") + "（藏干，力量弱）"
+        : hint(side);
     };
     const exact = stem
       ? cards
@@ -273,10 +280,10 @@ export function natalOf(input: readonly string[]) {
       originText,
       source: trad(r.source.charZh),
       sourceState: r.source.state,
-      sourceHint: hint(r.source),
+      sourceHint: describe(r.source),
       guard: trad(r.guard.charZh),
       guardState: r.guard.state,
-      guardHint: hint(r.guard),
+      guardHint: describe(r.guard),
     };
   });
   const { stems, branches } = detectRelations(natal);

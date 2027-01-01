@@ -19,7 +19,7 @@ export function clipZh(text: string, max: number): string {
 
 /** 节首的白话说明：三样各是什么（出处、源头、护卫）；旧报告没有出处时只说后两样 */
 export const SOURCE_GUARD_INTRO_ZH =
-  "这一页说：自身、财、官、印四样，各看三件事。出处＝这个字是从哪儿来的：从自己这边（日、时）出来的算自己的，从外面（年、月）出来的有别人的份；出处有多大，它的量就有多大；没有出处的是虚的，要等运岁来填实。源头＝谁在后面生它，像打开的水龙头；隔着柱、斜对着（相邻的柱，一个在上排、一个在下排）的字不论生克，只算「有源头，力量弱」。护卫＝它生出来、能替它挡的字，像雨天的伞。缺的就写缺。";
+  "这一页说：自身、财、官、印四样，各看三件事。出处＝这个字是从哪儿来的：从自己这边（日、时）出来的算自己的，从外面（年、月）出来的有别人的份；出处有多大，它的量就有多大；没有出处的是虚的，要等运岁来填实。源头＝谁在后面生它，像打开的水龙头；隔着柱、斜对着（相邻的柱，一个在上排、一个在下排）的字不论生克，只算「有源头，力量弱」。护卫＝它生出来、能替它挡的字，像雨天的伞。源头和护卫都查藏干，藏干力量弱。";
 export const SOURCE_GUARD_INTRO_NO_ORIGIN_ZH =
   "这一页说：自身、财、官、印四样，各自有没有「源头」（谁在后面生它，像打开的水龙头）和「护卫」（它生出来、能替它挡的字，像雨天的伞）。缺的就写缺。";
 
@@ -44,7 +44,7 @@ export function sourceGuardOriginLineZh(origin: BaziSourceGuardOrigin | null | u
   return `出自：${where}${origin.side ? `（${origin.side}）` : ""}`;
 }
 
-export const SOURCE_GUARD_STATE_NOTE_ZH: Record<BaziSourceGuardSide["state"], string> = { 有: "有", 弱: "弱 · 隔柱", 藏: "藏 · 不显", 缺: "缺" };
+export const SOURCE_GUARD_STATE_NOTE_ZH: Record<BaziSourceGuardSide["state"], string> = { 有: "有", 弱: "弱 · 隔柱", 藏: "藏干，力量弱", 缺: "缺" };
 
 type Theme = Pick<BaziPaletteTokens, "primary" | "onPrimary" | "primarySoft" | "secondary" | "accent" | "accentInk" | "text" | "muted" | "rule" | "card" | "pageTo">;
 
@@ -75,7 +75,16 @@ function sideCard(side: BaziSourceGuardSide, x: number, y: number, t: Theme): st
   const ink = solid ? pickInk(fill, "#ffffff", t.text) : t.text;
   const sub = solid ? ink : t.muted;
   const stroke = solid ? fill : weak ? mixHex(t.secondary, "#ffffff", 0.35) : t.accent;
-  return `<g data-bz-sg-state="${side.state}"><rect x="${x}" y="${y}" width="${SIDE_W}" height="${ROW_H}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.2"${solid ? "" : ' stroke-dasharray="1 0"'}/><text x="${cx}" y="${y + 30}" text-anchor="middle" font-size="17" font-weight="600" fill="${ink}">${esc(clipZh(side.charZh, 9))}</text><text x="${cx}" y="${y + 49}" text-anchor="middle" font-size="10.5" fill="${sub}"${solid ? ' opacity="0.92"' : ""}>${esc(clipZh(side.whereZh || side.noteZh, 16))}</text><text x="${x + SIDE_W - 8}" y="${y + 13}" text-anchor="end" font-size="9" fill="${sub}"${solid ? ' opacity="0.9"' : ""}>${esc(SOURCE_GUARD_STATE_NOTE_ZH[side.state])}</text></g>`;
+  // 四支都可能藏有同一五行。按柱分行，避免截掉后两支。
+  const positions = (side.whereZh || side.noteZh).split("、");
+  const lines = positions.join("、").length <= 17
+    ? [positions.join("、")]
+    : [positions.slice(0, 2).join("、"), positions.slice(2).join("、")].filter(Boolean);
+  const description = lines.map((line, i) =>
+    `<text x="${cx}" y="${y + (lines.length > 1 ? 43 + i * 13 : 49)}" text-anchor="middle" font-size="10.5" fill="${sub}"${solid ? ' opacity="0.92"' : ""}>${esc(clipZh(line, 18))}</text>`
+  ).join("");
+  const badge = side.whereZh.includes("藏") ? "藏干，力量弱" : SOURCE_GUARD_STATE_NOTE_ZH[side.state];
+  return `<g data-bz-sg-state="${side.state}"><rect x="${x}" y="${y}" width="${SIDE_W}" height="${ROW_H}" rx="6" fill="${fill}" stroke="${stroke}" stroke-width="1.2"${solid ? "" : ' stroke-dasharray="1 0"'}/><text x="${cx}" y="${y + 30}" text-anchor="middle" font-size="17" font-weight="600" fill="${ink}">${esc(clipZh(side.charZh, 9))}</text>${description}<text x="${x + SIDE_W - 8}" y="${y + 13}" text-anchor="end" font-size="9" fill="${sub}"${solid ? ' opacity="0.9"' : ""}>${esc(badge)}</text></g>`;
 }
 
 function link(state: BaziSourceGuardSide["state"], x1: number, x2: number, y: number, t: Theme, id: string): string {
@@ -106,11 +115,15 @@ export function buildSourceGuardSvg(block: BaziSourceGuardBlock | null | undefin
   return `<svg viewBox="0 0 ${W} ${h}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="出处、源头与护卫" font-family="'Noto Serif CJK SC','Noto Serif SC','Source Han Serif SC','Songti SC',serif" data-bz-sg-rows="${rows.length}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${t.accentInk}"/></marker><marker id="${id}-weak" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${mixHex(t.accentInk, "#ffffff", 0.45)}"/></marker></defs><rect x="0" y="0" width="${W}" height="${h}" fill="${mixHex(t.pageTo, "#ffffff", 0.45)}"/>${head(LEFT_X, SIDE_W, "源头 · 谁生它")}${head(MID_X, MID_W, sourceGuardHasOrigin(rows) ? "本字 · 出处" : "本字")}${head(RIGHT_X, SIDE_W, "护卫 · 谁替它挡")}${rows.map((r, i) => rowSvg(r, HEAD + i * (ROW_H + gap), t, id)).join("")}</svg>`;
 }
 
-/** 表里「源头 / 护卫」一格的文字：缺写「缺」，藏干加「（藏）」，隔柱的源头加「（隔柱，力量弱）」 */
+/** 表里「源头 / 护卫」一格的文字：缺写「缺」，藏干标注力量弱，隔柱的源头加「（隔柱，力量弱）」 */
 export function sourceGuardCellZh(side: BaziSourceGuardSide): string {
   if (side.state === "缺") return "缺";
   const c = stripBaziMarks(side.charZh).trim();
-  return side.state === "藏" ? `${c}（藏）` : side.state === "弱" ? `${c}（隔柱，力量弱）` : c;
+  if (side.whereZh?.includes("藏")) {
+    const parts = stripBaziMarks(side.whereZh).split("、");
+    return (side.state === "藏" ? parts.join("、") : [parts[0] + c, ...parts.slice(1)].join("、")) + "（藏干，力量弱）";
+  }
+  return side.state === "藏" ? `${c}（藏干，力量弱）` : side.state === "弱" ? `${c}（隔柱，力量弱）` : c;
 }
 
 /** 「是否有效」一格该用哪种标示：都有效＝亮点，都缺＝警告，其余不标 */

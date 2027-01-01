@@ -14,7 +14,7 @@ import {
   ratingBand,
   ratingMean,
 } from "../../../../shared/fullReportView";
-import { lanes } from "./guardMap";
+import { lanes, sideText } from "./guardMap";
 import { escapeText as esc } from "./page";
 import { workingRows, type Working } from "./workingMap";
 
@@ -103,8 +103,8 @@ function data(d: Report, custom?: Working): Data[] {
       rows: lanes(d).map(r => [
         r.role,
         r.target.map(p => p.label).join("、") || "缺",
-        r.source.names.join("、") || "缺",
-        r.guard.names.join("、") || "缺",
+        sideText(r.source),
+        sideText(r.guard),
         r.exact.map(branch).join("、") || "—",
         r.roots.map(branch).join("、") || "—",
       ]),

@@ -1,5 +1,5 @@
 /**
- * 源头与护卫（1.10.0 起，站长 2026-12-05 定案）。
+ * 源头与护卫（1.10.0 起，2027-01-01 更新藏干护卫）。
  *
  * 对自身、财、官、印四个字各看两样：
  * - 源头：五行生它的字；
@@ -10,12 +10,10 @@
  * 源头分四档（优先级 有 > 弱 > 藏 > 缺）：
  * - 有：相连的天干（年月、月日、日时）或同柱上下的地支本气（地支为本字时，只认同柱的天干）；
  * - 弱：不相连的天干、别的柱的地支本气里有生它的字——「隔柱，有源头，力量弱」（邻柱的地支、地支本字的邻柱天干不算相连，同记弱）；由近到远取，同样近先天干；
- * - 藏：同柱地支的藏干（非本气）；与「弱」同时存在时取「弱」，说明里两样都提；
+ * - 藏：各支的藏干（非本气）；与「弱」同时存在时取「弱」，说明里两样都提；
  * - 缺：都没有。
- * 护卫只分 有 / 藏 / 缺（站长 2026-12-05 改定：生出来的字只要在八个字里就算）：
- * - 有：本字所生五行的字出现在原局四个天干或四个地支的本气里（不限相连、不限同柱；隔柱的在说明里注「隔柱」）；
- * - 本字是天干时，藏干不算护卫——八个字里没有才记「缺」，说明里点出「某支藏某，不透，不算」；
- * - 本字是地支时，它自己的藏干记「藏」（被克时制不绝，只保它自己）；八个字里另有护卫的以「有」为准，说明里两样都提。
+ * 护卫按四干、四支本气及各支藏干查全。明处有字记「有」，另列藏干；仅藏干记「藏」，全无记「缺」。
+ * 藏干标注力量弱，不改变地支本位分量或岁运减伤。
  * 隔柱天干与本字五合的，只在说明里注「隔柱相合，合得」。
  *
  * 出处（字由什么所出）：本字是天干时，出处＝原局里藏有这个字的地支（没有同字的，取同五行的库或本气同五行的地支，
@@ -48,7 +46,7 @@ export interface SourceGuardRow {
   key: "self" | "wealth" | "officer" | "seal";
   /** 自身 / 财 / 官 / 印 */
   labelZh: string;
-  /** 本字，如 丙；这一类在原局天干与地支本气里都没有时为空 */
+  /** 本字，如 丙；这一类在原局天干与地支藏干里都没有时为空 */
   char: string;
   /** 年干 / 时支 … */
   positionZh: string;
@@ -73,8 +71,8 @@ export type SourceGuardInput = {
   dayMaster: { stem: Stem };
 } | Pick<BaziChart, "pillars" | "dayMaster">;
 
-interface Target { index: number; kind: "stem" | "branch"; char: string; element: Element }
-interface Found { state: SourceGuardState; index: number; kind: "stem" | "branch" | "hidden"; char: string; /** 源头为「弱」时同柱另有的藏干（只供说明） */ alsoHidden?: string }
+interface Target { index: number; kind: "stem" | "branch" | "hidden"; char: string; element: Element }
+interface Found { state: "有" | "弱"; index: number; kind: "stem" | "branch"; char: string }
 
 const next = (el: Element): Element => ELEMENTS[(ELEMENTS.indexOf(el) + 1) % 5]!;
 const prev = (el: Element): Element => ELEMENTS[(ELEMENTS.indexOf(el) + 4) % 5]!;
@@ -85,9 +83,18 @@ const controlledBy = (el: Element): Element => ELEMENTS[(ELEMENTS.indexOf(el) + 
 
 const EMPTY: SourceGuardSide = { state: "缺", charZh: "", whereZh: "", noteZh: "" };
 
+/** 四支逐一查源头与护卫。本气已按地支列明，余下藏干保留各自柱位。 */
+export function hiddenByElement(branches: readonly Branch[], want: Element) {
+  return branches.flatMap((branch, index) =>
+    HIDDEN_STEMS[branch].slice(1)
+      .filter(stem => STEM_ELEMENT[stem] === want)
+      .map(stem => ({ index, branch, stem, label: POS_ZH[ORDER[index]!] + "支" + branch + "藏" + stem }))
+  );
+}
+
 /**
  * 四行的源头与护卫（自身、财、官、印，顺序固定）。
- * 财、官、印各取原局透干的那个字（多个取离日主近的，同样近时取月干）；都不透取地支本气里的（先日支，再近的）；再没有则该行为空。
+ * 财、官、印各取原局透干的那个字（多个取离日主近的，同样近时取月干）；都不透取地支本气里的（先日支，再近的）；再查各支藏干，全无才留空。
  */
 export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
   const ps = ORDER.map((n) => ({ stem: chart.pillars[n].stem as Stem, branch: chart.pillars[n].branch as Branch }));
@@ -99,6 +106,10 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
     if (stems.length) return { index: stems[0]!, kind: "stem", char: ps[stems[0]!]!.stem, element: el };
     const branches = [2, 1, 3, 0].filter((i) => BRANCH_ELEMENT[ps[i]!.branch] === el);
     if (branches.length) return { index: branches[0]!, kind: "branch", char: ps[branches[0]!]!.branch, element: el };
+    for (const index of [2, 1, 3, 0]) {
+      const char = HIDDEN_STEMS[ps[index]!.branch].slice(1).find(h => STEM_ELEMENT[h] === el);
+      if (char) return { index, kind: "hidden", char, element: el };
+    }
     return null;
   };
 
@@ -121,7 +132,8 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
     } else if (STEM_ELEMENT[own.stem] === want) {
       return { state: "有", index: t.index, kind: "stem", char: own.stem };
     }
-    const hidden = HIDDEN_STEMS[own.branch].slice(1).find((h) => STEM_ELEMENT[h] === want);
+    if (t.kind === "hidden" && BRANCH_ELEMENT[own.branch] === want)
+      return { state: "有", index: t.index, kind: "branch", char: own.branch };
     // 源头的「弱」：不相连的天干、别的柱的地支本气（由近到远，先天干后地支）
     {
       const far: Found[] = [];
@@ -133,16 +145,13 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
         if (i !== t.index && BRANCH_ELEMENT[ps[i]!.branch] === want) far.push({ state: "弱", index: i, kind: "branch", char: ps[i]!.branch });
       }
       far.sort((a, b) => Math.abs(a.index - t.index) - Math.abs(b.index - t.index) || (a.kind === b.kind ? 0 : a.kind === "stem" ? -1 : 1));
-      if (far.length) return { ...far[0]!, ...(hidden ? { alsoHidden: hidden } : {}) };
+      return far[0] ?? null;
     }
-    if (!hidden) return null;
-    return { state: "藏", index: t.index, kind: "hidden", char: hidden };
   };
 
-  /** 护卫：本字所生五行的字，只要在八个字（四干、四支本气）里就算；由近到远取，同柱 / 相连优先 */
+  /** 明处保留原代表字的近远排序，藏干不受柱距限制 */
   const guardOf = (t: Target): SourceGuardSide => {
     const want = next(t.element);
-    const own = ps[t.index]!;
     const cands: Array<{ index: number; kind: "stem" | "branch"; char: string; rank: number }> = [];
     for (let i = 0; i < 4; i++) {
       const d = Math.abs(i - t.index);
@@ -150,7 +159,8 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
       if (!(t.kind === "branch" && i === t.index) && BRANCH_ELEMENT[ps[i]!.branch] === want) cands.push({ index: i, kind: "branch", char: ps[i]!.branch, rank: d * 2 + (d === 0 ? 0 : 1) });
     }
     cands.sort((a, b) => a.rank - b.rank);
-    const ownHidden = t.kind === "branch" ? HIDDEN_STEMS[own.branch].slice(1).find((h) => STEM_ELEMENT[h] === want) : undefined;
+    const hidden = hiddenByElement(ps.map(p => p.branch), want);
+    const places = hidden.map(h => h.label).join("、");
     const act = (c: string) => `${t.char}生${c}（${want}），${want}能制${controllerOf(t.element)}`;
     if (cands.length) {
       const f = cands[0]!;
@@ -158,21 +168,14 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
       const d = Math.abs(f.index - t.index);
       const near = d === 0 ? "同柱上下" : f.kind === "stem" && t.kind === "stem" && d === 1 ? "天干相连" : "隔柱";
       const whereZh = d === 0 ? `同柱${pz}${f.kind === "stem" ? "干" : "支"}` : `${pz}${f.kind === "stem" ? "干" : "支"}`;
-      const also = ownHidden ? `；自己另藏${ownHidden}，被克时制不绝` : "";
-      return { state: "有", charZh: f.char, whereZh, noteZh: `${act(f.char)}；${near}${also}` };
+      const also = places ? `；另有${places}（藏干，力量弱）` : "";
+      return { state: "有", charZh: f.char, whereZh: [whereZh, places].filter(Boolean).join("、"), noteZh: `${act(f.char)}；${near}${also}` };
     }
-    if (ownHidden) {
-      return { state: "藏", charZh: ownHidden, whereZh: `同柱${POS_ZH[ORDER[t.index]!]}支${own.branch}中`, noteZh: `自己藏着${ownHidden}（${want}），被克时制不绝` };
+    if (hidden.length) {
+      const charZh = Array.from(new Set(hidden.map(h => h.stem))).join("、");
+      return { state: "藏", charZh, whereZh: places, noteZh: `${places}，藏干，力量弱` };
     }
-    // 八个字里没有：天干本字时点出哪一支藏着（不透，不算）
-    const hid: string[] = [];
-    if (t.kind === "stem") {
-      for (const i of [t.index, ...[0, 1, 2, 3].filter((x) => x !== t.index)]) {
-        const h = HIDDEN_STEMS[ps[i]!.branch].slice(1).find((x) => STEM_ELEMENT[x] === want);
-        if (h) hid.push(`${i === t.index ? "同柱" : ""}${POS_ZH[ORDER[i]!]}支${ps[i]!.branch}藏${h}`);
-      }
-    }
-    return { state: "缺", charZh: "", whereZh: "", noteZh: hid.length ? `护卫缺：八个字里没有${want}；${hid[0]}，不透，不算护卫` : `护卫缺：八个字里没有${want}` };
+    return { state: "缺", charZh: "", whereZh: "", noteZh: `四干和四支藏干均无${want}` };
   };
 
   /** 出处：这个字由哪个地支所出 */
@@ -216,18 +219,16 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
 
   const side = (t: Target, f: Found | null, want: Element): SourceGuardSide => {
     if (!f) {
-      const why = t.kind === "stem" ? `四柱的天干与地支本气、同柱藏干里没有${want}` : `四柱的天干与地支本气、本支藏干里没有${want}`;
+      const why = `四干和四支藏干均无${want}`;
       return { state: "缺", charZh: "", whereZh: "", noteZh: `源头缺：${why}` };
     }
     const pz = POS_ZH[ORDER[f.index]!];
     if (f.state === "弱") {
       const d = Math.abs(f.index - t.index);
       const gapZh = d >= 2 ? "隔柱" : `邻柱${f.kind === "stem" ? "天干" : "地支"}，不相连`;
-      const also = f.alsoHidden ? `；同柱另藏${f.alsoHidden}` : "";
-      return { state: "弱", charZh: f.char, whereZh: `${pz}${f.kind === "stem" ? "干" : "支"}`, noteZh: `${gapZh}，有源头，力量弱（${f.char}属${want}，生${t.char}）${also}` };
+      return { state: "弱", charZh: f.char, whereZh: `${pz}${f.kind === "stem" ? "干" : "支"}`, noteZh: `${gapZh}，有源头，力量弱（${f.char}属${want}，生${t.char}）` };
     }
-    const whereZh = f.kind === "stem" ? `${pz}干` : f.kind === "branch" ? `同柱${pz}支` : `同柱${pz}支${ps[f.index]!.branch}中`;
-    if (f.kind === "hidden") return { state: f.state, charZh: f.char, whereZh, noteZh: `同柱藏${f.char}（${want}），有源头，藏而不透` };
+    const whereZh = f.kind === "stem" ? `${pz}干` : `同柱${pz}支`;
     const how = f.kind === "stem" ? (f.index === t.index ? "同柱上下" : "天干相连") : "同柱上下，地支本气";
     return { state: f.state, charZh: f.char, whereZh, noteZh: `${f.char}（${want}）生${t.char}；${how}` };
   };
@@ -235,19 +236,32 @@ export function sourceGuardOf(chart: SourceGuardInput): SourceGuardRow[] {
   return defs.map((d, k): SourceGuardRow => {
     const t = d.target;
     if (!t) {
-      return { key: d.key, labelZh: d.labelZh, char: "", positionZh: "", tenGodZh: "", origin: { state: "虚", whereZh: "", side: "", noteZh: "", branches: [] }, source: { ...EMPTY, noteZh: `原局天干与地支本气里没有${d.labelZh}` }, guard: { ...EMPTY }, effective: "都缺" };
+      return { key: d.key, labelZh: d.labelZh, char: "", positionZh: "", tenGodZh: "", origin: { state: "虚", whereZh: "", side: "", noteZh: "", branches: [] }, source: { ...EMPTY, noteZh: `原局天干与地支藏干里没有${d.labelZh}` }, guard: { ...EMPTY }, effective: "都缺" };
     }
-    const source = side(t, sources[k] ?? null, prev(t.element));
+    const want = prev(t.element);
+    const found = sources[k] ?? null;
+    const hidden = hiddenByElement(ps.map(p => p.branch), want);
+    const places = hidden.map(h => h.label).join("、");
+    const source = side(t, found, want);
+    if (places && !found) {
+      source.state = "藏";
+      source.charZh = Array.from(new Set(hidden.map(h => h.stem))).join("、");
+      source.whereZh = places;
+      source.noteZh = places + "，藏干，力量弱";
+    } else if (places) {
+      source.whereZh += "、" + places;
+      source.noteZh += "；" + places + "（藏干，力量弱）";
+    }
     const guard = guardOf(t);
     const gap = gapCombine(t);
     if (gap) source.noteZh = source.noteZh ? `${source.noteZh}；${gap}` : gap;
     const hasS = source.state === "有"; const hasG = guard.state === "有";
     const effective: SourceGuardRow["effective"] = hasS && hasG ? "都有效" : hasS ? "有源头" : source.state === "弱" ? "源头弱" : hasG ? "有护卫"
       : source.state === "藏" || guard.state === "藏" ? "藏而不显" : "都缺";
-    const tenGodZh = d.key === "self" ? "日主" : tenGod(dm, t.kind === "stem" ? (t.char as Stem) : HIDDEN_STEMS[t.char as Branch][0]!);
+    const tenGodZh = d.key === "self" ? "日主" : tenGod(dm, t.kind !== "branch" ? (t.char as Stem) : HIDDEN_STEMS[t.char as Branch][0]!);
     return {
       key: d.key, labelZh: d.labelZh, char: t.char,
-      positionZh: `${POS_ZH[ORDER[t.index]!]}${t.kind === "stem" ? "干" : "支"}`,
+      positionZh: `${POS_ZH[ORDER[t.index]!]}${t.kind === "stem" ? "干" : t.kind === "hidden" ? "支" + ps[t.index]!.branch + "藏" : "支"}`,
       tenGodZh, origin: originOf(t), source, guard, effective,
     };
   });

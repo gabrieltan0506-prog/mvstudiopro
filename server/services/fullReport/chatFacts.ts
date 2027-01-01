@@ -48,7 +48,7 @@ import {
   weekForReading,
   weekMenu,
 } from "./weekly";
-import { lanes } from "./book/guardMap";
+import { lanes, sideText } from "./book/guardMap";
 import { displayedEvents, lastDay } from "./book/month";
 import { patternSummary } from "./book/briefPattern";
 import { bookSequence } from "./book/sequence";
@@ -374,9 +374,9 @@ export function factsFor(
             "，本字" +
             (l.target.map(v => v.label).join("、") || "缺") +
             "，源头" +
-            (l.source.names.join("、") || "缺") +
+            sideText(l.source) +
             "，护卫" +
-            (l.guard.names.join("、") || "缺")
+            sideText(l.guard)
         );
     if (!page || page === "workings" || page === "themes")
       for (const c of a.careerLines)
@@ -1070,8 +1070,8 @@ export function factsFor(
             (row.target.map(t => t.label).join("、") || "未见明字"),
           "出处 " +
             (row.exact.map(c => c.name + "支" + c.branch).join("、") || "未见"),
-          "源头 " + (row.source.names.join("、") || row.source.state),
-          "护卫 " + (row.guard.names.join("、") || row.guard.state),
+          "源头 " + sideText(row.source),
+          "护卫 " + sideText(row.guard),
         ].join("，")
       );
     }

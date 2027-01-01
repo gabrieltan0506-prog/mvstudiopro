@@ -407,7 +407,7 @@ function build(
     };
   });
   const output = {
-    version: ENGINE_VERSION + "/full-report-5",
+    version: ENGINE_VERSION + "/full-report-6",
     timezone: TIME_ZONE,
     analysis: {
       ...chart.details,

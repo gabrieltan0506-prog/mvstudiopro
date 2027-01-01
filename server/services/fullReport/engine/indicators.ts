@@ -237,23 +237,21 @@ export function observe(
           kind
       );
   }
-  if (external.only !== "stem") {
-    for (const h of detectHiddenCombines([...members, external])) {
-      const peer = h.members.find(m => m.position !== layer);
-      if (
-        !peer ||
-        (layer === "luck" && peer.position === "annual") ||
-        (layer === "annual" && peer.position === "luck") ||
-        !h.members.some(m => m.position === layer) ||
-        h.conditionStatus === "pending"
-      )
+  // 大运、流年各自对照原局，逐月、逐日不再取暗合。
+  if (external.only !== "stem" && (layer === "luck" || layer === "annual")) {
+    for (const h of detectHiddenCombines([...chart.natal, external])) {
+      if (h.conditionStatus === "pending" || !h.members.some(m => m.position === layer))
         continue;
+      const peer = h.members.find(m => m.position !== layer);
+      if (!peer) continue;
       add(
         areaFor(elementOf(peer.char)),
         0,
         state + branch + "與" + position[peer.position] + peer.char + "暗合"
       );
     }
+  }
+  if (external.only !== "stem") {
     const hasRoot = rootOf(dm, branch);
     const contested = hits.some(
       h =>

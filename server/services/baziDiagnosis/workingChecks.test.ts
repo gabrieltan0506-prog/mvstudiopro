@@ -105,7 +105,7 @@ describe("源头四档与「不是做功」", () => {
   ] as unknown as SourceGuardRow[];
   it("给模型的行：隔柱的源头写「有源头，力量弱」；缺省引子点出来", () => {
     expect(sourceGuardPayload(rows)[0]!.sourceZh).toContain("隔柱，有源头，力量弱");
-    expect(defaultSourceGuardLeadZh(rows)).toBe("印有源头、有护卫，是稳的；自身有源头，但隔着柱，力量弱；财、官源头、护卫都缺，要自己守。");
+    expect(defaultSourceGuardLeadZh(rows)).toBe("印有源头、有护卫；自身有源头，但隔着柱，力量弱；财、官源头、护卫都缺，要自己守。");
   });
   it("这一节的话里拿「做功」来说的分句去掉，别的不动；事实行里不出现「做功」", () => {
     expect(dropWorkingTalk("印有源头有护卫，但这不算做功，放心去用。")).toBe("印有源头有护卫，放心去用。");

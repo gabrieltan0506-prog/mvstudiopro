@@ -66,7 +66,7 @@ describe("成文口径写进撰稿指令", () => {
     const text = buildFrameInstructions();
     expect(text).toContain("sourceGuard「出处 · 源头 · 护卫」");
     expect(text).toContain("不许把「缺」「虚」写成有");
-    expect(text).toContain("只要在八个字（四个天干、四个地支）里就算有");
+    expect(text).toContain("四干、四支本气和各支藏干均要查");
     expect(text).toContain("是自己的还是有别人的份");
     expect(text).toContain('"sourceGuard"?:');
   });
@@ -143,8 +143,8 @@ describe("统一用词", () => {
   });
 });
 
-// 自编盘：戊申 丁巳 庚申 甲寅 —— 财（甲）八个字里无水：源头缺；所生之火透在月干：护卫有（生出来的字在八个字里就算）
-// 另一张：壬辰 丙午 戊午 丙午 —— 财（壬）无金无木，辰中藏乙不透不算护卫：源头、护卫都缺；壬在地支里有出处（辰是水库）
+// 自编盘：戊申 丁巳 庚申 甲寅 —— 财（甲）申藏壬：源头藏干，力量弱；所生之火透在月干：护卫有（生出来的字在八个字里就算）
+// 另一张：壬辰 丙午 戊午 丙午 —— 财（壬）无金，辰藏乙为护卫；壬在地支里有出处（辰是水库）
 const chart = chartOf(["戊申", "丁巳", "庚申", "甲寅"], "male");
 const rows = sourceGuardRowsOf(chart);
 const rowsB = sourceGuardRowsOf(chartOf(["壬辰", "丙午", "戊午", "丙午"], "male"));
@@ -157,19 +157,19 @@ describe("源头 · 护卫", () => {
     expect(sourceGuardRowsOf(chart, () => [{ key: "self" }])).toEqual([]);
     expect(acceptSourceGuard([], undefined)).toBeUndefined();
   });
-  it("给模型的四行把缺的明写成「缺」", () => {
+  it("给模型的四行分清缺与藏", () => {
     const wealth = rowsB.find((r) => r.key === "wealth")!;
-    expect([wealth.source.state, wealth.guard.state]).toEqual(["缺", "缺"]);
+    expect([wealth.source.state, wealth.guard.state]).toEqual(["缺", "藏"]);
     const p = sourceGuardPayload(rowsB).find((r) => r.key === "wealth")!;
     expect(p.sourceZh).toBe("缺");
-    expect(p.guardZh).toBe("缺（八个字里没有木；同柱年支辰藏乙，不透，不算护卫）"); // 天干的护卫要透出来才算
-    expect(p.effectiveZh).toBe("都缺");
+    expect(p.guardZh).toContain("年支辰藏乙");
+    expect(p.effectiveZh).toBe("藏而不显");
     // 出处照引擎给：从哪一支出、归哪一边、白话的意思
     expect(p.originZh).toBe("年支辰（从辰库出）；外面：从外面出来的，有别人的份");
     // 生出来的字只要在八个字里就算护卫（隔柱也算）
     const w2 = sourceGuardPayload(rows).find((r) => r.key === "wealth")!;
     expect(rows.find((r) => r.key === "wealth")!.guard.state).toBe("有");
-    expect(w2.guardZh).toContain("丁（月干）");
+    expect(w2.guardZh).toContain("丁（月干");
   });
   const model = (over: Partial<Record<SourceGuardRow["key"], { meaningZh?: string; yearsZh?: string }>> = {}) => ({
     leadZh: `${G("印有源头有护卫，是稳的")}；财要自己守。`,
@@ -177,11 +177,11 @@ describe("源头 · 护卫", () => {
     closingZh: "有的放心用，缺的自己补。",
   });
   it("模型只补意义与年份：事实行不变，意义里的记号留着，年份栏的记号剥掉", () => {
-    const out = acceptSourceGuard(rows, model({ wealth: { meaningZh: `${W("源头、护卫都缺")}，同辈一到就被分。`, yearsZh: G("2028 申到") } }))!;
+    const out = acceptSourceGuard(rows, model({ wealth: { meaningZh: `${W("源头不足")}，同辈一到就被分。`, yearsZh: G("2028 申到") } }))!;
     expect(out.rows.map((r) => r.key)).toEqual(rows.map((r) => r.key));
     const w = out.rows.find((r) => r.key === "wealth")!;
     expect(w.source).toEqual(rows.find((r) => r.key === "wealth")!.source);
-    expect(w.meaningZh).toBe(`${W("源头、护卫都缺")}，同辈一到就被分。`);
+    expect(w.meaningZh).toBe(`${W("源头不足")}，同辈一到就被分。`);
     expect(w.yearsZh).toBe("2028 申到");
     expect(out.leadZh).toContain(BAZI_MARK.goodOpen);
     expect(out.closingZh).toBe("有的放心用，缺的自己补。");
@@ -198,20 +198,22 @@ describe("源头 · 护卫", () => {
     expect(acceptSourceGuard(rows, undefined)!.rows.length).toBe(4);
   });
   it("把缺的说成有：丢掉这一行的话，只留事实", () => {
-    const out = acceptSourceGuard(rows, model({ wealth: { meaningZh: "财有源头，放心去用。" } }))!;
+    const out = acceptSourceGuard(rowsB, model({ wealth: { meaningZh: "财有源头，放心去用。" } }))!;
     expect(out.rows.find((r) => r.key === "wealth")!.meaningZh).toBeUndefined();
-    const ok = acceptSourceGuard(rows, model({ wealth: { meaningZh: "财没有源头，也没有护卫，要自己守。" } }))!;
-    expect(ok.rows.find((r) => r.key === "wealth")!.meaningZh).toBe("财没有源头，也没有护卫，要自己守。");
+    const hidden = acceptSourceGuard(rowsB, model({wealth:{meaningZh:"没有护卫。"}}))!;
+    expect(hidden.rows.find(r => r.key === "wealth")!.meaningZh).toBeUndefined();
+    const ok = acceptSourceGuard(rowsB, model({ wealth: { meaningZh: "财没有源头，护卫另看。" } }))!;
+    expect(ok.rows.find((r) => r.key === "wealth")!.meaningZh).toBe("财没有源头，护卫另看。");
   });
   it("过不了出处与文风检查的句子丢掉，不让整节失败；用词照统一口径", () => {
     const out = acceptSourceGuard(rows, model({ officer: { meaningZh: "和上司容易起冲突。" }, seal: { meaningZh: "坏句" } }), (_l, t) => (t === "坏句" ? undefined : t))!;
     expect(out.rows.find((r) => r.key === "officer")!.meaningZh).toBe("和上司的想法与相处需要磨合。");
     expect(out.rows.find((r) => r.key === "seal")!.meaningZh).toBeUndefined();
   });
-  it("缺省引子照事实说哪样稳、哪样都缺", () => {
+  it("缺省引子分开说明护卫与力量", () => {
     const lead = defaultSourceGuardLeadZh(rowsB);
-    expect(lead).toContain("源头、护卫都缺");
-    expect(defaultSourceGuardLeadZh(rows)).toContain("有源头、有护卫，是稳的");
+    expect(lead).toContain("的护卫在藏干，力量弱");
+    expect(defaultSourceGuardLeadZh(rows)).toContain("有源头、有护卫");
     expect(lead.endsWith("。")).toBe(true);
   });
 });
