@@ -1,4 +1,4 @@
-import { doorPressure } from "../../shared/bazi/yinMarks.ts";
+import { pressureGuidance } from "../../shared/qimenPressure.ts";
 import { compass } from "../../shared/qimenFace.ts";
 import { stemPairs } from "./combinations.mjs";
 
@@ -15,9 +15,11 @@ const examples = {
 };
 export function pressureNotes(cell) {
   const { n, door } = cell;
-  if (!cell.pressure || !doorPressure(n, door)) return [];
+  const guidance = cell.pressure && pressureGuidance(n, door);
+  if (!guidance) return [];
   const notes = [
-    "环境取象 · " + examples[door] + "。仅供辨认，不能单凭门名决定拆什么。",
+    "环境取象 · " + examples[door] + "。仅供辨认，门迫按地支六合处理。",
+    guidance,
   ];
   if (n === 1) {
     for (const [i, pair] of stemPairs(cell).entries()) {
@@ -33,7 +35,7 @@ export function pressureNotes(cell) {
   }
   if (n === 6 && door === "景")
     notes.push(
-      "另例 · 乾宫景门迫，原例取巽宫戊、丁，摘掉东南角一幅画。仅供对照，不推为门迫必拆对宫。"
+      "乾宫先核西北方的风景画、电器或午马物象。景门取午，用未合午，东南原物保留。"
     );
   return notes;
 }
@@ -62,11 +64,11 @@ export function appendPressure(root, cell, available = true) {
     label.textContent = "现场情况 ";
     const states = [
       ["尚未核对", "保留门迫，等待现场核对。"],
-      ["没有对应物", "无物可拆，不另找替代品。保留门迫。"],
-      ["固定设施或不能拆", "保留原状，不拆设施，不改拆对宫。门迫仍在。"],
+      ["没有对应物", "不另找替代品。保留门迫。"],
+      ["固定设施", "保留原状，按本门合支复核。门迫仍在。"],
       [
-        "找到可移动物",
-        "只核对一件与本宫符号相符的物件，不必丢弃。未复核前保留门迫。",
+        "找到对应物",
+        "核对本门合支，原物留在原处。未复核前保留门迫。",
       ],
       ["已调整，待复核", "记录本次调整，另核现场。原盘门迫标记保留。"],
     ];

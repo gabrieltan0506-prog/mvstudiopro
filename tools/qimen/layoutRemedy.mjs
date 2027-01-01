@@ -1,6 +1,13 @@
 import { punishmentPractice } from "../../shared/qimenPractice.ts";
+import { pressureGuidance } from "../../shared/qimenPressure.ts";
 import { ring } from "./chart.mjs";
-import { oppositeReview } from "./opposite.mjs";
+import {
+  oppositeReview,
+  hasTurned,
+  afterTurn,
+  tigerRemedy,
+  genOpeningVacancy,
+} from "./opposite.mjs";
 import { staticObjects } from "./voidPractice.mjs";
 
 // W09 ¶4936–4975。只作现场辨物线索，不据门名推定现场有某件东西。
@@ -29,10 +36,13 @@ function source(cell, stem) {
 
 // W03 ¶269–275。对宫只记空；取用方单空和兼空分开，不能据一字配物。
 function vacancy(cell, other, role) {
-  if (role === "对宫")
+  if (role === "对宫") {
+    const specific = genOpeningVacancy(cell, other);
+    if (specific) return specific;
     return cell.labels.length === 1
       ? "对宫空亡只标不解，保留候选。"
       : "对宫空亡只标不解，所列其余各项仍须先处理。";
+  }
   const dual = role === "对宫兼取用方";
   const intro = dual ? "作为对宫，空亡只标不解。兼作取用方时，" : "";
   if (cell.labels.length > 1)
@@ -75,7 +85,7 @@ function vacancy(cell, other, role) {
   return check + "现场多项线索相符且无其他阻碍，才考虑补。未核齐不放。";
 }
 
-// W03 ¶250、271–276，W05 ¶325–328。先拆后复查、未净才补合为实务补充。
+// W03 ¶250、271–276，W05 ¶325–328。原位独立击刑才核拆补，转后保留原物，门迫取合。
 // W27 ¶2146–2148 为聊天异文，不据此替其他刑位指定合物。
 function checkPalace(cell, other, role) {
   const lines = [];
@@ -92,10 +102,10 @@ function checkPalace(cell, other, role) {
         "现有的" +
         clues +
         "。" +
-        (stem === "壬" ? "饮料取癸，不按壬拆。不因制冷搬动家电。" : "")
+        (stem === "壬" ? "饮料取癸，不取壬。不因制冷搬动家电。" : "")
     );
   }
-  if (labels.includes("门迫"))
+  if (labels.includes("门迫")) {
     lines.push(
       cell.door +
         "门迫　查看" +
@@ -104,23 +114,37 @@ function checkPalace(cell, other, role) {
         doorClues[cell.door] +
         "。"
     );
-  if (punished.length || labels.includes("门迫")) {
+    const guidance = pressureGuidance(n, cell.door, other);
+    if (guidance) lines.push(guidance);
+  }
+  if (cell.god === "白虎" && labels.includes("门迫")) lines.push(tigerRemedy);
+  if (hasTurned(cell)) {
+    lines.push(afterTurn);
+    if (punished.length) lines.push("逐个核对刑位，击刑仍待处理。");
+  } else if (punished.length && !labels.includes("门迫")) {
     lines.push(
       "拆　先核实物件与所问的事是否相关。确实碍事才将一件可移动的物品拿出" +
         direction +
         "收好，不必丢弃。找不到就不动，不拆固定设施。"
     );
-    if (punished.length) {
-      const practice = punishmentPractice(n, punished[0][0]);
-      lines.push(
-        practice.clear +
-          (punished.length === 1
-            ? practice.add
-            : "补　拆过仍未净才逐个核对刑位，合支和对应物未核实就先不放。")
-      );
-    }
+    const practice = punishmentPractice(n, punished[0][0]);
+    lines.push(
+      practice.clear +
+        (punished.length === 1
+          ? practice.add
+          : "补　拆过仍未净才逐个核对刑位，合支和对应物未核实就先不放。")
+    );
   }
-  if (buried.length) {
+  const preserve =
+    n === 8 &&
+    cell.door === "开" &&
+    ["戊", "乙"].includes(cell.sky[0]) &&
+    cell.ground[0] === "丁" &&
+    other.door === "杜" &&
+    other.labels.includes("门迫");
+  if (preserve && buried.length === 1 && buried[0] === "丁入墓") {
+    lines.push("地盘丁入墓　保留东北开门原格，西南杜门迫另核，先不冲墓。");
+  } else if (buried.length) {
     const blocked = other.labels.filter(x => x !== "空亡");
     lines.push(
       buried.map(([stem]) => source(cell, stem) + "入墓").join("、") +
@@ -183,7 +207,7 @@ export function layoutRemedy(board, positions = [board?.day, board?.hour]) {
   const first = result.find(row =>
     board.cells[row.n].labels.some(x => x !== "空亡")
   );
-  if (first)
+  if (first && !hasTurned(board.cells[first.n]))
     first.lines.push(
       "移　另选现场转宫时，原物不动。日时同宫只核一处，异宫同向等步转。暗干随转，空亡与马星不动。转后重查取用方及对宫的四害。"
     );

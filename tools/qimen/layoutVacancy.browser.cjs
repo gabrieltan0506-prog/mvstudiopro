@@ -67,9 +67,31 @@ const { pathToFileURL } = require("node:url");
       await p.click("#yinpan");
       await p.click("#money");
       await p.select("#moneyMode", "business");
+      // 只检查东北开门的对宫。西北等其他对宫仍按各自条件处理。
+      await p.click("#manual > summary");
+      for (const [when, ju, delta, matching] of [
+        [
+          "2027-01-05T04:55",
+          3,
+          -3,
+          /杜门取巳，用申合巳.*白虎取乙.*葫芦或烧乙奇符.*转宫后不拆/,
+        ],
+        ["2027-02-05T06:55", 2, 0, /杜门取巳，用申合巳.*真空.*填实.*不另催坤/],
+      ]) {
+        await set("#time", when);
+        await p.click("#pairRun");
+        await p.click('#pairResult [data-ju="' + ju + '"]');
+        await p.click('#pairResult [data-delta="' + delta + '"]');
+        await checkSummary("西南", matching);
+        const notes = await p.$eval(
+          '#pairDetail .layout-remedy [data-position="2"]',
+          node => node.textContent
+        );
+        A.match(notes, matching);
+        A.doesNotMatch(notes, /空亡只标不解|不与移星换斗并用|拿出|先拆/);
+      }
       // 日时互为对宫，东北既是对宫也是取用方。转向变化后按本盘位置重核。
       await set("#time", "2033-04-01T20:17:41");
-      await p.click("#manual > summary");
       await p.select("#manualJu", "2");
       await p.click("#pairRun");
       await p.click('#pairResult [data-ju="2"]');
@@ -103,7 +125,10 @@ const { pathToFileURL } = require("node:url");
       A.deepEqual(await visible("#pairDetail "), []);
       await p.click('#pairResult [data-ju="3"]');
       await p.click('#pairResult [data-delta="1"]');
-      await checkSummary("正东", /先解戊击刑.*空亡只标不解$/);
+      await checkSummary(
+        "正东",
+        /先解戊击刑.*空亡只标不解.*转宫后不拆，原物留在原处$/
+      );
       A.match(
         await p.$eval('#pairDetail [data-position="3"]', n => n.textContent),
         /对宫空亡只标不解/

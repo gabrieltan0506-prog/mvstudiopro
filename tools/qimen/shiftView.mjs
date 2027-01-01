@@ -128,7 +128,7 @@ function openingText(time, entry) {
 
 // 仅解释已经排除的转向。对宫待核不能充当转向被排除的原因。
 function showUnmoved(root, { unmoved, trials, focus }) {
-  appendLayoutRemedy(root, unmoved, unmoved.affected, "原位拆补");
+  appendLayoutRemedy(root, unmoved, unmoved.affected, "原位复核");
   const details = document.createElement("details");
   details.className = "shift-rejected";
   const title = document.createElement("summary");

@@ -4,6 +4,7 @@ import { chart, manualChart, ring } from "./chart.mjs";
 import { layoutRemedy } from "./layoutRemedy.mjs";
 import { pairedTrials, shiftReview } from "./shift.mjs";
 import { boardEvidence } from "./election.mjs";
+import { oppositeReview } from "./opposite.mjs";
 
 const sample = "2027-01-08T13:55";
 const trial = (ju, delta, time = sample) =>
@@ -12,6 +13,23 @@ const detail = (b, n) =>
   layoutRemedy(b, [n])
     .find(row => row.n === n)
     .lines.join("");
+
+test("巽休丁加戊对乾景，只提示未合午，不撤巽宫、不解除限制", () => {
+  const b = trial(6, 4, "2027-06-25T16:55");
+  const before = JSON.stringify(b);
+  A.equal(b.cells[4].sky + b.cells[4].ground, "丁戊");
+  const review = oppositeReview(b, [4]);
+  A.deepEqual(review.rows[0].required, ["门迫"]);
+  A.equal(review.pending, true);
+  A.match(review.text, /西北.*先解门迫.*未合午/);
+  const rows = layoutRemedy(b, [4]);
+  A.deepEqual(
+    rows.map(r => r.n),
+    [6]
+  );
+  A.match(rows[0].lines.join(""), /景门取午，用未合午.*保留巽宫丁加戊/);
+  A.equal(JSON.stringify(b), before);
+});
 
 test("自选原位先列对宫，再列本宫；同一时刻试转后重算，不沿用旧刑墓", () => {
   for (const time of ["2026-12-30T10:55", "2027-01-09T10:55"]) {
@@ -36,7 +54,10 @@ test("对宫空只标，本方单空核同一件物，兼空不套补空，双�
     rows.map(x => x.n),
     [3]
   );
-  A.deepEqual(rows[0].lines, ["对宫空亡只标不解，保留候选。"]);
+  A.deepEqual(rows[0].lines, [
+    "转宫后不拆，原物留在原处。",
+    "对宫空亡只标不解，保留候选。",
+  ]);
   const dual = layoutRemedy(west, [7, 3, 3]);
   A.equal(dual.length, 1);
   A.equal(dual[0].title, "对宫兼取用方 · 正东　空亡");
@@ -66,7 +87,8 @@ test("日时互为对宫，同一方只列一次，按取用身份另查兼空�
     const text = rows[0].lines.join("");
     A.match(text, /对宫.*只标不解.*本方兼空，先处理庚击刑，不按单空补物/);
     A.doesNotMatch(text, /保留候选|才考虑补|本方单空/);
-    A.equal((text.match(/先核实物件/g) ?? []).length, 1);
+    A.equal((text.match(/转宫后不拆/g) ?? []).length, 1);
+    A.doesNotMatch(text, /先核实物件|拿出|羊摆件/);
   }
   const rotated = layoutRemedy(trial(2, -1, time)).find(r => r.n === 3);
   A.match(
@@ -85,9 +107,9 @@ test("双干、寄干、值符甲，及西南东北杜门迫按转后实方取�
   const repeat = detail(trial(2, -1, "2026-12-26T14:47"), 9);
   A.match(
     repeat,
-    /天盘寄干辛、地盘寄干辛击刑.*小首饰、珠串.*已拿干净就停.*拆不干净.*羊摆件/
+    /天盘寄干辛、地盘寄干辛击刑.*小首饰、珠串.*转宫后不拆.*逐个核对刑位/
   );
-  A.equal(repeat.match(/羊摆件/g).length, 1);
+  A.doesNotMatch(repeat, /羊摆件|已拿干净|拆不干净/);
   const double = detail(trial(2, -3, "2026-12-30T10:55"), 4);
   A.match(double, /天盘壬击刑.*饮料取癸.*地盘癸击刑.*逐个核对刑位/);
   A.doesNotMatch(double, /羊摆件|小首饰|珠串/);
@@ -99,7 +121,7 @@ test("双干、寄干、值符甲，及西南东北杜门迫按转后实方取�
 test("九局各八种位置逐宫反查，六仪、四墓和八门不漏，暗干不判刑墓", () => {
   const seen = new Set();
   for (let ju = 1; ju <= 9; ju++) {
-    for (const { board } of pairedTrials(manualChart(sample, ju))) {
+    for (const { board, delta } of pairedTrials(manualChart(sample, ju))) {
       for (const n of ring) {
         const rows = layoutRemedy(board, [n, n]);
         const active = [10 - n, n].filter(p => board.cells[p].labels.length);
@@ -112,7 +134,25 @@ test("九局各八种位置逐宫反查，六仪、四墓和八门不漏，暗�
           const text = row.lines.join("");
           A.equal(row.opposite, row.n !== n);
           A.doesNotMatch(text, /undefined|逆转|暗干.击刑|暗干.入墓/);
-          A.equal(text.includes("羊摆件"), cell.labels.includes("辛击刑"));
+          const keep = delta !== 0 || cell.labels.includes("门迫");
+          A.equal(
+            text.includes("羊摆件"),
+            !keep && cell.labels.includes("辛击刑")
+          );
+          if (keep)
+            A.doesNotMatch(
+              text,
+              /拿出|已拿干净|拆不干净|拆　|不与移星换斗并用/
+            );
+          if (delta) A.match(text, /转宫后不拆/);
+          A.equal(text.includes("地支六合"), cell.labels.includes("门迫"));
+          A.equal(
+            text.includes("保留巽宫丁加戊"),
+            row.n === 6 &&
+              cell.door === "景" &&
+              board.cells[4].sky[0] === "丁" &&
+              board.cells[4].ground[0] === "戊"
+          );
           for (const mark of cell.labels) {
             seen.add(mark === "门迫" ? cell.door + mark : mark);
             A.ok(
@@ -165,4 +205,46 @@ test("两宫合看优先处理对宫非空项，单独核通关宫不带入原�
     single[0].lines.join(""),
     /天盘辛击刑.*休门迫.*小首饰|天盘辛击刑.*小首饰.*休门迫/
   );
+});
+
+test("甲日顺转值符入艮，乙日原位入艮，坤宫杜迫合解不改盘", () => {
+  for (const [month, date] of [
+    [1, 5],
+    [2, 4],
+  ]) {
+    for (const offset of [0, 10, 20]) {
+      for (const moved of [true, false]) {
+        const day = String(date + offset + (moved ? 0 : 1)).padStart(2, "0");
+        const time =
+          "2027-0" + month + "-" + day + (moved ? "T04:55" : "T06:55");
+        const b = trial(moved ? 3 : 2, moved ? -3 : 0, time);
+        const before = structuredClone(b);
+        A.equal(b.day, 8);
+        A.equal(b.cells[8].door, "开");
+        const review = oppositeReview(b, [8]);
+        A.equal(review.pending, true);
+        A.deepEqual(review.rows[0].required, ["门迫"]);
+        const rows = layoutRemedy(b);
+        const text = rows.find(r => r.n === 2).lines.join("");
+        for (const output of [text, review.text]) {
+          A.match(output, /杜门取巳，用申合巳/);
+          A.doesNotMatch(
+            output,
+            /不与移星换斗并用|不宜拆时|拿出|已拆|空亡只标不解/
+          );
+          if (moved) {
+            A.equal(b.chief, 8);
+            A.match(output, /白虎.*葫芦.*乙奇符/);
+            A.match(output, /转宫后不拆/);
+          } else {
+            A.match(output, /真空.*填实/);
+            A.doesNotMatch(output, /白虎|转宫后不拆/);
+          }
+        }
+        A.match(rows.find(r => r.n === 8).lines.join(""), /丁入墓.*先不冲墓/);
+        A.doesNotMatch(rows.find(r => r.n === 8).lines.join(""), /未冲丑/);
+        A.deepEqual(b, before);
+      }
+    }
+  }
 });

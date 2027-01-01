@@ -110,10 +110,12 @@ const A = require("node:assert/strict");
       await press.click();
       const form = "#palaceInfo [data-pressure]";
       await p.click(form + " summary");
-      await p.select(form + " select", "固定设施或不能拆");
+      A.match(await text(form), /地支六合.*门取(.)，用.合\1.*原盘仍标门迫/s);
+      await p.select(form + " select", "固定设施");
       A.match(await text(form), /保留原状.*门迫仍在/);
       await p.click("#chaibu");
       A.equal(await p.$(form), null);
+      A.doesNotMatch(await text("#palaceInfo"), /地支六合 ·/);
       await p.click("#yinpan");
       const opening = "#openingCase select",
         marks = "#openingCase .review-key";

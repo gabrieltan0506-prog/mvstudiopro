@@ -124,7 +124,7 @@ export function turnSheet(r, base, before, after) {
     routes.join("　／　") +
       "。门、星、神与天地盘干、暗干同转，空亡和马星留在原方。"
   );
-  put(steps, "b", "拆");
+  put(steps, "b", "核");
   put(
     steps,
     "p",
@@ -132,7 +132,7 @@ export function turnSheet(r, base, before, after) {
       (empty.length
         ? "无四害。对宫" + empty.join("、") + "空亡只标不解"
         : "与对宫均无四害") +
-      "。原物留在原处，无须按转前的标记拆物。"
+      "。转宫后不拆，原物留在原处。"
   );
   put(steps, "b", "补");
   put(

@@ -391,9 +391,9 @@ const { pathToFileURL } = require("node:url");
       await page.click("#pairResult .pair-tabs button:nth-child(7)");
       await page.click(north + " summary");
       await page.select(north + " select", "没有对应物");
-      A.match(await text(north), /无物可拆.*保留门迫/);
-      await page.select(north + " select", "固定设施或不能拆");
-      A.match(await text(north), /不拆设施.*门迫仍在/);
+      A.match(await text(north), /不另找替代品.*保留门迫/);
+      await page.select(north + " select", "固定设施");
+      A.match(await text(north), /保留原状.*合支复核.*门迫仍在/);
       A.equal((await page.$$("#pairDetail [data-slot]")).length, 9);
       A.ok(
         await page.$eval("#pairResult", e => e.scrollWidth <= e.clientWidth + 1)
@@ -603,22 +603,22 @@ const { pathToFileURL } = require("node:url");
       A.equal(await value("#shiftJu"), "");
       A.equal(await value("#electTopic"), "guide");
       await page.click("#electRun");
-      // 1 月 3 日只留零点段，不能恢复当日旧段或 6 日的火入水乡。
+      // 一月重筛后，前十一天无合格时段，不能沿用旧表和打印入口。
       const guide = "#electOutput .guide-times";
-      A.match(await text(guide), /2027 年 1 月 3 日00:00–00:55 六吉·金匮/);
-      A.doesNotMatch(await text(guide), /02:55|1 月 6 日/);
-      A.ok(await page.$("#guidePrint"));
+      A.equal(await text("#electOutput"), "这段时间暂无可列的吉日吉时");
+      A.equal(await page.$("#guidePrint"), null);
       await page.$eval("#electDays", el => {
         el.value = "19";
         el.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await page.click("#electRun");
+      A.ok(await page.$("#guidePrint"));
       A.deepEqual(
         await page.$$eval(guide + " tbody tr", rows =>
           rows.map(row => [...row.cells].map(c => c.textContent))
         ),
         [
-          ["2027 年 1 月 3 日", "00:00–00:55 六吉·金匮"],
+          ["2027 年 1 月 13 日", "20:55–22:55 六吉·玉堂 修造慎用"],
           ["2027 年 1 月 17 日", "12:55–14:55 六吉·玉堂"],
         ]
       );
@@ -635,10 +635,16 @@ const { pathToFileURL } = require("node:url");
       await page.select("#electTopic", "work");
       A.equal(await page.$("#guidePrint"), null);
       await page.click("#electRun");
-      // 十三日午后离九地盘辛击刑，工作单项与总表均不能保留该段。
-      A.equal(await text("#electCount"), "吉时与吉方 · 1 项");
-      A.doesNotMatch(await text("#electMatches"), /1 月 13 日|12:55/);
-      A.match(await text("#electMatches"), /2027-01-03.*00:00.*00:55.*东北/s);
+      // 两段仅适用于经营，不能借给工作。十三日午后辛击刑仍须排除。
+      A.equal(await text("#electCount"), "按本次取法，暂无可推荐的吉时");
+      A.doesNotMatch(await text("#electMatches"), /2027-01-/);
+      await page.select("#electTopic", "business");
+      await page.click("#electRun");
+      A.equal(await text("#electCount"), "吉时与吉方 · 2 项");
+      A.match(
+        await text("#electMatches"),
+        /2027-01-13.*20:55.*正西.*2027-01-17.*12:55.*东北/s
+      );
       await page.click("#election > summary");
       await time("2026-07-05T09:30");
       await page.click("#manual > summary");
